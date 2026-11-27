@@ -1,0 +1,35 @@
+[package]
+name = "qexp"
+version = "0.1.1"
+description = "QExp — Arc 式工作区 + 终端式分栏的 macOS 文件管理器"
+edition = "2021"
+rust-version = "1.77"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["macos-private-api"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
+fsevents = "0.1"
+objc2 = "0.6"
+objc2-foundation = { version = "0.3", features = ["NSFileManager", "NSURL", "NSString"] }
+objc2-app-kit = { version = "0.3", features = ["NSWorkspace"] }
+libc = "0.2"
+unicode-normalization = "0.1"
+thiserror = "2"
+
+[dev-dependencies]
+tempfile = "3"
+
+# 构建产物体积：Tauri 依赖图有 444 个 crate，dev 默认给每个依赖都带全量 DWARF，
+# 一套 debug 产物 1.7G；关增量 + line-tables-only + 依赖不带调试信息后约 1.1G，
+# 且只改自己 crate 的重建时间不变（增量本来就只作用于本 crate 这一个单元）。
+[profile.dev]
+incremental = false
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false

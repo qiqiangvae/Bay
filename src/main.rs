@@ -1,0 +1,91 @@
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
+mod app;
+mod core;
+mod platform;
+
+use app::commands::{
+    cancel, fs_op, home_dir, is_dir, list_dir, load_state, op_cancel, op_resolve, open_path,
+    reveal_in_finder, save_state, unwatch, volumes, watch,
+};
+use app::state::AppState;
+use tauri::menu::{MenuBuilder, PredefinedMenuItem, SubmenuBuilder};
+use tauri::{AppHandle, Manager};
+
+/// 只保留必要的系统菜单：编辑菜单让输入框的复制粘贴可用；
+/// 不注册 ⌘W 等关闭类加速键，快捷键统一由前端处理。
+fn build_menu(app: &AppHandle) -> tauri::Result<()> {
+    let about = PredefinedMenuItem::about(app, Some("关于 QExp"), None)?;
+    let services = PredefinedMenuItem::services(app, None)?;
+    let hide = PredefinedMenuItem::hide(app, None)?;
+    let hide_others = PredefinedMenuItem::hide_others(app, None)?;
+    let show_all = PredefinedMenuItem::show_all(app, None)?;
+    let quit = PredefinedMenuItem::quit(app, None)?;
+    let app_menu = SubmenuBuilder::new(app, "QExp")
+        .item(&about)
+        .separator()
+        .item(&services)
+        .separator()
+        .item(&hide)
+        .item(&hide_others)
+        .item(&show_all)
+        .separator()
+        .item(&quit)
+        .build()?;
+
+    let undo = PredefinedMenuItem::undo(app, None)?;
+    let redo = PredefinedMenuItem::redo(app, None)?;
+    let cut = PredefinedMenuItem::cut(app, None)?;
+    let copy = PredefinedMenuItem::copy(app, None)?;
+    let paste = PredefinedMenuItem::paste(app, None)?;
+    let select_all = PredefinedMenuItem::select_all(app, None)?;
+    let edit_menu = SubmenuBuilder::new(app, "编辑")
+        .item(&undo)
+        .item(&redo)
+        .separator()
+        .item(&cut)
+        .item(&copy)
+        .item(&paste)
+        .item(&select_all)
+        .build()?;
+
+    let minimize = PredefinedMenuItem::minimize(app, None)?;
+    let maximize = PredefinedMenuItem::maximize(app, None)?;
+    let window_menu = SubmenuBuilder::new(app, "窗口")
+        .item(&minimize)
+        .item(&maximize)
+        .build()?;
+
+    let menu = MenuBuilder::new(app)
+        .items(&[&app_menu, &edit_menu, &window_menu])
+        .build()?;
+    app.set_menu(menu)?;
+    Ok(())
+}
+
+fn main() {
+    tauri::Builder::default()
+        .setup(|app| {
+            app.manage(AppState::new(app.handle().clone()));
+            build_menu(app.handle())?;
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            home_dir,
+            volumes,
+            is_dir,
+            list_dir,
+            cancel,
+            watch,
+            unwatch,
+            fs_op,
+            op_cancel,
+            op_resolve,
+            open_path,
+            reveal_in_finder,
+            save_state,
+            load_state
+        ])
+        .run(tauri::generate_context!())
+        .expect("QExp 启动失败");
+}

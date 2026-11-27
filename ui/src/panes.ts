@@ -1,0 +1,174 @@
+import { baseName, esc } from './format';
+import { I } from './icons';
+import { paneIds } from './layout';
+import { HEAD_H, ROW_H, emptyHTML, headHTML, rowHTML, tileHTML, visibleEntries } from './list';
+import { store, viewOf, ws } from './state';
+import type { Entry, LayoutNode, Page } from './types';
+import { pageById } from './workspace';
+
+function crumbHTML(path: string): string {
+  const home = store.home;
+  const parts: { path: string; label: string; icon?: 'home' | 'disk' }[] = [];
+  if (path === '/') {
+    parts.push({ path: '/', label: store.volumes[0]?.name ?? 'Macintosh HD', icon: 'disk' });
+  } else if (home && (path === home || path.startsWith(`${home}/`))) {
+    parts.push({ path: home, label: baseName(home), icon: 'home' });
+    let acc = home;
+    for (const segment of path.slice(home.length).split('/').filter(Boolean)) {
+      acc += `/${segment}`;
+      parts.push({ path: acc, label: segment });
+    }
+  } else {
+    let acc = '';
+    for (const segment of path.split('/').filter(Boolean)) {
+      acc += `/${segment}`;
+      parts.push({ path: acc, label: segment });
+    }
+  }
+  return parts
+    .map((part, i) => {
+      const last = i === parts.length - 1;
+      return `<button class="crumb${last ? ' cur' : ''}" data-crumb="${esc(part.path)}">${part.icon ? I[part.icon] : ''}<span>${esc(part.label)}</span></button>`;
+    })
+    .join('<span class="sep">›</span>');
+}
+
+function paneHTML(page: Page): string {
+  const w = ws();
+  return `<section class="pane${w.focused === page.id ? ' focused' : ''}" data-pane="${page.id}">
+      <div class="pathbar">
+        <button class="navbtn" data-pact="back" title="后退 ⌘[" ${page.idx === 0 ? 'disabled' : ''}>${I.chevL}</button>
+        <button class="navbtn" data-pact="fwd" title="前进 ⌘]" ${page.idx >= page.hist.length - 1 ? 'disabled' : ''}>${I.chevR}</button>
+        <div class="crumbs">${crumbHTML(page.path)}</div>
+        <div class="searchbox">${I.search}<input class="search" data-search="${page.id}" value="${esc(viewOf(page.id).query)}" placeholder="过滤" autocomplete="off" spellcheck="false"></div>
+        <button class="pb-btn" data-pact="view" title="切换视图">${page.mode === 'list' ? I.grid : I.list}</button>
+        <button class="pb-btn" data-pact="right" title="右侧分栏 ⌘D">${I.split}</button>
+        <button class="pb-btn" data-pact="down" title="下方分栏 ⌘⇧D">${I.down}</button>
+        <button class="pb-btn" data-pact="sort" title="排序">${I.sort}</button>
+        <button class="pb-btn" data-pact="more" title="更多">${I.more}</button>
+      </div>
+      <div class="list" data-list="${page.id}">
+        <div class="head"></div>
+        <div class="rows"></div>
+      </div>
+    </section>`;
+}
+
+function layoutHTML(node: LayoutNode): string {
+  if (node.type === 'pane') {
+    const page = pageById(ws(), node.page);
+    return page ? paneHTML(page) : '';
+  }
+  return `<div class="split ${node.dir === 'row' ? 'h' : 'v'}">
+      <div class="cell" style="flex:${node.ratio}">${layoutHTML(node.a)}</div>
+      <div class="cell" style="flex:${1 - node.ratio}">${layoutHTML(node.b)}</div>
+    </div>`;
+}
+
+/** 重建整棵面板树；滚动位置与过滤词由页面视图状态负责恢复。 */
+export function renderPanes(): void {
+  const container = document.getElementById('panes');
+  if (!container) return;
+  const w = ws();
+  const ids = paneIds(w.layout);
+  container.innerHTML = layoutHTML(w.layout);
+  for (const id of ids) {
+    const el = listElement(id);
+    if (el) el.scrollTop = viewOf(id).scroll;
+    paintPane(id);
+  }
+}
+
+export function paneElement(pageId: string): HTMLElement | null {
+  return document.querySelector(`.pane[data-pane="${pageId}"]`);
+}
+
+function listElement(pageId: string): HTMLElement | null {
+  return document.querySelector(`.list[data-list="${pageId}"]`);
+}
+
+function rowsElement(pageId: string): HTMLElement | null {
+  return document.querySelector(`.list[data-list="${pageId}"] .rows`);
+}
+
+/** 只重画可见窗口内的行，1 万条目也只处理几十行。 */
+export function paintRows(pageId: string): void {
+  const page = pageById(ws(), pageId);
+  const listEl = listElement(pageId);
+  const rowsEl = rowsElement(pageId);
+  if (!page || !listEl || !rowsEl) return;
+  const view = viewOf(pageId);
+  const items = visibleEntries(page, view);
+  view.filtered = items;
+
+  if (page.mode === 'icons') {
+    rowsEl.className = 'rows tiles';
+    rowsEl.style.height = '';
+    rowsEl.innerHTML = items.length
+      ? items.map((entry) => tileHTML(entry, view.sel.has(entry.name))).join('')
+      : emptyHTML(view);
+    return;
+  }
+
+  rowsEl.className = 'rows';
+  rowsEl.style.height = `${items.length * ROW_H}px`;
+  if (!items.length) {
+    rowsEl.style.height = '';
+    rowsEl.innerHTML = emptyHTML(view);
+    return;
+  }
+  const top = listEl.scrollTop;
+  const viewport = listEl.clientHeight || 600;
+  const start = Math.max(0, Math.floor(Math.max(0, top - HEAD_H) / ROW_H) - 4);
+  const end = Math.min(items.length, start + Math.ceil(viewport / ROW_H) + 8);
+  rowsEl.innerHTML = items
+    .slice(start, end)
+    .map((entry: Entry, i: number) => rowHTML(entry, start + i, view.sel.has(entry.name)))
+    .join('');
+}
+
+/** 重画单个面板：表头 + 行。 */
+export function paintPane(pageId: string): void {
+  const page = pageById(ws(), pageId);
+  if (!page) return;
+  const head = document.querySelector<HTMLElement>(`.pane[data-pane="${pageId}"] .head`);
+  if (head) {
+    if (page.mode === 'icons') {
+      head.style.display = 'none';
+      head.innerHTML = '';
+    } else {
+      head.style.display = '';
+      head.innerHTML = headHTML(page);
+    }
+  }
+  paintRows(pageId);
+}
+
+export function paintSelection(pageId: string): void {
+  const view = viewOf(pageId);
+  const el = paneElement(pageId);
+  if (!el) return;
+  el.querySelectorAll<HTMLElement>('[data-name]').forEach((node) => {
+    node.classList.toggle('sel', view.sel.has(node.dataset.name ?? ''));
+  });
+}
+
+export function paintFocus(): void {
+  const w = ws();
+  document.querySelectorAll<HTMLElement>('.pane').forEach((el) => {
+    el.classList.toggle('focused', el.dataset.pane === w.focused);
+  });
+}
+
+/** 焦点面板路径栏在窄面板下的可读性依赖容器宽度，重新挂载时刷新面包屑即可。 */
+export function paintPathbar(pageId: string): void {
+  const page = pageById(ws(), pageId);
+  const crumbs = document.querySelector(`.pane[data-pane="${pageId}"] .crumbs`);
+  if (page && crumbs) crumbs.innerHTML = crumbHTML(page.path);
+  const back = document.querySelector<HTMLButtonElement>(`.pane[data-pane="${pageId}"] [data-pact="back"]`);
+  const fwd = document.querySelector<HTMLButtonElement>(`.pane[data-pane="${pageId}"] [data-pact="fwd"]`);
+  if (page && back && fwd) {
+    back.disabled = page.idx === 0;
+    fwd.disabled = page.idx >= page.hist.length - 1;
+  }
+}

@@ -1,0 +1,251 @@
+use crate::app::events::{DirChunk, DirEnd, OpDone};
+use crate::app::state::{AppState, OpHandle};
+use crate::core::browse;
+use crate::core::error::{ErrorCode, FsError};
+use crate::core::ops::{self, ConflictDecision, ConflictGate, OpCtx, OpEvent, OpRequest};
+use crate::core::pathutil;
+use crate::platform::{reveal, volumes};
+use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use tauri::{AppHandle, Emitter, State};
+
+fn require_existing(path: &str) -> Result<(), FsError> {
+    pathutil::validate_path(path)?;
+    if !Path::new(path).exists() {
+        return Err(FsError::new(
+            ErrorCode::NotFound,
+            format!("路径不存在：{path}"),
+            Some(path),
+        ));
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn home_dir(app: State<'_, AppState>) -> String {
+    app.home.clone()
+}
+
+#[tauri::command]
+pub fn volumes() -> Vec<volumes::VolumeInfo> {
+    volumes::mounted_volumes()
+}
+
+/// 结果走 `dir:chunk` / `dir:end`，命令本身立刻返回。
+#[tauri::command]
+pub fn list_dir(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+    show_hidden: bool,
+    request_id: String,
+) -> Result<(), FsError> {
+    pathutil::validate_path(&path)?;
+    let cancel = Arc::new(AtomicBool::new(false));
+    state
+        .listings
+        .lock()
+        .unwrap()
+        .insert(request_id.clone(), Arc::clone(&cancel));
+    let listings = Arc::clone(&state.listings);
+    std::thread::spawn(move || {
+        let emitter = app.clone();
+        let chunk_id = request_id.clone();
+        let result = browse::read_entries(&path, show_hidden, &cancel, |entries| {
+            let _ = emitter.emit(
+                "dir:chunk",
+                DirChunk {
+                    request_id: chunk_id.clone(),
+                    entries,
+                },
+            );
+        });
+        let end = match result {
+            Ok(total) => DirEnd {
+                request_id: request_id.clone(),
+                total,
+                error: None,
+            },
+            Err(err) => DirEnd {
+                request_id: request_id.clone(),
+                total: 0,
+                error: Some(err),
+            },
+        };
+        let _ = app.emit("dir:end", end);
+        listings.lock().unwrap().remove(&request_id);
+    });
+    Ok(())
+}
+
+#[tauri::command]
+pub fn cancel(state: State<'_, AppState>, request_id: String) {
+    if let Some(flag) = state.listings.lock().unwrap().get(&request_id) {
+        flag.store(true, Ordering::Release);
+    }
+}
+
+#[tauri::command]
+pub fn watch(state: State<'_, AppState>, path: String) -> Result<(), FsError> {
+    pathutil::validate_path(&path)?;
+    state.watcher.watch(&path);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn unwatch(state: State<'_, AppState>, path: String) {
+    state.watcher.unwatch(&path);
+}
+
+fn emit_op_event(app: &AppHandle, event: OpEvent) {
+    match event {
+        OpEvent::Progress(progress) => {
+            let _ = app.emit("op:progress", progress);
+        }
+        OpEvent::Conflict(conflict) => {
+            let _ = app.emit("op:conflict", conflict);
+        }
+    }
+}
+
+#[tauri::command]
+pub fn fs_op(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    op: OpRequest,
+) -> Result<serde_json::Value, FsError> {
+    validate_op(&op)?;
+    let op_id = state.next_id("op");
+    let cancel = Arc::new(AtomicBool::new(false));
+    let gate = ConflictGate::new();
+    state.ops.lock().unwrap().insert(
+        op_id.clone(),
+        OpHandle {
+            cancel: Arc::clone(&cancel),
+            gate: Arc::clone(&gate),
+        },
+    );
+
+    let ops_map = Arc::clone(&state.ops);
+    let op_lock = Arc::clone(&state.op_lock);
+    let task_id = op_id.clone();
+    let sink_app = app.clone();
+    std::thread::spawn(move || {
+        // 一次只跑一个文件操作；冲突弹窗期间挂起的是整个队列。
+        let _serial = op_lock.lock().unwrap();
+        let ctx = OpCtx {
+            op_id: task_id.clone(),
+            cancel,
+            gate,
+            sink: Arc::new(move |event| emit_op_event(&sink_app, event)),
+        };
+        let done = match ops::execute(op, &ctx) {
+            Ok(created) => OpDone {
+                op_id: task_id.clone(),
+                ok: true,
+                cancelled: false,
+                created,
+                error: None,
+            },
+            Err(err) => OpDone {
+                op_id: task_id.clone(),
+                ok: false,
+                cancelled: err.code == ErrorCode::Cancelled,
+                created: Vec::new(),
+                error: Some(err),
+            },
+        };
+        let _ = app.emit("op:done", done);
+        ops_map.lock().unwrap().remove(&task_id);
+    });
+
+    Ok(serde_json::json!({ "opId": op_id }))
+}
+
+fn validate_op(op: &OpRequest) -> Result<(), FsError> {
+    match op {
+        OpRequest::Copy { sources, dest_dir, .. } | OpRequest::Move { sources, dest_dir, .. } => {
+            pathutil::validate_path(dest_dir)?;
+            for src in sources {
+                pathutil::validate_path(src)?;
+            }
+        }
+        OpRequest::Rename { path, .. } => pathutil::validate_path(path)?,
+        OpRequest::Mkdir { dir, .. } => pathutil::validate_path(dir)?,
+        OpRequest::Trash { paths } => {
+            for path in paths {
+                pathutil::validate_path(path)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+#[tauri::command]
+pub fn op_cancel(state: State<'_, AppState>, op_id: String) {
+    if let Some(handle) = state.ops.lock().unwrap().get(&op_id) {
+        handle.cancel.store(true, Ordering::Release);
+        handle.gate.cancel();
+    }
+}
+
+#[tauri::command]
+pub fn op_resolve(
+    state: State<'_, AppState>,
+    op_id: String,
+    decision: ConflictDecision,
+    apply_to_all: bool,
+) -> bool {
+    match state.ops.lock().unwrap().get(&op_id) {
+        Some(handle) => handle.gate.resolve(decision, apply_to_all),
+        None => false,
+    }
+}
+
+#[tauri::command]
+pub fn open_path(path: String) -> Result<(), FsError> {
+    require_existing(&path)?;
+    reveal::open_path(&path)
+}
+
+#[tauri::command]
+pub fn reveal_in_finder(path: String) -> Result<(), FsError> {
+    require_existing(&path)?;
+    reveal::reveal_in_finder(&path)
+}
+
+#[tauri::command]
+pub fn save_state(app: State<'_, AppState>, state: serde_json::Value) -> Result<(), FsError> {
+    let file = app.state_file();
+    if let Some(dir) = file.parent() {
+        std::fs::create_dir_all(dir).map_err(|e| FsError::from_io(&e, dir.to_str()))?;
+    }
+    let json = serde_json::to_vec_pretty(&state)
+        .map_err(|e| FsError::new(ErrorCode::Io, e.to_string(), file.to_str()))?;
+    let tmp = file.with_extension("json.tmp");
+    std::fs::write(&tmp, json).map_err(|e| FsError::from_io(&e, tmp.to_str()))?;
+    std::fs::rename(&tmp, &file).map_err(|e| FsError::from_io(&e, file.to_str()))?;
+    Ok(())
+}
+
+/// 首次启动或文件损坏时返回 None；损坏的原文件备份为 `state.json.bak`。
+#[tauri::command]
+pub fn load_state(app: State<'_, AppState>) -> Option<serde_json::Value> {
+    let file = app.state_file();
+    let raw = std::fs::read(&file).ok()?;
+    match serde_json::from_slice::<serde_json::Value>(&raw) {
+        Ok(value) => Some(value),
+        Err(err) => {
+            eprintln!("qexp: state.json 解析失败（{err}），已备份为 state.json.bak");
+            let _ = std::fs::rename(&file, file.with_extension("json.bak"));
+            None
+        }
+    }
+}
+
+/// 前往输入框的即时校验。
+#[tauri::command]
+pub fn is_dir(path: String) -> bool {
+    pathutil::validate_path(&path).is_ok() && Path::new(&path).is_dir()
+}

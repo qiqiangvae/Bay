@@ -1,0 +1,873 @@
+use crate::core::error::{ErrorCode, FsError};
+use serde::{Deserialize, Serialize};
+use std::fs;
+use std::os::macos::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ConflictPolicy {
+    Ask,
+    Replace,
+    Skip,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ConflictDecision {
+    Skip,
+    Replace,
+    Rename,
+}
+
+impl ConflictDecision {
+    fn to_code(self) -> u8 {
+        match self {
+            Self::Skip => 1,
+            Self::Replace => 2,
+            Self::Rename => 3,
+        }
+    }
+    fn from_code(code: u8) -> Option<Self> {
+        match code {
+            1 => Some(Self::Skip),
+            2 => Some(Self::Replace),
+            3 => Some(Self::Rename),
+            _ => None,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum OpRequest {
+    #[serde(rename_all = "camelCase")]
+    Copy {
+        sources: Vec<String>,
+        dest_dir: String,
+        policy: ConflictPolicy,
+    },
+    #[serde(rename_all = "camelCase")]
+    Move {
+        sources: Vec<String>,
+        dest_dir: String,
+        policy: ConflictPolicy,
+    },
+    #[serde(rename_all = "camelCase")]
+    Rename { path: String, new_name: String },
+    #[serde(rename_all = "camelCase")]
+    Mkdir { dir: String, name: String },
+    #[serde(rename_all = "camelCase")]
+    Trash { paths: Vec<String> },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ProgressPhase {
+    Scan,
+    Run,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpProgress {
+    pub op_id: String,
+    pub phase: ProgressPhase,
+    pub done: u64,
+    pub total: u64,
+    pub current: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpConflict {
+    pub op_id: String,
+    pub source: String,
+    pub dest: String,
+    pub is_dir: bool,
+}
+
+#[derive(Debug, Clone)]
+pub enum OpEvent {
+    Progress(OpProgress),
+    Conflict(OpConflict),
+}
+
+/// 冲突决策通道：op 线程阻塞等 UI 回话，取消时立即唤醒。
+enum GateReply {
+    Decision(ConflictDecision),
+    Cancelled,
+}
+
+pub struct ConflictGate {
+    tx: Sender<GateReply>,
+    rx: Mutex<Receiver<GateReply>>,
+    waiting: AtomicBool,
+    apply_all: AtomicU8,
+}
+
+impl ConflictGate {
+    pub fn new() -> Arc<Self> {
+        let (tx, rx) = std::sync::mpsc::channel();
+        Arc::new(Self {
+            tx,
+            rx: Mutex::new(rx),
+            waiting: AtomicBool::new(false),
+            apply_all: AtomicU8::new(0),
+        })
+    }
+
+    pub fn apply_all(&self) -> Option<ConflictDecision> {
+        ConflictDecision::from_code(self.apply_all.load(Ordering::Acquire))
+    }
+
+    /// 来自 UI 的回答；没有在等答案时返回 false。
+    pub fn resolve(&self, decision: ConflictDecision, apply_to_all: bool) -> bool {
+        if apply_to_all {
+            self.apply_all.store(decision.to_code(), Ordering::Release);
+        }
+        if !self.waiting.load(Ordering::Acquire) {
+            return false;
+        }
+        self.tx.send(GateReply::Decision(decision)).is_ok()
+    }
+
+    pub fn cancel(&self) {
+        if self.waiting.load(Ordering::Acquire) {
+            let _ = self.tx.send(GateReply::Cancelled);
+        }
+    }
+
+    fn wait(&self, cancel: &AtomicBool) -> Result<ConflictDecision, FsError> {
+        self.waiting.store(true, Ordering::Release);
+        let result = loop {
+            if cancel.load(Ordering::Acquire) {
+                break Err(FsError::cancelled());
+            }
+            match self.rx.lock().unwrap().recv_timeout(Duration::from_millis(100)) {
+                Ok(GateReply::Decision(d)) => break Ok(d),
+                Ok(GateReply::Cancelled) => break Err(FsError::cancelled()),
+                Err(RecvTimeoutError::Timeout) => continue,
+                Err(RecvTimeoutError::Disconnected) => break Err(FsError::cancelled()),
+            }
+        };
+        self.waiting.store(false, Ordering::Release);
+        result
+    }
+}
+
+pub struct OpCtx {
+    pub op_id: String,
+    pub cancel: Arc<AtomicBool>,
+    pub gate: Arc<ConflictGate>,
+    pub sink: Arc<dyn Fn(OpEvent) + Send + Sync>,
+}
+
+impl OpCtx {
+    fn emit(&self, event: OpEvent) {
+        (self.sink)(event);
+    }
+}
+
+struct Runner<'a> {
+    ctx: &'a OpCtx,
+    policy: ConflictPolicy,
+    total: u64,
+    done: u64,
+    last_emit: Instant,
+    current: Option<String>,
+    created: Vec<String>,
+}
+
+impl<'a> Runner<'a> {
+    fn new(ctx: &'a OpCtx, policy: ConflictPolicy) -> Self {
+        Self {
+            ctx,
+            policy,
+            total: 0,
+            done: 0,
+            last_emit: Instant::now(),
+            current: None,
+            created: Vec::new(),
+        }
+    }
+
+    fn cancelled(&self) -> bool {
+        self.ctx.cancel.load(Ordering::Acquire)
+    }
+
+    fn check_cancel(&self) -> Result<(), FsError> {
+        if self.cancelled() {
+            Err(FsError::cancelled())
+        } else {
+            Ok(())
+        }
+    }
+
+    fn progress(&mut self, phase: ProgressPhase) {
+        if phase == ProgressPhase::Run
+            && self.last_emit.elapsed() < Duration::from_millis(100)
+            && self.done < self.total
+        {
+            return;
+        }
+        self.last_emit = Instant::now();
+        self.ctx.emit(OpEvent::Progress(OpProgress {
+            op_id: self.ctx.op_id.clone(),
+            phase,
+            done: self.done,
+            total: self.total,
+            current: self.current.clone(),
+        }));
+    }
+
+    fn short_name(path: &Path) -> String {
+        path.file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| path.to_string_lossy().to_string())
+    }
+
+    fn resolve_conflict(&mut self, src: &Path, dst: &Path, is_dir: bool) -> Result<ConflictDecision, FsError> {
+        if let Some(decision) = self.ctx.gate.apply_all() {
+            return Ok(decision);
+        }
+        match self.policy {
+            ConflictPolicy::Replace => return Ok(ConflictDecision::Replace),
+            ConflictPolicy::Skip => return Ok(ConflictDecision::Skip),
+            ConflictPolicy::Ask => {}
+        }
+        self.ctx.emit(OpEvent::Conflict(OpConflict {
+            op_id: self.ctx.op_id.clone(),
+            source: src.to_string_lossy().to_string(),
+            dest: dst.to_string_lossy().to_string(),
+            is_dir,
+        }));
+        self.ctx.gate.wait(&self.ctx.cancel)
+    }
+
+    /// 目标已被占用且用户选择「自动命名」时，生成同名 2/3… 的新路径。
+    fn unique_target(dst: &Path) -> PathBuf {
+        let parent = dst.parent().unwrap_or(Path::new("/"));
+        let name = dst
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_default();
+        let taken: std::collections::HashSet<String> = fs::read_dir(parent)
+            .map(|rd| {
+                rd.flatten()
+                    .filter_map(|e| e.file_name().to_str().map(str::to_string))
+                    .collect()
+            })
+            .unwrap_or_default();
+        parent.join(crate::core::pathutil::unique_name(&taken, &name))
+    }
+
+    fn scan(&mut self, path: &Path) -> Result<(), FsError> {
+        self.check_cancel()?;
+        let meta = fs::symlink_metadata(path).map_err(|e| FsError::from_io(&e, path.to_str()))?;
+        if meta.is_dir() {
+            self.total += 1;
+            for entry in fs::read_dir(path).map_err(|e| FsError::from_io(&e, path.to_str()))? {
+                let Ok(entry) = entry else { continue };
+                self.scan(&entry.path())?;
+            }
+        } else {
+            self.total += meta.len().max(1);
+        }
+        Ok(())
+    }
+
+    fn copy_file(&mut self, src: &Path, dst: &Path, meta: &fs::Metadata) -> Result<(), FsError> {
+        self.check_cancel()?;
+        self.current = Some(Self::short_name(src));
+        let c_src = std::ffi::CString::new(src.to_string_lossy().as_bytes())
+            .map_err(|_| FsError::invalid("路径包含非法字符"))?;
+        let c_dst = std::ffi::CString::new(dst.to_string_lossy().as_bytes())
+            .map_err(|_| FsError::invalid("路径包含非法字符"))?;
+        // 同卷 APFS 走 clonefile：零拷贝，xattr/权限/时间戳全部保留。
+        let cloned = unsafe { libc::clonefile(c_src.as_ptr(), c_dst.as_ptr(), 0) } == 0;
+        if cloned {
+            self.done += meta.len();
+            self.progress(ProgressPhase::Run);
+            return Ok(());
+        }
+        // 小文件直接交给 fs::copy（内部走 copyfile，元数据完整），大文件分块以便报进度。
+        if meta.len() <= 32 * 1024 * 1024 {
+            fs::copy(src, dst).map_err(|e| FsError::from_io(&e, src.to_str()))?;
+            self.done += meta.len();
+            self.progress(ProgressPhase::Run);
+            return Ok(());
+        }
+        copy_chunked(src, dst, meta, &mut |bytes| {
+            self.done += bytes;
+            self.progress(ProgressPhase::Run);
+        })
+    }
+
+    fn copy_tree(&mut self, src: &Path, dst: &Path) -> Result<(), FsError> {
+        self.check_cancel()?;
+        let meta = fs::symlink_metadata(src).map_err(|e| FsError::from_io(&e, src.to_str()))?;
+        let is_dir = meta.is_dir();
+        let mut target = dst.to_path_buf();
+
+        if fs::symlink_metadata(&target).is_ok() {
+            if is_dir && fs::symlink_metadata(&target).map(|m| m.is_dir()).unwrap_or(false) {
+                // 目录与目录：递归合并，冲突留到具体文件再问。
+            } else {
+                match self.resolve_conflict(src, &target, is_dir)? {
+                    ConflictDecision::Skip => return Ok(()),
+                    ConflictDecision::Replace => {
+                        remove_path(&target)?;
+                    }
+                    ConflictDecision::Rename => {
+                        target = Self::unique_target(&target);
+                    }
+                }
+            }
+        }
+
+        if meta.file_type().is_symlink() {
+            let link = fs::read_link(src).map_err(|e| FsError::from_io(&e, src.to_str()))?;
+            std::os::unix::fs::symlink(&link, &target).map_err(|e| FsError::from_io(&e, target.to_str()))?;
+            self.created.push(target.to_string_lossy().to_string());
+            self.done += 1;
+            self.progress(ProgressPhase::Run);
+            return Ok(());
+        }
+
+        if is_dir {
+            if !target.exists() {
+                fs::create_dir(&target).map_err(|e| FsError::from_io(&e, target.to_str()))?;
+                let _ = fs::set_permissions(&target, meta.permissions());
+                self.created.push(target.to_string_lossy().to_string());
+            }
+            let entries = fs::read_dir(src).map_err(|e| FsError::from_io(&e, src.to_str()))?;
+            for entry in entries {
+                self.check_cancel()?;
+                let Ok(entry) = entry else { continue };
+                let child_src = entry.path();
+                let Some(child_name) = child_src.file_name() else { continue };
+                let child_dst = target.join(child_name);
+                self.copy_tree(&child_src, &child_dst)?;
+            }
+            self.done += 1;
+            self.progress(ProgressPhase::Run);
+            return Ok(());
+        }
+
+        self.copy_file(src, &target, &meta)?;
+        let _ = fs::set_permissions(&target, meta.permissions());
+        copy_times(&target, &meta);
+        self.created.push(target.to_string_lossy().to_string());
+        Ok(())
+    }
+
+    fn move_tree(&mut self, src: &Path, dst: &Path) -> Result<(), FsError> {
+        self.check_cancel()?;
+        let meta = fs::symlink_metadata(src).map_err(|e| FsError::from_io(&e, src.to_str()))?;
+        let is_dir = meta.is_dir();
+        let mut target = dst.to_path_buf();
+
+        if fs::symlink_metadata(&target).is_ok() {
+            match self.resolve_conflict(src, &target, is_dir)? {
+                ConflictDecision::Skip => return Ok(()),
+                ConflictDecision::Replace => remove_path(&target)?,
+                ConflictDecision::Rename => target = Self::unique_target(&target),
+            }
+        }
+
+        match fs::rename(src, &target) {
+            Ok(()) => {
+                self.done += meta.len().max(1);
+                self.created.push(target.to_string_lossy().to_string());
+                self.progress(ProgressPhase::Run);
+                Ok(())
+            }
+            Err(e) if e.raw_os_error() == Some(libc::EXDEV) => {
+                let saved_total = self.total;
+                self.copy_tree(src, &target)?;
+                self.total = saved_total;
+                remove_path(src)?;
+                Ok(())
+            }
+            Err(e) => Err(FsError::from_io(&e, src.to_str())),
+        }
+    }
+}
+
+pub fn execute(request: OpRequest, ctx: &OpCtx) -> Result<Vec<String>, FsError> {
+    match request {
+        OpRequest::Copy {
+            sources,
+            dest_dir,
+            policy,
+        } => transfer(sources, dest_dir, policy, ctx, false),
+        OpRequest::Move {
+            sources,
+            dest_dir,
+            policy,
+        } => transfer(sources, dest_dir, policy, ctx, true),
+        OpRequest::Rename { path, new_name } => rename(&path, &new_name),
+        OpRequest::Mkdir { dir, name } => mkdir(&dir, &name),
+        OpRequest::Trash { paths } => trash(&paths, ctx),
+    }
+}
+
+fn validate_sources(sources: &[String], dest_dir: &str) -> Result<(), FsError> {
+    if sources.is_empty() {
+        return Err(FsError::invalid("没有选中项目"));
+    }
+    let dest_path = Path::new(dest_dir);
+    if !dest_path.is_dir() {
+        return Err(FsError::new(
+            ErrorCode::NotADirectory,
+            format!("目标不是目录：{dest_dir}"),
+            Some(dest_dir),
+        ));
+    }
+    for src in sources {
+        if !Path::new(src).exists() && fs::symlink_metadata(src).is_err() {
+            return Err(FsError::new(
+                ErrorCode::NotFound,
+                format!("源不存在：{src}"),
+                Some(src),
+            ));
+        }
+        let is_folder_ancestor =
+            crate::core::pathutil::is_within(dest_dir, src) || crate::core::pathutil::path_eq(dest_dir, src);
+        if is_folder_ancestor {
+            return Err(FsError::invalid("不能把项目移动到它自己内部"));
+        }
+    }
+    Ok(())
+}
+
+fn transfer(
+    sources: Vec<String>,
+    dest_dir: String,
+    policy: ConflictPolicy,
+    ctx: &OpCtx,
+    moving: bool,
+) -> Result<Vec<String>, FsError> {
+    validate_sources(&sources, &dest_dir)?;
+    let mut runner = Runner::new(ctx, policy);
+    for src in &sources {
+        runner.scan(Path::new(src))?;
+    }
+    runner.progress(ProgressPhase::Scan);
+
+    let dest_root = Path::new(&dest_dir);
+    for src in &sources {
+        let src_path = Path::new(src);
+        let Some(name) = src_path.file_name() else { continue };
+        let dst = dest_root.join(name);
+        if moving {
+            runner.move_tree(src_path, &dst)?;
+        } else {
+            runner.copy_tree(src_path, &dst)?;
+        }
+    }
+    runner.progress(ProgressPhase::Run);
+    Ok(runner.created)
+}
+
+fn rename(path: &str, new_name: &str) -> Result<Vec<String>, FsError> {
+    crate::core::pathutil::validate_name(new_name)?;
+    let src = Path::new(path);
+    let old_name = src
+        .file_name()
+        .and_then(|n| n.to_str())
+        .ok_or_else(|| FsError::invalid("路径缺少文件名"))?;
+    if old_name == new_name {
+        return Ok(Vec::new());
+    }
+    let parent = src.parent().unwrap_or(Path::new("/"));
+    let target = parent.join(new_name);
+    let case_only = crate::core::pathutil::cmp_key(old_name) == crate::core::pathutil::cmp_key(new_name);
+
+    if case_only {
+        // 大小写不敏感卷：先挪到临时名再改回目标名。
+        let tmp = parent.join(format!(".qexp-rename-{}", std::process::id()));
+        fs::rename(src, &tmp).map_err(|e| FsError::from_io(&e, Some(path)))?;
+        if let Err(e) = fs::rename(&tmp, &target) {
+            let _ = fs::rename(&tmp, src);
+            return Err(FsError::from_io(&e, target.to_str()));
+        }
+    } else {
+        if fs::symlink_metadata(&target).is_ok() {
+            return Err(FsError::new(
+                ErrorCode::Busy,
+                format!("「{new_name}」已存在"),
+                target.to_str(),
+            ));
+        }
+        fs::rename(src, &target).map_err(|e| FsError::from_io(&e, Some(path)))?;
+    }
+    Ok(vec![target.to_string_lossy().to_string()])
+}
+
+fn mkdir(dir: &str, name: &str) -> Result<Vec<String>, FsError> {
+    crate::core::pathutil::validate_name(name)?;
+    let target = Path::new(dir).join(name);
+    if fs::symlink_metadata(&target).is_ok() {
+        return Err(FsError::new(
+            ErrorCode::Busy,
+            format!("「{name}」已存在"),
+            target.to_str(),
+        ));
+    }
+    fs::create_dir(&target).map_err(|e| FsError::from_io(&e, target.to_str()))?;
+    Ok(vec![target.to_string_lossy().to_string()])
+}
+
+fn trash(paths: &[String], ctx: &OpCtx) -> Result<Vec<String>, FsError> {
+    let total = paths.len() as u64;
+    let mut runner = Runner::new(ctx, ConflictPolicy::Ask);
+    runner.total = total;
+    runner.progress(ProgressPhase::Run);
+    for path in paths {
+        runner.check_cancel()?;
+        crate::platform::trash::trash_one(path)?;
+        runner.done += 1;
+        runner.progress(ProgressPhase::Run);
+    }
+    Ok(Vec::new())
+}
+
+pub fn remove_path(path: &Path) -> Result<(), FsError> {
+    let meta = fs::symlink_metadata(path).map_err(|e| FsError::from_io(&e, path.to_str()))?;
+    if meta.is_dir() && !meta.file_type().is_symlink() {
+        fs::remove_dir_all(path).map_err(|e| FsError::from_io(&e, path.to_str()))
+    } else {
+        fs::remove_file(path).map_err(|e| FsError::from_io(&e, path.to_str()))
+    }
+}
+
+fn copy_chunked(
+    src: &Path,
+    dst: &Path,
+    meta: &fs::Metadata,
+    on_bytes: &mut dyn FnMut(u64),
+) -> Result<(), FsError> {
+    use std::io::{Read, Write};
+    let mut reader = fs::File::open(src).map_err(|e| FsError::from_io(&e, src.to_str()))?;
+    let mut writer = fs::File::create(dst).map_err(|e| FsError::from_io(&e, dst.to_str()))?;
+    let mut buf = vec![0u8; 1024 * 1024];
+    loop {
+        let read = reader.read(&mut buf).map_err(|e| FsError::from_io(&e, src.to_str()))?;
+        if read == 0 {
+            break;
+        }
+        writer
+            .write_all(&buf[..read])
+            .map_err(|e| FsError::from_io(&e, dst.to_str()))?;
+        on_bytes(read as u64);
+    }
+    writer.flush().map_err(|e| FsError::from_io(&e, dst.to_str()))?;
+    let _ = fs::set_permissions(dst, meta.permissions());
+    copy_times(dst, meta);
+    copy_xattrs(src, dst);
+    Ok(())
+}
+
+fn timespec(secs: i64, nsecs: i64) -> libc::timespec {
+    libc::timespec {
+        tv_sec: secs as libc::time_t,
+        tv_nsec: nsecs as libc::c_long,
+    }
+}
+
+fn copy_times(dst: &Path, meta: &fs::Metadata) {
+    let Some(c_dst) = std::ffi::CString::new(dst.to_string_lossy().as_bytes()).ok() else {
+        return;
+    };
+    let times = [
+        timespec(meta.st_atime(), meta.st_atime_nsec()),
+        timespec(meta.st_mtime(), meta.st_mtime_nsec()),
+    ];
+    unsafe {
+        libc::utimensat(libc::AT_FDCWD, c_dst.as_ptr(), times.as_ptr(), 0);
+    }
+}
+
+/// 尽力复制扩展属性（Finder 标签等）。失败不阻断复制。
+fn copy_xattrs(src: &Path, dst: &Path) {
+    let (Ok(c_src), Ok(c_dst)) = (
+        std::ffi::CString::new(src.to_string_lossy().as_bytes()),
+        std::ffi::CString::new(dst.to_string_lossy().as_bytes()),
+    ) else {
+        return;
+    };
+    let mut names = vec![0u8; 64 * 1024];
+    let len = unsafe { libc::listxattr(c_src.as_ptr(), names.as_mut_ptr().cast(), names.len(), 0) };
+    if len <= 0 {
+        return;
+    }
+    names.truncate(len as usize);
+    for name in names.split(|b| *b == 0).filter(|n| !n.is_empty()) {
+        let Ok(c_name) = std::ffi::CString::new(name) else {
+            continue;
+        };
+        let size = unsafe {
+            libc::getxattr(c_src.as_ptr(), c_name.as_ptr(), std::ptr::null_mut(), 0, 0, 0)
+        };
+        if size <= 0 {
+            continue;
+        }
+        let mut value = vec![0u8; size as usize];
+        let got = unsafe {
+            libc::getxattr(
+                c_src.as_ptr(),
+                c_name.as_ptr(),
+                value.as_mut_ptr().cast(),
+                value.len(),
+                0,
+                0,
+            )
+        };
+        if got < 0 {
+            continue;
+        }
+        unsafe {
+            libc::setxattr(
+                c_dst.as_ptr(),
+                c_name.as_ptr(),
+                value.as_ptr().cast(),
+                got as usize,
+                0,
+                0,
+            );
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs::File;
+    use std::io::Write;
+
+    struct Harness {
+        ctx: OpCtx,
+    }
+
+    impl Harness {
+        fn new() -> Self {
+            Self {
+                ctx: OpCtx {
+                    op_id: "op-test".into(),
+                    cancel: Arc::new(AtomicBool::new(false)),
+                    gate: ConflictGate::new(),
+                    sink: Arc::new(|_| {}),
+                },
+            }
+        }
+        fn run(&self, req: OpRequest) -> Result<Vec<String>, FsError> {
+            execute(req, &self.ctx)
+        }
+    }
+
+    fn write_file(path: &Path, body: &[u8]) {
+        let mut f = File::create(path).unwrap();
+        f.write_all(body).unwrap();
+    }
+
+    #[test]
+    fn copy_file_and_directory_tree() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src_dir = tmp.path().join("src");
+        let dst_dir = tmp.path().join("dst");
+        fs::create_dir(&src_dir).unwrap();
+        fs::create_dir(&dst_dir).unwrap();
+        fs::create_dir(src_dir.join("nested")).unwrap();
+        write_file(&src_dir.join("a.txt"), b"hello");
+        write_file(&src_dir.join("nested").join("b.txt"), b"world");
+
+        let h = Harness::new();
+        let created = h
+            .run(OpRequest::Copy {
+                sources: vec![src_dir.to_string_lossy().to_string()],
+                dest_dir: dst_dir.to_string_lossy().to_string(),
+                policy: ConflictPolicy::Ask,
+            })
+            .unwrap();
+
+        assert!(dst_dir.join("src").join("a.txt").exists());
+        assert!(dst_dir.join("src").join("nested").join("b.txt").exists());
+        assert!(created.iter().any(|p| p.ends_with("a.txt")));
+        assert_eq!(fs::read(dst_dir.join("src").join("a.txt")).unwrap(), b"hello");
+    }
+
+    #[test]
+    fn move_removes_source() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src_dir = tmp.path().join("src");
+        let dst_dir = tmp.path().join("dst");
+        fs::create_dir(&src_dir).unwrap();
+        fs::create_dir(&dst_dir).unwrap();
+        write_file(&src_dir.join("a.txt"), b"x");
+
+        let h = Harness::new();
+        h.run(OpRequest::Move {
+            sources: vec![src_dir.join("a.txt").to_string_lossy().to_string()],
+            dest_dir: dst_dir.to_string_lossy().to_string(),
+            policy: ConflictPolicy::Ask,
+        })
+        .unwrap();
+
+        assert!(!src_dir.join("a.txt").exists());
+        assert!(dst_dir.join("a.txt").exists());
+    }
+
+    #[test]
+    fn copy_skips_existing_when_policy_skip() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src_dir = tmp.path().join("src");
+        let dst_dir = tmp.path().join("dst");
+        fs::create_dir(&src_dir).unwrap();
+        fs::create_dir(&dst_dir).unwrap();
+        write_file(&src_dir.join("a.txt"), b"new");
+        write_file(&dst_dir.join("a.txt"), b"old");
+
+        let h = Harness::new();
+        h.run(OpRequest::Copy {
+            sources: vec![src_dir.join("a.txt").to_string_lossy().to_string()],
+            dest_dir: dst_dir.to_string_lossy().to_string(),
+            policy: ConflictPolicy::Skip,
+        })
+        .unwrap();
+        assert_eq!(fs::read(dst_dir.join("a.txt")).unwrap(), b"old");
+    }
+
+    #[test]
+    fn copy_replace_policy_overwrites() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src_dir = tmp.path().join("src");
+        let dst_dir = tmp.path().join("dst");
+        fs::create_dir(&src_dir).unwrap();
+        fs::create_dir(&dst_dir).unwrap();
+        write_file(&src_dir.join("a.txt"), b"new");
+        write_file(&dst_dir.join("a.txt"), b"old");
+
+        let h = Harness::new();
+        h.run(OpRequest::Copy {
+            sources: vec![src_dir.join("a.txt").to_string_lossy().to_string()],
+            dest_dir: dst_dir.to_string_lossy().to_string(),
+            policy: ConflictPolicy::Replace,
+        })
+        .unwrap();
+        assert_eq!(fs::read(dst_dir.join("a.txt")).unwrap(), b"new");
+    }
+
+    #[test]
+    fn copy_into_own_subtree_is_rejected() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src_dir = tmp.path().join("src");
+        fs::create_dir(&src_dir).unwrap();
+        fs::create_dir(src_dir.join("inner")).unwrap();
+
+        let h = Harness::new();
+        let err = h
+            .run(OpRequest::Copy {
+                sources: vec![src_dir.to_string_lossy().to_string()],
+                dest_dir: src_dir.join("inner").to_string_lossy().to_string(),
+                policy: ConflictPolicy::Ask,
+            })
+            .unwrap_err();
+        assert_eq!(err.code, ErrorCode::InvalidPath);
+    }
+
+    #[test]
+    fn rename_and_case_only_rename() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("name.txt");
+        write_file(&src, b"x");
+        let h = Harness::new();
+
+        let created = h
+            .run(OpRequest::Rename {
+                path: src.to_string_lossy().to_string(),
+                new_name: "renamed.txt".into(),
+            })
+            .unwrap();
+        assert!(tmp.path().join("renamed.txt").exists());
+        assert_eq!(created.len(), 1);
+
+        let lower = tmp.path().join("renamed.txt");
+        h.run(OpRequest::Rename {
+            path: lower.to_string_lossy().to_string(),
+            new_name: "Renamed.txt".into(),
+        })
+        .unwrap();
+        assert!(tmp.path().join("Renamed.txt").exists());
+    }
+
+    #[test]
+    fn rename_rejects_duplicate_and_bad_names() {
+        let tmp = tempfile::tempdir().unwrap();
+        write_file(&tmp.path().join("a.txt"), b"a");
+        write_file(&tmp.path().join("b.txt"), b"b");
+        let h = Harness::new();
+
+        let err = h
+            .run(OpRequest::Rename {
+                path: tmp.path().join("a.txt").to_string_lossy().to_string(),
+                new_name: "b.txt".into(),
+            })
+            .unwrap_err();
+        assert_eq!(err.code, ErrorCode::Busy);
+
+        let err = h
+            .run(OpRequest::Rename {
+                path: tmp.path().join("a.txt").to_string_lossy().to_string(),
+                new_name: "x/y".into(),
+            })
+            .unwrap_err();
+        assert_eq!(err.code, ErrorCode::InvalidPath);
+    }
+
+    #[test]
+    fn mkdir_creates_and_rejects_duplicates() {
+        let tmp = tempfile::tempdir().unwrap();
+        let h = Harness::new();
+        h.run(OpRequest::Mkdir {
+            dir: tmp.path().to_string_lossy().to_string(),
+            name: "新建文件夹".into(),
+        })
+        .unwrap();
+        assert!(tmp.path().join("新建文件夹").is_dir());
+
+        let err = h
+            .run(OpRequest::Mkdir {
+                dir: tmp.path().to_string_lossy().to_string(),
+                name: "新建文件夹".into(),
+            })
+            .unwrap_err();
+        assert_eq!(err.code, ErrorCode::Busy);
+    }
+
+    #[test]
+    fn cancel_flag_stops_transfer() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src_dir = tmp.path().join("src");
+        let dst_dir = tmp.path().join("dst");
+        fs::create_dir(&src_dir).unwrap();
+        fs::create_dir(&dst_dir).unwrap();
+        write_file(&src_dir.join("a.txt"), b"x");
+
+        let harness = Harness::new();
+        harness.ctx.cancel.store(true, Ordering::Release);
+        let err = harness
+            .run(OpRequest::Copy {
+                sources: vec![src_dir.join("a.txt").to_string_lossy().to_string()],
+                dest_dir: dst_dir.to_string_lossy().to_string(),
+                policy: ConflictPolicy::Ask,
+            })
+            .unwrap_err();
+        assert_eq!(err.code, ErrorCode::Cancelled);
+    }
+}
