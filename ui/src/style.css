@@ -40,7 +40,7 @@ body {
   transition: width 0.12s ease;
 }
 .sb-top { flex: none; padding: 0 10px 6px; }
-.lights { height: 38px; display: flex; align-items: center; gap: 8px; }
+.lights { height: 38px; display: flex; align-items: center; gap: 8px; /* 系统交通灯浮在内容之上，左侧留出灯位 */ padding-left: 74px; }
 .app-name { margin-left: 4px; font-size: 12px; font-weight: 600; letter-spacing: 0.2px; opacity: 0.7; }
 .sb-toggle { margin-left: auto; width: 22px; height: 22px; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--dim); font-size: 13px; cursor: default; }
 .sb-toggle:hover { background: var(--hover); color: var(--text); }
@@ -93,13 +93,13 @@ body {
 .space-add:hover, .space-gear:hover { background: var(--hover); color: var(--text); }
 
 /* 收起成窄轨 */
-.win.rail .sidebar { width: 60px; }
+.win.rail .sidebar { width: 92px; }
 .win.rail .sb-toggle { display: none; }
 .win.rail .rail-expand { display: grid; place-items: center; width: 22px; height: 22px; margin: 8px auto 0; border: 0; border-radius: 5px; background: transparent; color: var(--dim); font-size: 13px; }
 .win.rail .rail-expand:hover { background: var(--hover); color: var(--text); }
-.win.rail .lights { justify-content: center; height: 34px; }
+.win.rail .lights { padding-left: 0; height: 38px; }
 .win.rail .sb-top { padding: 0 6px; }
-.win.rail #wsbar, .win.rail .ws-name, .win.rail .ws-chev, .win.rail .goto, .win.rail .sb-scroll { display: none; }
+.win.rail .app-name, .win.rail #wsbar, .win.rail .ws-name, .win.rail .ws-chev, .win.rail .goto, .win.rail .sb-scroll { display: none; }
 .win.rail .ws-switch { flex-direction: column; gap: 9px; padding: 10px 0; border-top: 0.5px solid var(--line); }
 .win.rail .ws-switch .spacer { display: none; }
 
