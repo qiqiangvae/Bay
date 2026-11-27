@@ -1,0 +1,87 @@
+export type SpaceColor = 'blue' | 'purple' | 'orange' | 'green' | 'pink';
+export type SortKey = 'name' | 'mtime' | 'size' | 'kind';
+export type ViewMode = 'list' | 'icons';
+export type EntryKind = 'dir' | 'file' | 'symlink';
+
+export type Entry = {
+  name: string;
+  path: string;
+  kind: EntryKind;
+  size: number;
+  mtimeMs: number;
+  ext: string | null;
+  isHidden: boolean;
+  isBundle: boolean;
+  symlinkTarget: string | null;
+  targetIsDir: boolean;
+  readonly: boolean;
+};
+
+export type FsErrorCode =
+  | 'notFound'
+  | 'permissionDenied'
+  | 'notADirectory'
+  | 'diskFull'
+  | 'busy'
+  | 'invalidPath'
+  | 'cancelled'
+  | 'io';
+
+export type FsError = { code: FsErrorCode; message: string; path?: string };
+
+export type VolumeInfo = { name: string; path: string; available: number; total: number };
+
+/** 目录页：浏览状态全部在这里，布局树只引用 id。 */
+export type Page = {
+  id: string;
+  path: string;
+  pinned: boolean;
+  hist: string[];
+  idx: number;
+  mode: ViewMode;
+  sort: { key: SortKey; dir: 1 | -1 };
+};
+
+export type LayoutNode =
+  | { type: 'pane'; page: string }
+  | { type: 'split'; dir: 'row' | 'col'; ratio: number; a: LayoutNode; b: LayoutNode };
+
+export type Workspace = {
+  id: string;
+  name: string;
+  color: SpaceColor;
+  pages: Page[];
+  layout: LayoutNode;
+  /** 当前接收键盘的面板（页面 id）。 */
+  focused: string;
+  /** 上一次焦点的面板，F5/F6 的默认目标。 */
+  prevFocus: string;
+};
+
+/** 只活在前端的运行期视图状态，不持久化。 */
+export type PageView = {
+  entries: Entry[];
+  filtered: Entry[];
+  loading: boolean;
+  loaded: boolean;
+  error?: FsError;
+  total: number;
+  sel: Set<string>;
+  anchor?: string;
+  query: string;
+  scroll: number;
+  pendingReq: number;
+};
+
+export type ConflictDecision = 'skip' | 'replace' | 'rename';
+
+export type OpRequest =
+  | { kind: 'copy'; sources: string[]; destDir: string; policy: 'ask' | 'replace' | 'skip' }
+  | { kind: 'move'; sources: string[]; destDir: string; policy: 'ask' | 'replace' | 'skip' }
+  | { kind: 'rename'; path: string; newName: string }
+  | { kind: 'mkdir'; dir: string; name: string }
+  | { kind: 'trash'; paths: string[] };
+
+export type OpProgress = { opId: string; phase: 'scan' | 'run'; done: number; total: number; current: string | null };
+export type OpConflict = { opId: string; source: string; dest: string; isDir: boolean };
+export type OpDone = { opId: string; ok: boolean; cancelled: boolean; created: string[]; error?: FsError };

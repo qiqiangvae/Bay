@@ -1,0 +1,48 @@
+use crate::core::ops::ConflictGate;
+use crate::core::watch::Watcher;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+use tauri::AppHandle;
+
+pub struct OpHandle {
+    pub cancel: Arc<AtomicBool>,
+    pub gate: Arc<ConflictGate>,
+}
+
+pub struct AppState {
+    pub home: String,
+    pub watcher: Watcher,
+    pub ops: Arc<Mutex<HashMap<String, OpHandle>>>,
+    /// 文件操作串行执行：避免两个操作同时写同一个目标目录。
+    pub op_lock: Arc<Mutex<()>>,
+    pub listings: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
+    counter: AtomicU64,
+}
+
+impl AppState {
+    pub fn new(app: AppHandle) -> Self {
+        let home = std::env::var("HOME").unwrap_or_else(|_| "/".to_string());
+        Self {
+            home,
+            watcher: Watcher::new(app),
+            ops: Arc::new(Mutex::new(HashMap::new())),
+            op_lock: Arc::new(Mutex::new(())),
+            listings: Arc::new(Mutex::new(HashMap::new())),
+            counter: AtomicU64::new(1),
+        }
+    }
+
+    pub fn next_id(&self, prefix: &str) -> String {
+        let n = self.counter.fetch_add(1, Ordering::Relaxed);
+        format!("{prefix}_{n}")
+    }
+
+    /// 架构约定的持久化位置：`~/Library/Application Support/QExp/state.json`。
+    pub fn state_file(&self) -> PathBuf {
+        PathBuf::from(&self.home)
+            .join("Library/Application Support/QExp")
+            .join("state.json")
+    }
+}

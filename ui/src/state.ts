@@ -1,0 +1,289 @@
+import { ipc } from './ipc';
+import * as L from './layout';
+import type { Entry, FsError, Page, PageView, SortKey, SpaceColor, VolumeInfo, Workspace } from './types';
+import { expand, pretty } from './format';
+import { ensureInvariants, makeWorkspace, PALETTE, pageById } from './workspace';
+
+export const MAX_PANES_OPTIONS = [2, 4, 6, 8];
+
+export type Store = {
+  home: string;
+  workspaces: Workspace[];
+  wsIndex: number;
+  maxPanes: number;
+  showHidden: boolean;
+  rail: boolean;
+  volumes: VolumeInfo[];
+  views: Map<string, PageView>;
+};
+
+export const store: Store = {
+  home: '',
+  workspaces: [],
+  wsIndex: 0,
+  maxPanes: 4,
+  showHidden: false,
+  rail: false,
+  volumes: [],
+  views: new Map(),
+};
+
+/** DOM 层的回调，避免 state 直接依赖渲染模块。 */
+export const hooks = {
+  listingChanged: (_pageId: string) => {},
+};
+
+export function ws(): Workspace {
+  return store.workspaces[store.wsIndex];
+}
+
+export function viewOf(pageId: string): PageView {
+  let view = store.views.get(pageId);
+  if (!view) {
+    view = {
+      entries: [],
+      filtered: [],
+      loading: false,
+      loaded: false,
+      total: 0,
+      sel: new Set<string>(),
+      query: '',
+      scroll: 0,
+      pendingReq: 0,
+    };
+    store.views.set(pageId, view);
+  }
+  return view;
+}
+
+export function pruneViews(): void {
+  const alive = new Set<string>();
+  for (const w of store.workspaces) for (const p of w.pages) alive.add(p.id);
+  for (const id of [...store.views.keys()]) {
+    if (!alive.has(id)) store.views.delete(id);
+  }
+}
+
+export function isDark(): boolean {
+  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+}
+
+/* ============================ 持久化 ============================ */
+
+export function serializeState() {
+  return {
+    version: 1,
+    activeWorkspaceId: ws()?.id ?? null,
+    maxPanes: store.maxPanes,
+    showHidden: store.showHidden,
+    workspaces: store.workspaces.map((w) => ({
+      id: w.id,
+      name: w.name,
+      color: w.color,
+      focused: w.focused,
+      prevFocus: w.prevFocus,
+      layout: w.layout,
+      pages: w.pages.map((p) => ({
+        id: p.id,
+        path: pretty(p.path, store.home),
+        pinned: p.pinned,
+        hist: p.hist.map((h) => pretty(h, store.home)),
+        idx: p.idx,
+        mode: p.mode,
+        sort: p.sort,
+      })),
+    })),
+  };
+}
+
+let saveTimer: number | undefined;
+
+export function scheduleSave(): void {
+  if (saveTimer !== undefined) window.clearTimeout(saveTimer);
+  saveTimer = window.setTimeout(() => {
+    saveTimer = undefined;
+    void ipc.saveState(serializeState()).catch((err) => console.error('保存状态失败', err));
+  }, 400);
+}
+
+const SORT_KEYS: SortKey[] = ['name', 'mtime', 'size', 'kind'];
+
+function parsePage(raw: unknown, home: string): Page | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = raw as Record<string, unknown>;
+  const id = typeof value.id === 'string' ? value.id : '';
+  const path = typeof value.path === 'string' ? expand(value.path, home) : '';
+  if (!id || !path.startsWith('/')) return null;
+  const hist = Array.isArray(value.hist)
+    ? value.hist.filter((h): h is string => typeof h === 'string').map((h) => expand(h, home))
+    : [];
+  const safeHist = hist.length ? hist : [path];
+  const idxRaw = typeof value.idx === 'number' ? value.idx : safeHist.length - 1;
+  const idx = Math.min(Math.max(0, Math.round(idxRaw)), safeHist.length - 1);
+  const sortRaw = (value.sort ?? {}) as Record<string, unknown>;
+  const key = SORT_KEYS.includes(sortRaw.key as SortKey) ? (sortRaw.key as SortKey) : 'name';
+  const dir = sortRaw.dir === -1 ? -1 : 1;
+  return {
+    id,
+    path,
+    pinned: value.pinned === true,
+    hist: safeHist,
+    idx,
+    mode: value.mode === 'icons' ? 'icons' : 'list',
+    sort: { key, dir },
+  };
+}
+
+const COLORS = PALETTE as string[];
+
+/** 读回 state.json；任何结构不合法的部分都降级而不是整体失败。 */
+export function restoreState(raw: unknown): boolean {
+  if (!raw || typeof raw !== 'object') return false;
+  const data = raw as Record<string, unknown>;
+  if (data.version !== 1) return false;
+
+  const maxPanes = MAX_PANES_OPTIONS.includes(Number(data.maxPanes)) ? Number(data.maxPanes) : 4;
+  const list = Array.isArray(data.workspaces) ? data.workspaces : [];
+  const workspaces: Workspace[] = [];
+
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const raw = item as Record<string, unknown>;
+    const pages: Page[] = [];
+    const rawPages = Array.isArray(raw.pages) ? raw.pages : [];
+    for (const rawPage of rawPages) {
+      const page = parsePage(rawPage, store.home);
+      if (page && !pages.some((p) => p.id === page.id)) pages.push(page);
+    }
+    if (!pages.length) continue;
+    const color: SpaceColor = COLORS.includes(raw.color as string) ? (raw.color as SpaceColor) : 'blue';
+    const ids = new Set(pages.map((page) => page.id));
+    const layout = L.normalize(raw.layout, ids, maxPanes, pages[0].id);
+    const displayed = L.paneIds(layout);
+    const focused = typeof raw.focused === 'string' && displayed.includes(raw.focused) ? raw.focused : displayed[0];
+    const prevFocus = typeof raw.prevFocus === 'string' && displayed.includes(raw.prevFocus) ? raw.prevFocus : focused;
+    workspaces.push({
+      id: typeof raw.id === 'string' && raw.id ? raw.id : `ws_${workspaces.length}`,
+      name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : `工作区 ${workspaces.length + 1}`,
+      color,
+      pages,
+      layout,
+      focused,
+      prevFocus,
+    });
+  }
+
+  if (!workspaces.length) return false;
+
+  store.workspaces = workspaces;
+  store.maxPanes = maxPanes;
+  store.showHidden = data.showHidden === true;
+  const activeId = typeof data.activeWorkspaceId === 'string' ? data.activeWorkspaceId : '';
+  const index = workspaces.findIndex((w) => w.id === activeId);
+  store.wsIndex = index >= 0 ? index : 0;
+  for (const w of store.workspaces) ensureInvariants(w, store.maxPanes, store.home);
+  return true;
+}
+
+/** 首次启动的默认工作区：家目录固定 + 桌面临时，单面板。 */
+export function defaultWorkspaces(): Workspace[] {
+  const home = store.home || '/';
+  const desktop = `${home}/Desktop`;
+  return [makeWorkspace('QExp', 'blue', [home], [desktop])];
+}
+
+/* ============================ 目录数据 ============================ */
+
+let reqSeq = 0;
+const reqOwner = new Map<number, string>();
+
+export function requestIdFor(pageId: string): string {
+  reqSeq += 1;
+  reqOwner.set(reqSeq, pageId);
+  return String(reqSeq);
+}
+
+export function pageForRequest(requestId: string): string | undefined {
+  return reqOwner.get(Number(requestId));
+}
+
+export function forgetRequest(requestId: string): void {
+  reqOwner.delete(Number(requestId));
+}
+
+export function loadPage(pageId: string): void {
+  const page = pageById(ws(), pageId);
+  if (!page) return;
+  const view = viewOf(pageId);
+  const requestId = requestIdFor(pageId);
+  view.pendingReq = Number(requestId);
+  view.entries = [];
+  view.filtered = [];
+  view.total = 0;
+  view.loading = true;
+  view.loaded = false;
+  view.error = undefined;
+  hooks.listingChanged(pageId);
+  void ipc
+    .listDir(page.path, store.showHidden, requestId)
+    .catch((err) => {
+      view.loading = false;
+      view.error = toFsError(err, page.path);
+      hooks.listingChanged(pageId);
+    });
+}
+
+export function applyDirChunk(pageId: string, entries: Entry[]): void {
+  const view = viewOf(pageId);
+  view.entries.push(...entries);
+  hooks.listingChanged(pageId);
+}
+
+export function applyDirEnd(pageId: string, total: number, error?: FsError): void {
+  const view = viewOf(pageId);
+  view.loading = false;
+  view.loaded = true;
+  view.total = error ? 0 : total;
+  view.error = error;
+  hooks.listingChanged(pageId);
+}
+
+const reloadTimers = new Map<string, number>();
+
+/** 目录被外部改动或操作完成后合并刷新。 */
+export function scheduleReload(pageId: string): void {
+  const pending = reloadTimers.get(pageId);
+  if (pending !== undefined) window.clearTimeout(pending);
+  reloadTimers.set(
+    pageId,
+    window.setTimeout(() => {
+      reloadTimers.delete(pageId);
+      if (pageById(ws(), pageId)) loadPage(pageId);
+    }, 120),
+  );
+}
+
+export function reloadMatching(dirs: string[]): void {
+  if (!dirs.length) return;
+  const keys = new Set(dirs.map((d) => d.normalize('NFC').toLowerCase()));
+  const displayed = new Set(L.paneIds(ws().layout));
+  for (const page of ws().pages) {
+    if (!displayed.has(page.id)) continue;
+    if (keys.has(page.path.normalize('NFC').toLowerCase())) scheduleReload(page.id);
+  }
+}
+
+export function showHiddenFiles(value: boolean): void {
+  if (store.showHidden === value) return;
+  store.showHidden = value;
+  for (const pageId of L.paneIds(ws().layout)) loadPage(pageId);
+  scheduleSave();
+}
+
+export function toFsError(err: unknown, path?: string): FsError {
+  if (err && typeof err === 'object' && 'code' in err && 'message' in err) {
+    return err as FsError;
+  }
+  return { code: 'io', message: String(err), path };
+}
+

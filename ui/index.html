@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>QExp</title>
+  </head>
+  <body>
+    <div class="win" id="win">
+      <aside class="sidebar">
+        <div class="sb-top">
+          <div class="lights" data-tauri-drag-region>
+            <span class="app-name">QExp</span>
+            <button class="sb-toggle" data-act="rail" title="收起侧栏 ⌘\">«</button>
+          </div>
+          <div id="wsbar"></div>
+          <label class="goto">
+            <svg class="g" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2" /><path d="M10.2 10.2 13.6 13.6" /></svg>
+            <input id="goto" placeholder="前往路径…" autocomplete="off" spellcheck="false" />
+            <kbd>⌘K</kbd>
+          </label>
+          <button class="rail-expand" data-act="expand" title="展开侧栏 ⌘\">»</button>
+        </div>
+        <div class="sb-scroll" id="sbnav"></div>
+        <div class="ws-switch" id="wsswitch"></div>
+      </aside>
+      <section class="main">
+        <div class="panes" id="panes"></div>
+        <div class="status" id="status"></div>
+      </section>
+    </div>
+
+    <div class="menu" id="menu"></div>
+    <div class="toast" id="toast"></div>
+
+    <div class="overlay" id="conflict"></div>
+
+    <div class="overlay" id="help">
+      <div class="card">
+        <h2>快捷键</h2>
+        <div class="keys">
+          <div><kbd>⌘1–9</kbd><span>切换工作区</span></div>
+          <div><kbd>⌘K</kbd><span>前往路径</span></div>
+          <div><kbd>⌘D</kbd><span>右侧分栏</span></div>
+          <div><kbd>⌘⇧D</kbd><span>下方分栏</span></div>
+          <div><kbd>⌘T</kbd><span>新建目录页</span></div>
+          <div><kbd>⌘W</kbd><span>关闭当前面板</span></div>
+          <div><kbd>⌘\</kbd><span>收起侧栏</span></div>
+          <div><kbd>⌘[</kbd><span>后退</span></div>
+          <div><kbd>⌘]</kbd><span>前进</span></div>
+          <div><kbd>⌘↑</kbd><span>上一级目录</span></div>
+          <div><kbd>↵</kbd><span>打开</span></div>
+          <div><kbd>F2</kbd><span>重命名</span></div>
+          <div><kbd>⌘⇧N</kbd><span>新建文件夹</span></div>
+          <div><kbd>F5</kbd><span>复制到另一栏</span></div>
+          <div><kbd>F6</kbd><span>移动到另一栏</span></div>
+          <div><kbd>⌘⌫</kbd><span>移到废纸篓</span></div>
+          <div><kbd>⌘⇧.</kbd><span>显示隐藏文件</span></div>
+          <div><kbd>Esc</kbd><span>取消选择 / 关闭浮层</span></div>
+        </div>
+        <p class="fine">
+          左侧栏自上而下是导航区（应用名、工作区、前往）、固定区（固定标签 + 系统卷）、临时区；右侧是每个面板的工具区、面板本体、窗口底部的状态区。
+          一个目录页 = Arc 里的一个网页，侧栏就是标签列表；分栏像终端：⌘D 在右侧切一刀、⌘⇧D 在下方切一刀，都复制当前目录页。
+          ⌘W 关当前面板：固定标签留在侧栏，临时标签连标签一起关掉。
+        </p>
+        <div class="card-actions"><button class="pbtn" data-close>关闭</button></div>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

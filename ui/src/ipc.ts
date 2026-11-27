@@ -1,0 +1,50 @@
+import { invoke } from '@tauri-apps/api/core';
+import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import type {
+  ConflictDecision,
+  Entry,
+  FsError,
+  OpConflict,
+  OpDone,
+  OpProgress,
+  OpRequest,
+  VolumeInfo,
+} from './types';
+
+export type DirChunk = { requestId: string; entries: Entry[] };
+export type DirEnd = { requestId: string; total: number; error?: FsError };
+export type FsChanged = { dirs: string[] };
+
+export const ipc = {
+  homeDir: () => invoke<string>('home_dir'),
+  volumes: () => invoke<VolumeInfo[]>('volumes'),
+  isDir: (path: string) => invoke<boolean>('is_dir', { path }),
+  listDir: (path: string, showHidden: boolean, requestId: string) =>
+    invoke<void>('list_dir', { path, showHidden, requestId }),
+  cancelListing: (requestId: string) => invoke<void>('cancel', { requestId }),
+  watch: (path: string) => invoke<void>('watch', { path }),
+  unwatch: (path: string) => invoke<void>('unwatch', { path }),
+  fsOp: (op: OpRequest) => invoke<{ opId: string }>('fs_op', { op }),
+  opCancel: (opId: string) => invoke<void>('op_cancel', { opId }),
+  opResolve: (opId: string, decision: ConflictDecision, applyToAll: boolean) =>
+    invoke<boolean>('op_resolve', { opId, decision, applyToAll }),
+  openPath: (path: string) => invoke<void>('open_path', { path }),
+  reveal: (path: string) => invoke<void>('reveal_in_finder', { path }),
+  saveState: (state: unknown) => invoke<void>('save_state', { state }),
+  loadState: () => invoke<unknown | null>('load_state'),
+};
+
+export const events = {
+  dirChunk: (cb: (payload: DirChunk) => void): Promise<UnlistenFn> =>
+    listen<DirChunk>('dir:chunk', (e) => cb(e.payload)),
+  dirEnd: (cb: (payload: DirEnd) => void): Promise<UnlistenFn> =>
+    listen<DirEnd>('dir:end', (e) => cb(e.payload)),
+  fsChanged: (cb: (payload: FsChanged) => void): Promise<UnlistenFn> =>
+    listen<FsChanged>('fs:changed', (e) => cb(e.payload)),
+  opProgress: (cb: (payload: OpProgress) => void): Promise<UnlistenFn> =>
+    listen<OpProgress>('op:progress', (e) => cb(e.payload)),
+  opConflict: (cb: (payload: OpConflict) => void): Promise<UnlistenFn> =>
+    listen<OpConflict>('op:conflict', (e) => cb(e.payload)),
+  opDone: (cb: (payload: OpDone) => void): Promise<UnlistenFn> =>
+    listen<OpDone>('op:done', (e) => cb(e.payload)),
+};
