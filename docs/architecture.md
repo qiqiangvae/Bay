@@ -10,7 +10,7 @@ Finder 没有「标签页 + 分栏」的组合，跨目录搬运要反复开关�
 
 QExp 把两者合起来：**目录页 = Arc 的网页标签**，摆在侧边栏；右侧是一棵面板树，默认只有一个面板，按需向右、向下切分。一个工作区 = 打开的目录页（固定的与临时的）+ 它们当前的布局树与配色。
 
-交互原型：`docs/prototype/qexp-ui-prototype.html`（数据全部虚构，只验证交互形态，不是产品代码）。
+交互原型：`docs/prototypes/qexp-ui-prototype.html`（数据全部虚构，只验证交互形态，不是产品代码）。
 
 ## 2. 目标与非目标
 
@@ -174,7 +174,7 @@ QExp/
 │       └── main.ts              # 动作编排、事件绑定、快捷键
 ├── ui/test/{layout,workspace}.test.ts
 ├── docs/architecture.md
-└── docs/prototype/qexp-ui-prototype.html
+└── docs/prototypes/qexp-ui-prototype.html
 ```
 
 依赖：`tauri 2`（`macos-private-api`）、`serde`/`serde_json`、`fsevents 0.1`、`objc2 0.6` + `objc2-foundation 0.3` + `objc2-app-kit 0.3`、`libc`、`unicode-normalization`、`thiserror`、`tokio`（runtime）；前端 devDependency 只有 `vite`、`typescript`、`vitest`、`@tauri-apps/api`、`@tauri-apps/cli`。

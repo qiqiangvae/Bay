@@ -36,4 +36,4 @@ pnpm test    # 前端：布局树与工作区不变量
 ## 文档
 
 - 技术方案：[docs/architecture.md](docs/architecture.md)
-- 交互原型：[docs/prototype/qexp-ui-prototype.html](docs/prototype/qexp-ui-prototype.html)
+- 交互原型：[docs/prototypes/qexp-ui-prototype.html](docs/prototypes/qexp-ui-prototype.html)
