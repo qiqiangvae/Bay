@@ -118,6 +118,7 @@ QExp 把两者合起来：**目录页 = Arc 的网页标签**，摆在侧边栏�
 | 图标 | 前端按类型内置 SVG；系统缩略图排 M4 | 每个文件调 `NSWorkspace.icon(forFile:)` 成本高且缓存难管。 |
 | 分发 | 非沙盒 + Developer ID 签名 + 公证（M4 之前只本地构建） | 沙盒拿不到 `~/Library`、外接卷；文件管理器必须全盘可读写。 |
 | 窗口 | v1 单窗口 | 工作区 + 分栏已覆盖多窗口的主要用途。 |
+| 构建配置 | `[profile.dev] incremental = false`、`debug = "line-tables-only"`，依赖 `debug = false` | Tauri 依赖图有 444 个 crate，dev 默认给每个依赖带全量 DWARF：一套 debug 产物 1.7G。关增量后 `rcgu.o` 从 0.36G 降到 0.05G、整套 1.3G，只改本 crate 的重建时间不变（增量本来就只作用于本 crate）。代价是调试只剩行号级信息，需要看变量时临时 `CARGO_PROFILE_DEV_DEBUG=2`。 |
 
 ## 5. 总体架构
 
@@ -443,7 +444,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default`，事�
 
 ## 15. 打包与分发
 
-`tauri build` 出 `.app` / `.dmg`；`bundle.macOS.minimumSystemVersion = 12.0`；`Info.plist` 需补 `NSDesktopFolderUsageDescription`、`NSDocumentsFolderUsageDescription`、`NSDownloadsFolderUsageDescription`、`NSRemovableVolumesUsageDescription`（TCC 提示文案）。Developer ID 签名 + `notarytool` 公证、universal binary、自动更新都不在 MVP 内。
+`tauri build` 出 `.app` / `.dmg`；`bundle.macOS.minimumSystemVersion = 12.0`；release 用默认 profile（无调试信息），`.app` 约 11MB、dmg 约 2.9MB；`Info.plist` 需补 `NSDesktopFolderUsageDescription`、`NSDocumentsFolderUsageDescription`、`NSDownloadsFolderUsageDescription`、`NSRemovableVolumesUsageDescription`（TCC 提示文案）。Developer ID 签名 + `notarytool` 公证、universal binary、自动更新都不在 MVP 内。
 
 ## 16. 测试策略
 
@@ -480,3 +481,4 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default`，事�
 - 2026-11-27：对齐区域术语（导航区/固定区/临时区、工具区/面板/状态区），固定改为标签属性 `pinned`。
 - 2026-11-27：M0–M2 落地：补 capabilities、去掉窗口尺寸持久化、分栏副本改为临时标签、文件操作全局串行、监听加 `IgnoreSelf`、IPC 与 state 结构按实现校准，M3/M4 标为未开始。
 - 2026-11-28：标题栏改为 Overlay，交通灯落回导航区内；侧栏收起宽度改为 92px 以兜住灯位（0.1.1）。
+- 2026-11-28：dev profile 关增量、只保留行号调试信息、依赖不带调试信息，一套 debug 产物从 1.7G 降到 1.3G。

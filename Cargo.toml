@@ -23,3 +23,13 @@ thiserror = "2"
 
 [dev-dependencies]
 tempfile = "3"
+
+# 构建产物体积：Tauri 依赖图有 444 个 crate，dev 默认给每个依赖都带全量 DWARF，
+# 一套 debug 产物 1.7G；关增量 + line-tables-only + 依赖不带调试信息后约 1.1G，
+# 且只改自己 crate 的重建时间不变（增量本来就只作用于本 crate 这一个单元）。
+[profile.dev]
+incremental = false
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
