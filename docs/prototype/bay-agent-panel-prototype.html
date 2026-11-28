@@ -306,52 +306,58 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
 .syncbtn[aria-pressed=true]{background:var(--accent-soft);color:var(--accent-sel);border-color:transparent}
 .caveat{display:flex;gap:6px;align-items:flex-start;border-radius:8px;background:var(--accent-soft);padding:9px 11px;font-size:11.5px;line-height:1.7;margin:0 0 12px}
 
-/* ====== 设置页：左说明 + 右控件列，控件一律对齐在同一竖线上 ====== */
-.set{flex:1;min-height:0;overflow:auto;padding:0 24px;container:settings / inline-size}
-.setinner{max-width:600px;margin:0 auto;padding:18px 0 30px}
-@container settings (max-width:430px){
-  .srow{flex-direction:column;gap:7px;align-items:stretch}
-  .srow .ctl{width:auto;justify-content:flex-start}
-  .srow.sub .lb{padding-left:14px}
-  .sgh{flex-direction:column;gap:1px}
+/* ====== 设置页：左侧模块导航 + 右侧卡片式分组（与 app 同构） ====== */
+.setwrap { flex: 1; min-height: 0; display: flex; }
+.setnav { width: 152px; flex: none; padding: 12px 8px; border-right: .5px solid var(--line); display: flex; flex-direction: column; gap: 1px; background: var(--bg) }
+.setnav button { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--dim); font: inherit; font-size: 12px; text-align: left; cursor: default }
+.setnav button:hover { background: var(--hover); color: var(--text) }
+.setnav button[aria-current] { background: var(--accent-soft); color: var(--text); font-weight: 500 }
+.setnav .g { width: 14px; height: 14px; flex: none }
+.setsearch { display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 8px; border: .5px solid var(--line); border-radius: 6px; background: var(--list); color: var(--dim); font-size: 11.5px; white-space: nowrap; flex: none }
+.setbody { flex: 1; min-width: 0; overflow: auto; padding: 0 20px; container: settings / inline-size }
+.setinner { max-width: 600px; margin: 0 auto; padding: 16px 0 26px }
+.modhead { margin: 0 0 16px }
+.modhead h2 { margin: 0; font-size: 15px; font-weight: 600; color: var(--text) }
+.sgroup { margin: 0 0 20px }
+.sgroup:last-child { margin-bottom: 0 }
+.sgh { display: flex; align-items: flex-start; gap: 10px; margin: 0 0 8px; min-height: 22px }
+.sgh .lbl { flex: 1; min-width: 0 }
+.sgh b { display: block; font-size: 11.5px; font-weight: 600; color: var(--dim) }
+.sgh small { display: block; margin-top: 3px; font-size: 11.5px; line-height: 1.45; color: var(--dim); opacity: .85 }
+.setrows { border: .5px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--list) }
+.srow { display: flex; align-items: center; gap: 16px; padding: 10px 14px; border-top: .5px solid var(--line) }
+.setrows > .srow:first-child { border-top: 0 }
+.srow .lb { flex: 1; min-width: 0; font-size: 12.5px; line-height: 1.5 }
+.srow .lb small { display: block; margin-top: 3px; font-size: 11px; color: var(--dim); line-height: 1.65 }
+.srow .ctl { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; color: var(--dim); font-size: 11.5px }
+.srow .ctl .selbox, .srow .ctl .seg2 { flex: none }
+.sghint { margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; background: var(--accent-soft); color: var(--text); font-size: 11.5px; line-height: 1.7 }
+.selbox { height: 24px; padding: 0 8px; border: .5px solid var(--line); border-radius: 6px; background: var(--list); display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text) }
+.selbox:hover { background: var(--hover) }
+.sw { width: 33px; height: 19px; border-radius: 10px; background: var(--accent-sel); position: relative; flex: none }
+.sw::after { content: ''; position: absolute; top: 2px; left: 16px; width: 15px; height: 15px; border-radius: 50%; background: #fff }
+.sw.off { background: var(--chip) }
+.sw.off::after { left: 2px }
+.chips { display: flex; gap: 5px; justify-content: flex-end; flex-wrap: wrap }
+.chips span { padding: 2px 8px; border-radius: 6px; background: var(--chip); font-size: 11px; color: var(--dim) }
+.chips span.on { background: var(--accent-soft); color: var(--accent-sel); font-weight: 500 }
+.seg2 { display: flex; border: .5px solid var(--line); border-radius: 6px; overflow: hidden; font-size: 11.5px }
+.seg2 span { padding: 3px 9px; color: var(--dim); background: var(--list); white-space: nowrap }
+.seg2 span.on { background: var(--accent-sel); color: #fff }
+.btn2 { height: 24px; padding: 0 9px; border: .5px solid var(--line); border-radius: 6px; background: var(--list); color: var(--text); font: inherit; font-size: 11.5px }
+.btn2:hover { background: var(--hover) }
+.btn2[disabled] { opacity: .42 }
+.status2 { display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; color: var(--dim) }
+.status2 i { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); display: inline-block }
+.status2.off i { background: var(--dim) }
+.mono { font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--dim) }
+.cmdempty { height: 24px; min-width: 170px; padding: 0 8px; border: .5px dashed var(--line); border-radius: 6px; display: inline-flex; align-items: center; color: var(--dim); font-size: 11.5px }
+@container settings (max-width: 430px) {
+  .srow { flex-direction: column; align-items: stretch; gap: 7px }
+  .srow .ctl { justify-content: flex-start; flex-wrap: wrap }
+  .sgh { flex-direction: column; gap: 3px }
 }
-.setsearch{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 8px;border:.5px solid var(--line);border-radius:6px;
-  background:var(--list);color:var(--dim);font-size:11.5px}
-.sgroup{padding:14px 0 4px}
-.sgroup+.sgroup{border-top:.5px solid var(--line);margin-top:6px}
-.sgh{display:flex;align-items:baseline;gap:8px;margin:0 0 2px;padding-bottom:2px}
-.sgh b{font-size:12.5px;font-weight:600;color:var(--text)}
-.sgh small{font-size:11px;color:var(--dim);line-height:1.5}
-.srow{display:flex;align-items:flex-start;gap:18px;padding:10px 0;border-top:.5px solid var(--line)}
-.sgroup .srow:first-of-type{border-top:0;padding-top:8px}
-.srow .lb{flex:1;min-width:0;font-size:12.5px;line-height:1.5;padding-top:2px}
-.srow .lb small{display:block;margin-top:3px;font-size:11px;color:var(--dim);line-height:1.65}
-.srow .ctl{flex:none;width:200px;display:flex;align-items:center;justify-content:flex-end;gap:8px;min-height:24px;color:var(--dim);font-size:11.5px}
-.srow.sub .lb{padding-left:18px}
-.selbox{height:24px;padding:0 8px;border:.5px solid var(--line);border-radius:6px;background:var(--list);display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text);cursor:pointer}
-.selbox:hover{background:var(--hover)}
-.sw{width:33px;height:19px;border-radius:10px;background:var(--accent-sel);position:relative;flex:none;cursor:pointer}
-.sw::after{content:'';position:absolute;top:2px;left:16px;width:15px;height:15px;border-radius:50%;background:#fff}
-.sw.off{background:var(--chip)}
-.sw.off::after{left:2px}
-.chips{display:flex;gap:5px;justify-content:flex-end;flex-wrap:wrap}
-.chips span{padding:2px 8px;border-radius:6px;background:var(--chip);font-size:11px;color:var(--dim);cursor:pointer}
-.chips span.on{background:var(--accent-soft);color:var(--accent-sel);font-weight:500}
-.seg2{display:flex;border:.5px solid var(--line);border-radius:6px;overflow:hidden;font-size:11.5px}
-.seg2 span{padding:3px 9px;color:var(--dim);background:var(--list);cursor:pointer}
-.seg2 span:hover{background:var(--hover)}
-.seg2 span.on{background:var(--accent-sel);color:#fff}
-.seg2 span.on:hover{background:var(--accent-sel)}
-.btn2{height:24px;padding:0 9px;border:.5px solid var(--line);border-radius:6px;background:var(--list);color:var(--text);font:inherit;font-size:11.5px;cursor:pointer}
-.btn2:hover{background:var(--hover)}
-.status2{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--dim)}
-.status2 i{width:6px;height:6px;border-radius:50%;background:var(--ok);display:inline-block}
-.mono{font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim)}
-.sghint{margin:8px 0 4px;padding:8px 10px;border-radius:8px;background:var(--accent-soft);color:var(--text);font-size:11.5px;line-height:1.7}
-.status2.off i{background:var(--dim)}
-.btn2[disabled]{opacity:.42;cursor:default;pointer-events:none}
-.cmdempty{height:24px;min-width:160px;padding:0 8px;border:.5px dashed var(--line);border-radius:6px;display:inline-flex;align-items:center;color:var(--dim);font-size:11.5px;justify-content:flex-start}
-.setnote{margin-top:16px;padding-top:12px;border-top:.5px solid var(--line);font-size:11px;color:var(--dim);line-height:1.75}
 
 /* ====== 工艺对照板 ====== */
 .craft{display:none;grid-template-columns:repeat(3,1fr);gap:12px;padding:4px}
@@ -416,8 +422,10 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
 <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></symbol>
 <symbol id="i-gear" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1"/></symbol>
 <symbol id="i-close" viewBox="0 0 16 16"><path d="M4.4 4.4l7.2 7.2M11.6 4.4l-7.2 7.2"/></symbol>
+<symbol id="i-sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M12.5 3.5l-1.1 1.1M4.6 11.4l-1.1 1.1"/></symbol>
 <symbol id="i-info" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.6"/><path d="M8 7.2v4M8 5.2v.6"/></symbol>
 <symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 2.8 14 13H2z"/><path d="M8 6.4v3M8 11.4v.4"/></symbol>
+<symbol id="i-list" viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h10"/></symbol>
 <symbol id="i-term" viewBox="0 0 16 16"><rect x="2.2" y="3.2" width="11.6" height="9.6" rx="1.6"/><path d="M4.8 6.6 6.8 8l-2 1.4M8.6 9.8h2.6"/></symbol>
 <symbol id="i-read" viewBox="0 0 16 16"><path d="M2.6 3.4h4.2A2 2 0 0 1 8.8 5.4v7.2a1.6 1.6 0 0 0-1.6-1.6H2.6z"/><path d="M13.4 3.4H9.2A2 2 0 0 0 7.2 5.4"/></symbol>
 <symbol id="i-pencil" viewBox="0 0 16 16"><path d="M11.2 2.6 13.4 4.8 5.8 12.4l-3 .8.8-3z"/></symbol>
@@ -907,82 +915,92 @@ print(len(reader.pages))   # 24</code></pre>
             <svg class="g s14"><use href="#i-gear"/></svg><span class="path">设置</span>
             <span class="r"><span class="setsearch"><svg class="g s12"><use href="#i-search"/></svg>过滤设置</span></span>
           </div>
-          <div class="set">
-            <div class="setinner">
-            <div class="sgroup">
-              <div class="sgh"><b>Agent</b><small>通过 ACP 接入；Bay 不含模型，也不保存 API key</small></div>
-              <div class="sghint" data-s="settings-init">还没选 agent。翻译、对话、缓存这会儿都用不了，但入口照常出现——点了会回到这一页。</div>
-              <div class="srow">
-                <div class="lb">Agent</div>
-                <div class="ctl" data-s="settings"><span class="selbox">DeepSeek Harness <svg class="g s12"><use href="#i-chev"/></svg></span></div>
-                <div class="ctl" data-s="settings-init"><span class="selbox">未配置 <svg class="g s12"><use href="#i-chev"/></svg></span></div>
-              </div>
-              <div class="srow">
-                <div class="lb">连接<small>不是使用前提：用到时 Bay 自己起进程，这里只是验证命令配得对。</small></div>
-                <div class="ctl" data-s="settings"><span class="status2"><i></i>可用</span><button class="btn2">验证</button></div>
-                <div class="ctl" data-s="settings-init"><span class="status2 off"><i></i>未启动</span><button class="btn2" disabled>验证</button></div>
-              </div>
-              <div class="srow">
-                <div class="lb">启动命令<small>从 DMG / 访达启动时 PATH 里没有 nvm、homebrew；找不到命令就填绝对路径。</small></div>
-                <div class="ctl" data-s="settings"><span class="mono">dsh acp</span></div>
-                <div class="ctl" data-s="settings-init"><span class="cmdempty">例如 npx -y qwen-acp</span></div>
-              </div>
-            </div>
+          <div class="setwrap">
+            <nav class="setnav" aria-label="设置模块">
+              <button><svg class="g"><use href="#i-sun"/></svg>外观</button>
+              <button><svg class="g"><use href="#i-list"/></svg>文件列表</button>
+              <button><svg class="g"><use href="#i-folder"/></svg>侧栏与标签</button>
+              <button><svg class="g"><use href="#i-search"/></svg>搜索</button>
+              <button aria-current="page"><svg class="g"><use href="#i-spark"/></svg>Agents 与能力</button>
+              <button><svg class="g"><use href="#i-term"/></svg>应用与操作</button>
+              <button><svg class="g"><use href="#i-info"/></svg>数据与关于</button>
+            </nav>
+            <div class="setbody">
+              <div class="setinner">
+                <header class="modhead"><h2>Agents 与能力</h2></header>
 
-            <div class="sgroup">
-              <div class="sgh"><b>能力</b><small>关掉＝这些动作从所有菜单和面板里消失</small></div>
-              <div class="srow">
-                <div class="lb">翻译<small>行右键「翻译」、拖进 Agent 面板的「翻译」落点、输入框里的 <code>/translate</code>。</small></div>
-                <div class="ctl"><span class="sw"></span></div>
-              </div>
-              <div class="srow sub">
-                <div class="lb">目标语言<small>「翻译」不带参数时用它。</small></div>
-                <div class="ctl"><span class="selbox">简体中文 <svg class="g s12"><use href="#i-chev"/></svg></span></div>
-              </div>
-              <div class="srow sub">
-                <div class="lb">「翻译为 ▸」的常用语言<small>最多三项；一个都不选时菜单里不出现这条子菜单。</small></div>
-                <div class="ctl"><span class="chips"><span class="on">简体中文</span><span class="on">英语</span><span>日语</span><span>韩语</span></span></div>
-              </div>
-            </div>
+                <div class="sgroup">
+                  <div class="sgh"><span class="lbl"><b>Agent</b><small>通过 ACP 接入；Bay 不含模型，也不保存 API key</small></span></div>
+                  <div class="sghint" data-s="settings-init">还没选 agent。翻译、对话、缓存这会儿都用不了，但入口照常出现——点了会回到这一页。</div>
+                  <div class="setrows">
+                    <div class="srow">
+                      <div class="lb">Agent</div>
+                      <div class="ctl" data-s="settings"><span class="selbox">DeepSeek Harness <svg class="g s12"><use href="#i-chev"/></svg></span></div>
+                      <div class="ctl" data-s="settings-init"><span class="selbox">未配置 <svg class="g s12"><use href="#i-chev"/></svg></span></div>
+                    </div>
+                    <div class="srow">
+                      <div class="lb">连接<small>不是使用前提：用到时 Bay 自己起进程，这里只是验证命令配得对。</small></div>
+                      <div class="ctl" data-s="settings"><span class="status2"><i></i>可用</span><button class="btn2">验证</button></div>
+                      <div class="ctl" data-s="settings-init"><span class="status2 off"><i></i>未启动</span><button class="btn2" disabled>验证</button></div>
+                    </div>
+                    <div class="srow">
+                      <div class="lb">启动命令<small>从 DMG / 访达启动时 PATH 里没有 nvm、homebrew；找不到命令就填绝对路径。</small></div>
+                      <div class="ctl" data-s="settings"><span class="mono">dsh acp</span></div>
+                      <div class="ctl" data-s="settings-init"><span class="cmdempty">例如 npx -y qwen-acp</span></div>
+                    </div>
+                  </div>
+                </div>
 
-            <div class="sgroup">
-              <div class="sgh"><b>结果面板</b><small>译文、原文与对照都在这块面板里看</small></div>
-              <div class="srow">
-                <div class="lb">完成后自动打开<small>只在固定入口的请求结束时触发；对话里问一句不弹。已经开着就复用那一块。</small></div>
-                <div class="ctl"><span class="sw"></span></div>
-              </div>
-              <div class="srow sub">
-                <div class="lb">打开的位置<small>不抢焦点：焦点留在你正在看的目录上。</small></div>
-                <div class="ctl"><span class="seg2"><span class="on">当前面板区右侧</span><span>单独一个面板区</span></span></div>
-              </div>
-              <div class="srow sub">
-                <div class="lb">默认视图<small>打开时落在哪个视图；之后这块面板记住你切的那一个。</small></div>
-                <div class="ctl"><span class="seg2"><span>原文</span><span class="on">译文</span><span>对照</span></span></div>
-              </div>
-              <div class="srow sub">
-                <div class="lb">对照同步滚动<small>上下两块按相同比例滚动：滚到底一起到底。关掉就各滚各的。</small></div>
-                <div class="ctl"><span class="sw"></span></div>
-              </div>
-              <div class="srow sub">
-                <div class="lb">导出默认<small>译文落 <code>原名.zh.md</code>；对照落「原文段 + 引用块译文」交替的 markdown。</small></div>
-                <div class="ctl"><span class="seg2"><span class="on">译文</span><span>对照</span></span></div>
-              </div>
-            </div>
+                <div class="sgroup">
+                  <div class="sgh"><span class="lbl"><b>翻译</b><small>行右键、Agent 面板的落点、输入框里的 /translate 都用它</small></span><span class="sw"></span></div>
+                  <div class="setrows">
+                    <div class="srow">
+                      <div class="lb">目标语言<small>「翻译」不带参数时用它。</small></div>
+                      <div class="ctl"><span class="selbox">简体中文 <svg class="g s12"><use href="#i-chev"/></svg></span></div>
+                    </div>
+                    <div class="srow">
+                      <div class="lb">「翻译为 ▸」的常用语言<small>最多三项；一个都不选时菜单里不出现这条子菜单。</small></div>
+                      <div class="ctl"><span class="chips"><span class="on">简体中文</span><span class="on">英语</span><span>日语</span><span>韩语</span></span></div>
+                    </div>
+                  </div>
+                </div>
 
-            <div class="sgroup">
-              <div class="sgh"><b>缓存</b><small>复用上次结果，别再花钱重跑一遍</small></div>
-              <div class="srow">
-                <div class="lb">复用上次结果<small>命中条件：路径 + 大小 + 修改时间 + 语言 + agent 都没变。只在本次运行内有效，不落盘。</small></div>
-                <div class="ctl"><span class="sw"></span></div>
-              </div>
-              <div class="srow sub">
-                <div class="lb">已缓存<small>源文件一改动就失效，不会拿旧译文冒充新的。</small></div>
-                <div class="ctl" data-s="settings"><span>6 条</span><button class="btn2">清除</button></div>
-                <div class="ctl" data-s="settings-init"><span>0 条</span><button class="btn2" disabled>清除</button></div>
-              </div>
-            </div>
+                <div class="sgroup">
+                  <div class="sgh"><span class="lbl"><b>结果面板</b><small>译文、原文与对照都在这块面板里看</small></span></div>
+                  <div class="setrows">
+                    <div class="srow">
+                      <div class="lb">完成后自动打开<small>只在固定入口的请求结束时触发；对话里问一句不弹。已经开着就复用那一块，不抢焦点。</small></div>
+                      <div class="ctl"><span class="sw"></span></div>
+                    </div>
+                    <div class="srow">
+                      <div class="lb">打开的位置<small>当前面板区右侧，或单独一个面板区。</small></div>
+                      <div class="ctl"><span class="seg2"><span class="on">当前面板区右侧</span><span>单独一个面板区</span></span></div>
+                    </div>
+                    <div class="srow">
+                      <div class="lb">默认视图<small>打开时落在哪个视图：原文、译文，还是上下对照。</small></div>
+                      <div class="ctl"><span class="seg2"><span>原文</span><span class="on">译文</span><span>对照</span></span></div>
+                    </div>
+                    <div class="srow">
+                      <div class="lb">对照同步滚动<small>上下两块按相同比例滚动：滚到底一起到底。关掉就各滚各的。</small></div>
+                      <div class="ctl"><span class="sw"></span></div>
+                    </div>
+                    <div class="srow">
+                      <div class="lb">导出默认<small>「导出…」导出哪一份：只要译文，还是原文与译文对照的 markdown。</small></div>
+                      <div class="ctl"><span class="seg2"><span class="on">译文</span><span>对照</span></span></div>
+                    </div>
+                  </div>
+                </div>
 
-            <div class="setnote">外观、文件列表、默认固定标签、浏览、外部应用与重置这次没有改动，原型里省略。</div>
+                <div class="sgroup">
+                  <div class="sgh"><span class="lbl"><b>缓存</b><small>复用上次结果，别再花钱重跑一遍</small></span></div>
+                  <div class="setrows">
+                    <div class="srow">
+                      <div class="lb">复用上次结果<small>命中就秒出并标「缓存 · 文件未改动」。键是路径 + 大小 + 修改时间 + 语言 + agent；只在本次运行内有效，不落盘。</small></div>
+                      <div class="ctl"><span class="sw"></span></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </section>
