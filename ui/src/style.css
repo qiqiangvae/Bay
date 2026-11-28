@@ -26,12 +26,12 @@ body {
   --cols: minmax(170px, 1fr) var(--c-date) var(--c-size) var(--c-kind);
   --accent-soft: rgba(31, 143, 129, 0.13);
   --danger-soft: rgba(215, 0, 21, 0.12);
-  /* 面板区浅色：侧栏标签的底色与选中着重段各用一档 */
-  --tint-blue: rgba(10, 108, 255, 0.10); --bar-blue: #0a6cff;
-  --tint-purple: rgba(191, 90, 242, 0.12); --bar-purple: #bf5af2;
-  --tint-orange: rgba(255, 159, 10, 0.14); --bar-orange: #ff9f0a;
-  --tint-green: rgba(48, 209, 88, 0.13); --bar-green: #30d158;
-  --tint-pink: rgba(255, 55, 95, 0.11); --bar-pink: #ff375f;
+  /* 面板区浅色：侧栏标签的底色（tint）、选中底色（sel）与左缘边（bar）各用一档 */
+  --tint-blue: rgba(10, 108, 255, 0.10); --sel-blue: rgba(10, 108, 255, 0.12); --bar-blue: #0a6cff;
+  --tint-purple: rgba(191, 90, 242, 0.12); --sel-purple: rgba(191, 90, 242, 0.14); --bar-purple: #bf5af2;
+  --tint-orange: rgba(255, 159, 10, 0.14); --sel-orange: rgba(255, 159, 10, 0.17); --bar-orange: #ff9f0a;
+  --tint-green: rgba(48, 209, 88, 0.13); --sel-green: rgba(48, 209, 88, 0.16); --bar-green: #30d158;
+  --tint-pink: rgba(255, 55, 95, 0.11); --sel-pink: rgba(255, 55, 95, 0.13); --bar-pink: #ff375f;
   --seg-on: #fff; --switch-off: rgba(0, 0, 0, 0.14);
 }
 @media (prefers-color-scheme: dark) {
@@ -42,9 +42,9 @@ body {
     --hover: rgba(255, 255, 255, 0.06); --accent: #3fb6a8; --accent-sel: #17786c; --danger: #ff6961;
     --chip: rgba(255, 255, 255, 0.09);
     --sel-dim: rgba(255, 255, 255, 0.16); --accent-soft: rgba(63, 182, 168, 0.2);
-    --tint-blue: rgba(10, 132, 255, 0.20); --tint-purple: rgba(191, 90, 242, 0.20);
-    --tint-orange: rgba(255, 159, 10, 0.20); --tint-green: rgba(48, 209, 88, 0.18);
-    --tint-pink: rgba(255, 55, 95, 0.18);
+    --tint-blue: rgba(10, 132, 255, 0.20); --sel-blue: rgba(10, 132, 255, 0.24); --tint-purple: rgba(191, 90, 242, 0.20); --sel-purple: rgba(191, 90, 242, 0.24);
+    --tint-orange: rgba(255, 159, 10, 0.20); --sel-orange: rgba(255, 159, 10, 0.24); --tint-green: rgba(48, 209, 88, 0.18); --sel-green: rgba(48, 209, 88, 0.22);
+    --tint-pink: rgba(255, 55, 95, 0.18); --sel-pink: rgba(255, 55, 95, 0.22);
     --seg-on: rgba(255, 255, 255, 0.22); --switch-off: rgba(255, 255, 255, 0.18);
   }
 }
@@ -63,9 +63,9 @@ body {
   --hover: rgba(255, 255, 255, 0.06); --accent: #3fb6a8; --accent-sel: #17786c; --danger: #ff6961;
   --chip: rgba(255, 255, 255, 0.09);
   --sel-dim: rgba(255, 255, 255, 0.16); --accent-soft: rgba(63, 182, 168, 0.2);
-  --tint-blue: rgba(10, 132, 255, 0.20); --tint-purple: rgba(191, 90, 242, 0.20);
-  --tint-orange: rgba(255, 159, 10, 0.20); --tint-green: rgba(48, 209, 88, 0.18);
-  --tint-pink: rgba(255, 55, 95, 0.18);
+  --tint-blue: rgba(10, 132, 255, 0.20); --sel-blue: rgba(10, 132, 255, 0.24); --tint-purple: rgba(191, 90, 242, 0.20); --sel-purple: rgba(191, 90, 242, 0.24);
+  --tint-orange: rgba(255, 159, 10, 0.20); --sel-orange: rgba(255, 159, 10, 0.24); --tint-green: rgba(48, 209, 88, 0.18); --sel-green: rgba(48, 209, 88, 0.22);
+  --tint-pink: rgba(255, 55, 95, 0.18); --sel-pink: rgba(255, 55, 95, 0.22);
   --seg-on: rgba(255, 255, 255, 0.22); --switch-off: rgba(255, 255, 255, 0.18);
   --row-alt: rgba(255, 255, 255, 0.045);
 }
@@ -119,7 +119,6 @@ body {
 .tabzone { position: relative; }
 .tabgroup + .tabgroup { margin-top: 2px; }
 .page-item.tab-src, .tabgroup.tab-src .page-item { opacity: 0.32; }
-.page-item.tab-src.focused::before, .tabgroup.tab-src .page-item.focused::before { opacity: 0.32; }
 /* 落点线：2px 强调色，两端各收 2px，左端一枚小圆点 */
 .tab-line { position: absolute; left: 2px; right: 2px; height: 2px; border-radius: 2px; background: var(--accent); pointer-events: none; z-index: 5; }
 .tab-line::before { content: ""; position: absolute; left: -1px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
@@ -138,18 +137,20 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .nav-item .g { flex: none; color: var(--dim); }
 .page-item { display: flex; align-items: center; gap: 7px; height: 27px; padding: 0 8px; border-radius: 6px; font-size: 12.5px; color: var(--text); min-width: 0; position: relative; }
 .page-item:hover { background: var(--hover); }
-/* 面板区颜色只落成行底色；选中只多前面一段组色着重段，不整行反白 */
-.page-item[data-gc="blue"] { --tint: var(--tint-blue); --bar: var(--bar-blue); }
-.page-item[data-gc="purple"] { --tint: var(--tint-purple); --bar: var(--bar-purple); }
-.page-item[data-gc="orange"] { --tint: var(--tint-orange); --bar: var(--bar-orange); }
-.page-item[data-gc="green"] { --tint: var(--tint-green); --bar: var(--bar-green); }
-.page-item[data-gc="pink"] { --tint: var(--tint-pink); --bar: var(--bar-pink); }
+/* 面板区颜色只落成行底色；选中再把底色升一档、左缘加一条组色边，不整行反白 */
+.page-item[data-gc="blue"] { --tint: var(--tint-blue); --sel: var(--sel-blue); --bar: var(--bar-blue); }
+.page-item[data-gc="purple"] { --tint: var(--tint-purple); --sel: var(--sel-purple); --bar: var(--bar-purple); }
+.page-item[data-gc="orange"] { --tint: var(--tint-orange); --sel: var(--sel-orange); --bar: var(--bar-orange); }
+.page-item[data-gc="green"] { --tint: var(--tint-green); --sel: var(--sel-green); --bar: var(--bar-green); }
+.page-item[data-gc="pink"] { --tint: var(--tint-pink); --sel: var(--sel-pink); --bar: var(--bar-pink); }
 .page-item[data-gc] { background-color: var(--tint); }
 .page-item[data-gc]:hover { background-image: linear-gradient(var(--hover), var(--hover)); }
-/* 选中的标签：整行再叠一层同组色（等效加深），左缘一枚两端半圆的胶囊着重段 */
-.page-item.focused[data-gc] { background-image: linear-gradient(var(--tint), var(--tint)); }
-.page-item.focused[data-gc]:hover { background-image: linear-gradient(var(--hover), var(--hover)), linear-gradient(var(--tint), var(--tint)); }
-.page-item.focused::before { content: ""; position: absolute; left: 1px; top: 50%; transform: translateY(-50%); width: 6px; height: 25px; border-radius: 999px; background: var(--bar, var(--accent)); }
+/* 选中的标签：底色升一档，左缘一条满高、随标签圆角弯的组色边（inset shadow 不占位、不挤文字） */
+.page-item.focused[data-gc] { background-image: linear-gradient(var(--sel), var(--sel)); }
+.page-item.focused[data-gc]:hover { background-image: linear-gradient(var(--hover), var(--hover)), linear-gradient(var(--sel), var(--sel)); }
+.page-item.focused { box-shadow: inset 2.5px 0 0 var(--bar, var(--accent)); }
+/* 选中行的图标跟着组色走 */
+.page-item.focused .g { color: var(--bar, var(--accent)); }
 .page-item .nm { flex: 1; min-width: 0; display: flex; align-items: center; gap: 3px; overflow: hidden; }
 .page-item .pn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .page-item .nm.two .pn { max-width: 46%; }
