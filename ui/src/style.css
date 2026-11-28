@@ -573,16 +573,21 @@ html.drag-lock, html.drag-lock * { -webkit-user-select: none !important; user-se
 :root[data-skin="glass"] .pathbar,
 :root[data-skin="glass"] .sethead,
 :root[data-skin="glass"] .sbar { background: transparent; }
-/* 吸顶的那几条要挡住滚过去的内容：用同一层玻璃 + 自己的模糊，滚过去的行被糊成底色 */
-:root[data-skin="glass"] .head,
-:root[data-skin="glass"] .setgroup h3,
-:root[data-skin="glass"] .setgroup h3::after {
+/* 表头要挡住滚过去的内容：同一层玻璃 + 自己的模糊，滚过去的行被糊成底色 */
+:root[data-skin="glass"] .head {
   background: var(--glass-pane);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
+  border-bottom: 1px solid var(--head-line);
 }
-/* 表头与列表之间那条线：0.5px 的边框叠在 backdrop-filter 上会被合成糊掉，改用 1px */
-:root[data-skin="glass"] .head { border-bottom: 1px solid var(--head-line); }
+/* 设置页的分组标题只做模糊、不再铺一层白：面板本身就是玻璃，再叠一层白会比面板亮一档，
+   看起来像一条多余的色带（标题只是吸顶遮罩，不该自己有色） */
+:root[data-skin="glass"] .setgroup h3,
+:root[data-skin="glass"] .setgroup h3::after {
+  background: transparent;
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+}
 :root[data-skin="glass"] .status {
   background: var(--glass-chrome);
   backdrop-filter: var(--glass-blur-lg);
