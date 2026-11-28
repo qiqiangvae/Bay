@@ -41,22 +41,13 @@ function isTrashPage(page: Page): boolean {
 
 function pageItemsHTML(list: Page[]): string {
   const w = ws();
-  const samePathCount = new Map<string, number>();
-  for (const page of w.pages) samePathCount.set(page.path, (samePathCount.get(page.path) ?? 0) + 1);
-  const seen = new Map<string, number>();
   return list
     .map((page) => {
       const open = groupIndexOf(w, page.id) >= 0;
       const focused = page.id === w.focused;
       const color = open ? groupColor(w, page.id) : null;
-      let dup = '';
-      if ((samePathCount.get(page.path) ?? 0) > 1) {
-        const n = (seen.get(page.path) ?? 0) + 1;
-        seen.set(page.path, n);
-        dup = `<span class="dup">${n}</span>`;
-      }
-      // 固定标签与临时标签都带 ×：标签 = 面板，关标签就是关掉它那块面板。
-      const pin = page.pinned ? `<span class="pinmark" title="固定标签">${I.pin}</span>` : '';
+      // 固定区本来就整区都是固定标签，行里不再画固定标记。
+      // × 只在悬浮这一行或这一行是选中标签时出现（见 style.css 的 .pageclose）。
       const close = open ? `<button class="pageclose" data-closepage="${page.id}" title="关闭标签 ⌘W">×</button>` : '';
       const settings = page.kind === 'settings';
       const icon = pageIcon(page);
@@ -81,7 +72,7 @@ function pageItemsHTML(list: Page[]): string {
       // 废纸篓标签例外，关着也收拖放。
       const drop = trash ? ' data-drop data-drop-trash="1"' : open && !settings ? ` data-drop data-drop-dir="${esc(page.path)}"` : '';
       return `<div class="${cls}"${gc} data-page="${page.id}"${drop} title="${esc(tip)}">
-          <span class="g">${icon}</span><span class="nm${drift ? ' two' : ''}">${blocks}</span>${dup}${pin}${close}
+          <span class="g">${icon}</span><span class="nm${drift ? ' two' : ''}">${blocks}</span>${close}
         </div>`;
     })
     .join('');
