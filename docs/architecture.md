@@ -797,7 +797,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 
 ## 15. 打包与分发
 
-`tauri build` 出 `.app` / `.dmg`；`bundle.macOS.minimumSystemVersion = 12.0`；release 用默认 profile（无调试信息），`.app` 约 11MB、dmg 约 2.9MB；`Info.plist` 需补 `NSDesktopFolderUsageDescription`、`NSDocumentsFolderUsageDescription`、`NSDownloadsFolderUsageDescription`、`NSRemovableVolumesUsageDescription`（TCC 提示文案）。Developer ID 签名 + `notarytool` 公证、universal binary、自动更新都不在 MVP 内。
+`tauri build` 出 `.app` / `.dmg`；`bundle.macOS.minimumSystemVersion = 12.0`；release 用默认 profile（无调试信息），0.1.5 实测 `.app` 16.5MB、dmg 5.1MB（引入 ACP 客户端后比 0.1.4 大了约 5MB / 2.2MB）；`Info.plist` 需补 `NSDesktopFolderUsageDescription`、`NSDocumentsFolderUsageDescription`、`NSDownloadsFolderUsageDescription`、`NSRemovableVolumesUsageDescription`（TCC 提示文案）。Developer ID 签名 + `notarytool` 公证、universal binary、自动更新都不在 MVP 内。
 
 ## 16. 测试策略
 
@@ -874,4 +874,5 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 - 2026-11-28：面板区模型：标签与面板 1:1、工作区持 `groups` + `activeGroup`、关标签顺延链、侧栏可拖动排序、只监听当前区。
 - 2026-11-28：文件图标三套来源；三处拖动改尺寸；文件剪贴板与撤销；拖放（页内 / 从 Finder 拖入 / 拖出交给系统）；简介抽屉。
 - 2026-11-28：Agent 面板与翻译：ACP 客户端、会话配置项（模型 / 推理强度）、Agent 页与结果页、段对对照、拖入落点（0.1.4）。
+- 2026-11-28：0.1.5 实测产物体积更新（`.app` 16.5MB、dmg 5.1MB）。
 - 2026-11-28：0.1.5 修复：移动同名目录按 Finder 合并、大文件分块复制可取消、失败与取消上报已落盘条目；`state.json` 读不回来先备份且设置不随布局降级；主线程不再做 `statfs` / 图标光栅化；文件操作 panic 不再卡死关窗。文档按当前实现整体重写。
