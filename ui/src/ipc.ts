@@ -38,6 +38,7 @@ export const ipc = {
   loadState: () => invoke<unknown | null>('load_state'),
   appInfo: () => invoke<AppInfo>('app_info'),
   resetState: () => invoke<void>('reset_state'),
+  setAppIcon: (style: string) => invoke<void>('set_app_icon', { style }),
 };
 
 export const events = {

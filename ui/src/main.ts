@@ -21,6 +21,7 @@ import { paintFocus, paintPane, paintPathbar, paintRows, paintSelection, paintTo
 import { renderSidebar, renderStatus, type RunningOp } from './sidebar';
 import { applySetting, paintSettingsControls, resetAll, revealStateFile, setAppInfo, toggleSetting } from './settings';
 import {
+  applyAppIcon,
   applyDirChunk,
   applyDirEnd,
   applyTheme,
@@ -1565,6 +1566,7 @@ async function boot(): Promise<void> {
   for (const workspace of store.workspaces) ensureInvariants(workspace, store.home);
   store.rail = store.railStart;
   applyTheme();
+  applyAppIcon();
   const info = await ipc.appInfo().catch(() => null);
   if (info) setAppInfo(info);
 

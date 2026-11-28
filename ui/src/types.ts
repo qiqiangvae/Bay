@@ -4,6 +4,8 @@ export type SpaceColor = 'blue' | 'purple' | 'orange' | 'green' | 'pink';
 export type SortKey = 'name' | 'mtime' | 'size' | 'kind';
 export type ViewMode = 'list' | 'icons';
 export type ThemeMode = 'system' | 'light' | 'dark';
+/** 应用图标：只改运行中的 Dock，Finder 里那一个是安装包自带的。 */
+export type AppIconStyle = 'bay' | 'blinds' | 'leaf' | 'cove';
 export type ConflictPolicy = 'ask' | 'replace' | 'skip';
 export type EntryKind = 'dir' | 'file' | 'symlink';
 

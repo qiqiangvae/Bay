@@ -32,6 +32,12 @@ describe('settings page', () => {
     for (const key of ['theme', 'defaultMode', 'defaultSort', 'conflict']) {
       expect(html).toContain(`data-set="${key}"`);
     }
+    // 应用图标：四个样式都在，默认「窗里是海」选中
+    expect(html).toContain('data-set="icon"');
+    for (const style of ['bay', 'blinds', 'leaf', 'cove']) {
+      expect(html).toContain(`data-value="${style}"`);
+    }
+    expect(html).toContain('data-value="bay" title="窗里是海" class="on"');
     for (const key of ['showHidden', 'railStart']) {
       expect(html).toContain(`data-toggle="${key}"`);
     }

@@ -4,7 +4,7 @@ use crate::core::browse;
 use crate::core::error::{ErrorCode, FsError};
 use crate::core::ops::{self, ConflictDecision, ConflictGate, OpCtx, OpEvent, OpRequest};
 use crate::core::pathutil;
-use crate::platform::{reveal, volumes};
+use crate::platform::{appicon, reveal, volumes};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -225,6 +225,13 @@ pub fn reveal_in_finder(path: String) -> Result<(), FsError> {
 pub fn open_terminal(path: String) -> Result<(), FsError> {
     require_existing(&path)?;
     reveal::open_in_terminal(&path)
+}
+
+/// 切运行时的 Dock 图标。Finder 里显示的是安装包自带的 icns，这里改不到。
+#[tauri::command]
+pub fn set_app_icon(app: AppHandle, style: String) -> Result<(), FsError> {
+    app.run_on_main_thread(move || appicon::set_icon(&style))
+        .map_err(|err| FsError::invalid(format!("设置应用图标失败：{err}")))
 }
 
 #[tauri::command]

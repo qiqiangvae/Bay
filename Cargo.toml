@@ -15,8 +15,8 @@ serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
 fsevents = "0.1"
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["NSFileManager", "NSURL", "NSString"] }
-objc2-app-kit = { version = "0.3", features = ["NSWorkspace"] }
+objc2-foundation = { version = "0.3", features = ["NSFileManager", "NSURL", "NSString", "NSData"] }
+objc2-app-kit = { version = "0.3", features = ["NSWorkspace", "NSApplication", "NSImage"] }
 libc = "0.2"
 unicode-normalization = "0.1"
 thiserror = "2"
