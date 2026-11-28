@@ -94,6 +94,7 @@ import type {
   ExternalAppKind,
   OpConflict,
   OpDone,
+  OpenTarget,
   OpProgress,
   OpRequest,
   Page,
@@ -1428,10 +1429,74 @@ function transferTargets(page: Page): MenuTarget[] {
   return targets;
 }
 
+/** 行菜单要打开的路径：右键那一条 + 选中的其它条目（搜索态下 sel 里存的是完整路径）。 */
+function selectedPaths(pageId: string, lead: string): string[] {
+  const page = pageOf(pageId);
+  if (!page) return [];
+  const view = viewOf(pageId);
+  const paths = visibleEntries(page, view)
+    .filter((entry) => view.sel.has(rowKey(view, entry)))
+    .map((entry) => entry.path);
+  if (!paths.includes(lead)) paths.unshift(lead);
+  return paths;
+}
+
+/** 「打开方式」子菜单：应用列表现取，拿到前引擎先显示一行加载态。 */
+function openWithEntry(pageId: string, path: string): MenuEntry {
+  return {
+    label: '打开方式',
+    lazy: (fill) => {
+      void ipc
+        .openApps(path)
+        .then((targets) => fill(openWithItems(pageId, path, targets)))
+        .catch((error: unknown) => {
+          toast(toFsError(error).message);
+          fill([]);
+        });
+    },
+  };
+}
+
+/** 默认应用在列表最前（后端排好），这里只负责带图标、标注与末尾的「其他…」。 */
+function openWithItems(pageId: string, lead: string, targets: OpenTarget[]): MenuEntry[] {
+  const items: MenuEntry[] = targets.map((target) => ({
+    label: target.name,
+    ...(target.default ? { hint: '默认' } : {}),
+    ...(target.icon ? { icon: `<img class="micon" src="${target.icon}" alt="">` } : {}),
+    act: () => openPathsWith(pageId, lead, target.bundle),
+  }));
+  if (!items.length) return items;
+  return [...items, { sep: true }, { label: '其他…', act: () => void chooseAndOpenWith(pageId, lead) }];
+}
+
+/** 多选时用同一个应用把选中的条目逐个交给它打开。 */
+function openPathsWith(pageId: string, lead: string, bundle: string): void {
+  for (const path of selectedPaths(pageId, lead)) {
+    void ipc.openWithApp(bundle, path).catch((error: unknown) => toast(toFsError(error).message));
+  }
+}
+
+/** 「其他…」：系统面板挑任意应用，再把这一批条目交给它。 */
+async function chooseAndOpenWith(pageId: string, lead: string): Promise<void> {
+  const paths = selectedPaths(pageId, lead);
+  if (!paths.length) return;
+  try {
+    const app = await ipc.chooseApp();
+    if (!app) return;
+    for (const path of paths) {
+      void ipc.openWithApp(app.id, path).catch((error: unknown) => toast(toFsError(error).message));
+    }
+  } catch (error) {
+    toast(toFsError(error).message);
+  }
+}
+
 /** 场景描述 → 引擎要的菜单项；执行统一收口到 runMenu。 */
 function toEntries(nodes: MenuNode[], pageId: string): MenuEntry[] {
   return nodes.map((node) => {
     if ('sep' in node) return { sep: true };
+    // 打开方式的子菜单要问 LaunchServices，只有展开那一刻才知道列什么。
+    if (node.run === 'openWith' && node.arg) return openWithEntry(pageId, node.arg);
     return {
       label: node.label,
       ...(node.hint ? { hint: node.hint } : {}),

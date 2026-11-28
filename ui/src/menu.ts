@@ -204,12 +204,13 @@ function leadPath(c: MenuContext): string {
   return c.lead ? joinPath(c.page.path, c.lead.name) : c.page.path;
 }
 
-/** 行（文件/目录）：打开 → 剪贴板 → 搬运 → 改名与复制 → 定位 → 危险。 */
+/** 行（文件/目录）：打开（含选应用） → 剪贴板 → 搬运 → 改名与复制 → 定位 → 危险。 */
 export function rowMenu(c: MenuContext): MenuNode[] {
   const path = leadPath(c);
   return groups(
     [
       item('open', c, { arg: path }),
+      item('openWith', c, { arg: path }),
       item('openNewGroup', c, { arg: path }),
       item('openSplitRow', c, { arg: path }),
       item('openSplitCol', c, { arg: path }),

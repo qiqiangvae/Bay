@@ -28,6 +28,15 @@ export type ExternalAppKind = 'terminal' | 'editor';
 export type ExternalApp = { id: string; name: string };
 /** 探测到的候选清单；已安装的才在列表里。 */
 export type ExternalAppList = { terminals: ExternalApp[]; editors: ExternalApp[] };
+/** 「打开方式」的一个候选：LaunchServices 认为它能打开这个条目。 */
+export type OpenTarget = {
+  bundle: string;
+  name: string;
+  /** 系统默认应用：置顶并在右侧标「默认」。 */
+  default: boolean;
+  /** `data:image/png;base64,` 开头的 16px 图标；空串表示没取到。 */
+  icon: string;
+};
 export type EntryKind = 'dir' | 'file' | 'symlink';
 
 export type Entry = {

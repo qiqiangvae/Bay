@@ -25,6 +25,7 @@ export type ActionId =
   | 'hidden'
   /* 右键菜单里的文件与面板动作 */
   | 'open'
+  | 'openWith'
   | 'copyFiles'
   | 'cutFiles'
   | 'paste'
@@ -162,6 +163,8 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
 
   // 多选时没有「一次打开多个」的实现，宁可不给这项，也不只打开其中一个。
   open: { label: () => '打开', hint: '⌘↓', enabled: (c) => onDir(c) && oneSelected(c) },
+  // 多选也能用：同一个应用依次打开每一条。
+  openWith: { label: () => '打开方式', enabled: (c) => onDir(c) && c.sel > 0 },
   openNewGroup: {
     label: () => '在新面板区中打开',
     enabled: (c) => onDir(c) && oneSelected(c) && c.leadIsDir,

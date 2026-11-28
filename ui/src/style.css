@@ -428,6 +428,8 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .mi .ck { flex: none; width: 10px; font-size: 11px; text-align: center; }
 .mi .hint { flex: none; margin-left: auto; padding-left: 18px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; color: var(--dim); font-size: 11px; }
 .mi .arrow { flex: none; padding-left: 1px; color: var(--dim); font-size: 11px; }
+.mi .mic { flex: none; display: flex; width: 16px; height: 16px; }
+.mi .mic img { width: 16px; height: 16px; border-radius: 4px; display: block; }
 .mi[data-focus] { background: var(--accent-sel); color: #fff; }
 .mi[data-focus] .hint, .mi[data-focus] .arrow, .mi[data-focus] .ck { color: rgba(255, 255, 255, 0.9); }
 .mi.dis { opacity: 0.35; }
