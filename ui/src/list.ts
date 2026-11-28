@@ -1,5 +1,6 @@
 import { esc, fmtDate, fmtSize } from './format';
-import { I, fileIcon, kindLabel } from './icons';
+import { fileIcon } from './fileicons';
+import { I, kindLabel } from './icons';
 import type { Entry, Page, PageView } from './types';
 
 export const ROW_H = 28;

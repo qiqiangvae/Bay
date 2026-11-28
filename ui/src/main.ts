@@ -1,3 +1,4 @@
+import './ctp.css';
 import './style.css';
 import { ACTIONS, MORE_ACTIONS, menuLabel, type ActionCtx, type ActionId } from './actions';
 import { askConflict, helpVisible, resetConfirmVisible, showHelp, showResetConfirm, toast } from './dialogs';
@@ -25,6 +26,7 @@ import {
   applyAppIcon,
   applyDirChunk,
   applyDirEnd,
+  applyFileIcons,
   applySizes,
   applyTheme,
   clampSidebarWidth,
@@ -1921,10 +1923,12 @@ async function boot(): Promise<void> {
   applySizes();
   applyTheme();
   applyAppIcon();
+  applyFileIcons();
   const info = await ipc.appInfo().catch(() => null);
   if (info) setAppInfo(info);
 
   hooks.listingChanged = onListingChanged;
+  hooks.fileIconsChanged = () => renderPanes();
   wireMenus();
   wireUiEvents();
 

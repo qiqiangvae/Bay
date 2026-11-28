@@ -46,6 +46,12 @@ describe('settings page', () => {
     // 当前样式放大摆出来，四种样式在托盘里挑
     expect(html).toContain('class="iconnow"');
     expect(html).toContain('class="iconopts"');
+    // 文件图标：三套都在，默认内置；Catppuccin 没选中时不出现风味那一行
+    expect(html).toContain('data-set="fileIcons"');
+    for (const theme of ['bay', 'material', 'catppuccin']) {
+      expect(html).toContain(`data-value="${theme}"`);
+    }
+    expect(html).not.toContain('data-set="catFlavor"');
     for (const key of ['showHidden', 'railStart']) {
       expect(html).toContain(`data-toggle="${key}"`);
     }
@@ -73,6 +79,27 @@ describe('settings page', () => {
 
     expect(settings.applySetting('theme', 'light')).toBe(false);
     expect(dataset.theme).toBe('light');
+  });
+
+  it('shows the flavor row only for Catppuccin and repaints when switched', () => {
+    expect(settings.applySetting('fileIcons', 'catppuccin')).toBe(true);
+    expect(state.store.fileIcons).toBe('catppuccin');
+    const html = settings.settingsPaneHTML('p_settings');
+    expect(html).toContain('data-set="catFlavor"');
+    for (const flavor of ['auto', 'latte', 'frappe', 'macchiato', 'mocha']) {
+      expect(html).toContain(`data-value="${flavor}"`);
+    }
+
+    expect(settings.applySetting('catFlavor', 'frappe')).toBe(true);
+    expect(state.store.catFlavor).toBe('frappe');
+    expect(dataset.ctp).toBe('frappe');
+
+    // 换回别的来源：风味行消失，data-ctp 也摘掉（Latte 色值不该留在别的图标集上）。
+    expect(settings.applySetting('fileIcons', 'material')).toBe(true);
+    expect(settings.settingsPaneHTML('p_settings')).not.toContain('data-set="catFlavor"');
+    expect(dataset.ctp).toBeUndefined();
+    settings.applySetting('fileIcons', 'bay');
+    settings.applySetting('catFlavor', 'auto');
   });
 
   it('ignores unknown setting keys', () => {

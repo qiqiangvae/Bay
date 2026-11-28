@@ -6,6 +6,10 @@ export type ViewMode = 'list' | 'icons';
 export type ThemeMode = 'system' | 'light' | 'dark';
 /** 应用图标：只改运行中的 Dock，Finder 里那一个是安装包自带的。 */
 export type AppIconStyle = 'bay' | 'blinds' | 'leaf' | 'cove';
+/** 文件类型图标来源：内置手绘那套，或两个开源主题。 */
+export type FileIconTheme = 'bay' | 'material' | 'catppuccin';
+/** Catppuccin 的四个风味；auto 跟随亮暗（Latte / Mocha）。 */
+export type CatFlavor = 'auto' | 'latte' | 'frappe' | 'macchiato' | 'mocha';
 export type ConflictPolicy = 'ask' | 'replace' | 'skip';
 /** 侧栏固定标签第二块（当前路径）太长时的缩写方式。 */
 export type PinPathStyle = 'fold' | 'initial' | 'ellipsis';

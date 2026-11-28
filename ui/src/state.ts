@@ -1,9 +1,12 @@
 import { ipc } from './ipc';
 import * as L from './layout';
+import { applyFileIconTheme } from './fileicons';
 import type {
   AppIconStyle,
+  CatFlavor,
   ColWidths,
   ConflictPolicy,
+  FileIconTheme,
   Entry,
   FsError,
   Page,
@@ -25,6 +28,8 @@ export const SORT_KEYS: SortKey[] = ['name', 'mtime', 'size', 'kind'];
 export const CONFLICT_POLICIES: ConflictPolicy[] = ['ask', 'replace', 'skip'];
 export const THEME_MODES: ThemeMode[] = ['system', 'light', 'dark'];
 export const APP_ICON_STYLES: AppIconStyle[] = ['bay', 'blinds', 'leaf', 'cove'];
+export const FILE_ICON_THEMES: FileIconTheme[] = ['bay', 'material', 'catppuccin'];
+export const CAT_FLAVORS: CatFlavor[] = ['auto', 'latte', 'frappe', 'macchiato', 'mocha'];
 export const VIEW_MODES: ViewMode[] = ['list', 'icons'];
 export const PIN_PATH_STYLES: PinPathStyle[] = ['fold', 'initial', 'ellipsis'];
 /** 每种排序键的默认方向：名称/种类正序，时间/大小倒序。 */
@@ -50,6 +55,10 @@ export type Store = {
   theme: ThemeMode;
   /** 应用图标样式；只作用于运行中的 Dock 与关于页。 */
   icon: AppIconStyle;
+  /** 文件类型图标来源；bay 是内置手绘那套。 */
+  fileIcons: FileIconTheme;
+  /** Catppuccin 的风味；auto 跟随亮暗，只在 fileIcons 是 catppuccin 时有意义。 */
+  catFlavor: CatFlavor;
   defaultMode: ViewMode;
   defaultSort: SortKey;
   /** 启动时是否收起侧栏；不受运行期 ⌘\ 影响。 */
@@ -82,6 +91,8 @@ export const store: Store = {
   rail: false,
   theme: 'system',
   icon: 'bay',
+  fileIcons: 'bay',
+  catFlavor: 'auto',
   defaultMode: 'list',
   defaultSort: 'name',
   railStart: false,
@@ -103,6 +114,8 @@ export const store: Store = {
 /** DOM 层的回调，避免 state 直接依赖渲染模块。 */
 export const hooks = {
   listingChanged: (_pageId: string) => {},
+  /** 系统亮暗变了、Catppuccin 又跟着主题走：旧行还挂着上一套的风味，要重绘。 */
+  fileIconsChanged: () => {},
 };
 
 /** 新开目录页采用的视图与排序。 */
@@ -143,14 +156,20 @@ export function pruneViews(): void {
 
 const darkQuery = window.matchMedia?.('(prefers-color-scheme: dark)');
 
+/** 当前是不是暗色：显式主题优先，system 跟着 macOS。 */
+export function isDark(): boolean {
+  return store.theme === 'dark' || (store.theme === 'system' && (darkQuery?.matches ?? false));
+}
+
 /** 主题：system 跟随 macOS，显式选择时用 data-theme 覆盖。 */
 export function applyTheme(): void {
-  const dark = store.theme === 'dark' || (store.theme === 'system' && (darkQuery?.matches ?? false));
-  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.documentElement.dataset.theme = isDark() ? 'dark' : 'light';
 }
 
 darkQuery?.addEventListener('change', () => {
-  if (store.theme === 'system') applyTheme();
+  if (store.theme !== 'system') return;
+  applyTheme();
+  if (applyFileIcons()) hooks.fileIconsChanged();
 });
 
 /** 拖出来的宽度写在 :root 的 CSS 变量上：拖动时只改变量，不重建列表。 */
@@ -160,6 +179,14 @@ export function applySizes(): void {
   root.setProperty('--c-date', `${store.colWidths.date}px`);
   root.setProperty('--c-size', `${store.colWidths.size}px`);
   root.setProperty('--c-kind', `${store.colWidths.kind}px`);
+}
+
+/**
+ * 文件图标：启动时、切来源/风味时各调一次。返回 true 说明图标真的换了，
+ * 调用方得重绘列表（行里存的是图标本身）。
+ */
+export function applyFileIcons(): boolean {
+  return applyFileIconTheme(store.fileIcons, store.catFlavor, isDark());
 }
 
 /** 应用图标：启动时与切样式时各调一次，只影响运行中的 Dock。 */
@@ -195,6 +222,8 @@ export function serializeState() {
     showHidden: store.showHidden,
     theme: store.theme,
     icon: store.icon,
+    fileIcons: store.fileIcons,
+    catFlavor: store.catFlavor,
     defaultMode: store.defaultMode,
     defaultSort: store.defaultSort,
     railStart: store.railStart,
@@ -351,6 +380,8 @@ export function restoreState(raw: unknown): boolean {
   store.showHidden = data.showHidden === true;
   store.theme = pick(THEME_MODES, data.theme, 'system');
   store.icon = pick(APP_ICON_STYLES, data.icon, 'bay');
+  store.fileIcons = pick(FILE_ICON_THEMES, data.fileIcons, 'bay');
+  store.catFlavor = pick(CAT_FLAVORS, data.catFlavor, 'auto');
   store.defaultMode = pick(VIEW_MODES, data.defaultMode, 'list');
   store.defaultSort = pick(SORT_KEYS, data.defaultSort, 'name');
   store.railStart = data.railStart === true;

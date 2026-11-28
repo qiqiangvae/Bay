@@ -4,12 +4,15 @@ import { ipc } from './ipc';
 import { renderSidebar } from './sidebar';
 import {
   APP_ICON_STYLES,
+  CAT_FLAVORS,
   CONFLICT_POLICIES,
+  FILE_ICON_THEMES,
   PIN_PATH_STYLES,
   THEME_MODES,
   VIEW_MODES,
   SORT_KEYS,
   applyAppIcon,
+  applyFileIcons,
   applyTheme,
   freezeSaves,
   scheduleSave,
@@ -17,7 +20,17 @@ import {
   store,
   ws,
 } from './state';
-import type { AppIconStyle, AppInfo, ConflictPolicy, PinPathStyle, SortKey, ThemeMode, ViewMode } from './types';
+import type {
+  AppIconStyle,
+  AppInfo,
+  CatFlavor,
+  ConflictPolicy,
+  FileIconTheme,
+  PinPathStyle,
+  SortKey,
+  ThemeMode,
+  ViewMode,
+} from './types';
 import iconBay from './assets/appicons/bay.svg?url';
 import iconBlinds from './assets/appicons/blinds.svg?url';
 import iconLeaf from './assets/appicons/leaf.svg?url';
@@ -29,6 +42,8 @@ const SORT_LABEL: Record<SortKey, string> = { name: '名称', mtime: '修改日�
 const CONFLICT_LABEL: Record<ConflictPolicy, string> = { ask: '每次询问', replace: '直接替换', skip: '直接跳过' };
 const PIN_PATH_LABEL: Record<PinPathStyle, string> = { fold: '中间折叠', initial: '逐段首字母', ellipsis: '末尾省略' };
 const ICON_LABEL: Record<AppIconStyle, string> = { bay: '窗里是海', blinds: '百叶窗', leaf: '月桂叶', cove: '括号湾' };
+const FILE_ICON_LABEL: Record<FileIconTheme, string> = { bay: 'Bay 内置', material: 'Material', catppuccin: 'Catppuccin' };
+const CAT_FLAVOR_LABEL: Record<CatFlavor, string> = { auto: '跟随主题', latte: 'Latte', frappe: 'Frappé', macchiato: 'Macchiato', mocha: 'Mocha' };
 const ICON_SRC: Record<AppIconStyle, string> = { bay: iconBay, blinds: iconBlinds, leaf: iconLeaf, cove: iconCove };
 
 let appInfo: AppInfo = { version: '—', statePath: '' };
@@ -112,7 +127,11 @@ export function settingsPaneHTML(pageId: string): string {
         ${group(
           '外观',
           row('主题', '跟随系统时随 macOS 切换。', seg('theme', store.theme, THEME_MODES.map((m) => [m, THEME_LABEL[m]]))) +
-            row('应用图标', '只改 Dock 里的图标。', iconPicker()),
+            row('应用图标', '只改 Dock 里的图标。', iconPicker()) +
+            row('文件图标', '内置手绘、Material、Catppuccin 三选一。', seg('fileIcons', store.fileIcons, FILE_ICON_THEMES.map((theme) => [theme, FILE_ICON_LABEL[theme]]))) +
+            (store.fileIcons === 'catppuccin'
+              ? row('Catppuccin 风味', '跟随主题时亮色用 Latte、暗色用 Mocha。', seg('catFlavor', store.catFlavor, CAT_FLAVORS.map((flavor) => [flavor, CAT_FLAVOR_LABEL[flavor]])))
+              : ''),
         )}
         ${groupWithMaster(
           '位置',
@@ -212,6 +231,10 @@ function settingValue(key: string): string | number | boolean {
       return store.theme;
     case 'icon':
       return store.icon;
+    case 'fileIcons':
+      return store.fileIcons;
+    case 'catFlavor':
+      return store.catFlavor;
     case 'showHidden':
       return store.showHidden;
     case 'defaultMode':
@@ -231,6 +254,7 @@ function settingValue(key: string): string | number | boolean {
 
 /** 应用一个设置；返回 true 表示需要整体重绘。 */
 export function applySetting(key: string, value: string): boolean {
+  let rebuild = false;
   switch (key) {
     case 'theme':
       store.theme = value as ThemeMode;
@@ -239,6 +263,17 @@ export function applySetting(key: string, value: string): boolean {
     case 'icon':
       store.icon = value as AppIconStyle;
       applyAppIcon();
+      break;
+    // 文件图标换了，行里存的图标要重画；换到 Catppuccin 时还多出一行风味，所以整页重绘。
+    case 'fileIcons':
+      store.fileIcons = value as FileIconTheme;
+      applyFileIcons();
+      rebuild = true;
+      break;
+    case 'catFlavor':
+      store.catFlavor = value as CatFlavor;
+      applyFileIcons();
+      rebuild = true;
       break;
     case 'showHidden':
       showHiddenFiles(value === 'true');
@@ -264,7 +299,7 @@ export function applySetting(key: string, value: string): boolean {
   }
   scheduleSave();
   paintSettingsControls();
-  return false;
+  return rebuild;
 }
 
 export function toggleSetting(key: string): void {

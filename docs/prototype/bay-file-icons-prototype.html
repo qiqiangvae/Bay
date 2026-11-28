@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 文件图标主题原型（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;padding:22px 24px 30px;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1200px 700px at 8% 2%,#2d3b52 0%,transparent 58%),
+    radial-gradient(900px 620px at 96% 100%,#3d2f45 0%,transparent 62%),
+    linear-gradient(157deg,#11141a,#1e2229 56%,#15171c);
+  min-height:100%;overflow:auto;
+}
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --sidebar:rgba(238,238,240,.74); --list:#ffffff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#0a6cff; --accent-sel:#0a5fd6; --danger:#d70015;
+  --chip:rgba(0,0,0,.055); --sel-dim:rgba(0,0,0,.13); --accent-soft:rgba(10,108,255,.13);
+  --seg-on:#fff; --cols:minmax(110px,1fr) 110px 62px 112px;
+  --card:#ffffff;
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --sidebar:rgba(38,38,40,.74); --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#0a84ff; --accent-sel:#0a5fd6; --danger:#ff6961;
+  --chip:rgba(255,255,255,.09); --sel-dim:rgba(255,255,255,.16); --accent-soft:rgba(10,132,255,.2);
+  --seg-on:rgba(255,255,255,.22); --card:#26262a;
+}
+/* 生成的原型页面自己用一点「工作台」外壳，里面的面板完全按 app 的样式画 */
+.pbar{max-width:1340px;margin:0 auto 14px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;color:#e9e9ec}
+.ptitle{font-size:14px;font-weight:600;letter-spacing:.2px;display:flex;align-items:center;gap:8px}
+.tag{font-size:10px;font-weight:600;letter-spacing:.6px;padding:2px 6px;border-radius:4px;background:rgba(255,255,255,.12);color:rgba(255,255,255,.72)}
+.pnote{font-size:11.5px;color:rgba(255,255,255,.55);flex:1;min-width:220px}
+.pctl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pctl-label{font-size:11px;color:rgba(255,255,255,.5)}
+.pctl .seg{background:rgba(255,255,255,.1)}
+.pctl .seg button{color:rgba(255,255,255,.78);font-size:11.5px;height:24px}
+.pctl .seg button.on{background:rgba(255,255,255,.9);color:#1b1b1f;font-weight:600}
+
+.cols{max-width:1340px;margin:0 auto;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;align-items:start}
+.col{min-width:0;display:flex;flex-direction:column;gap:7px}
+.chead{color:#e9e9ec}
+.chead b{display:block;font-size:12.5px;font-weight:600}
+.chead .sub{display:block;margin-top:3px;font-size:10.5px;color:rgba(255,255,255,.5);line-height:1.45}
+.col.on .chead b{color:#8fd0ff}
+.pane{position:relative;display:flex;flex-direction:column;height:694px;background:var(--list);border:.5px solid var(--line);border-radius:9px;overflow:hidden;box-shadow:0 18px 44px rgba(0,0,0,.38),0 0 0 .5px rgba(0,0,0,.35)}
+.col.on .pane{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent-soft),0 18px 44px rgba(0,0,0,.38)}
+.pathbar{height:33px;flex:none;display:flex;align-items:center;gap:3px;padding:0 8px;border-bottom:.5px solid var(--line);background:var(--bg-head)}
+.navbtn{width:21px;height:21px;flex:none;display:grid;place-items:center;border:0;border-radius:4px;background:transparent;color:var(--dim)}
+.navbtn svg{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.crumbs{display:flex;align-items:center;gap:1px;overflow:hidden;min-width:0}
+.crumb{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 4px;border-radius:4px;color:var(--dim);font-size:12px;white-space:nowrap}
+.crumb.cur{color:var(--text);font-weight:500}
+.sep{color:var(--dim);opacity:.5;font-size:11px}
+.pb-btn{width:24px;height:22px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);margin-left:auto}
+.pb-btn svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.list{flex:1;overflow:auto;position:relative}
+.head{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:var(--cols);height:24px;align-items:center;padding-right:10px;background:var(--bg-head);border-bottom:.5px solid var(--line);color:var(--dim);font-size:11.5px}
+.head>div{padding-left:8px;overflow:hidden;white-space:nowrap}
+.head>div:last-child{text-align:right;padding-right:6px}
+.rows{position:relative}
+.row{display:grid;grid-template-columns:var(--cols);height:28px;align-items:center;padding-right:10px;font-size:12.5px}
+.row>div{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-left:8px}
+.row>.c-name{display:flex;align-items:center;gap:6px;padding-left:6px}
+.row>.c-date,.row>.c-size{font-variant-numeric:tabular-nums}
+.row>.c-size,.row>.c-kind{text-align:right;padding-right:6px}
+.row>.c-size{padding-left:0}
+.row:hover{background:var(--hover)}
+.row.sel{background:var(--accent-sel);color:#fff}
+.row.sel .c-date,.row.sel .c-size,.row.sel .c-kind{color:rgba(255,255,255,.9)}
+.nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ficon{width:16px;height:16px;flex:none;display:block}
+.rows.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:6px;padding:12px}
+.tile{display:flex;flex-direction:column;align-items:center;gap:7px;padding:10px 6px;border-radius:8px}
+.tile .ficon{width:38px;height:38px}
+.tile .tname{font-size:11.5px;line-height:1.3;max-height:2.6em;overflow:hidden;overflow-wrap:anywhere;text-align:center;color:var(--text)}
+.tile.sel{background:var(--accent-sel)}
+.tile.sel .tname{color:#fff}
+.status{height:22px;flex:none;display:flex;align-items:center;gap:8px;padding:0 10px;border-top:.5px solid var(--line);font-size:11px;color:var(--dim);background:var(--bg)}
+.status .right{margin-left:auto;display:flex;align-items:center;gap:8px}
+
+.foot{max-width:1340px;margin:18px auto 0;display:grid;grid-template-columns:minmax(0,420px) minmax(0,1fr);gap:16px;align-items:start}
+.setmock{background:var(--card);border:.5px solid var(--line);border-radius:10px;overflow:hidden;color:var(--text);box-shadow:0 18px 44px rgba(0,0,0,.34)}
+.setmock .smhead{height:30px;display:flex;align-items:center;gap:7px;padding:0 10px;border-bottom:.5px solid var(--line);background:var(--bg-head);font-size:12px;font-weight:600}
+.setmock .smhead svg{width:13px;height:13px;fill:currentColor;stroke:none;color:var(--dim)}
+.setmock .smbody{padding:10px 12px}
+.smg{font-size:10.5px;font-weight:600;color:var(--dim);letter-spacing:.4px;margin:2px 0 5px}
+.setrow{display:flex;align-items:center;gap:12px;padding:8px 0;font-size:12px}
+.setrow+.setrow{border-top:.5px solid var(--line)}
+.setrow .lbl{flex:1;min-width:0}
+.setrow .lbl b{font-weight:500;display:block}
+.setrow .desc{display:block;margin-top:2px;font-size:10.5px;line-height:1.5;color:var(--dim)}
+.seg{display:flex;gap:1px;flex:none;padding:1px;border-radius:6px;background:var(--chip)}
+.seg button{height:23px;min-width:30px;padding:0 9px;border:0;border-radius:5px;background:transparent;color:var(--text);font:inherit;font-size:11.5px;cursor:pointer}
+.seg button.on{background:var(--seg-on);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.14)}
+.notes{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:7px;color:rgba(255,255,255,.72);font-size:11.5px;line-height:1.65}
+.notes b{color:#fff;font-weight:600}
+.notes code{font:11px ui-monospace,SFMono-Regular,Menlo,monospace;padding:0 3px;border-radius:3px;background:rgba(255,255,255,.12)}
+.notes .lead{color:rgba(255,255,255,.52);font-size:11px}
+</style>
+</head>
+<body>
+<svg aria-hidden="true" style="position:absolute;width:0;height:0;overflow:hidden"><symbol id="b-folder" viewBox="0 0 32 32"><path d="M3 9a3 3 0 0 1 3-3h6.4l2.6 3H26a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3Z" fill="#4b9bec"/><path d="M3 12h26v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3Z" fill="#69b7f9"/></symbol><symbol id="b-app" viewBox="0 0 32 32"><rect x="3" y="3" width="26" height="26" rx="7" fill="#4b9bec"/><path d="M11 16h10M16 11v10" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></symbol><symbol id="b-code" viewBox="0 0 32 32"><path d="M8 3h11.4L25 8.6V28a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" fill="#fff" stroke="rgba(0,0,0,.24)"/><path d="M19.4 3v5.6H25" fill="none" stroke="rgba(0,0,0,.24)"/><rect x="11" y="17" width="10" height="3.4" rx="1.7" fill="#34c759"/></symbol><symbol id="b-image" viewBox="0 0 32 32"><path d="M8 3h11.4L25 8.6V28a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" fill="#fff" stroke="rgba(0,0,0,.24)"/><path d="M19.4 3v5.6H25" fill="none" stroke="rgba(0,0,0,.24)"/><rect x="11" y="17" width="10" height="3.4" rx="1.7" fill="#bf5af2"/></symbol><symbol id="b-archive" viewBox="0 0 32 32"><path d="M8 3h11.4L25 8.6V28a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" fill="#fff" stroke="rgba(0,0,0,.24)"/><path d="M19.4 3v5.6H25" fill="none" stroke="rgba(0,0,0,.24)"/><rect x="11" y="17" width="10" height="3.4" rx="1.7" fill="#ff9f0a"/></symbol><symbol id="b-pdf" viewBox="0 0 32 32"><path d="M8 3h11.4L25 8.6V28a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" fill="#fff" stroke="rgba(0,0,0,.24)"/><path d="M19.4 3v5.6H25" fill="none" stroke="rgba(0,0,0,.24)"/><rect x="11" y="17" width="10" height="3.4" rx="1.7" fill="#ff453a"/></symbol><symbol id="b-movie" viewBox="0 0 32 32"><path d="M8 3h11.4L25 8.6V28a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" fill="#fff" stroke="rgba(0,0,0,.24)"/><path d="M19.4 3v5.6H25" fill="none" stroke="rgba(0,0,0,.24)"/><rect x="11" y="17" width="10" height="3.4" rx="1.7" fill="#0a84ff"/></symbol><symbol id="b-audio" viewBox="0 0 32 32"><path d="M8 3h11.4L25 8.6V28a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" fill="#fff" stroke="rgba(0,0,0,.24)"/><path d="M19.4 3v5.6H25" fill="none" stroke="rgba(0,0,0,.24)"/><rect x="11" y="17" width="10" height="3.4" rx="1.7" fill="#ff6482"/></symbol><symbol id="b-sheet" viewBox="0 0 32 32"><path d="M8 3h11.4L25 8.6V28a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" fill="#fff" stroke="rgba(0,0,0,.24)"/><path d="M19.4 3v5.6H25" fill="none" stroke="rgba(0,0,0,.24)"/><rect x="11" y="17" width="10" height="3.4" rx="1.7" fill="#30d158"/></symbol><symbol id="b-doc" viewBox="0 0 32 32"><path d="M8 3h11.4L25 8.6V28a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" fill="#fff" stroke="rgba(0,0,0,.24)"/><path d="M19.4 3v5.6H25" fill="none" stroke="rgba(0,0,0,.24)"/><rect x="11" y="17" width="10" height="3.4" rx="1.7" fill="#b0b0b6"/></symbol><symbol id="m-agent" viewBox="0 0 32 32"><path fill="#ff5252" d="M2.636 24H6v-8H2.636a.63.63 0 0 0-.636.625v6.75a.63.63 0 0 0 .636.625M26 16v8h3.364c.351 0 .636-.355.636-.7v-6.675a.63.63 0 0 0-.636-.625zM17.417 6H14.69a.63.63 0 0 0-.636.625V12H8.69a.63.63 0 0 0-.636.625L8 25.375c0 .345.305.625.637.625h14.727a.63.63 0 0 0 .636-.625v-12.75a.63.63 0 0 0-.636-.625h-5.31V6.625A.63.63 0 0 0 17.416 6m-5.363 8c1.781 0 2.674 2.154 1.414 3.414s-3.414.368-3.414-1.414a2 2 0 0 1 2-2M22 24H10v-2h12zm-1.946-10c1.781 0 2.674 2.154 1.414 3.414s-3.414.368-3.414-1.414a2 2 0 0 1 2-2"/></symbol><symbol id="m-disc" viewBox="0 0 32 32"><path fill="#b0bec5" d="M16 12a4 4 0 1 1-4 4 4.005 4.005 0 0 1 4-4m0-10a14 14 0 1 0 14 14A14 14 0 0 0 16 2"/></symbol><symbol id="m-folder" viewBox="0 0 16 16"><path d="m6.922 3.768-.644-.536A1 1 0 0 0 5.638 3H2a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1H7.562a1 1 0 0 1-.64-.232" fill="#90a4ae" /></symbol><symbol id="m-folder-docs" viewBox="0 0 16 16"><path id="folder" fill="#0277bd" d="m6.922 3.768-.644-.536A1 1 0 0 0 5.638 3H2a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1H7.562a1 1 0 0 1-.64-.232"/><path id="motive" fill="#b3e5fc" d="M12 5H8.5a.5.5 0 0 0-.5.5v8a.5.5 0 0 0 .5.5h6a.5.5 0 0 0 .5-.5V8Zm0 8H9v-1h3zm2-2H9v-1h5zm-2.414-2.586V6L14 8.414Z"/></symbol><symbol id="m-folder-images" viewBox="0 0 16 16"><path id="folder" fill="#009688" d="m6.922 3.768-.644-.536A1 1 0 0 0 5.638 3H2a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1H7.562a1 1 0 0 1-.64-.232"/><path id="motive" fill="#b2dfdb" d="M12 5H8.5a.5.5 0 0 0-.5.5v8a.5.5 0 0 0 .5.5h6a.5.5 0 0 0 .5-.5V8Zm-2 3a1 1 0 1 1-1 1 1.005 1.005 0 0 1 1-1m4 5H9l2-2 1 1 2-2zm-2.414-4.586V6L14 8.414Z"/></symbol><symbol id="m-folder-node" viewBox="0 0 16 16"><path id="folder" fill="#8bc34a" d="m6.922 3.768-.644-.536A1 1 0 0 0 5.638 3H2a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1H7.562a1 1 0 0 1-.64-.232"/><path id="motive" fill="#dcedc8" d="M12.5 6 9 8.036v3.927L12.5 14l3.5-2.037V8.036Z"/></symbol><symbol id="m-folder-src" viewBox="0 0 16 16"><path id="folder" fill="#4caf50" d="m6.922 3.768-.644-.536A1 1 0 0 0 5.638 3H2a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1H7.562a1 1 0 0 1-.64-.232"/><path id="motive" fill="#c8e6c9" d="M9.225 15a.5.5 0 0 1-.12-.014.57.568 0 0 1-.414-.661l1.549-7.872a.566.565 0 0 1 .254-.372.53.53 0 0 1 .4-.067.57.57 0 0 1 .415.662l-1.552 7.872a.56.56 0 0 1-.253.371.53.53 0 0 1-.28.081m3.105-1h-.038a.54.54 0 0 1-.382-.206.583.582 0 0 1 .057-.774l2.664-2.483-2.653-2.312a.583.582 0 0 1-.08-.772.54.54 0 0 1 .377-.218.53.53 0 0 1 .406.129l3.126 2.727a.579.578 0 0 1 .002.862l-3.114 2.904a.536.535 0 0 1-.365.144zm-4.661 0a.536.535 0 0 1-.365-.146L4.186 10.95a.58.58 0 0 1-.005-.846l.01-.01 3.128-2.726a.516.515 0 0 1 .4-.13.54.54 0 0 1 .38.218.583.582 0 0 1-.08.773l-2.65 2.31 2.663 2.482a.579.578 0 0 1 .056.774.536.535 0 0 1-.381.206z"/></symbol><symbol id="m-folder-target" viewBox="0 0 16 16"><path id="folder" fill="#546e7a" d="m6.922 3.768-.644-.536A1 1 0 0 0 5.638 3H2a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1H7.562a1 1 0 0 1-.64-.232"/><path id="motive" fill="#cfd8dc" d="M14.576 5 12.44 7.137l-.355 1.066-.81.812a1 1 0 0 0-.499-.005l-.037.011a1 1 0 0 0-.183.073l-.055.029a1.007 1.007 0 1 0 1.377 1.377q.015-.027.027-.055a1 1 0 0 0 .075-.184l.011-.037a1 1 0 0 0-.006-.498l.81-.81 1.07-.356L16 6.424h-1.424zm-3.806.006a5 5 0 1 0 4.884 3.168l-.79.79a4 4 0 1 1-2.83-2.827l.792-.791a5 5 0 0 0-2.056-.34m.138 1.996a3 3 0 1 0 3.074 2.668l-.994.109a2 2 0 1 1-1.767-1.767l.11-.995a3 3 0 0 0-.423-.015"/></symbol><symbol id="m-folder-ui" viewBox="0 0 16 16"><path id="folder" fill="#ab47bc" d="m6.922 3.768-.644-.536A1 1 0 0 0 5.638 3H2a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V5a1 1 0 0 0-1-1H7.562a1 1 0 0 1-.64-.232"/><path id="motive" fill="#e1bee7" d="M8 7h8v3H8Zm0 4h3v3H8Zm4 0h4v3h-4z"/></symbol><symbol id="m-git" viewBox="0 0 32 32"><path fill="#e64a19" d="M13.172 2.828 11.78 4.22l1.91 1.91 2 2A2.986 2.986 0 0 1 20 10.81a3.25 3.25 0 0 1-.31 1.31l2.06 2a2.68 2.68 0 0 1 3.37.57 2.86 2.86 0 0 1 .88 2.117 3.02 3.02 0 0 1-.856 2.109A2.9 2.9 0 0 1 23 19.81a2.93 2.93 0 0 1-2.13-.87 2.694 2.694 0 0 1-.56-3.38l-2-2.06a3 3 0 0 1-.31.12V20a3 3 0 0 1 1.44 1.09 2.92 2.92 0 0 1 .56 1.72 2.88 2.88 0 0 1-.878 2.128 2.98 2.98 0 0 1-2.048.871 2.981 2.981 0 0 1-2.514-4.719A3 3 0 0 1 16 20v-6.38a2.96 2.96 0 0 1-1.44-1.09 2.9 2.9 0 0 1-.56-1.72 2.9 2.9 0 0 1 .31-1.31l-3.9-3.9-7.579 7.572a4 4 0 0 0-.001 5.658l10.342 10.342a4 4 0 0 0 5.656 0l10.344-10.344a4 4 0 0 0 0-5.656L18.828 2.828a4 4 0 0 0-5.656 0"/></symbol><symbol id="m-lock" viewBox="0 0 32 32"><path fill="#ffd54f" d="M25 12h-3V8a6 6 0 0 0-12 0v4H7a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h18a1 1 0 0 0 1-1V13a1 1 0 0 0-1-1M14 8a2 2 0 0 1 4 0v4h-4Zm2 17a4 4 0 1 1 4-4 4 4 0 0 1-4 4"/></symbol><symbol id="m-markdown" viewBox="0 0 32 32"><path fill="#42a5f5" d="m14 10-4 3.5L6 10H4v12h4v-6l2 2 2-2v6h4V10zm12 6v-6h-4v6h-4l6 8 6-8z"/></symbol><symbol id="m-nodejs" viewBox="0 0 32 32"><path fill="#8bc34a" d="M16 20.003v2h4a2 2 0 0 0 2-2v-2a2 2 0 0 0-2-2h-2v-2h4v-2h-4a2 2 0 0 0-2 2v2a2 2 0 0 0 2 2h2v2Z"/><path fill="#8bc34a" d="m16 3.003-12 7v14l4 2h6v-13.5a.5.5 0 0 0-.5-.5h-1a.5.5 0 0 0-.5.5v11.5H8l-2-1.034V11.15l10-5.833 10 5.833v11.703l-10 5.833-1.745-1.022L13 29.253l3 1.75 12-7v-14Z"/></symbol><symbol id="m-pnpm" viewBox="0 0 32 32"><path fill="#e0e0e0" d="M2 22h8v8H2zm10 0h8v8h-8zm10 0h8v8h-8zM12 12h8v8h-8z"/><path fill="#ffb300" d="M2 2h8v8H2zm10 0h8v8h-8zm10 0h8v8h-8zm0 10h8v8h-8z"/></symbol><symbol id="m-readme" viewBox="0 0 16 16"><path d="M0 0h24v24H0z"/><path fill="#42a5f5" d="M8 1C4.136 1 1 4.136 1 8s3.136 7 7 7 7-3.136 7-7-3.136-7-7-7m1 11H7V7.5h2zm0-6H7V4h2z"/></symbol><symbol id="m-rust" viewBox="0 0 32 32"><path fill="#ff7043" d="m30 12-4-2V6h-4l-2-4-4 2-4-2-2 4H6v4l-4 2 2 4-2 4 4 2v4h4l2 4 4-2 4 2 2-4h4v-4l4-2-2-4ZM6 16a9.9 9.9 0 0 1 .842-4H10v8H6.842A9.9 9.9 0 0 1 6 16m10 10a9.98 9.98 0 0 1-7.978-4H16v-2h-2v-2h4c.819.819.297 2.308 1.179 3.37a1.89 1.89 0 0 0 1.46.63h3.34A9.98 9.98 0 0 1 16 26m-2-12v-2h4a1 1 0 0 1 0 2Zm11.158 6H24a2.006 2.006 0 0 1-2-2 2 2 0 0 0-2-2 3 3 0 0 0 3-3q0-.08-.004-.161A3.115 3.115 0 0 0 19.83 10H8.022a9.986 9.986 0 0 1 17.136 10"/></symbol><symbol id="m-tauri" viewBox="0 0 256 256"><path fill="#ffca28" d="M165.09 99.183a20.153 20.153 0 0 1-34.401 14.25 20.152 20.152 0 1 1 34.4-14.25z"/><path fill="#26c6da" d="M111.04 136.74c-11.13 0-20.152 9.022-20.152 20.151 0 11.13 9.022 20.152 20.152 20.152 11.129 0 20.152-9.022 20.152-20.152 0-11.129-9.023-20.15-20.152-20.15z"/><path fill="#ffca28" d="M186.7 163.76a77 77 0 0 1-26.564 10.81 54.04 54.04 0 0 0 2.657-24.366 54.05 54.05 0 0 0 33.856-35.246 54.04 54.04 0 0 0-27.73-64.21 54.044 54.044 0 0 0-67.863 16.927 89.8 89.8 0 0 0-29.495 8.61 76.94 76.94 0 0 1 86.49-53.058 76.94 76.94 0 0 1 63.888 78.829 76.94 76.94 0 0 1-35.24 61.706zM72.48 90.298l18.869 2.29a54 54 0 0 1 2.381-10.717 77 77 0 0 0-21.25 8.427" clip-rule="evenodd"/><path fill="#26c6da" d="M69.182 92.314a76.9 76.9 0 0 1 26.747-10.9 53.95 53.95 0 0 0-3.023 24.457 54.05 54.05 0 0 0-33.64 35.358 54.04 54.04 0 0 0 52.354 69.6 54.04 54.04 0 0 0 43.298-22.52 89.8 89.8 0 0 0 29.495-8.518 76.94 76.94 0 0 1-50.002 50.423 76.94 76.94 0 0 1-69.992-11.992A76.944 76.944 0 0 1 69.18 92.315zm114.22 73.462-.366.183z" clip-rule="evenodd"/></symbol><symbol id="m-toml" viewBox="0 0 16 16"><path fill="#cfd8dc" d="M4 6V4h8v2H9v7H7V6z"/><path fill="#ef5350" d="M4 1v1H2v12h2v1H1V1zm8 0v1h2v12h-2v1h3V1z"/></symbol><symbol id="m-tsconfig" viewBox="0 0 32 32"><path fill="#757575" d="M15 2H6a2.006 2.006 0 0 0-2 2v22a2.006 2.006 0 0 0 2 2h6v-4H6v-2h6v-2H6v-2h6v-2H6v-2h6v-2h2V4l8 8h2v-1Z" data-mit-no-recolor="true"/><path fill="#0288d1" d="M12 12v18h18V12Zm8 6h-2v8h-2v-8h-2v-2h6Zm8 0h-4v2h2a2.006 2.006 0 0 1 2 2v2a2.006 2.006 0 0 1-2 2h-4v-2h4v-2h-2a2.006 2.006 0 0 1-2-2v-2a2.006 2.006 0 0 1 2-2h4Z"/></symbol><symbol id="m-vite" viewBox="0 0 32 32"><path fill="#a0f" d="M29.313 12h-6.664a1.427 1.427 0 0 1-1.1-2.24l4.398-6.676A.703.703 0 0 0 25.397 2H8.428a.62.62 0 0 0-.55.289l-5.77 8.627A.703.703 0 0 0 2.658 12h8.175a1.427 1.427 0 0 1 1.099 2.24l-4.48 6.676A.702.702 0 0 0 8 22l6.695.002A1.34 1.34 0 0 1 16 23.375v5.934a.652.652 0 0 0 1.168.433l12.694-16.586a.725.725 0 0 0-.55-1.156"/></symbol><symbol id="cm-_folder" viewBox="0 0 16 16"><path fill="none" stroke="#cdd6f4" stroke-linecap="round" stroke-linejoin="round" d="M4.5 4.5H12c.83 0 1.5.67 1.5 1.5v6c0 .83-.67 1.5-1.5 1.5H2A1.5 1.5 0 01.5 12V3.5a1 1 0 011-1h5a1 1 0 011 1v1" /></symbol><symbol id="cm-folder_docs" viewBox="0 0 16 16"><g fill="none" stroke-linecap="round" stroke-linejoin="round">
+		<path stroke="#cdd6f4" d="M 4.5,4.5 H 12 c 0.828427,0 1.5,0.6715729 1.5,1.5 V 6.5 M 6,13.5 H 2 C 1.1715729,13.5 0.5,12.828427 0.5,12 V 3.5 c 0,-0.5522847 0.44771525,-1 1,-1 h 5 c 0.5522847,0 1,0.4477153 1,1 v 1" />
+		<path stroke="#89b4fa" d="m 8.5,14.5 v -5 c 0,-0.5522847 0.4477153,-1 1,-1 h 6 v 6 m -6,-1 h 6 v 0 2 h -6 c -0.5522847,0 -1,-0.447715 -1,-1 0,-0.552285 0.4477153,-1 1,-1 z" />
+	</g></symbol><symbol id="cm-folder_images" viewBox="0 0 16 16"><g fill="none" stroke-linecap="round" stroke-linejoin="round">
+		<path stroke="#cdd6f4" d="M 4.5,4.5 H 12 c 0.828427,0 1.5,0.6715729 1.5,1.5 V 6.5 M 6,13.5 H 2 C 1.1715729,13.5 0.5,12.828427 0.5,12 V 3.5 c 0,-0.5522847 0.44771525,-1 1,-1 h 5 c 0.5522847,0 1,0.4477153 1,1 v 1" />
+		<path stroke="#a6e3a1" d="M14.5 15.5 11 12 8.5 14.5" />
+		<path stroke="#74c7ec" d="M9.5,8.5 L14.4974843,8.5 C15.049769,8.5 15.4974843,8.94771525 15.4974843,9.5 L15.4974843,14.5 C15.4974843,15.0522847 15.049769,15.5 14.4974843,15.5 L9.5,15.5 C8.94771525,15.5 8.5,15.0522847 8.5,14.5 L8.5,9.5 C8.5,8.94771525 8.94771525,8.5 9.5,8.5 Z" />
+		<circle cx="13.5" cy="10.5" r=".5" stroke="#f9e2af" />
+	</g></symbol><symbol id="cm-folder_node" viewBox="0 0 16 16"><g fill="none" stroke-linecap="round" stroke-linejoin="round">
+		<path stroke="#cdd6f4" d="M 4.5,4.5 H 12 c 0.828427,0 1.5,0.6715729 1.5,1.5 V 6.5 M 6,13.5 H 2 C 1.1715729,13.5 0.5,12.828427 0.5,12 V 3.5 c 0,-0.5522847 0.44771525,-1 1,-1 h 5 c 0.5522847,0 1,0.4477153 1,1 v 1" />
+		<path stroke="#a6e3a1" d="M12.5,8.57587555 L15.5,10.2901613 L15.5,13.7098387 L12.5,15.4241244 L9.5,13.7098387 L9.5,10.2901613 L12.5,8.57587555 Z" />
+	</g></symbol><symbol id="cm-folder_src" viewBox="0 0 16 16"><g fill="none" stroke-linecap="round" stroke-linejoin="round">
+		<path stroke="#cdd6f4" d="M 4.5,4.5 H 12 c 0.828427,0 1.5,0.6715729 1.5,1.5 V 6.5 M 6,13.5 H 2 C 1.1715729,13.5 0.5,12.828427 0.5,12 V 3.5 c 0,-0.5522847 0.44771525,-1 1,-1 h 5 c 0.5522847,0 1,0.4477153 1,1 v 1" />
+		<path stroke="#a6e3a1" d="M10.5,8.5 L7.5,12 L10.5,15.5 M12.5,8.5 L15.5,12 L12.5,15.5" />
+	</g></symbol><symbol id="cm-git" viewBox="0 0 16 16"><g fill="none" stroke-linecap="round" stroke-linejoin="round">
+		<path stroke="#cdd6f4" d="M8.5 10.5a1 1 0 01-1 1 1 1 0 01-1-1 1 1 0 011-1 1 1 0 011 1m0-6a1 1 0 01-1 1 1 1 0 01-1-1 1 1 0 011-1 1 1 0 011 1m3 3a1 1 0 01-1 1 1 1 0 01-1-1 1 1 0 011-1 1 1 0 011 1m-4-2v4m-1-6-1-1m4 4-1-1" />
+		<path stroke="#fab387" d="m9.06 1.06 5.88 5.88a1.5 1.5 0 010 2.12l-5.88 5.88a1.5 1.5 0 01-2.12 0L1.06 9.06a1.5 1.5 0 010-2.12l5.88-5.88a1.5 1.5 0 012.12 0" />
+	</g></symbol><symbol id="cm-image" viewBox="0 0 16 16"><g fill="none" stroke-linecap="round" stroke-linejoin="round">
+		<path stroke="#f9e2af" d="M11.5 6A1.5 1.5 0 0110 7.5 1.5 1.5 0 018.5 6 1.5 1.5 0 0110 4.5 1.5 1.5 0 0111.5 6" />
+		<path stroke="#a6e3a1" d="M7.5 13.5 11 10c.5-.5 1.5-.5 2 0l1.5 1.5" />
+		<path stroke="#a6e3a1" d="m1.5 9.5 2-2C4 7 5 7 5.5 7.5l4 4" />
+		<path stroke="#74c7ec" d="M3 2.5h10c.83 0 1.5.67 1.5 1.5v8c0 .83-.67 1.5-1.5 1.5H3A1.5 1.5 0 011.5 12V4c0-.83.67-1.5 1.5-1.5" />
+	</g></symbol><symbol id="cm-json" viewBox="0 0 16 16"><path fill="none" stroke="#f9e2af" stroke-linecap="round" stroke-linejoin="round" d="M4.5 2.5H4c-.75 0-1.5.75-1.5 1.5v2c0 1.1-1 2-1.83 2 .83 0 1.83.9 1.83 2v2c0 .75.75 1.5 1.5 1.5h.5m7-11h.5c.75 0 1.5.75 1.5 1.5v2c0 1.1 1 2 1.83 2-.83 0-1.83.9-1.83 2v2c0 .74-.75 1.5-1.5 1.5h-.5m-6.5-3a.5.5 0 100-1 .5.5 0 000 1m3 0a.5.5 0 100-1 .5.5 0 000 1m3 0a.5.5 0 100-1 .5.5 0 000 1" /></symbol><symbol id="cm-lock" viewBox="0 0 16 16"><path fill="none" stroke="#7f849c" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.744" d="m12.36 7.104c0.4817 0 0.8722 0.3903 0.8722 0.8717v5.23c0 0.4814-0.3905 0.8717-0.8722 0.8717h-8.721c-0.4817 0-0.8722-0.3903-0.8722-0.8717v-5.23c0-0.4814 0.3905-0.8717 0.8722-0.8717zm-6.977 0v-2.616c0-1.445 1.172-2.616 2.617-2.616 1.445 0 2.617 1.171 2.617 2.616v2.616" /></symbol><symbol id="cm-markdown" viewBox="0 0 16 16"><path fill="none" stroke="#74c7ec" stroke-linecap="round" stroke-linejoin="round" d="m9.25 8.25 2.25 2.25 2.25-2.25M3.5 11V5.5l2.04 3 1.96-3V11m4-.5V5M1.65 2.5h12.7c.59 0 1.15.49 1.15 1v9c0 .51-.56 1-1.15 1H1.65c-.59 0-1.15-.49-1.15-1V3.58c0-.5.56-1.08 1.15-1.08" /></symbol><symbol id="cm-npm" viewBox="0 0 16 16"><g fill="none" stroke-linecap="round" stroke-linejoin="round">
+		<path stroke="#f38ba8" d="M2.45 1.5a.95.95 0 00-.95.95v11.1a.95.95 0 00.95.95h11.1a.95.95 0 00.95-.95V2.45a.95.95 0 00-.95-.95z" />
+		<path stroke="#cdd6f4" d="M4.5 4.5h7v7h-2v-5h-2v5h-3z" />
+	</g></symbol><symbol id="cm-pnpm" viewBox="0 0 16 16"><g fill="none" stroke-linecap="round" stroke-linejoin="round">
+		<path stroke="#fab387" d="M6 2v4" />
+		<path stroke="#cdd6f4" d="M10 9.5V14M6 6v8" />
+		<path stroke="#fab387" d="M10 2v7.5m4 .5V2H2v4h12" />
+		<path stroke="#cdd6f4" d="M2 10v4h12v-4z" />
+	</g></symbol><symbol id="cm-readme" viewBox="0 0 16 16"><g fill="none" stroke="#94e2d5" stroke-linecap="round" stroke-linejoin="round">
+		<path d="M8 14.5a6.5 6.5 0 100-13 6.5 6.5 0 000 13" />
+		<path d="M7 7.5h2v5H7Zm2-3a1 1 0 01-1 1 1 1 0 01-1-1 1 1 0 011-1 1 1 0 011 1" />
+	</g></symbol><symbol id="cm-rust" viewBox="0 0 16 16"><g fill="none" stroke="#fab387" stroke-linecap="round" stroke-linejoin="round">
+		<path d="M15.5 9.5Q8 13.505.5 9.5l1-1-1-2 2-.5V4.5h2l.5-2 1.5 1 1.5-2 1.5 2 1.5-1 .5 2h2V6l2 .5-1 2z" />
+		<path d="M6.5 7.5a1 1 0 01-1 1 1 1 0 01-1-1 1 1 0 011-1 1 1 0 011 1m5 0a1 1 0 01-1 1 1 1 0 01-1-1 1 1 0 011-1 1 1 0 011 1M4 11.02c-.67.37-1.5.98-1.5 2.23s1.22 1.22 2 1.25v-2M12 11c.67.37 1.5 1 1.5 2.25s-1.22 1.22-2 1.25v-2" />
+	</g></symbol><symbol id="cm-tauri" viewBox="0 0 16 16"><g fill="none" stroke-linecap="round" stroke-linejoin="round">
+		<path stroke="#f9e2af" d="M4.73 4.02a4.64 4.64 0 115.55 6.56" />
+		<path stroke="#89dceb" d="M7.5 10a.5.5 0 01-.5.5.5.5 0 01-.5-.5.5.5 0 01.5-.5.5.5 0 01.5.5" />
+		<path stroke="#89dceb" d="M11.26 12a4.64 4.64 0 11-5.63-6.55" />
+		<path stroke="#f9e2af" d="M9.5 6a.5.5 0 01-.5.5.5.5 0 01-.5-.5.5.5 0 01.5-.5.5.5 0 01.5.5" />
+	</g></symbol><symbol id="cm-toml" viewBox="0 0 16 16"><path fill="none" stroke="#eba0ac" stroke-linecap="round" stroke-linejoin="round" d="M3.5 1.5h-2v13h2m9-13h2v13h-2m-8-11h7v3h-2v6h-3v-6h-2z" /></symbol><symbol id="cm-vite" viewBox="0 0 16 16"><g fill="none" stroke-linecap="round" stroke-linejoin="round">
+		<path stroke="#cba6f7" d="m11 5.5 3.5-1-6.5 11-6.5-11 3.5 1" />
+		<path stroke="#f9e2af" d="m6 1.5-.5 5 2-1-1 3L8 8v3l4-7.5-2 .5L11.5.5Z" />
+	</g></symbol><symbol id="cl-_folder" viewBox="0 0 16 16"><path fill="none" stroke="#4c4f69" stroke-linecap="round" stroke-linejoin="round" d="M4.5 4.5H12c.83 0 1.5.67 1.5 1.5v6c0 .83-.67 1.5-1.5 1.5H2A1.5 1.5 0 01.5 12V3.5a1 1 0 011-1h5a1 1 0 011 1v1" /></symbol><symbol id="cl-folder_docs" viewBox="0 0 16 16"><g fill="none" stroke-linecap="round" stroke-linejoin="round">
+		<path stroke="#4c4f69" d="M 4.5,4.5 H 12 c 0.828427,0 1.5,0.6715729 1.5,1.5 V 6.5 M 6,13.5 H 2 C 1.1715729,13.5 0.5,12.828427 0.5,12 V 3.5 c 0,-0.5522847 0.44771525,-1 1,-1 h 5 c 0.5522847,0 1,0.4477153 1,1 v 1" />
+		<path stroke="#1e66f5" d="m 8.5,14.5 v -5 c 0,-0.5522847 0.4477153,-1 1,-1 h 6 v 6 m -6,-1 h 6 v 0 2 h -6 c -0.5522847,0 -1,-0.447715 -1,-1 0,-0.552285 0.4477153,-1 1,-1 z" />
+	</g></symbol><symbol id="cl-folder_images" viewBox="0 0 16 16"><g fill="none" stroke-linecap="round" stroke-linejoin="round">
+		<path stroke="#4c4f69" d="M 4.5,4.5 H 12 c 0.828427,0 1.5,0.6715729 1.5,1.5 V 6.5 M 6,13.5 H 2 C 1.1715729,13.5 0.5,12.828427 0.5,12 V 3.5 c 0,-0.5522847 0.44771525,-1 1,-1 h 5 c 0.5522847,0 1,0.4477153 1,1 v 1" />
+		<path stroke="#40a02b" d="M14.5 15.5 11 12 8.5 14.5" />
+		<path stroke="#209fb5" d="M9.5,8.5 L14.4974843,8.5 C15.049769,8.5 15.4974843,8.94771525 15.4974843,9.5 L15.4974843,14.5 C15.4974843,15.0522847 15.049769,15.5 14.4974843,15.5 L9.5,15.5 C8.94771525,15.5 8.5,15.0522847 8.5,14.5 L8.5,9.5 C8.5,8.94771525 8.94771525,8.5 9.5,8.5 Z" />
+		<circle cx="13.5" cy="10.5" r=".5" stroke="#df8e1d" />
+	</g></symbol><symbol id="cl-folder_node" viewBox="0 0 16 16"><g fill="none" stroke-linecap="round" stroke-linejoin="round">
+		<path stroke="#4c4f69" d="M 4.5,4.5 H 12 c 0.828427,0 1.5,0.6715729 1.5,1.5 V 6.5 M 6,13.5 H 2 C 1.1715729,13.5 0.5,12.828427 0.5,12 V 3.5 c 0,-0.5522847 0.44771525,-1 1,-1 h 5 c 0.5522847,0 1,0.4477153 1,1 v 1" />
+		<path stroke="#40a02b" d="M12.5,8.57587555 L15.5,10.2901613 L15.5,13.7098387 L12.5,15.4241244 L9.5,13.7098387 L9.5,10.2901613 L12.5,8.57587555 Z" />
+	</g></symbol><symbol id="cl-folder_src" viewBox="0 0 16 16"><g fill="none" stroke-linecap="round" stroke-linejoin="round">
+		<path stroke="#4c4f69" d="M 4.5,4.5 H 12 c 0.828427,0 1.5,0.6715729 1.5,1.5 V 6.5 M 6,13.5 H 2 C 1.1715729,13.5 0.5,12.828427 0.5,12 V 3.5 c 0,-0.5522847 0.44771525,-1 1,-1 h 5 c 0.5522847,0 1,0.4477153 1,1 v 1" />
+		<path stroke="#40a02b" d="M10.5,8.5 L7.5,12 L10.5,15.5 M12.5,8.5 L15.5,12 L12.5,15.5" />
+	</g></symbol><symbol id="cl-git" viewBox="0 0 16 16"><g fill="none" stroke-linecap="round" stroke-linejoin="round">
+		<path stroke="#4c4f69" d="M8.5 10.5a1 1 0 01-1 1 1 1 0 01-1-1 1 1 0 011-1 1 1 0 011 1m0-6a1 1 0 01-1 1 1 1 0 01-1-1 1 1 0 011-1 1 1 0 011 1m3 3a1 1 0 01-1 1 1 1 0 01-1-1 1 1 0 011-1 1 1 0 011 1m-4-2v4m-1-6-1-1m4 4-1-1" />
+		<path stroke="#fe640b" d="m9.06 1.06 5.88 5.88a1.5 1.5 0 010 2.12l-5.88 5.88a1.5 1.5 0 01-2.12 0L1.06 9.06a1.5 1.5 0 010-2.12l5.88-5.88a1.5 1.5 0 012.12 0" />
+	</g></symbol><symbol id="cl-image" viewBox="0 0 16 16"><g fill="none" stroke-linecap="round" stroke-linejoin="round">
+		<path stroke="#df8e1d" d="M11.5 6A1.5 1.5 0 0110 7.5 1.5 1.5 0 018.5 6 1.5 1.5 0 0110 4.5 1.5 1.5 0 0111.5 6" />
+		<path stroke="#40a02b" d="M7.5 13.5 11 10c.5-.5 1.5-.5 2 0l1.5 1.5" />
+		<path stroke="#40a02b" d="m1.5 9.5 2-2C4 7 5 7 5.5 7.5l4 4" />
+		<path stroke="#209fb5" d="M3 2.5h10c.83 0 1.5.67 1.5 1.5v8c0 .83-.67 1.5-1.5 1.5H3A1.5 1.5 0 011.5 12V4c0-.83.67-1.5 1.5-1.5" />
+	</g></symbol><symbol id="cl-json" viewBox="0 0 16 16"><path fill="none" stroke="#df8e1d" stroke-linecap="round" stroke-linejoin="round" d="M4.5 2.5H4c-.75 0-1.5.75-1.5 1.5v2c0 1.1-1 2-1.83 2 .83 0 1.83.9 1.83 2v2c0 .75.75 1.5 1.5 1.5h.5m7-11h.5c.75 0 1.5.75 1.5 1.5v2c0 1.1 1 2 1.83 2-.83 0-1.83.9-1.83 2v2c0 .74-.75 1.5-1.5 1.5h-.5m-6.5-3a.5.5 0 100-1 .5.5 0 000 1m3 0a.5.5 0 100-1 .5.5 0 000 1m3 0a.5.5 0 100-1 .5.5 0 000 1" /></symbol><symbol id="cl-lock" viewBox="0 0 16 16"><path fill="none" stroke="#8c8fa1" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.744" d="m12.36 7.104c0.4817 0 0.8722 0.3903 0.8722 0.8717v5.23c0 0.4814-0.3905 0.8717-0.8722 0.8717h-8.721c-0.4817 0-0.8722-0.3903-0.8722-0.8717v-5.23c0-0.4814 0.3905-0.8717 0.8722-0.8717zm-6.977 0v-2.616c0-1.445 1.172-2.616 2.617-2.616 1.445 0 2.617 1.171 2.617 2.616v2.616" /></symbol><symbol id="cl-markdown" viewBox="0 0 16 16"><path fill="none" stroke="#209fb5" stroke-linecap="round" stroke-linejoin="round" d="m9.25 8.25 2.25 2.25 2.25-2.25M3.5 11V5.5l2.04 3 1.96-3V11m4-.5V5M1.65 2.5h12.7c.59 0 1.15.49 1.15 1v9c0 .51-.56 1-1.15 1H1.65c-.59 0-1.15-.49-1.15-1V3.58c0-.5.56-1.08 1.15-1.08" /></symbol><symbol id="cl-npm" viewBox="0 0 16 16"><g fill="none" stroke-linecap="round" stroke-linejoin="round">
+		<path stroke="#d20f39" d="M2.45 1.5a.95.95 0 00-.95.95v11.1a.95.95 0 00.95.95h11.1a.95.95 0 00.95-.95V2.45a.95.95 0 00-.95-.95z" />
+		<path stroke="#4c4f69" d="M4.5 4.5h7v7h-2v-5h-2v5h-3z" />
+	</g></symbol><symbol id="cl-pnpm" viewBox="0 0 16 16"><g fill="none" stroke-linecap="round" stroke-linejoin="round">
+		<path stroke="#fe640b" d="M6 2v4" />
+		<path stroke="#4c4f69" d="M10 9.5V14M6 6v8" />
+		<path stroke="#fe640b" d="M10 2v7.5m4 .5V2H2v4h12" />
+		<path stroke="#4c4f69" d="M2 10v4h12v-4z" />
+	</g></symbol><symbol id="cl-readme" viewBox="0 0 16 16"><g fill="none" stroke="#179299" stroke-linecap="round" stroke-linejoin="round">
+		<path d="M8 14.5a6.5 6.5 0 100-13 6.5 6.5 0 000 13" />
+		<path d="M7 7.5h2v5H7Zm2-3a1 1 0 01-1 1 1 1 0 01-1-1 1 1 0 011-1 1 1 0 011 1" />
+	</g></symbol><symbol id="cl-rust" viewBox="0 0 16 16"><g fill="none" stroke="#fe640b" stroke-linecap="round" stroke-linejoin="round">
+		<path d="M15.5 9.5Q8 13.505.5 9.5l1-1-1-2 2-.5V4.5h2l.5-2 1.5 1 1.5-2 1.5 2 1.5-1 .5 2h2V6l2 .5-1 2z" />
+		<path d="M6.5 7.5a1 1 0 01-1 1 1 1 0 01-1-1 1 1 0 011-1 1 1 0 011 1m5 0a1 1 0 01-1 1 1 1 0 01-1-1 1 1 0 011-1 1 1 0 011 1M4 11.02c-.67.37-1.5.98-1.5 2.23s1.22 1.22 2 1.25v-2M12 11c.67.37 1.5 1 1.5 2.25s-1.22 1.22-2 1.25v-2" />
+	</g></symbol><symbol id="cl-tauri" viewBox="0 0 16 16"><g fill="none" stroke-linecap="round" stroke-linejoin="round">
+		<path stroke="#df8e1d" d="M4.73 4.02a4.64 4.64 0 115.55 6.56" />
+		<path stroke="#04a5e5" d="M7.5 10a.5.5 0 01-.5.5.5.5 0 01-.5-.5.5.5 0 01.5-.5.5.5 0 01.5.5" />
+		<path stroke="#04a5e5" d="M11.26 12a4.64 4.64 0 11-5.63-6.55" />
+		<path stroke="#df8e1d" d="M9.5 6a.5.5 0 01-.5.5.5.5 0 01-.5-.5.5.5 0 01.5-.5.5.5 0 01.5.5" />
+	</g></symbol><symbol id="cl-toml" viewBox="0 0 16 16"><path fill="none" stroke="#e64553" stroke-linecap="round" stroke-linejoin="round" d="M3.5 1.5h-2v13h2m9-13h2v13h-2m-8-11h7v3h-2v6h-3v-6h-2z" /></symbol><symbol id="cl-vite" viewBox="0 0 16 16"><g fill="none" stroke-linecap="round" stroke-linejoin="round">
+		<path stroke="#8839ef" d="m11 5.5 3.5-1-6.5 11-6.5-11 3.5 1" />
+		<path stroke="#df8e1d" d="m6 1.5-.5 5 2-1-1 3L8 8v3l4-7.5-2 .5L11.5.5Z" />
+	</g></symbol></svg>
+
+<header class="pbar">
+  <div class="ptitle">Bay · 文件图标主题<span class="tag">PROTOTYPE</span></div>
+  <div class="pnote">同一份目录（Bay 仓库根），三种图标来源并排；图标 id 由各主题自己的 fileNames / fileExtensions / folderNames 映射解析</div>
+  <div class="pctl">
+    <span class="pctl-label">视图</span>
+    <div class="seg" id="viewseg">
+      <button data-v="list" class="on">列表</button>
+      <button data-v="icons">图标</button>
+    </div>
+    <span class="pctl-label">主题</span>
+    <div class="seg" id="themeseg">
+      <button data-v="light">亮色</button>
+      <button data-v="dark" class="on">暗色</button>
+    </div>
+  </div>
+</header>
+
+<main class="cols">
+  <section class="col" data-theme-key="bay">
+    <div class="chead"><b>Bay 内置</b><span class="sub">现在这套：手绘 9 类 + 文件夹 + 应用包，43 条扩展名规则全挤进 10 个图标</span></div>
+    <div class="pane">
+      <div class="pathbar">
+        <button class="navbtn" aria-label="返回"><svg viewBox="0 0 16 16"><path d="M10 3.4 5.2 8l4.8 4.6"/></svg></button>
+        <span class="crumbs"><span class="crumb cur">Bay</span></span>
+        <button class="pb-btn" aria-label="过滤"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg></button>
+      </div>
+      <div class="list" data-body="bay"></div>
+      <div class="status"><span data-status="bay"></span><span class="right">内置 SVG · 体积 0</span></div>
+    </div>
+  </section>
+
+  <section class="col" data-theme-key="mat">
+    <div class="chead"><b>Material Icon Theme</b><span class="sub">VS Code 里最常见的一套 · MIT · 1256 个图标，4674 条文件夹规则</span></div>
+    <div class="pane">
+      <div class="pathbar">
+        <button class="navbtn" aria-label="返回"><svg viewBox="0 0 16 16"><path d="M10 3.4 5.2 8l4.8 4.6"/></svg></button>
+        <span class="crumbs"><span class="crumb cur">Bay</span></span>
+        <button class="pb-btn" aria-label="过滤"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg></button>
+      </div>
+      <div class="list" data-body="mat"></div>
+      <div class="status"><span data-status="mat"></span><span class="right">单套配色 · 亮暗通用</span></div>
+    </div>
+  </section>
+
+  <section class="col" data-theme-key="cat">
+    <div class="chead"><b>Catppuccin Icons</b><span class="sub">粉彩四风味 · MIT · 每套 656 个图标、约 423 KB</span></div>
+    <div class="pane">
+      <div class="pathbar">
+        <button class="navbtn" aria-label="返回"><svg viewBox="0 0 16 16"><path d="M10 3.4 5.2 8l4.8 4.6"/></svg></button>
+        <span class="crumbs"><span class="crumb cur">Bay</span></span>
+        <button class="pb-btn" aria-label="过滤"><svg viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg></button>
+      </div>
+      <div class="list" data-body="cat"></div>
+      <div class="status"><span data-status="cat"></span><span class="right" data-flavor>暗色 → Mocha</span></div>
+    </div>
+  </section>
+</main>
+
+<section class="foot">
+  <div class="setmock">
+    <div class="smhead"><svg viewBox="0 0 16 16"><path fill-rule="evenodd" d="M13.2 6.97 14.96 7.25v1.5L13.2 9.03l-.79 1.91 1.04 1.45-1.06 1.06-1.45-1.04-1.91.79-.28 1.76h-1.5L6.97 13.2l-1.91-.79-1.45 1.04-1.06-1.06 1.04-1.45-.79-1.91-1.76-.28v-1.5l1.76-.28.79-1.91-1.04-1.45 1.06-1.06 1.45 1.04 1.91-.79.28-1.76h1.5l.28 1.76 1.91.79 1.45-1.04 1.06 1.06-1.04 1.45ZM10.6 8A2.6 2.6 0 1 0 5.4 8a2.6 2.6 0 0 0 5.2 0Z"/></svg>设置</div>
+    <div class="smbody">
+      <div class="smg">外观</div>
+      <div class="setrow">
+        <span class="lbl"><b>主题</b><span class="desc">覆盖系统外观；跟随系统时随 macOS 亮暗自动切换。</span></span>
+        <span class="seg"><button>跟随系统</button><button>亮色</button><button class="on">暗色</button></span>
+      </div>
+      <div class="setrow">
+        <span class="lbl"><b>应用图标</b><span class="desc">只改运行中的 Dock；Finder 与「关于」显示安装包自带的图标。</span></span>
+        <span class="seg"><button class="on">窗里是海</button><button>百叶窗</button><button>月桂叶</button></span>
+      </div>
+      <div class="setrow">
+        <span class="lbl"><b>文件图标</b><span class="desc">换文件夹与文件类型图标；Catppuccin 跟随亮暗自动选 Latte / Mocha，立即重绘当前面板的列表与图标视图。</span></span>
+        <span class="seg" id="pickseg">
+          <button data-pick="bay" class="on">Bay 内置</button>
+          <button data-pick="mat">Material</button>
+          <button data-pick="cat">Catppuccin</button>
+        </span>
+      </div>
+      <div class="setrow" id="flavrow" style="display:none">
+        <span class="lbl"><b>Catppuccin 风味</b><span class="desc">「跟随主题」亮色用 Latte、暗色用 Mocha，随系统外观自动切。</span></span>
+        <span class="seg"><button class="on">跟随主题</button><button>Latte</button><button>Frappé</button><button>Macchiato</button><button>Mocha</button></span>
+      </div>
+    </div>
+  </div>
+
+  <ul class="notes">
+    <li><b>为什么现在看不出区别</b>：Bay 把 <code>rs / ts / json / toml / md / css / html / lock</code> 全归进同一个「代码」绿页，所以这一屏 21 项里有 12 项是同一个绿页图标；主题包能区分到具体技术栈。</li>
+    <li><b>覆盖面是真的不一样</b>：Material 4674 条文件夹名规则（<code>folder-node</code>、<code>folder-target</code>、<code>folder-ui</code> 这种都有）；Catppuccin 每套 656 个图标里只有 114 种文件夹图标，<code>capabilities</code>、<code>target</code>、<code>ui</code> 这几个目录回落到通用文件夹——第三列的差别就是它。</li>
+    <li><b>两套的 id 不通用</b>：Material 用 <code>folder-node</code>、<code>nodejs</code>；Catppuccin 用 <code>folder_node</code>、<code>npm</code>。所以不能只换图标文件，每个主题得带自己的映射表（两边都是 VS Code 的 <code>fileNames / fileExtensions / folderNames</code> 格式，解析代码一份就够）。</li>
+    <li><b>文件夹的气质不一样</b>：Material 是彩色实心文件夹，一眼分得清「这是 <code>node_modules</code>」；Catppuccin 的文件夹基本是单色描边，只在个别目录上点彩色标记，整体更安静、也更像现在 Bay 的调子。选哪套等于选整屏的观感。</li>
+    <li><b>体积</b>：Material 全套 1256 个 SVG（仓库里 <code>icons/</code> 目录约 0.7 MB）；Catppuccin 单风味 656 个约 423 KB，四风味 ≈ 1.7 MB。实际只取会命中的部分（一个文件管理器大概 80–150 个），构建时子集化后只有几十 KB。</li>
+    <li><b>许可</b>：两套都是 MIT，可以随应用分发，但要在「关于」或 <code>THIRD_PARTY_NOTICES</code> 里保留版权行（图标里还含 Vite / Tauri 这类商标 logo，署名照抄上游）。</li>
+    <li><b>取舍建议</b>：默认仍是「Bay 内置」——这套描边风格跟现在的克制外壳是一体的；主题图标是彩色的，一开噪音明显变高。做成可选，让装主题的人自己承担这一步。</li>
+    <li><b>已经按这版实现</b>：四风味共用同一套 SVG —— Catppuccin 上游的图标颜色写成 <code>var(--vscode-ctp-*)</code>，所以只嵌一套、按 <code>data-ctp</code> 换四组色值就够了；子集化后数据约 200 KB（约 150 个图标），没把 1256 / 656 个全打进包里。</li>
+    <li class="lead">原型说明：图标 SVG 内嵌自 material-icon-theme（MIT）与 catppuccin/vscode-icons（MIT），其余条目取自 Bay 仓库根目录的真实文件名；图标 id 由各主题的映射表解析得出，不是手挑。第三列在亮色下自动换成 Latte 一套（切换上面的「主题」看差别）。</li>
+  </ul>
+</section>
+
+<script>
+const DATA = [{"name": "capabilities", "kind": "dir", "size": 0, "date": "11月27日 23:16", "label": "文件夹", "bay": "b-folder", "mat": "folder", "cat": "_folder"}, {"name": "docs", "kind": "dir", "size": 0, "date": "今天 11:43", "label": "文件夹", "bay": "b-folder", "mat": "folder-docs", "cat": "folder_docs"}, {"name": "icons", "kind": "dir", "size": 0, "date": "11月28日 10:49", "label": "文件夹", "bay": "b-folder", "mat": "folder-images", "cat": "folder_images"}, {"name": "node_modules", "kind": "dir", "size": 0, "date": "11月28日 11:42", "label": "文件夹", "bay": "b-folder", "mat": "folder-node", "cat": "folder_node"}, {"name": "src", "kind": "dir", "size": 0, "date": "今天 11:42", "label": "文件夹", "bay": "b-folder", "mat": "folder-src", "cat": "folder_src"}, {"name": "target", "kind": "dir", "size": 0, "date": "11月28日 11:27", "label": "文件夹", "bay": "b-folder", "mat": "folder-target", "cat": "_folder"}, {"name": "ui", "kind": "dir", "size": 0, "date": "今天 11:43", "label": "文件夹", "bay": "b-folder", "mat": "folder-ui", "cat": "_folder"}, {"name": ".gitignore", "kind": "file", "size": 209, "date": "11月28日 11:10", "label": "文稿", "bay": "b-doc", "mat": "git", "cat": "git"}, {"name": "AGENTS.md", "kind": "file", "size": 1162, "date": "今天 11:37", "label": "Markdown 文稿", "bay": "b-code", "mat": "agent", "cat": "markdown"}, {"name": "Bay_0.1.4_aarch64.dmg", "kind": "file", "size": 9137152, "date": "昨天 18:20", "label": "磁盘映像", "bay": "b-archive", "mat": "disc", "cat": "image"}, {"name": "Cargo.lock", "kind": "file", "size": 114205, "date": "11月28日 10:49", "label": "锁文件", "bay": "b-code", "mat": "lock", "cat": "lock"}, {"name": "Cargo.toml", "kind": "file", "size": 1190, "date": "11月28日 10:49", "label": "TOML 文稿", "bay": "b-code", "mat": "toml", "cat": "toml"}, {"name": "GLOSSARY.md", "kind": "file", "size": 6275, "date": "今天 11:58", "label": "Markdown 文稿", "bay": "b-code", "mat": "markdown", "cat": "markdown"}, {"name": "README.md", "kind": "file", "size": 4831, "date": "今天 11:43", "label": "Markdown 文稿", "bay": "b-code", "mat": "readme", "cat": "readme"}, {"name": "build.rs", "kind": "file", "size": 39, "date": "11月28日 07:38", "label": "Rust 源文件", "bay": "b-code", "mat": "rust", "cat": "rust"}, {"name": "package.json", "kind": "file", "size": 380, "date": "11月28日 10:49", "label": "JSON 文稿", "bay": "b-code", "mat": "nodejs", "cat": "npm"}, {"name": "pnpm-lock.yaml", "kind": "file", "size": 35362, "date": "11月28日 07:38", "label": "YAML 文稿", "bay": "b-code", "mat": "pnpm", "cat": "pnpm"}, {"name": "pnpm-workspace.yaml", "kind": "file", "size": 29, "date": "11月28日 07:38", "label": "YAML 文稿", "bay": "b-code", "mat": "pnpm", "cat": "pnpm"}, {"name": "tauri.conf.json", "kind": "file", "size": 1155, "date": "11月28日 10:49", "label": "JSON 文稿", "bay": "b-code", "mat": "tauri", "cat": "tauri"}, {"name": "tsconfig.json", "kind": "file", "size": 471, "date": "11月28日 07:38", "label": "JSON 文稿", "bay": "b-code", "mat": "tsconfig", "cat": "json"}, {"name": "vite.config.ts", "kind": "file", "size": 280, "date": "11月28日 07:38", "label": "TypeScript 源文件", "bay": "b-code", "mat": "vite", "cat": "vite"}];
+const state = { view: 'list', theme: 'dark', pick: 'cat' };
+const SELECTED = 'Cargo.toml';
+
+const iconId = (entry, kind) => {
+  if (kind === 'bay') return entry.bay;
+  if (kind === 'mat') return 'm-' + entry.mat;
+  return (state.theme === 'dark' ? 'cm-' : 'cl-') + entry.cat;
+};
+
+const use = (id, cls) => `<svg class="${cls}" aria-hidden="true"><use href="#${id}"/></svg>`;
+
+function listHTML(kind) {
+  const head = `<div class="head"><div>名称</div><div>修改日期</div><div>大小</div><div>种类</div></div>`;
+  const rows = DATA.map((e) => {
+    const size = e.kind === 'dir' ? '—' : fmtSize(e.size);
+    const cls = e.name === SELECTED ? 'row sel' : 'row';
+    return `<div class="${cls}"><div class="c-name">${use(iconId(e, kind), 'ficon')}<span class="nm">${e.name}</span></div>`
+      + `<div class="c-date">${e.date}</div><div class="c-size">${size}</div><div class="c-kind">${e.label}</div></div>`;
+  }).join('');
+  return `${head}<div class="rows">${rows}</div>`;
+}
+
+function tilesHTML(kind) {
+  const tiles = DATA.map((e) => {
+    const cls = e.name === SELECTED ? 'tile sel' : 'tile';
+    return `<div class="${cls}">${use(iconId(e, kind), 'ficon')}<span class="tname">${e.name}</span></div>`;
+  }).join('');
+  return `<div class="rows tiles">${tiles}</div>`;
+}
+
+const fmtSize = (bytes) => {
+  const units = ['字节', 'KB', 'MB', 'GB'];
+  let value = bytes, i = 0;
+  while (value >= 1024 && i < units.length - 1) { value /= 1024; i++; }
+  return i === 0 ? `${value} 字节` : `${value < 10 ? value.toFixed(1) : Math.round(value)} ${units[i]}`;
+};
+
+function render() {
+  document.documentElement.dataset.theme = state.theme;
+  for (const body of document.querySelectorAll('[data-body]')) {
+    const kind = body.dataset.body;
+    body.innerHTML = state.view === 'list' ? listHTML(kind) : tilesHTML(kind);
+  }
+  document.querySelectorAll('[data-status]').forEach((el) => { el.textContent = '21 项 · 选中 1 项'; });
+  document.querySelectorAll('[data-flavor]').forEach((el) => {
+    el.textContent = state.theme === 'dark' ? '暗色 → Mocha' : '亮色 → Latte';
+  });
+  document.querySelectorAll('.col').forEach((col) => {
+    col.classList.toggle('on', col.dataset.themeKey === state.pick);
+  });
+  const pickseg = document.getElementById('pickseg');
+  if (pickseg) {
+    pickseg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.pick === state.pick));
+  }
+  const flavrow = document.getElementById('flavrow');
+  if (flavrow) flavrow.style.display = state.pick === 'cat' ? '' : 'none';
+}
+
+document.getElementById('viewseg').addEventListener('click', (e) => {
+  const button = e.target.closest('button');
+  if (!button) return;
+  state.view = button.dataset.v;
+  document.querySelectorAll('#viewseg button').forEach((b) => b.classList.toggle('on', b === button));
+  render();
+});
+document.getElementById('themeseg').addEventListener('click', (e) => {
+  const button = e.target.closest('button');
+  if (!button) return;
+  state.theme = button.dataset.v;
+  document.querySelectorAll('#themeseg button').forEach((b) => b.classList.toggle('on', b === button));
+  render();
+});
+document.getElementById('pickseg').addEventListener('click', (e) => {
+  const button = e.target.closest('button');
+  if (!button) return;
+  state.pick = button.dataset.pick;
+  render();
+});
+
+const q = new URLSearchParams(location.search);
+if (q.get('theme') === 'light') state.theme = 'light';
+if (q.get('view') === 'icons') state.view = 'icons';
+if (['bay', 'mat', 'cat'].includes(q.get('pick'))) state.pick = q.get('pick');
+document.querySelectorAll('#viewseg button').forEach((b) => b.classList.toggle('on', b.dataset.v === state.view));
+document.querySelectorAll('#themeseg button').forEach((b) => b.classList.toggle('on', b.dataset.v === state.theme));
+render();
+</script>
+</body>
+</html>
