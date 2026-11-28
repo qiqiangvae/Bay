@@ -127,6 +127,10 @@ function openSub(level: Level, index: number): void {
   const item = level.items[index];
   if (!item || 'sep' in item) return;
   if (!item.sub?.length && !item.lazy) return;
+  // 这一项的子菜单已经开着就不重建：鼠标在同一项的子元素之间移动会再触发 mouseover，
+  // 重建会让子菜单闪一下、焦点跳回它的第一项。
+  const openAt = level.el.querySelector<HTMLElement>('.mi[aria-expanded="true"]');
+  if (openAt && Number(openAt.dataset.i) === index) return;
   closeDeeper(level);
   const node = level.el.querySelector<HTMLElement>(`.mi[data-i="${index}"]`);
   if (!node) return;
@@ -306,8 +310,9 @@ export function wireMenus(): void {
     const level = levelOf(node);
     if (!level) return;
     const index = Number(node.dataset.i);
-    if (level.focus === index) return;
-    focusIndex(level, index);
+    // 焦点已经在这项上也要照常展开子菜单：打开菜单时第一项就是预选中的，鼠标移到它身上
+    // 没有焦点变化，按焦点早退会让第一项的子菜单永远打不开。
+    if (level.focus !== index) focusIndex(level, index);
     const item = level.items[index];
     if (item && !('sep' in item) && (item.sub || item.lazy)) openSub(level, index);
     else closeDeeper(level);
