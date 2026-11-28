@@ -1,6 +1,10 @@
+/** 页面有两种：目录页（浏览目录）与设置页（全局设置的视图）。 */
+export type PageKind = 'dir' | 'settings';
 export type SpaceColor = 'blue' | 'purple' | 'orange' | 'green' | 'pink';
 export type SortKey = 'name' | 'mtime' | 'size' | 'kind';
 export type ViewMode = 'list' | 'icons';
+export type ThemeMode = 'system' | 'light' | 'dark';
+export type ConflictPolicy = 'ask' | 'replace' | 'skip';
 export type EntryKind = 'dir' | 'file' | 'symlink';
 
 export type Entry = {
@@ -31,9 +35,10 @@ export type FsError = { code: FsErrorCode; message: string; path?: string };
 
 export type VolumeInfo = { name: string; path: string; available: number; total: number };
 
-/** 目录页：浏览状态全部在这里，布局树只引用 id。 */
+/** 页面：浏览状态全部在这里，布局树只引用 id。设置页没有路径与历史（path 为空串）。 */
 export type Page = {
   id: string;
+  kind: PageKind;
   path: string;
   pinned: boolean;
   hist: string[];
@@ -41,6 +46,9 @@ export type Page = {
   mode: ViewMode;
   sort: { key: SortKey; dir: 1 | -1 };
 };
+
+/** 新建目录页采用的初始视图与排序。 */
+export type PageDefaults = { mode: ViewMode; sort: { key: SortKey; dir: 1 | -1 } };
 
 export type LayoutNode =
   | { type: 'pane'; page: string }
@@ -75,9 +83,11 @@ export type PageView = {
 
 export type ConflictDecision = 'skip' | 'replace' | 'rename';
 
+export type AppInfo = { version: string; statePath: string };
+
 export type OpRequest =
-  | { kind: 'copy'; sources: string[]; destDir: string; policy: 'ask' | 'replace' | 'skip' }
-  | { kind: 'move'; sources: string[]; destDir: string; policy: 'ask' | 'replace' | 'skip' }
+  | { kind: 'copy'; sources: string[]; destDir: string; policy: ConflictPolicy }
+  | { kind: 'move'; sources: string[]; destDir: string; policy: ConflictPolicy }
   | { kind: 'rename'; path: string; newName: string }
   | { kind: 'mkdir'; dir: string; name: string }
   | { kind: 'trash'; paths: string[] };

@@ -9,7 +9,9 @@ import {
   focusedPage,
   isDisplayed,
   makeWorkspace,
+  newPageInFocused,
   newPageWithPath,
+  openSettings,
   paneCount,
   pinPage,
   pinPath,
@@ -203,6 +205,57 @@ describe('workspace tabs and panes', () => {
     expect(copy.focused).not.toBe(ws.focused);
     for (const page of copy.pages) expect(ws.pages.some((p) => p.id === page.id)).toBe(false);
     expect(copy.name).toBe('测试 副本');
+  });
+
+  it('opens a single settings page per workspace and focuses it', () => {
+    const ws = fixture();
+    const first = openSettings(ws)!;
+    expect(first.created).toBe(true);
+    expect(first.page.kind).toBe('settings');
+    expect(isDisplayed(ws, first.page.id)).toBe(true);
+    expect(ws.focused).toBe(first.page.id);
+    expect(paneCount(ws)).toBe(1);
+
+    const again = openSettings(ws)!;
+    expect(again.created).toBe(false);
+    expect(again.page.id).toBe(first.page.id);
+    expect(ws.pages.filter((p) => p.kind === 'settings')).toHaveLength(1);
+  });
+
+  it('refuses to split the settings page', () => {
+    const ws = fixture();
+    openSettings(ws);
+    expect(splitFocused(ws, 'row', 4)).toBeNull();
+    expect(paneCount(ws)).toBe(1);
+  });
+
+  it('closing the settings tab falls back to a directory page', () => {
+    const ws = fixture();
+    const settings = openSettings(ws)!.page;
+    expect(closePage(ws, settings.id)).toBe(true);
+    expect(ws.pages.some((p) => p.kind === 'settings')).toBe(false);
+    expect(focusedPage(ws)!.kind).toBe('dir');
+  });
+
+  it('keeps the settings page as a settings page when duplicating a workspace', () => {
+    const ws = fixture();
+    openSettings(ws);
+    const copy = duplicateWorkspace(ws);
+    expect(copy.pages.filter((p) => p.kind === 'settings')).toHaveLength(1);
+    expect(paneIds(copy.layout)).toHaveLength(paneIds(ws.layout).length);
+  });
+
+  it('applies the configured default view and sort to new pages', () => {
+    const ws = fixture();
+    const created = newPageWithPath(ws, '/Users/test/Movies', { mode: 'icons', sort: { key: 'mtime', dir: -1 } })!;
+    expect(created.mode).toBe('icons');
+    expect(created.sort).toEqual({ key: 'mtime', dir: -1 });
+  });
+
+  it('cmd+T has no directory to copy on the settings page', () => {
+    const ws = fixture();
+    openSettings(ws);
+    expect(newPageInFocused(ws)).toBeNull();
   });
 
   it('repairs broken invariants', () => {

@@ -244,6 +244,27 @@ pub fn load_state(app: State<'_, AppState>) -> Option<serde_json::Value> {
     }
 }
 
+/// 设置页的「数据与关于」：版本号与 state.json 位置。
+#[tauri::command]
+pub fn app_info(app: State<'_, AppState>) -> serde_json::Value {
+    let state_path = app.state_file().to_string_lossy().to_string();
+    serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "statePath": state_path })
+}
+
+/// 重置设置：删掉 state.json 与损坏备份，下次启动回到默认状态。
+#[tauri::command]
+pub fn reset_state(app: State<'_, AppState>) -> Result<(), FsError> {
+    let file = app.state_file();
+    for target in [file.clone(), file.with_extension("json.bak")] {
+        match std::fs::remove_file(&target) {
+            Ok(()) => {}
+            Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+            Err(err) => return Err(FsError::from_io(&err, target.to_str())),
+        }
+    }
+    Ok(())
+}
+
 /// 前往输入框的即时校验。
 #[tauri::command]
 pub fn is_dir(path: String) -> bool {

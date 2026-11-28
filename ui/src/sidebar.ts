@@ -30,8 +30,12 @@ function pageItemsHTML(list: Page[]): string {
       const mark = page.pinned
         ? `<span class="pinmark" title="固定标签：取消固定后才会消失">${I.pin}</span>`
         : `<button class="pageclose" data-closepage="${page.id}" title="关闭临时标签">×</button>`;
-      return `<div class="page-item${on ? ' inview' : ''}${focused ? ' focused' : ''}" draggable="true" data-page="${page.id}" title="${esc(pretty(page.path, store.home))}${page.pinned ? '（固定）' : ''}">
-          <span class="g">${I.folder}</span><span class="nm">${esc(baseName(page.path))}</span>${dup}${mark}
+      const settings = page.kind === 'settings';
+      const icon = settings ? I.gear : I.folder;
+      const name = settings ? '设置' : baseName(page.path);
+      const tip = settings ? '设置（全局）' : pretty(page.path, store.home);
+      return `<div class="page-item${on ? ' inview' : ''}${focused ? ' focused' : ''}" draggable="true" data-page="${page.id}" title="${esc(tip)}${page.pinned ? '（固定）' : ''}">
+          <span class="g">${icon}</span><span class="nm">${esc(name)}</span>${dup}${mark}
         </div>`;
     })
     .join('');
@@ -84,7 +88,7 @@ export function renderSidebar(): void {
       )
       .join('') +
     '<button class="space-add" data-ws="new" title="新建工作区">+</button><span class="spacer"></span>' +
-    '<button class="space-gear" data-act="settings" title="设置">⋯</button>';
+    `<button class="space-gear${w.pages.find((p) => p.id === w.focused)?.kind === 'settings' ? ' on' : ''}" data-act="settings" title="设置 ⌘,">${I.gear}</button>`;
 }
 
 export function capacityFor(path: string): number | null {
@@ -106,14 +110,22 @@ export function renderStatus(running: RunningOp | null): void {
     el.innerHTML = '';
     return;
   }
+  const panes = paneIds(w.layout).length;
+  const paneText = panes > 1 ? `${panes} 面板` : '单栏';
+  if (page.kind === 'settings') {
+    // 设置页没有路径、项数与容量，只留身份与工作区信息。
+    const right = `<span>${esc(w.name)}</span><span>${paneText}</span>`;
+    el.innerHTML = `<span class="identity">${I.gear}设置</span><span class="right">${right}</span>`;
+    return;
+  }
   const view = viewOf(page.id);
   const count = view.filtered.length;
   const selected = view.sel.size;
-  const panes = paneIds(w.layout).length;
   const capacity = capacityFor(page.path);
-  const right = [`${esc(w.name)}`, panes > 1 ? `${panes} 面板` : '单栏', capacity === null ? '' : `可用 ${fmtBytes(capacity)}`]
-    .filter(Boolean)
-    .join(' · ');
+  const right = [
+    `<span>${esc(w.name)}</span>`,
+    `<span>${paneText}${capacity === null ? '' : ` · 可用 ${fmtBytes(capacity)}`}</span>`,
+  ].join('');
 
   let opHTML = '';
   if (running) {
@@ -125,5 +137,5 @@ export function renderStatus(running: RunningOp | null): void {
 
   el.innerHTML = `<span class="path">${esc(pretty(page.path, store.home))}</span>
     <span>${count} 项${selected ? ` · 已选 ${selected} 项` : ''}</span>
-    <span class="right">${opHTML}<span>${right}</span></span>`;
+    <span class="right">${opHTML}${right}</span>`;
 }

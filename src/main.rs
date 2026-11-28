@@ -5,8 +5,8 @@ mod core;
 mod platform;
 
 use app::commands::{
-    cancel, fs_op, home_dir, is_dir, list_dir, load_state, op_cancel, op_resolve, open_path,
-    reveal_in_finder, save_state, unwatch, volumes, watch,
+    app_info, cancel, fs_op, home_dir, is_dir, list_dir, load_state, op_cancel, op_resolve,
+    open_path, reset_state, reveal_in_finder, save_state, unwatch, volumes, watch,
 };
 use app::state::AppState;
 use tauri::menu::{MenuBuilder, PredefinedMenuItem, SubmenuBuilder};
@@ -84,7 +84,9 @@ fn main() {
             open_path,
             reveal_in_finder,
             save_state,
-            load_state
+            load_state,
+            app_info,
+            reset_state
         ])
         .run(tauri::generate_context!())
         .expect("QExp 启动失败");
