@@ -95,16 +95,12 @@ export function renderSidebar(): void {
 
   const pinned = w.pages.filter((p) => p.pinned);
   const temp = w.pages.filter((p) => !p.pinned);
-  const split = paneIds(w.layout).length > 1;
-  let html = `<div class="sec"><span>固定</span><span class="count">${pinned.length}</span>
-      <button class="sec-add" data-pin-current="1" title="把当前目录固定成常驻标签">+</button></div>`;
-  html += pinned.length ? pageItemsHTML(pinned) : '<div class="hint">点「+」把当前目录固定成常驻标签</div>';
+  // 固定区与临时区不写分区名，中间只有一条分割线；固定入口在标签右键与面板 ⋯ 菜单里。
+  let html = pinned.length ? pageItemsHTML(pinned) : '<div class="hint">右键标签可固定到这里</div>';
   if (store.showLocations) html += '<div class="sec sub"><span>位置</span></div>' + locationItemsHTML();
-  html += `<div class="sec"><span>临时</span><span class="count">${temp.length}</span>
-      ${split ? `<span class="chip">${paneIds(w.layout).length} 面板</span>` : ''}
-      <button class="sec-add" data-newpage="1" title="新建目录页 ⌘T">+</button></div>`;
+  html += '<div class="zone-sep"></div>';
   html += temp.length ? pageItemsHTML(temp) : '<div class="hint">新打开的目录会落在临时区</div>';
-  if (w.pages.length > 1) html += '<div class="hint">右键标签可放到另一个面板；拖到另一个标签上也能并排</div>';
+  html += `<button class="page-add" data-newpage="1" title="新建目录页 ⌘T">${I.plus}<span class="nm">新建标签</span><kbd>⌘T</kbd></button>`;
   nav.innerHTML = html;
 
   wsswitch.innerHTML =

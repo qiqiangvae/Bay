@@ -61,10 +61,15 @@ html[data-theme=dark]{
 .sb-scroll{flex:1;overflow:auto;padding:0 8px 8px}
 .sec{display:flex;align-items:center;gap:6px;padding:12px 6px 3px;font-size:11px;font-weight:600;color:var(--dim)}
 .sec.sub{padding-top:9px;font-size:10.5px;font-weight:500;opacity:.8}
-.sec .count{font-weight:400;opacity:.65}
-.sec .chip{padding:0 5px;border-radius:4px;background:var(--accent-soft);color:var(--accent);font-weight:600;font-size:10px;line-height:15px}
-.sec-add{margin-left:auto;width:18px;height:18px;display:grid;place-items:center;border:0;border-radius:4px;background:transparent;color:var(--dim);font-size:14px;line-height:1}
-.sec-add:hover{background:var(--hover);color:var(--text)}
+/* 固定区与临时区之间只留一条分割线，不再写分区名 */
+.zone-sep{margin:11px 6px 5px;height:0;border-top:.5px solid var(--line)}
+/* 临时区末尾的新增按钮：长得和上面那些标签一样，点一下在下方新增目录页（同 ⌘T） */
+.page-add{display:flex;align-items:center;gap:7px;width:100%;height:27px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--text);opacity:.8;font:inherit;font-size:12.5px;text-align:left}
+.page-add:hover{opacity:1;background:var(--hover)}
+.page-add .g{flex:none;color:var(--accent)}
+.page-add .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.page-add kbd{flex:none;min-width:0;border:0;background:none;padding:0;font:inherit;font-size:10px;color:var(--dim);opacity:0;transition:opacity .1s}
+.page-add:hover kbd{opacity:.6}
 .nav-item{display:flex;align-items:center;gap:7px;height:26px;padding:0 8px;border-radius:6px;font-size:12.5px;color:var(--text);user-select:none;min-width:0}
 .nav-item:hover{background:var(--hover)}
 .nav-item .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -280,7 +285,7 @@ kbd{min-width:34px;padding:1px 6px;border-radius:4px;background:var(--chip);bord
       <div><kbd>⌘⇧.</kbd><span>显示隐藏文件</span></div>
       <div><kbd>Esc</kbd><span>取消选择 / 关闭浮层</span></div>
     </div>
-    <p class="fine">区域：左侧栏自上而下是导航区（应用名、工作区、搜索）、固定区、临时区；右侧自上而下是窗口工具栏、面板区、窗口底部的状态区。窗口工具栏是窗口级的统一快捷操作（复制路径、新建文件夹、重命名、删除、复制/移动到另一个面板、分栏、视图、排序、隐藏文件），位置固定，作用对象是焦点面板及其选中项；面板工具区是每一格自己的那条（返回、前进、面包屑、过滤、面板菜单），只管这一格看什么。面板是一张张圆角卡片，焦点那张用强调色边框，其余整体降一档亮度。一个目录页 = Arc 里的一个网页，侧栏就是标签列表；分栏像终端：⌘D 在右侧切一刀、⌘⇧D 在下方切一刀，都复制当前目录页，最多 4 个面板，侧栏里正在显示的标签用着重色标出。⌘W 关当前面板：固定标签留在侧栏，临时标签连标签一起关掉。固定标签只能通过右键「取消固定」消失。把侧栏里的一个页面拖到另一个页面上，也能并排。原型里的内容全部是内存里的虚构数据。</p>
+    <p class="fine">区域：左侧栏自上而下是导航区（应用名、工作区、搜索）、固定区（固定标签 + 位置）、分割线、临时区（临时标签 + 末尾的「新建标签」）；右侧自上而下是窗口工具栏、面板区、窗口底部的状态区。固定区与临时区之间只有一条分割线，不写分区名；固定区不放新增入口，固定标签走标签右键或面板 ⋯ 菜单，临时区末尾那一行长得像标签，点一下和在下方按 ⌘T 一样。窗口工具栏是窗口级的统一快捷操作（复制路径、新建文件夹、重命名、删除、复制/移动到另一个面板、分栏、视图、排序、隐藏文件），位置固定，作用对象是焦点面板及其选中项；面板工具区是每一格自己的那条（返回、前进、面包屑、过滤、面板菜单），只管这一格看什么。面板是一张张圆角卡片，焦点那张用强调色边框，其余整体降一档亮度。一个目录页 = Arc 里的一个网页，侧栏就是标签列表；分栏像终端：⌘D 在右侧切一刀、⌘⇧D 在下方切一刀，都复制当前目录页，最多 4 个面板，侧栏里正在显示的标签用着重色标出。⌘W 关当前面板：固定标签留在侧栏，临时标签连标签一起关掉。固定标签只能通过右键「取消固定」消失。把侧栏里的一个页面拖到另一个页面上，也能并排。原型里的内容全部是内存里的虚构数据。</p>
     <button class="pbtn" data-close>关闭</button>
   </div>
 </div>
@@ -666,16 +671,12 @@ function renderNav() {
   const w = ws();
   const pinned = w.pages.filter(p => p.pinned);
   const temp = w.pages.filter(p => !p.pinned);
-  let html = `<div class="sec" data-region="固定区"><span>固定</span><span class="count">${pinned.length}</span>
-      <button class="sec-add" data-pin-current="1" title="把当前目录固定成常驻标签">+</button></div>`;
-  html += pinned.length ? pageItemsHTML(pinned) : `<div class="hint">点「+」把当前目录固定成常驻标签</div>`;
+  let html = pinned.length ? pageItemsHTML(pinned) : `<div class="hint">右键标签可固定到这里</div>`;
   html += `<div class="sec sub" data-region="位置"><span>位置</span></div>` + VOLUMES.map(v => `<div class="nav-item" data-path="${esc(v.path)}" title="${esc(v.path)}">
       <span class="g">${I.disk}</span><span class="nm">${esc(v.name)}</span></div>`).join('');
-  html += `<div class="sec" data-region="临时区"><span>临时</span><span class="count">${temp.length}</span>
-      ${isSplit() ? `<span class="chip">${countPanes()} 面板</span>` : ''}
-      <button class="sec-add" data-newpage="1" title="新建目录页 ⌘T">+</button></div>`;
+  html += `<div class="zone-sep" data-region="临时区"></div>`;
   html += temp.length ? pageItemsHTML(temp) : `<div class="hint">新打开的目录会落在临时区</div>`;
-  if (w.pages.length > 1) html += `<div class="hint">右键标签可放到另一个面板；拖到另一个标签上也能并排</div>`;
+  html += `<button class="page-add" data-newpage="1" title="新建目录页 ⌘T">${I.plus}<span class="nm">新建标签</span><kbd>⌘T</kbd></button>`;
   $('#sbnav').innerHTML = html;
 }
 function renderWsSwitch() {
@@ -1497,8 +1498,6 @@ document.addEventListener('click', e => {
   if (closeBtn) { closePage(closeBtn.dataset.closepage); return; }
   const newPg = t.closest('[data-newpage]');
   if (newPg) { newPage(); return; }
-  const pinAdd = t.closest('[data-pin-current]');
-  if (pinAdd) { pinCurrent(); return; }
   const pageItem = t.closest('.page-item');
   if (pageItem) { showPage(pageItem.dataset.page); return; }
 
