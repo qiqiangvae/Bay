@@ -91,8 +91,8 @@ const seg = (key: string, value: string, options: [string, string][]): string =>
     .join('')}</span>`;
 
 /** 一行设置：左边标题＋说明（可带一枚图标），右边控件。 */
-const row = (title: string, desc: string, control: string, icon = '', sub = false): string =>
-  `<div class="setrow${sub ? ' sub' : ''}"><span class="lbl">` +
+const row = (title: string, desc: string, control: string, icon = ''): string =>
+  `<div class="setrow"><span class="lbl">` +
   (icon ? `<span class="rowhead">${icon}<b>${title}</b></span>` : `<b>${title}</b>`) +
   (desc ? `<span class="desc">${desc}</span>` : '') +
   `</span>${control}</div>`;
@@ -156,10 +156,10 @@ const linkRow = (title: string, desc: string, value: string, attrs: string, dang
 const group = (title: string, rows: string): string =>
   `<div class="setgroup"><h3>${title}</h3><div class="setrows">${rows}</div></div>`;
 
-/** 带说明的分组：说明写在标题那一层，卡片里只有分项。 */
-const groupWithDesc = (title: string, desc: string, rows: string): string =>
-  `<div class="setgroup"><div class="grphead"><span class="lbl"><b>${title}</b><span class="desc">${desc}</span></span></div>` +
-  `<div class="setrows">${rows}</div></div>`;
+/** 带说明的分组：说明写在标题那一层，卡片里只有分项；总开关落在说明右侧，关掉时子项变淡。 */
+const groupWithDesc = (title: string, desc: string, rows: string, control = '', off = false): string =>
+  `<div class="setgroup"><div class="grphead"><span class="lbl"><b>${title}</b><span class="desc">${desc}</span></span>${control}</div>` +
+  `<div class="setrows${off ? ' subrows off' : ''}">${rows}</div></div>`;
 
 /** 分项图标与侧栏里的默认标签同源：设置项和它控制的东西长得一样。 */
 const PLACE_FLAG_ICON: Record<PlaceFlag, string> = {
@@ -179,9 +179,7 @@ const placeRow = (key: PlaceFlag, title: string, desc: string): string =>
 const appRow = (kind: ExternalAppKind): string => {
   const app = activeApp(kind, kind === 'terminal' ? store.terminalApp : store.editorApp);
   const title = kind === 'terminal' ? '默认终端' : '默认编辑器';
-  return `<button class="setrow linkrow" data-appmenu="${kind}" aria-haspopup="menu">` +
-    `<span class="lbl"><b>${title}</b><span class="desc">工具栏的按钮用这个应用打开当前目录。</span></span>` +
-    `<span class="val">${esc(app ? app.name : '未检测到，点这里选一个')}${I.chevD}</span></button>`;
+  return linkRow(title, '', `${esc(app ? app.name : '未检测到，点这里选一个')}${I.chevD}`, `data-appmenu="${kind}" aria-haspopup="menu"`);
 };
 
 const ignoreRuleCount = (): number =>
@@ -230,108 +228,175 @@ const quickLangChips = (): string =>
     return `<button class="langchip${on ? ' on' : ''}" data-quicklang="${lang}" aria-pressed="${on}">${LANG_LABEL[lang]}</button>`;
   }).join('')}</span>`;
 
-/** 设置面板：极简头部 + 过滤框 + 分组行，没有路径栏与列表。 */
+/** 设置页的模块：导航一项就是一页，顺序即导航顺序；id 同时写进 data-setmod / data-mod。 */
+const MODULES = [
+  { id: 'appearance', name: '外观', icon: I.sun },
+  { id: 'list', name: '文件列表', icon: I.list },
+  { id: 'sidebar', name: '侧栏与标签', icon: I.sidebar },
+  { id: 'search', name: '搜索', icon: I.search },
+  { id: 'agents', name: 'Agents 与能力', icon: I.spark },
+  { id: 'apps', name: '应用与操作', icon: I.terminal },
+  { id: 'data', name: '数据与关于', icon: I.info },
+] as const;
+
+type ModuleId = (typeof MODULES)[number]['id'];
+
+const isModuleId = (value: string): value is ModuleId => MODULES.some((mod) => mod.id === value);
+
+/** 当前所在模块：只在这一次会话里记，不进 state.json——打开设置总落在「外观」。 */
+let moduleId: ModuleId = 'appearance';
+
+const appearanceGroup = (): string =>
+  group(
+    '结构与材质',
+    row('主题', '结构与材质一起换，明暗另选。', seg('skin', store.skin, SKINS.map((sk) => [sk, SKIN_LABEL[sk]]))) +
+      (store.skin === 'glass'
+        ? row('玻璃档位', 'Clear 会把壁纸颜色透进列表。', seg('glass', store.glass, GLASS_TIERS.map((t) => [t, GLASS_LABEL[t]])))
+        : '') +
+      row('明暗', '跟随系统时随 macOS 切换。', seg('theme', store.theme, THEME_MODES.map((m) => [m, THEME_LABEL[m]]))) +
+      row('强调色', '选中、焦点描边与开关都用它。', accentPicker()),
+  ) +
+  group(
+    '图标',
+    row('应用图标', '只改 Dock 里运行中的图标。', iconPicker()) +
+      row('文件图标', '内置手绘、Material、Catppuccin 三选一。', seg('fileIcons', store.fileIcons, FILE_ICON_THEMES.map((theme) => [theme, FILE_ICON_LABEL[theme]]))) +
+      (store.fileIcons === 'catppuccin'
+        ? row('Catppuccin 风味', '跟随主题时亮色用 Latte、暗色用 Mocha。', seg('catFlavor', store.catFlavor, CAT_FLAVORS.map((flavor) => [flavor, CAT_FLAVOR_LABEL[flavor]])))
+        : ''),
+  );
+
+const listGroup = (): string =>
+  group(
+    '列表',
+    row('行间距', '一屏能看几条由它决定。', seg('listDensity', store.listDensity, LIST_DENSITIES.map((d) => [d, DENSITY_LABEL[d]])) + `<span class="val num">${rowHeight()}px</span>`) +
+      row('文字大小', '表头比正文小 1px。', seg('listTextSize', store.listTextSize, LIST_TEXT_SIZES.map((s) => [s, TEXT_SIZE_LABEL[s]])) + `<span class="val num">${listFontSize()}px</span>`) +
+      fontRow() +
+      row('显示隐藏文件', '<kbd>⌘⇧.</kbd>', switchButton('showHidden', store.showHidden, '显示隐藏文件')),
+  ) +
+  group(
+    '新开的目录页',
+    row('默认视图', '已有目录页保持自己的视图。', seg('defaultMode', store.defaultMode, VIEW_MODES.map((m) => [m, VIEW_LABEL[m]]))) +
+      row('默认排序', '已有目录页保持自己的排序。', seg('defaultSort', store.defaultSort, SORT_KEYS.map((k) => [k, SORT_LABEL[k]]))),
+  );
+
+const sidebarGroup = (): string =>
+  group(
+    '侧栏',
+    row('启动时收起侧栏', '<kbd>⌘\\</kbd> 仍可随时展开。', switchButton('railStart', store.railStart, '启动时收起侧栏')) +
+      row('固定标签的路径', '只影响固定标签的第二行。', seg('pinPathStyle', store.pinPathStyle, PIN_PATH_STYLES.map((style) => [style, PIN_PATH_LABEL[style]]))),
+  ) +
+  groupWithDesc(
+    '默认固定标签',
+    '每个工作区都带这几枚标签：关掉即移除，打开即加回一个关着的标签。',
+    placeRow('locCloud', 'iCloud 云盘', '未开启时自动不出现。') +
+      placeRow('locHome', '主目录', '就是当前用户的 <code>~</code>。') +
+      placeRow('locNetwork', '网络', '已挂载的服务器与共享。') +
+      placeRow('locVolumes', '硬盘与卷', '每个已挂载的卷一个标签，随卷插拔增删。') +
+      placeRow('locTrash', '废纸篓', '也是拖放的落点。'),
+  );
+
+const searchGroup = (): string =>
+  group(
+    '过滤规则',
+    row('搜索时应用过滤规则', '关掉等于清空规则，递归进全部子目录。', switchButton('skipSearchNoise', store.skipSearchNoise, '搜索时应用过滤规则')) +
+      ignoreRow(),
+  ) +
+  // 只解释、不可操作的事不摆成一行设置：放在卡片外面。
+  `<p class="modnote">在被搜索的目录里放一个 <code>.bayignore</code>，只对它及其子目录生效，与全局规则叠加；按目录各自维护，不占一条设置。</p>`;
+
+const agentsGroup = (): string =>
+  group(
+    'Agent',
+    `<button class="setrow linkrow" data-agentmenu="1" aria-haspopup="menu"><span class="lbl"><b>Agent</b>` +
+      `<span class="desc">通过 ACP 接入；Bay 不含模型，也不保存 API key。</span></span>` +
+      `<span class="val">${esc(agentCommandLabel(store.agentCommand))}${I.chevD}</span></button>` +
+      `<button class="setrow linkrow" data-agentverify="1"><span class="lbl"><b>验证连接</b>` +
+      `<span class="desc">不是使用前提，用到时 Bay 自己起进程。</span></span>` +
+      `<span class="val">${esc(agentStatusText())}</span></button>` +
+      row('启动命令', '从 DMG 或访达启动时 PATH 里没有 nvm、homebrew；找不到命令就填绝对路径。', agentCommandInput()),
+  ) +
+  groupWithDesc(
+    '翻译',
+    '行右键与 Agent 面板的「翻译」落点都用它。关掉＝动作从所有菜单里消失。',
+    row('目标语言', '「翻译」不带参数时用它。', seg('translateLang', store.translateLang, TRANSLATE_LANGS.map((lang): [string, string] => [lang, LANG_LABEL[lang]]))) +
+      row('「翻译为 ▸」的常用语言', '最多三项，点选中的取消。', quickLangChips()) +
+      row('完成后自动打开对照面板', '已有结果面板时复用它。', switchButton('autoOpenCompare', store.autoOpenCompare, '完成后自动打开对照面板')) +
+      row('自动打开的位置', '窄面板照常打开，视图自己落到「译文」。', seg('compareOpenPlace', store.compareOpenPlace, [['group', '当前面板区右侧'], ['ownGroup', '单独一个面板区']])),
+    switchButton('translateEnabled', store.translateEnabled, '翻译'),
+    !store.translateEnabled,
+  );
+
+const appsGroup = (): string =>
+  groupWithDesc('外部应用', '工具栏的按钮用这个应用打开当前目录。', appRow('terminal') + appRow('editor')) +
+  group(
+    '文件操作',
+    row('冲突处理', '复制或移动遇到同名文件时。', seg('conflict', store.conflict, CONFLICT_POLICIES.map((p) => [p, CONFLICT_LABEL[p]]))),
+  );
+
+const dataGroup = (): string => {
+  const statePath = appInfo.statePath ? pretty(appInfo.statePath, store.home) : '加载中…';
+  return group(
+    '数据',
+    `<button class="setrow linkrow" data-reveal-state="1"><span class="lbl"><b>数据位置</b>` +
+      `<span class="desc mono">${esc(statePath)}</span></span>` +
+      `<span class="val">在 Finder 中显示 ›</span></button>` +
+      linkRow('重置所有设置', '清空全部设置；磁盘上的文件不动。', '重置…', 'data-reset-state="1"', true),
+  ) +
+  group(
+    '关于',
+    `<div class="setrow"><span class="lbl"><b>版本</b></span><span class="val num">${esc(appInfo.version)}</span></div>` +
+      linkRow('快捷键与说明', '全部快捷键与分栏规则。', '›', 'data-help="1"'),
+  );
+};
+
+const MODULE_BODY: Record<ModuleId, () => string> = {
+  appearance: appearanceGroup,
+  list: listGroup,
+  sidebar: sidebarGroup,
+  search: searchGroup,
+  agents: agentsGroup,
+  apps: appsGroup,
+  data: dataGroup,
+};
+
+const moduleSection = (mod: (typeof MODULES)[number]): string =>
+  `<section class="mod${mod.id === moduleId ? '' : ' hide'}" data-mod="${mod.id}">` +
+  `<header class="modhead"><h2>${mod.name}</h2></header>${MODULE_BODY[mod.id]()}</section>`;
+
+/** 设置面板：极简头部 + 模块导航 + 当前模块的内容，没有路径栏与列表。 */
 export function settingsPaneHTML(pageId: string): string {
   const focused = ws().focused === pageId;
-  const statePath = appInfo.statePath ? pretty(appInfo.statePath, store.home) : '加载中…';
   return `<section class="pane${focused ? ' focused' : ''}" data-pane="${pageId}">
       <div class="sethead">
         <span class="ttl">${I.gear}设置</span>
         <div class="searchbox">${I.search}<input class="search" data-setfilter="1" value="${esc(query)}" placeholder="过滤设置" autocomplete="off" spellcheck="false"></div>
         <button class="setclose" data-closepane="${pageId}" title="关闭标签 ⌘W">×</button>
       </div>
-      <div class="setbody"><div class="setinner">
-        ${group(
-          '外观',
-          row('主题', '结构与材质一起换，不影响明暗。', seg('skin', store.skin, SKINS.map((sk) => [sk, SKIN_LABEL[sk]]))) +
-            (store.skin === 'glass'
-              ? row('玻璃档位', 'Regular 内容更实；Clear 更透，壁纸颜色会透进列表。', seg('glass', store.glass, GLASS_TIERS.map((t) => [t, GLASS_LABEL[t]])))
-              : '') +
-            row('明暗', '跟随系统时随 macOS 切换。', seg('theme', store.theme, THEME_MODES.map((m) => [m, THEME_LABEL[m]]))) +
-            row('强调色', '选中、焦点描边、开关与进度都用它；默认是取自应用图标的海青。', accentPicker()) +
-            row('应用图标', '只改 Dock 里的图标。', iconPicker()) +
-            row('文件图标', '内置手绘、Material、Catppuccin 三选一。', seg('fileIcons', store.fileIcons, FILE_ICON_THEMES.map((theme) => [theme, FILE_ICON_LABEL[theme]]))) +
-            (store.fileIcons === 'catppuccin'
-              ? row('Catppuccin 风味', '跟随主题时亮色用 Latte、暗色用 Mocha。', seg('catFlavor', store.catFlavor, CAT_FLAVORS.map((flavor) => [flavor, CAT_FLAVOR_LABEL[flavor]])))
-              : ''),
-        )}
-        ${group(
-          '文件列表',
-          row('行间距', `当前 <b>${rowHeight()}px</b>。列表每一行的高度，一屏能看几条由它决定。`, seg('listDensity', store.listDensity, LIST_DENSITIES.map((d) => [d, DENSITY_LABEL[d]]))) +
-            row('文字大小', `当前 <b>${listFontSize()}px</b>。文件名与各列的字号，表头比正文小 1px。`, seg('listTextSize', store.listTextSize, LIST_TEXT_SIZES.map((s) => [s, TEXT_SIZE_LABEL[s]]))) +
-            fontRow(),
-        )}
-        ${groupWithDesc(
-          '默认固定标签',
-          '每个工作区都带这几枚固定标签：关掉即从固定区移除（打开着的面板一起关），打开即加回一个关着的标签。',
-          placeRow('locCloud', 'iCloud 云盘', '未开启时自动不出现。') +
-            placeRow('locHome', '主目录', '就是当前用户的 <code>~</code>。') +
-            placeRow('locNetwork', '网络', '已挂载的服务器与共享。') +
-            placeRow('locVolumes', '硬盘与卷', '每个已挂载的卷一个标签，随卷插拔增删。') +
-            placeRow('locTrash', '废纸篓', '也是拖放的落点。'),
-        )}
-        ${group(
-          'Agent',
-          `<button class="setrow linkrow" data-agentmenu="1" aria-haspopup="menu"><span class="lbl"><b>Agent</b>` +
-            `<span class="desc">通过 ACP 接入。Bay 不含模型，也不保存 API key；换 agent 只是换这条命令。</span></span>` +
-            `<span class="val">${esc(agentCommandLabel(store.agentCommand))}${I.chevD}</span></button>` +
-            `<button class="setrow linkrow" data-agentverify="1"><span class="lbl"><b>验证连接</b>` +
-            `<span class="desc">不是使用前提：用到时 Bay 自己起进程。点一下＝起子进程做一次握手，验证命令配得对。</span></span>` +
-            `<span class="val">${esc(agentStatusText())}</span></button>` +
-            row('启动命令', '内置项会写在这里。从 DMG / 访达启动时 PATH 里没有 nvm、homebrew；找不到命令就填绝对路径。', agentCommandInput()),
-        )}
-        ${group(
-          '能力',
-          row('翻译', '行右键「翻译」、拖进 Agent 面板的「翻译」落点。关掉＝这些动作从所有菜单里消失。', switchButton('translateEnabled', store.translateEnabled, '翻译')) +
-            row('目标语言', '「翻译」不带参数时用它。', seg('translateLang', store.translateLang, TRANSLATE_LANGS.map((lang): [string, string] => [lang, LANG_LABEL[lang]])), '', true) +
-            row('「翻译为 ▸」的常用语言', '最多三项，再点第四个会顶掉最早那个。点选中的取消；一个都不选时菜单里不出现这条子菜单。', quickLangChips(), '', true) +
-            row('完成后自动打开对照面板', '只在固定入口发起的请求结束时触发；对话里问一句不弹。已有结果面板时复用它。', switchButton('autoOpenCompare', store.autoOpenCompare, '完成后自动打开对照面板'), '', true) +
-            row('自动打开的位置', '窄面板照常打开，视图自己落到「译文」。', seg('compareOpenPlace', store.compareOpenPlace, [['group', '当前面板区右侧'], ['ownGroup', '单独一个面板区']]), '', true),
-        )}
-        ${group(
-          '浏览',
-          row('显示隐藏文件', '<kbd>⌘⇧.</kbd>', switchButton('showHidden', store.showHidden, '显示隐藏文件')) +
-            row('新目录页默认视图', '新开的目录页用这个视图。', seg('defaultMode', store.defaultMode, VIEW_MODES.map((m) => [m, VIEW_LABEL[m]]))) +
-            row('新目录页默认排序', '已有目录页保持自己的排序。', seg('defaultSort', store.defaultSort, SORT_KEYS.map((k) => [k, SORT_LABEL[k]]))) +
-            row('启动时收起侧栏', '<kbd>⌘\\</kbd>', switchButton('railStart', store.railStart, '启动时收起侧栏')) +
-            row('固定标签的路径', '只影响固定标签的第二行（实际路径）。', seg('pinPathStyle', store.pinPathStyle, PIN_PATH_STYLES.map((style) => [style, PIN_PATH_LABEL[style]]))),
-        )}
-        ${group(
-          '外部应用',
-          appRow('terminal') + appRow('editor'),
-        )}
-        ${group(
-          '搜索',
-          row(
-            '搜索时应用过滤规则',
-            '关掉后递归进全部子目录，与清空规则等价；只想这一次不过滤，用结果底部的「显示这些目录」。',
-            switchButton('skipSearchNoise', store.skipSearchNoise, '搜索时应用过滤规则'),
-          ) +
-            ignoreRow() +
-            row(
-              '目录自己的 .bayignore',
-              '在被搜索的目录里放一个 <code>.bayignore</code>，只对它及其子目录生效，与全局规则叠加；全局规则先剪，<code>!</code> 救不回来。',
-              '',
-            ),
-        )}
-        ${group(
-          '文件操作',
-          row('冲突处理', '复制或移动遇到同名文件时。', seg('conflict', store.conflict, CONFLICT_POLICIES.map((p) => [p, CONFLICT_LABEL[p]]))),
-        )}
-        ${group(
-          '数据与关于',
-          `<button class="setrow linkrow" data-reveal-state="1"><span class="lbl"><b>数据位置</b><span class="desc mono">${esc(statePath)}</span></span>` +
-            `<span class="val">在 Finder 中显示 ›</span></button>` +
-            `<div class="setrow"><span class="lbl"><b>版本</b></span><span class="val">${esc(appInfo.version)}</span></div>` +
-            linkRow('重置所有设置', '清空全部设置；磁盘上的文件不动。', '重置…', 'data-reset-state="1"', true),
-        )}
-        ${group('帮助', linkRow('快捷键与说明', '全部快捷键与分栏规则。', '›', 'data-help="1"'))}
-        <p class="setempty hide">没有匹配的设置项</p>
-      </div></div>
+      <div class="setwrap">
+        <nav class="setnav" aria-label="设置模块">${MODULES.map(
+          (mod) =>
+            `<button data-setmod="${mod.id}" title="${mod.name}"${mod.id === moduleId ? ' aria-current="page"' : ''}>` +
+            `${mod.icon}<span class="nm">${mod.name}</span><span class="navhits"></span></button>`,
+        ).join('')}</nav>
+        <div class="setbody"><div class="setinner">
+          ${MODULES.map(moduleSection).join('')}
+          <p class="setempty hide">没有匹配的设置项</p>
+        </div></div>
+      </div>
     </section>`;
 }
 
-/** 规则文本框输入：边打边存，只对下一次搜索生效。 */
+/** 换模块：清掉过滤框，内容从顶部开始。 */
+export function setSettingsModule(id: string): void {
+  if (!isModuleId(id)) return;
+  moduleId = id;
+  query = '';
+  const input = document.querySelector<HTMLInputElement>('.sethead [data-setfilter]');
+  if (input) input.value = '';
+  applyFilter();
+  document.querySelector<HTMLElement>('.setbody')?.scrollTo({ top: 0 });
+}
+
 export function editSearchIgnore(value: string): void {
   store.searchIgnore = value.replace(/\r\n?/g, '\n');
   scheduleSave();
@@ -347,7 +412,7 @@ export function resetSearchIgnore(): void {
   paintIgnoreCount();
 }
 
-/** 过滤：命中行标题与说明；组头文字命中时整组保留。 */
+/** 过滤：命中行标题与说明；模块名或组头文字命中时整块保留。 */
 export function setSettingsFilter(value: string): void {
   query = value;
   applyFilter();
@@ -356,21 +421,51 @@ export function setSettingsFilter(value: string): void {
 function applyFilter(): void {
   const q = query.trim().toLowerCase();
   let any = false;
-  document.querySelectorAll<HTMLElement>('.setbody .setgroup').forEach((groupEl) => {
-    const head = groupEl.querySelector<HTMLElement>('.grphead');
-    const headHit = !!head && head.textContent!.toLowerCase().includes(q);
+  document.querySelectorAll<HTMLElement>('.setbody .mod').forEach((section) => {
+    const title = section.querySelector('h2')?.textContent ?? '';
+    const titleHit = !!q && title.toLowerCase().includes(q);
     let shown = 0;
-    groupEl.querySelectorAll<HTMLElement>('.setrow').forEach((rowEl) => {
-      // 只匹配标题与说明：规则文本框里的内容不该让这一行被搜出来。
-      const label = rowEl.querySelector<HTMLElement>('.lbl')?.textContent ?? '';
-      const hit = !q || headHit || label.toLowerCase().includes(q);
-      rowEl.classList.toggle('hide', !hit);
-      if (hit) shown++;
+    section.querySelectorAll<HTMLElement>('.setgroup').forEach((groupEl) => {
+      const head = groupEl.querySelector<HTMLElement>('.grphead');
+      const headHit = !!q && (head?.textContent ?? '').toLowerCase().includes(q);
+      let rows = 0;
+      groupEl.querySelectorAll<HTMLElement>('.setrow').forEach((rowEl) => {
+        // 只匹配标题与说明：规则文本框里的内容不该让这一行被搜出来。
+        const label = rowEl.querySelector<HTMLElement>('.lbl')?.textContent ?? '';
+        const hit = !q || titleHit || headHit || label.toLowerCase().includes(q);
+        rowEl.classList.toggle('hide', !hit);
+        if (hit) rows++;
+      });
+      groupEl.classList.toggle('hide', rows === 0);
+      shown += rows;
     });
-    groupEl.classList.toggle('hide', shown === 0);
+    // 卡片外的说明段：不是设置项，自己算命中。
+    section.querySelectorAll<HTMLElement>('.modnote').forEach((note) => {
+      const hit = titleHit || (!!q && (note.textContent ?? '').toLowerCase().includes(q));
+      note.classList.toggle('hide', !hit);
+    });
+    // 有过滤时按命中开页，没有过滤时只开当前模块。
+    section.classList.toggle('hide', q ? shown === 0 : section.dataset.mod !== moduleId);
     if (shown) any = true;
   });
-  document.querySelector('.setbody .setempty')?.classList.toggle('hide', any || !q);
+  document.querySelectorAll<HTMLElement>('.setbody .setempty').forEach((empty) => empty.classList.toggle('hide', any || !q));
+  paintNav();
+}
+
+/** 导航：过滤中没有「当前模块」，改成每个模块的命中数，没命中的变淡。 */
+function paintNav(): void {
+  const q = query.trim().toLowerCase();
+  document.querySelectorAll<HTMLElement>('.setnav [data-setmod]').forEach((button) => {
+    const id = button.dataset.setmod ?? '';
+    const section = document.querySelector<HTMLElement>(`.setbody .mod[data-mod="${id}"]`);
+    const rows = section ? section.querySelectorAll('.setrow:not(.hide)').length : 0;
+    const hits = button.querySelector<HTMLElement>('.navhits');
+    if (hits) hits.textContent = q && rows ? String(rows) : '';
+    button.classList.toggle('dim', !!q && rows === 0);
+    const current = !q && id === moduleId;
+    if (current) button.setAttribute('aria-current', 'page');
+    else button.removeAttribute('aria-current');
+  });
 }
 
 /** 只同步控件的选中态，避免整页重绘。 */
