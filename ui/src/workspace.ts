@@ -1,5 +1,5 @@
 import * as L from './layout';
-import type { LayoutNode, Page, PageDefaults, SpaceColor, Workspace } from './types';
+import type { GroupLayout, LayoutNode, Page, PageDefaults, SpaceColor, Workspace } from './types';
 
 let seq = 0;
 
@@ -26,6 +26,8 @@ export function makePage(path: string, pinned = false, defaults: PageDefaults = 
     kind: 'dir',
     path,
     pinned,
+    pinPath: pinned ? path : '',
+    pinName: undefined,
     hist: [path],
     idx: 0,
     mode: defaults.mode,
@@ -34,7 +36,18 @@ export function makePage(path: string, pinned = false, defaults: PageDefaults = 
 }
 
 export function makeSettingsPage(): Page {
-  return { id: uid('p'), kind: 'settings', path: '', pinned: false, hist: [], idx: 0, mode: 'list', sort: { key: 'name', dir: 1 } };
+  return {
+    id: uid('p'),
+    kind: 'settings',
+    path: '',
+    pinned: false,
+    pinPath: '',
+    pinName: undefined,
+    hist: [],
+    idx: 0,
+    mode: 'list',
+    sort: { key: 'name', dir: 1 },
+  };
 }
 
 export function isSettingsPage(page: Page | undefined): boolean {
@@ -58,7 +71,7 @@ export function makeWorkspace(
     name,
     color,
     pages,
-    groups: [{ type: 'pane', page: pages[0].id }],
+    groups: [{ color: PALETTE[0], node: { type: 'pane', page: pages[0].id } }],
     activeGroup: 0,
     focused: pages[0].id,
     prevFocus: pages[0].id,
@@ -75,7 +88,7 @@ export function focusedPage(ws: Workspace): Page | undefined {
 
 /** 面板区 = 一棵面板树；同一时刻只渲染当前面板区的那一棵。 */
 export function curGroup(ws: Workspace): LayoutNode {
-  return ws.groups[ws.activeGroup];
+  return ws.groups[ws.activeGroup].node;
 }
 
 export function groupCount(ws: Workspace): number {
@@ -83,7 +96,44 @@ export function groupCount(ws: Workspace): number {
 }
 
 export function groupIndexOf(ws: Workspace, pageId: string): number {
-  return ws.groups.findIndex((group) => L.paneIds(group).includes(pageId));
+  return ws.groups.findIndex((group) => L.paneIds(group.node).includes(pageId));
+}
+
+/** 页面所在面板区的颜色；不在任何面板区时为 null。 */
+export function groupColor(ws: Workspace, pageId: string): SpaceColor | null {
+  const group = ws.groups[groupIndexOf(ws, pageId)];
+  return group ? group.color : null;
+}
+
+/** 下一个面板区颜色：先补没被其它区占用的，五色用完就按区数循环。 */
+export function nextGroupColor(ws: Workspace): SpaceColor {
+  const used = new Set(ws.groups.map((group) => group.color));
+  return PALETTE.find((color) => !used.has(color)) ?? PALETTE[ws.groups.length % PALETTE.length];
+}
+
+/**
+ * 读回面板区列表：新旧格式都认（旧文件是裸面板树，新文件是 `{ color, node }`）。
+ * 页面必须合法且在整个工作区里只出现一次；单面板的切分折叠掉，空区丢弃，比例按叶子数重算。
+ * 颜色按需补：优先沿用存下来的颜色，缺失或撞色就取下一个未用色；一个区都没有时退回只有 fallback 的单面板区。
+ */
+export function normalizeGroupList(raw: unknown, valid: Set<string>, fallback: string): GroupLayout[] {
+  const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
+  const seen = new Set<string>();
+  const used = new Set<SpaceColor>();
+  const out: GroupLayout[] = [];
+  for (const item of list) {
+    const wrapper = (item && typeof item === 'object' && 'node' in item ? item : { node: item }) as Record<string, unknown>;
+    const node = L.cleanLayoutNode(wrapper.node, valid, seen);
+    if (!node) continue;
+    const wanted = wrapper.color;
+    const color: SpaceColor =
+      typeof wanted === 'string' && (PALETTE as string[]).includes(wanted) && !used.has(wanted as SpaceColor)
+        ? (wanted as SpaceColor)
+        : PALETTE.find((entry) => !used.has(entry)) ?? PALETTE[out.length % PALETTE.length];
+    used.add(color);
+    out.push({ color, node });
+  }
+  return out.length ? out : [{ color: PALETTE[0], node: { type: 'pane', page: fallback } }];
 }
 
 /** 当前面板区的面板（= 正在显示的标签），按面板树先序。 */
@@ -101,7 +151,7 @@ export function isDisplayed(ws: Workspace, pageId: string): boolean {
 
 /** 侧栏顺序：面板区按 groups 顺序依次排，组内按面板树先序；切面板区只换高亮，不重排。 */
 export function tabOrderIds(ws: Workspace): string[] {
-  return ws.groups.flatMap((group) => L.paneIds(group));
+  return ws.groups.flatMap((group) => L.paneIds(group.node));
 }
 
 /** 页面在任意一个面板区里。 */
@@ -111,7 +161,8 @@ export function isOpen(ws: Workspace, pageId: string): boolean {
 
 /** 拖拽分栏缝：改当前面板区里某一条切分的比例（结构不变，不动其它叶子）。 */
 export function setGroupRatio(ws: Workspace, path: number[], ratio: number): void {
-  ws.groups[ws.activeGroup] = L.setRatio(curGroup(ws), path, ratio);
+  const group = ws.groups[ws.activeGroup];
+  group.node = L.setRatio(group.node, path, ratio);
 }
 
 export function setFocus(ws: Workspace, pageId: string): void {
@@ -135,19 +186,27 @@ export function transferTarget(ws: Workspace): string | null {
   return others.includes(ws.prevFocus) ? ws.prevFocus : others[0];
 }
 
+/** 分栏/复制出来的副本是临时标签：不继承固定路径与固定名称。 */
 function clonePage(page: Page): Page {
-  return { ...page, id: uid('p'), hist: [...page.hist], sort: { ...page.sort } };
+  return {
+    ...page,
+    id: uid('p'),
+    hist: [...page.hist],
+    sort: { ...page.sort },
+    pinned: false,
+    pinPath: '',
+    pinName: undefined,
+  };
 }
 
 /** ⌘D / ⌘⇧D：在「当前面板区」内部切一块新面板，别的面板区不动。 */
 export function splitFocused(ws: Workspace, dir: 'row' | 'col'): Page | null {
   const current = focusedPage(ws);
   if (!current || isSettingsPage(current)) return null;
-  // 分栏副本是临时标签：关标签时一并移除，侧栏不会每次都多出一条固定标签。
   const copy = clonePage(current);
-  copy.pinned = false;
   ws.pages.splice(ws.pages.indexOf(current) + 1, 0, copy);
-  ws.groups[ws.activeGroup] = L.balance(L.splitAt(curGroup(ws), current.id, dir, copy.id));
+  const group = ws.groups[ws.activeGroup];
+  group.node = L.balance(L.splitAt(group.node, current.id, dir, copy.id));
   ws.prevFocus = ws.focused;
   ws.focused = copy.id;
   return copy;
@@ -164,7 +223,8 @@ export function splitToPath(
   if (!current) return null;
   const page = makePage(path, false, defaults);
   ws.pages.splice(ws.pages.indexOf(current) + 1, 0, page);
-  ws.groups[ws.activeGroup] = L.balance(L.splitAt(curGroup(ws), current.id, dir, page.id));
+  const group = ws.groups[ws.activeGroup];
+  group.node = L.balance(L.splitAt(group.node, current.id, dir, page.id));
   ws.prevFocus = ws.focused;
   ws.focused = page.id;
   return page;
@@ -180,7 +240,7 @@ export function openPathInNewGroup(
   if (!current) return null;
   const page = makePage(path, false, defaults);
   ws.pages.splice(ws.pages.indexOf(current) + 1, 0, page);
-  ws.groups.splice(ws.activeGroup + 1, 0, { type: 'pane', page: page.id });
+  ws.groups.splice(ws.activeGroup + 1, 0, { color: nextGroupColor(ws), node: { type: 'pane', page: page.id } });
   activateGroup(ws, ws.activeGroup + 1, page.id);
   return page;
 }
@@ -190,9 +250,8 @@ export function newGroup(ws: Workspace): Page | null {
   const current = focusedPage(ws);
   if (!current || isSettingsPage(current)) return null;
   const copy = clonePage(current);
-  copy.pinned = false;
   ws.pages.splice(ws.pages.indexOf(current) + 1, 0, copy);
-  ws.groups.splice(ws.activeGroup + 1, 0, { type: 'pane', page: copy.id });
+  ws.groups.splice(ws.activeGroup + 1, 0, { color: nextGroupColor(ws), node: { type: 'pane', page: copy.id } });
   activateGroup(ws, ws.activeGroup + 1, copy.id);
   return copy;
 }
@@ -212,7 +271,7 @@ export function openTab(ws: Workspace, pageId: string): 'focus' | 'switch' | 'op
     activateGroup(ws, index, pageId);
     return 'switch';
   }
-  ws.groups.splice(ws.activeGroup + 1, 0, { type: 'pane', page: pageId });
+  ws.groups.splice(ws.activeGroup + 1, 0, { color: nextGroupColor(ws), node: { type: 'pane', page: pageId } });
   activateGroup(ws, ws.activeGroup + 1, pageId);
   return 'open';
 }
@@ -229,11 +288,19 @@ export type CloseResult = {
   homeOpened?: boolean;
 };
 
+/** 固定标签失去它的面板就复位到固定路径：历史清成一项，视图缓存由调用方（main.ts）一起清。 */
+function resetPinnedPage(page: Page): void {
+  if (page.kind !== 'dir') return;
+  page.path = page.pinPath;
+  page.hist = [page.pinPath];
+  page.idx = 0;
+}
+
 /** home 兜底：有同路径的目录页就复用，不制造重复页。 */
 function homePage(ws: Workspace, homePath: string): Page {
   const existing = ws.pages.find((p) => p.kind === 'dir' && p.path === homePath);
   if (existing) return existing;
-  const page = makePage(homePath);
+  const page = makePage(homePath, false);
   ws.pages.push(page);
   return page;
 }
@@ -242,6 +309,7 @@ function homePage(ws: Workspace, homePath: string): Page {
  * 关标签（`⌘W` 与侧栏 ×）：从它所在面板区摘掉那块面板，临时标签连页面删除。
  * 焦点先落同面板区的相邻面板；这个面板区空了就整块消失、焦点顺延到下一个面板区第一块；
  * 一个面板区都不剩就按侧栏顺序重开下一个固定标签，都没有就打开 home。
+ * 固定标签额外复位到固定路径（见 resetPinnedPage）。
  */
 export function closePage(ws: Workspace, pageId: string, homePath: string): CloseResult | null {
   const page = pageById(ws, pageId);
@@ -252,18 +320,22 @@ export function closePage(ws: Workspace, pageId: string, homePath: string): Clos
   const tail = ws.pages.slice(order + 1);
   const inActive = index === ws.activeGroup;
   const wasFocused = ws.focused === pageId;
-  const { node, next } = L.removePane(ws.groups[index], pageId);
+  const { node, next } = L.removePane(ws.groups[index].node, pageId);
 
   if (node) {
-    ws.groups[index] = L.balance(node);
+    ws.groups[index].node = L.balance(node);
     if (wasFocused) activateGroup(ws, index, next ?? undefined);
-    if (page.pinned) return { removedPage: page, deletedPage: false, removedGroup: false };
+    if (page.pinned) {
+      resetPinnedPage(page);
+      return { removedPage: page, deletedPage: false, removedGroup: false };
+    }
     ws.pages = ws.pages.filter((p) => p.id !== pageId);
     return { removedPage: page, deletedPage: true, removedGroup: false };
   }
 
   ws.groups.splice(index, 1);
-  if (!page.pinned) ws.pages = ws.pages.filter((p) => p.id !== pageId);
+  if (page.pinned) resetPinnedPage(page);
+  else ws.pages = ws.pages.filter((p) => p.id !== pageId);
   if (ws.groups.length) {
     if (inActive) activateGroup(ws, index);
     else if (index < ws.activeGroup) ws.activeGroup -= 1;
@@ -272,49 +344,70 @@ export function closePage(ws: Workspace, pageId: string, homePath: string): Clos
 
   const nextPinned = tail.find((p) => p.pinned);
   const fallback = nextPinned ?? homePage(ws, homePath);
-  ws.groups = [{ type: 'pane', page: fallback.id }];
+  ws.groups = [{ color: PALETTE[0], node: { type: 'pane', page: fallback.id } }];
   activateGroup(ws, 0);
   return { removedPage: page, deletedPage: !page.pinned, removedGroup: true, reopened: fallback, homeOpened: !nextPinned };
 }
 
-/** 「单栏」：只收敛当前面板区，其它面板区不动。 */
+/** 「单栏」：只收敛当前面板区，其它面板区不动；被收掉的固定标签同样复位。 */
 export function toSinglePanel(ws: Workspace): boolean {
   const ids = displayedIds(ws);
   if (ids.length <= 1) return false;
   const keep = ws.focused;
   const gone = new Set(ids.filter((id) => id !== keep && !pageById(ws, id)?.pinned));
   if (gone.size) ws.pages = ws.pages.filter((p) => !gone.has(p.id));
-  ws.groups[ws.activeGroup] = { type: 'pane', page: keep };
+  for (const id of ids) {
+    if (id === keep) continue;
+    const page = pageById(ws, id);
+    if (page?.pinned) resetPinnedPage(page);
+  }
+  ws.groups[ws.activeGroup].node = { type: 'pane', page: keep };
   ws.prevFocus = keep;
   return true;
 }
 
 export function pinPage(ws: Workspace, pageId: string): void {
   const page = pageById(ws, pageId);
-  if (page) page.pinned = true;
+  if (!page) return;
+  page.pinned = true;
+  page.pinPath = page.path;
+  page.pinName = undefined;
 }
 
-/** 取消固定；不在任何面板区里的标签没有地方待，直接从侧栏移除（返回是否移除）。 */
+/** 取消固定；固定路径与固定名称一起丢掉。不在任何面板区里的标签没有地方待，直接从侧栏移除（返回是否移除）。 */
 export function unpinPage(ws: Workspace, pageId: string): boolean {
   const page = pageById(ws, pageId);
   if (!page) return false;
   page.pinned = false;
+  page.pinPath = '';
+  page.pinName = undefined;
   if (isOpen(ws, pageId)) return false;
   ws.pages = ws.pages.filter((p) => p.id !== pageId);
   return true;
 }
 
-/** 右键「固定到侧边栏」：已有同目录页就标记，否则新建一条未显示的固定标签。 */
+/**
+ * 右键「固定到侧边栏」：按固定路径去重，其次复用已打开的临时标签，最后才新建一个未显示的固定标签。
+ * 「路过」不算命中——某个固定标签只是此刻逛到了这个目录，不改变它自己的固定路径。
+ */
 export function pinPath(ws: Workspace, path: string, defaults: PageDefaults = DEFAULT_PAGE): void {
-  const existing = ws.pages.find((p) => p.kind === 'dir' && p.path === path);
-  if (existing) existing.pinned = true;
-  else ws.pages.push(makePage(path, true, defaults));
+  if (ws.pages.some((page) => page.pinned && page.pinPath === path)) return;
+  const openTemp = ws.pages.find((page) => !page.pinned && page.path === path && isOpen(ws, page.id));
+  if (openTemp) {
+    openTemp.pinned = true;
+    openTemp.pinPath = path;
+    openTemp.pinName = undefined;
+    return;
+  }
+  ws.pages.push(makePage(path, true, defaults));
 }
 
 export function duplicateWorkspace(ws: Workspace): Workspace {
   const pages = ws.pages.map((page) => {
     const copy = page.kind === 'settings' ? makeSettingsPage() : makePage(page.path, page.pinned);
     copy.pinned = page.pinned;
+    copy.pinPath = page.pinPath;
+    copy.pinName = page.pinName;
     copy.mode = page.mode;
     copy.sort = { ...page.sort };
     copy.hist = [...page.hist];
@@ -330,7 +423,7 @@ export function duplicateWorkspace(ws: Workspace): Workspace {
     name: `${ws.name} 副本`,
     color: PALETTE[(PALETTE.indexOf(ws.color) + 1) % PALETTE.length],
     pages,
-    groups: ws.groups.map((group) => L.remap(group, map)),
+    groups: ws.groups.map((group) => ({ color: group.color, node: L.remap(group.node, map) })),
     activeGroup: ws.activeGroup,
     focused: map[ws.focused] ?? pages[0].id,
     prevFocus: map[ws.prevFocus] ?? pages[0].id,
@@ -357,7 +450,8 @@ export function openSettings(ws: Workspace): { page: Page; created: boolean } | 
   }
   const current = focusedPage(ws);
   if (!current) return null;
-  ws.groups[ws.activeGroup] = L.balance(L.splitAt(curGroup(ws), current.id, 'row', page.id));
+  const group = ws.groups[ws.activeGroup];
+  group.node = L.balance(L.splitAt(group.node, current.id, 'row', page.id));
   ws.prevFocus = current.id;
   ws.focused = page.id;
   return { page, created };
@@ -366,12 +460,20 @@ export function openSettings(ws: Workspace): { page: Page; created: boolean } | 
 /**
  * 修不变量：至少一个页面，面板区列表合法，焦点在当前面板区里。
  * 临时标签与面板 1:1：没有面板的临时页（旧 state 里未显示的临时标签）直接丢弃。
+ * 固定标签的固定路径在旧数据里可能缺，补齐成它当前的路径。
  */
 export function ensureInvariants(ws: Workspace, fallbackPath: string): void {
   if (!ws.pages.length) ws.pages.push(makePage(fallbackPath));
+  for (const page of ws.pages) {
+    if (page.pinned && page.kind === 'dir' && !page.pinPath) page.pinPath = page.path;
+    if (!page.pinned && (page.pinPath || page.pinName)) {
+      page.pinPath = '';
+      page.pinName = undefined;
+    }
+  }
   const ids = new Set(ws.pages.map((p) => p.id));
-  ws.groups = L.normalizeGroups(ws.groups, ids, ws.pages[0].id);
-  const shown = new Set(ws.groups.flatMap((group) => L.paneIds(group)));
+  ws.groups = normalizeGroupList(ws.groups, ids, ws.pages[0].id);
+  const shown = new Set(ws.groups.flatMap((group) => L.paneIds(group.node)));
   ws.pages = ws.pages.filter((p) => p.pinned || shown.has(p.id));
   ws.activeGroup = Math.max(0, Math.min(Math.trunc(ws.activeGroup) || 0, ws.groups.length - 1));
   const displayed = displayedIds(ws);

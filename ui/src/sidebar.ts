@@ -1,8 +1,8 @@
-import { baseName, esc, fmtBytes, isWithin, pretty, samePath } from './format';
+import { abbrevPath, baseName, esc, fmtBytes, isWithin, pretty, samePath } from './format';
 import { I } from './icons';
 import { store, viewOf, ws } from './state';
 import type { Page, PlaceInfo, VolumeInfo } from './types';
-import { displayedIds, groupCount, groupIndexOf, paneCount, tabOrderIds } from './workspace';
+import { groupColor, groupCount, groupIndexOf, paneCount, tabOrderIds } from './workspace';
 
 
 /** 「位置」分项开关：快捷位置的 key → store 字段名。 */
@@ -21,15 +21,14 @@ export type RunningOp = { opId: string; label: string; done: number; total: numb
 
 function pageItemsHTML(list: Page[]): string {
   const w = ws();
-  const shown = displayedIds(w);
   const samePathCount = new Map<string, number>();
   for (const page of w.pages) samePathCount.set(page.path, (samePathCount.get(page.path) ?? 0) + 1);
   const seen = new Map<string, number>();
   return list
     .map((page) => {
-      const on = shown.includes(page.id);
       const open = groupIndexOf(w, page.id) >= 0;
-      const focused = on && page.id === w.focused;
+      const focused = page.id === w.focused;
+      const color = open ? groupColor(w, page.id) : null;
       let dup = '';
       if ((samePathCount.get(page.path) ?? 0) > 1) {
         const n = (seen.get(page.path) ?? 0) + 1;
@@ -41,11 +40,24 @@ function pageItemsHTML(list: Page[]): string {
       const close = open ? `<button class="pageclose" data-closepage="${page.id}" title="关闭标签 ⌘W">×</button>` : '';
       const settings = page.kind === 'settings';
       const icon = settings ? I.gear : I.folder;
-      const name = settings ? '设置' : baseName(page.path);
-      const tip = settings ? '设置（全局）' : pretty(page.path, store.home);
-      const title = open ? `${esc(tip)}${page.pinned ? '（固定）' : ''}` : '已关闭，点击重新打开';
-      return `<div class="page-item${on ? ' inview' : ''}${focused ? ' focused' : ''}${open ? '' : ' closed'}" data-page="${page.id}" title="${title}">
-          <span class="g">${icon}</span><span class="nm">${esc(name)}</span>${dup}${pin}${close}
+      // 固定标签的名字来自固定名称（缺省是固定路径末段），不跟着当前路径漂。
+      const name = settings ? '设置' : page.pinned ? page.pinName || baseName(page.pinPath) : baseName(page.path);
+      // 第二块只在「在面板区里且当前路径 ≠ 固定路径」时出现。
+      const drift = page.pinned && !settings && open && page.path !== page.pinPath;
+      const tip = settings
+        ? '设置（全局）'
+        : page.pinned
+          ? `${name} — ${pretty(page.pinPath, store.home)}${drift ? ` · 当前 ${pretty(page.path, store.home)}` : open ? '' : '（点击打开）'}`
+          : pretty(page.path, store.home);
+      const blocks =
+        `<span class="pn">${esc(name)}</span>` +
+        (drift
+          ? `<span class="psep">|</span><span class="pa">${esc(abbrevPath(page.path, store.home, store.pinPathStyle))}</span>`
+          : '');
+      const cls = `page-item${focused ? ' focused' : ''}`;
+      const gc = color ? ` data-gc="${color}"` : '';
+      return `<div class="${cls}"${gc} data-page="${page.id}" title="${esc(tip)}">
+          <span class="g">${icon}</span><span class="nm${drift ? ' two' : ''}">${blocks}</span>${dup}${pin}${close}
         </div>`;
     })
     .join('');
@@ -95,11 +107,12 @@ export function renderSidebar(): void {
       <span class="ws-chev">${I.chevD}</span>
     </button>`;
 
-  const order = tabOrderIds(w);
-  const openSet = new Set(order);
-  const ordered = order.map((id) => w.pages.find((p) => p.id === id)).filter((p): p is Page => Boolean(p));
-  const pinned = [...ordered.filter((p) => p.pinned), ...w.pages.filter((p) => p.pinned && !openSet.has(p.id))];
-  const temp = ordered.filter((p) => !p.pinned);
+  // 固定区按页面的固定先后排，不随开关重排；临时区按面板树顺序。
+  const pinned = w.pages.filter((page) => page.pinned);
+  const ordered = tabOrderIds(w)
+    .map((id) => w.pages.find((page) => page.id === id))
+    .filter((page): page is Page => Boolean(page));
+  const temp = ordered.filter((page) => !page.pinned);
   // 固定区与临时区不写分区名，中间只有一条分割线；固定入口在标签右键与面板 ⋯ 菜单里。
   let html = pinned.length ? pageItemsHTML(pinned) : '<div class="hint">右键标签可固定到这里</div>';
   if (store.showLocations) html += '<div class="sec sub"><span>位置</span></div>' + locationItemsHTML();

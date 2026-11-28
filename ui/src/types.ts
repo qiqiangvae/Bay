@@ -7,6 +7,8 @@ export type ThemeMode = 'system' | 'light' | 'dark';
 /** 应用图标：只改运行中的 Dock，Finder 里那一个是安装包自带的。 */
 export type AppIconStyle = 'bay' | 'blinds' | 'leaf' | 'cove';
 export type ConflictPolicy = 'ask' | 'replace' | 'skip';
+/** 侧栏固定标签第二块（当前路径）太长时的缩写方式。 */
+export type PinPathStyle = 'fold' | 'initial' | 'ellipsis';
 export type EntryKind = 'dir' | 'file' | 'symlink';
 
 export type Entry = {
@@ -46,6 +48,10 @@ export type Page = {
   kind: PageKind;
   path: string;
   pinned: boolean;
+  /** 固定路径：固定那一刻的目录，是固定标签的身份。未固定时为空串。 */
+  pinPath: string;
+  /** 固定名称：侧栏上的自定义名字；缺省时显示 pinPath 的末段。 */
+  pinName?: string;
   hist: string[];
   idx: number;
   mode: ViewMode;
@@ -62,13 +68,16 @@ export type LayoutNode =
   | { type: 'pane'; page: string }
   | { type: 'split'; dir: 'row' | 'col'; ratio: number; a: LayoutNode; b: LayoutNode };
 
+/** 面板区：一棵面板树 + 它自己的颜色（侧栏标签的浅色底取自这里）。 */
+export type GroupLayout = { color: SpaceColor; node: LayoutNode };
+
 export type Workspace = {
   id: string;
   name: string;
   color: SpaceColor;
   pages: Page[];
   /** 面板区列表：每个面板区是一棵面板树，同一时刻只渲染 activeGroup 那一棵。 */
-  groups: LayoutNode[];
+  groups: GroupLayout[];
   /** 当前面板区在 groups 里的下标。 */
   activeGroup: number;
   /** 当前接收键盘的面板（页面 id），一定在当前面板区里。 */

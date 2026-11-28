@@ -5,6 +5,7 @@ import { renderSidebar } from './sidebar';
 import {
   APP_ICON_STYLES,
   CONFLICT_POLICIES,
+  PIN_PATH_STYLES,
   THEME_MODES,
   VIEW_MODES,
   SORT_KEYS,
@@ -16,7 +17,7 @@ import {
   store,
   ws,
 } from './state';
-import type { AppIconStyle, AppInfo, ConflictPolicy, SortKey, ThemeMode, ViewMode } from './types';
+import type { AppIconStyle, AppInfo, ConflictPolicy, PinPathStyle, SortKey, ThemeMode, ViewMode } from './types';
 import iconBay from './assets/appicons/bay.svg?url';
 import iconBlinds from './assets/appicons/blinds.svg?url';
 import iconLeaf from './assets/appicons/leaf.svg?url';
@@ -26,6 +27,7 @@ const THEME_LABEL: Record<ThemeMode, string> = { system: '跟随系统', light: 
 const VIEW_LABEL: Record<ViewMode, string> = { list: '列表', icons: '图标' };
 const SORT_LABEL: Record<SortKey, string> = { name: '名称', mtime: '修改日期', size: '大小', kind: '种类' };
 const CONFLICT_LABEL: Record<ConflictPolicy, string> = { ask: '每次询问', replace: '直接替换', skip: '直接跳过' };
+const PIN_PATH_LABEL: Record<PinPathStyle, string> = { fold: '中间折叠', initial: '逐段首字母', ellipsis: '末尾省略' };
 const ICON_LABEL: Record<AppIconStyle, string> = { bay: '窗里是海', blinds: '百叶窗', leaf: '月桂叶', cove: '括号湾' };
 const ICON_SRC: Record<AppIconStyle, string> = { bay: iconBay, blinds: iconBlinds, leaf: iconLeaf, cove: iconCove };
 
@@ -104,7 +106,8 @@ export function settingsPaneHTML(pageId: string): string {
           row('显示隐藏文件', '点开头的文件与系统隐藏项，立即重列当前面板区的目录面板。⌘⇧.', switchButton('showHidden', store.showHidden)) +
             row('新目录页默认视图', '在右侧分栏中打开一个目录时采用这个视图。', seg('defaultMode', store.defaultMode, VIEW_MODES.map((m) => [m, VIEW_LABEL[m]]))) +
             row('新目录页默认排序', '只作用于新开的目录页；已有目录页保持自己的排序。', seg('defaultSort', store.defaultSort, SORT_KEYS.map((k) => [k, SORT_LABEL[k]]))) +
-            row('启动时收起侧栏', '下次启动直接收缩成 92px 窄轨；⌘\\ 仍可随时展开。', switchButton('railStart', store.railStart)),
+            row('启动时收起侧栏', '下次启动直接收缩成 92px 窄轨；⌘\\ 仍可随时展开。', switchButton('railStart', store.railStart)) +
+            row('固定标签的路径', '只影响固定标签第二块（当前实际路径）；固定名称不参与缩写，状态区与提示仍用完整路径。', seg('pinPathStyle', store.pinPathStyle, PIN_PATH_STYLES.map((style) => [style, PIN_PATH_LABEL[style]]))),
         )}
         ${group(
           '文件操作',
@@ -157,6 +160,8 @@ function settingValue(key: string): string | number | boolean {
       return store.defaultMode;
     case 'defaultSort':
       return store.defaultSort;
+    case 'pinPathStyle':
+      return store.pinPathStyle;
     case 'railStart':
       return store.railStart;
     case 'conflict':
@@ -185,6 +190,10 @@ export function applySetting(key: string, value: string): boolean {
       break;
     case 'defaultSort':
       store.defaultSort = value as SortKey;
+      break;
+    case 'pinPathStyle':
+      if (PIN_PATH_STYLES.includes(value as PinPathStyle)) store.pinPathStyle = value as PinPathStyle;
+      renderSidebar();
       break;
     case 'railStart':
       store.railStart = value === 'true';

@@ -19,13 +19,15 @@ vi.stubGlobal('document', {
 
 let sidebar: typeof import('../src/sidebar');
 let state: typeof import('../src/state');
+let makeWorkspace: typeof import('../src/workspace').makeWorkspace;
+let openTab: typeof import('../src/workspace').openTab;
 
 const nav = () => nodes.sbnav.innerHTML;
 
 beforeAll(async () => {
   sidebar = await import('../src/sidebar');
   state = await import('../src/state');
-  const { makeWorkspace } = await import('../src/workspace');
+  ({ makeWorkspace, openTab } = await import('../src/workspace'));
   state.store.home = '/Users/test';
   state.store.workspaces = [makeWorkspace('测试', 'blue', ['/Users/test'])];
   state.store.wsIndex = 0;
@@ -93,5 +95,46 @@ describe('sidebar 位置区', () => {
     html = nav();
     expect(html).not.toContain('iCloud 云盘');
     expect(html).toContain('Macintosh HD');
+  });
+});
+
+
+describe('侧栏固定标签文案', () => {
+  it('停在固定路径只有固定名称；漂移后出现 | 与缩写后的当前路径', () => {
+    const w = makeWorkspace('测试', 'blue', ['/Users/test', '/Users/test/Projects']);
+    state.store.workspaces = [w];
+    state.store.wsIndex = 0;
+    const [home, projects] = w.pages;
+    projects.pinName = '工作';
+    openTab(w, projects.id);
+    projects.path = '/Users/test/Projects/merchant-site/2026-q4/design';
+    sidebar.renderSidebar();
+    const html = nav();
+    // 两个面板区各自上色，焦点行只有一段着重段
+    expect(html).toContain('data-gc="blue"');
+    expect(html).toContain('data-gc="purple"');
+    expect(html).toContain(`class="page-item focused"`);
+    // 固定名称与缩写后的当前路径分两块，中间是低透明度竖线
+    expect(html).toContain('class="psep">|');
+    expect(html).toContain('工作');
+    const pa = html.match(/class="pa">([^<]*)</);
+    expect(pa?.[1]).toBe('~/…/2026-q4/design');
+    // 停在固定路径的那一行只有一块
+    const homeRow = html.slice(html.indexOf(`data-page="${home.id}"`));
+    expect(homeRow.slice(0, homeRow.indexOf('</div>'))).not.toContain('class="psep');
+  });
+
+  it('关闭的固定标签不上色、没有关闭按钮，只剩固定名称', () => {
+    const w = makeWorkspace('测试', 'blue', ['/Users/test', '/Users/test/Projects']);
+    state.store.workspaces = [w];
+    state.store.wsIndex = 0;
+    const projects = w.pages[1];
+    sidebar.renderSidebar();
+    const html = nav();
+    const row = html.slice(html.indexOf(`data-page="${projects.id}"`));
+    const projectRow = row.slice(0, row.indexOf('</div>'));
+    expect(projectRow).not.toContain('data-gc');
+    expect(projectRow).not.toContain('data-closepage');
+    expect(projectRow).toContain('Projects');
   });
 });

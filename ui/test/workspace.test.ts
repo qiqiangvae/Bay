@@ -52,13 +52,13 @@ describe('面板区与标签', () => {
     const home = ws.pages[0];
     // 先造一个独立的面板区，⌘D 不该碰它。
     newGroup(ws);
-    const otherGroup = paneIds(ws.groups[1]);
+    const otherGroup = paneIds(ws.groups[1].node);
     openTab(ws, home.id);
     expect(ws.activeGroup).toBe(0);
     const copy = splitFocused(ws, 'col')!;
     expect(copy.path).toBe(home.path);
     expect(paneIds(curGroup(ws))).toEqual([home.id, copy.id]);
-    expect(paneIds(ws.groups[1])).toEqual(otherGroup);
+    expect(paneIds(ws.groups[1].node)).toEqual(otherGroup);
     expect(ws.focused).toBe(copy.id);
     expect(ws.prevFocus).toBe(home.id);
   });
@@ -79,7 +79,7 @@ describe('面板区与标签', () => {
     const created = newGroup(ws)!;
     expect(ws.groups).toHaveLength(2);
     expect(ws.activeGroup).toBe(1);
-    expect(paneIds(ws.groups[1])).toEqual([created.id]);
+    expect(paneIds(ws.groups[1].node)).toEqual([created.id]);
     expect(ws.focused).toBe(created.id);
     expect(created.path).toBe(ws.pages[0].path);
   });
@@ -98,7 +98,7 @@ describe('面板区与标签', () => {
     const page = openPathInNewGroup(ws, '/Users/test/Documents', { mode: 'list', sort: { key: 'size', dir: -1 } })!;
     expect(ws.groups).toHaveLength(2);
     expect(ws.activeGroup).toBe(1);
-    expect(paneIds(ws.groups[1])).toEqual([page.id]);
+    expect(paneIds(ws.groups[1].node)).toEqual([page.id]);
     expect(ws.focused).toBe(page.id);
     expect(page.sort.key).toBe('size');
   });
@@ -232,7 +232,7 @@ describe('工作区与设置页', () => {
     ws.activeGroup = 9;
     ws.focused = 'missing';
     ws.prevFocus = 'missing';
-    ws.groups = [{ type: 'pane', page: 'missing' }];
+    ws.groups = [{ color: 'blue', node: { type: 'pane', page: 'missing' } }];
     ensureInvariants(ws, HOME);
     expect(ws.activeGroup).toBe(0);
     expect(ws.groups).toHaveLength(1);
@@ -272,7 +272,7 @@ describe('工作区与设置页', () => {
     const home = ws.pages[0];
     const copy = splitFocused(ws, 'row')!;
     newGroup(ws);
-    const otherGroup = paneIds(ws.groups[1]);
+    const otherGroup = paneIds(ws.groups[1].node);
     openTab(ws, copy.id);
     expect(ws.activeGroup).toBe(0);
     expect(paneCount(ws)).toBe(2);
@@ -281,7 +281,7 @@ describe('工作区与设置页', () => {
     expect(ws.focused).toBe(copy.id);
     expect(ws.pages.some((p) => p.id === home.id)).toBe(true);
     expect(ws.groups).toHaveLength(2);
-    expect(paneIds(ws.groups[1])).toEqual(otherGroup);
+    expect(paneIds(ws.groups[1].node)).toEqual(otherGroup);
   });
 
   it('duplicates a workspace with independent trees, pages and active panel area', () => {
@@ -292,7 +292,7 @@ describe('工作区与设置页', () => {
     expect(copy.groups).toHaveLength(ws.groups.length);
     expect(copy.activeGroup).toBe(ws.activeGroup);
     expect(copy.pages).toHaveLength(ws.pages.length);
-    for (const group of copy.groups) for (const id of paneIds(group)) expect(copy.pages.some((p) => p.id === id)).toBe(true);
+    for (const group of copy.groups) for (const id of paneIds(group.node)) expect(copy.pages.some((p) => p.id === id)).toBe(true);
     expect(copy.pages.filter((p) => p.kind === 'settings')).toHaveLength(1);
     for (const page of copy.pages) expect(ws.pages.some((p) => p.id === page.id)).toBe(false);
     expect(copy.name).toBe('测试 副本');
@@ -324,15 +324,19 @@ describe('工作区与设置页', () => {
     expect(ws.pages.some((p) => p.id === closed.id)).toBe(false);
   });
 
-  it('pinPath marks an existing page or appends a closed fixed tag', () => {
+  it('pinPath appends a closed fixed tag and dedupes by fixed path', () => {
     const ws = fixture();
     pinPath(ws, '/Users/test/Downloads');
-    const downloads = ws.pages.find((p) => p.path === '/Users/test/Downloads')!;
+    const downloads = ws.pages.find((p) => p.pinned && p.path === '/Users/test/Downloads')!;
     expect(downloads.pinned).toBe(true);
+    expect(downloads.pinPath).toBe('/Users/test/Downloads');
     expect(isOpen(ws, downloads.id)).toBe(false);
     pinPath(ws, '/Users/test/Movies');
-    expect(ws.pages.some((p) => p.path === '/Users/test/Movies' && p.pinned)).toBe(true);
-    expect(groupIndexOf(ws, ws.pages.find((p) => p.path === '/Users/test/Movies')!.id)).toBe(-1);
+    const movies = ws.pages.find((p) => p.pinned && p.path === '/Users/test/Movies')!;
+    expect(groupIndexOf(ws, movies.id)).toBe(-1);
+    const count = ws.pages.length;
+    pinPath(ws, '/Users/test/Movies');
+    expect(ws.pages.length).toBe(count);
   });
 });
 
@@ -368,5 +372,92 @@ describe('不变量修复', () => {
     ensureInvariants(ws, HOME);
     expect(ws.pages.some((p) => p.id === temp.id)).toBe(false);
     expect(ws.pages.filter((p) => p.pinned)).toHaveLength(2);
+  });
+});
+
+
+describe('固定路径与面板区颜色', () => {
+  it('关闭固定标签：复位到固定路径、历史清空、留在固定区', () => {
+    const ws = makeWorkspace('测试', 'blue', [HOME, '/Users/test/Projects']);
+    const home = ws.pages[0];
+    const other = ws.pages[1];
+    home.path = '/Users/test/elsewhere';
+    home.hist = [HOME, '/Users/test/elsewhere'];
+    home.idx = 1;
+    closePage(ws, home.id, HOME);
+    expect(home.pinned).toBe(true);
+    expect(isOpen(ws, home.id)).toBe(false);
+    expect(home.path).toBe(HOME);
+    expect(home.hist).toEqual([HOME]);
+    expect(home.idx).toBe(0);
+    expect(ws.focused).toBe(other.id);
+  });
+
+  it('关闭分栏里的固定标签：只复位它，临时副本留在面板区里', () => {
+    const ws = homeOnly();
+    const home = ws.pages[0];
+    home.path = '/Users/test/elsewhere';
+    const copy = splitFocused(ws, 'col')!;
+    closePage(ws, home.id, HOME);
+    expect(home.path).toBe(HOME);
+    expect(isOpen(ws, home.id)).toBe(false);
+    expect(isOpen(ws, copy.id)).toBe(true);
+    expect(ws.focused).toBe(copy.id);
+  });
+
+  it('关掉临时标签不动固定路径', () => {
+    const ws = homeOnly();
+    const home = ws.pages[0];
+    const copy = splitFocused(ws, 'row')!;
+    closePage(ws, copy.id, HOME);
+    expect(home.path).toBe(HOME);
+    expect(home.pinPath).toBe(HOME);
+  });
+
+  it('固定沿用当前路径，取消固定清掉固定路径与固定名称', () => {
+    const ws = makeWorkspace('测试', 'blue', [], ['/Users/test/Downloads']);
+    const temp = ws.pages[0];
+    pinPage(ws, temp.id);
+    expect(temp.pinned).toBe(true);
+    expect(temp.pinPath).toBe('/Users/test/Downloads');
+    temp.pinName = '下载';
+    expect(unpinPage(ws, temp.id)).toBe(false);
+    expect(temp.pinned).toBe(false);
+    expect(temp.pinPath).toBe('');
+    expect(temp.pinName).toBeUndefined();
+  });
+
+  it('固定目录按固定路径去重，优先复用已打开的临时标签', () => {
+    const ws = fixture();
+    const temp = ws.pages.find((p) => !p.pinned)!;
+    openTab(ws, temp.id);
+    pinPath(ws, temp.path);
+    expect(temp.pinned).toBe(true);
+    expect(temp.pinPath).toBe(temp.path);
+    const count = ws.pages.length;
+    pinPath(ws, temp.path);
+    expect(ws.pages.length).toBe(count);
+  });
+
+  it('新建面板区取第一个没用过的颜色', () => {
+    const ws = homeOnly();
+    expect(ws.groups[0].color).toBe('blue');
+    newGroup(ws);
+    expect(ws.groups[1].color).toBe('purple');
+    openPathInNewGroup(ws, '/Users/test/Projects');
+    expect(ws.groups[2].color).toBe('orange');
+  });
+
+  it('单栏收掉固定标签的面板时同样复位', () => {
+    const ws = homeOnly();
+    const home = ws.pages[0];
+    home.path = '/Users/test/elsewhere';
+    home.hist = [HOME, '/Users/test/elsewhere'];
+    home.idx = 1;
+    splitFocused(ws, 'row');
+    expect(toSinglePanel(ws)).toBe(true);
+    expect(isOpen(ws, home.id)).toBe(false);
+    expect(home.path).toBe(HOME);
+    expect(home.hist).toEqual([HOME]);
   });
 });
