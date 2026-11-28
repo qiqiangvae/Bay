@@ -1,63 +1,294 @@
 import { esc } from './format';
 
+/**
+ * 右键菜单：一级 + 子菜单、勾选、键盘导航、边缘翻转、滚动与无障碍。
+ * 菜单里不放禁用项——不可用的动作在场景表（menu.ts）阶段就被省略。
+ */
 export type MenuEntry =
-  | { label: string; hint?: string; disabled?: boolean; act: () => void }
+  | {
+      label: string;
+      hint?: string;
+      check?: boolean;
+      /** 工具栏 ⋯ 菜单里的灰项；右键菜单不放灰项。 */
+      disabled?: boolean;
+      sub?: MenuEntry[];
+      act?: () => void;
+    }
   | { sep: true };
 
-let entries: MenuEntry[] = [];
+type Level = { el: HTMLElement; items: MenuEntry[]; focus: number };
 
-function menuElement(): HTMLElement | null {
+let levels: Level[] = [];
+let typeBuf = '';
+let typeAt = 0;
+
+function root(): HTMLElement | null {
   return document.getElementById('menu');
 }
 
-export function showMenu(x: number, y: number, items: MenuEntry[]): void {
-  const el = menuElement();
-  if (!el) return;
-  entries = items;
-  let html = '';
+function usable(item: MenuEntry): item is Exclude<MenuEntry, { sep: true }> {
+  return !('sep' in item) && !item.disabled;
+}
+
+function actionIndexes(items: MenuEntry[]): number[] {
+  const out: number[] = [];
   items.forEach((item, index) => {
-    if ('sep' in item) {
-      html += '<div class="msep"></div>';
+    if (usable(item)) out.push(index);
+  });
+  return out;
+}
+
+function itemHTML(item: MenuEntry, index: number): string {
+  if ('sep' in item) return '<div class="msep" role="separator"></div>';
+  const check = item.check === undefined ? '' : `<span class="ck">${item.check ? '✓' : ''}</span>`;
+  const hint = item.hint ? `<span class="hint">${esc(item.hint)}</span>` : '';
+  const arrow = item.sub ? '<span class="arrow">›</span>' : '';
+  const role = item.check === undefined ? 'menuitem' : 'menuitemradio';
+  const checked = item.check === undefined ? '' : ` aria-checked="${item.check}"`;
+  const popup = item.sub ? ' aria-haspopup="true" aria-expanded="false"' : '';
+  const disabled = item.disabled ? ' aria-disabled="true"' : '';
+  const cls = item.disabled ? 'mi dis' : 'mi';
+  return `<div class="${cls}" role="${role}" tabindex="-1" data-i="${index}"${checked}${popup}${disabled}>${check}<span class="lb">${esc(
+    item.label,
+  )}</span>${hint}${arrow}</div>`;
+}
+
+function focusIndex(level: Level, index: number): void {
+  level.el.querySelectorAll('.mi').forEach((node) => node.removeAttribute('data-focus'));
+  level.focus = index;
+  if (index < 0) return;
+  const node = level.el.querySelector<HTMLElement>(`.mi[data-i="${index}"]`);
+  if (!node) return;
+  node.setAttribute('data-focus', '');
+  node.scrollIntoView({ block: 'nearest' });
+}
+
+/** 收起某一级之后的所有子菜单。 */
+function closeDeeper(level: Level): void {
+  const at = levels.indexOf(level);
+  if (at < 0) return;
+  while (levels.length > at + 1) {
+    const gone = levels.pop();
+    gone?.el.remove();
+  }
+  level.el.querySelectorAll('.mi[aria-expanded="true"]').forEach((node) => node.setAttribute('aria-expanded', 'false'));
+}
+
+function pushLevel(items: MenuEntry[], x: number, y: number, label?: string, parentRect?: DOMRect): void {
+  const host = root();
+  if (!host) return;
+  const el = document.createElement('div');
+  el.className = 'menu';
+  el.setAttribute('role', 'menu');
+  if (label) el.setAttribute('aria-label', label);
+  el.innerHTML = items.map(itemHTML).join('');
+  el.style.visibility = 'hidden';
+  el.style.left = '0px';
+  el.style.top = '0px';
+  host.append(el);
+
+  const box = el.getBoundingClientRect();
+  const gap = 6;
+  let left = x;
+  let top = y;
+  // 贴右时翻到反方向：子菜单回贴父菜单左缘，一级菜单直接翻到光标左侧。
+  if (left + box.width > window.innerWidth - gap) {
+    left = parentRect ? parentRect.left + gap - box.width : x - box.width;
+  }
+  if (left < gap) left = gap;
+  if (top + box.height > window.innerHeight - gap) top = window.innerHeight - gap - box.height;
+  if (top < gap) top = gap;
+  el.style.left = `${left}px`;
+  el.style.top = `${top}px`;
+  el.style.visibility = '';
+
+  const level: Level = { el, items, focus: -1 };
+  levels.push(level);
+  const first = actionIndexes(items)[0] ?? -1;
+  focusIndex(level, first);
+}
+
+function openSub(level: Level, index: number): void {
+  const item = level.items[index];
+  if (!item || 'sep' in item || !item.sub) return;
+  closeDeeper(level);
+  const node = level.el.querySelector<HTMLElement>(`.mi[data-i="${index}"]`);
+  if (!node) return;
+  node.setAttribute('aria-expanded', 'true');
+  const parentRect = level.el.getBoundingClientRect();
+  if (!item.sub.length) return;
+  pushLevel(item.sub, parentRect.right - 6, node.getBoundingClientRect().top - 6, item.label, parentRect);
+}
+
+function activate(level: Level, index: number): void {
+  const item = level.items[index];
+  if (!item || !usable(item)) return;
+  if (item.sub) {
+    openSub(level, index);
+    return;
+  }
+  closeMenu();
+  item.act?.();
+}
+
+function moveFocus(level: Level, step: number): void {
+  const indexes = actionIndexes(level.items);
+  if (!indexes.length) return;
+  const at = indexes.indexOf(level.focus);
+  const next = indexes[(at + step + indexes.length) % indexes.length];
+  focusIndex(level, next);
+  const item = level.items[next];
+  if (item && !('sep' in item) && item.sub) openSub(level, next);
+  else closeDeeper(level);
+}
+
+function typeahead(level: Level, key: string): void {
+  if (Date.now() - typeAt > 600) typeBuf = '';
+  typeAt = Date.now();
+  typeBuf += key.toLowerCase();
+  const total = level.items.length;
+  for (let step = 1; step <= total; step += 1) {
+    const index = (level.focus + step + total) % total;
+    const item = level.items[index];
+    if (!item || 'sep' in item) continue;
+    if (!item.label.toLowerCase().startsWith(typeBuf)) continue;
+    focusIndex(level, index);
+    if (item.sub) openSub(level, index);
+    else closeDeeper(level);
+    return;
+  }
+}
+
+function onKey(event: KeyboardEvent): void {
+  if (!levels.length) return;
+  const level = levels[levels.length - 1];
+  const swallow = (): void => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  switch (event.key) {
+    case 'Escape':
+    case 'Tab':
+      swallow();
+      closeMenu();
+      return;
+    case 'ArrowDown':
+      swallow();
+      moveFocus(level, 1);
+      return;
+    case 'ArrowUp':
+      swallow();
+      moveFocus(level, -1);
+      return;
+    case 'Home':
+      swallow();
+      focusIndex(level, actionIndexes(level.items)[0] ?? -1);
+      return;
+    case 'End':
+      swallow();
+      focusIndex(level, actionIndexes(level.items).pop() ?? -1);
+      return;
+    case 'Enter':
+    case ' ':
+      swallow();
+      activate(level, level.focus);
+      return;
+    case 'ArrowRight': {
+      swallow();
+      const item = level.items[level.focus];
+      if (item && !('sep' in item) && item.sub) openSub(level, level.focus);
       return;
     }
-    html += `<div class="mi${item.disabled ? ' dis' : ''}" data-i="${index}">${esc(item.label)}${
-      item.hint ? `<span class="hint">${esc(item.hint)}</span>` : ''
-    }</div>`;
-  });
-  el.innerHTML = html;
-  el.classList.add('on');
-  el.style.left = `${Math.min(x, window.innerWidth - 250)}px`;
-  el.style.top = `${Math.min(y, window.innerHeight - Math.min(items.length * 26 + 16, 420))}px`;
+    case 'ArrowLeft': {
+      swallow();
+      if (levels.length < 2) return;
+      levels.pop()?.el.remove();
+      const parent = levels[levels.length - 1];
+      const opener = parent.el.querySelector<HTMLElement>('.mi[aria-expanded="true"]');
+      if (!opener) return;
+      opener.setAttribute('aria-expanded', 'false');
+      focusIndex(parent, Number(opener.dataset.i));
+      return;
+    }
+    default:
+      if (event.key.length === 1 && !event.metaKey && !event.ctrlKey) {
+        swallow();
+        typeahead(level, event.key);
+        return;
+      }
+      // 其它键（含 ⌘ 组合）先收起菜单，再让快捷键照常生效。
+      closeMenu();
+  }
+}
+
+function levelOf(node: HTMLElement): Level | null {
+  return levels.find((level) => level.el.contains(node)) ?? null;
+}
+
+/** 打开菜单；同一时刻只有一套菜单。 */
+export function showMenu(x: number, y: number, items: MenuEntry[], label?: string): void {
+  closeMenu();
+  if (!items.length) return;
+  const host = root();
+  if (!host) return;
+  host.classList.add('on');
+  pushLevel(items, x, y, label);
 }
 
 export function closeMenu(): void {
-  const el = menuElement();
-  if (!el) return;
-  el.classList.remove('on');
-  el.innerHTML = '';
-  entries = [];
+  const host = root();
+  if (host) {
+    host.innerHTML = '';
+    host.classList.remove('on');
+  }
+  levels = [];
 }
 
 export function menuOpen(): boolean {
-  return menuElement()?.classList.contains('on') ?? false;
+  return levels.length > 0;
 }
 
 export function wireMenus(): void {
-  const el = menuElement();
-  if (!el) return;
-  el.addEventListener('click', (event) => {
-    const entry = (event.target as HTMLElement).closest<HTMLElement>('.mi');
-    if (!entry || entry.classList.contains('dis')) return;
-    const item = entries[Number(entry.dataset.i)];
-    closeMenu();
-    if (item && !('sep' in item)) item.act();
+  const host = root();
+  if (!host) return;
+
+  // 菜单里的 mousedown 不再传给面板：点菜单项不应该换焦点。
+  host.addEventListener('mousedown', (event) => event.stopPropagation());
+
+  host.addEventListener('click', (event) => {
+    const node = (event.target as HTMLElement).closest<HTMLElement>('.mi');
+    if (!node) return;
+    const level = levelOf(node);
+    if (!level) return;
+    event.stopPropagation();
+    activate(level, Number(node.dataset.i));
   });
+
+  host.addEventListener('mouseover', (event) => {
+    const node = (event.target as HTMLElement).closest<HTMLElement>('.mi');
+    if (!node) return;
+    const level = levelOf(node);
+    if (!level) return;
+    const index = Number(node.dataset.i);
+    if (level.focus === index) return;
+    focusIndex(level, index);
+    const item = level.items[index];
+    if (item && !('sep' in item) && item.sub) openSub(level, index);
+    else closeDeeper(level);
+  });
+
   document.addEventListener(
     'mousedown',
     (event) => {
+      if (!levels.length) return;
       const target = event.target as HTMLElement;
-      if (!target.closest?.('#menu')) closeMenu();
+      if (target.closest?.('.menu')) return;
+      closeMenu();
     },
     true,
   );
+  document.addEventListener('wheel', () => closeMenu(), true);
+  window.addEventListener('resize', () => closeMenu());
+  window.addEventListener('blur', () => closeMenu());
+  document.addEventListener('keydown', onKey, true);
 }

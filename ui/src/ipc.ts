@@ -33,6 +33,7 @@ export const ipc = {
     invoke<boolean>('op_resolve', { opId, decision, applyToAll }),
   openPath: (path: string) => invoke<void>('open_path', { path }),
   reveal: (path: string) => invoke<void>('reveal_in_finder', { path }),
+  openTerminal: (path: string) => invoke<void>('open_terminal', { path }),
   saveState: (state: unknown) => invoke<void>('save_state', { state }),
   loadState: () => invoke<unknown | null>('load_state'),
   appInfo: () => invoke<AppInfo>('app_info'),

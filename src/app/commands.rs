@@ -222,6 +222,12 @@ pub fn reveal_in_finder(path: String) -> Result<(), FsError> {
 }
 
 #[tauri::command]
+pub fn open_terminal(path: String) -> Result<(), FsError> {
+    require_existing(&path)?;
+    reveal::open_in_terminal(&path)
+}
+
+#[tauri::command]
 pub fn save_state(app: State<'_, AppState>, state: serde_json::Value) -> Result<(), FsError> {
     let file = app.state_file();
     if let Some(dir) = file.parent() {
