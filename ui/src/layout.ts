@@ -24,6 +24,23 @@ export function balance(node: LayoutNode): LayoutNode {
   return { ...node, ratio: leafCount(a) / total, a, b };
 }
 
+/** 拖拽分栏缝时的比例范围：两边都留出可点的宽度。 */
+export const MIN_RATIO = 0.15;
+
+const clampRatio = (ratio: number): number =>
+  Math.min(1 - MIN_RATIO, Math.max(MIN_RATIO, ratio));
+
+/**
+ * 按下标路径改一棵切分的比例：`path` 是「从根到目标切分」每一步走 a 还是 b（空数组就是根）。
+ * 拖拽按 DOM 上真实的嵌套位置算出路径，所以嵌套再深也改到正确的那一条缝。
+ */
+export function setRatio(node: LayoutNode, path: number[], ratio: number): LayoutNode {
+  if (node.type !== 'split') return node;
+  if (!path.length) return { ...node, ratio: clampRatio(ratio) };
+  const [head, ...rest] = path;
+  return head === 0 ? { ...node, a: setRatio(node.a, rest, ratio) } : { ...node, b: setRatio(node.b, rest, ratio) };
+}
+
 export function splitAt(node: LayoutNode, target: string, dir: 'row' | 'col', newPage: string): LayoutNode {
   if (node.type === 'pane') {
     if (node.page !== target) return node;
@@ -83,7 +100,8 @@ export function normalizeGroups(raw: unknown, valid: Set<string>, fallback: stri
       if (!a) return b;
       if (!b) return a;
       const dir = node.dir === 'col' ? 'col' : 'row';
-      return { type: 'split', dir, ratio: 0.5, a, b };
+      const ratio = typeof node.ratio === 'number' ? clampRatio(node.ratio) : 0.5;
+      return { type: 'split', dir, ratio, a, b };
     }
     return null;
   };
@@ -91,7 +109,8 @@ export function normalizeGroups(raw: unknown, valid: Set<string>, fallback: stri
   const groups: LayoutNode[] = [];
   for (const item of list) {
     const group = clean(item);
-    if (group) groups.push(balance(group));
+    // 拖拽过的比例要活过重启：结构没变就照存下来的用，只在结构变化时由 balance 重新均分。
+    if (group) groups.push(group);
   }
   return groups.length ? groups : [{ type: 'pane', page: fallback }];
 }

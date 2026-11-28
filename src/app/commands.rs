@@ -4,7 +4,7 @@ use crate::core::browse;
 use crate::core::error::{ErrorCode, FsError};
 use crate::core::ops::{self, ConflictDecision, ConflictGate, OpCtx, OpEvent, OpRequest};
 use crate::core::pathutil;
-use crate::platform::{reveal, volumes};
+use crate::platform::{preview, reveal, volumes};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -225,6 +225,19 @@ pub fn reveal_in_finder(path: String) -> Result<(), FsError> {
 pub fn open_terminal(path: String) -> Result<(), FsError> {
     require_existing(&path)?;
     reveal::open_in_terminal(&path)
+}
+
+/// 空格预览：调系统 Quick Look 面板，同一时刻只留一个。
+#[tauri::command]
+pub fn preview_file(app: State<'_, AppState>, path: String) -> Result<(), FsError> {
+    require_existing(&path)?;
+    preview::show(&app, &path)
+}
+
+#[tauri::command]
+pub fn preview_close(app: State<'_, AppState>) -> Result<(), FsError> {
+    preview::close(&app);
+    Ok(())
 }
 
 #[tauri::command]

@@ -1,5 +1,5 @@
 import './style.css';
-import { ACTIONS, TOOLBAR_ACTIONS, menuLabel, type ActionCtx, type ActionId } from './actions';
+import { ACTIONS, MORE_ACTIONS, menuLabel, type ActionCtx, type ActionId } from './actions';
 import { askConflict, helpVisible, resetConfirmVisible, showHelp, showResetConfirm, toast } from './dialogs';
 import { baseName, expand, isWithin, joinPath, parentOf, pretty, samePath } from './format';
 import { events, ipc } from './ipc';
@@ -73,6 +73,7 @@ import {
   pinPage,
   pinPath as pinPathAction,
   setFocus,
+  setGroupRatio,
   splitFocused as splitFocusedAction,
   splitToPath as splitToPathAction,
   toSinglePanel,
@@ -93,11 +94,6 @@ function pageOf(pageId: string): Page | undefined {
 
 function currentPage(): Page | undefined {
   return focusedPage(w());
-}
-
-/** 页面在提示文案里的称呼：设置页没有目录名。 */
-function pageLabel(page: Page): string {
-  return page.kind === 'settings' ? '设置' : pretty(page.path, store.home);
 }
 
 let running: RunningOp | null = null;
@@ -221,6 +217,7 @@ function clearSearchInput(pageId: string): void {
 }
 
 function jumpToHistory(page: Page, pageId: string): void {
+  closePreview();
   page.path = page.hist[page.idx];
   const view = viewOf(pageId);
   view.sel.clear();
@@ -345,31 +342,122 @@ function clearSelection(pageId: string): void {
   renderStatusBar();
 }
 
-function moveSelection(delta: number): void {
+/** 把第 at 条滚到可见范围里，并记住滚动位置。 */
+function revealIndex(pageId: string, at: number): void {
+  const view = viewOf(pageId);
+  const listEl = document.querySelector<HTMLElement>(`.list[data-list="${pageId}"]`);
+  if (!listEl) return;
+  const top = at * ROW_H + HEAD_H;
+  if (top < listEl.scrollTop + HEAD_H) listEl.scrollTop = Math.max(0, top - HEAD_H);
+  else if (top + ROW_H > listEl.scrollTop + listEl.clientHeight) listEl.scrollTop = top + ROW_H - listEl.clientHeight;
+  view.scroll = listEl.scrollTop;
+}
+
+/** 按行移动选中；`extend` 是从锚点扩选（⇧↑↓），锚点不动、另一端走。 */
+function moveSelection(delta: number, extend = false): void {
   const pageId = w().focused;
   const page = pageOf(pageId);
   if (!page) return;
   const view = viewOf(pageId);
   const items = visibleEntries(page, view);
   if (!items.length) return;
-  const first = view.sel.size ? [...view.sel][0] : '';
-  const current = items.findIndex((entry) => entry.name === first);
-  // 没有选中时，向下从第一项开始；向上停在第一项。
-  const base = current < 0 ? (delta > 0 ? -1 : 0) : current;
-  const at = Math.max(0, Math.min(items.length - 1, base + delta));
-  const name = items[at].name;
-  view.sel = new Set([name]);
-  view.anchor = name;
-  const listEl = document.querySelector<HTMLElement>(`.list[data-list="${pageId}"]`);
-  if (listEl) {
-    const top = at * ROW_H + HEAD_H;
-    if (top < listEl.scrollTop + HEAD_H) listEl.scrollTop = Math.max(0, top - HEAD_H);
-    else if (top + ROW_H > listEl.scrollTop + listEl.clientHeight) listEl.scrollTop = top + ROW_H - listEl.clientHeight;
-    view.scroll = listEl.scrollTop;
+  const names = items.map((entry) => entry.name);
+  const anchor = view.anchor && names.includes(view.anchor) ? names.indexOf(view.anchor) : -1;
+  const picked = [...view.sel].map((name) => names.indexOf(name)).filter((at) => at >= 0);
+  let at: number;
+  if (extend && anchor >= 0 && picked.length) {
+    // 跟着锚点远端走：锚点是上界时扩到下界，反之扩到上界。
+    const moving = anchor === Math.min(...picked) ? Math.max(...picked) : Math.min(...picked);
+    at = Math.max(0, Math.min(names.length - 1, moving + delta));
+    const [from, to] = anchor <= at ? [anchor, at] : [at, anchor];
+    view.sel = new Set(names.slice(from, to + 1));
+  } else {
+    const base = picked.length ? (delta > 0 ? Math.max(...picked) : Math.min(...picked)) : delta > 0 ? -1 : 0;
+    at = Math.max(0, Math.min(names.length - 1, base + delta));
+    view.sel = new Set([names[at]]);
+    view.anchor = names[at];
   }
-  paintRows(pageId);
+  paintSelection(pageId);
+  revealIndex(pageId, at);
+  renderStatusBar();
+}
+
+/** Home / End：跳到首尾；按住 ⇧ 从锚点扩到首尾。 */
+function selectEdge(which: 'first' | 'last', extend = false): void {
+  const pageId = w().focused;
+  const page = pageOf(pageId);
+  if (!page) return;
+  const view = viewOf(pageId);
+  const names = visibleEntries(page, view).map((entry) => entry.name);
+  if (!names.length) return;
+  const at = which === 'first' ? 0 : names.length - 1;
+  const anchor = view.anchor && names.includes(view.anchor) ? names.indexOf(view.anchor) : -1;
+  if (extend && anchor >= 0) {
+    const [from, to] = anchor <= at ? [anchor, at] : [at, anchor];
+    view.sel = new Set(names.slice(from, to + 1));
+  } else {
+    view.sel = new Set([names[at]]);
+    view.anchor = names[at];
+  }
+  paintSelection(pageId);
+  revealIndex(pageId, at);
+  renderStatusBar();
+}
+
+/** ⌘A：选中当前面板里看得见（过滤后）的全部条目。 */
+function selectAll(pageId: string): void {
+  const page = pageOf(pageId);
+  if (!page) return;
+  const view = viewOf(pageId);
+  const names = visibleEntries(page, view).map((entry) => entry.name);
+  if (!names.length) return;
+  view.sel = new Set(names);
+  view.anchor = names[0];
   paintSelection(pageId);
   renderStatusBar();
+}
+
+/** 键入定位：连打几个字符就在当前面板里跳到以它开头的第一条（600ms 之后重新计数）。 */
+let typeBuf = '';
+let typeAt = 0;
+
+function typeSelect(pageId: string, key: string): void {
+  const page = pageOf(pageId);
+  if (!page) return;
+  const now = Date.now();
+  if (now - typeAt > 600) typeBuf = '';
+  typeAt = now;
+  typeBuf += key.toLowerCase();
+  const names = visibleEntries(page, viewOf(pageId)).map((entry) => entry.name);
+  const at = names.findIndex((name) => name.toLowerCase().startsWith(typeBuf));
+  if (at < 0) return;
+  selectEntry(pageId, names[at], {});
+  revealIndex(pageId, at);
+}
+
+/** 空格预览：同一个文件再按一次关掉，换文件先关旧的再开新的。 */
+let previewPath: string | null = null;
+
+function closePreview(): void {
+  if (!previewPath) return;
+  previewPath = null;
+  void ipc.previewClose().catch(() => {});
+}
+
+function togglePreview(pageId: string): void {
+  const page = pageOf(pageId);
+  const name = firstName(pageId);
+  if (!page || !name) return;
+  const path = joinPath(page.path, name);
+  if (previewPath === path) {
+    closePreview();
+    return;
+  }
+  previewPath = path;
+  void ipc.preview(path).catch((error: unknown) => {
+    previewPath = null;
+    toast(toFsError(error).message);
+  });
 }
 
 function firstName(pageId: string): string | null {
@@ -400,7 +488,6 @@ function splitFocused(dir: 'row' | 'col'): void {
   }
   if (!splitFocusedAction(w(), dir)) return;
   renderAll();
-  toast(dir === 'row' ? '右侧分栏：在当前面板区复制了当前目录' : '下方分栏：在当前面板区复制了当前目录');
 }
 
 /** 在当前面板区切一块面板装一个新目录（目录行右键「在右侧/下方分栏中打开」）。 */
@@ -418,11 +505,10 @@ function openInNewGroupAt(path: string): void {
 /** 侧栏临时区的「+」：新建一个面板区（里面只有一块面板，复制当前目录），插在当前面板区之后并切过去。 */
 function newGroup(): void {
   if (!newGroupAction(w())) {
-    toast('设置页没有当前目录，先在一个目录标签上新建面板区');
+    toast('设置页没有当前目录，先切到一个目录标签');
     return;
   }
   renderAll();
-  toast('新建面板区：复制了当前目录，这个面板区里只有这一块面板');
 }
 
 /** 点侧栏标签：同区只切焦点，别区整块切过去，已关闭的标签给它新建一个面板区。 */
@@ -439,7 +525,7 @@ function openTab(pageId: string): void {
     return;
   }
   renderAll();
-  if (action === 'open') toast(`已新建面板区并在里面打开「${pageLabel(page)}」`);
+
 }
 
 /** ⋯（现在是齿轮）/⌘,：设置页已打开就切过去聚焦，否则在当前面板区新增一块面板装它。 */
@@ -447,7 +533,7 @@ function openSettings(): void {
   const result = openSettingsAction(w());
   if (!result) return;
   renderAll();
-  if (result.created) toast('设置页已打开；它和目录并列在当前面板区里');
+
 }
 
 function closeTab(pageId: string): void {
@@ -455,18 +541,13 @@ function closeTab(pageId: string): void {
   if (!result) return;
   pruneViews();
   renderAll();
-  toast(closeMessage(result));
+  const message = closeMessage(result);
+  if (message) toast(message);
 }
 
 function closeMessage(result: CloseResult): string {
-  if (result.reopened) {
-    return result.homeOpened
-      ? '标签已关闭；一个标签都不剩，已打开 home 标签'
-      : `标签已关闭；面板区没了，已打开「${pageLabel(result.reopened)}」`;
-  }
-  if (result.removedGroup) return '标签已关闭；面板区空了，已切到另一个面板区';
-  if (result.deletedPage) return '标签已关闭，临时标签连同页面一起移除';
-  return `标签已关闭，「${pageLabel(result.removedPage)}」留在固定区`;
+  // 关标签本身看得见；只有「一个标签都不剩，自动开了 home」需要说一声。
+  return result.homeOpened ? '已关闭最后一个标签，打开了 home' : '';
 }
 
 function toSinglePaneAction(): void {
@@ -481,23 +562,20 @@ function pinTab(pageId: string): void {
   pinPage(w(), pageId);
   renderSidebar();
   scheduleSave();
-  toast(`已固定 ${pageLabel(page)}`);
 }
 
 function unpinTab(pageId: string): void {
   const page = pageOf(pageId);
   if (!page || !page.pinned) return;
-  const removed = unpinPage(w(), pageId);
+  unpinPage(w(), pageId);
   renderSidebar();
   scheduleSave();
-  toast(removed ? '已取消固定；已关闭的标签没有面板可待，直接从侧栏移除' : '已取消固定，标签移到临时区');
 }
 
 function pinPath(path: string): void {
   pinPathAction(w(), path, pageDefaults());
   renderSidebar();
   scheduleSave();
-  toast(`已固定 ${pretty(path, store.home)}`);
 }
 
 function revealPath(path: string): void {
@@ -609,7 +687,7 @@ function transferTo(moving: boolean, targetId?: string): void {
   }
   const id = targetId ?? transferTarget(w());
   if (!id) {
-    toast('先用 ⌘D 分栏，再把文件搬过去');
+    toast('没有另一个面板可以接收');
     return;
   }
   const targetPage = pageOf(id);
@@ -844,7 +922,16 @@ const DIR_ONLY_ACTIONS: ActionId[] = [
   'terminal',
   'viewChoice',
   'sortChoice',
+  'filter',
 ];
+
+/** 过滤：把这一格的过滤框叫起来（窄面板也走这里，不靠鼠标找输入框）。 */
+function focusFilter(pageId: string): void {
+  const input = document.querySelector<HTMLInputElement>(`.searchbox input[data-search="${pageId}"]`);
+  if (!input) return;
+  input.focus();
+  input.select();
+}
 
 function runAction(id: ActionId, pageId: string = w().focused, anchor?: HTMLElement): void {
   const page = pageOf(pageId);
@@ -883,6 +970,9 @@ function runAction(id: ActionId, pageId: string = w().focused, anchor?: HTMLElem
       return;
     case 'sort':
       openSortMenu(anchor ?? document.querySelector<HTMLElement>('#wtoolbar [data-wact="sort"]'));
+      return;
+    case 'filter':
+      focusFilter(pageId);
       return;
     case 'hidden':
       showHiddenFiles(!store.showHidden);
@@ -980,7 +1070,7 @@ function moreMenu(anchor: HTMLElement): void {
   const c = focusedCtx();
   if (!c) return;
   const rect = anchor.getBoundingClientRect();
-  showMenu(rect.right - 210, rect.bottom + 4, TOOLBAR_ACTIONS.map((id) => actionItem(id, c)));
+  showMenu(rect.right - 210, rect.bottom + 4, MORE_ACTIONS.map((id) => actionItem(id, c)));
 }
 
 /** 打开终端：目录用系统 Terminal 打开（`open -a Terminal`）。 */
@@ -1171,7 +1261,7 @@ function copyPaths(pageId: string): void {
     toast('复制失败');
     return;
   }
-  toast(paths.length > 1 ? `已复制 ${paths.length} 条路径` : `已复制路径 ${pretty(paths[0], store.home)}`);
+  toast(paths.length > 1 ? `已复制 ${paths.length} 条路径` : '已复制路径');
 }
 
 function copyNames(pageId: string): void {
@@ -1181,7 +1271,7 @@ function copyNames(pageId: string): void {
     toast('复制失败');
     return;
   }
-  toast(names.length > 1 ? `已复制 ${names.length} 个名称` : `已复制名称 ${names[0]}`);
+  toast(names.length > 1 ? `已复制 ${names.length} 个名称` : '已复制名称');
 }
 
 /* ============================== DOM 事件 ============================== */
@@ -1199,7 +1289,59 @@ function pathAction(pageId: string, action: string, anchor: HTMLElement): void {
   }
 }
 
+/** 分数条：按住两侧之间的缝拖动，改这一条切分的比例；松开才写盘。 */
+function wireGripDrag(): void {
+  document.addEventListener('pointerdown', (event) => {
+    const grip = (event.target as HTMLElement).closest<HTMLElement>('.grip');
+    if (!grip) return;
+    const split = grip.closest<HTMLElement>('.split');
+    const panes = document.getElementById('panes');
+    if (!split || !panes) return;
+    const cells = [...split.children].filter((child) => child.classList.contains('cell')) as HTMLElement[];
+    if (cells.length !== 2) return;
+    event.preventDefault();
+
+    // 定位这条缝：从根往下每过一层记下走的是 0 还是 1（数 .cell，缝本身不算）。
+    const path: number[] = [];
+    let node: HTMLElement | null = split;
+    while (node && node !== panes) {
+      const cell = node.parentElement;
+      if (!cell?.classList.contains('cell')) {
+        node = node.parentElement;
+        continue;
+      }
+      const parent = cell.parentElement;
+      if (!parent?.classList.contains('split')) break;
+      const siblings = [...parent.children].filter((child) => child.classList.contains('cell'));
+      path.unshift(siblings.indexOf(cell));
+      node = parent;
+    }
+
+    const vertical = split.classList.contains('v');
+    const box = split.getBoundingClientRect();
+    const move = (ev: PointerEvent) => {
+      const size = vertical ? box.height : box.width;
+      if (size < 40) return;
+      const at = ((vertical ? ev.clientY - box.top : ev.clientX - box.left) / size) * 100;
+      cells[0].style.flex = `${at}`;
+      cells[1].style.flex = `${100 - at}`;
+      setGroupRatio(w(), path, at / 100);
+    };
+    const up = () => {
+      grip.classList.remove('on');
+      grip.removeEventListener('pointermove', move);
+      grip.removeEventListener('pointerup', up);
+      scheduleSave();
+    };
+    grip.classList.add('on');
+    grip.setPointerCapture(event.pointerId);
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('pointerup', up);
+  });
+}
+
 function wireUiEvents(): void {
+  wireGripDrag();
   document.addEventListener('mousedown', (event) => {
     const pane = (event.target as HTMLElement).closest<HTMLElement>('.pane');
     const pageId = pane?.dataset.pane;
@@ -1298,6 +1440,14 @@ function wireUiEvents(): void {
     if (cancelButton) {
       const opId = cancelButton.dataset.opCancel;
       if (opId) void ipc.opCancel(opId).catch(() => {});
+      return;
+    }
+
+    // 空目录的空态：点按钮就是新建文件夹（和 ⌘⇧N 同一件事）。
+    const emptyNew = target.closest<HTMLElement>('[data-empty-new]');
+    if (emptyNew) {
+      const pageId = paneIdOf(emptyNew.closest('.pane'));
+      if (pageId) newFolder(pageId);
       return;
     }
 
@@ -1469,6 +1619,19 @@ function toggleRail(): void {
   renderAll();
 }
 
+/** 选中项只有一个时才改名（行内输入框一次只认一个名字）。 */
+function renameFirst(pageId: string): void {
+  const view = viewOf(pageId);
+  const name = firstName(pageId);
+  if (name && view.sel.size === 1) startRename(pageId, name);
+}
+
+/** ⌘↓ / ⌘O：打开选中的那一条。 */
+function openFirst(pageId: string): void {
+  const name = firstName(pageId);
+  if (name) openEntry(pageId, name);
+}
+
 function onKeyDown(event: KeyboardEvent): void {
   const target = event.target as HTMLElement;
   const inInput = target.matches?.('input, textarea');
@@ -1489,6 +1652,7 @@ function onKeyDown(event: KeyboardEvent): void {
       (target as HTMLInputElement).blur();
       return;
     }
+    closePreview();
     clearSelection(w().focused);
     return;
   }
@@ -1508,12 +1672,15 @@ function onKeyDown(event: KeyboardEvent): void {
       renderStatusBar();
     }
     else if (event.code === 'Backslash') toggleRail();
+    else if (key === 'a') selectAll(pageId);
+    else if (key === 'f') focusFilter(pageId);
     else if (key === 'd') splitFocused('row');
     else if (/^[1-9]$/.test(key)) switchWorkspace(Number(key) - 1);
     else if (key === 'w') closeTab(pageId);
     else if (key === '[') goBack(pageId);
     else if (key === ']') goForward(pageId);
     else if (key === 'arrowup') goUp(pageId);
+    else if (key === 'arrowdown' || key === 'o') openFirst(pageId);
     else if (key === 'backspace') trashSelection(pageId);
     else if (key === 'k') document.getElementById('goto')?.focus();
     else return;
@@ -1523,21 +1690,26 @@ function onKeyDown(event: KeyboardEvent): void {
 
   switch (event.key) {
     case 'ArrowDown':
-      moveSelection(1);
+      moveSelection(1, event.shiftKey);
       break;
     case 'ArrowUp':
-      moveSelection(-1);
+      moveSelection(-1, event.shiftKey);
       break;
-    case 'Enter': {
-      const name = firstName(pageId);
-      if (name) openEntry(pageId, name);
+    case 'Home':
+      selectEdge('first', event.shiftKey);
       break;
-    }
-    case 'F2': {
-      const name = firstName(pageId);
-      if (name) startRename(pageId, name);
+    case 'End':
+      selectEdge('last', event.shiftKey);
       break;
-    }
+    case 'Enter':
+      renameFirst(pageId);
+      break;
+    case 'F2':
+      renameFirst(pageId);
+      break;
+    case ' ':
+      togglePreview(pageId);
+      break;
     case 'F5':
       transfer(false);
       break;
@@ -1545,9 +1717,14 @@ function onKeyDown(event: KeyboardEvent): void {
       transfer(true);
       break;
     case '/':
-      document.querySelector<HTMLInputElement>(`.searchbox input[data-search="${pageId}"]`)?.focus();
+      focusFilter(pageId);
       break;
     default:
+      // 键入定位：不带修饰键的单个可打印字符，跳到以它开头的那一条。
+      if (event.key.length === 1 && !event.altKey) {
+        typeSelect(pageId, event.key);
+        break;
+      }
       return;
   }
   event.preventDefault();

@@ -6,7 +6,8 @@ mod platform;
 
 use app::commands::{
     app_info, cancel, fs_op, home_dir, is_dir, list_dir, load_state, op_cancel, op_resolve,
-    open_path, open_terminal, places, reset_state, reveal_in_finder, save_state, unwatch, volumes, watch,
+    open_path, open_terminal, places, preview_close, preview_file, reset_state, reveal_in_finder, save_state,
+    unwatch, volumes, watch,
 };
 use app::state::AppState;
 use tauri::menu::{MenuBuilder, PredefinedMenuItem, SubmenuBuilder};
@@ -38,7 +39,8 @@ fn build_menu(app: &AppHandle) -> tauri::Result<()> {
     let cut = PredefinedMenuItem::cut(app, None)?;
     let copy = PredefinedMenuItem::copy(app, None)?;
     let paste = PredefinedMenuItem::paste(app, None)?;
-    let select_all = PredefinedMenuItem::select_all(app, None)?;
+    // 「全选」是文件列表里的动作（⌘A 选中当前面板的全部条目），由前端处理；
+    // 菜单项会先截走这个加速键，所以这里不注册，输入框里的全选仍由 WKWebView 自己处理。
     let edit_menu = SubmenuBuilder::new(app, "编辑")
         .item(&undo)
         .item(&redo)
@@ -46,7 +48,6 @@ fn build_menu(app: &AppHandle) -> tauri::Result<()> {
         .item(&cut)
         .item(&copy)
         .item(&paste)
-        .item(&select_all)
         .build()?;
 
     let minimize = PredefinedMenuItem::minimize(app, None)?;
@@ -84,6 +85,8 @@ fn main() {
             op_resolve,
             open_path,
             open_terminal,
+            preview_file,
+            preview_close,
             reveal_in_finder,
             save_state,
             load_state,

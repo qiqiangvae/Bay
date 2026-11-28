@@ -45,8 +45,8 @@ export function askConflict(info: { sourceName: string; destDir: string; isDir: 
         <div class="card-actions">
           <label class="checkline"><input type="checkbox" data-all> 应用于全部</label>
           <button class="pbtn" data-decide="skip">跳过</button>
-          <button class="pbtn" data-decide="rename">保留两者</button>
-          <button class="pbtn primary" data-decide="replace">替换</button>
+          <button class="pbtn primary" data-decide="rename">保留两者</button>
+          <button class="pbtn danger" data-decide="replace">替换</button>
         </div>
       </div>`;
     overlay.classList.add('on');

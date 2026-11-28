@@ -109,6 +109,11 @@ export function isOpen(ws: Workspace, pageId: string): boolean {
   return groupIndexOf(ws, pageId) >= 0;
 }
 
+/** 拖拽分栏缝：改当前面板区里某一条切分的比例（结构不变，不动其它叶子）。 */
+export function setGroupRatio(ws: Workspace, path: number[], ratio: number): void {
+  ws.groups[ws.activeGroup] = L.setRatio(curGroup(ws), path, ratio);
+}
+
 export function setFocus(ws: Workspace, pageId: string): void {
   if (!pageId || pageId === ws.focused || groupIndexOf(ws, pageId) !== ws.activeGroup) return;
   ws.prevFocus = ws.focused;

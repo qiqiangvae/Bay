@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ACTIONS,
-  TOOLBAR_ACTIONS,
+  MORE_ACTIONS,
   TOOLBAR_GROUPS,
   actionLabel,
   menuLabel,
@@ -133,22 +133,30 @@ describe('菜单文案', () => {
 });
 
 describe('窗口工具栏', () => {
+  const toolbar = TOOLBAR_GROUPS.flat();
+
   it('工具栏只在动作表里取自己那一组，顺序与分组一致', () => {
-    expect(TOOLBAR_ACTIONS).toEqual(TOOLBAR_GROUPS.flat());
-    for (const id of TOOLBAR_ACTIONS) expect(Object.keys(ACTIONS)).toContain(id);
-    expect(TOOLBAR_ACTIONS).not.toContain('open');
+    for (const id of toolbar) expect(Object.keys(ACTIONS)).toContain(id);
+    expect(toolbar).not.toContain('open');
+    // 工具栏与 ⋯ 不重复：一个动作只有一个入口。
+    for (const id of MORE_ACTIONS) expect(toolbar).not.toContain(id);
   });
 
   it('工具栏按钮都有图标（菜单专属动作没有图标）', () => {
-    for (const id of TOOLBAR_ACTIONS) expect(ACTIONS[id].icon).toBeTypeOf('function');
+    for (const id of [...toolbar, ...MORE_ACTIONS]) expect(ACTIONS[id].icon).toBeTypeOf('function');
     expect(ACTIONS.open.icon).toBeUndefined();
   });
 
-  it('工具栏自带分组竖线与 ⋯，禁用态与低频标记落在按钮上', () => {
+  it('工具栏只留文件操作与分栏，其余进 ⋯', () => {
+    expect(toolbar).toEqual(['newFolder', 'rename', 'trash', 'splitRow', 'splitCol']);
+    expect(MORE_ACTIONS).toEqual(['copyPath', 'copyTo', 'moveTo', 'view', 'sort', 'hidden', 'filter']);
+  });
+
+  it('工具栏自带分组竖线与 ⋯，禁用态落在按钮上', () => {
     const html = toolbarHTML(ctx());
     expect(html.split('class="wsep"')).toHaveLength(TOOLBAR_GROUPS.length);
     expect(html).toContain('data-wact="more"');
-    expect(html).toContain('class="wt low" data-wact="copyPath"');
-    expect(html).toContain('data-wact="rename" title="重命名 F2" disabled');
+    expect(html).not.toContain('class="wt low"');
+    expect(html).toContain('data-wact="rename" title="重命名 ↵" disabled');
   });
 });

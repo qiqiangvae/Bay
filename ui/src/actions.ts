@@ -18,6 +18,7 @@ export type ActionId =
   | 'splitCol'
   | 'view'
   | 'sort'
+  | 'filter'
   | 'hidden'
   /* 右键菜单里的文件与面板动作 */
   | 'open'
@@ -60,8 +61,6 @@ type ActionDef = {
   menuLabel?: (c: ActionCtx) => string;
   hint?: string;
   icon?: (c: ActionCtx) => string;
-  /** 窗口收窄时从工具栏上撤掉，只留在 ⋯ 菜单里。 */
-  lowSignal?: boolean;
   /** 勾选项（菜单里显示 ✓）。 */
   check?: (c: ActionCtx) => boolean;
   enabled: (c: ActionCtx) => boolean;
@@ -78,13 +77,12 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     menuLabel: (c) => plural(c.sel, '复制路径', `复制 ${c.sel} 条路径`),
     hint: '⌘⇧C',
     icon: () => I.link,
-    lowSignal: true,
     enabled: onDir,
   },
   newFolder: { label: () => '新建文件夹', hint: '⌘⇧N', icon: () => I.folderPlus, enabled: onDir },
   rename: {
     label: () => '重命名',
-    hint: 'F2',
+    hint: '↵',
     icon: () => I.pencil,
     // 行内重命名一次只认一个名字，多选时整项不出现。
     enabled: (c) => onDir(c) && oneSelected(c),
@@ -118,6 +116,7 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     enabled: onDir,
   },
   sort: { label: () => '排序', icon: () => I.sort, enabled: onDir },
+  filter: { label: () => '过滤', hint: '/', icon: () => I.search, enabled: onDir },
   hidden: {
     label: (c) => (c.showHidden ? '隐藏隐藏文件' : '显示隐藏文件'),
     menuLabel: () => '显示隐藏文件',
@@ -128,19 +127,17 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   },
 
   // 多选时没有「一次打开多个」的实现，宁可不给这项，也不只打开其中一个。
-  open: { label: () => '打开', hint: '↵', enabled: (c) => onDir(c) && oneSelected(c) },
+  open: { label: () => '打开', hint: '⌘↓', enabled: (c) => onDir(c) && oneSelected(c) },
   openNewGroup: {
     label: () => '在新面板区中打开',
     enabled: (c) => onDir(c) && oneSelected(c) && c.leadIsDir,
   },
   openSplitRow: {
     label: () => '在右侧分栏中打开',
-    hint: '⌘D',
     enabled: (c) => onDir(c) && oneSelected(c) && c.leadIsDir,
   },
   openSplitCol: {
     label: () => '在下方分栏中打开',
-    hint: '⌘⇧D',
     enabled: (c) => onDir(c) && oneSelected(c) && c.leadIsDir,
   },
   copyName: {
@@ -164,14 +161,12 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
 
 /** 分组之间画一道竖线；顺序就是工具栏上的顺序。 */
 export const TOOLBAR_GROUPS: ActionId[][] = [
-  ['copyPath'],
   ['newFolder', 'rename', 'trash'],
-  ['copyTo', 'moveTo'],
   ['splitRow', 'splitCol'],
-  ['view', 'sort', 'hidden'],
 ];
 
-export const TOOLBAR_ACTIONS: ActionId[] = TOOLBAR_GROUPS.flat();
+/** 工具栏放不下的动作：都在尾部 ⋯ 里（带文案），工具栏只留最常用的几个图标。 */
+export const MORE_ACTIONS: ActionId[] = ['copyPath', 'copyTo', 'moveTo', 'view', 'sort', 'hidden', 'filter'];
 
 export function actionLabel(id: ActionId, c: ActionCtx): string {
   return ACTIONS[id].label(c);
@@ -193,8 +188,7 @@ export function toolbarHTML(c: ActionCtx): string {
   const button = (id: ActionId) => {
     const action = ACTIONS[id];
     const disabled = action.enabled(c) ? '' : ' disabled';
-    const low = action.lowSignal ? ' low' : '';
-    return `<button class="wt${low}" data-wact="${id}" title="${esc(actionTitle(id, c))}"${disabled}>${action.icon?.(c) ?? ''}</button>`;
+    return `<button class="wt" data-wact="${id}" title="${esc(actionTitle(id, c))}"${disabled}>${action.icon?.(c) ?? ''}</button>`;
   };
   const groups = TOOLBAR_GROUPS.map((group) => group.map(button).join('')).join('<span class="wsep"></span>');
   return `${groups}<span class="wgap"></span><button class="wt" data-wact="more" title="全部操作">${I.more}</button>`;

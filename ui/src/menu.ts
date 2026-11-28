@@ -186,6 +186,7 @@ export function paneMenu(c: MenuContext): MenuNode[] {
     [
       item('viewChoice', c, { sub: viewItems(c.page) }),
       item('sortChoice', c, { sub: sortItems(c.page) }),
+      item('filter', c),
       item('hidden', c),
     ],
     [

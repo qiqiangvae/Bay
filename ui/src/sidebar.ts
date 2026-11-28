@@ -104,11 +104,7 @@ export function renderSidebar(): void {
   let html = pinned.length ? pageItemsHTML(pinned) : '<div class="hint">右键标签可固定到这里</div>';
   if (store.showLocations) html += '<div class="sec sub"><span>位置</span></div>' + locationItemsHTML();
   html += '<div class="zone-sep"></div>';
-  html += temp.length ? pageItemsHTML(temp) : '<div class="hint">新打开的目录会落在临时区</div>';
-  html += `<button class="page-add" data-newgroup="1" title="新建面板区：复制当前目录的临时标签"><span class="g">${I.plus}</span><span class="nm">新建面板区</span></button>`;
-  if (w.pages.length > 1 || groupCount(w) > 1) {
-    html += '<div class="hint">点标签切换面板区；⌘D 在当前面板区加面板；⌘W 关闭标签</div>';
-  }
+  if (temp.length) html += pageItemsHTML(temp);
   nav.innerHTML = html;
 
   wsswitch.innerHTML =
@@ -118,7 +114,8 @@ export function renderSidebar(): void {
           `<button class="space-dot${i === store.wsIndex ? ' on' : ''}" data-ws="${i}" style="--c:${TAGCOLOR[workspace.color] ?? TAGCOLOR.blue}" title="${esc(workspace.name)}（⌘${i + 1}）"></button>`,
       )
       .join('') +
-    '<button class="space-add" data-ws="new" title="新建工作区">+</button><span class="spacer"></span>' +
+    '<span class="spacer"></span>' +
+    `<button class="space-add" data-newgroup="1" title="新建面板区">${I.panelPlus}</button>` +
     `<button class="space-gear${w.pages.find((p) => p.id === w.focused)?.kind === 'settings' ? ' on' : ''}" data-act="settings" title="设置 ⌘,">${I.gear}</button>`;
 }
 

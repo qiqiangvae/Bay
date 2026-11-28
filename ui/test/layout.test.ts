@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { balance, leafCount, normalizeGroups, paneIds, remap, removePane, splitAt } from '../src/layout';
+import { MIN_RATIO, balance, leafCount, normalizeGroups, paneIds, remap, removePane, setRatio, splitAt } from '../src/layout';
 import type { LayoutNode } from '../src/types';
 
 const pane = (id: string): LayoutNode => ({ type: 'pane', page: id });
@@ -66,9 +66,21 @@ describe('面板区等分', () => {
     expect(right.ratio).toBeCloseTo(0.5);
   });
 
-  it('ignores any stored ratio and recomputes it from the leaves', () => {
-    const tree = normalizeGroups([{ type: 'split', dir: 'row', ratio: 0.9, a: pane('a'), b: split(pane('b'), pane('c')) }], new Set(['a', 'b', 'c']), 'a');
-    expect((tree[0] as Extract<LayoutNode, { type: 'split' }>).ratio).toBeCloseTo(1 / 3);
+  it('keeps a dragged ratio across reload, clamped to the draggable range', () => {
+    const tree = normalizeGroups([{ type: 'split', dir: 'row', ratio: 0.32, a: pane('a'), b: pane('b') }], new Set(['a', 'b']), 'a');
+    expect((tree[0] as Extract<LayoutNode, { type: 'split' }>).ratio).toBeCloseTo(0.32);
+    const wild = normalizeGroups([{ type: 'split', dir: 'row', ratio: 0.99, a: pane('a'), b: pane('b') }], new Set(['a', 'b']), 'a');
+    expect((wild[0] as Extract<LayoutNode, { type: 'split' }>).ratio).toBeCloseTo(1 - MIN_RATIO);
+  });
+
+  it('setRatio 按路径改到那一条缝，并夹在可拖范围里', () => {
+    const tree = balance(splitAt(splitAt(pane('a'), 'a', 'row', 'b'), 'b', 'col', 'c'));
+    const root = setRatio(tree, [], 0.4) as Extract<LayoutNode, { type: 'split' }>;
+    expect(root.ratio).toBeCloseTo(0.4);
+    // 右边那条（b / c）走的是 b 分支：路径 [1]。
+    expect((root.b as Extract<LayoutNode, { type: 'split' }>).ratio).toBeCloseTo(0.5);
+    expect(((setRatio(tree, [1], 0.7) as Extract<LayoutNode, { type: 'split' }>).b as Extract<LayoutNode, { type: 'split' }>).ratio).toBeCloseTo(0.7);
+    expect((setRatio(tree, [], 0.01) as Extract<LayoutNode, { type: 'split' }>).ratio).toBeCloseTo(MIN_RATIO);
   });
 });
 

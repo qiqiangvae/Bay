@@ -1,5 +1,5 @@
 import { esc, fmtDate, fmtSize } from './format';
-import { fileIcon, kindLabel } from './icons';
+import { I, fileIcon, kindLabel } from './icons';
 import type { Entry, Page, PageView } from './types';
 
 export const ROW_H = 28;
@@ -33,7 +33,7 @@ function titleOf(entry: Entry): string {
 }
 
 export function rowHTML(entry: Entry, index: number, selected: boolean): string {
-  const cls = `row${index % 2 ? ' alt' : ''}${selected ? ' sel' : ''}`;
+  const cls = `row${selected ? ' sel' : ''}`;
   return `<div class="${cls}" style="top:${index * ROW_H}px" data-name="${esc(entry.name)}" data-kind="${entry.kind}" title="${esc(titleOf(entry))}">
       <div class="c-name">${fileIcon(entry)}<span class="nm">${esc(entry.name)}</span></div>
       <div class="c-date">${fmtDate(entry.mtimeMs)}</div>
@@ -57,9 +57,19 @@ export function headHTML(page: Page): string {
     <div class="${cls('kind')}" data-sort="kind">种类${arrow('kind')}</div>`;
 }
 
-export function emptyHTML(view: PageView): string {
+/**
+ * 空状态：读取出错、过滤没命中都是一行字；目录真的空了给一块居中的空态，
+ * 里面那个入口就是 ⌘⇧N（空目录在文件管理器里出现得太频繁，值得给一屏）。
+ */
+export function emptyHTML(view: PageView, tiles = false): string {
   if (view.loading) return '<div class="empty">正在读取…</div>';
   if (view.error) return `<div class="empty">${esc(view.error.message)}</div>`;
   if (view.query.trim()) return '<div class="empty">没有匹配的项目</div>';
-  return '<div class="empty">文件夹为空</div>';
+  if (tiles) return '<div class="empty">文件夹为空</div>';
+  return `<div class="emptywrap">
+      <span class="bigico">${I.folder}</span>
+      <p>这个文件夹是空的</p>
+      <button class="pbtn primary" data-empty-new="1">新建文件夹</button>
+      <span class="sc">⌘⇧N</span>
+    </div>`;
 }

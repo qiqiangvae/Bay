@@ -101,7 +101,6 @@ export function settingsPaneHTML(pageId: string): string {
             linkRow('重置所有设置', '删除 state.json 回到首次启动状态；磁盘文件不受影响。', '重置…', 'data-reset-state="1"', true),
         )}
         ${group('帮助', linkRow('快捷键与说明', '全部快捷键、区域划分、标签与分栏的规则。', '›', 'data-help="1"'))}
-        <p class="foot">设置立即生效并写入 <code>state.json</code>；「重置」需要重启才回到默认。设置页是页面的一种：没有路径与历史，每个工作区至多一个，重启后随标签恢复；⌘, 在当前面板区新增一块面板装它，不替换现有面板。</p>
       </div></div>
     </section>`;
 }

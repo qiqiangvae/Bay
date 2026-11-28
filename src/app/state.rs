@@ -2,6 +2,7 @@ use crate::core::ops::ConflictGate;
 use crate::core::watch::Watcher;
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::process::Child;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::AppHandle;
@@ -18,6 +19,8 @@ pub struct AppState {
     /// 文件操作串行执行：避免两个操作同时写同一个目标目录。
     pub op_lock: Arc<Mutex<()>>,
     pub listings: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
+    /// Quick Look 面板的子进程：同一时刻只留一个。
+    pub preview: Arc<Mutex<Option<Child>>>,
     counter: AtomicU64,
 }
 
@@ -30,6 +33,7 @@ impl AppState {
             ops: Arc::new(Mutex::new(HashMap::new())),
             op_lock: Arc::new(Mutex::new(())),
             listings: Arc::new(Mutex::new(HashMap::new())),
+            preview: Arc::new(Mutex::new(None)),
             counter: AtomicU64::new(1),
         }
     }

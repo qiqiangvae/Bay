@@ -57,8 +57,10 @@ function layoutHTML(node: LayoutNode): string {
     const page = pageById(ws(), node.page);
     return page ? paneHTML(page) : '';
   }
+  // 两块之间那条缝就是拖拽手柄（6px，悬停才显形）。
   return `<div class="split ${node.dir === 'row' ? 'h' : 'v'}">
       <div class="cell" style="flex:${node.ratio}">${layoutHTML(node.a)}</div>
+      <div class="grip" title="拖动调整比例"></div>
       <div class="cell" style="flex:${1 - node.ratio}">${layoutHTML(node.b)}</div>
     </div>`;
 }
@@ -70,6 +72,8 @@ export function renderPanes(): void {
   const w = ws();
   const ids = displayedIds(w);
   container.innerHTML = layoutHTML(curGroup(w));
+  // 单面板不画焦点环（整块内容被蓝框围住像输入框）；多面板才需要标出焦点。
+  container.dataset.count = String(ids.length);
   for (const id of ids) {
     if (pageById(w, id)?.kind === 'settings') continue;
     const el = listElement(id);
@@ -105,14 +109,15 @@ export function paintRows(pageId: string): void {
     rowsEl.style.height = '';
     rowsEl.innerHTML = items.length
       ? items.map((entry) => tileHTML(entry, view.sel.has(entry.name))).join('')
-      : emptyHTML(view);
+      : emptyHTML(view, true);
     return;
   }
 
   rowsEl.className = 'rows';
   rowsEl.style.height = `${items.length * ROW_H}px`;
   if (!items.length) {
-    rowsEl.style.height = '';
+    // 空态要铺满表头下面那块空间（.emptywrap 是绝对定位的）。
+    rowsEl.style.height = `calc(100% - ${HEAD_H}px)`;
     rowsEl.innerHTML = emptyHTML(view);
     return;
   }
