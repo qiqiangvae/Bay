@@ -2,7 +2,7 @@ import type { Entry } from './types';
 
 /**
  * 翻译这条固定入口的纯逻辑：哪些条目能翻、缓存键怎么算、导出叫什么名字、
- * 对照按面板宽度分到哪一档、以及「完成后要不要自动开面板」。
+ * 正文怎么切成「原文 / 译文」两块、以及「完成后要不要自动开面板」。
  * 会话与 IPC 不在这里（见 agent 面板的渲染与 main.ts 的编排）。
  */
 
@@ -70,23 +70,6 @@ export function exportName(sourceName: string, lang: TranslateLang): string {
   return `${stem}.${LANG_CODE[lang]}.md`;
 }
 
-/** 对照的分档阈值：看面板宽度，不看窗口（同区多面板时一块可能只有 370px）。 */
-export const TIER_WIDE = 640;
-export const TIER_MID = 420;
-
-export type Tier = 'wide' | 'mid' | 'narrow';
-
-export function tierFor(width: number): Tier {
-  if (width >= TIER_WIDE) return 'wide';
-  if (width >= TIER_MID) return 'mid';
-  return 'narrow';
-}
-
-/** 打开结果面板时落在哪个视图：宽面板看对照，窄面板先看译文。 */
-export function defaultResultView(width: number): 'translate' | 'compare' {
-  return width >= TIER_WIDE ? 'compare' : 'translate';
-}
-
 export type StopReason = 'end_turn' | 'max_tokens' | 'cancelled' | 'refusal' | string;
 
 export type AutoOpenArgs = {
@@ -129,27 +112,66 @@ export function buildPrompt(path: string, lang: TranslateLang): string {
   ].join('\n');
 }
 
-/** 对照用的段落对。 */
-export type Para = { o: string; t: string };
-
 /** 卡片上显示的译文：取 `<dst>` 里的段，流式中还没闭合的最后一段也带上。 */
 export function translatedText(raw: string): string {
   const parts: string[] = [];
   for (const match of raw.matchAll(/<dst>([\s\S]*?)(?:<\/dst>|$)/g)) parts.push(match[1].trim());
-  // 没按标签回（模型没守格式）就整篇当译文，对照自然不可用。
-  if (!parts.length) return raw.trim();
+  // 模型没守格式就没有 `<dst>`：整篇当译文，但标签不外泄。
+  if (!parts.length) return stripTags(raw).trim();
   return parts.filter(Boolean).join('\n\n');
 }
 
+/** 原文块：把所有 `<src>` 接起来。agent 没给原文时是空串——对照因此不可得，不假装有。 */
+export function sourceText(raw: string): string {
+  const parts: string[] = [];
+  for (const match of raw.matchAll(/<src>([\s\S]*?)(?:<\/src>|$)/g)) parts.push(match[1].trim());
+  return parts.filter(Boolean).join('\n\n');
+}
+
+/** 两块一起取：结果面板的三个视图都从这份派生。 */
+export type Blocks = { source: string; target: string };
+export function splitBlocks(raw: string): Blocks {
+  return { source: sourceText(raw), target: translatedText(raw) };
+}
+
+function stripTags(raw: string): string {
+  return raw.replace(/<\/?(?:src|dst)>/g, '');
+}
+
+/** 侧栏标签上的会话标题：第一条指令的前 16 个字，没写过就是「新会话」。 */
+export const SESSION_TITLE_MAX = 16;
+export function sessionTitle(instruction: string): string {
+  const line = instruction
+    .split('\n')
+    .map((item) => item.trim())
+    .find((item) => item.length > 0);
+  const plain = (line ?? '').replace(/[*`#>]/g, '').replace(/^[-\s]+/, '').trim();
+  if (!plain) return '新会话';
+  return plain.length > SESSION_TITLE_MAX ? `${plain.slice(0, SESSION_TITLE_MAX)}…` : plain;
+}
+
+/** 按空行分段；导出对照与段数读数共用。 */
+export function paragraphList(text: string): string[] {
+  return text
+    .split(/\n{2,}/)
+    .map((para) => para.trim())
+    .filter(Boolean);
+}
+
 /**
- * 从正文里取「原文段 ↔ 译文段」。段数对不上就不给对照——错位对齐比没有对照更糟。
- * 流式中还没闭合的段不算。
+ * 导出对照用的 markdown：段数对得上就「原文段 + 引用块译文」交替，
+ * 对不上（agent 没按段给）就两块各成一节，不硬凑配对。
  */
-export function parseSegments(raw: string): Para[] | null {
-  const sources = [...raw.matchAll(/<src>([\s\S]*?)<\/src>/g)].map((m) => m[1].trim());
-  const targets = [...raw.matchAll(/<dst>([\s\S]*?)<\/dst>/g)].map((m) => m[1].trim());
-  if (!sources.length || sources.length !== targets.length) return null;
-  return sources.map((o, i) => ({ o, t: targets[i] }));
+export function compareMarkdown(source: string, target: string, langLabel: string): string {
+  const src = paragraphList(source);
+  const dst = paragraphList(target);
+  if (!src.length) return `${target.trim()}\n`;
+  if (src.length === dst.length) {
+    return src
+      .map((para, index) => `${para}\n\n> ${dst[index].replace(/\n/g, '\n> ')}\n`)
+      .join('\n');
+  }
+  return `# 原文\n\n${source.trim()}\n\n# ${langLabel}\n\n${target.trim()}\n`;
 }
 
 /** 批量执行时的标题：`翻译 · 3 个文件`。 */

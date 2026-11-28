@@ -1,7 +1,8 @@
 import { baseName, esc } from './format';
 import { I } from './icons';
 import type { AgentConfigOption } from './ipc';
-import { translatedText } from './translate';
+import { mdToHtml } from './md';
+import { paragraphList, sessionTitle, translatedText } from './translate';
 
 /** Agent 的运行期状态：连接与名字。只活在内存里，后续步骤由 ACP 会话更新。 */
 export type AgentRuntime = { connected: boolean; connecting: boolean; name: string; config: AgentConfigOption[] };
@@ -24,10 +25,13 @@ export function configCurrentLabel(option: AgentConfigOption): string {
   return option.options.find((item) => item.value === option.current)?.name ?? option.current;
 }
 
-/**
- * Agent 页与结果页的面板骨架。会话、卡片与对照在这一步只落容器，
- * 内容由后续步骤填进来；两页都没有目录，因此不出现面包屑、过滤框与列表。
- */
+/** 配置项在胶囊上的类别名：模型 / 推理 / 其它按 agent 报的 category 归一。 */
+function configCategory(option: AgentConfigOption): string {
+  if (option.category === 'model') return '模型';
+  if (option.category === 'thought_level') return '推理';
+  if (option.category === 'mode') return '模式';
+  return option.name;
+}
 
 export type CardState = 'pending' | 'streaming' | 'done' | 'stopped' | 'failed' | 'cached';
 
@@ -38,9 +42,9 @@ export type CardKind = 'translate' | 'chat';
 export type Card = {
   requestId: string;
   kind: CardKind;
-  /** 卡片头：`翻译 · 报告.pdf`。 */
+  /** 卡片头：文件 chip 旁边的类型。 */
   title: string;
-  /** 卡片头右侧的小字：目标语言。 */
+  /** 卡片头右侧的读数说明：目标语言。 */
   sub: string;
   state: CardState;
   /** agent 的原始输出（翻译带着 `<src>` / `<dst>` 标签）。 */
@@ -52,8 +56,13 @@ export type Card = {
   error: string;
   stopReason: string;
   truncated: boolean;
-  /** 源文件路径：钉成结果面板时要带过去。 */
+  /** 源文件路径：钉成结果面板、导出都要带过去。 */
   sourcePath: string;
+  /** 重试时重发的那句 prompt：队列里已经出队，只能靠卡片自己记住。 */
+  prompt: string;
+  /** 开始时 / 结束时的时刻：卡片头上那一行读数的秒数用它算。 */
+  startedAt: number;
+  endedAt: number;
 };
 
 export type Line = { role: 'user' | 'agent'; text: string };
@@ -66,8 +75,22 @@ export type Conversation = {
   userClosed: boolean;
 };
 
+/** 有没有一轮请求在跑：发送键要在这时候变成停止。 */
+let running: string | null = null;
+export function isRunning(): boolean {
+  return running !== null;
+}
+export function runningRequestId(): string | null {
+  return running;
+}
+export function setRunningRequestId(requestId: string | null): void {
+  running = requestId;
+}
+
 const conversations = new Map<string, Conversation>();
 const cardsByRequest = new Map<string, { pageId: string; card: Card }>();
+/** 对话是否贴着底：贴底才跟着新内容滚，往上翻就不动。 */
+const pinned = new Map<string, boolean>();
 
 export function conversationOf(pageId: string): Conversation {
   let conv = conversations.get(pageId);
@@ -81,6 +104,7 @@ export function conversationOf(pageId: string): Conversation {
 /** 丢掉一个面板的会话（关标签时连对话一起走）。 */
 export function forgetConversation(pageId: string): void {
   composers.delete(pageId);
+  pinned.delete(pageId);
   const conv = conversations.get(pageId);
   if (!conv) return;
   for (const card of conv.cards) cardsByRequest.delete(card.requestId);
@@ -132,6 +156,12 @@ export function addUserLine(pageId: string, text: string): void {
   conversationOf(pageId).lines.push({ role: 'user', text });
 }
 
+/** 会话标题：第一条用户指令的前 16 字；还没写过就是「新会话」。 */
+export function conversationTitleOf(pageId: string): string {
+  const first = conversationOf(pageId).lines.find((line) => line.role === 'user');
+  return sessionTitle(first?.text ?? '');
+}
+
 /** 新开一张卡片，挂到这个 requestId 上。 */
 export function beginCard(
   pageId: string,
@@ -140,6 +170,7 @@ export function beginCard(
   sub: string,
   kind: CardKind = 'translate',
   sourcePath = '',
+  prompt = '',
 ): Card {
   const card: Card = {
     requestId,
@@ -150,10 +181,13 @@ export function beginCard(
     raw: '',
     text: '',
     sourcePath,
+    prompt,
     tool: '',
     error: '',
     stopReason: '',
     truncated: false,
+    startedAt: Date.now(),
+    endedAt: 0,
   };
   conversationOf(pageId).cards.push(card);
   cardsByRequest.set(requestId, { pageId, card });
@@ -183,10 +217,12 @@ export function applyUpdate(payload: { requestId: string; kind: string; text: st
       card.tool = '';
       card.truncated = payload.stopReason === 'max_tokens';
       card.state = payload.stopReason === 'cancelled' ? 'stopped' : 'done';
+      card.endedAt = Date.now();
       break;
     case 'error':
       card.error = payload.text;
       card.state = 'failed';
+      card.endedAt = Date.now();
       break;
     default:
       return null;
@@ -194,55 +230,108 @@ export function applyUpdate(payload: { requestId: string; kind: string; text: st
   return entry.pageId;
 }
 
-/** 已完成的卡片按请求号取回来（缓存命中时复用）。 */
+/** 已完成的卡片按请求号取回来（缓存命中、钉面板时复用）。 */
 export function cardOf(requestId: string): Card | undefined {
   return cardsByRequest.get(requestId)?.card;
 }
 
-const CARD_LABEL: Record<CardState, string> = {
-  pending: '准备中',
-  streaming: '翻译中…',
-  done: '完成',
-  stopped: '已停止',
-  failed: '失败',
-  cached: '缓存',
-};
-
-function cardLabel(card: Card): string {
-  if (card.kind === 'chat' && card.state === 'streaming') return '生成中…';
-  return CARD_LABEL[card.state];
+/** 这张卡片属于哪块面板：重试与导出要知道画在哪。 */
+export function pageIdOfCard(requestId: string): string | undefined {
+  return cardsByRequest.get(requestId)?.pageId;
 }
 
-function cardHTML(card: Card): string {
-  const body =
-    card.state === 'failed'
-      ? `<div class="card-fail">${esc(card.error || 'agent 没有返回结果')}</div>`
-      : card.state === 'pending'
-        ? `<div class="card-idle"><span class="spin"></span>${card.kind === 'chat' ? '准备中' : '准备中 · 正在把文件交给 agent'}</div>`
-        : `<div class="card-text">${esc(card.text)}${card.state === 'streaming' ? '<span class="caret"></span>' : ''}</div>`;
+/** 一轮的秒数；还没结束就是空串。 */
+function elapsed(card: Card): string {
+  if (!card.endedAt) return '';
+  const seconds = Math.max(0, Math.round((card.endedAt - card.startedAt) / 1000));
+  return seconds ? ` · ${seconds} 秒` : '';
+}
+
+/** 卡片头右侧那一行的读数：进行中才上色，终态是安静的字。 */
+function stateReading(card: Card): { text: string; tone: 'go' | 'err' | 'dim' } {
+  if (card.state === 'pending') return { text: card.kind === 'chat' ? '准备中' : '准备中 · 正在把文件交给 agent', tone: 'go' };
+  if (card.state === 'streaming') return { text: card.kind === 'chat' ? '生成中…' : '译文中…', tone: 'go' };
+  if (card.state === 'failed') return { text: '失败', tone: 'err' };
+  if (card.state === 'stopped') return { text: '已停止', tone: 'dim' };
+  if (card.state === 'cached') return { text: '缓存 · 文件未改动', tone: 'dim' };
+  const count = paragraphList(card.text).length;
+  return { text: `${count ? `${count} 段` : '完成'}${elapsed(card)}`, tone: 'dim' };
+}
+
+const fileChip = (path: string, title: string): string =>
+  `<span class="fchip" title="${esc(path || title)}">${I.sheet}<span>${esc(baseName(path) || title)}</span></span>`;
+
+/** 卡片正文：翻译只显示译文，对话原样；失败写原因，流式挂光标。 */
+function cardBody(card: Card): string {
+  if (card.state === 'failed') {
+    return (
+      `<div class="card-fail">${esc(card.error || 'agent 没有返回结果')}` +
+      `<span class="why">这一轮没有拿到结果；文件没有被改动，可以重试。</span></div>`
+    );
+  }
+  if (card.state === 'pending') {
+    return `<div class="card-idle"><span class="spin"></span>${esc(stateReading(card).text)}</div>`;
+  }
+  const html = mdToHtml(card.text);
+  const caret = card.state === 'streaming' ? '<span class="caret"></span>' : '';
   const note =
     card.state === 'stopped'
-      ? '<div class="card-note">已停止 · 保留已出的部分</div>'
+      ? `<div class="card-note">已停止 · 保留了已译出的部分</div>`
       : card.truncated
-        ? '<div class="card-note">结果被截断（达到模型的单轮上限）</div>'
+        ? `<div class="card-note">结果被截断（达到模型的单轮上限）</div>`
         : card.tool && card.state === 'streaming'
           ? `<div class="card-note">${esc(card.tool)}</div>`
           : '';
-  const copy = card.state === 'done' || card.state === 'cached' || card.state === 'stopped';
-  return `<article class="trcard" data-card="${esc(card.requestId)}">
-      <div class="trhead"><span class="spark">${I.spark}</span><span class="trtitle">${esc(card.title)}</span>` +
-    `<span class="trsub">${esc(card.sub)}</span><span class="trstate ${card.state}">${cardLabel(card)}</span></div>` +
-    `<div class="trbody">${body}${note}</div>` +
-    (copy && card.kind === 'translate'
-      ? `<div class="tracts"><button class="primary" data-cardopen="${esc(card.requestId)}">在面板中打开</button>` +
-        `<button data-cardcopy="${esc(card.requestId)}">复制译文</button></div>`
-      : copy
-        ? `<div class="tracts"><button data-cardcopy="${esc(card.requestId)}">复制</button></div>`
-        : '') +
-    '</article>';
+  return `<div class="md">${html}${caret}</div>${note}`;
 }
 
-/** 重画一块 Agent 面板的对话区。流式更新每来一批就调一次。 */
+/** 动作条：随状态变——运行中什么都不给（停止在输入框），失败只给重试。 */
+function cardActions(card: Card): string {
+  if (card.state === 'failed') {
+    return (
+      `<div class="card-acts"><button data-cardretry="${esc(card.requestId)}" class="pri">` +
+      `${I.rotate}重试</button><span class="hint">失败不影响磁盘上的文件</span></div>`
+    );
+  }
+  if (card.state === 'stopped') {
+    return (
+      `<div class="card-acts"><button data-cardcopy="${esc(card.requestId)}">${I.copy}复制已出的部分</button>` +
+      `<button data-cardretry="${esc(card.requestId)}" class="quiet">${I.rotate}重新翻译</button></div>`
+    );
+  }
+  if (card.state !== 'done' && card.state !== 'cached') return '';
+  if (card.kind === 'chat') {
+    return `<div class="card-acts"><button data-cardcopy="${esc(card.requestId)}">${I.copy}复制</button></div>`;
+  }
+  return (
+    `<div class="card-acts">` +
+    `<button class="pri" data-cardopen="${esc(card.requestId)}">${I.sheet}在面板中打开</button>` +
+    `<button data-cardcopy="${esc(card.requestId)}">${I.copy}复制</button>` +
+    `<button data-cardexport="${esc(card.requestId)}">${I.down}导出…</button>` +
+    `<button class="quiet gap" data-cardretry="${esc(card.requestId)}">${I.rotate}重新翻译</button>` +
+    `</div>`
+  );
+}
+
+function cardHTML(card: Card): string {
+  const reading = stateReading(card);
+  const head =
+    `<div class="card-head">` +
+    (card.sourcePath ? fileChip(card.sourcePath, card.title) : `<span class="card-title">${esc(card.title)}</span>`) +
+    (card.sub ? `<span class="card-sub">${esc(card.sub)}</span>` : '') +
+    `<span class="card-state ${reading.tone}">${reading.tone === 'go' ? '<span class="spin"></span>' : ''}${esc(reading.text)}</span>` +
+    `<button class="card-menu" aria-label="卡片菜单">${I.more}</button>` +
+    `</div>`;
+  return (
+    `<article class="trcard" data-card="${esc(card.requestId)}" data-state="${card.state}">` +
+    head +
+    `<div class="card-body">${cardBody(card)}</div>` +
+    cardActions(card) +
+    `</article>`
+  );
+}
+
+/** 重画一块 Agent 面板的对话区；贴底才跟着滚，往上翻不动。 */
 export function paintChat(pageId: string): void {
   const box = document.querySelector<HTMLElement>(`.chat[data-chat="${pageId}"]`);
   if (!box) return;
@@ -251,31 +340,84 @@ export function paintChat(pageId: string): void {
     conv.lines
       .map((line) => `<div class="chatline ${line.role}">${esc(line.text)}</div>`)
       .join('') + conv.cards.map(cardHTML).join('');
-  box.innerHTML = html || `<div class="chatempty">说点什么，或把文件拖进来。</div>`;
-  box.scrollTop = box.scrollHeight;
+  // 空态由 agentPaneHTML 铺在 chat 里：没有内容时一个字都别动，清掉就成了白板。
+  if (!html) return;
+  const stick = pinned.get(pageId) ?? true;
+  box.innerHTML = html;
+  if (stick) box.scrollTop = box.scrollHeight;
+  else box.scrollTop = Math.min(box.scrollTop, box.scrollHeight - box.clientHeight);
+}
+
+/** 流式只换这一张卡片的正文与读数，不重画整块对话。 */
+export function patchCard(requestId: string): void {
+  const entry = cardsByRequest.get(requestId);
+  if (!entry) return;
+  const node = document.querySelector<HTMLElement>(`.trcard[data-card="${requestId}"]`);
+  if (!node) return;
+  const fresh = document.createElement('div');
+  fresh.innerHTML = cardHTML(entry.card);
+  node.replaceWith(fresh.firstElementChild as HTMLElement);
+  const box = document.querySelector<HTMLElement>(`.chat[data-chat="${entry.pageId}"]`);
+  if (box && (pinned.get(entry.pageId) ?? true)) box.scrollTop = box.scrollHeight;
+}
+
+/** 对话区的滚动位置变化时记一笔：贴底才继续跟随。 */
+export function trackPinned(pageId: string): void {
+  const box = document.querySelector<HTMLElement>(`.chat[data-chat="${pageId}"]`);
+  if (!box) return;
+  pinned.set(pageId, box.scrollHeight - box.scrollTop - box.clientHeight < 24);
 }
 
 /** 会话配置项（模型 / 推理强度…）的胶囊按钮：点开是 agent 给的那份可选值。 */
 function configChips(): string {
-  return runtime.config
-    .filter((option) => option.kind === 'boolean' || option.options.length > 0)
+  const options = runtime.config.filter((option) => option.kind === 'boolean' || option.options.length > 0);
+  if (!options.length) return '';
+  return options
     .map(
       (option) =>
         `<button class="cfchip" data-config="${esc(option.id)}" aria-haspopup="menu" title="${esc(option.name)}">` +
-        `<span>${esc(configCurrentLabel(option))}</span>${I.chevD}</button>`,
+        `<span class="cat">${esc(configCategory(option))}</span><span>${esc(configCurrentLabel(option))}</span>${I.chevD}</button>`,
     )
     .join('');
 }
 
-/**
- * Agent 面板：一条工具区（agent 选择器 + 可用标记 + 面板菜单）、对话区、输入框。
- * 选择器就是换 agent 的入口——这个面板用哪个 agent，在这里定。
- */
-export function agentPaneHTML(
-  pageId: string,
-  label: string,
-  state: 'live' | 'connecting' | 'idle',
-): string {
+export type PaneStatus = 'live' | 'connecting' | 'idle';
+
+function statusHTML(state: PaneStatus): string {
+  if (state === 'live') return `<span class="agent-status live">可用</span>`;
+  if (state === 'connecting') return `<span class="agent-status"><span class="spin"></span>连接中…</span>`;
+  return `<span class="agent-status off">未连接</span>`;
+}
+
+/** 空态：三件能做的事 + 一行拖放说明，不是一句「说点什么」。 */
+function emptyHTML(configured: boolean): string {
+  if (!configured) {
+    return (
+      `<div class="agent-setup">` +
+      `<b>还没选 agent</b>` +
+      `<p>Bay 不含模型、不存 API key——翻译和对话都由你选的 agent 完成。</p>` +
+      `<button data-agentmenu="1" class="setup-btn">选择 agent</button>` +
+      `<p class="fine">翻译入口不会消失，点了也会到这里。</p>` +
+      `</div>`
+    );
+  }
+  return (
+    `<div class="agent-empty">` +
+    `<div class="eh">${I.spark}<b>让 agent 处理这些文件</b></div>` +
+    `<p>Bay 不读文件内容：它只把绝对路径交给 agent，模型在你选的 agent 那边。</p>` +
+    `<button class="estart" data-estart="translate">${I.translate}<span><b>翻译选中的文件</b>` +
+    `<small>按当前目标语言出译文</small></span></button>` +
+    `<button class="estart" data-estart="write">${I.pencil}<span><b>写一句指令</b>` +
+    `<small>拖进来的文件会成为引用，路径随指令一起发出</small></span></button>` +
+    `<button class="estart" data-estart="command">${I.slashIcon}<span><b>看可用命令</b>` +
+    `<small>输入 / 打开命令表</small></span></button>` +
+    `<p class="fine">拖到对话区＝发起翻译 · 拖到输入框＝引用</p>` +
+    `</div>`
+  );
+}
+
+/** 输入框：一整块卡片，一行起，随内容长；发送键三态（可发 / 停止 / 灰）。 */
+function composerHTML(pageId: string, state: PaneStatus, running: boolean): string {
   const composer = composerOf(pageId);
   const refs = composer.refs
     .map(
@@ -284,35 +426,63 @@ export function agentPaneHTML(
         `<button data-refdrop="${esc(path)}" title="移除引用">×</button></span>`,
     )
     .join('');
+  const chips = configChips();
+  const configured = state !== 'idle';
+  const canSend = configured && !running && (composer.draft.trim().length > 0 || composer.refs.length > 0);
+  const send = running
+    ? `<button class="send stop" data-send="${esc(pageId)}" aria-label="停止" title="停止这一轮 Esc">${I.stop}</button>`
+    : `<button class="send" data-send="${esc(pageId)}" aria-label="发送" title="发送 ⏎"${canSend ? '' : ' disabled'}>${I.send}</button>`;
+  const hint = running
+    ? '生成中可以继续写，发送会排队'
+    : !configured
+      ? '先选 agent 才能发送'
+      : '⏎ 发送 · ⇧⏎ 换行 · / 命令';
+  return (
+    `<div class="composer" data-drop data-drop-ref="1">` +
+    (refs ? `<div class="refs">${refs}</div>` : '') +
+    `<textarea class="box" data-composer="${esc(pageId)}" rows="1" placeholder="写指令，拖文件进来当引用…" autocomplete="off" spellcheck="false">${esc(composer.draft)}</textarea>` +
+    `<div class="cfoot">${chips ? `<span class="cfchips">${chips}</span>` : ''}${send}</div>` +
+    `<div class="hintline">${hint}</div>` +
+    `</div>`
+  );
+}
+
+/**
+ * Agent 面板：一条工具区（agent 选择器 + 状态 + 面板菜单）、对话区、输入框。
+ * 状态只有三种：连上 / 连不上 / 没配；会话配置项由 agent 报上来才出现。
+ */
+export function agentPaneHTML(pageId: string, label: string, state: PaneStatus, running: boolean): string {
+  const configured = state !== 'idle';
+  const empty = conversationOf(pageId).lines.length === 0 && conversationOf(pageId).cards.length === 0;
   return `<section class="pane agent" data-pane="${pageId}">
       <div class="pathbar">
         <span class="agent-head">${I.spark}<button class="agent-pick" data-agentmenu="1" aria-haspopup="menu" title="选择 agent"><span>${esc(label)}</span>${I.chevD}</button></span>
-        ${state === 'live' ? '<span class="agent-status live">可用</span>' : state === 'connecting' ? '<span class="agent-status">连接中…</span>' : ''}
+        ${statusHTML(state)}
         <button class="pb-btn" data-pact="more" title="面板菜单">${I.more}</button>
       </div>
-      <div class="chat" data-chat="${pageId}"></div>
-      <div class="agent-drop" data-agentdrop="${pageId}" hidden>
-        <div class="dropzone" data-drop data-drop-agent="translate"><b>翻译</b><small>交给固定入口，按当前目标语言出译文</small></div>
-        <div class="dropzone off"><b>OCR</b><small>暂不可用</small></div>
-      </div>
-      <div class="composer" data-drop data-drop-ref="1">
-        ${composer.refs.length ? `<div class="refs">${refs}</div>` : ''}
-        <textarea class="box" data-composer="${pageId}" rows="2" placeholder="说说要对这些文件做什么…" autocomplete="off" spellcheck="false">${esc(composer.draft)}</textarea>
-        <div class="cfoot">
-          ${configChips()}
-          <button class="send" data-send="${pageId}" aria-label="发送" title="发送 ⏎">${I.send}</button>
+      <div class="chatwrap">
+        <div class="chat" data-chat="${pageId}" aria-live="polite" role="log">${empty ? emptyHTML(configured) : ''}</div>
+        <div class="agent-drop" data-agentdrop="${pageId}" hidden>
+          <div class="dropzone" data-drop data-drop-agent="translate"><b>翻译这批文件</b><small>按当前目标语言出译文</small></div>
+          <div class="dropzone alt"><b>放进输入框当引用</b><small>不发起请求，松手后接着写指令</small></div>
         </div>
       </div>
+      ${composerHTML(pageId, state, running)}
     </section>`;
 }
 
-/** 结果面板：agent 产出的一个结果（译文，以及后续的对照）。 */
-export function resultPaneHTML(pageId: string, title: string): string {
+/** 结果面板：身份在头部（文件 chip + 三个动作），视图与读数在吸顶条（result.ts 画）。 */
+export function resultPaneHTML(pageId: string, title: string, path: string): string {
   return `<section class="pane result" data-pane="${pageId}">
-      <div class="pathbar">
-        <span class="agent-head">${I.sheet}<span class="agent-name">${esc(title || '结果')}</span></span>
-        <button class="pb-btn" data-pact="more" title="面板菜单">${I.more}</button>
+      <div class="pathbar result-head">
+        <span class="fchip" title="${esc(path)}">${I.sheet}<span>${esc(title || '结果')}</span></span>
+        <span class="result-actions">
+          <button class="pb-btn wide" data-resultact="export" title="导出译文（⌘S）">${I.down}导出…</button>
+          <button class="pb-btn" data-resultact="copy" title="复制全文">${I.copy}</button>
+          <button class="pb-btn" data-resultact="reveal" title="在 Finder 中显示源文件">${I.folder}</button>
+          <button class="pb-btn" data-pact="more" title="面板菜单">${I.more}</button>
+        </span>
       </div>
-      <div class="result-body" data-result="${pageId}" tabindex="0"></div>
+      <div class="result-body" data-result="${pageId}"></div>
     </section>`;
 }

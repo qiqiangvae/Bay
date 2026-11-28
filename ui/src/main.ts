@@ -109,11 +109,19 @@ import {
   beginCard,
   clearComposer,
   composerOf,
+  conversationOf,
+  conversationTitleOf,
   dropRef,
+  forgetConversation,
   forgetConversationsExcept,
+  pageIdOfCard,
   paintChat,
+  patchCard,
   setAgentRuntime,
   setDraft,
+  setRunningRequestId,
+  trackPinned,
+  type Card,
 } from './agent';
 import { AGENT_PRESETS, presetByCommand, presetCommand } from './agentpresets';
 import {
@@ -123,15 +131,19 @@ import {
   buildPrompt,
   canTranslate,
   canTranslateExt,
-  parseSegments,
+  cacheKey,
+  compareMarkdown,
+  exportName,
+  splitBlocks,
   type TranslateLang,
 } from './translate';
 import {
   forgetResultsExcept,
   paintResult,
   resultDocOf,
-  selectPara,
-  selectedParaOf,
+  resultViewOf,
+  setResultDefaults,
+  setSyncEnabled,
   setResultDoc,
   setResultView,
 } from './result';
@@ -1345,11 +1357,50 @@ function pumpAgentQueue(): void {
   const next = agentQueue.shift();
   if (!next) return;
   agentTurn = next.requestId;
+  setRunningRequestId(agentTurn);
+  renderPanes();
   void ipc.agentPrompt(next.requestId, next.text).catch((error: unknown) => {
-    if (agentTurn === next.requestId) agentTurn = null;
+    endTurn(next.requestId);
     failRound(next.requestId, String(error));
     pumpAgentQueue();
   });
+}
+
+/** 一轮结束：清掉「在跑」标记，下一条才能发。 */
+function endTurn(requestId: string): void {
+  if (agentTurn === requestId) agentTurn = null;
+  setRunningRequestId(agentTurn);
+}
+
+/** 停止当前这一轮：已出的内容保留，卡片由 done(cancelled) 收尾。 */
+async function stopTurn(): Promise<void> {
+  const requestId = agentTurn;
+  if (!requestId) return;
+  try {
+    await ipc.agentCancel(requestId);
+  } catch (error) {
+    toast(String(error));
+  }
+}
+
+/** 重试一张卡片：把同一句 prompt 再喂一次，卡片回到「准备中」。 */
+function retryCard(requestId: string): void {
+  const card = cardOf(requestId);
+  const pageId = pageIdOfCard(requestId);
+  if (!card || !pageId || !card.prompt) return;
+  if (card.kind === 'translate' && store.cacheEnabled) translateCache.delete(cacheKeyOfRequest.get(requestId) ?? '');
+  card.raw = '';
+  card.text = '';
+  card.error = '';
+  card.tool = '';
+  card.stopReason = '';
+  card.truncated = false;
+  card.state = 'pending';
+  card.startedAt = Date.now();
+  card.endedAt = 0;
+  agentQueue.push({ requestId, text: card.prompt });
+  paintChat(pageId);
+  pumpAgentQueue();
 }
 
 /** 改一项会话配置（模型 / 推理强度）：真正的枚举与默认值都在 agent 那边。 */
@@ -1446,23 +1497,61 @@ async function sendChat(pageId: string): Promise<void> {
     toast('先在设置 → Agent 里选一个 agent');
     return;
   }
+  // 斜杠命令：只有这几条，别猜。
+  const command = /^\/(\w+)\s*([\s\S]*)$/.exec(text);
+  if (command) {
+    const [, name] = command;
+    if (name === 'clear') {
+      clearConversation(pageId);
+      return;
+    }
+    if (name === 'lang') {
+      toast(`目标语言：${LANG_LABEL[store.translateLang]}（设置里改）`);
+      return;
+    }
+    if (name === 'translate') {
+      const refs = [...composer.refs];
+      if (!refs.length) {
+        toast('先拖一个文件进来，或选中文件后用右键「翻译」');
+        return;
+      }
+      clearComposer(pageId);
+      await translatePaths(refs, pageId);
+      return;
+    }
+    toast(`没有这个命令：/${name}`);
+    return;
+  }
   if (!(await ensureAgent())) return;
   const refs = [...composer.refs];
   clearComposer(pageId);
   const prompt = refs.length
     ? `引用的文件（只给绝对路径，需要时自己读）：\n${refs.join('\n')}\n\n${text}`
     : text;
-  addUserLine(pageId, refs.length ? `${text}\n（引用 ${refs.map((path) => baseName(path)).join('、')}）` : text);
+  const label = refs.length ? `${text}\n（引用 ${refs.map((path) => baseName(path)).join('、')}）` : text;
+  addUserLine(pageId, label);
   const requestId = `ch_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
-  beginCard(pageId, requestId, '回答', '', 'chat');
+  beginCard(pageId, requestId, '回答', '', 'chat', '', prompt);
   agentQueue.push({ requestId, text: prompt });
   paintChat(pageId);
-  renderPanes();
+  // 标签写身份：第一条指令决定这块面板叫什么。
+  const page = pageOf(pageId);
+  if (page) page.title = conversationTitleOf(pageId);
+  renderAll();
   pumpAgentQueue();
 }
 
+/** 清空一块面板的对话：标签回到「新会话」。 */
+function clearConversation(pageId: string): void {
+  forgetConversation(pageId);
+  conversationOf(pageId);
+  const page = pageOf(pageId);
+  if (page) page.title = '';
+  renderAll();
+}
+
 /** 一次翻译的输入：只要名字与绝对路径，来源是选中项还是拖进来的文件都一样。 */
-type TranslateItem = { name: string; path: string };
+type TranslateItem = { name: string; path: string; size?: number; mtimeMs?: number };
 
 /** 选中项里能翻的那些；搜索态的行身份是路径，一律不给。 */
 function translateTargets(page: Page): Entry[] {
@@ -1480,7 +1569,26 @@ async function translateSelection(lang?: TranslateLang): Promise<void> {
   if (!page || page.kind !== 'dir') return;
   const targets = translateTargets(page);
   if (!targets.length) return;
-  await translateItems(targets.map((entry) => ({ name: entry.name, path: entry.path })), lang);
+  await translateItems(
+    targets.map((entry) => ({ name: entry.name, path: entry.path, size: entry.size, mtimeMs: entry.mtimeMs })),
+    lang,
+  );
+}
+
+/** 空态里的「翻译选中的文件」：用任意一块目录面板里的选中项，不要求它当前是焦点。 */
+async function translateFromAnySelection(): Promise<void> {
+  for (const page of w().pages) {
+    if (page.kind !== 'dir') continue;
+    const view = viewOf(page.id);
+    if (view.search) continue;
+    const targets = view.entries.filter((entry) => view.sel.has(entry.name) && canTranslate(entry));
+    if (!targets.length) continue;
+    await translateItems(
+      targets.map((entry) => ({ name: entry.name, path: entry.path, size: entry.size, mtimeMs: entry.mtimeMs })),
+    );
+    return;
+  }
+  toast('先在目录里选中要翻译的文件');
 }
 
 /** 拖进来的文件：路径来自 Finder 或页内拖动，按扩展名白名单过一遍再翻。 */
@@ -1520,13 +1628,110 @@ async function translateItems(items: TranslateItem[], lang?: TranslateLang, agen
   const target = lang ?? store.translateLang;
   const label = batchLabel(items.length);
   addUserLine(agentPage.id, `${label} → ${items.map((item) => item.name).join('、')}`);
+  if (agentPage.title === undefined || agentPage.title === '') agentPage.title = conversationTitleOf(agentPage.id);
   for (const item of items) {
     const requestId = `tr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
-    beginCard(agentPage.id, requestId, `翻译 · ${item.name}`, LANG_LABEL[target], 'translate', item.path);
-    agentQueue.push({ requestId, text: buildPrompt(item.path, target) });
+    const prompt = buildPrompt(item.path, target);
+    const key = cacheKeyFor(item, target);
+    const hit = key && store.cacheEnabled ? translateCache.get(key) : undefined;
+    const card = beginCard(agentPage.id, requestId, `翻译 · ${item.name}`, LANG_LABEL[target], 'translate', item.path, prompt);
+    if (hit) {
+      // 命中就别再花钱：直接摆出上次的结果，标「缓存」。
+      card.raw = hit.raw;
+      card.text = hit.text;
+      card.state = 'cached';
+      card.startedAt = Date.now();
+      card.endedAt = Date.now();
+      continue;
+    }
+    if (key) cacheKeyOfRequest.set(requestId, key);
+    agentQueue.push({ requestId, text: prompt });
   }
   paintChat(agentPage.id);
+  renderAll();
   pumpAgentQueue();
+}
+
+/** 缓存键：路径 + 大小 + 修改时间 + 语言 + agent；拖进来的路径没有 size/mtime 就不缓存。 */
+const translateCache = new Map<string, { raw: string; text: string }>();
+const cacheKeyOfRequest = new Map<string, string>();
+
+function cacheKeyFor(item: TranslateItem, lang: TranslateLang): string | null {
+  if (item.size === undefined || item.mtimeMs === undefined) return null;
+  return cacheKey(item.path, item.size, item.mtimeMs, lang, agentRuntime().name || store.agentCommand);
+}
+
+/** 一轮翻译落地后记住它：同一个文件同一语言再翻就是秒出。 */
+function rememberTranslation(requestId: string): void {
+  const key = cacheKeyOfRequest.get(requestId);
+  const card = cardOf(requestId);
+  if (!key || !card || card.kind !== 'translate') return;
+  translateCache.set(key, { raw: card.raw, text: card.text });
+}
+
+/** 结果面板的默认视图与同步滚动：设置改了立刻生效，不用重启。 */
+function syncResultDefaults(): void {
+  setResultDefaults(store.resultView, store.compareSyncScroll);
+}
+
+/** 语言标签 → 语言码；对不上就按设置里的目标语言算文件名。 */
+function langOfLabel(label: string): TranslateLang {
+  const found = (Object.keys(LANG_LABEL) as TranslateLang[]).find((lang) => LANG_LABEL[lang] === label);
+  return found ?? store.translateLang;
+}
+
+/** 目标目录里已经有的名字：从显示着这个目录的面板里取；取不到就空着，靠 Rust 那边拒绝覆盖。 */
+function exportNamesIn(dir: string): Set<string> {
+  for (const page of w().pages) {
+    if (page.kind === 'dir' && samePath(page.path, dir)) return new Set(viewOf(page.id).entries.map((entry) => entry.name));
+  }
+  return new Set();
+}
+
+/** 把正文写到源文件旁边；同名就顺延一个名字，不覆盖 —— 写完可 ⌘Z 撤销。 */
+async function exportBody(sourcePath: string, body: string, label: string): Promise<void> {
+  if (!sourcePath) {
+    toast('这条结果没有源文件，导出不了');
+    return;
+  }
+  const dir = parentOf(sourcePath);
+  const name = uniqueName(exportNamesIn(dir), exportName(baseName(sourcePath), langOfLabel(label)));
+  const path = joinPath(dir, name);
+  try {
+    await ipc.writeText(path, body);
+  } catch (error) {
+    toast(toFsError(error).message);
+    return;
+  }
+  undoStack = pushUndo(undoStack, { label: '已撤销导出', inverse: { kind: 'trash', paths: [path] } });
+  toast(`已导出 ${name}`, { label: '撤销', run: undoLast });
+  reloadByPath(dir);
+}
+
+async function exportCard(card: Card): Promise<void> {
+  await exportBody(card.sourcePath, card.text, card.sub);
+}
+
+/** 结果面板的「导出…」：按设置里的导出默认决定导出译文还是对照。 */
+async function exportResult(pageId: string): Promise<void> {
+  const doc = resultDocOf(pageId);
+  if (!doc) return;
+  const compare = store.exportView === 'cmp' && Boolean(doc.source);
+  const body = compare ? compareMarkdown(doc.source, doc.target, doc.langLabel) : doc.target;
+  await exportBody(doc.sourcePath, body, doc.langLabel);
+}
+
+function copyResultAll(pageId: string): void {
+  const doc = resultDocOf(pageId);
+  if (!doc) return;
+  const text = resultViewOf(pageId) === 'src' ? doc.source : doc.target;
+  toast(copyText(text) ? '已复制全文' : '复制失败');
+}
+
+function revealResult(pageId: string): void {
+  const doc = resultDocOf(pageId);
+  if (!doc?.sourcePath) return;
+  void ipc.reveal(doc.sourcePath).catch((error) => toast(toFsError(error).message));
 }
 
 /** 把卡片的结果钉成一块面板：一次一块，再钉就复用。 */
@@ -1534,11 +1739,14 @@ function openResultFromCard(requestId: string): void {
   const card = cardOf(requestId);
   if (!card) return;
   const page = openResultPage(w(), store.compareOpenPlace);
+  // 标签上写的是这份结果属于哪个文件，不是「结果」。
+  page.title = baseName(card.sourcePath) || card.title;
+  // <src>/<dst> 只用来切两块文本：原文拿不到就只给译文，对照不成立。
+  const blocks = splitBlocks(card.raw);
   setResultDoc(page.id, {
-    title: card.title,
-    text: card.text,
-    // 段对来自 agent 正文里的 <src>/<dst> 约定；它没守格式时只有整篇译文。
-    paragraphs: parseSegments(card.raw),
+    title: page.title,
+    target: card.text || blocks.target,
+    source: blocks.source,
     langLabel: card.sub,
     sourcePath: card.sourcePath,
   });
@@ -1548,9 +1756,16 @@ function openResultFromCard(requestId: string): void {
 /** agent 的流式更新落到卡片上；一轮结束就喂下一条。 */
 function onAgentUpdate(payload: AgentUpdate): void {
   const pageId = applyUpdate(payload);
-  if (pageId) paintChat(pageId);
+  if (payload.kind === 'chunk' || payload.kind === 'tool') {
+    // 流式只换这一张卡片：整块重画会把往上翻的位置和选中的字一起弄丢。
+    patchCard(payload.requestId);
+  } else if (pageId) {
+    paintChat(pageId);
+  }
   if (payload.kind === 'done' || payload.kind === 'error') {
-    if (agentTurn === payload.requestId) agentTurn = null;
+    endTurn(payload.requestId);
+    if (payload.kind === 'done' && payload.stopReason !== 'cancelled') rememberTranslation(payload.requestId);
+    renderPanes();
     pumpAgentQueue();
   }
 }
@@ -2949,33 +3164,6 @@ function wireFileDrop(): void {
   window.addEventListener('drop', (event) => event.preventDefault());
 }
 
-/** 结果面板：↑↓ 逐段、Esc 从对照退回译文。只对当前焦点那块面板生效。 */
-function wireResultKeys(): void {
-  document.addEventListener('keydown', (event) => {
-    const box = (event.target as HTMLElement | null)?.closest<HTMLElement>('.result-body[data-result]');
-    if (!box) return;
-    const pageId = box.dataset.result ?? '';
-    const doc = resultDocOf(pageId);
-    if (!doc) return;
-    if (event.key === 'Escape') {
-      setResultView(pageId, 'translate');
-      paintResult(pageId);
-      return;
-    }
-    if (!doc.paragraphs) return;
-    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
-    event.preventDefault();
-    const total = doc.paragraphs.length;
-    const current = selectedParaOf(pageId);
-    const next = event.key === 'ArrowDown'
-      ? Math.min(current < 0 ? 0 : current + 1, total - 1)
-      : Math.max(current < 0 ? total - 1 : current - 1, 0);
-    selectPara(pageId, next);
-    paintResult(pageId);
-    box.querySelector<HTMLElement>(`[data-para="${next}"]`)?.scrollIntoView({ block: 'nearest' });
-  });
-}
-
 function wireUiEvents(): void {
   wireDrag();
   wireGripDrag();
@@ -3027,11 +3215,6 @@ function wireUiEvents(): void {
       return;
     }
 
-    const sendBtn = target.closest<HTMLElement>('[data-send]');
-    if (sendBtn) {
-      void sendChat(sendBtn.dataset.send ?? '');
-      return;
-    }
 
     const quickLang = target.closest<HTMLElement>('[data-quicklang]');
     if (quickLang) {
@@ -3054,7 +3237,10 @@ function wireUiEvents(): void {
 
     const settingBtn = target.closest<HTMLElement>('.setbody [data-set]');
     if (settingBtn) {
-      if (applySetting(settingBtn.dataset.set ?? '', settingBtn.dataset.value ?? '')) renderAll();
+      if (applySetting(settingBtn.dataset.set ?? '', settingBtn.dataset.value ?? '')) {
+        syncResultDefaults();
+        renderAll();
+      }
       return;
     }
     if (target.closest('[data-ignore-reset]')) {
@@ -3135,34 +3321,67 @@ function wireUiEvents(): void {
       if (card) toast(copyText(card.text) ? '已复制译文' : '复制失败');
       return;
     }
+    const cardExport = target.closest<HTMLElement>('[data-cardexport]');
+    if (cardExport) {
+      const card = cardOf(cardExport.dataset.cardexport ?? '');
+      if (card) void exportCard(card);
+      return;
+    }
+    const cardRetry = target.closest<HTMLElement>('[data-cardretry]');
+    if (cardRetry) {
+      retryCard(cardRetry.dataset.cardretry ?? '');
+      return;
+    }
+    const cardStop = target.closest<HTMLElement>('[data-cardstop]');
+    if (cardStop) {
+      void stopTurn();
+      return;
+    }
+    const send = target.closest<HTMLElement>('[data-send]');
+    if (send) {
+      const pageId = send.dataset.send ?? '';
+      if (agentTurn) void stopTurn();
+      else void sendChat(pageId);
+      return;
+    }
     const viewBtn = target.closest<HTMLElement>('[data-resultview]');
     if (viewBtn) {
       const pane = viewBtn.closest<HTMLElement>('.pane[data-pane]');
       const pageId = pane?.dataset.pane;
-      if (pageId) {
-        setResultView(pageId, viewBtn.dataset.resultview === 'compare' ? 'compare' : 'translate');
+      const view = viewBtn.dataset.resultview;
+      if (pageId && (view === 'src' || view === 'trans' || view === 'cmp')) {
+        setResultView(pageId, view);
         paintResult(pageId);
       }
       return;
     }
-    const paraCopy = target.closest<HTMLElement>('[data-paracopy]');
-    if (paraCopy) {
-      const box = paraCopy.closest<HTMLElement>('.result-body[data-result]');
-      const pageId = box?.dataset.result;
-      const index = Number(paraCopy.closest<HTMLElement>('[data-para]')?.dataset.para ?? '-1');
-      const para = pageId ? resultDocOf(pageId)?.paragraphs?.[index] : null;
-      if (para) toast(copyText(paraCopy.dataset.paracopy === 'o' ? para.o : para.t) ? '已复制' : '复制失败');
+    const syncBtn = target.closest<HTMLElement>('[data-sync]');
+    if (syncBtn) {
+      const pane = syncBtn.closest<HTMLElement>('.pane[data-pane]');
+      const pageId = pane?.dataset.pane;
+      store.compareSyncScroll = !store.compareSyncScroll;
+      setSyncEnabled(store.compareSyncScroll);
+      scheduleSave();
+      if (pageId) paintResult(pageId);
       return;
     }
-    const para = target.closest<HTMLElement>('[data-para]');
-    if (para) {
-      const box = para.closest<HTMLElement>('.result-body[data-result]');
-      const pageId = box?.dataset.result;
-      if (pageId) {
-        const index = Number(para.dataset.para ?? '-1');
-        selectPara(pageId, selectedParaOf(pageId) === index ? -1 : index);
-        paintResult(pageId);
-      }
+    const blockCopy = target.closest<HTMLElement>('[data-blockcopy]');
+    if (blockCopy) {
+      const pane = blockCopy.closest<HTMLElement>('.pane[data-pane]');
+      const pageId = pane?.dataset.pane ?? '';
+      const doc = resultDocOf(pageId);
+      const text = blockCopy.dataset.blockcopy === 'src' ? doc?.source : doc?.target;
+      if (text !== undefined) toast(copyText(text) ? '已复制' : '复制失败');
+      return;
+    }
+    const resultAct = target.closest<HTMLElement>('[data-resultact]');
+    if (resultAct) {
+      const pane = resultAct.closest<HTMLElement>('.pane[data-pane]');
+      const pageId = pane?.dataset.pane ?? '';
+      const act = resultAct.dataset.resultact;
+      if (act === 'copy') copyResultAll(pageId);
+      else if (act === 'export') void exportResult(pageId);
+      else if (act === 'reveal') revealResult(pageId);
       return;
     }
 
@@ -3390,14 +3609,36 @@ function wireUiEvents(): void {
     true,
   );
 
-  // 输入框跟着内容长高，最多 220px（再长就自己滚）；草稿存进会话状态，重画面板不会丢。
+  // 输入框跟着内容长高，最多 200px（再长就自己滚）；草稿存进会话状态，重画面板不会丢。
   document.addEventListener('input', (event) => {
     const box = (event.target as HTMLElement).closest?.<HTMLTextAreaElement>('[data-composer]');
     if (!box) return;
     const pageId = box.dataset.composer ?? '';
     setDraft(pageId, box.value);
     box.style.height = 'auto';
-    box.style.height = `${Math.min(box.scrollHeight, 220)}px`;
+    box.style.height = `${Math.min(box.scrollHeight, 200)}px`;
+    // 只改发送键的可用态：整块重画会把光标和输入法打断。
+    const send = document.querySelector<HTMLButtonElement>(`[data-send="${pageId}"]`);
+    if (send && !agentTurn) send.disabled = !(box.value.trim() || composerOf(pageId).refs.length);
+  });
+
+  // 空态里的三件能做的事
+  document.addEventListener('click', (event) => {
+    const start = (event.target as HTMLElement).closest<HTMLElement>('[data-estart]');
+    if (!start) return;
+    const pane = start.closest<HTMLElement>('.pane[data-pane]');
+    const pageId = pane?.dataset.pane ?? '';
+    const what = start.dataset.estart;
+    if (what === 'translate') {
+      void translateFromAnySelection();
+      return;
+    }
+    const box = document.querySelector<HTMLTextAreaElement>(`[data-composer="${pageId}"]`);
+    if (what === 'command' && box) {
+      box.value = '/';
+      box.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    box?.focus();
   });
 
   document.getElementById('goto')?.addEventListener('keydown', (event) => {
@@ -3415,6 +3656,17 @@ function wireUiEvents(): void {
       input.blur();
     }
   });
+
+  // 对话区的滚动位置：贴底才跟着新内容滚，往上翻不动。
+  document.addEventListener(
+    'scroll',
+    (event) => {
+      const box = event.target as HTMLElement | null;
+      const pageId = box?.dataset?.chat;
+      if (pageId) trackPinned(pageId);
+    },
+    true,
+  );
 
   document.addEventListener('keydown', onKeyDown);
 }
@@ -3533,6 +3785,13 @@ function onKeyDown(event: KeyboardEvent): void {
     if (event.key === 'Enter' && !event.shiftKey && !event.metaKey) {
       event.preventDefault();
       void sendChat(composer.dataset.composer ?? '');
+      return;
+    }
+    // Esc：这一轮在跑就停它，否则只把焦点交出去。
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      if (agentTurn) void stopTurn();
+      else composer.blur();
     }
     return;
   }
@@ -3679,6 +3938,7 @@ async function boot(): Promise<void> {
   store.rail = store.railStart;
   applySizes();
   applyTheme();
+  syncResultDefaults();
   applySkin();
   applyAppIcon();
   applyFileIcons();
@@ -3699,7 +3959,6 @@ async function boot(): Promise<void> {
   wireUiEvents();
   wireRailTip();
   wireRailPeek();
-  wireResultKeys();
 
   await events.agentStatus((payload) => {
     setAgentRuntime({

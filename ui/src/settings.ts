@@ -340,13 +340,25 @@ const agentsGroup = (): string =>
   ) +
   groupWithDesc(
     '翻译',
-    '行右键与 Agent 面板的「翻译」落点都用它。关掉＝动作从所有菜单里消失。',
+    '行右键、Agent 面板的落点、输入框里的 <code>/translate</code> 都用它。关掉＝这些动作从所有菜单和面板里消失。',
     row('目标语言', '「翻译」不带参数时用它。', seg('translateLang', store.translateLang, TRANSLATE_LANGS.map((lang): [string, string] => [lang, LANG_LABEL[lang]]))) +
-      row('「翻译为 ▸」的常用语言', '最多三项，点选中的取消。', quickLangChips()) +
-      row('完成后自动打开对照面板', '已有结果面板时复用它。', switchButton('autoOpenCompare', store.autoOpenCompare, '完成后自动打开对照面板')) +
-      row('自动打开的位置', '窄面板照常打开，视图自己落到「译文」。', seg('compareOpenPlace', store.compareOpenPlace, [['group', '当前面板区右侧'], ['ownGroup', '单独一个面板区']])),
+      row('「翻译为 ▸」的常用语言', '最多三项，点选中的取消。', quickLangChips()),
     switchButton('translateEnabled', store.translateEnabled, '翻译'),
     !store.translateEnabled,
+  ) +
+  groupWithDesc(
+    '结果面板',
+    '译文、原文与对照都在这块面板里看。',
+    row('完成后自动打开', '只在固定入口的请求结束时触发；对话里问一句不弹。已经开着就复用那一块，不抢焦点。', switchButton('autoOpenCompare', store.autoOpenCompare, '完成后自动打开')) +
+      row('打开的位置', '当前面板区右侧，或单独一个面板区。', seg('compareOpenPlace', store.compareOpenPlace, [['group', '当前面板区右侧'], ['ownGroup', '单独一个面板区']])) +
+      row('默认视图', '打开时落在哪个视图：原文、译文，还是上下对照。之后这块面板记住你切的那一个。', seg('resultView', store.resultView, [['src', '原文'], ['trans', '译文'], ['cmp', '对照']])) +
+      row('对照同步滚动', '上下两块按相同比例滚动：滚到底一起到底。关掉就各滚各的。', switchButton('compareSyncScroll', store.compareSyncScroll, '对照同步滚动')) +
+      row('导出默认', '「导出…」导出哪一份：只要译文，还是原文与译文对照的 markdown。', seg('exportView', store.exportView, [['trans', '译文'], ['cmp', '对照']])),
+  ) +
+  groupWithDesc(
+    '缓存',
+    '复用上次结果，别再花钱重跑一遍。',
+    row('复用上次结果', '命中就秒出并标「缓存 · 文件未改动」。键是路径 + 大小 + 修改时间 + 语言 + agent，任一变化即失效；只在本次运行内有效，不落盘。', switchButton('cacheEnabled', store.cacheEnabled, '复用上次结果')),
   );
 
 const appsGroup = (): string =>
@@ -566,6 +578,10 @@ function settingValue(key: string): string | number | boolean {
       return store.translateEnabled;
     case 'autoOpenCompare':
       return store.autoOpenCompare;
+    case 'resultView':
+      return store.resultView;
+    case 'exportView':
+      return store.exportView;
     case 'listDensity':
       return store.listDensity;
     case 'listTextSize':
@@ -647,6 +663,12 @@ export function applySetting(key: string, value: string): boolean {
     case 'compareOpenPlace':
       store.compareOpenPlace = value === 'ownGroup' ? 'ownGroup' : 'group';
       break;
+    case 'resultView':
+      store.resultView = value === 'src' || value === 'cmp' ? value : 'trans';
+      break;
+    case 'exportView':
+      store.exportView = value === 'cmp' ? 'cmp' : 'trans';
+      break;
     case 'listDensity':
       if (LIST_DENSITIES.includes(value as ListDensity)) store.listDensity = value as ListDensity;
       applySizes();
@@ -681,6 +703,12 @@ export function toggleSetting(key: string): void {
     scheduleSave();
   } else if (key === 'autoOpenCompare') {
     store.autoOpenCompare = !store.autoOpenCompare;
+    scheduleSave();
+  } else if (key === 'compareSyncScroll') {
+    store.compareSyncScroll = !store.compareSyncScroll;
+    scheduleSave();
+  } else if (key === 'cacheEnabled') {
+    store.cacheEnabled = !store.cacheEnabled;
     scheduleSave();
   }
   paintSettingsControls();

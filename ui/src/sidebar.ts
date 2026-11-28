@@ -19,7 +19,7 @@ function pageIcon(page: Page): string {
 
 /** 固定标签的行名：优先固定名称，其次位置 / 卷的系统显示名，最后才是路径末段。 */
 function pageName(page: Page): string {
-  if (page.kind !== 'dir') return shellPageName(page.kind);
+  if (page.kind !== 'dir') return shellPageName(page);
   if (!page.pinned) return baseName(page.path);
   if (page.pinName) return page.pinName;
   if (page.origin === 'place') {
@@ -56,7 +56,7 @@ function pageItemsHTML(list: Page[]): string {
       // 第二块只在「在面板区里且当前路径 ≠ 固定路径」时出现。
       const drift = page.pinned && !nonDir && open && page.path !== page.pinPath;
       const tip = nonDir
-        ? `${shellPageName(page.kind)}（没有目录）`
+        ? `${shellPageName(page)}（没有目录）`
         : page.pinned
           ? `${name} — ${pretty(page.pinPath, store.home)}${drift ? ` · 当前 ${pretty(page.path, store.home)}` : open ? '' : '（点击打开）'}`
           : pretty(page.path, store.home);
@@ -187,7 +187,7 @@ export function renderStatus(running: RunningOp | null, handing: string | null =
     // 非目录页没有路径、项数与容量，只留身份与工作区信息。
     const right = `<span>${esc(w.name)}</span><span>${paneText}</span>`;
     const icon = page.kind === 'agent' ? I.spark : page.kind === 'result' ? I.sheet : I.gear;
-    el.innerHTML = `<span class="identity">${icon}${esc(shellPageName(page.kind))}</span><span class="right">${right}</span>`;
+    el.innerHTML = `<span class="identity">${icon}${esc(shellPageName(page))}</span><span class="right">${right}</span>`;
     return;
   }
   const view = viewOf(page.id);

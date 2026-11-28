@@ -94,6 +94,11 @@ export type Page = {
   pinName?: string;
   /** 默认固定标签的来源；有来源的标签由开关 / 卷插拔自动增删，用户固定的标签没有。 */
   origin?: PageOrigin;
+  /**
+   * 非目录页在侧栏上的身份：Agent 页是 `Agent: 会话标题`，结果页是 `译文: 文件名`。
+   * 只活在内存里——会话与结果都不落盘，读回来的空壳按 kind 给默认名。
+   */
+  title?: string;
   hist: string[];
   idx: number;
   mode: ViewMode;

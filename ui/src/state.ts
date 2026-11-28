@@ -31,6 +31,7 @@ import type {
 } from './types';
 import { expand, pretty, samePath } from './format';
 import { TRANSLATE_LANGS, type TranslateLang } from './translate';
+import type { ResultView } from './result';
 import { SKINS, THEME_MODES } from './appearance';
 import { displayedIds, ensureInvariants, isDirPage, makeWorkspace, normalizeGroupList, PALETTE, pageById, reconcilePlaceTabs } from './workspace';
 import type { PlaceTab } from './workspace';
@@ -133,6 +134,14 @@ export type Store = {
   autoOpenCompare: boolean;
   /** 自动打开的位置。 */
   compareOpenPlace: CompareOpenPlace;
+  /** 结果面板打开时落在哪个视图：原文 / 译文 / 对照。 */
+  resultView: ResultView;
+  /** 对照里上下两块是否按相同比例同步滚动。 */
+  compareSyncScroll: boolean;
+  /** 命中缓存就直接复用上次结果；关掉＝每次都重新请求。 */
+  cacheEnabled: boolean;
+  /** 导出默认导出哪一份：译文，或原文/译文对照的 markdown。 */
+  exportView: 'trans' | 'cmp';
   /** 默认固定标签的逐项开关，与 state.json 字段同名。 */
   locCloud: boolean;
   locHome: boolean;
@@ -180,6 +189,10 @@ export const store: Store = {
   translateEnabled: true,
   autoOpenCompare: true,
   compareOpenPlace: 'group',
+  resultView: 'trans',
+  compareSyncScroll: true,
+  cacheEnabled: true,
+  exportView: 'trans',
   locCloud: true,
   locHome: true,
   locNetwork: true,
@@ -401,6 +414,10 @@ export function serializeState() {
     translateEnabled: store.translateEnabled,
     autoOpenCompare: store.autoOpenCompare,
     compareOpenPlace: store.compareOpenPlace,
+    resultView: store.resultView,
+    compareSyncScroll: store.compareSyncScroll,
+    cacheEnabled: store.cacheEnabled,
+    exportView: store.exportView,
     locCloud: store.locCloud,
     locHome: store.locHome,
     locNetwork: store.locNetwork,
@@ -601,6 +618,11 @@ export function restoreState(raw: unknown): boolean {
   store.translateEnabled = data.translateEnabled !== false;
   store.autoOpenCompare = data.autoOpenCompare !== false;
   store.compareOpenPlace = data.compareOpenPlace === 'ownGroup' ? 'ownGroup' : 'group';
+  store.resultView = data.resultView === 'src' || data.resultView === 'cmp' ? data.resultView : 'trans';
+  // 默认开：字段缺失按开处理。
+  store.compareSyncScroll = data.compareSyncScroll !== false;
+  store.cacheEnabled = data.cacheEnabled !== false;
+  store.exportView = data.exportView === 'cmp' ? 'cmp' : 'trans';
   // 默认固定标签的开关默认全开：字段缺失按开处理，只有明确写了 false 才算关。
   // 旧版「位置」总开关关掉的，迁移成这套默认标签全关——那时光看总开关，分项本来就没生效。
   const legacyHidden = data.showLocations === false;
