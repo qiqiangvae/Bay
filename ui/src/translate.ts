@@ -113,10 +113,43 @@ export function autoOpen(args: AutoOpenArgs): 'reuse' | 'create' | 'none' {
   return args.hasResultPanel ? 'reuse' : 'create';
 }
 
-/** 发给 agent 的第一条消息：只要路径与目标语言，文件内容由 agent 自己读。 */
+/**
+ * 发给 agent 的第一条消息：只要路径与目标语言，文件内容由 agent 自己读。
+ * ACP 没有结构化结果，所以段对用标签约定在正文里要——这是「对照」唯一不依赖协议的取数方式。
+ */
 export function buildPrompt(path: string, lang: TranslateLang): string {
   const label = LANG_LABEL[lang];
-  return [`把下面这个文件翻译成${label}：${path}`, '只输出译文，按原段落分段，不要解释、不要加标题。'].join('\n');
+  return [
+    `把下面这个文件翻译成${label}：${path}`,
+    '',
+    '按原文段落逐段输出，每段两行：',
+    '<src>这一段的原文</src>',
+    '<dst>这一段的译文</dst>',
+    '段内不要换行；只输出这些标签，不要解释、不要加标题、不要代码围栏。',
+  ].join('\n');
+}
+
+/** 对照用的段落对。 */
+export type Para = { o: string; t: string };
+
+/** 卡片上显示的译文：取 `<dst>` 里的段，流式中还没闭合的最后一段也带上。 */
+export function translatedText(raw: string): string {
+  const parts: string[] = [];
+  for (const match of raw.matchAll(/<dst>([\s\S]*?)(?:<\/dst>|$)/g)) parts.push(match[1].trim());
+  // 没按标签回（模型没守格式）就整篇当译文，对照自然不可用。
+  if (!parts.length) return raw.trim();
+  return parts.filter(Boolean).join('\n\n');
+}
+
+/**
+ * 从正文里取「原文段 ↔ 译文段」。段数对不上就不给对照——错位对齐比没有对照更糟。
+ * 流式中还没闭合的段不算。
+ */
+export function parseSegments(raw: string): Para[] | null {
+  const sources = [...raw.matchAll(/<src>([\s\S]*?)<\/src>/g)].map((m) => m[1].trim());
+  const targets = [...raw.matchAll(/<dst>([\s\S]*?)<\/dst>/g)].map((m) => m[1].trim());
+  if (!sources.length || sources.length !== targets.length) return null;
+  return sources.map((o, i) => ({ o, t: targets[i] }));
 }
 
 /** 批量执行时的标题：`翻译 · 3 个文件`。 */

@@ -10,7 +10,9 @@ import {
   canTranslateExt,
   defaultResultView,
   exportName,
+  parseSegments,
   tierFor,
+  translatedText,
 } from '../src/translate';
 
 function entry(over: Partial<Entry> = {}): Entry {
@@ -121,11 +123,26 @@ describe('完成后要不要自动开面板', () => {
   });
 });
 
-describe('发给 agent 的 prompt', () => {
-  it('只给路径与目标语言，并要求按原段落分段', () => {
+describe('发给 agent 的 prompt 与段对解析', () => {
+  it('只给路径与目标语言，并要求按 <src> / <dst> 逐段回', () => {
     const text = buildPrompt('/Users/ada/报告.pdf', 'zh-Hans');
     expect(text).toContain('/Users/ada/报告.pdf');
     expect(text).toContain('简体中文');
-    expect(text).toContain('按原段落分段');
+    expect(text).toContain('<src>');
+    expect(text).toContain('<dst>');
+  });
+
+  it('取译文段：只留 <dst> 里的内容，流式中没闭合的段也算', () => {
+    expect(translatedText('<src>A</src><dst>甲</dst><src>B</src><dst>乙')).toBe('甲\n\n乙');
+    expect(translatedText('<src>A</src><dst>甲</dst>')).toBe('甲');
+    // 没守格式就整篇当译文，不当成空。
+    expect(translatedText('甲\n\n乙')).toBe('甲\n\n乙');
+  });
+
+  it('段对：段数一致才给对照，错位不给', () => {
+    const raw = '<src>A</src><dst>甲</dst><src>B</src><dst>乙</dst>';
+    expect(parseSegments(raw)).toEqual([{ o: 'A', t: '甲' }, { o: 'B', t: '乙' }]);
+    expect(parseSegments('<src>A</src><dst>甲</dst><src>B</src>')).toBeNull();
+    expect(parseSegments('只有译文')).toBeNull();
   });
 });

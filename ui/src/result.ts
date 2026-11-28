@@ -1,6 +1,6 @@
 import { esc } from './format';
 import { I } from './icons';
-import { defaultResultView, tierFor } from './translate';
+import { defaultResultView, tierFor, type Para } from './translate';
 
 /**
  * 结果面板：agent 产出的一个结果，能钉成一块面板并排看。
@@ -8,7 +8,7 @@ import { defaultResultView, tierFor } from './translate';
  * 并在面板里说清为什么——不假装有对照。
  */
 
-export type Para = { o: string; t: string };
+export type { Para };
 
 export type ResultDoc = {
   /** 面板头与标签上的名字：`译文 · 报告.pdf`。 */
@@ -130,7 +130,7 @@ export function paintResult(pageId: string): void {
   } else {
     const note = doc.paragraphs
       ? ''
-      : `<p class="result-note">${I.info}对照需要 agent 把原文按段分块返回（结果通道还没定），现在只有整篇译文。</p>`;
+      : `<p class="result-note">${I.info}agent 这次没按段返回原文 / 译文，只有整篇译文。重新翻译一次通常会好。</p>`;
     box.innerHTML = `<div class="result-bar">${seg}</div>` + note + `<div class="result-text">${esc(doc.text)}</div>`;
   }
   ensureTierObserver(pageId);

@@ -123,6 +123,8 @@ function groups(...rows: (MenuNode | null)[][]): MenuNode[] {
 /** 「翻译为 ▸」：只列设置里那三个常用语言，选中的只管这一次。 */
 function translateToSub(c: MenuContext): MenuNode | null {
   if (!ACTIONS.translate.enabled(actx(c))) return null;
+  // 常用语言全被取消时不摆一条空壳子菜单。
+  if (!c.quickLangs.length) return null;
   return {
     run: 'translateTo',
     label: '翻译为',

@@ -302,6 +302,12 @@ describe('行菜单里的翻译', () => {
     expect(labels(nodes)).not.toContain('翻译');
   });
 
+  it('常用语言全取消时只留「翻译」，不摆空壳子菜单', () => {
+    const nodes = rowMenu(ctx({ sel: 1, translatable: 1, quickLangs: [] }));
+    expect(labels(nodes)).toContain('翻译');
+    expect(labels(nodes)).not.toContain('翻译为');
+  });
+
   it('能力关掉后整组消失', () => {
     const nodes = rowMenu(ctx({ sel: 1, translatable: 1, translateEnabled: false }));
     expect(labels(nodes)).not.toContain('翻译为');
