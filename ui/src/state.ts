@@ -88,8 +88,6 @@ export type Store = {
   railStart: boolean;
   /** 侧栏展开宽度（px）；⌘\ 收起成固定窄轨，展开回到这个值。 */
   sidebarWidth: number;
-  /** 列表三列的宽度（px），所有面板与工作区共用。 */
-  colWidths: ColWidths;
   /** 列表行高与字号的档位；字体是系统字体族名，空串=系统默认栈。 */
   listDensity: ListDensity;
   listTextSize: ListTextSize;
@@ -128,7 +126,6 @@ export const store: Store = {
   defaultSort: 'name',
   railStart: false,
   sidebarWidth: SIDEBAR_WIDTH.def,
-  colWidths: { date: COL_WIDTH.date.def, size: COL_WIDTH.size.def, kind: COL_WIDTH.kind.def },
   listDensity: 'normal',
   listTextSize: 'normal',
   fontFamily: '',
@@ -219,13 +216,13 @@ darkQuery?.addEventListener('change', () => {
   if (applyFileIcons()) hooks.fileIconsChanged();
 });
 
-/** 拖出来的宽度写在 :root 的 CSS 变量上：拖动时只改变量，不重建列表。 */
+/**
+ * 侧栏宽度、行高、字号、字体写到 :root 的 CSS 变量上：拖动时只改变量，不重建列表。
+ * 表头三列宽度不在这里——它只属于拖过的那块面板，由 panes.ts 落到面板元素上。
+ */
 export function applySizes(): void {
   const root = document.documentElement.style;
   root.setProperty('--sb-w', `${store.sidebarWidth}px`);
-  root.setProperty('--c-date', `${store.colWidths.date}px`);
-  root.setProperty('--c-size', `${store.colWidths.size}px`);
-  root.setProperty('--c-kind', `${store.colWidths.kind}px`);
   root.setProperty('--row-h', `${rowHeight()}px`);
   root.setProperty('--list-fs', `${listFontSize()}px`);
   root.setProperty('--list-ff', listFontStack());
@@ -304,7 +301,6 @@ export function serializeState() {
     defaultSort: store.defaultSort,
     railStart: store.railStart,
     sidebarWidth: store.sidebarWidth,
-    colWidths: store.colWidths,
     listDensity: store.listDensity,
     listTextSize: store.listTextSize,
     fontFamily: store.fontFamily,
@@ -404,15 +400,6 @@ export function clampSidebarWidth(px: number): number {
   return clampWidth(px, SIDEBAR_WIDTH);
 }
 
-export function clampColWidths(raw: unknown): ColWidths {
-  const value = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
-  return {
-    date: clampWidth(value.date, COL_WIDTH.date),
-    size: clampWidth(value.size, COL_WIDTH.size),
-    kind: clampWidth(value.kind, COL_WIDTH.kind),
-  };
-}
-
 /** 读回 state.json；任何结构不合法的部分都降级而不是整体失败。 */
 export function restoreState(raw: unknown): boolean {
   if (!raw || typeof raw !== 'object') return false;
@@ -471,7 +458,6 @@ export function restoreState(raw: unknown): boolean {
   store.defaultSort = pick(SORT_KEYS, data.defaultSort, 'name');
   store.railStart = data.railStart === true;
   store.sidebarWidth = clampWidth(data.sidebarWidth, SIDEBAR_WIDTH);
-  store.colWidths = clampColWidths(data.colWidths);
   store.listDensity = pick(LIST_DENSITIES, data.listDensity, 'normal');
   store.listTextSize = pick(LIST_TEXT_SIZES, data.listTextSize, 'normal');
   store.fontFamily = typeof data.fontFamily === 'string' ? cleanFontFamily(data.fontFamily) : '';

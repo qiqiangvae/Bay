@@ -16,7 +16,7 @@ body {
   --hover: rgba(0, 0, 0, 0.045); --accent: #1f8f81; --accent-sel: #17786c; --danger: #d70015;
   --chip: rgba(0, 0, 0, 0.055);
   --sel-dim: rgba(0, 0, 0, 0.13);
-  /* 侧栏宽度与三条可拖列宽（名称列吃剩余）：运行时由 state.ts 的 applySizes 写到 :root */
+  /* 侧栏宽度由 applySizes 写到 :root；三条列宽是没拖过的面板的默认值，拖过的面板自己写内联变量 */
   --sb-w: 246px; --c-date: 118px; --c-size: 76px; --c-kind: 96px;
   /* 文件列表外观（行高 / 字号 / 字体栈）：同样由 applySizes 写，默认值与 state.ts 对齐 */
   --row-h: 28px; --list-fs: 12.5px;
@@ -222,11 +222,14 @@ body {
 .pb-btn:hover { background: var(--hover); color: var(--text); }
 .list { flex: 1; overflow: auto; position: relative; font-family: var(--list-ff); }
 .head { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: var(--cols); height: 24px; align-items: center; padding-right: 10px; background: var(--bg-head); border-bottom: 0.5px solid var(--line); color: var(--dim); font-size: calc(var(--list-fs) - 1px); }
-.head > div { position: relative; display: flex; align-items: center; gap: 3px; padding-left: 8px; overflow: hidden; white-space: nowrap; }
-/* 列宽手柄：8px 贴在格右缘，拖的是右边那一列（名称列永远吃剩余宽度）。 */
-.cseam { position: absolute; top: 0; bottom: 0; right: 0; width: 8px; z-index: 3; cursor: col-resize; }
-.cseam::after { content: ''; position: absolute; top: 4px; bottom: 4px; left: 7px; width: 1px; background: transparent; transition: background 0.12s; }
-.cseam:hover::after, .cseam.on::after { background: var(--accent); }
+.head > div { position: relative; display: flex; align-items: center; gap: 3px; padding-left: 8px; align-self: stretch; overflow: visible; white-space: nowrap; }
+/* 列宽手柄：14px 热区骑在列边界上（左右各 7px，满表头高）；指针一进表头三条缝先显形，压上去变强调色。 */
+.cseam { position: absolute; top: 0; bottom: 0; right: -7px; width: 14px; z-index: 3; cursor: col-resize; }
+.cseam::after { content: ''; position: absolute; top: 4px; bottom: 4px; left: 6.5px; width: 1px; background: transparent; transition: background 0.12s; }
+.cseam:hover { background: var(--accent-soft); }
+.cseam:hover::after, .cseam.on::after, .head:hover .cseam.on::after { background: var(--accent); width: 2px; left: 6px; }
+.head:hover .cseam::after { background: var(--line); }
+.head:hover .cseam:hover::after { background: var(--accent); width: 2px; left: 6px; }
 .head > div.sorted { color: var(--text); }
 .head .arrow { font-size: 9px; }
 .rows { position: relative; }

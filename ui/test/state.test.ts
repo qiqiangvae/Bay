@@ -144,17 +144,17 @@ describe('state.json', () => {
     expect(saved.version).toBe(1);
   });
 
-  it('reads the dragged widths and clamps out-of-range values', () => {
+  it('reads the dragged sidebar width and clamps out-of-range values', () => {
     const base = {
       version: 1,
       workspaces: [{ id: 'ws_size', name: '尺寸', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ type: 'pane', page: 'p1' }], pages: [pages[0]] }],
     };
     expect(state.restoreState({ ...base, sidebarWidth: 900, colWidths: { date: 10, size: 999, kind: 'x' } })).toBe(true);
     expect(state.store.sidebarWidth).toBe(420);
-    expect(state.store.colWidths).toEqual({ date: 80, size: 220, kind: 96 });
     const saved = state.serializeState() as Record<string, unknown>;
     expect(saved.sidebarWidth).toBe(420);
-    expect(saved.colWidths).toEqual({ date: 80, size: 220, kind: 96 });
+    // 列宽只属于面板、不写盘：旧文件里留着也不读回、不再写出去。
+    expect('colWidths' in saved).toBe(false);
   });
 
   it('keeps 明暗 in theme and stores the theme preset separately', () => {
@@ -182,14 +182,13 @@ describe('state.json', () => {
     expect(state.store.glass).toBe('regular');
   });
 
-  it('falls back to the default widths when the fields are missing', () => {
+  it('falls back to the default sidebar width when the field is missing', () => {
     const base = {
       version: 1,
       workspaces: [{ id: 'ws_size', name: '尺寸', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ type: 'pane', page: 'p1' }], pages: [pages[0]] }],
     };
     expect(state.restoreState(base)).toBe(true);
     expect(state.store.sidebarWidth).toBe(246);
-    expect(state.store.colWidths).toEqual({ date: 118, size: 76, kind: 96 });
   });
 
   it('默认搜索时跳过噪音目录，并跟着 state.json 存回', () => {

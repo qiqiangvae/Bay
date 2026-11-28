@@ -4,9 +4,35 @@ import { toolbarHTML } from './actions';
 import { inspectorOpen } from './inspector';
 import { HEAD_H, emptyHTML, headHTML, rowHTML, rowKey, searchEmptyHTML, searchHeadHTML, searchRowHTML, tileHTML, visibleEntries } from './list';
 import { settingsPaneHTML } from './settings';
-import { cutPaths, rowHeight, store, viewOf, ws } from './state';
-import type { Entry, LayoutNode, Page } from './types';
+import { COL_WIDTH, cutPaths, rowHeight, store, viewOf, ws } from './state';
+import type { ColWidths, Entry, LayoutNode, Page } from './types';
 import { curGroup, displayedIds, isOpen, pageById, paneCount } from './workspace';
+
+/**
+ * 表头列宽只属于拖过的那块面板，也只活在这趟运行里：换面板回来还在（按 pageId 记住），
+ * 重启回默认，不写 state.json。没拖过的面板读 :root 上的默认值。
+ */
+const paneColWidths = new Map<string, ColWidths>();
+
+export function paneColWidthsOf(pageId: string): ColWidths {
+  return paneColWidths.get(pageId) ?? { date: COL_WIDTH.date.def, size: COL_WIDTH.size.def, kind: COL_WIDTH.kind.def };
+}
+
+/** 拖动时改这块面板自己的 CSS 变量，其余面板与列表的重绘都不动。 */
+export function setPaneColWidth(pageId: string, key: keyof ColWidths, px: number): void {
+  paneColWidths.set(pageId, { ...paneColWidthsOf(pageId), [key]: px });
+  applyPaneColWidths(pageId);
+}
+
+/** 面板 DOM 重建后把记着的宽度贴回去。 */
+export function applyPaneColWidths(pageId: string): void {
+  const el = paneElement(pageId);
+  const w = paneColWidths.get(pageId);
+  if (!el || !w) return;
+  el.style.setProperty('--c-date', `${w.date}px`);
+  el.style.setProperty('--c-size', `${w.size}px`);
+  el.style.setProperty('--c-kind', `${w.kind}px`);
+}
 
 function crumbHTML(path: string): string {
   const home = store.home;
@@ -93,6 +119,7 @@ export function renderPanes(): void {
   container.dataset.count = String(ids.length);
   for (const id of ids) {
     if (pageById(w, id)?.kind === 'settings') continue;
+    applyPaneColWidths(id);
     const el = listElement(id);
     if (el) el.scrollTop = viewOf(id).scroll;
     paintPane(id);

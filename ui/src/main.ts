@@ -20,7 +20,18 @@ import {
   type MenuTarget,
 } from './menu';
 import { closeMenu, menuOpen, showMenu, wireMenus, type MenuEntry } from './menus';
-import { paintClipboard, paintFocus, paintPane, paintPathbar, paintRows, paintSelection, paintToolbar, renderPanes } from './panes';
+import {
+  paintClipboard,
+  paintFocus,
+  paintPane,
+  paintPathbar,
+  paintRows,
+  paintSelection,
+  paintToolbar,
+  paneColWidthsOf,
+  renderPanes,
+  setPaneColWidth,
+} from './panes';
 import { renderSidebar, renderStatus, type RunningOp } from './sidebar';
 import {
   closeInspector,
@@ -1753,20 +1764,22 @@ function wireSidebarResize(): void {
   });
 }
 
-/** 表头三条竖缝拖列宽：缝在左边那格的右缘，拖的是右边那一列（名称列让位，最少 NAME_COL_MIN）。 */
+/** 表头三条竖缝拖列宽：缝在左边那格的右缘，拖的是右边那一列（只动指针所在这块面板）。 */
 function wireColumnResize(): void {
   document.addEventListener('pointerdown', (event) => {
     const seam = (event.target as HTMLElement).closest<HTMLElement>('.cseam');
     const key = seam?.dataset.cseam as keyof ColWidths | undefined;
+    const pageId = seam?.closest<HTMLElement>('.pane')?.dataset.pane;
     const head = seam?.closest<HTMLElement>('.head');
-    if (!seam || !key || !head) return;
+    if (!seam || !key || !pageId || !head) return;
     event.preventDefault();
     const limits = COL_WIDTH[key];
     const startX = event.clientX;
-    const startWidth = store.colWidths[key];
+    const widths = paneColWidthsOf(pageId);
+    const startWidth = widths[key];
     const others = (Object.keys(COL_WIDTH) as (keyof ColWidths)[])
       .filter((k) => k !== key)
-      .reduce((sum, k) => sum + store.colWidths[k], 0);
+      .reduce((sum, k) => sum + widths[k], 0);
     // 三列加起来不能挤掉名称列；面板太窄时按这一列自己的下限兜底。
     const pad = parseFloat(getComputedStyle(head).paddingRight) || 0;
     const room = head.clientWidth - pad - NAME_COL_MIN - others;
@@ -1774,8 +1787,7 @@ function wireColumnResize(): void {
     seam.classList.add('on');
     const move = (ev: PointerEvent) => {
       const next = Math.round(startWidth - (ev.clientX - startX));
-      store.colWidths[key] = Math.max(limits.min, Math.min(max, next));
-      applySizes();
+      setPaneColWidth(pageId, key, Math.max(limits.min, Math.min(max, next)));
     };
     const up = () => {
       seam.classList.remove('on');
@@ -1787,7 +1799,6 @@ function wireColumnResize(): void {
       window.setTimeout(() => {
         suppressHeadClick = false;
       }, 0);
-      scheduleSave();
     };
     window.addEventListener('pointermove', move);
     window.addEventListener('pointerup', up);

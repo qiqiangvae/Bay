@@ -15,7 +15,7 @@ body{
              linear-gradient(155deg,#12161d,#20262f 55%,#171a20);
   overflow:hidden;
 }
-/* 令牌来自 app/ui/src/style.css；新增的只有 --sb-w / --c-date / --c-size / --c-kind */
+/* 令牌来自 app/ui/src/style.css；新增的只有 --sb-w；--c-date/--c-size/--c-kind 是面板未拖时的初值 */
 :root{
   --bg:#f6f6f7; --bg-head:#ececee; --sidebar:rgba(238,238,240,.74); --list:#fff;
   --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
@@ -41,6 +41,9 @@ html[data-theme=dark]{
 .bar .tgl{margin-left:auto;height:26px;padding:0 12px;border:.5px solid rgba(255,255,255,.22);border-radius:7px;background:rgba(255,255,255,.06);color:#e6eaf2;font:inherit;font-size:12px;cursor:pointer}
 .bar .tgl.on{background:rgba(10,132,255,.28);border-color:rgba(10,132,255,.7)}
 .bar .read{font-size:11.5px;color:#9aa3b2;font-variant-numeric:tabular-nums}
+.bar .segctl{display:flex;gap:1px;padding:2px;border-radius:7px;background:rgba(255,255,255,.07);margin-left:6px}
+.bar .segctl button{height:22px;padding:0 9px;border:0;border-radius:5px;background:transparent;color:#aeb7c6;font:inherit;font-size:11.5px;cursor:pointer}
+.bar .segctl button.on{background:rgba(10,132,255,.32);color:#eaf2ff}
 
 .win{width:min(96vw,1280px);flex:1;min-height:0;display:flex;border-radius:11px;overflow:hidden;background:var(--bg);box-shadow:var(--shadow);position:relative}
 
@@ -139,9 +142,21 @@ html[data-theme=dark]{
 .head>div{display:flex;align-items:center;gap:3px;padding-left:8px;overflow:hidden;white-space:nowrap;cursor:default;position:relative}
 .head>div.sorted{color:var(--text)}
 .head .arrow{font-size:9px}
+/* 列宽缝：A=现状 8px 隐形；B/C/D 把 14px 热区骑在列边界上（左右各 7px），亮线也落在真边界上 */
 .cseam{position:absolute;top:0;bottom:0;right:0;width:8px;cursor:col-resize;z-index:3}
 .cseam::after{content:'';position:absolute;top:4px;bottom:4px;left:3.5px;width:1px;background:transparent;transition:background .12s}
 .cseam:hover::after,.cseam.on::after{background:var(--accent)}
+.win[data-seam=b] .head>div,.win[data-seam=c] .head>div,.win[data-seam=d] .head>div{overflow:visible;align-self:stretch}
+.win[data-seam=b] .cseam,.win[data-seam=c] .cseam,.win[data-seam=d] .cseam{right:-7px;width:14px}
+.win[data-seam=b] .cseam::after,.win[data-seam=c] .cseam::after,.win[data-seam=d] .cseam::after{left:6.5px}
+.win[data-seam=b] .cseam:hover,.win[data-seam=c] .cseam:hover,.win[data-seam=d] .cseam:hover{background:rgba(10,132,255,.10)}
+.win[data-seam=b] .cseam:hover::after,.win[data-seam=c] .cseam:hover::after,.win[data-seam=d] .cseam:hover::after,
+.win[data-seam=b] .cseam.on::after,.win[data-seam=c] .cseam.on::after,.win[data-seam=d] .cseam.on::after{background:var(--accent);width:2px;left:6px}
+/* C：指针一进表头就让三条缝显形，压到哪条哪条变强调色 */
+.win[data-seam=c] .head:hover .cseam::after{background:var(--line)}
+.win[data-seam=c] .head:hover .cseam:hover::after{background:var(--accent);width:2px;left:6px}
+/* D：常驻淡分隔线 */
+.win[data-seam=d] .cseam::after{background:var(--line)}
 .rows{flex:1;overflow:auto;position:relative}
 .row{display:grid;grid-template-columns:var(--cols);height:28px;align-items:center;padding-right:10px;font-size:12.5px}
 .row>div{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-left:8px;display:flex;align-items:center;gap:6px}
@@ -162,6 +177,7 @@ html[data-theme=dark]{
 .win.hot .lights,.win.hot .wtoolbar{outline:1.5px dashed rgba(255,159,10,.95);outline-offset:-2px}
 .win.hot .lights::before{content:'拖动窗口';position:absolute;right:8px;top:2px;padding:0 5px;border-radius:4px;background:#ff9f0a;color:#1b1200;font-size:9.5px;font-weight:600;letter-spacing:.3px;z-index:9}
 .win.hot .wtoolbar::before{content:'拖动窗口';position:absolute;right:8px;top:2px;padding:0 5px;border-radius:4px;background:#ff9f0a;color:#1b1200;font-size:9.5px;font-weight:600;letter-spacing:.3px;z-index:9}
+.win.hot .cseam{background:rgba(10,132,255,.14)}
 .win.hot .cseam::after{background:rgba(10,132,255,.75)}
 .win.hot .sb-resizer::after{background:rgba(10,132,255,.75)}
 .win.hot .sb-resizer::before{content:'';position:absolute;top:0;bottom:0;left:0;right:0;background:rgba(10,132,255,.16)}
@@ -180,6 +196,12 @@ html[data-theme=dark]{
   <div class="bar">
     <b>Bay · 拖动改尺寸</b><span class="sub">原型 · 数据虚构 · 只验证交互形态</span>
     <span class="read" id="read"></span>
+    <span class="segctl" id="seamctl">
+      <button data-seam="a">A 现状 8px</button>
+      <button data-seam="b">B 热区 14px</button>
+      <button data-seam="c" class="on">C 表头悬浮显缝</button>
+      <button data-seam="d">D 常驻分隔线</button>
+    </span>
     <button class="tgl" id="hot">显示拖动热区</button>
   </div>
 
@@ -299,7 +321,8 @@ html[data-theme=dark]{
     <div class="card">
       <h4><b>3</b>列表列宽</h4>
       拖表头上三条竖缝改「修改日期 / 大小 / 种类」的宽度：缝落在左边那一格的右边缘，拖的是它右边那一列（向右拖变窄），名称列始终吃掉剩余宽度，所以缝跟着指针走。<br>
-      名称列永远吃掉剩余宽度（最少 170px），三列各有下限；宽度是全局一份（<em>colWidths</em>），所有面板、所有工作区共用，重启还在。
+      名称列永远吃掉剩余宽度（最少 170px），三列各有下限。<em>宽度只作用于指针所在的那块面板</em>：拖左边那块，右边那块纹丝不动；换面板回来还在，<em>重启回默认</em>，不写 <em>state.json</em>。<br>
+      <em>缝不好找</em>给了四种做法（顶栏切换，点「显示拖动热区」看实际热区）：A 现状 8px 隐形；B 热区加宽到 14px 并骑在真边界上，指针压上去才亮；C 在 B 之上，指针一进表头就让三条缝显形；D 三条缝常驻。推荐 <em>C</em>：找缝不用瞎摸，表头平时又不多三条线。
     </div>
   </div>
 </div>
@@ -307,26 +330,38 @@ html[data-theme=dark]{
 <script>
 const MIN_SIDEBAR = 200, MAX_SIDEBAR = 420;
 const COL = {
-  date: { min: 80, max: 320 },
-  size: { min: 56, max: 220 },
-  kind: { min: 64, max: 260 },
+  date: { min: 80, max: 320, def: 118 },
+  size: { min: 56, max: 220, def: 76 },
+  kind: { min: 64, max: 260, def: 96 },
 };
 const NAME_MIN = 170;
-const state = { sidebar: 246, col: { date: 118, size: 76, kind: 96 } };
+const state = { sidebar: 246 };
 
 const root = document.documentElement;
 const readout = document.getElementById('read');
 const win = document.getElementById('win');
+const panes = [...win.querySelectorAll('.pane')];
+
+/* 列宽是每块面板自己的临时视图：拖哪块只改哪块，刷新回默认，不写任何存储 */
+const paneCol = new Map();
+function colOf(pane) {
+  if (!paneCol.has(pane)) paneCol.set(pane, { date: COL.date.def, size: COL.size.def, kind: COL.kind.def });
+  return paneCol.get(pane);
+}
 
 function paint() {
   root.style.setProperty('--sb-w', state.sidebar + 'px');
-  root.style.setProperty('--c-date', state.col.date + 'px');
-  root.style.setProperty('--c-size', state.col.size + 'px');
-  root.style.setProperty('--c-kind', state.col.kind + 'px');
-  readout.textContent = `侧栏 ${Math.round(state.sidebar)}px · 列宽 日期 ${state.col.date} / 大小 ${state.col.size} / 种类 ${state.col.kind}`;
+  for (const pane of panes) {
+    const w = colOf(pane);
+    pane.style.setProperty('--c-date', w.date + 'px');
+    pane.style.setProperty('--c-size', w.size + 'px');
+    pane.style.setProperty('--c-kind', w.kind + 'px');
+  }
+  const per = panes.map((pane, i) => `面板${i + 1} ${colOf(pane).date}/${colOf(pane).size}/${colOf(pane).kind}`).join(' · ');
+  readout.textContent = `侧栏 ${Math.round(state.sidebar)}px · 列宽 ${per}`;
 }
 
-/* 假数据：两列面板各来几条，证明列宽是全局一份 */
+/* 假数据：两块面板各来几条，拖一拖看列宽只作用在一块上 */
 const FEED = [
   { n: 'Screenshot 2026-11-28 at 10.41.png', d: '11月28日 10:41', s: '2.4 MB', k: 'PNG' },
   { n: 'Bay-0.1.4.dmg', d: '11月28日 10:02', s: '2.9 MB', k: '磁盘映像' },
@@ -364,11 +399,7 @@ sbres.addEventListener('pointerdown', (ev) => {
   sbres.setPointerCapture(ev.pointerId);
   const move = (e) => {
     state.sidebar = Math.max(MIN_SIDEBAR, Math.min(MAX_SIDEBAR, Math.round(startW + e.clientX - startX)));
-    if (location.search.includes('hot')) {
-  win.classList.add('hot');
-  document.getElementById('hot').classList.add('on');
-}
-paint();
+    paint();
   };
   const up = () => {
     sbres.classList.remove('on');
@@ -380,29 +411,26 @@ paint();
   sbres.addEventListener('pointerup', up);
 });
 
-/* 列宽：缝 = 右边那一列的左边缘，向右拖变窄 */
+/* 列宽：缝 = 右边那一列的左边缘，向右拖变窄；只动指针所在的那块面板 */
 win.addEventListener('pointerdown', (ev) => {
   const seam = ev.target.closest('.cseam');
-  if (!seam) return;
+  const pane = seam?.closest('.pane');
+  if (!seam || !pane) return;
   ev.preventDefault();
   ev.stopPropagation();
   const key = seam.dataset.col;
   const head = seam.closest('.head');
-  const others = Object.keys(COL).filter((k) => k !== key).reduce((sum, k) => sum + state.col[k], 0);
+  const col = colOf(pane);
+  const others = Object.keys(COL).filter((k) => k !== key).reduce((sum, k) => sum + col[k], 0);
   const room = head.getBoundingClientRect().width - 10 - NAME_MIN - others;
   const max = Math.max(COL[key].min, Math.min(COL[key].max, room));
   const startX = ev.clientX;
-  const startW = state.col[key];
+  const startW = col[key];
   seam.classList.add('on');
   seam.setPointerCapture(ev.pointerId);
   const move = (e) => {
-    const next = Math.round(startW - (e.clientX - startX));
-    state.col[key] = Math.max(COL[key].min, Math.min(max, next));
-    if (location.search.includes('hot')) {
-  win.classList.add('hot');
-  document.getElementById('hot').classList.add('on');
-}
-paint();
+    col[key] = Math.max(COL[key].min, Math.min(max, Math.round(startW - (e.clientX - startX))));
+    paint();
   };
   const up = () => {
     seam.classList.remove('on');
@@ -416,6 +444,16 @@ paint();
 document.getElementById('hot').addEventListener('click', (ev) => {
   win.classList.toggle('hot');
   ev.currentTarget.classList.toggle('on', win.classList.contains('hot'));
+});
+
+/* 缝的四种做法：A 现状 / B 宽热区 / C 宽热区+表头悬浮显缝 / D 宽热区+常驻分隔线 */
+const seamctl = document.getElementById('seamctl');
+win.dataset.seam = 'c';
+seamctl.addEventListener('click', (ev) => {
+  const btn = ev.target.closest('button[data-seam]');
+  if (!btn) return;
+  win.dataset.seam = btn.dataset.seam;
+  for (const b of seamctl.querySelectorAll('button')) b.classList.toggle('on', b === btn);
 });
 
 if (location.search.includes('hot')) {
