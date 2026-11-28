@@ -773,6 +773,17 @@ function submitRename(pageId: string, oldName: string, newName: string): void {
   void startOp({ kind: 'rename', path, newName }, { label: '重命名', sources: [path] });
 }
 
+const measureCtx = document.createElement('canvas').getContext('2d');
+
+/** 重命名框只包住文字：WebKit 没有 field-sizing，按自身字体量宽度，放不下时交给 flex 收缩。 */
+function fitRename(input: HTMLInputElement): void {
+  if (!measureCtx) return;
+  const style = getComputedStyle(input);
+  measureCtx.font = style.font;
+  const text = measureCtx.measureText(input.value || ' ').width;
+  input.style.width = `${Math.ceil(text + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)) + 2}px`;
+}
+
 function startRename(pageId: string, name: string): void {
   const row = document.querySelector<HTMLElement>(`.pane[data-pane="${pageId}"] [data-name="${CSS.escape(name)}"]`);
   const label = row?.querySelector<HTMLElement>('.nm, .tname');
@@ -781,6 +792,8 @@ function startRename(pageId: string, name: string): void {
   input.className = 'ren';
   input.value = name;
   label.replaceWith(input);
+  fitRename(input);
+  input.addEventListener('input', () => fitRename(input));
   input.focus();
   input.select();
   let done = false;
