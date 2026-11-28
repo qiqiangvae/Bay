@@ -153,6 +153,15 @@ html[data-theme=dark] .pane.focused .pathbar{box-shadow:inset 0 2px 0 -0.5px rgb
 .setgroup{margin-bottom:19px}
 .setgroup h3{margin:0 0 6px;font-size:11px;font-weight:600;color:var(--dim);letter-spacing:.4px}
 .setrows{border:.5px solid var(--line);border-radius:9px;overflow:hidden;background:var(--list)}
+/* 总开关占分组标题那一层，分项退到缩进的下级卡片 */
+.grphead{display:flex;align-items:flex-start;gap:12px;margin:0 0 8px}
+.grphead .lbl{flex:1;min-width:0}
+.grphead b{display:block;font-size:12px;font-weight:600;color:var(--text);letter-spacing:.2px}
+.grphead .desc{display:block;margin-top:2px;font-size:11px;line-height:1.5;color:var(--dim)}
+.grphead .switch{margin-top:-1px}
+.subrows{margin-left:15px}
+.subrows.off{opacity:.45}
+.grpnote{margin:6px 2px 0 15px;font-size:11px;line-height:1.55;color:var(--dim);opacity:.9}
 .setrow{display:flex;align-items:center;gap:14px;min-height:42px;padding:8px 12px;font-size:12.5px}
 .setrow+.setrow{border-top:.5px solid var(--line)}
 .setrow .lbl{flex:1;min-width:0}
@@ -473,6 +482,11 @@ function settingsPaneHTML() {
   const linkRow = (title, desc, value, attrs, danger) => '<div class="setrow linkrow" ' + attrs + '><span class="lbl"><b>' + title + '</b>'
     + '<span class="desc">' + desc + '</span></span><span class="val' + (danger ? ' danger' : '') + '">' + value + '</span></div>';
   const toggle = (key, disabled) => '<button class="switch' + (state[key] ? ' on' : '') + '" data-toggle="' + key + '"' + (disabled ? ' disabled' : '') + ' title="切换"></button>';
+  const groupWithMaster = (title, desc, control, rows, note) =>
+    '<div class="setgroup"><div class="grphead"><span class="lbl"><b>' + title + '</b>'
+    + '<span class="desc">' + desc + '</span></span>' + control + '</div>'
+    + '<div class="setrows subrows' + (state.showLocations ? '' : ' off') + '">' + rows + '</div>'
+    + (note ? '<p class="grpnote">' + note + '</p>' : '') + '</div>';
   const group = (title, rows) => '<div class="setgroup"><h3>' + title + '</h3><div class="setrows">' + rows + '</div></div>';
 
   return '<section class="pane' + (focused ? ' focused' : '') + '" data-pane="p_settings">'
@@ -488,14 +502,14 @@ function settingsPaneHTML() {
     + group('布局', row('面板上限', '⌘D 右切、⌘⇧D 下切；达到上限后拒绝并提示。',
         seg('maxPanes', [[2, '2'], [4, '4'], [6, '6'], [8, '8']])))
 
-    + group('位置',
-        row('显示「位置」', '侧栏里的总开关：关掉后整块「位置」不出现；下面几项保持各自状态，重新打开即恢复。', toggle('showLocations'))
-        + row('iCloud 云盘', '「位置」里显示云盘；没开启 iCloud 云盘时这一项自动不出现。', toggle('locCloud', !state.showLocations))
-        + row('主目录', '「位置」里直接打开当前用户的主目录。', toggle('locHome', !state.showLocations))
-        + row('网络', '「位置」里打开 <code>/Network</code>：已挂载的服务器与共享。', toggle('locNetwork', !state.showLocations))
-        + row('硬盘与卷', '启动盘与全部已挂载卷，行尾显示可用空间；关掉后「位置」只剩上面几项。', toggle('locVolumes', !state.showLocations))
-        + row('废纸篓', '「位置」里打开 <code>~/.Trash</code>，固定排在最后。', toggle('locTrash', !state.showLocations))
-        + row('隔空投送', '这一项不做：Finder 里它是 AirDrop 窗口而不是目录，QExp 只浏览文件系统，没有可打开的位置。', '<span class="val">不做</span>'))
+    + groupWithMaster('位置', '关掉后侧栏整块「位置」不出现；下面的分项保持各自状态，重新打开即恢复。',
+        toggle('showLocations'),
+        row('iCloud 云盘', '显示云盘；没开启 iCloud 云盘时这一项自动不出现。', toggle('locCloud', !state.showLocations))
+        + row('主目录', '直接打开当前用户的主目录。', toggle('locHome', !state.showLocations))
+        + row('网络', '打开 <code>/Network</code>：已挂载的服务器与共享。', toggle('locNetwork', !state.showLocations))
+        + row('硬盘与卷', '启动盘与全部已挂载卷，行尾显示可用空间。', toggle('locVolumes', !state.showLocations))
+        + row('废纸篓', '打开 <code>~/.Trash</code>，固定排在最后。', toggle('locTrash', !state.showLocations)),
+        '隔空投送不做：Finder 里它是 AirDrop 窗口而不是目录，QExp 只浏览文件系统，没有可打开的位置。')
 
     + group('浏览',
         row('显示隐藏文件', '点开头的文件与系统隐藏项，立即重列当前所有面板。⌘⇧.', toggle('showHidden'))
