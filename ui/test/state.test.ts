@@ -158,6 +158,25 @@ describe('state.json', () => {
     expect('colWidths' in saved).toBe(false);
   });
 
+  it('refuses an unknown version so the caller can back it up first', () => {
+    expect(state.restoreState({ version: 2, workspaces: [] })).toBe(false);
+  });
+
+  it('keeps settings when every workspace fails to validate', () => {
+    // 布局整个坏掉时只降级工作区：主题与侧栏宽度是用户偏好，不能跟着回默认。
+    const ok = state.restoreState({
+      version: 1,
+      theme: 'dark',
+      sidebarWidth: 300,
+      listDensity: 'comfy',
+      workspaces: [{ id: 'ws_bad', name: '坏', color: 'blue', pages: [], groups: [] }],
+    });
+    expect(ok).toBe(false);
+    expect(state.store.theme).toBe('dark');
+    expect(state.store.sidebarWidth).toBe(300);
+    expect(state.store.listDensity).toBe('comfy');
+  });
+
   it('keeps 明暗 in theme and stores the theme preset separately', () => {
     const base = {
       version: 1,

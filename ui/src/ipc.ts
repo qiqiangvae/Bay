@@ -96,6 +96,8 @@ export const ipc = {
   setWindowTheme: (theme: 'dark' | 'light' | null) => getCurrentWindow().setTheme(theme),
   saveState: (state: unknown) => invoke<void>('save_state', { state }),
   loadState: () => invoke<unknown | null>('load_state'),
+  /** 读不回来的 state.json 先挪成 .bak：接着会用默认状态写回，不备份就被盖掉。 */
+  backupState: () => invoke<void>('backup_state'),
   appInfo: () => invoke<AppInfo>('app_info'),
   resetState: () => invoke<void>('reset_state'),
   setAppIcon: (style: string) => invoke<void>('set_app_icon', { style }),

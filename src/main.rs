@@ -9,11 +9,10 @@ use app::agent::{
     agent_stop, AgentState,
 };
 use app::commands::{
-    app_info, cancel, choose_app, drag_out, external_apps, font_families, fs_op, home_dir, is_dir,
-    list_dir, load_state, measure_sizes, op_cancel, op_resolve, open_apps, open_path, open_with_app,
-    places,
-    preview_close, preview_file, reset_state, reveal_in_finder, save_state, search, set_app_icon,
-    set_editing_focus, set_text_selection, unwatch, volumes, watch,
+    app_info, backup_state, cancel, choose_app, drag_out, external_apps, font_families, fs_op,
+    home_dir, is_dir, list_dir, load_state, measure_sizes, op_cancel, op_resolve, open_apps,
+    open_path, open_with_app, places, preview_close, preview_file, reset_state, reveal_in_finder,
+    save_state, search, set_app_icon, set_editing_focus, set_text_selection, unwatch, volumes, watch,
 };
 use app::state::AppState;
 use std::sync::atomic::Ordering;
@@ -164,6 +163,7 @@ fn main() {
             reveal_in_finder,
             save_state,
             load_state,
+            backup_state,
             app_info,
             reset_state,
             set_app_icon,

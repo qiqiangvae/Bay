@@ -549,9 +549,7 @@ export function restoreState(raw: unknown): boolean {
     });
   }
 
-  if (!workspaces.length) return false;
-
-  store.workspaces = workspaces;
+  // 设置先读回：布局全坏时只该降级工作区，主题 / 侧栏宽度这些不该跟着回默认。
   store.showHidden = data.showHidden === true;
   // 默认开：字段缺失按开处理。
   store.skipSearchNoise = data.skipSearchNoise !== false;
@@ -596,6 +594,9 @@ export function restoreState(raw: unknown): boolean {
   store.locNetwork = !legacyHidden && data.locNetwork !== false;
   store.locVolumes = !legacyHidden && data.locVolumes !== false;
   store.locTrash = !legacyHidden && data.locTrash !== false;
+  // 一个合法工作区都没有：只降级工作区，返回 false 让调用方装默认状态——设置已经读回来了。
+  if (!workspaces.length) return false;
+  store.workspaces = workspaces;
   const activeId = typeof data.activeWorkspaceId === 'string' ? data.activeWorkspaceId : '';
   const index = workspaces.findIndex((w) => w.id === activeId);
   store.wsIndex = index >= 0 ? index : 0;

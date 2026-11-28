@@ -3541,7 +3541,11 @@ async function boot(): Promise<void> {
   store.places = await ipc.places().catch(() => []);
   const saved = await ipc.loadState().catch(() => null);
   const restored = saved ? restoreState(saved) : false;
-  if (!restored) store.workspaces = defaultWorkspaces();
+  if (!restored) {
+    // 读不回来的那份先留一份：接着用默认状态启动，写回时会把原文件整个盖掉。
+    if (saved) await ipc.backupState().catch(() => {});
+    store.workspaces = defaultWorkspaces();
+  }
   for (const workspace of store.workspaces) ensureInvariants(workspace, store.home);
   syncPlaceTabs();
   store.rail = store.railStart;
