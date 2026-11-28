@@ -70,7 +70,7 @@ html[data-theme=dark]{
 .nav-item .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nav-item .sub{margin-left:auto;flex:none;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px;color:var(--dim);opacity:.8}
 .nav-item .g{flex:none;color:var(--dim)}
-/* 侧栏标签项：inview = 在这一组里（着重色），focused = 焦点面板当前显示的那个 */
+/* 打开的目录页：inview = 正在显示（着重色），focused = 接收操作的那一栏 */
 .page-item{display:flex;align-items:center;gap:7px;height:27px;padding:0 8px;border-radius:6px;font-size:12.5px;color:var(--text);user-select:none;min-width:0}
 .page-item:hover{background:var(--hover)}
 .page-item .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -85,9 +85,9 @@ html[data-theme=dark]{
 .pinmark{width:15px;height:15px;flex:none;display:grid;place-items:center;color:var(--dim);opacity:.5}
 .pinmark .g{width:13px;height:13px}
 .page-item.focused .pinmark{color:#fff;opacity:.85}
-.page-item.dragging{opacity:.45}
-.dropslot{border-radius:6px}
-.dropslot.drop{background:var(--accent-soft);box-shadow:inset 0 0 0 1.5px var(--accent)}
+/* 已关闭的固定标签：还挂在固定区，但不在任何面板里 */
+.page-item.closed{opacity:.45}
+.page-item.closed:hover{opacity:.7;background:var(--hover)}
 .dup{margin-left:-3px;font-size:10px;color:var(--dim);opacity:.75}
 .page-item.focused .dup{color:rgba(255,255,255,.8)}
 .hint{padding:2px 8px 6px;font-size:11px;line-height:1.5;color:var(--dim)}
@@ -123,24 +123,6 @@ html[data-theme=dark]{
 .split.v>.cell+.cell{border-top:.5px solid var(--line)}
 .pane.focused .list{box-shadow:inset 0 0 0 1.5px rgba(10,108,255,.28)}
 html[data-theme=dark] .pane.focused .list{box-shadow:inset 0 0 0 1.5px rgba(10,132,255,.4)}
-.pane.drop::after{content:'';position:absolute;inset:0;z-index:3;pointer-events:none;box-shadow:inset 0 0 0 2px var(--accent)}
-/* 面板内标签条：组里 >= 2 个标签时才渲染，位置在工具区之上 */
-.tabstrip{flex:none;display:flex;align-items:flex-end;gap:2px;height:30px;padding:4px 6px 0;background:var(--bg-head);border-bottom:.5px solid var(--line);overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
-.tabstrip::-webkit-scrollbar{display:none}
-.tab{display:flex;align-items:center;gap:5px;flex:0 1 190px;min-width:56px;max-width:190px;height:26px;padding:0 4px 0 7px;border-radius:6px 6px 0 0;font-size:12px;color:var(--dim);user-select:none}
-.tab:hover{background:var(--hover);color:var(--text)}
-.tab.on{background:var(--list);color:var(--text);font-weight:500;box-shadow:inset 0 1.5px 0 var(--accent)}
-.tab .g{flex:none;width:13px;height:13px;opacity:.7}
-.tab.on .g{color:var(--accent);opacity:1}
-.tab .tnm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.tabclose{width:15px;height:15px;flex:none;padding:0;border:0;border-radius:4px;background:transparent;color:inherit;font-size:12px;line-height:1;opacity:.35}
-.tab:hover .tabclose,.tab.on .tabclose{opacity:.7}
-.tabclose:hover{background:var(--hover);color:var(--text);opacity:1}
-@container (max-width:480px){
-  .tab{flex:0 1 118px;min-width:44px;max-width:118px;gap:4px;padding:0 2px 0 6px}
-  .tab .tnm{font-size:11.5px}
-  .tabclose{width:14px}
-}
 .pathbar{height:33px;flex:none;display:flex;align-items:center;gap:3px;padding:0 8px;border-bottom:.5px solid var(--line);background:var(--bg-head)}
 .navbtn{width:21px;height:21px;flex:none;display:grid;place-items:center;border:0;border-radius:4px;background:transparent;color:var(--dim)}
 .navbtn:hover{background:var(--hover);color:var(--text)}
@@ -257,7 +239,6 @@ kbd{min-width:34px;padding:1px 6px;border-radius:4px;background:var(--chip);bord
       <button data-layout="down">下分栏</button>
       <button data-layout="icons">图标视图</button>
     </div>
-    <button class="pbtn" data-proto="tabs">标签组</button>
     <button class="pbtn" data-proto="theme">切换暗色</button>
     <button class="pbtn" data-proto="help">快捷键</button>
     <button class="pbtn" data-proto="state">状态</button>
@@ -272,11 +253,9 @@ kbd{min-width:34px;padding:1px 6px;border-radius:4px;background:var(--chip);bord
     <div class="keys">
       <div><kbd>⌘1–9</kbd><span>切换工作区</span></div>
       <div><kbd>⌘K</kbd><span>前往路径</span></div>
-      <div><kbd>⌘D</kbd><span>右侧分栏（当前标签副本）</span></div>
-      <div><kbd>⌘⇧D</kbd><span>下方分栏（当前标签副本）</span></div>
-      <div><kbd>⌘T</kbd><span>同目录新开标签</span></div>
+      <div><kbd>⌘D</kbd><span>右侧分栏</span></div>
+      <div><kbd>⌘⇧D</kbd><span>下方分栏</span></div>
       <div><kbd>⌘W</kbd><span>关闭当前标签</span></div>
-      <div><kbd>⌘⇧W</kbd><span>关闭当前面板</span></div>
       <div><kbd>⌘\</kbd><span>收起侧栏</span></div>
       <div><kbd>⌘[</kbd><span>后退</span></div>
       <div><kbd>⌘]</kbd><span>前进</span></div>
@@ -290,7 +269,7 @@ kbd{min-width:34px;padding:1px 6px;border-radius:4px;background:var(--chip);bord
       <div><kbd>⌘⇧.</kbd><span>显示隐藏文件</span></div>
       <div><kbd>Esc</kbd><span>取消选择 / 关闭浮层</span></div>
     </div>
-    <p class="fine">区域：左侧栏自上而下是导航区（应用名、工作区、搜索）、固定区、位置、临时区；右侧是每个面板的标签条（组里 2 个以上标签时才出现，在工具区之上）、工具区、面板本体、窗口底部的状态区。一个面板承载一组目录页标签，标签条里高亮的那一项就是当前显示的那个；只有一个标签时不渲染标签条，面板看起来和单页完全一样。⌘W 或点 × 关闭当前标签：临时标签连页面一起关掉，固定标签只从面板里移出、退回侧栏。一个组被关空时这个面板塌陷，焦点按布局顺序顺延；所有面板都没了会自动开一个 home 标签。⌘⇧W 关整个面板：里面的临时标签一并删除，固定标签退回侧栏。点侧栏里没显示的标签 = 加进当前面板这一组；拖侧栏标签到另一个面板 = 归入那一组，拖到固定区/临时区 = 切换固定。分栏（⌘D / ⌘⇧D）把当前标签的副本放进新面板，原组不动，最多 4 个面板。原型里的内容全部是内存里的虚构数据。</p>
+    <p class="fine">区域：左侧栏自上而下是导航区（应用名、工作区、搜索）、固定区、临时区；右侧容器里装着全部面板，每个面板有自己的工具区，窗口底部是状态区。一块面板只装一个标签，侧栏列出所有标签：正在面板里的用着重色标出，已关闭的固定标签变暗留在固定区，点一下就重新打开一块面板接在焦点面板右侧。分栏像终端：⌘D 在右侧切一刀、⌘⇧D 在下方切一刀，都复制当前目录，最多 4 个面板。⌘W 关闭当前标签：它那块面板一起收掉，临时标签连数据一起删掉，固定标签退回固定区变暗；容器里没有面板了才顺势打开下一个还没显示的固定标签，一个都不剩就开一个 home。固定标签只能通过右键「取消固定」离开固定区（已关闭的会直接移除）。临时区头部的「+」等于新开一个面板并复制当前目录。原型里的内容全部是内存里的虚构数据。</p>
     <button class="pbtn" data-close>关闭</button>
   </div>
 </div>
@@ -491,7 +470,7 @@ const TAGCOLOR = { red: '#ff453a', orange: '#ff9f0a', yellow: '#ffd60a', green: 
 const COLOR_NAME = { blue: '蓝', purple: '紫', orange: '橙', green: '绿', pink: '粉', red: '红' };
 const PALETTE = ['blue', 'purple', 'orange', 'green', 'pink'];
 
-/* ===================== 工作区 / 标签 / 布局树 ===================== */
+/* ===================== 工作区 / 目录页 / 布局树 ===================== */
 const DEFAULT_MAX_PANES = 4;
 const VOLUMES = [
   { name: 'Macintosh HD', path: '/' },
@@ -502,87 +481,66 @@ const state = { theme: 'light', wsIndex: 0, showHidden: false, debug: false, rai
 function mkPage(path, pinned = false) {
   return { id: uid(), path, pinned, hist: [path], idx: 0, sel: new Set(), query: '', mode: 'list', sort: { key: 'name', dir: 1 }, scroll: 0 };
 }
-function mkLayout(pages, split) {
-  const first = { type: 'pane', tabs: [pages[0].id], active: pages[0].id };
-  if (!split || pages.length < 2) return first;
-  return { type: 'split', dir: 'row', ratio: 0.5, a: first, b: { type: 'pane', tabs: [pages[1].id], active: pages[1].id } };
-}
-function mkWorkspace(name, color, pinnedPaths, tempPaths = [], split = false) {
-  const pages = [...pinnedPaths.map(p => mkPage(p, true)), ...tempPaths.map(p => mkPage(p))];
+function mkWorkspace(name, color, pinnedPaths) {
+  const pages = pinnedPaths.map(p => mkPage(p, true));
   return {
     id: 'ws' + Math.random().toString(36).slice(2, 8),
     name, color,
     pages,
-    layout: mkLayout(pages, split),
+    layout: { type: 'pane', page: pages[0].id },
     focused: pages[0].id,
     prevFocus: pages[0].id,
   };
 }
 state.workspaces = [
-  mkWorkspace('Aurora', 'blue', [HOME + '/Desktop', PROJ], [HOME + '/Pictures']),
-  mkWorkspace('个人', 'purple', [HOME + '/Pictures', HOME + '/Music'], [HOME + '/Movies']),
+  // Aurora：固定区 Desktop 显示中、Aurora 处于「已关闭」，临时区为空
+  mkWorkspace('Aurora', 'blue', [HOME + '/Desktop', PROJ]),
+  mkWorkspace('个人', 'purple', [HOME + '/Pictures', HOME + '/Music']),
   mkWorkspace('归档', 'orange', [HOME + '/Downloads', HOME + '/Documents']),
 ];
 
 const ws = () => state.workspaces[state.wsIndex];
 const pageById = (id) => ws().pages.find(p => p.id === id);
 const focusedPage = () => pageById(ws().focused);
-/* 布局树：叶子 = 一个面板 = 一组标签 {tabs:[pageId…], active:pageId}；页面 id 最多出现在一个面板里 */
-function paneNodes(node, out = []) {
+function paneIds(node, out = []) {
   if (!node) return out;
-  if (node.type === 'pane') { out.push(node); return out; }
-  paneNodes(node.a, out);
-  paneNodes(node.b, out);
+  if (node.type === 'pane') { out.push(node.page); return out; }
+  paneIds(node.a, out);
+  paneIds(node.b, out);
   return out;
 }
-const paneOf = (id) => paneNodes(ws().layout).find(n => n.tabs.includes(id)) || null;
-const displayedIds = () => paneNodes(ws().layout).reduce((acc, n) => acc.concat(n.tabs), []);
-const isDisplayed = (id) => !!paneOf(id);
-const countPanes = () => paneNodes(ws().layout).length;
+const displayedIds = () => paneIds(ws().layout);
+const isDisplayed = (id) => displayedIds().includes(id);
+const countPanes = () => displayedIds().length;
 const isSplit = () => countPanes() > 1;
-/* 面板塌陷后的焦点顺延：布局树里下一个面板的激活标签，没有就退到上一个 */
-function paneSuccessor(layout, pane) {
-  const nodes = paneNodes(layout);
-  const at = nodes.indexOf(pane);
-  if (at < 0) return null;
-  const next = nodes[at + 1] || nodes[at - 1];
-  return next ? next.active : null;
-}
 
 function splitNode(node, target, dir, newId) {
-  if (!node) return { type: 'pane', tabs: [newId], active: newId };
+  if (!node) return { type: 'pane', page: newId };
   if (node.type === 'pane') {
-    if (!node.tabs.includes(target)) return node;
-    return { type: 'split', dir, ratio: 0.5, a: node, b: { type: 'pane', tabs: [newId], active: newId } };
+    if (node.page !== target) return node;
+    return { type: 'split', dir, ratio: 0.5, a: { type: 'pane', page: target }, b: { type: 'pane', page: newId } };
   }
   return { ...node, a: splitNode(node.a, target, dir, newId), b: splitNode(node.b, target, dir, newId) };
 }
-function removePaneNode(node, pane) {
+function removeNode(node, target) {
   if (!node) return null;
-  if (node.type === 'pane') return node === pane ? null : node;
-  const a = removePaneNode(node.a, pane);
-  const b = removePaneNode(node.b, pane);
-  if (!a || !b) return a || b;
+  if (node.type === 'pane') return node.page === target ? null : node;
+  const a = removeNode(node.a, target);
+  const b = removeNode(node.b, target);
+  if (!a && !b) return null;
+  if (!a) return b;
+  if (!b) return a;
   return { ...node, a, b };
 }
-function insertTab(pane, id, afterId) {
-  if (!pane) return;
-  const at = afterId ? pane.tabs.indexOf(afterId) : -1;
-  pane.tabs.splice(at < 0 ? pane.tabs.length : at + 1, 0, id);
-  pane.active = id;
-}
 function setFocus(id) {
-  if (!id) return;
-  const pane = paneOf(id);
-  if (pane) pane.active = id;
-  if (id === ws().focused) return;
+  if (!id || id === ws().focused) return;
   ws().prevFocus = ws().focused;
   ws().focused = id;
 }
 function transferTarget() {
-  const others = paneNodes(ws().layout).filter(n => !n.tabs.includes(ws().focused)).map(n => n.active);
-  if (!others.length) return null;
-  return others.includes(ws().prevFocus) ? ws().prevFocus : others[0];
+  const ids = displayedIds().filter(id => id !== ws().focused);
+  if (!ids.length) return null;
+  return ids.includes(ws().prevFocus) ? ws().prevFocus : ids[0];
 }
 
 /* ===================== 派生数据 ===================== */
@@ -628,44 +586,14 @@ function fmtDate(ms) {
 function tagDot(e) { return e.tag ? `<span class="dot" style="background:${TAGCOLOR[e.tag]}"></span>` : ''; }
 
 /* ===================== 渲染 ===================== */
-/* 恒等式：至少 1 个面板、每个面板至少 1 个标签、页面 id 最多出现在一个面板里 */
 function ensureLayout() {
-  const w = ws();
-  if (!w.pages.length) w.pages.push(mkPage(HOME));
-  const seen = new Set();
-  const prune = (node) => {
-    if (!node) return null;
-    if (node.type === 'pane') {
-      const tabs = (node.tabs || []).filter(id => !seen.has(id) && w.pages.some(p => p.id === id));
-      if (!tabs.length) return null;
-      tabs.forEach(id => seen.add(id));
-      node.tabs = tabs;
-      if (!tabs.includes(node.active)) node.active = tabs[0];
-      return node;
-    }
-    const a = prune(node.a), b = prune(node.b);
-    if (!a || !b) return a || b;
-    return { ...node, a, b };
-  };
-  w.layout = prune(w.layout);
-  if (!w.layout) {
-    /* 关空后补 home：优先复用已存在的 home 标签，避免侧栏里冒出两个同名标签 */
-    let home = w.pages.find(p => p.path === HOME);
-    if (!home) { home = mkPage(HOME); w.pages.push(home); }
-    w.layout = { type: 'pane', tabs: [home.id], active: home.id };
-  }
-  if (!isDisplayed(w.focused)) w.focused = paneNodes(w.layout)[0].active;
-  if (!isDisplayed(w.prevFocus)) w.prevFocus = w.focused;
-}
-/* 记录每个标签最后一次显示时的顺序，侧栏里「未显示」的固定标签按它排末尾 */
-function trackShown() {
-  const w = ws();
-  if (!w.shownAt) { w.shownAt = {}; w.shownSeq = 0; }
-  displayedIds().forEach(id => { w.shownSeq += 1; w.shownAt[id] = w.shownSeq; });
+  if (!countPanes()) reopenFirst();
+  const ids = displayedIds();
+  if (!ids.includes(ws().focused)) ws().focused = ids[0];
+  if (!ids.includes(ws().prevFocus)) ws().prevFocus = ws().focused;
 }
 function render() {
   ensureLayout();
-  trackShown();
   document.documentElement.dataset.theme = state.theme;
   $('#win').classList.toggle('rail', state.rail);
   renderWsBar();
@@ -684,54 +612,44 @@ function renderWsBar() {
     <span class="ws-chev">${I.chevD}</span>
   </button>`;
 }
-/* 段内排序：焦点面板那一组排最前（按标签条顺序），其余面板按布局树先序；未显示的固定标签排末尾，按最后一次显示的顺序 */
-function sectionOrder(list) {
-  const nodes = paneNodes(ws().layout);
-  const fi = nodes.findIndex(n => n.tabs.includes(ws().focused));
-  const order = fi < 0 ? nodes : [nodes[fi], ...nodes.slice(0, fi), ...nodes.slice(fi + 1)];
-  const inside = new Set(list.map(p => p.id));
-  const out = [];
-  order.forEach(n => n.tabs.forEach(id => { if (inside.has(id)) out.push(pageById(id)); }));
-  const rest = list.filter(p => !isDisplayed(p.id))
-    .sort((a, b) => (ws().shownAt[b.id] || 0) - (ws().shownAt[a.id] || 0));
-  return out.filter(Boolean).concat(rest);
-}
 function pageItemsHTML(list) {
+  const shown = displayedIds();
   const same = {};
   ws().pages.forEach(p => { same[p.path] = (same[p.path] || 0) + 1; });
   const seen = {};
-  return list.map(p => {
-    const on = isDisplayed(p.id);
-    const focus = p.id === ws().focused;
+  // 显示中的按布局树先序，已关闭的固定标签排在段末
+  const rank = (p) => { const i = shown.indexOf(p.id); return i < 0 ? shown.length : i; };
+  return [...list].sort((a, b) => rank(a) - rank(b)).map(p => {
+    const on = shown.includes(p.id);
+    const focus = on && p.id === ws().focused;
     let dup = '';
     if (same[p.path] > 1) {
       seen[p.path] = (seen[p.path] || 0) + 1;
       dup = `<span class="dup">${seen[p.path]}</span>`;
     }
-    const mark = p.pinned
-      ? `<span class="pinmark" title="固定标签：面板关掉后仍留在侧栏">${I.pin}</span>`
-      : '';
-    return `<div class="page-item${on ? ' inview' : ''}${focus ? ' focused' : ''}" draggable="true" data-page="${p.id}" title="${esc(pretty(p.path))}${p.pinned ? '（固定）' : ''}">
-      <span class="g">${I.folder}</span><span class="nm">${esc(baseName(p.path))}</span>${dup}${mark}<button class="pageclose" data-closetab="${p.id}" title="关闭标签 ⌘W">×</button>
+    const pin = p.pinned ? `<span class="pinmark" title="固定标签">${I.pin}</span>` : '';
+    const close = on ? `<button class="pageclose" data-closetab="${p.id}" title="关闭标签 ⌘W">×</button>` : '';
+    const title = on
+      ? esc(pretty(p.path)) + (p.pinned ? '（固定）' : '')
+      : esc(pretty(p.path)) + ' · 已关闭，点击重新打开';
+    return `<div class="page-item${on ? ' inview' : ''}${focus ? ' focused' : ''}${on ? '' : ' closed'}" data-page="${p.id}" title="${title}">
+      <span class="g">${I.folder}</span><span class="nm">${esc(baseName(p.path))}</span>${dup}${pin}${close}
     </div>`;
   }).join('');
 }
 function renderNav() {
   const w = ws();
-  const pinned = sectionOrder(w.pages.filter(p => p.pinned));
-  const temp = sectionOrder(w.pages.filter(p => !p.pinned));
-  let html = `<div class="dropslot" data-zone="pin"><div class="sec" data-region="固定区"><span>固定</span><span class="count">${pinned.length}</span>
-      <button class="sec-add" data-pin-current="1" title="把当前标签固定成常驻标签">+</button></div>`;
-  html += pinned.length ? pageItemsHTML(pinned) : `<div class="hint">点「+」把当前标签固定成常驻标签</div>`;
-  html += `</div>`;
+  const pinned = w.pages.filter(p => p.pinned);
+  const temp = w.pages.filter(p => !p.pinned);
+  let html = `<div class="sec" data-region="固定区"><span>固定</span><span class="count">${pinned.length}</span>
+      <button class="sec-add" data-pin-current="1" title="把当前标签固定到固定区">+</button></div>`;
+  html += pinned.length ? pageItemsHTML(pinned) : `<div class="hint">点「+」把当前标签固定到固定区</div>`;
   html += `<div class="sec sub" data-region="位置"><span>位置</span></div>` + VOLUMES.map(v => `<div class="nav-item" data-path="${esc(v.path)}" title="${esc(v.path)}">
       <span class="g">${I.disk}</span><span class="nm">${esc(v.name)}</span></div>`).join('');
-  html += `<div class="dropslot" data-zone="temp"><div class="sec" data-region="临时区"><span>临时</span><span class="count">${temp.length}</span>
+  html += `<div class="sec" data-region="临时区"><span>临时</span><span class="count">${temp.length}</span>
       ${isSplit() ? `<span class="chip">${countPanes()} 面板</span>` : ''}
-      <button class="sec-add" data-newpage="1" title="同目录新开标签 ⌘T">+</button></div>`;
-  html += temp.length ? pageItemsHTML(temp) : `<div class="hint">新打开的目录会落在临时区</div>`;
-  html += `</div>`;
-  if (w.pages.length > 1) html += `<div class="hint">拖标签到另一个面板可归入那一组；拖到固定区/临时区可切换固定</div>`;
+      <button class="sec-add" data-newpane="1" title="新面板：在右侧分栏并复制当前目录（同 ⌘D）">+</button></div>`;
+  html += temp.length ? pageItemsHTML(temp) : `<div class="hint">新开的面板会作为临时标签落在这里</div>`;
   $('#sbnav').innerHTML = html;
 }
 function renderWsSwitch() {
@@ -782,23 +700,9 @@ function rowsHTML(page) {
       <div class="c-kind">${kindLabel(e)}</div>
     </div>`).join('');
 }
-/* 标签条：组里只有 1 个标签时整行不渲染 */
-function tabstripHTML(node) {
-  if (node.tabs.length < 2) return '';
-  return `<div class="tabstrip" data-region="标签条">` + node.tabs.map(id => {
-    const p = pageById(id);
-    if (!p) return '';
-    return `<div class="tab${id === node.active ? ' on' : ''}" data-tab="${id}" title="${esc(pretty(p.path))}">
-      <span class="g">${I.folder}</span><span class="tnm">${esc(baseName(p.path))}</span>
-      <button class="tabclose" data-closetab="${id}" title="关闭标签 ⌘W">×</button>
-    </div>`;
-  }).join('') + `</div>`;
-}
-function paneHTML(node) {
-  const id = node.active;
+function paneHTML(id) {
   const page = pageById(id);
   return `<section class="pane${ws().focused === id ? ' focused' : ''}" data-pane="${id}">
-    ${tabstripHTML(node)}
     <div class="pathbar" data-region="工具区">
       <button class="navbtn" data-pact="back" title="后退 ⌘[" ${page.idx === 0 ? 'disabled' : ''}>${I.chevL}</button>
       <button class="navbtn" data-pact="fwd" title="前进 ⌘]" ${page.idx >= page.hist.length - 1 ? 'disabled' : ''}>${I.chevR}</button>
@@ -818,7 +722,7 @@ function paneHTML(node) {
 }
 function layoutHTML(node) {
   if (!node) return '';
-  if (node.type === 'pane') return paneHTML(node);
+  if (node.type === 'pane') return paneHTML(node.page);
   return `<div class="split ${node.dir === 'row' ? 'h' : 'v'}">
     <div class="cell" style="flex:${node.ratio}">${layoutHTML(node.a)}</div>
     <div class="cell" style="flex:${1 - node.ratio}">${layoutHTML(node.b)}</div>
@@ -826,8 +730,8 @@ function layoutHTML(node) {
 }
 function renderPanes() {
   $('#panes').innerHTML = layoutHTML(ws().layout);
-  paneNodes(ws().layout).forEach(node => {
-    const page = pageById(node.active), el = paneEl(node.active);
+  displayedIds().forEach(id => {
+    const el = paneEl(id), page = pageById(id);
     if (el && page) el.querySelector('.list').scrollTop = page.scroll || 0;
   });
 }
@@ -858,40 +762,15 @@ function renderProto() {
   });
   $('[data-proto="theme"]').textContent = state.theme === 'dark' ? '切换亮色' : '切换暗色';
 }
-/* 原型工具条：一键构造「一个面板里 3 个标签」的演示布局 */
-function demoTabGroup() {
-  const paths = [HOME, HOME + '/Desktop', PROJ];
-  const pages = paths.map((p, i) => mkPage(p, i === 0));
-  const w = ws();
-  w.pages = pages;
-  w.layout = { type: 'pane', tabs: pages.map(p => p.id), active: pages[0].id };
-  w.focused = pages[0].id;
-  w.prevFocus = pages[0].id;
-  state.rail = false;
-  render();
-  toast('演示：单面板 3 个标签，标签条在面板最上沿');
-}
 function renderState() {
   const el = $('#state');
   el.textContent = JSON.stringify({
     wsIndex: state.wsIndex, rail: state.rail, showHidden: state.showHidden,
-    workspaces: state.workspaces.map((w, i) => {
-      const nodes = paneNodes(w.layout);
-      return {
-        i, name: w.name, color: w.color,
-        focused: pretty((w.pages.find(p => p.id === w.focused) || {}).path || ''),
-        panes: nodes.length,
-        layout: w.layout,
-        pages: w.pages.map(p => {
-          const pane = nodes.find(n => n.tabs.includes(p.id));
-          return {
-            id: p.id, path: pretty(p.path), pinned: p.pinned,
-            shown: !!pane, active: !!pane && pane.active === p.id,
-            mode: p.mode, sort: p.sort, sel: [...p.sel], query: p.query,
-          };
-        }),
-      };
-    }),
+    workspaces: state.workspaces.map((w, i) => ({
+      i, name: w.name, color: w.color, focused: pretty((w.pages.find(p => p.id === w.focused) || {}).path || ''),
+      layout: w.layout,
+      pages: w.pages.map(p => ({ id: p.id, path: pretty(p.path), pinned: p.pinned, shown: paneIds(w.layout).includes(p.id), mode: p.mode, sort: p.sort, sel: [...p.sel], query: p.query })),
+    })),
   }, null, 2);
   el.classList.toggle('on', state.debug);
 }
@@ -919,38 +798,40 @@ function showMenu(x, y, items) {
 }
 function closeMenu() { $('#menu').style.display = 'none'; }
 
-/* ===================== 面板 / 标签 ===================== */
+/* ===================== 面板 / 页面 ===================== */
 function focusPage(id) {
-  if (!isDisplayed(id)) return;
-  const activate = paneOf(id).active !== id;
+  if (!isDisplayed(id) || id === ws().focused) return;
   setFocus(id);
-  if (activate) return render();
   document.querySelectorAll('.pane').forEach(el => el.classList.toggle('focused', el.dataset.pane === id));
   renderNav();
   renderStatus();
   renderProto();
 }
-/* 点侧栏标签：未显示 → 加进焦点面板这一组（激活标签之后）并激活；已显示 → 聚焦它所在面板并激活 */
-function showPage(id) {
+const atCap = () => countPanes() >= state.maxPanes;
+const toastFull = () => toast('面板已满（' + state.maxPanes + '），先关掉一个面板');
+function openTab(id) {
   if (!pageById(id)) return;
   if (isDisplayed(id)) return focusPage(id);
-  const pane = paneOf(ws().focused) || paneNodes(ws().layout)[0];
-  insertTab(pane, id, pane.active);
+  if (atCap()) return toastFull();
+  ws().layout = splitNode(ws().layout, ws().focused, 'row', id);
   setFocus(id);
   render();
 }
-function newPage(path) {
-  const pane = paneOf(ws().focused) || paneNodes(ws().layout)[0];
-  const cur = pageById(pane.active);
-  const p = mkPage(path || cur.path);
-  const at = ws().pages.indexOf(cur);
-  ws().pages.splice(at < 0 ? ws().pages.length : at + 1, 0, p);
-  insertTab(pane, p.id, pane.active);
-  setFocus(p.id);
-  render();
+/* 容器里一块面板都不剩时的顺延：从刚关掉的那个标签之后，按侧栏顺序开第一个还没显示的固定标签；
+   后面没有了（关掉的是临时标签时从固定区头部数）就开一个 home，已经打开过 HOME 就复用那一页 */
+function reopenFirst(afterId) {
+  const w = ws();
+  const pins = w.pages.filter(p => p.pinned);
+  const from = afterId ? pins.findIndex(p => p.id === afterId) : -1;
+  let page = pins.slice(from + 1).find(p => !isDisplayed(p.id));
+  if (!page) page = w.pages.find(p => p.path === HOME && !isDisplayed(p.id));
+  if (!page) { page = mkPage(HOME); w.pages.push(page); }
+  w.layout = { type: 'pane', page: page.id };
+  w.focused = page.id;
+  w.prevFocus = page.id;
 }
 function splitFocused(dir) {
-  if (countPanes() >= state.maxPanes) return toast('最多 ' + state.maxPanes + ' 个面板');
+  if (atCap()) return toastFull();
   const cur = focusedPage();
   const copy = mkPage(cur.path);
   copy.mode = cur.mode;
@@ -961,10 +842,10 @@ function splitFocused(dir) {
   ws().layout = splitNode(ws().layout, cur.id, dir, copy.id);
   setFocus(copy.id);
   render();
-  toast((dir === 'row' ? '右侧' : '下方') + '分栏：新面板里是当前标签的副本，原组不动');
+  toast((dir === 'row' ? '右侧' : '下方') + '分栏：复制了当前目录，新面板可以自己继续导航');
 }
 function splitToPath(path) {
-  if (countPanes() >= state.maxPanes) return toast('最多 ' + state.maxPanes + ' 个面板');
+  if (atCap()) return toastFull();
   const cur = focusedPage();
   const np = mkPage(path);
   ws().pages.splice(ws().pages.indexOf(cur) + 1, 0, np);
@@ -972,87 +853,33 @@ function splitToPath(path) {
   setFocus(np.id);
   render();
 }
-/* ⌘⇧W：关整个面板。临时标签一并删除，固定标签退回侧栏；没面板了就补一个 home 临时标签 */
-function closePane(id) {
-  const pane = paneOf(id);
-  if (!pane) return;
-  const held = pane.tabs.includes(ws().focused);
-  const pins = pane.tabs.filter(t => (pageById(t) || {}).pinned).length;
-  const focus = paneSuccessor(ws().layout, pane);
-  ws().pages = ws().pages.filter(p => p.pinned || !pane.tabs.includes(p.id));
-  ws().layout = removePaneNode(ws().layout, pane);
-  const empty = !ws().layout;
-  ensureLayout();
-  if (held && focus && isDisplayed(focus)) { ws().focused = focus; ws().prevFocus = focus; }
-  render();
-  toast(empty ? '面板已关闭；没有面板了，已自动打开 home 标签'
-    : '面板已关闭' + (pins ? '，固定标签退回侧栏' : '，临时标签一并关闭'));
-}
-/* ⌘W / ×：关一个标签。焦点先落右邻、再左邻；组被关空则面板塌陷，焦点按布局树顺延 */
+/* 关闭标签：面板一起收掉；临时标签连数据删掉，固定标签退回固定区变暗 */
 function closeTab(id) {
   const page = pageById(id);
-  if (!page) return;
-  const pane = paneOf(id);
-  if (!pane) {
-    ws().pages = ws().pages.filter(p => p.id !== id);
-    render();
-    return toast('已从侧栏移除 ' + baseName(page.path));
-  }
-  const held = ws().focused === id;
-  const idx = pane.tabs.indexOf(id);
-  pane.tabs.splice(idx, 1);
-  if (!page.pinned) ws().pages = ws().pages.filter(p => p.id !== id);
-  let focus = null;
-  if (pane.tabs.length) {
-    if (pane.active === id) pane.active = pane.tabs[Math.min(idx, pane.tabs.length - 1)];
-    if (held) focus = pane.active;
-  } else {
-    if (held) focus = paneSuccessor(ws().layout, pane);
-    ws().layout = removePaneNode(ws().layout, pane);
-  }
-  const empty = !ws().layout;
-  ensureLayout();
-  if (focus && isDisplayed(focus)) { ws().focused = focus; ws().prevFocus = focus; }
+  if (!page || !isDisplayed(id)) return;
+  const pinned = page.pinned;
+  const order = displayedIds();
+  const at = order.indexOf(id);
+  const neighbor = order[at + 1] || order[at - 1] || null;
+  ws().layout = removeNode(ws().layout, id);
+  if (!pinned) ws().pages = ws().pages.filter(p => p.id !== id);
+  const rest = displayedIds();
+  if (!rest.length) reopenFirst(id);
+  else if (!rest.includes(ws().focused)) ws().focused = rest.includes(neighbor) ? neighbor : rest[0];
+  ws().prevFocus = ws().focused;
   render();
-  toast(empty ? '面板已关空；没有面板了，已自动打开 home 标签'
-    : page.pinned ? '已关闭标签，固定的标签退回侧栏' : '已关闭标签');
+  toast('已关闭「' + baseName(page.path) + '」' + (pinned ? '，固定标签退回固定区' : ''));
 }
 function toSingle() {
   if (!isSplit()) return;
-  const pane = paneOf(ws().focused) || paneNodes(ws().layout)[0];
-  ws().pages = ws().pages.filter(p => p.pinned || pane.tabs.includes(p.id));
-  ws().layout = pane;
-  ws().focused = pane.active;
-  ws().prevFocus = pane.active;
+  const keep = ws().focused;
+  displayedIds().forEach(id => {
+    const p = pageById(id);
+    if (id !== keep && p && !p.pinned) ws().pages = ws().pages.filter(x => x.id !== id);
+  });
+  ws().layout = { type: 'pane', page: keep };
+  ws().prevFocus = keep;
   render();
-  toast('已合并为单栏，焦点面板这一组留在原地');
-}
-/* 拖到另一个面板（标签条或列表区域都算）：移入目标组末尾并激活；原组被搬空则塌陷 */
-function moveToPane(id, dst) {
-  if (!dst) return;
-  const src = paneOf(id);
-  if (src === dst) return;
-  if (src) {
-    const idx = src.tabs.indexOf(id);
-    src.tabs.splice(idx, 1);
-    if (!src.tabs.length) ws().layout = removePaneNode(ws().layout, src);
-    else if (src.active === id) src.active = src.tabs[Math.min(idx, src.tabs.length - 1)];
-  }
-  dst.tabs.push(id);
-  dst.active = id;
-  setFocus(id);
-  render();
-  toast('已移入「' + baseName(pageById(id).path) + '」所在的面板');
-}
-/* 固定 / 取消固定：只翻标记。没显示在面板里的固定标签取消固定后仍是侧栏里的临时标签 */
-function setPinned(id, pinned) {
-  const p = pageById(id);
-  if (!p) return;
-  if (p.pinned === pinned) return toast(pinned ? '这个标签已经固定了' : '这个标签是临时标签');
-  if (pinned && ws().pages.some(x => x.pinned && x.path === p.path && x.id !== p.id)) return toast('已经有同目录的固定标签了');
-  p.pinned = pinned;
-  render();
-  toast(pinned ? '已固定 ' + pretty(p.path) : '已取消固定，移到临时区');
 }
 
 /* ===================== 选择与导航 ===================== */
@@ -1133,7 +960,7 @@ function duplicateWs() {
   const map = {};
   cur.pages.forEach((p, i) => { map[p.id] = pages[i].id; });
   const remap = (node) => node.type === 'pane'
-    ? { type: 'pane', tabs: node.tabs.map(id => map[id]), active: map[node.active] }
+    ? { type: 'pane', page: map[node.page] }
     : { ...node, a: remap(node.a), b: remap(node.b) };
   const w = {
     id: 'ws' + Math.random().toString(36).slice(2, 8),
@@ -1151,7 +978,7 @@ function duplicateWs() {
 }
 function newWs() {
   const n = state.workspaces.length + 1;
-  const w = mkWorkspace('工作区 ' + n, PALETTE[state.wsIndex % PALETTE.length], [], [HOME + '/Desktop']);
+  const w = mkWorkspace('工作区 ' + n, PALETTE[state.wsIndex % PALETTE.length], [HOME + '/Desktop']);
   state.workspaces.push(w);
   state.wsIndex = state.workspaces.length - 1;
   render();
@@ -1206,17 +1033,41 @@ function startWsRename() {
   });
   input.addEventListener('blur', () => finish(true));
 }
-function pinCurrent() { setPinned(ws().focused, true); }
-function unpinPage(id) { setPinned(id, false); }
+function pinPage(id) {
+  const p = pageById(id);
+  if (!p) return;
+  if (p.pinned) return toast('这个标签已经固定在侧栏了');
+  if (ws().pages.some(x => x.pinned && x.path === p.path)) return toast('已经有同目录的固定标签了');
+  p.pinned = true;
+  render();
+  toast('已固定 ' + pretty(p.path) + '，移到固定区');
+}
+function pinCurrent() { pinPage(ws().focused); }
+function unpinPage(id) {
+  const p = pageById(id);
+  if (!p) return;
+  p.pinned = false;
+  // 临时标签必须挂在面板里：已关闭的固定标签取消固定后无处可去，直接从侧栏移除
+  if (!isDisplayed(id)) {
+    ws().pages = ws().pages.filter(x => x.id !== id);
+    render();
+    return toast('已取消固定并关闭');
+  }
+  render();
+  toast('已取消固定，标签移到临时区');
+}
 function pinPath(path) {
   const existing = ws().pages.find(p => p.path === path);
   if (existing) {
     if (existing.pinned) return toast('这个目录已经固定过了');
     existing.pinned = true;
-  } else {
-    ws().pages.push(mkPage(path, true));
+    render();
+    return toast('已固定 ' + pretty(path));
   }
-  render();
+  const p = mkPage(path, true);
+  ws().pages.push(p);
+  if (atCap()) { render(); return toast('已固定 ' + pretty(path) + '，面板已满，点侧栏打开'); }
+  openTab(p.id);
   toast('已固定 ' + pretty(path));
 }
 
@@ -1361,7 +1212,6 @@ function rowContext(id, name) {
   const targetName = target ? baseName(pageById(target).path) : '';
   return [
     { label: '打开', hint: '↵', act: () => openEntry(id, name) },
-    { label: '在新标签中打开', act: () => newPage(dirPath) },
     { label: '在右侧分栏中打开', hint: '⌘D', act: () => splitToPath(dirPath) },
     { sep: true },
     { label: target ? '复制到「' + targetName + '」' : '复制到另一个面板', hint: 'F5', disabled: !target, act: () => transfer(ws().focused, target, false) },
@@ -1376,16 +1226,12 @@ function rowContext(id, name) {
 }
 function paneMenu(id) {
   return [
-    { label: '同目录新开标签', hint: '⌘T', act: () => newPage() },
     { label: '新建文件夹', hint: '⌘⇧N', act: () => newFolder(id) },
     { sep: true },
-    { label: '右侧分栏', hint: '⌘D', disabled: countPanes() >= state.maxPanes, act: () => splitFocused('row') },
-    { label: '下方分栏', hint: '⌘⇧D', disabled: countPanes() >= state.maxPanes, act: () => splitFocused('col') },
+    { label: '右侧分栏', hint: '⌘D', disabled: atCap(), act: () => splitFocused('row') },
+    { label: '下方分栏', hint: '⌘⇧D', disabled: atCap(), act: () => splitFocused('col') },
     { sep: true },
-    { label: '关闭当前标签', hint: '⌘W', act: () => closeTab(id) },
-    { label: '关闭面板', hint: '⌘⇧W', act: () => closePane(id) },
-    { sep: true },
-    { label: '固定当前目录', act: () => pinCurrent() },
+    { label: '固定当前标签', act: () => pinCurrent() },
     { label: (state.showHidden ? '隐藏' : '显示') + '隐藏文件', hint: '⌘⇧.', act: () => { state.showHidden = !state.showHidden; render(); } },
     { label: '在 Finder 中显示', act: () => toast('原型未实现：调用 NSWorkspace') },
   ];
@@ -1394,23 +1240,15 @@ function pageMenu(id) {
   const page = pageById(id);
   if (!page) return [];
   const items = [];
-  if (isDisplayed(id)) items.push({ label: '关闭标签', hint: '⌘W', act: () => closeTab(id) });
-  else items.push(
-    { label: '在当前面板打开', act: () => showPage(id) },
-    { label: '放到右侧分栏', disabled: countPanes() >= state.maxPanes, act: () => splitToId(id) },
-  );
+  if (isDisplayed(id)) {
+    items.push({ label: '关闭标签', hint: '⌘W', act: () => closeTab(id) });
+  } else {
+    items.push({ label: '重新打开', act: () => openTab(id) });
+  }
   items.push({ sep: true });
-  items.push(page.pinned
-    ? { label: '取消固定', act: () => unpinPage(id) }
-    : { label: '固定到侧边栏', act: () => setPinned(id, true) });
+  if (page.pinned) items.push({ label: '取消固定', act: () => unpinPage(id) });
+  else items.push({ label: '固定到侧边栏', act: () => pinPage(id) });
   return items;
-}
-function splitToId(id) {
-  if (countPanes() >= state.maxPanes) return toast('最多 ' + state.maxPanes + ' 个面板');
-  if (isDisplayed(id)) return toast('这个标签已经在面板里');
-  ws().layout = splitNode(ws().layout, ws().focused, 'row', id);
-  setFocus(id);
-  render();
 }
 function sortMenu(id) {
   const page = pageById(id);
@@ -1474,67 +1312,6 @@ function globalAct(act) {
   }
 }
 
-/* 拖动：侧栏标签 → 另一个面板 = 归入那一组；→ 固定区/临时区 = 切换固定 */
-let dragId = null;
-function clearDropMarks() {
-  document.querySelectorAll('.drop').forEach(n => n.classList.remove('drop'));
-}
-document.addEventListener('dragstart', e => {
-  const el = e.target.closest && e.target.closest('.page-item');
-  if (!el) return;
-  dragId = el.dataset.page;
-  el.classList.add('dragging');
-  if (e.dataTransfer) {
-    e.dataTransfer.effectAllowed = 'move';
-    e.dataTransfer.setData('text/plain', dragId);
-  }
-});
-document.addEventListener('dragover', e => {
-  if (!dragId) return;
-  const t = e.target;
-  if (!t.closest) return;
-  clearDropMarks();
-  const zone = t.closest('[data-zone]');
-  if (zone) {
-    e.preventDefault();
-    if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-    zone.classList.add('drop');
-    return;
-  }
-  const paneElmt = t.closest('.pane');
-  if (!paneElmt) return;
-  const dst = paneOf(paneElmt.dataset.pane);
-  if (!dst || dst === paneOf(dragId)) return;
-  e.preventDefault();
-  if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-  paneElmt.classList.add('drop');
-});
-document.addEventListener('dragleave', e => {
-  const t = e.target;
-  if (!t.closest) return;
-  const box = t.closest('[data-zone], .pane');
-  if (box && !(e.relatedTarget && box.contains(e.relatedTarget))) box.classList.remove('drop');
-});
-document.addEventListener('drop', e => {
-  if (!dragId) return;
-  const t = e.target;
-  if (!t.closest) return;
-  const zone = t.closest('[data-zone]');
-  const paneElmt = t.closest('.pane');
-  if (!zone && !paneElmt) return;
-  e.preventDefault();
-  const id = dragId;
-  dragId = null;
-  clearDropMarks();
-  if (zone) return setPinned(id, zone.dataset.zone === 'pin');
-  moveToPane(id, paneOf(paneElmt.dataset.pane));
-});
-document.addEventListener('dragend', () => {
-  dragId = null;
-  clearDropMarks();
-  document.querySelectorAll('.page-item').forEach(n => n.classList.remove('dragging'));
-});
-
 document.addEventListener('mousedown', e => {
   const pane = e.target.closest && e.target.closest('.pane');
   if (pane && pane.dataset.pane !== ws().focused) focusPage(pane.dataset.pane);
@@ -1562,7 +1339,6 @@ document.addEventListener('click', e => {
     if (a === 'theme') { state.theme = state.theme === 'dark' ? 'light' : 'dark'; render(); syncUrl(); }
     else if (a === 'help') $('#help').classList.add('on');
     else if (a === 'state') { state.debug = !state.debug; renderState(); }
-    else if (a === 'tabs') demoTabGroup();
     return;
   }
 
@@ -1571,16 +1347,14 @@ document.addEventListener('click', e => {
   const act = t.closest('[data-act]');
   if (act) { globalAct(act.dataset.act); return; }
 
-  const tabClose = t.closest('[data-closetab]');
-  if (tabClose) { closeTab(tabClose.dataset.closetab); return; }
-  const tab = t.closest('[data-tab]');
-  if (tab) { focusPage(tab.dataset.tab); return; }
-  const newPg = t.closest('[data-newpage]');
-  if (newPg) { newPage(); return; }
+  const closeBtn = t.closest('[data-closetab]');
+  if (closeBtn) { closeTab(closeBtn.dataset.closetab); return; }
+  const newPane = t.closest('[data-newpane]');
+  if (newPane) { splitFocused('row'); return; }
   const pinAdd = t.closest('[data-pin-current]');
   if (pinAdd) { pinCurrent(); return; }
   const pageItem = t.closest('.page-item');
-  if (pageItem) { showPage(pageItem.dataset.page); return; }
+  if (pageItem) { openTab(pageItem.dataset.page); return; }
 
   const navItem = t.closest('.nav-item[data-path]');
   if (navItem) { nav(ws().focused, navItem.dataset.path); return; }
@@ -1659,10 +1433,8 @@ document.addEventListener('keydown', e => {
   if (meta) {
     if (e.shiftKey && k.toLowerCase() === 'd') { e.preventDefault(); splitFocused('col'); }
     else if (e.shiftKey && k.toLowerCase() === 'n') { e.preventDefault(); newFolder(id); }
-    else if (e.shiftKey && k.toLowerCase() === 'w') { e.preventDefault(); closePane(id); }
     else if (k === 'd') { e.preventDefault(); splitFocused('row'); }
     else if (/^[1-9]$/.test(k)) { e.preventDefault(); switchWs(+k - 1); }
-    else if (k === 't') { e.preventDefault(); newPage(); }
     else if (k === 'w') { e.preventDefault(); closeTab(id); }
     else if (k === '[') { e.preventDefault(); goBack(id); }
     else if (k === ']') { e.preventDefault(); goFwd(id); }
