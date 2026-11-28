@@ -21,6 +21,19 @@ export function activeApp(kind: ExternalAppKind, chosen: string): ExternalApp | 
   return resolveApp(chosen, externalApps(kind));
 }
 
+/**
+ * 交给外部应用的路径：编辑器在只选中一个条目时打开它（文件或文件夹），
+ * 没有选中（或多选）就打开面板的当前目录；终端永远打开当前目录。
+ */
+export function openTarget(
+  kind: ExternalAppKind,
+  pagePath: string,
+  selectedPath: string | null,
+  selectedCount: number,
+): string {
+  return kind === 'editor' && selectedCount === 1 && selectedPath ? selectedPath : pagePath;
+}
+
 /** 拉一次清单：把设置里存的 bundle id 一起传给后端，自定义应用才解析得到名字。 */
 export async function loadExternalApps(chosenTerminal: string, chosenEditor: string): Promise<void> {
   try {

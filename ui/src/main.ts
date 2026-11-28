@@ -1,7 +1,7 @@
 import './ctp.css';
 import './style.css';
 import { ACTIONS, MORE_ACTIONS, menuLabel, type ActionCtx, type ActionId } from './actions';
-import { activeApp, externalApps, loadExternalApps } from './apps';
+import { activeApp, externalApps, loadExternalApps, openTarget } from './apps';
 import { askConflict, helpVisible, resetConfirmVisible, showHelp, showResetConfirm, toast, wireToast } from './dialogs';
 import { dropLabel, outsideWindow, resolveDrop, resolveOsDrop, type DropHit, type DropPlan } from './drag';
 import { baseName, expand, isWithin, joinPath, parentOf, pretty, samePath } from './format';
@@ -1350,10 +1350,18 @@ function runAction(id: ActionId, pageId: string = w().focused, anchor?: HTMLElem
     case 'sort':
       openSortMenu(anchor ?? document.querySelector<HTMLElement>('#wtoolbar [data-wact="sort"]'));
       return;
-    case 'openTerminal':
+    case 'openTerminal': {
+      const target = pageOf(pageId);
+      if (target) openInApp('terminal', target.path);
+      return;
+    }
     case 'openEditor': {
       const target = pageOf(pageId);
-      if (target) openInApp(id === 'openTerminal' ? 'terminal' : 'editor', target.path);
+      // 选中一个就打开选中的那条（文件或文件夹），否则打开面板的当前目录。
+      const view = viewOf(pageId);
+      const name = view.sel.size === 1 ? firstName(pageId) : null;
+      const selected = name ? findEntry(pageId, name)?.path ?? null : null;
+      if (target) openInApp('editor', openTarget('editor', target.path, selected, view.sel.size));
       return;
     }
     case 'toggleDark': {
