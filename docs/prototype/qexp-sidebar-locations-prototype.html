@@ -166,6 +166,8 @@ html[data-theme=dark] .pane.focused .pathbar{box-shadow:inset 0 2px 0 -0.5px rgb
 .switch::after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.28);transition:left .15s}
 .switch.on{background:var(--accent)}
 .switch.on::after{left:18px}
+.switch:disabled{opacity:.4}
+.switch:disabled::after{box-shadow:none}
 .linkrow{cursor:default}
 .linkrow:hover{background:var(--hover)}
 .linkrow .chev{color:var(--dim);font-size:15px;line-height:1}
@@ -327,7 +329,8 @@ const state = {
   defaultSort: 'name',   // 浏览 · 新目录页默认排序
   railStart: false,      // 浏览 · 启动时收起侧栏
   conflict: 'ask',       // 文件操作 · 冲突处理
-  // 侧边栏 · 「位置」区逐项开关
+  // 位置区：总开关 + 逐项开关
+  showLocations: true,
   locCloud: true,
   locHome: true,
   locNetwork: true,
@@ -415,8 +418,10 @@ function renderSidebar() {
   let html = '<div class="sec"><span>固定</span><span class="count">' + PAGES.pinned.length + '</span>'
     + '<button class="sec-add" title="把当前目录固定成常驻标签">+</button></div>';
   html += PAGES.pinned.map(p => pageItem(p, { pinned: true, shown: shownIds.includes(p.id) })).join('');
-  html += '<div class="sec sub"><span>位置</span></div>';
-  html += locationItemsHTML();
+  if (state.showLocations) {
+    html += '<div class="sec sub"><span>位置</span></div>';
+    html += locationItemsHTML();
+  }
   const tempCount = PAGES.temp.length + (visibleSettings() ? 1 : 0);
   html += '<div class="sec"><span>临时</span><span class="count">' + tempCount + '</span>'
     + (state.layout === 'side' ? '<span class="chip">2 面板</span>' : state.layout === 'quad' ? '<span class="chip">4 面板</span>' : '')
@@ -467,7 +472,7 @@ function settingsPaneHTML() {
   const row = (title, desc, control) => '<div class="setrow"><span class="lbl"><b>' + title + '</b><span class="desc">' + desc + '</span></span>' + control + '</div>';
   const linkRow = (title, desc, value, attrs, danger) => '<div class="setrow linkrow" ' + attrs + '><span class="lbl"><b>' + title + '</b>'
     + '<span class="desc">' + desc + '</span></span><span class="val' + (danger ? ' danger' : '') + '">' + value + '</span></div>';
-  const toggle = (key) => '<button class="switch' + (state[key] ? ' on' : '') + '" data-toggle="' + key + '" title="切换"></button>';
+  const toggle = (key, disabled) => '<button class="switch' + (state[key] ? ' on' : '') + '" data-toggle="' + key + '"' + (disabled ? ' disabled' : '') + ' title="切换"></button>';
   const group = (title, rows) => '<div class="setgroup"><h3>' + title + '</h3><div class="setrows">' + rows + '</div></div>';
 
   return '<section class="pane' + (focused ? ' focused' : '') + '" data-pane="p_settings">'
@@ -483,12 +488,13 @@ function settingsPaneHTML() {
     + group('布局', row('面板上限', '⌘D 右切、⌘⇧D 下切；达到上限后拒绝并提示。',
         seg('maxPanes', [[2, '2'], [4, '4'], [6, '6'], [8, '8']])))
 
-    + group('侧边栏',
-        row('iCloud 云盘', '「位置」里显示云盘；没开启 iCloud 云盘时这一项自动不出现。', toggle('locCloud'))
-        + row('主目录', '「位置」里直接打开当前用户的主目录。', toggle('locHome'))
-        + row('网络', '「位置」里打开 <code>/Network</code>：已挂载的服务器与共享。', toggle('locNetwork'))
-        + row('硬盘与卷', '启动盘与全部已挂载卷，行尾显示可用空间；关掉后「位置」只剩上面几项。', toggle('locVolumes'))
-        + row('废纸篓', '「位置」里打开 <code>~/.Trash</code>，固定排在最后。', toggle('locTrash'))
+    + group('位置',
+        row('显示「位置」', '侧栏里的总开关：关掉后整块「位置」不出现；下面几项保持各自状态，重新打开即恢复。', toggle('showLocations'))
+        + row('iCloud 云盘', '「位置」里显示云盘；没开启 iCloud 云盘时这一项自动不出现。', toggle('locCloud', !state.showLocations))
+        + row('主目录', '「位置」里直接打开当前用户的主目录。', toggle('locHome', !state.showLocations))
+        + row('网络', '「位置」里打开 <code>/Network</code>：已挂载的服务器与共享。', toggle('locNetwork', !state.showLocations))
+        + row('硬盘与卷', '启动盘与全部已挂载卷，行尾显示可用空间；关掉后「位置」只剩上面几项。', toggle('locVolumes', !state.showLocations))
+        + row('废纸篓', '「位置」里打开 <code>~/.Trash</code>，固定排在最后。', toggle('locTrash', !state.showLocations))
         + row('隔空投送', '这一项不做：Finder 里它是 AirDrop 窗口而不是目录，QExp 只浏览文件系统，没有可打开的位置。', '<span class="val">不做</span>'))
 
     + group('浏览',
@@ -511,7 +517,7 @@ function settingsPaneHTML() {
 
     + group('帮助', linkRow('快捷键与说明', '全部快捷键、区域划分、标签与分栏的规则。', '›', 'data-proto-help="1"', false))
 
-    + '<p class="foot">「位置」区按 Finder 的样子排：快捷位置（iCloud 云盘 / 主目录 / 网络）、挂载卷、废纸篓；每一类在「侧边栏」分组里单独开关，关掉只是不在侧栏列出，目录与卷本身不受影响。快捷位置是固定路径，云盘没启用时这一项不出现；卷由系统枚举，行尾的数字是卷所在容器的可用空间。设置立即生效并写入 <code>state.json</code>；「重置」需要重启才回到默认。</p>'
+    + '<p class="foot">「位置」区按 Finder 的样子排：快捷位置（iCloud 云盘 / 主目录 / 网络）、挂载卷、废纸篓。「位置」分组里第一行是总开关，关掉后整块不出现、分项开关变灰但保留各自状态；分项开关只决定侧栏列不列，目录与卷本身不受影响。快捷位置是固定路径，云盘没启用时这一项不出现；卷由系统枚举，行尾的数字是卷所在容器的可用空间。设置立即生效并写入 <code>state.json</code>；「重置」需要重启才回到默认。</p>'
     + '</div></div></section>';
 }
 
@@ -640,7 +646,9 @@ document.addEventListener('click', (event) => {
     const key = toggle.dataset.toggle;
     state[key] = !state[key];
     render();
-    toast(LOC_TOAST[key]
+    toast(key === 'showLocations'
+      ? (state.showLocations ? '侧栏显示「位置」区' : '侧栏隐藏「位置」区')
+      : LOC_TOAST[key]
       ? LOC_TOAST[key] + '：' + (state[key] ? '在「位置」里显示' : '从「位置」移除')
       : key === 'showHidden'
         ? (state.showHidden ? '显示隐藏文件' : '隐藏隐藏文件')
@@ -665,6 +673,7 @@ document.addEventListener('click', (event) => {
     state.maxPanes = 4; state.showHidden = false; state.defaultMode = 'list';
     state.defaultSort = 'name'; state.railStart = false; state.conflict = 'ask';
     state.themeMode = 'system';
+    state.showLocations = true;
     state.locCloud = true; state.locHome = true; state.locNetwork = true;
     state.locVolumes = true; state.locTrash = true;
     render();
@@ -723,7 +732,8 @@ const hash = location.hash.slice(1);
 if (hash.includes('quad')) { state.layout = 'quad'; state.focused = 'settings'; }
 else if (hash.includes('side')) { state.layout = 'side'; state.focused = 'settings'; }
 if (hash.includes('dark')) state.themeMode = 'dark';
-if (hash.includes('off')) state.locCloud = state.locHome = state.locNetwork = state.locVolumes = state.locTrash = false;
+if (hash.includes('off')) state.showLocations = false;
+if (hash.includes('noplaces')) state.locCloud = state.locHome = state.locNetwork = state.locVolumes = state.locTrash = false;
 if (hash.includes('reset')) setTimeout(() => document.getElementById('confirm').classList.add('on'), 0);
 
 render();
