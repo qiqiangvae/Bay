@@ -1,6 +1,7 @@
 import { ipc } from './ipc';
 import * as L from './layout';
 import type {
+  AppIconStyle,
   ConflictPolicy,
   Entry,
   FsError,
@@ -21,6 +22,7 @@ import { displayedIds, ensureInvariants, makeWorkspace, PALETTE, pageById } from
 export const SORT_KEYS: SortKey[] = ['name', 'mtime', 'size', 'kind'];
 export const CONFLICT_POLICIES: ConflictPolicy[] = ['ask', 'replace', 'skip'];
 export const THEME_MODES: ThemeMode[] = ['system', 'light', 'dark'];
+export const APP_ICON_STYLES: AppIconStyle[] = ['bay', 'blinds', 'leaf', 'cove'];
 export const VIEW_MODES: ViewMode[] = ['list', 'icons'];
 /** 每种排序键的默认方向：名称/种类正序，时间/大小倒序。 */
 export const SORT_DIR: Record<SortKey, 1 | -1> = { name: 1, mtime: -1, size: -1, kind: 1 };
@@ -32,6 +34,8 @@ export type Store = {
   showHidden: boolean;
   rail: boolean;
   theme: ThemeMode;
+  /** 应用图标样式；只作用于运行中的 Dock 与关于页。 */
+  icon: AppIconStyle;
   defaultMode: ViewMode;
   defaultSort: SortKey;
   /** 启动时是否收起侧栏；不受运行期 ⌘\ 影响。 */
@@ -57,6 +61,7 @@ export const store: Store = {
   showHidden: false,
   rail: false,
   theme: 'system',
+  icon: 'bay',
   defaultMode: 'list',
   defaultSort: 'name',
   railStart: false,
@@ -125,6 +130,11 @@ darkQuery?.addEventListener('change', () => {
   if (store.theme === 'system') applyTheme();
 });
 
+/** 应用图标：启动时与切样式时各调一次，只影响运行中的 Dock。 */
+export function applyAppIcon(): void {
+  void ipc.setAppIcon(store.icon).catch((err) => console.error('设置应用图标失败', err));
+}
+
 /* ============================ 持久化 ============================ */
 
 function serializePage(page: Page) {
@@ -148,6 +158,7 @@ export function serializeState() {
     activeWorkspaceId: ws()?.id ?? null,
     showHidden: store.showHidden,
     theme: store.theme,
+    icon: store.icon,
     defaultMode: store.defaultMode,
     defaultSort: store.defaultSort,
     railStart: store.railStart,
@@ -273,6 +284,7 @@ export function restoreState(raw: unknown): boolean {
   store.workspaces = workspaces;
   store.showHidden = data.showHidden === true;
   store.theme = pick(THEME_MODES, data.theme, 'system');
+  store.icon = pick(APP_ICON_STYLES, data.icon, 'bay');
   store.defaultMode = pick(VIEW_MODES, data.defaultMode, 'list');
   store.defaultSort = pick(SORT_KEYS, data.defaultSort, 'name');
   store.railStart = data.railStart === true;
@@ -294,7 +306,7 @@ export function restoreState(raw: unknown): boolean {
 /** 首次启动的默认工作区：家目录一个固定标签，单面板。标签与面板 1:1，不留没有面板的临时页。 */
 export function defaultWorkspaces(): Workspace[] {
   const home = store.home || '/';
-  return [makeWorkspace('QExp', 'blue', [home], [], pageDefaults())];
+  return [makeWorkspace('Bay', 'blue', [home], [], pageDefaults())];
 }
 
 /* ============================ 目录数据 ============================ */

@@ -491,7 +491,7 @@ fn rename(path: &str, new_name: &str) -> Result<Vec<String>, FsError> {
 
     if case_only {
         // 大小写不敏感卷：先挪到临时名再改回目标名。
-        let tmp = parent.join(format!(".qexp-rename-{}", std::process::id()));
+        let tmp = parent.join(format!(".bay-rename-{}", std::process::id()));
         fs::rename(src, &tmp).map_err(|e| FsError::from_io(&e, Some(path)))?;
         if let Err(e) = fs::rename(&tmp, &target) {
             let _ = fs::rename(&tmp, src);

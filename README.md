@@ -1,4 +1,4 @@
-# QExp
+# Bay（开间）
 
 macOS 文件管理器：Arc 式工作区 + 侧栏标签，右侧是终端式方向分栏。
 
@@ -11,9 +11,10 @@ macOS 文件管理器：Arc 式工作区 + 侧栏标签，右侧是终端式方�
 - **文件操作**：复制 / 移动到另一个面板（`F5` / `F6`）、重命名（`↵`）、新建文件夹、移到废纸篓；带进度、可取消，同名冲突默认「保留两者」，替换是危险动作。
 - **选择与键盘**：`⌘A` 全选、`⇧↑↓` 连选、`Home`/`End` 跳首尾、直接键入字母定位、`⌘↓` 打开；空格交系统 Quick Look 预览，再按一次关掉。
 - **右键菜单**：行、面板空白、侧栏标签、工作区名、位置各有自己的菜单——在新面板区 / 分栏中打开、复制·移动到指定面板、复制名称 / 路径、固定、在 Finder 中显示、在终端中打开、批量的废纸篓；显示方式与排序方式、配色收进子菜单，键盘 `↑↓` `↵` `→` `←` `Esc` 可用，不可用的动作不出现。
-- **设置页**：`⌘,` 或侧栏底部齿轮打开，和目录页一样是独立标签，已打开就切过去、否则在当前面板区新增一块面板装它；主题、位置区显隐（总开关与分项）、显示隐藏文件、新目录页默认视图与排序、启动收起侧栏、冲突默认策略、数据位置与版本、重置、快捷键说明。
+- **设置页**：`⌘,` 或侧栏底部齿轮打开，和目录页一样是独立标签，已打开就切过去、否则在当前面板区新增一块面板装它；主题、应用图标、位置区显隐（总开关与分项）、显示隐藏文件、新目录页默认视图与排序、启动收起侧栏、冲突默认策略、数据位置与版本、重置、快捷键说明。
+- **应用图标**：四选一（窗里是海 / 百叶窗 / 月桂叶 / 括号湾），默认「窗里是海」；切换立刻反映到运行中的 Dock，Finder 里显示的仍是安装包自带的那个。
 - **实时刷新**：正在显示的目录被外部改动后自动刷新。
-- **持久化**：工作区、页面（目录页与设置页）、面板区与全部设置存在 `~/Library/Application Support/QExp/state.json`。
+- **持久化**：工作区、页面（目录页与设置页）、面板区与全部设置存在 `~/Library/Application Support/Bay/state.json`。
 - **macOS 观感**：透明标题栏 + 侧栏毛玻璃；主题可跟随系统或手选亮/暗。
 
 ## 还没有
@@ -40,6 +41,6 @@ pnpm test    # 前端：面板树、面板区与工作区不变量、动作表�
 ## 文档
 
 - 技术方案：[docs/architecture.md](docs/architecture.md)
-- 交互原型：[docs/prototype/qexp-ui-prototype.html](docs/prototype/qexp-ui-prototype.html)、[设置页](docs/prototype/qexp-settings-page-prototype.html)、[右键菜单](docs/prototype/qexp-context-menu-prototype.html)
-- UI 打磨对照原型（现状 / 建议）：[docs/prototype/qexp-ui-polish-prototype.html](docs/prototype/qexp-ui-polish-prototype.html)
+- 交互原型：[docs/prototype/bay-ui-prototype.html](docs/prototype/bay-ui-prototype.html)、[设置页](docs/prototype/bay-settings-page-prototype.html)、[右键菜单](docs/prototype/bay-context-menu-prototype.html)
+- UI 打磨对照原型（现状 / 建议）：[docs/prototype/bay-ui-polish-prototype.html](docs/prototype/bay-ui-polish-prototype.html)
 - 术语与决策：[GLOSSARY.md](GLOSSARY.md)、[docs/adr](docs/adr)

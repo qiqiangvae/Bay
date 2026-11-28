@@ -23,7 +23,7 @@ beforeAll(async () => {
 
 describe('settings page', () => {
   it('renders every setting group and reads values from the store', () => {
-    settings.setAppInfo({ version: '0.1.1', statePath: '/Users/test/Library/Application Support/QExp/state.json' });
+    settings.setAppInfo({ version: '0.1.1', statePath: '/Users/test/Library/Application Support/Bay/state.json' });
     const html = settings.settingsPaneHTML('p_settings');
 
     for (const title of ['外观', '浏览', '文件操作', '数据与关于', '帮助']) {
@@ -32,6 +32,12 @@ describe('settings page', () => {
     for (const key of ['theme', 'defaultMode', 'defaultSort', 'conflict']) {
       expect(html).toContain(`data-set="${key}"`);
     }
+    // 应用图标：四个样式都在，默认「窗里是海」选中
+    expect(html).toContain('data-set="icon"');
+    for (const style of ['bay', 'blinds', 'leaf', 'cove']) {
+      expect(html).toContain(`data-value="${style}"`);
+    }
+    expect(html).toContain('data-value="bay" title="窗里是海" class="on"');
     for (const key of ['showHidden', 'railStart']) {
       expect(html).toContain(`data-toggle="${key}"`);
     }
@@ -41,7 +47,7 @@ describe('settings page', () => {
       expect(html).toContain(`data-toggle="${key}"`);
     }
     expect(html).toContain('class="setrows subrows"');
-    expect(html).toContain('~/Library/Application Support/QExp/state.json');
+    expect(html).toContain('~/Library/Application Support/Bay/state.json');
     expect(html).toContain('0.1.1');
     // 设置页没有路径栏与列表：不该出现面包屑或行容器
     expect(html).not.toContain('pathbar');

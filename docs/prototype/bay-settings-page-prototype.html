@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>QExp · 设置功能页交互原型（PROTOTYPE）</title>
+<title>Bay · 设置功能页交互原型（PROTOTYPE）</title>
 <style>
 *,*::before,*::after{box-sizing:border-box}
 html,body{height:100%}
@@ -161,6 +161,11 @@ html[data-theme=dark] .pane.focused .pathbar{box-shadow:inset 0 2px 0 -0.5px rgb
 .seg{display:flex;gap:1px;flex:none;padding:1px;border-radius:6px;background:var(--chip)}
 .seg button{height:23px;min-width:30px;padding:0 9px;border:0;border-radius:5px;background:transparent;color:var(--text);font:inherit;font-size:11.5px}
 .seg button.on{background:var(--seg-on);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.14)}
+.iconpick{display:flex;gap:8px;flex:none}
+.iconpick button{width:36px;height:36px;padding:0;border:0;border-radius:9px;background:none;opacity:.5;transition:opacity .12s,box-shadow .12s}
+.iconpick button:hover{opacity:.8}
+.iconpick button.on{opacity:1;box-shadow:0 0 0 2px rgba(10,132,255,.85)}
+.iconpick img{display:block;width:36px;height:36px;border-radius:9px}
 .switch{width:38px;height:22px;flex:none;position:relative;padding:0;border:0;border-radius:11px;background:var(--switch-off);transition:background .15s}
 .switch::after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.28);transition:left .15s}
 .switch.on{background:var(--accent)}
@@ -215,7 +220,7 @@ kbd{min-width:34px;padding:1px 6px;border-radius:4px;background:var(--chip);bord
       <div class="sb-top">
         <div class="lights" data-region="导航区">
           <i class="l red"></i><i class="l yellow"></i><i class="l green"></i>
-          <span class="app-name">QExp</span>
+          <span class="app-name">Bay</span>
           <button class="sb-toggle" title="收起侧栏 ⌘\">«</button>
         </div>
         <div id="wsbar"></div>
@@ -280,7 +285,7 @@ kbd{min-width:34px;padding:1px 6px;border-radius:4px;background:var(--chip);bord
 <div class="overlay" id="confirm">
   <div class="card">
     <h2>重置所有设置？</h2>
-    <p class="fine" style="margin-top:0">删除 <code>state.json</code>：工作区、标签、布局树与全部设置回到首次启动状态。磁盘上的文件与目录不受影响。重启 QExp 后生效。</p>
+    <p class="fine" style="margin-top:0">删除 <code>state.json</code>：工作区、标签、布局树与全部设置回到首次启动状态。磁盘上的文件与目录不受影响。重启 Bay 后生效。</p>
     <div class="card-actions"><button class="pbtn" data-cancel-reset>取消</button><button class="pbtn primary" data-confirm-reset>重置</button></div>
   </div>
 </div>
@@ -311,6 +316,7 @@ const I = {
 
 const state = {
   themeMode: 'system',   // system | light | dark（外观 · 主题）
+  iconStyle: 'bay',      // bay | blinds | leaf | cove（外观 · 应用图标）
   layout: 'single',      // single | side（原型控制条，不是设置项）
   settingsOpen: true,    // 设置标签是否存在（临时标签）
   paneShows: 'settings', // single 布局下焦点面板显示什么：settings | dir
@@ -435,6 +441,10 @@ function settingsPaneHTML() {
   const linkRow = (title, desc, value, attrs, danger) => '<div class="setrow linkrow" ' + attrs + '><span class="lbl"><b>' + title + '</b>'
     + '<span class="desc">' + desc + '</span></span><span class="val' + (danger ? ' danger' : '') + '">' + value + '</span></div>';
   const toggle = (key) => '<button class="switch' + (state[key] ? ' on' : '') + '" data-toggle="' + key + '" title="切换"></button>';
+  const ICON_STYLES = [['bay', '窗里是海', 'seaview2'], ['blinds', '百叶窗', 'blinds-wide'], ['leaf', '月桂叶', 'leaf2'], ['cove', '括号湾', 'cove']];
+  const iconPick = () => '<span class="iconpick">' + ICON_STYLES.map(([id, label, file]) =>
+    '<button data-iconpick="' + id + '" title="' + label + '" class="' + (state.iconStyle === id ? 'on' : '') + '">'
+    + '<img src="logo/' + file + '-dark.svg" alt=""></button>').join('') + '</span>';
   const group = (title, rows) => '<div class="setgroup"><h3>' + title + '</h3><div class="setrows">' + rows + '</div></div>';
 
   return '<section class="pane' + (focused ? ' focused' : '') + '" data-pane="p_settings">'
@@ -444,8 +454,11 @@ function settingsPaneHTML() {
     + '</div>'
     + '<div class="setbody"><div class="setinner">'
 
-    + group('外观', row('主题', '覆盖系统外观；跟随系统时随 macOS 亮暗自动切换。',
-        seg('themeMode', [['system', '跟随系统'], ['light', '亮色'], ['dark', '暗色']])))
+    + group('外观',
+        row('主题', '覆盖系统外观；跟随系统时随 macOS 亮暗自动切换。',
+            seg('themeMode', [['system', '跟随系统'], ['light', '亮色'], ['dark', '暗色']]))
+        + row('应用图标', '默认「窗里是海」。切换只改运行中的 Dock；Finder 与「关于」面板是安装包自带的图标，改它要重签应用。',
+            iconPick()))
 
     + group('浏览',
         row('显示隐藏文件', '点开头的文件与系统隐藏项，立即重列当前所有面板。⌘⇧.', toggle('showHidden'))
@@ -459,7 +472,7 @@ function settingsPaneHTML() {
         seg('conflict', [['ask', '每次询问'], ['replace', '直接替换'], ['skip', '直接跳过']])))
 
     + group('数据与关于',
-        linkRow('数据位置', '<code>~/Library/Application Support/QExp/state.json</code>',
+        linkRow('数据位置', '<code>~/Library/Application Support/Bay/state.json</code>',
             '在 Finder 中显示 ›', 'data-locate="1"', false)
         + '<div class="setrow"><span class="lbl"><b>版本</b><span class="desc">' + VERSION + ' · 本地构建，非沙盒</span></span></div>'
         + linkRow('重置所有设置', '删除 state.json 回到首次启动状态；磁盘文件不受影响。',
@@ -588,6 +601,14 @@ document.addEventListener('click', (event) => {
     return;
   }
 
+  const iconBtn = hit('[data-iconpick]');
+  if (iconBtn) {
+    state.iconStyle = iconBtn.dataset.iconpick;
+    render();
+    toast('应用图标：' + ({ bay: '窗里是海', blinds: '百叶窗', leaf: '月桂叶', cove: '括号湾' })[state.iconStyle]);
+    return;
+  }
+
   const toggle = hit('[data-toggle]');
   if (toggle) {
     const key = toggle.dataset.toggle;
@@ -600,7 +621,7 @@ document.addEventListener('click', (event) => {
   }
 
   if (hit('[data-locate]')) {
-    toast('在 Finder 中显示 ~/Library/Application Support/QExp');
+    toast('在 Finder 中显示 ~/Library/Application Support/Bay');
     return;
   }
   if (hit('[data-reset]')) { $('#confirm').classList.add('on'); return; }

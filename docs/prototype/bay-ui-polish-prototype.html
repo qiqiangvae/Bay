@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>QExp · 现状 / 建议 对照原型（PROTOTYPE）</title>
+<title>Bay · 现状 / 建议 对照原型（PROTOTYPE）</title>
 <style>
 *,*::before,*::after{box-sizing:border-box}
 html,body{height:100%}
@@ -318,7 +318,7 @@ kbd{min-width:34px;padding:1px 6px;border-radius:4px;background:var(--chip);bord
       <div class="sb-top">
         <div class="lights">
           <i class="l red"></i><i class="l yellow"></i><i class="l green"></i>
-          <span class="app-name">QExp</span>
+          <span class="app-name">Bay</span>
           <button class="sb-toggle" title="收起侧栏 ⌘\">«</button>
         </div>
         <button class="ws-title">
@@ -599,7 +599,7 @@ function settingsHTML() {
       ${grp('浏览', row('显示隐藏文件', '点开头的文件与系统隐藏项，立即重列。⌘⇧.', sw(false)) + row('新目录页默认视图', '新开的目录页采用这个视图。', seg(['列表', '图标'], '列表')) + row('新目录页默认排序', '只作用于新开的目录页。', seg(['名称', '修改日期', '大小', '种类'], '名称')))}
       ${grp('文件操作', row('冲突处理', '复制/移动遇到同名时的默认决定。', seg(['每次询问', '直接替换', '直接跳过'], '每次询问')))}
       ${grp('数据与关于',
-        `<div class="setrow"><span class="lbl"><b>数据位置</b><span class="desc"><code>~/Library/Application Support/QExp/state.json</code></span></span><span class="val">在 Finder 中显示 ›</span></div>` +
+        `<div class="setrow"><span class="lbl"><b>数据位置</b><span class="desc"><code>~/Library/Application Support/Bay/state.json</code></span></span><span class="val">在 Finder 中显示 ›</span></div>` +
           `<div class="setrow"><span class="lbl"><b>版本</b><span class="desc">0.1.4 · 本地构建，非沙盒</span></span></div>` +
           `<div class="setrow"><span class="lbl"><b>重置所有设置</b><span class="desc">删除 state.json 回到首次启动状态；磁盘文件不受影响。</span></span><span class="val danger">重置…</span><i class="mk" style="right:10px;top:-5px">11</i></div>`)}
       ${grp('帮助', `<div class="setrow"><span class="lbl"><b>快捷键与说明</b><span class="desc">全部快捷键与区域划分。</span></span><span class="val">›</span></div>`)}

@@ -86,4 +86,16 @@ describe('state.json', () => {
     expect('layout' in workspace).toBe(false);
     expect(saved.version).toBe(1);
   });
+
+  it('reads the icon style, falling back to the default', () => {
+    const base = {
+      version: 1,
+      workspaces: [{ id: 'ws_icon', name: '图标', color: 'blue', focused: 'p1', prevFocus: 'p1', pages: [pages[0]] }],
+    };
+    expect(state.restoreState({ ...base, icon: 'leaf' })).toBe(true);
+    expect(state.store.icon).toBe('leaf');
+    // 老文件没有这个字段、或者写了不认识的样式，都回到默认
+    expect(state.restoreState({ ...base, icon: 'nope' })).toBe(true);
+    expect(state.store.icon).toBe('bay');
+  });
 });

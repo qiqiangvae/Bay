@@ -6,8 +6,8 @@ mod platform;
 
 use app::commands::{
     app_info, cancel, fs_op, home_dir, is_dir, list_dir, load_state, op_cancel, op_resolve,
-    open_path, open_terminal, places, preview_close, preview_file, reset_state, reveal_in_finder, save_state,
-    unwatch, volumes, watch,
+    open_path, open_terminal, places, preview_close, preview_file, reset_state, reveal_in_finder,
+    save_state, set_app_icon, unwatch, volumes, watch,
 };
 use app::state::AppState;
 use tauri::menu::{MenuBuilder, PredefinedMenuItem, SubmenuBuilder};
@@ -16,13 +16,13 @@ use tauri::{AppHandle, Manager};
 /// 只保留必要的系统菜单：编辑菜单让输入框的复制粘贴可用；
 /// 不注册 ⌘W 等关闭类加速键，快捷键统一由前端处理。
 fn build_menu(app: &AppHandle) -> tauri::Result<()> {
-    let about = PredefinedMenuItem::about(app, Some("关于 QExp"), None)?;
+    let about = PredefinedMenuItem::about(app, Some("关于 Bay"), None)?;
     let services = PredefinedMenuItem::services(app, None)?;
     let hide = PredefinedMenuItem::hide(app, None)?;
     let hide_others = PredefinedMenuItem::hide_others(app, None)?;
     let show_all = PredefinedMenuItem::show_all(app, None)?;
     let quit = PredefinedMenuItem::quit(app, None)?;
-    let app_menu = SubmenuBuilder::new(app, "QExp")
+    let app_menu = SubmenuBuilder::new(app, "Bay")
         .item(&about)
         .separator()
         .item(&services)
@@ -91,8 +91,9 @@ fn main() {
             save_state,
             load_state,
             app_info,
-            reset_state
+            reset_state,
+            set_app_icon
         ])
         .run(tauri::generate_context!())
-        .expect("QExp 启动失败");
+        .expect("Bay 启动失败");
 }

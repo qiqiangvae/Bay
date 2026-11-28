@@ -3,7 +3,7 @@ use crate::core::error::FsError;
 use std::process::{Command, Stdio};
 
 /// Quick Look 面板：`qlmanage -p` 是系统自带的预览入口（`open` 会交给默认应用，不是预览）。
-/// 系统面板脱离 QExp 的窗口层级，所以同一时刻只留一个：再按一次空格或换了文件就把上一个关掉。
+/// 系统面板脱离 Bay 的窗口层级，所以同一时刻只留一个：再按一次空格或换了文件就把上一个关掉。
 pub fn show(state: &AppState, path: &str) -> Result<(), FsError> {
     close(state);
     let child = Command::new("/usr/bin/qlmanage")

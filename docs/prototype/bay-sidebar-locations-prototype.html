@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>QExp · 侧栏「位置」与可选展示原型（PROTOTYPE）</title>
+<title>Bay · 侧栏「位置」与可选展示原型（PROTOTYPE）</title>
 <style>
 *,*::before,*::after{box-sizing:border-box}
 html,body{height:100%}
@@ -227,7 +227,7 @@ kbd{min-width:34px;padding:1px 6px;border-radius:4px;background:var(--chip);bord
       <div class="sb-top">
         <div class="lights" data-region="导航区">
           <i class="l red"></i><i class="l yellow"></i><i class="l green"></i>
-          <span class="app-name">QExp</span>
+          <span class="app-name">Bay</span>
           <button class="sb-toggle" title="收起侧栏 ⌘\">«</button>
         </div>
         <div id="wsbar"></div>
@@ -292,7 +292,7 @@ kbd{min-width:34px;padding:1px 6px;border-radius:4px;background:var(--chip);bord
 <div class="overlay" id="confirm">
   <div class="card">
     <h2>重置所有设置？</h2>
-    <p class="fine" style="margin-top:0">删除 <code>state.json</code>：工作区、标签、布局树与全部设置回到首次启动状态。磁盘上的文件与目录不受影响。重启 QExp 后生效。</p>
+    <p class="fine" style="margin-top:0">删除 <code>state.json</code>：工作区、标签、布局树与全部设置回到首次启动状态。磁盘上的文件与目录不受影响。重启 Bay 后生效。</p>
     <div class="card-actions"><button class="pbtn" data-cancel-reset>取消</button><button class="pbtn primary" data-confirm-reset>重置</button></div>
   </div>
 </div>
@@ -504,7 +504,7 @@ function settingsPaneHTML() {
         + row('网络', '打开 <code>/Network</code>：已挂载的服务器与共享。', toggle('locNetwork', !state.showLocations))
         + row('硬盘与卷', '启动盘与全部已挂载卷，行尾显示可用空间。', toggle('locVolumes', !state.showLocations))
         + row('废纸篓', '打开 <code>~/.Trash</code>，固定排在最后。', toggle('locTrash', !state.showLocations)),
-        '隔空投送不做：Finder 里它是 AirDrop 窗口而不是目录，QExp 只浏览文件系统，没有可打开的位置。')
+        '隔空投送不做：Finder 里它是 AirDrop 窗口而不是目录，Bay 只浏览文件系统，没有可打开的位置。')
 
     + group('浏览',
         row('显示隐藏文件', '点开头的文件与系统隐藏项，立即重列当前所有面板。⌘⇧.', toggle('showHidden'))
@@ -518,7 +518,7 @@ function settingsPaneHTML() {
         seg('conflict', [['ask', '每次询问'], ['replace', '直接替换'], ['skip', '直接跳过']])))
 
     + group('数据与关于',
-        linkRow('数据位置', '<code>~/Library/Application Support/QExp/state.json</code>',
+        linkRow('数据位置', '<code>~/Library/Application Support/Bay/state.json</code>',
             '在 Finder 中显示 ›', 'data-locate="1"', false)
         + '<div class="setrow"><span class="lbl"><b>版本</b><span class="desc">' + VERSION + ' · 本地构建，非沙盒</span></span></div>'
         + linkRow('重置所有设置', '删除 state.json 回到首次启动状态；磁盘文件不受影响。',
@@ -671,7 +671,7 @@ document.addEventListener('click', (event) => {
   }
 
   if (hit('[data-locate]')) {
-    toast('在 Finder 中显示 ~/Library/Application Support/QExp');
+    toast('在 Finder 中显示 ~/Library/Application Support/Bay');
     return;
   }
   if (hit('[data-reset]')) { $('#confirm').classList.add('on'); return; }

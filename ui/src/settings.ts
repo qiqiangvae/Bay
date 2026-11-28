@@ -3,10 +3,12 @@ import { I } from './icons';
 import { ipc } from './ipc';
 import { renderSidebar } from './sidebar';
 import {
+  APP_ICON_STYLES,
   CONFLICT_POLICIES,
   THEME_MODES,
   VIEW_MODES,
   SORT_KEYS,
+  applyAppIcon,
   applyTheme,
   freezeSaves,
   scheduleSave,
@@ -14,12 +16,18 @@ import {
   store,
   ws,
 } from './state';
-import type { AppInfo, ConflictPolicy, SortKey, ThemeMode, ViewMode } from './types';
+import type { AppIconStyle, AppInfo, ConflictPolicy, SortKey, ThemeMode, ViewMode } from './types';
+import iconBay from './assets/appicons/bay.svg?url';
+import iconBlinds from './assets/appicons/blinds.svg?url';
+import iconLeaf from './assets/appicons/leaf.svg?url';
+import iconCove from './assets/appicons/cove.svg?url';
 
 const THEME_LABEL: Record<ThemeMode, string> = { system: '跟随系统', light: '亮色', dark: '暗色' };
 const VIEW_LABEL: Record<ViewMode, string> = { list: '列表', icons: '图标' };
 const SORT_LABEL: Record<SortKey, string> = { name: '名称', mtime: '修改日期', size: '大小', kind: '种类' };
 const CONFLICT_LABEL: Record<ConflictPolicy, string> = { ask: '每次询问', replace: '直接替换', skip: '直接跳过' };
+const ICON_LABEL: Record<AppIconStyle, string> = { bay: '窗里是海', blinds: '百叶窗', leaf: '月桂叶', cove: '括号湾' };
+const ICON_SRC: Record<AppIconStyle, string> = { bay: iconBay, blinds: iconBlinds, leaf: iconLeaf, cove: iconCove };
 
 let appInfo: AppInfo = { version: '—', statePath: '' };
 
@@ -37,6 +45,13 @@ const row = (title: string, desc: string, control: string): string =>
 
 const switchButton = (key: string, on: boolean, disabled = false): string =>
   `<button class="switch${on ? ' on' : ''}" data-toggle="${key}"${disabled ? ' disabled' : ''} title="切换"></button>`;
+
+const iconPicker = (): string =>
+  `<span class="iconpick">${APP_ICON_STYLES.map(
+    (style) =>
+      `<button data-set="icon" data-value="${style}" title="${ICON_LABEL[style]}" class="${store.icon === style ? 'on' : ''}">` +
+      `<img src="${ICON_SRC[style]}" alt=""></button>`,
+  ).join('')}</span>`;
 
 const linkRow = (title: string, desc: string, value: string, attrs: string, danger = false): string =>
   `<div class="setrow linkrow" ${attrs}><span class="lbl"><b>${title}</b><span class="desc">${desc}</span></span>` +
@@ -70,7 +85,8 @@ export function settingsPaneHTML(pageId: string): string {
       <div class="setbody"><div class="setinner">
         ${group(
           '外观',
-          row('主题', '覆盖系统外观；跟随系统时随 macOS 亮暗自动切换。', seg('theme', store.theme, THEME_MODES.map((m) => [m, THEME_LABEL[m]]))),
+          row('主题', '覆盖系统外观；跟随系统时随 macOS 亮暗自动切换。', seg('theme', store.theme, THEME_MODES.map((m) => [m, THEME_LABEL[m]]))) +
+            row('应用图标', '默认「窗里是海」。只改运行中的 Dock；Finder 与「关于」面板显示的是安装包自带的图标，改它要重签应用。', iconPicker()),
         )}
         ${groupWithMaster(
           '位置',
@@ -81,7 +97,7 @@ export function settingsPaneHTML(pageId: string): string {
             row('网络', '打开 <code>/Network</code>：已挂载的服务器与共享。', placeSwitch('locNetwork')) +
             row('硬盘与卷', '启动盘与全部已挂载卷，行尾显示可用空间。', placeSwitch('locVolumes')) +
             row('废纸篓', '打开 <code>~/.Trash</code>，固定排在最后。', placeSwitch('locTrash')),
-          '隔空投送不做：Finder 里它是 AirDrop 窗口而不是目录，QExp 只浏览文件系统，没有可打开的位置。',
+          '隔空投送不做：Finder 里它是 AirDrop 窗口而不是目录，Bay 只浏览文件系统，没有可打开的位置。',
         )}
         ${group(
           '浏览',
@@ -114,6 +130,11 @@ export function paintSettingsControls(): void {
       button.classList.toggle('on', button.dataset.value === current);
     });
   });
+  document.querySelectorAll<HTMLElement>('.setbody .iconpick').forEach((pick) => {
+    pick.querySelectorAll<HTMLElement>('button').forEach((button) => {
+      button.classList.toggle('on', button.dataset.value === store.icon);
+    });
+  });
   document.querySelectorAll<HTMLButtonElement>('.setbody .switch').forEach((button) => {
     const key = button.dataset.toggle ?? '';
     button.classList.toggle('on', settingValue(key) === true);
@@ -128,6 +149,8 @@ function settingValue(key: string): string | number | boolean {
   switch (key) {
     case 'theme':
       return store.theme;
+    case 'icon':
+      return store.icon;
     case 'showHidden':
       return store.showHidden;
     case 'defaultMode':
@@ -149,6 +172,10 @@ export function applySetting(key: string, value: string): boolean {
     case 'theme':
       store.theme = value as ThemeMode;
       applyTheme();
+      break;
+    case 'icon':
+      store.icon = value as AppIconStyle;
+      applyAppIcon();
       break;
     case 'showHidden':
       showHiddenFiles(value === 'true');
