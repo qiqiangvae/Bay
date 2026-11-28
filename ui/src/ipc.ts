@@ -30,6 +30,23 @@ export type SearchEnd = {
 };
 export type FsChanged = { dirs: string[] };
 
+/** ACP 接入的一句话状态。 */
+export type AgentStatus = { configured: boolean; connected: boolean; name: string; command: string };
+/** 一轮 prompt 的流式产出：kind 决定前端往卡片里放什么。 */
+export type AgentUpdate = { requestId: string; kind: string; text: string; stopReason: string };
+export type AgentStatusEvent = { connected: boolean; name: string; message: string };
+/** 会话配置项里的一个可选值；`group` 只用来把菜单分节。 */
+export type AgentConfigValue = { value: string; name: string; group: string };
+/** agent 在 session/new 里报上来的配置项：模型、推理强度这些都走它。 */
+export type AgentConfigOption = {
+  id: string;
+  name: string;
+  category: string;
+  kind: 'select' | 'boolean';
+  current: string;
+  options: AgentConfigValue[];
+};
+
 /** 简介抽屉的目录大小：边算边报，取消时也把已算到的部分发出来。 */
 export type MeasureProgress = { requestId: string; bytes: number; files: number; dirs: number };
 export type MeasureEnd = MeasureProgress & { cancelled: boolean };
@@ -91,6 +108,15 @@ export const ipc = {
   setEditingFocus: (editing: boolean) => invoke<void>('set_editing_focus', { editing }),
   /** 页面上有没有选中的词：⌘C 靠它决定复制这段文字还是复制文件。 */
   setTextSelection: (selected: boolean) => invoke<void>('set_text_selection', { selected }),
+
+  /* ---- ACP：一个 agent 进程、一个会话、一问一答 ---- */
+  agentStatus: () => invoke<AgentStatus>('agent_status'),
+  agentStart: (command: string) => invoke<void>('agent_start', { command }),
+  agentStop: () => invoke<void>('agent_stop'),
+  agentPrompt: (requestId: string, text: string) => invoke<void>('agent_prompt', { requestId, text }),
+  agentCancel: (requestId: string) => invoke<void>('agent_cancel', { requestId }),
+  agentConfig: () => invoke<AgentConfigOption[]>('agent_config'),
+  agentConfigSet: (configId: string, value: string) => invoke<void>('agent_config_set', { configId, value }),
 };
 
 /** 从 Finder 拖进来的原生事件：坐标已换成 CSS px（原点在 webview 左上角）。 */
@@ -136,6 +162,14 @@ export const events = {
     listen<MeasureEnd>('measure:end', (e) => cb(e.payload)),
   /** 系统拖放会话结束（放下或取消）：本应用只负责收摊与重列，不携带数据。 */
   dragEnd: (cb: () => void): Promise<UnlistenFn> => listen('drag:end', () => cb()),
+  /* ---- ACP ---- */
+  /** ACP 连接状态与流式产出（一轮 prompt 的增量都走这里）。 */
+  agentStatus: (cb: (payload: AgentStatusEvent) => void): Promise<UnlistenFn> =>
+    listen<AgentStatusEvent>('agent:status', (e) => cb(e.payload)),
+  agentUpdate: (cb: (payload: AgentUpdate) => void): Promise<UnlistenFn> =>
+    listen<AgentUpdate>('agent:update', (e) => cb(e.payload)),
+  agentConfig: (cb: (payload: AgentConfigOption[]) => void): Promise<UnlistenFn> =>
+    listen<AgentConfigOption[]>('agent:config', (e) => cb(e.payload)),
   /** 关窗 / ⌘Q 被进行中的文件操作拦下：只用来提示，不携带数据。 */
   closeBlocked: (cb: () => void): Promise<UnlistenFn> => listen('app:close-blocked', () => cb()),
   /** 编辑菜单的加速键落在文件侧：edit:copy / edit:cut / edit:paste / edit:undo / edit:select-all。 */

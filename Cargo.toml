@@ -31,6 +31,8 @@ ignore = "0.4"
 # 拖出到 Finder：合成 NSEvent + NSView.beginDraggingSessionWithItems（CrabNebula 出，与 tao/wry 同源）。
 drag = "2"
 thiserror = "2"
+# process：由 SDK 负责起子进程、收 stderr、必要时按进程组收尸；stdio 只给本进程自己的 stdio 用，不是这里要的。
+agent-client-protocol = { version = "5.6.1", features = ["process"] }
 
 [dev-dependencies]
 tempfile = "3"

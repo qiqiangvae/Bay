@@ -2,6 +2,9 @@ import { ACCENT_PRESETS, cleanAccent, isPresetAccent } from './accent';
 import { fontWarningText } from './fontpick';
 import { esc, pretty } from './format';
 import { activeApp } from './apps';
+import { agentRuntime } from './agent';
+import { agentCommandLabel, agentDisplayName } from './agentpresets';
+import { LANG_LABEL, TRANSLATE_LANGS, type TranslateLang } from './translate';
 import { I, PLACE_ICON } from './icons';
 import { ipc } from './ipc';
 import { renderSidebar } from './sidebar';
@@ -88,8 +91,8 @@ const seg = (key: string, value: string, options: [string, string][]): string =>
     .join('')}</span>`;
 
 /** 一行设置：左边标题＋说明（可带一枚图标），右边控件。 */
-const row = (title: string, desc: string, control: string, icon = ''): string =>
-  `<div class="setrow"><span class="lbl">` +
+const row = (title: string, desc: string, control: string, icon = '', sub = false): string =>
+  `<div class="setrow${sub ? ' sub' : ''}"><span class="lbl">` +
   (icon ? `<span class="rowhead">${icon}<b>${title}</b></span>` : `<b>${title}</b>`) +
   (desc ? `<span class="desc">${desc}</span>` : '') +
   `</span>${control}</div>`;
@@ -208,6 +211,25 @@ const ignoreRow = (): string =>
   `<span class="rulenote">· 不区分大小写 · 只作用于搜索</span><span class="sp"></span>` +
   `<button class="linkbtn" data-ignore-reset="1">恢复默认</button></span></span></div>`;
 
+/** Agent 状态：未配置 / 未启动 / 可用。连接不是使用前提，用的时候才起进程。 */
+function agentStatusText(): string {
+  const runtime = agentRuntime();
+  if (!store.agentCommand) return '未配置';
+  if (!runtime.connected) return '未启动 · 用到时才起';
+  return `${agentDisplayName(runtime.name) || 'Agent'} · 可用`;
+}
+
+const agentCommandInput = (): string =>
+  `<input class="cmdinput" data-agentcmd="1" value="${esc(store.agentCommand)}" placeholder="例如 npx -y qwen-acp"` +
+  ` aria-label="启动命令" autocomplete="off" spellcheck="false">`;
+
+/** 常用语言：最多三个 chip，点一下加入 / 取消；满了再点新的会顶掉最早那个。 */
+const quickLangChips = (): string =>
+  `<span class="langchips">${TRANSLATE_LANGS.map((lang) => {
+    const on = store.translateQuickLangs.includes(lang);
+    return `<button class="langchip${on ? ' on' : ''}" data-quicklang="${lang}" aria-pressed="${on}">${LANG_LABEL[lang]}</button>`;
+  }).join('')}</span>`;
+
 /** 设置面板：极简头部 + 过滤框 + 分组行，没有路径栏与列表。 */
 export function settingsPaneHTML(pageId: string): string {
   const focused = ws().focused === pageId;
@@ -247,6 +269,24 @@ export function settingsPaneHTML(pageId: string): string {
             placeRow('locNetwork', '网络', '已挂载的服务器与共享。') +
             placeRow('locVolumes', '硬盘与卷', '每个已挂载的卷一个标签，随卷插拔增删。') +
             placeRow('locTrash', '废纸篓', '也是拖放的落点。'),
+        )}
+        ${group(
+          'Agent',
+          `<button class="setrow linkrow" data-agentmenu="1" aria-haspopup="menu"><span class="lbl"><b>Agent</b>` +
+            `<span class="desc">通过 ACP 接入。Bay 不含模型，也不保存 API key；换 agent 只是换这条命令。</span></span>` +
+            `<span class="val">${esc(agentCommandLabel(store.agentCommand))}${I.chevD}</span></button>` +
+            `<button class="setrow linkrow" data-agentverify="1"><span class="lbl"><b>验证连接</b>` +
+            `<span class="desc">不是使用前提：用到时 Bay 自己起进程。点一下＝起子进程做一次握手，验证命令配得对。</span></span>` +
+            `<span class="val">${esc(agentStatusText())}</span></button>` +
+            row('启动命令', '内置项会写在这里。从 DMG / 访达启动时 PATH 里没有 nvm、homebrew；找不到命令就填绝对路径。', agentCommandInput()),
+        )}
+        ${group(
+          '能力',
+          row('翻译', '行右键「翻译」、拖进 Agent 面板的「翻译」落点。关掉＝这些动作从所有菜单里消失。', switchButton('translateEnabled', store.translateEnabled, '翻译')) +
+            row('目标语言', '「翻译」不带参数时用它。', seg('translateLang', store.translateLang, TRANSLATE_LANGS.map((lang): [string, string] => [lang, LANG_LABEL[lang]])), '', true) +
+            row('「翻译为 ▸」的常用语言', '最多三项，再点第四个会顶掉最早那个。点选中的取消；一个都不选时菜单里不出现这条子菜单。', quickLangChips(), '', true) +
+            row('完成后自动打开对照面板', '只在固定入口发起的请求结束时触发；对话里问一句不弹。已有结果面板时复用它。', switchButton('autoOpenCompare', store.autoOpenCompare, '完成后自动打开对照面板'), '', true) +
+            row('自动打开的位置', '窄面板照常打开，视图自己落到「译文」。', seg('compareOpenPlace', store.compareOpenPlace, [['group', '当前面板区右侧'], ['ownGroup', '单独一个面板区']]), '', true),
         )}
         ${group(
           '浏览',
@@ -407,6 +447,14 @@ function settingValue(key: string): string | number | boolean {
       return store.railStart;
     case 'conflict':
       return store.conflict;
+    case 'translateLang':
+      return store.translateLang;
+    case 'compareOpenPlace':
+      return store.compareOpenPlace;
+    case 'translateEnabled':
+      return store.translateEnabled;
+    case 'autoOpenCompare':
+      return store.autoOpenCompare;
     case 'listDensity':
       return store.listDensity;
     case 'listTextSize':
@@ -475,6 +523,12 @@ export function applySetting(key: string, value: string): boolean {
     case 'conflict':
       store.conflict = value as ConflictPolicy;
       break;
+    case 'translateLang':
+      if ((TRANSLATE_LANGS as readonly string[]).includes(value)) store.translateLang = value as TranslateLang;
+      break;
+    case 'compareOpenPlace':
+      store.compareOpenPlace = value === 'ownGroup' ? 'ownGroup' : 'group';
+      break;
     case 'listDensity':
       if (LIST_DENSITIES.includes(value as ListDensity)) store.listDensity = value as ListDensity;
       applySizes();
@@ -504,8 +558,31 @@ export function toggleSetting(key: string): void {
   } else if (key === 'skipSearchNoise') {
     store.skipSearchNoise = !store.skipSearchNoise;
     scheduleSave();
+  } else if (key === 'translateEnabled') {
+    store.translateEnabled = !store.translateEnabled;
+    scheduleSave();
+  } else if (key === 'autoOpenCompare') {
+    store.autoOpenCompare = !store.autoOpenCompare;
+    scheduleSave();
   }
   paintSettingsControls();
+}
+
+/** 「翻译为 ▸」的常用语言：点一下加入 / 取消；满三项时再加会顶掉最早那个。 */
+export function toggleQuickLang(lang: TranslateLang): void {
+  const current = store.translateQuickLangs;
+  store.translateQuickLangs = current.includes(lang)
+    ? current.filter((item) => item !== lang)
+    : [...current, lang].slice(-3);
+  scheduleSave();
+}
+
+/** 启动命令：空串就是未配置，动作照常出现、点了给引导。 */
+export function setAgentCommand(value: string): void {
+  const command = value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 400);
+  if (command === store.agentCommand) return;
+  store.agentCommand = command;
+  scheduleSave();
 }
 
 /** 数据位置：在 Finder 中显示 state.json。 */

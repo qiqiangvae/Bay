@@ -6,7 +6,7 @@ import { askConflict, helpVisible, resetConfirmVisible, showHelp, showResetConfi
 import { dropLabel, outsideWindow, resolveDrop, resolveOsDrop, type DropHit, type DropPlan } from './drag';
 import { baseName, expand, isWithin, joinPath, parentOf, pretty, samePath } from './format';
 import { wireFontPicker } from './fontpick';
-import { events, ipc, type FileDrop, type FsChanged } from './ipc';
+import { events, ipc, type AgentUpdate, type FileDrop, type FsChanged } from './ipc';
 import { HEAD_H, rowKey, visibleEntries } from './list';
 import {
   appearanceMenu as appearanceMenuNodes,
@@ -52,8 +52,10 @@ import {
   resetAll,
   resetSearchIgnore,
   revealStateFile,
+  setAgentCommand,
   setAppInfo,
   setSettingsFilter,
+  toggleQuickLang,
   toggleSetting,
 } from './settings';
 import {
@@ -95,6 +97,40 @@ import {
   viewOf,
   ws,
 } from './state';
+import {
+  addRefs,
+  addUserLine,
+  agentConfigOptions,
+  agentRuntime,
+  cardOf,
+  applyUpdate,
+  beginCard,
+  clearComposer,
+  composerOf,
+  dropRef,
+  paintChat,
+  setAgentRuntime,
+  setDraft,
+} from './agent';
+import { AGENT_PRESETS, presetByCommand, presetCommand } from './agentpresets';
+import {
+  LANG_LABEL,
+  MAX_BATCH,
+  batchLabel,
+  buildPrompt,
+  canTranslate,
+  canTranslateExt,
+  parseSegments,
+  type TranslateLang,
+} from './translate';
+import {
+  paintResult,
+  resultDocOf,
+  selectPara,
+  selectedParaOf,
+  setResultDoc,
+  setResultView,
+} from './result';
 import type { PlaceFlag } from './state';
 import { buildUndo, pushUndo, type UndoEntry } from './undo';
 import type {
@@ -132,6 +168,9 @@ import {
   openPathInNewGroup as openPathInNewGroupAction,
   openSettings as openSettingsAction,
   openTab as openTabAction,
+  isDirPage,
+  openAgent,
+  openResultPage,
   pageById,
   paneCount,
   pinPage,
@@ -145,6 +184,11 @@ import {
   unpinPage,
   type CloseResult,
 } from './workspace';
+
+/** 面板菜单的可访问名：非目录页按 kind 说人话。 */
+function paneKindLabel(page: Page): string {
+  return page.kind === 'settings' ? '设置面板' : page.kind === 'agent' ? 'Agent 面板' : page.kind === 'result' ? '结果面板' : '面板';
+}
 
 /* ============================== 状态与渲染 ============================== */
 
@@ -201,7 +245,7 @@ function ensureListings(): void {
   lastShown = key;
   for (const pageId of displayedIds(workspace)) {
     const page = pageOf(pageId);
-    if (!page || page.kind === 'settings') continue;
+    if (!isDirPage(page)) continue;
     const view = viewOf(pageId);
     if (!view.loading && !view.loaded) loadPage(pageId);
     else if (switched && view.loaded) scheduleReload(pageId);
@@ -366,7 +410,7 @@ function jumpToHistory(page: Page, pageId: string): void {
 
 function navigate(pageId: string, path: string, options: { force?: boolean } = {}): void {
   const page = pageOf(pageId);
-  if (!page || page.kind === 'settings') return;
+  if (!isDirPage(page)) return;
   if (page.path === path && !options.force) {
     viewOf(pageId).sel.clear();
     paintSelection(pageId);
@@ -404,8 +448,8 @@ async function goTo(input: string): Promise<boolean> {
   if (!raw) return false;
   const page = currentPage();
   if (!page) return false;
-  if (page.kind === 'settings') {
-    toast('设置页没有目录，先切到一个目录标签');
+  if (!isDirPage(page)) {
+    toast(page.kind === 'settings' ? '设置页没有目录，先切到一个目录标签' : '这块面板没有目录，先切到一个目录标签');
     return false;
   }
   let path: string;
@@ -915,8 +959,8 @@ async function startOp(op: OpRequest, meta: OpMeta): Promise<void> {
 function transferTo(moving: boolean, targetId?: string): void {
   const page = currentPage();
   if (!page) return;
-  if (page.kind === 'settings') {
-    toast('设置页没有文件可以搬运');
+  if (!isDirPage(page)) {
+    toast(page.kind === 'settings' ? '设置页没有文件可以搬运' : '这块面板没有文件可以搬运');
     return;
   }
   if (blockedBySearch(page.id, '搬运')) return;
@@ -928,8 +972,8 @@ function transferTo(moving: boolean, targetId?: string): void {
   const targetPage = pageOf(id);
   const view = viewOf(page.id);
   if (!targetPage) return;
-  if (targetPage.kind === 'settings') {
-    toast('另一个面板是设置页，没有目标目录');
+  if (!isDirPage(targetPage)) {
+    toast('另一个面板没有目录');
     return;
   }
   if (!view.sel.size) {
@@ -1063,7 +1107,7 @@ function transfer(moving: boolean): void {
 
 function trashSelection(pageId: string): void {
   const page = pageOf(pageId);
-  if (!page || page.kind === 'settings') return;
+  if (!isDirPage(page)) return;
   if (blockedBySearch(pageId, '删除')) return;
   const view = viewOf(pageId);
   if (!view.sel.size) {
@@ -1096,7 +1140,7 @@ function blockedBySearch(pageId: string, what: string): boolean {
 
 function newFolder(pageId: string): void {
   const page = pageOf(pageId);
-  if (!page || page.kind === 'settings') return;
+  if (!isDirPage(page)) return;
   // 新建出来的文件夹不在搜索结果里，先出去再说。
   if (blockedBySearch(pageId, '新建')) return;
   const taken = new Set(viewOf(pageId).entries.map((entry) => entry.name));
@@ -1244,6 +1288,229 @@ function finishOp(done: OpDone, meta: OpMeta): void {
   toast(meta.noUndo ? meta.label : `${meta.label}完成`, pushed ? { label: '撤销', run: undoLast } : undefined);
 }
 
+/* ============================== 翻译 ============================== */
+
+/** 一轮 prompt 的排队：Rust 侧一次只允许一轮，批量就按顺序喂。 */
+let agentQueue: { requestId: string; text: string }[] = [];
+/** 一轮还没落地时不发下一条：ACP 一次只能跑一个 turn，抢发只会撞成错误。 */
+let agentBusy = false;
+
+function pumpAgentQueue(): void {
+  if (agentBusy) return;
+  const next = agentQueue.shift();
+  if (!next) return;
+  agentBusy = true;
+  void ipc.agentPrompt(next.requestId, next.text).catch((error: unknown) => {
+    agentBusy = false;
+    const pageId = applyUpdate({ requestId: next.requestId, kind: 'error', text: String(error), stopReason: '' });
+    if (pageId) paintChat(pageId);
+    pumpAgentQueue();
+  });
+}
+
+/** 改一项会话配置（模型 / 推理强度）：真正的枚举与默认值都在 agent 那边。 */
+async function setAgentConfig(configId: string, value: string): Promise<void> {
+  try {
+    await ipc.agentConfigSet(configId, value);
+  } catch (error) {
+    toast(String(error));
+  }
+}
+
+/** 当前面板区里有没有 Agent 面板在显示。 */
+function agentPaneShown(): boolean {
+  return displayedIds(w()).some((id) => pageOf(id)?.kind === 'agent');
+}
+
+/** 会话配置项的菜单：agent 给什么列什么，勾当前值；分组之间画分隔线。 */
+function configMenuAt(anchor: HTMLElement): void {
+  const option = agentConfigOptions().find((item) => item.id === (anchor.dataset.config ?? ''));
+  if (!option) return;
+  const entries: MenuEntry[] = [];
+  if (option.kind === 'boolean') {
+    entries.push({ label: '开', check: option.current === 'true', act: () => void setAgentConfig(option.id, 'true') });
+    entries.push({ label: '关', check: option.current === 'false', act: () => void setAgentConfig(option.id, 'false') });
+  } else {
+    let group = '';
+    for (const value of option.options) {
+      if (value.group && value.group !== group) {
+        if (entries.length) entries.push({ sep: true });
+        group = value.group;
+      }
+      entries.push({
+        label: value.name,
+        check: value.value === option.current,
+        act: () => void setAgentConfig(option.id, value.value),
+      });
+    }
+  }
+  if (!entries.length) return;
+  const rect = anchor.getBoundingClientRect();
+  showMenu(rect.right - 220, rect.bottom + 4, entries, option.name);
+}
+
+/**
+ * 确保 agent 起着。露出 Agent 面板就调它——模型 / 推理强度这些配置项要建了会话才有，
+ * 而会话是 agent 起来之后顺手建的，所以「面板看得见」就等于「该连上了」。
+ * 正在连的时候第二次调用直接返回，不叠两个进程。
+ */
+let agentConnecting = false;
+
+async function ensureAgent(options: { quiet?: boolean } = {}): Promise<boolean> {
+  if (agentRuntime().connected) return true;
+  if (!store.agentCommand) {
+    if (!options.quiet) toast('先在设置 → Agent 里选一个 agent');
+    return false;
+  }
+  if (agentConnecting) return false;
+  agentConnecting = true;
+  setAgentRuntime({ connecting: true });
+  renderPanes();
+  try {
+    await ipc.agentStart(store.agentCommand);
+    setAgentRuntime({ connected: true });
+    return true;
+  } catch (error) {
+    toast(String(error));
+    return false;
+  } finally {
+    agentConnecting = false;
+    setAgentRuntime({ connecting: false });
+    renderPanes();
+  }
+}
+
+/** 拖到输入框上：只加引用，焦点回输入框，接着写指令——不替用户决定干什么。 */
+function dropRefs(pageId: string, paths: string[]): void {
+  const page = pageOf(pageId);
+  if (!page || page.kind !== 'agent') return;
+  addRefs(pageId, paths);
+  renderPanes();
+  document.querySelector<HTMLTextAreaElement>(`[data-composer="${pageId}"]`)?.focus();
+}
+
+/** 输入框发送：没有 agent 就照翻译那条路起一次；一轮一张卡片，串行发。 */
+async function sendChat(pageId: string): Promise<void> {
+  const composer = composerOf(pageId);
+  const text = composer.draft.trim();
+  if (!text) {
+    // 只引用了文件还没写指令：别发一个没有要求的请求出去。
+    if (composer.refs.length) toast('写完指令再发送');
+    return;
+  }
+  if (!store.agentCommand) {
+    toast('先在设置 → Agent 里选一个 agent');
+    return;
+  }
+  if (!(await ensureAgent())) return;
+  const refs = [...composer.refs];
+  clearComposer(pageId);
+  const prompt = refs.length
+    ? `引用的文件（只给绝对路径，需要时自己读）：\n${refs.join('\n')}\n\n${text}`
+    : text;
+  addUserLine(pageId, refs.length ? `${text}\n（引用 ${refs.map((path) => baseName(path)).join('、')}）` : text);
+  const requestId = `ch_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+  beginCard(pageId, requestId, '回答', '', 'chat');
+  agentQueue.push({ requestId, text: prompt });
+  paintChat(pageId);
+  renderPanes();
+  pumpAgentQueue();
+}
+
+/** 一次翻译的输入：只要名字与绝对路径，来源是选中项还是拖进来的文件都一样。 */
+type TranslateItem = { name: string; path: string };
+
+/** 选中项里能翻的那些；搜索态的行身份是路径，一律不给。 */
+function translateTargets(page: Page): Entry[] {
+  if (page.kind !== 'dir') return [];
+  const view = viewOf(page.id);
+  if (view.search) return [];
+  return view.entries.filter((entry) => view.sel.has(entry.name) && canTranslate(entry));
+}
+
+/**
+ * 翻译选中的文件。
+ */
+async function translateSelection(lang?: TranslateLang): Promise<void> {
+  const page = currentPage();
+  if (!page || page.kind !== 'dir') return;
+  const targets = translateTargets(page);
+  if (!targets.length) return;
+  await translateItems(targets.map((entry) => ({ name: entry.name, path: entry.path })), lang);
+}
+
+/** 拖进来的文件：路径来自 Finder 或页内拖动，按扩展名白名单过一遍再翻。 */
+async function translatePaths(paths: string[], agentPane?: string): Promise<void> {
+  const items = paths.map((path) => ({ name: baseName(path), path }));
+  const translatable = items.filter((item) => {
+    const dot = item.name.lastIndexOf('.');
+    return canTranslateExt(dot > 0 ? item.name.slice(dot + 1) : null);
+  });
+  if (!translatable.length) {
+    toast('这些文件不能翻译');
+    return;
+  }
+  await translateItems(translatable, undefined, agentPane);
+}
+
+/**
+ * 真正发出去：把 Agent 面板露出来、确保 agent 起得来，然后逐个发 prompt。
+ * 一次最多 MAX_BATCH 个，超了让人收窄，不静默排队。
+ */
+async function translateItems(items: TranslateItem[], lang?: TranslateLang, agentPane?: string): Promise<void> {
+  if (items.length > MAX_BATCH) {
+    toast(`一次最多翻 ${MAX_BATCH} 个，先收窄选中`);
+    return;
+  }
+  if (!store.agentCommand) {
+    toast('先在设置 → Agent 里选一个 agent');
+    return;
+  }
+
+  // 拖到哪块 Agent 面板上就用哪块；没有就当前面板区那块（没有则新开）。
+  const host = agentPane ? pageOf(agentPane) : undefined;
+  const agentPage = host && host.kind === 'agent' ? host : openAgent(w()).page;
+  renderAll();
+  if (!(await ensureAgent())) return;
+
+  const target = lang ?? store.translateLang;
+  const label = batchLabel(items.length);
+  addUserLine(agentPage.id, `${label} → ${items.map((item) => item.name).join('、')}`);
+  for (const item of items) {
+    const requestId = `tr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+    beginCard(agentPage.id, requestId, `翻译 · ${item.name}`, LANG_LABEL[target], 'translate', item.path);
+    agentQueue.push({ requestId, text: buildPrompt(item.path, target) });
+  }
+  paintChat(agentPage.id);
+  pumpAgentQueue();
+}
+
+/** 把卡片的结果钉成一块面板：一次一块，再钉就复用。 */
+function openResultFromCard(requestId: string): void {
+  const card = cardOf(requestId);
+  if (!card) return;
+  const page = openResultPage(w(), store.compareOpenPlace);
+  setResultDoc(page.id, {
+    title: card.title,
+    text: card.text,
+    // 段对来自 agent 正文里的 <src>/<dst> 约定；它没守格式时只有整篇译文。
+    paragraphs: parseSegments(card.raw),
+    langLabel: card.sub,
+    sourcePath: card.sourcePath,
+  });
+  renderAll();
+}
+
+/** agent 的流式更新落到卡片上；一轮结束就喂下一条。 */
+function onAgentUpdate(payload: AgentUpdate): void {
+  const pageId = applyUpdate(payload);
+  if (pageId) paintChat(pageId);
+  if (payload.kind === 'done' || payload.kind === 'error') {
+    agentBusy = false;
+    pumpAgentQueue();
+  }
+}
+
 /* ============================== 菜单 ============================== */
 
 /** 动作表要的上下文：一个页面 + 选中数 + 面板与标签状态。 */
@@ -1263,7 +1530,17 @@ function ctxFor(page: Page): ActionCtx {
     terminal: chosenApp('terminal')?.name ?? '',
     editor: chosenApp('editor')?.name ?? '',
     dark: isDark(),
+    translateEnabled: store.translateEnabled,
+    translatable: translatableCount(page),
   };
+}
+
+/** 选中项里能翻的有几个：白名单命中的文件才算，目录与压缩包不算。 */
+function translatableCount(page: Page): number {
+  if (page.kind !== 'dir') return 0;
+  const view = viewOf(page.id);
+  if (view.search) return 0;
+  return view.entries.filter((entry) => view.sel.has(entry.name) && canTranslate(entry)).length;
 }
 
 function focusedCtx(): ActionCtx | null {
@@ -1372,13 +1649,21 @@ function clearFilter(pageId: string): void {
 function runAction(id: ActionId, pageId: string = w().focused, anchor?: HTMLElement): void {
   const page = pageOf(pageId);
   if (!page) return;
-  // 设置页没有目录、条目与视图，目录类动作直接忽略（工具栏已置灰，这里是键盘入口的兜底）。
-  if (page.kind === 'settings' && DIR_ONLY_ACTIONS.includes(id)) return;
+  // 非目录页没有目录、条目与视图，目录类动作直接忽略（工具栏已置灰，这里是键盘入口的兜底）。
+  if (!isDirPage(page) && DIR_ONLY_ACTIONS.includes(id)) return;
   // 搜索态：这些动作要按「面板目录 + 名字」拼路径，而行里存的是完整路径——键盘入口在这里兜底。
   if (SEARCH_BLOCKED_ACTIONS.includes(id) && blockedBySearch(pageId, '做这个操作')) return;
   switch (id) {
     case 'copyPath':
       copyPaths(pageId);
+      return;
+    case 'translate':
+      void translateSelection();
+      return;
+    case 'openAgent':
+      openAgent(w(), { focus: true });
+      renderAll();
+      void ensureAgent();
       return;
     case 'copyFiles':
       copySelection('copy');
@@ -1475,6 +1760,9 @@ function menuContext(page: Page, over: Partial<MenuContext> = {}): MenuContext {
     editor: chosenApp('editor')?.name ?? '',
     dark: isDark(),
     targets: transferTargets(page),
+    translateEnabled: store.translateEnabled,
+    translatable: translatableCount(page),
+    quickLangs: store.translateQuickLangs,
     ...over,
   };
 }
@@ -1585,7 +1873,7 @@ function rowMenu(pageId: string, name: string, x: number, y: number): void {
 function paneMenu(pageId: string, x: number, y: number): void {
   const page = pageOf(pageId);
   if (!page) return;
-  showNodes(paneMenuNodes(menuContext(page)), pageId, x, y, page.kind === 'settings' ? '设置面板' : '面板');
+  showNodes(paneMenuNodes(menuContext(page)), pageId, x, y, paneKindLabel(page));
 }
 
 function tabMenu(pageId: string, x: number, y: number): void {
@@ -1633,7 +1921,59 @@ function openAppearanceMenu(anchor: HTMLElement): void {
   );
 }
 
+/**
+ * 换 agent：写进启动命令，并断掉已经跑着的旧进程——不换会拿旧 agent 的会话继续对话，
+ * 面板上的名字也会跟实际跑的东西对不上。新命令在下一次用到时自动拉起。
+ */
+function applyAgentCommand(command: string): void {
+  setAgentCommand(command);
+  if (agentRuntime().connected) {
+    void ipc.agentStop().catch(() => {});
+    setAgentRuntime({ connected: false, name: '', config: [] });
+  }
+  renderAll();
+  // 面板还在屏幕上：换了 agent 就立刻按新命令重连，别让模型胶囊空着等人去点验证。
+  if (command && agentPaneShown()) void ensureAgent();
+}
+
 /** 选默认终端 / 编辑器：列出探测到的应用并勾选当前，末尾「选择其他应用…」走系统面板。 */
+/** Agent 行：四个内置项 + 自定义。选中即写进启动命令。 */
+function agentMenuAt(anchor: HTMLElement): void {
+  const current = presetByCommand(store.agentCommand);
+  const entries: MenuEntry[] = [
+    ...AGENT_PRESETS.map((preset) => ({
+      label: preset.name,
+      check: current?.id === preset.id,
+      act: () => applyAgentCommand(presetCommand(preset)),
+    })),
+    { sep: true },
+    {
+      label: '自定义命令…',
+      act: () => document.querySelector<HTMLInputElement>('[data-agentcmd]')?.focus(),
+    },
+  ];
+  const rect = anchor.getBoundingClientRect();
+  showMenu(rect.right - 220, rect.bottom + 4, entries, 'Agent');
+}
+
+/** 验证行：起一次子进程做握手，验证命令配得对。连接不是使用前提，翻译时自己会起。 */
+async function verifyAgent(): Promise<void> {
+  if (!store.agentCommand) {
+    toast('先在上面选一个 agent');
+    return;
+  }
+  // 起进程可能要几秒（npx 下载、登录探测），先把这一行的字换掉，别让人以为没反应。
+  const val = document.querySelector<HTMLElement>('[data-agentverify] .val');
+  if (val) val.textContent = '验证中…';
+  try {
+    await ipc.agentStart(store.agentCommand);
+    toast(`连接成功 · ${agentRuntime().name || 'Agent'}`);
+  } catch (error) {
+    toast(String(error));
+  }
+  renderAll();
+}
+
 function appMenuAt(kind: ExternalAppKind, anchor: HTMLElement): void {
   const apps = externalApps(kind);
   const chosen = chosenApp(kind)?.id ?? '';
@@ -1772,6 +2112,17 @@ function runMenu(run: MenuRun, arg: string | undefined, pageId: string): void {
       return;
     case 'moveTo':
       transferTo(true, arg);
+      return;
+    case 'translate':
+      void translateSelection();
+      return;
+    case 'openAgent':
+      openAgent(w(), { focus: true });
+      renderAll();
+      void ensureAgent();
+      return;
+    case 'translateTo':
+      void translateSelection(arg as TranslateLang);
       return;
     case 'setView':
       setViewMode(pageId, arg === 'icons' ? 'icons' : 'list');
@@ -2272,9 +2623,30 @@ function hitAt(x: number, y: number): { hit: DropHit | null; el: HTMLElement | n
       path: node.dataset.dropDir,
       paneId: node.dataset.dropPane,
       trash: node.dataset.dropTrash === '1',
+      agent: node.dataset.dropAgent === 'translate' ? 'translate' : undefined,
+      ref: node.dataset.dropRef === '1',
+      agentPane: node.closest<HTMLElement>('.pane')?.dataset.pane,
     },
     el: node,
   };
+}
+
+/**
+ * 拖到 Agent 面板上时把落点选择器露出来（翻译 / OCR），离开就收。
+ * `x` 为 null 表示这一拖结束了。
+ */
+function paintAgentDrop(x: number | null, y = 0): void {
+  const hit = x === null ? null : (document.elementFromPoint(x, y) as HTMLElement | null);
+  // 落在输入框上是在「引用文件」，不是进面板选能力：这时不压浮层，让输入框自己亮。
+  const under = hit && !hit.closest('[data-drop-ref]') ? hit.closest<HTMLElement>('.pane.agent') : null;
+  for (const pane of document.querySelectorAll<HTMLElement>('.pane.agent')) {
+    const overlay = pane.querySelector<HTMLElement>('[data-agentdrop]');
+    if (!overlay) continue;
+    const show = pane === under;
+    // 浮层只盖对话区：输入框那块要露出来，拖到上面是「引用文件」。
+    if (show) overlay.style.bottom = `${pane.querySelector<HTMLElement>('.composer')?.offsetHeight ?? 0}px`;
+    if (overlay.hidden !== !show) overlay.hidden = !show;
+  }
 }
 
 function setDropHover(node: HTMLElement | null): void {
@@ -2290,6 +2662,7 @@ function moveGhost(x: number, y: number): void {
 /** 更新高亮与幽灵文案，返回这一刻的落点计划。 */
 function updateHover(x: number, y: number): DropPlan | null {
   if (!dragging) return null;
+  paintAgentDrop(x, y);
   const { hit, el } = hitAt(x, y);
   const plan = resolveDrop(hit, { paneId: dragging.pageId, dir: dragging.dir, paths: dragging.paths }, altHeld);
   setDropHover(plan ? el : null);
@@ -2331,6 +2704,7 @@ function startDrag(pageId: string, name: string, x: number, y: number): void {
 }
 
 function endDrag(): void {
+  paintAgentDrop(null);
   peekInspector(false);
   document.documentElement.classList.remove('drag-lock');
   document.querySelectorAll('.dragging').forEach((el) => el.classList.remove('dragging'));
@@ -2349,6 +2723,7 @@ function handOffDrag(): void {
   if (!drag || handOff) return;
   handOff = { dir: drag.dir, label: `交给系统 · ${altHeld ? '复制' : '移动'} ${drag.names.length} 项` };
   setDropHover(null);
+  paintAgentDrop(null);
   dragGhost?.classList.remove('on');
   document.documentElement.classList.remove('drag-lock');
   renderStatusBar();
@@ -2374,6 +2749,14 @@ function autoScroll(x: number, y: number): void {
 }
 
 function dropInto(plan: DropPlan, drag: DragState): void {
+  if (plan.action === 'translate') {
+    void translatePaths(drag.paths, plan.agentPane);
+    return;
+  }
+  if (plan.action === 'reference') {
+    dropRefs(plan.agentPane ?? w().focused, drag.paths);
+    return;
+  }
   if (plan.action === 'trash') {
     const op: OpRequest = { kind: 'trash', paths: drag.paths };
     void startOp(op, { label: '移到废纸篓', sources: drag.paths, op });
@@ -2465,6 +2848,8 @@ function wireDrag(): void {
 /** 从 Finder 拖入：走 Tauri 的原生事件，永远是复制。 */
 function wireFileDrop(): void {
   let announced: string[] = [];
+  // 这一次外部拖入还活着没有。drop 之后 WebKit 还会继续送 over，不能凭着坐标把浮层又拉起来。
+  let osDrag = false;
   try {
     // 拿不到 webview 句柄时只剩页内拖动；正常启动不会走到这儿。
     void events
@@ -2472,17 +2857,34 @@ function wireFileDrop(): void {
       // 自己这一拖正由系统接管：窗口这时收到的外来拖入就是它自己，别再复制一份。
       if (handOff) return;
       if (event.type === 'leave') {
+        osDrag = false;
         setDropHover(null);
+        paintAgentDrop(null);
         return;
       }
+      if (event.type === 'enter') {
+        osDrag = true;
+        announced = event.paths;
+      }
+      if (!osDrag) return;
+      paintAgentDrop(event.x, event.y);
       const { hit, el } = hitAt(event.x, event.y);
       const plan = resolveOsDrop(hit);
       setDropHover(plan ? el : null);
-      if (event.type === 'enter') announced = event.paths;
       if (event.type !== 'drop') return;
+      osDrag = false;
       setDropHover(null);
+      paintAgentDrop(null);
       const paths = event.paths.length ? event.paths : announced;
       if (!plan || !paths.length) return;
+      if (plan.action === 'translate') {
+        void translatePaths(paths, plan.agentPane);
+        return;
+      }
+      if (plan.action === 'reference') {
+        dropRefs(plan.agentPane ?? w().focused, paths);
+        return;
+      }
       if (plan.action === 'trash') {
         const op: OpRequest = { kind: 'trash', paths };
         void startOp(op, { label: '移到废纸篓', sources: paths, op });
@@ -2498,6 +2900,33 @@ function wireFileDrop(): void {
   // 兜底：WebKit 默认会把拖到窗口上的文件当成导航。
   window.addEventListener('dragover', (event) => event.preventDefault());
   window.addEventListener('drop', (event) => event.preventDefault());
+}
+
+/** 结果面板：↑↓ 逐段、Esc 从对照退回译文。只对当前焦点那块面板生效。 */
+function wireResultKeys(): void {
+  document.addEventListener('keydown', (event) => {
+    const box = (event.target as HTMLElement | null)?.closest<HTMLElement>('.result-body[data-result]');
+    if (!box) return;
+    const pageId = box.dataset.result ?? '';
+    const doc = resultDocOf(pageId);
+    if (!doc) return;
+    if (event.key === 'Escape') {
+      setResultView(pageId, 'translate');
+      paintResult(pageId);
+      return;
+    }
+    if (!doc.paragraphs) return;
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    const total = doc.paragraphs.length;
+    const current = selectedParaOf(pageId);
+    const next = event.key === 'ArrowDown'
+      ? Math.min(current < 0 ? 0 : current + 1, total - 1)
+      : Math.max(current < 0 ? total - 1 : current - 1, 0);
+    selectPara(pageId, next);
+    paintResult(pageId);
+    box.querySelector<HTMLElement>(`[data-para="${next}"]`)?.scrollIntoView({ block: 'nearest' });
+  });
 }
 
 function wireUiEvents(): void {
@@ -2523,6 +2952,44 @@ function wireUiEvents(): void {
     }
     if (target.closest('#help')) {
       showHelp(false);
+      return;
+    }
+
+    const agentMenuBtn = target.closest<HTMLElement>('[data-agentmenu]');
+    if (agentMenuBtn) {
+      agentMenuAt(agentMenuBtn);
+      return;
+    }
+
+    const configChip = target.closest<HTMLElement>('[data-config]');
+    if (configChip) {
+      configMenuAt(configChip);
+      return;
+    }
+
+    if (target.closest('[data-agentverify]')) {
+      void verifyAgent();
+      return;
+    }
+
+    const refDrop = target.closest<HTMLElement>('[data-refdrop]');
+    if (refDrop) {
+      const pageId = refDrop.closest<HTMLElement>('.pane')?.dataset.pane ?? '';
+      dropRef(pageId, refDrop.dataset.refdrop ?? '');
+      renderPanes();
+      return;
+    }
+
+    const sendBtn = target.closest<HTMLElement>('[data-send]');
+    if (sendBtn) {
+      void sendChat(sendBtn.dataset.send ?? '');
+      return;
+    }
+
+    const quickLang = target.closest<HTMLElement>('[data-quicklang]');
+    if (quickLang) {
+      toggleQuickLang((quickLang.dataset.quicklang ?? '') as TranslateLang);
+      renderAll();
       return;
     }
 
@@ -2603,6 +3070,48 @@ function wireUiEvents(): void {
       return;
     }
     if (drawerClick(target)) return;
+
+    const cardOpen = target.closest<HTMLElement>('[data-cardopen]');
+    if (cardOpen) {
+      openResultFromCard(cardOpen.dataset.cardopen ?? '');
+      return;
+    }
+    const cardCopy = target.closest<HTMLElement>('[data-cardcopy]');
+    if (cardCopy) {
+      const card = cardOf(cardCopy.dataset.cardcopy ?? '');
+      if (card) toast(copyText(card.text) ? '已复制译文' : '复制失败');
+      return;
+    }
+    const viewBtn = target.closest<HTMLElement>('[data-resultview]');
+    if (viewBtn) {
+      const pane = viewBtn.closest<HTMLElement>('.pane[data-pane]');
+      const pageId = pane?.dataset.pane;
+      if (pageId) {
+        setResultView(pageId, viewBtn.dataset.resultview === 'compare' ? 'compare' : 'translate');
+        paintResult(pageId);
+      }
+      return;
+    }
+    const paraCopy = target.closest<HTMLElement>('[data-paracopy]');
+    if (paraCopy) {
+      const box = paraCopy.closest<HTMLElement>('.result-body[data-result]');
+      const pageId = box?.dataset.result;
+      const index = Number(paraCopy.closest<HTMLElement>('[data-para]')?.dataset.para ?? '-1');
+      const para = pageId ? resultDocOf(pageId)?.paragraphs?.[index] : null;
+      if (para) toast(copyText(paraCopy.dataset.paracopy === 'o' ? para.o : para.t) ? '已复制' : '复制失败');
+      return;
+    }
+    const para = target.closest<HTMLElement>('[data-para]');
+    if (para) {
+      const box = para.closest<HTMLElement>('.result-body[data-result]');
+      const pageId = box?.dataset.result;
+      if (pageId) {
+        const index = Number(para.dataset.para ?? '-1');
+        selectPara(pageId, selectedParaOf(pageId) === index ? -1 : index);
+        paintResult(pageId);
+      }
+      return;
+    }
 
     const toolbarButton = target.closest<HTMLElement>('[data-wact]');
     if (toolbarButton) {
@@ -2778,6 +3287,13 @@ function wireUiEvents(): void {
     }
   });
 
+  document.addEventListener('change', (event) => {
+    const target = event.target as HTMLElement | null;
+    if (target instanceof HTMLInputElement && target.dataset.agentcmd) {
+      applyAgentCommand(target.value);
+    }
+  });
+
   document.addEventListener('input', (event) => {
     const input = event.target as HTMLInputElement;
     // 强调色的取色器：拖动时即时生效，色点、色块与 hex 由设置页自己同步。
@@ -2824,6 +3340,16 @@ function wireUiEvents(): void {
     },
     true,
   );
+
+  // 输入框跟着内容长高，最多 220px（再长就自己滚）；草稿存进会话状态，重画面板不会丢。
+  document.addEventListener('input', (event) => {
+    const box = (event.target as HTMLElement).closest?.<HTMLTextAreaElement>('[data-composer]');
+    if (!box) return;
+    const pageId = box.dataset.composer ?? '';
+    setDraft(pageId, box.value);
+    box.style.height = 'auto';
+    box.style.height = `${Math.min(box.scrollHeight, 220)}px`;
+  });
 
   document.getElementById('goto')?.addEventListener('keydown', (event) => {
     const input = event.target as HTMLInputElement;
@@ -2876,6 +3402,15 @@ function openFirst(pageId: string): void {
 
 function onKeyDown(event: KeyboardEvent): void {
   const target = event.target as HTMLElement;
+  // Agent 输入框：⏎ 发送、⇧⏎ 换行，其余按键都留给输入框自己。
+  const composer = target.closest?.('[data-composer]') as HTMLTextAreaElement | null;
+  if (composer) {
+    if (event.key === 'Enter' && !event.shiftKey && !event.metaKey) {
+      event.preventDefault();
+      void sendChat(composer.dataset.composer ?? '');
+    }
+    return;
+  }
   const inInput = target.matches?.('input, textarea');
   // 过滤框里的 ⌘↵：把当前输入拿去递归搜索（过滤本身不动）。
   if (inInput && event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
@@ -3026,6 +3561,32 @@ async function boot(): Promise<void> {
   trackTextSelection();
   wireFontPicker();
   wireUiEvents();
+  wireResultKeys();
+
+  await events.agentStatus((payload) => {
+    setAgentRuntime({
+      connected: payload.connected,
+      name: payload.name,
+      // 进程没了，agent 报上来的模型 / 推理强度也跟着作废。
+      config: payload.connected ? agentRuntime().config : [],
+    });
+    paintToolbar();
+    renderPanes();
+  }).catch(() => {});
+  // 会话配置项随 session/new 一起来；之后 agent 改了也会推。
+  await events.agentConfig((payload) => {
+    setAgentRuntime({ config: payload });
+    renderPanes();
+  }).catch(() => {});
+  // 页面重载时事件已经过去了：向 Rust 要一次当前这份。
+  await ipc.agentConfig()
+    .then((config) => {
+      if (config.length) setAgentRuntime({ config });
+    })
+    .catch(() => {});
+  // 恢复出来的布局里如果有 Agent 面板：直接把 agent 拉起来，模型 / 推理强度才有的选。
+  if (agentPaneShown()) void ensureAgent({ quiet: true });
+  await events.agentUpdate((payload) => onAgentUpdate(payload)).catch(() => {});
 
   await events.dirChunk((payload) => {
     const pageId = pageForRequest(payload.requestId);

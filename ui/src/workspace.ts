@@ -1,5 +1,5 @@
 import * as L from './layout';
-import type { GroupLayout, LayoutNode, Page, PageDefaults, PageOrigin, SpaceColor, Workspace } from './types';
+import type { GroupLayout, LayoutNode, Page, PageDefaults, PageKind, PageOrigin, SpaceColor, Workspace } from './types';
 
 let seq = 0;
 
@@ -35,10 +35,11 @@ export function makePage(path: string, pinned = false, defaults: PageDefaults = 
   };
 }
 
-export function makeSettingsPage(): Page {
+/** 非目录页（设置 / Agent / 结果）共用的空壳：没有路径与历史。 */
+function makeShellPage(kind: 'settings' | 'agent' | 'result'): Page {
   return {
     id: uid('p'),
-    kind: 'settings',
+    kind,
     path: '',
     pinned: false,
     pinPath: '',
@@ -50,8 +51,31 @@ export function makeSettingsPage(): Page {
   };
 }
 
+export function makeSettingsPage(): Page {
+  return makeShellPage('settings');
+}
+
+export function makeAgentPage(): Page {
+  return makeShellPage('agent');
+}
+
+export function makeResultPage(): Page {
+  return makeShellPage('result');
+}
+
+/** 目录页是唯一有路径、历史、选中与文件操作的页面。类型谓词：判过之后就能按目录页用。 */
+export type DirPage = Page & { kind: 'dir' };
+export function isDirPage(page: Page | undefined): page is DirPage {
+  return page?.kind === 'dir';
+}
+
 export function isSettingsPage(page: Page | undefined): boolean {
   return page?.kind === 'settings';
+}
+
+/** 非目录页的侧栏名：设置 / Agent / 结果。 */
+export function shellPageName(kind: Page['kind']): string {
+  return kind === 'settings' ? '设置' : kind === 'agent' ? 'Agent' : kind === 'result' ? '结果' : '';
 }
 
 export function makeWorkspace(
@@ -232,7 +256,7 @@ function clonePage(page: Page): Page {
 /** ⌘D / ⌘⇧D：在「当前面板区」内部切一块新面板，别的面板区不动。 */
 export function splitFocused(ws: Workspace, dir: 'row' | 'col'): Page | null {
   const current = focusedPage(ws);
-  if (!current || isSettingsPage(current)) return null;
+  if (!isDirPage(current)) return null;
   const copy = clonePage(current);
   ws.pages.splice(ws.pages.indexOf(current) + 1, 0, copy);
   const group = ws.groups[ws.activeGroup];
@@ -278,7 +302,7 @@ export function openPathInNewGroup(
 /** 侧栏临时区的「+」：新建一个面板区（里面只有一块面板，复制当前目录），插在当前面板区之后并切过去。 */
 export function newGroup(ws: Workspace): Page | null {
   const current = focusedPage(ws);
-  if (!current || isSettingsPage(current)) return null;
+  if (!isDirPage(current)) return null;
   const copy = clonePage(current);
   ws.pages.splice(ws.pages.indexOf(current) + 1, 0, copy);
   ws.groups.splice(ws.activeGroup + 1, 0, { color: nextGroupColor(ws), node: { type: 'pane', page: copy.id } });
@@ -502,7 +526,14 @@ export function pinPath(ws: Workspace, path: string, defaults: PageDefaults = DE
 
 export function duplicateWorkspace(ws: Workspace): Workspace {
   const pages = ws.pages.map((page) => {
-    const copy = page.kind === 'settings' ? makeSettingsPage() : makePage(page.path, page.pinned);
+    const copy =
+      page.kind === 'settings'
+        ? makeSettingsPage()
+        : page.kind === 'agent'
+          ? makeAgentPage()
+          : page.kind === 'result'
+            ? makeResultPage()
+            : makePage(page.path, page.pinned);
     copy.pinned = page.pinned;
     copy.pinPath = page.pinPath;
     copy.pinName = page.pinName;
@@ -526,6 +557,70 @@ export function duplicateWorkspace(ws: Workspace): Workspace {
     focused: map[ws.focused] ?? pages[0].id,
     prevFocus: map[ws.prevFocus] ?? pages[0].id,
   };
+}
+
+/** 当前面板区里已经显示着的某一类页面。 */
+function shownInActiveGroup(ws: Workspace, kind: PageKind): Page | null {
+  for (const id of displayedIds(ws)) {
+    const page = pageById(ws, id);
+    if (page?.kind === kind) return page;
+  }
+  return null;
+}
+
+/**
+ * 钉出结果面板：当前面板区里已经有一块就复用它，没有就在右侧分一块（或按设置单独起一个面板区），
+ * 焦点跟过去。别处的结果面板不动——每个面板区各管自己那块。
+ */
+export function openResultPage(ws: Workspace, place: 'group' | 'ownGroup' = 'group'): Page {
+  const reusable = place === 'group' ? shownInActiveGroup(ws, 'result') : null;
+  if (reusable) {
+    setFocus(ws, reusable.id);
+    return reusable;
+  }
+  const page = makeResultPage();
+  ws.pages.push(page);
+  if (place === 'ownGroup') {
+    ws.groups.splice(ws.activeGroup + 1, 0, { color: nextGroupColor(ws), node: { type: 'pane', page: page.id } });
+    activateGroup(ws, ws.activeGroup + 1, page.id);
+    return page;
+  }
+  const current = focusedPage(ws);
+  const group = ws.groups[ws.activeGroup];
+  if (current && isDirPage(current)) {
+    group.node = L.balance(L.splitAt(group.node, current.id, 'row', page.id));
+  } else {
+    group.node = { type: 'split', dir: 'row', ratio: 0.5, a: group.node, b: { type: 'pane', page: page.id } };
+  }
+  ws.prevFocus = ws.focused;
+  ws.focused = page.id;
+  return page;
+}
+
+/**
+ * 打开 Agent 面板：只在当前面板区里找已有的那块，没有就在右侧新分一块。别处的 Agent 面板不动——
+ * 每个面板区可以有自己的一块。
+ * `focus` 为真时把焦点交给 Agent 面板（工具栏点进来的）；发起翻译时给假，焦点留在正在挑的文件上。
+ */
+export function openAgent(ws: Workspace, options: { focus?: boolean } = {}): { page: Page; created: boolean } {
+  const shown = shownInActiveGroup(ws, 'agent');
+  if (shown) {
+    if (options.focus) setFocus(ws, shown.id);
+    return { page: shown, created: false };
+  }
+  const page = makeAgentPage();
+  ws.pages.push(page);
+  const current = focusedPage(ws);
+  const group = ws.groups[ws.activeGroup];
+  if (current && current.kind === 'dir') {
+    group.node = L.balance(L.splitAt(group.node, current.id, 'row', page.id));
+    setFocus(ws, current.id);
+  } else {
+    group.node = { type: 'split', dir: 'row', ratio: 0.5, a: group.node, b: { type: 'pane', page: page.id } };
+    ws.prevFocus = ws.focused;
+  }
+  if (options.focus) setFocus(ws, page.id);
+  return { page, created: true };
 }
 
 /**

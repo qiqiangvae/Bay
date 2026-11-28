@@ -368,3 +368,86 @@ describe('固定标签的持久化', () => {
     state.store.fontFamily = '';
   });
 });
+
+describe('非目录页读回', () => {
+  it('Agent 页与结果页保留种类，不补路径与历史', () => {
+    const ok = state.restoreState({
+      version: 1,
+      activeWorkspaceId: 'ws_a',
+      workspaces: [
+        {
+          id: 'ws_a',
+          name: 'A',
+          color: 'blue',
+          focused: 'a1',
+          prevFocus: 'a1',
+          activeGroup: 0,
+          groups: [
+            {
+              type: 'split', dir: 'row', ratio: 0.5,
+              a: { type: 'pane', page: 'p1' },
+              b: { type: 'split', dir: 'col', ratio: 0.5, a: { type: 'pane', page: 'a1' }, b: { type: 'pane', page: 'r1' } },
+            },
+          ],
+          pages: [
+            pages[0],
+            { id: 'a1', kind: 'agent', pinned: false },
+            { id: 'r1', kind: 'result', pinned: false },
+          ],
+        },
+      ],
+    });
+    expect(ok).toBe(true);
+    const agent = state.ws().pages.find((page) => page.id === 'a1')!;
+    const result = state.ws().pages.find((page) => page.id === 'r1')!;
+    expect(agent.kind).toBe('agent');
+    expect(agent.path).toBe('');
+    expect(agent.hist).toEqual([]);
+    expect(result.kind).toBe('result');
+    expect(result.path).toBe('');
+  });
+});
+
+describe('Agent 与翻译设置的读回', () => {
+  it('缺字段按默认值，非法值各回默认', () => {
+    const ok = state.restoreState({
+      version: 1,
+      workspaces: [{ id: 'ws_x', name: 'X', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ type: 'pane', page: 'p1' }], pages: [pages[0]] }],
+    });
+    expect(ok).toBe(true);
+    expect(state.store.agentCommand).toBe('');
+    expect(state.store.translateLang).toBe('zh-Hans');
+    expect(state.store.translateQuickLangs).toEqual(['zh-Hans', 'en', 'ja']);
+    expect(state.store.translateEnabled).toBe(true);
+    expect(state.store.autoOpenCompare).toBe(true);
+    expect(state.store.compareOpenPlace).toBe('group');
+  });
+
+  it('常用语言去重留三项、允许清空，启动命令被清洗', () => {
+    const ok = state.restoreState({
+      version: 1,
+      agentCommand: '  npx\u0000 -y  agent ',
+      translateLang: 'ko',
+      translateQuickLangs: ['ko', 'ko', 'nope', 'en'],
+      translateEnabled: false,
+      autoOpenCompare: false,
+      compareOpenPlace: 'ownGroup',
+      workspaces: [{ id: 'ws_y', name: 'Y', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ type: 'pane', page: 'p1' }], pages: [pages[0]] }],
+    });
+    expect(ok).toBe(true);
+    expect(state.store.agentCommand).toBe('npx -y agent');
+    expect(state.store.translateLang).toBe('ko');
+    expect(state.store.translateQuickLangs).toEqual(['ko', 'en']);
+    expect(state.store.translateEnabled).toBe(false);
+    expect(state.store.autoOpenCompare).toBe(false);
+    expect(state.store.compareOpenPlace).toBe('ownGroup');
+
+    const empty = state.restoreState({
+      version: 1,
+      translateQuickLangs: [],
+      workspaces: [{ id: 'ws_z', name: 'Z', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ type: 'pane', page: 'p1' }], pages: [pages[0]] }],
+    });
+    expect(empty).toBe(true);
+    expect(state.store.translateQuickLangs).toEqual([]);
+  });
+});

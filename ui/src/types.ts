@@ -1,5 +1,8 @@
-/** 页面有两种：目录页（浏览目录）与设置页（全局设置的视图）。 */
-export type PageKind = 'dir' | 'settings';
+/**
+ * 页面有四种：目录页（浏览目录）、设置页（全局设置的视图）、Agent 页（对话）、结果页（agent 产出的一个结果）。
+ * 只有目录页有路径与历史；其余三种 path 为空串、hist 为空数组，不参与任何文件操作。
+ */
+export type PageKind = 'dir' | 'settings' | 'agent' | 'result';
 export type SpaceColor = 'blue' | 'purple' | 'orange' | 'green' | 'pink';
 export type SortKey = 'name' | 'mtime' | 'size' | 'kind';
 export type ViewMode = 'list' | 'icons';
@@ -15,6 +18,8 @@ export type FileIconTheme = 'bay' | 'material' | 'catppuccin';
 /** Catppuccin 的四个风味；auto 跟随亮暗（Latte / Mocha）。 */
 export type CatFlavor = 'auto' | 'latte' | 'frappe' | 'macchiato' | 'mocha';
 export type ConflictPolicy = 'ask' | 'replace' | 'skip';
+/** 翻译完成后自动打开对照面板的位置：当前面板区右侧，或单独一个面板区。 */
+export type CompareOpenPlace = 'group' | 'ownGroup';
 /** 文件剪贴板：一批绝对路径加一个意图。只活在前端内存里，不写 state.json。 */
 export type Clipboard = { mode: 'copy' | 'cut'; paths: string[] };
 /** 侧栏固定标签第二块（当前路径）太长时的缩写方式。 */

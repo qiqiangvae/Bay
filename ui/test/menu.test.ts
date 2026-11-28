@@ -63,6 +63,9 @@ function ctx(over: Partial<MenuContext> = {}): MenuContext {
     editor: '',
     dark: false,
     targets: [],
+    translateEnabled: true,
+    translatable: 0,
+    quickLangs: ['zh-Hans', 'en', 'ja'],
     ...over,
   };
 }
@@ -180,6 +183,12 @@ describe('面板菜单', () => {
   it('设置面板只剩面板级动作', () => {
     const text = labels(paneMenu(ctx({ page: page({ kind: 'settings', path: '' }), open: true, panes: 2 })));
     expect(text).toEqual(['单栏', '—', '关闭标签', '—', '快捷键与说明']);
+    // Agent 页与结果页按同一条规则处理：只留面板级动作，不出现目录类动作。
+    const agentText = labels(paneMenu(ctx({ page: page({ kind: 'agent', path: '', hist: [] }), open: true, panes: 2 })));
+    expect(agentText).toEqual(['单栏', '—', '关闭标签', '—', '快捷键与说明']);
+    expect(agentText).not.toContain('粘贴');
+    const resultText = labels(paneMenu(ctx({ page: page({ kind: 'result', path: '', hist: [] }), open: true, panes: 2 })));
+    expect(resultText).not.toContain('显示方式');
   });
 });
 
@@ -277,5 +286,30 @@ describe('外观菜单', () => {
     expect(labels(nodes)).toEqual(['主题', '明暗']);
     expect(marks(submenu(nodes, '主题'))).toEqual(['原生', '液态玻璃✓', 'Islands']);
     expect(marks(submenu(nodes, '明暗'))).toEqual(['跟随系统', '亮色', '暗色✓']);
+  });
+});
+
+describe('行菜单里的翻译', () => {
+  it('选中能翻的文件时给出「翻译」与「翻译为 ▸」三个常用语言', () => {
+    const nodes = rowMenu(ctx({ sel: 1, translatable: 1 }));
+    expect(labels(nodes)).toContain('翻译');
+    expect(labels(nodes)).toContain('翻译为');
+    expect(labels(submenu(nodes, '翻译为'))).toEqual(['简体中文', '英语', '日语']);
+  });
+
+  it('没有能翻的文件时不出现', () => {
+    const nodes = rowMenu(ctx({ sel: 1, translatable: 0 }));
+    expect(labels(nodes)).not.toContain('翻译');
+  });
+
+  it('常用语言全取消时只留「翻译」，不摆空壳子菜单', () => {
+    const nodes = rowMenu(ctx({ sel: 1, translatable: 1, quickLangs: [] }));
+    expect(labels(nodes)).toContain('翻译');
+    expect(labels(nodes)).not.toContain('翻译为');
+  });
+
+  it('能力关掉后整组消失', () => {
+    const nodes = rowMenu(ctx({ sel: 1, translatable: 1, translateEnabled: false }));
+    expect(labels(nodes)).not.toContain('翻译为');
   });
 });

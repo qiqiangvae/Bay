@@ -36,6 +36,8 @@ function ctx(over: Partial<ActionCtx> = {}): ActionCtx {
     panes: 1,
     open: true,
     leadIsDir: true,
+    translateEnabled: true,
+    translatable: 0,
     terminal: '',
     editor: '',
     dark: false,
@@ -147,6 +149,14 @@ function toolbarCtx(over: Partial<ToolbarCtx> = {}): ToolbarCtx {
 }
 
 describe('窗口工具栏', () => {
+  it('焦点在非目录页上时只留窗口级动作，标题按页面种类给', () => {
+    const agent = toolbarHTML(toolbarCtx({ page: page('list', 'agent') }));
+    expect(agent).toContain('Agent');
+    expect(agent).not.toContain('新建文件夹');
+    const result = toolbarHTML(toolbarCtx({ page: page('list', 'result') }));
+    expect(result).toContain('结果');
+  });
+
   const toolbar = TOOLBAR_GROUPS.flat();
 
   it('五组：文件、搬运、分栏、打开、显示；⋯ 只放栏外动作', () => {
@@ -155,7 +165,7 @@ describe('窗口工具栏', () => {
       'newFolder', 'rename', 'trash', 'copyPath',
       'copyTo', 'moveTo',
       'splitRow', 'splitCol',
-      'openTerminal', 'openEditor',
+      'openTerminal', 'openEditor', 'openAgent',
       'sort', 'hidden',
     ]);
     expect(MORE_ACTIONS).toEqual(['filter']);
@@ -166,7 +176,7 @@ describe('窗口工具栏', () => {
   it('渲染出来的按钮都有图标；只在菜单里的动作不需要图标', () => {
     for (const id of [
       'newFolder', 'rename', 'trash', 'copyPath', 'copyTo', 'splitRow', 'splitCol',
-      'openTerminal', 'openEditor', 'toggleDark', 'sort', 'hidden',
+      'openTerminal', 'openEditor', 'openAgent', 'toggleDark', 'sort', 'hidden',
     ] as const) {
       expect(ACTIONS[id].icon).toBeTypeOf('function');
     }
@@ -270,5 +280,17 @@ describe('文件剪贴板', () => {
     expect(ids).not.toContain('copyFiles');
     expect(ids).not.toContain('cutFiles');
     expect(ids).not.toContain('paste');
+  });
+});
+
+describe('翻译入口的可用性', () => {
+  it('要选中、要有能翻的文件、还要能力开着', () => {
+    expect(enabled('translate', ctx({ sel: 1, translatable: 1 }))).toBe(true);
+    expect(enabled('translate', ctx({ sel: 0, translatable: 0 }))).toBe(false);
+    // 选中的是压缩包之类：白名单没命中，入口不出现。
+    expect(enabled('translate', ctx({ sel: 1, translatable: 0 }))).toBe(false);
+    expect(enabled('translate', ctx({ sel: 1, translatable: 1, translateEnabled: false }))).toBe(false);
+    // 设置页与搜索态：页面本身就不是目录。
+    expect(enabled('translate', ctx({ page: page('list', 'settings'), sel: 1, translatable: 1 }))).toBe(false);
   });
 });

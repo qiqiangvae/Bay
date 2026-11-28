@@ -276,3 +276,47 @@ describe('settings page', () => {
     expect(state.store.pinPathStyle).toBe('initial');
   });
 });
+
+describe('Agent 与翻译设置', () => {
+  it('目标语言与自动打开的位置都只认合法值', () => {
+    expect(settings.applySetting('translateLang', 'ja')).toBe(false);
+    expect(state.store.translateLang).toBe('ja');
+    expect(settings.applySetting('translateLang', 'klingon')).toBe(false);
+    expect(state.store.translateLang).toBe('ja');
+
+    settings.applySetting('compareOpenPlace', 'ownGroup');
+    expect(state.store.compareOpenPlace).toBe('ownGroup');
+    settings.applySetting('compareOpenPlace', 'nope');
+    expect(state.store.compareOpenPlace).toBe('group');
+  });
+
+  it('能力开关与自动打开按钮都是取反', () => {
+    const before = state.store.translateEnabled;
+    settings.toggleSetting('translateEnabled');
+    expect(state.store.translateEnabled).toBe(!before);
+    const auto = state.store.autoOpenCompare;
+    settings.toggleSetting('autoOpenCompare');
+    expect(state.store.autoOpenCompare).toBe(!auto);
+  });
+
+  it('常用语言点一下加入 / 取消，最多三项', () => {
+    state.store.translateQuickLangs = ['zh-Hans', 'en', 'ja'];
+
+    settings.toggleQuickLang('ko');
+    expect(state.store.translateQuickLangs).toEqual(['en', 'ja', 'ko']);
+
+    settings.toggleQuickLang('en');
+    expect(state.store.translateQuickLangs).toEqual(['ja', 'ko']);
+
+    settings.toggleQuickLang('ja');
+    settings.toggleQuickLang('ko');
+    expect(state.store.translateQuickLangs).toEqual([]);
+  });
+
+  it('启动命令去掉控制字符，空串即未配置', () => {
+    settings.setAgentCommand('  npx   -y  qwen-acp  ');
+    expect(state.store.agentCommand).toBe('npx -y qwen-acp');
+    settings.setAgentCommand('');
+    expect(state.store.agentCommand).toBe('');
+  });
+});

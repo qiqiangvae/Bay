@@ -9,6 +9,7 @@ import type { Page } from './types';
 export type ActionId =
   /* 窗口工具栏 */
   | 'copyPath'
+  | 'translate'
   | 'inspector'
   | 'newFolder'
   | 'rename'
@@ -19,6 +20,7 @@ export type ActionId =
   | 'splitCol'
   | 'openTerminal'
   | 'openEditor'
+  | 'openAgent'
   | 'toggleDark'
   | 'sort'
   | 'filter'
@@ -70,6 +72,10 @@ export type ActionCtx = {
   open: boolean;
   /** 右键点中的条目是目录（包与指向目录的符号链接也算）；面板与标签场景按页面本身算。 */
   leadIsDir: boolean;
+  /** 「能力 · 翻译」开着没有。 */
+  translateEnabled: boolean;
+  /** 选中项里有几个能翻（白名单命中的文件数）。 */
+  translatable: number;
 };
 
 type ActionDef = {
@@ -89,6 +95,11 @@ const oneSelected = (c: ActionCtx) => c.sel === 1;
 const plural = (count: number, one: string, many: string): string => (count > 1 ? many : one);
 
 export const ACTIONS: Record<ActionId, ActionDef> = {
+  translate: {
+    label: () => '翻译',
+    menuLabel: (c) => plural(c.translatable, '翻译', `翻译 ${c.translatable} 个文件`),
+    enabled: (c) => onDir(c) && c.sel > 0 && c.translatable > 0 && c.translateEnabled,
+  },
   copyPath: {
     label: () => '复制路径',
     menuLabel: (c) => plural(c.sel, '复制路径', `复制 ${c.sel} 条路径`),
@@ -133,6 +144,7 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     icon: () => I.terminal,
     enabled: (c) => onDir(c) && !!c.terminal,
   },
+  openAgent: { label: () => 'Agent', hint: '打开 Agent 面板', icon: () => I.spark, enabled: () => true },
   openEditor: {
     label: (c) => (c.editor ? `在「${c.editor}」中打开` : '在编辑器中打开：没有检测到编辑器，去设置里选一个'),
     menuLabel: (c) => (c.editor ? `在「${c.editor}」中打开` : '在编辑器中打开'),
@@ -228,7 +240,7 @@ export const TOOLBAR_GROUPS: ActionId[][] = [
   ['newFolder', 'rename', 'trash', 'copyPath'],
   ['copyTo', 'moveTo'],
   ['splitRow', 'splitCol'],
-  ['openTerminal', 'openEditor'],
+  ['openTerminal', 'openEditor', 'openAgent'],
   ['sort', 'hidden'],
 ];
 
@@ -278,9 +290,11 @@ export function toolbarHTML(c: ToolbarCtx): string {
     <button class="wt caret" data-wact="appearanceMenu" aria-label="主题与明暗" title="主题与明暗" aria-haspopup="menu">${I.chevD}</button>
   </span>`;
 
-  // 设置页没有文件与视图：不铺一排灰按钮，只留窗口级的隐藏文件、外观与 ⋯。
-  if (c.page.kind === 'settings') {
-    return `<span class="tb-ctx">${I.gear}设置页</span><span class="wgap"></span>${hidden}${appearance}${insp}${more}`;
+  // 非目录页没有文件与视图：不铺一排灰按钮，只留窗口级的隐藏文件、外观与 ⋯。
+  if (c.page.kind !== 'dir') {
+    const icon = c.page.kind === 'agent' ? I.spark : c.page.kind === 'result' ? I.sheet : I.gear;
+    const label = c.page.kind === 'agent' ? 'Agent' : c.page.kind === 'result' ? '结果' : '设置页';
+    return `<span class="tb-ctx">${icon}${label}</span><span class="wgap"></span>${hidden}${appearance}${insp}${more}`;
   }
 
   const button = (id: ActionId) => {
@@ -317,7 +331,7 @@ export function toolbarHTML(c: ToolbarCtx): string {
     '<span class="wsep"></span>',
     button('splitRow'), button('splitCol'),
     '<span class="wsep"></span>',
-    button('openTerminal'), button('openEditor'),
+    button('openTerminal'), button('openEditor'), button('openAgent'),
     '<span class="wsep"></span>',
     view, sort, hidden,
     '<span class="wgap"></span>',

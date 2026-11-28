@@ -4,6 +4,10 @@ mod app;
 mod core;
 mod platform;
 
+use app::agent::{
+    agent_cancel, agent_config, agent_config_set, agent_prompt, agent_start, agent_status,
+    agent_stop, AgentState,
+};
 use app::commands::{
     app_info, cancel, choose_app, drag_out, external_apps, font_families, fs_op, home_dir, is_dir,
     list_dir, load_state, measure_sizes, op_cancel, op_resolve, open_apps, open_path, open_with_app,
@@ -127,6 +131,7 @@ fn main() {
     tauri::Builder::default()
         .setup(|app| {
             app.manage(AppState::new(app.handle().clone()));
+            app.manage(AgentState::default());
             build_menu(app.handle())?;
             Ok(())
         })
@@ -161,25 +166,36 @@ fn main() {
             load_state,
             app_info,
             reset_state,
-            set_app_icon
+            set_app_icon,
+            agent_status,
+            agent_start,
+            agent_stop,
+            agent_prompt,
+            agent_cancel,
+            agent_config,
+            agent_config_set
         ])
-        .on_window_event(|window, event| {
-            if let WindowEvent::CloseRequested { api, .. } = event {
+        .on_window_event(|window, event| match event {
+            WindowEvent::CloseRequested { api, .. } => {
                 if busy(window.app_handle()) {
                     api.prevent_close();
                     block_close(window.app_handle());
                 }
             }
+            WindowEvent::Destroyed => app::agent::shutdown(window.app_handle()),
+            _ => {}
         })
         .build(tauri::generate_context!())
         .expect("Bay 启动失败")
-        .run(|app, event| {
+        .run(|app, event| match event {
             // ⌘Q 走的是退出请求，不经过窗口关闭，要在这儿再拦一次。
-            if let RunEvent::ExitRequested { api, .. } = event {
+            RunEvent::ExitRequested { api, .. } => {
                 if busy(app) {
                     api.prevent_exit();
                     block_close(app);
                 }
             }
+            RunEvent::Exit => app::agent::shutdown(app),
+            _ => {}
         });
 }

@@ -5,9 +5,12 @@ import { activeApp } from './apps';
 import { inspectorOpen } from './inspector';
 import { HEAD_H, emptyHTML, headHTML, rowHTML, rowKey, searchEmptyHTML, searchHeadHTML, searchRowHTML, tileHTML, visibleEntries } from './list';
 import { settingsPaneHTML } from './settings';
+import { agentPaneHTML, agentRuntime, paintChat, resultPaneHTML } from './agent';
+import { agentPaneLabel } from './agentpresets';
+import { paintResult } from './result';
 import { COL_WIDTH, cutPaths, isDark, rowHeight, store, viewOf, ws } from './state';
 import type { ColWidths, Entry, LayoutNode, Page } from './types';
-import { curGroup, displayedIds, isOpen, pageById, paneCount } from './workspace';
+import { curGroup, displayedIds, isDirPage, isOpen, pageById, paneCount } from './workspace';
 
 /**
  * 表头列宽只属于拖过的那块面板，也只活在这趟运行里：换面板回来还在（按 pageId 记住），
@@ -73,6 +76,13 @@ export function filterBoxHTML(pageId: string, query: string): string {
 
 function paneHTML(page: Page): string {
   if (page.kind === 'settings') return settingsPaneHTML(page.id);
+  if (page.kind === 'agent') {
+    const runtime = agentRuntime();
+    const label = agentPaneLabel(store.agentCommand, runtime.name);
+    const state = runtime.connected ? 'live' : runtime.connecting ? 'connecting' : 'idle';
+    return agentPaneHTML(page.id, label, state);
+  }
+  if (page.kind === 'result') return resultPaneHTML(page.id, '');
   const w = ws();
   const search = viewOf(page.id).search;
   if (search) {
@@ -124,11 +134,32 @@ export function renderPanes(): void {
   if (!container) return;
   const w = ws();
   const ids = displayedIds(w);
+  // 设置页没有页面视图，整体重建就会滚回顶端；点一下设置项就跳回最上面太难受，就地记一下。
+  const scrolls = new Map<string, number>();
+  for (const el of container.querySelectorAll<HTMLElement>('.setbody')) {
+    const id = el.closest<HTMLElement>('.pane')?.dataset.pane;
+    if (id) scrolls.set(id, el.scrollTop);
+  }
   container.innerHTML = layoutHTML(curGroup(w));
   // 单面板不画焦点环（整块内容被蓝框围住像输入框）；多面板才需要标出焦点。
   container.dataset.count = String(ids.length);
   for (const id of ids) {
-    if (pageById(w, id)?.kind === 'settings') continue;
+    const page = pageById(w, id);
+    if (page?.kind === 'settings') {
+      const body = paneElement(id)?.querySelector<HTMLElement>('.setbody');
+      const top = scrolls.get(id);
+      if (body && top) body.scrollTop = top;
+      continue;
+    }
+    if (page?.kind === 'agent') {
+      paintChat(id);
+      continue;
+    }
+    if (page?.kind === 'result') {
+      paintResult(id);
+      continue;
+    }
+    if (!isDirPage(page)) continue;
     applyPaneColWidths(id);
     const el = listElement(id);
     if (el) el.scrollTop = viewOf(id).scroll;
@@ -234,7 +265,7 @@ function paintSkipRow(pageId: string): void {
 /** 重画单个面板：表头 + 行。设置面板自带静态内容，不参与行重绘。 */
 export function paintPane(pageId: string): void {
   const page = pageById(ws(), pageId);
-  if (!page || page.kind === 'settings') return;
+  if (!isDirPage(page)) return;
   if (viewOf(pageId).search) {
     paintSkipRow(pageId);
     const searchHead = document.querySelector<HTMLElement>(`.pane[data-pane="${pageId}"] .head`);
@@ -274,7 +305,7 @@ export function paintFocus(): void {
 /** 焦点面板路径栏在窄面板下的可读性依赖容器宽度，重新挂载时刷新面包屑即可。 */
 export function paintPathbar(pageId: string): void {
   const page = pageById(ws(), pageId);
-  if (!page || page.kind === 'settings') return;
+  if (!isDirPage(page)) return;
   // 面板空白是拖放落点：页面在原地导航时不会重建 DOM，目标目录得跟着改。
   const section = document.querySelector<HTMLElement>(`.pane[data-pane="${pageId}"]`);
   if (section) section.dataset.dropDir = page.path;
@@ -316,6 +347,8 @@ export function paintToolbar(
     terminal: activeApp('terminal', store.terminalApp)?.name ?? '',
     editor: activeApp('editor', store.editorApp)?.name ?? '',
     dark: isDark(),
+    translateEnabled: store.translateEnabled,
+    translatable: 0,
     targets,
     defaultTarget,
   });
