@@ -444,7 +444,6 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default`，事�
 ### 9.8 启动恢复
 
 读 `state.json` → 逐段校验：版本必须是 1；工作区、页面、面板区任何一段不合法就只降级那一段（未知页面、重复页面、空面板区、没有面板的临时页被丢弃，单叶子切分折叠，比例保留存下来的值）；只有旧字段 `layout` 时包成单面板区、`activeGroup: 0`；`activeGroup` 越界时收敛到合法范围；`focused` / `prevFocus` 不在当前面板区时退回当前面板区第一块面板。页面缺 `kind` 时按目录页读入，设置页的 `path`/`hist` 由 `kind` 补齐。全局设置逐项校验，非法值各回默认：主题 `system`、图标 `bay`、视图 `list`、排序 `name`、启动不收起侧栏、冲突「每次询问」、位置区开关全开（字段缺失按开处理）。启动后按 `theme` 写 `html[data-theme]`、按 `railStart` 定侧栏初始宽度。整份不可用时回到「单工作区 + 家目录固定标签 + 单面板」。版本不识别或 JSON 损坏时把原文件备份为 `state.json.bak` 再写默认状态。
-改名搬家：新目录 `Bay/` 里还没有 `state.json`、而旧的 `QExp/` 里有时，把 `state.json` 与 `.bak` 拷一份过来（旧目录不动，只搬一次）。
 
 ## 10. 交互与快捷键
 
