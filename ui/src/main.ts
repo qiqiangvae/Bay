@@ -4,8 +4,9 @@ import { ACTIONS, MORE_ACTIONS, menuLabel, type ActionCtx, type ActionId } from 
 import { askConflict, helpVisible, resetConfirmVisible, showHelp, showResetConfirm, toast, wireToast } from './dialogs';
 import { dropLabel, outsideWindow, resolveDrop, resolveOsDrop, type DropHit, type DropPlan } from './drag';
 import { baseName, expand, isWithin, joinPath, parentOf, pretty, samePath } from './format';
+import { wireFontPicker } from './fontpick';
 import { events, ipc, type FileDrop, type FsChanged } from './ipc';
-import { HEAD_H, ROW_H, rowKey, visibleEntries } from './list';
+import { HEAD_H, rowKey, visibleEntries } from './list';
 import {
   paneMenu as paneMenuNodes,
   placeMenu as placeMenuNodes,
@@ -46,6 +47,7 @@ import {
   reloadMatching,
   resetPageView,
   restoreState,
+  rowHeight,
   scheduleReload,
   scheduleSave,
   showHiddenFiles,
@@ -256,8 +258,8 @@ function scrollToName(pageId: string, name: string): void {
   if (!page || !listEl) return;
   const index = visibleEntries(page, viewOf(pageId)).findIndex((entry) => rowKey(viewOf(pageId), entry) === name);
   if (index < 0) return;
-  const top = index * ROW_H + HEAD_H;
-  if (top < listEl.scrollTop + HEAD_H || top + ROW_H > listEl.scrollTop + listEl.clientHeight) {
+  const top = index * rowHeight() + HEAD_H;
+  if (top < listEl.scrollTop + HEAD_H || top + rowHeight() > listEl.scrollTop + listEl.clientHeight) {
     listEl.scrollTop = Math.max(0, top - listEl.clientHeight / 2);
     viewOf(pageId).scroll = listEl.scrollTop;
   }
@@ -428,9 +430,10 @@ function revealIndex(pageId: string, at: number): void {
   const view = viewOf(pageId);
   const listEl = document.querySelector<HTMLElement>(`.list[data-list="${pageId}"]`);
   if (!listEl) return;
-  const top = at * ROW_H + HEAD_H;
+  const top = at * rowHeight() + HEAD_H;
   if (top < listEl.scrollTop + HEAD_H) listEl.scrollTop = Math.max(0, top - HEAD_H);
-  else if (top + ROW_H > listEl.scrollTop + listEl.clientHeight) listEl.scrollTop = top + ROW_H - listEl.clientHeight;
+  else if (top + rowHeight() > listEl.scrollTop + listEl.clientHeight)
+    listEl.scrollTop = top + rowHeight() - listEl.clientHeight;
   view.scroll = listEl.scrollTop;
 }
 
@@ -2459,6 +2462,7 @@ async function boot(): Promise<void> {
   wireMenus();
   wireFileDrop();
   trackEditingFocus();
+  wireFontPicker();
   wireUiEvents();
 
   await events.dirChunk((payload) => {

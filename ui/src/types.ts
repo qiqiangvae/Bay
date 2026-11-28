@@ -15,6 +15,10 @@ export type ConflictPolicy = 'ask' | 'replace' | 'skip';
 export type Clipboard = { mode: 'copy' | 'cut'; paths: string[] };
 /** 侧栏固定标签第二块（当前路径）太长时的缩写方式。 */
 export type PinPathStyle = 'fold' | 'initial' | 'ellipsis';
+/** 文件列表的行间距：紧凑 / 标准 / 宽松，对应三档行高。 */
+export type ListDensity = 'compact' | 'normal' | 'comfy';
+/** 文件列表的文字大小：小 / 标准 / 大，对应三档字号。 */
+export type ListTextSize = 'small' | 'normal' | 'large';
 export type EntryKind = 'dir' | 'file' | 'symlink';
 
 export type Entry = {

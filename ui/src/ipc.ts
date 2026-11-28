@@ -29,6 +29,8 @@ export type FsChanged = { dirs: string[] };
 export const ipc = {
   homeDir: () => invoke<string>('home_dir'),
   volumes: () => invoke<VolumeInfo[]>('volumes'),
+  /** 启动时探测到的系统字体族；设置页字体下拉用。 */
+  fontFamilies: () => invoke<string[]>('font_families'),
   places: () => invoke<PlaceInfo[]>('places'),
   isDir: (path: string) => invoke<boolean>('is_dir', { path }),
   listDir: (path: string, showHidden: boolean, requestId: string) =>

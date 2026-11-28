@@ -3,7 +3,6 @@ import { fileIcon } from './fileicons';
 import { I, kindLabel } from './icons';
 import type { Entry, Page, PageView } from './types';
 
-export const ROW_H = 28;
 export const HEAD_H = 24;
 
 const collator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' });
@@ -41,8 +40,10 @@ function dropAttrs(entry: Entry): string {
 }
 
 export function rowHTML(entry: Entry, index: number, selected: boolean, cut = false): string {
-  const cls = `row${selected ? ' sel' : ''}${cut ? ' cut' : ''}`;
-  return `<div class="${cls}" style="top:${index * ROW_H}px" data-name="${esc(entry.name)}" data-kind="${entry.kind}"${dropAttrs(entry)} title="${esc(titleOf(entry))}">
+  // 交替底色按真实索引算：虚滚动只渲染可见切片，nth-child 会对不上。
+  const zebra = index % 2 === 1;
+  const cls = `row${zebra ? ' zebra' : ''}${selected ? ' sel' : ''}${cut ? ' cut' : ''}`;
+  return `<div class="${cls}" style="top:calc(var(--row-h) * ${index})" data-name="${esc(entry.name)}" data-kind="${entry.kind}"${dropAttrs(entry)} title="${esc(titleOf(entry))}">
       <div class="c-name">${fileIcon(entry)}<span class="nm">${esc(entry.name)}</span></div>
       <div class="c-date">${fmtDate(entry.mtimeMs)}</div>
       <div class="c-size">${fmtSize(entry)}</div>
@@ -77,7 +78,8 @@ function locationOf(entry: Entry, root: string): string {
 }
 
 export function searchRowHTML(entry: Entry, index: number, selected: boolean, query: string, root: string): string {
-  return `<div class="row searchrow${selected ? ' sel' : ''}" style="top:${index * ROW_H}px" data-name="${esc(
+  const zebra = index % 2 === 1;
+  return `<div class="row searchrow${zebra ? ' zebra' : ''}${selected ? ' sel' : ''}" style="top:calc(var(--row-h) * ${index})" data-name="${esc(
     entry.path,
   )}" data-kind="${entry.kind}" title="${esc(titleOf(entry))}">
       <div class="c-name">${fileIcon(entry)}<span class="nm">${highlight(entry.name, query)}</span></div>

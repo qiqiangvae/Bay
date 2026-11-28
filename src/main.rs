@@ -5,8 +5,8 @@ mod core;
 mod platform;
 
 use app::commands::{
-    app_info, cancel, drag_out, fs_op, home_dir, is_dir, list_dir, load_state, op_cancel,
-    op_resolve, open_path, open_terminal, places, preview_close, preview_file, reset_state,
+    app_info, cancel, drag_out, font_families, fs_op, home_dir, is_dir, list_dir, load_state,
+    op_cancel, op_resolve, open_path, open_terminal, places, preview_close, preview_file, reset_state,
     reveal_in_finder, save_state, search, set_app_icon, set_editing_focus, unwatch, volumes, watch,
 };
 use app::state::AppState;
@@ -122,6 +122,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             home_dir,
             volumes,
+            font_families,
             places,
             is_dir,
             list_dir,

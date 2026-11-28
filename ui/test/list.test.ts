@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rowHTML, tileHTML } from '../src/list';
+import { rowHTML, searchRowHTML, tileHTML } from '../src/list';
 import type { Entry } from '../src/types';
 
 const entry: Entry = {
@@ -25,6 +25,19 @@ describe('拖放落点', () => {
     // 指向目录的符号链接也当目录。
     const link: Entry = { ...entry, name: '快捷方式', kind: 'symlink', targetIsDir: true, path: '/Users/ada/Desktop/快捷方式' };
     expect(rowHTML(link, 0, false)).toContain('data-drop');
+  });
+});
+
+describe('行间区分', () => {
+  it('交替底色按真实索引落在行上，搜索行也一样', () => {
+    expect(rowHTML(entry, 0, false)).toContain('class="row"');
+    expect(rowHTML(entry, 1, false)).toContain('class="row zebra"');
+    expect(rowHTML(entry, 2, false)).not.toContain('zebra');
+    expect(rowHTML(entry, 1, true)).toContain('class="row zebra sel"');
+    expect(searchRowHTML(entry, 1, false, 'a.txt', '/Users/ada/Desktop')).toContain('searchrow zebra');
+    expect(searchRowHTML(entry, 0, false, 'a.txt', '/Users/ada/Desktop')).not.toContain('zebra');
+    // 图标视图里没有行，瓦片不带底色类
+    expect(tileHTML(entry, false)).not.toContain('zebra');
   });
 });
 
