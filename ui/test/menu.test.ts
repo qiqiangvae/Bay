@@ -20,6 +20,7 @@ function page(over: Partial<Page> = {}): Page {
     kind: 'dir',
     path: '/Users/ada/Desktop',
     pinned: false,
+    pinPath: '',
     hist: ['/Users/ada/Desktop'],
     idx: 0,
     mode: 'list',
@@ -187,12 +188,17 @@ describe('标签菜单', () => {
     expect(text).not.toContain('取消固定');
   });
 
-  it('打开的固定标签：切换 + 取消固定 + 关闭标签', () => {
-    const text = labels(tabMenu(ctx({ open: true, page: page({ pinned: true }) })));
+  it('打开的固定标签：切换 + 重命名 + 取消固定 + 关闭标签', () => {
+    const text = labels(tabMenu(ctx({ open: true, page: page({ pinned: true, pinPath: '/Users/ada/Desktop' }) })));
     expect(text).toContain('切换到这个标签');
+    expect(text).toContain('重命名');
     expect(text).toContain('取消固定');
     expect(text).toContain('关闭标签');
     expect(text).not.toContain('固定到侧边栏');
+  });
+
+  it('临时标签没有重命名固定标签的入口', () => {
+    expect(labels(tabMenu(ctx({ open: true })))).not.toContain('重命名');
   });
 });
 

@@ -9,6 +9,7 @@ import type {
   Page,
   PageDefaults,
   PageView,
+  PinPathStyle,
   PlaceInfo,
   SortKey,
   SpaceColor,
@@ -18,13 +19,14 @@ import type {
   Workspace,
 } from './types';
 import { expand, pretty } from './format';
-import { displayedIds, ensureInvariants, makeWorkspace, PALETTE, pageById } from './workspace';
+import { displayedIds, ensureInvariants, makeWorkspace, normalizeGroupList, PALETTE, pageById } from './workspace';
 
 export const SORT_KEYS: SortKey[] = ['name', 'mtime', 'size', 'kind'];
 export const CONFLICT_POLICIES: ConflictPolicy[] = ['ask', 'replace', 'skip'];
 export const THEME_MODES: ThemeMode[] = ['system', 'light', 'dark'];
 export const APP_ICON_STYLES: AppIconStyle[] = ['bay', 'blinds', 'leaf', 'cove'];
 export const VIEW_MODES: ViewMode[] = ['list', 'icons'];
+export const PIN_PATH_STYLES: PinPathStyle[] = ['fold', 'initial', 'ellipsis'];
 /** 每种排序键的默认方向：名称/种类正序，时间/大小倒序。 */
 export const SORT_DIR: Record<SortKey, 1 | -1> = { name: 1, mtime: -1, size: -1, kind: 1 };
 
@@ -56,6 +58,8 @@ export type Store = {
   sidebarWidth: number;
   /** 列表三列的宽度（px），所有面板与工作区共用。 */
   colWidths: ColWidths;
+  /** 固定标签第二块（当前路径）的缩写方式。 */
+  pinPathStyle: PinPathStyle;
   conflict: ConflictPolicy;
   /** 「位置」区：总开关 + 逐项开关，与 state.json 字段同名。 */
   showLocations: boolean;
@@ -83,6 +87,7 @@ export const store: Store = {
   railStart: false,
   sidebarWidth: SIDEBAR_WIDTH.def,
   colWidths: { date: COL_WIDTH.date.def, size: COL_WIDTH.size.def, kind: COL_WIDTH.kind.def },
+  pinPathStyle: 'fold',
   conflict: 'ask',
   showLocations: true,
   locCloud: true,
@@ -165,13 +170,17 @@ export function applyAppIcon(): void {
 /* ============================ 持久化 ============================ */
 
 function serializePage(page: Page) {
+  const pin = page.pinPath ? { pinPath: pretty(page.pinPath, store.home) } : {};
+  const pinName = page.pinName ? { pinName: page.pinName } : {};
   // 设置页没有路径与历史，只存身份；读回时按 kind 补齐。
-  if (page.kind === 'settings') return { id: page.id, kind: page.kind, pinned: page.pinned };
+  if (page.kind === 'settings') return { id: page.id, kind: page.kind, pinned: page.pinned, ...pin, ...pinName };
   return {
     id: page.id,
     kind: page.kind,
     path: pretty(page.path, store.home),
     pinned: page.pinned,
+    ...pin,
+    ...pinName,
     hist: page.hist.map((h) => pretty(h, store.home)),
     idx: page.idx,
     mode: page.mode,
@@ -191,6 +200,7 @@ export function serializeState() {
     railStart: store.railStart,
     sidebarWidth: store.sidebarWidth,
     colWidths: store.colWidths,
+    pinPathStyle: store.pinPathStyle,
     conflict: store.conflict,
     showLocations: store.showLocations,
     locCloud: store.locCloud,
@@ -237,9 +247,10 @@ function parsePage(raw: unknown, home: string): Page | null {
   const value = raw as Record<string, unknown>;
   const id = typeof value.id === 'string' ? value.id : '';
   if (!id) return null;
+  const pinned = value.pinned === true;
   // 旧文件没有 kind，一律按目录页读入。
   if (value.kind === 'settings') {
-    return { id, kind: 'settings', path: '', pinned: value.pinned === true, hist: [], idx: 0, mode: 'list', sort: { key: 'name', dir: 1 } };
+    return { id, kind: 'settings', path: '', pinned, pinPath: '', pinName: undefined, hist: [], idx: 0, mode: 'list', sort: { key: 'name', dir: 1 } };
   }
   const path = typeof value.path === 'string' ? expand(value.path, home) : '';
   if (!path.startsWith('/')) return null;
@@ -252,11 +263,18 @@ function parsePage(raw: unknown, home: string): Page | null {
   const sortRaw = (value.sort ?? {}) as Record<string, unknown>;
   const key = SORT_KEYS.includes(sortRaw.key as SortKey) ? (sortRaw.key as SortKey) : 'name';
   const dir = sortRaw.dir === -1 ? -1 : 1;
+  // 旧文件没有 pinPath 的固定标签：用当前路径当固定路径（唯一无损解释）。
+  const rawPin = typeof value.pinPath === 'string' ? expand(value.pinPath, home) : '';
+  const pinPath = pinned ? (rawPin.startsWith('/') ? rawPin : path) : '';
+  const pinName =
+    pinned && typeof value.pinName === 'string' && value.pinName.trim() ? value.pinName.trim() : undefined;
   return {
     id,
     kind: 'dir',
     path,
-    pinned: value.pinned === true,
+    pinned,
+    pinPath,
+    pinName,
     hist: safeHist,
     idx,
     mode: value.mode === 'icons' ? 'icons' : 'list',
@@ -309,10 +327,10 @@ export function restoreState(raw: unknown): boolean {
     const color: SpaceColor = COLORS.includes(raw.color as string) ? (raw.color as SpaceColor) : 'blue';
     const ids = new Set(pages.map((page) => page.id));
     // 旧格式只有一棵 layout：包成单面板区。
-    const groups = L.normalizeGroups(Array.isArray(raw.groups) ? raw.groups : raw.layout, ids, pages[0].id);
+    const groups = normalizeGroupList(Array.isArray(raw.groups) ? raw.groups : raw.layout, ids, pages[0].id);
     const rawActive = typeof raw.activeGroup === 'number' && Number.isFinite(raw.activeGroup) ? Math.trunc(raw.activeGroup) : 0;
     const activeGroup = Math.max(0, Math.min(rawActive, groups.length - 1));
-    const displayed = L.paneIds(groups[activeGroup]);
+    const displayed = L.paneIds(groups[activeGroup].node);
     const focused = typeof raw.focused === 'string' && displayed.includes(raw.focused) ? raw.focused : displayed[0];
     const prevFocus = typeof raw.prevFocus === 'string' && displayed.includes(raw.prevFocus) ? raw.prevFocus : focused;
     workspaces.push({
@@ -338,6 +356,7 @@ export function restoreState(raw: unknown): boolean {
   store.railStart = data.railStart === true;
   store.sidebarWidth = clampWidth(data.sidebarWidth, SIDEBAR_WIDTH);
   store.colWidths = clampColWidths(data.colWidths);
+  store.pinPathStyle = pick(PIN_PATH_STYLES, data.pinPathStyle, 'fold');
   store.conflict = pick(CONFLICT_POLICIES, data.conflict, 'ask');
   // 「位置」的开关默认全开：字段缺失按开处理，只有明确写了 false 才算关。
   store.showLocations = data.showLocations !== false;
@@ -445,6 +464,22 @@ export function showHiddenFiles(value: boolean): void {
   store.showHidden = value;
   for (const pageId of displayedIds(ws())) loadPage(pageId);
   scheduleSave();
+}
+
+/** 固定标签关闭复位时清掉目录缓存：重新打开要按固定路径重新列，选择/过滤/滚动也不该跨复位保留。 */
+export function resetPageView(pageId: string): void {
+  const view = viewOf(pageId);
+  view.entries = [];
+  view.filtered = [];
+  view.loading = false;
+  view.loaded = false;
+  view.total = 0;
+  view.error = undefined;
+  view.sel.clear();
+  view.anchor = undefined;
+  view.query = '';
+  view.scroll = 0;
+  view.pendingReq = 0;
 }
 
 export function toFsError(err: unknown, path?: string): FsError {

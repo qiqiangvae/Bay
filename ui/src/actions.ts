@@ -28,6 +28,7 @@ export type ActionId =
   | 'pinPath'
   | 'pinPage'
   | 'unpinPage'
+  | 'renamePin'
   | 'openTab'
   | 'closeTab'
   | 'single'
@@ -140,6 +141,7 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   pinPath: { label: () => '固定到侧边栏', enabled: (c) => onDir(c) && oneSelected(c) && c.leadIsDir },
   pinPage: { label: () => '固定到侧边栏', enabled: (c) => !c.page.pinned },
   unpinPage: { label: () => '取消固定', enabled: (c) => c.page.pinned },
+  renamePin: { label: () => '重命名', enabled: (c) => c.page.pinned && c.page.kind === 'dir' },
   openTab: { label: (c) => (c.open ? '切换到这个标签' : '在新面板区打开'), enabled: always },
   closeTab: { label: () => '关闭标签', hint: '⌘W', enabled: (c) => c.open },
   single: { label: () => '单栏', enabled: (c) => c.panes > 1 },

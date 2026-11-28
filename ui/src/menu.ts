@@ -210,11 +210,11 @@ export function paneMenu(c: MenuContext): MenuNode[] {
   );
 }
 
-/** 侧栏标签：打开/切换 → 身份 → 定位。两种身份都给 Finder 与终端入口。 */
+/** 侧栏标签：打开/切换 → 身份（含固定标签重命名）→ 定位。两种身份都给 Finder 与终端入口。 */
 export function tabMenu(c: MenuContext): MenuNode[] {
   return groups(
     [item('openTab', c)],
-    [item('pinPage', c), item('unpinPage', c), item('closeTab', c)],
+    [item('renamePin', c), item('pinPage', c), item('unpinPage', c), item('closeTab', c)],
     [item('reveal', c, { arg: c.page.path }), item('terminal', c, { arg: c.page.path })],
   );
 }

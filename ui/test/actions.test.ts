@@ -17,6 +17,7 @@ function page(mode: Page['mode'] = 'list', kind: Page['kind'] = 'dir'): Page {
     kind,
     path: kind === 'settings' ? '' : '/Users/ada/Desktop',
     pinned: false,
+    pinPath: '',
     hist: kind === 'settings' ? [] : ['/Users/ada/Desktop'],
     idx: 0,
     mode,
@@ -101,6 +102,9 @@ describe('动作可用性', () => {
     expect(enabled('pinPage', ctx())).toBe(true);
     expect(enabled('pinPage', ctx({ page: { ...page(), pinned: true } }))).toBe(false);
     expect(enabled('unpinPage', ctx({ page: { ...page(), pinned: true } }))).toBe(true);
+    expect(enabled('renamePin', ctx())).toBe(false);
+    expect(enabled('renamePin', ctx({ page: { ...page(), pinned: true, pinPath: '/Users/ada/Desktop' } }))).toBe(true);
+    expect(enabled('renamePin', ctx({ page: page('list', 'settings') }))).toBe(false);
   });
 
   it('只有一个面板时没有「单栏」', () => {

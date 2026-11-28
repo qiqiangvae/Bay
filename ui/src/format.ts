@@ -1,3 +1,5 @@
+import type { PinPathStyle } from './types';
+
 const DAY = 86400000;
 
 export function esc(value: unknown): string {
@@ -83,4 +85,22 @@ export function isWithin(child: string, ancestor: string): boolean {
   const a = pathKey(ancestor);
   if (a === '/') return c !== '/';
   return c.startsWith(`${a}/`);
+}
+
+/** 侧栏第二块的缩写阈值：相对路径超过这么多字符才动手。 */
+export const SHORT_PATH_LIMIT = 22;
+
+/**
+ * 固定标签第二块（当前路径）的缩写：先换成 `~` 相对路径，超过阈值才缩。
+ * fold 保留开头与末两段、中间塌成 …；initial 把中间每段压成首字符；ellipsis 原样交给 CSS 裁。
+ */
+export function abbrevPath(path: string, home: string, style: PinPathStyle): string {
+  const rel = pretty(path, home);
+  if (style === 'ellipsis' || rel.length <= SHORT_PATH_LIMIT) return rel;
+  const segments = rel.split('/');
+  if (segments.length <= 3) return rel;
+  const head = segments[0];
+  const tail = segments.slice(-2);
+  const middle = style === 'initial' ? segments.slice(1, -2).map((segment) => segment.slice(0, 1)) : ['…'];
+  return [head, ...middle, ...tail].join('/');
 }

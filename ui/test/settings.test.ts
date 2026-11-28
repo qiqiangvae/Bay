@@ -7,7 +7,12 @@ vi.stubGlobal('window', {
   setTimeout: () => 0,
   clearTimeout: () => {},
 });
-vi.stubGlobal('document', { documentElement: { dataset }, querySelector: () => null, querySelectorAll: () => [] });
+vi.stubGlobal('document', {
+  documentElement: { dataset },
+  querySelector: () => null,
+  querySelectorAll: () => [],
+  getElementById: () => null,
+});
 
 let settings: typeof import('../src/settings');
 let state: typeof import('../src/state');
@@ -29,7 +34,7 @@ describe('settings page', () => {
     for (const title of ['外观', '浏览', '文件操作', '数据与关于', '帮助']) {
       expect(html).toContain(`<h3>${title}</h3>`);
     }
-    for (const key of ['theme', 'defaultMode', 'defaultSort', 'conflict']) {
+    for (const key of ['theme', 'defaultMode', 'defaultSort', 'pinPathStyle', 'conflict']) {
       expect(html).toContain(`data-set="${key}"`);
     }
     // 应用图标：四个样式都在，默认「窗里是海」选中
@@ -72,5 +77,12 @@ describe('settings page', () => {
 
   it('ignores unknown setting keys', () => {
     expect(settings.applySetting('nope', '1')).toBe(false);
+  });
+
+  it('reads and applies the fixed-label path abbreviation style', () => {
+    expect(settings.applySetting('pinPathStyle', 'initial')).toBe(false);
+    expect(state.store.pinPathStyle).toBe('initial');
+    expect(settings.applySetting('pinPathStyle', 'nope')).toBe(false);
+    expect(state.store.pinPathStyle).toBe('initial');
   });
 });

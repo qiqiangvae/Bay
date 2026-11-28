@@ -38,6 +38,7 @@ import {
   pageForRequest,
   pruneViews,
   reloadMatching,
+  resetPageView,
   restoreState,
   scheduleReload,
   scheduleSave,
@@ -553,6 +554,8 @@ function openSettings(): void {
 function closeTab(pageId: string): void {
   const result = closePageAction(w(), pageId, store.home);
   if (!result) return;
+  // 固定标签在关闭时已复位到固定路径；目录缓存、选择与过滤也一起清，重新打开按固定路径重列。
+  if (result.removedPage.pinned) resetPageView(pageId);
   pruneViews();
   renderAll();
   const message = closeMessage(result);
@@ -565,7 +568,9 @@ function closeMessage(result: CloseResult): string {
 }
 
 function toSinglePaneAction(): void {
+  const pinnedBefore = displayedIds(w()).filter((id) => pageOf(id)?.pinned);
   if (!toSinglePanel(w())) return;
+  for (const id of pinnedBefore) if (!isOpen(w(), id)) resetPageView(id);
   pruneViews();
   renderAll();
 }
@@ -590,6 +595,47 @@ function pinPath(path: string): void {
   pinPathAction(w(), path, pageDefaults());
   renderSidebar();
   scheduleSave();
+}
+
+/** 右键固定标签 →「重命名」：就地输入；清空回默认名（固定路径末段），不改固定路径。 */
+function startPinRename(pageId: string): void {
+  const page = pageOf(pageId);
+  if (!page || !page.pinned || page.kind !== 'dir') return;
+  const row = document.querySelector<HTMLElement>(`.page-item[data-page="${CSS.escape(pageId)}"]`);
+  const nm = row?.querySelector<HTMLElement>('.nm');
+  if (!nm) return;
+  const input = document.createElement('input');
+  input.className = 'ren';
+  input.value = page.pinName ?? baseName(page.pinPath);
+  input.spellcheck = false;
+  nm.innerHTML = '';
+  nm.appendChild(input);
+  input.focus();
+  input.select();
+  let done = false;
+  const finish = (save: boolean) => {
+    if (done) return;
+    done = true;
+    if (save) {
+      const value = input.value.trim();
+      page.pinName = value && value !== baseName(page.pinPath) ? value : undefined;
+      scheduleSave();
+    }
+    renderSidebar();
+  };
+  input.addEventListener('keydown', (event) => {
+    event.stopPropagation();
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      finish(true);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      finish(false);
+    }
+  });
+  // 侧栏行的 click 会切标签；点输入框时别让它冒到 document 上把输入框重绘掉。
+  input.addEventListener('click', (event) => event.stopPropagation());
+  input.addEventListener('blur', () => finish(true));
 }
 
 function revealPath(path: string): void {
@@ -1141,6 +1187,9 @@ function runMenu(run: MenuRun, arg: string | undefined, pageId: string): void {
       return;
     case 'unpinPage':
       unpinTab(pageId);
+      return;
+    case 'renamePin':
+      startPinRename(pageId);
       return;
     case 'openTab':
       openTab(pageId);

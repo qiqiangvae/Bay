@@ -77,38 +77,41 @@ export function remap(node: LayoutNode, map: Record<string, string>): LayoutNode
 }
 
 /**
+ * 校验一棵从 state.json 读回的面板树：页面必须合法、且在整个工作区里只出现一次（`seen` 跨面板区共用）；
+ * 单面板的切分折叠掉，比例按叶子数重算；整棵无效时返回 null。
+ */
+export function cleanLayoutNode(value: unknown, valid: Set<string>, seen: Set<string>): LayoutNode | null {
+  if (!value || typeof value !== 'object') return null;
+  const node = value as Record<string, unknown>;
+  if (node.type === 'pane') {
+    const page = node.page;
+    if (typeof page !== 'string' || !valid.has(page) || seen.has(page)) return null;
+    seen.add(page);
+    return { type: 'pane', page };
+  }
+  if (node.type === 'split') {
+    const a = cleanLayoutNode(node.a, valid, seen);
+    const b = cleanLayoutNode(node.b, valid, seen);
+    if (!a && !b) return null;
+    if (!a) return b;
+    if (!b) return a;
+    const dir = node.dir === 'col' ? 'col' : 'row';
+    const ratio = typeof node.ratio === 'number' ? clampRatio(node.ratio) : 0.5;
+    return { type: 'split', dir, ratio, a, b };
+  }
+  return null;
+}
+
+/**
  * 校验从 state.json 读回的面板区列表：每个面板区里的页面必须合法、且在整个工作区里只出现一次；
  * 单面板的切分折叠掉，空面板区丢弃，比例按叶子数重算。结果为空时退回只有 `fallback` 的单面板区。
  */
 export function normalizeGroups(raw: unknown, valid: Set<string>, fallback: string): LayoutNode[] {
   const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
   const seen = new Set<string>();
-
-  const clean = (value: unknown): LayoutNode | null => {
-    if (!value || typeof value !== 'object') return null;
-    const node = value as Record<string, unknown>;
-    if (node.type === 'pane') {
-      const page = node.page;
-      if (typeof page !== 'string' || !valid.has(page) || seen.has(page)) return null;
-      seen.add(page);
-      return { type: 'pane', page };
-    }
-    if (node.type === 'split') {
-      const a = clean(node.a);
-      const b = clean(node.b);
-      if (!a && !b) return null;
-      if (!a) return b;
-      if (!b) return a;
-      const dir = node.dir === 'col' ? 'col' : 'row';
-      const ratio = typeof node.ratio === 'number' ? clampRatio(node.ratio) : 0.5;
-      return { type: 'split', dir, ratio, a, b };
-    }
-    return null;
-  };
-
   const groups: LayoutNode[] = [];
   for (const item of list) {
-    const group = clean(item);
+    const group = cleanLayoutNode(item, valid, seen);
     // 拖拽过的比例要活过重启：结构没变就照存下来的用，只在结构变化时由 balance 重新均分。
     if (group) groups.push(group);
   }
