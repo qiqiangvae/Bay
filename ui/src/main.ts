@@ -1,6 +1,7 @@
 import './ctp.css';
 import './style.css';
 import { ACTIONS, MORE_ACTIONS, menuLabel, type ActionCtx, type ActionId } from './actions';
+import { activeApp, externalApps, loadExternalApps } from './apps';
 import { askConflict, helpVisible, resetConfirmVisible, showHelp, showResetConfirm, toast, wireToast } from './dialogs';
 import { dropLabel, outsideWindow, resolveDrop, resolveOsDrop, type DropHit, type DropPlan } from './drag';
 import { baseName, expand, isWithin, joinPath, parentOf, pretty, samePath } from './format';
@@ -8,6 +9,7 @@ import { wireFontPicker } from './fontpick';
 import { events, ipc, type FileDrop, type FsChanged } from './ipc';
 import { HEAD_H, rowKey, visibleEntries } from './list';
 import {
+  appearanceMenu as appearanceMenuNodes,
   paneMenu as paneMenuNodes,
   rowMenu as rowMenuNodes,
   sortItems,
@@ -61,6 +63,7 @@ import {
   exitSearch,
   forgetRequest,
   hooks,
+  isDark,
   loadPage,
   NAME_COL_MIN,
   pageDefaults,
@@ -87,6 +90,8 @@ import { buildUndo, pushUndo, type UndoEntry } from './undo';
 import type {
   ColWidths,
   Entry,
+  ExternalApp,
+  ExternalAppKind,
   OpConflict,
   OpDone,
   OpProgress,
@@ -140,6 +145,11 @@ function pageOf(pageId: string): Page | undefined {
 
 function currentPage(): Page | undefined {
   return focusedPage(w());
+}
+
+/** 设置里选的外部应用；选中的应用被卸载了就回退到第一个可用项。 */
+function chosenApp(kind: ExternalAppKind): ExternalApp | null {
+  return activeApp(kind, kind === 'terminal' ? store.terminalApp : store.editorApp);
 }
 
 let running: RunningOp | null = null;
@@ -1218,6 +1228,9 @@ function ctxFor(page: Page): ActionCtx {
     panes: paneCount(w()),
     open: isOpen(w(), page.id),
     leadIsDir: page.kind === 'dir',
+    terminal: chosenApp('terminal')?.name ?? '',
+    editor: chosenApp('editor')?.name ?? '',
+    dark: isDark(),
   };
 }
 
@@ -1274,6 +1287,8 @@ const DIR_ONLY_ACTIONS: ActionId[] = [
   'pinPath',
   'reveal',
   'terminal',
+  'openTerminal',
+  'openEditor',
   'viewChoice',
   'sortChoice',
   'filter',
@@ -1333,6 +1348,16 @@ function runAction(id: ActionId, pageId: string = w().focused, anchor?: HTMLElem
     case 'sort':
       openSortMenu(anchor ?? document.querySelector<HTMLElement>('#wtoolbar [data-wact="sort"]'));
       return;
+    case 'openTerminal':
+    case 'openEditor': {
+      const target = pageOf(pageId);
+      if (target) openInApp(id === 'openTerminal' ? 'terminal' : 'editor', target.path);
+      return;
+    }
+    case 'toggleDark': {
+      toggleTheme();
+      return;
+    }
     case 'filter':
       focusFilter(pageId);
       return;
@@ -1352,7 +1377,7 @@ function runAction(id: ActionId, pageId: string = w().focused, anchor?: HTMLElem
     }
     case 'terminal': {
       const target = pageOf(pageId);
-      if (target) openTerminal(target.path);
+      if (target) openInApp('terminal', target.path);
       return;
     }
     default:
@@ -1371,6 +1396,9 @@ function menuContext(page: Page, over: Partial<MenuContext> = {}): MenuContext {
     panes: paneCount(w()),
     showHidden: store.showHidden,
     inspector: inspectorOpen(),
+    terminal: chosenApp('terminal')?.name ?? '',
+    editor: chosenApp('editor')?.name ?? '',
+    dark: isDark(),
     targets: transferTargets(page),
     ...over,
   };
@@ -1455,10 +1483,64 @@ function moreMenu(anchor: HTMLElement): void {
   showMenu(rect.right - 210, rect.bottom + 4, MORE_ACTIONS.map((id) => actionItem(id, c)));
 }
 
-/** 打开终端：目录用系统 Terminal 打开（`open -a Terminal`）。 */
-function openTerminal(path: string): void {
+/** 工具栏外观控件的下拉：主题与明暗各一个子菜单，和设置页改的是同一份状态。 */
+function openAppearanceMenu(anchor: HTMLElement): void {
+  const rect = anchor.getBoundingClientRect();
+  showMenu(
+    rect.right - 170,
+    rect.bottom + 4,
+    toEntries(appearanceMenuNodes(store.skin, store.theme), w().focused),
+    '主题与明暗',
+  );
+}
+
+/** 选默认终端 / 编辑器：列出探测到的应用并勾选当前，末尾「选择其他应用…」走系统面板。 */
+function appMenuAt(kind: ExternalAppKind, anchor: HTMLElement): void {
+  const apps = externalApps(kind);
+  const chosen = chosenApp(kind)?.id ?? '';
+  const entries: MenuEntry[] = [
+    ...apps.map((app) => ({ label: app.name, check: app.id === chosen, act: () => void pickApp(kind, app) })),
+    ...(apps.length ? [{ sep: true } as MenuEntry] : []),
+    { label: '选择其他应用…', act: () => void chooseApp(kind) },
+  ];
+  const rect = anchor.getBoundingClientRect();
+  showMenu(rect.right - 220, rect.bottom + 4, entries, kind === 'terminal' ? '默认终端' : '默认编辑器');
+}
+
+/** 记住选择：只存 bundle id，再拉一次清单把显示名（自定义应用的名字也从这里来）。 */
+async function pickApp(kind: ExternalAppKind, app: ExternalApp): Promise<void> {
+  if (kind === 'terminal') store.terminalApp = app.id;
+  else store.editorApp = app.id;
+  scheduleSave();
+  await loadExternalApps(store.terminalApp, store.editorApp);
+  renderAll();
+}
+
+/** 自定义应用：系统面板挑一个 .app；取消时什么都不做。 */
+async function chooseApp(kind: ExternalAppKind): Promise<void> {
+  try {
+    const app = await ipc.chooseApp();
+    if (app) await pickApp(kind, app);
+  } catch (error) {
+    toast(toFsError(error).message);
+  }
+}
+
+/** 打开终端或编辑器：用设置里选中的应用打开目录；失败时把后端给的 stderr 当提示。 */
+function openInApp(kind: ExternalAppKind, path: string): void {
   if (!path) return;
-  void ipc.openTerminal(path).catch((error) => toast(toFsError(error).message));
+  const app = chosenApp(kind);
+  if (!app) {
+    toast(kind === 'editor' ? '没有检测到编辑器，去设置里选一个' : '没有检测到终端，去设置里选一个');
+    return;
+  }
+  void ipc.openWithApp(app.id, path).catch((error) => toast(toFsError(error).message));
+}
+
+/** 外观主键：直接切明暗；从「跟随系统」切到与当前观感相反的那一档。 */
+function toggleTheme(): void {
+  if (applySetting('theme', isDark() ? 'light' : 'dark')) renderAll();
+  else renderStatusBar();
 }
 
 /** 菜单动作的执行口：场景表只给 id 与参数，状态与 IPC 都留在这里。 */
@@ -1538,7 +1620,7 @@ function runMenu(run: MenuRun, arg: string | undefined, pageId: string): void {
       revealPath(arg ?? pagePath);
       return;
     case 'terminal':
-      openTerminal(arg ?? pagePath);
+      openInApp('terminal', arg ?? pagePath);
       return;
     case 'help':
       showHelp(true);
@@ -1554,6 +1636,18 @@ function runMenu(run: MenuRun, arg: string | undefined, pageId: string): void {
       return;
     case 'setView':
       setViewMode(pageId, arg === 'icons' ? 'icons' : 'list');
+      return;
+    case 'setSkin':
+      if (arg) {
+        if (applySetting('skin', arg)) renderAll();
+        else renderStatusBar();
+      }
+      return;
+    case 'setThemeMode':
+      if (arg) {
+        if (applySetting('theme', arg)) renderAll();
+        else renderStatusBar();
+      }
       return;
     case 'setSortKey':
       setSortKey(pageId, (arg as SortKey | undefined) ?? 'name');
@@ -2088,6 +2182,12 @@ function wireUiEvents(): void {
       return;
     }
 
+    const appRow = target.closest<HTMLElement>('[data-appmenu]');
+    if (appRow) {
+      appMenuAt(appRow.dataset.appmenu === 'editor' ? 'editor' : 'terminal', appRow);
+      return;
+    }
+
     const settingBtn = target.closest<HTMLElement>('.setbody [data-set]');
     if (settingBtn) {
       if (applySetting(settingBtn.dataset.set ?? '', settingBtn.dataset.value ?? '')) renderAll();
@@ -2162,6 +2262,7 @@ function wireUiEvents(): void {
       const targetId = toolbarButton.dataset.wtarget;
       if (action === 'more') moreMenu(toolbarButton);
       else if (action === 'transfer') transferMenuAt(toolbarButton);
+      else if (action === 'appearanceMenu') openAppearanceMenu(toolbarButton);
       // 主键复制到 tooltip 写明的那个默认目标，而不是再算一次 prevFocus。
       else if (action === 'copyTo' && targetId) transferTo(false, targetId);
       else if (action in ACTIONS) runAction(action as ActionId, w().focused, toolbarButton);
@@ -2535,6 +2636,8 @@ async function boot(): Promise<void> {
   applyFileIcons();
   const info = await ipc.appInfo().catch(() => null);
   if (info) setAppInfo(info);
+  // 终端/编辑器的候选清单：工具栏 tooltip 与设置页的「外部应用」都读这份。
+  await loadExternalApps(store.terminalApp, store.editorApp);
 
   hooks.listingChanged = onListingChanged;
   hooks.fileIconsChanged = () => renderPanes();

@@ -168,7 +168,7 @@ body {
 
 /* ========== 主区域 ========== */
 .main { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--bg); container-type: inline-size; }
-/* 窗口工具栏：文件 → 搬运 → 分栏 → 显示四组，作用对象是焦点面板及其选中项 */
+/* 窗口工具栏：文件 → 搬运 → 分栏 → 打开 → 显示五组，作用对象是焦点面板及其选中项；栏尾是外观、简介与 ⋯ */
 .wtoolbar { flex: none; height: 40px; display: flex; align-items: center; gap: 3px; padding: 0 12px; border-bottom: 0.5px solid var(--line); background: var(--bg); }
 .wtoolbar .wgap { flex: 1; }
 .wtoolbar .wsep { width: 1px; height: 18px; flex: none; margin: 0 7px; background: var(--line); }
@@ -184,6 +184,16 @@ body {
 .wtsplit { display: flex; align-items: center; gap: 1px; flex: none; }
 .tb-ctx { display: flex; align-items: center; gap: 6px; padding: 0 2px; font-size: 12px; color: var(--dim); }
 .tb-ctx .g { width: 14px; height: 14px; }
+/* 内容区窄时收紧密度，不藏控件：28px 按钮 + 2px 间距，860 最小窗宽下工具栏仍然全露。 */
+@container (max-width: 700px) {
+  .wtoolbar { gap: 2px; padding: 0 6px; }
+  .wtoolbar .wsep { margin: 0 3px; }
+  .wtoolbar .wt { width: 28px; height: 26px; }
+  .wtoolbar .wt .g { width: 16px; height: 16px; }
+  .wtoolbar .wt.caret { padding: 0 3px; }
+  .wtoolbar .seg.inbar { padding: 1px; }
+  .wtoolbar .seg.inbar button { width: 24px; height: 20px; }
+}
 /* 面板 = 圆角卡片，格间留缝；焦点那张用强调色边框，其余整体降一档亮度 */
 .panes { flex: 1; min-height: 0; display: flex; gap: 6px; padding: 6px; background: var(--bg); }
 .pane { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; container-type: inline-size; background: var(--list); border: 0.5px solid var(--line); border-radius: 8px; overflow: hidden; }

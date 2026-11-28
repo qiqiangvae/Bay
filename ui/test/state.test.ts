@@ -182,6 +182,28 @@ describe('state.json', () => {
     expect(state.store.glass).toBe('regular');
   });
 
+  it('stores the chosen terminal and editor as bundle ids', () => {
+    const base = {
+      version: 1,
+      workspaces: [{ id: 'ws_apps', name: '应用', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ type: 'pane', page: 'p1' }], pages: [pages[0]] }],
+    };
+    expect(state.restoreState(base)).toBe(true);
+    // 没选过：空串表示自动取第一个可用项。
+    expect(state.store.terminalApp).toBe('');
+    expect(state.store.editorApp).toBe('');
+
+    expect(state.restoreState({ ...base, terminalApp: 'com.googlecode.iterm2', editorApp: 'dev.zed.Zed' })).toBe(true);
+    expect(state.store.terminalApp).toBe('com.googlecode.iterm2');
+    expect(state.store.editorApp).toBe('dev.zed.Zed');
+    const saved = state.serializeState() as Record<string, unknown>;
+    expect(saved.terminalApp).toBe('com.googlecode.iterm2');
+    expect(saved.editorApp).toBe('dev.zed.Zed');
+
+    // 坏值回空串，交给回退逻辑，不把整份状态判为损坏。
+    expect(state.restoreState({ ...base, terminalApp: 42 })).toBe(true);
+    expect(state.store.terminalApp).toBe('');
+  });
+
   it('falls back to the default sidebar width when the field is missing', () => {
     const base = {
       version: 1,

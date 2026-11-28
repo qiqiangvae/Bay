@@ -17,6 +17,9 @@ export type ActionId =
   | 'moveTo'
   | 'splitRow'
   | 'splitCol'
+  | 'openTerminal'
+  | 'openEditor'
+  | 'toggleDark'
   | 'sort'
   | 'filter'
   | 'hidden'
@@ -55,6 +58,11 @@ export type ActionCtx = {
   showHidden: boolean;
   /** 简介抽屉是否开着（工具栏按钮的按下态与文案都看它）。 */
   inspector: boolean;
+  /** 当前默认终端 / 编辑器的显示名；空串表示没探测到（编辑器可能一个都没装）。 */
+  terminal: string;
+  editor: string;
+  /** 当前观感是不是暗色：外观按钮的图标与文案看它。 */
+  dark: boolean;
   /* 面板与标签 */
   panes: number;
   /** 该页面是否在某个面板区里（标签菜单的「关闭标签」与固定项）。 */
@@ -84,6 +92,7 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     label: () => '复制路径',
     menuLabel: (c) => plural(c.sel, '复制路径', `复制 ${c.sel} 条路径`),
     hint: '⌘⇧C',
+    icon: () => I.copy,
     enabled: onDir,
   },
   newFolder: { label: () => '新建文件夹', hint: '⌘⇧N', icon: () => I.folderPlus, enabled: onDir },
@@ -116,6 +125,24 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   },
   splitRow: { label: () => '右侧分栏', hint: '⌘D', icon: () => I.splitR, enabled: onDir },
   splitCol: { label: () => '下方分栏', hint: '⌘⇧D', icon: () => I.splitD, enabled: onDir },
+  // 打开组：作用对象是焦点面板的当前目录，与选中项无关，所以不要求有选中。
+  openTerminal: {
+    label: (c) => (c.terminal ? `在「${c.terminal}」中打开` : '在终端中打开'),
+    menuLabel: (c) => (c.terminal ? `在「${c.terminal}」中打开` : '在终端中打开'),
+    icon: () => I.terminal,
+    enabled: (c) => onDir(c) && !!c.terminal,
+  },
+  openEditor: {
+    label: (c) => (c.editor ? `在「${c.editor}」中打开` : '在编辑器中打开：没有检测到编辑器，去设置里选一个'),
+    menuLabel: (c) => (c.editor ? `在「${c.editor}」中打开` : '在编辑器中打开'),
+    icon: () => I.editor,
+    enabled: (c) => onDir(c) && !!c.editor,
+  },
+  toggleDark: {
+    label: (c) => (c.dark ? '切换到亮色' : '切换到暗色'),
+    icon: (c) => (c.dark ? I.moon : I.sun),
+    enabled: always,
+  },
   sort: { label: () => '排序', icon: () => I.sort, enabled: onDir },
   filter: { label: () => '过滤', hint: '/', enabled: onDir },
   inspector: {
@@ -179,26 +206,31 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   single: { label: () => '单栏', enabled: (c) => c.panes > 1 },
   newGroup: { label: () => '新建面板区', enabled: onDir },
   reveal: { label: () => '在 Finder 中显示', enabled: (c) => onDir(c) },
-  terminal: { label: () => '在终端中打开', enabled: (c) => onDir(c) && c.leadIsDir },
+  // 右键菜单里的终端入口：和工具栏的打开组用同一个默认终端。
+  terminal: {
+    label: (c) => (c.terminal ? `在「${c.terminal}」中打开` : '在终端中打开'),
+    enabled: (c) => onDir(c) && c.leadIsDir,
+  },
   help: { label: () => '快捷键与说明', enabled: always },
   viewChoice: { label: () => '显示方式', enabled: onDir },
   sortChoice: { label: () => '排序方式', enabled: onDir },
 };
 
 /**
- * 工具栏四组，组间画竖线：文件 → 搬运 → 分栏 → 显示。
- * 搬运组渲染成一个带目标菜单的控件（主键复制、下拉列目标），显示组渲染成分段控件 + 排序菜单 + 开关；
- * 这两个组不是「一个动作一个按钮」，所以 toolbarHTML 单独拼，不直接 map 这张表。
+ * 工具栏五组，组间画竖线：文件 → 搬运 → 分栏 → 打开 → 显示。
+ * 搬运组渲染成一个带目标菜单的控件（主键复制、下拉列目标），显示组渲染成分段控件 + 排序菜单 + 开关，
+ * 打开组与栏尾的外观各自拼；这几个组不是「一个动作一个按钮」，所以 toolbarHTML 单独拼，不直接 map 这张表。
  */
 export const TOOLBAR_GROUPS: ActionId[][] = [
-  ['newFolder', 'rename', 'trash'],
+  ['newFolder', 'rename', 'trash', 'copyPath'],
   ['copyTo', 'moveTo'],
   ['splitRow', 'splitCol'],
+  ['openTerminal', 'openEditor'],
   ['sort', 'hidden'],
 ];
 
 /** 只放工具栏上不出现的动作；⋯ 菜单里带文案，不和图标按钮重复。 */
-export const MORE_ACTIONS: ActionId[] = ['copyPath', 'filter'];
+export const MORE_ACTIONS: ActionId[] = ['filter'];
 
 export function actionLabel(id: ActionId, c: ActionCtx): string {
   return ACTIONS[id].label(c);
@@ -236,9 +268,16 @@ export function toolbarHTML(c: ToolbarCtx): string {
   const insp = `<button class="wt" data-wact="inspector" aria-label="${esc(inspTitle)}" title="${esc(inspTitle)}" aria-pressed="${c.inspector}"${ACTIONS.inspector.enabled(c) ? '' : ' disabled'}>${I.info}</button>`;
   const hidden = `<button class="wt" data-wact="hidden" aria-label="${esc(actionTitle('hidden', c))}" title="${esc(actionTitle('hidden', c))}" aria-pressed="${c.showHidden}">${ACTIONS.hidden.icon?.(c) ?? ''}</button>`;
 
-  // 设置页没有文件与视图：不铺一排灰按钮，只留窗口级的隐藏文件与 ⋯。
+  // 外观：主键切明暗（图标显示当前档），下拉选主题与明暗。窗口级动作，设置页也保留。
+  const darkTitle = actionTitle('toggleDark', c);
+  const appearance = `<span class="wtsplit">
+    <button class="wt" data-wact="toggleDark" aria-label="${esc(darkTitle)}" title="${esc(darkTitle)}">${ACTIONS.toggleDark.icon?.(c) ?? ''}</button>
+    <button class="wt caret" data-wact="appearanceMenu" aria-label="主题与明暗" title="主题与明暗" aria-haspopup="menu">${I.chevD}</button>
+  </span>`;
+
+  // 设置页没有文件与视图：不铺一排灰按钮，只留窗口级的隐藏文件、外观与 ⋯。
   if (c.page.kind === 'settings') {
-    return `<span class="tb-ctx">${I.gear}设置页</span><span class="wgap"></span>${hidden}${insp}${more}`;
+    return `<span class="tb-ctx">${I.gear}设置页</span><span class="wgap"></span>${hidden}${appearance}${insp}${more}`;
   }
 
   const button = (id: ActionId) => {
@@ -269,14 +308,17 @@ export function toolbarHTML(c: ToolbarCtx): string {
   const sort = `<button class="wt caret" data-wact="sort" aria-label="${esc(sortTitle)}" title="${esc(sortTitle)}" aria-haspopup="menu">${ACTIONS.sort.icon?.(c) ?? ''}${I.chevD}</button>`;
 
   return [
-    button('newFolder'), button('rename'), button('trash'),
+    button('newFolder'), button('rename'), button('trash'), button('copyPath'),
     '<span class="wsep"></span>',
     transfer,
     '<span class="wsep"></span>',
     button('splitRow'), button('splitCol'),
     '<span class="wsep"></span>',
+    button('openTerminal'), button('openEditor'),
+    '<span class="wsep"></span>',
     view, sort, hidden,
     '<span class="wgap"></span>',
+    appearance,
     insp,
     more,
   ].join('');

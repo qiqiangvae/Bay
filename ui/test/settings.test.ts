@@ -7,7 +7,20 @@ vi.stubGlobal('window', {
   setTimeout: () => 0,
   clearTimeout: () => {},
   // 主题会换窗口材质（@tauri-apps/api 的 setEffects），给它一个最小的宿主
-  __TAURI_INTERNALS__: { metadata: { currentWindow: { label: 'main' } }, invoke: async () => undefined },
+  __TAURI_INTERNALS__: {
+    metadata: { currentWindow: { label: 'main' } },
+    invoke: async (cmd: string, args?: { editor?: string }) =>
+      cmd === 'external_apps'
+        ? {
+            terminals: [
+              { id: 'com.apple.Terminal', name: 'Terminal' },
+              { id: 'com.googlecode.iterm2', name: 'iTerm2' },
+            ],
+            // 模拟后端：只有还装着的「选过的应用」才在清单里。
+            editors: args?.editor === 'dev.zed.Zed' ? [{ id: 'dev.zed.Zed', name: 'Zed' }] : [],
+          }
+        : undefined,
+  },
 });
 vi.stubGlobal('document', {
   // applySizes 会把宽度、行高、字号写到 :root 的 CSS 变量上。
@@ -34,7 +47,7 @@ describe('settings page', () => {
     settings.setAppInfo({ version: '0.1.1', statePath: '/Users/test/Library/Application Support/Bay/state.json' });
     const html = settings.settingsPaneHTML('p_settings');
 
-    for (const title of ['外观', '文件列表', '浏览', '文件操作', '数据与关于', '帮助']) {
+    for (const title of ['外观', '文件列表', '浏览', '外部应用', '文件操作', '数据与关于', '帮助']) {
       expect(html).toContain(`<h3>${title}</h3>`);
     }
     for (const key of ['skin', 'theme', 'defaultMode', 'defaultSort', 'pinPathStyle', 'conflict']) {
@@ -166,6 +179,27 @@ describe('settings page', () => {
 
   it('ignores unknown setting keys', () => {
     expect(settings.applySetting('nope', '1')).toBe(false);
+  });
+
+  it('外部应用分组写着当前终端与编辑器，没检测到时给提示', async () => {
+    const apps = await import('../src/apps');
+    state.store.terminalApp = 'com.googlecode.iterm2';
+    state.store.editorApp = 'dev.zed.Zed';
+    await apps.loadExternalApps(state.store.terminalApp, state.store.editorApp);
+
+    const html = settings.settingsPaneHTML('p_settings');
+    expect(html).toContain('<h3>外部应用</h3>');
+    expect(html).toContain('data-appmenu="terminal"');
+    expect(html).toContain('data-appmenu="editor"');
+    // 行右侧的文案就是工具栏按钮会用的那个名字。
+    expect(html).toContain('iTerm2');
+    expect(html).toContain('Zed');
+
+    // 选中的编辑器被卸载：清单里只有终端，编辑器行退回提示而不是空着。
+    state.store.editorApp = 'com.example.gone';
+    await apps.loadExternalApps(state.store.terminalApp, state.store.editorApp);
+    expect(settings.settingsPaneHTML('p_settings')).toContain('未检测到，点这里选一个');
+    state.store.editorApp = '';
   });
 
   it('reads and applies the fixed-label path abbreviation style', () => {

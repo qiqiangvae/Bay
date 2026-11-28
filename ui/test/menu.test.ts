@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  appearanceMenu,
   paneMenu,
   rowMenu,
   sortItems,
@@ -58,6 +59,9 @@ function ctx(over: Partial<MenuContext> = {}): MenuContext {
     panes: 1,
     showHidden: false,
   inspector: false,
+    terminal: '',
+    editor: '',
+    dark: false,
     targets: [],
     ...over,
   };
@@ -99,7 +103,9 @@ describe('行菜单', () => {
     expect(dirText).toContain('在新面板区中打开');
     expect(dirText).toContain('在右侧分栏中打开');
     expect(dirText).toContain('固定到侧边栏');
+    // 没探测到终端时退回通用文案；选过终端就写清是哪一个。
     expect(dirText).toContain('在终端中打开');
+    expect(labels(rowMenu(ctx({ lead: entry('src', 'dir'), terminal: 'iTerm2' })))).toContain('在「iTerm2」中打开');
   });
 
   it('多选时没有单目标动作，只剩批量动作', () => {
@@ -247,5 +253,17 @@ describe('文件剪贴板与粘贴', () => {
   it('设置面板没有粘贴', () => {
     const settings = ctx({ page: page({ kind: 'settings', path: '', hist: [] }), clip: 2 });
     expect(labels(paneMenu(settings))).not.toContain('粘贴 2 项');
+  });
+});
+
+describe('外观菜单', () => {
+  const marks = (nodes: MenuNode[]): string[] =>
+    nodes.map((node) => ('sep' in node ? '—' : `${node.label}${node.check ? '✓' : ''}`));
+
+  it('主题与明暗各一个子菜单，勾选当前档', () => {
+    const nodes = appearanceMenu('glass', 'dark');
+    expect(labels(nodes)).toEqual(['主题', '明暗']);
+    expect(marks(submenu(nodes, '主题'))).toEqual(['原生', '液态玻璃✓', 'Islands']);
+    expect(marks(submenu(nodes, '明暗'))).toEqual(['跟随系统', '亮色', '暗色✓']);
   });
 });

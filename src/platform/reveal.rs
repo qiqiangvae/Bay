@@ -31,23 +31,3 @@ pub fn reveal_in_finder(path: &str) -> Result<(), FsError> {
     workspace.selectFile_inFileViewerRootedAtPath(Some(&ns_path), &root);
     Ok(())
 }
-
-/// 用系统 Terminal 打开这个目录（`open -a Terminal`，交给系统解析应用与参数）。
-pub fn open_in_terminal(path: &str) -> Result<(), FsError> {
-    let output = std::process::Command::new("open")
-        .arg("-a")
-        .arg("Terminal")
-        .arg(path)
-        .output()
-        .map_err(|err| FsError::from_io(&err, Some(path)))?;
-    if output.status.success() {
-        Ok(())
-    } else {
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        Err(FsError::invalid(if stderr.is_empty() {
-            format!("Terminal 打不开这个目录：{path}")
-        } else {
-            stderr
-        }))
-    }
-}

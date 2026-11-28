@@ -27,13 +27,14 @@ import type {
   Workspace,
 } from './types';
 import { expand, pretty, samePath } from './format';
+import { SKINS, THEME_MODES } from './appearance';
 import { displayedIds, ensureInvariants, makeWorkspace, normalizeGroupList, PALETTE, pageById, reconcilePlaceTabs } from './workspace';
 import type { PlaceTab } from './workspace';
 
+export { SKIN_LABEL, SKINS, THEME_LABEL, THEME_MODES } from './appearance';
+
 export const SORT_KEYS: SortKey[] = ['name', 'mtime', 'size', 'kind'];
 export const CONFLICT_POLICIES: ConflictPolicy[] = ['ask', 'replace', 'skip'];
-export const THEME_MODES: ThemeMode[] = ['system', 'light', 'dark'];
-export const SKINS: Skin[] = ['native', 'glass', 'islands'];
 export const GLASS_TIERS: GlassTier[] = ['regular', 'clear'];
 export const APP_ICON_STYLES: AppIconStyle[] = ['bay', 'blinds', 'leaf', 'cove'];
 export const FILE_ICON_THEMES: FileIconTheme[] = ['bay', 'material', 'catppuccin'];
@@ -82,6 +83,9 @@ export type Store = {
   fileIcons: FileIconTheme;
   /** Catppuccin 的风味；auto 跟随亮暗，只在 fileIcons 是 catppuccin 时有意义。 */
   catFlavor: CatFlavor;
+  /** 默认外部应用：bundle id，空串表示自动取第一个可用项。 */
+  terminalApp: string;
+  editorApp: string;
   defaultMode: ViewMode;
   defaultSort: SortKey;
   /** 启动时是否收起侧栏；不受运行期 ⌘\ 影响。 */
@@ -122,6 +126,8 @@ export const store: Store = {
   icon: 'bay',
   fileIcons: 'bay',
   catFlavor: 'auto',
+  terminalApp: '',
+  editorApp: '',
   defaultMode: 'list',
   defaultSort: 'name',
   railStart: false,
@@ -297,6 +303,8 @@ export function serializeState() {
     icon: store.icon,
     fileIcons: store.fileIcons,
     catFlavor: store.catFlavor,
+    terminalApp: store.terminalApp,
+    editorApp: store.editorApp,
     defaultMode: store.defaultMode,
     defaultSort: store.defaultSort,
     railStart: store.railStart,
@@ -454,6 +462,9 @@ export function restoreState(raw: unknown): boolean {
   store.icon = pick(APP_ICON_STYLES, data.icon, 'bay');
   store.fileIcons = pick(FILE_ICON_THEMES, data.fileIcons, 'bay');
   store.catFlavor = pick(CAT_FLAVORS, data.catFlavor, 'auto');
+  // 外部应用只记 bundle id；探测不到（卸载、换机）时由前端回退到第一个可用项。
+  store.terminalApp = typeof data.terminalApp === 'string' ? data.terminalApp : '';
+  store.editorApp = typeof data.editorApp === 'string' ? data.editorApp : '';
   store.defaultMode = pick(VIEW_MODES, data.defaultMode, 'list');
   store.defaultSort = pick(SORT_KEYS, data.defaultSort, 'name');
   store.railStart = data.railStart === true;
