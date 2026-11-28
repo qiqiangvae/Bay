@@ -71,15 +71,26 @@ describe('settings page', () => {
       expect(html).toContain(`data-value="${skin}"`);
     }
     expect(html).not.toContain('data-set="glass"');
-    // 应用图标：四个样式都在，默认「窗里是海」选中
+    // 应用图标：四个形状都在，默认「窗外海」选中
     expect(html).toContain('data-set="icon"');
     for (const style of ['bay', 'blinds', 'leaf', 'cove']) {
       expect(html).toContain(`data-value="${style}"`);
     }
-    expect(html).toContain('data-value="bay" title="窗里是海" aria-pressed="true" class="on"');
-    // 当前样式放大摆出来，四种样式在托盘里挑
+    expect(html).toContain('data-value="bay" title="窗外海" aria-pressed="true" class="on"');
+    // 当前组合放大摆出来，形状在托盘里挑
     expect(html).toContain('class="iconnow"');
     expect(html).toContain('class="iconopts"');
+    // 图标配色：五档都在，默认石墨；配色行排在形状行上面（先配色后形状）
+    expect(html).toContain('data-set="iconPalette"');
+    for (const palette of ['graphite', 'paper', 'peach', 'mint', 'teal']) {
+      expect(html).toContain(`data-value="${palette}"`);
+    }
+    expect(html).toContain('data-value="graphite" title="石墨：原来那套" aria-pressed="true" class="on"');
+    expect(html.indexOf('data-set="iconPalette"')).toBeLessThan(html.indexOf('data-set="icon"'));
+    // 二十张缩略图都得有 src：少一张就是一个空格子（glob 没匹配上时会是 undefined）
+    expect(html).toContain('data-palettes="1"');
+    expect(html).not.toContain('src="undefined"');
+    expect(html).not.toContain('src=""');
     // 文件图标：三套都在，默认内置；Catppuccin 没选中时不出现风味那一行
     expect(html).toContain('data-set="fileIcons"');
     for (const theme of ['bay', 'material', 'catppuccin']) {

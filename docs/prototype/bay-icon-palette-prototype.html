@@ -87,7 +87,7 @@
 <body>
 
 <h1>Bay · 开间 —— 应用图标配色</h1>
-<p class="lead">现在的「应用图标」只选形状（窗里是海 / 百叶窗 / 月桂叶 / 括号湾）。这一版把配色加成第二根轴，并且<b>先选配色、再选形状</b>：配色五档 —— 四款亮色 + 现在的石墨。两个轴互不影响，4 × 5 = 20 种组合。顺手把「窗里是海」改名成「海平线」——图形本来就是一扇窗、一条海平线、一颗太阳。</p>
+<p class="lead">现在的「应用图标」只选形状（窗里是海 / 百叶窗 / 月桂叶 / 括号湾）。这一版把配色加成第二根轴，并且<b>先选配色、再选形状</b>：配色五档 —— 四款亮色 + 现在的石墨。两个轴互不影响，4 × 5 = 20 种组合。顺手把「窗里是海」改名成「窗外海」——图形本来就是一扇窗、一条海平线、一颗太阳。</p>
 
 <h2>一、设置页里长什么样（亮 / 暗）</h2>
 <p>两行都是新口径：上面「图标配色」是底色，下面「应用图标」是形状。点配色会换掉形状行里的四个缩略图和左边那个大图；点形状会换掉配色行里的五个缩略图。</p>
@@ -147,7 +147,7 @@
 <h2>二、20 种组合</h2>
 <div class="mat" id="mat">
   <div class="hd">配色</div>
-  <div class="hd">海平线<small>窗 + 海平线 + 太阳</small></div>
+  <div class="hd">窗外海<small>窗 + 海平线 + 太阳</small></div>
   <div class="hd">百叶窗<small>光</small></div>
   <div class="hd">月桂叶<small>Bay 的另一义</small></div>
   <div class="hd">括号湾<small>两岬夹一湾</small></div>
@@ -164,20 +164,20 @@
   <tr><th>层</th><th>怎么改</th></tr>
   <tr><td>state.json</td><td>新增 <code>iconPalette</code>（<code>graphite | paper | peach | mint | teal</code>，默认 <code>graphite</code>）。旧文件缺字段回落石墨，行为与现在完全一致。</td></tr>
   <tr><td>Rust</td><td><code>appicon.rs</code> 从四个常量改成一张 <code>(shape, palette, bytes)</code> 表，20 张 512px PNG 用 <code>include_bytes!</code> 打进去；<code>set_app_icon</code> 多收一个 palette。查不到的组合回石墨。</td></tr>
-  <tr><td>UI</td><td>多引 20 个预览 SVG；「图标配色」行放在「应用图标」行<b>上面</b>（先配色后形状），56px 大图仍挂在「应用图标」行上，显示的就是形状 × 配色的当前组合。形状 <code>bay</code> 的显示名从「窗里是海」改成「海平线」，<code>id</code> 不动，老 <code>state.json</code> 里写着的 <code>"icon": "bay"</code> 照旧有效。</td></tr>
-  <tr><td>夹具</td><td>20 张 512 PNG 由脚本从 4 个形状源图 × 5 组配色生成，别手改产物。</td></tr>
+  <tr><td>UI</td><td>多引 20 个预览 SVG；「图标配色」行放在「应用图标」行<b>上面</b>（先配色后形状），56px 大图仍挂在「应用图标」行上，显示的就是形状 × 配色的当前组合。形状 <code>bay</code> 的显示名从「窗里是海」改成「窗外海」，<code>id</code> 不动，老 <code>state.json</code> 里写着的 <code>"icon": "bay"</code> 照旧有效。</td></tr>
+  <tr><td>资产生成</td><td><code>ui/src/assets/appicons/*.svg</code> 是源头（20 张）；<code>node scripts/build-appicons.mjs</code> 用 magick 出一套 8 位 32 色的 512 PNG（每张 5KB 上下，二十张 152KB），产物在 <code>src/assets/appicons/</code>，别手改。</td></tr>
 </table>
 
 <h2>五、要定的事</h2>
 <ol>
   <li>五档的名字：石墨 / 纸白 / 蜜桃 / 薄荷 / 海玻璃（要不要更直白，比如「浅底·黄」）。</li>
-  <li>「海平线」这个名字是这一版临时定的；备选：窗外海、窗景。定了我改 <code>ICON_LABEL</code> 一行。</li>
+  <li>形状 <code>bay</code> 的显示名定为「窗外海」。</li>
   <li>配色要不要顺带把「强调色」的默认值换掉：现在强调色独立，选蜜桃仍然描海青的边。我倾向不联动，避免一改图标整窗换色。</li>
   <li>Finder / 启动台里显示的还是安装包自带的 <code>icon.icns</code>（默认石墨），这一层运行期改不了，五档只影响 Dock 和 ⌘-Tab。</li>
 </ol>
 
 <script>
-const SHAPES = [['bay', '海平线'], ['blinds', '百叶窗'], ['leaf', '月桂叶'], ['cove', '括号湾']];
+const SHAPES = [['bay', '窗外海'], ['blinds', '百叶窗'], ['leaf', '月桂叶'], ['cove', '括号湾']];
 const COLORS = [['graphite', '石墨'], ['paper', '纸白'], ['peach', '蜜桃'], ['mint', '薄荷'], ['teal', '海玻璃']];
 const src = (shape, color) => `logo/appicons/${shape}-${color}.svg`;
 const state = { shape: 'blinds', color: 'graphite' };

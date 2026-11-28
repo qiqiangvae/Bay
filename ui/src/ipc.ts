@@ -100,7 +100,7 @@ export const ipc = {
   backupState: () => invoke<void>('backup_state'),
   appInfo: () => invoke<AppInfo>('app_info'),
   resetState: () => invoke<void>('reset_state'),
-  setAppIcon: (style: string) => invoke<void>('set_app_icon', { style }),
+  setAppIcon: (shape: string, palette: string) => invoke<void>('set_app_icon', { shape, palette }),
   /** 简介抽屉的目录大小：结果走 `measure:progress` / `measure:end`，取消复用 `cancel`。 */
   measure: (paths: string[], requestId: string) =>
     invoke<void>('measure_sizes', { paths, requestId }),
