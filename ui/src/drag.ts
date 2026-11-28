@@ -48,3 +48,11 @@ export function dropLabel(plan: DropPlan | null, count: number, altKey: boolean)
   const copying = plan ? plan.action === 'copy' : altKey;
   return `${copying ? '复制' : '移动'} ${count} 项`;
 }
+
+/**
+ * 指针是否已经越出窗口内容区（落在边界上也算）。
+ * 这是页内拖动「交给系统」的信号：边界之外不再有本应用能接的落点。
+ */
+export function outsideWindow(x: number, y: number, width: number, height: number): boolean {
+  return x <= 0 || y <= 0 || x >= width || y >= height;
+}

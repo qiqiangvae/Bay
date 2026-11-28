@@ -52,6 +52,8 @@ export const ipc = {
   appInfo: () => invoke<AppInfo>('app_info'),
   resetState: () => invoke<void>('reset_state'),
   setAppIcon: (style: string) => invoke<void>('set_app_icon', { style }),
+  /** 越出窗口后把这一拖交给系统：`copy` 是 ⌥（会话开始后改不了）。 */
+  dragOut: (paths: string[], copy: boolean) => invoke<void>('drag_out', { paths, copy }),
   /** 焦点是否在文本输入框里：编辑菜单的加速键靠它决定走系统还是走文件。 */
   setEditingFocus: (editing: boolean) => invoke<void>('set_editing_focus', { editing }),
 };
@@ -93,6 +95,8 @@ export const events = {
     listen<OpConflict>('op:conflict', (e) => cb(e.payload)),
   opDone: (cb: (payload: OpDone) => void): Promise<UnlistenFn> =>
     listen<OpDone>('op:done', (e) => cb(e.payload)),
+  /** 系统拖放会话结束（放下或取消）：本应用只负责收摊与重列，不携带数据。 */
+  dragEnd: (cb: () => void): Promise<UnlistenFn> => listen('drag:end', () => cb()),
   /** 关窗 / ⌘Q 被进行中的文件操作拦下：只用来提示，不携带数据。 */
   closeBlocked: (cb: () => void): Promise<UnlistenFn> => listen('app:close-blocked', () => cb()),
   /** 编辑菜单的加速键落在文件侧：edit:copy / edit:cut / edit:paste / edit:undo。 */

@@ -2,7 +2,7 @@ import './ctp.css';
 import './style.css';
 import { ACTIONS, MORE_ACTIONS, menuLabel, type ActionCtx, type ActionId } from './actions';
 import { askConflict, helpVisible, resetConfirmVisible, showHelp, showResetConfirm, toast, wireToast } from './dialogs';
-import { dropLabel, resolveDrop, resolveOsDrop, type DropHit, type DropPlan } from './drag';
+import { dropLabel, outsideWindow, resolveDrop, resolveOsDrop, type DropHit, type DropPlan } from './drag';
 import { baseName, expand, isWithin, joinPath, parentOf, pretty, samePath } from './format';
 import { events, ipc, type FileDrop, type FsChanged } from './ipc';
 import { HEAD_H, ROW_H, rowKey, visibleEntries } from './list';
@@ -119,7 +119,7 @@ let running: RunningOp | null = null;
 let suppressHeadClick = false;
 
 function renderStatusBar(): void {
-  renderStatus(running);
+  renderStatus(running, handOff?.label ?? null);
   // 工具栏按钮的可用性跟着焦点面板与选中项走，选择/焦点变化都会落到这里。
   // 搬运目标与右键菜单同源：只算当前面板区里的目录面板；默认目标优先上次焦点。
   const page = currentPage();
@@ -1740,6 +1740,8 @@ let dragGhost: HTMLElement | null = null;
 let dropHover: HTMLElement | null = null;
 let suppressClick = false;
 let altHeld = false;
+/** 已经交给系统的那一拖：指针归系统，本应用只等 `drag:end` 收摊。 */
+let handOff: { dir: string; label: string } | null = null;
 
 function ghostElement(): HTMLElement {
   if (!dragGhost) {
@@ -1825,6 +1827,30 @@ function endDrag(): void {
   press = null;
 }
 
+/**
+ * 越出窗口：把这一拖交给系统拖放会话。只交一次，之后本应用不再看指针。
+ * 交出去之后不搬文件、不提示：实际搬没搬、搬到哪，只有系统和目录监知不知道。
+ */
+function handOffDrag(): void {
+  const drag = dragging;
+  if (!drag || handOff) return;
+  handOff = { dir: drag.dir, label: `交给系统 · ${altHeld ? '复制' : '移动'} ${drag.names.length} 项` };
+  setDropHover(null);
+  dragGhost?.classList.remove('on');
+  document.documentElement.classList.remove('drag-lock');
+  renderStatusBar();
+  void ipc.dragOut(drag.paths, altHeld).catch(endHandOff);
+}
+
+/** 系统拖放会话结束（放下或取消）：收摊，并让源目录重列一次。 */
+function endHandOff(): void {
+  const dir = handOff?.dir;
+  handOff = null;
+  endDrag();
+  if (dir) reloadMatching([dir]);
+  renderStatusBar();
+}
+
 /** 列表靠近上下边缘时自动滚：拖动到长目录的中段也能继续走。 */
 function autoScroll(x: number, y: number): void {
   const list = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('.list');
@@ -1863,6 +1889,16 @@ function wireDrag(): void {
       startDrag(press.pageId, press.name, event.clientX, event.clientY);
     }
     if (!dragging) return;
+    if (handOff) {
+      event.preventDefault();
+      return;
+    }
+    // 落在边界之外：窗口里已经没有本应用能接的落点了。
+    if (outsideWindow(event.clientX, event.clientY, window.innerWidth, window.innerHeight)) {
+      handOffDrag();
+      event.preventDefault();
+      return;
+    }
     moveGhost(event.clientX, event.clientY);
     updateHover(event.clientX, event.clientY);
     autoScroll(event.clientX, event.clientY);
@@ -1874,6 +1910,8 @@ function wireDrag(): void {
       press = null;
       return;
     }
+    // 交出去以后松手是系统的事，这里只管等 `drag:end`。
+    if (handOff) return;
     const plan = updateHover(event.clientX, event.clientY);
     const drag = dragging;
     endDrag();
@@ -1892,13 +1930,21 @@ function wireDrag(): void {
     event.preventDefault();
   }, true);
 
-  // 拖到窗口外松手 / 窗口失焦：没有 pointerup 可收，直接收摊。
-  window.addEventListener('blur', endDrag);
+  // 拖到窗口外松手 / 窗口失焦：没有 pointerup 可收，直接收摊（交出去的那一拖由 `drag:end` 收）。
+  window.addEventListener('blur', () => {
+    if (!handOff) endDrag();
+  });
+
+  // WebKit 不一定把越界的坐标报上来（也可能只报 mouseleave）：两条路都挂，先到先交。
+  document.documentElement.addEventListener('mouseleave', () => {
+    if (dragging && !handOff) handOffDrag();
+  });
 
   // Esc 取消拖动：capture 阶段拦下，别再触发「清空选中」。
+  // 交出去之后 Esc 归系统的拖放会话，这里只负责别让它顺手清空选中。
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape' || !dragging) return;
-    endDrag();
+    if (!handOff) endDrag();
     event.stopPropagation();
   }, true);
 }
@@ -1910,6 +1956,8 @@ function wireFileDrop(): void {
     // 拿不到 webview 句柄时只剩页内拖动；正常启动不会走到这儿。
     void events
     .fileDrop((event: FileDrop) => {
+      // 自己这一拖正由系统接管：窗口这时收到的外来拖入就是它自己，别再复制一份。
+      if (handOff) return;
       if (event.type === 'leave') {
         setDropHover(null);
         return;
@@ -2442,6 +2490,7 @@ async function boot(): Promise<void> {
   await events.opConflict(onOpConflict);
   await events.opDone(onOpDone);
   await events.editAction(onEditMenu);
+  await events.dragEnd(endHandOff);
   // Rust 侧只在真的挡住了关窗时才发这一条：窗口不会动，得告诉用户为什么。
   await events.closeBlocked(() => toast('还有文件操作在进行，等它完成或取消后再退出'));
 

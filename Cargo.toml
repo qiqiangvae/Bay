@@ -20,6 +20,8 @@ objc2-app-kit = { version = "0.3", features = ["NSWorkspace", "NSApplication", "
 libc = "0.2"
 unicode-normalization = "0.1"
 ignore = "0.4"
+# 拖出到 Finder：合成 NSEvent + NSView.beginDraggingSessionWithItems（CrabNebula 出，与 tao/wry 同源）。
+drag = "2"
 thiserror = "2"
 
 [dev-dependencies]
