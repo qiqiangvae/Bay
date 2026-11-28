@@ -25,7 +25,7 @@ impl Watcher {
         });
         let watched = Arc::clone(&paths);
         std::thread::Builder::new()
-            .name("qexp-fsevents".into())
+            .name("bay-fsevents".into())
             .spawn(move || {
                 let mut stream: Option<FSEventStream<'static>> = None;
                 // 每次订阅集合变化就重建一条流；重新赋值时旧流 drop 并 invalidate。
@@ -38,7 +38,7 @@ impl Watcher {
                     stream = create_stream(dirs, snapshot, Arc::clone(&emit));
                     if let Some(active) = stream.as_mut() {
                         if !start_stream(active) {
-                            eprintln!("qexp: FSEventStreamStart 失败，目录监听不可用");
+                            eprintln!("bay: FSEventStreamStart 失败，目录监听不可用");
                         }
                     }
                 }

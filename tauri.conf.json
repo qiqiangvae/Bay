@@ -1,8 +1,8 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "QExp",
+  "productName": "Bay",
   "version": "0.1.4",
-  "identifier": "com.qexp.filemanager",
+  "identifier": "com.bay.filemanager",
   "build": {
     "beforeDevCommand": "pnpm dev",
     "devUrl": "http://localhost:1420",
@@ -14,7 +14,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "QExp",
+        "title": "Bay",
         "width": 1280,
         "height": 820,
         "minWidth": 860,

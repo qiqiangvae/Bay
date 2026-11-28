@@ -306,7 +306,7 @@ export function restoreState(raw: unknown): boolean {
 /** 首次启动的默认工作区：家目录一个固定标签，单面板。标签与面板 1:1，不留没有面板的临时页。 */
 export function defaultWorkspaces(): Workspace[] {
   const home = store.home || '/';
-  return [makeWorkspace('QExp', 'blue', [home], [], pageDefaults())];
+  return [makeWorkspace('Bay', 'blue', [home], [], pageDefaults())];
 }
 
 /* ============================ 目录数据 ============================ */

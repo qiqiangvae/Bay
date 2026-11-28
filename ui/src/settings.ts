@@ -97,7 +97,7 @@ export function settingsPaneHTML(pageId: string): string {
             row('网络', '打开 <code>/Network</code>：已挂载的服务器与共享。', placeSwitch('locNetwork')) +
             row('硬盘与卷', '启动盘与全部已挂载卷，行尾显示可用空间。', placeSwitch('locVolumes')) +
             row('废纸篓', '打开 <code>~/.Trash</code>，固定排在最后。', placeSwitch('locTrash')),
-          '隔空投送不做：Finder 里它是 AirDrop 窗口而不是目录，QExp 只浏览文件系统，没有可打开的位置。',
+          '隔空投送不做：Finder 里它是 AirDrop 窗口而不是目录，Bay 只浏览文件系统，没有可打开的位置。',
         )}
         ${group(
           '浏览',

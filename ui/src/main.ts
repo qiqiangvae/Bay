@@ -1253,7 +1253,7 @@ function wireUiEvents(): void {
     }
     if (target.closest('[data-reset-yes]')) {
       showResetConfirm(false);
-      void resetAll().then((ok) => toast(ok ? '已恢复默认设置，重启 QExp 生效' : '重置失败'));
+      void resetAll().then((ok) => toast(ok ? '已恢复默认设置，重启 Bay 生效' : '重置失败'));
       return;
     }
     if (target.closest('#reset') && !target.closest('.card')) {

@@ -256,7 +256,7 @@ pub fn load_state(app: State<'_, AppState>) -> Option<serde_json::Value> {
     match serde_json::from_slice::<serde_json::Value>(&raw) {
         Ok(value) => Some(value),
         Err(err) => {
-            eprintln!("qexp: state.json 解析失败（{err}），已备份为 state.json.bak");
+            eprintln!("bay: state.json 解析失败（{err}），已备份为 state.json.bak");
             let _ = std::fs::rename(&file, file.with_extension("json.bak"));
             None
         }

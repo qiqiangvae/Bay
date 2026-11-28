@@ -1,4 +1,4 @@
-# QExp 技术架构
+# Bay（开间）技术架构
 
 > 形态：Arc 式工作区与侧边栏 + 终端式方向分栏。左侧栏自上而下是导航区、固定区、位置区、一条分割线、临时区；右侧自上而下是窗口工具栏（窗口级统一快捷操作）、面板区（一组面板卡片）、状态区，每块面板卡片顶部还有一条自己的面板工具区。
 >
@@ -8,12 +8,12 @@
 
 Finder 没有「标签页 + 分栏」的组合，跨目录搬运要反复开关窗口。Arc 给出的组织方式是：一个网页就是一个侧栏标签，空间（Space）打包整套上下文，主区域只呈现内容。终端（iTerm2 / VS Code）给出的操作方式是：`⌘D` 竖着切一刀、`⌘⇧D` 横着切一刀，分栏是一棵可以长出来的树。
 
-QExp 把两者合起来：侧边栏里的每个条目都是一个**页面**，页面有两种——浏览目录的**目录页**，与承载全局配置的**设置页**；一个页面就是一个**标签**，一个标签就是一个**面板**（1:1）。几个标签可以组成一个**标签组 = 一个面板区**，由一棵面板树排布；一个工作区可以有多个面板区，同一时刻只渲染当前面板区。一个工作区 = 打开着的页面 + 它们组成的面板区列表 + 配色。
+Bay 把两者合起来：侧边栏里的每个条目都是一个**页面**，页面有两种——浏览目录的**目录页**，与承载全局配置的**设置页**；一个页面就是一个**标签**，一个标签就是一个**面板**（1:1）。几个标签可以组成一个**标签组 = 一个面板区**，由一棵面板树排布；一个工作区可以有多个面板区，同一时刻只渲染当前面板区。一个工作区 = 打开着的页面 + 它们组成的面板区列表 + 配色。
 
 交互原型（数据全部虚构，只验证交互形态，不是产品代码）：
-- `docs/prototype/qexp-ui-prototype.html`：工作区、侧栏、面板区、标签、列表的形态。
-- `docs/prototype/qexp-settings-page-prototype.html`：设置页。交互原型里侧栏底部的 `⋯` 设置菜单已被设置页取代，以设置页原型为准。
-- `docs/prototype/qexp-sidebar-locations-prototype.html`：侧栏位置区（快捷位置、挂载卷、废纸篓）与设置页「位置」分组的开关联动。
+- `docs/prototype/bay-ui-prototype.html`：工作区、侧栏、面板区、标签、列表的形态。
+- `docs/prototype/bay-settings-page-prototype.html`：设置页。交互原型里侧栏底部的 `⋯` 设置菜单已被设置页取代，以设置页原型为准。
+- `docs/prototype/bay-sidebar-locations-prototype.html`：侧栏位置区（快捷位置、挂载卷、废纸篓）与设置页「位置」分组的开关联动。
 
 ## 2. 目标与非目标
 
@@ -51,7 +51,7 @@ QExp 把两者合起来：侧边栏里的每个条目都是一个**页面**，�
 
 **概念映射**
 
-| Arc / 终端 | QExp |
+| Arc / 终端 | Bay |
 | --- | --- |
 | 网页标签 | 页面：目录页（一个打开着的目录）或设置页 |
 | 标签组 | 面板区：一组标签组成的一棵面板树 |
@@ -67,7 +67,7 @@ QExp 把两者合起来：侧边栏里的每个条目都是一个**页面**，�
 ```
 ┌ 左侧栏 ──────────────────┐
 │ 导航区                    │
-│   ● ● ●  QExp       «     │  系统交通灯 + 应用名 + 收起侧栏
+│   ● ● ●  Bay       «     │  系统交通灯 + 应用名 + 收起侧栏
 │   ● Aurora          ⌄     │  工作区（色点；点开切换/重命名/配色）
 │   ⌕ 前往路径…       ⌘K    │
 │                           │
@@ -134,7 +134,7 @@ QExp 把两者合起来：侧边栏里的每个条目都是一个**页面**，�
 | 应用图标 | 四个样式 `bay` / `blinds` / `leaf` / `cove`，默认 `bay`；运行期改 `NSApplication.applicationIconImage`，只作用于 Dock 与 ⌘-Tab | Finder 与启动台显示的是安装包里的 `icon.icns`，运行期改它要动 .app 包、破坏签名与公证，不值；四张 512px PNG 用 `include_bytes!` 编进二进制，省掉资源目录与路径解析。启动时按 `state.json` 再应用一次（图标不落进安装包，退出即回默认）。 |
 | 设置项归属 | 全部全局一份，存在 `state.json` 顶层；工作区只保留自己的名称与配色 | 没有任何需求指向「按工作区配置」；少一层存储与界面标注。 |
 | 状态归属 | 前端状态，Rust 不感知 | 切工作区、切面板区、分栏、切标签都是内存操作，没有系统调用。 |
-| 持久化 | `~/Library/Application Support/QExp/state.json`，整份原子写（临时文件 + rename） | 一份 JSON 存全部工作区（页面与 pinned、面板区列表与当前面板区）与全局设置（主题、应用图标、位置区开关、隐藏文件、默认视图与排序、启动收起侧栏、冲突策略）；读回时逐字段校验，坏一处只降级那一处。旧格式（只有一棵 `layout`）包成单面板区读入。 |
+| 持久化 | `~/Library/Application Support/Bay/state.json`，整份原子写（临时文件 + rename） | 一份 JSON 存全部工作区（页面与 pinned、面板区列表与当前面板区）与全局设置（主题、应用图标、位置区开关、隐藏文件、默认视图与排序、启动收起侧栏、冲突策略）；读回时逐字段校验，坏一处只降级那一处。旧格式（只有一棵 `layout`）包成单面板区读入。 |
 | 目录读取 | `std::fs::read_dir` + `symlink_metadata`，每 256 条一批推送 | 单目录不需并行扫描；分批让大目录第一批尽快上屏。 |
 | 排序/过滤 | 前端 | 排序要全量条目，前端已有；Rust 不维护视图状态。 |
 | 监听 | `fsevents` crate（FSEvents 原生绑定），200ms 去抖 + `IgnoreSelf` | 省 CPU，能拿到精确的受影响目录；本进程自己的操作由 `op:done` 触发刷新，不重复刷。只监听当前面板区的面板目录，切面板区时差量 watch/unwatch。 |
@@ -176,7 +176,7 @@ QExp 把两者合起来：侧边栏里的每个条目都是一个**页面**，�
 单 crate + 前端独立构建：
 
 ```
-QExp/
+Bay/
 ├── Cargo.toml / build.rs / tauri.conf.json / tsconfig.json / vite.config.ts
 ├── capabilities/default.json   # Tauri 2 权限：core:default（事件监听等）
 ├── icons/                      # 应用图标（tauri icon 生成）
@@ -208,7 +208,7 @@ QExp/
 ├── GLOSSARY.md                  # 领域术语（标签/面板区/动作表/区域）
 ├── docs/architecture.md
 ├── docs/adr/{0001-window-toolbar,0002-settings-page-as-a-page-kind}.md
-└── docs/prototype/{qexp-ui-prototype,qexp-settings-page-prototype,qexp-sidebar-locations-prototype,qexp-context-menu-prototype}.html
+└── docs/prototype/{bay-ui-prototype,bay-settings-page-prototype,bay-sidebar-locations-prototype,bay-context-menu-prototype}.html
 ```
 
 依赖：`tauri 2`（`macos-private-api`）、`serde`/`serde_json`、`fsevents 0.1`、`objc2 0.6` + `objc2-foundation 0.3` + `objc2-app-kit 0.3`、`libc`、`unicode-normalization`、`thiserror`、`tokio`（runtime）；前端 devDependency 只有 `vite`、`typescript`、`vitest`、`@tauri-apps/api`、`@tauri-apps/cli`。
@@ -440,7 +440,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default`，事�
 
 ### 9.8 启动恢复
 
-读 `state.json` → 逐段校验：版本必须是 1；工作区、页面、面板区任何一段不合法就只降级那一段（未知页面、重复页面、空面板区、没有面板的临时页被丢弃，单叶子切分折叠，比例按叶子数重算）；只有旧字段 `layout` 时包成单面板区、`activeGroup: 0`；`activeGroup` 越界时收敛到合法范围；`focused` / `prevFocus` 不在当前面板区时退回当前面板区第一块面板。页面缺 `kind` 时按目录页读入，设置页的 `path`/`hist` 由 `kind` 补齐。全局设置逐项校验，非法值各回默认：主题 `system`、图标 `bay`、视图 `list`、排序 `name`、启动不收起侧栏、冲突「每次询问」、位置区开关全开（字段缺失按开处理）。启动后按 `theme` 写 `html[data-theme]`、按 `railStart` 定侧栏初始宽度。整份不可用时回到「单工作区 + 家目录固定标签 + 单面板」。版本不识别或 JSON 损坏时把原文件备份为 `state.json.bak` 再写默认状态。
+读 `state.json` → 逐段校验：版本必须是 1；工作区、页面、面板区任何一段不合法就只降级那一段（未知页面、重复页面、空面板区、没有面板的临时页被丢弃，单叶子切分折叠，比例按叶子数重算）；只有旧字段 `layout` 时包成单面板区、`activeGroup: 0`；`activeGroup` 越界时收敛到合法范围；`focused` / `prevFocus` 不在当前面板区时退回当前面板区第一块面板。页面缺 `kind` 时按目录页读入，设置页的 `path`/`hist` 由 `kind` 补齐。全局设置逐项校验，非法值各回默认：主题 `system`、图标 `bay`、视图 `list`、排序 `name`、启动不收起侧栏、冲突「每次询问」、位置区开关全开（字段缺失按开处理）。启动后按 `theme` 写 `html[data-theme]`、按 `railStart` 定侧栏初始宽度。整份不可用时回到「单工作区 + 家目录固定标签 + 单面板」。版本不识别或 JSON 损坏时把原文件备份为 `state.json.bak` 再写默认状态。改名搬家：新目录 `Bay/` 里还没有 `state.json`、而旧的 `QExp/` 里有时，把 `state.json` 与 `.bak` 拷一份过来（旧目录不动，只搬一次）。
 
 ## 10. 交互与快捷键
 
