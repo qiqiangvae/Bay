@@ -243,6 +243,34 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .agent-status.live::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #30d158; margin-right: 5px; vertical-align: 1px; }
 .pane.agent .chat, .pane.result .result-body { flex: 1; min-height: 0; overflow: auto; }
 .pane.result .result-body { padding: 14px 16px; }
+/* 结果面板：译文单栏 / 分段对照（三档按面板宽度） */
+.result-bar { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; padding-bottom: 9px; border-bottom: 0.5px solid var(--line); }
+.result-hint { font-size: 10.5px; color: var(--dim); }
+.result-text { font-size: 12.5px; line-height: 1.9; white-space: pre-wrap; word-break: break-word; }
+.result-note { display: flex; gap: 6px; align-items: flex-start; margin: 0 0 12px; padding: 8px 10px; border-radius: 8px; background: var(--accent-soft); font-size: 11.5px; line-height: 1.7; }
+.result-note .g { width: 14px; height: 14px; flex: none; margin-top: 2px; }
+.result-empty { color: var(--dim); font-size: 12px; }
+.cmp-head { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; font-size: 10.5px; color: var(--dim); letter-spacing: 0.4px; padding-bottom: 6px; }
+.cmp { display: flex; flex-direction: column; }
+.cmp-p { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding: 10px 0; border-top: 0.5px solid var(--line); border-radius: 6px; }
+.cmp-p:first-child { border-top: 0; }
+.cmp-p:hover { background: var(--hover); }
+.cmp-p.focus { background: var(--accent-soft); }
+.cmp-p > div { font-size: 12.5px; line-height: 1.85; min-width: 0; word-break: break-word; }
+.cmp-p .o { color: var(--dim); }
+.cmp-p .tag { display: none; font-size: 10px; letter-spacing: 0.4px; font-weight: 600; color: var(--dim); margin-bottom: 2px; }
+.para-acts { position: absolute; right: 4px; top: 2px; display: none; gap: 4px; }
+.cmp-p:hover .para-acts, .cmp-p.focus .para-acts { display: flex; }
+.para-acts button { height: 20px; padding: 0 7px; border-radius: 5px; border: 0.5px solid var(--line); background: var(--list); color: var(--dim); font: inherit; font-size: 10.5px; cursor: default; }
+/* 档位：判据是面板宽度 */
+.pane.result.tier-mid .cmp-p { grid-template-columns: 1fr; gap: 3px; }
+.pane.result.tier-mid .cmp-p .tag { display: block; }
+.pane.result.tier-mid .cmp-head { display: none; }
+.pane.result.tier-narrow .cmp-p { grid-template-columns: 1fr; }
+.pane.result.tier-narrow .cmp-p .o { display: none; }
+.pane.result.tier-narrow .cmp-p .tag { display: block; }
+.pane.result.tier-narrow .cmp-head { display: none; }
+
 /* 对话流与翻译卡片 */
 .chatline { max-width: 92%; padding: 7px 10px; border-radius: 9px; font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
 .chatline.user { align-self: flex-end; background: var(--accent-soft); }

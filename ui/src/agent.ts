@@ -153,7 +153,10 @@ function cardHTML(card: Card): string {
       <div class="trhead"><span class="spark">${I.spark}</span><span class="trtitle">${esc(card.title)}</span>` +
     `<span class="trsub">${esc(card.sub)}</span><span class="trstate ${card.state}">${CARD_LABEL[card.state]}</span></div>` +
     `<div class="trbody">${body}${note}</div>` +
-    (copy ? `<div class="tracts"><button data-cardcopy="${esc(card.requestId)}">复制译文</button></div>` : '') +
+    (copy
+      ? `<div class="tracts"><button data-cardopen="${esc(card.requestId)}">在面板中打开</button>` +
+        `<button data-cardcopy="${esc(card.requestId)}">复制译文</button></div>`
+      : '') +
     '</article>';
 }
 
@@ -191,6 +194,6 @@ export function resultPaneHTML(pageId: string, title: string): string {
         <span class="agent-head">${I.sheet}<span class="agent-name">${esc(title || '结果')}</span></span>
         <button class="pb-btn" data-pact="more" title="面板菜单">${I.more}</button>
       </div>
-      <div class="result-body" data-result="${pageId}"></div>
+      <div class="result-body" data-result="${pageId}" tabindex="0"></div>
     </section>`;
 }

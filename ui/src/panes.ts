@@ -6,6 +6,7 @@ import { inspectorOpen } from './inspector';
 import { HEAD_H, emptyHTML, headHTML, rowHTML, rowKey, searchEmptyHTML, searchHeadHTML, searchRowHTML, tileHTML, visibleEntries } from './list';
 import { settingsPaneHTML } from './settings';
 import { agentPaneHTML, agentRuntime, paintChat, resultPaneHTML } from './agent';
+import { paintResult } from './result';
 import { COL_WIDTH, cutPaths, isDark, rowHeight, store, viewOf, ws } from './state';
 import type { ColWidths, Entry, LayoutNode, Page } from './types';
 import { curGroup, displayedIds, isDirPage, isOpen, pageById, paneCount } from './workspace';
@@ -125,6 +126,10 @@ export function renderPanes(): void {
     const page = pageById(w, id);
     if (page?.kind === 'agent') {
       paintChat(id);
+      continue;
+    }
+    if (page?.kind === 'result') {
+      paintResult(id);
       continue;
     }
     if (!isDirPage(page)) continue;

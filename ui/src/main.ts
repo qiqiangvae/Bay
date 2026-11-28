@@ -88,6 +88,7 @@ import {
 import {
   addUserLine,
   agentRuntime,
+  cardOf,
   applyUpdate,
   beginCard,
   paintChat,
@@ -95,6 +96,14 @@ import {
 } from './agent';
 import { AGENT_PRESETS, presetByCommand, presetCommand } from './agentpresets';
 import { LANG_LABEL, MAX_BATCH, batchLabel, buildPrompt, canTranslate, type TranslateLang } from './translate';
+import {
+  paintResult,
+  resultDocOf,
+  selectPara,
+  selectedParaOf,
+  setResultDoc,
+  setResultView,
+} from './result';
 import type { PlaceFlag } from './state';
 import { buildUndo, pushUndo, type UndoEntry } from './undo';
 import type {
@@ -134,6 +143,7 @@ import {
   openTab as openTabAction,
   isDirPage,
   openAgent,
+  openResultPage,
   pageById,
   paneCount,
   pinPage,
@@ -1295,6 +1305,22 @@ async function translateSelection(lang?: TranslateLang): Promise<void> {
   }
   paintChat(agentPage.id);
   pumpAgentQueue();
+}
+
+/** 把卡片的结果钉成一块面板：一次一块，再钉就复用。 */
+function openResultFromCard(requestId: string): void {
+  const card = cardOf(requestId);
+  if (!card) return;
+  const page = openResultPage(w(), store.compareOpenPlace);
+  setResultDoc(page.id, {
+    title: card.title,
+    text: card.text,
+    // 结果通道还没给结构化块：只有整篇译文，对照按钮因此不可用。
+    paragraphs: null,
+    langLabel: card.sub,
+    sourcePath: '',
+  });
+  renderAll();
 }
 
 /** agent 的流式更新落到卡片上；一轮结束就喂下一条。 */
@@ -2570,6 +2596,33 @@ function wireFileDrop(): void {
   window.addEventListener('drop', (event) => event.preventDefault());
 }
 
+/** 结果面板：↑↓ 逐段、Esc 从对照退回译文。只对当前焦点那块面板生效。 */
+function wireResultKeys(): void {
+  document.addEventListener('keydown', (event) => {
+    const box = (event.target as HTMLElement | null)?.closest<HTMLElement>('.result-body[data-result]');
+    if (!box) return;
+    const pageId = box.dataset.result ?? '';
+    const doc = resultDocOf(pageId);
+    if (!doc) return;
+    if (event.key === 'Escape') {
+      setResultView(pageId, 'translate');
+      paintResult(pageId);
+      return;
+    }
+    if (!doc.paragraphs) return;
+    if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+    event.preventDefault();
+    const total = doc.paragraphs.length;
+    const current = selectedParaOf(pageId);
+    const next = event.key === 'ArrowDown'
+      ? Math.min(current < 0 ? 0 : current + 1, total - 1)
+      : Math.max(current < 0 ? total - 1 : current - 1, 0);
+    selectPara(pageId, next);
+    paintResult(pageId);
+    box.querySelector<HTMLElement>(`[data-para="${next}"]`)?.scrollIntoView({ block: 'nearest' });
+  });
+}
+
 function wireUiEvents(): void {
   wireDrag();
   wireGripDrag();
@@ -2679,6 +2732,48 @@ function wireUiEvents(): void {
       return;
     }
     if (drawerClick(target)) return;
+
+    const cardOpen = target.closest<HTMLElement>('[data-cardopen]');
+    if (cardOpen) {
+      openResultFromCard(cardOpen.dataset.cardopen ?? '');
+      return;
+    }
+    const cardCopy = target.closest<HTMLElement>('[data-cardcopy]');
+    if (cardCopy) {
+      const card = cardOf(cardCopy.dataset.cardcopy ?? '');
+      if (card) toast(copyText(card.text) ? '已复制译文' : '复制失败');
+      return;
+    }
+    const viewBtn = target.closest<HTMLElement>('[data-resultview]');
+    if (viewBtn) {
+      const pane = viewBtn.closest<HTMLElement>('.pane[data-pane]');
+      const pageId = pane?.dataset.pane;
+      if (pageId) {
+        setResultView(pageId, viewBtn.dataset.resultview === 'compare' ? 'compare' : 'translate');
+        paintResult(pageId);
+      }
+      return;
+    }
+    const paraCopy = target.closest<HTMLElement>('[data-paracopy]');
+    if (paraCopy) {
+      const box = paraCopy.closest<HTMLElement>('.result-body[data-result]');
+      const pageId = box?.dataset.result;
+      const index = Number(paraCopy.closest<HTMLElement>('[data-para]')?.dataset.para ?? '-1');
+      const para = pageId ? resultDocOf(pageId)?.paragraphs?.[index] : null;
+      if (para) toast(copyText(paraCopy.dataset.paracopy === 'o' ? para.o : para.t) ? '已复制' : '复制失败');
+      return;
+    }
+    const para = target.closest<HTMLElement>('[data-para]');
+    if (para) {
+      const box = para.closest<HTMLElement>('.result-body[data-result]');
+      const pageId = box?.dataset.result;
+      if (pageId) {
+        const index = Number(para.dataset.para ?? '-1');
+        selectPara(pageId, selectedParaOf(pageId) === index ? -1 : index);
+        paintResult(pageId);
+      }
+      return;
+    }
 
     const toolbarButton = target.closest<HTMLElement>('[data-wact]');
     if (toolbarButton) {
@@ -3084,6 +3179,7 @@ async function boot(): Promise<void> {
   trackEditingFocus();
   wireFontPicker();
   wireUiEvents();
+  wireResultKeys();
 
   await events.agentStatus((payload) => {
     setAgentRuntime({ connected: payload.connected, name: payload.name });

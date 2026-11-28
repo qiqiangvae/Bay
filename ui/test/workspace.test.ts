@@ -20,6 +20,7 @@ import {
   movePinnedTo,
   newGroup,
   openAgent,
+  openResultPage,
   openPathInNewGroup,
   openSettings,
   openTab,
@@ -715,5 +716,28 @@ describe('Agent 面板的打开方式', () => {
     expect(reopened.created).toBe(false);
     expect(ws.activeGroup).toBe(1);
     expect(ws.focused).toBe(page.id);
+  });
+});
+
+describe('结果面板的打开方式', () => {
+  it('在当前面板区右侧分一块并接走焦点，一次只有一个结果页', () => {
+    const ws = homeOnly();
+    const dir = ws.pages[0].id;
+    const page = openResultPage(ws);
+    expect(page.kind).toBe('result');
+    expect(paneIds(ws.groups[0].node)).toEqual([dir, page.id]);
+    expect(ws.focused).toBe(page.id);
+
+    const again = openResultPage(ws);
+    expect(again.id).toBe(page.id);
+    expect(ws.pages.filter((item) => item.kind === 'result')).toHaveLength(1);
+  });
+
+  it('按设置可以单独起一个面板区', () => {
+    const ws = homeOnly();
+    const page = openResultPage(ws, 'ownGroup');
+    expect(ws.groups).toHaveLength(2);
+    expect(paneIds(ws.groups[1].node)).toEqual([page.id]);
+    expect(ws.activeGroup).toBe(1);
   });
 });

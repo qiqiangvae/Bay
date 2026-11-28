@@ -560,6 +560,38 @@ export function duplicateWorkspace(ws: Workspace): Workspace {
 }
 
 /**
+ * 钉出结果面板：在当前面板区右侧分一块（或按设置单独起一个面板区），焦点跟过去。
+ * 结果面板一次一个：再钉一次就复用同一块，不会越开越多。
+ */
+export function openResultPage(ws: Workspace, place: 'group' | 'ownGroup' = 'group'): Page {
+  let page = ws.pages.find((p) => p.kind === 'result');
+  if (!page) {
+    page = makeResultPage();
+    ws.pages.push(page);
+  }
+  const shown = groupIndexOf(ws, page.id);
+  if (shown >= 0) {
+    activateGroup(ws, shown, page.id);
+    return page;
+  }
+  if (place === 'ownGroup') {
+    ws.groups.splice(ws.activeGroup + 1, 0, { color: nextGroupColor(ws), node: { type: 'pane', page: page.id } });
+    activateGroup(ws, ws.activeGroup + 1, page.id);
+    return page;
+  }
+  const current = focusedPage(ws);
+  const group = ws.groups[ws.activeGroup];
+  if (current && isDirPage(current)) {
+    group.node = L.balance(L.splitAt(group.node, current.id, 'row', page.id));
+  } else {
+    group.node = { type: 'split', dir: 'row', ratio: 0.5, a: group.node, b: { type: 'pane', page: page.id } };
+  }
+  ws.prevFocus = ws.focused;
+  ws.focused = page.id;
+  return page;
+}
+
+/**
  * 打开 Agent 面板：已有就把它露出来（在别的面板区就切过去），没有就在当前面板区右侧
  * 新分一块——发起翻译的是目录面板，焦点留在那里，别把用户从正在挑的文件上拽走。
  */
