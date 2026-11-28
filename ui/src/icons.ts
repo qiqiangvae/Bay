@@ -1,5 +1,7 @@
 import type { Entry } from './types';
 
+/** 界面操作图标（描边、吃 currentColor）；文件类型图标在 fileicons.ts。 */
+
 const G = (p: string) => `<svg class="g" viewBox="0 0 16 16" aria-hidden="true">${p}</svg>`;
 
 export const I = {
@@ -34,29 +36,6 @@ export const I = {
 /** 「位置」的条目与设置页「位置」分组共用这几枚图标：设置项和它控制的东西长得一样。 */
 export const PLACE_ICON: Record<string, string> = { cloud: I.cloud, home: I.home, network: I.globe, trash: I.trash };
 
-const sheet = (color: string) =>
-  `<svg class="ficon" viewBox="0 0 32 32"><path d="M8 3h11.4L25 8.6V28a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" fill="#fff" stroke="rgba(0,0,0,.24)"/><path d="M19.4 3v5.6H25" fill="none" stroke="rgba(0,0,0,.24)"/><rect x="11" y="17" width="10" height="3.4" rx="1.7" fill="${color}"/></svg>`;
-
-const SI = {
-  folder: `<svg class="ficon" viewBox="0 0 32 32"><path d="M3 9a3 3 0 0 1 3-3h6.4l2.6 3H26a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3Z" fill="#4b9bec"/><path d="M3 12h26v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3Z" fill="#69b7f9"/></svg>`,
-  app: `<svg class="ficon" viewBox="0 0 32 32"><rect x="3" y="3" width="26" height="26" rx="7" fill="#4b9bec"/><path d="M11 16h10M16 11v10" stroke="#fff" stroke-width="2.6" stroke-linecap="round"/></svg>`,
-  code: sheet('#34c759'),
-  image: sheet('#bf5af2'),
-  archive: sheet('#ff9f0a'),
-  pdf: sheet('#ff453a'),
-  movie: sheet('#0a84ff'),
-  audio: sheet('#ff6482'),
-  sheet: sheet('#30d158'),
-  doc: sheet('#b0b0b6'),
-};
-
-const CODE_EXT = ['rs', 'ts', 'js', 'jsx', 'tsx', 'json', 'toml', 'md', 'html', 'css', 'scss', 'sh', 'lock', 'xml', 'yml', 'yaml', 'py', 'rb'];
-const IMG_EXT = ['png', 'jpg', 'jpeg', 'gif', 'svg', 'webp', 'heic'];
-const ARC_EXT = ['zip', 'dmg', 'tar', 'gz', '7z', 'rar'];
-const VID_EXT = ['mp4', 'mov', 'm4v', 'mkv'];
-const AUD_EXT = ['mp3', 'wav', 'm4a', 'flac'];
-const SHEET_EXT = ['xlsx', 'xls', 'csv', 'numbers'];
-
 const KINDS: Record<string, string> = {
   png: 'PNG 图像', jpg: 'JPEG 图像', jpeg: 'JPEG 图像', heic: 'HEIC 图像', gif: 'GIF 图像', svg: 'SVG 图像',
   pdf: 'PDF 文稿', md: 'Markdown 文稿', rs: 'Rust 源文件', ts: 'TypeScript 源文件', js: 'JavaScript 源文件',
@@ -64,20 +43,6 @@ const KINDS: Record<string, string> = {
   mp3: 'MP3 音频', xlsx: 'Excel 工作表', xls: 'Excel 工作表', csv: 'CSV 文稿', sketch: 'Sketch 文稿',
   html: 'HTML 文稿', docx: 'Word 文稿', ipynb: 'Jupyter 笔记本', lock: '锁文件', fig: 'Figma 文稿',
 };
-
-export function fileIcon(entry: Entry): string {
-  if (entry.kind === 'dir') return entry.isBundle ? SI.app : SI.folder;
-  if (entry.kind === 'symlink') return entry.targetIsDir ? SI.folder : SI.doc;
-  const x = entry.ext ?? '';
-  if (IMG_EXT.includes(x)) return SI.image;
-  if (CODE_EXT.includes(x)) return SI.code;
-  if (ARC_EXT.includes(x)) return SI.archive;
-  if (x === 'pdf') return SI.pdf;
-  if (VID_EXT.includes(x)) return SI.movie;
-  if (AUD_EXT.includes(x)) return SI.audio;
-  if (SHEET_EXT.includes(x)) return SI.sheet;
-  return SI.doc;
-}
 
 export function kindLabel(entry: Entry): string {
   if (entry.kind === 'dir') return entry.isBundle ? '应用程序' : '文件夹';
