@@ -87,6 +87,13 @@ export function forgetConversation(pageId: string): void {
   conversations.delete(pageId);
 }
 
+/** 丢掉所有不在场的会话：关标签、关面板区、删工作区之后统一走这里。 */
+export function forgetConversationsExcept(alive: Set<string>): void {
+  for (const pageId of [...conversations.keys()]) {
+    if (!alive.has(pageId)) forgetConversation(pageId);
+  }
+}
+
 /** 输入框的草稿与「引用」的文件路径。存这儿是因为整块面板会被重画，DOM 里的字会没。 */
 export type ComposerState = { draft: string; refs: string[] };
 

@@ -41,11 +41,19 @@ export function resultDocOf(pageId: string): ResultDoc | undefined {
 }
 
 export function forgetResult(pageId: string): void {
-  observers.get(pageId)?.disconnect();
+  observers.get(pageId)?.observer.disconnect();
   observers.delete(pageId);
   docs.delete(pageId);
   views.delete(pageId);
   selected.delete(pageId);
+}
+
+/** 丢掉所有不在场的结果：关标签、关面板区、删工作区之后统一走这里。 */
+export function forgetResultsExcept(alive: Set<string>): void {
+  const ids = new Set<string>([...docs.keys(), ...views.keys(), ...observers.keys()]);
+  for (const pageId of ids) {
+    if (!alive.has(pageId)) forgetResult(pageId);
+  }
 }
 
 /** 这块结果面板当前用哪个视图；宽度够就对照，否则译文。 */
@@ -68,16 +76,23 @@ export function selectPara(pageId: string, index: number): void {
   else selected.set(pageId, index);
 }
 
-const observers = new Map<string, ResizeObserver>();
+const observers = new Map<string, TierWatch>();
+
+/** observer 与它当前的观察对象：面板 DOM 被整块重画后，得换到新节点上。 */
+type TierWatch = { observer: ResizeObserver; pane: HTMLElement };
 
 /** 面板宽度变了就重算档位：判据是面板宽度，不是窗口宽度。 */
 function ensureTierObserver(pageId: string): void {
-  if (observers.has(pageId) || typeof document === 'undefined') return;
+  if (typeof document === 'undefined' || typeof ResizeObserver === 'undefined') return;
   const pane = document.querySelector<HTMLElement>(`.pane[data-pane="${pageId}"]`);
-  if (!pane || typeof ResizeObserver === 'undefined') return;
+  const watch = observers.get(pageId);
+  if (watch && watch.pane === pane) return;
+  watch?.observer.disconnect();
+  observers.delete(pageId);
+  if (!pane) return;
   const observer = new ResizeObserver(() => applyResultTier(pageId));
   observer.observe(pane);
-  observers.set(pageId, observer);
+  observers.set(pageId, { observer, pane });
 }
 
 function panelWidth(pageId: string): number {

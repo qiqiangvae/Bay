@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { paneIds } from '../src/layout';
+import { ipc } from '../src/ipc';
 import { makeWorkspace } from '../src/workspace';
 
 // state.ts 经 ipc 触达 @tauri-apps/api、经主题触达 window/document；在导入前垫好最小 DOM。
@@ -156,6 +157,25 @@ describe('state.json', () => {
     expect(saved.sidebarWidth).toBe(420);
     // 列宽只属于面板、不写盘：旧文件里留着也不读回、不再写出去。
     expect('colWidths' in saved).toBe(false);
+  });
+
+  it('换目录前先撤掉上一次还没跑完的列目录请求', () => {
+    state.restoreState({
+      version: 1,
+      workspaces: [{ id: 'ws_load', name: '列目录', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ type: 'pane', page: 'p1' }], pages: [pages[0]] }],
+    });
+    state.viewOf('p1').pendingReq = 41;
+
+    const cancel = vi.spyOn(ipc, 'cancelListing').mockResolvedValue(undefined);
+    const list = vi.spyOn(ipc, 'listDir').mockResolvedValue(undefined);
+    try {
+      state.loadPage('p1');
+      expect(cancel).toHaveBeenCalledWith('41');
+      expect(list).toHaveBeenCalled();
+    } finally {
+      cancel.mockRestore();
+      list.mockRestore();
+    }
   });
 
   it('refuses an unknown version so the caller can back it up first', () => {
