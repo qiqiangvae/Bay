@@ -8,6 +8,7 @@ import {
   type ActionCtx,
   type ToolbarCtx,
 } from '../src/actions';
+import { I } from '../src/icons';
 import type { Page } from '../src/types';
 
 function page(mode: Page['mode'] = 'list', kind: Page['kind'] = 'dir'): Page {
@@ -40,6 +41,7 @@ function ctx(over: Partial<ActionCtx> = {}): ActionCtx {
     terminal: '',
     editor: '',
     dark: false,
+    theme: 'light',
     ...over,
   };
 }
@@ -225,6 +227,16 @@ describe('窗口工具栏', () => {
     expect(light).toContain('data-wact="appearanceMenu"');
     const dark = toolbarHTML(toolbarCtx({ dark: true }));
     expect(dark).toContain('title="切换到亮色"');
+  });
+
+  it('跟随系统时主键换对半圆，tooltip 写明当前观感与这一下切到哪', () => {
+    const sysDark = toolbarCtx({ theme: 'system', dark: true });
+    // 只靠太阳/月亮看不出自己是 auto，图标必须换；两档自己的图标不变。
+    expect(ACTIONS.toggleDark.icon?.(sysDark)).toBe(I.auto);
+    expect(ACTIONS.toggleDark.icon?.(ctx({ theme: 'light' }))).toBe(I.sun);
+    expect(ACTIONS.toggleDark.icon?.(ctx({ theme: 'dark', dark: true }))).toBe(I.moon);
+    expect(toolbarHTML(sysDark)).toContain('title="跟随系统（当前暗色）· 点击切到亮色"');
+    expect(toolbarHTML(toolbarCtx({ theme: 'system' }))).toContain('title="跟随系统（当前亮色）· 点击切到暗色"');
   });
 
   it('搬运是一个带默认目标的控件，复制路径在文件组里', () => {
