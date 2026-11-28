@@ -93,6 +93,20 @@ export type Workspace = {
 };
 
 /** 只活在前端的运行期视图状态，不持久化。 */
+/** 搜索态：占据一个目录页的面板，退出后回到原来的目录列表。 */
+export type SearchState = {
+  query: string;
+  running: boolean;
+  /** 这一次搜索不剪目录（结果底部「显示这些目录」）。 */
+  expanded: boolean;
+  results: Entry[];
+  /** 被剪掉的目录名（去重），只用于提示。 */
+  skipped: string[];
+  skippedCount: number;
+  error?: FsError;
+  req: string;
+};
+
 export type PageView = {
   entries: Entry[];
   filtered: Entry[];
@@ -105,6 +119,7 @@ export type PageView = {
   query: string;
   scroll: number;
   pendingReq: number;
+  search?: SearchState;
 };
 
 export type ConflictDecision = 'skip' | 'replace' | 'rename';

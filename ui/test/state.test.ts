@@ -110,6 +110,21 @@ describe('state.json', () => {
     expect(state.store.colWidths).toEqual({ date: 118, size: 76, kind: 96 });
   });
 
+  it('默认搜索时跳过噪音目录，并跟着 state.json 存回', () => {
+    const base = {
+      version: 1,
+      workspaces: [
+        { id: 'ws_search', name: '搜索', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ type: 'pane', page: 'p1' }], pages: [pages[0]] },
+      ],
+    };
+    // 老文件没有这个字段：按开处理。
+    expect(state.restoreState(base)).toBe(true);
+    expect(state.store.skipSearchNoise).toBe(true);
+    expect(state.restoreState({ ...base, skipSearchNoise: false })).toBe(true);
+    expect(state.store.skipSearchNoise).toBe(false);
+    expect((state.serializeState() as Record<string, unknown>).skipSearchNoise).toBe(false);
+  });
+
   it('reads the icon style, falling back to the default', () => {
     const base = {
       version: 1,

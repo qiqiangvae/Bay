@@ -7,7 +7,7 @@ mod platform;
 use app::commands::{
     app_info, cancel, fs_op, home_dir, is_dir, list_dir, load_state, op_cancel, op_resolve,
     open_path, open_terminal, places, preview_close, preview_file, reset_state, reveal_in_finder,
-    save_state, set_app_icon, set_editing_focus, unwatch, volumes, watch,
+    save_state, search, set_app_icon, set_editing_focus, unwatch, volumes, watch,
 };
 use app::state::AppState;
 use std::sync::atomic::Ordering;
@@ -126,6 +126,7 @@ fn main() {
             is_dir,
             list_dir,
             cancel,
+            search,
             watch,
             unwatch,
             fs_op,

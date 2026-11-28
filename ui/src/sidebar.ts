@@ -164,6 +164,17 @@ export function renderStatus(running: RunningOp | null): void {
     return;
   }
   const view = viewOf(page.id);
+  // 搜索态：路径位置换搜索词，项目数换命中数；剪掉的目录一并说清。
+  if (view.search) {
+    const state = view.search;
+    const count = state.results.length;
+    const lead = state.running ? '搜索中…' : `已找到 ${count} 项`;
+    const skipped = state.skippedCount ? ` · 已跳过 ${state.skippedCount} 个目录` : '';
+    el.innerHTML = `<span class="path">${esc(state.query)}</span>
+      <span>${lead}${skipped}</span>
+      <span class="right"><span>${esc(w.name)}</span></span>`;
+    return;
+  }
   const count = view.filtered.length;
   const selected = view.sel.size;
   const capacity = capacityFor(page.path);

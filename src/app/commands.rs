@@ -1,4 +1,4 @@
-use crate::app::events::{DirChunk, DirEnd, OpDone};
+use crate::app::events::{DirChunk, DirEnd, OpDone, SearchChunk, SearchEnd};
 use crate::app::state::{AppState, OpHandle};
 use crate::core::browse;
 use crate::core::error::{ErrorCode, FsError};
@@ -90,6 +90,59 @@ pub fn cancel(state: State<'_, AppState>, request_id: String) {
     if let Some(flag) = state.listings.lock().unwrap().get(&request_id) {
         flag.store(true, Ordering::Release);
     }
+}
+
+/// 结果走 `search:chunk` / `search:end`，命令本身立刻返回。
+#[tauri::command]
+pub fn search(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    path: String,
+    query: String,
+    show_hidden: bool,
+    skip_noise: bool,
+    request_id: String,
+) -> Result<(), FsError> {
+    pathutil::validate_path(&path)?;
+    let cancel = Arc::new(AtomicBool::new(false));
+    state
+        .listings
+        .lock()
+        .unwrap()
+        .insert(request_id.clone(), Arc::clone(&cancel));
+    let listings = Arc::clone(&state.listings);
+    std::thread::spawn(move || {
+        let emitter = app.clone();
+        let chunk_id = request_id.clone();
+        let result = browse::search_entries(&path, &query, show_hidden, skip_noise, cancel, |entries| {
+            let _ = emitter.emit(
+                "search:chunk",
+                SearchChunk {
+                    request_id: chunk_id.clone(),
+                    entries,
+                },
+            );
+        });
+        let end = match result {
+            Ok(report) => SearchEnd {
+                request_id: request_id.clone(),
+                total: report.total,
+                skipped: report.skipped,
+                skipped_count: report.skipped_count,
+                error: None,
+            },
+            Err(err) => SearchEnd {
+                request_id: request_id.clone(),
+                total: 0,
+                skipped: Vec::new(),
+                skipped_count: 0,
+                error: Some(err),
+            },
+        };
+        let _ = app.emit("search:end", end);
+        listings.lock().unwrap().remove(&request_id);
+    });
+    Ok(())
 }
 
 #[tauri::command]
