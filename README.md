@@ -39,4 +39,5 @@ pnpm test    # 前端：面板树、面板区与工作区不变量
 
 - 技术方案：[docs/architecture.md](docs/architecture.md)
 - 交互原型：[docs/prototype/qexp-ui-prototype.html](docs/prototype/qexp-ui-prototype.html)、[设置页](docs/prototype/qexp-settings-page-prototype.html)
+- UI 打磨对照原型（现状 / 建议）：[docs/prototype/qexp-ui-polish-prototype.html](docs/prototype/qexp-ui-polish-prototype.html)
 - 术语与决策：[GLOSSARY.md](GLOSSARY.md)、[docs/adr](docs/adr)

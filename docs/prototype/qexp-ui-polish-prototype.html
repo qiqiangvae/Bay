@@ -1,0 +1,779 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>QExp · 现状 / 建议 对照原型（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1200px 700px at 10% 6%,#2f3d58 0%,transparent 58%),
+    radial-gradient(900px 600px at 92% 94%,#4b2c4e 0%,transparent 62%),
+    linear-gradient(155deg,#12161d,#20262f 55%,#171a20);
+  display:flex;align-items:center;justify-content:center;overflow:hidden;
+}
+
+/* ========== 令牌：现状 = app/ui/src/style.css；建议的差异写在下面「建议态」一节 ========== */
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --sidebar:rgba(238,238,240,.74); --list:#ffffff;
+  --row-alt:#f6f6f7; --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#0a6cff; --accent-sel:#0a6cff; --chip:rgba(0,0,0,.055);
+  --sel-dim:rgba(0,0,0,.13); --cols:minmax(170px,1fr) 118px 76px 96px;
+  --accent-soft:rgba(10,108,255,.13);
+  --seg-on:#fff; --switch-off:rgba(0,0,0,.14); --danger:#ff453a;
+  --shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4);
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --sidebar:rgba(38,38,40,.74); --list:#1f1f21;
+  --row-alt:#252528; --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#0a84ff; --accent-sel:#0a6cff; --chip:rgba(255,255,255,.09);
+  --sel-dim:rgba(255,255,255,.16); --accent-soft:rgba(10,132,255,.2);
+  --seg-on:rgba(255,255,255,.22); --switch-off:rgba(255,255,255,.18); --danger:#ff6961;
+  --shadow:0 30px 70px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+}
+
+.g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
+.g.gearf,.g.gearf path{fill:currentColor;stroke:none}
+
+.stage{display:flex;flex-direction:column;gap:9px;align-items:center;width:100%;height:100%;padding:12px}
+.win{width:min(96vw,1440px);flex:1;min-height:0;display:flex;border-radius:11px;overflow:hidden;background:var(--bg);box-shadow:var(--shadow);position:relative}
+
+/* ========== 侧边栏 ========== */
+.sidebar{width:246px;flex:none;display:flex;flex-direction:column;min-width:0;background:var(--sidebar);backdrop-filter:blur(30px) saturate(170%);-webkit-backdrop-filter:blur(30px) saturate(170%);border-right:.5px solid var(--line);position:relative}
+.sb-top{flex:none;padding:0 10px 6px}
+.lights{height:44px;display:flex;align-items:center;gap:8px}
+.l{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
+.l.red{background:#ff5f57}.l.yellow{background:#febc2e}.l.green{background:#28c840}
+.app-name{margin-left:4px;font-size:12px;font-weight:600;letter-spacing:.2px;opacity:.7}
+.sb-toggle{margin-left:auto;width:22px;height:22px;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);font-size:13px}
+.sb-toggle:hover{background:var(--hover);color:var(--text)}
+.ws-title{display:flex;align-items:center;gap:8px;width:100%;height:28px;padding:0 6px;border:0;border-radius:6px;background:transparent;color:var(--text);font-size:13px;font-weight:600;text-align:left}
+.ws-title:hover{background:var(--hover)}
+.ws-dot{width:9px;height:9px;flex:none;border-radius:50%;background:#0a84ff;box-shadow:0 0 0 2px rgba(255,255,255,.28)}
+.ws-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-chev{flex:none;color:var(--dim)}
+.goto{display:flex;align-items:center;gap:6px;height:27px;margin:7px 0 2px;padding:0 8px;border-radius:6px;background:var(--chip);color:var(--dim)}
+.goto:focus-within{box-shadow:0 0 0 1px var(--accent)}
+.goto input{flex:1;min-width:0;border:0;background:transparent;color:var(--text);font:inherit;font-size:12px;outline:none}
+.goto kbd{font:inherit;font-size:10px;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim)}
+.sb-scroll{flex:1;overflow:auto;padding:0 8px 8px}
+.sec{padding:12px 6px 3px;font-size:11px;font-weight:600;color:var(--dim)}
+.page-item{display:flex;align-items:center;gap:7px;height:27px;padding:0 8px;border-radius:6px;font-size:12.5px;color:var(--text);min-width:0;position:relative}
+.page-item:hover{background:var(--hover)}
+.page-item .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.page-item .g{flex:none;color:var(--dim)}
+.page-item.inview{background:var(--accent-soft);box-shadow:inset 2px 0 0 var(--accent);font-weight:500}
+.page-item.inview .g{color:var(--accent)}
+.page-item.focused{background:var(--accent-sel);color:#fff;box-shadow:none}
+.page-item.focused .g{color:rgba(255,255,255,.9)}
+.pageclose{width:15px;height:15px;flex:none;border:0;border-radius:4px;background:transparent;color:inherit;font-size:12px;line-height:1;opacity:.38;padding:0}
+.page-item:hover .pageclose{opacity:.75}
+.page-item.focused .pageclose{opacity:.8}
+.pinmark{width:15px;height:15px;flex:none;display:grid;place-items:center;color:var(--dim);opacity:.5}
+.pinmark .g{width:13px;height:13px}
+.page-item.focused .pinmark{color:#fff;opacity:.85}
+/* 已关闭的固定标签：现状 .48，建议 .62 */
+.page-item.closed{opacity:.48}
+.page-item.closed:hover{opacity:.74}
+.nav-item{display:flex;align-items:center;gap:7px;height:26px;padding:0 8px;border-radius:6px;font-size:12.5px;color:var(--text);min-width:0}
+.nav-item:hover{background:var(--hover)}
+.nav-item .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav-item .sub{margin-left:auto;flex:none;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10.5px;color:var(--dim);opacity:.8}
+.nav-item .g{flex:none;color:var(--dim)}
+.zone-sep{margin:11px 6px 5px;height:0;border-top:.5px solid var(--line)}
+.hint{padding:2px 8px 6px;font-size:11px;line-height:1.5;color:var(--dim)}
+.page-add{display:flex;align-items:center;gap:7px;width:100%;height:27px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--text);opacity:.8;font:inherit;font-size:12.5px;text-align:left}
+.page-add:hover{opacity:1;background:var(--hover)}
+.page-add .g{flex:none;color:var(--accent)}
+.page-add .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-switch{flex:none;display:flex;align-items:center;gap:7px;padding:9px 12px;border-top:.5px solid var(--line);position:relative}
+.ws-switch .spacer{flex:1}
+.space-dot{width:11px;height:11px;flex:none;padding:0;border:0;border-radius:50%;background:#0a84ff;opacity:.5}
+.space-dot.on{opacity:1;box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px #0a84ff}
+.space-dot.p{background:#bf5af2}.space-dot.o{background:#ff9f0a}
+.space-add,.space-gear,.sb-addgroup{width:20px;height:20px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);font-size:14px;line-height:1}
+.space-add:hover,.space-gear:hover,.sb-addgroup:hover{background:var(--hover);color:var(--text)}
+.space-gear .g,.sb-addgroup .g{width:14px;height:14px}
+
+/* ========== 主区域 ========== */
+.main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg);container-type:inline-size}
+.wtoolbar{flex:none;height:36px;display:flex;align-items:center;gap:2px;padding:0 10px;border-bottom:.5px solid var(--line);background:var(--bg);position:relative}
+.wtoolbar .wgap{flex:1}
+.wtoolbar .wsep{width:1px;height:20px;flex:none;margin:0 6px;background:var(--line)}
+.wt{width:28px;height:24px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--text);opacity:.88}
+.wt:hover{background:var(--hover);opacity:1}
+.wt:disabled{opacity:.22}
+
+.panes{flex:1;min-height:0;display:flex;gap:6px;padding:6px;background:var(--bg);position:relative}
+.pane{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;position:relative;container-type:inline-size;background:var(--list);border:.5px solid var(--line);border-radius:8px;overflow:hidden}
+.pane.focused{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent-soft)}
+.pane:not(.focused) .pathbar{opacity:.62}
+.pane:not(.focused) .list{opacity:.84}
+.split{display:flex;flex:1;min-width:0;min-height:0;position:relative}
+.cell{display:flex;min-width:0;min-height:0;overflow:hidden}
+.cell>.pane{border-radius:8px}
+.grip{width:7px;flex:none;display:grid;place-items:center;cursor:col-resize}
+.grip i{display:block;width:1px;height:100%;background:transparent;transition:background .12s}
+.grip:hover i,.grip.on i{background:var(--accent)}
+
+.pathbar{height:33px;flex:none;display:flex;align-items:center;gap:3px;padding:0 8px;border-bottom:.5px solid var(--line);background:var(--bg-head)}
+.navbtn{width:21px;height:21px;flex:none;display:grid;place-items:center;border:0;border-radius:4px;background:transparent;color:var(--dim)}
+.navbtn:hover{background:var(--hover);color:var(--text)}
+.navbtn:disabled{opacity:.28}
+.crumbs{display:flex;align-items:center;gap:1px;overflow:hidden;min-width:0}
+.crumb{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 4px;border:0;border-radius:4px;background:transparent;color:var(--dim);font-size:12px;white-space:nowrap}
+.crumb:hover{background:var(--hover);color:var(--text)}
+.crumb.cur{color:var(--text);font-weight:500}
+.crumb .g{width:13px;height:13px}
+.sep{color:var(--dim);opacity:.5;font-size:11px}
+.searchbox{display:flex;align-items:center;gap:4px;height:22px;width:132px;padding:0 6px;border-radius:5px;background:var(--chip);color:var(--dim);margin-left:auto}
+.searchbox input{border:0;background:transparent;color:var(--text);font:inherit;font-size:12px;outline:none;width:100%}
+.pb-btn{width:24px;height:22px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim)}
+.pb-btn:hover{background:var(--hover);color:var(--text)}
+
+.list{flex:1;overflow:auto;position:relative}
+.head{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:var(--cols);height:24px;align-items:center;padding-right:10px;background:var(--bg-head);border-bottom:.5px solid var(--line);color:var(--dim);font-size:11.5px}
+.head>div{display:flex;align-items:center;gap:3px;padding-left:8px;overflow:hidden;white-space:nowrap}
+.head>div.sorted{color:var(--text)}
+.head .arrow{font-size:9px}
+.rows{position:relative}
+.row{position:absolute;left:0;right:0;display:grid;grid-template-columns:var(--cols);height:28px;align-items:center;padding-right:10px;font-size:12.5px}
+.row>div{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-left:8px}
+.row.alt{background:var(--row-alt)}
+.row:hover{background:var(--hover)}
+.row>.c-name{display:flex;align-items:center;gap:6px;padding-left:6px}
+.row.sel,.row.sel:hover{background:var(--accent-sel);color:#fff}
+.row.sel .c-date,.row.sel .c-size,.row.sel .c-kind{color:rgba(255,255,255,.82)}
+.nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ficon{width:16px;height:16px;flex:none;display:block}
+
+/* 空状态：现状一行灰字；建议居中空态 */
+.empty{padding:26px 16px;color:var(--dim);font-size:12px}
+.emptywrap{position:relative;height:calc(100% - 24px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:24px;color:var(--dim)}
+.emptywrap .bigico{width:44px;height:44px;color:var(--dim);opacity:.55}
+.emptywrap .bigico .g{width:44px;height:44px;stroke-width:1.2}
+.emptywrap p{margin:0;font-size:12.5px;color:var(--text);opacity:.85}
+.emptywrap .pbtn{margin-top:2px}
+.emptywrap .sc{margin:0;font-size:11px;color:var(--dim)}
+
+.status{height:22px;flex:none;display:flex;align-items:center;gap:10px;padding:0 10px;border-top:.5px solid var(--line);font-size:11px;color:var(--dim);background:var(--bg)}
+.status .path{color:var(--text);opacity:.75;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.status .right{margin-left:auto;display:flex;align-items:center;gap:10px}
+.status .identity{display:flex;align-items:center;gap:5px;color:var(--text);opacity:.8;font-weight:500}
+.status .identity .g{width:12px;height:12px;color:var(--dim)}
+
+/* ========== 设置页 ========== */
+.sethead{height:33px;flex:none;display:flex;align-items:center;gap:8px;padding:0 8px 0 12px;border-bottom:.5px solid var(--line);background:var(--bg-head)}
+.sethead .ttl{display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600}
+.sethead .ttl .g{width:14px;height:14px;color:var(--dim)}
+.setclose{margin-left:auto;width:22px;height:22px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);font-size:14px;line-height:1}
+.setclose:hover{background:var(--hover);color:var(--text)}
+.setbody{flex:1;overflow:auto;padding:20px 26px 30px;position:relative}
+.setinner{max-width:540px;position:relative}
+.setgroup{margin-bottom:19px}
+.setgroup h3{margin:0 0 6px;font-size:11px;font-weight:600;color:var(--dim);letter-spacing:.4px}
+.setrows{border:.5px solid var(--line);border-radius:9px;overflow:hidden;background:var(--list)}
+.setrow{position:relative;display:flex;align-items:center;gap:14px;min-height:42px;padding:8px 12px;font-size:12.5px}
+.setrow+.setrow{border-top:.5px solid var(--line)}
+.setrow .lbl{flex:1;min-width:0}
+.setrow .lbl b{font-weight:500}
+.setrow .desc{display:block;margin-top:2px;font-size:11px;line-height:1.5;color:var(--dim)}
+.setrow .val{flex:none;white-space:nowrap;color:var(--dim);font-size:11.5px}
+.setrow .val.danger{color:var(--danger)}
+.seg{display:flex;gap:1px;flex:none;padding:1px;border-radius:6px;background:var(--chip)}
+.seg button{height:23px;min-width:30px;padding:0 9px;border:0;border-radius:5px;background:transparent;color:var(--text);font:inherit;font-size:11.5px}
+.seg button.on{background:var(--seg-on);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.14)}
+.switch{width:38px;height:22px;flex:none;position:relative;padding:0;border:0;border-radius:11px;background:var(--switch-off)}
+.switch::after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.28)}
+.switch.on{background:var(--accent)}
+.switch.on::after{left:18px}
+.grphead{display:flex;align-items:flex-start;gap:12px;margin:0 0 8px}
+.grphead .lbl{flex:1;min-width:0}
+.grphead b{display:block;font-size:12px;font-weight:600;color:var(--text)}
+.grphead .desc{display:block;margin-top:2px;font-size:11px;line-height:1.5;color:var(--dim)}
+.subrows{margin-left:15px}
+.grpnote{margin:6px 2px 0 15px;font-size:11px;line-height:1.55;color:var(--dim);opacity:.9}
+.setbody .foot{margin:2px 2px 0;font-size:11px;line-height:1.65;color:var(--dim)}
+.setbody .foot code,.setrow .desc code{font:10.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;padding:0 3px;border-radius:3px;background:var(--chip);color:var(--text);opacity:.8}
+
+/* ========== 浮层 ========== */
+.overlay{position:fixed;inset:0;z-index:80;display:none;place-items:center;background:rgba(0,0,0,.45)}
+.overlay.on{display:grid}
+.card{width:min(90vw,560px);padding:20px 22px;border-radius:12px;background:var(--list);color:var(--text);box-shadow:0 30px 70px rgba(0,0,0,.45);position:relative}
+.card h2{margin:0 0 14px;font-size:14px;font-weight:600}
+.keys{display:grid;grid-template-columns:1fr 1fr;gap:7px 18px;font-size:12.5px}
+.keys div{display:flex;align-items:center;gap:8px}
+kbd{min-width:34px;padding:1px 6px;border-radius:4px;background:var(--chip);border:.5px solid var(--line);font:inherit;font-size:11.5px;text-align:center}
+.fine{margin:16px 0 0;font-size:11.5px;line-height:1.6;color:var(--dim)}
+.pbtn{height:26px;padding:0 12px;border:0;border-radius:6px;background:var(--chip);color:var(--text);font-size:12px}
+.pbtn:hover{background:var(--hover)}
+.pbtn.primary{background:var(--accent);color:#fff}
+.pbtn.primary:hover{filter:brightness(1.06)}
+.pbtn.danger{background:transparent;color:var(--danger);box-shadow:inset 0 0 0 .5px var(--danger)}
+.pbtn.danger:hover{background:rgba(215,0,21,.08)}
+.card-actions{display:flex;align-items:center;justify-content:flex-end;gap:8px;margin-top:18px}
+.checkline{display:flex;align-items:center;gap:6px;margin-right:auto;font-size:12px;color:var(--dim)}
+.conflict-name{font-weight:600;overflow-wrap:anywhere}
+.conflict-row{font-size:12.5px;color:var(--dim);margin-top:6px}
+
+/* ========== 原型控制条 + 标注 ========== */
+.proto{width:min(96vw,1440px);flex:none;display:flex;align-items:center;gap:8px;color:#cbd1da;font-size:11.5px;flex-wrap:wrap}
+.badge{padding:2px 7px;border-radius:4px;background:#f5c542;color:#231d00;font-weight:700;font-size:10px;letter-spacing:.6px}
+.proto .note{opacity:.6}
+.proto .spacer{flex:1}
+.protoseg{display:flex;gap:1px;background:rgba(255,255,255,.12);border-radius:6px;padding:1px}
+.protoseg button{height:22px;padding:0 9px;border:0;border-radius:5px;background:transparent;color:#d6dae1;font-size:11.5px}
+.protoseg button.on{background:rgba(255,255,255,.92);color:#1d1d1f}
+.pbtn.proto-btn{height:24px;padding:0 10px;border:0;border-radius:6px;background:rgba(255,255,255,.14);color:#e6e9ee;font-size:11.5px}
+.pbtn.proto-btn:hover{background:rgba(255,255,255,.24)}
+.pbtn.proto-btn.on{background:rgba(255,255,255,.92);color:#1d1d1f}
+
+.legend{width:min(96vw,1440px);flex:none;display:none;grid-template-columns:1fr 1fr;gap:2px 22px;padding:9px 12px;border-radius:8px;background:rgba(10,12,16,.6);color:#c9cfd8;font-size:11.5px;line-height:1.5;max-height:150px;overflow:auto}
+.legend.on{display:grid}
+.legend .li{display:flex;gap:7px;align-items:baseline}
+.legend .ln{flex:none;width:15px;height:15px;border-radius:50%;background:#f5c542;color:#231d00;font:700 10px/15px -apple-system,sans-serif;text-align:center;transform:translateY(2px)}
+.legend b{color:#eef2f7;font-weight:600}
+.legend .f{grid-column:1/-1;margin-top:4px;padding-top:6px;border-top:.5px solid rgba(255,255,255,.12);opacity:.62}
+
+.mk{position:absolute;z-index:30;width:16px;height:16px;border-radius:50%;background:#f5c542;color:#231d00;font:700 10px/16px -apple-system,sans-serif;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.35);pointer-events:none}
+
+.stage:not(.notes) .mk{display:none}
+
+/* ========== 建议态与现状的差异（全部集中在这里） ========== */
+/* 1 工具栏：只渲染另一套按钮 */
+.win[data-mode=after] .tb-before,.win[data-mode=before] .tb-after{display:none}
+/* 2 已关闭标签对比度 */
+.win[data-mode=after] .page-item.closed{opacity:.62}
+.win[data-mode=after] .page-item.closed:hover{opacity:.8}
+/* 3 新建面板区：移出列表，进底部条；工作区 + 并入菜单 */
+.win[data-mode=after] .sb-hints{display:none}
+.win[data-mode=before] .sb-addgroup{display:none}
+.win[data-mode=after] .sb-wsadd{display:none}
+/* 4 列表：去斑马纹、等宽数字、大小右对齐 */
+.win[data-mode=after] .row.alt:not(.sel){background:transparent}
+.win[data-mode=after] .rows .c-date,.win[data-mode=after] .rows .c-size{font-variant-numeric:tabular-nums}
+.win[data-mode=after] .row>.c-size,.win[data-mode=after] .head>div:nth-child(3){justify-content:flex-end;text-align:right;padding-right:4px}
+.win[data-mode=after] .row.sel>.c-date,.win[data-mode=after] .row.sel>.c-size,.win[data-mode=after] .row.sel>.c-kind{color:rgba(255,255,255,.9)}
+/* 5 焦点环只在多面板时出现 */
+.win[data-mode=after] .panes[data-count="1"] .pane.focused{border-color:var(--line);box-shadow:none}
+/* 6 分栏缝：现状没有握把 */
+.win[data-mode=before] .grip{cursor:default;width:6px}
+.win[data-mode=before] .grip i{display:none}
+/* 设置页：目录类动作不可用（与真实实现一致） */
+.win[data-view=settings] .wtoolbar .wt:not(.keep){opacity:.22}
+/* 7 空目录 */
+.win[data-mode=before] .emptywrap{display:none}
+.win[data-mode=after] .empty{display:none}
+/* 9 设置页：居中 + 删内部模型脚注 */
+.win[data-mode=after] .setbody{padding:26px 26px 34px}
+.win[data-mode=after] .setinner{max-width:600px;margin:0 auto}
+.win[data-mode=before] .setfoot-after{display:none}
+.win[data-mode=after] .setfoot-before{display:none}
+/* 10 帮助：删散文 */
+.win[data-mode=before] .help-full{display:block}
+.win[data-mode=after] .help-full{display:none}
+/* 11 语义红 */
+.win[data-mode=after] .setrow .val.danger{color:var(--danger)}
+.win[data-mode=after] .nav-item .sub{opacity:1}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-link" viewBox="0 0 16 16"><path d="M6.4 9.6 9.6 6.4"/><path d="M7 4.6 8.2 3.4a2.4 2.4 0 0 1 3.4 3.4L10.4 8"/><path d="M9 11.4 7.8 12.6a2.4 2.4 0 0 1-3.4-3.4L5.6 8"/></symbol>
+  <symbol id="i-folderplus" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/><path d="M8 8.4v3.2M6.4 10h3.2"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 16 16"><path d="M11.2 2.6 13.4 4.8 5.8 12.4 2.8 13.2 3.6 10.2Z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 16 16"><path d="M3.2 4.6h9.6M6.2 4.6V3.2h3.6v1.4M4.4 4.6l.6 8.2a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.2"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 16 16"><rect x="5.4" y="2.6" width="8" height="8" rx="1.4"/><path d="M10.6 13.4H3.6a1 1 0 0 1-1-1V5.4"/></symbol>
+  <symbol id="i-cut" viewBox="0 0 16 16"><circle cx="4.2" cy="11.8" r="1.7"/><circle cx="11.8" cy="11.8" r="1.7"/><path d="M5.4 10.5 12.2 2.4M10.6 10.5 3.8 2.4"/></symbol>
+  <symbol id="i-split" viewBox="0 0 16 16"><rect x="2" y="3.5" width="5.2" height="9" rx="1.2"/><rect x="8.8" y="3.5" width="5.2" height="9" rx="1.2"/></symbol>
+  <symbol id="i-down" viewBox="0 0 16 16"><rect x="3.5" y="2" width="9" height="5.2" rx="1.2"/><rect x="3.5" y="8.8" width="9" height="5.2" rx="1.2"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 16 16"><rect x="2.4" y="2.4" width="4.6" height="4.6" rx="1"/><rect x="9" y="2.4" width="4.6" height="4.6" rx="1"/><rect x="2.4" y="9" width="4.6" height="4.6" rx="1"/><rect x="9" y="9" width="4.6" height="4.6" rx="1"/></symbol>
+  <symbol id="i-sort" viewBox="0 0 16 16"><path d="M4 3v9.6M2.2 10.8 4 12.6l1.8-1.8"/><path d="M9 4h4.8M9 8h3.6M9 12h2.4"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 16 16"><path d="M1.6 8S4 3.8 8 3.8 14.4 8 14.4 8 12 12.2 8 12.2 1.6 8 1.6 8Z"/><circle cx="8" cy="8" r="2"/></symbol>
+  <symbol id="i-more" viewBox="0 0 16 16"><circle cx="3" cy="8" r="1.2" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.2" fill="currentColor" stroke="none"/><circle cx="13" cy="8" r="1.2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-chevL" viewBox="0 0 16 16"><path d="M10 3.4 5.2 8l4.8 4.6"/></symbol>
+  <symbol id="i-chevR" viewBox="0 0 16 16"><path d="M6 3.4 10.8 8 6 12.6"/></symbol>
+  <symbol id="i-chevD" viewBox="0 0 16 16"><path d="M3.6 6 8 10.4 12.4 6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></symbol>
+  <symbol id="i-home" viewBox="0 0 16 16"><path d="M2.6 7.6 8 2.8l5.4 4.8"/><path d="M4.2 7v6h7.6V7"/></symbol>
+  <symbol id="i-disk" viewBox="0 0 16 16"><rect x="2" y="4.2" width="12" height="7.6" rx="1.8"/><circle cx="11.2" cy="8" r="1"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.2"/><path d="M2.9 8h10.2"/><path d="M8 2.8c1.5 1.5 2.3 3.3 2.3 5.2S9.5 11.7 8 13.2c-1.5-1.5-2.3-3.3-2.3-5.2S6.5 4.3 8 2.8Z"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 16 16"><path d="M4.9 11.6h6.6a2.3 2.3 0 0 0 .3-4.6 3.1 3.1 0 0 0-6-.8 2.4 2.4 0 0 0-.9 5.4Z"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></symbol>
+  <symbol id="i-folderbig" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 16 16"><path d="M5.6 2.6h4.8v1.9l-1 1v2.4l1.7 2.1H3.9l1.7-2.1V5.5l-1-1z"/><path d="M8 9.9v3.5"/></symbol>
+  <symbol id="i-panelplus" viewBox="0 0 16 16"><rect x="2" y="3.2" width="12" height="9.6" rx="1.6"/><path d="M2.6 6.2h10.8"/><path d="M8 8.4v3M6.5 9.9h3"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M13.20 6.97 14.96 7.25 14.96 8.75 13.20 9.03 12.41 10.94 13.45 12.39 12.39 13.45 10.94 12.41 9.03 13.20 8.75 14.96 7.25 14.96 6.97 13.20 5.06 12.41 3.61 13.45 2.55 12.39 3.59 10.94 2.80 9.03 1.04 8.75 1.04 7.25 2.80 6.97 3.59 5.06 2.55 3.61 3.61 2.55 5.06 3.59 6.97 2.80 7.25 1.04 8.75 1.04 9.03 2.80 10.94 3.59 12.39 2.55 13.45 3.61 12.41 5.06Z M10.6 8A2.6 2.6 0 1 0 5.4 8A2.6 2.6 0 1 0 10.6 8Z"/></symbol>
+</defs></svg>
+
+<div class="stage notes" id="stage">
+  <div class="win" id="win" data-mode="after">
+    <aside class="sidebar">
+      <div class="sb-top">
+        <div class="lights">
+          <i class="l red"></i><i class="l yellow"></i><i class="l green"></i>
+          <span class="app-name">QExp</span>
+          <button class="sb-toggle" title="收起侧栏 ⌘\">«</button>
+        </div>
+        <button class="ws-title">
+          <span class="ws-dot"></span>
+          <span class="ws-name">Aurora</span>
+          <span class="ws-chev"><svg class="g" width="16" height="16"><use href="#i-chevD"/></svg></span>
+        </button>
+        <label class="goto">
+          <svg class="g"><use href="#i-search"/></svg>
+          <input placeholder="前往路径…" spellcheck="false">
+          <kbd>⌘K</kbd>
+        </label>
+      </div>
+
+      <div class="sb-scroll">
+        <div class="page-item inview focused" data-sb="desktop">
+          <svg class="g"><use href="#i-folder"/></svg><span class="nm">Desktop</span>
+          <span class="pinmark"><svg class="g"><use href="#i-pin"/></svg></span>
+          <button class="pageclose">×</button>
+        </div>
+        <div class="page-item closed">
+          <svg class="g"><use href="#i-folder"/></svg><span class="nm">Aurora</span>
+          <span class="pinmark"><svg class="g"><use href="#i-pin"/></svg></span>
+          <i class="mk" style="right:-6px;top:5px">2</i>
+        </div>
+        <div class="sec">位置</div>
+        <div class="nav-item"><svg class="g"><use href="#i-cloud"/></svg><span class="nm">iCloud 云盘</span></div>
+        <div class="nav-item"><svg class="g"><use href="#i-home"/></svg><span class="nm">主目录</span></div>
+        <div class="nav-item"><svg class="g"><use href="#i-disk"/></svg><span class="nm">Macintosh HD</span><span class="sub">82.4 GB</span></div>
+        <div class="nav-item"><svg class="g"><use href="#i-disk"/></svg><span class="nm">备份盘</span><span class="sub">412.6 GB</span></div>
+        <div class="nav-item"><svg class="g"><use href="#i-trash"/></svg><span class="nm">废纸篓</span></div>
+        <div class="zone-sep"></div>
+
+        <div class="page-item" data-sb="temp">
+          <svg class="g"><use href="#i-folder"/></svg><span class="nm">项目</span>
+          <button class="pageclose">×</button>
+        </div>
+
+        <!-- 现状：两段常驻说明 + 列表里的新建入口；建议里整块不渲染 -->
+        <div class="sb-hints">
+          <div class="hint">新打开的目录会落在临时区</div>
+          <button class="page-add sb-newgroup-inline">
+            <svg class="g"><use href="#i-plus"/></svg><span class="nm">新建面板区</span>
+          </button>
+          <div class="hint">点标签切换面板区；⌘D 在当前面板区加面板；⌘W 关闭标签</div>
+        </div>
+      </div>
+
+      <div class="ws-switch">
+        <button class="space-dot on"></button>
+        <button class="space-dot"></button>
+        <button class="space-dot o"></button>
+        <button class="space-add sb-wsadd">+</button>
+        <span class="spacer"></span>
+        <button class="sb-addgroup" title="新建面板区">
+          <svg class="g"><use href="#i-panelplus"/></svg>
+        </button>
+        <button class="space-gear" title="设置 ⌘,"><svg class="g"><use href="#i-gear"/></svg></button>
+        <i class="mk" style="right:34px;top:-7px">3</i>
+      </div>
+    </aside>
+
+    <section class="main">
+      <!-- 现状：11 个动作（复制路径 / 新建 / 重命名 / 删除 / 复制 / 移动 / 右分栏 / 下分栏 / 视图 / 排序 / 隐藏文件 + ⋯） -->
+      <div class="wtoolbar tb-before">
+        <button class="wt" title="复制路径 ⌘⇧C"><svg class="g"><use href="#i-link"/></svg></button>
+        <span class="wsep"></span>
+        <button class="wt" title="新建文件夹 ⌘⇧N"><svg class="g"><use href="#i-folderplus"/></svg></button>
+        <button class="wt" title="重命名 F2"><svg class="g"><use href="#i-pencil"/></svg></button>
+        <button class="wt" title="移到废纸篓 ⌘⌫"><svg class="g"><use href="#i-trash"/></svg></button>
+        <span class="wsep"></span>
+        <button class="wt" title="复制到另一个面板 F5"><svg class="g"><use href="#i-copy"/></svg></button>
+        <button class="wt" title="移动到另一个面板 F6"><svg class="g"><use href="#i-cut"/></svg></button>
+        <span class="wsep"></span>
+        <button class="wt" title="右侧分栏 ⌘D"><svg class="g"><use href="#i-split"/></svg></button>
+        <button class="wt" title="下方分栏 ⌘⇧D"><svg class="g"><use href="#i-down"/></svg></button>
+        <span class="wsep"></span>
+        <button class="wt" title="切换视图"><svg class="g"><use href="#i-grid"/></svg></button>
+        <button class="wt" title="排序"><svg class="g"><use href="#i-sort"/></svg></button>
+        <button class="wt" title="显示隐藏文件 ⌘⇧."><svg class="g"><use href="#i-eye"/></svg></button>
+        <span class="wgap"></span>
+        <button class="wt" title="全部操作"><svg class="g"><use href="#i-more"/></svg></button>
+      </div>
+
+      <!-- 建议：7 个动作；复制路径 / 搬运 / 隐藏文件 进 ⋯ -->
+      <div class="wtoolbar tb-after">
+        <button class="wt" title="新建文件夹 ⌘⇧N"><svg class="g"><use href="#i-folderplus"/></svg></button>
+        <button class="wt" title="重命名 F2"><svg class="g"><use href="#i-pencil"/></svg></button>
+        <button class="wt" title="移到废纸篓 ⌘⌫"><svg class="g"><use href="#i-trash"/></svg></button>
+        <span class="wsep"></span>
+        <button class="wt" title="右侧分栏 ⌘D"><svg class="g"><use href="#i-split"/></svg></button>
+        <button class="wt" title="下方分栏 ⌘⇧D"><svg class="g"><use href="#i-down"/></svg></button>
+        <span class="wsep"></span>
+        <button class="wt" title="切换视图"><svg class="g"><use href="#i-grid"/></svg></button>
+        <button class="wt" title="排序"><svg class="g"><use href="#i-sort"/></svg></button>
+        <span class="wgap"></span>
+        <button class="wt keep" title="全部操作（复制路径、复制/移动到另一面板、显示隐藏文件）"><svg class="g"><use href="#i-more"/></svg></button>
+        <i class="mk" style="right:2px;top:2px">1</i>
+      </div>
+
+      <div class="panes" id="panes" data-count="1"></div>
+      <div class="status" id="status"></div>
+    </section>
+  </div>
+
+  <div class="proto">
+    <span class="badge">PROTOTYPE</span>
+    <span class="note">内存 mock · 目录/文件名全部虚构 · 不代表已实现</span>
+    <span class="spacer"></span>
+    <div class="protoseg" id="seg-mode">
+      <button data-mode="before">现状</button>
+      <button data-mode="after" class="on">建议</button>
+    </div>
+    <div class="protoseg" id="seg-view">
+      <button data-view="list" class="on">列表</button>
+      <button data-view="split">双栏</button>
+      <button data-view="empty">空目录</button>
+      <button data-view="settings">设置</button>
+    </div>
+    <button class="pbtn proto-btn" id="btn-conflict">冲突弹窗</button>
+    <button class="pbtn proto-btn" id="btn-help">快捷键</button>
+    <button class="pbtn proto-btn" id="btn-theme">切换暗色</button>
+    <button class="pbtn proto-btn on" id="btn-notes">标注</button>
+  </div>
+
+  <div class="legend on" id="legend">
+    <div class="li"><span class="ln">1</span><span><b>窗口工具栏</b> 11 个图标 → 7 个 + ⋯；复制路径、复制/移动到另一面板、显示隐藏文件进 ⋯</span></div>
+    <div class="li"><span class="ln">2</span><span><b>已关闭标签</b> 不透明度 .48 → .62（对比 2.97:1 → 4.52:1）；卷容量去掉 .8</span></div>
+    <div class="li"><span class="ln">3</span><span><b>新建面板区</b> 从临时区列表移到侧栏底条；工作区的 + 并入工作区菜单（菜单里已有）</span></div>
+    <div class="li"><span class="ln">4</span><span><b>文件列表</b> 去斑马纹、日期/大小用等宽数字、大小列右对齐</span></div>
+    <div class="li"><span class="ln">5</span><span><b>焦点环</b> 单面板不画（现在整块内容被蓝框围住，像输入框）</span></div>
+    <div class="li"><span class="ln">6</span><span><b>分栏缝</b> 可拖拽改比例，握把只在悬停时出现（ratio 已在数据模型里）</span></div>
+    <div class="li"><span class="ln">7</span><span><b>空目录</b> 一行灰字 → 居中空态 + 新建文件夹</span></div>
+    <div class="li"><span class="ln">8</span><span><b>冲突弹窗</b> 破坏性动作不再是 primary：保留两者为默认，替换改红描边</span></div>
+    <div class="li"><span class="ln">9</span><span><b>设置页</b> 内容 540 左对齐 → 600 居中；删掉解释内部模型的脚注</span></div>
+    <div class="li"><span class="ln">10</span><span><b>帮助</b> 删掉 627 字的区域散文，只留快捷键表</span></div>
+    <div class="li"><span class="ln">11</span><span><b>语义红</b> 危险色 #ff453a → #d70015（3.41:1 → 4.9:1）</span></div>
+    <div class="li f">行为类改动（⌘A 全选、空格 Quick Look、Return 重命名、拖拽搬运）不在静态原型里，落地时逐条验证。</div>
+  </div>
+</div>
+
+<div class="overlay" id="conflict">
+  <div class="card" id="conflict-card"></div>
+</div>
+<div class="overlay" id="help">
+  <div class="card" id="help-card"></div>
+</div>
+
+<script>
+/* ===================== 状态 ===================== */
+const state = { mode: 'after', view: 'list', theme: 'light', notes: true, ratio: 52 };
+const $ = (s) => document.querySelector(s);
+const I = (id, cls = 'g') => `<svg class="${cls}"><use href="#i-${id}"/></svg>`;
+
+/* ===================== mock 数据 ===================== */
+const KINDCOLOR = { md: '#8e8e93', pdf: '#ff3b30', png: '#30d158', zip: '#ff9f0a', xlsx: '#34c759', fig: '#bf5af2', dmg: '#8e8e93' };
+const sheet = (color) => `<svg class="ficon" viewBox="0 0 32 32"><path d="M8 3h11.4L25 8.6V28a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" fill="#fff" stroke="rgba(0,0,0,.24)"/><path d="M19.4 3v5.6H25" fill="none" stroke="rgba(0,0,0,.24)"/><rect x="11" y="17" width="10" height="3.4" rx="1.7" fill="${color}"/></svg>`;
+const folderIcon = `<svg class="ficon" viewBox="0 0 32 32"><path d="M3 9a3 3 0 0 1 3-3h6.4l2.6 3H26a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3Z" fill="#4b9bec"/><path d="M3 12h26v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3Z" fill="#69b7f9"/></svg>`;
+
+const DESKTOP = [
+  { name: '视觉素材', dir: true, date: '昨天 15:06', size: '—', kind: '文件夹' },
+  { name: 'Aurora', dir: true, date: '昨天 21:06', size: '—', kind: '文件夹' },
+  { name: '待办清单.md', ext: 'md', date: '今天 09:46', size: '1.8 KB', kind: 'Markdown 文稿' },
+  { name: '会议纪要 11-26.pdf', ext: 'pdf', date: '昨天 06:06', size: '1.4 MB', kind: 'PDF 文稿', sel: true },
+  { name: '截图 示例 21.58.12.png', ext: 'png', date: '今天 09:52', size: '2.1 MB', kind: 'PNG 图像' },
+  { name: '旧版本备份.zip', ext: 'zip', date: '2026/11/25 10:06', size: '128 MB', kind: '压缩归档' },
+  { name: '预算表.xlsx', ext: 'xlsx', date: '2025/6/16 13:51', size: '24 KB', kind: 'Excel 工作表' },
+  { name: '原型 v3.fig', ext: 'fig', date: '昨天 03:06', size: '8.0 MB', kind: 'Figma 文稿' },
+];
+const DOWNLOADS = [
+  { name: '安装包 3.2.dmg', ext: 'dmg', date: '今天 10:12', size: '412 MB', kind: '磁盘映像' },
+  { name: '发票-11月.pdf', ext: 'pdf', date: '昨天 18:40', size: '96 KB', kind: 'PDF 文稿' },
+  { name: '素材包.zip', ext: 'zip', date: '2026/11/20 09:30', size: '1.2 GB', kind: '压缩归档' },
+  { name: '旅行照片', dir: true, date: '2026/10/02 14:22', size: '—', kind: '文件夹' },
+];
+
+/* ===================== 渲染 ===================== */
+function rowsHTML(list) {
+  return list
+    .map(
+      (e, i) => `<div class="row${i % 2 ? ' alt' : ''}${e.sel ? ' sel' : ''}" style="top:${i * 28}px">
+      <div class="c-name">${e.dir ? folderIcon : sheet(KINDCOLOR[e.ext] || '#8e8e93')}<span class="nm">${e.name}</span></div>
+      <div class="c-date">${e.date}</div>
+      <div class="c-size">${e.size}</div>
+      <div class="c-kind">${e.kind}</div>
+    </div>`,
+    )
+    .join('');
+}
+
+function paneHTML(o) {
+  const crumbs = o.crumbs
+    .map((c, i) => {
+      const last = i === o.crumbs.length - 1;
+      const ico = c.ico ? I(c.ico) : '';
+      return `${i ? '<span class="sep">›</span>' : ''}<button class="crumb${last ? ' cur' : ''}">${ico}<span>${c.label}</span></button>`;
+    })
+    .join('');
+  const head = `<div class="head"><div class="sorted">名称<span class="arrow">▲</span></div><div>修改日期</div><div>大小</div><div>种类</div></div>`;
+  return `<section class="pane${o.focused ? ' focused' : ''}" data-pane="${o.id}">
+    <div class="pathbar">
+      <button class="navbtn" title="后退 ⌘[">${I('chevL')}</button>
+      <button class="navbtn" title="前进 ⌘]">${I('chevR')}</button>
+      <div class="crumbs">${crumbs}</div>
+      <div class="searchbox">${I('search')}<input placeholder="过滤"></div>
+      <button class="pb-btn" title="面板菜单">${I('more')}</button>
+    </div>
+    <div class="list">
+      ${head}
+      ${o.empty
+        ? `<div class="empty">文件夹为空</div>
+           <div class="emptywrap">
+             <span class="bigico">${I('folderbig', 'g')}</span>
+             <p>这个文件夹是空的</p>
+             <button class="pbtn primary">新建文件夹</button>
+             <span class="sc">⌘⇧N</span>
+             ${o.mk ? o.mk : ''}
+           </div>`
+        : `<div class="rows" style="height:${o.rows.length * 28}px">${rowsHTML(o.rows)}</div>${o.mk || ''}`}
+    </div>
+  </section>`;
+}
+
+const MK5 = `<i class="mk" style="left:8px;bottom:10px">5</i>`;
+
+function viewHTML() {
+  if (state.view === 'list') {
+    return paneHTML({
+      id: 'p1', focused: true, crumbs: [{ label: 'ada', ico: 'home' }, { label: 'Desktop' }],
+      rows: DESKTOP, mk: `<i class="mk" style="top:3px;right:4px">4</i>${MK5}`,
+    });
+  }
+  if (state.view === 'split') {
+    const r = state.ratio;
+    return `<div class="split" id="split">
+      <div class="cell" style="flex:${r}">
+        ${paneHTML({ id: 'p1', focused: true, crumbs: [{ label: 'ada', ico: 'home' }, { label: 'Desktop' }], rows: DESKTOP })}
+      </div>
+      <div class="grip" id="grip"><i></i></div>
+      <div class="cell" style="flex:${100 - r}">
+        ${paneHTML({ id: 'p2', focused: false, crumbs: [{ label: 'ada', ico: 'home' }, { label: 'Downloads' }], rows: DOWNLOADS })}
+      </div>
+      <i class="mk" style="left:calc(${r}% - 8px);top:46%">6</i>
+    </div>`;
+  }
+  if (state.view === 'empty') {
+    return paneHTML({
+      id: 'p1', focused: true, empty: true,
+      crumbs: [{ label: 'ada', ico: 'home' }, { label: '新建文件夹' }],
+      mk: `<i class="mk" style="right:10px;top:8px">7</i>`,
+    });
+  }
+  return settingsHTML();
+}
+
+function settingsHTML() {
+  const seg = (opts, on) => `<span class="seg">${opts.map((o) => `<button class="${o === on ? 'on' : ''}">${o}</button>`).join('')}</span>`;
+  const sw = (on) => `<button class="switch${on ? ' on' : ''}"></button>`;
+  const row = (t, d, c) => `<div class="setrow"><span class="lbl"><b>${t}</b><span class="desc">${d}</span></span>${c}</div>`;
+  const grp = (t, rows) => `<div class="setgroup"><h3>${t}</h3><div class="setrows">${rows}</div></div>`;
+  return `<section class="pane focused" data-pane="s1">
+    <div class="sethead">
+      <span class="ttl">${I('gear')}设置</span>
+      <button class="setclose" title="关闭标签 ⌘W">×</button>
+    </div>
+    <div class="setbody"><div class="setinner"><i class="mk" style="left:-26px;top:-8px">9</i>
+      ${grp('外观', row('主题', '覆盖系统外观；跟随系统时随 macOS 亮暗自动切换。', seg(['跟随系统', '亮色', '暗色'], '跟随系统')))}
+      <div class="setgroup">
+        <div class="grphead"><span class="lbl"><b>位置</b><span class="desc">关掉后侧栏整块「位置」不出现。</span></span>${sw(true)}</div>
+        <div class="setrows subrows">
+          ${row('iCloud 云盘', '显示云盘；没开启时这一项自动不出现。', sw(true))}
+          ${row('主目录', '直接打开当前用户的主目录。', sw(true))}
+          ${row('网络', '打开 <code>/Network</code>：已挂载的服务器与共享。', sw(false))}
+          ${row('硬盘与卷', '启动盘与全部已挂载卷，行尾显示可用空间。', sw(true))}
+          ${row('废纸篓', '打开 <code>~/.Trash</code>，固定排在最后。', sw(true))}
+        </div>
+      </div>
+      ${grp('浏览', row('显示隐藏文件', '点开头的文件与系统隐藏项，立即重列。⌘⇧.', sw(false)) + row('新目录页默认视图', '新开的目录页采用这个视图。', seg(['列表', '图标'], '列表')) + row('新目录页默认排序', '只作用于新开的目录页。', seg(['名称', '修改日期', '大小', '种类'], '名称')))}
+      ${grp('文件操作', row('冲突处理', '复制/移动遇到同名时的默认决定。', seg(['每次询问', '直接替换', '直接跳过'], '每次询问')))}
+      ${grp('数据与关于',
+        `<div class="setrow"><span class="lbl"><b>数据位置</b><span class="desc"><code>~/Library/Application Support/QExp/state.json</code></span></span><span class="val">在 Finder 中显示 ›</span></div>` +
+          `<div class="setrow"><span class="lbl"><b>版本</b><span class="desc">0.1.4 · 本地构建，非沙盒</span></span></div>` +
+          `<div class="setrow"><span class="lbl"><b>重置所有设置</b><span class="desc">删除 state.json 回到首次启动状态；磁盘文件不受影响。</span></span><span class="val danger">重置…</span><i class="mk" style="right:10px;top:-5px">11</i></div>`)}
+      ${grp('帮助', `<div class="setrow"><span class="lbl"><b>快捷键与说明</b><span class="desc">全部快捷键与区域划分。</span></span><span class="val">›</span></div>`)}
+      <p class="foot setfoot-before">设置立即生效并写入 <code>state.json</code>；「重置」需要重启才回到默认。设置页是页面的一种：没有路径与历史，每个工作区至多一个，重启后随标签恢复；⌘, 在当前面板区新增一块面板装它，不替换现有面板。</p>
+
+    </div></div>
+  </section>`;
+}
+
+function renderStatus() {
+  const el = $('#status');
+  if (state.view === 'settings') {
+    el.innerHTML = `<span class="identity">${I('gear')}设置</span>
+      <span class="right"><span>Aurora</span><span>单栏</span></span>`;
+    return;
+  }
+  const panes = state.view === 'split' ? '2 面板' : '单栏';
+  el.innerHTML = `<span class="path">~/Desktop</span><span>8 项 · 已选 1 项</span>
+    <span class="right"><span>Aurora</span><span>${panes} · 可用 412.6 GB</span></span>`;
+}
+
+/** 设置页是页面的一种：焦点在它上面时侧栏多一个「设置」标签，目录标签退回未聚焦。 */
+function renderSidebarState() {
+  const sb = document.querySelector('.sb-scroll');
+  const desktop = sb.querySelector('[data-sb="desktop"]');
+  const temp = sb.querySelector('[data-sb="temp"]');
+  const isSet = state.view === 'settings';
+  desktop.classList.toggle('focused', !isSet);
+  temp.classList.remove('focused');
+  const existing = sb.querySelector('[data-sb="settings"]');
+  if (isSet && !existing) {
+    const el = document.createElement('div');
+    el.className = 'page-item focused';
+    el.dataset.sb = 'settings';
+    el.innerHTML = `${I('gear')}<span class="nm">设置</span><button class="pageclose">×</button>`;
+    sb.insertBefore(el, sb.querySelector('.sb-hints') || null);
+  } else if (!isSet && existing) {
+    existing.remove();
+  }
+}
+
+function render() {
+  document.documentElement.dataset.theme = state.theme;
+  const win = $('#win');
+  win.dataset.mode = state.mode;
+  win.dataset.view = state.view;
+  $('#stage').classList.toggle('notes', state.notes);
+  $('#panes').innerHTML = viewHTML();
+  $('#panes').dataset.count = state.view === 'split' ? 2 : 1;
+  renderSidebarState();
+  renderStatus();
+  $('#seg-mode').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.mode === state.mode));
+  $('#seg-view').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.view === state.view));
+  $('#btn-theme').textContent = state.theme === 'dark' ? '切换亮色' : '切换暗色';
+  $('#btn-notes').classList.toggle('on', state.notes);
+  wireGrip();
+}
+
+/* ===================== 分栏缝拖拽 ===================== */
+function wireGrip() {
+  const grip = $('#grip');
+  const split = $('#split');
+  if (!grip || !split) return;
+  grip.addEventListener('pointerdown', (e) => {
+    if (state.mode === 'before') return;
+    e.preventDefault();
+    grip.classList.add('on');
+    grip.setPointerCapture(e.pointerId);
+    const move = (ev) => {
+      const box = split.getBoundingClientRect();
+      state.ratio = Math.min(80, Math.max(20, Math.round(((ev.clientX - box.left) / box.width) * 100)));
+      const cells = split.querySelectorAll('.cell');
+      cells[0].style.flex = state.ratio;
+      cells[1].style.flex = 100 - state.ratio;
+      const mk = split.querySelector('.mk');
+      if (mk) mk.style.left = `calc(${state.ratio}% - 8px)`;
+    };
+    const up = () => {
+      grip.classList.remove('on');
+      grip.removeEventListener('pointermove', move);
+      grip.removeEventListener('pointerup', up);
+    };
+    grip.addEventListener('pointermove', move);
+    grip.addEventListener('pointerup', up);
+  });
+}
+
+/* ===================== 浮层 ===================== */
+function conflictHTML() {
+  const before = `<div class="card-actions">
+      <label class="checkline"><input type="checkbox"> 应用于全部</label>
+      <button class="pbtn">跳过</button>
+      <button class="pbtn">保留两者</button>
+      <button class="pbtn primary">替换</button>
+    </div>
+    <i class="mk" style="right:12px;top:12px">8</i>`;
+  const after = `<div class="card-actions">
+      <label class="checkline"><input type="checkbox"> 应用于全部</label>
+      <button class="pbtn">跳过</button>
+      <button class="pbtn primary">保留两者</button>
+      <button class="pbtn danger">替换</button>
+    </div>
+    <i class="mk" style="right:12px;top:12px">8</i>`;
+  return `<h2>目标位置已有同名项目</h2>
+    <div class="conflict-name">会议纪要 11-26.pdf</div>
+    <div class="conflict-row">项目已存在于 <code>~/Downloads</code></div>
+    ${state.mode === 'after' ? after : before}`;
+}
+
+function helpHTML() {
+  const keys = [
+    ['⌘1–9', '切换工作区'], ['⌘K', '前往路径'], ['⌘D', '右侧分栏'], ['⌘⇧D', '下方分栏'],
+    ['⌘W', '关闭当前标签'], ['⌘,', '设置'], ['⌘\\', '收起侧栏'], ['⌘[', '后退'],
+    ['⌘]', '前进'], ['⌘↑', '上一级目录'], ['↵', '打开'], ['F2', '重命名'],
+    ['⌘⇧N', '新建文件夹'], ['⌘⇧C', '复制路径'], ['F5', '复制到另一栏'], ['F6', '移动到另一栏'],
+    ['⌘⌫', '移到废纸篓'], ['⌘⇧.', '显示隐藏文件'], ['Esc', '取消选择 / 关闭浮层'], ['/', '过滤当前目录'],
+  ];
+  return `<h2>快捷键</h2>
+    <div class="keys">${keys.map(([k, v]) => `<div><kbd>${k}</kbd><span>${v}</span></div>`).join('')}</div>
+    ${state.mode === 'before' ? `<p class="fine help-full">区域：左侧栏自上而下是导航区（应用名、工作区、前往）、固定区（固定标签）、位置区（快捷位置、挂载卷、废纸篓，设置里可整体或逐项关闭）、一条分割线、临时区（临时标签 + 末尾的「新建面板区」入口）；右侧自上而下是窗口工具栏、面板区、窗口底部的状态区。固定区与临时区不写分区名，固定入口在标签右键与面板 ⋯ 菜单里……（原文 627 字）</p>` : ''}
+    <div class="card-actions"><button class="pbtn" data-close>关闭</button></div>
+    <i class="mk" style="right:16px;top:12px">10</i>`;
+}
+
+/* ===================== 交互绑定 ===================== */
+$('#seg-mode').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-mode]');
+  if (!b) return;
+  state.mode = b.dataset.mode;
+  render();
+});
+$('#seg-view').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-view]');
+  if (!b) return;
+  state.view = b.dataset.view;
+  render();
+});
+$('#btn-theme').addEventListener('click', () => { state.theme = state.theme === 'dark' ? 'light' : 'dark'; render(); });
+$('#btn-notes').addEventListener('click', () => { state.notes = !state.notes; render(); });
+$('#btn-conflict').addEventListener('click', () => {
+  $('#conflict-card').innerHTML = conflictHTML();
+  $('#conflict').classList.add('on');
+});
+$('#btn-help').addEventListener('click', () => {
+  $('#help-card').innerHTML = helpHTML();
+  $('#help').classList.add('on');
+});
+document.addEventListener('click', (e) => {
+  if (e.target.id === 'conflict' || e.target.id === 'help' || e.target.closest('[data-close]')) {
+    $('#conflict').classList.remove('on');
+    $('#help').classList.remove('on');
+  }
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    $('#conflict').classList.remove('on');
+    $('#help').classList.remove('on');
+  }
+});
+
+const q = new URLSearchParams(location.search);
+if (q.get('mode') === 'before' || q.get('mode') === 'after') state.mode = q.get('mode');
+if (['list', 'split', 'empty', 'settings'].includes(q.get('view'))) state.view = q.get('view');
+if (q.get('theme') === 'dark' || q.get('theme') === 'light') state.theme = q.get('theme');
+if (q.get('notes') === '0') state.notes = false;
+render();
+const dialog = q.get('dialog');
+if (dialog === 'conflict') {
+  $('#conflict-card').innerHTML = conflictHTML();
+  $('#conflict').classList.add('on');
+} else if (dialog === 'help') {
+  $('#help-card').innerHTML = helpHTML();
+  $('#help').classList.add('on');
+}
+</script>
+</body>
+</html>
