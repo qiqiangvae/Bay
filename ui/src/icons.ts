@@ -31,6 +31,9 @@ export const I = {
   eye: G('<path d="M1.6 8S4 3.8 8 3.8 14.4 8 14.4 8 12 12.2 8 12.2 1.6 8 1.6 8Z"/><circle cx="8" cy="8" r="2"/>'),
 };
 
+/** 「位置」的条目与设置页「位置」分组共用这几枚图标：设置项和它控制的东西长得一样。 */
+export const PLACE_ICON: Record<string, string> = { cloud: I.cloud, home: I.home, network: I.globe, trash: I.trash };
+
 const sheet = (color: string) =>
   `<svg class="ficon" viewBox="0 0 32 32"><path d="M8 3h11.4L25 8.6V28a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" fill="#fff" stroke="rgba(0,0,0,.24)"/><path d="M19.4 3v5.6H25" fill="none" stroke="rgba(0,0,0,.24)"/><rect x="11" y="17" width="10" height="3.4" rx="1.7" fill="${color}"/></svg>`;
 

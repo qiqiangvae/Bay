@@ -240,7 +240,8 @@ function homePage(ws: Workspace, homePath: string): Page {
 
 /**
  * 关标签（`⌘W` 与侧栏 ×）：从它所在面板区摘掉那块面板，临时标签连页面删除。
- * 焦点先落同面板区的相邻面板；这个面板区空了就整块消失、焦点顺延到下一个面板区第一块；
+ * 焦点先落同面板区的相邻面板；这个面板区空了就整块消失、焦点回到它前面那个面板区
+ * （新建面板区与设置页都插在当前面板区之后，关掉就回到进来的那一块）；
  * 一个面板区都不剩就按侧栏顺序重开下一个固定标签，都没有就打开 home。
  */
 export function closePage(ws: Workspace, pageId: string, homePath: string): CloseResult | null {
@@ -265,7 +266,7 @@ export function closePage(ws: Workspace, pageId: string, homePath: string): Clos
   ws.groups.splice(index, 1);
   if (!page.pinned) ws.pages = ws.pages.filter((p) => p.id !== pageId);
   if (ws.groups.length) {
-    if (inActive) activateGroup(ws, index);
+    if (inActive) activateGroup(ws, Math.max(0, index - 1));
     else if (index < ws.activeGroup) ws.activeGroup -= 1;
     return { removedPage: page, deletedPage: !page.pinned, removedGroup: true };
   }
@@ -338,8 +339,8 @@ export function duplicateWorkspace(ws: Workspace): Workspace {
 }
 
 /**
- * 打开设置页：每个工作区至多一个。已打开（任一面板区）就切过去并聚焦；
- * 否则在当前面板区新增一块面板装它（等价分栏），不替换现有面板。
+ * 打开设置页：每个工作区至多一个，且永远独占一个面板区——不在任何面板区里和目录并排。
+ * 已打开（任一面板区）就切过去并聚焦；否则新建一个只有它的面板区，插在当前面板区之后并切过去。
  */
 export function openSettings(ws: Workspace): { page: Page; created: boolean } | null {
   let page = ws.pages.find((p) => p.kind === 'settings');
@@ -355,12 +356,27 @@ export function openSettings(ws: Workspace): { page: Page; created: boolean } | 
     activateGroup(ws, index, page.id);
     return { page, created };
   }
-  const current = focusedPage(ws);
-  if (!current) return null;
-  ws.groups[ws.activeGroup] = L.balance(L.splitAt(curGroup(ws), current.id, 'row', page.id));
-  ws.prevFocus = current.id;
-  ws.focused = page.id;
+  const at = ws.activeGroup + 1;
+  ws.groups.splice(at, 0, { type: 'pane', page: page.id });
+  activateGroup(ws, at, page.id);
   return { page, created };
+}
+
+/**
+ * 设置页永远独占一个面板区：旧 state 里它和目录并排在同一块的，读回来就拆成独立面板区，
+ * 焦点原本在设置页上就跟着它过去。
+ */
+function separateSettings(ws: Workspace): void {
+  const page = ws.pages.find((p) => p.kind === 'settings');
+  if (!page) return;
+  const index = groupIndexOf(ws, page.id);
+  if (index < 0) return;
+  if (L.paneIds(ws.groups[index]).length <= 1) return;
+  const { node } = L.removePane(ws.groups[index], page.id);
+  if (node) ws.groups[index] = L.balance(node);
+  ws.groups.splice(index + 1, 0, { type: 'pane', page: page.id });
+  if (ws.focused === page.id) ws.activeGroup = index + 1;
+  else if (ws.activeGroup > index) ws.activeGroup += 1;
 }
 
 /**
@@ -371,6 +387,7 @@ export function ensureInvariants(ws: Workspace, fallbackPath: string): void {
   if (!ws.pages.length) ws.pages.push(makePage(fallbackPath));
   const ids = new Set(ws.pages.map((p) => p.id));
   ws.groups = L.normalizeGroups(ws.groups, ids, ws.pages[0].id);
+  separateSettings(ws);
   const shown = new Set(ws.groups.flatMap((group) => L.paneIds(group)));
   ws.pages = ws.pages.filter((p) => p.pinned || shown.has(p.id));
   ws.activeGroup = Math.max(0, Math.min(Math.trunc(ws.activeGroup) || 0, ws.groups.length - 1));

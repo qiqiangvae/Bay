@@ -20,7 +20,7 @@ import {
 import { closeMenu, menuOpen, showMenu, wireMenus, type MenuEntry } from './menus';
 import { paintFocus, paintPane, paintPathbar, paintRows, paintSelection, paintToolbar, renderPanes } from './panes';
 import { renderSidebar, renderStatus, type RunningOp } from './sidebar';
-import { applySetting, paintSettingsControls, resetAll, revealStateFile, setAppInfo, toggleSetting } from './settings';
+import { applySetting, paintSettingsControls, resetAll, revealStateFile, setAppInfo, setSettingsFilter, toggleSetting } from './settings';
 import {
   applyAppIcon,
   applyDirChunk,
@@ -497,7 +497,7 @@ function setPaneFocus(pageId: string): void {
 
 function splitFocused(dir: 'row' | 'col'): void {
   if (isSettingsPage(currentPage())) {
-    toast('设置页不参与分栏复制；用 ⌘, 可以把它和目录并排');
+    toast('设置页独占一个面板区，不能在这里分栏');
     return;
   }
   if (!splitFocusedAction(w(), dir)) return;
@@ -542,7 +542,7 @@ function openTab(pageId: string): void {
 
 }
 
-/** ⋯（现在是齿轮）/⌘,：设置页已打开就切过去聚焦，否则在当前面板区新增一块面板装它。 */
+/** ⋯（现在是齿轮）/⌘,：设置页已打开就切过去聚焦，否则新建一个只装它的面板区。 */
 function openSettings(): void {
   const result = openSettingsAction(w());
   if (!result) return;
@@ -1686,6 +1686,11 @@ function wireUiEvents(): void {
   document.addEventListener('input', (event) => {
     const input = event.target as HTMLInputElement;
     if (!input.classList.contains('search')) return;
+    // 设置页的过滤框：命中行标题与说明，组头命中时整组保留。
+    if (input.dataset.setfilter) {
+      setSettingsFilter(input.value);
+      return;
+    }
     const pageId = input.dataset.search;
     if (!pageId) return;
     viewOf(pageId).query = input.value;
