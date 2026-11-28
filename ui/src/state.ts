@@ -4,6 +4,7 @@ import { applyFileIconTheme } from './fileicons';
 import type {
   AppIconStyle,
   CatFlavor,
+  Clipboard,
   ColWidths,
   ConflictPolicy,
   FileIconTheme,
@@ -81,6 +82,8 @@ export type Store = {
   /** 「位置」里的快捷位置，启动时探测一次（不存在的不会被返回）。 */
   places: PlaceInfo[];
   views: Map<string, PageView>;
+  /** 文件剪贴板；不持久化，退出即失效。 */
+  clipboard: Clipboard | null;
 };
 
 export const store: Store = {
@@ -109,6 +112,7 @@ export const store: Store = {
   volumes: [],
   places: [],
   views: new Map(),
+  clipboard: null,
 };
 
 /** DOM 层的回调，避免 state 直接依赖渲染模块。 */
@@ -488,6 +492,11 @@ export function reloadMatching(dirs: string[]): void {
     if (!displayed.has(page.id)) continue;
     if (keys.has(page.path.normalize('NFC').toLowerCase())) scheduleReload(page.id);
   }
+}
+
+/** 剪贴板是「剪切」时，这些路径在任何面板里都要淡一档。 */
+export function cutPaths(): Set<string> {
+  return store.clipboard?.mode === 'cut' ? new Set(store.clipboard.paths) : new Set();
 }
 
 export function showHiddenFiles(value: boolean): void {

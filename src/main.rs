@@ -7,10 +7,11 @@ mod platform;
 use app::commands::{
     app_info, cancel, fs_op, home_dir, is_dir, list_dir, load_state, op_cancel, op_resolve,
     open_path, open_terminal, places, preview_close, preview_file, reset_state, reveal_in_finder,
-    save_state, set_app_icon, unwatch, volumes, watch,
+    save_state, set_app_icon, set_editing_focus, unwatch, volumes, watch,
 };
 use app::state::AppState;
-use tauri::menu::{MenuBuilder, PredefinedMenuItem, SubmenuBuilder};
+use std::sync::atomic::Ordering;
+use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 
 /// 只保留必要的系统菜单：编辑菜单让输入框的复制粘贴可用；
@@ -34,11 +35,22 @@ fn build_menu(app: &AppHandle) -> tauri::Result<()> {
         .item(&quit)
         .build()?;
 
-    let undo = PredefinedMenuItem::undo(app, None)?;
+    // 撤销 / 剪切 / 复制 / 粘贴对「文本」和「文件」是两回事：这四项只当按键入口，
+    // 由 dispatch_edit 按焦点决定——输入框里沿响应链执行原生编辑动作，否则发给前端处理文件。
+    let undo = MenuItemBuilder::with_id("edit:undo", "撤销")
+        .accelerator("CmdOrCtrl+Z")
+        .build(app)?;
+    let cut = MenuItemBuilder::with_id("edit:cut", "剪切")
+        .accelerator("CmdOrCtrl+X")
+        .build(app)?;
+    let copy = MenuItemBuilder::with_id("edit:copy", "复制")
+        .accelerator("CmdOrCtrl+C")
+        .build(app)?;
+    let paste = MenuItemBuilder::with_id("edit:paste", "粘贴")
+        .accelerator("CmdOrCtrl+V")
+        .build(app)?;
+    // 重做还是系统的：文件侧没有重做，文本侧照旧。
     let redo = PredefinedMenuItem::redo(app, None)?;
-    let cut = PredefinedMenuItem::cut(app, None)?;
-    let copy = PredefinedMenuItem::copy(app, None)?;
-    let paste = PredefinedMenuItem::paste(app, None)?;
     // 「全选」是文件列表里的动作（⌘A 选中当前面板的全部条目），由前端处理；
     // 菜单项会先截走这个加速键，所以这里不注册，输入框里的全选仍由 WKWebView 自己处理。
     let edit_menu = SubmenuBuilder::new(app, "编辑")
@@ -64,6 +76,32 @@ fn build_menu(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// 编辑菜单的唯一入口：焦点在输入框里就交回系统（原生 copy:/cut:/paste:/undo:），
+/// 否则把动作发给前端，由它决定是搬运文件还是撤销文件操作。
+fn dispatch_edit(app: &AppHandle, id: &str) {
+    let selector = match id {
+        "edit:undo" => objc2::sel!(undo:),
+        "edit:cut" => objc2::sel!(cut:),
+        "edit:copy" => objc2::sel!(copy:),
+        "edit:paste" => objc2::sel!(paste:),
+        _ => return,
+    };
+    if !app.state::<AppState>().editing.load(Ordering::Relaxed) {
+        let _ = app.emit("menu:edit", id);
+        return;
+    }
+    let _ = app.run_on_main_thread(move || {
+        use objc2::MainThreadMarker;
+        use objc2_app_kit::NSApplication;
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
+        let ns_app = NSApplication::sharedApplication(mtm);
+        // target 传 nil：沿响应链交给真正的第一响应者（WKWebView 里的文本框）。
+        unsafe { ns_app.sendAction_to_from(selector, None, None) };
+    });
+}
+
 /// 还有文件操作在跑（含排队等锁的）：这时候关窗或退出会留下半截文件。
 fn busy(app: &AppHandle) -> bool {
     !app.state::<AppState>().ops.lock().unwrap().is_empty()
@@ -80,6 +118,7 @@ fn main() {
             build_menu(app.handle())?;
             Ok(())
         })
+        .on_menu_event(|app, event| dispatch_edit(app, event.id().as_ref()))
         .invoke_handler(tauri::generate_handler![
             home_dir,
             volumes,
@@ -92,6 +131,7 @@ fn main() {
             fs_op,
             op_cancel,
             op_resolve,
+            set_editing_focus,
             open_path,
             open_terminal,
             preview_file,

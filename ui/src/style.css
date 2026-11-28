@@ -254,6 +254,10 @@ body {
 .tile:hover { background: var(--hover); }
 .tile.sel { background: var(--accent-sel); }
 .tile.sel .tname { color: #fff; }
+/* 剪贴板是「剪切」：这些条目在任何面板里都淡一档，选中底色不受影响。 */
+.row.cut > div { opacity: 0.55; }
+.row.cut.sel > div { opacity: 0.85; }
+.tile.cut .tname, .tile.cut .ficon { opacity: 0.55; }
 .status { height: 22px; flex: none; display: flex; align-items: center; gap: 10px; padding: 0 10px; border-top: 0.5px solid var(--line); font-size: 11px; color: var(--dim); background: var(--bg); }
 .status .path { color: var(--text); opacity: 0.75; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .status .identity { display: flex; align-items: center; gap: 5px; color: var(--text); opacity: 0.8; font-weight: 500; }
@@ -353,8 +357,12 @@ body {
 .mi.dis { opacity: 0.35; }
 .mi.dis[data-focus] { background: transparent; color: var(--text); }
 .msep { height: 0.5px; margin: 4px 6px; background: var(--line); }
-.toast { position: fixed; left: 50%; bottom: 44px; transform: translateX(-50%) translateY(6px); padding: 7px 14px; border-radius: 8px; background: rgba(28, 28, 30, 0.94); color: #fff; font-size: 12px; opacity: 0; transition: 0.18s; pointer-events: none; z-index: 95; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); max-width: 70vw; }
+.toast { position: fixed; left: 50%; bottom: 44px; transform: translateX(-50%) translateY(6px); display: flex; align-items: center; gap: 10px; padding: 7px 14px; border-radius: 8px; background: rgba(28, 28, 30, 0.94); color: #fff; font-size: 12px; opacity: 0; transition: 0.18s; pointer-events: none; z-index: 95; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); max-width: 70vw; }
 .toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+.toast-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.toast-act { pointer-events: auto; border: 0; border-radius: 5px; padding: 2px 8px; background: rgba(255, 255, 255, 0.18); color: #fff; font: inherit; font-size: 11.5px; cursor: pointer; }
+.toast-act:hover { background: rgba(255, 255, 255, 0.3); }
+.toast-act[hidden] { display: none; }
 .overlay { position: fixed; inset: 0; z-index: 80; display: none; place-items: center; background: rgba(0, 0, 0, 0.45); }
 .overlay.on { display: grid; }
 .card { width: min(90vw, 560px); padding: 20px 22px; border-radius: 12px; background: var(--list); color: var(--text); box-shadow: 0 30px 70px rgba(0, 0, 0, 0.45); }

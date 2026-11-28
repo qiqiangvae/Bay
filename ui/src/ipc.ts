@@ -41,6 +41,8 @@ export const ipc = {
   appInfo: () => invoke<AppInfo>('app_info'),
   resetState: () => invoke<void>('reset_state'),
   setAppIcon: (style: string) => invoke<void>('set_app_icon', { style }),
+  /** 焦点是否在文本输入框里：编辑菜单的加速键靠它决定走系统还是走文件。 */
+  setEditingFocus: (editing: boolean) => invoke<void>('set_editing_focus', { editing }),
 };
 
 export const events = {
@@ -58,4 +60,7 @@ export const events = {
     listen<OpDone>('op:done', (e) => cb(e.payload)),
   /** 关窗 / ⌘Q 被进行中的文件操作拦下：只用来提示，不携带数据。 */
   closeBlocked: (cb: () => void): Promise<UnlistenFn> => listen('app:close-blocked', () => cb()),
+  /** 编辑菜单的加速键落在文件侧：edit:copy / edit:cut / edit:paste / edit:undo。 */
+  editAction: (cb: (id: string) => void): Promise<UnlistenFn> =>
+    listen<string>('menu:edit', (e) => cb(e.payload)),
 };

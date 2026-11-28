@@ -73,17 +73,14 @@
 
 窗口工具栏不动（`ADR-0003` 的四组结构保持不变）：剪贴板是「对选中项做什么」，已经有右键与快捷键两个入口。
 
-键位全部走现有 `keydown` 处理；输入框里不拦截，文本的复制粘贴撤销仍交给 WKWebView。
+键位由「编辑」菜单承担，前端**不监听**这四个键。
 
-**已知风险**：原生「编辑」菜单里的 剪切 / 复制 / 粘贴 / 撤销 都带同样的加速键。macOS 上被系统校验为可用的菜单项会先吃掉按键（`⌘A` 就是这么被拿回来的，见架构 §10）。文件列表里没有文本选中时这些菜单项通常是禁用态，按键会落到页面；但这必须实测。
+原因：这四项在 macOS 上是带加速键的菜单项，被系统校验为可用的菜单项会先吃掉按键再往下传（`⌘A` 当初就是这么被拿回来的，见架构 §10）。而「复制」对文件和对文本框是两件事，预置菜单项无法自己区分。所以 `main.rs` 里它们是**自定义项**，`dispatch_edit` 按 `AppState.editing` 分派：
 
-处置顺序：
+- 焦点在文本输入框里 → 沿响应链执行原生 `undo:` / `cut:` / `copy:` / `paste:`，文本编辑行为与现在完全一致；
+- 否则 → 发 `menu:edit`（载荷 `edit:copy` / `edit:cut` / `edit:paste` / `edit:undo`），前端走文件剪贴板与撤销。
 
-1. 实现第一步先放一个探针（`keydown` 里打日志、`pnpm tauri dev` 手按一遍 `⌘C`/`⌘V`/`⌘Z`），确认按键能不能到前端。
-2. 能到 → 就按本文档的键位实现，菜单不动。
-3. 被吞 → 退路是把「编辑」菜单这几项换成自定义项，前端在 `focusin`/`focusout` 上报「是否在文本输入框」，Rust 在菜单事件里分派：输入框里沿响应链执行原生 `cut:` / `copy:` / `paste:` / `undo:`，否则发事件给前端走文件剪贴板。这条退路不改本文档的任何界面形态。
-
-菜单入口（`3.5` 表格）先落地，快捷键是增强：即使退路还没做，剪贴板与撤销也都能用。
+`editing` 由前端在 `focusin` / `focusout` 时用 `set_editing_focus` 上报；判断口径是 `document.activeElement` 的标签名与 `isContentEditable`。「重做」保持系统预置项（`⌘⇧Z`，文件侧没有重做）。
 
 ## 4. 数据与实现口径
 
@@ -96,7 +93,8 @@ clipboard: { mode: 'copy' | 'cut'; paths: string[] } | null;
 // ui/src/undo.ts（新文件，纯函数，vitest 覆盖）
 type UndoEntry = { label: string; inverse: OpRequest };
 
-pushUndo(stack, op, done, meta) => UndoEntry[]   // 按 3.3 的表构造反向指令，栈深 20
+buildUndo(op: OpRequest, created: string[]) => UndoEntry | null  // 按 3.3 的表反推
+pushUndo(stack: UndoEntry[], entry: UndoEntry | null) => UndoEntry[]  // 不可变，裁到 20 条
 ```
 
 - `rowHTML` / `tileHTML` 多一个 `cut: boolean`；`paintRows` 按路径判断，不看面板。
@@ -106,6 +104,7 @@ pushUndo(stack, op, done, meta) => UndoEntry[]   // 按 3.3 的表构造反向�
 ### 4.2 Rust
 
 - `platform::trash::trash_one` 改成返回废纸篓里的实际路径（`trashItemAtURL` 的 `resultingItemURL`）；拿不到时返回空串，前端据此判定该项不可撤销。`core::ops::trash` 把结果按入参顺序收集进 `created`，`op:done` 就带回了「原路径 → 废纸篓路径」的对应关系。
+- `AppState.editing: AtomicBool` + 命令 `set_editing_focus`；`main.rs` 的「撤销 / 剪切 / 复制 / 粘贴」改成自定义菜单项，`on_menu_event` → `dispatch_edit` 按焦点分派（见 3.5）。
 - `Runner::copy_tree`：目标存在且 `path_eq(src, target)` 时直接 `unique_target`，不进入冲突解析。
 - `Runner::move_tree`：`path_eq(src, target)` 直接 `Ok(())`（同目录移动无意义，前端已拦）。
 
@@ -124,6 +123,7 @@ pushUndo(stack, op, done, meta) => UndoEntry[]   // 按 3.3 的表构造反向�
 - 废纸篓里的名字被系统改成 `name 2` → 撤销仍正确，因为记的是 `resultingItemURL`。
 - 复制一个目录后撤销：把整套复制品移进废纸篓（与 Finder 直接删除不同，这里选安全）。
 - 设置里的冲突策略是「跳过」时，粘贴遇到同名会静默跳过（这是设置的本意），toast 仍报「完成」——与现在的行为一致，本轮不改。
+- **页面上的文字选区**不再能 `⌘C` 复制：焦点不在输入框时 `⌘C` 一律归文件。文件列表本来就没有可选的文字，设置页的说明文字偶尔要复制就先用输入框或退到 Finder，不为此做「有选区就先复制文字」的分流。
 
 ## 6. 验收
 
@@ -149,6 +149,7 @@ pushUndo(stack, op, done, meta) => UndoEntry[]   // 按 3.3 的表构造反向�
 ## 7. 不在本轮
 
 - 重做（`⌘⇧Z`）、跨重启的剪贴板、拖放。
+- **与系统剪贴板互通**：在 Finder 里复制文件后到 Bay 里 `⌘V`、或在 Bay 里复制后粘到 Finder，都要读写 `NSPasteboard` 的 fileURL 项，另开一轮做。
 - 废纸篓里的「放回原处」独立入口（需要 `TrashPutBack` 元数据，只在撤销链里做）。
 - 「粘贴 N 项」的状态区计数、剪贴板历史。
 - 撤销对冲突策略设置的覆盖（撤销固定「每次询问」）。

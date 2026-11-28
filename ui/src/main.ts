@@ -1,7 +1,7 @@
 import './ctp.css';
 import './style.css';
 import { ACTIONS, MORE_ACTIONS, menuLabel, type ActionCtx, type ActionId } from './actions';
-import { askConflict, helpVisible, resetConfirmVisible, showHelp, showResetConfirm, toast } from './dialogs';
+import { askConflict, helpVisible, resetConfirmVisible, showHelp, showResetConfirm, toast, wireToast } from './dialogs';
 import { baseName, expand, isWithin, joinPath, parentOf, pretty, samePath } from './format';
 import { events, ipc, type FsChanged } from './ipc';
 import { HEAD_H, ROW_H, visibleEntries } from './list';
@@ -19,7 +19,7 @@ import {
   type MenuTarget,
 } from './menu';
 import { closeMenu, menuOpen, showMenu, wireMenus, type MenuEntry } from './menus';
-import { paintFocus, paintPane, paintPathbar, paintRows, paintSelection, paintToolbar, renderPanes } from './panes';
+import { paintClipboard, paintFocus, paintPane, paintPathbar, paintRows, paintSelection, paintToolbar, renderPanes } from './panes';
 import { renderSidebar, renderStatus, type RunningOp } from './sidebar';
 import { applySetting, paintSettingsControls, resetAll, revealStateFile, setAppInfo, setSettingsFilter, toggleSetting } from './settings';
 import {
@@ -50,6 +50,7 @@ import {
   viewOf,
   ws,
 } from './state';
+import { buildUndo, pushUndo, type UndoEntry } from './undo';
 import type {
   ColWidths,
   Entry,
@@ -741,7 +742,21 @@ function startWorkspaceRename(): void {
 
 /* ============================== 文件操作 ============================== */
 
-type OpMeta = { label: string; sources: string[]; destDir?: string; renameAfter?: boolean };
+type OpMeta = {
+  label: string;
+  sources: string[];
+  destDir?: string;
+  renameAfter?: boolean;
+  /** 原样留一份请求：撤销要靠它反推反向指令。 */
+  op: OpRequest;
+  /** 剪切粘贴成功之后清空剪贴板。 */
+  clearsClipboard?: boolean;
+  /** 撤销本身：不再入栈，完成提示也不加「完成」两个字。 */
+  noUndo?: boolean;
+};
+
+/** 撤销栈：每次成功操作压一条反向指令；不持久化（重启后旧路径多半已经没意义）。 */
+let undoStack: UndoEntry[] = [];
 
 const opMeta = new Map<string, OpMeta>();
 /** 操作可能比 fs_op 回包更快结束，先把 done 存着，拿到 meta 后再收尾。 */
@@ -802,10 +817,95 @@ function transferTo(moving: boolean, targetId?: string): void {
       return;
     }
   }
-  void startOp(
-    { kind: moving ? 'move' : 'copy', sources, destDir: targetPage.path, policy: store.conflict },
-    { label: moving ? '移动' : '复制', sources, destDir: targetPage.path },
-  );
+  const op: OpRequest = { kind: moving ? 'move' : 'copy', sources, destDir: targetPage.path, policy: store.conflict };
+  void startOp(op, { label: moving ? '移动' : '复制', sources, destDir: targetPage.path, op });
+}
+
+/** ⌘C / ⌘X：把焦点面板的选中项放进文件剪贴板。 */
+function copySelection(mode: 'copy' | 'cut'): void {
+  const page = currentPage();
+  if (!page || page.kind !== 'dir') return;
+  const names = [...viewOf(page.id).sel];
+  if (!names.length) {
+    toast('先选中要搬运的项目');
+    return;
+  }
+  store.clipboard = { mode, paths: names.map((name) => joinPath(page.path, name)) };
+  paintClipboard();
+  renderStatusBar();
+  toast(`${mode === 'cut' ? '已剪切' : '已复制'} ${names.length} 项`);
+}
+
+/** ⌘V：粘到焦点面板的当前目录。剪切到原目录直接拦下，复制到原目录交给 Rust 变「保留两者」。 */
+function pasteInto(): void {
+  const page = currentPage();
+  if (!page || page.kind !== 'dir') {
+    toast('设置页没有目录可以粘贴');
+    return;
+  }
+  const clip = store.clipboard;
+  if (!clip || !clip.paths.length) {
+    toast('剪贴板是空的');
+    return;
+  }
+  if (clip.mode === 'cut' && clip.paths.every((path) => samePath(parentOf(path), page.path))) {
+    toast('已经在当前目录');
+    return;
+  }
+  const op: OpRequest =
+    clip.mode === 'cut'
+      ? { kind: 'move', sources: clip.paths, destDir: page.path, policy: store.conflict }
+      : { kind: 'copy', sources: clip.paths, destDir: page.path, policy: store.conflict };
+  void startOp(op, {
+    label: clip.mode === 'cut' ? '移动' : '复制',
+    sources: clip.paths,
+    destDir: page.path,
+    op,
+    clearsClipboard: clip.mode === 'cut',
+  });
+}
+
+/** 编辑菜单的加速键：落到文件侧的那一半。文本侧由 Rust 沿响应链交给系统，不会走到这儿。 */
+function onEditMenu(id: string): void {
+  if (id === 'edit:copy') copySelection('copy');
+  else if (id === 'edit:cut') copySelection('cut');
+  else if (id === 'edit:paste') pasteInto();
+  else if (id === 'edit:undo') undoLast();
+}
+
+/** 焦点进/出输入框时上报，菜单才知道 ⌘C / ⌘V 该给文本还是给文件。 */
+let editingFocus = false;
+
+function trackEditingFocus(): void {
+  const sync = (): void => {
+    const el = document.activeElement as HTMLElement | null;
+    const editing = !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
+    if (editing === editingFocus) return;
+    editingFocus = editing;
+    void ipc.setEditingFocus(editing).catch(() => {});
+  };
+  document.addEventListener('focusin', sync, true);
+  // focusout 时 activeElement 还没指向新目标，等一拍再算。
+  document.addEventListener('focusout', () => window.setTimeout(sync, 0), true);
+}
+
+/** ⌘Z / toast 上的「撤销」：把上一条反向指令当普通操作再跑一遍。失败就丢弃该条。 */
+function undoLast(): void {
+  const entry = undoStack.pop();
+  if (!entry) {
+    toast('没有可撤销的操作');
+    return;
+  }
+  const op = entry.inverse;
+  const sources =
+    op.kind === 'copy' || op.kind === 'move'
+      ? op.sources
+      : op.kind === 'rename'
+        ? [op.path]
+        : op.kind === 'trash'
+          ? op.paths
+          : [];
+  void startOp(op, { label: entry.label, sources, op, noUndo: true });
 }
 
 function transfer(moving: boolean): void {
@@ -821,7 +921,8 @@ function trashSelection(pageId: string): void {
     return;
   }
   const paths = [...view.sel].map((name) => joinPath(page.path, name));
-  void startOp({ kind: 'trash', paths }, { label: '移到废纸篓', sources: paths });
+  const op: OpRequest = { kind: 'trash', paths };
+  void startOp(op, { label: '移到废纸篓', sources: paths, op });
 }
 
 function uniqueName(taken: Set<string>, name: string): string {
@@ -841,7 +942,8 @@ function newFolder(pageId: string): void {
   if (!page || page.kind === 'settings') return;
   const taken = new Set(viewOf(pageId).entries.map((entry) => entry.name));
   const name = uniqueName(taken, '未命名文件夹');
-  void startOp({ kind: 'mkdir', dir: page.path, name }, { label: '新建文件夹', sources: [], destDir: page.path, renameAfter: true });
+  const op: OpRequest = { kind: 'mkdir', dir: page.path, name };
+  void startOp(op, { label: '新建文件夹', sources: [], destDir: page.path, renameAfter: true, op });
 }
 
 function submitRename(pageId: string, oldName: string, newName: string): void {
@@ -852,7 +954,8 @@ function submitRename(pageId: string, oldName: string, newName: string): void {
     return;
   }
   const path = joinPath(page.path, oldName);
-  void startOp({ kind: 'rename', path, newName }, { label: '重命名', sources: [path] });
+  const op: OpRequest = { kind: 'rename', path, newName };
+  void startOp(op, { label: '重命名', sources: [path], op });
 }
 
 const measureCtx = document.createElement('canvas').getContext('2d');
@@ -956,10 +1059,11 @@ function finishOp(done: OpDone, meta: OpMeta): void {
     toast(done.cancelled ? `${meta.label}已取消` : (done.error?.message ?? `${meta.label}失败`));
     return;
   }
-  if (done.created.length && meta.renameAfter) {
+  // 废纸篓的 created 是「废纸篓里的落点」，不是「新建了这些条目」，不能拿它做选中。
+  if (done.created.length && meta.renameAfter && meta.op.kind !== 'trash') {
     const created = done.created[0];
     for (const pageId of displayedPagesFor(parentOf(created))) pendingSelect.set(pageId, { name: baseName(created), rename: true });
-  } else if (done.created.length) {
+  } else if (done.created.length && meta.op.kind !== 'trash') {
     for (const created of done.created) {
       for (const pageId of displayedPagesFor(parentOf(created))) pendingSelect.set(pageId, { name: baseName(created) });
     }
@@ -969,7 +1073,16 @@ function finishOp(done: OpDone, meta: OpMeta): void {
   if (meta.destDir) dirs.add(meta.destDir);
   for (const created of done.created) dirs.add(parentOf(created));
   for (const dir of dirs) reloadByPath(dir);
-  toast(`${meta.label}完成`);
+  if (meta.clearsClipboard) {
+    store.clipboard = null;
+    paintClipboard();
+    renderStatusBar();
+  }
+  // 只有这一步真的压进了反向指令才给 toast 上的「撤销」按钮，否则它会去撤更早的操作。
+  const before = undoStack;
+  if (!meta.noUndo) undoStack = pushUndo(undoStack, buildUndo(meta.op, done.created));
+  const pushed = undoStack !== before;
+  toast(meta.noUndo ? meta.label : `${meta.label}完成`, pushed ? { label: '撤销', run: undoLast } : undefined);
 }
 
 /* ============================== 菜单 ============================== */
@@ -979,6 +1092,7 @@ function ctxFor(page: Page): ActionCtx {
   return {
     page,
     sel: viewOf(page.id).sel.size,
+    clip: store.clipboard?.paths.length ?? 0,
     hasTarget: transferTargets(page).length > 0,
     showHidden: store.showHidden,
     panes: paneCount(w()),
@@ -1005,6 +1119,9 @@ function actionItem(id: ActionId, c: ActionCtx): MenuEntry {
 /** 设置页没有目录、条目与视图：这些动作即使被键盘触发也不做任何事。 */
 const DIR_ONLY_ACTIONS: ActionId[] = [
   'copyPath',
+  'copyFiles',
+  'cutFiles',
+  'paste',
   'newFolder',
   'rename',
   'trash',
@@ -1042,6 +1159,15 @@ function runAction(id: ActionId, pageId: string = w().focused, anchor?: HTMLElem
   switch (id) {
     case 'copyPath':
       copyPaths(pageId);
+      return;
+    case 'copyFiles':
+      copySelection('copy');
+      return;
+    case 'cutFiles':
+      copySelection('cut');
+      return;
+    case 'paste':
+      pasteInto();
       return;
     case 'newFolder':
       newFolder(pageId);
@@ -1088,6 +1214,7 @@ function menuContext(page: Page, over: Partial<MenuContext> = {}): MenuContext {
   return {
     page,
     sel: viewOf(page.id).sel.size,
+    clip: store.clipboard?.paths.length ?? 0,
     open: isOpen(w(), page.id),
     panes: paneCount(w()),
     showHidden: store.showHidden,
@@ -1204,6 +1331,15 @@ function runMenu(run: MenuRun, arg: string | undefined, pageId: string): void {
       return;
     case 'copyName':
       copyNames(pageId);
+      return;
+    case 'copyFiles':
+      copySelection('copy');
+      return;
+    case 'cutFiles':
+      copySelection('cut');
+      return;
+    case 'paste':
+      pasteInto();
       return;
     case 'copyPath':
       copyPaths(pageId);
@@ -1956,7 +2092,9 @@ async function boot(): Promise<void> {
 
   hooks.listingChanged = onListingChanged;
   hooks.fileIconsChanged = () => renderPanes();
+  wireToast();
   wireMenus();
+  trackEditingFocus();
   wireUiEvents();
 
   await events.dirChunk((payload) => {
@@ -1976,6 +2114,7 @@ async function boot(): Promise<void> {
   await events.opProgress(onOpProgress);
   await events.opConflict(onOpConflict);
   await events.opDone(onOpDone);
+  await events.editAction(onEditMenu);
   // Rust 侧只在真的挡住了关窗时才发这一条：窗口不会动，得告诉用户为什么。
   await events.closeBlocked(() => toast('还有文件操作在进行，等它完成或取消后再退出'));
 

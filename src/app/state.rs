@@ -21,6 +21,8 @@ pub struct AppState {
     pub listings: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
     /// Quick Look 面板的子进程：同一时刻只留一个。
     pub preview: Arc<Mutex<Option<Child>>>,
+    /// 焦点在文本输入框里：编辑菜单的四个加速键据此交给系统而不是发给前端。
+    pub editing: AtomicBool,
     counter: AtomicU64,
 }
 
@@ -34,6 +36,7 @@ impl AppState {
             op_lock: Arc::new(Mutex::new(())),
             listings: Arc::new(Mutex::new(HashMap::new())),
             preview: Arc::new(Mutex::new(None)),
+            editing: AtomicBool::new(false),
             counter: AtomicU64::new(1),
         }
     }

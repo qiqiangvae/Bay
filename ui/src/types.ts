@@ -11,6 +11,8 @@ export type FileIconTheme = 'bay' | 'material' | 'catppuccin';
 /** Catppuccin 的四个风味；auto 跟随亮暗（Latte / Mocha）。 */
 export type CatFlavor = 'auto' | 'latte' | 'frappe' | 'macchiato' | 'mocha';
 export type ConflictPolicy = 'ask' | 'replace' | 'skip';
+/** 文件剪贴板：一批绝对路径加一个意图。只活在前端内存里，不写 state.json。 */
+export type Clipboard = { mode: 'copy' | 'cut'; paths: string[] };
 /** 侧栏固定标签第二块（当前路径）太长时的缩写方式。 */
 export type PinPathStyle = 'fold' | 'initial' | 'ellipsis';
 export type EntryKind = 'dir' | 'file' | 'symlink';

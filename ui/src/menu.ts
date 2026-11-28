@@ -16,6 +16,8 @@ export type MenuContext = {
   page: Page;
   /** 已选条目数（行菜单是右键时的那一批）。 */
   sel: number;
+  /** 剪贴板里的条目数。 */
+  clip: number;
   /** 这个页面是否在某个面板区里。 */
   open: boolean;
   panes: number;
@@ -61,6 +63,7 @@ function actx(c: MenuContext): ActionCtx {
   return {
     page: c.page,
     sel: c.sel,
+    clip: c.clip,
     hasTarget: c.targets.length > 0,
     showHidden: c.showHidden,
     panes: c.panes,
@@ -168,7 +171,7 @@ function leadPath(c: MenuContext): string {
   return c.lead ? joinPath(c.page.path, c.lead.name) : c.page.path;
 }
 
-/** 行（文件/目录）：打开 → 搬运 → 改名与复制 → 定位 → 危险。 */
+/** 行（文件/目录）：打开 → 剪贴板 → 搬运 → 改名与复制 → 定位 → 危险。 */
 export function rowMenu(c: MenuContext): MenuNode[] {
   const path = leadPath(c);
   return groups(
@@ -178,6 +181,7 @@ export function rowMenu(c: MenuContext): MenuNode[] {
       item('openSplitRow', c, { arg: path }),
       item('openSplitCol', c, { arg: path }),
     ],
+    [item('copyFiles', c), item('cutFiles', c)],
     transferNodes(c),
     [item('rename', c), item('copyName', c), item('copyPath', c)],
     [item('pinPath', c, { arg: path }), item('reveal', c, { arg: path }), item('terminal', c, { arg: path })],
@@ -192,6 +196,7 @@ export function paneMenu(c: MenuContext): MenuNode[] {
   }
   const path = c.page.path;
   return groups(
+    [item('paste', c)],
     [item('newFolder', c), item('newGroup', c)],
     [item('splitRow', c), item('splitCol', c), item('single', c)],
     [
