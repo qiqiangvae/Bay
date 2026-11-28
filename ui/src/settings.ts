@@ -97,10 +97,10 @@ const fontRow = (): string => {
   const warn = fontWarningText(store.fontFamily);
   return row(
     '字体',
-    '启动时检测到的系统字体可以直接选，也可以自己输入名字（回车生效）；没装的会退回系统默认。',
+    '点开用上方的搜索框过滤；检测不到的名字也能用，选中「使用…」即可，没装的会退回系统默认。',
     `<span class="fontfield"><span class="fontbox"><input class="fontinput" value="${esc(store.fontFamily)}"` +
-      ` placeholder="系统默认" aria-label="字体" role="combobox" aria-expanded="false"` +
-      ` aria-autocomplete="list" aria-controls="fontpop" autocomplete="off" spellcheck="false">` +
+      ` placeholder="系统默认" readonly aria-label="字体" role="combobox" aria-expanded="false"` +
+      ` aria-haspopup="listbox" aria-controls="fontpop" autocomplete="off" spellcheck="false">` +
       `<button type="button" class="fontcaret" title="选择字体" aria-label="选择字体">⌄</button></span>` +
       `<span class="fontwarn"${warn ? '' : ' hidden'}>${esc(warn)}</span></span>`,
   );
