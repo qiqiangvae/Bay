@@ -363,6 +363,23 @@ export function openSettings(ws: Workspace): { page: Page; created: boolean } | 
 }
 
 /**
+ * 设置页永远独占一个面板区：旧 state 里它和目录并排在同一块的，读回来就拆成独立面板区，
+ * 焦点原本在设置页上就跟着它过去。
+ */
+function separateSettings(ws: Workspace): void {
+  const page = ws.pages.find((p) => p.kind === 'settings');
+  if (!page) return;
+  const index = groupIndexOf(ws, page.id);
+  if (index < 0) return;
+  if (L.paneIds(ws.groups[index]).length <= 1) return;
+  const { node } = L.removePane(ws.groups[index], page.id);
+  if (node) ws.groups[index] = L.balance(node);
+  ws.groups.splice(index + 1, 0, { type: 'pane', page: page.id });
+  if (ws.focused === page.id) ws.activeGroup = index + 1;
+  else if (ws.activeGroup > index) ws.activeGroup += 1;
+}
+
+/**
  * 修不变量：至少一个页面，面板区列表合法，焦点在当前面板区里。
  * 临时标签与面板 1:1：没有面板的临时页（旧 state 里未显示的临时标签）直接丢弃。
  */
@@ -370,6 +387,7 @@ export function ensureInvariants(ws: Workspace, fallbackPath: string): void {
   if (!ws.pages.length) ws.pages.push(makePage(fallbackPath));
   const ids = new Set(ws.pages.map((p) => p.id));
   ws.groups = L.normalizeGroups(ws.groups, ids, ws.pages[0].id);
+  separateSettings(ws);
   const shown = new Set(ws.groups.flatMap((group) => L.paneIds(group)));
   ws.pages = ws.pages.filter((p) => p.pinned || shown.has(p.id));
   ws.activeGroup = Math.max(0, Math.min(Math.trunc(ws.activeGroup) || 0, ws.groups.length - 1));

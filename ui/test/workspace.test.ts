@@ -11,6 +11,7 @@ import {
   groupIndexOf,
   isDisplayed,
   isOpen,
+  makeSettingsPage,
   makeWorkspace,
   newGroup,
   openPathInNewGroup,
@@ -380,6 +381,28 @@ describe('侧栏顺序', () => {
 });
 
 describe('不变量修复', () => {
+  it('pulls a settings page that shared a panel area with a directory out on its own', () => {
+    const ws = homeOnly();
+    const home = ws.pages[0];
+    const settings = makeSettingsPage();
+    ws.pages.push(settings);
+    // 旧 state：设置页作为第二块面板和目录并排
+    ws.groups = [
+      { type: 'split', dir: 'row', ratio: 0.5, a: { type: 'pane', page: home.id }, b: { type: 'pane', page: settings.id } },
+    ];
+    ws.activeGroup = 0;
+    ws.focused = settings.id;
+    ws.prevFocus = home.id;
+
+    ensureInvariants(ws, HOME);
+    expect(ws.groups).toHaveLength(2);
+    expect(paneIds(ws.groups[0])).toEqual([home.id]);
+    expect(paneIds(ws.groups[1])).toEqual([settings.id]);
+    // 焦点原本在设置页上，就跟着它进新面板区
+    expect(ws.activeGroup).toBe(1);
+    expect(ws.focused).toBe(settings.id);
+  });
+
   it('drops temp pages that have no panel anymore, keeps fixed tags', () => {
     const ws = fixture();
     const temp = ws.pages.find((p) => !p.pinned)!;
