@@ -174,6 +174,9 @@ export function paintFocus(): void {
 export function paintPathbar(pageId: string): void {
   const page = pageById(ws(), pageId);
   if (!page || page.kind === 'settings') return;
+  // 面板空白是拖放落点：页面在原地导航时不会重建 DOM，目标目录得跟着改。
+  const section = document.querySelector<HTMLElement>(`.pane[data-pane="${pageId}"]`);
+  if (section) section.dataset.dropDir = page.path;
   const crumbs = document.querySelector(`.pane[data-pane="${pageId}"] .crumbs`);
   if (page && crumbs) crumbs.innerHTML = crumbHTML(page.path);
   const back = document.querySelector<HTMLButtonElement>(`.pane[data-pane="${pageId}"] [data-pact="back"]`);
