@@ -44,6 +44,6 @@ pnpm test    # 前端：面板树、面板区与工作区不变量、动作表�
 ## 文档
 
 - 技术方案：[docs/architecture.md](docs/architecture.md)
-- 交互原型：[docs/prototype/bay-ui-prototype.html](docs/prototype/bay-ui-prototype.html)、[设置页](docs/prototype/bay-settings-page-prototype.html)、[右键菜单](docs/prototype/bay-context-menu-prototype.html)、[窗口工具栏](docs/prototype/bay-toolbar-prototype.html)、[拖动改尺寸](docs/prototype/bay-resize-prototype.html)
+- 交互原型：[docs/prototype/bay-ui-prototype.html](docs/prototype/bay-ui-prototype.html)、[设置页](docs/prototype/bay-settings-page-prototype.html)、[右键菜单](docs/prototype/bay-context-menu-prototype.html)、[窗口工具栏](docs/prototype/bay-toolbar-prototype.html)、[拖动改尺寸](docs/prototype/bay-resize-prototype.html)、[文件剪贴板与撤销](docs/prototype/bay-file-clipboard-prototype.html)
 - UI 打磨对照原型（现状 / 建议）：[docs/prototype/bay-ui-polish-prototype.html](docs/prototype/bay-ui-polish-prototype.html)
 - 术语与决策：[GLOSSARY.md](GLOSSARY.md)、[docs/adr](docs/adr)
