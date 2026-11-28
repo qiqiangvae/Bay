@@ -29,3 +29,21 @@ describe('表头列宽', () => {
     expect(panes.paneColWidthsOf('p2')).toEqual({ date: 118, size: 76, kind: 96 });
   });
 });
+
+describe('过滤框', () => {
+  it('没词只留 icon 的收起态，有词转强调色并挂提示词', () => {
+    for (const empty of ['', '   ']) {
+      const html = panes.filterBoxHTML('p1', empty);
+      expect(html).toContain('class="fbox"');
+      expect(html).toContain('title="过滤 /"');
+    }
+    const on = panes.filterBoxHTML('p1', 'ts');
+    expect(on).toContain('class="fbox on"');
+    expect(on).toContain('title="过滤：ts"');
+    expect(on).toContain('value="ts"');
+    // 展开是点击/焦点加的临时态，渲染出来的永远是收起态
+    expect(on).not.toContain('fbox on open');
+    // 词里带引号也不能把属性撑破
+    expect(panes.filterBoxHTML('p1', 'a"b')).toContain('value="a&quot;b"');
+  });
+});

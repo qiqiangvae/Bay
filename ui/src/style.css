@@ -247,6 +247,16 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .searchbox { display: flex; align-items: center; gap: 4px; height: 22px; width: clamp(72px, 34%, 132px); padding: 0 6px; border-radius: 5px; background: var(--chip); color: var(--dim); margin-left: auto; }
 .searchbox:focus-within { box-shadow: 0 0 0 1px var(--accent); }
 .searchbox input { border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12px; outline: none; width: 100%; user-select: text; }
+/* 面板的过滤框：常驻一个 icon，点开才展开（省下的宽度给面包屑）；有词时 icon 转强调色当「过滤中」的记号。 */
+.fbox { display: flex; align-items: center; flex: none; margin-left: auto; }
+.fbox .ico { flex: none; width: 21px; height: 21px; display: grid; place-items: center; border: 0; border-radius: 4px; background: transparent; color: var(--dim); padding: 0; cursor: default; }
+.fbox .ico:hover { background: var(--hover); color: var(--text); }
+.fbox.on .ico { color: var(--accent); background: var(--accent-soft); }
+.fbox.open { gap: 4px; height: 22px; padding: 0 6px; background: var(--chip); box-shadow: 0 0 0 1px var(--accent); }
+.fbox.open .ico { color: var(--dim); background: transparent; }
+.fbox .slot { display: flex; align-items: center; width: 0; overflow: hidden; }
+.fbox.open .slot { width: clamp(96px, 42%, 172px); }
+.fbox input { border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12px; outline: none; width: 100%; min-width: 0; padding: 0; user-select: text; }
 .pb-btn { width: 24px; height: 22px; flex: none; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--dim); cursor: default; }
 .pb-btn:hover { background: var(--hover); color: var(--text); }
 .list { flex: 1; overflow: auto; position: relative; font-family: var(--list-ff); }

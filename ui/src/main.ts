@@ -332,8 +332,9 @@ function leaveSearch(pageId: string): void {
 }
 
 function clearSearchInput(pageId: string): void {
-  const input = document.querySelector<HTMLInputElement>(`.searchbox input[data-search="${pageId}"]`);
+  const input = filterInput(pageId);
   if (input) input.value = '';
+  collapseFilter(pageId);
 }
 
 function jumpToHistory(page: Page, pageId: string): void {
@@ -1297,12 +1298,47 @@ const DIR_ONLY_ACTIONS: ActionId[] = [
   'filter',
 ];
 
-/** 过滤：把这一格的过滤框叫起来（窄面板也走这里，不靠鼠标找输入框）。 */
+function filterBoxEl(pageId: string): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`.pane[data-pane="${pageId}"] .fbox`);
+}
+
+function filterInput(pageId: string): HTMLInputElement | null {
+  return document.querySelector<HTMLInputElement>(`.pane[data-pane="${pageId}"] .fbox input[data-search="${pageId}"]`);
+}
+
+/** 过滤：把这一格的过滤框展开叫起来（窄面板也走这里，不靠鼠标找输入框）。 */
 function focusFilter(pageId: string): void {
-  const input = document.querySelector<HTMLInputElement>(`.searchbox input[data-search="${pageId}"]`);
-  if (!input) return;
+  const box = filterBoxEl(pageId);
+  const input = filterInput(pageId);
+  if (!box || !input) return;
+  box.classList.add('open');
+  box.classList.remove('on');
   input.focus();
   input.select();
+}
+
+/** 过滤框收回：宽度还给路径；有词就留一个强调色 icon 当「过滤中」的记号。 */
+function collapseFilter(pageId: string): void {
+  const box = filterBoxEl(pageId);
+  const input = filterInput(pageId);
+  if (!box || !input) return;
+  const word = input.value.trim();
+  box.classList.remove('open');
+  box.classList.toggle('on', Boolean(word));
+  const icon = box.querySelector<HTMLElement>('.ico');
+  if (icon) icon.title = word ? `过滤：${word}` : '过滤 /';
+}
+
+/** 框内 Esc：清空过滤并收回（⌘↵ 的搜索态另走 leaveSearch）。 */
+function clearFilter(pageId: string): void {
+  const input = filterInput(pageId);
+  if (!input) return;
+  input.value = '';
+  viewOf(pageId).query = '';
+  input.blur();
+  collapseFilter(pageId);
+  paintRows(pageId);
+  renderStatusBar();
 }
 
 function runAction(id: ActionId, pageId: string = w().focused, anchor?: HTMLElement): void {
@@ -2443,9 +2479,12 @@ function wireUiEvents(): void {
   wireColumnResize();
   wireTabDrag();
   document.addEventListener('mousedown', (event) => {
-    const pane = (event.target as HTMLElement).closest<HTMLElement>('.pane');
+    const target = event.target as HTMLElement;
+    const pane = target.closest<HTMLElement>('.pane');
     const pageId = pane?.dataset.pane;
     if (pageId) setPaneFocus(pageId);
+    // 点过滤 icon 不抢框里的焦点：否则 mousedown 先失焦收回，同一下的 click 就变成「重新展开」，再点也收不起来。
+    if (target.closest('[data-fopen]')) event.preventDefault();
   });
 
   document.addEventListener('click', (event) => {
@@ -2614,6 +2653,15 @@ function wireUiEvents(): void {
       if (pageId) navigate(pageId, crumb.dataset.crumb);
       return;
     }
+    const filterButton = target.closest<HTMLElement>('[data-fopen]');
+    if (filterButton) {
+      const pageId = paneIdOf(filterButton);
+      if (pageId) {
+        if (filterButton.closest('.fbox')?.classList.contains('open')) collapseFilter(pageId);
+        else focusFilter(pageId);
+      }
+      return;
+    }
     const paneAction = target.closest<HTMLElement>('[data-pact]');
     if (paneAction) {
       const pageId = paneIdOf(paneAction);
@@ -2718,6 +2766,15 @@ function wireUiEvents(): void {
     renderStatusBar();
   });
 
+  // 过滤框失焦就收回，宽度还给路径；有词的痕迹留在 icon 上。
+  document.addEventListener('focusout', (event) => {
+    const input = event.target as HTMLInputElement;
+    if (!input.dataset?.search) return;
+    const next = (event as FocusEvent).relatedTarget as Node | null;
+    if (next && input.closest('.fbox')?.contains(next)) return;
+    collapseFilter(input.dataset.search);
+  });
+
   document.addEventListener(
     'scroll',
     (event) => {
@@ -2811,7 +2868,9 @@ function onKeyDown(event: KeyboardEvent): void {
       return;
     }
     if (inInput) {
-      (target as HTMLInputElement).blur();
+      const input = target as HTMLInputElement;
+      if (input.dataset.search) clearFilter(input.dataset.search);
+      else input.blur();
       return;
     }
     if (viewOf(w().focused).search) {
