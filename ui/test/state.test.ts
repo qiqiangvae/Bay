@@ -118,9 +118,10 @@ describe('state.json', () => {
     state.store.wsIndex = 0;
 
     expect(state.syncPlaceTabs()).toBe(true);
+    // 工作区已有的固定标签留在原位（主目录认领成默认标签），缺的默认标签接在它后面。
     expect(workspace.pages.filter((page) => page.pinned).map((page) => page.pinPath)).toEqual([
-      '/Users/test/Cloud',
       '/Users/test',
+      '/Users/test/Cloud',
       '/Network',
       '/',
       '/Users/test/.Trash',

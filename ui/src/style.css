@@ -115,6 +115,22 @@ body {
 .page-add .g { flex: none; color: var(--accent); }
 .page-add .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .page-add kbd { flex: none; min-width: 0; padding: 0 4px; border-radius: 3px; border: 0.5px solid var(--line); color: var(--dim); font: inherit; font-size: 10px; }
+/* 侧栏标签拖动排序：固定区一条一行、临时区一组一块；拖动时原位留一块淡掉的占位 */
+.tabzone { position: relative; }
+.tabgroup + .tabgroup { margin-top: 2px; }
+.page-item.tab-src, .tabgroup.tab-src .page-item { opacity: 0.32; }
+.page-item.tab-src.focused::before, .tabgroup.tab-src .page-item.focused::before { opacity: 0.32; }
+/* 落点线：2px 强调色，两端各收 2px，左端一枚小圆点 */
+.tab-line { position: absolute; left: 2px; right: 2px; height: 2px; border-radius: 2px; background: var(--accent); pointer-events: none; z-index: 5; }
+.tab-line::before { content: ""; position: absolute; left: -1px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+/* 幽灵：跟着指针的一整块（固定区一条 / 临时区一组） */
+.tab-ghost { position: fixed; z-index: 60; pointer-events: none; border-radius: 7px; background: var(--bg); box-shadow: 0 16px 34px rgba(0, 0, 0, 0.26), 0 0 0 0.5px rgba(0, 0, 0, 0.14); transform: scale(1.015); overflow: hidden; }
+.tab-ghost .page-item { border-radius: 0; }
+.tab-ghost .page-item:hover { background-image: none; }
+/* 跨区不落：幽灵变灰、加一圈红边，贴一枚「不能跨区」 */
+.tab-ghost.blocked { opacity: 0.55; filter: saturate(0.4); box-shadow: 0 0 0 1.5px rgba(215, 0, 21, 0.7), 0 10px 22px rgba(0, 0, 0, 0.2); }
+.tab-ghost.blocked::after { content: "不能跨区"; position: absolute; left: 6px; top: 50%; transform: translateY(-50%); height: 16px; padding: 0 5px; border-radius: 4px; font-size: 10px; line-height: 16px; color: #fff; background: rgba(215, 0, 21, 0.95); }
+body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .nav-item { display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 8px; border-radius: 6px; font-size: 12.5px; color: var(--text); min-width: 0; }
 .nav-item:hover { background: var(--hover); }
 .nav-item .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

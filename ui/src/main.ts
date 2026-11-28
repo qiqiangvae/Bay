@@ -110,6 +110,8 @@ import {
   isOpen,
   isSettingsPage,
   makeWorkspace,
+  moveGroupTo,
+  movePinnedTo,
   newGroup as newGroupAction,
   openPathInNewGroup as openPathInNewGroupAction,
   openSettings as openSettingsAction,
@@ -1806,6 +1808,207 @@ function wireColumnResize(): void {
   });
 }
 
+/* ========================= 侧栏标签拖动排序 ========================= */
+
+/**
+ * 侧栏标签：固定区单条排序，临时区按面板区整组排序（组内行序不动）。
+ * 落点只认同一区，跨区一律不落；拖完松手那一刻的点击不当成「切标签」。
+ * 松手才写 state.json：固定区顺序 = pages 里固定标签的先后，临时区顺序 = groups 的顺序。
+ */
+function wireTabDrag(): void {
+  type Zone = 'pin' | 'temp';
+  type TabDrag = { zone: Zone; id: string; zoneEl: HTMLElement; ghost: HTMLElement; grab: number; line: HTMLElement; over: boolean; target: number | null };
+
+  let press: { zone: Zone; id: string; row: HTMLElement; x: number; y: number } | null = null;
+  let drag: TabDrag | null = null;
+  let suppressTabClick = false;
+  let scrollDir = 0;
+  let scrollRaf = 0;
+  let lastEv: PointerEvent | null = null;
+
+  const zoneOf = (row: HTMLElement | null): HTMLElement | null => row?.closest<HTMLElement>('.tabzone') ?? null;
+  const groupOf = (row: HTMLElement | null): HTMLElement | null => row?.closest<HTMLElement>('.tabgroup') ?? null;
+
+  /** 这一个区里参与排序的块：固定区是行，临时区是组（拖动中的源排掉）。 */
+  const unitsOf = (zoneEl: HTMLElement): HTMLElement[] =>
+    [...zoneEl.querySelectorAll<HTMLElement>(zoneEl.dataset.zone === 'pin' ? '.page-item' : '.tabgroup')].filter(
+      (el) => !el.classList.contains('tab-src'),
+    );
+
+  const placeGhost = (y: number): void => {
+    if (!drag) return;
+    const box = drag.zoneEl.getBoundingClientRect();
+    drag.ghost.style.left = `${box.left}px`;
+    drag.ghost.style.width = `${box.width}px`;
+    drag.ghost.style.top = `${y - drag.grab}px`;
+  };
+
+  /** 落点：指针只在源所在那一区里才算数，位置按块中线算到块与块之间。 */
+  const hover = (ev: PointerEvent): void => {
+    if (!drag) return;
+    lastEv = ev;
+    placeGhost(ev.clientY);
+    const box = drag.zoneEl.getBoundingClientRect();
+    const inside =
+      ev.clientX >= box.left - 24 && ev.clientX <= box.right + 24 && ev.clientY >= box.top - 12 && ev.clientY <= box.bottom + 12;
+    if (!inside) {
+      drag.over = false;
+      drag.target = null;
+      drag.line.style.display = 'none';
+      drag.ghost.classList.add('blocked');
+      return;
+    }
+    drag.ghost.classList.remove('blocked');
+    drag.over = true;
+    const units = unitsOf(drag.zoneEl);
+    let edge = units.length ? units[units.length - 1].getBoundingClientRect().bottom : box.top;
+    // 固定区：落在剩余的第几行之前（=「剩下的行」里的下标）。
+    // 临时区：落在哪个组之前（= 那个组在 groups 里的下标；null = 整段最后）。
+    let target: number | null = drag.zone === 'pin' ? units.length : null;
+    for (let i = 0; i < units.length; i += 1) {
+      const rect = units[i].getBoundingClientRect();
+      if (ev.clientY < rect.top + rect.height / 2) {
+        target = drag.zone === 'pin' ? i : Number(units[i].dataset.group);
+        edge = rect.top;
+        break;
+      }
+    }
+    drag.target = target;
+    drag.line.style.display = 'block';
+    drag.line.style.top = `${edge - box.top - 1}px`;
+  };
+
+  const edgeDir = (ev: PointerEvent): number => {
+    const nav = document.getElementById('sbnav');
+    if (!nav) return 0;
+    const box = nav.getBoundingClientRect();
+    if (ev.clientY < box.top + 22) return -1;
+    if (ev.clientY > box.bottom - 22) return 1;
+    return 0;
+  };
+
+  const scrollTick = (): void => {
+    const nav = document.getElementById('sbnav');
+    if (!drag || !lastEv || !nav || !scrollDir) return;
+    const before = nav.scrollTop;
+    nav.scrollTop += scrollDir * 8;
+    if (nav.scrollTop !== before) hover(lastEv);
+    scrollRaf = requestAnimationFrame(scrollTick);
+  };
+
+  const begin = (): void => {
+    if (!press) return;
+    const zoneEl = zoneOf(press.row);
+    const source = press.zone === 'pin' ? press.row : groupOf(press.row);
+    if (!zoneEl || !source) {
+      press = null;
+      return;
+    }
+    const box = source.getBoundingClientRect();
+    const ghost = source.cloneNode(true) as HTMLElement;
+    ghost.classList.add('tab-ghost');
+    ghost.querySelectorAll('.pageclose').forEach((el) => el.remove());
+    const line = document.createElement('div');
+    line.className = 'tab-line';
+    line.style.display = 'none';
+    document.body.append(ghost);
+    zoneEl.append(line);
+    document.body.classList.add('tab-dragging');
+    source.classList.add('tab-src');
+    drag = { zone: press.zone, id: press.id, zoneEl, ghost, grab: press.y - box.top, line, over: false, target: null };
+    placeGhost(press.y);
+  };
+
+  const finish = (apply: boolean): void => {
+    cancelAnimationFrame(scrollRaf);
+    const state = drag;
+    drag = null;
+    press = null;
+    scrollDir = 0;
+    lastEv = null;
+    if (!state) return;
+    state.ghost.remove();
+    state.line.remove();
+    document.body.classList.remove('tab-dragging');
+    state.zoneEl.querySelectorAll('.tab-src').forEach((el) => el.classList.remove('tab-src'));
+    if (!apply || !state.over) return;
+    const changed =
+      state.zone === 'pin'
+        ? movePinnedTo(w(), state.id, state.target ?? 0)
+        : moveGroupTo(w(), Number(state.id), state.target);
+    if (!changed) return;
+    // 真的挪了位置，松手后紧跟的那次 click 会顺手切标签：吞掉一次。
+    // 指针落到标签外时可能根本不补 click，所以再兜一个超时，别让下一次真点击被冤掉。
+    suppressTabClick = true;
+    window.setTimeout(() => {
+      suppressTabClick = false;
+    }, 400);
+    renderSidebar();
+    scheduleSave();
+  };
+
+  document.addEventListener('pointerdown', (event) => {
+    // 新的按下说明上一条拖动已经过去：拖完那次会被吞的 click 到此为止。
+    suppressTabClick = false;
+    if (event.button !== 0) return;
+    const target = event.target as HTMLElement;
+    if (target.closest('input, textarea, .pageclose, [data-newgroup]')) return;
+    const row = target.closest<HTMLElement>('.page-item');
+    const zoneEl = zoneOf(row);
+    const zoneName = zoneEl?.dataset.zone;
+    if (!row || !zoneEl || (zoneName !== 'pin' && zoneName !== 'temp')) return;
+    if (zoneName === 'pin') {
+      const id = row.dataset.page;
+      if (id) press = { zone: 'pin', id, row, x: event.clientX, y: event.clientY };
+      return;
+    }
+    const group = groupOf(row);
+    const id = group?.dataset.group;
+    if (group && id !== undefined) press = { zone: 'temp', id, row, x: event.clientX, y: event.clientY };
+  });
+
+  document.addEventListener('pointermove', (event) => {
+    if (!press) return;
+    if (!drag) {
+      if (Math.hypot(event.clientX - press.x, event.clientY - press.y) <= 4) return;
+      begin();
+    }
+    if (!drag) return;
+    hover(event);
+    const next = edgeDir(event);
+    if (next !== scrollDir) {
+      scrollDir = next;
+      cancelAnimationFrame(scrollRaf);
+      if (scrollDir) scrollRaf = requestAnimationFrame(scrollTick);
+    }
+  });
+
+  document.addEventListener('pointerup', (event) => {
+    if (!drag) {
+      press = null;
+      return;
+    }
+    hover(event);
+    finish(true);
+  });
+
+  document.addEventListener('pointercancel', () => finish(false));
+  window.addEventListener('blur', () => finish(false));
+  // Esc 取消：还在原位，松手也不会落。
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !drag) return;
+    finish(false);
+    event.stopPropagation();
+  }, true);
+  // 拖动松手后紧跟的那次 click 会切标签：拦掉。
+  document.addEventListener('click', (event) => {
+    if (!suppressTabClick) return;
+    suppressTabClick = false;
+    event.stopPropagation();
+    event.preventDefault();
+  }, true);
+}
+
 /* ============================== 拖放 ============================== */
 
 type DragState = { pageId: string; dir: string; names: string[]; paths: string[] };
@@ -2071,6 +2274,7 @@ function wireUiEvents(): void {
   wireGripDrag();
   wireSidebarResize();
   wireColumnResize();
+  wireTabDrag();
   document.addEventListener('mousedown', (event) => {
     const pane = (event.target as HTMLElement).closest<HTMLElement>('.pane');
     const pageId = pane?.dataset.pane;

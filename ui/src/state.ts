@@ -514,7 +514,7 @@ export function defaultWorkspaces(): Workspace[] {
 /** 默认固定标签的开关字段。 */
 export type PlaceFlag = 'locCloud' | 'locHome' | 'locNetwork' | 'locVolumes' | 'locTrash';
 
-/** 开关顺序：与侧栏里的默认标签顺序一致。 */
+/** 开关顺序：设置页里那几行的先后，与侧栏里默认标签当前的顺序无关。 */
 export const PLACE_FLAGS: PlaceFlag[] = ['locCloud', 'locHome', 'locNetwork', 'locVolumes', 'locTrash'];
 
 /** 快捷位置的 key → 对应的开关字段。 */
@@ -525,7 +525,7 @@ const PLACE_FLAG: Record<string, PlaceFlag> = {
   trash: 'locTrash',
 };
 
-/** 开启的默认固定标签，按侧栏顺序：iCloud 云盘 → 主目录 → 网络 → 挂载卷 → 废纸篓。 */
+/** 开启的默认固定标签，规范顺序：iCloud 云盘 → 主目录 → 网络 → 挂载卷 → 废纸篓；侧栏里实际怎么排由拖动决定。 */
 export function defaultPlaceTabs(): PlaceTab[] {
   const place = (key: string) => store.places.find((item) => item.key === key);
   const tabs: PlaceTab[] = [];

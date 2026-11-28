@@ -13,6 +13,8 @@ import {
   isOpen,
   makeSettingsPage,
   makeWorkspace,
+  moveGroupTo,
+  movePinnedTo,
   newGroup,
   openPathInNewGroup,
   openSettings,
@@ -385,6 +387,48 @@ describe('侧栏顺序', () => {
   });
 });
 
+describe('拖动排序', () => {
+  it('固定区：只重排固定标签占的那几格，临时标签的位置不动', () => {
+    const ws = makeWorkspace('测试', 'blue', [HOME, '/Users/test/Projects']);
+    const copy = newGroup(ws)!;
+    expect(ws.pages.map((page) => page.id)).toEqual([ws.pages[0].id, copy.id, ws.pages[2].id]);
+    const projects = ws.pages[2];
+    const orderBefore = tabOrderIds(ws);
+
+    expect(movePinnedTo(ws, projects.id, 0)).toBe(true);
+    expect(ws.pages.filter((page) => page.pinned).map((page) => page.path)).toEqual(['/Users/test/Projects', HOME]);
+    expect(ws.pages[1].id).toBe(copy.id);
+    expect(tabOrderIds(ws)).toEqual(orderBefore);
+
+    expect(movePinnedTo(ws, projects.id, 0)).toBe(false);
+    expect(movePinnedTo(ws, 'missing', 0)).toBe(false);
+  });
+
+  it('临时区：整块面板区换位置，当前面板区跟着自己那块走', () => {
+    const ws = homeOnly();
+    const home = ws.pages[0].id;
+    const second = newGroup(ws)!;
+    const third = newGroup(ws)!;
+    expect(ws.groups).toHaveLength(3);
+    expect(ws.activeGroup).toBe(2);
+
+    expect(moveGroupTo(ws, 2, 0)).toBe(true);
+    expect(tabOrderIds(ws)).toEqual([third.id, home, second.id]);
+    expect(ws.activeGroup).toBe(0);
+    expect(ws.focused).toBe(third.id);
+    expect(ws.pages).toHaveLength(3);
+
+    expect(moveGroupTo(ws, 0, 0)).toBe(false);
+    expect(moveGroupTo(ws, 3, 0)).toBe(false);
+    // 落到最后：before = null；当前面板区跟着自己那块走。
+    expect(moveGroupTo(ws, 0, null)).toBe(true);
+    expect(tabOrderIds(ws)).toEqual([home, second.id, third.id]);
+    expect(ws.activeGroup).toBe(2);
+    // 挪到自己原来的位置不算改动。
+    expect(moveGroupTo(ws, 1, 2)).toBe(false);
+  });
+});
+
 describe('不变量修复', () => {
   it('pulls a settings page that shared a panel area with a directory out on its own', () => {
     const ws = homeOnly();
@@ -518,24 +562,47 @@ describe('默认固定标签同步', () => {
     const ws = homeOnly();
     expect(reconcilePlaceTabs(ws, TABS, undefined, HOME)).toBe(true);
     const pinned = ws.pages.filter((page) => page.pinned).map((page) => page.pinPath);
-    expect(pinned).toEqual(['/Users/test/cloud', HOME, '/Network', '/', '/Users/test/.Trash']);
+    // 主目录认领成默认标签，缺的接在它后面；已有标签的位置不动。
+    expect(pinned).toEqual([HOME, '/Users/test/cloud', '/Network', '/', '/Users/test/.Trash']);
     expect(ws.pages.filter((page) => page.pinPath === HOME)).toHaveLength(1);
     // 补齐的都是关着的固定标签：面板区不变。
     expect(displayedIds(ws).map((id) => ws.pages.find((page) => page.id === id)?.path)).toEqual([HOME]);
   });
 
-  it('用户的固定标签排在默认标签前面；再跑一次不再改动', () => {
+  it('补缺的默认标签接在最后一个默认标签之后；再跑一次不再改动', () => {
     const ws = makeWorkspace('测试', 'blue', [HOME, '/Users/test/Projects']);
     reconcilePlaceTabs(ws, TABS, undefined, HOME);
     expect(ws.pages.filter((page) => page.pinned).map((page) => page.pinPath)).toEqual([
-      '/Users/test/Projects',
-      '/Users/test/cloud',
       HOME,
+      '/Users/test/cloud',
       '/Network',
       '/',
       '/Users/test/.Trash',
+      '/Users/test/Projects',
     ]);
     expect(reconcilePlaceTabs(ws, TABS, undefined, HOME)).toBe(false);
+  });
+
+  it('同步不按规范顺序重排：用户拖过的固定区顺序保持原样', () => {
+    const ws = homeOnly();
+    reconcilePlaceTabs(ws, TABS, undefined, HOME);
+    const trash = ws.pages.find((page) => page.pinPath === '/Users/test/.Trash')!;
+    expect(movePinnedTo(ws, trash.id, 0)).toBe(true);
+    expect(ws.pages.filter((page) => page.pinned).map((page) => page.pinPath)).toEqual([
+      '/Users/test/.Trash',
+      HOME,
+      '/Users/test/cloud',
+      '/Network',
+      '/',
+    ]);
+    expect(reconcilePlaceTabs(ws, TABS, undefined, HOME)).toBe(false);
+    expect(ws.pages.filter((page) => page.pinned).map((page) => page.pinPath)).toEqual([
+      '/Users/test/.Trash',
+      HOME,
+      '/Users/test/cloud',
+      '/Network',
+      '/',
+    ]);
   });
 
   it('关掉的开关对应标签整页删掉，打开着的面板一起摘', () => {
