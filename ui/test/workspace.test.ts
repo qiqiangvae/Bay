@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { paneIds } from '../src/layout';
 import type { Workspace } from '../src/types';
 import {
+  activateGroup,
   closePage,
   curGroup,
   displayedIds,
@@ -18,7 +19,6 @@ import {
   paneCount,
   pinPage,
   pinPath,
-  setFocus,
   splitFocused,
   splitToPath,
   tabOrderIds,
@@ -90,7 +90,7 @@ describe('面板区与标签', () => {
     expect(ws.focused).toBe(settings.id);
     expect(splitFocused(ws, 'row')).toBeNull();
     expect(newGroup(ws)).toBeNull();
-    expect(paneCount(ws)).toBe(2);
+    expect(paneCount(ws)).toBe(1);
   });
 
   it('opens a path in a new panel area right after the current one', () => {
@@ -147,7 +147,7 @@ describe('关标签的焦点顺延', () => {
     expect(ws.groups).toHaveLength(1);
   });
 
-  it('removes an emptied panel area and moves to the next panel area first panel', () => {
+  it('removes an emptied panel area and goes back to the panel area it came from', () => {
     const ws = homeOnly();
     newGroup(ws);
     const copy = ws.focused;
@@ -240,30 +240,49 @@ describe('工作区与设置页', () => {
     expect(ws.prevFocus).toBe(ws.focused);
   });
 
-  it('shows the settings page as a second panel in the current panel area', () => {
+  it('opens the settings page in its own panel area', () => {
     const ws = homeOnly();
+    const home = ws.pages[0];
     const first = openSettings(ws)!;
     expect(first.created).toBe(true);
     expect(first.page.kind).toBe('settings');
-    expect(paneCount(ws)).toBe(2);
-    expect(displayedIds(ws)).toContain(first.page.id);
+    // 设置页独占一块面板区：插在当前面板区之后，目录面板原样不动。
+    expect(ws.groups).toHaveLength(2);
+    expect(ws.activeGroup).toBe(1);
+    expect(paneIds(ws.groups[0])).toEqual([home.id]);
+    expect(paneIds(ws.groups[1])).toEqual([first.page.id]);
+    expect(paneCount(ws)).toBe(1);
     expect(ws.focused).toBe(first.page.id);
 
     const again = openSettings(ws)!;
     expect(again.created).toBe(false);
-    expect(paneCount(ws)).toBe(2);
+    expect(ws.groups).toHaveLength(2);
     expect(ws.pages.filter((p) => p.kind === 'settings')).toHaveLength(1);
   });
 
-  it('switches panel area when the settings page is already open elsewhere', () => {
+  it('closes the settings panel area and lands back on the previous one', () => {
+    const ws = homeOnly();
+    const home = ws.pages[0];
+    const settings = openSettings(ws)!.page;
+    expect(ws.activeGroup).toBe(1);
+
+    const result = closePage(ws, settings.id, HOME);
+    expect(result?.removedGroup).toBe(true);
+    expect(ws.groups).toHaveLength(1);
+    expect(ws.activeGroup).toBe(0);
+    expect(ws.focused).toBe(home.id);
+    expect(ws.pages.some((p) => p.kind === 'settings')).toBe(false);
+  });
+
+  it('switches back to the settings panel area when it is already open elsewhere', () => {
     const ws = homeOnly();
     const settings = openSettings(ws)!.page;
-    setFocus(ws, ws.pages[0].id);
+    activateGroup(ws, 0);
     newGroup(ws);
     expect(ws.activeGroup).toBe(1);
     const again = openSettings(ws)!;
     expect(again.created).toBe(false);
-    expect(ws.activeGroup).toBe(0);
+    expect(ws.activeGroup).toBe(2);
     expect(ws.focused).toBe(settings.id);
   });
 

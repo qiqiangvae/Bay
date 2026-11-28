@@ -7,7 +7,7 @@ vi.stubGlobal('window', {
   setTimeout: () => 0,
   clearTimeout: () => {},
 });
-vi.stubGlobal('document', { documentElement: { dataset }, querySelectorAll: () => [] });
+vi.stubGlobal('document', { documentElement: { dataset }, querySelector: () => null, querySelectorAll: () => [] });
 
 let settings: typeof import('../src/settings');
 let state: typeof import('../src/state');
@@ -37,7 +37,10 @@ describe('settings page', () => {
     for (const style of ['bay', 'blinds', 'leaf', 'cove']) {
       expect(html).toContain(`data-value="${style}"`);
     }
-    expect(html).toContain('data-value="bay" title="窗里是海" class="on"');
+    expect(html).toContain('data-value="bay" title="窗里是海" aria-pressed="true" class="on"');
+    // 当前样式放大摆出来，四种样式在托盘里挑
+    expect(html).toContain('class="iconnow"');
+    expect(html).toContain('class="iconopts"');
     for (const key of ['showHidden', 'railStart']) {
       expect(html).toContain(`data-toggle="${key}"`);
     }
@@ -47,6 +50,10 @@ describe('settings page', () => {
       expect(html).toContain(`data-toggle="${key}"`);
     }
     expect(html).toContain('class="setrows subrows"');
+    // 过滤框在面板头部，命中行的标题与说明
+    expect(html).toContain('data-setfilter="1"');
+    // 构建方式不给用户看
+    expect(html).not.toContain('非沙盒');
     expect(html).toContain('~/Library/Application Support/Bay/state.json');
     expect(html).toContain('0.1.1');
     // 设置页没有路径栏与列表：不该出现面包屑或行容器

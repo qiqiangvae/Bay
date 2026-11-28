@@ -1,5 +1,5 @@
 import { esc, pretty } from './format';
-import { I } from './icons';
+import { I, PLACE_ICON } from './icons';
 import { ipc } from './ipc';
 import { renderSidebar } from './sidebar';
 import {
@@ -30,6 +30,8 @@ const ICON_LABEL: Record<AppIconStyle, string> = { bay: '窗里是海', blinds: 
 const ICON_SRC: Record<AppIconStyle, string> = { bay: iconBay, blinds: iconBlinds, leaf: iconLeaf, cove: iconCove };
 
 let appInfo: AppInfo = { version: '—', statePath: '' };
+/** 过滤框里的词：只活在这一次会话里，不进 state.json。 */
+let query = '';
 
 export function setAppInfo(info: AppInfo): void {
   appInfo = info;
@@ -37,88 +39,135 @@ export function setAppInfo(info: AppInfo): void {
 
 const seg = (key: string, value: string, options: [string, string][]): string =>
   `<span class="seg">${options
-    .map(([option, label]) => `<button data-set="${key}" data-value="${option}" class="${value === option ? 'on' : ''}">${label}</button>`)
+    .map(
+      ([option, label]) =>
+        `<button data-set="${key}" data-value="${option}" aria-pressed="${value === option}" class="${value === option ? 'on' : ''}">${label}</button>`,
+    )
     .join('')}</span>`;
 
-const row = (title: string, desc: string, control: string): string =>
-  `<div class="setrow"><span class="lbl"><b>${title}</b><span class="desc">${desc}</span></span>${control}</div>`;
+/** 一行设置：左边标题＋说明（可带一枚图标），右边控件。 */
+const row = (title: string, desc: string, control: string, icon = ''): string =>
+  `<div class="setrow"><span class="lbl">` +
+  (icon ? `<span class="rowhead">${icon}<b>${title}</b></span>` : `<b>${title}</b>`) +
+  (desc ? `<span class="desc">${desc}</span>` : '') +
+  `</span>${control}</div>`;
 
-const switchButton = (key: string, on: boolean, disabled = false): string =>
-  `<button class="switch${on ? ' on' : ''}" data-toggle="${key}"${disabled ? ' disabled' : ''} title="切换"></button>`;
+const switchButton = (key: string, on: boolean, label: string, disabled = false): string =>
+  `<button class="switch${on ? ' on' : ''}" role="switch" aria-checked="${on}" aria-label="${esc(label)}"` +
+  ` data-toggle="${key}"${disabled ? ' disabled' : ''}></button>`;
 
+/** 应用图标：当前样式放大摆出来，四种样式在托盘里挑。 */
 const iconPicker = (): string =>
-  `<span class="iconpick">${APP_ICON_STYLES.map(
+  `<span class="iconpick"><span class="iconnow"><img src="${ICON_SRC[store.icon]}" alt="${ICON_LABEL[store.icon]}"></span>` +
+  `<span class="iconopts">${APP_ICON_STYLES.map(
     (style) =>
-      `<button data-set="icon" data-value="${style}" title="${ICON_LABEL[style]}" class="${store.icon === style ? 'on' : ''}">` +
-      `<img src="${ICON_SRC[style]}" alt=""></button>`,
-  ).join('')}</span>`;
+      `<button data-set="icon" data-value="${style}" title="${ICON_LABEL[style]}" aria-pressed="${store.icon === style}"` +
+      ` class="${store.icon === style ? 'on' : ''}"><img src="${ICON_SRC[style]}" alt=""></button>`,
+  ).join('')}</span></span>`;
 
+/** 点一行就执行的行（数据位置 / 重置 / 快捷键）：用 button，键盘也能到。 */
 const linkRow = (title: string, desc: string, value: string, attrs: string, danger = false): string =>
-  `<div class="setrow linkrow" ${attrs}><span class="lbl"><b>${title}</b><span class="desc">${desc}</span></span>` +
-  `<span class="val${danger ? ' danger' : ''}">${value}</span></div>`;
+  `<button class="setrow linkrow" ${attrs}><span class="lbl"><b>${title}</b>${desc ? `<span class="desc">${desc}</span>` : ''}</span>` +
+  `<span class="val${danger ? ' danger' : ''}">${value}</span></button>`;
 
 const group = (title: string, rows: string): string =>
   `<div class="setgroup"><h3>${title}</h3><div class="setrows">${rows}</div></div>`;
 
-/** 带总开关的分组：总开关占标题那一行，分项退到缩进的下级卡片，脚注另起一行。 */
-const groupWithMaster = (title: string, desc: string, control: string, rows: string, note: string): string =>
+/** 带总开关的分组：总开关占标题那一行，分项在下面的卡片里。 */
+const groupWithMaster = (title: string, desc: string, control: string, rows: string): string =>
   `<div class="setgroup"><div class="grphead"><span class="lbl"><b>${title}</b><span class="desc">${desc}</span></span>${control}</div>` +
-  `<div class="setrows subrows${store.showLocations ? '' : ' off'}">${rows}</div><p class="grpnote">${note}</p></div>`;
+  `<div class="setrows subrows${store.showLocations ? '' : ' off'}">${rows}</div></div>`;
 
 /** 「位置」区的开关：总开关 + 分项，键名与 state.json 字段一致。 */
 const LOCATION_KEYS = ['showLocations', 'locCloud', 'locHome', 'locNetwork', 'locVolumes', 'locTrash'] as const;
 type LocationKey = (typeof LOCATION_KEYS)[number];
 const isLocationKey = (key: string): key is LocationKey => (LOCATION_KEYS as readonly string[]).includes(key);
 
-/** 分项开关：总开关关掉时置灰，但各自状态保留。 */
-const placeSwitch = (key: LocationKey): string => switchButton(key, store[key], !store.showLocations);
+/** 分项图标与侧栏「位置」同源：设置项和它控制的东西长得一样。 */
+const LOCATION_ICON: Record<Exclude<LocationKey, 'showLocations'>, string> = {
+  locCloud: PLACE_ICON.cloud,
+  locHome: PLACE_ICON.home,
+  locNetwork: PLACE_ICON.network,
+  locVolumes: I.disk,
+  locTrash: PLACE_ICON.trash,
+};
 
-/** 设置面板：极简头部 + 分组行，没有路径栏与列表。 */
+/** 分项行：总开关关掉时开关置灰，但各自状态保留。 */
+const placeRow = (key: Exclude<LocationKey, 'showLocations'>, title: string, desc: string): string =>
+  row(title, desc, switchButton(key, store[key], title, !store.showLocations), `<span class="seticon">${LOCATION_ICON[key]}</span>`);
+
+/** 设置面板：极简头部 + 过滤框 + 分组行，没有路径栏与列表。 */
 export function settingsPaneHTML(pageId: string): string {
   const focused = ws().focused === pageId;
   const statePath = appInfo.statePath ? pretty(appInfo.statePath, store.home) : '加载中…';
   return `<section class="pane${focused ? ' focused' : ''}" data-pane="${pageId}">
       <div class="sethead">
         <span class="ttl">${I.gear}设置</span>
+        <div class="searchbox">${I.search}<input class="search" data-setfilter="1" value="${esc(query)}" placeholder="过滤设置" autocomplete="off" spellcheck="false"></div>
         <button class="setclose" data-closepane="${pageId}" title="关闭标签 ⌘W">×</button>
       </div>
       <div class="setbody"><div class="setinner">
         ${group(
           '外观',
-          row('主题', '覆盖系统外观；跟随系统时随 macOS 亮暗自动切换。', seg('theme', store.theme, THEME_MODES.map((m) => [m, THEME_LABEL[m]]))) +
-            row('应用图标', '默认「窗里是海」。只改运行中的 Dock；Finder 与「关于」面板显示的是安装包自带的图标，改它要重签应用。', iconPicker()),
+          row('主题', '跟随系统时随 macOS 切换。', seg('theme', store.theme, THEME_MODES.map((m) => [m, THEME_LABEL[m]]))) +
+            row('应用图标', '只改 Dock 里的图标。', iconPicker()),
         )}
         ${groupWithMaster(
           '位置',
-          '关掉后侧栏整块「位置」不出现；下面的分项保持各自状态，重新打开即恢复。',
-          switchButton('showLocations', store.showLocations),
-          row('iCloud 云盘', '显示云盘；没开启 iCloud 云盘时这一项自动不出现。', placeSwitch('locCloud')) +
-            row('主目录', '直接打开当前用户的主目录。', placeSwitch('locHome')) +
-            row('网络', '打开 <code>/Network</code>：已挂载的服务器与共享。', placeSwitch('locNetwork')) +
-            row('硬盘与卷', '启动盘与全部已挂载卷，行尾显示可用空间。', placeSwitch('locVolumes')) +
-            row('废纸篓', '打开 <code>~/.Trash</code>，固定排在最后。', placeSwitch('locTrash')),
-          '隔空投送不做：Finder 里它是 AirDrop 窗口而不是目录，Bay 只浏览文件系统，没有可打开的位置。',
+          '关掉后侧栏不显示这一组；分项各自保留。',
+          switchButton('showLocations', store.showLocations, '位置'),
+          placeRow('locCloud', 'iCloud 云盘', '未开启时自动不出现。') +
+            placeRow('locHome', '主目录', '就是当前用户的 <code>~</code>。') +
+            placeRow('locNetwork', '网络', '已挂载的服务器与共享。') +
+            placeRow('locVolumes', '硬盘与卷', '行尾显示可用空间。') +
+            placeRow('locTrash', '废纸篓', '固定排在最后。'),
         )}
         ${group(
           '浏览',
-          row('显示隐藏文件', '点开头的文件与系统隐藏项，立即重列当前面板区的目录面板。⌘⇧.', switchButton('showHidden', store.showHidden)) +
-            row('新目录页默认视图', '在右侧分栏中打开一个目录时采用这个视图。', seg('defaultMode', store.defaultMode, VIEW_MODES.map((m) => [m, VIEW_LABEL[m]]))) +
-            row('新目录页默认排序', '只作用于新开的目录页；已有目录页保持自己的排序。', seg('defaultSort', store.defaultSort, SORT_KEYS.map((k) => [k, SORT_LABEL[k]]))) +
-            row('启动时收起侧栏', '下次启动直接收缩成 92px 窄轨；⌘\\ 仍可随时展开。', switchButton('railStart', store.railStart)),
+          row('显示隐藏文件', '<kbd>⌘⇧.</kbd>', switchButton('showHidden', store.showHidden, '显示隐藏文件')) +
+            row('新目录页默认视图', '新开的目录页用这个视图。', seg('defaultMode', store.defaultMode, VIEW_MODES.map((m) => [m, VIEW_LABEL[m]]))) +
+            row('新目录页默认排序', '已有目录页保持自己的排序。', seg('defaultSort', store.defaultSort, SORT_KEYS.map((k) => [k, SORT_LABEL[k]]))) +
+            row('启动时收起侧栏', '<kbd>⌘\\</kbd>', switchButton('railStart', store.railStart, '启动时收起侧栏')),
         )}
         ${group(
           '文件操作',
-          row('冲突处理', '复制/移动遇到同名时的默认决定；「每次询问」会弹三选一并可应用于全部。', seg('conflict', store.conflict, CONFLICT_POLICIES.map((p) => [p, CONFLICT_LABEL[p]]))),
+          row('冲突处理', '复制或移动遇到同名文件时。', seg('conflict', store.conflict, CONFLICT_POLICIES.map((p) => [p, CONFLICT_LABEL[p]]))),
         )}
         ${group(
           '数据与关于',
-          linkRow('数据位置', `<code>${esc(statePath)}</code>`, '在 Finder 中显示 ›', 'data-reveal-state="1"') +
-            `<div class="setrow"><span class="lbl"><b>版本</b><span class="desc">${esc(appInfo.version)} · 本地构建，非沙盒</span></span></div>` +
-            linkRow('重置所有设置', '删除 state.json 回到首次启动状态；磁盘文件不受影响。', '重置…', 'data-reset-state="1"', true),
+          `<button class="setrow linkrow" data-reveal-state="1"><span class="lbl"><b>数据位置</b><span class="desc mono">${esc(statePath)}</span></span>` +
+            `<span class="val">在 Finder 中显示 ›</span></button>` +
+            `<div class="setrow"><span class="lbl"><b>版本</b></span><span class="val">${esc(appInfo.version)}</span></div>` +
+            linkRow('重置所有设置', '清空全部设置；磁盘上的文件不动。', '重置…', 'data-reset-state="1"', true),
         )}
-        ${group('帮助', linkRow('快捷键与说明', '全部快捷键、区域划分、标签与分栏的规则。', '›', 'data-help="1"'))}
+        ${group('帮助', linkRow('快捷键与说明', '全部快捷键与分栏规则。', '›', 'data-help="1"'))}
+        <p class="setempty hide">没有匹配的设置项</p>
       </div></div>
     </section>`;
+}
+
+/** 过滤：命中行标题与说明；组头文字命中时整组保留。 */
+export function setSettingsFilter(value: string): void {
+  query = value;
+  applyFilter();
+}
+
+function applyFilter(): void {
+  const q = query.trim().toLowerCase();
+  let any = false;
+  document.querySelectorAll<HTMLElement>('.setbody .setgroup').forEach((groupEl) => {
+    const head = groupEl.querySelector<HTMLElement>('.grphead');
+    const headHit = !!head && head.textContent!.toLowerCase().includes(q);
+    let shown = 0;
+    groupEl.querySelectorAll<HTMLElement>('.setrow').forEach((rowEl) => {
+      const hit = !q || headHit || rowEl.textContent!.toLowerCase().includes(q);
+      rowEl.classList.toggle('hide', !hit);
+      if (hit) shown++;
+    });
+    groupEl.classList.toggle('hide', shown === 0);
+    if (shown) any = true;
+  });
+  document.querySelector('.setbody .setempty')?.classList.toggle('hide', any || !q);
 }
 
 /** 只同步控件的选中态，避免整页重绘。 */
@@ -127,21 +176,30 @@ export function paintSettingsControls(): void {
     const key = segEl.querySelector<HTMLElement>('button')?.dataset.set ?? '';
     const current = String(settingValue(key));
     segEl.querySelectorAll<HTMLElement>('button').forEach((button) => {
-      button.classList.toggle('on', button.dataset.value === current);
+      const on = button.dataset.value === current;
+      button.classList.toggle('on', on);
+      button.setAttribute('aria-pressed', String(on));
     });
   });
   document.querySelectorAll<HTMLElement>('.setbody .iconpick').forEach((pick) => {
-    pick.querySelectorAll<HTMLElement>('button').forEach((button) => {
-      button.classList.toggle('on', button.dataset.value === store.icon);
+    const now = pick.querySelector<HTMLImageElement>('.iconnow img');
+    if (now) now.src = ICON_SRC[store.icon];
+    pick.querySelectorAll<HTMLElement>('.iconopts button').forEach((button) => {
+      const on = button.dataset.value === store.icon;
+      button.classList.toggle('on', on);
+      button.setAttribute('aria-pressed', String(on));
     });
   });
   document.querySelectorAll<HTMLButtonElement>('.setbody .switch').forEach((button) => {
     const key = button.dataset.toggle ?? '';
-    button.classList.toggle('on', settingValue(key) === true);
+    const on = settingValue(key) === true;
+    button.classList.toggle('on', on);
+    button.setAttribute('aria-checked', String(on));
     // 总开关关掉时，下面几项置灰但保留各自状态。
     if (isLocationKey(key) && key !== 'showLocations') button.disabled = !store.showLocations;
   });
   document.querySelectorAll<HTMLElement>('.setbody .subrows').forEach((rows) => rows.classList.toggle('off', !store.showLocations));
+  applyFilter();
 }
 
 function settingValue(key: string): string | number | boolean {

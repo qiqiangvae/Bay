@@ -1,5 +1,6 @@
 import { baseName, esc, fmtBytes, isWithin, pretty, samePath } from './format';
-import { I } from './icons';
+import { I, PLACE_ICON } from './icons';
+
 import { store, viewOf, ws } from './state';
 import type { Page, PlaceInfo, VolumeInfo } from './types';
 import { displayedIds, groupCount, groupIndexOf, paneCount, tabOrderIds } from './workspace';
@@ -50,8 +51,6 @@ function pageItemsHTML(list: Page[]): string {
     })
     .join('');
 }
-
-const PLACE_ICON: Record<string, string> = { cloud: I.cloud, home: I.home, network: I.globe, trash: I.trash };
 
 /** 「位置」里的一行快捷位置：点击在焦点面板打开它的路径。 */
 function placeItemHTML(place: PlaceInfo): string {
