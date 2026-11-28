@@ -434,6 +434,22 @@ pub fn load_state(app: State<'_, AppState>) -> Option<serde_json::Value> {
     }
 }
 
+/// 读回失败（版本不认识、结构全坏）时把原文件留一份：接着会用默认状态启动，
+/// 不备份就会在下一次写回时把用户原来的布局整个盖掉。
+#[tauri::command]
+pub fn backup_state(app: State<'_, AppState>) -> Result<(), FsError> {
+    backup_file(&app.state_file())
+}
+
+fn backup_file(file: &Path) -> Result<(), FsError> {
+    match std::fs::rename(file, file.with_extension("json.bak")) {
+        Ok(()) => Ok(()),
+        // 没有原文件就没有可备份的东西（首次启动）。
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => Ok(()),
+        Err(err) => Err(FsError::from_io(&err, file.to_str())),
+    }
+}
+
 /// 设置页的「数据与关于」：版本号与 state.json 位置。
 #[tauri::command]
 pub fn app_info(app: State<'_, AppState>) -> serde_json::Value {
@@ -459,4 +475,30 @@ pub fn reset_state(app: State<'_, AppState>) -> Result<(), FsError> {
 #[tauri::command]
 pub fn is_dir(path: String) -> bool {
     pathutil::validate_path(&path).is_ok() && Path::new(&path).is_dir()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn backup_moves_state_aside_and_keeps_the_body() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("state.json");
+        std::fs::write(&file, b"{\"version\":2}").unwrap();
+
+        backup_file(&file).unwrap();
+
+        assert!(!file.exists(), "原文件应被挪走");
+        assert_eq!(
+            std::fs::read(tmp.path().join("state.json.bak")).unwrap(),
+            b"{\"version\":2}"
+        );
+    }
+
+    #[test]
+    fn backup_without_a_state_file_is_a_no_op() {
+        let tmp = tempfile::tempdir().unwrap();
+        backup_file(&tmp.path().join("state.json")).unwrap();
+    }
 }
