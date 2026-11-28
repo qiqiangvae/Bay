@@ -71,11 +71,11 @@ html[data-theme=dark]{
 
 /* ---------- 新：icon 起手，点开才是框 ---------- */
 .fbox{display:flex;align-items:center;flex:none;margin-left:auto;color:var(--dim);border-radius:5px}
-.fbox .ico{flex:none;width:21px;height:21px;display:grid;place-items:center;border:0;border-radius:4px;background:transparent;color:var(--dim);cursor:default;padding:0}
+.fbox .ico{flex:none;width:21px;height:21px;display:grid;place-items:center;border:0;border-radius:50%;background:transparent;color:var(--dim);cursor:default;padding:0}
 .fbox .ico:hover{background:var(--hover);color:var(--text)}
 .fbox.on .ico{color:var(--accent);background:var(--accent-soft)}
 .fbox .slot{display:flex;align-items:center;gap:4px;width:0;overflow:hidden;transition:width .12s ease}
-.fbox.open{gap:4px;height:22px;padding:0 6px;background:var(--chip)}
+.fbox.open{gap:5px;height:22px;padding:0 10px 0 6px;border-radius:var(--fr,8px);background:var(--chip)}
 .fbox.open .ico{color:var(--dim);background:transparent}
 .fbox.open .slot{width:clamp(96px,42%,172px)}
 .fbox.open input{border:0;background:transparent;color:var(--text);font:inherit;font-size:12px;outline:none;width:100%;min-width:0;user-select:text;padding:0}
@@ -119,6 +119,11 @@ html[data-theme=dark]{
 .states{display:flex;gap:22px;flex-wrap:wrap;margin-top:10px;color:rgba(255,255,255,.8)}
 .states figure{margin:0;display:flex;flex-direction:column;gap:6px;align-items:flex-start}
 .states figcaption{font-size:11.5px;color:rgba(255,255,255,.66)}
+.shapes{display:flex;flex-direction:column;gap:7px}
+.shape{display:flex;align-items:center;gap:12px;color:#fff}
+.shape .sl{flex:none;width:150px;font-size:11.5px;color:rgba(255,255,255,.6)}
+.shape .demo-bar{min-width:0;width:340px;padding:0;border:0;background:transparent}
+.shape .slot{width:160px}
 .demo-bar{display:flex;align-items:center;gap:3px;height:33px;padding:0 8px;background:#2c2c2e;border:.5px solid rgba(255,255,255,.12);border-radius:7px;color:#e9e9ec;min-width:520px}
 .demo-bar .crumbs{color:#9b9ba1}
 .demo-bar .crumb{color:#e9e9ec}
@@ -138,7 +143,7 @@ html[data-theme=dark]{
   <div class="top">
     <div>
       <h1>过滤框收成搜索 icon：点开才是输入框</h1>
-      <p>面板右上的过滤框常驻占了 <b>72–132px</b> 路径位；改成常驻一个 21px 的 <span class="code">搜索 icon</span>，点一下才展开成输入框，省下的宽度全给面包屑。</p>
+      <p>面板右上的过滤框常驻占了 <b>72–132px</b> 路径位；改成常驻一个 21px 的 <span class="code">搜索 icon</span>，点一下才展开成一枚两头带弧度的胶囊形输入框，省下的宽度全给面包屑。</p>
     </div>
     <span class="sp"></span>
     <button class="tbtn" id="theme">切换深色</button>
@@ -258,6 +263,17 @@ html[data-theme=dark]{
     </div>
   </div>
 
+  <!-- ============ 展开框的弧度 ============ -->
+  <div class="block">
+    <div class="cap"><b>展开框的弧度</b><span class="hi">右边圆环是焦点色描边；胶囊靠两头弧度认「可以输入」，方角更像一块标签</span></div>
+    <div class="shapes">
+      <div class="shape"><span class="sl">现在 · 5px 方角</span><div class="demo-bar"><div class="fbox open" style="--fr:5px"><button class="ico"><svg class="g" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg></button><span class="slot"><input value="ts" placeholder="过滤"></span></div></div></div>
+      <div class="shape"><span class="sl">采用 · 8px 两头带弧</span><div class="demo-bar"><div class="fbox open" style="--fr:8px"><button class="ico"><svg class="g" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg></button><span class="slot"><input value="ts" placeholder="过滤"></span></div></div></div>
+      <div class="shape"><span class="sl">更圆 · 11px 全胶囊</span><div class="demo-bar"><div class="fbox open" style="--fr:999px"><button class="ico"><svg class="g" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg></button><span class="slot"><input value="ts" placeholder="过滤"></span></div></div></div>
+    </div>
+    <div class="cap"><span class="hi">框里搜索 icon 的热区跟着改成圆形（悬停底 + 「过滤中」的强调色底），方底压在弧线上会缺一块。</span></div>
+  </div>
+
   <!-- ============ 三种形态 ============ -->
   <div class="notes">
     <h3>三种形态</h3>
@@ -280,7 +296,7 @@ html[data-theme=dark]{
             <span class="slot"><input value="ts" placeholder="过滤"></span>
           </div>
         </div>
-        <figcaption>② 展开（点 icon 后）：96–172px，自动全选</figcaption>
+        <figcaption>② 展开（点 icon 后）：胶囊形（8px 弧度）96–172px，自动全选</figcaption>
       </figure>
       <figure>
         <div class="demo-bar">
@@ -290,7 +306,7 @@ html[data-theme=dark]{
             <span class="slot"><input placeholder="过滤"></span>
           </div>
         </div>
-        <figcaption>③ 有词但收起：icon 变强调色 + 悬停提示词</figcaption>
+        <figcaption>③ 有词但收起：icon 转强调色圆形底 + 悬停提示词</figcaption>
       </figure>
     </div>
 
