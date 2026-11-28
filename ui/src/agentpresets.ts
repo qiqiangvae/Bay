@@ -66,3 +66,18 @@ export function agentCommandLabel(command: string): string {
 export function presetCommand(preset: AgentPreset): string {
   return preset.command;
 }
+
+/** 面板上显示的名字：去掉 ACP 适配器后缀，`deepseek-harness-acp` → `deepseek-harness`。 */
+export function agentDisplayName(name: string): string {
+  return name.replace(/-acp$/i, '');
+}
+
+/**
+ * 面板头显示的名字：先认内置项（Codex / Claude Code 这些是用户认得的名字），
+ * 自定义命令才退回 agent 自报的名字。
+ */
+export function agentPaneLabel(command: string, runtimeName: string): string {
+  const preset = presetByCommand(command);
+  if (preset) return preset.name;
+  return agentDisplayName(runtimeName) || agentCommandLabel(command);
+}
