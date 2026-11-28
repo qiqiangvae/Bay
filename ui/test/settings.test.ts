@@ -1,7 +1,18 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
+import { ACCENT_PRESETS } from '../src/accent';
 
 // settings.ts 经 state.ts 触达 window/document（主题、保存定时器）；在导入前垫好最小 DOM。
 const dataset: Record<string, string> = {};
+// 强调色会往 :root 写三个 CSS 变量（没设时摘掉），记下来断言。
+const cssVars: Record<string, string> = {};
+const rootStyle = {
+  setProperty: (name: string, value: string) => {
+    cssVars[name] = value;
+  },
+  removeProperty: (name: string) => {
+    delete cssVars[name];
+  },
+};
 vi.stubGlobal('window', {
   matchMedia: () => ({ matches: false, addEventListener() {} }),
   setTimeout: () => 0,
@@ -22,9 +33,11 @@ vi.stubGlobal('window', {
         : undefined,
   },
 });
+// 取色器显示「当前生效的强调色」，要从 :root 读回来；测试里给个固定值。
+vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: () => '#1f8f81' }));
 vi.stubGlobal('document', {
   // applySizes 会把宽度、行高、字号写到 :root 的 CSS 变量上。
-  documentElement: { dataset, style: { setProperty() {} } },
+  documentElement: { dataset, style: rootStyle },
   querySelector: () => null,
   querySelectorAll: () => [],
   getElementById: () => null,
@@ -175,6 +188,43 @@ describe('settings page', () => {
     expect(html).toContain('data-value="comfy" aria-pressed="true"');
     expect(html).toContain('data-value="large" aria-pressed="true"');
     state.store.fontFamily = '';
+  });
+
+  it('renders the accent row and paints a picked color into CSS variables', () => {
+    const html = settings.settingsPaneHTML('p_settings');
+    expect(html).toContain('data-set="accent"');
+    // 首枚是内置海青：值就是空串，选它等于回到默认
+    expect(html).toContain('data-set="accent" data-value=""');
+    for (const preset of ACCENT_PRESETS) {
+      expect(html).toContain(`data-set="accent" data-value="${preset.hex}"`);
+    }
+    // 取色器与当前值：默认显示「内置」
+    expect(html).toContain('data-accentpick="1"');
+    expect(html).toContain('>内置<');
+
+    expect(settings.applySetting('accent', '#0A6CFF')).toBe(false);
+    expect(state.store.accent).toBe('#0a6cff');
+    expect(cssVars).toMatchObject({
+      '--accent': '#0a6cff',
+      '--accent-sel': '#00398f',
+      '--accent-soft': 'rgba(10, 108, 255, 0.13)',
+    });
+
+    // 换明暗：淡底的透明档跟着重算，色点不动
+    settings.applySetting('theme', 'dark');
+    expect(cssVars['--accent-soft']).toBe('rgba(10, 108, 255, 0.2)');
+    settings.applySetting('theme', 'system');
+
+    // 回到默认：三个内联变量摘掉，样式表里那对海青回来
+    expect(settings.applySetting('accent', '')).toBe(false);
+    expect(state.store.accent).toBe('');
+    for (const name of ['--accent', '--accent-sel', '--accent-soft']) {
+      expect(cssVars[name]).toBeUndefined();
+    }
+
+    // 不是 #rrggbb 的一律当没设
+    expect(settings.applySetting('accent', '#zz')).toBe(false);
+    expect(state.store.accent).toBe('');
   });
 
   it('ignores unknown setting keys', () => {

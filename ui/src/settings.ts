@@ -1,3 +1,4 @@
+import { ACCENT_PRESETS, cleanAccent, isPresetAccent } from './accent';
 import { fontWarningText } from './fontpick';
 import { esc, pretty } from './format';
 import { activeApp } from './apps';
@@ -24,6 +25,7 @@ import {
   applyFileIcons,
   applySizes,
   applySkin,
+  applyAccent,
   applyTheme,
   freezeSaves,
   hooks,
@@ -104,6 +106,30 @@ const iconPicker = (): string =>
       ` class="${store.icon === style ? 'on' : ''}"><img src="${ICON_SRC[style]}" alt=""></button>`,
   ).join('')}</span></span>`;
 
+/** 当前用的是取色器取来的色（不在色板里），取色器的色块要高亮。 */
+const customAccent = (): boolean => !!store.accent && !isPresetAccent(store.accent);
+
+/** 当前生效的强调色：自定义时是内联变量，没设时就是样式表里那一档（亮暗各一个）。取色器显示它。 */
+const effectiveAccent = (): string =>
+  getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#1f8f81';
+
+/** 强调色：预设色点一排挑，挑不到再用原生取色器；首枚是内置海青（亮暗双色），选它等于回到默认。 */
+const accentPicker = (): string => {
+  const swatch = (value: string, label: string): string =>
+    `<button class="swatch${store.accent === value ? ' on' : ''}" data-set="accent" data-value="${value}"` +
+    ` title="${label}" aria-label="${label}" aria-pressed="${store.accent === value}"` +
+    (value ? ` style="background: ${value}"` : '') +
+    `></button>`;
+  return (
+    `<span class="swatchrow">` +
+    swatch('', '海青（默认）') +
+    ACCENT_PRESETS.map((preset) => swatch(preset.hex, preset.label)).join('') +
+    `<input type="color" class="colorwell${customAccent() ? ' on' : ''}" data-accentpick="1"` +
+    ` value="${effectiveAccent()}" title="自定义强调色" aria-label="自定义强调色">` +
+    `<span class="swatchhex">${store.accent || '内置'}</span></span>`
+  );
+};
+
 /** 字体行：输入框可以手输，右边的箭头点名下拉；没装的族名照原样进 CSS，靠系统栈兜底。 */
 const fontRow = (): string => {
   const warn = fontWarningText(store.fontFamily);
@@ -172,6 +198,7 @@ export function settingsPaneHTML(pageId: string): string {
               ? row('玻璃档位', 'Regular 内容更实；Clear 更透，壁纸颜色会透进列表。', seg('glass', store.glass, GLASS_TIERS.map((t) => [t, GLASS_LABEL[t]])))
               : '') +
             row('明暗', '跟随系统时随 macOS 切换。', seg('theme', store.theme, THEME_MODES.map((m) => [m, THEME_LABEL[m]]))) +
+            row('强调色', '选中、焦点描边、开关与进度都用它；默认是取自应用图标的海青。', accentPicker()) +
             row('应用图标', '只改 Dock 里的图标。', iconPicker()) +
             row('文件图标', '内置手绘、Material、Catppuccin 三选一。', seg('fileIcons', store.fileIcons, FILE_ICON_THEMES.map((theme) => [theme, FILE_ICON_LABEL[theme]]))) +
             (store.fileIcons === 'catppuccin'
@@ -279,6 +306,20 @@ export function paintSettingsControls(): void {
       button.setAttribute('aria-pressed', String(on));
     });
   });
+  document.querySelectorAll<HTMLElement>('.setbody .swatchrow').forEach((pick) => {
+    pick.querySelectorAll<HTMLElement>('.swatch').forEach((button) => {
+      const on = (button.dataset.value ?? '') === store.accent;
+      button.classList.toggle('on', on);
+      button.setAttribute('aria-pressed', String(on));
+    });
+    const well = pick.querySelector<HTMLInputElement>('.colorwell');
+    if (well) {
+      well.value = effectiveAccent();
+      well.classList.toggle('on', customAccent());
+    }
+    const hex = pick.querySelector<HTMLElement>('.swatchhex');
+    if (hex) hex.textContent = store.accent || '内置';
+  });
   document.querySelectorAll<HTMLButtonElement>('.setbody .switch').forEach((button) => {
     const key = button.dataset.toggle ?? '';
     const on = settingValue(key) === true;
@@ -293,6 +334,8 @@ function settingValue(key: string): string | number | boolean {
   switch (key) {
     case 'theme':
       return store.theme;
+    case 'accent':
+      return store.accent;
     case 'skin':
       return store.skin;
     case 'glass':
@@ -335,6 +378,11 @@ export function applySetting(key: string, value: string): boolean {
       applyTheme();
       // 明暗换了，跟着主题走的 Catppuccin 风味要重画。
       if (applyFileIcons()) hooks.fileIconsChanged();
+      break;
+    // 强调色只换三个 CSS 变量，不重画页面（空串＝回到内置海青）。
+    case 'accent':
+      store.accent = cleanAccent(value);
+      applyAccent();
       break;
     // 主题换了，玻璃档位那一行要跟着出现 / 消失，所以整页重绘。
     case 'skin':

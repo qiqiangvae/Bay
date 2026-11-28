@@ -1,5 +1,6 @@
 import { ipc } from './ipc';
 import * as L from './layout';
+import { accentVars, cleanAccent } from './accent';
 import { applyFileIconTheme } from './fileicons';
 import type {
   AppIconStyle,
@@ -73,6 +74,8 @@ export type Store = {
   rail: boolean;
   /** 明暗模式：只换颜色语义，不动结构。 */
   theme: ThemeMode;
+  /** 强调色（#rrggbb）；空串＝内置海青，亮暗两档由样式表给。 */
+  accent: string;
   /** 主题：结构与材质打包的预设。 */
   skin: Skin;
   /** 液态玻璃的浓度档；只在 skin 是 glass 时有意义。 */
@@ -121,6 +124,7 @@ export const store: Store = {
   skipSearchNoise: true,
   rail: false,
   theme: 'system',
+  accent: '',
   skin: 'native',
   glass: 'regular',
   icon: 'bay',
@@ -201,6 +205,25 @@ export function isDark(): boolean {
 /** 主题：system 跟随 macOS，显式选择时用 data-theme 覆盖。 */
 export function applyTheme(): void {
   document.documentElement.dataset.theme = isDark() ? 'dark' : 'light';
+  applyAccent();
+}
+
+/**
+ * 强调色：自定义时把三个变量写到 :root（选中底色与淡底从它派生），
+ * 没设就摘掉内联变量，回到样式表里那对海青。淡底的透明档跟明暗走，所以换明暗也要重算。
+ */
+export function applyAccent(): void {
+  const root = document.documentElement.style;
+  if (!store.accent) {
+    root.removeProperty('--accent');
+    root.removeProperty('--accent-sel');
+    root.removeProperty('--accent-soft');
+    return;
+  }
+  const vars = accentVars(store.accent, isDark());
+  root.setProperty('--accent', vars.accent);
+  root.setProperty('--accent-sel', vars.sel);
+  root.setProperty('--accent-soft', vars.soft);
 }
 
 /**
@@ -298,6 +321,7 @@ export function serializeState() {
     showHidden: store.showHidden,
     skipSearchNoise: store.skipSearchNoise,
     theme: store.theme,
+    accent: store.accent,
     skin: store.skin,
     glass: store.glass,
     icon: store.icon,
@@ -457,6 +481,7 @@ export function restoreState(raw: unknown): boolean {
   // 默认开：字段缺失按开处理。
   store.skipSearchNoise = data.skipSearchNoise !== false;
   store.theme = pick(THEME_MODES, data.theme, 'system');
+  store.accent = cleanAccent(data.accent);
   store.skin = pick(SKINS, data.skin, 'native');
   store.glass = pick(GLASS_TIERS, data.glass, 'regular');
   store.icon = pick(APP_ICON_STYLES, data.icon, 'bay');
@@ -500,7 +525,7 @@ export function defaultWorkspaces(): Workspace[] {
 /** 默认固定标签的开关字段。 */
 export type PlaceFlag = 'locCloud' | 'locHome' | 'locNetwork' | 'locVolumes' | 'locTrash';
 
-/** 开关顺序：与侧栏里的默认标签顺序一致。 */
+/** 开关顺序：设置页里那几行的先后，与侧栏里默认标签当前的顺序无关。 */
 export const PLACE_FLAGS: PlaceFlag[] = ['locCloud', 'locHome', 'locNetwork', 'locVolumes', 'locTrash'];
 
 /** 快捷位置的 key → 对应的开关字段。 */
@@ -511,7 +536,7 @@ const PLACE_FLAG: Record<string, PlaceFlag> = {
   trash: 'locTrash',
 };
 
-/** 开启的默认固定标签，按侧栏顺序：iCloud 云盘 → 主目录 → 网络 → 挂载卷 → 废纸篓。 */
+/** 开启的默认固定标签，规范顺序：iCloud 云盘 → 主目录 → 网络 → 挂载卷 → 废纸篓；侧栏里实际怎么排由拖动决定。 */
 export function defaultPlaceTabs(): PlaceTab[] {
   const place = (key: string) => store.places.find((item) => item.key === key);
   const tabs: PlaceTab[] = [];

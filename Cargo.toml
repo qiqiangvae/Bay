@@ -1,9 +1,17 @@
 [package]
 name = "bay"
+# tauri-cli 认定主二进制的规则是「bin 名 == 包名 或 default-run」。
+default-run = "Bay"
 version = "0.1.4"
 description = "Bay — Arc 式工作区 + 终端式分栏的 macOS 文件管理器"
 edition = "2021"
 rust-version = "1.77"
+
+# Dock 与 ⌘-Tab 的名牌对裸二进制取的是可执行文件名（装成 .app 后取 productName）。
+# dev 跑的正是 cargo 产出的这个文件，所以 bin 目标得叫 Bay，不能跟包名 bay 走。
+[[bin]]
+name = "Bay"
+path = "src/main.rs"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

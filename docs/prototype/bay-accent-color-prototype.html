@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 强调色自定义原型（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;overflow:hidden;
+  background:radial-gradient(1100px 620px at 12% 4%,#31394a 0%,transparent 60%),radial-gradient(820px 560px at 92% 96%,#37313c 0%,transparent 64%),linear-gradient(158deg,#12141a,#1d2027 58%,#16181d);
+  display:flex;flex-direction:column;gap:8px;padding:10px;
+}
+/* ========== 颜色令牌：与 ui/src/style.css 同源 ========== */
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --sidebar:rgba(238,238,240,.74); --list:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#1f8f81; --accent-sel:#17786c; --accent-soft:rgba(31,143,129,.13);
+  --chip:rgba(0,0,0,.055); --seg-on:#fff; --switch-off:rgba(0,0,0,.14); --row-alt:rgba(0,0,0,.032);
+  --cols:minmax(110px,1fr) 88px 60px 72px;
+  --win-shadow:0 26px 70px rgba(0,0,0,.5);
+  --sb-w:206px;
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --sidebar:rgba(38,38,40,.74); --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#3fb6a8; --accent-sel:#17786c; --accent-soft:rgba(63,182,168,.2);
+  --chip:rgba(255,255,255,.09); --seg-on:rgba(255,255,255,.22); --switch-off:rgba(255,255,255,.18);
+  --row-alt:rgba(255,255,255,.045); --win-shadow:0 26px 70px rgba(0,0,0,.66);
+}
+.g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block;flex:none}
+.g.gearf,.g.gearf path{fill:currentColor;stroke:none}
+
+/* ========== 原型控制条 ========== */
+.proto{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:#cbd1da;font-size:11.5px}
+.badge{padding:2px 7px;border-radius:4px;background:#f5c542;color:#231d00;font-weight:700;font-size:10px;letter-spacing:.6px}
+.proto .note{flex:1 1 200px;min-width:0;opacity:.62;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.proto .spacer{flex:1}
+.pgroup{display:flex;gap:1px;background:rgba(255,255,255,.12);border-radius:6px;padding:1px;flex:none}
+.pgroup button{height:22px;padding:0 9px;border:0;border-radius:5px;background:transparent;color:#d6dae1;font-size:11.5px;cursor:default}
+.pgroup button.on{background:rgba(255,255,255,.92);color:#1d1d1f}
+
+/* ========== 窗口 ========== */
+.win{position:relative;flex:1;min-height:0;width:min(100%,1340px);display:flex;border-radius:10px;overflow:hidden;background:var(--bg);box-shadow:var(--win-shadow)}
+.sidebar{width:var(--sb-w);flex:none;display:flex;flex-direction:column;min-width:0;background:var(--sidebar);backdrop-filter:blur(30px) saturate(170%);-webkit-backdrop-filter:blur(30px) saturate(170%);border-right:.5px solid var(--line)}
+.sb-top{flex:none;padding:0 10px 6px}
+.lights{height:40px;display:flex;align-items:center;gap:8px;padding-left:8px}
+.l{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
+.l.red{background:#ff5f57}.l.yellow{background:#febc2e}.l.green{background:#28c840}
+.app-name{margin-left:4px;font-size:12px;font-weight:600;letter-spacing:.2px;opacity:.7}
+.ws-title{display:flex;align-items:center;gap:8px;width:100%;height:26px;padding:0 6px;border-radius:6px;font-size:13px;font-weight:600}
+.ws-dot{width:9px;height:9px;flex:none;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px rgba(255,255,255,.28)}
+.sb-scroll{flex:1;overflow:auto;padding:0 8px 8px}
+.sec{display:flex;align-items:center;gap:6px;padding:11px 6px 3px;font-size:11px;font-weight:600;color:var(--dim)}
+.page-item{display:flex;align-items:center;gap:7px;height:26px;padding:0 8px;border-radius:6px;font-size:12.5px;min-width:0}
+.page-item .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.page-item .g{color:var(--dim)}
+.page-item.focused{background:var(--accent-sel);color:#fff;font-weight:500}
+.page-item.focused .g{color:rgba(255,255,255,.9)}
+.ws-switch{display:flex;align-items:center;gap:8px;padding:8px 12px;border-top:.5px solid var(--line);font-size:12px;color:var(--dim)}
+.ws-switch .spacer{flex:1}
+
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.panes{flex:1;min-height:0;display:flex;gap:6px;padding:6px;background:var(--bg-head)}
+.pane{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--list);border:.5px solid var(--line);border-radius:8px;overflow:hidden}
+.pane.focused{border-color:var(--accent);box-shadow:inset 0 0 0 .5px var(--accent),0 0 0 1px var(--accent-soft)}
+.pane.demo{flex:0 0 45%}
+.status{flex:none;height:23px;display:flex;align-items:center;gap:10px;padding:0 11px;font-size:11px;color:var(--dim);border-top:.5px solid var(--line)}
+
+/* ---- 目录页：工具区 + 表头 + 行 ---- */
+.phead{flex:none;height:32px;display:flex;align-items:center;gap:5px;padding:0 8px;border-bottom:.5px solid var(--line)}
+.pbtn{width:20px;height:20px;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim)}
+.crumbs{flex:1;min-width:0;display:flex;align-items:center;gap:3px;overflow:hidden;font-size:12px;white-space:nowrap}
+.crumbs .dim{color:var(--dim)}
+.searchbox{flex:none;display:flex;align-items:center;gap:5px;height:21px;padding:0 7px;border-radius:5px;background:var(--chip);color:var(--dim);font-size:11.5px}
+.thead{flex:none;height:23px;display:grid;grid-template-columns:var(--cols);align-items:center;padding:0 6px 0 10px;font-size:11px;color:var(--dim);border-bottom:.5px solid var(--line)}
+.thead span{padding-left:8px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rows{flex:1;overflow:hidden;padding:2px 4px}
+.row{display:grid;grid-template-columns:var(--cols);align-items:center;height:26px;padding:0 6px 0 6px;border-radius:5px;font-size:12.5px}
+.row.alt{background:var(--row-alt)}
+.row .c{display:flex;align-items:center;gap:7px;min-width:0}
+.row .c .g{color:var(--dim)}
+.row .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .cell{padding-left:8px;font-size:11.5px;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row.sel{background:var(--accent-sel);color:#fff}
+.row.sel .cell,.row.sel .g{color:rgba(255,255,255,.85)}
+.row mark{background:var(--accent-soft);color:inherit;border-radius:3px;padding:0 1px}
+.row.drop-hot{background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
+.pfoot{flex:none;height:26px;display:flex;align-items:center;gap:8px;padding:0 11px;border-top:.5px solid var(--line);font-size:11px;color:var(--dim)}
+.opbar{flex:1;height:3px;border-radius:2px;background:var(--chip);overflow:hidden}
+.opbar i{display:block;width:36%;height:100%;background:var(--accent)}
+
+/* ========== 设置页 ========== */
+.sethead{flex:none;height:36px;display:flex;align-items:center;gap:8px;padding:0 10px 0 12px;border-bottom:.5px solid var(--line)}
+.sethead .ttl{flex:none;display:flex;align-items:center;gap:6px;font-weight:600;font-size:12.5px}
+.sethead .searchbox{margin-left:auto}
+.setclose{width:20px;height:20px;border:0;border-radius:5px;background:transparent;color:var(--dim);font-size:15px;line-height:1}
+.setbody{flex:1;overflow:auto;padding:13px 15px 18px}
+.setgroup{margin-bottom:14px}
+.setgroup h3{margin:0 0 6px;font-size:11px;font-weight:600;color:var(--dim);letter-spacing:.4px}
+.setrows{border:.5px solid var(--line);border-radius:9px;overflow:hidden;background:var(--list)}
+.setrow{display:flex;align-items:center;gap:12px;min-height:40px;padding:7px 11px;font-size:12.5px}
+.setrow+.setrow{border-top:.5px solid var(--line)}
+.setrow .lbl{flex:1;min-width:0}
+.setrow .lbl b{font-weight:500}
+.setrow .desc{display:block;margin-top:2px;font-size:11px;line-height:1.45;color:var(--dim)}
+.seg{display:flex;gap:1px;flex:none;padding:1px;border-radius:6px;background:var(--chip)}
+.seg button{height:23px;min-width:24px;padding:0 7px;border:0;border-radius:5px;background:transparent;color:var(--text);font:inherit;font-size:11.5px;cursor:default}
+.seg button.on{background:var(--seg-on);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.14)}
+.switch{width:36px;height:21px;flex:none;position:relative;padding:0;border:0;border-radius:11px;background:var(--switch-off)}
+.switch::after{content:'';position:absolute;top:2px;left:2px;width:17px;height:17px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.28)}
+.switch.on{background:var(--accent)}
+.switch.on::after{left:17px}
+
+/* ---- 新增：强调色这一行的控件 ---- */
+.swatchrow{display:flex;align-items:center;gap:9px;flex:none}
+.swatch{width:19px;height:19px;flex:none;padding:0;border:0;border-radius:50%;background:var(--sw);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.2);cursor:default}
+.swatch[data-accent=""]{background:linear-gradient(135deg,#1f8f81 50%,#3fb6a8 50%)}
+.swatch.on{box-shadow:inset 0 0 0 .5px rgba(0,0,0,.2),0 0 0 2px var(--list),0 0 0 3.5px var(--text)}
+.well{width:25px;height:19px;flex:none;padding:1px;border:0;border-radius:5px;background:var(--chip);cursor:default}
+.well::-webkit-color-swatch-wrapper{padding:0}
+.well::-webkit-color-swatch{border:.5px solid rgba(0,0,0,.2);border-radius:4px}
+.well.on{box-shadow:0 0 0 1.5px var(--accent)}
+.hex{font:10.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim);letter-spacing:.2px;flex:none}
+
+/* ========== 底部说明 ========== */
+.notes{flex:none;display:grid;grid-template-columns:1.08fr 1fr 1fr;gap:16px;color:#b8c0cc;font-size:11px;line-height:1.55;padding:0 4px}
+.notes h4{margin:0 0 3px;font-size:10.5px;letter-spacing:.5px;color:#8d97a5;font-weight:600}
+.notes b{color:#e6ebf2;font-weight:600}
+.notes code{font:10px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:rgba(255,255,255,.09);padding:0 3px;border-radius:3px;color:#e6ebf2}
+.notes u{text-decoration:none;color:#ffd67a}
+</style>
+</head>
+<body>
+<div class="proto">
+  <span class="badge">PROTOTYPE</span>
+  <span class="note">设置 → 外观 → 强调色 · 点色点或取色器，整窗跟着变 · 亮暗与三种控件方案可切</span>
+  <span class="spacer"></span>
+  <div class="pgroup" data-group="plan">
+    <button data-plan="A">A 预设＋取色器</button>
+    <button data-plan="B">B 只有预设</button>
+    <button data-plan="C">C 只有取色器</button>
+  </div>
+  <div class="pgroup" data-group="theme"><button data-theme="light">亮</button><button data-theme="dark">暗</button></div>
+</div>
+
+<div class="win">
+  <aside class="sidebar" id="sidebar"></aside>
+  <section class="main">
+    <div class="panes">
+      <section class="pane focused demo" id="demo"></section>
+      <section class="pane" id="setpane"></section>
+    </div>
+    <div class="status"><span>⚙ 设置</span><span>工作区 1 · 单栏</span></div>
+  </section>
+</div>
+
+<div class="notes">
+  <div>
+    <h4>派生规则（一根轴）</h4>
+    只存<b>一个</b>颜色，亮暗共用：<code>--accent</code> 就是你选的色；<code>--accent-sel</code> 取同一色相与饱和度、亮度压到 <code>≤28%</code>（压白字）；<code>--accent-soft</code> 同色 13%（亮）/ 20%（暗）透明。默认值是空串，保留现在这対海青（亮 <code>#1f8f81</code> / 暗 <code>#3fb6a8</code>）。
+  </div>
+  <div>
+    <h4>为什么不做两套</h4>
+    按明暗各存一个色，设置页要多一行、切明暗还得再挑一次；预设已按两套底色挑过。落地为 <code>state.json</code> 的新字段 <code>accent</code>（空串＝内置，否则 <code>#rrggbb</code>），读回时非法值回默认，<b>重置所有设置</b> 一并清掉。
+  </div>
+  <div>
+    <h4>三种控件方案</h4>
+    <b>A（推荐）</b> 7 个预设色点 ＋ 原生取色器：常用的挑一下，挑不到再取色。<b>B</b> 只有预设，最干净但色板锁死。<b>C</b> 只有取色器，最自由但每次都得自己配色。<u>已知代价</u>：自己挑特别亮的色（如柠檬黄）压在亮色底上，细描边会变弱。
+  </div>
+</div>
+
+<script>
+'use strict';
+const $ = (sel) => document.querySelector(sel);
+const I = {
+  home: '<svg class="g" viewBox="0 0 16 16"><path d="M2.6 7.6 8 2.8l5.4 4.8"/><path d="M4.2 7v6h7.6V7"/></svg>',
+  folder: '<svg class="g" viewBox="0 0 16 16"><path d="M2.2 5.2h4l1.2 1.6h6.4v6.6H2.2z"/></svg>',
+  file: '<svg class="g" viewBox="0 0 16 16"><path d="M3.4 2.6h5.2l3.8 3.8v7H3.4z"/><path d="M8.6 2.6v3.8H12"/></svg>',
+  gear: '<svg class="g gearf" viewBox="0 0 16 16"><path d="M13.20 6.97 14.96 7.25 14.96 8.75 13.20 9.03 12.41 10.94 13.45 12.39 12.39 13.45 10.94 12.41 9.03 13.20 8.75 14.96 7.25 14.96 6.97 13.20 5.06 12.41 3.61 13.45 2.55 12.39 3.59 10.94 2.80 9.03 1.04 8.75 1.04 7.25 2.80 6.97 3.59 5.06 2.55 3.61 3.61 2.55 5.06 3.59 6.97 2.80 7.25 1.04 8.75 1.04 9.03 2.80 10.94 3.59 12.39 2.55 13.45 3.61 12.41 5.06Z M10.6 8A2.6 2.6 0 1 0 5.4 8A2.6 2.6 0 1 0 10.6 8Z"/></svg>',
+  search: '<svg class="g" style="width:12px;height:12px" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg>',
+  left: '<svg class="g" style="width:14px;height:14px" viewBox="0 0 16 16"><path d="M10 3.4 5.4 8 10 12.6"/></svg>',
+  right: '<svg class="g" style="width:14px;height:14px" viewBox="0 0 16 16"><path d="M6 3.4 10.6 8 6 12.6"/></svg>',
+};
+
+/* ============ 强调色：预设、取色值、派生 ============ */
+const PRESETS = [
+  ['', '海青（默认）'],
+  ['#0a6cff', '蓝'],
+  ['#8e4cf0', '紫'],
+  ['#e0245e', '粉'],
+  ['#c46a00', '橙'],
+  ['#2f9e44', '绿'],
+  ['#73737b', '石墨'],
+];
+const state = { theme: 'light', plan: 'A', accent: '' };
+
+const hexToRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const channel = (v) => Math.round(Math.max(0, Math.min(255, v))).toString(16).padStart(2, '0');
+const rgbToHex = (rgb) => '#' + rgb.map(channel).join('');
+function hexToHsl(hex) {
+  const [r0, g0, b0] = hexToRgb(hex);
+  const r = r0 / 255, g = g0 / 255, b = b0 / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, l = (mx + mn) / 2;
+  let h = 0, s = 0;
+  if (d) {
+    s = d / (1 - Math.abs(2 * l - 1));
+    h = mx === r ? 60 * (((g - b) / d) % 6) : mx === g ? 60 * ((b - r) / d + 2) : 60 * ((r - g) / d + 4);
+    if (h < 0) h += 360;
+  }
+  return [h, s, l];
+}
+function hslToHex([h, s, l]) {
+  const c = (1 - Math.abs(2 * l - 1)) * s, hp = h / 60, x = c * (1 - Math.abs((hp % 2) - 1));
+  const seg = hp < 1 ? [c, x, 0] : hp < 2 ? [x, c, 0] : hp < 3 ? [0, c, x] : hp < 4 ? [0, x, c] : hp < 5 ? [x, 0, c] : [c, 0, x];
+  const m = l - c / 2;
+  return rgbToHex(seg.map((v) => (v + m) * 255));
+}
+/** 选中底色与淡底从强调色派生：色相饱和度不动，亮度压到压得住白字的档。 */
+function accentVars(hex, dark) {
+  const [h, s, l] = hexToHsl(hex);
+  const [r, g, b] = hexToRgb(hex);
+  return { accent: hex, sel: hslToHex([h, s, Math.min(l, 0.28)]), soft: 'rgba(' + r + ', ' + g + ', ' + b + ', ' + (dark ? 0.2 : 0.13) + ')' };
+}
+function applyAccent() {
+  const root = document.documentElement.style;
+  if (!state.accent) {
+    root.removeProperty('--accent');
+    root.removeProperty('--accent-sel');
+    root.removeProperty('--accent-soft');
+    return;
+  }
+  const vars = accentVars(state.accent, state.theme === 'dark');
+  root.setProperty('--accent', vars.accent);
+  root.setProperty('--accent-sel', vars.sel);
+  root.setProperty('--accent-soft', vars.soft);
+}
+
+/* ============ 侧栏与样本目录面板 ============ */
+const pageItem = (icon, name, focused = false) =>
+  '<div class="page-item' + (focused ? ' focused' : '') + '">' + icon + '<span class="nm">' + name + '</span></div>';
+const rowHTML = (cls, icon, name, date, size, kind) =>
+  '<div class="row ' + cls + '"><span class="c">' + icon + '<span class="nm">' + name + '</span></span>' +
+  '<span class="cell">' + date + '</span><span class="cell">' + size + '</span><span class="cell">' + kind + '</span></div>';
+
+function renderSidebar() {
+  $('#sidebar').innerHTML =
+    '<div class="sb-top"><div class="lights"><i class="l red"></i><i class="l yellow"></i><i class="l green"></i><span class="app-name">Bay</span></div>' +
+    '<div class="ws-title"><span class="ws-dot"></span><span style="flex:1">工作区 1</span></div></div>' +
+    '<div class="sb-scroll"><div class="sec"><span>固定</span></div>' + pageItem(I.home, 'qiqiang') + pageItem(I.folder, 'Bay') +
+    '<div class="sec"><span>临时</span></div>' + pageItem(I.gear, '设置', true) + '</div>' +
+    '<div class="ws-switch"><span class="ws-dot"></span><span class="spacer"></span>' + I.gear + '</div>';
+}
+
+function renderDemo() {
+  $('#demo').innerHTML =
+    '<div class="phead"><button class="pbtn">' + I.left + '</button><button class="pbtn">' + I.right + '</button>' +
+    '<span class="crumbs"><span>qiqiang</span><span class="dim">›</span><span>Bay</span><span class="dim">›</span><span>ui</span></span>' +
+    '<span class="searchbox">' + I.search + '过滤</span></div>' +
+    '<div class="thead"><span>名称</span><span>修改日期</span><span>大小</span><span>种类</span></div>' +
+    '<div class="rows">' +
+    rowHTML('', I.folder, 'assets', '11月28日', '—', '文件夹') +
+    rowHTML('sel', I.folder, 'src', '11月28日', '—', '文件夹') +
+    rowHTML('alt', I.file, '<mark>bay</mark>-settings.ts', '11月28日', '14 KB', 'TypeScript') +
+    rowHTML('drop-hot', I.folder, 'drop-hot', '11月28日', '—', '文件夹') +
+    rowHTML('alt', I.file, 'README.md', '11月27日', '2 KB', 'Markdown') +
+    '</div>' +
+    '<div class="pfoot"><span>复制 42 / 120</span><span class="opbar"><i></i></span></div>';
+}
+
+/* ============ 设置页 ============ */
+const seg = (key, options, on) =>
+  '<span class="seg">' + options.map(([value, label]) =>
+    '<button' + (key ? ' data-seg="' + key + '"' : '') + ' class="' + (value === on ? 'on' : '') + '"' +
+    ' aria-pressed="' + (value === on) + '">' + label + '</button>').join('') + '</span>';
+const settingRow = (title, desc, control) =>
+  '<div class="setrow"><span class="lbl"><b>' + title + '</b><span class="desc">' + desc + '</span></span>' + control + '</div>';
+const group = (title, rows) => '<div class="setgroup"><h3>' + title + '</h3><div class="setrows">' + rows + '</div></div>';
+
+function accentControl() {
+  const swatches = PRESETS.map(([hex, label]) =>
+    '<button class="swatch' + (state.accent === hex ? ' on' : '') + '" data-accent="' + hex + '"' +
+    ' title="' + label + '" aria-label="' + label + '" aria-pressed="' + (state.accent === hex) + '"' +
+    (hex ? ' style="--sw:' + hex + '"' : '') + '></button>').join('');
+  const custom = state.accent && !PRESETS.some((p) => p[0] === state.accent);
+  const well = '<input type="color" class="well' + (custom ? ' on' : '') + '" value="' + (state.accent || '#1f8f81') +
+    '" title="自定义强调色" aria-label="自定义强调色">';
+  const text = '<span class="hex">' + (state.accent || '内置') + '</span>';
+  if (state.plan === 'B') return '<span class="swatchrow">' + swatches + '</span>';
+  if (state.plan === 'C') return '<span class="swatchrow">' + well + text + '</span>';
+  return '<span class="swatchrow">' + swatches + well + text + '</span>';
+}
+
+function renderSettings() {
+  $('#setpane').innerHTML =
+    '<div class="sethead"><span class="ttl">' + I.gear + '<b>设置</b></span><span class="searchbox">' + I.search + '过滤设置</span>' +
+    '<button class="setclose">×</button></div>' +
+    '<div class="setbody"><div class="setinner">' +
+    group('外观',
+      settingRow('主题', '结构与材质一起换，不影响明暗。', seg('', [['native', '原生'], ['glass', '液态玻璃'], ['islands', 'Islands']], 'native')) +
+      settingRow('明暗', '跟随系统时随 macOS 切换。', seg('theme', [['light', '亮色'], ['dark', '暗色']], state.theme)) +
+      settingRow('强调色', '选中、焦点描边、开关与进度都用它；默认是取自应用图标的海青。', accentControl()) +
+      settingRow('文件图标', '内置手绘、Material、Catppuccin 三选一。', seg('', [['bay', 'Bay 内置'], ['material', 'Material'], ['catppuccin', 'Catppuccin']], 'bay'))
+    ) +
+    group('文件列表',
+      settingRow('行间距', '当前 <b>28px</b>。列表每一行的高度，一屏能看几条由它决定。', seg('', [['compact', '紧凑'], ['normal', '标准'], ['comfy', '宽松']], 'normal')) +
+      settingRow('文字大小', '当前 <b>12.5px</b>。文件名与各列的字号。', seg('', [['small', '小'], ['normal', '标准'], ['large', '大']], 'normal'))
+    ) +
+    '</div></div>';
+}
+
+function render() {
+  document.documentElement.dataset.theme = state.theme;
+  document.querySelectorAll('[data-plan]').forEach((b) => b.classList.toggle('on', b.dataset.plan === state.plan));
+  document.querySelectorAll('[data-theme]').forEach((b) => b.classList.toggle('on', b.dataset.theme === state.theme));
+  applyAccent();
+  renderSidebar();
+  renderDemo();
+  renderSettings();
+}
+
+document.addEventListener('click', (event) => {
+  const hit = (sel) => event.target.closest(sel);
+  const plan = hit('[data-plan]');
+  if (plan) { state.plan = plan.dataset.plan; render(); return; }
+  const theme = hit('[data-theme]');
+  if (theme) { state.theme = theme.dataset.theme; render(); return; }
+  const segBtn = hit('[data-seg="theme"]');
+  if (segBtn) { state.theme = segBtn.textContent === '暗色' ? 'dark' : 'light'; render(); return; }
+  const swatch = hit('[data-accent]');
+  if (swatch) { state.accent = swatch.dataset.accent; render(); return; }
+});
+document.addEventListener('input', (event) => {
+  if (event.target.classList.contains('well')) {
+    state.accent = event.target.value;
+    render();
+  }
+});
+
+const params = new URLSearchParams(location.search);
+if (params.get('theme')) state.theme = params.get('theme');
+if (params.get('plan')) state.plan = params.get('plan');
+if (params.get('accent')) state.accent = params.get('accent');
+render();
+</script>
+</body>
+</html>

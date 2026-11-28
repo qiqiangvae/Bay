@@ -154,6 +154,35 @@ export function tabOrderIds(ws: Workspace): string[] {
   return ws.groups.flatMap((group) => L.paneIds(group.node));
 }
 
+/** 固定区拖动排序：只重写 pages 里固定标签占的那几格，临时标签的位置不动。 */
+export function movePinnedTo(ws: Workspace, pageId: string, index: number): boolean {
+  const pinned = ws.pages.filter((page) => page.pinned);
+  const from = pinned.findIndex((page) => page.id === pageId);
+  if (from < 0 || index < 0 || index >= pinned.length || index === from) return false;
+  const [page] = pinned.splice(from, 1);
+  pinned.splice(index, 0, page);
+  let at = 0;
+  ws.pages = ws.pages.map((row) => (row.pinned ? pinned[at++] : row));
+  return true;
+}
+
+/**
+ * 临时区拖动排序：把 from 那块面板区挪到 before 那块之前（before = null 表示挪到末尾）。
+ * 临时区里没标签的面板区不显示，DOM 里的块序号和 groups 下标对不上，所以传的是目标那块自己在
+ * groups 里的下标；当前面板区跟着它自己那块走，拖动不切区。
+ */
+export function moveGroupTo(ws: Workspace, from: number, before: number | null): boolean {
+  if (from < 0 || from >= ws.groups.length) return false;
+  if (before !== null && (before < 0 || before > ws.groups.length)) return false;
+  const at = before === null ? ws.groups.length - 1 : before > from ? before - 1 : before;
+  if (at === from) return false;
+  const active = ws.groups[ws.activeGroup];
+  const [group] = ws.groups.splice(from, 1);
+  ws.groups.splice(at, 0, group);
+  ws.activeGroup = ws.groups.indexOf(active);
+  return true;
+}
+
 /** 页面在任意一个面板区里。 */
 export function isOpen(ws: Workspace, pageId: string): boolean {
   return groupIndexOf(ws, pageId) >= 0;
@@ -383,10 +412,10 @@ function dropPage(ws: Workspace, pageId: string): void {
 
 /**
  * 默认固定标签同步（每个工作区各一份）：把固定区里带来源的标签对齐到期望列表。
- * - 期望里有、没有页的，补一个关着的固定标签，排在最后一个固定标签之后；
+ * - 期望里有、没有页的，补一个关着的固定标签，排在最后一个默认标签之后（还没有默认标签时排到固定区末尾）；
  * - 期望里没有、带来源的，整页删掉（打开着的面板一起摘）；
  * - 旧数据里用户自己固定的同路径标签（如主目录）认领成默认标签，不重复；
- * - 固定区里用户的标签在前，默认标签按期望顺序排成一段放在后面（原来「位置」块的位置）。
+ * - 已有标签的位置一律不动：固定区顺序可以被用户拖动改，这里只补和删，不按期望顺序重排。
  * 用户自己固定的其它标签不参与。返回是否改动了这个工作区。
  */
 export function reconcilePlaceTabs(
@@ -416,9 +445,10 @@ export function reconcilePlaceTabs(
   const have = new Set(ws.pages.filter((page) => page.origin).map((page) => page.pinPath));
   const missing = [...wantedByPath.values()].filter((tab) => !have.has(tab.path));
   if (missing.length) {
+    const lastDefault = ws.pages.reduce((at, page, i) => (page.pinned && page.origin ? i : at), -1);
     const lastPinned = ws.pages.reduce((at, page, i) => (page.pinned ? i : at), -1);
     ws.pages.splice(
-      lastPinned + 1,
+      (lastDefault >= 0 ? lastDefault : lastPinned) + 1,
       0,
       ...missing.map((tab) => {
         const page = makePage(tab.path, true, defaults);
@@ -427,22 +457,6 @@ export function reconcilePlaceTabs(
       }),
     );
     changed = true;
-  }
-
-  const pinned = ws.pages.filter((page) => page.pinned);
-  const places = pinned.filter((page) => page.origin);
-  if (places.length) {
-    const rank = new Map([...wantedByPath.keys()].map((path, i) => [path, i]));
-    const sorted = [...places].sort((a, b) => (rank.get(a.pinPath) ?? 0) - (rank.get(b.pinPath) ?? 0));
-    // 固定区里：用户自己的固定标签在前，默认标签按期望顺序排成一段放在后面（原来的「位置」块就在这个位置）。
-    const ordered = [...pinned.filter((page) => !page.origin), ...sorted];
-    const next = [...ws.pages];
-    let i = 0;
-    for (let at = 0; at < next.length; at += 1) if (next[at].pinned) next[at] = ordered[i++];
-    if (next.some((page, index) => page !== ws.pages[index])) {
-      ws.pages = next;
-      changed = true;
-    }
   }
 
   if (changed) ensureInvariants(ws, fallbackPath);

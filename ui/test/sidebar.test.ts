@@ -22,13 +22,14 @@ let state: typeof import('../src/state');
 let makeWorkspace: typeof import('../src/workspace').makeWorkspace;
 let openTab: typeof import('../src/workspace').openTab;
 let reconcilePlaceTabs: typeof import('../src/workspace').reconcilePlaceTabs;
+let newGroup: typeof import('../src/workspace').newGroup;
 
 const nav = () => nodes.sbnav.innerHTML;
 
 beforeAll(async () => {
   sidebar = await import('../src/sidebar');
   state = await import('../src/state');
-  ({ makeWorkspace, openTab, reconcilePlaceTabs } = await import('../src/workspace'));
+  ({ makeWorkspace, newGroup, openTab, reconcilePlaceTabs } = await import('../src/workspace'));
   state.store.home = '/Users/test';
   state.store.workspaces = [makeWorkspace('测试', 'blue', ['/Users/test'])];
   state.store.wsIndex = 0;
@@ -57,7 +58,7 @@ describe('sidebar 固定区', () => {
     state.store.wsIndex = 0;
   }
 
-  it('默认固定标签按 云盘 → 主目录 → 网络 → 卷 → 废纸篓 排，都是标签行', () => {
+  it('默认固定标签按固定区顺序排，都是标签行', () => {
     placeFixture();
     sidebar.renderSidebar();
 
@@ -65,7 +66,8 @@ describe('sidebar 固定区', () => {
     // 没有「位置」标题，也没有只用来导航的 nav 行：这些入口就是固定标签。
     expect(html).not.toContain('位置');
     expect(html).not.toContain('nav-item');
-    const order = ['iCloud 云盘', 'test', '网络', 'Macintosh HD', '废纸篓'].map((name) => html.indexOf(name));
+    // 工作区本来就固定着主目录，它认领成默认标签后留在第一位，其余按补入顺序跟在后面。
+    const order = ['test', 'iCloud 云盘', '网络', 'Macintosh HD', '废纸篓'].map((name) => html.indexOf(name));
     expect(order.every((index) => index >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
@@ -75,6 +77,19 @@ describe('sidebar 固定区', () => {
     sidebar.renderSidebar();
 
     expect(nav()).toContain('data-drop data-drop-trash="1"');
+  });
+
+  it('临时区按面板区成块渲染：一块一组，拖动排序认的 data-group 就是区下标', () => {
+    placeFixture();
+    const workspace = state.store.workspaces[0];
+    newGroup(workspace);
+    sidebar.renderSidebar();
+
+    const html = nav();
+    expect(html).toContain('class="tabzone" data-zone="pin"');
+    expect(html).toContain('class="tabzone" data-zone="temp"');
+    // 新面板区是第二块，块里只有它的临时标签。
+    expect(html).toContain('class="tabgroup" data-group="1"');
   });
 
   it('新建面板区是临时区最后一行，带 ⌘T', () => {
