@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dropLabel, resolveDrop, resolveOsDrop } from '../src/drag';
+import { dropLabel, outsideWindow, resolveDrop, resolveOsDrop } from '../src/drag';
 
 const source = { paneId: 'p1', dir: '/Users/ada/下载', paths: ['/Users/ada/下载/a.txt'] };
 
@@ -55,5 +55,20 @@ describe('幽灵文案', () => {
     expect(dropLabel({ action: 'copy', destDir: '/x' }, 1, false)).toBe('复制 1 项');
     expect(dropLabel(null, 2, true)).toBe('复制 2 项');
     expect(dropLabel({ action: 'trash', destDir: '' }, 2, false)).toBe('移到废纸篓');
+  });
+});
+
+describe('拖出到窗口外', () => {
+  it('只有越出内容区才算交给系统', () => {
+    expect(outsideWindow(500, 300, 1200, 800)).toBe(false);
+    // 贴着内边缘仍在窗口里：靠边的行、侧栏都还能落。
+    expect(outsideWindow(1, 300, 1200, 800)).toBe(false);
+    expect(outsideWindow(1199, 799, 1200, 800)).toBe(false);
+    // 落在边界上、越出边界（WebKit 可能报负坐标）：交给系统。
+    expect(outsideWindow(0, 300, 1200, 800)).toBe(true);
+    expect(outsideWindow(1200, 300, 1200, 800)).toBe(true);
+    expect(outsideWindow(600, -12, 1200, 800)).toBe(true);
+    expect(outsideWindow(600, 812, 1200, 800)).toBe(true);
+    expect(outsideWindow(-30, -30, 1200, 800)).toBe(true);
   });
 });

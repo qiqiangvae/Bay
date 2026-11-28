@@ -4,7 +4,7 @@ use crate::core::browse;
 use crate::core::error::{ErrorCode, FsError};
 use crate::core::ops::{self, ConflictDecision, ConflictGate, OpCtx, OpEvent, OpRequest};
 use crate::core::pathutil;
-use crate::platform::{appicon, preview, reveal, volumes};
+use crate::platform::{appicon, dragout, preview, reveal, volumes};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -19,6 +19,17 @@ fn require_existing(path: &str) -> Result<(), FsError> {
             Some(path),
         ));
     }
+    Ok(())
+}
+
+/// 拖出到 Finder：页内拖动越出窗口后由系统接管。
+/// 交出去之后没有回调可给——会话结束与源目录的实际变化各走 `drag:end` 与目录监听。
+#[tauri::command]
+pub fn drag_out(app: AppHandle, paths: Vec<String>, copy: bool) -> Result<(), FsError> {
+    for path in &paths {
+        require_existing(path)?;
+    }
+    dragout::start(&app, paths, copy);
     Ok(())
 }
 

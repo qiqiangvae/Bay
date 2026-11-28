@@ -145,7 +145,7 @@ export function capacityFor(path: string): number | null {
   return best ? best.available : null;
 }
 
-export function renderStatus(running: RunningOp | null): void {
+export function renderStatus(running: RunningOp | null, handing: string | null = null): void {
   const el = document.getElementById('status');
   const w = ws();
   if (!el || !w) return;
@@ -192,6 +192,6 @@ export function renderStatus(running: RunningOp | null): void {
   }
 
   el.innerHTML = `<span class="path">${esc(pretty(page.path, store.home))}</span>
-    <span>${count} 项${selected ? ` · 已选 ${selected} 项` : ''}</span>
+    <span>${count} 项${selected ? ` · 已选 ${selected} 项` : ''}${handing ? ` · ${esc(handing)}` : ''}</span>
     <span class="right">${opHTML}${right}</span>`;
 }
