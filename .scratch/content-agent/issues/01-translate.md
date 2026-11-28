@@ -1,4 +1,4 @@
-Status: ready-for-agent
+Status: resolved
 Depends: ../spec.md（设计都在那里，这份只记实施范围与验收）
 
 # 01 · 翻译（第一项固定入口）
