@@ -233,6 +233,17 @@ body {
 .switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28); transition: left 0.15s; }
 .switch.on { background: var(--accent); }
 .switch.on::after { left: 18px; }
+/* 「位置」分组：总开关占分组标题那一层，分项缩进成下级卡片 */
+.grphead { display: flex; align-items: flex-start; gap: 12px; margin: 0 0 8px; }
+.grphead .lbl { flex: 1; min-width: 0; }
+.grphead b { display: block; font-size: 12px; font-weight: 600; color: var(--text); letter-spacing: 0.2px; }
+.grphead .desc { display: block; margin-top: 2px; font-size: 11px; line-height: 1.5; color: var(--dim); }
+.grphead .switch { margin-top: -1px; }
+.subrows { margin-left: 15px; }
+.subrows.off { opacity: 0.45; }
+.grpnote { margin: 6px 2px 0 15px; font-size: 11px; line-height: 1.55; color: var(--dim); opacity: 0.9; }
+.switch:disabled { opacity: 0.4; }
+.switch:disabled::after { box-shadow: none; }
 .setbody .foot { margin: 2px 2px 0; font-size: 11px; line-height: 1.65; color: var(--dim); }
 .setbody .foot code { font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 1px 4px; border-radius: 3px; background: var(--chip); }
 /* 窄面板：说明收起、控件换到下一行，避免挤成竖排字 */

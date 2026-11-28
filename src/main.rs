@@ -6,7 +6,7 @@ mod platform;
 
 use app::commands::{
     app_info, cancel, fs_op, home_dir, is_dir, list_dir, load_state, op_cancel, op_resolve,
-    open_path, reset_state, reveal_in_finder, save_state, unwatch, volumes, watch,
+    open_path, places, reset_state, reveal_in_finder, save_state, unwatch, volumes, watch,
 };
 use app::state::AppState;
 use tauri::menu::{MenuBuilder, PredefinedMenuItem, SubmenuBuilder};
@@ -73,6 +73,7 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             home_dir,
             volumes,
+            places,
             is_dir,
             list_dir,
             cancel,

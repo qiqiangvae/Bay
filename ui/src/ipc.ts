@@ -9,6 +9,7 @@ import type {
   OpDone,
   OpProgress,
   OpRequest,
+  PlaceInfo,
   VolumeInfo,
 } from './types';
 
@@ -19,6 +20,7 @@ export type FsChanged = { dirs: string[] };
 export const ipc = {
   homeDir: () => invoke<string>('home_dir'),
   volumes: () => invoke<VolumeInfo[]>('volumes'),
+  places: () => invoke<PlaceInfo[]>('places'),
   isDir: (path: string) => invoke<boolean>('is_dir', { path }),
   listDir: (path: string, showHidden: boolean, requestId: string) =>
     invoke<void>('list_dir', { path, showHidden, requestId }),

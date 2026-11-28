@@ -35,6 +35,12 @@ describe('settings page', () => {
     for (const key of ['showHidden', 'railStart']) {
       expect(html).toContain(`data-toggle="${key}"`);
     }
+    // 「位置」分组：总开关在标题层，分项在下级卡片里
+    expect(html).toContain('<b>位置</b>');
+    for (const key of ['showLocations', 'locCloud', 'locHome', 'locNetwork', 'locVolumes', 'locTrash']) {
+      expect(html).toContain(`data-toggle="${key}"`);
+    }
+    expect(html).toContain('class="setrows subrows"');
     expect(html).toContain('~/Library/Application Support/QExp/state.json');
     expect(html).toContain('0.1.1');
     // 设置页没有路径栏与列表：不该出现面包屑或行容器
