@@ -432,17 +432,13 @@ function composerHTML(pageId: string, state: PaneStatus, running: boolean): stri
   const send = running
     ? `<button class="send stop" data-send="${esc(pageId)}" aria-label="停止" title="停止这一轮 Esc">${I.stop}</button>`
     : `<button class="send" data-send="${esc(pageId)}" aria-label="发送" title="发送 ⏎"${canSend ? '' : ' disabled'}>${I.send}</button>`;
-  const hint = running
-    ? '生成中可以继续写，发送会排队'
-    : !configured
-      ? '先选 agent 才能发送'
-      : '⏎ 发送 · ⇧⏎ 换行 · / 命令';
+  // 提示不占独立一行：生成中要说的「可以继续写、会排队」放进占位文案，空着时自然读得到。
+  const placeholder = running ? '生成中可以继续写，发送会排队' : '写指令，拖文件进来当引用…';
   return (
     `<div class="composer" data-drop data-drop-ref="1">` +
     (refs ? `<div class="refs">${refs}</div>` : '') +
-    `<textarea class="box" data-composer="${esc(pageId)}" rows="1" placeholder="写指令，拖文件进来当引用…" autocomplete="off" spellcheck="false">${esc(composer.draft)}</textarea>` +
+    `<textarea class="box" data-composer="${esc(pageId)}" rows="1" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false">${esc(composer.draft)}</textarea>` +
     `<div class="cfoot">${chips ? `<span class="cfchips">${chips}</span>` : ''}${send}</div>` +
-    `<div class="hintline">${hint}</div>` +
     `</div>`
   );
 }

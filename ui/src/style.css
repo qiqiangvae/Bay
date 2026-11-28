@@ -254,8 +254,8 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .wt:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .wt[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
 .wt .g { width: 17px; height: 17px; }
-.wt.caret { display: flex; align-items: center; justify-content: center; gap: 1px; width: auto; padding: 0 4px; }
-.wt.caret .g:last-child { width: 10px; height: 10px; opacity: 0.65; }
+.wt.chev { display: flex; align-items: center; justify-content: center; gap: 1px; width: auto; padding: 0 4px; }
+.wt.chev .g:last-child { width: 10px; height: 10px; opacity: 0.65; }
 .wtsplit { display: flex; align-items: center; gap: 1px; flex: none; }
 .tb-ctx { display: flex; align-items: center; gap: 6px; padding: 0 2px; font-size: 12px; color: var(--dim); }
 .tb-ctx .g { width: 14px; height: 14px; }
@@ -265,7 +265,7 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
   .wtoolbar .wsep { margin: 0 3px; }
   .wtoolbar .wt { width: 28px; height: 26px; }
   .wtoolbar .wt .g { width: 16px; height: 16px; }
-  .wtoolbar .wt.caret { padding: 0 3px; }
+  .wtoolbar .wt.chev { padding: 0 3px; }
   .wtoolbar .seg.inbar { padding: 1px; }
   .wtoolbar .seg.inbar button { width: 24px; height: 20px; }
 }
@@ -347,7 +347,7 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .md li::marker { color: var(--dim); }
 .md blockquote { margin: 0 0 9px; padding: 2px 0 2px 10px; border-left: 2px solid var(--line); color: var(--dim); }
 .md hr { border: 0; border-top: 0.5px solid var(--line); margin: 10px 0; }
-.md .caret, .caret { display: inline-block; width: 6px; height: 13px; background: var(--accent); vertical-align: -2px; margin-left: 2px; animation: blink 1s steps(2) infinite; }
+.md .caret { display: inline-block; width: 6px; height: 13px; background: var(--accent); vertical-align: -2px; margin-left: 2px; animation: blink 1s steps(2) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
 
 /* ===== 对话流 ===== */
@@ -399,7 +399,7 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .card-acts button.quiet { border-color: transparent; background: transparent; color: var(--dim); padding: 0 6px; }
 .card-acts button.quiet:hover { color: var(--text); background: var(--hover); }
 .card-acts .gap { margin-left: auto; }
-.card-acts .hint, .card-acts .hintline { font-size: 11px; color: var(--dim); }
+.card-acts .hint { font-size: 11px; color: var(--dim); }
 .card-acts .g { width: 13px; height: 13px; }
 .spin { display: inline-block; flex: none; border-radius: 50%; border: 1.5px solid var(--line); border-top-color: var(--accent); animation: rot 0.7s linear infinite; }
 @keyframes rot { to { transform: rotate(360deg); } }
@@ -430,7 +430,6 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .pane.agent .cfchip .cat { color: var(--dim); flex: none; }
 .pane.agent .cfchip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane.agent .cfchip svg { width: 11px; height: 11px; flex: none; color: var(--dim); }
-.pane.agent .hintline { font-size: 11px; color: var(--dim); }
 .refs { display: flex; flex-wrap: wrap; gap: 5px; }
 .ref { display: inline-flex; align-items: center; gap: 4px; max-width: 220px; height: 22px; padding: 0 3px 0 6px; border-radius: 6px; background: var(--chip); color: var(--text); font-size: 11.5px; }
 .ref > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
