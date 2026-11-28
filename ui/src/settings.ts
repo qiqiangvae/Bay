@@ -305,7 +305,7 @@ const listGroup = (): string =>
 const sidebarGroup = (): string =>
   group(
     '侧栏',
-    row('启动时收起侧栏', '<kbd>⌘\\</kbd> 仍可随时展开。', switchButton('railStart', store.railStart, '启动时收起侧栏')) +
+    row('启动时收起侧栏', '<kbd>⌘S</kbd> 仍可随时展开。', switchButton('railStart', store.railStart, '启动时收起侧栏')) +
       row('固定标签的路径', '只影响固定标签的第二行。', seg('pinPathStyle', store.pinPathStyle, PIN_PATH_STYLES.map((style) => [style, PIN_PATH_LABEL[style]]))),
   ) +
   groupWithDesc(

@@ -11,15 +11,18 @@
         <div class="sb-top">
           <div class="lights" data-tauri-drag-region="deep">
             <span class="app-name">Bay</span>
-            <button class="sb-toggle" data-act="rail" title="收起侧栏 ⌘\">«</button>
           </div>
-          <div id="wsbar"></div>
+          <div class="wsrow">
+            <div id="wsbar"></div>
+            <button class="sb-toggle" data-act="rail" title="收起侧栏 ⌘S" aria-label="收起侧栏 ⌘S">
+              <svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.9 3.9h9.7" /><path d="M1.9 8h6.8" /><path d="M1.9 12.1h9.7" /><path d="M13.8 4.1 10.9 8l2.9 3.9" /></svg>
+            </button>
+          </div>
           <label class="goto">
             <svg class="g" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2" /><path d="M10.2 10.2 13.6 13.6" /></svg>
             <input id="goto" placeholder="前往路径…" autocomplete="off" spellcheck="false" />
             <kbd>⌘K</kbd>
           </label>
-          <button class="rail-expand" data-act="expand" title="展开侧栏 ⌘\">»</button>
         </div>
         <div class="sb-scroll" id="sbnav"></div>
         <div class="sb-railwrap"><div class="sb-rail" id="sbrail"></div></div>
@@ -55,7 +58,7 @@
           <div><kbd>⌘T</kbd><span>新建面板区</span></div>
           <div><kbd>⌘W</kbd><span>关闭当前标签</span></div>
           <div><kbd>⌘,</kbd><span>设置</span></div>
-          <div><kbd>⌘\</kbd><span>收起侧栏</span></div>
+          <div><kbd>⌘S</kbd><span>收起侧栏</span></div>
           <div><kbd>⌘[</kbd><span>后退</span></div>
           <div><kbd>⌘]</kbd><span>前进</span></div>
           <div><kbd>⌘↑</kbd><span>上一级目录</span></div>

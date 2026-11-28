@@ -94,8 +94,12 @@ body {
 .sb-top { flex: none; padding: 0 10px 6px; }
 .lights { height: 38px; display: flex; align-items: center; gap: 8px; /* 系统交通灯浮在内容之上，左侧留出灯位 */ padding-left: 74px; }
 .app-name { margin-left: 4px; font-size: 12px; font-weight: 600; letter-spacing: 0.2px; opacity: 0.7; }
-.sb-toggle { margin-left: auto; width: 22px; height: 22px; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--dim); font-size: 13px; cursor: default; }
+/* 工作区行：标题 + 收起按钮。行高两态都留着，收起时按钮只是换成镜像图标，位置不动。 */
+.wsrow { display: flex; align-items: center; gap: 6px; height: 28px; }
+.wsrow > #wsbar { flex: 1; min-width: 0; }
+.sb-toggle { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--dim); cursor: default; }
 .sb-toggle:hover { background: var(--hover); color: var(--text); }
+.sb-toggle svg { width: 16px; height: 16px; display: block; }
 .ws-title { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font-size: 13px; font-weight: 600; cursor: default; }
 .ws-title:hover { background: var(--hover); }
 .ws-dot { width: 9px; height: 9px; flex: none; border-radius: 50%; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.28); }
@@ -105,7 +109,6 @@ body {
 .goto:focus-within { box-shadow: 0 0 0 1px var(--accent); }
 .goto input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12px; outline: none; user-select: text; }
 .goto kbd { font: inherit; font-size: 10px; padding: 0 4px; border-radius: 3px; border: 0.5px solid var(--line); color: var(--dim); }
-.rail-expand { display: none; }
 .sb-scroll { flex: 1; overflow: auto; padding: 0 8px 8px; }
 /* 固定区与临时区之间只留一条分割线，不再写分区名 */
 .zone-sep { margin: 11px 6px 5px; height: 0; border-top: 0.5px solid var(--line); }
@@ -173,9 +176,9 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 
 /* 收起成窄轨：80px 收得下三枚交通灯（右缘到 72px），中间是图标轨，不是空条 */
 .win.rail .sidebar { width: 80px; }
-.win.rail .sb-toggle { display: none; }
-.win.rail .rail-expand { display: grid; place-items: center; width: 22px; height: 22px; margin: 8px auto 0; border: 0; border-radius: 5px; background: transparent; color: var(--dim); font-size: 13px; }
-.win.rail .rail-expand:hover { background: var(--hover); color: var(--text); }
+/* 收起态：工作区标题藏起来，这一行只剩这枚按钮，站到图标列的中线上；图标水平镜像，折角朝外指 */
+.win.rail .wsrow { justify-content: center; }
+.win.rail .sb-toggle svg { transform: scaleX(-1); }
 .win.rail .lights { padding-left: 0; height: 38px; }
 .win.rail .sb-resizer { display: none; }
 .win.rail .sb-top { padding: 0 6px; }
@@ -209,9 +212,9 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 
 /* 悬停预览（peek）：指针在图标区停 320ms，侧栏以浮层展成保存的宽度盖住内容，移开收回。
    320ms 慢于气泡的 180ms：先认名字，再决定要不要展开。浮层里不给收起/展开按钮——
-   它只是「临时看一眼」，常驻展开仍然是 » / ⌘\。 */
+   它只是「临时看一眼」，常驻展开仍然是工作区行那枚按钮 / ⌘S。 */
 .win.rail.peek .sidebar { position: absolute; left: 0; top: 0; bottom: 0; z-index: 8; width: var(--sb-w); box-shadow: 18px 0 40px rgba(0, 0, 0, 0.22), 0.5px 0 0 var(--line); }
-.win.rail.peek .sb-railwrap, .win.rail.peek .sb-toggle, .win.rail.peek .rail-expand { display: none; }
+.win.rail.peek .sb-railwrap, .win.rail.peek .sb-toggle { display: none; }
 .win.rail.peek .app-name, .win.rail.peek #wsbar, .win.rail.peek .ws-name, .win.rail.peek .ws-chev, .win.rail.peek .sb-scroll { display: block; }
 .win.rail.peek .goto { display: flex; }
 .win.rail.peek .sb-top { padding: 0 10px 6px; }
