@@ -10,11 +10,13 @@ import type {
   FileIconTheme,
   Entry,
   FsError,
+  GlassTier,
   Page,
   PageDefaults,
   PageView,
   PinPathStyle,
   PlaceInfo,
+  Skin,
   SortKey,
   SpaceColor,
   ThemeMode,
@@ -28,6 +30,8 @@ import { displayedIds, ensureInvariants, makeWorkspace, normalizeGroupList, PALE
 export const SORT_KEYS: SortKey[] = ['name', 'mtime', 'size', 'kind'];
 export const CONFLICT_POLICIES: ConflictPolicy[] = ['ask', 'replace', 'skip'];
 export const THEME_MODES: ThemeMode[] = ['system', 'light', 'dark'];
+export const SKINS: Skin[] = ['native', 'glass', 'islands'];
+export const GLASS_TIERS: GlassTier[] = ['regular', 'clear'];
 export const APP_ICON_STYLES: AppIconStyle[] = ['bay', 'blinds', 'leaf', 'cove'];
 export const FILE_ICON_THEMES: FileIconTheme[] = ['bay', 'material', 'catppuccin'];
 export const CAT_FLAVORS: CatFlavor[] = ['auto', 'latte', 'frappe', 'macchiato', 'mocha'];
@@ -55,7 +59,12 @@ export type Store = {
   /** 搜索时是否跳过 node_modules 之类目录；结果底部的「显示这些目录」只管这一次。 */
   skipSearchNoise: boolean;
   rail: boolean;
+  /** 明暗模式：只换颜色语义，不动结构。 */
   theme: ThemeMode;
+  /** 主题：结构与材质打包的预设。 */
+  skin: Skin;
+  /** 液态玻璃的浓度档；只在 skin 是 glass 时有意义。 */
+  glass: GlassTier;
   /** 应用图标样式；只作用于运行中的 Dock 与关于页。 */
   icon: AppIconStyle;
   /** 文件类型图标来源；bay 是内置手绘那套。 */
@@ -96,6 +105,8 @@ export const store: Store = {
   skipSearchNoise: true,
   rail: false,
   theme: 'system',
+  skin: 'native',
+  glass: 'regular',
   icon: 'bay',
   fileIcons: 'bay',
   catFlavor: 'auto',
@@ -173,6 +184,19 @@ export function applyTheme(): void {
   document.documentElement.dataset.theme = isDark() ? 'dark' : 'light';
 }
 
+/**
+ * 主题：结构与材质一起换。写 data-skin / data-glass 让样式表接管结构，
+ * 窗口材质是原生那一层，得单独换——玻璃主题用液态玻璃，另一档材质做旧系统的回退；
+ * 其它主题退回侧栏材质，让面板的玻璃透出正确的东西。
+ */
+export function applySkin(): void {
+  const root = document.documentElement;
+  root.dataset.skin = store.skin;
+  root.dataset.glass = store.glass;
+  const glass = store.skin === 'glass' ? store.glass : null;
+  void ipc.setWindowEffect(glass).catch((err) => console.error('设置窗口材质失败', err));
+}
+
 darkQuery?.addEventListener('change', () => {
   if (store.theme !== 'system') return;
   applyTheme();
@@ -229,6 +253,8 @@ export function serializeState() {
     showHidden: store.showHidden,
     skipSearchNoise: store.skipSearchNoise,
     theme: store.theme,
+    skin: store.skin,
+    glass: store.glass,
     icon: store.icon,
     fileIcons: store.fileIcons,
     catFlavor: store.catFlavor,
@@ -389,6 +415,8 @@ export function restoreState(raw: unknown): boolean {
   // 默认开：字段缺失按开处理。
   store.skipSearchNoise = data.skipSearchNoise !== false;
   store.theme = pick(THEME_MODES, data.theme, 'system');
+  store.skin = pick(SKINS, data.skin, 'native');
+  store.glass = pick(GLASS_TIERS, data.glass, 'regular');
   store.icon = pick(APP_ICON_STYLES, data.icon, 'bay');
   store.fileIcons = pick(FILE_ICON_THEMES, data.fileIcons, 'bay');
   store.catFlavor = pick(CAT_FLAVORS, data.catFlavor, 'auto');

@@ -31,6 +31,7 @@ import {
   applySearchChunk,
   applySearchEnd,
   applySizes,
+  applySkin,
   applyTheme,
   clampSidebarWidth,
   COL_WIDTH,
@@ -2400,6 +2401,7 @@ async function boot(): Promise<void> {
   store.rail = store.railStart;
   applySizes();
   applyTheme();
+  applySkin();
   applyAppIcon();
   applyFileIcons();
   const info = await ipc.appInfo().catch(() => null);

@@ -4,6 +4,10 @@ export type SpaceColor = 'blue' | 'purple' | 'orange' | 'green' | 'pink';
 export type SortKey = 'name' | 'mtime' | 'size' | 'kind';
 export type ViewMode = 'list' | 'icons';
 export type ThemeMode = 'system' | 'light' | 'dark';
+/** 主题：结构与材质打包的预设。明暗是另一根轴，由 ThemeMode 表达。 */
+export type Skin = 'native' | 'glass' | 'islands';
+/** 液态玻璃的浓度档；只在 skin 是 glass 时有意义。 */
+export type GlassTier = 'regular' | 'clear';
 /** 应用图标：只改运行中的 Dock，Finder 里那一个是安装包自带的。 */
 export type AppIconStyle = 'bay' | 'blinds' | 'leaf' | 'cove';
 /** 文件类型图标来源：内置手绘那套，或两个开源主题。 */
