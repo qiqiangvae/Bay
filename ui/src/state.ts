@@ -202,9 +202,17 @@ export function isDark(): boolean {
   return store.theme === 'dark' || (store.theme === 'system' && (darkQuery?.matches ?? false));
 }
 
-/** 主题：system 跟随 macOS，显式选择时用 data-theme 覆盖。 */
+/**
+ * 主题：system 跟随 macOS，显式选择时用 data-theme 覆盖。
+ * 窗口材质（玻璃那层）是原生画的，按 NSApp 外观取亮/暗变体，不认 data-theme；
+ * 不同步的话「系统亮 + 应用暗」时面板缝里会露出一块白色玻璃板。
+ */
 export function applyTheme(): void {
-  document.documentElement.dataset.theme = isDark() ? 'dark' : 'light';
+  const dark = isDark();
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  void ipc
+    .setWindowTheme(store.theme === 'system' ? null : dark ? 'dark' : 'light')
+    .catch((err) => console.error('设置窗口外观失败', err));
   applyAccent();
 }
 

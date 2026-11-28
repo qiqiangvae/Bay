@@ -24,6 +24,8 @@
 
 玻璃主题里玻璃是**两层**：窗口一层玻璃板（真机上就是窗口材质），每块面板再叠一层。所以面板内容区也是玻璃，不能只把 chrome 换成玻璃、内容面留成不透明——那样面板区等于没换材质，主题只剩半条。代价落在文字上：Regular 档面板不透明度 68%、窗口玻璃板只留 12%，玻璃的辨识度靠面板顶边那道 1px 高光、亮边与更深的投影——只把不透明度降下来，观感仍是「一片白」，在平滑壁纸上尤其看不出来。Clear 档 60%，壁纸颜色会明显透进文件列表。实测深色文字压在玻璃上的对比度：Regular 约 10:1、Clear 约 8.4:1，都在可读区间，但 Clear 的余量只够这一档。默认 Regular。
 
+窗口那层玻璃板是原生画的，按 AppKit 外观（`NSApp` appearance）取亮/暗变体，不认 `html[data-theme]`。所以 `applyTheme()` 除了写颜色令牌，还得把窗口外观钉到同一档（`setTheme`，跟随系统时传 null）；不同步的话「系统浅色 + 应用暗色」时窗板仍是浅色材质，面板与 chrome 全按暗色画、缝里却露出一块白板。面板缝本身也不能留透明：8px 的缝只隔着这一层窗板，亮壁纸上会被提成一条灰白带，缝里铺和侧栏/工具栏同档的 `--glass-chrome`，缝才和 chrome 是一个面。
+
 macOS 12–15 的降级也因此定成「材质退化、结构不变」：Tauri 支持同时声明一个 Liquid Glass 材质与一个 Visual Effect 材质，26 以下自动用后者，所以玻璃主题在旧系统上是磨砂玻璃，而不是变成另一套界面。
 
 ## 考虑过的选项
@@ -35,7 +37,8 @@ macOS 12–15 的降级也因此定成「材质退化、结构不变」：Tauri 
 ## 后果
 
 - `state.json` 新增 `skin` 字段（`native | glass | islands`，默认 `native`），旧文件缺字段回落 `native`，未知值按现有 `pick()` 口径回落；`theme` 字段名不动，语义就是明暗。
-- `applyTheme()` 继续只写 `data-theme`；新增的 skin 应用写 `data-skin` / `data-glass`，并在需要时同步窗口材质（`setWindowEffect`）。
+- `applyTheme()` 除了写 `data-theme`，还调 `setTheme` 把窗口外观同步到同一档（跟随系统传 null），capability 因此多一条 `core:window:allow-set-theme`；玻璃主题的 `.panes` 背景是 `--glass-chrome`，不再留透明。
+- 新增的 skin 应用写 `data-skin` / `data-glass`，并在需要时同步窗口材质（`setWindowEffect`）。
 - 玻璃主题要切窗口材质，运行时需要 `core:window:allow-set-effects`（`core:window:default` 不含这一条），或在 Rust 侧调 `set_effects`；`tauri.conf.json` 里声明 `["liquidGlassRegular", "sidebar"]` 作为 26 上 / 26 以下的材质对，档位切到 Clear 时换成 `liquidGlassClear`。
 - 样式表末尾按主题各开一个 `[data-skin=…]` 覆盖块；加主题 = 一个枚举值 + 一段 CSS（+ 可选的一行材质声明），不动任何逻辑。
 - 视觉验收按 3 主题 × 2 个实际渲染明暗 = 6 个状态逐个过：列表选中 / 图标视图 / 菜单 / 弹窗 / toast / 拖放热区 / 搜索态 / 设置页 / 窄轨 / 分栏缝；玻璃再各过一遍 Regular / Clear，重点看长列表滚到彩色壁纸上时的文件名对比度。
@@ -49,3 +52,4 @@ macOS 12–15 的降级也因此定成「材质退化、结构不变」：Tauri 
 
 - 2026-11-28：立项并定口径（结构 × 明暗、玻璃不与 Islands 组合、macOS 12–15 材质降级），并按评审把面板区纳入玻璃（两层玻璃、Regular / Clear 两档）；原型待评审，代码未动。
 - 2026-11-28：焦点框由 0.5px 加粗到视觉 1px（边框内侧叠 0.5px 强调色，不挪内容），新增焦点描边原型。
+- 2026-11-28：明暗同步到原生窗口外观，面板缝改铺 `--glass-chrome`——修「系统浅色 + 应用暗色」配亮壁纸时玻璃缝发白。
