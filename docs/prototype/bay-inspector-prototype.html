@@ -1,0 +1,625 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 信息面板（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{min-height:100%}
+body{
+  margin:0;padding:18px 22px 26px;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1200px 700px at 10% 6%,#2f3d58 0%,transparent 58%),
+    radial-gradient(900px 600px at 92% 94%,#4b2c4e 0%,transparent 62%),
+    linear-gradient(155deg,#12161d,#20262f 55%,#171a20);
+}
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --sidebar:rgba(238,238,240,.74); --list:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#0a6cff; --accent-sel:#0a6cff; --danger:#d70015;
+  --chip:rgba(0,0,0,.055); --accent-soft:rgba(10,108,255,.13); --danger-soft:rgba(215,0,21,.1);
+  --cols:minmax(140px,1fr) 112px 66px;
+  --shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4);
+  --insp:#fbfbfc; --insp-w:286px;
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --sidebar:rgba(38,38,40,.74); --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#0a84ff; --accent-sel:#0a6cff; --danger:#ff6961;
+  --chip:rgba(255,255,255,.09); --accent-soft:rgba(10,132,255,.2); --danger-soft:rgba(255,105,97,.16);
+  --shadow:0 30px 70px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+  --insp:#262628;
+}
+.shell{width:min(100%,1280px);margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.top{display:flex;align-items:flex-end;gap:12px;color:#fff;flex-wrap:wrap}
+.top h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.2px}
+.top p{margin:0;font-size:12px;line-height:1.65;color:rgba(255,255,255,.62)}
+.top .sp{margin-left:auto}
+.tbtn{height:26px;padding:0 10px;border:.5px solid rgba(255,255,255,.22);border-radius:7px;background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:12px;cursor:pointer}
+.tbtn:hover{background:rgba(255,255,255,.16)}
+.tbtn.on{background:rgba(10,132,255,.32);border-color:rgba(120,180,255,.7)}
+.keys{display:flex;gap:6px;flex-wrap:wrap;color:rgba(255,255,255,.55);font-size:11.5px;align-items:center}
+.keys b{font-weight:600;color:rgba(255,255,255,.78)}
+kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;border-radius:4px;background:rgba(255,255,255,.1);border:.5px solid rgba(255,255,255,.16);color:#fff}
+
+/* ====== 窗口 ====== */
+.win{display:flex;height:600px;border-radius:11px;overflow:hidden;background:var(--bg);box-shadow:var(--shadow)}
+.sb{width:196px;flex:none;background:var(--sidebar);backdrop-filter:blur(30px) saturate(170%);border-right:.5px solid var(--line);padding:0 8px;display:flex;flex-direction:column;gap:1px;font-size:12.5px}
+.sb .lights{height:40px;display:flex;align-items:center;gap:7px;padding-left:2px}
+.l{width:11px;height:11px;border-radius:50%}
+.l.r{background:#ff5f57}.l.y{background:#febc2e}.l.g{background:#28c840}
+.sb .app{font-weight:600;margin-bottom:8px;padding-left:2px}
+.sb .row{display:flex;align-items:center;gap:7px;height:27px;padding:0 7px;border-radius:6px;color:var(--text)}
+.sb .row .x{margin-left:auto;color:var(--dim);font-size:11px}
+.sb .row.on{background:var(--accent-soft)}
+.sb .t{font-size:10.5px;color:var(--dim);padding:9px 7px 4px;letter-spacing:.4px}
+.sb .hr{height:.5px;background:var(--line);margin:7px 0}
+.sb .bottom{margin-top:auto;display:flex;align-items:center;gap:6px;padding:9px 4px;color:var(--dim);font-size:11px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--accent)}
+
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.tb{height:38px;flex:none;display:flex;align-items:center;gap:12px;padding:0 12px;border-bottom:.5px solid var(--line);font-size:12px;color:var(--dim)}
+.tb .sep{width:.5px;height:15px;background:var(--line)}
+.tb .end{margin-left:auto;display:flex;align-items:center;gap:10px}
+.tb .tbtoggle{padding:3px 7px;border-radius:6px;display:flex;align-items:center;gap:5px}
+.tb .tbtoggle.on{background:var(--accent-soft);color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+
+.body{flex:1;min-height:0;display:flex}
+.panes{flex:1;min-width:0;display:flex;gap:8px;padding:8px}
+.pane{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--list);border:.5px solid var(--line);border-radius:9px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.pane.focus{box-shadow:0 0 0 2px var(--accent),0 1px 3px rgba(0,0,0,.12)}
+.phead{height:29px;flex:none;display:flex;align-items:center;gap:5px;padding:0 9px;border-bottom:.5px solid var(--line);font-size:12px;color:var(--dim)}
+.phead .path{color:var(--text);font-weight:500}
+.phead .r{margin-left:auto;opacity:.7}
+.thead{height:23px;flex:none;display:grid;grid-template-columns:var(--cols);align-items:center;background:var(--bg-head);border-bottom:.5px solid var(--line);color:var(--dim);font-size:11px}
+.thead>div{padding-left:8px}
+.thead>div:last-child{text-align:right;padding-right:8px}
+.rows{flex:1;min-height:0;overflow:auto}
+.row{display:grid;grid-template-columns:var(--cols);height:27px;align-items:center;font-size:12.5px;cursor:default;user-select:none}
+.row>div{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-left:8px;display:flex;align-items:center;gap:6px}
+.row>.c-size{justify-content:flex-end;text-align:right;padding-right:8px;font-variant-numeric:tabular-nums}
+.row:hover{background:var(--hover)}
+.row.sel,.row.sel:hover{background:var(--accent-sel);color:#fff}
+.row.sel .c-size,.row.sel .c-date{color:rgba(255,255,255,.85)}
+.ico{width:15px;height:15px;flex:none}
+.empty{padding:18px 12px;color:var(--dim);font-size:12px}
+.status{height:22px;flex:none;display:flex;align-items:center;gap:14px;padding:0 12px;border-top:.5px solid var(--line);font-size:11px;color:var(--dim);background:var(--bg)}
+
+/* ====== 检查器 ====== */
+.insp-grip{width:5px;flex:none;cursor:col-resize;background:transparent;position:relative}
+.insp-grip::after{content:"";position:absolute;left:2px;top:0;bottom:0;width:.5px;background:var(--line)}
+.insp-grip:hover::after{background:var(--accent);width:1px;left:2px}
+.insp{width:var(--insp-w);flex:none;background:var(--insp);border-left:.5px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.win.rail .insp,.insp.off{display:none}
+.insp .ihead{height:29px;flex:none;display:flex;align-items:center;gap:6px;padding:0 10px 0 12px;border-bottom:.5px solid var(--line);color:var(--dim);font-size:11.5px;letter-spacing:.2px}
+.insp .ihead .x{margin-left:auto;cursor:pointer;width:18px;height:18px;border-radius:5px;display:grid;place-items:center;font-size:13px;color:var(--dim)}
+.insp .ihead .x:hover{background:var(--hover);color:var(--text)}
+.insp .ibody{flex:1;min-height:0;overflow:auto;padding:16px 14px 12px}
+.hero{display:flex;flex-direction:column;align-items:center;gap:9px;padding:2px 0 14px;text-align:center}
+.hero .art{width:64px;height:64px;border-radius:14px;display:grid;place-items:center;color:#5b5b66;
+  background:linear-gradient(165deg,#fff,#ececf2);border:.5px solid rgba(0,0,0,.12);box-shadow:0 6px 16px rgba(0,0,0,.12)}
+.hero .art svg{width:34px;height:34px}
+html[data-theme=dark] .hero .art{background:linear-gradient(165deg,#3a3a3e,#2c2c30);border-color:rgba(255,255,255,.12);color:#c9c9d1;box-shadow:0 6px 16px rgba(0,0,0,.4)}
+.hero .art.multi{position:relative}
+.hero .art.multi::after{content:attr(data-n);position:absolute;right:-6px;bottom:-6px;min-width:22px;height:22px;padding:0 5px;
+  border-radius:11px;background:var(--accent);color:#fff;font-size:11px;font-weight:600;display:grid;place-items:center;
+  box-shadow:0 2px 6px rgba(0,0,0,.25)}
+.hero .name{font-size:13px;font-weight:600;line-height:1.35;word-break:break-all;max-width:100%}
+.hero .kind{font-size:11.5px;color:var(--dim);margin-top:-4px}
+
+.dl{display:grid;grid-template-columns:auto 1fr;gap:7px 10px;font-size:12px;padding:0 2px 4px}
+.dl dt{color:var(--dim);white-space:nowrap;padding-top:1px}
+.dl dd{margin:0;text-align:right;word-break:break-all;font-variant-numeric:tabular-nums}
+.dl dd.mono{font:11.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:normal}
+.dl .sub{display:block;color:var(--dim);font-size:11px;margin-top:1px}
+.dl .path{color:var(--text)}
+.dl .path:hover{color:var(--accent);text-decoration:underline;cursor:pointer}
+
+.meter{grid-column:1/-1;display:flex;align-items:center;gap:8px;padding:0 2px 2px;margin-top:-2px}
+.meter .track{flex:1;height:3px;border-radius:2px;background:var(--chip);overflow:hidden}
+.meter .track i{display:block;height:100%;width:0;background:var(--accent);transition:width .18s linear}
+.meter .stop{border:0;background:var(--chip);color:var(--dim);font:inherit;font-size:11px;padding:2px 7px;border-radius:5px;cursor:pointer}
+.meter .stop:hover{background:var(--hover);color:var(--text)}
+
+.insp .isep{height:.5px;background:var(--line);margin:12px 2px}
+.insp .note{font-size:11px;color:var(--dim);line-height:1.6;padding:0 2px}
+.insp .acts{display:flex;flex-direction:column;gap:6px;padding:10px 12px;border-top:.5px solid var(--line)}
+.insp .acts button{height:26px;border:.5px solid var(--line);background:var(--list);color:var(--text);font:inherit;font-size:11.5px;border-radius:7px;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:6px}
+.insp .acts button:hover{background:var(--hover)}
+.insp .acts button:disabled{opacity:.45;cursor:default}
+
+.toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,14px);padding:9px 15px;border-radius:10px;
+  background:rgba(28,28,30,.94);color:#fff;font-size:12.5px;box-shadow:0 12px 34px rgba(0,0,0,.4);
+  opacity:0;pointer-events:none;transition:opacity .16s,transform .16s;z-index:9}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+
+/* ====== 说明区 ====== */
+.grid{display:grid;grid-template-columns:1.05fr .95fr;gap:14px;align-items:start}
+@media(max-width:980px){.grid{grid-template-columns:1fr}}
+.card{background:rgba(255,255,255,.055);border:.5px solid rgba(255,255,255,.13);border-radius:10px;padding:13px 15px;color:rgba(255,255,255,.72)}
+.card h2{margin:0 0 9px;font-size:12.5px;font-weight:600;color:#fff}
+.card table{width:100%;border-collapse:collapse;font-size:11.5px}
+.card th{text-align:left;font-weight:600;color:rgba(255,255,255,.55);font-size:11px;padding:0 0 6px}
+.card td{padding:5px 0;border-top:.5px solid rgba(255,255,255,.09);vertical-align:top}
+.card td:first-child{color:rgba(255,255,255,.9);white-space:nowrap;padding-right:14px}
+.card code{font:10.5px/1.7 ui-monospace,SFMono-Regular,Menlo,monospace;padding:1px 4px;border-radius:3px;background:rgba(255,255,255,.1);color:rgba(255,255,255,.85)}
+.card ul{margin:0;padding-left:16px;font-size:11.5px;line-height:1.85}
+.card li::marker{color:rgba(255,255,255,.35)}
+.card li b{color:rgba(255,255,255,.9);font-weight:600}
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="top">
+    <div>
+      <h1>信息面板 · 跟着选中走的右侧检查器</h1>
+      <p>点行看简介、点两行看合计、点面板空白看当前目录。<b style="color:rgba(255,255,255,.85)">文件夹大小自动算</b>，算的时候能停；<kbd>⌘I</kbd> 开关，拖检查器左缘改宽。</p>
+    </div>
+    <span class="sp"></span>
+    <button class="tbtn on" id="toggle">⌘I 简介</button>
+    <button class="tbtn" id="theme">切换亮/暗</button>
+  </div>
+
+  <div class="keys">
+    <span><b>试试</b></span>
+    <span>单点 <b>发票.pdf</b>（文件）</span><span>单点 <b>项目资料</b>（文件夹，自动算大小）</span>
+    <span>⌘ 多选 3 行（合计）</span><span>点面板空白（当前目录）</span>
+  </div>
+
+  <div class="win" id="win">
+    <aside class="sb">
+      <div class="lights"><i class="l r"></i><i class="l y"></i><i class="l g"></i></div>
+      <div class="app">Bay</div>
+      <div class="row on"><span>项目</span><span class="x">×</span></div>
+      <div class="t">位置</div>
+      <div class="row">主目录</div>
+      <div class="hr"></div>
+      <div class="row"><span>下载</span><span class="x">×</span></div>
+      <div class="row"><span>文稿</span><span class="x">×</span></div>
+      <div class="row">🗑 废纸篓</div>
+      <div class="bottom"><i class="dot"></i>Aurora<i style="margin-left:auto">⚙</i></div>
+    </aside>
+
+    <div class="main">
+      <div class="tb">
+        <span>＋ 新建文件夹</span><span>✎ 重命名</span><span>🗑 删除</span>
+        <i class="sep"></i><span>⇥ 复制到「文稿」</span>
+        <i class="sep"></i><span>◫ 右侧分栏</span><span>⬓ 下方分栏</span>
+        <i class="sep"></i><span>☰ 列表</span><span>▦ 图标</span>
+        <span class="end"><span class="tbtoggle on" id="ttoggle">ⓘ 简介</span><span>⋯</span></span>
+      </div>
+
+      <div class="body">
+        <div class="panes" id="panes"></div>
+        <div class="insp-grip" id="grip"></div>
+        <aside class="insp" id="insp">
+          <div class="ihead">简介<button class="x" id="close" title="关闭简介 ⌘I">×</button></div>
+          <div class="ibody" id="ibody"></div>
+          <div class="acts" id="acts"></div>
+        </aside>
+      </div>
+
+      <div class="status" id="status"></div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>显示什么</h2>
+      <table>
+        <thead><tr><th>选中</th><th>标题与字段</th></tr></thead>
+        <tbody>
+          <tr><td>一个文件</td><td>大图标 + 名称 + 种类；大小（带精确字节）/ 修改时间 / 创建时间 / 位置 / 权限</td></tr>
+          <tr><td>一个文件夹</td><td>同上，大小自动开算：先出「已扫 N 项 · X MB」，扫完换成合计；可随时「停止」并保留部分结果</td></tr>
+          <tr><td>多个条目</td><td>「N 项」+ 角标；种类写「2 个文件、1 个文件夹」；合计大小 = 文件直接相加 + 文件夹逐个扫；位置只在同一父目录时才写路径，否则「多个位置」</td></tr>
+          <tr><td>没有选中</td><td>当前面板这个目录：名称、位置、项数、可用空间、权限</td></tr>
+          <tr><td>符号链接</td><td>多一行「链接指向」，值可点（跳到目标所在目录）</td></tr>
+          <tr><td>搜索态</td><td>照常显示选中那一条（行身份是完整路径），但底部动作换成只读提示</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>口径</h2>
+      <ul>
+        <li><b>右侧常驻栏，不是 Finder 那种独立「显示简介」窗口</b>：Bay 是单窗口，检查器属于窗口、不属于面板区；跟着<b>焦点面板</b>的选中走，切面板 / 切面板区就换内容。</li>
+        <li><b>宽度可拖（240–420px）并记进 <code>state.json</code></b>，开关状态一起记；<kbd>⌘I</kbd>、工具栏尾部的「ⓘ 简介」、面板菜单、行右键四个入口同一动作。</li>
+        <li><b>大小一律自动算，一次只算一个</b>：选中变化就取消上一个任务；算过的目录按路径缓存（会话内，目录 mtime 变了才重算），所以来回点不会反复扫盘。</li>
+        <li><b>文件大小直接取列表已有的数字</b>（0 额外开销）；只有文件夹要遍历，所以「合计」是「文件先出、文件夹边扫边加」。</li>
+        <li><b>不算的东西</b>：图片尺寸 / 音视频时长（要解码）、Finder 标签（尚未实现）、打开方式（另开一轮）。</li>
+        <li><b>检查器不是落点</b>：拖放经过它时不接收、不高亮；它自己也 <code>user-select:none</code>，免得扫大小的时候字被框住。</li>
+        <li><b>空选中显示的是「目录」而不是「什么都不显示」</b>：这是它和状态条的分工——状态条给项数与可用空间，检查器给这个目录的身份（路径、权限、项数）。</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const ICO = {
+  dir: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M1.8 12.6V4.1c0-.5.4-.9.9-.9h3.1l1.2 1.4h6.3c.5 0 .9.4.9.9v7.1c0 .5-.4.9-.9.9H2.7c-.5 0-.9-.4-.9-.9z"/></svg>',
+  file: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M4 1.7h5l3 3v9.6H4z"/><path d="M9 1.7v3h3"/></svg>',
+  md: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M4 1.7h5l3 3v9.6H4z"/><path d="M6 8v4M10 8v4M6 8l2 2 2-2"/></svg>',
+  pdf: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M4 1.7h5l3 3v9.6H4z"/><path d="M6.4 8.4h3.2v3.2H6.4z"/></svg>',
+  png: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M4 1.7h5l3 3v9.6H4z"/><circle cx="7" cy="8.5" r="1"/><path d="M4.6 11.6 7 9.6l1.8 1.4 1.2-1 1.4 1.6"/></svg>',
+  link: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M6.6 9.4a2.4 2.4 0 0 0 3.4 0l1.6-1.6a2.4 2.4 0 0 0-3.4-3.4l-.9.9"/><path d="M9.4 6.6a2.4 2.4 0 0 0-3.4 0L4.4 8.2a2.4 2.4 0 0 0 3.4 3.4l.9-.9"/></svg>',
+};
+const KB = 1024, MB = KB * 1024, GB = MB * 1024;
+const file = (name, bytes, mtime, born, perm) => ({
+  name, kind: 'file', bytes, mtime, born, perm: perm ?? '可读写',
+  ext: name.split('.').pop().toLowerCase(),
+});
+const dir = (name, count, mtime, born, perm) => ({
+  name, kind: 'dir', count, mtime, born, perm: perm ?? '可读写',
+});
+
+const DIRS = {
+  downloads: {
+    title: '下载', path: '~/下载', count: 5,
+    entries: [
+      file('报告.html', 326 * KB, '今天 11:02', '11月26日 09:14'),
+      file('截图 2026-11-26.png', Math.round(1.2 * MB), '昨天 18:40', '11月25日 10:03'),
+      file('发票.pdf', 88 * KB, '11月20日 14:22', '11月20日 14:20', '只读'),
+      dir('项目资料', 214, '11月18日 09:40', '9月02日 16:11'),
+      file('草稿.md', 4 * KB, '11月12日 08:15', '11月12日 08:15'),
+    ],
+  },
+  documents: {
+    title: '文稿', path: '~/文稿', count: 3,
+    entries: [
+      file('说明.md', 2 * KB, '11月25日 17:31', '11月25日 17:31'),
+      dir('归档', 47, '11月10日 12:02', '8月14日 09:50'),
+      file('旧报告.html', 311 * KB, '11月03日 20:44', '11月03日 20:40'),
+    ],
+  },
+};
+
+const state = {
+  focus: 'downloads',
+  sel: { downloads: new Set(), documents: new Set() },
+  open: true,
+  width: 286,
+};
+
+const fmt = (bytes) => {
+  if (bytes < KB) return `${bytes} 字节`;
+  if (bytes < MB) return `${(bytes / KB).toFixed(bytes < 10 * KB ? 1 : 0)} KB`;
+  if (bytes < GB) return `${(bytes / MB).toFixed(bytes < 10 * MB ? 1 : 0)} MB`;
+  return `${(bytes / GB).toFixed(2)} GB`;
+};
+const exact = (bytes) => `${bytes} 字节`;
+const iconOf = (e) => (e.kind === 'dir' ? ICO.dir : ICO[e.ext] || ICO.file);
+const kindOf = (e) => {
+  if (e.kind === 'dir') return '文件夹';
+  const map = { html: 'HTML 文稿', md: 'Markdown 文稿', pdf: 'PDF 文稿', png: 'PNG 图像' };
+  return map[e.ext] || `${e.ext.toUpperCase()} 文稿`;
+};
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/* ---------- 大小计算：一次一个，可取消，按路径缓存 ---------- */
+const cache = new Map();          // path -> { bytes, items }
+const measure = { keys: [], bytes: 0, items: 0, done: 0, timer: null, stopped: false };
+
+/** 停止（或换选中）：任务收掉，已经算到的数字留着显示成「部分结果」。 */
+function stopMeasure() {
+  if (measure.timer) clearInterval(measure.timer);
+  measure.timer = null;
+  measure.stopped = measure.keys.length > 0;
+}
+
+const keyOf = (keys) => keys.join('|');
+const measuringKeys = (keys) => !!measure.timer && keyOf(measure.keys) === keyOf(keys);
+const stoppedKeys = (keys) => !measure.timer && measure.stopped && keyOf(measure.keys) === keyOf(keys);
+
+/** 原型里的假遍历：按路径长度编一个总量，分 24 步走完。 */
+function startMeasure(keys, seedBytes, seedItems, onDone) {
+  stopMeasure();
+  const total = seedBytes;
+  const steps = 24;
+  let i = 0;
+  measure.keys = keys;
+  measure.bytes = 0;
+  measure.items = 0;
+  measure.done = 0;
+  measure.stopped = false;
+  measure.timer = setInterval(() => {
+    i += 1;
+    const ratio = i / steps;
+    measure.bytes = Math.round(total * ratio);
+    measure.items = Math.round(seedItems * ratio);
+    measure.done = ratio;
+    paintInspector();
+    if (i >= steps) {
+      stopMeasure();
+      for (const key of keys) cache.set(key, { bytes: total, items: seedItems });
+      onDone();
+    }
+  }, 55);
+}
+
+/* ---------- 渲染 ---------- */
+function render() {
+  const panes = document.getElementById('panes');
+  panes.innerHTML = '';
+  for (const id of ['downloads', 'documents']) {
+    const d = DIRS[id];
+    const pane = document.createElement('div');
+    pane.className = 'pane' + (state.focus === id ? ' focus' : '');
+    pane.dataset.pane = id;
+    const rows = d.entries.map((e) => {
+      const sel = state.sel[id].has(e.name);
+      return `<div class="row${sel ? ' sel' : ''}" data-name="${esc(e.name)}" data-pane="${id}">
+        <div class="c-name"><span class="ico">${iconOf(e)}</span><span>${esc(e.name)}</span></div>
+        <div class="c-date">${e.mtime}</div>
+        <div class="c-size">${e.kind === 'dir' ? '—' : fmt(e.bytes)}</div>
+      </div>`;
+    }).join('');
+    pane.innerHTML = `
+      <div class="phead"><span class="path">${d.title}</span>
+        <span style="opacity:.5">›</span><span>${d.path}</span><span class="r">⌕ ⋯</span></div>
+      <div class="thead"><div>名称</div><div>修改日期</div><div style="text-align:right">大小</div></div>
+      <div class="rows" data-rows="${id}">${rows}</div>`;
+    panes.appendChild(pane);
+  }
+  paintInspector();
+  paintStatus();
+  document.getElementById('win').style.setProperty('--insp-w', `${state.width}px`);
+  document.getElementById('insp').classList.toggle('off', !state.open);
+  document.getElementById('grip').style.display = state.open ? '' : 'none';
+  document.getElementById('toggle').classList.toggle('on', state.open);
+  document.getElementById('ttoggle').classList.toggle('on', state.open);
+}
+
+function paintStatus() {
+  const d = DIRS[state.focus];
+  const sel = state.sel[state.focus].size;
+  document.getElementById('status').innerHTML =
+    `<span>${d.path}</span><span>${d.entries.length} 项${sel ? ` · 已选 ${sel} 项` : ''}</span>` +
+    `<span>Bay</span><span>单栏 · 可用 373 GB</span>`;
+}
+
+/** 当前焦点面板的选中项。 */
+function selected() {
+  const d = DIRS[state.focus];
+  return [...state.sel[state.focus]].map((n) => d.entries.find((e) => e.name === n)).filter(Boolean);
+}
+
+function paintInspector() {
+  const body = document.getElementById('ibody');
+  const acts = document.getElementById('acts');
+  if (!state.open) return;
+  const d = DIRS[state.focus];
+  const sel = selected();
+
+  // 空选中 = 当前目录
+  if (!sel.length) {
+    body.innerHTML = `
+      <div class="hero">
+        <div class="art">${ICO.dir}</div>
+        <div class="name">${esc(d.title)}</div>
+        <div class="kind">文件夹 · 当前面板</div>
+      </div>
+      <dl class="dl">
+        <dt>位置</dt><dd class="mono">${esc(d.path)}</dd>
+        <dt>项数</dt><dd>${d.count} 项<span class="sub">不含隐藏项</span></dd>
+        <dt>可用空间</dt><dd>373 GB<span class="sub">共 494 GB</span></dd>
+        <dt>权限</dt><dd>可读写</dd>
+      </dl>
+      <div class="isep"></div>
+      <p class="note">没有选中项：这里显示焦点面板自己的简介。选中条目就会换成那个条目的。</p>`;
+    acts.innerHTML = `<button>⧉ 复制路径</button><button>↗ 在 Finder 中显示</button>`;
+    return;
+  }
+
+  // 多选
+  if (sel.length > 1) {
+    const files = sel.filter((e) => e.kind === 'file');
+    const folders = sel.filter((e) => e.kind === 'dir');
+    const keys = folders.map((e) => `${d.path}/${e.name}`);
+    const fileBytes = files.reduce((n, e) => n + e.bytes, 0);
+    const folderCached = folders.reduce((n, e) => n + (cache.get(`${d.path}/${e.name}`)?.bytes ?? 0), 0);
+    // 还有没算过、也没在算的文件夹 = 「合计」还不完整（停过或还没轮到）。
+    const pending = keys.some((k) => !cache.has(k));
+    const running = measuringKeys(keys);
+    const paused = stoppedKeys(keys);
+    const total = fileBytes + folderCached + (running || paused ? measure.bytes : 0);
+    const parts = [];
+    if (files.length) parts.push(`${files.length} 个文件`);
+    if (folders.length) parts.push(`${folders.length} 个文件夹`);
+    const sameParent = true;
+    body.innerHTML = `
+      <div class="hero">
+        <div class="art multi" data-n="${sel.length}">${ICO.file}</div>
+        <div class="name">${sel.length} 项</div>
+        <div class="kind">${parts.join('、')}</div>
+      </div>
+      <dl class="dl">
+        <dt>大小</dt>
+        <dd>${fmt(total)}${pending ? `<span class="sub">${running ? '合计中…' : paused ? '已停止，下面是部分结果' : '含未计算的文件夹'}</span>` : ''}</dd>
+        ${running ? `<div class="meter"><div class="track"><i style="width:${Math.round(measure.done * 100)}%"></i></div><button class="stop">停止</button></div>`
+          : pending ? `<div class="meter"><div class="track"><i style="width:0"></i></div><button class="stop">${paused ? '重新计算' : '计算'}</button></div>` : ''}
+        <dt>位置</dt><dd class="mono">${sameParent ? esc(d.path) : '多个位置'}</dd>
+        <dt>种类</dt><dd>${parts.join('、')}</dd>
+      </dl>
+      <div class="isep"></div>
+      <p class="note">合计 = 文件直接相加 + 文件夹逐个遍历。遍历可以停，停了保留已经算到的部分。</p>`;
+    acts.innerHTML = `<button>⧉ 复制 ${sel.length} 个路径</button><button>↗ 在 Finder 中显示</button>`;
+    return;
+  }
+
+  // 单选
+  const e = sel[0];
+  const key = `${d.path}/${e.name}`;
+  const keys = [key];
+  const isDir = e.kind === 'dir';
+  const cached = cache.get(key);
+  const running = isDir && measuringKeys(keys);
+  const paused = isDir && stoppedKeys(keys);
+  let sizeCell;
+  if (!isDir) {
+    sizeCell = `${fmt(e.bytes)}<span class="sub">${exact(e.bytes)}</span>`;
+  } else if (cached) {
+    sizeCell = `${fmt(cached.bytes)}<span class="sub">${exact(cached.bytes)} · ${cached.items} 项</span>`;
+  } else if (running) {
+    sizeCell = `${fmt(measure.bytes)}<span class="sub">已扫 ${measure.items} 项…</span>`;
+  } else if (paused) {
+    sizeCell = `${fmt(measure.bytes)}<span class="sub">已停止 · 已扫 ${measure.items} 项</span>`;
+  } else {
+    sizeCell = `—<span class="sub">还没算</span>`;
+  }
+  body.innerHTML = `
+    <div class="hero">
+      <div class="art">${iconOf(e)}</div>
+      <div class="name">${esc(e.name)}</div>
+      <div class="kind">${kindOf(e)}</div>
+    </div>
+    <dl class="dl">
+      <dt>大小</dt><dd>${sizeCell}</dd>
+      ${isDir && !cached ? (running
+        ? `<div class="meter"><div class="track"><i style="width:${Math.round(measure.done * 100)}%"></i></div><button class="stop">停止</button></div>`
+        : `<div class="meter"><div class="track"><i style="width:0"></i></div><button class="stop">${paused ? '重新计算' : '计算'}</button></div>`) : ''}
+      <dt>修改时间</dt><dd>${esc(e.mtime)}</dd>
+      <dt>创建时间</dt><dd>${esc(e.born)}</dd>
+      <dt>位置</dt><dd class="mono path">${esc(d.path)}</dd>
+      <dt>权限</dt><dd>${e.perm}${e.perm === '只读' ? '<span class="sub">可以复制，不能改名或删除</span>' : ''}</dd>
+    </dl>
+    <div class="isep"></div>
+    <p class="note">${isDir ? '文件夹大小是遍历出来的：只算这一次，目录变了才会重算。' : '文件大小来自列目录时的那次 stat，不额外扫盘。'}</p>`;
+  acts.innerHTML = isDir
+    ? `<button>⧉ 复制路径</button><button>↗ 在 Finder 中显示</button><button>⌨ 在终端中打开</button>`
+    : `<button>⧉ 复制路径</button><button>↗ 在 Finder 中显示</button>`;
+}
+
+/** 选中变化：取消旧任务，需要的话起新的。 */
+/** 假的遍历量：按路径长度与项数编一个稳定值，看起来像真的在扫。 */
+function seedFor(keys) {
+  const d = DIRS[state.focus];
+  const bytes = keys.reduce((n, k) => n + 1.6 * MB + k.length * 90 * KB, 0);
+  const items = keys.reduce(
+    (n, k) => n + (d.entries.find((e) => `${d.path}/${e.name}` === k)?.count ?? 10), 0);
+  return { bytes: Math.round(bytes), items };
+}
+
+function afterSelectionChange() {
+  const d = DIRS[state.focus];
+  const sel = selected();
+  const keys = sel.filter((e) => e.kind === 'dir').map((e) => `${d.path}/${e.name}`);
+  const need = keys.filter((k) => !cache.has(k));
+  if (!need.length) {
+    stopMeasure();
+    measure.keys = [];
+    measure.stopped = false;
+    paintInspector();
+    return;
+  }
+  const seed = seedFor(need);
+  startMeasure(need, seed.bytes, seed.items, paintInspector);
+  paintInspector();
+}
+
+/* ---------- 交互 ---------- */
+document.getElementById('panes').addEventListener('pointerdown', (event) => {
+  const row = event.target.closest('.row');
+  const pane = event.target.closest('.pane');
+  if (!pane) return;
+  const id = pane.dataset.pane;
+  state.focus = id;
+  if (!row) {
+    state.sel[id].clear();
+    render();
+    afterSelectionChange();
+    return;
+  }
+  const name = row.dataset.name;
+  const additive = event.metaKey || event.ctrlKey || event.shiftKey;
+  if (additive) {
+    if (state.sel[id].has(name)) state.sel[id].delete(name);
+    else state.sel[id].add(name);
+  } else {
+    state.sel[id].clear();
+    state.sel[id].add(name);
+  }
+  render();
+  afterSelectionChange();
+});
+
+document.getElementById('ibody').addEventListener('click', (event) => {
+  if (event.target.closest('.stop')) {
+    if (measure.timer) {
+      stopMeasure();
+      toast('已停止，保留已经算到的部分');
+      paintInspector();
+    } else {
+      afterSelectionChange();
+    }
+    return;
+  }
+  if (event.target.closest('.path')) {
+    toast('跳到这个目录');
+  }
+});
+
+function setOpen(open) {
+  state.open = open;
+  render();
+  if (open) afterSelectionChange();
+  else stopMeasure();
+}
+document.getElementById('toggle').addEventListener('click', () => setOpen(!state.open));
+document.getElementById('ttoggle').addEventListener('click', () => setOpen(!state.open));
+document.getElementById('close').addEventListener('click', () => setOpen(false));
+
+/* 拖左缘改宽 */
+(() => {
+  const grip = document.getElementById('grip');
+  grip.addEventListener('pointerdown', (event) => {
+    event.preventDefault();
+    const startX = event.clientX;
+    const startW = state.width;
+    const move = (e) => {
+      state.width = Math.min(420, Math.max(240, Math.round(startW - (e.clientX - startX))));
+      document.getElementById('win').style.setProperty('--insp-w', `${state.width}px`);
+    };
+    const up = () => {
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      toast(`检查器宽度 ${state.width}px（会记进 state.json）`);
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+  });
+})();
+
+document.addEventListener('keydown', (event) => {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'i') {
+    event.preventDefault();
+    setOpen(!state.open);
+  }
+});
+
+document.getElementById('theme').addEventListener('click', () => {
+  const root = document.documentElement;
+  root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+});
+
+let toastTimer;
+function toast(text) {
+  const el = document.getElementById('toast');
+  el.textContent = text;
+  el.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('on'), 2200);
+}
+
+render();
+// 默认选中「发票.pdf」，一进来就能看到单选形态。
+state.sel.downloads.add('发票.pdf');
+render();
+afterSelectionChange();
+</script>
+</body>
+</html>
