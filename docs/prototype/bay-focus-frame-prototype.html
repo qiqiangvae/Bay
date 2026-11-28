@@ -1,0 +1,696 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-skin="native" data-fw="v2">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 焦点面板描边原型（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%}
+/* 桌面壁纸：玻璃主题要在这上面透出折射与模糊；挂在 html 上，画布不留白 */
+html{
+  background:
+    radial-gradient(circle at 20% 24%,rgba(255,208,138,.55),transparent 30%),
+    radial-gradient(circle at 66% 10%,rgba(255,255,255,.22),transparent 22%),
+    radial-gradient(circle at 90% 58%,rgba(116,186,255,.42),transparent 30%),
+    radial-gradient(900px 620px at 16% 10%,#6d7f9e 0%,transparent 58%),
+    radial-gradient(760px 520px at 86% 18%,#a87b8c 0%,transparent 56%),
+    radial-gradient(980px 700px at 62% 96%,#3d6b5f 0%,transparent 62%),
+    repeating-linear-gradient(24deg,rgba(255,255,255,.035) 0 2px,transparent 2px 9px),
+    linear-gradient(158deg,#1b2230,#2a3140 52%,#151a23);
+}
+body{
+  margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:transparent;overflow:hidden;
+}
+
+/* ========== 颜色令牌：与 app/ui/src/style.css 同源 ========== */
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --sidebar:rgba(238,238,240,.74); --list:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#1f8f81; --accent-sel:#17786c; --danger:#d70015;
+  --chip:rgba(0,0,0,.055); --sel-dim:rgba(0,0,0,.13); --accent-soft:rgba(31,143,129,.13);
+  --cols:minmax(170px,1fr) 118px 76px 96px;
+  /* 皮肤几何：三套主题各自覆盖 */
+  --r-win:10px; --r-pane:8px; --r-card:8px; --gap-pane:6px; --pad-pane:6px;
+  --win-shadow:0 22px 60px rgba(0,0,0,.42);
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --sidebar:rgba(38,38,40,.74); --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#3fb6a8; --accent-sel:#17786c; --danger:#ff6961;
+  --chip:rgba(255,255,255,.09); --sel-dim:rgba(255,255,255,.16); --accent-soft:rgba(63,182,168,.2);
+  --win-shadow:0 22px 60px rgba(0,0,0,.6);
+}
+
+/* ========== 皮肤：液态玻璃 ========== */
+html[data-skin=glass]{
+  --r-win:16px; --r-pane:12px; --r-card:10px; --gap-pane:8px; --pad-pane:8px;
+  --chrome:rgba(255,255,255,.52);          /* 侧栏 / 工具栏 / 状态区 */
+  --chrome-frost:rgba(246,246,249,.78);    /* macOS 15 及以下的降级材质 */
+  --surface:rgba(255,255,255,.68);         /* 面板本身也是玻璃（Regular）：文字压在这层上 */
+  --plate:rgba(255,255,255,.12);           /* 窗口玻璃板：真机上就是窗口材质 */
+  --plate-blur:36px; --plate-sat:150%;
+  --pane-blur:20px; --pane-sat:150%;
+  --spec-strong:rgba(255,255,255,.90);     /* 面板顶边那道高光，玻璃的辨识度主要靠它 */
+  --rim:rgba(255,255,255,.34);
+  --rim-dark:rgba(0,0,0,.10);
+  --capsule:rgba(255,255,255,.34);
+  --spec:rgba(255,255,255,.62);
+  --hairline:rgba(0,0,0,.07);
+  --card:none;
+  --win-shadow:0 34px 90px rgba(0,0,0,.46),0 0 0 .5px rgba(255,255,255,.24);
+}
+html[data-skin=glass][data-theme=dark]{
+  --chrome:rgba(38,38,44,.58); --chrome-frost:rgba(34,34,38,.8);
+  --surface:rgba(30,30,35,.70); --plate:rgba(18,18,22,.22);
+  --spec-strong:rgba(255,255,255,.28); --rim:rgba(255,255,255,.14); --rim-dark:rgba(255,255,255,.14);
+  --capsule:rgba(255,255,255,.10);
+  --spec:rgba(255,255,255,.2); --hairline:rgba(255,255,255,.09);
+  --win-shadow:0 34px 90px rgba(0,0,0,.66),0 0 0 .5px rgba(255,255,255,.14);
+}
+/* Clear：更透更亮，看得到壁纸颜色；代价是 13px 文件名只剩不多的对比度余量 */
+html[data-skin=glass][data-glass=clear]{
+  --surface:rgba(255,255,255,.60); --plate:rgba(255,255,255,.08);
+  --plate-blur:30px; --plate-sat:165%; --pane-blur:16px; --pane-sat:170%;
+}
+html[data-skin=glass][data-glass=clear][data-theme=dark]{
+  --surface:rgba(30,30,35,.62); --plate:rgba(18,18,22,.16);
+}
+/* macOS 12–15：材质换磨砂——更厚的白、更低饱和，结构一点不动 */
+html[data-skin=glass][data-sys="15"]{
+  --capsule:rgba(255,255,255,.18); --surface:rgba(255,255,255,.86);
+  --plate:rgba(255,255,255,.34); --plate-blur:44px; --plate-sat:120%;
+  --pane-blur:28px; --pane-sat:120%;
+}
+html[data-skin=glass][data-sys="15"][data-theme=dark]{
+  --capsule:rgba(255,255,255,.07); --surface:rgba(30,30,34,.88); --plate:rgba(18,18,22,.46);
+}
+
+/* ========== 皮肤：Islands ========== */
+html[data-skin=islands]{
+  --r-win:14px; --r-pane:12px; --r-card:12px; --gap-pane:8px; --pad-pane:8px;
+  --plane:#e8e8ec; --surface:#fff;
+  --card:0 1px 1px rgba(0,0,0,.06),0 8px 22px -10px rgba(0,0,0,.22);
+  --rim-dark:rgba(0,0,0,.08);
+  --win-shadow:0 26px 70px rgba(0,0,0,.45);
+}
+html[data-skin=islands][data-theme=dark]{
+  --plane:#141417; --surface:#242429;
+  --card:0 1px 1px rgba(0,0,0,.4),0 10px 26px -12px rgba(0,0,0,.6);
+  --rim-dark:rgba(255,255,255,.10);
+  --win-shadow:0 26px 70px rgba(0,0,0,.62);
+}
+
+.g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
+.g.gearf,.g.gearf path{fill:currentColor;stroke:none}
+
+.stage{position:fixed;inset:0;display:flex;flex-direction:column;gap:8px;padding:10px}
+.win{
+  position:relative;display:flex;flex:1;min-height:0;width:min(96vw,1360px);overflow:hidden;
+  border-radius:var(--r-win);background:var(--bg);box-shadow:var(--win-shadow);
+}
+/* 窗口自己是一块玻璃板：对应真机的窗口材质，壁纸先被它模糊，面板再叠第二层玻璃 */
+html[data-skin=glass] .win::before{
+  content:"";position:absolute;inset:0;z-index:0;border-radius:inherit;
+  background:var(--plate);
+  backdrop-filter:blur(var(--plate-blur)) saturate(var(--plate-sat));
+  -webkit-backdrop-filter:blur(var(--plate-blur)) saturate(var(--plate-sat));
+}
+html[data-skin=glass] .win > .sidebar,
+html[data-skin=glass] .win > .main{position:relative;z-index:1}
+/* 玻璃窗口边缘的反光层：只在 26 上出现，15 上关掉（那台系统没有折射） */
+html[data-skin=glass] .win::after{
+  content:"";position:absolute;inset:0;z-index:2;pointer-events:none;border-radius:inherit;
+  background:linear-gradient(135deg,rgba(255,255,255,.18) 0%,transparent 24%,transparent 76%,rgba(255,255,255,.07) 100%);
+}
+html[data-skin=glass][data-sys="15"] .win::after{display:none}
+
+/* ========== 侧边栏 ========== */
+.sidebar{
+  width:246px;flex:none;display:flex;flex-direction:column;min-width:0;position:relative;
+  background:var(--sidebar);border-right:.5px solid var(--line);
+  backdrop-filter:blur(30px) saturate(170%);-webkit-backdrop-filter:blur(30px) saturate(170%);
+}
+html[data-skin=glass] .sidebar{
+  background:var(--chrome);border-right:.5px solid var(--hairline);
+  backdrop-filter:blur(42px) saturate(190%);-webkit-backdrop-filter:blur(42px) saturate(190%);
+  box-shadow:inset -1px 0 0 var(--spec),inset 0 .5px 0 var(--spec);
+}
+html[data-skin=glass][data-sys="15"] .sidebar{
+  background:var(--chrome-frost);
+  backdrop-filter:blur(46px) saturate(130%);-webkit-backdrop-filter:blur(46px) saturate(130%);
+}
+html[data-skin=islands] .sidebar{
+  background:var(--surface);border:0;border-radius:var(--r-pane);box-shadow:var(--card);
+  backdrop-filter:none;-webkit-backdrop-filter:none;
+}
+
+.sb-top{flex:none;padding:0 10px 6px}
+.lights{height:38px;display:flex;align-items:center;gap:8px;padding-left:74px}
+html[data-skin=islands] .lights{padding-left:6px}
+html[data-skin=glass] .lights{padding-left:70px}
+.l{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.14)}
+.l.red{background:#ff5f57}.l.yellow{background:#febc2e}.l.green{background:#28c840}
+.app-name{margin-left:4px;font-size:12px;font-weight:600;letter-spacing:.2px;opacity:.7}
+.sb-toggle{margin-left:auto;width:22px;height:22px;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);font-size:13px;padding:0}
+.sb-toggle:hover{background:var(--hover);color:var(--text)}
+.ws-title{display:flex;align-items:center;gap:8px;width:100%;height:28px;padding:0 6px;border:0;border-radius:6px;background:transparent;color:var(--text);font-size:13px;font-weight:600;text-align:left}
+.ws-title:hover{background:var(--hover)}
+.ws-dot{width:9px;height:9px;flex:none;border-radius:50%;background:#0a6cff;box-shadow:0 0 0 2px rgba(255,255,255,.28)}
+.ws-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-chev{flex:none;color:var(--dim)}
+.goto{display:flex;align-items:center;gap:6px;height:27px;margin:7px 0 2px;padding:0 8px;border-radius:6px;background:var(--chip);color:var(--dim)}
+.goto input{flex:1;min-width:0;border:0;background:transparent;color:var(--text);font:inherit;font-size:12px;outline:none}
+.goto kbd{font:inherit;font-size:10px;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim)}
+html[data-skin=glass] .goto{background:rgba(255,255,255,.26);box-shadow:inset 0 0 0 .5px var(--spec)}
+html[data-skin=glass][data-theme=dark] .goto{background:rgba(255,255,255,.09);box-shadow:inset 0 0 0 .5px var(--hairline)}
+.sb-scroll{flex:1;overflow:auto;padding:0 8px 8px}
+.sec{padding:12px 6px 3px;font-size:11px;font-weight:600;color:var(--dim)}
+.zone-sep{margin:11px 6px 5px;height:0;border-top:.5px solid var(--line)}
+.page-item{display:flex;align-items:center;gap:7px;height:27px;padding:0 8px;border-radius:6px;font-size:12.5px;color:var(--text);min-width:0;position:relative}
+.page-item:hover{background:var(--hover)}
+.page-item[data-gc=blue]{--tint:rgba(10,108,255,.10);--bar:#0a6cff}
+.page-item[data-gc=purple]{--tint:rgba(191,90,242,.12);--bar:#bf5af2}
+.page-item[data-gc]{background-color:var(--tint)}
+.page-item.focused::before{content:"";position:absolute;left:1px;top:50%;transform:translateY(-50%);width:3px;height:13px;border-radius:2px;background:var(--bar,var(--accent))}
+.page-item .nm{flex:1;min-width:0;display:flex;align-items:center;gap:3px;overflow:hidden}
+.page-item .pn{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.page-item .pa{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim);font-size:12px}
+.page-item .g{flex:none;color:var(--dim)}
+.pageclose{width:15px;height:15px;flex:none;border:0;border-radius:4px;background:transparent;color:inherit;font-size:12px;line-height:1;opacity:.38;padding:0}
+.pinmark{width:15px;height:15px;flex:none;display:grid;place-items:center;color:var(--dim);opacity:.5}
+.pinmark .g{width:13px;height:13px}
+.page-add{display:flex;align-items:center;gap:7px;width:100%;height:27px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--text);opacity:.8;font:inherit;font-size:12.5px;text-align:left}
+.page-add .g{flex:none;color:var(--accent);width:15px;height:15px}
+.page-add kbd{margin-left:auto;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim);font:inherit;font-size:10px}
+.nav-item{display:flex;align-items:center;gap:7px;height:26px;padding:0 8px;border-radius:6px;font-size:12.5px;color:var(--text);min-width:0}
+.nav-item:hover{background:var(--hover)}
+.nav-item .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav-item .sub{margin-left:auto;flex:none;font-size:10.5px;color:var(--dim)}
+.nav-item .g{flex:none;color:var(--dim)}
+.ws-switch{flex:none;display:flex;align-items:center;gap:7px;padding:9px 12px;border-top:.5px solid var(--line)}
+html[data-skin=glass] .ws-switch{border-top:.5px solid var(--hairline)}
+html[data-skin=islands] .ws-switch{border-top:.5px solid var(--line)}
+.ws-switch .spacer{flex:1}
+.space-dot{width:11px;height:11px;flex:none;padding:0;border:0;border-radius:50%;background:#bf5af2;opacity:.5}
+.space-dot.b{background:#0a6cff}.space-dot.o{background:#ff9f0a}
+.space-dot.on{opacity:1;box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px currentColor}
+.space-gear{width:20px;height:20px;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim)}
+.space-gear .g{width:14px;height:14px}
+
+/* ========== 主区域 ========== */
+.main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg)}
+html[data-skin=glass] .win{background:transparent}
+html[data-skin=islands] .win{background:var(--plane);padding:8px;gap:8px}
+html[data-skin=glass] .main{background:transparent}
+html[data-skin=islands] .main{background:transparent;gap:8px}
+
+.wtoolbar{flex:none;height:40px;display:flex;align-items:center;gap:3px;padding:0 12px;border-bottom:.5px solid var(--line);background:var(--bg)}
+html[data-skin=glass] .wtoolbar{
+  height:44px;background:var(--chrome);border-bottom:.5px solid var(--hairline);
+  backdrop-filter:blur(42px) saturate(190%);-webkit-backdrop-filter:blur(42px) saturate(190%);
+  box-shadow:inset 0 .5px 0 var(--spec);
+}
+html[data-skin=glass][data-sys="15"] .wtoolbar{background:var(--chrome-frost);backdrop-filter:blur(46px) saturate(130%);-webkit-backdrop-filter:blur(46px) saturate(130%)}
+html[data-skin=islands] .wtoolbar{height:44px;background:var(--surface);border:0;border-radius:var(--r-pane);box-shadow:var(--card)}
+.tg{display:flex;align-items:center;gap:2px}
+html[data-skin=glass] .tg{
+  padding:2px;border-radius:10px;background:var(--capsule);
+  box-shadow:inset 0 .5px 0 var(--spec),0 .5px 1px rgba(0,0,0,.05);
+}
+html[data-skin=islands] .tg{padding:0}
+.wtoolbar .wgap{flex:1}
+.wtoolbar .wsep{width:1px;height:18px;flex:none;margin:0 7px;background:var(--line)}
+html[data-skin=glass] .wtoolbar .wsep{display:none}
+html[data-skin=glass] .tg + .tg{margin-left:5px}
+.wt{width:30px;height:28px;flex:none;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:var(--text);opacity:.9;padding:0}
+.wt:hover{background:var(--hover);opacity:1}
+html[data-skin=glass] .wt{width:27px;height:24px;border-radius:7px}
+html[data-skin=glass] .wt:hover{background:rgba(255,255,255,.34)}
+html[data-skin=glass][data-theme=dark] .wt:hover{background:rgba(255,255,255,.14)}
+.wt .g{width:17px;height:17px}
+.wt.caret{display:flex;align-items:center;justify-content:center;gap:1px;width:auto;padding:0 4px}
+.wt.caret .g:last-child{width:10px;height:10px;opacity:.65}
+.seg{display:flex;gap:1px;flex:none;padding:2px;border-radius:7px;background:var(--chip)}
+.seg button{width:26px;height:22px;min-width:0;padding:0;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:var(--dim);font:inherit}
+.seg button .g{width:15px;height:15px}
+.seg button.on{background:var(--seg-on,#fff);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.16)}
+html[data-theme=dark]{--seg-on:rgba(255,255,255,.22)}
+html[data-skin=glass] .seg{background:rgba(255,255,255,.2)}
+html[data-skin=glass][data-theme=dark] .seg{background:rgba(255,255,255,.1)}
+html[data-skin=glass] .seg button.on{background:rgba(255,255,255,.86);color:#1d1d22}
+html[data-skin=glass][data-theme=dark] .seg button.on{background:rgba(255,255,255,.24);color:var(--text)}
+
+.panes{flex:1;min-height:0;display:flex;gap:var(--gap-pane);padding:var(--pad-pane);background:var(--bg)}
+html[data-skin=glass] .panes{background:transparent}
+html[data-skin=islands] .panes{background:transparent;padding:0}
+.pane{
+  flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;position:relative;
+  background:var(--list);border:.5px solid var(--line);border-radius:var(--r-pane);overflow:hidden;
+}
+html[data-skin=glass] .pane{
+  background:var(--surface);border:.5px solid var(--rim-dark);
+  box-shadow:0 20px 44px -20px rgba(0,0,0,.5),inset 0 1px 0 var(--spec-strong);
+  backdrop-filter:blur(var(--pane-blur)) saturate(var(--pane-sat));
+  -webkit-backdrop-filter:blur(var(--pane-blur)) saturate(var(--pane-sat));
+}
+html[data-skin=glass][data-theme=dark] .pane{box-shadow:0 20px 44px -18px rgba(0,0,0,.66),inset 0 1px 0 var(--spec-strong)}
+/* 玻璃面板里别再靠压低整块内容换层次：非焦点面板只淡一点点，否则 13px 文件名在玻璃上看不清 */
+html[data-skin=glass] .pane:not(.focused) .list{opacity:.92}
+html[data-skin=islands] .pane{background:var(--surface);border:.5px solid var(--rim-dark);box-shadow:var(--card)}
+/* 焦点框厚度只有「描边多少」一个变量：边框仍是 0.5px，厚度靠焦点色往内/外各叠一层，
+   不动 border-width，所以焦点在面板间移动时内容半像素都不挪。三套主题共用同一组长度。 */
+[data-fw=v1]{--focus-ring:0 0 0 1px var(--accent-soft)}
+[data-fw=v2]{--focus-ring:inset 0 0 0 .5px var(--accent),0 0 0 1px var(--accent-soft)}
+[data-fw=v3]{--focus-ring:inset 0 0 0 .5px var(--accent),0 0 0 1px var(--accent)}
+.pane.focused{border-color:var(--accent);box-shadow:var(--focus-ring)}
+html[data-skin=glass] .pane.focused{border-color:var(--accent);box-shadow:var(--focus-ring),0 20px 44px -20px rgba(0,0,0,.5),inset 0 1px 0 var(--spec-strong)}
+html[data-skin=islands] .pane.focused{border-color:var(--accent);box-shadow:var(--focus-ring),var(--card)}
+/* 只有一个面板时不画焦点框（三套主题一致），否则光晕/内描边也要一起撤掉 */
+.panes[data-count="1"] .pane.focused{border-color:var(--line);box-shadow:none}
+html[data-skin=glass] .panes[data-count="1"] .pane.focused{border-color:var(--rim-dark);box-shadow:0 20px 44px -20px rgba(0,0,0,.5),inset 0 1px 0 var(--spec-strong)}
+html[data-skin=islands] .panes[data-count="1"] .pane.focused{border-color:var(--rim-dark);box-shadow:var(--card)}
+.pane:not(.focused) .pathbar{opacity:.62}
+.pane:not(.focused) .list{opacity:.84}
+
+.pathbar{height:33px;flex:none;display:flex;align-items:center;gap:3px;padding:0 8px;border-bottom:.5px solid var(--line);background:var(--bg-head)}
+html[data-skin=glass] .pathbar,html[data-skin=islands] .pathbar{background:transparent;border-bottom:.5px solid var(--line)}
+html[data-skin=islands] .head{background:rgba(0,0,0,.03);border-bottom:1px solid rgba(0,0,0,.10)}
+html[data-skin=islands][data-theme=dark] .head{background:rgba(255,255,255,.04);border-bottom:1px solid rgba(255,255,255,.12)}
+.navbtn{width:21px;height:21px;flex:none;display:grid;place-items:center;border:0;border-radius:4px;background:transparent;color:var(--dim);padding:0}
+.navbtn:hover{background:var(--hover);color:var(--text)}
+.navbtn .g{width:15px;height:15px}
+.crumbs{display:flex;align-items:center;gap:1px;overflow:hidden;min-width:0}
+.crumb{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 4px;border:0;border-radius:4px;background:transparent;color:var(--dim);font:inherit;font-size:12px;white-space:nowrap}
+.crumb .g{width:13px;height:13px}
+.crumb.cur{color:var(--text);font-weight:500}
+.sep{color:var(--dim);opacity:.5;font-size:11px}
+.searchbox{display:flex;align-items:center;gap:4px;height:22px;width:clamp(72px,34%,132px);padding:0 6px;border-radius:5px;background:var(--chip);color:var(--dim);margin-left:auto}
+.searchbox input{border:0;background:transparent;color:var(--text);font:inherit;font-size:12px;outline:none;width:100%}
+.pb-btn{width:24px;height:22px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);padding:0}
+.pb-btn:hover{background:var(--hover);color:var(--text)}
+
+.list{flex:1;overflow:auto;position:relative}
+.head{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:var(--cols);height:24px;align-items:center;padding-right:10px;background:var(--bg-head);border-bottom:.5px solid var(--line);color:var(--dim);font-size:11.5px}
+html[data-skin=glass] .head{background:var(--glass-pane);border-bottom:1px solid rgba(0,0,0,.14)}
+html[data-skin=glass][data-theme=dark] .head{border-bottom:1px solid rgba(255,255,255,.16)}
+.head>div{padding-left:8px;overflow:hidden;white-space:nowrap}
+.head>div:nth-child(3){text-align:right;padding-right:4px}
+.rows{position:relative}
+.row{position:absolute;left:0;right:0;display:grid;grid-template-columns:var(--cols);height:28px;align-items:center;padding-right:10px;font-size:12.5px}
+.row>div{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-left:8px}
+.row>.c-date,.row>.c-size{font-variant-numeric:tabular-nums}
+.row>.c-size{text-align:right;padding-right:4px;color:var(--dim)}
+.row:hover{background:var(--hover)}
+.row>.c-name{display:flex;align-items:center;gap:6px;padding-left:6px}
+.row.sel,.row.sel:hover{background:var(--accent-sel);color:#fff}
+.row.sel .c-date,.row.sel .c-size,.row.sel .c-kind{color:rgba(255,255,255,.9)}
+.pane:not(.focused) .row.sel{background:var(--sel-dim);color:var(--text)}
+.pane:not(.focused) .row.sel .c-size{color:var(--dim)}
+.ficon{width:16px;height:16px;flex:none;display:block}
+.ficon.f-dir{color:#3f93d6}.ficon.f-doc{color:#d9584c}.ficon.f-img{color:#b268c9}
+.ficon.f-code{color:#4b9a67}.ficon.f-zip{color:#b08a35}.ficon.f-md{color:#6e7d8c}
+.row.sel .ficon{color:#fff}
+
+.rows.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;padding:12px;position:static;background:transparent}
+.tile{display:flex;flex-direction:column;align-items:center;gap:7px;padding:10px 6px;border-radius:8px;color:var(--text)}
+.tile .ficon{width:38px;height:38px}
+.tile .tname{font-size:12px;line-height:1.3;max-height:2.6em;overflow:hidden;text-align:center}
+.tile:hover{background:var(--hover)}
+.tile.sel{background:var(--accent-sel)}
+.tile.sel .tname{color:#fff}
+.tile.sel .ficon{color:#fff}
+
+.status{height:22px;flex:none;display:flex;align-items:center;gap:10px;padding:0 10px;border-top:.5px solid var(--line);font-size:11px;color:var(--dim);background:var(--bg)}
+html[data-skin=glass] .status{
+  background:var(--chrome);border-top:.5px solid var(--hairline);
+  backdrop-filter:blur(42px) saturate(190%);-webkit-backdrop-filter:blur(42px) saturate(190%);
+}
+html[data-skin=glass][data-sys="15"] .status{background:var(--chrome-frost);backdrop-filter:blur(46px) saturate(130%);-webkit-backdrop-filter:blur(46px) saturate(130%)}
+html[data-skin=islands] .status{background:transparent;border:0;padding:0 6px}
+.status .path{color:var(--text);opacity:.75;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.status .right{margin-left:auto;display:flex;gap:10px}
+
+/* ========== 设置页（右面板） ========== */
+.sethead{height:33px;flex:none;display:flex;align-items:center;gap:8px;padding:0 8px 0 12px;border-bottom:.5px solid var(--line);background:var(--bg-head)}
+html[data-skin=glass] .sethead,html[data-skin=islands] .sethead{background:transparent}
+.sethead .ttl{display:flex;align-items:center;gap:7px;flex:1;font-size:12.5px;font-weight:600}
+.sethead .ttl .g{width:14px;height:14px;color:var(--dim)}
+.setclose{width:22px;height:22px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);font-size:14px;line-height:1;padding:0}
+.setbody{flex:1;overflow:auto;padding:0 24px}
+.setinner{max-width:560px;margin:0 auto;padding:16px 0 32px}
+.setgroup{margin:0 0 16px}
+.setgroup h3{margin:0 0 8px;padding:8px 0;font-size:11.5px;font-weight:600;color:var(--dim)}
+.setrows{border:.5px solid var(--line);border-radius:10px;overflow:hidden;background:var(--list)}
+html[data-skin=glass] .setrows{background:rgba(255,255,255,.5);box-shadow:inset 0 0 0 .5px var(--spec)}
+html[data-skin=glass][data-theme=dark] .setrows{background:rgba(255,255,255,.06);box-shadow:inset 0 0 0 .5px var(--hairline)}
+html[data-skin=islands] .setrows{background:var(--plane);border:.5px solid var(--line);box-shadow:none}
+.setrow{display:flex;align-items:center;gap:16px;width:100%;min-height:44px;padding:10px 14px;font-size:12.5px;text-align:left}
+.setrow+.setrow{border-top:.5px solid var(--line)}
+.setrow .lbl{flex:1;min-width:0}
+.setrow .lbl b{font-weight:500}
+.setrow .desc{display:block;margin-top:3px;font-size:11.5px;line-height:1.45;color:var(--dim)}
+.setrow .val{flex:none;color:var(--dim);font-size:11.5px;white-space:nowrap}
+.setrow .seg{gap:1px;padding:1px;border-radius:7px;background:var(--chip)}
+.setrow .seg button{width:auto;height:24px;padding:0 10px;font-size:11.5px;color:var(--text);display:block}
+html[data-skin=glass] .setrow .seg{background:rgba(0,0,0,.06)}
+html[data-skin=glass][data-theme=dark] .setrow .seg{background:rgba(255,255,255,.08)}
+html[data-skin=glass] .setrow .seg button.on{background:var(--accent-sel);color:#fff;box-shadow:none}
+.switch{width:38px;height:22px;flex:none;position:relative;padding:0;border:0;border-radius:11px;background:rgba(0,0,0,.14)}
+html[data-theme=dark] .switch{background:rgba(255,255,255,.18)}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.28)}
+.switch.on{background:var(--accent)}
+.switch.on::after{transform:translateX(16px)}
+
+/* ========== 浮层：菜单 / toast ========== */
+.menu{position:absolute;left:286px;top:186px;z-index:20;min-width:206px;padding:4px;border-radius:8px;background:var(--list);border:.5px solid var(--line);box-shadow:0 14px 34px rgba(0,0,0,.3)}
+html[data-skin=glass] .menu{
+  border:0;border-radius:12px;background:var(--chrome);
+  backdrop-filter:blur(54px) saturate(200%);-webkit-backdrop-filter:blur(54px) saturate(200%);
+  box-shadow:0 22px 60px rgba(0,0,0,.42),inset 0 0 0 .5px var(--spec);
+}
+html[data-skin=glass][data-sys="15"] .menu{background:var(--chrome-frost);backdrop-filter:blur(50px) saturate(130%);-webkit-backdrop-filter:blur(50px) saturate(130%)}
+html[data-skin=islands] .menu{border:0;border-radius:10px;background:var(--surface);box-shadow:0 24px 60px -18px rgba(0,0,0,.42),0 1px 1px rgba(0,0,0,.08)}
+.mi{display:flex;align-items:center;gap:7px;height:25px;padding:0 8px;border-radius:5px;font-size:12.5px;color:var(--text);white-space:nowrap}
+.mi .lb{flex:1}
+.mi .hint{margin-left:auto;padding-left:18px;color:var(--dim);font-size:11px}
+.mi.on{background:var(--accent-sel);color:#fff}
+.mi.on .hint{color:rgba(255,255,255,.9)}
+.msep{height:.5px;margin:4px 6px;background:var(--line)}
+
+/* ========== 原型壳（不属于产品 UI） ========== */
+.proto{
+  flex:none;display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:7px 10px;border-radius:10px;
+  background:rgba(18,20,26,.74);border:.5px solid rgba(255,255,255,.12);color:#e8e9ec;
+  backdrop-filter:blur(20px);font-size:11.5px;
+}
+.pbadge{font-size:9.5px;font-weight:700;letter-spacing:.9px;padding:2px 6px;border-radius:4px;background:#e8e9ec;color:#15181e}
+.pnote{color:#8f98a8;font-size:11px}
+.pspacer{flex:1}
+.ppl{color:#8f98a8;font-size:11px;margin-left:3px}
+.pseg{display:flex;gap:1px;padding:1px;border-radius:7px;background:rgba(255,255,255,.1)}
+.pseg button{height:22px;padding:0 9px;border:0;border-radius:6px;background:transparent;color:#d6d8de;font:inherit;font-size:11px}
+.pseg button.on{background:#e8e9ec;color:#15181e;font-weight:500}
+.pbtn{height:22px;padding:0 9px;border:.5px solid rgba(255,255,255,.16);border-radius:6px;background:rgba(255,255,255,.06);color:#e8e9ec;font:inherit;font-size:11px;margin-left:3px}
+.pbtn.on{background:#e8e9ec;color:#15181e;border-color:transparent}
+.legend{flex:none;display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.lg{padding:7px 10px;border-radius:10px;background:rgba(18,20,26,.62);border:.5px solid rgba(255,255,255,.1);color:#c6cad2;font-size:11px;line-height:1.5}
+.lg b{display:block;color:#fff;font-size:11.5px;margin-bottom:2px}
+.lg .k{color:#8f98a8}
+@media (max-width:1000px){ .legend{grid-template-columns:1fr;max-height:120px;overflow:auto} }
+
+/* ========== 三档厚度并排：同一块空面板，只差焦点描边，放大 1.5 倍看半像素 ========== */
+.cmp{flex:none;display:flex;align-items:flex-start;gap:12px}
+.cmp figure{margin:0;display:flex;flex-direction:column;gap:3px}
+.cmp .cap{font-size:11px;color:#c6cad2}
+.cmp .cap .k{color:#8f98a8}
+.cmp .slot{position:relative;width:258px;height:126px}
+.cmp .slot .pane{position:absolute;left:0;top:0;width:172px;height:84px;transform:scale(1.5);transform-origin:top left}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <!-- 共通图标 -->
+  <symbol id="i-chevL" viewBox="0 0 16 16"><path d="M10 3.4 5.2 8l4.8 4.6"/></symbol>
+  <symbol id="i-chevR" viewBox="0 0 16 16"><path d="M6 3.4 10.8 8 6 12.6"/></symbol>
+  <symbol id="i-chevD" viewBox="0 0 16 16"><path d="M3.6 6 8 10.4 12.4 6"/></symbol>
+  <symbol id="i-list" viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h10"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 16 16"><rect x="2.4" y="2.4" width="4.6" height="4.6" rx="1"/><rect x="9" y="2.4" width="4.6" height="4.6" rx="1"/><rect x="2.4" y="9" width="4.6" height="4.6" rx="1"/><rect x="9" y="9" width="4.6" height="4.6" rx="1"/></symbol>
+  <symbol id="i-sort" viewBox="0 0 16 16"><path d="M4 3v9.6M2.2 10.8 4 12.6l1.8-1.8"/><path d="M9 4h4.8M9 8h3.6M9 12h2.4"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 16 16"><path d="M1.6 8S4 3.8 8 3.8 14.4 8 14.4 8 12 12.2 8 12.2 1.6 8 1.6 8Z"/><circle cx="8" cy="8" r="2"/></symbol>
+  <symbol id="i-more" viewBox="0 0 16 16"><circle cx="3" cy="8" r="1.2" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.2" fill="currentColor" stroke="none"/><circle cx="13" cy="8" r="1.2" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-folderplus" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/><path d="M8 8.4v3.2M6.4 10h3.2"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 16 16"><path d="M11.2 2.6 13.4 4.8 5.8 12.4 2.8 13.2 3.6 10.2Z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 16 16"><path d="M3.2 4.6h9.6M6.2 4.6V3.2h3.6v1.4M4.4 4.6l.6 8.2a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.2"/></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></symbol>
+  <symbol id="i-home" viewBox="0 0 16 16"><path d="M2.6 7.6 8 2.8l5.4 4.8"/><path d="M4.2 7v6h7.6V7"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 16 16"><path d="M4.9 11.6h6.6a2.3 2.3 0 0 0 .3-4.6 3.1 3.1 0 0 0-6-.8 2.4 2.4 0 0 0-.9 5.4Z"/></symbol>
+  <symbol id="i-disk" viewBox="0 0 16 16"><rect x="2" y="4.2" width="12" height="7.6" rx="1.8"/><circle cx="11.2" cy="8" r="1"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 16 16"><path d="M5.6 2.6h4.8v1.9l-1 1v2.4l1.7 2.1H3.9l1.7-2.1V5.5l-1-1z"/><path d="M8 9.9v3.5"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M13.20 6.97 14.96 7.25 14.96 8.75 13.20 9.03 12.41 10.94 13.45 12.39 12.39 13.45 10.94 12.41 9.03 13.20 8.75 14.96 7.25 14.96 6.97 13.20 5.06 12.41 3.61 13.45 2.55 12.39 3.59 10.94 2.80 9.03 1.04 8.75 1.04 7.25 2.80 6.97 3.59 5.06 2.55 3.61 3.61 2.55 5.06 3.59 6.97 2.80 7.25 1.04 8.75 1.04 9.03 2.80 10.94 3.59 12.39 2.55 13.45 3.61 12.41 5.06Z M10.6 8A2.6 2.6 0 1 0 5.4 8A2.6 2.6 0 1 0 10.6 8Z"/></symbol>
+  <symbol id="i-transfer" viewBox="0 0 16 16"><path d="M1.8 8h5.6M5.2 5.7 7.5 8l-2.3 2.3"/><rect x="9" y="3.2" width="5.2" height="9.6" rx="1.4"/></symbol>
+  <symbol id="i-splitR" viewBox="0 0 16 16"><rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M8 3.1v9.8"/><path d="M11.05 6.8v2.4M9.85 8h2.4"/></symbol>
+  <symbol id="i-splitD" viewBox="0 0 16 16"><rect x="3.1" y="1.9" width="9.8" height="12.2" rx="1.7"/><path d="M3.1 8h9.8"/><path d="M6.8 11.05h2.4M8 9.85v2.4"/></symbol>
+  <!-- 文件类型 -->
+  <symbol id="i-doc" viewBox="0 0 16 16"><path d="M4 2.4h5l3 3v8.2H4z"/><path d="M9 2.4v3.2h3"/></symbol>
+  <symbol id="i-img" viewBox="0 0 16 16"><rect x="2.2" y="3.4" width="11.6" height="9.2" rx="1.6"/><circle cx="6" cy="7" r="1.1"/><path d="M3.2 12 7 8.4l2.2 2 2-1.6 2.2 2"/></symbol>
+  <symbol id="i-code" viewBox="0 0 16 16"><path d="M6 5 3 8l3 3M10 5l3 3-3 3"/></symbol>
+  <symbol id="i-zip" viewBox="0 0 16 16"><rect x="3" y="2.4" width="10" height="11.2" rx="1.4"/><path d="M8 3v1.6M8 5.6v1.6M8 8.2v1.6"/></symbol>
+  <symbol id="i-md" viewBox="0 0 16 16"><rect x="2.4" y="3.4" width="11.2" height="9.2" rx="1.4"/><path d="M4.6 10V6.4M4.6 6.4 6.2 8.6 7.8 6.4V10"/></symbol>
+</defs></svg>
+
+<div class="stage">
+  <div class="win" id="win">
+    <aside class="sidebar">
+      <div class="sb-top">
+        <div class="lights"><i class="l red"></i><i class="l yellow"></i><i class="l green"></i><span class="app-name">Bay</span><button class="sb-toggle" title="收起侧栏">«</button></div>
+        <button class="ws-title"><span class="ws-dot"></span><span class="ws-name">Aurora</span><svg class="g ws-chev"><use href="#i-chevD"/></svg></button>
+        <label class="goto"><svg class="g"><use href="#i-search"/></svg><input placeholder="前往路径…" readonly><kbd>⌘K</kbd></label>
+      </div>
+      <div class="sb-scroll">
+        <div class="page-item focused" data-gc="blue">
+          <svg class="g"><use href="#i-folder"/></svg>
+          <span class="nm"><span class="pn">Bay</span><span class="pa"> · Code/Bay</span></span>
+          <span class="pinmark"><svg class="g"><use href="#i-pin"/></svg></span>
+          <button class="pageclose">×</button>
+        </div>
+        <div class="page-item" data-gc="purple">
+          <svg class="g"><use href="#i-folder"/></svg>
+          <span class="nm"><span class="pn">原型</span><span class="pa"> · docs/prototype</span></span>
+          <span class="pinmark"><svg class="g"><use href="#i-pin"/></svg></span>
+          <button class="pageclose">×</button>
+        </div>
+        <div class="page-item" data-gc="green">
+          <svg class="g"><use href="#i-folder"/></svg>
+          <span class="nm"><span class="pn">下载</span><span class="pa"> · Downloads</span></span>
+          <button class="pageclose">×</button>
+        </div>
+        <div class="zone-sep"></div>
+        <div class="page-item">
+          <svg class="g"><use href="#i-folder"/></svg>
+          <span class="nm"><span class="pn">截图</span></span>
+          <button class="pageclose">×</button>
+        </div>
+        <button class="page-add"><svg class="g"><use href="#i-plus"/></svg><span>新建面板区</span><kbd>⌘T</kbd></button>
+        <div class="sec">位置</div>
+        <div class="nav-item"><svg class="g"><use href="#i-cloud"/></svg><span class="nm">iCloud 云盘</span></div>
+        <div class="nav-item"><svg class="g"><use href="#i-home"/></svg><span class="nm">主目录</span></div>
+        <div class="nav-item"><svg class="g"><use href="#i-disk"/></svg><span class="nm">Macintosh HD</span><span class="sub">82.4 GB</span></div>
+        <div class="nav-item"><svg class="g"><use href="#i-trash"/></svg><span class="nm">废纸篓</span></div>
+      </div>
+      <div class="ws-switch">
+        <button class="space-dot b on"></button><button class="space-dot"></button><button class="space-dot o"></button>
+        <span class="spacer"></span>
+        <button class="space-gear"><svg class="g gearf"><use href="#i-gear"/></svg></button>
+      </div>
+    </aside>
+
+    <section class="main">
+      <div class="wtoolbar" role="group" aria-label="窗口命令栏">
+        <div class="tg">
+          <button class="wt" title="新建文件夹"><svg class="g"><use href="#i-folderplus"/></svg></button>
+          <button class="wt" title="重命名"><svg class="g"><use href="#i-pencil"/></svg></button>
+          <button class="wt" title="移到废纸篓"><svg class="g"><use href="#i-trash"/></svg></button>
+        </div>
+        <div class="tg">
+          <button class="wt" title="复制到另一栏"><svg class="g"><use href="#i-transfer"/></svg></button>
+          <button class="wt caret" title="复制到…"><svg class="g"><use href="#i-chevD"/></svg></button>
+        </div>
+        <div class="tg">
+          <button class="wt" title="右侧分栏"><svg class="g"><use href="#i-splitR"/></svg></button>
+          <button class="wt" title="下方分栏"><svg class="g"><use href="#i-splitD"/></svg></button>
+        </div>
+        <div class="tg">
+          <span class="seg"><button class="on" title="列表"><svg class="g"><use href="#i-list"/></svg></button><button title="图标"><svg class="g"><use href="#i-grid"/></svg></button></span>
+          <button class="wt caret" title="排序"><svg class="g"><use href="#i-sort"/></svg><svg class="g"><use href="#i-chevD"/></svg></button>
+          <button class="wt" title="显示隐藏文件"><svg class="g"><use href="#i-eye"/></svg></button>
+        </div>
+        <span class="wgap"></span>
+        <button class="wt" title="更多"><svg class="g"><use href="#i-more"/></svg></button>
+      </div>
+      <div class="panes" id="panes"></div>
+      <div class="status">
+        <span class="path">~/Code/Bay</span>
+        <span>12 项 · 已选 1 项</span>
+        <span class="right"><span>82.4 GB 可用</span></span>
+      </div>
+    </section>
+
+    <div class="menu" id="menu" hidden>
+      <div class="mi on"><span class="lb">打开</span><span class="hint">⌘↓</span></div>
+      <div class="mi"><span class="lb">重命名</span><span class="hint">↵</span></div>
+      <div class="msep"></div>
+      <div class="mi"><span class="lb">复制</span><span class="hint">⌘C</span></div>
+      <div class="mi"><span class="lb">剪切</span><span class="hint">⌘X</span></div>
+      <div class="mi"><span class="lb">复制到</span><span class="hint">▸</span></div>
+      <div class="msep"></div>
+      <div class="mi"><span class="lb">移到废纸篓</span><span class="hint">⌘⌫</span></div>
+    </div>
+  </div>
+
+  <div class="proto">
+    <span class="pbadge">PROTOTYPE</span>
+    <span class="pnote">全部虚构数据 · 只验证「焦点面板描边加粗」的观感</span>
+    <span class="pspacer"></span>
+    <span class="ppl">主题</span>
+    <div class="pseg" data-key="skin">
+      <button data-skey="skin" data-val="native">原生</button>
+      <button data-skey="skin" data-val="glass">液态玻璃</button>
+      <button data-skey="skin" data-val="islands">Islands</button>
+    </div>
+    <span class="ppl">明暗</span>
+    <div class="pseg" data-key="mode">
+      <button data-skey="mode" data-val="light">亮色</button>
+      <button data-skey="mode" data-val="dark">暗色</button>
+    </div>
+    <span class="ppl">描边</span>
+    <div class="pseg" data-key="fw">
+      <button data-skey="fw" data-val="v1">现状 0.5px</button>
+      <button data-skey="fw" data-val="v2">1px</button>
+      <button data-skey="fw" data-val="v3">1.5px</button>
+    </div>
+    <span class="ppl">面板</span>
+    <div class="pseg" data-key="count">
+      <button data-skey="count" data-val="1">1</button>
+      <button data-skey="count" data-val="2">2</button>
+      <button data-skey="count" data-val="3">3</button>
+    </div>
+  </div>
+
+  <div class="cmp">
+    <figure data-fw="v1"><figcaption class="cap">现状 · 0.5px 实线 + 1px 13% 光晕</figcaption><div class="slot"><div class="pane focused"></div></div></figure>
+    <figure data-fw="v2"><figcaption class="cap">推荐 · 1px：边框内再叠 0.5px 强调色</figcaption><div class="slot"><div class="pane focused"></div></div></figure>
+    <figure data-fw="v3"><figcaption class="cap">1.5px：再加 1px 实色外圈</figcaption><div class="slot"><div class="pane focused"></div></div></figure>
+  </div>
+
+  <div class="legend">
+    <div class="lg"><b>现状 · 0.5px</b><span class="k">描边</span> 边框 0.5px 强调色 + 1px 13% 光晕。<span class="k">问题</span> 玻璃与 Islands 的面板本身半透明，这半像素容易被材质亮边吃掉，焦点不容易看出来。</div>
+    <div class="lg"><b>1px · 推荐</b><span class="k">描边</span> 边框仍是 0.5px，焦点时在边框内侧再叠 0.5px 强调色，视觉总厚 1px；淡光晕保留。<span class="k">代价</span> 不动 border-width，焦点在面板间切换时表头/路径栏不会挪半像素。</div>
+    <div class="lg"><b>1.5px</b><span class="k">描边</span> 在 1px 基础上把 13% 光晕换成 1px 实色外圈，总厚 1.5px。<span class="k">代价</span> 最醒目；紧贴窗口边或压着玻璃阴影时会显得更重。</div>
+    <div class="lg" style="grid-column:1/-1"><b>三套主题一致</b><span class="k">共用</span> 同一组厚度值，原生 / 玻璃 / Islands 只在阴影层不同；<span class="k">单面板</span> 仍不画焦点框（「面板 1」可验证），设置页独占时也不画。</div>
+  </div>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+const S = { skin: 'native', mode: 'light', sys: '26', glass: 'regular', overlay: 'none', fw: 'v2', count: '2' };
+
+const FILES = [
+  ['设计稿', 'dir', '今天 09:12', '—', '文件夹'],
+  ['素材', 'dir', '昨天 18:40', '—', '文件夹'],
+  ['报告.pdf', 'doc', '11月26日 10:02', '2.4 MB', 'PDF 文稿'],
+  ['会议记录.md', 'md', '11月25日 22:15', '12 KB', 'Markdown'],
+  ['main.rs', 'code', '11月25日 09:31', '8 KB', 'Rust 源文件'],
+  ['界面截图.png', 'img', '11月24日 16:02', '1.2 MB', 'PNG 图像'],
+  ['archive.zip', 'zip', '11月22日 11:47', '48 MB', 'ZIP 归档'],
+  ['README.md', 'md', '11月20日 08:05', '3 KB', 'Markdown'],
+];
+
+const ficon = (kind) => `<svg class="g ficon f-${kind}"><use href="#i-${
+  { dir: 'folder', doc: 'doc', md: 'md', code: 'code', img: 'img', zip: 'zip' }[kind]
+}"/></svg>`;
+
+const pathbar = (cur) => `<div class="pathbar">
+  <button class="navbtn" title="后退"><svg class="g"><use href="#i-chevL"/></svg></button>
+  <button class="navbtn" title="前进" disabled><svg class="g"><use href="#i-chevR"/></svg></button>
+  <div class="crumbs"><button class="crumb"><svg class="g"><use href="#i-home"/></svg>主目录</button><span class="sep">›</span><button class="crumb">Code</button><span class="sep">›</span><button class="crumb cur">${cur}</button></div>
+  <label class="searchbox"><svg class="g" style="width:13px;height:13px"><use href="#i-search"/></svg><input placeholder="过滤" readonly></label>
+  <button class="pb-btn" title="面板菜单"><svg class="g" style="width:14px;height:14px"><use href="#i-more"/></svg></button>
+</div>`;
+
+const listPane = (cur = 'Bay', focused = true) => `<section class="pane${focused ? ' focused' : ''}">
+  ${pathbar(cur)}
+  <div class="list">
+    <div class="head"><div>名称</div><div>修改日期</div><div>大小</div><div>种类</div></div>
+    <div class="rows">${FILES.map((f, i) => `<div class="row${i === 2 ? ' sel' : ''}" style="top:${i * 28}px">
+      <div class="c-name">${ficon(f[1])}<span class="nm">${esc(f[0])}</span></div>
+      <div class="c-date">${f[2]}</div><div class="c-size">${f[3]}</div><div class="c-kind">${f[4]}</div>
+    </div>`).join('')}</div>
+  </div>
+</section>`;
+
+const iconsPane = () => `<section class="pane">
+  ${pathbar('素材')}
+  <div class="list"><div class="rows tiles">${FILES.map((f, i) => `<div class="tile${i === 2 ? ' sel' : ''}">
+    ${ficon(f[1])}<span class="tname">${esc(f[0])}</span>
+  </div>`).join('')}</div></div>
+</section>`;
+
+const segButtons = (key, value, options) => `<span class="seg">${options
+  .map(([v, l]) => `<button data-skey="${key}" data-val="${v}" class="${v === value ? 'on' : ''}">${l}</button>`)
+  .join('')}</span>`;
+
+const settingsPane = () => `<section class="pane">
+  <div class="sethead"><span class="ttl"><svg class="g gearf"><use href="#i-gear"/></svg>设置</span>
+    <label class="searchbox"><svg class="g" style="width:13px;height:13px"><use href="#i-search"/></svg><input placeholder="过滤设置" readonly></label>
+    <button class="setclose">×</button></div>
+  <div class="setbody"><div class="setinner">
+    <div class="setgroup"><h3>外观</h3><div class="setrows">
+      <div class="setrow"><span class="lbl"><b>主题</b><span class="desc">结构与材质一起换，不影响明暗。</span></span>
+        ${segButtons('skin', S.skin, [['native', '原生'], ['glass', '液态玻璃'], ['islands', 'Islands']])}</div>
+      <div class="setrow"><span class="lbl"><b>明暗</b><span class="desc">跟随系统时随 macOS 切换。</span></span>
+        ${segButtons('mode', S.mode, [['system', '跟随系统'], ['light', '亮色'], ['dark', '暗色']])}</div>
+      <div class="setrow"><span class="lbl"><b>材质（当前系统）</b><span class="desc">macOS 26 上用液态玻璃（面板也是玻璃）；12–15 上自动降级为磨砂，结构不变。</span></span>
+        <span class="val">${S.sys === '15' ? '磨砂（降级）' : S.glass === 'clear' ? '液态玻璃 · Clear' : '液态玻璃 · Regular'}</span></div>
+      <div class="setrow"><span class="lbl"><b>应用图标</b><span class="desc">只改 Dock 里的图标。</span></span><span class="val">窗里是海</span></div>
+    </div></div>
+    <div class="setgroup"><h3>位置</h3><div class="setrows">
+      <div class="setrow"><span class="lbl"><b>位置</b><span class="desc">关掉后侧栏不显示这一组。</span></span><button class="switch on"></button></div>
+      <div class="setrow"><span class="lbl"><b>iCloud 云盘</b><span class="desc">未开启时自动不出现。</span></span><button class="switch on"></button></div>
+      <div class="setrow"><span class="lbl"><b>废纸篓</b><span class="desc">固定排在最后。</span></span><button class="switch on"></button></div>
+    </div></div>
+  </div></div>
+</section>`;
+
+function resolvedDark() {
+  if (S.mode === 'system') return matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  return S.mode;
+}
+
+function render() {
+  const root = document.documentElement;
+  root.dataset.theme = resolvedDark();
+  root.dataset.skin = S.skin;
+  root.dataset.sys = S.sys;
+  root.dataset.glass = S.glass;
+  root.dataset.fw = S.fw;
+  $('#menu').hidden = S.overlay !== 'menu';
+  const set = [listPane('Bay')];
+  if (S.count !== '1') set.push(iconsPane());
+  if (S.count === '3') set.push(listPane('原型', false));
+  $('#panes').dataset.count = S.count;
+  $('#panes').innerHTML = S.overlay === 'settings' ? listPane('Bay') + settingsPane() : set.join('');
+  $$('[data-skey]').forEach((b) => b.classList.toggle('on', S[b.dataset.skey] === b.dataset.val));
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-skey]');
+  if (!b) return;
+  S[b.dataset.skey] = b.dataset.val;
+  render();
+});
+
+/* 方便逐状态截图：?skin=glass&mode=dark&fw=v3&count=3 */
+(function fromLocation() {
+  const p = new URLSearchParams(location.search);
+  if (['native', 'glass', 'islands'].includes(p.get('skin'))) S.skin = p.get('skin');
+  if (['system', 'light', 'dark'].includes(p.get('mode'))) S.mode = p.get('mode');
+  if (['26', '15'].includes(p.get('sys'))) S.sys = p.get('sys');
+  if (['regular', 'clear'].includes(p.get('glass'))) S.glass = p.get('glass');
+  if (['none', 'menu', 'settings'].includes(p.get('overlay'))) S.overlay = p.get('overlay');
+  if (['v1', 'v2', 'v3'].includes(p.get('fw'))) S.fw = p.get('fw');
+  if (['1', '2', '3'].includes(p.get('count'))) S.count = p.get('count');
+})();
+
+render();
+</script>
+</body>
+</html>

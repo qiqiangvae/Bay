@@ -260,9 +260,9 @@ html[data-skin=glass][data-theme=dark] .pane{box-shadow:0 20px 44px -18px rgba(0
 /* 玻璃面板里别再靠压低整块内容换层次：非焦点面板只淡一点点，否则 13px 文件名在玻璃上看不清 */
 html[data-skin=glass] .pane:not(.focused) .list{opacity:.92}
 html[data-skin=islands] .pane{background:var(--surface);border:.5px solid var(--rim-dark);box-shadow:var(--card)}
-.pane.focused{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent-soft)}
-html[data-skin=glass] .pane.focused{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent-soft),0 20px 44px -20px rgba(0,0,0,.5)}
-html[data-skin=islands] .pane.focused{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent-soft),var(--card)}
+.pane.focused{border-color:var(--accent);box-shadow:inset 0 0 0 .5px var(--accent),0 0 0 1px var(--accent-soft)}
+html[data-skin=glass] .pane.focused{border-color:var(--accent);box-shadow:inset 0 0 0 .5px var(--accent),0 0 0 1px var(--accent-soft),0 20px 44px -20px rgba(0,0,0,.5)}
+html[data-skin=islands] .pane.focused{border-color:var(--accent);box-shadow:inset 0 0 0 .5px var(--accent),0 0 0 1px var(--accent-soft),var(--card)}
 .pane:not(.focused) .pathbar{opacity:.62}
 .pane:not(.focused) .list{opacity:.84}
 
