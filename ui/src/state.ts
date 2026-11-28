@@ -221,9 +221,15 @@ export function viewOf(pageId: string): PageView {
   return view;
 }
 
-export function pruneViews(): void {
+/** 还开着的页面 id（各工作区 pages 的并集）：目录缓存与对话 / 结果内容都只该活在这些页面里。 */
+export function alivePageIds(): Set<string> {
   const alive = new Set<string>();
   for (const w of store.workspaces) for (const p of w.pages) alive.add(p.id);
+  return alive;
+}
+
+export function pruneViews(): void {
+  const alive = alivePageIds();
   for (const id of [...store.views.keys()]) {
     if (!alive.has(id)) store.views.delete(id);
   }
@@ -679,6 +685,11 @@ export function loadPage(pageId: string): void {
   const page = pageById(ws(), pageId);
   if (!isDirPage(page)) return;
   const view = viewOf(pageId);
+  // 上一次还没跑完就撤掉：否则旧扫描继续跑，批次全丢，请求映射也只增不减。
+  if (view.pendingReq) {
+    void ipc.cancelListing(String(view.pendingReq)).catch(() => {});
+    forgetRequest(String(view.pendingReq));
+  }
   const requestId = requestIdFor(pageId);
   view.pendingReq = Number(requestId);
   view.entries = [];

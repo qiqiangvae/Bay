@@ -10,6 +10,7 @@ import {
   conversationOf,
   dropRef,
   forgetConversation,
+  forgetConversationsExcept,
   setDraft,
 } from '../src/agent';
 
@@ -117,5 +118,15 @@ describe('翻译卡片的状态与流式', () => {
     forgetConversation(PAGE);
     expect(cardOf(REQ)).toBeUndefined();
     expect(conversationOf(PAGE).cards).toHaveLength(0);
+  });
+});
+
+describe('会话归属', () => {
+  it('只丢掉不在场的会话，关标签不影响还开着的', () => {
+    addUserLine('p_gone', '这句跟着标签一起走');
+    addUserLine('p_keep', '这句留下');
+    forgetConversationsExcept(new Set(['p_keep']));
+    expect(conversationOf('p_keep').lines.length).toBe(1);
+    expect(conversationOf('p_gone').lines.length).toBe(0);
   });
 });

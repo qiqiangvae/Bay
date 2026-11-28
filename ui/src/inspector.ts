@@ -314,8 +314,8 @@ export function drawerClick(target: HTMLElement): boolean {
   const button = target.closest<HTMLElement>('[data-drawer]');
   if (!button) return false;
   if (button.dataset.drawer === 'stop') {
+    // 只发取消，别把 id 清掉：结束回包要靠它认领，才能把「已停止」和最后一批数字落下。
     if (job?.id) void ipc.cancelListing(job.id).catch(() => {});
-    if (job) job.id = null;
   } else {
     // 计算 / 重新计算：把停下的那批丢掉重来（缓存里本来就没有它）。
     startMeasure(currentSelection()?.entries ?? []);

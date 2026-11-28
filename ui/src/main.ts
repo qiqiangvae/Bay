@@ -68,6 +68,7 @@ import {
   applySizes,
   applySkin,
   applyTheme,
+  alivePageIds,
   clampSidebarWidth,
   COL_WIDTH,
   defaultPlaceTabs,
@@ -108,6 +109,7 @@ import {
   clearComposer,
   composerOf,
   dropRef,
+  forgetConversationsExcept,
   paintChat,
   setAgentRuntime,
   setDraft,
@@ -124,6 +126,7 @@ import {
   type TranslateLang,
 } from './translate';
 import {
+  forgetResultsExcept,
   paintResult,
   resultDocOf,
   selectPara,
@@ -325,7 +328,7 @@ async function refreshVolumes(): Promise<void> {
   store.volumes = volumes;
   store.places = places;
   if (syncPlaceTabs()) {
-    pruneViews();
+    prunePages();
     renderAll();
     return;
   }
@@ -723,12 +726,20 @@ function openSettings(): void {
 
 }
 
+/** 结构性改动（关标签、关面板区、删工作区）之后清一次：页面没了，它的目录缓存、对话与结果一起走。 */
+function prunePages(): void {
+  pruneViews();
+  const alive = alivePageIds();
+  forgetConversationsExcept(alive);
+  forgetResultsExcept(alive);
+}
+
 function closeTab(pageId: string): void {
   const result = closePageAction(w(), pageId, store.home);
   if (!result) return;
   // 固定标签在关闭时已复位到固定路径；目录缓存、选择与过滤也一起清，重新打开按固定路径重列。
   if (result.removedPage.pinned) resetPageView(pageId);
-  pruneViews();
+  prunePages();
   renderAll();
   const message = closeMessage(result);
   if (message) toast(message);
@@ -743,7 +754,7 @@ function toSinglePaneAction(): void {
   const pinnedBefore = displayedIds(w()).filter((id) => pageOf(id)?.pinned);
   if (!toSinglePanel(w())) return;
   for (const id of pinnedBefore) if (!isOpen(w(), id)) resetPageView(id);
-  pruneViews();
+  prunePages();
   renderAll();
 }
 
@@ -765,7 +776,7 @@ function unpinTab(pageId: string): void {
   if (flag) {
     store[flag] = false;
     syncPlaceTabs();
-    pruneViews();
+    prunePages();
     scheduleSave();
     renderAll();
     toast('已从固定区移除，可在设置「默认固定标签」里加回');
@@ -780,7 +791,7 @@ function unpinTab(pageId: string): void {
 function togglePlaceTab(key: PlaceFlag): void {
   store[key] = !store[key];
   syncPlaceTabs();
-  pruneViews();
+  prunePages();
   scheduleSave();
   renderAll();
 }
@@ -1295,18 +1306,23 @@ function finishOp(done: OpDone, meta: OpMeta): void {
 
 /** 一轮 prompt 的排队：Rust 侧一次只允许一轮，批量就按顺序喂。 */
 let agentQueue: { requestId: string; text: string }[] = [];
-/** 一轮还没落地时不发下一条：ACP 一次只能跑一个 turn，抢发只会撞成错误。 */
-let agentBusy = false;
+/** 一轮还没落地时不发下一条（ACP 一次只能跑一个 turn）；有值就是「这一轮还没结束」。 */
+let agentTurn: string | null = null;
+
+/** 把一轮标成失败：卡片上写原因，别让它永远停在「翻译中」。 */
+function failRound(requestId: string, message: string): void {
+  const pageId = applyUpdate({ requestId, kind: 'error', text: message, stopReason: '' });
+  if (pageId) paintChat(pageId);
+}
 
 function pumpAgentQueue(): void {
-  if (agentBusy) return;
+  if (agentTurn) return;
   const next = agentQueue.shift();
   if (!next) return;
-  agentBusy = true;
+  agentTurn = next.requestId;
   void ipc.agentPrompt(next.requestId, next.text).catch((error: unknown) => {
-    agentBusy = false;
-    const pageId = applyUpdate({ requestId: next.requestId, kind: 'error', text: String(error), stopReason: '' });
-    if (pageId) paintChat(pageId);
+    if (agentTurn === next.requestId) agentTurn = null;
+    failRound(next.requestId, String(error));
     pumpAgentQueue();
   });
 }
@@ -1509,7 +1525,7 @@ function onAgentUpdate(payload: AgentUpdate): void {
   const pageId = applyUpdate(payload);
   if (pageId) paintChat(pageId);
   if (payload.kind === 'done' || payload.kind === 'error') {
-    agentBusy = false;
+    if (agentTurn === payload.requestId) agentTurn = null;
     pumpAgentQueue();
   }
 }
@@ -3577,6 +3593,14 @@ async function boot(): Promise<void> {
       // 进程没了，agent 报上来的模型 / 推理强度也跟着作废。
       config: payload.connected ? agentRuntime().config : [],
     });
+    // 进程没了：这一轮再也等不到 done / error，得在这里收尾，否则队列永远堵着。
+    if (!payload.connected) {
+      if (agentTurn) {
+        failRound(agentTurn, payload.message || 'agent 已断开');
+        agentTurn = null;
+      }
+      pumpAgentQueue();
+    }
     paintToolbar();
     renderPanes();
   }).catch(() => {});
@@ -3585,7 +3609,16 @@ async function boot(): Promise<void> {
     setAgentRuntime({ config: payload });
     renderPanes();
   }).catch(() => {});
-  // 页面重载时事件已经过去了：向 Rust 要一次当前这份。
+  // 页面重载时事件已经过去了：向 Rust 要一次当前这份（状态与配置项）。
+  await ipc.agentStatus()
+    .then((status) => {
+      setAgentRuntime({
+        connected: status.connected,
+        name: status.name,
+        config: status.connected ? agentRuntime().config : [],
+      });
+    })
+    .catch(() => {});
   await ipc.agentConfig()
     .then((config) => {
       if (config.length) setAgentRuntime({ config });
@@ -3604,9 +3637,11 @@ async function boot(): Promise<void> {
   await events.dirEnd((payload) => {
     const pageId = pageForRequest(payload.requestId);
     if (!pageId) return;
-    if (String(viewOf(pageId).pendingReq) !== payload.requestId) return;
-    applyDirEnd(pageId, payload.total, payload.error);
+    // 过期批次的收尾也要清掉映射，否则它一直留在表里。
+    const stale = String(viewOf(pageId).pendingReq) !== payload.requestId;
     forgetRequest(payload.requestId);
+    if (stale) return;
+    applyDirEnd(pageId, payload.total, payload.error);
   });
   await events.searchChunk((payload) => {
     const pageId = pageForRequest(payload.requestId);
