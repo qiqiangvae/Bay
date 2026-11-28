@@ -119,7 +119,12 @@ fn dispatch_edit(app: &AppHandle, id: &str) {
 
 /// 还有文件操作在跑（含排队等锁的）：这时候关窗或退出会留下半截文件。
 fn busy(app: &AppHandle) -> bool {
-    !app.state::<AppState>().ops.lock().unwrap().is_empty()
+    // 锁被毒化也照读：这里问的是「有没有操作在跑」，不该因为一次 panic 把窗口永远扣住。
+    app.state::<AppState>()
+        .ops
+        .lock()
+        .map(|ops| !ops.is_empty())
+        .unwrap_or(false)
 }
 
 fn block_close(app: &AppHandle) {
