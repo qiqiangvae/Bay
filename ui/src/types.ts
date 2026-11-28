@@ -35,6 +35,9 @@ export type FsError = { code: FsErrorCode; message: string; path?: string };
 
 export type VolumeInfo = { name: string; path: string; available: number; total: number };
 
+/** 「位置」里的快捷位置（云盘 / 主目录 / 网络 / 废纸篓）：没有容量，也不是卷。 */
+export type PlaceInfo = { key: string; name: string; path: string };
+
 /** 页面：浏览状态全部在这里，布局树只引用 id。设置页没有路径与历史（path 为空串）。 */
 export type Page = {
   id: string;

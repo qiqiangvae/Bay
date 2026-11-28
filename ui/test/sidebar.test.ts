@@ -1,0 +1,86 @@
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+
+// sidebar.ts 只往三个容器写 innerHTML，垫最小 DOM 即可断言渲染结果。
+const nodes: Record<string, { innerHTML: string }> = {
+  wsbar: { innerHTML: '' },
+  sbnav: { innerHTML: '' },
+  wsswitch: { innerHTML: '' },
+};
+vi.stubGlobal('window', {
+  matchMedia: () => ({ matches: false, addEventListener() {} }),
+  setTimeout: () => 0,
+  clearTimeout: () => {},
+});
+vi.stubGlobal('document', {
+  documentElement: { dataset: {} },
+  getElementById: (id: string) => nodes[id] ?? null,
+  querySelectorAll: () => [],
+});
+
+let sidebar: typeof import('../src/sidebar');
+let state: typeof import('../src/state');
+
+const nav = () => nodes.sbnav.innerHTML;
+
+beforeAll(async () => {
+  sidebar = await import('../src/sidebar');
+  state = await import('../src/state');
+  const { makeWorkspace } = await import('../src/workspace');
+  state.store.home = '/Users/test';
+  state.store.workspaces = [makeWorkspace('测试', 'blue', ['/Users/test'])];
+  state.store.wsIndex = 0;
+  state.store.places = [
+    { key: 'cloud', name: 'iCloud 云盘', path: '/Users/test/Library/Mobile Documents/com~apple~CloudDocs' },
+    { key: 'home', name: 'test', path: '/Users/test' },
+    { key: 'network', name: '网络', path: '/Network' },
+    { key: 'trash', name: '废纸篓', path: '/Users/test/.Trash' },
+  ];
+  state.store.volumes = [{ name: 'Macintosh HD', path: '/', available: 100, total: 200 }];
+});
+
+describe('sidebar 位置区', () => {
+  it('按云盘 → 主目录 → 网络 → 卷 → 废纸篓的顺序排', () => {
+    state.store.showLocations = true;
+    state.store.locCloud = state.store.locHome = state.store.locNetwork = true;
+    state.store.locVolumes = state.store.locTrash = true;
+    sidebar.renderSidebar();
+
+    const html = nav();
+    expect(html).toContain('位置');
+    const order = [
+      'data-loc="/Users/test/Library/Mobile Documents/com~apple~CloudDocs"',
+      'data-loc="/Users/test"',
+      'data-loc="/Network"',
+      'data-volume="/"',
+      'data-loc="/Users/test/.Trash"',
+    ].map((marker) => html.indexOf(marker));
+    expect(order.every((index) => index >= 0)).toBe(true);
+    expect([...order].sort((a, b) => a - b)).toEqual(order);
+  });
+
+  it('总开关关掉时整块「位置」都不出现', () => {
+    state.store.showLocations = false;
+    sidebar.renderSidebar();
+
+    const html = nav();
+    expect(html).not.toContain('位置');
+    expect(html).not.toContain('Macintosh HD');
+  });
+
+  it('分项开关只影响自己那一行', () => {
+    state.store.showLocations = true;
+    state.store.locVolumes = false;
+    sidebar.renderSidebar();
+    let html = nav();
+    expect(html).toContain('iCloud 云盘');
+    expect(html).not.toContain('Macintosh HD');
+    expect(html).toContain('废纸篓');
+
+    state.store.locVolumes = true;
+    state.store.locCloud = false;
+    sidebar.renderSidebar();
+    html = nav();
+    expect(html).not.toContain('iCloud 云盘');
+    expect(html).toContain('Macintosh HD');
+  });
+});

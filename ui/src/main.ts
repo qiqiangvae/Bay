@@ -1133,18 +1133,16 @@ function wireUiEvents(): void {
       newGroup();
       return;
     }
-    if (target.closest('[data-pin-current]')) {
-      pinCurrent();
-      return;
-    }
     const pageItem = target.closest<HTMLElement>('.page-item');
     if (pageItem?.dataset.page) {
       openTab(pageItem.dataset.page);
       return;
     }
-    const volume = target.closest<HTMLElement>('[data-volume]');
-    if (volume?.dataset.volume) {
-      navigate(w().focused, volume.dataset.volume);
+    // 位置区的快捷位置与挂载卷都只做一件事：在焦点面板打开它的路径。
+    const location = target.closest<HTMLElement>('[data-volume],[data-loc]');
+    const locationPath = location?.dataset.volume ?? location?.dataset.loc;
+    if (locationPath) {
+      navigate(w().focused, locationPath);
       return;
     }
     const crumb = target.closest<HTMLElement>('[data-crumb]');
@@ -1365,6 +1363,7 @@ function onKeyDown(event: KeyboardEvent): void {
 async function boot(): Promise<void> {
   store.home = await ipc.homeDir();
   store.volumes = await ipc.volumes().catch(() => []);
+  store.places = await ipc.places().catch(() => []);
   const saved = await ipc.loadState().catch(() => null);
   const restored = saved ? restoreState(saved) : false;
   if (!restored) store.workspaces = defaultWorkspaces();

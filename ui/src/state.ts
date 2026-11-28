@@ -7,6 +7,7 @@ import type {
   Page,
   PageDefaults,
   PageView,
+  PlaceInfo,
   SortKey,
   SpaceColor,
   ThemeMode,
@@ -36,7 +37,16 @@ export type Store = {
   /** 启动时是否收起侧栏；不受运行期 ⌘\ 影响。 */
   railStart: boolean;
   conflict: ConflictPolicy;
+  /** 「位置」区：总开关 + 逐项开关，与 state.json 字段同名。 */
+  showLocations: boolean;
+  locCloud: boolean;
+  locHome: boolean;
+  locNetwork: boolean;
+  locVolumes: boolean;
+  locTrash: boolean;
   volumes: VolumeInfo[];
+  /** 「位置」里的快捷位置，启动时探测一次（不存在的不会被返回）。 */
+  places: PlaceInfo[];
   views: Map<string, PageView>;
 };
 
@@ -51,7 +61,14 @@ export const store: Store = {
   defaultSort: 'name',
   railStart: false,
   conflict: 'ask',
+  showLocations: true,
+  locCloud: true,
+  locHome: true,
+  locNetwork: true,
+  locVolumes: true,
+  locTrash: true,
   volumes: [],
+  places: [],
   views: new Map(),
 };
 
@@ -135,6 +152,12 @@ export function serializeState() {
     defaultSort: store.defaultSort,
     railStart: store.railStart,
     conflict: store.conflict,
+    showLocations: store.showLocations,
+    locCloud: store.locCloud,
+    locHome: store.locHome,
+    locNetwork: store.locNetwork,
+    locVolumes: store.locVolumes,
+    locTrash: store.locTrash,
     workspaces: store.workspaces.map((w) => ({
       id: w.id,
       name: w.name,
@@ -254,6 +277,13 @@ export function restoreState(raw: unknown): boolean {
   store.defaultSort = pick(SORT_KEYS, data.defaultSort, 'name');
   store.railStart = data.railStart === true;
   store.conflict = pick(CONFLICT_POLICIES, data.conflict, 'ask');
+  // 「位置」的开关默认全开：字段缺失按开处理，只有明确写了 false 才算关。
+  store.showLocations = data.showLocations !== false;
+  store.locCloud = data.locCloud !== false;
+  store.locHome = data.locHome !== false;
+  store.locNetwork = data.locNetwork !== false;
+  store.locVolumes = data.locVolumes !== false;
+  store.locTrash = data.locTrash !== false;
   const activeId = typeof data.activeWorkspaceId === 'string' ? data.activeWorkspaceId : '';
   const index = workspaces.findIndex((w) => w.id === activeId);
   store.wsIndex = index >= 0 ? index : 0;

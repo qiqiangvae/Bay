@@ -61,10 +61,13 @@ html[data-theme=dark]{
 .sb-scroll{flex:1;overflow:auto;padding:0 8px 8px}
 .sec{display:flex;align-items:center;gap:6px;padding:12px 6px 3px;font-size:11px;font-weight:600;color:var(--dim)}
 .sec.sub{padding-top:9px;font-size:10.5px;font-weight:500;opacity:.8}
-.sec .count{font-weight:400;opacity:.65}
-.sec .chip{padding:0 5px;border-radius:4px;background:var(--accent-soft);color:var(--accent);font-weight:600;font-size:10px;line-height:15px}
-.sec-add{margin-left:auto;width:18px;height:18px;display:grid;place-items:center;border:0;border-radius:4px;background:transparent;color:var(--dim);font-size:14px;line-height:1}
-.sec-add:hover{background:var(--hover);color:var(--text)}
+/* 固定区与临时区之间只留一条分割线，不再写分区名 */
+.zone-sep{margin:11px 6px 5px;height:0;border-top:.5px solid var(--line)}
+/* 临时区末尾的新建入口：长得和上面那些标签一样，点一下新建一个面板区 */
+.page-add{display:flex;align-items:center;gap:7px;width:100%;height:27px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--text);opacity:.8;font:inherit;font-size:12.5px;text-align:left}
+.page-add:hover{opacity:1;background:var(--hover)}
+.page-add .g{flex:none;color:var(--accent)}
+.page-add .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .nav-item{display:flex;align-items:center;gap:7px;height:26px;padding:0 8px;border-radius:6px;font-size:12.5px;color:var(--text);user-select:none;min-width:0}
 .nav-item:hover{background:var(--hover)}
 .nav-item .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -279,7 +282,7 @@ kbd{min-width:34px;padding:1px 6px;border-radius:4px;background:var(--chip);bord
       <div><kbd>⌘⇧.</kbd><span>显示隐藏文件</span></div>
       <div><kbd>Esc</kbd><span>取消选择 / 关闭浮层</span></div>
     </div>
-    <p class="fine">区域：窗口分四大区域——左侧栏自上而下是导航区（应用名、工作区、搜索）、固定区、临时区；右侧自上而下是窗口工具栏、面板区、状态区。窗口工具栏是窗口级的一条统一快捷操作（复制路径、新建文件夹、重命名、删除、复制/移动到另一个面板、分栏、视图、排序、隐藏文件），位置固定，作用对象是焦点面板及其选中项；面板工具区在每一块面板卡片顶部，是它自己的那条（返回、前进、面包屑、过滤、面板菜单），只管这一块看什么。面板 = 标签，1:1：一块面板就是一个页面（目录页/设置页）。多个标签组成一个标签组，一个标签组占一个面板区，组里的标签各占一块面板、并排显示在同一个面板区里；一个工作区可以有多个面板区，但同一时刻只有当前面板区渲染在内容区，切到别的面板区就是整块换内容。侧栏「+」新建一个面板区（里面只有一块面板，复制当前目录的临时标签）；⌘D / ⌘⇧D 在当前面板区内部切一块新面板，别的面板区不动；一块面板区里多块面板按数量等宽，面板数量不设上限。点侧栏标签：它在某个面板区里就把那个面板区切成当前并聚焦它那块面板，不搬内容也不新建；它是已关闭的固定标签就新建一个只有它的面板区。⌘W 关闭标签：临时标签连页面一起关掉，固定标签只从面板区移出、留在固定区变暗（保留 📌、去掉 ×）；焦点先落在同一面板区内的相邻面板，当前面板区的面板全关掉就整块消失、焦点顺延到下一个面板区的第一块面板（没有下一个就上一个），一个面板区都不剩就顺延侧栏里下一个还没显示的固定标签，一个标签都不剩就打开 home 标签。「单栏」只把当前面板区收敛成只剩焦点面板，其它面板区不动。原型里的内容全部是内存里的虚构数据。</p>
+    <p class="fine">区域：窗口分四大区域——左侧栏自上而下是导航区（应用名、工作区、搜索）、固定区、位置区（快捷位置 + 挂载卷 + 废纸篓，设置里可整体或逐项关闭）、一条分割线、临时区（临时标签 + 末尾的「新建面板区」）；右侧自上而下是窗口工具栏、面板区、状态区。固定区与临时区不写分区名，固定区不放新增入口，固定标签走标签右键或面板 ⋯ 菜单。窗口工具栏是窗口级的一条统一快捷操作（复制路径、新建文件夹、重命名、删除、复制/移动到另一个面板、分栏、视图、排序、隐藏文件），位置固定，作用对象是焦点面板及其选中项；面板工具区在每一块面板卡片顶部，是它自己的那条（返回、前进、面包屑、过滤、面板菜单），只管这一块看什么。面板 = 标签，1:1：一块面板就是一个页面（目录页/设置页）。多个标签组成一个标签组，一个标签组占一个面板区，组里的标签各占一块面板、并排显示在同一个面板区里；一个工作区可以有多个面板区，但同一时刻只有当前面板区渲染在内容区，切到别的面板区就是整块换内容。临时区末尾那一行「＋ 新建面板区」新建一个面板区（里面只有一块面板，复制当前目录的临时标签）；⌘D / ⌘⇧D 在当前面板区内部切一块新面板，别的面板区不动；一块面板区里多块面板按数量等宽，面板数量不设上限。点侧栏标签：它在某个面板区里就把那个面板区切成当前并聚焦它那块面板，不搬内容也不新建；它是已关闭的固定标签就新建一个只有它的面板区。⌘W 关闭标签：临时标签连页面一起关掉，固定标签只从面板区移出、留在固定区变暗（保留 📌、去掉 ×）；焦点先落在同一面板区内的相邻面板，当前面板区的面板全关掉就整块消失、焦点顺延到下一个面板区的第一块面板（没有下一个就上一个），一个面板区都不剩就顺延侧栏里下一个还没显示的固定标签，一个标签都不剩就打开 home 标签。「单栏」只把当前面板区收敛成只剩焦点面板，其它面板区不动。原型里的内容全部是内存里的虚构数据。</p>
     <button class="pbtn" data-close>关闭</button>
   </div>
 </div>
@@ -711,15 +714,13 @@ function renderNav() {
     ...w.pages.filter(p => p.pinned && !openSet.has(p.id)),
   ];
   const temp = order.filter(p => !p.pinned);
-  let html = `<div class="sec" data-region="固定区"><span>固定</span><span class="count">${pinned.length}</span>
-      <button class="sec-add" data-pin-current="1" title="把当前目录固定成常驻标签">+</button></div>`;
-  html += pinned.length ? pageItemsHTML(pinned) : `<div class="hint">点「+」把当前目录固定成常驻标签</div>`;
+  // 固定区与临时区不写分区名，固定区与位置区之后只有一条分割线；固定入口在标签右键与面板 ⋯ 菜单里
+  let html = pinned.length ? pageItemsHTML(pinned) : `<div class="hint">右键标签可固定到这里</div>`;
   html += `<div class="sec sub" data-region="位置"><span>位置</span></div>` + VOLUMES.map(v => `<div class="nav-item" data-path="${esc(v.path)}" title="${esc(v.path)}">
       <span class="g">${I.disk}</span><span class="nm">${esc(v.name)}</span></div>`).join('');
-  html += `<div class="sec" data-region="临时区"><span>临时</span><span class="count">${temp.length}</span>
-      ${isSplit() ? `<span class="chip">${countPanes()} 面板</span>` : ''}
-      <button class="sec-add" data-newgroup="1" title="新建面板区：复制当前目录的临时标签">+</button></div>`;
+  html += `<div class="zone-sep" data-region="临时区"></div>`;
   html += temp.length ? pageItemsHTML(temp) : `<div class="hint">新打开的目录会落在临时区</div>`;
+  html += `<button class="page-add" data-newgroup="1" title="新建面板区：复制当前目录的临时标签"><span class="g">${I.plus}</span><span class="nm">新建面板区</span></button>`;
   if (w.pages.length > 1 || countGroups() > 1) html += `<div class="hint">点标签切换面板区；⌘D 在当前面板区加面板；⌘W 关闭标签</div>`;
   $('#sbnav').innerHTML = html;
 }

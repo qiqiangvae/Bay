@@ -1,6 +1,7 @@
 import { esc, pretty } from './format';
 import { I } from './icons';
 import { ipc } from './ipc';
+import { renderSidebar } from './sidebar';
 import {
   CONFLICT_POLICIES,
   THEME_MODES,
@@ -34,8 +35,8 @@ const seg = (key: string, value: string, options: [string, string][]): string =>
 const row = (title: string, desc: string, control: string): string =>
   `<div class="setrow"><span class="lbl"><b>${title}</b><span class="desc">${desc}</span></span>${control}</div>`;
 
-const switchButton = (key: string, on: boolean): string =>
-  `<button class="switch${on ? ' on' : ''}" data-toggle="${key}" title="切换"></button>`;
+const switchButton = (key: string, on: boolean, disabled = false): string =>
+  `<button class="switch${on ? ' on' : ''}" data-toggle="${key}"${disabled ? ' disabled' : ''} title="切换"></button>`;
 
 const linkRow = (title: string, desc: string, value: string, attrs: string, danger = false): string =>
   `<div class="setrow linkrow" ${attrs}><span class="lbl"><b>${title}</b><span class="desc">${desc}</span></span>` +
@@ -43,6 +44,19 @@ const linkRow = (title: string, desc: string, value: string, attrs: string, dang
 
 const group = (title: string, rows: string): string =>
   `<div class="setgroup"><h3>${title}</h3><div class="setrows">${rows}</div></div>`;
+
+/** 带总开关的分组：总开关占标题那一行，分项退到缩进的下级卡片，脚注另起一行。 */
+const groupWithMaster = (title: string, desc: string, control: string, rows: string, note: string): string =>
+  `<div class="setgroup"><div class="grphead"><span class="lbl"><b>${title}</b><span class="desc">${desc}</span></span>${control}</div>` +
+  `<div class="setrows subrows${store.showLocations ? '' : ' off'}">${rows}</div><p class="grpnote">${note}</p></div>`;
+
+/** 「位置」区的开关：总开关 + 分项，键名与 state.json 字段一致。 */
+const LOCATION_KEYS = ['showLocations', 'locCloud', 'locHome', 'locNetwork', 'locVolumes', 'locTrash'] as const;
+type LocationKey = (typeof LOCATION_KEYS)[number];
+const isLocationKey = (key: string): key is LocationKey => (LOCATION_KEYS as readonly string[]).includes(key);
+
+/** 分项开关：总开关关掉时置灰，但各自状态保留。 */
+const placeSwitch = (key: LocationKey): string => switchButton(key, store[key], !store.showLocations);
 
 /** 设置面板：极简头部 + 分组行，没有路径栏与列表。 */
 export function settingsPaneHTML(pageId: string): string {
@@ -57,6 +71,17 @@ export function settingsPaneHTML(pageId: string): string {
         ${group(
           '外观',
           row('主题', '覆盖系统外观；跟随系统时随 macOS 亮暗自动切换。', seg('theme', store.theme, THEME_MODES.map((m) => [m, THEME_LABEL[m]]))),
+        )}
+        ${groupWithMaster(
+          '位置',
+          '关掉后侧栏整块「位置」不出现；下面的分项保持各自状态，重新打开即恢复。',
+          switchButton('showLocations', store.showLocations),
+          row('iCloud 云盘', '显示云盘；没开启 iCloud 云盘时这一项自动不出现。', placeSwitch('locCloud')) +
+            row('主目录', '直接打开当前用户的主目录。', placeSwitch('locHome')) +
+            row('网络', '打开 <code>/Network</code>：已挂载的服务器与共享。', placeSwitch('locNetwork')) +
+            row('硬盘与卷', '启动盘与全部已挂载卷，行尾显示可用空间。', placeSwitch('locVolumes')) +
+            row('废纸篓', '打开 <code>~/.Trash</code>，固定排在最后。', placeSwitch('locTrash')),
+          '隔空投送不做：Finder 里它是 AirDrop 窗口而不是目录，QExp 只浏览文件系统，没有可打开的位置。',
         )}
         ${group(
           '浏览',
@@ -90,12 +115,17 @@ export function paintSettingsControls(): void {
       button.classList.toggle('on', button.dataset.value === current);
     });
   });
-  document.querySelectorAll<HTMLElement>('.setbody .switch').forEach((button) => {
-    button.classList.toggle('on', settingValue(button.dataset.toggle ?? '') === true);
+  document.querySelectorAll<HTMLButtonElement>('.setbody .switch').forEach((button) => {
+    const key = button.dataset.toggle ?? '';
+    button.classList.toggle('on', settingValue(key) === true);
+    // 总开关关掉时，下面几项置灰但保留各自状态。
+    if (isLocationKey(key) && key !== 'showLocations') button.disabled = !store.showLocations;
   });
+  document.querySelectorAll<HTMLElement>('.setbody .subrows').forEach((rows) => rows.classList.toggle('off', !store.showLocations));
 }
 
 function settingValue(key: string): string | number | boolean {
+  if (isLocationKey(key)) return store[key];
   switch (key) {
     case 'theme':
       return store.theme;
@@ -145,8 +175,13 @@ export function applySetting(key: string, value: string): boolean {
 }
 
 export function toggleSetting(key: string): void {
-  if (key === 'showHidden') showHiddenFiles(!store.showHidden);
-  else if (key === 'railStart') {
+  if (key === 'showHidden') {
+    showHiddenFiles(!store.showHidden);
+  } else if (isLocationKey(key)) {
+    store[key] = !store[key];
+    scheduleSave();
+    renderSidebar();
+  } else if (key === 'railStart') {
     store.railStart = !store.railStart;
     scheduleSave();
   }

@@ -1,9 +1,17 @@
 import { baseName, esc, fmtBytes, isWithin, pretty, samePath } from './format';
 import { I } from './icons';
 import { store, viewOf, ws } from './state';
-import type { Page, VolumeInfo } from './types';
+import type { Page, PlaceInfo, VolumeInfo } from './types';
 import { displayedIds, groupCount, groupIndexOf, paneCount, tabOrderIds } from './workspace';
 
+
+/** 「位置」分项开关：快捷位置的 key → store 字段名。 */
+const PLACE_FLAG: Record<string, 'locCloud' | 'locHome' | 'locNetwork' | 'locTrash'> = {
+  cloud: 'locCloud',
+  home: 'locHome',
+  network: 'locNetwork',
+  trash: 'locTrash',
+};
 
 const TAGCOLOR: Record<string, string> = {
   blue: '#0a84ff', purple: '#bf5af2', orange: '#ff9f0a', green: '#30d158', pink: '#ff375f',
@@ -43,16 +51,35 @@ function pageItemsHTML(list: Page[]): string {
     .join('');
 }
 
-function volumeItemsHTML(): string {
-  return store.volumes
-    .map(
-      (volume: VolumeInfo) =>
-        `<div class="nav-item" data-volume="${esc(volume.path)}" title="${esc(volume.path)}">
-          <span class="g">${I.disk}</span><span class="nm">${esc(volume.name)}</span>
-          <span class="sub">${fmtBytes(volume.available)}</span>
-        </div>`,
-    )
-    .join('');
+const PLACE_ICON: Record<string, string> = { cloud: I.cloud, home: I.home, network: I.globe, trash: I.trash };
+
+/** 「位置」里的一行快捷位置：点击在焦点面板打开它的路径。 */
+function placeItemHTML(place: PlaceInfo): string {
+  return `<div class="nav-item" data-loc="${esc(place.path)}" title="${esc(place.path)}">
+      <span class="g">${PLACE_ICON[place.key] ?? I.folder}</span><span class="nm">${esc(place.name)}</span>
+    </div>`;
+}
+
+/** 「位置」区：快捷位置 → 挂载卷 → 废纸篓。总开关关掉时整块不渲染。 */
+function locationItemsHTML(): string {
+  const rows: string[] = [];
+  for (const place of store.places) {
+    if (place.key === 'trash') continue;
+    if (store[PLACE_FLAG[place.key]]) rows.push(placeItemHTML(place));
+  }
+  if (store.locVolumes) {
+    for (const volume of store.volumes) rows.push(volumeItemHTML(volume));
+  }
+  const trash = store.places.find((place) => place.key === 'trash');
+  if (trash && store.locTrash) rows.push(placeItemHTML(trash));
+  return rows.length ? rows.join('') : '<div class="hint">「位置」里的条目都在设置里关掉了</div>';
+}
+
+function volumeItemHTML(volume: VolumeInfo): string {
+  return `<div class="nav-item" data-volume="${esc(volume.path)}" title="${esc(volume.path)}">
+      <span class="g">${I.disk}</span><span class="nm">${esc(volume.name)}</span>
+      <span class="sub">${fmtBytes(volume.available)}</span>
+    </div>`;
 }
 
 export function renderSidebar(): void {
@@ -73,15 +100,12 @@ export function renderSidebar(): void {
   const ordered = order.map((id) => w.pages.find((p) => p.id === id)).filter((p): p is Page => Boolean(p));
   const pinned = [...ordered.filter((p) => p.pinned), ...w.pages.filter((p) => p.pinned && !openSet.has(p.id))];
   const temp = ordered.filter((p) => !p.pinned);
-  const panes = paneCount(w);
-  let html = `<div class="sec"><span>固定</span><span class="count">${pinned.length}</span>
-      <button class="sec-add" data-pin-current="1" title="把当前目录固定成常驻标签">+</button></div>`;
-  html += pinned.length ? pageItemsHTML(pinned) : '<div class="hint">点「+」把当前目录固定成常驻标签</div>';
-  html += '<div class="sec sub"><span>位置</span></div>' + volumeItemsHTML();
-  html += `<div class="sec"><span>临时</span><span class="count">${temp.length}</span>
-      ${panes > 1 ? `<span class="chip">${panes} 面板</span>` : ''}
-      <button class="sec-add" data-newgroup="1" title="新建面板区：复制当前目录的临时标签">+</button></div>`;
+  // 固定区与临时区不写分区名，中间只有一条分割线；固定入口在标签右键与面板 ⋯ 菜单里。
+  let html = pinned.length ? pageItemsHTML(pinned) : '<div class="hint">右键标签可固定到这里</div>';
+  if (store.showLocations) html += '<div class="sec sub"><span>位置</span></div>' + locationItemsHTML();
+  html += '<div class="zone-sep"></div>';
   html += temp.length ? pageItemsHTML(temp) : '<div class="hint">新打开的目录会落在临时区</div>';
+  html += `<button class="page-add" data-newgroup="1" title="新建面板区：复制当前目录的临时标签"><span class="g">${I.plus}</span><span class="nm">新建面板区</span></button>`;
   if (w.pages.length > 1 || groupCount(w) > 1) {
     html += '<div class="hint">点标签切换面板区；⌘D 在当前面板区加面板；⌘W 关闭标签</div>';
   }
