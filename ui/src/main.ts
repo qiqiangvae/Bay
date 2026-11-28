@@ -1730,6 +1730,9 @@ function startDrag(pageId: string, name: string, x: number, y: number): void {
     renderStatusBar();
   }
   dragging = { pageId, dir: page.path, names, paths: names.map((n) => joinPath(page.path, n)) };
+  // 按下之后的头几像素 WebKit 可能已经起了个文字选区：锁住页面并清掉它。
+  document.documentElement.classList.add('drag-lock');
+  window.getSelection()?.removeAllRanges();
   for (const n of names) {
     document.querySelectorAll(`.pane[data-pane="${pageId}"] [data-name="${CSS.escape(n)}"]`).forEach((el) => el.classList.add('dragging'));
   }
@@ -1741,6 +1744,7 @@ function startDrag(pageId: string, name: string, x: number, y: number): void {
 }
 
 function endDrag(): void {
+  document.documentElement.classList.remove('drag-lock');
   document.querySelectorAll('.dragging').forEach((el) => el.classList.remove('dragging'));
   setDropHover(null);
   dragGhost?.classList.remove('on');
@@ -1829,7 +1833,9 @@ function wireDrag(): void {
 /** 从 Finder 拖入：走 Tauri 的原生事件，永远是复制。 */
 function wireFileDrop(): void {
   let announced: string[] = [];
-  void events
+  try {
+    // 拿不到 webview 句柄时只剩页内拖动；正常启动不会走到这儿。
+    void events
     .fileDrop((event: FileDrop) => {
       if (event.type === 'leave') {
         setDropHover(null);
@@ -1852,6 +1858,9 @@ function wireFileDrop(): void {
       void startOp(op, { label: '复制', sources: paths, destDir: plan.destDir, op });
     })
     .catch(() => {});
+  } catch {
+    // 同上：拖入是增强，不该让启动失败。
+  }
   // 兜底：WebKit 默认会把拖到窗口上的文件当成导航。
   window.addEventListener('dragover', (event) => event.preventDefault());
   window.addEventListener('drop', (event) => event.preventDefault());

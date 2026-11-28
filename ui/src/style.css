@@ -386,8 +386,10 @@ kbd { min-width: 34px; padding: 1px 6px; border-radius: 4px; background: var(--c
 .conflict-row code { color: var(--text); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
 
 /* ====== 拖放 ====== */
-.row, .tile { user-select: none; }
-.row .ren, .tile .ren { user-select: text; }
+.row, .tile { -webkit-user-select: none; user-select: none; }
+.row .ren, .tile .ren { -webkit-user-select: text; user-select: text; }
+/* 拖动期间整页锁住选择：从行上按下去往外拖时，WebKit 会顺手把其它行的文字也框进去。 */
+html.drag-lock, html.drag-lock * { -webkit-user-select: none !important; user-select: none !important; }
 .row.dragging, .tile.dragging { opacity: 0.45; }
 .pane.drop-hot { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
 .row.drop-hot, .tile.drop-hot { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }

@@ -485,8 +485,9 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default`，事�
 ### 9.9 拖放
 
 - **手势**：`pointerdown` 记下按在哪个条目上，`pointermove` 超过 4px 才算拖动（所以点击、双击、行内重命名都不受影响）；拖动开始的一刻若该条目不在选中集里，先把它单选。`pointerup` 落在落点上就发 op，`Esc`、窗口失焦、`pointercancel` 都取消。拖动结束后紧跟的那次 click 被吞掉，免得把多选打回单选。
-- **落点**：DOM 上凡是能接的地方都带 `data-drop`，以及 `data-drop-dir` / `data-drop-pane` / `data-drop-trash` 之一。指针位置用 `elementFromPoint` 加 `closest('[data-drop]')` 命中。`ui/src/drag.ts` 的 `resolveDrop` 决定「是不是落点、移动还是复制」：同目录、自身子树、源面板的空白一律返回 null（不高亮、不报错）；废纸篓固定 `trash`，忽略 `⌥`。
+- **落点**：DOM 上凡是能接的地方都带 `data-drop`，以及 `data-drop-dir` / `data-drop-pane` / `data-drop-trash` 之一。面板空白的 `data-drop-dir` 在 `paintPathbar` 里跟着当前路径更新——原地导航（前往、面包屑、后退前进、侧栏）不重建面板 DOM，属性不能只在渲染时写一次。指针位置用 `elementFromPoint` 加 `closest('[data-drop]')` 命中。`ui/src/drag.ts` 的 `resolveDrop` 决定「是不是落点、移动还是复制」：同目录、自身子树、源面板的空白一律返回 null（不高亮、不报错）；废纸篓固定 `trash`，忽略 `⌥`。
 - **提交**：移动 / 复制 = 一个 `Copy` / `Move`（`destDir` 是落点目录），策略取设置里的「冲突处理」；废纸篓 = `Trash`。所以进度、取消、冲突弹窗、撤销都直接复用。
+- **选择**：拖动开始时给 `<html>` 加 `drag-lock`（`html.drag-lock * { user-select: none !important }`）并清掉已经起头的选区，松手或取消时摘掉。否则从行上按下再往外拖，WebKit 会沿路径把其它行的文字一起框进选区。行与瓦片本身也带 `user-select: none`（输入框除外）。
 - **视觉**：幽灵是 `body` 下一个固定定位的胶囊（`pointer-events: none`，不挡命中判定），文案 `移动 N 项` / `复制 N 项` / `移到废纸篓`；源条目 45% 透明；落点加 `.drop-hot`（面板是内描边 + 浅底，废纸篓转危险色）；列表指针距上下边缘 24px 内自动滚 10px。
 - **从 Finder 拖入**：`getCurrentWebview().onDragDropEvent` 的 `enter` / `over` / `drop` / `leave` 给物理坐标与绝对路径，除以 `devicePixelRatio` 得到 CSS 坐标后走同一套命中与高亮；`drop` 固定按复制提交。另在窗口上拦掉 `dragover` / `drop` 的默认行为，防止 WebKit 把拖进来的文件当导航。**不用 HTML5 拖放**：Tauri 开着原生拖放处理时 WKWebView 的 drag 事件不可靠，而页内与 OS 两条路各自有一条干净通道。
 
@@ -640,3 +641,4 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default`，事�
 - 2026-11-28：设置里的「冲突处理」真正接进复制/移动；关窗与 `⌘Q` 在有文件操作时被拦下；卷与快捷位置随 `/Volumes` 变化重取。
 - 2026-11-28：文件剪贴板（`⌘C`/`⌘X`/`⌘V`、剪切态）+ 撤销（`⌘Z`、废纸篓放回、栈深 20）；编辑菜单四项改为按焦点分派；同目录复制强制「保留两者」。
 - 2026-11-28：拖放落地——页内拖动（面板 / 目录行 / 侧栏标签 / 面包屑 / 位置区 / 废纸篓，`⌥` 复制）+ 从 Finder 拖入（系统事件、固定复制）；落点解析是纯函数 `ui/src/drag.ts`。
+- 2026-11-28：拖动时锁住整页文字选择；面板空白作为落点的目录在导航后跟着更新（原地导航不重建 DOM）。
