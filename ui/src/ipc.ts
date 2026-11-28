@@ -56,4 +56,6 @@ export const events = {
     listen<OpConflict>('op:conflict', (e) => cb(e.payload)),
   opDone: (cb: (payload: OpDone) => void): Promise<UnlistenFn> =>
     listen<OpDone>('op:done', (e) => cb(e.payload)),
+  /** 关窗 / ⌘Q 被进行中的文件操作拦下：只用来提示，不携带数据。 */
+  closeBlocked: (cb: () => void): Promise<UnlistenFn> => listen('app:close-blocked', () => cb()),
 };
