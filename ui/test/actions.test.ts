@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   ACTIONS,
   MORE_ACTIONS,
-  TOOLBAR_GROUPS,
   actionLabel,
   menuLabel,
   toolbarHTML,
@@ -148,29 +147,49 @@ function toolbarCtx(over: Partial<ToolbarCtx> = {}): ToolbarCtx {
   return { ...ctx(), targets: [], defaultTarget: null, ...over };
 }
 
+/** 工具栏上 data-wact 的顺序，就是眼睛看到的顺序。 */
+function wacts(html: string): string[] {
+  return [...html.matchAll(/data-wact="([A-Za-z]+)"/g)].map((match) => match[1]);
+}
+
+const DIR_ORDER = [
+  'newFolder', 'rename', 'trash', 'copyPath',
+  'copyTo', 'transfer',
+  'splitRow', 'splitCol',
+  'openTerminal', 'openEditor', 'openAgent',
+  'sort', 'hidden', 'inspector',
+  'toggleDark', 'appearanceMenu', 'more',
+];
+
 describe('窗口工具栏', () => {
-  it('焦点在非目录页上时只留窗口级动作，标题按页面种类给', () => {
-    const agent = toolbarHTML(toolbarCtx({ page: page('list', 'agent') }));
-    expect(agent).toContain('Agent');
-    expect(agent).not.toContain('新建文件夹');
-    const result = toolbarHTML(toolbarCtx({ page: page('list', 'result') }));
-    expect(result).toContain('结果');
+  it('非目录页只剩窗口级的外观与 ⋯：没有列表就没有列表类动作', () => {
+    for (const kind of ['settings', 'agent', 'result'] as const) {
+      const html = toolbarHTML(toolbarCtx({ page: page('list', kind) }));
+      expect(wacts(html)).toEqual(['toggleDark', 'appearanceMenu', 'more']);
+      // 隐藏文件与简介也撤掉：入口是 ⌘⇧. / ⌘I 与设置页「浏览」分组里的开关。
+      expect(html).not.toContain('data-wact="hidden"');
+      expect(html).not.toContain('data-wact="inspector"');
+      expect(html).not.toContain('新建文件夹');
+    }
+    expect(toolbarHTML(toolbarCtx({ page: page('list', 'agent') }))).toContain('Agent');
+    expect(toolbarHTML(toolbarCtx({ page: page('list', 'result') }))).toContain('结果');
+    expect(toolbarHTML(toolbarCtx({ page: page('list', 'settings') }))).toContain('设置页');
   });
 
-  const toolbar = TOOLBAR_GROUPS.flat();
-
-  it('五组：文件、搬运、分栏、打开、显示；⋯ 只放栏外动作', () => {
-    for (const id of toolbar) expect(Object.keys(ACTIONS)).toContain(id);
-    expect(toolbar).toEqual([
-      'newFolder', 'rename', 'trash', 'copyPath',
-      'copyTo', 'moveTo',
-      'splitRow', 'splitCol',
-      'openTerminal', 'openEditor', 'openAgent',
-      'sort', 'hidden',
-    ]);
+  it('目录页五组：文件、搬运、分栏、打开、显示；简介在显示组尾部，栏尾只剩外观与 ⋯', () => {
+    const html = toolbarHTML(toolbarCtx());
+    expect(wacts(html)).toEqual(DIR_ORDER);
+    for (const id of DIR_ORDER) {
+      if (id === 'transfer' || id === 'appearanceMenu' || id === 'more') continue;
+      expect(Object.keys(ACTIONS)).toContain(id);
+    }
+    // 简介不再是栏尾的窗口级按钮：它在隐藏文件之后、空隙之前。
+    const ids = wacts(html);
+    expect(ids.indexOf('inspector')).toBe(ids.indexOf('hidden') + 1);
+    expect(ids.indexOf('inspector')).toBeLessThan(ids.indexOf('toggleDark'));
     expect(MORE_ACTIONS).toEqual(['filter']);
     // 工具栏与 ⋯ 不重复：一个动作只有一个入口。
-    for (const id of MORE_ACTIONS) expect(toolbar).not.toContain(id);
+    for (const id of MORE_ACTIONS) expect(ids).not.toContain(id);
   });
 
   it('渲染出来的按钮都有图标；只在菜单里的动作不需要图标', () => {
@@ -234,22 +253,19 @@ describe('窗口工具栏', () => {
     expect(on).toContain('title="隐藏隐藏文件 ⌘⇧."');
   });
 
-  it('设置页只留隐藏文件、外观与 ⋯，不铺灰按钮', () => {
-    const html = toolbarHTML(toolbarCtx({ page: page('list', 'settings') }));
-    expect(html).toContain('设置页');
-    expect(html).toContain('data-wact="hidden"');
-    expect(html).toContain('data-wact="toggleDark"');
-    expect(html).toContain('data-wact="appearanceMenu"');
-    expect(html).toContain('data-wact="more"');
-    expect(html).not.toContain('data-wact="newFolder"');
-    expect(html).not.toContain('data-wact="splitRow"');
-    expect(html).not.toContain('data-wact="copyPath"');
-    expect(html).not.toContain('data-wact="openTerminal"');
+  it('目录页才出现简介开关，按下态跟抽屉走', () => {
+    const off = toolbarHTML(toolbarCtx());
+    expect(off).toMatch(/data-wact="inspector"[^>]*aria-pressed="false"/);
+    expect(off).toContain('title="显示简介 ⌘I"');
+    const on = toolbarHTML(toolbarCtx({ inspector: true }));
+    expect(on).toMatch(/data-wact="inspector"[^>]*aria-pressed="true"/);
+    expect(on).toContain('title="收起简介 ⌘I"');
   });
 
   it('工具栏自带分组竖线与 ⋯，禁用态落在按钮上', () => {
     const html = toolbarHTML(toolbarCtx());
-    expect(html.split('class="wsep"')).toHaveLength(TOOLBAR_GROUPS.length);
+    // 五组之间四条竖线（分隔符自身也算一段，所以是 5）。
+    expect(html.split('class="wsep"')).toHaveLength(5);
     expect(html).toContain('data-wact="more"');
     expect(html).toMatch(/data-wact="rename"[^>]*title="重命名 ↵"[^>]*disabled/);
   });
@@ -276,7 +292,7 @@ describe('文件剪贴板', () => {
   });
 
   it('剪贴板动作不进工具栏', () => {
-    const ids = TOOLBAR_GROUPS.flat();
+    const ids = DIR_ORDER;
     expect(ids).not.toContain('copyFiles');
     expect(ids).not.toContain('cutFiles');
     expect(ids).not.toContain('paste');

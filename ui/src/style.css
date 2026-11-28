@@ -185,7 +185,8 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 
 /* ========== 主区域 ========== */
 .main { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--bg); container-type: inline-size; }
-/* 窗口工具栏：文件 → 搬运 → 分栏 → 打开 → 显示五组，作用对象是焦点面板及其选中项；栏尾是外观、简介与 ⋯ */
+/* 窗口工具栏：文件 → 搬运 → 分栏 → 打开 → 显示五组，作用对象是焦点面板及其选中项；
+   显示组末尾是简介 ⓘ，栏尾只留窗口级的外观与 ⋯ */
 .wtoolbar { flex: none; height: 40px; display: flex; align-items: center; gap: 3px; padding: 0 12px; border-bottom: 0.5px solid var(--line); background: var(--bg); }
 .wtoolbar .wgap { flex: 1; }
 .wtoolbar .wsep { width: 1px; height: 18px; flex: none; margin: 0 7px; background: var(--line); }

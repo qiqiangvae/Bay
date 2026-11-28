@@ -4,7 +4,7 @@ import { kindLabel } from './icons';
 import { ipc, type MeasureEnd, type MeasureProgress } from './ipc';
 import { capacityFor } from './sidebar';
 import { kindSummary, sizeKey, totalSize, zeroSize, type SizeInfo } from './size';
-import { store, viewOf, ws } from './state';
+import { hooks, store, viewOf, ws } from './state';
 import type { Entry, Page } from './types';
 
 /**
@@ -41,6 +41,7 @@ export function toggleInspector(): void {
   open = true;
   signature = '';
   syncInspector();
+  hooks.inspectorChanged();
 }
 
 export function closeInspector(): void {
@@ -49,6 +50,7 @@ export function closeInspector(): void {
   signature = '';
   cancelMeasure();
   paint();
+  hooks.inspectorChanged();
 }
 
 /** 拖动时要让出落点：抽屉盖住的那块面板仍是面板。 */
