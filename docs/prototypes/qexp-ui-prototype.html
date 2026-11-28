@@ -269,7 +269,7 @@ kbd{min-width:34px;padding:1px 6px;border-radius:4px;background:var(--chip);bord
       <div><kbd>⌘⇧.</kbd><span>显示隐藏文件</span></div>
       <div><kbd>Esc</kbd><span>取消选择 / 关闭浮层</span></div>
     </div>
-    <p class="fine">区域：左侧栏自上而下是导航区（应用名、工作区、搜索）、固定区、临时区；右侧容器里装着全部面板，每个面板有自己的工具区，窗口底部是状态区。一块面板只装一个标签，侧栏列出所有标签：正在面板里的用着重色标出，已关闭的固定标签变暗留在固定区，点一下就重新打开一块面板接在焦点面板右侧。分栏像终端：⌘D 在右侧切一刀、⌘⇧D 在下方切一刀，都复制当前目录，最多 4 个面板。⌘W 关闭当前标签：它那块面板一起收掉，临时标签连数据一起删掉，固定标签退回固定区变暗；容器里没有面板了才顺势打开下一个还没显示的固定标签，一个都不剩就开一个 home。固定标签只能通过右键「取消固定」离开固定区（已关闭的会直接移除）。临时区头部的「+」等于新开一个面板并复制当前目录。原型里的内容全部是内存里的虚构数据。</p>
+    <p class="fine">区域：左侧栏自上而下是导航区（应用名、工作区、搜索）、固定区、临时区；右侧容器里装着全部面板，每个面板有自己的工具区，窗口底部是状态区。一块面板只装一个标签，侧栏列出所有标签：正在面板里的用着重色标出，已关闭的固定标签变暗留在固定区，点一下就重新打开一块面板接在焦点面板右侧。分栏像终端：⌘D 在右侧切一刀、⌘⇧D 在下方切一刀，都复制当前目录；面板数量不设上限，多块面板按数量均分宽度。⌘W 关闭当前标签：它那块面板一起收掉，临时标签连数据一起删掉，固定标签退回固定区变暗；容器里没有面板了才顺势打开下一个还没显示的固定标签，一个都不剩就开一个 home。固定标签只能通过右键「取消固定」离开固定区（已关闭的会直接移除）。临时区头部的「+」= 新开一个标签，它独占一块面板接过焦点（复制当前目录，和 ⌘D 等价）。原型里的内容全部是内存里的虚构数据。</p>
     <button class="pbtn" data-close>关闭</button>
   </div>
 </div>
@@ -471,12 +471,11 @@ const COLOR_NAME = { blue: '蓝', purple: '紫', orange: '橙', green: '绿', pi
 const PALETTE = ['blue', 'purple', 'orange', 'green', 'pink'];
 
 /* ===================== 工作区 / 目录页 / 布局树 ===================== */
-const DEFAULT_MAX_PANES = 4;
 const VOLUMES = [
   { name: 'Macintosh HD', path: '/' },
   { name: '备份盘', path: '/Volumes/备份盘' },
 ];
-const state = { theme: 'light', wsIndex: 0, showHidden: false, debug: false, rail: false, maxPanes: DEFAULT_MAX_PANES, workspaces: [] };
+const state = { theme: 'light', wsIndex: 0, showHidden: false, debug: false, rail: false, workspaces: [] };
 
 function mkPage(path, pinned = false) {
   return { id: uid(), path, pinned, hist: [path], idx: 0, sel: new Set(), query: '', mode: 'list', sort: { key: 'name', dir: 1 }, scroll: 0 };
@@ -586,8 +585,20 @@ function fmtDate(ms) {
 function tagDot(e) { return e.tag ? `<span class="dot" style="background:${TAGCOLOR[e.tag]}"></span>` : ''; }
 
 /* ===================== 渲染 ===================== */
+/* 面板数量不设上限，所以按叶子数均分：每块面板拿到的宽度始终一样，不会越切越窄 */
+function leafCount(node) {
+  if (!node) return 0;
+  if (node.type === 'pane') return 1;
+  return leafCount(node.a) + leafCount(node.b);
+}
+function balance(node) {
+  if (!node || node.type === 'pane') return node;
+  const a = balance(node.a), b = balance(node.b);
+  return { ...node, ratio: leafCount(a) / (leafCount(a) + leafCount(b)), a, b };
+}
 function ensureLayout() {
   if (!countPanes()) reopenFirst();
+  ws().layout = balance(ws().layout);
   const ids = displayedIds();
   if (!ids.includes(ws().focused)) ws().focused = ids[0];
   if (!ids.includes(ws().prevFocus)) ws().prevFocus = ws().focused;
@@ -648,7 +659,7 @@ function renderNav() {
       <span class="g">${I.disk}</span><span class="nm">${esc(v.name)}</span></div>`).join('');
   html += `<div class="sec" data-region="临时区"><span>临时</span><span class="count">${temp.length}</span>
       ${isSplit() ? `<span class="chip">${countPanes()} 面板</span>` : ''}
-      <button class="sec-add" data-newpane="1" title="新面板：在右侧分栏并复制当前目录（同 ⌘D）">+</button></div>`;
+      <button class="sec-add" data-newpane="1" title="新开一个标签：独占一块面板，复制当前目录（同 ⌘D）">+</button></div>`;
   html += temp.length ? pageItemsHTML(temp) : `<div class="hint">新开的面板会作为临时标签落在这里</div>`;
   $('#sbnav').innerHTML = html;
 }
@@ -807,12 +818,9 @@ function focusPage(id) {
   renderStatus();
   renderProto();
 }
-const atCap = () => countPanes() >= state.maxPanes;
-const toastFull = () => toast('面板已满（' + state.maxPanes + '），先关掉一个面板');
 function openTab(id) {
   if (!pageById(id)) return;
   if (isDisplayed(id)) return focusPage(id);
-  if (atCap()) return toastFull();
   ws().layout = splitNode(ws().layout, ws().focused, 'row', id);
   setFocus(id);
   render();
@@ -831,7 +839,6 @@ function reopenFirst(afterId) {
   w.prevFocus = page.id;
 }
 function splitFocused(dir) {
-  if (atCap()) return toastFull();
   const cur = focusedPage();
   const copy = mkPage(cur.path);
   copy.mode = cur.mode;
@@ -845,7 +852,6 @@ function splitFocused(dir) {
   toast((dir === 'row' ? '右侧' : '下方') + '分栏：复制了当前目录，新面板可以自己继续导航');
 }
 function splitToPath(path) {
-  if (atCap()) return toastFull();
   const cur = focusedPage();
   const np = mkPage(path);
   ws().pages.splice(ws().pages.indexOf(cur) + 1, 0, np);
@@ -1066,7 +1072,6 @@ function pinPath(path) {
   }
   const p = mkPage(path, true);
   ws().pages.push(p);
-  if (atCap()) { render(); return toast('已固定 ' + pretty(path) + '，面板已满，点侧栏打开'); }
   openTab(p.id);
   toast('已固定 ' + pretty(path));
 }
@@ -1228,8 +1233,8 @@ function paneMenu(id) {
   return [
     { label: '新建文件夹', hint: '⌘⇧N', act: () => newFolder(id) },
     { sep: true },
-    { label: '右侧分栏', hint: '⌘D', disabled: atCap(), act: () => splitFocused('row') },
-    { label: '下方分栏', hint: '⌘⇧D', disabled: atCap(), act: () => splitFocused('col') },
+    { label: '右侧分栏', hint: '⌘D', act: () => splitFocused('row') },
+    { label: '下方分栏', hint: '⌘⇧D', act: () => splitFocused('col') },
     { sep: true },
     { label: '固定当前标签', act: () => pinCurrent() },
     { label: (state.showHidden ? '隐藏' : '显示') + '隐藏文件', hint: '⌘⇧.', act: () => { state.showHidden = !state.showHidden; render(); } },
@@ -1261,11 +1266,6 @@ function settingsMenu() {
     { label: '单栏', act: toSingle },
     { label: '右侧分栏', act: () => splitFocused('row') },
     { label: '下方分栏', act: () => splitFocused('col') },
-    { sep: true },
-    ...[2, 4, 6, 8].map(n => ({
-      label: (state.maxPanes === n ? '✓ ' : '　') + '面板上限 · ' + n,
-      act: () => { state.maxPanes = n; render(); toast('面板上限设为 ' + n); },
-    })),
     { sep: true },
     { label: (state.showHidden ? '隐藏' : '显示') + '隐藏文件', hint: '⌘⇧.', act: () => { state.showHidden = !state.showHidden; render(); } },
     { label: '快捷键与说明', act: () => $('#help').classList.add('on') },
