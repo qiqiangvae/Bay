@@ -1,5 +1,5 @@
 import * as L from './layout';
-import type { GroupLayout, LayoutNode, Page, PageDefaults, PageOrigin, SpaceColor, Workspace } from './types';
+import type { GroupLayout, LayoutNode, Page, PageDefaults, PageKind, PageOrigin, SpaceColor, Workspace } from './types';
 
 let seq = 0;
 
@@ -559,21 +559,27 @@ export function duplicateWorkspace(ws: Workspace): Workspace {
   };
 }
 
+/** 当前面板区里已经显示着的某一类页面。 */
+function shownInActiveGroup(ws: Workspace, kind: PageKind): Page | null {
+  for (const id of displayedIds(ws)) {
+    const page = pageById(ws, id);
+    if (page?.kind === kind) return page;
+  }
+  return null;
+}
+
 /**
- * 钉出结果面板：在当前面板区右侧分一块（或按设置单独起一个面板区），焦点跟过去。
- * 结果面板一次一个：再钉一次就复用同一块，不会越开越多。
+ * 钉出结果面板：当前面板区里已经有一块就复用它，没有就在右侧分一块（或按设置单独起一个面板区），
+ * 焦点跟过去。别处的结果面板不动——每个面板区各管自己那块。
  */
 export function openResultPage(ws: Workspace, place: 'group' | 'ownGroup' = 'group'): Page {
-  let page = ws.pages.find((p) => p.kind === 'result');
-  if (!page) {
-    page = makeResultPage();
-    ws.pages.push(page);
+  const reusable = place === 'group' ? shownInActiveGroup(ws, 'result') : null;
+  if (reusable) {
+    setFocus(ws, reusable.id);
+    return reusable;
   }
-  const shown = groupIndexOf(ws, page.id);
-  if (shown >= 0) {
-    activateGroup(ws, shown, page.id);
-    return page;
-  }
+  const page = makeResultPage();
+  ws.pages.push(page);
   if (place === 'ownGroup') {
     ws.groups.splice(ws.activeGroup + 1, 0, { color: nextGroupColor(ws), node: { type: 'pane', page: page.id } });
     activateGroup(ws, ws.activeGroup + 1, page.id);
@@ -592,21 +598,18 @@ export function openResultPage(ws: Workspace, place: 'group' | 'ownGroup' = 'gro
 }
 
 /**
- * 打开 Agent 面板：已有就把它露出来（在别的面板区就切过去），没有就在当前面板区右侧
- * 新分一块——发起翻译的是目录面板，焦点留在那里，别把用户从正在挑的文件上拽走。
+ * 打开 Agent 面板：只在当前面板区里找已有的那块，没有就在右侧新分一块。别处的 Agent 面板不动——
+ * 每个面板区可以有自己的一块。
+ * `focus` 为真时把焦点交给 Agent 面板（工具栏点进来的）；发起翻译时给假，焦点留在正在挑的文件上。
  */
-export function openAgent(ws: Workspace): { page: Page; created: boolean } {
-  let page = ws.pages.find((p) => p.kind === 'agent');
-  const created = !page;
-  if (!page) {
-    page = makeAgentPage();
-    ws.pages.push(page);
+export function openAgent(ws: Workspace, options: { focus?: boolean } = {}): { page: Page; created: boolean } {
+  const shown = shownInActiveGroup(ws, 'agent');
+  if (shown) {
+    if (options.focus) setFocus(ws, shown.id);
+    return { page: shown, created: false };
   }
-  const index = groupIndexOf(ws, page.id);
-  if (index >= 0) {
-    activateGroup(ws, index, page.id);
-    return { page, created };
-  }
+  const page = makeAgentPage();
+  ws.pages.push(page);
   const current = focusedPage(ws);
   const group = ws.groups[ws.activeGroup];
   if (current && current.kind === 'dir') {
@@ -616,7 +619,8 @@ export function openAgent(ws: Workspace): { page: Page; created: boolean } {
     group.node = { type: 'split', dir: 'row', ratio: 0.5, a: group.node, b: { type: 'pane', page: page.id } };
     ws.prevFocus = ws.focused;
   }
-  return { page, created };
+  if (options.focus) setFocus(ws, page.id);
+  return { page, created: true };
 }
 
 /**

@@ -701,21 +701,35 @@ describe('Agent 面板的打开方式', () => {
     expect(paneIds(ws.groups[0].node)).toHaveLength(2);
   });
 
-  it('Agent 面板在别的面板区时切过去', () => {
+  it('别的面板区有 Agent 时不切过去，在当前面板区另开一块', () => {
     const ws = homeOnly();
     const { page } = openAgent(ws);
     // 把 Agent 页挪到另一个面板区
-    const moved = ws.groups[0].node;
     ws.groups[0].node = { type: 'pane', page: ws.pages[0].id };
     ws.groups.push({ color: 'purple', node: { type: 'pane', page: page.id } });
     ws.activeGroup = 0;
     ws.focused = ws.pages[0].id;
-    expect(moved).toBeTruthy();
 
     const reopened = openAgent(ws);
-    expect(reopened.created).toBe(false);
-    expect(ws.activeGroup).toBe(1);
-    expect(ws.focused).toBe(page.id);
+    expect(reopened.created).toBe(true);
+    expect(reopened.page.id).not.toBe(page.id);
+    expect(ws.activeGroup).toBe(0);
+    expect(paneIds(ws.groups[0].node)).toEqual([ws.pages[0].id, reopened.page.id]);
+    // 原来那块的 Agent 面板没被动过
+    expect(paneIds(ws.groups[1].node)).toEqual([page.id]);
+  });
+
+  it('工具栏点进来时焦点交给 Agent 面板；发起翻译时留在文件上', () => {
+    const ws = homeOnly();
+    const created = openAgent(ws, { focus: true });
+    expect(ws.focused).toBe(created.page.id);
+
+    const ws2 = homeOnly();
+    const first = openAgent(ws2);
+    ws2.focused = ws2.pages[0].id;
+    const again = openAgent(ws2, { focus: true });
+    expect(again.page.id).toBe(first.page.id);
+    expect(ws2.focused).toBe(first.page.id);
   });
 });
 
@@ -731,6 +745,19 @@ describe('结果面板的打开方式', () => {
     const again = openResultPage(ws);
     expect(again.id).toBe(page.id);
     expect(ws.pages.filter((item) => item.kind === 'result')).toHaveLength(1);
+  });
+
+  it('别的面板区的结果面板不搬：当前面板区各有一块', () => {
+    const ws = homeOnly();
+    const first = openResultPage(ws);
+    ws.groups.push({ color: 'purple', node: { type: 'pane', page: ws.pages[0].id } });
+    ws.activeGroup = 1;
+    ws.focused = ws.pages[0].id;
+
+    const second = openResultPage(ws);
+    expect(second.id).not.toBe(first.id);
+    expect(ws.activeGroup).toBe(1);
+    expect(paneIds(ws.groups[1].node)).toEqual([ws.pages[0].id, second.id]);
   });
 
   it('按设置可以单独起一个面板区', () => {
