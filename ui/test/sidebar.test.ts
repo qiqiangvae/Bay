@@ -1,9 +1,10 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
-// sidebar.ts 只往三个容器写 innerHTML，垫最小 DOM 即可断言渲染结果。
+// sidebar.ts 只往四个容器写 innerHTML，垫最小 DOM 即可断言渲染结果。
 const nodes: Record<string, { innerHTML: string }> = {
   wsbar: { innerHTML: '' },
   sbnav: { innerHTML: '' },
+  sbrail: { innerHTML: '' },
   wsswitch: { innerHTML: '' },
 };
 vi.stubGlobal('window', {
@@ -21,6 +22,7 @@ let sidebar: typeof import('../src/sidebar');
 let state: typeof import('../src/state');
 let makeWorkspace: typeof import('../src/workspace').makeWorkspace;
 let openTab: typeof import('../src/workspace').openTab;
+let splitFocused: typeof import('../src/workspace').splitFocused;
 let reconcilePlaceTabs: typeof import('../src/workspace').reconcilePlaceTabs;
 let newGroup: typeof import('../src/workspace').newGroup;
 
@@ -29,7 +31,7 @@ const nav = () => nodes.sbnav.innerHTML;
 beforeAll(async () => {
   sidebar = await import('../src/sidebar');
   state = await import('../src/state');
-  ({ makeWorkspace, newGroup, openTab, reconcilePlaceTabs } = await import('../src/workspace'));
+  ({ makeWorkspace, newGroup, openTab, reconcilePlaceTabs, splitFocused } = await import('../src/workspace'));
   state.store.home = '/Users/test';
   state.store.workspaces = [makeWorkspace('测试', 'blue', ['/Users/test'])];
   state.store.wsIndex = 0;
@@ -42,22 +44,23 @@ beforeAll(async () => {
   state.store.volumes = [{ name: 'Macintosh HD', path: '/', available: 100, total: 200 }];
 });
 
+const TABS = [
+  { path: '/Users/test/Library/Mobile Documents/com~apple~CloudDocs', origin: 'place' as const },
+  { path: '/Users/test', origin: 'place' as const },
+  { path: '/Network', origin: 'place' as const },
+  { path: '/', origin: 'volume' as const },
+  { path: '/Users/test/.Trash', origin: 'place' as const },
+];
+
+/** 五个默认固定标签（主目录开着，其余关着）当底子。 */
+function placeFixture(): void {
+  const workspace = makeWorkspace('测试', 'blue', ['/Users/test']);
+  reconcilePlaceTabs(workspace, TABS, undefined, '/Users/test');
+  state.store.workspaces = [workspace];
+  state.store.wsIndex = 0;
+}
+
 describe('sidebar 固定区', () => {
-  const TABS = [
-    { path: '/Users/test/Library/Mobile Documents/com~apple~CloudDocs', origin: 'place' as const },
-    { path: '/Users/test', origin: 'place' as const },
-    { path: '/Network', origin: 'place' as const },
-    { path: '/', origin: 'volume' as const },
-    { path: '/Users/test/.Trash', origin: 'place' as const },
-  ];
-
-  function placeFixture(): void {
-    const workspace = makeWorkspace('测试', 'blue', ['/Users/test']);
-    reconcilePlaceTabs(workspace, TABS, undefined, '/Users/test');
-    state.store.workspaces = [workspace];
-    state.store.wsIndex = 0;
-  }
-
   it('默认固定标签按固定区顺序排，都是标签行', () => {
     placeFixture();
     sidebar.renderSidebar();
@@ -142,5 +145,58 @@ describe('侧栏固定标签文案', () => {
     expect(projectRow).not.toContain('data-gc');
     expect(projectRow).not.toContain('data-closepage');
     expect(projectRow).toContain('Projects');
+  });
+});
+
+describe('收起态图标轨', () => {
+  const rail = () => nodes.sbrail.innerHTML;
+  const tiles = (html: string) => html.match(/class="page-item rtile/g)?.length ?? 0;
+
+  it('固定区每枚标签一张方块：选中的整块吃组色、关着的不上色，轨尾是新建入口', () => {
+    const workspace = makeWorkspace('测试', 'blue', ['/Users/test', '/Users/test/Projects']);
+    workspace.pages[1].pinName = '工作';
+    state.store.workspaces = [workspace];
+    state.store.wsIndex = 0;
+    sidebar.renderSidebar();
+
+    const html = rail();
+    // 两枚固定标签 + 新建入口
+    expect(tiles(html)).toBe(3);
+    expect(html).toContain('class="page-item rtile focused" data-gc="blue" data-page=');
+    // 关着的固定标签在轨上就是一枚灰块，不冒充「在面板区里」
+    const work = html.match(/<button[^>]*aria-label="工作[^"]*"[^>]*>/)?.[0] ?? '';
+    expect(work).toContain('aria-label="工作 — ~/Projects · 点击打开"');
+    expect(work).not.toContain('data-gc');
+    expect(html).toContain('data-tip="新建面板区"');
+    expect(html.lastIndexOf('data-newgroup')).toBeGreaterThan(html.lastIndexOf('class="page-item rtile'));
+  });
+
+  it('临时区成块：一个面板区里的两枚标签套一块组色底，块里图标自己不带底色', () => {
+    placeFixture();
+    const workspace = state.store.workspaces[0];
+    splitFocused(workspace, 'row');
+    splitFocused(workspace, 'row');
+    sidebar.renderSidebar();
+
+    const html = rail();
+    expect(html).toContain('<div class="rgroup" data-gc="blue">');
+    const group = html.slice(html.indexOf('class="rgroup"'));
+    expect(tiles(group.slice(0, group.indexOf('</div>')))).toBe(2);
+    // 悬浮气泡的第二行：关闭的固定标签说一句怎么点开
+    expect(html).toContain('data-sub="/Network · 点击打开"');
+  });
+
+  it('漂走的固定标签带一粒点，气泡里写清固定路径与现在的路径', () => {
+    const workspace = makeWorkspace('测试', 'blue', ['/Users/test', '/Users/test/Projects']);
+    state.store.workspaces = [workspace];
+    state.store.wsIndex = 0;
+    const projects = workspace.pages[1];
+    openTab(workspace, projects.id);
+    projects.path = '/Users/test/Projects/site/2026-q4';
+    sidebar.renderSidebar();
+
+    const html = rail();
+    expect(html).toMatch(/class="page-item rtile[^"]*drift"/);
+    expect(html).toContain('data-sub="固定 ~/Projects → 现在 ~/Projects/site/2026-q4"');
   });
 });

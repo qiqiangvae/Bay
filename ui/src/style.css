@@ -138,11 +138,11 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .page-item { display: flex; align-items: center; gap: 7px; height: 27px; padding: 0 8px; border-radius: 6px; font-size: 12.5px; color: var(--text); min-width: 0; position: relative; }
 .page-item:hover { background: var(--hover); }
 /* 面板区颜色只落成行底色；选中再把底色升一档、左缘加一条组色边，不整行反白 */
-.page-item[data-gc="blue"] { --tint: var(--tint-blue); --sel: var(--sel-blue); --bar: var(--bar-blue); }
-.page-item[data-gc="purple"] { --tint: var(--tint-purple); --sel: var(--sel-purple); --bar: var(--bar-purple); }
-.page-item[data-gc="orange"] { --tint: var(--tint-orange); --sel: var(--sel-orange); --bar: var(--bar-orange); }
-.page-item[data-gc="green"] { --tint: var(--tint-green); --sel: var(--sel-green); --bar: var(--bar-green); }
-.page-item[data-gc="pink"] { --tint: var(--tint-pink); --sel: var(--sel-pink); --bar: var(--bar-pink); }
+.page-item[data-gc="blue"], .rgroup[data-gc="blue"] { --tint: var(--tint-blue); --sel: var(--sel-blue); --bar: var(--bar-blue); }
+.page-item[data-gc="purple"], .rgroup[data-gc="purple"] { --tint: var(--tint-purple); --sel: var(--sel-purple); --bar: var(--bar-purple); }
+.page-item[data-gc="orange"], .rgroup[data-gc="orange"] { --tint: var(--tint-orange); --sel: var(--sel-orange); --bar: var(--bar-orange); }
+.page-item[data-gc="green"], .rgroup[data-gc="green"] { --tint: var(--tint-green); --sel: var(--sel-green); --bar: var(--bar-green); }
+.page-item[data-gc="pink"], .rgroup[data-gc="pink"] { --tint: var(--tint-pink); --sel: var(--sel-pink); --bar: var(--bar-pink); }
 .page-item[data-gc] { background-color: var(--tint); }
 .page-item[data-gc]:hover { background-image: linear-gradient(var(--hover), var(--hover)); }
 /* 选中的标签：底色升一档，左缘一条满高、随标签圆角弯的组色边（inset shadow 不占位、不挤文字） */
@@ -171,8 +171,8 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .space-gear .g { width: 14px; height: 14px; }
 .space-gear.on { background: var(--accent-soft); color: var(--accent); }
 
-/* 收起成窄轨 */
-.win.rail .sidebar { width: 92px; }
+/* 收起成窄轨：80px 收得下三枚交通灯（右缘到 72px），中间是图标轨，不是空条 */
+.win.rail .sidebar { width: 80px; }
 .win.rail .sb-toggle { display: none; }
 .win.rail .rail-expand { display: grid; place-items: center; width: 22px; height: 22px; margin: 8px auto 0; border: 0; border-radius: 5px; background: transparent; color: var(--dim); font-size: 13px; }
 .win.rail .rail-expand:hover { background: var(--hover); color: var(--text); }
@@ -182,6 +182,49 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .win.rail .app-name, .win.rail #wsbar, .win.rail .ws-name, .win.rail .ws-chev, .win.rail .goto, .win.rail .sb-scroll { display: none; }
 .win.rail .ws-switch { flex-direction: column; gap: 9px; padding: 10px 0; border-top: 0.5px solid var(--line); }
 .win.rail .ws-switch .spacer { display: none; }
+
+/* 图标轨：固定区一枚一块 → 一条分割线 → 临时区（一个面板区一块，块里多枚时套一圈组色底）→ 轨尾一枚 ＋。
+   块本身还是 .page-item，所以点击、右键标签菜单、组色底、选中态都走原来那套，只把行换成方块。 */
+.sb-railwrap { display: none; flex: 1; min-height: 0; position: relative; }
+.win.rail .sb-railwrap { display: block; }
+.sb-rail { position: absolute; inset: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 8px 0; }
+.win.rail .rtile { width: 36px; height: 36px; flex: none; display: grid; place-items: center; gap: 0; padding: 0; border: 0; border-radius: 10px; background: transparent; color: var(--text); font: inherit; justify-content: center; }
+.win.rail .rtile .g { width: 18px; height: 18px; }
+/* 在面板区里的标签带组色底（和展开态同一套语义，只是压在一枚方块上） */
+.win.rail .rtile[data-gc] { background-color: var(--tint); }
+/* 收起态只有图标一个线索：选中的整块吃满组色、图标反白（展开态那点淡底在这个尺度上看不出来） */
+.win.rail .rtile.focused, .win.rail .rtile.focused[data-gc] { background-image: none; background-color: var(--bar, var(--accent)); box-shadow: none; }
+.win.rail .rtile.focused .g { color: #fff; }
+.win.rail .rtile.focused:hover, .win.rail .rtile.focused[data-gc]:hover { background-image: linear-gradient(rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.16)); }
+/* 漂移：固定的标签跑到别的目录去了，右下角留一粒组色点，详情在悬浮气泡里 */
+.win.rail .rtile.drift::after { content: ''; position: absolute; right: 6px; bottom: 6px; width: 5px; height: 5px; border-radius: 50%; background: var(--bar, var(--accent)); box-shadow: 0 0 0 1.5px var(--bg); }
+.win.rail .rtile.plus { opacity: 0.75; }
+.win.rail .rtile.plus .g { color: var(--accent); }
+.win.rail .rtile.plus:hover { opacity: 1; }
+.rgroup { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 48px; flex: none; padding: 5px 0; border-radius: 14px; background: var(--tint); }
+.rgroup .page-item.rtile[data-gc] { background-color: transparent; }
+.rgroup .page-item.rtile[data-gc]:hover { background-image: linear-gradient(var(--hover), var(--hover)); }
+.rgroup .rtile.focused, .rgroup .rtile.focused[data-gc] { background-color: var(--bar, var(--accent)); }
+.rsep { width: 26px; height: 0; flex: none; border-top: 0.5px solid var(--line); margin: 3px 0; }
+
+/* 悬停预览（peek）：指针在图标区停 320ms，侧栏以浮层展成保存的宽度盖住内容，移开收回。
+   320ms 慢于气泡的 180ms：先认名字，再决定要不要展开。浮层里不给收起/展开按钮——
+   它只是「临时看一眼」，常驻展开仍然是 » / ⌘\。 */
+.win.rail.peek .sidebar { position: absolute; left: 0; top: 0; bottom: 0; z-index: 8; width: var(--sb-w); box-shadow: 18px 0 40px rgba(0, 0, 0, 0.22), 0.5px 0 0 var(--line); }
+.win.rail.peek .sb-railwrap, .win.rail.peek .sb-toggle, .win.rail.peek .rail-expand { display: none; }
+.win.rail.peek .app-name, .win.rail.peek #wsbar, .win.rail.peek .ws-name, .win.rail.peek .ws-chev, .win.rail.peek .sb-scroll { display: block; }
+.win.rail.peek .goto { display: flex; }
+.win.rail.peek .sb-top { padding: 0 10px 6px; }
+.win.rail.peek .lights { padding-left: 74px; }
+.win.rail.peek .ws-switch { flex-direction: row; gap: 7px; padding: 9px 12px; }
+.win.rail.peek .ws-switch .spacer { display: block; }
+
+/* 窄轨图标的悬浮气泡：名字与路径只在这里出现，180ms 后贴图标右侧出，撞到窗口右缘就往左翻 */
+.rtip { position: fixed; z-index: 95; max-width: 280px; padding: 5px 9px; border-radius: 6px; background: rgba(32, 32, 34, 0.93); color: #fff; font-size: 11.5px; line-height: 1.4; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3); pointer-events: none; opacity: 0; transform: translateY(-50%) scale(0.985); transition: opacity 0.09s ease, transform 0.09s ease; }
+.rtip.on { opacity: 1; transform: translateY(-50%) scale(1); }
+.rtip .rt { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rtip .rs { display: block; margin-top: 1px; color: rgba(255, 255, 255, 0.6); font-size: 10.5px; }
+.rtip .rs[hidden] { display: none; }
 
 /* ========== 主区域 ========== */
 .main { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--bg); container-type: inline-size; }
