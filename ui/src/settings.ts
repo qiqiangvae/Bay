@@ -8,16 +8,19 @@ import {
   CAT_FLAVORS,
   CONFLICT_POLICIES,
   FILE_ICON_THEMES,
+  GLASS_TIERS,
   LIST_DENSITIES,
   LIST_TEXT_SIZES,
   PIN_PATH_STYLES,
   PLACE_FLAGS,
+  SKINS,
   THEME_MODES,
   VIEW_MODES,
   SORT_KEYS,
   applyAppIcon,
   applyFileIcons,
   applySizes,
+  applySkin,
   applyTheme,
   freezeSaves,
   listFontSize,
@@ -34,9 +37,11 @@ import type {
   CatFlavor,
   ConflictPolicy,
   FileIconTheme,
+  GlassTier,
   ListDensity,
   ListTextSize,
   PinPathStyle,
+  Skin,
   SortKey,
   ThemeMode,
   ViewMode,
@@ -47,6 +52,8 @@ import iconLeaf from './assets/appicons/leaf.svg?url';
 import iconCove from './assets/appicons/cove.svg?url';
 
 const THEME_LABEL: Record<ThemeMode, string> = { system: '跟随系统', light: '亮色', dark: '暗色' };
+const SKIN_LABEL: Record<Skin, string> = { native: '原生', glass: '液态玻璃', islands: 'Islands' };
+const GLASS_LABEL: Record<GlassTier, string> = { regular: 'Regular', clear: 'Clear' };
 const VIEW_LABEL: Record<ViewMode, string> = { list: '列表', icons: '图标' };
 const SORT_LABEL: Record<SortKey, string> = { name: '名称', mtime: '修改日期', size: '大小', kind: '种类' };
 const CONFLICT_LABEL: Record<ConflictPolicy, string> = { ask: '每次询问', replace: '直接替换', skip: '直接跳过' };
@@ -148,7 +155,11 @@ export function settingsPaneHTML(pageId: string): string {
       <div class="setbody"><div class="setinner">
         ${group(
           '外观',
-          row('主题', '跟随系统时随 macOS 切换。', seg('theme', store.theme, THEME_MODES.map((m) => [m, THEME_LABEL[m]]))) +
+          row('主题', '结构与材质一起换，不影响明暗。', seg('skin', store.skin, SKINS.map((sk) => [sk, SKIN_LABEL[sk]]))) +
+            (store.skin === 'glass'
+              ? row('玻璃档位', 'Regular 内容更实；Clear 更透，壁纸颜色会透进列表。', seg('glass', store.glass, GLASS_TIERS.map((t) => [t, GLASS_LABEL[t]])))
+              : '') +
+            row('明暗', '跟随系统时随 macOS 切换。', seg('theme', store.theme, THEME_MODES.map((m) => [m, THEME_LABEL[m]]))) +
             row('应用图标', '只改 Dock 里的图标。', iconPicker()) +
             row('文件图标', '内置手绘、Material、Catppuccin 三选一。', seg('fileIcons', store.fileIcons, FILE_ICON_THEMES.map((theme) => [theme, FILE_ICON_LABEL[theme]]))) +
             (store.fileIcons === 'catppuccin'
@@ -266,6 +277,10 @@ function settingValue(key: string): string | number | boolean {
   switch (key) {
     case 'theme':
       return store.theme;
+    case 'skin':
+      return store.skin;
+    case 'glass':
+      return store.glass;
     case 'icon':
       return store.icon;
     case 'fileIcons':
@@ -302,6 +317,16 @@ export function applySetting(key: string, value: string): boolean {
     case 'theme':
       store.theme = value as ThemeMode;
       applyTheme();
+      break;
+    // 主题换了，玻璃档位那一行要跟着出现 / 消失，所以整页重绘。
+    case 'skin':
+      store.skin = value as Skin;
+      applySkin();
+      rebuild = true;
+      break;
+    case 'glass':
+      store.glass = value as GlassTier;
+      applySkin();
       break;
     case 'icon':
       store.icon = value as AppIconStyle;

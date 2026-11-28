@@ -503,3 +503,159 @@ html.drag-lock, html.drag-lock * { -webkit-user-select: none !important; user-se
 .drawer .acts:empty { display: none; }
 .drawer .acts button { height: 26px; border: 0.5px solid var(--line); background: var(--bg); color: var(--text); font: inherit; font-size: 11.5px; border-radius: 7px; cursor: default; display: flex; align-items: center; justify-content: center; gap: 6px; }
 .drawer .acts button:hover { background: var(--hover); }
+
+/* ========== 主题：结构 × 明暗 ========== */
+/* 明暗只换上面的颜色令牌；主题换结构、表面与材质，写在最后一段按 data-skin 覆盖。
+   加主题 = 一个枚举值 + 一个这样的块，不动任何逻辑。 */
+
+/* ---------- 液态玻璃 ---------- */
+/* 玻璃是两层的：窗口材质由 setWindowEffect 换成原生液态玻璃（面板透出的就是它），
+   面板再叠一层 CSS 玻璃。文字压在第 68% 那层上，所以面板不能再往下的地方叠模糊。 */
+:root[data-skin="glass"] {
+  --bg: transparent;
+  --bg-head: transparent;
+  --glass-pane: rgba(255, 255, 255, 0.68);
+  --glass-chrome: rgba(255, 255, 255, 0.52);
+  --glass-well: rgba(255, 255, 255, 0.55);
+  --glass-spec: rgba(255, 255, 255, 0.9);
+  --glass-rim: rgba(255, 255, 255, 0.34);
+  --glass-shadow: 0 20px 44px -20px rgba(0, 0, 0, 0.5);
+  --glass-blur: blur(20px) saturate(150%);
+  --glass-blur-lg: blur(42px) saturate(180%);
+  --head-line: rgba(0, 0, 0, 0.14);
+  --pane-line: rgba(0, 0, 0, 0.16);
+}
+:root[data-skin="glass"][data-theme="dark"] {
+  --glass-pane: rgba(30, 30, 35, 0.7);
+  --glass-chrome: rgba(38, 38, 44, 0.58);
+  --glass-well: rgba(255, 255, 255, 0.06);
+  --glass-spec: rgba(255, 255, 255, 0.28);
+  --glass-rim: rgba(255, 255, 255, 0.14);
+  --glass-shadow: 0 20px 44px -18px rgba(0, 0, 0, 0.66);
+  --head-line: rgba(255, 255, 255, 0.16);
+  --pane-line: rgba(255, 255, 255, 0.18);
+}
+/* Clear：更透，壁纸颜色会透进文件列表；可读性余量只剩这一档 */
+:root[data-skin="glass"][data-glass="clear"] {
+  --glass-pane: rgba(255, 255, 255, 0.6);
+  --glass-blur: blur(16px) saturate(170%);
+}
+:root[data-skin="glass"][data-glass="clear"][data-theme="dark"] {
+  --glass-pane: rgba(30, 30, 35, 0.62);
+}
+:root[data-skin="glass"] .win { border-radius: 16px; background: transparent; }
+:root[data-skin="glass"] .sidebar {
+  background: var(--glass-chrome);
+  backdrop-filter: var(--glass-blur-lg);
+  -webkit-backdrop-filter: var(--glass-blur-lg);
+  box-shadow: inset -1px 0 0 var(--glass-spec), inset 0 1px 0 var(--glass-spec);
+}
+:root[data-skin="glass"] .main { background: transparent; }
+:root[data-skin="glass"] .wtoolbar {
+  height: 44px;
+  background: var(--glass-chrome);
+  backdrop-filter: var(--glass-blur-lg);
+  -webkit-backdrop-filter: var(--glass-blur-lg);
+  box-shadow: inset 0 1px 0 var(--glass-spec);
+}
+:root[data-skin="glass"] .panes { gap: 8px; padding: 8px; background: transparent; }
+:root[data-skin="glass"] .pane {
+  background: var(--glass-pane);
+  border: 0.5px solid var(--pane-line);
+  border-radius: 12px;
+  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-spec);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+}
+:root[data-skin="glass"] .pane.focused { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-soft), var(--glass-shadow), inset 0 1px 0 var(--glass-spec); }
+:root[data-skin="glass"] .panes[data-count="1"] .pane.focused { border-color: var(--pane-line); box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-spec); }
+:root[data-skin="glass"] .pane:not(.focused) .list { opacity: 0.92; }
+:root[data-skin="glass"] .pathbar,
+:root[data-skin="glass"] .sethead,
+:root[data-skin="glass"] .sbar { background: transparent; }
+/* 吸顶的那几条要挡住滚过去的内容：用同一层玻璃 + 自己的模糊，滚过去的行被糊成底色 */
+:root[data-skin="glass"] .head,
+:root[data-skin="glass"] .setgroup h3,
+:root[data-skin="glass"] .setgroup h3::after {
+  background: var(--glass-pane);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+}
+/* 表头与列表之间那条线：0.5px 的边框叠在 backdrop-filter 上会被合成糊掉，改用 1px */
+:root[data-skin="glass"] .head { border-bottom: 1px solid var(--head-line); }
+:root[data-skin="glass"] .status {
+  background: var(--glass-chrome);
+  backdrop-filter: var(--glass-blur-lg);
+  -webkit-backdrop-filter: var(--glass-blur-lg);
+}
+:root[data-skin="glass"] .rows.tiles { background: transparent; }
+:root[data-skin="glass"] .setrows { background: var(--glass-well); border: 0.5px solid var(--pane-line); }
+:root[data-skin="glass"] .menu,
+:root[data-skin="glass"] .card,
+:root[data-skin="glass"] .drawer {
+  background: var(--glass-chrome);
+  border: 0;
+  border-radius: 12px;
+  backdrop-filter: var(--glass-blur-lg);
+  -webkit-backdrop-filter: var(--glass-blur-lg);
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.42), inset 0 0 0 0.5px var(--glass-spec);
+}
+
+/* ---------- Islands ---------- */
+/* 每块区域是独立卡片，缝隙里铺窗口底色（不透桌面）；卡片本身不透明。 */
+:root[data-skin="islands"] {
+  --plane: #e8e8ec;
+  --island-card: #ffffff;
+  --island-shadow: 0 1px 1px rgba(0, 0, 0, 0.06), 0 8px 22px -10px rgba(0, 0, 0, 0.22);
+  --bg-head: var(--island-card); /* 表头吸顶要挡内容，用卡片自身的颜色 */
+  --head-line: rgba(0, 0, 0, 0.10);
+  --pane-line: rgba(0, 0, 0, 0.12);
+}
+:root[data-skin="islands"][data-theme="dark"] {
+  --plane: #141417;
+  --island-card: #242429;
+  --island-shadow: 0 1px 1px rgba(0, 0, 0, 0.4), 0 10px 26px -12px rgba(0, 0, 0, 0.6);
+  --head-line: rgba(255, 255, 255, 0.12);
+  --pane-line: rgba(255, 255, 255, 0.14);
+}
+:root[data-skin="islands"] .win { gap: 8px; padding: 8px; border-radius: 14px; background: var(--plane); }
+:root[data-skin="islands"] .sidebar {
+  background: var(--island-card);
+  border-right: 0;
+  border-radius: 12px;
+  box-shadow: var(--island-shadow);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
+:root[data-skin="islands"] .main { background: transparent; gap: 8px; }
+:root[data-skin="islands"] .wtoolbar {
+  height: 44px;
+  background: var(--island-card);
+  border-bottom: 0;
+  border-radius: 12px;
+  box-shadow: var(--island-shadow);
+}
+:root[data-skin="islands"] .panes { gap: 8px; padding: 0; background: transparent; }
+:root[data-skin="islands"] .pane {
+  background: var(--island-card);
+  border: 0.5px solid var(--pane-line);
+  border-radius: 12px;
+  box-shadow: var(--island-shadow);
+}
+:root[data-skin="islands"] .pane.focused { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent-soft), var(--island-shadow); }
+:root[data-skin="islands"] .status { background: transparent; border-top: 0; padding: 0 6px; }
+:root[data-skin="islands"] .head { background: rgba(0, 0, 0, 0.03); border-bottom: 1px solid var(--head-line); }
+:root[data-skin="islands"][data-theme="dark"] .head { background: rgba(255, 255, 255, 0.04); }
+:root[data-skin="islands"] .rows.tiles { background: transparent; }
+:root[data-skin="islands"] .setgroup h3,
+:root[data-skin="islands"] .setgroup h3::after { background: var(--island-card); }
+:root[data-skin="islands"] .setrows { background: var(--plane); border: 0.5px solid var(--pane-line); }
+/* 只有一个面板时不画焦点框：那圈强调色只会像输入框获得了焦点 */
+:root[data-skin="islands"] .panes[data-count="1"] .pane.focused { border-color: var(--pane-line); box-shadow: var(--island-shadow); }
+:root[data-skin="islands"] .menu,
+:root[data-skin="islands"] .card,
+:root[data-skin="islands"] .drawer {
+  background: var(--island-card);
+  border: 0;
+  box-shadow: 0 24px 60px -18px rgba(0, 0, 0, 0.42), 0 1px 1px rgba(0, 0, 0, 0.08);
+}

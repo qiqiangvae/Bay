@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { getCurrentWebview } from '@tauri-apps/api/webview';
+import { Effect, EffectState, getCurrentWindow } from '@tauri-apps/api/window';
 import type {
   AppInfo,
   ConflictDecision,
@@ -53,6 +54,17 @@ export const ipc = {
   openTerminal: (path: string) => invoke<void>('open_terminal', { path }),
   preview: (path: string) => invoke<void>('preview_file', { path }),
   previewClose: () => invoke<void>('preview_close'),
+  /**
+   * 窗口材质：玻璃主题换成液态玻璃，旁边那个侧栏材质做 macOS 15 及以下的自带回退；
+   * 传 null 表示其它主题，只留侧栏材质（面板的玻璃透出的是它）。
+   */
+  setWindowEffect: (glass: 'regular' | 'clear' | null) =>
+    getCurrentWindow().setEffects({
+      effects: glass
+        ? [glass === 'clear' ? Effect.LiquidGlassClear : Effect.LiquidGlassRegular, Effect.Sidebar]
+        : [Effect.Sidebar],
+      state: EffectState.FollowsWindowActiveState,
+    }),
   saveState: (state: unknown) => invoke<void>('save_state', { state }),
   loadState: () => invoke<unknown | null>('load_state'),
   appInfo: () => invoke<AppInfo>('app_info'),

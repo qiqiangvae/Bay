@@ -8,6 +8,8 @@ vi.stubGlobal('window', {
   matchMedia: () => ({ matches: false, addEventListener() {} }),
   setTimeout: () => 0,
   clearTimeout: () => {},
+  // 主题会换窗口材质（@tauri-apps/api 的 setEffects），给它一个最小的宿主
+  __TAURI_INTERNALS__: { metadata: { currentWindow: { label: 'main' } }, invoke: async () => undefined },
 });
 vi.stubGlobal('document', { documentElement: { dataset }, querySelectorAll: () => [] });
 
@@ -153,6 +155,31 @@ describe('state.json', () => {
     const saved = state.serializeState() as Record<string, unknown>;
     expect(saved.sidebarWidth).toBe(420);
     expect(saved.colWidths).toEqual({ date: 80, size: 220, kind: 96 });
+  });
+
+  it('keeps 明暗 in theme and stores the theme preset separately', () => {
+    const base = {
+      version: 1,
+      workspaces: [{ id: 'ws_skin', name: '主题', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ type: 'pane', page: 'p1' }], pages: [pages[0]] }],
+    };
+    expect(state.restoreState(base)).toBe(true);
+    expect(state.store.theme).toBe('system');
+    expect(state.store.skin).toBe('native');
+    expect(state.store.glass).toBe('regular');
+
+    expect(state.restoreState({ ...base, theme: 'dark', skin: 'glass', glass: 'clear' })).toBe(true);
+    expect(state.store.theme).toBe('dark');
+    expect(state.store.skin).toBe('glass');
+    expect(state.store.glass).toBe('clear');
+    const saved = state.serializeState() as Record<string, unknown>;
+    expect(saved.skin).toBe('glass');
+    expect(saved.glass).toBe('clear');
+
+    // 未知值回落默认主题与默认档位，不连带重置明暗
+    expect(state.restoreState({ ...base, theme: 'dark', skin: 'nope', glass: 'nope' })).toBe(true);
+    expect(state.store.theme).toBe('dark');
+    expect(state.store.skin).toBe('native');
+    expect(state.store.glass).toBe('regular');
   });
 
   it('falls back to the default widths when the fields are missing', () => {

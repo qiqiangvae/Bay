@@ -6,6 +6,8 @@ vi.stubGlobal('window', {
   matchMedia: () => ({ matches: false, addEventListener() {} }),
   setTimeout: () => 0,
   clearTimeout: () => {},
+  // 主题会换窗口材质（@tauri-apps/api 的 setEffects），给它一个最小的宿主
+  __TAURI_INTERNALS__: { metadata: { currentWindow: { label: 'main' } }, invoke: async () => undefined },
 });
 vi.stubGlobal('document', {
   // applySizes 会把宽度、行高、字号写到 :root 的 CSS 变量上。
@@ -35,9 +37,14 @@ describe('settings page', () => {
     for (const title of ['外观', '文件列表', '浏览', '文件操作', '数据与关于', '帮助']) {
       expect(html).toContain(`<h3>${title}</h3>`);
     }
-    for (const key of ['theme', 'defaultMode', 'defaultSort', 'pinPathStyle', 'conflict']) {
+    for (const key of ['skin', 'theme', 'defaultMode', 'defaultSort', 'pinPathStyle', 'conflict']) {
       expect(html).toContain(`data-set="${key}"`);
     }
+    // 主题是三个预设；玻璃档位只在选中液态玻璃时才出现
+    for (const skin of ['native', 'glass', 'islands']) {
+      expect(html).toContain(`data-value="${skin}"`);
+    }
+    expect(html).not.toContain('data-set="glass"');
     // 应用图标：四个样式都在，默认「窗里是海」选中
     expect(html).toContain('data-set="icon"');
     for (const style of ['bay', 'blinds', 'leaf', 'cove']) {
@@ -114,6 +121,24 @@ describe('settings page', () => {
     expect(dataset.ctp).toBeUndefined();
     settings.applySetting('fileIcons', 'bay');
     settings.applySetting('catFlavor', 'auto');
+  });
+
+  it('switches theme presets and shows the glass tier row only for glass', () => {
+    expect(settings.applySetting('skin', 'glass')).toBe(true);
+    expect(state.store.skin).toBe('glass');
+    expect(dataset.skin).toBe('glass');
+    expect(settings.settingsPaneHTML('p_settings')).toContain('data-set="glass"');
+
+    expect(settings.applySetting('glass', 'clear')).toBe(false);
+    expect(state.store.glass).toBe('clear');
+    expect(dataset.glass).toBe('clear');
+
+    expect(settings.applySetting('skin', 'islands')).toBe(true);
+    expect(dataset.skin).toBe('islands');
+    expect(settings.settingsPaneHTML('p_settings')).not.toContain('data-set="glass"');
+
+    settings.applySetting('glass', 'regular');
+    settings.applySetting('skin', 'native');
   });
 
   it('applies list density, text size and font', () => {
