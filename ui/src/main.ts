@@ -55,6 +55,7 @@ import {
   setAgentCommand,
   setAppInfo,
   setSettingsFilter,
+  setSettingsModule,
   toggleQuickLang,
   toggleSetting,
 } from './settings';
@@ -3024,6 +3025,12 @@ function wireUiEvents(): void {
     const appRow = target.closest<HTMLElement>('[data-appmenu]');
     if (appRow) {
       appMenuAt(appRow.dataset.appmenu === 'editor' ? 'editor' : 'terminal', appRow);
+      return;
+    }
+
+    const moduleBtn = target.closest<HTMLElement>('[data-setmod]');
+    if (moduleBtn) {
+      setSettingsModule(moduleBtn.dataset.setmod ?? '');
       return;
     }
 

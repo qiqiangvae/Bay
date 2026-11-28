@@ -477,20 +477,30 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .sethead .ttl .g { width: 14px; height: 14px; color: var(--dim); }
 .setclose { margin-left: auto; width: 22px; height: 22px; flex: none; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--dim); font-size: 14px; line-height: 1; cursor: default; }
 .setclose:hover { background: var(--hover); color: var(--text); }
-/* 竖向留白放在 setinner 里：滚动容器自己带内边距，吸顶标题会钉在 padding 里面 */
-.setbody { flex: 1; overflow: auto; padding: 0 24px; }
-.setinner { max-width: 560px; margin: 0 auto; padding: 16px 0 32px; }
-.setgroup { margin: 0 0 16px; }
+/* 设置页 = 模块导航 + 当前模块的内容。导航借侧栏那套语言（淡底、2.5px 强调色左缘、
+   选中时图标跟着变色），只是往里缩一层；换模块不换页面，仍是零散选项的一种排布。 */
+.setwrap { flex: 1; min-height: 0; display: flex; }
+.setnav { width: 176px; flex: none; display: flex; flex-direction: column; gap: 2px; padding: 10px 8px; overflow: auto; background: var(--bg); border-right: 0.5px solid var(--line); }
+.setnav button { position: relative; display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; text-align: left; min-width: 0; cursor: default; }
+.setnav button:hover { background: var(--hover); }
+.setnav button[aria-current="page"] { background: var(--accent-soft); box-shadow: inset 2.5px 0 0 var(--accent); font-weight: 500; }
+.setnav button.dim { opacity: 0.42; }
+.setnav button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.setnav .g { flex: none; color: var(--dim); }
+.setnav button[aria-current="page"] .g { color: var(--accent); }
+.setnav .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.setnav .navhits { flex: none; font-size: 10.5px; color: var(--dim); font-variant-numeric: tabular-nums; }
+/* 竖向留白放在 setinner 里；行怎么排按内容列宽算（container 在 setbody 上），不按面板宽 */
+.setbody { flex: 1; min-width: 0; overflow: auto; padding: 0 24px; container: settings / inline-size; }
+.setinner { max-width: 600px; margin: 0 auto; padding: 20px 0 32px; }
+.modhead { margin: 0 0 18px; }
+.modhead h2 { margin: 0; font-size: 15px; font-weight: 600; color: var(--text); }
+.setgroup { margin: 0 0 20px; }
 .setgroup:last-child { margin-bottom: 0; }
-/* 分组标题吸顶：标题自带底色，::after 补住标题与卡片之间那 8px，滚过去的行被整块盖住 */
-.setgroup h3 { position: sticky; top: 0; z-index: 1; margin: 0 0 8px; padding: 8px 0; font-size: 11.5px; font-weight: 600; color: var(--dim); letter-spacing: 0; background: var(--list); }
-.setgroup h3::after { content: ''; position: absolute; left: 0; right: 0; bottom: -8px; height: 8px; background: var(--list); }
+.setgroup h3 { margin: 0 0 8px; font-size: 11.5px; font-weight: 600; color: var(--dim); letter-spacing: 0; }
 .setrows { border: 0.5px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--list); }
 .setrow { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 44px; padding: 10px 14px; border: 0; background: none; color: inherit; font: inherit; font-size: 12.5px; text-align: left; }
 .setrow + .setrow { border-top: 0.5px solid var(--line); }
-/* 能力分组里的子行：缩进一层，归属于上面那个能力 */
-.setrow.sub { padding-left: 30px; }
-.setrow.sub .lbl b { font-weight: 500; }
 /* Agent 的启动命令：可直接改，PATH 找不到命令时填绝对路径 */
 .cmdinput { width: 260px; height: 26px; padding: 0 8px; border: 0.5px solid var(--line); border-radius: 6px; background: var(--list); color: var(--text); font: inherit; font-size: 12px; }
 .cmdinput:focus { outline: none; box-shadow: 0 0 0 2px var(--accent-soft); }
@@ -511,7 +521,8 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .setrow .val { flex: none; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; color: var(--dim); font-size: 11.5px; }
 .setrow .val .g { width: 12px; height: 12px; opacity: 0.7; }
 .setrow .val.danger { color: var(--danger); }
-.setrow kbd { display: inline-block; min-width: 0; padding: 1px 6px; border-radius: 5px; background: var(--chip); border: 0.5px solid var(--line); font: inherit; font-size: 11px; line-height: 15px; letter-spacing: 0.3px; color: var(--dim); }
+.setrow .val.num { font-variant-numeric: tabular-nums; }
+.setrow kbd { display: inline-block; white-space: nowrap; padding: 1px 6px; border-radius: 5px; background: var(--chip); border: 0.5px solid var(--line); font: inherit; font-size: 11px; line-height: 15px; letter-spacing: 0.3px; color: var(--dim); }
 .linkrow { cursor: default; }
 .linkrow:hover { background: var(--hover); }
 .seg { display: flex; gap: 1px; flex: none; padding: 1px; border-radius: 7px; background: var(--chip); }
@@ -582,6 +593,11 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .grphead .desc { display: block; margin-top: 3px; font-size: 11.5px; line-height: 1.45; color: var(--dim); opacity: 0.85; }
 /* 全局过滤规则：多行文本框占满一整行（与其它设置行同一套卡片分隔线） */
 .setrow.col { flex-direction: column; align-items: stretch; gap: 9px; padding: 12px 14px 11px; }
+/* 只解释、不可操作的事不摆成一行设置：放在卡片外面 */
+.modnote { margin: 10px 2px 0; font-size: 11.5px; line-height: 1.55; color: var(--dim); }
+.modnote code { font: 10.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 3px; border-radius: 4px; background: var(--chip); color: var(--text); opacity: 0.85; }
+/* 总开关关掉时，下面的分项只变淡，仍然可以改 */
+.subrows.off { opacity: 0.5; }
 .ignorebox { display: flex; flex-direction: column; gap: 7px; }
 .ignorerules { width: 100%; min-height: 148px; resize: vertical; padding: 8px 10px; border: 0.5px solid var(--line); border-radius: 8px; background: var(--chip); color: var(--text); outline: none; font: 11.5px/1.7 ui-monospace, SFMono-Regular, Menlo, monospace; }
 .ignorerules:focus { box-shadow: 0 0 0 1px var(--accent); border-color: transparent; }
@@ -595,11 +611,19 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 /* 键盘走一圈要看得见：分段控件用内嵌轮廓，其余用外扩一圈 */
 .setbody :is(button, .linkrow):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .setbody .seg button:focus-visible { outline-offset: -2px; }
-/* 窄面板：说明留着，控件落到下一行、右对齐 */
-@container (max-width: 460px) {
+/* 窄面板第一步：导航收成图标轨，宽度让给内容 */
+@container (max-width: 680px) {
+  .setnav { width: 52px; padding: 8px 6px; }
+  .setnav button { justify-content: center; height: 34px; padding: 0; }
+  .setnav .nm, .setnav .navhits { display: none; }
+}
+/* 窄面板第二步：说明留着，控件落到下一行、右对齐 */
+@container settings (max-width: 520px) {
   .setrow { flex-wrap: wrap; gap: 6px 12px; padding: 10px 14px; }
   .setrow .lbl { flex: 1 1 100%; }
-  .setrow .seg, .setrow .switch, .setrow .val, .setrow .iconpick, .setrow .iconopts, .setrow .fontfield, .setrow .swatchrow { margin-left: auto; }
+  .setrow .seg, .setrow .switch, .setrow .val, .setrow .iconpick, .setrow .iconopts, .setrow .fontfield, .setrow .swatchrow, .setrow .cmdinput, .setrow .langchips { margin-left: auto; }
+  .setinner { padding: 16px 0 28px; }
+  .setbody { padding: 0 16px; }
 }
 
 /* ========== 浮层 ========== */
@@ -814,11 +838,9 @@ html.drag-lock, html.drag-lock * { -webkit-user-select: none !important; user-se
   -webkit-backdrop-filter: var(--glass-blur);
   border-bottom: 1px solid var(--head-line);
 }
-/* 玻璃里的分组标题不吸顶：面板本身是半透明的，吸顶要么铺一层白（比面板亮一档，多出一条色带），
-   要么在面板里再套一个 backdrop-filter——WebKit 会把已经滤过一层的结果再滤一遍，同样亮一档。
-   设置页本来就短，取消吸顶换掉整条色带。 */
-:root[data-skin="glass"] .setgroup h3 { position: static; background: transparent; }
-:root[data-skin="glass"] .setgroup h3::after { display: none; }
+/* 玻璃里的模块导航不铺底色：面板本身已经是玻璃，再铺一层 --bg 会多出一条实色带（要么比面板亮一档，
+   要么得在面板里再套一个 backdrop-filter，WebKit 会把已经滤过一层的结果再滤一遍，同样亮一档）。 */
+:root[data-skin="glass"] .setnav { background: transparent; border-right: 0.5px solid var(--pane-line); }
 :root[data-skin="glass"] .status {
   background: var(--glass-chrome);
   backdrop-filter: var(--glass-blur-lg);
@@ -883,8 +905,7 @@ html.drag-lock, html.drag-lock * { -webkit-user-select: none !important; user-se
 :root[data-skin="islands"] .head { background: rgba(0, 0, 0, 0.03); border-bottom: 1px solid var(--head-line); }
 :root[data-skin="islands"][data-theme="dark"] .head { background: rgba(255, 255, 255, 0.04); }
 :root[data-skin="islands"] .rows.tiles { background: transparent; }
-:root[data-skin="islands"] .setgroup h3,
-:root[data-skin="islands"] .setgroup h3::after { background: var(--island-card); }
+:root[data-skin="islands"] .setnav { background: transparent; }
 :root[data-skin="islands"] .setrows { background: var(--plane); border: 0.5px solid var(--pane-line); }
 /* 只有一个面板时不画焦点框：那圈强调色只会像输入框获得了焦点 */
 :root[data-skin="islands"] .panes[data-count="1"] .pane.focused { border-color: var(--pane-line); box-shadow: var(--island-shadow); }

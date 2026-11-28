@@ -60,7 +60,24 @@ describe('settings page', () => {
     settings.setAppInfo({ version: '0.1.1', statePath: '/Users/test/Library/Application Support/Bay/state.json' });
     const html = settings.settingsPaneHTML('p_settings');
 
-    for (const title of ['外观', '文件列表', '浏览', '外部应用', '文件操作', '数据与关于', '帮助']) {
+    // 七个模块各是一页，导航一项对应一页；默认开「外观」，其它收着
+    for (const [id, name] of [
+      ['appearance', '外观'],
+      ['list', '文件列表'],
+      ['sidebar', '侧栏与标签'],
+      ['search', '搜索'],
+      ['agents', 'Agents 与能力'],
+      ['apps', '应用与操作'],
+      ['data', '数据与关于'],
+    ]) {
+      expect(html).toContain(`data-setmod="${id}"`);
+      expect(html).toContain(`data-mod="${id}"`);
+      expect(html).toContain(`<h2>${name}</h2>`);
+    }
+    expect(html).toContain('<section class="mod" data-mod="appearance">');
+    expect(html).toContain('<section class="mod hide" data-mod="search">');
+    // 卡片内的分组小标题
+    for (const title of ['结构与材质', '图标', '列表', '新开的目录页', '侧栏', '过滤规则', 'Agent', '文件操作', '数据', '关于']) {
       expect(html).toContain(`<h3>${title}</h3>`);
     }
     for (const key of ['skin', 'theme', 'defaultMode', 'defaultSort', 'pinPathStyle', 'conflict']) {
@@ -128,6 +145,37 @@ describe('settings page', () => {
     // 设置页没有路径栏与列表：不该出现面包屑或行容器
     expect(html).not.toContain('pathbar');
     expect(html).not.toContain('class="list"');
+  });
+
+  it('设置项按模块分开，换模块只换内容', () => {
+    const html = settings.settingsPaneHTML('p_settings');
+    const section = (id: string): string => {
+      const start = html.indexOf(`data-mod="${id}"`);
+      return html.slice(start, html.indexOf('</section>', start));
+    };
+    // 每一项只出现在自己那一页：搜索的规则文本不落进「文件列表」，列表档位也不落进「搜索」
+    expect(section('search')).toContain('data-searchignore="1"');
+    expect(section('search')).not.toContain('data-set="listDensity"');
+    expect(section('list')).toContain('data-set="listDensity"');
+    expect(section('list')).not.toContain('data-searchignore="1"');
+    expect(section('apps')).toContain('data-appmenu="terminal"');
+    expect(section('apps')).toContain('data-set="conflict"');
+    expect(section('agents')).toContain('data-toggle="translateEnabled"');
+    expect(section('sidebar')).toContain('data-toggle="locTrash"');
+    expect(section('data')).toContain('data-reset-state="1"');
+    // 只解释、不可操作的事在卡片外面，不再伪装成一行设置
+    expect(section('search')).toContain('class="modnote"');
+
+    // 换模块：那一页打开、其它收着
+    settings.setSettingsModule('search');
+    const switched = settings.settingsPaneHTML('p_settings');
+    expect(switched).toContain('<section class="mod" data-mod="search">');
+    expect(switched).toContain('<section class="mod hide" data-mod="appearance">');
+    expect(switched).toContain('data-setmod="search" title="搜索" aria-current="page"');
+    // 不认识的 id 不动
+    settings.setSettingsModule('nope');
+    expect(settings.settingsPaneHTML('p_settings')).toContain('<section class="mod" data-mod="search">');
+    settings.setSettingsModule('appearance');
   });
 
   it('applies theme without a page redesign', () => {
@@ -249,7 +297,7 @@ describe('settings page', () => {
     await apps.loadExternalApps(state.store.terminalApp, state.store.editorApp);
 
     const html = settings.settingsPaneHTML('p_settings');
-    expect(html).toContain('<h3>外部应用</h3>');
+    expect(html).toContain('<b>外部应用</b>');
     expect(html).toContain('data-appmenu="terminal"');
     expect(html).toContain('data-appmenu="editor"');
     // 行右侧的文案就是工具栏按钮会用的那个名字。
@@ -265,7 +313,7 @@ describe('settings page', () => {
 
   it('搜索分组带全局规则文本框与恢复默认', () => {
     const html = settings.settingsPaneHTML('p_settings');
-    expect(html).toContain('<h3>搜索</h3>');
+    expect(html).toContain('<h2>搜索</h2>');
     expect(html).toContain('data-toggle="skipSearchNoise"');
     expect(html).toContain('data-searchignore="1"');
     expect(html).toContain('data-ignore-reset="1"');
