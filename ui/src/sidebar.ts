@@ -88,7 +88,7 @@ export function renderSidebar(): void {
       )
       .join('') +
     '<button class="space-add" data-ws="new" title="新建工作区">+</button><span class="spacer"></span>' +
-    '<button class="space-gear" data-act="settings" title="设置">⋯</button>';
+    `<button class="space-gear${w.pages.find((p) => p.id === w.focused)?.kind === 'settings' ? ' on' : ''}" data-act="settings" title="设置 ⌘,">${I.gear}</button>`;
 }
 
 export function capacityFor(path: string): number | null {

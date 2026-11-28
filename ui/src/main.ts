@@ -441,7 +441,11 @@ function closePaneCurrent(): void {
   }
   pruneViews();
   renderAll();
-  toast(result.deletedPage ? '面板已关闭，临时目录页一并移除' : '面板已关闭，固定的目录页留在侧栏');
+  if (isSettingsPage(result.removedPage)) {
+    toast(result.deletedPage ? '面板已关闭，设置页一并移除' : '面板已关闭，设置页留在侧栏');
+  } else {
+    toast(result.deletedPage ? '面板已关闭，临时目录页一并移除' : '面板已关闭，固定的目录页留在侧栏');
+  }
 }
 
 function closeTab(pageId: string): void {
