@@ -79,8 +79,6 @@ const CONFLICT_LABEL: Record<ConflictPolicy, string> = { ask: '每次询问', re
 const PIN_PATH_LABEL: Record<PinPathStyle, string> = { fold: '中间折叠', initial: '逐段首字母', ellipsis: '末尾省略' };
 const ICON_LABEL: Record<AppIconStyle, string> = { bay: '窗外海', blinds: '百叶窗', leaf: '月桂叶', cove: '括号湾' };
 const PALETTE_LABEL: Record<AppIconPalette, string> = { graphite: '石墨', paper: '纸白', peach: '蜜桃', mint: '薄荷', teal: '海玻璃' };
-/** 配色行的一句话：石墨是原来那套，其余四档是亮底。 */
-const PALETTE_HINT: Record<AppIconPalette, string> = { graphite: '原来那套', paper: '纯白底', peach: '暖橙底', mint: '冷绿底', teal: '海青实底' };
 const FILE_ICON_LABEL: Record<FileIconTheme, string> = { bay: 'Bay 内置', material: 'Material', catppuccin: 'Catppuccin' };
 const CAT_FLAVOR_LABEL: Record<CatFlavor, string> = { auto: '跟随主题', latte: 'Latte', frappe: 'Frappé', macchiato: 'Macchiato', mocha: 'Mocha' };
 const DENSITY_LABEL: Record<ListDensity, string> = { compact: '紧凑', normal: '标准', comfy: '宽松' };
@@ -130,7 +128,7 @@ const iconPicker = (): string => {
 const palettePicker = (): string =>
   `<span class="iconopts" data-palettes="1">${APP_ICON_PALETTES.map(
     (palette) =>
-      `<button data-set="iconPalette" data-value="${palette}" title="${PALETTE_LABEL[palette]}：${PALETTE_HINT[palette]}" aria-pressed="${store.iconPalette === palette}"` +
+      `<button data-set="iconPalette" data-value="${palette}" title="${PALETTE_LABEL[palette]}" aria-pressed="${store.iconPalette === palette}"` +
       ` class="${store.iconPalette === palette ? 'on' : ''}"><img src="${ICON_SRC[iconKey(store.icon, palette)]}" alt=""></button>`,
   ).join('')}</span>`;
 

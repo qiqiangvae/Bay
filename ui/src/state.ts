@@ -160,7 +160,7 @@ export const store: Store = {
   skin: 'native',
   glass: 'regular',
   icon: 'bay',
-  iconPalette: 'graphite',
+  iconPalette: 'paper',
   fileIcons: 'bay',
   catFlavor: 'auto',
   terminalApp: '',
@@ -579,7 +579,7 @@ export function restoreState(raw: unknown): boolean {
   store.skin = pick(SKINS, data.skin, 'native');
   store.glass = pick(GLASS_TIERS, data.glass, 'regular');
   store.icon = pick(APP_ICON_STYLES, data.icon, 'bay');
-  store.iconPalette = pick(APP_ICON_PALETTES, data.iconPalette, 'graphite');
+  store.iconPalette = pick(APP_ICON_PALETTES, data.iconPalette, 'paper');
   store.fileIcons = pick(FILE_ICON_THEMES, data.fileIcons, 'bay');
   store.catFlavor = pick(CAT_FLAVORS, data.catFlavor, 'auto');
   // 外部应用只记 bundle id；探测不到（卸载、换机）时由前端回退到第一个可用项。

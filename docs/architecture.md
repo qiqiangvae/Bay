@@ -154,7 +154,7 @@ Bay 把两者合起来：侧边栏里的每个条目都是一个**页面**，页
 | 明暗 | 默认跟随系统（`prefers-color-scheme`），显式选择时用 `html[data-theme]` 覆盖同一套 CSS 变量，同时用 `setTheme` 把窗口外观钉到同一档（跟随系统时传 null） | 不引入第二套配色、切换只改一个属性；媒体查询兜底保证首帧就是系统外观。窗口材质、原生面板与 `color-scheme` 都按 AppKit 外观取亮/暗变体，不跟 `data-theme` 走——不同步的话「系统亮 + 应用暗」会把玻璃主题的缝画成一块白色材质板（ADR-0004）。 |
 | 强调色 | 只存一个 `#rrggbb`（空串＝内置海青），启动与切色写 `:root` 的 `--accent`；选中底色 `--accent-sel` 与淡底 `--accent-soft` 从它派生：同色相饱和度、亮度压到 ≤28%（白字压在选中行上 ≥5.5:1）/ 同色 13%（亮）或 20%（暗）透明 | 选中行压白字，亮度必须钉住而不是照搬原色；一根轴省掉「亮暗各挑一个」那一行，也免得切明暗再挑一次。六个预设按两套底色筛过（对底 ≥3:1），取色器取的色由用户自己负责。 |
 | 主题 | 三套预设 `native` / `glass` / `islands` 打在 `html[data-skin]` 上，样式表最后一段按主题覆盖结构与表面；主题是「结构 + 材质」打包的一个值，明暗仍是另一根轴。玻璃主题的窗口材质由 `setWindowEffect` 换成原生液态玻璃，同时声明侧栏材质做 macOS 15 及以下的自带回退；面板再叠一层 CSS 玻璃（Regular 68% / Clear 60%），面板缝铺 `--glass-chrome` 而不是留透明 | 结构与材质一起换才是一套设计语言；拆成两根轴会出现「玻璃 × Islands」——缝里透桌面、13px 文件名压不住（ADR-0004）。代价是面板那层模糊和玻璃档位带来的对比度余量，实测 Regular 约 10:1、Clear 约 8.4:1。缝里留透明就会露出窗口那层材质板，亮壁纸下是一条灰白带，铺 chrome 介质后缝与侧栏/工具栏同色。 |
-| 应用图标 | 两根轴：形状 `bay`（窗外海）/ `blinds` / `leaf` / `cove`，配色 `graphite`（默认，即原来那套石墨）/ `paper` / `peach` / `mint` / `teal`，4 × 5 = 20 张图；运行期改 `NSApplication.applicationIconImage`，只作用于 Dock 与 ⌘-Tab | Finder 与启动台显示的是安装包里的 `icon.icns`，运行期改它要动 .app 包、破坏签名与公证，不值；20 张 512px PNG 用 `include_bytes!` 编进一张 `(shape, palette, bytes)` 表，查不到的组合回 `bay` + `graphite`，省掉资源目录与路径解析。配色只换底色，墨与海玻璃不动，所以加一档配色只是多 4 个文件、表里多 4 行。启动时按 `state.json` 再应用一次（图标不落进安装包，退出即回默认）。 |
+| 应用图标 | 两根轴：形状 `bay`（窗外海）/ `blinds` / `leaf` / `cove`，配色 `graphite` / `paper`（默认）/ `peach` / `mint` / `teal`，4 × 5 = 20 张图；运行期改 `NSApplication.applicationIconImage`，只作用于 Dock 与 ⌘-Tab | Finder 与启动台显示的是安装包里的 `icon.icns`，运行期改它要动 .app 包、破坏签名与公证，不值；20 张 512px PNG 用 `include_bytes!` 编进一张 `(shape, palette, bytes)` 表，查不到的组合回 `bay` + `paper`，省掉资源目录与路径解析。配色只换底色，墨与海玻璃不动，所以加一档配色只是多 4 个文件、表里多 4 行。启动时按 `state.json` 再应用一次（图标不落进安装包，退出即回默认）。 |
 | 设置项归属 | 全部全局一份，存在 `state.json` 顶层；工作区只保留自己的名称与配色 | 没有任何需求指向「按工作区配置」；少一层存储与界面标注。 |
 | 文件图标主题 | 三套来源（`bay` / `material` / `catppuccin`）共用一个解析器：先文件名、再最长扩展名后缀、最后默认图标；图标 SVG 在构建时按清单子集化内联，Catppuccin 只嵌一套 unflavored 图标、颜色走 `var(--vscode-ctp-*)`，风味由 `html[data-ctp]` 上的色值切换 | 两套主题都是 MIT、数据形态一样；子集化把 1256 / 656 个图标压到约 150 个。Catppuccin 四风味若各嵌一套要 4 倍体积，而它上游把颜色抽成了 CSS 变量，直接复用就让四风味共享一套 SVG（`ui/src/ctp.css` 由脚本生成）。代价是切换图标来源要重绘面板（行里存的是 SVG 本身）。 |
 | 状态归属 | 前端状态，Rust 不感知 | 切工作区、切面板区、分栏、切标签都是内存操作，没有系统调用。 |
@@ -424,7 +424,7 @@ type ResultView = 'translate' | 'compare';
   "skin": "native",
   "glass": "regular",
   "icon": "bay",
-  "iconPalette": "graphite",
+  "iconPalette": "paper",
   "fileIcons": "bay",
   "catFlavor": "auto",
   "terminalApp": "",
@@ -496,7 +496,7 @@ type ResultView = 'translate' | 'compare';
 | --- | --- |
 | `theme` / `skin` / `glass` | `system`\|`light`\|`dark`；`native`\|`glass`\|`islands`；`regular`\|`clear` |
 | `accent` | 只认 `#rrggbb`（读回统一小写），其余当没设；空串＝内置海青 |
-| `icon` / `iconPalette` | 四种应用图标形状、五档配色，各自独立回落（`bay` / `graphite`）——旧文件没写 `iconPalette` 时就是石墨，行为与加配色之前一致 |
+| `icon` / `iconPalette` | 四种应用图标形状、五档配色，各自独立回落（`bay` / `paper`，即默认的窗外海 · 纸白） |
 | `fileIcons` / `catFlavor` | 三套文件图标；`auto` + 四个风味（只在 `catppuccin` 下生效） |
 | `defaultMode` / `defaultSort` / `pinPathStyle` | 只影响之后新开的目录页；固定标签路径缩写 `fold`\|`initial`\|`ellipsis` |
 | `listDensity` / `listTextSize` / `fontFamily` | 行高 24 / 28 / 34px，正文 12 / 12.5 / 14px；字体族名（去引号、反斜杠与控制字符，限长 80；空串＝系统栈） |
@@ -543,7 +543,7 @@ type ResultView = 'translate' | 'compare';
 | `backup_state` | `{}` | `{}` | 前端判定读不回来（版本不认识 / 结构全坏）时先备份，缺文件是空操作 |
 | `app_info` | `{}` | `{ version, statePath }` | 设置页的「数据与关于」 |
 | `reset_state` | `{}` | `{}` | 删除 `state.json` 与 `.bak`；前端随后停止写回，重启生效 |
-| `set_app_icon` | `{ shape, palette }` | `{}` | 切运行中的 Dock 图标；未知形状或配色回 `bay` + `graphite`，走 `run_on_main_thread` |
+| `set_app_icon` | `{ shape, palette }` | `{}` | 切运行中的 Dock 图标；未知形状或配色回 `bay` + `paper`，走 `run_on_main_thread` |
 | `set_editing_focus` | `{ editing }` | `{}` | 焦点是否在文本输入框里：编辑菜单的 `⌘Z`/`⌘X`/`⌘C`/`⌘V` 据此分派 |
 | `set_text_selection` | `{ selected }` | `{}` | 页面上有没有选中的词：只有 `⌘C` 认它（复制文字而不是文件） |
 | `agent_status` | `{}` | `{ configured, connected, name, command }` | 启动页与重载后补一份当前状态 |
