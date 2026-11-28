@@ -5,6 +5,7 @@ import {
   applyUpdate,
   beginCard,
   cardOf,
+  chatHTML,
   clearComposer,
   composerOf,
   conversationOf,
@@ -104,20 +105,28 @@ describe('翻译卡片的状态与流式', () => {
     expect(update('plan_update', 'x')).toBeNull();
   });
 
-  it('用户提问与卡片在同一个会话里按顺序排', () => {
-    addUserLine(PAGE, '翻译这个文件');
-    beginCard(PAGE, REQ, '翻译 · 报告.pdf', '简体中文');
-    const conv = conversationOf(PAGE);
-    expect(conv.lines).toHaveLength(1);
-    expect(conv.cards).toHaveLength(1);
-    expect(conv.autoOpened).toBe(false);
+  it('用户提问与卡片按发生顺序交叉排，不是先把话排完', () => {
+    addUserLine(PAGE, '第一句');
+    beginCard(PAGE, REQ, '回答一', '');
+    addUserLine(PAGE, '第二句');
+    beginCard(PAGE, 'req_2', '回答二', '');
+
+    expect(conversationOf(PAGE).items.map((item) => item.kind)).toEqual(['line', 'card', 'line', 'card']);
+
+    const html = chatHTML(PAGE);
+    const at = (needle: string) => html.indexOf(needle);
+    expect(at('第一句')).toBeGreaterThanOrEqual(0);
+    expect(at('第一句')).toBeLessThan(at('data-card="req_1"'));
+    expect(at('data-card="req_1"')).toBeLessThan(at('第二句'));
+    expect(at('第二句')).toBeLessThan(at('data-card="req_2"'));
+    expect(conversationOf(PAGE).autoOpened).toBe(false);
   });
 
   it('关掉面板时连会话一起丢', () => {
     beginCard(PAGE, REQ, 't', '');
     forgetConversation(PAGE);
     expect(cardOf(REQ)).toBeUndefined();
-    expect(conversationOf(PAGE).cards).toHaveLength(0);
+    expect(conversationOf(PAGE).items).toHaveLength(0);
   });
 });
 
@@ -126,7 +135,7 @@ describe('会话归属', () => {
     addUserLine('p_gone', '这句跟着标签一起走');
     addUserLine('p_keep', '这句留下');
     forgetConversationsExcept(new Set(['p_keep']));
-    expect(conversationOf('p_keep').lines.length).toBe(1);
-    expect(conversationOf('p_gone').lines.length).toBe(0);
+    expect(conversationOf('p_keep').items).toHaveLength(1);
+    expect(conversationOf('p_gone').items).toHaveLength(0);
   });
 });
