@@ -1,8 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { normalize, paneIds, remap, removeAt, replaceAt, splitAt } from '../src/layout';
+import { balance, leafCount, normalizeGroups, paneIds, remap, removePane, splitAt } from '../src/layout';
 import type { LayoutNode } from '../src/types';
 
 const pane = (id: string): LayoutNode => ({ type: 'pane', page: id });
+const split = (a: LayoutNode, b: LayoutNode, dir: 'row' | 'col' = 'row'): LayoutNode => ({
+  type: 'split',
+  dir,
+  ratio: 0.5,
+  a,
+  b,
+});
 
 describe('layout tree', () => {
   it('splits the target leaf and keeps sibling order', () => {
@@ -20,43 +27,76 @@ describe('layout tree', () => {
 
   it('removes a leaf and promotes its sibling', () => {
     const tree = splitAt(pane('a'), 'a', 'row', 'b');
-    expect(removeAt(tree, 'a')).toEqual(pane('b'));
-    expect(removeAt(tree, 'b')).toEqual(pane('a'));
-    expect(removeAt(tree, 'missing')).toEqual(tree);
+    expect(removePane(tree, 'a').node).toEqual(pane('b'));
+    expect(removePane(tree, 'b').node).toEqual(pane('a'));
+    expect(removePane(tree, 'missing').node).toEqual(tree);
   });
 
   it('collapses deep nested trees to a leaf', () => {
     let tree: LayoutNode = pane('a');
     tree = splitAt(tree, 'a', 'row', 'b');
     tree = splitAt(tree, 'b', 'col', 'c');
-    expect(removeAt(removeAt(tree, 'a')!, 'b')).toEqual(pane('c'));
+    expect(removePane(removePane(tree, 'a').node!, 'b').node).toEqual(pane('c'));
   });
 
-  it('replaces a leaf page in place', () => {
-    const tree = splitAt(pane('a'), 'a', 'row', 'b');
-    expect(paneIds(replaceAt(tree, 'a', 'z'))).toEqual(['z', 'b']);
+  it('returns the adjacent pane after a removal: next in pre-order, else the previous one', () => {
+    // a | (b / c)：摘掉 b，同区相邻的是 c（先序下一个）；摘掉 c，相邻的是 b（没有下一个就上一个）。
+    const tree = splitAt(splitAt(pane('a'), 'a', 'row', 'b'), 'b', 'col', 'c');
+    expect(removePane(tree, 'b').next).toBe('c');
+    expect(removePane(tree, 'c').next).toBe('b');
+    expect(removePane(tree, 'a').next).toBe('b');
+    // 只有一个面板时没有相邻面板，返回 null，由调用方决定下一块面板区。
+    expect(removePane(pane('a'), 'a')).toEqual({ node: null, next: null });
   });
 
   it('remaps page ids when duplicating', () => {
     const tree = splitAt(pane('a'), 'a', 'row', 'b');
     expect(paneIds(remap(tree, { a: 'x', b: 'y' }))).toEqual(['x', 'y']);
   });
+});
 
-  it('normalizes invalid trees', () => {
-    const valid = new Set(['a', 'b', 'c']);
-    expect(paneIds(normalize({ type: 'pane', page: 'nope' }, valid, 4, 'a'))).toEqual(['a']);
-    expect(paneIds(normalize(null, valid, 4, 'a'))).toEqual(['a']);
-    const duplicated = { type: 'split', dir: 'row', ratio: 0.5, a: pane('a'), b: pane('a') };
-    expect(paneIds(normalize(duplicated, valid, 4, 'a'))).toEqual(['a']);
-    const capped = splitAt(splitAt(pane('a'), 'a', 'row', 'b'), 'b', 'row', 'c');
-    expect(paneIds(normalize(capped, valid, 2, 'a'))).toHaveLength(2);
+describe('面板区等分', () => {
+  it('counts leaves and spreads the ratio by leaf count', () => {
+    expect(leafCount(pane('a'))).toBe(1);
+    // 三层：a | (b / c) 里 a 占 1/3，(b/c) 占 2/3；再往下 b / c 各一半。
+    const tree = balance(splitAt(splitAt(pane('a'), 'a', 'row', 'b'), 'b', 'col', 'c'));
+    const root = tree as Extract<LayoutNode, { type: 'split' }>;
+    expect(root.ratio).toBeCloseTo(1 / 3);
+    const right = root.b as Extract<LayoutNode, { type: 'split' }>;
+    expect(right.ratio).toBeCloseTo(0.5);
   });
 
-  it('keeps a valid ratio and falls back to 0.5 for garbage', () => {
-    const good = normalize({ type: 'split', dir: 'col', ratio: 0.3, a: pane('a'), b: pane('b') }, new Set(['a', 'b']), 4, 'a');
-    expect((good as Extract<LayoutNode, { type: 'split' }>).ratio).toBe(0.3);
-    expect((good as Extract<LayoutNode, { type: 'split' }>).dir).toBe('col');
-    const bad = normalize({ type: 'split', dir: 'diagonal', ratio: 9, a: pane('a'), b: pane('b') }, new Set(['a', 'b']), 4, 'a');
-    expect((bad as Extract<LayoutNode, { type: 'split' }>).ratio).toBe(0.5);
+  it('ignores any stored ratio and recomputes it from the leaves', () => {
+    const tree = normalizeGroups([{ type: 'split', dir: 'row', ratio: 0.9, a: pane('a'), b: split(pane('b'), pane('c')) }], new Set(['a', 'b', 'c']), 'a');
+    expect((tree[0] as Extract<LayoutNode, { type: 'split' }>).ratio).toBeCloseTo(1 / 3);
+  });
+});
+
+describe('normalizeGroups', () => {
+  const valid = new Set(['a', 'b', 'c']);
+
+  it('keeps panels in separate, balanced panel areas', () => {
+    const groups = normalizeGroups([pane('a'), split(pane('b'), pane('c'))], valid, 'a');
+    expect(groups.map((group) => paneIds(group))).toEqual([['a'], ['b', 'c']]);
+  });
+
+  it('drops pages that show up twice or do not exist', () => {
+    const groups = normalizeGroups([split(pane('a'), pane('nope')), split(pane('a'), pane('b'))], valid, 'a');
+    expect(groups.map((group) => paneIds(group))).toEqual([['a'], ['b']]);
+  });
+
+  it('accepts a legacy single tree and falls back to one panel area', () => {
+    expect(paneIds(normalizeGroups(split(pane('a'), pane('b')), valid, 'a')[0])).toEqual(['a', 'b']);
+    expect(paneIds(normalizeGroups(null, valid, 'a')[0])).toEqual(['a']);
+    expect(normalizeGroups([], valid, 'a')).toHaveLength(1);
+  });
+
+  it('collapses single-leaf splits and drops empty panel areas', () => {
+    const groups = normalizeGroups(
+      [{ type: 'split', dir: 'col', ratio: 0.5, a: pane('a'), b: { type: 'split', dir: 'row', ratio: 0.5, a: null, b: null } }, { type: 'pane', page: 'missing' }],
+      valid,
+      'a',
+    );
+    expect(groups).toEqual([{ type: 'pane', page: 'a' }]);
   });
 });

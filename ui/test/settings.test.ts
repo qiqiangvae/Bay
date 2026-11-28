@@ -26,10 +26,10 @@ describe('settings page', () => {
     settings.setAppInfo({ version: '0.1.1', statePath: '/Users/test/Library/Application Support/QExp/state.json' });
     const html = settings.settingsPaneHTML('p_settings');
 
-    for (const title of ['外观', '布局', '浏览', '文件操作', '数据与关于', '帮助']) {
+    for (const title of ['外观', '浏览', '文件操作', '数据与关于', '帮助']) {
       expect(html).toContain(`<h3>${title}</h3>`);
     }
-    for (const key of ['theme', 'maxPanes', 'defaultMode', 'defaultSort', 'conflict']) {
+    for (const key of ['theme', 'defaultMode', 'defaultSort', 'conflict']) {
       expect(html).toContain(`data-set="${key}"`);
     }
     for (const key of ['showHidden', 'railStart']) {
@@ -42,16 +42,13 @@ describe('settings page', () => {
     expect(html).not.toContain('class="list"');
   });
 
-  it('applies theme without a page redesign and reports that layout needs a re-render', () => {
+  it('applies theme without a page redesign', () => {
     expect(settings.applySetting('theme', 'dark')).toBe(false);
     expect(state.store.theme).toBe('dark');
     expect(dataset.theme).toBe('dark');
 
     expect(settings.applySetting('theme', 'light')).toBe(false);
     expect(dataset.theme).toBe('light');
-
-    expect(settings.applySetting('maxPanes', '6')).toBe(true);
-    expect(state.store.maxPanes).toBe(6);
   });
 
   it('ignores unknown setting keys', () => {

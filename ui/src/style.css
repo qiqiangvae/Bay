@@ -99,8 +99,8 @@ body {
 .pinmark { width: 15px; height: 15px; flex: none; display: grid; place-items: center; color: var(--dim); opacity: 0.5; }
 .pinmark .g { width: 13px; height: 13px; }
 .page-item.focused .pinmark { color: #fff; opacity: 0.85; }
-.page-item.dragging { opacity: 0.45; }
-.page-item.drop { background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.page-item.closed { opacity: 0.48; }
+.page-item.closed:hover { opacity: 0.74; }
 .dup { margin-left: -3px; font-size: 10px; color: var(--dim); opacity: 0.75; }
 .page-item.focused .dup { color: rgba(255, 255, 255, 0.8); }
 .hint { padding: 2px 8px 6px; font-size: 11px; line-height: 1.5; color: var(--dim); }

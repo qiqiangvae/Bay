@@ -11,6 +11,19 @@ export function paneIds(node: LayoutNode | null | undefined, out: string[] = [])
   return out;
 }
 
+export function leafCount(node: LayoutNode): number {
+  return node.type === 'pane' ? 1 : leafCount(node.a) + leafCount(node.b);
+}
+
+/** 面板区内多面板按叶子数均分：三层嵌套也是等宽的。 */
+export function balance(node: LayoutNode): LayoutNode {
+  if (node.type === 'pane') return node;
+  const a = balance(node.a);
+  const b = balance(node.b);
+  const total = leafCount(a) + leafCount(b);
+  return { ...node, ratio: leafCount(a) / total, a, b };
+}
+
 export function splitAt(node: LayoutNode, target: string, dir: 'row' | 'col', newPage: string): LayoutNode {
   if (node.type === 'pane') {
     if (node.page !== target) return node;
@@ -19,19 +32,26 @@ export function splitAt(node: LayoutNode, target: string, dir: 'row' | 'col', ne
   return { ...node, a: splitAt(node.a, target, dir, newPage), b: splitAt(node.b, target, dir, newPage) };
 }
 
-export function replaceAt(node: LayoutNode, target: string, newPage: string): LayoutNode {
-  if (node.type === 'pane') return node.page === target ? { type: 'pane', page: newPage } : node;
-  return { ...node, a: replaceAt(node.a, target, newPage), b: replaceAt(node.b, target, newPage) };
-}
-
-export function removeAt(node: LayoutNode, target: string): LayoutNode | null {
-  if (node.type === 'pane') return node.page === target ? null : node;
-  const a = removeAt(node.a, target);
-  const b = removeAt(node.b, target);
-  if (!a && !b) return null;
-  if (!a) return b;
-  if (!b) return a;
-  return { ...node, a, b };
+/**
+ * 摘掉一个叶子面板。`next` 是同一面板区里的相邻面板：先序下一个（被摘的面板所在子树右侧的第一块），
+ * 没有就取上一个。整个面板区只剩这一块时 `node` 为 null。
+ */
+export function removePane(node: LayoutNode, target: string): { node: LayoutNode | null; next: string | null } {
+  if (node.type === 'pane') return node.page === target ? { node: null, next: null } : { node, next: null };
+  if (paneIds(node.a).includes(target)) {
+    const a = removePane(node.a, target);
+    if (!a.node) return { node: node.b, next: paneIds(node.b)[0] };
+    return { node: { ...node, a: a.node }, next: a.next };
+  }
+  if (paneIds(node.b).includes(target)) {
+    const b = removePane(node.b, target);
+    if (!b.node) {
+      const before = paneIds(node.a);
+      return { node: node.a, next: before[before.length - 1] };
+    }
+    return { node: { ...node, b: b.node }, next: b.next };
+  }
+  return { node, next: null };
 }
 
 export function remap(node: LayoutNode, map: Record<string, string>): LayoutNode {
@@ -39,38 +59,39 @@ export function remap(node: LayoutNode, map: Record<string, string>): LayoutNode
   return { ...node, a: remap(node.a, map), b: remap(node.b, map) };
 }
 
-function ratioOf(value: unknown): number {
-  return typeof value === 'number' && value > 0.05 && value < 0.95 ? value : 0.5;
-}
-
 /**
- * 校验从 state.json 读回的布局树：只保留合法且不重复的页面，超出上限的叶子丢弃，
- * 单叶子切分折叠。结果为空时退回 `fallback` 单面板。
+ * 校验从 state.json 读回的面板区列表：每个面板区里的页面必须合法、且在整个工作区里只出现一次；
+ * 单面板的切分折叠掉，空面板区丢弃，比例按叶子数重算。结果为空时退回只有 `fallback` 的单面板区。
  */
-export function normalize(node: unknown, valid: Set<string>, maxPanes: number, fallback: string): LayoutNode {
+export function normalizeGroups(raw: unknown, valid: Set<string>, fallback: string): LayoutNode[] {
+  const list = Array.isArray(raw) ? raw : raw ? [raw] : [];
   const seen = new Set<string>();
-  const limit = Math.max(1, maxPanes);
 
-  const clean = (raw: unknown): LayoutNode | null => {
-    if (!raw || typeof raw !== 'object') return null;
-    const value = raw as Record<string, unknown>;
-    if (value.type === 'pane') {
-      const page = value.page;
-      if (typeof page !== 'string' || !valid.has(page) || seen.has(page) || seen.size >= limit) return null;
+  const clean = (value: unknown): LayoutNode | null => {
+    if (!value || typeof value !== 'object') return null;
+    const node = value as Record<string, unknown>;
+    if (node.type === 'pane') {
+      const page = node.page;
+      if (typeof page !== 'string' || !valid.has(page) || seen.has(page)) return null;
       seen.add(page);
       return { type: 'pane', page };
     }
-    if (value.type === 'split') {
-      const a = clean(value.a);
-      const b = clean(value.b);
+    if (node.type === 'split') {
+      const a = clean(node.a);
+      const b = clean(node.b);
       if (!a && !b) return null;
       if (!a) return b;
       if (!b) return a;
-      const dir = value.dir === 'col' ? 'col' : 'row';
-      return { type: 'split', dir, ratio: ratioOf(value.ratio), a, b };
+      const dir = node.dir === 'col' ? 'col' : 'row';
+      return { type: 'split', dir, ratio: 0.5, a, b };
     }
     return null;
   };
 
-  return clean(node) ?? { type: 'pane', page: fallback };
+  const groups: LayoutNode[] = [];
+  for (const item of list) {
+    const group = clean(item);
+    if (group) groups.push(balance(group));
+  }
+  return groups.length ? groups : [{ type: 'pane', page: fallback }];
 }

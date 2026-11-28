@@ -16,7 +16,7 @@ function page(mode: Page['mode'] = 'list', kind: Page['kind'] = 'dir'): Page {
 }
 
 function ctx(over: Partial<ActionCtx> = {}): ActionCtx {
-  return { page: page(), sel: 0, panes: 1, maxPanes: 4, hasTarget: false, showHidden: false, ...over };
+  return { page: page(), sel: 0, hasTarget: false, showHidden: false, ...over };
 }
 
 const enabled = (id: keyof typeof ACTIONS, c: ActionCtx) => ACTIONS[id].enabled(c);
@@ -36,14 +36,15 @@ describe('动作可用性', () => {
     expect(enabled('moveTo', ctx({ sel: 1, hasTarget: true }))).toBe(true);
   });
 
-  it('分栏到上限就不可用', () => {
-    expect(enabled('splitRow', ctx({ panes: 3 }))).toBe(true);
-    expect(enabled('splitRow', ctx({ panes: 4 }))).toBe(false);
-    expect(enabled('splitCol', ctx({ panes: 4, maxPanes: 6 }))).toBe(true);
+  it('分栏不限面板数，设置页不能分栏', () => {
+    expect(enabled('splitRow', ctx())).toBe(true);
+    expect(enabled('splitCol', ctx())).toBe(true);
+    expect(enabled('splitRow', ctx({ page: page('list', 'settings') }))).toBe(false);
+    expect(enabled('splitCol', ctx({ page: page('list', 'settings') }))).toBe(false);
   });
 
   it('设置页上目录类动作全部不可用，只剩隐藏文件开关', () => {
-    const c = ctx({ page: page('list', 'settings'), sel: 3, panes: 1, hasTarget: true });
+    const c = ctx({ page: page('list', 'settings'), sel: 3, hasTarget: true });
     for (const id of ['copyPath', 'newFolder', 'rename', 'trash', 'copyTo', 'moveTo', 'splitRow', 'splitCol', 'view', 'sort'] as const) {
       expect(enabled(id, c)).toBe(false);
     }
