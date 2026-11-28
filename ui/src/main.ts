@@ -157,6 +157,7 @@ import type {
 } from './types';
 import {
   PALETTE,
+  activateGroup,
   closePage as closePageAction,
   displayedIds,
   duplicateWorkspace as duplicateWorkspaceAction,
@@ -868,6 +869,14 @@ function revealPath(path: string): void {
 function switchWorkspace(index: number): void {
   if (index === store.wsIndex || !store.workspaces[index]) return;
   store.wsIndex = index;
+  renderAll();
+}
+
+/** ⌘1–9：按侧栏顺序切面板区，整块换内容；越界与当前项不动作。 */
+function switchGroup(index: number): void {
+  const workspace = w();
+  if (index === workspace.activeGroup || !workspace.groups[index]) return;
+  activateGroup(workspace, index);
   renderAll();
 }
 
@@ -1888,6 +1897,7 @@ function toEntries(nodes: MenuNode[], pageId: string): MenuEntry[] {
       label: node.label,
       ...(node.hint ? { hint: node.hint } : {}),
       ...(node.check === undefined ? {} : { check: node.check }),
+      ...(node.icon ? { icon: node.icon } : {}),
       ...(node.sub ? { sub: toEntries(node.sub, pageId) } : {}),
       act: () => runMenu(node.run, node.arg, pageId),
     };
@@ -3569,6 +3579,12 @@ function onKeyDown(event: KeyboardEvent): void {
   if (inInput) return;
 
   const pageId = w().focused;
+  // Ctrl+1–9 切工作区；⌘1–9 留给面板区（在下面的 meta 分支里），两个修饰键不共用。
+  if (event.ctrlKey && !event.metaKey && /^[1-9]$/.test(event.key)) {
+    switchWorkspace(Number(event.key) - 1);
+    event.preventDefault();
+    return;
+  }
   const meta = event.metaKey || event.ctrlKey;
   if (meta) {
     const key = event.key.toLowerCase();
@@ -3586,7 +3602,7 @@ function onKeyDown(event: KeyboardEvent): void {
     else if (key === 'a') selectAll(pageId);
     else if (key === 'f') focusFilter(pageId);
     else if (key === 'd') splitFocused('row');
-    else if (/^[1-9]$/.test(key)) switchWorkspace(Number(key) - 1);
+    else if (/^[1-9]$/.test(key)) switchGroup(Number(key) - 1);
     else if (key === 'w') closeTab(pageId);
     else if (key === '[') goBack(pageId);
     else if (key === ']') goForward(pageId);

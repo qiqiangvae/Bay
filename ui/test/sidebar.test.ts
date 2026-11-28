@@ -108,6 +108,42 @@ describe('sidebar 固定区', () => {
 });
 
 
+describe('工作区切换点', () => {
+  const switchHTML = () => nodes.wsswitch.innerHTML;
+
+  function twoWorkspaces(): void {
+    state.store.workspaces = [makeWorkspace('第一', 'blue', ['/Users/test']), makeWorkspace('第二', 'purple', ['/Users/test'])];
+    state.store.wsIndex = 0;
+  }
+
+  it('色点横排在两个等宽槽之间（侧栏中轴），齿轮在右端', () => {
+    twoWorkspaces();
+    sidebar.renderSidebar();
+    const html = switchHTML();
+    expect(html).toContain('<span class="ws-side"></span><span class="ws-dots">');
+    expect(html).toContain('class="ws-side gear-side"');
+    // 换成居中布局之后不再有 spacer。
+    expect(html).not.toContain('class="spacer"');
+    // 两枚色点都在中间那段里，当前项带 on。
+    const dots = html.slice(html.indexOf('class="ws-dots"'), html.indexOf('gear-side'));
+    expect(dots.match(/class="space-dot/g)?.length).toBe(2);
+    expect(dots).toContain('class="space-dot on"');
+  });
+
+  it('色点提示写 Ctrl+序号，第 9 个之后不写快捷键', () => {
+    twoWorkspaces();
+    sidebar.renderSidebar();
+    expect(switchHTML()).toContain('title="第一（Ctrl+1）"');
+    expect(switchHTML()).toContain('title="第二（Ctrl+2）"');
+
+    state.store.workspaces = Array.from({ length: 10 }, (_, i) => makeWorkspace(`工作区 ${i + 1}`, 'blue', ['/Users/test']));
+    state.store.wsIndex = 0;
+    sidebar.renderSidebar();
+    expect(switchHTML()).toContain('title="工作区 10"');
+    expect(switchHTML()).not.toContain('Ctrl+10');
+  });
+});
+
 describe('侧栏固定标签文案', () => {
   it('停在固定路径只有固定名称；漂移后出现 | 与缩写后的当前路径', () => {
     const w = makeWorkspace('测试', 'blue', ['/Users/test', '/Users/test/Projects']);

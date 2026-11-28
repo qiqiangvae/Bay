@@ -165,8 +165,12 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .page-item:hover .pageclose, .page-item.focused .pageclose { display: block; }
 .page-item:hover .pageclose:hover { opacity: 1; }
 .hint { padding: 2px 8px 6px; font-size: 11px; line-height: 1.5; color: var(--dim); }
-.ws-switch { flex: none; display: flex; align-items: center; gap: 7px; padding: 9px 12px; border-top: 0.5px solid var(--line); }
-.ws-switch .spacer { flex: 1; }
+/* 底部工作区条：色点横排、水平居中于侧栏中轴（左右两个等宽弹性槽夹住中间那排），齿轮留右下；
+   工作区多到放不下时色点换行、仍居中，不压齿轮。收起态窄轨是竖排（见 .win.rail 那几条），不动。 */
+.ws-switch { flex: none; display: flex; align-items: center; padding: 9px 12px; border-top: 0.5px solid var(--line); }
+.ws-side { flex: 1 1 0; min-width: 20px; display: flex; align-items: center; }
+.gear-side { justify-content: flex-end; }
+.ws-dots { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 7px; row-gap: 5px; }
 .space-dot { width: 11px; height: 11px; flex: none; padding: 0; border: 0; border-radius: 50%; background: var(--c); opacity: 0.5; cursor: default; }
 .space-dot.on { opacity: 1; box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--c); }
 .space-gear { width: 20px; height: 20px; flex: none; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--dim); font-size: 14px; line-height: 1; cursor: default; }
@@ -184,7 +188,8 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .win.rail .sb-top { padding: 0 6px; }
 .win.rail .app-name, .win.rail #wsbar, .win.rail .ws-name, .win.rail .ws-chev, .win.rail .goto, .win.rail .sb-scroll { display: none; }
 .win.rail .ws-switch { flex-direction: column; gap: 9px; padding: 10px 0; border-top: 0.5px solid var(--line); }
-.win.rail .ws-switch .spacer { display: none; }
+.win.rail .ws-switch > .ws-side:first-child { display: none; }
+.win.rail .ws-dots { flex-direction: column; flex-wrap: nowrap; gap: 9px; }
 
 /* 图标轨：固定区一枚一块 → 一条分割线 → 临时区（一个面板区一块，块里多枚时套一圈组色底）→ 轨尾一枚 ＋。
    块本身还是 .page-item，所以点击、右键标签菜单、组色底、选中态都走原来那套，只把行换成方块。 */
@@ -222,7 +227,8 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .win.rail.peek .sb-top { padding: 0 10px 6px; }
 .win.rail.peek .lights { padding-left: 74px; }
 .win.rail.peek .ws-switch { flex-direction: row; gap: 7px; padding: 9px 12px; }
-.win.rail.peek .ws-switch .spacer { display: block; }
+.win.rail.peek .ws-switch > .ws-side:first-child { display: flex; }
+.win.rail.peek .ws-dots { flex-direction: row; flex-wrap: wrap; gap: 7px; row-gap: 5px; }
 
 /* 窄轨图标的悬浮气泡：名字与路径只在这里出现，180ms 后贴图标右侧出，撞到窗口右缘就往左翻 */
 .rtip { position: fixed; z-index: 95; max-width: 280px; padding: 5px 9px; border-radius: 6px; background: rgba(32, 32, 34, 0.93); color: #fff; font-size: 11.5px; line-height: 1.4; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3); pointer-events: none; opacity: 0; transform: translateY(-50%) scale(0.985); transition: opacity 0.09s ease, transform 0.09s ease; }
@@ -640,8 +646,10 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .mi .ck { flex: none; width: 10px; font-size: 11px; text-align: center; }
 .mi .hint { flex: none; margin-left: auto; padding-left: 18px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; color: var(--dim); font-size: 11px; }
 .mi .arrow { flex: none; padding-left: 1px; color: var(--dim); font-size: 11px; }
-.mi .mic { flex: none; display: flex; width: 16px; height: 16px; }
+.mi .mic { flex: none; display: flex; align-items: center; justify-content: center; width: 16px; height: 16px; }
 .mi .mic img { width: 16px; height: 16px; border-radius: 4px; display: block; }
+/* 配色子菜单的色点：11px 圆点，浅色底上压一圈极淡的描边。 */
+.mi .mic .swatch { width: 11px; height: 11px; border-radius: 50%; display: block; background: var(--c); box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.18); }
 .mi[data-focus] { background: var(--accent-sel); color: #fff; }
 .mi[data-focus] .hint, .mi[data-focus] .arrow, .mi[data-focus] .ck { color: rgba(255, 255, 255, 0.9); }
 .mi.dis { opacity: 0.35; }

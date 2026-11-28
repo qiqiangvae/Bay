@@ -3,7 +3,7 @@ import { SKIN_LABEL, SKINS, THEME_LABEL, THEME_MODES } from './appearance';
 import { joinPath } from './format';
 import type { Entry, Page, Skin, SortKey, SpaceColor, ThemeMode } from './types';
 import { LANG_LABEL, type TranslateLang } from './translate';
-import { COLOR_NAME, PALETTE } from './workspace';
+import { COLOR_HEX, COLOR_NAME, PALETTE } from './workspace';
 
 /**
  * 场景表：每个场景只列「哪些动作、什么顺序、哪些收进子菜单」。
@@ -64,6 +64,8 @@ export type MenuNode =
       label: string;
       hint?: string;
       check?: boolean;
+      /** 行首图标 HTML：目前只有工作区配色子菜单的色点用。 */
+      icon?: string;
       sub?: MenuNode[];
     };
 
@@ -217,8 +219,15 @@ export function appearanceMenu(skin: Skin, theme: ThemeMode): MenuNode[] {
   ];
 }
 
+/** 配色子菜单：每项一枚色点 + 名称，当前项打勾；色值就是侧栏圆球那五色。 */
 function colorItems(color: SpaceColor): MenuNode[] {
-  return PALETTE.map((entry) => ({ run: 'setColor', arg: entry, label: COLOR_NAME[entry], check: color === entry }));
+  return PALETTE.map((entry) => ({
+    run: 'setColor',
+    arg: entry,
+    label: COLOR_NAME[entry],
+    check: color === entry,
+    icon: `<i class="swatch" style="--c:${COLOR_HEX[entry]}"></i>`,
+  }));
 }
 
 function leadPath(c: MenuContext): string {
