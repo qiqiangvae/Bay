@@ -1,5 +1,6 @@
 use crate::core::error::{ErrorCode, FsError};
 use crate::core::pathutil;
+use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use serde::Serialize;
 use std::fs;
 use std::os::macos::fs::MetadataExt;
@@ -146,8 +147,21 @@ pub fn read_entries(
     Ok(total)
 }
 
-/// 搜索时默认剪掉的目录名（小写，精确匹配）。用户可以在被搜索的目录里放 `.bayignore` 追加规则。
-const SKIP_DIRS: [&str; 7] = ["node_modules", ".git", "target", "dist", "build", ".next", ".venv"];
+/// 全局过滤规则：一行一条，语法同 `.gitignore`（`#` 注释、`!` 例外、目录尾斜杠）。
+/// 不区分大小写、只作用于搜索的递归；空串就是不过滤。规则文本由前端存在 `state.json` 里。
+fn build_ignore(root: &Path, rules: &str) -> Gitignore {
+    let mut builder = GitignoreBuilder::new(root);
+    let _ = builder.case_insensitive(true);
+    for line in rules.lines() {
+        let line = line.trim();
+        if line.is_empty() || line.starts_with('#') {
+            continue;
+        }
+        // 写错的一条只作废它自己，不连坐整份规则。
+        let _ = builder.add_line(None, line);
+    }
+    builder.build().unwrap_or_else(|_| Gitignore::empty())
+}
 
 pub struct SearchReport {
     pub total: usize,
@@ -157,6 +171,7 @@ pub struct SearchReport {
 }
 
 /// 递归搜索文件名。遍历交给 `ignore`（取消 = `filter_entry` 剪枝），命中判定与 `Entry` 语义仍走 `build_entry`。
+/// `rules` 是全局过滤规则（gitignore 语法）：命中目录就不进去，命中文件就不进结果。
 ///
 /// 被剪掉的目录自身不会被 `Walk` 吐出来，所以先记下它们的路径，遍历结束后补一次命中判断：
 /// 用户搜的就是 `node_modules` 这个名字时，那条目录仍应出现在结果里。
@@ -164,7 +179,7 @@ pub fn search_entries(
     dir: &str,
     query: &str,
     show_hidden: bool,
-    skip_noise: bool,
+    rules: &str,
     cancel: Arc<AtomicBool>,
     mut on_chunk: impl FnMut(Vec<Entry>),
 ) -> Result<SearchReport, FsError> {
@@ -178,6 +193,8 @@ pub fn search_entries(
         ));
     }
     let needle = query.trim().to_lowercase();
+    let ignore = build_ignore(root, rules);
+    let dir_ignore = ignore.clone();
     let pruned: Arc<Mutex<Vec<PathBuf>>> = Arc::new(Mutex::new(Vec::new()));
     let record = Arc::clone(&pruned);
     let watch = Arc::clone(&cancel);
@@ -202,7 +219,8 @@ pub fn search_entries(
             if is_bundle_name(&name) {
                 return false;
             }
-            if skip_noise && SKIP_DIRS.contains(&name.as_str()) {
+            // 目录名命中规则：不进去，但记下来（被剪掉的目录自身仍可被搜到）。
+            if dir_ignore.matched(item.path(), true).is_ignore() {
                 record.lock().unwrap().push(item.path().to_path_buf());
                 return false;
             }
@@ -217,6 +235,11 @@ pub fn search_entries(
         }
         let Ok(item) = item else { continue };
         if item.depth() == 0 {
+            continue;
+        }
+        // 文件命中规则就不进结果；目录已经在 filter_entry 里剪掉，不会走到这里。
+        let is_dir = item.file_type().map(|kind| kind.is_dir()).unwrap_or(false);
+        if !is_dir && ignore.matched(item.path(), false).is_ignore() {
             continue;
         }
         let Some(entry) = build_entry(item.path(), show_hidden) else { continue };
@@ -314,15 +337,18 @@ mod tests {
         assert_eq!(err.code, ErrorCode::NotFound);
     }
 
-    fn search_names(root: &std::path::Path, query: &str, skip_noise: bool) -> (Vec<String>, usize) {
+    fn search_names(root: &std::path::Path, query: &str, rules: &str) -> (Vec<String>, usize) {
         let cancel = Arc::new(AtomicBool::new(false));
         let mut names = Vec::new();
-        let report = search_entries(root.to_str().unwrap(), query, false, skip_noise, cancel, |batch| {
+        let report = search_entries(root.to_str().unwrap(), query, false, rules, cancel, |batch| {
             names.extend(batch.into_iter().map(|e| e.name));
         })
         .unwrap();
         (names, report.skipped_count)
     }
+
+    /// 与设置页的默认值同一份：内置的 7 个目录名现在是默认规则。
+    const DEFAULT_RULES: &str = "node_modules/\n.git/\ntarget/\ndist/\nbuild/\n.next/\n.venv/";
 
     #[test]
     fn search_prunes_noise_dirs_and_counts_them() {
@@ -336,7 +362,7 @@ mod tests {
         File::create(root.join("node_modules/pkg/state.js")).unwrap();
         File::create(root.join("notes.txt")).unwrap();
 
-        let (names, skipped) = search_names(root, "state", true);
+        let (names, skipped) = search_names(root, "state", DEFAULT_RULES);
         assert!(names.contains(&"state.rs".to_string()));
         assert!(names.contains(&"state_map.rs".to_string()));
         // 剪枝后不再进入依赖目录，也不进入点目录。
@@ -345,13 +371,13 @@ mod tests {
     }
 
     #[test]
-    fn search_without_pruning_finds_dependency_files() {
+    fn search_without_rules_finds_dependency_files() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
         fs::create_dir_all(root.join("node_modules/pkg")).unwrap();
         File::create(root.join("node_modules/pkg/state.js")).unwrap();
 
-        let (names, skipped) = search_names(root, "state", false);
+        let (names, skipped) = search_names(root, "state", "");
         assert_eq!(names, vec!["state.js".to_string()]);
         assert_eq!(skipped, 0);
     }
@@ -363,7 +389,7 @@ mod tests {
         fs::create_dir_all(&root).unwrap();
         File::create(root.join("state.js")).unwrap();
 
-        let (names, skipped) = search_names(&root, "state", true);
+        let (names, skipped) = search_names(&root, "state", DEFAULT_RULES);
         assert_eq!(names, vec!["state.js".to_string()]);
         assert_eq!(skipped, 0);
     }
@@ -374,9 +400,52 @@ mod tests {
         let root = tmp.path();
         fs::create_dir_all(root.join("node_modules/pkg")).unwrap();
 
-        let (names, skipped) = search_names(root, "node_modules", true);
+        let (names, skipped) = search_names(root, "node_modules", DEFAULT_RULES);
         // 目录自身仍作为一条结果出现，只是不进去。
         assert!(names.contains(&"node_modules".to_string()));
+        assert_eq!(skipped, 1);
+    }
+
+    #[test]
+    fn rules_hide_files_and_negation_brings_them_back() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        fs::create_dir(root.join("sub")).unwrap();
+        File::create(root.join("app.log")).unwrap();
+        File::create(root.join("keep.log")).unwrap();
+        File::create(root.join("notes.txt")).unwrap();
+
+        let (names, _) = search_names(root, "log", "*.log");
+        assert!(names.is_empty());
+
+        // 最后一条命中的规则赢：! 写例外。
+        let (names, _) = search_names(root, "log", "*.log\n!keep.log");
+        assert_eq!(names, vec!["keep.log".to_string()]);
+    }
+
+    #[test]
+    fn rules_are_case_insensitive() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        fs::create_dir_all(root.join("Build")).unwrap();
+        File::create(root.join("Build/out.o")).unwrap();
+
+        let (names, skipped) = search_names(root, "out", "build/");
+        assert!(names.is_empty());
+        assert_eq!(skipped, 1);
+    }
+
+    #[test]
+    fn broken_rule_only_drops_itself() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        fs::create_dir_all(root.join("dist")).unwrap();
+        File::create(root.join("dist/bundle.js")).unwrap();
+        File::create(root.join("keep.js")).unwrap();
+
+        // `[` 是没写完的字符组：这条作废，后面的 dist/ 照常生效。
+        let (names, skipped) = search_names(root, "js", "[\ndist/");
+        assert_eq!(names, vec!["keep.js".to_string()]);
         assert_eq!(skipped, 1);
     }
 
@@ -390,7 +459,7 @@ mod tests {
         fs::create_dir(root.join(".git")).unwrap();
         fs::write(root.join(".bayignore"), "*.log\n").unwrap();
 
-        let (names, _) = search_names(root, "log", true);
+        let (names, _) = search_names(root, "log", DEFAULT_RULES);
         assert!(names.is_empty());
     }
 }

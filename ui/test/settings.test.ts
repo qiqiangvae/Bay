@@ -252,6 +252,23 @@ describe('settings page', () => {
     state.store.editorApp = '';
   });
 
+  it('搜索分组带全局规则文本框与恢复默认', () => {
+    const html = settings.settingsPaneHTML('p_settings');
+    expect(html).toContain('<h3>搜索</h3>');
+    expect(html).toContain('data-toggle="skipSearchNoise"');
+    expect(html).toContain('data-searchignore="1"');
+    expect(html).toContain('data-ignore-reset="1"');
+    // 默认值就是原来那 7 个目录名
+    expect(html).toContain('node_modules/');
+    expect(html).toContain('7 条规则');
+
+    // 边打边存：换行统一，只改规则本身。
+    settings.editSearchIgnore('*.log\r\n!keep.log');
+    expect(state.store.searchIgnore).toBe('*.log\n!keep.log');
+    settings.resetSearchIgnore();
+    expect(state.store.searchIgnore).toBe(state.DEFAULT_SEARCH_IGNORE);
+  });
+
   it('reads and applies the fixed-label path abbreviation style', () => {
     expect(settings.applySetting('pinPathStyle', 'initial')).toBe(false);
     expect(state.store.pinPathStyle).toBe('initial');

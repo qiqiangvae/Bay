@@ -44,8 +44,8 @@ export const ipc = {
   listDir: (path: string, showHidden: boolean, requestId: string) =>
     invoke<void>('list_dir', { path, showHidden, requestId }),
   cancelListing: (requestId: string) => invoke<void>('cancel', { requestId }),
-  search: (path: string, query: string, showHidden: boolean, skipNoise: boolean, requestId: string) =>
-    invoke<void>('search', { path, query, showHidden, skipNoise, requestId }),
+  search: (path: string, query: string, showHidden: boolean, rules: string, requestId: string) =>
+    invoke<void>('search', { path, query, showHidden, rules, requestId }),
   watch: (path: string) => invoke<void>('watch', { path }),
   unwatch: (path: string) => invoke<void>('unwatch', { path }),
   fsOp: (op: OpRequest) => invoke<{ opId: string }>('fs_op', { op }),

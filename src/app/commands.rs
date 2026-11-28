@@ -117,7 +117,7 @@ pub fn search(
     path: String,
     query: String,
     show_hidden: bool,
-    skip_noise: bool,
+    rules: String,
     request_id: String,
 ) -> Result<(), FsError> {
     pathutil::validate_path(&path)?;
@@ -131,7 +131,7 @@ pub fn search(
     std::thread::spawn(move || {
         let emitter = app.clone();
         let chunk_id = request_id.clone();
-        let result = browse::search_entries(&path, &query, show_hidden, skip_noise, cancel, |entries| {
+        let result = browse::search_entries(&path, &query, show_hidden, &rules, cancel, |entries| {
             let _ = emitter.emit(
                 "search:chunk",
                 SearchChunk {

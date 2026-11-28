@@ -53,6 +53,17 @@ export const DEFAULT_LIST_FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Tex
 /** 每种排序键的默认方向：名称/种类正序，时间/大小倒序。 */
 export const SORT_DIR: Record<SortKey, 1 | -1> = { name: 1, mtime: -1, size: -1, kind: 1 };
 
+/** 搜索的默认过滤规则：原来那 7 个内置目录名，现在只是这份规则文本的默认值。 */
+export const DEFAULT_SEARCH_IGNORE = [
+  'node_modules/',
+  '.git/',
+  'target/',
+  'dist/',
+  'build/',
+  '.next/',
+  '.venv/',
+].join('\n');
+
 /** 侧栏拖宽的范围；246 是 ⌘\ 展开的默认宽度，92 是窄轨（CSS 固定）。 */
 export const SIDEBAR_WIDTH = { def: 246, min: 200, max: 420 };
 /** 名称列的下限，与 CSS 里 --cols 的 minmax(170px, 1fr) 是同一个数。 */
@@ -69,8 +80,10 @@ export type Store = {
   workspaces: Workspace[];
   wsIndex: number;
   showHidden: boolean;
-  /** 搜索时是否跳过 node_modules 之类目录；结果底部的「显示这些目录」只管这一次。 */
+  /** 搜索时是否应用过滤规则；结果底部的「显示这些目录」只管这一次。 */
   skipSearchNoise: boolean;
+  /** 全局过滤规则（一行一条，gitignore 语法）；空串＝不过滤。 */
+  searchIgnore: string;
   rail: boolean;
   /** 明暗模式：只换颜色语义，不动结构。 */
   theme: ThemeMode;
@@ -122,6 +135,7 @@ export const store: Store = {
   wsIndex: 0,
   showHidden: false,
   skipSearchNoise: true,
+  searchIgnore: DEFAULT_SEARCH_IGNORE,
   rail: false,
   theme: 'system',
   accent: '',
@@ -328,6 +342,7 @@ export function serializeState() {
     activeWorkspaceId: ws()?.id ?? null,
     showHidden: store.showHidden,
     skipSearchNoise: store.skipSearchNoise,
+    searchIgnore: store.searchIgnore,
     theme: store.theme,
     accent: store.accent,
     skin: store.skin,
@@ -488,6 +503,13 @@ export function restoreState(raw: unknown): boolean {
   store.showHidden = data.showHidden === true;
   // 默认开：字段缺失按开处理。
   store.skipSearchNoise = data.skipSearchNoise !== false;
+  // 规则缺失时：开关开着（或没写过）用默认那 7 项，开关关着则迁移成空规则。
+  store.searchIgnore =
+    typeof data.searchIgnore === 'string'
+      ? data.searchIgnore.replace(/\r\n?/g, '\n')
+      : data.skipSearchNoise === false
+        ? ''
+        : DEFAULT_SEARCH_IGNORE;
   store.theme = pick(THEME_MODES, data.theme, 'system');
   store.accent = cleanAccent(data.accent);
   store.skin = pick(SKINS, data.skin, 'native');
@@ -631,6 +653,11 @@ export function applyDirEnd(pageId: string, total: number, error?: FsError): voi
 }
 
 
+/** 这一次搜索带不带规则：本次点「显示这些目录」或总开关关掉时一律不带。 */
+function searchRules(expanded: boolean): string {
+  return expanded || !store.skipSearchNoise ? '' : store.searchIgnore;
+}
+
 /** 进入/重开搜索态：先放掉上一条还没跑完的请求，结果边到达边进列表。 */
 export function startSearch(pageId: string, query: string, expanded: boolean): void {
   const page = pageById(ws(), pageId);
@@ -655,7 +682,7 @@ export function startSearch(pageId: string, query: string, expanded: boolean): v
   view.scroll = 0;
   hooks.listingChanged(pageId);
   void ipc
-    .search(page.path, trimmed, store.showHidden, !expanded && store.skipSearchNoise, requestId)
+    .search(page.path, trimmed, store.showHidden, searchRules(expanded), requestId)
     .catch((err) => {
       const state = view.search;
       if (!state || state.req !== requestId) return;

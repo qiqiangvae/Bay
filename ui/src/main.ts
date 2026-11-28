@@ -45,7 +45,17 @@ import {
   syncInspector,
   toggleInspector,
 } from './inspector';
-import { applySetting, paintSettingsControls, resetAll, revealStateFile, setAppInfo, setSettingsFilter, toggleSetting } from './settings';
+import {
+  applySetting,
+  editSearchIgnore,
+  paintSettingsControls,
+  resetAll,
+  resetSearchIgnore,
+  revealStateFile,
+  setAppInfo,
+  setSettingsFilter,
+  toggleSetting,
+} from './settings';
 import {
   applyAppIcon,
   applyDirChunk,
@@ -2509,6 +2519,10 @@ function wireUiEvents(): void {
       if (applySetting(settingBtn.dataset.set ?? '', settingBtn.dataset.value ?? '')) renderAll();
       return;
     }
+    if (target.closest('[data-ignore-reset]')) {
+      resetSearchIgnore();
+      return;
+    }
     const switchBtn = target.closest<HTMLElement>('.setbody [data-toggle]');
     if (switchBtn) {
       const key = switchBtn.dataset.toggle ?? '';
@@ -2751,6 +2765,11 @@ function wireUiEvents(): void {
     // 强调色的取色器：拖动时即时生效，色点、色块与 hex 由设置页自己同步。
     if (input.dataset.accentpick) {
       applySetting('accent', input.value);
+      return;
+    }
+    // 搜索的全局过滤规则：边打边存，只影响下一次搜索。
+    if (input.dataset.searchignore) {
+      editSearchIgnore(input.value);
       return;
     }
     if (!input.classList.contains('search')) return;
