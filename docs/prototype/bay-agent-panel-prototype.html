@@ -1,0 +1,1137 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · Agent 面板改版（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{min-height:100%;overflow-anchor:none}
+body{
+  margin:0;padding:18px 22px 30px;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1200px 700px at 10% 6%,#2f3d58 0%,transparent 58%),
+    radial-gradient(900px 600px at 92% 94%,#4b2c4e 0%,transparent 62%),
+    linear-gradient(155deg,#12161d,#20262f 55%,#171a20);
+}
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --sidebar:rgba(238,238,240,.74); --list:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#1f8f81; --accent-sel:#17786c; --danger:#d70015;
+  --chip:rgba(0,0,0,.055); --accent-soft:rgba(31,143,129,.13); --danger-soft:rgba(215,0,21,.12);
+  --code-bg:rgba(0,0,0,.045); --ok:#2e9e5b;
+  --row-alt:rgba(0,0,0,.032); --row-h:27px;
+  --cols:minmax(140px,1fr) 104px 62px;
+  --shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4);
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --sidebar:rgba(38,38,40,.74); --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#3fb6a8; --accent-sel:#17786c; --danger:#ff6961;
+  --chip:rgba(255,255,255,.09); --accent-soft:rgba(63,182,168,.2); --danger-soft:rgba(255,105,97,.16);
+  --code-bg:rgba(255,255,255,.07); --ok:#3ddc84;
+  --row-alt:rgba(255,255,255,.045);
+  --shadow:0 30px 70px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+}
+.shell{width:min(100%,1400px);margin:0 auto;display:flex;flex-direction:column;gap:12px}
+.top{display:flex;align-items:flex-end;gap:12px;color:#fff;flex-wrap:wrap}
+.top h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.2px}
+.top p{margin:0;font-size:12px;line-height:1.65;color:rgba(255,255,255,.62);max-width:720px}
+.top .sp{margin-left:auto}
+.tbtn{height:26px;padding:0 10px;border:.5px solid rgba(255,255,255,.22);border-radius:7px;background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:12px;cursor:pointer}
+.tbtn:hover{background:rgba(255,255,255,.16)}
+kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;border-radius:4px;background:rgba(255,255,255,.1);border:.5px solid rgba(255,255,255,.16);color:#fff}
+
+/* 场景条 */
+.scen{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.scen .lab{font-size:11px;color:rgba(255,255,255,.45);letter-spacing:.5px;margin-right:2px}
+.scen button{height:25px;padding:0 9px;border-radius:7px;border:.5px solid rgba(255,255,255,.18);
+  background:rgba(255,255,255,.06);color:rgba(255,255,255,.8);font:inherit;font-size:11.5px;cursor:pointer;white-space:nowrap}
+.scen button:hover{background:rgba(255,255,255,.14);color:#fff}
+.scen button.on{background:#fff;color:#12161d;border-color:#fff;font-weight:600}
+
+/* ====== 窗口 ====== */
+.win{display:flex;height:620px;border-radius:11px;overflow:hidden;background:var(--bg);box-shadow:var(--shadow)}
+.sb{width:186px;flex:none;background:var(--sidebar);border-right:.5px solid var(--line);padding:0 8px;display:flex;flex-direction:column;gap:1px;font-size:12.5px}
+.sb .lights{height:38px;display:flex;align-items:center;gap:7px}
+.l{width:11px;height:11px;border-radius:50%}
+.l.r{background:#ff5f57}.l.y{background:#febc2e}.l.g{background:#28c840}
+.sb .app{font-weight:600;margin-bottom:8px;padding-left:2px}
+.sb .ws{display:flex;align-items:center;gap:7px;height:26px;padding:0 7px;border-radius:6px;font-weight:500}
+.sb .ws .dot{width:8px;height:8px;border-radius:50%;background:#0a6cff}
+.sb .go{display:flex;align-items:center;gap:6px;height:26px;padding:0 7px;border-radius:6px;color:var(--dim);font-size:12px;margin-bottom:6px}
+.sb .row{display:flex;align-items:center;gap:7px;height:26px;padding:0 7px;border-radius:6px}
+.sb .row .x{margin-left:auto;color:var(--dim);font-size:11px}
+.sb .row.on{background:var(--accent-soft)}
+.sb .row .grip{width:3px;height:13px;flex:none;border-radius:2px}
+.sb .row.on .grip{background:var(--accent)}
+.sb .hr{height:.5px;background:var(--line);margin:6px 0}
+.sb .newgrp{margin-top:6px;height:26px;display:flex;align-items:center;gap:6px;padding:0 7px;border-radius:6px;color:var(--dim);font-size:12px;border:.5px dashed var(--line)}
+.sb .bottom{margin-top:auto;display:flex;align-items:center;gap:7px;padding:9px 4px;color:var(--dim);font-size:11px}
+.sb .bottom .dot{width:8px;height:8px;border-radius:50%;background:#0a6cff}
+
+.main{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
+.tb{height:38px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:.5px solid var(--line);color:var(--dim)}
+.tb .sep{width:.5px;height:15px;background:var(--line)}
+.tb .ic{width:22px;height:22px;border-radius:5px;display:grid;place-items:center;color:var(--text)}
+.tb .ic.hot{background:var(--accent-soft);color:var(--accent)}
+.tb .tbnote{margin-left:auto;font-size:11px;color:var(--dim)}
+.panes{flex:1;min-height:0;display:flex;gap:8px;padding:8px}
+[hidden]{display:none!important}
+.g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
+.g.s12{width:12px;height:12px}.g.s13{width:13px;height:13px}.g.s14{width:14px;height:14px}
+
+.pane{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--list);border:.5px solid var(--line);border-radius:9px;overflow:hidden;position:relative;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.pane.focus{box-shadow:0 0 0 2px var(--accent),0 1px 3px rgba(0,0,0,.12)}
+.phead{height:29px;flex:none;display:flex;align-items:center;gap:6px;padding:0 9px;border-bottom:.5px solid var(--line);font-size:12px;color:var(--dim);background:var(--bg-head)}
+.phead .path{color:var(--text);font-weight:500}
+.phead .r{margin-left:auto;display:flex;align-items:center;gap:6px}
+.pbtn{width:20px;height:20px;border:0;border-radius:5px;background:transparent;color:var(--dim);cursor:pointer;display:grid;place-items:center}
+.pbtn:hover{background:var(--hover);color:var(--text)}
+
+.thead{height:23px;flex:none;display:grid;grid-template-columns:var(--cols);align-items:center;background:var(--bg-head);border-bottom:.5px solid var(--line);color:var(--dim);font-size:11px}
+.thead>div{padding-left:8px}
+.thead>div:last-child{text-align:right;padding-right:8px}
+.rows{flex:1;min-height:0;overflow:auto}
+.row{display:grid;grid-template-columns:var(--cols);height:var(--row-h);align-items:center;font-size:12.5px;cursor:default;user-select:none}
+.row>div{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-left:8px;display:flex;align-items:center;gap:6px}
+.row .c-size,.row .c-date{color:var(--dim);font-variant-numeric:tabular-nums;justify-content:flex-end;padding-right:8px}
+.row:nth-child(even){background:var(--row-alt)}
+.row:hover{background:var(--hover)}
+.row.sel,.row.sel:hover{background:var(--accent-sel);color:#fff}
+.row.sel .c-size,.row.sel .c-date{color:rgba(255,255,255,.85)}
+.row .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ico{width:15px;height:15px;flex:none;border-radius:3px;background:var(--dim)}
+.ico.pdf{background:#e5484d}.ico.doc{background:#0091ff}.ico.sheet{background:#30a46c}.ico.md{background:#8b8d98}.ico.img{background:#8e8e93}.ico.zip{background:#b08800}
+.statusbar{height:22px;flex:none;display:flex;align-items:center;gap:14px;padding:0 12px;border-top:.5px solid var(--line);font-size:11px;color:var(--dim)}
+
+/* ====== Agent 面板 ====== */
+.pane.agent .chatwrap{flex:1;min-height:0;position:relative;display:flex;flex-direction:column}
+.chat{flex:1;min-height:0;overflow:auto;padding:12px;display:flex;flex-direction:column;gap:10px}
+.chat>*{flex:0 0 auto}
+
+/* 文件 chip：全产品的签名细节——卡片头、引用、结果面板、导出名都用它 */
+.fchip{display:inline-flex;align-items:center;gap:5px;max-width:230px;height:20px;padding:0 6px;border-radius:6px;background:var(--chip);font-size:11.5px;font-weight:500;color:var(--text);flex:none}
+.fchip .g{color:var(--dim)}
+.fchip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.ctx{font-size:11px;color:var(--dim);letter-spacing:.1px;padding-left:2px}
+.msg.me{align-self:flex-end;max-width:86%;background:var(--accent-soft);border:.5px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12.5px;line-height:1.65}
+.msg.me .refs{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
+.empty{padding:6px 2px}
+.empty .eh{display:flex;align-items:center;gap:7px;font-size:13px;font-weight:600;margin-bottom:6px}
+.empty .eh .g{color:var(--accent)}
+.empty p{margin:0 0 12px;font-size:12px;line-height:1.75;color:var(--dim)}
+.estart{display:flex;align-items:center;gap:9px;width:100%;text-align:left;padding:9px 10px;margin-bottom:6px;
+  border:.5px solid var(--line);border-radius:9px;background:var(--list);color:var(--text);font:inherit;cursor:pointer}
+.estart:hover{background:var(--hover)}
+.estart .g{color:var(--dim);flex:none}
+.estart b{display:block;font-size:12.5px;font-weight:500}
+.estart small{display:block;font-size:11px;color:var(--dim);margin-top:2px;line-height:1.5}
+.empty .foot{font-size:11px;color:var(--dim);line-height:1.8;margin-top:10px}
+.setup{border:.5px dashed var(--line);border-radius:9px;padding:14px;text-align:center;color:var(--dim);font-size:12px;line-height:1.8}
+.setup b{color:var(--text);font-size:12.5px}
+.setup button{margin-top:10px;height:26px;padding:0 12px;border-radius:8px;border:0;background:var(--accent-sel);color:#fff;font:inherit;font-size:12px;font-weight:500;cursor:pointer}
+.setup .fine{font-size:11px;margin-top:8px}
+
+/* 卡片：一个请求一张卡 */
+.card{border:.5px solid var(--line);border-radius:12px;background:var(--bg);overflow:clip}
+.card .ch{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:7px;padding:10px 14px;
+  border-bottom:.5px solid var(--line);background:var(--bg);font-size:12.5px;font-weight:600}
+.card .ch .title{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .ch .sub{font-weight:400;color:var(--dim);font-size:11.5px;white-space:nowrap}
+.card .ch .state{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:11px;font-weight:400;color:var(--dim);white-space:nowrap}
+.card .ch .state>span{display:inline-flex;align-items:center;gap:5px}
+.card .ch .state .spin{width:11px;height:11px}
+.card .ch .state .go{color:var(--accent-sel)}
+.card .ch .state .err{color:var(--danger)}
+.card .ch .kbtn{width:22px;height:22px;border:0;border-radius:6px;background:transparent;color:var(--dim);cursor:pointer;display:grid;place-items:center;margin-left:2px}
+.card .ch .kbtn:hover{background:var(--hover);color:var(--text)}
+.card .bd{padding:12px 14px}
+.card .ft{display:flex;align-items:center;gap:7px;flex-wrap:wrap;padding:10px 14px;border-top:.5px solid var(--line);background:var(--bg-head)}
+.card .ft .gap{margin-left:auto}
+.card .ft button,.btn{height:26px;padding:0 11px;border-radius:8px;border:.5px solid var(--line);background:var(--list);
+  color:var(--text);font:inherit;font-size:12px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.card .ft button:hover,.btn:hover{background:var(--hover)}
+.btn.pri{background:var(--accent-sel);border-color:transparent;color:#fff}
+.btn.pri:hover{background:var(--accent-sel);filter:brightness(1.08)}
+.btn.quiet{border-color:transparent;background:transparent;color:var(--dim);padding:0 6px}
+.btn.quiet:hover{color:var(--text);background:var(--hover)}
+.btn.danger{color:var(--danger)}
+.btn .g{color:currentColor}
+
+/* Markdown 渲染后的正文：段落有节奏，代码块有边界 */
+.md{font-size:12.5px;line-height:1.75}
+.md p{margin:0 0 9px}
+.md p:last-child{margin-bottom:0}
+.md h4{margin:2px 0 8px;font-size:12.5px;font-weight:600}
+.md b{font-weight:600}
+.md code{font:11.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;padding:1px 4px;border-radius:4px;background:var(--code-bg)}
+.md ul,.md ol{margin:0 0 9px;padding-left:17px}
+.md li{margin:0 0 3px}
+.md li::marker{color:var(--dim)}
+.md pre{margin:0 0 9px;padding:9px 11px;border-radius:8px;background:var(--code-bg);overflow:auto}
+.md pre code{background:none;padding:0;font-size:11.5px;line-height:1.7;color:var(--text)}
+.md .caret{display:inline-block;width:6px;height:13px;background:var(--accent);vertical-align:-2px;margin-left:2px;animation:blink 1s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+.spin{width:12px;height:12px;border-radius:50%;border:1.5px solid var(--line);border-top-color:var(--accent);display:inline-block;animation:rot .7s linear infinite;flex:none}
+@keyframes rot{to{transform:rotate(360deg)}}
+.hint{font-size:11px;line-height:1.7;color:var(--dim)}
+.hint b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+.errbox{border-radius:8px;background:var(--danger-soft);color:var(--danger);padding:9px 11px;font-size:12px;line-height:1.7}
+.errbox b{font-weight:600}
+.errbox .why{display:block;color:var(--text);opacity:.72;font-size:11.5px;margin-top:3px}
+.bar{height:3px;border-radius:2px;background:var(--chip);overflow:hidden;margin:8px 0 7px}
+.bar i{display:block;height:100%;background:var(--accent);border-radius:2px}
+
+/* 工具调用：一行，点开看细节——不铺时间线 */
+.tool{border:.5px solid var(--line);border-radius:8px;background:var(--list);font-size:11.5px;overflow:hidden}
+.tool .th{display:flex;align-items:center;gap:7px;height:28px;padding:0 9px;color:var(--dim)}
+.tool .th .nm{color:var(--text);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tool .th .t{margin-left:auto;font-variant-numeric:tabular-nums;font-size:11px}
+.tool .th .ok{color:var(--ok)}
+.tool .td{padding:8px 10px;border-top:.5px solid var(--line);background:var(--code-bg);font:11px/1.7 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim)}
+
+/* 权限请求：必须能看懂要动哪个文件、同意什么 */
+.perm{border:.5px solid var(--line);border-radius:10px;background:var(--bg);overflow:hidden}
+.perm .ph{display:flex;align-items:center;gap:7px;padding:10px 12px;font-size:12px;font-weight:600;border-bottom:.5px solid var(--line)}
+.perm .ph .g{color:var(--dim)}
+.perm .pb{padding:10px 12px}
+.perm .diff{margin:0;padding:8px 10px;border-radius:8px;background:var(--code-bg);font:11px/1.7 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre;overflow:auto;max-height:150px}
+.perm .diff .add{color:var(--ok)}
+.perm .pf{display:flex;align-items:center;gap:7px;padding:10px 12px;border-top:.5px solid var(--line);background:var(--bg-head);flex-wrap:wrap}
+
+/* 输入框：一整块卡片，空着时不该有一大块空 */
+.composer{flex:none;margin:10px 12px;padding:10px 12px;border:.5px solid var(--line);border-radius:12px;background:var(--list);display:flex;flex-direction:column;gap:8px}
+.composer.hot{border-color:var(--accent);background:var(--hover)}
+.composer .refs{display:flex;flex-wrap:wrap;gap:5px}
+.composer .box{width:100%;min-height:24px;max-height:200px;border:0;background:transparent;color:var(--text);
+  font:inherit;font-size:12.5px;line-height:1.55;resize:none;outline:none;padding:0}
+.composer .box::placeholder{color:var(--dim)}
+.composer .cfoot{display:flex;align-items:center;gap:6px;min-width:0}
+.composer .cfchip{display:inline-flex;align-items:center;gap:5px;max-width:46%;height:24px;padding:0 8px;border-radius:6px;
+  border:0;background:var(--chip);color:var(--text);font:inherit;font-size:11.5px;cursor:pointer;min-width:0}
+.composer .cfchip:hover{background:var(--hover)}
+.composer .cfchip .cat{color:var(--dim);flex:none}
+.composer .cfchip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.composer .cfchip .g{color:var(--dim);flex:none}
+.composer .send{margin-left:auto;flex:none;width:26px;height:26px;border:0;border-radius:50%;display:grid;place-items:center;
+  background:var(--accent-sel);color:#fff;cursor:pointer}
+.composer .send:hover{filter:brightness(1.1)}
+.composer .send[disabled]{background:var(--chip);color:var(--dim);cursor:default}
+.composer .stop{margin-left:auto;flex:none;height:26px;padding:0 10px;border:0;border-radius:8px;background:var(--danger-soft);
+  color:var(--danger);font:inherit;font-size:11.5px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.composer .hintline{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--dim)}
+
+/* 拖入落点：只盖对话区，用主题 token，不出现占位能力 */
+.drop{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:18px;
+  background:color-mix(in srgb,var(--list) 86%,transparent);backdrop-filter:blur(2px)}
+.drop .z{width:min(300px,100%);padding:14px 16px;border:.5px dashed var(--line);border-radius:10px;background:var(--bg);text-align:center;color:var(--text)}
+.drop .z b{display:block;font-size:12.5px;font-weight:600}
+.drop .z small{display:block;margin-top:3px;font-size:11px;color:var(--dim);line-height:1.6}
+.drop .z.hot{border:.5px solid var(--accent);background:var(--accent-soft)}
+.drop .z.alt{border-style:dashed;background:transparent;color:var(--dim)}
+.drop .z.alt b{color:var(--text)}
+.drop .files{display:flex;gap:5px;flex-wrap:wrap;justify-content:center;margin-bottom:2px}
+
+/* 面板菜单 */
+.menu{position:absolute;z-index:30;min-width:212px;background:var(--list);border:.5px solid var(--line);border-radius:9px;padding:5px;
+  box-shadow:0 18px 44px rgba(0,0,0,.34);font-size:12.5px}
+.menu .mi{display:flex;align-items:center;gap:9px;height:25px;padding:0 8px;border-radius:5px;white-space:nowrap;color:var(--text)}
+.menu .mi:hover{background:var(--accent-sel);color:#fff}
+.menu .mi .hk{margin-left:auto;font-size:11px;color:var(--dim)}
+.menu .mi:hover .hk{color:rgba(255,255,255,.8)}
+.menu .mi .g{color:var(--dim)}
+.menu .mi:hover .g{color:#fff}
+.menu .sep{height:.5px;background:var(--line);margin:4px 6px}
+.menu .cap{font-size:10.5px;color:var(--dim);padding:4px 8px 2px;letter-spacing:.3px}
+
+/* slash 命令 */
+.slash{position:absolute;left:12px;right:12px;bottom:4px;z-index:20;background:var(--list);border:.5px solid var(--line);border-radius:10px;
+  box-shadow:0 18px 44px rgba(0,0,0,.34);padding:5px;font-size:12.5px}
+.slash .row2{display:flex;align-items:baseline;gap:9px;height:30px;padding:0 9px;border-radius:6px;color:var(--text)}
+.slash .row2.on{background:var(--accent-sel);color:#fff}
+.slash .row2 code{font:11.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;border-radius:4px;background:var(--chip);color:var(--text)}
+.slash .row2.on code{background:rgba(255,255,255,.18);color:#fff}
+.slash .row2 small{margin-left:auto;font-size:11px;color:var(--dim)}
+.slash .row2.on small{color:rgba(255,255,255,.85)}
+
+/* ====== 结果面板 ====== */
+.pane.result .rhead{height:29px;flex:none;display:flex;align-items:center;gap:8px;padding:0 9px;border-bottom:.5px solid var(--line);background:var(--bg-head);font-size:12px;color:var(--dim);white-space:nowrap;overflow:hidden}
+.pane.result .rhead .fchip{max-width:150px}
+.pane.result .rhead .toolbar{margin-left:auto;display:flex;align-items:center;gap:2px;flex:none}
+.pane.result .rhead .tb2{height:22px;padding:0 7px;border-radius:6px;border:0;background:transparent;color:var(--dim);font:inherit;font-size:11.5px;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.pane.result .rhead .tb2:hover{background:var(--hover);color:var(--text)}
+.rbar{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;padding:9px 14px;border-bottom:.5px solid var(--line);background:var(--list);flex-wrap:wrap}
+.seg{display:flex;border:.5px solid var(--line);border-radius:6px;overflow:hidden;font-size:11px}
+.seg span{padding:3px 9px;color:var(--dim);cursor:pointer;user-select:none}
+.seg span.on{background:var(--accent-sel);color:#fff}
+.rbar .meta{font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums}
+.rbar .right{margin-left:auto;display:flex;gap:6px;align-items:center}
+.rbar .warn{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--dim);background:var(--chip);padding:2px 7px;border-radius:6px}
+.rbody{flex:1;min-height:0;overflow:auto;padding:14px}
+.rbody:focus{outline:none}
+.rtext p{margin:0 0 11px;font-size:12.5px;line-height:1.85}
+.rtext p:last-child{margin-bottom:0}
+.cmp .p{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:12px 8px;border-top:.5px solid var(--line);border-radius:6px;cursor:default}
+.cmp .p:first-child{border-top:0}
+.cmp .p:hover{background:var(--hover)}
+.cmp .p.focus{background:var(--accent-soft)}
+.cmp .p>div{font-size:12.5px;line-height:1.85;min-width:0;word-break:break-word}
+.cmp .p .o{color:var(--dim)}
+.cmp .p .tag{display:none;font-size:10px;letter-spacing:.3px;font-weight:600;color:var(--dim);margin-bottom:3px}
+.cmp .p .acts{position:absolute;right:6px;bottom:6px;display:none;gap:4px}
+.cmp .p:hover .acts,.cmp .p.focus .acts{display:flex}
+.cmp .p .acts button{height:20px;padding:0 7px;border-radius:5px;border:.5px solid var(--line);background:var(--list);color:var(--dim);font:inherit;font-size:10.5px;cursor:pointer}
+.cmph{display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:0 8px 7px;font-size:10.5px;color:var(--dim)}
+.tier-mid .cmp .p{grid-template-columns:1fr;gap:4px}
+.tier-mid .cmp .p .tag{display:block}
+.tier-mid .cmph,.tier-narrow .cmph{display:none}
+.tier-narrow .cmp .p{grid-template-columns:1fr}
+.tier-narrow .cmp .p .o{display:none}
+.tier-narrow .cmp .p.open .o{display:block;margin-bottom:4px}
+.tier-narrow .cmp .p .tag{display:block}
+.tier-narrow .cmp .p{cursor:pointer}
+.caveat{display:flex;gap:6px;align-items:flex-start;border-radius:8px;background:var(--accent-soft);padding:9px 11px;font-size:11.5px;line-height:1.7;margin:0 0 12px}
+
+/* ====== 设置页 ====== */
+.set{flex:1;min-height:0;overflow:auto;padding:16px 18px}
+.set h3{font-size:10.5px;letter-spacing:.5px;color:var(--dim);margin:18px 0 4px;font-weight:600}
+.set h3:first-child{margin-top:0}
+.srow{display:flex;align-items:center;gap:12px;min-height:34px;padding:7px 0;border-top:.5px solid var(--line)}
+.srow:first-of-type{border-top:0}
+.srow .lb{flex:1;min-width:0;font-size:12.5px}
+.srow .lb small{display:block;color:var(--dim);font-size:11px;line-height:1.6;margin-top:2px}
+.srow.ind{padding-left:14px}
+.srow .ctl{flex:none;color:var(--dim);font-size:11.5px;display:flex;align-items:center;gap:8px}
+.selbox{height:24px;padding:0 8px;border:.5px solid var(--line);border-radius:6px;background:var(--list);display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text)}
+.sw{width:33px;height:19px;border-radius:10px;background:var(--accent-sel);position:relative;flex:none}
+.sw::after{content:'';position:absolute;top:2px;left:16px;width:15px;height:15px;border-radius:50%;background:#fff}
+.sw.off{background:var(--chip)}
+.sw.off::after{left:2px}
+.chips{display:flex;gap:5px}
+.chips span{padding:2px 8px;border-radius:20px;background:var(--chip);font-size:11px;color:var(--dim)}
+.chips span.on{background:var(--accent-soft);color:var(--accent-sel);font-weight:500}
+.mono{font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim)}
+
+/* ====== 工艺对照板 ====== */
+.craft{display:none;grid-template-columns:repeat(3,1fr);gap:12px;padding:4px}
+.craft.on{display:grid}
+@media(max-width:1180px){.craft{grid-template-columns:1fr 1fr}}
+@media(max-width:820px){.craft{grid-template-columns:1fr}}
+.demo{background:var(--list);border:.5px solid var(--line);border-radius:10px;padding:12px 13px;box-shadow:0 10px 30px rgba(0,0,0,.22)}
+.demo h4{margin:0 0 9px;font-size:11.5px;font-weight:600;color:var(--text);display:flex;align-items:center;gap:6px}
+.demo h4 .tagp{font-size:10px;font-weight:500;color:var(--dim);background:var(--chip);padding:1px 6px;border-radius:5px}
+.demo .lab2{font-size:10.5px;color:var(--dim);letter-spacing:.3px;margin:8px 0 4px}
+.demo .stage{border:.5px dashed var(--line);border-radius:8px;padding:9px 10px}
+.dens{padding:9px 11px;border:.5px solid var(--line);border-radius:9px;font-size:12.5px;line-height:1.7}
+.dens.after{padding:12px 14px;border-radius:12px}
+.pillx{display:inline-block;font-size:10.5px;font-weight:500;padding:2px 7px;border-radius:20px;background:var(--chip);color:var(--dim)}
+.statx{font-size:11px;color:var(--dim)}
+.statx .spin{width:10px;height:10px;margin-right:4px}
+.swatch{display:flex;align-items:center;gap:8px;font-size:11.5px}
+.swatch .box{width:74px;height:26px;border-radius:8px;display:grid;place-items:center;font-size:11.5px;font-weight:500}
+.scrollbox{max-height:120px;overflow:auto;border:.5px solid var(--line);border-radius:8px}
+.scrollbox .ch2{position:sticky;top:0;background:var(--bg);border-bottom:.5px solid var(--line);padding:7px 10px;font-size:11.5px;font-weight:600;display:flex;gap:6px;align-items:center}
+.scrollbox .bd2{padding:9px 10px;font-size:11.5px;line-height:1.75;color:var(--dim)}
+.kbdrow{display:flex;justify-content:space-between;font-size:11.5px;padding:3px 0;color:var(--text)}
+.kbdrow kbd{background:var(--chip);border:.5px solid var(--line);color:var(--text)}
+
+/* 说明 */
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;align-items:start}
+@media(max-width:1200px){.grid{grid-template-columns:1fr 1fr}}
+@media(max-width:760px){.grid{grid-template-columns:1fr}}
+.note{background:rgba(255,255,255,.055);border:.5px solid rgba(255,255,255,.13);border-radius:10px;padding:12px 14px;color:rgba(255,255,255,.72)}
+.note h2{margin:0 0 8px;font-size:12.5px;font-weight:600;color:#fff}
+.note ul,.note ol{margin:0;padding-left:16px;font-size:11.5px;line-height:1.9}
+.note li::marker{color:rgba(255,255,255,.35)}
+.note li b{color:#fff;font-weight:600}
+.note p{margin:0 0 7px;font-size:11.5px;line-height:1.8}
+.note code{font:10.5px/1.7 ui-monospace,SFMono-Regular,Menlo,monospace;padding:1px 4px;border-radius:3px;background:rgba(255,255,255,.1);color:rgba(255,255,255,.85)}
+.note .map{font-size:11px;line-height:1.95;color:rgba(255,255,255,.62)}
+.note .map b{color:#fff}
+.toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,14px);display:flex;align-items:center;gap:12px;
+  padding:9px 12px 9px 15px;border-radius:10px;background:rgba(28,28,30,.94);color:#fff;font-size:12.5px;
+  box-shadow:0 12px 34px rgba(0,0,0,.4);opacity:0;pointer-events:none;transition:opacity .16s,transform .16s;z-index:90}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-spark" viewBox="0 0 16 16"><path d="M8 1.8l1.5 4.1 4.1 1.5-4.1 1.5L8 13l-1.5-4.1L2.4 7.4l4.1-1.5z"/></symbol>
+<symbol id="i-file" viewBox="0 0 16 16"><path d="M4 2.2h4.6L12.2 5.6v8.2H4z"/><path d="M8.6 2.2v3.4h3.6"/></symbol>
+<symbol id="i-folder" viewBox="0 0 16 16"><path d="M2 5.4A1.4 1.4 0 0 1 3.4 4h2.4l1.1 1.5H12.6A1.4 1.4 0 0 1 14 6.9v4.7a1.4 1.4 0 0 1-1.4 1.4H3.4A1.4 1.4 0 0 1 2 11.6z"/></symbol>
+<symbol id="i-stop" viewBox="0 0 16 16"><rect x="4.6" y="4.6" width="6.8" height="6.8" rx="1.4"/></symbol>
+<symbol id="i-send" viewBox="0 0 16 16"><path d="M8 12.6V3.8M4.6 7.2 8 3.8l3.4 3.4"/></symbol>
+<symbol id="i-retry" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.6-3.7"/><path d="M13 2.6V5.4h-2.8"/></symbol>
+<symbol id="i-copy" viewBox="0 0 16 16"><rect x="5.6" y="5.6" width="7.4" height="7.4" rx="1.4"/><path d="M10.4 3.6H4.2a1.2 1.2 0 0 0-1.2 1.2v6.2"/></symbol>
+<symbol id="i-export" viewBox="0 0 16 16"><path d="M8 2.6v6.8M5.2 6.8 8 9.6l2.8-2.8"/><path d="M2.8 11.4v1.2a1.2 1.2 0 0 0 1.2 1.2h8a1.2 1.2 0 0 0 1.2-1.2v-1.2"/></symbol>
+<symbol id="i-pin" viewBox="0 0 16 16"><rect x="2.6" y="2.6" width="10.8" height="10.8" rx="1.8"/><path d="M2.6 6.4h10.8"/></symbol>
+<symbol id="i-more" viewBox="0 0 16 16"><circle cx="3.4" cy="8" r=".9"/><circle cx="8" cy="8" r=".9"/><circle cx="12.6" cy="8" r=".9"/></symbol>
+<symbol id="i-chev" viewBox="0 0 16 16"><path d="M4.4 6.4 8 10l3.6-3.6"/></symbol>
+<symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></symbol>
+<symbol id="i-gear" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1"/></symbol>
+<symbol id="i-close" viewBox="0 0 16 16"><path d="M4.4 4.4l7.2 7.2M11.6 4.4l-7.2 7.2"/></symbol>
+<symbol id="i-info" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.6"/><path d="M8 7.2v4M8 5.2v.6"/></symbol>
+<symbol id="i-warn" viewBox="0 0 16 16"><path d="M8 2.8 14 13H2z"/><path d="M8 6.4v3M8 11.4v.4"/></symbol>
+<symbol id="i-term" viewBox="0 0 16 16"><rect x="2.2" y="3.2" width="11.6" height="9.6" rx="1.6"/><path d="M4.8 6.6 6.8 8l-2 1.4M8.6 9.8h2.6"/></symbol>
+<symbol id="i-read" viewBox="0 0 16 16"><path d="M2.6 3.4h4.2A2 2 0 0 1 8.8 5.4v7.2a1.6 1.6 0 0 0-1.6-1.6H2.6z"/><path d="M13.4 3.4H9.2A2 2 0 0 0 7.2 5.4"/></symbol>
+<symbol id="i-pencil" viewBox="0 0 16 16"><path d="M11.2 2.6 13.4 4.8 5.8 12.4l-3 .8.8-3z"/></symbol>
+<symbol id="i-slash" viewBox="0 0 16 16"><path d="M9.6 2.8 6.4 13.2"/></symbol>
+<symbol id="i-lock" viewBox="0 0 16 16"><rect x="3.4" y="7" width="9.2" height="6.4" rx="1.4"/><path d="M5.6 7V5.4a2.4 2.4 0 0 1 4.8 0V7"/></symbol>
+</defs></svg>
+
+<div class="shell">
+
+  <div class="top">
+    <div>
+      <h1>Bay · Agent 面板改版（PROTOTYPE）</h1>
+      <p>按审查结论重做面板的交互与工艺：停止 / 重试 / 排队 / Markdown / 卡片解剖 / 结果面板身份 / 空态与断线 / 工具调用与权限。数据全部虚构，只验证形态，不是产品代码。</p>
+    </div>
+    <span class="sp"></span>
+    <button class="tbtn" id="themeBtn">深色</button>
+  </div>
+
+  <div class="scen" id="scen">
+    <span class="lab">场景</span>
+    <button data-s="empty">空态</button>
+    <button data-s="noagent">未配置</button>
+    <button data-s="drop">拖入</button>
+    <button data-s="streaming">翻译中</button>
+    <button data-s="done" class="on">完成</button>
+    <button data-s="queued">排队</button>
+    <button data-s="stopped">已停止</button>
+    <button data-s="failed">失败</button>
+    <button data-s="cached">缓存</button>
+    <button data-s="batch">批量</button>
+    <button data-s="chat">对话 + 工具</button>
+    <button data-s="permission">权限请求</button>
+    <button data-s="disconnect">断线</button>
+    <button data-s="result">结果面板</button>
+    <button data-s="resultmenu">结果菜单</button>
+    <button data-s="cmp">对照</button>
+    <button data-s="menu">面板菜单</button>
+    <button data-s="slash">/ 命令</button>
+    <button data-s="settings">设置页</button>
+    <button data-s="craft">工艺对照</button>
+  </div>
+
+  <div class="win" id="win">
+    <aside class="sb">
+      <div class="lights"><i class="l r"></i><i class="l y"></i><i class="l g"></i></div>
+      <div class="app">Bay</div>
+      <div class="ws"><i class="dot"></i> 季度报告</div>
+      <div class="go"><svg class="g s12" style="color:currentColor"><use href="#i-search"/></svg> 前往路径… <span style="margin-left:auto;font-size:10.5px">⌘K</span></div>
+      <div class="row"><svg class="g s14"><use href="#i-folder"/></svg> 桌面</div>
+      <div class="row"><svg class="g s14"><use href="#i-folder"/></svg> 工作</div>
+      <div class="row"><svg class="g s14"><use href="#i-folder"/></svg> 下载</div>
+      <div class="hr"></div>
+      <div class="row on"><i class="grip"></i> 季度报告 <span class="x">×</span></div>
+      <div class="row" data-s="done empty streaming queued stopped failed cached batch chat permission disconnect menu slash drop"><svg class="g s14"><use href="#i-spark"/></svg> Agent <span class="x">×</span></div>
+      <div class="row" data-s="result cmp"><svg class="g s14"><use href="#i-pin"/></svg> 报告-2026Q3.pdf <span class="x">×</span></div>
+      <div class="row" data-s="settings"><svg class="g s14"><use href="#i-gear"/></svg> 设置 <span class="x">×</span></div>
+      <div class="newgrp">＋ 新建面板区</div>
+      <div class="bottom"><i class="dot"></i><span>可用 147 GB</span><span style="margin-left:auto">⚙</span></div>
+    </aside>
+
+    <main class="main">
+      <div class="tb">
+        <span class="ic"><svg class="g s14"><use href="#i-folder"/></svg></span>
+        <span class="ic"><svg class="g s14"><use href="#i-pencil"/></svg></span>
+        <span class="ic"><svg class="g s14"><use href="#i-close"/></svg></span>
+        <i class="sep"></i>
+        <span class="ic"><svg class="g s14"><use href="#i-export"/></svg></span>
+        <i class="sep"></i>
+        <span class="ic"><svg class="g s14"><use href="#i-pin"/></svg></span>
+        <span class="ic"><svg class="g s14"><use href="#i-pin"/></svg></span>
+        <i class="sep"></i>
+        <span class="ic"><svg class="g s14"><use href="#i-term"/></svg></span>
+        <span class="ic"><svg class="g s14"><use href="#i-pencil"/></svg></span>
+        <span class="ic hot"><svg class="g s14"><use href="#i-spark"/></svg></span>
+        <i class="sep"></i>
+        <span class="ic"><svg class="g s14"><use href="#i-more"/></svg></span>
+        <span class="tbnote" id="tbNote">Agent · DeepSeek Harness 可用</span>
+      </div>
+
+      <div class="panes">
+
+        <!-- ============ 目录面板 ============ -->
+        <section class="pane dir" id="paneDir" data-s="empty noagent drop streaming done queued stopped failed cached batch chat permission disconnect menu slash result resultmenu cmp">
+          <div class="phead"><span>‹</span><span>›</span><span class="path">季度报告</span><span class="r"><svg class="g s14"><use href="#i-search"/></svg><svg class="g s14"><use href="#i-more"/></svg></span></div>
+          <div class="thead"><div>名称</div><div>修改日期</div><div>大小</div></div>
+          <div class="rows">
+            <div class="row sel"><div class="nm"><i class="ico pdf"></i>报告-2026Q3.pdf</div><div class="c-date">11月28日</div><div class="c-size">2.4 MB</div></div>
+            <div class="row"><div class="nm"><i class="ico doc"></i>附录-2026Q3.docx</div><div class="c-date">11月28日</div><div class="c-size">840 KB</div></div>
+            <div class="row"><div class="nm"><i class="ico img"></i>截图-看板.png</div><div class="c-date">11月27日</div><div class="c-size">1.1 MB</div></div>
+            <div class="row"><div class="nm"><i class="ico sheet"></i>数据.xlsx</div><div class="c-date">11月26日</div><div class="c-size">316 KB</div></div>
+            <div class="row"><div class="nm"><i class="ico md"></i>notes.md</div><div class="c-date">11月25日</div><div class="c-size">6 KB</div></div>
+            <div class="row"><div class="nm"><i class="ico zip"></i>归档-2025Q4.zip</div><div class="c-date">11月20日</div><div class="c-size">88 MB</div></div>
+          </div>
+          <div class="statusbar"><span>6 项</span><span>已选 1 项</span></div>
+        </section>
+
+        <!-- ============ Agent 面板 ============ -->
+        <section class="pane agent" id="paneAgent" data-s="empty noagent drop streaming done queued stopped failed cached batch chat permission disconnect menu slash result resultmenu cmp">
+          <div class="phead">
+            <svg class="g s14" style="color:var(--accent)"><use href="#i-spark"/></svg>
+            <button class="pbtn" style="width:auto;padding:0 4px;gap:3px;display:flex;align-items:center;color:var(--text);font-weight:500;font-size:12px">DeepSeek Harness
+              <svg class="g s12" style="color:var(--dim)"><use href="#i-chev"/></svg></button>
+            <span class="r">
+              <span data-s="empty drop streaming done queued stopped failed cached batch chat permission menu slash result cmp"
+                    style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--dim)">
+                <i style="width:6px;height:6px;border-radius:50%;background:var(--ok);display:inline-block"></i>可用
+              </span>
+              <span data-s="noagent disconnect" style="font-size:11px;color:var(--dim);display:inline-flex;align-items:center;gap:5px">
+                <i style="width:6px;height:6px;border-radius:50%;background:var(--dim);display:inline-block"></i>未连接
+              </span>
+              <button class="pbtn" aria-label="面板菜单"><svg class="g s14"><use href="#i-more"/></svg></button>
+            </span>
+          </div>
+
+          <div class="chatwrap">
+            <div class="chat" id="chat">
+
+              <!-- 空态：三件能做的事，不是一句「说点什么」 -->
+              <div class="empty" data-s="empty">
+                <div class="eh"><svg class="g s14"><use href="#i-spark"/></svg> 让 agent 处理这些文件</div>
+                <p>Bay 不读文件内容：它只把绝对路径交给 agent，模型在你选的 agent 那边。</p>
+                <button class="estart"><svg class="g s14"><use href="#i-export"/></svg><span><b>翻译选中的 1 个文件</b><small>简体中文 · 报告-2026Q3.pdf</small></span></button>
+                <button class="estart"><svg class="g s14"><use href="#i-pencil"/></svg><span><b>写一句指令</b><small>拖进来的文件会成为引用，路径随指令一起发出</small></span></button>
+                <button class="estart"><svg class="g s14"><use href="#i-slash"/></svg><span><b>看可用命令</b><small>输入 <code style="font:11px ui-monospace,Menlo,monospace;background:var(--chip);padding:1px 4px;border-radius:3px">/</code> 打开命令表</small></span></button>
+                <div class="foot">拖到对话区 = 发起翻译 · 拖到输入框 = 引用 · 当前 agent 可用</div>
+              </div>
+
+              <!-- 未配置：能力开关与未配置是两种状态 -->
+              <div class="setup" data-s="noagent">
+                <b>还没选 agent</b><br>
+                Bay 不含模型、不存 API key——翻译和对话都由你选的 agent 完成。<br>
+                <button>打开设置 → Agent</button>
+                <div class="fine">翻译入口不会消失，点了也会到这里。</div>
+              </div>
+
+              <!-- 会话开局的上下文：目录 + 选中项，不占正文 -->
+              <div class="ctx" data-s="streaming done queued stopped failed cached chat permission disconnect menu slash result cmp">上下文 · 季度报告 · 选中 1 项</div>
+
+              <!-- 用户那一句 -->
+              <div class="msg me" data-s="streaming done queued stopped failed cached chat permission disconnect menu slash result cmp">
+                翻译这个文件，术语按 GLOSSARY 统一
+                <div class="refs"><span class="fchip"><svg class="g s12"><use href="#i-file"/></svg><span>报告-2026Q3.pdf</span></span></div>
+              </div>
+
+              <div class="msg me" data-s="batch">
+                翻译这 3 个文件
+                <div class="refs"><span class="fchip"><svg class="g s12"><use href="#i-file"/></svg><span>报告-2026Q3.pdf</span></span><span class="fchip"><svg class="g s12"><use href="#i-file"/></svg><span>附录-2026Q3.docx</span></span><span class="fchip"><svg class="g s12"><use href="#i-file"/></svg><span>数据.xlsx</span></span></div>
+              </div>
+
+              <!-- ============ 翻译卡 ============ -->
+              <article class="card" id="cardTr" data-s="streaming done queued stopped failed cached batch disconnect menu slash result cmp">
+                <div class="ch">
+                  <span class="fchip"><svg class="g s12"><use href="#i-file"/></svg><span>报告-2026Q3.pdf</span></span>
+                  <span class="sub">译文 · 简体中文</span>
+                  <span class="state" id="trState">
+                    <span data-s="streaming" class="go"><i class="spin"></i>译文中 · 12s</span>
+                    <span data-s="done menu slash result resultmenu cmp">完成 · 24 段 · 18 秒</span>
+                    <span data-s="queued">排队中 · 第 2 条</span>
+                    <span data-s="stopped">已停止</span>
+                    <span data-s="failed" class="err">失败</span>
+                    <span data-s="cached">缓存 · 文件未改动</span>
+                    <span data-s="batch" class="go"><i class="spin"></i>第 2/3</span>
+                    <span data-s="disconnect" class="err">已断开</span>
+                  </span>
+                  <button class="kbtn" aria-label="卡片菜单"><svg class="g s14"><use href="#i-more"/></svg></button>
+                </div>
+
+                <div class="bd">
+                  <!-- 流式 -->
+                  <div class="md" data-s="streaming">
+                    <p>收入环比增长 <b>12%</b>，主要来自跨境结算费率的提升；拒付量降至处理量的 <code>0.31%</code>，为八个季度以来的最低水平。</p>
+                    <p>风控复审标记了 <b>14 家</b>商户需重新核验 KYB，除两家外均已提交材料<span class="caret"></span></p>
+                  </div>
+
+                  <!-- 完成：Markdown 渲染后的样子 -->
+                  <div class="md" data-s="done menu slash result resultmenu cmp">
+                    <h4>季度报告 · 商户服务</h4>
+                    <p>收入环比增长 <b>12%</b>，主要来自跨境结算费率的提升；拒付量降至处理量的 <code>0.31%</code>，为八个季度以来的最低水平。</p>
+                    <ul>
+                      <li>风控复审标记 <b>14 家</b>商户需重新核验 KYB，除两家外均已提交材料。</li>
+                      <li>跨境结算的费率提升贡献了新增营收的 <b>71%</b>。</li>
+                      <li>续约率 94%，高于上一季度的 92%。</li>
+                    </ul>
+                  </div>
+
+                  <!-- 排队中 -->
+                  <div data-s="queued">
+                    <div class="hint">排队中 · 前面还有 1 条，轮到这个文件会自己开始。</div>
+                  </div>
+
+                  <!-- 已停止 -->
+                  <div class="md" data-s="stopped">
+                    <p>收入环比增长 <b>12%</b>，主要来自跨境结算费率的提升；拒付量降至处理量的 <code>0.31%</code>，为八个季度以来的最低水平。</p>
+                    <p class="hint" style="margin-top:8px">已停止 · 保留了已译出的 8/24 段</p>
+                  </div>
+
+                  <!-- 失败：三类原因分开 -->
+                  <div data-s="failed">
+                    <div class="errbox">
+                      agent 已退出（进程结束）<span class="why">这一轮没有拿到结果；文件没有被改动，可以重试。</span>
+                    </div>
+                  </div>
+                  <div data-s="disconnect">
+                    <div class="errbox">
+                      连接已断开<span class="why">agent 进程不在了。重连之后这一条会重新发一次。</span>
+                    </div>
+                  </div>
+
+                  <!-- 缓存 -->
+                  <div class="md" data-s="cached">
+                    <p>收入环比增长 <b>12%</b>，主要来自跨境结算费率的提升；拒付量降至处理量的 <code>0.31%</code>。</p>
+                    <p class="hint" style="margin-top:8px">缓存键：路径 + 大小 + 修改时间 + 语言 + agent，都一致才命中。</p>
+                  </div>
+
+                  <!-- 批量：一张卡 + 第 N/M + 失败明细 -->
+                  <div data-s="batch">
+                    <div class="hint" style="margin-bottom:2px">第 <b>2</b>/3 · 附录-2026Q3.docx</div>
+                    <div class="bar"><i style="width:66%"></i></div>
+                    <div class="md" style="margin-top:8px">
+                      <p style="margin-bottom:6px">已完成 1 · 剩 1</p>
+                    </div>
+                    <div class="hint">失败 1：<span style="color:var(--danger)">归档-2025Q4.zip（不支持的类型，已跳过）</span><br>单条失败不打断整批。</div>
+                  </div>
+                </div>
+
+                <!-- 动作条：完成后才出现；运行中只有停止 -->
+                <div class="ft" data-s="done menu slash result resultmenu cmp cached">
+                  <button class="pri" data-act="pin"><svg class="g s13"><use href="#i-pin"/></svg>在面板中打开</button>
+                  <button data-act="copy"><svg class="g s13"><use href="#i-copy"/></svg>复制</button>
+                  <button data-act="export"><svg class="g s13"><use href="#i-export"/></svg>导出…</button>
+                  <button class="gap quiet" data-act="retry"><svg class="g s13"><use href="#i-retry"/></svg>重新翻译</button>
+                </div>
+                <div class="ft" data-s="stopped">
+                  <button data-act="copy"><svg class="g s13"><use href="#i-copy"/></svg>复制已出的部分</button>
+                  <button class="gap quiet" data-act="retry"><svg class="g s13"><use href="#i-retry"/></svg>重新翻译</button>
+                </div>
+                <div class="ft" data-s="failed disconnect">
+                  <button class="pri" data-act="retry"><svg class="g s13"><use href="#i-retry"/></svg>重试</button>
+                  <span class="hint">失败不影响磁盘上的文件</span>
+                </div>
+              </article>
+
+              <!-- ============ 对话卡：Markdown + 工具调用 ============ -->
+              <article class="card" id="cardChat" data-s="chat permission">
+                <div class="ch">
+                  <span class="title">先看这几个文件值不值得翻</span>
+                  <span class="state"><span data-s="chat">完成 · 42 秒</span><span data-s="permission" class="go"><i class="spin"></i>等你确认</span></span>
+                  <button class="kbtn" aria-label="卡片菜单"><svg class="g s14"><use href="#i-more"/></svg></button>
+                </div>
+                <div class="bd">
+                  <div class="md">
+                    <p>先看类型：<code>报告-2026Q3.pdf</code> 是 2.4 MB 的 PDF，可以直接读；<code>notes.md</code> 是纯文本，<code>数据.xlsx</code> 需要先转成表格。</p>
+                    <p><b>建议顺序</b></p>
+                    <ol>
+                      <li>报告-2026Q3.pdf —— 正文 24 段，术语集中在前 6 段</li>
+                      <li>附录-2026Q3.docx —— 与正文重复度高，只翻差异段</li>
+                      <li>notes.md —— 内部笔记，先不翻</li>
+                    </ol>
+                    <pre><code>from pypdf import PdfReader
+reader = PdfReader("报告-2026Q3.pdf")
+print(len(reader.pages))   # 24</code></pre>
+                    <p>要我把第 1、2 个按顺序翻成简体中文吗？</p>
+                  </div>
+
+                  <div class="tool" style="margin-top:10px">
+                    <div class="th">
+                      <svg class="g s12"><use href="#i-read"/></svg>
+                      <span class="nm">读取 报告-2026Q3.pdf</span>
+                      <span>24 页 · 18,204 字符</span>
+                      <span class="t ok">0.8s</span>
+                      <svg class="g s12" style="margin-left:6px;color:var(--dim)"><use href="#i-chev"/></svg>
+                    </div>
+                  </div>
+                  <div class="tool" style="margin-top:6px">
+                    <div class="th">
+                      <svg class="g s12"><use href="#i-term"/></svg>
+                      <span class="nm">运行 python3 extract.py</span>
+                      <span>退出码 0</span>
+                      <span class="t ok">1.4s</span>
+                      <svg class="g s12" style="margin-left:6px;color:var(--dim)"><use href="#i-chev"/></svg>
+                    </div>
+                    <div class="td">24 pages · 3 images skipped · 18,204 chars</div>
+                  </div>
+                </div>
+                <div class="ft" data-s="chat"><button data-act="copy"><svg class="g s13"><use href="#i-copy"/></svg>复制</button><button class="quiet gap" data-act="retry"><svg class="g s13"><use href="#i-retry"/></svg>重新回答</button></div>
+              </article>
+
+              <!-- ============ 权限请求 ============ -->
+              <div class="perm" data-s="permission">
+                <div class="ph"><svg class="g s13"><use href="#i-lock"/></svg>要写入 报告-2026Q3.zh.md</div>
+                <div class="pb">
+                  <div class="hint" style="margin-bottom:7px">当前目录 · 新文件 · 8.2 KB</div>
+                  <pre class="diff"><span class="add">+ # 季度报告 · 商户服务</span>
+<span class="add">+ 收入环比增长 12%，主要来自跨境结算费率的提升。</span>
+<span class="add">+ 拒付量降至处理量的 0.31%，为八个季度以来的最低水平。</span>
+<span class="add">+ 风控复审标记 14 家商户需重新核验 KYB。</span></pre>
+                </div>
+                <div class="pf">
+                  <button class="btn pri">允许一次</button>
+                  <button class="btn">总是允许写入这个目录</button>
+                  <button class="btn quiet gap">拒绝</button>
+                </div>
+              </div>
+
+            </div><!-- /chat -->
+
+            <!-- 拖入落点：只盖对话区，两块：发起翻译 / 加引用 -->
+            <div class="drop" id="dropZone" data-s="drop">
+              <div class="files">
+                <span class="fchip"><svg class="g s12"><use href="#i-file"/></svg><span>报告-2026Q3.pdf</span></span>
+                <span class="fchip"><svg class="g s12"><use href="#i-file"/></svg><span>附录-2026Q3.docx</span></span>
+              </div>
+              <div class="z hot"><b>翻译这 2 个文件</b><small>交给「翻译」固定入口，按当前目标语言出译文</small></div>
+              <div class="z alt"><b>放进输入框当引用</b><small>不发起请求，松手后接着写指令</small></div>
+            </div>
+
+            <!-- slash 命令表 -->
+            <div class="slash" data-s="slash">
+              <div class="cap">命令</div>
+              <div class="row2 on"><code>/translate</code><span>翻译引用的文件</span><small>当前 简体中文</small></div>
+              <div class="row2"><code>/lang</code><span>换目标语言</span><small>简体中文 ▾</small></div>
+              <div class="row2"><code>/clear</code><span>清空这个面板的对话</span><small>⌘⇧K</small></div>
+            </div>
+          </div><!-- /chatwrap -->
+
+          <!-- 输入框：三态（可发 / 生成中 / 未配置） -->
+          <div class="composer">
+            <div class="refs" data-s="streaming done queued stopped failed cached batch chat permission disconnect menu slash result cmp">
+              <span class="fchip"><svg class="g s12"><use href="#i-file"/></svg><span>报告-2026Q3.pdf</span></span>
+            </div>
+            <textarea class="box" rows="1" placeholder="写指令，拖文件进来当引用…"></textarea>
+            <div class="cfoot">
+              <button class="cfchip"><span class="cat">模型</span><span>DeepSeek V4 Flash</span><svg class="g s12"><use href="#i-chev"/></svg></button>
+              <button class="cfchip"><span class="cat">推理</span><span>中</span><svg class="g s12"><use href="#i-chev"/></svg></button>
+              <span data-s="streaming batch" style="margin-left:auto"><button class="stop"><svg class="g s12"><use href="#i-stop"/></svg>停止</button></span>
+              <span data-s="empty done queued stopped failed cached chat menu slash result cmp disconnect" style="margin-left:auto">
+                <button class="send" aria-label="发送 ⏎"><svg class="g s14"><use href="#i-send"/></svg></button>
+              </span>
+              <span data-s="noagent" style="margin-left:auto"><button class="send" disabled aria-label="发送"><svg class="g s14"><use href="#i-send"/></svg></button></span>
+            </div>
+            <div class="hintline">
+              <span data-s="empty done menu slash result cmp">⏎ 发送 · ⇧⏎ 换行 · / 命令</span>
+              <span data-s="streaming batch">生成中可以继续写，发送会排队</span>
+              <span data-s="queued">上一条还在跑，这条会排队</span>
+              <span data-s="failed stopped disconnect">失败了可以重试，或换一句更具体的</span>
+              <span data-s="noagent">先选 agent 才能发送</span>
+              <span data-s="cached">命中缓存，改文件或换语言才重新请求</span>
+              <span data-s="permission">等确认期间不能再发</span>
+              <span data-s="drop">松手前可以换落到哪一块</span>
+            </div>
+          </div>
+
+          <!-- 面板菜单 -->
+          <div class="menu" data-s="menu" style="right:10px;top:34px">
+            <div class="mi"><svg class="g s13"><use href="#i-retry"/></svg>重新连接 agent<span class="hk">⌘R</span></div>
+            <div class="mi"><svg class="g s13"><use href="#i-spark"/></svg>换 agent<span class="hk">DeepSeek Harness ›</span></div>
+            <div class="sep"></div>
+            <div class="mi"><svg class="g s13"><use href="#i-search"/></svg>在这个对话里查找<span class="hk">⌘F</span></div>
+            <div class="mi"><svg class="g s13"><use href="#i-copy"/></svg>复制整个对话</div>
+            <div class="mi"><svg class="g s13"><use href="#i-close"/></svg>清空对话<span class="hk">⌘⇧K</span></div>
+            <div class="sep"></div>
+            <div class="mi">单栏</div>
+            <div class="mi">关闭标签<span class="hk">⌘W</span></div>
+          </div>
+        </section>
+
+        <!-- ============ 结果面板 ============ -->
+        <section class="pane result" id="paneResult" data-s="result resultmenu cmp">
+          <div class="rhead">
+            <span class="fchip" title="报告-2026Q3.pdf"><svg class="g s12"><use href="#i-file"/></svg><span>报告-2026Q3.pdf</span></span>
+            <span class="toolbar">
+              <button class="tb2" title="导出译文（⌘S）"><svg class="g s12"><use href="#i-export"/></svg>导出…</button>
+              <button class="tb2" title="复制全文"><svg class="g s12"><use href="#i-copy"/></svg></button>
+              <button class="tb2" title="在 Finder 中显示源文件"><svg class="g s12"><use href="#i-folder"/></svg></button>
+              <button class="tb2" title="面板菜单"><svg class="g s12"><use href="#i-more"/></svg></button>
+            </span>
+          </div>
+          <div class="rbar">
+            <div class="seg"><span data-v="trans" class="on">译文</span><span data-v="cmp">对照</span></div>
+            <span class="meta" title="报告-2026Q3.pdf · 2.4 MB">译文 · 简体中文 · 24 段</span>
+            <span class="right">
+              <span class="meta" id="keyHint"></span>
+            </span>
+          </div>
+          <div class="rbody" id="rbody" tabindex="0">
+            <div class="rtext" data-view="trans">
+              <div class="md">
+                <h4>季度报告 · 商户服务</h4>
+                <p>收入环比增长 <b>12%</b>，主要来自跨境结算费率的提升；拒付量降至处理量的 <code>0.31%</code>，为八个季度以来的最低水平。</p>
+                <p>风控复审标记了 <b>14 家</b>商户需重新核验 KYB，除两家外均已提交材料。跨境结算的费率提升贡献了新增营收的 71%。</p>
+                <p>续约率 94%，高于上一季度的 92%。三个新区域合计贡献 12% 的新增营收，运营费用上升 4%。</p>
+              </div>
+            </div>
+            <div data-view="cmp" hidden class="cmpwrap">
+              <div class="cmph"><span>原文</span><span>译文</span></div>
+              <div class="cmp" id="cmplist">
+                <div class="p"><div class="o"><b class="tag">原文</b>Quarterly report — merchant services</div><div class="t"><b class="tag">译文</b>季度报告 · 商户服务<span class="acts"><button data-copy="o">复制原文</button><button data-copy="t">复制译文</button></span></div></div>
+                <div class="p"><div class="o"><b class="tag">原文</b>Revenue grew 12% quarter over quarter, driven by a higher take rate in cross-border settlement.</div><div class="t"><b class="tag">译文</b>收入环比增长 12%，主要来自跨境结算费率的提升。<span class="acts"><button data-copy="o">复制原文</button><button data-copy="t">复制译文</button></span></div></div>
+                <div class="p"><div class="o"><b class="tag">原文</b>Chargeback volume fell to 0.31% of processed volume, the lowest level in eight quarters.</div><div class="t"><b class="tag">译文</b>拒付量降至处理量的 0.31%，为八个季度以来的最低水平。<span class="acts"><button data-copy="o">复制原文</button><button data-copy="t">复制译文</button></span></div></div>
+                <div class="p"><div class="o"><b class="tag">原文</b>Risk review flagged 14 merchants for KYB re-verification; all but two have submitted documents.</div><div class="t"><b class="tag">译文</b>风控复审标记了 14 家商户需重新核验 KYB，除两家外均已提交材料。<span class="acts"><button data-copy="o">复制原文</button><button data-copy="t">复制译文</button></span></div></div>
+                <div class="p"><div class="o"><b class="tag">原文</b>Cross-border settlement contributed 71% of new revenue; renewal held at 94%, up from 92%.</div><div class="t"><b class="tag">译文</b>跨境结算贡献了 71% 的新增营收；续约率 94%，高于上一季度的 92%。<span class="acts"><button data-copy="o">复制原文</button><button data-copy="t">复制译文</button></span></div></div>
+              </div>
+            </div>
+          </div>
+          <div class="menu" data-s="resultmenu" style="right:10px;top:34px">
+            <div class="mi"><svg class="g s13"><use href="#i-export"/></svg>导出译文…<span class="hk">⌘S</span></div>
+            <div class="mi"><svg class="g s13"><use href="#i-export"/></svg>导出对照（markdown）</div>
+            <div class="sep"></div>
+            <div class="mi"><svg class="g s13"><use href="#i-retry"/></svg>重新翻译<span class="hk">简体中文 ›</span></div>
+            <div class="mi"><svg class="g s13"><use href="#i-folder"/></svg>在 Finder 中显示源文件</div>
+            <div class="sep"></div>
+            <div class="mi">关闭标签<span class="hk">⌘W</span></div>
+          </div>
+        </section>
+
+        <!-- ============ 设置页 ============ -->
+        <section class="pane" id="paneSettings" data-s="settings" hidden>
+          <div class="phead"><svg class="g s14"><use href="#i-gear"/></svg><span class="path">设置</span><span class="r"><svg class="g s14"><use href="#i-search"/></svg></span></div>
+          <div class="set">
+            <h3>AGENT</h3>
+            <div class="srow">
+              <div class="lb">Agent<small>通过 ACP 接入。Bay 不含模型，也不保存 API key；换 agent 只是换这条命令。</small></div>
+              <div class="ctl"><span class="selbox">DeepSeek Harness <svg class="g s12"><use href="#i-chev"/></svg></span></div>
+            </div>
+            <div class="srow">
+              <div class="lb">验证连接<small>不是使用前提：用到时 Bay 自己起进程。点一下＝起子进程做一次握手。</small></div>
+              <div class="ctl"><span style="display:inline-flex;align-items:center;gap:5px"><i style="width:6px;height:6px;border-radius:50%;background:var(--ok)"></i>DeepSeek Harness · 可用</span></div>
+            </div>
+            <div class="srow">
+              <div class="lb">启动命令<small>从 DMG / 访达启动时 PATH 里没有 nvm / homebrew，找不到命令就填绝对路径。</small></div>
+              <div class="ctl"><span class="mono">dsh acp</span></div>
+            </div>
+
+            <h3>能力</h3>
+            <div class="srow">
+              <div class="lb">翻译<small>行右键「翻译」、拖进 Agent 面板的「翻译」落点。关掉＝这些动作从所有菜单里消失。</small></div>
+              <div class="ctl"><span class="sw"></span></div>
+            </div>
+            <div class="srow ind">
+              <div class="lb">目标语言<small>「翻译」不带参数时用它。</small></div>
+              <div class="ctl"><span class="selbox">简体中文 <svg class="g s12"><use href="#i-chev"/></svg></span></div>
+            </div>
+            <div class="srow ind">
+              <div class="lb">「翻译为 ▸」的常用语言<small>最多三项；一个都不选时菜单里不出现这条子菜单。</small></div>
+              <div class="ctl"><span class="chips"><span class="on">简体中文</span><span class="on">英语</span><span>日语</span><span>韩语</span></span></div>
+            </div>
+            <div class="srow ind">
+              <div class="lb">完成后自动打开对照面板<small>只在固定入口的请求结束时触发；对话里问一句不弹。</small></div>
+              <div class="ctl"><span class="sw"></span></div>
+            </div>
+            <div class="srow ind">
+              <div class="lb">自动打开的位置<small>窄面板照常打开，视图自己落到「译文」。</small></div>
+              <div class="ctl"><span class="selbox">当前面板区右侧 <svg class="g s12"><use href="#i-chev"/></svg></span></div>
+            </div>
+            <div class="srow ind">
+              <div class="lb">缓存<small>命中条件：路径 + 大小 + 修改时间 + 语言 + agent 都没变。只在本次运行内有效。</small></div>
+              <div class="ctl"><span class="sw"></span></div>
+            </div>
+          </div>
+        </section>
+      </div><!-- /panes -->
+
+    </main>
+  </div>
+
+    <!-- 工艺对照板 -->
+    <div class="craft" id="craft">
+      <div class="demo">
+        <h4>状态表达</h4>
+        <div class="lab2">改前 · 每种终态都挂一个胶囊</div>
+        <div class="stage"><span class="pillx">完成</span> <span class="pillx">缓存</span> <span class="pillx">已停止</span></div>
+        <div class="lab2">改后 · 终态是安静的读数，只有进行中最显眼</div>
+        <div class="stage">
+          <div class="statx" style="margin-bottom:6px">完成 · 24 段 · 18 秒</div>
+          <div class="statx" style="margin-bottom:6px;color:var(--accent-sel)"><i class="spin"></i>译文中 · 12s</div>
+          <div class="statx" style="color:var(--danger)">失败</div>
+        </div>
+      </div>
+
+      <div class="demo">
+        <h4>卡片密度</h4>
+        <div class="lab2">改前 · 正文 9×11，比对话外边距还紧</div>
+        <div class="stage"><div class="dens">收入环比增长 12%，主要来自跨境结算费率的提升。</div></div>
+        <div class="lab2">改后 · 12×14，与面板节奏同一套</div>
+        <div class="stage"><div class="dens after">收入环比增长 12%，主要来自跨境结算费率的提升。</div></div>
+      </div>
+
+      <div class="demo">
+        <h4>主按钮对比度</h4>
+        <div class="lab2">改前 · 白压 #1f8f81 = 3.96:1（暗色主题 2.48:1）</div>
+        <div class="stage"><span class="swatch"><span class="box" style="background:#1f8f81;color:#fff">在面板中打开</span><span>3.96:1</span></span></div>
+        <div class="lab2">改后 · 白压 #17786c = 5.33:1，两套主题都过</div>
+        <div class="stage"><span class="swatch"><span class="box" style="background:#17786c;color:#fff">在面板中打开</span><span>5.33:1</span></span></div>
+      </div>
+
+      <div class="demo">
+        <h4>胶囊语义</h4>
+        <div class="lab2">改前 · 单独一个「中」看不出是什么</div>
+        <div class="stage"><span class="pillx" style="border-radius:11px;padding:4px 9px">中 ▾</span></div>
+        <div class="lab2">改后 · 类别在前，值在后；发送键三态</div>
+        <div class="stage" style="display:flex;align-items:center;gap:8px">
+          <span class="pillx" style="border-radius:6px;padding:5px 8px;font-size:11.5px"><span style="color:var(--dim)">推理</span> 中</span>
+          <span style="width:26px;height:26px;border-radius:50%;background:var(--accent-sel);display:grid;place-items:center;color:#fff"><svg class="g s14"><use href="#i-send"/></svg></span>
+          <span style="width:26px;height:26px;border-radius:50%;background:var(--chip);display:grid;place-items:center;color:var(--dim)"><svg class="g s14"><use href="#i-send"/></svg></span>
+          <span style="height:26px;padding:0 10px;border-radius:8px;background:var(--danger-soft);color:var(--danger);font-size:11.5px;display:inline-flex;align-items:center;gap:5px;font-weight:500"><svg class="g s12"><use href="#i-stop"/></svg>停止</span>
+        </div>
+      </div>
+
+      <div class="demo">
+        <h4>卡片头吸顶</h4>
+        <div class="lab2">长内容滚到一半，仍知道这是哪个文件的哪一轮</div>
+        <div class="scrollbox">
+          <div class="ch2"><span class="fchip" style="height:18px"><svg class="g s12"><use href="#i-file"/></svg><span>报告-2026Q3.pdf</span></span><span style="font-weight:400;color:var(--dim);font-size:11px">译文 · 简体中文</span><span style="margin-left:auto;font-weight:400;color:var(--dim);font-size:11px">完成</span></div>
+          <div class="bd2">收入环比增长 12%，主要来自跨境结算费率的提升；拒付量降至处理量的 0.31%，为八个季度以来的最低水平。风控复审标记了 14 家商户需重新核验 KYB，除两家外均已提交材料。跨境结算的费率提升贡献了新增营收的 71%。续约率 94%，高于上一季度的 92%。三个新区域合计贡献 12% 的新增营收，运营费用上升 4%。</div>
+        </div>
+      </div>
+
+      <div class="demo">
+        <h4>结果面板头部三态</h4>
+        <div class="stage" style="padding:0;border:0;overflow:hidden">
+          <div class="rbar" style="position:static;border-top:0">
+            <span class="fchip"><svg class="g s12"><use href="#i-file"/></svg><span>报告-2026Q3.pdf</span></span>
+            <span class="meta">译文 · 简体中文</span>
+          </div>
+          <div class="rbar" style="position:static">
+            <span class="fchip"><svg class="g s12"><use href="#i-file"/></svg><span>报告-2026Q3.pdf</span></span>
+            <span class="warn"><svg class="g s12"><use href="#i-warn"/></svg>源文件 11月28日 21:46 改动 · <b style="color:var(--text);font-weight:500">重新翻译</b></span>
+          </div>
+          <div class="rbar" style="position:static;border-bottom:0">
+            <span class="fchip"><svg class="g s12"><use href="#i-file"/></svg><span>报告-2026Q3.pdf</span></span>
+            <span class="meta">只有整篇译文 · agent 这次没按段返回</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="demo">
+        <h4>键盘</h4>
+        <div class="kbdrow"><span>发送 / 换行</span><span><kbd>⏎</kbd> <kbd>⇧⏎</kbd></span></div>
+        <div class="kbdrow"><span>停止这一轮</span><span><kbd>Esc</kbd></span></div>
+        <div class="kbdrow"><span>命令表</span><span><kbd>/</kbd></span></div>
+        <div class="kbdrow"><span>对话内查找</span><span><kbd>⌘F</kbd></span></div>
+        <div class="kbdrow"><span>清空对话</span><span><kbd>⌘⇧K</kbd></span></div>
+        <div class="kbdrow"><span>对照里逐段 / 退回</span><span><kbd>↑↓</kbd> <kbd>Esc</kbd></span></div>
+      </div>
+    </div>
+
+  <div class="grid">
+    <div class="note">
+      <h2>卡片解剖</h2>
+      <ul>
+        <li>一个请求一张卡；卡片头 = <b>文件 chip</b> + 结果类型/语言 + 安静的读数（完成 · 24 段 · 18 秒）+ 卡片菜单。</li>
+        <li>头吸顶：滚到正文中段也知道这是哪个文件的哪一轮。</li>
+        <li>运行中只有「停止」；完成后才出现「在面板中打开 / 复制 / 导出 / 重新翻译」。</li>
+        <li>失败分三种来源写清：agent 没起来、agent 返回错误、文件读不了。</li>
+        <li>批量是一张卡 + 第 N/M + 失败明细，串行，单条失败不打断。</li>
+      </ul>
+    </div>
+
+    <div class="note">
+      <h2>交互规则</h2>
+      <ul>
+        <li>流式只更新当前卡片的正文节点，不做整块重画；只有本来就贴底才继续跟着滚，往上翻不会被拽回去。</li>
+        <li>发送键三态：可发（实心）/ 生成中（换成停止）/ 不可发（灰）。失败与断线都是同一套。</li>
+        <li>排队可见：第二条显示「排队中 · 第 2 条」，不静默堵住。</li>
+        <li>空态给三件能做的事，未配置 agent 是单独的引导，不是同一句「说点什么」。</li>
+        <li>拖放只盖对话区：发起翻译 / 放进输入框当引用，两块都看得懂。</li>
+      </ul>
+    </div>
+
+    <div class="note">
+      <h2>正文与排版</h2>
+      <ul>
+        <li>Markdown 渲染：段落、粗体、行内代码、列表、代码块；标签不外泄。</li>
+        <li>正文 12.5 / 1.75；代码块 11.5 mono，圆角 8，底色 <code>--code-bg</code>。</li>
+        <li>间距一套：面板 12、卡片头 10×14、正文 12×14、动作条 10×14、输入框 10×12。</li>
+        <li>圆角嵌套：卡片 12 → 内部控件 8 → chip 6；不再一切都是胶囊。</li>
+        <li>主按钮用 <code>--accent-sel</code>（白字 5.33:1）；绿点、遮罩、白字都走 token。</li>
+      </ul>
+    </div>
+
+    <div class="note">
+      <h2>结果面板</h2>
+      <ul>
+        <li>有身份：文件 chip + 译文 · 语言 + 导出 / 复制全文 / 显示源文件。</li>
+        <li>译文 / 对照切换与段数条吸顶；对照仍按面板宽度分三档。</li>
+        <li>源文件改动 → 一行「源文件 … 改动 · 重新翻译」，不假装结果还新。</li>
+        <li>agent 没按段返回 → 只有整篇译文，并写清原因。</li>
+        <li>导出走现有 <code>fs_op</code>：进度、冲突弹窗、<code>⌘Z</code> 可撤销。</li>
+      </ul>
+    </div>
+
+    <div class="note">
+      <h2>工具调用与权限</h2>
+      <ul>
+        <li>工具调用是一行可展开的读数：读了什么、跑了什么、耗时、退出码。</li>
+        <li>权限请求必须落地：写哪个文件、diff 长什么样、允许一次 / 总是允许 / 拒绝。</li>
+        <li>这条要动 Rust 侧：ACP 的 <code>session/request_permission</code> 目前没有处理路径，需要注册 handler 并把请求转给前端面板。</li>
+        <li>不做的事：不替 agent 执行文件操作、不做撤销、不建索引。</li>
+      </ul>
+    </div>
+
+    <div class="note">
+      <h2>审查项 → 落点</h2>
+      <div class="map">
+        <b>P0</b> 停止/重试/缓存/导出/结果身份/stale/工具与权限/上下文/<code>/</code> 命令 —— 场景「翻译中 · 失败 · 缓存 · 结果面板 · 对话 + 工具 · 权限请求 · / 命令」<br>
+        <b>P1</b> 滚动跟随、吸顶头、动作条、键盘、排队、发送三态、面板菜单、断线、空态、同名标签、拖放、aria-live —— 见各场景与「键盘」<br>
+        <b>P2</b> Markdown、间距、composer 高度、对比度、状态表达、硬编码色、chip 语义、图标、卡片标题、sticky 条、段落间距 —— 「工艺对照」+ 各场景
+      </div>
+    </div>
+  </div>
+
+  <div class="note" style="grid-column:1/-1">
+    <h2>超出这份原型的部分</h2>
+    <p>会话历史持久化、OCR、多 agent 编排、MCP 渲染出口、签名与公证仍按 spec 的 Out of Scope 处理。工具调用与权限请求需要 Rust 侧先补 ACP 处理路径，这一条单独开一轮；其余场景都是现有代码可以直接改到的。</p>
+  </div>
+</div>
+
+<div class="toast" id="toast"><span id="toastMsg"></span></div>
+
+<script>
+(function () {
+  var scene = '';
+  var root = document.documentElement;
+  var chat = document.getElementById('chat');
+  var rbody = document.getElementById('rbody');
+  var resultPane = document.getElementById('paneResult');
+  var craft = document.getElementById('craft');
+  var win = document.getElementById('win');
+  var keyHint = document.getElementById('keyHint');
+
+  function applyScene(s) {
+    scene = s;
+    Array.prototype.forEach.call(document.querySelectorAll('#scen button'), function (b) {
+      b.classList.toggle('on', b.dataset.s === s);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-s]'), function (el) {
+      var list = el.dataset.s.split(/\s+/);
+      el.hidden = list.indexOf(s) < 0;
+    });
+    craft.classList.toggle('on', s === 'craft');
+    win.style.display = (s === 'craft') ? 'none' : 'flex';
+    document.getElementById('tbNote').textContent =
+      s === 'noagent' ? 'Agent · 未配置' : s === 'disconnect' ? 'Agent · 已断开' : 'Agent · DeepSeek Harness 可用';
+    if (s === 'result' || s === 'resultmenu' || s === 'cmp') setView(s === 'cmp' ? 'cmp' : 'trans');
+    if (s === 'craft') {
+      window.scrollTo(0, 0);
+      requestAnimationFrame(function () { window.scrollTo(0, 0); });
+    }
+    var tail = ['streaming','done','queued','stopped','failed','cached','batch','chat','permission','disconnect','menu','slash','result','resultmenu','cmp'];
+    chat.scrollTop = tail.indexOf(s) >= 0 ? chat.scrollHeight : 0;
+    // 流式 4 秒后落到完成，示意
+    clearTimeout(window.__t);
+    if (s === 'streaming') window.__t = setTimeout(function () { applyScene('done'); }, 4200);
+    // 链接
+    if (location.hash.replace('#', '') !== s) history.replaceState(null, '', '#' + s);
+  }
+
+  function setView(v) {
+    Array.prototype.forEach.call(resultPane.querySelectorAll('.seg span'), function (sp) {
+      sp.classList.toggle('on', sp.dataset.v === v);
+    });
+    Array.prototype.forEach.call(rbody.querySelectorAll('[data-view]'), function (el) {
+      el.hidden = el.dataset.view !== v;
+    });
+    keyHint.textContent = v === 'cmp' ? '↑↓ 逐段 · Esc 回译文' : '';
+    if (v === 'cmp') tier(resultPane, resultPane.clientWidth);
+  }
+
+  function tierFor(w) { return w >= 640 ? 'tier-wide' : (w >= 420 ? 'tier-mid' : 'tier-narrow'); }
+  function tier(el, w) {
+    if (!w || w < 40) return;
+    el.classList.remove('tier-wide', 'tier-mid', 'tier-narrow');
+    el.classList.add(tierFor(w));
+  }
+
+  document.getElementById('scen').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-s]');
+    if (b) applyScene(b.dataset.s);
+  });
+
+  resultPane.addEventListener('click', function (e) {
+    var sp = e.target.closest('.seg span');
+    if (sp) { setView(sp.dataset.v); return; }
+    var copy = e.target.closest('[data-copy]');
+    if (copy) {
+      toast(copy.dataset.copy === 'o' ? '已复制这一段原文' : '已复制这一段译文');
+      return;
+    }
+    var par = e.target.closest('.cmp .p');
+    if (!par) return;
+    var on = par.classList.contains('focus');
+    Array.prototype.forEach.call(resultPane.querySelectorAll('.cmp .p'), function (x) { x.classList.remove('focus'); });
+    if (!on) par.classList.add('focus');
+    if (resultPane.classList.contains('tier-narrow')) par.classList.toggle('open', !on);
+  });
+
+  resultPane.addEventListener('keydown', function (e) {
+    var pars = Array.prototype.slice.call(resultPane.querySelectorAll('.cmp .p'));
+    if (!pars.length) return;
+    if (e.key === 'Escape') { setView('trans'); return; }
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    var i = pars.findIndex(function (x) { return x.classList.contains('focus'); });
+    var n = e.key === 'ArrowDown' ? (i < 0 ? 0 : Math.min(i + 1, pars.length - 1)) : (i < 0 ? pars.length - 1 : Math.max(i - 1, 0));
+    pars.forEach(function (x) { x.classList.remove('focus'); });
+    pars[n].classList.add('focus');
+    pars[n].scrollIntoView({ block: 'nearest' });
+  });
+
+  // 卡片动作：pin → 结果面板；stop → 已停止；retry → 重跑
+  document.querySelectorAll('[data-act]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var a = btn.dataset.act;
+      if (a === 'pin') applyScene('result');
+      else if (a === 'stop') applyScene('stopped');
+      else if (a === 'retry') { applyScene('streaming'); }
+      else if (a === 'export') toast('导出 报告-2026Q3.zh.md · 可以在目录里撤销');
+      else if (a === 'copy') toast('已复制译文');
+    });
+  });
+
+  document.querySelectorAll('.perm .btn').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var t = b.textContent.trim();
+      toast(t.indexOf('拒绝') === 0 ? '已拒绝，agent 不会写这个文件' : '已允许写入');
+      applyScene('chat');
+    });
+  });
+
+  document.getElementById('themeBtn').addEventListener('click', function () {
+    var dark = root.dataset.theme === 'dark';
+    root.dataset.theme = dark ? 'light' : 'dark';
+    this.textContent = dark ? '深色' : '浅色';
+  });
+
+  if (window.ResizeObserver) new ResizeObserver(function () { tier(resultPane, resultPane.clientWidth); }).observe(resultPane);
+
+  var toastEl = document.getElementById('toast');
+  var toastMsg = document.getElementById('toastMsg');
+  function toast(msg) {
+    toastMsg.textContent = msg;
+    toastEl.classList.add('on');
+    clearTimeout(window.__tt);
+    window.__tt = setTimeout(function () { toastEl.classList.remove('on'); }, 2200);
+  }
+
+  var valid = ['empty','noagent','drop','streaming','done','queued','stopped','failed','cached','batch','chat','permission','disconnect','result','resultmenu','cmp','menu','slash','settings','craft'];
+  function fromHash() {
+    var h = (location.hash || '').replace('#', '');
+    if (valid.indexOf(h) >= 0 && h !== scene) applyScene(h);
+  }
+  window.addEventListener('hashchange', fromHash);
+  fromHash();
+  if (!scene) applyScene('done');
+})();
+</script>
+</body>
+</html>
