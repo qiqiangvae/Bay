@@ -282,15 +282,18 @@ describe('Agent 与翻译设置', () => {
     expect(state.store.autoOpenCompare).toBe(!auto);
   });
 
-  it('常用语言点一下加入 / 移除，但恒为三项', () => {
+  it('常用语言点一下加入 / 取消，最多三项', () => {
     state.store.translateQuickLangs = ['zh-Hans', 'en', 'ja'];
 
     settings.toggleQuickLang('ko');
     expect(state.store.translateQuickLangs).toEqual(['en', 'ja', 'ko']);
 
     settings.toggleQuickLang('en');
-    expect(state.store.translateQuickLangs).toHaveLength(3);
-    expect(state.store.translateQuickLangs).toEqual(['ja', 'ko', 'zh-Hans']);
+    expect(state.store.translateQuickLangs).toEqual(['ja', 'ko']);
+
+    settings.toggleQuickLang('ja');
+    settings.toggleQuickLang('ko');
+    expect(state.store.translateQuickLangs).toEqual([]);
   });
 
   it('启动命令去掉控制字符，空串即未配置', () => {

@@ -416,7 +416,7 @@ describe('Agent 与翻译设置的读回', () => {
     expect(state.store.compareOpenPlace).toBe('group');
   });
 
-  it('常用语言去重补足三项，启动命令被清洗', () => {
+  it('常用语言去重留三项、允许清空，启动命令被清洗', () => {
     const ok = state.restoreState({
       version: 1,
       agentCommand: '  npx\u0000 -y  agent ',
@@ -430,9 +430,17 @@ describe('Agent 与翻译设置的读回', () => {
     expect(ok).toBe(true);
     expect(state.store.agentCommand).toBe('npx -y agent');
     expect(state.store.translateLang).toBe('ko');
-    expect(state.store.translateQuickLangs).toEqual(['ko', 'en', 'zh-Hans']);
+    expect(state.store.translateQuickLangs).toEqual(['ko', 'en']);
     expect(state.store.translateEnabled).toBe(false);
     expect(state.store.autoOpenCompare).toBe(false);
     expect(state.store.compareOpenPlace).toBe('ownGroup');
+
+    const empty = state.restoreState({
+      version: 1,
+      translateQuickLangs: [],
+      workspaces: [{ id: 'ws_z', name: 'Z', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ type: 'pane', page: 'p1' }], pages: [pages[0]] }],
+    });
+    expect(empty).toBe(true);
+    expect(state.store.translateQuickLangs).toEqual([]);
   });
 });

@@ -108,7 +108,7 @@ export type Store = {
   agentCommand: string;
   /** 翻译的默认目标语言；「翻译为 ▸」只临时覆盖一次，不改这里。 */
   translateLang: TranslateLang;
-  /** 「翻译为 ▸」里的三个常用语言，恰好三项。 */
+  /** 「翻译为 ▸」里的常用语言，最多三项；一个都不留时这条子菜单不出现。 */
   translateQuickLangs: TranslateLang[];
   /** 能力 · 翻译的总开关：关掉＝相关动作从所有菜单里消失。 */
   translateEnabled: boolean;
@@ -478,20 +478,17 @@ function cleanCommand(raw: unknown): string {
   return raw.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 400);
 }
 
-/** 常用语言：只留合法值、去重、补到恰好三项。 */
+/** 常用语言：只留合法值、去重、最多三项。一个都不留是允许的（菜单里就不出现这个子菜单）。 */
 function cleanQuickLangs(raw: unknown): TranslateLang[] {
-  const fallback: TranslateLang[] = ['zh-Hans', 'en', 'ja'];
+  // 字段缺失＝老版本存档，用默认那三个；写成了空数组就是真的都不要。
+  if (!Array.isArray(raw)) return ['zh-Hans', 'en', 'ja'];
   const out: TranslateLang[] = [];
-  for (const item of Array.isArray(raw) ? raw : []) {
+  for (const item of raw) {
     if (typeof item !== 'string') continue;
     if (!(TRANSLATE_LANGS as readonly string[]).includes(item)) continue;
     if (out.includes(item as TranslateLang)) continue;
     out.push(item as TranslateLang);
     if (out.length === 3) break;
-  }
-  for (const item of fallback) {
-    if (out.length === 3) break;
-    if (!out.includes(item)) out.push(item);
   }
   return out;
 }

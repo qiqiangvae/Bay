@@ -3,7 +3,7 @@ import { fontWarningText } from './fontpick';
 import { esc, pretty } from './format';
 import { activeApp } from './apps';
 import { agentRuntime } from './agent';
-import { agentCommandLabel } from './agentpresets';
+import { agentCommandLabel, agentDisplayName } from './agentpresets';
 import { LANG_LABEL, TRANSLATE_LANGS, type TranslateLang } from './translate';
 import { I, PLACE_ICON } from './icons';
 import { ipc } from './ipc';
@@ -183,12 +183,12 @@ const appRow = (kind: ExternalAppKind): string => {
     `<span class="val">${esc(app ? app.name : '未检测到，点这里选一个')}${I.chevD}</span></button>`;
 };
 
-/** Agent 状态：未配置 / 未连接 / 已连接，后面跟一句能做什么。 */
+/** Agent 状态：未配置 / 未启动 / 可用。连接不是使用前提，用的时候才起进程。 */
 function agentStatusText(): string {
   const runtime = agentRuntime();
   if (!store.agentCommand) return '未配置';
-  if (!runtime.connected) return '未连接 · 点这里连接';
-  return `${runtime.name || 'Agent'} · 已连接`;
+  if (!runtime.connected) return '未启动 · 用到时才起';
+  return `${agentDisplayName(runtime.name) || 'Agent'} · 可用`;
 }
 
 const agentCommandInput = (): string =>
@@ -247,8 +247,8 @@ export function settingsPaneHTML(pageId: string): string {
           `<button class="setrow linkrow" data-agentmenu="1" aria-haspopup="menu"><span class="lbl"><b>Agent</b>` +
             `<span class="desc">通过 ACP 接入。Bay 不含模型，也不保存 API key；换 agent 只是换这条命令。</span></span>` +
             `<span class="val">${esc(agentCommandLabel(store.agentCommand))}${I.chevD}</span></button>` +
-            `<button class="setrow linkrow" data-agentconnect="1"><span class="lbl"><b>连接</b>` +
-            `<span class="desc">起子进程、握手、连上就能用；断线后点这里重连。</span></span>` +
+            `<button class="setrow linkrow" data-agentverify="1"><span class="lbl"><b>验证连接</b>` +
+            `<span class="desc">不是使用前提：用到时 Bay 自己起进程。点一下＝起子进程做一次握手，验证命令配得对。</span></span>` +
             `<span class="val">${esc(agentStatusText())}</span></button>` +
             row('启动命令', '内置项会写在这里。从 DMG / 访达启动时 PATH 里没有 nvm、homebrew；找不到命令就填绝对路径。', agentCommandInput()),
         )}
@@ -256,7 +256,7 @@ export function settingsPaneHTML(pageId: string): string {
           '能力',
           row('翻译', '行右键「翻译」、拖进 Agent 面板的「翻译」落点。关掉＝这些动作从所有菜单里消失。', switchButton('translateEnabled', store.translateEnabled, '翻译')) +
             row('目标语言', '「翻译」不带参数时用它。', seg('translateLang', store.translateLang, TRANSLATE_LANGS.map((lang): [string, string] => [lang, LANG_LABEL[lang]])), '', true) +
-            row('「翻译为 ▸」的常用语言', '恰好三项；再点第四个会把最早选的那个换掉。', quickLangChips(), '', true) +
+            row('「翻译为 ▸」的常用语言', '最多三项，再点第四个会顶掉最早那个。点选中的取消；一个都不选时菜单里不出现这条子菜单。', quickLangChips(), '', true) +
             row('完成后自动打开对照面板', '只在固定入口发起的请求结束时触发；对话里问一句不弹。已有结果面板时复用它。', switchButton('autoOpenCompare', store.autoOpenCompare, '完成后自动打开对照面板'), '', true) +
             row('自动打开的位置', '窄面板照常打开，视图自己落到「译文」。', seg('compareOpenPlace', store.compareOpenPlace, [['group', '当前面板区右侧'], ['ownGroup', '单独一个面板区']]), '', true),
         )}
@@ -521,18 +521,12 @@ export function toggleSetting(key: string): void {
   paintSettingsControls();
 }
 
-/** 「翻译为 ▸」的常用语言：点一下加入 / 移除；已满三项时顶掉最早那个。 */
+/** 「翻译为 ▸」的常用语言：点一下加入 / 取消；满三项时再加会顶掉最早那个。 */
 export function toggleQuickLang(lang: TranslateLang): void {
   const current = store.translateQuickLangs;
-  const next = current.includes(lang)
+  store.translateQuickLangs = current.includes(lang)
     ? current.filter((item) => item !== lang)
     : [...current, lang].slice(-3);
-  // 恰好三项：删到不足时把默认那三个里缺的补回来。
-  for (const fallback of ['zh-Hans', 'en', 'ja'] as TranslateLang[]) {
-    if (next.length === 3) break;
-    if (!next.includes(fallback)) next.push(fallback);
-  }
-  store.translateQuickLangs = next.slice(0, 3);
   scheduleSave();
 }
 
