@@ -32,8 +32,8 @@ const ICONS: &[(&str, &str, &[u8])] = &[
     ("cove", "teal", include_bytes!("../assets/appicons/cove-teal-512.png")),
 ];
 
-/// 未知组合一律回默认：窗外海 · 石墨，也就是这个功能之前的样子。不在边界上多做一层校验。
-const DEFAULT: &[u8] = include_bytes!("../assets/appicons/bay-graphite-512.png");
+/// 未知组合一律回默认：窗外海 · 纸白。不在边界上多做一层校验。
+const DEFAULT: &[u8] = include_bytes!("../assets/appicons/bay-paper-512.png");
 
 fn png(shape: &str, palette: &str) -> &'static [u8] {
     ICONS
@@ -67,7 +67,7 @@ mod tests {
     #[test]
     fn every_combination_maps_to_its_own_png() {
         assert_eq!(ICONS.len(), SHAPES.len() * PALETTES.len(), "表里少了组合");
-        // 二十张互不相同：哪一格落到兜底（bay-graphite）都会在这里变成重复。
+        // 二十张互不相同：哪一格落到兜底（bay-paper）都会在这里变成重复。
         let mut seen: Vec<&[u8]> = Vec::new();
         for shape in SHAPES {
             for palette in PALETTES {
@@ -81,7 +81,7 @@ mod tests {
 
     #[test]
     fn unknown_shape_or_palette_falls_back_to_default() {
-        assert_eq!(png("nope", "graphite"), DEFAULT);
+        assert_eq!(png("nope", "paper"), DEFAULT);
         assert_eq!(png("blinds", "nope"), DEFAULT);
     }
 }

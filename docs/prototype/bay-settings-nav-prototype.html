@@ -257,7 +257,7 @@ const I = {
 };
 
 const SHAPES = ['bay', 'blinds', 'leaf', 'cove'];
-const PALETTES = [['graphite', '石墨：原来那套'], ['paper', '纸白：纯白底'], ['peach', '蜜桃：暖橙底'], ['mint', '薄荷：冷绿底'], ['teal', '海玻璃：海青实底']];
+const PALETTES = [['graphite', '石墨'], ['paper', '纸白'], ['peach', '蜜桃'], ['mint', '薄荷'], ['teal', '海玻璃']];
 const iconSrc = (shape, palette) => '../../ui/src/assets/appicons/' + shape + '-' + palette + '.svg';
 const ICON_LABEL = { bay: '窗外海', blinds: '百叶窗', leaf: '月桂叶', cove: '括号湾' };
 const ACCENTS = [['#0a6cff', '蓝'], ['#8e4cf0', '紫'], ['#e0245e', '粉'], ['#c46a00', '橙'], ['#2f9e44', '绿'], ['#73737b', '石墨']];
@@ -278,7 +278,7 @@ const MODS = [
 
 const state = {
   theme: 'light', w: 720, mod: 'appearance', q: '',
-  skin: 'native', glass: 'regular', themeMode: 'system', accent: '', icon: 'bay', palette: 'graphite', fileIcons: 'bay', catFlavor: 'auto',
+  skin: 'native', glass: 'regular', themeMode: 'system', accent: '', icon: 'bay', palette: 'paper', fileIcons: 'bay', catFlavor: 'auto',
   listDensity: 'normal', listTextSize: 'normal', fontFamily: '', showHidden: false,
   defaultMode: 'list', defaultSort: 'name',
   railStart: false, pinPathStyle: 'fold',
@@ -322,8 +322,8 @@ const groupWithHead = (title, desc, control, rows, off) =>
 function appearance() {
   // 先配色后形状：挑的是这个形状在这档底色下的样子，缩略图都跟着当前组合走。
   const paletteRow = () => '<div class="setrow"><span class="lbl"><b>图标配色</b><span class="desc">同一种形状的底色，五档挑一个。</span></span>' +
-    '<span class="iconopts" data-palettes="1">' + PALETTES.map(([id, hint]) =>
-      '<button data-palette="' + id + '" title="' + hint + '" class="' + (state.palette === id ? 'on' : '') + '" aria-pressed="' + (state.palette === id) + '">' +
+    '<span class="iconopts" data-palettes="1">' + PALETTES.map(([id, label]) =>
+      '<button data-palette="' + id + '" title="' + label + '" class="' + (state.palette === id ? 'on' : '') + '" aria-pressed="' + (state.palette === id) + '">' +
       '<img src="' + iconSrc(state.icon, id) + '" alt=""></button>').join('') + '</span></div>';
 
   const iconRow = () => '<div class="setrow"><span class="lbl"><b>应用图标</b><span class="desc">只改 Dock 里运行中的图标。</span></span>' +

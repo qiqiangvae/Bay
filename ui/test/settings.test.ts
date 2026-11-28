@@ -97,12 +97,12 @@ describe('settings page', () => {
     // 当前组合放大摆出来，形状在托盘里挑
     expect(html).toContain('class="iconnow"');
     expect(html).toContain('class="iconopts"');
-    // 图标配色：五档都在，默认石墨；配色行排在形状行上面（先配色后形状）
+    // 图标配色：五档都在，默认纸白；配色行排在形状行上面（先配色后形状）
     expect(html).toContain('data-set="iconPalette"');
     for (const palette of ['graphite', 'paper', 'peach', 'mint', 'teal']) {
       expect(html).toContain(`data-value="${palette}"`);
     }
-    expect(html).toContain('data-value="graphite" title="石墨：原来那套" aria-pressed="true" class="on"');
+    expect(html).toContain('data-value="paper" title="纸白" aria-pressed="true" class="on"');
     expect(html.indexOf('data-set="iconPalette"')).toBeLessThan(html.indexOf('data-set="icon"'));
     // 二十张缩略图都得有 src：少一张就是一个空格子（glob 没匹配上时会是 undefined）
     expect(html).toContain('data-palettes="1"');

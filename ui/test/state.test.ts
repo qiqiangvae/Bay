@@ -287,7 +287,7 @@ describe('state.json', () => {
     expect(state.store.icon).toBe('bay');
   });
 
-  it('reads the icon palette, falling back to graphite', () => {
+  it('reads the icon palette, falling back to paper', () => {
     const base = {
       version: 1,
       workspaces: [{ id: 'ws_palette', name: '配色', color: 'blue', focused: 'p1', prevFocus: 'p1', pages: [pages[0]] }],
@@ -295,11 +295,11 @@ describe('state.json', () => {
     expect(state.restoreState({ ...base, iconPalette: 'peach' })).toBe(true);
     expect(state.store.iconPalette).toBe('peach');
     expect((state.serializeState() as Record<string, unknown>).iconPalette).toBe('peach');
-    // 这个功能之前写的 state.json 没有这个字段：回到石墨，跟原来长得一样
+    // 没写这个字段、或者写了不认识的值，都回到默认的纸白
     expect(state.restoreState({ ...base })).toBe(true);
-    expect(state.store.iconPalette).toBe('graphite');
+    expect(state.store.iconPalette).toBe('paper');
     expect(state.restoreState({ ...base, iconPalette: 'nope' })).toBe(true);
-    expect(state.store.iconPalette).toBe('graphite');
+    expect(state.store.iconPalette).toBe('paper');
   });
 });
 
