@@ -3,6 +3,7 @@ import * as L from './layout';
 import { accentVars, cleanAccent } from './accent';
 import { applyFileIconTheme } from './fileicons';
 import type {
+  AppIconPalette,
   AppIconStyle,
   CatFlavor,
   Clipboard,
@@ -40,6 +41,7 @@ export const SORT_KEYS: SortKey[] = ['name', 'mtime', 'size', 'kind'];
 export const CONFLICT_POLICIES: ConflictPolicy[] = ['ask', 'replace', 'skip'];
 export const GLASS_TIERS: GlassTier[] = ['regular', 'clear'];
 export const APP_ICON_STYLES: AppIconStyle[] = ['bay', 'blinds', 'leaf', 'cove'];
+export const APP_ICON_PALETTES: AppIconPalette[] = ['graphite', 'paper', 'peach', 'mint', 'teal'];
 export const FILE_ICON_THEMES: FileIconTheme[] = ['bay', 'material', 'catppuccin'];
 export const CAT_FLAVORS: CatFlavor[] = ['auto', 'latte', 'frappe', 'macchiato', 'mocha'];
 export const VIEW_MODES: ViewMode[] = ['list', 'icons'];
@@ -95,8 +97,10 @@ export type Store = {
   skin: Skin;
   /** 液态玻璃的浓度档；只在 skin 是 glass 时有意义。 */
   glass: GlassTier;
-  /** 应用图标样式；只作用于运行中的 Dock 与关于页。 */
+  /** 应用图标形状；只作用于运行中的 Dock 与关于页。 */
   icon: AppIconStyle;
+  /** 应用图标配色；跟形状正交，只换底色。 */
+  iconPalette: AppIconPalette;
   /** 文件类型图标来源；bay 是内置手绘那套。 */
   fileIcons: FileIconTheme;
   /** Catppuccin 的风味；auto 跟随亮暗，只在 fileIcons 是 catppuccin 时有意义。 */
@@ -156,6 +160,7 @@ export const store: Store = {
   skin: 'native',
   glass: 'regular',
   icon: 'bay',
+  iconPalette: 'graphite',
   fileIcons: 'bay',
   catFlavor: 'auto',
   terminalApp: '',
@@ -338,7 +343,7 @@ export function applyFileIcons(): boolean {
 
 /** 应用图标：启动时与切样式时各调一次，只影响运行中的 Dock。 */
 export function applyAppIcon(): void {
-  void ipc.setAppIcon(store.icon).catch((err) => console.error('设置应用图标失败', err));
+  void ipc.setAppIcon(store.icon, store.iconPalette).catch((err) => console.error('设置应用图标失败', err));
 }
 
 /* ============================ 持久化 ============================ */
@@ -376,6 +381,7 @@ export function serializeState() {
     skin: store.skin,
     glass: store.glass,
     icon: store.icon,
+    iconPalette: store.iconPalette,
     fileIcons: store.fileIcons,
     catFlavor: store.catFlavor,
     terminalApp: store.terminalApp,
@@ -573,6 +579,7 @@ export function restoreState(raw: unknown): boolean {
   store.skin = pick(SKINS, data.skin, 'native');
   store.glass = pick(GLASS_TIERS, data.glass, 'regular');
   store.icon = pick(APP_ICON_STYLES, data.icon, 'bay');
+  store.iconPalette = pick(APP_ICON_PALETTES, data.iconPalette, 'graphite');
   store.fileIcons = pick(FILE_ICON_THEMES, data.fileIcons, 'bay');
   store.catFlavor = pick(CAT_FLAVORS, data.catFlavor, 'auto');
   // 外部应用只记 bundle id；探测不到（卸载、换机）时由前端回退到第一个可用项。

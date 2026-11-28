@@ -599,7 +599,7 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 @container (max-width: 460px) {
   .setrow { flex-wrap: wrap; gap: 6px 12px; padding: 10px 14px; }
   .setrow .lbl { flex: 1 1 100%; }
-  .setrow .seg, .setrow .switch, .setrow .val, .setrow .iconpick, .setrow .fontfield, .setrow .swatchrow { margin-left: auto; }
+  .setrow .seg, .setrow .switch, .setrow .val, .setrow .iconpick, .setrow .iconopts, .setrow .fontfield, .setrow .swatchrow { margin-left: auto; }
 }
 
 /* ========== 浮层 ========== */

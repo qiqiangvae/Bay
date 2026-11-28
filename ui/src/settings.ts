@@ -9,6 +9,7 @@ import { I, PLACE_ICON } from './icons';
 import { ipc } from './ipc';
 import { renderSidebar } from './sidebar';
 import {
+  APP_ICON_PALETTES,
   APP_ICON_STYLES,
   CAT_FLAVORS,
   CONFLICT_POLICIES,
@@ -42,6 +43,7 @@ import {
 } from './state';
 import type { PlaceFlag } from './state';
 import type {
+  AppIconPalette,
   AppIconStyle,
   AppInfo,
   CatFlavor,
@@ -57,22 +59,32 @@ import type {
   ThemeMode,
   ViewMode,
 } from './types';
-import iconBay from './assets/appicons/bay.svg?url';
-import iconBlinds from './assets/appicons/blinds.svg?url';
-import iconLeaf from './assets/appicons/leaf.svg?url';
-import iconCove from './assets/appicons/cove.svg?url';
+
+/**
+ * 形状 × 配色 = 20 张预览图，文件名 `<形状>-<配色>.svg`，跟 Rust 侧 appicon.rs 的表同构。
+ * 用 glob 而不是 20 行 import：加一档配色只需要丢一个文件进来，键是文件名本身。
+ */
+type IconKey = `${AppIconStyle}-${AppIconPalette}`;
+const iconKey = (shape: AppIconStyle, palette: AppIconPalette): IconKey => `${shape}-${palette}`;
+const ICON_SRC = Object.fromEntries(
+  Object.entries(
+    import.meta.glob<string>('./assets/appicons/*.svg', { eager: true, query: '?url', import: 'default' }),
+  ).map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, -'.svg'.length), url]),
+) as Record<IconKey, string>;
 
 const GLASS_LABEL: Record<GlassTier, string> = { regular: 'Regular', clear: 'Clear' };
 const VIEW_LABEL: Record<ViewMode, string> = { list: '列表', icons: '图标' };
 const SORT_LABEL: Record<SortKey, string> = { name: '名称', mtime: '修改日期', size: '大小', kind: '种类' };
 const CONFLICT_LABEL: Record<ConflictPolicy, string> = { ask: '每次询问', replace: '直接替换', skip: '直接跳过' };
 const PIN_PATH_LABEL: Record<PinPathStyle, string> = { fold: '中间折叠', initial: '逐段首字母', ellipsis: '末尾省略' };
-const ICON_LABEL: Record<AppIconStyle, string> = { bay: '窗里是海', blinds: '百叶窗', leaf: '月桂叶', cove: '括号湾' };
+const ICON_LABEL: Record<AppIconStyle, string> = { bay: '窗外海', blinds: '百叶窗', leaf: '月桂叶', cove: '括号湾' };
+const PALETTE_LABEL: Record<AppIconPalette, string> = { graphite: '石墨', paper: '纸白', peach: '蜜桃', mint: '薄荷', teal: '海玻璃' };
+/** 配色行的一句话：石墨是原来那套，其余四档是亮底。 */
+const PALETTE_HINT: Record<AppIconPalette, string> = { graphite: '原来那套', paper: '纯白底', peach: '暖橙底', mint: '冷绿底', teal: '海青实底' };
 const FILE_ICON_LABEL: Record<FileIconTheme, string> = { bay: 'Bay 内置', material: 'Material', catppuccin: 'Catppuccin' };
 const CAT_FLAVOR_LABEL: Record<CatFlavor, string> = { auto: '跟随主题', latte: 'Latte', frappe: 'Frappé', macchiato: 'Macchiato', mocha: 'Mocha' };
 const DENSITY_LABEL: Record<ListDensity, string> = { compact: '紧凑', normal: '标准', comfy: '宽松' };
 const TEXT_SIZE_LABEL: Record<ListTextSize, string> = { small: '小', normal: '标准', large: '大' };
-const ICON_SRC: Record<AppIconStyle, string> = { bay: iconBay, blinds: iconBlinds, leaf: iconLeaf, cove: iconCove };
 
 let appInfo: AppInfo = { version: '—', statePath: '' };
 /** 过滤框里的词：只活在这一次会话里，不进 state.json。 */
@@ -101,14 +113,26 @@ const switchButton = (key: string, on: boolean, label: string, disabled = false)
   `<button class="switch${on ? ' on' : ''}" role="switch" aria-checked="${on}" aria-label="${esc(label)}"` +
   ` data-toggle="${key}"${disabled ? ' disabled' : ''}></button>`;
 
-/** 应用图标：当前样式放大摆出来，四种样式在托盘里挑。 */
-const iconPicker = (): string =>
-  `<span class="iconpick"><span class="iconnow"><img src="${ICON_SRC[store.icon]}" alt="${ICON_LABEL[store.icon]}"></span>` +
-  `<span class="iconopts">${APP_ICON_STYLES.map(
-    (style) =>
-      `<button data-set="icon" data-value="${style}" title="${ICON_LABEL[style]}" aria-pressed="${store.icon === style}"` +
-      ` class="${store.icon === style ? 'on' : ''}"><img src="${ICON_SRC[style]}" alt=""></button>`,
-  ).join('')}</span></span>`;
+/** 应用图标：当前组合放大摆出来，形状在托盘里挑（缩略图都用当前配色）。 */
+const iconPicker = (): string => {
+  const now = iconKey(store.icon, store.iconPalette);
+  return (
+    `<span class="iconpick"><span class="iconnow"><img src="${ICON_SRC[now]}" alt="${ICON_LABEL[store.icon]}"></span>` +
+    `<span class="iconopts">${APP_ICON_STYLES.map(
+      (shape) =>
+        `<button data-set="icon" data-value="${shape}" title="${ICON_LABEL[shape]}" aria-pressed="${store.icon === shape}"` +
+        ` class="${store.icon === shape ? 'on' : ''}"><img src="${ICON_SRC[iconKey(shape, store.iconPalette)]}" alt=""></button>`,
+    ).join('')}</span></span>`
+  );
+};
+
+/** 配色：五档底色一排，缩略图都用当前形状——挑的是这个形状在这档底色下的样子。 */
+const palettePicker = (): string =>
+  `<span class="iconopts" data-palettes="1">${APP_ICON_PALETTES.map(
+    (palette) =>
+      `<button data-set="iconPalette" data-value="${palette}" title="${PALETTE_LABEL[palette]}：${PALETTE_HINT[palette]}" aria-pressed="${store.iconPalette === palette}"` +
+      ` class="${store.iconPalette === palette ? 'on' : ''}"><img src="${ICON_SRC[iconKey(store.icon, palette)]}" alt=""></button>`,
+  ).join('')}</span>`;
 
 /** 当前用的是取色器取来的色（不在色板里），取色器的色块要高亮。 */
 const customAccent = (): boolean => !!store.accent && !isPresetAccent(store.accent);
@@ -249,6 +273,7 @@ export function settingsPaneHTML(pageId: string): string {
               : '') +
             row('明暗', '跟随系统时随 macOS 切换。', seg('theme', store.theme, THEME_MODES.map((m) => [m, THEME_LABEL[m]]))) +
             row('强调色', '选中、焦点描边、开关与进度都用它；默认是取自应用图标的海青。', accentPicker()) +
+            row('图标配色', '同一种形状的底色，五档挑一个。', palettePicker()) +
             row('应用图标', '只改 Dock 里的图标。', iconPicker()) +
             row('文件图标', '内置手绘、Material、Catppuccin 三选一。', seg('fileIcons', store.fileIcons, FILE_ICON_THEMES.map((theme) => [theme, FILE_ICON_LABEL[theme]]))) +
             (store.fileIcons === 'catppuccin'
@@ -384,15 +409,6 @@ export function paintSettingsControls(): void {
       button.setAttribute('aria-pressed', String(on));
     });
   });
-  document.querySelectorAll<HTMLElement>('.setbody .iconpick').forEach((pick) => {
-    const now = pick.querySelector<HTMLImageElement>('.iconnow img');
-    if (now) now.src = ICON_SRC[store.icon];
-    pick.querySelectorAll<HTMLElement>('.iconopts button').forEach((button) => {
-      const on = button.dataset.value === store.icon;
-      button.classList.toggle('on', on);
-      button.setAttribute('aria-pressed', String(on));
-    });
-  });
   document.querySelectorAll<HTMLElement>('.setbody .swatchrow').forEach((pick) => {
     pick.querySelectorAll<HTMLElement>('.swatch').forEach((button) => {
       const on = (button.dataset.value ?? '') === store.accent;
@@ -429,6 +445,8 @@ function settingValue(key: string): string | number | boolean {
       return store.glass;
     case 'icon':
       return store.icon;
+    case 'iconPalette':
+      return store.iconPalette;
     case 'fileIcons':
       return store.fileIcons;
     case 'catFlavor':
@@ -492,6 +510,13 @@ export function applySetting(key: string, value: string): boolean {
     case 'icon':
       store.icon = value as AppIconStyle;
       applyAppIcon();
+      rebuild = true;
+      break;
+    // 配色换的是每张缩略图的 src，两行互相引用，整页重绘最省事。
+    case 'iconPalette':
+      store.iconPalette = value as AppIconPalette;
+      applyAppIcon();
+      rebuild = true;
       break;
     // 文件图标换了，行里存的图标要重画；换到 Catppuccin 时还多出一行风味，所以整页重绘。
     case 'fileIcons':

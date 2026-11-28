@@ -286,6 +286,21 @@ describe('state.json', () => {
     expect(state.restoreState({ ...base, icon: 'nope' })).toBe(true);
     expect(state.store.icon).toBe('bay');
   });
+
+  it('reads the icon palette, falling back to graphite', () => {
+    const base = {
+      version: 1,
+      workspaces: [{ id: 'ws_palette', name: '配色', color: 'blue', focused: 'p1', prevFocus: 'p1', pages: [pages[0]] }],
+    };
+    expect(state.restoreState({ ...base, iconPalette: 'peach' })).toBe(true);
+    expect(state.store.iconPalette).toBe('peach');
+    expect((state.serializeState() as Record<string, unknown>).iconPalette).toBe('peach');
+    // 这个功能之前写的 state.json 没有这个字段：回到石墨，跟原来长得一样
+    expect(state.restoreState({ ...base })).toBe(true);
+    expect(state.store.iconPalette).toBe('graphite');
+    expect(state.restoreState({ ...base, iconPalette: 'nope' })).toBe(true);
+    expect(state.store.iconPalette).toBe('graphite');
+  });
 });
 
 
