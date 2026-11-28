@@ -171,8 +171,11 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .ws-side { flex: 1 1 0; min-width: 20px; display: flex; align-items: center; }
 .gear-side { justify-content: flex-end; }
 .ws-dots { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 7px; row-gap: 5px; }
-.space-dot { width: 11px; height: 11px; flex: none; padding: 0; border: 0; border-radius: 50%; background: var(--c); opacity: 0.5; cursor: default; }
-.space-dot.on { opacity: 1; box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--c); }
+/* 当前工作区的激活态：小球不动，外面一圈同色细环，中间的空隙是透明的（不拿底色去填，
+   否则 1x 下整坨看着像一个大号实心圆）。环用伪元素画，不占位、不加高底栏。 */
+.space-dot { position: relative; width: 11px; height: 11px; flex: none; padding: 0; border: 0; border-radius: 50%; background: var(--c); opacity: 0.5; cursor: default; }
+.space-dot.on { opacity: 1; }
+.space-dot.on::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 1px solid var(--c); pointer-events: none; }
 .space-gear { width: 20px; height: 20px; flex: none; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--dim); font-size: 14px; line-height: 1; cursor: default; }
 .space-gear:hover { background: var(--hover); color: var(--text); }
 .space-gear .g { width: 14px; height: 14px; }

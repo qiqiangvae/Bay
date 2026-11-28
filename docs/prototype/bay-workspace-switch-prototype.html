@@ -122,8 +122,12 @@ body{
 .ws-side{flex:1 1 0;min-width:20px;display:flex;align-items:center}
 .gear-side{justify-content:flex-end}
 .ws-dots{flex:0 1 auto;min-width:0;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:7px;row-gap:5px}
-.space-dot{width:11px;height:11px;flex:none;padding:0;border:0;border-radius:50%;background:var(--c);opacity:.5;cursor:default}
+.space-dot{width:11px;height:11px;flex:none;padding:0;border:0;border-radius:50%;background:var(--c);opacity:.5;cursor:default;position:relative}
 .space-dot.on{opacity:1;box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--c)}
+/* 激活态候选：空心环包裹 = 实心小球 + 透明空隙 + 1px 同色圆环；纯空心环 = 只剩一圈线、中心透明。 */
+.win.ring-wrap .space-dot.on{box-shadow:none}
+.win.ring-wrap .space-dot.on::after{content:'';position:absolute;inset:-4px;border-radius:50%;border:1px solid var(--c);pointer-events:none}
+.win.ring-pure .space-dot.on{background:transparent;box-shadow:none;border:1.5px solid var(--c)}
 .space-gear{width:20px;height:20px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);cursor:default;padding:0}
 .space-gear:hover{background:var(--hover);color:var(--text)}
 .space-gear .g{width:14px;height:14px}
@@ -214,6 +218,17 @@ body{
 .msep{height:.5px;margin:4px 6px;background:var(--line)}
 :root[data-theme="dark"] .mi .mic i{box-shadow:inset 0 0 0 .5px rgba(255,255,255,.28)}
 
+/* ---------- 激活态对比（4 倍放大） ---------- */
+.ringdemo{display:flex;gap:22px;flex-wrap:wrap;margin-top:10px;padding:12px 14px;border-radius:8px;background:rgba(255,255,255,.05)}
+.ringdemo .rd{display:flex;flex-direction:column;align-items:center;gap:7px;width:104px;font-size:10.5px;line-height:1.45;color:#c7ccd4;text-align:center}
+.ringdemo .rd .box{height:52px;display:grid;place-items:center}
+.ringdemo .rd .dot{width:11px;height:11px;border-radius:50%;background:#0a84ff;transform:scale(4)}
+.ringdemo .rd .dot-now{box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px #0a84ff}
+.ringdemo .rd .dot-wrap{position:relative}
+.ringdemo .rd .dot-wrap::after{content:'';position:absolute;inset:-4px;border-radius:50%;border:1px solid #0a84ff}
+.ringdemo .rd .dot-pure{background:transparent;border:1.5px solid #0a84ff}
+.ringdemo .rd b{color:#fff;font-weight:600}
+
 /* ---------- 说明 ---------- */
 .notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;color:#d7dbe2}
 .note{background:rgba(255,255,255,.055);border:.5px solid rgba(255,255,255,.09);border-radius:9px;padding:10px 12px}
@@ -233,7 +248,7 @@ body{
     <span class="badge">PROTOTYPE</span>
     <div>
       <h1>工作区优化：切换快捷键 / 色点移到中轴 / 配色色板</h1>
-      <p>三件事一起看：① 工作区切换改成 <kbd>Ctrl</kbd>+1–9、面板区（标签组）切换改成 <kbd>⌘</kbd>+1–9；② 底栏的工作区色点与激活环横排对齐到侧栏水平中轴，齿轮留右下（收起态窄轨本来就是竖排、已在中轴上，不动）；③ 工作区「配色」子菜单每项带上色点。窗口里的数据全部虚构，点色点 / 侧栏标签 / 工作区名都能试。</p>
+      <p>四件事一起看：① 工作区切换改成 <kbd>Ctrl</kbd>+1–9、面板区（标签组）切换改成 <kbd>⌘</kbd>+1–9；② 底栏的工作区色点与激活态横排对齐到侧栏水平中轴，齿轮留右下（收起态窄轨本来就是竖排、已在中轴上，不动）；③ 工作区「配色」子菜单每项带上色点；④ 当前工作区的激活态改成「圆环包裹小球」，不再是现在那种填满空隙、看起来像一个大号实心圆的样式。窗口里的数据全部虚构，点色点 / 侧栏标签 / 工作区名都能试。</p>
     </div>
   </header>
 
@@ -245,6 +260,11 @@ body{
     <div class="protoseg" id="stateseg">
       <button data-rail="0" class="on">展开</button>
       <button data-rail="1">收起</button>
+    </div>
+    <div class="protoseg" id="ringseg">
+      <button data-ring="now">激活态 · 现状</button>
+      <button data-ring="wrap" class="on">激活态 · 空心环包裹</button>
+      <button data-ring="pure">激活态 · 纯空心环</button>
     </div>
     <label class="ptog"><input type="checkbox" id="axistog"> 显示中轴</label>
     <button class="pbtn" data-proto="menu">工作区菜单 / 配色</button>
@@ -306,7 +326,7 @@ body{
     <div class="note">
       <h3>② 色点位置</h3>
       <ul>
-        <li>展开态：色点横排、水平居中于侧栏中轴，激活环跟着走；设置齿轮留在右下角</li>
+        <li>展开态：色点横排、水平居中于侧栏中轴，激活态圆环跟着走；设置齿轮留在右下角</li>
         <li>左右两侧用等宽的弹性槽夹住中间那排色点，所以是真正的「侧栏中轴」而不是「齿轮左边的中点」</li>
         <li>侧栏拖窄或工作区多到放不下时，色点自动换行、仍居中，不压齿轮</li>
         <li>收起态窄轨：色点本来就是竖排、已在中轴上，这次不动</li>
@@ -318,14 +338,29 @@ body{
       <ul>
         <li>工作区名菜单 →「配色 ▸」子菜单：每项 = <b>色点 + 名称</b>，当前项打 ✓</li>
         <li>色值沿用侧栏圆球那五色（蓝 / 紫 / 橙 / 绿 / 粉），两侧共用一份表，不另起一套</li>
-        <li>点色点立刻换当前工作区颜色：侧栏标题圆球、底栏色点与激活环一起变</li>
+        <li>点色点立刻换当前工作区颜色：侧栏标题圆球、底栏色点与激活态圆环一起变</li>
         <li>深色模式同一套色，给圆点加一圈极淡描边保持可辨</li>
       </ul>
+    </div>
+    <div class="note">
+      <h3>④ 激活态：圆环包裹</h3>
+      <ul>
+        <li>现状：11px 实心球 + 2px <code>--bg</code> 不透明填充 + 1.5px 同色外环。空隙拿不透明的底色去填，侧栏本身透不出来，1x 下整坨看着像一个 <b>大号实心圆</b></li>
+        <li>新（默认）：小球仍是 11px，空隙改成真透明（3px），外面一圈 1px 同色圆环，圆环<b>包住</b>小球；整体 19px，比齿轮的 20px 略小，底栏高度不变</li>
+        <li>「纯空心环」：11px 只剩 1.5px 圆环、中心透明，当前工作区只靠一圈线表示，更轻</li>
+        <li>收起态窄轨用同一套激活态；环与空隙的粗细可以再调</li>
+      </ul>
+      <div class="ringdemo">
+        <div class="rd"><span class="box"><span class="dot dot-now"></span></span><b>现状</b><span>实心球 + 底色填充的环，1x 下像大号实心圆</span></div>
+        <div class="rd"><span class="box"><span class="dot dot-wrap"></span></span><b>空心环包裹</b><span>小球不动，空隙透明，1px 环包在外面</span></div>
+        <div class="rd"><span class="box"><span class="dot dot-pure"></span></span><b>纯空心环</b><span>只留一圈线，中心透明</span></div>
+      </div>
     </div>
     <div class="note">
       <h3>等你拍板</h3>
       <ul>
         <li>底栏用「新（中轴居中）」这个形态？齿轮留右下可以吗</li>
+        <li>激活态定为「空心环包裹」（小球 + 透明空隙 + 1px 细环），已确认</li>
         <li>配色行要不要保留文字（目前「色点 + 名称 + ✓」）？也可以只留色点</li>
         <li>Ctrl+1–9 与 Mission Control 的冲突可以接受吗（需要自己关掉系统那组快捷键）</li>
         <li>确认后我按这份原型改 <code>main.ts</code> / <code>sidebar.ts</code> / <code>menu.ts</code> / <code>style.css</code> / 帮助面板 / 文档，并补测试</li>
@@ -446,7 +481,7 @@ const PINNED = [
   { name: '废纸篓', icon: 'trash' },
 ];
 
-const S = { bar: 'new', rail: false, theme: 'light', toast: 0 };
+const S = { bar: 'new', rail: false, ring: 'wrap', theme: 'light', toast: 0 };
 const win = document.getElementById('win');
 const sidebar = document.getElementById('sidebar');
 const $ = (sel) => document.querySelector(sel);
@@ -653,7 +688,10 @@ function applyChrome() {
   document.documentElement.dataset.theme = S.theme;
   win.classList.toggle('rail', S.rail);
   win.classList.toggle('legacy', false);
+  win.classList.toggle('ring-wrap', S.ring === 'wrap');
+  win.classList.toggle('ring-pure', S.ring === 'pure');
   document.querySelectorAll('#barseg button').forEach((b) => b.classList.toggle('on', b.dataset.bar === S.bar));
+  document.querySelectorAll('#ringseg button').forEach((b) => b.classList.toggle('on', b.dataset.ring === S.ring));
   document.querySelectorAll('#stateseg button').forEach((b) => b.classList.toggle('on', (b.dataset.rail === '1') === S.rail));
   $('[data-proto="theme"]').textContent = S.theme === 'dark' ? '亮色' : '暗色';
 }
@@ -685,11 +723,12 @@ document.addEventListener('click', (e) => {
   if (t.closest('.pane')) { return; }
   if (t.closest('#barseg button')) { S.bar = t.closest('button').dataset.bar; renderAll(); return; }
   if (t.closest('#stateseg button')) { S.rail = t.closest('button').dataset.rail === '1'; renderAll(); return; }
+  if (t.closest('#ringseg button')) { S.ring = t.closest('button').dataset.ring; renderAll(); return; }
   if (t.closest('#axistog')) { return; }
   const proto = t.closest('[data-proto]');
   if (proto) {
     if (proto.dataset.proto === 'theme') S.theme = S.theme === 'dark' ? 'light' : 'dark';
-    if (proto.dataset.proto === 'reset') { D = seed(); S.bar = 'new'; S.rail = false; S.theme = 'light'; $('#axistog').checked = false; win.classList.remove('axis-on'); }
+    if (proto.dataset.proto === 'reset') { D = seed(); S.bar = 'new'; S.rail = false; S.ring = 'wrap'; S.theme = 'light'; $('#axistog').checked = false; win.classList.remove('axis-on'); }
     if (proto.dataset.proto === 'menu') {
       const r = $('.ws-title').getBoundingClientRect();
       openMenu(r.left, r.bottom + 4);
