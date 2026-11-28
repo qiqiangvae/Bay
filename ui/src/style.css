@@ -17,7 +17,7 @@ body {
   --chip: rgba(0, 0, 0, 0.055);
   --sel-dim: rgba(0, 0, 0, 0.13);
   /* 侧栏宽度由 applySizes 写到 :root；三条列宽是没拖过的面板的默认值，拖过的面板自己写内联变量 */
-  --sb-w: 246px; --c-date: 118px; --c-size: 76px; --c-kind: 96px;
+  --sb-w: 246px; --rail-w: 80px; --c-date: 118px; --c-size: 76px; --c-kind: 96px;
   /* 文件列表外观（行高 / 字号 / 字体栈）：同样由 applySizes 写，默认值与 state.ts 对齐 */
   --row-h: 28px; --list-fs: 12.5px;
   --list-ff: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
@@ -83,7 +83,7 @@ body {
   backdrop-filter: blur(30px) saturate(170%);
   -webkit-backdrop-filter: blur(30px) saturate(170%);
   border-right: 0.5px solid var(--line);
-  transition: width 0.12s ease;
+  transition: width 0.12s ease, margin-right 0.12s ease;
 }
 /* 右缘的拖宽手柄：悬停/拖动时才显一道强调色 */
 .sb-resizer { position: absolute; top: 0; right: 0; bottom: 0; width: 7px; z-index: 6; cursor: col-resize; }
@@ -175,7 +175,7 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .space-gear.on { background: var(--accent-soft); color: var(--accent); }
 
 /* 收起成窄轨：80px 收得下三枚交通灯（右缘到 72px），中间是图标轨，不是空条 */
-.win.rail .sidebar { width: 80px; }
+.win.rail .sidebar { width: var(--rail-w); }
 /* 收起态：工作区标题藏起来，这一行只剩这枚按钮，站到图标列的中线上；图标水平镜像，折角朝外指 */
 .win.rail .wsrow { justify-content: center; }
 .win.rail .sb-toggle svg { transform: scaleX(-1); }
@@ -212,8 +212,10 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 
 /* 悬停预览（peek）：指针在图标区停 320ms，侧栏以浮层展成保存的宽度盖住内容，移开收回。
    320ms 慢于气泡的 180ms：先认名字，再决定要不要展开。浮层里不给收起/展开按钮——
-   它只是「临时看一眼」，常驻展开仍然是工作区行那枚按钮 / ⌘S。 */
-.win.rail.peek .sidebar { position: absolute; left: 0; top: 0; bottom: 0; z-index: 8; width: var(--sb-w); box-shadow: 18px 0 40px rgba(0, 0, 0, 0.22), 0.5px 0 0 var(--line); }
+   它只是「临时看一眼」，常驻展开仍然是工作区行那枚按钮 / ⌘S。
+   浮层只把自己往右长：宽度加到展开宽度，margin 反向缩掉同样多，两者一起过渡，流里始终占 --rail-w。
+   侧栏因此不退出文档流，右侧面板区一点都不重排，只是被盖住。 */
+.win.rail.peek .sidebar { z-index: 8; width: var(--sb-w); margin-right: calc(var(--rail-w) - var(--sb-w)); box-shadow: 18px 0 40px rgba(0, 0, 0, 0.22), 0.5px 0 0 var(--line); }
 .win.rail.peek .sb-railwrap, .win.rail.peek .sb-toggle { display: none; }
 .win.rail.peek .app-name, .win.rail.peek #wsbar, .win.rail.peek .ws-name, .win.rail.peek .ws-chev, .win.rail.peek .sb-scroll { display: block; }
 .win.rail.peek .goto { display: flex; }
