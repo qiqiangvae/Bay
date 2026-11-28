@@ -1,11 +1,12 @@
 import './style.css';
+import { ACTIONS, TOOLBAR_ACTIONS, actionLabel, type ActionCtx, type ActionId } from './actions';
 import { askConflict, helpVisible, showHelp, toast } from './dialogs';
 import { baseName, expand, isWithin, joinPath, parentOf, pretty, samePath } from './format';
 import { events, ipc } from './ipc';
 import { paneIds, removeAt, splitAt } from './layout';
 import { HEAD_H, ROW_H, visibleEntries } from './list';
 import { closeMenu, menuOpen, showMenu, wireMenus, type MenuEntry } from './menus';
-import { paintFocus, paintPane, paintPathbar, paintRows, paintSelection, renderPanes } from './panes';
+import { paintFocus, paintPane, paintPathbar, paintRows, paintSelection, paintToolbar, renderPanes } from './panes';
 import { renderSidebar, renderStatus, type RunningOp } from './sidebar';
 import {
   MAX_PANES_OPTIONS,
@@ -71,6 +72,8 @@ let running: RunningOp | null = null;
 
 function renderStatusBar(): void {
   renderStatus(running);
+  // 工具栏按钮的可用性跟着焦点面板与选中项走，选择/焦点变化都会落到这里
+  paintToolbar();
 }
 
 function renderAll(): void {
@@ -750,6 +753,114 @@ function finishOp(done: OpDone, meta: OpMeta): void {
 
 /* ============================== 菜单 ============================== */
 
+/* ============================== 动作表驱动 ============================== */
+
+function ctxFor(page: Page): ActionCtx {
+  return {
+    page,
+    sel: viewOf(page.id).sel.size,
+    panes: paneIds(w().layout).length,
+    maxPanes: store.maxPanes,
+    hasTarget: transferTarget(w()) !== null,
+    showHidden: store.showHidden,
+  };
+}
+
+function focusedCtx(): ActionCtx | null {
+  const page = currentPage();
+  return page ? ctxFor(page) : null;
+}
+
+/** 动作表里的定义 → 菜单项；右键菜单与工具栏 ⋯ 菜单都走这里，不各写一遍。 */
+function actionItem(id: ActionId, c: ActionCtx): MenuEntry {
+  return {
+    label: actionLabel(id, c),
+    hint: ACTIONS[id].hint,
+    disabled: !ACTIONS[id].enabled(c),
+    act: () => runAction(id, c.page.id),
+  };
+}
+
+function runAction(id: ActionId, pageId: string = w().focused, anchor?: HTMLElement): void {
+  const page = pageOf(pageId);
+  if (!page) return;
+  switch (id) {
+    case 'copyPath':
+      copyPaths(pageId);
+      return;
+    case 'newFolder':
+      newFolder(pageId);
+      return;
+    case 'rename': {
+      const name = firstName(pageId);
+      if (name) startRename(pageId, name);
+      return;
+    }
+    case 'trash':
+      trashSelection(pageId);
+      return;
+    case 'copyTo':
+      transfer(false);
+      return;
+    case 'moveTo':
+      transfer(true);
+      return;
+    case 'splitRow':
+      splitFocused('row');
+      return;
+    case 'splitCol':
+      splitFocused('col');
+      return;
+    case 'view':
+      page.mode = page.mode === 'list' ? 'icons' : 'list';
+      paintPane(pageId);
+      renderStatusBar();
+      scheduleSave();
+      return;
+    case 'sort':
+      openSortMenu(anchor ?? document.querySelector<HTMLElement>('#wtoolbar [data-wact="sort"]'));
+      return;
+    case 'hidden':
+      showHiddenFiles(!store.showHidden);
+      return;
+  }
+}
+
+/** 复制路径：有选中就复制选中项，没有就复制当前目录。走 execCommand 而不是 Clipboard API，WKWebView 里更稳。 */
+function copyPaths(pageId: string): void {
+  const page = pageOf(pageId);
+  if (!page) return;
+  const names = [...viewOf(pageId).sel];
+  const paths = names.length ? names.map((name) => joinPath(page.path, name)) : [page.path];
+  const area = document.createElement('textarea');
+  area.value = paths.join('\n');
+  area.setAttribute('readonly', '');
+  area.style.position = 'fixed';
+  area.style.left = '-1000px';
+  document.body.append(area);
+  area.select();
+  const copied = document.execCommand('copy');
+  area.remove();
+  if (!copied) {
+    toast('复制失败');
+    return;
+  }
+  toast(paths.length > 1 ? `已复制 ${paths.length} 条路径` : `已复制路径 ${pretty(paths[0], store.home)}`);
+}
+
+function openSortMenu(anchor: HTMLElement | null): void {
+  const rect = anchor?.getBoundingClientRect();
+  if (rect) sortMenu(w().focused, rect.left - 60, rect.bottom + 4);
+}
+
+/** 工具栏尾部的 ⋯：窄窗时被撤下去的动作也从这里进。 */
+function moreMenu(anchor: HTMLElement): void {
+  const c = focusedCtx();
+  if (!c) return;
+  const rect = anchor.getBoundingClientRect();
+  showMenu(rect.right - 210, rect.bottom + 4, TOOLBAR_ACTIONS.map((id) => actionItem(id, c)));
+}
+
 function rowMenu(pageId: string, name: string, x: number, y: number): void {
   const page = pageOf(pageId);
   const entry = findEntry(pageId, name);
@@ -758,6 +869,7 @@ function rowMenu(pageId: string, name: string, x: number, y: number): void {
   const targetPage = targetId ? pageOf(targetId) : undefined;
   const targetName = targetPage ? baseName(targetPage.path) : '';
   const dirLike = entry ? entry.kind === 'dir' || (entry.kind === 'symlink' && entry.targetIsDir) : false;
+  const c = ctxFor(page);
   const items: MenuEntry[] = [
     { label: '打开', hint: '↵', act: () => openEntry(pageId, name) },
     { label: '在新目录页中打开', act: () => newPageAtPath(joinPath(page.path, name)) },
@@ -767,20 +879,20 @@ function rowMenu(pageId: string, name: string, x: number, y: number): void {
       label: targetPage ? `复制到「${targetName}」` : '复制到另一个面板',
       hint: 'F5',
       disabled: !targetPage,
-      act: () => transfer(false),
+      act: () => runAction('copyTo', pageId),
     },
     {
       label: targetPage ? `移动到「${targetName}」` : '移动到另一个面板',
       hint: 'F6',
       disabled: !targetPage,
-      act: () => transfer(true),
+      act: () => runAction('moveTo', pageId),
     },
     { sep: true },
-    { label: '重命名', hint: 'F2', act: () => startRename(pageId, name) },
+    actionItem('rename', c),
     ...(dirLike ? [{ label: '固定到侧边栏', act: () => pinPath(joinPath(page.path, name)) } as MenuEntry] : []),
     { label: '在 Finder 中显示', act: () => revealPath(joinPath(page.path, name)) },
     { sep: true },
-    { label: '移到废纸篓', hint: '⌘⌫', act: () => trashSelection(pageId) },
+    actionItem('trash', c),
   ];
   showMenu(x, y, items);
 }
@@ -790,21 +902,18 @@ function newPageAtPath(path: string): void {
   renderAll();
 }
 
+/** 面板菜单只管这一格：显示方式、切分、隐藏文件这些窗口级动作在窗口工具栏。 */
 function paneMenu(pageId: string, x: number, y: number): void {
   const page = pageOf(pageId);
   if (!page) return;
-  const panes = paneIds(w().layout).length;
+  const c = ctxFor(page);
   const items: MenuEntry[] = [
     { label: '新建目录页', hint: '⌘T', act: () => newPage() },
-    { label: '新建文件夹', hint: '⌘⇧N', act: () => newFolder(pageId) },
-    { sep: true },
-    { label: '右侧分栏', hint: '⌘D', disabled: panes >= store.maxPanes, act: () => splitFocused('row') },
-    { label: '下方分栏', hint: '⌘⇧D', disabled: panes >= store.maxPanes, act: () => splitFocused('col') },
-    { label: '关闭面板', hint: '⌘W', disabled: panes <= 1, act: () => closePaneCurrent() },
+    actionItem('newFolder', c),
     { sep: true },
     { label: page.pinned ? '取消固定当前目录' : '固定当前目录', act: () => (page.pinned ? unpinTab(page.id) : pinCurrent()) },
-    { label: `${store.showHidden ? '隐藏' : '显示'}隐藏文件`, hint: '⌘⇧.', act: () => showHiddenFiles(!store.showHidden) },
     { label: '在 Finder 中显示', act: () => revealPath(page.path) },
+    { label: '关闭面板', hint: '⌘W', disabled: c.panes <= 1, act: () => closePaneCurrent() },
   ];
   showMenu(x, y, items);
 }
@@ -895,22 +1004,10 @@ function paneIdOf(element: Element | null): string | null {
 }
 
 function pathAction(pageId: string, action: string, anchor: HTMLElement): void {
-  const paneEl = anchor.closest<HTMLElement>('.pane');
   if (action === 'back') goBack(pageId);
   else if (action === 'fwd') goForward(pageId);
-  else if (action === 'view') {
-    const page = pageOf(pageId);
-    if (!page) return;
-    page.mode = page.mode === 'list' ? 'icons' : 'list';
-    paintPane(pageId);
-    scheduleSave();
-  } else if (action === 'right') splitFocused('row');
-  else if (action === 'down') splitFocused('col');
-  else if (action === 'sort') {
+  else if (action === 'more') {
     const rect = anchor.getBoundingClientRect();
-    sortMenu(pageId, rect.left - 60, rect.bottom + 4);
-  } else if (action === 'more') {
-    const rect = (paneEl?.querySelector('[data-pact="more"]') ?? anchor).getBoundingClientRect();
     paneMenu(pageId, rect.left - 150, rect.bottom + 4);
   }
 }
@@ -940,6 +1037,14 @@ function wireUiEvents(): void {
       const value = wsButton.dataset.ws ?? '';
       if (value === 'new') newWorkspace();
       else switchWorkspace(Number(value));
+      return;
+    }
+
+    const toolbarButton = target.closest<HTMLElement>('[data-wact]');
+    if (toolbarButton) {
+      const action = toolbarButton.dataset.wact ?? '';
+      if (action === 'more') moreMenu(toolbarButton);
+      else if (action in ACTIONS) runAction(action as ActionId, w().focused, toolbarButton);
       return;
     }
 
@@ -1210,6 +1315,7 @@ function onKeyDown(event: KeyboardEvent): void {
     const key = event.key.toLowerCase();
     if (event.shiftKey && key === 'd') splitFocused('col');
     else if (event.shiftKey && key === 'n') newFolder(pageId);
+    else if (event.shiftKey && key === 'c') runAction('copyPath', pageId);
     else if (event.shiftKey && event.code === 'Period') showHiddenFiles(!store.showHidden);
     else if (event.code === 'Backslash') toggleRail();
     else if (key === 'd') splitFocused('row');

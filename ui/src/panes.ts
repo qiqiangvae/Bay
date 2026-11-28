@@ -1,10 +1,11 @@
 import { baseName, esc } from './format';
 import { I } from './icons';
+import { toolbarHTML } from './actions';
 import { paneIds } from './layout';
 import { HEAD_H, ROW_H, emptyHTML, headHTML, rowHTML, tileHTML, visibleEntries } from './list';
 import { store, viewOf, ws } from './state';
 import type { Entry, LayoutNode, Page } from './types';
-import { pageById } from './workspace';
+import { pageById, transferTarget } from './workspace';
 
 function crumbHTML(path: string): string {
   const home = store.home;
@@ -41,11 +42,7 @@ function paneHTML(page: Page): string {
         <button class="navbtn" data-pact="fwd" title="前进 ⌘]" ${page.idx >= page.hist.length - 1 ? 'disabled' : ''}>${I.chevR}</button>
         <div class="crumbs">${crumbHTML(page.path)}</div>
         <div class="searchbox">${I.search}<input class="search" data-search="${page.id}" value="${esc(viewOf(page.id).query)}" placeholder="过滤" autocomplete="off" spellcheck="false"></div>
-        <button class="pb-btn" data-pact="view" title="切换视图">${page.mode === 'list' ? I.grid : I.list}</button>
-        <button class="pb-btn" data-pact="right" title="右侧分栏 ⌘D">${I.split}</button>
-        <button class="pb-btn" data-pact="down" title="下方分栏 ⌘⇧D">${I.down}</button>
-        <button class="pb-btn" data-pact="sort" title="排序">${I.sort}</button>
-        <button class="pb-btn" data-pact="more" title="更多">${I.more}</button>
+        <button class="pb-btn" data-pact="more" title="面板菜单">${I.more}</button>
       </div>
       <div class="list" data-list="${page.id}">
         <div class="head"></div>
@@ -171,4 +168,23 @@ export function paintPathbar(pageId: string): void {
     back.disabled = page.idx === 0;
     fwd.disabled = page.idx >= page.hist.length - 1;
   }
+}
+
+/**
+ * 窗口工具栏：位置固定在内容区顶部，作用对象是焦点面板及其选中项。
+ * 可用性依赖焦点与选中项，所以和状态区一起在每次选择/焦点变化后重画。
+ */
+export function paintToolbar(): void {
+  const el = document.getElementById('wtoolbar');
+  const w = ws();
+  const page = pageById(w, w.focused);
+  if (!el || !page) return;
+  el.innerHTML = toolbarHTML({
+    page,
+    sel: viewOf(page.id).sel.size,
+    panes: paneIds(w.layout).length,
+    maxPanes: store.maxPanes,
+    hasTarget: transferTarget(w) !== null,
+    showHidden: store.showHidden,
+  });
 }
