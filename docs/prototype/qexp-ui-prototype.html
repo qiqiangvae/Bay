@@ -698,11 +698,9 @@ function pageItemsHTML(list) {
     </div>`;
   }).join('');
 }
-/* 侧栏顺序：当前面板区的标签（面板树先序）排最前，其它面板区按面板区顺序接在后面 */
+/* 侧栏顺序：面板区按面板区列表顺序依次排，组内按面板树先序；切面板区只换高亮，不重排 */
 function tabOrder() {
-  const w = ws();
-  return [w.activeGroup, ...w.groups.map((_, i) => i).filter(i => i !== w.activeGroup)]
-    .flatMap(i => paneIds(w.groups[i]));
+  return ws().groups.flatMap(g => paneIds(g));
 }
 function renderNav() {
   const w = ws();
