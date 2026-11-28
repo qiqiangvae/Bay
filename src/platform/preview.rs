@@ -18,9 +18,12 @@ pub fn show(state: &AppState, path: &str) -> Result<(), FsError> {
 }
 
 /// 关掉预览面板；面板已经自己关了（Esc）时这次 kill 只会失败，忽略即可。
+/// `wait` 丢到后台：这条命令跑在 IPC 主线程上，收尸不该让界面顿一下。
 pub fn close(state: &AppState) {
     if let Some(mut child) = state.preview.lock().unwrap().take() {
         let _ = child.kill();
-        let _ = child.wait();
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
     }
 }

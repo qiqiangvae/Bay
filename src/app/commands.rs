@@ -2,12 +2,12 @@ use crate::app::events::{DirChunk, DirEnd, MeasureEnd, MeasureProgress, OpDone, 
 use crate::app::state::{AppState, OpHandle};
 use crate::core::{browse, measure};
 use crate::core::error::{ErrorCode, FsError};
-use crate::core::ops::{self, ConflictDecision, ConflictGate, OpCtx, OpEvent, OpRequest};
+use crate::core::ops::{self, ConflictDecision, ConflictGate, OpCtx, OpEvent, OpFailure, OpRequest};
 use crate::core::pathutil;
 use crate::platform::{appicon, apps, dragout, preview, reveal, volumes};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, State};
 
 fn require_existing(path: &str) -> Result<(), FsError> {
@@ -38,9 +38,12 @@ pub fn home_dir(app: State<'_, AppState>) -> String {
     app.home.clone()
 }
 
+/// `statfs` 挂在掉线的网络卷上会卡到 VFS 超时：这类调用不能留在 IPC 主线程上。
 #[tauri::command]
-pub fn volumes() -> Vec<volumes::VolumeInfo> {
-    volumes::mounted_volumes()
+pub async fn volumes() -> Vec<volumes::VolumeInfo> {
+    tauri::async_runtime::spawn_blocking(volumes::mounted_volumes)
+        .await
+        .unwrap_or_default()
 }
 
 /// 启动时探测到的系统字体族；设置页的字体下拉用。
@@ -261,36 +264,48 @@ pub fn fs_op(
     let task_id = op_id.clone();
     let sink_app = app.clone();
     std::thread::spawn(move || {
-        // 一次只跑一个文件操作；冲突弹窗期间挂起的是整个队列。
-        let _serial = op_lock.lock().unwrap();
         let ctx = OpCtx {
             op_id: task_id.clone(),
             cancel,
             gate,
             sink: Arc::new(move |event| emit_op_event(&sink_app, event)),
         };
-        let done = match ops::execute(op, &ctx) {
-            Ok(created) => OpDone {
-                op_id: task_id.clone(),
-                ok: true,
-                cancelled: false,
-                created,
-                error: None,
-            },
-            Err(failure) => OpDone {
-                op_id: task_id.clone(),
-                ok: false,
-                cancelled: failure.error.code == ErrorCode::Cancelled,
-                // 半途失败或取消时已经落盘的条目也要带出去：前端靠它刷新目录。
-                created: failure.created,
-                error: Some(failure.error),
-            },
-        };
+        let done = run_serial(&op_lock, &task_id, || ops::execute(op, &ctx));
         let _ = app.emit("op:done", done);
-        ops_map.lock().unwrap().remove(&task_id);
+        ops_map.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(&task_id);
     });
 
     Ok(serde_json::json!({ "opId": op_id }))
+}
+
+/// 串行执行一次文件操作，panic 收在这里：不管哪种结局都要回一条 `OpDone` 并把锁还回去。
+/// 锁被毒化时取 `into_inner`——上一次 panic 不该让之后每个操作都卡死。
+fn run_serial(
+    op_lock: &Mutex<()>,
+    request_id: &str,
+    work: impl FnOnce() -> Result<Vec<String>, OpFailure>,
+) -> OpDone {
+    // 一次只跑一个文件操作；冲突弹窗期间挂起的是整个队列。
+    let _serial = match op_lock.lock() {
+        Ok(guard) => guard,
+        Err(poisoned) => poisoned.into_inner(),
+    };
+    let done = |created: Vec<String>, error: Option<FsError>| OpDone {
+        op_id: request_id.to_string(),
+        ok: error.is_none(),
+        cancelled: error.as_ref().is_some_and(|err| err.code == ErrorCode::Cancelled),
+        created,
+        error,
+    };
+    match std::panic::catch_unwind(std::panic::AssertUnwindSafe(work)) {
+        Ok(Ok(created)) => done(created, None),
+        Ok(Err(failure)) => done(failure.created, Some(failure.error)),
+        // 这一条 op 的结果已经不可信，但必须回一条：否则前端一直转，`ops` 表项也留着让窗口关不掉。
+        Err(_) => done(
+            Vec::new(),
+            Some(FsError::new(ErrorCode::Io, "操作内部出错，已中止", None)),
+        ),
+    }
 }
 
 fn validate_op(op: &OpRequest) -> Result<(), FsError> {
@@ -374,9 +389,12 @@ pub fn open_with_app(bundle: String, path: String) -> Result<(), FsError> {
 }
 
 /// 「打开方式」的候选：能打开这个条目的应用，默认应用在前，图标是 32px PNG 的 data URL。
+/// 每个候选应用都要离屏光栅化一次 32px 图标：同样挪出主线程。
 #[tauri::command]
-pub fn open_apps(path: String) -> Vec<apps::OpenTarget> {
-    apps::for_path(&path)
+pub async fn open_apps(path: String) -> Vec<apps::OpenTarget> {
+    tauri::async_runtime::spawn_blocking(move || apps::for_path(&path))
+        .await
+        .unwrap_or_default()
 }
 
 /// 系统应用选择面板：取消时返回 null。
@@ -500,5 +518,30 @@ mod tests {
     fn backup_without_a_state_file_is_a_no_op() {
         let tmp = tempfile::tempdir().unwrap();
         backup_file(&tmp.path().join("state.json")).unwrap();
+    }
+
+    #[test]
+    fn run_serial_reports_a_panic_instead_of_hanging() {
+        let lock = Mutex::new(());
+        let done = run_serial(&lock, "op_panic", || panic!("boom"));
+        assert!(!done.ok);
+        assert_eq!(done.error.map(|err| err.code), Some(ErrorCode::Io));
+        assert!(done.created.is_empty());
+        assert!(lock.lock().is_ok(), "panic 不该把串行锁毒化");
+    }
+
+    #[test]
+    fn run_serial_recovers_from_a_poisoned_lock() {
+        let lock = Arc::new(Mutex::new(()));
+        let held = Arc::clone(&lock);
+        let _ = std::thread::spawn(move || {
+            let _guard = held.lock().unwrap();
+            panic!("上一次操作炸了");
+        })
+        .join();
+        assert!(lock.lock().is_err(), "先确认锁真的被毒化");
+
+        let done = run_serial(&lock, "op_after", || Ok(Vec::new()));
+        assert!(done.ok, "毒化之后仍要能把操作跑完");
     }
 }
