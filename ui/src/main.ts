@@ -45,7 +45,7 @@ import {
   syncInspector,
   toggleInspector,
 } from './inspector';
-import { applySetting, paintSettingsControls, resetAll, revealStateFile, setAppInfo, setSettingsFilter, toggleSetting } from './settings';
+import { applySetting, paintSettingsControls, resetAll, revealStateFile, setAgentCommand, setAppInfo, setSettingsFilter, toggleQuickLang, toggleSetting } from './settings';
 import {
   applyAppIcon,
   applyDirChunk,
@@ -85,6 +85,7 @@ import {
   viewOf,
   ws,
 } from './state';
+import type { TranslateLang } from './translate';
 import type { PlaceFlag } from './state';
 import { buildUndo, pushUndo, type UndoEntry } from './undo';
 import type {
@@ -2465,6 +2466,13 @@ function wireUiEvents(): void {
       return;
     }
 
+    const quickLang = target.closest<HTMLElement>('[data-quicklang]');
+    if (quickLang) {
+      toggleQuickLang((quickLang.dataset.quicklang ?? '') as TranslateLang);
+      renderAll();
+      return;
+    }
+
     const appRow = target.closest<HTMLElement>('[data-appmenu]');
     if (appRow) {
       appMenuAt(appRow.dataset.appmenu === 'editor' ? 'editor' : 'terminal', appRow);
@@ -2701,6 +2709,14 @@ function wireUiEvents(): void {
       // 空白处右键先清选中：菜单里的动作不再指向上一批选中项。
       if (pageOf(pageId)?.kind === 'dir') clearSelection(pageId);
       paneMenu(pageId, event.clientX, event.clientY);
+    }
+  });
+
+  document.addEventListener('change', (event) => {
+    const target = event.target as HTMLElement | null;
+    if (target instanceof HTMLInputElement && target.dataset.agentcmd) {
+      setAgentCommand(target.value);
+      renderAll();
     }
   });
 

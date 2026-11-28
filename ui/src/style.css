@@ -336,6 +336,16 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .setrows { border: 0.5px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--list); }
 .setrow { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 44px; padding: 10px 14px; border: 0; background: none; color: inherit; font: inherit; font-size: 12.5px; text-align: left; }
 .setrow + .setrow { border-top: 0.5px solid var(--line); }
+/* 能力分组里的子行：缩进一层，归属于上面那个能力 */
+.setrow.sub { padding-left: 30px; }
+.setrow.sub .lbl b { font-weight: 500; }
+/* Agent 的启动命令：可直接改，PATH 找不到命令时填绝对路径 */
+.cmdinput { width: 260px; height: 26px; padding: 0 8px; border: 0.5px solid var(--line); border-radius: 6px; background: var(--list); color: var(--text); font: inherit; font-size: 12px; }
+.cmdinput:focus { outline: none; box-shadow: 0 0 0 2px var(--accent-soft); }
+/* 「翻译为 ▸」的常用语言：恰好三项 */
+.langchips { display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; max-width: 340px; }
+.langchip { height: 22px; padding: 0 9px; border-radius: 20px; border: 0.5px solid var(--line); background: var(--list); color: var(--dim); font: inherit; font-size: 11px; cursor: default; }
+.langchip.on { background: var(--accent-soft); border-color: transparent; color: var(--accent); font-weight: 500; }
 .setrow .lbl { flex: 1; min-width: 0; }
 .setrow .lbl b { font-weight: 500; }
 .rowhead { display: flex; align-items: center; gap: 8px; }

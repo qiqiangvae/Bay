@@ -30,6 +30,12 @@ export type SearchEnd = {
 };
 export type FsChanged = { dirs: string[] };
 
+/** ACP 接入的一句话状态。 */
+export type AgentStatus = { configured: boolean; connected: boolean; name: string; command: string };
+/** 一轮 prompt 的流式产出：kind 决定前端往卡片里放什么。 */
+export type AgentUpdate = { requestId: string; kind: string; text: string; stopReason: string };
+export type AgentStatusEvent = { connected: boolean; name: string; message: string };
+
 /** 简介抽屉的目录大小：边算边报，取消时也把已算到的部分发出来。 */
 export type MeasureProgress = { requestId: string; bytes: number; files: number; dirs: number };
 export type MeasureEnd = MeasureProgress & { cancelled: boolean };
@@ -134,6 +140,16 @@ export const events = {
     listen<MeasureEnd>('measure:end', (e) => cb(e.payload)),
   /** 系统拖放会话结束（放下或取消）：本应用只负责收摊与重列，不携带数据。 */
   dragEnd: (cb: () => void): Promise<UnlistenFn> => listen('drag:end', () => cb()),
+  /* ---- ACP ---- */
+  agentStatus: () => invoke<AgentStatus>('agent_status'),
+  agentStart: (command: string) => invoke<void>('agent_start', { command }),
+  agentStop: () => invoke<void>('agent_stop'),
+  agentPrompt: (requestId: string, text: string) => invoke<void>('agent_prompt', { requestId, text }),
+  agentCancel: (requestId: string) => invoke<void>('agent_cancel', { requestId }),
+  agentStatusEvent: (cb: (payload: AgentStatusEvent) => void): Promise<UnlistenFn> =>
+    listen<AgentStatusEvent>('agent:status', (e) => cb(e.payload)),
+  agentUpdate: (cb: (payload: AgentUpdate) => void): Promise<UnlistenFn> =>
+    listen<AgentUpdate>('agent:update', (e) => cb(e.payload)),
   /** 关窗 / ⌘Q 被进行中的文件操作拦下：只用来提示，不携带数据。 */
   closeBlocked: (cb: () => void): Promise<UnlistenFn> => listen('app:close-blocked', () => cb()),
   /** 编辑菜单的加速键落在文件侧：edit:copy / edit:cut / edit:paste / edit:undo。 */

@@ -7,6 +7,7 @@ import type {
   CatFlavor,
   Clipboard,
   ColWidths,
+  CompareOpenPlace,
   ConflictPolicy,
   FileIconTheme,
   Entry,
@@ -28,6 +29,7 @@ import type {
   Workspace,
 } from './types';
 import { expand, pretty, samePath } from './format';
+import { TRANSLATE_LANGS, type TranslateLang } from './translate';
 import { SKINS, THEME_MODES } from './appearance';
 import { displayedIds, ensureInvariants, isDirPage, makeWorkspace, normalizeGroupList, PALETTE, pageById, reconcilePlaceTabs } from './workspace';
 import type { PlaceTab } from './workspace';
@@ -102,6 +104,18 @@ export type Store = {
   /** 固定标签第二块（当前路径）的缩写方式。 */
   pinPathStyle: PinPathStyle;
   conflict: ConflictPolicy;
+  /** Agent 的启动命令；空串＝未配置。从 DMG / 访达启动时 PATH 里没有 nvm / homebrew，所以可以填绝对路径。 */
+  agentCommand: string;
+  /** 翻译的默认目标语言；「翻译为 ▸」只临时覆盖一次，不改这里。 */
+  translateLang: TranslateLang;
+  /** 「翻译为 ▸」里的三个常用语言，恰好三项。 */
+  translateQuickLangs: TranslateLang[];
+  /** 能力 · 翻译的总开关：关掉＝相关动作从所有菜单里消失。 */
+  translateEnabled: boolean;
+  /** 翻译完成后是否自动打开对照面板。 */
+  autoOpenCompare: boolean;
+  /** 自动打开的位置。 */
+  compareOpenPlace: CompareOpenPlace;
   /** 默认固定标签的逐项开关，与 state.json 字段同名。 */
   locCloud: boolean;
   locHome: boolean;
@@ -141,6 +155,12 @@ export const store: Store = {
   fontFamily: '',
   pinPathStyle: 'fold',
   conflict: 'ask',
+  agentCommand: '',
+  translateLang: 'zh-Hans',
+  translateQuickLangs: ['zh-Hans', 'en', 'ja'],
+  translateEnabled: true,
+  autoOpenCompare: true,
+  compareOpenPlace: 'group',
   locCloud: true,
   locHome: true,
   locNetwork: true,
@@ -346,6 +366,12 @@ export function serializeState() {
     fontFamily: store.fontFamily,
     pinPathStyle: store.pinPathStyle,
     conflict: store.conflict,
+    agentCommand: store.agentCommand,
+    translateLang: store.translateLang,
+    translateQuickLangs: store.translateQuickLangs,
+    translateEnabled: store.translateEnabled,
+    autoOpenCompare: store.autoOpenCompare,
+    compareOpenPlace: store.compareOpenPlace,
     locCloud: store.locCloud,
     locHome: store.locHome,
     locNetwork: store.locNetwork,
@@ -446,6 +472,30 @@ export function clampSidebarWidth(px: number): number {
 }
 
 /** 读回 state.json；任何结构不合法的部分都降级而不是整体失败。 */
+/** 启动命令：去掉控制字符、压掉多余空白、限长 400。 */
+function cleanCommand(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 400);
+}
+
+/** 常用语言：只留合法值、去重、补到恰好三项。 */
+function cleanQuickLangs(raw: unknown): TranslateLang[] {
+  const fallback: TranslateLang[] = ['zh-Hans', 'en', 'ja'];
+  const out: TranslateLang[] = [];
+  for (const item of Array.isArray(raw) ? raw : []) {
+    if (typeof item !== 'string') continue;
+    if (!(TRANSLATE_LANGS as readonly string[]).includes(item)) continue;
+    if (out.includes(item as TranslateLang)) continue;
+    out.push(item as TranslateLang);
+    if (out.length === 3) break;
+  }
+  for (const item of fallback) {
+    if (out.length === 3) break;
+    if (!out.includes(item)) out.push(item);
+  }
+  return out;
+}
+
 export function restoreState(raw: unknown): boolean {
   if (!raw || typeof raw !== 'object') return false;
   const data = raw as Record<string, unknown>;
@@ -512,6 +562,13 @@ export function restoreState(raw: unknown): boolean {
   store.fontFamily = typeof data.fontFamily === 'string' ? cleanFontFamily(data.fontFamily) : '';
   store.pinPathStyle = pick(PIN_PATH_STYLES, data.pinPathStyle, 'fold');
   store.conflict = pick(CONFLICT_POLICIES, data.conflict, 'ask');
+  store.agentCommand = cleanCommand(data.agentCommand);
+  store.translateLang = pick([...TRANSLATE_LANGS], data.translateLang, 'zh-Hans' as TranslateLang);
+  store.translateQuickLangs = cleanQuickLangs(data.translateQuickLangs);
+  // 默认开：字段缺失按开处理。
+  store.translateEnabled = data.translateEnabled !== false;
+  store.autoOpenCompare = data.autoOpenCompare !== false;
+  store.compareOpenPlace = data.compareOpenPlace === 'ownGroup' ? 'ownGroup' : 'group';
   // 默认固定标签的开关默认全开：字段缺失按开处理，只有明确写了 false 才算关。
   // 旧版「位置」总开关关掉的，迁移成这套默认标签全关——那时光看总开关，分项本来就没生效。
   const legacyHidden = data.showLocations === false;

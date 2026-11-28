@@ -400,3 +400,39 @@ describe('非目录页读回', () => {
     expect(result.path).toBe('');
   });
 });
+
+describe('Agent 与翻译设置的读回', () => {
+  it('缺字段按默认值，非法值各回默认', () => {
+    const ok = state.restoreState({
+      version: 1,
+      workspaces: [{ id: 'ws_x', name: 'X', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ type: 'pane', page: 'p1' }], pages: [pages[0]] }],
+    });
+    expect(ok).toBe(true);
+    expect(state.store.agentCommand).toBe('');
+    expect(state.store.translateLang).toBe('zh-Hans');
+    expect(state.store.translateQuickLangs).toEqual(['zh-Hans', 'en', 'ja']);
+    expect(state.store.translateEnabled).toBe(true);
+    expect(state.store.autoOpenCompare).toBe(true);
+    expect(state.store.compareOpenPlace).toBe('group');
+  });
+
+  it('常用语言去重补足三项，启动命令被清洗', () => {
+    const ok = state.restoreState({
+      version: 1,
+      agentCommand: '  npx\u0000 -y  agent ',
+      translateLang: 'ko',
+      translateQuickLangs: ['ko', 'ko', 'nope', 'en'],
+      translateEnabled: false,
+      autoOpenCompare: false,
+      compareOpenPlace: 'ownGroup',
+      workspaces: [{ id: 'ws_y', name: 'Y', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ type: 'pane', page: 'p1' }], pages: [pages[0]] }],
+    });
+    expect(ok).toBe(true);
+    expect(state.store.agentCommand).toBe('npx -y agent');
+    expect(state.store.translateLang).toBe('ko');
+    expect(state.store.translateQuickLangs).toEqual(['ko', 'en', 'zh-Hans']);
+    expect(state.store.translateEnabled).toBe(false);
+    expect(state.store.autoOpenCompare).toBe(false);
+    expect(state.store.compareOpenPlace).toBe('ownGroup');
+  });
+});
