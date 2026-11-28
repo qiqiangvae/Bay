@@ -95,6 +95,12 @@ export const ipc = {
   dragOut: (paths: string[], copy: boolean) => invoke<void>('drag_out', { paths, copy }),
   /** 焦点是否在文本输入框里：编辑菜单的加速键靠它决定走系统还是走文件。 */
   setEditingFocus: (editing: boolean) => invoke<void>('set_editing_focus', { editing }),
+  /* ---- ACP：一个 agent 进程、一个会话、一问一答 ---- */
+  agentStatus: () => invoke<AgentStatus>('agent_status'),
+  agentStart: (command: string) => invoke<void>('agent_start', { command }),
+  agentStop: () => invoke<void>('agent_stop'),
+  agentPrompt: (requestId: string, text: string) => invoke<void>('agent_prompt', { requestId, text }),
+  agentCancel: (requestId: string) => invoke<void>('agent_cancel', { requestId }),
 };
 
 /** 从 Finder 拖进来的原生事件：坐标已换成 CSS px（原点在 webview 左上角）。 */
@@ -141,12 +147,8 @@ export const events = {
   /** 系统拖放会话结束（放下或取消）：本应用只负责收摊与重列，不携带数据。 */
   dragEnd: (cb: () => void): Promise<UnlistenFn> => listen('drag:end', () => cb()),
   /* ---- ACP ---- */
-  agentStatus: () => invoke<AgentStatus>('agent_status'),
-  agentStart: (command: string) => invoke<void>('agent_start', { command }),
-  agentStop: () => invoke<void>('agent_stop'),
-  agentPrompt: (requestId: string, text: string) => invoke<void>('agent_prompt', { requestId, text }),
-  agentCancel: (requestId: string) => invoke<void>('agent_cancel', { requestId }),
-  agentStatusEvent: (cb: (payload: AgentStatusEvent) => void): Promise<UnlistenFn> =>
+  /** ACP 连接状态与流式产出（一轮 prompt 的增量都走这里）。 */
+  agentStatus: (cb: (payload: AgentStatusEvent) => void): Promise<UnlistenFn> =>
     listen<AgentStatusEvent>('agent:status', (e) => cb(e.payload)),
   agentUpdate: (cb: (payload: AgentUpdate) => void): Promise<UnlistenFn> =>
     listen<AgentUpdate>('agent:update', (e) => cb(e.payload)),

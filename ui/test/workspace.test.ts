@@ -19,6 +19,7 @@ import {
   moveGroupTo,
   movePinnedTo,
   newGroup,
+  openAgent,
   openPathInNewGroup,
   openSettings,
   openTab,
@@ -675,5 +676,44 @@ describe('非目录页（Agent / 结果）', () => {
     const copy = duplicateWorkspace(ws);
     expect(copy.pages.some((page) => page.kind === 'agent')).toBe(true);
     expect(copy.pages.filter((page) => page.kind === 'agent')).toHaveLength(1);
+  });
+});
+
+describe('Agent 面板的打开方式', () => {
+  it('在右侧分一块，焦点留在原来那个目录面板', () => {
+    const ws = homeOnly();
+    const dir = ws.pages[0].id;
+    const { page, created } = openAgent(ws);
+    expect(created).toBe(true);
+    expect(page.kind).toBe('agent');
+    expect(paneIds(ws.groups[0].node)).toEqual([dir, page.id]);
+    expect(ws.focused).toBe(dir);
+  });
+
+  it('再发起一次复用同一块面板，不再多长一块', () => {
+    const ws = homeOnly();
+    const first = openAgent(ws);
+    const again = openAgent(ws);
+    expect(again.created).toBe(false);
+    expect(again.page.id).toBe(first.page.id);
+    expect(ws.pages.filter((page) => page.kind === 'agent')).toHaveLength(1);
+    expect(paneIds(ws.groups[0].node)).toHaveLength(2);
+  });
+
+  it('Agent 面板在别的面板区时切过去', () => {
+    const ws = homeOnly();
+    const { page } = openAgent(ws);
+    // 把 Agent 页挪到另一个面板区
+    const moved = ws.groups[0].node;
+    ws.groups[0].node = { type: 'pane', page: ws.pages[0].id };
+    ws.groups.push({ color: 'purple', node: { type: 'pane', page: page.id } });
+    ws.activeGroup = 0;
+    ws.focused = ws.pages[0].id;
+    expect(moved).toBeTruthy();
+
+    const reopened = openAgent(ws);
+    expect(reopened.created).toBe(false);
+    expect(ws.activeGroup).toBe(1);
+    expect(ws.focused).toBe(page.id);
   });
 });

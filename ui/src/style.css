@@ -243,6 +243,31 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .agent-status.live::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #30d158; margin-right: 5px; vertical-align: 1px; }
 .pane.agent .chat, .pane.result .result-body { flex: 1; min-height: 0; overflow: auto; }
 .pane.result .result-body { padding: 14px 16px; }
+/* 对话流与翻译卡片 */
+.chatline { max-width: 92%; padding: 7px 10px; border-radius: 9px; font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
+.chatline.user { align-self: flex-end; background: var(--accent-soft); }
+.chatline.agent { background: var(--chip); }
+.chatempty { color: var(--dim); font-size: 12px; padding: 8px 2px; }
+.pane.agent .chat { display: flex; flex-direction: column; gap: 8px; padding: 12px; }
+.trcard { border: 0.5px solid var(--line); border-radius: 9px; background: var(--bg); overflow: hidden; }
+.trhead { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 0.5px solid var(--line); font-size: 12px; font-weight: 600; }
+.trhead .spark { width: 15px; height: 15px; color: var(--accent); }
+.trtitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trsub { color: var(--dim); font-weight: 400; font-size: 11.5px; }
+.trstate { margin-left: auto; font-size: 10.5px; font-weight: 500; color: var(--dim); padding: 2px 7px; border-radius: 20px; background: var(--chip); }
+.trstate.streaming { color: var(--accent); }
+.trstate.failed { color: var(--danger); background: var(--danger-soft); }
+.trbody { padding: 9px 11px; }
+.card-text { font-size: 12.5px; line-height: 1.75; white-space: pre-wrap; word-break: break-word; }
+.card-text .caret { display: inline-block; width: 6px; height: 12px; background: var(--accent); vertical-align: -1px; margin-left: 2px; animation: blink 1s steps(2) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+.card-idle { color: var(--dim); font-size: 12px; display: flex; align-items: center; gap: 6px; }
+.card-idle .spin { width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid var(--line); border-top-color: var(--accent); animation: rot 0.7s linear infinite; }
+@keyframes rot { to { transform: rotate(360deg); } }
+.card-note { margin-top: 7px; font-size: 11px; color: var(--dim); }
+.card-fail { font-size: 12px; line-height: 1.7; color: var(--danger); background: var(--danger-soft); border-radius: 7px; padding: 8px 10px; white-space: pre-wrap; word-break: break-word; }
+.tracts { display: flex; gap: 5px; padding: 7px 10px; border-top: 0.5px solid var(--line); background: var(--bg-head); }
+.tracts button { height: 22px; padding: 0 9px; border-radius: 6px; border: 0.5px solid var(--line); background: var(--list); color: var(--text); font: inherit; font-size: 11.5px; cursor: default; }
 .pane.agent .composer { flex: none; border-top: 0.5px solid var(--line); padding: 8px 10px; background: var(--bg); }
 .pane.agent .composer .box { height: 30px; display: flex; align-items: center; padding: 0 10px; border: 0.5px solid var(--line); border-radius: 8px; background: var(--list); color: var(--dim); font-size: 12px; }
 

@@ -5,7 +5,7 @@ import { activeApp } from './apps';
 import { inspectorOpen } from './inspector';
 import { HEAD_H, emptyHTML, headHTML, rowHTML, rowKey, searchEmptyHTML, searchHeadHTML, searchRowHTML, tileHTML, visibleEntries } from './list';
 import { settingsPaneHTML } from './settings';
-import { agentPaneHTML, agentRuntime, resultPaneHTML } from './agent';
+import { agentPaneHTML, agentRuntime, paintChat, resultPaneHTML } from './agent';
 import { COL_WIDTH, cutPaths, isDark, rowHeight, store, viewOf, ws } from './state';
 import type { ColWidths, Entry, LayoutNode, Page } from './types';
 import { curGroup, displayedIds, isDirPage, isOpen, pageById, paneCount } from './workspace';
@@ -122,7 +122,12 @@ export function renderPanes(): void {
   // 单面板不画焦点环（整块内容被蓝框围住像输入框）；多面板才需要标出焦点。
   container.dataset.count = String(ids.length);
   for (const id of ids) {
-    if (!isDirPage(pageById(w, id))) continue;
+    const page = pageById(w, id);
+    if (page?.kind === 'agent') {
+      paintChat(id);
+      continue;
+    }
+    if (!isDirPage(page)) continue;
     applyPaneColWidths(id);
     const el = listElement(id);
     if (el) el.scrollTop = viewOf(id).scroll;
@@ -310,6 +315,8 @@ export function paintToolbar(
     terminal: activeApp('terminal', store.terminalApp)?.name ?? '',
     editor: activeApp('editor', store.editorApp)?.name ?? '',
     dark: isDark(),
+    translateEnabled: store.translateEnabled,
+    translatable: 0,
     targets,
     defaultTarget,
   });

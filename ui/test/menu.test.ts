@@ -63,6 +63,9 @@ function ctx(over: Partial<MenuContext> = {}): MenuContext {
     editor: '',
     dark: false,
     targets: [],
+    translateEnabled: true,
+    translatable: 0,
+    quickLangs: ['zh-Hans', 'en', 'ja'],
     ...over,
   };
 }
@@ -283,5 +286,24 @@ describe('外观菜单', () => {
     expect(labels(nodes)).toEqual(['主题', '明暗']);
     expect(marks(submenu(nodes, '主题'))).toEqual(['原生', '液态玻璃✓', 'Islands']);
     expect(marks(submenu(nodes, '明暗'))).toEqual(['跟随系统', '亮色', '暗色✓']);
+  });
+});
+
+describe('行菜单里的翻译', () => {
+  it('选中能翻的文件时给出「翻译」与「翻译为 ▸」三个常用语言', () => {
+    const nodes = rowMenu(ctx({ sel: 1, translatable: 1 }));
+    expect(labels(nodes)).toContain('翻译');
+    expect(labels(nodes)).toContain('翻译为');
+    expect(labels(submenu(nodes, '翻译为'))).toEqual(['简体中文', '英语', '日语']);
+  });
+
+  it('没有能翻的文件时不出现', () => {
+    const nodes = rowMenu(ctx({ sel: 1, translatable: 0 }));
+    expect(labels(nodes)).not.toContain('翻译');
+  });
+
+  it('能力关掉后整组消失', () => {
+    const nodes = rowMenu(ctx({ sel: 1, translatable: 1, translateEnabled: false }));
+    expect(labels(nodes)).not.toContain('翻译为');
   });
 });

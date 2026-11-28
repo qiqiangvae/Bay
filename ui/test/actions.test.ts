@@ -36,6 +36,8 @@ function ctx(over: Partial<ActionCtx> = {}): ActionCtx {
     panes: 1,
     open: true,
     leadIsDir: true,
+    translateEnabled: true,
+    translatable: 0,
     terminal: '',
     editor: '',
     dark: false,
@@ -278,5 +280,17 @@ describe('文件剪贴板', () => {
     expect(ids).not.toContain('copyFiles');
     expect(ids).not.toContain('cutFiles');
     expect(ids).not.toContain('paste');
+  });
+});
+
+describe('翻译入口的可用性', () => {
+  it('要选中、要有能翻的文件、还要能力开着', () => {
+    expect(enabled('translate', ctx({ sel: 1, translatable: 1 }))).toBe(true);
+    expect(enabled('translate', ctx({ sel: 0, translatable: 0 }))).toBe(false);
+    // 选中的是压缩包之类：白名单没命中，入口不出现。
+    expect(enabled('translate', ctx({ sel: 1, translatable: 0 }))).toBe(false);
+    expect(enabled('translate', ctx({ sel: 1, translatable: 1, translateEnabled: false }))).toBe(false);
+    // 设置页与搜索态：页面本身就不是目录。
+    expect(enabled('translate', ctx({ page: page('list', 'settings'), sel: 1, translatable: 1 }))).toBe(false);
   });
 });

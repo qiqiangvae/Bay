@@ -560,6 +560,34 @@ export function duplicateWorkspace(ws: Workspace): Workspace {
 }
 
 /**
+ * 打开 Agent 面板：已有就把它露出来（在别的面板区就切过去），没有就在当前面板区右侧
+ * 新分一块——发起翻译的是目录面板，焦点留在那里，别把用户从正在挑的文件上拽走。
+ */
+export function openAgent(ws: Workspace): { page: Page; created: boolean } {
+  let page = ws.pages.find((p) => p.kind === 'agent');
+  const created = !page;
+  if (!page) {
+    page = makeAgentPage();
+    ws.pages.push(page);
+  }
+  const index = groupIndexOf(ws, page.id);
+  if (index >= 0) {
+    activateGroup(ws, index, page.id);
+    return { page, created };
+  }
+  const current = focusedPage(ws);
+  const group = ws.groups[ws.activeGroup];
+  if (current && current.kind === 'dir') {
+    group.node = L.balance(L.splitAt(group.node, current.id, 'row', page.id));
+    setFocus(ws, current.id);
+  } else {
+    group.node = { type: 'split', dir: 'row', ratio: 0.5, a: group.node, b: { type: 'pane', page: page.id } };
+    ws.prevFocus = ws.focused;
+  }
+  return { page, created };
+}
+
+/**
  * 打开设置页：每个工作区至多一个，且永远独占一个面板区——不在任何面板区里和目录并排。
  * 已打开（任一面板区）就切过去并聚焦；否则新建一个只有它的面板区，插在当前面板区之后并切过去。
  */

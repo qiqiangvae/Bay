@@ -6,7 +6,7 @@ import { askConflict, helpVisible, resetConfirmVisible, showHelp, showResetConfi
 import { dropLabel, outsideWindow, resolveDrop, resolveOsDrop, type DropHit, type DropPlan } from './drag';
 import { baseName, expand, isWithin, joinPath, parentOf, pretty, samePath } from './format';
 import { wireFontPicker } from './fontpick';
-import { events, ipc, type FileDrop, type FsChanged } from './ipc';
+import { events, ipc, type AgentUpdate, type FileDrop, type FsChanged } from './ipc';
 import { HEAD_H, rowKey, visibleEntries } from './list';
 import {
   appearanceMenu as appearanceMenuNodes,
@@ -85,8 +85,16 @@ import {
   viewOf,
   ws,
 } from './state';
-import type { TranslateLang } from './translate';
+import {
+  addUserLine,
+  agentRuntime,
+  applyUpdate,
+  beginCard,
+  paintChat,
+  setAgentRuntime,
+} from './agent';
 import { AGENT_PRESETS, presetByCommand, presetCommand } from './agentpresets';
+import { LANG_LABEL, MAX_BATCH, batchLabel, buildPrompt, canTranslate, type TranslateLang } from './translate';
 import type { PlaceFlag } from './state';
 import { buildUndo, pushUndo, type UndoEntry } from './undo';
 import type {
@@ -125,6 +133,7 @@ import {
   openSettings as openSettingsAction,
   openTab as openTabAction,
   isDirPage,
+  openAgent,
   pageById,
   paneCount,
   pinPage,
@@ -1223,6 +1232,78 @@ function finishOp(done: OpDone, meta: OpMeta): void {
   toast(meta.noUndo ? meta.label : `${meta.label}完成`, pushed ? { label: '撤销', run: undoLast } : undefined);
 }
 
+/* ============================== 翻译 ============================== */
+
+/** 一轮 prompt 的排队：Rust 侧一次只允许一轮，批量就按顺序喂。 */
+let agentQueue: { requestId: string; text: string }[] = [];
+
+function pumpAgentQueue(): void {
+  const next = agentQueue.shift();
+  if (!next) return;
+  void ipc.agentPrompt(next.requestId, next.text).catch((error: unknown) => {
+    const pageId = applyUpdate({ requestId: next.requestId, kind: 'error', text: String(error), stopReason: '' });
+    if (pageId) paintChat(pageId);
+    pumpAgentQueue();
+  });
+}
+
+/** 选中项里能翻的那些；搜索态的行身份是路径，一律不给。 */
+function translateTargets(page: Page): Entry[] {
+  if (page.kind !== 'dir') return [];
+  const view = viewOf(page.id);
+  if (view.search) return [];
+  return view.entries.filter((entry) => view.sel.has(entry.name) && canTranslate(entry));
+}
+
+/**
+ * 翻译选中的文件：把 Agent 面板露出来、确保 agent 起得来，然后逐个发 prompt。
+ * 一次最多 MAX_BATCH 个，超了让人收窄，不静默排队。
+ */
+async function translateSelection(lang?: TranslateLang): Promise<void> {
+  const page = currentPage();
+  if (!page || page.kind !== 'dir') return;
+  const targets = translateTargets(page);
+  if (!targets.length) return;
+  if (targets.length > MAX_BATCH) {
+    toast(`一次最多翻 ${MAX_BATCH} 个，先收窄选中`);
+    return;
+  }
+  if (!store.agentCommand) {
+    toast('先在设置 → Agent 里选一个 agent');
+    return;
+  }
+
+  const { page: agentPage } = openAgent(w());
+  renderAll();
+  if (!agentRuntime().connected) {
+    try {
+      await ipc.agentStart(store.agentCommand);
+      setAgentRuntime({ connected: true });
+    } catch (error) {
+      toast(String(error));
+      return;
+    }
+  }
+
+  const target = lang ?? store.translateLang;
+  const label = batchLabel(targets.length);
+  addUserLine(agentPage.id, `${label} → ${targets.map((entry) => entry.name).join('、')}`);
+  for (const entry of targets) {
+    const requestId = `tr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+    beginCard(agentPage.id, requestId, `翻译 · ${entry.name}`, LANG_LABEL[target]);
+    agentQueue.push({ requestId, text: buildPrompt(entry.path, target) });
+  }
+  paintChat(agentPage.id);
+  pumpAgentQueue();
+}
+
+/** agent 的流式更新落到卡片上；一轮结束就喂下一条。 */
+function onAgentUpdate(payload: AgentUpdate): void {
+  const pageId = applyUpdate(payload);
+  if (pageId) paintChat(pageId);
+  if (payload.kind === 'done' || payload.kind === 'error') pumpAgentQueue();
+}
+
 /* ============================== 菜单 ============================== */
 
 /** 动作表要的上下文：一个页面 + 选中数 + 面板与标签状态。 */
@@ -1242,7 +1323,17 @@ function ctxFor(page: Page): ActionCtx {
     terminal: chosenApp('terminal')?.name ?? '',
     editor: chosenApp('editor')?.name ?? '',
     dark: isDark(),
+    translateEnabled: store.translateEnabled,
+    translatable: translatableCount(page),
   };
+}
+
+/** 选中项里能翻的有几个：白名单命中的文件才算，目录与压缩包不算。 */
+function translatableCount(page: Page): number {
+  if (page.kind !== 'dir') return 0;
+  const view = viewOf(page.id);
+  if (view.search) return 0;
+  return view.entries.filter((entry) => view.sel.has(entry.name) && canTranslate(entry)).length;
 }
 
 function focusedCtx(): ActionCtx | null {
@@ -1323,6 +1414,9 @@ function runAction(id: ActionId, pageId: string = w().focused, anchor?: HTMLElem
   switch (id) {
     case 'copyPath':
       copyPaths(pageId);
+      return;
+    case 'translate':
+      void translateSelection();
       return;
     case 'copyFiles':
       copySelection('copy');
@@ -1419,6 +1513,9 @@ function menuContext(page: Page, over: Partial<MenuContext> = {}): MenuContext {
     editor: chosenApp('editor')?.name ?? '',
     dark: isDark(),
     targets: transferTargets(page),
+    translateEnabled: store.translateEnabled,
+    translatable: translatableCount(page),
+    quickLangs: store.translateQuickLangs,
     ...over,
   };
 }
@@ -1739,6 +1836,12 @@ function runMenu(run: MenuRun, arg: string | undefined, pageId: string): void {
       return;
     case 'moveTo':
       transferTo(true, arg);
+      return;
+    case 'translate':
+      void translateSelection();
+      return;
+    case 'translateTo':
+      void translateSelection(arg as TranslateLang);
       return;
     case 'setView':
       setViewMode(pageId, arg === 'icons' ? 'icons' : 'list');
@@ -2981,6 +3084,13 @@ async function boot(): Promise<void> {
   trackEditingFocus();
   wireFontPicker();
   wireUiEvents();
+
+  await events.agentStatus((payload) => {
+    setAgentRuntime({ connected: payload.connected, name: payload.name });
+    paintToolbar();
+    renderPanes();
+  }).catch(() => {});
+  await events.agentUpdate((payload) => onAgentUpdate(payload)).catch(() => {});
 
   await events.dirChunk((payload) => {
     const pageId = pageForRequest(payload.requestId);

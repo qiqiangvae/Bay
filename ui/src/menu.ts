@@ -2,6 +2,7 @@ import { ACTIONS, menuLabel, type ActionCtx, type ActionId } from './actions';
 import { SKIN_LABEL, SKINS, THEME_LABEL, THEME_MODES } from './appearance';
 import { joinPath } from './format';
 import type { Entry, Page, Skin, SortKey, SpaceColor, ThemeMode } from './types';
+import { LANG_LABEL, type TranslateLang } from './translate';
 import { COLOR_NAME, PALETTE } from './workspace';
 
 /**
@@ -31,6 +32,11 @@ export type MenuContext = {
   dark: boolean;
   /** 行菜单：右键点中的条目；面板/标签场景没有。 */
   lead?: Entry;
+  /** 「能力 · 翻译」开着没有，以及选中项里能翻的有几个。 */
+  translateEnabled: boolean;
+  translatable: number;
+  /** 「翻译为 ▸」列哪几个语言。 */
+  quickLangs: TranslateLang[];
   targets: MenuTarget[];
 };
 
@@ -46,7 +52,8 @@ export type MenuRun =
   | 'workspaceRename'
   | 'workspaceDuplicate'
   | 'workspaceNew'
-  | 'workspaceDelete';
+  | 'workspaceDelete'
+  | 'translateTo';
 
 export type MenuNode =
   | { sep: true }
@@ -78,6 +85,8 @@ function actx(c: MenuContext): ActionCtx {
     panes: c.panes,
     open: c.open,
     leadIsDir: c.lead ? isDirEntry(c.lead) : c.page.kind === 'dir',
+    translateEnabled: c.translateEnabled,
+    translatable: c.translatable,
     terminal: c.terminal,
     editor: c.editor,
     dark: c.dark,
@@ -111,6 +120,16 @@ function groups(...rows: (MenuNode | null)[][]): MenuNode[] {
 }
 
 /** 复制/移动到：只有一个目标时折叠成「复制到「X」」，多个目标才展开子菜单。 */
+/** 「翻译为 ▸」：只列设置里那三个常用语言，选中的只管这一次。 */
+function translateToSub(c: MenuContext): MenuNode | null {
+  if (!ACTIONS.translate.enabled(actx(c))) return null;
+  return {
+    run: 'translateTo',
+    label: '翻译为',
+    sub: c.quickLangs.map((lang) => ({ run: 'translateTo', arg: lang, label: LANG_LABEL[lang] })),
+  };
+}
+
 function transferNodes(c: MenuContext): MenuNode[] {
   if (!ACTIONS.copyTo.enabled(actx(c))) return [];
   const make = (id: 'copyTo' | 'moveTo'): MenuNode => {
@@ -218,6 +237,7 @@ export function rowMenu(c: MenuContext): MenuNode[] {
     [item('copyFiles', c), item('cutFiles', c)],
     transferNodes(c),
     [item('rename', c), item('copyName', c), item('copyPath', c), item('inspector', c)],
+    [item('translate', c), translateToSub(c)],
     [item('pinPath', c, { arg: path }), item('reveal', c, { arg: path }), item('terminal', c, { arg: path })],
     [item('trash', c)],
   );

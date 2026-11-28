@@ -9,6 +9,7 @@ import type { Page } from './types';
 export type ActionId =
   /* 窗口工具栏 */
   | 'copyPath'
+  | 'translate'
   | 'inspector'
   | 'newFolder'
   | 'rename'
@@ -70,6 +71,10 @@ export type ActionCtx = {
   open: boolean;
   /** 右键点中的条目是目录（包与指向目录的符号链接也算）；面板与标签场景按页面本身算。 */
   leadIsDir: boolean;
+  /** 「能力 · 翻译」开着没有。 */
+  translateEnabled: boolean;
+  /** 选中项里有几个能翻（白名单命中的文件数）。 */
+  translatable: number;
 };
 
 type ActionDef = {
@@ -89,6 +94,11 @@ const oneSelected = (c: ActionCtx) => c.sel === 1;
 const plural = (count: number, one: string, many: string): string => (count > 1 ? many : one);
 
 export const ACTIONS: Record<ActionId, ActionDef> = {
+  translate: {
+    label: () => '翻译',
+    menuLabel: (c) => plural(c.translatable, '翻译', `翻译 ${c.translatable} 个文件`),
+    enabled: (c) => onDir(c) && c.sel > 0 && c.translatable > 0 && c.translateEnabled,
+  },
   copyPath: {
     label: () => '复制路径',
     menuLabel: (c) => plural(c.sel, '复制路径', `复制 ${c.sel} 条路径`),
