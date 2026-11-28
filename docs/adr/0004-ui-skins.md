@@ -31,7 +31,7 @@ macOS 12–15 的降级也因此定成「材质退化、结构不变」：Tauri 
 ## 后果
 
 - `state.json` 新增 `skin` 字段（`native | glass | islands`，默认 `native`），旧文件缺字段回落 `native`，未知值按现有 `pick()` 口径回落；`theme` 字段名不动，语义就是明暗。
-- `applyTheme()` 继续只写 `data-theme`；新增的 skin 应用写 `data-skin`，并在需要时同步窗口材质。
+- `applyTheme()` 继续只写 `data-theme`；新增的 skin 应用写 `data-skin` / `data-glass`，并在需要时同步窗口材质（`setWindowEffect`）。
 - 玻璃主题要切窗口材质，运行时需要 `core:window:allow-set-effects`（`core:window:default` 不含这一条），或在 Rust 侧调 `set_effects`；`tauri.conf.json` 里声明 `["liquidGlassRegular", "sidebar"]` 作为 26 上 / 26 以下的材质对，档位切到 Clear 时换成 `liquidGlassClear`。
 - 样式表末尾按主题各开一个 `[data-skin=…]` 覆盖块；加主题 = 一个枚举值 + 一段 CSS（+ 可选的一行材质声明），不动任何逻辑。
 - 视觉验收按 3 主题 × 2 个实际渲染明暗 = 6 个状态逐个过：列表选中 / 图标视图 / 菜单 / 弹窗 / toast / 拖放热区 / 搜索态 / 设置页 / 窄轨 / 分栏缝；玻璃再各过一遍 Regular / Clear，重点看长列表滚到彩色壁纸上时的文件名对比度。
