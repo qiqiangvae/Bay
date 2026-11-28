@@ -1259,6 +1259,9 @@ function onOpDone(done: OpDone): void {
 
 function finishOp(done: OpDone, meta: OpMeta): void {
   if (!done.ok) {
+    // 半途失败或取消时，已经落盘或已经搬走的那部分也要刷出来：监听是 IgnoreSelf，不会自己来。
+    for (const source of meta.sources) reloadByPath(parentOf(source));
+    for (const created of done.created) reloadByPath(parentOf(created));
     toast(done.cancelled ? `${meta.label}已取消` : (done.error?.message ?? `${meta.label}失败`));
     return;
   }
