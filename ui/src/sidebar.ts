@@ -82,12 +82,36 @@ function pageItemsHTML(list: Page[]): string {
     .join('');
 }
 
+/** 窄轨图标的悬浮气泡文案：名字 + 一行路径；关掉的固定标签说一句怎么点开，漂走的说清固定在哪。 */
+function railLabel(page: Page, open: boolean): { title: string; sub: string } {
+  const title = pageName(page);
+  if (page.kind !== 'dir') return { title, sub: '' };
+  if (!page.pinned) return { title, sub: pretty(page.path, store.home) };
+  const pin = pretty(page.pinPath, store.home);
+  if (!open) return { title, sub: `${pin} · 点击打开` };
+  if (page.path !== page.pinPath) return { title, sub: `固定 ${pin} → 现在 ${pretty(page.path, store.home)}` };
+  return { title, sub: pin };
+}
+
+/** 窄轨里的一枚图标：方块里只有图标，组色与选中都压在这一块上（文字只走气泡）。 */
+function railItemHTML(page: Page): string {
+  const w = ws();
+  const open = groupIndexOf(w, page.id) >= 0;
+  const focused = page.id === w.focused;
+  const color = open ? groupColor(w, page.id) : null;
+  const { title, sub } = railLabel(page, open);
+  const drift = page.pinned && page.kind === 'dir' && open && page.path !== page.pinPath;
+  const gc = color ? ` data-gc="${color}"` : '';
+  return `<button type="button" class="page-item rtile${focused ? ' focused' : ''}${drift ? ' drift' : ''}"${gc} data-page="${page.id}" aria-label="${esc(sub ? `${title} — ${sub}` : title)}" data-tip="${esc(title)}" data-sub="${esc(sub)}"><span class="g">${pageIcon(page)}</span></button>`;
+}
+
 export function renderSidebar(): void {
   const wsbar = document.getElementById('wsbar');
   const nav = document.getElementById('sbnav');
+  const railEl = document.getElementById('sbrail');
   const wsswitch = document.getElementById('wsswitch');
   const w = ws();
-  if (!w || !nav || !wsbar || !wsswitch) return;
+  if (!w || !nav || !railEl || !wsbar || !wsswitch) return;
 
   wsbar.innerHTML = `<button class="ws-title" data-act="wsmenu" title="工作区菜单">
       <span class="ws-dot" style="background:${TAGCOLOR[w.color] ?? TAGCOLOR.blue}"></span>
@@ -113,6 +137,20 @@ export function renderSidebar(): void {
   // 新建入口是临时区最后一行：和标签同高、同圆角，带 + 与快捷键，点了就多一个面板区。
   html += `<button class="page-add" data-newgroup="1" title="新建面板区 ⌘T">${I.plus}<span class="nm">新建面板区</span><kbd>⌘T</kbd></button>`;
   nav.innerHTML = html;
+
+  // 窄轨：固定区一排图标 → 分割线 → 临时区按面板区成块（一块只有一个标签就不套壳）→ 轨尾一枚 ＋。
+  // 展开态也一起渲染：指针停在轨上预览（.win.peek）时直接把这份行列表亮出来，不用再画一次。
+  let rail = pinned.map(railItemHTML).join('');
+  rail += '<div class="rsep"></div>';
+  rail += blocks
+    .map(({ index, rows }) =>
+      rows.length > 1
+        ? `<div class="rgroup" data-gc="${w.groups[index].color}">${rows.map(railItemHTML).join('')}</div>`
+        : railItemHTML(rows[0]),
+    )
+    .join('');
+  rail += `<button type="button" class="page-item rtile plus" data-newgroup="1" data-tip="新建面板区" data-sub="⌘T" aria-label="新建面板区 ⌘T"><span class="g">${I.plus}</span></button>`;
+  railEl.innerHTML = rail;
 
   wsswitch.innerHTML =
     store.workspaces

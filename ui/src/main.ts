@@ -229,7 +229,11 @@ function renderStatusBar(): void {
 }
 
 function renderAll(): void {
-  document.getElementById('win')?.classList.toggle('rail', store.rail);
+  const win = document.getElementById('win');
+  win?.classList.toggle('rail', store.rail);
+  // 常驻展开时，悬停预览那层浮层就没有意义了。
+  if (!store.rail) win?.classList.remove('peek');
+  hideRailTip();
   renderSidebar();
   renderPanes();
   ensureListings();
@@ -806,6 +810,11 @@ function pinPath(path: string): void {
 function startPinRename(pageId: string): void {
   const page = pageOf(pageId);
   if (!page || !page.pinned || page.kind !== 'dir') return;
+  // 行内输入要看得见：收起态先展开侧栏（窄轨里只有图标，没有行可改）。
+  if (store.rail) {
+    store.rail = false;
+    renderAll();
+  }
   const row = document.querySelector<HTMLElement>(`.page-item[data-page="${CSS.escape(pageId)}"]`);
   const nm = row?.querySelector<HTMLElement>('.nm');
   if (!nm) return;
@@ -3405,6 +3414,82 @@ function toggleRail(): void {
   renderAll();
 }
 
+/* ============================== 窄轨（收起态） ============================== */
+
+/** 轨上图标的悬浮气泡：收起态图标没有文字，名字与路径只在这里出。 */
+let railTipTimer = 0;
+
+function showRailTip(tile: HTMLElement): void {
+  window.clearTimeout(railTipTimer);
+  railTipTimer = window.setTimeout(() => {
+    const tip = document.getElementById('rtip');
+    if (!tip || !tile.isConnected) return;
+    const title = tip.querySelector<HTMLElement>('.rt');
+    const sub = tip.querySelector<HTMLElement>('.rs');
+    if (!title || !sub) return;
+    title.textContent = tile.dataset.tip ?? '';
+    sub.textContent = tile.dataset.sub ?? '';
+    sub.hidden = !tile.dataset.sub;
+    // 先摆上再量宽度：贴图标右侧，撞到窗口右缘就往左翻。
+    tip.classList.add('on');
+    const rect = tile.getBoundingClientRect();
+    const width = tip.getBoundingClientRect().width;
+    tip.style.left = `${rect.right + 9 + width > window.innerWidth - 8 ? rect.left - 9 - width : rect.right + 9}px`;
+    tip.style.top = `${rect.top + rect.height / 2}px`;
+  }, 180);
+}
+
+function hideRailTip(): void {
+  window.clearTimeout(railTipTimer);
+  document.getElementById('rtip')?.classList.remove('on');
+}
+
+function wireRailTip(): void {
+  document.addEventListener('mouseover', (event) => {
+    const tile = (event.target as HTMLElement).closest?.<HTMLElement>('.rtile');
+    if (tile) showRailTip(tile);
+  });
+  document.addEventListener('mouseout', (event) => {
+    const tile = (event.target as HTMLElement).closest?.<HTMLElement>('.rtile');
+    // 指针在图标内部从 svg 走到按钮上不算离开，否则气泡会闪一下。
+    if (tile && !(event.relatedTarget instanceof Node && tile.contains(event.relatedTarget))) hideRailTip();
+  });
+  document.addEventListener('scroll', hideRailTip, true);
+}
+
+/** 收起态的悬停预览：指针停在图标上 320ms 把侧栏以浮层展开，移开收回；不动 store.rail。
+ *  只认图标区（.sb-railwrap）：交通灯和 » 在它上面，伸向窗口控件时不该被浮层顶掉。 */
+function wireRailPeek(): void {
+  const sidebar = document.querySelector<HTMLElement>('.sidebar');
+  const rail = document.querySelector<HTMLElement>('.sb-railwrap');
+  const win = document.getElementById('win');
+  if (!sidebar || !rail || !win) return;
+  let timer = 0;
+  const close = (): void => {
+    window.clearTimeout(timer);
+    win.classList.remove('peek');
+  };
+  rail.addEventListener('mouseenter', () => {
+    if (!store.rail) return;
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      // 拖标签排序时指针一直停在侧栏里，这时候别把轨换成浮层。
+      if (document.body.classList.contains('tab-dragging')) return;
+      win.classList.add('peek');
+      hideRailTip();
+    }, 320);
+  });
+  sidebar.addEventListener('mouseleave', () => {
+    window.clearTimeout(timer);
+    timer = window.setTimeout(close, 160);
+  });
+  // 浮层里点任何东西都回到轨：它只是「临时看一眼」，常驻展开仍然是 » / ⌘\。
+  sidebar.addEventListener('click', close);
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') close();
+  });
+}
+
 /** 选中项只有一个时才改名（行内输入框一次只认一个名字）。 */
 function renameFirst(pageId: string): void {
   const view = viewOf(pageId);
@@ -3585,6 +3670,8 @@ async function boot(): Promise<void> {
   trackTextSelection();
   wireFontPicker();
   wireUiEvents();
+  wireRailTip();
+  wireRailPeek();
   wireResultKeys();
 
   await events.agentStatus((payload) => {
