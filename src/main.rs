@@ -11,7 +11,7 @@ use app::commands::{
 };
 use app::state::AppState;
 use tauri::menu::{MenuBuilder, PredefinedMenuItem, SubmenuBuilder};
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 
 /// 只保留必要的系统菜单：编辑菜单让输入框的复制粘贴可用；
 /// 不注册 ⌘W 等关闭类加速键，快捷键统一由前端处理。
@@ -64,6 +64,15 @@ fn build_menu(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+/// 还有文件操作在跑（含排队等锁的）：这时候关窗或退出会留下半截文件。
+fn busy(app: &AppHandle) -> bool {
+    !app.state::<AppState>().ops.lock().unwrap().is_empty()
+}
+
+fn block_close(app: &AppHandle) {
+    let _ = app.emit("app:close-blocked", ());
+}
+
 fn main() {
     tauri::Builder::default()
         .setup(|app| {
@@ -94,6 +103,23 @@ fn main() {
             reset_state,
             set_app_icon
         ])
-        .run(tauri::generate_context!())
-        .expect("Bay 启动失败");
+        .on_window_event(|window, event| {
+            if let WindowEvent::CloseRequested { api, .. } = event {
+                if busy(window.app_handle()) {
+                    api.prevent_close();
+                    block_close(window.app_handle());
+                }
+            }
+        })
+        .build(tauri::generate_context!())
+        .expect("Bay 启动失败")
+        .run(|app, event| {
+            // ⌘Q 走的是退出请求，不经过窗口关闭，要在这儿再拦一次。
+            if let RunEvent::ExitRequested { api, .. } = event {
+                if busy(app) {
+                    api.prevent_exit();
+                    block_close(app);
+                }
+            }
+        });
 }

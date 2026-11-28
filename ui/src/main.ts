@@ -3,7 +3,7 @@ import './style.css';
 import { ACTIONS, MORE_ACTIONS, menuLabel, type ActionCtx, type ActionId } from './actions';
 import { askConflict, helpVisible, resetConfirmVisible, showHelp, showResetConfirm, toast } from './dialogs';
 import { baseName, expand, isWithin, joinPath, parentOf, pretty, samePath } from './format';
-import { events, ipc } from './ipc';
+import { events, ipc, type FsChanged } from './ipc';
 import { HEAD_H, ROW_H, visibleEntries } from './list';
 import {
   paneMenu as paneMenuNodes,
@@ -58,9 +58,11 @@ import type {
   OpProgress,
   OpRequest,
   Page,
+  PlaceInfo,
   SortKey,
   SpaceColor,
   ViewMode,
+  VolumeInfo,
   Workspace,
 } from './types';
 import {
@@ -150,9 +152,9 @@ function ensureListings(): void {
 
 const watched = new Set<string>();
 
-/** 只监听当前面板区的面板目录：切面板区时差量 watch/unwatch。 */
+/** 只监听当前面板区的面板目录（外加 `/Volumes`，用来发现插拔卷）；切面板区时差量 watch/unwatch。 */
 function syncWatchers(): void {
-  const want = new Set<string>();
+  const want = new Set<string>(['/Volumes']);
   for (const pageId of displayedIds(w())) {
     const page = pageOf(pageId);
     if (page && page.kind === 'dir') want.add(page.path);
@@ -197,6 +199,31 @@ function onListingChanged(pageId: string): void {
     if (pending.rename) startRename(pageId, pending.name);
   }
   renderStatusBar();
+}
+
+/** 卷列表与快捷位置只在启动时取过一次；插拔卷、挂载磁盘映像后靠 `/Volumes` 的 fs:changed 重取。 */
+function volumesSignature(volumes: VolumeInfo[], places: PlaceInfo[]): string {
+  const v = volumes.map((item) => `${item.path} ${item.available}`).join('|');
+  const p = places.map((item) => `${item.key} ${item.path}`).join('|');
+  return `${v}#${p}`;
+}
+
+async function refreshVolumes(): Promise<void> {
+  const [volumes, places] = await Promise.all([
+    ipc.volumes().catch(() => null),
+    ipc.places().catch(() => null),
+  ]);
+  if (!volumes || !places) return;
+  if (volumesSignature(volumes, places) === volumesSignature(store.volumes, store.places)) return;
+  store.volumes = volumes;
+  store.places = places;
+  renderSidebar();
+  renderStatusBar();
+}
+
+function onFsChanged(payload: FsChanged): void {
+  reloadMatching(payload.dirs);
+  if (payload.dirs.some((dir) => samePath(dir, '/Volumes'))) void refreshVolumes();
 }
 
 function displayedPagesFor(dir: string): string[] {
@@ -776,7 +803,7 @@ function transferTo(moving: boolean, targetId?: string): void {
     }
   }
   void startOp(
-    { kind: moving ? 'move' : 'copy', sources, destDir: targetPage.path, policy: 'ask' },
+    { kind: moving ? 'move' : 'copy', sources, destDir: targetPage.path, policy: store.conflict },
     { label: moving ? '移动' : '复制', sources, destDir: targetPage.path },
   );
 }
@@ -1945,10 +1972,12 @@ async function boot(): Promise<void> {
     applyDirEnd(pageId, payload.total, payload.error);
     forgetRequest(payload.requestId);
   });
-  await events.fsChanged((payload) => reloadMatching(payload.dirs));
+  await events.fsChanged(onFsChanged);
   await events.opProgress(onOpProgress);
   await events.opConflict(onOpConflict);
   await events.opDone(onOpDone);
+  // Rust 侧只在真的挡住了关窗时才发这一条：窗口不会动，得告诉用户为什么。
+  await events.closeBlocked(() => toast('还有文件操作在进行，等它完成或取消后再退出'));
 
   renderAll();
   scheduleSave();
