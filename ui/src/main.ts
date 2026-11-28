@@ -25,11 +25,15 @@ import {
   applyAppIcon,
   applyDirChunk,
   applyDirEnd,
+  applySizes,
   applyTheme,
+  clampSidebarWidth,
+  COL_WIDTH,
   defaultWorkspaces,
   forgetRequest,
   hooks,
   loadPage,
+  NAME_COL_MIN,
   pageDefaults,
   pageForRequest,
   pruneViews,
@@ -44,6 +48,7 @@ import {
   ws,
 } from './state';
 import type {
+  ColWidths,
   Entry,
   OpConflict,
   OpDone,
@@ -99,6 +104,8 @@ function currentPage(): Page | undefined {
 }
 
 let running: RunningOp | null = null;
+/** 拖列宽松手后浏览器补的 click 不算点表头排序。 */
+let suppressHeadClick = false;
 
 function renderStatusBar(): void {
   renderStatus(running);
@@ -1351,8 +1358,83 @@ function wireGripDrag(): void {
   });
 }
 
+/** 侧栏右缘拖宽：拖动只改 CSS 变量，松手才写盘。 */
+function wireSidebarResize(): void {
+  const handle = document.querySelector<HTMLElement>('.sb-resizer');
+  const sidebar = document.querySelector<HTMLElement>('.sidebar');
+  if (!handle || !sidebar) return;
+  handle.addEventListener('pointerdown', (event) => {
+    // 窄轨下没有手柄，展开了才有宽度可拖。
+    if (store.rail) return;
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = store.sidebarWidth;
+    handle.classList.add('on');
+    sidebar.classList.add('resizing');
+    const move = (ev: PointerEvent) => {
+      store.sidebarWidth = clampSidebarWidth(startWidth + (ev.clientX - startX));
+      applySizes();
+    };
+    const up = () => {
+      handle.classList.remove('on');
+      sidebar.classList.remove('resizing');
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      scheduleSave();
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  });
+}
+
+/** 表头三条竖缝拖列宽：缝在左边那格的右缘，拖的是右边那一列（名称列让位，最少 NAME_COL_MIN）。 */
+function wireColumnResize(): void {
+  document.addEventListener('pointerdown', (event) => {
+    const seam = (event.target as HTMLElement).closest<HTMLElement>('.cseam');
+    const key = seam?.dataset.cseam as keyof ColWidths | undefined;
+    const head = seam?.closest<HTMLElement>('.head');
+    if (!seam || !key || !head) return;
+    event.preventDefault();
+    const limits = COL_WIDTH[key];
+    const startX = event.clientX;
+    const startWidth = store.colWidths[key];
+    const others = (Object.keys(COL_WIDTH) as (keyof ColWidths)[])
+      .filter((k) => k !== key)
+      .reduce((sum, k) => sum + store.colWidths[k], 0);
+    // 三列加起来不能挤掉名称列；面板太窄时按这一列自己的下限兜底。
+    const pad = parseFloat(getComputedStyle(head).paddingRight) || 0;
+    const room = head.clientWidth - pad - NAME_COL_MIN - others;
+    const max = Math.max(limits.min, Math.min(limits.max, Math.round(room)));
+    seam.classList.add('on');
+    const move = (ev: PointerEvent) => {
+      const next = Math.round(startWidth - (ev.clientX - startX));
+      store.colWidths[key] = Math.max(limits.min, Math.min(max, next));
+      applySizes();
+    };
+    const up = () => {
+      seam.classList.remove('on');
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+      // 拖完松手浏览器还会补一个 click（目标是表头单元格），别让它顺手把排序翻个面。
+      suppressHeadClick = true;
+      window.setTimeout(() => {
+        suppressHeadClick = false;
+      }, 0);
+      scheduleSave();
+    };
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+  });
+}
+
 function wireUiEvents(): void {
   wireGripDrag();
+  wireSidebarResize();
+  wireColumnResize();
   document.addEventListener('mousedown', (event) => {
     const pane = (event.target as HTMLElement).closest<HTMLElement>('.pane');
     const pageId = pane?.dataset.pane;
@@ -1508,6 +1590,11 @@ function wireUiEvents(): void {
     }
     const sortHead = target.closest<HTMLElement>('[data-sort]');
     if (sortHead?.dataset.sort) {
+      // 刚拖完列宽的那个 click 不算点表头（见 wireColumnResize）。
+      if (suppressHeadClick) {
+        suppressHeadClick = false;
+        return;
+      }
       const pageId = paneIdOf(sortHead);
       if (pageId) toggleSort(pageId, sortHead.dataset.sort as SortKey);
       return;
@@ -1764,6 +1851,7 @@ async function boot(): Promise<void> {
   if (!restored) store.workspaces = defaultWorkspaces();
   for (const workspace of store.workspaces) ensureInvariants(workspace, store.home);
   store.rail = store.railStart;
+  applySizes();
   applyTheme();
   applyAppIcon();
   const info = await ipc.appInfo().catch(() => null);
