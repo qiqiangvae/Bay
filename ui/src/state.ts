@@ -2,6 +2,7 @@ import { ipc } from './ipc';
 import * as L from './layout';
 import type {
   AppIconStyle,
+  ColWidths,
   ConflictPolicy,
   Entry,
   FsError,
@@ -27,6 +28,17 @@ export const VIEW_MODES: ViewMode[] = ['list', 'icons'];
 /** 每种排序键的默认方向：名称/种类正序，时间/大小倒序。 */
 export const SORT_DIR: Record<SortKey, 1 | -1> = { name: 1, mtime: -1, size: -1, kind: 1 };
 
+/** 侧栏拖宽的范围；246 是 ⌘\ 展开的默认宽度，92 是窄轨（CSS 固定）。 */
+export const SIDEBAR_WIDTH = { def: 246, min: 200, max: 420 };
+/** 名称列的下限，与 CSS 里 --cols 的 minmax(170px, 1fr) 是同一个数。 */
+export const NAME_COL_MIN = 170;
+/** 列表里可拖的三列：各自的下限、上限与默认宽度。 */
+export const COL_WIDTH: Record<keyof ColWidths, { min: number; max: number; def: number }> = {
+  date: { min: 80, max: 320, def: 118 },
+  size: { min: 56, max: 220, def: 76 },
+  kind: { min: 64, max: 260, def: 96 },
+};
+
 export type Store = {
   home: string;
   workspaces: Workspace[];
@@ -40,6 +52,10 @@ export type Store = {
   defaultSort: SortKey;
   /** 启动时是否收起侧栏；不受运行期 ⌘\ 影响。 */
   railStart: boolean;
+  /** 侧栏展开宽度（px）；⌘\ 收起成固定窄轨，展开回到这个值。 */
+  sidebarWidth: number;
+  /** 列表三列的宽度（px），所有面板与工作区共用。 */
+  colWidths: ColWidths;
   conflict: ConflictPolicy;
   /** 「位置」区：总开关 + 逐项开关，与 state.json 字段同名。 */
   showLocations: boolean;
@@ -65,6 +81,8 @@ export const store: Store = {
   defaultMode: 'list',
   defaultSort: 'name',
   railStart: false,
+  sidebarWidth: SIDEBAR_WIDTH.def,
+  colWidths: { date: COL_WIDTH.date.def, size: COL_WIDTH.size.def, kind: COL_WIDTH.kind.def },
   conflict: 'ask',
   showLocations: true,
   locCloud: true,
@@ -130,6 +148,15 @@ darkQuery?.addEventListener('change', () => {
   if (store.theme === 'system') applyTheme();
 });
 
+/** 拖出来的宽度写在 :root 的 CSS 变量上：拖动时只改变量，不重建列表。 */
+export function applySizes(): void {
+  const root = document.documentElement.style;
+  root.setProperty('--sb-w', `${store.sidebarWidth}px`);
+  root.setProperty('--c-date', `${store.colWidths.date}px`);
+  root.setProperty('--c-size', `${store.colWidths.size}px`);
+  root.setProperty('--c-kind', `${store.colWidths.kind}px`);
+}
+
 /** 应用图标：启动时与切样式时各调一次，只影响运行中的 Dock。 */
 export function applyAppIcon(): void {
   void ipc.setAppIcon(store.icon).catch((err) => console.error('设置应用图标失败', err));
@@ -162,6 +189,8 @@ export function serializeState() {
     defaultMode: store.defaultMode,
     defaultSort: store.defaultSort,
     railStart: store.railStart,
+    sidebarWidth: store.sidebarWidth,
+    colWidths: store.colWidths,
     conflict: store.conflict,
     showLocations: store.showLocations,
     locCloud: store.locCloud,
@@ -237,6 +266,25 @@ function parsePage(raw: unknown, home: string): Page | null {
 
 const COLORS = PALETTE as string[];
 
+/** 宽度字段的读回：不是有限数字就回默认，超范围夹到边界。 */
+function clampWidth(raw: unknown, range: { min: number; max: number; def: number }): number {
+  const px = typeof raw === 'number' && Number.isFinite(raw) ? Math.round(raw) : range.def;
+  return Math.max(range.min, Math.min(range.max, px));
+}
+
+export function clampSidebarWidth(px: number): number {
+  return clampWidth(px, SIDEBAR_WIDTH);
+}
+
+export function clampColWidths(raw: unknown): ColWidths {
+  const value = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+  return {
+    date: clampWidth(value.date, COL_WIDTH.date),
+    size: clampWidth(value.size, COL_WIDTH.size),
+    kind: clampWidth(value.kind, COL_WIDTH.kind),
+  };
+}
+
 /** 读回 state.json；任何结构不合法的部分都降级而不是整体失败。 */
 export function restoreState(raw: unknown): boolean {
   if (!raw || typeof raw !== 'object') return false;
@@ -288,6 +336,8 @@ export function restoreState(raw: unknown): boolean {
   store.defaultMode = pick(VIEW_MODES, data.defaultMode, 'list');
   store.defaultSort = pick(SORT_KEYS, data.defaultSort, 'name');
   store.railStart = data.railStart === true;
+  store.sidebarWidth = clampWidth(data.sidebarWidth, SIDEBAR_WIDTH);
+  store.colWidths = clampColWidths(data.colWidths);
   store.conflict = pick(CONFLICT_POLICIES, data.conflict, 'ask');
   // 「位置」的开关默认全开：字段缺失按开处理，只有明确写了 false 才算关。
   store.showLocations = data.showLocations !== false;

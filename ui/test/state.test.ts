@@ -87,6 +87,29 @@ describe('state.json', () => {
     expect(saved.version).toBe(1);
   });
 
+  it('reads the dragged widths and clamps out-of-range values', () => {
+    const base = {
+      version: 1,
+      workspaces: [{ id: 'ws_size', name: '尺寸', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ type: 'pane', page: 'p1' }], pages: [pages[0]] }],
+    };
+    expect(state.restoreState({ ...base, sidebarWidth: 900, colWidths: { date: 10, size: 999, kind: 'x' } })).toBe(true);
+    expect(state.store.sidebarWidth).toBe(420);
+    expect(state.store.colWidths).toEqual({ date: 80, size: 220, kind: 96 });
+    const saved = state.serializeState() as Record<string, unknown>;
+    expect(saved.sidebarWidth).toBe(420);
+    expect(saved.colWidths).toEqual({ date: 80, size: 220, kind: 96 });
+  });
+
+  it('falls back to the default widths when the fields are missing', () => {
+    const base = {
+      version: 1,
+      workspaces: [{ id: 'ws_size', name: '尺寸', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ type: 'pane', page: 'p1' }], pages: [pages[0]] }],
+    };
+    expect(state.restoreState(base)).toBe(true);
+    expect(state.store.sidebarWidth).toBe(246);
+    expect(state.store.colWidths).toEqual({ date: 118, size: 76, kind: 96 });
+  });
+
   it('reads the icon style, falling back to the default', () => {
     const base = {
       version: 1,

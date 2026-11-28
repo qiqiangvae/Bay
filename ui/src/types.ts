@@ -52,6 +52,9 @@ export type Page = {
   sort: { key: SortKey; dir: 1 | -1 };
 };
 
+/** 列表里可拖的三列宽度（px）；名称列总是吃掉剩余宽度。 */
+export type ColWidths = { date: number; size: number; kind: number };
+
 /** 新开目录页采用的初始视图与排序。 */
 export type PageDefaults = { mode: ViewMode; sort: { key: SortKey; dir: 1 | -1 } };
 

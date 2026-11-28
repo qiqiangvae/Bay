@@ -9,7 +9,7 @@
     <div class="win" id="win">
       <aside class="sidebar">
         <div class="sb-top">
-          <div class="lights" data-tauri-drag-region>
+          <div class="lights" data-tauri-drag-region="deep">
             <span class="app-name">Bay</span>
             <button class="sb-toggle" data-act="rail" title="收起侧栏 ⌘\">«</button>
           </div>
@@ -23,9 +23,10 @@
         </div>
         <div class="sb-scroll" id="sbnav"></div>
         <div class="ws-switch" id="wsswitch"></div>
+        <div class="sb-resizer" title="拖动调整侧栏宽度"></div>
       </aside>
       <section class="main">
-        <div class="wtoolbar" id="wtoolbar" role="group" aria-label="窗口命令栏"></div>
+        <div class="wtoolbar" id="wtoolbar" role="group" aria-label="窗口命令栏" data-tauri-drag-region="deep"></div>
         <div class="panes" id="panes"></div>
         <div class="status" id="status"></div>
       </section>
@@ -65,7 +66,7 @@
           <div><kbd>⌘⇧.</kbd><span>显示隐藏文件</span></div>
           <div><kbd>Esc</kbd><span>取消选中 / 关闭浮层</span></div>
         </div>
-        <p class="fine">列表里键入字母可以直接跳到那一条；分栏缝能拖，拖完的比例会记住。右键每个区域都有自己的菜单，菜单里也可以直接用键盘走（↑↓ 移动、↵ 执行、→ 进子菜单）。</p>
+        <p class="fine">列表里键入字母可以直接跳到那一条；分栏缝能拖，拖完的比例会记住；顶栏空白处拖动窗口、双击缩放，侧栏右缘与表头竖缝也能拖动改宽度。右键每个区域都有自己的菜单，菜单里也可以直接用键盘走（↑↓ 移动、↵ 执行、→ 进子菜单）。</p>
         <div class="card-actions"><button class="pbtn" data-close>关闭</button></div>
       </div>
     </div>

@@ -51,9 +51,11 @@ export function tileHTML(entry: Entry, selected: boolean): string {
 export function headHTML(page: Page): string {
   const arrow = (key: string) => (page.sort.key === key ? `<span class="arrow">${page.sort.dir > 0 ? '▲' : '▼'}</span>` : '');
   const cls = (key: string) => (page.sort.key === key ? 'sorted' : '');
-  return `<div class="${cls('name')}" data-sort="name">名称${arrow('name')}</div>
-    <div class="${cls('mtime')}" data-sort="mtime">修改日期${arrow('mtime')}</div>
-    <div class="${cls('size')}" data-sort="size">大小${arrow('size')}</div>
+  // 列宽手柄贴在单元格右缘，拖的是右边那一列；名称列吃剩余宽度，所以没有手柄。
+  const seam = (col: string, label: string) => `<i class="cseam" data-cseam="${col}" title="拖动调整「${label}」宽度"></i>`;
+  return `<div class="${cls('name')}" data-sort="name">名称${arrow('name')}${seam('date', '修改日期')}</div>
+    <div class="${cls('mtime')}" data-sort="mtime">修改日期${arrow('mtime')}${seam('size', '大小')}</div>
+    <div class="${cls('size')}" data-sort="size">大小${arrow('size')}${seam('kind', '种类')}</div>
     <div class="${cls('kind')}" data-sort="kind">种类${arrow('kind')}</div>`;
 }
 
