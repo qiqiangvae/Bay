@@ -125,7 +125,15 @@ export function headHTML(page: Page): string {
 export function emptyHTML(view: PageView, tiles = false): string {
   if (view.loading) return '<div class="empty">正在读取…</div>';
   if (view.error) return `<div class="empty">${esc(view.error.message)}</div>`;
-  if (view.query.trim()) return '<div class="empty">没有匹配的项目</div>';
+  const query = view.query.trim();
+  // 过滤没命中不代表目录里没有：给一条通往递归搜索的入口（也是搜索的唯一可见入口）。
+  if (query) {
+    return `<div class="emptywrap">
+      <p>没有匹配「${esc(query)}」的项目</p>
+      <button class="pbtn primary" data-search-start="1">在子目录中搜索</button>
+      <span class="sc">⌘↵</span>
+    </div>`;
+  }
   if (tiles) return '<div class="empty">文件夹为空</div>';
   return `<div class="emptywrap">
       <span class="bigico">${I.folder}</span>
