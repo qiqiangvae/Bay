@@ -1,6 +1,6 @@
 import { esc } from './format';
 import { I } from './icons';
-import type { Page } from './types';
+import type { Page, ThemeMode } from './types';
 
 /**
  * 动作表：窗口工具栏与右键菜单共用的一份定义——动作长什么样（文案、快捷键、勾选）、什么时候可用。
@@ -66,6 +66,8 @@ export type ActionCtx = {
   editor: string;
   /** 当前观感是不是暗色：外观按钮的图标与文案看它。 */
   dark: boolean;
+  /** 明暗档位：跟随系统时主键图标换成对半圆那枚 auto。 */
+  theme: ThemeMode;
   /* 面板与标签 */
   panes: number;
   /** 该页面是否在某个面板区里（标签菜单的「关闭标签」与固定项）。 */
@@ -152,8 +154,15 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     enabled: (c) => onDir(c) && !!c.editor,
   },
   toggleDark: {
-    label: (c) => (c.dark ? '切换到亮色' : '切换到暗色'),
-    icon: (c) => (c.dark ? I.moon : I.sun),
+    // 跟随系统时太阳/月亮看不出自己是 auto，图标换成对半圆；tooltip 是唯一能读出档位的地方，
+    // 所以文案里补上当前观感与这一下会切到哪。
+    label: (c) =>
+      c.theme === 'system'
+        ? `跟随系统（当前${c.dark ? '暗色' : '亮色'}）· 点击切到${c.dark ? '亮色' : '暗色'}`
+        : c.dark
+          ? '切换到亮色'
+          : '切换到暗色',
+    icon: (c) => (c.theme === 'system' ? I.auto : c.dark ? I.moon : I.sun),
     enabled: always,
   },
   sort: { label: () => '排序', icon: () => I.sort, enabled: onDir },

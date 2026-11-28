@@ -62,6 +62,7 @@ function ctx(over: Partial<MenuContext> = {}): MenuContext {
     terminal: '',
     editor: '',
     dark: false,
+    theme: 'light',
     targets: [],
     translateEnabled: true,
     translatable: 0,

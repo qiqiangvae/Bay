@@ -1565,6 +1565,7 @@ function ctxFor(page: Page): ActionCtx {
     terminal: chosenApp('terminal')?.name ?? '',
     editor: chosenApp('editor')?.name ?? '',
     dark: isDark(),
+    theme: store.theme,
     translateEnabled: store.translateEnabled,
     translatable: translatableCount(page),
   };
@@ -1794,6 +1795,7 @@ function menuContext(page: Page, over: Partial<MenuContext> = {}): MenuContext {
     terminal: chosenApp('terminal')?.name ?? '',
     editor: chosenApp('editor')?.name ?? '',
     dark: isDark(),
+    theme: store.theme,
     targets: transferTargets(page),
     translateEnabled: store.translateEnabled,
     translatable: translatableCount(page),

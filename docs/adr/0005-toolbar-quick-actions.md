@@ -25,6 +25,8 @@
 
 明暗切换是日常动作，主体按钮做成单击直切；主题是三选一的低频偏好，放进下拉子菜单。两者与设置页「外观」模块是同一份状态。
 
+明暗是三档（跟随系统 / 亮色 / 暗色），主键图标要能读出自己在哪一档：太阳与月亮表示的是当前观感，「跟随系统」时没有「当前档」可指，用对半圆（半亮半暗）表示两档都跟，tooltip 补成「跟随系统（当前暗色）· 点击切到亮色」。三档仍只有这一个主键，点击语义不变——auto 下点一下跳到与当前观感相反的那一档。
+
 ## 考虑过的选项
 
 - **终端/编辑器按钮自带应用下拉（原型方案 B）**：少一次去设置页，但工具栏多约 76px，窄窗要么把「打开」组收进 ⋯、要么提高最小窗宽；不采用。
@@ -36,8 +38,12 @@
 ## 后果
 
 - `state.json` 多两个字段：`terminalApp` / `editorApp`，存 bundle id；空串表示自动取第一个可用项。选中的应用卸载后回退到第一个可用项，不静默失败。
-- 动作表多 `openTerminal` / `openEditor` / `toggleDark`；`ActionCtx` 与 `MenuContext` 带 `terminal` / `editor` / `dark`。外观下拉是 `menu.ts` 的 `appearanceMenu`，新增 `setSkin` / `setThemeMode` 两个执行入口。
+- 动作表多 `openTerminal` / `openEditor` / `toggleDark`；`ActionCtx` 与 `MenuContext` 带 `terminal` / `editor` / `dark` / `theme`（`theme` 只给外观主键选图标用）。外观下拉是 `menu.ts` 的 `appearanceMenu`，新增 `setSkin` / `setThemeMode` 两个执行入口。
 - 平台层新增 `platform/apps.rs`：候选表、LaunchServices 探测、`open -b`、`NSOpenPanel` 选择面板（命令若已在主线程就直接开面板，否则投到主线程再等结果）。旧的 `open_terminal` 命令与 `reveal::open_in_terminal` 删除，不再硬编码 Terminal。
 - 设置页「应用与操作」模块里有「外部应用」两行（默认终端 / 默认编辑器），行右侧点开菜单，与工具栏 tooltip 同源。
 - `applySetting('theme')` 补上文件图标重绘：从工具栏切明暗时，Catppuccin 跟随主题的那套也要换。
 - 工具栏在内容区 ≤ 700px 时收紧密度（按钮 28px、间距 2px、分段控件 24px），不隐藏控件；860 最小窗宽下常规档 680px / 紧凑档 579px，可用 614px。
+
+## 修订记录
+
+- 2026-11-29：外观主键补「跟随系统」态——图标换对半圆，tooltip 写明当前观感与这一下切到哪。

@@ -347,6 +347,7 @@ export function paintToolbar(
     terminal: activeApp('terminal', store.terminalApp)?.name ?? '',
     editor: activeApp('editor', store.editorApp)?.name ?? '',
     dark: isDark(),
+    theme: store.theme,
     translateEnabled: store.translateEnabled,
     translatable: 0,
     targets,

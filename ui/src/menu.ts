@@ -30,6 +30,7 @@ export type MenuContext = {
   terminal: string;
   editor: string;
   dark: boolean;
+  theme: ThemeMode;
   /** 行菜单：右键点中的条目；面板/标签场景没有。 */
   lead?: Entry;
   /** 「能力 · 翻译」开着没有，以及选中项里能翻的有几个。 */
@@ -90,6 +91,7 @@ function actx(c: MenuContext): ActionCtx {
     terminal: c.terminal,
     editor: c.editor,
     dark: c.dark,
+    theme: c.theme,
   };
 }
 
