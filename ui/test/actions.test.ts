@@ -7,6 +7,7 @@ import {
   menuLabel,
   toolbarHTML,
   type ActionCtx,
+  type ToolbarCtx,
 } from '../src/actions';
 import type { Page } from '../src/types';
 
@@ -73,8 +74,8 @@ describe('动作可用性', () => {
       'moveTo',
       'splitRow',
       'splitCol',
-      'view',
       'sort',
+      'filter',
       'open',
       'openNewGroup',
       'openSplitRow',
@@ -132,31 +133,74 @@ describe('菜单文案', () => {
   });
 });
 
+function toolbarCtx(over: Partial<ToolbarCtx> = {}): ToolbarCtx {
+  return { ...ctx(), targets: [], defaultTarget: null, ...over };
+}
+
 describe('窗口工具栏', () => {
   const toolbar = TOOLBAR_GROUPS.flat();
 
-  it('工具栏只在动作表里取自己那一组，顺序与分组一致', () => {
+  it('四组：文件、搬运、分栏、显示；⋯ 只放栏外动作', () => {
     for (const id of toolbar) expect(Object.keys(ACTIONS)).toContain(id);
-    expect(toolbar).not.toContain('open');
+    expect(toolbar).toEqual([
+      'newFolder', 'rename', 'trash',
+      'copyTo', 'moveTo',
+      'splitRow', 'splitCol',
+      'sort', 'hidden',
+    ]);
+    expect(MORE_ACTIONS).toEqual(['copyPath', 'filter']);
     // 工具栏与 ⋯ 不重复：一个动作只有一个入口。
     for (const id of MORE_ACTIONS) expect(toolbar).not.toContain(id);
   });
 
-  it('工具栏按钮都有图标（菜单专属动作没有图标）', () => {
-    for (const id of [...toolbar, ...MORE_ACTIONS]) expect(ACTIONS[id].icon).toBeTypeOf('function');
+  it('渲染出来的按钮都有图标；只在菜单里的动作不需要图标', () => {
+    for (const id of ['newFolder', 'rename', 'trash', 'copyTo', 'splitRow', 'splitCol', 'sort', 'hidden'] as const) {
+      expect(ACTIONS[id].icon).toBeTypeOf('function');
+    }
     expect(ACTIONS.open.icon).toBeUndefined();
+    expect(ACTIONS.moveTo.icon).toBeUndefined();
+    expect(ACTIONS.filter.icon).toBeUndefined();
   });
 
-  it('工具栏只留文件操作与分栏，其余进 ⋯', () => {
-    expect(toolbar).toEqual(['newFolder', 'rename', 'trash', 'splitRow', 'splitCol']);
-    expect(MORE_ACTIONS).toEqual(['copyPath', 'copyTo', 'moveTo', 'view', 'sort', 'hidden', 'filter']);
+  it('搬运是一个带默认目标的控件，复制路径不进工具栏', () => {
+    const html = toolbarHTML(toolbarCtx({
+      sel: 1,
+      hasTarget: true,
+      targets: [{ pageId: 'p2', label: '「Docs」' }],
+      defaultTarget: 'p2',
+    }));
+    expect(html).toContain('data-wact="copyTo"');
+    expect(html).toContain('data-wtarget="p2"');
+    expect(html).toContain('title="复制到「Docs」 F5"');
+    expect(html).toContain('data-wact="transfer"');
+    expect(html).not.toContain('data-wact="copyPath"');
+    expect(html).not.toContain('data-wact="filter"');
+  });
+
+  it('显示方式可读、排序带当前键与方向、隐藏文件是开关', () => {
+    const html = toolbarHTML(toolbarCtx());
+    expect(html).toContain('data-wview="list" aria-label="列表" title="列表" aria-pressed="true"');
+    expect(html).toContain('data-wview="icons"');
+    expect(html).toContain('title="排序：名称 ↑"');
+    expect(html).toMatch(/data-wact="hidden"[^>]*aria-pressed="false"/);
+    const on = toolbarHTML(toolbarCtx({ showHidden: true }));
+    expect(on).toMatch(/data-wact="hidden"[^>]*aria-pressed="true"/);
+    expect(on).toContain('title="隐藏隐藏文件 ⌘⇧."');
+  });
+
+  it('设置页只留隐藏文件与 ⋯，不铺灰按钮', () => {
+    const html = toolbarHTML(toolbarCtx({ page: page('list', 'settings') }));
+    expect(html).toContain('设置页');
+    expect(html).toContain('data-wact="hidden"');
+    expect(html).toContain('data-wact="more"');
+    expect(html).not.toContain('data-wact="newFolder"');
+    expect(html).not.toContain('data-wact="splitRow"');
   });
 
   it('工具栏自带分组竖线与 ⋯，禁用态落在按钮上', () => {
-    const html = toolbarHTML(ctx());
+    const html = toolbarHTML(toolbarCtx());
     expect(html.split('class="wsep"')).toHaveLength(TOOLBAR_GROUPS.length);
     expect(html).toContain('data-wact="more"');
-    expect(html).not.toContain('class="wt low"');
-    expect(html).toContain('data-wact="rename" title="重命名 ↵" disabled');
+    expect(html).toMatch(/data-wact="rename"[^>]*title="重命名 ↵"[^>]*disabled/);
   });
 });

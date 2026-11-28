@@ -5,7 +5,7 @@ import { HEAD_H, ROW_H, emptyHTML, headHTML, rowHTML, tileHTML, visibleEntries }
 import { settingsPaneHTML } from './settings';
 import { store, viewOf, ws } from './state';
 import type { Entry, LayoutNode, Page } from './types';
-import { curGroup, displayedIds, isOpen, pageById, paneCount, transferTarget } from './workspace';
+import { curGroup, displayedIds, isOpen, pageById, paneCount } from './workspace';
 
 function crumbHTML(path: string): string {
   const home = store.home;
@@ -182,7 +182,10 @@ export function paintPathbar(pageId: string): void {
  * 窗口工具栏：位置固定在内容区顶部，作用对象是焦点面板及其选中项。
  * 可用性依赖焦点与选中项，所以和状态区一起在每次选择/焦点变化后重画。
  */
-export function paintToolbar(): void {
+export function paintToolbar(
+  targets: { pageId: string; label: string }[] = [],
+  defaultTarget: string | null = null,
+): void {
   const el = document.getElementById('wtoolbar');
   const w = ws();
   const page = pageById(w, w.focused);
@@ -190,10 +193,13 @@ export function paintToolbar(): void {
   el.innerHTML = toolbarHTML({
     page,
     sel: viewOf(page.id).sel.size,
-    hasTarget: transferTarget(w) !== null,
+    // 搬运可用性与菜单同源：只算当前面板区里的目录面板，设置页不算目标。
+    hasTarget: targets.length > 0,
     showHidden: store.showHidden,
     panes: paneCount(w),
     open: isOpen(w, page.id),
     leadIsDir: page.kind === 'dir',
+    targets,
+    defaultTarget,
   });
 }

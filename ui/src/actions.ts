@@ -16,7 +16,6 @@ export type ActionId =
   | 'moveTo'
   | 'splitRow'
   | 'splitCol'
-  | 'view'
   | 'sort'
   | 'filter'
   | 'hidden'
@@ -76,7 +75,6 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     label: () => '复制路径',
     menuLabel: (c) => plural(c.sel, '复制路径', `复制 ${c.sel} 条路径`),
     hint: '⌘⇧C',
-    icon: () => I.link,
     enabled: onDir,
   },
   newFolder: { label: () => '新建文件夹', hint: '⌘⇧N', icon: () => I.folderPlus, enabled: onDir },
@@ -98,25 +96,19 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     label: () => '复制到另一个面板',
     menuLabel: () => '复制到',
     hint: 'F5',
-    icon: () => I.copy,
+    icon: () => I.transfer,
     enabled: (c) => onDir(c) && c.sel > 0 && c.hasTarget,
   },
   moveTo: {
     label: () => '移动到另一个面板',
     menuLabel: () => '移动到',
     hint: 'F6',
-    icon: () => I.cut,
     enabled: (c) => onDir(c) && c.sel > 0 && c.hasTarget,
   },
-  splitRow: { label: () => '右侧分栏', hint: '⌘D', icon: () => I.split, enabled: onDir },
-  splitCol: { label: () => '下方分栏', hint: '⌘⇧D', icon: () => I.down, enabled: onDir },
-  view: {
-    label: () => '切换视图',
-    icon: (c) => (c.page.mode === 'list' ? I.grid : I.list),
-    enabled: onDir,
-  },
+  splitRow: { label: () => '右侧分栏', hint: '⌘D', icon: () => I.splitR, enabled: onDir },
+  splitCol: { label: () => '下方分栏', hint: '⌘⇧D', icon: () => I.splitD, enabled: onDir },
   sort: { label: () => '排序', icon: () => I.sort, enabled: onDir },
-  filter: { label: () => '过滤', hint: '/', icon: () => I.search, enabled: onDir },
+  filter: { label: () => '过滤', hint: '/', enabled: onDir },
   hidden: {
     label: (c) => (c.showHidden ? '隐藏隐藏文件' : '显示隐藏文件'),
     menuLabel: () => '显示隐藏文件',
@@ -159,14 +151,20 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   sortChoice: { label: () => '排序方式', enabled: onDir },
 };
 
-/** 分组之间画一道竖线；顺序就是工具栏上的顺序。 */
+/**
+ * 工具栏四组，组间画竖线：文件 → 搬运 → 分栏 → 显示。
+ * 搬运组渲染成一个带目标菜单的控件（主键复制、下拉列目标），显示组渲染成分段控件 + 排序菜单 + 开关；
+ * 这两个组不是「一个动作一个按钮」，所以 toolbarHTML 单独拼，不直接 map 这张表。
+ */
 export const TOOLBAR_GROUPS: ActionId[][] = [
   ['newFolder', 'rename', 'trash'],
+  ['copyTo', 'moveTo'],
   ['splitRow', 'splitCol'],
+  ['sort', 'hidden'],
 ];
 
-/** 工具栏放不下的动作：都在尾部 ⋯ 里（带文案），工具栏只留最常用的几个图标。 */
-export const MORE_ACTIONS: ActionId[] = ['copyPath', 'copyTo', 'moveTo', 'view', 'sort', 'hidden', 'filter'];
+/** 只放工具栏上不出现的动作；⋯ 菜单里带文案，不和图标按钮重复。 */
+export const MORE_ACTIONS: ActionId[] = ['copyPath', 'filter'];
 
 export function actionLabel(id: ActionId, c: ActionCtx): string {
   return ACTIONS[id].label(c);
@@ -184,12 +182,65 @@ export function actionTitle(id: ActionId, c: ActionCtx): string {
   return action.hint ? `${label} ${action.hint}` : label;
 }
 
-export function toolbarHTML(c: ActionCtx): string {
+export type ToolbarCtx = ActionCtx & {
+  /** 当前面板区里能接收复制的目录面板；与 ⋯ 菜单、行菜单用同一份来源。 */
+  targets: { pageId: string; label: string }[];
+  /** 复制键的默认目标；不在 targets 里时退到第一个。 */
+  defaultTarget: string | null;
+};
+
+const SORT_LABEL: Record<Page['sort']['key'], string> = {
+  name: '名称',
+  mtime: '修改日期',
+  size: '大小',
+  kind: '种类',
+};
+
+export function toolbarHTML(c: ToolbarCtx): string {
+  const more = `<button class="wt" data-wact="more" aria-label="更多操作" title="更多操作" aria-haspopup="menu">${I.more}</button>`;
+  const hidden = `<button class="wt" data-wact="hidden" aria-label="${esc(actionTitle('hidden', c))}" title="${esc(actionTitle('hidden', c))}" aria-pressed="${c.showHidden}">${ACTIONS.hidden.icon?.(c) ?? ''}</button>`;
+
+  // 设置页没有文件与视图：不铺一排灰按钮，只留窗口级的隐藏文件与 ⋯。
+  if (c.page.kind === 'settings') {
+    return `<span class="tb-ctx">${I.gear}设置页</span><span class="wgap"></span>${hidden}${more}`;
+  }
+
   const button = (id: ActionId) => {
     const action = ACTIONS[id];
+    const title = actionTitle(id, c);
     const disabled = action.enabled(c) ? '' : ' disabled';
-    return `<button class="wt" data-wact="${id}" title="${esc(actionTitle(id, c))}"${disabled}>${action.icon?.(c) ?? ''}</button>`;
+    return `<button class="wt" data-wact="${id}" aria-label="${esc(title)}" title="${esc(title)}"${disabled}>${action.icon?.(c) ?? ''}</button>`;
   };
-  const groups = TOOLBAR_GROUPS.map((group) => group.map(button).join('')).join('<span class="wsep"></span>');
-  return `${groups}<span class="wgap"></span><button class="wt" data-wact="more" title="全部操作">${I.more}</button>`;
+
+  const target = c.targets.find((t) => t.pageId === c.defaultTarget) ?? c.targets[0];
+  const canTransfer = ACTIONS.copyTo.enabled(c);
+  const transferTitle = target ? `复制到${target.label} F5` : '复制到另一个面板 F5';
+  const caretTitle = target
+    ? `选择复制或移动的目标：${c.targets.map((t) => t.label).join('、')}`
+    : '复制或移动到另一个面板';
+  const transfer = `<span class="wtsplit">
+    <button class="wt" data-wact="copyTo"${target ? ` data-wtarget="${target.pageId}"` : ''} aria-label="${esc(transferTitle)}" title="${esc(transferTitle)}"${canTransfer ? '' : ' disabled'}>${ACTIONS.copyTo.icon?.(c) ?? ''}</button>
+    <button class="wt caret" data-wact="transfer" aria-label="${esc(caretTitle)}" title="${esc(caretTitle)}" aria-haspopup="menu"${canTransfer ? '' : ' disabled'}>${I.chevD}</button>
+  </span>`;
+
+  // 显示方式用两段控件：当前模式直接可读，不再靠按钮换自己的图标。
+  const view = `<div class="seg inbar" role="group" aria-label="显示方式">
+    <button data-wview="list" aria-label="列表" title="列表" aria-pressed="${c.page.mode === 'list'}">${I.list}</button>
+    <button data-wview="icons" aria-label="图标" title="图标" aria-pressed="${c.page.mode === 'icons'}">${I.grid}</button>
+  </div>`;
+
+  const sortTitle = `排序：${SORT_LABEL[c.page.sort.key]} ${c.page.sort.dir === 1 ? '↑' : '↓'}`;
+  const sort = `<button class="wt caret" data-wact="sort" aria-label="${esc(sortTitle)}" title="${esc(sortTitle)}" aria-haspopup="menu">${ACTIONS.sort.icon?.(c) ?? ''}${I.chevD}</button>`;
+
+  return [
+    button('newFolder'), button('rename'), button('trash'),
+    '<span class="wsep"></span>',
+    transfer,
+    '<span class="wsep"></span>',
+    button('splitRow'), button('splitCol'),
+    '<span class="wsep"></span>',
+    view, sort, hidden,
+    '<span class="wgap"></span>',
+    more,
+  ].join('');
 }
