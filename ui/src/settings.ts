@@ -1,6 +1,7 @@
 import { ACCENT_PRESETS, cleanAccent, isPresetAccent } from './accent';
 import { fontWarningText } from './fontpick';
 import { esc, pretty } from './format';
+import { activeApp } from './apps';
 import { I, PLACE_ICON } from './icons';
 import { ipc } from './ipc';
 import { renderSidebar } from './sidebar';
@@ -14,7 +15,9 @@ import {
   LIST_TEXT_SIZES,
   PIN_PATH_STYLES,
   PLACE_FLAGS,
+  SKIN_LABEL,
   SKINS,
+  THEME_LABEL,
   THEME_MODES,
   VIEW_MODES,
   SORT_KEYS,
@@ -25,6 +28,7 @@ import {
   applyAccent,
   applyTheme,
   freezeSaves,
+  hooks,
   listFontSize,
   rowHeight,
   scheduleSave,
@@ -38,6 +42,7 @@ import type {
   AppInfo,
   CatFlavor,
   ConflictPolicy,
+  ExternalAppKind,
   FileIconTheme,
   GlassTier,
   ListDensity,
@@ -53,8 +58,6 @@ import iconBlinds from './assets/appicons/blinds.svg?url';
 import iconLeaf from './assets/appicons/leaf.svg?url';
 import iconCove from './assets/appicons/cove.svg?url';
 
-const THEME_LABEL: Record<ThemeMode, string> = { system: '跟随系统', light: '亮色', dark: '暗色' };
-const SKIN_LABEL: Record<Skin, string> = { native: '原生', glass: '液态玻璃', islands: 'Islands' };
 const GLASS_LABEL: Record<GlassTier, string> = { regular: 'Regular', clear: 'Clear' };
 const VIEW_LABEL: Record<ViewMode, string> = { list: '列表', icons: '图标' };
 const SORT_LABEL: Record<SortKey, string> = { name: '名称', mtime: '修改日期', size: '大小', kind: '种类' };
@@ -168,6 +171,15 @@ const isPlaceFlag = (key: string): key is PlaceFlag => (PLACE_FLAGS as readonly 
 const placeRow = (key: PlaceFlag, title: string, desc: string): string =>
   row(title, desc, switchButton(key, store[key], title), `<span class="seticon">${PLACE_FLAG_ICON[key]}</span>`);
 
+/** 外部应用：点开菜单选探测到的应用，末尾「选择其他应用…」走系统面板挑任意 .app。 */
+const appRow = (kind: ExternalAppKind): string => {
+  const app = activeApp(kind, kind === 'terminal' ? store.terminalApp : store.editorApp);
+  const title = kind === 'terminal' ? '默认终端' : '默认编辑器';
+  return `<button class="setrow linkrow" data-appmenu="${kind}" aria-haspopup="menu">` +
+    `<span class="lbl"><b>${title}</b><span class="desc">工具栏的按钮用这个应用打开当前目录。</span></span>` +
+    `<span class="val">${esc(app ? app.name : '未检测到，点这里选一个')}${I.chevD}</span></button>`;
+};
+
 /** 设置面板：极简头部 + 过滤框 + 分组行，没有路径栏与列表。 */
 export function settingsPaneHTML(pageId: string): string {
   const focused = ws().focused === pageId;
@@ -215,6 +227,10 @@ export function settingsPaneHTML(pageId: string): string {
             row('新目录页默认排序', '已有目录页保持自己的排序。', seg('defaultSort', store.defaultSort, SORT_KEYS.map((k) => [k, SORT_LABEL[k]]))) +
             row('启动时收起侧栏', '<kbd>⌘\\</kbd>', switchButton('railStart', store.railStart, '启动时收起侧栏')) +
             row('固定标签的路径', '只影响固定标签的第二行（实际路径）。', seg('pinPathStyle', store.pinPathStyle, PIN_PATH_STYLES.map((style) => [style, PIN_PATH_LABEL[style]]))),
+        )}
+        ${group(
+          '外部应用',
+          appRow('terminal') + appRow('editor'),
         )}
         ${group(
           '搜索',
@@ -360,6 +376,8 @@ export function applySetting(key: string, value: string): boolean {
     case 'theme':
       store.theme = value as ThemeMode;
       applyTheme();
+      // 明暗换了，跟着主题走的 Catppuccin 风味要重画。
+      if (applyFileIcons()) hooks.fileIconsChanged();
       break;
     // 强调色只换三个 CSS 变量，不重画页面（空串＝回到内置海青）。
     case 'accent':

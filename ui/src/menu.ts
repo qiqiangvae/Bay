@@ -1,6 +1,7 @@
 import { ACTIONS, menuLabel, type ActionCtx, type ActionId } from './actions';
+import { SKIN_LABEL, SKINS, THEME_LABEL, THEME_MODES } from './appearance';
 import { joinPath } from './format';
-import type { Entry, Page, SortKey, SpaceColor } from './types';
+import type { Entry, Page, Skin, SortKey, SpaceColor, ThemeMode } from './types';
 import { COLOR_NAME, PALETTE } from './workspace';
 
 /**
@@ -24,6 +25,10 @@ export type MenuContext = {
   showHidden: boolean;
   /** 简介抽屉是否开着（菜单文案与按下态用它）。 */
   inspector: boolean;
+  /** 当前默认终端 / 编辑器的显示名；菜单文案用它。 */
+  terminal: string;
+  editor: string;
+  dark: boolean;
   /** 行菜单：右键点中的条目；面板/标签场景没有。 */
   lead?: Entry;
   targets: MenuTarget[];
@@ -34,6 +39,8 @@ export type MenuRun =
   | 'setView'
   | 'setSortKey'
   | 'setSortDir'
+  | 'setSkin'
+  | 'setThemeMode'
   | 'setColor'
   | 'palette'
   | 'workspaceRename'
@@ -71,6 +78,9 @@ function actx(c: MenuContext): ActionCtx {
     panes: c.panes,
     open: c.open,
     leadIsDir: c.lead ? isDirEntry(c.lead) : c.page.kind === 'dir',
+    terminal: c.terminal,
+    editor: c.editor,
+    dark: c.dark,
   };
 }
 
@@ -162,6 +172,27 @@ export function sortItems(page: Page): MenuNode[] {
     { sep: true },
     way(1, '升序'),
     way(-1, '降序'),
+  ];
+}
+
+/** 工具栏外观控件的下拉：主题与明暗各一个子菜单，勾选当前档；和设置页同一份状态。 */
+export function appearanceMenu(skin: Skin, theme: ThemeMode): MenuNode[] {
+  return [
+    {
+      run: 'setSkin',
+      label: '主题',
+      sub: SKINS.map((value) => ({ run: 'setSkin', arg: value, label: SKIN_LABEL[value], check: skin === value })),
+    },
+    {
+      run: 'setThemeMode',
+      label: '明暗',
+      sub: THEME_MODES.map((value) => ({
+        run: 'setThemeMode',
+        arg: value,
+        label: THEME_LABEL[value],
+        check: theme === value,
+      })),
+    },
   ];
 }
 

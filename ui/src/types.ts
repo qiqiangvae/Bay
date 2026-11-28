@@ -23,6 +23,11 @@ export type PinPathStyle = 'fold' | 'initial' | 'ellipsis';
 export type ListDensity = 'compact' | 'normal' | 'comfy';
 /** 文件列表的文字大小：小 / 标准 / 大，对应三档字号。 */
 export type ListTextSize = 'small' | 'normal' | 'large';
+/** 外部应用：终端或编辑器，按 bundle id 记住选择。 */
+export type ExternalAppKind = 'terminal' | 'editor';
+export type ExternalApp = { id: string; name: string };
+/** 探测到的候选清单；已安装的才在列表里。 */
+export type ExternalAppList = { terminals: ExternalApp[]; editors: ExternalApp[] };
 export type EntryKind = 'dir' | 'file' | 'symlink';
 
 export type Entry = {

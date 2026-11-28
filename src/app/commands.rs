@@ -4,7 +4,7 @@ use crate::core::{browse, measure};
 use crate::core::error::{ErrorCode, FsError};
 use crate::core::ops::{self, ConflictDecision, ConflictGate, OpCtx, OpEvent, OpRequest};
 use crate::core::pathutil;
-use crate::platform::{appicon, dragout, preview, reveal, volumes};
+use crate::platform::{appicon, apps, dragout, preview, reveal, volumes};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -350,10 +350,26 @@ pub fn reveal_in_finder(path: String) -> Result<(), FsError> {
     reveal::reveal_in_finder(&path)
 }
 
+/// 已安装的候选应用；设置里换过「其他应用」时把那个 bundle id 也带进列表。
 #[tauri::command]
-pub fn open_terminal(path: String) -> Result<(), FsError> {
+pub fn external_apps(
+    terminal: Option<String>,
+    editor: Option<String>,
+) -> apps::ExternalAppList {
+    apps::list(terminal.as_deref(), editor.as_deref())
+}
+
+/// 用指定 bundle id 的应用打开目录。
+#[tauri::command]
+pub fn open_with_app(bundle: String, path: String) -> Result<(), FsError> {
     require_existing(&path)?;
-    reveal::open_in_terminal(&path)
+    apps::open(&bundle, &path)
+}
+
+/// 系统应用选择面板：取消时返回 null。
+#[tauri::command]
+pub fn choose_app(app: AppHandle) -> Result<Option<apps::ExternalApp>, FsError> {
+    apps::choose(&app)
 }
 
 /// 空格预览：调系统 Quick Look 面板，同一时刻只留一个。

@@ -6,6 +6,8 @@ import type {
   AppInfo,
   ConflictDecision,
   Entry,
+  ExternalApp,
+  ExternalAppList,
   FsError,
   OpConflict,
   OpDone,
@@ -51,7 +53,12 @@ export const ipc = {
     invoke<boolean>('op_resolve', { opId, decision, applyToAll }),
   openPath: (path: string) => invoke<void>('open_path', { path }),
   reveal: (path: string) => invoke<void>('reveal_in_finder', { path }),
-  openTerminal: (path: string) => invoke<void>('open_terminal', { path }),
+  /** 已安装的终端 / 编辑器候选；设置里选过的自定义应用也会带在列表里。 */
+  externalApps: (terminal: string, editor: string) =>
+    invoke<ExternalAppList>('external_apps', { terminal, editor }),
+  openWithApp: (bundle: string, path: string) => invoke<void>('open_with_app', { bundle, path }),
+  /** 系统应用选择面板；取消时返回 null。 */
+  chooseApp: () => invoke<ExternalApp | null>('choose_app'),
   preview: (path: string) => invoke<void>('preview_file', { path }),
   previewClose: () => invoke<void>('preview_close'),
   /**

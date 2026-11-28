@@ -1,10 +1,11 @@
 import { baseName, esc, pretty } from './format';
 import { I } from './icons';
 import { toolbarHTML } from './actions';
+import { activeApp } from './apps';
 import { inspectorOpen } from './inspector';
 import { HEAD_H, emptyHTML, headHTML, rowHTML, rowKey, searchEmptyHTML, searchHeadHTML, searchRowHTML, tileHTML, visibleEntries } from './list';
 import { settingsPaneHTML } from './settings';
-import { COL_WIDTH, cutPaths, rowHeight, store, viewOf, ws } from './state';
+import { COL_WIDTH, cutPaths, isDark, rowHeight, store, viewOf, ws } from './state';
 import type { ColWidths, Entry, LayoutNode, Page } from './types';
 import { curGroup, displayedIds, isOpen, pageById, paneCount } from './workspace';
 
@@ -303,6 +304,9 @@ export function paintToolbar(
     panes: paneCount(w),
     open: isOpen(w, page.id),
     leadIsDir: page.kind === 'dir',
+    terminal: activeApp('terminal', store.terminalApp)?.name ?? '',
+    editor: activeApp('editor', store.editorApp)?.name ?? '',
+    dark: isDark(),
     targets,
     defaultTarget,
   });

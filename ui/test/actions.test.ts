@@ -36,6 +36,9 @@ function ctx(over: Partial<ActionCtx> = {}): ActionCtx {
     panes: 1,
     open: true,
     leadIsDir: true,
+    terminal: '',
+    editor: '',
+    dark: false,
     ...over,
   };
 }
@@ -146,21 +149,25 @@ function toolbarCtx(over: Partial<ToolbarCtx> = {}): ToolbarCtx {
 describe('窗口工具栏', () => {
   const toolbar = TOOLBAR_GROUPS.flat();
 
-  it('四组：文件、搬运、分栏、显示；⋯ 只放栏外动作', () => {
+  it('五组：文件、搬运、分栏、打开、显示；⋯ 只放栏外动作', () => {
     for (const id of toolbar) expect(Object.keys(ACTIONS)).toContain(id);
     expect(toolbar).toEqual([
-      'newFolder', 'rename', 'trash',
+      'newFolder', 'rename', 'trash', 'copyPath',
       'copyTo', 'moveTo',
       'splitRow', 'splitCol',
+      'openTerminal', 'openEditor',
       'sort', 'hidden',
     ]);
-    expect(MORE_ACTIONS).toEqual(['copyPath', 'filter']);
+    expect(MORE_ACTIONS).toEqual(['filter']);
     // 工具栏与 ⋯ 不重复：一个动作只有一个入口。
     for (const id of MORE_ACTIONS) expect(toolbar).not.toContain(id);
   });
 
   it('渲染出来的按钮都有图标；只在菜单里的动作不需要图标', () => {
-    for (const id of ['newFolder', 'rename', 'trash', 'copyTo', 'splitRow', 'splitCol', 'sort', 'hidden'] as const) {
+    for (const id of [
+      'newFolder', 'rename', 'trash', 'copyPath', 'copyTo', 'splitRow', 'splitCol',
+      'openTerminal', 'openEditor', 'toggleDark', 'sort', 'hidden',
+    ] as const) {
       expect(ACTIONS[id].icon).toBeTypeOf('function');
     }
     expect(ACTIONS.open.icon).toBeUndefined();
@@ -168,7 +175,30 @@ describe('窗口工具栏', () => {
     expect(ACTIONS.filter.icon).toBeUndefined();
   });
 
-  it('搬运是一个带默认目标的控件，复制路径不进工具栏', () => {
+  it('打开组用当前选中的应用，没装编辑器时置灰', () => {
+    const named = toolbarHTML(toolbarCtx({ terminal: 'iTerm2', editor: 'Visual Studio Code' }));
+    expect(named).toContain('data-wact="openTerminal"');
+    expect(named).toContain('title="在「iTerm2」中打开"');
+    expect(named).toContain('data-wact="openEditor"');
+    expect(named).toContain('title="在「Visual Studio Code」中打开"');
+    expect(named).not.toMatch(/data-wact="openEditor"[^>]*disabled/);
+
+    const noEditor = toolbarHTML(toolbarCtx({ terminal: 'Terminal' }));
+    expect(noEditor).toMatch(/data-wact="openEditor"[^>]*disabled/);
+    // 作用对象是当前目录，没有选中也能用。
+    expect(noEditor).not.toMatch(/data-wact="openTerminal"[^>]*disabled/);
+  });
+
+  it('外观是主键切明暗 + 下拉菜单，图标跟着当前观感换', () => {
+    const light = toolbarHTML(toolbarCtx());
+    expect(light).toContain('data-wact="toggleDark"');
+    expect(light).toContain('title="切换到暗色"');
+    expect(light).toContain('data-wact="appearanceMenu"');
+    const dark = toolbarHTML(toolbarCtx({ dark: true }));
+    expect(dark).toContain('title="切换到亮色"');
+  });
+
+  it('搬运是一个带默认目标的控件，复制路径在文件组里', () => {
     const html = toolbarHTML(toolbarCtx({
       sel: 1,
       hasTarget: true,
@@ -179,7 +209,7 @@ describe('窗口工具栏', () => {
     expect(html).toContain('data-wtarget="p2"');
     expect(html).toContain('title="复制到「Docs」 F5"');
     expect(html).toContain('data-wact="transfer"');
-    expect(html).not.toContain('data-wact="copyPath"');
+    expect(html).toContain('data-wact="copyPath"');
     expect(html).not.toContain('data-wact="filter"');
   });
 
@@ -194,13 +224,17 @@ describe('窗口工具栏', () => {
     expect(on).toContain('title="隐藏隐藏文件 ⌘⇧."');
   });
 
-  it('设置页只留隐藏文件与 ⋯，不铺灰按钮', () => {
+  it('设置页只留隐藏文件、外观与 ⋯，不铺灰按钮', () => {
     const html = toolbarHTML(toolbarCtx({ page: page('list', 'settings') }));
     expect(html).toContain('设置页');
     expect(html).toContain('data-wact="hidden"');
+    expect(html).toContain('data-wact="toggleDark"');
+    expect(html).toContain('data-wact="appearanceMenu"');
     expect(html).toContain('data-wact="more"');
     expect(html).not.toContain('data-wact="newFolder"');
     expect(html).not.toContain('data-wact="splitRow"');
+    expect(html).not.toContain('data-wact="copyPath"');
+    expect(html).not.toContain('data-wact="openTerminal"');
   });
 
   it('工具栏自带分组竖线与 ⋯，禁用态落在按钮上', () => {
