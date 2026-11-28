@@ -21,8 +21,11 @@ pub struct AppState {
     pub listings: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
     /// Quick Look 面板的子进程：同一时刻只留一个。
     pub preview: Arc<Mutex<Option<Child>>>,
-    /// 焦点在文本输入框里：编辑菜单的四个加速键据此交给系统而不是发给前端。
+    /// 焦点在文本输入框里：编辑菜单的加速键据此交给系统而不是发给前端。
     pub editing: AtomicBool,
+    /// 页面上有选中的文字（简介抽屉、状态栏、设置页这些只读文字）：
+    /// ⌘C 据此复制这段文字，而不是当前面板里的文件。
+    pub text_selection: AtomicBool,
     /// 启动时探测到的系统字体族（主线程调 NSFontManager，只取一次）。
     pub fonts: Vec<String>,
     counter: AtomicU64,
@@ -39,6 +42,7 @@ impl AppState {
             listings: Arc::new(Mutex::new(HashMap::new())),
             preview: Arc::new(Mutex::new(None)),
             editing: AtomicBool::new(false),
+            text_selection: AtomicBool::new(false),
             fonts: crate::platform::fonts::families(),
             counter: AtomicU64::new(1),
         }

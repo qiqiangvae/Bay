@@ -89,6 +89,8 @@ export const ipc = {
   dragOut: (paths: string[], copy: boolean) => invoke<void>('drag_out', { paths, copy }),
   /** 焦点是否在文本输入框里：编辑菜单的加速键靠它决定走系统还是走文件。 */
   setEditingFocus: (editing: boolean) => invoke<void>('set_editing_focus', { editing }),
+  /** 页面上有没有选中的词：⌘C 靠它决定复制这段文字还是复制文件。 */
+  setTextSelection: (selected: boolean) => invoke<void>('set_text_selection', { selected }),
 };
 
 /** 从 Finder 拖进来的原生事件：坐标已换成 CSS px（原点在 webview 左上角）。 */

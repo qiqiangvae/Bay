@@ -548,6 +548,8 @@ function selectEdge(which: 'first' | 'last', extend = false): void {
 function selectAll(pageId: string): void {
   const page = pageOf(pageId);
   if (!page) return;
+  // ⌘A 不经过鼠标，抽屉里残留的文字选区不会自己消失——留着它下次 ⌘C 就会复制那段文字。
+  window.getSelection()?.removeAllRanges();
   const view = viewOf(pageId);
   const names = visibleEntries(page, view).map((entry) => rowKey(view, entry));
   if (!names.length) return;
@@ -1019,6 +1021,21 @@ function trackEditingFocus(): void {
   document.addEventListener('focusin', sync, true);
   // focusout 时 activeElement 还没指向新目标，等一拍再算。
   document.addEventListener('focusout', () => window.setTimeout(sync, 0), true);
+}
+
+/** 简介抽屉 / 状态栏 / 设置页的只读文字被框选时上报，⌘C 就知道该复制文字还是复制文件。 */
+let textSelected = false;
+
+function trackTextSelection(): void {
+  const sync = (): void => {
+    const selected = (window.getSelection()?.toString().trim().length ?? 0) > 0;
+    if (selected === textSelected) return;
+    textSelected = selected;
+    void ipc.setTextSelection(selected).catch(() => {});
+  };
+  document.addEventListener('selectionchange', sync);
+  // 框选一定以 mouseup 收尾；WkWebView 的 selectionchange 在只读文字上不一定报，靠这一手兜住。
+  document.addEventListener('mouseup', sync);
 }
 
 /** ⌘Z / toast 上的「撤销」：把上一条反向指令当普通操作再跑一遍。失败就丢弃该条。 */
@@ -3006,6 +3023,7 @@ async function boot(): Promise<void> {
   wireMenus();
   wireFileDrop();
   trackEditingFocus();
+  trackTextSelection();
   wireFontPicker();
   wireUiEvents();
 

@@ -338,6 +338,12 @@ pub fn set_editing_focus(state: State<'_, AppState>, editing: bool) {
     state.editing.store(editing, Ordering::Relaxed);
 }
 
+/// 前端上报「页面上有选中的词」；只有 ⌘C 认这个状态（复制文字而不是文件）。
+#[tauri::command]
+pub fn set_text_selection(state: State<'_, AppState>, selected: bool) {
+    state.text_selection.store(selected, Ordering::Relaxed);
+}
+
 #[tauri::command]
 pub fn open_path(path: String) -> Result<(), FsError> {
     require_existing(&path)?;

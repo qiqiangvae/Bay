@@ -9,7 +9,7 @@ use app::commands::{
     list_dir, load_state, measure_sizes, op_cancel, op_resolve, open_apps, open_path, open_with_app,
     places,
     preview_close, preview_file, reset_state, reveal_in_finder, save_state, search, set_app_icon,
-    set_editing_focus, unwatch, volumes, watch,
+    set_editing_focus, set_text_selection, unwatch, volumes, watch,
 };
 use app::state::AppState;
 use std::sync::atomic::Ordering;
@@ -82,7 +82,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// 编辑菜单的唯一入口：焦点在输入框里就交回系统（原生 copy:/cut:/paste:/undo:/selectAll:），
+/// 编辑菜单的唯一入口：这段文字该交给系统（原生 copy:/cut:/paste:/undo:/selectAll:）就交回去，
 /// 否则把动作发给前端，由它决定是搬运文件还是撤销文件操作。
 fn dispatch_edit(app: &AppHandle, id: &str) {
     let selector = match id {
@@ -93,7 +93,12 @@ fn dispatch_edit(app: &AppHandle, id: &str) {
         "edit:select-all" => objc2::sel!(selectAll:),
         _ => return,
     };
-    if !app.state::<AppState>().editing.load(Ordering::Relaxed) {
+    let state = app.state::<AppState>();
+    // 输入框里的编辑动作都归系统；只读文字选中了也算「复制文字」，但复制之外的动作不认它
+    // （页面上没有可粘可剪的地方，⌘V 仍然是粘文件）。
+    let text = state.editing.load(Ordering::Relaxed)
+        || (id == "edit:copy" && state.text_selection.load(Ordering::Relaxed));
+    if !text {
         let _ = app.emit("menu:edit", id);
         return;
     }
@@ -141,6 +146,7 @@ fn main() {
             op_cancel,
             op_resolve,
             set_editing_focus,
+            set_text_selection,
             drag_out,
             measure_sizes,
             open_path,
