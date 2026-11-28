@@ -63,7 +63,8 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
 .sb .ws .dot{width:8px;height:8px;border-radius:50%;background:#0a6cff}
 .sb .go{display:flex;align-items:center;gap:6px;height:26px;padding:0 7px;border-radius:6px;color:var(--dim);font-size:12px;margin-bottom:6px}
 .sb .row{display:flex;align-items:center;gap:7px;height:26px;padding:0 7px;border-radius:6px}
-.sb .row .x{margin-left:auto;color:var(--dim);font-size:11px}
+.sb .row .x{margin-left:auto;color:var(--dim);font-size:11px;flex:none}
+.sb .row .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .sb .row.on{background:var(--accent-soft)}
 .sb .row .grip{width:3px;height:13px;flex:none;border-radius:2px}
 .sb .row.on .grip{background:var(--accent)}
@@ -264,57 +265,82 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
 .pane.result .rhead .toolbar{margin-left:auto;display:flex;align-items:center;gap:2px;flex:none}
 .pane.result .rhead .tb2{height:22px;padding:0 7px;border-radius:6px;border:0;background:transparent;color:var(--dim);font:inherit;font-size:11.5px;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
 .pane.result .rhead .tb2:hover{background:var(--hover);color:var(--text)}
-.rbar{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;padding:9px 14px;border-bottom:.5px solid var(--line);background:var(--list);flex-wrap:wrap}
+.rbar{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;padding:9px 14px;border-bottom:.5px solid var(--line);
+  background:var(--list);flex-wrap:nowrap;min-width:0;overflow:hidden}
+.pane.result.narrow .rbar .meta,.pane.result.narrow .rbar .right .meta{display:none}
+.rbar .seg{flex:none}
 .seg{display:flex;border:.5px solid var(--line);border-radius:6px;overflow:hidden;font-size:11px}
 .seg span{padding:3px 9px;color:var(--dim);cursor:pointer;user-select:none}
 .seg span.on{background:var(--accent-sel);color:#fff}
-.rbar .meta{font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums}
+.rbar .meta{font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 .rbar .right{margin-left:auto;display:flex;gap:6px;align-items:center}
 .rbar .warn{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--dim);background:var(--chip);padding:2px 7px;border-radius:6px}
 .rbody{flex:1;min-height:0;overflow:auto;padding:14px}
 .rbody:focus{outline:none}
 .rtext p{margin:0 0 11px;font-size:12.5px;line-height:1.85}
 .rtext p:last-child{margin-bottom:0}
-.cmp .p{position:relative;display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:12px 8px;border-top:.5px solid var(--line);border-radius:6px;cursor:default}
-.cmp .p:first-child{border-top:0}
-.cmp .p:hover{background:var(--hover)}
-.cmp .p.focus{background:var(--accent-soft)}
-.cmp .p>div{font-size:12.5px;line-height:1.85;min-width:0;word-break:break-word}
-.cmp .p .o{color:var(--dim)}
-.cmp .p .tag{display:none;font-size:10px;letter-spacing:.3px;font-weight:600;color:var(--dim);margin-bottom:3px}
-.cmp .p .acts{position:absolute;right:6px;bottom:6px;display:none;gap:4px}
-.cmp .p:hover .acts,.cmp .p.focus .acts{display:flex}
-.cmp .p .acts button{height:20px;padding:0 7px;border-radius:5px;border:.5px solid var(--line);background:var(--list);color:var(--dim);font:inherit;font-size:10.5px;cursor:pointer}
-.cmph{display:grid;grid-template-columns:1fr 1fr;gap:18px;padding:0 8px 7px;font-size:10.5px;color:var(--dim)}
-.tier-mid .cmp .p{grid-template-columns:1fr;gap:4px}
-.tier-mid .cmp .p .tag{display:block}
-.tier-mid .cmph,.tier-narrow .cmph{display:none}
-.tier-narrow .cmp .p{grid-template-columns:1fr}
-.tier-narrow .cmp .p .o{display:none}
-.tier-narrow .cmp .p.open .o{display:block;margin-bottom:4px}
-.tier-narrow .cmp .p .tag{display:block}
-.tier-narrow .cmp .p{cursor:pointer}
+
+/* 三个视图：原文 / 译文 / 对照。对照是上下两块，滚动按比例同步 */
+.rbody.split{overflow:hidden;display:flex;flex-direction:column;padding:0}
+.rview[data-view=cmp]{display:flex;flex-direction:column;flex:1;min-height:0}
+.rblock{display:flex;flex-direction:column;flex:1;min-height:0}
+.rblock+.rblock{border-top:.5px solid var(--line)}
+.rlabel{flex:none;display:flex;align-items:center;gap:7px;height:25px;padding:0 14px;font-size:10.5px;letter-spacing:.3px;
+  color:var(--dim);background:var(--bg-head);border-bottom:.5px solid var(--line)}
+.rlabel .act{margin-left:auto;height:19px;padding:0 7px;border:.5px solid var(--line);border-radius:5px;background:var(--list);
+  color:var(--dim);font:inherit;font-size:10.5px;cursor:pointer}
+.rlabel .act:hover{color:var(--text);background:var(--hover)}
+.rblock .rscroll{flex:1;min-height:0;overflow:auto;padding:11px 14px 13px}
+.rscroll .md{font-size:12.5px}
+.rscroll.src{color:var(--dim)}
+.syncbtn{height:22px;padding:0 8px;border:.5px solid var(--line);border-radius:6px;background:var(--list);color:var(--dim);
+  font:inherit;font-size:11px;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.syncbtn:hover{color:var(--text);background:var(--hover)}
+.syncbtn[aria-pressed=true]{background:var(--accent-soft);color:var(--accent-sel);border-color:transparent}
 .caveat{display:flex;gap:6px;align-items:flex-start;border-radius:8px;background:var(--accent-soft);padding:9px 11px;font-size:11.5px;line-height:1.7;margin:0 0 12px}
 
-/* ====== 设置页 ====== */
-.set{flex:1;min-height:0;overflow:auto;padding:16px 18px}
-.set h3{font-size:10.5px;letter-spacing:.5px;color:var(--dim);margin:18px 0 4px;font-weight:600}
-.set h3:first-child{margin-top:0}
-.srow{display:flex;align-items:center;gap:12px;min-height:34px;padding:7px 0;border-top:.5px solid var(--line)}
-.srow:first-of-type{border-top:0}
-.srow .lb{flex:1;min-width:0;font-size:12.5px}
-.srow .lb small{display:block;color:var(--dim);font-size:11px;line-height:1.6;margin-top:2px}
-.srow.ind{padding-left:14px}
-.srow .ctl{flex:none;color:var(--dim);font-size:11.5px;display:flex;align-items:center;gap:8px}
-.selbox{height:24px;padding:0 8px;border:.5px solid var(--line);border-radius:6px;background:var(--list);display:flex;align-items:center;gap:6px;font-size:12px;color:var(--text)}
-.sw{width:33px;height:19px;border-radius:10px;background:var(--accent-sel);position:relative;flex:none}
+/* ====== 设置页：左说明 + 右控件列，控件一律对齐在同一竖线上 ====== */
+.set{flex:1;min-height:0;overflow:auto;padding:0 24px;container:settings / inline-size}
+.setinner{max-width:600px;margin:0 auto;padding:18px 0 30px}
+@container settings (max-width:430px){
+  .srow{flex-direction:column;gap:7px;align-items:stretch}
+  .srow .ctl{width:auto;justify-content:flex-start}
+  .srow.sub .lb{padding-left:14px}
+  .sgh{flex-direction:column;gap:1px}
+}
+.setsearch{display:inline-flex;align-items:center;gap:5px;height:20px;padding:0 8px;border:.5px solid var(--line);border-radius:6px;
+  background:var(--list);color:var(--dim);font-size:11.5px}
+.sgroup{padding:14px 0 4px}
+.sgroup+.sgroup{border-top:.5px solid var(--line);margin-top:6px}
+.sgh{display:flex;align-items:baseline;gap:8px;margin:0 0 2px;padding-bottom:2px}
+.sgh b{font-size:12.5px;font-weight:600;color:var(--text)}
+.sgh small{font-size:11px;color:var(--dim);line-height:1.5}
+.srow{display:flex;align-items:flex-start;gap:18px;padding:10px 0;border-top:.5px solid var(--line)}
+.sgroup .srow:first-of-type{border-top:0;padding-top:8px}
+.srow .lb{flex:1;min-width:0;font-size:12.5px;line-height:1.5;padding-top:2px}
+.srow .lb small{display:block;margin-top:3px;font-size:11px;color:var(--dim);line-height:1.65}
+.srow .ctl{flex:none;width:200px;display:flex;align-items:center;justify-content:flex-end;gap:8px;min-height:24px;color:var(--dim);font-size:11.5px}
+.srow.sub .lb{padding-left:18px}
+.selbox{height:24px;padding:0 8px;border:.5px solid var(--line);border-radius:6px;background:var(--list);display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text);cursor:pointer}
+.selbox:hover{background:var(--hover)}
+.sw{width:33px;height:19px;border-radius:10px;background:var(--accent-sel);position:relative;flex:none;cursor:pointer}
 .sw::after{content:'';position:absolute;top:2px;left:16px;width:15px;height:15px;border-radius:50%;background:#fff}
 .sw.off{background:var(--chip)}
 .sw.off::after{left:2px}
-.chips{display:flex;gap:5px}
-.chips span{padding:2px 8px;border-radius:20px;background:var(--chip);font-size:11px;color:var(--dim)}
+.chips{display:flex;gap:5px;justify-content:flex-end;flex-wrap:wrap}
+.chips span{padding:2px 8px;border-radius:6px;background:var(--chip);font-size:11px;color:var(--dim);cursor:pointer}
 .chips span.on{background:var(--accent-soft);color:var(--accent-sel);font-weight:500}
+.seg2{display:flex;border:.5px solid var(--line);border-radius:6px;overflow:hidden;font-size:11.5px}
+.seg2 span{padding:3px 9px;color:var(--dim);background:var(--list);cursor:pointer}
+.seg2 span:hover{background:var(--hover)}
+.seg2 span.on{background:var(--accent-sel);color:#fff}
+.seg2 span.on:hover{background:var(--accent-sel)}
+.btn2{height:24px;padding:0 9px;border:.5px solid var(--line);border-radius:6px;background:var(--list);color:var(--text);font:inherit;font-size:11.5px;cursor:pointer}
+.btn2:hover{background:var(--hover)}
+.status2{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--dim)}
+.status2 i{width:6px;height:6px;border-radius:50%;background:var(--ok);display:inline-block}
 .mono{font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim)}
+.setnote{margin-top:16px;padding-top:12px;border-top:.5px solid var(--line);font-size:11px;color:var(--dim);line-height:1.75}
 
 /* ====== 工艺对照板 ====== */
 .craft{display:none;grid-template-columns:repeat(3,1fr);gap:12px;padding:4px}
@@ -336,6 +362,10 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
 .scrollbox{max-height:120px;overflow:auto;border:.5px solid var(--line);border-radius:8px}
 .scrollbox .ch2{position:sticky;top:0;background:var(--bg);border-bottom:.5px solid var(--line);padding:7px 10px;font-size:11.5px;font-weight:600;display:flex;gap:6px;align-items:center}
 .scrollbox .bd2{padding:9px 10px;font-size:11.5px;line-height:1.75;color:var(--dim)}
+.syncpair{display:flex;flex-direction:column;gap:6px}
+.spane{height:62px;overflow:auto;border:.5px solid var(--line);border-radius:6px;padding:6px 8px;font-size:11px;line-height:1.7;
+  color:var(--dim);background:var(--bg)}
+.spane+.spane{color:var(--text)}
 .kbdrow{display:flex;justify-content:space-between;font-size:11.5px;padding:3px 0;color:var(--text)}
 .kbdrow kbd{background:var(--chip);border:.5px solid var(--line);color:var(--text)}
 
@@ -389,7 +419,7 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
   <div class="top">
     <div>
       <h1>Bay · Agent 面板改版（PROTOTYPE）</h1>
-      <p>按审查结论重做面板的交互与工艺：停止 / 重试 / 排队 / Markdown / 卡片解剖 / 结果面板身份 / 空态与断线 / 工具调用与权限。数据全部虚构，只验证形态，不是产品代码。</p>
+      <p>按审查结论重做面板的交互与工艺：停止 / 重试 / 排队 / Markdown / 卡片解剖 / 结果面板（原文 ｜ 译文 ｜ 对照，上下同比例滚动）/ 空态与断线 / 工具调用与权限 / 标签与设置页。数据全部虚构，只验证形态，不是产品代码。</p>
     </div>
     <span class="sp"></span>
     <button class="tbtn" id="themeBtn">深色</button>
@@ -411,6 +441,7 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
     <button data-s="permission">权限请求</button>
     <button data-s="disconnect">断线</button>
     <button data-s="result">结果面板</button>
+    <button data-s="resultsrc">原文视图</button>
     <button data-s="resultmenu">结果菜单</button>
     <button data-s="cmp">对照</button>
     <button data-s="menu">面板菜单</button>
@@ -430,8 +461,8 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
       <div class="row"><svg class="g s14"><use href="#i-folder"/></svg> 下载</div>
       <div class="hr"></div>
       <div class="row on"><i class="grip"></i> 季度报告 <span class="x">×</span></div>
-      <div class="row" data-s="done empty streaming queued stopped failed cached batch chat permission disconnect menu slash drop"><svg class="g s14"><use href="#i-spark"/></svg> Agent <span class="x">×</span></div>
-      <div class="row" data-s="result cmp"><svg class="g s14"><use href="#i-pin"/></svg> 报告-2026Q3.pdf <span class="x">×</span></div>
+      <div class="row" data-s="done empty streaming queued stopped failed cached batch chat permission disconnect menu slash drop result resultsrc resultmenu cmp"><svg class="g s14"><use href="#i-spark"/></svg><span class="nm">Agent: 翻译这个文件</span><span class="x">×</span></div>
+      <div class="row" data-s="result resultsrc resultmenu cmp"><svg class="g s14"><use href="#i-pin"/></svg><span class="nm">译文: 报告-2026Q3.pdf</span><span class="x">×</span></div>
       <div class="row" data-s="settings"><svg class="g s14"><use href="#i-gear"/></svg> 设置 <span class="x">×</span></div>
       <div class="newgrp">＋ 新建面板区</div>
       <div class="bottom"><i class="dot"></i><span>可用 147 GB</span><span style="margin-left:auto">⚙</span></div>
@@ -459,7 +490,7 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
       <div class="panes">
 
         <!-- ============ 目录面板 ============ -->
-        <section class="pane dir" id="paneDir" data-s="empty noagent drop streaming done queued stopped failed cached batch chat permission disconnect menu slash result resultmenu cmp">
+        <section class="pane dir" id="paneDir" data-s="empty noagent drop streaming done queued stopped failed cached batch chat permission disconnect menu slash result resultsrc resultmenu cmp">
           <div class="phead"><span>‹</span><span>›</span><span class="path">季度报告</span><span class="r"><svg class="g s14"><use href="#i-search"/></svg><svg class="g s14"><use href="#i-more"/></svg></span></div>
           <div class="thead"><div>名称</div><div>修改日期</div><div>大小</div></div>
           <div class="rows">
@@ -474,7 +505,7 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
         </section>
 
         <!-- ============ Agent 面板 ============ -->
-        <section class="pane agent" id="paneAgent" data-s="empty noagent drop streaming done queued stopped failed cached batch chat permission disconnect menu slash result resultmenu cmp">
+        <section class="pane agent" id="paneAgent" data-s="empty noagent drop streaming done queued stopped failed cached batch chat permission disconnect menu slash result resultsrc resultmenu cmp">
           <div class="phead">
             <svg class="g s14" style="color:var(--accent)"><use href="#i-spark"/></svg>
             <button class="pbtn" style="width:auto;padding:0 4px;gap:3px;display:flex;align-items:center;color:var(--text);font-weight:500;font-size:12px">DeepSeek Harness
@@ -744,7 +775,7 @@ print(len(reader.pages))   # 24</code></pre>
         </section>
 
         <!-- ============ 结果面板 ============ -->
-        <section class="pane result" id="paneResult" data-s="result resultmenu cmp">
+        <section class="pane result" id="paneResult" data-s="result resultsrc resultmenu cmp">
           <div class="rhead">
             <span class="fchip" title="报告-2026Q3.pdf"><svg class="g s12"><use href="#i-file"/></svg><span>报告-2026Q3.pdf</span></span>
             <span class="toolbar">
@@ -755,29 +786,73 @@ print(len(reader.pages))   # 24</code></pre>
             </span>
           </div>
           <div class="rbar">
-            <div class="seg"><span data-v="trans" class="on">译文</span><span data-v="cmp">对照</span></div>
-            <span class="meta" title="报告-2026Q3.pdf · 2.4 MB">译文 · 简体中文 · 24 段</span>
+            <div class="seg"><span data-v="src">原文</span><span data-v="trans" class="on">译文</span><span data-v="cmp">对照</span></div>
+            <span class="meta" title="报告-2026Q3.pdf · 2.4 MB">简体中文 · 24 段</span>
             <span class="right">
-              <span class="meta" id="keyHint"></span>
+              <button class="syncbtn" id="syncBtn" aria-pressed="true" hidden><svg class="g s12"><use href="#i-read"/></svg>同步滚动</button>
             </span>
           </div>
-          <div class="rbody" id="rbody" tabindex="0">
-            <div class="rtext" data-view="trans">
-              <div class="md">
-                <h4>季度报告 · 商户服务</h4>
-                <p>收入环比增长 <b>12%</b>，主要来自跨境结算费率的提升；拒付量降至处理量的 <code>0.31%</code>，为八个季度以来的最低水平。</p>
-                <p>风控复审标记了 <b>14 家</b>商户需重新核验 KYB，除两家外均已提交材料。跨境结算的费率提升贡献了新增营收的 71%。</p>
-                <p>续约率 94%，高于上一季度的 92%。三个新区域合计贡献 12% 的新增营收，运营费用上升 4%。</p>
+          <div class="rbody" id="rbody">
+            <div class="rview" data-view="src">
+              <div class="rtext">
+                <div class="md">
+                  <h4>Quarterly report — merchant services</h4>
+                  <p>Revenue grew <b>12%</b> quarter over quarter, driven by a higher take rate in cross-border settlement. Chargeback volume fell to <code>0.31%</code> of processed volume — the lowest level in eight quarters.</p>
+                  <p>Risk review flagged <b>14 merchants</b> for KYB re-verification; all but two have submitted documents. Cross-border settlement contributed 71% of new revenue.</p>
+                  <p>Renewal held at 94%, up from 92% in the prior quarter. Three new regions together contributed 12% of new revenue while operating expense rose 4%.</p>
+                </div>
               </div>
             </div>
-            <div data-view="cmp" hidden class="cmpwrap">
-              <div class="cmph"><span>原文</span><span>译文</span></div>
-              <div class="cmp" id="cmplist">
-                <div class="p"><div class="o"><b class="tag">原文</b>Quarterly report — merchant services</div><div class="t"><b class="tag">译文</b>季度报告 · 商户服务<span class="acts"><button data-copy="o">复制原文</button><button data-copy="t">复制译文</button></span></div></div>
-                <div class="p"><div class="o"><b class="tag">原文</b>Revenue grew 12% quarter over quarter, driven by a higher take rate in cross-border settlement.</div><div class="t"><b class="tag">译文</b>收入环比增长 12%，主要来自跨境结算费率的提升。<span class="acts"><button data-copy="o">复制原文</button><button data-copy="t">复制译文</button></span></div></div>
-                <div class="p"><div class="o"><b class="tag">原文</b>Chargeback volume fell to 0.31% of processed volume, the lowest level in eight quarters.</div><div class="t"><b class="tag">译文</b>拒付量降至处理量的 0.31%，为八个季度以来的最低水平。<span class="acts"><button data-copy="o">复制原文</button><button data-copy="t">复制译文</button></span></div></div>
-                <div class="p"><div class="o"><b class="tag">原文</b>Risk review flagged 14 merchants for KYB re-verification; all but two have submitted documents.</div><div class="t"><b class="tag">译文</b>风控复审标记了 14 家商户需重新核验 KYB，除两家外均已提交材料。<span class="acts"><button data-copy="o">复制原文</button><button data-copy="t">复制译文</button></span></div></div>
-                <div class="p"><div class="o"><b class="tag">原文</b>Cross-border settlement contributed 71% of new revenue; renewal held at 94%, up from 92%.</div><div class="t"><b class="tag">译文</b>跨境结算贡献了 71% 的新增营收；续约率 94%，高于上一季度的 92%。<span class="acts"><button data-copy="o">复制原文</button><button data-copy="t">复制译文</button></span></div></div>
+
+            <div class="rview" data-view="trans">
+              <div class="rtext">
+                <div class="md">
+                  <h4>季度报告 · 商户服务</h4>
+                  <p>收入环比增长 <b>12%</b>，主要来自跨境结算费率的提升；拒付量降至处理量的 <code>0.31%</code>，为八个季度以来的最低水平。</p>
+                  <p>风控复审标记了 <b>14 家</b>商户需重新核验 KYB，除两家外均已提交材料。跨境结算贡献了 71% 的新增营收。</p>
+                  <p>续约率 94%，高于上一季度的 92%。三个新区域合计贡献 12% 的新增营收，运营费用上升 4%。</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="rview" data-view="cmp" hidden>
+              <div class="rblock">
+                <div class="rlabel">原文
+                  <button class="act" data-copyall="src">复制</button>
+                </div>
+                <div class="rscroll src" id="srcScroll">
+                  <div class="md">
+                    <h4>Quarterly report — merchant services</h4>
+                    <p>Revenue grew 12% quarter over quarter, driven by a higher take rate in cross-border settlement.</p>
+                    <p>Chargeback volume fell to 0.31% of processed volume, the lowest level in eight quarters.</p>
+                    <p>Risk review flagged 14 merchants for KYB re-verification; all but two have submitted documents.</p>
+                    <p>Cross-border settlement contributed 71% of new revenue.</p>
+                    <p>Renewal held at 94%, up from 92% in the prior quarter.</p>
+                    <p>Three new regions together contributed 12% of new revenue while operating expense rose 4%.</p>
+                    <p>The compliance review closed without findings; one merchant is still awaiting a second document.</p>
+                    <p>Merchant count reached 3,842, up 5% quarter over quarter, with 62 net new enterprise accounts.</p>
+                    <p>Average processing volume per merchant rose to 128,000 USD per month.</p>
+                  </div>
+                </div>
+              </div>
+              <div class="rblock">
+                <div class="rlabel">译文 · 简体中文
+                  <button class="act" data-copyall="dst">复制</button>
+                </div>
+                <div class="rscroll" id="dstScroll">
+                  <div class="md">
+                    <h4>季度报告 · 商户服务</h4>
+                    <p>收入环比增长 12%，主要来自跨境结算费率的提升。</p>
+                    <p>拒付量降至处理量的 0.31%，为八个季度以来的最低水平。</p>
+                    <p>风控复审标记了 14 家商户需重新核验 KYB，除两家外均已提交材料。</p>
+                    <p>跨境结算贡献了 71% 的新增营收。</p>
+                    <p>续约率 94%，高于上一季度的 92%。</p>
+                    <p>三个新区域合计贡献 12% 的新增营收，运营费用上升 4%。</p>
+                    <p>合规复审已结案且无发现；仍有一家商户在等待第二份材料。</p>
+                    <p>商户数达到 3,842 家，环比增长 5%，净新增 62 个企业账户。</p>
+                    <p>单商户月均处理量升至 12.8 万美元。</p>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -794,46 +869,81 @@ print(len(reader.pages))   # 24</code></pre>
 
         <!-- ============ 设置页 ============ -->
         <section class="pane" id="paneSettings" data-s="settings" hidden>
-          <div class="phead"><svg class="g s14"><use href="#i-gear"/></svg><span class="path">设置</span><span class="r"><svg class="g s14"><use href="#i-search"/></svg></span></div>
+          <div class="phead">
+            <svg class="g s14"><use href="#i-gear"/></svg><span class="path">设置</span>
+            <span class="r"><span class="setsearch"><svg class="g s12"><use href="#i-search"/></svg>过滤设置</span></span>
+          </div>
           <div class="set">
-            <h3>AGENT</h3>
-            <div class="srow">
-              <div class="lb">Agent<small>通过 ACP 接入。Bay 不含模型，也不保存 API key；换 agent 只是换这条命令。</small></div>
-              <div class="ctl"><span class="selbox">DeepSeek Harness <svg class="g s12"><use href="#i-chev"/></svg></span></div>
-            </div>
-            <div class="srow">
-              <div class="lb">验证连接<small>不是使用前提：用到时 Bay 自己起进程。点一下＝起子进程做一次握手。</small></div>
-              <div class="ctl"><span style="display:inline-flex;align-items:center;gap:5px"><i style="width:6px;height:6px;border-radius:50%;background:var(--ok)"></i>DeepSeek Harness · 可用</span></div>
-            </div>
-            <div class="srow">
-              <div class="lb">启动命令<small>从 DMG / 访达启动时 PATH 里没有 nvm / homebrew，找不到命令就填绝对路径。</small></div>
-              <div class="ctl"><span class="mono">dsh acp</span></div>
+            <div class="setinner">
+            <div class="sgroup">
+              <div class="sgh"><b>Agent</b><small>通过 ACP 接入；Bay 不含模型，也不保存 API key</small></div>
+              <div class="srow">
+                <div class="lb">Agent</div>
+                <div class="ctl"><span class="selbox">DeepSeek Harness <svg class="g s12"><use href="#i-chev"/></svg></span></div>
+              </div>
+              <div class="srow">
+                <div class="lb">连接<small>不是使用前提：用到时 Bay 自己起进程，这里只是验证命令配得对。</small></div>
+                <div class="ctl"><span class="status2"><i></i>可用</span><button class="btn2">验证</button></div>
+              </div>
+              <div class="srow">
+                <div class="lb">启动命令<small>从 DMG / 访达启动时 PATH 里没有 nvm、homebrew；找不到命令就填绝对路径。</small></div>
+                <div class="ctl"><span class="mono">dsh acp</span></div>
+              </div>
             </div>
 
-            <h3>能力</h3>
-            <div class="srow">
-              <div class="lb">翻译<small>行右键「翻译」、拖进 Agent 面板的「翻译」落点。关掉＝这些动作从所有菜单里消失。</small></div>
-              <div class="ctl"><span class="sw"></span></div>
+            <div class="sgroup">
+              <div class="sgh"><b>能力</b><small>关掉＝这些动作从所有菜单和面板里消失</small></div>
+              <div class="srow">
+                <div class="lb">翻译<small>行右键「翻译」、拖进 Agent 面板的「翻译」落点、输入框里的 <code>/translate</code>。</small></div>
+                <div class="ctl"><span class="sw"></span></div>
+              </div>
+              <div class="srow sub">
+                <div class="lb">目标语言<small>「翻译」不带参数时用它。</small></div>
+                <div class="ctl"><span class="selbox">简体中文 <svg class="g s12"><use href="#i-chev"/></svg></span></div>
+              </div>
+              <div class="srow sub">
+                <div class="lb">「翻译为 ▸」的常用语言<small>最多三项；一个都不选时菜单里不出现这条子菜单。</small></div>
+                <div class="ctl"><span class="chips"><span class="on">简体中文</span><span class="on">英语</span><span>日语</span><span>韩语</span></span></div>
+              </div>
             </div>
-            <div class="srow ind">
-              <div class="lb">目标语言<small>「翻译」不带参数时用它。</small></div>
-              <div class="ctl"><span class="selbox">简体中文 <svg class="g s12"><use href="#i-chev"/></svg></span></div>
+
+            <div class="sgroup">
+              <div class="sgh"><b>结果面板</b><small>译文、原文与对照都在这块面板里看</small></div>
+              <div class="srow">
+                <div class="lb">完成后自动打开<small>只在固定入口的请求结束时触发；对话里问一句不弹。已经开着就复用那一块。</small></div>
+                <div class="ctl"><span class="sw"></span></div>
+              </div>
+              <div class="srow sub">
+                <div class="lb">打开的位置<small>不抢焦点：焦点留在你正在看的目录上。</small></div>
+                <div class="ctl"><span class="seg2"><span class="on">当前面板区右侧</span><span>单独一个面板区</span></span></div>
+              </div>
+              <div class="srow sub">
+                <div class="lb">默认视图<small>打开时落在哪个视图；之后这块面板记住你切的那一个。</small></div>
+                <div class="ctl"><span class="seg2"><span>原文</span><span class="on">译文</span><span>对照</span></span></div>
+              </div>
+              <div class="srow sub">
+                <div class="lb">对照同步滚动<small>上下两块按相同比例滚动：滚到底一起到底。关掉就各滚各的。</small></div>
+                <div class="ctl"><span class="sw"></span></div>
+              </div>
+              <div class="srow sub">
+                <div class="lb">导出默认<small>译文落 <code>原名.zh.md</code>；对照落「原文段 + 引用块译文」交替的 markdown。</small></div>
+                <div class="ctl"><span class="seg2"><span class="on">译文</span><span>对照</span></span></div>
+              </div>
             </div>
-            <div class="srow ind">
-              <div class="lb">「翻译为 ▸」的常用语言<small>最多三项；一个都不选时菜单里不出现这条子菜单。</small></div>
-              <div class="ctl"><span class="chips"><span class="on">简体中文</span><span class="on">英语</span><span>日语</span><span>韩语</span></span></div>
+
+            <div class="sgroup">
+              <div class="sgh"><b>缓存</b><small>复用上次结果，别再花钱重跑一遍</small></div>
+              <div class="srow">
+                <div class="lb">复用上次结果<small>命中条件：路径 + 大小 + 修改时间 + 语言 + agent 都没变。只在本次运行内有效，不落盘。</small></div>
+                <div class="ctl"><span class="sw"></span></div>
+              </div>
+              <div class="srow sub">
+                <div class="lb">已缓存<small>源文件一改动就失效，不会拿旧译文冒充新的。</small></div>
+                <div class="ctl"><span>6 条</span><button class="btn2">清除</button></div>
+              </div>
             </div>
-            <div class="srow ind">
-              <div class="lb">完成后自动打开对照面板<small>只在固定入口的请求结束时触发；对话里问一句不弹。</small></div>
-              <div class="ctl"><span class="sw"></span></div>
-            </div>
-            <div class="srow ind">
-              <div class="lb">自动打开的位置<small>窄面板照常打开，视图自己落到「译文」。</small></div>
-              <div class="ctl"><span class="selbox">当前面板区右侧 <svg class="g s12"><use href="#i-chev"/></svg></span></div>
-            </div>
-            <div class="srow ind">
-              <div class="lb">缓存<small>命中条件：路径 + 大小 + 修改时间 + 语言 + agent 都没变。只在本次运行内有效。</small></div>
-              <div class="ctl"><span class="sw"></span></div>
+
+            <div class="setnote">外观、文件列表、默认固定标签、浏览、外部应用与重置这次没有改动，原型里省略。</div>
             </div>
           </div>
         </section>
@@ -907,8 +1017,17 @@ print(len(reader.pages))   # 24</code></pre>
           </div>
           <div class="rbar" style="position:static;border-bottom:0">
             <span class="fchip"><svg class="g s12"><use href="#i-file"/></svg><span>报告-2026Q3.pdf</span></span>
-            <span class="meta">只有整篇译文 · agent 这次没按段返回</span>
+            <span class="meta">只有译文 · agent 没给原文，对照用不了</span>
           </div>
+        </div>
+      </div>
+
+      <div class="demo">
+        <h4>对照：上下同比例</h4>
+        <div class="lab2">上原文、下译文；滚一块，另一块按相同百分比跟到底</div>
+        <div class="syncpair">
+          <div class="spane" id="demoSrc">Revenue grew 12% quarter over quarter, driven by a higher take rate in cross-border settlement. Chargeback volume fell to 0.31% of processed volume, the lowest in eight quarters. Risk review flagged 14 merchants for KYB re-verification; all but two have submitted documents.</div>
+          <div class="spane" id="demoDst">收入环比增长 12%，主要来自跨境结算费率的提升。拒付量降至处理量的 0.31%，为八个季度以来的最低水平。风控复审标记 14 家商户需重新核验 KYB，除两家外均已提交材料。</div>
         </div>
       </div>
 
@@ -943,6 +1062,7 @@ print(len(reader.pages))   # 24</code></pre>
         <li>排队可见：第二条显示「排队中 · 第 2 条」，不静默堵住。</li>
         <li>空态给三件能做的事，未配置 agent 是单独的引导，不是同一句「说点什么」。</li>
         <li>拖放只盖对话区：发起翻译 / 放进输入框当引用，两块都看得懂。</li>
+        <li>标签写身份：Agent 面板是 <b>Agent: 会话标题</b>（取第一条指令），结果面板是 <b>译文: 文件名</b>。面板头仍显示 agent 选择器——「用哪个 agent」和「这块在聊什么」是两件事。</li>
       </ul>
     </div>
 
@@ -960,10 +1080,11 @@ print(len(reader.pages))   # 24</code></pre>
     <div class="note">
       <h2>结果面板</h2>
       <ul>
-        <li>有身份：文件 chip + 译文 · 语言 + 导出 / 复制全文 / 显示源文件。</li>
-        <li>译文 / 对照切换与段数条吸顶；对照仍按面板宽度分三档。</li>
+        <li>视图是 <b>原文 ｜ 译文 ｜ 对照</b> 三个独立视图，不是二选一。</li>
+        <li>对照 = <b>上原文、下译文</b>两块；各自能滚，滚动按相同比例同步（一块到底，另一块也到底），可在设置里关掉。</li>
+        <li>不再按面板宽度分三档，也不做逐段配对：agent 的 <code>&lt;src&gt;</code>/<code>&lt;dst&gt;</code> 只用来切两块文本。</li>
+        <li>agent 没给原文时只有译文，并写清原因；不给空白的「对照」按钮。</li>
         <li>源文件改动 → 一行「源文件 … 改动 · 重新翻译」，不假装结果还新。</li>
-        <li>agent 没按段返回 → 只有整篇译文，并写清原因。</li>
         <li>导出走现有 <code>fs_op</code>：进度、冲突弹窗、<code>⌘Z</code> 可撤销。</li>
       </ul>
     </div>
@@ -983,7 +1104,8 @@ print(len(reader.pages))   # 24</code></pre>
       <div class="map">
         <b>P0</b> 停止/重试/缓存/导出/结果身份/stale/工具与权限/上下文/<code>/</code> 命令 —— 场景「翻译中 · 失败 · 缓存 · 结果面板 · 对话 + 工具 · 权限请求 · / 命令」<br>
         <b>P1</b> 滚动跟随、吸顶头、动作条、键盘、排队、发送三态、面板菜单、断线、空态、同名标签、拖放、aria-live —— 见各场景与「键盘」<br>
-        <b>P2</b> Markdown、间距、composer 高度、对比度、状态表达、硬编码色、chip 语义、图标、卡片标题、sticky 条、段落间距 —— 「工艺对照」+ 各场景
+        <b>P2</b> Markdown、间距、composer 高度、对比度、状态表达、硬编码色、chip 语义、图标、卡片标题、sticky 条、段落间距 —— 「工艺对照」+ 各场景<br>
+        <b>本轮改口</b> 对照从「左右逐段配对 + 三档宽度」改成「上下两块 + 同比例同步滚动」，spec 的 US22–28 作废；标签改成 <code>Agent: title</code>；设置页按新口径重做。
       </div>
     </div>
   </div>
@@ -1020,12 +1142,14 @@ print(len(reader.pages))   # 24</code></pre>
     win.style.display = (s === 'craft') ? 'none' : 'flex';
     document.getElementById('tbNote').textContent =
       s === 'noagent' ? 'Agent · 未配置' : s === 'disconnect' ? 'Agent · 已断开' : 'Agent · DeepSeek Harness 可用';
-    if (s === 'result' || s === 'resultmenu' || s === 'cmp') setView(s === 'cmp' ? 'cmp' : 'trans');
+    if (s === 'cmp') setView('cmp');
+    else if (s === 'resultsrc') setView('src');
+    else if (s === 'result' || s === 'resultmenu') setView('trans');
     if (s === 'craft') {
       window.scrollTo(0, 0);
       requestAnimationFrame(function () { window.scrollTo(0, 0); });
     }
-    var tail = ['streaming','done','queued','stopped','failed','cached','batch','chat','permission','disconnect','menu','slash','result','resultmenu','cmp'];
+    var tail = ['streaming','done','queued','stopped','failed','cached','batch','chat','permission','disconnect','menu','slash','result','resultsrc','resultmenu','cmp'];
     chat.scrollTop = tail.indexOf(s) >= 0 ? chat.scrollHeight : 0;
     // 流式 4 秒后落到完成，示意
     clearTimeout(window.__t);
@@ -1041,16 +1165,52 @@ print(len(reader.pages))   # 24</code></pre>
     Array.prototype.forEach.call(rbody.querySelectorAll('[data-view]'), function (el) {
       el.hidden = el.dataset.view !== v;
     });
-    keyHint.textContent = v === 'cmp' ? '↑↓ 逐段 · Esc 回译文' : '';
-    if (v === 'cmp') tier(resultPane, resultPane.clientWidth);
+    rbody.classList.toggle('split', v === 'cmp');
+    syncBtn.hidden = v !== 'cmp';
   }
 
-  function tierFor(w) { return w >= 640 ? 'tier-wide' : (w >= 420 ? 'tier-mid' : 'tier-narrow'); }
-  function tier(el, w) {
-    if (!w || w < 40) return;
-    el.classList.remove('tier-wide', 'tier-mid', 'tier-narrow');
-    el.classList.add(tierFor(w));
+  // 上下两块按同比例同步：滚一块，另一块落到相同的百分比位置
+  var srcScroll = document.getElementById('srcScroll');
+  var dstScroll = document.getElementById('dstScroll');
+  var syncBtn = document.getElementById('syncBtn');
+  var syncing = false;
+
+  function ratioTo(a, b) {
+    var maxA = a.scrollHeight - a.clientHeight;
+    var maxB = b.scrollHeight - b.clientHeight;
+    if (maxA <= 0 || maxB <= 0) return;
+    var next = (a.scrollTop / maxA) * maxB;
+    if (Math.abs(b.scrollTop - next) < 1) return;
+    syncing = true;
+    b.scrollTop = next;
+    requestAnimationFrame(function () { syncing = false; });
   }
+
+  [{ el: srcScroll, other: dstScroll }, { el: dstScroll, other: srcScroll },
+   { el: document.getElementById('demoSrc'), other: document.getElementById('demoDst'), always: true },
+   { el: document.getElementById('demoDst'), other: document.getElementById('demoSrc'), always: true }].forEach(function (pair) {
+    pair.el.addEventListener('scroll', function () {
+      if (!pair.always && syncBtn.getAttribute('aria-pressed') !== 'true') return;
+      if (syncing) return;
+      ratioTo(pair.el, pair.other);
+    });
+  });
+
+  if (window.ResizeObserver) {
+    new ResizeObserver(function () {
+      resultPane.classList.toggle('narrow', resultPane.clientWidth < 470);
+    }).observe(resultPane);
+  }
+
+  syncBtn.addEventListener('click', function () {
+    var on = syncBtn.getAttribute('aria-pressed') === 'true';
+    syncBtn.setAttribute('aria-pressed', on ? 'false' : 'true');
+  });
+
+  resultPane.addEventListener('click', function (e) {
+    var all = e.target.closest('[data-copyall]');
+    if (all) { toast(all.dataset.copyall === 'src' ? '已复制原文' : '已复制译文'); }
+  });
 
   document.getElementById('scen').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-s]');
@@ -1059,31 +1219,11 @@ print(len(reader.pages))   # 24</code></pre>
 
   resultPane.addEventListener('click', function (e) {
     var sp = e.target.closest('.seg span');
-    if (sp) { setView(sp.dataset.v); return; }
-    var copy = e.target.closest('[data-copy]');
-    if (copy) {
-      toast(copy.dataset.copy === 'o' ? '已复制这一段原文' : '已复制这一段译文');
-      return;
-    }
-    var par = e.target.closest('.cmp .p');
-    if (!par) return;
-    var on = par.classList.contains('focus');
-    Array.prototype.forEach.call(resultPane.querySelectorAll('.cmp .p'), function (x) { x.classList.remove('focus'); });
-    if (!on) par.classList.add('focus');
-    if (resultPane.classList.contains('tier-narrow')) par.classList.toggle('open', !on);
+    if (sp) setView(sp.dataset.v);
   });
 
   resultPane.addEventListener('keydown', function (e) {
-    var pars = Array.prototype.slice.call(resultPane.querySelectorAll('.cmp .p'));
-    if (!pars.length) return;
-    if (e.key === 'Escape') { setView('trans'); return; }
-    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
-    e.preventDefault();
-    var i = pars.findIndex(function (x) { return x.classList.contains('focus'); });
-    var n = e.key === 'ArrowDown' ? (i < 0 ? 0 : Math.min(i + 1, pars.length - 1)) : (i < 0 ? pars.length - 1 : Math.max(i - 1, 0));
-    pars.forEach(function (x) { x.classList.remove('focus'); });
-    pars[n].classList.add('focus');
-    pars[n].scrollIntoView({ block: 'nearest' });
+    if (e.key === 'Escape' && !rbody.querySelector('[data-view=trans]').hidden) setView('trans');
   });
 
   // 卡片动作：pin → 结果面板；stop → 已停止；retry → 重跑
@@ -1112,7 +1252,6 @@ print(len(reader.pages))   # 24</code></pre>
     this.textContent = dark ? '深色' : '浅色';
   });
 
-  if (window.ResizeObserver) new ResizeObserver(function () { tier(resultPane, resultPane.clientWidth); }).observe(resultPane);
 
   var toastEl = document.getElementById('toast');
   var toastMsg = document.getElementById('toastMsg');
@@ -1123,7 +1262,7 @@ print(len(reader.pages))   # 24</code></pre>
     window.__tt = setTimeout(function () { toastEl.classList.remove('on'); }, 2200);
   }
 
-  var valid = ['empty','noagent','drop','streaming','done','queued','stopped','failed','cached','batch','chat','permission','disconnect','result','resultmenu','cmp','menu','slash','settings','craft'];
+  var valid = ['empty','noagent','drop','streaming','done','queued','stopped','failed','cached','batch','chat','permission','disconnect','result','resultsrc','resultmenu','cmp','menu','slash','settings','craft'];
   function fromHash() {
     var h = (location.hash || '').replace('#', '');
     if (valid.indexOf(h) >= 0 && h !== scene) applyScene(h);
