@@ -213,9 +213,10 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 /* 面板 = 圆角卡片，格间留缝；焦点那张用强调色边框，其余整体降一档亮度 */
 .panes { flex: 1; min-height: 0; display: flex; gap: 6px; padding: 6px; background: var(--bg); }
 .pane { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; container-type: inline-size; background: var(--list); border: 0.5px solid var(--line); border-radius: 8px; overflow: hidden; }
-/* 焦点框视觉厚 1.5px：0.5px 边框换强调色 + 边框内侧 0.5px 强调色内描边 + 外侧 1px 实色强调色
-   （不动 border-width，焦点在面板间切换时内容不会挪半像素）。单面板不画框，见下一条。 */
-.pane.focused { border-color: var(--accent); box-shadow: inset 0 0 0 0.5px var(--accent), 0 0 0 1px var(--accent); }
+/* 焦点框视觉厚 1.5px：0.5px 边框换强调色 + 外侧 1px 实色强调色。不叠内描边——内描边画在
+   内容下面，表头、列表底色会把顶部那半条盖掉，几条半像素弧在圆角处还会叠成串珠。
+   不动 border-width，焦点在面板间切换时内容不会挪半像素。单面板不画框，见下一条。 */
+.pane.focused { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 /* 只有一块面板时没有「哪一格接收操作」的问题，蓝框只会像输入框获得焦点。 */
 .panes[data-count="1"] .pane.focused { border-color: var(--line); box-shadow: none; }
 .pane:not(.focused) .pathbar { opacity: 0.62; }
@@ -223,7 +224,8 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .split { display: flex; flex: 1; min-width: 0; min-height: 0; }
 .split.h { flex-direction: row; }
 .split.v { flex-direction: column; }
-.cell { display: flex; min-width: 0; min-height: 0; overflow: hidden; }
+/* 只管布局：这里不能再裁——面板的投影和焦点描边要画到格子外面，裁了四角就是一块直角残影。 */
+.cell { display: flex; min-width: 0; min-height: 0; }
 /* 缝就是拖拽手柄：平时是 6px 的空白，悬停/拖动时才显出一道强调色。 */
 .split > .grip { flex: none; position: relative; background: transparent; }
 .split.h > .grip { width: 6px; cursor: col-resize; }
@@ -635,7 +637,7 @@ html.drag-lock, html.drag-lock * { -webkit-user-select: none !important; user-se
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
 }
-:root[data-skin="glass"] .pane.focused { border-color: var(--accent); box-shadow: inset 0 0 0 0.5px var(--accent), 0 0 0 1px var(--accent), var(--glass-shadow), inset 0 1px 0 var(--glass-spec); }
+:root[data-skin="glass"] .pane.focused { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--glass-shadow), inset 0 1px 0 var(--glass-spec); }
 :root[data-skin="glass"] .panes[data-count="1"] .pane.focused { border-color: var(--pane-line); box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-spec); }
 :root[data-skin="glass"] .pane:not(.focused) .list { opacity: 0.92; }
 :root[data-skin="glass"] .pathbar,
@@ -712,7 +714,7 @@ html.drag-lock, html.drag-lock * { -webkit-user-select: none !important; user-se
   border-radius: 12px;
   box-shadow: var(--island-shadow);
 }
-:root[data-skin="islands"] .pane.focused { border-color: var(--accent); box-shadow: inset 0 0 0 0.5px var(--accent), 0 0 0 1px var(--accent), var(--island-shadow); }
+:root[data-skin="islands"] .pane.focused { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--island-shadow); }
 :root[data-skin="islands"] .status { background: transparent; border-top: 0; padding: 0 6px; }
 :root[data-skin="islands"] .head { background: rgba(0, 0, 0, 0.03); border-bottom: 1px solid var(--head-line); }
 :root[data-skin="islands"][data-theme="dark"] .head { background: rgba(255, 255, 255, 0.04); }

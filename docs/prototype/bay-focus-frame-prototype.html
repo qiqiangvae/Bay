@@ -260,15 +260,15 @@ html[data-skin=glass][data-theme=dark] .pane{box-shadow:0 20px 44px -18px rgba(0
 /* 玻璃面板里别再靠压低整块内容换层次：非焦点面板只淡一点点，否则 13px 文件名在玻璃上看不清 */
 html[data-skin=glass] .pane:not(.focused) .list{opacity:.92}
 html[data-skin=islands] .pane{background:var(--surface);border:.5px solid var(--rim-dark);box-shadow:var(--card)}
-/* 焦点框厚度只有「描边多少」一个变量：边框仍是 0.5px，厚度靠焦点色往内/外各叠一层，
+/* 焦点框厚度只有「描边多少」一个变量：边框仍是 0.5px，厚度靠焦点色往外叠一层实色，
    不动 border-width，所以焦点在面板间移动时内容半像素都不挪。三套主题共用同一组长度。 */
 [data-fw=v1]{--focus-ring:0 0 0 1px var(--accent-soft)}
 [data-fw=v2]{--focus-ring:inset 0 0 0 .5px var(--accent),0 0 0 1px var(--accent-soft)}
-[data-fw=v3]{--focus-ring:inset 0 0 0 .5px var(--accent),0 0 0 1px var(--accent)}
+[data-fw=v3]{--focus-ring:0 0 0 1px var(--accent)}
 .pane.focused{border-color:var(--accent);box-shadow:var(--focus-ring)}
 html[data-skin=glass] .pane.focused{border-color:var(--accent);box-shadow:var(--focus-ring),0 20px 44px -20px rgba(0,0,0,.5),inset 0 1px 0 var(--spec-strong)}
 html[data-skin=islands] .pane.focused{border-color:var(--accent);box-shadow:var(--focus-ring),var(--card)}
-/* 只有一个面板时不画焦点框（三套主题一致），否则光晕/内描边也要一起撤掉 */
+/* 只有一个面板时不画焦点框（三套主题一致），描边和光晕都一起撤掉 */
 .panes[data-count="1"] .pane.focused{border-color:var(--line);box-shadow:none}
 html[data-skin=glass] .panes[data-count="1"] .pane.focused{border-color:var(--rim-dark);box-shadow:0 20px 44px -20px rgba(0,0,0,.5),inset 0 1px 0 var(--spec-strong)}
 html[data-skin=islands] .panes[data-count="1"] .pane.focused{border-color:var(--rim-dark);box-shadow:var(--card)}
@@ -563,15 +563,15 @@ html[data-skin=islands] .menu{border:0;border-radius:10px;background:var(--surfa
   </div>
 
   <div class="cmp">
-    <figure data-fw="v1"><figcaption class="cap">现状 · 0.5px 实线 + 1px 13% 光晕</figcaption><div class="slot"><div class="pane focused"></div></div></figure>
-    <figure data-fw="v2"><figcaption class="cap">推荐 · 1px：边框内再叠 0.5px 强调色</figcaption><div class="slot"><div class="pane focused"></div></div></figure>
+    <figure data-fw="v1"><figcaption class="cap">0.5px 实线 + 1px 13% 光晕</figcaption><div class="slot"><div class="pane focused"></div></div></figure>
+    <figure data-fw="v2"><figcaption class="cap">1px：边框内再叠 0.5px 强调色</figcaption><div class="slot"><div class="pane focused"></div></div></figure>
     <figure data-fw="v3"><figcaption class="cap">1.5px：再加 1px 实色外圈</figcaption><div class="slot"><div class="pane focused"></div></div></figure>
   </div>
 
   <div class="legend">
-    <div class="lg"><b>现状 · 0.5px</b><span class="k">描边</span> 边框 0.5px 强调色 + 1px 13% 光晕。<span class="k">问题</span> 玻璃与 Islands 的面板本身半透明，这半像素容易被材质亮边吃掉，焦点不容易看出来。</div>
-    <div class="lg"><b>1px · 推荐</b><span class="k">描边</span> 边框仍是 0.5px，焦点时在边框内侧再叠 0.5px 强调色，视觉总厚 1px；淡光晕保留。<span class="k">代价</span> 不动 border-width，焦点在面板间切换时表头/路径栏不会挪半像素。</div>
-    <div class="lg"><b>1.5px</b><span class="k">描边</span> 在 1px 基础上把 13% 光晕换成 1px 实色外圈，总厚 1.5px。<span class="k">代价</span> 最醒目；紧贴窗口边或压着玻璃阴影时会显得更重。</div>
+    <div class="lg"><b>0.5px</b><span class="k">描边</span> 边框 0.5px 强调色 + 1px 13% 光晕。<span class="k">问题</span> 玻璃与 Islands 的面板本身半透明，这半像素容易被材质亮边吃掉，焦点不容易看出来。</div>
+    <div class="lg"><b>1px</b><span class="k">描边</span> 边框仍是 0.5px，焦点时在边框内侧再叠 0.5px 强调色，视觉总厚 1px；淡光晕保留。<span class="k">代价</span> 不动 border-width，焦点在面板间切换时表头/路径栏不会挪半像素。</div>
+    <div class="lg"><b>1.5px · 采用</b><span class="k">描边</span> 边框 0.5px 强调色，外侧再叠 1px 实色强调色，总厚 1.5px。<span class="k">代价</span> 最醒目；紧贴窗口边或压着玻璃阴影时会显得更重。</div>
     <div class="lg" style="grid-column:1/-1"><b>三套主题一致</b><span class="k">共用</span> 同一组厚度值，原生 / 玻璃 / Islands 只在阴影层不同；<span class="k">单面板</span> 仍不画焦点框（「面板 1」可验证），设置页独占时也不画。</div>
   </div>
 </div>
