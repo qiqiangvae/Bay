@@ -20,6 +20,7 @@ export type ActionId =
   | 'splitCol'
   | 'openTerminal'
   | 'openEditor'
+  | 'openAgent'
   | 'toggleDark'
   | 'sort'
   | 'filter'
@@ -143,6 +144,7 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     icon: () => I.terminal,
     enabled: (c) => onDir(c) && !!c.terminal,
   },
+  openAgent: { label: () => 'Agent', hint: '打开 Agent 面板', icon: () => I.spark, enabled: () => true },
   openEditor: {
     label: (c) => (c.editor ? `在「${c.editor}」中打开` : '在编辑器中打开：没有检测到编辑器，去设置里选一个'),
     menuLabel: (c) => (c.editor ? `在「${c.editor}」中打开` : '在编辑器中打开'),
@@ -238,7 +240,7 @@ export const TOOLBAR_GROUPS: ActionId[][] = [
   ['newFolder', 'rename', 'trash', 'copyPath'],
   ['copyTo', 'moveTo'],
   ['splitRow', 'splitCol'],
-  ['openTerminal', 'openEditor'],
+  ['openTerminal', 'openEditor', 'openAgent'],
   ['sort', 'hidden'],
 ];
 
@@ -329,7 +331,7 @@ export function toolbarHTML(c: ToolbarCtx): string {
     '<span class="wsep"></span>',
     button('splitRow'), button('splitCol'),
     '<span class="wsep"></span>',
-    button('openTerminal'), button('openEditor'),
+    button('openTerminal'), button('openEditor'), button('openAgent'),
     '<span class="wsep"></span>',
     view, sort, hidden,
     '<span class="wgap"></span>',

@@ -58,6 +58,23 @@ describe('幽灵文案', () => {
   });
 });
 
+describe('Agent 面板里的能力落点', () => {
+  it('落到「翻译」上交出去翻，不搬文件', () => {
+    const hit = { agent: 'translate' as const, agentPane: 'p_agent' };
+    expect(resolveDrop(hit, source, false)).toEqual({ action: 'translate', destDir: '', agentPane: 'p_agent' });
+    // 从 Finder 拖进来是同一个意思。
+    expect(resolveOsDrop(hit)).toEqual({ action: 'translate', destDir: '', agentPane: 'p_agent' });
+    expect(dropLabel({ action: 'translate', destDir: '', agentPane: 'p_agent' }, 3, false)).toBe('交给 agent 翻译 3 项');
+  });
+
+  it('落到输入框上只引用，不触发动作', () => {
+    const hit = { ref: true, agentPane: 'p_agent' };
+    expect(resolveDrop(hit, source, false)).toEqual({ action: 'reference', destDir: '', agentPane: 'p_agent' });
+    expect(resolveOsDrop(hit)).toEqual({ action: 'reference', destDir: '', agentPane: 'p_agent' });
+    expect(dropLabel({ action: 'reference', destDir: '' }, 2, false)).toBe('引用 2 项');
+  });
+});
+
 describe('拖出到窗口外', () => {
   it('只有越出内容区才算交给系统', () => {
     expect(outsideWindow(500, 300, 1200, 800)).toBe(false);

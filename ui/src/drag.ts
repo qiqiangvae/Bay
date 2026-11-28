@@ -10,6 +10,12 @@ export type DropHit = {
   /** 面板空白：这块面板的 page id，用来排除「拖回自己这块」。 */
   paneId?: string;
   trash?: boolean;
+  /** Agent 面板里的能力落点；目前只有「翻译」。 */
+  agent?: 'translate';
+  /** Agent 面板的输入框：拖上去是「引用这个文件」，不触发动作。 */
+  ref?: boolean;
+  /** 落了这个落点的是哪块 Agent 面板。 */
+  agentPane?: string;
 };
 
 export type DropSource = {
@@ -19,12 +25,15 @@ export type DropSource = {
   paths: string[];
 };
 
-export type DropPlan = { action: 'move' | 'copy' | 'trash'; destDir: string };
+export type DropPlan = { action: 'move' | 'copy' | 'trash' | 'translate' | 'reference'; destDir: string; agentPane?: string };
 
 /** 页内拖动：默认移动、按住 ⌥ 复制。 */
 export function resolveDrop(hit: DropHit | null, source: DropSource, altKey: boolean): DropPlan | null {
   if (!hit) return null;
   if (hit.trash) return { action: 'trash', destDir: '' };
+  // 能力落点：文件不搬，交给 agent 做那件事；输入框上只是引用，等下文。
+  if (hit.agent) return { action: 'translate', destDir: '', agentPane: hit.agentPane };
+  if (hit.ref) return { action: 'reference', destDir: '', agentPane: hit.agentPane };
   const dest = hit.path;
   if (!dest) return null;
   // 同一块面板的空白不是落点（同面板里只有目录行可以）。
@@ -39,12 +48,16 @@ export function resolveDrop(hit: DropHit | null, source: DropSource, altKey: boo
 export function resolveOsDrop(hit: DropHit | null): DropPlan | null {
   if (!hit) return null;
   if (hit.trash) return { action: 'trash', destDir: '' };
+  if (hit.agent) return { action: 'translate', destDir: '', agentPane: hit.agentPane };
+  if (hit.ref) return { action: 'reference', destDir: '', agentPane: hit.agentPane };
   return hit.path ? { action: 'copy', destDir: hit.path } : null;
 }
 
 /** 幽灵上的一句话：落点已知时用实际动作，未知时用修饰键的默认动作。 */
 export function dropLabel(plan: DropPlan | null, count: number, altKey: boolean): string {
   if (plan?.action === 'trash') return '移到废纸篓';
+  if (plan?.action === 'translate') return `交给 agent 翻译 ${count} 项`;
+  if (plan?.action === 'reference') return `引用 ${count} 项`;
   const copying = plan ? plan.action === 'copy' : altKey;
   return `${copying ? '复制' : '移动'} ${count} 项`;
 }

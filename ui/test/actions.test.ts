@@ -165,7 +165,7 @@ describe('窗口工具栏', () => {
       'newFolder', 'rename', 'trash', 'copyPath',
       'copyTo', 'moveTo',
       'splitRow', 'splitCol',
-      'openTerminal', 'openEditor',
+      'openTerminal', 'openEditor', 'openAgent',
       'sort', 'hidden',
     ]);
     expect(MORE_ACTIONS).toEqual(['filter']);
@@ -176,7 +176,7 @@ describe('窗口工具栏', () => {
   it('渲染出来的按钮都有图标；只在菜单里的动作不需要图标', () => {
     for (const id of [
       'newFolder', 'rename', 'trash', 'copyPath', 'copyTo', 'splitRow', 'splitCol',
-      'openTerminal', 'openEditor', 'toggleDark', 'sort', 'hidden',
+      'openTerminal', 'openEditor', 'openAgent', 'toggleDark', 'sort', 'hidden',
     ] as const) {
       expect(ACTIONS[id].icon).toBeTypeOf('function');
     }
