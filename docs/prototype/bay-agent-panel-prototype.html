@@ -231,7 +231,6 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
 .composer .send[disabled]{background:var(--chip);color:var(--dim);cursor:default}
 .composer .stop{margin-left:auto;flex:none;height:26px;padding:0 10px;border:0;border-radius:8px;background:var(--danger-soft);
   color:var(--danger);font:inherit;font-size:11.5px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
-.composer .hintline{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--dim)}
 
 /* 拖入落点：只盖对话区，用主题 token，不出现占位能力 */
 .drop{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:18px;
@@ -787,18 +786,6 @@ print(len(reader.pages))   # 24</code></pre>
                 <button class="send" aria-label="发送 ⏎"><svg class="g s14"><use href="#i-send"/></svg></button>
               </span>
               <span data-s="noagent boot" style="margin-left:auto"><button class="send" disabled aria-label="发送"><svg class="g s14"><use href="#i-send"/></svg></button></span>
-            </div>
-            <div class="hintline">
-              <span data-s="empty done menu slash result cmp">⏎ 发送 · ⇧⏎ 换行 · / 命令</span>
-              <span data-s="streaming batch">生成中可以继续写，发送会排队</span>
-              <span data-s="queued">上一条还在跑，这条会排队</span>
-              <span data-s="failed stopped disconnect">失败了可以重试，或换一句更具体的</span>
-              <span data-s="noagent">先选 agent 才能发送</span>
-              <span data-s="boot">连上之后才能发送</span>
-              <span data-s="session">可以先把指令写在这儿</span>
-              <span data-s="cached">命中缓存，改文件或换语言才重新请求</span>
-              <span data-s="permission">等确认期间不能再发</span>
-              <span data-s="drop">松手前可以换落到哪一块</span>
             </div>
           </div>
 

@@ -284,7 +284,7 @@ export function toolbarHTML(c: ToolbarCtx): string {
   const darkTitle = actionTitle('toggleDark', c);
   const appearance = `<span class="wtsplit">
     <button class="wt" data-wact="toggleDark" aria-label="${esc(darkTitle)}" title="${esc(darkTitle)}">${ACTIONS.toggleDark.icon?.(c) ?? ''}</button>
-    <button class="wt caret" data-wact="appearanceMenu" aria-label="主题与明暗" title="主题与明暗" aria-haspopup="menu">${I.chevD}</button>
+    <button class="wt chev" data-wact="appearanceMenu" aria-label="主题与明暗" title="主题与明暗" aria-haspopup="menu">${I.chevD}</button>
   </span>`;
 
   // 非目录页没有文件与视图：不铺一排灰按钮，只剩窗口级的外观与 ⋯。
@@ -305,12 +305,12 @@ export function toolbarHTML(c: ToolbarCtx): string {
   const target = c.targets.find((t) => t.pageId === c.defaultTarget) ?? c.targets[0];
   const canTransfer = ACTIONS.copyTo.enabled(c);
   const transferTitle = target ? `复制到${target.label} F5` : '复制到另一个面板 F5';
-  const caretTitle = target
+  const chevTitle = target
     ? `选择复制或移动的目标：${c.targets.map((t) => t.label).join('、')}`
     : '复制或移动到另一个面板';
   const transfer = `<span class="wtsplit">
     <button class="wt" data-wact="copyTo"${target ? ` data-wtarget="${target.pageId}"` : ''} aria-label="${esc(transferTitle)}" title="${esc(transferTitle)}"${canTransfer ? '' : ' disabled'}>${ACTIONS.copyTo.icon?.(c) ?? ''}</button>
-    <button class="wt caret" data-wact="transfer" aria-label="${esc(caretTitle)}" title="${esc(caretTitle)}" aria-haspopup="menu"${canTransfer ? '' : ' disabled'}>${I.chevD}</button>
+    <button class="wt chev" data-wact="transfer" aria-label="${esc(chevTitle)}" title="${esc(chevTitle)}" aria-haspopup="menu"${canTransfer ? '' : ' disabled'}>${I.chevD}</button>
   </span>`;
 
   // 显示方式用两段控件：当前模式直接可读，不再靠按钮换自己的图标。
@@ -320,7 +320,7 @@ export function toolbarHTML(c: ToolbarCtx): string {
   </div>`;
 
   const sortTitle = `排序：${SORT_LABEL[c.page.sort.key]} ${c.page.sort.dir === 1 ? '↑' : '↓'}`;
-  const sort = `<button class="wt caret" data-wact="sort" aria-label="${esc(sortTitle)}" title="${esc(sortTitle)}" aria-haspopup="menu">${ACTIONS.sort.icon?.(c) ?? ''}${I.chevD}</button>`;
+  const sort = `<button class="wt chev" data-wact="sort" aria-label="${esc(sortTitle)}" title="${esc(sortTitle)}" aria-haspopup="menu">${ACTIONS.sort.icon?.(c) ?? ''}${I.chevD}</button>`;
 
   // 显示组：视图、排序、隐藏文件、简介。作用对象都是焦点面板的列表，不是窗口级开关。
   const hidden = `<button class="wt" data-wact="hidden" aria-label="${esc(actionTitle('hidden', c))}" title="${esc(actionTitle('hidden', c))}" aria-pressed="${c.showHidden}">${ACTIONS.hidden.icon?.(c) ?? ''}</button>`;
