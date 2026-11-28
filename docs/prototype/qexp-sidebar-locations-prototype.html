@@ -270,8 +270,7 @@ kbd{min-width:34px;padding:1px 6px;border-radius:4px;background:var(--chip);bord
       <div><kbd>⌘K</kbd><span>前往路径</span></div>
       <div><kbd>⌘D</kbd><span>右侧分栏</span></div>
       <div><kbd>⌘⇧D</kbd><span>下方分栏</span></div>
-      <div><kbd>⌘T</kbd><span>新建目录页</span></div>
-      <div><kbd>⌘W</kbd><span>关闭当前面板</span></div>
+      <div><kbd>⌘W</kbd><span>关闭当前标签</span></div>
       <div><kbd>⌘,</kbd><span>设置</span></div>
       <div><kbd>⌘\</kbd><span>收起侧栏</span></div>
       <div><kbd>⌘[</kbd><span>后退</span></div>
@@ -332,7 +331,6 @@ const state = {
   settingsOpen: true,    // 设置标签是否存在（临时标签）
   paneShows: 'settings', // single 布局下焦点面板显示什么：settings | dir
   focused: 'settings',   // settings | dir
-  maxPanes: 4,           // 布局 · 面板上限
   showHidden: false,     // 浏览 · 显示隐藏文件
   defaultMode: 'list',   // 浏览 · 新目录页默认视图
   defaultSort: 'name',   // 浏览 · 新目录页默认排序
@@ -434,7 +432,7 @@ function renderSidebar() {
   const tempCount = PAGES.temp.length + (visibleSettings() ? 1 : 0);
   html += '<div class="sec"><span>临时</span><span class="count">' + tempCount + '</span>'
     + (state.layout === 'side' ? '<span class="chip">2 面板</span>' : state.layout === 'quad' ? '<span class="chip">4 面板</span>' : '')
-    + '<button class="sec-add" title="新建目录页 ⌘T">+</button></div>';
+    + '<button class="sec-add" title="新建面板区">+</button></div>';
   html += PAGES.temp.map(p => pageItem(p, { pinned: false, shown: shownIds.includes(p.id) })).join('');
   if (visibleSettings()) html += pageItem(SETTINGS_TAB, { pinned: false, shown: shownIds.includes('p_settings') });
   $('#sbnav').innerHTML = html;
@@ -499,9 +497,6 @@ function settingsPaneHTML() {
     + group('外观', row('主题', '覆盖系统外观；跟随系统时随 macOS 亮暗自动切换。',
         seg('themeMode', [['system', '跟随系统'], ['light', '亮色'], ['dark', '暗色']])))
 
-    + group('布局', row('面板上限', '⌘D 右切、⌘⇧D 下切；达到上限后拒绝并提示。',
-        seg('maxPanes', [[2, '2'], [4, '4'], [6, '6'], [8, '8']])))
-
     + groupWithMaster('位置', '关掉后侧栏整块「位置」不出现；下面的分项保持各自状态，重新打开即恢复。',
         toggle('showLocations'),
         row('iCloud 云盘', '显示云盘；没开启 iCloud 云盘时这一项自动不出现。', toggle('locCloud', !state.showLocations))
@@ -513,9 +508,9 @@ function settingsPaneHTML() {
 
     + group('浏览',
         row('显示隐藏文件', '点开头的文件与系统隐藏项，立即重列当前所有面板。⌘⇧.', toggle('showHidden'))
-        + row('新目录页默认视图', '⌘T 与「在新目录页中打开」采用这个视图。',
+        + row('新目录页默认视图', '新开的目录面板采用这个视图。',
             seg('defaultMode', [['list', '列表'], ['icons', '图标']]))
-        + row('新目录页默认排序', '只作用于新建的目录页；已有目录页保持自己的排序。',
+        + row('新目录页默认排序', '只作用于新开的目录面板；已有的保持自己的排序。',
             seg('defaultSort', [['name', '名称'], ['mtime', '修改日期'], ['size', '大小'], ['kind', '种类']]))
         + row('启动时收起侧栏', '下次启动直接收缩成 92px 窄轨；⌘\ 仍可随时展开。', toggle('railStart')))
 
@@ -583,7 +578,6 @@ function toast(msg) {
 
 const TOAST = {
   themeMode: (v) => ({ system: '主题：跟随系统', light: '主题：亮色', dark: '主题：暗色' })[v],
-  maxPanes: (v) => '面板上限设为 ' + v,
   defaultMode: (v) => '新目录页默认视图：' + (v === 'icons' ? '图标' : '列表'),
   defaultSort: (v) => '新目录页默认排序：' + ({ name: '名称', mtime: '修改日期', size: '大小', kind: '种类' })[v],
   conflict: (v) => '冲突处理：' + ({ ask: '每次询问', replace: '直接替换', skip: '直接跳过' })[v],
@@ -649,7 +643,7 @@ document.addEventListener('click', (event) => {
   const segBtn = hit('.seg button');
   if (segBtn) {
     const key = segBtn.dataset.set;
-    state[key] = key === 'maxPanes' ? Number(segBtn.dataset.value) : segBtn.dataset.value;
+    state[key] = segBtn.dataset.value;
     render();
     toast(TOAST[key] ? TOAST[key](state[key]) : '已更新');
     return;
@@ -684,7 +678,7 @@ document.addEventListener('click', (event) => {
   if (hit('[data-cancel-reset]')) { $('#confirm').classList.remove('on'); return; }
   if (hit('[data-confirm-reset]')) {
     $('#confirm').classList.remove('on');
-    state.maxPanes = 4; state.showHidden = false; state.defaultMode = 'list';
+    state.showHidden = false; state.defaultMode = 'list';
     state.defaultSort = 'name'; state.railStart = false; state.conflict = 'ask';
     state.themeMode = 'system';
     state.showLocations = true;
