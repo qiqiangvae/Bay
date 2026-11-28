@@ -13,6 +13,7 @@ const entry = (name: string, extra: Record<string, unknown> = {}) => ({
   kind: 'file' as const,
   size: 0,
   mtimeMs: 0,
+  bornMs: 0,
   ext: name.includes('.') ? name.split('.').pop() ?? null : null,
   isHidden: name.startsWith('.'),
   isBundle: false,

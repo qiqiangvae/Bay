@@ -23,6 +23,16 @@ import {
 import { closeMenu, menuOpen, showMenu, wireMenus, type MenuEntry } from './menus';
 import { paintClipboard, paintFocus, paintPane, paintPathbar, paintRows, paintSelection, paintToolbar, renderPanes } from './panes';
 import { renderSidebar, renderStatus, type RunningOp } from './sidebar';
+import {
+  closeInspector,
+  drawerClick,
+  inspectorOpen,
+  onMeasureEnd,
+  onMeasureProgress,
+  peekInspector,
+  syncInspector,
+  toggleInspector,
+} from './inspector';
 import { applySetting, paintSettingsControls, resetAll, revealStateFile, setAppInfo, setSettingsFilter, toggleSetting } from './settings';
 import {
   applyAppIcon,
@@ -122,6 +132,7 @@ let suppressHeadClick = false;
 
 function renderStatusBar(): void {
   renderStatus(running, handOff?.label ?? null);
+  syncInspector();
   // 工具栏按钮的可用性跟着焦点面板与选中项走，选择/焦点变化都会落到这里。
   // 搬运目标与右键菜单同源：只算当前面板区里的目录面板；默认目标优先上次焦点。
   const page = currentPage();
@@ -1150,6 +1161,7 @@ function ctxFor(page: Page): ActionCtx {
     clip: store.clipboard?.paths.length ?? 0,
     hasTarget: transferTargets(page).length > 0,
     showHidden: store.showHidden,
+    inspector: inspectorOpen(),
     panes: paneCount(w()),
     open: isOpen(w(), page.id),
     leadIsDir: page.kind === 'dir',
@@ -1276,6 +1288,20 @@ function runAction(id: ActionId, pageId: string = w().focused, anchor?: HTMLElem
       paintSettingsControls();
       renderStatusBar();
       return;
+    case 'inspector':
+      toggleInspector();
+      return;
+    case 'reveal': {
+      const name = firstName(pageId);
+      const target = pageOf(pageId);
+      revealPath(name && target ? joinPath(target.path, name) : target?.path ?? '');
+      return;
+    }
+    case 'terminal': {
+      const target = pageOf(pageId);
+      if (target) openTerminal(target.path);
+      return;
+    }
     default:
       return;
   }
@@ -1291,6 +1317,7 @@ function menuContext(page: Page, over: Partial<MenuContext> = {}): MenuContext {
     open: isOpen(w(), page.id),
     panes: paneCount(w()),
     showHidden: store.showHidden,
+    inspector: inspectorOpen(),
     targets: transferTargets(page),
     ...over,
   };
@@ -1808,6 +1835,8 @@ function startDrag(pageId: string, name: string, x: number, y: number): void {
     renderStatusBar();
   }
   dragging = { pageId, dir: page.path, names, paths: names.map((n) => joinPath(page.path, n)) };
+  // 抽屉盖住的那块面板仍然是落点：拖动期间它退到 pointer-events: none。
+  peekInspector(true);
   // 按下之后的头几像素 WebKit 可能已经起了个文字选区：锁住页面并清掉它。
   document.documentElement.classList.add('drag-lock');
   window.getSelection()?.removeAllRanges();
@@ -1822,6 +1851,7 @@ function startDrag(pageId: string, name: string, x: number, y: number): void {
 }
 
 function endDrag(): void {
+  peekInspector(false);
   document.documentElement.classList.remove('drag-lock');
   document.querySelectorAll('.dragging').forEach((el) => el.classList.remove('dragging'));
   setDropHover(null);
@@ -2069,6 +2099,12 @@ function wireUiEvents(): void {
       setViewMode(w().focused, viewButton.dataset.wview === 'icons' ? 'icons' : 'list');
       return;
     }
+
+    if (target.closest('#drawer-close')) {
+      closeInspector();
+      return;
+    }
+    if (drawerClick(target)) return;
 
     const toolbarButton = target.closest<HTMLElement>('[data-wact]');
     if (toolbarButton) {
@@ -2342,6 +2378,10 @@ function onKeyDown(event: KeyboardEvent): void {
       closeMenu();
       return;
     }
+    if (inspectorOpen()) {
+      closeInspector();
+      return;
+    }
     if (helpVisible()) {
       showHelp(false);
       return;
@@ -2390,6 +2430,7 @@ function onKeyDown(event: KeyboardEvent): void {
     else if (key === 'arrowdown' || key === 'o') openFirst(pageId);
     else if (key === 'backspace') trashSelection(pageId);
     else if (key === 'k') document.getElementById('goto')?.focus();
+    else if (key === 'i') toggleInspector();
     else return;
     event.preventDefault();
     return;
@@ -2495,6 +2536,8 @@ async function boot(): Promise<void> {
   await events.opDone(onOpDone);
   await events.editAction(onEditMenu);
   await events.dragEnd(endHandOff);
+  await events.measureProgress(onMeasureProgress);
+  await events.measureEnd(onMeasureEnd);
   // Rust 侧只在真的挡住了关窗时才发这一条：窗口不会动，得告诉用户为什么。
   await events.closeBlocked(() => toast('还有文件操作在进行，等它完成或取消后再退出'));
 

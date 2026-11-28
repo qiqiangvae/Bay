@@ -1,6 +1,7 @@
 import { baseName, esc, pretty } from './format';
 import { I } from './icons';
 import { toolbarHTML } from './actions';
+import { inspectorOpen } from './inspector';
 import { HEAD_H, emptyHTML, headHTML, rowHTML, rowKey, searchEmptyHTML, searchHeadHTML, searchRowHTML, tileHTML, visibleEntries } from './list';
 import { settingsPaneHTML } from './settings';
 import { cutPaths, rowHeight, store, viewOf, ws } from './state';
@@ -271,6 +272,7 @@ export function paintToolbar(
     // 搬运可用性与菜单同源：只算当前面板区里的目录面板，设置页不算目标。
     hasTarget: targets.length > 0,
     showHidden: store.showHidden,
+    inspector: inspectorOpen(),
     panes: paneCount(w),
     open: isOpen(w, page.id),
     leadIsDir: page.kind === 'dir',

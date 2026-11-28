@@ -36,6 +36,7 @@ function entry(name: string, kind: Entry['kind'] = 'file'): Entry {
     kind,
     size: 0,
     mtimeMs: 0,
+  bornMs: 0,
     ext: null,
     isHidden: false,
     isBundle: false,
@@ -57,6 +58,7 @@ function ctx(over: Partial<MenuContext> = {}): MenuContext {
     open: true,
     panes: 1,
     showHidden: false,
+  inspector: false,
     targets: [],
     ...over,
   };

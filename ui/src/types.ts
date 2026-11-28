@@ -27,6 +27,8 @@ export type Entry = {
   kind: EntryKind;
   size: number;
   mtimeMs: number;
+  /** 创建时间；文件系统不给时为 0。 */
+  bornMs: number;
   ext: string | null;
   isHidden: boolean;
   isBundle: boolean;
