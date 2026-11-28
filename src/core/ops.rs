@@ -302,7 +302,9 @@ impl<'a> Runner<'a> {
             self.progress(ProgressPhase::Run);
             return Ok(());
         }
-        copy_chunked(src, dst, meta, &mut |bytes| {
+        // 取消标志先取出来：分块循环里要自己看，不能只靠进来之前那一次检查。
+        let cancel = Arc::clone(&self.ctx.cancel);
+        copy_chunked(src, dst, meta, &cancel, &mut |bytes| {
             self.done += bytes;
             self.progress(ProgressPhase::Run);
         })
@@ -380,6 +382,11 @@ impl<'a> Runner<'a> {
                 // 搬到原地：什么都不用做（前端已拦同名目录的剪切粘贴）。
                 return Ok(());
             }
+            // 目录与目录：逐项合并（与 Finder 一致）。冲突留到具体子项再问，
+            // 绝不能按「替换」整棵删掉目标——那会把目标里原有的文件一起吃掉。
+            if is_dir && fs::symlink_metadata(&target).map(|m| m.is_dir()).unwrap_or(false) {
+                return self.merge_move(src, &target);
+            }
             match self.resolve_conflict(src, &target, is_dir)? {
                 ConflictDecision::Skip => return Ok(()),
                 ConflictDecision::Replace => remove_path(&target)?,
@@ -404,9 +411,35 @@ impl<'a> Runner<'a> {
             Err(e) => Err(FsError::from_io(&e, src.to_str())),
         }
     }
+
+    /// 目标目录已存在时的合并移动：把源里的每一条搬进目标，最后删掉空了的源目录。
+    /// 被「跳过」的子项会留在源里，源目录删不掉——保持原样，别报错。
+    fn merge_move(&mut self, src: &Path, target: &Path) -> Result<(), FsError> {
+        let entries = fs::read_dir(src).map_err(|e| FsError::from_io(&e, src.to_str()))?;
+        for entry in entries {
+            self.check_cancel()?;
+            let Ok(entry) = entry else { continue };
+            let child_src = entry.path();
+            let Some(name) = child_src.file_name() else { continue };
+            self.move_tree(&child_src, &target.join(name))?;
+        }
+        if fs::remove_dir(src).is_ok() {
+            self.done += 1;
+            self.progress(ProgressPhase::Run);
+        }
+        Ok(())
+    }
 }
 
-pub fn execute(request: OpRequest, ctx: &OpCtx) -> Result<Vec<String>, FsError> {
+/// 失败也要带出已经落盘的部分：取消与监听是 `IgnoreSelf`，不刷新就永远看不见这些半成品。
+pub struct OpFailure {
+    pub error: FsError,
+    pub created: Vec<String>,
+}
+
+pub fn execute(request: OpRequest, ctx: &OpCtx) -> Result<Vec<String>, OpFailure> {
+    let no_partial =
+        |result: Result<Vec<String>, FsError>| result.map_err(|error| OpFailure { error, created: Vec::new() });
     match request {
         OpRequest::Copy {
             sources,
@@ -418,8 +451,8 @@ pub fn execute(request: OpRequest, ctx: &OpCtx) -> Result<Vec<String>, FsError> 
             dest_dir,
             policy,
         } => transfer(sources, dest_dir, policy, ctx, true),
-        OpRequest::Rename { path, new_name } => rename(&path, &new_name),
-        OpRequest::Mkdir { dir, name } => mkdir(&dir, &name),
+        OpRequest::Rename { path, new_name } => no_partial(rename(&path, &new_name)),
+        OpRequest::Mkdir { dir, name } => no_partial(mkdir(&dir, &name)),
         OpRequest::Trash { paths } => trash(&paths, ctx),
     }
 }
@@ -427,6 +460,15 @@ pub fn execute(request: OpRequest, ctx: &OpCtx) -> Result<Vec<String>, FsError> 
 /// 同一条目：NFC + 大小写折叠之后路径相等。
 fn same_path(a: &Path, b: &Path) -> bool {
     crate::core::pathutil::path_eq(&a.to_string_lossy(), &b.to_string_lossy())
+}
+
+/// 同一个文件：大小写不敏感卷上 `a.txt` 与 `A.txt` 指向同一 inode。
+fn same_file(a: &Path, b: &Path) -> bool {
+    use std::os::unix::fs::MetadataExt;
+    match (fs::symlink_metadata(a), fs::symlink_metadata(b)) {
+        (Ok(ma), Ok(mb)) => ma.dev() == mb.dev() && ma.ino() == mb.ino(),
+        _ => false,
+    }
 }
 
 fn validate_sources(sources: &[String], dest_dir: &str) -> Result<(), FsError> {
@@ -464,11 +506,12 @@ fn transfer(
     policy: ConflictPolicy,
     ctx: &OpCtx,
     moving: bool,
-) -> Result<Vec<String>, FsError> {
-    validate_sources(&sources, &dest_dir)?;
+) -> Result<Vec<String>, OpFailure> {
+    let fail = |error: FsError, created: Vec<String>| OpFailure { error, created };
+    validate_sources(&sources, &dest_dir).map_err(|error| fail(error, Vec::new()))?;
     let mut runner = Runner::new(ctx, policy);
     for src in &sources {
-        runner.scan(Path::new(src))?;
+        runner.scan(Path::new(src)).map_err(|error| fail(error, Vec::new()))?;
     }
     runner.progress(ProgressPhase::Scan);
 
@@ -477,10 +520,16 @@ fn transfer(
         let src_path = Path::new(src);
         let Some(name) = src_path.file_name() else { continue };
         let dst = dest_root.join(name);
-        if moving {
-            runner.move_tree(src_path, &dst)?;
+        let step = if moving {
+            runner.move_tree(src_path, &dst)
         } else {
-            runner.copy_tree(src_path, &dst)?;
+            runner.copy_tree(src_path, &dst)
+        };
+        if let Err(error) = step {
+            return Err(OpFailure {
+                error,
+                created: runner.created,
+            });
         }
     }
     runner.progress(ProgressPhase::Run);
@@ -502,6 +551,14 @@ fn rename(path: &str, new_name: &str) -> Result<Vec<String>, FsError> {
     let case_only = crate::core::pathutil::cmp_key(old_name) == crate::core::pathutil::cmp_key(new_name);
 
     if case_only {
+        // 大小写不敏感卷上，目标名指向的就是它自己；大小写敏感卷上可能是另一个文件，别覆盖它。
+        if fs::symlink_metadata(&target).is_ok() && !same_file(src, &target) {
+            return Err(FsError::new(
+                ErrorCode::Busy,
+                format!("「{new_name}」已存在"),
+                target.to_str(),
+            ));
+        }
         // 大小写不敏感卷：先挪到临时名再改回目标名。
         let tmp = parent.join(format!(".bay-rename-{}", std::process::id()));
         fs::rename(src, &tmp).map_err(|e| FsError::from_io(&e, Some(path)))?;
@@ -536,7 +593,7 @@ fn mkdir(dir: &str, name: &str) -> Result<Vec<String>, FsError> {
     Ok(vec![target.to_string_lossy().to_string()])
 }
 
-fn trash(paths: &[String], ctx: &OpCtx) -> Result<Vec<String>, FsError> {
+fn trash(paths: &[String], ctx: &OpCtx) -> Result<Vec<String>, OpFailure> {
     let total = paths.len() as u64;
     let mut runner = Runner::new(ctx, ConflictPolicy::Ask);
     runner.total = total;
@@ -544,8 +601,13 @@ fn trash(paths: &[String], ctx: &OpCtx) -> Result<Vec<String>, FsError> {
     // created 按入参顺序给出「废纸篓里的路径」，撤销删除要靠它搬回原目录。
     let mut created = Vec::with_capacity(paths.len());
     for path in paths {
-        runner.check_cancel()?;
-        created.push(crate::platform::trash::trash_one(path)?);
+        if let Err(error) = runner.check_cancel() {
+            return Err(OpFailure { error, created });
+        }
+        match crate::platform::trash::trash_one(path) {
+            Ok(location) => created.push(location),
+            Err(error) => return Err(OpFailure { error, created }),
+        }
         runner.done += 1;
         runner.progress(ProgressPhase::Run);
     }
@@ -565,13 +627,21 @@ fn copy_chunked(
     src: &Path,
     dst: &Path,
     meta: &fs::Metadata,
+    cancel: &AtomicBool,
     on_bytes: &mut dyn FnMut(u64),
 ) -> Result<(), FsError> {
     use std::io::{Read, Write};
     let mut reader = fs::File::open(src).map_err(|e| FsError::from_io(&e, src.to_str()))?;
+    if cancel.load(Ordering::Acquire) {
+        return Err(FsError::cancelled());
+    }
     let mut writer = fs::File::create(dst).map_err(|e| FsError::from_io(&e, dst.to_str()))?;
     let mut buf = vec![0u8; 1024 * 1024];
     loop {
+        // 几十 GB 的文件不能等整份写完才响应取消：每块之前看一次。
+        if cancel.load(Ordering::Acquire) {
+            return Err(FsError::cancelled());
+        }
         let read = reader.read(&mut buf).map_err(|e| FsError::from_io(&e, src.to_str()))?;
         if read == 0 {
             break;
@@ -681,7 +751,14 @@ mod tests {
             }
         }
         fn run(&self, req: OpRequest) -> Result<Vec<String>, FsError> {
-            execute(req, &self.ctx)
+            execute(req, &self.ctx).map_err(|failure| failure.error)
+        }
+        /// 要看「已经落盘的部分」时用这个：成功的操作直接 panic，测试只关心失败路径。
+        fn run_failure(&self, req: OpRequest) -> OpFailure {
+            match execute(req, &self.ctx) {
+                Ok(created) => panic!("期望这次操作失败，却成功了：{created:?}"),
+                Err(failure) => failure,
+            }
         }
     }
 
@@ -918,5 +995,133 @@ mod tests {
             })
             .unwrap_err();
         assert_eq!(err.code, ErrorCode::Cancelled);
+    }
+
+    #[test]
+    fn move_merges_into_existing_directory() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("report");
+        let dst = tmp.path().join("dest");
+        fs::create_dir(&src).unwrap();
+        fs::create_dir_all(dst.join("report")).unwrap();
+        write_file(&src.join("new.txt"), b"new");
+        write_file(&dst.join("report/kept.txt"), b"kept");
+
+        let h = Harness::new();
+        let created = h
+            .run(OpRequest::Move {
+                sources: vec![src.to_string_lossy().to_string()],
+                dest_dir: dst.to_string_lossy().to_string(),
+                policy: ConflictPolicy::Replace,
+            })
+            .unwrap();
+
+        // 合并（Finder 语义）：目标里原有的文件必须还在，源目录要消失。
+        assert!(!src.exists(), "合并后源目录应被移走");
+        assert_eq!(fs::read_to_string(dst.join("report/kept.txt")).unwrap(), "kept");
+        assert_eq!(fs::read_to_string(dst.join("report/new.txt")).unwrap(), "new");
+        // created 只报新建的那一条：目标目录本来就在，撤销时不能把它算成新建。
+        assert_eq!(created.len(), 1);
+        assert!(created[0].ends_with("new.txt"));
+    }
+
+    #[test]
+    fn move_merge_keeps_skipped_items_in_the_source() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("report");
+        let dst = tmp.path().join("dest");
+        fs::create_dir(&src).unwrap();
+        fs::create_dir_all(dst.join("report")).unwrap();
+        write_file(&src.join("a.txt"), b"src");
+        write_file(&dst.join("report/a.txt"), b"dst");
+
+        let h = Harness::new();
+        h.run(OpRequest::Move {
+            sources: vec![src.to_string_lossy().to_string()],
+            dest_dir: dst.to_string_lossy().to_string(),
+            policy: ConflictPolicy::Skip,
+        })
+        .unwrap();
+
+        assert_eq!(fs::read_to_string(dst.join("report/a.txt")).unwrap(), "dst");
+        // 被跳过的那条留在源里，源目录因此删不掉——保持原样，不报错。
+        assert_eq!(fs::read_to_string(src.join("a.txt")).unwrap(), "src");
+    }
+
+    #[test]
+    fn chunked_copy_stops_before_writing_when_already_cancelled() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("big.bin");
+        let dst = tmp.path().join("out.bin");
+        write_file(&src, &vec![b'x'; 2 * 1024 * 1024]);
+        let meta = fs::metadata(&src).unwrap();
+
+        let cancel = AtomicBool::new(true);
+        let err = copy_chunked(&src, &dst, &meta, &cancel, &mut |_| {}).unwrap_err();
+        assert_eq!(err.code, ErrorCode::Cancelled);
+        assert!(!dst.exists(), "已经在取消时就不该建目标文件");
+    }
+
+    #[test]
+    fn chunked_copy_stops_between_chunks() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("big.bin");
+        let dst = tmp.path().join("out.bin");
+        write_file(&src, &vec![b'x'; 2 * 1024 * 1024]);
+        let meta = fs::metadata(&src).unwrap();
+
+        // 第一块写完就取消：下一块不该再读，已经写出去的那块保留（取消不回滚）。
+        let cancel = AtomicBool::new(false);
+        let err = copy_chunked(&src, &dst, &meta, &cancel, &mut |_| {
+            cancel.store(true, Ordering::Release);
+        })
+        .unwrap_err();
+        assert_eq!(err.code, ErrorCode::Cancelled);
+        assert_eq!(fs::metadata(&dst).unwrap().len(), 1024 * 1024);
+    }
+
+    #[test]
+    fn failed_copy_reports_what_it_already_wrote() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("src");
+        let dst = tmp.path().join("dst");
+        fs::create_dir(&src).unwrap();
+        fs::create_dir(&dst).unwrap();
+        write_file(&src.join("good.txt"), b"good");
+        write_file(&src.join("locked.bin"), b"locked");
+        // 第二个源读不了：预扫描只看元数据，所以能过；复制到它时失败，第一条已经落盘。
+        fs::set_permissions(src.join("locked.bin"), fs::Permissions::from_mode(0o000)).unwrap();
+
+        let h = Harness::new();
+        let failure = h.run_failure(OpRequest::Copy {
+            sources: vec![
+                src.join("good.txt").to_string_lossy().to_string(),
+                src.join("locked.bin").to_string_lossy().to_string(),
+            ],
+            dest_dir: dst.to_string_lossy().to_string(),
+            policy: ConflictPolicy::Ask,
+        });
+
+        assert_eq!(failure.error.code, ErrorCode::PermissionDenied);
+        assert_eq!(failure.created.len(), 1, "已经复制成功的那条要报出来");
+        assert!(failure.created[0].ends_with("good.txt"));
+        assert!(dst.join("good.txt").exists());
+    }
+
+    #[test]
+    fn same_file_tells_hardlinks_apart() {
+        let tmp = tempfile::tempdir().unwrap();
+        let a = tmp.path().join("a.txt");
+        let link = tmp.path().join("b.txt");
+        let other = tmp.path().join("c.txt");
+        write_file(&a, b"x");
+        write_file(&other, b"y");
+        fs::hard_link(&a, &link).unwrap();
+
+        assert!(same_file(&a, &link));
+        assert!(!same_file(&a, &other));
+        assert!(!same_file(&a, &tmp.path().join("missing.txt")));
     }
 }

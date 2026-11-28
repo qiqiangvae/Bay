@@ -277,12 +277,13 @@ pub fn fs_op(
                 created,
                 error: None,
             },
-            Err(err) => OpDone {
+            Err(failure) => OpDone {
                 op_id: task_id.clone(),
                 ok: false,
-                cancelled: err.code == ErrorCode::Cancelled,
-                created: Vec::new(),
-                error: Some(err),
+                cancelled: failure.error.code == ErrorCode::Cancelled,
+                // 半途失败或取消时已经落盘的条目也要带出去：前端靠它刷新目录。
+                created: failure.created,
+                error: Some(failure.error),
             },
         };
         let _ = app.emit("op:done", done);
