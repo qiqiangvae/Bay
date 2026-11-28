@@ -1,7 +1,8 @@
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema::{
     CancelNotification, ContentBlock, InitializeRequest, NewSessionRequest, PromptRequest,
-    SessionId, SessionNotification, SessionUpdate, StopReason, TextContent,
+    SessionConfigKind, SessionConfigOption, SessionConfigOptionCategory, SessionId,
+    SessionNotification, SessionUpdate, SetSessionConfigOptionRequest, StopReason, TextContent,
 };
 use agent_client_protocol::v1::ConnectionTo;
 use agent_client_protocol::{
@@ -36,6 +37,28 @@ struct StatusPayload {
     connected: bool,
     name: String,
     message: String,
+}
+
+/// 会话配置项里的一个可选值。分组只用来把菜单分节，不给前端另立结构。
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConfigValue {
+    value: String,
+    name: String,
+    group: String,
+}
+
+/// 会话配置项：模型、推理强度这些都走它。`kind` 只有 select / boolean 两种。
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConfigOption {
+    id: String,
+    name: String,
+    /// 语义分类：model / thought_level / mode / 其他。前端据此决定摆哪个位置。
+    category: String,
+    kind: &'static str,
+    current: String,
+    options: Vec<ConfigValue>,
 }
 
 #[derive(Clone, Serialize)]
@@ -74,6 +97,8 @@ struct Inner {
     task: Option<JoinHandle<()>>,
     /// 从用户 shell 里探测到的 PATH；只探一次，换命令也复用。
     path: Option<String>,
+    /// agent 在 session/new 里报上来的配置项（模型 / 推理强度…）；换 agent 就清空。
+    config: Vec<ConfigOption>,
 }
 
 #[tauri::command]
@@ -169,15 +194,24 @@ pub async fn agent_start(
                         return Err(err);
                     }
                 };
+                // 有 title 就用 title：那是人读的名字（Codex / Claude Agent），name 是包名。
                 let name = initialized
                     .agent_info
-                    .map(|info| info.name)
+                    .map(|info| info.title.unwrap_or(info.name))
                     .unwrap_or_default();
                 if !publish_connected(&connect_app, generation, &name, &cx) {
                     return Ok(());
                 }
                 connect_announced.store(true, Ordering::Release);
                 let _ = connect_tx.send(Ok(()));
+                // 顺手把会话建起来：模型 / 推理强度这些配置项是 session/new 带回来的，
+                // 不建会话的话用户得先发一条消息才看得见它们。
+                // 建不起来（例如还要登录）不算连接失败——第一条 prompt 会照常把错误报出来。
+                if let Ok((session, config)) = create_session(&cx).await {
+                    if begin_idle_session(&connect_app, generation, &session) {
+                        emit_config(&connect_app, generation, &config);
+                    }
+                }
                 cx.incoming_closed().await;
                 Ok(())
             })
@@ -244,10 +278,11 @@ pub fn agent_prompt(
         let session = match session {
             Some(session) => session,
             None => match create_session(&connection).await {
-                Ok(session) => {
+                Ok((session, config)) => {
                     if !begin_session(&app, generation, &request_id, &session) {
                         return;
                     }
+                    emit_config(&app, generation, &config);
                     session
                 }
                 Err(message) => {
@@ -283,6 +318,50 @@ pub fn agent_cancel(state: State<'_, AgentState>, request_id: String) -> Result<
         .map_err(|err| err.to_string())
 }
 
+#[tauri::command]
+pub fn agent_config(state: State<'_, AgentState>) -> Vec<ConfigOption> {
+    state.inner.lock().unwrap().config.clone()
+}
+
+/// 改一项会话配置（模型 / 推理强度）。值按项的类型转：boolean 项收 "true" / "false"。
+#[tauri::command]
+pub async fn agent_config_set(
+    app: AppHandle,
+    state: State<'_, AgentState>,
+    config_id: String,
+    value: String,
+) -> Result<(), String> {
+    let (connection, session, generation, boolean) = {
+        let inner = state.inner.lock().unwrap();
+        if !inner.connected {
+            return Err("agent 未启动".to_string());
+        }
+        let Some(connection) = inner.connection.clone() else {
+            return Err("agent 未启动".to_string());
+        };
+        let Some(session) = inner.session.clone() else {
+            return Err("会话还没建立：先发一条消息".to_string());
+        };
+        let boolean = inner
+            .config
+            .iter()
+            .any(|option| option.id == config_id && option.kind == "boolean");
+        (connection, session, inner.generation, boolean)
+    };
+    let request = if boolean {
+        SetSessionConfigOptionRequest::new(session, config_id, value == "true")
+    } else {
+        SetSessionConfigOptionRequest::new(session, config_id, value.as_str())
+    };
+    let response = connection
+        .send_request(request)
+        .block_task()
+        .await
+        .map_err(|err| err.to_string())?;
+    emit_config(&app, generation, &config_wire(&response.config_options));
+    Ok(())
+}
+
 /// 关窗 / 退出时同步收尸：只 abort 的话，任务来不及被丢弃，Drop 里的进程组 SIGKILL 就不会执行。
 pub fn shutdown(app: &AppHandle) {
     let handle = {
@@ -293,6 +372,7 @@ pub fn shutdown(app: &AppHandle) {
         inner.session = None;
         inner.connection = None;
         inner.turn = None;
+        inner.config.clear();
         inner.task.take()
     };
     if let Some(handle) = handle {
@@ -309,6 +389,7 @@ async fn kill(state: &AgentState) {
         inner.session = None;
         inner.connection = None;
         inner.turn = None;
+        inner.config.clear();
         inner.task.take()
     };
     if let Some(handle) = handle {
@@ -386,6 +467,17 @@ fn publish_connected(
     true
 }
 
+/** 连接后顺手建的会话：不动正在跑的那一轮，也不覆盖已有的会话。 */
+fn begin_idle_session(app: &AppHandle, generation: u64, session: &SessionId) -> bool {
+    let state = app.state::<AgentState>();
+    let mut inner = state.inner.lock().unwrap();
+    if inner.generation != generation || inner.session.is_some() {
+        return false;
+    }
+    inner.session = Some(session.clone());
+    true
+}
+
 fn begin_session(app: &AppHandle, generation: u64, request_id: &str, session: &SessionId) -> bool {
     let state = app.state::<AgentState>();
     let mut inner = state.inner.lock().unwrap();
@@ -396,7 +488,90 @@ fn begin_session(app: &AppHandle, generation: u64, request_id: &str, session: &S
     true
 }
 
-async fn create_session(connection: &ConnectionTo<Agent>) -> Result<SessionId, String> {
+/// 把 ACP 的配置项拍平成前端好用的结构：分组名带上，顺序保持 agent 给的顺序。
+fn config_wire(options: &[SessionConfigOption]) -> Vec<ConfigOption> {
+    options
+        .iter()
+        .map(|option| {
+            let category = match &option.category {
+                Some(SessionConfigOptionCategory::Model) => "model".to_string(),
+                Some(SessionConfigOptionCategory::ModelConfig) => "model_config".to_string(),
+                Some(SessionConfigOptionCategory::Mode) => "mode".to_string(),
+                Some(SessionConfigOptionCategory::ThoughtLevel) => "thought_level".to_string(),
+                Some(SessionConfigOptionCategory::Other(name)) => name.clone(),
+                // 新分类（非穷举枚举）：原样透传给前端，前端不认识的就不摆。
+                Some(other) => format!("{other:?}").to_lowercase(),
+                None => String::new(),
+            };
+            match &option.kind {
+                SessionConfigKind::Select(select) => {
+                    let mut values = Vec::new();
+                    match &select.options {
+                        agent_client_protocol::v1::schema::SessionConfigSelectOptions::Ungrouped(items) => {
+                            for item in items {
+                                values.push(ConfigValue {
+                                    value: item.value.to_string(),
+                                    name: item.name.clone(),
+                                    group: String::new(),
+                                });
+                            }
+                        }
+                        agent_client_protocol::v1::schema::SessionConfigSelectOptions::Grouped(groups) => {
+                            for group in groups {
+                                for item in &group.options {
+                                    values.push(ConfigValue {
+                                        value: item.value.to_string(),
+                                        name: item.name.clone(),
+                                        group: group.name.clone(),
+                                    });
+                                }
+                            }
+                        }
+                        // 非穷举枚举：认不出的形状当没有可选值，至少不 panic。
+                        _ => {}
+                    }
+                    ConfigOption {
+                        id: option.id.to_string(),
+                        name: option.name.clone(),
+                        category,
+                        kind: "select",
+                        current: select.current_value.to_string(),
+                        options: values,
+                    }
+                }
+                SessionConfigKind::Boolean(toggle) => ConfigOption {
+                    id: option.id.to_string(),
+                    name: option.name.clone(),
+                    category,
+                    kind: "boolean",
+                    current: toggle.current_value.to_string(),
+                    options: Vec::new(),
+                },
+                _ => ConfigOption {
+                    id: option.id.to_string(),
+                    name: option.name.clone(),
+                    category,
+                    kind: "select",
+                    current: String::new(),
+                    options: Vec::new(),
+                },
+            }
+        })
+        .collect()
+}
+
+fn emit_config(app: &AppHandle, generation: u64, config: &[ConfigOption]) {
+    let state = app.state::<AgentState>();
+    let mut inner = state.inner.lock().unwrap();
+    if inner.generation != generation {
+        return;
+    }
+    inner.config = config.to_vec();
+    drop(inner);
+    let _ = app.emit_to(WINDOW, "agent:config", config.to_vec());
+}
+
+async fn create_session(connection: &ConnectionTo<Agent>) -> Result<(SessionId, Vec<ConfigOption>), String> {
     let cwd = std::env::current_dir().unwrap_or_else(|_| {
         PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/".to_string()))
     });
@@ -404,7 +579,10 @@ async fn create_session(connection: &ConnectionTo<Agent>) -> Result<SessionId, S
         .send_request(NewSessionRequest::new(cwd))
         .block_task()
         .await
-        .map(|response| response.session_id)
+        .map(|response| {
+            let config = config_wire(response.config_options.as_deref().unwrap_or_default());
+            (response.session_id, config)
+        })
         .map_err(|err| err.to_string())
 }
 

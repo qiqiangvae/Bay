@@ -35,6 +35,17 @@ export type AgentStatus = { configured: boolean; connected: boolean; name: strin
 /** 一轮 prompt 的流式产出：kind 决定前端往卡片里放什么。 */
 export type AgentUpdate = { requestId: string; kind: string; text: string; stopReason: string };
 export type AgentStatusEvent = { connected: boolean; name: string; message: string };
+/** 会话配置项里的一个可选值；`group` 只用来把菜单分节。 */
+export type AgentConfigValue = { value: string; name: string; group: string };
+/** agent 在 session/new 里报上来的配置项：模型、推理强度这些都走它。 */
+export type AgentConfigOption = {
+  id: string;
+  name: string;
+  category: string;
+  kind: 'select' | 'boolean';
+  current: string;
+  options: AgentConfigValue[];
+};
 
 /** 简介抽屉的目录大小：边算边报，取消时也把已算到的部分发出来。 */
 export type MeasureProgress = { requestId: string; bytes: number; files: number; dirs: number };
@@ -101,6 +112,8 @@ export const ipc = {
   agentStop: () => invoke<void>('agent_stop'),
   agentPrompt: (requestId: string, text: string) => invoke<void>('agent_prompt', { requestId, text }),
   agentCancel: (requestId: string) => invoke<void>('agent_cancel', { requestId }),
+  agentConfig: () => invoke<AgentConfigOption[]>('agent_config'),
+  agentConfigSet: (configId: string, value: string) => invoke<void>('agent_config_set', { configId, value }),
 };
 
 /** 从 Finder 拖进来的原生事件：坐标已换成 CSS px（原点在 webview 左上角）。 */
@@ -152,6 +165,8 @@ export const events = {
     listen<AgentStatusEvent>('agent:status', (e) => cb(e.payload)),
   agentUpdate: (cb: (payload: AgentUpdate) => void): Promise<UnlistenFn> =>
     listen<AgentUpdate>('agent:update', (e) => cb(e.payload)),
+  agentConfig: (cb: (payload: AgentConfigOption[]) => void): Promise<UnlistenFn> =>
+    listen<AgentConfigOption[]>('agent:config', (e) => cb(e.payload)),
   /** 关窗 / ⌘Q 被进行中的文件操作拦下：只用来提示，不携带数据。 */
   closeBlocked: (cb: () => void): Promise<UnlistenFn> => listen('app:close-blocked', () => cb()),
   /** 编辑菜单的加速键落在文件侧：edit:copy / edit:cut / edit:paste / edit:undo。 */

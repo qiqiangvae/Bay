@@ -4,7 +4,10 @@ mod app;
 mod core;
 mod platform;
 
-use app::agent::{agent_cancel, agent_prompt, agent_start, agent_status, agent_stop, AgentState};
+use app::agent::{
+    agent_cancel, agent_config, agent_config_set, agent_prompt, agent_start, agent_status,
+    agent_stop, AgentState,
+};
 use app::commands::{
     app_info, cancel, choose_app, drag_out, external_apps, font_families, fs_op, home_dir, is_dir,
     list_dir, load_state, measure_sizes, op_cancel, op_resolve, open_apps, open_path,
@@ -156,7 +159,9 @@ fn main() {
             agent_start,
             agent_stop,
             agent_prompt,
-            agent_cancel
+            agent_cancel,
+            agent_config,
+            agent_config_set
         ])
         .on_window_event(|window, event| match event {
             WindowEvent::CloseRequested { api, .. } => {
