@@ -112,7 +112,9 @@ html[data-theme=dark]{
 
 /* ========== 主区域 ========== */
 .main{flex:1;min-width:0;display:flex;flex-direction:column}
-.panes{flex:1;min-height:0;display:flex;background:var(--list)}
+/* 面板区 = 一排等宽的容器；容器之间用 6px 底色间隙 + 一根发丝线分开 */
+.panes{flex:1;min-height:0;display:flex;gap:6px;background:var(--bg)}
+.cont{flex:1;min-width:0;min-height:0;display:flex;overflow:hidden;background:var(--list);box-shadow:inset 0 0 0 .5px var(--line)}
 .pane{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;position:relative;container-type:inline-size}
 @container (max-width:360px){ .pane .searchbox{display:none} }
 .split{display:flex;flex:1;min-width:0;min-height:0}
@@ -269,7 +271,7 @@ kbd{min-width:34px;padding:1px 6px;border-radius:4px;background:var(--chip);bord
       <div><kbd>⌘⇧.</kbd><span>显示隐藏文件</span></div>
       <div><kbd>Esc</kbd><span>取消选择 / 关闭浮层</span></div>
     </div>
-    <p class="fine">区域：左侧栏自上而下是导航区（应用名、工作区、搜索）、固定区、临时区；右侧容器里装着全部面板，每个面板有自己的工具区，窗口底部是状态区。一块面板只装一个标签，侧栏列出所有标签：正在面板里的用着重色标出，已关闭的固定标签变暗留在固定区，点一下就重新打开一块面板接在焦点面板右侧。分栏像终端：⌘D 在右侧切一刀、⌘⇧D 在下方切一刀，都复制当前目录；面板数量不设上限，多块面板按数量均分宽度。⌘W 关闭当前标签：它那块面板一起收掉，临时标签连数据一起删掉，固定标签退回固定区变暗；容器里没有面板了才顺势打开下一个还没显示的固定标签，一个都不剩就开一个 home。固定标签只能通过右键「取消固定」离开固定区（已关闭的会直接移除）。临时区头部的「+」= 新开一个标签，它独占一块面板接过焦点（复制当前目录，和 ⌘D 等价）。原型里的内容全部是内存里的虚构数据。</p>
+    <p class="fine">区域：左侧栏自上而下是导航区（应用名、工作区、搜索）、固定区、临时区；右侧面板区里是一组容器，每个面板有自己的工具区，窗口底部是状态区。层级是容器 ⊃ 面板 ⊃ 标签：面板和标签一一对应，一块面板只装一个标签、没有标签条；容器 = 一组同屏面板，一个窗口里可以有多个容器，容器之间等宽并排、互不影响。侧栏列出所有标签：正在面板里的用着重色标出，已关闭的固定标签变暗留在固定区，点一下就重新打开它，并独占一个新容器（接在焦点容器后面）。临时区头部的「+」= 新开一个标签，同样独占一个容器（复制当前目录，临时标签）。分栏像终端，但只作用于焦点容器内部：⌘D 在右侧切一刀、⌘⇧D 在下方切一刀，都复制当前目录，其它容器的宽度不变；容器内的面板数量不设上限，按数量均分宽度。⌘W 关闭当前标签：它那块面板从所属容器里摘掉，临时标签连数据一起删掉，固定标签退回固定区变暗；焦点先落在同容器相邻的面板（先右/下，再左/上），容器里的面板全关掉容器才消失、焦点顺延到下一个容器的第一块面板；一个容器都不剩才顺势打开侧栏里下一个还没显示的固定标签（给它新开一个容器），一个标签都不剩就开一个 home。状态栏在多于一个容器时显示「N 容器 · M 面板」。固定标签只能通过右键「取消固定」离开固定区（已关闭的会直接移除）。「单栏」只保留焦点容器（它内部的面板全留），其它容器的临时标签删掉、固定标签退回固定区。原型里的内容全部是内存里的虚构数据。</p>
     <button class="pbtn" data-close>关闭</button>
   </div>
 </div>
@@ -486,7 +488,7 @@ function mkWorkspace(name, color, pinnedPaths) {
     id: 'ws' + Math.random().toString(36).slice(2, 8),
     name, color,
     pages,
-    layout: { type: 'pane', page: pages[0].id },
+    layout: { type: 'containers', items: [{ type: 'pane', page: pages[0].id }] },
     focused: pages[0].id,
     prevFocus: pages[0].id,
   };
@@ -508,10 +510,14 @@ function paneIds(node, out = []) {
   paneIds(node.b, out);
   return out;
 }
-const displayedIds = () => paneIds(ws().layout);
+/* layout 是容器列表；每个容器自己是一棵面板树，容器之间等宽，只有容器内部才按面板切 */
+const containers = () => ws().layout.items;
+const displayedIds = () => containers().flatMap(n => paneIds(n));
 const isDisplayed = (id) => displayedIds().includes(id);
 const countPanes = () => displayedIds().length;
+const countContainers = () => containers().length;
 const isSplit = () => countPanes() > 1;
+const containerIndexOf = (id) => containers().findIndex(n => paneIds(n).includes(id));
 
 function splitNode(node, target, dir, newId) {
   if (!node) return { type: 'pane', page: newId };
@@ -530,6 +536,12 @@ function removeNode(node, target) {
   if (!a) return b;
   if (!b) return a;
   return { ...node, a, b };
+}
+/* 新标签独占一个容器：插在焦点容器后面 */
+function addContainer(page) {
+  ws().layout.items.splice(containerIndexOf(ws().focused) + 1, 0, { type: 'pane', page: page.id });
+  setFocus(page.id);
+  render();
 }
 function setFocus(id) {
   if (!id || id === ws().focused) return;
@@ -585,7 +597,7 @@ function fmtDate(ms) {
 function tagDot(e) { return e.tag ? `<span class="dot" style="background:${TAGCOLOR[e.tag]}"></span>` : ''; }
 
 /* ===================== 渲染 ===================== */
-/* 面板数量不设上限，所以按叶子数均分：每块面板拿到的宽度始终一样，不会越切越窄 */
+/* 容器内部的面板数量不设上限，所以按叶子数均分：容器里每块面板宽度始终一样，不会越切越窄 */
 function leafCount(node) {
   if (!node) return 0;
   if (node.type === 'pane') return 1;
@@ -597,11 +609,14 @@ function balance(node) {
   return { ...node, ratio: leafCount(a) / (leafCount(a) + leafCount(b)), a, b };
 }
 function ensureLayout() {
-  if (!countPanes()) reopenFirst();
-  ws().layout = balance(ws().layout);
+  const w = ws();
+  // 守卫：每个容器至少一块面板，容器列表至少一个容器
+  w.layout.items = w.layout.items.filter(n => n && leafCount(n) > 0);
+  if (!w.layout.items.length) reopenFirst();
+  w.layout.items = w.layout.items.map(balance);
   const ids = displayedIds();
-  if (!ids.includes(ws().focused)) ws().focused = ids[0];
-  if (!ids.includes(ws().prevFocus)) ws().prevFocus = ws().focused;
+  if (!ids.includes(w.focused)) w.focused = ids[0];
+  if (!ids.includes(w.prevFocus)) w.prevFocus = w.focused;
 }
 function render() {
   ensureLayout();
@@ -659,8 +674,8 @@ function renderNav() {
       <span class="g">${I.disk}</span><span class="nm">${esc(v.name)}</span></div>`).join('');
   html += `<div class="sec" data-region="临时区"><span>临时</span><span class="count">${temp.length}</span>
       ${isSplit() ? `<span class="chip">${countPanes()} 面板</span>` : ''}
-      <button class="sec-add" data-newpane="1" title="新开一个标签：独占一块面板，复制当前目录（同 ⌘D）">+</button></div>`;
-  html += temp.length ? pageItemsHTML(temp) : `<div class="hint">新开的面板会作为临时标签落在这里</div>`;
+      <button class="sec-add" data-newpane="1" title="新开一个标签：独占一个新容器，复制当前目录">+</button></div>`;
+  html += temp.length ? pageItemsHTML(temp) : `<div class="hint">新开的标签会独占一个容器，作为临时标签落在这里</div>`;
   $('#sbnav').innerHTML = html;
 }
 function renderWsSwitch() {
@@ -740,7 +755,7 @@ function layoutHTML(node) {
   </div>`;
 }
 function renderPanes() {
-  $('#panes').innerHTML = layoutHTML(ws().layout);
+  $('#panes').innerHTML = ws().layout.items.map(node => `<div class="cont">${layoutHTML(node)}</div>`).join('');
   displayedIds().forEach(id => {
     const el = paneEl(id), page = pageById(id);
     if (el && page) el.querySelector('.list').scrollTop = page.scroll || 0;
@@ -760,10 +775,13 @@ function paintSel(id) {
 function renderStatus() {
   const page = focusedPage();
   const n = sorted(page).length, sel = page.sel.size;
+  const label = countContainers() > 1
+    ? countContainers() + ' 容器 · ' + countPanes() + ' 面板'
+    : isSplit() ? countPanes() + ' 面板' : '单栏';
   $('#status').innerHTML = `
     <span class="path">${esc(pretty(page.path))}</span>
     <span>${n} 项${sel ? ' · 已选 ' + sel + ' 项' : ''}</span>
-    <span class="right">${esc(ws().name)} · ${isSplit() ? countPanes() + ' 面板' : '单栏'} · 可用 412.6 GB</span>`;
+    <span class="right">${esc(ws().name)} · ${label} · 可用 412.6 GB</span>`;
 }
 function renderProto() {
   const icons = focusedPage().mode === 'icons';
@@ -777,11 +795,14 @@ function renderState() {
   const el = $('#state');
   el.textContent = JSON.stringify({
     wsIndex: state.wsIndex, rail: state.rail, showHidden: state.showHidden,
-    workspaces: state.workspaces.map((w, i) => ({
-      i, name: w.name, color: w.color, focused: pretty((w.pages.find(p => p.id === w.focused) || {}).path || ''),
-      layout: w.layout,
-      pages: w.pages.map(p => ({ id: p.id, path: pretty(p.path), pinned: p.pinned, shown: paneIds(w.layout).includes(p.id), mode: p.mode, sort: p.sort, sel: [...p.sel], query: p.query })),
-    })),
+    workspaces: state.workspaces.map((w, i) => {
+      const shown = w.layout.items.flatMap(n => paneIds(n));
+      return {
+        i, name: w.name, color: w.color, focused: pretty((w.pages.find(p => p.id === w.focused) || {}).path || ''),
+        layout: w.layout,
+        pages: w.pages.map(p => ({ id: p.id, path: pretty(p.path), pinned: p.pinned, shown: shown.includes(p.id), mode: p.mode, sort: p.sort, sel: [...p.sel], query: p.query })),
+      };
+    }),
   }, null, 2);
   el.classList.toggle('on', state.debug);
 }
@@ -821,11 +842,9 @@ function focusPage(id) {
 function openTab(id) {
   if (!pageById(id)) return;
   if (isDisplayed(id)) return focusPage(id);
-  ws().layout = splitNode(ws().layout, ws().focused, 'row', id);
-  setFocus(id);
-  render();
+  addContainer(pageById(id));
 }
-/* 容器里一块面板都不剩时的顺延：从刚关掉的那个标签之后，按侧栏顺序开第一个还没显示的固定标签；
+/* 容器里一块面板都不剩时的顺延：从刚关掉的那个标签之后，按侧栏顺序开第一个还没显示的固定标签（独占一个新容器）；
    后面没有了（关掉的是临时标签时从固定区头部数）就开一个 home，已经打开过 HOME 就复用那一页 */
 function reopenFirst(afterId) {
   const w = ws();
@@ -834,11 +853,12 @@ function reopenFirst(afterId) {
   let page = pins.slice(from + 1).find(p => !isDisplayed(p.id));
   if (!page) page = w.pages.find(p => p.path === HOME && !isDisplayed(p.id));
   if (!page) { page = mkPage(HOME); w.pages.push(page); }
-  w.layout = { type: 'pane', page: page.id };
+  w.layout = { type: 'containers', items: [{ type: 'pane', page: page.id }] };
   w.focused = page.id;
   w.prevFocus = page.id;
 }
-function splitFocused(dir) {
+/* 复制焦点标签成一个紧跟其后的临时标签 */
+function copyFocused() {
   const cur = focusedPage();
   const copy = mkPage(cur.path);
   copy.mode = cur.mode;
@@ -846,44 +866,71 @@ function splitFocused(dir) {
   copy.hist = [...cur.hist];
   copy.idx = cur.idx;
   ws().pages.splice(ws().pages.indexOf(cur) + 1, 0, copy);
-  ws().layout = splitNode(ws().layout, cur.id, dir, copy.id);
+  return { cur, copy };
+}
+/* ⌘D / ⌘⇧D：只在焦点容器内部切一块面板，其它容器宽度不变 */
+function splitFocused(dir) {
+  const { cur, copy } = copyFocused();
+  const i = containerIndexOf(cur.id);
+  ws().layout.items[i] = splitNode(ws().layout.items[i], cur.id, dir, copy.id);
   setFocus(copy.id);
   render();
-  toast((dir === 'row' ? '右侧' : '下方') + '分栏：复制了当前目录，新面板可以自己继续导航');
+  toast((dir === 'row' ? '右侧' : '下方') + '分栏：在「' + baseName(cur.path) + '」这个容器里切了面板，新面板可以自己继续导航');
 }
 function splitToPath(path) {
   const cur = focusedPage();
   const np = mkPage(path);
   ws().pages.splice(ws().pages.indexOf(cur) + 1, 0, np);
-  ws().layout = splitNode(ws().layout, cur.id, 'row', np.id);
+  const i = containerIndexOf(cur.id);
+  ws().layout.items[i] = splitNode(ws().layout.items[i], cur.id, 'row', np.id);
   setFocus(np.id);
   render();
 }
-/* 关闭标签：面板一起收掉；临时标签连数据删掉，固定标签退回固定区变暗 */
+/* 侧栏「+」：新开一个标签，独占一个新容器（复制当前目录，临时标签） */
+function newTab() {
+  addContainer(copyFocused().copy);
+}
+/* 关闭标签：把它那块面板从所属容器里摘掉。焦点先落在同容器的相邻面板（先右/下再左/上），
+   容器里的面板全没了容器才消失、顺延到下一个容器（没有下一个就上一个）的第一块面板；
+   一个容器都不剩才去开下一个未显示的固定标签，最后由 home 兜底。 */
 function closeTab(id) {
   const page = pageById(id);
   if (!page || !isDisplayed(id)) return;
   const pinned = page.pinned;
-  const order = displayedIds();
-  const at = order.indexOf(id);
-  const neighbor = order[at + 1] || order[at - 1] || null;
-  ws().layout = removeNode(ws().layout, id);
+  const ci = containerIndexOf(id);
+  const inside = paneIds(ws().layout.items[ci]);
+  const at = inside.indexOf(id);
+  const neighbor = inside[at + 1] || inside[at - 1] || null;
+  const rest = removeNode(ws().layout.items[ci], id);
+  let fallback = null;
+  if (rest) {
+    ws().layout.items[ci] = rest;
+    fallback = neighbor;
+  } else {
+    ws().layout.items.splice(ci, 1);
+    const next = ws().layout.items[ci] || ws().layout.items[ci - 1] || null;
+    fallback = next ? paneIds(next)[0] : null;
+  }
   if (!pinned) ws().pages = ws().pages.filter(p => p.id !== id);
-  const rest = displayedIds();
-  if (!rest.length) reopenFirst(id);
-  else if (!rest.includes(ws().focused)) ws().focused = rest.includes(neighbor) ? neighbor : rest[0];
+  if (!countPanes()) reopenFirst(id);
+  else if (!isDisplayed(ws().focused)) ws().focused = fallback && isDisplayed(fallback) ? fallback : displayedIds()[0];
   ws().prevFocus = ws().focused;
   render();
   toast('已关闭「' + baseName(page.path) + '」' + (pinned ? '，固定标签退回固定区' : ''));
 }
+/* 单栏 = 只留下焦点容器（它内部的面板全留），其它容器的临时标签删掉、固定标签退回固定区 */
 function toSingle() {
-  if (!isSplit()) return;
+  if (countContainers() <= 1) return;
   const keep = ws().focused;
-  displayedIds().forEach(id => {
-    const p = pageById(id);
-    if (id !== keep && p && !p.pinned) ws().pages = ws().pages.filter(x => x.id !== id);
+  const ci = containerIndexOf(keep);
+  ws().layout.items.forEach((node, i) => {
+    if (i === ci) return;
+    paneIds(node).forEach(id => {
+      const p = pageById(id);
+      if (p && !p.pinned) ws().pages = ws().pages.filter(x => x.id !== id);
+    });
   });
-  ws().layout = { type: 'pane', page: keep };
+  ws().layout = { type: 'containers', items: [ws().layout.items[ci]] };
   ws().prevFocus = keep;
   render();
 }
@@ -973,7 +1020,7 @@ function duplicateWs() {
     name: cur.name + ' 副本',
     color: PALETTE[(PALETTE.indexOf(cur.color) + 1) % PALETTE.length],
     pages,
-    layout: remap(JSON.parse(JSON.stringify(cur.layout))),
+    layout: { type: 'containers', items: cur.layout.items.map(remap) },
     focused: map[cur.focused],
     prevFocus: map[cur.prevFocus],
   };
@@ -1350,7 +1397,7 @@ document.addEventListener('click', e => {
   const closeBtn = t.closest('[data-closetab]');
   if (closeBtn) { closeTab(closeBtn.dataset.closetab); return; }
   const newPane = t.closest('[data-newpane]');
-  if (newPane) { splitFocused('row'); return; }
+  if (newPane) { newTab(); return; }
   const pinAdd = t.closest('[data-pin-current]');
   if (pinAdd) { pinCurrent(); return; }
   const pageItem = t.closest('.page-item');
