@@ -152,6 +152,19 @@ export function settingsPaneHTML(pageId: string): string {
             row('固定标签的路径', '只影响固定标签的第二行（实际路径）。', seg('pinPathStyle', store.pinPathStyle, PIN_PATH_STYLES.map((style) => [style, PIN_PATH_LABEL[style]]))),
         )}
         ${group(
+          '搜索',
+          row(
+            '跳过依赖与构建目录',
+            '搜索时跳过 <code>node_modules</code>、<code>.git</code>、<code>target</code> 等；结果底部可以只看这一次。',
+            switchButton('skipSearchNoise', store.skipSearchNoise, '跳过依赖与构建目录'),
+          ) +
+            row(
+              '自定义忽略规则',
+              '在被搜索的目录里放一个 <code>.bayignore</code>，语法同 <code>.gitignore</code>，只对该目录及其子目录生效。',
+              '',
+            ),
+        )}
+        ${group(
           '文件操作',
           row('冲突处理', '复制或移动遇到同名文件时。', seg('conflict', store.conflict, CONFLICT_POLICIES.map((p) => [p, CONFLICT_LABEL[p]]))),
         )}
@@ -237,6 +250,8 @@ function settingValue(key: string): string | number | boolean {
       return store.catFlavor;
     case 'showHidden':
       return store.showHidden;
+    case 'skipSearchNoise':
+      return store.skipSearchNoise;
     case 'defaultMode':
       return store.defaultMode;
     case 'defaultSort':
@@ -311,6 +326,9 @@ export function toggleSetting(key: string): void {
     renderSidebar();
   } else if (key === 'railStart') {
     store.railStart = !store.railStart;
+    scheduleSave();
+  } else if (key === 'skipSearchNoise') {
+    store.skipSearchNoise = !store.skipSearchNoise;
     scheduleSave();
   }
   paintSettingsControls();

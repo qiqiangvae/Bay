@@ -19,6 +19,7 @@ objc2-foundation = { version = "0.3", features = ["NSFileManager", "NSURL", "NSS
 objc2-app-kit = { version = "0.3", features = ["NSWorkspace", "NSApplication", "NSImage"] }
 libc = "0.2"
 unicode-normalization = "0.1"
+ignore = "0.4"
 thiserror = "2"
 
 [dev-dependencies]

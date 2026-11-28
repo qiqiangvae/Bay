@@ -1,7 +1,7 @@
-import { baseName, esc } from './format';
+import { baseName, esc, pretty } from './format';
 import { I } from './icons';
 import { toolbarHTML } from './actions';
-import { HEAD_H, ROW_H, emptyHTML, headHTML, rowHTML, tileHTML, visibleEntries } from './list';
+import { HEAD_H, ROW_H, emptyHTML, headHTML, rowHTML, rowKey, searchEmptyHTML, searchHeadHTML, searchRowHTML, tileHTML, visibleEntries } from './list';
 import { settingsPaneHTML } from './settings';
 import { store, viewOf, ws } from './state';
 import type { Entry, LayoutNode, Page } from './types';
@@ -37,6 +37,22 @@ function crumbHTML(path: string): string {
 function paneHTML(page: Page): string {
   if (page.kind === 'settings') return settingsPaneHTML(page.id);
   const w = ws();
+  const search = viewOf(page.id).search;
+  if (search) {
+    return `<section class="pane searching${w.focused === page.id ? ' focused' : ''}" data-pane="${page.id}">
+      <div class="sbar">
+        ${I.search}
+        <span class="q">${esc(search.query)}</span>
+        <span class="scope">在 <span class="p">${esc(pretty(page.path, store.home))}</span> 下</span>
+        <button class="sclose" data-pact="search-close" title="退出搜索 Esc">×</button>
+      </div>
+      <div class="list" data-list="${page.id}">
+        <div class="head"></div>
+        <div class="rows"></div>
+      </div>
+      <div class="skiprow" data-skiprow hidden></div>
+    </section>`;
+  }
   return `<section class="pane${w.focused === page.id ? ' focused' : ''}" data-pane="${page.id}">
       <div class="pathbar">
         <button class="navbtn" data-pact="back" title="后退 ⌘[" ${page.idx === 0 ? 'disabled' : ''}>${I.chevL}</button>
@@ -104,6 +120,25 @@ export function paintRows(pageId: string): void {
   const items = visibleEntries(page, view);
   view.filtered = items;
 
+  if (view.search) {
+    rowsEl.className = 'rows';
+    rowsEl.style.height = `${items.length * ROW_H}px`;
+    if (!items.length) {
+      rowsEl.style.height = `calc(100% - ${HEAD_H}px)`;
+      rowsEl.innerHTML = searchEmptyHTML(view);
+      return;
+    }
+    const top = listEl.scrollTop;
+    const viewport = listEl.clientHeight || 600;
+    const start = Math.max(0, Math.floor(Math.max(0, top - HEAD_H) / ROW_H) - 4);
+    const end = Math.min(items.length, start + Math.ceil(viewport / ROW_H) + 8);
+    rowsEl.innerHTML = items
+      .slice(start, end)
+      .map((entry, i) => searchRowHTML(entry, start + i, view.sel.has(rowKey(view, entry)), view.search!.query, page.path))
+      .join('');
+    return;
+  }
+
   if (page.mode === 'icons') {
     rowsEl.className = 'rows tiles';
     rowsEl.style.height = '';
@@ -131,10 +166,38 @@ export function paintRows(pageId: string): void {
     .join('');
 }
 
+/** 搜索态底部那行：告诉用户哪些目录没搜，并给一次「这一次也不剪」的入口。 */
+function paintSkipRow(pageId: string): void {
+  const el = document.querySelector<HTMLElement>(`.pane[data-pane="${pageId}"] [data-skiprow]`);
+  const state = viewOf(pageId).search;
+  if (!el || !state) return;
+  if (!state.skippedCount && !state.expanded) {
+    el.hidden = true;
+    return;
+  }
+  el.hidden = false;
+  if (state.expanded) {
+    el.innerHTML = `<span>已包含 ${state.skippedCount} 个目录</span>
+      <span class="dim">${esc(state.skipped.join('、'))}</span>
+      <button class="link" data-search-reveal="1">收起</button>`;
+    return;
+  }
+  el.innerHTML = `<span>已跳过 <b>${state.skippedCount}</b> 个目录</span>
+    <span class="dim">${esc(state.skipped.join('、'))}</span>
+    <button class="link" data-search-reveal="1">显示这些目录</button>`;
+}
+
 /** 重画单个面板：表头 + 行。设置面板自带静态内容，不参与行重绘。 */
 export function paintPane(pageId: string): void {
   const page = pageById(ws(), pageId);
   if (!page || page.kind === 'settings') return;
+  if (viewOf(pageId).search) {
+    paintSkipRow(pageId);
+    const searchHead = document.querySelector<HTMLElement>(`.pane[data-pane="${pageId}"] .head`);
+    if (searchHead) searchHead.innerHTML = searchHeadHTML();
+    paintRows(pageId);
+    return;
+  }
   const head = document.querySelector<HTMLElement>(`.pane[data-pane="${pageId}"] .head`);
   if (head) {
     if (page.mode === 'icons') {
@@ -190,9 +253,11 @@ export function paintToolbar(
   const w = ws();
   const page = pageById(w, w.focused);
   if (!el || !page) return;
+  const view = viewOf(page.id);
   el.innerHTML = toolbarHTML({
     page,
-    sel: viewOf(page.id).sel.size,
+    // 搜索态的选中只是视觉：行身份是路径，文件动作会拼错对象，一律按未选中置灰。
+    sel: view.search ? 0 : view.sel.size,
     // 搬运可用性与菜单同源：只算当前面板区里的目录面板，设置页不算目标。
     hasTarget: targets.length > 0,
     showHidden: store.showHidden,

@@ -15,6 +15,14 @@ import type {
 
 export type DirChunk = { requestId: string; entries: Entry[] };
 export type DirEnd = { requestId: string; total: number; error?: FsError };
+export type SearchChunk = { requestId: string; entries: Entry[] };
+export type SearchEnd = {
+  requestId: string;
+  total: number;
+  skipped: string[];
+  skippedCount: number;
+  error?: FsError;
+};
 export type FsChanged = { dirs: string[] };
 
 export const ipc = {
@@ -25,6 +33,8 @@ export const ipc = {
   listDir: (path: string, showHidden: boolean, requestId: string) =>
     invoke<void>('list_dir', { path, showHidden, requestId }),
   cancelListing: (requestId: string) => invoke<void>('cancel', { requestId }),
+  search: (path: string, query: string, showHidden: boolean, skipNoise: boolean, requestId: string) =>
+    invoke<void>('search', { path, query, showHidden, skipNoise, requestId }),
   watch: (path: string) => invoke<void>('watch', { path }),
   unwatch: (path: string) => invoke<void>('unwatch', { path }),
   fsOp: (op: OpRequest) => invoke<{ opId: string }>('fs_op', { op }),
@@ -48,6 +58,10 @@ export const events = {
     listen<DirChunk>('dir:chunk', (e) => cb(e.payload)),
   dirEnd: (cb: (payload: DirEnd) => void): Promise<UnlistenFn> =>
     listen<DirEnd>('dir:end', (e) => cb(e.payload)),
+  searchChunk: (cb: (payload: SearchChunk) => void): Promise<UnlistenFn> =>
+    listen<SearchChunk>('search:chunk', (e) => cb(e.payload)),
+  searchEnd: (cb: (payload: SearchEnd) => void): Promise<UnlistenFn> =>
+    listen<SearchEnd>('search:end', (e) => cb(e.payload)),
   fsChanged: (cb: (payload: FsChanged) => void): Promise<UnlistenFn> =>
     listen<FsChanged>('fs:changed', (e) => cb(e.payload)),
   opProgress: (cb: (payload: OpProgress) => void): Promise<UnlistenFn> =>

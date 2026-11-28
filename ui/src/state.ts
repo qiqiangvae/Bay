@@ -51,6 +51,8 @@ export type Store = {
   workspaces: Workspace[];
   wsIndex: number;
   showHidden: boolean;
+  /** 搜索时是否跳过 node_modules 之类目录；结果底部的「显示这些目录」只管这一次。 */
+  skipSearchNoise: boolean;
   rail: boolean;
   theme: ThemeMode;
   /** 应用图标样式；只作用于运行中的 Dock 与关于页。 */
@@ -88,6 +90,7 @@ export const store: Store = {
   workspaces: [],
   wsIndex: 0,
   showHidden: false,
+  skipSearchNoise: true,
   rail: false,
   theme: 'system',
   icon: 'bay',
@@ -220,6 +223,7 @@ export function serializeState() {
     version: 1,
     activeWorkspaceId: ws()?.id ?? null,
     showHidden: store.showHidden,
+    skipSearchNoise: store.skipSearchNoise,
     theme: store.theme,
     icon: store.icon,
     fileIcons: store.fileIcons,
@@ -378,6 +382,8 @@ export function restoreState(raw: unknown): boolean {
 
   store.workspaces = workspaces;
   store.showHidden = data.showHidden === true;
+  // 默认开：字段缺失按开处理。
+  store.skipSearchNoise = data.skipSearchNoise !== false;
   store.theme = pick(THEME_MODES, data.theme, 'system');
   store.icon = pick(APP_ICON_STYLES, data.icon, 'bay');
   store.fileIcons = pick(FILE_ICON_THEMES, data.fileIcons, 'bay');
@@ -465,6 +471,77 @@ export function applyDirEnd(pageId: string, total: number, error?: FsError): voi
   hooks.listingChanged(pageId);
 }
 
+
+/** 进入/重开搜索态：先放掉上一条还没跑完的请求，结果边到达边进列表。 */
+export function startSearch(pageId: string, query: string, expanded: boolean): void {
+  const page = pageById(ws(), pageId);
+  if (!page || page.kind !== 'dir') return;
+  const trimmed = query.trim();
+  if (!trimmed) return;
+  const view = viewOf(pageId);
+  const previous = view.search;
+  if (previous?.running) void ipc.cancelListing(previous.req).catch(() => {});
+  const requestId = requestIdFor(pageId);
+  view.search = {
+    query: trimmed,
+    running: true,
+    expanded,
+    results: [],
+    skipped: [],
+    skippedCount: 0,
+    req: requestId,
+  };
+  view.sel.clear();
+  view.anchor = undefined;
+  view.scroll = 0;
+  hooks.listingChanged(pageId);
+  void ipc
+    .search(page.path, trimmed, store.showHidden, !expanded && store.skipSearchNoise, requestId)
+    .catch((err) => {
+      const state = view.search;
+      if (!state || state.req !== requestId) return;
+      state.running = false;
+      state.error = toFsError(err, page.path);
+      hooks.listingChanged(pageId);
+    });
+}
+
+export function applySearchChunk(pageId: string, requestId: string, entries: Entry[]): void {
+  const state = viewOf(pageId).search;
+  if (!state || state.req !== requestId) return;
+  state.results.push(...entries);
+  hooks.listingChanged(pageId);
+}
+
+export function applySearchEnd(
+  pageId: string,
+  requestId: string,
+  skipped: string[],
+  skippedCount: number,
+  error?: FsError,
+): void {
+  const state = viewOf(pageId).search;
+  if (!state || state.req !== requestId) return;
+  state.running = false;
+  state.skipped = skipped;
+  state.skippedCount = skippedCount;
+  state.error = error;
+  hooks.listingChanged(pageId);
+}
+
+/** 退出搜索态：面板回到原来的目录列表（目录内容一直还在，不用重列）。 */
+export function exitSearch(pageId: string): void {
+  const view = viewOf(pageId);
+  const state = view.search;
+  if (!state) return;
+  if (state.running) void ipc.cancelListing(state.req).catch(() => {});
+  view.search = undefined;
+  view.sel.clear();
+  view.anchor = undefined;
+  view.scroll = 0;
+  hooks.listingChanged(pageId);
+}
+
 const reloadTimers = new Map<string, number>();
 
 /** 目录被外部改动或操作完成后合并刷新。 */
@@ -511,6 +588,7 @@ export function resetPageView(pageId: string): void {
   view.query = '';
   view.scroll = 0;
   view.pendingReq = 0;
+  view.search = undefined;
 }
 
 export function toFsError(err: unknown, path?: string): FsError {

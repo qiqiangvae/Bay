@@ -8,8 +8,9 @@ export const HEAD_H = 24;
 
 const collator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' });
 
-/** 排序 + 站内过滤；目录永远排在最前面。 */
+/** 排序 + 站内过滤；目录永远排在最前面。搜索态直接给命中结果，不再排序过滤。 */
 export function visibleEntries(page: Page, view: PageView): Entry[] {
+  if (view.search) return view.search.results;
   const query = view.query.trim().toLowerCase();
   const list = query ? view.entries.filter((e) => e.name.toLowerCase().includes(query)) : view.entries.slice();
   const { key, dir } = page.sort;
@@ -40,6 +41,57 @@ export function rowHTML(entry: Entry, index: number, selected: boolean): string 
       <div class="c-date">${fmtDate(entry.mtimeMs)}</div>
       <div class="c-size">${fmtSize(entry)}</div>
       <div class="c-kind">${kindLabel(entry)}</div>
+    </div>`;
+}
+
+/** 行的身份：目录页用文件名，搜索态用完整路径——同名文件可能来自不同目录。 */
+export function rowKey(view: PageView, entry: Entry): string {
+  return view.search ? entry.path : entry.name;
+}
+
+/** 搜索结果的表头：第二列换成位置。 */
+export function searchHeadHTML(): string {
+  return '<div>名称</div><div>位置</div><div>修改日期</div><div>大小</div>';
+}
+
+/** 命中片段高亮；只认名字里第一处命中。 */
+function highlight(name: string, query: string): string {
+  const needle = query.trim().toLowerCase();
+  const at = needle ? name.toLowerCase().indexOf(needle) : -1;
+  if (at < 0) return esc(name);
+  return `${esc(name.slice(0, at))}<mark>${esc(name.slice(at, at + needle.length))}</mark>${esc(name.slice(at + needle.length))}`;
+}
+
+/** 结果项相对搜索根的父目录；不在根下时给绝对路径。 */
+function locationOf(entry: Entry, root: string): string {
+  const prefix = root.endsWith('/') ? root : `${root}/`;
+  const relative = entry.path.startsWith(prefix) ? entry.path.slice(prefix.length) : entry.path;
+  const at = relative.lastIndexOf('/');
+  return at < 0 ? '' : relative.slice(0, at);
+}
+
+export function searchRowHTML(entry: Entry, index: number, selected: boolean, query: string, root: string): string {
+  return `<div class="row searchrow${selected ? ' sel' : ''}" style="top:${index * ROW_H}px" data-name="${esc(
+    entry.path,
+  )}" data-kind="${entry.kind}" title="${esc(titleOf(entry))}">
+      <div class="c-name">${fileIcon(entry)}<span class="nm">${highlight(entry.name, query)}</span></div>
+      <div class="c-loc">${esc(locationOf(entry, root))}</div>
+      <div class="c-date">${fmtDate(entry.mtimeMs)}</div>
+      <div class="c-size">${fmtSize(entry)}</div>
+    </div>`;
+}
+
+export function searchEmptyHTML(view: PageView): string {
+  const state = view.search!;
+  if (state.error) return `<div class="empty">${esc(state.error.message)}</div>`;
+  if (state.running) return '<div class="empty">正在搜索…</div>';
+  const hint = state.skippedCount
+    ? `<div class="hint">已跳过 ${state.skippedCount} 个目录，其中可能有匹配</div>
+       <button class="pbtn primary" data-search-reveal="1">包含这 ${state.skippedCount} 个目录重新搜索</button>`
+    : '<div class="hint">换一个词试试</div>';
+  return `<div class="empty">
+      <div class="big">没有匹配「${esc(state.query)}」的项目</div>
+      ${hint}
     </div>`;
 }
 

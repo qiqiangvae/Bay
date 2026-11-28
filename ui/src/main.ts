@@ -4,7 +4,7 @@ import { ACTIONS, MORE_ACTIONS, menuLabel, type ActionCtx, type ActionId } from 
 import { askConflict, helpVisible, resetConfirmVisible, showHelp, showResetConfirm, toast } from './dialogs';
 import { baseName, expand, isWithin, joinPath, parentOf, pretty, samePath } from './format';
 import { events, ipc, type FsChanged } from './ipc';
-import { HEAD_H, ROW_H, visibleEntries } from './list';
+import { HEAD_H, ROW_H, rowKey, visibleEntries } from './list';
 import {
   paneMenu as paneMenuNodes,
   placeMenu as placeMenuNodes,
@@ -27,11 +27,14 @@ import {
   applyDirChunk,
   applyDirEnd,
   applyFileIcons,
+  applySearchChunk,
+  applySearchEnd,
   applySizes,
   applyTheme,
   clampSidebarWidth,
   COL_WIDTH,
   defaultWorkspaces,
+  exitSearch,
   forgetRequest,
   hooks,
   loadPage,
@@ -45,6 +48,7 @@ import {
   scheduleReload,
   scheduleSave,
   showHiddenFiles,
+  startSearch,
   store,
   toFsError,
   viewOf,
@@ -178,6 +182,11 @@ const pendingSelect = new Map<string, { name: string; rename?: boolean }>();
 
 function onListingChanged(pageId: string): void {
   const view = viewOf(pageId);
+  if (view.search) {
+    paintPane(pageId);
+    renderStatusBar();
+    return;
+  }
   if (!view.loaded) {
     paintRows(pageId);
     renderStatusBar();
@@ -243,7 +252,7 @@ function scrollToName(pageId: string, name: string): void {
   const page = pageOf(pageId);
   const listEl = document.querySelector<HTMLElement>(`.list[data-list="${pageId}"]`);
   if (!page || !listEl) return;
-  const index = visibleEntries(page, viewOf(pageId)).findIndex((entry) => entry.name === name);
+  const index = visibleEntries(page, viewOf(pageId)).findIndex((entry) => rowKey(viewOf(pageId), entry) === name);
   if (index < 0) return;
   const top = index * ROW_H + HEAD_H;
   if (top < listEl.scrollTop + HEAD_H || top + ROW_H > listEl.scrollTop + listEl.clientHeight) {
@@ -254,6 +263,24 @@ function scrollToName(pageId: string, name: string): void {
 }
 
 /* ============================== 导航 ============================== */
+
+/** 进入搜索态（或「显示这些目录」重搜）：面板结构要变，重建这一块。 */
+function beginSearch(pageId: string, query: string, expanded = false): void {
+  const page = pageOf(pageId);
+  if (!page || page.kind !== 'dir') return;
+  if (!query.trim()) return;
+  closePreview();
+  startSearch(pageId, query, expanded);
+  renderPanes();
+  renderStatusBar();
+}
+
+function leaveSearch(pageId: string): void {
+  if (!viewOf(pageId).search) return;
+  exitSearch(pageId);
+  renderPanes();
+  renderStatusBar();
+}
 
 function clearSearchInput(pageId: string): void {
   const input = document.querySelector<HTMLInputElement>(`.searchbox input[data-search="${pageId}"]`);
@@ -336,19 +363,27 @@ async function goTo(input: string): Promise<boolean> {
 
 /* ============================== 选择与打开 ============================== */
 
-function findEntry(pageId: string, name: string): Entry | undefined {
-  return viewOf(pageId).entries.find((entry) => entry.name === name);
+function findEntry(pageId: string, key: string): Entry | undefined {
+  const page = pageOf(pageId);
+  if (!page) return undefined;
+  const view = viewOf(pageId);
+  return visibleEntries(page, view).find((entry) => rowKey(view, entry) === key);
 }
 
 function openEntry(pageId: string, name: string): void {
   const page = pageOf(pageId);
   const entry = findEntry(pageId, name);
   if (!page || !entry) return;
-  if (entry.kind === 'dir' && !entry.isBundle) {
-    navigate(pageId, entry.path);
-    return;
-  }
-  if (entry.kind === 'symlink' && entry.targetIsDir) {
+  const intoDir = (entry.kind === 'dir' && !entry.isBundle) || (entry.kind === 'symlink' && entry.targetIsDir);
+  if (intoDir) {
+    // 从搜索结果跳进某个目录 = 换回目录态；面板结构要跟着重建。
+    if (viewOf(pageId).search) {
+      exitSearch(pageId);
+      navigate(pageId, entry.path);
+      renderPanes();
+      renderStatusBar();
+      return;
+    }
     navigate(pageId, entry.path);
     return;
   }
@@ -359,7 +394,7 @@ function selectEntry(pageId: string, name: string, modifiers: { shiftKey?: boole
   const page = pageOf(pageId);
   if (!page) return;
   const view = viewOf(pageId);
-  const names = visibleEntries(page, view).map((entry) => entry.name);
+  const names = visibleEntries(page, view).map((entry) => rowKey(view, entry));
   const anchor = view.anchor;
   if (modifiers.shiftKey && anchor && names.includes(anchor)) {
     const a = names.indexOf(anchor);
@@ -405,7 +440,7 @@ function moveSelection(delta: number, extend = false): void {
   const view = viewOf(pageId);
   const items = visibleEntries(page, view);
   if (!items.length) return;
-  const names = items.map((entry) => entry.name);
+  const names = items.map((entry) => rowKey(view, entry));
   const anchor = view.anchor && names.includes(view.anchor) ? names.indexOf(view.anchor) : -1;
   const picked = [...view.sel].map((name) => names.indexOf(name)).filter((at) => at >= 0);
   let at: number;
@@ -432,7 +467,7 @@ function selectEdge(which: 'first' | 'last', extend = false): void {
   const page = pageOf(pageId);
   if (!page) return;
   const view = viewOf(pageId);
-  const names = visibleEntries(page, view).map((entry) => entry.name);
+  const names = visibleEntries(page, view).map((entry) => rowKey(view, entry));
   if (!names.length) return;
   const at = which === 'first' ? 0 : names.length - 1;
   const anchor = view.anchor && names.includes(view.anchor) ? names.indexOf(view.anchor) : -1;
@@ -453,7 +488,7 @@ function selectAll(pageId: string): void {
   const page = pageOf(pageId);
   if (!page) return;
   const view = viewOf(pageId);
-  const names = visibleEntries(page, view).map((entry) => entry.name);
+  const names = visibleEntries(page, view).map((entry) => rowKey(view, entry));
   if (!names.length) return;
   view.sel = new Set(names);
   view.anchor = names[0];
@@ -472,10 +507,11 @@ function typeSelect(pageId: string, key: string): void {
   if (now - typeAt > 600) typeBuf = '';
   typeAt = now;
   typeBuf += key.toLowerCase();
-  const names = visibleEntries(page, viewOf(pageId)).map((entry) => entry.name);
-  const at = names.findIndex((name) => name.toLowerCase().startsWith(typeBuf));
+  const view = viewOf(pageId);
+  const rows = visibleEntries(page, view);
+  const at = rows.findIndex((entry) => entry.name.toLowerCase().startsWith(typeBuf));
   if (at < 0) return;
-  selectEntry(pageId, names[at], {});
+  selectEntry(pageId, rowKey(view, rows[at]), {});
   revealIndex(pageId, at);
 }
 
@@ -489,10 +525,10 @@ function closePreview(): void {
 }
 
 function togglePreview(pageId: string): void {
-  const page = pageOf(pageId);
   const name = firstName(pageId);
-  if (!page || !name) return;
-  const path = joinPath(page.path, name);
+  const entry = name ? findEntry(pageId, name) : undefined;
+  if (!entry) return;
+  const path = entry.path;
   if (previewPath === path) {
     closePreview();
     return;
@@ -508,7 +544,7 @@ function firstName(pageId: string): string | null {
   const page = pageOf(pageId);
   const view = viewOf(pageId);
   if (!page || !view.sel.size) return null;
-  const names = new Set(visibleEntries(page, view).map((entry) => entry.name));
+  const names = new Set(visibleEntries(page, view).map((entry) => rowKey(view, entry)));
   for (const name of view.sel) if (names.has(name)) return name;
   return null;
 }
@@ -774,6 +810,7 @@ function transferTo(moving: boolean, targetId?: string): void {
     toast('设置页没有文件可以搬运');
     return;
   }
+  if (blockedBySearch(page.id, '搬运')) return;
   const id = targetId ?? transferTarget(w());
   if (!id) {
     toast('没有另一个面板可以接收');
@@ -815,6 +852,7 @@ function transfer(moving: boolean): void {
 function trashSelection(pageId: string): void {
   const page = pageOf(pageId);
   if (!page || page.kind === 'settings') return;
+  if (blockedBySearch(pageId, '删除')) return;
   const view = viewOf(pageId);
   if (!view.sel.size) {
     toast('先选中要删除的项目');
@@ -836,9 +874,18 @@ function uniqueName(taken: Set<string>, name: string): string {
   return name;
 }
 
+/** 搜索态的行身份是完整路径，而文件动作仍按「面板目录 + 名字」拼路径，会指错对象：先退出搜索。 */
+function blockedBySearch(pageId: string, what: string): boolean {
+  if (!viewOf(pageId).search) return false;
+  toast(`先按 Esc 退出搜索再${what}`);
+  return true;
+}
+
 function newFolder(pageId: string): void {
   const page = pageOf(pageId);
   if (!page || page.kind === 'settings') return;
+  // 新建出来的文件夹不在搜索结果里，先出去再说。
+  if (blockedBySearch(pageId, '新建')) return;
   const taken = new Set(viewOf(pageId).entries.map((entry) => entry.name));
   const name = uniqueName(taken, '未命名文件夹');
   void startOp({ kind: 'mkdir', dir: page.path, name }, { label: '新建文件夹', sources: [], destDir: page.path, renameAfter: true });
@@ -976,9 +1023,11 @@ function finishOp(done: OpDone, meta: OpMeta): void {
 
 /** 动作表要的上下文：一个页面 + 选中数 + 面板与标签状态。 */
 function ctxFor(page: Page): ActionCtx {
+  const view = viewOf(page.id);
   return {
     page,
-    sel: viewOf(page.id).sel.size,
+    // 搜索态的行身份是完整路径，文件动作仍按「目录 + 文件名」拼路径，所以一律按未选中处理。
+    sel: view.search ? 0 : view.sel.size,
     hasTarget: transferTargets(page).length > 0,
     showHidden: store.showHidden,
     panes: paneCount(w()),
@@ -1001,6 +1050,19 @@ function actionItem(id: ActionId, c: ActionCtx): MenuEntry {
     act: () => runAction(id, c.page.id),
   };
 }
+
+/** 搜索态的行是真实路径，这些动作按「面板目录 + 名字」拼路径会指错：即使被键盘触发也不做。 */
+const SEARCH_BLOCKED_ACTIONS: ActionId[] = [
+  'copyPath',
+  'newFolder',
+  'rename',
+  'trash',
+  'copyTo',
+  'moveTo',
+  'copyName',
+  'reveal',
+  'terminal',
+];
 
 /** 设置页没有目录、条目与视图：这些动作即使被键盘触发也不做任何事。 */
 const DIR_ONLY_ACTIONS: ActionId[] = [
@@ -1039,6 +1101,8 @@ function runAction(id: ActionId, pageId: string = w().focused, anchor?: HTMLElem
   if (!page) return;
   // 设置页没有目录、条目与视图，目录类动作直接忽略（工具栏已置灰，这里是键盘入口的兜底）。
   if (page.kind === 'settings' && DIR_ONLY_ACTIONS.includes(id)) return;
+  // 搜索态：这些动作要按「面板目录 + 名字」拼路径，而行里存的是完整路径——键盘入口在这里兜底。
+  if (SEARCH_BLOCKED_ACTIONS.includes(id) && blockedBySearch(pageId, '做这个操作')) return;
   switch (id) {
     case 'copyPath':
       copyPaths(pageId);
@@ -1364,6 +1428,7 @@ function copyText(text: string): boolean {
 function copyPaths(pageId: string): void {
   const page = pageOf(pageId);
   if (!page) return;
+  if (blockedBySearch(pageId, '复制路径')) return;
   const names = [...viewOf(pageId).sel];
   const paths = names.length ? names.map((name) => joinPath(page.path, name)) : [page.path];
   if (!copyText(paths.join('\n'))) {
@@ -1390,7 +1455,8 @@ function paneIdOf(element: Element | null): string | null {
 }
 
 function pathAction(pageId: string, action: string, anchor: HTMLElement): void {
-  if (action === 'back') goBack(pageId);
+  if (action === 'search-close') leaveSearch(pageId);
+  else if (action === 'back') goBack(pageId);
   else if (action === 'fwd') goForward(pageId);
   else if (action === 'more') {
     const rect = anchor.getBoundingClientRect();
@@ -1646,6 +1712,14 @@ function wireUiEvents(): void {
       return;
     }
 
+    const revealSearch = target.closest<HTMLElement>('[data-search-reveal]');
+    if (revealSearch) {
+      const pageId = paneIdOf(revealSearch);
+      const state = pageId ? viewOf(pageId).search : undefined;
+      if (pageId && state) beginSearch(pageId, state.query, !state.expanded);
+      return;
+    }
+
     const closeButton = target.closest<HTMLElement>('.pageclose');
     if (closeButton) {
       closeTab(closeButton.dataset.closepage ?? '');
@@ -1747,6 +1821,8 @@ function wireUiEvents(): void {
       const pageId = paneIdOf(row);
       if (!pageId) return;
       setPaneFocus(pageId);
+      // 搜索态的行是真实路径，菜单动作却按「面板目录 + 名字」拼路径，先不给菜单。
+      if (viewOf(pageId).search) return;
       if (!viewOf(pageId).sel.has(row.dataset.name)) selectEntry(pageId, row.dataset.name, {});
       rowMenu(pageId, row.dataset.name, event.clientX, event.clientY);
       return;
@@ -1827,6 +1903,7 @@ function toggleRail(): void {
 /** 选中项只有一个时才改名（行内输入框一次只认一个名字）。 */
 function renameFirst(pageId: string): void {
   const view = viewOf(pageId);
+  if (view.search) return;
   const name = firstName(pageId);
   if (name && view.sel.size === 1) startRename(pageId, name);
 }
@@ -1840,6 +1917,16 @@ function openFirst(pageId: string): void {
 function onKeyDown(event: KeyboardEvent): void {
   const target = event.target as HTMLElement;
   const inInput = target.matches?.('input, textarea');
+  // 过滤框里的 ⌘↵：把当前输入拿去递归搜索（过滤本身不动）。
+  if (inInput && event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+    const input = target as HTMLInputElement;
+    if (input.dataset.search) {
+      event.preventDefault();
+      beginSearch(input.dataset.search, input.value);
+      input.blur();
+      return;
+    }
+  }
   if (event.key === 'Escape') {
     if (menuOpen()) {
       closeMenu();
@@ -1855,6 +1942,10 @@ function onKeyDown(event: KeyboardEvent): void {
     }
     if (inInput) {
       (target as HTMLInputElement).blur();
+      return;
+    }
+    if (viewOf(w().focused).search) {
+      leaveSearch(w().focused);
       return;
     }
     closePreview();
@@ -1908,7 +1999,8 @@ function onKeyDown(event: KeyboardEvent): void {
       selectEdge('last', event.shiftKey);
       break;
     case 'Enter':
-      renameFirst(pageId);
+      if (viewOf(pageId).search) openFirst(pageId);
+      else renameFirst(pageId);
       break;
     case 'F2':
       renameFirst(pageId);
@@ -1970,6 +2062,17 @@ async function boot(): Promise<void> {
     if (!pageId) return;
     if (String(viewOf(pageId).pendingReq) !== payload.requestId) return;
     applyDirEnd(pageId, payload.total, payload.error);
+    forgetRequest(payload.requestId);
+  });
+  await events.searchChunk((payload) => {
+    const pageId = pageForRequest(payload.requestId);
+    if (!pageId) return;
+    applySearchChunk(pageId, payload.requestId, payload.entries);
+  });
+  await events.searchEnd((payload) => {
+    const pageId = pageForRequest(payload.requestId);
+    if (!pageId) return;
+    applySearchEnd(pageId, payload.requestId, payload.skipped, payload.skippedCount, payload.error);
     forgetRequest(payload.requestId);
   });
   await events.fsChanged(onFsChanged);
