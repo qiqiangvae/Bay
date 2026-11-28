@@ -86,6 +86,7 @@ import {
   ws,
 } from './state';
 import type { TranslateLang } from './translate';
+import { AGENT_PRESETS, presetByCommand, presetCommand } from './agentpresets';
 import type { PlaceFlag } from './state';
 import { buildUndo, pushUndo, type UndoEntry } from './undo';
 import type {
@@ -1577,6 +1578,29 @@ function openAppearanceMenu(anchor: HTMLElement): void {
 }
 
 /** 选默认终端 / 编辑器：列出探测到的应用并勾选当前，末尾「选择其他应用…」走系统面板。 */
+/** Agent 行：四个内置项 + 自定义。选中即写进启动命令。 */
+function agentMenuAt(anchor: HTMLElement): void {
+  const current = presetByCommand(store.agentCommand);
+  const entries: MenuEntry[] = [
+    ...AGENT_PRESETS.map((preset) => ({
+      label: preset.name,
+      check: current?.id === preset.id,
+      act: () => {
+        store.agentCommand = presetCommand(preset);
+        scheduleSave();
+        renderAll();
+      },
+    })),
+    { sep: true },
+    {
+      label: '自定义命令…',
+      act: () => document.querySelector<HTMLInputElement>('[data-agentcmd]')?.focus(),
+    },
+  ];
+  const rect = anchor.getBoundingClientRect();
+  showMenu(rect.right - 220, rect.bottom + 4, entries, 'Agent');
+}
+
 function appMenuAt(kind: ExternalAppKind, anchor: HTMLElement): void {
   const apps = externalApps(kind);
   const chosen = chosenApp(kind)?.id ?? '';
@@ -2463,6 +2487,12 @@ function wireUiEvents(): void {
     }
     if (target.closest('#help')) {
       showHelp(false);
+      return;
+    }
+
+    const agentMenuBtn = target.closest<HTMLElement>('[data-agentmenu]');
+    if (agentMenuBtn) {
+      agentMenuAt(agentMenuBtn);
       return;
     }
 

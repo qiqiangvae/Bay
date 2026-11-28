@@ -3,6 +3,7 @@ import { fontWarningText } from './fontpick';
 import { esc, pretty } from './format';
 import { activeApp } from './apps';
 import { agentRuntime } from './agent';
+import { agentCommandLabel } from './agentpresets';
 import { LANG_LABEL, TRANSLATE_LANGS, type TranslateLang } from './translate';
 import { I, PLACE_ICON } from './icons';
 import { ipc } from './ipc';
@@ -185,8 +186,8 @@ const appRow = (kind: ExternalAppKind): string => {
 /** Agent 状态：未配置 / 未连接 / 已连接，后面跟一句能做什么。 */
 function agentStatusText(): string {
   const runtime = agentRuntime();
-  if (!store.agentCommand) return '未配置 · 点这里填启动命令';
-  if (!runtime.connected) return '未连接 · 点这里重连';
+  if (!store.agentCommand) return '未配置';
+  if (!runtime.connected) return '未连接 · 点这里连接';
   return `${runtime.name || 'Agent'} · 已连接`;
 }
 
@@ -243,10 +244,13 @@ export function settingsPaneHTML(pageId: string): string {
         )}
         ${group(
           'Agent',
-          `<button class="setrow linkrow" data-agentconnect="1"><span class="lbl"><b>Agent</b>` +
+          `<button class="setrow linkrow" data-agentmenu="1" aria-haspopup="menu"><span class="lbl"><b>Agent</b>` +
             `<span class="desc">通过 ACP 接入。Bay 不含模型，也不保存 API key；换 agent 只是换这条命令。</span></span>` +
+            `<span class="val">${esc(agentCommandLabel(store.agentCommand))}${I.chevD}</span></button>` +
+            `<button class="setrow linkrow" data-agentconnect="1"><span class="lbl"><b>连接</b>` +
+            `<span class="desc">起子进程、握手、连上就能用；断线后点这里重连。</span></span>` +
             `<span class="val">${esc(agentStatusText())}</span></button>` +
-            row('启动命令', '从 DMG / 访达启动时 PATH 里没有 nvm、homebrew；找不到命令就填绝对路径。', agentCommandInput()),
+            row('启动命令', '内置项会写在这里。从 DMG / 访达启动时 PATH 里没有 nvm、homebrew；找不到命令就填绝对路径。', agentCommandInput()),
         )}
         ${group(
           '能力',
