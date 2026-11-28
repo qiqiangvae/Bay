@@ -142,9 +142,14 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
 .setup b{color:var(--text)}
 .setup button{margin-top:8px;height:26px;padding:0 12px;border-radius:7px;border:0;background:var(--accent);color:#fff;font:inherit;font-size:12px;cursor:pointer}
 
-.composer{flex:none;border-top:.5px solid var(--line);padding:8px 10px;display:flex;align-items:center;gap:8px;background:var(--bg)}
-.composer .box{flex:1;height:30px;border-radius:8px;border:.5px solid var(--line);background:var(--list);display:flex;align-items:center;padding:0 10px;color:var(--dim);font-size:12px}
-.composer .slash{color:var(--accent);font-size:11.5px;padding:2px 6px;border-radius:5px;background:var(--accent-soft);font-weight:600}
+.composer{flex:none;display:flex;flex-direction:column;gap:6px;margin:8px 10px;padding:8px 10px;border:.5px solid var(--line);border-radius:12px;background:var(--list)}
+.composer .box{min-height:46px;color:var(--text);font-size:12.5px;line-height:1.55;border:0;background:transparent;padding:0}
+.composer .ph{color:var(--dim)}
+.composer .cfoot{display:flex;align-items:center;justify-content:flex-end;gap:6px}
+.composer .cfchip{display:inline-flex;align-items:center;height:22px;padding:0 7px;border-radius:11px;background:var(--chip,#e8e8ec);font-size:11.5px;color:var(--text)}
+.composer .send{flex:none;width:26px;height:26px;padding:0;border:0;border-radius:50%;background:var(--accent,#2f9e94);color:#fff;font-size:13px;line-height:1}
+.composer .refs{display:flex;flex-wrap:wrap;gap:5px}
+.composer .ref{display:inline-flex;align-items:center;gap:4px;height:22px;padding:0 3px 0 6px;border-radius:6px;background:var(--chip,#e8e8ec);font-size:11.5px;color:var(--text)}
 
 /* 拖入落点 */
 .drop{position:absolute;inset:8px;border-radius:9px;display:none;grid-template-rows:1fr 1fr;gap:8px;z-index:5;padding:8px;background:rgba(20,22,26,.72)}
@@ -153,6 +158,7 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
 .drop .z b{font-weight:600}
 .drop .z small{opacity:.72;font-size:11px}
 .drop .z.hot{background:rgba(255,255,255,.3);border-style:solid;box-shadow:0 0 0 2px rgba(255,255,255,.35) inset}
+.drop .z.off{opacity:.4}
 
 /* 右键菜单 */
 .ctx{position:fixed;z-index:60;background:var(--list);border:.5px solid var(--line);border-radius:8px;padding:5px;
@@ -328,7 +334,7 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
         <span class="g ic"><svg class="g" viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h10"/></svg></span><span class="g ic"><svg class="g" viewBox="0 0 16 16"><path d="M4 3v9.6M2.2 10.8 4 12.6l1.8-1.8"/><path d="M9 4h4.8M9 8h3.6M9 12h2.4"/></svg></span>
         <i class="sep"></i>
         <span class="g ic hot" style="font-size:13px">✦</span>
-        <span class="note">Agent · Qwen Code 已连接</span>
+        <span class="note">Agent · Qwen Code 可用</span>
       </div>
 
       <div class="panes" id="panes">
@@ -350,14 +356,13 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
         <!-- Agent 面板 -->
         <section class="pane agent" id="paneAgent">
           <div class="phead">
-            <span>✦</span><span class="path">Agent</span>
-            <span style="color:var(--dim)">· Qwen Code</span>
+            <span>✦</span><span class="path" title="点开换 agent">Qwen Code ▾</span>
             <span class="r"><i class="live"></i><span style="font-size:12px">•••</span></span>
           </div>
 
           <div class="drop" id="dropZone">
-            <div class="z hot"><b>翻译</b><small>把这个文件交给固定入口，直接出译文</small></div>
-            <div class="z"><b>放进对话</b><small>只作为上下文，不触发动作</small></div>
+            <div class="z hot"><b>翻译</b><small>交给固定入口，按当前目标语言出译文</small></div>
+            <div class="z off"><b>OCR</b><small>暂不可用</small></div>
           </div>
 
           <div class="chat" id="chat">
@@ -430,8 +435,13 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
           </div>
 
           <div class="composer">
-            <div class="box"><span class="slash">/</span>&nbsp;说点什么，或把文件拖进来…</div>
-            <span style="color:var(--dim);font-size:11.5px">↵ 发送</span>
+            <div class="refs"><span class="ref">▤ 季度报告-2026Q3.pdf<button>×</button></span></div>
+            <div class="box"><span class="ph">说说要对这个文件做什么…</span></div>
+            <div class="cfoot">
+              <span class="cfchip">PP Deepseek Flash ▾</span>
+              <span class="cfchip">High ▾</span>
+              <button class="send" title="发送 ⏎">↑</button>
+            </div>
           </div>
         </section>
 
@@ -442,14 +452,15 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
             <h3>AGENT</h3>
             <div class="srow">
               <div class="lb">Agent<small>通过 ACP 接入。Bay 不含模型，也不保存 API key。</small></div>
-              <div class="ctl"><span class="selbox">Qwen Code ▾</span><span><i class="dotlive"></i> 已连接</span></div>
+              <div class="ctl"><span class="selbox">Qwen Code ▾</span></div>
+            </div>
+            <div class="srow">
+              <div class="lb">验证连接<small>不是使用前提：用到时 Bay 自己起进程。点一下＝起子进程做一次握手，验证命令配得对。</small></div>
+              <div class="ctl"><span>未启动 · 用到时才起</span></div>
             </div>
             <div class="srow">
               <div class="lb">启动命令<small>从 DMG / 访达启动时 PATH 里没有 nvm / homebrew，找不到命令就填绝对路径。</small></div>
               <div class="ctl"><span class="mono">npx -y qwen-acp</span></div>
-            </div>
-            <div class="srow">
-              <div class="lb">版本</div><div class="ctl"><span class="mono">0.9.4</span>&nbsp;·&nbsp;重新连接</div>
             </div>
 
             <h3>能力</h3>
@@ -462,8 +473,8 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
               <div class="ctl"><span class="selbox">简体中文 ▾</span></div>
             </div>
             <div class="srow ind">
-              <div class="lb">「翻译为 ▸」里的常用语言</div>
-              <div class="ctl"><span class="chips"><span class="on">简中</span><span>英语</span><span>日语</span></span></div>
+              <div class="lb">「翻译为 ▸」里的常用语言<small>点一下加入 / 取消，最多三项，满了再点会顶掉最早那个。一个都不选＝菜单里不出现这条子菜单。</small></div>
+              <div class="ctl"><span class="chips"><span class="on">简中</span><span class="on">英语</span><span class="on">日语</span></span></div>
             </div>
             <div class="srow ind">
               <div class="lb">完成后自动打开对照面板<small>只在「固定入口发起的请求」结束时触发；对话里问一句不会弹。已有结果面板时复用它，不新增。</small></div>
@@ -625,9 +636,29 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
       </ul>
     </div>
     <div class="card">
-      <h2>尚未定的三件事</h2>
+      <h2>入口与输入</h2>
       <ul>
-        <li><b>结果通道</b>：对照的「按段对齐」要 agent 回结构化块（每段带 id）。只有流式文本时，排版退化成整篇两块。</li>
+        <li><b>工具栏</b>：打开组里多一个 <b>Agent</b> 按钮（<code>I.spark</code>），一点就把 Agent 面板露出来、焦点跟过去。</li>
+        <li><b>以面板区为单位</b>：Agent / 结果面板可以出现在任何面板区，也可以有多个；打开时只找<b>当前面板区</b>里那块，别处的不搬、不跳过去（在 A 组开了 Agent 再切到 B 组，点工具栏就在 B 组新开一块）。</li>
+        <li><b>输入框</b>一整块卡片：上面是引用 chip，中间写字，底下一行——左边空着，右边是模型 / 推理强度两个胶囊 + 圆形发送键（<code>⏎</code> 同效）。模型与推理强度不是 Bay 自己配的，是 agent 在 <code>session/new</code> 里报上来的配置项，点开是它给的那份可选值；agent 不报就没有这两个胶囊。</li>
+        <li><b>拖文件进来分两种</b>：拖到对话区才浮出「翻译 / OCR」两块落点（平时不出现，浮层不盖输入框）；拖到输入框上是<b>引用</b>——只加一个文件 chip，焦点还在输入框，接着写指令即可。只有引用还没写指令时发送，会提示「写完指令再发送」。</li>
+        <li><b>输入框</b>：真的能写字，跟着内容长高（最多 220px）；<code>⏎</code> 发送、<code>⇧⏎</code> 换行，右侧实心「发送」按钮同样能发。</li>
+        <li><b>露出面板就连</b>：面板一出现就按启动命令连上（面板头先显示「连接中…」），因为模型 / 推理强度这些配置项要建了会话才有；面板恢复出来时也一样。</li>
+        <li><b>面板头就是 agent 选择器</b>：显示当前这条面板用哪个 agent，点开是四个内置项 + 自定义命令；连上后名字换成 agent 自报的名字（去掉 ACP 适配器后缀，<code>deepseek-harness-acp</code> → <code>deepseek-harness</code>）并亮一个绿点。</li>
+        <li><b>换 agent 会断旧进程</b>：不换的话新面板写着新名字、底下跑的还是旧 agent。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>对照怎么拿到段对</h2>
+      <ul>
+        <li>ACP 没有结构化结果原语，段对只能在正文里要：prompt 约定每段两行 <code>&lt;src&gt;</code> / <code>&lt;dst&gt;</code>。</li>
+        <li>解析出段数一致才给对照；agent 没守格式就退回整篇译文，并在面板里说明为什么。</li>
+        <li>卡片与「复制译文」只用 <code>&lt;dst&gt;</code> 里的内容，标签不外泄。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>尚未定的两件事</h2>
+      <ul>
         <li><b>留驻容器</b>：钉出来的面板算不算新页面类型 <code>kind=result</code>。</li>
         <li><b>会话与历史</b>：存哪、切走再回来能不能看到过程。</li>
       </ul>
