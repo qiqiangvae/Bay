@@ -17,6 +17,8 @@ let field: HTMLInputElement | null = null;
 let items: Item[] = [];
 let active = -1;
 let filter = '';
+/** 指针按在下拉内部（空白或滚动条）时，失焦不算离开：滚动条要能拖。 */
+let pointerInPop = false;
 
 const preview = (value: string): string =>
   esc(value ? `"${cleanFontFamily(value)}", ${DEFAULT_LIST_FONT}` : DEFAULT_LIST_FONT);
@@ -29,10 +31,15 @@ function popup(): HTMLElement {
     pop.setAttribute('role', 'listbox');
     pop.hidden = true;
     pop.addEventListener('mousedown', (event) => {
-      // 防止点下拉项时把焦点从输入框拿走（拿走会先触发失焦回退）。
-      event.preventDefault();
       const option = (event.target as HTMLElement).closest<HTMLElement>('.fopt');
-      if (option) commit(option.dataset.font ?? '');
+      if (option) {
+        // 防止点下拉项时把焦点从输入框拿走（拿走会先触发失焦回退）。
+        event.preventDefault();
+        commit(option.dataset.font ?? '');
+        return;
+      }
+      // 点空白或滚动条：允许默认行为（原生滚动条要能拖），松手再把焦点还给输入框。
+      pointerInPop = true;
     });
     document.body.appendChild(pop);
   }
@@ -166,7 +173,9 @@ export function wireFontPicker(): void {
   document.addEventListener('focusin', (event) => {
     const input = fontInputOf(event.target);
     if (!input) return;
+    const alreadyOpen = !!pop && !pop.hidden;
     field = input;
+    if (alreadyOpen) return;
     input.select();
     filter = '';
     active = -1;
@@ -234,12 +243,24 @@ export function wireFontPicker(): void {
 
   document.addEventListener('focusout', (event) => {
     if (!fontInputOf(event.target)) return;
+    // 正在拖滚动条 / 点下拉空白：焦点只是暂时离开输入框，下拉不关。
+    if (pointerInPop) return;
     if (field) field.value = store.fontFamily;
     close();
   });
 
-  document.addEventListener('scroll', () => {
-    if (pop && !pop.hidden) close();
+  document.addEventListener('mouseup', () => {
+    if (!pointerInPop) return;
+    pointerInPop = false;
+    // 滚动条拖完后焦点回到输入框，接着打字就能过滤。
+    if (pop && !pop.hidden) field?.focus();
+  }, true);
+
+  document.addEventListener('scroll', (event) => {
+    if (!pop || pop.hidden) return;
+    // 字体列表自己的滚动不算「页面在滚」：忽略它，否则滚一下就关掉下拉。
+    if (pop.contains(event.target as Node)) return;
+    close();
   }, true);
   window.addEventListener('resize', () => {
     if (pop && !pop.hidden) close();
