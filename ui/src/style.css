@@ -580,14 +580,11 @@ html.drag-lock, html.drag-lock * { -webkit-user-select: none !important; user-se
   -webkit-backdrop-filter: var(--glass-blur);
   border-bottom: 1px solid var(--head-line);
 }
-/* 设置页的分组标题只做模糊、不再铺一层白：面板本身就是玻璃，再叠一层白会比面板亮一档，
-   看起来像一条多余的色带（标题只是吸顶遮罩，不该自己有色） */
-:root[data-skin="glass"] .setgroup h3,
-:root[data-skin="glass"] .setgroup h3::after {
-  background: transparent;
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
-}
+/* 玻璃里的分组标题不吸顶：面板本身是半透明的，吸顶要么铺一层白（比面板亮一档，多出一条色带），
+   要么在面板里再套一个 backdrop-filter——WebKit 会把已经滤过一层的结果再滤一遍，同样亮一档。
+   设置页本来就短，取消吸顶换掉整条色带。 */
+:root[data-skin="glass"] .setgroup h3 { position: static; background: transparent; }
+:root[data-skin="glass"] .setgroup h3::after { display: none; }
 :root[data-skin="glass"] .status {
   background: var(--glass-chrome);
   backdrop-filter: var(--glass-blur-lg);
