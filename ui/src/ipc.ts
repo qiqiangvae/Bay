@@ -136,7 +136,7 @@ export const events = {
   dragEnd: (cb: () => void): Promise<UnlistenFn> => listen('drag:end', () => cb()),
   /** 关窗 / ⌘Q 被进行中的文件操作拦下：只用来提示，不携带数据。 */
   closeBlocked: (cb: () => void): Promise<UnlistenFn> => listen('app:close-blocked', () => cb()),
-  /** 编辑菜单的加速键落在文件侧：edit:copy / edit:cut / edit:paste / edit:undo。 */
+  /** 编辑菜单的加速键落在文件侧：edit:copy / edit:cut / edit:paste / edit:undo / edit:select-all。 */
   editAction: (cb: (id: string) => void): Promise<UnlistenFn> =>
     listen<string>('menu:edit', (e) => cb(e.payload)),
 };

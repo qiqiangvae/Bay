@@ -1002,6 +1002,7 @@ function onEditMenu(id: string): void {
   else if (id === 'edit:cut') copySelection('cut');
   else if (id === 'edit:paste') pasteInto();
   else if (id === 'edit:undo') undoLast();
+  else if (id === 'edit:select-all') selectAll(w().focused);
 }
 
 /** 焦点进/出输入框时上报，菜单才知道 ⌘C / ⌘V 该给文本还是给文件。 */

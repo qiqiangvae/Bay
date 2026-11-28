@@ -37,7 +37,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<()> {
         .item(&quit)
         .build()?;
 
-    // 撤销 / 剪切 / 复制 / 粘贴对「文本」和「文件」是两回事：这四项只当按键入口，
+    // 撤销 / 剪切 / 复制 / 粘贴 / 全选对「文本」和「文件」是两回事：这几项只当按键入口，
     // 由 dispatch_edit 按焦点决定——输入框里沿响应链执行原生编辑动作，否则发给前端处理文件。
     let undo = MenuItemBuilder::with_id("edit:undo", "撤销")
         .accelerator("CmdOrCtrl+Z")
@@ -53,8 +53,11 @@ fn build_menu(app: &AppHandle) -> tauri::Result<()> {
         .build(app)?;
     // 重做还是系统的：文件侧没有重做，文本侧照旧。
     let redo = PredefinedMenuItem::redo(app, None)?;
-    // 「全选」是文件列表里的动作（⌘A 选中当前面板的全部条目），由前端处理；
-    // 菜单项会先截走这个加速键，所以这里不注册，输入框里的全选仍由 WKWebView 自己处理。
+    // WKWebView 的文本编辑加速键全靠菜单项的 key equivalent，缺一项就等于这个键不存在，
+    // 所以「全选」必须注册；文件侧（选中当前面板全部条目）照旧由前端处理。
+    let select_all = MenuItemBuilder::with_id("edit:select-all", "全选")
+        .accelerator("CmdOrCtrl+A")
+        .build(app)?;
     let edit_menu = SubmenuBuilder::new(app, "编辑")
         .item(&undo)
         .item(&redo)
@@ -62,6 +65,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<()> {
         .item(&cut)
         .item(&copy)
         .item(&paste)
+        .item(&select_all)
         .build()?;
 
     let minimize = PredefinedMenuItem::minimize(app, None)?;
@@ -78,7 +82,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
-/// 编辑菜单的唯一入口：焦点在输入框里就交回系统（原生 copy:/cut:/paste:/undo:），
+/// 编辑菜单的唯一入口：焦点在输入框里就交回系统（原生 copy:/cut:/paste:/undo:/selectAll:），
 /// 否则把动作发给前端，由它决定是搬运文件还是撤销文件操作。
 fn dispatch_edit(app: &AppHandle, id: &str) {
     let selector = match id {
@@ -86,6 +90,7 @@ fn dispatch_edit(app: &AppHandle, id: &str) {
         "edit:cut" => objc2::sel!(cut:),
         "edit:copy" => objc2::sel!(copy:),
         "edit:paste" => objc2::sel!(paste:),
+        "edit:select-all" => objc2::sel!(selectAll:),
         _ => return,
     };
     if !app.state::<AppState>().editing.load(Ordering::Relaxed) {
