@@ -56,7 +56,9 @@ function pageItemsHTML(list: Page[]): string {
           : '');
       const cls = `page-item${focused ? ' focused' : ''}`;
       const gc = color ? ` data-gc="${color}"` : '';
-      return `<div class="${cls}"${gc} data-page="${page.id}" title="${esc(tip)}">
+      // 打开着的目录标签是拖放落点：搬进它此刻的目录。关掉的固定标签没有面板，不是落点。
+      const drop = open && !settings ? ` data-drop data-drop-dir="${esc(page.path)}"` : '';
+      return `<div class="${cls}"${gc} data-page="${page.id}"${drop} title="${esc(tip)}">
           <span class="g">${icon}</span><span class="nm${drift ? ' two' : ''}">${blocks}</span>${dup}${pin}${close}
         </div>`;
     })
@@ -65,7 +67,9 @@ function pageItemsHTML(list: Page[]): string {
 
 /** 「位置」里的一行快捷位置：点击在焦点面板打开它的路径。 */
 function placeItemHTML(place: PlaceInfo): string {
-  return `<div class="nav-item" data-loc="${esc(place.path)}" title="${esc(place.path)}">
+  const trash = place.key === 'trash';
+  const drop = trash ? ' data-drop data-drop-trash="1"' : ` data-drop data-drop-dir="${esc(place.path)}"`;
+  return `<div class="nav-item${trash ? ' is-trash' : ''}" data-loc="${esc(place.path)}"${drop} title="${esc(place.path)}">
       <span class="g">${PLACE_ICON[place.key] ?? I.folder}</span><span class="nm">${esc(place.name)}</span>
     </div>`;
 }
@@ -86,7 +90,7 @@ function locationItemsHTML(): string {
 }
 
 function volumeItemHTML(volume: VolumeInfo): string {
-  return `<div class="nav-item" data-volume="${esc(volume.path)}" title="${esc(volume.path)}">
+  return `<div class="nav-item" data-volume="${esc(volume.path)}" data-drop data-drop-dir="${esc(volume.path)}" title="${esc(volume.path)}">
       <span class="g">${I.disk}</span><span class="nm">${esc(volume.name)}</span>
       <span class="sub">${fmtBytes(volume.available)}</span>
     </div>`;

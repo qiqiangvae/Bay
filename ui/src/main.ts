@@ -2,8 +2,9 @@ import './ctp.css';
 import './style.css';
 import { ACTIONS, MORE_ACTIONS, menuLabel, type ActionCtx, type ActionId } from './actions';
 import { askConflict, helpVisible, resetConfirmVisible, showHelp, showResetConfirm, toast, wireToast } from './dialogs';
+import { dropLabel, resolveDrop, resolveOsDrop, type DropHit, type DropPlan } from './drag';
 import { baseName, expand, isWithin, joinPath, parentOf, pretty, samePath } from './format';
-import { events, ipc, type FsChanged } from './ipc';
+import { events, ipc, type FileDrop, type FsChanged } from './ipc';
 import { HEAD_H, ROW_H, visibleEntries } from './list';
 import {
   paneMenu as paneMenuNodes,
@@ -1658,7 +1659,206 @@ function wireColumnResize(): void {
   });
 }
 
+/* ============================== 拖放 ============================== */
+
+type DragState = { pageId: string; dir: string; names: string[]; paths: string[] };
+
+let press: { pageId: string; name: string; x: number; y: number } | null = null;
+let dragging: DragState | null = null;
+let dragGhost: HTMLElement | null = null;
+let dropHover: HTMLElement | null = null;
+let suppressClick = false;
+let altHeld = false;
+
+function ghostElement(): HTMLElement {
+  if (!dragGhost) {
+    dragGhost = document.createElement('div');
+    dragGhost.className = 'drag-ghost';
+    dragGhost.innerHTML = '<i></i>';
+    document.body.appendChild(dragGhost);
+  }
+  return dragGhost;
+}
+
+/** 指针下有没有落点；DOM 上只认带 `data-drop` 的元素。 */
+function hitAt(x: number, y: number): { hit: DropHit | null; el: HTMLElement | null } {
+  const node = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('[data-drop]') ?? null;
+  if (!node) return { hit: null, el: null };
+  return {
+    hit: {
+      path: node.dataset.dropDir,
+      paneId: node.dataset.dropPane,
+      trash: node.dataset.dropTrash === '1',
+    },
+    el: node,
+  };
+}
+
+function setDropHover(node: HTMLElement | null): void {
+  if (dropHover && dropHover !== node) dropHover.classList.remove('drop-hot');
+  dropHover = node;
+  node?.classList.add('drop-hot');
+}
+
+function moveGhost(x: number, y: number): void {
+  if (dragGhost) dragGhost.style.transform = `translate(${x + 14}px, ${y + 10}px)`;
+}
+
+/** 更新高亮与幽灵文案，返回这一刻的落点计划。 */
+function updateHover(x: number, y: number): DropPlan | null {
+  if (!dragging) return null;
+  const { hit, el } = hitAt(x, y);
+  const plan = resolveDrop(hit, { paneId: dragging.pageId, dir: dragging.dir, paths: dragging.paths }, altHeld);
+  setDropHover(plan ? el : null);
+  const ghost = dragGhost;
+  if (ghost) {
+    const label = ghost.querySelector('i');
+    if (label) label.textContent = dropLabel(plan, dragging.names.length, altHeld);
+    ghost.classList.toggle('danger', plan?.action === 'trash');
+  }
+  return plan;
+}
+
+function startDrag(pageId: string, name: string, x: number, y: number): void {
+  const page = pageOf(pageId);
+  if (!page || page.kind !== 'dir') return;
+  const view = viewOf(pageId);
+  const names = view.sel.has(name) ? [...view.sel] : [name];
+  if (!view.sel.has(name)) {
+    view.sel = new Set(names);
+    paintSelection(pageId);
+    renderStatusBar();
+  }
+  dragging = { pageId, dir: page.path, names, paths: names.map((n) => joinPath(page.path, n)) };
+  for (const n of names) {
+    document.querySelectorAll(`.pane[data-pane="${pageId}"] [data-name="${CSS.escape(n)}"]`).forEach((el) => el.classList.add('dragging'));
+  }
+  const ghost = ghostElement();
+  const label = ghost.querySelector('i');
+  if (label) label.textContent = dropLabel(null, names.length, altHeld);
+  ghost.classList.add('on');
+  moveGhost(x, y);
+}
+
+function endDrag(): void {
+  document.querySelectorAll('.dragging').forEach((el) => el.classList.remove('dragging'));
+  setDropHover(null);
+  dragGhost?.classList.remove('on');
+  dragging = null;
+  press = null;
+}
+
+/** 列表靠近上下边缘时自动滚：拖动到长目录的中段也能继续走。 */
+function autoScroll(x: number, y: number): void {
+  const list = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('.list');
+  if (!list) return;
+  const rect = list.getBoundingClientRect();
+  if (y < rect.top + 24) list.scrollTop -= 10;
+  else if (y > rect.bottom - 24) list.scrollTop += 10;
+}
+
+function dropInto(plan: DropPlan, drag: DragState): void {
+  if (plan.action === 'trash') {
+    const op: OpRequest = { kind: 'trash', paths: drag.paths };
+    void startOp(op, { label: '移到废纸篓', sources: drag.paths, op });
+    return;
+  }
+  const moving = plan.action === 'move';
+  const op: OpRequest = { kind: moving ? 'move' : 'copy', sources: drag.paths, destDir: plan.destDir, policy: store.conflict };
+  void startOp(op, { label: moving ? '移动' : '复制', sources: drag.paths, destDir: plan.destDir, op });
+}
+
+function wireDrag(): void {
+  document.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    const target = event.target as HTMLElement;
+    if (target.closest('input, textarea')) return;
+    const row = target.closest<HTMLElement>('.pane [data-name]');
+    const pageId = paneIdOf(row);
+    if (!row || !pageId) return;
+    press = { pageId, name: row.dataset.name ?? '', x: event.clientX, y: event.clientY };
+    altHeld = event.altKey;
+  });
+
+  document.addEventListener('pointermove', (event) => {
+    altHeld = event.altKey;
+    if (!dragging && press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 4) {
+      startDrag(press.pageId, press.name, event.clientX, event.clientY);
+    }
+    if (!dragging) return;
+    moveGhost(event.clientX, event.clientY);
+    updateHover(event.clientX, event.clientY);
+    autoScroll(event.clientX, event.clientY);
+    event.preventDefault();
+  });
+
+  const finish = (event: PointerEvent): void => {
+    if (!dragging) {
+      press = null;
+      return;
+    }
+    const plan = updateHover(event.clientX, event.clientY);
+    const drag = dragging;
+    endDrag();
+    // 拖动结束后紧跟的那次 click 会把选中打回一个，吞掉（400ms 是兜底，正常由 click 自己清）。
+    suppressClick = true;
+    window.setTimeout(() => { suppressClick = false; }, 400);
+    if (plan) dropInto(plan, drag);
+  };
+  document.addEventListener('pointerup', finish);
+  document.addEventListener('pointercancel', finish);
+
+  document.addEventListener('click', (event) => {
+    if (!suppressClick) return;
+    suppressClick = false;
+    event.stopPropagation();
+    event.preventDefault();
+  }, true);
+
+  // 拖到窗口外松手 / 窗口失焦：没有 pointerup 可收，直接收摊。
+  window.addEventListener('blur', endDrag);
+
+  // Esc 取消拖动：capture 阶段拦下，别再触发「清空选中」。
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !dragging) return;
+    endDrag();
+    event.stopPropagation();
+  }, true);
+}
+
+/** 从 Finder 拖入：走 Tauri 的原生事件，永远是复制。 */
+function wireFileDrop(): void {
+  let announced: string[] = [];
+  void events
+    .fileDrop((event: FileDrop) => {
+      if (event.type === 'leave') {
+        setDropHover(null);
+        return;
+      }
+      const { hit, el } = hitAt(event.x, event.y);
+      const plan = resolveOsDrop(hit);
+      setDropHover(plan ? el : null);
+      if (event.type === 'enter') announced = event.paths;
+      if (event.type !== 'drop') return;
+      setDropHover(null);
+      const paths = event.paths.length ? event.paths : announced;
+      if (!plan || !paths.length) return;
+      if (plan.action === 'trash') {
+        const op: OpRequest = { kind: 'trash', paths };
+        void startOp(op, { label: '移到废纸篓', sources: paths, op });
+        return;
+      }
+      const op: OpRequest = { kind: 'copy', sources: paths, destDir: plan.destDir, policy: store.conflict };
+      void startOp(op, { label: '复制', sources: paths, destDir: plan.destDir, op });
+    })
+    .catch(() => {});
+  // 兜底：WebKit 默认会把拖到窗口上的文件当成导航。
+  window.addEventListener('dragover', (event) => event.preventDefault());
+  window.addEventListener('drop', (event) => event.preventDefault());
+}
+
 function wireUiEvents(): void {
+  wireDrag();
   wireGripDrag();
   wireSidebarResize();
   wireColumnResize();
@@ -2094,6 +2294,7 @@ async function boot(): Promise<void> {
   hooks.fileIconsChanged = () => renderPanes();
   wireToast();
   wireMenus();
+  wireFileDrop();
   trackEditingFocus();
   wireUiEvents();
 

@@ -16,6 +16,18 @@ const entry: Entry = {
   readonly: false,
 };
 
+describe('拖放落点', () => {
+  it('目录行与瓦片带 data-drop，文件不带', () => {
+    const dir: Entry = { ...entry, name: '项目', kind: 'dir', ext: null, path: '/Users/ada/Desktop/项目' };
+    expect(rowHTML(dir, 0, false)).toContain('data-drop data-drop-dir="/Users/ada/Desktop/项目"');
+    expect(tileHTML(dir, false)).toContain('data-drop data-drop-dir="/Users/ada/Desktop/项目"');
+    expect(rowHTML(entry, 0, false)).not.toContain('data-drop');
+    // 指向目录的符号链接也当目录。
+    const link: Entry = { ...entry, name: '快捷方式', kind: 'symlink', targetIsDir: true, path: '/Users/ada/Desktop/快捷方式' };
+    expect(rowHTML(link, 0, false)).toContain('data-drop');
+  });
+});
+
 describe('剪切态', () => {
   it('只有命中的条目带 cut 类，选中态照旧', () => {
     expect(rowHTML(entry, 0, false, true)).toContain('class="row cut"');

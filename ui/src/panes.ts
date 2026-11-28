@@ -29,7 +29,7 @@ function crumbHTML(path: string): string {
   return parts
     .map((part, i) => {
       const last = i === parts.length - 1;
-      return `<button class="crumb${last ? ' cur' : ''}" data-crumb="${esc(part.path)}">${part.icon ? I[part.icon] : ''}<span>${esc(part.label)}</span></button>`;
+      return `<button class="crumb${last ? ' cur' : ''}" data-crumb="${esc(part.path)}" data-drop data-drop-dir="${esc(part.path)}">${part.icon ? I[part.icon] : ''}<span>${esc(part.label)}</span></button>`;
     })
     .join('<span class="sep">›</span>');
 }
@@ -37,7 +37,7 @@ function crumbHTML(path: string): string {
 function paneHTML(page: Page): string {
   if (page.kind === 'settings') return settingsPaneHTML(page.id);
   const w = ws();
-  return `<section class="pane${w.focused === page.id ? ' focused' : ''}" data-pane="${page.id}">
+  return `<section class="pane${w.focused === page.id ? ' focused' : ''}" data-pane="${page.id}" data-drop data-drop-pane="${page.id}" data-drop-dir="${esc(page.path)}">
       <div class="pathbar">
         <button class="navbtn" data-pact="back" title="后退 ⌘[" ${page.idx === 0 ? 'disabled' : ''}>${I.chevL}</button>
         <button class="navbtn" data-pact="fwd" title="前进 ⌘]" ${page.idx >= page.hist.length - 1 ? 'disabled' : ''}>${I.chevR}</button>

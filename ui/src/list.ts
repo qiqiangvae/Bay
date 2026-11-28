@@ -33,9 +33,15 @@ function titleOf(entry: Entry): string {
   return entry.name;
 }
 
+/** 目录（含指向目录的链接）是拖放的落点：搬进它里面。 */
+function dropAttrs(entry: Entry): string {
+  const dir = entry.kind === 'dir' || (entry.kind === 'symlink' && entry.targetIsDir);
+  return dir ? ` data-drop data-drop-dir="${esc(entry.path)}"` : '';
+}
+
 export function rowHTML(entry: Entry, index: number, selected: boolean, cut = false): string {
   const cls = `row${selected ? ' sel' : ''}${cut ? ' cut' : ''}`;
-  return `<div class="${cls}" style="top:${index * ROW_H}px" data-name="${esc(entry.name)}" data-kind="${entry.kind}" title="${esc(titleOf(entry))}">
+  return `<div class="${cls}" style="top:${index * ROW_H}px" data-name="${esc(entry.name)}" data-kind="${entry.kind}"${dropAttrs(entry)} title="${esc(titleOf(entry))}">
       <div class="c-name">${fileIcon(entry)}<span class="nm">${esc(entry.name)}</span></div>
       <div class="c-date">${fmtDate(entry.mtimeMs)}</div>
       <div class="c-size">${fmtSize(entry)}</div>
@@ -44,7 +50,7 @@ export function rowHTML(entry: Entry, index: number, selected: boolean, cut = fa
 }
 
 export function tileHTML(entry: Entry, selected: boolean, cut = false): string {
-  return `<div class="tile${selected ? ' sel' : ''}${cut ? ' cut' : ''}" data-name="${esc(entry.name)}" data-kind="${entry.kind}" title="${esc(titleOf(entry))}">
+  return `<div class="tile${selected ? ' sel' : ''}${cut ? ' cut' : ''}" data-name="${esc(entry.name)}" data-kind="${entry.kind}"${dropAttrs(entry)} title="${esc(titleOf(entry))}">
       ${fileIcon(entry)}<span class="tname">${esc(entry.name)}</span>
     </div>`;
 }

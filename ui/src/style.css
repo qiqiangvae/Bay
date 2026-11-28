@@ -20,6 +20,7 @@ body {
   --sb-w: 246px; --c-date: 118px; --c-size: 76px; --c-kind: 96px;
   --cols: minmax(170px, 1fr) var(--c-date) var(--c-size) var(--c-kind);
   --accent-soft: rgba(31, 143, 129, 0.13);
+  --danger-soft: rgba(215, 0, 21, 0.12);
   /* 面板区浅色：侧栏标签的底色与选中着重段各用一档 */
   --tint-blue: rgba(10, 108, 255, 0.10); --bar-blue: #0a6cff;
   --tint-purple: rgba(191, 90, 242, 0.12); --bar-purple: #bf5af2;
@@ -383,3 +384,17 @@ kbd { min-width: 34px; padding: 1px 6px; border-radius: 4px; background: var(--c
 .conflict-name { font-weight: 600; overflow-wrap: anywhere; }
 .conflict-row { font-size: 12.5px; color: var(--dim); margin-top: 6px; }
 .conflict-row code { color: var(--text); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+
+/* ====== 拖放 ====== */
+.row, .tile { user-select: none; }
+.row .ren, .tile .ren { user-select: text; }
+.row.dragging, .tile.dragging { opacity: 0.45; }
+.pane.drop-hot { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
+.row.drop-hot, .tile.drop-hot { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.pane:not(.focused) .row.drop-hot { background: var(--accent-soft); color: var(--text); }
+.crumb.drop-hot, .page-item.drop-hot, .nav-item.drop-hot { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.nav-item.is-trash.drop-hot { background: var(--danger-soft); box-shadow: inset 0 0 0 1px var(--danger); color: var(--danger); }
+.drag-ghost { position: fixed; left: 0; top: 0; z-index: 120; pointer-events: none; display: none; }
+.drag-ghost.on { display: block; }
+.drag-ghost i { display: block; padding: 4px 9px; border-radius: 7px; background: rgba(28, 28, 30, 0.92); color: #fff; font-size: 11.5px; font-style: normal; white-space: nowrap; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35); }
+.drag-ghost.danger i { background: var(--danger); }
