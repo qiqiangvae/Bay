@@ -1,0 +1,200 @@
+import { describe, expect, it } from 'vitest';
+import {
+  paneMenu,
+  placeMenu,
+  rowMenu,
+  sortItems,
+  tabMenu,
+  viewItems,
+  workspaceMenu,
+  type MenuContext,
+  type MenuNode,
+  type MenuTarget,
+} from '../src/menu';
+import type { Entry, Page } from '../src/types';
+
+function page(over: Partial<Page> = {}): Page {
+  return {
+    id: 'p1',
+    kind: 'dir',
+    path: '/Users/ada/Desktop',
+    pinned: false,
+    hist: ['/Users/ada/Desktop'],
+    idx: 0,
+    mode: 'list',
+    sort: { key: 'name', dir: 1 },
+    ...over,
+  };
+}
+
+function entry(name: string, kind: Entry['kind'] = 'file'): Entry {
+  return {
+    name,
+    path: `/Users/ada/Desktop/${name}`,
+    kind,
+    size: 0,
+    mtimeMs: 0,
+    ext: null,
+    isHidden: false,
+    isBundle: false,
+    symlinkTarget: null,
+    targetIsDir: false,
+    readonly: false,
+  };
+}
+
+function target(label: string, pageId: string): MenuTarget {
+  return { pageId, label: `「${label}」`, path: `/tmp/${label}` };
+}
+
+function ctx(over: Partial<MenuContext> = {}): MenuContext {
+  return {
+    page: page(),
+    sel: 1,
+    open: true,
+    panes: 1,
+    showHidden: false,
+    targets: [],
+    ...over,
+  };
+}
+
+function labels(nodes: MenuNode[]): string[] {
+  return nodes.map((node) => ('sep' in node ? '—' : node.label));
+}
+
+function submenu(nodes: MenuNode[], label: string): MenuNode[] {
+  const node = nodes.find((item) => !('sep' in item) && item.label === label);
+  if (!node || 'sep' in node || !node.sub) return [];
+  return node.sub;
+}
+
+describe('行菜单', () => {
+  it('只有一个面板时没有复制/移动，末组是废纸篓', () => {
+    const text = labels(rowMenu(ctx({ lead: entry('a.txt') })));
+    expect(text[0]).toBe('打开');
+    expect(text).not.toContain('复制到');
+    expect(text).not.toContain('移动到');
+    expect(text).toContain('重命名');
+    expect(text).toContain('复制名称');
+    expect(text).toContain('复制路径');
+    expect(text).toContain('在 Finder 中显示');
+    expect(text[text.length - 1]).toBe('移到废纸篓');
+    // 危险动作单独一组。
+    expect(text[text.length - 2]).toBe('—');
+  });
+
+  it('文件行没有分栏打开、固定与终端，目录行才有', () => {
+    const fileText = labels(rowMenu(ctx({ lead: entry('a.txt') })));
+    expect(fileText).not.toContain('在新面板区中打开');
+    expect(fileText).not.toContain('在右侧分栏中打开');
+    expect(fileText).not.toContain('固定到侧边栏');
+    expect(fileText).not.toContain('在终端中打开');
+    expect(fileText).toContain('打开');
+    const dirText = labels(rowMenu(ctx({ lead: entry('src', 'dir') })));
+    expect(dirText).toContain('在新面板区中打开');
+    expect(dirText).toContain('在右侧分栏中打开');
+    expect(dirText).toContain('固定到侧边栏');
+    expect(dirText).toContain('在终端中打开');
+  });
+
+  it('多选时没有单目标动作，只剩批量动作', () => {
+    const text = labels(rowMenu(ctx({ lead: entry('a.txt'), sel: 3 })));
+    expect(text).not.toContain('打开');
+    expect(text).not.toContain('在右侧分栏中打开');
+    expect(text).toContain('复制 3 个名称');
+    expect(text).toContain('将 3 项移到废纸篓');
+  });
+
+  it('一个目标折叠成一步，多个目标展开子菜单', () => {
+    const one = labels(rowMenu(ctx({ lead: entry('a.txt'), targets: [target('Docs', 'p2')] })));
+    expect(one).toContain('复制到「Docs」');
+    expect(one).toContain('移动到「Docs」');
+
+    const many = rowMenu(
+      ctx({ lead: entry('a.txt'), targets: [target('Docs', 'p2'), target('Desk', 'p3')] }),
+    );
+    expect(labels(many)).toContain('复制到');
+    expect(labels(submenu(many, '复制到'))).toEqual(['「Docs」', '「Desk」']);
+    expect(labels(submenu(many, '移动到'))).toEqual(['「Docs」', '「Desk」']);
+  });
+
+  it('多选时没有重命名，删除与复制名称带数量', () => {
+    const text = labels(rowMenu(ctx({ lead: entry('a.txt'), sel: 3 })));
+    expect(text).not.toContain('重命名');
+    expect(text).toContain('复制 3 个名称');
+    expect(text).toContain('将 3 项移到废纸篓');
+  });
+
+  it('菜单项带着绝对路径参数，执行方不用再拼目录', () => {
+    const nodes = rowMenu(ctx({ lead: entry('src', 'dir') }));
+    const reveal = nodes.find((node) => !('sep' in node) && node.label === '在 Finder 中显示');
+    expect(reveal && !('sep' in reveal) ? reveal.arg : null).toBe('/Users/ada/Desktop/src');
+    const split = nodes.find((node) => !('sep' in node) && node.label === '在右侧分栏中打开');
+    expect(split && !('sep' in split) ? split.arg : null).toBe('/Users/ada/Desktop/src');
+  });
+});
+
+describe('面板菜单', () => {
+  it('单面板没有单栏，但有排序/显示子菜单与隐藏文件勾选', () => {
+    const nodes = paneMenu(ctx({ panes: 1 }));
+    const text = labels(nodes);
+    expect(text).not.toContain('单栏');
+    expect(text).toContain('显示方式');
+    expect(text).toContain('排序方式');
+    expect(text).toContain('显示隐藏文件');
+    expect(labels(submenu(nodes, '显示方式'))).toEqual(['列表', '图标']);
+    expect(labels(submenu(nodes, '排序方式'))).toEqual([
+      '名称',
+      '修改日期',
+      '大小',
+      '种类',
+      '—',
+      '升序',
+      '降序',
+    ]);
+  });
+
+  it('设置面板只剩面板级动作', () => {
+    const text = labels(paneMenu(ctx({ page: page({ kind: 'settings', path: '' }), open: true, panes: 2 })));
+    expect(text).toEqual(['单栏', '—', '关闭标签', '—', '快捷键与说明']);
+  });
+});
+
+describe('标签菜单', () => {
+  it('关闭的标签文案是「在新面板区打开」且没有关闭项', () => {
+    const text = labels(tabMenu(ctx({ open: false })));
+    expect(text).toContain('在新面板区打开');
+    expect(text).not.toContain('关闭标签');
+    expect(text).not.toContain('取消固定');
+  });
+
+  it('打开的固定标签：切换 + 取消固定 + 关闭标签', () => {
+    const text = labels(tabMenu(ctx({ open: true, page: page({ pinned: true }) })));
+    expect(text).toContain('切换到这个标签');
+    expect(text).toContain('取消固定');
+    expect(text).toContain('关闭标签');
+    expect(text).not.toContain('固定到侧边栏');
+  });
+});
+
+describe('其它场景', () => {
+  it('排序项分键与方向两个单选组，勾选跟着页面走', () => {
+    const nodes = sortItems(page({ sort: { key: 'mtime', dir: -1 } }));
+    const checked = nodes
+      .filter((node) => !('sep' in node) && node.check)
+      .map((node) => ('sep' in node ? '' : node.label));
+    expect(checked).toEqual(['修改日期', '降序']);
+    expect(viewItems(page({ mode: 'icons' }))[1]).toMatchObject({ label: '图标', check: true });
+  });
+
+  it('工作区菜单只有一个工作区时没有删除', () => {
+    expect(labels(workspaceMenu('blue', false))).not.toContain('删除工作区');
+    expect(labels(workspaceMenu('blue', true))).toContain('删除工作区');
+    expect(labels(submenu(workspaceMenu('blue', true), '配色'))).toHaveLength(5);
+  });
+
+  it('位置菜单只有打开与定位两项', () => {
+    expect(labels(placeMenu('/Volumes/备份盘'))).toEqual(['在焦点面板打开', '在 Finder 中显示']);
+  });
+});

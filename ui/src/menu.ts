@@ -1,0 +1,229 @@
+import { ACTIONS, menuLabel, type ActionCtx, type ActionId } from './actions';
+import { joinPath } from './format';
+import type { Entry, Page, SortKey, SpaceColor } from './types';
+import { COLOR_NAME, PALETTE } from './workspace';
+
+/**
+ * 场景表：每个场景只列「哪些动作、什么顺序、哪些收进子菜单」。
+ * 文案、快捷键、可用性来自动作表（actions.ts）；不可用的动作在这里就不出现——菜单里没有禁用项。
+ * 执行在 main.ts 的 runMenu：动作要摸状态与 IPC，菜单只管描述。
+ */
+
+/** 复制/移动到的候选面板：同目录已排除，同路径只留一条。 */
+export type MenuTarget = { pageId: string; label: string; path: string };
+
+export type MenuContext = {
+  page: Page;
+  /** 已选条目数（行菜单是右键时的那一批）。 */
+  sel: number;
+  /** 这个页面是否在某个面板区里。 */
+  open: boolean;
+  panes: number;
+  showHidden: boolean;
+  /** 行菜单：右键点中的条目；面板/标签场景没有。 */
+  lead?: Entry;
+  targets: MenuTarget[];
+};
+
+export type MenuRun =
+  | ActionId
+  | 'openPath'
+  | 'setView'
+  | 'setSortKey'
+  | 'setSortDir'
+  | 'setColor'
+  | 'palette'
+  | 'workspaceRename'
+  | 'workspaceDuplicate'
+  | 'workspaceNew'
+  | 'workspaceDelete';
+
+export type MenuNode =
+  | { sep: true }
+  | {
+      run: MenuRun;
+      /** 动作参数：目标路径、目标面板 id、排序键、方向、视图、颜色。 */
+      arg?: string;
+      label: string;
+      hint?: string;
+      check?: boolean;
+      sub?: MenuNode[];
+    };
+
+type Override = { label?: string; hint?: string; check?: boolean; arg?: string; sub?: MenuNode[] };
+
+/** 包与指向目录的符号链接按目录算（双击是进入而不是交给外部应用）。 */
+function isDirEntry(entry: Entry): boolean {
+  return entry.kind === 'dir' || (entry.kind === 'symlink' && entry.targetIsDir);
+}
+
+function actx(c: MenuContext): ActionCtx {
+  return {
+    page: c.page,
+    sel: c.sel,
+    hasTarget: c.targets.length > 0,
+    showHidden: c.showHidden,
+    panes: c.panes,
+    open: c.open,
+    leadIsDir: c.lead ? isDirEntry(c.lead) : c.page.kind === 'dir',
+  };
+}
+
+function item(id: ActionId, c: MenuContext, over: Override = {}): MenuNode | null {
+  const action = ACTIONS[id];
+  const ctx = actx(c);
+  if (!action.enabled(ctx)) return null;
+  const node: MenuNode = { run: id, label: over.label ?? menuLabel(id, ctx) };
+  const hint = over.hint ?? action.hint;
+  if (hint) node.hint = hint;
+  const check = over.check ?? action.check?.(ctx);
+  if (check !== undefined) node.check = check;
+  if (over.arg !== undefined) node.arg = over.arg;
+  if (over.sub) node.sub = over.sub;
+  return node;
+}
+
+/** 分组之间画分隔线；整组都没有可用项时连分隔线一起省掉。 */
+function groups(...rows: (MenuNode | null)[][]): MenuNode[] {
+  const out: MenuNode[] = [];
+  for (const row of rows) {
+    const items = row.filter((node): node is MenuNode => node !== null);
+    if (!items.length) continue;
+    if (out.length) out.push({ sep: true });
+    out.push(...items);
+  }
+  return out;
+}
+
+/** 复制/移动到：只有一个目标时折叠成「复制到「X」」，多个目标才展开子菜单。 */
+function transferNodes(c: MenuContext): MenuNode[] {
+  if (!ACTIONS.copyTo.enabled(actx(c))) return [];
+  const make = (id: 'copyTo' | 'moveTo'): MenuNode => {
+    const label = menuLabel(id, actx(c));
+    const hint = ACTIONS[id].hint;
+    const single = c.targets.length === 1 ? c.targets[0] : null;
+    if (single) {
+      const node: MenuNode = { run: id, arg: single.pageId, label: `${label}${single.label}` };
+      if (hint) node.hint = hint;
+      return node;
+    }
+    const node: MenuNode = {
+      run: id,
+      label,
+      sub: c.targets.map((target) => ({ run: id, arg: target.pageId, label: target.label })),
+    };
+    if (hint) node.hint = hint;
+    return node;
+  };
+  return [make('copyTo'), make('moveTo')];
+}
+
+export function viewItems(page: Page): MenuNode[] {
+  return [
+    { run: 'setView', arg: 'list', label: '列表', check: page.mode === 'list' },
+    { run: 'setView', arg: 'icons', label: '图标', check: page.mode === 'icons' },
+  ];
+}
+
+export function sortItems(page: Page): MenuNode[] {
+  const key = (value: SortKey, label: string): MenuNode => ({
+    run: 'setSortKey',
+    arg: value,
+    label,
+    check: page.sort.key === value,
+  });
+  const way = (value: 1 | -1, label: string): MenuNode => ({
+    run: 'setSortDir',
+    arg: String(value),
+    label,
+    check: page.sort.dir === value,
+  });
+  return [
+    key('name', '名称'),
+    key('mtime', '修改日期'),
+    key('size', '大小'),
+    key('kind', '种类'),
+    { sep: true },
+    way(1, '升序'),
+    way(-1, '降序'),
+  ];
+}
+
+function colorItems(color: SpaceColor): MenuNode[] {
+  return PALETTE.map((entry) => ({ run: 'setColor', arg: entry, label: COLOR_NAME[entry], check: color === entry }));
+}
+
+function leadPath(c: MenuContext): string {
+  return c.lead ? joinPath(c.page.path, c.lead.name) : c.page.path;
+}
+
+/** 行（文件/目录）：打开 → 搬运 → 改名与复制 → 定位 → 危险。 */
+export function rowMenu(c: MenuContext): MenuNode[] {
+  const path = leadPath(c);
+  return groups(
+    [
+      item('open', c, { arg: path }),
+      item('openNewGroup', c, { arg: path }),
+      item('openSplitRow', c, { arg: path }),
+      item('openSplitCol', c, { arg: path }),
+    ],
+    transferNodes(c),
+    [item('rename', c), item('copyName', c), item('copyPath', c)],
+    [item('pinPath', c, { arg: path }), item('reveal', c, { arg: path }), item('terminal', c, { arg: path })],
+    [item('trash', c)],
+  );
+}
+
+/** 面板空白：新建 → 切分 → 显示 → 定位 → 关闭。设置面板只留面板级动作。 */
+export function paneMenu(c: MenuContext): MenuNode[] {
+  if (c.page.kind === 'settings') {
+    return groups([item('single', c)], [item('closeTab', c)], [item('help', c)]);
+  }
+  const path = c.page.path;
+  return groups(
+    [item('newFolder', c), item('newGroup', c)],
+    [item('splitRow', c), item('splitCol', c), item('single', c)],
+    [
+      item('viewChoice', c, { sub: viewItems(c.page) }),
+      item('sortChoice', c, { sub: sortItems(c.page) }),
+      item('hidden', c),
+    ],
+    [
+      item('pinPage', c),
+      item('unpinPage', c),
+      item('reveal', c, { arg: path }),
+      item('terminal', c, { arg: path }),
+    ],
+    [item('closeTab', c)],
+  );
+}
+
+/** 侧栏标签：打开/切换 → 身份 → 定位。两种身份都给 Finder 与终端入口。 */
+export function tabMenu(c: MenuContext): MenuNode[] {
+  return groups(
+    [item('openTab', c)],
+    [item('pinPage', c), item('unpinPage', c), item('closeTab', c)],
+    [item('reveal', c, { arg: c.page.path }), item('terminal', c, { arg: c.page.path })],
+  );
+}
+
+/** 工作区名：管理 → 配色子菜单 → 危险。只剩一个工作区时不给删除。 */
+export function workspaceMenu(color: SpaceColor, canDelete: boolean): MenuNode[] {
+  const out: MenuNode[] = [
+    { run: 'workspaceRename', label: '重命名工作区' },
+    { run: 'workspaceDuplicate', label: '复制工作区' },
+    { run: 'workspaceNew', label: '新建工作区' },
+    { sep: true },
+    { run: 'palette', label: '配色', sub: colorItems(color) },
+  ];
+  if (canDelete) out.push({ sep: true }, { run: 'workspaceDelete', label: '删除工作区' });
+  return out;
+}
+
+/** 侧栏「位置」里的一行：在焦点面板打开，或在 Finder 里定位。 */
+export function placeMenu(path: string): MenuNode[] {
+  return [
+    { run: 'openPath', arg: path, label: '在焦点面板打开' },
+    { run: 'reveal', arg: path, label: '在 Finder 中显示' },
+  ];
+}

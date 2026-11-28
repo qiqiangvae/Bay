@@ -148,15 +148,35 @@ export function splitFocused(ws: Workspace, dir: 'row' | 'col'): Page | null {
   return copy;
 }
 
-/** 在当前面板区切一块面板装一个新目录页（目录行右键「在右侧分栏中打开」）。 */
-export function splitToPath(ws: Workspace, path: string, defaults: PageDefaults = DEFAULT_PAGE): Page | null {
+/** 在当前面板区切一块面板装一个新目录页（目录行右键「在右侧/下方分栏中打开」）。 */
+export function splitToPath(
+  ws: Workspace,
+  path: string,
+  defaults: PageDefaults = DEFAULT_PAGE,
+  dir: 'row' | 'col' = 'row',
+): Page | null {
   const current = focusedPage(ws);
   if (!current) return null;
   const page = makePage(path, false, defaults);
   ws.pages.splice(ws.pages.indexOf(current) + 1, 0, page);
-  ws.groups[ws.activeGroup] = L.balance(L.splitAt(curGroup(ws), current.id, 'row', page.id));
+  ws.groups[ws.activeGroup] = L.balance(L.splitAt(curGroup(ws), current.id, dir, page.id));
   ws.prevFocus = ws.focused;
   ws.focused = page.id;
+  return page;
+}
+
+/** 目录行右键「在新面板区中打开」：新建一个只有该目录的面板区，插在当前面板区之后并切过去。 */
+export function openPathInNewGroup(
+  ws: Workspace,
+  path: string,
+  defaults: PageDefaults = DEFAULT_PAGE,
+): Page | null {
+  const current = focusedPage(ws);
+  if (!current) return null;
+  const page = makePage(path, false, defaults);
+  ws.pages.splice(ws.pages.indexOf(current) + 1, 0, page);
+  ws.groups.splice(ws.activeGroup + 1, 0, { type: 'pane', page: page.id });
+  activateGroup(ws, ws.activeGroup + 1, page.id);
   return page;
 }
 
