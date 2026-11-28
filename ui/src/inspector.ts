@@ -67,7 +67,8 @@ export function syncInspector(): void {
   const sig = signatureOf(sel);
   if (sig === signature) return;
   signature = sig;
-  ensureMeasure(sel.entries);
+  // 换选中只撤任务，不起新的：目录大小要点「计算」才遍历。
+  cancelMeasure();
   paint();
 }
 
@@ -100,14 +101,13 @@ function cancelMeasure(): void {
   job = null;
 }
 
-/** 只算没缓存过的目录，一个请求一个目录，算完接下一个。 */
-function ensureMeasure(entries: Entry[]): void {
+/** 点「计算」才走这里：只算没缓存过的目录，一个请求一个目录，算完接下一个。 */
+function startMeasure(entries: Entry[]): void {
   const keys = entries.filter((e) => e.kind === 'dir').map(sizeKey).filter((k) => !sizes.has(k));
   if (!keys.length) {
     cancelMeasure();
     return;
   }
-  if (job && job.keys.join('\t') === keys.join('\t')) return;
   cancelMeasure();
   job = { keys, id: null, key: null, partial: zeroSize(), stopped: false };
   nextMeasure();
@@ -317,9 +317,8 @@ export function drawerClick(target: HTMLElement): boolean {
     if (job?.id) void ipc.cancelListing(job.id).catch(() => {});
     if (job) job.id = null;
   } else {
-    // 重新计算：把停下的那批丢掉重来（缓存里本来就没有它）。
-    job = null;
-    ensureMeasure(currentSelection()?.entries ?? []);
+    // 计算 / 重新计算：把停下的那批丢掉重来（缓存里本来就没有它）。
+    startMeasure(currentSelection()?.entries ?? []);
   }
   paint();
   return true;

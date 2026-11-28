@@ -160,7 +160,7 @@ html[data-theme=dark] .hero .art{background:linear-gradient(165deg,#3a3a3e,#2c2c
   <div class="top">
     <div>
       <h1>简介 · 右侧抽屉，浮在上面不占地方</h1>
-      <p>点行看简介、点两行看合计、点面板空白看当前目录。<b style="color:rgba(255,255,255,.85)">文件夹大小自动算</b>，算的时候能停。<kbd>⌘I</kbd> 或工具栏「ⓘ 简介」召出，<kbd>Esc</kbd> 收起——抽屉是浮层，面板宽度一点不变。</p>
+      <p>点行看简介、点两行看合计、点面板空白看当前目录。<b style="color:rgba(255,255,255,.85)">文件夹大小点「计算」才算</b>，算的时候能停。<kbd>⌘I</kbd> 或工具栏「ⓘ 简介」召出，<kbd>Esc</kbd> 收起——抽屉是浮层，面板宽度一点不变。</p>
     </div>
     <span class="sp"></span>
     <button class="tbtn on" id="toggle">⌘I 简介</button>
@@ -169,7 +169,7 @@ html[data-theme=dark] .hero .art{background:linear-gradient(165deg,#3a3a3e,#2c2c
 
   <div class="keys">
     <span><b>试试</b></span>
-    <span>单点 <b>发票.pdf</b>（文件）</span><span>单点 <b>项目资料</b>（文件夹，自动算大小）</span>
+    <span>单点 <b>发票.pdf</b>（文件）</span><span>单点 <b>项目资料</b>（文件夹，点「计算」才算大小）</span>
     <span>⌘ 多选 3 行（合计）</span><span>点面板空白（当前目录）</span>
     <span style="opacity:.7">这稿默认开着，实际是召出／收起的瞬态浮层</span>
   </div>
@@ -217,7 +217,7 @@ html[data-theme=dark] .hero .art{background:linear-gradient(165deg,#3a3a3e,#2c2c
         <thead><tr><th>选中</th><th>标题与字段</th></tr></thead>
         <tbody>
           <tr><td>一个文件</td><td>大图标 + 名称 + 种类；大小（带精确字节）/ 修改时间 / 创建时间 / 位置 / 权限</td></tr>
-          <tr><td>一个文件夹</td><td>同上，大小自动开算：先出「已扫 N 项 · X MB」，扫完换成合计；可随时「停止」并保留部分结果</td></tr>
+          <tr><td>一个文件夹</td><td>同上，大小先显示「尚未计算」加一个「计算」按钮——遍历很贵，不点就不扫盘；点下去才出「已扫 N 项 · X MB」，扫完换成合计；可随时「停止」并保留部分结果</td></tr>
           <tr><td>多个条目</td><td>「N 项」+ 角标；种类写「2 个文件、1 个文件夹」；合计大小 = 文件直接相加 + 文件夹逐个扫；位置只在同一父目录时才写路径，否则「多个位置」</td></tr>
           <tr><td>没有选中</td><td>当前面板这个目录：名称、位置、项数、可用空间、权限</td></tr>
           <tr><td>符号链接</td><td>多一行「链接指向」，值可点（跳到目标所在目录）</td></tr>
@@ -236,7 +236,7 @@ html[data-theme=dark] .hero .art{background:linear-gradient(165deg,#3a3a3e,#2c2c
         <li><b>拖放要能穿透</b>：抽屉盖住的那块面板仍是落点——拖动一开始抽屉就退到 <code>pointer-events:none</code> 加淡出，松手再回来，避免「拖到被盖住的位置落不下去」。</li>
         <li><b>进度条是不定长的那种</b>：遍历前不可能知道总量，所以画一段来回走，不假装有百分比；停下来保留已经算到的数字，可以「重新计算」。</li>
         <li><b>底部动作跟着选中给</b>：复制路径恒有，「在 Finder 中显示」只在 0/1 选中时给（多选揭示哪一条都不对），「在终端中打开」只给目录。</li>
-        <li><b>大小一律自动算，一次只算一个</b>：选中变化就取消上一个任务；算过的目录按路径缓存（会话内，目录 mtime 变了才重算），所以来回点不会反复扫盘。</li>
+        <li><b>大小要点「计算」才算，一次只算一个</b>：打开抽屉、切换选中都不会自己起遍历（遍历是整棵树扫盘，不能因为顺手点了两下就烧掉几十秒），只有点「计算」才发请求；换选中就取消在跑的那个。算过的目录按路径缓存（会话内，目录 mtime 变了才重算），所以来回点不会反复扫盘。</li>
         <li><b>文件大小直接取列表已有的数字</b>（0 额外开销）；只有文件夹要遍历，所以「合计」是「文件先出、文件夹边扫边加」。</li>
         <li><b>不算的东西</b>：图片尺寸 / 音视频时长（要解码）、Finder 标签（尚未实现）、打开方式（另开一轮）。</li>
         <li><b>抽屉自己不是落点</b>：它不接收拖放，也 <code>user-select:none</code>，免得扫大小的时候字被框住。</li>
@@ -500,7 +500,6 @@ function paintInspector() {
     : `<button>⧉ 复制路径</button><button>↗ 在 Finder 中显示</button>`;
 }
 
-/** 选中变化：取消旧任务，需要的话起新的。 */
 /** 假的遍历量：按路径长度与项数编一个稳定值，看起来像真的在扫。 */
 function seedFor(keys) {
   const d = DIRS[state.focus];
@@ -510,20 +509,29 @@ function seedFor(keys) {
   return { bytes: Math.round(bytes), items };
 }
 
-function afterSelectionChange() {
+/** 当前选中里还没算过的文件夹：缓存命中的不再算。 */
+function pendingKeys() {
   const d = DIRS[state.focus];
-  const sel = selected();
-  const keys = sel.filter((e) => e.kind === 'dir').map((e) => `${d.path}/${e.name}`);
-  const need = keys.filter((k) => !cache.has(k));
-  if (!need.length) {
-    stopMeasure();
-    measure.keys = [];
-    measure.stopped = false;
-    paintInspector();
-    return;
-  }
+  return selected()
+    .filter((e) => e.kind === 'dir')
+    .map((e) => `${d.path}/${e.name}`)
+    .filter((k) => !cache.has(k));
+}
+
+/** 点「计算」才走这里：把没算过的文件夹排上，一次一个。 */
+function startPending() {
+  const need = pendingKeys();
+  if (!need.length) return;
   const seed = seedFor(need);
   startMeasure(need, seed.bytes, seed.items, paintInspector);
+  paintInspector();
+}
+
+/** 换选中：收掉旧任务（数字已经不属于当前选中），但不起新的。 */
+function selectionChanged() {
+  stopMeasure();
+  measure.keys = [];
+  measure.stopped = false;
   paintInspector();
 }
 
@@ -537,7 +545,7 @@ document.getElementById('panes').addEventListener('pointerdown', (event) => {
   if (!row) {
     state.sel[id].clear();
     render();
-    afterSelectionChange();
+    selectionChanged();
     return;
   }
   const name = row.dataset.name;
@@ -550,7 +558,7 @@ document.getElementById('panes').addEventListener('pointerdown', (event) => {
     state.sel[id].add(name);
   }
   render();
-  afterSelectionChange();
+  selectionChanged();
 });
 
 document.getElementById('ibody').addEventListener('click', (event) => {
@@ -560,7 +568,7 @@ document.getElementById('ibody').addEventListener('click', (event) => {
       toast('已停止，保留已经算到的部分');
       paintInspector();
     } else {
-      afterSelectionChange();
+      startPending();
     }
     return;
   }
@@ -571,9 +579,8 @@ document.getElementById('ibody').addEventListener('click', (event) => {
 
 function setOpen(open) {
   state.open = open;
+  if (!open) selectionChanged();
   render();
-  if (open) afterSelectionChange();
-  else stopMeasure();
 }
 document.getElementById('toggle').addEventListener('click', () => setOpen(!state.open));
 document.getElementById('ttoggle').addEventListener('click', () => setOpen(!state.open));
@@ -606,7 +613,6 @@ render();
 // 默认选中「发票.pdf」，一进来就能看到单选形态。
 state.sel.downloads.add('发票.pdf');
 render();
-afterSelectionChange();
 </script>
 </body>
 </html>
