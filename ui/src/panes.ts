@@ -62,6 +62,15 @@ function crumbHTML(path: string): string {
     .join('<span class="sep">›</span>');
 }
 
+/**
+ * 常驻只有一个 21px 的搜索 icon，点开才展开成输入框——省下的宽度都给面包屑。
+ * 展开态是临时态，由 main 的点击/焦点管；这里只按「有没有词」决定 icon 是否转强调色。
+ */
+export function filterBoxHTML(pageId: string, query: string): string {
+  const word = query.trim();
+  return `<div class="fbox${word ? ' on' : ''}"><button class="ico" data-fopen="${pageId}" title="${word ? esc(`过滤：${word}`) : '过滤 /'}">${I.search}</button><span class="slot"><input class="search" data-search="${pageId}" value="${esc(query)}" placeholder="过滤" autocomplete="off" spellcheck="false" tabindex="-1"></span></div>`;
+}
+
 function paneHTML(page: Page): string {
   if (page.kind === 'settings') return settingsPaneHTML(page.id);
   const w = ws();
@@ -86,7 +95,7 @@ function paneHTML(page: Page): string {
         <button class="navbtn" data-pact="back" title="后退 ⌘[" ${page.idx === 0 ? 'disabled' : ''}>${I.chevL}</button>
         <button class="navbtn" data-pact="fwd" title="前进 ⌘]" ${page.idx >= page.hist.length - 1 ? 'disabled' : ''}>${I.chevR}</button>
         <div class="crumbs">${crumbHTML(page.path)}</div>
-        <div class="searchbox">${I.search}<input class="search" data-search="${page.id}" value="${esc(viewOf(page.id).query)}" placeholder="过滤" autocomplete="off" spellcheck="false"></div>
+        ${filterBoxHTML(page.id, viewOf(page.id).query)}
         <button class="pb-btn" data-pact="more" title="面板菜单">${I.more}</button>
       </div>
       <div class="list" data-list="${page.id}">
