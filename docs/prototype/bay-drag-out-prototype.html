@@ -1,0 +1,667 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 拖出到 Finder（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{min-height:100%}
+body{
+  margin:0;padding:18px 22px 26px;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1200px 700px at 10% 6%,#2f3d58 0%,transparent 58%),
+    radial-gradient(900px 600px at 92% 94%,#4b2c4e 0%,transparent 62%),
+    linear-gradient(155deg,#12161d,#20262f 55%,#171a20);
+}
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --sidebar:rgba(238,238,240,.74); --list:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#0a6cff; --accent-sel:#0a6cff; --danger:#d70015;
+  --chip:rgba(0,0,0,.055); --accent-soft:rgba(10,108,255,.13); --danger-soft:rgba(215,0,21,.1);
+  --cols:minmax(140px,1fr) 112px 66px;
+  --shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4);
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --sidebar:rgba(38,38,40,.74); --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#0a84ff; --accent-sel:#0a6cff; --danger:#ff6961;
+  --chip:rgba(255,255,255,.09); --accent-soft:rgba(10,132,255,.2); --danger-soft:rgba(255,105,97,.16);
+  --shadow:0 30px 70px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+}
+.shell{width:min(100%,1240px);margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.top{display:flex;align-items:flex-end;gap:12px;color:#fff;flex-wrap:wrap}
+.top h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.2px}
+.top p{margin:0;font-size:12px;line-height:1.65;color:rgba(255,255,255,.62)}
+.top .sp{margin-left:auto}
+.tbtn{height:26px;padding:0 10px;border:.5px solid rgba(255,255,255,.22);border-radius:7px;background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:12px;cursor:pointer}
+.tbtn:hover{background:rgba(255,255,255,.16)}
+.keys{display:flex;gap:6px;flex-wrap:wrap;color:rgba(255,255,255,.55);font-size:11.5px;align-items:center}
+.keys b{font-weight:600;color:rgba(255,255,255,.78)}
+kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;border-radius:4px;background:rgba(255,255,255,.1);border:.5px solid rgba(255,255,255,.16);color:#fff}
+#mode{padding:3px 8px;border-radius:20px;font-size:11px;background:rgba(255,255,255,.1);border:.5px solid rgba(255,255,255,.2);color:rgba(255,255,255,.7)}
+#mode.os{background:rgba(10,132,255,.28);border-color:rgba(120,180,255,.7);color:#fff}
+
+/* ====== 桌面舞台：窗口外的区域就是 Finder 落点 ====== */
+.stage{
+  position:relative;border-radius:14px;padding:64px 74px;
+  background:
+    radial-gradient(700px 380px at 78% 12%,rgba(88,120,190,.5),transparent 70%),
+    radial-gradient(600px 400px at 12% 88%,rgba(150,90,140,.42),transparent 72%),
+    linear-gradient(150deg,#1d2431,#2a3040 58%,#20242e);
+  box-shadow:0 26px 60px rgba(0,0,0,.34),inset 0 0 0 .5px rgba(255,255,255,.1);
+  transition:box-shadow .12s;
+}
+.stage.os-hot{box-shadow:0 26px 60px rgba(0,0,0,.34),inset 0 0 0 2px var(--accent),inset 0 0 90px rgba(10,132,255,.22)}
+.stage .tag{position:absolute;top:14px;left:18px;color:rgba(255,255,255,.42);font-size:11px;letter-spacing:.3px;display:flex;align-items:center;gap:6px}
+.stage .tag b{color:rgba(255,255,255,.72);font-weight:600}
+.stage.os-hot .tag b{color:#7fb6ff}
+.desknode{position:absolute;display:flex;flex-direction:column;align-items:center;gap:7px;color:#fff;font-size:11.5px;
+  text-shadow:0 1px 4px rgba(0,0,0,.6);user-select:none}
+.desknode .tile{width:54px;height:54px;border-radius:13px;display:grid;place-items:center;color:#fff;
+  background:linear-gradient(160deg,rgba(255,255,255,.26),rgba(255,255,255,.12));
+  border:.5px solid rgba(255,255,255,.32);box-shadow:0 8px 20px rgba(0,0,0,.28);transition:all .12s}
+.desknode.os-hot .tile{background:linear-gradient(160deg,#3d8bff,#0a6cff);border-color:#fff;box-shadow:0 0 0 3px rgba(10,108,255,.4),0 10px 24px rgba(0,0,0,.35)}
+.desknode .tile svg{width:30px;height:30px}
+#nodeMail{right:26px;top:26px}
+#nodeFolder{right:26px;bottom:26px}
+
+/* ====== 窗口 ====== */
+.win{position:relative;z-index:2;display:flex;height:520px;border-radius:11px;overflow:hidden;background:var(--bg);box-shadow:var(--shadow)}
+.sb{width:196px;flex:none;background:var(--sidebar);backdrop-filter:blur(30px) saturate(170%);border-right:.5px solid var(--line);padding:0 8px;display:flex;flex-direction:column;gap:1px;font-size:12.5px}
+.sb .lights{height:40px;display:flex;align-items:center;gap:7px;padding-left:2px}
+.l{width:11px;height:11px;border-radius:50%}
+.l.r{background:#ff5f57}.l.y{background:#febc2e}.l.g{background:#28c840}
+.sb .app{font-weight:600;margin-bottom:8px;padding-left:2px}
+.sb .row{display:flex;align-items:center;gap:7px;height:27px;padding:0 7px;border-radius:6px;color:var(--text);transition:background .1s}
+.sb .row .x{margin-left:auto;color:var(--dim);font-size:11px}
+.sb .row.on{background:var(--accent-soft)}
+.sb .row.hot{background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
+.sb .row.trash.hot{background:var(--danger-soft);box-shadow:inset 0 0 0 1px var(--danger);color:var(--danger)}
+.sb .t{font-size:10.5px;color:var(--dim);padding:9px 7px 4px;letter-spacing:.4px}
+.sb .hr{height:.5px;background:var(--line);margin:7px 0}
+.sb .bottom{margin-top:auto;display:flex;align-items:center;gap:6px;padding:9px 4px;color:var(--dim);font-size:11px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--accent)}
+
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.tb{height:38px;flex:none;display:flex;align-items:center;gap:12px;padding:0 12px;border-bottom:.5px solid var(--line);font-size:12px;color:var(--dim)}
+.tb .sep{width:.5px;height:15px;background:var(--line)}
+.panes{flex:1;min-height:0;display:flex;gap:8px;padding:8px}
+.pane{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--list);border:.5px solid var(--line);border-radius:9px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.06);position:relative}
+.pane.focus{box-shadow:0 0 0 2px var(--accent),0 1px 3px rgba(0,0,0,.12)}
+.pane.hot{box-shadow:inset 0 0 0 2px var(--accent);background:var(--accent-soft)}
+.pane.dim{opacity:.55}
+.phead{height:29px;flex:none;display:flex;align-items:center;gap:5px;padding:0 9px;border-bottom:.5px solid var(--line);font-size:12px;color:var(--dim)}
+.phead .path{color:var(--text);font-weight:500}
+.phead .r{margin-left:auto;opacity:.7}
+.crumb{padding:1px 5px;border-radius:5px;transition:background .1s}
+.crumb.hot{background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
+.thead{height:23px;flex:none;display:grid;grid-template-columns:var(--cols);align-items:center;background:var(--bg-head);border-bottom:.5px solid var(--line);color:var(--dim);font-size:11px}
+.thead>div{padding-left:8px}
+.thead>div:last-child{text-align:right;padding-right:8px}
+.rows{flex:1;min-height:0;overflow:auto}
+.row{display:grid;grid-template-columns:var(--cols);height:27px;align-items:center;font-size:12.5px;cursor:default;user-select:none;transition:background .08s}
+.row>div{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-left:8px;display:flex;align-items:center;gap:6px}
+.row>.c-size{justify-content:flex-end;text-align:right;padding-right:8px;font-variant-numeric:tabular-nums}
+.row .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row:hover{background:var(--hover)}
+.row.sel,.row.sel:hover{background:var(--accent-sel);color:#fff}
+.row.sel .c-size,.row.sel .c-date{color:rgba(255,255,255,.85)}
+.row.dragging{opacity:.45}
+.row.hot{background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
+.row.hot.sel{color:#fff}
+html.drag-lock,html.drag-lock *{-webkit-user-select:none!important;user-select:none!important}
+.ico{width:15px;height:15px;flex:none}
+.empty{padding:18px 12px;color:var(--dim);font-size:12px}
+.status{height:22px;flex:none;display:flex;align-items:center;gap:14px;padding:0 12px;border-top:.5px solid var(--line);font-size:11px;color:var(--dim);background:var(--bg)}
+.status .to{color:var(--accent);font-weight:500}
+
+/* ====== 页内幽灵 ====== */
+#ghost{position:fixed;left:0;top:0;z-index:40;pointer-events:none;opacity:0;transition:opacity .1s}
+#ghost.on{opacity:1}
+#ghost i{display:block;padding:5px 10px;border-radius:8px;background:rgba(28,28,30,.92);color:#fff;font-size:11.5px;font-style:normal;white-space:nowrap;box-shadow:0 8px 22px rgba(0,0,0,.35)}
+#ghost.danger i{background:var(--danger)}
+
+/* ====== 系统拖影（越出窗口后由 AppKit 画，这里照原样仿一个） ====== */
+#proxy{position:fixed;left:0;top:0;z-index:50;pointer-events:none;opacity:0;
+  transition:opacity .14s ease,transform .14s cubic-bezier(.2,.9,.3,1);will-change:transform}
+#proxy.on{opacity:1}
+#proxy .stack{position:relative;width:58px;height:58px}
+#proxy .stack i{position:absolute;inset:0;border-radius:12px;background:linear-gradient(165deg,#fff,#e9e9ef);
+  border:.5px solid rgba(0,0,0,.16);box-shadow:0 10px 24px rgba(0,0,0,.34);display:grid;place-items:center;color:#4a4a55}
+#proxy .stack i svg{width:30px;height:30px}
+
+.toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,14px);display:flex;align-items:center;gap:12px;
+  padding:9px 12px 9px 15px;border-radius:10px;background:rgba(28,28,30,.94);color:#fff;font-size:12.5px;
+  box-shadow:0 12px 34px rgba(0,0,0,.4);opacity:0;pointer-events:none;transition:opacity .16s,transform .16s;z-index:9}
+.toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.toast button{border:0;background:rgba(255,255,255,.16);color:#fff;font:inherit;font-size:12px;padding:4px 9px;border-radius:6px;cursor:pointer}
+.toast button:hover{background:rgba(255,255,255,.26)}
+
+/* ====== 说明区 ====== */
+.grid{display:grid;grid-template-columns:1.05fr .95fr;gap:14px;align-items:start}
+@media(max-width:980px){.grid{grid-template-columns:1fr}}
+.card{background:rgba(255,255,255,.055);border:.5px solid rgba(255,255,255,.13);border-radius:10px;padding:13px 15px;color:rgba(255,255,255,.72)}
+.card h2{margin:0 0 9px;font-size:12.5px;font-weight:600;color:#fff}
+.card table{width:100%;border-collapse:collapse;font-size:11.5px}
+.card th{text-align:left;font-weight:600;color:rgba(255,255,255,.55);font-size:11px;padding:0 0 6px}
+.card td{padding:5px 0;border-top:.5px solid rgba(255,255,255,.09);vertical-align:top}
+.card td:first-child{color:rgba(255,255,255,.9);white-space:nowrap;padding-right:14px}
+.card code{font:10.5px/1.7 ui-monospace,SFMono-Regular,Menlo,monospace;padding:1px 4px;border-radius:3px;background:rgba(255,255,255,.1);color:rgba(255,255,255,.85)}
+.card ul{margin:0;padding-left:16px;font-size:11.5px;line-height:1.85}
+.card li::marker{color:rgba(255,255,255,.35)}
+.card li b{color:rgba(255,255,255,.9);font-weight:600}
+.card .no{color:rgba(255,170,170,.85)}
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="top">
+    <div>
+      <h1>拖出到 Finder · 拖动越出窗口就交给系统</h1>
+      <p>窗口内还是现在这套页内拖放；<b style="color:rgba(255,255,255,.85)">指针越出窗口 = 交给 macOS 起一次真正的拖放会话</b>。拖到窗口外的桌面、右侧的 Finder 文件夹、或者「邮件」上都试试。</p>
+    </div>
+    <span class="sp"></span>
+    <span id="mode">等待拖动</span>
+    <button class="tbtn" id="reset">重置</button>
+    <button class="tbtn" id="theme">切换亮/暗</button>
+  </div>
+
+  <div class="keys">
+    <span><b>手势</b></span><span>按住行 → 移动超过 4px 开始拖</span><kbd>⌥</kbd><span>复制（要在越出窗口前按住）</span><kbd>Esc</kbd><span>取消</span>
+  </div>
+
+  <div class="stage" id="stage">
+    <div class="tag">窗口外 · <b>桌面 / Finder</b> —— 松手就由系统接手</div>
+
+    <div class="win" id="win">
+      <aside class="sb">
+        <div class="lights"><i class="l r"></i><i class="l y"></i><i class="l g"></i></div>
+        <div class="app">Bay</div>
+        <div class="row on"><span>项目</span><span class="x">×</span></div>
+        <div class="t">位置</div>
+        <div class="row" data-drop data-drop-dir="~">主目录</div>
+        <div class="hr"></div>
+        <div class="row" data-drop data-drop-dir="~/下载"><span>下载</span><span class="x">×</span></div>
+        <div class="row" data-drop data-drop-dir="~/文稿"><span>文稿</span><span class="x">×</span></div>
+        <div class="row trash" data-drop data-drop-trash="1"><span>🗑 废纸篓</span></div>
+        <div class="bottom"><i class="dot"></i>Aurora<i style="margin-left:auto">⚙</i></div>
+      </aside>
+
+      <div class="main">
+        <div class="tb">
+          <span>＋ 新建文件夹</span><span>✎ 重命名</span><span>🗑 删除</span>
+          <i class="sep"></i><span>⇥ 复制到「文稿」</span>
+          <i class="sep"></i><span>☰ 列表</span><span>▦ 图标</span>
+        </div>
+        <div class="panes" id="panes"></div>
+        <div class="status" id="status"></div>
+      </div>
+    </div>
+
+    <div class="desknode" id="nodeMail">
+      <span class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="2.5" y="5" width="19" height="14" rx="2.4"/><path d="m3 7 9 6 9-6"/></svg></span>
+      <span>邮件</span>
+    </div>
+    <div class="desknode" id="nodeFolder">
+      <span class="tile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M2.6 19.4V6.2c0-.7.6-1.3 1.3-1.3h4.6l1.8 2.1h9.8c.7 0 1.3.6 1.3 1.3v11.1z"/></svg></span>
+      <span>项目资料</span>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>越出窗口之后</h2>
+      <table>
+        <thead><tr><th>落在</th><th>谁动手</th><th>源目录</th></tr></thead>
+        <tbody>
+          <tr><td>窗口外的桌面 / Finder 文件夹</td><td>Finder 自己搬，Bay 不重复搬</td><td>文件消失，靠监听刷新</td></tr>
+          <tr><td>邮件 / Slack 等只读目标</td><td>目标读一份，原件不动</td><td>不变</td></tr>
+          <tr><td>拖回窗口里松手</td><td>没人动手（自投无效，丢弃）</td><td>不变</td></tr>
+          <tr><td>松手在空白桌面（无目标）</td><td>取消，拖影飞回去</td><td>不变</td></tr>
+          <tr><td>拖动中 <kbd>Esc</kbd> / 右键</td><td>取消</td><td>不变</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>口径</h2>
+      <ul>
+        <li><b>一次手势，两段</b>：窗口内走现有页内拖放（自绘幽灵 + 落点高亮），指针越出窗口边界那一刻把控制权交给 <code>NSView.beginDraggingSessionWithItems</code>，之后拖影、落点、复制/移动全由系统画。</li>
+        <li><b>默认移动，⌥ 复制</b>，与页内拖动一致。修饰键必须在<b>越出窗口前</b>按住——会话一旦开始，源侧声明的操作就定死了（<code>NSDragOperation</code> 只有一个掩码），越出窗口后再按 ⌥ 只会在 Finder 那边被忽略。</li>
+        <li><b>越出窗口后不再知道结果</b>：系统只回报「放没放下」，不回报放到了哪、是搬还是拷。所以不弹提示、不进撤销栈，源目录交给目录监听（fsevents）刷新；选中项里已消失的顺手剔掉。</li>
+        <li><b>自投防重</b>：会话活着的时候，自己窗口收到的「外来文件拖入」事件一律当噪声忽略——否则拖出去又拖回来的那一下会被当成从 Finder 复制进来，凭空多一份。</li>
+        <li><b>搜索态照旧不参与</b>：结果行身份是完整路径，页内拖放的源按「面板目录 + 名字」拼，先不允许拖出。</li>
+        <li><b>废纸篓页</b>不用特殊处理：它就是普通目录页，从里面拖出到 Finder 即还原（默认移动）。</li>
+        <li class="no"><b>多选的真样子</b>：每个 item 共用同一个拖动框，叠在一起看起来就<b>只有一个图标、没有「N 项」角标</b>（这块原型照实画了，数量只写在本窗口的状态条上）。想要角标得自己合成一张 PNG 底图，本轮不做。</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<div id="ghost"><i>移动 1 项</i></div>
+<div id="proxy"><div class="stack"><i></i></div></div>
+<div class="toast" id="toast"><span id="toastText"></span><button id="toastUndo">撤销</button></div>
+
+<script>
+const DIRS = {
+  downloads: {
+    title: '下载', path: '~/下载', crumbs: ['~', '下载'],
+    entries: [
+      { name: '报告.html', kind: 'file', date: '今天 11:02', size: '326 KB' },
+      { name: '截图 2026-11-26.png', kind: 'file', date: '昨天 18:40', size: '1.2 MB' },
+      { name: '发票.pdf', kind: 'file', date: '11月20日', size: '88 KB' },
+      { name: '项目资料', kind: 'dir', date: '11月18日', size: '—' },
+      { name: '草稿.md', kind: 'file', date: '11月12日', size: '4 KB' },
+    ],
+  },
+  documents: {
+    title: '文稿', path: '~/文稿', crumbs: ['~', '文稿'],
+    entries: [
+      { name: '说明.md', kind: 'file', date: '11月25日', size: '2 KB' },
+      { name: '归档', kind: 'dir', date: '11月10日', size: '—' },
+      { name: '旧报告.html', kind: 'file', date: '11月03日', size: '311 KB' },
+    ],
+  },
+};
+
+const ICO = {
+  dir: '<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M1.8 12.6V4.1c0-.5.4-.9.9-.9h3.1l1.2 1.4h6.3c.5 0 .9.4.9.9v7.1c0 .5-.4.9-.9.9H2.7c-.5 0-.9-.4-.9-.9z"/></svg>',
+  file: '<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M4 1.7h5l3 3v9.6H4z"/><path d="M9 1.7v3h3"/></svg>',
+  md: '<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M4 1.7h5l3 3v9.6H4z"/><path d="M6 8v4M10 8v4M6 8l2 2 2-2"/></svg>',
+  pdf: '<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M4 1.7h5l3 3v9.6H4z"/><path d="M6.4 8.4h3.2v3.2H6.4z"/></svg>',
+  png: '<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M4 1.7h5l3 3v9.6H4z"/><circle cx="7" cy="8.5" r="1"/><path d="M4.6 11.6 7 9.6l1.8 1.4 1.2-1 1.4 1.6"/></svg>',
+};
+const iconFor = (entry) => {
+  if (entry.kind === 'dir') return ICO.dir;
+  const ext = entry.name.split('.').pop().toLowerCase();
+  return ICO[ext] || ICO.file;
+};
+/** 系统拖影用的图标：比行内的大一号，去掉 .ico 宽度约束。 */
+const bigIcon = (entry) => iconFor(entry).replace('class="ico"', 'class="pico"');
+
+const state = {
+  focus: 'downloads',
+  sel: { downloads: new Set(), documents: new Set() },
+  desk: 0,
+  lastEvent: '页内拖动',
+};
+
+/* ---------- 快照：原型里的撤销只回滚内存 ---------- */
+const snapshot = () => JSON.stringify({
+  dirs: DIRS,
+  sel: { downloads: [...state.sel.downloads], documents: [...state.sel.documents] },
+});
+const restore = (raw) => {
+  const s = JSON.parse(raw);
+  Object.keys(DIRS).forEach((k) => { DIRS[k].entries = s.dirs[k].entries; });
+  state.sel = { downloads: new Set(s.sel.downloads), documents: new Set(s.sel.documents) };
+  render();
+};
+const undoStack = [];
+const pushUndo = (before) => { undoStack.push(before); if (undoStack.length > 20) undoStack.shift(); };
+
+let toastTimer;
+function toast(text, undoable) {
+  document.getElementById('toastText').textContent = text;
+  document.getElementById('toastUndo').style.display = undoable ? '' : 'none';
+  document.getElementById('toast').classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => document.getElementById('toast').classList.remove('on'), 2600);
+}
+function undo() {
+  const before = undoStack.pop();
+  if (!before) { toast('没有可撤销的操作', false); return; }
+  restore(before);
+  toast('已撤销', false);
+}
+
+/* ---------- 渲染 ---------- */
+function render() {
+  const panes = document.getElementById('panes');
+  panes.innerHTML = '';
+  for (const id of ['downloads', 'documents']) {
+    const dir = DIRS[id];
+    const pane = document.createElement('div');
+    pane.className = 'pane' + (state.focus === id ? ' focus' : '');
+    pane.dataset.pane = id;
+    pane.dataset.drop = '';
+    pane.dataset.dropDir = dir.path;
+    pane.dataset.dropPane = id;
+    const crumbs = dir.crumbs
+      .map((label) => `<span class="crumb" data-drop data-drop-dir="${label === '~' ? '~' : dir.path}">${label}</span>`)
+      .join('<span style="opacity:.5">›</span>');
+    const rows = dir.entries.map((entry) => {
+      const sel = state.sel[id].has(entry.name);
+      const drop = entry.kind === 'dir'
+        ? ` data-drop data-drop-dir="${dir.path}/${entry.name}" data-drop-label="${entry.name}"`
+        : '';
+      return `<div class="row${sel ? ' sel' : ''}" data-name="${entry.name}" data-pane="${id}"${drop}>
+        <div class="c-name">${iconFor(entry)}<span class="nm">${entry.name}</span></div>
+        <div class="c-date">${entry.date}</div>
+        <div class="c-size">${entry.size}</div>
+      </div>`;
+    }).join('');
+    pane.innerHTML = `
+      <div class="phead"><span class="path">${dir.title}</span>${crumbs}<span class="r">⌕ ⋯</span></div>
+      <div class="thead"><div>名称</div><div>修改日期</div><div style="text-align:right">大小</div></div>
+      <div class="rows">${rows || '<div class="empty">文件夹为空</div>'}</div>`;
+    panes.appendChild(pane);
+  }
+  paintStatus();
+}
+
+/** 状态条单独刷新：拖动过程中不能重建面板 DOM（会丢掉 .dim / .dragging）。 */
+function paintStatus() {
+  const dir = DIRS[state.focus];
+  document.getElementById('status').innerHTML =
+    `<span>${dir.path}</span><span>${dir.entries.length} 项</span><span>已选 ${state.sel[state.focus].size} 项</span>` +
+    `<span>桌面 ${state.desk} 项</span><span class="to">${state.lastEvent}</span>`;
+}
+
+/* ---------- 拖动 ---------- */
+const DRAG_THRESHOLD = 4;
+const winEl = document.getElementById('win');
+const stageEl = document.getElementById('stage');
+const proxyEl = document.getElementById('proxy');
+const modeEl = document.getElementById('mode');
+let press = null;
+let drag = null;
+let phase = null;          // 'inapp' | 'os'
+let osMode = 'move';       // 越出窗口那一刻的 ⌥ 状态，之后不再变
+let osTarget = null;       // 'desk' | 'folder' | 'mail' | null
+let suppressClick = false;
+let alt = false;
+let pt = { x: 0, y: 0 };
+
+const ghost = () => document.getElementById('ghost');
+
+function setMode(label, os) {
+  modeEl.textContent = label;
+  modeEl.classList.toggle('os', !!os);
+}
+
+function outsideWin(x, y) {
+  const r = winEl.getBoundingClientRect();
+  return x < r.left || x > r.right || y < r.top || y > r.bottom;
+}
+
+/** 页内落点解析：与 ui/src/drag.ts 同口径。 */
+function resolveDrop(el, source) {
+  const target = el?.closest?.('[data-drop]');
+  if (!target) return null;
+  const names = source.names.length;
+  if (target.dataset.dropTrash) return { kind: 'trash', names };
+  const dir = target.dataset.dropDir;
+  if (!dir) return null;
+  if (dir === source.dir) return null;
+  if (target.dataset.dropPane && target.dataset.dropPane === source.pane) return null;
+  return { kind: 'drop', dir, mode: alt ? 'copy' : 'move', names, label: target.dataset.dropLabel ?? dir };
+}
+
+function highlight(drop, el) {
+  document.querySelectorAll('.hot').forEach((n) => n.classList.remove('hot'));
+  if (!drop || !el) return;
+  el.closest('[data-drop]')?.classList.add('hot');
+}
+
+/* ---------- 页内：真搬 ---------- */
+function perform(drop, source) {
+  const before = snapshot();
+  const src = DIRS[source.pane];
+  const names = [...source.names];
+  if (drop.kind === 'trash') {
+    src.entries = src.entries.filter((e) => !names.includes(e.name));
+    state.sel[source.pane].clear();
+    pushUndo(before);
+    render();
+    toast(`已移到废纸篓 ${names.length} 项`, true);
+    return;
+  }
+  const targetId = Object.keys(DIRS).find((id) => DIRS[id].path === drop.dir);
+  if (drop.mode === 'copy') {
+    if (targetId) {
+      const taken = new Set(DIRS[targetId].entries.map((e) => e.name));
+      for (const name of names) {
+        const entry = src.entries.find((e) => e.name === name);
+        if (!entry) continue;
+        let final = name;
+        for (let n = 2; taken.has(final); n += 1) {
+          const dot = name.lastIndexOf('.');
+          final = dot > 0 ? `${name.slice(0, dot)} ${n}${name.slice(dot)}` : `${name} ${n}`;
+        }
+        taken.add(final);
+        DIRS[targetId].entries.push({ ...entry, name: final });
+      }
+    }
+    pushUndo(before);
+    render();
+    toast(`已复制 ${names.length} 项到「${drop.label}」`, true);
+    return;
+  }
+  const saved = JSON.parse(before).dirs[source.pane].entries;
+  src.entries = src.entries.filter((e) => !names.includes(e.name));
+  state.sel[source.pane].clear();
+  if (targetId) {
+    for (const name of names) {
+      const entry = saved.find((e) => e.name === name);
+      if (entry) DIRS[targetId].entries.push(entry);
+    }
+  }
+  pushUndo(before);
+  render();
+  toast(`已移动 ${names.length} 项到「${drop.label}」`, true);
+}
+
+/* ---------- 越出窗口：交给系统 ---------- */
+function enterOs(x, y) {
+  phase = 'os';
+  osMode = alt ? 'copy' : 'move';
+  osTarget = null;
+  ghost().classList.remove('on');
+  document.querySelectorAll('.hot').forEach((n) => n.classList.remove('hot'));
+  document.querySelectorAll('.pane').forEach((n) => n.classList.add('dim'));
+  const first = DIRS[drag.pane].entries.find((e) => e.name === drag.names[0]);
+  // 系统只画一个拖影：多个 item 共用同一个 frame，叠在一起看起来就是一个图标，没有数量角标。
+  proxyEl.querySelector('.stack').innerHTML = `<i>${first ? bigIcon(first) : ICO.file}</i>`;
+  proxyEl.classList.add('on');
+  const label = `${osMode === 'copy' ? '复制' : '移动'} ${drag.names.length} 项`;
+  setMode(`系统接管 · ${label}`, true);
+  state.lastEvent = `交给系统 · ${label}`;
+  moveProxy(x, y);
+  paintStatus();
+}
+
+function moveProxy(x, y) {
+  proxyEl.style.transform = `translate(${x + 10}px, ${y + 8}px)`;
+}
+
+function updateOsTarget(x, y) {
+  const el = document.elementFromPoint(x, y);
+  const node = el?.closest?.('.desknode') ?? null;
+  // 窗口压在桌面中间：回到窗口里就是「没人接」，不是桌面落点。
+  const overWin = !outsideWin(x, y);
+  let target = null;
+  if (node) target = node.id === 'nodeMail' ? 'mail' : 'folder';
+  else if (!overWin && (stageEl.contains(el) || el === stageEl)) target = 'desk';
+  document.querySelectorAll('.desknode').forEach((n) => n.classList.remove('os-hot'));
+  stageEl.classList.toggle('os-hot', target === 'desk');
+  if (node) { node.classList.add('os-hot'); stageEl.classList.remove('os-hot'); }
+  osTarget = target;
+  setMode(target ? `系统接管 · ${osMode === 'copy' ? '复制' : '移动'} ${drag.names.length} 项` : '系统接管 · 这里没人接', true);
+}
+
+/** 系统那边真做完了：Bay 只是「文件不在原处了」。 */
+function performOut(target, mode) {
+  const names = [...drag.names];
+  const src = DIRS[drag.pane];
+  const saved = JSON.parse(JSON.stringify(src.entries));
+  const taken = names
+    .map((name) => saved.find((e) => e.name === name))
+    .filter(Boolean);
+  if (target === 'mail') {
+    toast(`邮件会附上 ${names.length} 项，原件不动`, false);
+    return;
+  }
+  if (mode === 'move') {
+    src.entries = src.entries.filter((e) => !names.includes(e.name));
+    state.sel[drag.pane].clear();
+  }
+  if (target === 'folder') {
+    const docEntries = DIRS.documents.entries;
+    const have = new Set(docEntries.map((e) => e.name));
+    for (const entry of taken) {
+      if (!have.has(entry.name)) docEntries.push(entry);
+    }
+  } else {
+    state.desk += names.length;
+  }
+  toast(`已交给 Finder · ${mode === 'copy' ? '复制' : '移动'} ${names.length} 项`, false);
+}
+
+function endAll() {
+  phase = null;
+  drag = null;
+  press = null;
+  osTarget = null;
+  document.documentElement.classList.remove('drag-lock');
+  ghost().classList.remove('on');
+  proxyEl.classList.remove('on');
+  stageEl.classList.remove('os-hot');
+  document.querySelectorAll('.desknode').forEach((n) => n.classList.remove('os-hot'));
+  document.querySelectorAll('.dragging, .hot, .dim').forEach((n) => n.classList.remove('dragging', 'hot', 'dim'));
+  setMode('等待拖动', false);
+}
+
+function beginDrag(x, y) {
+  drag = { pane: press.pane, names: press.names, dir: DIRS[press.pane].path };
+  for (const name of drag.names) {
+    document.querySelectorAll(`.row[data-name="${CSS.escape(name)}"]`).forEach((row) => row.classList.add('dragging'));
+  }
+  document.documentElement.classList.add('drag-lock');
+  window.getSelection()?.removeAllRanges();
+  phase = 'inapp';
+  ghost().classList.add('on');
+  ghost().querySelector('i').textContent = `${alt ? '复制' : '移动'} ${drag.names.length} 项`;
+  ghost().style.transform = `translate(${x + 14}px, ${y + 10}px)`;
+  setMode('页内拖动', false);
+  state.lastEvent = '页内拖动';
+}
+
+function inappHover(x, y) {
+  const el = document.elementFromPoint(x, y);
+  const drop = resolveDrop(el, drag);
+  highlight(drop, el);
+  ghost().querySelector('i').textContent =
+    drop?.kind === 'trash' ? '移到废纸篓' : `${alt ? '复制' : '移动'} ${drag.names.length} 项`;
+  ghost().classList.toggle('danger', drop?.kind === 'trash');
+  ghost().style.transform = `translate(${x + 14}px, ${y + 10}px)`;
+}
+
+/* ---------- 手势 ---------- */
+document.addEventListener('pointerdown', (event) => {
+  const row = event.target.closest?.('.row[data-name]');
+  if (!row || event.button !== 0) return;
+  const pane = row.dataset.pane;
+  const name = row.dataset.name;
+  const additive = event.metaKey || event.ctrlKey || event.shiftKey;
+  state.focus = pane;
+  if (!state.sel[pane].has(name)) {
+    if (!additive) state.sel[pane].clear();
+    state.sel[pane].add(name);
+  }
+  render();
+  press = { pane, names: [...state.sel[pane]], x: event.clientX, y: event.clientY };
+  alt = event.altKey;
+});
+
+document.addEventListener('pointermove', (event) => {
+  alt = event.altKey;
+  pt = { x: event.clientX, y: event.clientY };
+  if (press && !drag) {
+    if (Math.hypot(event.clientX - press.x, event.clientY - press.y) > DRAG_THRESHOLD) beginDrag(pt.x, pt.y);
+  }
+  if (!drag) return;
+  if (phase === 'inapp' && outsideWin(pt.x, pt.y)) enterOs(pt.x, pt.y);
+  if (phase === 'os') {
+    moveProxy(pt.x, pt.y);
+    updateOsTarget(pt.x, pt.y);
+    event.preventDefault();
+    return;
+  }
+  inappHover(pt.x, pt.y);
+  event.preventDefault();
+});
+
+document.addEventListener('pointerup', (event) => {
+  if (!drag) { press = null; return; }
+  const source = { pane: drag.pane, names: [...drag.names], dir: drag.dir };
+  const wasOs = phase === 'os';
+  const target = osTarget;
+  const mode = osMode;
+  if (wasOs) {
+    // 越出窗口后松手：系统那边已经结束，这里只管收摊与刷新。
+    const dropped = target === 'desk' || target === 'folder' || target === 'mail';
+    const keep = { pane: source.pane, names: source.names };
+    drag = { ...drag, ...keep };
+    if (!dropped) {
+      state.lastEvent = '系统拖放取消';
+      endAll();
+      render();
+      return;
+    }
+    performOut(target, mode);
+    suppressClick = true;
+    endAll();
+    render();
+    setTimeout(() => { suppressClick = false; }, 400);
+    return;
+  }
+  const drop = resolveDrop(document.elementFromPoint(event.clientX, event.clientY), source);
+  endAll();
+  suppressClick = true;
+  setTimeout(() => { suppressClick = false; }, 400);
+  if (drop) perform(drop, source);
+});
+
+document.addEventListener('click', (event) => {
+  if (suppressClick) { event.stopPropagation(); event.preventDefault(); suppressClick = false; }
+}, true);
+
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && drag) {
+    // 越出窗口后 Esc 由系统的拖放会话负责取消；这里是原型的等价表现。
+    state.lastEvent = phase === 'os' ? '系统拖放取消（Esc）' : '页内拖动取消';
+    endAll();
+    render();
+    return;
+  }
+  if (event.key === 'Alt' && drag && phase === 'inapp') {
+    alt = true;
+    inappHover(pt.x, pt.y);
+  }
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'z') { event.preventDefault(); undo(); }
+});
+
+document.addEventListener('keyup', (event) => {
+  if (event.key === 'Alt') { alt = false; if (drag && phase === 'inapp') inappHover(pt.x, pt.y); }
+});
+
+window.addEventListener('blur', () => { if (drag) endAll(); });
+
+document.getElementById('toastUndo').addEventListener('click', () => {
+  document.getElementById('toast').classList.remove('on');
+  undo();
+});
+document.getElementById('reset').addEventListener('click', () => location.reload());
+document.getElementById('theme').addEventListener('click', () => {
+  const root = document.documentElement;
+  root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+});
+
+render();
+</script>
+</body>
+</html>

@@ -2,13 +2,13 @@ import './ctp.css';
 import './style.css';
 import { ACTIONS, MORE_ACTIONS, menuLabel, type ActionCtx, type ActionId } from './actions';
 import { askConflict, helpVisible, resetConfirmVisible, showHelp, showResetConfirm, toast, wireToast } from './dialogs';
-import { dropLabel, resolveDrop, resolveOsDrop, type DropHit, type DropPlan } from './drag';
+import { dropLabel, outsideWindow, resolveDrop, resolveOsDrop, type DropHit, type DropPlan } from './drag';
 import { baseName, expand, isWithin, joinPath, parentOf, pretty, samePath } from './format';
+import { wireFontPicker } from './fontpick';
 import { events, ipc, type FileDrop, type FsChanged } from './ipc';
-import { HEAD_H, ROW_H, rowKey, visibleEntries } from './list';
+import { HEAD_H, rowKey, visibleEntries } from './list';
 import {
   paneMenu as paneMenuNodes,
-  placeMenu as placeMenuNodes,
   rowMenu as rowMenuNodes,
   sortItems,
   tabMenu as tabMenuNodes,
@@ -22,6 +22,16 @@ import {
 import { closeMenu, menuOpen, showMenu, wireMenus, type MenuEntry } from './menus';
 import { paintClipboard, paintFocus, paintPane, paintPathbar, paintRows, paintSelection, paintToolbar, renderPanes } from './panes';
 import { renderSidebar, renderStatus, type RunningOp } from './sidebar';
+import {
+  closeInspector,
+  drawerClick,
+  inspectorOpen,
+  onMeasureEnd,
+  onMeasureProgress,
+  peekInspector,
+  syncInspector,
+  toggleInspector,
+} from './inspector';
 import { applySetting, paintSettingsControls, resetAll, revealStateFile, setAppInfo, setSettingsFilter, toggleSetting } from './settings';
 import {
   applyAppIcon,
@@ -35,6 +45,7 @@ import {
   applyTheme,
   clampSidebarWidth,
   COL_WIDTH,
+  defaultPlaceTabs,
   defaultWorkspaces,
   exitSearch,
   forgetRequest,
@@ -43,19 +54,24 @@ import {
   NAME_COL_MIN,
   pageDefaults,
   pageForRequest,
+  placeFlagFor,
+  PLACE_FLAGS,
   pruneViews,
   reloadMatching,
   resetPageView,
   restoreState,
+  rowHeight,
   scheduleReload,
   scheduleSave,
   showHiddenFiles,
   startSearch,
   store,
+  syncPlaceTabs,
   toFsError,
   viewOf,
   ws,
 } from './state';
+import type { PlaceFlag } from './state';
 import { buildUndo, pushUndo, type UndoEntry } from './undo';
 import type {
   ColWidths,
@@ -120,7 +136,8 @@ let running: RunningOp | null = null;
 let suppressHeadClick = false;
 
 function renderStatusBar(): void {
-  renderStatus(running);
+  renderStatus(running, handOff?.label ?? null);
+  syncInspector();
   // 工具栏按钮的可用性跟着焦点面板与选中项走，选择/焦点变化都会落到这里。
   // 搬运目标与右键菜单同源：只算当前面板区里的目录面板；默认目标优先上次焦点。
   const page = currentPage();
@@ -229,6 +246,11 @@ async function refreshVolumes(): Promise<void> {
   if (volumesSignature(volumes, places) === volumesSignature(store.volumes, store.places)) return;
   store.volumes = volumes;
   store.places = places;
+  if (syncPlaceTabs()) {
+    pruneViews();
+    renderAll();
+    return;
+  }
   renderSidebar();
   renderStatusBar();
 }
@@ -257,8 +279,8 @@ function scrollToName(pageId: string, name: string): void {
   if (!page || !listEl) return;
   const index = visibleEntries(page, viewOf(pageId)).findIndex((entry) => rowKey(viewOf(pageId), entry) === name);
   if (index < 0) return;
-  const top = index * ROW_H + HEAD_H;
-  if (top < listEl.scrollTop + HEAD_H || top + ROW_H > listEl.scrollTop + listEl.clientHeight) {
+  const top = index * rowHeight() + HEAD_H;
+  if (top < listEl.scrollTop + HEAD_H || top + rowHeight() > listEl.scrollTop + listEl.clientHeight) {
     listEl.scrollTop = Math.max(0, top - listEl.clientHeight / 2);
     viewOf(pageId).scroll = listEl.scrollTop;
   }
@@ -429,9 +451,10 @@ function revealIndex(pageId: string, at: number): void {
   const view = viewOf(pageId);
   const listEl = document.querySelector<HTMLElement>(`.list[data-list="${pageId}"]`);
   if (!listEl) return;
-  const top = at * ROW_H + HEAD_H;
+  const top = at * rowHeight() + HEAD_H;
   if (top < listEl.scrollTop + HEAD_H) listEl.scrollTop = Math.max(0, top - HEAD_H);
-  else if (top + ROW_H > listEl.scrollTop + listEl.clientHeight) listEl.scrollTop = top + ROW_H - listEl.clientHeight;
+  else if (top + rowHeight() > listEl.scrollTop + listEl.clientHeight)
+    listEl.scrollTop = top + rowHeight() - listEl.clientHeight;
   view.scroll = listEl.scrollTop;
 }
 
@@ -654,9 +677,31 @@ function pinTab(pageId: string): void {
 function unpinTab(pageId: string): void {
   const page = pageOf(pageId);
   if (!page || !page.pinned) return;
+  // 卷标签跟着卷走：取消固定留不住（下次挂载还会回来），标签菜单里也不给这一项。
+  if (page.origin === 'volume') return;
+  // 取消固定一个默认标签＝关掉对应开关，由同步统一从所有工作区收走。
+  const flag = page.origin === 'place' ? placeFlagFor(page.pinPath) : null;
+  if (flag) {
+    store[flag] = false;
+    syncPlaceTabs();
+    pruneViews();
+    scheduleSave();
+    renderAll();
+    toast('已从固定区移除，可在设置「默认固定标签」里加回');
+    return;
+  }
   unpinPage(w(), pageId);
   renderSidebar();
   scheduleSave();
+}
+
+/** 默认固定标签开关：改一个字段，所有工作区的标签跟着增删；被关掉的标签可能占着面板区，整窗重画。 */
+function togglePlaceTab(key: PlaceFlag): void {
+  store[key] = !store[key];
+  syncPlaceTabs();
+  pruneViews();
+  scheduleSave();
+  renderAll();
 }
 
 function pinPath(path: string): void {
@@ -720,9 +765,19 @@ function switchWorkspace(index: number): void {
 
 function newWorkspace(): void {
   const color = PALETTE[store.wsIndex % PALETTE.length];
-  const workspace = makeWorkspace(`工作区 ${store.workspaces.length + 1}`, color, [store.home]);
+  // 新工作区带同一套默认标签：主目录（关掉时就是第一个开着的默认标签）先打开，其余是关着的固定标签。
+  const paths = defaultPlaceTabs().map((tab) => tab.path);
+  const home = store.locHome && paths.includes(store.home) ? store.home : '';
+  const workspace = makeWorkspace(
+    `工作区 ${store.workspaces.length + 1}`,
+    color,
+    home ? [home, ...paths.filter((path) => path !== home)] : paths,
+    [],
+    pageDefaults(),
+  );
   store.workspaces.push(workspace);
   store.wsIndex = store.workspaces.length - 1;
+  syncPlaceTabs();
   renderAll();
   startWorkspaceRename();
 }
@@ -1148,6 +1203,7 @@ function ctxFor(page: Page): ActionCtx {
     clip: store.clipboard?.paths.length ?? 0,
     hasTarget: transferTargets(page).length > 0,
     showHidden: store.showHidden,
+    inspector: inspectorOpen(),
     panes: paneCount(w()),
     open: isOpen(w(), page.id),
     leadIsDir: page.kind === 'dir',
@@ -1274,6 +1330,20 @@ function runAction(id: ActionId, pageId: string = w().focused, anchor?: HTMLElem
       paintSettingsControls();
       renderStatusBar();
       return;
+    case 'inspector':
+      toggleInspector();
+      return;
+    case 'reveal': {
+      const name = firstName(pageId);
+      const target = pageOf(pageId);
+      revealPath(name && target ? joinPath(target.path, name) : target?.path ?? '');
+      return;
+    }
+    case 'terminal': {
+      const target = pageOf(pageId);
+      if (target) openTerminal(target.path);
+      return;
+    }
     default:
       return;
   }
@@ -1289,6 +1359,7 @@ function menuContext(page: Page, over: Partial<MenuContext> = {}): MenuContext {
     open: isOpen(w(), page.id),
     panes: paneCount(w()),
     showHidden: store.showHidden,
+    inspector: inspectorOpen(),
     targets: transferTargets(page),
     ...over,
   };
@@ -1347,10 +1418,6 @@ function tabMenu(pageId: string, x: number, y: number): void {
 
 function workspaceMenu(x: number, y: number): void {
   showNodes(workspaceMenuNodes(w().color, store.workspaces.length > 1), w().focused, x, y, '工作区');
-}
-
-function placeMenuAt(path: string, x: number, y: number): void {
-  showNodes(placeMenuNodes(path), w().focused, x, y, '位置');
 }
 
 /** 工具栏搬运控件的下拉：每个目标一条，复制与移动各一组。 */
@@ -1485,9 +1552,6 @@ function runMenu(run: MenuRun, arg: string | undefined, pageId: string): void {
       return;
     case 'setColor':
       setWorkspaceColor((arg as SpaceColor | undefined) ?? 'blue');
-      return;
-    case 'openPath':
-      if (arg) navigate(w().focused, arg);
       return;
     case 'workspaceRename':
       startWorkspaceRename();
@@ -1741,6 +1805,8 @@ let dragGhost: HTMLElement | null = null;
 let dropHover: HTMLElement | null = null;
 let suppressClick = false;
 let altHeld = false;
+/** 已经交给系统的那一拖：指针归系统，本应用只等 `drag:end` 收摊。 */
+let handOff: { dir: string; label: string } | null = null;
 
 function ghostElement(): HTMLElement {
   if (!dragGhost) {
@@ -1804,6 +1870,8 @@ function startDrag(pageId: string, name: string, x: number, y: number): void {
     renderStatusBar();
   }
   dragging = { pageId, dir: page.path, names, paths: names.map((n) => joinPath(page.path, n)) };
+  // 抽屉盖住的那块面板仍然是落点：拖动期间它退到 pointer-events: none。
+  peekInspector(true);
   // 按下之后的头几像素 WebKit 可能已经起了个文字选区：锁住页面并清掉它。
   document.documentElement.classList.add('drag-lock');
   window.getSelection()?.removeAllRanges();
@@ -1818,12 +1886,37 @@ function startDrag(pageId: string, name: string, x: number, y: number): void {
 }
 
 function endDrag(): void {
+  peekInspector(false);
   document.documentElement.classList.remove('drag-lock');
   document.querySelectorAll('.dragging').forEach((el) => el.classList.remove('dragging'));
   setDropHover(null);
   dragGhost?.classList.remove('on');
   dragging = null;
   press = null;
+}
+
+/**
+ * 越出窗口：把这一拖交给系统拖放会话。只交一次，之后本应用不再看指针。
+ * 交出去之后不搬文件、不提示：实际搬没搬、搬到哪，只有系统和目录监知不知道。
+ */
+function handOffDrag(): void {
+  const drag = dragging;
+  if (!drag || handOff) return;
+  handOff = { dir: drag.dir, label: `交给系统 · ${altHeld ? '复制' : '移动'} ${drag.names.length} 项` };
+  setDropHover(null);
+  dragGhost?.classList.remove('on');
+  document.documentElement.classList.remove('drag-lock');
+  renderStatusBar();
+  void ipc.dragOut(drag.paths, altHeld).catch(endHandOff);
+}
+
+/** 系统拖放会话结束（放下或取消）：收摊，并让源目录重列一次。 */
+function endHandOff(): void {
+  const dir = handOff?.dir;
+  handOff = null;
+  endDrag();
+  if (dir) reloadMatching([dir]);
+  renderStatusBar();
 }
 
 /** 列表靠近上下边缘时自动滚：拖动到长目录的中段也能继续走。 */
@@ -1864,6 +1957,16 @@ function wireDrag(): void {
       startDrag(press.pageId, press.name, event.clientX, event.clientY);
     }
     if (!dragging) return;
+    if (handOff) {
+      event.preventDefault();
+      return;
+    }
+    // 落在边界之外：窗口里已经没有本应用能接的落点了。
+    if (outsideWindow(event.clientX, event.clientY, window.innerWidth, window.innerHeight)) {
+      handOffDrag();
+      event.preventDefault();
+      return;
+    }
     moveGhost(event.clientX, event.clientY);
     updateHover(event.clientX, event.clientY);
     autoScroll(event.clientX, event.clientY);
@@ -1875,6 +1978,8 @@ function wireDrag(): void {
       press = null;
       return;
     }
+    // 交出去以后松手是系统的事，这里只管等 `drag:end`。
+    if (handOff) return;
     const plan = updateHover(event.clientX, event.clientY);
     const drag = dragging;
     endDrag();
@@ -1893,13 +1998,21 @@ function wireDrag(): void {
     event.preventDefault();
   }, true);
 
-  // 拖到窗口外松手 / 窗口失焦：没有 pointerup 可收，直接收摊。
-  window.addEventListener('blur', endDrag);
+  // 拖到窗口外松手 / 窗口失焦：没有 pointerup 可收，直接收摊（交出去的那一拖由 `drag:end` 收）。
+  window.addEventListener('blur', () => {
+    if (!handOff) endDrag();
+  });
+
+  // WebKit 不一定把越界的坐标报上来（也可能只报 mouseleave）：两条路都挂，先到先交。
+  document.documentElement.addEventListener('mouseleave', () => {
+    if (dragging && !handOff) handOffDrag();
+  });
 
   // Esc 取消拖动：capture 阶段拦下，别再触发「清空选中」。
+  // 交出去之后 Esc 归系统的拖放会话，这里只负责别让它顺手清空选中。
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape' || !dragging) return;
-    endDrag();
+    if (!handOff) endDrag();
     event.stopPropagation();
   }, true);
 }
@@ -1911,6 +2024,8 @@ function wireFileDrop(): void {
     // 拿不到 webview 句柄时只剩页内拖动；正常启动不会走到这儿。
     void events
     .fileDrop((event: FileDrop) => {
+      // 自己这一拖正由系统接管：窗口这时收到的外来拖入就是它自己，别再复制一份。
+      if (handOff) return;
       if (event.type === 'leave') {
         setDropHover(null);
         return;
@@ -1969,9 +2084,13 @@ function wireUiEvents(): void {
     }
     const switchBtn = target.closest<HTMLElement>('.setbody [data-toggle]');
     if (switchBtn) {
-      toggleSetting(switchBtn.dataset.toggle ?? '');
-      // 隐藏文件开关会改窗口工具栏那枚按钮的文案
-      renderStatusBar();
+      const key = switchBtn.dataset.toggle ?? '';
+      if (PLACE_FLAGS.includes(key as PlaceFlag)) togglePlaceTab(key as PlaceFlag);
+      else {
+        toggleSetting(key);
+        // 隐藏文件开关会改窗口工具栏那枚按钮的文案
+        renderStatusBar();
+      }
       return;
     }
     const closePaneBtn = target.closest<HTMLElement>('[data-closepane]');
@@ -2019,6 +2138,12 @@ function wireUiEvents(): void {
       setViewMode(w().focused, viewButton.dataset.wview === 'icons' ? 'icons' : 'list');
       return;
     }
+
+    if (target.closest('#drawer-close')) {
+      closeInspector();
+      return;
+    }
+    if (drawerClick(target)) return;
 
     const toolbarButton = target.closest<HTMLElement>('[data-wact]');
     if (toolbarButton) {
@@ -2094,13 +2219,6 @@ function wireUiEvents(): void {
       openTab(pageItem.dataset.page);
       return;
     }
-    // 位置区的快捷位置与挂载卷都只做一件事：在焦点面板打开它的路径。
-    const location = target.closest<HTMLElement>('[data-volume],[data-loc]');
-    const locationPath = location?.dataset.volume ?? location?.dataset.loc;
-    if (locationPath) {
-      navigate(w().focused, locationPath);
-      return;
-    }
     const crumb = target.closest<HTMLElement>('[data-crumb]');
     if (crumb?.dataset.crumb) {
       const pageId = paneIdOf(crumb);
@@ -2168,12 +2286,6 @@ function wireUiEvents(): void {
     const wsTitle = target.closest<HTMLElement>('.ws-title');
     if (wsTitle) {
       workspaceMenu(event.clientX, event.clientY);
-      return;
-    }
-    const location = target.closest<HTMLElement>('[data-volume],[data-loc]');
-    const locationPath = location?.dataset.volume ?? location?.dataset.loc;
-    if (locationPath) {
-      placeMenuAt(locationPath, event.clientX, event.clientY);
       return;
     }
     const row = target.closest<HTMLElement>('.row, .tile');
@@ -2292,6 +2404,10 @@ function onKeyDown(event: KeyboardEvent): void {
       closeMenu();
       return;
     }
+    if (inspectorOpen()) {
+      closeInspector();
+      return;
+    }
     if (helpVisible()) {
       showHelp(false);
       return;
@@ -2340,6 +2456,7 @@ function onKeyDown(event: KeyboardEvent): void {
     else if (key === 'arrowdown' || key === 'o') openFirst(pageId);
     else if (key === 'backspace') trashSelection(pageId);
     else if (key === 'k') document.getElementById('goto')?.focus();
+    else if (key === 'i') toggleInspector();
     else return;
     event.preventDefault();
     return;
@@ -2398,6 +2515,7 @@ async function boot(): Promise<void> {
   const restored = saved ? restoreState(saved) : false;
   if (!restored) store.workspaces = defaultWorkspaces();
   for (const workspace of store.workspaces) ensureInvariants(workspace, store.home);
+  syncPlaceTabs();
   store.rail = store.railStart;
   applySizes();
   applyTheme();
@@ -2413,6 +2531,7 @@ async function boot(): Promise<void> {
   wireMenus();
   wireFileDrop();
   trackEditingFocus();
+  wireFontPicker();
   wireUiEvents();
 
   await events.dirChunk((payload) => {
@@ -2444,6 +2563,9 @@ async function boot(): Promise<void> {
   await events.opConflict(onOpConflict);
   await events.opDone(onOpDone);
   await events.editAction(onEditMenu);
+  await events.dragEnd(endHandOff);
+  await events.measureProgress(onMeasureProgress);
+  await events.measureEnd(onMeasureEnd);
   // Rust 侧只在真的挡住了关窗时才发这一条：窗口不会动，得告诉用户为什么。
   await events.closeBlocked(() => toast('还有文件操作在进行，等它完成或取消后再退出'));
 

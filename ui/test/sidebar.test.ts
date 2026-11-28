@@ -21,13 +21,14 @@ let sidebar: typeof import('../src/sidebar');
 let state: typeof import('../src/state');
 let makeWorkspace: typeof import('../src/workspace').makeWorkspace;
 let openTab: typeof import('../src/workspace').openTab;
+let reconcilePlaceTabs: typeof import('../src/workspace').reconcilePlaceTabs;
 
 const nav = () => nodes.sbnav.innerHTML;
 
 beforeAll(async () => {
   sidebar = await import('../src/sidebar');
   state = await import('../src/state');
-  ({ makeWorkspace, openTab } = await import('../src/workspace'));
+  ({ makeWorkspace, openTab, reconcilePlaceTabs } = await import('../src/workspace'));
   state.store.home = '/Users/test';
   state.store.workspaces = [makeWorkspace('测试', 'blue', ['/Users/test'])];
   state.store.wsIndex = 0;
@@ -40,28 +41,44 @@ beforeAll(async () => {
   state.store.volumes = [{ name: 'Macintosh HD', path: '/', available: 100, total: 200 }];
 });
 
-describe('sidebar 位置区', () => {
-  it('按云盘 → 主目录 → 网络 → 卷 → 废纸篓的顺序排', () => {
-    state.store.showLocations = true;
-    state.store.locCloud = state.store.locHome = state.store.locNetwork = true;
-    state.store.locVolumes = state.store.locTrash = true;
+describe('sidebar 固定区', () => {
+  const TABS = [
+    { path: '/Users/test/Library/Mobile Documents/com~apple~CloudDocs', origin: 'place' as const },
+    { path: '/Users/test', origin: 'place' as const },
+    { path: '/Network', origin: 'place' as const },
+    { path: '/', origin: 'volume' as const },
+    { path: '/Users/test/.Trash', origin: 'place' as const },
+  ];
+
+  function placeFixture(): void {
+    const workspace = makeWorkspace('测试', 'blue', ['/Users/test']);
+    reconcilePlaceTabs(workspace, TABS, undefined, '/Users/test');
+    state.store.workspaces = [workspace];
+    state.store.wsIndex = 0;
+  }
+
+  it('默认固定标签按 云盘 → 主目录 → 网络 → 卷 → 废纸篓 排，都是标签行', () => {
+    placeFixture();
     sidebar.renderSidebar();
 
     const html = nav();
-    expect(html).toContain('位置');
-    const order = [
-      'data-loc="/Users/test/Library/Mobile Documents/com~apple~CloudDocs"',
-      'data-loc="/Users/test"',
-      'data-loc="/Network"',
-      'data-volume="/"',
-      'data-loc="/Users/test/.Trash"',
-    ].map((marker) => html.indexOf(marker));
+    // 没有「位置」标题，也没有只用来导航的 nav 行：这些入口就是固定标签。
+    expect(html).not.toContain('位置');
+    expect(html).not.toContain('nav-item');
+    const order = ['iCloud 云盘', 'test', '网络', 'Macintosh HD', '废纸篓'].map((name) => html.indexOf(name));
     expect(order.every((index) => index >= 0)).toBe(true);
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
+  it('废纸篓标签关着也是拖放落点', () => {
+    placeFixture();
+    sidebar.renderSidebar();
+
+    expect(nav()).toContain('data-drop data-drop-trash="1"');
+  });
+
   it('新建面板区是临时区最后一行，带 ⌘T', () => {
-    state.store.showLocations = false;
+    placeFixture();
     sidebar.renderSidebar();
 
     const html = nav();
@@ -69,32 +86,6 @@ describe('sidebar 位置区', () => {
     expect(html).toContain('<kbd>⌘T</kbd>');
     // 顺序：临时区标签 → 新建入口（入口永远在最后）。
     expect(html.lastIndexOf('data-newgroup')).toBeGreaterThan(html.lastIndexOf('class="page-item'));
-  });
-
-  it('总开关关掉时整块「位置」都不出现', () => {
-    state.store.showLocations = false;
-    sidebar.renderSidebar();
-
-    const html = nav();
-    expect(html).not.toContain('位置');
-    expect(html).not.toContain('Macintosh HD');
-  });
-
-  it('分项开关只影响自己那一行', () => {
-    state.store.showLocations = true;
-    state.store.locVolumes = false;
-    sidebar.renderSidebar();
-    let html = nav();
-    expect(html).toContain('iCloud 云盘');
-    expect(html).not.toContain('Macintosh HD');
-    expect(html).toContain('废纸篓');
-
-    state.store.locVolumes = true;
-    state.store.locCloud = false;
-    sidebar.renderSidebar();
-    html = nav();
-    expect(html).not.toContain('iCloud 云盘');
-    expect(html).toContain('Macintosh HD');
   });
 });
 

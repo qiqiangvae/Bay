@@ -10,7 +10,8 @@ vi.stubGlobal('window', {
   __TAURI_INTERNALS__: { metadata: { currentWindow: { label: 'main' } }, invoke: async () => undefined },
 });
 vi.stubGlobal('document', {
-  documentElement: { dataset },
+  // applySizes 会把宽度、行高、字号写到 :root 的 CSS 变量上。
+  documentElement: { dataset, style: { setProperty() {} } },
   querySelector: () => null,
   querySelectorAll: () => [],
   getElementById: () => null,
@@ -33,7 +34,7 @@ describe('settings page', () => {
     settings.setAppInfo({ version: '0.1.1', statePath: '/Users/test/Library/Application Support/Bay/state.json' });
     const html = settings.settingsPaneHTML('p_settings');
 
-    for (const title of ['外观', '浏览', '文件操作', '数据与关于', '帮助']) {
+    for (const title of ['外观', '文件列表', '浏览', '文件操作', '数据与关于', '帮助']) {
       expect(html).toContain(`<h3>${title}</h3>`);
     }
     for (const key of ['skin', 'theme', 'defaultMode', 'defaultSort', 'pinPathStyle', 'conflict']) {
@@ -62,12 +63,25 @@ describe('settings page', () => {
     for (const key of ['showHidden', 'railStart']) {
       expect(html).toContain(`data-toggle="${key}"`);
     }
-    // 「位置」分组：总开关在标题层，分项在下级卡片里
-    expect(html).toContain('<b>位置</b>');
-    for (const key of ['showLocations', 'locCloud', 'locHome', 'locNetwork', 'locVolumes', 'locTrash']) {
+    // 默认固定标签分组：只有 5 个分项开关，没有总开关
+    expect(html).toContain('<b>默认固定标签</b>');
+    for (const key of ['locCloud', 'locHome', 'locNetwork', 'locVolumes', 'locTrash']) {
       expect(html).toContain(`data-toggle="${key}"`);
     }
-    expect(html).toContain('class="setrows subrows"');
+    expect(html).not.toContain('data-toggle="showLocations"');
+    // 文件列表分组：行间距 / 文字大小两档分段 + 字体输入框（自动探测的族名走下拉）
+    for (const key of ['listDensity', 'listTextSize']) {
+      expect(html).toContain(`data-set="${key}"`);
+    }
+    for (const label of ['紧凑', '宽松', '小', '大']) {
+      expect(html).toContain(`>${label}</button>`);
+    }
+    expect(html).toContain('class="fontinput"');
+    expect(html).toContain('placeholder="系统默认"');
+    // 字体行只显示当前值，搜索与手输都在下拉里
+    expect(html).toContain('readonly aria-label="字体"');
+    expect(html).toContain('class="fontcaret"');
+    expect(html).toContain('class="fontwarn" hidden');
     // 过滤框在面板头部，命中行的标题与说明
     expect(html).toContain('data-setfilter="1"');
     // 构建方式不给用户看
@@ -125,6 +139,29 @@ describe('settings page', () => {
 
     settings.applySetting('glass', 'regular');
     settings.applySetting('skin', 'native');
+  });
+
+  it('applies list density, text size and font', () => {
+    // 行间距改了要重画（行的位置是按旧行高算的）
+    expect(settings.applySetting('listDensity', 'comfy')).toBe(true);
+    expect(state.store.listDensity).toBe('comfy');
+    expect(state.rowHeight()).toBe(34);
+    expect(settings.applySetting('listDensity', 'nope')).toBe(true);
+    expect(state.store.listDensity).toBe('comfy');
+
+    expect(settings.applySetting('listTextSize', 'large')).toBe(true);
+    expect(state.store.listTextSize).toBe('large');
+    expect(state.listFontSize()).toBe(14);
+
+    // 字体值由字体选择器写进 store；设置页只负责把当前值摆出来。
+    state.store.fontFamily = 'Songti SC';
+    expect(state.listFontStack()).toContain('"Songti SC"');
+
+    const html = settings.settingsPaneHTML('p_settings');
+    expect(html).toContain('value="Songti SC"');
+    expect(html).toContain('data-value="comfy" aria-pressed="true"');
+    expect(html).toContain('data-value="large" aria-pressed="true"');
+    state.store.fontFamily = '';
   });
 
   it('ignores unknown setting keys', () => {

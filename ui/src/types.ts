@@ -19,6 +19,10 @@ export type ConflictPolicy = 'ask' | 'replace' | 'skip';
 export type Clipboard = { mode: 'copy' | 'cut'; paths: string[] };
 /** 侧栏固定标签第二块（当前路径）太长时的缩写方式。 */
 export type PinPathStyle = 'fold' | 'initial' | 'ellipsis';
+/** 文件列表的行间距：紧凑 / 标准 / 宽松，对应三档行高。 */
+export type ListDensity = 'compact' | 'normal' | 'comfy';
+/** 文件列表的文字大小：小 / 标准 / 大，对应三档字号。 */
+export type ListTextSize = 'small' | 'normal' | 'large';
 export type EntryKind = 'dir' | 'file' | 'symlink';
 
 export type Entry = {
@@ -27,6 +31,8 @@ export type Entry = {
   kind: EntryKind;
   size: number;
   mtimeMs: number;
+  /** 创建时间；文件系统不给时为 0。 */
+  bornMs: number;
   ext: string | null;
   isHidden: boolean;
   isBundle: boolean;
@@ -49,8 +55,11 @@ export type FsError = { code: FsErrorCode; message: string; path?: string };
 
 export type VolumeInfo = { name: string; path: string; available: number; total: number };
 
-/** 「位置」里的快捷位置（云盘 / 主目录 / 网络 / 废纸篓）：没有容量，也不是卷。 */
+/** 快捷位置（云盘 / 主目录 / 网络 / 废纸篓）：没有容量，也不是卷；由后端探测，路径不存在的不返回。 */
 export type PlaceInfo = { key: string; name: string; path: string };
+
+/** 默认固定标签的来源：位置类入口，或一个挂载卷。用户自己固定的标签没有来源。 */
+export type PageOrigin = 'place' | 'volume';
 
 /** 页面：浏览状态全部在这里，布局树只引用 id。设置页没有路径与历史（path 为空串）。 */
 export type Page = {
@@ -62,6 +71,8 @@ export type Page = {
   pinPath: string;
   /** 固定名称：侧栏上的自定义名字；缺省时显示 pinPath 的末段。 */
   pinName?: string;
+  /** 默认固定标签的来源；有来源的标签由开关 / 卷插拔自动增删，用户固定的标签没有。 */
+  origin?: PageOrigin;
   hist: string[];
   idx: number;
   mode: ViewMode;

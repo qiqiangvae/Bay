@@ -1,10 +1,10 @@
-use crate::app::events::{DirChunk, DirEnd, OpDone, SearchChunk, SearchEnd};
+use crate::app::events::{DirChunk, DirEnd, MeasureEnd, MeasureProgress, OpDone, SearchChunk, SearchEnd};
 use crate::app::state::{AppState, OpHandle};
-use crate::core::browse;
+use crate::core::{browse, measure};
 use crate::core::error::{ErrorCode, FsError};
 use crate::core::ops::{self, ConflictDecision, ConflictGate, OpCtx, OpEvent, OpRequest};
 use crate::core::pathutil;
-use crate::platform::{appicon, preview, reveal, volumes};
+use crate::platform::{appicon, dragout, preview, reveal, volumes};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -22,6 +22,17 @@ fn require_existing(path: &str) -> Result<(), FsError> {
     Ok(())
 }
 
+/// 拖出到 Finder：页内拖动越出窗口后由系统接管。
+/// 交出去之后没有回调可给——会话结束与源目录的实际变化各走 `drag:end` 与目录监听。
+#[tauri::command]
+pub fn drag_out(app: AppHandle, paths: Vec<String>, copy: bool) -> Result<(), FsError> {
+    for path in &paths {
+        require_existing(path)?;
+    }
+    dragout::start(&app, paths, copy);
+    Ok(())
+}
+
 #[tauri::command]
 pub fn home_dir(app: State<'_, AppState>) -> String {
     app.home.clone()
@@ -30,6 +41,12 @@ pub fn home_dir(app: State<'_, AppState>) -> String {
 #[tauri::command]
 pub fn volumes() -> Vec<volumes::VolumeInfo> {
     volumes::mounted_volumes()
+}
+
+/// 启动时探测到的系统字体族；设置页的字体下拉用。
+#[tauri::command]
+pub fn font_families(app: State<'_, AppState>) -> Vec<String> {
+    app.fonts.clone()
 }
 
 /// 「位置」区的快捷位置：只返回磁盘上确实存在的路径。
@@ -140,6 +157,59 @@ pub fn search(
             },
         };
         let _ = app.emit("search:end", end);
+        listings.lock().unwrap().remove(&request_id);
+    });
+    Ok(())
+}
+
+/// 简介抽屉要的目录大小：流式进度 + `measure:end`，命令本身立刻返回。
+/// `request_id` 与列目录、搜索共用 `cancel`，所以换选中/收起抽屉就是一次 `cancel`。
+#[tauri::command]
+pub fn measure_sizes(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+    request_id: String,
+) -> Result<(), FsError> {
+    measure::validate(&paths)?;
+    let cancel = Arc::new(AtomicBool::new(false));
+    state
+        .listings
+        .lock()
+        .unwrap()
+        .insert(request_id.clone(), Arc::clone(&cancel));
+    let listings = Arc::clone(&state.listings);
+    std::thread::spawn(move || {
+        let emitter = app.clone();
+        let progress_id = request_id.clone();
+        let result = measure::measure(&paths, cancel, |report| {
+            let _ = emitter.emit(
+                "measure:progress",
+                MeasureProgress {
+                    request_id: progress_id.clone(),
+                    bytes: report.bytes,
+                    files: report.files,
+                    dirs: report.dirs,
+                },
+            );
+        });
+        let end = match result {
+            Ok(report) => MeasureEnd {
+                request_id: request_id.clone(),
+                bytes: report.bytes,
+                files: report.files,
+                dirs: report.dirs,
+                cancelled: report.cancelled,
+            },
+            Err(_) => MeasureEnd {
+                request_id: request_id.clone(),
+                bytes: 0,
+                files: 0,
+                dirs: 0,
+                cancelled: true,
+            },
+        };
+        let _ = app.emit("measure:end", end);
         listings.lock().unwrap().remove(&request_id);
     });
     Ok(())

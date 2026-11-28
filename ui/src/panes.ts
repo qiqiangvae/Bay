@@ -1,9 +1,10 @@
 import { baseName, esc, pretty } from './format';
 import { I } from './icons';
 import { toolbarHTML } from './actions';
-import { HEAD_H, ROW_H, emptyHTML, headHTML, rowHTML, rowKey, searchEmptyHTML, searchHeadHTML, searchRowHTML, tileHTML, visibleEntries } from './list';
+import { inspectorOpen } from './inspector';
+import { HEAD_H, emptyHTML, headHTML, rowHTML, rowKey, searchEmptyHTML, searchHeadHTML, searchRowHTML, tileHTML, visibleEntries } from './list';
 import { settingsPaneHTML } from './settings';
-import { cutPaths, store, viewOf, ws } from './state';
+import { cutPaths, rowHeight, store, viewOf, ws } from './state';
 import type { Entry, LayoutNode, Page } from './types';
 import { curGroup, displayedIds, isOpen, pageById, paneCount } from './workspace';
 
@@ -123,7 +124,7 @@ export function paintRows(pageId: string): void {
 
   if (view.search) {
     rowsEl.className = 'rows';
-    rowsEl.style.height = `${items.length * ROW_H}px`;
+    rowsEl.style.height = `${items.length * rowHeight()}px`;
     if (!items.length) {
       rowsEl.style.height = `calc(100% - ${HEAD_H}px)`;
       rowsEl.innerHTML = searchEmptyHTML(view);
@@ -131,8 +132,8 @@ export function paintRows(pageId: string): void {
     }
     const top = listEl.scrollTop;
     const viewport = listEl.clientHeight || 600;
-    const start = Math.max(0, Math.floor(Math.max(0, top - HEAD_H) / ROW_H) - 4);
-    const end = Math.min(items.length, start + Math.ceil(viewport / ROW_H) + 8);
+    const start = Math.max(0, Math.floor(Math.max(0, top - HEAD_H) / rowHeight()) - 4);
+    const end = Math.min(items.length, start + Math.ceil(viewport / rowHeight()) + 8);
     rowsEl.innerHTML = items
       .slice(start, end)
       .map((entry, i) => searchRowHTML(entry, start + i, view.sel.has(rowKey(view, entry)), view.search!.query, page.path))
@@ -150,7 +151,7 @@ export function paintRows(pageId: string): void {
   }
 
   rowsEl.className = 'rows';
-  rowsEl.style.height = `${items.length * ROW_H}px`;
+  rowsEl.style.height = `${items.length * rowHeight()}px`;
   if (!items.length) {
     // 空态要铺满表头下面那块空间（.emptywrap 是绝对定位的）。
     rowsEl.style.height = `calc(100% - ${HEAD_H}px)`;
@@ -159,8 +160,8 @@ export function paintRows(pageId: string): void {
   }
   const top = listEl.scrollTop;
   const viewport = listEl.clientHeight || 600;
-  const start = Math.max(0, Math.floor(Math.max(0, top - HEAD_H) / ROW_H) - 4);
-  const end = Math.min(items.length, start + Math.ceil(viewport / ROW_H) + 8);
+  const start = Math.max(0, Math.floor(Math.max(0, top - HEAD_H) / rowHeight()) - 4);
+  const end = Math.min(items.length, start + Math.ceil(viewport / rowHeight()) + 8);
   rowsEl.innerHTML = items
     .slice(start, end)
     .map((entry: Entry, i: number) => rowHTML(entry, start + i, view.sel.has(entry.name), cut.has(entry.path)))
@@ -271,6 +272,7 @@ export function paintToolbar(
     // 搬运可用性与菜单同源：只算当前面板区里的目录面板，设置页不算目标。
     hasTarget: targets.length > 0,
     showHidden: store.showHidden,
+    inspector: inspectorOpen(),
     panes: paneCount(w),
     open: isOpen(w, page.id),
     leadIsDir: page.kind === 'dir',

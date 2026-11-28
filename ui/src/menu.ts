@@ -22,6 +22,8 @@ export type MenuContext = {
   open: boolean;
   panes: number;
   showHidden: boolean;
+  /** 简介抽屉是否开着（菜单文案与按下态用它）。 */
+  inspector: boolean;
   /** 行菜单：右键点中的条目；面板/标签场景没有。 */
   lead?: Entry;
   targets: MenuTarget[];
@@ -29,7 +31,6 @@ export type MenuContext = {
 
 export type MenuRun =
   | ActionId
-  | 'openPath'
   | 'setView'
   | 'setSortKey'
   | 'setSortDir'
@@ -66,6 +67,7 @@ function actx(c: MenuContext): ActionCtx {
     clip: c.clip,
     hasTarget: c.targets.length > 0,
     showHidden: c.showHidden,
+    inspector: c.inspector,
     panes: c.panes,
     open: c.open,
     leadIsDir: c.lead ? isDirEntry(c.lead) : c.page.kind === 'dir',
@@ -183,7 +185,7 @@ export function rowMenu(c: MenuContext): MenuNode[] {
     ],
     [item('copyFiles', c), item('cutFiles', c)],
     transferNodes(c),
-    [item('rename', c), item('copyName', c), item('copyPath', c)],
+    [item('rename', c), item('copyName', c), item('copyPath', c), item('inspector', c)],
     [item('pinPath', c, { arg: path }), item('reveal', c, { arg: path }), item('terminal', c, { arg: path })],
     [item('trash', c)],
   );
@@ -206,6 +208,7 @@ export function paneMenu(c: MenuContext): MenuNode[] {
       item('hidden', c),
     ],
     [
+      item('inspector', c),
       item('pinPage', c),
       item('unpinPage', c),
       item('reveal', c, { arg: path }),
@@ -219,7 +222,13 @@ export function paneMenu(c: MenuContext): MenuNode[] {
 export function tabMenu(c: MenuContext): MenuNode[] {
   return groups(
     [item('openTab', c)],
-    [item('renamePin', c), item('pinPage', c), item('unpinPage', c), item('closeTab', c)],
+    [
+      item('renamePin', c),
+      item('pinPage', c),
+      // 卷标签跟着卷走：取消固定留不住（下次挂载还会回来），不给这一项。
+      ...(c.page.origin === 'volume' ? [] : [item('unpinPage', c)]),
+      item('closeTab', c),
+    ],
     [item('reveal', c, { arg: c.page.path }), item('terminal', c, { arg: c.page.path })],
   );
 }
@@ -235,12 +244,4 @@ export function workspaceMenu(color: SpaceColor, canDelete: boolean): MenuNode[]
   ];
   if (canDelete) out.push({ sep: true }, { run: 'workspaceDelete', label: '删除工作区' });
   return out;
-}
-
-/** 侧栏「位置」里的一行：在焦点面板打开，或在 Finder 里定位。 */
-export function placeMenu(path: string): MenuNode[] {
-  return [
-    { run: 'openPath', arg: path, label: '在焦点面板打开' },
-    { run: 'reveal', arg: path, label: '在 Finder 中显示' },
-  ];
 }

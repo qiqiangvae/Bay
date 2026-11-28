@@ -27,9 +27,15 @@ export type SearchEnd = {
 };
 export type FsChanged = { dirs: string[] };
 
+/** 简介抽屉的目录大小：边算边报，取消时也把已算到的部分发出来。 */
+export type MeasureProgress = { requestId: string; bytes: number; files: number; dirs: number };
+export type MeasureEnd = MeasureProgress & { cancelled: boolean };
+
 export const ipc = {
   homeDir: () => invoke<string>('home_dir'),
   volumes: () => invoke<VolumeInfo[]>('volumes'),
+  /** 启动时探测到的系统字体族；设置页字体下拉用。 */
+  fontFamilies: () => invoke<string[]>('font_families'),
   places: () => invoke<PlaceInfo[]>('places'),
   isDir: (path: string) => invoke<boolean>('is_dir', { path }),
   listDir: (path: string, showHidden: boolean, requestId: string) =>
@@ -64,6 +70,11 @@ export const ipc = {
   appInfo: () => invoke<AppInfo>('app_info'),
   resetState: () => invoke<void>('reset_state'),
   setAppIcon: (style: string) => invoke<void>('set_app_icon', { style }),
+  /** 简介抽屉的目录大小：结果走 `measure:progress` / `measure:end`，取消复用 `cancel`。 */
+  measure: (paths: string[], requestId: string) =>
+    invoke<void>('measure_sizes', { paths, requestId }),
+  /** 越出窗口后把这一拖交给系统：`copy` 是 ⌥（会话开始后改不了）。 */
+  dragOut: (paths: string[], copy: boolean) => invoke<void>('drag_out', { paths, copy }),
   /** 焦点是否在文本输入框里：编辑菜单的加速键靠它决定走系统还是走文件。 */
   setEditingFocus: (editing: boolean) => invoke<void>('set_editing_focus', { editing }),
 };
@@ -105,6 +116,12 @@ export const events = {
     listen<OpConflict>('op:conflict', (e) => cb(e.payload)),
   opDone: (cb: (payload: OpDone) => void): Promise<UnlistenFn> =>
     listen<OpDone>('op:done', (e) => cb(e.payload)),
+  measureProgress: (cb: (payload: MeasureProgress) => void): Promise<UnlistenFn> =>
+    listen<MeasureProgress>('measure:progress', (e) => cb(e.payload)),
+  measureEnd: (cb: (payload: MeasureEnd) => void): Promise<UnlistenFn> =>
+    listen<MeasureEnd>('measure:end', (e) => cb(e.payload)),
+  /** 系统拖放会话结束（放下或取消）：本应用只负责收摊与重列，不携带数据。 */
+  dragEnd: (cb: () => void): Promise<UnlistenFn> => listen('drag:end', () => cb()),
   /** 关窗 / ⌘Q 被进行中的文件操作拦下：只用来提示，不携带数据。 */
   closeBlocked: (cb: () => void): Promise<UnlistenFn> => listen('app:close-blocked', () => cb()),
   /** 编辑菜单的加速键落在文件侧：edit:copy / edit:cut / edit:paste / edit:undo。 */
