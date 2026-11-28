@@ -231,6 +231,12 @@ function renderStatusBar(): void {
 function renderAll(): void {
   const win = document.getElementById('win');
   win?.classList.toggle('rail', store.rail);
+  // 同一枚按钮两种状态：收起时图标镜像、文案改成「展开」。
+  const railToggle = document.querySelector<HTMLElement>('.sb-toggle');
+  if (railToggle) {
+    railToggle.title = store.rail ? '展开侧栏 ⌘S' : '收起侧栏 ⌘S';
+    railToggle.setAttribute('aria-label', railToggle.title);
+  }
   // 常驻展开时，悬停预览那层浮层就没有意义了。
   if (!store.rail) win?.classList.remove('peek');
   hideRailTip();
@@ -3159,11 +3165,7 @@ function wireUiEvents(): void {
       const action = actionEl.dataset.act;
       const rect = actionEl.getBoundingClientRect();
       if (action === 'rail') {
-        store.rail = true;
-        renderAll();
-      } else if (action === 'expand') {
-        store.rail = false;
-        renderAll();
+        toggleRail();
       } else if (action === 'wsmenu') {
         workspaceMenu(rect.left, rect.bottom + 4);
       } else if (action === 'settings') {
@@ -3458,7 +3460,7 @@ function wireRailTip(): void {
 }
 
 /** 收起态的悬停预览：指针停在图标上 320ms 把侧栏以浮层展开，移开收回；不动 store.rail。
- *  只认图标区（.sb-railwrap）：交通灯和 » 在它上面，伸向窗口控件时不该被浮层顶掉。 */
+ *  只认图标区（.sb-railwrap）：交通灯和收起按钮在它上面，伸向窗口控件时不该被浮层顶掉。 */
 function wireRailPeek(): void {
   const sidebar = document.querySelector<HTMLElement>('.sidebar');
   const rail = document.querySelector<HTMLElement>('.sb-railwrap');
@@ -3483,7 +3485,7 @@ function wireRailPeek(): void {
     window.clearTimeout(timer);
     timer = window.setTimeout(close, 160);
   });
-  // 浮层里点任何东西都回到轨：它只是「临时看一眼」，常驻展开仍然是 » / ⌘\。
+  // 浮层里点任何东西都回到轨：它只是「临时看一眼」，常驻展开仍然是那枚按钮 / ⌘S。
   sidebar.addEventListener('click', close);
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') close();
@@ -3572,7 +3574,7 @@ function onKeyDown(event: KeyboardEvent): void {
       paintSettingsControls();
       renderStatusBar();
     }
-    else if (event.code === 'Backslash') toggleRail();
+    else if (event.code === 'Backslash' || key === 's') toggleRail();
     else if (key === 't') newGroup();
     else if (key === 'a') selectAll(pageId);
     else if (key === 'f') focusFilter(pageId);
