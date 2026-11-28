@@ -21,6 +21,7 @@ import {
   THEME_MODES,
   VIEW_MODES,
   SORT_KEYS,
+  DEFAULT_SEARCH_IGNORE,
   applyAppIcon,
   applyFileIcons,
   applySizes,
@@ -180,6 +181,33 @@ const appRow = (kind: ExternalAppKind): string => {
     `<span class="val">${esc(app ? app.name : '未检测到，点这里选一个')}${I.chevD}</span></button>`;
 };
 
+const ignoreRuleCount = (): number =>
+  store.searchIgnore.split('\n').filter((line) => {
+    const text = line.trim();
+    return text && !text.startsWith('#');
+  }).length;
+
+const ignoreCountText = (): string => {
+  const n = ignoreRuleCount();
+  return n ? `${n} 条规则` : '空规则：搜索不再过滤';
+};
+
+function paintIgnoreCount(): void {
+  const count = document.querySelector<HTMLElement>('.setbody .ignorecount');
+  if (!count) return;
+  const n = ignoreRuleCount();
+  count.textContent = ignoreCountText();
+  count.classList.toggle('warn', n === 0);
+}
+
+/** 全局过滤规则：多行文本，边打边存；只影响下一次搜索。 */
+const ignoreRow = (): string =>
+  `<div class="setrow col"><span class="lbl"><b>全局过滤规则</b><span class="desc">一行一条，语法同 <code>.gitignore</code>：目录名、<code>*.log</code> 这类通配、<code>/</code> 开头锚定到搜索根、<code>!</code> 写例外。命中目录就不进去，命中文件就不出现在结果里。</span></span>` +
+  `<span class="ignorebox"><textarea class="ignorerules" data-searchignore="1" spellcheck="false" aria-label="全局过滤规则">${esc(store.searchIgnore)}</textarea>` +
+  `<span class="rulefoot"><span class="ignorecount${ignoreRuleCount() ? '' : ' warn'}">${ignoreCountText()}</span>` +
+  `<span class="rulenote">· 不区分大小写 · 只作用于搜索</span><span class="sp"></span>` +
+  `<button class="linkbtn" data-ignore-reset="1">恢复默认</button></span></span></div>`;
+
 /** 设置面板：极简头部 + 过滤框 + 分组行，没有路径栏与列表。 */
 export function settingsPaneHTML(pageId: string): string {
   const focused = ws().focused === pageId;
@@ -235,13 +263,14 @@ export function settingsPaneHTML(pageId: string): string {
         ${group(
           '搜索',
           row(
-            '跳过依赖与构建目录',
-            '搜索时跳过 <code>node_modules</code>、<code>.git</code>、<code>target</code> 等；结果底部可以只看这一次。',
-            switchButton('skipSearchNoise', store.skipSearchNoise, '跳过依赖与构建目录'),
+            '搜索时应用过滤规则',
+            '关掉后递归进全部子目录，与清空规则等价；只想这一次不过滤，用结果底部的「显示这些目录」。',
+            switchButton('skipSearchNoise', store.skipSearchNoise, '搜索时应用过滤规则'),
           ) +
+            ignoreRow() +
             row(
-              '自定义忽略规则',
-              '在被搜索的目录里放一个 <code>.bayignore</code>，语法同 <code>.gitignore</code>，只对该目录及其子目录生效。',
+              '目录自己的 .bayignore',
+              '在被搜索的目录里放一个 <code>.bayignore</code>，只对它及其子目录生效，与全局规则叠加；全局规则先剪，<code>!</code> 救不回来。',
               '',
             ),
         )}
@@ -262,6 +291,22 @@ export function settingsPaneHTML(pageId: string): string {
     </section>`;
 }
 
+/** 规则文本框输入：边打边存，只对下一次搜索生效。 */
+export function editSearchIgnore(value: string): void {
+  store.searchIgnore = value.replace(/\r\n?/g, '\n');
+  scheduleSave();
+  paintIgnoreCount();
+}
+
+/** 「恢复默认」写回内置那 7 项；不重跑正在进行的搜索。 */
+export function resetSearchIgnore(): void {
+  store.searchIgnore = DEFAULT_SEARCH_IGNORE;
+  const textarea = document.querySelector<HTMLTextAreaElement>('.setbody .ignorerules');
+  if (textarea) textarea.value = DEFAULT_SEARCH_IGNORE;
+  scheduleSave();
+  paintIgnoreCount();
+}
+
 /** 过滤：命中行标题与说明；组头文字命中时整组保留。 */
 export function setSettingsFilter(value: string): void {
   query = value;
@@ -276,7 +321,9 @@ function applyFilter(): void {
     const headHit = !!head && head.textContent!.toLowerCase().includes(q);
     let shown = 0;
     groupEl.querySelectorAll<HTMLElement>('.setrow').forEach((rowEl) => {
-      const hit = !q || headHit || rowEl.textContent!.toLowerCase().includes(q);
+      // 只匹配标题与说明：规则文本框里的内容不该让这一行被搜出来。
+      const label = rowEl.querySelector<HTMLElement>('.lbl')?.textContent ?? '';
+      const hit = !q || headHit || label.toLowerCase().includes(q);
       rowEl.classList.toggle('hide', !hit);
       if (hit) shown++;
     });

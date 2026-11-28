@@ -221,12 +221,19 @@ describe('state.json', () => {
         { id: 'ws_search', name: '搜索', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ type: 'pane', page: 'p1' }], pages: [pages[0]] },
       ],
     };
-    // 老文件没有这个字段：按开处理。
+    // 老文件没有这个字段：按开处理，规则用默认那 7 项。
     expect(state.restoreState(base)).toBe(true);
     expect(state.store.skipSearchNoise).toBe(true);
+    expect(state.store.searchIgnore).toBe(state.DEFAULT_SEARCH_IGNORE);
+    // 老文件开关关着、又没有规则：迁移成空规则（不过滤）。
     expect(state.restoreState({ ...base, skipSearchNoise: false })).toBe(true);
     expect(state.store.skipSearchNoise).toBe(false);
+    expect(state.store.searchIgnore).toBe('');
     expect((state.serializeState() as Record<string, unknown>).skipSearchNoise).toBe(false);
+    // 有规则就用规则：换行统一成 \n，原样写回。
+    expect(state.restoreState({ ...base, searchIgnore: '*.log\r\nBUILD/' })).toBe(true);
+    expect(state.store.searchIgnore).toBe('*.log\nBUILD/');
+    expect((state.serializeState() as Record<string, unknown>).searchIgnore).toBe('*.log\nBUILD/');
   });
 
   it('reads the icon style, falling back to the default', () => {

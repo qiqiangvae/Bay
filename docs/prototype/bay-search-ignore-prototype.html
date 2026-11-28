@@ -1,0 +1,407 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 搜索的全局过滤规则（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+body{
+  margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1200px 700px at 10% 6%,#2f3d58 0%,transparent 58%),
+    radial-gradient(900px 600px at 92% 94%,#4b2c4e 0%,transparent 62%),
+    linear-gradient(155deg,#12161d,#20262f 55%,#171a20);
+  padding:18px 22px 26px;
+}
+/* ========== 令牌：抄 app 的 ui/src/style.css ========== */
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --list:#ffffff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#1f8f81; --accent-sel:#17786c; --danger:#d70015;
+  --chip:rgba(0,0,0,.055); --accent-soft:rgba(31,143,129,.13);
+  --shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4);
+  --switch-off:rgba(0,0,0,.14);
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#2bb3a1; --accent-sel:#1f8f81; --danger:#ff6961;
+  --chip:rgba(255,255,255,.09); --accent-soft:rgba(43,179,161,.2);
+  --shadow:0 30px 70px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+  --switch-off:rgba(255,255,255,.18);
+}
+.g{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block;flex:none}
+
+.shell{width:min(100%,1000px);margin:0 auto;display:flex;flex-direction:column;gap:22px}
+.top{display:flex;align-items:flex-end;gap:12px;color:#fff;flex-wrap:wrap}
+.top h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.2px}
+.top p{margin:0;font-size:12px;line-height:1.6;color:rgba(255,255,255,.62)}
+.top .sp{margin-left:auto}
+.tbtn{height:26px;padding:0 10px;border:.5px solid rgba(255,255,255,.22);border-radius:7px;background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:12px;cursor:pointer}
+.tbtn:hover{background:rgba(255,255,255,.16)}
+
+.block{display:flex;flex-direction:column;gap:8px}
+.cap{display:flex;align-items:center;gap:9px;color:#fff;min-height:20px;flex-wrap:wrap}
+.tag{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:19px;padding:0 6px;border-radius:5px;background:rgba(255,255,255,.14);font-size:11px;font-weight:600;letter-spacing:.3px}
+.block[data-v=best] .tag{background:#2bb3a1;color:#08201d}
+.block[data-v=alt] .tag{background:rgba(255,255,255,.1);color:rgba(255,255,255,.72)}
+.cap b{font-size:12.5px;font-weight:600}
+.cap .hi{font-size:12px;color:rgba(255,255,255,.6)}
+
+/* ========== 设置页（与 app 的 setgroup / setrows / setrow 同构） ========== */
+.setpane{background:var(--list);border:.5px solid var(--line);border-radius:9px;overflow:hidden;box-shadow:var(--shadow)}
+.sethead{display:flex;align-items:center;gap:8px;height:34px;padding:0 12px;background:var(--bg-head);border-bottom:.5px solid var(--line);font-size:12.5px;font-weight:600}
+.setbody{padding:12px 16px 16px;display:flex;flex-direction:column;gap:16px}
+.setgroup h3{margin:0 0 8px;font-size:11.5px;font-weight:600;color:var(--dim)}
+.setrows{border:.5px solid var(--line);border-radius:10px;overflow:hidden;background:var(--list)}
+.setrow{display:flex;align-items:center;gap:16px;min-height:44px;padding:10px 14px;font-size:12.5px}
+.setrow + .setrow{border-top:.5px solid var(--line)}
+.setrow.col{flex-direction:column;align-items:stretch;gap:9px;padding:12px 14px 11px}
+.setrow .lbl{flex:1;min-width:0}
+.setrow .lbl b{font-weight:500}
+.setrow .desc{display:block;margin-top:3px;font-size:11.5px;line-height:1.45;color:var(--dim)}
+.setrow .desc code,.code{font:10.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;padding:0 3px;border-radius:4px;background:var(--chip);color:var(--text)}
+.switch{width:38px;height:22px;flex:none;position:relative;padding:0;border:0;border-radius:11px;background:var(--switch-off);transition:background .15s;cursor:pointer}
+.switch::after{content:"";position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.28);transition:transform .15s}
+.switch.on{background:var(--accent)}
+.switch.on::after{transform:translateX(16px)}
+.switch:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.rulebox{display:flex;flex-direction:column;gap:7px}
+.rulebox textarea{
+  width:100%;min-height:150px;resize:vertical;padding:9px 10px;border:.5px solid var(--line);border-radius:8px;
+  background:var(--bg);color:var(--text);outline:none;
+  font:11.5px/1.7 ui-monospace,SFMono-Regular,Menlo,monospace;
+  tab-size:2;
+}
+.rulebox textarea:focus{box-shadow:0 0 0 1px var(--accent);border-color:transparent}
+html[data-theme=dark] .rulebox textarea{background:var(--bg-head)}
+.rulefoot{display:flex;align-items:center;gap:8px;font-size:11px;color:var(--dim)}
+.rulefoot .sp{margin-left:auto}
+.rulefoot .warn{color:var(--danger)}
+.linkbtn{height:20px;padding:0 8px;border:.5px solid var(--line);border-radius:5px;background:transparent;color:var(--text);font:inherit;font-size:11px;cursor:pointer;white-space:nowrap}
+.linkbtn:hover{background:var(--hover)}
+.samples{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:11px;color:var(--dim)}
+.samples .chip{height:19px;display:inline-flex;align-items:center;padding:0 6px;border:0;border-radius:4px;background:var(--chip);color:var(--text);font:10.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;cursor:pointer}
+.samples .chip:hover{background:var(--accent-soft)}
+.setrow.paused .lbl,.setrow.paused .rulefoot{opacity:.5}
+
+/* ========== 搜索态采样：规则命中哪些、剪掉哪些 ========== */
+.pane{background:var(--list);border:.5px solid var(--line);border-radius:9px;overflow:hidden;box-shadow:var(--shadow)}
+.sbar{display:flex;align-items:center;gap:9px;height:34px;padding:0 10px;background:var(--bg-head);border-bottom:.5px solid var(--line);font-size:12.5px}
+.sbar .ico{color:var(--dim)}
+.sbar .q{font-weight:600}
+.sbar .scope{color:var(--dim);font-size:11.5px}
+.sbar .close{margin-left:auto;flex:none;width:22px;height:22px;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);cursor:pointer;font-size:15px;line-height:1;padding:0}
+.head{display:grid;grid-template-columns:minmax(190px,1fr) 250px 118px;height:24px;align-items:center;padding:0 10px;background:var(--bg-head);border-bottom:.5px solid var(--line);color:var(--dim);font-size:11.5px}
+.head>div{padding-left:8px;white-space:nowrap;overflow:hidden}
+.row{display:grid;grid-template-columns:minmax(190px,1fr) 250px 118px;height:28px;align-items:center;padding:0 10px;font-size:12.5px}
+.row>div{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-left:8px}
+.row>.c-loc{color:var(--dim);font-size:11.5px}
+.row .st{justify-self:end;font-size:10.5px;padding:1px 5px;border-radius:4px;background:var(--accent-soft);color:var(--accent);white-space:nowrap}
+.row.gone{opacity:.38}
+.row.gone .st{background:var(--chip);color:var(--dim)}
+.row.pruned .st{background:var(--chip);color:var(--dim)}
+.row mark{background:var(--accent-soft);color:inherit;border-radius:3px;padding:0 1px}
+.skiprow{display:flex;align-items:center;gap:7px;min-height:31px;padding:0 10px;border-top:.5px solid var(--line);background:var(--bg);color:var(--dim);font-size:11.5px;flex-wrap:wrap}
+.skiprow .count{color:var(--text)}
+.skiprow .names{opacity:.8}
+.skiprow .link{margin-left:auto;flex:none;height:20px;padding:0 8px;border:.5px solid var(--line);border-radius:5px;background:transparent;color:var(--text);font:inherit;font-size:11px;cursor:pointer;white-space:nowrap}
+.statusbar{display:flex;align-items:center;gap:8px;height:22px;padding:0 10px;border-top:.5px solid var(--line);background:var(--bg-head);color:var(--dim);font-size:11px}
+.statusbar .sp{margin-left:auto}
+
+/* 备选：名单编辑器 */
+.nameedit{display:flex;flex-direction:column;gap:9px}
+.names{display:flex;flex-wrap:wrap;gap:6px}
+.tok{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 4px 0 8px;border:.5px solid var(--line);border-radius:6px;background:var(--bg);font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace}
+.tok button{width:16px;height:16px;display:grid;place-items:center;border:0;border-radius:4px;background:transparent;color:var(--dim);font:12px/1 inherit;cursor:pointer;padding:0}
+.tok button:hover{background:var(--hover);color:var(--text)}
+.nameadd{display:flex;gap:6px}
+.nameadd input{flex:1;height:24px;padding:0 8px;border:.5px solid var(--line);border-radius:6px;background:var(--bg);color:var(--text);font:11.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;outline:none}
+.nameadd input:focus{box-shadow:0 0 0 1px var(--accent);border-color:transparent}
+.nameadd button{height:24px;padding:0 10px;border:0;border-radius:6px;background:var(--accent);color:#fff;font:inherit;font-size:11.5px;cursor:pointer}
+
+.notes{color:rgba(255,255,255,.58);font-size:11.5px;line-height:1.8;border-top:.5px solid rgba(255,255,255,.12);padding-top:14px}
+.notes b{color:rgba(255,255,255,.86);font-weight:600}
+.notes h2{margin:14px 0 4px;font-size:12px;color:rgba(255,255,255,.86)}
+.notes h2:first-child{margin-top:0}
+.notes code{font:10.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;padding:0 4px;border-radius:3px;background:rgba(255,255,255,.09);color:rgba(255,255,255,.82)}
+.notes ol{margin:6px 0 0;padding-left:18px}
+.notes ul{margin:6px 0 0;padding-left:18px}
+.notes li{margin:3px 0}
+.notes .json{display:block;margin:6px 0 0;padding:8px 10px;border-radius:6px;background:rgba(0,0,0,.28);color:rgba(255,255,255,.8);font:11px/1.65 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre;overflow:auto}
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="top">
+    <div>
+      <h1>搜索的全局过滤规则 · 设置页「搜索」分组</h1>
+      <p>假设：内置那 7 个目录名不再写死，改成规则文本的默认值；规则存 <span class="code" style="background:rgba(255,255,255,.12);color:#fff">state.json</span>，只作用于搜索的递归。下面每一项都可以点。</p>
+    </div>
+    <div class="sp"></div>
+    <button class="tbtn" id="theme">切换明暗</button>
+  </div>
+
+  <!-- ================= 1. 设置页 ================= -->
+  <div class="block" data-v="best">
+    <div class="cap"><span class="tag">推荐</span><b>设置 → 搜索：开关 + 规则文本框，默认值就是内置的 7 项</b><span class="hi">清空规则＝不过滤（与关掉开关等价），不动磁盘上的任何文件</span></div>
+    <div class="setpane">
+      <div class="sethead">
+        <svg class="g" viewBox="0 0 15 15"><circle cx="7.5" cy="7.5" r="2.4"/><path d="M7.5 1.6v1.6M7.5 11.8v1.6M1.6 7.5h1.6M11.8 7.5h1.6M3.3 3.3l1.1 1.1M10.6 10.6l1.1 1.1M11.7 3.3l-1.1 1.1M4.4 10.6l-1.1 1.1"/></svg>
+        设置
+        <span style="margin-left:auto;font-weight:400;font-size:11.5px;color:var(--dim)">过滤设置</span>
+      </div>
+      <div class="setbody">
+        <div class="setgroup">
+          <h3>搜索</h3>
+          <div class="setrows">
+            <div class="setrow" id="row-switch">
+              <span class="lbl">
+                <b>搜索时应用过滤规则</b>
+                <span class="desc">关掉后递归进全部子目录，与清空规则等价。只想这一次不过滤，用结果底部的「显示这些目录」，不用回来改设置。</span>
+              </span>
+              <button class="switch on" id="sw" role="switch" aria-checked="true" aria-label="搜索时应用过滤规则"></button>
+            </div>
+
+            <div class="setrow col" id="row-rules">
+              <span class="lbl">
+                <b>全局过滤规则</b>
+                <span class="desc">一行一条，语法同 <code>.gitignore</code>：目录名、<code>*.log</code> 这类通配、<code>/</code> 开头锚定到搜索根、<code>!</code> 写例外。命中目录就不进去，命中文件就不出现在结果里。</span>
+              </span>
+              <div class="rulebox">
+                <textarea id="rules" spellcheck="false" aria-label="全局过滤规则"></textarea>
+                <div class="rulefoot">
+                  <span id="rulecount">7 条规则</span>
+                  <span class="names">· 不区分大小写 · 只作用于搜索</span>
+                  <span class="sp"></span>
+                  <button class="linkbtn" id="reset">恢复默认</button>
+                </div>
+              </div>
+              <div class="samples">试试：
+                <button class="chip" data-add="*.log">*.log</button>
+                <button class="chip" data-add="!important.log">!important.log</button>
+                <button class="chip" data-add="logs/">logs/</button>
+                <button class="chip" data-add="**/cache/">**/cache/</button>
+                <button class="chip" data-add="/vendor">/vendor</button>
+              </div>
+            </div>
+
+            <div class="setrow">
+              <span class="lbl">
+                <b>目录自己的 <code>.bayignore</code></b>
+                <span class="desc">在被搜索的目录里放一个 <code>.bayignore</code>，只对它及其子目录生效，与上面的全局规则叠加；全局规则先剪，<code>!</code> 救不回来。</span>
+              </span>
+              <span style="flex:none;font-size:11.5px;color:var(--dim)">不需要 git 仓库</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ================= 2. 规则生效 ================= -->
+  <div class="block" data-v="best">
+    <div class="cap"><span class="tag">效果</span><b>同一份规则在搜索里的判定</b><span class="hi">上面改一个字，这里立刻跟着变</span></div>
+    <div class="pane">
+      <div class="sbar">
+        <svg class="g ico" viewBox="0 0 15 15"><circle cx="6.5" cy="6.5" r="4"/><path d="M9.6 9.6 13 13"/></svg>
+        <span>搜索：<span class="q">s</span></span>
+        <span class="scope">· 在 ~/Code/demo 下</span>
+        <button class="close" title="退出搜索 Esc">×</button>
+      </div>
+      <div class="head"><div>名称</div><div>位置</div><div></div></div>
+      <div id="rows"></div>
+      <div class="skiprow">
+        <span>已跳过 <span class="count" id="skipcount">0</span> 个目录</span>
+        <span class="names" id="skipnames"></span>
+        <button class="link">显示这些目录</button>
+      </div>
+      <div class="statusbar"><span id="found">0 项</span><span class="sp"></span><span>搜索：s</span></div>
+    </div>
+  </div>
+
+  <!-- ================= 3. 备选 ================= -->
+  <div class="block" data-v="alt">
+    <div class="cap"><span class="tag">备选</span><b>名单编辑器：一条规则一个 chip，输入框追加</b><span class="hi">只支持「目录名精确匹配」，通配 / 例外 / 文件规则都丢——所以不推荐</span></div>
+    <div class="pane" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
+      <div class="nameedit">
+        <div class="names">
+          <span class="tok">node_modules<button title="移除">×</button></span>
+          <span class="tok">.git<button title="移除">×</button></span>
+          <span class="tok">target<button title="移除">×</button></span>
+          <span class="tok">dist<button title="移除">×</button></span>
+          <span class="tok">build<button title="移除">×</button></span>
+          <span class="tok">.next<button title="移除">×</button></span>
+          <span class="tok">.venv<button title="移除">×</button></span>
+        </div>
+        <div class="nameadd"><input placeholder="加一个目录名，回车追加" readonly><button>添加</button></div>
+      </div>
+      <div class="rulefoot" style="margin:0">纯目录名，永远不会误伤同名文件；但也写不出 <code style="font:10.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;padding:0 3px;border-radius:4px;background:var(--chip)">*.log</code>、<code style="font:10.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;padding:0 3px;border-radius:4px;background:var(--chip)">!</code> 例外和 <code style="font:10.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;padding:0 3px;border-radius:4px;background:var(--chip)">**/cache</code>。</div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <h2>口径（要改请现在说）</h2>
+    <ol>
+      <li><b>规则 = 一个多行字符串</b>：<code>searchIgnore</code> 存进 <code>state.json</code>，一行一条，<code>#</code> 开头是注释。默认值就是原来那 7 项，写成 <code>node_modules/</code> 这样的目录规则。清空＝不过滤。</li>
+      <li><b>内置名单不再是常量</b>：Rust 侧删掉 <code>SKIP_DIRS</code>，搜索命令多收一个 <code>rules</code> 参数，用 <code>ignore::GitignoreBuilder::add_line</code> 在内存里解析，不写任何临时文件、不读用户磁盘上的 <code>.bayignore</code>（那条路照旧走 <code>add_custom_ignore_filename</code>）。</li>
+      <li><b>匹配语义</b>：沿 gitignore 的「<b>最后一条命中的规则赢</b>」；不区分大小写（macOS 的目录名本来就不分大小写）；只作用于搜索根以下。</li>
+      <li><b>目录 vs 文件</b>：命中目录 → 不进去，但仍进「已跳过」计数；<b>被剪掉的目录自身仍可被搜到</b>（与现在一致）。命中文件 → 该文件不出现在结果里——这是 <code>*.log</code> 这类规则的预期，不这么做规则就是半残的。</li>
+      <li><b>开关保留</b>：<code>skipSearchNoise</code> 语义不变（真＝应用规则，假＝一律不剪），旧值原样迁移；规则字段缺失时按默认 7 项读入。</li>
+      <li><b>局部 <code>.bayignore</code> 不动</b>：仍按目录生效、仍与全局规则叠加；全局规则在 <code>filter_entry</code> 里先剪，所以 <code>!node_modules</code> 救不回被全局规则剪掉的目录。</li>
+      <li><b>只影响搜索</b>：目录列表照旧显示全部条目（过滤框也不受影响）；「显示这些目录」= 这一次不带全局规则重搜。</li>
+    </ol>
+
+    <h2>交互与边界</h2>
+    <ul>
+      <li>文本框边打边存（与其它设置同一个防抖写盘），<b>不重跑正在进行的搜索</b>：改规则只对下一次搜索生效，避免边打字边扫盘。</li>
+      <li>规则行数实时显示；空文本时脚注变「空规则：搜索不再过滤」，开关仍留着（关掉＝同一件事，但保留文本）。</li>
+      <li>「恢复默认」把文本框写回 7 项，可再改；没有确认弹窗（无破坏性，规则文本可手改回来）。</li>
+      <li>设置页顶部的「过滤设置」搜索框能命中这一组：标题与说明参与匹配，文本框内容不参与。</li>
+      <li>窗口极窄时文本框下方脚注折行；分组与其它组同一套分隔线，不新开卡片样式。</li>
+    </ul>
+
+    <h2>state.json</h2>
+    <span class="json">"skipSearchNoise": true,
+"searchIgnore": "node_modules/\n.git/\ntarget/\ndist/\nbuild/\n.next/\n.venv/"</span>
+
+    <h2>不做</h2>
+    <ul>
+      <li>不做「每个工作区一套规则」——搜索剪枝是应用级行为，按工作区分叉只会让同一目录在两处搜出不同结果。</li>
+      <li>不做规则文件落盘（<code>~/Library/Application Support/Bay/.bayignore</code>）：设置页已经是编辑入口，多一个文件就多一处真相。</li>
+      <li>不读 <code>.gitignore</code>：那是「项目作者想藏什么」，不是「用户想在文件管理器里看到什么」。</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+const DEFAULTS = ['node_modules/','.git/','target/','dist/','build/','.next/','.venv/'].join('\n');
+const SAMPLE = [
+  ['src/app.ts','src'],
+  ['src/state.ts','src'],
+  ['src/debug.log','src'],
+  ['important.log','.'],
+  ['notes.md','.'],
+  ['dist/bundle.js','dist'],
+  ['node_modules/lodash/index.js','node_modules/lodash'],
+  ['build/out.o','build'],
+  ['logs/app.log','logs'],
+  ['lib/.venv/pyvenv.cfg','lib/.venv'],
+  ['deep/build/keep.ts','deep/build'],
+  ['tmp/cache/session.bin','tmp/cache'],
+];
+
+const $ = (sel) => document.querySelector(sel);
+const ta = $('#rules');
+const sw = $('#sw');
+
+/* 原型里的简化匹配：够表达 gitignore 的主要语义，不是真实现。 */
+function parseRules(text) {
+  return text.split('\n').map((line) => line.trim()).filter((line) => line && !line.startsWith('#'));
+}
+function globToRx(glob) {
+  let out = '';
+  for (let i = 0; i < glob.length; i++) {
+    const c = glob[i];
+    if (c === '*') {
+      if (glob[i + 1] === '*') { out += '.*'; i++; } else out += '[^/]*';
+    } else if (c === '?') out += '[^/]';
+    else out += c.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+  }
+  return new RegExp('^' + out + '$', 'i');
+}
+function compile(rule) {
+  let body = rule, negate = false, dirOnly = false, anchored = false;
+  if (body.startsWith('!')) { negate = true; body = body.slice(1); }
+  if (body.endsWith('/')) { dirOnly = true; body = body.slice(0, -1); }
+  if (body.startsWith('/')) { anchored = true; body = body.slice(1); }
+  return { negate, dirOnly, anchored, withSlash: body.includes('/'), rx: globToRx(body) };
+}
+function matchRule(rule, relPath, isDir) {
+  if (rule.dirOnly && !isDir) return null;
+  const target = rule.withSlash || rule.anchored ? relPath : relPath.split('/').pop();
+  if (!rule.rx.test(target)) return null;
+  return rule.negate ? 'keep' : 'ignore';
+}
+function verdict(relPath, isDir, rules) {
+  let result = null;
+  for (const rule of rules) {
+    const hit = matchRule(rule, relPath, isDir);
+    if (hit) result = hit;
+  }
+  return result;
+}
+function ignoredAncestor(relPath, rules) {
+  const parts = relPath.split('/');
+  parts.pop();
+  let ignored = null;
+  for (let i = 1; i <= parts.length; i++) {
+    const dir = parts.slice(0, i).join('/');
+    if (verdict(dir, true, rules) === 'ignore') ignored = dir;
+  }
+  return ignored;
+}
+
+function render() {
+  const text = ta.value;
+  const raw = parseRules(text);
+  const rules = raw.map(compile);
+  const on = sw.classList.contains('on');
+
+  const rows = [];
+  const skipped = [];
+  let found = 0;
+  for (const [path, loc] of SAMPLE) {
+    const name = path.split('/').pop();
+    const prunedBy = on ? ignoredAncestor(path, rules) : null;
+    const selfIgnored = on && verdict(path, false, rules) === 'ignore';
+    let status = 'keep';
+    if (prunedBy) {
+      status = 'pruned';
+      const dirName = prunedBy.split('/').pop();
+      if (!skipped.includes(dirName)) skipped.push(dirName);
+    } else if (selfIgnored) status = 'gone';
+    if (status === 'keep') found++;
+    rows.push(
+      `<div class="row ${status}"><div>${name}</div>` +
+      `<div class="c-loc">${loc === '.' ? 'demo' : 'demo/' + loc}</div>` +
+      `<div class="st">${status === 'keep' ? '结果' : status === 'pruned' ? '父目录被跳过' : '被规则隐藏'}</div></div>`,
+    );
+  }
+  $('#rows').innerHTML = rows.join('');
+  $('#skipcount').textContent = String(skipped.length);
+  $('#skipnames').textContent = skipped.length ? skipped.join('、') : '（无）';
+  $('#found').textContent = `${found} 项`;
+  $('#rulecount').textContent = raw.length ? `${raw.length} 条规则` : '空规则：搜索不再过滤';
+  $('#rulecount').classList.toggle('warn', raw.length === 0);
+  $('#row-rules').classList.toggle('paused', !on);
+}
+
+ta.value = DEFAULTS;
+ta.addEventListener('input', render);
+sw.addEventListener('click', () => {
+  sw.classList.toggle('on');
+  sw.setAttribute('aria-checked', String(sw.classList.contains('on')));
+  render();
+});
+$('#reset').addEventListener('click', () => { ta.value = DEFAULTS; render(); });
+document.querySelectorAll('[data-add]').forEach((chip) => {
+  chip.addEventListener('click', () => {
+    const line = chip.dataset.add;
+    const lines = ta.value.split('\n');
+    if (!lines.includes(line)) lines.push(line);
+    ta.value = lines.filter((l) => l.trim()).join('\n');
+    render();
+  });
+});
+$('#theme').addEventListener('click', () => {
+  const root = document.documentElement;
+  root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+});
+render();
+</script>
+</body>
+</html>
