@@ -6,6 +6,7 @@ import { inspectorOpen } from './inspector';
 import { HEAD_H, emptyHTML, headHTML, rowHTML, rowKey, searchEmptyHTML, searchHeadHTML, searchRowHTML, tileHTML, visibleEntries } from './list';
 import { settingsPaneHTML } from './settings';
 import { agentPaneHTML, agentRuntime, paintChat, resultPaneHTML } from './agent';
+import { agentPaneLabel } from './agentpresets';
 import { paintResult } from './result';
 import { COL_WIDTH, cutPaths, isDark, rowHeight, store, viewOf, ws } from './state';
 import type { ColWidths, Entry, LayoutNode, Page } from './types';
@@ -66,7 +67,12 @@ function crumbHTML(path: string): string {
 
 function paneHTML(page: Page): string {
   if (page.kind === 'settings') return settingsPaneHTML(page.id);
-  if (page.kind === 'agent') return agentPaneHTML(page.id, agentRuntime().connected ? '已连接' : '未连接', '');
+  if (page.kind === 'agent') {
+    const runtime = agentRuntime();
+    const label = agentPaneLabel(store.agentCommand, runtime.name);
+    const state = runtime.connected ? 'live' : runtime.connecting ? 'connecting' : 'idle';
+    return agentPaneHTML(page.id, label, state);
+  }
   if (page.kind === 'result') return resultPaneHTML(page.id, '');
   const w = ws();
   const search = viewOf(page.id).search;
@@ -119,11 +125,23 @@ export function renderPanes(): void {
   if (!container) return;
   const w = ws();
   const ids = displayedIds(w);
+  // 设置页没有页面视图，整体重建就会滚回顶端；点一下设置项就跳回最上面太难受，就地记一下。
+  const scrolls = new Map<string, number>();
+  for (const el of container.querySelectorAll<HTMLElement>('.setbody')) {
+    const id = el.closest<HTMLElement>('.pane')?.dataset.pane;
+    if (id) scrolls.set(id, el.scrollTop);
+  }
   container.innerHTML = layoutHTML(curGroup(w));
   // 单面板不画焦点环（整块内容被蓝框围住像输入框）；多面板才需要标出焦点。
   container.dataset.count = String(ids.length);
   for (const id of ids) {
     const page = pageById(w, id);
+    if (page?.kind === 'settings') {
+      const body = paneElement(id)?.querySelector<HTMLElement>('.setbody');
+      const top = scrolls.get(id);
+      if (body && top) body.scrollTop = top;
+      continue;
+    }
     if (page?.kind === 'agent') {
       paintChat(id);
       continue;

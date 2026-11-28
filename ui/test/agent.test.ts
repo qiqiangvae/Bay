@@ -1,11 +1,16 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  addRefs,
   addUserLine,
   applyUpdate,
   beginCard,
   cardOf,
+  clearComposer,
+  composerOf,
   conversationOf,
+  dropRef,
   forgetConversation,
+  setDraft,
 } from '../src/agent';
 
 const PAGE = 'p_agent';
@@ -14,6 +19,25 @@ const REQ = 'req_1';
 function update(kind: string, text = '', stopReason = '') {
   return applyUpdate({ requestId: REQ, kind, text, stopReason });
 }
+
+describe('输入框的草稿与引用', () => {
+  beforeEach(() => forgetConversation(PAGE));
+
+  it('引用去重、可以单个移除、发完清空', () => {
+    addRefs(PAGE, ['/tmp/a.md', '/tmp/b.pdf']);
+    addRefs(PAGE, ['/tmp/a.md']);
+    expect(composerOf(PAGE).refs).toEqual(['/tmp/a.md', '/tmp/b.pdf']);
+
+    dropRef(PAGE, '/tmp/a.md');
+    expect(composerOf(PAGE).refs).toEqual(['/tmp/b.pdf']);
+
+    setDraft(PAGE, '总结这两页');
+    expect(composerOf(PAGE).draft).toBe('总结这两页');
+
+    clearComposer(PAGE);
+    expect(composerOf(PAGE)).toEqual({ draft: '', refs: [] });
+  });
+});
 
 describe('翻译卡片的状态与流式', () => {
   beforeEach(() => forgetConversation(PAGE));
@@ -27,6 +51,18 @@ describe('翻译卡片的状态与流式', () => {
     const after = cardOf(REQ)!;
     expect(after.text).toBe('第三季度营收增长');
     expect(after.state).toBe('streaming');
+  });
+
+  it('对话卡片正文原样保留，翻译卡片只留译文段', () => {
+    const chat = beginCard(PAGE, 'req_chat', '回答', '', 'chat');
+    applyUpdate({ requestId: 'req_chat', kind: 'chunk', text: '第一段', stopReason: '' });
+    expect(chat.text).toBe('第一段');
+    expect(chat.kind).toBe('chat');
+
+    beginCard(PAGE, 'req_tr', '翻译 · 报告.pdf', '简体中文', 'translate', '/tmp/报告.pdf');
+    applyUpdate({ requestId: 'req_tr', kind: 'chunk', text: '<src>A</src><dst>甲</dst>', stopReason: '' });
+    expect(cardOf('req_tr')!.text).toBe('甲');
+    expect(cardOf('req_tr')!.sourcePath).toBe('/tmp/报告.pdf');
   });
 
   it('思考过程不进卡片，工具调用只留最近一次', () => {
