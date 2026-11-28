@@ -35,6 +35,9 @@ export type FsError = { code: FsErrorCode; message: string; path?: string };
 
 export type VolumeInfo = { name: string; path: string; available: number; total: number };
 
+/** 「位置」里的快捷位置（云盘 / 主目录 / 网络 / 废纸篓）：没有容量，也不是卷。 */
+export type PlaceInfo = { key: string; name: string; path: string };
+
 /** 页面：浏览状态全部在这里，布局树只引用 id。设置页没有路径与历史（path 为空串）。 */
 export type Page = {
   id: string;
@@ -47,7 +50,7 @@ export type Page = {
   sort: { key: SortKey; dir: 1 | -1 };
 };
 
-/** 新建目录页采用的初始视图与排序。 */
+/** 新开目录页采用的初始视图与排序。 */
 export type PageDefaults = { mode: ViewMode; sort: { key: SortKey; dir: 1 | -1 } };
 
 export type LayoutNode =
@@ -59,8 +62,11 @@ export type Workspace = {
   name: string;
   color: SpaceColor;
   pages: Page[];
-  layout: LayoutNode;
-  /** 当前接收键盘的面板（页面 id）。 */
+  /** 面板区列表：每个面板区是一棵面板树，同一时刻只渲染 activeGroup 那一棵。 */
+  groups: LayoutNode[];
+  /** 当前面板区在 groups 里的下标。 */
+  activeGroup: number;
+  /** 当前接收键盘的面板（页面 id），一定在当前面板区里。 */
   focused: string;
   /** 上一次焦点的面板，F5/F6 的默认目标。 */
   prevFocus: string;

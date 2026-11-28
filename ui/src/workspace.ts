@@ -58,7 +58,8 @@ export function makeWorkspace(
     name,
     color,
     pages,
-    layout: { type: 'pane', page: pages[0].id },
+    groups: [{ type: 'pane', page: pages[0].id }],
+    activeGroup: 0,
     focused: pages[0].id,
     prevFocus: pages[0].id,
   };
@@ -72,23 +73,59 @@ export function focusedPage(ws: Workspace): Page | undefined {
   return pageById(ws, ws.focused);
 }
 
+/** 面板区 = 一棵面板树；同一时刻只渲染当前面板区的那一棵。 */
+export function curGroup(ws: Workspace): LayoutNode {
+  return ws.groups[ws.activeGroup];
+}
+
+export function groupCount(ws: Workspace): number {
+  return ws.groups.length;
+}
+
+export function groupIndexOf(ws: Workspace, pageId: string): number {
+  return ws.groups.findIndex((group) => L.paneIds(group).includes(pageId));
+}
+
+/** 当前面板区的面板（= 正在显示的标签），按面板树先序。 */
+export function displayedIds(ws: Workspace): string[] {
+  return L.paneIds(curGroup(ws));
+}
+
 export function paneCount(ws: Workspace): number {
-  return L.paneIds(ws.layout).length;
+  return displayedIds(ws).length;
 }
 
 export function isDisplayed(ws: Workspace, pageId: string): boolean {
-  return L.paneIds(ws.layout).includes(pageId);
+  return displayedIds(ws).includes(pageId);
+}
+
+/** 侧栏顺序：面板区按 groups 顺序依次排，组内按面板树先序；切面板区只换高亮，不重排。 */
+export function tabOrderIds(ws: Workspace): string[] {
+  return ws.groups.flatMap((group) => L.paneIds(group));
+}
+
+/** 页面在任意一个面板区里。 */
+export function isOpen(ws: Workspace, pageId: string): boolean {
+  return groupIndexOf(ws, pageId) >= 0;
 }
 
 export function setFocus(ws: Workspace, pageId: string): void {
-  if (!pageId || pageId === ws.focused || !isDisplayed(ws, pageId)) return;
+  if (!pageId || pageId === ws.focused || groupIndexOf(ws, pageId) !== ws.activeGroup) return;
   ws.prevFocus = ws.focused;
   ws.focused = pageId;
 }
 
-/** F5/F6 的目标：焦点之外的某个面板，优先 prevFocus。 */
+/** 切到某个面板区：整块换内容，焦点落在指定面板，不在这个面板区里就落在它的第一块面板。 */
+export function activateGroup(ws: Workspace, index: number, focusId?: string): void {
+  ws.activeGroup = Math.max(0, Math.min(index, ws.groups.length - 1));
+  const ids = displayedIds(ws);
+  ws.focused = focusId && ids.includes(focusId) ? focusId : ids[0];
+  ws.prevFocus = ids.find((id) => id !== ws.focused) ?? ws.focused;
+}
+
+/** F5/F6 的目标：当前面板区里焦点之外的某个面板，优先 prevFocus。 */
 export function transferTarget(ws: Workspace): string | null {
-  const others = L.paneIds(ws.layout).filter((id) => id !== ws.focused);
+  const others = displayedIds(ws).filter((id) => id !== ws.focused);
   if (!others.length) return null;
   return others.includes(ws.prevFocus) ? ws.prevFocus : others[0];
 }
@@ -97,116 +134,133 @@ function clonePage(page: Page): Page {
   return { ...page, id: uid('p'), hist: [...page.hist], sort: { ...page.sort } };
 }
 
-/** 复制焦点页为右/下分栏的新面板，新面板接走焦点。 */
-export function splitFocused(ws: Workspace, dir: 'row' | 'col', maxPanes: number): Page | null {
-  if (paneCount(ws) >= maxPanes) return null;
+/** ⌘D / ⌘⇧D：在「当前面板区」内部切一块新面板，别的面板区不动。 */
+export function splitFocused(ws: Workspace, dir: 'row' | 'col'): Page | null {
   const current = focusedPage(ws);
   if (!current || isSettingsPage(current)) return null;
-  // 分栏副本是临时标签：关面板时一并移除，侧栏不会每次都多出一条固定标签。
+  // 分栏副本是临时标签：关标签时一并移除，侧栏不会每次都多出一条固定标签。
   const copy = clonePage(current);
   copy.pinned = false;
   ws.pages.splice(ws.pages.indexOf(current) + 1, 0, copy);
-  ws.layout = L.splitAt(ws.layout, current.id, dir, copy.id);
+  ws.groups[ws.activeGroup] = L.balance(L.splitAt(curGroup(ws), current.id, dir, copy.id));
   ws.prevFocus = ws.focused;
   ws.focused = copy.id;
   return copy;
 }
 
-/** 把一个新目录页放到焦点面板右侧。 */
-export function splitToPath(ws: Workspace, path: string, maxPanes: number, defaults: PageDefaults = DEFAULT_PAGE): Page | null {
-  if (paneCount(ws) >= maxPanes) return null;
+/** 在当前面板区切一块面板装一个新目录页（目录行右键「在右侧分栏中打开」）。 */
+export function splitToPath(ws: Workspace, path: string, defaults: PageDefaults = DEFAULT_PAGE): Page | null {
   const current = focusedPage(ws);
   if (!current) return null;
   const page = makePage(path, false, defaults);
   ws.pages.splice(ws.pages.indexOf(current) + 1, 0, page);
-  ws.layout = L.splitAt(ws.layout, current.id, 'row', page.id);
+  ws.groups[ws.activeGroup] = L.balance(L.splitAt(curGroup(ws), current.id, 'row', page.id));
   ws.prevFocus = ws.focused;
   ws.focused = page.id;
   return page;
 }
 
-/** 把侧栏里已存在但没显示的页面放到右侧分栏。 */
-export function splitToPage(ws: Workspace, pageId: string, maxPanes: number): boolean {
-  if (paneCount(ws) >= maxPanes || isDisplayed(ws, pageId) || !pageById(ws, pageId)) return false;
-  ws.layout = L.splitAt(ws.layout, ws.focused, 'row', pageId);
-  ws.prevFocus = ws.focused;
-  ws.focused = pageId;
-  return true;
-}
-
-/** 点击未显示的标签：替换焦点面板里的页面。 */
-export function showPage(ws: Workspace, pageId: string): boolean {
-  if (!pageById(ws, pageId) || isDisplayed(ws, pageId)) return false;
-  ws.layout = L.replaceAt(ws.layout, ws.focused, pageId);
-  ws.prevFocus = ws.focused;
-  ws.focused = pageId;
-  return true;
-}
-
-/** 新建一个目录页并替换焦点面板（⌘T 与「在新目录页中打开」共用）。 */
-export function newPageWithPath(ws: Workspace, path: string, defaults: PageDefaults = DEFAULT_PAGE): Page | null {
-  const current = focusedPage(ws);
-  if (!current) return null;
-  const page = makePage(path, false, defaults);
-  ws.pages.splice(ws.pages.indexOf(current) + 1, 0, page);
-  ws.layout = L.replaceAt(ws.layout, current.id, page.id);
-  ws.prevFocus = ws.focused;
-  ws.focused = page.id;
-  return page;
-}
-
-/** ⌘T：用当前目录开一个新目录页并替换焦点面板；视图与排序取设置里的默认值。 */
-export function newPageInFocused(ws: Workspace, defaults: PageDefaults = DEFAULT_PAGE): Page | null {
+/** 侧栏临时区的「+」：新建一个面板区（里面只有一块面板，复制当前目录），插在当前面板区之后并切过去。 */
+export function newGroup(ws: Workspace): Page | null {
   const current = focusedPage(ws);
   if (!current || isSettingsPage(current)) return null;
-  return newPageWithPath(ws, current.path, defaults);
+  const copy = clonePage(current);
+  copy.pinned = false;
+  ws.pages.splice(ws.pages.indexOf(current) + 1, 0, copy);
+  ws.groups.splice(ws.activeGroup + 1, 0, { type: 'pane', page: copy.id });
+  activateGroup(ws, ws.activeGroup + 1, copy.id);
+  return copy;
 }
 
-/** 关面板：固定标签留在侧栏，临时标签连页面一起删。 */
-export function closePane(ws: Workspace, pageId: string): { removedPage: Page | undefined; deletedPage: boolean } | null {
-  if (paneCount(ws) <= 1) return null;
-  const page = pageById(ws, pageId);
-  ws.layout = L.removeAt(ws.layout, pageId) ?? ws.layout;
-  const ids = L.paneIds(ws.layout);
-  if (!ids.includes(ws.focused)) {
-    ws.focused = ids.includes(ws.prevFocus) ? ws.prevFocus : ids[0];
+/**
+ * 点侧栏标签：在当前面板区 = 只切焦点；在别的面板区 = 整块切过去；
+ * 已关闭的标签（只剩固定标签会这样）= 新建一个只有它的面板区。
+ */
+export function openTab(ws: Workspace, pageId: string): 'focus' | 'switch' | 'open' | null {
+  if (!pageById(ws, pageId)) return null;
+  const index = groupIndexOf(ws, pageId);
+  if (index === ws.activeGroup) {
+    setFocus(ws, pageId);
+    return 'focus';
   }
-  ws.prevFocus = ws.focused;
-  const pinned = page?.pinned ?? false;
-  if (page && !pinned && ws.pages.length > 1) {
+  if (index >= 0) {
+    activateGroup(ws, index, pageId);
+    return 'switch';
+  }
+  ws.groups.splice(ws.activeGroup + 1, 0, { type: 'pane', page: pageId });
+  activateGroup(ws, ws.activeGroup + 1, pageId);
+  return 'open';
+}
+
+export type CloseResult = {
+  removedPage: Page;
+  /** 临时标签连页面一起删除；固定标签只从面板区移出，留在固定区。 */
+  deletedPage: boolean;
+  /** 这个面板区被关空、整块消失了。 */
+  removedGroup: boolean;
+  /** 面板区一个不剩时顺延打开的页面（下一个固定标签，或 home）。 */
+  reopened?: Page;
+  /** reopened 是 home 兜底。 */
+  homeOpened?: boolean;
+};
+
+/** home 兜底：有同路径的目录页就复用，不制造重复页。 */
+function homePage(ws: Workspace, homePath: string): Page {
+  const existing = ws.pages.find((p) => p.kind === 'dir' && p.path === homePath);
+  if (existing) return existing;
+  const page = makePage(homePath);
+  ws.pages.push(page);
+  return page;
+}
+
+/**
+ * 关标签（`⌘W` 与侧栏 ×）：从它所在面板区摘掉那块面板，临时标签连页面删除。
+ * 焦点先落同面板区的相邻面板；这个面板区空了就整块消失、焦点顺延到下一个面板区第一块；
+ * 一个面板区都不剩就按侧栏顺序重开下一个固定标签，都没有就打开 home。
+ */
+export function closePage(ws: Workspace, pageId: string, homePath: string): CloseResult | null {
+  const page = pageById(ws, pageId);
+  const index = groupIndexOf(ws, pageId);
+  if (!page || index < 0) return null;
+
+  const order = ws.pages.findIndex((p) => p.id === pageId);
+  const tail = ws.pages.slice(order + 1);
+  const inActive = index === ws.activeGroup;
+  const wasFocused = ws.focused === pageId;
+  const { node, next } = L.removePane(ws.groups[index], pageId);
+
+  if (node) {
+    ws.groups[index] = L.balance(node);
+    if (wasFocused) activateGroup(ws, index, next ?? undefined);
+    if (page.pinned) return { removedPage: page, deletedPage: false, removedGroup: false };
     ws.pages = ws.pages.filter((p) => p.id !== pageId);
-    return { removedPage: page, deletedPage: true };
+    return { removedPage: page, deletedPage: true, removedGroup: false };
   }
-  return { removedPage: page, deletedPage: false };
+
+  ws.groups.splice(index, 1);
+  if (!page.pinned) ws.pages = ws.pages.filter((p) => p.id !== pageId);
+  if (ws.groups.length) {
+    if (inActive) activateGroup(ws, index);
+    else if (index < ws.activeGroup) ws.activeGroup -= 1;
+    return { removedPage: page, deletedPage: !page.pinned, removedGroup: true };
+  }
+
+  const nextPinned = tail.find((p) => p.pinned);
+  const fallback = nextPinned ?? homePage(ws, homePath);
+  ws.groups = [{ type: 'pane', page: fallback.id }];
+  activateGroup(ws, 0);
+  return { removedPage: page, deletedPage: !page.pinned, removedGroup: true, reopened: fallback, homeOpened: !nextPinned };
 }
 
-/** 关标签（临时标签的 ×）：显示中的话先摘掉它的面板。 */
-export function closePage(ws: Workspace, pageId: string): boolean {
-  const page = pageById(ws, pageId);
-  if (!page || page.pinned || ws.pages.length <= 1) return false;
-  const index = ws.pages.findIndex((p) => p.id === pageId);
-  if (isDisplayed(ws, pageId)) {
-    if (paneCount(ws) > 1) {
-      ws.layout = L.removeAt(ws.layout, pageId) ?? ws.layout;
-      const ids = L.paneIds(ws.layout);
-      if (!ids.includes(ws.focused)) ws.focused = ids[0];
-      ws.prevFocus = ws.focused;
-    } else {
-      const rest = ws.pages.filter((p) => p.id !== pageId);
-      const fallback = rest[Math.min(index, rest.length - 1)];
-      ws.layout = { type: 'pane', page: fallback.id };
-      ws.focused = fallback.id;
-      ws.prevFocus = fallback.id;
-    }
-  }
-  ws.pages = ws.pages.filter((p) => p.id !== pageId);
-  return true;
-}
-
-export function toSinglePane(ws: Workspace): boolean {
-  if (paneCount(ws) <= 1) return false;
-  ws.layout = { type: 'pane', page: ws.focused };
-  ws.prevFocus = ws.focused;
+/** 「单栏」：只收敛当前面板区，其它面板区不动。 */
+export function toSinglePanel(ws: Workspace): boolean {
+  const ids = displayedIds(ws);
+  if (ids.length <= 1) return false;
+  const keep = ws.focused;
+  const gone = new Set(ids.filter((id) => id !== keep && !pageById(ws, id)?.pinned));
+  if (gone.size) ws.pages = ws.pages.filter((p) => !gone.has(p.id));
+  ws.groups[ws.activeGroup] = { type: 'pane', page: keep };
+  ws.prevFocus = keep;
   return true;
 }
 
@@ -215,9 +269,14 @@ export function pinPage(ws: Workspace, pageId: string): void {
   if (page) page.pinned = true;
 }
 
-export function unpinPage(ws: Workspace, pageId: string): void {
+/** 取消固定；不在任何面板区里的标签没有地方待，直接从侧栏移除（返回是否移除）。 */
+export function unpinPage(ws: Workspace, pageId: string): boolean {
   const page = pageById(ws, pageId);
-  if (page) page.pinned = false;
+  if (!page) return false;
+  page.pinned = false;
+  if (isOpen(ws, pageId)) return false;
+  ws.pages = ws.pages.filter((p) => p.id !== pageId);
+  return true;
 }
 
 /** 右键「固定到侧边栏」：已有同目录页就标记，否则新建一条未显示的固定标签。 */
@@ -246,39 +305,51 @@ export function duplicateWorkspace(ws: Workspace): Workspace {
     name: `${ws.name} 副本`,
     color: PALETTE[(PALETTE.indexOf(ws.color) + 1) % PALETTE.length],
     pages,
-    layout: L.remap(ws.layout as LayoutNode, map),
+    groups: ws.groups.map((group) => L.remap(group, map)),
+    activeGroup: ws.activeGroup,
     focused: map[ws.focused] ?? pages[0].id,
     prevFocus: map[ws.prevFocus] ?? pages[0].id,
   };
 }
 
-/** 打开设置页：每工作区至多一个；已显示就聚焦，未显示就替换焦点面板。 */
+/**
+ * 打开设置页：每个工作区至多一个。已打开（任一面板区）就切过去并聚焦；
+ * 否则在当前面板区新增一块面板装它（等价分栏），不替换现有面板。
+ */
 export function openSettings(ws: Workspace): { page: Page; created: boolean } | null {
-  const current = focusedPage(ws);
   let page = ws.pages.find((p) => p.kind === 'settings');
   const created = !page;
   if (!page) {
     page = makeSettingsPage();
+    const current = focusedPage(ws);
     const at = current ? ws.pages.indexOf(current) + 1 : ws.pages.length;
     ws.pages.splice(at, 0, page);
   }
-  if (!isDisplayed(ws, page.id)) {
-    if (!current) return null;
-    ws.layout = L.replaceAt(ws.layout, current.id, page.id);
-    ws.prevFocus = current.id;
-    ws.focused = page.id;
+  const index = groupIndexOf(ws, page.id);
+  if (index >= 0) {
+    activateGroup(ws, index, page.id);
     return { page, created };
   }
-  setFocus(ws, page.id);
+  const current = focusedPage(ws);
+  if (!current) return null;
+  ws.groups[ws.activeGroup] = L.balance(L.splitAt(curGroup(ws), current.id, 'row', page.id));
+  ws.prevFocus = current.id;
+  ws.focused = page.id;
   return { page, created };
 }
 
-/** 修不变量：至少一个页面，布局树合法且焦点在树里。 */
-export function ensureInvariants(ws: Workspace, maxPanes: number, fallbackPath: string): void {
+/**
+ * 修不变量：至少一个页面，面板区列表合法，焦点在当前面板区里。
+ * 临时标签与面板 1:1：没有面板的临时页（旧 state 里未显示的临时标签）直接丢弃。
+ */
+export function ensureInvariants(ws: Workspace, fallbackPath: string): void {
   if (!ws.pages.length) ws.pages.push(makePage(fallbackPath));
   const ids = new Set(ws.pages.map((p) => p.id));
-  ws.layout = L.normalize(ws.layout, ids, maxPanes, ws.pages[0].id);
-  const displayed = L.paneIds(ws.layout);
+  ws.groups = L.normalizeGroups(ws.groups, ids, ws.pages[0].id);
+  const shown = new Set(ws.groups.flatMap((group) => L.paneIds(group)));
+  ws.pages = ws.pages.filter((p) => p.pinned || shown.has(p.id));
+  ws.activeGroup = Math.max(0, Math.min(Math.trunc(ws.activeGroup) || 0, ws.groups.length - 1));
+  const displayed = displayedIds(ws);
   if (!displayed.includes(ws.focused)) ws.focused = displayed[0];
   if (!displayed.includes(ws.prevFocus)) ws.prevFocus = ws.focused;
 }

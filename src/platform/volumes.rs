@@ -1,6 +1,7 @@
 use crate::core::pathutil;
 use serde::Serialize;
 use std::fs;
+use std::path::Path;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -10,6 +11,16 @@ pub struct VolumeInfo {
     pub path: String,
     pub available: u64,
     pub total: u64,
+}
+
+/// 侧栏「位置」里的快捷位置：固定路径，不是卷，也没有容量。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PlaceInfo {
+    /// 与设置项对应的稳定标识：cloud / home / network / trash。
+    pub key: String,
+    pub name: String,
+    pub path: String,
 }
 
 fn statfs_of(path: &str) -> Option<libc::statfs> {
@@ -78,6 +89,22 @@ pub fn mounted_volumes() -> Vec<VolumeInfo> {
     out
 }
 
+/// 「位置」区的快捷位置：固定路径，路径不存在就不返回（如没开 iCloud 云盘）。
+pub fn places(home: &str) -> Vec<PlaceInfo> {
+    let home_name = pathutil::file_name_of(Path::new(home)).unwrap_or_else(|| home.to_string());
+    let candidates = [
+        ("cloud", "iCloud 云盘".to_string(), format!("{home}/Library/Mobile Documents/com~apple~CloudDocs")),
+        ("home", home_name, home.to_string()),
+        ("network", "网络".to_string(), "/Network".to_string()),
+        ("trash", "废纸篓".to_string(), format!("{home}/.Trash")),
+    ];
+    candidates
+        .into_iter()
+        .filter(|(_, _, path)| Path::new(path).is_dir())
+        .map(|(key, name, path)| PlaceInfo { key: key.to_string(), name, path })
+        .collect()
+}
+
 /// 卷的显示名（如「Macintosh HD」），取不到就直接用挂载点。
 fn display_name(path: &str) -> Option<String> {
     use objc2_foundation::{NSFileManager, NSString};
@@ -106,5 +133,16 @@ mod tests {
         let ids: Vec<u64> = volumes.iter().filter_map(|v| device_of(&v.path)).collect();
         let unique: std::collections::HashSet<u64> = ids.iter().copied().collect();
         assert_eq!(unique.len(), ids.len(), "卷列表里出现重复的同一文件系统");
+    }
+
+    #[test]
+    fn places_point_at_existing_dirs() {
+        let home = std::env::var("HOME").unwrap_or_default();
+        let places = places(&home);
+        assert!(places.iter().any(|place| place.key == "home"));
+        assert!(places.iter().any(|place| place.key == "trash"));
+        for place in &places {
+            assert!(Path::new(&place.path).is_dir(), "{} 不是目录", place.path);
+        }
     }
 }

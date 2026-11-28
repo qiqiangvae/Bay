@@ -1,16 +1,14 @@
 import { esc, pretty } from './format';
 import { I } from './icons';
 import { ipc } from './ipc';
+import { renderSidebar } from './sidebar';
 import {
   CONFLICT_POLICIES,
-  MAX_PANES_OPTIONS,
   THEME_MODES,
   VIEW_MODES,
   SORT_KEYS,
   applyTheme,
-  ensureAllInvariants,
   freezeSaves,
-  pruneViews,
   scheduleSave,
   showHiddenFiles,
   store,
@@ -37,8 +35,8 @@ const seg = (key: string, value: string, options: [string, string][]): string =>
 const row = (title: string, desc: string, control: string): string =>
   `<div class="setrow"><span class="lbl"><b>${title}</b><span class="desc">${desc}</span></span>${control}</div>`;
 
-const switchButton = (key: string, on: boolean): string =>
-  `<button class="switch${on ? ' on' : ''}" data-toggle="${key}" title="切换"></button>`;
+const switchButton = (key: string, on: boolean, disabled = false): string =>
+  `<button class="switch${on ? ' on' : ''}" data-toggle="${key}"${disabled ? ' disabled' : ''} title="切换"></button>`;
 
 const linkRow = (title: string, desc: string, value: string, attrs: string, danger = false): string =>
   `<div class="setrow linkrow" ${attrs}><span class="lbl"><b>${title}</b><span class="desc">${desc}</span></span>` +
@@ -47,6 +45,19 @@ const linkRow = (title: string, desc: string, value: string, attrs: string, dang
 const group = (title: string, rows: string): string =>
   `<div class="setgroup"><h3>${title}</h3><div class="setrows">${rows}</div></div>`;
 
+/** 带总开关的分组：总开关占标题那一行，分项退到缩进的下级卡片，脚注另起一行。 */
+const groupWithMaster = (title: string, desc: string, control: string, rows: string, note: string): string =>
+  `<div class="setgroup"><div class="grphead"><span class="lbl"><b>${title}</b><span class="desc">${desc}</span></span>${control}</div>` +
+  `<div class="setrows subrows${store.showLocations ? '' : ' off'}">${rows}</div><p class="grpnote">${note}</p></div>`;
+
+/** 「位置」区的开关：总开关 + 分项，键名与 state.json 字段一致。 */
+const LOCATION_KEYS = ['showLocations', 'locCloud', 'locHome', 'locNetwork', 'locVolumes', 'locTrash'] as const;
+type LocationKey = (typeof LOCATION_KEYS)[number];
+const isLocationKey = (key: string): key is LocationKey => (LOCATION_KEYS as readonly string[]).includes(key);
+
+/** 分项开关：总开关关掉时置灰，但各自状态保留。 */
+const placeSwitch = (key: LocationKey): string => switchButton(key, store[key], !store.showLocations);
+
 /** 设置面板：极简头部 + 分组行，没有路径栏与列表。 */
 export function settingsPaneHTML(pageId: string): string {
   const focused = ws().focused === pageId;
@@ -54,22 +65,29 @@ export function settingsPaneHTML(pageId: string): string {
   return `<section class="pane${focused ? ' focused' : ''}" data-pane="${pageId}">
       <div class="sethead">
         <span class="ttl">${I.gear}设置</span>
-        <button class="setclose" data-closepane="${pageId}" title="关闭面板 ⌘W">×</button>
+        <button class="setclose" data-closepane="${pageId}" title="关闭标签 ⌘W">×</button>
       </div>
       <div class="setbody"><div class="setinner">
         ${group(
           '外观',
           row('主题', '覆盖系统外观；跟随系统时随 macOS 亮暗自动切换。', seg('theme', store.theme, THEME_MODES.map((m) => [m, THEME_LABEL[m]]))),
         )}
-        ${group(
-          '布局',
-          row('面板上限', '⌘D 右切、⌘⇧D 下切；达到上限后拒绝并提示。设置页不参与分栏复制。', seg('maxPanes', String(store.maxPanes), MAX_PANES_OPTIONS.map((n) => [String(n), String(n)]))),
+        ${groupWithMaster(
+          '位置',
+          '关掉后侧栏整块「位置」不出现；下面的分项保持各自状态，重新打开即恢复。',
+          switchButton('showLocations', store.showLocations),
+          row('iCloud 云盘', '显示云盘；没开启 iCloud 云盘时这一项自动不出现。', placeSwitch('locCloud')) +
+            row('主目录', '直接打开当前用户的主目录。', placeSwitch('locHome')) +
+            row('网络', '打开 <code>/Network</code>：已挂载的服务器与共享。', placeSwitch('locNetwork')) +
+            row('硬盘与卷', '启动盘与全部已挂载卷，行尾显示可用空间。', placeSwitch('locVolumes')) +
+            row('废纸篓', '打开 <code>~/.Trash</code>，固定排在最后。', placeSwitch('locTrash')),
+          '隔空投送不做：Finder 里它是 AirDrop 窗口而不是目录，QExp 只浏览文件系统，没有可打开的位置。',
         )}
         ${group(
           '浏览',
-          row('显示隐藏文件', '点开头的文件与系统隐藏项，立即重列当前所有面板。⌘⇧.', switchButton('showHidden', store.showHidden)) +
-            row('新目录页默认视图', '⌘T 与「在新目录页中打开」采用这个视图。', seg('defaultMode', store.defaultMode, VIEW_MODES.map((m) => [m, VIEW_LABEL[m]]))) +
-            row('新目录页默认排序', '只作用于新建的目录页；已有目录页保持自己的排序。', seg('defaultSort', store.defaultSort, SORT_KEYS.map((k) => [k, SORT_LABEL[k]]))) +
+          row('显示隐藏文件', '点开头的文件与系统隐藏项，立即重列当前面板区的目录面板。⌘⇧.', switchButton('showHidden', store.showHidden)) +
+            row('新目录页默认视图', '在右侧分栏中打开一个目录时采用这个视图。', seg('defaultMode', store.defaultMode, VIEW_MODES.map((m) => [m, VIEW_LABEL[m]]))) +
+            row('新目录页默认排序', '只作用于新开的目录页；已有目录页保持自己的排序。', seg('defaultSort', store.defaultSort, SORT_KEYS.map((k) => [k, SORT_LABEL[k]]))) +
             row('启动时收起侧栏', '下次启动直接收缩成 92px 窄轨；⌘\\ 仍可随时展开。', switchButton('railStart', store.railStart)),
         )}
         ${group(
@@ -83,7 +101,7 @@ export function settingsPaneHTML(pageId: string): string {
             linkRow('重置所有设置', '删除 state.json 回到首次启动状态；磁盘文件不受影响。', '重置…', 'data-reset-state="1"', true),
         )}
         ${group('帮助', linkRow('快捷键与说明', '全部快捷键、区域划分、标签与分栏的规则。', '›', 'data-help="1"'))}
-        <p class="foot">设置立即生效并写入 <code>state.json</code>；「重置」需要重启才回到默认。设置页是页面的一种：没有路径与历史，每个工作区至多一个，重启后随标签恢复；需要和目录并排时用标签右键「放到右侧分栏」。</p>
+        <p class="foot">设置立即生效并写入 <code>state.json</code>；「重置」需要重启才回到默认。设置页是页面的一种：没有路径与历史，每个工作区至多一个，重启后随标签恢复；⌘, 在当前面板区新增一块面板装它，不替换现有面板。</p>
       </div></div>
     </section>`;
 }
@@ -97,17 +115,20 @@ export function paintSettingsControls(): void {
       button.classList.toggle('on', button.dataset.value === current);
     });
   });
-  document.querySelectorAll<HTMLElement>('.setbody .switch').forEach((button) => {
-    button.classList.toggle('on', settingValue(button.dataset.toggle ?? '') === true);
+  document.querySelectorAll<HTMLButtonElement>('.setbody .switch').forEach((button) => {
+    const key = button.dataset.toggle ?? '';
+    button.classList.toggle('on', settingValue(key) === true);
+    // 总开关关掉时，下面几项置灰但保留各自状态。
+    if (isLocationKey(key) && key !== 'showLocations') button.disabled = !store.showLocations;
   });
+  document.querySelectorAll<HTMLElement>('.setbody .subrows').forEach((rows) => rows.classList.toggle('off', !store.showLocations));
 }
 
 function settingValue(key: string): string | number | boolean {
+  if (isLocationKey(key)) return store[key];
   switch (key) {
     case 'theme':
       return store.theme;
-    case 'maxPanes':
-      return store.maxPanes;
     case 'showHidden':
       return store.showHidden;
     case 'defaultMode':
@@ -123,17 +144,12 @@ function settingValue(key: string): string | number | boolean {
   }
 }
 
-/** 应用一个设置；返回 true 表示需要整体重绘（面板上限会改布局树）。 */
+/** 应用一个设置；返回 true 表示需要整体重绘。 */
 export function applySetting(key: string, value: string): boolean {
   switch (key) {
     case 'theme':
       store.theme = value as ThemeMode;
       applyTheme();
-      break;
-    case 'maxPanes':
-      store.maxPanes = Number(value);
-      ensureAllInvariants();
-      pruneViews();
       break;
     case 'showHidden':
       showHiddenFiles(value === 'true');
@@ -155,12 +171,17 @@ export function applySetting(key: string, value: string): boolean {
   }
   scheduleSave();
   paintSettingsControls();
-  return key === 'maxPanes';
+  return false;
 }
 
 export function toggleSetting(key: string): void {
-  if (key === 'showHidden') showHiddenFiles(!store.showHidden);
-  else if (key === 'railStart') {
+  if (key === 'showHidden') {
+    showHiddenFiles(!store.showHidden);
+  } else if (isLocationKey(key)) {
+    store[key] = !store[key];
+    scheduleSave();
+    renderSidebar();
+  } else if (key === 'railStart') {
     store.railStart = !store.railStart;
     scheduleSave();
   }

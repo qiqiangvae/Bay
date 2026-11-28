@@ -32,6 +32,12 @@ pub fn volumes() -> Vec<volumes::VolumeInfo> {
     volumes::mounted_volumes()
 }
 
+/// 「位置」区的快捷位置：只返回磁盘上确实存在的路径。
+#[tauri::command]
+pub fn places(app: State<'_, AppState>) -> Vec<volumes::PlaceInfo> {
+    volumes::places(&app.home)
+}
+
 /// 结果走 `dir:chunk` / `dir:end`，命令本身立刻返回。
 #[tauri::command]
 pub fn list_dir(

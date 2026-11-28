@@ -7,6 +7,7 @@ import type {
   Page,
   PageDefaults,
   PageView,
+  PlaceInfo,
   SortKey,
   SpaceColor,
   ThemeMode,
@@ -15,9 +16,8 @@ import type {
   Workspace,
 } from './types';
 import { expand, pretty } from './format';
-import { ensureInvariants, makeWorkspace, PALETTE, pageById } from './workspace';
+import { displayedIds, ensureInvariants, makeWorkspace, PALETTE, pageById } from './workspace';
 
-export const MAX_PANES_OPTIONS = [2, 4, 6, 8];
 export const SORT_KEYS: SortKey[] = ['name', 'mtime', 'size', 'kind'];
 export const CONFLICT_POLICIES: ConflictPolicy[] = ['ask', 'replace', 'skip'];
 export const THEME_MODES: ThemeMode[] = ['system', 'light', 'dark'];
@@ -29,7 +29,6 @@ export type Store = {
   home: string;
   workspaces: Workspace[];
   wsIndex: number;
-  maxPanes: number;
   showHidden: boolean;
   rail: boolean;
   theme: ThemeMode;
@@ -38,7 +37,16 @@ export type Store = {
   /** 启动时是否收起侧栏；不受运行期 ⌘\ 影响。 */
   railStart: boolean;
   conflict: ConflictPolicy;
+  /** 「位置」区：总开关 + 逐项开关，与 state.json 字段同名。 */
+  showLocations: boolean;
+  locCloud: boolean;
+  locHome: boolean;
+  locNetwork: boolean;
+  locVolumes: boolean;
+  locTrash: boolean;
   volumes: VolumeInfo[];
+  /** 「位置」里的快捷位置，启动时探测一次（不存在的不会被返回）。 */
+  places: PlaceInfo[];
   views: Map<string, PageView>;
 };
 
@@ -46,7 +54,6 @@ export const store: Store = {
   home: '',
   workspaces: [],
   wsIndex: 0,
-  maxPanes: 4,
   showHidden: false,
   rail: false,
   theme: 'system',
@@ -54,7 +61,14 @@ export const store: Store = {
   defaultSort: 'name',
   railStart: false,
   conflict: 'ask',
+  showLocations: true,
+  locCloud: true,
+  locHome: true,
+  locNetwork: true,
+  locVolumes: true,
+  locTrash: true,
   volumes: [],
+  places: [],
   views: new Map(),
 };
 
@@ -63,12 +77,7 @@ export const hooks = {
   listingChanged: (_pageId: string) => {},
 };
 
-/** 面板上限变化后，所有工作区都要重新校验布局树。 */
-export function ensureAllInvariants(): void {
-  for (const workspace of store.workspaces) ensureInvariants(workspace, store.maxPanes, store.home);
-}
-
-/** 新建目录页用的视图与排序。 */
+/** 新开目录页采用的视图与排序。 */
 export function pageDefaults(): PageDefaults {
   return { mode: store.defaultMode, sort: { key: store.defaultSort, dir: SORT_DIR[store.defaultSort] } };
 }
@@ -137,20 +146,26 @@ export function serializeState() {
   return {
     version: 1,
     activeWorkspaceId: ws()?.id ?? null,
-    maxPanes: store.maxPanes,
     showHidden: store.showHidden,
     theme: store.theme,
     defaultMode: store.defaultMode,
     defaultSort: store.defaultSort,
     railStart: store.railStart,
     conflict: store.conflict,
+    showLocations: store.showLocations,
+    locCloud: store.locCloud,
+    locHome: store.locHome,
+    locNetwork: store.locNetwork,
+    locVolumes: store.locVolumes,
+    locTrash: store.locTrash,
     workspaces: store.workspaces.map((w) => ({
       id: w.id,
       name: w.name,
       color: w.color,
       focused: w.focused,
       prevFocus: w.prevFocus,
-      layout: w.layout,
+      groups: w.groups,
+      activeGroup: w.activeGroup,
       pages: w.pages.map(serializePage),
     })),
   };
@@ -217,7 +232,6 @@ export function restoreState(raw: unknown): boolean {
   const data = raw as Record<string, unknown>;
   if (data.version !== 1) return false;
 
-  const maxPanes = MAX_PANES_OPTIONS.includes(Number(data.maxPanes)) ? Number(data.maxPanes) : 4;
   const pick = <T extends string>(all: T[], raw: unknown, fallback: T): T =>
     all.includes(raw as T) ? (raw as T) : fallback;
   const list = Array.isArray(data.workspaces) ? data.workspaces : [];
@@ -235,8 +249,11 @@ export function restoreState(raw: unknown): boolean {
     if (!pages.length) continue;
     const color: SpaceColor = COLORS.includes(raw.color as string) ? (raw.color as SpaceColor) : 'blue';
     const ids = new Set(pages.map((page) => page.id));
-    const layout = L.normalize(raw.layout, ids, maxPanes, pages[0].id);
-    const displayed = L.paneIds(layout);
+    // 旧格式只有一棵 layout：包成单面板区。
+    const groups = L.normalizeGroups(Array.isArray(raw.groups) ? raw.groups : raw.layout, ids, pages[0].id);
+    const rawActive = typeof raw.activeGroup === 'number' && Number.isFinite(raw.activeGroup) ? Math.trunc(raw.activeGroup) : 0;
+    const activeGroup = Math.max(0, Math.min(rawActive, groups.length - 1));
+    const displayed = L.paneIds(groups[activeGroup]);
     const focused = typeof raw.focused === 'string' && displayed.includes(raw.focused) ? raw.focused : displayed[0];
     const prevFocus = typeof raw.prevFocus === 'string' && displayed.includes(raw.prevFocus) ? raw.prevFocus : focused;
     workspaces.push({
@@ -244,7 +261,8 @@ export function restoreState(raw: unknown): boolean {
       name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : `工作区 ${workspaces.length + 1}`,
       color,
       pages,
-      layout,
+      groups,
+      activeGroup,
       focused,
       prevFocus,
     });
@@ -253,25 +271,30 @@ export function restoreState(raw: unknown): boolean {
   if (!workspaces.length) return false;
 
   store.workspaces = workspaces;
-  store.maxPanes = maxPanes;
   store.showHidden = data.showHidden === true;
   store.theme = pick(THEME_MODES, data.theme, 'system');
   store.defaultMode = pick(VIEW_MODES, data.defaultMode, 'list');
   store.defaultSort = pick(SORT_KEYS, data.defaultSort, 'name');
   store.railStart = data.railStart === true;
   store.conflict = pick(CONFLICT_POLICIES, data.conflict, 'ask');
+  // 「位置」的开关默认全开：字段缺失按开处理，只有明确写了 false 才算关。
+  store.showLocations = data.showLocations !== false;
+  store.locCloud = data.locCloud !== false;
+  store.locHome = data.locHome !== false;
+  store.locNetwork = data.locNetwork !== false;
+  store.locVolumes = data.locVolumes !== false;
+  store.locTrash = data.locTrash !== false;
   const activeId = typeof data.activeWorkspaceId === 'string' ? data.activeWorkspaceId : '';
   const index = workspaces.findIndex((w) => w.id === activeId);
   store.wsIndex = index >= 0 ? index : 0;
-  for (const w of store.workspaces) ensureInvariants(w, store.maxPanes, store.home);
+  for (const w of store.workspaces) ensureInvariants(w, store.home);
   return true;
 }
 
-/** 首次启动的默认工作区：家目录固定 + 桌面临时，单面板。 */
+/** 首次启动的默认工作区：家目录一个固定标签，单面板。标签与面板 1:1，不留没有面板的临时页。 */
 export function defaultWorkspaces(): Workspace[] {
   const home = store.home || '/';
-  const desktop = `${home}/Desktop`;
-  return [makeWorkspace('QExp', 'blue', [home], [desktop], pageDefaults())];
+  return [makeWorkspace('QExp', 'blue', [home], [], pageDefaults())];
 }
 
 /* ============================ 目录数据 ============================ */
@@ -348,7 +371,7 @@ export function scheduleReload(pageId: string): void {
 export function reloadMatching(dirs: string[]): void {
   if (!dirs.length) return;
   const keys = new Set(dirs.map((d) => d.normalize('NFC').toLowerCase()));
-  const displayed = new Set(L.paneIds(ws().layout));
+  const displayed = new Set(displayedIds(ws()));
   for (const page of ws().pages) {
     if (!displayed.has(page.id)) continue;
     if (keys.has(page.path.normalize('NFC').toLowerCase())) scheduleReload(page.id);
@@ -358,7 +381,7 @@ export function reloadMatching(dirs: string[]): void {
 export function showHiddenFiles(value: boolean): void {
   if (store.showHidden === value) return;
   store.showHidden = value;
-  for (const pageId of L.paneIds(ws().layout)) loadPage(pageId);
+  for (const pageId of displayedIds(ws())) loadPage(pageId);
   scheduleSave();
 }
 

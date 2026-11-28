@@ -1,9 +1,17 @@
 import { baseName, esc, fmtBytes, isWithin, pretty, samePath } from './format';
 import { I } from './icons';
-import { paneIds } from './layout';
 import { store, viewOf, ws } from './state';
-import type { Page, VolumeInfo } from './types';
+import type { Page, PlaceInfo, VolumeInfo } from './types';
+import { displayedIds, groupCount, groupIndexOf, paneCount, tabOrderIds } from './workspace';
 
+
+/** 「位置」分项开关：快捷位置的 key → store 字段名。 */
+const PLACE_FLAG: Record<string, 'locCloud' | 'locHome' | 'locNetwork' | 'locTrash'> = {
+  cloud: 'locCloud',
+  home: 'locHome',
+  network: 'locNetwork',
+  trash: 'locTrash',
+};
 
 const TAGCOLOR: Record<string, string> = {
   blue: '#0a84ff', purple: '#bf5af2', orange: '#ff9f0a', green: '#30d158', pink: '#ff375f',
@@ -13,13 +21,14 @@ export type RunningOp = { opId: string; label: string; done: number; total: numb
 
 function pageItemsHTML(list: Page[]): string {
   const w = ws();
-  const shown = paneIds(w.layout);
+  const shown = displayedIds(w);
   const samePathCount = new Map<string, number>();
   for (const page of w.pages) samePathCount.set(page.path, (samePathCount.get(page.path) ?? 0) + 1);
   const seen = new Map<string, number>();
   return list
     .map((page) => {
       const on = shown.includes(page.id);
+      const open = groupIndexOf(w, page.id) >= 0;
       const focused = on && page.id === w.focused;
       let dup = '';
       if ((samePathCount.get(page.path) ?? 0) > 1) {
@@ -27,30 +36,50 @@ function pageItemsHTML(list: Page[]): string {
         seen.set(page.path, n);
         dup = `<span class="dup">${n}</span>`;
       }
-      const mark = page.pinned
-        ? `<span class="pinmark" title="固定标签：取消固定后才会消失">${I.pin}</span>`
-        : `<button class="pageclose" data-closepage="${page.id}" title="关闭临时标签">×</button>`;
+      // 固定标签与临时标签都带 ×：标签 = 面板，关标签就是关掉它那块面板。
+      const pin = page.pinned ? `<span class="pinmark" title="固定标签">${I.pin}</span>` : '';
+      const close = open ? `<button class="pageclose" data-closepage="${page.id}" title="关闭标签 ⌘W">×</button>` : '';
       const settings = page.kind === 'settings';
       const icon = settings ? I.gear : I.folder;
       const name = settings ? '设置' : baseName(page.path);
       const tip = settings ? '设置（全局）' : pretty(page.path, store.home);
-      return `<div class="page-item${on ? ' inview' : ''}${focused ? ' focused' : ''}" draggable="true" data-page="${page.id}" title="${esc(tip)}${page.pinned ? '（固定）' : ''}">
-          <span class="g">${icon}</span><span class="nm">${esc(name)}</span>${dup}${mark}
+      const title = open ? `${esc(tip)}${page.pinned ? '（固定）' : ''}` : '已关闭，点击重新打开';
+      return `<div class="page-item${on ? ' inview' : ''}${focused ? ' focused' : ''}${open ? '' : ' closed'}" data-page="${page.id}" title="${title}">
+          <span class="g">${icon}</span><span class="nm">${esc(name)}</span>${dup}${pin}${close}
         </div>`;
     })
     .join('');
 }
 
-function volumeItemsHTML(): string {
-  return store.volumes
-    .map(
-      (volume: VolumeInfo) =>
-        `<div class="nav-item" data-volume="${esc(volume.path)}" title="${esc(volume.path)}">
-          <span class="g">${I.disk}</span><span class="nm">${esc(volume.name)}</span>
-          <span class="sub">${fmtBytes(volume.available)}</span>
-        </div>`,
-    )
-    .join('');
+const PLACE_ICON: Record<string, string> = { cloud: I.cloud, home: I.home, network: I.globe, trash: I.trash };
+
+/** 「位置」里的一行快捷位置：点击在焦点面板打开它的路径。 */
+function placeItemHTML(place: PlaceInfo): string {
+  return `<div class="nav-item" data-loc="${esc(place.path)}" title="${esc(place.path)}">
+      <span class="g">${PLACE_ICON[place.key] ?? I.folder}</span><span class="nm">${esc(place.name)}</span>
+    </div>`;
+}
+
+/** 「位置」区：快捷位置 → 挂载卷 → 废纸篓。总开关关掉时整块不渲染。 */
+function locationItemsHTML(): string {
+  const rows: string[] = [];
+  for (const place of store.places) {
+    if (place.key === 'trash') continue;
+    if (store[PLACE_FLAG[place.key]]) rows.push(placeItemHTML(place));
+  }
+  if (store.locVolumes) {
+    for (const volume of store.volumes) rows.push(volumeItemHTML(volume));
+  }
+  const trash = store.places.find((place) => place.key === 'trash');
+  if (trash && store.locTrash) rows.push(placeItemHTML(trash));
+  return rows.length ? rows.join('') : '<div class="hint">「位置」里的条目都在设置里关掉了</div>';
+}
+
+function volumeItemHTML(volume: VolumeInfo): string {
+  return `<div class="nav-item" data-volume="${esc(volume.path)}" title="${esc(volume.path)}">
+      <span class="g">${I.disk}</span><span class="nm">${esc(volume.name)}</span>
+      <span class="sub">${fmtBytes(volume.available)}</span>
+    </div>`;
 }
 
 export function renderSidebar(): void {
@@ -66,18 +95,20 @@ export function renderSidebar(): void {
       <span class="ws-chev">${I.chevD}</span>
     </button>`;
 
-  const pinned = w.pages.filter((p) => p.pinned);
-  const temp = w.pages.filter((p) => !p.pinned);
-  const split = paneIds(w.layout).length > 1;
-  let html = `<div class="sec"><span>固定</span><span class="count">${pinned.length}</span>
-      <button class="sec-add" data-pin-current="1" title="把当前目录固定成常驻标签">+</button></div>`;
-  html += pinned.length ? pageItemsHTML(pinned) : '<div class="hint">点「+」把当前目录固定成常驻标签</div>';
-  html += '<div class="sec sub"><span>位置</span></div>' + volumeItemsHTML();
-  html += `<div class="sec"><span>临时</span><span class="count">${temp.length}</span>
-      ${split ? `<span class="chip">${paneIds(w.layout).length} 面板</span>` : ''}
-      <button class="sec-add" data-newpage="1" title="新建目录页 ⌘T">+</button></div>`;
+  const order = tabOrderIds(w);
+  const openSet = new Set(order);
+  const ordered = order.map((id) => w.pages.find((p) => p.id === id)).filter((p): p is Page => Boolean(p));
+  const pinned = [...ordered.filter((p) => p.pinned), ...w.pages.filter((p) => p.pinned && !openSet.has(p.id))];
+  const temp = ordered.filter((p) => !p.pinned);
+  // 固定区与临时区不写分区名，中间只有一条分割线；固定入口在标签右键与面板 ⋯ 菜单里。
+  let html = pinned.length ? pageItemsHTML(pinned) : '<div class="hint">右键标签可固定到这里</div>';
+  if (store.showLocations) html += '<div class="sec sub"><span>位置</span></div>' + locationItemsHTML();
+  html += '<div class="zone-sep"></div>';
   html += temp.length ? pageItemsHTML(temp) : '<div class="hint">新打开的目录会落在临时区</div>';
-  if (w.pages.length > 1) html += '<div class="hint">右键标签可放到另一个面板；拖到另一个标签上也能并排</div>';
+  html += `<button class="page-add" data-newgroup="1" title="新建面板区：复制当前目录的临时标签"><span class="g">${I.plus}</span><span class="nm">新建面板区</span></button>`;
+  if (w.pages.length > 1 || groupCount(w) > 1) {
+    html += '<div class="hint">点标签切换面板区；⌘D 在当前面板区加面板；⌘W 关闭标签</div>';
+  }
   nav.innerHTML = html;
 
   wsswitch.innerHTML =
@@ -110,8 +141,9 @@ export function renderStatus(running: RunningOp | null): void {
     el.innerHTML = '';
     return;
   }
-  const panes = paneIds(w.layout).length;
-  const paneText = panes > 1 ? `${panes} 面板` : '单栏';
+  const panes = paneCount(w);
+  const groups = groupCount(w);
+  const paneText = groups > 1 ? `${groups} 面板区 · ${panes} 面板` : panes > 1 ? `${panes} 面板` : '单栏';
   if (page.kind === 'settings') {
     // 设置页没有路径、项数与容量，只留身份与工作区信息。
     const right = `<span>${esc(w.name)}</span><span>${paneText}</span>`;
