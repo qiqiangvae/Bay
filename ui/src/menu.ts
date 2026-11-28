@@ -225,7 +225,8 @@ export function rowMenu(c: MenuContext): MenuNode[] {
 
 /** 面板空白：新建 → 切分 → 显示 → 定位 → 关闭。设置面板只留面板级动作。 */
 export function paneMenu(c: MenuContext): MenuNode[] {
-  if (c.page.kind === 'settings') {
+  // 非目录页只留面板级动作：单栏、关闭标签、快捷键。
+  if (c.page.kind !== 'dir') {
     return groups([item('single', c)], [item('closeTab', c)], [item('help', c)]);
   }
   const path = c.page.path;

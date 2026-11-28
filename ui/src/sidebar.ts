@@ -3,7 +3,7 @@ import { I, PLACE_ICON } from './icons';
 import * as L from './layout';
 import { store, viewOf, ws } from './state';
 import type { Page, VolumeInfo } from './types';
-import { groupColor, groupCount, groupIndexOf, paneCount } from './workspace';
+import { groupColor, groupCount, groupIndexOf, paneCount, shellPageName } from './workspace';
 
 const TAGCOLOR: Record<string, string> = {
   blue: '#0a84ff', purple: '#bf5af2', orange: '#ff9f0a', green: '#30d158', pink: '#ff375f',
@@ -14,6 +14,8 @@ export type RunningOp = { opId: string; label: string; done: number; total: numb
 /** 标签行图标：默认固定标签取自己那枚（快捷位置 / 硬盘），其余目录标签还是文件夹。 */
 function pageIcon(page: Page): string {
   if (page.kind === 'settings') return I.gear;
+  if (page.kind === 'agent') return I.spark;
+  if (page.kind === 'result') return I.sheet;
   if (page.origin === 'volume') return I.disk;
   const place = page.origin ? store.places.find((item) => samePath(item.path, page.pinPath)) : undefined;
   return (place && PLACE_ICON[place.key]) || I.folder;
@@ -21,7 +23,7 @@ function pageIcon(page: Page): string {
 
 /** 固定标签的行名：优先固定名称，其次位置 / 卷的系统显示名，最后才是路径末段。 */
 function pageName(page: Page): string {
-  if (page.kind === 'settings') return '设置';
+  if (page.kind !== 'dir') return shellPageName(page.kind);
   if (!page.pinned) return baseName(page.path);
   if (page.pinName) return page.pinName;
   if (page.origin === 'place') {
@@ -50,14 +52,15 @@ function pageItemsHTML(list: Page[]): string {
       // 固定区本来就整区都是固定标签，行里不再画固定标记。
       // × 只在悬浮这一行或这一行是选中标签时出现（见 style.css 的 .pageclose）。
       const close = open ? `<button class="pageclose" data-closepage="${page.id}" title="关闭标签 ⌘W">×</button>` : '';
-      const settings = page.kind === 'settings';
+      // 非目录页（设置 / Agent / 结果）没有路径，不参与漂移与拖放。
+      const nonDir = page.kind !== 'dir';
       const icon = pageIcon(page);
       // 固定标签的名字来自固定名称（缺省是位置 / 卷的显示名），不跟着当前路径漂。
       const name = pageName(page);
       // 第二块只在「在面板区里且当前路径 ≠ 固定路径」时出现。
-      const drift = page.pinned && !settings && open && page.path !== page.pinPath;
-      const tip = settings
-        ? '设置（全局）'
+      const drift = page.pinned && !nonDir && open && page.path !== page.pinPath;
+      const tip = nonDir
+        ? `${shellPageName(page.kind)}（没有目录）`
         : page.pinned
           ? `${name} — ${pretty(page.pinPath, store.home)}${drift ? ` · 当前 ${pretty(page.path, store.home)}` : open ? '' : '（点击打开）'}`
           : pretty(page.path, store.home);
@@ -71,7 +74,7 @@ function pageItemsHTML(list: Page[]): string {
       const gc = color ? ` data-gc="${color}"` : '';
       // 打开着的目录标签是拖放落点：搬进它此刻的目录。关掉的固定标签没有面板，不是落点；
       // 废纸篓标签例外，关着也收拖放。
-      const drop = trash ? ' data-drop data-drop-trash="1"' : open && !settings ? ` data-drop data-drop-dir="${esc(page.path)}"` : '';
+      const drop = trash ? ' data-drop data-drop-trash="1"' : open && !nonDir ? ` data-drop data-drop-dir="${esc(page.path)}"` : '';
       return `<div class="${cls}"${gc} data-page="${page.id}"${drop} title="${esc(tip)}">
           <span class="g">${icon}</span><span class="nm${drift ? ' two' : ''}">${blocks}</span>${close}
         </div>`;
@@ -144,10 +147,11 @@ export function renderStatus(running: RunningOp | null, handing: string | null =
   const panes = paneCount(w);
   const groups = groupCount(w);
   const paneText = groups > 1 ? `${groups} 面板区 · ${panes} 面板` : panes > 1 ? `${panes} 面板` : '单栏';
-  if (page.kind === 'settings') {
-    // 设置页没有路径、项数与容量，只留身份与工作区信息。
+  if (page.kind !== 'dir') {
+    // 非目录页没有路径、项数与容量，只留身份与工作区信息。
     const right = `<span>${esc(w.name)}</span><span>${paneText}</span>`;
-    el.innerHTML = `<span class="identity">${I.gear}设置</span><span class="right">${right}</span>`;
+    const icon = page.kind === 'agent' ? I.spark : page.kind === 'result' ? I.sheet : I.gear;
+    el.innerHTML = `<span class="identity">${icon}${esc(shellPageName(page.kind))}</span><span class="right">${right}</span>`;
     return;
   }
   const view = viewOf(page.id);

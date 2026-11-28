@@ -235,6 +235,17 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 /* 非焦点的设置面板和目录面板一样整体降一档 */
 .pane:not(.focused) .setbody { opacity: 0.86; }
 .pathbar { height: 33px; flex: none; display: flex; align-items: center; gap: 3px; padding: 0 8px; border-bottom: 0.5px solid var(--line); background: var(--bg-head); }
+/* Agent 页与结果页：都没有目录，所以没有面包屑、过滤框与列表 */
+.agent-head { display: flex; align-items: center; gap: 6px; color: var(--text); font-weight: 500; min-width: 0; }
+.agent-head .g { width: 15px; height: 15px; color: var(--accent); }
+.agent-name { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agent-status { margin-left: auto; font-size: 11px; color: var(--dim); padding-right: 2px; white-space: nowrap; }
+.agent-status.live::before { content: ''; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: #30d158; margin-right: 5px; vertical-align: 1px; }
+.pane.agent .chat, .pane.result .result-body { flex: 1; min-height: 0; overflow: auto; }
+.pane.result .result-body { padding: 14px 16px; }
+.pane.agent .composer { flex: none; border-top: 0.5px solid var(--line); padding: 8px 10px; background: var(--bg); }
+.pane.agent .composer .box { height: 30px; display: flex; align-items: center; padding: 0 10px; border: 0.5px solid var(--line); border-radius: 8px; background: var(--list); color: var(--dim); font-size: 12px; }
+
 .navbtn { width: 21px; height: 21px; flex: none; display: grid; place-items: center; border: 0; border-radius: 4px; background: transparent; color: var(--dim); cursor: default; }
 .navbtn:hover { background: var(--hover); color: var(--text); }
 .navbtn:disabled { opacity: 0.28; }

@@ -180,6 +180,12 @@ describe('面板菜单', () => {
   it('设置面板只剩面板级动作', () => {
     const text = labels(paneMenu(ctx({ page: page({ kind: 'settings', path: '' }), open: true, panes: 2 })));
     expect(text).toEqual(['单栏', '—', '关闭标签', '—', '快捷键与说明']);
+    // Agent 页与结果页按同一条规则处理：只留面板级动作，不出现目录类动作。
+    const agentText = labels(paneMenu(ctx({ page: page({ kind: 'agent', path: '', hist: [] }), open: true, panes: 2 })));
+    expect(agentText).toEqual(['单栏', '—', '关闭标签', '—', '快捷键与说明']);
+    expect(agentText).not.toContain('粘贴');
+    const resultText = labels(paneMenu(ctx({ page: page({ kind: 'result', path: '', hist: [] }), open: true, panes: 2 })));
+    expect(resultText).not.toContain('显示方式');
   });
 });
 

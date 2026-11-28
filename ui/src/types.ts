@@ -1,5 +1,8 @@
-/** 页面有两种：目录页（浏览目录）与设置页（全局设置的视图）。 */
-export type PageKind = 'dir' | 'settings';
+/**
+ * 页面有四种：目录页（浏览目录）、设置页（全局设置的视图）、Agent 页（对话）、结果页（agent 产出的一个结果）。
+ * 只有目录页有路径与历史；其余三种 path 为空串、hist 为空数组，不参与任何文件操作。
+ */
+export type PageKind = 'dir' | 'settings' | 'agent' | 'result';
 export type SpaceColor = 'blue' | 'purple' | 'orange' | 'green' | 'pink';
 export type SortKey = 'name' | 'mtime' | 'size' | 'kind';
 export type ViewMode = 'list' | 'icons';

@@ -147,6 +147,14 @@ function toolbarCtx(over: Partial<ToolbarCtx> = {}): ToolbarCtx {
 }
 
 describe('窗口工具栏', () => {
+  it('焦点在非目录页上时只留窗口级动作，标题按页面种类给', () => {
+    const agent = toolbarHTML(toolbarCtx({ page: page('list', 'agent') }));
+    expect(agent).toContain('Agent');
+    expect(agent).not.toContain('新建文件夹');
+    const result = toolbarHTML(toolbarCtx({ page: page('list', 'result') }));
+    expect(result).toContain('结果');
+  });
+
   const toolbar = TOOLBAR_GROUPS.flat();
 
   it('五组：文件、搬运、分栏、打开、显示；⋯ 只放栏外动作', () => {

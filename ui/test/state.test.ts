@@ -361,3 +361,42 @@ describe('固定标签的持久化', () => {
     state.store.fontFamily = '';
   });
 });
+
+describe('非目录页读回', () => {
+  it('Agent 页与结果页保留种类，不补路径与历史', () => {
+    const ok = state.restoreState({
+      version: 1,
+      activeWorkspaceId: 'ws_a',
+      workspaces: [
+        {
+          id: 'ws_a',
+          name: 'A',
+          color: 'blue',
+          focused: 'a1',
+          prevFocus: 'a1',
+          activeGroup: 0,
+          groups: [
+            {
+              type: 'split', dir: 'row', ratio: 0.5,
+              a: { type: 'pane', page: 'p1' },
+              b: { type: 'split', dir: 'col', ratio: 0.5, a: { type: 'pane', page: 'a1' }, b: { type: 'pane', page: 'r1' } },
+            },
+          ],
+          pages: [
+            pages[0],
+            { id: 'a1', kind: 'agent', pinned: false },
+            { id: 'r1', kind: 'result', pinned: false },
+          ],
+        },
+      ],
+    });
+    expect(ok).toBe(true);
+    const agent = state.ws().pages.find((page) => page.id === 'a1')!;
+    const result = state.ws().pages.find((page) => page.id === 'r1')!;
+    expect(agent.kind).toBe('agent');
+    expect(agent.path).toBe('');
+    expect(agent.hist).toEqual([]);
+    expect(result.kind).toBe('result');
+    expect(result.path).toBe('');
+  });
+});

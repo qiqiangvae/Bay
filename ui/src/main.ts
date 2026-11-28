@@ -122,6 +122,7 @@ import {
   openPathInNewGroup as openPathInNewGroupAction,
   openSettings as openSettingsAction,
   openTab as openTabAction,
+  isDirPage,
   pageById,
   paneCount,
   pinPage,
@@ -135,6 +136,11 @@ import {
   unpinPage,
   type CloseResult,
 } from './workspace';
+
+/** 面板菜单的可访问名：非目录页按 kind 说人话。 */
+function paneKindLabel(page: Page): string {
+  return page.kind === 'settings' ? '设置面板' : page.kind === 'agent' ? 'Agent 面板' : page.kind === 'result' ? '结果面板' : '面板';
+}
 
 /* ============================== 状态与渲染 ============================== */
 
@@ -191,7 +197,7 @@ function ensureListings(): void {
   lastShown = key;
   for (const pageId of displayedIds(workspace)) {
     const page = pageOf(pageId);
-    if (!page || page.kind === 'settings') continue;
+    if (!isDirPage(page)) continue;
     const view = viewOf(pageId);
     if (!view.loading && !view.loaded) loadPage(pageId);
     else if (switched && view.loaded) scheduleReload(pageId);
@@ -355,7 +361,7 @@ function jumpToHistory(page: Page, pageId: string): void {
 
 function navigate(pageId: string, path: string, options: { force?: boolean } = {}): void {
   const page = pageOf(pageId);
-  if (!page || page.kind === 'settings') return;
+  if (!isDirPage(page)) return;
   if (page.path === path && !options.force) {
     viewOf(pageId).sel.clear();
     paintSelection(pageId);
@@ -393,8 +399,8 @@ async function goTo(input: string): Promise<boolean> {
   if (!raw) return false;
   const page = currentPage();
   if (!page) return false;
-  if (page.kind === 'settings') {
-    toast('设置页没有目录，先切到一个目录标签');
+  if (!isDirPage(page)) {
+    toast(page.kind === 'settings' ? '设置页没有目录，先切到一个目录标签' : '这块面板没有目录，先切到一个目录标签');
     return false;
   }
   let path: string;
@@ -902,8 +908,8 @@ async function startOp(op: OpRequest, meta: OpMeta): Promise<void> {
 function transferTo(moving: boolean, targetId?: string): void {
   const page = currentPage();
   if (!page) return;
-  if (page.kind === 'settings') {
-    toast('设置页没有文件可以搬运');
+  if (!isDirPage(page)) {
+    toast(page.kind === 'settings' ? '设置页没有文件可以搬运' : '这块面板没有文件可以搬运');
     return;
   }
   if (blockedBySearch(page.id, '搬运')) return;
@@ -915,8 +921,8 @@ function transferTo(moving: boolean, targetId?: string): void {
   const targetPage = pageOf(id);
   const view = viewOf(page.id);
   if (!targetPage) return;
-  if (targetPage.kind === 'settings') {
-    toast('另一个面板是设置页，没有目标目录');
+  if (!isDirPage(targetPage)) {
+    toast('另一个面板没有目录');
     return;
   }
   if (!view.sel.size) {
@@ -1034,7 +1040,7 @@ function transfer(moving: boolean): void {
 
 function trashSelection(pageId: string): void {
   const page = pageOf(pageId);
-  if (!page || page.kind === 'settings') return;
+  if (!isDirPage(page)) return;
   if (blockedBySearch(pageId, '删除')) return;
   const view = viewOf(pageId);
   if (!view.sel.size) {
@@ -1067,7 +1073,7 @@ function blockedBySearch(pageId: string, what: string): boolean {
 
 function newFolder(pageId: string): void {
   const page = pageOf(pageId);
-  if (!page || page.kind === 'settings') return;
+  if (!isDirPage(page)) return;
   // 新建出来的文件夹不在搜索结果里，先出去再说。
   if (blockedBySearch(pageId, '新建')) return;
   const taken = new Set(viewOf(pageId).entries.map((entry) => entry.name));
@@ -1308,8 +1314,8 @@ function focusFilter(pageId: string): void {
 function runAction(id: ActionId, pageId: string = w().focused, anchor?: HTMLElement): void {
   const page = pageOf(pageId);
   if (!page) return;
-  // 设置页没有目录、条目与视图，目录类动作直接忽略（工具栏已置灰，这里是键盘入口的兜底）。
-  if (page.kind === 'settings' && DIR_ONLY_ACTIONS.includes(id)) return;
+  // 非目录页没有目录、条目与视图，目录类动作直接忽略（工具栏已置灰，这里是键盘入口的兜底）。
+  if (!isDirPage(page) && DIR_ONLY_ACTIONS.includes(id)) return;
   // 搜索态：这些动作要按「面板目录 + 名字」拼路径，而行里存的是完整路径——键盘入口在这里兜底。
   if (SEARCH_BLOCKED_ACTIONS.includes(id) && blockedBySearch(pageId, '做这个操作')) return;
   switch (id) {
@@ -1521,7 +1527,7 @@ function rowMenu(pageId: string, name: string, x: number, y: number): void {
 function paneMenu(pageId: string, x: number, y: number): void {
   const page = pageOf(pageId);
   if (!page) return;
-  showNodes(paneMenuNodes(menuContext(page)), pageId, x, y, page.kind === 'settings' ? '设置面板' : '面板');
+  showNodes(paneMenuNodes(menuContext(page)), pageId, x, y, paneKindLabel(page));
 }
 
 function tabMenu(pageId: string, x: number, y: number): void {

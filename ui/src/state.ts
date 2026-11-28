@@ -29,7 +29,7 @@ import type {
 } from './types';
 import { expand, pretty, samePath } from './format';
 import { SKINS, THEME_MODES } from './appearance';
-import { displayedIds, ensureInvariants, makeWorkspace, normalizeGroupList, PALETTE, pageById, reconcilePlaceTabs } from './workspace';
+import { displayedIds, ensureInvariants, isDirPage, makeWorkspace, normalizeGroupList, PALETTE, pageById, reconcilePlaceTabs } from './workspace';
 import type { PlaceTab } from './workspace';
 
 export { SKIN_LABEL, SKINS, THEME_LABEL, THEME_MODES } from './appearance';
@@ -305,8 +305,8 @@ function serializePage(page: Page) {
   const pin = page.pinPath ? { pinPath: pretty(page.pinPath, store.home) } : {};
   const pinName = page.pinName ? { pinName: page.pinName } : {};
   const origin = page.origin ? { origin: page.origin } : {};
-  // 设置页没有路径与历史，只存身份；读回时按 kind 补齐。
-  if (page.kind === 'settings') return { id: page.id, kind: page.kind, pinned: page.pinned, ...pin, ...pinName };
+  // 非目录页（设置 / Agent / 结果）没有路径与历史，只存身份；读回时按 kind 补齐。
+  if (page.kind !== 'dir') return { id: page.id, kind: page.kind, pinned: page.pinned, ...pin, ...pinName };
   return {
     id: page.id,
     kind: page.kind,
@@ -385,16 +385,21 @@ export function scheduleSave(): void {
   }, 400);
 }
 
+/** 非目录页读回时的空壳：只有身份，没有路径与历史。 */
+function shellPage(id: string, kind: 'settings' | 'agent' | 'result', pinned: boolean): Page {
+  return { id, kind, path: '', pinned, pinPath: '', pinName: undefined, hist: [], idx: 0, mode: 'list', sort: { key: 'name', dir: 1 } };
+}
+
 function parsePage(raw: unknown, home: string): Page | null {
   if (!raw || typeof raw !== 'object') return null;
   const value = raw as Record<string, unknown>;
   const id = typeof value.id === 'string' ? value.id : '';
   if (!id) return null;
   const pinned = value.pinned === true;
-  // 旧文件没有 kind，一律按目录页读入。
-  if (value.kind === 'settings') {
-    return { id, kind: 'settings', path: '', pinned, pinPath: '', pinName: undefined, hist: [], idx: 0, mode: 'list', sort: { key: 'name', dir: 1 } };
-  }
+  // 旧文件没有 kind，一律按目录页读入；未知 kind 同样退回目录页。
+  if (value.kind === 'settings') return shellPage(id, 'settings', pinned);
+  if (value.kind === 'agent') return shellPage(id, 'agent', pinned);
+  if (value.kind === 'result') return shellPage(id, 'result', pinned);
   const path = typeof value.path === 'string' ? expand(value.path, home) : '';
   if (!path.startsWith('/')) return null;
   const hist = Array.isArray(value.hist)
@@ -595,7 +600,7 @@ export function forgetRequest(requestId: string): void {
 
 export function loadPage(pageId: string): void {
   const page = pageById(ws(), pageId);
-  if (!page || page.kind === 'settings') return;
+  if (!isDirPage(page)) return;
   const view = viewOf(pageId);
   const requestId = requestIdFor(pageId);
   view.pendingReq = Number(requestId);

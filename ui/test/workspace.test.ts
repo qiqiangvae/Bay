@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { paneIds } from '../src/layout';
+import { balance, paneIds, splitAt } from '../src/layout';
 import type { Workspace } from '../src/types';
 import {
   activateGroup,
@@ -9,8 +9,11 @@ import {
   duplicateWorkspace,
   ensureInvariants,
   groupIndexOf,
+  isDirPage,
   isDisplayed,
   isOpen,
+  makeAgentPage,
+  makeResultPage,
   makeSettingsPage,
   makeWorkspace,
   moveGroupTo,
@@ -617,5 +620,60 @@ describe('默认固定标签同步', () => {
     expect(isOpen(ws, volume.id)).toBe(false);
     expect(ws.groups.length).toBeGreaterThan(0);
     expect(ws.groups.every((group) => paneIds(group.node).every((id) => id !== volume.id))).toBe(true);
+  });
+});
+
+describe('非目录页（Agent / 结果）', () => {
+  it('两种非目录页都没有路径、历史与固定身份', () => {
+    const agent = makeAgentPage();
+    const result = makeResultPage();
+    expect(agent.kind).toBe('agent');
+    expect(result.kind).toBe('result');
+    for (const page of [agent, result]) {
+      expect(page.path).toBe('');
+      expect(page.hist).toEqual([]);
+      expect(page.pinned).toBe(false);
+      expect(isDirPage(page)).toBe(false);
+    }
+  });
+
+  it('焦点是非目录页时不再复制页面：分栏与新建面板区都拒绝', () => {
+    const ws = fixture();
+    const agent = makeAgentPage();
+    ws.pages.push(agent);
+    ws.groups[0].node = balance(splitAt(ws.groups[0].node, ws.focused, 'row', agent.id));
+    ws.focused = agent.id;
+    expect(splitFocused(ws, 'row')).toBeNull();
+    expect(newGroup(ws)).toBeNull();
+  });
+
+  it('Agent 页可以和目录页并排，不像设置页那样被拆成独立面板区', () => {
+    const ws = homeOnly();
+    const dir = ws.pages[0].id;
+    const agent = makeAgentPage();
+    ws.pages.push(agent);
+    ws.groups[0].node = balance(splitAt(ws.groups[0].node, dir, 'row', agent.id));
+
+    ensureInvariants(ws, HOME);
+    expect(ws.groups).toHaveLength(1);
+    expect(paneIds(ws.groups[0].node)).toEqual([dir, agent.id]);
+  });
+
+  it('不在任何面板区里的临时非目录页会被丢掉', () => {
+    const ws = fixture();
+    ws.pages.push(makeAgentPage(), makeResultPage());
+    ensureInvariants(ws, HOME);
+    expect(ws.pages.some((page) => page.kind === 'agent' || page.kind === 'result')).toBe(false);
+  });
+
+  it('复制工作区时保留页面种类，不把 Agent 页当成目录页复制', () => {
+    const ws = homeOnly();
+    const agent = makeAgentPage();
+    ws.pages.push(agent);
+    ws.groups[0].node = balance(splitAt(ws.groups[0].node, ws.pages[0].id, 'col', agent.id));
+
+    const copy = duplicateWorkspace(ws);
+    expect(copy.pages.some((page) => page.kind === 'agent')).toBe(true);
+    expect(copy.pages.filter((page) => page.kind === 'agent')).toHaveLength(1);
   });
 });

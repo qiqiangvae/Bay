@@ -35,10 +35,11 @@ export function makePage(path: string, pinned = false, defaults: PageDefaults = 
   };
 }
 
-export function makeSettingsPage(): Page {
+/** 非目录页（设置 / Agent / 结果）共用的空壳：没有路径与历史。 */
+function makeShellPage(kind: 'settings' | 'agent' | 'result'): Page {
   return {
     id: uid('p'),
-    kind: 'settings',
+    kind,
     path: '',
     pinned: false,
     pinPath: '',
@@ -50,8 +51,31 @@ export function makeSettingsPage(): Page {
   };
 }
 
+export function makeSettingsPage(): Page {
+  return makeShellPage('settings');
+}
+
+export function makeAgentPage(): Page {
+  return makeShellPage('agent');
+}
+
+export function makeResultPage(): Page {
+  return makeShellPage('result');
+}
+
+/** 目录页是唯一有路径、历史、选中与文件操作的页面。类型谓词：判过之后就能按目录页用。 */
+export type DirPage = Page & { kind: 'dir' };
+export function isDirPage(page: Page | undefined): page is DirPage {
+  return page?.kind === 'dir';
+}
+
 export function isSettingsPage(page: Page | undefined): boolean {
   return page?.kind === 'settings';
+}
+
+/** 非目录页的侧栏名：设置 / Agent / 结果。 */
+export function shellPageName(kind: Page['kind']): string {
+  return kind === 'settings' ? '设置' : kind === 'agent' ? 'Agent' : kind === 'result' ? '结果' : '';
 }
 
 export function makeWorkspace(
@@ -232,7 +256,7 @@ function clonePage(page: Page): Page {
 /** ⌘D / ⌘⇧D：在「当前面板区」内部切一块新面板，别的面板区不动。 */
 export function splitFocused(ws: Workspace, dir: 'row' | 'col'): Page | null {
   const current = focusedPage(ws);
-  if (!current || isSettingsPage(current)) return null;
+  if (!isDirPage(current)) return null;
   const copy = clonePage(current);
   ws.pages.splice(ws.pages.indexOf(current) + 1, 0, copy);
   const group = ws.groups[ws.activeGroup];
@@ -278,7 +302,7 @@ export function openPathInNewGroup(
 /** 侧栏临时区的「+」：新建一个面板区（里面只有一块面板，复制当前目录），插在当前面板区之后并切过去。 */
 export function newGroup(ws: Workspace): Page | null {
   const current = focusedPage(ws);
-  if (!current || isSettingsPage(current)) return null;
+  if (!isDirPage(current)) return null;
   const copy = clonePage(current);
   ws.pages.splice(ws.pages.indexOf(current) + 1, 0, copy);
   ws.groups.splice(ws.activeGroup + 1, 0, { color: nextGroupColor(ws), node: { type: 'pane', page: copy.id } });
@@ -502,7 +526,14 @@ export function pinPath(ws: Workspace, path: string, defaults: PageDefaults = DE
 
 export function duplicateWorkspace(ws: Workspace): Workspace {
   const pages = ws.pages.map((page) => {
-    const copy = page.kind === 'settings' ? makeSettingsPage() : makePage(page.path, page.pinned);
+    const copy =
+      page.kind === 'settings'
+        ? makeSettingsPage()
+        : page.kind === 'agent'
+          ? makeAgentPage()
+          : page.kind === 'result'
+            ? makeResultPage()
+            : makePage(page.path, page.pinned);
     copy.pinned = page.pinned;
     copy.pinPath = page.pinPath;
     copy.pinName = page.pinName;

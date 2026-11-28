@@ -5,9 +5,10 @@ import { activeApp } from './apps';
 import { inspectorOpen } from './inspector';
 import { HEAD_H, emptyHTML, headHTML, rowHTML, rowKey, searchEmptyHTML, searchHeadHTML, searchRowHTML, tileHTML, visibleEntries } from './list';
 import { settingsPaneHTML } from './settings';
+import { agentPaneHTML, agentRuntime, resultPaneHTML } from './agent';
 import { COL_WIDTH, cutPaths, isDark, rowHeight, store, viewOf, ws } from './state';
 import type { ColWidths, Entry, LayoutNode, Page } from './types';
-import { curGroup, displayedIds, isOpen, pageById, paneCount } from './workspace';
+import { curGroup, displayedIds, isDirPage, isOpen, pageById, paneCount } from './workspace';
 
 /**
  * 表头列宽只属于拖过的那块面板，也只活在这趟运行里：换面板回来还在（按 pageId 记住），
@@ -64,6 +65,8 @@ function crumbHTML(path: string): string {
 
 function paneHTML(page: Page): string {
   if (page.kind === 'settings') return settingsPaneHTML(page.id);
+  if (page.kind === 'agent') return agentPaneHTML(page.id, agentRuntime().connected ? '已连接' : '未连接', '');
+  if (page.kind === 'result') return resultPaneHTML(page.id, '');
   const w = ws();
   const search = viewOf(page.id).search;
   if (search) {
@@ -119,7 +122,7 @@ export function renderPanes(): void {
   // 单面板不画焦点环（整块内容被蓝框围住像输入框）；多面板才需要标出焦点。
   container.dataset.count = String(ids.length);
   for (const id of ids) {
-    if (pageById(w, id)?.kind === 'settings') continue;
+    if (!isDirPage(pageById(w, id))) continue;
     applyPaneColWidths(id);
     const el = listElement(id);
     if (el) el.scrollTop = viewOf(id).scroll;
@@ -225,7 +228,7 @@ function paintSkipRow(pageId: string): void {
 /** 重画单个面板：表头 + 行。设置面板自带静态内容，不参与行重绘。 */
 export function paintPane(pageId: string): void {
   const page = pageById(ws(), pageId);
-  if (!page || page.kind === 'settings') return;
+  if (!isDirPage(page)) return;
   if (viewOf(pageId).search) {
     paintSkipRow(pageId);
     const searchHead = document.querySelector<HTMLElement>(`.pane[data-pane="${pageId}"] .head`);
@@ -265,7 +268,7 @@ export function paintFocus(): void {
 /** 焦点面板路径栏在窄面板下的可读性依赖容器宽度，重新挂载时刷新面包屑即可。 */
 export function paintPathbar(pageId: string): void {
   const page = pageById(ws(), pageId);
-  if (!page || page.kind === 'settings') return;
+  if (!isDirPage(page)) return;
   // 面板空白是拖放落点：页面在原地导航时不会重建 DOM，目标目录得跟着改。
   const section = document.querySelector<HTMLElement>(`.pane[data-pane="${pageId}"]`);
   if (section) section.dataset.dropDir = page.path;

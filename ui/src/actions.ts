@@ -278,9 +278,11 @@ export function toolbarHTML(c: ToolbarCtx): string {
     <button class="wt caret" data-wact="appearanceMenu" aria-label="主题与明暗" title="主题与明暗" aria-haspopup="menu">${I.chevD}</button>
   </span>`;
 
-  // 设置页没有文件与视图：不铺一排灰按钮，只留窗口级的隐藏文件、外观与 ⋯。
-  if (c.page.kind === 'settings') {
-    return `<span class="tb-ctx">${I.gear}设置页</span><span class="wgap"></span>${hidden}${appearance}${insp}${more}`;
+  // 非目录页没有文件与视图：不铺一排灰按钮，只留窗口级的隐藏文件、外观与 ⋯。
+  if (c.page.kind !== 'dir') {
+    const icon = c.page.kind === 'agent' ? I.spark : c.page.kind === 'result' ? I.sheet : I.gear;
+    const label = c.page.kind === 'agent' ? 'Agent' : c.page.kind === 'result' ? '结果' : '设置页';
+    return `<span class="tb-ctx">${icon}${label}</span><span class="wgap"></span>${hidden}${appearance}${insp}${more}`;
   }
 
   const button = (id: ActionId) => {
