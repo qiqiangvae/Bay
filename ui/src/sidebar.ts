@@ -3,11 +3,7 @@ import { I, PLACE_ICON } from './icons';
 import * as L from './layout';
 import { store, viewOf, ws } from './state';
 import type { Page, VolumeInfo } from './types';
-import { groupColor, groupCount, groupIndexOf, paneCount, shellPageName } from './workspace';
-
-const TAGCOLOR: Record<string, string> = {
-  blue: '#0a84ff', purple: '#bf5af2', orange: '#ff9f0a', green: '#30d158', pink: '#ff375f',
-};
+import { COLOR_HEX, groupColor, groupCount, groupIndexOf, paneCount, shellPageName } from './workspace';
 
 export type RunningOp = { opId: string; label: string; done: number; total: number; scanning: boolean };
 
@@ -114,7 +110,7 @@ export function renderSidebar(): void {
   if (!w || !nav || !railEl || !wsbar || !wsswitch) return;
 
   wsbar.innerHTML = `<button class="ws-title" data-act="wsmenu" title="工作区菜单">
-      <span class="ws-dot" style="background:${TAGCOLOR[w.color] ?? TAGCOLOR.blue}"></span>
+      <span class="ws-dot" style="background:${COLOR_HEX[w.color]}"></span>
       <span class="ws-name">${esc(w.name)}</span>
       <span class="ws-chev">${I.chevD}</span>
     </button>`;
@@ -152,15 +148,17 @@ export function renderSidebar(): void {
   rail += `<button type="button" class="page-item rtile plus" data-newgroup="1" data-tip="新建面板区" data-sub="⌘T" aria-label="新建面板区 ⌘T"><span class="g">${I.plus}</span></button>`;
   railEl.innerHTML = rail;
 
+  // 底栏：色点横排、落在侧栏水平中轴上（左右两个等宽弹性槽夹住中间），齿轮留右下。
+  // 收起态是竖排（见 style.css 的 .win.rail .ws-switch），色点列本来就压在中轴上。
   wsswitch.innerHTML =
-    store.workspaces
-      .map(
-        (workspace, i) =>
-          `<button class="space-dot${i === store.wsIndex ? ' on' : ''}" data-ws="${i}" style="--c:${TAGCOLOR[workspace.color] ?? TAGCOLOR.blue}" title="${esc(workspace.name)}（⌘${i + 1}）"></button>`,
-      )
-      .join('') +
-    '<span class="spacer"></span>' +
-    `<button class="space-gear${w.pages.find((p) => p.id === w.focused)?.kind === 'settings' ? ' on' : ''}" data-act="settings" title="设置 ⌘,">${I.gear}</button>`;
+    '<span class="ws-side"></span>' +
+    `<span class="ws-dots">${store.workspaces
+      .map((workspace, i) => {
+        const hint = i < 9 ? `（Ctrl+${i + 1}）` : '';
+        return `<button class="space-dot${i === store.wsIndex ? ' on' : ''}" data-ws="${i}" style="--c:${COLOR_HEX[workspace.color]}" title="${esc(workspace.name)}${hint}"></button>`;
+      })
+      .join('')}</span>` +
+    `<span class="ws-side gear-side"><button class="space-gear${w.pages.find((p) => p.id === w.focused)?.kind === 'settings' ? ' on' : ''}" data-act="settings" title="设置 ⌘,">${I.gear}</button></span>`;
 }
 
 export function capacityFor(path: string): number | null {

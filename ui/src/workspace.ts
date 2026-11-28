@@ -18,6 +18,15 @@ export const COLOR_NAME: Record<SpaceColor, string> = {
   pink: '粉',
 };
 
+/** 色点的实色：侧栏圆球与配色菜单共用一份，避免两处各写一套 hex。 */
+export const COLOR_HEX: Record<SpaceColor, string> = {
+  blue: '#0a84ff',
+  purple: '#bf5af2',
+  orange: '#ff9f0a',
+  green: '#30d158',
+  pink: '#ff375f',
+};
+
 export const DEFAULT_PAGE: PageDefaults = { mode: 'list', sort: { key: 'name', dir: 1 } };
 
 export function makePage(path: string, pinned = false, defaults: PageDefaults = DEFAULT_PAGE): Page {

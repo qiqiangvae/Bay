@@ -253,6 +253,15 @@ describe('其它场景', () => {
     expect(labels(workspaceMenu('blue', true))).toContain('删除工作区');
     expect(labels(submenu(workspaceMenu('blue', true), '配色'))).toHaveLength(5);
   });
+
+  it('配色子菜单每项都带色点，只有当前项打勾', () => {
+    const items = submenu(workspaceMenu('purple', true), '配色');
+    const rows = items.filter((node): node is Exclude<MenuNode, { sep: true }> => !('sep' in node));
+    expect(rows).toHaveLength(5);
+    // 色点是行首图标，色值走 --c，和侧栏圆球同一份表。
+    expect(rows.every((node) => node.icon?.includes('class="swatch"') && node.icon.includes('--c:'))).toBe(true);
+    expect(rows.filter((node) => node.check).map((node) => node.label)).toEqual(['紫']);
+  });
 });
 
 describe('文件剪贴板与粘贴', () => {

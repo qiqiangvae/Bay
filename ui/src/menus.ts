@@ -9,7 +9,7 @@ export type MenuEntry =
       label: string;
       hint?: string;
       check?: boolean;
-      /** 图标 HTML（「打开方式」的应用图标）；其它菜单项不带。 */
+      /** 行首图标 HTML：打开方式的应用图标、工作区配色的色点；其余菜单项不带。 */
       icon?: string;
       /** 工具栏 ⋯ 菜单里的灰项；右键菜单不放灰项。 */
       disabled?: boolean;
