@@ -2,6 +2,7 @@ import { baseName, esc } from './format';
 import { I } from './icons';
 import { paneIds } from './layout';
 import { HEAD_H, ROW_H, emptyHTML, headHTML, rowHTML, tileHTML, visibleEntries } from './list';
+import { settingsPaneHTML } from './settings';
 import { store, viewOf, ws } from './state';
 import type { Entry, LayoutNode, Page } from './types';
 import { pageById } from './workspace';
@@ -34,6 +35,7 @@ function crumbHTML(path: string): string {
 }
 
 function paneHTML(page: Page): string {
+  if (page.kind === 'settings') return settingsPaneHTML(page.id);
   const w = ws();
   return `<section class="pane${w.focused === page.id ? ' focused' : ''}" data-pane="${page.id}">
       <div class="pathbar">
@@ -73,6 +75,7 @@ export function renderPanes(): void {
   const ids = paneIds(w.layout);
   container.innerHTML = layoutHTML(w.layout);
   for (const id of ids) {
+    if (pageById(w, id)?.kind === 'settings') continue;
     const el = listElement(id);
     if (el) el.scrollTop = viewOf(id).scroll;
     paintPane(id);
@@ -127,10 +130,10 @@ export function paintRows(pageId: string): void {
     .join('');
 }
 
-/** 重画单个面板：表头 + 行。 */
+/** 重画单个面板：表头 + 行。设置面板自带静态内容，不参与行重绘。 */
 export function paintPane(pageId: string): void {
   const page = pageById(ws(), pageId);
-  if (!page) return;
+  if (!page || page.kind === 'settings') return;
   const head = document.querySelector<HTMLElement>(`.pane[data-pane="${pageId}"] .head`);
   if (head) {
     if (page.mode === 'icons') {
@@ -163,6 +166,7 @@ export function paintFocus(): void {
 /** 焦点面板路径栏在窄面板下的可读性依赖容器宽度，重新挂载时刷新面包屑即可。 */
 export function paintPathbar(pageId: string): void {
   const page = pageById(ws(), pageId);
+  if (!page || page.kind === 'settings') return;
   const crumbs = document.querySelector(`.pane[data-pane="${pageId}"] .crumbs`);
   if (page && crumbs) crumbs.innerHTML = crumbHTML(page.path);
   const back = document.querySelector<HTMLButtonElement>(`.pane[data-pane="${pageId}"] [data-pact="back"]`);

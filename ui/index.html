@@ -45,6 +45,7 @@
           <div><kbd>⌘⇧D</kbd><span>下方分栏</span></div>
           <div><kbd>⌘T</kbd><span>新建目录页</span></div>
           <div><kbd>⌘W</kbd><span>关闭当前面板</span></div>
+          <div><kbd>⌘,</kbd><span>设置</span></div>
           <div><kbd>⌘\</kbd><span>收起侧栏</span></div>
           <div><kbd>⌘[</kbd><span>后退</span></div>
           <div><kbd>⌘]</kbd><span>前进</span></div>
@@ -60,10 +61,24 @@
         </div>
         <p class="fine">
           左侧栏自上而下是导航区（应用名、工作区、前往）、固定区（固定标签 + 系统卷）、临时区；右侧是每个面板的工具区、面板本体、窗口底部的状态区。
-          一个目录页 = Arc 里的一个网页，侧栏就是标签列表；分栏像终端：⌘D 在右侧切一刀、⌘⇧D 在下方切一刀，都复制当前目录页。
-          ⌘W 关当前面板：固定标签留在侧栏，临时标签连标签一起关掉。
+          一个目录页 = Arc 里的一个网页，侧栏就是标签列表；设置也是一个标签（⌘, 或左下角齿轮打开，每个工作区一个，没有路径与历史）。
+          分栏像终端：⌘D 在右侧切一刀、⌘⇧D 在下方切一刀，都复制当前目录页；设置页不参与分栏复制，需要并排时用标签右键「放到右侧分栏」。
+          ⌘W 关当前面板：固定标签留在侧栏，临时标签连标签一起关掉。焦点在设置页时，目录类快捷键不生效。
         </p>
         <div class="card-actions"><button class="pbtn" data-close>关闭</button></div>
+      </div>
+    </div>
+
+    <div class="overlay" id="reset">
+      <div class="card">
+        <h2>重置所有设置？</h2>
+        <p class="fine" style="margin-top: 0">
+          删除 <code>state.json</code>：工作区、标签、布局树与全部设置回到首次启动状态。磁盘上的文件与目录不受影响。重启 QExp 后生效。
+        </p>
+        <div class="card-actions">
+          <button class="pbtn" data-reset-no>取消</button>
+          <button class="pbtn primary" data-reset-yes>重置</button>
+        </div>
       </div>
     </div>
 

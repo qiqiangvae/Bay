@@ -1,0 +1,184 @@
+import { esc, pretty } from './format';
+import { I } from './icons';
+import { ipc } from './ipc';
+import {
+  CONFLICT_POLICIES,
+  MAX_PANES_OPTIONS,
+  THEME_MODES,
+  VIEW_MODES,
+  SORT_KEYS,
+  applyTheme,
+  ensureAllInvariants,
+  freezeSaves,
+  pruneViews,
+  scheduleSave,
+  showHiddenFiles,
+  store,
+  ws,
+} from './state';
+import type { AppInfo, ConflictPolicy, SortKey, ThemeMode, ViewMode } from './types';
+
+const THEME_LABEL: Record<ThemeMode, string> = { system: '跟随系统', light: '亮色', dark: '暗色' };
+const VIEW_LABEL: Record<ViewMode, string> = { list: '列表', icons: '图标' };
+const SORT_LABEL: Record<SortKey, string> = { name: '名称', mtime: '修改日期', size: '大小', kind: '种类' };
+const CONFLICT_LABEL: Record<ConflictPolicy, string> = { ask: '每次询问', replace: '直接替换', skip: '直接跳过' };
+
+let appInfo: AppInfo = { version: '—', statePath: '' };
+
+export function setAppInfo(info: AppInfo): void {
+  appInfo = info;
+}
+
+const seg = (key: string, value: string, options: [string, string][]): string =>
+  `<span class="seg">${options
+    .map(([option, label]) => `<button data-set="${key}" data-value="${option}" class="${value === option ? 'on' : ''}">${label}</button>`)
+    .join('')}</span>`;
+
+const row = (title: string, desc: string, control: string): string =>
+  `<div class="setrow"><span class="lbl"><b>${title}</b><span class="desc">${desc}</span></span>${control}</div>`;
+
+const switchButton = (key: string, on: boolean): string =>
+  `<button class="switch${on ? ' on' : ''}" data-toggle="${key}" title="切换"></button>`;
+
+const linkRow = (title: string, desc: string, value: string, attrs: string, danger = false): string =>
+  `<div class="setrow linkrow" ${attrs}><span class="lbl"><b>${title}</b><span class="desc">${desc}</span></span>` +
+  `<span class="val${danger ? ' danger' : ''}">${value}</span></div>`;
+
+const group = (title: string, rows: string): string =>
+  `<div class="setgroup"><h3>${title}</h3><div class="setrows">${rows}</div></div>`;
+
+/** 设置面板：极简头部 + 分组行，没有路径栏与列表。 */
+export function settingsPaneHTML(pageId: string): string {
+  const focused = ws().focused === pageId;
+  const statePath = appInfo.statePath ? pretty(appInfo.statePath, store.home) : '加载中…';
+  return `<section class="pane${focused ? ' focused' : ''}" data-pane="${pageId}">
+      <div class="sethead">
+        <span class="ttl">${I.gear}设置</span>
+        <button class="setclose" data-closepane="${pageId}" title="关闭面板 ⌘W">×</button>
+      </div>
+      <div class="setbody"><div class="setinner">
+        ${group(
+          '外观',
+          row('主题', '覆盖系统外观；跟随系统时随 macOS 亮暗自动切换。', seg('theme', store.theme, THEME_MODES.map((m) => [m, THEME_LABEL[m]]))),
+        )}
+        ${group(
+          '布局',
+          row('面板上限', '⌘D 右切、⌘⇧D 下切；达到上限后拒绝并提示。设置页不参与分栏复制。', seg('maxPanes', String(store.maxPanes), MAX_PANES_OPTIONS.map((n) => [String(n), String(n)]))),
+        )}
+        ${group(
+          '浏览',
+          row('显示隐藏文件', '点开头的文件与系统隐藏项，立即重列当前所有面板。⌘⇧.', switchButton('showHidden', store.showHidden)) +
+            row('新目录页默认视图', '⌘T 与「在新目录页中打开」采用这个视图。', seg('defaultMode', store.defaultMode, VIEW_MODES.map((m) => [m, VIEW_LABEL[m]]))) +
+            row('新目录页默认排序', '只作用于新建的目录页；已有目录页保持自己的排序。', seg('defaultSort', store.defaultSort, SORT_KEYS.map((k) => [k, SORT_LABEL[k]]))) +
+            row('启动时收起侧栏', '下次启动直接收缩成 92px 窄轨；⌘\\ 仍可随时展开。', switchButton('railStart', store.railStart)),
+        )}
+        ${group(
+          '文件操作',
+          row('冲突处理', '复制/移动遇到同名时的默认决定；「每次询问」会弹三选一并可应用于全部。', seg('conflict', store.conflict, CONFLICT_POLICIES.map((p) => [p, CONFLICT_LABEL[p]]))),
+        )}
+        ${group(
+          '数据与关于',
+          linkRow('数据位置', `<code>${esc(statePath)}</code>`, '在 Finder 中显示 ›', 'data-reveal-state="1"') +
+            `<div class="setrow"><span class="lbl"><b>版本</b><span class="desc">${esc(appInfo.version)} · 本地构建，非沙盒</span></span></div>` +
+            linkRow('重置所有设置', '删除 state.json 回到首次启动状态；磁盘文件不受影响。', '重置…', 'data-reset-state="1"', true),
+        )}
+        ${group('帮助', linkRow('快捷键与说明', '全部快捷键、区域划分、标签与分栏的规则。', '›', 'data-help="1"'))}
+        <p class="foot">设置立即生效并写入 <code>state.json</code>；「重置」需要重启才回到默认。设置页是页面的一种：没有路径与历史，每个工作区至多一个，重启后随标签恢复；需要和目录并排时用标签右键「放到右侧分栏」。</p>
+      </div></div>
+    </section>`;
+}
+
+/** 只同步控件的选中态，避免整页重绘。 */
+export function paintSettingsControls(): void {
+  document.querySelectorAll<HTMLElement>('.setbody .seg').forEach((segEl) => {
+    const key = segEl.querySelector<HTMLElement>('button')?.dataset.set ?? '';
+    const current = String(settingValue(key));
+    segEl.querySelectorAll<HTMLElement>('button').forEach((button) => {
+      button.classList.toggle('on', button.dataset.value === current);
+    });
+  });
+  document.querySelectorAll<HTMLElement>('.setbody .switch').forEach((button) => {
+    button.classList.toggle('on', settingValue(button.dataset.toggle ?? '') === true);
+  });
+}
+
+function settingValue(key: string): string | number | boolean {
+  switch (key) {
+    case 'theme':
+      return store.theme;
+    case 'maxPanes':
+      return store.maxPanes;
+    case 'showHidden':
+      return store.showHidden;
+    case 'defaultMode':
+      return store.defaultMode;
+    case 'defaultSort':
+      return store.defaultSort;
+    case 'railStart':
+      return store.railStart;
+    case 'conflict':
+      return store.conflict;
+    default:
+      return '';
+  }
+}
+
+/** 应用一个设置；返回 true 表示需要整体重绘（面板上限会改布局树）。 */
+export function applySetting(key: string, value: string): boolean {
+  switch (key) {
+    case 'theme':
+      store.theme = value as ThemeMode;
+      applyTheme();
+      break;
+    case 'maxPanes':
+      store.maxPanes = Number(value);
+      ensureAllInvariants();
+      pruneViews();
+      break;
+    case 'showHidden':
+      showHiddenFiles(value === 'true');
+      break;
+    case 'defaultMode':
+      store.defaultMode = value as ViewMode;
+      break;
+    case 'defaultSort':
+      store.defaultSort = value as SortKey;
+      break;
+    case 'railStart':
+      store.railStart = value === 'true';
+      break;
+    case 'conflict':
+      store.conflict = value as ConflictPolicy;
+      break;
+    default:
+      return false;
+  }
+  scheduleSave();
+  paintSettingsControls();
+  return key === 'maxPanes';
+}
+
+export function toggleSetting(key: string): void {
+  if (key === 'showHidden') showHiddenFiles(!store.showHidden);
+  else if (key === 'railStart') {
+    store.railStart = !store.railStart;
+    scheduleSave();
+  }
+  paintSettingsControls();
+}
+
+/** 数据位置：在 Finder 中显示 state.json。 */
+export function revealStateFile(): void {
+  if (appInfo.statePath) void ipc.reveal(appInfo.statePath).catch(() => {});
+}
+
+/** 重置：删掉 state.json 并停止本次会话的写回，重启后回到默认状态。 */
+export async function resetAll(): Promise<boolean> {
+  try {
+    await ipc.resetState();
+    freezeSaves();
+    return true;
+  } catch {
+    return false;
+  }
+}

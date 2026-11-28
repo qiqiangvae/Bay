@@ -1,6 +1,7 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type {
+  AppInfo,
   ConflictDecision,
   Entry,
   FsError,
@@ -32,6 +33,8 @@ export const ipc = {
   reveal: (path: string) => invoke<void>('reveal_in_finder', { path }),
   saveState: (state: unknown) => invoke<void>('save_state', { state }),
   loadState: () => invoke<unknown | null>('load_state'),
+  appInfo: () => invoke<AppInfo>('app_info'),
+  resetState: () => invoke<void>('reset_state'),
 };
 
 export const events = {

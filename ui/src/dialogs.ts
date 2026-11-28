@@ -20,6 +20,14 @@ export function helpVisible(): boolean {
   return document.getElementById('help')?.classList.contains('on') ?? false;
 }
 
+export function showResetConfirm(show: boolean): void {
+  document.getElementById('reset')?.classList.toggle('on', show);
+}
+
+export function resetConfirmVisible(): boolean {
+  return document.getElementById('reset')?.classList.contains('on') ?? false;
+}
+
 export type ConflictAnswer = { decision: ConflictDecision; applyToAll: boolean };
 
 /** 冲突弹窗：跳过 / 保留两者 / 替换，可选「应用于全部」。 */
