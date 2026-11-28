@@ -1168,10 +1168,6 @@ function wireUiEvents(): void {
       newPage();
       return;
     }
-    if (target.closest('[data-pin-current]')) {
-      pinCurrent();
-      return;
-    }
     const pageItem = target.closest<HTMLElement>('.page-item');
     if (pageItem?.dataset.page) {
       showPageFromTab(pageItem.dataset.page);
