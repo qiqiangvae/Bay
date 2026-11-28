@@ -1,4 +1,4 @@
-Status: ready-for-agent
+Status: resolved
 
 # Agent 面板与翻译（第一项 agent 能力）
 
