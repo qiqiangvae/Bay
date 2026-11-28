@@ -187,7 +187,7 @@ html[data-theme=dark]{
 .fontfield{display:flex;flex-direction:column;align-items:flex-end;gap:4px;flex:none}
 .fontbox{display:flex;align-items:center;gap:2px;height:24px;width:156px;padding:0 4px 0 8px;border-radius:6px;background:var(--chip)}
 .fontbox:focus-within{box-shadow:0 0 0 1px var(--accent)}
-.fontinput{flex:1;min-width:0;border:0;background:transparent;color:var(--text);font:inherit;font-size:12px;outline:none;user-select:text}
+.fontinput{flex:1;min-width:0;border:0;background:transparent;color:var(--text);font:inherit;font-size:12px;outline:none;cursor:default;user-select:none}
 .fontinput::placeholder{color:var(--dim)}
 .fontcaret{width:18px;height:18px;flex:none;display:grid;place-items:center;border:0;border-radius:4px;background:transparent;color:var(--dim);font-size:11px;line-height:1;cursor:default}
 .fontcaret:hover{background:var(--hover);color:var(--text)}
@@ -195,12 +195,19 @@ html[data-theme=dark]{
 html[data-theme=dark] .fontwarn{color:#ffb340}
 .fontpop{position:fixed;z-index:96;display:flex;flex-direction:column;max-height:302px;padding:4px;border-radius:8px;background:var(--list);border:.5px solid var(--line);box-shadow:0 14px 34px rgba(0,0,0,.3)}
 .fontpop[hidden]{display:none}
+.fsearch{display:flex;align-items:center;gap:5px;height:26px;margin:2px 2px 4px;padding:0 8px;border-radius:6px;background:var(--chip);color:var(--dim)}
+.fsearch:focus-within{box-shadow:0 0 0 1px var(--accent)}
+.fsearch .g{flex:none;color:var(--dim)}
+.fsearchinput{flex:1;min-width:0;border:0;background:transparent;color:var(--text);font:inherit;font-size:12px;outline:none}
+.fsearchinput::placeholder{color:var(--dim)}
 .fpophead{padding:3px 8px 5px;font-size:10.5px;color:var(--dim)}
 .fpoplist{overflow:auto;min-height:0}
 .fopt{display:flex;align-items:center;gap:6px;width:100%;height:26px;padding:0 8px;border:0;border-radius:5px;background:transparent;color:var(--text);font-size:12.5px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:default}
 .fopt .nm{overflow:hidden;text-overflow:ellipsis}
 .fopt .ck{margin-left:auto;flex:none;padding-left:10px;font-size:11px;opacity:.75}
 .fopt:hover,.fopt.on{background:var(--accent-sel);color:#fff}
+.fopt.custom{color:var(--dim)}
+.fopt.custom:hover,.fopt.custom.on{color:#fff}
 .fempty{padding:8px;font-size:11.5px;color:var(--dim)}
 .seg{display:flex;gap:1px;flex:none;padding:1px;border-radius:7px;background:var(--chip)}
 .seg button{height:24px;min-width:32px;padding:0 10px;border:0;border-radius:6px;background:transparent;color:var(--text);font:inherit;font-size:11.5px;cursor:default}
@@ -344,10 +351,10 @@ html[data-theme=dark] .fontwarn{color:#ffb340}
                   <button data-set="size" data-value="large">大</button>
                 </span>
               </div>
-              <div class="setrow"><span class="lbl"><b>字体</b><span class="desc">启动时检测到的系统字体可以直接选，也可以自己输入名字（回车生效）；没装的会退回系统默认。</span></span>
+              <div class="setrow"><span class="lbl"><b>字体</b><span class="desc">点开用上方的搜索框过滤；检测不到的名字也能用，选中「使用…」即可，没装的会退回系统默认。</span></span>
                 <span class="fontfield">
                   <span class="fontbox">
-                    <input class="fontinput" id="fontinput" placeholder="系统默认" spellcheck="false" autocomplete="off" aria-label="字体">
+                    <input class="fontinput" id="fontinput" placeholder="系统默认" readonly aria-label="字体" aria-haspopup="listbox">
                     <button class="fontcaret" id="fontcaret" title="选择字体" aria-label="选择字体">⌄</button>
                   </span>
                   <span class="fontwarn" id="fontwarn" hidden></span>
@@ -470,27 +477,74 @@ function paintPressed(group) {
   });
 }
 
-// ===== 字体：输入框 + 检测到的字体下拉 =====
+// ===== 字体：只读字段 + 带搜索框的下拉 =====
 const fontInput = document.getElementById('fontinput');
 const fontWarn = document.getElementById('fontwarn');
 const fontPop = document.getElementById('fontpop');
+const SEARCH_ICON = '<svg class="g" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg>';
 let popOpen = false;
 let popActive = -1;
 let popRows = [];
-// 输入框里的字只在打字时当过滤词；刚聚焦时先给完整列表（文案被全选中，输入即替换）
 let popFilter = '';
+let popMatches = 0;
+let searchInput = null;
+let headEl = null;
+let listEl = null;
 
 function previewStyle(name) {
   return `style="font-family:${esc(name ? `"${cleanFont(name)}", ${DEFAULT_FF}` : DEFAULT_FF)}"`;
 }
 
+/** 下拉骨架只建一次：搜索框常驻，重画只换计数与列表，输入焦点不丢。 */
+function ensurePop() {
+  if (headEl) return;
+  fontPop.innerHTML =
+    `<div class="fsearch">${SEARCH_ICON}<input class="fsearchinput" id="fsearch" placeholder="搜索字体" ` +
+    `autocomplete="off" spellcheck="false" aria-label="搜索字体"></div>` +
+    `<div class="fpophead" id="fpophead"></div><div class="fpoplist" id="fpoplist"></div>`;
+  searchInput = document.getElementById('fsearch');
+  headEl = document.getElementById('fpophead');
+  listEl = document.getElementById('fpoplist');
+  searchInput.addEventListener('input', () => {
+    popFilter = searchInput.value;
+    // 打字过滤时高亮第一项：打了 song 直接回车就选 Songti SC
+    popActive = 0;
+    renderPop();
+  });
+  searchInput.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowDown') {
+      event.preventDefault();
+      moveActive(1);
+    } else if (event.key === 'ArrowUp') {
+      event.preventDefault();
+      moveActive(-1);
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      if (popActive >= 0 && popRows[popActive]) pickFont(popRows[popActive].value);
+      else if (popFilter.trim()) pickFont(popFilter);
+      else closePop();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      closePop();
+    } else if (event.key === 'Tab') {
+      closePop();
+    }
+  });
+}
+
 function buildPopRows() {
   const q = popFilter.trim();
-  const matches = (q ? FONTS.filter((f) => f.toLowerCase().includes(q.toLowerCase())) : FONTS.slice()).map((f) => ({
+  const needle = q.toLowerCase();
+  const matches = (needle ? FONTS.filter((f) => f.toLowerCase().includes(needle)) : FONTS.slice()).map((f) => ({
     label: f,
     value: f,
   }));
-  if (!q) matches.unshift({ label: '系统默认', value: '' });
+  popMatches = matches.length;
+  if (!needle) matches.unshift({ label: '系统默认', value: '' });
+  // 检测不到的名字也留一条出口：手动输入靠它（放在最后，回车优先选到真字体）
+  if (needle && !FONTS.some((f) => f.toLowerCase() === needle)) {
+    matches.push({ label: `使用「${q}」`, value: q, custom: true });
+  }
   popRows = matches;
 }
 
@@ -500,15 +554,16 @@ function renderPop() {
   const q = popFilter.trim();
   const items = popRows
     .map((row, index) => {
-      const current = row.value.toLowerCase() === state.font.toLowerCase();
-      return `<button class="fopt${index === popActive ? ' on' : ''}" data-font="${esc(row.value)}" ${previewStyle(row.value)}>
+      const current = !row.custom && row.value.toLowerCase() === state.font.toLowerCase();
+      return `<button class="fopt${row.custom ? ' custom' : ''}${index === popActive ? ' on' : ''}" data-font="${esc(row.value)}" ${previewStyle(row.custom ? '' : row.value)}>
         <span class="nm">${esc(row.label)}</span>${current ? '<span class="ck">✓</span>' : ''}
       </button>`;
     })
     .join('');
-  const head = q ? `匹配 ${popRows.length} 个字体` : `检测到 ${FONTS.length} 个字体`;
-  const empty = `<div class="fempty">没有匹配的字体；回车就按输入的名字生效，找不到会退回系统默认。</div>`;
-  fontPop.innerHTML = `<div class="fpophead">${head}</div><div class="fpoplist">${items || empty}</div>`;
+  headEl.textContent = q ? `匹配 ${popMatches} 个字体` : `检测到 ${FONTS.length} 个字体`;
+  listEl.innerHTML = items || '<div class="fempty">没有字体</div>';
+  // 结果变少后重新贴回输入框下方，别停在全量列表时翻上去的位置
+  if (!fontPop.hidden) placePop();
 }
 
 function placePop() {
@@ -526,13 +581,16 @@ function placePop() {
 }
 
 function openPop() {
-  if (!popOpen) {
-    popOpen = true;
-    popActive = -1;
-    fontPop.hidden = false;
-  }
+  ensurePop();
+  if (popOpen) return;
+  popOpen = true;
+  popActive = -1;
+  popFilter = '';
+  searchInput.value = '';
+  fontPop.hidden = false;
   renderPop();
   placePop();
+  searchInput.focus();
 }
 
 function closePop() {
@@ -547,13 +605,12 @@ function moveActive(delta) {
   if (!popRows.length) return;
   popActive = (popActive + delta + popRows.length) % popRows.length;
   renderPop();
-  fontPop.querySelector('.fopt.on')?.scrollIntoView({ block: 'nearest' });
+  listEl.querySelector('.fopt.on')?.scrollIntoView({ block: 'nearest' });
 }
 
 function pickFont(value) {
   state.font = cleanFont(value);
   fontInput.value = state.font;
-  fontInput.blur();
   const known = knownFont(state.font);
   fontWarn.hidden = known;
   fontWarn.textContent = known ? '' : `未检测到「${state.font}」，将退回系统默认`;
@@ -561,49 +618,16 @@ function pickFont(value) {
   applyVars();
 }
 
-fontInput.addEventListener('focus', () => {
-  fontInput.select();
-  popFilter = '';
-  openPop();
-});
+fontInput.addEventListener('focus', openPop);
 fontInput.addEventListener('click', openPop);
-fontInput.addEventListener('input', () => {
-  popFilter = fontInput.value;
-  // 打字过滤时高亮第一项：打了 song 直接回车就选 Songti SC
-  popActive = 0;
-  openPop();
-});
-fontInput.addEventListener('blur', () => {
-  // 失焦不提交：输入框里的字可能只是过滤词（比如打了 song），提交只认回车与点选。
-  fontInput.value = state.font;
-  closePop();
-});
-fontInput.addEventListener('keydown', (event) => {
-  if (event.key === 'ArrowDown') {
-    event.preventDefault();
-    moveActive(1);
-  } else if (event.key === 'ArrowUp') {
-    event.preventDefault();
-    moveActive(-1);
-  } else if (event.key === 'Enter') {
-    event.preventDefault();
-    if (popOpen && popActive >= 0) pickFont(popRows[popActive].value);
-    else pickFont(popFilter || fontInput.value);
-  } else if (event.key === 'Escape') {
-    event.preventDefault();
-    fontInput.value = state.font;
-    closePop();
-  } else if (event.key === 'Tab') {
-    closePop();
-  }
-});
 
 document.getElementById('fontcaret').addEventListener('mousedown', (event) => event.preventDefault());
-document.getElementById('fontcaret').addEventListener('click', () => (popOpen ? closePop() : (fontInput.focus(), openPop())));
+document.getElementById('fontcaret').addEventListener('click', () => (popOpen ? closePop() : openPop()));
 
 fontPop.addEventListener('mousedown', (event) => {
   const option = event.target.closest('.fopt');
   if (!option) return;
+  // 防止点下拉项时把焦点从搜索框拿走
   event.preventDefault();
   pickFont(option.dataset.font);
 });

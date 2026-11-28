@@ -316,7 +316,7 @@ body {
 .fontfield { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
 .fontbox { display: flex; align-items: center; gap: 2px; height: 24px; width: 156px; padding: 0 4px 0 8px; border-radius: 6px; background: var(--chip); }
 .fontbox:focus-within { box-shadow: 0 0 0 1px var(--accent); }
-.fontinput { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12px; outline: none; user-select: text; }
+.fontinput { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12px; outline: none; cursor: default; user-select: none; }
 .fontinput::placeholder { color: var(--dim); }
 .fontcaret { width: 18px; height: 18px; flex: none; display: grid; place-items: center; border: 0; border-radius: 4px; background: transparent; color: var(--dim); font-size: 11px; line-height: 1; cursor: default; padding: 0; }
 .fontcaret:hover { background: var(--hover); color: var(--text); }
@@ -324,12 +324,19 @@ body {
 :root[data-theme="dark"] .fontwarn { color: #ffb340; }
 .fontpop { position: fixed; z-index: 96; display: flex; flex-direction: column; max-height: 302px; min-width: 0; padding: 4px; border-radius: 8px; background: var(--list); border: 0.5px solid var(--line); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.3); }
 .fontpop[hidden] { display: none; }
+.fsearch { display: flex; align-items: center; gap: 5px; height: 26px; margin: 2px 2px 4px; padding: 0 8px; border-radius: 6px; background: var(--chip); color: var(--dim); }
+.fsearch:focus-within { box-shadow: 0 0 0 1px var(--accent); }
+.fsearch .g { width: 13px; height: 13px; flex: none; }
+.fsearchinput { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12px; outline: none; user-select: text; }
+.fsearchinput::placeholder { color: var(--dim); }
 .fpophead { padding: 3px 8px 5px; font-size: 10.5px; color: var(--dim); }
 .fpoplist { overflow: auto; min-height: 0; }
 .fopt { display: flex; align-items: center; gap: 6px; width: 100%; height: 26px; padding: 0 8px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font-size: 12.5px; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: default; }
 .fopt .nm { overflow: hidden; text-overflow: ellipsis; }
 .fopt .ck { margin-left: auto; flex: none; padding-left: 10px; font-size: 11px; opacity: 0.75; }
 .fopt:hover, .fopt.on { background: var(--accent-sel); color: #fff; }
+.fopt.custom { color: var(--dim); }
+.fopt.custom:hover, .fopt.custom.on { color: #fff; }
 .fempty { padding: 8px; font-size: 11.5px; color: var(--dim); }
 
 /* 工具栏里的显示方式：图标两段，当前项用凸起底。 */

@@ -71,6 +71,8 @@ describe('settings page', () => {
     }
     expect(html).toContain('class="fontinput"');
     expect(html).toContain('placeholder="系统默认"');
+    // 字体行只显示当前值，搜索与手输都在下拉里
+    expect(html).toContain('readonly aria-label="字体"');
     expect(html).toContain('class="fontcaret"');
     expect(html).toContain('class="fontwarn" hidden');
     // 过滤框在面板头部，命中行的标题与说明
