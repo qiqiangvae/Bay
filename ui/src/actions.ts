@@ -231,19 +231,6 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   sortChoice: { label: () => '排序方式', enabled: onDir },
 };
 
-/**
- * 工具栏五组，组间画竖线：文件 → 搬运 → 分栏 → 打开 → 显示。
- * 搬运组渲染成一个带目标菜单的控件（主键复制、下拉列目标），显示组渲染成分段控件 + 排序菜单 + 开关，
- * 打开组与栏尾的外观各自拼；这几个组不是「一个动作一个按钮」，所以 toolbarHTML 单独拼，不直接 map 这张表。
- */
-export const TOOLBAR_GROUPS: ActionId[][] = [
-  ['newFolder', 'rename', 'trash', 'copyPath'],
-  ['copyTo', 'moveTo'],
-  ['splitRow', 'splitCol'],
-  ['openTerminal', 'openEditor', 'openAgent'],
-  ['sort', 'hidden'],
-];
-
 /** 只放工具栏上不出现的动作；⋯ 菜单里带文案，不和图标按钮重复。 */
 export const MORE_ACTIONS: ActionId[] = ['filter'];
 
@@ -277,12 +264,13 @@ const SORT_LABEL: Record<Page['sort']['key'], string> = {
   kind: '种类',
 };
 
+/**
+ * 窗口工具栏：按对象分五组——文件 → 搬运 → 分栏 → 打开 → 显示，组间画竖线，栏尾是窗口级的外观与 ⋯。
+ * 搬运组和显示组都不是「一个动作一个按钮」（带目标菜单的控件、分段控件、开关），所以在这里单独拼，不 map 动作表。
+ * 分组只按「作用于什么」：文件列表类动作（视图、排序、隐藏文件、简介）只在目录页出现。
+ */
 export function toolbarHTML(c: ToolbarCtx): string {
   const more = `<button class="wt" data-wact="more" aria-label="更多操作" title="更多操作" aria-haspopup="menu">${I.more}</button>`;
-  const inspTitle = actionTitle('inspector', c);
-  const insp = `<button class="wt" data-wact="inspector" aria-label="${esc(inspTitle)}" title="${esc(inspTitle)}" aria-pressed="${c.inspector}"${ACTIONS.inspector.enabled(c) ? '' : ' disabled'}>${I.info}</button>`;
-  const hidden = `<button class="wt" data-wact="hidden" aria-label="${esc(actionTitle('hidden', c))}" title="${esc(actionTitle('hidden', c))}" aria-pressed="${c.showHidden}">${ACTIONS.hidden.icon?.(c) ?? ''}</button>`;
-
   // 外观：主键切明暗（图标显示当前档），下拉选主题与明暗。窗口级动作，设置页也保留。
   const darkTitle = actionTitle('toggleDark', c);
   const appearance = `<span class="wtsplit">
@@ -290,11 +278,12 @@ export function toolbarHTML(c: ToolbarCtx): string {
     <button class="wt caret" data-wact="appearanceMenu" aria-label="主题与明暗" title="主题与明暗" aria-haspopup="menu">${I.chevD}</button>
   </span>`;
 
-  // 非目录页没有文件与视图：不铺一排灰按钮，只留窗口级的隐藏文件、外观与 ⋯。
+  // 非目录页没有文件与视图：不铺一排灰按钮，只剩窗口级的外观与 ⋯。
+  // 隐藏文件与简介都属于文件列表（图标、列表本身或其中一条），没有列表就不出现——入口靠 ⌘⇧. / ⌘I 与设置页。
   if (c.page.kind !== 'dir') {
     const icon = c.page.kind === 'agent' ? I.spark : c.page.kind === 'result' ? I.sheet : I.gear;
     const label = c.page.kind === 'agent' ? 'Agent' : c.page.kind === 'result' ? '结果' : '设置页';
-    return `<span class="tb-ctx">${icon}${label}</span><span class="wgap"></span>${hidden}${appearance}${insp}${more}`;
+    return `<span class="tb-ctx">${icon}${label}</span><span class="wgap"></span>${appearance}${more}`;
   }
 
   const button = (id: ActionId) => {
@@ -324,6 +313,11 @@ export function toolbarHTML(c: ToolbarCtx): string {
   const sortTitle = `排序：${SORT_LABEL[c.page.sort.key]} ${c.page.sort.dir === 1 ? '↑' : '↓'}`;
   const sort = `<button class="wt caret" data-wact="sort" aria-label="${esc(sortTitle)}" title="${esc(sortTitle)}" aria-haspopup="menu">${ACTIONS.sort.icon?.(c) ?? ''}${I.chevD}</button>`;
 
+  // 显示组：视图、排序、隐藏文件、简介。作用对象都是焦点面板的列表，不是窗口级开关。
+  const hidden = `<button class="wt" data-wact="hidden" aria-label="${esc(actionTitle('hidden', c))}" title="${esc(actionTitle('hidden', c))}" aria-pressed="${c.showHidden}">${ACTIONS.hidden.icon?.(c) ?? ''}</button>`;
+  const inspTitle = actionTitle('inspector', c);
+  const insp = `<button class="wt" data-wact="inspector" aria-label="${esc(inspTitle)}" title="${esc(inspTitle)}" aria-pressed="${c.inspector}">${I.info}</button>`;
+
   return [
     button('newFolder'), button('rename'), button('trash'), button('copyPath'),
     '<span class="wsep"></span>',
@@ -333,10 +327,9 @@ export function toolbarHTML(c: ToolbarCtx): string {
     '<span class="wsep"></span>',
     button('openTerminal'), button('openEditor'), button('openAgent'),
     '<span class="wsep"></span>',
-    view, sort, hidden,
+    view, sort, hidden, insp,
     '<span class="wgap"></span>',
     appearance,
-    insp,
     more,
   ].join('');
 }

@@ -191,6 +191,8 @@ export const hooks = {
   listingChanged: (_pageId: string) => {},
   /** 系统亮暗变了、Catppuccin 又跟着主题走：旧行还挂着上一套的风味，要重绘。 */
   fileIconsChanged: () => {},
+  /** 简介抽屉开合变了：工具栏上那枚 ⓘ 的按下态与文案要跟着重画。 */
+  inspectorChanged: () => {},
 };
 
 /** 新开目录页采用的视图与排序。 */

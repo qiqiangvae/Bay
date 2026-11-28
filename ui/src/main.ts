@@ -3662,6 +3662,7 @@ async function boot(): Promise<void> {
 
   hooks.listingChanged = onListingChanged;
   hooks.fileIconsChanged = () => renderPanes();
+  hooks.inspectorChanged = () => renderStatusBar();
   wireToast();
   wireMenus();
   wireFileDrop();
