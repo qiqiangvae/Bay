@@ -19,7 +19,7 @@ export type ActionId =
   | 'sort'
   | 'hidden';
 
-/** 可用性只看这几个事实，全部由 main.ts 从当前状态里算出来传进来。 */
+/** 可用性只看这几个事实，全部由 main.ts 从当前状态里算出来传进来。设置页没有目录与条目，目录类动作一律不可用。 */
 export type ActionCtx = {
   page: Page;
   /** 焦点面板已选条目数。 */
@@ -42,6 +42,7 @@ type ActionDef = {
 };
 
 const always = () => true;
+const onDir = (c: ActionCtx) => c.page.kind === 'dir';
 
 export const ACTIONS: Record<ActionId, ActionDef> = {
   copyPath: {
@@ -49,31 +50,31 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     hint: '⌘⇧C',
     icon: () => I.link,
     lowSignal: true,
-    enabled: always,
+    enabled: onDir,
   },
-  newFolder: { label: () => '新建文件夹', hint: '⌘⇧N', icon: () => I.folderPlus, enabled: always },
-  rename: { label: () => '重命名', hint: 'F2', icon: () => I.pencil, enabled: (c) => c.sel > 0 },
-  trash: { label: () => '移到废纸篓', hint: '⌘⌫', icon: () => I.trash, enabled: (c) => c.sel > 0 },
+  newFolder: { label: () => '新建文件夹', hint: '⌘⇧N', icon: () => I.folderPlus, enabled: onDir },
+  rename: { label: () => '重命名', hint: 'F2', icon: () => I.pencil, enabled: (c) => onDir(c) && c.sel > 0 },
+  trash: { label: () => '移到废纸篓', hint: '⌘⌫', icon: () => I.trash, enabled: (c) => onDir(c) && c.sel > 0 },
   copyTo: {
     label: () => '复制到另一个面板',
     hint: 'F5',
     icon: () => I.copy,
-    enabled: (c) => c.sel > 0 && c.hasTarget,
+    enabled: (c) => onDir(c) && c.sel > 0 && c.hasTarget,
   },
   moveTo: {
     label: () => '移动到另一个面板',
     hint: 'F6',
     icon: () => I.cut,
-    enabled: (c) => c.sel > 0 && c.hasTarget,
+    enabled: (c) => onDir(c) && c.sel > 0 && c.hasTarget,
   },
-  splitRow: { label: () => '右侧分栏', hint: '⌘D', icon: () => I.split, enabled: (c) => c.panes < c.maxPanes },
-  splitCol: { label: () => '下方分栏', hint: '⌘⇧D', icon: () => I.down, enabled: (c) => c.panes < c.maxPanes },
+  splitRow: { label: () => '右侧分栏', hint: '⌘D', icon: () => I.split, enabled: (c) => onDir(c) && c.panes < c.maxPanes },
+  splitCol: { label: () => '下方分栏', hint: '⌘⇧D', icon: () => I.down, enabled: (c) => onDir(c) && c.panes < c.maxPanes },
   view: {
     label: () => '切换视图',
     icon: (c) => (c.page.mode === 'list' ? I.grid : I.list),
-    enabled: always,
+    enabled: onDir,
   },
-  sort: { label: () => '排序', icon: () => I.sort, enabled: always },
+  sort: { label: () => '排序', icon: () => I.sort, enabled: onDir },
   hidden: {
     label: (c) => (c.showHidden ? '隐藏隐藏文件' : '显示隐藏文件'),
     hint: '⌘⇧.',

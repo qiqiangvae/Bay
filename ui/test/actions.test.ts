@@ -2,8 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { ACTIONS, TOOLBAR_ACTIONS, TOOLBAR_GROUPS, actionLabel, toolbarHTML, type ActionCtx } from '../src/actions';
 import type { Page } from '../src/types';
 
-function page(mode: Page['mode'] = 'list'): Page {
-  return { id: 'p1', path: '/Users/ada/Desktop', pinned: false, hist: ['/Users/ada/Desktop'], idx: 0, mode, sort: { key: 'name', dir: 1 } };
+function page(mode: Page['mode'] = 'list', kind: Page['kind'] = 'dir'): Page {
+  return {
+    id: 'p1',
+    kind,
+    path: kind === 'settings' ? '' : '/Users/ada/Desktop',
+    pinned: false,
+    hist: kind === 'settings' ? [] : ['/Users/ada/Desktop'],
+    idx: 0,
+    mode,
+    sort: { key: 'name', dir: 1 },
+  };
 }
 
 function ctx(over: Partial<ActionCtx> = {}): ActionCtx {
@@ -31,6 +40,14 @@ describe('动作可用性', () => {
     expect(enabled('splitRow', ctx({ panes: 3 }))).toBe(true);
     expect(enabled('splitRow', ctx({ panes: 4 }))).toBe(false);
     expect(enabled('splitCol', ctx({ panes: 4, maxPanes: 6 }))).toBe(true);
+  });
+
+  it('设置页上目录类动作全部不可用，只剩隐藏文件开关', () => {
+    const c = ctx({ page: page('list', 'settings'), sel: 3, panes: 1, hasTarget: true });
+    for (const id of ['copyPath', 'newFolder', 'rename', 'trash', 'copyTo', 'moveTo', 'splitRow', 'splitCol', 'view', 'sort'] as const) {
+      expect(enabled(id, c)).toBe(false);
+    }
+    expect(enabled('hidden', c)).toBe(true);
   });
 
   it('隐藏文件开关的标签跟着状态走', () => {

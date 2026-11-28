@@ -1,10 +1,29 @@
 import { ipc } from './ipc';
 import * as L from './layout';
-import type { Entry, FsError, Page, PageView, SortKey, SpaceColor, VolumeInfo, Workspace } from './types';
+import type {
+  ConflictPolicy,
+  Entry,
+  FsError,
+  Page,
+  PageDefaults,
+  PageView,
+  SortKey,
+  SpaceColor,
+  ThemeMode,
+  ViewMode,
+  VolumeInfo,
+  Workspace,
+} from './types';
 import { expand, pretty } from './format';
 import { ensureInvariants, makeWorkspace, PALETTE, pageById } from './workspace';
 
 export const MAX_PANES_OPTIONS = [2, 4, 6, 8];
+export const SORT_KEYS: SortKey[] = ['name', 'mtime', 'size', 'kind'];
+export const CONFLICT_POLICIES: ConflictPolicy[] = ['ask', 'replace', 'skip'];
+export const THEME_MODES: ThemeMode[] = ['system', 'light', 'dark'];
+export const VIEW_MODES: ViewMode[] = ['list', 'icons'];
+/** 每种排序键的默认方向：名称/种类正序，时间/大小倒序。 */
+export const SORT_DIR: Record<SortKey, 1 | -1> = { name: 1, mtime: -1, size: -1, kind: 1 };
 
 export type Store = {
   home: string;
@@ -13,6 +32,12 @@ export type Store = {
   maxPanes: number;
   showHidden: boolean;
   rail: boolean;
+  theme: ThemeMode;
+  defaultMode: ViewMode;
+  defaultSort: SortKey;
+  /** 启动时是否收起侧栏；不受运行期 ⌘\ 影响。 */
+  railStart: boolean;
+  conflict: ConflictPolicy;
   volumes: VolumeInfo[];
   views: Map<string, PageView>;
 };
@@ -24,6 +49,11 @@ export const store: Store = {
   maxPanes: 4,
   showHidden: false,
   rail: false,
+  theme: 'system',
+  defaultMode: 'list',
+  defaultSort: 'name',
+  railStart: false,
+  conflict: 'ask',
   volumes: [],
   views: new Map(),
 };
@@ -32,6 +62,16 @@ export const store: Store = {
 export const hooks = {
   listingChanged: (_pageId: string) => {},
 };
+
+/** 面板上限变化后，所有工作区都要重新校验布局树。 */
+export function ensureAllInvariants(): void {
+  for (const workspace of store.workspaces) ensureInvariants(workspace, store.maxPanes, store.home);
+}
+
+/** 新建目录页用的视图与排序。 */
+export function pageDefaults(): PageDefaults {
+  return { mode: store.defaultMode, sort: { key: store.defaultSort, dir: SORT_DIR[store.defaultSort] } };
+}
 
 export function ws(): Workspace {
   return store.workspaces[store.wsIndex];
@@ -64,11 +104,34 @@ export function pruneViews(): void {
   }
 }
 
-export function isDark(): boolean {
-  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ?? false;
+const darkQuery = window.matchMedia?.('(prefers-color-scheme: dark)');
+
+/** 主题：system 跟随 macOS，显式选择时用 data-theme 覆盖。 */
+export function applyTheme(): void {
+  const dark = store.theme === 'dark' || (store.theme === 'system' && (darkQuery?.matches ?? false));
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
 }
 
+darkQuery?.addEventListener('change', () => {
+  if (store.theme === 'system') applyTheme();
+});
+
 /* ============================ 持久化 ============================ */
+
+function serializePage(page: Page) {
+  // 设置页没有路径与历史，只存身份；读回时按 kind 补齐。
+  if (page.kind === 'settings') return { id: page.id, kind: page.kind, pinned: page.pinned };
+  return {
+    id: page.id,
+    kind: page.kind,
+    path: pretty(page.path, store.home),
+    pinned: page.pinned,
+    hist: page.hist.map((h) => pretty(h, store.home)),
+    idx: page.idx,
+    mode: page.mode,
+    sort: page.sort,
+  };
+}
 
 export function serializeState() {
   return {
@@ -76,6 +139,11 @@ export function serializeState() {
     activeWorkspaceId: ws()?.id ?? null,
     maxPanes: store.maxPanes,
     showHidden: store.showHidden,
+    theme: store.theme,
+    defaultMode: store.defaultMode,
+    defaultSort: store.defaultSort,
+    railStart: store.railStart,
+    conflict: store.conflict,
     workspaces: store.workspaces.map((w) => ({
       id: w.id,
       name: w.name,
@@ -83,22 +151,25 @@ export function serializeState() {
       focused: w.focused,
       prevFocus: w.prevFocus,
       layout: w.layout,
-      pages: w.pages.map((p) => ({
-        id: p.id,
-        path: pretty(p.path, store.home),
-        pinned: p.pinned,
-        hist: p.hist.map((h) => pretty(h, store.home)),
-        idx: p.idx,
-        mode: p.mode,
-        sort: p.sort,
-      })),
+      pages: w.pages.map(serializePage),
     })),
   };
 }
 
 let saveTimer: number | undefined;
+let saveFrozen = false;
+
+export function freezeSaves(): void {
+  saveFrozen = true;
+  if (saveTimer !== undefined) {
+    window.clearTimeout(saveTimer);
+    saveTimer = undefined;
+  }
+}
 
 export function scheduleSave(): void {
+  // 重置设置后不再写回，否则重启前又把 state.json 写回来了。
+  if (saveFrozen) return;
   if (saveTimer !== undefined) window.clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => {
     saveTimer = undefined;
@@ -106,14 +177,17 @@ export function scheduleSave(): void {
   }, 400);
 }
 
-const SORT_KEYS: SortKey[] = ['name', 'mtime', 'size', 'kind'];
-
 function parsePage(raw: unknown, home: string): Page | null {
   if (!raw || typeof raw !== 'object') return null;
   const value = raw as Record<string, unknown>;
   const id = typeof value.id === 'string' ? value.id : '';
+  if (!id) return null;
+  // 旧文件没有 kind，一律按目录页读入。
+  if (value.kind === 'settings') {
+    return { id, kind: 'settings', path: '', pinned: value.pinned === true, hist: [], idx: 0, mode: 'list', sort: { key: 'name', dir: 1 } };
+  }
   const path = typeof value.path === 'string' ? expand(value.path, home) : '';
-  if (!id || !path.startsWith('/')) return null;
+  if (!path.startsWith('/')) return null;
   const hist = Array.isArray(value.hist)
     ? value.hist.filter((h): h is string => typeof h === 'string').map((h) => expand(h, home))
     : [];
@@ -125,6 +199,7 @@ function parsePage(raw: unknown, home: string): Page | null {
   const dir = sortRaw.dir === -1 ? -1 : 1;
   return {
     id,
+    kind: 'dir',
     path,
     pinned: value.pinned === true,
     hist: safeHist,
@@ -143,6 +218,8 @@ export function restoreState(raw: unknown): boolean {
   if (data.version !== 1) return false;
 
   const maxPanes = MAX_PANES_OPTIONS.includes(Number(data.maxPanes)) ? Number(data.maxPanes) : 4;
+  const pick = <T extends string>(all: T[], raw: unknown, fallback: T): T =>
+    all.includes(raw as T) ? (raw as T) : fallback;
   const list = Array.isArray(data.workspaces) ? data.workspaces : [];
   const workspaces: Workspace[] = [];
 
@@ -178,6 +255,11 @@ export function restoreState(raw: unknown): boolean {
   store.workspaces = workspaces;
   store.maxPanes = maxPanes;
   store.showHidden = data.showHidden === true;
+  store.theme = pick(THEME_MODES, data.theme, 'system');
+  store.defaultMode = pick(VIEW_MODES, data.defaultMode, 'list');
+  store.defaultSort = pick(SORT_KEYS, data.defaultSort, 'name');
+  store.railStart = data.railStart === true;
+  store.conflict = pick(CONFLICT_POLICIES, data.conflict, 'ask');
   const activeId = typeof data.activeWorkspaceId === 'string' ? data.activeWorkspaceId : '';
   const index = workspaces.findIndex((w) => w.id === activeId);
   store.wsIndex = index >= 0 ? index : 0;
@@ -189,7 +271,7 @@ export function restoreState(raw: unknown): boolean {
 export function defaultWorkspaces(): Workspace[] {
   const home = store.home || '/';
   const desktop = `${home}/Desktop`;
-  return [makeWorkspace('QExp', 'blue', [home], [desktop])];
+  return [makeWorkspace('QExp', 'blue', [home], [desktop], pageDefaults())];
 }
 
 /* ============================ 目录数据 ============================ */
@@ -213,7 +295,7 @@ export function forgetRequest(requestId: string): void {
 
 export function loadPage(pageId: string): void {
   const page = pageById(ws(), pageId);
-  if (!page) return;
+  if (!page || page.kind === 'settings') return;
   const view = viewOf(pageId);
   const requestId = requestIdFor(pageId);
   view.pendingReq = Number(requestId);

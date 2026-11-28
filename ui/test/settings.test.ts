@@ -1,0 +1,60 @@
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+
+// settings.ts 经 state.ts 触达 window/document（主题、保存定时器）；在导入前垫好最小 DOM。
+const dataset: Record<string, string> = {};
+vi.stubGlobal('window', {
+  matchMedia: () => ({ matches: false, addEventListener() {} }),
+  setTimeout: () => 0,
+  clearTimeout: () => {},
+});
+vi.stubGlobal('document', { documentElement: { dataset }, querySelectorAll: () => [] });
+
+let settings: typeof import('../src/settings');
+let state: typeof import('../src/state');
+
+beforeAll(async () => {
+  settings = await import('../src/settings');
+  state = await import('../src/state');
+  const { makeWorkspace } = await import('../src/workspace');
+  state.store.home = '/Users/test';
+  state.store.workspaces = [makeWorkspace('测试', 'blue', ['/Users/test'])];
+  state.store.wsIndex = 0;
+});
+
+describe('settings page', () => {
+  it('renders every setting group and reads values from the store', () => {
+    settings.setAppInfo({ version: '0.1.1', statePath: '/Users/test/Library/Application Support/QExp/state.json' });
+    const html = settings.settingsPaneHTML('p_settings');
+
+    for (const title of ['外观', '布局', '浏览', '文件操作', '数据与关于', '帮助']) {
+      expect(html).toContain(`<h3>${title}</h3>`);
+    }
+    for (const key of ['theme', 'maxPanes', 'defaultMode', 'defaultSort', 'conflict']) {
+      expect(html).toContain(`data-set="${key}"`);
+    }
+    for (const key of ['showHidden', 'railStart']) {
+      expect(html).toContain(`data-toggle="${key}"`);
+    }
+    expect(html).toContain('~/Library/Application Support/QExp/state.json');
+    expect(html).toContain('0.1.1');
+    // 设置页没有路径栏与列表：不该出现面包屑或行容器
+    expect(html).not.toContain('pathbar');
+    expect(html).not.toContain('class="list"');
+  });
+
+  it('applies theme without a page redesign and reports that layout needs a re-render', () => {
+    expect(settings.applySetting('theme', 'dark')).toBe(false);
+    expect(state.store.theme).toBe('dark');
+    expect(dataset.theme).toBe('dark');
+
+    expect(settings.applySetting('theme', 'light')).toBe(false);
+    expect(dataset.theme).toBe('light');
+
+    expect(settings.applySetting('maxPanes', '6')).toBe(true);
+    expect(state.store.maxPanes).toBe(6);
+  });
+
+  it('ignores unknown setting keys', () => {
+    expect(settings.applySetting('nope', '1')).toBe(false);
+  });
+});
