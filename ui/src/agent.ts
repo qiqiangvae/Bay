@@ -67,9 +67,11 @@ export type Card = {
 
 export type Line = { role: 'user' | 'agent'; text: string };
 
+/** 对话流里的一条：用户说的话，或者一张请求卡片。两者按发生顺序进同一个数组。 */
+export type ChatItem = { kind: 'line'; line: Line } | { kind: 'card'; card: Card };
+
 export type Conversation = {
-  lines: Line[];
-  cards: Card[];
+  items: ChatItem[];
   /** 本会话是否已经自动开过结果面板；用户手动关过之后不再自动开。 */
   autoOpened: boolean;
   userClosed: boolean;
@@ -95,7 +97,7 @@ const pinned = new Map<string, boolean>();
 export function conversationOf(pageId: string): Conversation {
   let conv = conversations.get(pageId);
   if (!conv) {
-    conv = { lines: [], cards: [], autoOpened: false, userClosed: false };
+    conv = { items: [], autoOpened: false, userClosed: false };
     conversations.set(pageId, conv);
   }
   return conv;
@@ -107,7 +109,7 @@ export function forgetConversation(pageId: string): void {
   pinned.delete(pageId);
   const conv = conversations.get(pageId);
   if (!conv) return;
-  for (const card of conv.cards) cardsByRequest.delete(card.requestId);
+  for (const item of conv.items) if (item.kind === 'card') cardsByRequest.delete(item.card.requestId);
   conversations.delete(pageId);
 }
 
@@ -153,13 +155,15 @@ export function clearComposer(pageId: string): void {
 }
 
 export function addUserLine(pageId: string, text: string): void {
-  conversationOf(pageId).lines.push({ role: 'user', text });
+  conversationOf(pageId).items.push({ kind: 'line', line: { role: 'user', text } });
 }
 
 /** 会话标题：第一条用户指令的前 16 字；还没写过就是「新会话」。 */
 export function conversationTitleOf(pageId: string): string {
-  const first = conversationOf(pageId).lines.find((line) => line.role === 'user');
-  return sessionTitle(first?.text ?? '');
+  for (const item of conversationOf(pageId).items) {
+    if (item.kind === 'line' && item.line.role === 'user') return sessionTitle(item.line.text);
+  }
+  return sessionTitle('');
 }
 
 /** 新开一张卡片，挂到这个 requestId 上。 */
@@ -189,7 +193,7 @@ export function beginCard(
     startedAt: Date.now(),
     endedAt: 0,
   };
-  conversationOf(pageId).cards.push(card);
+  conversationOf(pageId).items.push({ kind: 'card', card });
   cardsByRequest.set(requestId, { pageId, card });
   return card;
 }
@@ -331,15 +335,22 @@ function cardHTML(card: Card): string {
   );
 }
 
+/** 对话区的正文：用户说的话与卡片按发生顺序串起来，不是先排完话再排卡片。 */
+export function chatHTML(pageId: string): string {
+  return conversationOf(pageId)
+    .items.map((item) =>
+      item.kind === 'line'
+        ? `<div class="chatline ${item.line.role}">${esc(item.line.text)}</div>`
+        : cardHTML(item.card),
+    )
+    .join('');
+}
+
 /** 重画一块 Agent 面板的对话区；贴底才跟着滚，往上翻不动。 */
 export function paintChat(pageId: string): void {
   const box = document.querySelector<HTMLElement>(`.chat[data-chat="${pageId}"]`);
   if (!box) return;
-  const conv = conversationOf(pageId);
-  const html =
-    conv.lines
-      .map((line) => `<div class="chatline ${line.role}">${esc(line.text)}</div>`)
-      .join('') + conv.cards.map(cardHTML).join('');
+  const html = chatHTML(pageId);
   // 空态由 agentPaneHTML 铺在 chat 里：没有内容时一个字都别动，清掉就成了白板。
   if (!html) return;
   const stick = pinned.get(pageId) ?? true;
@@ -449,7 +460,7 @@ function composerHTML(pageId: string, state: PaneStatus, running: boolean): stri
  */
 export function agentPaneHTML(pageId: string, label: string, state: PaneStatus, running: boolean): string {
   const configured = state !== 'idle';
-  const empty = conversationOf(pageId).lines.length === 0 && conversationOf(pageId).cards.length === 0;
+  const empty = conversationOf(pageId).items.length === 0;
   return `<section class="pane agent" data-pane="${pageId}">
       <div class="pathbar">
         <span class="agent-head">${I.spark}<button class="agent-pick" data-agentmenu="1" aria-haspopup="menu" title="选择 agent"><span>${esc(label)}</span>${I.chevD}</button></span>
