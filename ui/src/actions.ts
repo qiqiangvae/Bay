@@ -21,6 +21,9 @@ export type ActionId =
   | 'hidden'
   /* 右键菜单里的文件与面板动作 */
   | 'open'
+  | 'copyFiles'
+  | 'cutFiles'
+  | 'paste'
   | 'openNewGroup'
   | 'openSplitRow'
   | 'openSplitCol'
@@ -46,6 +49,8 @@ export type ActionCtx = {
   sel: number;
   /** 有没有另一个面板可以接收复制/移动。 */
   hasTarget: boolean;
+  /** 剪贴板里的条目数；0 表示空，粘贴因此不可用。 */
+  clip: number;
   showHidden: boolean;
   /* 面板与标签 */
   panes: number;
@@ -132,6 +137,24 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   openSplitCol: {
     label: () => '在下方分栏中打开',
     enabled: (c) => onDir(c) && oneSelected(c) && c.leadIsDir,
+  },
+  copyFiles: {
+    label: () => '复制',
+    menuLabel: (c) => plural(c.sel, '复制', `复制 ${c.sel} 项`),
+    hint: '⌘C',
+    enabled: (c) => onDir(c) && c.sel > 0,
+  },
+  cutFiles: {
+    label: () => '剪切',
+    menuLabel: (c) => plural(c.sel, '剪切', `剪切 ${c.sel} 项`),
+    hint: '⌘X',
+    enabled: (c) => onDir(c) && c.sel > 0,
+  },
+  paste: {
+    label: () => '粘贴',
+    menuLabel: (c) => plural(c.clip, '粘贴', `粘贴 ${c.clip} 项`),
+    hint: '⌘V',
+    enabled: (c) => onDir(c) && c.clip > 0,
   },
   copyName: {
     label: () => '复制名称',

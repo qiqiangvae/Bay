@@ -209,6 +209,12 @@ pub fn op_resolve(
     }
 }
 
+/// 前端上报「焦点在文本输入框里」；编辑菜单的加速键据此决定交给系统还是前端。
+#[tauri::command]
+pub fn set_editing_focus(state: State<'_, AppState>, editing: bool) {
+    state.editing.store(editing, Ordering::Relaxed);
+}
+
 #[tauri::command]
 pub fn open_path(path: String) -> Result<(), FsError> {
     require_existing(&path)?;

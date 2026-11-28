@@ -1,0 +1,79 @@
+import { describe, expect, it } from 'vitest';
+import { UNDO_DEPTH, buildUndo, pushUndo, type UndoEntry } from '../src/undo';
+import type { OpRequest } from '../src/types';
+
+const entry: UndoEntry = { label: '已撤销复制', inverse: { kind: 'trash', paths: ['/a'] } };
+
+describe('撤销：由操作反推反向指令', () => {
+  it('复制：只把目标目录下那一层移进废纸篓', () => {
+    const op: OpRequest = { kind: 'copy', sources: ['/src/report.html'], destDir: '/dst', policy: 'ask' };
+    const created = ['/dst/report.html', '/dst/docs', '/dst/docs/deep/a.md'];
+    expect(buildUndo(op, created)).toEqual({
+      label: '已撤销复制',
+      inverse: { kind: 'trash', paths: ['/dst/report.html', '/dst/docs'] },
+    });
+  });
+
+  it('移动：搬回源目录，策略固定每次询问', () => {
+    const op: OpRequest = { kind: 'move', sources: ['/src/a.txt'], destDir: '/dst', policy: 'replace' };
+    expect(buildUndo(op, ['/dst/a.txt'])).toEqual({
+      label: '已撤销移动',
+      inverse: { kind: 'move', sources: ['/dst/a.txt'], destDir: '/src', policy: 'ask' },
+    });
+  });
+
+  it('重命名：把新路径改回原名', () => {
+    const op: OpRequest = { kind: 'rename', path: '/src/old.txt', newName: 'new.txt' };
+    expect(buildUndo(op, ['/src/new.txt'])).toEqual({
+      label: '已撤销重命名',
+      inverse: { kind: 'rename', path: '/src/new.txt', newName: 'old.txt' },
+    });
+  });
+
+  it('新建文件夹：移进废纸篓', () => {
+    const op: OpRequest = { kind: 'mkdir', dir: '/src', name: '未命名文件夹' };
+    expect(buildUndo(op, ['/src/未命名文件夹'])).toEqual({
+      label: '已撤销新建',
+      inverse: { kind: 'trash', paths: ['/src/未命名文件夹'] },
+    });
+  });
+
+  it('删除：用废纸篓回报的落点搬回原目录', () => {
+    const op: OpRequest = { kind: 'trash', paths: ['/src/a.txt', '/src/b.txt'] };
+    const created = ['/Users/ada/.Trash/a.txt', '/Users/ada/.Trash/b 2.txt'];
+    expect(buildUndo(op, created)).toEqual({
+      label: '已放回原处',
+      inverse: {
+        kind: 'move',
+        sources: created,
+        destDir: '/src',
+        policy: 'ask',
+      },
+    });
+  });
+
+  it('落点缺失或数量对不上时不给撤销', () => {
+    const op: OpRequest = { kind: 'trash', paths: ['/src/a.txt', '/src/b.txt'] };
+    expect(buildUndo(op, ['/Users/ada/.Trash/a.txt', ''])).toBeNull();
+    expect(buildUndo(op, ['/Users/ada/.Trash/a.txt'])).toBeNull();
+    expect(buildUndo({ kind: 'copy', sources: ['/src/a'], destDir: '/dst', policy: 'ask' }, [])).toBeNull();
+    expect(buildUndo({ kind: 'rename', path: '/src/a', newName: 'b' }, [])).toBeNull();
+  });
+});
+
+describe('撤销栈', () => {
+  it('entry 为 null 时不动，超出深度丢最旧的', () => {
+    expect(pushUndo([], null)).toEqual([]);
+    let stack: UndoEntry[] = [];
+    for (let i = 0; i < UNDO_DEPTH + 5; i += 1) {
+      stack = pushUndo(stack, { label: `第 ${i} 步`, inverse: { kind: 'trash', paths: [`/p${i}`] } });
+    }
+    expect(stack).toHaveLength(UNDO_DEPTH);
+    expect(stack[stack.length - 1].label).toBe(`第 ${UNDO_DEPTH + 4} 步`);
+    expect(stack[0].label).toBe('第 5 步');
+    // 原数组不被就地改写，撤销栈是不可变换值。
+    const before = [entry];
+    pushUndo(before, entry);
+    expect(before).toHaveLength(1);
+  });
+});

@@ -53,6 +53,7 @@ function ctx(over: Partial<MenuContext> = {}): MenuContext {
   return {
     page: page(),
     sel: 1,
+    clip: 0,
     open: true,
     panes: 1,
     showHidden: false,
@@ -220,5 +221,27 @@ describe('其它场景', () => {
 
   it('位置菜单只有打开与定位两项', () => {
     expect(labels(placeMenu('/Volumes/备份盘'))).toEqual(['在焦点面板打开', '在 Finder 中显示']);
+  });
+});
+
+describe('文件剪贴板与粘贴', () => {
+  it('行菜单里复制/剪切紧跟着打开那一组，多选时带数量', () => {
+    const text = labels(rowMenu(ctx({ lead: entry('a.txt') })));
+    expect(text.indexOf('复制')).toBeGreaterThan(text.indexOf('打开'));
+    expect(text.indexOf('剪切')).toBeLessThan(text.indexOf('重命名'));
+    const many = labels(rowMenu(ctx({ lead: entry('a.txt'), sel: 2 })));
+    expect(many).toContain('复制 2 项');
+    expect(many).toContain('剪切 2 项');
+  });
+
+  it('面板菜单的粘贴只在剪贴板非空时出现，且排在最前', () => {
+    expect(labels(paneMenu(ctx()))).not.toContain('粘贴');
+    const text = labels(paneMenu(ctx({ clip: 3 })));
+    expect(text[0]).toBe('粘贴 3 项');
+  });
+
+  it('设置面板没有粘贴', () => {
+    const settings = ctx({ page: page({ kind: 'settings', path: '', hist: [] }), clip: 2 });
+    expect(labels(paneMenu(settings))).not.toContain('粘贴 2 项');
   });
 });

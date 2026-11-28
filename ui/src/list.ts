@@ -33,8 +33,8 @@ function titleOf(entry: Entry): string {
   return entry.name;
 }
 
-export function rowHTML(entry: Entry, index: number, selected: boolean): string {
-  const cls = `row${selected ? ' sel' : ''}`;
+export function rowHTML(entry: Entry, index: number, selected: boolean, cut = false): string {
+  const cls = `row${selected ? ' sel' : ''}${cut ? ' cut' : ''}`;
   return `<div class="${cls}" style="top:${index * ROW_H}px" data-name="${esc(entry.name)}" data-kind="${entry.kind}" title="${esc(titleOf(entry))}">
       <div class="c-name">${fileIcon(entry)}<span class="nm">${esc(entry.name)}</span></div>
       <div class="c-date">${fmtDate(entry.mtimeMs)}</div>
@@ -43,8 +43,8 @@ export function rowHTML(entry: Entry, index: number, selected: boolean): string 
     </div>`;
 }
 
-export function tileHTML(entry: Entry, selected: boolean): string {
-  return `<div class="tile${selected ? ' sel' : ''}" data-name="${esc(entry.name)}" data-kind="${entry.kind}" title="${esc(titleOf(entry))}">
+export function tileHTML(entry: Entry, selected: boolean, cut = false): string {
+  return `<div class="tile${selected ? ' sel' : ''}${cut ? ' cut' : ''}" data-name="${esc(entry.name)}" data-kind="${entry.kind}" title="${esc(titleOf(entry))}">
       ${fileIcon(entry)}<span class="tname">${esc(entry.name)}</span>
     </div>`;
 }

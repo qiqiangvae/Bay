@@ -3,7 +3,7 @@ import { I } from './icons';
 import { toolbarHTML } from './actions';
 import { HEAD_H, ROW_H, emptyHTML, headHTML, rowHTML, tileHTML, visibleEntries } from './list';
 import { settingsPaneHTML } from './settings';
-import { store, viewOf, ws } from './state';
+import { cutPaths, store, viewOf, ws } from './state';
 import type { Entry, LayoutNode, Page } from './types';
 import { curGroup, displayedIds, isOpen, pageById, paneCount } from './workspace';
 
@@ -102,13 +102,14 @@ export function paintRows(pageId: string): void {
   if (!page || !listEl || !rowsEl) return;
   const view = viewOf(pageId);
   const items = visibleEntries(page, view);
+  const cut = cutPaths();
   view.filtered = items;
 
   if (page.mode === 'icons') {
     rowsEl.className = 'rows tiles';
     rowsEl.style.height = '';
     rowsEl.innerHTML = items.length
-      ? items.map((entry) => tileHTML(entry, view.sel.has(entry.name))).join('')
+      ? items.map((entry) => tileHTML(entry, view.sel.has(entry.name), cut.has(entry.path))).join('')
       : emptyHTML(view, true);
     return;
   }
@@ -127,8 +128,13 @@ export function paintRows(pageId: string): void {
   const end = Math.min(items.length, start + Math.ceil(viewport / ROW_H) + 8);
   rowsEl.innerHTML = items
     .slice(start, end)
-    .map((entry: Entry, i: number) => rowHTML(entry, start + i, view.sel.has(entry.name)))
+    .map((entry: Entry, i: number) => rowHTML(entry, start + i, view.sel.has(entry.name), cut.has(entry.path)))
     .join('');
+}
+
+/** 剪贴板变了：每块面板里的行都可能从半透明变回来（或反过来），全部重画一遍。 */
+export function paintClipboard(): void {
+  for (const pageId of displayedIds(ws())) paintRows(pageId);
 }
 
 /** 重画单个面板：表头 + 行。设置面板自带静态内容，不参与行重绘。 */
@@ -193,6 +199,7 @@ export function paintToolbar(
   el.innerHTML = toolbarHTML({
     page,
     sel: viewOf(page.id).sel.size,
+    clip: store.clipboard?.paths.length ?? 0,
     // 搬运可用性与菜单同源：只算当前面板区里的目录面板，设置页不算目标。
     hasTarget: targets.length > 0,
     showHidden: store.showHidden,

@@ -2,14 +2,47 @@ import { esc } from './format';
 import type { ConflictDecision } from './types';
 
 let toastTimer: number | undefined;
+/** toast 上那个按钮的动作（只有文件操作完成后的「撤销」会用到）。 */
+let toastAction: (() => void) | null = null;
 
-export function toast(message: string): void {
+export type ToastAction = { label: string; run: () => void };
+
+function hideToast(): void {
   const el = document.getElementById('toast');
-  if (!el) return;
-  el.textContent = message;
+  el?.classList.remove('on');
+  toastAction = null;
+}
+
+export function toast(message: string, action?: ToastAction): void {
+  const el = document.getElementById('toast');
+  const text = el?.querySelector<HTMLElement>('.toast-text');
+  const button = el?.querySelector<HTMLButtonElement>('.toast-act');
+  if (!el || !text || !button) return;
+  text.textContent = message;
+  toastAction = action?.run ?? null;
+  button.hidden = !action;
+  if (action) button.textContent = action.label;
   el.classList.add('on');
   if (toastTimer !== undefined) window.clearTimeout(toastTimer);
-  toastTimer = window.setTimeout(() => el.classList.remove('on'), 2000);
+  toastTimer = window.setTimeout(
+    () => {
+      el.classList.remove('on');
+      toastAction = null;
+    },
+    action ? 3600 : 2000,
+  );
+}
+
+/** 按钮只装一次：文案与动作每次由 toast() 换，监听不跟着 DOM 重建跑。 */
+export function wireToast(): void {
+  const button = document.querySelector<HTMLButtonElement>('#toast .toast-act');
+  if (!button || button.dataset.wired) return;
+  button.dataset.wired = '1';
+  button.addEventListener('click', () => {
+    const run = toastAction;
+    hideToast();
+    run?.();
+  });
 }
 
 export function showHelp(show: boolean): void {

@@ -315,7 +315,10 @@ impl<'a> Runner<'a> {
         let mut target = dst.to_path_buf();
 
         if fs::symlink_metadata(&target).is_ok() {
-            if is_dir && fs::symlink_metadata(&target).map(|m| m.is_dir()).unwrap_or(false) {
+            if same_path(src, &target) {
+                // 在同目录里粘贴同一个条目：只能「保留两者」。「替换」会先删掉源再复制，等于删文件。
+                target = Self::unique_target(&target);
+            } else if is_dir && fs::symlink_metadata(&target).map(|m| m.is_dir()).unwrap_or(false) {
                 // 目录与目录：递归合并，冲突留到具体文件再问。
             } else {
                 match self.resolve_conflict(src, &target, is_dir)? {
@@ -373,6 +376,10 @@ impl<'a> Runner<'a> {
         let mut target = dst.to_path_buf();
 
         if fs::symlink_metadata(&target).is_ok() {
+            if same_path(src, &target) {
+                // 搬到原地：什么都不用做（前端已拦同名目录的剪切粘贴）。
+                return Ok(());
+            }
             match self.resolve_conflict(src, &target, is_dir)? {
                 ConflictDecision::Skip => return Ok(()),
                 ConflictDecision::Replace => remove_path(&target)?,
@@ -415,6 +422,11 @@ pub fn execute(request: OpRequest, ctx: &OpCtx) -> Result<Vec<String>, FsError> 
         OpRequest::Mkdir { dir, name } => mkdir(&dir, &name),
         OpRequest::Trash { paths } => trash(&paths, ctx),
     }
+}
+
+/// 同一条目：NFC + 大小写折叠之后路径相等。
+fn same_path(a: &Path, b: &Path) -> bool {
+    crate::core::pathutil::path_eq(&a.to_string_lossy(), &b.to_string_lossy())
 }
 
 fn validate_sources(sources: &[String], dest_dir: &str) -> Result<(), FsError> {
@@ -529,13 +541,15 @@ fn trash(paths: &[String], ctx: &OpCtx) -> Result<Vec<String>, FsError> {
     let mut runner = Runner::new(ctx, ConflictPolicy::Ask);
     runner.total = total;
     runner.progress(ProgressPhase::Run);
+    // created 按入参顺序给出「废纸篓里的路径」，撤销删除要靠它搬回原目录。
+    let mut created = Vec::with_capacity(paths.len());
     for path in paths {
         runner.check_cancel()?;
-        crate::platform::trash::trash_one(path)?;
+        created.push(crate::platform::trash::trash_one(path)?);
         runner.done += 1;
         runner.progress(ProgressPhase::Run);
     }
-    Ok(Vec::new())
+    Ok(created)
 }
 
 pub fn remove_path(path: &Path) -> Result<(), FsError> {
@@ -761,6 +775,41 @@ mod tests {
         })
         .unwrap();
         assert_eq!(fs::read(dst_dir.join("a.txt")).unwrap(), b"new");
+    }
+
+    #[test]
+    fn copy_into_same_directory_keeps_both() {
+        let tmp = tempfile::tempdir().unwrap();
+        write_file(&tmp.path().join("a.txt"), b"hello");
+
+        let h = Harness::new();
+        // 即便策略是「替换」，同目录粘贴也只能产生副本，绝不能把源删掉。
+        let created = h
+            .run(OpRequest::Copy {
+                sources: vec![tmp.path().join("a.txt").to_string_lossy().to_string()],
+                dest_dir: tmp.path().to_string_lossy().to_string(),
+                policy: ConflictPolicy::Replace,
+            })
+            .unwrap();
+
+        assert_eq!(fs::read(tmp.path().join("a.txt")).unwrap(), b"hello");
+        assert_eq!(fs::read(tmp.path().join("a 2.txt")).unwrap(), b"hello");
+        assert!(created.iter().any(|p| p.ends_with("a 2.txt")));
+    }
+
+    #[test]
+    fn move_to_same_path_is_noop() {
+        let tmp = tempfile::tempdir().unwrap();
+        write_file(&tmp.path().join("a.txt"), b"hello");
+
+        let h = Harness::new();
+        h.run(OpRequest::Move {
+            sources: vec![tmp.path().join("a.txt").to_string_lossy().to_string()],
+            dest_dir: tmp.path().to_string_lossy().to_string(),
+            policy: ConflictPolicy::Ask,
+        })
+        .unwrap();
+        assert_eq!(fs::read(tmp.path().join("a.txt")).unwrap(), b"hello");
     }
 
     #[test]

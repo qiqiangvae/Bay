@@ -29,6 +29,7 @@ function ctx(over: Partial<ActionCtx> = {}): ActionCtx {
   return {
     page: page(),
     sel: 0,
+    clip: 0,
     hasTarget: false,
     showHidden: false,
     panes: 1,
@@ -206,5 +207,33 @@ describe('窗口工具栏', () => {
     expect(html.split('class="wsep"')).toHaveLength(TOOLBAR_GROUPS.length);
     expect(html).toContain('data-wact="more"');
     expect(html).toMatch(/data-wact="rename"[^>]*title="重命名 ↵"[^>]*disabled/);
+  });
+});
+
+describe('文件剪贴板', () => {
+  it('没有选中就没有复制/剪切，剪贴板空就没有粘贴', () => {
+    expect(ACTIONS.copyFiles.enabled(ctx({ sel: 0 }))).toBe(false);
+    expect(ACTIONS.cutFiles.enabled(ctx({ sel: 0 }))).toBe(false);
+    expect(ACTIONS.copyFiles.enabled(ctx({ sel: 2 }))).toBe(true);
+    expect(ACTIONS.cutFiles.enabled(ctx({ sel: 2 }))).toBe(true);
+    expect(ACTIONS.paste.enabled(ctx({ clip: 0 }))).toBe(false);
+    expect(ACTIONS.paste.enabled(ctx({ clip: 1, sel: 0 }))).toBe(true);
+  });
+
+  it('设置页上三个动作都不可用，多选时文案带数量', () => {
+    const settings = ctx({ page: page('list', 'settings'), sel: 3, clip: 2 });
+    expect(ACTIONS.copyFiles.enabled(settings)).toBe(false);
+    expect(ACTIONS.cutFiles.enabled(settings)).toBe(false);
+    expect(ACTIONS.paste.enabled(settings)).toBe(false);
+    expect(menuLabel('copyFiles', ctx({ sel: 3 }))).toBe('复制 3 项');
+    expect(menuLabel('cutFiles', ctx({ sel: 1 }))).toBe('剪切');
+    expect(menuLabel('paste', ctx({ clip: 4 }))).toBe('粘贴 4 项');
+  });
+
+  it('剪贴板动作不进工具栏', () => {
+    const ids = TOOLBAR_GROUPS.flat();
+    expect(ids).not.toContain('copyFiles');
+    expect(ids).not.toContain('cutFiles');
+    expect(ids).not.toContain('paste');
   });
 });
