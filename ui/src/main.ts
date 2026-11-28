@@ -2057,6 +2057,13 @@ function wireUiEvents(): void {
     }
 
     // 空目录的空态：点按钮就是新建文件夹（和 ⌘⇧N 同一件事）。
+    // 过滤没命中时的入口：拿过滤词去递归搜索。
+    const searchStart = target.closest<HTMLElement>('[data-search-start]');
+    if (searchStart) {
+      const pageId = paneIdOf(searchStart);
+      if (pageId) beginSearch(pageId, viewOf(pageId).query);
+      return;
+    }
     const emptyNew = target.closest<HTMLElement>('[data-empty-new]');
     if (emptyNew) {
       const pageId = paneIdOf(emptyNew.closest('.pane'));
