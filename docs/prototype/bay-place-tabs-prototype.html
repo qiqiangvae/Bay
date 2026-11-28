@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 位置并入固定区：默认固定标签（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+body{
+  margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1200px 700px at 10% 6%,#2f3d58 0%,transparent 58%),
+    radial-gradient(900px 600px at 92% 94%,#4b2c4e 0%,transparent 62%),
+    linear-gradient(155deg,#12161d,#20262f 55%,#171a20);
+  display:flex;align-items:center;justify-content:center;overflow:auto;
+}
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --sidebar:rgba(238,238,240,.74); --list:#ffffff;
+  --row-alt:#f6f6f7; --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#0a6cff; --chip:rgba(0,0,0,.055);
+  --accent-soft:rgba(10,108,255,.13); --seg-on:#fff; --switch-off:rgba(0,0,0,.14);
+  --tint-blue:rgba(10,108,255,.10); --bar-blue:#0a6cff;
+  --cols:minmax(130px,1fr) 134px 74px 88px;
+  --shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4);
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --sidebar:rgba(38,38,40,.74); --list:#1f1f21;
+  --row-alt:#252528; --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#0a84ff; --chip:rgba(255,255,255,.09);
+  --accent-soft:rgba(10,132,255,.2); --seg-on:rgba(255,255,255,.22); --switch-off:rgba(255,255,255,.18);
+  --tint-blue:rgba(10,132,255,.20); --bar-blue:#0a84ff;
+  --shadow:0 30px 70px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+}
+.g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
+.gearf{fill:currentColor;stroke:none}
+.stage{display:flex;flex-direction:column;gap:10px;align-items:center;width:100%;min-height:100%;padding:14px}
+.win{width:min(96vw,1180px);height:min(78vh,600px);display:flex;border-radius:11px;overflow:hidden;background:var(--bg);box-shadow:var(--shadow);position:relative}
+
+/* ========== 侧边栏 ========== */
+.sidebar{width:246px;flex:none;display:flex;flex-direction:column;min-width:0;background:var(--sidebar);backdrop-filter:blur(30px) saturate(170%);-webkit-backdrop-filter:blur(30px) saturate(170%);border-right:.5px solid var(--line)}
+.sb-top{flex:none;padding:0 10px 6px}
+.lights{height:40px;display:flex;align-items:center;gap:8px}
+.l{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
+.l.red{background:#ff5f57}.l.yellow{background:#febc2e}.l.green{background:#28c840}
+.app-name{margin-left:4px;font-size:12px;font-weight:600;letter-spacing:.2px;opacity:.7}
+.sb-toggle{margin-left:auto;width:22px;height:22px;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);font-size:13px;cursor:pointer}
+.sb-toggle:hover{background:var(--hover);color:var(--text)}
+.ws-title{display:flex;align-items:center;gap:7px;width:100%;height:27px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--text);font:inherit;font-size:12.5px;cursor:default}
+.ws-title:hover{background:var(--hover)}
+.ws-dot{width:9px;height:9px;flex:none;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px rgba(255,255,255,.28)}
+.ws-name{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-chev{flex:none;color:var(--dim);font-size:10px}
+.goto{display:flex;align-items:center;gap:6px;height:27px;margin:7px 0 2px;padding:0 8px;border-radius:6px;background:var(--chip);color:var(--dim)}
+.goto input{flex:1;min-width:0;border:0;background:transparent;color:var(--text);font:inherit;font-size:12px;outline:none}
+.goto kbd{font:inherit;font-size:10px;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim)}
+.sb-scroll{flex:1;overflow:auto;padding:0 8px 8px}
+.zone-sep{margin:11px 6px 5px;height:0;border-top:.5px solid var(--line)}
+.hint{padding:2px 8px 6px;font-size:11px;line-height:1.5;color:var(--dim)}
+
+/* 固定标签行：和 app 一致，颜色只落成行底色，焦点只多一段组色 */
+.page-item{display:flex;align-items:center;gap:7px;height:27px;padding:0 8px;border-radius:6px;font-size:12.5px;color:var(--text);user-select:none;min-width:0;position:relative;cursor:default}
+.page-item:hover{background:var(--hover)}
+.page-item[data-gc="blue"]{--bar:var(--bar-blue);background:var(--tint-blue)}
+.page-item.focused::before{content:"";position:absolute;left:1px;top:50%;transform:translateY(-50%);width:3px;height:13px;border-radius:2px;background:var(--bar,var(--accent))}
+.page-item .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.page-item .g{flex:none;color:var(--dim)}
+.pageclose{width:15px;height:15px;flex:none;border:0;border-radius:4px;background:transparent;color:inherit;font-size:12px;line-height:1;opacity:.38;padding:0;cursor:default}
+.page-item:hover .pageclose{opacity:.75}
+.pinmark{width:15px;height:15px;flex:none;display:grid;place-items:center;color:var(--dim);opacity:.5}
+.pinmark .g{width:13px;height:13px}
+.page-add{display:flex;align-items:center;gap:7px;width:100%;height:27px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--text);opacity:.8;font:inherit;font-size:12.5px;text-align:left;cursor:default}
+.page-add:hover{opacity:1;background:var(--hover)}
+.page-add .g{flex:none;color:var(--accent)}
+.page-add .nm{flex:1;min-width:0}
+.page-add kbd{flex:none;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim);font:inherit;font-size:10px}
+
+/* 改造前的「位置」行：只用于对照 */
+.sec{display:flex;align-items:center;gap:6px;padding:12px 6px 3px;font-size:11px;font-weight:600;color:var(--dim)}
+.sec.sub{padding-top:9px;font-size:10.5px;font-weight:500}
+.nav-item{display:flex;align-items:center;gap:7px;height:26px;padding:0 8px;border-radius:6px;font-size:12.5px;color:var(--text);user-select:none;min-width:0;cursor:default}
+.nav-item:hover{background:var(--hover)}
+.nav-item .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.nav-item .sub{margin-left:auto;flex:none;font-size:10.5px;color:var(--dim)}
+.nav-item .g{flex:none;color:var(--dim)}
+
+.ws-switch{flex:none;display:flex;align-items:center;gap:7px;padding:9px 12px;border-top:.5px solid var(--line)}
+.ws-switch .spacer{flex:1}
+.space-dot{width:11px;height:11px;flex:none;padding:0;border:0;border-radius:50%;background:var(--c);opacity:.5}
+.space-dot.on{opacity:1;box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--c)}
+.space-gear{width:20px;height:20px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);font-size:14px;line-height:1;cursor:pointer}
+.space-gear:hover{background:var(--hover);color:var(--text)}
+.space-gear .g{width:14px;height:14px}
+.space-gear.on{background:var(--accent-soft);color:var(--accent)}
+
+/* ========== 主区域 ========== */
+.main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg)}
+.wtoolbar{flex:none;height:40px;display:flex;align-items:center;gap:3px;padding:0 12px;border-bottom:.5px solid var(--line)}
+.wtoolbar .wgap{flex:1}
+.wtoolbar .wsep{width:1px;height:18px;flex:none;margin:0 7px;background:var(--line)}
+.wbtn{height:24px;min-width:26px;padding:0 7px;display:flex;align-items:center;gap:5px;border:0;border-radius:5px;background:transparent;color:var(--dim);font:inherit;font-size:11.5px;cursor:default}
+.wbtn:hover{background:var(--hover);color:var(--text)}
+.wbtn .g{width:14px;height:14px}
+.wbtn.danger:hover{color:#ff453a}
+.wseg{display:flex;gap:1px;padding:1px;border-radius:6px;background:var(--chip)}
+.wseg button{height:22px;min-width:24px;padding:0 7px;border:0;border-radius:5px;background:transparent;color:var(--dim);font:inherit;font-size:11.5px;cursor:default}
+.wseg button.on{background:var(--seg-on);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.14)}
+
+.panes{flex:1;min-height:0;display:flex;background:var(--list)}
+.pane{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;position:relative}
+.pathbar{height:33px;flex:none;display:flex;align-items:center;gap:3px;padding:0 8px;border-bottom:.5px solid var(--line);background:var(--bg-head)}
+.navbtn{width:21px;height:21px;flex:none;display:grid;place-items:center;border:0;border-radius:4px;background:transparent;color:var(--dim);cursor:default}
+.navbtn:hover{background:var(--hover);color:var(--text)}
+.navbtn:disabled{opacity:.28}
+.crumbs{display:flex;align-items:center;gap:1px;overflow:hidden;min-width:0}
+.crumb{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 4px;border:0;border-radius:4px;background:transparent;color:var(--dim);font-size:12px;white-space:nowrap;max-width:220px;overflow:hidden;cursor:default}
+.crumb.cur{color:var(--text);font-weight:500}
+.crumb .g{width:13px;height:13px}
+.crumb-sep{color:var(--dim);opacity:.5;font-size:11px}
+.searchbox{display:flex;align-items:center;gap:4px;height:22px;width:126px;padding:0 6px;border-radius:5px;background:var(--chip);color:var(--dim);margin-left:auto}
+.searchbox .g{width:13px;height:13px}
+.pb-btn{width:24px;height:22px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);cursor:default}
+.pb-btn:hover{background:var(--hover);color:var(--text)}
+.list{flex:1;overflow:auto}
+.head{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:var(--cols);height:24px;align-items:center;padding-right:10px;background:var(--bg-head);border-bottom:.5px solid var(--line);color:var(--dim);font-size:11.5px}
+.head>div{padding-left:8px;overflow:hidden;white-space:nowrap}
+.row{display:grid;grid-template-columns:var(--cols);height:28px;align-items:center;padding-right:10px;font-size:12.5px;user-select:none}
+.row>div{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-left:8px}
+.row:nth-child(even){background:var(--row-alt)}
+.row:hover{background:var(--hover)}
+.row>.c-name{display:flex;align-items:center;gap:6px;padding-left:6px}
+.ficon{width:16px;height:16px;flex:none;display:block}
+.empty{padding:26px 10px;text-align:center;color:var(--dim);font-size:12px}
+.pane.focused .pathbar{box-shadow:inset 0 2px 0 -0.5px rgba(0,108,255,.5)}
+
+/* ========== 设置面板 ========== */
+.sethead{height:33px;flex:none;display:flex;align-items:center;gap:8px;padding:0 8px 0 12px;border-bottom:.5px solid var(--line);background:var(--bg-head)}
+.sethead .ttl{display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600}
+.sethead .ttl .g{width:14px;height:14px;color:var(--dim)}
+.setbody{flex:1;overflow:auto;padding:20px 26px 30px}
+.setinner{max-width:540px}
+.setgroup{margin-bottom:19px}
+.setgroup h3{margin:0 0 6px;font-size:11px;font-weight:600;color:var(--dim);letter-spacing:.4px}
+.setrows{border:.5px solid var(--line);border-radius:9px;overflow:hidden;background:var(--list)}
+.setrow{display:flex;align-items:center;gap:14px;min-height:42px;padding:8px 12px;font-size:12.5px}
+.setrow+.setrow{border-top:.5px solid var(--line)}
+.setrow .lbl{flex:1;min-width:0}
+.setrow .lbl b{font-weight:500}
+.setrow .desc{display:block;margin-top:2px;font-size:11px;line-height:1.5;color:var(--dim)}
+.setrow .desc code{font:10.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;padding:0 3px;border-radius:3px;background:var(--chip);color:var(--text);opacity:.8}
+.setrow .val{flex:none;color:var(--dim);font-size:11.5px;white-space:nowrap}
+.seticon{width:20px;height:20px;flex:none;display:grid;place-items:center;border-radius:5px;background:var(--chip);color:var(--dim)}
+.seticon .g{width:13px;height:13px}
+.seg{display:flex;gap:1px;flex:none;padding:1px;border-radius:6px;background:var(--chip)}
+.seg button{height:23px;min-width:30px;padding:0 9px;border:0;border-radius:5px;background:transparent;color:var(--text);font:inherit;font-size:11.5px;cursor:default}
+.seg button.on{background:var(--seg-on);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.14)}
+.switch{width:38px;height:22px;flex:none;position:relative;padding:0;border:0;border-radius:11px;background:var(--switch-off);cursor:pointer;transition:background .15s}
+.switch::after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.28);transition:left .15s}
+.switch.on{background:var(--accent)}
+.switch.on::after{left:18px}
+.linkrow{cursor:pointer}
+.linkrow:hover{background:var(--hover)}
+.foot{margin:2px 2px 0;font-size:11px;line-height:1.65;color:var(--dim)}
+.foot code{font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;padding:1px 4px;border-radius:3px;background:var(--chip)}
+
+/* ========== 状态区 ========== */
+.status{height:22px;flex:none;display:flex;align-items:center;gap:10px;padding:0 10px;border-top:.5px solid var(--line);font-size:11px;color:var(--dim);background:var(--bg)}
+.status .path{color:var(--text);opacity:.75;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.status .identity{display:flex;align-items:center;gap:5px;color:var(--text);opacity:.8;font-weight:500}
+.status .identity .g{width:12px;height:12px;color:var(--dim)}
+.status .right{margin-left:auto}
+
+/* ========== 原型控制条与说明 ========== */
+.proto{width:min(96vw,1180px);flex:none;display:flex;align-items:center;gap:8px;color:#cbd1da;font-size:11.5px;flex-wrap:wrap}
+.badge{padding:2px 7px;border-radius:4px;background:#f5c542;color:#231d00;font-weight:700;font-size:10px;letter-spacing:.6px}
+.proto .note{opacity:.6}
+.proto .spacer{flex:1}
+.protoseg{display:flex;gap:1px;background:rgba(255,255,255,.12);border-radius:6px;padding:1px}
+.protoseg button{height:24px;padding:0 10px;border:0;border-radius:5px;background:transparent;color:#d6dae1;font-size:11.5px;cursor:pointer}
+.protoseg button.on{background:rgba(255,255,255,.92);color:#1d1d1f;font-weight:600}
+.pbtn{height:24px;padding:0 10px;border:0;border-radius:6px;background:rgba(255,255,255,.14);color:#e6e9ee;font-size:11.5px;cursor:pointer}
+.pbtn:hover{background:rgba(255,255,255,.24)}
+
+.notes{width:min(96vw,1180px);flex:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:10px}
+.ncard{padding:13px 15px;border-radius:10px;background:rgba(255,255,255,.055);border:.5px solid rgba(255,255,255,.08);color:#c9cfd8;font-size:11.5px;line-height:1.7}
+.ncard h4{margin:0 0 6px;font-size:11px;font-weight:600;letter-spacing:.4px;color:#eef1f5}
+.ncard ul{margin:0;padding-left:15px}
+.ncard li{margin:3px 0}
+.ncard b{color:#fff;font-weight:600}
+.ncard code{font:10.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;padding:0 3px;border-radius:3px;background:rgba(255,255,255,.1);color:#fff}
+.toast{position:fixed;left:50%;bottom:40px;transform:translateX(-50%) translateY(6px);padding:7px 14px;border-radius:8px;background:rgba(28,28,30,.94);color:#fff;font-size:12px;opacity:0;transition:.18s;pointer-events:none;z-index:95}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="win" id="win">
+    <aside class="sidebar">
+      <div class="sb-top">
+        <div class="lights">
+          <i class="l red"></i><i class="l yellow"></i><i class="l green"></i>
+          <span class="app-name">Bay</span>
+          <button class="sb-toggle" title="收起侧栏 ⌘\">«</button>
+        </div>
+        <button class="ws-title" title="工作区菜单">
+          <span class="ws-dot" style="background:#0a84ff"></span>
+          <span class="ws-name">Aurora</span>
+          <span class="ws-chev">▾</span>
+        </button>
+        <label class="goto">
+          <svg class="g" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg>
+          <input placeholder="前往路径…" readonly>
+          <kbd>⌘K</kbd>
+        </label>
+      </div>
+      <div class="sb-scroll" id="sbnav"></div>
+      <div class="ws-switch">
+        <button class="space-dot on" style="--c:#0a84ff" title="Aurora（⌘1）"></button>
+        <button class="space-dot" style="--c:#bf5af2" title="工作区 2（⌘2）"></button>
+        <span class="spacer"></span>
+        <button class="space-gear" data-act="settings" title="设置 ⌘,">
+          <svg class="g gearf" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M13.20 6.97 L14.96 7.25 L14.96 8.75 L13.20 9.03 L12.41 10.94 L13.45 12.39 L12.39 13.45 L10.94 12.41 L9.03 13.20 L8.75 14.96 L7.25 14.96 L6.97 13.20 L5.06 12.41 L3.61 13.45 L2.55 12.39 L3.59 10.94 L2.80 9.03 L1.04 8.75 L1.04 7.25 L2.80 6.97 L3.59 5.06 L2.55 3.61 L3.61 2.55 L5.06 3.59 L6.97 2.80 L7.25 1.04 L8.75 1.04 L9.03 2.80 L10.94 3.59 L12.39 2.55 L13.45 3.61 L12.41 5.06 Z M10.6 8 A2.6 2.6 0 1 0 5.4 8 A2.6 2.6 0 1 0 10.6 8 Z"/></svg>
+        </button>
+      </div>
+    </aside>
+    <section class="main">
+      <div class="wtoolbar" aria-label="窗口命令栏">
+        <button class="wbtn" title="新建文件夹">＋</button>
+        <button class="wbtn" title="重命名">重命名</button>
+        <button class="wbtn danger" title="移到废纸篓">删除</button>
+        <span class="wsep"></span>
+        <button class="wbtn" title="复制到…">复制</button>
+        <span class="wsep"></span>
+        <button class="wbtn" title="右侧分栏 ⌘D">▥</button>
+        <button class="wbtn" title="下方分栏 ⌘⇧D">▤</button>
+        <span class="wsep"></span>
+        <span class="wseg"><button class="on">列表</button><button>图标</button></span>
+        <button class="wbtn" title="排序">排序</button>
+        <button class="wbtn" title="显示隐藏文件">◌</button>
+        <span class="wgap"></span>
+        <button class="wbtn" title="更多">⋯</button>
+      </div>
+      <div class="panes" id="panes"></div>
+      <div class="status" id="status"></div>
+    </section>
+  </div>
+
+  <div class="proto">
+    <span class="badge">PROTOTYPE</span>
+    <span class="note">「位置」并入固定区：快捷位置 / 卷 / 废纸篓 变成默认固定标签，开关控制增删</span>
+    <span class="spacer"></span>
+    <span class="protoseg" id="mode">
+      <button data-view="after" class="on">改造后</button>
+      <button data-view="before">改造前</button>
+    </span>
+    <button class="pbtn" data-proto="settings">打开设置页 ⌘,</button>
+    <button class="pbtn" data-proto="theme">切换暗色</button>
+  </div>
+
+  <div class="notes">
+    <div class="ncard">
+      <h4>改了什么</h4>
+      <ul>
+        <li>「位置」块整个删掉，侧栏只剩<b>固定区</b>与<b>临时区</b>两段、一种行。</li>
+        <li>iCloud 云盘 / 主目录 / 网络 / 挂载卷 / 废纸篓 变成固定的<b>默认标签</b>：关着的固定标签，点一下单独占一个面板区（与现有固定标签同一套规则）。</li>
+        <li>设置里「位置」分组换成 5 个开关；原总开关「位置」删除——块没了，它就没有对象了。</li>
+        <li>开关是<b>全局</b>的：所有工作区一起增删；新建 / 复制工作区同样带这套默认标签。</li>
+      </ul>
+    </div>
+    <div class="ncard">
+      <h4>行为约定</h4>
+      <ul>
+        <li>开关<b>关</b>＝该标签从所有工作区移除；如果它正打开着，面板一起关掉，焦点退回相邻面板。</li>
+        <li>开关<b>开</b>＝加回一个<b>关着的</b>固定标签，不抢焦点、不新开面板。</li>
+        <li>取消固定一个默认标签＝把对应开关关掉（设置里能看到它变关）；卷标签不提供取消固定——卷插着就有标签，拔掉就消失。</li>
+        <li>卷的可用空间不再挂在侧栏行尾（状态区右侧仍有「可用 X」）。废纸篓仍是拖放落点，拖上去＝移到废纸篓。</li>
+        <li>升级：已有固定标签原样保留，默认标签追加在其后；已经有「主目录」固定标签的工作区不会重复。</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const I = {
+  folder: '<svg class="g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg>',
+  pin: '<svg class="g" viewBox="0 0 16 16"><path d="M5.6 2.6h4.8v1.9l-1 1v2.4l1.7 2.1H3.9l1.7-2.1V5.5l-1-1z"/><path d="M8 9.9v3.5"/></svg>',
+  disk: '<svg class="g" viewBox="0 0 16 16"><rect x="2" y="4.2" width="12" height="7.6" rx="1.8"/><circle cx="11.2" cy="8" r="1"/></svg>',
+  cloud: '<svg class="g" viewBox="0 0 16 16"><path d="M4.9 11.6h6.6a2.3 2.3 0 0 0 .3-4.6 3.1 3.1 0 0 0-6-.8 2.4 2.4 0 0 0-.9 5.4Z"/></svg>',
+  home: '<svg class="g" viewBox="0 0 16 16"><path d="M2.9 7.3 8 3l5.1 4.3v5.2a.8.8 0 0 1-.8.8H3.7a.8.8 0 0 1-.8-.8Z"/><path d="M6.5 13.3V10h3v3.3"/></svg>',
+  globe: '<svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.2"/><path d="M2.9 8h10.2"/><path d="M8 2.8c1.5 1.5 2.3 3.3 2.3 5.2S9.5 11.7 8 13.2c-1.5-1.5-2.3-3.3-2.3-5.2S6.5 4.3 8 2.8Z"/></svg>',
+  trash: '<svg class="g" viewBox="0 0 16 16"><path d="M3.2 4.6h9.6"/><path d="M6.1 4.6V3.1h3.8v1.5"/><path d="M4.5 4.6l.6 8a.9.9 0 0 0 .9.8h4a.9.9 0 0 0 .9-.8l.6-8"/></svg>',
+  gear: '<svg class="g gearf" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M13.20 6.97 L14.96 7.25 L14.96 8.75 L13.20 9.03 L12.41 10.94 L13.45 12.39 L12.39 13.45 L10.94 12.41 L9.03 13.20 L8.75 14.96 L7.25 14.96 L6.97 13.20 L5.06 12.41 L3.61 13.45 L2.55 12.39 L3.59 10.94 L2.80 9.03 L1.04 8.75 L1.04 7.25 L2.80 6.97 L3.59 5.06 L2.55 3.61 L3.61 2.55 L5.06 3.59 L6.97 2.80 L7.25 1.04 L8.75 1.04 L9.03 2.80 L10.94 3.59 L12.39 2.55 L13.45 3.61 L12.41 5.06 Z M10.6 8 A2.6 2.6 0 1 0 5.4 8 A2.6 2.6 0 1 0 10.6 8 Z"/></svg>',
+  search: '<svg class="g" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg>',
+  chevL: '<svg class="g" viewBox="0 0 16 16"><path d="M10 3.4 5.2 8l4.8 4.6"/></svg>',
+  chevR: '<svg class="g" viewBox="0 0 16 16"><path d="M6 3.4 10.8 8 6 12.6"/></svg>',
+  plus: '<svg class="g" viewBox="0 0 16 16"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>',
+  sifolder: '<svg class="ficon" viewBox="0 0 32 32"><path d="M3 9a3 3 0 0 1 3-3h6.4l2.6 3H26a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3Z" fill="#4b9bec"/><path d="M3 12h26v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3Z" fill="#69b7f9"/></svg>',
+  sidoc: '<svg class="ficon" viewBox="0 0 32 32"><path d="M8 3h11.4L25 8.6V28a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" fill="#fff" stroke="rgba(0,0,0,.24)"/><path d="M19.4 3v5.6H25" fill="none" stroke="rgba(0,0,0,.24)"/><rect x="11" y="17" width="10" height="3.4" rx="1.7" fill="#0a84ff"/></svg>',
+};
+
+/* 默认固定标签：key 与 state.flags / 设置开关一一对应。
+   卷是动态的：列表变化时按「已挂载卷」增删，不参与逐项开关以外的判断。 */
+const PLACE_TABS = [
+  { id: 'p_cloud', name: 'iCloud 云盘', path: '~/Library/Mobile Documents/com~apple~CloudDocs', icon: 'cloud', flag: 'cloud' },
+  { id: 'p_home', name: 'qiqiang', path: '~/', icon: 'home', flag: 'home' },
+  { id: 'p_net', name: '网络', path: '/Network', icon: 'globe', flag: 'network' },
+  { id: 'p_vol1', name: 'Macintosh HD', path: '/', icon: 'disk', flag: 'volumes' },
+  { id: 'p_vol2', name: '备份盘', path: '/Volumes/备份盘', icon: 'disk', flag: 'volumes' },
+  { id: 'p_trash', name: '废纸篓', path: '~/.Trash', icon: 'trash', flag: 'trash', trash: true },
+];
+const USER_PINS = [{ id: 'p_aurora', name: 'Aurora', path: '~/Projects/Aurora', icon: 'folder' }];
+const TEMP = [
+  { id: 'p_pictures', name: 'Pictures', path: '~/Pictures', icon: 'folder' },
+  { id: 'p_settings', name: '设置', path: '', icon: 'gear' },
+];
+
+const state = {
+  theme: 'light',
+  before: false,                 // true = 改造前（「位置」块还在）
+  flags: { cloud: true, home: true, network: true, volumes: true, trash: true },
+  pane: { kind: 'settings' },    // 当前面板：settings 或 {kind:'dir', id, path}
+};
+
+const TAB_BY_ID = {};
+for (const t of [...USER_PINS, ...PLACE_TABS, ...TEMP]) TAB_BY_ID[t.id] = t;
+
+const visiblePlaces = () => PLACE_TABS.filter((t) => state.flags[t.flag]);
+
+const ENTRIES = {
+  '~/Projects/Aurora': [
+    ['src', 'dir', '—', '—', '文件夹'],
+    ['docs', 'dir', '—', '—', '文件夹'],
+    ['assets', 'dir', '—', '—', '文件夹'],
+    ['README.md', 'doc', '2026-11-27 21:40', '2 KB', 'Markdown'],
+    ['Cargo.toml', 'doc', '2026-11-27 22:08', '1 KB', 'TOML'],
+  ],
+  '~/': [
+    ['Projects', 'dir', '2026-11-27 20:10', '—', '文件夹'],
+    ['Pictures', 'dir', '2026-11-20 09:12', '—', '文件夹'],
+    ['Documents', 'dir', '2026-11-24 18:03', '—', '文件夹'],
+    ['Downloads', 'dir', '2026-11-28 08:15', '—', '文件夹'],
+    ['Library', 'dir', '2026-10-02 11:40', '—', '文件夹'],
+    ['.zshrc', 'doc', '2026-09-14 22:31', '3 KB', 'Text'],
+  ],
+  '/': [
+    ['Applications', 'dir', '2026-10-02 11:40', '—', '文件夹'],
+    ['Library', 'dir', '2026-10-02 11:40', '—', '文件夹'],
+    ['System', 'dir', '2026-10-02 11:40', '—', '文件夹'],
+    ['Users', 'dir', '2026-10-02 11:40', '—', '文件夹'],
+  ],
+  '~/Pictures': [
+    ['Screenshots', 'dir', '2026-11-26 14:20', '—', '文件夹'],
+    ['wallpaper.png', 'doc', '2026-10-08 19:02', '4.1 MB', 'PNG'],
+  ],
+};
+
+const $ = (sel) => document.querySelector(sel);
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+function crumbsFor(path) {
+  if (path === '~/') return ['qiqiang'];
+  if (path === '/') return ['Macintosh HD'];
+  if (path === '/Network') return ['网络'];
+  if (path === '~/.Trash') return ['废纸篓'];
+  if (path.startsWith('~/Library/Mobile Documents')) return ['iCloud 云盘'];
+  if (path.startsWith('~/.Trash/')) return ['废纸篓'];
+  const seg = path.replace(/^~\/?/, '').split('/').filter(Boolean);
+  return path.startsWith('/') ? ['Macintosh HD', ...seg.filter((s) => s !== 'Volumes')] : ['qiqiang', ...seg];
+}
+
+function isShown(id) {
+  return state.pane.kind === 'dir' && state.pane.id === id;
+}
+function isSettings() {
+  return state.pane.kind === 'settings';
+}
+
+/* ---------- 侧栏 ---------- */
+function pageItemHTML(tab) {
+  const shown = isShown(tab.id) || (tab.id === 'p_settings' && isSettings());
+  const focused = shown;
+  const icon = tab.icon === 'folder' ? I.folder : I[tab.icon];
+  const pinned = tab.id !== 'p_pictures' && tab.id !== 'p_settings';
+  const mark = shown
+    ? '<button class="pageclose" title="关闭标签 ⌘W">×</button>'
+    : pinned ? '<span class="pinmark" title="固定标签">' + I.pin + '</span>' : '';
+  const cls = 'page-item' + (shown ? ' focused' : '') + (tab.trash ? ' is-trash' : '');
+  return '<div class="' + cls + '" data-tab="' + tab.id + '" title="' + esc(tab.path || tab.name) + '">'
+    + '<span class="g">' + icon + '</span><span class="nm">' + esc(tab.name) + '</span>' + mark + '</div>';
+}
+
+function navItemHTML(tab) {
+  return '<div class="nav-item' + (tab.trash ? ' is-trash' : '') + '" data-tab="' + tab.id + '" title="' + esc(tab.path) + '">'
+    + '<span class="g">' + I[tab.icon] + '</span><span class="nm">' + esc(tab.name) + '</span></div>';
+}
+
+function renderSidebar() {
+  let html = USER_PINS.map(pageItemHTML).join('');
+  if (state.before) {
+    html += '<div class="sec sub"><span>位置</span></div>';
+    html += visiblePlaces().map(navItemHTML).join('');
+  } else {
+    html += visiblePlaces().map(pageItemHTML).join('');
+  }
+  html += '<div class="zone-sep"></div>';
+  html += TEMP.map(pageItemHTML).join('');
+  html += '<button class="page-add">' + I.plus + '<span class="nm">新建面板区</span><kbd>⌘T</kbd></button>';
+  $('#sbnav').innerHTML = html;
+}
+
+/* ---------- 目录面板 ---------- */
+function dirPaneHTML(tab) {
+  const rows = (ENTRIES[tab.path] || []).map(([name, kind, date, size, label]) =>
+    '<div class="row"><div class="c-name"><span class="ficon">' + (kind === 'dir' ? I.sifolder : I.sidoc) + '</span>'
+    + '<span>' + esc(name) + '</span></div><div>' + date + '</div><div>' + size + '</div><div>' + label + '</div></div>').join('');
+  const crumbs = crumbsFor(tab.path).map((label, i, all) => {
+    const last = i === all.length - 1;
+    return '<button class="crumb' + (last ? ' cur' : '') + '">' + (i === 0 ? I.folder : '') + '<span>' + esc(label) + '</span></button>';
+  }).join('<span class="crumb-sep">›</span>');
+  return '<section class="pane focused">'
+    + '<div class="pathbar">'
+    + '<button class="navbtn" title="后退 ⌘[" disabled>' + I.chevL + '</button>'
+    + '<button class="navbtn" title="前进 ⌘]" disabled>' + I.chevR + '</button>'
+    + '<div class="crumbs">' + crumbs + '</div>'
+    + '<div class="searchbox">' + I.search + '<input placeholder="过滤" readonly></div>'
+    + '</div>'
+    + '<div class="list"><div class="head"><div>名称</div><div>修改日期</div><div>大小</div><div>种类</div></div>'
+    + (rows || '<div class="empty">空文件夹</div>')
+    + '</div></section>';
+}
+
+/* ---------- 设置面板 ---------- */
+const PLACE_ROWS = [
+  { key: 'cloud', title: 'iCloud 云盘', desc: '固定标签；没开启 iCloud 云盘时不出现。', icon: 'cloud' },
+  { key: 'home', title: '主目录', desc: '固定标签，就是当前用户的 <code>~</code>。', icon: 'home' },
+  { key: 'network', title: '网络', desc: '固定标签，已挂载的服务器与共享。', icon: 'globe' },
+  { key: 'volumes', title: '硬盘与卷', desc: '每个已挂载的卷一个固定标签，随卷插拔增删。', icon: 'disk' },
+  { key: 'trash', title: '废纸篓', desc: '固定标签，也是拖放的落点。', icon: 'trash' },
+];
+
+function settingsPaneHTML() {
+  const seg = (key, options) => '<span class="seg">' + options.map(([value, label]) =>
+    '<button data-set="' + key + '" data-value="' + value + '" class="' + (state[key] === value ? 'on' : '') + '">' + label + '</button>').join('') + '</span>';
+  const row = (title, desc, control, icon) => '<div class="setrow">'
+    + (icon ? '<span class="seticon">' + I[icon] + '</span>' : '')
+    + '<span class="lbl"><b>' + title + '</b><span class="desc">' + desc + '</span></span>' + control + '</div>';
+  const toggle = (key) => '<button class="switch' + (state.flags[key] ? ' on' : '') + '" data-toggle="' + key + '" title="切换"></button>';
+  const linkRow = (title, desc, value) => '<div class="setrow linkrow"><span class="lbl"><b>' + title + '</b>'
+    + '<span class="desc">' + desc + '</span></span><span class="val">' + value + '</span></div>';
+  const group = (title, rows) => '<div class="setgroup"><h3>' + title + '</h3><div class="setrows">' + rows + '</div></div>';
+
+  return '<section class="pane focused">'
+    + '<div class="sethead"><span class="ttl">' + I.gear + '设置</span>'
+    + '<div class="searchbox" style="margin-left:auto">' + I.search + '<input placeholder="过滤设置" readonly></div></div>'
+    + '<div class="setbody"><div class="setinner">'
+    + group('外观', row('主题', '跟随系统时随 macOS 切换。', seg('theme', [['system', '跟随系统'], ['light', '亮色'], ['dark', '暗色']])))
+    + group('默认固定标签',
+        PLACE_ROWS.map((p) => row(p.title, p.desc, toggle(p.key), p.icon)).join('')
+        + '<p class="foot" style="padding:0 12px 10px">关掉＝从所有工作区的固定区移除（打开着的面板一起关）'
+        + '；打开＝加回一个关着的固定标签。取消固定一个默认标签就是关掉它这一项。</p>')
+    + group('浏览', row('显示隐藏文件', '<kbd>⌘⇧.</kbd>', '<button class="switch" title="切换"></button>'))
+    + group('数据与关于',
+        linkRow('数据位置', '<code>~/Library/Application Support/Bay/state.json</code>', '在 Finder 中显示 ›')
+        + '<div class="setrow"><span class="lbl"><b>版本</b><span class="desc">0.1.2 · 本地构建，非沙盒</span></span></div>')
+    + '<p class="foot">「固定标签」作用于全部工作区；卷随系统枚举增删，单独取消固定不保留（下次挂载还会回来），所以卷标签的菜单里不提供取消固定。设置立即生效并写入 <code>state.json</code>。</p>'
+    + '</div></div></section>';
+}
+
+/* ---------- 状态区 ---------- */
+function renderStatus() {
+  if (isSettings()) {
+    $('#status').innerHTML = '<span class="identity">' + I.gear + '设置</span>'
+      + '<span class="right">Aurora · 单栏</span>';
+    return;
+  }
+  const count = (ENTRIES[state.pane.path] || []).length;
+  $('#status').innerHTML = '<span class="path">' + esc(state.pane.path) + '</span>'
+    + '<span>' + count + ' 项</span>'
+    + '<span class="right">Aurora · 单栏 · 可用 150 GB</span>';
+}
+
+function render() {
+  document.documentElement.dataset.theme = state.theme;
+  document.querySelectorAll('#mode button').forEach((b) => b.classList.toggle('on', (b.dataset.view === 'before') === state.before));
+  $('#panes').innerHTML = isSettings() ? settingsPaneHTML() : dirPaneHTML(TAB_BY_ID[state.pane.id]);
+  renderSidebar();
+  renderStatus();
+}
+
+/* ---------- 交互 ---------- */
+function toast(msg) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.classList.add('on');
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => el.classList.remove('on'), 1800);
+}
+
+function fallbackPane() {
+  state.pane = { kind: 'dir', id: 'p_home', path: '~/' };
+}
+
+function openTab(id) {
+  const tab = TAB_BY_ID[id];
+  if (!tab) return;
+  if (id === 'p_settings') { state.pane = { kind: 'settings' }; render(); return; }
+  state.pane = { kind: 'dir', id, path: tab.path };
+  render();
+  if (state.before) { toast('改造前：在焦点面板打开 ' + tab.path); return; }
+  toast(tab.id === 'p_aurora' || tab.id === 'p_pictures'
+    ? '临时/普通标签：替换焦点面板（与现状一致）'
+    : '默认固定标签：独占一个新的面板区');
+}
+
+document.addEventListener('click', (event) => {
+  const t = event.target;
+  const hit = (sel) => t.closest(sel);
+
+  const view = hit('#mode button');
+  if (view) { state.before = view.dataset.view === 'before'; render(); return; }
+
+  const proto = hit('.proto [data-proto]');
+  if (proto) {
+    if (proto.dataset.proto === 'settings') { openTab('p_settings'); }
+    else if (proto.dataset.proto === 'theme') { state.theme = state.theme === 'dark' ? 'light' : 'dark'; render(); }
+    return;
+  }
+
+  if (hit('[data-act="settings"]')) { openTab('p_settings'); return; }
+
+  const setBtn = hit('.seg button');
+  if (setBtn) {
+    state[setBtn.dataset.set] = setBtn.dataset.value;
+    render();
+    return;
+  }
+
+  const toggle = hit('[data-toggle]');
+  if (toggle) {
+    const key = toggle.dataset.toggle;
+    state.flags[key] = !state.flags[key];
+    const label = (PLACE_ROWS.find((p) => p.key === key) || {}).title || key;
+    // 关掉的标签正在面板里：面板退回主目录；卷一起消失时同理。
+    const open = state.pane.kind === 'dir' ? PLACE_TABS.filter((tab) => tab.id === state.pane.id)[0] : null;
+    if (!state.flags[key] && open && open.flag === key) fallbackPane();
+    render();
+    toast(label + (state.flags[key] ? '：加回固定区（关着的标签）' : '：从固定区移除'));
+    return;
+  }
+
+  const tab = hit('[data-tab]');
+  if (tab) { openTab(tab.dataset.tab); return; }
+});
+
+/* 便于评审直接分享某个形态：#dark / #before */
+const hash = location.hash.slice(1);
+if (hash.includes('dark')) state.theme = 'dark';
+if (hash.includes('before')) state.before = true;
+render();
+</script>
+</body>
+</html>

@@ -56,12 +56,12 @@ describe('settings page', () => {
     for (const key of ['showHidden', 'railStart']) {
       expect(html).toContain(`data-toggle="${key}"`);
     }
-    // 「位置」分组：总开关在标题层，分项在下级卡片里
-    expect(html).toContain('<b>位置</b>');
-    for (const key of ['showLocations', 'locCloud', 'locHome', 'locNetwork', 'locVolumes', 'locTrash']) {
+    // 默认固定标签分组：只有 5 个分项开关，没有总开关
+    expect(html).toContain('<b>默认固定标签</b>');
+    for (const key of ['locCloud', 'locHome', 'locNetwork', 'locVolumes', 'locTrash']) {
       expect(html).toContain(`data-toggle="${key}"`);
     }
-    expect(html).toContain('class="setrows subrows"');
+    expect(html).not.toContain('data-toggle="showLocations"');
     // 文件列表分组：行间距 / 文字大小两档分段 + 字体输入框（自动探测的族名走下拉）
     for (const key of ['listDensity', 'listTextSize']) {
       expect(html).toContain(`data-set="${key}"`);

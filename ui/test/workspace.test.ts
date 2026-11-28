@@ -20,6 +20,7 @@ import {
   paneCount,
   pinPage,
   pinPath,
+  reconcilePlaceTabs,
   splitFocused,
   splitToPath,
   tabOrderIds,
@@ -501,5 +502,53 @@ describe('固定路径与面板区颜色', () => {
     expect(isOpen(ws, home.id)).toBe(false);
     expect(home.path).toBe(HOME);
     expect(home.hist).toEqual([HOME]);
+  });
+});
+
+describe('默认固定标签同步', () => {
+  const TABS = [
+    { path: '/Users/test/cloud', origin: 'place' as const },
+    { path: HOME, origin: 'place' as const },
+    { path: '/Network', origin: 'place' as const },
+    { path: '/', origin: 'volume' as const },
+    { path: '/Users/test/.Trash', origin: 'place' as const },
+  ];
+
+  it('补齐缺的默认标签，已固定的主目录被认领、不重复', () => {
+    const ws = homeOnly();
+    expect(reconcilePlaceTabs(ws, TABS, undefined, HOME)).toBe(true);
+    const pinned = ws.pages.filter((page) => page.pinned).map((page) => page.pinPath);
+    expect(pinned).toEqual(['/Users/test/cloud', HOME, '/Network', '/', '/Users/test/.Trash']);
+    expect(ws.pages.filter((page) => page.pinPath === HOME)).toHaveLength(1);
+    // 补齐的都是关着的固定标签：面板区不变。
+    expect(displayedIds(ws).map((id) => ws.pages.find((page) => page.id === id)?.path)).toEqual([HOME]);
+  });
+
+  it('用户的固定标签排在默认标签前面；再跑一次不再改动', () => {
+    const ws = makeWorkspace('测试', 'blue', [HOME, '/Users/test/Projects']);
+    reconcilePlaceTabs(ws, TABS, undefined, HOME);
+    expect(ws.pages.filter((page) => page.pinned).map((page) => page.pinPath)).toEqual([
+      '/Users/test/Projects',
+      '/Users/test/cloud',
+      HOME,
+      '/Network',
+      '/',
+      '/Users/test/.Trash',
+    ]);
+    expect(reconcilePlaceTabs(ws, TABS, undefined, HOME)).toBe(false);
+  });
+
+  it('关掉的开关对应标签整页删掉，打开着的面板一起摘', () => {
+    const ws = homeOnly();
+    reconcilePlaceTabs(ws, TABS, undefined, HOME);
+    const volume = ws.pages.find((page) => page.pinPath === '/')!;
+    openTab(ws, volume.id);
+    expect(isOpen(ws, volume.id)).toBe(true);
+
+    expect(reconcilePlaceTabs(ws, TABS.filter((tab) => tab.origin !== 'volume'), undefined, HOME)).toBe(true);
+    expect(ws.pages.some((page) => page.id === volume.id)).toBe(false);
+    expect(isOpen(ws, volume.id)).toBe(false);
+    expect(ws.groups.length).toBeGreaterThan(0);
+    expect(ws.groups.every((group) => paneIds(group.node).every((id) => id !== volume.id))).toBe(true);
   });
 });

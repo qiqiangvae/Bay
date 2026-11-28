@@ -1,23 +1,43 @@
 import { abbrevPath, baseName, esc, fmtBytes, isWithin, pretty, samePath } from './format';
 import { I, PLACE_ICON } from './icons';
 import { store, viewOf, ws } from './state';
-import type { Page, PlaceInfo, VolumeInfo } from './types';
+import type { Page, VolumeInfo } from './types';
 import { groupColor, groupCount, groupIndexOf, paneCount, tabOrderIds } from './workspace';
-
-
-/** 「位置」分项开关：快捷位置的 key → store 字段名。 */
-const PLACE_FLAG: Record<string, 'locCloud' | 'locHome' | 'locNetwork' | 'locTrash'> = {
-  cloud: 'locCloud',
-  home: 'locHome',
-  network: 'locNetwork',
-  trash: 'locTrash',
-};
 
 const TAGCOLOR: Record<string, string> = {
   blue: '#0a84ff', purple: '#bf5af2', orange: '#ff9f0a', green: '#30d158', pink: '#ff375f',
 };
 
 export type RunningOp = { opId: string; label: string; done: number; total: number; scanning: boolean };
+
+/** 标签行图标：默认固定标签取自己那枚（快捷位置 / 硬盘），其余目录标签还是文件夹。 */
+function pageIcon(page: Page): string {
+  if (page.kind === 'settings') return I.gear;
+  if (page.origin === 'volume') return I.disk;
+  const place = page.origin ? store.places.find((item) => samePath(item.path, page.pinPath)) : undefined;
+  return (place && PLACE_ICON[place.key]) || I.folder;
+}
+
+/** 固定标签的行名：优先固定名称，其次位置 / 卷的系统显示名，最后才是路径末段。 */
+function pageName(page: Page): string {
+  if (page.kind === 'settings') return '设置';
+  if (!page.pinned) return baseName(page.path);
+  if (page.pinName) return page.pinName;
+  if (page.origin === 'place') {
+    const place = store.places.find((item) => samePath(item.path, page.pinPath));
+    if (place) return place.name;
+  }
+  if (page.origin === 'volume') {
+    const volume = store.volumes.find((item) => samePath(item.path, page.pinPath));
+    if (volume) return volume.name;
+  }
+  return baseName(page.pinPath);
+}
+
+/** 废纸篓是拖放落点：拖上来就是移到废纸篓，和普通目录落点分开。 */
+function isTrashPage(page: Page): boolean {
+  return page.origin === 'place' && store.places.some((item) => item.key === 'trash' && samePath(item.path, page.pinPath));
+}
 
 function pageItemsHTML(list: Page[]): string {
   const w = ws();
@@ -39,9 +59,9 @@ function pageItemsHTML(list: Page[]): string {
       const pin = page.pinned ? `<span class="pinmark" title="固定标签">${I.pin}</span>` : '';
       const close = open ? `<button class="pageclose" data-closepage="${page.id}" title="关闭标签 ⌘W">×</button>` : '';
       const settings = page.kind === 'settings';
-      const icon = settings ? I.gear : I.folder;
-      // 固定标签的名字来自固定名称（缺省是固定路径末段），不跟着当前路径漂。
-      const name = settings ? '设置' : page.pinned ? page.pinName || baseName(page.pinPath) : baseName(page.path);
+      const icon = pageIcon(page);
+      // 固定标签的名字来自固定名称（缺省是位置 / 卷的显示名），不跟着当前路径漂。
+      const name = pageName(page);
       // 第二块只在「在面板区里且当前路径 ≠ 固定路径」时出现。
       const drift = page.pinned && !settings && open && page.path !== page.pinPath;
       const tip = settings
@@ -54,46 +74,17 @@ function pageItemsHTML(list: Page[]): string {
         (drift
           ? `<span class="psep">|</span><span class="pa">${esc(abbrevPath(page.path, store.home, store.pinPathStyle))}</span>`
           : '');
-      const cls = `page-item${focused ? ' focused' : ''}`;
+      const trash = isTrashPage(page);
+      const cls = `page-item${focused ? ' focused' : ''}${trash ? ' is-trash' : ''}`;
       const gc = color ? ` data-gc="${color}"` : '';
-      // 打开着的目录标签是拖放落点：搬进它此刻的目录。关掉的固定标签没有面板，不是落点。
-      const drop = open && !settings ? ` data-drop data-drop-dir="${esc(page.path)}"` : '';
+      // 打开着的目录标签是拖放落点：搬进它此刻的目录。关掉的固定标签没有面板，不是落点；
+      // 废纸篓标签例外，关着也收拖放。
+      const drop = trash ? ' data-drop data-drop-trash="1"' : open && !settings ? ` data-drop data-drop-dir="${esc(page.path)}"` : '';
       return `<div class="${cls}"${gc} data-page="${page.id}"${drop} title="${esc(tip)}">
           <span class="g">${icon}</span><span class="nm${drift ? ' two' : ''}">${blocks}</span>${dup}${pin}${close}
         </div>`;
     })
     .join('');
-}
-
-/** 「位置」里的一行快捷位置：点击在焦点面板打开它的路径。 */
-function placeItemHTML(place: PlaceInfo): string {
-  const trash = place.key === 'trash';
-  const drop = trash ? ' data-drop data-drop-trash="1"' : ` data-drop data-drop-dir="${esc(place.path)}"`;
-  return `<div class="nav-item${trash ? ' is-trash' : ''}" data-loc="${esc(place.path)}"${drop} title="${esc(place.path)}">
-      <span class="g">${PLACE_ICON[place.key] ?? I.folder}</span><span class="nm">${esc(place.name)}</span>
-    </div>`;
-}
-
-/** 「位置」区：快捷位置 → 挂载卷 → 废纸篓。总开关关掉时整块不渲染。 */
-function locationItemsHTML(): string {
-  const rows: string[] = [];
-  for (const place of store.places) {
-    if (place.key === 'trash') continue;
-    if (store[PLACE_FLAG[place.key]]) rows.push(placeItemHTML(place));
-  }
-  if (store.locVolumes) {
-    for (const volume of store.volumes) rows.push(volumeItemHTML(volume));
-  }
-  const trash = store.places.find((place) => place.key === 'trash');
-  if (trash && store.locTrash) rows.push(placeItemHTML(trash));
-  return rows.length ? rows.join('') : '<div class="hint">「位置」里的条目都在设置里关掉了</div>';
-}
-
-function volumeItemHTML(volume: VolumeInfo): string {
-  return `<div class="nav-item" data-volume="${esc(volume.path)}" data-drop data-drop-dir="${esc(volume.path)}" title="${esc(volume.path)}">
-      <span class="g">${I.disk}</span><span class="nm">${esc(volume.name)}</span>
-      <span class="sub">${fmtBytes(volume.available)}</span>
-    </div>`;
 }
 
 export function renderSidebar(): void {
@@ -117,7 +108,6 @@ export function renderSidebar(): void {
   const temp = ordered.filter((page) => !page.pinned);
   // 固定区与临时区不写分区名，中间只有一条分割线；固定入口在标签右键与面板 ⋯ 菜单里。
   let html = pinned.length ? pageItemsHTML(pinned) : '<div class="hint">右键标签可固定到这里</div>';
-  if (store.showLocations) html += '<div class="sec sub"><span>位置</span></div>' + locationItemsHTML();
   html += '<div class="zone-sep"></div>';
   if (temp.length) html += pageItemsHTML(temp);
   // 新建入口是临时区最后一行：和标签同高、同圆角，带 + 与快捷键，点了就多一个面板区。

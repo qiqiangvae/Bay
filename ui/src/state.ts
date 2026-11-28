@@ -24,8 +24,9 @@ import type {
   VolumeInfo,
   Workspace,
 } from './types';
-import { expand, pretty } from './format';
-import { displayedIds, ensureInvariants, makeWorkspace, normalizeGroupList, PALETTE, pageById } from './workspace';
+import { expand, pretty, samePath } from './format';
+import { displayedIds, ensureInvariants, makeWorkspace, normalizeGroupList, PALETTE, pageById, reconcilePlaceTabs } from './workspace';
+import type { PlaceTab } from './workspace';
 
 export const SORT_KEYS: SortKey[] = ['name', 'mtime', 'size', 'kind'];
 export const CONFLICT_POLICIES: ConflictPolicy[] = ['ask', 'replace', 'skip'];
@@ -87,15 +88,14 @@ export type Store = {
   /** 固定标签第二块（当前路径）的缩写方式。 */
   pinPathStyle: PinPathStyle;
   conflict: ConflictPolicy;
-  /** 「位置」区：总开关 + 逐项开关，与 state.json 字段同名。 */
-  showLocations: boolean;
+  /** 默认固定标签的逐项开关，与 state.json 字段同名。 */
   locCloud: boolean;
   locHome: boolean;
   locNetwork: boolean;
   locVolumes: boolean;
   locTrash: boolean;
   volumes: VolumeInfo[];
-  /** 「位置」里的快捷位置，启动时探测一次（不存在的不会被返回）。 */
+  /** 快捷位置，启动时探测一次（不存在的不会被返回）；卷插拔时会重取。 */
   places: PlaceInfo[];
   views: Map<string, PageView>;
   /** 文件剪贴板；不持久化，退出即失效。 */
@@ -123,7 +123,6 @@ export const store: Store = {
   fontFamily: '',
   pinPathStyle: 'fold',
   conflict: 'ask',
-  showLocations: true,
   locCloud: true,
   locHome: true,
   locNetwork: true,
@@ -247,6 +246,7 @@ export function applyAppIcon(): void {
 function serializePage(page: Page) {
   const pin = page.pinPath ? { pinPath: pretty(page.pinPath, store.home) } : {};
   const pinName = page.pinName ? { pinName: page.pinName } : {};
+  const origin = page.origin ? { origin: page.origin } : {};
   // 设置页没有路径与历史，只存身份；读回时按 kind 补齐。
   if (page.kind === 'settings') return { id: page.id, kind: page.kind, pinned: page.pinned, ...pin, ...pinName };
   return {
@@ -256,6 +256,7 @@ function serializePage(page: Page) {
     pinned: page.pinned,
     ...pin,
     ...pinName,
+    ...origin,
     hist: page.hist.map((h) => pretty(h, store.home)),
     idx: page.idx,
     mode: page.mode,
@@ -283,7 +284,6 @@ export function serializeState() {
     fontFamily: store.fontFamily,
     pinPathStyle: store.pinPathStyle,
     conflict: store.conflict,
-    showLocations: store.showLocations,
     locCloud: store.locCloud,
     locHome: store.locHome,
     locNetwork: store.locNetwork,
@@ -349,6 +349,8 @@ function parsePage(raw: unknown, home: string): Page | null {
   const pinPath = pinned ? (rawPin.startsWith('/') ? rawPin : path) : '';
   const pinName =
     pinned && typeof value.pinName === 'string' && value.pinName.trim() ? value.pinName.trim() : undefined;
+  // 来源只对固定标签有意义；临时标签读回也不认。
+  const origin = pinned ? (value.origin === 'volume' ? 'volume' : value.origin === 'place' ? 'place' : undefined) : undefined;
   return {
     id,
     kind: 'dir',
@@ -356,6 +358,7 @@ function parsePage(raw: unknown, home: string): Page | null {
     pinned,
     pinPath,
     pinName,
+    origin,
     hist: safeHist,
     idx,
     mode: value.mode === 'icons' ? 'icons' : 'list',
@@ -446,13 +449,14 @@ export function restoreState(raw: unknown): boolean {
   store.fontFamily = typeof data.fontFamily === 'string' ? cleanFontFamily(data.fontFamily) : '';
   store.pinPathStyle = pick(PIN_PATH_STYLES, data.pinPathStyle, 'fold');
   store.conflict = pick(CONFLICT_POLICIES, data.conflict, 'ask');
-  // 「位置」的开关默认全开：字段缺失按开处理，只有明确写了 false 才算关。
-  store.showLocations = data.showLocations !== false;
-  store.locCloud = data.locCloud !== false;
-  store.locHome = data.locHome !== false;
-  store.locNetwork = data.locNetwork !== false;
-  store.locVolumes = data.locVolumes !== false;
-  store.locTrash = data.locTrash !== false;
+  // 默认固定标签的开关默认全开：字段缺失按开处理，只有明确写了 false 才算关。
+  // 旧版「位置」总开关关掉的，迁移成这套默认标签全关——那时光看总开关，分项本来就没生效。
+  const legacyHidden = data.showLocations === false;
+  store.locCloud = !legacyHidden && data.locCloud !== false;
+  store.locHome = !legacyHidden && data.locHome !== false;
+  store.locNetwork = !legacyHidden && data.locNetwork !== false;
+  store.locVolumes = !legacyHidden && data.locVolumes !== false;
+  store.locTrash = !legacyHidden && data.locTrash !== false;
   const activeId = typeof data.activeWorkspaceId === 'string' ? data.activeWorkspaceId : '';
   const index = workspaces.findIndex((w) => w.id === activeId);
   store.wsIndex = index >= 0 ? index : 0;
@@ -464,6 +468,52 @@ export function restoreState(raw: unknown): boolean {
 export function defaultWorkspaces(): Workspace[] {
   const home = store.home || '/';
   return [makeWorkspace('Bay', 'blue', [home], [], pageDefaults())];
+}
+
+/* ========================= 默认固定标签 ========================= */
+
+/** 默认固定标签的开关字段。 */
+export type PlaceFlag = 'locCloud' | 'locHome' | 'locNetwork' | 'locVolumes' | 'locTrash';
+
+/** 开关顺序：与侧栏里的默认标签顺序一致。 */
+export const PLACE_FLAGS: PlaceFlag[] = ['locCloud', 'locHome', 'locNetwork', 'locVolumes', 'locTrash'];
+
+/** 快捷位置的 key → 对应的开关字段。 */
+const PLACE_FLAG: Record<string, PlaceFlag> = {
+  cloud: 'locCloud',
+  home: 'locHome',
+  network: 'locNetwork',
+  trash: 'locTrash',
+};
+
+/** 开启的默认固定标签，按侧栏顺序：iCloud 云盘 → 主目录 → 网络 → 挂载卷 → 废纸篓。 */
+export function defaultPlaceTabs(): PlaceTab[] {
+  const place = (key: string) => store.places.find((item) => item.key === key);
+  const tabs: PlaceTab[] = [];
+  for (const key of ['cloud', 'home', 'network'] as const) {
+    const info = place(key);
+    if (info && store[PLACE_FLAG[key]]) tabs.push({ path: info.path, origin: 'place' });
+  }
+  if (store.locVolumes) for (const volume of store.volumes) tabs.push({ path: volume.path, origin: 'volume' });
+  const trash = place('trash');
+  if (trash && store.locTrash) tabs.push({ path: trash.path, origin: 'place' });
+  return tabs;
+}
+
+/** 路径对应哪个默认固定标签的开关；不是快捷位置就返回 null（卷没有逐项开关）。 */
+export function placeFlagFor(path: string): PlaceFlag | null {
+  const info = store.places.find((item) => samePath(item.path, path));
+  return info ? PLACE_FLAG[info.key] ?? null : null;
+}
+
+/** 让所有工作区的默认固定标签与开关 / 已挂载的卷对齐（启动、改开关、卷插拔各跑一次）。 */
+export function syncPlaceTabs(): boolean {
+  const tabs = defaultPlaceTabs();
+  let changed = false;
+  for (const workspace of store.workspaces) {
+    if (reconcilePlaceTabs(workspace, tabs, pageDefaults(), store.home)) changed = true;
+  }
+  return changed;
 }
 
 /* ============================ 目录数据 ============================ */

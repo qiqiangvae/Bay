@@ -107,8 +107,6 @@ body {
 .goto kbd { font: inherit; font-size: 10px; padding: 0 4px; border-radius: 3px; border: 0.5px solid var(--line); color: var(--dim); }
 .rail-expand { display: none; }
 .sb-scroll { flex: 1; overflow: auto; padding: 0 8px 8px; }
-.sec { display: flex; align-items: center; gap: 6px; padding: 12px 6px 3px; font-size: 11px; font-weight: 600; color: var(--dim); }
-.sec.sub { padding-top: 9px; font-size: 10.5px; font-weight: 500; }
 /* 固定区与临时区之间只留一条分割线，不再写分区名 */
 .zone-sep { margin: 11px 6px 5px; height: 0; border-top: 0.5px solid var(--line); }
 /* 临时区末尾的新建入口：一行标签样式的长按钮，右侧挂它的快捷键 */
@@ -360,13 +358,11 @@ body {
 .switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28); transition: transform 0.15s; }
 .switch.on { background: var(--accent); }
 .switch.on::after { transform: translateX(16px); }
-/* 「位置」分组：总开关占分组标题那一层，分项卡片与其它卡片同宽同左缘 */
+/* 带说明的分组：说明占分组标题那一层，卡片与其它分组同宽同左缘 */
 .grphead { display: flex; align-items: flex-start; gap: 12px; margin: 0 0 8px; min-height: 22px; }
 .grphead .lbl { flex: 1; min-width: 0; }
 .grphead b { display: block; font-size: 11.5px; font-weight: 600; color: var(--dim); }
 .grphead .desc { display: block; margin-top: 3px; font-size: 11.5px; line-height: 1.45; color: var(--dim); opacity: 0.85; }
-/* 总开关关掉：整块分项一起暗下去，开关自身不再叠一层 */
-.subrows.off { opacity: 0.55; }
 .setempty { margin: 8px 2px; font-size: 12px; color: var(--dim); }
 .setbody .hide { display: none; }
 /* 键盘走一圈要看得见：分段控件用内嵌轮廓，其余用外扩一圈 */
@@ -430,7 +426,7 @@ html.drag-lock, html.drag-lock * { -webkit-user-select: none !important; user-se
 .row.drop-hot, .tile.drop-hot { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
 .pane:not(.focused) .row.drop-hot { background: var(--accent-soft); color: var(--text); }
 .crumb.drop-hot, .page-item.drop-hot, .nav-item.drop-hot { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
-.nav-item.is-trash.drop-hot { background: var(--danger-soft); box-shadow: inset 0 0 0 1px var(--danger); color: var(--danger); }
+.page-item.is-trash.drop-hot { background: var(--danger-soft); box-shadow: inset 0 0 0 1px var(--danger); color: var(--danger); }
 .drag-ghost { position: fixed; left: 0; top: 0; z-index: 120; pointer-events: none; display: none; }
 .drag-ghost.on { display: block; }
 .drag-ghost i { display: block; padding: 4px 9px; border-radius: 7px; background: rgba(28, 28, 30, 0.92); color: #fff; font-size: 11.5px; font-style: normal; white-space: nowrap; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35); }

@@ -9,7 +9,6 @@ import { events, ipc, type FileDrop, type FsChanged } from './ipc';
 import { HEAD_H, rowKey, visibleEntries } from './list';
 import {
   paneMenu as paneMenuNodes,
-  placeMenu as placeMenuNodes,
   rowMenu as rowMenuNodes,
   sortItems,
   tabMenu as tabMenuNodes,
@@ -45,6 +44,7 @@ import {
   applyTheme,
   clampSidebarWidth,
   COL_WIDTH,
+  defaultPlaceTabs,
   defaultWorkspaces,
   exitSearch,
   forgetRequest,
@@ -53,6 +53,8 @@ import {
   NAME_COL_MIN,
   pageDefaults,
   pageForRequest,
+  placeFlagFor,
+  PLACE_FLAGS,
   pruneViews,
   reloadMatching,
   resetPageView,
@@ -63,10 +65,12 @@ import {
   showHiddenFiles,
   startSearch,
   store,
+  syncPlaceTabs,
   toFsError,
   viewOf,
   ws,
 } from './state';
+import type { PlaceFlag } from './state';
 import { buildUndo, pushUndo, type UndoEntry } from './undo';
 import type {
   ColWidths,
@@ -241,6 +245,11 @@ async function refreshVolumes(): Promise<void> {
   if (volumesSignature(volumes, places) === volumesSignature(store.volumes, store.places)) return;
   store.volumes = volumes;
   store.places = places;
+  if (syncPlaceTabs()) {
+    pruneViews();
+    renderAll();
+    return;
+  }
   renderSidebar();
   renderStatusBar();
 }
@@ -667,9 +676,31 @@ function pinTab(pageId: string): void {
 function unpinTab(pageId: string): void {
   const page = pageOf(pageId);
   if (!page || !page.pinned) return;
+  // 卷标签跟着卷走：取消固定留不住（下次挂载还会回来），标签菜单里也不给这一项。
+  if (page.origin === 'volume') return;
+  // 取消固定一个默认标签＝关掉对应开关，由同步统一从所有工作区收走。
+  const flag = page.origin === 'place' ? placeFlagFor(page.pinPath) : null;
+  if (flag) {
+    store[flag] = false;
+    syncPlaceTabs();
+    pruneViews();
+    scheduleSave();
+    renderAll();
+    toast('已从固定区移除，可在设置「默认固定标签」里加回');
+    return;
+  }
   unpinPage(w(), pageId);
   renderSidebar();
   scheduleSave();
+}
+
+/** 默认固定标签开关：改一个字段，所有工作区的标签跟着增删；被关掉的标签可能占着面板区，整窗重画。 */
+function togglePlaceTab(key: PlaceFlag): void {
+  store[key] = !store[key];
+  syncPlaceTabs();
+  pruneViews();
+  scheduleSave();
+  renderAll();
 }
 
 function pinPath(path: string): void {
@@ -733,9 +764,19 @@ function switchWorkspace(index: number): void {
 
 function newWorkspace(): void {
   const color = PALETTE[store.wsIndex % PALETTE.length];
-  const workspace = makeWorkspace(`工作区 ${store.workspaces.length + 1}`, color, [store.home]);
+  // 新工作区带同一套默认标签：主目录（关掉时就是第一个开着的默认标签）先打开，其余是关着的固定标签。
+  const paths = defaultPlaceTabs().map((tab) => tab.path);
+  const home = store.locHome && paths.includes(store.home) ? store.home : '';
+  const workspace = makeWorkspace(
+    `工作区 ${store.workspaces.length + 1}`,
+    color,
+    home ? [home, ...paths.filter((path) => path !== home)] : paths,
+    [],
+    pageDefaults(),
+  );
   store.workspaces.push(workspace);
   store.wsIndex = store.workspaces.length - 1;
+  syncPlaceTabs();
   renderAll();
   startWorkspaceRename();
 }
@@ -1378,10 +1419,6 @@ function workspaceMenu(x: number, y: number): void {
   showNodes(workspaceMenuNodes(w().color, store.workspaces.length > 1), w().focused, x, y, '工作区');
 }
 
-function placeMenuAt(path: string, x: number, y: number): void {
-  showNodes(placeMenuNodes(path), w().focused, x, y, '位置');
-}
-
 /** 工具栏搬运控件的下拉：每个目标一条，复制与移动各一组。 */
 function transferMenuAt(anchor: HTMLElement): void {
   const page = currentPage();
@@ -1514,9 +1551,6 @@ function runMenu(run: MenuRun, arg: string | undefined, pageId: string): void {
       return;
     case 'setColor':
       setWorkspaceColor((arg as SpaceColor | undefined) ?? 'blue');
-      return;
-    case 'openPath':
-      if (arg) navigate(w().focused, arg);
       return;
     case 'workspaceRename':
       startWorkspaceRename();
@@ -2049,9 +2083,13 @@ function wireUiEvents(): void {
     }
     const switchBtn = target.closest<HTMLElement>('.setbody [data-toggle]');
     if (switchBtn) {
-      toggleSetting(switchBtn.dataset.toggle ?? '');
-      // 隐藏文件开关会改窗口工具栏那枚按钮的文案
-      renderStatusBar();
+      const key = switchBtn.dataset.toggle ?? '';
+      if (PLACE_FLAGS.includes(key as PlaceFlag)) togglePlaceTab(key as PlaceFlag);
+      else {
+        toggleSetting(key);
+        // 隐藏文件开关会改窗口工具栏那枚按钮的文案
+        renderStatusBar();
+      }
       return;
     }
     const closePaneBtn = target.closest<HTMLElement>('[data-closepane]');
@@ -2180,13 +2218,6 @@ function wireUiEvents(): void {
       openTab(pageItem.dataset.page);
       return;
     }
-    // 位置区的快捷位置与挂载卷都只做一件事：在焦点面板打开它的路径。
-    const location = target.closest<HTMLElement>('[data-volume],[data-loc]');
-    const locationPath = location?.dataset.volume ?? location?.dataset.loc;
-    if (locationPath) {
-      navigate(w().focused, locationPath);
-      return;
-    }
     const crumb = target.closest<HTMLElement>('[data-crumb]');
     if (crumb?.dataset.crumb) {
       const pageId = paneIdOf(crumb);
@@ -2254,12 +2285,6 @@ function wireUiEvents(): void {
     const wsTitle = target.closest<HTMLElement>('.ws-title');
     if (wsTitle) {
       workspaceMenu(event.clientX, event.clientY);
-      return;
-    }
-    const location = target.closest<HTMLElement>('[data-volume],[data-loc]');
-    const locationPath = location?.dataset.volume ?? location?.dataset.loc;
-    if (locationPath) {
-      placeMenuAt(locationPath, event.clientX, event.clientY);
       return;
     }
     const row = target.closest<HTMLElement>('.row, .tile');
@@ -2489,6 +2514,7 @@ async function boot(): Promise<void> {
   const restored = saved ? restoreState(saved) : false;
   if (!restored) store.workspaces = defaultWorkspaces();
   for (const workspace of store.workspaces) ensureInvariants(workspace, store.home);
+  syncPlaceTabs();
   store.rail = store.railStart;
   applySizes();
   applyTheme();

@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { paneIds } from '../src/layout';
+import { makeWorkspace } from '../src/workspace';
 
 // state.ts 经 ipc 触达 @tauri-apps/api、经主题触达 window/document；在导入前垫好最小 DOM。
 const dataset: Record<string, string> = {};
@@ -72,6 +73,60 @@ describe('state.json', () => {
     expect(w.activeGroup).toBe(1);
     expect(paneIds(w.groups[1].node)).toEqual(['p2', 'p3']);
     expect(w.focused).toBe('p2');
+  });
+
+  it('默认标签的来源随 state.json 往返，旧版「位置」总开关关掉时迁移成全关', () => {
+    const ok = state.restoreState({
+      version: 1,
+      showLocations: false,
+      workspaces: [
+        {
+          id: 'ws_places',
+          name: '标签',
+          color: 'blue',
+          focused: 'p1',
+          prevFocus: 'p1',
+          groups: [{ type: 'pane', page: 'p1' }],
+          pages: [{ ...pages[0], origin: 'place', pinName: '主目录' }],
+        },
+      ],
+    });
+    expect(ok).toBe(true);
+    expect(state.store.locCloud).toBe(false);
+    expect(state.store.locHome).toBe(false);
+    const page = state.store.workspaces[0].pages[0];
+    expect(page.origin).toBe('place');
+    expect(page.pinName).toBe('主目录');
+    const saved = state.serializeState() as { workspaces: { pages: Record<string, unknown>[] }[] };
+    expect(saved.workspaces[0].pages[0].origin).toBe('place');
+  });
+
+  it('默认固定标签按开关同步到每个工作区，关掉卷时卷标签一起消失', () => {
+    state.store.home = '/Users/test';
+    state.store.places = [
+      { key: 'cloud', name: 'iCloud 云盘', path: '/Users/test/Cloud' },
+      { key: 'home', name: 'test', path: '/Users/test' },
+      { key: 'network', name: '网络', path: '/Network' },
+      { key: 'trash', name: '废纸篓', path: '/Users/test/.Trash' },
+    ];
+    state.store.volumes = [{ name: 'Macintosh HD', path: '/', available: 1, total: 2 }];
+    for (const flag of state.PLACE_FLAGS) state.store[flag] = true;
+    const workspace = makeWorkspace('同步', 'blue', ['/Users/test']);
+    state.store.workspaces = [workspace];
+    state.store.wsIndex = 0;
+
+    expect(state.syncPlaceTabs()).toBe(true);
+    expect(workspace.pages.filter((page) => page.pinned).map((page) => page.pinPath)).toEqual([
+      '/Users/test/Cloud',
+      '/Users/test',
+      '/Network',
+      '/',
+      '/Users/test/.Trash',
+    ]);
+
+    state.store.locVolumes = false;
+    expect(state.syncPlaceTabs()).toBe(true);
+    expect(workspace.pages.some((page) => page.pinPath === '/')).toBe(false);
   });
 
   it('persists groups + activeGroup instead of the old layout field', () => {
