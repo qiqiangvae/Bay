@@ -5,6 +5,7 @@ import {
   rowMenu,
   sortItems,
   tabMenu,
+  transferMenu,
   viewItems,
   workspaceMenu,
   type MenuContext,
@@ -158,6 +159,23 @@ describe('面板菜单', () => {
   it('设置面板只剩面板级动作', () => {
     const text = labels(paneMenu(ctx({ page: page({ kind: 'settings', path: '' }), open: true, panes: 2 })));
     expect(text).toEqual(['单栏', '—', '关闭标签', '—', '快捷键与说明']);
+  });
+});
+
+describe('工具栏搬运下拉', () => {
+  it('每个目标一条：复制一组、移动一组，文案带目标名', () => {
+    const nodes = transferMenu(ctx({ targets: [target('Docs', 'p2'), target('Desk', 'p3')] }));
+    expect(labels(nodes)).toEqual([
+      '复制到「Docs」',
+      '复制到「Desk」',
+      '—',
+      '移动到「Docs」',
+      '移动到「Desk」',
+    ]);
+  });
+
+  it('没有选中项时为空（主键与下拉都禁用）', () => {
+    expect(transferMenu(ctx({ sel: 0, targets: [target('Docs', 'p2')] }))).toEqual([]);
   });
 });
 

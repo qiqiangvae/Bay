@@ -118,6 +118,17 @@ function transferNodes(c: MenuContext): MenuNode[] {
   return [make('copyTo'), make('moveTo')];
 }
 
+/**
+ * 工具栏搬运控件的下拉：每个目标一条，复制与移动各一组。
+ * 与行菜单的「复制/移动到」不同——这里始终展开目标名，因为主键已经承担了默认目标。
+ */
+export function transferMenu(c: MenuContext): MenuNode[] {
+  return groups(
+    c.targets.map((t) => item('copyTo', c, { arg: t.pageId, label: `复制到${t.label}` })),
+    c.targets.map((t) => item('moveTo', c, { arg: t.pageId, label: `移动到${t.label}` })),
+  );
+}
+
 export function viewItems(page: Page): MenuNode[] {
   return [
     { run: 'setView', arg: 'list', label: '列表', check: page.mode === 'list' },

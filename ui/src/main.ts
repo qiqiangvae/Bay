@@ -10,6 +10,7 @@ import {
   rowMenu as rowMenuNodes,
   sortItems,
   tabMenu as tabMenuNodes,
+  transferMenu,
   workspaceMenu as workspaceMenuNodes,
   type MenuContext,
   type MenuNode,
@@ -101,8 +102,13 @@ let running: RunningOp | null = null;
 
 function renderStatusBar(): void {
   renderStatus(running);
-  // 工具栏按钮的可用性跟着焦点面板与选中项走，选择/焦点变化都会落到这里
-  paintToolbar();
+  // 工具栏按钮的可用性跟着焦点面板与选中项走，选择/焦点变化都会落到这里。
+  // 搬运目标与右键菜单同源：只算当前面板区里的目录面板；默认目标优先上次焦点。
+  const page = currentPage();
+  const targets = page && page.kind === 'dir' ? transferTargets(page) : [];
+  const preferred = transferTarget(w());
+  const target = targets.find((t) => t.pageId === preferred) ?? targets[0] ?? null;
+  paintToolbar(targets, target?.pageId ?? null);
 }
 
 function renderAll(): void {
@@ -878,7 +884,7 @@ function ctxFor(page: Page): ActionCtx {
   return {
     page,
     sel: viewOf(page.id).sel.size,
-    hasTarget: transferTarget(w()) !== null,
+    hasTarget: transferTargets(page).length > 0,
     showHidden: store.showHidden,
     panes: paneCount(w()),
     open: isOpen(w(), page.id),
@@ -911,7 +917,6 @@ const DIR_ONLY_ACTIONS: ActionId[] = [
   'moveTo',
   'splitRow',
   'splitCol',
-  'view',
   'sort',
   'open',
   'openNewGroup',
@@ -965,9 +970,6 @@ function runAction(id: ActionId, pageId: string = w().focused, anchor?: HTMLElem
       return;
     case 'splitCol':
       splitFocused('col');
-      return;
-    case 'view':
-      setViewMode(pageId, page.mode === 'list' ? 'icons' : 'list');
       return;
     case 'sort':
       openSortMenu(anchor ?? document.querySelector<HTMLElement>('#wtoolbar [data-wact="sort"]'));
@@ -1058,6 +1060,14 @@ function placeMenuAt(path: string, x: number, y: number): void {
   showNodes(placeMenuNodes(path), w().focused, x, y, '位置');
 }
 
+/** 工具栏搬运控件的下拉：每个目标一条，复制与移动各一组。 */
+function transferMenuAt(anchor: HTMLElement): void {
+  const page = currentPage();
+  if (!page) return;
+  const rect = anchor.getBoundingClientRect();
+  showNodes(transferMenu(menuContext(page)), page.id, rect.right - 210, rect.bottom + 4, '复制或移动');
+}
+
 /** 工具栏「排序」按钮：同一套排序项（键 + 方向两个单选组）。 */
 function openSortMenu(anchor: HTMLElement | null): void {
   const page = currentPage();
@@ -1066,7 +1076,7 @@ function openSortMenu(anchor: HTMLElement | null): void {
   showMenu(rect.left - 60, rect.bottom + 4, toEntries(sortItems(page), page.id), '排序方式');
 }
 
-/** 工具栏尾部的 ⋯：窄窗时被撤下去的动作也从这里进。 */
+/** 工具栏尾部的 ⋯：不在栏上的低频动作带文案列出。 */
 function moreMenu(anchor: HTMLElement): void {
   const c = focusedCtx();
   if (!c) return;
@@ -1411,10 +1421,21 @@ function wireUiEvents(): void {
       return;
     }
 
+    // 显示方式是两段控件：直接切换焦点面板，不走动作表。
+    const viewButton = target.closest<HTMLElement>('[data-wview]');
+    if (viewButton) {
+      setViewMode(w().focused, viewButton.dataset.wview === 'icons' ? 'icons' : 'list');
+      return;
+    }
+
     const toolbarButton = target.closest<HTMLElement>('[data-wact]');
     if (toolbarButton) {
       const action = toolbarButton.dataset.wact ?? '';
+      const targetId = toolbarButton.dataset.wtarget;
       if (action === 'more') moreMenu(toolbarButton);
+      else if (action === 'transfer') transferMenuAt(toolbarButton);
+      // 主键复制到 tooltip 写明的那个默认目标，而不是再算一次 prevFocus。
+      else if (action === 'copyTo' && targetId) transferTo(false, targetId);
       else if (action in ACTIONS) runAction(action as ActionId, w().focused, toolbarButton);
       return;
     }

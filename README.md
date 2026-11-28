@@ -6,7 +6,7 @@ macOS 文件管理器：Arc 式工作区 + 侧栏标签，右侧是终端式方�
 
 - **侧栏**：导航区（工作区切换、`⌘K` 前往路径）、固定区（固定标签）、位置区（iCloud 云盘 / 主目录 / 网络 / 挂载卷 / 废纸篓，可在设置里整体或逐项关闭）、一条分割线、临时区（临时标签）；底部条是工作区色点、「新建面板区」和设置齿轮；可收起成窄轨。
 - **标签与面板区**：一个标签就是一块面板；同一面板区里的标签一起显示，`⌘D` 右侧分栏、`⌘⇧D` 下方分栏只在当前面板区里生效，面板数不设上限、按块等分，切完可以拖动两块之间的缝改比例（比例会记住）。底部条的「新建面板区」新建一个面板区，点标签切换面板区，同一时刻只显示当前面板区；侧栏顺序固定。
-- **窗口工具栏**：内容区顶部固定一条统一快捷操作，可见的只有五个图标——新建文件夹、重命名、删除 ｜ 右侧分栏、下方分栏，其余（复制路径 `⌘⇧C`、复制/移动到另一个面板、视图、排序、过滤、显示隐藏文件）在尾部 ⋯ 里带文案；作用对象是焦点面板与其选中项。每块面板自己的工具区只剩返回 / 前进 / 面包屑 / 过滤 / 面板菜单。
+- **窗口工具栏**：内容区顶部固定一条统一快捷操作，按对象分四组——新建文件夹 / 重命名 / 删除 ｜ 复制到（带目标菜单，`F5` / `F6`）｜ 右侧分栏 / 下方分栏 ｜ 列表·图标 / 排序 / 显示隐藏文件；复制路径（`⌘⇧C`）与过滤（`/`）在尾部 ⋯ 里。作用对象是焦点面板与其选中项，焦点在设置页时只留显示隐藏文件与 ⋯。每块面板自己的工具区只剩返回 / 前进 / 面包屑 / 过滤 / 面板菜单。
 - **浏览**：列表 / 图标视图、按名称/修改日期/大小/种类排序、当前目录内过滤（`/`、`⌘F` 或面板菜单）、显示隐藏文件、面包屑与前进后退历史；空目录给一屏空态，直接点「新建文件夹」。
 - **文件操作**：复制 / 移动到另一个面板（`F5` / `F6`）、重命名（`↵`）、新建文件夹、移到废纸篓；带进度、可取消，同名冲突默认「保留两者」，替换是危险动作。
 - **选择与键盘**：`⌘A` 全选、`⇧↑↓` 连选、`Home`/`End` 跳首尾、直接键入字母定位、`⌘↓` 打开；空格交系统 Quick Look 预览，再按一次关掉。
@@ -41,6 +41,6 @@ pnpm test    # 前端：面板树、面板区与工作区不变量、动作表�
 ## 文档
 
 - 技术方案：[docs/architecture.md](docs/architecture.md)
-- 交互原型：[docs/prototype/bay-ui-prototype.html](docs/prototype/bay-ui-prototype.html)、[设置页](docs/prototype/bay-settings-page-prototype.html)、[右键菜单](docs/prototype/bay-context-menu-prototype.html)
+- 交互原型：[docs/prototype/bay-ui-prototype.html](docs/prototype/bay-ui-prototype.html)、[设置页](docs/prototype/bay-settings-page-prototype.html)、[右键菜单](docs/prototype/bay-context-menu-prototype.html)、[窗口工具栏](docs/prototype/bay-toolbar-prototype.html)
 - UI 打磨对照原型（现状 / 建议）：[docs/prototype/bay-ui-polish-prototype.html](docs/prototype/bay-ui-polish-prototype.html)
 - 术语与决策：[GLOSSARY.md](GLOSSARY.md)、[docs/adr](docs/adr)
