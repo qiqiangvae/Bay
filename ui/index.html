@@ -25,6 +25,7 @@
         <div class="ws-switch" id="wsswitch"></div>
       </aside>
       <section class="main">
+        <div class="wtoolbar" id="wtoolbar"></div>
         <div class="panes" id="panes"></div>
         <div class="status" id="status"></div>
       </section>
@@ -52,6 +53,7 @@
           <div><kbd>↵</kbd><span>打开</span></div>
           <div><kbd>F2</kbd><span>重命名</span></div>
           <div><kbd>⌘⇧N</kbd><span>新建文件夹</span></div>
+          <div><kbd>⌘⇧C</kbd><span>复制路径</span></div>
           <div><kbd>F5</kbd><span>复制到另一栏</span></div>
           <div><kbd>F6</kbd><span>移动到另一栏</span></div>
           <div><kbd>⌘⌫</kbd><span>移到废纸篓</span></div>
@@ -59,7 +61,9 @@
           <div><kbd>Esc</kbd><span>取消选择 / 关闭浮层</span></div>
         </div>
         <p class="fine">
-          左侧栏自上而下是导航区（应用名、工作区、前往）、固定区（固定标签 + 系统卷）、临时区；右侧是每个面板的工具区、面板本体、窗口底部的状态区。
+          区域：左侧栏自上而下是导航区（应用名、工作区、前往）、固定区（固定标签 + 系统卷）、临时区；右侧自上而下是窗口工具栏、面板区、窗口底部的状态区。
+          窗口工具栏是窗口级的统一快捷操作（复制路径、新建文件夹、重命名、删除、复制/移动到另一个面板、分栏、视图、排序、隐藏文件），位置固定，作用对象是焦点面板及其选中项；
+          面板工具区是每一格自己的那条（返回、前进、面包屑、过滤、面板菜单），只管这一格看什么。面板是一张张圆角卡片，焦点那张用强调色边框，其余整体降一档。
           一个目录页 = Arc 里的一个网页，侧栏就是标签列表；分栏像终端：⌘D 在右侧切一刀、⌘⇧D 在下方切一刀，都复制当前目录页。
           ⌘W 关当前面板：固定标签留在侧栏，临时标签连标签一起关掉。
         </p>
