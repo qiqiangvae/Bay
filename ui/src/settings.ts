@@ -11,6 +11,7 @@ import {
   LIST_DENSITIES,
   LIST_TEXT_SIZES,
   PIN_PATH_STYLES,
+  PLACE_FLAGS,
   THEME_MODES,
   VIEW_MODES,
   SORT_KEYS,
@@ -26,6 +27,7 @@ import {
   store,
   ws,
 } from './state';
+import type { PlaceFlag } from './state';
 import type {
   AppIconStyle,
   AppInfo,
@@ -114,18 +116,13 @@ const linkRow = (title: string, desc: string, value: string, attrs: string, dang
 const group = (title: string, rows: string): string =>
   `<div class="setgroup"><h3>${title}</h3><div class="setrows">${rows}</div></div>`;
 
-/** 带总开关的分组：总开关占标题那一行，分项在下面的卡片里。 */
-const groupWithMaster = (title: string, desc: string, control: string, rows: string): string =>
-  `<div class="setgroup"><div class="grphead"><span class="lbl"><b>${title}</b><span class="desc">${desc}</span></span>${control}</div>` +
-  `<div class="setrows subrows${store.showLocations ? '' : ' off'}">${rows}</div></div>`;
+/** 带说明的分组：说明写在标题那一层，卡片里只有分项。 */
+const groupWithDesc = (title: string, desc: string, rows: string): string =>
+  `<div class="setgroup"><div class="grphead"><span class="lbl"><b>${title}</b><span class="desc">${desc}</span></span></div>` +
+  `<div class="setrows">${rows}</div></div>`;
 
-/** 「位置」区的开关：总开关 + 分项，键名与 state.json 字段一致。 */
-const LOCATION_KEYS = ['showLocations', 'locCloud', 'locHome', 'locNetwork', 'locVolumes', 'locTrash'] as const;
-type LocationKey = (typeof LOCATION_KEYS)[number];
-const isLocationKey = (key: string): key is LocationKey => (LOCATION_KEYS as readonly string[]).includes(key);
-
-/** 分项图标与侧栏「位置」同源：设置项和它控制的东西长得一样。 */
-const LOCATION_ICON: Record<Exclude<LocationKey, 'showLocations'>, string> = {
+/** 分项图标与侧栏里的默认标签同源：设置项和它控制的东西长得一样。 */
+const PLACE_FLAG_ICON: Record<PlaceFlag, string> = {
   locCloud: PLACE_ICON.cloud,
   locHome: PLACE_ICON.home,
   locNetwork: PLACE_ICON.network,
@@ -133,9 +130,10 @@ const LOCATION_ICON: Record<Exclude<LocationKey, 'showLocations'>, string> = {
   locTrash: PLACE_ICON.trash,
 };
 
-/** 分项行：总开关关掉时开关置灰，但各自状态保留。 */
-const placeRow = (key: Exclude<LocationKey, 'showLocations'>, title: string, desc: string): string =>
-  row(title, desc, switchButton(key, store[key], title, !store.showLocations), `<span class="seticon">${LOCATION_ICON[key]}</span>`);
+const isPlaceFlag = (key: string): key is PlaceFlag => (PLACE_FLAGS as readonly string[]).includes(key);
+
+const placeRow = (key: PlaceFlag, title: string, desc: string): string =>
+  row(title, desc, switchButton(key, store[key], title), `<span class="seticon">${PLACE_FLAG_ICON[key]}</span>`);
 
 /** 设置面板：极简头部 + 过滤框 + 分组行，没有路径栏与列表。 */
 export function settingsPaneHTML(pageId: string): string {
@@ -163,15 +161,14 @@ export function settingsPaneHTML(pageId: string): string {
             row('文字大小', `当前 <b>${listFontSize()}px</b>。文件名与各列的字号，表头比正文小 1px。`, seg('listTextSize', store.listTextSize, LIST_TEXT_SIZES.map((s) => [s, TEXT_SIZE_LABEL[s]]))) +
             fontRow(),
         )}
-        ${groupWithMaster(
-          '位置',
-          '关掉后侧栏不显示这一组；分项各自保留。',
-          switchButton('showLocations', store.showLocations, '位置'),
+        ${groupWithDesc(
+          '默认固定标签',
+          '每个工作区都带这几枚固定标签：关掉即从固定区移除（打开着的面板一起关），打开即加回一个关着的标签。',
           placeRow('locCloud', 'iCloud 云盘', '未开启时自动不出现。') +
             placeRow('locHome', '主目录', '就是当前用户的 <code>~</code>。') +
             placeRow('locNetwork', '网络', '已挂载的服务器与共享。') +
-            placeRow('locVolumes', '硬盘与卷', '行尾显示可用空间。') +
-            placeRow('locTrash', '废纸篓', '固定排在最后。'),
+            placeRow('locVolumes', '硬盘与卷', '每个已挂载的卷一个标签，随卷插拔增删。') +
+            placeRow('locTrash', '废纸篓', '也是拖放的落点。'),
         )}
         ${group(
           '浏览',
@@ -260,15 +257,12 @@ export function paintSettingsControls(): void {
     const on = settingValue(key) === true;
     button.classList.toggle('on', on);
     button.setAttribute('aria-checked', String(on));
-    // 总开关关掉时，下面几项置灰但保留各自状态。
-    if (isLocationKey(key) && key !== 'showLocations') button.disabled = !store.showLocations;
   });
-  document.querySelectorAll<HTMLElement>('.setbody .subrows').forEach((rows) => rows.classList.toggle('off', !store.showLocations));
   applyFilter();
 }
 
 function settingValue(key: string): string | number | boolean {
-  if (isLocationKey(key)) return store[key];
+  if (isPlaceFlag(key)) return store[key];
   switch (key) {
     case 'theme':
       return store.theme;
@@ -366,10 +360,6 @@ export function applySetting(key: string, value: string): boolean {
 export function toggleSetting(key: string): void {
   if (key === 'showHidden') {
     showHiddenFiles(!store.showHidden);
-  } else if (isLocationKey(key)) {
-    store[key] = !store[key];
-    scheduleSave();
-    renderSidebar();
   } else if (key === 'railStart') {
     store.railStart = !store.railStart;
     scheduleSave();

@@ -1,5 +1,5 @@
 import * as L from './layout';
-import type { GroupLayout, LayoutNode, Page, PageDefaults, SpaceColor, Workspace } from './types';
+import type { GroupLayout, LayoutNode, Page, PageDefaults, PageOrigin, SpaceColor, Workspace } from './types';
 
 let seq = 0;
 
@@ -196,6 +196,7 @@ function clonePage(page: Page): Page {
     pinned: false,
     pinPath: '',
     pinName: undefined,
+    origin: undefined,
   };
 }
 
@@ -367,6 +368,87 @@ export function toSinglePanel(ws: Workspace): boolean {
   return true;
 }
 
+/** 默认固定标签的期望项：一个位置类入口，或一个挂载卷。 */
+export type PlaceTab = { path: string; origin: PageOrigin };
+
+/** 整页删掉：先从所有面板区里摘掉它的面板，再删页。焦点、空工作区由 ensureInvariants 收尾。 */
+function dropPage(ws: Workspace, pageId: string): void {
+  for (let i = ws.groups.length - 1; i >= 0; i--) {
+    const { node } = L.removePane(ws.groups[i].node, pageId);
+    if (node) ws.groups[i].node = L.balance(node);
+    else ws.groups.splice(i, 1);
+  }
+  ws.pages = ws.pages.filter((page) => page.id !== pageId);
+}
+
+/**
+ * 默认固定标签同步（每个工作区各一份）：把固定区里带来源的标签对齐到期望列表。
+ * - 期望里有、没有页的，补一个关着的固定标签，排在最后一个固定标签之后；
+ * - 期望里没有、带来源的，整页删掉（打开着的面板一起摘）；
+ * - 旧数据里用户自己固定的同路径标签（如主目录）认领成默认标签，不重复；
+ * - 固定区里用户的标签在前，默认标签按期望顺序排成一段放在后面（原来「位置」块的位置）。
+ * 用户自己固定的其它标签不参与。返回是否改动了这个工作区。
+ */
+export function reconcilePlaceTabs(
+  ws: Workspace,
+  wanted: PlaceTab[],
+  defaults: PageDefaults = DEFAULT_PAGE,
+  fallbackPath = '/',
+): boolean {
+  const wantedByPath = new Map<string, PlaceTab>();
+  for (const tab of wanted) if (!wantedByPath.has(tab.path)) wantedByPath.set(tab.path, tab);
+  let changed = false;
+
+  for (const page of ws.pages) {
+    if (!page.pinned || page.kind !== 'dir' || page.origin) continue;
+    const tab = wantedByPath.get(page.pinPath);
+    if (!tab) continue;
+    page.origin = tab.origin;
+    changed = true;
+  }
+
+  const doomed = ws.pages.filter((page) => page.origin && !wantedByPath.has(page.pinPath));
+  if (doomed.length) {
+    for (const page of doomed) dropPage(ws, page.id);
+    changed = true;
+  }
+
+  const have = new Set(ws.pages.filter((page) => page.origin).map((page) => page.pinPath));
+  const missing = [...wantedByPath.values()].filter((tab) => !have.has(tab.path));
+  if (missing.length) {
+    const lastPinned = ws.pages.reduce((at, page, i) => (page.pinned ? i : at), -1);
+    ws.pages.splice(
+      lastPinned + 1,
+      0,
+      ...missing.map((tab) => {
+        const page = makePage(tab.path, true, defaults);
+        page.origin = tab.origin;
+        return page;
+      }),
+    );
+    changed = true;
+  }
+
+  const pinned = ws.pages.filter((page) => page.pinned);
+  const places = pinned.filter((page) => page.origin);
+  if (places.length) {
+    const rank = new Map([...wantedByPath.keys()].map((path, i) => [path, i]));
+    const sorted = [...places].sort((a, b) => (rank.get(a.pinPath) ?? 0) - (rank.get(b.pinPath) ?? 0));
+    // 固定区里：用户自己的固定标签在前，默认标签按期望顺序排成一段放在后面（原来的「位置」块就在这个位置）。
+    const ordered = [...pinned.filter((page) => !page.origin), ...sorted];
+    const next = [...ws.pages];
+    let i = 0;
+    for (let at = 0; at < next.length; at += 1) if (next[at].pinned) next[at] = ordered[i++];
+    if (next.some((page, index) => page !== ws.pages[index])) {
+      ws.pages = next;
+      changed = true;
+    }
+  }
+
+  if (changed) ensureInvariants(ws, fallbackPath);
+  return changed;
+}
+
 export function pinPage(ws: Workspace, pageId: string): void {
   const page = pageById(ws, pageId);
   if (!page) return;
@@ -382,6 +464,7 @@ export function unpinPage(ws: Workspace, pageId: string): boolean {
   page.pinned = false;
   page.pinPath = '';
   page.pinName = undefined;
+  page.origin = undefined;
   if (isOpen(ws, pageId)) return false;
   ws.pages = ws.pages.filter((p) => p.id !== pageId);
   return true;

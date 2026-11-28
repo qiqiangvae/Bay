@@ -34,7 +34,7 @@ export const I = {
   eye: G('<path d="M1.6 8S4 3.8 8 3.8 14.4 8 14.4 8 12 12.2 8 12.2 1.6 8 1.6 8Z"/><circle cx="8" cy="8" r="2"/>'),
 };
 
-/** 「位置」的条目与设置页「位置」分组共用这几枚图标：设置项和它控制的东西长得一样。 */
+/** 默认固定标签与设置页「默认固定标签」分组共用这几枚图标：设置项和它控制的东西长得一样。 */
 export const PLACE_ICON: Record<string, string> = { cloud: I.cloud, home: I.home, network: I.globe, trash: I.trash };
 
 const KINDS: Record<string, string> = {

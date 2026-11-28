@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   paneMenu,
-  placeMenu,
   rowMenu,
   sortItems,
   tabMenu,
@@ -203,6 +202,13 @@ describe('标签菜单', () => {
   it('临时标签没有重命名固定标签的入口', () => {
     expect(labels(tabMenu(ctx({ open: true })))).not.toContain('重命名');
   });
+
+  it('卷标签没有取消固定（取消固定留不住，下次挂载还会回来）', () => {
+    const volume = page({ pinned: true, path: '/Volumes/备份盘', pinPath: '/Volumes/备份盘', origin: 'volume' });
+    const text = labels(tabMenu(ctx({ open: true, page: volume })));
+    expect(text).toContain('重命名');
+    expect(text).not.toContain('取消固定');
+  });
 });
 
 describe('其它场景', () => {
@@ -219,10 +225,6 @@ describe('其它场景', () => {
     expect(labels(workspaceMenu('blue', false))).not.toContain('删除工作区');
     expect(labels(workspaceMenu('blue', true))).toContain('删除工作区');
     expect(labels(submenu(workspaceMenu('blue', true), '配色'))).toHaveLength(5);
-  });
-
-  it('位置菜单只有打开与定位两项', () => {
-    expect(labels(placeMenu('/Volumes/备份盘'))).toEqual(['在焦点面板打开', '在 Finder 中显示']);
   });
 });
 
