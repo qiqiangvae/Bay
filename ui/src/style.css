@@ -253,14 +253,18 @@ body {
 }
 
 /* ========== 浮层 ========== */
-.menu { position: fixed; z-index: 90; display: none; min-width: 206px; padding: 4px; border-radius: 8px; background: var(--list); border: 0.5px solid var(--line); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.3); }
-.menu.on { display: block; }
-.mi { display: flex; align-items: center; justify-content: space-between; gap: 22px; height: 25px; padding: 0 8px; border-radius: 5px; font-size: 12.5px; color: var(--text); }
-.mi:hover { background: var(--accent); color: #fff; }
-.mi .hint { color: var(--dim); font-size: 11px; padding: 0; }
-.mi:hover .hint { color: rgba(255, 255, 255, 0.8); }
+.menuroot { position: fixed; inset: 0; z-index: 90; display: none; pointer-events: none; }
+.menuroot.on { display: block; }
+.menu { position: absolute; pointer-events: auto; min-width: 206px; max-width: 340px; max-height: calc(100vh - 12px); overflow: auto; padding: 4px; border-radius: 8px; background: var(--list); border: 0.5px solid var(--line); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.3); }
+.mi { display: flex; align-items: center; gap: 7px; height: 25px; padding: 0 8px; border-radius: 5px; font-size: 12.5px; color: var(--text); white-space: nowrap; cursor: default; }
+.mi .lb { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.mi .ck { flex: none; width: 10px; font-size: 11px; text-align: center; }
+.mi .hint { flex: none; margin-left: auto; padding-left: 18px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; color: var(--dim); font-size: 11px; }
+.mi .arrow { flex: none; padding-left: 1px; color: var(--dim); font-size: 11px; }
+.mi[data-focus] { background: var(--accent); color: #fff; }
+.mi[data-focus] .hint, .mi[data-focus] .arrow, .mi[data-focus] .ck { color: rgba(255, 255, 255, 0.82); }
 .mi.dis { opacity: 0.35; }
-.mi.dis:hover { background: transparent; color: var(--text); }
+.mi.dis[data-focus] { background: transparent; color: var(--text); }
 .msep { height: 0.5px; margin: 4px 6px; background: var(--line); }
 .toast { position: fixed; left: 50%; bottom: 44px; transform: translateX(-50%) translateY(6px); padding: 7px 14px; border-radius: 8px; background: rgba(28, 28, 30, 0.94); color: #fff; font-size: 12px; opacity: 0; transition: 0.18s; pointer-events: none; z-index: 95; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); max-width: 70vw; }
 .toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }

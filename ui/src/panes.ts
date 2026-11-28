@@ -5,7 +5,7 @@ import { HEAD_H, ROW_H, emptyHTML, headHTML, rowHTML, tileHTML, visibleEntries }
 import { settingsPaneHTML } from './settings';
 import { store, viewOf, ws } from './state';
 import type { Entry, LayoutNode, Page } from './types';
-import { curGroup, displayedIds, pageById, transferTarget } from './workspace';
+import { curGroup, displayedIds, isOpen, pageById, paneCount, transferTarget } from './workspace';
 
 function crumbHTML(path: string): string {
   const home = store.home;
@@ -187,5 +187,8 @@ export function paintToolbar(): void {
     sel: viewOf(page.id).sel.size,
     hasTarget: transferTarget(w) !== null,
     showHidden: store.showHidden,
+    panes: paneCount(w),
+    open: isOpen(w, page.id),
+    leadIsDir: page.kind === 'dir',
   });
 }

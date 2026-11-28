@@ -12,6 +12,7 @@ import {
   isOpen,
   makeWorkspace,
   newGroup,
+  openPathInNewGroup,
   openSettings,
   openTab,
   paneCount,
@@ -90,6 +91,16 @@ describe('面板区与标签', () => {
     expect(splitFocused(ws, 'row')).toBeNull();
     expect(newGroup(ws)).toBeNull();
     expect(paneCount(ws)).toBe(2);
+  });
+
+  it('opens a path in a new panel area right after the current one', () => {
+    const ws = homeOnly();
+    const page = openPathInNewGroup(ws, '/Users/test/Documents', { mode: 'list', sort: { key: 'size', dir: -1 } })!;
+    expect(ws.groups).toHaveLength(2);
+    expect(ws.activeGroup).toBe(1);
+    expect(paneIds(ws.groups[1])).toEqual([page.id]);
+    expect(ws.focused).toBe(page.id);
+    expect(page.sort.key).toBe('size');
   });
 
   it('splits to a new path in the current panel area', () => {

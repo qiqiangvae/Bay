@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { ACTIONS, TOOLBAR_ACTIONS, TOOLBAR_GROUPS, actionLabel, toolbarHTML, type ActionCtx } from '../src/actions';
+import {
+  ACTIONS,
+  TOOLBAR_ACTIONS,
+  TOOLBAR_GROUPS,
+  actionLabel,
+  menuLabel,
+  toolbarHTML,
+  type ActionCtx,
+} from '../src/actions';
 import type { Page } from '../src/types';
 
 function page(mode: Page['mode'] = 'list', kind: Page['kind'] = 'dir'): Page {
@@ -16,16 +24,27 @@ function page(mode: Page['mode'] = 'list', kind: Page['kind'] = 'dir'): Page {
 }
 
 function ctx(over: Partial<ActionCtx> = {}): ActionCtx {
-  return { page: page(), sel: 0, hasTarget: false, showHidden: false, ...over };
+  return {
+    page: page(),
+    sel: 0,
+    hasTarget: false,
+    showHidden: false,
+    panes: 1,
+    open: true,
+    leadIsDir: true,
+    ...over,
+  };
 }
 
 const enabled = (id: keyof typeof ACTIONS, c: ActionCtx) => ACTIONS[id].enabled(c);
 
 describe('动作可用性', () => {
-  it('重命名与删除要选中才可用', () => {
+  it('重命名只认一个名字，删除选中即可用', () => {
     expect(enabled('rename', ctx())).toBe(false);
+    expect(enabled('rename', ctx({ sel: 1 }))).toBe(true);
+    // 行内重命名一次只改一个名字，多选时不给假入口。
+    expect(enabled('rename', ctx({ sel: 2 }))).toBe(false);
     expect(enabled('trash', ctx())).toBe(false);
-    expect(enabled('rename', ctx({ sel: 2 }))).toBe(true);
     expect(enabled('trash', ctx({ sel: 2 }))).toBe(true);
   });
 
@@ -43,23 +62,86 @@ describe('动作可用性', () => {
     expect(enabled('splitCol', ctx({ page: page('list', 'settings') }))).toBe(false);
   });
 
-  it('设置页上目录类动作全部不可用，只剩隐藏文件开关', () => {
+  it('设置页上目录类动作全部不可用，只剩窗口级动作', () => {
     const c = ctx({ page: page('list', 'settings'), sel: 3, hasTarget: true });
-    for (const id of ['copyPath', 'newFolder', 'rename', 'trash', 'copyTo', 'moveTo', 'splitRow', 'splitCol', 'view', 'sort'] as const) {
+    for (const id of [
+      'copyPath',
+      'newFolder',
+      'rename',
+      'trash',
+      'copyTo',
+      'moveTo',
+      'splitRow',
+      'splitCol',
+      'view',
+      'sort',
+      'open',
+      'openNewGroup',
+      'openSplitRow',
+      'openSplitCol',
+      'copyName',
+      'pinPath',
+      'reveal',
+      'terminal',
+      'viewChoice',
+      'sortChoice',
+    ] as const) {
       expect(enabled(id, c)).toBe(false);
     }
     expect(enabled('hidden', c)).toBe(true);
+    expect(enabled('help', c)).toBe(true);
   });
 
-  it('隐藏文件开关的标签跟着状态走', () => {
+  it('标签菜单：打开/关闭两种状态的文案与开关', () => {
+    expect(enabled('closeTab', ctx())).toBe(true);
+    expect(enabled('closeTab', ctx({ open: false }))).toBe(false);
+    expect(menuLabel('openTab', ctx())).toBe('切换到这个标签');
+    expect(menuLabel('openTab', ctx({ open: false }))).toBe('在新面板区打开');
+    expect(enabled('pinPage', ctx())).toBe(true);
+    expect(enabled('pinPage', ctx({ page: { ...page(), pinned: true } }))).toBe(false);
+    expect(enabled('unpinPage', ctx({ page: { ...page(), pinned: true } }))).toBe(true);
+  });
+
+  it('只有一个面板时没有「单栏」', () => {
+    expect(enabled('single', ctx())).toBe(false);
+    expect(enabled('single', ctx({ panes: 2 }))).toBe(true);
+  });
+});
+
+describe('菜单文案', () => {
+  it('多选时带数量', () => {
+    expect(menuLabel('trash', ctx({ sel: 3 }))).toBe('将 3 项移到废纸篓');
+    expect(menuLabel('copyName', ctx({ sel: 2 }))).toBe('复制 2 个名称');
+    expect(menuLabel('copyPath', ctx({ sel: 2 }))).toBe('复制 2 条路径');
+  });
+
+  it('隐藏文件是勾选项：菜单文案固定，勾选跟状态走', () => {
+    expect(menuLabel('hidden', ctx())).toBe('显示隐藏文件');
+    expect(ACTIONS.hidden.check?.(ctx())).toBe(false);
+    expect(ACTIONS.hidden.check?.(ctx({ showHidden: true }))).toBe(true);
+    // 工具栏按钮的 tooltip 仍然写明这一次点下去做什么。
     expect(actionLabel('hidden', ctx())).toBe('显示隐藏文件');
     expect(actionLabel('hidden', ctx({ showHidden: true }))).toBe('隐藏隐藏文件');
+  });
+
+  it('复制/移动到：工具栏写清对象，菜单里可以更短', () => {
+    expect(actionLabel('copyTo', ctx())).toBe('复制到另一个面板');
+    expect(menuLabel('copyTo', ctx({ sel: 1, hasTarget: true }))).toBe('复制到');
+    expect(actionLabel('moveTo', ctx())).toBe('移动到另一个面板');
+    expect(menuLabel('moveTo', ctx({ sel: 1, hasTarget: true }))).toBe('移动到');
   });
 });
 
 describe('窗口工具栏', () => {
-  it('动作表里的每个动作都上工具栏，一个不漏', () => {
-    expect([...TOOLBAR_ACTIONS].sort()).toEqual(Object.keys(ACTIONS).sort());
+  it('工具栏只在动作表里取自己那一组，顺序与分组一致', () => {
+    expect(TOOLBAR_ACTIONS).toEqual(TOOLBAR_GROUPS.flat());
+    for (const id of TOOLBAR_ACTIONS) expect(Object.keys(ACTIONS)).toContain(id);
+    expect(TOOLBAR_ACTIONS).not.toContain('open');
+  });
+
+  it('工具栏按钮都有图标（菜单专属动作没有图标）', () => {
+    for (const id of TOOLBAR_ACTIONS) expect(ACTIONS[id].icon).toBeTypeOf('function');
+    expect(ACTIONS.open.icon).toBeUndefined();
   });
 
   it('工具栏自带分组竖线与 ⋯，禁用态与低频标记落在按钮上', () => {
