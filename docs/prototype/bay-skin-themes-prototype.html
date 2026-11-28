@@ -46,7 +46,10 @@ html[data-skin=glass]{
   --r-win:16px; --r-pane:12px; --r-card:10px; --gap-pane:8px; --pad-pane:8px;
   --chrome:rgba(255,255,255,.52);          /* 侧栏 / 工具栏 / 状态区 */
   --chrome-frost:rgba(246,246,249,.78);    /* macOS 15 及以下的降级材质 */
-  --surface:rgba(255,255,255,.94);         /* 面板内容面：玻璃到此为止 */
+  --surface:rgba(255,255,255,.78);         /* 面板本身也是玻璃（Regular）：文字压在这层上 */
+  --plate:rgba(255,255,255,.30);           /* 窗口玻璃板：真机上就是窗口材质 */
+  --plate-blur:36px; --plate-sat:130%;
+  --pane-blur:24px; --pane-sat:130%;
   --capsule:rgba(255,255,255,.34);
   --spec:rgba(255,255,255,.62);
   --hairline:rgba(0,0,0,.07);
@@ -55,12 +58,28 @@ html[data-skin=glass]{
 }
 html[data-skin=glass][data-theme=dark]{
   --chrome:rgba(38,38,44,.58); --chrome-frost:rgba(34,34,38,.8);
-  --surface:rgba(29,29,33,.93); --capsule:rgba(255,255,255,.10);
+  --surface:rgba(30,30,35,.78); --plate:rgba(18,18,22,.42);
+  --capsule:rgba(255,255,255,.10);
   --spec:rgba(255,255,255,.2); --hairline:rgba(255,255,255,.09);
   --win-shadow:0 34px 90px rgba(0,0,0,.66),0 0 0 .5px rgba(255,255,255,.14);
 }
-html[data-skin=glass][data-sys="15"]{ --capsule:rgba(255,255,255,.18); --surface:rgba(255,255,255,.96); }
-html[data-skin=glass][data-sys="15"][data-theme=dark]{ --capsule:rgba(255,255,255,.07); --surface:rgba(30,30,34,.95); }
+/* Clear：更透更亮，看得到壁纸颜色；代价是 13px 文件名只剩不多的对比度余量 */
+html[data-skin=glass][data-glass=clear]{
+  --surface:rgba(255,255,255,.68); --plate:rgba(255,255,255,.18);
+  --plate-blur:30px; --plate-sat:160%; --pane-blur:18px; --pane-sat:170%;
+}
+html[data-skin=glass][data-glass=clear][data-theme=dark]{
+  --surface:rgba(30,30,35,.7); --plate:rgba(18,18,22,.30);
+}
+/* macOS 12–15：材质换磨砂——更厚的白、更低饱和，结构一点不动 */
+html[data-skin=glass][data-sys="15"]{
+  --capsule:rgba(255,255,255,.18); --surface:rgba(255,255,255,.88);
+  --plate:rgba(255,255,255,.42); --plate-blur:44px; --plate-sat:120%;
+  --pane-blur:28px; --pane-sat:120%;
+}
+html[data-skin=glass][data-sys="15"][data-theme=dark]{
+  --capsule:rgba(255,255,255,.07); --surface:rgba(30,30,34,.90); --plate:rgba(18,18,22,.52);
+}
 
 /* ========== 皮肤：Islands ========== */
 html[data-skin=islands]{
@@ -83,10 +102,19 @@ html[data-skin=islands][data-theme=dark]{
   position:relative;display:flex;flex:1;min-height:0;width:min(96vw,1360px);overflow:hidden;
   border-radius:var(--r-win);background:var(--bg);box-shadow:var(--win-shadow);
 }
+/* 窗口自己是一块玻璃板：对应真机的窗口材质，壁纸先被它模糊，面板再叠第二层玻璃 */
+html[data-skin=glass] .win::before{
+  content:"";position:absolute;inset:0;z-index:0;border-radius:inherit;
+  background:var(--plate);
+  backdrop-filter:blur(var(--plate-blur)) saturate(var(--plate-sat));
+  -webkit-backdrop-filter:blur(var(--plate-blur)) saturate(var(--plate-sat));
+}
+html[data-skin=glass] .win > .sidebar,
+html[data-skin=glass] .win > .main{position:relative;z-index:1}
 /* 玻璃窗口边缘的反光层：只在 26 上出现，15 上关掉（那台系统没有折射） */
 html[data-skin=glass] .win::after{
-  content:"";position:absolute;inset:0;z-index:6;pointer-events:none;border-radius:inherit;
-  background:linear-gradient(135deg,rgba(255,255,255,.22) 0%,transparent 24%,transparent 76%,rgba(255,255,255,.08) 100%);
+  content:"";position:absolute;inset:0;z-index:2;pointer-events:none;border-radius:inherit;
+  background:linear-gradient(135deg,rgba(255,255,255,.18) 0%,transparent 24%,transparent 76%,rgba(255,255,255,.07) 100%);
 }
 html[data-skin=glass][data-sys="15"] .win::after{display:none}
 
@@ -215,9 +243,13 @@ html[data-skin=islands] .panes{background:transparent;padding:0}
 }
 html[data-skin=glass] .pane{
   background:var(--surface);border:0;
-  box-shadow:0 1px 2px rgba(0,0,0,.05),inset 0 0 0 .5px var(--hairline);
-  backdrop-filter:blur(40px) saturate(150%);-webkit-backdrop-filter:blur(40px) saturate(150%);
+  box-shadow:0 10px 26px -14px rgba(0,0,0,.42),inset 0 .5px 0 var(--spec),inset 0 0 0 .5px var(--hairline);
+  backdrop-filter:blur(var(--pane-blur)) saturate(var(--pane-sat));
+  -webkit-backdrop-filter:blur(var(--pane-blur)) saturate(var(--pane-sat));
 }
+html[data-skin=glass][data-theme=dark] .pane{box-shadow:0 10px 26px -12px rgba(0,0,0,.6),inset 0 .5px 0 var(--spec),inset 0 0 0 .5px var(--hairline)}
+/* 玻璃面板里别再靠压低整块内容换层次：非焦点面板只淡一点点，否则 13px 文件名在玻璃上看不清 */
+html[data-skin=glass] .pane:not(.focused) .list{opacity:.92}
 html[data-skin=islands] .pane{background:var(--surface);border:0;box-shadow:var(--card)}
 .pane.focused{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent-soft)}
 html[data-skin=glass] .pane.focused{box-shadow:0 0 0 1px var(--accent),0 1px 2px rgba(0,0,0,.05)}
@@ -493,6 +525,11 @@ html[data-skin=islands] .menu{border:0;border-radius:10px;background:var(--surfa
       <button data-skey="sys" data-val="26">macOS 26</button>
       <button data-skey="sys" data-val="15">macOS 15（降级）</button>
     </div>
+    <span class="ppl">玻璃</span>
+    <div class="pseg" data-key="glass">
+      <button data-skey="glass" data-val="regular">Regular</button>
+      <button data-skey="glass" data-val="clear">Clear</button>
+    </div>
     <span class="ppl">浮层</span>
     <div class="pseg" data-key="overlay">
       <button data-skey="overlay" data-val="none">无</button>
@@ -503,7 +540,7 @@ html[data-skin=islands] .menu{border:0;border-radius:10px;background:var(--surfa
 
   <div class="legend">
     <div class="lg"><b>原生 · 现状</b><span class="k">结构</span> 分区贴边、缝 6px、圆角 8px　<span class="k">材质</span> 侧栏磨砂、内容不透明　<span class="k">代价</span> 无，默认主题</div>
-    <div class="lg"><b>液态玻璃</b><span class="k">结构</span> 工具按钮收进玻璃胶囊、圆角 16/12px　<span class="k">材质</span> 侧栏/工具栏/状态区/浮层玻璃；26 折射、12–15 磨砂　<span class="k">边界</span> 面板内容面只到 93%，文件名必须压在不透明底上</div>
+    <div class="lg"><b>液态玻璃</b><span class="k">结构</span> 玻璃胶囊工具组、圆角 16/12px　<span class="k">材质</span> 窗口一层玻璃板 + 面板再叠一层玻璃，侧栏/工具栏/状态区/浮层同材质；26 折射、12–15 磨砂　<span class="k">边界</span> 内容面 Regular 78% / Clear 68%，13px 文件名就压在这层玻璃上</div>
     <div class="lg"><b>Islands</b><span class="k">结构</span> 每块区域独立卡片、缝 8px、缝里不透桌面　<span class="k">材质</span> 不透明卡片 + 浅阴影　<span class="k">代价</span> 可用面积少一圈，窄窗下卡片更挤</div>
   </div>
 </div>
@@ -513,7 +550,7 @@ const $ = (s) => document.querySelector(s);
 const $$ = (s) => [...document.querySelectorAll(s)];
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
-const S = { skin: 'glass', mode: 'light', sys: '26', overlay: 'none' };
+const S = { skin: 'glass', mode: 'light', sys: '26', glass: 'regular', overlay: 'none' };
 
 const FILES = [
   ['设计稿', 'dir', '今天 09:12', '—', '文件夹'],
@@ -570,8 +607,8 @@ const settingsPane = () => `<section class="pane">
         ${segButtons('skin', S.skin, [['native', '原生'], ['glass', '液态玻璃'], ['islands', 'Islands']])}</div>
       <div class="setrow"><span class="lbl"><b>明暗</b><span class="desc">跟随系统时随 macOS 切换。</span></span>
         ${segButtons('mode', S.mode, [['system', '跟随系统'], ['light', '亮色'], ['dark', '暗色']])}</div>
-      <div class="setrow"><span class="lbl"><b>材质（当前系统）</b><span class="desc">macOS 26 上用液态玻璃；12–15 上自动降级为磨砂，结构不变。</span></span>
-        <span class="val">${S.sys === '26' ? '液态玻璃' : '磨砂（降级）'}</span></div>
+      <div class="setrow"><span class="lbl"><b>材质（当前系统）</b><span class="desc">macOS 26 上用液态玻璃（面板也是玻璃）；12–15 上自动降级为磨砂，结构不变。</span></span>
+        <span class="val">${S.sys === '15' ? '磨砂（降级）' : S.glass === 'clear' ? '液态玻璃 · Clear' : '液态玻璃 · Regular'}</span></div>
       <div class="setrow"><span class="lbl"><b>应用图标</b><span class="desc">只改 Dock 里的图标。</span></span><span class="val">窗里是海</span></div>
     </div></div>
     <div class="setgroup"><h3>位置</h3><div class="setrows">
@@ -592,6 +629,7 @@ function render() {
   root.dataset.theme = resolvedDark();
   root.dataset.skin = S.skin;
   root.dataset.sys = S.sys;
+  root.dataset.glass = S.glass;
   $('#menu').hidden = S.overlay !== 'menu';
   $('#panes').innerHTML = S.overlay === 'settings' ? listPane() + settingsPane() : listPane() + iconsPane();
   $$('[data-skey]').forEach((b) => b.classList.toggle('on', S[b.dataset.skey] === b.dataset.val));
@@ -610,6 +648,7 @@ document.addEventListener('click', (e) => {
   if (['native', 'glass', 'islands'].includes(p.get('skin'))) S.skin = p.get('skin');
   if (['system', 'light', 'dark'].includes(p.get('mode'))) S.mode = p.get('mode');
   if (['26', '15'].includes(p.get('sys'))) S.sys = p.get('sys');
+  if (['regular', 'clear'].includes(p.get('glass'))) S.glass = p.get('glass');
   if (['none', 'menu', 'settings'].includes(p.get('overlay'))) S.overlay = p.get('overlay');
 })();
 
