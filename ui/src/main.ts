@@ -1673,6 +1673,7 @@ function onKeyDown(event: KeyboardEvent): void {
       renderStatusBar();
     }
     else if (event.code === 'Backslash') toggleRail();
+    else if (key === 't') newGroup();
     else if (key === 'a') selectAll(pageId);
     else if (key === 'f') focusFilter(pageId);
     else if (key === 'd') splitFocused('row');

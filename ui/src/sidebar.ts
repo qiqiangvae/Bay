@@ -105,6 +105,8 @@ export function renderSidebar(): void {
   if (store.showLocations) html += '<div class="sec sub"><span>位置</span></div>' + locationItemsHTML();
   html += '<div class="zone-sep"></div>';
   if (temp.length) html += pageItemsHTML(temp);
+  // 新建入口是临时区最后一行：和标签同高、同圆角，带 + 与快捷键，点了就多一个面板区。
+  html += `<button class="page-add" data-newgroup="1" title="新建面板区 ⌘T">${I.plus}<span class="nm">新建面板区</span><kbd>⌘T</kbd></button>`;
   nav.innerHTML = html;
 
   wsswitch.innerHTML =
@@ -115,7 +117,6 @@ export function renderSidebar(): void {
       )
       .join('') +
     '<span class="spacer"></span>' +
-    `<button class="space-add" data-newgroup="1" title="新建面板区">${I.panelPlus}</button>` +
     `<button class="space-gear${w.pages.find((p) => p.id === w.focused)?.kind === 'settings' ? ' on' : ''}" data-act="settings" title="设置 ⌘,">${I.gear}</button>`;
 }
 

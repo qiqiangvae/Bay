@@ -90,14 +90,15 @@ html[data-theme=dark]{
 .page-add:hover{opacity:1;background:var(--hover)}
 .page-add .g{flex:none;color:var(--accent)}
 .page-add .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.page-add kbd{flex:none;min-width:0;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim);font:inherit;font-size:10px;text-align:center}
 .ws-switch{flex:none;display:flex;align-items:center;gap:7px;padding:9px 12px;border-top:.5px solid var(--line);position:relative}
 .ws-switch .spacer{flex:1}
 .space-dot{width:11px;height:11px;flex:none;padding:0;border:0;border-radius:50%;background:#0a84ff;opacity:.5}
 .space-dot.on{opacity:1;box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px #0a84ff}
 .space-dot.p{background:#bf5af2}.space-dot.o{background:#ff9f0a}
-.space-add,.space-gear,.sb-addgroup{width:20px;height:20px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);font-size:14px;line-height:1}
-.space-add:hover,.space-gear:hover,.sb-addgroup:hover{background:var(--hover);color:var(--text)}
-.space-gear .g,.sb-addgroup .g{width:14px;height:14px}
+.space-add,.space-gear{width:20px;height:20px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);font-size:14px;line-height:1}
+.space-add:hover,.space-gear:hover{background:var(--hover);color:var(--text)}
+.space-gear .g{width:14px;height:14px}
 
 /* ========== 主区域 ========== */
 .main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg);container-type:inline-size}
@@ -251,7 +252,6 @@ kbd{min-width:34px;padding:1px 6px;border-radius:4px;background:var(--chip);bord
 .win[data-mode=after] .page-item.closed:hover{opacity:.8}
 /* 3 新建面板区：移出列表，进底部条；工作区 + 并入菜单 */
 .win[data-mode=after] .sb-hints{display:none}
-.win[data-mode=before] .sb-addgroup{display:none}
 .win[data-mode=after] .sb-wsadd{display:none}
 /* 4 列表：去斑马纹、等宽数字、大小右对齐 */
 .win[data-mode=after] .row.alt:not(.sel){background:transparent}
@@ -357,12 +357,12 @@ kbd{min-width:34px;padding:1px 6px;border-radius:4px;background:var(--chip);bord
           <button class="pageclose">×</button>
         </div>
 
-        <!-- 现状：两段常驻说明 + 列表里的新建入口；建议里整块不渲染 -->
+        <button class="page-add" data-newgroup="1">
+          <svg class="g"><use href="#i-plus"/></svg><span class="nm">新建面板区</span><kbd>⌘T</kbd>
+        </button>
+        <!-- 现状：临时区空提示 + 两段常驻说明；建议里整块不渲染 -->
         <div class="sb-hints">
           <div class="hint">新打开的目录会落在临时区</div>
-          <button class="page-add sb-newgroup-inline">
-            <svg class="g"><use href="#i-plus"/></svg><span class="nm">新建面板区</span>
-          </button>
           <div class="hint">点标签切换面板区；⌘D 在当前面板区加面板；⌘W 关闭标签</div>
         </div>
       </div>
@@ -373,9 +373,6 @@ kbd{min-width:34px;padding:1px 6px;border-radius:4px;background:var(--chip);bord
         <button class="space-dot o"></button>
         <button class="space-add sb-wsadd">+</button>
         <span class="spacer"></span>
-        <button class="sb-addgroup" title="新建面板区">
-          <svg class="g"><use href="#i-panelplus"/></svg>
-        </button>
         <button class="space-gear" title="设置 ⌘,"><svg class="g"><use href="#i-gear"/></svg></button>
         <i class="mk" style="right:34px;top:-7px">3</i>
       </div>
@@ -447,7 +444,7 @@ kbd{min-width:34px;padding:1px 6px;border-radius:4px;background:var(--chip);bord
   <div class="legend on" id="legend">
     <div class="li"><span class="ln">1</span><span><b>窗口工具栏</b> 11 个图标 → 7 个 + ⋯；复制路径、复制/移动到另一面板、显示隐藏文件进 ⋯</span></div>
     <div class="li"><span class="ln">2</span><span><b>已关闭标签</b> 不透明度 .48 → .62（对比 2.97:1 → 4.52:1）；卷容量去掉 .8</span></div>
-    <div class="li"><span class="ln">3</span><span><b>新建面板区</b> 从临时区列表移到侧栏底条；工作区的 + 并入工作区菜单（菜单里已有）</span></div>
+    <div class="li"><span class="ln">3</span><span><b>新建面板区</b> 留在临时区末尾：和标签同形的长按钮 + <code>⌘T</code>；工作区的 + 并入工作区菜单</span></div>
     <div class="li"><span class="ln">4</span><span><b>文件列表</b> 去斑马纹、日期/大小用等宽数字、大小列右对齐</span></div>
     <div class="li"><span class="ln">5</span><span><b>焦点环</b> 单面板不画（现在整块内容被蓝框围住，像输入框）</span></div>
     <div class="li"><span class="ln">6</span><span><b>分栏缝</b> 可拖拽改比例，握把只在悬停时出现（ratio 已在数据模型里）</span></div>

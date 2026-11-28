@@ -82,6 +82,12 @@ body {
 .sec.sub { padding-top: 9px; font-size: 10.5px; font-weight: 500; }
 /* 固定区与临时区之间只留一条分割线，不再写分区名 */
 .zone-sep { margin: 11px 6px 5px; height: 0; border-top: 0.5px solid var(--line); }
+/* 临时区末尾的新建入口：一行标签样式的长按钮，右侧挂它的快捷键 */
+.page-add { display: flex; align-items: center; gap: 7px; width: 100%; height: 27px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); opacity: 0.8; font: inherit; font-size: 12.5px; text-align: left; cursor: default; }
+.page-add:hover { opacity: 1; background: var(--hover); }
+.page-add .g { flex: none; color: var(--accent); }
+.page-add .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.page-add kbd { flex: none; min-width: 0; padding: 0 4px; border-radius: 3px; border: 0.5px solid var(--line); color: var(--dim); font: inherit; font-size: 10px; }
 .nav-item { display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 8px; border-radius: 6px; font-size: 12.5px; color: var(--text); min-width: 0; }
 .nav-item:hover { background: var(--hover); }
 .nav-item .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -110,9 +116,9 @@ body {
 .ws-switch .spacer { flex: 1; }
 .space-dot { width: 11px; height: 11px; flex: none; padding: 0; border: 0; border-radius: 50%; background: var(--c); opacity: 0.5; cursor: default; }
 .space-dot.on { opacity: 1; box-shadow: 0 0 0 2px var(--bg), 0 0 0 3.5px var(--c); }
-.space-add, .space-gear { width: 20px; height: 20px; flex: none; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--dim); font-size: 14px; line-height: 1; cursor: default; }
-.space-add:hover, .space-gear:hover { background: var(--hover); color: var(--text); }
-.space-add .g, .space-gear .g { width: 14px; height: 14px; }
+.space-gear { width: 20px; height: 20px; flex: none; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--dim); font-size: 14px; line-height: 1; cursor: default; }
+.space-gear:hover { background: var(--hover); color: var(--text); }
+.space-gear .g { width: 14px; height: 14px; }
 .space-gear.on { background: var(--accent-soft); color: var(--accent); }
 
 /* 收起成窄轨 */

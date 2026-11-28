@@ -58,6 +58,17 @@ describe('sidebar 位置区', () => {
     expect([...order].sort((a, b) => a - b)).toEqual(order);
   });
 
+  it('新建面板区是临时区最后一行，带 ⌘T', () => {
+    state.store.showLocations = false;
+    sidebar.renderSidebar();
+
+    const html = nav();
+    expect(html).toContain('class="page-add" data-newgroup="1"');
+    expect(html).toContain('<kbd>⌘T</kbd>');
+    // 顺序：临时区标签 → 新建入口（入口永远在最后）。
+    expect(html.lastIndexOf('data-newgroup')).toBeGreaterThan(html.lastIndexOf('class="page-item'));
+  });
+
   it('总开关关掉时整块「位置」都不出现', () => {
     state.store.showLocations = false;
     sidebar.renderSidebar();
