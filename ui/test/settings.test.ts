@@ -8,7 +8,8 @@ vi.stubGlobal('window', {
   clearTimeout: () => {},
 });
 vi.stubGlobal('document', {
-  documentElement: { dataset },
+  // applySizes 会把宽度、行高、字号写到 :root 的 CSS 变量上。
+  documentElement: { dataset, style: { setProperty() {} } },
   querySelector: () => null,
   querySelectorAll: () => [],
   getElementById: () => null,
@@ -31,7 +32,7 @@ describe('settings page', () => {
     settings.setAppInfo({ version: '0.1.1', statePath: '/Users/test/Library/Application Support/Bay/state.json' });
     const html = settings.settingsPaneHTML('p_settings');
 
-    for (const title of ['外观', '浏览', '文件操作', '数据与关于', '帮助']) {
+    for (const title of ['外观', '文件列表', '浏览', '文件操作', '数据与关于', '帮助']) {
       expect(html).toContain(`<h3>${title}</h3>`);
     }
     for (const key of ['theme', 'defaultMode', 'defaultSort', 'pinPathStyle', 'conflict']) {
@@ -61,6 +62,17 @@ describe('settings page', () => {
       expect(html).toContain(`data-toggle="${key}"`);
     }
     expect(html).toContain('class="setrows subrows"');
+    // 文件列表分组：行间距 / 文字大小两档分段 + 字体输入框（自动探测的族名走下拉）
+    for (const key of ['listDensity', 'listTextSize']) {
+      expect(html).toContain(`data-set="${key}"`);
+    }
+    for (const label of ['紧凑', '宽松', '小', '大']) {
+      expect(html).toContain(`>${label}</button>`);
+    }
+    expect(html).toContain('class="fontinput"');
+    expect(html).toContain('placeholder="系统默认"');
+    expect(html).toContain('class="fontcaret"');
+    expect(html).toContain('class="fontwarn" hidden');
     // 过滤框在面板头部，命中行的标题与说明
     expect(html).toContain('data-setfilter="1"');
     // 构建方式不给用户看
@@ -100,6 +112,29 @@ describe('settings page', () => {
     expect(dataset.ctp).toBeUndefined();
     settings.applySetting('fileIcons', 'bay');
     settings.applySetting('catFlavor', 'auto');
+  });
+
+  it('applies list density, text size and font', () => {
+    // 行间距改了要重画（行的位置是按旧行高算的）
+    expect(settings.applySetting('listDensity', 'comfy')).toBe(true);
+    expect(state.store.listDensity).toBe('comfy');
+    expect(state.rowHeight()).toBe(34);
+    expect(settings.applySetting('listDensity', 'nope')).toBe(true);
+    expect(state.store.listDensity).toBe('comfy');
+
+    expect(settings.applySetting('listTextSize', 'large')).toBe(true);
+    expect(state.store.listTextSize).toBe('large');
+    expect(state.listFontSize()).toBe(14);
+
+    // 字体值由字体选择器写进 store；设置页只负责把当前值摆出来。
+    state.store.fontFamily = 'Songti SC';
+    expect(state.listFontStack()).toContain('"Songti SC"');
+
+    const html = settings.settingsPaneHTML('p_settings');
+    expect(html).toContain('value="Songti SC"');
+    expect(html).toContain('data-value="comfy" aria-pressed="true"');
+    expect(html).toContain('data-value="large" aria-pressed="true"');
+    state.store.fontFamily = '';
   });
 
   it('ignores unknown setting keys', () => {

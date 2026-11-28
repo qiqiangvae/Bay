@@ -16,7 +16,7 @@ tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"
 fsevents = "0.1"
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["NSFileManager", "NSURL", "NSString", "NSData"] }
-objc2-app-kit = { version = "0.3", features = ["NSWorkspace", "NSApplication", "NSImage"] }
+objc2-app-kit = { version = "0.3", features = ["NSWorkspace", "NSApplication", "NSImage", "NSFontManager"] }
 libc = "0.2"
 unicode-normalization = "0.1"
 ignore = "0.4"

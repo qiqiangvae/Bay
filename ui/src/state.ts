@@ -10,6 +10,8 @@ import type {
   FileIconTheme,
   Entry,
   FsError,
+  ListDensity,
+  ListTextSize,
   Page,
   PageDefaults,
   PageView,
@@ -33,6 +35,14 @@ export const FILE_ICON_THEMES: FileIconTheme[] = ['bay', 'material', 'catppuccin
 export const CAT_FLAVORS: CatFlavor[] = ['auto', 'latte', 'frappe', 'macchiato', 'mocha'];
 export const VIEW_MODES: ViewMode[] = ['list', 'icons'];
 export const PIN_PATH_STYLES: PinPathStyle[] = ['fold', 'initial', 'ellipsis'];
+export const LIST_DENSITIES: ListDensity[] = ['compact', 'normal', 'comfy'];
+export const LIST_TEXT_SIZES: ListTextSize[] = ['small', 'normal', 'large'];
+/** 三档行高（px）：列表每一行的高度，也决定一屏看得到几条。 */
+export const ROW_HEIGHT: Record<ListDensity, number> = { compact: 24, normal: 28, comfy: 34 };
+/** 三档字号（px）：列表正文；表头比它小 1px。 */
+export const LIST_FONT_SIZE: Record<ListTextSize, number> = { small: 12, normal: 12.5, large: 14 };
+/** 没指定字体时的栈；指定了字体时排第一、它兜底。 */
+export const DEFAULT_LIST_FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif';
 /** 每种排序键的默认方向：名称/种类正序，时间/大小倒序。 */
 export const SORT_DIR: Record<SortKey, 1 | -1> = { name: 1, mtime: -1, size: -1, kind: 1 };
 
@@ -70,6 +80,10 @@ export type Store = {
   sidebarWidth: number;
   /** 列表三列的宽度（px），所有面板与工作区共用。 */
   colWidths: ColWidths;
+  /** 列表行高与字号的档位；字体是系统字体族名，空串=系统默认栈。 */
+  listDensity: ListDensity;
+  listTextSize: ListTextSize;
+  fontFamily: string;
   /** 固定标签第二块（当前路径）的缩写方式。 */
   pinPathStyle: PinPathStyle;
   conflict: ConflictPolicy;
@@ -104,6 +118,9 @@ export const store: Store = {
   railStart: false,
   sidebarWidth: SIDEBAR_WIDTH.def,
   colWidths: { date: COL_WIDTH.date.def, size: COL_WIDTH.size.def, kind: COL_WIDTH.kind.def },
+  listDensity: 'normal',
+  listTextSize: 'normal',
+  fontFamily: '',
   pinPathStyle: 'fold',
   conflict: 'ask',
   showLocations: true,
@@ -186,6 +203,30 @@ export function applySizes(): void {
   root.setProperty('--c-date', `${store.colWidths.date}px`);
   root.setProperty('--c-size', `${store.colWidths.size}px`);
   root.setProperty('--c-kind', `${store.colWidths.kind}px`);
+  root.setProperty('--row-h', `${rowHeight()}px`);
+  root.setProperty('--list-fs', `${listFontSize()}px`);
+  root.setProperty('--list-ff', listFontStack());
+}
+
+/** 列表行高（px）；虚拟滚动与滚动定位都按它算。 */
+export function rowHeight(): number {
+  return ROW_HEIGHT[store.listDensity];
+}
+
+/** 列表正文字号（px）；表头用字号减 1。 */
+export function listFontSize(): number {
+  return LIST_FONT_SIZE[store.listTextSize];
+}
+
+/** 用户输入只当 family 名用：去掉会破坏 CSS 的引号/反斜杠/控制字符，限长。 */
+export function cleanFontFamily(raw: string): string {
+  return raw.replace(/["'\\\u0000-\u001f\u007f]/g, '').trim().slice(0, 80);
+}
+
+/** 列表的 font-family：用户选的族名在前，系统栈兜底（名字不存在时自动落到默认）。 */
+export function listFontStack(): string {
+  const family = cleanFontFamily(store.fontFamily);
+  return family ? `"${family}", ${DEFAULT_LIST_FONT}` : DEFAULT_LIST_FONT;
 }
 
 /**
@@ -237,6 +278,9 @@ export function serializeState() {
     railStart: store.railStart,
     sidebarWidth: store.sidebarWidth,
     colWidths: store.colWidths,
+    listDensity: store.listDensity,
+    listTextSize: store.listTextSize,
+    fontFamily: store.fontFamily,
     pinPathStyle: store.pinPathStyle,
     conflict: store.conflict,
     showLocations: store.showLocations,
@@ -397,6 +441,9 @@ export function restoreState(raw: unknown): boolean {
   store.railStart = data.railStart === true;
   store.sidebarWidth = clampWidth(data.sidebarWidth, SIDEBAR_WIDTH);
   store.colWidths = clampColWidths(data.colWidths);
+  store.listDensity = pick(LIST_DENSITIES, data.listDensity, 'normal');
+  store.listTextSize = pick(LIST_TEXT_SIZES, data.listTextSize, 'normal');
+  store.fontFamily = typeof data.fontFamily === 'string' ? cleanFontFamily(data.fontFamily) : '';
   store.pinPathStyle = pick(PIN_PATH_STYLES, data.pinPathStyle, 'fold');
   store.conflict = pick(CONFLICT_POLICIES, data.conflict, 'ask');
   // 「位置」的开关默认全开：字段缺失按开处理，只有明确写了 false 才算关。

@@ -223,4 +223,37 @@ describe('固定标签的持久化', () => {
     expect(state.restoreState({ ...base, pinPathStyle: 'nope' })).toBe(true);
     expect(state.store.pinPathStyle).toBe('fold');
   });
+
+  it('restores list appearance with defaults and clamps', () => {
+    const base = {
+      version: 1,
+      activeWorkspaceId: 'ws_old',
+      workspaces: [{ id: 'ws_old', name: '旧的', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ color: 'blue', node: { type: 'pane', page: 'p1' } }], activeGroup: 0, pages }],
+    };
+    expect(state.restoreState(base)).toBe(true);
+    expect(state.store.listDensity).toBe('normal');
+    expect(state.store.listTextSize).toBe('normal');
+    expect(state.store.fontFamily).toBe('');
+    expect(state.rowHeight()).toBe(28);
+    expect(state.listFontSize()).toBe(12.5);
+
+    expect(state.restoreState({ ...base, listDensity: 'comfy', listTextSize: 'nope', fontFamily: ' "Songti SC" ' })).toBe(true);
+    expect(state.store.listDensity).toBe('comfy');
+    expect(state.store.listTextSize).toBe('normal');
+    expect(state.store.fontFamily).toBe('Songti SC');
+    expect(state.rowHeight()).toBe(34);
+    expect(state.serializeState()).toMatchObject({ listDensity: 'comfy', listTextSize: 'normal', fontFamily: 'Songti SC' });
+  });
+
+  it('builds the list font stack with the system stack as fallback', () => {
+    state.store.fontFamily = '';
+    expect(state.listFontStack()).toBe(state.DEFAULT_LIST_FONT);
+    state.store.fontFamily = 'Menlo';
+    expect(state.listFontStack().startsWith('"Menlo", -apple-system')).toBe(true);
+    // 能破坏 CSS 的引号 / 反斜杠 / 控制字符不进 family
+    expect(state.cleanFontFamily(' "A\\B"\nC ')).toBe('ABC');
+    state.store.fontFamily = 'Arial';
+    state.store.fontFamily = state.cleanFontFamily(state.store.fontFamily);
+    state.store.fontFamily = '';
+  });
 });

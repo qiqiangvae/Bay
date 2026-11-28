@@ -23,6 +23,8 @@ pub struct AppState {
     pub preview: Arc<Mutex<Option<Child>>>,
     /// 焦点在文本输入框里：编辑菜单的四个加速键据此交给系统而不是发给前端。
     pub editing: AtomicBool,
+    /// 启动时探测到的系统字体族（主线程调 NSFontManager，只取一次）。
+    pub fonts: Vec<String>,
     counter: AtomicU64,
 }
 
@@ -37,6 +39,7 @@ impl AppState {
             listings: Arc::new(Mutex::new(HashMap::new())),
             preview: Arc::new(Mutex::new(None)),
             editing: AtomicBool::new(false),
+            fonts: crate::platform::fonts::families(),
             counter: AtomicU64::new(1),
         }
     }

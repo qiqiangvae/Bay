@@ -32,6 +32,12 @@ pub fn volumes() -> Vec<volumes::VolumeInfo> {
     volumes::mounted_volumes()
 }
 
+/// 启动时探测到的系统字体族；设置页的字体下拉用。
+#[tauri::command]
+pub fn font_families(app: State<'_, AppState>) -> Vec<String> {
+    app.fonts.clone()
+}
+
 /// 「位置」区的快捷位置：只返回磁盘上确实存在的路径。
 #[tauri::command]
 pub fn places(app: State<'_, AppState>) -> Vec<volumes::PlaceInfo> {

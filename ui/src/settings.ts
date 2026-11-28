@@ -1,3 +1,4 @@
+import { fontWarningText } from './fontpick';
 import { esc, pretty } from './format';
 import { I, PLACE_ICON } from './icons';
 import { ipc } from './ipc';
@@ -7,14 +8,19 @@ import {
   CAT_FLAVORS,
   CONFLICT_POLICIES,
   FILE_ICON_THEMES,
+  LIST_DENSITIES,
+  LIST_TEXT_SIZES,
   PIN_PATH_STYLES,
   THEME_MODES,
   VIEW_MODES,
   SORT_KEYS,
   applyAppIcon,
   applyFileIcons,
+  applySizes,
   applyTheme,
   freezeSaves,
+  listFontSize,
+  rowHeight,
   scheduleSave,
   showHiddenFiles,
   store,
@@ -26,6 +32,8 @@ import type {
   CatFlavor,
   ConflictPolicy,
   FileIconTheme,
+  ListDensity,
+  ListTextSize,
   PinPathStyle,
   SortKey,
   ThemeMode,
@@ -44,6 +52,8 @@ const PIN_PATH_LABEL: Record<PinPathStyle, string> = { fold: '中间折叠', ini
 const ICON_LABEL: Record<AppIconStyle, string> = { bay: '窗里是海', blinds: '百叶窗', leaf: '月桂叶', cove: '括号湾' };
 const FILE_ICON_LABEL: Record<FileIconTheme, string> = { bay: 'Bay 内置', material: 'Material', catppuccin: 'Catppuccin' };
 const CAT_FLAVOR_LABEL: Record<CatFlavor, string> = { auto: '跟随主题', latte: 'Latte', frappe: 'Frappé', macchiato: 'Macchiato', mocha: 'Mocha' };
+const DENSITY_LABEL: Record<ListDensity, string> = { compact: '紧凑', normal: '标准', comfy: '宽松' };
+const TEXT_SIZE_LABEL: Record<ListTextSize, string> = { small: '小', normal: '标准', large: '大' };
 const ICON_SRC: Record<AppIconStyle, string> = { bay: iconBay, blinds: iconBlinds, leaf: iconLeaf, cove: iconCove };
 
 let appInfo: AppInfo = { version: '—', statePath: '' };
@@ -81,6 +91,20 @@ const iconPicker = (): string =>
       `<button data-set="icon" data-value="${style}" title="${ICON_LABEL[style]}" aria-pressed="${store.icon === style}"` +
       ` class="${store.icon === style ? 'on' : ''}"><img src="${ICON_SRC[style]}" alt=""></button>`,
   ).join('')}</span></span>`;
+
+/** 字体行：输入框可以手输，右边的箭头点名下拉；没装的族名照原样进 CSS，靠系统栈兜底。 */
+const fontRow = (): string => {
+  const warn = fontWarningText(store.fontFamily);
+  return row(
+    '字体',
+    '启动时检测到的系统字体可以直接选，也可以自己输入名字（回车生效）；没装的会退回系统默认。',
+    `<span class="fontfield"><span class="fontbox"><input class="fontinput" value="${esc(store.fontFamily)}"` +
+      ` placeholder="系统默认" aria-label="字体" role="combobox" aria-expanded="false"` +
+      ` aria-autocomplete="list" aria-controls="fontpop" autocomplete="off" spellcheck="false">` +
+      `<button type="button" class="fontcaret" title="选择字体" aria-label="选择字体">⌄</button></span>` +
+      `<span class="fontwarn"${warn ? '' : ' hidden'}>${esc(warn)}</span></span>`,
+  );
+};
 
 /** 点一行就执行的行（数据位置 / 重置 / 快捷键）：用 button，键盘也能到。 */
 const linkRow = (title: string, desc: string, value: string, attrs: string, danger = false): string =>
@@ -132,6 +156,12 @@ export function settingsPaneHTML(pageId: string): string {
             (store.fileIcons === 'catppuccin'
               ? row('Catppuccin 风味', '跟随主题时亮色用 Latte、暗色用 Mocha。', seg('catFlavor', store.catFlavor, CAT_FLAVORS.map((flavor) => [flavor, CAT_FLAVOR_LABEL[flavor]])))
               : ''),
+        )}
+        ${group(
+          '文件列表',
+          row('行间距', `当前 <b>${rowHeight()}px</b>。列表每一行的高度，一屏能看几条由它决定。`, seg('listDensity', store.listDensity, LIST_DENSITIES.map((d) => [d, DENSITY_LABEL[d]]))) +
+            row('文字大小', `当前 <b>${listFontSize()}px</b>。文件名与各列的字号，表头比正文小 1px。`, seg('listTextSize', store.listTextSize, LIST_TEXT_SIZES.map((s) => [s, TEXT_SIZE_LABEL[s]]))) +
+            fontRow(),
         )}
         ${groupWithMaster(
           '位置',
@@ -262,6 +292,10 @@ function settingValue(key: string): string | number | boolean {
       return store.railStart;
     case 'conflict':
       return store.conflict;
+    case 'listDensity':
+      return store.listDensity;
+    case 'listTextSize':
+      return store.listTextSize;
     default:
       return '';
   }
@@ -308,6 +342,18 @@ export function applySetting(key: string, value: string): boolean {
       break;
     case 'conflict':
       store.conflict = value as ConflictPolicy;
+      break;
+    case 'listDensity':
+      if (LIST_DENSITIES.includes(value as ListDensity)) store.listDensity = value as ListDensity;
+      applySizes();
+      // 行的绝对定位与 .rows 高度是按旧行高算的，重画一次。
+      rebuild = true;
+      break;
+    case 'listTextSize':
+      if (LIST_TEXT_SIZES.includes(value as ListTextSize)) store.listTextSize = value as ListTextSize;
+      applySizes();
+      // 说明里的「当前 N px」也要跟着变。
+      rebuild = true;
       break;
     default:
       return false;
