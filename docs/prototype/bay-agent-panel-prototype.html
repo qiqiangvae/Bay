@@ -119,6 +119,13 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
 .fchip span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
 .ctx{font-size:11px;color:var(--dim);letter-spacing:.1px;padding-left:2px}
+/* 初始化：启动进程 / 建会话 */
+.init{display:flex;flex-direction:column;align-items:center;gap:7px;padding:30px 16px;text-align:center;font-size:12px;color:var(--dim)}
+.init b{font-size:12.5px;font-weight:600;color:var(--text)}
+.init .hint{max-width:290px;line-height:1.65}
+.init .mono{padding:3px 7px;border-radius:5px;background:var(--chip);color:var(--text)}
+.cfchips{display:flex;gap:6px;min-width:0}
+.cfwait{font-size:11px;color:var(--dim);display:inline-flex;align-items:center;gap:5px}
 .msg.me{align-self:flex-end;max-width:86%;background:var(--accent-soft);border:.5px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12.5px;line-height:1.65}
 .msg.me .refs{display:flex;flex-wrap:wrap;gap:5px;margin-top:6px}
 .empty{padding:6px 2px}
@@ -340,6 +347,10 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
 .status2{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;color:var(--dim)}
 .status2 i{width:6px;height:6px;border-radius:50%;background:var(--ok);display:inline-block}
 .mono{font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim)}
+.sghint{margin:8px 0 4px;padding:8px 10px;border-radius:8px;background:var(--accent-soft);color:var(--text);font-size:11.5px;line-height:1.7}
+.status2.off i{background:var(--dim)}
+.btn2[disabled]{opacity:.42;cursor:default;pointer-events:none}
+.cmdempty{height:24px;min-width:160px;padding:0 8px;border:.5px dashed var(--line);border-radius:6px;display:inline-flex;align-items:center;color:var(--dim);font-size:11.5px;justify-content:flex-start}
 .setnote{margin-top:16px;padding-top:12px;border-top:.5px solid var(--line);font-size:11px;color:var(--dim);line-height:1.75}
 
 /* ====== 工艺对照板 ====== */
@@ -429,6 +440,8 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
     <span class="lab">场景</span>
     <button data-s="empty">空态</button>
     <button data-s="noagent">未配置</button>
+    <button data-s="boot">启动中</button>
+    <button data-s="session">建会话</button>
     <button data-s="drop">拖入</button>
     <button data-s="streaming">翻译中</button>
     <button data-s="done" class="on">完成</button>
@@ -447,6 +460,7 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
     <button data-s="menu">面板菜单</button>
     <button data-s="slash">/ 命令</button>
     <button data-s="settings">设置页</button>
+    <button data-s="settings-init">设置 · 未配置</button>
     <button data-s="craft">工艺对照</button>
   </div>
 
@@ -461,9 +475,9 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
       <div class="row"><svg class="g s14"><use href="#i-folder"/></svg> 下载</div>
       <div class="hr"></div>
       <div class="row on"><i class="grip"></i> 季度报告 <span class="x">×</span></div>
-      <div class="row" data-s="done empty streaming queued stopped failed cached batch chat permission disconnect menu slash drop result resultsrc resultmenu cmp"><svg class="g s14"><use href="#i-spark"/></svg><span class="nm">Agent: 翻译这个文件</span><span class="x">×</span></div>
+      <div class="row" data-s="done empty streaming queued stopped failed cached batch chat permission disconnect menu slash drop result resultsrc resultmenu cmp boot session"><svg class="g s14"><use href="#i-spark"/></svg><span class="nm">Agent: 翻译这个文件</span><span class="x">×</span></div>
       <div class="row" data-s="result resultsrc resultmenu cmp"><svg class="g s14"><use href="#i-pin"/></svg><span class="nm">译文: 报告-2026Q3.pdf</span><span class="x">×</span></div>
-      <div class="row" data-s="settings"><svg class="g s14"><use href="#i-gear"/></svg> 设置 <span class="x">×</span></div>
+      <div class="row" data-s="settings settings-init"><svg class="g s14"><use href="#i-gear"/></svg> 设置 <span class="x">×</span></div>
       <div class="newgrp">＋ 新建面板区</div>
       <div class="bottom"><i class="dot"></i><span>可用 147 GB</span><span style="margin-left:auto">⚙</span></div>
     </aside>
@@ -490,7 +504,7 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
       <div class="panes">
 
         <!-- ============ 目录面板 ============ -->
-        <section class="pane dir" id="paneDir" data-s="empty noagent drop streaming done queued stopped failed cached batch chat permission disconnect menu slash result resultsrc resultmenu cmp">
+        <section class="pane dir" id="paneDir" data-s="empty noagent drop streaming done queued stopped failed cached batch chat permission disconnect menu slash result resultsrc resultmenu cmp boot session">
           <div class="phead"><span>‹</span><span>›</span><span class="path">季度报告</span><span class="r"><svg class="g s14"><use href="#i-search"/></svg><svg class="g s14"><use href="#i-more"/></svg></span></div>
           <div class="thead"><div>名称</div><div>修改日期</div><div>大小</div></div>
           <div class="rows">
@@ -505,18 +519,21 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
         </section>
 
         <!-- ============ Agent 面板 ============ -->
-        <section class="pane agent" id="paneAgent" data-s="empty noagent drop streaming done queued stopped failed cached batch chat permission disconnect menu slash result resultsrc resultmenu cmp">
+        <section class="pane agent" id="paneAgent" data-s="empty noagent drop streaming done queued stopped failed cached batch chat permission disconnect menu slash result resultsrc resultmenu cmp boot session">
           <div class="phead">
             <svg class="g s14" style="color:var(--accent)"><use href="#i-spark"/></svg>
             <button class="pbtn" style="width:auto;padding:0 4px;gap:3px;display:flex;align-items:center;color:var(--text);font-weight:500;font-size:12px">DeepSeek Harness
               <svg class="g s12" style="color:var(--dim)"><use href="#i-chev"/></svg></button>
             <span class="r">
-              <span data-s="empty drop streaming done queued stopped failed cached batch chat permission menu slash result cmp"
+              <span data-s="empty drop streaming done queued stopped failed cached batch chat permission menu slash result resultsrc resultmenu cmp session"
                     style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--dim)">
                 <i style="width:6px;height:6px;border-radius:50%;background:var(--ok);display:inline-block"></i>可用
               </span>
               <span data-s="noagent disconnect" style="font-size:11px;color:var(--dim);display:inline-flex;align-items:center;gap:5px">
                 <i style="width:6px;height:6px;border-radius:50%;background:var(--dim);display:inline-block"></i>未连接
+              </span>
+              <span data-s="boot" style="font-size:11px;color:var(--accent-sel);display:inline-flex;align-items:center;gap:5px">
+                <i class="spin" style="width:10px;height:10px"></i>连接中…
               </span>
               <button class="pbtn" aria-label="面板菜单"><svg class="g s14"><use href="#i-more"/></svg></button>
             </span>
@@ -545,6 +562,18 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
 
               <!-- 会话开局的上下文：目录 + 选中项，不占正文 -->
               <div class="ctx" data-s="streaming done queued stopped failed cached chat permission disconnect menu slash result cmp">上下文 · 季度报告 · 选中 1 项</div>
+
+              <div class="init" data-s="boot">
+                <i class="spin" style="width:15px;height:15px;border-width:1.5px"></i>
+                <b>正在启动 agent</b>
+                <div class="hint">第一次启动可能要下依赖，会等几十秒。命令来自设置里的「启动命令」。</div>
+                <div class="mono">dsh acp</div>
+              </div>
+              <div class="init" data-s="session">
+                <i class="spin" style="width:15px;height:15px;border-width:1.5px"></i>
+                <b>正在建立会话</b>
+                <div class="hint">会话建好之后，模型和推理强度才会出现在输入框里。</div>
+              </div>
 
               <!-- 用户那一句 -->
               <div class="msg me" data-s="streaming done queued stopped failed cached chat permission disconnect menu slash result cmp">
@@ -740,13 +769,16 @@ print(len(reader.pages))   # 24</code></pre>
             </div>
             <textarea class="box" rows="1" placeholder="写指令，拖文件进来当引用…"></textarea>
             <div class="cfoot">
-              <button class="cfchip"><span class="cat">模型</span><span>DeepSeek V4 Flash</span><svg class="g s12"><use href="#i-chev"/></svg></button>
-              <button class="cfchip"><span class="cat">推理</span><span>中</span><svg class="g s12"><use href="#i-chev"/></svg></button>
+              <span class="cfchips" data-s="empty done queued stopped failed cached batch chat menu slash result resultsrc resultmenu cmp disconnect permission streaming">
+                <button class="cfchip"><span class="cat">模型</span><span>DeepSeek V4 Flash</span><svg class="g s12"><use href="#i-chev"/></svg></button>
+                <button class="cfchip"><span class="cat">推理</span><span>中</span><svg class="g s12"><use href="#i-chev"/></svg></button>
+              </span>
+              <span class="cfwait" data-s="session">会话建好后，这里出现模型与推理强度</span>
               <span data-s="streaming batch" style="margin-left:auto"><button class="stop"><svg class="g s12"><use href="#i-stop"/></svg>停止</button></span>
-              <span data-s="empty done queued stopped failed cached chat menu slash result cmp disconnect" style="margin-left:auto">
+              <span data-s="empty done queued stopped failed cached chat menu slash result resultsrc resultmenu cmp disconnect session" style="margin-left:auto">
                 <button class="send" aria-label="发送 ⏎"><svg class="g s14"><use href="#i-send"/></svg></button>
               </span>
-              <span data-s="noagent" style="margin-left:auto"><button class="send" disabled aria-label="发送"><svg class="g s14"><use href="#i-send"/></svg></button></span>
+              <span data-s="noagent boot" style="margin-left:auto"><button class="send" disabled aria-label="发送"><svg class="g s14"><use href="#i-send"/></svg></button></span>
             </div>
             <div class="hintline">
               <span data-s="empty done menu slash result cmp">⏎ 发送 · ⇧⏎ 换行 · / 命令</span>
@@ -754,6 +786,8 @@ print(len(reader.pages))   # 24</code></pre>
               <span data-s="queued">上一条还在跑，这条会排队</span>
               <span data-s="failed stopped disconnect">失败了可以重试，或换一句更具体的</span>
               <span data-s="noagent">先选 agent 才能发送</span>
+              <span data-s="boot">连上之后才能发送</span>
+              <span data-s="session">可以先把指令写在这儿</span>
               <span data-s="cached">命中缓存，改文件或换语言才重新请求</span>
               <span data-s="permission">等确认期间不能再发</span>
               <span data-s="drop">松手前可以换落到哪一块</span>
@@ -868,7 +902,7 @@ print(len(reader.pages))   # 24</code></pre>
         </section>
 
         <!-- ============ 设置页 ============ -->
-        <section class="pane" id="paneSettings" data-s="settings" hidden>
+        <section class="pane" id="paneSettings" data-s="settings settings-init" hidden>
           <div class="phead">
             <svg class="g s14"><use href="#i-gear"/></svg><span class="path">设置</span>
             <span class="r"><span class="setsearch"><svg class="g s12"><use href="#i-search"/></svg>过滤设置</span></span>
@@ -877,17 +911,21 @@ print(len(reader.pages))   # 24</code></pre>
             <div class="setinner">
             <div class="sgroup">
               <div class="sgh"><b>Agent</b><small>通过 ACP 接入；Bay 不含模型，也不保存 API key</small></div>
+              <div class="sghint" data-s="settings-init">还没选 agent。翻译、对话、缓存这会儿都用不了，但入口照常出现——点了会回到这一页。</div>
               <div class="srow">
                 <div class="lb">Agent</div>
-                <div class="ctl"><span class="selbox">DeepSeek Harness <svg class="g s12"><use href="#i-chev"/></svg></span></div>
+                <div class="ctl" data-s="settings"><span class="selbox">DeepSeek Harness <svg class="g s12"><use href="#i-chev"/></svg></span></div>
+                <div class="ctl" data-s="settings-init"><span class="selbox">未配置 <svg class="g s12"><use href="#i-chev"/></svg></span></div>
               </div>
               <div class="srow">
                 <div class="lb">连接<small>不是使用前提：用到时 Bay 自己起进程，这里只是验证命令配得对。</small></div>
-                <div class="ctl"><span class="status2"><i></i>可用</span><button class="btn2">验证</button></div>
+                <div class="ctl" data-s="settings"><span class="status2"><i></i>可用</span><button class="btn2">验证</button></div>
+                <div class="ctl" data-s="settings-init"><span class="status2 off"><i></i>未启动</span><button class="btn2" disabled>验证</button></div>
               </div>
               <div class="srow">
                 <div class="lb">启动命令<small>从 DMG / 访达启动时 PATH 里没有 nvm、homebrew；找不到命令就填绝对路径。</small></div>
-                <div class="ctl"><span class="mono">dsh acp</span></div>
+                <div class="ctl" data-s="settings"><span class="mono">dsh acp</span></div>
+                <div class="ctl" data-s="settings-init"><span class="cmdempty">例如 npx -y qwen-acp</span></div>
               </div>
             </div>
 
@@ -939,7 +977,8 @@ print(len(reader.pages))   # 24</code></pre>
               </div>
               <div class="srow sub">
                 <div class="lb">已缓存<small>源文件一改动就失效，不会拿旧译文冒充新的。</small></div>
-                <div class="ctl"><span>6 条</span><button class="btn2">清除</button></div>
+                <div class="ctl" data-s="settings"><span>6 条</span><button class="btn2">清除</button></div>
+                <div class="ctl" data-s="settings-init"><span>0 条</span><button class="btn2" disabled>清除</button></div>
               </div>
             </div>
 
@@ -1061,6 +1100,7 @@ print(len(reader.pages))   # 24</code></pre>
         <li>发送键三态：可发（实心）/ 生成中（换成停止）/ 不可发（灰）。失败与断线都是同一套。</li>
         <li>排队可见：第二条显示「排队中 · 第 2 条」，不静默堵住。</li>
         <li>空态给三件能做的事，未配置 agent 是单独的引导，不是同一句「说点什么」。</li>
+        <li>初始化是三步，每一步都说得出自己在等什么：<b>启动中</b>（拉起进程，显示那条命令）→ <b>建会话</b>（可以先把指令写好，模型胶囊还没出现）→ <b>就绪</b>。会话建不起来不算连接失败，发第一条时再报错。</li>
         <li>拖放只盖对话区：发起翻译 / 放进输入框当引用，两块都看得懂。</li>
         <li>标签写身份：Agent 面板是 <b>Agent: 会话标题</b>（取第一条指令），结果面板是 <b>译文: 文件名</b>。面板头仍显示 agent 选择器——「用哪个 agent」和「这块在聊什么」是两件事。</li>
       </ul>
@@ -1141,7 +1181,11 @@ print(len(reader.pages))   # 24</code></pre>
     craft.classList.toggle('on', s === 'craft');
     win.style.display = (s === 'craft') ? 'none' : 'flex';
     document.getElementById('tbNote').textContent =
-      s === 'noagent' ? 'Agent · 未配置' : s === 'disconnect' ? 'Agent · 已断开' : 'Agent · DeepSeek Harness 可用';
+      s === 'noagent' || s === 'settings-init' ? 'Agent · 未配置'
+        : s === 'disconnect' ? 'Agent · 已断开'
+        : s === 'boot' ? 'Agent · 连接中'
+        : s === 'session' ? 'Agent · 正在建立会话'
+        : 'Agent · DeepSeek Harness 可用';
     if (s === 'cmp') setView('cmp');
     else if (s === 'resultsrc') setView('src');
     else if (s === 'result' || s === 'resultmenu') setView('trans');
@@ -1149,7 +1193,7 @@ print(len(reader.pages))   # 24</code></pre>
       window.scrollTo(0, 0);
       requestAnimationFrame(function () { window.scrollTo(0, 0); });
     }
-    var tail = ['streaming','done','queued','stopped','failed','cached','batch','chat','permission','disconnect','menu','slash','result','resultsrc','resultmenu','cmp'];
+    var tail = ['streaming','done','queued','stopped','failed','cached','batch','chat','permission','disconnect','menu','slash','result','resultsrc','resultmenu','cmp','session'];
     chat.scrollTop = tail.indexOf(s) >= 0 ? chat.scrollHeight : 0;
     // 流式 4 秒后落到完成，示意
     clearTimeout(window.__t);
@@ -1262,7 +1306,7 @@ print(len(reader.pages))   # 24</code></pre>
     window.__tt = setTimeout(function () { toastEl.classList.remove('on'); }, 2200);
   }
 
-  var valid = ['empty','noagent','drop','streaming','done','queued','stopped','failed','cached','batch','chat','permission','disconnect','result','resultsrc','resultmenu','cmp','menu','slash','settings','craft'];
+  var valid = ['empty','noagent','boot','session','drop','streaming','done','queued','stopped','failed','cached','batch','chat','permission','disconnect','result','resultsrc','resultmenu','cmp','menu','slash','settings','settings-init','craft'];
   function fromHash() {
     var h = (location.hash || '').replace('#', '');
     if (valid.indexOf(h) >= 0 && h !== scene) applyScene(h);
