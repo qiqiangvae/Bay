@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 重命名行内编辑的「面积」优化（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1200px 700px at 10% 6%,#2f3d58 0%,transparent 58%),
+    radial-gradient(900px 600px at 92% 94%,#4b2c4e 0%,transparent 62%),
+    linear-gradient(155deg,#12161d,#20262f 55%,#171a20);
+  padding:18px 22px 26px;
+}
+/* ========== 令牌：抄 app 的 ui/src/style.css ========== */
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --list:#ffffff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#0a6cff; --accent-sel:#0a5fd6; --danger:#d70015;
+  --chip:rgba(0,0,0,.055);
+  --sel-dim:rgba(0,0,0,.13); --cols:minmax(170px,1fr) 118px 76px 96px;
+  --accent-soft:rgba(10,108,255,.13);
+  --shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4);
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#0a84ff; --accent-sel:#0a5fd6; --danger:#ff6961;
+  --chip:rgba(255,255,255,.09);
+  --sel-dim:rgba(255,255,255,.16); --accent-soft:rgba(10,132,255,.2);
+  --shadow:0 30px 70px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+}
+.shell{width:min(100%,1560px);margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.top{display:flex;align-items:flex-end;gap:12px;color:#fff;flex-wrap:wrap}
+.top h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.2px}
+.top p{margin:0;font-size:12px;line-height:1.6;color:rgba(255,255,255,.62)}
+.top .sp{margin-left:auto}
+.tbtn{height:26px;padding:0 10px;border:.5px solid rgba(255,255,255,.22);border-radius:7px;background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:12px;cursor:pointer}
+.tbtn:hover{background:rgba(255,255,255,.16)}
+
+/* ========== 每个变体：一行标题 + 一块列表 ========== */
+.block{display:flex;flex-direction:column;gap:7px}
+.cap{display:flex;align-items:center;gap:9px;color:#fff;min-height:20px;flex-wrap:wrap}
+.tag{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:26px;height:19px;padding:0 6px;border-radius:5px;background:rgba(255,255,255,.14);font-size:11px;font-weight:600;letter-spacing:.3px}
+.block[data-variant=now] .tag{background:rgba(255,255,255,.1);color:rgba(255,255,255,.75)}
+.block[data-variant=best] .tag{background:#0a84ff}
+.cap b{font-size:12.5px;font-weight:600}
+.cap .hi{font-size:12px;color:rgba(255,255,255,.6)}
+.cap .metrics{margin-left:auto;font-size:11px;color:rgba(255,255,255,.5);font-variant-numeric:tabular-nums}
+
+/* ========== 列表本体（照 app 的行样式） ========== */
+.pane{background:var(--list);border:.5px solid var(--line);border-radius:9px;overflow:hidden;box-shadow:var(--shadow)}
+.head{display:grid;grid-template-columns:var(--cols);height:24px;align-items:center;padding-right:10px;background:var(--bg-head);border-bottom:.5px solid var(--line);color:var(--dim);font-size:11.5px}
+.head>div{display:flex;align-items:center;gap:3px;padding-left:8px;white-space:nowrap;overflow:hidden}
+.head>div:nth-child(3){justify-content:flex-end;padding-right:4px}
+.rows{position:relative}
+.row{display:grid;grid-template-columns:var(--cols);height:28px;align-items:center;padding-right:10px;font-size:12.5px}
+.row>div{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-left:8px}
+.row>.c-date,.row>.c-size{font-variant-numeric:tabular-nums}
+.row>.c-size{justify-content:flex-end;text-align:right;padding-right:4px}
+.row>.c-name{display:flex;align-items:center;gap:6px;padding-left:6px}
+.nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ficon{width:16px;height:16px;flex:none;display:block}
+.row.sel,.row.sel:hover{background:var(--accent-sel);color:#fff}
+.row.sel .c-date,.row.sel .c-size,.row.sel .c-kind{color:rgba(255,255,255,.9)}
+
+/* 输入框容器：宽度由脚本按文字量 */
+.wrp{position:relative;display:block;width:100%;min-width:0}
+.ren{width:100%;font:inherit;font-size:12.5px;padding:1px 5px;border-radius:4px;border:1px solid var(--accent);background:var(--list);color:var(--text);outline:none;user-select:text}
+.caret{position:absolute;top:50%;height:13px;width:1.5px;margin-top:-6.5px;border-radius:1px;background:var(--text);animation:blink 1.1s steps(1) infinite}
+@keyframes blink{0%,49%{opacity:1}50%,100%{opacity:0}}
+
+/* A：只收窄白块 */
+.block[data-variant=a] .wrp{width:auto}
+/* B：白块换成透明 + 1px 半白描边，文字/光标跟着行走 */
+.block[data-variant=b] .ren{background:transparent;border:0;box-shadow:inset 0 0 0 1px rgba(255,255,255,.45);color:#fff;caret-color:#fff}
+.block[data-variant=b] .ren::selection{background:rgba(255,255,255,.3)}
+.block[data-variant=b] .caret{background:#fff}
+/* C：只把整行底色降饱和，字段结构不动 */
+.block[data-variant=c] .row.sel{background:var(--accent-soft);color:var(--text)}
+.block[data-variant=c] .row.sel .c-date,.block[data-variant=c] .row.sel .c-size,.block[data-variant=c] .row.sel .c-kind{color:var(--dim)}
+/* A+B：推荐 */
+.block[data-variant=best] .ren{background:transparent;border:0;box-shadow:inset 0 0 0 1px rgba(255,255,255,.45);color:#fff;caret-color:#fff}
+.block[data-variant=best] .caret{background:#fff}
+.block[data-variant=best] .wrp{width:auto}
+
+.notes{color:rgba(255,255,255,.55);font-size:11.5px;line-height:1.75;border-top:.5px solid rgba(255,255,255,.12);padding-top:12px}
+.notes b{color:rgba(255,255,255,.85);font-weight:600}
+.notes code{font:10.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;padding:0 4px;border-radius:3px;background:rgba(255,255,255,.09);color:rgba(255,255,255,.8)}
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="top">
+    <div>
+      <h1>重命名时那层底色为什么显得大 · 四个方向</h1>
+      <p>同一个文件（<code style="font:inherit;color:rgba(255,255,255,.8)">report.html</code>）在宽窗口下面的重命名态。上面两行是环境行，第三行才是变体。</p>
+    </div>
+    <span class="sp"></span>
+    <button class="tbtn" id="theme">切换亮/暗</button>
+  </div>
+
+  <!-- 现状 -->
+  <div class="block" data-variant="now">
+    <div class="cap"><span class="tag">现状</span><b>整行蓝底 + 满列白底输入框</b><span class="hi">两层满幅色块互相争主体</span><span class="metrics" data-m="now"></span></div>
+    <div class="pane">
+      <div class="head"><div>名称</div><div>修改日期</div><div>大小</div><div>种类</div></div>
+      <div class="rows">
+        <div class="row"><div class="c-name"><svg class="ficon" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3v10H4z" fill="none" stroke="currentColor" stroke-width="1.2"/></svg><span class="nm">merchant-site-fetch-skill-slim-20261126-164307.tar.gz</span></div><div class="c-date">2026/11/26 17:25</div><div class="c-size">327 KB</div><div class="c-kind">GZ 文稿</div></div>
+        <div class="row"><div class="c-name"><svg class="ficon" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3v10H4z" fill="none" stroke="currentColor" stroke-width="1.2"/></svg><span class="nm">report (1).html</span></div><div class="c-date">昨天 15:10</div><div class="c-size">97 KB</div><div class="c-kind">HTML 文稿</div></div>
+        <div class="row sel" data-variant="now">
+          <div class="c-name"><svg class="ficon" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3v10H4z" fill="none" stroke="currentColor" stroke-width="1.2"/></svg><span class="wrp"><input class="ren" value="report.html" spellcheck="false"><i class="caret"></i></span></div>
+          <div class="c-date">昨天 15:00</div><div class="c-size">326 KB</div><div class="c-kind">HTML 文稿</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- A -->
+  <div class="block" data-variant="a">
+    <div class="cap"><span class="tag">A</span><b>白底保留，输入框收窄到文字宽</b><span class="hi">只治白块，蓝底照旧满行</span><span class="metrics" data-m="a"></span></div>
+    <div class="pane">
+      <div class="head"><div>名称</div><div>修改日期</div><div>大小</div><div>种类</div></div>
+      <div class="rows">
+        <div class="row"><div class="c-name"><svg class="ficon" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3v10H4z" fill="none" stroke="currentColor" stroke-width="1.2"/></svg><span class="nm">merchant-site-fetch-skill-slim-20261126-164307.tar.gz</span></div><div class="c-date">2026/11/26 17:25</div><div class="c-size">327 KB</div><div class="c-kind">GZ 文稿</div></div>
+        <div class="row"><div class="c-name"><svg class="ficon" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3v10H4z" fill="none" stroke="currentColor" stroke-width="1.2"/></svg><span class="nm">report (1).html</span></div><div class="c-date">昨天 15:10</div><div class="c-size">97 KB</div><div class="c-kind">HTML 文稿</div></div>
+        <div class="row sel" data-variant="a">
+          <div class="c-name"><svg class="ficon" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3v10H4z" fill="none" stroke="currentColor" stroke-width="1.2"/></svg><span class="wrp"><input class="ren" value="report.html" spellcheck="false"><i class="caret"></i></span></div>
+          <div class="c-date">昨天 15:00</div><div class="c-size">326 KB</div><div class="c-kind">HTML 文稿</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- B -->
+  <div class="block" data-variant="b">
+    <div class="cap"><span class="tag">B</span><b>去掉白底，字段融入选中行</b><span class="hi">整行只剩一层蓝，白字 + 白光标</span><span class="metrics" data-m="b"></span></div>
+    <div class="pane">
+      <div class="head"><div>名称</div><div>修改日期</div><div>大小</div><div>种类</div></div>
+      <div class="rows">
+        <div class="row"><div class="c-name"><svg class="ficon" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3v10H4z" fill="none" stroke="currentColor" stroke-width="1.2"/></svg><span class="nm">merchant-site-fetch-skill-slim-20261126-164307.tar.gz</span></div><div class="c-date">2026/11/26 17:25</div><div class="c-size">327 KB</div><div class="c-kind">GZ 文稿</div></div>
+        <div class="row"><div class="c-name"><svg class="ficon" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3v10H4z" fill="none" stroke="currentColor" stroke-width="1.2"/></svg><span class="nm">report (1).html</span></div><div class="c-date">昨天 15:10</div><div class="c-size">97 KB</div><div class="c-kind">HTML 文稿</div></div>
+        <div class="row sel" data-variant="b">
+          <div class="c-name"><svg class="ficon" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3v10H4z" fill="none" stroke="currentColor" stroke-width="1.2"/></svg><span class="wrp"><input class="ren" value="report.html" spellcheck="false"><i class="caret"></i></span></div>
+          <div class="c-date">昨天 15:00</div><div class="c-size">326 KB</div><div class="c-kind">HTML 文稿</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- C -->
+  <div class="block" data-variant="c">
+    <div class="cap"><span class="tag">C</span><b>只把整行底色降饱和</b><span class="hi">蓝底改淡，白块仍在</span><span class="metrics" data-m="c"></span></div>
+    <div class="pane">
+      <div class="head"><div>名称</div><div>修改日期</div><div>大小</div><div>种类</div></div>
+      <div class="rows">
+        <div class="row"><div class="c-name"><svg class="ficon" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3v10H4z" fill="none" stroke="currentColor" stroke-width="1.2"/></svg><span class="nm">merchant-site-fetch-skill-slim-20261126-164307.tar.gz</span></div><div class="c-date">2026/11/26 17:25</div><div class="c-size">327 KB</div><div class="c-kind">GZ 文稿</div></div>
+        <div class="row"><div class="c-name"><svg class="ficon" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3v10H4z" fill="none" stroke="currentColor" stroke-width="1.2"/></svg><span class="nm">report (1).html</span></div><div class="c-date">昨天 15:10</div><div class="c-size">97 KB</div><div class="c-kind">HTML 文稿</div></div>
+        <div class="row sel" data-variant="c">
+          <div class="c-name"><svg class="ficon" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3v10H4z" fill="none" stroke="currentColor" stroke-width="1.2"/></svg><span class="wrp"><input class="ren" value="report.html" spellcheck="false"><i class="caret"></i></span></div>
+          <div class="c-date">昨天 15:00</div><div class="c-size">326 KB</div><div class="c-kind">HTML 文稿</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- A+B -->
+  <div class="block" data-variant="best">
+    <div class="cap"><span class="tag">A+B</span><b>推荐：收窄 + 去白底</b><span class="hi">行保持蓝，字段只包住文字，不再是一块砖</span><span class="metrics" data-m="best"></span></div>
+    <div class="pane">
+      <div class="head"><div>名称</div><div>修改日期</div><div>大小</div><div>种类</div></div>
+      <div class="rows">
+        <div class="row"><div class="c-name"><svg class="ficon" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3v10H4z" fill="none" stroke="currentColor" stroke-width="1.2"/></svg><span class="nm">merchant-site-fetch-skill-slim-20261126-164307.tar.gz</span></div><div class="c-date">2026/11/26 17:25</div><div class="c-size">327 KB</div><div class="c-kind">GZ 文稿</div></div>
+        <div class="row"><div class="c-name"><svg class="ficon" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3v10H4z" fill="none" stroke="currentColor" stroke-width="1.2"/></svg><span class="nm">report (1).html</span></div><div class="c-date">昨天 15:10</div><div class="c-size">97 KB</div><div class="c-kind">HTML 文稿</div></div>
+        <div class="row sel" data-variant="best">
+          <div class="c-name"><svg class="ficon" viewBox="0 0 16 16"><path d="M4 1.5h5l3 3v10H4z" fill="none" stroke="currentColor" stroke-width="1.2"/></svg><span class="wrp"><input class="ren" value="report.html" spellcheck="false"><i class="caret"></i></span></div>
+          <div class="c-date">昨天 15:00</div><div class="c-size">326 KB</div><div class="c-kind">HTML 文稿</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <b>A</b> 量文字宽：canvas <code>measureText</code>（WebKit 没有 <code>field-sizing:content</code>），字段宽 = 文字宽 + 左右内边距，上限是名称列宽，超出就在框里横向滚。<br>
+    <b>B</b> 字段 <code>background:transparent</code> + 继承行文字色，<code>::selection</code> 换成半透明白；外框只留 1px 半白 inset（想更干净可以整条去掉，只留光标）。<br>
+    <b>C</b> 编辑态把行底色换成 <code>--accent-soft</code>，日期/大小/种类回到 <code>--dim</code>；结构不变，所以白块还是满列宽。<br>
+    <b>A+B</b> 一起做：选中态仍是一整行蓝，编辑构件只有文字宽的一条描边 + 光标——Finder/VS Code 的观感，改动只在 <code>.ren</code> 和 <code>startRename()</code> 里那几行。<br>
+    右上角标注的是脚本实测的「编辑框宽度 / 整行宽度」，窗口越宽差距越大。
+  </div>
+</div>
+<script>
+if (location.hash === '#dark') document.documentElement.dataset.theme = 'dark';
+const themeBtn = document.getElementById('theme');
+themeBtn.addEventListener('click', () => {
+  const root = document.documentElement;
+  root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+});
+
+/** 用字段自身的字体量文字宽，和真实实现同一个算法（WebKit 没有 field-sizing）。 */
+function measure(input) {
+  const cs = getComputedStyle(input);
+  const ctx = document.createElement('canvas').getContext('2d');
+  ctx.font = cs.font;
+  return {
+    text: ctx.measureText(input.value).width,
+    padL: parseFloat(cs.paddingLeft),
+    padR: parseFloat(cs.paddingRight),
+    borL: parseFloat(cs.borderLeftWidth),
+    borR: parseFloat(cs.borderRightWidth),
+  };
+}
+
+function layout() {
+  document.querySelectorAll('.row.sel').forEach((row) => {
+    const wrp = row.querySelector('.wrp');
+    const input = row.querySelector('.ren');
+    const caret = row.querySelector('.caret');
+    const nameCell = row.querySelector('.c-name');
+    const m = measure(input);
+    const full = Math.ceil(m.text + m.padL + m.padR + m.borL + m.borR);
+    const max = nameCell.clientWidth - 16 - 6 - 6; // 图标 + 间距 + 单元格内边距
+    const narrow = ['a', 'b', 'best'].includes(row.dataset.variant);
+    if (narrow) wrp.style.width = Math.min(full + 2, max) + 'px';
+    const left = m.borL + m.padL + m.text;
+    caret.style.left = Math.max(2, Math.min(left, wrp.clientWidth - 3)) + 'px';
+  });
+
+  document.querySelectorAll('[data-m]').forEach((el) => {
+    const row = document.querySelector(`.row.sel[data-variant="${el.dataset.m}"]`);
+    if (!row) return;
+    const field = row.querySelector('.ren').getBoundingClientRect().width;
+    const whole = row.getBoundingClientRect().width;
+    el.textContent = `编辑框 ${Math.round(field)}px / 整行 ${Math.round(whole)}px`;
+  });
+}
+
+themeBtn.addEventListener('click', () => requestAnimationFrame(layout));
+window.addEventListener('resize', layout);
+layout();
+</script>
+</body>
+</html>
