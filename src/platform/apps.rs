@@ -1,16 +1,29 @@
-//! 外部应用：把目录交给终端或编辑器打开。
+//! 外部应用：把条目交给终端、编辑器，或「打开方式」里选中的任意应用。
 //!
-//! 候选表按 bundle id 用 LaunchServices 探测是否安装；用户也可以从系统面板里挑任意
-//! `.app`，选择只记 bundle id，显示名每次启动重新解析——换过自定义应用后重启还能认出来。
-//! 打开统一走 `open -b <bundle id> <目录>`：目录作为文档交给应用，Terminal / iTerm2 /
-//! Warp / Ghostty / Hyper 与主流编辑器都认这一套。
+//! 两种来源，各管一件事：
+//! - **默认终端 / 编辑器**：固定候选表按 bundle id 用 LaunchServices 探测是否安装；
+//!   用户也可以从系统面板里挑任意 `.app`，选择只记 bundle id，显示名每次重新解析——
+//!   换过自定义应用后重启还能认出来。
+//! - **打开方式**：按条目问 LaunchServices 要全部能打开它的应用（含系统默认那一个），
+//!   带显示名与 32px 图标，供右键子菜单直接列出来。
+//!
+//! 打开统一走 `open -b <bundle id> <条目>`：条目作为文档交给应用，目录也一样——
+//! Terminal / iTerm2 / Warp / Ghostty / Hyper 与主流编辑器都认这一套。
 
 use crate::core::error::FsError;
+use objc2::runtime::AnyObject;
+use objc2::AnyThread;
 use objc2::MainThreadMarker;
-use objc2_app_kit::{NSOpenPanel, NSWorkspace};
-use objc2_foundation::{NSBundle, NSString, NSURL};
+use objc2_app_kit::{
+    NSBitmapImageFileType, NSBitmapImageRep, NSBitmapImageRepPropertyKey, NSCompositingOperation,
+    NSDeviceRGBColorSpace, NSGraphicsContext, NSOpenPanel, NSWorkspace,
+};
+use objc2_foundation::{NSBundle, NSDictionary, NSFileManager, NSPoint, NSRect, NSSize, NSString, NSURL};
 use serde::Serialize;
+use std::cmp::Ordering;
+use std::collections::HashMap;
 use std::process::Command;
+use std::sync::{Mutex, OnceLock};
 
 /// `NSModalResponseOK`：系统面板点了确认。
 const MODAL_OK: isize = 1;
@@ -101,7 +114,7 @@ fn launch_command(bundle_id: &str, path: &str) -> Command {
     cmd
 }
 
-/// 用指定应用打开目录；失败时把 `open` 的 stderr 当提示，不静默。
+/// 用指定应用打开条目；失败时把 `open` 的 stderr 当提示，不静默。
 pub fn open(bundle_id: &str, path: &str) -> Result<(), FsError> {
     let output = launch_command(bundle_id, path)
         .output()
@@ -115,6 +128,162 @@ pub fn open(bundle_id: &str, path: &str) -> Result<(), FsError> {
     } else {
         stderr
     }))
+}
+
+/// 「打开方式」的一个候选：LaunchServices 认为它能打开这个条目。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenTarget {
+    pub bundle: String,
+    pub name: String,
+    /// 系统默认应用：子菜单把它排在最前，右边标「默认」。
+    pub default: bool,
+    /// `data:image/png;base64,` 开头的 32px 图标；取不到时是空串，前端回落到纯名字。
+    pub icon: String,
+}
+
+/// 能打开这个条目的应用：默认应用置顶，其余按名字排，同名同 bundle 只留一条。
+///
+/// 列表来自 LaunchServices（与 Finder 的「打开方式」同源），不经过候选表——
+/// 固定候选表是给「默认终端 / 编辑器」用的，两者问的问题不同。
+pub fn for_path(path: &str) -> Vec<OpenTarget> {
+    let url = NSURL::fileURLWithPath(&NSString::from_str(path));
+    let workspace = NSWorkspace::sharedWorkspace();
+    let default_bundle = workspace
+        .URLForApplicationToOpenURL(&url)
+        .and_then(|app| bundle_of(&app));
+    let mut out: Vec<OpenTarget> = Vec::new();
+    for app in workspace.URLsForApplicationsToOpenURL(&url).iter() {
+        // 没有 bundle id 就 `open -b` 不了，这样的应用不进列表。
+        let Some(bundle) = bundle_of(&app) else { continue };
+        if out.iter().any(|target| target.bundle == bundle) {
+            continue;
+        }
+        out.push(OpenTarget {
+            default: default_bundle.as_deref() == Some(bundle.as_str()),
+            name: display_name(&app),
+            icon: icon_data(&app, &bundle),
+            bundle,
+        });
+    }
+    order(out)
+}
+
+fn bundle_of(app: &NSURL) -> Option<String> {
+    NSBundle::bundleWithURL(app)
+        .and_then(|bundle| bundle.bundleIdentifier())
+        .map(|id| id.to_string())
+}
+
+/// 应用在 Finder 里显示的名字：`displayNameAtPath` 会按 Info.plist 的本地化名走，
+/// 比去掉 `.app` 后缀准（`wpsoffice.app` 显示成「WPS Office」）。
+fn display_name(app: &NSURL) -> String {
+    match app.path() {
+        Some(path) => NSFileManager::defaultManager()
+            .displayNameAtPath(&path)
+            .to_string(),
+        None => String::new(),
+    }
+}
+
+/// 图标边长（px）：菜单按 16pt 显示，`@2x` 取 32。
+const ICON_PX: isize = 32;
+
+/// 应用图标缓存：按 bundle id 存 data URL。光栅化一个应用图标要几十毫秒，
+/// 同一次会话里反复展开「打开方式」不该反复付这笔钱。
+fn icon_cache() -> &'static Mutex<HashMap<String, String>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// 应用图标的 32px PNG（data URL）。取不到任何一步就退回空串——菜单照样能列名字。
+fn icon_data(app: &NSURL, bundle: &str) -> String {
+    if let Some(hit) = icon_cache().lock().unwrap().get(bundle) {
+        return hit.clone();
+    }
+    let data = render_icon(app);
+    if !data.is_empty() {
+        icon_cache()
+            .lock()
+            .unwrap()
+            .insert(bundle.to_string(), data.clone());
+    }
+    data
+}
+
+/// 画到 32×32 的离屏位图再编码 PNG。比让 NSImage 自己出 TIFF 快一个数量级：
+/// 后者会按图标原始尺寸（512 甚至 1024）光栅化，菜单只要 32。
+fn render_icon(app: &NSURL) -> String {
+    let Some(path) = app.path() else {
+        return String::new();
+    };
+    let icon = NSWorkspace::sharedWorkspace().iconForFile(&path);
+    let side = ICON_PX as f64;
+    icon.setSize(NSSize::new(side, side));
+    let Some(rep) = (unsafe {
+        NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel(
+            NSBitmapImageRep::alloc(),
+            std::ptr::null_mut(),
+            ICON_PX,
+            ICON_PX,
+            8,
+            4,
+            true,
+            false,
+            NSDeviceRGBColorSpace,
+            0,
+            0,
+        )
+    }) else {
+        return String::new();
+    };
+    let Some(context) = NSGraphicsContext::graphicsContextWithBitmapImageRep(&rep) else {
+        return String::new();
+    };
+    NSGraphicsContext::saveGraphicsState_class();
+    NSGraphicsContext::setCurrentContext(Some(&context));
+    icon.drawInRect_fromRect_operation_fraction(
+        NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(side, side)),
+        NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(0.0, 0.0)),
+        NSCompositingOperation::SourceOver,
+        1.0,
+    );
+    NSGraphicsContext::restoreGraphicsState_class();
+    let properties = NSDictionary::<NSBitmapImageRepPropertyKey, AnyObject>::new();
+    let Some(png) = (unsafe {
+        rep.representationUsingType_properties(NSBitmapImageFileType::PNG, &properties)
+    }) else {
+        return String::new();
+    };
+    format!("data:image/png;base64,{}", base64(&png.to_vec()))
+}
+
+const B64: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+/// 标准 base64（带 `=` 补齐）。为这一处图标内联手写，不引依赖。
+fn base64(bytes: &[u8]) -> String {
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
+    for chunk in bytes.chunks(3) {
+        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
+        out.push(B64[(n >> 18) as usize & 63] as char);
+        out.push(B64[(n >> 12) as usize & 63] as char);
+        out.push(if chunk.len() > 1 { B64[(n >> 6) as usize & 63] as char } else { '=' });
+        out.push(if chunk.len() > 2 { B64[n as usize & 63] as char } else { '=' });
+    }
+    out
+}
+
+/// 先按名字排（`localizedStandardCompare`，与 Finder 同一套），再把默认应用提上来。
+/// 两次都是稳定排序，默认那一个换到最后再提到最前，其余相对顺序不动。
+fn order(mut list: Vec<OpenTarget>) -> Vec<OpenTarget> {
+    list.sort_by(|a, b| {
+        Ordering::from(
+            NSString::from_str(&a.name).localizedStandardCompare(&NSString::from_str(&b.name)),
+        )
+    });
+    list.sort_by_key(|target| !target.default);
+    list
 }
 
 /// 系统应用选择面板。命令线程可能已经在主线程（IPC 回调）——那样直接开面板；
@@ -143,7 +312,7 @@ fn pick_panel() -> Result<Option<ExternalApp>, FsError> {
     panel.setDirectoryURL(Some(&NSURL::fileURLWithPath(&NSString::from_str(
         "/Applications",
     ))));
-    panel.setMessage(Some(&NSString::from_str("选择用来打开目录的应用")));
+    panel.setMessage(Some(&NSString::from_str("选择应用")));
     panel.setPrompt(Some(&NSString::from_str("选择")));
     if panel.runModal() != MODAL_OK {
         return Ok(None);
@@ -180,6 +349,44 @@ mod tests {
             assert_eq!(ids.len(), table.len(), "候选表里 bundle id 重复");
             assert!(table.iter().all(|(_, name)| !name.is_empty()));
         }
+    }
+
+    #[test]
+    fn base64_pads_to_whole_quartets() {
+        assert_eq!(base64(b""), "");
+        assert_eq!(base64(b"f"), "Zg==");
+        assert_eq!(base64(b"fo"), "Zm8=");
+        assert_eq!(base64(b"foo"), "Zm9v");
+        assert_eq!(base64(b"foob"), "Zm9vYg==");
+        assert_eq!(base64(b"\xff\xfe\xfd"), "//79");
+    }
+
+    #[test]
+    fn default_target_comes_first_and_the_rest_is_sorted() {
+        let target = |name: &str, default: bool| OpenTarget {
+            bundle: name.to_string(),
+            name: name.to_string(),
+            default,
+            icon: String::new(),
+        };
+        let ordered = order(vec![
+            target("Zed", false),
+            target("TextEdit", false),
+            target("Typora", true),
+        ]);
+        let names: Vec<&str> = ordered.iter().map(|t| t.name.as_str()).collect();
+        assert_eq!(names, ["Typora", "TextEdit", "Zed"]);
+    }
+
+    /// 真的问一次 LaunchServices：本机至少有一个应用能打开这个仓库目录，
+    /// 默认应用排最前，名字与图标都没丢。
+    #[test]
+    fn open_targets_come_back_with_default_first() {
+        let targets = for_path(env!("CARGO_MANIFEST_DIR"));
+        assert!(!targets.is_empty(), "目录一个能打开的应用都没有");
+        assert!(targets[0].default, "默认应用没排在最前");
+        assert!(targets.iter().all(|t| !t.name.is_empty() && !t.bundle.is_empty()));
+        assert!(targets.iter().any(|t| t.icon.starts_with("data:image/png;base64,")));
     }
 
     #[test]

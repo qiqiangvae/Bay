@@ -9,9 +9,15 @@ export type MenuEntry =
       label: string;
       hint?: string;
       check?: boolean;
+      /** 图标 HTML（「打开方式」的应用图标）；其它菜单项不带。 */
+      icon?: string;
       /** 工具栏 ⋯ 菜单里的灰项；右键菜单不放灰项。 */
       disabled?: boolean;
+      /** 异步子菜单的占位行：不可点。 */
+      loading?: boolean;
       sub?: MenuEntry[];
+      /** 子菜单内容现取：先推一行加载态，`fill` 拿到后原地替换，不闪整块菜单。 */
+      lazy?: (fill: (items: MenuEntry[]) => void) => void;
       act?: () => void;
     }
   | { sep: true };
@@ -27,7 +33,7 @@ function root(): HTMLElement | null {
 }
 
 function usable(item: MenuEntry): item is Exclude<MenuEntry, { sep: true }> {
-  return !('sep' in item) && !item.disabled;
+  return !('sep' in item) && !item.disabled && !item.loading;
 }
 
 function actionIndexes(items: MenuEntry[]): number[] {
@@ -41,14 +47,16 @@ function actionIndexes(items: MenuEntry[]): number[] {
 function itemHTML(item: MenuEntry, index: number): string {
   if ('sep' in item) return '<div class="msep" role="separator"></div>';
   const check = item.check === undefined ? '' : `<span class="ck">${item.check ? '✓' : ''}</span>`;
+  const icon = item.icon ? `<span class="mic">${item.icon}</span>` : '';
   const hint = item.hint ? `<span class="hint">${esc(item.hint)}</span>` : '';
-  const arrow = item.sub ? '<span class="arrow">›</span>' : '';
+  const branch = Boolean(item.sub || item.lazy);
+  const arrow = branch ? '<span class="arrow">›</span>' : '';
   const role = item.check === undefined ? 'menuitem' : 'menuitemradio';
   const checked = item.check === undefined ? '' : ` aria-checked="${item.check}"`;
-  const popup = item.sub ? ' aria-haspopup="true" aria-expanded="false"' : '';
+  const popup = branch ? ' aria-haspopup="true" aria-expanded="false"' : '';
   const disabled = item.disabled ? ' aria-disabled="true"' : '';
-  const cls = item.disabled ? 'mi dis' : 'mi';
-  return `<div class="${cls}" role="${role}" tabindex="-1" data-i="${index}"${checked}${popup}${disabled}>${check}<span class="lb">${esc(
+  const cls = item.disabled || item.loading ? 'mi dis' : 'mi';
+  return `<div class="${cls}" role="${role}" tabindex="-1" data-i="${index}"${checked}${popup}${disabled}>${check}${icon}<span class="lb">${esc(
     item.label,
   )}</span>${hint}${arrow}</div>`;
 }
@@ -74,9 +82,15 @@ function closeDeeper(level: Level): void {
   level.el.querySelectorAll('.mi[aria-expanded="true"]').forEach((node) => node.setAttribute('aria-expanded', 'false'));
 }
 
-function pushLevel(items: MenuEntry[], x: number, y: number, label?: string, parentRect?: DOMRect): void {
+function pushLevel(
+  items: MenuEntry[],
+  x: number,
+  y: number,
+  label?: string,
+  parentRect?: DOMRect,
+): Level | null {
   const host = root();
-  if (!host) return;
+  if (!host) return null;
   const el = document.createElement('div');
   el.className = 'menu';
   el.setAttribute('role', 'menu');
@@ -106,24 +120,46 @@ function pushLevel(items: MenuEntry[], x: number, y: number, label?: string, par
   levels.push(level);
   const first = actionIndexes(items)[0] ?? -1;
   focusIndex(level, first);
+  return level;
 }
 
 function openSub(level: Level, index: number): void {
   const item = level.items[index];
-  if (!item || 'sep' in item || !item.sub) return;
+  if (!item || 'sep' in item) return;
+  if (!item.sub?.length && !item.lazy) return;
   closeDeeper(level);
   const node = level.el.querySelector<HTMLElement>(`.mi[data-i="${index}"]`);
   if (!node) return;
   node.setAttribute('aria-expanded', 'true');
   const parentRect = level.el.getBoundingClientRect();
-  if (!item.sub.length) return;
-  pushLevel(item.sub, parentRect.right - 6, node.getBoundingClientRect().top - 6, item.label, parentRect);
+  const top = node.getBoundingClientRect().top - 6;
+  if (item.sub) {
+    if (item.sub.length) pushLevel(item.sub, parentRect.right - 6, top, item.label, parentRect);
+    return;
+  }
+  if (!item.lazy) return;
+  const child = pushLevel([{ label: '正在查找应用…', loading: true }], parentRect.right - 6, top, item.label, parentRect);
+  if (!child) return;
+  item.lazy((items) => {
+    if (!levels.includes(child)) return;
+    if (!items.length) {
+      if (levels[levels.length - 1] === child) levels.pop()?.el.remove();
+      return;
+    }
+    child.items = items;
+    child.el.innerHTML = items.map(itemHTML).join('');
+    // 换上一整张列表后可能顶出视口下缘，重新夹一次。
+    const box = child.el.getBoundingClientRect();
+    if (box.top + box.height > window.innerHeight - 6) {
+      child.el.style.top = `${Math.max(6, window.innerHeight - 6 - box.height)}px`;
+    }
+  });
 }
 
 function activate(level: Level, index: number): void {
   const item = level.items[index];
   if (!item || !usable(item)) return;
-  if (item.sub) {
+  if (item.sub || item.lazy) {
     openSub(level, index);
     return;
   }
@@ -138,7 +174,7 @@ function moveFocus(level: Level, step: number): void {
   const next = indexes[(at + step + indexes.length) % indexes.length];
   focusIndex(level, next);
   const item = level.items[next];
-  if (item && !('sep' in item) && item.sub) openSub(level, next);
+  if (item && !('sep' in item) && (item.sub || item.lazy)) openSub(level, next);
   else closeDeeper(level);
 }
 
@@ -153,7 +189,7 @@ function typeahead(level: Level, key: string): void {
     if (!item || 'sep' in item) continue;
     if (!item.label.toLowerCase().startsWith(typeBuf)) continue;
     focusIndex(level, index);
-    if (item.sub) openSub(level, index);
+    if (item.sub || item.lazy) openSub(level, index);
     else closeDeeper(level);
     return;
   }
@@ -196,7 +232,7 @@ function onKey(event: KeyboardEvent): void {
     case 'ArrowRight': {
       swallow();
       const item = level.items[level.focus];
-      if (item && !('sep' in item) && item.sub) openSub(level, level.focus);
+      if (item && !('sep' in item) && (item.sub || item.lazy)) openSub(level, level.focus);
       return;
     }
     case 'ArrowLeft': {
@@ -273,7 +309,7 @@ export function wireMenus(): void {
     if (level.focus === index) return;
     focusIndex(level, index);
     const item = level.items[index];
-    if (item && !('sep' in item) && item.sub) openSub(level, index);
+    if (item && !('sep' in item) && (item.sub || item.lazy)) openSub(level, index);
     else closeDeeper(level);
   });
 

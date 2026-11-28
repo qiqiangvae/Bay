@@ -15,7 +15,7 @@ macOS 文件管理器：Arc 式工作区 + 侧栏标签，右侧是终端式方�
 - **简介**：`⌘I` 或工具栏尾部「ⓘ」召出右侧抽屉卡片，跟着焦点面板的选中走——单文件看种类 / 大小 / 修改与创建时间 / 位置 / 权限，单文件夹点「计算」才遍历出总大小（可随时停止、结果记住），多选看合计，没有选中时看当前目录。浮层不占宽度，`Esc` 收起。
 - **撤销**：`⌘Z` 撤销上一步文件操作（复制、移动、重命名、新建文件夹、移到废纸篓），删除会从废纸篓搬回原目录；操作完成的提示条上也有「撤销」。内存里保留 20 步，不跨重启，不做重做。
 - **选择与键盘**：`⌘A` 全选、`⇧↑↓` 连选、`Home`/`End` 跳首尾、直接键入字母定位、`⌘↓` 打开；空格交系统 Quick Look 预览，再按一次关掉。
-- **右键菜单**：行（含复制 / 剪切）、面板空白（含粘贴）、侧栏标签、工作区名各有自己的菜单——在新面板区 / 分栏中打开、复制·移动到指定面板、复制名称 / 路径、固定、在 Finder 中显示、在终端中打开、批量的废纸篓；显示方式与排序方式、配色收进子菜单，键盘 `↑↓` `↵` `→` `←` `Esc` 可用，不可用的动作不出现。
+- **右键菜单**：行（含复制 / 剪切）、面板空白（含粘贴）、侧栏标签、工作区名各有自己的菜单——打开方式 ▸（能用它打开这个条目的应用，默认那个排最前，末尾「其他…」可挑任意 `.app`）、在新面板区 / 分栏中打开、复制·移动到指定面板、复制名称 / 路径、固定、在 Finder 中显示、在终端中打开、批量的废纸篓；显示方式与排序方式、配色收进子菜单，键盘 `↑↓` `↵` `→` `←` `Esc` 可用，不可用的动作不出现。
 - **设置页**：`⌘,` 或侧栏底部齿轮打开，和目录页一样是独立标签，已打开就切过去、否则在当前面板区新增一块面板装它；主题（原生 / 液态玻璃 / Islands，玻璃另有 Regular / Clear 档）、明暗、强调色（预设色点 + 取色器自定义，选中底色与淡底自动派生）、应用图标、文件图标、默认终端 / 默认编辑器（只列已安装的应用，也可以从系统面板挑任意 `.app`）、文件列表行间距 / 文字大小 / 字体、默认固定标签（iCloud 云盘 / 主目录 / 网络 / 硬盘与卷 / 废纸篓）的开关、显示隐藏文件、新目录页默认视图与排序、启动收起侧栏、冲突默认策略、数据位置与版本、重置、快捷键说明。
 - **应用图标**：四选一（窗里是海 / 百叶窗 / 月桂叶 / 括号湾），默认「窗里是海」；切换立刻反映到运行中的 Dock，Finder 里显示的仍是安装包自带的那个。
 - **文件图标**：三选一——内置手绘那套（默认，10 个分类）、Material Icon Theme、Catppuccin Icons（MIT，四个风味：跟随亮暗的「跟随主题」或手动 Latte / Frappé / Macchiato / Mocha）。主题按文件名、扩展名、文件夹名认到具体技术栈，切换立即重绘列表与图标视图。
@@ -49,7 +49,7 @@ pnpm test    # 前端：面板树、面板区与工作区不变量、动作表�
 ## 文档
 
 - 技术方案：[docs/architecture.md](docs/architecture.md)
-- 交互原型：[docs/prototype/bay-ui-prototype.html](docs/prototype/bay-ui-prototype.html)、[侧栏拖动排序](docs/prototype/bay-tab-drag-sort-prototype.html)、[设置页](docs/prototype/bay-settings-page-prototype.html)、[右键菜单](docs/prototype/bay-context-menu-prototype.html)、[窗口工具栏](docs/prototype/bay-toolbar-prototype.html)、[工具栏快捷动作](docs/prototype/bay-toolbar-quick-actions-prototype.html)、[拖动改尺寸](docs/prototype/bay-resize-prototype.html)、[文件剪贴板与撤销](docs/prototype/bay-file-clipboard-prototype.html)、[拖放](docs/prototype/bay-drag-drop-prototype.html)、[拖出到 Finder](docs/prototype/bay-drag-out-prototype.html)、[文件列表外观](docs/prototype/bay-list-appearance-prototype.html)、[强调色](docs/prototype/bay-accent-color-prototype.html)、[简介](docs/prototype/bay-inspector-prototype.html)
+- 交互原型：[docs/prototype/bay-ui-prototype.html](docs/prototype/bay-ui-prototype.html)、[侧栏拖动排序](docs/prototype/bay-tab-drag-sort-prototype.html)、[设置页](docs/prototype/bay-settings-page-prototype.html)、[右键菜单](docs/prototype/bay-context-menu-prototype.html)、[打开方式](docs/prototype/bay-open-with-prototype.html)、[窗口工具栏](docs/prototype/bay-toolbar-prototype.html)、[工具栏快捷动作](docs/prototype/bay-toolbar-quick-actions-prototype.html)、[拖动改尺寸](docs/prototype/bay-resize-prototype.html)、[文件剪贴板与撤销](docs/prototype/bay-file-clipboard-prototype.html)、[拖放](docs/prototype/bay-drag-drop-prototype.html)、[拖出到 Finder](docs/prototype/bay-drag-out-prototype.html)、[文件列表外观](docs/prototype/bay-list-appearance-prototype.html)、[强调色](docs/prototype/bay-accent-color-prototype.html)、[简介](docs/prototype/bay-inspector-prototype.html)
 - UI 打磨对照原型（现状 / 建议）：[docs/prototype/bay-ui-polish-prototype.html](docs/prototype/bay-ui-polish-prototype.html)
 - 主题（原生 / 液态玻璃 / Islands × 明暗）原型：[docs/prototype/bay-skin-themes-prototype.html](docs/prototype/bay-skin-themes-prototype.html)
 - 术语与决策：[GLOSSARY.md](GLOSSARY.md)、[docs/adr](docs/adr)

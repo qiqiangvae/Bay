@@ -11,6 +11,7 @@ import type {
   FsError,
   OpConflict,
   OpDone,
+  OpenTarget,
   OpProgress,
   OpRequest,
   PlaceInfo,
@@ -57,6 +58,8 @@ export const ipc = {
   externalApps: (terminal: string, editor: string) =>
     invoke<ExternalAppList>('external_apps', { terminal, editor }),
   openWithApp: (bundle: string, path: string) => invoke<void>('open_with_app', { bundle, path }),
+  /** 「打开方式」的候选：能打开这个条目的应用，默认应用在前。 */
+  openApps: (path: string) => invoke<OpenTarget[]>('open_apps', { path }),
   /** 系统应用选择面板；取消时返回 null。 */
   chooseApp: () => invoke<ExternalApp | null>('choose_app'),
   preview: (path: string) => invoke<void>('preview_file', { path }),

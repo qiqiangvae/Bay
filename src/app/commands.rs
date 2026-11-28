@@ -366,6 +366,12 @@ pub fn open_with_app(bundle: String, path: String) -> Result<(), FsError> {
     apps::open(&bundle, &path)
 }
 
+/// 「打开方式」的候选：能打开这个条目的应用，默认应用在前，图标是 32px PNG 的 data URL。
+#[tauri::command]
+pub fn open_apps(path: String) -> Vec<apps::OpenTarget> {
+    apps::for_path(&path)
+}
+
 /// 系统应用选择面板：取消时返回 null。
 #[tauri::command]
 pub fn choose_app(app: AppHandle) -> Result<Option<apps::ExternalApp>, FsError> {

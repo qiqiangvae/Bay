@@ -108,6 +108,18 @@ describe('行菜单', () => {
     expect(labels(rowMenu(ctx({ lead: entry('src', 'dir'), terminal: 'iTerm2' })))).toContain('在「iTerm2」中打开');
   });
 
+  it('打开方式紧跟打开，多选时也留着', () => {
+    const text = labels(rowMenu(ctx({ lead: entry('a.txt') })));
+    expect(text[text.indexOf('打开') + 1]).toBe('打开方式');
+    // 打开只认单选，打开方式可以一次交给应用多个条目。
+    expect(labels(rowMenu(ctx({ lead: entry('a.txt'), sel: 3 })))).toContain('打开方式');
+  });
+
+  it('设置页没有行菜单动作，打开方式也不出现', () => {
+    const text = labels(rowMenu(ctx({ page: page({ kind: 'settings' }), lead: entry('a.txt') })));
+    expect(text).not.toContain('打开方式');
+  });
+
   it('多选时没有单目标动作，只剩批量动作', () => {
     const text = labels(rowMenu(ctx({ lead: entry('a.txt'), sel: 3 })));
     expect(text).not.toContain('打开');
