@@ -2322,6 +2322,11 @@ function wireUiEvents(): void {
 
   document.addEventListener('input', (event) => {
     const input = event.target as HTMLInputElement;
+    // 强调色的取色器：拖动时即时生效，色点、色块与 hex 由设置页自己同步。
+    if (input.dataset.accentpick) {
+      applySetting('accent', input.value);
+      return;
+    }
     if (!input.classList.contains('search')) return;
     // 设置页的过滤框：命中行标题与说明，组头命中时整组保留。
     if (input.dataset.setfilter) {
