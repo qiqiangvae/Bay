@@ -1,8 +1,9 @@
 import { abbrevPath, baseName, esc, fmtBytes, isWithin, pretty, samePath } from './format';
 import { I, PLACE_ICON } from './icons';
+import * as L from './layout';
 import { store, viewOf, ws } from './state';
 import type { Page, VolumeInfo } from './types';
-import { groupColor, groupCount, groupIndexOf, paneCount, tabOrderIds } from './workspace';
+import { groupColor, groupCount, groupIndexOf, paneCount } from './workspace';
 
 const TAGCOLOR: Record<string, string> = {
   blue: '#0a84ff', purple: '#bf5af2', orange: '#ff9f0a', green: '#30d158', pink: '#ff375f',
@@ -91,16 +92,21 @@ export function renderSidebar(): void {
       <span class="ws-chev">${I.chevD}</span>
     </button>`;
 
-  // 固定区按页面的固定先后排，不随开关重排；临时区按面板树顺序。
+  // 固定区按页面的固定先后排（拖动可改）；临时区按面板区成块，块里按面板树先序。
+  // 组里的固定标签留在固定区，所以块里只放这个区的临时标签；整组都是固定标签的区在临时区没有行。
   const pinned = w.pages.filter((page) => page.pinned);
-  const ordered = tabOrderIds(w)
-    .map((id) => w.pages.find((page) => page.id === id))
-    .filter((page): page is Page => Boolean(page));
-  const temp = ordered.filter((page) => !page.pinned);
+  const byId = new Map(w.pages.map((page) => [page.id, page]));
+  const blocks = w.groups.flatMap((group, index) => {
+    const rows = L.paneIds(group.node)
+      .map((id) => byId.get(id))
+      .filter((page): page is Page => page !== undefined && !page.pinned);
+    return rows.length ? [{ index, rows }] : [];
+  });
   // 固定区与临时区不写分区名，中间只有一条分割线；固定入口在标签右键与面板 ⋯ 菜单里。
-  let html = pinned.length ? pageItemsHTML(pinned) : '<div class="hint">右键标签可固定到这里</div>';
+  const zone = (name: string, inner: string) => `<div class="tabzone" data-zone="${name}">${inner}</div>`;
+  let html = zone('pin', pinned.length ? pageItemsHTML(pinned) : '<div class="hint">右键标签可固定到这里</div>');
   html += '<div class="zone-sep"></div>';
-  if (temp.length) html += pageItemsHTML(temp);
+  html += zone('temp', blocks.map(({ index, rows }) => `<div class="tabgroup" data-group="${index}">${pageItemsHTML(rows)}</div>`).join(''));
   // 新建入口是临时区最后一行：和标签同高、同圆角，带 + 与快捷键，点了就多一个面板区。
   html += `<button class="page-add" data-newgroup="1" title="新建面板区 ⌘T">${I.plus}<span class="nm">新建面板区</span><kbd>⌘T</kbd></button>`;
   nav.innerHTML = html;

@@ -5,7 +5,7 @@ macOS 文件管理器：Arc 式工作区 + 侧栏标签，右侧是终端式方�
 ## 现在有什么
 
 - **侧栏**：导航区（工作区切换、`⌘K` 前往路径）、固定区（固定标签 + 默认固定标签：iCloud 云盘 / 主目录 / 网络 / 挂载卷 / 废纸篓，开关在设置里）、一条分割线、临时区（临时标签 + 末尾一行「＋ 新建面板区」，`⌘T`）；底部条是工作区色点与设置齿轮；可收起成窄轨，右缘可拖动调宽（200–420px，宽度会记住）。
-- **标签与面板区**：一个标签就是一块面板；同一面板区里的标签一起显示，`⌘D` 右侧分栏、`⌘⇧D` 下方分栏只在当前面板区里生效，面板数不设上限、按块等分，切完可以拖动两块之间的缝改比例（比例会记住）。临时区末尾的「新建面板区」行（`⌘T`）新建一个面板区，点标签切换面板区，同一时刻只显示当前面板区；侧栏顺序固定。
+- **标签与面板区**：一个标签就是一块面板；同一面板区里的标签一起显示，`⌘D` 右侧分栏、`⌘⇧D` 下方分栏只在当前面板区里生效，面板数不设上限、按块等分，切完可以拖动两块之间的缝改比例（比例会记住）。临时区末尾的「新建面板区」行（`⌘T`）新建一个面板区，点标签切换面板区，同一时刻只显示当前面板区。侧栏标签可以拖动排序：固定区每条单独拖，临时区按面板区整组拖，跨区不拖；顺序会记住。
 - **窗口工具栏**：内容区顶部固定一条统一快捷操作（顶栏空白处可拖动窗口、双击缩放），按对象分四组——新建文件夹 / 重命名 / 删除 ｜ 复制到（带目标菜单，`F5` / `F6`）｜ 右侧分栏 / 下方分栏 ｜ 列表·图标 / 排序 / 显示隐藏文件；复制路径（`⌘⇧C`）与过滤（`/`）在尾部 ⋯ 里。作用对象是焦点面板与其选中项，焦点在设置页时只留显示隐藏文件与 ⋯。每块面板自己的工具区只剩返回 / 前进 / 面包屑 / 过滤 / 面板菜单。
 - **浏览**：列表 / 图标视图、按名称/修改日期/大小/种类排序、当前目录内过滤（`/`、`⌘F` 或面板菜单）、显示隐藏文件、面包屑与前进后退历史；列表表头三条竖缝可拖动改列宽（只作用于当前面板、重启回默认，名称列占满剩余）；列表行高、字号与字体可在设置里调（字体自动探测系统字体，下拉里可搜，也可手输，没装的退回系统默认）；偶数行带一层很浅的底色，行与行更好分；空目录给一屏空态，直接点「新建文件夹」。
 - **搜索**：过滤框里按 `⌘↵`（过滤没命中时，空态里也有「在子目录中搜索」这一条）在当前目录下递归找名字。结果占据面板（名称 / 位置 / 修改日期 / 大小），默认跳过 `node_modules`、`.git`、`target` 等目录，底部说清跳了哪些并可「显示这些目录」只看这一次；被搜索目录里的 `.bayignore` 追加规则（语法同 `.gitignore`，不要求是 git 仓库）。`Esc` 退回目录。
@@ -49,7 +49,7 @@ pnpm test    # 前端：面板树、面板区与工作区不变量、动作表�
 ## 文档
 
 - 技术方案：[docs/architecture.md](docs/architecture.md)
-- 交互原型：[docs/prototype/bay-ui-prototype.html](docs/prototype/bay-ui-prototype.html)、[设置页](docs/prototype/bay-settings-page-prototype.html)、[右键菜单](docs/prototype/bay-context-menu-prototype.html)、[窗口工具栏](docs/prototype/bay-toolbar-prototype.html)、[拖动改尺寸](docs/prototype/bay-resize-prototype.html)、[文件剪贴板与撤销](docs/prototype/bay-file-clipboard-prototype.html)、[拖放](docs/prototype/bay-drag-drop-prototype.html)、[拖出到 Finder](docs/prototype/bay-drag-out-prototype.html)、[文件列表外观](docs/prototype/bay-list-appearance-prototype.html)、[简介](docs/prototype/bay-inspector-prototype.html)
+- 交互原型：[docs/prototype/bay-ui-prototype.html](docs/prototype/bay-ui-prototype.html)、[侧栏拖动排序](docs/prototype/bay-tab-drag-sort-prototype.html)、[设置页](docs/prototype/bay-settings-page-prototype.html)、[右键菜单](docs/prototype/bay-context-menu-prototype.html)、[窗口工具栏](docs/prototype/bay-toolbar-prototype.html)、[拖动改尺寸](docs/prototype/bay-resize-prototype.html)、[文件剪贴板与撤销](docs/prototype/bay-file-clipboard-prototype.html)、[拖放](docs/prototype/bay-drag-drop-prototype.html)、[拖出到 Finder](docs/prototype/bay-drag-out-prototype.html)、[文件列表外观](docs/prototype/bay-list-appearance-prototype.html)、[简介](docs/prototype/bay-inspector-prototype.html)
 - UI 打磨对照原型（现状 / 建议）：[docs/prototype/bay-ui-polish-prototype.html](docs/prototype/bay-ui-polish-prototype.html)
 - 主题（原生 / 液态玻璃 / Islands × 明暗）原型：[docs/prototype/bay-skin-themes-prototype.html](docs/prototype/bay-skin-themes-prototype.html)
 - 术语与决策：[GLOSSARY.md](GLOSSARY.md)、[docs/adr](docs/adr)
