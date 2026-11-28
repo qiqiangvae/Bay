@@ -1,7 +1,12 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Bay 主窗口：需要事件监听、基础窗口能力、顶栏拖动窗口与切换窗口材质（主题）",
+  "description": "Bay 主窗口：需要事件监听、基础窗口能力、顶栏拖动窗口、切换窗口材质（主题）与同步原生外观（明暗）",
   "windows": ["main"],
-  "permissions": ["core:default", "core:window:allow-start-dragging", "core:window:allow-set-effects"]
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-set-effects",
+    "core:window:allow-set-theme"
+  ]
 }

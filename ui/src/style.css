@@ -600,7 +600,9 @@ html.drag-lock, html.drag-lock * { -webkit-user-select: none !important; user-se
   -webkit-backdrop-filter: var(--glass-blur-lg);
   box-shadow: inset 0 1px 0 var(--glass-spec);
 }
-:root[data-skin="glass"] .panes { gap: 8px; padding: 8px; background: transparent; }
+/* 缝里不能只留窗口那层材质板：它按壁纸取色，亮壁纸下会被提亮成一条灰白带。
+   铺一层和侧栏/工具栏同一档的玻璃介质，缝才和 chrome 是一个面。 */
+:root[data-skin="glass"] .panes { gap: 8px; padding: 8px; background: var(--glass-chrome); }
 :root[data-skin="glass"] .pane {
   background: var(--glass-pane);
   border: 0.5px solid var(--pane-line);

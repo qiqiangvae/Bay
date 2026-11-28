@@ -72,6 +72,8 @@ export const ipc = {
         : [Effect.Sidebar],
       state: EffectState.FollowsWindowActiveState,
     }),
+  /** 原生外观：窗口材质与原生面板按它取亮/暗变体；传 null 表示跟随系统。 */
+  setWindowTheme: (theme: 'dark' | 'light' | null) => getCurrentWindow().setTheme(theme),
   saveState: (state: unknown) => invoke<void>('save_state', { state }),
   loadState: () => invoke<unknown | null>('load_state'),
   appInfo: () => invoke<AppInfo>('app_info'),
