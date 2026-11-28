@@ -112,9 +112,10 @@ html[data-theme=dark]{
 
 /* ========== 主区域 ========== */
 .main{flex:1;min-width:0;display:flex;flex-direction:column}
-/* 面板区 = 一排等宽的容器；容器之间用 6px 底色间隙 + 一根发丝线分开 */
-.panes{flex:1;min-height:0;display:flex;gap:6px;background:var(--bg)}
-.cont{flex:1;min-width:0;min-height:0;display:flex;overflow:hidden;background:var(--list);box-shadow:inset 0 0 0 .5px var(--line)}
+/* 面板区 = 一排等宽的容器；每个容器是独立的一张卡（圆角 + 发丝线 + 微阴影），容器之间留间隙 */
+.panes{flex:1;min-height:0;display:flex;gap:9px;padding:9px;background:var(--bg)}
+.cont{flex:1;min-width:0;min-height:0;display:flex;overflow:hidden;background:var(--list);border-radius:9px;box-shadow:0 0 0 .5px var(--line),0 1px 3px rgba(0,0,0,.07)}
+html[data-theme=dark] .cont{box-shadow:0 0 0 .5px var(--line),0 1px 3px rgba(0,0,0,.4)}
 .pane{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;position:relative;container-type:inline-size}
 @container (max-width:360px){ .pane .searchbox{display:none} }
 .split{display:flex;flex:1;min-width:0;min-height:0}
@@ -888,7 +889,9 @@ function splitToPath(path) {
 }
 /* 侧栏「+」：新开一个标签，独占一个新容器（复制当前目录，临时标签） */
 function newTab() {
-  addContainer(copyFocused().copy);
+  const { copy } = copyFocused();
+  addContainer(copy);
+  toast('已新开一个容器，里面只有「' + baseName(copy.path) + '」这一块面板');
 }
 /* 关闭标签：把它那块面板从所属容器里摘掉。焦点先落在同容器的相邻面板（先右/下再左/上），
    容器里的面板全没了容器才消失、顺延到下一个容器（没有下一个就上一个）的第一块面板；
