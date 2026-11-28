@@ -73,9 +73,12 @@ export function isSettingsPage(page: Page | undefined): boolean {
   return page?.kind === 'settings';
 }
 
-/** 非目录页的侧栏名：设置 / Agent / 结果。 */
-export function shellPageName(kind: Page['kind']): string {
-  return kind === 'settings' ? '设置' : kind === 'agent' ? 'Agent' : kind === 'result' ? '结果' : '';
+/** 非目录页的侧栏名：设置直接用 kind，Agent / 结果带上各自的标题。 */
+export function shellPageName(page: Page): string {
+  if (page.kind === 'settings') return '设置';
+  if (page.kind === 'agent') return `Agent: ${page.title || '新会话'}`;
+  if (page.kind === 'result') return `译文: ${page.title || '结果'}`;
+  return '';
 }
 
 export function makeWorkspace(

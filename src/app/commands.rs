@@ -468,6 +468,30 @@ fn backup_file(file: &Path) -> Result<(), FsError> {
     }
 }
 
+/// 导出 agent 的结果：把一段文本写成文件。目标已存在时拒绝——前端先顺延名字，绝不让导出覆盖别人的文件。
+#[tauri::command]
+pub fn write_text(path: String, contents: String) -> Result<(), FsError> {
+    pathutil::validate_path(&path)?;
+    let target = Path::new(&path);
+    if let Some(dir) = target.parent() {
+        if !dir.is_dir() {
+            return Err(FsError::new(
+                ErrorCode::NotADirectory,
+                format!("目标目录不存在：{}", dir.display()),
+                dir.to_str(),
+            ));
+        }
+    }
+    if target.exists() {
+        return Err(FsError::new(
+            ErrorCode::Busy,
+            format!("同名文件已存在：{}", target.display()),
+            target.to_str(),
+        ));
+    }
+    std::fs::write(target, contents).map_err(|e| FsError::from_io(&e, target.to_str()))
+}
+
 /// 设置页的「数据与关于」：版本号与 state.json 位置。
 #[tauri::command]
 pub fn app_info(app: State<'_, AppState>) -> serde_json::Value {

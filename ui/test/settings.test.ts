@@ -89,6 +89,20 @@ describe('settings page', () => {
     for (const key of ['showHidden', 'railStart']) {
       expect(html).toContain(`data-toggle="${key}"`);
     }
+    // 面板改版后的三组：能力 / 结果面板 / 缓存
+    for (const title of ['Agent', '能力', '结果面板', '缓存']) {
+      expect(html).toContain(title);
+    }
+    // 结果面板：默认视图三档 + 同步滚动开关 + 导出默认两档
+    expect(html).toContain('data-set="resultView"');
+    for (const view of ['src', 'trans', 'cmp']) {
+      expect(html).toContain(`data-set="resultView" data-value="${view}"`);
+    }
+    expect(html).toContain('data-toggle="compareSyncScroll"');
+    expect(html).toContain('data-set="exportView" data-value="cmp"');
+    expect(html).toContain('data-toggle="cacheEnabled"');
+    // 旧的「按宽度分档」说法不该还留在设置里
+    expect(html).not.toContain('窄面板照常打开');
     // 默认固定标签分组：只有 5 个分项开关，没有总开关
     expect(html).toContain('<b>默认固定标签</b>');
     for (const key of ['locCloud', 'locHome', 'locNetwork', 'locVolumes', 'locTrash']) {

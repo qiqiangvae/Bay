@@ -1,108 +1,102 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
 import {
   forgetResult,
   forgetResultsExcept,
-  paintResult,
+  paragraphCount,
   resultDocOf,
+  resultExportViewOf,
   resultViewOf,
-  selectPara,
-  selectedParaOf,
+  setResultDefaults,
   setResultDoc,
   setResultView,
+  syncEnabledOf,
+  setSyncEnabled,
 } from '../src/result';
 
 const PAGE = 'p_result';
 
-function doc(paragraphs: { o: string; t: string }[] | null = null) {
-  return { title: '译文 · 报告.pdf', text: '全文', paragraphs, langLabel: '简体中文', sourcePath: '/a.pdf' };
+function doc(over: Partial<Parameters<typeof setResultDoc>[1]> = {}) {
+  return {
+    title: '译文: 报告.pdf',
+    target: '全文',
+    source: 'source text',
+    langLabel: '简体中文',
+    sourcePath: '/a.pdf',
+    ...over,
+  };
 }
 
 describe('结果面板的文档与视图', () => {
-  beforeEach(() => forgetResult(PAGE));
+  beforeEach(() => {
+    forgetResult(PAGE);
+    setResultDefaults('trans', true);
+  });
 
-  it('钉出结果时记下文档；没设视图时按宽度给默认（无面板就是译文）', () => {
+  it('钉出结果时记下身份；没切过视图就按设置的默认视图', () => {
     setResultDoc(PAGE, doc());
-    expect(resultDocOf(PAGE)?.title).toBe('译文 · 报告.pdf');
-    // 测试里没有真实面板，宽度取 0，落到「译文」。
-    expect(resultViewOf(PAGE)).toBe('translate');
-  });
+    expect(resultDocOf(PAGE)?.title).toBe('译文: 报告.pdf');
+    expect(resultViewOf(PAGE)).toBe('trans');
 
-  it('用户可以切到对照，切换会被记住', () => {
-    setResultDoc(PAGE, doc([{ o: 'a', t: '甲' }]));
-    setResultView(PAGE, 'compare');
-    expect(resultViewOf(PAGE)).toBe('compare');
-    setResultView(PAGE, 'translate');
-    expect(resultViewOf(PAGE)).toBe('translate');
-  });
-
-  it('逐段选中只记一个下标，选同一段再点一次就取消', () => {
-    setResultDoc(PAGE, doc([{ o: 'a', t: '甲' }, { o: 'b', t: '乙' }]));
-    expect(selectedParaOf(PAGE)).toBe(-1);
-    selectPara(PAGE, 1);
-    expect(selectedParaOf(PAGE)).toBe(1);
-    selectPara(PAGE, -1);
-    expect(selectedParaOf(PAGE)).toBe(-1);
-  });
-
-  it('关掉结果面板时文档、视图与选中一起丢', () => {
+    setResultDefaults('cmp', true);
+    forgetResult(PAGE);
     setResultDoc(PAGE, doc());
-    setResultView(PAGE, 'compare');
-    selectPara(PAGE, 0);
+    expect(resultViewOf(PAGE)).toBe('cmp');
+  });
+
+  it('三个视图都能切，切过之后按这块面板记', () => {
+    setResultDoc(PAGE, doc());
+    for (const view of ['src', 'trans', 'cmp'] as const) {
+      setResultView(PAGE, view);
+      expect(resultViewOf(PAGE)).toBe(view);
+    }
+  });
+
+  it('没有原文时原文与对照都不成立，退回译文——不给点了没用的按钮', () => {
+    setResultDoc(PAGE, doc({ source: '' }));
+    setResultView(PAGE, 'cmp');
+    expect(resultViewOf(PAGE)).toBe('trans');
+    setResultView(PAGE, 'src');
+    expect(resultViewOf(PAGE)).toBe('trans');
+  });
+
+  it('导出跟着当前视图走', () => {
+    setResultDoc(PAGE, doc());
+    setResultView(PAGE, 'cmp');
+    expect(resultExportViewOf(PAGE)).toBe('cmp');
+  });
+
+  it('关掉结果面板时文档、视图一起丢', () => {
+    setResultDoc(PAGE, doc());
+    setResultView(PAGE, 'cmp');
     forgetResult(PAGE);
     expect(resultDocOf(PAGE)).toBeUndefined();
-    expect(selectedParaOf(PAGE)).toBe(-1);
-    expect(resultViewOf(PAGE)).toBe('translate');
+    expect(resultViewOf(PAGE)).toBe('trans');
+  });
+
+  it('只留下还在场的结果', () => {
+    setResultDoc('a', doc());
+    setResultDoc('b', doc());
+    forgetResultsExcept(new Set(['a']));
+    expect(resultDocOf('a')).toBeDefined();
+    expect(resultDocOf('b')).toBeUndefined();
   });
 });
 
-describe('结果面板的宽度观察', () => {
-  beforeEach(() => forgetResult(PAGE));
-  afterEach(() => vi.unstubAllGlobals());
-
-  it('面板 DOM 重画后 observer 换到新节点上，旧的那个断开', () => {
-    class FakeObserver {
-      static all: FakeObserver[] = [];
-      observed: unknown[] = [];
-      disconnected = false;
-      constructor(_callback: ResizeObserverCallback) {
-        FakeObserver.all.push(this);
-      }
-      observe(target: Element): void {
-        this.observed.push(target);
-      }
-      disconnect(): void {
-        this.disconnected = true;
-      }
-    }
-
-    const box = { innerHTML: '' };
-    const paneA = { clientWidth: 640, classList: { remove() {}, add() {} } };
-    const paneB = { clientWidth: 420, classList: { remove() {}, add() {} } };
-    let pane: unknown = paneA;
-    vi.stubGlobal('document', {
-      querySelector: (selector: string) =>
-        selector.startsWith('.result-body') ? box : selector.startsWith('.pane') ? pane : null,
-    });
-    vi.stubGlobal('ResizeObserver', FakeObserver);
-    setResultDoc(PAGE, doc([{ o: 'a', t: '甲' }]));
-
-    paintResult(PAGE);
-    expect(FakeObserver.all.length).toBe(1);
-    expect(FakeObserver.all[0].observed).toEqual([paneA]);
-
-    // 面板被整块重画：新节点必须重新挂上观察，否则档位不跟着宽度变。
-    pane = paneB;
-    paintResult(PAGE);
-    expect(FakeObserver.all.length).toBe(2);
-    expect(FakeObserver.all[0].disconnected).toBe(true);
-    expect(FakeObserver.all[1].observed).toEqual([paneB]);
+describe('对照的同步滚动开关', () => {
+  it('默认开；关掉之后结果面板不再跟着另一边滚', () => {
+    setResultDefaults('cmp', true);
+    expect(syncEnabledOf()).toBe(true);
+    setSyncEnabled(false);
+    expect(syncEnabledOf()).toBe(false);
+    setResultDefaults('cmp', true);
+    expect(syncEnabledOf()).toBe(true);
   });
+});
 
-  it('只丢掉不在场的结果面板', () => {
-    setResultDoc('p_gone', doc());
-    setResultDoc('p_keep', doc());
-    forgetResultsExcept(new Set(['p_keep']));
-    expect(resultDocOf('p_gone')).toBeUndefined();
-    expect(resultDocOf('p_keep')?.title).toBe('译文 · 报告.pdf');
+describe('段数读数', () => {
+  it('按空行分段，空串是 0', () => {
+    expect(paragraphCount('')).toBe(0);
+    expect(paragraphCount('一段')).toBe(1);
+    expect(paragraphCount('一段\n\n二段\n\n\n三段')).toBe(3);
   });
 });

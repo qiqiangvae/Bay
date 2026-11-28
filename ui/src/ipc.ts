@@ -94,6 +94,8 @@ export const ipc = {
     }),
   /** 原生外观：窗口材质与原生面板按它取亮/暗变体；传 null 表示跟随系统。 */
   setWindowTheme: (theme: 'dark' | 'light' | null) => getCurrentWindow().setTheme(theme),
+  /** 导出：把一段文本写成文件（目标已存在时由 Rust 拒绝，不覆盖）。 */
+  writeText: (path: string, contents: string) => invoke<void>('write_text', { path, contents }),
   saveState: (state: unknown) => invoke<void>('save_state', { state }),
   loadState: () => invoke<unknown | null>('load_state'),
   /** 读不回来的 state.json 先挪成 .bak：接着会用默认状态写回，不备份就被盖掉。 */

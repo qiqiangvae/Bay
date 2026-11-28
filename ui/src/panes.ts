@@ -5,7 +5,8 @@ import { activeApp } from './apps';
 import { inspectorOpen } from './inspector';
 import { HEAD_H, emptyHTML, headHTML, rowHTML, rowKey, searchEmptyHTML, searchHeadHTML, searchRowHTML, tileHTML, visibleEntries } from './list';
 import { settingsPaneHTML } from './settings';
-import { agentPaneHTML, agentRuntime, paintChat, resultPaneHTML } from './agent';
+import { agentPaneHTML, agentRuntime, isRunning, paintChat, resultPaneHTML } from './agent';
+import { resultDocOf } from './result';
 import { agentPaneLabel } from './agentpresets';
 import { paintResult } from './result';
 import { COL_WIDTH, cutPaths, isDark, rowHeight, store, viewOf, ws } from './state';
@@ -80,9 +81,12 @@ function paneHTML(page: Page): string {
     const runtime = agentRuntime();
     const label = agentPaneLabel(store.agentCommand, runtime.name);
     const state = runtime.connected ? 'live' : runtime.connecting ? 'connecting' : 'idle';
-    return agentPaneHTML(page.id, label, state);
+    return agentPaneHTML(page.id, label, state, isRunning());
   }
-  if (page.kind === 'result') return resultPaneHTML(page.id, '');
+  if (page.kind === 'result') {
+    const doc = resultDocOf(page.id);
+    return resultPaneHTML(page.id, doc?.title ?? page.title ?? '', doc?.sourcePath ?? '');
+  }
   const w = ws();
   const search = viewOf(page.id).search;
   if (search) {

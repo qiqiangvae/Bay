@@ -8,10 +8,10 @@ import {
   cacheKey,
   canTranslate,
   canTranslateExt,
-  defaultResultView,
   exportName,
-  parseSegments,
-  tierFor,
+  sessionTitle,
+  sourceText,
+  splitBlocks,
   translatedText,
 } from '../src/translate';
 
@@ -81,22 +81,6 @@ describe('缓存与导出名', () => {
   });
 });
 
-describe('对照分档', () => {
-  it('按面板宽度分三档，边界值归到下限那一档', () => {
-    expect(tierFor(900)).toBe('wide');
-    expect(tierFor(640)).toBe('wide');
-    expect(tierFor(639)).toBe('mid');
-    expect(tierFor(420)).toBe('mid');
-    expect(tierFor(419)).toBe('narrow');
-    expect(tierFor(320)).toBe('narrow');
-  });
-
-  it('宽面板打开时直接落对照，窄面板先看译文', () => {
-    expect(defaultResultView(800)).toBe('compare');
-    expect(defaultResultView(500)).toBe('translate');
-  });
-});
-
 describe('完成后要不要自动开面板', () => {
   const base = { entry: 'fixed' as const, stopReason: 'end_turn', hasResultPanel: false, openedThisSession: false, userClosed: false };
 
@@ -139,10 +123,37 @@ describe('发给 agent 的 prompt 与段对解析', () => {
     expect(translatedText('甲\n\n乙')).toBe('甲\n\n乙');
   });
 
-  it('段对：段数一致才给对照，错位不给', () => {
+  it('原文块：只留 <src> 的内容，流式中没闭合的也算', () => {
+    expect(sourceText('<src>A</src><dst>甲</dst><src>B</src>')).toBe('A\n\nB');
+    expect(sourceText('只有译文')).toBe('');
+    expect(sourceText('<src>未闭合')).toBe('未闭合');
+  });
+
+  it('两块一起取：原文对不上段数也照给，不再要求一一配对', () => {
     const raw = '<src>A</src><dst>甲</dst><src>B</src><dst>乙</dst>';
-    expect(parseSegments(raw)).toEqual([{ o: 'A', t: '甲' }, { o: 'B', t: '乙' }]);
-    expect(parseSegments('<src>A</src><dst>甲</dst><src>B</src>')).toBeNull();
-    expect(parseSegments('只有译文')).toBeNull();
+    expect(splitBlocks(raw)).toEqual({ source: 'A\n\nB', target: '甲\n\n乙' });
+    // 少两段也能各自成块：对照不再依赖段数一致。
+    expect(splitBlocks('<src>A</src><dst>甲</dst><src>B</src>')).toEqual({ source: 'A\n\nB', target: '甲' });
+  });
+
+  it('没守格式时标签不外泄', () => {
+    expect(translatedText('<src>A</src>')).toBe('A');
+    expect(translatedText('<dst>甲')).toBe('甲');
+    expect(translatedText('没有任何标签的整篇')).toBe('没有任何标签的整篇');
+  });
+});
+
+describe('会话标题', () => {
+  it('取第一条指令的前 16 个字，超出补省略号', () => {
+    expect(sessionTitle('翻译这个文件')).toBe('翻译这个文件');
+    expect(sessionTitle('第一行\n第二行')).toBe('第一行');
+    expect(sessionTitle('把报告里的商户服务章节翻成简体中文，术语按 GLOSSARY 统一')).toBe('把报告里的商户服务章节翻成简体中…');
+  });
+
+  it('空指令给「新会话」，markdown 标记不进标题', () => {
+    expect(sessionTitle('')).toBe('新会话');
+    expect(sessionTitle('   \n  ')).toBe('新会话');
+    expect(sessionTitle('**重点** `code`')).toBe('重点 code');
+    expect(sessionTitle('- 列表项')).toBe('列表项');
   });
 });

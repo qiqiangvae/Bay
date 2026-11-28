@@ -1,39 +1,53 @@
 import { esc } from './format';
-import { I } from './icons';
-import { defaultResultView, tierFor, type Para } from './translate';
+import { mdToHtml } from './md';
 
 /**
- * 结果面板：agent 产出的一个结果，能钉成一块面板并排看。
- * 对照要「原文段 ↔ 译文段」，所以它只在拿到分块的时候成立；只有整篇译文时退回单栏，
- * 并在面板里说清为什么——不假装有对照。
+ * 结果面板：agent 产出的一个结果（译文，以及能拿到时的原文）。三个视图——
+ * 原文 / 译文 / 对照；对照是上原文、下译文两块，滚动按相同比例同步。
+ * 只有译文时不给原文与对照——不给点了没用的按钮。
  */
 
-export type { Para };
+export type ResultView = 'src' | 'trans' | 'cmp';
 
 export type ResultDoc = {
-  /** 面板头与标签上的名字：`译文 · 报告.pdf`。 */
+  /** 侧栏标签与面板头用的身份：`译文: 报告.pdf`。 */
   title: string;
-  /** 译文正文（整篇）。 */
-  text: string;
-  /** 分段对照；没有就是「结果通道还没给结构化块」。 */
-  paragraphs: Para[] | null;
+  /** 译文块。 */
+  target: string;
+  /** 原文块；agent 没给就是空串。 */
+  source: string;
   /** 目标语言标签，用于表头。 */
   langLabel: string;
-  /** 源文件路径：将来做「源文件已变化」与在 Finder 中显示。 */
+  /** 源文件路径：状态提示与「在 Finder 中显示」用它。 */
   sourcePath: string;
 };
 
-export type ResultView = 'translate' | 'compare';
-
 const docs = new Map<string, ResultDoc>();
 const views = new Map<string, ResultView>();
-const selected = new Map<string, number>();
+/** 每个页面的两块滚动位置：切视图回来不跳。 */
+const scrolls = new Map<string, { src: number; dst: number }>();
+
+/** 默认视图来自设置；用户在这块面板里切过之后按这块记。 */
+let defaultView: ResultView = 'trans';
+/** 对照的同步滚动；也是设置项。 */
+let syncEnabled = true;
+
+export function setResultDefaults(view: ResultView, sync: boolean): void {
+  defaultView = view;
+  syncEnabled = sync;
+}
+
+export function setSyncEnabled(next: boolean): void {
+  syncEnabled = next;
+}
+
+export function syncEnabledOf(): boolean {
+  return syncEnabled;
+}
 
 export function setResultDoc(pageId: string, doc: ResultDoc): void {
   docs.set(pageId, doc);
-  if (!views.has(pageId)) {
-    views.set(pageId, defaultResultView(panelWidth(pageId)));
-  }
+  if (!views.has(pageId)) views.set(pageId, defaultView);
 }
 
 export function resultDocOf(pageId: string): ResultDoc | undefined {
@@ -41,86 +55,51 @@ export function resultDocOf(pageId: string): ResultDoc | undefined {
 }
 
 export function forgetResult(pageId: string): void {
-  observers.get(pageId)?.observer.disconnect();
-  observers.delete(pageId);
   docs.delete(pageId);
   views.delete(pageId);
-  selected.delete(pageId);
+  scrolls.delete(pageId);
 }
 
 /** 丢掉所有不在场的结果：关标签、关面板区、删工作区之后统一走这里。 */
 export function forgetResultsExcept(alive: Set<string>): void {
-  const ids = new Set<string>([...docs.keys(), ...views.keys(), ...observers.keys()]);
-  for (const pageId of ids) {
+  for (const pageId of [...docs.keys(), ...views.keys(), ...scrolls.keys()]) {
     if (!alive.has(pageId)) forgetResult(pageId);
   }
 }
 
-/** 这块结果面板当前用哪个视图；宽度够就对照，否则译文。 */
+/** 这块结果面板当前用哪个视图。没有原文时对照与原文都不成立，退到译文。 */
 export function resultViewOf(pageId: string): ResultView {
-  const current = views.get(pageId);
-  if (current) return current;
-  return defaultResultView(panelWidth(pageId));
+  const doc = docs.get(pageId);
+  const wanted = views.get(pageId) ?? defaultView;
+  if (!doc?.source && wanted !== 'trans') return 'trans';
+  return wanted;
 }
 
 export function setResultView(pageId: string, view: ResultView): void {
   views.set(pageId, view);
 }
 
-export function selectedParaOf(pageId: string): number {
-  return selected.get(pageId) ?? -1;
+/** 右键「导出」用的：现在这块面板在看什么。 */
+export function resultExportViewOf(pageId: string): ResultView {
+  return resultViewOf(pageId);
 }
 
-export function selectPara(pageId: string, index: number): void {
-  if (index < 0) selected.delete(pageId);
-  else selected.set(pageId, index);
+/** 段数：正文里空行分段的数量，给吸顶条一行读数用。 */
+export function paragraphCount(text: string): number {
+  return text
+    .split(/\n{2,}/)
+    .map((item) => item.trim())
+    .filter(Boolean).length;
 }
 
-const observers = new Map<string, TierWatch>();
+const seg = (view: ResultView, canCompare: boolean): string =>
+  `<span class="seg" role="group" aria-label="视图">` +
+  `<button data-resultview="src" aria-pressed="${view === 'src'}" class="${view === 'src' ? 'on' : ''}"${canCompare ? '' : ' disabled'}  title="${canCompare ? '' : 'agent 这次没给原文'}">原文</button>` +
+  `<button data-resultview="trans" aria-pressed="${view === 'trans'}" class="${view === 'trans' ? 'on' : ''}">译文</button>` +
+  `<button data-resultview="cmp" aria-pressed="${view === 'cmp'}" class="${view === 'cmp' ? 'on' : ''}"${canCompare ? '' : ' disabled'}  title="${canCompare ? '' : 'agent 这次没给原文'}">对照</button>` +
+  `</span>`;
 
-/** observer 与它当前的观察对象：面板 DOM 被整块重画后，得换到新节点上。 */
-type TierWatch = { observer: ResizeObserver; pane: HTMLElement };
-
-/** 面板宽度变了就重算档位：判据是面板宽度，不是窗口宽度。 */
-function ensureTierObserver(pageId: string): void {
-  if (typeof document === 'undefined' || typeof ResizeObserver === 'undefined') return;
-  const pane = document.querySelector<HTMLElement>(`.pane[data-pane="${pageId}"]`);
-  const watch = observers.get(pageId);
-  if (watch && watch.pane === pane) return;
-  watch?.observer.disconnect();
-  observers.delete(pageId);
-  if (!pane) return;
-  const observer = new ResizeObserver(() => applyResultTier(pageId));
-  observer.observe(pane);
-  observers.set(pageId, { observer, pane });
-}
-
-function panelWidth(pageId: string): number {
-  if (typeof document === 'undefined') return 0;
-  const pane = document.querySelector<HTMLElement>(`.pane[data-pane="${pageId}"]`);
-  return pane?.clientWidth ?? 0;
-}
-
-/** 面板宽度决定对照的排版档位：≥640 双栏、≥420 堆叠、更窄折叠原文。 */
-export function applyResultTier(pageId: string): void {
-  if (typeof document === 'undefined') return;
-  const pane = document.querySelector<HTMLElement>(`.pane[data-pane="${pageId}"]`);
-  if (!pane) return;
-  const width = pane.clientWidth;
-  if (!width) return;
-  const tier = tierFor(width);
-  pane.classList.remove('tier-wide', 'tier-mid', 'tier-narrow');
-  pane.classList.add(`tier-${tier}`);
-}
-
-const paraHTML = (para: Para, index: number, active: boolean): string =>
-  `<div class="cmp-p${active ? ' focus' : ''}" data-para="${index}">` +
-  `<div class="o"><b class="tag">原文</b>${esc(para.o)}</div>` +
-  `<div class="t"><b class="tag">译文</b>${esc(para.t)}` +
-  `<span class="para-acts"><button data-paracopy="o">复制原文</button><button data-paracopy="t">复制译文</button></span>` +
-  `</div></div>`;
-
-/** 重画一块结果面板的正文。 */
+/** 重画一块结果面板的正文；`data-result` 容器由 panes.ts 提供。 */
 export function paintResult(pageId: string): void {
   const box = document.querySelector<HTMLElement>(`.result-body[data-result="${pageId}"]`);
   if (!box) return;
@@ -130,24 +109,76 @@ export function paintResult(pageId: string): void {
     return;
   }
   const view = resultViewOf(pageId);
-  const seg = `<span class="seg" role="group" aria-label="视图">` +
-    `<button data-resultview="translate" aria-pressed="${view === 'translate'}" class="${view === 'translate' ? 'on' : ''}">译文</button>` +
-    `<button data-resultview="compare" aria-pressed="${view === 'compare'}" class="${view === 'compare' ? 'on' : ''}"${doc.paragraphs ? '' : ' disabled'}>对照</button>` +
-    `</span>`;
+  const canCompare = Boolean(doc.source);
+  // 对照是两块各自滚，外层不能再滚一层。
+  box.classList.toggle('split', view === 'cmp');
+  const count = paragraphCount(view === 'src' ? doc.source : doc.target);
+  const meta = `${esc(doc.langLabel)}${count ? ` · ${count} 段` : ''}`;
+  const bar =
+    `<div class="result-bar">${seg(view, canCompare)}` +
+    `<span class="result-meta">${meta}</span>` +
+    `<span class="result-right">` +
+    (view === 'cmp'
+      ? `<button class="sync-toggle" data-sync="1" aria-pressed="${syncEnabled}" title="上下两块按相同比例滚动">同步滚动</button>`
+      : '') +
+    `</span></div>`;
 
-  if (view === 'compare' && doc.paragraphs) {
-    const active = selectedParaOf(pageId);
-    const head = `<div class="cmp-head"><span>原文</span><span>译文 · ${esc(doc.langLabel)}</span></div>`;
+  if (view === 'cmp') {
     box.innerHTML =
-      `<div class="result-bar">${seg}<span class="result-hint">↑↓ 逐段 · Esc 回译文</span></div>` +
-      head +
-      `<div class="cmp">${doc.paragraphs.map((para, index) => paraHTML(para, index, index === active)).join('')}</div>`;
+      bar +
+      `<div class="result-split">` +
+      block('src', '原文', doc.source) +
+      block('dst', '译文 · ' + esc(doc.langLabel), doc.target) +
+      `</div>`;
   } else {
-    const note = doc.paragraphs
-      ? ''
-      : `<p class="result-note">${I.info}agent 这次没按段返回原文 / 译文，只有整篇译文。重新翻译一次通常会好。</p>`;
-    box.innerHTML = `<div class="result-bar">${seg}</div>` + note + `<div class="result-text">${esc(doc.text)}</div>`;
+    const text = view === 'src' ? doc.source : doc.target;
+    box.innerHTML = bar + `<div class="result-text">${mdToHtml(text)}</div>`;
   }
-  ensureTierObserver(pageId);
-  applyResultTier(pageId);
+  wireSync(pageId, box);
+}
+
+const block = (key: 'src' | 'dst', label: string, text: string): string =>
+  `<div class="result-block">` +
+  `<div class="result-label"><span>${label}</span>` +
+  `<button class="result-copy" data-copy="${key}">复制</button></div>` +
+  `<div class="result-scroll${key === 'src' ? ' src' : ''}" data-scroll="${key}">${mdToHtml(text)}</div>` +
+  `</div>`;
+
+/**
+ * 两块按百分比绑定：A 滚到 x% 时 B 也到 x%。比例不是像素，因为两块的
+ * 总高度不一样（中文普遍比英文短）。关掉开关就各滚各的。
+ */
+function wireSync(pageId: string, box: HTMLElement): void {
+  const blocks = box.querySelectorAll<HTMLElement>('.result-scroll');
+  if (blocks.length !== 2) return;
+  const [src, dst] = [blocks[0], blocks[1]];
+  const pos = scrolls.get(pageId) ?? { src: 0, dst: 0 };
+  src.scrollTop = pos.src;
+  dst.scrollTop = pos.dst;
+
+  let busy = false;
+  const follow = (from: HTMLElement, to: HTMLElement): void => {
+    if (busy || !syncEnabled) return;
+    const maxFrom = from.scrollHeight - from.clientHeight;
+    const maxTo = to.scrollHeight - to.clientHeight;
+    if (maxFrom <= 0 || maxTo <= 0) return;
+    const next = (from.scrollTop / maxFrom) * maxTo;
+    if (Math.abs(to.scrollTop - next) < 1) return;
+    busy = true;
+    to.scrollTop = next;
+    requestAnimationFrame(() => {
+      busy = false;
+    });
+  };
+  const save = (): void => {
+    scrolls.set(pageId, { src: src.scrollTop, dst: dst.scrollTop });
+  };
+  src.addEventListener('scroll', () => {
+    follow(src, dst);
+    save();
+  });
+  dst.addEventListener('scroll', () => {
+    follow(dst, src);
+    save();
+  });
 }
