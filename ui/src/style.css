@@ -259,7 +259,7 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .cmp-p > div { font-size: 12.5px; line-height: 1.85; min-width: 0; word-break: break-word; }
 .cmp-p .o { color: var(--dim); }
 .cmp-p .tag { display: none; font-size: 10px; letter-spacing: 0.4px; font-weight: 600; color: var(--dim); margin-bottom: 2px; }
-.para-acts { position: absolute; right: 4px; top: 2px; display: none; gap: 4px; }
+.para-acts { position: absolute; right: 4px; bottom: 4px; display: none; gap: 4px; padding: 2px; border-radius: 6px; background: var(--list); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14); }
 .cmp-p:hover .para-acts, .cmp-p.focus .para-acts { display: flex; }
 .para-acts button { height: 20px; padding: 0 7px; border-radius: 5px; border: 0.5px solid var(--line); background: var(--list); color: var(--dim); font: inherit; font-size: 10.5px; cursor: default; }
 /* 档位：判据是面板宽度 */
@@ -277,6 +277,8 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .chatline.agent { background: var(--chip); }
 .chatempty { color: var(--dim); font-size: 12px; padding: 8px 2px; }
 .pane.agent .chat { display: flex; flex-direction: column; gap: 8px; padding: 12px; }
+/* 卡片不许被压扁：列方向里默认会 shrink，压扁就会把按钮裁掉 */
+.pane.agent .chat > * { flex: 0 0 auto; }
 .trcard { border: 0.5px solid var(--line); border-radius: 9px; background: var(--bg); overflow: hidden; }
 .trhead { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-bottom: 0.5px solid var(--line); font-size: 12px; font-weight: 600; }
 .trhead .spark { width: 15px; height: 15px; color: var(--accent); }

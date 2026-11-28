@@ -115,7 +115,7 @@ export function paintResult(pageId: string): void {
     return;
   }
   const view = resultViewOf(pageId);
-  const seg = `<span class="seg inbar" role="group" aria-label="视图">` +
+  const seg = `<span class="seg" role="group" aria-label="视图">` +
     `<button data-resultview="translate" aria-pressed="${view === 'translate'}" class="${view === 'translate' ? 'on' : ''}">译文</button>` +
     `<button data-resultview="compare" aria-pressed="${view === 'compare'}" class="${view === 'compare' ? 'on' : ''}"${doc.paragraphs ? '' : ' disabled'}>对照</button>` +
     `</span>`;
