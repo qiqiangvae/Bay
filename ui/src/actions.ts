@@ -9,6 +9,7 @@ import type { Page } from './types';
 export type ActionId =
   /* 窗口工具栏 */
   | 'copyPath'
+  | 'inspector'
   | 'newFolder'
   | 'rename'
   | 'trash'
@@ -52,6 +53,8 @@ export type ActionCtx = {
   /** 剪贴板里的条目数；0 表示空，粘贴因此不可用。 */
   clip: number;
   showHidden: boolean;
+  /** 简介抽屉是否开着（工具栏按钮的按下态与文案都看它）。 */
+  inspector: boolean;
   /* 面板与标签 */
   panes: number;
   /** 该页面是否在某个面板区里（标签菜单的「关闭标签」与固定项）。 */
@@ -115,6 +118,12 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   splitCol: { label: () => '下方分栏', hint: '⌘⇧D', icon: () => I.splitD, enabled: onDir },
   sort: { label: () => '排序', icon: () => I.sort, enabled: onDir },
   filter: { label: () => '过滤', hint: '/', enabled: onDir },
+  inspector: {
+    label: (c) => (c.inspector ? '收起简介' : '显示简介'),
+    hint: '⌘I',
+    icon: () => I.info,
+    enabled: onDir,
+  },
   hidden: {
     label: (c) => (c.showHidden ? '隐藏隐藏文件' : '显示隐藏文件'),
     menuLabel: () => '显示隐藏文件',
@@ -223,11 +232,13 @@ const SORT_LABEL: Record<Page['sort']['key'], string> = {
 
 export function toolbarHTML(c: ToolbarCtx): string {
   const more = `<button class="wt" data-wact="more" aria-label="更多操作" title="更多操作" aria-haspopup="menu">${I.more}</button>`;
+  const inspTitle = actionTitle('inspector', c);
+  const insp = `<button class="wt" data-wact="inspector" aria-label="${esc(inspTitle)}" title="${esc(inspTitle)}" aria-pressed="${c.inspector}"${ACTIONS.inspector.enabled(c) ? '' : ' disabled'}>${I.info}</button>`;
   const hidden = `<button class="wt" data-wact="hidden" aria-label="${esc(actionTitle('hidden', c))}" title="${esc(actionTitle('hidden', c))}" aria-pressed="${c.showHidden}">${ACTIONS.hidden.icon?.(c) ?? ''}</button>`;
 
   // 设置页没有文件与视图：不铺一排灰按钮，只留窗口级的隐藏文件与 ⋯。
   if (c.page.kind === 'settings') {
-    return `<span class="tb-ctx">${I.gear}设置页</span><span class="wgap"></span>${hidden}${more}`;
+    return `<span class="tb-ctx">${I.gear}设置页</span><span class="wgap"></span>${hidden}${insp}${more}`;
   }
 
   const button = (id: ActionId) => {
@@ -266,6 +277,7 @@ export function toolbarHTML(c: ToolbarCtx): string {
     '<span class="wsep"></span>',
     view, sort, hidden,
     '<span class="wgap"></span>',
+    insp,
     more,
   ].join('');
 }

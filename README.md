@@ -12,6 +12,7 @@ macOS 文件管理器：Arc 式工作区 + 侧栏标签，右侧是终端式方�
 - **文件操作**：复制 / 移动到另一个面板（`F5` / `F6`）、重命名（`↵`）、新建文件夹、移到废纸篓；带进度、可取消，同名冲突默认「保留两者」，替换是危险动作；同一目录里复制会变成「保留两者」（`报告 2.html`），剪切到原目录直接拦住。
 - **文件剪贴板**：`⌘C` 复制、`⌘X` 剪切（条目变淡）、`⌘V` 粘贴到焦点面板的当前目录；跨标签、跨面板都行，剪切粘贴成功后剪贴板清空，复制保留。
 - **拖放**：按住条目拖到另一块面板、目录行、侧栏标签、面包屑、位置区或废纸篓上松手就搬过去，默认移动、按住 `⌥` 复制，靠近列表边缘自动滚动；从 Finder 直接把文件拖进窗口就是复制进来；反过来把条目拖出窗口，这一拖就交给系统——之后由 Finder 或别的应用决定落地方式。右侧面板与侧栏在拖动时一起高亮可落点。
+- **简介**：`⌘I` 或工具栏尾部「ⓘ」召出右侧抽屉卡片，跟着焦点面板的选中走——单文件看种类 / 大小 / 修改与创建时间 / 位置 / 权限，单文件夹自动算出总大小（可随时停止、结果记住），多选看合计，没有选中时看当前目录。浮层不占宽度，`Esc` 收起。
 - **撤销**：`⌘Z` 撤销上一步文件操作（复制、移动、重命名、新建文件夹、移到废纸篓），删除会从废纸篓搬回原目录；操作完成的提示条上也有「撤销」。内存里保留 20 步，不跨重启，不做重做。
 - **选择与键盘**：`⌘A` 全选、`⇧↑↓` 连选、`Home`/`End` 跳首尾、直接键入字母定位、`⌘↓` 打开；空格交系统 Quick Look 预览，再按一次关掉。
 - **右键菜单**：行（含复制 / 剪切）、面板空白（含粘贴）、侧栏标签、工作区名、位置各有自己的菜单——在新面板区 / 分栏中打开、复制·移动到指定面板、复制名称 / 路径、固定、在 Finder 中显示、在终端中打开、批量的废纸篓；显示方式与排序方式、配色收进子菜单，键盘 `↑↓` `↵` `→` `←` `Esc` 可用，不可用的动作不出现。
@@ -24,7 +25,7 @@ macOS 文件管理器：Arc 式工作区 + 侧栏标签，右侧是终端式方�
 
 ## 还没有
 
-信息面板、Finder 标签展示、与 Finder 的剪贴板互通、图标缩略图、多窗口、签名与公证；搜索态下只读（文件操作先退出搜索），拖出到 Finder 的那一拖不由本应用撤销。
+Finder 标签展示、与 Finder 的剪贴板互通、图标缩略图、多窗口、签名与公证；搜索态下只读（文件操作先退出搜索），拖出到 Finder 的那一拖不由本应用撤销。
 
 ## 运行
 
@@ -48,6 +49,6 @@ pnpm test    # 前端：面板树、面板区与工作区不变量、动作表�
 ## 文档
 
 - 技术方案：[docs/architecture.md](docs/architecture.md)
-- 交互原型：[docs/prototype/bay-ui-prototype.html](docs/prototype/bay-ui-prototype.html)、[设置页](docs/prototype/bay-settings-page-prototype.html)、[右键菜单](docs/prototype/bay-context-menu-prototype.html)、[窗口工具栏](docs/prototype/bay-toolbar-prototype.html)、[拖动改尺寸](docs/prototype/bay-resize-prototype.html)、[文件剪贴板与撤销](docs/prototype/bay-file-clipboard-prototype.html)、[拖放](docs/prototype/bay-drag-drop-prototype.html)、[拖出到 Finder](docs/prototype/bay-drag-out-prototype.html)
+- 交互原型：[docs/prototype/bay-ui-prototype.html](docs/prototype/bay-ui-prototype.html)、[设置页](docs/prototype/bay-settings-page-prototype.html)、[右键菜单](docs/prototype/bay-context-menu-prototype.html)、[窗口工具栏](docs/prototype/bay-toolbar-prototype.html)、[拖动改尺寸](docs/prototype/bay-resize-prototype.html)、[文件剪贴板与撤销](docs/prototype/bay-file-clipboard-prototype.html)、[拖放](docs/prototype/bay-drag-drop-prototype.html)、[拖出到 Finder](docs/prototype/bay-drag-out-prototype.html)、[简介](docs/prototype/bay-inspector-prototype.html)
 - UI 打磨对照原型（现状 / 建议）：[docs/prototype/bay-ui-polish-prototype.html](docs/prototype/bay-ui-polish-prototype.html)
 - 术语与决策：[GLOSSARY.md](GLOSSARY.md)、[docs/adr](docs/adr)

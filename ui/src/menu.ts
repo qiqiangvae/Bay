@@ -22,6 +22,8 @@ export type MenuContext = {
   open: boolean;
   panes: number;
   showHidden: boolean;
+  /** 简介抽屉是否开着（菜单文案与按下态用它）。 */
+  inspector: boolean;
   /** 行菜单：右键点中的条目；面板/标签场景没有。 */
   lead?: Entry;
   targets: MenuTarget[];
@@ -66,6 +68,7 @@ function actx(c: MenuContext): ActionCtx {
     clip: c.clip,
     hasTarget: c.targets.length > 0,
     showHidden: c.showHidden,
+    inspector: c.inspector,
     panes: c.panes,
     open: c.open,
     leadIsDir: c.lead ? isDirEntry(c.lead) : c.page.kind === 'dir',
@@ -183,7 +186,7 @@ export function rowMenu(c: MenuContext): MenuNode[] {
     ],
     [item('copyFiles', c), item('cutFiles', c)],
     transferNodes(c),
-    [item('rename', c), item('copyName', c), item('copyPath', c)],
+    [item('rename', c), item('copyName', c), item('copyPath', c), item('inspector', c)],
     [item('pinPath', c, { arg: path }), item('reveal', c, { arg: path }), item('terminal', c, { arg: path })],
     [item('trash', c)],
   );
@@ -206,6 +209,7 @@ export function paneMenu(c: MenuContext): MenuNode[] {
       item('hidden', c),
     ],
     [
+      item('inspector', c),
       item('pinPage', c),
       item('unpinPage', c),
       item('reveal', c, { arg: path }),

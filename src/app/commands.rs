@@ -1,6 +1,6 @@
-use crate::app::events::{DirChunk, DirEnd, OpDone, SearchChunk, SearchEnd};
+use crate::app::events::{DirChunk, DirEnd, MeasureEnd, MeasureProgress, OpDone, SearchChunk, SearchEnd};
 use crate::app::state::{AppState, OpHandle};
-use crate::core::browse;
+use crate::core::{browse, measure};
 use crate::core::error::{ErrorCode, FsError};
 use crate::core::ops::{self, ConflictDecision, ConflictGate, OpCtx, OpEvent, OpRequest};
 use crate::core::pathutil;
@@ -151,6 +151,59 @@ pub fn search(
             },
         };
         let _ = app.emit("search:end", end);
+        listings.lock().unwrap().remove(&request_id);
+    });
+    Ok(())
+}
+
+/// 简介抽屉要的目录大小：流式进度 + `measure:end`，命令本身立刻返回。
+/// `request_id` 与列目录、搜索共用 `cancel`，所以换选中/收起抽屉就是一次 `cancel`。
+#[tauri::command]
+pub fn measure_sizes(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+    request_id: String,
+) -> Result<(), FsError> {
+    measure::validate(&paths)?;
+    let cancel = Arc::new(AtomicBool::new(false));
+    state
+        .listings
+        .lock()
+        .unwrap()
+        .insert(request_id.clone(), Arc::clone(&cancel));
+    let listings = Arc::clone(&state.listings);
+    std::thread::spawn(move || {
+        let emitter = app.clone();
+        let progress_id = request_id.clone();
+        let result = measure::measure(&paths, cancel, |report| {
+            let _ = emitter.emit(
+                "measure:progress",
+                MeasureProgress {
+                    request_id: progress_id.clone(),
+                    bytes: report.bytes,
+                    files: report.files,
+                    dirs: report.dirs,
+                },
+            );
+        });
+        let end = match result {
+            Ok(report) => MeasureEnd {
+                request_id: request_id.clone(),
+                bytes: report.bytes,
+                files: report.files,
+                dirs: report.dirs,
+                cancelled: report.cancelled,
+            },
+            Err(_) => MeasureEnd {
+                request_id: request_id.clone(),
+                bytes: 0,
+                files: 0,
+                dirs: 0,
+                cancelled: true,
+            },
+        };
+        let _ = app.emit("measure:end", end);
         listings.lock().unwrap().remove(&request_id);
     });
     Ok(())

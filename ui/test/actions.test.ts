@@ -32,6 +32,7 @@ function ctx(over: Partial<ActionCtx> = {}): ActionCtx {
     clip: 0,
     hasTarget: false,
     showHidden: false,
+  inspector: false,
     panes: 1,
     open: true,
     leadIsDir: true,

@@ -8,6 +8,7 @@ const entry: Entry = {
   kind: 'file',
   size: 12,
   mtimeMs: 0,
+  bornMs: 0,
   ext: 'txt',
   isHidden: false,
   isBundle: false,

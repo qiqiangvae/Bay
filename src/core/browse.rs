@@ -33,6 +33,8 @@ pub struct Entry {
     /// 目录为 0。
     pub size: u64,
     pub mtime_ms: i64,
+    /// 创建时间（birthtime）；文件系统不给时为 0。
+    pub born_ms: i64,
     /// 小写、不带点；`.gitignore` 这类点开头文件为 None。
     pub ext: Option<String>,
     pub is_hidden: bool,
@@ -53,6 +55,15 @@ pub fn is_bundle_name(name: &str) -> bool {
 
 fn mtime_ms(meta: &fs::Metadata) -> i64 {
     meta.modified()
+        .ok()
+        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
+        .map(|d| d.as_millis() as i64)
+        .unwrap_or(0)
+}
+
+/// 创建时间与 mtime 来自同一次 stat，不额外打系统调用。
+fn born_ms(meta: &fs::Metadata) -> i64 {
+    meta.created()
         .ok()
         .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
         .map(|d| d.as_millis() as i64)
@@ -89,6 +100,7 @@ fn build_entry(path: &Path, show_hidden: bool) -> Option<Entry> {
         kind,
         size,
         mtime_ms: mtime_ms(mtime_meta),
+        born_ms: born_ms(mtime_meta),
         symlink_target: symlink_target.map(|t| t.to_string_lossy().to_string()),
         target_is_dir,
         readonly,

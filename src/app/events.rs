@@ -38,6 +38,26 @@ pub struct SearchEnd {
     pub error: Option<FsError>,
 }
 
+/// 简介抽屉的目录大小：边算边报，取消时照样把已经算到的部分发出来。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MeasureProgress {
+    pub request_id: String,
+    pub bytes: u64,
+    pub files: u64,
+    pub dirs: u64,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MeasureEnd {
+    pub request_id: String,
+    pub bytes: u64,
+    pub files: u64,
+    pub dirs: u64,
+    pub cancelled: bool,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FsChanged {
