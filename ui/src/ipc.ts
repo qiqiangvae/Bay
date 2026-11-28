@@ -1,5 +1,6 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { getCurrentWebview } from '@tauri-apps/api/webview';
 import type {
   AppInfo,
   ConflictDecision,
@@ -45,7 +46,27 @@ export const ipc = {
   setEditingFocus: (editing: boolean) => invoke<void>('set_editing_focus', { editing }),
 };
 
+/** 从 Finder 拖进来的原生事件：坐标已换成 CSS px（原点在 webview 左上角）。 */
+export type FileDrop =
+  | { type: 'enter' | 'drop'; paths: string[]; x: number; y: number }
+  | { type: 'over'; x: number; y: number }
+  | { type: 'leave' };
+
 export const events = {
+  /** OS 拖入：路径是绝对路径，不受 WebView 的 dataTransfer 限制。 */
+  fileDrop: (cb: (event: FileDrop) => void): Promise<UnlistenFn> =>
+    getCurrentWebview().onDragDropEvent((event) => {
+      const payload = event.payload;
+      if (payload.type === 'leave') {
+        cb({ type: 'leave' });
+        return;
+      }
+      const scale = window.devicePixelRatio || 1;
+      const x = payload.position.x / scale;
+      const y = payload.position.y / scale;
+      if (payload.type === 'over') cb({ type: 'over', x, y });
+      else cb({ type: payload.type, paths: payload.paths, x, y });
+    }),
   dirChunk: (cb: (payload: DirChunk) => void): Promise<UnlistenFn> =>
     listen<DirChunk>('dir:chunk', (e) => cb(e.payload)),
   dirEnd: (cb: (payload: DirEnd) => void): Promise<UnlistenFn> =>
