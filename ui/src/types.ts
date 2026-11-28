@@ -50,7 +50,7 @@ export type Page = {
   sort: { key: SortKey; dir: 1 | -1 };
 };
 
-/** 新建目录页采用的初始视图与排序。 */
+/** 新开目录页采用的初始视图与排序。 */
 export type PageDefaults = { mode: ViewMode; sort: { key: SortKey; dir: 1 | -1 } };
 
 export type LayoutNode =
@@ -62,8 +62,11 @@ export type Workspace = {
   name: string;
   color: SpaceColor;
   pages: Page[];
-  layout: LayoutNode;
-  /** 当前接收键盘的面板（页面 id）。 */
+  /** 面板区列表：每个面板区是一棵面板树，同一时刻只渲染 activeGroup 那一棵。 */
+  groups: LayoutNode[];
+  /** 当前面板区在 groups 里的下标。 */
+  activeGroup: number;
+  /** 当前接收键盘的面板（页面 id），一定在当前面板区里。 */
   focused: string;
   /** 上一次焦点的面板，F5/F6 的默认目标。 */
   prevFocus: string;

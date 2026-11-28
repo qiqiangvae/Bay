@@ -1,12 +1,11 @@
 import { baseName, esc } from './format';
 import { I } from './icons';
 import { toolbarHTML } from './actions';
-import { paneIds } from './layout';
 import { HEAD_H, ROW_H, emptyHTML, headHTML, rowHTML, tileHTML, visibleEntries } from './list';
 import { settingsPaneHTML } from './settings';
 import { store, viewOf, ws } from './state';
 import type { Entry, LayoutNode, Page } from './types';
-import { pageById, transferTarget } from './workspace';
+import { curGroup, displayedIds, pageById, transferTarget } from './workspace';
 
 function crumbHTML(path: string): string {
   const home = store.home;
@@ -64,13 +63,13 @@ function layoutHTML(node: LayoutNode): string {
     </div>`;
 }
 
-/** 重建整棵面板树；滚动位置与过滤词由页面视图状态负责恢复。 */
+/** 重建当前面板区的面板树；滚动位置与过滤词由页面视图状态负责恢复。 */
 export function renderPanes(): void {
   const container = document.getElementById('panes');
   if (!container) return;
   const w = ws();
-  const ids = paneIds(w.layout);
-  container.innerHTML = layoutHTML(w.layout);
+  const ids = displayedIds(w);
+  container.innerHTML = layoutHTML(curGroup(w));
   for (const id of ids) {
     if (pageById(w, id)?.kind === 'settings') continue;
     const el = listElement(id);
@@ -186,8 +185,6 @@ export function paintToolbar(): void {
   el.innerHTML = toolbarHTML({
     page,
     sel: viewOf(page.id).sel.size,
-    panes: paneIds(w.layout).length,
-    maxPanes: store.maxPanes,
     hasTarget: transferTarget(w) !== null,
     showHidden: store.showHidden,
   });

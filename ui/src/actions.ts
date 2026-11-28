@@ -24,9 +24,6 @@ export type ActionCtx = {
   page: Page;
   /** 焦点面板已选条目数。 */
   sel: number;
-  /** 当前面板数。 */
-  panes: number;
-  maxPanes: number;
   /** 有没有另一个面板可以接收复制/移动。 */
   hasTarget: boolean;
   showHidden: boolean;
@@ -67,8 +64,8 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     icon: () => I.cut,
     enabled: (c) => onDir(c) && c.sel > 0 && c.hasTarget,
   },
-  splitRow: { label: () => '右侧分栏', hint: '⌘D', icon: () => I.split, enabled: (c) => onDir(c) && c.panes < c.maxPanes },
-  splitCol: { label: () => '下方分栏', hint: '⌘⇧D', icon: () => I.down, enabled: (c) => onDir(c) && c.panes < c.maxPanes },
+  splitRow: { label: () => '右侧分栏', hint: '⌘D', icon: () => I.split, enabled: onDir },
+  splitCol: { label: () => '下方分栏', hint: '⌘⇧D', icon: () => I.down, enabled: onDir },
   view: {
     label: () => '切换视图',
     icon: (c) => (c.page.mode === 'list' ? I.grid : I.list),

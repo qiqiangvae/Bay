@@ -4,14 +4,11 @@ import { ipc } from './ipc';
 import { renderSidebar } from './sidebar';
 import {
   CONFLICT_POLICIES,
-  MAX_PANES_OPTIONS,
   THEME_MODES,
   VIEW_MODES,
   SORT_KEYS,
   applyTheme,
-  ensureAllInvariants,
   freezeSaves,
-  pruneViews,
   scheduleSave,
   showHiddenFiles,
   store,
@@ -68,16 +65,12 @@ export function settingsPaneHTML(pageId: string): string {
   return `<section class="pane${focused ? ' focused' : ''}" data-pane="${pageId}">
       <div class="sethead">
         <span class="ttl">${I.gear}设置</span>
-        <button class="setclose" data-closepane="${pageId}" title="关闭面板 ⌘W">×</button>
+        <button class="setclose" data-closepane="${pageId}" title="关闭标签 ⌘W">×</button>
       </div>
       <div class="setbody"><div class="setinner">
         ${group(
           '外观',
           row('主题', '覆盖系统外观；跟随系统时随 macOS 亮暗自动切换。', seg('theme', store.theme, THEME_MODES.map((m) => [m, THEME_LABEL[m]]))),
-        )}
-        ${group(
-          '布局',
-          row('面板上限', '⌘D 右切、⌘⇧D 下切；达到上限后拒绝并提示。设置页不参与分栏复制。', seg('maxPanes', String(store.maxPanes), MAX_PANES_OPTIONS.map((n) => [String(n), String(n)]))),
         )}
         ${groupWithMaster(
           '位置',
@@ -92,9 +85,9 @@ export function settingsPaneHTML(pageId: string): string {
         )}
         ${group(
           '浏览',
-          row('显示隐藏文件', '点开头的文件与系统隐藏项，立即重列当前所有面板。⌘⇧.', switchButton('showHidden', store.showHidden)) +
-            row('新目录页默认视图', '⌘T 与「在新目录页中打开」采用这个视图。', seg('defaultMode', store.defaultMode, VIEW_MODES.map((m) => [m, VIEW_LABEL[m]]))) +
-            row('新目录页默认排序', '只作用于新建的目录页；已有目录页保持自己的排序。', seg('defaultSort', store.defaultSort, SORT_KEYS.map((k) => [k, SORT_LABEL[k]]))) +
+          row('显示隐藏文件', '点开头的文件与系统隐藏项，立即重列当前面板区的目录面板。⌘⇧.', switchButton('showHidden', store.showHidden)) +
+            row('新目录页默认视图', '在右侧分栏中打开一个目录时采用这个视图。', seg('defaultMode', store.defaultMode, VIEW_MODES.map((m) => [m, VIEW_LABEL[m]]))) +
+            row('新目录页默认排序', '只作用于新开的目录页；已有目录页保持自己的排序。', seg('defaultSort', store.defaultSort, SORT_KEYS.map((k) => [k, SORT_LABEL[k]]))) +
             row('启动时收起侧栏', '下次启动直接收缩成 92px 窄轨；⌘\\ 仍可随时展开。', switchButton('railStart', store.railStart)),
         )}
         ${group(
@@ -108,7 +101,7 @@ export function settingsPaneHTML(pageId: string): string {
             linkRow('重置所有设置', '删除 state.json 回到首次启动状态；磁盘文件不受影响。', '重置…', 'data-reset-state="1"', true),
         )}
         ${group('帮助', linkRow('快捷键与说明', '全部快捷键、区域划分、标签与分栏的规则。', '›', 'data-help="1"'))}
-        <p class="foot">设置立即生效并写入 <code>state.json</code>；「重置」需要重启才回到默认。设置页是页面的一种：没有路径与历史，每个工作区至多一个，重启后随标签恢复；需要和目录并排时用标签右键「放到右侧分栏」。</p>
+        <p class="foot">设置立即生效并写入 <code>state.json</code>；「重置」需要重启才回到默认。设置页是页面的一种：没有路径与历史，每个工作区至多一个，重启后随标签恢复；⌘, 在当前面板区新增一块面板装它，不替换现有面板。</p>
       </div></div>
     </section>`;
 }
@@ -136,8 +129,6 @@ function settingValue(key: string): string | number | boolean {
   switch (key) {
     case 'theme':
       return store.theme;
-    case 'maxPanes':
-      return store.maxPanes;
     case 'showHidden':
       return store.showHidden;
     case 'defaultMode':
@@ -153,17 +144,12 @@ function settingValue(key: string): string | number | boolean {
   }
 }
 
-/** 应用一个设置；返回 true 表示需要整体重绘（面板上限会改布局树）。 */
+/** 应用一个设置；返回 true 表示需要整体重绘。 */
 export function applySetting(key: string, value: string): boolean {
   switch (key) {
     case 'theme':
       store.theme = value as ThemeMode;
       applyTheme();
-      break;
-    case 'maxPanes':
-      store.maxPanes = Number(value);
-      ensureAllInvariants();
-      pruneViews();
       break;
     case 'showHidden':
       showHiddenFiles(value === 'true');
@@ -185,7 +171,7 @@ export function applySetting(key: string, value: string): boolean {
   }
   scheduleSave();
   paintSettingsControls();
-  return key === 'maxPanes';
+  return false;
 }
 
 export function toggleSetting(key: string): void {
