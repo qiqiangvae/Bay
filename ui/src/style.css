@@ -130,19 +130,20 @@ body {
 .page-item[data-gc="pink"] { --tint: var(--tint-pink); --bar: var(--bar-pink); }
 .page-item[data-gc] { background-color: var(--tint); }
 .page-item[data-gc]:hover { background-image: linear-gradient(var(--hover), var(--hover)); }
-.page-item.focused::before { content: ""; position: absolute; left: 1px; top: 50%; transform: translateY(-50%); width: 3px; height: 13px; border-radius: 2px; background: var(--bar, var(--accent)); }
+/* 选中的标签：整行再叠一层同组色（等效加深），左缘一枚两端半圆的胶囊着重段 */
+.page-item.focused[data-gc] { background-image: linear-gradient(var(--tint), var(--tint)); }
+.page-item.focused[data-gc]:hover { background-image: linear-gradient(var(--hover), var(--hover)), linear-gradient(var(--tint), var(--tint)); }
+.page-item.focused::before { content: ""; position: absolute; left: 1px; top: 50%; transform: translateY(-50%); width: 6px; height: 25px; border-radius: 999px; background: var(--bar, var(--accent)); }
 .page-item .nm { flex: 1; min-width: 0; display: flex; align-items: center; gap: 3px; overflow: hidden; }
 .page-item .pn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .page-item .nm.two .pn { max-width: 46%; }
 .page-item .psep { flex: none; color: var(--dim); opacity: 0.55; font-size: 11.5px; }
 .page-item .pa { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
 .page-item .g { flex: none; color: var(--dim); }
-.pageclose { width: 15px; height: 15px; flex: none; border: 0; border-radius: 4px; background: transparent; color: inherit; font-size: 12px; line-height: 1; opacity: 0.38; padding: 0; cursor: default; }
-.page-item:hover .pageclose { opacity: 0.75; }
-.page-item.focused .pageclose { opacity: 0.8; }
-.pinmark { width: 15px; height: 15px; flex: none; display: grid; place-items: center; color: var(--dim); opacity: 0.5; }
-.pinmark .g { width: 13px; height: 13px; }
-.dup { font-size: 10px; color: var(--dim); opacity: 0.75; }
+/* × 平时不画也不占位，只在悬浮这一行、或这一行是选中标签时出现 */
+.pageclose { display: none; width: 15px; height: 15px; flex: none; border: 0; border-radius: 4px; background: transparent; color: inherit; font-size: 12px; line-height: 1; opacity: 0.65; padding: 0; cursor: default; }
+.page-item:hover .pageclose, .page-item.focused .pageclose { display: block; }
+.page-item:hover .pageclose:hover { opacity: 1; }
 .hint { padding: 2px 8px 6px; font-size: 11px; line-height: 1.5; color: var(--dim); }
 .ws-switch { flex: none; display: flex; align-items: center; gap: 7px; padding: 9px 12px; border-top: 0.5px solid var(--line); }
 .ws-switch .spacer { flex: 1; }
