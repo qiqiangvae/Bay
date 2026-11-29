@@ -96,6 +96,8 @@ export type Card = {
   /** 开始时 / 结束时的时刻：卡片头上那一行读数的秒数用它算。 */
   startedAt: number;
   endedAt: number;
+  /** 这一轮的进度读数（`bay_progress`）；没有就是不知道。 */
+  progress?: { done: number; total: number };
 };
 
 export type Line = { role: 'user' | 'agent'; text: string };
@@ -312,6 +314,7 @@ export function applyUpdate(payload: {
       card.stopReason = payload.stopReason;
       card.truncated = payload.stopReason === 'max_tokens';
       card.state = payload.stopReason === 'cancelled' ? 'stopped' : 'done';
+      delete card.progress;
       card.endedAt = Date.now();
       break;
     case 'error':
@@ -323,6 +326,16 @@ export function applyUpdate(payload: {
     default:
       return null;
   }
+  return entry.pageId;
+}
+
+/** 进度只落在卡片头那一行读数上：不动正文，也不碰面板。 */
+export function applyProgress(requestId: string, done: number, total: number): string | null {
+  const entry = cardsByRequest.get(requestId);
+  if (!entry) return null;
+  const { card } = entry;
+  if (card.state !== 'streaming' && card.state !== 'pending') return null;
+  card.progress = { done, total };
   return entry.pageId;
 }
 
@@ -378,7 +391,11 @@ function stateReading(card: Card): { text: string; tone: 'go' | 'err' | 'dim' } 
     if (running !== card.requestId) return { text: '排队中', tone: 'dim' };
     return { text: card.kind === 'chat' ? '准备中' : '准备中 · 正在把文件交给 agent', tone: 'go' };
   }
-  if (card.state === 'streaming') return { text: card.kind === 'chat' ? '生成中…' : '译文中…', tone: 'go' };
+  if (card.state === 'streaming') {
+    // 长文档的唯一「看得出在动」：bay_progress 报上来的第 N/M 段。
+    if (card.progress) return { text: `第 ${card.progress.done}/${card.progress.total} 段`, tone: 'go' };
+    return { text: card.kind === 'chat' ? '生成中…' : '译文中…', tone: 'go' };
+  }
   if (card.state === 'failed') return { text: '失败', tone: 'err' };
   if (card.state === 'stopped') return { text: '已停止', tone: 'dim' };
   if (card.state === 'cached') return { text: '缓存 · 文件未改动', tone: 'dim' };

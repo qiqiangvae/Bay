@@ -6,7 +6,16 @@ import { askConflict, helpVisible, resetConfirmVisible, showHelp, showResetConfi
 import { dropLabel, outsideWindow, resolveDrop, resolveOsDrop, type DropHit, type DropPlan } from './drag';
 import { baseName, expand, isWithin, joinPath, parentOf, pretty, samePath } from './format';
 import { wireFontPicker } from './fontpick';
-import { events, ipc, type AgentPermission, type AgentUpdate, type FileDrop, type FsChanged } from './ipc';
+import {
+  events,
+  ipc,
+  type AgentPermission,
+  type AgentProgress,
+  type AgentSubmission,
+  type AgentUpdate,
+  type FileDrop,
+  type FsChanged,
+} from './ipc';
 import { HEAD_H, rowKey, visibleEntries } from './list';
 import {
   appearanceMenu as appearanceMenuNodes,
@@ -105,6 +114,7 @@ import {
   agentConfigOptions,
   agentRuntime,
   cardOf,
+  applyProgress,
   applyUpdate,
   clearPermission,
   closeFind,
@@ -1370,7 +1380,7 @@ function finishOp(done: OpDone, meta: OpMeta): void {
 /* ============================== 翻译 ============================== */
 
 /** 一轮 prompt 的排队：Rust 侧一次只允许一轮，批量就按顺序喂。 */
-let agentQueue: { requestId: string; text: string }[] = [];
+let agentQueue: { requestId: string; text: string; path?: string }[] = [];
 /** 一轮还没落地时不发下一条（ACP 一次只能跑一个 turn）；有值就是「这一轮还没结束」。 */
 let agentTurn: string | null = null;
 
@@ -1387,7 +1397,7 @@ function pumpAgentQueue(): void {
   agentTurn = next.requestId;
   setRunningRequestId(agentTurn);
   renderPanes();
-  void ipc.agentPrompt(next.requestId, next.text).catch((error: unknown) => {
+  void ipc.agentPrompt(next.requestId, next.text, next.path).catch((error: unknown) => {
     endTurn(next.requestId);
     failRound(next.requestId, String(error));
     pumpAgentQueue();
@@ -1423,10 +1433,11 @@ function retryCard(requestId: string): void {
   card.tools = [];
   card.stopReason = '';
   card.truncated = false;
+  delete card.progress;
   card.state = 'pending';
   card.startedAt = Date.now();
   card.endedAt = 0;
-  agentQueue.push({ requestId, text: card.prompt });
+  agentQueue.push({ requestId, text: card.prompt, path: card.sourcePath });
   paintChat(pageId);
   pumpAgentQueue();
 }
@@ -1683,7 +1694,7 @@ async function translateItems(items: TranslateItem[], lang?: TranslateLang, agen
       continue;
     }
     if (key) cacheKeyOfRequest.set(requestId, key);
-    agentQueue.push({ requestId, text: prompt });
+    agentQueue.push({ requestId, text: prompt, path: item.path });
   }
   paintChat(agentPage.id);
   renderAll();
@@ -1840,6 +1851,46 @@ function onAgentPermission(payload: AgentPermission): void {
   paintChat(pageId);
 }
 
+/** agent 把成品交给了 Bay：进历史，开着的面板跟着换内容（不抢焦点、不改视图）。 */
+function onAgentSubmission(payload: AgentSubmission): void {
+  const card = cardOf(payload.requestId);
+  pushSubmission({
+    id: `sub_${payload.requestId}_${Date.now().toString(36)}`,
+    requestId: payload.requestId,
+    at: Date.now(),
+    title: payload.title || baseName(payload.path ?? '') || card?.title || '结果',
+    path: payload.path ?? card?.sourcePath ?? '',
+    kind: payload.kind === 'translation' ? 'translation' : 'text',
+    lang: payload.lang ?? (payload.kind === 'translation' ? card?.sub : undefined),
+    blocks: payload.blocks.map((block) => ({ text: block.text, alt: block.alt })),
+  });
+  repaintOpenResults();
+}
+
+/** 在跑的那一轮报了进度：只改卡片头那一行。 */
+function onAgentProgress(payload: AgentProgress): void {
+  const pageId = applyProgress(payload.requestId, payload.done, payload.total);
+  if (pageId) patchCard(payload.requestId);
+}
+
+/** 工具提交的那份成品序列化成 `<src>/<dst>`：卡片、导出、缓存都从正文取，只有一处真相。 */
+function serializeSubmission(sub: Submission): string {
+  return sub.blocks
+    .map((block) => (block.alt ? `<src>${block.alt}</src>\n<dst>${block.text}</dst>` : `<dst>${block.text}</dst>`))
+    .join('\n\n');
+}
+
+/** 开着的、还在跟随最新的结果面板换成新内容；钉住旧份的不动。 */
+function repaintOpenResults(): void {
+  for (const id of displayedIds(w())) {
+    const page = pageOf(id);
+    if (page?.kind !== 'result') continue;
+    const sub = shownSubmission(id);
+    if (sub) page.title = sub.title;
+    paintResult(id);
+  }
+}
+
 /** 把选择回给 agent：先送出去，再撤掉这张卡（送失败也只撤本地那张）。 */
 async function answerPermission(pageId: string, permissionId: string, optionId: string): Promise<void> {
   try {
@@ -1945,8 +1996,17 @@ function onAgentUpdate(payload: AgentUpdate): void {
  * 两者都没有就不记——空成就不该在竖条上占一根。
  */
 function collectSubmission(requestId: string): void {
-  if (submissionOfRequest(requestId)) return;
   const card = cardOf(requestId);
+  const existing = submissionOfRequest(requestId);
+  if (existing) {
+    // 工具交的那份是正文的替代品：把它写回卡片，复制 / 导出 / 缓存都还从正文取。
+    if (card) {
+      card.raw = serializeSubmission(existing);
+      card.text = card.kind === 'translate' ? submissionText(existing) : card.raw;
+      delete card.progress;
+    }
+    return;
+  }
   if (!card || card.state === 'failed') return;
   const sub = submissionFromCard(card);
   if (sub) pushSubmission(sub);
@@ -4348,6 +4408,8 @@ async function boot(): Promise<void> {
   if (agentPaneShown()) void ensureAgent({ quiet: true });
   await events.agentUpdate((payload) => onAgentUpdate(payload)).catch(() => {});
   await events.agentPermission((payload) => onAgentPermission(payload)).catch(() => {});
+  await events.agentSubmission((payload) => onAgentSubmission(payload)).catch(() => {});
+  await events.agentProgress((payload) => onAgentProgress(payload)).catch(() => {});
 
   await events.dirChunk((payload) => {
     const pageId = pageForRequest(payload.requestId);

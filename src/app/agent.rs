@@ -1,11 +1,12 @@
+use crate::app::mcp::{self, McpState};
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema::{
-    CancelNotification, ContentBlock, InitializeRequest, NewSessionRequest, PermissionOptionId,
-    PermissionOptionKind, PromptRequest, RequestPermissionOutcome, RequestPermissionRequest,
-    RequestPermissionResponse, SelectedPermissionOutcome, SessionConfigKind, SessionConfigOption,
-    SessionConfigOptionCategory, SessionId, SessionNotification, SessionUpdate,
-    SetSessionConfigOptionRequest, StopReason, TextContent, ToolCall, ToolCallContent,
-    ToolCallStatus, ToolCallUpdate, ToolKind,
+    CancelNotification, ContentBlock, EnvVariable, InitializeRequest, McpServer, McpServerStdio,
+    NewSessionRequest, PermissionOptionId, PermissionOptionKind, PromptRequest,
+    RequestPermissionOutcome, RequestPermissionRequest, RequestPermissionResponse,
+    SelectedPermissionOutcome, SessionConfigKind, SessionConfigOption, SessionConfigOptionCategory,
+    SessionId, SessionNotification, SessionUpdate, SetSessionConfigOptionRequest, StopReason,
+    TextContent, ToolCall, ToolCallContent, ToolCallStatus, ToolCallUpdate, ToolKind,
 };
 use agent_client_protocol::v1::ConnectionTo;
 use agent_client_protocol::{
@@ -141,6 +142,8 @@ struct Inner {
     connection: Option<ConnectionTo<Agent>>,
     /// 正在跑的一轮的 requestId；有值就是「这一轮还没结束」。
     turn: Option<String>,
+    /// 这一轮要翻的文件：MCP 工具提交时用它挡掉「写进别的文件的面板」。
+    turn_path: Option<String>,
     /// 连接任务：SDK 在任务里持有子进程，abort 任务即杀进程组。
     task: Option<JoinHandle<()>>,
     /// 从用户 shell 里探测到的 PATH；只探一次，换命令也复用。
@@ -164,6 +167,17 @@ pub fn agent_status(state: State<'_, AgentState>) -> AgentStatus {
     }
 }
 
+/// MCP 工具调用的落点：现在这一轮是谁、要翻的是哪个文件。
+/// 没有正在跑的一轮就不能接提交——迟到的调用不该写进面板。
+pub fn current_turn(app: &AppHandle) -> Option<(String, Option<String>)> {
+    let state = app.state::<AgentState>();
+    let inner = state.inner.lock().unwrap();
+    inner
+        .turn
+        .clone()
+        .map(|request_id| (request_id, inner.turn_path.clone()))
+}
+
 #[tauri::command]
 pub async fn agent_start(
     app: AppHandle,
@@ -175,6 +189,7 @@ pub async fn agent_start(
         return Err("启动命令不能为空".to_string());
     }
     kill(&state).await;
+    app.state::<McpState>().clear();
 
     let generation = {
         let mut inner = state.inner.lock().unwrap();
@@ -282,7 +297,7 @@ pub async fn agent_start(
                 // 顺手把会话建起来：模型 / 推理强度这些配置项是 session/new 带回来的，
                 // 不建会话的话用户得先发一条消息才看得见它们。
                 // 建不起来（例如还要登录）不算连接失败——第一条 prompt 会照常把错误报出来。
-                if let Ok((session, config)) = create_session(&cx).await {
+                if let Ok((session, config)) = create_session(&connect_app, &cx).await {
                     if begin_idle_session(&connect_app, generation, &session) {
                         emit_config(&connect_app, generation, &config);
                     }
@@ -333,6 +348,7 @@ pub fn agent_prompt(
     state: State<'_, AgentState>,
     request_id: String,
     text: String,
+    path: Option<String>,
 ) -> Result<(), String> {
     let (connection, session, generation) = {
         let mut inner = state.inner.lock().unwrap();
@@ -346,13 +362,14 @@ pub fn agent_prompt(
             return Err("agent 未启动".to_string());
         };
         inner.turn = Some(request_id.clone());
+        inner.turn_path = path;
         (connection, inner.session.clone(), inner.generation)
     };
 
     tauri::async_runtime::spawn(async move {
         let session = match session {
             Some(session) => session,
-            None => match create_session(&connection).await {
+            None => match create_session(&app, &connection).await {
                 Ok((session, config)) => {
                     if !begin_session(&app, generation, &request_id, &session) {
                         return;
@@ -444,12 +461,16 @@ pub async fn agent_config_set(
 /// 丢一段会话：下一条 prompt 会自己建新的，和第一次发消息走同一条路。
 /// 旧会话里挂着的授权请求回 cancelled，否则 agent 会一直等它。
 #[tauri::command]
-pub fn agent_new_session(state: State<'_, AgentState>) -> Result<(), String> {
-    let mut inner = state.inner.lock().unwrap();
-    inner.session = None;
-    if let Some((_, reply)) = inner.permission.take() {
-        let _ = reply.send(None);
+pub fn agent_new_session(app: AppHandle, state: State<'_, AgentState>) -> Result<(), String> {
+    {
+        let mut inner = state.inner.lock().unwrap();
+        inner.session = None;
+        if let Some((_, reply)) = inner.permission.take() {
+            let _ = reply.send(None);
+        }
     }
+    // 旧会话的 MCP 令牌一起作废：新会话会拿到新的一个。
+    app.state::<McpState>().clear();
     Ok(())
 }
 
@@ -547,6 +568,7 @@ pub fn shutdown(app: &AppHandle) {
         inner.session = None;
         inner.connection = None;
         inner.turn = None;
+        inner.turn_path = None;
         inner.config.clear();
         // 挂着的授权请求没人能回了：丢掉回话通道，agent 那边按 cancelled 收场。
         inner.permission = None;
@@ -566,6 +588,7 @@ async fn kill(state: &AgentState) {
         inner.session = None;
         inner.connection = None;
         inner.turn = None;
+        inner.turn_path = None;
         inner.config.clear();
         inner.permission = None;
         inner.task.take()
@@ -749,12 +772,19 @@ fn emit_config(app: &AppHandle, generation: u64, config: &[ConfigOption]) {
     let _ = app.emit_to(WINDOW, "agent:config", config.to_vec());
 }
 
-async fn create_session(connection: &ConnectionTo<Agent>) -> Result<(SessionId, Vec<ConfigOption>), String> {
+/// 建会话：同时把 Bay 自己的 MCP 服务器交给 agent（`bay_result` / `bay_progress` 走这条路）。
+/// 令牌每次新会话都换一个，旧令牌随之作废——迟到的调用不会写进新会话。
+async fn create_session(
+    app: &AppHandle,
+    connection: &ConnectionTo<Agent>,
+) -> Result<(SessionId, Vec<ConfigOption>), String> {
     let cwd = std::env::current_dir().unwrap_or_else(|_| {
         PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/".to_string()))
     });
+    let token = app.state::<McpState>().mint();
+    let server = mcp_server(&token);
     connection
-        .send_request(NewSessionRequest::new(cwd))
+        .send_request(NewSessionRequest::new(cwd).mcp_servers(vec![server]))
         .block_task()
         .await
         .map(|response| {
@@ -762,6 +792,16 @@ async fn create_session(connection: &ConnectionTo<Agent>) -> Result<(SessionId, 
             (response.session_id, config)
         })
         .map_err(|err| err.to_string())
+}
+
+/// 交给 agent 的 MCP 服务器定义：就是本进程，带 `--mcp-server` 时只跑 stdio 循环。
+fn mcp_server(token: &str) -> McpServer {
+    let exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("Bay"));
+    McpServer::Stdio(
+        McpServerStdio::new("bay", exe)
+            .args(vec![mcp::SERVER_ARG.to_string()])
+            .env(vec![EnvVariable::new("BAY_SESSION", token)]),
+    )
 }
 
 enum Outcome {
@@ -777,6 +817,7 @@ fn finish_round(app: &AppHandle, generation: u64, request_id: &str, outcome: Out
             return;
         }
         inner.turn = None;
+        inner.turn_path = None;
         // 一轮收尾：这一轮里挂着的授权请求不再有意义。
         inner.permission = None;
         (inner.connected, inner.name.clone())
@@ -817,9 +858,12 @@ fn finish(app: &AppHandle, generation: u64, result: Result<(), agent_client_prot
         inner.session = None;
         inner.connection = None;
         inner.turn = None;
+        inner.turn_path = None;
         inner.task = None;
         inner.permission = None;
     }
+    // 连接没了：旧会话的 MCP 令牌一律作废。
+    app.state::<McpState>().clear();
     emit_status(app, false, String::new(), message);
 }
 

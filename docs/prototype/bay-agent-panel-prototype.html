@@ -635,7 +635,8 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
                   <span class="fchip"><svg class="g s12"><use href="#i-file"/></svg><span>报告-2026Q3.pdf</span></span>
                   <span class="sub">译文 · 简体中文</span>
                   <span class="state" id="trState">
-                    <span data-s="streaming" class="go"><i class="spin"></i>译文中 · 12s</span>
+                    <!-- 长文档有真进度时读数换成「第 N/M 段」（来自 bay_progress），不再是转圈 -->
+                    <span data-s="streaming" class="go"><i class="spin"></i>第 3/24 段</span>
                     <span data-s="done menu slash result resultmenu cmp">完成 · 24 段 · 18 秒</span>
                     <span data-s="queued">排队中 · 第 2 条</span>
                     <span data-s="stopped">已停止</span>
@@ -1054,7 +1055,7 @@ print(len(reader.pages))   # 24</code></pre>
         <div class="lab2">改后 · 终态是安静的读数，只有进行中最显眼</div>
         <div class="stage">
           <div class="statx" style="margin-bottom:6px">完成 · 24 段 · 18 秒</div>
-          <div class="statx" style="margin-bottom:6px;color:var(--accent-sel)"><i class="spin"></i>译文中 · 12s</div>
+          <div class="statx" style="margin-bottom:6px;color:var(--accent-sel)"><i class="spin"></i>第 3/24 段</div>
           <div class="statx" style="color:var(--danger)">失败</div>
         </div>
       </div>
@@ -1194,6 +1195,8 @@ print(len(reader.pages))   # 24</code></pre>
         <li>ACP 只给 <code>title / kind / status / locations / content</code>，没有耗时、字符数、退出码，原型不画这些。</li>
         <li>权限请求：<b>标题 + 具体路径 + agent 给的按钮</b>。选项文案与数量都由 agent 定，界面只按 allow / reject 分主次。</li>
         <li>Rust 侧已接上：<code>session/request_permission</code> 注册了 handler，请求转前端、选择回给 agent；取消这一轮时按协议回 <code>cancelled</code>。</li>
+        <li><b>成品由 Bay 自己的 MCP 工具交进来</b>：<code>bay_result</code> 一次一份（进右缘竖条、换面板内容），<code>bay_progress</code> 只更新卡片头读数（<code>第 3/24 段</code>）。两个工具都声明 <code>readOnlyHint</code>，实测不弹授权；不给 agent 开面板、切视图、导出、抢焦点的工具。</li>
+        <li>工具参数只在 MCP 服务器进程里收得到：ACP 只把调用当事件给你（<code>title="bay: bay_result"</code>，<code>raw_input</code> 为空），所以内容必须由 Bay 自己的服务器承接。</li>
         <li>不做的事：不替 agent 执行文件操作、不做撤销、不建索引。</li>
       </ul>
     </div>
