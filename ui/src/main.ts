@@ -34,6 +34,7 @@ import {
 } from './menu';
 import { closeMenu, menuOpen, showMenu, wireMenus, type MenuEntry } from './menus';
 import {
+  markBusy,
   paintClipboard,
   paintFocus,
   paintPane,
@@ -292,6 +293,8 @@ function chosenApp(kind: ExternalAppKind): ExternalApp | null {
 }
 
 let running: RunningOp | null = null;
+/** 列表里正打着「进行中」的那一条（后端报回来的落点）。 */
+let busyPath: string | null = null;
 /** 拖列宽松手后浏览器补的 click 不算点表头排序。 */
 let suppressHeadClick = false;
 
@@ -1507,6 +1510,12 @@ function onOpProgress(progress: OpProgress): void {
     total: progress.total,
     scanning: progress.phase === 'scan',
   };
+  // 正在写的那一条也打上标识：zip / 解压目录是边写边进列表的，不然它看起来已经做完了。
+  // 每 100ms 会来一条进度，只在落点换了的时候重画行。
+  if (progress.target && meta && busyPath !== progress.target) {
+    busyPath = progress.target;
+    markBusy(progress.target, `${meta.label}中`);
+  }
   renderStatusBar();
 }
 
@@ -1538,6 +1547,11 @@ function onOpConflict(conflict: OpConflict): void {
 
 function onOpDone(done: OpDone): void {
   if (running?.opId === done.opId) running = null;
+  // 写完了（或半截已被删掉）：那一行回到正常长相。
+  if (busyPath) {
+    markBusy(busyPath, null);
+    busyPath = null;
+  }
   renderStatusBar();
   const meta = opMeta.get(done.opId);
   if (!meta) {

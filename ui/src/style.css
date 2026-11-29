@@ -663,6 +663,19 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .tile:hover { background: var(--hover); }
 .tile.sel { background: var(--accent-sel); }
 .tile.sel .tname { color: #fff; }
+/* 正在被写的那一条（压缩中的 zip、解压中的目录）：图标换转圈、名字淡一档、大小列换文案。
+   它就是个正常条目，所以只改长相，不禁用双击 / 拖拽 / 右键。 */
+.row.busy .nm, .row.busy .c-date, .row.busy .c-kind { opacity: 0.5; }
+.row.busy .c-size { color: var(--accent); }
+.row.sel.busy .c-size { color: #fff; }
+.tile.busy .tname { opacity: 0.5; }
+.tile.sel.busy .tname { color: #fff; opacity: 0.75; }
+.tile .tbusy { margin-top: -3px; font-size: 10.5px; line-height: 1.2; color: var(--accent); }
+.tile.sel .tbusy { color: rgba(255, 255, 255, 0.85); }
+/* 转圈复用已有的 .spin，这里只给行与瓦片定尺寸。 */
+.row .spin { width: 13px; height: 13px; }
+.tile .spin { width: 26px; height: 26px; border-width: 2.5px; }
+.row.sel .spin, .tile.sel .spin { border-color: rgba(255, 255, 255, 0.32); border-top-color: #fff; }
 /* 剪贴板是「剪切」：这些条目在任何面板里都淡一档，选中底色不受影响。 */
 .row.cut > div { opacity: 0.55; }
 .row.cut.sel > div { opacity: 0.85; }
@@ -675,6 +688,10 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .status .op { display: flex; align-items: center; gap: 6px; color: var(--text); }
 .status .opbar { width: 90px; height: 4px; border-radius: 2px; background: var(--chip); overflow: hidden; }
 .status .opbar i { display: block; height: 100%; background: var(--accent); }
+/* 压缩没有总数：条子只表示「在跑」，一直涨的「已写入」才表示「没卡死」。 */
+.status .opbar.indet i { width: 34%; animation: op-slide 1.15s ease-in-out infinite; }
+@keyframes op-slide { from { transform: translateX(-110%); } to { transform: translateX(310%); } }
+@media (prefers-reduced-motion: reduce) { .spin, .status .opbar.indet i { animation: none; } .status .opbar.indet i { width: 100%; opacity: 0.45; } }
 .status .opcancel { border: 0; background: transparent; color: var(--dim); font-size: 11px; padding: 0 2px; cursor: default; }
 .status .opcancel:hover { color: var(--text); }
 /* 收起上下栏：两栏一起让位，面板区吃满窗口 */

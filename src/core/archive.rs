@@ -81,12 +81,16 @@ pub fn compress(sources: &[String], dest_dir: &str, ctx: &OpCtx) -> Result<Vec<S
         "归档.zip".to_string()
     };
     let zip = dest.join(unique_name_in(&taken_keys(dest), &base));
+    let zip_path = zip.to_string_lossy().to_string();
 
-    ctx.emit(progress(ctx, ProgressPhase::Scan, 0, 0));
+    // 压缩没有总数：ditto / bsdtar 都不吐逐文件进度。先报落点（前端好给那一行打标识），
+    // 之后由 `run_tool` 按输出文件涨到多少字节续报。
+    ctx.emit(progress(ctx, ProgressPhase::Run, 0, 0, Some(&zip_path)));
     match run_compress(sources, &dirs, &zip, ctx) {
         Ok(()) => {
-            ctx.emit(progress(ctx, ProgressPhase::Run, 1, 1));
-            Ok(vec![zip.to_string_lossy().to_string()])
+            let size = fs::metadata(&zip).map(|m| m.len()).unwrap_or(0);
+            ctx.emit(progress(ctx, ProgressPhase::Run, size, 0, Some(&zip_path)));
+            Ok(vec![zip_path])
         }
         Err(error) => {
             // 取消 / 失败留下的半截 zip 是我们刚建的，删掉比留一个坏包好。
@@ -122,7 +126,7 @@ fn run_compress(sources: &[String], dirs: &[bool], zip: &Path, ctx: &OpCtx) -> R
         }
         cmd
     };
-    let end = run_tool(&mut cmd, ctx, None)?;
+    let end = run_tool(&mut cmd, ctx, Watch::Written(zip))?;
     if end.ok {
         Ok(())
     } else {
@@ -141,7 +145,7 @@ pub fn extract(archive: &str, ctx: &OpCtx) -> Result<Vec<String>, FsError> {
         return Err(FsError::invalid("不支持的压缩格式"));
     }
 
-    ctx.emit(progress(ctx, ProgressPhase::Scan, 0, 0));
+    ctx.emit(progress(ctx, ProgressPhase::Scan, 0, 0, None));
     let scan = list_members(archive, ctx)?;
 
     let parent = path.parent().unwrap_or(Path::new("/"));
@@ -154,13 +158,14 @@ pub fn extract(archive: &str, ctx: &OpCtx) -> Result<Vec<String>, FsError> {
     let base = if base.is_empty() { "解压".to_string() } else { base };
     let dest = parent.join(unique_name_in(&taken_keys(parent), &base));
     fs::create_dir(&dest).map_err(|e| FsError::from_io(&e, dest.to_str()))?;
+    let dest_path = dest.to_string_lossy().to_string();
 
-    let result = run_extract(archive, &dest, scan.strip, scan.total, ctx);
+    let result = run_extract(archive, &dest, scan.strip, scan.total, ctx, &dest_path);
     match result {
         Ok(()) => {
             let total = scan.total.max(1);
-            ctx.emit(progress(ctx, ProgressPhase::Run, total, total));
-            Ok(vec![dest.to_string_lossy().to_string()])
+            ctx.emit(progress(ctx, ProgressPhase::Run, total, total, Some(&dest_path)));
+            Ok(vec![dest_path])
         }
         Err(error) => {
             // 解压目录是我们刚建的，失败或取消时清掉：不留半截，也不用撤销收拾。
@@ -170,14 +175,14 @@ pub fn extract(archive: &str, ctx: &OpCtx) -> Result<Vec<String>, FsError> {
     }
 }
 
-fn run_extract(archive: &str, dest: &Path, strip: bool, total: u64, ctx: &OpCtx) -> Result<(), FsError> {
+fn run_extract(archive: &str, dest: &Path, strip: bool, total: u64, ctx: &OpCtx, target: &str) -> Result<(), FsError> {
     let mut cmd = Command::new(BSDTAR);
     cmd.env("LC_ALL", "en_US.UTF-8");
     cmd.arg("-xf").arg(archive).arg("-C").arg(dest).arg("-v");
     if strip {
         cmd.args(["--strip-components", "1"]);
     }
-    let end = run_tool(&mut cmd, ctx, Some(total.max(1)))?;
+    let end = run_tool(&mut cmd, ctx, Watch::Members { total: total.max(1), target })?;
     if end.ok {
         Ok(())
     } else {
@@ -300,9 +305,17 @@ struct ToolEnd {
     stderr: String,
 }
 
+/// 进度从哪来。两个工具能给的信息不一样，这里分开写，免得调用方传一堆互斥的参数。
+enum Watch<'a> {
+    /// 解压：`-v` 每解一条吐一行 `x …`，除以 `-tf` 数出来的成员总数就是真百分比。
+    Members { total: u64, target: &'a str },
+    /// 压缩：工具什么都不报，只能量输出文件已经写到多大（`total` 给 0，前端当作不定式）。
+    Written(&'a Path),
+}
+
 /// 跑一个系统工具：stdin 关掉（否则加密包会在 stderr 上反复问密码），
-/// stderr 由独立线程逐行读走（写完管道不读会把子进程卡死），`x ` 开头的行算解压进度。
-fn run_tool(cmd: &mut Command, ctx: &OpCtx, total: Option<u64>) -> Result<ToolEnd, FsError> {
+/// stderr 由独立线程逐行读走（写完管道不读会把子进程卡死）。
+fn run_tool(cmd: &mut Command, ctx: &OpCtx, watch: Watch<'_>) -> Result<ToolEnd, FsError> {
     cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
     let mut child = cmd.spawn().map_err(|e| FsError::from_io(&e, None))?;
     let stderr = child.stderr.take().ok_or_else(|| FsError::invalid("工具没有 stderr"))?;
@@ -350,11 +363,19 @@ fn run_tool(cmd: &mut Command, ctx: &OpCtx, total: Option<u64>) -> Result<ToolEn
                 return Err(FsError::from_io(&e, None));
             }
         }
-        if let Some(total) = total {
-            if last.elapsed() >= Duration::from_millis(100) {
-                last = Instant::now();
-                let now = done.load(Ordering::Relaxed).min(total);
-                ctx.emit(progress(ctx, ProgressPhase::Run, now, total));
+        if last.elapsed() >= Duration::from_millis(100) {
+            last = Instant::now();
+            match &watch {
+                Watch::Members { total, target } => {
+                    let now = done.load(Ordering::Relaxed).min(*total);
+                    ctx.emit(progress(ctx, ProgressPhase::Run, now, *total, Some(target)));
+                }
+                Watch::Written(path) => {
+                    // 文件还没建出来 / 已被删掉时按 0 报，别让进度倒退。
+                    let written = fs::metadata(path).map(|m| m.len()).unwrap_or(0);
+                    let target = path.to_string_lossy();
+                    ctx.emit(progress(ctx, ProgressPhase::Run, written, 0, Some(&target)));
+                }
             }
         }
         std::thread::sleep(Duration::from_millis(50));
@@ -367,13 +388,14 @@ fn run_tool(cmd: &mut Command, ctx: &OpCtx, total: Option<u64>) -> Result<ToolEn
     })
 }
 
-fn progress(ctx: &OpCtx, phase: ProgressPhase, done: u64, total: u64) -> OpEvent {
+fn progress(ctx: &OpCtx, phase: ProgressPhase, done: u64, total: u64, target: Option<&str>) -> OpEvent {
     OpEvent::Progress(OpProgress {
         op_id: ctx.op_id.clone(),
         phase,
         done,
         total,
         current: None,
+        target: target.map(str::to_string),
     })
 }
 
@@ -427,6 +449,30 @@ mod tests {
             gate: ConflictGate::new(),
             sink: Arc::new(|_| {}),
         }
+    }
+
+    /// 把进度事件收进一个 Vec，好断言前端会看到什么。
+    fn collecting_ctx() -> (OpCtx, Arc<Mutex<Vec<OpEvent>>>) {
+        let events = Arc::new(Mutex::new(Vec::new()));
+        let sink = Arc::clone(&events);
+        let ctx = OpCtx {
+            op_id: "test".to_string(),
+            cancel: Arc::new(AtomicBool::new(false)),
+            gate: ConflictGate::new(),
+            sink: Arc::new(move |event| sink.lock().unwrap_or_else(|p| p.into_inner()).push(event)),
+        };
+        (ctx, events)
+    }
+
+    fn progress_of(events: &Arc<Mutex<Vec<OpEvent>>>) -> Vec<OpProgress> {
+        let events = events.lock().unwrap_or_else(|p| p.into_inner());
+        events
+            .iter()
+            .filter_map(|event| match event {
+                OpEvent::Progress(p) => Some(p.clone()),
+                _ => None,
+            })
+            .collect()
     }
 
     fn scan(lines: &[&str]) -> Result<MemberScan, FsError> {
@@ -533,6 +579,36 @@ mod tests {
         let out = extract(&created[0], &ctx()).unwrap();
         assert!(Path::new(&out[0]).join("甲/x.txt").exists());
         assert!(Path::new(&out[0]).join("乙.txt").exists());
+    }
+
+    #[test]
+    fn progress_carries_the_item_being_created() {
+        let root = tempfile::tempdir().unwrap();
+        let src = root.path().join("big");
+        fs::create_dir(&src).unwrap();
+        fs::write(src.join("data.bin"), vec![7u8; 2 * 1024 * 1024]).unwrap();
+        let dest = root.path().to_str().unwrap();
+
+        let (ctx, events) = collecting_ctx();
+        let created = compress(&[src.to_string_lossy().to_string()], dest, &ctx).unwrap();
+        let seen = progress_of(&events);
+        // 前端靠 target 找到「正在写的那一行」，所以每条进度都要带着它。
+        assert!(seen.iter().all(|p| p.target.as_deref() == Some(created[0].as_str())));
+        // 压缩没有总数：末条是最终字节数、total 为 0（前端当作不定式）。
+        let last = seen.last().unwrap();
+        assert_eq!(last.total, 0);
+        assert_eq!(last.done, fs::metadata(&created[0]).unwrap().len());
+        assert!(last.done > 0);
+
+        let (ctx, events) = collecting_ctx();
+        let out = extract(&created[0], &ctx).unwrap();
+        let seen = progress_of(&events);
+        // 扫描阶段还不知道落点，之后每一条都指着新建的那个目录。
+        assert!(seen.first().unwrap().target.is_none());
+        let last = seen.last().unwrap();
+        assert_eq!(last.target.as_deref(), Some(out[0].as_str()));
+        assert_eq!(last.done, last.total);
+        assert!(last.total > 0);
     }
 
     #[test]

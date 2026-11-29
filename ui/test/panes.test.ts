@@ -2,6 +2,10 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 // panes.ts 的模块层只有引用；给一个最小 DOM，面板元素查不到时写 CSS 变量是空操作。
 const dataset: Record<string, string> = {};
+// 一块面板要的四个元素：能查到就真写 innerHTML，断言才有东西可看。
+const rowsEl = { innerHTML: '', className: '', style: {} as Record<string, string>, clientHeight: 600, scrollTop: 0 };
+const listEl = { scrollTop: 0, clientHeight: 600, style: { setProperty() {} } as Record<string, unknown> };
+
 vi.stubGlobal('window', {
   matchMedia: () => ({ matches: false, addEventListener() {} }),
   setTimeout: () => 0,
@@ -10,15 +14,20 @@ vi.stubGlobal('window', {
 });
 vi.stubGlobal('document', {
   documentElement: { dataset, style: { setProperty() {} } },
-  querySelector: () => null,
+  // 面板里的两个元素：`.rows` 是行容器，其余（`.list[data-list=…]`）是滚动容器。
+  querySelector: (sel: string) => (sel.endsWith(' .rows') ? rowsEl : listEl),
   querySelectorAll: () => [],
   addEventListener() {},
 });
 
 let panes: typeof import('../src/panes');
+let state: typeof import('../src/state');
+let makeWorkspace: typeof import('../src/workspace').makeWorkspace;
 
 beforeAll(async () => {
   panes = await import('../src/panes');
+  state = await import('../src/state');
+  ({ makeWorkspace } = await import('../src/workspace'));
 });
 
 describe('表头列宽', () => {
@@ -45,5 +54,43 @@ describe('过滤框', () => {
     expect(on).not.toContain('fbox on open');
     // 词里带引号也不能把属性撑破
     expect(panes.filterBoxHTML('p1', 'a"b')).toContain('value="a&quot;b"');
+  });
+});
+
+describe('进行中的落点', () => {
+  const zip = '/Users/test/报表.zip';
+  const entry = {
+    name: '报表.zip',
+    path: zip,
+    kind: 'file' as const,
+    size: 12,
+    mtimeMs: 0,
+    bornMs: 0,
+    ext: 'zip',
+    isHidden: false,
+    isBundle: false,
+    symlinkTarget: null,
+    targetIsDir: false,
+    readonly: false,
+  };
+
+  it('记下落点之后那一行立刻画成进行中，清掉就复原', () => {
+    const workspace = makeWorkspace('测试', 'blue', ['/Users/test']);
+    state.store.workspaces = [workspace];
+    state.store.wsIndex = 0;
+    const pageId = workspace.pages[0].id;
+    workspace.pages[0].path = '/Users/test';
+    const view = state.viewOf(pageId);
+    view.entries = [entry];
+
+    panes.markBusy(zip, '压缩中');
+    expect(rowsEl.innerHTML).toContain(' busy');
+    expect(rowsEl.innerHTML).toContain('压缩中');
+    // 图标换成转圈，大小列不再写旧尺寸
+    expect(rowsEl.innerHTML).toContain('class="spin"');
+
+    panes.markBusy(zip, null);
+    expect(rowsEl.innerHTML).not.toContain('busy');
+    expect(rowsEl.innerHTML).toContain('12 字节');
   });
 });

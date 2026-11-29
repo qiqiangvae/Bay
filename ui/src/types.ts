@@ -182,7 +182,15 @@ export type OpRequest =
   | { kind: 'compress'; sources: string[]; destDir: string }
   | { kind: 'extract'; archive: string };
 
-export type OpProgress = { opId: string; phase: 'scan' | 'run'; done: number; total: number; current: string | null };
+/** `target` 是这次正在创建的那一个落点（压缩包 / 解压目录）：它的名字是后端起的，前端据此给那一行打「进行中」。 */
+export type OpProgress = {
+  opId: string;
+  phase: 'scan' | 'run';
+  done: number;
+  total: number;
+  current: string | null;
+  target: string | null;
+};
 export type OpConflict = { opId: string; source: string; dest: string; isDir: boolean };
 export type OpDone = { opId: string; ok: boolean; cancelled: boolean; created: string[]; error?: FsError };
 
