@@ -79,10 +79,12 @@ fn create_stream(
     let callback = FnCallback::new(move |events| {
         let mut hit: BTreeSet<String> = BTreeSet::new();
         let dirs: Vec<String> = watched.lock().unwrap().iter().cloned().collect();
+        // 每个事件都要和每个被监听目录比一遍：规范化（NFC + 小写）各做一次，比较本身不再分配。
+        let keys: Vec<String> = dirs.iter().map(|dir| pathutil::cmp_key(dir)).collect();
         for event in events.iter() {
-            let changed = event.path.to_string_lossy().to_string();
-            for dir in &dirs {
-                if affects(dir, &changed) {
+            let changed = pathutil::cmp_key(&event.path.to_string_lossy());
+            for (dir, key) in dirs.iter().zip(&keys) {
+                if affects(key, &changed) {
                     hit.insert(dir.clone());
                 }
             }
@@ -115,21 +117,44 @@ fn start_stream(stream: &mut FSEventStream<'static>) -> bool {
 }
 
 /// 被监听的目录本身、它的直接子项发生变化，或它被整体改名/删除。
+/// 两边都已经是 `cmp_key` 过的比较键，所以这里只做切片比较，不分配。
 fn affects(dir: &str, changed: &str) -> bool {
-    pathutil::path_eq(dir, changed)
-        || pathutil::path_eq(&pathutil::parent_of(changed), dir)
-        || pathutil::is_within(dir, changed)
+    if dir == changed {
+        return true;
+    }
+    // 直接子项：changed 的父目录就是 dir。
+    let parent = match changed.rfind('/') {
+        Some(0) | None => "/",
+        Some(at) => &changed[..at],
+    };
+    if parent == dir {
+        return true;
+    }
+    // dir 整个位于 changed 里面（监听目录被改名或挪走）。
+    if changed == "/" {
+        return dir != "/" && dir.starts_with('/');
+    }
+    dir.len() > changed.len()
+        && dir.starts_with(changed)
+        && dir.as_bytes().get(changed.len()) == Some(&b'/')
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn hits(dir: &str, changed: &str) -> bool {
+        affects(&pathutil::cmp_key(dir), &pathutil::cmp_key(changed))
+    }
+
     #[test]
     fn direct_children_and_self_count() {
-        assert!(affects("/tmp/a", "/tmp/a"));
-        assert!(affects("/tmp/a", "/tmp/a/b.txt"));
-        assert!(!affects("/tmp/a", "/tmp/ab/c.txt"));
-        assert!(affects("/tmp/a", "/tmp"));
+        assert!(hits("/tmp/a", "/tmp/a"));
+        assert!(hits("/tmp/a", "/tmp/a/b.txt"));
+        assert!(!hits("/tmp/a", "/tmp/ab/c.txt"));
+        assert!(hits("/tmp/a", "/tmp"));
+        // 大小写与 NFD 归一化后仍算同一条。
+        assert!(hits("/tmp/a", "/tmp/A/b.txt"));
+        assert!(hits("/tmp", "/"));
     }
 }

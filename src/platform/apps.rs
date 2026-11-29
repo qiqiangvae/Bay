@@ -148,7 +148,35 @@ pub struct OpenTarget {
 ///
 /// 列表来自 LaunchServices（与 Finder 的「打开方式」同源），不经过候选表——
 /// 固定候选表是给「默认终端 / 编辑器」用的，两者问的问题不同。
+///
+/// 候选只跟条目「是目录还是哪类文件」有关，不跟具体路径有关：按这一对缓存整份列表，
+/// 同一类条目反复开菜单不再每次都去问 LaunchServices。生命周期与图标缓存一致，
+/// 新装的应用要重启才出现在这里（LaunchServices 自己的缓存也要等它刷新）。
 pub fn for_path(path: &str) -> Vec<OpenTarget> {
+    let key = cache_key(path);
+    if let Some(hit) = open_targets().lock().unwrap().get(&key) {
+        return hit.clone();
+    }
+    let targets = resolve_open_targets(path);
+    open_targets().lock().unwrap().insert(key, targets.clone());
+    targets
+}
+
+fn cache_key(path: &str) -> String {
+    let path = std::path::Path::new(path);
+    let ext = path
+        .extension()
+        .map(|ext| ext.to_string_lossy().to_lowercase())
+        .unwrap_or_default();
+    format!("{}\u{0}{ext}", path.is_dir())
+}
+
+fn open_targets() -> &'static Mutex<HashMap<String, Vec<OpenTarget>>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, Vec<OpenTarget>>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+fn resolve_open_targets(path: &str) -> Vec<OpenTarget> {
     let url = NSURL::fileURLWithPath(&NSString::from_str(path));
     let workspace = NSWorkspace::sharedWorkspace();
     let default_bundle = workspace

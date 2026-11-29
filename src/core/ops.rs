@@ -186,6 +186,9 @@ struct Runner<'a> {
     last_emit: Instant,
     current: Option<String>,
     created: Vec<String>,
+    /// 每个落点目录已占用的名字（`cmp_key` 过的比较键），一次操作里只读一遍目录。
+    /// 只缓存问过的目录；之后的落盘跟着 `remember` 登记，同一批里重名的源才不会撞到同一处。
+    taken: std::collections::HashMap<PathBuf, std::collections::HashSet<String>>,
 }
 
 impl<'a> Runner<'a> {
@@ -198,6 +201,7 @@ impl<'a> Runner<'a> {
             last_emit: Instant::now(),
             current: None,
             created: Vec::new(),
+            taken: std::collections::HashMap::new(),
         }
     }
 
@@ -260,24 +264,49 @@ impl<'a> Runner<'a> {
     }
 
     /// 目标已被占用且用户选择「自动命名」时，生成同名 2/3… 的新路径。
-    fn unique_target(dst: &Path) -> PathBuf {
-        let parent = dst.parent().unwrap_or(Path::new("/"));
+    fn unique_target(&mut self, dst: &Path) -> PathBuf {
+        let parent = dst.parent().unwrap_or(Path::new("/")).to_path_buf();
         let name = dst
             .file_name()
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_default();
-        let taken: std::collections::HashSet<String> = fs::read_dir(parent)
-            .map(|rd| {
-                rd.flatten()
-                    .filter_map(|e| e.file_name().to_str().map(str::to_string))
-                    .collect()
-            })
-            .unwrap_or_default();
-        parent.join(crate::core::pathutil::unique_name(&taken, &name))
+        let taken = self.taken_names(&parent);
+        let chosen = crate::core::pathutil::unique_name_in(taken, &name);
+        taken.insert(crate::core::pathutil::cmp_key(&chosen));
+        parent.join(chosen)
+    }
+
+    /// 这个落点目录里已占用的比较键；第一次问的时候读一遍目录，之后整次操作共用这一份。
+    fn taken_names(&mut self, parent: &Path) -> &mut std::collections::HashSet<String> {
+        self.taken.entry(parent.to_path_buf()).or_insert_with(|| {
+            fs::read_dir(parent)
+                .map(|rd| {
+                    rd.flatten()
+                        .filter_map(|entry| entry.file_name().to_str().map(crate::core::pathutil::cmp_key))
+                        .collect()
+                })
+                .unwrap_or_default()
+        })
+    }
+
+    /// 记下刚落到 `path` 的条目。只登记问过的目录：没问过的目录没有缓存可言，
+    /// 真冲突时那一次 `read_dir` 看到的就是此刻磁盘上的真相。
+    fn remember(&mut self, path: &Path) {
+        let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+            return;
+        };
+        if let Some(taken) = self.taken.get_mut(parent) {
+            taken.insert(crate::core::pathutil::cmp_key(&name.to_string_lossy()));
+        }
     }
 
     fn scan(&mut self, path: &Path) -> Result<(), FsError> {
         self.check_cancel()?;
+        // 整棵树扫一遍只为算出总字节数：大目录树这里可能几十万次 stat，进度条别停在 0。
+        // 每棵树一条事件会把 IPC 灌满，这里自己按 100ms 节流（收尾那条由 `transfer` 补）。
+        if self.last_emit.elapsed() >= Duration::from_millis(100) {
+            self.progress(ProgressPhase::Scan);
+        }
         let meta = fs::symlink_metadata(path).map_err(|e| FsError::from_io(&e, path.to_str()))?;
         if meta.is_dir() {
             self.total += 1;
@@ -326,15 +355,12 @@ impl<'a> Runner<'a> {
         let is_dir = meta.is_dir();
         let mut target = dst.to_path_buf();
 
-        if fs::symlink_metadata(&target).is_ok() {
+        // target 的 stat 只打一次：下面既要知道「在不在」也要知道「是不是目录」。
+        if let Ok(target_meta) = fs::symlink_metadata(&target) {
             if same_path(src, &target) {
                 // 在同目录里粘贴同一个条目：只能「保留两者」。「替换」会先删掉源再复制，等于删文件。
-                target = Self::unique_target(&target);
-            } else if is_dir
-                && fs::symlink_metadata(&target)
-                    .map(|m| m.is_dir())
-                    .unwrap_or(false)
-            {
+                target = self.unique_target(&target);
+            } else if is_dir && target_meta.is_dir() {
                 // 目录与目录：递归合并，冲突留到具体文件再问。
             } else {
                 match self.resolve_conflict(src, &target, is_dir)? {
@@ -343,11 +369,12 @@ impl<'a> Runner<'a> {
                         remove_path(&target)?;
                     }
                     ConflictDecision::Rename => {
-                        target = Self::unique_target(&target);
+                        target = self.unique_target(&target);
                     }
                 }
             }
         }
+        self.remember(&target);
 
         if meta.file_type().is_symlink() {
             let link = fs::read_link(src).map_err(|e| FsError::from_io(&e, src.to_str()))?;
@@ -394,26 +421,23 @@ impl<'a> Runner<'a> {
         let is_dir = meta.is_dir();
         let mut target = dst.to_path_buf();
 
-        if fs::symlink_metadata(&target).is_ok() {
+        if let Ok(target_meta) = fs::symlink_metadata(&target) {
             if same_path(src, &target) {
                 // 搬到原地：什么都不用做（前端已拦同名目录的剪切粘贴）。
                 return Ok(());
             }
             // 目录与目录：逐项合并（与 Finder 一致）。冲突留到具体子项再问，
             // 绝不能按「替换」整棵删掉目标——那会把目标里原有的文件一起吃掉。
-            if is_dir
-                && fs::symlink_metadata(&target)
-                    .map(|m| m.is_dir())
-                    .unwrap_or(false)
-            {
+            if is_dir && target_meta.is_dir() {
                 return self.merge_move(src, &target);
             }
             match self.resolve_conflict(src, &target, is_dir)? {
                 ConflictDecision::Skip => return Ok(()),
                 ConflictDecision::Replace => remove_path(&target)?,
-                ConflictDecision::Rename => target = Self::unique_target(&target),
+                ConflictDecision::Rename => target = self.unique_target(&target),
             }
         }
+        self.remember(&target);
 
         match fs::rename(src, &target) {
             Ok(()) => {
@@ -918,6 +942,37 @@ mod tests {
         assert_eq!(fs::read(tmp.path().join("a.txt")).unwrap(), b"hello");
         assert_eq!(fs::read(tmp.path().join("a 2.txt")).unwrap(), b"hello");
         assert!(created.iter().any(|p| p.ends_with("a 2.txt")));
+    }
+
+    /// 同一批里两个同名源、用户选了「保留两者」：第二个必须换名，绝不能覆盖第一个。
+    /// （`unique_target` 现在按目录缓存已占用的名字，这条守住缓存与落盘的一致性。）
+    #[test]
+    fn batch_of_duplicate_names_never_overwrites() {
+        let tmp = tempfile::tempdir().unwrap();
+        let one = tmp.path().join("one");
+        let two = tmp.path().join("two");
+        let dst = tmp.path().join("dst");
+        for dir in [&one, &two, &dst] {
+            fs::create_dir(dir).unwrap();
+        }
+        write_file(&one.join("same.txt"), b"one");
+        write_file(&two.join("same.txt"), b"two");
+
+        let h = Harness::new();
+        // 用户在一次冲突里选了「保留两者」并勾了「全部应用」，之后不再逐条问。
+        h.ctx.gate.resolve(ConflictDecision::Rename, true);
+        h.run(OpRequest::Copy {
+            sources: vec![
+                one.join("same.txt").to_string_lossy().to_string(),
+                two.join("same.txt").to_string_lossy().to_string(),
+            ],
+            dest_dir: dst.to_string_lossy().to_string(),
+            policy: ConflictPolicy::Ask,
+        })
+        .unwrap();
+
+        assert_eq!(fs::read(dst.join("same.txt")).unwrap(), b"one");
+        assert_eq!(fs::read(dst.join("same 2.txt")).unwrap(), b"two");
     }
 
     #[test]

@@ -55,12 +55,13 @@ export type Entry = {
   mtimeMs: number;
   /** 创建时间；文件系统不给时为 0。 */
   bornMs: number;
-  ext: string | null;
-  isHidden: boolean;
-  isBundle: boolean;
-  symlinkTarget: string | null;
-  targetIsDir: boolean;
-  readonly: boolean;
+  /** 下面几个的默认值是 null / false，Rust 侧序列化时省掉，读到就是 undefined。 */
+  ext?: string | null;
+  isHidden?: boolean;
+  isBundle?: boolean;
+  symlinkTarget?: string | null;
+  targetIsDir?: boolean;
+  readonly?: boolean;
 };
 
 export type FsErrorCode =
@@ -163,6 +164,8 @@ export type PageView = {
   pendingReq: number;
   /** 原地重列时新内容先落这里，列完再整块换给 entries；空＝不是重列。 */
   staging?: Entry[];
+  /** `visibleEntries` 的排序缓存：滚动、选中、过滤都读同一份顺序，别每次都重排（1 万条要 ~10ms）。 */
+  sorted?: { src: Entry[]; len: number; query: string; key: SortKey; dir: number; out: Entry[] };
   search?: SearchState;
 };
 

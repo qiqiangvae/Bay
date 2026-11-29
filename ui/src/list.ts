@@ -7,12 +7,30 @@ export const HEAD_H = 24;
 
 const collator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' });
 
-/** 排序 + 站内过滤；目录永远排在最前面。搜索态直接给命中结果，不再排序过滤。 */
+/**
+ * 排序 + 站内过滤；目录永远排在最前面。搜索态直接给命中结果，不再排序过滤。
+ *
+ * 结果缓存在 `view.sorted` 上：滚动每帧、每次按键、每次选中都要这份顺序，
+ * 1 万条目重排一次要 ~10ms。`entries` 只会原地追加或整块换掉，
+ * 所以「同一个数组 + 长度」就足以判断缓存还新不新（换目录/换排序/换过滤词都另有键）。
+ * 返回的数组是缓存本身，调用方只读。
+ */
 export function visibleEntries(page: Page, view: PageView): Entry[] {
   if (view.search) return view.search.results;
   const query = view.query.trim().toLowerCase();
-  const list = query ? view.entries.filter((e) => e.name.toLowerCase().includes(query)) : view.entries.slice();
   const { key, dir } = page.sort;
+  const cached = view.sorted;
+  if (
+    cached &&
+    cached.src === view.entries &&
+    cached.len === view.entries.length &&
+    cached.query === query &&
+    cached.key === key &&
+    cached.dir === dir
+  ) {
+    return cached.out;
+  }
+  const list = query ? view.entries.filter((e) => e.name.toLowerCase().includes(query)) : view.entries.slice();
   list.sort((a, b) => {
     const ad = a.kind === 'dir';
     const bd = b.kind === 'dir';
@@ -24,12 +42,13 @@ export function visibleEntries(page: Page, view: PageView): Entry[] {
     else result = collator.compare(kindLabel(a), kindLabel(b));
     return result * dir;
   });
+  view.sorted = { src: view.entries, len: view.entries.length, query, key, dir, out: list };
   return list;
 }
 
 /** 目录（含指向目录的符号链接）按目录算：动作表与拖放落点共用这一份口径。 */
 export function isDirEntry(entry: Entry): boolean {
-  return entry.kind === 'dir' || (entry.kind === 'symlink' && entry.targetIsDir);
+  return entry.kind === 'dir' || (entry.kind === 'symlink' && Boolean(entry.targetIsDir));
 }
 
 /** 选中的条目：sel 里存的是行身份——目录态是名字，搜索态是完整路径。 */

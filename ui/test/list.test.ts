@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { emptyHTML, rowHTML, searchRowHTML, selectedEntries, tileHTML } from '../src/list';
+import { emptyHTML, rowHTML, searchRowHTML, selectedEntries, tileHTML, visibleEntries } from '../src/list';
 import type { Entry, Page, PageView } from '../src/types';
 
 const entry: Entry = {
@@ -126,5 +126,35 @@ describe('废纸篓的 TCC 授权态', () => {
     );
     expect(html).toContain('Operation not permitted');
     expect(html).not.toContain('完全磁盘访问权限');
+  });
+});
+
+describe('排序缓存', () => {
+  it('同一个目录反复取用只排一次；内容、过滤词、排序变了才重排', () => {
+    const a: Entry = { ...entry, name: 'b.txt' };
+    const b: Entry = { ...entry, name: 'a.txt' };
+    const v = view({ entries: [a, b] });
+
+    const first = visibleEntries(page, v);
+    expect(first.map((item) => item.name)).toEqual(['a.txt', 'b.txt']);
+    // 同一份：滚动、选中每帧都来取，不能每次重排、也不该每次新开数组。
+    expect(visibleEntries(page, v)).toBe(first);
+
+    // 流式列取是原地追加 → 长度变了必须看见新的。
+    v.entries.push({ ...entry, name: 'c.txt' });
+    expect(visibleEntries(page, v).map((item) => item.name)).toEqual(['a.txt', 'b.txt', 'c.txt']);
+
+    // 换过滤词 → 过滤并重排。
+    v.query = 'c';
+    expect(visibleEntries(page, v).map((item) => item.name)).toEqual(['c.txt']);
+
+    // 换排序方向 → 顺序跟着反转。
+    v.query = '';
+    const reversed = { ...page, sort: { key: 'name', dir: -1 } } as Page;
+    expect(visibleEntries(reversed, v).map((item) => item.name)).toEqual(['c.txt', 'b.txt', 'a.txt']);
+
+    // 整块换掉 entries（重列落盘）也是新的。
+    v.entries = [{ ...entry, name: 'z.txt' }];
+    expect(visibleEntries(page, v).map((item) => item.name)).toEqual(['z.txt']);
   });
 });
