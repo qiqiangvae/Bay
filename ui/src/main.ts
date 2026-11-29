@@ -156,6 +156,7 @@ import {
   cacheKey,
   compareMarkdown,
   exportName,
+  hasTranslatedBlocks,
   type TranslateLang,
 } from './translate';
 import {
@@ -1781,7 +1782,10 @@ async function exportResult(pageId: string): Promise<void> {
     toast('这一轮还没写完，等它结束再导出');
     return;
   }
-  if (!sub.path) return;
+  if (!sub.path) {
+    toast('这一份没有源文件：用复制，或让 agent 自己写盘');
+    return;
+  }
   const main = submissionText(sub);
   const compare = store.exportView === 'cmp' && canCompare(sub);
   const body = compare ? compareMarkdown(submissionSrc(sub), main, sub.lang ?? '') : main;
@@ -1797,7 +1801,11 @@ function copyResultAll(pageId: string): void {
 
 function revealResult(pageId: string): void {
   const sub = shownSubmission(pageId);
-  if (!sub?.path) return;
+  if (!sub) return;
+  if (!sub.path) {
+    toast('这一份没有源文件，没得显示');
+    return;
+  }
   void ipc.reveal(sub.path).catch((error) => toast(toFsError(error).message));
 }
 
@@ -2044,36 +2052,33 @@ function collectSubmission(requestId: string): void {
   }
   if (existing) return;
   if (!card || card.state === 'failed') return;
+  // 正文兜底只认打了 `<dst>` 的译文：对话里的一句回答不是成品，不该进结果历史。
+  if (!hasTranslatedBlocks(card.raw)) return;
   const sub = submissionFromCard(card);
   if (sub) pushSubmission(sub);
 }
 
 /**
- * 一轮结束后要不要把结果面板露出来：纯函数决定 create / reuse / none，
- * 设置开关管总闸，`autoOpen` 负责「只有固定入口、只有正常结束、用户没关过」。
+ * 一轮结束后要不要把结果面板露出来：这一轮**有成品**就露出来，与请求从哪个入口发起无关。
+ * 纯函数决定 create / reuse / none；`autoOpen` 只管「正常结束」和「用户关过就别再弹」。
  */
 function maybeAutoOpenResult(requestId: string): void {
   const card = cardOf(requestId);
   const pageId = pageIdOfCard(requestId);
   const agentPage = pageId ? pageOf(pageId) : undefined;
   if (!card || !pageId || !agentPage) return;
-  if (!store.autoOpenCompare) return;
-  const conv = conversationOf(pageId);
-  const existing = existingResultPage();
-  const decision = autoOpen({
-    entry: card.kind === 'translate' ? 'fixed' : 'chat',
-    stopReason: card.stopReason,
-    hasResultPanel: Boolean(existing),
-    openedThisSession: conv.autoOpened,
-    userClosed: conv.userClosed,
-  });
-  if (decision === 'none') return;
   const sub = submissionOfRequest(requestId);
   if (!sub) return;
+  const existing = existingResultPage();
+  const decision = autoOpen({
+    stopReason: card.stopReason,
+    hasResultPanel: Boolean(existing),
+    userClosed: conversationOf(pageId).userClosed,
+  });
+  if (decision === 'none') return;
   // 复用时不动焦点、不动面板区，只换内容；新建时也不抢焦点（用户可能正在挑下一个文件）。
   const page = existing ?? openResultPage(w(), store.compareOpenPlace, { focus: false });
   showSubmission(page.id, sub);
-  conv.autoOpened = true;
   renderAll();
 }
 

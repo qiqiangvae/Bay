@@ -285,7 +285,7 @@ const state = {
   locCloud: true, locHome: true, locNetwork: true, locVolumes: true, locTrash: true,
   skipSearchNoise: true, searchIgnore: DEFAULT_IGNORE,
   agentCommand: '', translateEnabled: true, translateLang: 'zh-Hans',
-  quickLangs: ['zh-Hans', 'en', 'ja'], autoOpenCompare: true, compareOpenPlace: 'group',
+  quickLangs: ['zh-Hans', 'en', 'ja'], compareOpenPlace: 'group',
   terminalApp: 'iTerm', editorApp: 'Visual Studio Code', conflict: 'ask',
 };
 
@@ -427,7 +427,6 @@ function smartMod() {
     sw('translateEnabled', state.translateEnabled, '翻译'),
     row('目标语言', '「翻译」不带参数时用它。', seg('translateLang', LANGS, state.translateLang)) +
     row('「翻译为 ▸」的常用语言', '最多三项，点选中的取消。', chips) +
-    row('完成后自动打开对照面板', '已有结果面板时复用它。', sw('autoOpenCompare', state.autoOpenCompare, '完成后自动打开对照面板')) +
     row('自动打开的位置', '窄面板照常打开，视图自己落到「译文」。',
       seg('compareOpenPlace', [['group', '当前面板区右侧'], ['ownGroup', '单独一个面板区']], state.compareOpenPlace)),
     !state.translateEnabled);

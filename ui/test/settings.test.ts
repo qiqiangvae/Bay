@@ -363,13 +363,10 @@ describe('Agent 与翻译设置', () => {
     expect(state.store.compareOpenPlace).toBe('group');
   });
 
-  it('能力开关与自动打开按钮都是取反', () => {
+  it('能力开关是取反', () => {
     const before = state.store.translateEnabled;
     settings.toggleSetting('translateEnabled');
     expect(state.store.translateEnabled).toBe(!before);
-    const auto = state.store.autoOpenCompare;
-    settings.toggleSetting('autoOpenCompare');
-    expect(state.store.autoOpenCompare).toBe(!auto);
   });
 
   it('常用语言点一下加入 / 取消，最多三项', () => {

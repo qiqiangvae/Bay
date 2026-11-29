@@ -2,6 +2,7 @@ import { baseName, esc } from './format';
 import { I } from './icons';
 import type { AgentConfigOption } from './ipc';
 import { mdToHtml } from './md';
+import { submissionOfRequest } from './result';
 import { paragraphList, sessionTitle, translatedText } from './translate';
 
 /** Agent 的运行期状态：连接与名字。只活在内存里，后续步骤由 ACP 会话更新。 */
@@ -109,8 +110,7 @@ export type Conversation = {
   items: ChatItem[];
   /** 正在等用户回话的授权请求；一次只有一条，答完就清。 */
   permission: PermissionRequest | null;
-  /** 本会话是否已经自动开过结果面板；用户手动关过之后不再自动开。 */
-  autoOpened: boolean;
+  /** 用户手动关过结果面板之后，这一场对话不再自动把它弹回来。 */
   userClosed: boolean;
 };
 
@@ -134,7 +134,7 @@ const pinned = new Map<string, boolean>();
 export function conversationOf(pageId: string): Conversation {
   let conv = conversations.get(pageId);
   if (!conv) {
-    conv = { items: [], permission: null, autoOpened: false, userClosed: false };
+    conv = { items: [], permission: null, userClosed: false };
     conversations.set(pageId, conv);
   }
   return conv;
@@ -448,7 +448,11 @@ function cardActions(card: Card): string {
   }
   if (card.state !== 'done' && card.state !== 'cached') return '';
   if (card.kind === 'chat') {
-    return `<div class="card-acts"><button data-cardcopy="${esc(card.requestId)}">${I.copy}复制</button></div>`;
+    // 对话里翻出来的也是成品：这一轮有就给「在面板中打开」，不再只有入口那一张卡能给。
+    const open = submissionOfRequest(card.requestId)
+      ? `<button class="pri" data-cardopen="${esc(card.requestId)}">${I.sheet}在面板中打开</button>`
+      : '';
+    return `<div class="card-acts">${open}<button data-cardcopy="${esc(card.requestId)}">${I.copy}复制</button></div>`;
   }
   return (
     `<div class="card-acts">` +
