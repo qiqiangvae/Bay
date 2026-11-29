@@ -25,7 +25,7 @@ Bay 把两者合起来：侧边栏里的每个条目都是一个**页面**，页
 - `docs/prototype/bay-accent-color-prototype.html`：强调色自定义——设置 → 外观 → 强调色这一行（预设色点 + 原生取色器 + 当前 hex），可切亮暗与三种控件方案（预设＋取色器 / 只有预设 / 只有取色器），点色点整窗跟着变。
 - `docs/prototype/bay-sidebar-rail-prototype.html`：侧栏收起之后的形态——现状 / 图标轨 / 图标轨 + 悬停预览三种对照，明暗两套，同一份虚构数据。
 - `docs/prototype/bay-sidebar-toggle-prototype.html`：收起按钮的位置 / 图标 / 快捷键——现状（顶栏）与工作区行右侧对照，图标新旧两版，收起态贴右缘与图标列中线对照，明暗两套。
-- `docs/prototype/bay-workspace-switch-prototype.html`：工作区优化——`Ctrl+1–9` 切工作区 / `⌘1–9` 切面板区、底栏色点水平居中于侧栏中轴、工作区配色子菜单带色点；可切现状 / 新、展开 / 收起、亮暗并显示中轴。
+- `docs/prototype/bay-workspace-switch-prototype.html`：工作区优化——`Ctrl+1–9` 切工作区 / `⌘1–9` 切面板区、工作区配色子菜单带色点，底栏四枚窗口控件（主题 / ▾ / 设置 / 收放）之下的色点位置：靠左 / 中轴居中对照，可切 4 / 6 / 8 个工作区、侧栏 246 / 200、展开 / 收起、亮暗，并实时报「色点右缘到控件群左缘」的实测间距。
 - `docs/prototype/bay-appearance-auto-icon-prototype.html`：工具栏外观主键的「跟随系统」态——图标三候选（对半圆 / 日+月 / 月牙+光线）在亮暗两种工具栏底色下的 16px 与放大对照；定为对半圆。
 - `docs/prototype/bay-chrome-tune-prototype.html`：工具栏与状态栏的四处收口——悬停气泡 120ms（替掉系统 title）、撤掉栏尾 ⋯、主题快捷切换搬进侧栏右下角、工具栏与状态栏一起收起（侧栏按钮 + 设置开关）；含改前 / 改后对照与可点的收起态。
 - `docs/prototype/bay-group-shortcut-hint-prototype.html`：临时区每组新增 `⌘N` 快捷键提示（组首行行尾、样式同「新建面板区 ⌘T」）——「并列常显 / 悬浮让位」两种摆法、明暗两套；只有一块面板区与第 10 块以后不显示。

@@ -115,30 +115,40 @@ body{
 .page-add .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .page-add kbd{flex:none;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim);font:inherit;font-size:10px}
 
-/* ---------- 底部工作区条（本条改动的重点） ----------
-   新：色点横排、水平居中于侧栏中轴；齿轮留在右下角。
-   收起态（窄轨）本来就是竖排、已经在中轴上，保持不动。 */
+/* ---------- 底部工作区条 ----------
+   主题快捷进底栏后，右侧控件群 79px（主题 20 + ▾ 15 + 设置 20 + 收放 20 + 间距 4）。
+   靠左（建议）：左侧弹性槽不画，色点从左边距起排，空档全落在色点与齿轮群之间。
+   中轴居中（现在代码里的形态）：左右两个等宽弹性槽夹住色点——空档被左右平分，右半白扔，
+   色点反而贴着齿轮群。收起态是一竖列居中，两态一致，不受影响。 */
 .ws-switch{flex:none;display:flex;align-items:center;padding:9px 12px;border-top:.5px solid var(--line)}
 .ws-side{flex:1 1 0;min-width:20px;display:flex;align-items:center}
 .gear-side{justify-content:flex-end}
-.ws-dots{flex:0 1 auto;min-width:0;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:7px;row-gap:5px}
+.ws-switch > .ws-side.lead{display:none}
+.ws-dots{flex:0 1 auto;min-width:0;display:flex;align-items:center;justify-content:flex-start;flex-wrap:wrap;gap:7px;row-gap:5px}
+.ws-switch.center > .ws-side.lead{display:flex}
+.ws-switch.center .ws-dots{justify-content:center}
 .space-dot{width:11px;height:11px;flex:none;padding:0;border:0;border-radius:50%;background:var(--c);opacity:.5;cursor:default;position:relative}
 .space-dot.on{opacity:1;box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--c)}
 /* 激活态候选：空心环包裹 = 实心小球 + 透明空隙 + 1px 同色圆环；纯空心环 = 只剩一圈线、中心透明。 */
 .win.ring-wrap .space-dot.on{box-shadow:none}
 .win.ring-wrap .space-dot.on::after{content:'';position:absolute;inset:-4px;border-radius:50%;border:1px solid var(--c);pointer-events:none}
 .win.ring-pure .space-dot.on{background:transparent;box-shadow:none;border:1.5px solid var(--c)}
+/* 右下角一撮窗口控件：主题主键 + ▾（外观菜单）、设置、收放上下栏 */
+.ws-tools{display:flex;align-items:center;flex:none}
 .space-gear{width:20px;height:20px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);cursor:default;padding:0}
 .space-gear:hover{background:var(--hover);color:var(--text)}
 .space-gear .g{width:14px;height:14px}
-/* 对比：现状 = 色点贴左、齿轮靠右 */
-.ws-switch.legacy .ws-side:first-child{display:none}
-.ws-switch.legacy .ws-dots{flex:0 0 auto;flex-wrap:nowrap}
-.ws-switch.legacy .gear-side{margin-left:auto;justify-content:flex-end}
+.space-gear.chev{width:15px}
+.space-gear.chev .g{width:9px;height:9px;opacity:.7}
+.space-gear.on,.space-gear[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent)}
 .win.rail .ws-switch{flex-direction:column;gap:9px;padding:10px 0}
-.win.rail .ws-switch > .ws-side:first-child{display:none}
-.win.rail .ws-dots{flex-direction:column;flex-wrap:nowrap;gap:9px}
-.win.rail .ws-switch.legacy .ws-dots{flex:0 0 auto}
+.win.rail .ws-dots{flex-direction:column;flex-wrap:nowrap;gap:9px;justify-content:center}
+.win.rail .gear-side{flex-direction:column;gap:9px}
+/* 侧栏拖窄档：--sb-w 的下限就是 200px，用来验「多窄开始换行 / 撞上齿轮群」 */
+.win.narrow .sidebar{width:200px}
+.win.narrow .axis{left:100px}
+/* 控制条上的实测读数：色点右缘到齿轮群左缘的距离，换行也标出来 */
+.gapres{height:25px;display:inline-flex;align-items:center;padding:0 9px;border-radius:7px;background:rgba(255,255,255,.08);color:#d6dae1;font-size:11.5px;font-variant-numeric:tabular-nums}
 
 /* ---------- 收起态窄轨 ---------- */
 .win.rail .sidebar{width:80px}
@@ -247,16 +257,26 @@ body{
   <header class="top">
     <span class="badge">PROTOTYPE</span>
     <div>
-      <h1>工作区优化：切换快捷键 / 色点移到中轴 / 配色色板</h1>
-      <p>四件事一起看：① 工作区切换改成 <kbd>Ctrl</kbd>+1–9、面板区（标签组）切换改成 <kbd>⌘</kbd>+1–9；② 底栏的工作区色点与激活态横排对齐到侧栏水平中轴，齿轮留右下（收起态窄轨本来就是竖排、已在中轴上，不动）；③ 工作区「配色」子菜单每项带上色点；④ 当前工作区的激活态改成「圆环包裹小球」，不再是现在那种填满空隙、看起来像一个大号实心圆的样式。窗口里的数据全部虚构，点色点 / 侧栏标签 / 工作区名都能试。</p>
+      <h1>工作区优化：底栏色点靠左 / 切换快捷键 / 配色色板</h1>
+      <p>① 底栏色点从「中轴居中」改成「靠左」——主题快捷按钮进了右下角那一撮之后，右侧控件群要占 79px，中轴居中的色点从 4 个起就贴住它（实测只剩 3px）；上移到工作区名称旁边不划算（理由见 ② ）。② 工作区切换 <kbd>Ctrl</kbd>+1–9、面板区（标签组）切换 <kbd>⌘</kbd>+1–9。③ 工作区「配色」子菜单每项带上色点。④ 当前工作区的激活态是「圆环包裹小球」。底栏右侧已按当前代码补齐四枚窗口控件（主题 / ▾ / 设置 / 收放）。数据全部虚构：点色点、侧栏标签、工作区名都能试。</p>
     </div>
   </header>
 
   <div class="proto">
     <div class="protoseg" id="barseg">
-      <button data-bar="old">底栏 · 现状</button>
-      <button data-bar="new" class="on">底栏 · 新（中轴居中）</button>
+      <button data-bar="left" class="on">底栏 · 靠左（建议）</button>
+      <button data-bar="center">底栏 · 中轴居中（现在代码）</button>
     </div>
+    <div class="protoseg" id="wscountseg">
+      <button data-wscount="4" class="on">4 个工作区</button>
+      <button data-wscount="6">6 个</button>
+      <button data-wscount="8">8 个</button>
+    </div>
+    <div class="protoseg" id="widthseg">
+      <button data-width="246" class="on">侧栏 246</button>
+      <button data-width="200">侧栏 200（最窄）</button>
+    </div>
+    <span class="gapres" id="wsgap"></span>
     <div class="protoseg" id="stateseg">
       <button data-rail="0" class="on">展开</button>
       <button data-rail="1">收起</button>
@@ -324,13 +344,16 @@ body{
       </ul>
     </div>
     <div class="note">
-      <h3>② 色点位置</h3>
+      <h3>② 色点位置：靠左，不上移</h3>
       <ul>
-        <li>展开态：色点横排、水平居中于侧栏中轴，激活态圆环跟着走；设置齿轮留在右下角</li>
-        <li>左右两侧用等宽的弹性槽夹住中间那排色点，所以是真正的「侧栏中轴」而不是「齿轮左边的中点」</li>
-        <li>侧栏拖窄或工作区多到放不下时，色点自动换行、仍居中，不压齿轮</li>
-        <li>收起态窄轨：色点本来就是竖排、已在中轴上，这次不动</li>
-        <li>点「显示中轴」可看那条红色虚线是否穿过色点中心</li>
+        <li>底栏右侧现在是 79px 的窗口控件群（主题 20 + ▾ 15 + 设置 20 + 收放 20 + 间距 4），从右缘 12px 处往左画到 155px</li>
+        <li>中轴居中：色点中心压在侧栏中轴 123px，4 个色点时右缘就到 155 —— 正好和控件群碰头，实测只剩 3px；5 个点起被压住，8 个点压住 33px。侧栏拖到最窄 200px 时 4 个点就压住 20px。也就是说「居中 + 四枚控件」在算术上就是对不上的，不靠点数多才出现</li>
+        <li>靠左：色点从 12px 起排，空档全落在色点与控件群之间。246 宽、4 / 6 / 8 个点分别剩 81 / 45 / 9px；200 宽、4 / 5 个点剩 35 / 17px，到 6 个点才贴住</li>
+        <li>换算成门槛：靠左把「开始压住」从 5 个点抬到 9 个点（246 宽），最窄 200px 时从 4 个抬到 6 个</li>
+        <li>靠左后色点左缘落在 12px，和下面标签行的图标槽基本对齐；<b>上面读数行是实测值</b>，切「4 / 6 / 8 个」与「侧栏 246 / 200」自己看</li>
+        <li>代价：放弃「色点落在侧栏中轴、跟窄轨那一竖列对齐」的连续性。收起态那竖列仍然居中，所以展开 / 收起之间色点会换位置</li>
+        <li>为什么不上移到工作区名称旁边：那一行整个是一个按钮（点它开工作区菜单），拆开塞色点等于把两种点击目标叠在一起；行首已经有一个 9px、同色的当前工作区圆点，紧挨一排 11px 色点分不清谁是谁；收起态 <code>#wsbar</code> 整行隐藏，而底栏那竖列是唯一的切换器，上移就得在收起态再渲染一份</li>
+        <li>点「显示中轴」可看那条红色虚线：靠左后色点不再压在中轴上，这是有意的取舍</li>
       </ul>
     </div>
     <div class="note">
@@ -359,11 +382,12 @@ body{
     <div class="note">
       <h3>等你拍板</h3>
       <ul>
-        <li>底栏用「新（中轴居中）」这个形态？齿轮留右下可以吗</li>
+        <li>底栏色点改成「靠左」？右下角四枚（主题 / ▾ / 设置 / 收放）保持现在这样</li>
+        <li>靠左之后仍然会挤的只有两档：246 宽 9 个点以上、200 宽 6 个点以上。到那时该动的是右侧控件群——「设置」和「收放」在设置页里都有，去掉「收放」能省 20px（也能让居中重新成立）——但两条不一起改，先定一个</li>
         <li>激活态定为「空心环包裹」（小球 + 透明空隙 + 1px 细环），已确认</li>
         <li>配色行要不要保留文字（目前「色点 + 名称 + ✓」）？也可以只留色点</li>
         <li>Ctrl+1–9 与 Mission Control 的冲突可以接受吗（需要自己关掉系统那组快捷键）</li>
-        <li>确认后我按这份原型改 <code>main.ts</code> / <code>sidebar.ts</code> / <code>menu.ts</code> / <code>style.css</code> / 帮助面板 / 文档，并补测试</li>
+        <li>确认后我按这份原型改 <code>sidebar.ts</code> / <code>style.css</code>（左侧弹性槽去掉、色点改为内容宽度 + 靠左排、清掉收起态那几条引用它的规则），其余快捷键与配色已落地，不再动</li>
       </ul>
     </div>
   </div>
@@ -378,6 +402,9 @@ body{
 const G = (p) => `<svg class="g" viewBox="0 0 16 16" aria-hidden="true">${p}</svg>`;
 const I = {
   chevD: G('<path d="M3.6 6 8 10.4 12.4 6"/>'),
+  sun: G('<circle cx="8" cy="8" r="3"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M12.5 3.5l-1.1 1.1M4.6 11.4l-1.1 1.1"/>'),
+  moon: G('<path d="M13.2 10.1A5.6 5.6 0 0 1 5.9 2.8a5.6 5.6 0 1 0 7.3 7.3Z"/>'),
+  frame: G('<rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M1.9 5.9h12.2M1.9 10.1h12.2"/>'),
   chevR: G('<path d="M6 3.4 10.8 8 6 12.6"/>'),
   search: G('<circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/>'),
   panel: G('<path d="M1.9 3.9h9.7"/><path d="M1.9 8h6.8"/><path d="M1.9 12.1h9.7"/><path d="M13.8 4.1 10.9 8l2.9 3.9"/>'),
@@ -464,6 +491,31 @@ function seed() {
           ] },
         ] },
       ] },
+      { name: '写作', color: 'green', active: 0, groups: [
+        { color: 'green', focus: 0, tabs: [
+          { name: '草稿', path: '~/Writing', rows: [['chapter-1.md', 'file', '12 KB', 'Markdown', '2026-11-20']] },
+        ] },
+      ] },
+      { name: '临时', color: 'pink', active: 0, groups: [
+        { color: 'pink', focus: 0, tabs: [
+          { name: 'tmp', path: '~/tmp', rows: [['scratch.txt', 'file', '1 KB', '纯文本', '2026-11-19']] },
+        ] },
+      ] },
+      { name: '音乐', color: 'purple', active: 0, groups: [
+        { color: 'purple', focus: 0, tabs: [
+          { name: 'Music', path: '~/Music', rows: [['混音.aiff', 'file', '88 MB', 'AIFF 音频', '2026-11-18']] },
+        ] },
+      ] },
+      { name: '归档', color: 'blue', active: 0, groups: [
+        { color: 'blue', focus: 0, tabs: [
+          { name: 'Archive', path: '~/Archive', rows: [['2025.zip', 'file', '2.4 GB', 'ZIP 归档', '2026-01-06']] },
+        ] },
+      ] },
+      { name: '阅读', color: 'orange', active: 0, groups: [
+        { color: 'orange', focus: 0, tabs: [
+          { name: 'Books', path: '~/Books', rows: [['bay.epub', 'file', '3.2 MB', 'EPUB', '2026-11-12']] },
+        ] },
+      ] },
     ],
   };
 }
@@ -481,7 +533,7 @@ const PINNED = [
   { name: '废纸篓', icon: 'trash' },
 ];
 
-const S = { bar: 'new', rail: false, ring: 'wrap', theme: 'light', toast: 0 };
+const S = { bar: 'left', rail: false, ring: 'wrap', theme: 'light', wsCount: 4, narrow: false, toast: 0 };
 const win = document.getElementById('win');
 const sidebar = document.getElementById('sidebar');
 const $ = (sel) => document.querySelector(sel);
@@ -528,14 +580,40 @@ function renderSidebar() {
   renderWsSwitch();
 }
 
-/* 底部条：新 = 左右两个等宽弹性槽夹住中间色点，色点落在侧栏中轴上；旧 = 色点贴左、齿轮靠右 */
+/* 底部条：靠左（建议）= 色点从左边距起排，齿轮群靠右；中轴居中（现在代码）= 左右两个
+   等宽弹性槽夹住中间色点。右侧四枚窗口控件与 app 里的一致：主题 / ▾ / 设置 / 收放。 */
 function renderWsSwitch() {
-  const dots = D.workspaces.map((w, i) =>
+  const bar = $('#wsswitch');
+  const count = Math.min(S.wsCount, D.workspaces.length);
+  const dots = D.workspaces.slice(0, count).map((w, i) =>
     `<button class="space-dot${i === D.wsIndex ? ' on' : ''}" data-ws="${i}" style="--c:${HEX[w.color]}" title="${esc(w.name)}（Ctrl+${i + 1}）" aria-label="工作区 ${esc(w.name)}"></button>`).join('');
-  $('#wsswitch').innerHTML =
-    `<span class="ws-side"></span><div class="ws-dots">${dots}</div>` +
-    `<span class="ws-side gear-side"><button class="space-gear" data-act="settings" title="设置 ⌘,">${I.gear}</button></span>`;
-  $('#wsswitch').classList.toggle('legacy', S.bar === 'old');
+  const dark = S.theme === 'dark';
+  bar.innerHTML =
+    `<span class="ws-side lead"></span><div class="ws-dots">${dots}</div>` +
+    `<span class="ws-side gear-side">` +
+      `<span class="ws-tools">` +
+        `<button class="space-gear" data-act="theme" title="${dark ? '切换到亮色' : '切换到暗色'}" aria-label="${dark ? '切换到亮色' : '切换到暗色'}">${dark ? I.moon : I.sun}</button>` +
+        `<button class="space-gear chev" data-act="appearance" title="主题与明暗" aria-label="主题与明暗">${I.chevD}</button>` +
+      `</span>` +
+      `<button class="space-gear" data-act="settings" title="设置 ⌘," aria-label="设置 ⌘,">${I.gear}</button>` +
+      `<button class="space-gear" data-act="chrome" title="隐藏工具栏与状态栏" aria-label="隐藏工具栏与状态栏" aria-pressed="false">${I.frame}</button>` +
+    `</span>`;
+  bar.classList.toggle('center', S.bar === 'center');
+  measureGap(count);
+}
+
+/* 实测读数：色点右缘到齿轮群左缘的距离，多到换行也标出来。收起态是竖列，只报形态。 */
+function measureGap(count) {
+  const el = $('#wsgap');
+  if (!el) return;
+  if (S.rail) { el.textContent = `${count} 个色点 · 收起态一竖列居中`; return; }
+  const dots = $('.ws-dots');
+  // 量的是一撮控件里第一枚的左缘，不是 .gear-side 这个弹性盒的左缘（它会撑满空档）
+  const tools = $('.gear-side .ws-tools');
+  const gap = Math.round(tools.getBoundingClientRect().left - dots.getBoundingClientRect().right);
+  const rows = new Set([...dots.children].map((d) => Math.round(d.getBoundingClientRect().top))).size;
+  const width = Math.round($('#sidebar').getBoundingClientRect().width);
+  el.textContent = `${count} 个色点 · 侧栏 ${width}px · 距齿轮群 ${gap}px${gap < 0 ? '（已压住）' : ''}${rows > 1 ? ` · 已换 ${rows} 行` : ' · 一行'}`;
 }
 
 /* ===================== 主区域 ===================== */
@@ -640,9 +718,10 @@ function setColor(key) {
 /* ===================== 切换 ===================== */
 function switchWs(index, key) {
   const res = $('#kbres');
-  if (index < 0 || index >= D.workspaces.length) {
+  const shown = Math.min(S.wsCount, D.workspaces.length);
+  if (index < 0 || index >= shown) {
     res.className = 'res miss';
-    res.textContent = `${key} → 只有 ${D.workspaces.length} 个工作区，无动作`;
+    res.textContent = `${key} → 只显示 ${shown} 个工作区，无动作`;
     return;
   }
   if (index === D.wsIndex) {
@@ -687,12 +766,14 @@ function focusTab(gi, ti) {
 function applyChrome() {
   document.documentElement.dataset.theme = S.theme;
   win.classList.toggle('rail', S.rail);
-  win.classList.toggle('legacy', false);
+  win.classList.toggle('narrow', S.narrow);
   win.classList.toggle('ring-wrap', S.ring === 'wrap');
   win.classList.toggle('ring-pure', S.ring === 'pure');
   document.querySelectorAll('#barseg button').forEach((b) => b.classList.toggle('on', b.dataset.bar === S.bar));
   document.querySelectorAll('#ringseg button').forEach((b) => b.classList.toggle('on', b.dataset.ring === S.ring));
   document.querySelectorAll('#stateseg button').forEach((b) => b.classList.toggle('on', (b.dataset.rail === '1') === S.rail));
+  document.querySelectorAll('#wscountseg button').forEach((b) => b.classList.toggle('on', Number(b.dataset.wscount) === S.wsCount));
+  document.querySelectorAll('#widthseg button').forEach((b) => b.classList.toggle('on', (b.dataset.width === '200') === S.narrow));
   $('[data-proto="theme"]').textContent = S.theme === 'dark' ? '亮色' : '暗色';
 }
 function renderAll() {
@@ -717,6 +798,16 @@ document.addEventListener('click', (e) => {
   }
   if (t.closest('[data-act="rail"]')) { S.rail = !S.rail; renderAll(); return; }
   if (t.closest('[data-act="settings"]')) { toast('打开设置（原型）'); return; }
+  if (t.closest('[data-act="theme"]')) { S.theme = S.theme === 'dark' ? 'light' : 'dark'; renderAll(); return; }
+  if (t.closest('[data-act="appearance"]')) { toast('外观菜单：主题 / 明暗（原型）'); return; }
+  if (t.closest('[data-act="chrome"]')) { toast('收起工具栏与状态栏（原型）'); return; }
+  if (t.closest('#widthseg button')) { S.narrow = t.closest('button').dataset.width === '200'; renderAll(); return; }
+  if (t.closest('#wscountseg button')) {
+    S.wsCount = Number(t.closest('button').dataset.wscount);
+    if (D.wsIndex >= S.wsCount) D.wsIndex = 0;
+    renderAll();
+    return;
+  }
   if (t.closest('.page-close')) { return; }
   const row = t.closest('[data-tab]');
   if (row) { focusTab(Number(row.dataset.group), Number(row.dataset.tab)); return; }
@@ -728,7 +819,7 @@ document.addEventListener('click', (e) => {
   const proto = t.closest('[data-proto]');
   if (proto) {
     if (proto.dataset.proto === 'theme') S.theme = S.theme === 'dark' ? 'light' : 'dark';
-    if (proto.dataset.proto === 'reset') { D = seed(); S.bar = 'new'; S.rail = false; S.ring = 'wrap'; S.theme = 'light'; $('#axistog').checked = false; win.classList.remove('axis-on'); }
+    if (proto.dataset.proto === 'reset') { D = seed(); S.bar = 'left'; S.rail = false; S.ring = 'wrap'; S.theme = 'light'; S.wsCount = 4; S.narrow = false; $('#axistog').checked = false; win.classList.remove('axis-on'); }
     if (proto.dataset.proto === 'menu') {
       const r = $('.ws-title').getBoundingClientRect();
       openMenu(r.left, r.bottom + 4);
