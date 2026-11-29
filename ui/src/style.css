@@ -402,6 +402,23 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .agent-setup .setup-btn { margin-top: 10px; height: 26px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--accent-sel); color: #fff; font: inherit; font-size: 12px; font-weight: 500; cursor: default; }
 .agent-setup p.fine { font-size: 11px; opacity: 0.75; }
 
+/* 状态点：实心绿＝能用，空心＝缺东西，实心红＝坏了。设置行与面板空态共用同一套。 */
+.adot { display: inline-block; width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--dim); }
+.adot.ok { background: var(--ok); }
+.adot.off { background: transparent; box-shadow: inset 0 0 0 1.5px var(--dim); }
+.adot.warn { background: transparent; box-shadow: inset 0 0 0 1.5px var(--accent); }
+.adot.bad { background: var(--danger); }
+.agentmark { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.agentpath { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 10.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--dim); }
+/* agent 自己说的话（握手失败时的 stderr 尾巴）：行宽有限，最多看几行，其余滚动。 */
+.agentlog { margin: 6px 0 0; padding: 7px 9px; max-height: 120px; overflow: auto; border-radius: 7px; background: var(--chip); color: var(--dim); white-space: pre-wrap; word-break: break-all; font: 10.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; }
+/* 设置行里的小动作：复制安装命令 / 用它 / 重新探测。 */
+.linkbtn { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border: 0.5px solid var(--line); border-radius: 5px; background: transparent; color: var(--text); font: inherit; font-size: 11px; cursor: default; }
+.linkbtn:hover { background: var(--hover); }
+.agent-setup-pick { text-align: left; }
+.agent-setup-pick .estart { margin-top: 8px; }
+.agent-setup-pick .linkbtn { margin: 0; padding: 0 5px; }
+
 /* ===== 卡片：一个请求一张卡，头吸顶，动作随状态变 ===== */
 .trcard { border: 0.5px solid var(--line); border-radius: 12px; background: var(--bg); overflow: clip; }
 .card-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 7px; padding: 10px 14px; border-bottom: 0.5px solid var(--line); background: var(--bg); font-size: 12.5px; font-weight: 600; }

@@ -38,7 +38,14 @@ export type AgentStatus = {
   command: string;
   /** 正在跑的那一轮；前端自己没有这张卡时说明上一次界面状态没了，要对账丢掉它。 */
   turn: string | null;
+  /** agent 报上来的登录方式（人读的名字）；空＝没报，不等于不用登录。 */
+  authMethods: string[];
+  /** 握手通了但 session/new 失败的原因；多数就是还没登录。 */
+  sessionError: string | null;
 };
+
+/** 一条启动命令在本机的落地情况：`resolved` 空串＝PATH 上没找到。 */
+export type AgentProbe = { command: string; resolved: string; node: string };
 /** 一轮 prompt 的流式产出：kind 决定前端往卡片里放什么。 */
 /** agent 报上来的一次工具调用；增量更新时只有改动过的字段。 */
 export type AgentTool = {
@@ -80,7 +87,13 @@ export type AgentPermission = {
   detail: string;
   options: { optionId: string; name: string; kind: string }[];
 };
-export type AgentStatusEvent = { connected: boolean; name: string; message: string };
+export type AgentStatusEvent = {
+  connected: boolean;
+  name: string;
+  message: string;
+  authMethods: string[];
+  sessionError: string | null;
+};
 /** 会话配置项里的一个可选值；`group` 只用来把菜单分节。 */
 export type AgentConfigValue = { value: string; name: string; group: string };
 /** agent 在 session/new 里报上来的配置项：模型、推理强度这些都走它。 */
@@ -168,6 +181,9 @@ export const ipc = {
 
   /* ---- ACP：一个 agent 进程、一个会话、一问一答 ---- */
   agentStatus: () => invoke<AgentStatus>('agent_status'),
+  /** 只查「装了没」：解析每条命令的首 token，不起进程、不联网。`refresh` 丢掉 PATH 缓存重探。 */
+  agentProbe: (commands: string[], refresh = false) =>
+    invoke<AgentProbe[]>('agent_probe', { commands, refresh }),
   /** `environment` / `rules` 两段提示词随会话建立交给 agent（能不能进系统提示词由 Rust 判断）。 */
   agentStart: (command: string, environment: string, rules: string) =>
     invoke<void>('agent_start', { command, environment, rules }),

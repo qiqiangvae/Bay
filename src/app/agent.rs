@@ -14,6 +14,7 @@ use agent_client_protocol::{
     LineDirection,
 };
 use serde::Serialize;
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -26,6 +27,8 @@ use tokio::sync::{mpsc, oneshot};
 const WINDOW: &str = "main";
 /// 探测用的 login+interactive shell 可能卡在用户自己的 rc 文件里，超时就放弃。
 const PATH_PROBE_TIMEOUT: Duration = Duration::from_secs(3);
+/// 查 PATH 上的命令 / node 版本：同样的坑，给宽一点但仍是几十毫秒量级。
+const PROBE_TIMEOUT: Duration = Duration::from_secs(5);
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -37,6 +40,20 @@ pub struct AgentStatus {
     /// 正在跑的那一轮。前端重载后自己的队列是空的，靠它对账：界面上已经没有这张卡，
     /// 就得把这一轮丢掉，否则之后每条 prompt（含每次重试）都会被「上一轮还没结束」挡住。
     pub turn: Option<String>,
+    /// agent 在 initialize 里报的登录方式（人读的名字）。空＝没报，不是「不用登录」。
+    pub auth_methods: Vec<String>,
+    /// 握手通了但 session/new 失败（多半是还没登录）。连接本身仍然算通。
+    pub session_error: Option<String>,
+}
+
+/// 一条启动命令在本机的落地情况：`resolved` 是首 token 解析到的绝对路径，空串＝没找到。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProbeResult {
+    pub command: String,
+    pub resolved: String,
+    /// 这条命令要 node 时才有：`node -v` 的原始输出，空串＝没有 node。
+    pub node: String,
 }
 
 #[derive(Clone, Serialize)]
@@ -45,6 +62,10 @@ struct StatusPayload {
     connected: bool,
     name: String,
     message: String,
+    /// agent 报上来的登录方式（人读的名字）。
+    auth_methods: Vec<String>,
+    /// 握手通了但 session/new 失败的原因。
+    session_error: Option<String>,
 }
 
 /// 会话配置项里的一个可选值。分组只用来把菜单分节，不给前端另立结构。
@@ -159,6 +180,12 @@ struct Inner {
     permission_seq: u64,
     /// agent 在 initialize 里宣告了 `sessionCapabilities.systemPrompt`：这时才允许发系统提示词。
     system_prompt_ok: bool,
+    /// agent 报上来的登录方式；没报就是空。
+    auth_methods: Vec<String>,
+    /// 握手通了但 session/new 报错的原因（登录没做、配置不对）。下一条 prompt 会重试。
+    session_error: Option<String>,
+    /// 子进程 stderr 的最后几行：`sh: dsh: command not found` 这类话只有它有。
+    stderr: Vec<String>,
 }
 
 #[tauri::command]
@@ -170,7 +197,24 @@ pub fn agent_status(state: State<'_, AgentState>) -> AgentStatus {
         name: inner.name.clone(),
         command: inner.command.clone(),
         turn: inner.turn.clone(),
+        auth_methods: inner.auth_methods.clone(),
+        session_error: inner.session_error.clone(),
     }
+}
+
+/// 只查「装了没」：把每条命令的首个 token 在探测到的 PATH 上解析一遍。
+/// 不起 agent、不联网、几十毫秒；握手是另一回事（`agent_start`）。
+/// `refresh` 为真时丢掉 PATH 缓存重探——装完 agent 再点验证走的就是这条路。
+#[tauri::command]
+pub async fn agent_probe(
+    state: State<'_, AgentState>,
+    commands: Vec<String>,
+    refresh: Option<bool>,
+) -> Result<Vec<ProbeResult>, String> {
+    let path = resolve_path(&state, refresh.unwrap_or(false)).await;
+    tauri::async_runtime::spawn_blocking(move || probe_commands(&path, &commands))
+        .await
+        .map_err(|error| error.to_string())
 }
 
 /// MCP 工具调用的落点：现在这一轮是谁、要翻的是哪个文件。
@@ -205,23 +249,14 @@ pub async fn agent_start(
         let mut inner = state.inner.lock().unwrap();
         inner.command = command.clone();
         inner.generation += 1;
+        inner.auth_methods.clear();
+        inner.session_error = None;
+        inner.stderr.clear();
         inner.generation
     };
 
     // 探测要跑一次用户 shell，可能卡几秒，放阻塞池里；结果只用于给子进程设 PATH。
-    let cached = { state.inner.lock().unwrap().path.clone() };
-    let path = match cached {
-        Some(path) => path,
-        None => {
-            let probed = tauri::async_runtime::spawn_blocking(probe_path)
-                .await
-                .ok()
-                .flatten();
-            let path = probed.unwrap_or_else(fallback_path);
-            state.inner.lock().unwrap().path = Some(path.clone());
-            path
-        }
-    };
+    let path = resolve_path(&state, false).await;
 
     let (startup_tx, mut startup_rx) = mpsc::unbounded_channel::<Result<(), String>>();
     let announced = Arc::new(AtomicBool::new(false));
@@ -230,6 +265,7 @@ pub async fn agent_start(
     let notify_app = task_app.clone();
     let permission_app = task_app.clone();
     let connect_app = task_app.clone();
+    let stderr_app = app.clone();
     let startup_announced = Arc::clone(&announced);
     let connect_announced = Arc::clone(&announced);
     let connect_tx = startup_tx.clone();
@@ -242,9 +278,11 @@ pub async fn agent_start(
             .arg(&command)
             .env("PATH", path),
     )
-    .with_debug(|line, direction| {
+    // stderr 只留在服务自己的终端里没用：命令不存在、少依赖这些话都在它里面，界面上得看得见。
+    .with_debug(move |line, direction| {
         if direction == LineDirection::Stderr {
             eprintln!("[agent] {line}");
+            remember_stderr(&stderr_app, line);
         }
     });
 
@@ -296,24 +334,41 @@ pub async fn agent_start(
                 };
                 // 系统提示词不是所有 agent 都收：只有宣告了 sessionCapabilities.systemPrompt 才发。
                 let system_prompt_ok = supports_system_prompt(&initialized.agent_capabilities);
+                // 登录方式先取出来：agent_info 下面会被拿走。
+                let auth_methods: Vec<String> = initialized
+                    .auth_methods
+                    .iter()
+                    .map(|method| method.name().to_string())
+                    .collect();
                 // 有 title 就用 title：那是人读的名字（Codex / Claude Agent），name 是包名。
                 let name = initialized
                     .agent_info
                     .map(|info| info.title.unwrap_or(info.name))
                     .unwrap_or_default();
-                if !publish_connected(&connect_app, generation, &name, &cx, system_prompt_ok) {
+                if !publish_connected(
+                    &connect_app,
+                    generation,
+                    &name,
+                    auth_methods,
+                    &cx,
+                    system_prompt_ok,
+                ) {
                     return Ok(());
                 }
                 connect_announced.store(true, Ordering::Release);
                 let _ = connect_tx.send(Ok(()));
                 // 顺手把会话建起来：模型 / 推理强度这些配置项是 session/new 带回来的，
                 // 不建会话的话用户得先发一条消息才看得见它们。
-                // 建不起来（例如还要登录）不算连接失败——第一条 prompt 会照常把错误报出来。
+                // 建不起来（例如还要登录）不算连接失败——但原因要留在状态里，
+                // 面板才说得出「去终端登录一次」而不是一句连接成功。
                 let prompt = system_prompt_ok.then(|| session_prompt.clone());
-                if let Ok((session, config)) = create_session(&connect_app, &cx, prompt).await {
-                    if begin_idle_session(&connect_app, generation, &session) {
-                        emit_config(&connect_app, generation, &config);
+                match create_session(&connect_app, &cx, prompt).await {
+                    Ok((session, config)) => {
+                        if begin_idle_session(&connect_app, generation, &session) {
+                            emit_config(&connect_app, generation, &config);
+                        }
                     }
+                    Err(error) => note_session_error(&connect_app, generation, error),
                 }
                 cx.incoming_closed().await;
                 Ok(())
@@ -325,7 +380,8 @@ pub async fn agent_start(
                 Ok(()) => "agent 启动失败".to_string(),
                 Err(err) => err.to_string(),
             };
-            let _ = startup_tx.send(Err(message));
+            // 协议层的错误只有一句英文；真正说清原因的是子进程的 stderr，一起交上去。
+            let _ = startup_tx.send(Err(with_stderr_tail(&task_app, message)));
         }
         finish(&task_app, generation, result);
     });
@@ -723,11 +779,162 @@ fn fallback_path() -> String {
     )
 }
 
+/// 探测到的 PATH：只探一次，`refresh` 时丢掉缓存重来。
+async fn resolve_path(state: &State<'_, AgentState>, refresh: bool) -> String {
+    if refresh {
+        state.inner.lock().unwrap().path = None;
+    }
+    if let Some(path) = state.inner.lock().unwrap().path.clone() {
+        return path;
+    }
+    let probed = tauri::async_runtime::spawn_blocking(probe_path)
+        .await
+        .ok()
+        .flatten();
+    let path = probed.unwrap_or_else(fallback_path);
+    state.inner.lock().unwrap().path = Some(path.clone());
+    path
+}
+
+/// 首 token 才是要被 PATH 解析的那个词；`HTTPS_PROXY=… npx …` 这种写法是支持的，前缀要跳过。
+fn first_token(command: &str) -> Option<&str> {
+    command
+        .split_whitespace()
+        .find(|word| !is_env_assignment(word))
+}
+
+fn is_env_assignment(word: &str) -> bool {
+    let Some((name, _)) = word.split_once('=') else {
+        return false;
+    };
+    !name.is_empty()
+        && !name.starts_with(|c: char| c.is_ascii_digit())
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// 一次 shell 把几条命令的首 token 全查完。bin 走 `$@` 传参，不拼进脚本——
+/// 启动命令是用户写的字符串，别让它在探测这一步被二次解释。
+fn probe_commands(path: &str, commands: &[String]) -> Vec<ProbeResult> {
+    let bins: Vec<&str> = commands
+        .iter()
+        .filter_map(|command| first_token(command))
+        .collect();
+    let mut found: HashMap<String, String> = HashMap::new();
+    if !bins.is_empty() {
+        let script = r#"for b in "$@"; do p=$(command -v "$b" 2>/dev/null); printf '%s\t%s\n' "$b" "${p:-}"; done"#;
+        if let Some(output) = run_shell(path, script, &bins) {
+            for line in output.lines() {
+                if let Some((bin, resolved)) = line.split_once('\t') {
+                    found.insert(bin.to_string(), resolved.trim().to_string());
+                }
+            }
+        }
+    }
+    // node 版本只对 npx 系有用：它是「包没下过」和「连 node 都没有」的分界。
+    let needs_node = bins.iter().any(|bin| matches!(*bin, "npx" | "npm" | "node"));
+    let node = if needs_node {
+        run_shell(path, "node -v", &[])
+            .unwrap_or_default()
+            .trim()
+            .to_string()
+    } else {
+        String::new()
+    };
+    commands
+        .iter()
+        .map(|command| ProbeResult {
+            command: command.clone(),
+            resolved: first_token(command)
+                .and_then(|bin| found.get(bin).cloned())
+                .unwrap_or_default(),
+            node: node.clone(),
+        })
+        .collect()
+}
+
+/// 在给定 PATH 下跑一小段脚本收 stdout；超时就杀掉，免得被用户自己的 rc 文件卡住。
+fn run_shell(path: &str, script: &str, args: &[&str]) -> Option<String> {
+    let mut child = Command::new("sh")
+        .arg("-c")
+        .arg(script)
+        .arg("sh")
+        .args(args)
+        .env("PATH", path)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    let deadline = Instant::now() + PROBE_TIMEOUT;
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) => {
+                let output = child.wait_with_output().ok()?;
+                return Some(String::from_utf8_lossy(&output.stdout).into_owned());
+            }
+            Ok(None) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            _ => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return None;
+            }
+        }
+    }
+}
+
+/// 子进程 stderr 只留最后几行：`sh: dsh: command not found` 这种话是唯一说得清「为什么起不来」的证据。
+fn remember_stderr(app: &AppHandle, line: &str) {
+    const KEEP: usize = 4;
+    let line = line.trim();
+    if line.is_empty() {
+        return;
+    }
+    let state = app.state::<AgentState>();
+    let mut inner = state.inner.lock().unwrap();
+    if inner.stderr.len() == KEEP {
+        inner.stderr.remove(0);
+    }
+    inner.stderr.push(line.chars().take(240).collect());
+}
+
+/// 失败原因后面跟上 stderr：协议那一层只会说「连接断了」。
+fn with_stderr_tail(app: &AppHandle, message: String) -> String {
+    let state = app.state::<AgentState>();
+    let tail = {
+        let inner = state.inner.lock().unwrap();
+        inner.stderr.join("\n")
+    };
+    if tail.is_empty() {
+        message
+    } else {
+        format!("{message}\n{tail}")
+    }
+}
+
+/// 会话建不起来：原因留着，面板据此把「需登录」和「握手失败」分开。
+fn note_session_error(app: &AppHandle, generation: u64, message: String) {
+    let name = {
+        let state = app.state::<AgentState>();
+        let mut inner = state.inner.lock().unwrap();
+        if inner.generation != generation {
+            return;
+        }
+        inner.session_error = Some(message);
+        inner.name.clone()
+    };
+    emit_status(app, true, name, String::new());
+}
+
 /// 初始化成功后才把连接挂进状态；代号不符说明这一代已经被替掉了，什么都不做。
 fn publish_connected(
     app: &AppHandle,
     generation: u64,
     name: &str,
+    auth_methods: Vec<String>,
     connection: &ConnectionTo<Agent>,
     system_prompt_ok: bool,
 ) -> bool {
@@ -741,6 +948,8 @@ fn publish_connected(
     inner.connection = Some(connection.clone());
     inner.session = None;
     inner.system_prompt_ok = system_prompt_ok;
+    inner.auth_methods = auth_methods;
+    inner.session_error = None;
     drop(inner);
     emit_status(app, true, name.to_string(), String::new());
     true
@@ -966,7 +1175,7 @@ fn finish_round(app: &AppHandle, generation: u64, request_id: &str, outcome: Out
 fn finish(app: &AppHandle, generation: u64, result: Result<(), agent_client_protocol::Error>) {
     let message = match &result {
         Ok(()) => "agent 已退出".to_string(),
-        Err(err) => err.to_string(),
+        Err(err) => with_stderr_tail(app, err.to_string()),
     };
     let state = app.state::<AgentState>();
     {
@@ -982,6 +1191,7 @@ fn finish(app: &AppHandle, generation: u64, result: Result<(), agent_client_prot
         inner.turn_path = None;
         inner.task = None;
         inner.permission = None;
+        inner.session_error = None;
     }
     // 连接没了：旧会话的 MCP 令牌一律作废。
     app.state::<McpState>().clear();
@@ -1004,6 +1214,12 @@ fn forward_update(app: &AppHandle, notification: SessionNotification) {
 }
 
 fn emit_status(app: &AppHandle, connected: bool, name: String, message: String) {
+    // 面板要靠这两个字段把「需登录」与「握手失败」分开，所以每次状态事件都带着它们。
+    let (auth_methods, session_error) = {
+        let state = app.state::<AgentState>();
+        let inner = state.inner.lock().unwrap();
+        (inner.auth_methods.clone(), inner.session_error.clone())
+    };
     let _ = app.emit_to(
         WINDOW,
         "agent:status",
@@ -1011,6 +1227,8 @@ fn emit_status(app: &AppHandle, connected: bool, name: String, message: String) 
             connected,
             name,
             message,
+            auth_methods,
+            session_error,
         },
     );
 }
@@ -1150,6 +1368,29 @@ mod tests {
     use agent_client_protocol::v1::schema::{
         ContentChunk, PermissionOption, ToolCall, ToolCallUpdate, ToolCallUpdateFields,
     };
+
+    #[test]
+    fn first_token_skips_env_prefixes() {
+        assert_eq!(first_token("dsh acp"), Some("dsh"));
+        assert_eq!(first_token("  npx   -y  qwen-acp "), Some("npx"));
+        assert_eq!(first_token("HTTPS_PROXY=http://127.0.0.1:7890 npx -y x"), Some("npx"));
+        assert_eq!(first_token("/opt/homebrew/bin/dsh acp"), Some("/opt/homebrew/bin/dsh"));
+        assert_eq!(first_token(""), None);
+        // 首 token 里带等号的不是赋值（比如管道参数），别当成环境变量跳过。
+        assert_eq!(first_token("FOO=1 BAR=2"), None);
+        assert_eq!(first_token("cargo run --features=a=b"), Some("cargo"));
+    }
+
+    #[test]
+    fn probe_reports_what_each_command_resolves_to() {
+        // 真跑一次 shell：本机一定有 sh，所以 sh 必须解析得到，编造的名字一定解析不到。
+        let results = probe_commands("/usr/bin:/bin", &["sh -c true".to_string(), "no-such-agent-bay".to_string()]);
+        assert_eq!(results.len(), 2);
+        assert!(results[0].resolved.ends_with("/sh"), "{}", results[0].resolved);
+        assert_eq!(results[1].resolved, "");
+        // 不涉及 npx 的命令不查 node 版本。
+        assert!(results.iter().all(|result| result.node.is_empty()));
+    }
 
     #[test]
     fn own_tools_answer_themselves_but_other_tools_ask() {

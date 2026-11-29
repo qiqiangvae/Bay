@@ -150,7 +150,15 @@ import {
   trackPinned,
   type Card,
 } from './agent';
-import { AGENT_PRESETS, presetByCommand, presetCommand } from './agentpresets';
+import {
+  AGENT_PRESETS,
+  agentProbes,
+  availabilityOf,
+  availabilityText,
+  presetByCommand,
+  presetCommand,
+  refreshAgentProbes,
+} from './agentpresets';
 import { BAY_ENVIRONMENT } from './prompt';
 import {
   LANG_LABEL,
@@ -1632,7 +1640,7 @@ let agentConnecting = false;
 async function ensureAgent(options: { quiet?: boolean } = {}): Promise<boolean> {
   if (agentRuntime().connected) return true;
   if (!store.agentCommand) {
-    if (!options.quiet) toast('先在设置 → Agent 里选一个 agent');
+    if (!options.quiet) toast('先选一个 agent');
     return false;
   }
   if (agentConnecting) return false;
@@ -1642,10 +1650,15 @@ async function ensureAgent(options: { quiet?: boolean } = {}): Promise<boolean> 
   try {
     const { environment, rules } = promptParts();
     await ipc.agentStart(store.agentCommand, environment, rules);
-    setAgentRuntime({ connected: true });
+    setAgentRuntime({ connected: true, error: '' });
     return true;
   } catch (error) {
-    toast(String(error));
+    const message = String(error);
+    setAgentRuntime({ error: message });
+    toast(message.split('\n')[0]);
+    // 起不来最常见的原因就是命令不在 PATH 上（刚装完、或从 DMG 启动时 PATH 不全）：
+    // 顺手重探一次，装完不用重启 Bay。
+    void refreshAgentProbes([store.agentCommand], true).then(() => renderAll());
     return false;
   } finally {
     agentConnecting = false;
@@ -1673,7 +1686,7 @@ async function sendChat(pageId: string): Promise<void> {
     return;
   }
   if (!store.agentCommand) {
-    toast('先在设置 → Agent 里选一个 agent');
+    toast('先选一个 agent');
     return;
   }
   // 斜杠命令：只有这几条，别猜。
@@ -1804,7 +1817,10 @@ async function translateItems(items: TranslateItem[], lang?: TranslateLang, agen
     return;
   }
   if (!store.agentCommand) {
-    toast('先在设置 → Agent 里选一个 agent');
+    // 面板就在眼前，让它露出来：四条探测结果可以直接点，不用再去设置页绕一圈。
+    openAgent(w());
+    renderPanes();
+    toast('先选一个 agent，选完再拖一次');
     return;
   }
 
@@ -2137,7 +2153,7 @@ function applySlash(pageId: string, name: string): void {
 /** 断了就重来一遍：还是那条启动命令，换的是进程。 */
 function reconnectAgent(): void {
   if (!store.agentCommand) {
-    toast('先在设置 → Agent 里选一个 agent');
+    toast('先选一个 agent');
     return;
   }
   void ensureAgent();
@@ -2672,8 +2688,10 @@ function applyAgentCommand(command: string): void {
 function agentMenuAt(anchor: HTMLElement): void {
   const current = presetByCommand(store.agentCommand);
   const entries: MenuEntry[] = [
+    // 每项后面挂一句落地情况：菜单是第一个被点的地方，别让它只说名字。
     ...AGENT_PRESETS.map((preset) => ({
       label: preset.name,
+      hint: availabilityText(availabilityOf(preset.command, agentProbes())).text,
       check: current?.id === preset.id,
       act: () => applyAgentCommand(presetCommand(preset)),
     })),
@@ -2687,22 +2705,38 @@ function agentMenuAt(anchor: HTMLElement): void {
   showMenu(rect.right - 220, rect.bottom + 4, entries, 'Agent');
 }
 
-/** 验证行：起一次子进程做握手，验证命令配得对。连接不是使用前提，翻译时自己会起。 */
+/** 选中一条预设：写进启动命令；面板开着就立刻按它连一次。 */
+function useAgent(id: string): void {
+  const preset = AGENT_PRESETS.find((item) => item.id === id);
+  if (!preset) return;
+  applyAgentCommand(presetCommand(preset));
+}
+
+/** 验证行：起一次子进程做握手。连接不是使用前提，翻译时自己会起。 */
 async function verifyAgent(): Promise<void> {
   if (!store.agentCommand) {
-    toast('先在上面选一个 agent');
+    toast('先选一个 agent');
     return;
   }
-  // 起进程可能要几秒（npx 下载、登录探测），先把这一行的字换掉，别让人以为没反应。
-  const val = document.querySelector<HTMLElement>('[data-agentverify] .val');
-  if (val) val.textContent = '验证中…';
+  // 起进程可能要几秒（npx 下载、登录探测），先把按钮的字换掉，别让人以为没反应。
+  const button = document.querySelector<HTMLElement>('[data-agentverify]');
+  const label = button?.textContent ?? '验证连接';
+  if (button) button.textContent = '验证中…';
   try {
     const { environment, rules } = promptParts();
     await ipc.agentStart(store.agentCommand, environment, rules);
     toast(`连接成功 · ${agentRuntime().name || 'Agent'}`);
   } catch (error) {
-    toast(String(error));
+    const message = String(error);
+    setAgentRuntime({ error: message });
+    toast(message.split('\n')[0]);
+    // 命令不在 PATH 上是最常见的一种：顺手重探，装完再看就是「已安装」。
+    const availability = availabilityOf(store.agentCommand, agentProbes());
+    if (availability.state === 'missing' || availability.state === 'unknown') {
+      await refreshAgentProbes([store.agentCommand], true);
+    }
   }
+  if (button) button.textContent = label;
   renderAll();
 }
 
@@ -3684,6 +3718,27 @@ function wireUiEvents(): void {
       return;
     }
 
+    const agentUse = target.closest<HTMLElement>('[data-agentuse]');
+    if (agentUse) {
+      useAgent(agentUse.dataset.agentuse ?? '');
+      return;
+    }
+
+    if (target.closest('[data-agentprobe]')) {
+      // 装完 agent 再点这里：丢掉 PATH 缓存重探一次，不用重启 Bay。
+      void refreshAgentProbes(store.agentCommand ? [store.agentCommand] : [], true).then(() => {
+        renderAll();
+        toast('已重新探测');
+      });
+      return;
+    }
+
+    const copyBtn = target.closest<HTMLElement>('[data-agentcopy]');
+    if (copyBtn) {
+      toast(copyText(copyBtn.dataset.agentcopy ?? '') ? '已复制' : '复制失败');
+      return;
+    }
+
     const refDrop = target.closest<HTMLElement>('[data-refdrop]');
     if (refDrop) {
       const pageId = refDrop.closest<HTMLElement>('.pane')?.dataset.pane ?? '';
@@ -4550,6 +4605,10 @@ async function boot(): Promise<void> {
       name: payload.name,
       // 进程没了，agent 报上来的模型 / 推理强度也跟着作废。
       config: payload.connected ? agentRuntime().config : [],
+      authMethods: payload.authMethods,
+      sessionError: payload.sessionError,
+      // 断连不等于「不可用」：只有真去连过、真失败了，才把原因留给设置页那一行。
+      error: payload.connected ? '' : agentRuntime().error,
     });
     // 进程没了：这一轮再也等不到 done / error，得在这里收尾，否则队列永远堵着。
     if (!payload.connected) {
@@ -4574,6 +4633,8 @@ async function boot(): Promise<void> {
         connected: status.connected,
         name: status.name,
         config: status.connected ? agentRuntime().config : [],
+        authMethods: status.authMethods,
+        sessionError: status.sessionError,
       });
       // 重载后卡片全没了，Rust 那边却还留着一轮在跑：这张卡永远不会有人收尾，
       // 不丢掉的话之后每条 prompt（含每次重试）都被「上一轮还没结束」挡死。会话一起换新的。
@@ -4585,6 +4646,8 @@ async function boot(): Promise<void> {
       if (config.length) setAgentRuntime({ config });
     })
     .catch(() => {});
+  // 探一次「本机装了哪些 agent」：几十毫秒、不起进程。设置页与面板空态都读这份缓存。
+  void refreshAgentProbes(store.agentCommand ? [store.agentCommand] : []).then(() => renderAll());
   // 恢复出来的布局里如果有 Agent 面板：直接把 agent 拉起来，模型 / 推理强度才有的选。
   if (agentPaneShown()) void ensureAgent({ quiet: true });
   await events.agentUpdate((payload) => onAgentUpdate(payload)).catch(() => {});
