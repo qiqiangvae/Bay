@@ -244,6 +244,19 @@ export function activateGroup(ws: Workspace, index: number, focusId?: string): v
   ws.prevFocus = ids.find((id) => id !== ws.focused) ?? ws.focused;
 }
 
+/**
+ * ⌘E：在最近用过的两块面板区之间对跳。`recent` 按引用记「新的在前」，当前那块跳过；
+ * 剩下的第一块还在 groups 里就返回它的下标，都不在了返回 null（不动作）。
+ */
+export function recentGroupIndex(ws: Workspace, recent: readonly GroupLayout[]): number | null {
+  for (const group of recent) {
+    if (group === ws.groups[ws.activeGroup]) continue;
+    const index = ws.groups.indexOf(group);
+    if (index >= 0) return index;
+  }
+  return null;
+}
+
 /** F5/F6 的目标：当前面板区里焦点之外的某个面板，优先 prevFocus。 */
 export function transferTarget(ws: Workspace): string | null {
   const others = displayedIds(ws).filter((id) => id !== ws.focused);
