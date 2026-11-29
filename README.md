@@ -54,6 +54,14 @@ macOS 文件管理器：像 Arc 一样用工作区与侧栏标签组织目录，
 
 Finder 标签展示、图标缩略图、多窗口、签名与公证；搜索态里不能粘贴与新建文件夹（要先退出搜索）；拖出到 Finder 的那一拖交给系统之后不由本应用撤销；Agent 一个进程一次只跑一轮，不做多会话并存，结果页内容不落盘。
 
+## 安装
+
+从 [Releases](https://github.com/qiqiangvae/Bay/releases) 下载 `Bay_x.y.z_universal.dmg`——要求 macOS 12 起，Intel 与 Apple 芯片是同一份安装包。
+
+打开 dmg，把 Bay 拖进「应用程序」。然后在「应用程序」里**右键点 Bay → 打开 → 再点一次「打开」**：当前版本没有 Apple 签名与公证，系统会给下载来的包打上隔离标记，双击会被 Gatekeeper 拦下（提示「无法验证开发者」或「已损坏」，都不是包本身坏了）；如果已经被拦过，也可以到「系统设置 → 隐私与安全性」页面底部点「仍要打开」。另一种一次放行的方式是在信任来源的前提下执行 `xattr -dr com.apple.quarantine /Applications/Bay.app`。
+
+签名与公证补上之后，这一步就会消失。
+
 ## 运行
 
 需要 macOS、Rust 工具链、Node 与 pnpm。
