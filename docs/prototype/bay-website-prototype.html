@@ -275,23 +275,23 @@ footer .fine{font-size:11.5px;color:var(--faint)}
       </div>
       <div class="acard">
         <h4>越不过这条边界</h4>
-        <p>Agent 只能用 Bay 自己的 MCP 工具交成品——交译文、圈文件、开面板。它不碰文件树、不改你的选中、不自己弹窗。</p>
+        <p>Agent 只能把结果交回面板：译文、标出来的文件、打开的面板，都由 Bay 落地。它碰不到文件树，也不会改你的选中或自己弹窗。</p>
       </div>
       <div class="acard">
         <h4>提示词分两层</h4>
-        <p>环境说明（Bay 是什么、手上有哪些工具）固定，翻译规则可改；每轮消息里只剩一行，长会话不会越聊越糊。</p>
+        <p>环境说明固定，翻译规则可以自己改，不用每次重新嘱咐一遍。</p>
       </div>
     </div>
     <div class="cmp rv">
       <div class="col src">
-        <div class="ch"><span class="pill">原文</span>docs/mcp.md</div>
-        <p>The integration is intentionally one-way: the agent submits results through Bay's own tools, so nothing in the file tree can be modified by mistake.</p>
-        <p>Every tool call is scoped to what is currently visible, which keeps a long session predictable.</p>
+        <div class="ch"><span class="pill">原文</span>reading-notes.md</div>
+        <p>Folders drift. What starts as three tidy directories turns into eleven, each one half-used, and the only thing you still remember is that the file you need is somewhere in the middle.</p>
+        <p>Keeping the working set on one screen is less about discipline than about not having to remember where things went.</p>
       </div>
       <div class="col dst">
         <div class="ch"><span class="pill">译文</span>逐段对照</div>
-        <p>这套集成刻意设计成单向的：agent 通过 Bay 自己的工具提交结果，因此文件树里的任何东西都不会被误改。</p>
-        <p>每次工具调用都限定在当前可见的范围里，这让长会话保持可预期。</p>
+        <p>文件夹会慢慢漂移：起初三个整齐的目录，过一阵变成十一个，每个都只用了一半，而你唯一还记得的是「要的那个文件在中间某处」。</p>
+        <p>让在用的一批目录停在一屏里，靠的不是自律，而是不必去回忆东西被挪到了哪。</p>
       </div>
     </div>
   </div>
@@ -399,7 +399,7 @@ footer .fine{font-size:11.5px;color:var(--faint)}
 <section class="install" id="install">
   <div class="wrap">
     <span class="num rv">04 — 安装</span>
-    <h2 class="h2 rv">三步，其中一步是绕过系统的拦截。</h2>
+    <h2 class="h2 rv">三步，第三步要在系统里放行一次。</h2>
     <p class="sub rv">下载的是通用安装包，Intel 与 Apple 芯片同一份。没有后台服务、没有账号、没有统计。</p>
     <div class="steps rv">
       <div class="step">
@@ -431,11 +431,9 @@ footer .fine{font-size:11.5px;color:var(--faint)}
       <p><b>放行办法一</b>：在「应用程序」里右键 Bay → 打开 → 再点「打开」。这一步做过一次，之后双击就能开。<br>
          <b>放行办法二</b>：已经被拦住的话，去「系统设置 → 隐私与安全性」拉到页面底部，会出现「已阻止使用 Bay」，点「仍要打开」。<br>
          <b>放行办法三</b>：确认来源可信时，在终端执行 <code>xattr -dr com.apple.quarantine /Applications/Bay.app</code>，一次性去掉隔离标记。</p>
-      <p>补上 Apple Developer 签名与公证之后，这三步都不再需要，双击即可。在此之前，这三条是这个应用的固定说明，不是安装包出错。</p>
     </div>
 
     <p class="meta rv" style="margin-top:18px">
-      <span>Homebrew cask 准备中</span>
       <span>数据存在 ~/Library/Application Support</span>
       <span>卸载就是把它拖进废纸篓</span>
     </p>
@@ -447,7 +445,7 @@ footer .fine{font-size:11.5px;color:var(--faint)}
   <div class="wrap">
     <span class="num rv">05 — 状态</span>
     <h2 class="h2 rv">还在开发，边界先说清。</h2>
-    <p class="sub rv">下面这些现在没有做，或者按设计就不打算做。写在这里，省得你装完才发现。</p>
+    <p class="sub rv">下面这些现在还没做，有几项也不打算做。先写在前面，省得你装完才发现。</p>
     <ul class="rv">
       <li>没有 Apple 签名与公证，双击打不开，得按安装一节的三种办法之一放行。</li>
       <li>没有 Finder 标签展示，也没有多窗口。</li>
@@ -474,8 +472,8 @@ footer .fine{font-size:11.5px;color:var(--faint)}
 <!-- ===================== 设计说明（不属于官网） ===================== -->
 <section class="notes">
   <div class="wrap">
-    <h2>设计说明 · 待你确认</h2>
-    <p class="lead">这是一版可直接看的原型：上面整段就是官网本体，下面是设计口径与落地方式。确认后我把页面搬进 <code>site/</code>，加 <code>CNAME</code> 与 Pages 工作流，然后才动手写代码。</p>
+    <h2>设计说明 · 仅供评审，不随官网发布</h2>
+    <p class="lead">顶部那条写着 PROTOTYPE 的原型说明，以及下面这一整段，都是给你评审用的，正式页面里整段删掉；上面那段才是官网本体。确认后我把页面搬进 <code>site/</code>，加 <code>CNAME</code> 与 Pages 工作流。</p>
     <h3>页面结构</h3>
     <ol>
       <li><b>导航</b>：吸顶细条，只留「Agent / 组织 / 外观 / 安装」四个锚点，Agent 排第一，右侧常驻下载按钮。</li>
