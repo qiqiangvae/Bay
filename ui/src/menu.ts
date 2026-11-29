@@ -271,6 +271,7 @@ export function paneMenu(c: MenuContext): MenuNode[] {
     [item('newFolder', c), item('newGroup', c)],
     [item('splitRow', c), item('splitCol', c), item('single', c)],
     [
+      item('refresh', c),
       item('viewChoice', c, { sub: viewItems(c.page) }),
       item('sortChoice', c, { sub: sortItems(c.page) }),
       item('filter', c),

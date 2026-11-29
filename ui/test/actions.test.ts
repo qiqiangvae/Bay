@@ -83,6 +83,14 @@ describe('动作可用性', () => {
     expect(enabled('copyFiles', empty)).toBe(false);
   });
 
+  it('刷新只在目录页可用：不依赖选中项，搜索态也能重读', () => {
+    expect(enabled('refresh', ctx())).toBe(true);
+    expect(enabled('refresh', ctx({ sel: 3 }))).toBe(true);
+    expect(enabled('refresh', ctx({ search: true }))).toBe(true);
+    expect(enabled('refresh', ctx({ page: page('list', 'settings') }))).toBe(false);
+    expect(enabled('refresh', ctx({ page: page('list', 'agent') }))).toBe(false);
+  });
+
   it('复制/移动既要选中又要另一个面板', () => {
     expect(enabled('copyTo', ctx({ sel: 1 }))).toBe(false);
     expect(enabled('copyTo', ctx({ sel: 1, hasTarget: true }))).toBe(true);
@@ -110,6 +118,7 @@ describe('动作可用性', () => {
       'splitCol',
       'sort',
       'filter',
+      'refresh',
       'open',
       'openNewGroup',
       'openSplitRow',
@@ -184,7 +193,7 @@ const DIR_ORDER = [
   'copyTo', 'transfer',
   'splitRow', 'splitCol',
   'openTerminal', 'openEditor', 'openAgent',
-  'sort', 'hidden', 'inspector',
+  'refresh', 'sort', 'hidden', 'inspector',
 ];
 
 describe('窗口工具栏', () => {
@@ -210,7 +219,7 @@ describe('窗口工具栏', () => {
       if (id === 'transfer') continue;
       expect(Object.keys(ACTIONS)).toContain(id);
     }
-    // 简介是显示组最后一枚：视图 → 排序 → 隐藏文件 → 简介。
+    // 刷新在显示组最前，简介在最后：刷新 → 视图 → 排序 → 隐藏文件 → 简介。
     const ids = wacts(html);
     expect(ids.indexOf('inspector')).toBe(ids.indexOf('hidden') + 1);
     // ⋯ 与外观都从栏尾撤了：过滤走 / 与列表头，明暗走侧栏底部。
@@ -222,7 +231,7 @@ describe('窗口工具栏', () => {
   it('渲染出来的按钮都有图标；只在菜单里的动作不需要图标', () => {
     for (const id of [
       'newFolder', 'rename', 'trash', 'copyPath', 'copyTo', 'splitRow', 'splitCol',
-      'openTerminal', 'openEditor', 'openAgent', 'toggleDark', 'sort', 'hidden',
+      'openTerminal', 'openEditor', 'openAgent', 'toggleDark', 'sort', 'hidden', 'refresh',
     ] as const) {
       expect(ACTIONS[id].icon).toBeTypeOf('function');
     }

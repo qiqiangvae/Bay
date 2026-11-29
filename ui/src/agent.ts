@@ -871,10 +871,16 @@ function composerHTML(pageId: string, state: PaneStatus, running: boolean): stri
 
 /**
  * Agent 面板：一条工具区（agent 选择器 + 状态 + 刷新对话 + 面板菜单）、对话区、输入框。
- * 状态只有三种：连上 / 连不上 / 没配；会话配置项由 agent 报上来才出现。
+ * `configured` 是「设过默认 agent 没」，与连没连上无关——没配才给那张选择表，
+ * 配了没连上只是头部那句「未连接 · 重新连接」。会话配置项由 agent 报上来才出现。
  */
-export function agentPaneHTML(pageId: string, label: string, state: PaneStatus, running: boolean): string {
-  const configured = state !== 'idle';
+export function agentPaneHTML(
+  pageId: string,
+  label: string,
+  configured: boolean,
+  state: PaneStatus,
+  running: boolean,
+): string {
   const empty = conversationOf(pageId).items.length === 0;
   return `<section class="pane agent" data-pane="${pageId}">
       <div class="pathbar">
