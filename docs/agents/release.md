@@ -220,7 +220,7 @@ plutil -p /Applications/Bay.app/Contents/Info.plist | grep CFBundleShortVersionS
 应用内的两条路：
 
 - **下载**：系统 `curl` 下到 `~/Downloads/<资产名>`，用 API 给的 `digest` 核 sha256，对不上就删包报错。同名文件已存在且校验通过时直接复用，不重复下。
-- **安装**：挂载 dmg → `ditto` 到 `/Applications/.Bay.app.new` → 换位成 `/Applications/Bay.app` → 卸载 → `open` 新版 → 本进程退出。只认**装在「应用程序」里**的那份；dev 跑出来的裸二进制或别处的副本会提示手动安装。
+- **安装**：挂载 dmg → `ditto` 到 `/Applications/.Bay.app.new` → 换位成 `/Applications/Bay.app` → 卸载 → 由一个脱离本进程的 `sh` 等本进程 pid 消失再 `open` 新版 → 本进程退出。这一步**不能让还活着的自己去 `open`**：它占着同一个 bundle id，LaunchServices 只做激活，即使磁盘上的包已经换过也返回 0 而不启新实例。只认**装在「应用程序」里**的那份；dev 跑出来的裸二进制或别处的副本会提示手动安装。
 
 两件容易踩的事：
 

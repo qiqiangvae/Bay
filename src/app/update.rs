@@ -255,11 +255,26 @@ fn install(dmg: &str) -> Result<(), FsError> {
     let _ = fs::remove_dir_all(&mount);
     result?;
 
-    Command::new("/usr/bin/open")
-        .arg(&target)
-        .spawn()
-        .map_err(|err| FsError::from_io(&err, target.to_str()))?;
+    relaunch(&target).map_err(|err| FsError::from_io(&err, target.to_str()))?;
     Ok(())
+}
+
+/// 换完包后把新版打开。不能在本进程还活着时直接 `open`：同一个 bundle id 已经有实例在跑，
+/// LaunchServices 只会激活它（实测换过磁盘上的包也一样，返回 0 但不启新进程），而这个实例
+/// 400ms 后就要退。所以交给一个脱离本进程的 `sh`，等这个 pid 消失再开；最多等 6 秒。
+fn relaunch(target: &Path) -> std::io::Result<()> {
+    const WAIT_THEN_OPEN: &str = "i=0; while [ $i -lt 60 ]; do kill -0 \"$1\" 2>/dev/null || break; sleep 0.1; i=$((i+1)); done; exec /usr/bin/open -a \"$2\"";
+    Command::new("/bin/sh")
+        .arg("-c")
+        .arg(WAIT_THEN_OPEN)
+        .arg("sh")
+        .arg(std::process::id().to_string())
+        .arg(target)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .map(|_| ())
 }
 
 /// 下载一条：立刻返回，进度走 `update:progress`，收尾走 `update:end`。
