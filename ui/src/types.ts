@@ -78,6 +78,9 @@ export type FsError = { code: FsErrorCode; message: string; path?: string };
 
 export type VolumeInfo = { name: string; path: string; available: number; total: number };
 
+/** 一个包（.app 等）的系统图标：`icon` 是 data URL，取不到为空串。 */
+export type BundleIcon = { path: string; icon: string };
+
 /** 快捷位置（云盘 / 主目录 / 应用程序 / 网络 / 废纸篓）：没有容量，也不是卷；由后端探测，路径不存在的不返回。 */
 export type PlaceInfo = { key: string; name: string; path: string };
 

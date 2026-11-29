@@ -1,3 +1,4 @@
+import { appIconHTML } from './appicons';
 import { esc, fmtDate, fmtSize, samePath } from './format';
 import { fileIcon } from './fileicons';
 import { I, kindLabel } from './icons';
@@ -72,7 +73,7 @@ export function rowHTML(entry: Entry, index: number, selected: boolean, cut = fa
   const zebra = index % 2 === 1;
   const cls = `row${zebra ? ' zebra' : ''}${selected ? ' sel' : ''}${cut ? ' cut' : ''}`;
   return `<div class="${cls}" style="top:calc(var(--row-h) * ${index})" data-name="${esc(entry.name)}" data-kind="${entry.kind}"${dropAttrs(entry)} title="${esc(titleOf(entry))}">
-      <div class="c-name">${fileIcon(entry)}<span class="nm">${esc(entry.name)}</span></div>
+      <div class="c-name">${appIconHTML(entry, 32) ?? fileIcon(entry)}<span class="nm">${esc(entry.name)}</span></div>
       <div class="c-date">${fmtDate(entry.mtimeMs)}</div>
       <div class="c-size">${fmtSize(entry)}</div>
       <div class="c-kind">${kindLabel(entry)}</div>
@@ -117,7 +118,7 @@ export function searchRowHTML(
   return `<div class="row searchrow${zebra ? ' zebra' : ''}${selected ? ' sel' : ''}${cut ? ' cut' : ''}" style="top:calc(var(--row-h) * ${
     index
   })" data-name="${esc(entry.path)}" data-kind="${entry.kind}"${dropAttrs(entry)} title="${esc(titleOf(entry))}">
-      <div class="c-name">${fileIcon(entry)}<span class="nm">${highlight(entry.name, query)}</span></div>
+      <div class="c-name">${appIconHTML(entry, 32) ?? fileIcon(entry)}<span class="nm">${highlight(entry.name, query)}</span></div>
       <div class="c-loc">${esc(locationOf(entry, root))}</div>
       <div class="c-date">${fmtDate(entry.mtimeMs)}</div>
       <div class="c-size">${fmtSize(entry)}</div>
@@ -140,7 +141,7 @@ export function searchEmptyHTML(view: PageView): string {
 
 export function tileHTML(entry: Entry, selected: boolean, cut = false): string {
   return `<div class="tile${selected ? ' sel' : ''}${cut ? ' cut' : ''}" data-name="${esc(entry.name)}" data-kind="${entry.kind}"${dropAttrs(entry)} title="${esc(titleOf(entry))}">
-      ${fileIcon(entry)}<span class="tname">${esc(entry.name)}</span>
+      ${appIconHTML(entry, 96) ?? fileIcon(entry)}<span class="tname">${esc(entry.name)}</span>
     </div>`;
 }
 

@@ -4,6 +4,7 @@ import { getCurrentWebview } from '@tauri-apps/api/webview';
 import { Effect, EffectState, getCurrentWindow } from '@tauri-apps/api/window';
 import type {
   AppInfo,
+  BundleIcon,
   ConflictDecision,
   Entry,
   ExternalApp,
@@ -157,6 +158,8 @@ export const ipc = {
   openWithApp: (bundle: string, path: string) => invoke<void>('open_with_app', { bundle, path }),
   /** 「打开方式」的候选：能打开这个条目的应用，默认应用在前。 */
   openApps: (path: string) => invoke<OpenTarget[]>('open_apps', { path }),
+  /** 列表里包（.app 等）的系统图标：一次一批，取不到的 icon 是空串。 */
+  bundleIcons: (paths: string[], px: number) => invoke<BundleIcon[]>('bundle_icons', { paths, px }),
   /** 系统应用选择面板；取消时返回 null。 */
   chooseApp: () => invoke<ExternalApp | null>('choose_app'),
   preview: (path: string) => invoke<void>('preview_file', { path }),
