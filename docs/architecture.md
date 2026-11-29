@@ -29,6 +29,7 @@ Bay 把两者合起来：侧边栏里的每个条目都是一个**页面**，页
 - `docs/prototype/bay-appearance-auto-icon-prototype.html`：工具栏外观主键的「跟随系统」态——图标三候选（对半圆 / 日+月 / 月牙+光线）在亮暗两种工具栏底色下的 16px 与放大对照；定为对半圆。
 - `docs/prototype/bay-chrome-tune-prototype.html`：工具栏与状态栏的四处收口——悬停气泡 120ms（替掉系统 title）、撤掉栏尾 ⋯、主题快捷切换搬进侧栏右下角、工具栏与状态栏一起收起（侧栏按钮 + 设置开关）；含改前 / 改后对照与可点的收起态。
 - `docs/prototype/bay-group-shortcut-hint-prototype.html`：每块面板区在侧栏里标出它的 `⌘N`——临时区挂组首行、固定区挂该组第一枚开着的行（一个组两个区各标一次），样式同「新建面板区 ⌘T」；编号先按固定区的标签先后排，固定区没有的组再按面板区顺序顺延。「并列常显 / 悬浮让位」两种摆法、明暗两套；只有一块面板区与第 10 块以后不显示。
+- `docs/prototype/bay-trash-permission-prototype.html`：废纸篓在 TCC「完全磁盘访问权限」未授权时的错误态——系统原文 / 只改文案 / 专属权限卡（重试 + 打开系统设置）三种对照，明暗两套；卡片的识别条件是废纸篓页的 `permissionDenied`。
 
 ## 2. 目标与非目标
 
@@ -195,7 +196,7 @@ Bay 把两者合起来：侧边栏里的每个条目都是一个**页面**，页
 │  运行期视图：各页 entries / 选中 / 过滤词 / 滚动、Agent 会话与卡片、结果文档、    │
 │            剪贴板与撤销栈 —— 全都不持久化                                        │
 └────────────────────────────────────┬───────────────────────────────────────────┘
-                   IPC：44 条命令（请求/响应）+ 21 个事件（流式）
+                   IPC：45 条命令（请求/响应）+ 21 个事件（流式）
 ┌────────────────────────────────────┴───────────────────────────────────────────┐
 │ Rust 主进程                                                                    │
 │  app/  commands.rs（命令薄壳 + 线程编排 + run_serial）· events.rs（事件载荷）    │
@@ -241,7 +242,7 @@ Bay/
 │   ├── index.html
 │   └── src/
 │       ├── types.ts             # 前后端共享的数据形状
-│       ├── ipc.ts               # 命令/事件封装（44 条命令、21 个事件）
+│       ├── ipc.ts               # 命令/事件封装（45 条命令、21 个事件）
 │       ├── state.ts             # 仓库：工作区/页面/视图缓存、持久化、列目录数据流
 │       ├── layout.ts            # 纯函数：切分、摘除、等分、校验面板区（单测目标）
 │       ├── workspace.ts         # 纯函数：页面/标签/面板区/工作区迁移（单测目标）
@@ -527,7 +528,7 @@ type ResultView = 'translate' | 'compare';
 
 ## 8. IPC 契约
 
-44 条命令（`src/main.rs` 的 `invoke_handler` 与 `ui/src/ipc.ts` 一一对应）、21 个命名事件。命令名与事件名两侧必须同改，`tsc` 能兜住类型但兜不住名字。
+45 条命令（`src/main.rs` 的 `invoke_handler` 与 `ui/src/ipc.ts` 一一对应）、21 个命名事件。命令名与事件名两侧必须同改，`tsc` 能兜住类型但兜不住名字。
 
 | 命令 | 入参 | 返回 | 说明 |
 | --- | --- | --- | --- |
@@ -550,6 +551,7 @@ type ResultView = 'translate' | 'compare';
 | `drag_out` | `{ paths, copy }` | `{}` | 越出窗口后把这一拖交给系统拖放会话；`copy` 是 `⌥`，进主线程执行，起不来就立刻发 `drag:end` |
 | `measure_sizes` | `{ paths, requestId }` | `{}` | 简介的目录大小；进度走 `measure:progress`、结束走 `measure:end`，取消复用 `cancel` |
 | `open_path` / `reveal_in_finder` | `{ path }` | `{}` | NSWorkspace，不做 shell |
+| `open_full_disk_access` | `{}` | `{}` | 打开「系统设置 › 隐私与安全性 › 完全磁盘访问权限」（`open x-apple.systempreferences:…`）；废纸篓没有 TCC 授权时的入口 |
 | `external_apps` | `{ terminal, editor }` | `{ terminals, editors }` | 已安装的终端 / 编辑器候选；设置里选过的 bundle id 即使不在候选表里也带进列表 |
 | `open_with_app` | `{ bundle, path }` | `{}` | `open -b <bundle id> <目录>`；失败时把 stderr 当提示 |
 | `open_apps` | `{ path }` | `[OpenTarget]` | 能打开这个条目的应用（LaunchServices），默认应用在前，`icon` 是 32px PNG data URL；**async** |
@@ -788,7 +790,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 | 在终端 / 编辑器中打开 | `open -b <bundle id> <路径>`（`std::process::Command`，不拉自己的 Rust 依赖）；终端传当前目录，编辑器只选中一个时传那一条（文件或文件夹）；终端/编辑器候选用 `NSWorkspace.URLForApplicationWithBundleIdentifier` 探测，「选择其他应用…」用 `NSOpenPanel` 挑 `.app`。失败时把 stderr 当提示，不静默。行菜单的终端入口只给目录。 |
 | 外部应用的持久化 | `state.json` 只存 `terminalApp` / `editorApp` 两个 bundle id；启动时把它们一起传给 `external_apps`，由 LaunchServices 解析显示名。选中的应用被卸载时回退到候选表里第一个可用项，菜单与 tooltip 不会出现空名字。 |
 | 打开方式 | 条目问 LaunchServices：`URLsForApplicationsToOpenURL` 给全部候选，`URLForApplicationToOpenURL` 标出默认那一个；名字走 `NSFileManager.displayNameAtPath`（`wpsoffice.app` 显示成「WPS Office」）；图标画到 32×32 离屏位图再编码 PNG——比让 `NSImage` 自己出 TIFF 快一个数量级（后者按原始 512/1024 光栅化），按 bundle id 缓存在进程里。打开复用 `open -b`；没有 bundle id 的应用不进列表（`open -b` 用不上）。 |
-| TCC 权限 | 被拒时映射 `EPERM`/`EACCES` 为 `PermissionDenied`，状态栏提示具体路径。 |
+| TCC 权限 | 被拒时映射 `EPERM`/`EACCES` 为 `PermissionDenied`，状态栏提示具体路径。废纸篓（`~/.Trash`）的内容归「完全磁盘访问权限」：`stat` 不被拦、`readdir` 被拦，所以侧栏有这个入口而列表拿到 `PermissionDenied`——废纸篓页据此换成授权卡（重试 + 打开系统设置），其它目录仍按原文显示（那可能是真的没权限）。 |
 | 主线程 | Tauri 的同步命令在 IPC 回调线程上内联执行（等同主线程）：会阻塞的活已挪走——`volumes` / `open_apps` 走 `spawn_blocking`，`preview_close` 的 `wait` 在后台线程。 |
 | Agent 的 PATH | 从 DMG / 访达启动时继承的 PATH 里没有 homebrew / fnm / nvm：启动前用 `sh -lc` 探测一次（3s 超时），失败回退到内置候选目录；只探一次，换命令也复用。 |
 | 卷 | `/Volumes` 目录枚举 + `statfs` 容量，按设备号去重（启动卷也在 `/Volumes` 下出现一次）。 |
@@ -849,7 +851,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 
 ## 16. 测试策略
 
-`cargo test` **72 项**、`pnpm test` **297 项**（22 个文件），全部是单测，没有集成测试与端到端。
+`cargo test` **72 项**、`pnpm test` **309 项**（22 个文件），全部是单测，没有集成测试与端到端。
 
 - **Rust**：`pathutil`（NFC / 大小写 / 父子 / 命名 / 冲突命名）、`browse`（隐藏过滤、包与扩展名、错误码映射；搜索剪枝与跳过计数、`!` 例外、`.bayignore`）、`ops`（目录树复制、移动、跳过 / 覆盖、进子树拒绝、重命名与大小写重命名、mkdir、取消、移动合并目录、跳过留在源、分块复制两处取消、失败时带出已落盘条目、同文件判定）、`volumes`、`watch`、`fonts`、`apps`、`measure`、`agent`（流式 kind 映射、stopReason 线名）、`commands`（state.json 备份、panic 回 `OpDone` 且不毒化锁、毒化锁后仍能跑完操作）。
 - **前端**：纯函数与表（`layout` / `workspace` / `actions` / `menu` / `settings` / `sidebar` / `state` / `panes` / `fileicons` / `undo` / `list` / `drag` / `clip` / `size` / `accent` / `apps` / `format` / `inspector` / `agent` / `agentpresets` / `translate` / `result`），覆盖面板树不变量、动作可用性与场景顺序、`state.json` 读回与降级、撤销反推、拖放落点、换目录先取消上一条请求、observer 重绑、按在场页面清理会话与结果。

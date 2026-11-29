@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { rowHTML, searchRowHTML, selectedEntries, tileHTML } from '../src/list';
+import { emptyHTML, rowHTML, searchRowHTML, selectedEntries, tileHTML } from '../src/list';
 import type { Entry, Page, PageView } from '../src/types';
 
 const entry: Entry = {
@@ -100,5 +100,31 @@ describe('剪切态', () => {
     expect(tileHTML(entry, true, true)).toContain('class="tile sel cut"');
     // 搜索结果行同样淡一档，剪切态在搜索态里也看得见。
     expect(searchRowHTML(entry, 0, false, 'a', '/Users/ada', true)).toContain('searchrow cut');
+  });
+});
+
+describe('废纸篓的 TCC 授权态', () => {
+  const denied = {
+    code: 'permissionDenied' as const,
+    message: 'Operation not permitted (os error 1)',
+    path: '/Users/ada/.Trash',
+  };
+
+  it('废纸篓目录被 TCC 拒时给授权卡，不是一行系统原文', () => {
+    const html = emptyHTML(view({ error: denied }), false, '/Users/ada/.Trash');
+    expect(html).toContain('需要「完全磁盘访问权限」');
+    expect(html).toContain('data-trash-retry="1"');
+    expect(html).toContain('data-open-fda="1"');
+    expect(html).not.toContain('Operation not permitted');
+  });
+
+  it('别的目录的 PermissionDenied 仍按原文显示——那可能是真的没权限', () => {
+    const html = emptyHTML(
+      view({ error: { ...denied, path: '/Users/ada/Library/Mail' } }),
+      false,
+      '/Users/ada/.Trash',
+    );
+    expect(html).toContain('Operation not permitted');
+    expect(html).not.toContain('完全磁盘访问权限');
   });
 });

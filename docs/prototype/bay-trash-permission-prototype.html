@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-variant="b">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 废纸篓没有完全磁盘访问权限（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+body{
+  margin:0;min-height:100%;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:#e9e9ec;-webkit-font-smoothing:antialiased;user-select:none;
+  background:
+    radial-gradient(1200px 700px at 10% 6%,#2f3d58 0%,transparent 58%),
+    radial-gradient(900px 600px at 92% 94%,#4b2c4e 0%,transparent 62%),
+    linear-gradient(155deg,#12161d,#20262f 55%,#171a20);
+}
+/* ========== 令牌：抄 app 的 ui/src/style.css ========== */
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --sidebar:rgba(238,238,240,.74); --list:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09); --hover:rgba(0,0,0,.045);
+  --accent:#1f8f81; --accent-sel:#17786c; --chip:rgba(0,0,0,.055); --row-alt:rgba(0,0,0,.032);
+  --cols:minmax(170px,1fr) 118px 76px 96px;
+  --tint-pink:rgba(255,55,95,.11); --sel-pink:rgba(255,55,95,.13); --bar-pink:#ff375f;
+  --shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4);
+}
+:root[data-theme="dark"]{
+  --bg:#242426; --bg-head:#2c2c2e; --sidebar:rgba(38,38,40,.74); --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1); --hover:rgba(255,255,255,.06);
+  --accent:#3fb6a8; --accent-sel:#17786c; --chip:rgba(255,255,255,.09); --row-alt:rgba(255,255,255,.045);
+  --tint-pink:rgba(255,55,95,.18); --sel-pink:rgba(255,55,95,.22);
+  --shadow:0 30px 70px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+}
+.g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
+
+/* ========== 原型外壳 ========== */
+.stage{min-height:100%;display:flex;flex-direction:column;align-items:center;gap:12px;padding:20px 22px 34px}
+.top,.proto,.win,.notes{width:min(100%,1040px)}
+.top{display:flex;align-items:flex-end;gap:12px;color:#fff;flex-wrap:wrap}
+.top h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.2px}
+.top p{margin:3px 0 0;font-size:12px;line-height:1.6;color:rgba(255,255,255,.62);max-width:820px}
+.badge{height:20px;padding:0 7px;border-radius:5px;background:rgba(255,255,255,.14);color:#fff;font-size:10.5px;font-weight:600;letter-spacing:.6px;display:inline-flex;align-items:center}
+.proto{display:flex;align-items:center;gap:9px;flex-wrap:wrap;color:#fff}
+.proto .who{font-size:11.5px;color:rgba(255,255,255,.55)}
+.protoseg{display:flex;gap:1px;background:rgba(255,255,255,.12);border-radius:7px;padding:1px}
+.protoseg button{height:25px;padding:0 10px;border:0;border-radius:6px;background:transparent;color:#d6dae1;font:inherit;font-size:11.5px;cursor:pointer;white-space:nowrap}
+.protoseg button:hover{color:#fff}
+.protoseg button.on{background:rgba(255,255,255,.94);color:#1d1d1f;font-weight:600}
+
+/* ========== 窗口 ========== */
+.win{height:540px;display:flex;border-radius:10px;overflow:hidden;background:var(--bg);color:var(--text);box-shadow:var(--shadow)}
+.sidebar{width:246px;flex:none;display:flex;flex-direction:column;min-width:0;background:var(--sidebar);border-right:.5px solid var(--line)}
+.sb-top{flex:none;padding:0 10px 6px}
+.lights{height:38px;display:flex;align-items:center;gap:8px;padding-left:74px}
+.lights i{width:12px;height:12px;border-radius:50%;display:block}
+.lights i:nth-child(1){background:#ff5f57}.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.wsrow{display:flex;align-items:center;gap:6px;height:28px}
+.ws-title{flex:1;min-width:0;display:flex;align-items:center;gap:8px;height:28px;padding:0 6px;border:0;border-radius:6px;background:transparent;color:var(--text);font:inherit;font-size:13px;font-weight:600;cursor:default;text-align:left}
+.ws-title:hover{background:var(--hover)}
+.ws-dot{width:9px;height:9px;flex:none;border-radius:50%;background:var(--bar-pink);box-shadow:0 0 0 2px rgba(255,255,255,.28)}
+.ws-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-chev{flex:none;color:var(--dim);font-size:9px}
+.goto{display:flex;align-items:center;gap:6px;height:27px;margin:7px 0 2px;padding:0 8px;border-radius:6px;background:var(--chip);color:var(--dim)}
+.goto span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+.goto kbd{font:inherit;font-size:10px;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim)}
+.sb-scroll{flex:1;overflow:auto;padding:2px 8px 8px}
+.zone-sep{margin:11px 6px 5px;height:0;border-top:.5px solid var(--line)}
+
+/* 标签行（与 app 的 .page-item 同构） */
+.page-item{display:flex;align-items:center;gap:7px;height:27px;padding:0 8px;border-radius:6px;font-size:12.5px;color:var(--text);min-width:0;position:relative}
+.page-item:hover{background:var(--hover)}
+.page-item.focused{background-image:linear-gradient(var(--sel-pink),var(--sel-pink));box-shadow:inset 2.5px 0 0 var(--bar-pink)}
+.page-item .nm{flex:1;min-width:0;display:flex;align-items:center;gap:3px;overflow:hidden}
+.page-item .pn{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.page-item .g{flex:none;color:var(--dim)}
+.ws-switch{flex:none;display:flex;align-items:center;padding:9px 12px;border-top:.5px solid var(--line)}
+.ws-dots{flex:1 1 0;min-width:20px;display:flex;align-items:center;gap:7px}
+.space-dot{width:11px;height:11px;flex:none;border-radius:50%;background:var(--c);opacity:.5;position:relative}
+.space-dot.on{opacity:1}
+.space-dot.on::after{content:'';position:absolute;inset:-4px;border-radius:50%;border:1px solid var(--c)}
+.ws-tools{display:flex;align-items:center;gap:2px;flex:none}
+.space-gear{width:20px;height:20px;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);font-size:14px;line-height:1;cursor:default}
+.space-gear:hover{background:var(--hover);color:var(--text)}
+.space-gear .g{width:14px;height:14px}
+
+/* ========== 面板 ========== */
+.main{flex:1;min-width:0;display:flex;padding:8px;background:var(--bg)}
+.pane{flex:1;min-width:0;display:flex;flex-direction:column;position:relative;background:var(--list);border:.5px solid var(--accent);border-radius:8px;overflow:hidden}
+.pathbar{height:33px;flex:none;display:flex;align-items:center;gap:3px;padding:0 8px;border-bottom:.5px solid var(--line);background:var(--bg-head)}
+.tbtn{flex:none;width:22px;height:22px;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);padding:0;cursor:default}
+.tbtn:hover{background:var(--hover);color:var(--text)}
+.tbtn .g{width:13px;height:13px}
+.crumbs{flex:1;min-width:0;display:flex;align-items:center;gap:1px;overflow:hidden;font-size:12px;padding-left:2px}
+.crumbs span{padding:2px 4px;border-radius:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crumbs span:hover{background:var(--hover)}
+.crumbs i{flex:none;color:var(--dim);font-style:normal;font-size:10px;opacity:.7}
+.crumbs .last{font-weight:600}
+
+.list{flex:1;min-height:0;position:relative;overflow:auto;font-size:12.5px}
+.head{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:var(--cols);height:24px;align-items:center;padding-right:10px;background:var(--bg-head);border-bottom:.5px solid var(--line);color:var(--dim);font-size:11.5px}
+.head>div{display:flex;align-items:center;gap:3px;padding-left:8px;align-self:stretch;white-space:nowrap}
+.head .sorted{color:var(--text)}
+.head .arrow{font-size:9px}
+
+/* 三个错误态（同一块列表区，换中间那一段） */
+.v{display:none}
+html[data-variant="now"] .v.now,html[data-variant="a"] .v.a,html[data-variant="b"] .v.b{display:contents}
+.empty{padding:26px 16px;color:var(--dim);font-size:12px;line-height:1.7;max-width:620px}
+.emptywrap{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;padding:24px;color:var(--dim);text-align:center}
+.emptywrap .bigico{display:block;color:var(--dim);opacity:.55}
+.emptywrap .bigico .g{width:44px;height:44px;stroke-width:1.2}
+.emptywrap .t{margin:0;font-size:13px;font-weight:600;color:var(--text)}
+.emptywrap .sub{margin:0;max-width:340px;font-size:11.5px;line-height:1.65;color:var(--dim)}
+.emptywrap .acts{display:flex;align-items:center;gap:8px;margin-top:3px}
+.pbtn{height:26px;padding:0 12px;border:0;border-radius:6px;background:var(--chip);color:var(--text);font:inherit;font-size:12px;cursor:default}
+.pbtn:hover{background:var(--hover)}
+.pbtn.primary{background:var(--accent-sel);color:#fff}
+.pbtn.primary:hover{filter:brightness(1.08)}
+.emptywrap .sc{font-size:11px;color:var(--dim)}
+.emptywrap .sc kbd{font:inherit;font-size:10px}
+
+/* ========== 说明 ========== */
+.notes{color:#dfe3e9;font-size:12.5px;line-height:1.75;background:rgba(255,255,255,.055);border:.5px solid rgba(255,255,255,.1);border-radius:10px;padding:16px 18px}
+.notes h2{margin:18px 0 6px;font-size:12.5px;font-weight:600;color:#fff;letter-spacing:.2px}
+.notes h2:first-child{margin-top:0}
+.notes ul{margin:0;padding-left:18px}
+.notes li{margin:4px 0}
+.notes code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;background:rgba(255,255,255,.1);border-radius:4px;padding:1px 5px}
+.notes .q{color:#fff;font-weight:600}
+</style>
+</head>
+<body>
+<div class="stage">
+
+  <div class="top">
+    <div>
+      <h1>废纸篓 · 没有「完全磁盘访问权限」时的错误态</h1>
+      <p>macOS 把废纸篓内容收进「完全磁盘访问权限」（TCC）：<code>stat</code> 能过，所以侧栏有废纸篓这一行；<code>readdir</code> 被拒，列表里只剩系统原文。三个版本只改这一屏的显示，不改废纸篓本身的打开方式。</p>
+    </div>
+    <span class="badge">PROTOTYPE</span>
+  </div>
+
+  <div class="proto">
+    <span class="who">错误态</span>
+    <div class="protoseg" data-k="variant">
+      <button data-v="now">现状</button>
+      <button data-v="a">A · 改文案</button>
+      <button data-v="b" class="on">B · 权限卡</button>
+    </div>
+    <span class="who">外观</span>
+    <div class="protoseg" data-k="theme">
+      <button data-v="light" class="on">明</button>
+      <button data-v="dark">暗</button>
+    </div>
+  </div>
+
+  <div class="win">
+    <aside class="sidebar">
+      <div class="sb-top">
+        <div class="lights"><i></i><i></i><i></i></div>
+        <div class="wsrow">
+          <button class="ws-title"><i class="ws-dot"></i><span class="ws-name">默认</span><span class="ws-chev">▾</span></button>
+        </div>
+        <div class="goto">
+          <svg class="g" viewBox="0 0 16 16" style="width:13px;height:13px"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg>
+          <span>前往路径…</span><kbd>⌘K</kbd>
+        </div>
+      </div>
+      <div class="sb-scroll">
+        <div class="page-item"><span class="g"><svg viewBox="0 0 16 16"><path d="M4.9 11.6h6.6a2.3 2.3 0 0 0 .3-4.6 3.1 3.1 0 0 0-6-.8 2.4 2.4 0 0 0-.9 5.4Z"/></svg></span><span class="nm"><span class="pn">iCloud 云盘</span></span></div>
+        <div class="page-item"><span class="g"><svg viewBox="0 0 16 16"><path d="M2.6 7.6 8 2.8l5.4 4.8"/><path d="M4.2 7v6h7.6V7"/></svg></span><span class="nm"><span class="pn">主目录</span></span></div>
+        <div class="page-item"><span class="g"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.2"/><path d="M2.9 8h10.2"/><path d="M8 2.8c1.5 1.5 2.3 3.3 2.3 5.2S9.5 11.7 8 13.2c-1.5-1.5-2.3-3.3-2.3-5.2S6.5 4.3 8 2.8Z"/></svg></span><span class="nm"><span class="pn">网络</span></span></div>
+        <div class="page-item"><span class="g"><svg viewBox="0 0 16 16"><rect x="2" y="4.2" width="12" height="7.6" rx="1.8"/><circle cx="11.2" cy="8" r="1"/></svg></span><span class="nm"><span class="pn">Macintosh HD</span></span></div>
+        <div class="page-item focused"><span class="g"><svg viewBox="0 0 16 16"><path d="M3.2 4.6h9.6M6.2 4.6V3.2h3.6v1.4M4.4 4.6l.6 8.2a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.2"/></svg></span><span class="nm"><span class="pn">废纸篓</span></span></div>
+
+        <div class="zone-sep"></div>
+        <div class="page-item"><span class="g"><svg viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg></span><span class="nm"><span class="pn">笔记</span></span></div>
+        <div class="page-item"><span class="g"><svg viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg></span><span class="nm"><span class="pn">Downloads</span></span></div>
+        <div class="page-item"><span class="g"><svg viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg></span><span class="nm"><span class="pn">go-project</span></span></div>
+        <div class="page-item"><span class="g"><svg viewBox="0 0 16 16"><path d="M8 2.4 9.35 6.65 13.6 8 9.35 9.35 8 13.6 6.65 9.35 2.4 8 6.65 6.65Z"/></svg></span><span class="nm"><span class="pn">Agent 新会话</span></span></div>
+        <div class="page-item" style="opacity:.8"><span class="g" style="color:var(--accent)"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></span><span class="nm"><span class="pn">新建面板区</span></span></div>
+      </div>
+      <div class="ws-switch">
+        <div class="ws-dots">
+          <i class="space-dot on" style="--c:var(--bar-pink)"></i>
+          <i class="space-dot" style="--c:#0a6cff"></i>
+          <i class="space-dot" style="--c:#30d158"></i>
+          <i class="space-dot" style="--c:#ff9f0a"></i>
+        </div>
+        <div class="ws-tools">
+          <button class="space-gear" title="主题">◐</button>
+          <button class="space-gear" title="收放上下栏"><svg class="g" viewBox="0 0 16 16"><rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M1.9 5.9h12.2M1.9 10.1h12.2"/></svg></button>
+          <button class="space-gear" title="设置 ⌘,"><svg class="g" viewBox="0 0 16 16" style="fill:currentColor;stroke:none"><path d="M13.2 6.97 14.96 7.25v1.5l-1.76.28-.79 1.91 1.04 1.45-1.06 1.06-1.45-1.04-1.91.79-.28 1.76h-1.5l-.28-1.76-1.91-.79-1.45 1.04-1.06-1.06 1.04-1.45-.79-1.91-1.76-.28v-1.5l1.76-.28.79-1.91-1.04-1.45 1.06-1.06 1.45 1.04 1.91-.79.28-1.76h1.5l.28 1.76 1.91.79 1.45-1.04 1.06 1.06-1.04 1.45ZM10.6 8A2.6 2.6 0 1 0 5.4 8a2.6 2.6 0 0 0 5.2 0Z"/></svg></button>
+        </div>
+      </div>
+    </aside>
+
+    <section class="main">
+      <div class="pane">
+        <div class="pathbar">
+          <button class="tbtn"><svg class="g" viewBox="0 0 16 16"><path d="M10 3.4 5.2 8l4.8 4.6"/></svg></button>
+          <button class="tbtn"><svg class="g" viewBox="0 0 16 16"><path d="M6 3.4 10.8 8 6 12.6"/></svg></button>
+          <div class="crumbs"><span>qiiqiang</span><i>›</i><span class="last">.Trash</span></div>
+          <button class="tbtn" title="过滤"><svg class="g" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg></button>
+          <button class="tbtn" title="面板菜单"><svg class="g" viewBox="0 0 16 16"><circle cx="3" cy="8" r="1.2" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.2" fill="currentColor" stroke="none"/><circle cx="13" cy="8" r="1.2" fill="currentColor" stroke="none"/></svg></button>
+        </div>
+
+        <div class="list">
+          <div class="head">
+            <div class="sorted">名称<span class="arrow">▲</span></div>
+            <div>修改日期</div>
+            <div>大小</div>
+            <div>种类</div>
+          </div>
+
+          <!-- 现状：系统原文直出 -->
+          <div class="v now">
+            <div class="empty">Operation not permitted (os error 1)</div>
+          </div>
+
+          <!-- A：只把后端的 message 换成可操作的一句话，没有入口 -->
+          <div class="v a">
+            <div class="empty">macOS 需要「完全磁盘访问权限」才能读取废纸篓。到「系统设置 › 隐私与安全性 › 完全磁盘访问权限」里把 Bay 加进去并打开，然后重新打开废纸篓。</div>
+          </div>
+
+          <!-- B：废纸篓 + PermissionDenied 专属空态 -->
+          <div class="v b">
+            <div class="emptywrap">
+              <span class="bigico"><svg class="g" viewBox="0 0 16 16"><path d="M3.2 4.6h9.6M6.2 4.6V3.2h3.6v1.4M4.4 4.6l.6 8.2a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.2"/></svg></span>
+              <p class="t">需要「完全磁盘访问权限」</p>
+              <p class="sub">macOS 不向普通应用开放废纸篓内容。到「系统设置 › 隐私与安全性 › 完全磁盘访问权限」里把 Bay 加进去并打开，再回来点「重试」。</p>
+              <div class="acts">
+                <button class="pbtn">重试</button>
+                <button class="pbtn primary">打开系统设置</button>
+              </div>
+              <span class="sc">还打不开就重启 Bay 再试</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="notes">
+    <h2>这一屏是怎么来的</h2>
+    <ul>
+      <li><code>fs::metadata(~/.Trash)</code> 能过——TCC 不拦 stat，所以 <code>places()</code> 照常返回废纸篓，侧栏有这一行；点开走 <code>fs::read_dir</code>，被 TCC 拒成 <code>EPERM=1</code>，<code>from_io</code> 映射成 <code>PermissionDenied</code>，<code>message</code> 是系统原文，<code>list.ts</code> 把它原样铺进 <code>.empty</code>。截图那一行就是这个。</li>
+      <li>这不是 Bay 能绕开的：废纸篓内容和 Mail / Messages 同属「完全磁盘访问权限」，第三方文件管理器都得先拿到这个授权；苹果没提供「只读废纸篓」的窄权限。</li>
+      <li>本机实测：<code>ls ~/.Trash</code> 在无授权的进程里同样 <code>Operation not permitted</code>，而 <code>~/Desktop</code> / <code>~/Documents</code> 可读——证明是 TCC 分类，不是 POSIX 权限或 ACL。</li>
+    </ul>
+
+    <h2>三个版本</h2>
+    <ul>
+      <li><b>现状</b>：系统原文。用户不知道是<b>什么</b>权限、去哪给，也没法判断重试有没有用。</li>
+      <li><b>A · 改文案</b>：只改后端 <code>message</code>，一处改动、没有 UI 结构变化。信息补全了，但没有入口——用户要自己记住路径，授权后还得重新导航回废纸篓。</li>
+      <li><b>B · 权限卡（推荐）</b>：废纸篓 + <code>permissionDenied</code> 的专属空态：图标、标题、一句说明、<code>[重试] [打开系统设置]</code>、重启脚注。形态沿用现有空态（<code>emptywrap</code> + <code>bigico</code> + <code>pbtn</code>），不新增卡片样式。</li>
+    </ul>
+
+    <h2>B 的实现口径（确认后照这个改）</h2>
+    <ul>
+      <li><b>识别</b>：页面是废纸篓（<code>isTrashPage(page)</code>）且 <code>view.error.code === 'permissionDenied'</code> 才出这张卡。其它目录的 EPERM 保持现状——那可能是真的没权限，不能说成 FDA。</li>
+      <li><b>打开系统设置</b>：新增一个 Rust 命令，<code>open "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles"</code>；失败把 stderr 当提示，不引依赖。</li>
+      <li><b>重试</b>：对同一路径重新发一次 <code>list_dir</code>，复用现有 request_id 流程。</li>
+      <li><b>脚注</b>：TCC 授权对已运行进程不总是即时生效，所以留「还打不开就重启 Bay 再试」。</li>
+      <li><b>开发版差异</b>：从 IDE / 终端启动时，TCC 认的是<b>启动它的那个应用</b>，要授权的对象不是 Bay。这句只写进 README 的故障排查，不进产品 UI。</li>
+    </ul>
+
+    <h2>不做</h2>
+    <ul>
+      <li>空废纸篓仍会落到通用空态（带「新建文件夹」<code>⌘⇧N</code>）——在废纸篓里不合理，是另一个问题，这次不动。</li>
+      <li>不往卡片里塞「在 Finder 中打开」退路：三个动作会稀释主操作；真需要的话进废纸篓页的 ⋯ 菜单，另立一项。</li>
+    </ul>
+
+    <h2>定稿</h2>
+    <ul>
+      <li class="q">（已定）选 B：废纸篓 + <code>permissionDenied</code> 的专属空态，A 的文案不单独做。</li>
+      <li class="q">（已定）文案：标题「需要「完全磁盘访问权限」」+ 正文 + 重启脚注，正文里用「Bay」。</li>
+      <li class="q">（已定）按钮：左 <b>重试</b>（次）、右 <b>打开系统设置</b>（主）。</li>
+    </ul>
+  </div>
+
+</div>
+<script>
+  document.querySelectorAll('.protoseg').forEach((seg) => {
+    seg.addEventListener('click', (event) => {
+      const btn = event.target.closest('button');
+      if (!btn) return;
+      seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === btn));
+      const key = seg.dataset.k;
+      if (key === 'theme') document.documentElement.dataset.theme = btn.dataset.v;
+      else document.documentElement.dataset.variant = btn.dataset.v;
+    });
+  });
+</script>
+</body>
+</html>

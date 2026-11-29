@@ -388,6 +388,12 @@ pub fn reveal_in_finder(path: String) -> Result<(), FsError> {
     reveal::reveal_in_finder(&path)
 }
 
+/// 打开「完全磁盘访问权限」设置页：废纸篓没有 TCC 授权时，页面上的入口走这里。
+#[tauri::command]
+pub fn open_full_disk_access() -> Result<(), FsError> {
+    reveal::open_full_disk_access()
+}
+
 /// 已安装的候选应用；设置里换过「其他应用」时把那个 bundle id 也带进列表。
 #[tauri::command]
 pub fn external_apps(terminal: Option<String>, editor: Option<String>) -> apps::ExternalAppList {

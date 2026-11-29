@@ -206,6 +206,8 @@ export function paintRows(pageId: string): void {
   const items = visibleEntries(page, view);
   const cut = cutPaths();
   view.filtered = items;
+  // 废纸篓的内容归 TCC「完全磁盘访问权限」，没授权时列取会 EPERM：空态据此换成授权卡。
+  const trashPath = store.places.find((item) => item.key === 'trash')?.path;
 
   if (view.search) {
     rowsEl.className = 'rows';
@@ -233,7 +235,7 @@ export function paintRows(pageId: string): void {
     rowsEl.style.height = '';
     rowsEl.innerHTML = items.length
       ? items.map((entry) => tileHTML(entry, view.sel.has(entry.name), cut.has(entry.path))).join('')
-      : emptyHTML(view, true);
+      : emptyHTML(view, true, trashPath);
     return;
   }
 
@@ -242,7 +244,7 @@ export function paintRows(pageId: string): void {
   if (!items.length) {
     // 空态要铺满表头下面那块空间（.emptywrap 是绝对定位的）。
     rowsEl.style.height = `calc(100% - ${HEAD_H}px)`;
-    rowsEl.innerHTML = emptyHTML(view);
+    rowsEl.innerHTML = emptyHTML(view, false, trashPath);
     return;
   }
   const top = listEl.scrollTop;

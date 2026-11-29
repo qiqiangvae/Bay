@@ -23,6 +23,24 @@ pub fn open_path(path: &str) -> Result<(), FsError> {
     }
 }
 
+/// 打开「系统设置 › 隐私与安全性 › 完全磁盘访问权限」。
+/// 废纸篓（`~/.Trash`）的内容也归这一项管：没授权时 readdir 是 EPERM，废纸篓页据此给入口。
+pub fn open_full_disk_access() -> Result<(), FsError> {
+    let output = std::process::Command::new("open")
+        .arg("x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_AllFiles")
+        .output()
+        .map_err(|err| FsError::from_io(&err, None))?;
+    if output.status.success() {
+        return Ok(());
+    }
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    Err(FsError::invalid(if stderr.is_empty() {
+        "没能打开「完全磁盘访问权限」设置".to_string()
+    } else {
+        stderr
+    }))
+}
+
 /// 在 Finder 中选中该路径。
 pub fn reveal_in_finder(path: &str) -> Result<(), FsError> {
     let ns_path = NSString::from_str(path);
