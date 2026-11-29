@@ -11,17 +11,22 @@
 
 ## 变量：都在命令里现算，不写死
 
-下面所有命令都在**仓库根目录**执行，五个变量先取一次：
+下面所有命令都在**仓库根目录**执行，两个变量先取一次：
 
 ```bash
-OWNER=$(gh repo view --json owner -q .owner.login)                                   # 仓库 owner
-REPO=$(gh repo view --json name -q .name)                                             # 仓库名
-REMOTE=$(git remote get-url origin | sed -E 's#^https://github\.com/#git@github.com:#')  # SSH 形式的远端
-SITE=$(cat site/CNAME)                                                                # 官网域名
-TAP=$(brew tap-info --json "$OWNER/bay" | jq -r '.[0].path')                          # tap 本地目录
+REPO_URL=git@github.com:qiqiangvae/Bay.git                                        # SSH 形式，send-pack 用
+TAP=$(brew tap-info --json qiqiangvae/bay | jq -r '.[0].path')                    # tap 本地目录，现问 brew
 ```
 
-`send-pack` 只吃完整 URL、不吃 `origin` 别名，也不支持 https，所以 `REMOTE` 一定要转成 SSH 形式。
+仓库与域名的实体（改了就整体替换）：
+
+| 东西 | 值 |
+| --- | --- |
+| 源码仓库 | `qiqiangvae/Bay` |
+| tap 仓库 | `qiqiangvae/homebrew-bay`（tap 名 `qiqiangvae/bay`，cask 名 `bay`） |
+| 官网 | `https://bay.qiqiang.online`（`site/CNAME` 里也是它） |
+
+`send-pack` 只吃完整 URL、不吃 `origin` 别名，也不支持 https，所以必须写 `REPO_URL` 那种形式。
 
 ---
 
@@ -36,7 +41,7 @@ grep -h '^version' Cargo.toml; grep -h '"version"' tauri.conf.json package.json
 **① 敏感内容门禁**（任何 `git commit` / `git push` 之前必跑，仓库是公开的）：
 
 ```bash
-bash <coding-publish-skill 技能目录>/scripts/scan-sensitive.sh
+bash ~/.agents/skills/coding-publish-skill/scripts/scan-sensitive.sh
 ```
 
 退出码 0 才算过；它自己会 `git add -A` 再扫索引，所以先让它扫、再提交。硬门禁报 `.gitignore` 未覆盖时，补 `.env` / `*.pem` / `*.key` 即可放行。
@@ -109,7 +114,7 @@ git tag -f -a v<version> -m "v<version>: <一句话>" <新提交>
 **已知环境问题**：这台机器上 `git push`（含 `--dry-run`、含不存在的远端）会被系统直接 SIGKILL（exit 137）。`git ls-remote`、`git fetch`、`git send-pack` 都正常。所以一律用 `send-pack`：
 
 ```bash
-SENDPACK="git send-pack --verbose $REMOTE"
+SENDPACK="git send-pack --verbose $REPO_URL"
 
 # main（第一次推可以带 -u 的替代：推完手动设上游）
 $SENDPACK refs/heads/main:refs/heads/main
@@ -161,7 +166,7 @@ gh release edit   v<version> --notes-file /tmp/release-notes-v<version>.md
 上传后**回读校验**，别信「传完了」：
 
 ```bash
-curl -sSL -o /tmp/rel.dmg "https://github.com/$OWNER/$REPO/releases/download/v<version>/Bay_<version>_universal.dmg"
+curl -sSL -o /tmp/rel.dmg "https://github.com/qiqiangvae/Bay/releases/download/v<version>/Bay_<version>_universal.dmg"
 shasum -a 256 /tmp/rel.dmg          # 必须等于本地构建产物的 sha256
 gh release view v<version> --json assets,targetCommitish \
   --jq '{targetCommitish, assets:[.assets[]|{name,size,updatedAt}]}'
@@ -178,9 +183,9 @@ cask 在 tap 仓库里，目录用上面的 `$TAP`：`$TAP/Casks/bay.rb`。
 
 ```bash
 cd "$TAP"
-brew audit --cask "$OWNER/bay/bay"       # 必须无输出、退出码 0；有废弃告警先修
+brew audit --cask qiqiangvae/bay/bay       # 必须无输出、退出码 0；有废弃告警先修
 git add Casks/bay.rb && git commit -m "bay <version>"
-git send-pack git@github.com:$OWNER/homebrew-bay.git refs/heads/main:refs/heads/main
+git send-pack git@github.com:qiqiangvae/homebrew-bay.git refs/heads/main:refs/heads/main
 ```
 
 装一遍验证（会真的替换 `/Applications/Bay.app`）：
@@ -194,10 +199,10 @@ plutil -p /Applications/Bay.app/Contents/Info.plist | grep CFBundleShortVersionS
 
 几个已知点：
 
-- **brew 7 的 tap 信任**：第三方 tap 可能要先 `brew trust "$OWNER/bay"`；正常 `brew install` 会自己 tap。
+- **brew 7 的 tap 信任**：第三方 tap 可能要先 `brew trust qiqiangvae/bay`；正常 `brew install` 会自己 tap。
 - **cask 写法**：`url` 里别写 `verified:`（已废弃），`depends_on macos:` 用符号形式 `:monterey`，不要 `">= :monterey"`。
 - **卸载保留设置**，`--zap` 才删 `~/Library/Application Support/<App>`（cask 里已声明）。
-- 用户侧：`brew install --cask "$OWNER/bay/bay"`、`brew upgrade --cask bay`。
+- 用户侧：`brew install --cask qiqiangvae/bay/bay`、`brew upgrade --cask bay`。
 
 ---
 
@@ -220,11 +225,11 @@ node docs/prototype/build-winmock.mjs
 ```bash
 gh run list --limit 1                        # 应为 success
 gh run watch <run-id> --exit-status
-curl -sS -o /dev/null -w "%{http_code}\n" "https://$SITE/"
-curl -sS -o /dev/null -w "%{http_code}\n" "https://$SITE/bay-winmock.html"
+curl -sS -o /dev/null -w "%{http_code}\n" "https://bay.qiqiang.online/"
+curl -sS -o /dev/null -w "%{http_code}\n" "https://bay.qiqiang.online/bay-winmock.html"
 ```
 
-`$OWNER.github.io/<repo>` 会 301 到账号级 user pages 的自定义域，别拿它当验收地址。
+`qiqiangvae.github.io/Bay` 会 301 到账号级 user pages 的自定义域，别拿它当验收地址。
 
 ---
 
