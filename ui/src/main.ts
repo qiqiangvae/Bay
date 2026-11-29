@@ -375,6 +375,44 @@ function syncWatchers(): void {
 /** 新创建的条目在目标面板里选中；⌘⇧N 之后直接进入重命名。 */
 const pendingSelect = new Map<string, { name: string; rename?: boolean }>();
 
+/* ============================== 刷新动效 ============================== */
+
+/**
+ * 手动刷新的可见反馈：刷新图标转起来 + 那块面板顶上一条不定长进度线。
+ * 本地目录往往十几毫秒就回来，动效至少留 `REFRESH_MIN_MS`，否则点了跟没点一样；
+ * 8s 兜底，免得中途关掉标签、列取再也没回来时图标一直转。
+ */
+const REFRESH_MIN_MS = 320;
+const REFRESH_MAX_MS = 8000;
+let refreshPane = '';
+let refreshAt = 0;
+let refreshTimer = 0;
+
+function refreshStarting(pageId: string): void {
+  refreshPane = pageId;
+  refreshAt = performance.now();
+  document.getElementById('wtoolbar')?.classList.add('reloading');
+  document.querySelector(`.pane[data-pane="${pageId}"]`)?.classList.add('refreshing');
+  window.clearTimeout(refreshTimer);
+  refreshTimer = window.setTimeout(refreshStop, REFRESH_MAX_MS);
+}
+
+/** 列完了：够 320ms 就撤，不够就补足再撤。只认被刷新的那一页，别的面板列完不算。 */
+function refreshSettled(pageId: string): void {
+  if (!refreshPane || refreshPane !== pageId) return;
+  const wait = Math.max(0, REFRESH_MIN_MS - (performance.now() - refreshAt));
+  window.clearTimeout(refreshTimer);
+  refreshTimer = window.setTimeout(refreshStop, wait);
+}
+
+function refreshStop(): void {
+  refreshPane = '';
+  window.clearTimeout(refreshTimer);
+  document.getElementById('wtoolbar')?.classList.remove('reloading');
+  // 按类名收，不按 data-pane：刷新途中换了标签，那块面板已经不是原来那一页了。
+  document.querySelectorAll('.pane.refreshing').forEach((el) => el.classList.remove('refreshing'));
+}
+
 function onListingChanged(pageId: string): void {
   const view = viewOf(pageId);
   if (view.search) {
@@ -383,6 +421,7 @@ function onListingChanged(pageId: string): void {
       scheduleStreamRepaint(pageId);
       return;
     }
+    refreshSettled(pageId);
     paintPane(pageId);
     renderStatusBar();
     return;
@@ -392,6 +431,7 @@ function onListingChanged(pageId: string): void {
     scheduleStreamRepaint(pageId);
     return;
   }
+  refreshSettled(pageId);
   const pending = pendingSelect.get(pageId);
   if (pending) {
     pendingSelect.delete(pageId);
@@ -2503,6 +2543,7 @@ function runAction(id: ActionId, pageId: string = w().focused, anchor?: HTMLElem
     case 'refresh': {
       // 搜索态里那块列表是搜索结果：重跑同一条搜索，而不是退回目录列表。
       const search = viewOf(pageId).search;
+      refreshStarting(pageId);
       if (search) startSearch(pageId, search.query, search.expanded);
       else refreshPage(pageId);
       return;

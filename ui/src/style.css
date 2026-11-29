@@ -269,6 +269,9 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .wt .g { width: 17px; height: 17px; }
 .wt.chev { display: flex; align-items: center; justify-content: center; gap: 1px; width: auto; padding: 0 4px; }
 .wt.chev .g:last-child { width: 10px; height: 10px; opacity: 0.65; }
+/* 手动刷新的图标转起来：动效时长由 main.ts 管（至少 320ms），这里只管转 */
+#wtoolbar.reloading [data-wact="refresh"] { color: var(--accent); }
+#wtoolbar.reloading [data-wact="refresh"] .g { animation: rot 0.8s linear infinite; }
 .wtsplit { display: flex; align-items: center; gap: 1px; flex: none; }
 .tb-ctx { display: flex; align-items: center; gap: 6px; padding: 0 2px; font-size: 12px; color: var(--dim); }
 .tb-ctx .g { width: 14px; height: 14px; }
@@ -291,6 +294,8 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .pane.focused { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 /* 只有一块面板时没有「哪一格接收操作」的问题，蓝框只会像输入框获得焦点。 */
 .panes[data-count="1"] .pane.focused { border-color: var(--line); box-shadow: none; }
+/* 正在手动刷新：面板顶上滑过一条 34% 的强调色块，横竖都不占布局 */
+.pane.refreshing::after { content: ''; position: absolute; top: 0; left: 0; z-index: 6; width: 34%; height: 2px; border-radius: 0 1px 1px 0; background: var(--accent); animation: drawer-run 0.7s ease-in-out infinite; pointer-events: none; }
 .pane:not(.focused) .pathbar { opacity: 0.62; }
 .pane:not(.focused) .list { opacity: 0.84; }
 .split { display: flex; flex: 1; min-width: 0; min-height: 0; }
