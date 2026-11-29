@@ -31,7 +31,14 @@ export type SearchEnd = {
 export type FsChanged = { dirs: string[] };
 
 /** ACP 接入的一句话状态。 */
-export type AgentStatus = { configured: boolean; connected: boolean; name: string; command: string };
+export type AgentStatus = {
+  configured: boolean;
+  connected: boolean;
+  name: string;
+  command: string;
+  /** 正在跑的那一轮；前端自己没有这张卡时说明上一次界面状态没了，要对账丢掉它。 */
+  turn: string | null;
+};
 /** 一轮 prompt 的流式产出：kind 决定前端往卡片里放什么。 */
 /** agent 报上来的一次工具调用；增量更新时只有改动过的字段。 */
 export type AgentTool = {

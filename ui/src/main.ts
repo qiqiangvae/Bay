@@ -1730,11 +1730,16 @@ async function refreshConversation(pageId: string): Promise<void> {
   } catch (error) {
     toast(String(error));
   }
+  // 会话已经在 Rust 侧丢掉了（那边连「这一轮在跑」一起清）：本地也照此记账，
+  // 否则这一轮还占着队列，之后的翻译一条都发不出去。
+  const abandoned = agentTurn;
+  if (abandoned) endTurn(abandoned);
   forgetConversation(pageId);
   conversationOf(pageId);
   const page = pageOf(pageId);
   if (page) page.title = '';
   renderAll();
+  pumpAgentQueue();
 }
 
 /** 一次翻译的输入：只要名字与绝对路径，来源是选中项还是拖进来的文件都一样。 */
@@ -4568,6 +4573,9 @@ async function boot(): Promise<void> {
         name: status.name,
         config: status.connected ? agentRuntime().config : [],
       });
+      // 重载后卡片全没了，Rust 那边却还留着一轮在跑：这张卡永远不会有人收尾，
+      // 不丢掉的话之后每条 prompt（含每次重试）都被「上一轮还没结束」挡死。会话一起换新的。
+      if (status.connected && status.turn) void ipc.agentNewSession().catch(() => {});
     })
     .catch(() => {});
   await ipc.agentConfig()
