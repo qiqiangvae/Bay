@@ -206,8 +206,9 @@ export const ipc = {
   agentProbe: (commands: string[], refresh = false) =>
     invoke<AgentProbe[]>('agent_probe', { commands, refresh }),
   /** `environment` / `rules` 两段提示词随会话建立交给 agent（能不能进系统提示词由 Rust 判断）。 */
-  agentStart: (command: string, environment: string, rules: string) =>
-    invoke<void>('agent_start', { command, environment, rules }),
+  /** `dir` 是用户眼前的目录：会话的 cwd 用它，agent 的工具就在这儿干活。 */
+  agentStart: (command: string, environment: string, rules: string, dir: string) =>
+    invoke<void>('agent_start', { command, environment, rules, dir }),
   agentStop: () => invoke<void>('agent_stop'),
   /** `path` 是这一轮要翻的文件：MCP 提交时用它挡掉写进别的文件的面板。 */
   agentPrompt: (requestId: string, text: string, path: string | undefined, environment: string, rules: string) =>

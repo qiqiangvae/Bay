@@ -21,8 +21,9 @@ export const BAY_ENVIRONMENT = [
  * 环境说明 + 一条「从哪个目录叫起来的」。
  *
  * 光靠上面那段固定文案，agent 说自己在哪只能读自己进程的 pwd —— 那是 Bay 被启动的目录，
- * 跟用户眼前打开的目录没关系。拉起 Agent 时把那个目录明说出来；取不到就交 home。
+ * 跟用户眼前打开的目录没关系。拉起 Agent 时把那个目录说出来（同一个值也交给会话当 cwd）；
+ * 取不到就交 home。
  */
 export function environmentFrom(dir: string): string {
-  return `${BAY_ENVIRONMENT}\n\n当前目录：${dir}（以这条为准；你进程里的 pwd 只是 Bay 的启动目录，不代表用户在看哪）`;
+  return `${BAY_ENVIRONMENT}\n\n当前目录：${dir}（会话的 cwd 就是它）`;
 }

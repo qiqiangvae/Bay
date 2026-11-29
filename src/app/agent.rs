@@ -186,6 +186,8 @@ struct Inner {
     session_error: Option<String>,
     /// 子进程 stderr 的最后几行：`sh: dsh: command not found` 这类话只有它有。
     stderr: Vec<String>,
+    /// 拉起 Agent 时用户眼前的目录：`session/new` 的 cwd 用它，agent 的工具就在这儿干活。
+    dir: Option<PathBuf>,
 }
 
 #[tauri::command]
@@ -235,6 +237,8 @@ pub async fn agent_start(
     command: String,
     environment: String,
     rules: String,
+    // 用户眼前的目录：会话的 cwd 就是它。空串＝没说（老前端 / 从设置页拉起）。
+    dir: String,
 ) -> Result<(), String> {
     // 环境说明 + 能力规则：能不能进系统提示词要等 initialize 报了能力才知道，先带着。
     let session_prompt = session_prompt_of(&environment, &rules);
@@ -248,6 +252,7 @@ pub async fn agent_start(
     let generation = {
         let mut inner = state.inner.lock().unwrap();
         inner.command = command.clone();
+        inner.dir = Some(PathBuf::from(dir.trim()));
         inner.generation += 1;
         inner.auth_methods.clear();
         inner.session_error = None;
@@ -1066,9 +1071,14 @@ async fn create_session(
     connection: &ConnectionTo<Agent>,
     system_prompt: Option<String>,
 ) -> Result<(SessionId, Vec<ConfigOption>), String> {
-    let cwd = std::env::current_dir().unwrap_or_else(|_| {
-        PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/".to_string()))
-    });
+    // 会话的 cwd = 拉起 Agent 时用户眼前的目录。以前这里取本进程的 cwd，
+    // 那是 Bay 自己被启动的目录，跟用户在看哪没关系（agent 也照这个答「当前目录」）。
+    let dir = {
+        let state = app.state::<AgentState>();
+        let inner = state.inner.lock().unwrap();
+        inner.dir.clone()
+    };
+    let cwd = session_cwd(dir);
     let token = app.state::<McpState>().mint();
     let server = mcp_server(&token);
     let mut request = NewSessionRequest::new(cwd).mcp_servers(vec![server]);
@@ -1087,6 +1097,17 @@ async fn create_session(
             (response.session_id, config)
         })
         .map_err(|err| err.to_string())
+}
+
+/// `session/new` 的 cwd：拉起 Agent 时那个目录。没传、不是绝对路径、目录已经不在了
+/// （面板开着时被删掉）都落 home —— 建会话失败只会被界面说成「去登录一次」，别走到那儿。
+fn session_cwd(dir: Option<PathBuf>) -> PathBuf {
+    dir.filter(|path| path.is_absolute() && path.is_dir())
+        .unwrap_or_else(home_dir)
+}
+
+fn home_dir() -> PathBuf {
+    PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/".to_string()))
 }
 
 /// agent 收不收系统提示词：只有 `initialize` 里宣告了 `sessionCapabilities.systemPrompt` 才发。
@@ -1421,6 +1442,21 @@ mod tests {
         assert!(own_tool_allow(&request).is_none());
         let request = ask("bay_translation", vec![PermissionOptionKind::RejectOnce]);
         assert!(own_tool_allow(&request).is_none());
+    }
+
+    #[test]
+    fn session_cwd_is_the_dir_from_launch_and_falls_back_to_home() {
+        let home = home_dir();
+        let temp = std::env::temp_dir();
+        // 拉起时的目录：就是它。
+        assert_eq!(session_cwd(Some(temp.clone())), temp);
+        // 没传 / 相对路径 / 已经不在的目录：落 home。
+        assert_eq!(session_cwd(None), home);
+        assert_eq!(session_cwd(Some(PathBuf::from("relative/dir"))), home);
+        assert_eq!(
+            session_cwd(Some(PathBuf::from("/nonexistent-bay-dir-xyz"))),
+            home
+        );
     }
 
     #[test]
