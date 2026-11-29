@@ -1,8 +1,12 @@
 /**
  * 内置 agent 列表：四个 ACP 实现各一条启动命令，剩下的一律走「自定义命令」。
- * 应用只会 `sh -c "<command>"` 起子进程、走 stdio 说 ACP，所以这里只存命令字符串——
- * 装没装、要不要登录、PATH 找不找得到，都由那条命令自己决定。
+ * 应用只会 `sh -c "<command>"` 起子进程、走 stdio 说 ACP，所以这里只存命令字符串。
+ *
+ * 这里也负责回答「本机到底有没有」：`agent_probe` 只解析首 token（几十毫秒、不起进程），
+ * 结果缓存在内存里；握手是另一回事，仍然由设置页的「验证连接」手动触发。
  */
+import { ipc, type AgentProbe } from './ipc';
+
 export type AgentPresetId = 'codex' | 'claude' | 'dsh' | 'opencode';
 
 export type AgentPreset = {
@@ -12,6 +16,16 @@ export type AgentPreset = {
   command: string;
   /** 设置页那一行的小字：装什么、坑在哪。 */
   note: string;
+  /**
+   * 这条命令怎么落地：
+   * - `npx`：包由 npx 首次运行时自己下到 npm 缓存，用户不需要装；
+   * - `local`：本机 CLI，用户必须自己装，Bay 只给可复制的安装命令。
+   */
+  kind: 'npx' | 'local';
+  /** 本机没找到时给用户复制的安装命令；`npx` 型没有这一项。 */
+  install?: string;
+  /** 这个 agent 要在终端登录时给的那条命令（只有写预设的人知道它长什么样）。 */
+  login?: string;
 };
 
 export const AGENT_PRESETS: AgentPreset[] = [
@@ -20,24 +34,29 @@ export const AGENT_PRESETS: AgentPreset[] = [
     name: 'Codex',
     command: 'npx -y @agentclientprotocol/codex-acp',
     note: '官方适配器，包内自带 Codex 二进制；首次 npx 要下载一大坨，会卡几十秒到几分钟。',
+    kind: 'npx',
   },
   {
     id: 'claude',
     name: 'Claude Code',
     command: 'npx -y @agentclientprotocol/claude-agent-acp',
-    note: '要 Node 22 以上。登录只能在终端里做（claude /login），Bay 没法替你在进程内完成。',
+    note: '要 Node 22 以上。登录只能在终端里做，Bay 没法替你在进程内完成。',
+    kind: 'npx',
+    login: 'claude /login',
   },
   {
     id: 'dsh',
     name: 'DeepSeek Harness',
     command: 'dsh acp',
-    note: '先在自己的配置里配好 provider；默认路由不可用时 session/new 会报 NO_ADAPTER。',
+    note: '本机 CLI。先在自己的配置里配好 provider；默认路由不可用时 session/new 会报 NO_ADAPTER。',
+    kind: 'local',
   },
   {
     id: 'opencode',
     name: 'OpenCode',
     command: 'opencode acp',
-    note: '先跑一次 opencode auth login；cwd 必须是绝对路径。',
+    note: '本机 CLI。先跑一次 opencode auth login；cwd 必须是绝对路径。',
+    kind: 'local',
   },
 ];
 
@@ -80,4 +99,86 @@ export function agentPaneLabel(command: string, runtimeName: string): string {
   const preset = presetByCommand(command);
   if (preset) return preset.name;
   return agentDisplayName(runtimeName) || agentCommandLabel(command);
+}
+
+/** 一条命令在本机的落地情况。「能不能用」不在这里——那要真握手。 */
+export type AgentAvailability =
+  | { state: 'unknown' }
+  /** PATH 上没有它；`needsNode` 说明缺的是 Node 而不是它自己。 */
+  | { state: 'missing'; needsNode: boolean }
+  /** npx 型：命令在，包首次运行时才下载。`node` 是 node 的版本输出。 */
+  | { state: 'downloads'; node: string }
+  /** 本机 CLI：落在哪个绝对路径。 */
+  | { state: 'installed'; resolved: string };
+
+/** 纯函数，方便测：给一批探测结果，回答这条命令在哪一档。 */
+export function availabilityOf(command: string, probes: AgentProbe[]): AgentAvailability {
+  const key = norm(command);
+  if (!key) return { state: 'unknown' };
+  const probe = probes.find((item) => norm(item.command) === key);
+  if (!probe) return { state: 'unknown' };
+  const preset = presetByCommand(command);
+  if (!probe.resolved) return { state: 'missing', needsNode: preset?.kind === 'npx' };
+  // 自定义命令按本机 CLI 算：没有「包里自带、首次运行再下」这回事。
+  if (preset?.kind === 'npx') return { state: 'downloads', node: probe.node };
+  return { state: 'installed', resolved: probe.resolved };
+}
+
+/** 状态的词与颜色：设置页那一行和面板空态用同一套，别各写一份。 */
+export function availabilityText(availability: AgentAvailability): {
+  mark: 'ok' | 'off' | 'warn' | 'bad';
+  text: string;
+  detail: string;
+} {
+  switch (availability.state) {
+    case 'unknown':
+      return { mark: 'off', text: '正在探测…', detail: '' };
+    case 'missing':
+      return availability.needsNode
+        ? { mark: 'off', text: '没有 Node', detail: 'npx 起不来' }
+        : { mark: 'off', text: '本机没找到', detail: '' };
+    case 'downloads':
+      return {
+        mark: 'off',
+        text: '首次使用会下载',
+        detail: availability.node ? `Node ${availability.node.replace(/^v/, '')}` : '',
+      };
+    case 'installed':
+      return { mark: 'ok', text: '已安装', detail: availability.resolved };
+  }
+}
+
+let probes: AgentProbe[] = [];
+let probing: Promise<AgentProbe[]> | null = null;
+
+/** 上一次探测的结果；还没探过就是空数组（界面据此显示「正在探测」）。 */
+export function agentProbes(): AgentProbe[] {
+  return probes;
+}
+
+/**
+ * 探一遍「装了没」。一次 shell 查完所有首 token，几十毫秒、不联网、不起 agent。
+ * `refresh` 丢掉 PATH 缓存重探——装完 agent 再验证走的就是这条路。
+ * `extra` 是自定义命令：内置项之外，选中的那条也要查。
+ */
+export function refreshAgentProbes(extra: string[] = [], refresh = false): Promise<AgentProbe[]> {
+  if (refresh) probing = null;
+  if (probing) return probing;
+  const commands: string[] = [];
+  for (const command of [...AGENT_PRESETS.map((preset) => preset.command), ...extra]) {
+    const key = norm(command);
+    if (key && !commands.some((item) => norm(item) === key)) commands.push(key);
+  }
+  probing = ipc
+    .agentProbe(commands, refresh)
+    .then((results) => {
+      // 命令失败或回了个空（重载中）：保留上一次的结果，别把界面打成「探测中」。
+      if (Array.isArray(results)) probes = results;
+      return probes;
+    })
+    .catch(() => probes)
+    .finally(() => {
+      probing = null;
+    });
+  return probing;
 }

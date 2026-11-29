@@ -6,7 +6,7 @@ mod platform;
 
 use app::agent::{
     agent_cancel, agent_config, agent_config_set, agent_new_session, agent_permission,
-    agent_prompt, agent_start, agent_status, agent_stop, agent_tool_reply, AgentState,
+    agent_prompt, agent_probe, agent_start, agent_status, agent_stop, agent_tool_reply, AgentState,
 };
 use app::commands::{
     app_info, backup_state, cancel, choose_app, clipboard_read, clipboard_write, drag_out,
@@ -186,6 +186,7 @@ fn main() {
             reset_state,
             set_app_icon,
             agent_status,
+            agent_probe,
             agent_start,
             agent_stop,
             agent_prompt,
