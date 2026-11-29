@@ -49,6 +49,18 @@ export type AgentUpdate = {
   stopReason: string;
   tool?: AgentTool;
 };
+/** agent 通过 Bay 自己的 MCP 工具交上来的一份成品：一次调用一份。 */
+export type AgentSubmission = {
+  requestId: string;
+  title: string;
+  path?: string;
+  kind: string;
+  lang?: string;
+  blocks: { text: string; alt?: string }[];
+};
+/** 这一轮的进度读数（卡片头那行「第 3/24 段」）；不碰面板。 */
+export type AgentProgress = { requestId: string; done: number; total: number; note?: string };
+
 /** agent→client 的授权请求：title/detail 是给人看的，options 是能点的答案。 */
 export type AgentPermission = {
   requestId: string;
@@ -140,7 +152,9 @@ export const ipc = {
   agentStatus: () => invoke<AgentStatus>('agent_status'),
   agentStart: (command: string) => invoke<void>('agent_start', { command }),
   agentStop: () => invoke<void>('agent_stop'),
-  agentPrompt: (requestId: string, text: string) => invoke<void>('agent_prompt', { requestId, text }),
+  /** `path` 是这一轮要翻的文件：MCP 提交时用它挡掉写进别的文件的面板。 */
+  agentPrompt: (requestId: string, text: string, path?: string) =>
+    invoke<void>('agent_prompt', { requestId, text, path: path ?? null }),
   agentCancel: (requestId: string) => invoke<void>('agent_cancel', { requestId }),
   /** 丢掉当前会话：下一条 prompt 会自己建新的，上下文才真断。 */
   agentNewSession: () => invoke<void>('agent_new_session'),
@@ -204,6 +218,12 @@ export const events = {
     listen<AgentConfigOption[]>('agent:config', (e) => cb(e.payload)),
   agentPermission: (cb: (payload: AgentPermission) => void): Promise<UnlistenFn> =>
     listen<AgentPermission>('agent:permission', (e) => cb(e.payload)),
+  /** agent 交上来的一份成品（MCP 工具 bay_result）。 */
+  agentSubmission: (cb: (payload: AgentSubmission) => void): Promise<UnlistenFn> =>
+    listen<AgentSubmission>('agent:submission', (e) => cb(e.payload)),
+  /** 这一轮的进度读数（MCP 工具 bay_progress）。 */
+  agentProgress: (cb: (payload: AgentProgress) => void): Promise<UnlistenFn> =>
+    listen<AgentProgress>('agent:progress', (e) => cb(e.payload)),
   /** 关窗 / ⌘Q 被进行中的文件操作拦下：只用来提示，不携带数据。 */
   closeBlocked: (cb: () => void): Promise<UnlistenFn> => listen('app:close-blocked', () => cb()),
   /** 编辑菜单的加速键落在文件侧：edit:copy / edit:cut / edit:paste / edit:undo / edit:select-all。 */

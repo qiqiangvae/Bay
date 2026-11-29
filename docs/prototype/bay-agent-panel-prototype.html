@@ -294,6 +294,23 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
 .rbar .right{margin-left:auto;display:flex;gap:6px;align-items:center}
 .rbar .warn{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--dim);background:var(--chip);padding:2px 7px;border-radius:6px}
 .rbody{flex:1;min-height:0;overflow:auto;padding:14px}
+/* 有历史竖条时正文右侧让出通道：竖条不压在字上，也不和滚动条打架 */
+.pane.result.hasrail .rbody{padding-right:26px}
+.pane.result.hasrail .rscroll{padding-right:26px}
+
+/* 结果历史竖条：一次提交一根小横杠，当前显示的那根强调。
+   静态 34% 透明（看得见但不吵），悬停 72% 且变长，当前是 accent + 18px。
+   命中区靠 ::before 撑到 10px 宽（视觉只有 3px），别做 3px 的可点区域。 */
+.vrail{position:absolute;right:3px;top:0;bottom:0;width:16px;z-index:3;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+.vrail .vb{position:relative;width:3px;height:10px;padding:0;border:0;border-radius:2px;
+  background:var(--dim);opacity:.34;cursor:pointer;transition:height .12s ease,opacity .12s ease,background .12s ease}
+.vrail .vb::before{content:"";position:absolute;left:-6px;right:-6px;top:-3px;bottom:-3px}
+.vrail .vb:hover{opacity:.72;height:14px}
+.vrail .vb.on{background:var(--accent);opacity:1;height:18px}
+.vrail .vb.fresh::after{content:"";position:absolute;right:-5px;top:-3px;width:4px;height:4px;border-radius:50%;
+  background:var(--accent);box-shadow:0 0 0 1.5px var(--list)}
+.vrail .vb:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .rbody:focus{outline:none}
 .rtext p{margin:0 0 11px;font-size:12.5px;line-height:1.85}
 .rtext p:last-child{margin-bottom:0}
@@ -618,7 +635,8 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
                   <span class="fchip"><svg class="g s12"><use href="#i-file"/></svg><span>报告-2026Q3.pdf</span></span>
                   <span class="sub">译文 · 简体中文</span>
                   <span class="state" id="trState">
-                    <span data-s="streaming" class="go"><i class="spin"></i>译文中 · 12s</span>
+                    <!-- 长文档有真进度时读数换成「第 N/M 段」（来自 bay_progress），不再是转圈 -->
+                    <span data-s="streaming" class="go"><i class="spin"></i>第 3/24 段</span>
                     <span data-s="done menu slash result resultmenu cmp">完成 · 24 段 · 18 秒</span>
                     <span data-s="queued">排队中 · 第 2 条</span>
                     <span data-s="stopped">已停止</span>
@@ -817,7 +835,7 @@ print(len(reader.pages))   # 24</code></pre>
         </section>
 
         <!-- ============ 结果面板 ============ -->
-        <section class="pane result" id="paneResult" data-s="result resultsrc resultmenu cmp">
+        <section class="pane result hasrail" id="paneResult" data-s="result resultsrc resultmenu cmp">
           <div class="rhead">
             <span class="fchip" title="报告-2026Q3.pdf"><svg class="g s12"><use href="#i-file"/></svg><span>报告-2026Q3.pdf</span></span>
             <span class="toolbar">
@@ -898,6 +916,25 @@ print(len(reader.pages))   # 24</code></pre>
               </div>
             </div>
           </div>
+          <!-- 结果历史竖条：每根小横杠 = 一次提交（第 1 版 … 第 4 版），当前显示的那根是 accent。
+               一条历史时不画（没得选），正文也不用留通道。 -->
+          <div class="vrail" role="tablist" aria-label="结果历史"
+               data-s="result resultsrc resultmenu">
+            <button class="vb" role="tab" aria-selected="false" aria-label="第 1 版 · 报告-2026Q3.pdf · 第 1 轮" title="第 1 版 · 10:12"></button>
+            <button class="vb" role="tab" aria-selected="false" aria-label="第 2 版 · 报告-2026Q3.pdf · 第 2 轮" title="第 2 版 · 10:41"></button>
+            <button class="vb" role="tab" aria-selected="false" aria-label="第 3 版 · 报告-2026Q3.pdf · 第 3 轮" title="第 3 版 · 11:06"></button>
+            <button class="vb on" role="tab" aria-selected="true" aria-label="第 4 版 · 报告-2026Q3.pdf · 第 4 轮（当前）" title="第 4 版 · 11:52 · 当前"></button>
+          </div>
+
+          <!-- 你正在翻第 3 版，第 5 次提交到了：不抢你正在看的那一版，新的一根只带一个小点 -->
+          <div class="vrail" role="tablist" aria-label="结果历史" data-s="cmp">
+            <button class="vb" role="tab" aria-selected="false" aria-label="第 1 版" title="第 1 版 · 10:12"></button>
+            <button class="vb" role="tab" aria-selected="false" aria-label="第 2 版" title="第 2 版 · 10:41"></button>
+            <button class="vb on" role="tab" aria-selected="true" aria-label="第 3 版（当前）" title="第 3 版 · 11:06 · 当前"></button>
+            <button class="vb" role="tab" aria-selected="false" aria-label="第 4 版 · 报告-2026Q2.pdf" title="第 4 版 · 报告-2026Q2.pdf · 11:30"></button>
+            <button class="vb fresh" role="tab" aria-selected="false" aria-label="第 5 版 · 新的一版还没看" title="第 5 版 · 11:58 · 新的"></button>
+          </div>
+
           <div class="menu" data-s="resultmenu" style="right:10px;top:34px">
             <div class="mi"><svg class="g s13"><use href="#i-export"/></svg>导出译文…<span class="hk">⌘S</span></div>
             <div class="mi"><svg class="g s13"><use href="#i-export"/></svg>导出对照（markdown）</div>
@@ -1018,7 +1055,7 @@ print(len(reader.pages))   # 24</code></pre>
         <div class="lab2">改后 · 终态是安静的读数，只有进行中最显眼</div>
         <div class="stage">
           <div class="statx" style="margin-bottom:6px">完成 · 24 段 · 18 秒</div>
-          <div class="statx" style="margin-bottom:6px;color:var(--accent-sel)"><i class="spin"></i>译文中 · 12s</div>
+          <div class="statx" style="margin-bottom:6px;color:var(--accent-sel)"><i class="spin"></i>第 3/24 段</div>
           <div class="statx" style="color:var(--danger)">失败</div>
         </div>
       </div>
@@ -1145,6 +1182,9 @@ print(len(reader.pages))   # 24</code></pre>
         <li>agent 没给原文时只有译文，并写清原因；不给空白的「对照」按钮。</li>
         <li>源文件改动 → 一行「源文件 … 改动 · 重新翻译」，不假装结果还新。</li>
         <li>导出走现有 <code>fs_op</code>：进度、冲突弹窗、<code>⌘Z</code> 可撤销。</li>
+        <li><b>历史在右侧竖条上</b>：一次提交一根小横杠（3×10px，静态 34% 透明，悬停 72% 且变长），当前显示的那根 accent + 18px。点一根切到那一版，<code>⌘[</code> / <code>⌘]</code> 前后翻；命中区撑到 10px，不做 3px 的可点区域。只有一条历史时不画竖条。</li>
+        <li>多文件翻译是同一条竖条上的不同提交（tooltip 写「文件名 · 第 N 版 · 时间」），不新开面板；要并排比两份就 <code>⌥</code> 打开到新面板区。</li>
+        <li>你正翻旧版时新提交到达：<b>不抢视图</b>，新的那根只带一个小点；点它才切过去。切版本正文淡入 120ms，不做滑动。</li>
       </ul>
     </div>
 
@@ -1155,6 +1195,8 @@ print(len(reader.pages))   # 24</code></pre>
         <li>ACP 只给 <code>title / kind / status / locations / content</code>，没有耗时、字符数、退出码，原型不画这些。</li>
         <li>权限请求：<b>标题 + 具体路径 + agent 给的按钮</b>。选项文案与数量都由 agent 定，界面只按 allow / reject 分主次。</li>
         <li>Rust 侧已接上：<code>session/request_permission</code> 注册了 handler，请求转前端、选择回给 agent；取消这一轮时按协议回 <code>cancelled</code>。</li>
+        <li><b>成品由 Bay 自己的 MCP 工具交进来</b>：<code>bay_result</code> 一次一份（进右缘竖条、换面板内容），<code>bay_progress</code> 只更新卡片头读数（<code>第 3/24 段</code>）。两个工具都声明 <code>readOnlyHint</code>，实测不弹授权；不给 agent 开面板、切视图、导出、抢焦点的工具。</li>
+        <li>工具参数只在 MCP 服务器进程里收得到：ACP 只把调用当事件给你（<code>title="bay: bay_result"</code>，<code>raw_input</code> 为空），所以内容必须由 Bay 自己的服务器承接。</li>
         <li>不做的事：不替 agent 执行文件操作、不做撤销、不建索引。</li>
       </ul>
     </div>

@@ -2,27 +2,51 @@ import { esc } from './format';
 import { mdToHtml } from './md';
 
 /**
- * 结果面板：agent 产出的一个结果（译文，以及能拿到时的原文）。三个视图——
- * 原文 / 译文 / 对照；对照是上原文、下译文两块，滚动按相同比例同步。
- * 只有译文时不给原文与对照——不给点了没用的按钮。
+ * 结果面板：显示**一份成品**，并把本进程最近提交的若干份排在右缘的竖条上。
+ *
+ * 一份成品叫 Submission：一次 `bay_result` 调用就是一份，形状是标题 + 段落；
+ * 每段一个主文本 `text`，可带一个 `alt` 当对照的另一份（翻译时 text 是译文、alt 是原文）。
+ * 没有 `alt` 的成品只有「正文」一个视图——不给点了没用的空按钮。
+ *
+ * 视图键沿用 `src | trans | cmp`（存进设置的也是这几个值）：`trans` 是主文本，
+ * 翻译时它就是译文；换名字会把设置里的旧值一起作废，不值。
  */
 
 export type ResultView = 'src' | 'trans' | 'cmp';
 
-export type ResultDoc = {
-  /** 侧栏标签与面板头用的身份：`译文: 报告.pdf`。 */
+/** 一份成品里的一段。`alt` 是对照用的另一份文本。 */
+export type Block = { text: string; alt?: string };
+
+/** agent 的一次提交。 */
+export type Submission = {
+  id: string;
+  /** 出这份成品的哪一轮；卡片据此把「在面板中打开」接回来。 */
+  requestId: string;
+  at: number;
   title: string;
-  /** 译文块。 */
-  target: string;
-  /** 原文块；agent 没给就是空串。 */
-  source: string;
-  /** 目标语言标签，用于表头。 */
-  langLabel: string;
   /** 源文件路径：状态提示与「在 Finder 中显示」用它。 */
-  sourcePath: string;
+  path?: string;
+  kind: 'translation' | 'text';
+  /** 目标语言标签（翻译才有）。 */
+  lang?: string;
+  blocks: Block[];
 };
 
-const docs = new Map<string, ResultDoc>();
+/**
+ * 竖条上的上限。20 根 × 16px ≈ 320px，一块面板放得下，所以竖条不需要溢出逻辑；
+ * 更早的成品不会丢——对话卡片是全量历史。
+ *
+ * ponytail: 提交列表按进程记，不按工作区分家；要分区就得把 wsId 塞进每个渲染点。
+ */
+export const HISTORY_LIMIT = 20;
+
+const history: Submission[] = [];
+/** 面板被手动钉到某一份上（停止跟随最新）。 */
+const attached = new Map<string, Submission>();
+/** 这块面板是否跟随最新的一份；默认跟随。 */
+const follows = new Map<string, boolean>();
+/** 还没被看过的成品：竖条上带一个小圆点。 */
+const unseen = new Set<string>();
 const views = new Map<string, ResultView>();
 /** 每个页面的两块滚动位置：切视图回来不跳。 */
 const scrolls = new Map<string, { src: number; dst: number }>();
@@ -45,34 +69,111 @@ export function syncEnabledOf(): boolean {
   return syncEnabled;
 }
 
-export function setResultDoc(pageId: string, doc: ResultDoc): void {
-  docs.set(pageId, doc);
-  if (!views.has(pageId)) views.set(pageId, defaultView);
+/** 主文本：段与段之间空一行，和 Markdown 的段落一致。 */
+export function submissionText(sub: Submission): string {
+  return sub.blocks
+    .map((block) => block.text.trim())
+    .filter(Boolean)
+    .join('\n\n');
 }
 
-export function resultDocOf(pageId: string): ResultDoc | undefined {
-  return docs.get(pageId);
+/** 对照用的另一份文本；一段都没有时是空串（对照因此不成立）。 */
+export function submissionAlt(sub: Submission): string {
+  return sub.blocks
+    .map((block) => (block.alt ?? '').trim())
+    .filter(Boolean)
+    .join('\n\n');
+}
+
+export function canCompare(sub: Submission): boolean {
+  return sub.blocks.some((block) => (block.alt ?? '').trim().length > 0);
+}
+
+/** 主文本叫什么：翻译是「译文」，其它成品是「正文」。 */
+export function mainLabel(sub: Submission | undefined): string {
+  return sub?.kind === 'translation' ? '译文' : '正文';
+}
+
+/** 提交进来：追加到历史，挤掉最旧的那份。 */
+export function pushSubmission(sub: Submission): Submission {
+  history.push(sub);
+  while (history.length > HISTORY_LIMIT) {
+    const gone = history.shift();
+    if (!gone) break;
+    unseen.delete(gone.id);
+    for (const [pageId, item] of attached) if (item.id === gone.id) attached.delete(pageId);
+  }
+  unseen.add(sub.id);
+  return sub;
+}
+
+export function submissions(): Submission[] {
+  return history;
+}
+
+/** 某一轮产出的最新一份成品：卡片的「在面板中打开」用它。 */
+export function submissionOfRequest(requestId: string): Submission | undefined {
+  for (let i = history.length - 1; i >= 0; i -= 1) {
+    if (history[i].requestId === requestId) return history[i];
+  }
+  return undefined;
+}
+
+export function submissionOfId(id: string): Submission | undefined {
+  return history.find((sub) => sub.id === id);
+}
+
+/** 把一块面板钉到某一份上；钉到最新那份就恢复跟随。 */
+export function attachSubmission(pageId: string, sub: Submission): void {
+  attached.set(pageId, sub);
+  follows.set(pageId, sub.id === history[history.length - 1]?.id);
+  unseen.delete(sub.id);
+}
+
+export function isFollowing(pageId: string): boolean {
+  return follows.get(pageId) ?? true;
+}
+
+/** 这块面板此刻显示的那一份：跟随最新，或者钉住的那份。 */
+export function shownSubmission(pageId: string): Submission | undefined {
+  if (isFollowing(pageId)) return history[history.length - 1];
+  return attached.get(pageId) ?? history[history.length - 1];
+}
+
+/** `⌘[` / `⌘]`：在竖条上前后挪一份，到边界就不动。 */
+export function stepSubmission(pageId: string, delta: number): void {
+  const current = shownSubmission(pageId);
+  const at = history.findIndex((sub) => sub.id === current?.id);
+  if (at < 0) return;
+  const next = Math.min(history.length - 1, Math.max(0, at + delta));
+  const target = history[next];
+  if (target) attachSubmission(pageId, target);
+}
+
+export function isUnseen(id: string): boolean {
+  return unseen.has(id);
 }
 
 export function forgetResult(pageId: string): void {
-  docs.delete(pageId);
+  attached.delete(pageId);
+  follows.delete(pageId);
   views.delete(pageId);
   scrolls.delete(pageId);
 }
 
 /** 丢掉所有不在场的结果：关标签、关面板区、删工作区之后统一走这里。 */
 export function forgetResultsExcept(alive: Set<string>): void {
-  for (const pageId of [...docs.keys(), ...views.keys(), ...scrolls.keys()]) {
+  for (const pageId of [...attached.keys(), ...follows.keys(), ...views.keys(), ...scrolls.keys()]) {
     if (!alive.has(pageId)) forgetResult(pageId);
   }
 }
 
-/** 这块结果面板当前用哪个视图。没有原文时对照与原文都不成立，退到译文。 */
+/** 这块结果面板当前用哪个视图。没有对照时只有主文本。 */
 export function resultViewOf(pageId: string): ResultView {
-  const doc = docs.get(pageId);
+  const sub = shownSubmission(pageId);
   const wanted = views.get(pageId) ?? defaultView;
-  if (!doc?.source && wanted !== 'trans') return 'trans';
-  return wanted;
+  if (!sub || !canCompare(sub)) return 'trans';
+  return wanted === 'src' || wanted === 'cmp' ? wanted : 'trans';
 }
 
 export function setResultView(pageId: string, view: ResultView): void {
@@ -92,31 +193,71 @@ export function paragraphCount(text: string): number {
     .filter(Boolean).length;
 }
 
-const seg = (view: ResultView, canCompare: boolean): string =>
-  `<span class="seg" role="group" aria-label="视图">` +
-  `<button data-resultview="src" aria-pressed="${view === 'src'}" class="${view === 'src' ? 'on' : ''}"${canCompare ? '' : ' disabled'}  title="${canCompare ? '' : 'agent 这次没给原文'}">原文</button>` +
-  `<button data-resultview="trans" aria-pressed="${view === 'trans'}" class="${view === 'trans' ? 'on' : ''}">译文</button>` +
-  `<button data-resultview="cmp" aria-pressed="${view === 'cmp'}" class="${view === 'cmp' ? 'on' : ''}"${canCompare ? '' : ' disabled'}  title="${canCompare ? '' : 'agent 这次没给原文'}">对照</button>` +
-  `</span>`;
+const seg = (view: ResultView, showCompare: boolean, label: string): string =>
+  showCompare
+    ? `<span class="seg" role="group" aria-label="视图">` +
+      `<button data-resultview="src" aria-pressed="${view === 'src'}" class="${view === 'src' ? ' on' : ''}">原文</button>` +
+      `<button data-resultview="trans" aria-pressed="${view === 'trans'}" class="${view === 'trans' ? ' on' : ''}">${label}</button>` +
+      `<button data-resultview="cmp" aria-pressed="${view === 'cmp'}" class="${view === 'cmp' ? ' on' : ''}">对照</button>` +
+      `</span>`
+    : `<span class="seg" role="group" aria-label="视图">` +
+      `<button data-resultview="trans" aria-pressed="true" class="on">${label}</button>` +
+      `</span>`;
 
-/** 重画一块结果面板的正文；`data-result` 容器由 panes.ts 提供。 */
+/** 竖条：一份成品一根小横杠，当前显示的那根是 accent；只有一份时不画。 */
+export function railHTML(pageId: string): string {
+  if (history.length < 2) return '';
+  const shown = shownSubmission(pageId)?.id;
+  return history
+    .map((sub, index) => {
+      const on = sub.id === shown;
+      const fresh = !on && unseen.has(sub.id) ? ' fresh' : '';
+      return (
+        `<button class="vb${on ? ' on' : ''}${fresh}" role="tab" aria-selected="${on}" ` +
+        `data-submission="${esc(sub.id)}" title="${esc(`${index + 1}/${history.length} · ${sub.title} · ${clock(sub.at)}`)}"></button>`
+      );
+    })
+    .join('');
+}
+
+function clock(at: number): string {
+  const date = new Date(at);
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
+/** 重画一块结果面板：竖条 + 吸顶条 + 正文；`data-result` 容器由 panes.ts 提供。 */
 export function paintResult(pageId: string): void {
   const box = document.querySelector<HTMLElement>(`.result-body[data-result="${pageId}"]`);
-  if (!box) return;
-  const doc = docs.get(pageId);
-  if (!doc) {
+  const pane = box?.closest<HTMLElement>('.pane');
+  if (!box || !pane) return;
+
+  const rail = pane.querySelector<HTMLElement>(`.vrail[data-vrail="${pageId}"]`);
+  if (rail) {
+    rail.innerHTML = railHTML(pageId);
+    rail.hidden = history.length < 2;
+  }
+  pane.classList.toggle('hasrail', history.length > 1);
+
+  const sub = shownSubmission(pageId);
+  // 看到哪份，就把那份的「未读点」消掉。
+  if (sub) unseen.delete(sub.id);
+  if (!sub) {
     box.innerHTML = `<p class="result-empty">还没有结果。</p>`;
     return;
   }
+
   const view = resultViewOf(pageId);
-  const canCompare = Boolean(doc.source);
+  const compare = canCompare(sub);
+  const label = mainLabel(sub);
+  const main = submissionText(sub);
+  const alt = submissionAlt(sub);
   // 对照是两块各自滚，外层不能再滚一层。
   box.classList.toggle('split', view === 'cmp');
-  const count = paragraphCount(view === 'src' ? doc.source : doc.target);
-  const meta = `${esc(doc.langLabel)}${count ? ` · ${count} 段` : ''}`;
+  const count = paragraphCount(view === 'src' ? alt : main);
+  const meta = [sub.lang, count ? `${count} 段` : '', compare ? '' : '只有一份文本'].filter(Boolean).join(' · ');
   const bar =
-    `<div class="result-bar">${seg(view, canCompare)}` +
-    `<span class="result-meta">${meta}</span>` +
+    `<div class="result-bar">${seg(view, compare, label)}` +
+    `<span class="result-meta">${esc(meta)}</span>` +
     `<span class="result-right">` +
     (view === 'cmp'
       ? `<button class="sync-toggle" data-sync="1" aria-pressed="${syncEnabled}" title="上下两块按相同比例滚动">同步滚动</button>`
@@ -127,12 +268,11 @@ export function paintResult(pageId: string): void {
     box.innerHTML =
       bar +
       `<div class="result-split">` +
-      block('src', '原文', doc.source) +
-      block('dst', '译文 · ' + esc(doc.langLabel), doc.target) +
+      block('src', '原文', alt) +
+      block('dst', `${label}${sub.lang ? ` · ${esc(sub.lang)}` : ''}`, main) +
       `</div>`;
   } else {
-    const text = view === 'src' ? doc.source : doc.target;
-    box.innerHTML = bar + `<div class="result-text">${mdToHtml(text)}</div>`;
+    box.innerHTML = bar + `<div class="result-text">${mdToHtml(view === 'src' ? alt : main)}</div>`;
   }
   wireSync(pageId, box);
 }

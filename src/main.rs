@@ -133,10 +133,16 @@ fn block_close(app: &AppHandle) {
 }
 
 fn main() {
+    // 带 --mcp-server 时这个二进制是 agent 拉起的 MCP 服务器：只跑 stdio 循环，不开窗口。
+    if std::env::args().any(|arg| arg == app::mcp::SERVER_ARG) {
+        app::mcp::serve_stdio();
+    }
     tauri::Builder::default()
         .setup(|app| {
             app.manage(AppState::new(app.handle().clone()));
             app.manage(AgentState::default());
+            app.manage(app::mcp::McpState::default());
+            app::mcp::listen(app.handle().clone());
             build_menu(app.handle())?;
             Ok(())
         })
