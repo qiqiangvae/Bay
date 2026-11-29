@@ -142,6 +142,8 @@ export const ipc = {
   agentStop: () => invoke<void>('agent_stop'),
   agentPrompt: (requestId: string, text: string) => invoke<void>('agent_prompt', { requestId, text }),
   agentCancel: (requestId: string) => invoke<void>('agent_cancel', { requestId }),
+  /** 丢掉当前会话：下一条 prompt 会自己建新的，上下文才真断。 */
+  agentNewSession: () => invoke<void>('agent_new_session'),
   agentConfig: () => invoke<AgentConfigOption[]>('agent_config'),
   agentConfigSet: (configId: string, value: string) => invoke<void>('agent_config_set', { configId, value }),
   /** 回一句授权：optionId 为空＝取消（agent 那边收到 cancelled）。 */

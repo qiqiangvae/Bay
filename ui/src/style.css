@@ -527,7 +527,8 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .fbox.open .slot { width: clamp(96px, 42%, 172px); }
 .fbox input { border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12px; outline: none; width: 100%; min-width: 0; padding: 0; user-select: text; }
 .pb-btn { width: 24px; height: 22px; flex: none; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--dim); cursor: default; }
-.pb-btn:hover { background: var(--hover); color: var(--text); }
+.pb-btn:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.pb-btn:disabled { opacity: 0.32; }
 .list { flex: 1; overflow: auto; position: relative; font-family: var(--list-ff); }
 .head { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: var(--cols); height: 24px; align-items: center; padding-right: 10px; background: var(--bg-head); border-bottom: 0.5px solid var(--line); color: var(--dim); font-size: calc(var(--list-fs) - 1px); }
 .head > div { position: relative; display: flex; align-items: center; gap: 3px; padding-left: 8px; align-self: stretch; overflow: visible; white-space: nowrap; }

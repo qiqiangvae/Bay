@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   addRefs,
   addUserLine,
+  agentPaneHTML,
   applyUpdate,
   beginCard,
   cardOf,
@@ -230,6 +231,18 @@ describe('查找与命令表', () => {
     expect(slashMatches('/translate ')).toEqual([]);
     expect(slashMatches('翻译这个文件')).toEqual([]);
     expect(slashMatches('/nope')).toEqual([]);
+  });
+});
+
+describe('刷新对话按钮', () => {
+  beforeEach(() => forgetConversation(PAGE));
+
+  it('挂在面板头，没内容时灰着', () => {
+    const button = /<button[^>]*data-agentnew="1"[^>]*>/;
+    expect(agentPaneHTML(PAGE, 'Codex', 'live', false).match(button)?.[0]).toContain('disabled');
+
+    addUserLine(PAGE, '翻译这个文件');
+    expect(agentPaneHTML(PAGE, 'Codex', 'live', false).match(button)?.[0]).not.toContain('disabled');
   });
 });
 
