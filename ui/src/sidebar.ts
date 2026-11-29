@@ -157,13 +157,12 @@ export function renderSidebar(): void {
   rail += `<button type="button" class="page-item rtile plus" data-newgroup="1" data-tip="新建面板区" data-sub="⌘T" aria-label="新建面板区 ⌘T"><span class="g">${I.plus}</span></button>`;
   railEl.innerHTML = rail;
 
-  // 底栏：色点横排、落在侧栏水平中轴上（左右两个弹性槽夹住中间）；右端一撮窗口控件——主题快捷切换、设置、收放上下栏。
-  // 收起态是竖排（见 style.css 的 .win.rail .ws-switch），色点列本来就压在中轴上。
+  // 底栏：色点贴左，右端一撮窗口控件——主题快捷切换、设置、收放上下栏（别挪回中轴，那撮会挤住色点）。
+  // 收起态是竖排（见 style.css 的 .win.rail .ws-switch），色点列压在图标列中线上。
   const dark = isDark();
   const darkTip = darkLabel(dark, store.theme);
   const chromeTip = store.hideChrome ? '显示工具栏与状态栏' : '隐藏工具栏与状态栏';
   wsswitch.innerHTML =
-    '<span class="ws-side"></span>' +
     `<span class="ws-dots">${store.workspaces
       .map((workspace, i) => {
         const hint = i < 9 ? `（Ctrl+${i + 1}）` : '';
@@ -174,9 +173,10 @@ export function renderSidebar(): void {
     // 外观：主键切明暗（图标显示当前档），下拉选主题与明暗。窗口级动作，设置页也保留。
     `<span class="ws-tools"><button class="space-gear" data-wact="toggleDark" aria-label="${esc(darkTip)}" data-tip="${esc(darkTip)}">${darkIcon(dark, store.theme)}</button>` +
     `<button class="space-gear chev" data-wact="appearanceMenu" aria-label="主题与明暗" data-tip="主题与明暗" aria-haspopup="menu">${I.chevD}</button></span>` +
-    `<button class="space-gear${w.pages.find((p) => p.id === w.focused)?.kind === 'settings' ? ' on' : ''}" data-act="settings" aria-label="设置 ⌘," data-tip="设置 ⌘,">${I.gear}</button>` +
     // 工具栏与状态栏一起收：面板吃满整块，这颗按钮永远在，再点收回。
     `<button class="space-gear" data-act="chrome" aria-label="${chromeTip}" data-tip="${chromeTip}" aria-pressed="${store.hideChrome}">${I.frame}</button>` +
+    // 设置固定在右端收尾：这一撮里它最常用，位置别跟着别的控件走。
+    `<button class="space-gear${w.pages.find((p) => p.id === w.focused)?.kind === 'settings' ? ' on' : ''}" data-act="settings" aria-label="设置 ⌘," data-tip="设置 ⌘,">${I.gear}</button>` +
     `</span>`;
 }
 

@@ -133,7 +133,7 @@ body{
 .win.ring-wrap .space-dot.on{box-shadow:none}
 .win.ring-wrap .space-dot.on::after{content:'';position:absolute;inset:-4px;border-radius:50%;border:1px solid var(--c);pointer-events:none}
 .win.ring-pure .space-dot.on{background:transparent;box-shadow:none;border:1.5px solid var(--c)}
-/* 右下角一撮窗口控件：主题主键 + ▾（外观菜单）、设置、收放上下栏 */
+/* 右下角一撮窗口控件：主题主键 + ▾（外观菜单）、收放上下栏，设置收在最右 */
 .ws-tools{display:flex;align-items:center;flex:none}
 .space-gear{width:20px;height:20px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);cursor:default;padding:0}
 .space-gear:hover{background:var(--hover);color:var(--text)}
@@ -258,7 +258,7 @@ body{
     <span class="badge">PROTOTYPE</span>
     <div>
       <h1>工作区优化：底栏色点靠左 / 切换快捷键 / 配色色板</h1>
-      <p>① 底栏色点从「中轴居中」改成「靠左」——主题快捷按钮进了右下角那一撮之后，右侧控件群要占 79px，中轴居中的色点从 4 个起就贴住它（实测只剩 3px）；上移到工作区名称旁边不划算（理由见 ② ）。② 工作区切换 <kbd>Ctrl</kbd>+1–9、面板区（标签组）切换 <kbd>⌘</kbd>+1–9。③ 工作区「配色」子菜单每项带上色点。④ 当前工作区的激活态是「圆环包裹小球」。底栏右侧已按当前代码补齐四枚窗口控件（主题 / ▾ / 设置 / 收放）。数据全部虚构：点色点、侧栏标签、工作区名都能试。</p>
+      <p>① 底栏色点从「中轴居中」改成「靠左」——主题快捷按钮进了右下角那一撮之后，右侧控件群要占 79px，中轴居中的色点从 4 个起就贴住它（实测只剩 3px）；上移到工作区名称旁边不划算（理由见 ② ）。② 工作区切换 <kbd>Ctrl</kbd>+1–9、面板区（标签组）切换 <kbd>⌘</kbd>+1–9。③ 工作区「配色」子菜单每项带上色点。④ 当前工作区的激活态是「圆环包裹小球」。底栏右侧已按当前代码补齐四枚窗口控件（主题 / ▾ / 收放 / 设置，设置在右端收尾）。数据全部虚构：点色点、侧栏标签、工作区名都能试。</p>
     </div>
   </header>
 
@@ -346,7 +346,7 @@ body{
     <div class="note">
       <h3>② 色点位置：靠左，不上移</h3>
       <ul>
-        <li>底栏右侧现在是 79px 的窗口控件群（主题 20 + ▾ 15 + 设置 20 + 收放 20 + 间距 4），从右缘 12px 处往左画到 155px</li>
+        <li>底栏右侧现在是 79px 的窗口控件群（主题 20 + ▾ 15 + 收放 20 + 设置 20 + 间距 4），从右缘 12px 处往左画到 155px</li>
         <li>中轴居中：色点中心压在侧栏中轴 123px，4 个色点时右缘就到 155 —— 正好和控件群碰头，实测只剩 3px；5 个点起被压住，8 个点压住 33px。侧栏拖到最窄 200px 时 4 个点就压住 20px。也就是说「居中 + 四枚控件」在算术上就是对不上的，不靠点数多才出现</li>
         <li>靠左：色点从 12px 起排，空档全落在色点与控件群之间。246 宽、4 / 6 / 8 个点分别剩 81 / 45 / 9px；200 宽、4 / 5 个点剩 35 / 17px，到 6 个点才贴住</li>
         <li>换算成门槛：靠左把「开始压住」从 5 个点抬到 9 个点（246 宽），最窄 200px 时从 4 个抬到 6 个</li>
@@ -382,7 +382,7 @@ body{
     <div class="note">
       <h3>等你拍板</h3>
       <ul>
-        <li>底栏色点改成「靠左」？右下角四枚（主题 / ▾ / 设置 / 收放）保持现在这样</li>
+        <li>底栏色点改成「靠左」？右下角四枚（主题 / ▾ / 收放 / 设置）保持现在这样，设置固定吃最右</li>
         <li>靠左之后仍然会挤的只有两档：246 宽 9 个点以上、200 宽 6 个点以上。到那时该动的是右侧控件群——「设置」和「收放」在设置页里都有，去掉「收放」能省 20px（也能让居中重新成立）——但两条不一起改，先定一个</li>
         <li>激活态定为「空心环包裹」（小球 + 透明空隙 + 1px 细环），已确认</li>
         <li>配色行要不要保留文字（目前「色点 + 名称 + ✓」）？也可以只留色点</li>
@@ -581,7 +581,7 @@ function renderSidebar() {
 }
 
 /* 底部条：靠左（建议）= 色点从左边距起排，齿轮群靠右；中轴居中（现在代码）= 左右两个
-   等宽弹性槽夹住中间色点。右侧四枚窗口控件与 app 里的一致：主题 / ▾ / 设置 / 收放。 */
+   等宽弹性槽夹住中间色点。右侧四枚窗口控件与 app 里的一致：主题 / ▾ / 收放 / 设置。 */
 function renderWsSwitch() {
   const bar = $('#wsswitch');
   const count = Math.min(S.wsCount, D.workspaces.length);
@@ -595,8 +595,8 @@ function renderWsSwitch() {
         `<button class="space-gear" data-act="theme" title="${dark ? '切换到亮色' : '切换到暗色'}" aria-label="${dark ? '切换到亮色' : '切换到暗色'}">${dark ? I.moon : I.sun}</button>` +
         `<button class="space-gear chev" data-act="appearance" title="主题与明暗" aria-label="主题与明暗">${I.chevD}</button>` +
       `</span>` +
-      `<button class="space-gear" data-act="settings" title="设置 ⌘," aria-label="设置 ⌘,">${I.gear}</button>` +
       `<button class="space-gear" data-act="chrome" title="隐藏工具栏与状态栏" aria-label="隐藏工具栏与状态栏" aria-pressed="false">${I.frame}</button>` +
+      `<button class="space-gear" data-act="settings" title="设置 ⌘," aria-label="设置 ⌘,">${I.gear}</button>` +
     `</span>`;
   bar.classList.toggle('center', S.bar === 'center');
   measureGap(count);
