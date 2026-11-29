@@ -78,7 +78,7 @@ export type FsError = { code: FsErrorCode; message: string; path?: string };
 
 export type VolumeInfo = { name: string; path: string; available: number; total: number };
 
-/** 快捷位置（云盘 / 主目录 / 网络 / 废纸篓）：没有容量，也不是卷；由后端探测，路径不存在的不返回。 */
+/** 快捷位置（云盘 / 主目录 / 应用程序 / 网络 / 废纸篓）：没有容量，也不是卷；由后端探测，路径不存在的不返回。 */
 export type PlaceInfo = { key: string; name: string; path: string };
 
 /** 默认固定标签的来源：位置类入口，或一个挂载卷。用户自己固定的标签没有来源。 */

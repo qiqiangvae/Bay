@@ -149,9 +149,9 @@ describe('settings page', () => {
     expect(html).toContain('data-toggle="cacheEnabled"');
     // 旧的「按宽度分档」说法不该还留在设置里
     expect(html).not.toContain('窄面板照常打开');
-    // 默认固定标签分组：只有 5 个分项开关，没有总开关
+    // 默认固定标签分组：只有分项开关，没有总开关
     expect(html).toContain('<b>默认固定标签</b>');
-    for (const key of ['locCloud', 'locHome', 'locNetwork', 'locVolumes', 'locTrash']) {
+    for (const key of ['locCloud', 'locHome', 'locApps', 'locNetwork', 'locVolumes', 'locTrash']) {
       expect(html).toContain(`data-toggle="${key}"`);
     }
     expect(html).not.toContain('data-toggle="showLocations"');

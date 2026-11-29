@@ -17,7 +17,7 @@ pub struct VolumeInfo {
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct PlaceInfo {
-    /// 与设置项对应的稳定标识：cloud / home / network / trash。
+    /// 与设置项对应的稳定标识：cloud / home / apps / network / trash。
     pub key: String,
     pub name: String,
     pub path: String,
@@ -99,6 +99,7 @@ pub fn places(home: &str) -> Vec<PlaceInfo> {
             format!("{home}/Library/Mobile Documents/com~apple~CloudDocs"),
         ),
         ("home", home_name, home.to_string()),
+        ("apps", "应用程序".to_string(), "/Applications".to_string()),
         ("network", "网络".to_string(), "/Network".to_string()),
         ("trash", "废纸篓".to_string(), format!("{home}/.Trash")),
     ];
@@ -148,6 +149,7 @@ mod tests {
         let home = std::env::var("HOME").unwrap_or_default();
         let places = places(&home);
         assert!(places.iter().any(|place| place.key == "home"));
+        assert!(places.iter().any(|place| place.key == "apps"));
         assert!(places.iter().any(|place| place.key == "trash"));
         for place in &places {
             assert!(Path::new(&place.path).is_dir(), "{} 不是目录", place.path);

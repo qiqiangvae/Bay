@@ -154,6 +154,7 @@ export type Store = {
   /** 默认固定标签的逐项开关，与 state.json 字段同名。 */
   locCloud: boolean;
   locHome: boolean;
+  locApps: boolean;
   locNetwork: boolean;
   locVolumes: boolean;
   locTrash: boolean;
@@ -210,6 +211,7 @@ export const store: Store = {
   folderIsBay: false,
   locCloud: true,
   locHome: true,
+  locApps: true,
   locNetwork: true,
   locVolumes: true,
   locTrash: true,
@@ -444,6 +446,7 @@ export function serializeState() {
     replaceFinder: store.replaceFinder,
     locCloud: store.locCloud,
     locHome: store.locHome,
+    locApps: store.locApps,
     locNetwork: store.locNetwork,
     locVolumes: store.locVolumes,
     locTrash: store.locTrash,
@@ -664,6 +667,7 @@ export function restoreState(raw: unknown): boolean {
   const legacyHidden = data.showLocations === false;
   store.locCloud = !legacyHidden && data.locCloud !== false;
   store.locHome = !legacyHidden && data.locHome !== false;
+  store.locApps = !legacyHidden && data.locApps !== false;
   store.locNetwork = !legacyHidden && data.locNetwork !== false;
   store.locVolumes = !legacyHidden && data.locVolumes !== false;
   store.locTrash = !legacyHidden && data.locTrash !== false;
@@ -686,24 +690,25 @@ export function defaultWorkspaces(): Workspace[] {
 /* ========================= 默认固定标签 ========================= */
 
 /** 默认固定标签的开关字段。 */
-export type PlaceFlag = 'locCloud' | 'locHome' | 'locNetwork' | 'locVolumes' | 'locTrash';
+export type PlaceFlag = 'locCloud' | 'locHome' | 'locApps' | 'locNetwork' | 'locVolumes' | 'locTrash';
 
 /** 开关顺序：设置页里那几行的先后，与侧栏里默认标签当前的顺序无关。 */
-export const PLACE_FLAGS: PlaceFlag[] = ['locCloud', 'locHome', 'locNetwork', 'locVolumes', 'locTrash'];
+export const PLACE_FLAGS: PlaceFlag[] = ['locCloud', 'locHome', 'locApps', 'locNetwork', 'locVolumes', 'locTrash'];
 
 /** 快捷位置的 key → 对应的开关字段。 */
 const PLACE_FLAG: Record<string, PlaceFlag> = {
   cloud: 'locCloud',
   home: 'locHome',
+  apps: 'locApps',
   network: 'locNetwork',
   trash: 'locTrash',
 };
 
-/** 开启的默认固定标签，规范顺序：iCloud 云盘 → 主目录 → 网络 → 挂载卷 → 废纸篓；侧栏里实际怎么排由拖动决定。 */
+/** 开启的默认固定标签，规范顺序：iCloud 云盘 → 主目录 → 应用程序 → 网络 → 挂载卷 → 废纸篓；侧栏里实际怎么排由拖动决定。 */
 export function defaultPlaceTabs(): PlaceTab[] {
   const place = (key: string) => store.places.find((item) => item.key === key);
   const tabs: PlaceTab[] = [];
-  for (const key of ['cloud', 'home', 'network'] as const) {
+  for (const key of ['cloud', 'home', 'apps', 'network'] as const) {
     const info = place(key);
     if (info && store[PLACE_FLAG[key]]) tabs.push({ path: info.path, origin: 'place' });
   }
