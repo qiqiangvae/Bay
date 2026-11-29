@@ -418,3 +418,24 @@ describe('Agent 与翻译设置', () => {
     expect(state.store.agentCommand).toBe('');
   });
 });
+
+describe('更新设置', () => {
+  it('「关于」里有版本行、检查更新按钮与静默下载开关', () => {
+    settings.setAppInfo({ version: '0.1.6', statePath: '/Users/test/Library/Application Support/Bay/state.json' });
+    const html = settings.settingsPaneHTML('p_settings');
+    expect(html).toContain('<b>版本</b>');
+    expect(html).toContain('data-updateact="check"');
+    expect(html).toContain('data-update-anchor');
+    expect(html).toContain('data-toggle="updateAutoDownload"');
+    // 没检查过的时候不塞状态行：版本行下面不留空卡片
+    expect(html).not.toContain('data-update-row');
+  });
+
+  it('静默下载开关默认开，取反后写回 store', () => {
+    state.store.updateAutoDownload = true;
+    settings.toggleSetting('updateAutoDownload');
+    expect(state.store.updateAutoDownload).toBe(false);
+    settings.toggleSetting('updateAutoDownload');
+    expect(state.store.updateAutoDownload).toBe(true);
+  });
+});

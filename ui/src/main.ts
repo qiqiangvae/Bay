@@ -46,6 +46,7 @@ import {
   setPaneColWidth,
 } from './panes';
 import { renderSidebar, renderStatus, type RunningOp } from './sidebar';
+import { handleUpdateAction, onUpdateEnd, onUpdateProgress } from './update';
 import {
   closeInspector,
   drawerClick,
@@ -3790,6 +3791,16 @@ function wireUiEvents(): void {
       resetTranslateRules();
       return;
     }
+    const updateAct = target.closest<HTMLElement>('[data-updateact]');
+    if (updateAct) {
+      handleUpdateAction(updateAct.dataset.updateact ?? '', updateAct.dataset.updateurl ?? '');
+      return;
+    }
+    const copyTextBtn = target.closest<HTMLElement>('[data-copytext]');
+    if (copyTextBtn) {
+      toast(copyText(copyTextBtn.dataset.copytext ?? '') ? '已复制' : '复制失败');
+      return;
+    }
     const switchBtn = target.closest<HTMLElement>('.setbody [data-toggle]');
     if (switchBtn) {
       const key = switchBtn.dataset.toggle ?? '';
@@ -4713,6 +4724,8 @@ async function boot(): Promise<void> {
   await events.dragEnd(endHandOff);
   await events.measureProgress(onMeasureProgress);
   await events.measureEnd(onMeasureEnd);
+  await events.updateProgress(onUpdateProgress);
+  await events.updateEnd(onUpdateEnd);
   // Rust 侧只在真的挡住了关窗时才发这一条：窗口不会动，得告诉用户为什么。
   await events.closeBlocked(() => toast('还有文件操作在进行，等它完成或取消后再退出'));
   await events.openPaths(() => {

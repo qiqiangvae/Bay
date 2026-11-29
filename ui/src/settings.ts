@@ -16,6 +16,7 @@ import { LANG_LABEL, TRANSLATE_LANGS, TRANSLATE_RULES, type TranslateLang } from
 import { I, PLACE_ICON } from './icons';
 import { ipc } from './ipc';
 import { renderSidebar } from './sidebar';
+import { setInstalledVersion, updateRowHTML } from './update';
 import {
   APP_ICON_PALETTES,
   APP_ICON_STYLES,
@@ -100,6 +101,7 @@ let query = '';
 
 export function setAppInfo(info: AppInfo): void {
   appInfo = info;
+  setInstalledVersion(info.version);
 }
 
 const seg = (key: string, value: string, options: [string, string][]): string =>
@@ -464,7 +466,15 @@ const dataGroup = (): string => {
   ) +
   group(
     '关于',
-    `<div class="setrow"><span class="lbl"><b>版本</b></span><span class="val num">${esc(appInfo.version)}</span></div>` +
+    `<div class="setrow"><span class="lbl"><b>版本</b>` +
+      `<span class="desc">检查更新走 GitHub 上的最新 Release，与 Homebrew 指向同一个包。</span></span>` +
+      `<span class="val num">${esc(appInfo.version)}</span>` +
+      `<button class="linkbtn" data-updateact="check">检查更新</button></div>` +
+      `<div class="setrow" data-update-anchor><span class="lbl"><b>静默下载更新</b>` +
+      `<span class="desc">检查到新版本就在后台先下好，之后点「安装」不用再等下载。关掉就要每次手动点「下载 dmg」。</span></span>` +
+      switchButton('updateAutoDownload', store.updateAutoDownload, '静默下载更新') +
+      `</div>` +
+      updateRowHTML() +
       linkRow('快捷键与说明', '全部快捷键与分栏规则。', '›', 'data-help="1"'),
   );
 };
@@ -696,6 +706,8 @@ function settingValue(key: string): string | number | boolean {
       return store.listDensity;
     case 'listTextSize':
       return store.listTextSize;
+    case 'updateAutoDownload':
+      return store.updateAutoDownload;
     default:
       return '';
   }
@@ -816,6 +828,9 @@ export function toggleSetting(key: string): void {
     scheduleSave();
   } else if (key === 'cacheEnabled') {
     store.cacheEnabled = !store.cacheEnabled;
+    scheduleSave();
+  } else if (key === 'updateAutoDownload') {
+    store.updateAutoDownload = !store.updateAutoDownload;
     scheduleSave();
   } else if (key === 'hideChrome') {
     store.hideChrome = !store.hideChrome;

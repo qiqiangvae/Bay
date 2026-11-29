@@ -383,6 +383,11 @@ pub fn open_path(path: String) -> Result<(), FsError> {
 }
 
 #[tauri::command]
+pub fn open_url(url: String) -> Result<(), FsError> {
+    reveal::open_url(&url)
+}
+
+#[tauri::command]
 pub fn reveal_in_finder(path: String) -> Result<(), FsError> {
     require_existing(&path)?;
     reveal::reveal_in_finder(&path)

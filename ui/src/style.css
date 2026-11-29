@@ -721,6 +721,18 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .setrow .val .g { width: 12px; height: 12px; opacity: 0.7; }
 .setrow .val.danger { color: var(--danger); }
 .setrow .val.num { font-variant-numeric: tabular-nums; }
+/* 「关于」那一块的状态行：一排动作按钮 + 下载进度条（宽度不够时自动折行） */
+.setrow .rowacts { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.setrow .dlbar { display: block; height: 3px; margin-top: 8px; border-radius: 2px; background: var(--chip); overflow: hidden; }
+.setrow .dlbar > i { display: block; height: 100%; border-radius: 2px; background: var(--accent); transition: width 0.18s linear; }
+.linkbtn.primary { background: var(--accent-sel); border-color: transparent; color: #fff; }
+.linkbtn.primary:hover { background: var(--accent-sel); filter: brightness(1.08); }
+/* 「关于」那一块的状态行：一排动作按钮 + 下载进度条（宽带够窄时自动折行） */
+.setrow .rowacts { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.setrow .dlbar { display: block; height: 3px; margin-top: 8px; border-radius: 2px; background: var(--chip); overflow: hidden; }
+.setrow .dlbar > i { display: block; height: 100%; border-radius: 2px; background: var(--accent); transition: width 0.18s linear; }
+.linkbtn.primary { background: var(--accent-sel); border-color: transparent; color: #fff; }
+.linkbtn.primary:hover { background: var(--accent-sel); filter: brightness(1.08); }
 .setrow kbd { display: inline-block; white-space: nowrap; padding: 1px 6px; border-radius: 5px; background: var(--chip); border: 0.5px solid var(--line); font: inherit; font-size: 11px; line-height: 15px; letter-spacing: 0.3px; color: var(--dim); }
 .linkrow { cursor: default; }
 .linkrow:hover { background: var(--hover); }

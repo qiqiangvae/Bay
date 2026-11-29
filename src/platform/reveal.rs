@@ -41,6 +41,22 @@ pub fn open_full_disk_access() -> Result<(), FsError> {
     }))
 }
 
+/// 交给系统打开一个 https 网址（更新说明、版本页）。不是文件，所以不走 `open_path` 的路径校验。
+pub fn open_url(url: &str) -> Result<(), FsError> {
+    if !url.starts_with("https://") {
+        return Err(FsError::invalid(format!("只打开 https 链接：{url}")));
+    }
+    let status = std::process::Command::new("open")
+        .arg(url)
+        .status()
+        .map_err(|err| FsError::from_io(&err, None))?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(FsError::invalid(format!("没能打开：{url}")))
+    }
+}
+
 /// 在 Finder 中选中该路径。
 pub fn reveal_in_finder(path: &str) -> Result<(), FsError> {
     let ns_path = NSString::from_str(path);

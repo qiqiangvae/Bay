@@ -206,7 +206,30 @@ plutil -p /Applications/Bay.app/Contents/Info.plist | grep CFBundleShortVersionS
 
 ---
 
-## 7. 官网：改了 UI 或版本号才需要动
+## 7. 更新通道：用户侧怎么拿到新版
+
+应用里有「设置 › 数据与关于 › 关于 › 版本 › 检查更新」，**版本真相只有 GitHub Release 的 `releases/latest`**——cask 的 `url` 也指它，所以不要再维护第二个版本文件。
+
+| 环节 | 依赖的 GitHub 事实 | 发版时要保证 |
+| --- | --- | --- |
+| 检查 | `tag_name` 去掉 `v` 后按三段比较 | tag 必须是 `vX.Y.Z` |
+| 下载 | `assets[]` 里有个名字以 `.dmg` 结尾、带 `digest: sha256:…` 的资产 | 资产别改名成非 dmg；Release 资产必须带 digest（没有就拒绝下载） |
+| 说明页 | `html_url` | — |
+| 手动升级 | cask 的 `version` / `sha256` | 第 6 节那两行 |
+
+应用内的两条路：
+
+- **下载**：系统 `curl` 下到 `~/Downloads/<资产名>`，用 API 给的 `digest` 核 sha256，对不上就删包报错。同名文件已存在且校验通过时直接复用，不重复下。
+- **安装**：挂载 dmg → `ditto` 到 `/Applications/.Bay.app.new` → 换位成 `/Applications/Bay.app` → 卸载 → `open` 新版 → 本进程退出。只认**装在「应用程序」里**的那份；dev 跑出来的裸二进制或别处的副本会提示手动安装。
+
+两件容易踩的事：
+
+- **静默下载**（设置里的开关，默认开）只在用户点「检查更新」之后生效，**没有启动轮询**：未登录的 GitHub API 是每小时 60 次/IP，shared NAT 很容易打满。
+- **brew 用户点了应用内安装**：Homebrew 记的版本会旧一拍，下次 `brew upgrade --cask bay` 会补装一次，不损坏。更新是自管的话就别再劝他 brew。
+
+改了这一块的代码，冒烟一次就够：设置里点「检查更新」，本地版本等于线上时应显示「已是最新」。
+
+## 8. 官网：改了 UI 或版本号才需要动
 
 `site/` 是发布目录，Pages 只在 `site/**` 或工作流文件变化时触发。
 
@@ -244,3 +267,4 @@ curl -sS -o /dev/null -w "%{http_code}\n" "https://bay.qiqiang.online/bay-winmoc
 - [ ] Release 有资产，回读 sha256 与本地一致
 - [ ] cask 的 version / sha256 已改，`brew audit` 干净，`brew reinstall` 通过
 - [ ] 官网部署 success（若本次改了 `site/`）
+- [ ] 若改了更新相关代码：设置里点「检查更新」显示「已是最新」
