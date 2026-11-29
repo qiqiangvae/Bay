@@ -1804,7 +1804,7 @@ async function exportResult(pageId: string): Promise<void> {
   }
   const main = submissionText(sub);
   const compare = store.exportView === 'cmp' && canCompare(sub);
-  const body = compare ? compareMarkdown(submissionSrc(sub), main, sub.lang ?? '') : main;
+  const body = compare ? compareMarkdown(sub.blocks) : main;
   await exportBody(sub.path, body, exportFileName(sub));
 }
 

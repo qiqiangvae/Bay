@@ -7,7 +7,6 @@ import {
   forgetResult,
   forgetResultsExcept,
   isUnseen,
-  paragraphCount,
   pushSubmission,
   railHTML,
   resultExportViewOf,
@@ -185,14 +184,6 @@ describe('对照的同步滚动开关', () => {
     expect(syncEnabledOf()).toBe(false);
     setResultDefaults('cmp', true);
     expect(syncEnabledOf()).toBe(true);
-  });
-});
-
-describe('段数读数', () => {
-  it('按空行分段，空串是 0', () => {
-    expect(paragraphCount('')).toBe(0);
-    expect(paragraphCount('一段')).toBe(1);
-    expect(paragraphCount('一段\n\n二段\n\n\n三段')).toBe(3);
   });
 });
 

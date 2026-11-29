@@ -9,6 +9,7 @@ import {
   cacheKey,
   canTranslate,
   canTranslateExt,
+  compareMarkdown,
   TRANSLATE_RULES,
   exportName,
   hasTranslatedBlocks,
@@ -169,6 +170,25 @@ describe('发给 agent 的 prompt 与段对解析', () => {
     expect(translatedText('<src>A</src>')).toBe('A');
     expect(translatedText('<dst>甲')).toBe('甲');
     expect(translatedText('没有任何标签的整篇')).toBe('没有任何标签的整篇');
+  });
+});
+
+describe('导出对照', () => {
+  it('配对直接取 blocks：原文段 + 引用块译文交替', () => {
+    const md = compareMarkdown([
+      { dst: '甲', src: 'A' },
+      { dst: '乙', src: 'B\nB2' },
+    ]);
+    expect(md).toBe('A\n\n> 甲\n\nB\nB2\n\n> 乙\n');
+  });
+
+  it('某段没原文就只出那一段译文，顺序不变', () => {
+    expect(compareMarkdown([{ dst: '甲', src: 'A' }, { dst: '乙' }])).toBe('A\n\n> 甲\n\n乙\n');
+  });
+
+  it('一段原文都没有时就是纯译文，空段丢掉', () => {
+    expect(compareMarkdown([{ dst: '甲' }, { dst: '  ' }, { dst: '乙' }])).toBe('甲\n\n乙\n');
+    expect(compareMarkdown([])).toBe('');
   });
 });
 
