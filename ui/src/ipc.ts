@@ -86,6 +86,9 @@ export type AgentConfigOption = {
   options: AgentConfigValue[];
 };
 
+/** 系统剪贴板快照：写成功后的返回值与 `clipboard:changed` 的载荷共用这一份。 */
+export type ClipboardSnapshot = { changeCount: number; paths: string[] };
+
 /** 简介抽屉的目录大小：边算边报，取消时也把已算到的部分发出来。 */
 export type MeasureProgress = { requestId: string; bytes: number; files: number; dirs: number };
 export type MeasureEnd = MeasureProgress & { cancelled: boolean };
@@ -151,6 +154,10 @@ export const ipc = {
   setEditingFocus: (editing: boolean) => invoke<void>('set_editing_focus', { editing }),
   /** 页面上有没有选中的词：⌘C 靠它决定复制这段文字还是复制文件。 */
   setTextSelection: (selected: boolean) => invoke<void>('set_text_selection', { selected }),
+  /** 把文件 URL 写进系统剪贴板；空列表＝只清空。返回写之后的 changeCount。 */
+  clipboardWrite: (paths: string[]) => invoke<ClipboardSnapshot>('clipboard_write', { paths }),
+  /** 系统剪贴板里现在有哪些文件。 */
+  clipboardRead: () => invoke<ClipboardSnapshot>('clipboard_read'),
 
   /* ---- ACP：一个 agent 进程、一个会话、一问一答 ---- */
   agentStatus: () => invoke<AgentStatus>('agent_status'),
@@ -215,6 +222,9 @@ export const events = {
     listen<MeasureProgress>('measure:progress', (e) => cb(e.payload)),
   measureEnd: (cb: (payload: MeasureEnd) => void): Promise<UnlistenFn> =>
     listen<MeasureEnd>('measure:end', (e) => cb(e.payload)),
+  /** 系统剪贴板变了：只带「现在是什么」，谁写的、算不算数由前端判断。 */
+  clipboardChanged: (cb: (payload: ClipboardSnapshot) => void): Promise<UnlistenFn> =>
+    listen<ClipboardSnapshot>('clipboard:changed', (e) => cb(e.payload)),
   /** 系统拖放会话结束（放下或取消）：本应用只负责收摊与重列，不携带数据。 */
   dragEnd: (cb: () => void): Promise<UnlistenFn> => listen('drag:end', () => cb()),
   /* ---- ACP ---- */

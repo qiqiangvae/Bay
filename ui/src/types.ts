@@ -23,7 +23,8 @@ export type ConflictPolicy = 'ask' | 'replace' | 'skip';
 /** 翻译完成后自动打开对照面板的位置：当前面板区右侧，或单独一个面板区。 */
 export type CompareOpenPlace = 'group' | 'ownGroup';
 /** 文件剪贴板：一批绝对路径加一个意图。只活在前端内存里，不写 state.json。 */
-export type Clipboard = { mode: 'copy' | 'cut'; paths: string[] };
+/** 文件剪贴板：pbCount 是写进系统剪贴板时的 changeCount，用来认出系统那份还是不是我们的。 */
+export type Clipboard = { mode: 'copy' | 'cut'; paths: string[]; pbCount: number };
 /** 侧栏固定标签第二块（当前路径）太长时的缩写方式。 */
 export type PinPathStyle = 'fold' | 'initial' | 'ellipsis';
 /** 文件列表的行间距：紧凑 / 标准 / 宽松，对应三档行高。 */

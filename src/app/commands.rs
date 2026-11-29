@@ -1,5 +1,6 @@
 use crate::app::events::{
-    DirChunk, DirEnd, MeasureEnd, MeasureProgress, OpDone, SearchChunk, SearchEnd,
+    ClipboardSnapshot, DirChunk, DirEnd, MeasureEnd, MeasureProgress, OpDone, SearchChunk,
+    SearchEnd,
 };
 use crate::app::state::{AppState, OpHandle};
 use crate::core::error::{ErrorCode, FsError};
@@ -8,7 +9,7 @@ use crate::core::ops::{
 };
 use crate::core::pathutil;
 use crate::core::{browse, measure};
-use crate::platform::{appicon, apps, dragout, preview, reveal, volumes};
+use crate::platform::{appicon, apps, clipboard, dragout, preview, reveal, volumes};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -580,4 +581,42 @@ mod tests {
         let done = run_serial(&lock, "op_after", || Ok(Vec::new()));
         assert!(done.ok, "毒化之后仍要能把操作跑完");
     }
+}
+
+/// 把文件 URL 写进系统剪贴板（复制语义）；空列表＝只清空，剪贴板清空后不再认旧内容。
+#[tauri::command]
+pub async fn clipboard_write(
+    app: AppHandle,
+    paths: Vec<String>,
+) -> Result<ClipboardSnapshot, FsError> {
+    let snapshot_paths = paths.clone();
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.run_on_main_thread(move || {
+        let _ = tx.send(clipboard::write_files(&paths));
+    })
+    .map_err(|err| FsError::new(ErrorCode::Io, format!("主线程不在：{err}"), None))?;
+    let change_count = rx
+        .await
+        .map_err(|_| FsError::new(ErrorCode::Io, "写剪贴板没有返回", None))??;
+    Ok(ClipboardSnapshot {
+        change_count,
+        paths: snapshot_paths,
+    })
+}
+
+/// 读系统剪贴板里现在有哪些文件；没有文件时 `paths` 为空。
+#[tauri::command]
+pub async fn clipboard_read(app: AppHandle) -> Result<ClipboardSnapshot, FsError> {
+    let (tx, rx) = tokio::sync::oneshot::channel();
+    app.run_on_main_thread(move || {
+        let _ = tx.send(clipboard::read_files());
+    })
+    .map_err(|err| FsError::new(ErrorCode::Io, format!("主线程不在：{err}"), None))?;
+    let (change_count, paths) = rx
+        .await
+        .map_err(|_| FsError::new(ErrorCode::Io, "读剪贴板没有返回", None))?;
+    Ok(ClipboardSnapshot {
+        change_count,
+        paths,
+    })
 }

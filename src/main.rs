@@ -9,11 +9,11 @@ use app::agent::{
     agent_prompt, agent_start, agent_status, agent_stop, agent_tool_reply, AgentState,
 };
 use app::commands::{
-    app_info, backup_state, cancel, choose_app, drag_out, external_apps, font_families, fs_op,
-    home_dir, is_dir, list_dir, load_state, measure_sizes, op_cancel, op_resolve, open_apps,
-    open_path, open_with_app, places, preview_close, preview_file, reset_state, reveal_in_finder,
-    save_state, search, set_app_icon, set_editing_focus, set_text_selection, unwatch, volumes,
-    watch, write_text,
+    app_info, backup_state, cancel, choose_app, clipboard_read, clipboard_write, drag_out,
+    external_apps, font_families, fs_op, home_dir, is_dir, list_dir, load_state, measure_sizes,
+    op_cancel, op_resolve, open_apps, open_path, open_with_app, places, preview_close, preview_file,
+    reset_state, reveal_in_finder, save_state, search, set_app_icon, set_editing_focus,
+    set_text_selection, unwatch, volumes, watch, write_text,
 };
 use app::state::AppState;
 use std::sync::atomic::Ordering;
@@ -143,6 +143,7 @@ fn main() {
             app.manage(AgentState::default());
             app.manage(app::mcp::McpState::default());
             app::mcp::listen(app.handle().clone());
+            platform::clipboard::watch(app.handle().clone());
             build_menu(app.handle())?;
             Ok(())
         })
@@ -163,6 +164,8 @@ fn main() {
             op_resolve,
             set_editing_focus,
             set_text_selection,
+            clipboard_write,
+            clipboard_read,
             drag_out,
             measure_sizes,
             open_path,

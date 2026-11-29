@@ -8,6 +8,7 @@ import { settingsPaneHTML } from './settings';
 import { agentPaneHTML, agentRuntime, isRunning, paintChat, resultPaneHTML } from './agent';
 import { agentPaneLabel } from './agentpresets';
 import { paintResult, shownSubmission } from './result';
+import { clipCount } from './clip';
 import { COL_WIDTH, cutPaths, isDark, rowHeight, store, viewOf, ws } from './state';
 import type { ColWidths, Entry, LayoutNode, Page } from './types';
 import { curGroup, displayedIds, isDirPage, isOpen, pageById, paneCount } from './workspace';
@@ -339,7 +340,7 @@ export function paintToolbar(
     page,
     // 搜索态的选中只是视觉：行身份是路径，文件动作会拼错对象，一律按未选中置灰。
     sel: view.search ? 0 : view.sel.size,
-    clip: store.clipboard?.paths.length ?? 0,
+    clip: clipCount(store.clipboard, store.systemClip),
     // 搬运可用性与菜单同源：只算当前面板区里的目录面板，设置页不算目标。
     hasTarget: targets.length > 0,
     showHidden: store.showHidden,
