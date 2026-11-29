@@ -155,6 +155,7 @@ import {
   agentProbes,
   availabilityOf,
   availabilityText,
+  ensureAgentProbes,
   presetByCommand,
   presetCommand,
   refreshAgentProbes,
@@ -3763,7 +3764,13 @@ function wireUiEvents(): void {
 
     const moduleBtn = target.closest<HTMLElement>('[data-setmod]');
     if (moduleBtn) {
-      setSettingsModule(moduleBtn.dataset.setmod ?? '');
+      const id = moduleBtn.dataset.setmod ?? '';
+      setSettingsModule(id);
+      // 进 Agent 那页时补一次探测：启动时那次可能失败了（比如刚热重载进来），
+      // 而「正在探测…」停在那儿等于没答案。
+      if (id === 'agents') {
+        void ensureAgentProbes(store.agentCommand ? [store.agentCommand] : []).then(() => renderAll());
+      }
       return;
     }
 
