@@ -204,21 +204,21 @@ describe('工作区切换点', () => {
     state.store.wsIndex = 0;
   }
 
-  it('色点横排在两个等宽槽之间（侧栏中轴），齿轮在右端', () => {
+  it('色点贴左排在底栏左端，齿轮群靠右端', () => {
     twoWorkspaces();
     sidebar.renderSidebar();
     const html = switchHTML();
-    expect(html).toContain('<span class="ws-side"></span><span class="ws-dots">');
+    // 色点就是从左边距起排的第一段：不再有居中那对等宽弹性槽。
+    expect(html).toMatch(/^<span class="ws-dots">/);
+    expect(html).not.toContain('<span class="ws-side"></span>');
     expect(html).toContain('class="ws-side gear-side"');
-    // 换成居中布局之后不再有 spacer。
-    expect(html).not.toContain('class="spacer"');
-    // 两枚色点都在中间那段里，当前项带 on。
+    // 两枚色点都在这一段里，当前项带 on。
     const dots = html.slice(html.indexOf('class="ws-dots"'), html.indexOf('gear-side'));
     expect(dots.match(/class="space-dot/g)?.length).toBe(2);
     expect(dots).toContain('class="space-dot on"');
   });
 
-  it('右下角一撮窗口控件：主题快捷、设置、收放上下栏，收起态跟着状态走', () => {
+  it('右下角一撮窗口控件：主题快捷、收放上下栏、设置收在最右，收起态跟着状态走', () => {
     twoWorkspaces();
     state.store.theme = 'light';
     sidebar.renderSidebar();
@@ -231,6 +231,9 @@ describe('工作区切换点', () => {
     // 明暗主键的文案跟着当前观感：亮色时说「切到暗色」。
     expect(html).toContain('data-tip="切换到暗色"');
     expect(html).toMatch(/data-act="chrome"[^>]*aria-pressed="false"/);
+    // 设置是这一撮里最后一枚（最右）。
+    const cluster = html.slice(html.indexOf('gear-side'));
+    expect(cluster.lastIndexOf('data-act="settings"')).toBeGreaterThan(cluster.lastIndexOf('data-act="chrome"'));
 
     state.store.hideChrome = true;
     sidebar.renderSidebar();
