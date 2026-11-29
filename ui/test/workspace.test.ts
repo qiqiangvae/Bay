@@ -13,6 +13,7 @@ import {
   isDirPage,
   isDisplayed,
   isOpen,
+  launchDirOf,
   makeAgentPage,
   makeResultPage,
   makeSettingsPage,
@@ -807,5 +808,25 @@ describe('组号顺序（固定区优先）', () => {
     ];
     // home 在固定区排第一（第 4 块）→ 1 号；projects 第二（第 1 块）→ 2 号；其余按 groups 顺序顺延。
     expect(groupOrder(ws)).toEqual([3, 0, 1, 2]);
+  });
+});
+
+describe('Agent 从哪个目录拉起来', () => {
+  it('焦点在目录页就用它；焦点让给 Agent 页就用旁边那块；都没有目录页交 home', () => {
+    const ws = makeWorkspace('测试', 'blue', ['/Users/test/Downloads']);
+    expect(launchDirOf(ws, HOME)).toBe('/Users/test/Downloads');
+
+    // 开 Agent 页时焦点让给它，落点仍是它旁边那块目录页。
+    const agent = openAgent(ws, { focus: true }).page;
+    expect(ws.focused).toBe(agent.id);
+    expect(launchDirOf(ws, HOME)).toBe('/Users/test/Downloads');
+
+    // 焦点与上一块都不是目录页（从设置页拉起的）：交 home。
+    const settings = makeSettingsPage();
+    ws.pages.push(settings);
+    ws.focused = settings.id;
+    ws.prevFocus = settings.id;
+    expect(launchDirOf(ws, HOME)).toBe(HOME);
+    expect(launchDirOf(ws, '')).toBe('/');
   });
 });

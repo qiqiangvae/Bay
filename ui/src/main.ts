@@ -164,7 +164,7 @@ import {
   presetCommand,
   refreshAgentProbes,
 } from './agentpresets';
-import { BAY_ENVIRONMENT } from './prompt';
+import { environmentFrom } from './prompt';
 import {
   LANG_LABEL,
   MAX_BATCH,
@@ -242,6 +242,7 @@ import {
   openSettings as openSettingsAction,
   openTab as openTabAction,
   isDirPage,
+  launchDirOf,
   openAgent,
   openDirPage,
   openResultPage,
@@ -1645,7 +1646,10 @@ function failRound(requestId: string, message: string): void {
  * 合成与落位由 Rust 侧决定（支持 systemPrompt 就进系统提示词，否则前置到消息）。
  */
 function promptParts(): { environment: string; rules: string } {
-  return { environment: BAY_ENVIRONMENT, rules: effectiveTranslateRules() };
+  return {
+    environment: environmentFrom(agentRuntime().dir || store.home || '/'),
+    rules: effectiveTranslateRules(),
+  };
 }
 
 function pumpAgentQueue(): void {
@@ -1757,11 +1761,14 @@ async function ensureAgent(options: { quiet?: boolean } = {}): Promise<boolean> 
   }
   if (agentConnecting) return false;
   agentConnecting = true;
-  setAgentRuntime({ connecting: true });
+  // 目录只在拉起这一次定：之后怎么切目录、换会话，agent 都还是从这一处叫起来的。
+  // 两处都用它——环境说明告诉它「你在哪」，会话 cwd 决定它的工具真的在哪干活。
+  const dir = agentRuntime().dir || launchDirOf(w(), store.home);
+  setAgentRuntime({ dir, connecting: true });
   renderPanes();
   try {
     const { environment, rules } = promptParts();
-    await ipc.agentStart(store.agentCommand, environment, rules);
+    await ipc.agentStart(store.agentCommand, environment, rules, dir);
     setAgentRuntime({ connected: true, error: '' });
     return true;
   } catch (error) {
