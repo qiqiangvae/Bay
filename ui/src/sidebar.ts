@@ -206,6 +206,23 @@ export function capacityFor(path: string): number | null {
   return best ? best.available : null;
 }
 
+/** 状态栏里的那一段操作进度。压缩没有总数（工具不报逐文件进度），给不定式条 + 已写入字节：
+ *  条子只说明「在跑」，一直在涨的数字才说明「没卡死」。解压有成员总数，照旧给百分比。 */
+export function opStatusHTML(running: RunningOp): string {
+  const percent = running.total > 0 ? Math.min(100, Math.round((running.done / running.total) * 100)) : 0;
+  const indeterminate = !running.scanning && running.total === 0;
+  const text = running.scanning
+    ? '扫描中'
+    : indeterminate
+      ? `已写入 ${fmtBytes(running.done)}`
+      : `${percent}%`;
+  const bar = indeterminate
+    ? '<span class="opbar indet"><i></i></span>'
+    : `<span class="opbar"><i style="width:${running.scanning ? 8 : percent}%"></i></span>`;
+  return `<span class="op"><span>${esc(running.label)} ${text}</span>${bar}
+        <button class="opcancel" data-op-cancel="${running.opId}" title="取消操作">取消</button></span>`;
+}
+
 export function renderStatus(running: RunningOp | null, handing: string | null = null): void {
   const el = document.getElementById('status');
   const w = ws();
@@ -245,13 +262,7 @@ export function renderStatus(running: RunningOp | null, handing: string | null =
     `<span>${paneText}${capacity === null ? '' : ` · 可用 ${fmtBytes(capacity)}`}</span>`,
   ].join('');
 
-  let opHTML = '';
-  if (running) {
-    const percent = running.total > 0 ? Math.min(100, Math.round((running.done / running.total) * 100)) : 0;
-    opHTML = `<span class="op"><span>${esc(running.label)}${running.scanning ? ' 扫描中' : ` ${percent}%`}</span>
-        <span class="opbar"><i style="width:${running.scanning ? 8 : percent}%"></i></span>
-        <button class="opcancel" data-op-cancel="${running.opId}" title="取消操作">取消</button></span>`;
-  }
+  const opHTML = running ? opStatusHTML(running) : '';
 
   el.innerHTML = `<span class="path">${esc(pretty(page.path, store.home))}</span>
     <span>${count} 项${selected ? ` · 已选 ${selected} 项` : ''}${handing ? ` · ${esc(handing)}` : ''}</span>

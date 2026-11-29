@@ -29,7 +29,7 @@ macOS 文件管理器：像 Arc 一样用工作区与侧栏标签组织目录，
 ### 文件操作
 
 - **文件操作**：复制 / 移动到另一个面板（`F5` / `F6`）、重命名（`↵`）、新建文件夹、移到废纸篓；带进度、可取消，同名冲突默认「保留两者」，替换是危险动作；同一目录里复制会变成「保留两者」（`报告 2.html`），剪切到原目录直接拦住。
-- **压缩与解压**：右键「压缩」（单选 `名字.zip`、多选 `归档.zip`）与「解压到此处」（落在包旁新建的同名目录，包内只有一个顶层文件夹时不多套一层）；重名自动 `名字 2`、从不覆盖；状态栏有进度并可取消，完成后可撤销（移进废纸篓）。
+- **压缩与解压**：右键「压缩」（单选 `名字.zip`、多选 `归档.zip`）与「解压到此处」（落在包旁新建的同名目录，包内只有一个顶层文件夹时不多套一层）；重名自动 `名字 2`、从不覆盖；状态栏有进度并可取消——解压给百分比，压缩给「已写入多少」（两个工具都不报逐条进度），正在写的那一条在列表里标「压缩中 / 解压中」，不用刷新看大小；完成后可撤销（移进废纸篓）。
 - **文件剪贴板**：`⌘C` 复制、`⌘X` 剪切（条目变淡）、`⌘V` 粘贴到焦点面板的当前目录；跨标签、跨面板都行，剪切粘贴成功后剪贴板清空，复制保留与系统剪贴板互通：`⌘C` / `⌘X` 同时也写进系统剪贴板（Finder 与其它应用里能直接粘贴），Finder 里复制的文件也能 `⌘V` 进来（按复制处理）。
 - **拖放**：按住条目拖到另一块面板、目录行、侧栏标签、面包屑、废纸篓标签上松手就搬过去，默认移动、按住 `⌥` 复制，靠近列表边缘自动滚动；从 Finder 直接把文件拖进窗口就是复制进来；反过来把条目拖出窗口，这一拖就交给系统——之后由 Finder 或别的应用决定落地方式。右侧面板与侧栏在拖动时一起高亮可落点。
 - **简介**：`⌘I` 或工具栏显示组的「ⓘ」召出右侧抽屉卡片，跟着焦点面板的选中走——单文件看种类 / 大小 / 修改与创建时间 / 位置 / 权限，单文件夹点「计算」才遍历出总大小（可随时停止、结果记住），多选看合计，没有选中时看当前目录。浮层不占宽度，`Esc` 收起。
@@ -84,15 +84,15 @@ pnpm tauri build   # 打包 .app / .dmg
 ## 测试
 
 ```bash
-cargo test   # 后端 91 项
-pnpm test    # 前端 332 项（24 个文件）
+cargo test   # 后端 93 项
+pnpm test    # 前端 341 项（24 个文件）
 ```
 
 ## 文档
 
 - 技术方案：[docs/architecture.md](docs/architecture.md)
 - Agent 能调的工具（MCP 出口：交译文、圈文件、开面板，以及它们各自的边界）：[docs/mcp.md](docs/mcp.md)
-- 交互原型：[docs/prototype/bay-ui-prototype.html](docs/prototype/bay-ui-prototype.html)、[侧栏拖动排序](docs/prototype/bay-tab-drag-sort-prototype.html)、[设置页](docs/prototype/bay-settings-page-prototype.html)、[右键菜单](docs/prototype/bay-context-menu-prototype.html)、[打开方式](docs/prototype/bay-open-with-prototype.html)、[窗口工具栏](docs/prototype/bay-toolbar-prototype.html)、[工具栏快捷动作](docs/prototype/bay-toolbar-quick-actions-prototype.html)、[压缩与解压](docs/prototype/bay-archive-prototype.html)、[拖动改尺寸](docs/prototype/bay-resize-prototype.html)、[文件剪贴板与撤销](docs/prototype/bay-file-clipboard-prototype.html)、[拖放](docs/prototype/bay-drag-drop-prototype.html)、[拖出到 Finder](docs/prototype/bay-drag-out-prototype.html)、[文件列表外观](docs/prototype/bay-list-appearance-prototype.html)、[强调色](docs/prototype/bay-accent-color-prototype.html)、[简介](docs/prototype/bay-inspector-prototype.html)、[工作区切换](docs/prototype/bay-workspace-switch-prototype.html)、[搜索态操作](docs/prototype/bay-search-ops-prototype.html)、[缩略图](docs/prototype/bay-thumbnails-prototype.html)
+- 交互原型：[docs/prototype/bay-ui-prototype.html](docs/prototype/bay-ui-prototype.html)、[侧栏拖动排序](docs/prototype/bay-tab-drag-sort-prototype.html)、[设置页](docs/prototype/bay-settings-page-prototype.html)、[右键菜单](docs/prototype/bay-context-menu-prototype.html)、[打开方式](docs/prototype/bay-open-with-prototype.html)、[窗口工具栏](docs/prototype/bay-toolbar-prototype.html)、[工具栏快捷动作](docs/prototype/bay-toolbar-quick-actions-prototype.html)、[压缩与解压](docs/prototype/bay-archive-prototype.html)、[压缩解压的进度与标识](docs/prototype/bay-archive-progress-prototype.html)、[拖动改尺寸](docs/prototype/bay-resize-prototype.html)、[文件剪贴板与撤销](docs/prototype/bay-file-clipboard-prototype.html)、[拖放](docs/prototype/bay-drag-drop-prototype.html)、[拖出到 Finder](docs/prototype/bay-drag-out-prototype.html)、[文件列表外观](docs/prototype/bay-list-appearance-prototype.html)、[强调色](docs/prototype/bay-accent-color-prototype.html)、[简介](docs/prototype/bay-inspector-prototype.html)、[工作区切换](docs/prototype/bay-workspace-switch-prototype.html)、[搜索态操作](docs/prototype/bay-search-ops-prototype.html)、[缩略图](docs/prototype/bay-thumbnails-prototype.html)
 - UI 打磨对照原型（现状 / 建议）：[docs/prototype/bay-ui-polish-prototype.html](docs/prototype/bay-ui-polish-prototype.html)
 - 主题（原生 / 液态玻璃 / Islands × 明暗）原型：[docs/prototype/bay-skin-themes-prototype.html](docs/prototype/bay-skin-themes-prototype.html)
 - 术语与决策：[GLOSSARY.md](GLOSSARY.md)、[docs/adr](docs/adr)

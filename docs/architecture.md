@@ -177,7 +177,7 @@ Bay 把两者合起来：侧边栏里的每个条目都是一个**页面**，页
 | 排序/过滤 | 前端 | 排序要全量条目，前端已有；Rust 不维护视图状态。 |
 | 监听 | `fsevents` crate（FSEvents 原生绑定），200ms 去抖 + `IgnoreSelf` | 省 CPU，能拿到精确的受影响目录；本进程自己的操作由 `op:done` 触发刷新，不重复刷。只监听当前面板区的面板目录，切面板区时差量 watch/unwatch。 |
 | 文件操作 | 独立线程执行 + 手写分块复制，同卷 `clonefile` 零拷贝，操作全局串行 | `std::fs::copy` 无进度回调；`clonefile` 同卷瞬间完成且保留 xattr/时间戳。串行是为了不让两个操作同时写同一个目标目录（冲突弹窗期间后续操作在队列里等着）。 |
-| 压缩与解压 | 右键两项，走现有 op 管线（进度 / 取消 / 撤销 / 串行）；创建单选 `ditto`（Finder 同源，保留 xattr 与资源叉）、多选 `bsdtar --format zip`（ditto 不接受多个源）；解压 `bsdtar`（zip / tar / gz / bz2 / xz 一个入口，先 `-tf` 列成员校验越界，唯一顶层目录用 `--strip-components` 剥掉）；落点固定为「面板目录 / 包旁新建同名目录」，重名自动 `名字 2`，不覆盖、不弹冲突 | 压缩 / 解压只是「读一批条目、写一个条目」，复用已有 op 线程、进度、取消与撤销栈，不另开一套进程体系；不引第三方压缩库——macOS 永远有这两个工具，越界路径、编码、元数据都不必自己写；不覆盖加独立目录，让撤销永远是「移废纸篓」这一种反向指令 |
+| 压缩与解压 | 右键两项，走现有 op 管线（进度 / 取消 / 撤销 / 串行；压缩按「已写入字节 + 不定式条」、解压按成员百分比，正在写的那一条在列表里带「压缩中 / 解压中」标识）；创建单选 `ditto`（Finder 同源，保留 xattr 与资源叉）、多选 `bsdtar --format zip`（ditto 不接受多个源）；解压 `bsdtar`（zip / tar / gz / bz2 / xz 一个入口，先 `-tf` 列成员校验越界，唯一顶层目录用 `--strip-components` 剥掉）；落点固定为「面板目录 / 包旁新建同名目录」，重名自动 `名字 2`，不覆盖、不弹冲突 | 压缩 / 解压只是「读一批条目、写一个条目」，复用已有 op 线程、进度、取消与撤销栈，不另开一套进程体系；不引第三方压缩库——macOS 永远有这两个工具，越界路径、编码、元数据都不必自己写；不覆盖加独立目录，让撤销永远是「移废纸篓」这一种反向指令 |
 | 剪贴板互通 | 写系统剪贴板用 NSURL 文件 URL，读回用 `readObjectsForClasses:options:` 再按 `isFileURL` 过滤；用 `changeCount` 认所有权，500ms 轮询发现外部变化，`⌘V` 当场再读一次 | 写文件 URL 是 Finder 与其它应用都能直接接的最低口径；不做 file promise（要自己接系统粘贴协议，成本远高于收益），因此剪切出去是复制。轮询换不来通知，但粘贴那一刻重读把「最后一刻」补上 |
 | 删除 | `NSFileManager.trashItemAtURL` | 系统负责跨卷废纸篓、同名处理、`.DS_Store`。 |
 | 打开/定位 | `NSWorkspace.openURL` / `selectFile:inFileViewerRootedAtPath:` | 不经 shell，交给系统默认应用。 |
@@ -613,7 +613,7 @@ pub enum OpRequest {
 | `dir:chunk` / `dir:end` | `{ requestId, entries }` / `{ requestId, total, error? }` | 列目录，每 256 条一批 |
 | `search:chunk` / `search:end` | `{ requestId, entries }` / `{ requestId, total, skipped, skippedCount, error? }` | 递归搜索 |
 | `fs:changed` | `{ dirs }` | FSEvents 聚合后的受影响目录 |
-| `op:progress` | `{ opId, phase, done, total, current }` | scan / run 两个阶段，100ms 节流 |
+| `op:progress` | `{ opId, phase, done, total, current, target }` | scan / run 两个阶段，100ms 节流；`target` 是这次正在创建的那一个落点（压缩包 / 解压目录），前端据此给列表里那一行打「进行中」，复制移动不填；`total` 为 0 的 run 表示「没有总数」，界面给不定式条配 `done` 字节 |
 | `op:conflict` | `{ opId, source, dest, isDir }` | 挂起等 `op_resolve` |
 | `op:done` | `{ opId, ok, cancelled, created, error? }` | 无论成功、失败还是取消都发一次；`created` 在失败时也带已落盘的部分 |
 | `measure:progress` / `measure:end` | `{ requestId, bytes, files, dirs }` / 同前 + `cancelled` | 简介的目录大小 |
@@ -783,7 +783,8 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 - **两件工具的分工**：创建单选走 `ditto -c -k --sequesterRsrc`（目录加 `--keepParent`，文件不加——对它来说 keepParent 是「把父目录一起装进去」）；多选 ditto 会直接拒绝（`Can't archive multiple sources`），改走 `bsdtar --format zip -cf`，每个源用 `-C <父目录> <名字>` 交错传，包里只留基名。解压一律 `bsdtar -xf <包> -C <落点> -v`；它是唯一一个 zip / tar / gz / bz2 / xz 通吃、还带逐条输出的工具。
 - **落点与命名**：压缩落到面板当前目录（搜索态也一样），单源 `名字.zip`、多源 `归档.zip`；解压落到包所在目录新建 `<去掉后缀的名字>/`，单成员包（`foo.log.gz`、只装一个文件的 tar）按成员名的前半段起目录，免得出现 `foo.log/foo.log` 这种同名套一层。重名一律用 `pathutil::unique_name_in` 变成 `名字 2`，**从不覆盖、也不进冲突弹窗**。
 - **不多套一层**：解压前先 `bsdtar -tf` 列成员，若所有成员都在同一个顶层目录下（`__MACOSX/` 是 ditto 塞的资源叉，不参与判断），就加 `--strip-components 1` 把内容直接解进新建目录；否则原样展开进去。
-- **进度与取消**：压缩先发一条 `scan` 事件，界面停在「扫描中」（ditto 没有逐条输出，算不出百分比）；解压的 `total` 是列成员数，`-v` 每写一条打到 stderr 的 `x ` 行记一次，主循环每 100ms 推一次 `run`。取消 = kill 子进程；两者都由 `ops` 的串行锁与 `op_cancel` 通道管，期间关窗与 `⌘Q` 照旧被拦。
+- **进度**：两条路给的原料不一样，界面按 `total` 是否为 0 分开画。压缩**没有总数**——ditto 与 bsdtar 写 zip 时都不报逐文件进度——所以 `run` 阶段 `total` 恒为 0，`done` 是输出 zip 每 100ms 量一次的字节数；状态栏给一根不定式条加「已写入 1.2 GB」，条子只表示「在跑」，一直涨的数字才说明「没卡死」。解压有真百分比：`total` 是 `-tf` 列出来的成员数，`-v` 每写一条打到 stderr 的 `x ` 行记一次。全阶段 100ms 节流。取消 = kill 子进程；两者都由 `ops` 的串行锁与 `op_cancel` 通道管，期间关窗与 `⌘Q` 照旧被拦。
+- **列表里的「进行中」标识**：zip 与解压目录都是边写边出现在列表里的（200ms 去抖的目录监听），看起来与做完的文件没有任何区别，所以进度事件带 `target` = 这次正在创建的那一个落点（名字由后端起：唯一名、剥目录之后的目录名，前端猜不出来）。前端把它记成一张 `path → 文案` 的表，行模板查表画：图标换转圈、名字与日期淡一档、大小列换成「压缩中 / 解压中」。`op:done` 时删表项——不管写完还是半截被删掉，那一行都回到正常长相。只改长相，不禁用这一行的双击 / 拖拽 / 右键：拦这些要另造一套「半成品条目」概念，不抵。
 - **半成品**：取消 / 失败时，压缩删掉刚建的那个 zip，解压删掉刚建的那个目录——两者都是本次新建、路径已确认不存在，留着只会让人误以为成功。成功时 `created` 就是这一个条目，撤销 = 移进废纸篓。
 - **名字编码**：C 区域下 `bsdtar` 会把非 ASCII 名打成 `\346\227\245` 这种八进制转义，所以两个要读名字的子进程都固定 `LC_ALL=en_US.UTF-8`；解码失败（非法 UTF-8）时目录名退回包名，不把替换符写进路径。
 - **失败文案**：读不了包 / 越界成员 / 不支持的格式给具体原因；工具失败取 stderr 第一行；stderr 里出现 `passphrase` 或 `password` 一律折成「需要密码的压缩包暂不支持（第一版）」。
@@ -853,7 +854,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 
 - **谁在主线程**：Tauri 的同步命令在 IPC 回调线程上内联执行（等价于主线程），所以 `volumes`（`statfs` 每个挂载点）、`open_apps`（每个候选应用离屏光栅化 32px 图标）与 `bundle_icons`（一批包的图标）改成 `async fn` + `spawn_blocking`；`preview_close` 把子进程的 `wait` 丢到后台线程。掉线的 SMB/NFS 不会再把整个界面冻住。
 - 文件操作在独立线程执行，全局串行；每个 op 有取消标志，块边界、每个条目之间与**大文件分块循环的每一块之前**都检查。
-- 压缩 / 解压的子进程同样在这条线程上等：stdin 接 `/dev/null`（不然加密包会在 stderr 上反复问密码），stderr 由独立线程逐行读走（不读会把管道写满、子进程卡死），主循环每 50ms 看一次取消标志，命中就 kill + wait 回收。
+- 压缩 / 解压的子进程同样在这条线程上等：stdin 接 `/dev/null`（不然加密包会在 stderr 上反复问密码），stderr 由独立线程逐行读走（不读会把管道写满、子进程卡死），主循环每 50ms 看一次取消标志，命中就 kill + wait 回收；同一条循环每 100ms 顺手发一次进度——解压数 stderr 上的 `x ` 行，压缩只能 `stat` 一次正在写的 zip（每秒 10 次，代价可忽略，也不去扫源目录）。
 - **panic 收口**：串行段收在 `app/commands.rs` 的 `run_serial` 里——`catch_unwind` 包住 `ops::execute`，不管正常返回、报错还是 panic，都必发一条 `op:done` 并从 `AppState.ops` 里摘掉这一条；锁被毒化时取 `into_inner()` 继续跑。`busy()` 遇毒化锁按「没有操作在跑」处理。否则一次 panic 会连锁成「前端永远转圈 + 窗口永远关不掉」。
 - op 只要还在 `AppState.ops` 里（含排队等锁的），关窗与 `⌘Q` 都被拦下并发 `app:close-blocked`，前端提示「等它完成或取消后再退出」：中途退出会留下半截文件。
 - 冲突等待用 100ms 超时轮询，既能被 `op_resolve` 唤醒，也能被 `op_cancel` 立即打断。
@@ -902,7 +903,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 
 ## 16. 测试策略
 
-`cargo test` **91 项**、`pnpm test` **332 项**（24 个文件），全部是单测，没有集成测试与端到端。
+`cargo test` **93 项**、`pnpm test` **341 项**（24 个文件），全部是单测，没有集成测试与端到端。
 
 - **Rust**：`pathutil`（NFC / 大小写 / 父子 / 命名 / 冲突命名）、`browse`（隐藏过滤、包与扩展名、错误码映射；搜索剪枝与跳过计数、`!` 例外、`.bayignore`）、`ops`（目录树复制、移动、跳过 / 覆盖、进子树拒绝、重命名与大小写重命名、mkdir、取消、移动合并目录、跳过留在源、分块复制两处取消、失败时带出已落盘条目、同文件判定）、`volumes`、`watch`、`fonts`、`apps`、`measure`、`archive`（后缀识别、越界成员、剥目录判断、用 ditto / bsdtar 在临时目录里真压真解一遍）、`agent`（流式 kind 映射、stopReason 线名）、`commands`（state.json 备份、panic 回 `OpDone` 且不毒化锁、毒化锁后仍能跑完操作）、`open_request`（file URL → 路径、argv 只留存在的非开关参数、队列去重与取空）。
 - **前端**：纯函数与表（`layout` / `workspace` / `actions` / `menu` / `settings` / `sidebar` / `state` / `panes` / `fileicons` / `undo` / `list` / `drag` / `clip` / `size` / `accent` / `apps` / `format` / `inspector` / `agent` / `agentpresets` / `translate` / `result`），覆盖面板树不变量、动作可用性与场景顺序、`state.json` 读回与降级、撤销反推、拖放落点、换目录先取消上一条请求、observer 重绑、按在场页面清理会话与结果。
@@ -948,7 +949,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 - **多选拖影没有数量**：`DragItem::Files` 给每个条目同一套拖动框与图标，系统画出来是一摞重叠图标，看起来只有一个；要角标得自己合成 PNG。
 - **目录大小可能很慢**：家目录 / 卷根要遍历几十万条，抽屉里只有不定长进度条与「停止」；缓存键是目录自身 mtime，只改内容不改目录时命中旧值。
 - **Quick Look 面板**：走 `qlmanage -p`，面板不属于本窗口、不跟选中项走、也不能内嵌；要内嵌得换 `QLPreviewPanel` 并挂进响应链。
-- **压缩没有百分比**：单选走 ditto，它只报开头一行，界面停在「扫描中」；多选走 bsdtar 写 zip，也没接逐条进度。要百分比就得换创建路径（`zip -ry` / `bsdtar` 的逐条输出），代价是丢 xattr 与资源叉。
+- **压缩没有百分比，只有「已写入多少」**：单选走 ditto，一个字都不吐；多选走 bsdtar 写 zip，也没接逐条进度。要百分比就得换创建路径（`bsdtar --format zip -v`），实测代价是丢自定义 xattr 与 Finder 标签，不换。所以状态栏给不定式条 + 已写入字节：能看出在动、看不出还剩多久。
 - **多选压缩的元数据与单选不同**：单选 ditto 保留 xattr / 资源叉（包里带 `__MACOSX`），多选 bsdtar 不保留；产物都能被 Finder 与 Windows 打开，但「发给别人」时资源叉只在单选产物里。
 - **中文名没有 UTF-8 标记**：ditto 与 Info-ZIP 在 macOS 上都不打这个标记，Windows 侧显示取决于对方解压器——Finder 自己造的包同样如此，先与它对齐。
 - **加密包第一版不支持**：bsdtar 在 stdin 被关掉时会反复要密码（stderr 刷一大片后失败），所以把 `passphrase` / `password` 拦成一句「暂不支持」，不弹输入框。
@@ -1002,5 +1003,6 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 - 2026-11-29：方块图标按钮清掉浏览器默认的 `padding`——底栏四枚窗口控件、侧栏收起键、卡片菜单、面板返回 / 前进与面板菜单的图标不再偏悬停底色右侧 2–3.5px；原型同步。
 - 2026-11-29：文件列表可手动刷新——工具栏显示组、面板空白菜单与 `⌘R` 三个入口，搜索态重跑同一条搜索。
 - 2026-11-29：压缩与解压：右键两项，创建 ditto / 多选 bsdtar、解压 bsdtar，越界成员整包拒绝，撤销走废纸篓。
+- 2026-11-30：压缩解压可见化：进度事件带 `target`，压缩按已写入字节 + 不定式条报进度，正在写的条目在列表里带「压缩中 / 解压中」标识。
 - 2026-11-29：刷新给出可见反馈——刷新图标一直转 + 面板顶上一段不定长进度线，至少留 320ms，8s 兜底。
 - 2026-11-30：包（`.app` 等）改用系统真图标（`bundle_icons` 批量取、按路径＋修改时间＋尺寸缓存），列表 32px / 图标视图 96px，取不到退回主题图标；图标主题只管其余条目。

@@ -196,6 +196,19 @@ function rowsElement(pageId: string): HTMLElement | null {
   return document.querySelector(`.list[data-list="${pageId}"] .rows`);
 }
 
+/* ============================== 进行中的落点 ============================== */
+
+/** 压缩 / 解压正在写的那一条（新建的 zip 或解压目录）→ 行尾文案。
+ *  名字是后端起的（唯一名、剥掉目录之后的名字），前端猜不出来，所以由进度事件带回来。 */
+const busy = new Map<string, string>();
+
+/** 记下 / 清掉一条，并立刻重画可见的行——别等下一次目录刷新才显出来。 */
+export function markBusy(path: string, label: string | null): void {
+  if (label) busy.set(path, label);
+  else busy.delete(path);
+  for (const pageId of displayedIds(ws())) paintRows(pageId);
+}
+
 /** 只重画可见窗口内的行，1 万条目也只处理几十行。 */
 export function paintRows(pageId: string): void {
   const page = pageById(ws(), pageId);
@@ -224,7 +237,15 @@ export function paintRows(pageId: string): void {
     rowsEl.innerHTML = items
       .slice(start, end)
       .map((entry, i) =>
-        searchRowHTML(entry, start + i, view.sel.has(rowKey(view, entry)), view.search!.query, page.path, cut.has(entry.path)),
+        searchRowHTML(
+          entry,
+          start + i,
+          view.sel.has(rowKey(view, entry)),
+          view.search!.query,
+          page.path,
+          cut.has(entry.path),
+          busy.get(entry.path) ?? null,
+        ),
       )
       .join('');
     return;
@@ -234,7 +255,9 @@ export function paintRows(pageId: string): void {
     rowsEl.className = 'rows tiles';
     rowsEl.style.height = '';
     rowsEl.innerHTML = items.length
-      ? items.map((entry) => tileHTML(entry, view.sel.has(entry.name), cut.has(entry.path))).join('')
+      ? items
+          .map((entry) => tileHTML(entry, view.sel.has(entry.name), cut.has(entry.path), busy.get(entry.path) ?? null))
+          .join('')
       : emptyHTML(view, true, trashPath);
     return;
   }
@@ -253,7 +276,9 @@ export function paintRows(pageId: string): void {
   const end = Math.min(items.length, start + Math.ceil(viewport / rowHeight()) + 8);
   rowsEl.innerHTML = items
     .slice(start, end)
-    .map((entry: Entry, i: number) => rowHTML(entry, start + i, view.sel.has(entry.name), cut.has(entry.path)))
+    .map((entry: Entry, i: number) =>
+      rowHTML(entry, start + i, view.sel.has(entry.name), cut.has(entry.path), busy.get(entry.path) ?? null),
+    )
     .join('');
 }
 

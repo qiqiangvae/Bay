@@ -19,6 +19,21 @@ const entry: Entry = {
 
 const dir: Entry = { ...entry, name: '项目', kind: 'dir', ext: null, path: '/Users/ada/Desktop/项目' };
 
+describe('进行中的条目标识', () => {
+  it('行与瓦片都换成转圈 + 文案，大小列不再显示旧尺寸', () => {
+    const row = rowHTML(dir, 0, false, false, '压缩中');
+    expect(row).toContain(' busy');
+    expect(row).toContain('<i class="spin"');
+    expect(row).toContain('>压缩中<');
+    const tile = tileHTML(dir, false, false, '解压中');
+    expect(tile).toContain(' busy');
+    expect(tile).toContain('class="tbusy">解压中<');
+    // 不传就没这回事：写完了的条目和普通的没有区别。
+    expect(rowHTML(dir, 0, false)).not.toContain('busy');
+    expect(tileHTML(dir, false)).not.toContain('tbusy');
+  });
+});
+
 describe('拖放落点', () => {
   it('目录行与瓦片带 data-drop，文件不带', () => {
     expect(rowHTML(dir, 0, false)).toContain('data-drop data-drop-dir="/Users/ada/Desktop/项目"');

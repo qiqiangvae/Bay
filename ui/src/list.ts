@@ -68,14 +68,21 @@ function dropAttrs(entry: Entry): string {
   return isDirEntry(entry) ? ` data-drop data-drop-dir="${esc(entry.path)}"` : '';
 }
 
-export function rowHTML(entry: Entry, index: number, selected: boolean, cut = false): string {
+/** 进行中的转圈：CSS 只画一圈，纯装饰，别给读屏。 */
+const SPIN = '<i class="spin" aria-hidden="true"></i>';
+
+/**
+ * `busy` 是「这一条正在被写」的文案（压缩中 / 解压中）：图标换转圈、名字变淡、大小列换文案。
+ * 没有它的话，边写边进列表的 zip 和已经做完的文件长得一模一样。
+ */
+export function rowHTML(entry: Entry, index: number, selected: boolean, cut = false, busy: string | null = null): string {
   // 交替底色按真实索引算：虚滚动只渲染可见切片，nth-child 会对不上。
   const zebra = index % 2 === 1;
-  const cls = `row${zebra ? ' zebra' : ''}${selected ? ' sel' : ''}${cut ? ' cut' : ''}`;
+  const cls = `row${zebra ? ' zebra' : ''}${selected ? ' sel' : ''}${cut ? ' cut' : ''}${busy ? ' busy' : ''}`;
   return `<div class="${cls}" style="top:calc(var(--row-h) * ${index})" data-name="${esc(entry.name)}" data-kind="${entry.kind}"${dropAttrs(entry)} title="${esc(titleOf(entry))}">
-      <div class="c-name">${appIconHTML(entry, 32) ?? fileIcon(entry)}<span class="nm">${esc(entry.name)}</span></div>
+      <div class="c-name">${busy ? SPIN : (appIconHTML(entry, 32) ?? fileIcon(entry))}<span class="nm">${esc(entry.name)}</span></div>
       <div class="c-date">${fmtDate(entry.mtimeMs)}</div>
-      <div class="c-size">${fmtSize(entry)}</div>
+      <div class="c-size">${busy ? esc(busy) : fmtSize(entry)}</div>
       <div class="c-kind">${kindLabel(entry)}</div>
     </div>`;
 }
@@ -113,15 +120,16 @@ export function searchRowHTML(
   query: string,
   root: string,
   cut = false,
+  busy: string | null = null,
 ): string {
   const zebra = index % 2 === 1;
-  return `<div class="row searchrow${zebra ? ' zebra' : ''}${selected ? ' sel' : ''}${cut ? ' cut' : ''}" style="top:calc(var(--row-h) * ${
+  return `<div class="row searchrow${zebra ? ' zebra' : ''}${selected ? ' sel' : ''}${cut ? ' cut' : ''}${busy ? ' busy' : ''}" style="top:calc(var(--row-h) * ${
     index
   })" data-name="${esc(entry.path)}" data-kind="${entry.kind}"${dropAttrs(entry)} title="${esc(titleOf(entry))}">
-      <div class="c-name">${appIconHTML(entry, 32) ?? fileIcon(entry)}<span class="nm">${highlight(entry.name, query)}</span></div>
+      <div class="c-name">${busy ? SPIN : (appIconHTML(entry, 32) ?? fileIcon(entry))}<span class="nm">${highlight(entry.name, query)}</span></div>
       <div class="c-loc">${esc(locationOf(entry, root))}</div>
       <div class="c-date">${fmtDate(entry.mtimeMs)}</div>
-      <div class="c-size">${fmtSize(entry)}</div>
+      <div class="c-size">${busy ? esc(busy) : fmtSize(entry)}</div>
     </div>`;
 }
 
@@ -139,9 +147,9 @@ export function searchEmptyHTML(view: PageView): string {
     </div>`;
 }
 
-export function tileHTML(entry: Entry, selected: boolean, cut = false): string {
-  return `<div class="tile${selected ? ' sel' : ''}${cut ? ' cut' : ''}" data-name="${esc(entry.name)}" data-kind="${entry.kind}"${dropAttrs(entry)} title="${esc(titleOf(entry))}">
-      ${appIconHTML(entry, 96) ?? fileIcon(entry)}<span class="tname">${esc(entry.name)}</span>
+export function tileHTML(entry: Entry, selected: boolean, cut = false, busy: string | null = null): string {
+  return `<div class="tile${selected ? ' sel' : ''}${cut ? ' cut' : ''}${busy ? ' busy' : ''}" data-name="${esc(entry.name)}" data-kind="${entry.kind}"${dropAttrs(entry)} title="${esc(titleOf(entry))}">
+      ${busy ? SPIN : (appIconHTML(entry, 96) ?? fileIcon(entry))}<span class="tname">${esc(entry.name)}</span>${busy ? `<span class="tbusy">${esc(busy)}</span>` : ''}
     </div>`;
 }
 

@@ -84,6 +84,9 @@ pub struct OpProgress {
     pub done: u64,
     pub total: u64,
     pub current: Option<String>,
+    /// 本次操作正在创建的那一个落点（压缩包 / 解压目录）。前端据此在列表里给那一行打「进行中」：
+    /// 落点是后端起的名字（唯一名、剥目录之后的名字），前端猜不出来。复制移动不填。
+    pub target: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -235,6 +238,7 @@ impl<'a> Runner<'a> {
             done: self.done,
             total: self.total,
             current: self.current.clone(),
+            target: None,
         }));
     }
 
