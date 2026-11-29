@@ -58,9 +58,15 @@ Finder 标签展示、图标缩略图、多窗口、签名与公证；搜索态�
 
 ## 安装
 
-从 [Releases](https://github.com/qiqiangvae/Bay/releases) 下载 `Bay_x.y.z_universal.dmg`——要求 macOS 12 起，Intel 与 Apple 芯片是同一份安装包。
+macOS 12 起，Intel 与 Apple 芯片是同一份安装包。
 
-打开 dmg，把 Bay 拖进「应用程序」。然后在「应用程序」里**右键点 Bay → 打开 → 再点一次「打开」**：当前版本没有 Apple 签名与公证，系统会给下载来的包打上隔离标记，双击会被 Gatekeeper 拦下（提示「无法验证开发者」或「已损坏」，都不是包本身坏了）；如果已经被拦过，也可以到「系统设置 → 隐私与安全性」页面底部点「仍要打开」。另一种一次放行的方式是在信任来源的前提下执行 `xattr -dr com.apple.quarantine /Applications/Bay.app`。
+```bash
+brew install --cask qiqiangvae/bay/bay   # 升级：brew upgrade --cask bay
+```
+
+没有 Homebrew 就从 [Releases](https://github.com/qiqiangvae/Bay/releases) 下 `Bay_x.y.z_universal.dmg`，打开后把 Bay 拖进「应用程序」。
+
+当前版本没有 Apple 签名与公证：从浏览器下载的 dmg 带隔离标记，双击会被 Gatekeeper 拦下（提示「无法验证开发者」或「已损坏」，都不是包本身坏了），需要在「应用程序」里**右键点 Bay → 打开 → 再点一次「打开」**；brew 装的通常不带这个标记。已经被拦过的，也可以到「系统设置 → 隐私与安全性」页面底部点「仍要打开」，或在信任来源的前提下执行 `xattr -dr com.apple.quarantine /Applications/Bay.app`。
 
 ## 运行
 
