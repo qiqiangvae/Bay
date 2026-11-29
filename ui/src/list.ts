@@ -1,4 +1,4 @@
-import { esc, fmtDate, fmtSize } from './format';
+import { esc, fmtDate, fmtSize, samePath } from './format';
 import { fileIcon } from './fileicons';
 import { I, kindLabel } from './icons';
 import type { Entry, Page, PageView } from './types';
@@ -137,12 +137,36 @@ export function headHTML(page: Page): string {
 }
 
 /**
+ * 废纸篓拿不到「完全磁盘访问权限」时的空态：macOS 不向普通应用开放 ~/.Trash 的内容，
+ * readdir 是 EPERM；比一行系统原文多一条去授权和重试的路。
+ */
+function trashPermissionHTML(): string {
+  return `<div class="emptywrap">
+      <span class="bigico">${I.trash}</span>
+      <p class="t">需要「完全磁盘访问权限」</p>
+      <p class="sub">macOS 不向普通应用开放废纸篓内容。到「系统设置 › 隐私与安全性 › 完全磁盘访问权限」里把 Bay 加进去并打开，再回来点「重试」。</p>
+      <div class="acts">
+        <button class="pbtn" data-trash-retry="1">重试</button>
+        <button class="pbtn primary" data-open-fda="1">打开系统设置</button>
+      </div>
+      <span class="sc">还打不开就重启 Bay 再试</span>
+    </div>`;
+}
+
+/**
  * 空状态：读取出错、过滤没命中都是一行字；目录真的空了给一块居中的空态，
  * 里面那个入口就是 ⌘⇧N（空目录在文件管理器里出现得太频繁，值得给一屏）。
+ * 废纸篓的 PermissionDenied 是 TCC（完全磁盘访问权限）而不是文件权限，换成授权卡。
  */
-export function emptyHTML(view: PageView, tiles = false): string {
+export function emptyHTML(view: PageView, tiles = false, trashPath?: string): string {
   if (view.loading) return '<div class="empty">正在读取…</div>';
-  if (view.error) return `<div class="empty">${esc(view.error.message)}</div>`;
+  if (view.error) {
+    const path = view.error.path;
+    if (trashPath && path && view.error.code === 'permissionDenied' && samePath(path, trashPath)) {
+      return trashPermissionHTML();
+    }
+    return `<div class="empty">${esc(view.error.message)}</div>`;
+  }
   const query = view.query.trim();
   // 过滤没命中不代表目录里没有：给一条通往递归搜索的入口（也是搜索的唯一可见入口）。
   if (query) {

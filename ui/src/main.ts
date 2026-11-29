@@ -3977,6 +3977,21 @@ function wireUiEvents(): void {
       return;
     }
 
+    // 废纸篓没有「完全磁盘访问权限」：授权卡上的两枚按钮。
+    const openFda = target.closest<HTMLElement>('[data-open-fda]');
+    if (openFda) {
+      void ipc
+        .openFullDiskAccess()
+        .catch(() => toast('没能打开系统设置，请手动到「系统设置 › 隐私与安全性 › 完全磁盘访问权限」里允许 Bay'));
+      return;
+    }
+    const trashRetry = target.closest<HTMLElement>('[data-trash-retry]');
+    if (trashRetry) {
+      const pageId = paneIdOf(trashRetry.closest('.pane'));
+      if (pageId) loadPage(pageId);
+      return;
+    }
+
     const revealSearch = target.closest<HTMLElement>('[data-search-reveal]');
     if (revealSearch) {
       const pageId = paneIdOf(revealSearch);

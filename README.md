@@ -64,11 +64,13 @@ pnpm tauri dev     # 开发
 pnpm tauri build   # 打包 .app / .dmg
 ```
 
+废纸篓的内容由 macOS 的「完全磁盘访问权限」（TCC）管着：没给这项权限时，废纸篓页显示授权卡片，带一个去系统设置的入口。开发版从 IDE / 终端启动时，TCC 认的是启动它的应用，要给那个应用授权；打包版给 `Bay.app`。
+
 ## 测试
 
 ```bash
 cargo test   # 后端 72 项
-pnpm test    # 前端 297 项（22 个文件）
+pnpm test    # 前端 309 项（22 个文件）
 ```
 
 ## 文档

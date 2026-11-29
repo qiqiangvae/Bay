@@ -11,7 +11,8 @@ use app::agent::{
 use app::commands::{
     app_info, backup_state, cancel, choose_app, clipboard_read, clipboard_write, drag_out,
     external_apps, font_families, fs_op, home_dir, is_dir, list_dir, load_state, measure_sizes,
-    op_cancel, op_resolve, open_apps, open_path, open_with_app, places, preview_close, preview_file,
+    op_cancel, op_resolve, open_apps, open_full_disk_access, open_path, open_with_app, places,
+    preview_close, preview_file,
     reset_state, reveal_in_finder, save_state, search, set_app_icon, set_editing_focus,
     set_text_selection, unwatch, volumes, watch, write_text,
 };
@@ -176,6 +177,7 @@ fn main() {
             preview_file,
             preview_close,
             reveal_in_finder,
+            open_full_disk_access,
             write_text,
             save_state,
             load_state,

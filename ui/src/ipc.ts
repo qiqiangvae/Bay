@@ -120,6 +120,8 @@ export const ipc = {
     invoke<boolean>('op_resolve', { opId, decision, applyToAll }),
   openPath: (path: string) => invoke<void>('open_path', { path }),
   reveal: (path: string) => invoke<void>('reveal_in_finder', { path }),
+  /** 废纸篓没有「完全磁盘访问权限」时的入口：打开系统设置那一页。 */
+  openFullDiskAccess: () => invoke<void>('open_full_disk_access'),
   /** 已安装的终端 / 编辑器候选；设置里选过的自定义应用也会带在列表里。 */
   externalApps: (terminal: string, editor: string) =>
     invoke<ExternalAppList>('external_apps', { terminal, editor }),
