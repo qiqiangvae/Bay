@@ -48,6 +48,15 @@
       "icons/icon.ico"
     ],
     "category": "public.app-category.utilities",
+    "fileAssociations": [
+      {
+        "ext": [],
+        "name": "文件夹",
+        "contentTypes": ["public.folder", "public.directory"],
+        "role": "Viewer",
+        "rank": "Alternate"
+      }
+    ],
     "macOS": {
       "minimumSystemVersion": "12.0"
     }

@@ -538,6 +538,12 @@ pub fn is_dir(path: String) -> bool {
     pathutil::validate_path(&path).is_ok() && Path::new(&path).is_dir()
 }
 
+/// 取走排着的外部打开请求（Finder「打开方式」/ 拖到图标 / 命令行）：一次取完，取完即空。
+#[tauri::command]
+pub fn take_open_paths() -> Vec<String> {
+    crate::app::open_request::take()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

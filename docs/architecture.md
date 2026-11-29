@@ -2,7 +2,7 @@
 
 > 形态：Arc 式工作区与侧边栏 + 终端式方向分栏。左侧栏自上而下是导航区、固定区（含默认固定标签）、一条分割线、临时区；右侧自上而下是窗口工具栏（窗口级统一快捷操作）、面板区（一组面板卡片）、状态区，每块面板卡片顶部还有一条自己的面板工具区。
 >
-> 状态：M0–M2、设置页、面板区模型、UI 打磨、目录搜索、简介抽屉、文件剪贴板与撤销（含系统剪贴板互通）、拖放（页内 / 拖入 / 拖出）、Agent 面板与翻译已实现。M3 剩余（Finder 标签、包内容）与 M4 剩余（图标缩略图、多窗口）只有设计，未实现。
+> 状态：M0–M2、设置页、面板区模型、UI 打磨、目录搜索、简介抽屉、文件剪贴板与撤销（含系统剪贴板互通）、拖放（页内 / 拖入 / 拖出）、Agent 面板与翻译、Finder「打开方式」已实现。M3 剩余（Finder 标签、包内容）与 M4 剩余（图标缩略图、多窗口）只有设计，未实现。
 >
 > 读法：§3 看结构与术语归属 → §4 看取舍与理由 → §8 是前后端契约 → §9 是逐条行为 → §12–§14 是并发、安全与性能口径。
 
@@ -152,6 +152,7 @@ Bay 把两者合起来：侧边栏里的每个条目都是一个**页面**，页
 | 快捷操作归属 | 窗口级动作放一条窗口工具栏（只占内容区，交通灯仍在侧栏），面板级只留浏览控制 | 统一入口，位置不随面板数和布局漂移；单个面板的快捷动作本来就少，复制到每一格只是噪声。参照 QSpace 的两层结构，但不引入它的窗口级标签栏（标签在侧栏）。 |
 | 工具栏分组 | 按操作对象分五组：文件 → 搬运 → 分栏 → 打开 → 显示。搬运是一个带目标菜单的控件，显示组是列表·图标两段控件 + 排序菜单 + 显示隐藏文件与简介两个开关。分组只按「作用于什么」：文件列表类动作（视图、排序、隐藏文件、简介）只在目录页出现，非目录页只留上下文标签。窗口级控件（外观、收放上下栏）不在这条栏上，统一在侧栏右下角 | 从「对文件做什么」到「在哪打开」再到「怎么看」有一条稳定顺序；跨栏搬运是本应用的核心动作，不该藏在菜单里；状态型动作需要可见状态（ADR-0003、ADR-0005、ADR-0008）。 |
 | 外部应用 | 终端/编辑器的选择放设置页「外部应用」；候选按 bundle id 用 LaunchServices 探测，末尾「选择其他应用…」走 `NSOpenPanel` 挑任意 `.app`；打开统一 `open -b <bundle id> <目录>` | 选择是低频偏好，放工具栏要多两个下拉、860 最小窗宽会裁按钮；只记 bundle id 就能覆盖冷门应用，也不用维护应用路径（ADR-0005）。 |
+| 从 Finder 打开 | `Info.plist` 声明 `public.folder` / `public.directory`，`rank: Alternate`（只进「打开方式」、不抢默认）；系统送的路径走 `RunEvent::Opened`，命令行走 argv；冷启动时 `openURLs` 比 `setup` 还早到、前端更没起来，先排进进程内队列等它取；一个路径一块新面板区 | 这是 macOS 唯一给的入口：Finder 里双击文件夹由 Finder 自己处理，第三方只能改「打开方式」这一层。Alternate 让 Bay 出现在菜单里而不改变默认打开者；复用目录行右键「在新面板区中打开」的落点，不新增界面概念。 |
 | 侧栏收起形态 | 80px 图标轨：组色方块 + 120ms 悬浮气泡 + 320ms 悬停浮层预览；轨上没有行文字，收起 / 展开按钮只有工作区行那一枚 | 收起是为了让出宽度，但光秃的窄轨既不能切标签、也看不出当前在哪；图标轨把「在哪、哪个面板区」留在原位。悬停预览顶掉「为了点一下标签来回开关侧栏」的两步——浮层不重排内容（连宽度都不让给面板区）所以不闪，320ms 慢于气泡的 120ms：先认名字，再决定要不要展开。按钮不单独在轨上再开一个位置，是为了收起时它还在原来那一行：手不用重新找。 |
 | 动作与菜单 | `actions.ts` 一张动作表定义 id / 两套文案（工具栏写清对象，菜单更短并可带数量）/ 快捷键 / 图标 / 勾选 / 可用性 / 工具栏分组；`menu.ts` 是场景表（行、面板空白、标签、工作区名），只列动作顺序与子菜单；`menus.ts` 只管渲染、键盘与定位（子菜单可以现取：`lazy` 先给一行加载态，拿到后原地替换，不闪整块菜单） | 一个动作只写一次，不可用的动作在场景阶段就消失（菜单里没有灰项，工具栏因为位置固定才保留禁用态）。场景表不碰 DOM，可以单测。执行集中在 `main.ts` 的 `runMenu` / `runAction`：动作实现要摸状态与 IPC，塞进表里只会引入循环依赖。 |
 | 分栏模型 | 二叉树布局，节点是「面板」或「横向/纵向切分」；工作区持有多个面板区（`groups[]`），同一时刻只渲染当前面板区 | 与终端一致：右切、下切可以继续嵌套，才能表达「主目录 + 右侧对照 + 下方目标」这类真实搬文件布局。把「一次可见的一组分栏」抽成面板区，切换面板区就是整块换内容，标签与面板保持 1:1。面板数不设上限，切分与关面板时按叶子数均分；比例可以拖缝改，写回 `state.json`。 |
@@ -196,7 +197,7 @@ Bay 把两者合起来：侧边栏里的每个条目都是一个**页面**，页
 │  运行期视图：各页 entries / 选中 / 过滤词 / 滚动、Agent 会话与卡片、结果文档、    │
 │            剪贴板与撤销栈 —— 全都不持久化                                        │
 └────────────────────────────────────┬───────────────────────────────────────────┘
-                   IPC：45 条命令（请求/响应）+ 21 个事件（流式）
+                   IPC：46 条命令（请求/响应）+ 22 个事件（流式）
 ┌────────────────────────────────────┴───────────────────────────────────────────┐
 │ Rust 主进程                                                                    │
 │  app/  commands.rs（命令薄壳 + 线程编排 + run_serial）· events.rs（事件载荷）    │
@@ -225,6 +226,7 @@ Bay/
 │   ├── app/
 │   │   ├── commands.rs         # 命令薄壳、校验、线程编排、run_serial
 │   │   ├── events.rs           # 事件载荷（camelCase）
+│   │   ├── open_request.rs     # 外部打开：argv / openURLs → 排队 → 前端各开一块面板区
 │   │   ├── state.rs            # AppState：操作表、串行锁、监听、列取表、预览子进程
 │   │   └── agent.rs            # ACP 客户端：子进程、会话、配置项、流式转发
 │   ├── core/
@@ -242,7 +244,7 @@ Bay/
 │   ├── index.html
 │   └── src/
 │       ├── types.ts             # 前后端共享的数据形状
-│       ├── ipc.ts               # 命令/事件封装（45 条命令、21 个事件）
+│       ├── ipc.ts               # 命令/事件封装（46 条命令、22 个事件）
 │       ├── state.ts             # 仓库：工作区/页面/视图缓存、持久化、列目录数据流
 │       ├── layout.ts            # 纯函数：切分、摘除、等分、校验面板区（单测目标）
 │       ├── workspace.ts         # 纯函数：页面/标签/面板区/工作区迁移（单测目标）
@@ -528,7 +530,7 @@ type ResultView = 'translate' | 'compare';
 
 ## 8. IPC 契约
 
-45 条命令（`src/main.rs` 的 `invoke_handler` 与 `ui/src/ipc.ts` 一一对应）、21 个命名事件。命令名与事件名两侧必须同改，`tsc` 能兜住类型但兜不住名字。
+46 条命令（`src/main.rs` 的 `invoke_handler` 与 `ui/src/ipc.ts` 一一对应）、22 个命名事件。命令名与事件名两侧必须同改，`tsc` 能兜住类型但兜不住名字。
 
 | 命令 | 入参 | 返回 | 说明 |
 | --- | --- | --- | --- |
@@ -537,6 +539,7 @@ type ResultView = 'translate' | 'compare';
 | `font_families` | `{}` | `String[]` | 启动时用 `NSFontManager` 探测到的字体族（去私有名、排序去重） |
 | `places` | `{}` | `PlaceInfo[]` | 默认固定标签用的快捷位置（云盘 / 主目录 / 网络 / 废纸篓），只返回确实存在的；不是卷，没有容量 |
 | `is_dir` | `{ path }` | `bool` | 前往输入框的即时校验 |
+| `take_open_paths` | `{}` | `String[]` | 取走排着的外部打开请求（Finder「打开方式」/ 拖到图标 / 命令行），取完即空 |
 | `list_dir` | `{ path, showHidden, requestId }` | `{}` | 结果走 `dir:chunk` / `dir:end` |
 | `cancel` | `{ requestId }` | `{}` | 丢弃后续批次：目录列取、搜索、简介测大小共用同一个 `requestId` 空间 |
 | `search` | `{ path, query, showHidden, rules, requestId }` | `{}` | 递归搜索，`rules` 是全局过滤规则文本（空串＝不过滤）；结果走 `search:chunk` / `search:end` |
@@ -585,7 +588,7 @@ pub enum OpRequest {
 }
 ```
 
-**事件（21 个）**
+**事件（22 个）**
 
 | 事件 | 载荷 | 触发 |
 | --- | --- | --- |
@@ -605,6 +608,7 @@ pub enum OpRequest {
 | `agent:point` | `{ callId, paths, note? }` | 让用户看那几个文件；回话之前 agent 一直等着（`agent_tool_reply`） |
 | `agent:open` | `{ callId, target, place }` | 把某块面板开到眼前（`place` = `here` / `beside`） |
 | `app:close-blocked` | 无 | 关窗或 `⌘Q` 被进行中的文件操作拦下 |
+| `app:open-paths` | 无 | 有外部打开请求排队：前端取走 `take_open_paths` 后各开一块新面板区 |
 | `menu:edit` | `edit:copy` / `edit:cut` / `edit:paste` / `edit:undo` / `edit:select-all` | 加速键落在文件侧 |
 | `drag:end` | 无 | 系统拖放会话结束（放下或取消） |
 
@@ -748,6 +752,12 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 - **配置项**：Agent 在 `session/new` 里报上来的东西就是全部真值（`kind` 只有 `select` / `boolean`，`category` 决定摆哪儿）；Agent 没报就不显示这些控件，前端不猜默认模型。
 - **关页面**：`prunePages()` 在每次结构性改动（关标签、关面板区、单栏、删工作区）之后跑一次，按 `alivePageIds()` 把不在场的目录缓存、会话、卡片与结果文档一起丢掉。
 
+### 9.14 从 Finder / 命令行打开
+
+- **入口与声明**：`tauri.conf.json` 的 `bundle.fileAssociations` 生成 `CFBundleDocumentTypes`，声明 `public.folder` / `public.directory`、`role: Viewer`、`rank: Alternate`。Alternate 让 Bay 只出现在 Finder 右键「打开方式」与「其他…」列表里，不改文件夹的默认打开者；双击文件夹仍然归 Finder。
+- **收路径**：`RunEvent::Opened`（Finder「打开方式」、拖到 Dock 图标、`open -a Bay <目录>`）只取 `file://`；argv（`Bay <目录>`）只留确实存在、不以 `-` 开头的参数。两条路都排进 `open_request` 的进程内队列（不用 `AppState`：冷启动时 `openURLs` 可能比 `setup` 先到，那一刻 `AppState` 还没建好）并 drop 掉重复项，然后把窗口 `unminimize` / `show` / `set_focus`（窗口还没建好就跳过），再发 `app:open-paths`。冷启动时前端还没起，事件发不到，队列兜住这一批。
+- **落地**：前端在 boot 收尾取一次、之后每收到 `app:open-paths` 再取一次；一个路径一块新面板区，复用目录行右键「在新面板区中打开」的 `openPathInNewGroup`（临时标签、插在当前面板区之后并切过去）。路径本身不是目录时（`Bay <文件>`）落到它所在的目录。
+
 ## 10. 交互与快捷键
 
 | 区域 | 交互 |
@@ -798,6 +808,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 | 在终端 / 编辑器中打开 | `open -b <bundle id> <路径>`（`std::process::Command`，不拉自己的 Rust 依赖）；终端传当前目录，编辑器只选中一个时传那一条（文件或文件夹）；终端/编辑器候选用 `NSWorkspace.URLForApplicationWithBundleIdentifier` 探测，「选择其他应用…」用 `NSOpenPanel` 挑 `.app`。失败时把 stderr 当提示，不静默。行菜单的终端入口只给目录。 |
 | 外部应用的持久化 | `state.json` 只存 `terminalApp` / `editorApp` 两个 bundle id；启动时把它们一起传给 `external_apps`，由 LaunchServices 解析显示名。选中的应用被卸载时回退到候选表里第一个可用项，菜单与 tooltip 不会出现空名字。 |
 | 打开方式 | 条目问 LaunchServices：`URLsForApplicationsToOpenURL` 给全部候选，`URLForApplicationToOpenURL` 标出默认那一个；名字走 `NSFileManager.displayNameAtPath`（`wpsoffice.app` 显示成「WPS Office」）；图标画到 32×32 离屏位图再编码 PNG——比让 `NSImage` 自己出 TIFF 快一个数量级（后者按原始 512/1024 光栅化），按 bundle id 缓存在进程里。打开复用 `open -b`；没有 bundle id 的应用不进列表（`open -b` 用不上）。 |
+| 从 Finder 打开 Bay | `Info.plist` 里 `CFBundleDocumentTypes` 声明 `public.folder` / `public.directory`（`role: Viewer`、`LSHandlerRank: Alternate`），Finder 右键文件夹的「打开方式」、把文件夹拖到 Dock 图标、`open -a Bay <目录>` 都走 `application:openURLs:` → `RunEvent::Opened`；命令行 `Bay <目录>` 走 argv（只认确实存在、不以 `-` 开头的参数）。两条路都先排进 `open_request` 的进程内队列，再发 `app:open-paths`——`openURLs` 在冷启动时比 `setup` 还早到、前端更没起来，直接用 `AppState` 存会撞上它还没建好，直接发事件会丢。声明只让 Bay 进菜单，不改文件夹的默认打开者（Finder 双击文件夹由 Finder 自己处理，改不到）。 |
 | TCC 权限 | 被拒时映射 `EPERM`/`EACCES` 为 `PermissionDenied`，状态栏提示具体路径。废纸篓（`~/.Trash`）的内容归「完全磁盘访问权限」：`stat` 不被拦、`readdir` 被拦，所以侧栏有这个入口而列表拿到 `PermissionDenied`——废纸篓页据此换成授权卡（重试 + 打开系统设置），其它目录仍按原文显示（那可能是真的没权限）。 |
 | 主线程 | Tauri 的同步命令在 IPC 回调线程上内联执行（等同主线程）：会阻塞的活已挪走——`volumes` / `open_apps` 走 `spawn_blocking`，`preview_close` 的 `wait` 在后台线程。 |
 | Agent 的 PATH | 从 DMG / 访达启动时继承的 PATH 里没有 homebrew / fnm / nvm：启动前用 `sh -lc` 探测一次（3s 超时），失败回退到内置候选目录；平时复用，进 Agent 设置页、连接失败、点「重试」时丢掉缓存重探——装完 agent 回头就能认出来。 |
@@ -855,13 +866,13 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 
 ## 15. 打包与分发
 
-`tauri build` 出 `.app` / `.dmg`；`bundle.macOS.minimumSystemVersion = 12.0`；release 用默认 profile（无调试信息），0.1.5 实测 `.app` 16.5MB、dmg 5.1MB（引入 ACP 客户端后比 0.1.4 大了约 5MB / 2.2MB）；`Info.plist` 需补 `NSDesktopFolderUsageDescription`、`NSDocumentsFolderUsageDescription`、`NSDownloadsFolderUsageDescription`、`NSRemovableVolumesUsageDescription`（TCC 提示文案）。Developer ID 签名 + `notarytool` 公证、universal binary、自动更新都不在 MVP 内。
+`tauri build` 出 `.app` / `.dmg`；`bundle.macOS.minimumSystemVersion = 12.0`；release 用默认 profile（无调试信息），0.1.5 实测 `.app` 16.5MB、dmg 5.1MB（引入 ACP 客户端后比 0.1.4 大了约 5MB / 2.2MB）；`bundle.fileAssociations` 声明 `public.folder` / `public.directory`（`rank: Alternate`），生成的 `CFBundleDocumentTypes` 让 Bay 出现在 Finder 的「打开方式」里、不改默认打开者；`Info.plist` 需补 `NSDesktopFolderUsageDescription`、`NSDocumentsFolderUsageDescription`、`NSDownloadsFolderUsageDescription`、`NSRemovableVolumesUsageDescription`（TCC 提示文案）。Developer ID 签名 + `notarytool` 公证、universal binary、自动更新都不在 MVP 内。
 
 ## 16. 测试策略
 
-`cargo test` **72 项**、`pnpm test` **309 项**（22 个文件），全部是单测，没有集成测试与端到端。
+`cargo test` **77 项**、`pnpm test` **315 项**（22 个文件），全部是单测，没有集成测试与端到端。
 
-- **Rust**：`pathutil`（NFC / 大小写 / 父子 / 命名 / 冲突命名）、`browse`（隐藏过滤、包与扩展名、错误码映射；搜索剪枝与跳过计数、`!` 例外、`.bayignore`）、`ops`（目录树复制、移动、跳过 / 覆盖、进子树拒绝、重命名与大小写重命名、mkdir、取消、移动合并目录、跳过留在源、分块复制两处取消、失败时带出已落盘条目、同文件判定）、`volumes`、`watch`、`fonts`、`apps`、`measure`、`agent`（流式 kind 映射、stopReason 线名）、`commands`（state.json 备份、panic 回 `OpDone` 且不毒化锁、毒化锁后仍能跑完操作）。
+- **Rust**：`pathutil`（NFC / 大小写 / 父子 / 命名 / 冲突命名）、`browse`（隐藏过滤、包与扩展名、错误码映射；搜索剪枝与跳过计数、`!` 例外、`.bayignore`）、`ops`（目录树复制、移动、跳过 / 覆盖、进子树拒绝、重命名与大小写重命名、mkdir、取消、移动合并目录、跳过留在源、分块复制两处取消、失败时带出已落盘条目、同文件判定）、`volumes`、`watch`、`fonts`、`apps`、`measure`、`agent`（流式 kind 映射、stopReason 线名）、`commands`（state.json 备份、panic 回 `OpDone` 且不毒化锁、毒化锁后仍能跑完操作）、`open_request`（file URL → 路径、argv 只留存在的非开关参数、队列去重与取空）。
 - **前端**：纯函数与表（`layout` / `workspace` / `actions` / `menu` / `settings` / `sidebar` / `state` / `panes` / `fileicons` / `undo` / `list` / `drag` / `clip` / `size` / `accent` / `apps` / `format` / `inspector` / `agent` / `agentpresets` / `translate` / `result`），覆盖面板树不变量、动作可用性与场景顺序、`state.json` 读回与降级、撤销反推、拖放落点、换目录先取消上一条请求、observer 重绑、按在场页面清理会话与结果。
 - **没有自动测试的地方**（靠手测或读码）：`main.ts` 的交互编排（`runAction` / `runMenu` / 操作队列 / 撤销接线）、`ipc.ts` 的名字对齐（`tsc` 只兜类型不兜名字）、`platform/*` 的 AppKit 调用、系统剪贴板的读写（会碰真实剪贴板，不放进自动测试）、真实的 ACP 会话与掉线网络卷。改这些地方时按 §9 的流程逐条手测。
 
@@ -878,6 +889,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 | 默认固定标签 | 「位置」并入固定区：快捷位置 / 挂载卷 / 废纸篓成为可开关的固定标签，卷随插拔增删 | 已完成 |
 | 剪贴板与撤销 | 文件剪贴板 `⌘C`/`⌘X`/`⌘V`、剪切态、撤销栈（含废纸篓放回）、同目录粘贴保护、编辑菜单按焦点分派 | 已完成 |
 | 系统剪贴板互通 | `⌘C` / `⌘X` 写系统剪贴板（Finder 与其它应用可粘贴）、外部复制的文件 `⌘V` 粘进来（按复制）、`changeCount` 认所有权、剪切粘贴后清空 | 已完成 |
+| 从 Finder 打开 | Finder「打开方式」/ 拖到 Dock 图标 / `open -a Bay <目录>` / 命令行 `Bay <目录>`：`public.folder` 声明、`RunEvent::Opened` + argv 收路径、冷启动排队、每个路径一块新面板区 | 已完成 |
 | Agent 与翻译 | ACP 客户端（一个进程、一个会话、一轮一问一答）、会话配置项（模型 / 推理强度）、Agent 页与结果页、翻译的段对对照、拖入落点 | 已完成（0.1.4） |
 | M3 检索与预览 | 目录递归搜索、简介抽屉（含目录大小遍历）已完成；Finder 标签、包处理（Quick Look 已用系统面板落地）待做 | 进行中 |
 | M4 打磨 | 图标缩略图、多窗口、签名公证、性能（分栏缝拖拽已实现，空格预览与键位收敛同批落地） | 进行中 |
@@ -943,6 +955,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 - 2026-11-29：当前工作区的激活态改成小球 + 透明空隙 + 1px 同色细环（不再用底色填满空隙、看成大号实心圆）。
 - 2026-11-29：搜索态可操作结果条目（动作取条目自己的路径，粘贴 / 新建仍不可用，目录结果不给改名）。
 - 2026-11-29：段定位为追加单位；对照导出的配对改从 `blocks` 取，删掉按空行重切与「段数不一致就两节」的兜底。
+- 2026-11-29：外部打开：Finder「打开方式」/ 拖到图标 / 命令行收路径（`public.folder` 声明 + 冷启动排队），每个路径一块新面板区。
 - 2026-11-29：工具栏尾部撤掉 ⋯，外观快捷切换搬进侧栏右下角；工具栏按钮改 `data-tip` 气泡（120ms）；工具栏与状态栏可以一起收起（侧栏按钮 + 设置开关，写 `state.json`）。
 - 2026-11-29：对话卡加工具筐——两条以上调用收成一行（数量 + 种类分布 + 在跑哪条 / 失败数），点筐头开合，单条不筐。
 - 2026-11-29：底栏色点由中轴居中改为贴左（右下角四枚窗口控件会把居中的色点压住），设置齿轮移到这一撮的最右；原型同步。
