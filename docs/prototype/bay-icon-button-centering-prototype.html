@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-variant="before">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 方块图标按钮的图标居中（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+body{
+  margin:0;min-height:100%;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:#e9e9ec;-webkit-font-smoothing:antialiased;user-select:none;
+  background:
+    radial-gradient(1200px 700px at 10% 6%,#2f3d58 0%,transparent 58%),
+    radial-gradient(900px 600px at 92% 94%,#4b2c4e 0%,transparent 62%),
+    linear-gradient(155deg,#12161d,#20262f 55%,#171a20);
+}
+/* ========== 令牌：抄 app 的 ui/src/style.css ========== */
+:root{
+  --bg:#f6f6f7; --sidebar:rgba(238,238,240,.74); --list:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#1f8f81; --chip:rgba(0,0,0,.055);
+  --dots:#bf5af2; --dots2:#ff9f0a; --dots3:#0a84ff;
+  --shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4);
+}
+:root[data-theme="dark"]{
+  --bg:#242426; --sidebar:rgba(38,38,40,.74); --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#3fb6a8; --chip:rgba(255,255,255,.09);
+  --shadow:0 30px 70px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+}
+.g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
+.g.gearf,.g.gearf path{fill:currentColor;stroke:none}
+
+/* ========== 原型外壳 ========== */
+.stage{min-height:100%;display:flex;flex-direction:column;align-items:center;gap:12px;padding:20px 22px 34px}
+.top,.proto,.win,.readout{width:min(100%,1040px)}
+.top{display:flex;align-items:flex-end;gap:12px;color:#fff;flex-wrap:wrap}
+.top h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.2px}
+.top p{margin:3px 0 0;font-size:12px;line-height:1.6;color:rgba(255,255,255,.62);max-width:860px}
+.badge{height:20px;padding:0 7px;border-radius:5px;background:rgba(255,255,255,.14);color:#fff;font-size:10.5px;font-weight:600;letter-spacing:.6px;display:inline-flex;align-items:center}
+.proto{display:flex;align-items:center;gap:9px;flex-wrap:wrap;color:#fff}
+.proto .who{font-size:11.5px;color:rgba(255,255,255,.55)}
+.protoseg{display:flex;gap:1px;background:rgba(255,255,255,.12);border-radius:7px;padding:1px}
+.protoseg button{height:25px;padding:0 10px;border:0;border-radius:6px;background:transparent;color:#d6dae1;font:inherit;font-size:11.5px;cursor:pointer;white-space:nowrap}
+.protoseg button:hover{color:#fff}
+.protoseg button.on{background:rgba(255,255,255,.94);color:#1d1d1f;font-weight:600}
+
+/* ========== 窗口：sidebar 底栏 + 面板工具区 ========== */
+.win{display:flex;gap:0;border-radius:10px;overflow:hidden;background:var(--bg);color:var(--text);box-shadow:var(--shadow)}
+.sidebar{width:246px;flex:none;display:flex;flex-direction:column;min-width:0;background:var(--sidebar);border-right:.5px solid var(--line)}
+.sb-top{flex:none;padding:0 10px 6px}
+.wsrow{display:flex;align-items:center;gap:6px;height:28px}
+.ws-title{flex:1;min-width:0;display:flex;align-items:center;gap:8px;height:28px;padding:0 6px;border:0;border-radius:6px;background:transparent;color:var(--text);font:inherit;font-size:13px;font-weight:600;cursor:default;text-align:left}
+.ws-dot{width:9px;height:9px;flex:none;border-radius:50%;box-shadow:0 0 0 2px rgba(255,255,255,.28)}
+.sb-scroll{flex:1;min-height:84px}
+.zone-sep{margin:8px 6px 5px;height:0;border-top:.5px solid var(--line)}
+.ws-switch{flex:none;display:flex;align-items:center;padding:9px 12px;border-top:.5px solid var(--line)}
+.ws-dots{display:flex;align-items:center;gap:7px}
+.ws-side{flex:1 1 0;min-width:20px;display:flex;align-items:center;justify-content:flex-end;gap:2px}
+.ws-tools{display:flex;align-items:center;flex:none}
+.pane{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--list)}
+.pane-top{display:flex;align-items:center;gap:2px;padding:7px 8px;border-bottom:.5px solid var(--line)}
+.pane-top .gap{flex:1}
+.pane-body{flex:1;padding:10px 12px;font-size:12px;color:var(--dim);line-height:1.9}
+.card{display:flex;align-items:flex-start;gap:10px;padding:8px 10px;border-radius:8px;background:var(--chip)}
+.card .text{flex:1;min-width:0}
+
+/* ========== 要对照的那五枚方块图标按钮（照抄 app 的规则） ========== */
+.iconbtn{flex:none;border:0;border-radius:5px;background:transparent;color:var(--dim);cursor:default;display:grid;place-items:center;font-size:14px;line-height:1}
+/* 悬停底色：本原型把它常显，偏移才看得见 */
+.iconbtn.hot{background:var(--hover);color:var(--text)}
+.sb-toggle{width:22px;height:22px}
+.card-menu{width:22px;height:22px;border-radius:6px}
+.navbtn{width:21px;height:21px;border-radius:4px}
+.pb-btn{width:24px;height:22px}
+.space-gear{width:20px;height:20px}
+.space-gear.chev{width:15px}
+.space-gear.chev .g{width:9px;height:9px;opacity:.7}
+/* 图标尺寸照抄 app：底栏与卡片菜单 14px，侧栏收起键 / 面板返回前进 / 面板菜单用 .g 的默认 16px */
+.iconbtn .g{width:14px;height:14px}
+.sb-toggle .g,.navbtn .g,.pb-btn .g{width:16px;height:16px}
+/* 改后：清掉浏览器默认的 1px 6px padding —— 这一条就是全部差异 */
+:root[data-variant="after"] .iconbtn{padding:0}
+
+/* ========== 实测读数 ========== */
+.readout{display:flex;flex-wrap:wrap;gap:8px;color:#fff}
+.readout div{font-size:11.5px;line-height:1.5;padding:6px 9px;border-radius:7px;background:rgba(0,0,0,.28);color:rgba(255,255,255,.8)}
+.readout b{color:#fff;font-weight:600}
+.readout .bad b{color:#ff9a9a}
+.readout .ok b{color:#8ce99a}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="top">
+    <h1>方块图标按钮：图标没落在悬停底色正中</h1>
+    <span class="badge">PROTOTYPE</span>
+    <p>底栏那四枚窗口控件（主题 / ▾ / 收放 / 设置）以及侧栏收起键、卡片菜单、面板返回前进、面板菜单，都是「固定尺寸方块 + 里面一枚 14–16px 图标」。
+      它们只写了 <code>display:grid; place-items:center</code>，没清浏览器给 button 的默认 <code>padding: 1px 6px</code>：
+      20px 的方块内容盒只剩 8px，14px 的图标装不下，隐式轨道就从内容盒左边起排，图标因此偏按钮（也就是悬停底色）右侧 3px。
+      下面把悬停底色常显作对照，并实时报「图标中心 − 按钮中心」。</p>
+  </div>
+
+  <div class="proto">
+    <span class="who">方案</span>
+    <div class="protoseg" id="variant">
+      <button data-v="before" class="on">改前</button>
+      <button data-v="after">改后（padding: 0）</button>
+    </div>
+    <span class="who">外观</span>
+    <div class="protoseg" id="theme">
+      <button data-t="light" class="on">亮色</button>
+      <button data-t="dark">暗色</button>
+    </div>
+  </div>
+
+  <div class="win">
+    <aside class="sidebar">
+      <div class="sb-top">
+        <div class="wsrow">
+          <button class="ws-title"><span class="ws-dot" style="background:var(--dots)"></span><span>Bay</span><span style="color:var(--dim);font-size:9px">⌄</span></button>
+          <button class="sb-toggle iconbtn hot" data-probe="侧栏收起键"><svg class="g" viewBox="0 0 16 16"><path d="M1.9 3.9h9.7"/><path d="M1.9 8h6.8"/><path d="M1.9 12.1h9.7"/><path d="M13.8 4.1 10.9 8l2.9 3.9"/></svg></button>
+        </div>
+      </div>
+      <div class="sb-scroll">
+        <div class="zone-sep"></div>
+      </div>
+      <div class="ws-switch">
+        <span class="ws-dots">
+          <button class="ws-dot" style="background:var(--dots);opacity:1"></button>
+          <button class="ws-dot" style="background:var(--dots2);opacity:.5"></button>
+          <button class="ws-dot" style="background:var(--dots3);opacity:.5"></button>
+        </span>
+        <span class="ws-side">
+          <span class="ws-tools">
+            <button class="space-gear iconbtn" data-probe="主题快捷"><svg class="g" viewBox="0 0 16 16"><path d="M13.2 10.1A5.6 5.6 0 0 1 5.9 2.8a5.6 5.6 0 1 0 7.3 7.3Z"/></svg></button>
+            <button class="space-gear chev iconbtn" data-probe="外观下拉"><svg class="g" viewBox="0 0 16 16"><path d="M3.6 6 8 10.4 12.4 6"/></svg></button>
+          </span>
+          <button class="space-gear iconbtn hot" data-probe="收放上下栏"><svg class="g" viewBox="0 0 16 16"><rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M1.9 5.9h12.2M1.9 10.1h12.2"/></svg></button>
+          <button class="space-gear iconbtn hot" data-probe="设置"><svg class="g gearf" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M13.20 6.97 14.96 7.25 14.96 8.75 13.20 9.03 12.41 10.94 13.45 12.39 12.39 13.45 10.94 12.41 9.03 13.20 8.75 14.96 7.25 14.96 6.97 13.20 5.06 12.41 3.61 13.45 2.55 12.39 3.59 10.94 2.80 9.03 1.04 8.75 1.04 7.25 2.80 6.97 3.59 5.06 2.55 3.61 3.61 2.55 5.06 3.59 6.97 2.80 7.25 1.04 8.75 1.04 9.03 2.80 10.94 3.59 12.39 2.55 13.45 3.61 12.41 5.06Z M10.6 8A2.6 2.6 0 1 0 5.4 8A2.6 2.6 0 1 0 10.6 8Z"/></svg></button>
+        </span>
+      </div>
+    </aside>
+    <section class="pane">
+      <div class="pane-top">
+        <button class="navbtn iconbtn hot" data-probe="面板后退"><svg class="g" viewBox="0 0 16 16"><path d="M10 3.4 5.2 8l4.8 4.6"/></svg></button>
+        <button class="navbtn iconbtn" data-probe="面板前进"><svg class="g" viewBox="0 0 16 16"><path d="M6 3.4 10.8 8 6 12.6"/></svg></button>
+        <span class="gap"></span>
+        <button class="pb-btn iconbtn hot" data-probe="面板菜单"><svg class="g" viewBox="0 0 16 16"><circle cx="3" cy="8" r="1.2" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.2" fill="currentColor" stroke="none"/><circle cx="13" cy="8" r="1.2" fill="currentColor" stroke="none"/></svg></button>
+      </div>
+      <div class="pane-body">
+        <div class="card">
+          <div class="text">对话卡右上角的卡片菜单也是同一个方块按钮。</div>
+          <button class="card-menu iconbtn hot" data-probe="卡片菜单"><svg class="g" viewBox="0 0 16 16"><circle cx="3" cy="8" r="1.2" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.2" fill="currentColor" stroke="none"/><circle cx="13" cy="8" r="1.2" fill="currentColor" stroke="none"/></svg></button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="readout" id="readout"></div>
+</div>
+
+<script>
+const root = document.documentElement;
+const seg = (id, attr, apply) => {
+  document.getElementById(id).addEventListener('click', (e) => {
+    const b = e.target.closest('button');
+    if (!b) return;
+    for (const x of e.currentTarget.children) x.classList.toggle('on', x === b);
+    apply(b.dataset[attr]);
+    measure();
+  });
+};
+seg('variant', 'v', (v) => { root.dataset.variant = v; });
+seg('theme', 't', (t) => { root.dataset.theme = t; });
+
+/** 逐个量：图标（或文字）中心与按钮中心差多少。差 > 0.5px 就是肉眼能看出来的偏移。 */
+function measure() {
+  const out = [];
+  for (const btn of document.querySelectorAll('[data-probe]')) {
+    const inner = btn.querySelector('svg');
+    const b = btn.getBoundingClientRect();
+    const i = inner.getBoundingClientRect();
+    out.push({
+      name: btn.dataset.probe,
+      dx: +(i.x + i.width / 2 - (b.x + b.width / 2)).toFixed(1),
+      dy: +(i.y + i.height / 2 - (b.y + b.height / 2)).toFixed(1),
+    });
+  }
+  document.getElementById('readout').innerHTML = out
+    .map((r) => {
+      const bad = Math.abs(r.dx) > 0.5 || Math.abs(r.dy) > 0.5;
+      return `<div class="${bad ? 'bad' : 'ok'}">${r.name}：图标偏离 <b>x ${r.dx > 0 ? '+' : ''}${r.dx}px / y ${r.dy > 0 ? '+' : ''}${r.dy}px</b></div>`;
+    })
+    .join('');
+}
+measure();
+window.addEventListener('resize', measure);
+</script>
+</body>
+</html>
