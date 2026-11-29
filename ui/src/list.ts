@@ -1,3 +1,4 @@
+import { appIconHTML } from './appicons';
 import { esc, fmtDate, fmtSize, samePath } from './format';
 import { fileIcon } from './fileicons';
 import { I, kindLabel } from './icons';
@@ -79,7 +80,7 @@ export function rowHTML(entry: Entry, index: number, selected: boolean, cut = fa
   const zebra = index % 2 === 1;
   const cls = `row${zebra ? ' zebra' : ''}${selected ? ' sel' : ''}${cut ? ' cut' : ''}${busy ? ' busy' : ''}`;
   return `<div class="${cls}" style="top:calc(var(--row-h) * ${index})" data-name="${esc(entry.name)}" data-kind="${entry.kind}"${dropAttrs(entry)} title="${esc(titleOf(entry))}">
-      <div class="c-name">${busy ? SPIN : fileIcon(entry)}<span class="nm">${esc(entry.name)}</span></div>
+      <div class="c-name">${busy ? SPIN : (appIconHTML(entry, 32) ?? fileIcon(entry))}<span class="nm">${esc(entry.name)}</span></div>
       <div class="c-date">${fmtDate(entry.mtimeMs)}</div>
       <div class="c-size">${busy ? esc(busy) : fmtSize(entry)}</div>
       <div class="c-kind">${kindLabel(entry)}</div>
@@ -125,7 +126,7 @@ export function searchRowHTML(
   return `<div class="row searchrow${zebra ? ' zebra' : ''}${selected ? ' sel' : ''}${cut ? ' cut' : ''}${busy ? ' busy' : ''}" style="top:calc(var(--row-h) * ${
     index
   })" data-name="${esc(entry.path)}" data-kind="${entry.kind}"${dropAttrs(entry)} title="${esc(titleOf(entry))}">
-      <div class="c-name">${busy ? SPIN : fileIcon(entry)}<span class="nm">${highlight(entry.name, query)}</span></div>
+      <div class="c-name">${busy ? SPIN : (appIconHTML(entry, 32) ?? fileIcon(entry))}<span class="nm">${highlight(entry.name, query)}</span></div>
       <div class="c-loc">${esc(locationOf(entry, root))}</div>
       <div class="c-date">${fmtDate(entry.mtimeMs)}</div>
       <div class="c-size">${busy ? esc(busy) : fmtSize(entry)}</div>
@@ -148,7 +149,7 @@ export function searchEmptyHTML(view: PageView): string {
 
 export function tileHTML(entry: Entry, selected: boolean, cut = false, busy: string | null = null): string {
   return `<div class="tile${selected ? ' sel' : ''}${cut ? ' cut' : ''}${busy ? ' busy' : ''}" data-name="${esc(entry.name)}" data-kind="${entry.kind}"${dropAttrs(entry)} title="${esc(titleOf(entry))}">
-      ${busy ? SPIN : fileIcon(entry)}<span class="tname">${esc(entry.name)}</span>${busy ? `<span class="tbusy">${esc(busy)}</span>` : ''}
+      ${busy ? SPIN : (appIconHTML(entry, 96) ?? fileIcon(entry))}<span class="tname">${esc(entry.name)}</span>${busy ? `<span class="tbusy">${esc(busy)}</span>` : ''}
     </div>`;
 }
 

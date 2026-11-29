@@ -32,6 +32,7 @@ Bay 把两者合起来：侧边栏里的每个条目都是一个**页面**，页
 - `docs/prototype/bay-trash-permission-prototype.html`：废纸篓在 TCC「完全磁盘访问权限」未授权时的错误态——系统原文 / 只改文案 / 专属权限卡（重试 + 打开系统设置）三种对照，明暗两套；卡片的识别条件是废纸篓页的 `permissionDenied`。
 - `docs/prototype/bay-icon-button-centering-prototype.html`：方块图标按钮（底栏四枚窗口控件、侧栏收起键、卡片菜单、面板返回 / 前进、面板菜单）里图标与悬停底色的对中——改前 / 改后（`padding: 0`）对照，明暗两套，实时报每枚按钮「图标中心 − 按钮中心」的实测偏移。
 - `docs/prototype/bay-refresh-prototype.html`：文件列表手动刷新——工具栏显示组、面板空白菜单与 `⌘R` 三个入口，目录页 / 搜索态 / Agent 标签 / 设置页四种场景，明暗两套；可右键出菜单、点回环按钮或按 `⌘R` 看刷新。
+- `docs/prototype/bay-app-icons-prototype.html`：包（`.app` 等）用系统真图标——列表 / 图标视图 / 搜索结果 / 简介四处、取不到时退回主题图标、两档尺寸与缓存口径；可切列表 / 图标视图、暗色与「取不到图标」对照。
 
 ## 2. 目标与非目标
 
@@ -182,7 +183,7 @@ Bay 把两者合起来：侧边栏里的每个条目都是一个**页面**，页
 | 打开/定位 | `NSWorkspace.openURL` / `selectFile:inFileViewerRootedAtPath:` | 不经 shell，交给系统默认应用。 |
 | 搜索 | 过滤（当前目录已加载项，前端即时）与递归搜索（`ignore` crate 遍历，流式分批）分离；搜索按设置里的全局过滤规则剪枝，被剪路径单独记下来让它们自身仍可命中 | 遍历、符号链接环、权限错误交给 `ignore`（fd 与 ripgrep 的引擎），不自己写递归。全局规则是一份存在 `state.json` 的 gitignore 语法文本（默认值就是原来那 7 个目录名），由 `GitignoreBuilder::add_line` 在内存解析、不落临时文件，**不**读 `.gitignore`——那等于把「项目作者想藏什么」带进文件管理器；用户自己的局部规则仍走 `.bayignore`（`add_custom_ignore_filename`，不要求 git 仓库）。剪枝只决定递归方向，不改任何列表的显示。 |
 | 预览 v1 | 空格调系统 Quick Look（`qlmanage -p`），同一时刻只留一个面板，再按一次或换目录就关 | `QLPreviewPanel` 要挂 NSWindow 响应链、得单独验证；先用系统面板拿到「按空格就能看」的行为，代价是面板不属于本窗口、也不跟着选中项走。 |
-| 图标 | 前端按类型内置 SVG，另可切两套开源主题（Material Icon Theme / Catppuccin Icons），数据由 `scripts/build-fileicons.mjs` 生成；系统缩略图排 M4 | 每个文件调 `NSWorkspace.icon(forFile:)` 成本高且缓存难管；主题包本身就是「名字 → 图标」的映射表，正好替换内置的分派，代价是一次构建期子集化。 |
+| 图标 | 前端按类型内置 SVG，另可切两套开源主题（Material Icon Theme / Catppuccin Icons），数据由 `scripts/build-fileicons.mjs` 生成；**包（`.app` 等）例外**：走 `bundle_icons` 取系统真图标（按路径＋修改时间＋尺寸缓存，进程内上限 1024 枚），取不到退回主题的通用应用图标；图片 / PDF 内容缩略图仍排 M4 | 每个文件调 `NSWorkspace.icon(forFile:)` 成本高且缓存难管，所以只对包付这笔钱——目录里包是少数，用户却最能认出自己的应用图标；主题包本身就是「名字 → 图标」的映射表，正好替换内置的分派，代价是一次构建期子集化。 |
 | 分发 | 非沙盒 + Developer ID 签名 + 公证（M4 之前只本地构建） | 沙盒拿不到 `~/Library`、外接卷；文件管理器必须全盘可读写。 |
 | 窗口 | v1 单窗口 | 工作区 + 面板区已覆盖多窗口的主要用途。 |
 | Agent 接入 | 外部 ACP 客户端作为独立子进程，`sh -c <命令>` 起起来，走 ACP 握手；一个进程、一个会话、一轮一问一答 | 不在主进程里跑模型逻辑，也不绑死某一家 CLI：ACP 是开放协议，换 Agent 只改一条命令。一次一轮是为了让卡片归属、取消与队列语义都简单（并行会话要另立路由）。 |
@@ -544,7 +545,7 @@ type ResultView = 'translate' | 'compare';
 
 ## 8. IPC 契约
 
-46 条命令（`src/main.rs` 的 `invoke_handler` 与 `ui/src/ipc.ts` 一一对应）、22 个命名事件。命令名与事件名两侧必须同改，`tsc` 能兜住类型但兜不住名字。
+47 条命令（`src/main.rs` 的 `invoke_handler` 与 `ui/src/ipc.ts` 一一对应）、22 个命名事件。命令名与事件名两侧必须同改，`tsc` 能兜住类型但兜不住名字。
 
 | 命令 | 入参 | 返回 | 说明 |
 | --- | --- | --- | --- |
@@ -572,6 +573,7 @@ type ResultView = 'translate' | 'compare';
 | `external_apps` | `{ terminal, editor }` | `{ terminals, editors }` | 已安装的终端 / 编辑器候选；设置里选过的 bundle id 即使不在候选表里也带进列表 |
 | `open_with_app` | `{ bundle, path }` | `{}` | `open -b <bundle id> <目录>`；失败时把 stderr 当提示 |
 | `open_apps` | `{ path }` | `[OpenTarget]` | 能打开这个条目的应用（LaunchServices），默认应用在前，`icon` 是 32px PNG data URL；**async** |
+| `bundle_icons` | `{ paths, px }` | `[BundleIcon]` | 列表里的包（`.app` 等）要的系统图标：一批最多 256 条，`px` 夹在 16–128，取不到的 `icon` 是空串；**async**，离屏光栅化在阻塞池里跑 |
 | `choose_app` | `{}` | `{ id, name } \| null` | 系统应用选择面板（`NSOpenPanel`），取消返回 null |
 | `preview_file` / `preview_close` | `{ path }` / `{}` | `{}` | 系统 Quick Look 面板（`qlmanage -p`），同一时刻只留一个；收尸在后台线程 |
 | `write_text` | `{ path, contents }` | `{}` | 导出：把一段文本写成文件（目标已存在时拒绝，不覆盖） |
@@ -643,6 +645,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 1. 目录页导航 → 新 `requestId` → 清空该页列表并显示加载态，旧请求标记过期。
 2. Rust `read_dir`，每 256 条组装 `Entry` 发一批；隐藏过滤（点开头 / `UF_HIDDEN`）在 Rust 做；取消标志每批检查一次。
 3. 前端只接收当前 `pendingReq` 的批次，按当前排序重排并重画可见窗口；`dir:end` 后更新计数与状态栏。
+4. 渲染时碰到还没取图标的包，把路径排进 `appicons.ts` 的队列：一拍之后合并成一次 `bundle_icons`（列表 32px、图标视图 96px），回包填进缓存后只重画目录页的行与简介抽屉（`paintPane` 按可见窗口渲染，滚动位置不动；正在就地重命名的那块跳过，下次重绘自然带上图标）——图标到之前行里是主题的通用应用图标，不占位、不跳行。
 
 ### 9.2 监听与刷新
 
@@ -838,7 +841,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 | 打开方式 | 条目问 LaunchServices：`URLsForApplicationsToOpenURL` 给全部候选，`URLForApplicationToOpenURL` 标出默认那一个；名字走 `NSFileManager.displayNameAtPath`（`wpsoffice.app` 显示成「WPS Office」）；图标画到 32×32 离屏位图再编码 PNG——比让 `NSImage` 自己出 TIFF 快一个数量级（后者按原始 512/1024 光栅化），按 bundle id 缓存在进程里。打开复用 `open -b`；没有 bundle id 的应用不进列表（`open -b` 用不上）。 |
 | 从 Finder 打开 Bay | `Info.plist` 里 `CFBundleDocumentTypes` 声明 `public.folder` / `public.directory`（`role: Viewer`、`LSHandlerRank: Alternate`），Finder 右键文件夹的「打开方式」、把文件夹拖到 Dock 图标、`open -a Bay <目录>` 都走 `application:openURLs:` → `RunEvent::Opened`；命令行 `Bay <目录>` 走 argv（只认确实存在、不以 `-` 开头的参数）。两条路都先排进 `open_request` 的进程内队列，再发 `app:open-paths`——`openURLs` 在冷启动时比 `setup` 还早到、前端更没起来，直接用 `AppState` 存会撞上它还没建好，直接发事件会丢。声明只让 Bay 进菜单，不改文件夹的默认打开者（Finder 双击文件夹由 Finder 自己处理，改不到）。 |
 | TCC 权限 | 被拒时映射 `EPERM`/`EACCES` 为 `PermissionDenied`，状态栏提示具体路径。废纸篓（`~/.Trash`）的内容归「完全磁盘访问权限」：`stat` 不被拦、`readdir` 被拦，所以侧栏有这个入口而列表拿到 `PermissionDenied`——废纸篓页据此换成授权卡（重试 + 打开系统设置），其它目录仍按原文显示（那可能是真的没权限）。 |
-| 主线程 | Tauri 的同步命令在 IPC 回调线程上内联执行（等同主线程）：会阻塞的活已挪走——`volumes` / `open_apps` 走 `spawn_blocking`，`preview_close` 的 `wait` 在后台线程。 |
+| 主线程 | Tauri 的同步命令在 IPC 回调线程上内联执行（等同主线程）：会阻塞的活已挪走——`volumes` / `open_apps` / `bundle_icons` 走 `spawn_blocking`，`preview_close` 的 `wait` 在后台线程。 |
 | Agent 的 PATH | 从 DMG / 访达启动时继承的 PATH 里没有 homebrew / fnm / nvm：启动前用 `sh -lc` 探测一次（3s 超时），失败回退到内置候选目录；平时复用，进 Agent 设置页、连接失败、点「重试」时丢掉缓存重探——装完 agent 回头就能认出来。 |
 | 卷 | `/Volumes` 目录枚举 + `statfs` 容量，按设备号去重（启动卷也在 `/Volumes` 下出现一次）。 |
 | 主题 | 默认只靠 `prefers-color-scheme`；用户显式选亮/暗时写 `html[data-theme]` 覆盖同一套 CSS 变量，系统外观变化监听会跟随刷新（选「跟随系统」时）。 |
@@ -849,7 +852,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 
 ## 12. 并发、取消与一致性
 
-- **谁在主线程**：Tauri 的同步命令在 IPC 回调线程上内联执行（等价于主线程），所以 `volumes`（`statfs` 每个挂载点）与 `open_apps`（每个候选应用离屏光栅化 32px 图标）改成 `async fn` + `spawn_blocking`；`preview_close` 把子进程的 `wait` 丢到后台线程。掉线的 SMB/NFS 不会再把整个界面冻住。
+- **谁在主线程**：Tauri 的同步命令在 IPC 回调线程上内联执行（等价于主线程），所以 `volumes`（`statfs` 每个挂载点）、`open_apps`（每个候选应用离屏光栅化 32px 图标）与 `bundle_icons`（一批包的图标）改成 `async fn` + `spawn_blocking`；`preview_close` 把子进程的 `wait` 丢到后台线程。掉线的 SMB/NFS 不会再把整个界面冻住。
 - 文件操作在独立线程执行，全局串行；每个 op 有取消标志，块边界、每个条目之间与**大文件分块循环的每一块之前**都检查。
 - 压缩 / 解压的子进程同样在这条线程上等：stdin 接 `/dev/null`（不然加密包会在 stderr 上反复问密码），stderr 由独立线程逐行读走（不读会把管道写满、子进程卡死），主循环每 50ms 看一次取消标志，命中就 kill + wait 回收；同一条循环每 100ms 顺手发一次进度——解压数 stderr 上的 `x ` 行，压缩只能 `stat` 一次正在写的 zip（每秒 10 次，代价可忽略，也不去扫源目录）。
 - **panic 收口**：串行段收在 `app/commands.rs` 的 `run_serial` 里——`catch_unwind` 包住 `ops::execute`，不管正常返回、报错还是 panic，都必发一条 `op:done` 并从 `AppState.ops` 里摘掉这一条；锁被毒化时取 `into_inner()` 继续跑。`busy()` 遇毒化锁按「没有操作在跑」处理。否则一次 panic 会连锁成「前端永远转圈 + 窗口永远关不掉」。
@@ -900,7 +903,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 
 ## 16. 测试策略
 
-`cargo test` **92 项**、`pnpm test` **337 项**（24 个文件），全部是单测，没有集成测试与端到端。
+`cargo test` **93 项**、`pnpm test` **341 项**（24 个文件），全部是单测，没有集成测试与端到端。
 
 - **Rust**：`pathutil`（NFC / 大小写 / 父子 / 命名 / 冲突命名）、`browse`（隐藏过滤、包与扩展名、错误码映射；搜索剪枝与跳过计数、`!` 例外、`.bayignore`）、`ops`（目录树复制、移动、跳过 / 覆盖、进子树拒绝、重命名与大小写重命名、mkdir、取消、移动合并目录、跳过留在源、分块复制两处取消、失败时带出已落盘条目、同文件判定）、`volumes`、`watch`、`fonts`、`apps`、`measure`、`archive`（后缀识别、越界成员、剥目录判断、用 ditto / bsdtar 在临时目录里真压真解一遍）、`agent`（流式 kind 映射、stopReason 线名）、`commands`（state.json 备份、panic 回 `OpDone` 且不毒化锁、毒化锁后仍能跑完操作）、`open_request`（file URL → 路径、argv 只留存在的非开关参数、队列去重与取空）。
 - **前端**：纯函数与表（`layout` / `workspace` / `actions` / `menu` / `settings` / `sidebar` / `state` / `panes` / `fileicons` / `undo` / `list` / `drag` / `clip` / `size` / `accent` / `apps` / `format` / `inspector` / `agent` / `agentpresets` / `translate` / `result`），覆盖面板树不变量、动作可用性与场景顺序、`state.json` 读回与降级、撤销反推、拖放落点、换目录先取消上一条请求、observer 重绑、按在场页面清理会话与结果。
@@ -1002,3 +1005,4 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 - 2026-11-29：压缩与解压：右键两项，创建 ditto / 多选 bsdtar、解压 bsdtar，越界成员整包拒绝，撤销走废纸篓。
 - 2026-11-30：压缩解压可见化：进度事件带 `target`，压缩按已写入字节 + 不定式条报进度，正在写的条目在列表里带「压缩中 / 解压中」标识。
 - 2026-11-29：刷新给出可见反馈——刷新图标一直转 + 面板顶上一段不定长进度线，至少留 320ms，8s 兜底。
+- 2026-11-30：包（`.app` 等）改用系统真图标（`bundle_icons` 批量取、按路径＋修改时间＋尺寸缓存），列表 32px / 图标视图 96px，取不到退回主题图标；图标主题只管其余条目。

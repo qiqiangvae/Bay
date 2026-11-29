@@ -2,6 +2,7 @@ import './ctp.css';
 import './style.css';
 import { ACTIONS, type ActionId } from './actions';
 import { activeApp, externalApps, loadExternalApps, openTarget } from './apps';
+import { setAppIconsListener } from './appicons';
 import { askConflict, helpVisible, resetConfirmVisible, showHelp, showResetConfirm, toast, wireToast } from './dialogs';
 import { dropLabel, outsideWindow, resolveDrop, resolveOsDrop, type DropHit, type DropPlan } from './drag';
 import { clipCount, effectiveClip, pastePlan } from './clip';
@@ -55,6 +56,7 @@ import {
   onMeasureEnd,
   onMeasureProgress,
   peekInspector,
+  repaintInspector,
   syncInspector,
   toggleInspector,
 } from './inspector';
@@ -414,6 +416,19 @@ function refreshStop(): void {
   document.getElementById('wtoolbar')?.classList.remove('reloading');
   // 按类名收，不按 data-pane：刷新途中换了标签，那块面板已经不是原来那一页了。
   document.querySelectorAll('.pane.refreshing').forEach((el) => el.classList.remove('refreshing'));
+}
+
+/**
+ * 包的系统图标到货后重画：只碰目录页的行（保留滚动位置），正在就地重命名的那块跳过——
+ * 图标晚一点到没关系，别把用户正在打的字冲掉。
+ */
+function repaintAppIcons(): void {
+  for (const el of document.querySelectorAll<HTMLElement>('.pane[data-pane]')) {
+    const pageId = el.dataset.pane;
+    if (!pageId || el.querySelector('.ren')) continue;
+    paintPane(pageId);
+  }
+  repaintInspector();
 }
 
 function onListingChanged(pageId: string): void {
@@ -4785,6 +4800,8 @@ async function boot(): Promise<void> {
 
   hooks.listingChanged = onListingChanged;
   hooks.fileIconsChanged = () => renderPanes();
+  // 包（.app 等）的系统图标是后到的：到一批只重画行与简介，行里原地换上真图标。
+  setAppIconsListener(repaintAppIcons);
   hooks.inspectorChanged = () => renderStatusBar();
   wireToast();
   wireMenus();

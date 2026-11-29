@@ -428,6 +428,25 @@ pub async fn open_apps(path: String) -> Vec<apps::OpenTarget> {
         .unwrap_or_default()
 }
 
+/// 列表里的包（`.app` 等）要的系统图标：一次一批，全部离屏光栅化所以挪出主线程。
+/// 取不到的条目 `icon` 是空串，前端退回主题图标。
+#[tauri::command]
+pub async fn bundle_icons(paths: Vec<String>, px: u32) -> Vec<apps::BundleIcon> {
+    let px = px.clamp(16, 128);
+    tauri::async_runtime::spawn_blocking(move || {
+        paths
+            .into_iter()
+            .take(apps::BUNDLE_ICON_BATCH)
+            .map(|path| apps::BundleIcon {
+                icon: apps::bundle_icon(&path, px),
+                path,
+            })
+            .collect()
+    })
+    .await
+    .unwrap_or_default()
+}
+
 /// 系统应用选择面板：取消时返回 null。
 #[tauri::command]
 pub fn choose_app(app: AppHandle) -> Result<Option<apps::ExternalApp>, FsError> {
