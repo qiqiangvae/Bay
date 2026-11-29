@@ -1,5 +1,6 @@
 import { ACTIONS, menuLabel, type ActionCtx, type ActionId } from './actions';
 import { SKIN_LABEL, SKINS, THEME_LABEL, THEME_MODES } from './appearance';
+import { isTextName } from './textfile';
 import { isArchiveName } from './format';
 import { isDirEntry } from './list';
 import type { Entry, Page, Skin, SortKey, SpaceColor, ThemeMode } from './types';
@@ -86,6 +87,7 @@ function actx(c: MenuContext): ActionCtx {
     panes: c.panes,
     open: c.open,
     leadIsDir: c.lead ? isDirEntry(c.lead) : c.page.kind === 'dir',
+    leadIsText: c.lead ? isTextName(c.lead.name) : false,
     leadName: c.lead?.name,
     leadIsArchive: c.lead ? isArchiveName(c.lead.name) : false,
     search: c.search,
@@ -244,6 +246,7 @@ export function rowMenu(c: MenuContext): MenuNode[] {
   return groups(
     [
       item('open', c, { arg: path }),
+      item('editText', c, { arg: path }),
       item('openWith', c, { arg: path }),
       item('openNewGroup', c, { arg: path }),
       item('openSplitRow', c, { arg: path }),

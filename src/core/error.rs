@@ -12,6 +12,9 @@ pub enum ErrorCode {
     Busy,
     InvalidPath,
     Cancelled,
+    TooLarge,
+    NotText,
+    Conflict,
     Io,
 }
 
@@ -46,6 +49,8 @@ impl FsError {
             Some(libc::ENOENT) => ErrorCode::NotFound,
             Some(libc::EACCES) | Some(libc::EPERM) => ErrorCode::PermissionDenied,
             Some(libc::ENOTDIR) => ErrorCode::NotADirectory,
+            // 对目录读/写：前端只有 notADirectory 这一个「这是目录不是文件」的码。
+            Some(libc::EISDIR) => ErrorCode::NotADirectory,
             Some(libc::ENOSPC) => ErrorCode::DiskFull,
             Some(libc::EBUSY) => ErrorCode::Busy,
             Some(libc::EINVAL) => ErrorCode::InvalidPath,

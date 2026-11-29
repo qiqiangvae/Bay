@@ -22,6 +22,7 @@ import {
   APP_ICON_STYLES,
   CAT_FLAVORS,
   CONFLICT_POLICIES,
+  EDITOR_MODES,
   FILE_ICON_THEMES,
   GLASS_TIERS,
   LIST_DENSITIES,
@@ -60,6 +61,7 @@ import type {
   CatFlavor,
   ConflictPolicy,
   ExternalAppKind,
+  EditorMode,
   FileIconTheme,
   GlassTier,
   ListDensity,
@@ -94,6 +96,7 @@ const FILE_ICON_LABEL: Record<FileIconTheme, string> = { bay: 'Bay 内置', mate
 const CAT_FLAVOR_LABEL: Record<CatFlavor, string> = { auto: '跟随主题', latte: 'Latte', frappe: 'Frappé', macchiato: 'Macchiato', mocha: 'Mocha' };
 const DENSITY_LABEL: Record<ListDensity, string> = { compact: '紧凑', normal: '标准', comfy: '宽松' };
 const TEXT_SIZE_LABEL: Record<ListTextSize, string> = { small: '小', normal: '标准', large: '大' };
+const EDITOR_MODE_LABEL: Record<EditorMode, string> = { edit: '编辑', preview: '预览', live: '实时' };
 
 let appInfo: AppInfo = { version: '—', statePath: '' };
 /** 过滤框里的词：只活在这一次会话里，不进 state.json。 */
@@ -336,6 +339,7 @@ const MODULES = [
   { id: 'sidebar', name: '侧栏与标签', icon: I.sidebar },
   { id: 'search', name: '搜索', icon: I.search },
   { id: 'agents', name: 'Agents 与能力', icon: I.spark },
+  { id: 'editor', name: '编辑器', icon: I.doc },
   { id: 'apps', name: '应用与操作', icon: I.terminal },
   { id: 'data', name: '数据与关于', icon: I.info },
 ] as const;
@@ -474,6 +478,16 @@ const finderGroup = (): string =>
   ) +
   `</div>${finderBanner()}</div>`;
 
+const editorGroup = (): string =>
+  group(
+    '内置编辑器',
+    row(
+      '打开 Markdown 时的模式',
+      '编辑只给源码、预览只读、实时边看边改。这里定的是默认值：之后在面板工具区里切换，只影响那块面板。',
+      seg('editorMode', store.editorMode, EDITOR_MODES.map((mode) => [mode, EDITOR_MODE_LABEL[mode]])),
+    ),
+  );
+
 const appsGroup = (): string =>
   groupWithDesc('外部应用', '工具栏的按钮用这个应用打开当前目录。', appRow('terminal') + appRow('editor')) +
   finderGroup() +
@@ -512,6 +526,7 @@ const MODULE_BODY: Record<ModuleId, () => string> = {
   sidebar: sidebarGroup,
   search: searchGroup,
   agents: agentsGroup,
+  editor: editorGroup,
   apps: appsGroup,
   data: dataGroup,
 };
@@ -713,6 +728,8 @@ function settingValue(key: string): string | number | boolean {
       return store.defaultMode;
     case 'defaultSort':
       return store.defaultSort;
+    case 'editorMode':
+      return store.editorMode;
     case 'pinPathStyle':
       return store.pinPathStyle;
     case 'railStart':
@@ -795,6 +812,10 @@ export function applySetting(key: string, value: string): boolean {
       break;
     case 'defaultSort':
       store.defaultSort = value as SortKey;
+      break;
+    // 只影响之后新开的编辑页；已经开着的那块保持自己的形态。
+    case 'editorMode':
+      if (EDITOR_MODES.includes(value as EditorMode)) store.editorMode = value as EditorMode;
       break;
     case 'pinPathStyle':
       if (PIN_PATH_STYLES.includes(value as PinPathStyle)) store.pinPathStyle = value as PinPathStyle;

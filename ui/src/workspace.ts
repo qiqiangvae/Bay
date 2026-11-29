@@ -1,5 +1,16 @@
+import { baseName } from './format';
 import * as L from './layout';
-import type { GroupLayout, LayoutNode, Page, PageDefaults, PageKind, PageOrigin, SpaceColor, Workspace } from './types';
+import type {
+  EditorMode,
+  GroupLayout,
+  LayoutNode,
+  Page,
+  PageDefaults,
+  PageKind,
+  PageOrigin,
+  SpaceColor,
+  Workspace,
+} from './types';
 
 let seq = 0;
 
@@ -72,6 +83,16 @@ export function makeResultPage(): Page {
   return makeShellPage('translation');
 }
 
+/** 编辑页：有路径、有当前态，但没有历史与选中——它不导航，也不参与文件操作。 */
+export function makeEditorPage(path: string, mode: EditorMode): Page {
+  return {
+    ...makeShellPage('settings'),
+    kind: 'editor',
+    path,
+    editorMode: mode,
+  };
+}
+
 /** 目录页是唯一有路径、历史、选中与文件操作的页面。类型谓词：判过之后就能按目录页用。 */
 export type DirPage = Page & { kind: 'dir' };
 export function isDirPage(page: Page | undefined): page is DirPage {
@@ -87,6 +108,7 @@ export function shellPageName(page: Page): string {
   if (page.kind === 'settings') return '设置';
   if (page.kind === 'agent') return `Agent: ${page.title || '新会话'}`;
   if (page.kind === 'translation') return `译文: ${page.title || '译文'}`;
+  if (page.kind === 'editor') return baseName(page.path);
   return '';
 }
 
@@ -574,7 +596,9 @@ export function duplicateWorkspace(ws: Workspace): Workspace {
           ? makeAgentPage()
           : page.kind === 'translation'
             ? makeResultPage()
-            : makePage(page.path, page.pinned);
+            : page.kind === 'editor'
+              ? makeEditorPage(page.path, page.editorMode ?? 'edit')
+              : makePage(page.path, page.pinned);
     copy.pinned = page.pinned;
     copy.pinPath = page.pinPath;
     copy.pinName = page.pinName;
@@ -710,6 +734,32 @@ export function launchDirOf(ws: Workspace, home: string): string {
   const prev = pageById(ws, ws.prevFocus);
   if (prev?.kind === 'dir') return prev.path;
   return home || '/';
+}
+
+/**
+ * 打开编辑页：当前面板区里已经有一块编辑页就换它里面的文件，没有就在右侧分一块。
+ * 一个面板区最多一块编辑页——每开一个文件就多一块，一屏很快就全是编辑器。
+ */
+export function openEditorPage(ws: Workspace, path: string, mode: EditorMode): { page: Page; created: boolean } {
+  const shown = shownInActiveGroup(ws, 'editor');
+  if (shown) {
+    shown.path = path;
+    shown.editorMode = mode;
+    setFocus(ws, shown.id);
+    return { page: shown, created: false };
+  }
+  const page = makeEditorPage(path, mode);
+  ws.pages.push(page);
+  const current = focusedPage(ws);
+  const group = ws.groups[ws.activeGroup];
+  if (current && current.kind === 'dir') {
+    group.node = L.balance(L.splitAt(group.node, current.id, 'row', page.id));
+  } else {
+    group.node = { type: 'split', dir: 'row', ratio: 0.5, a: group.node, b: { type: 'pane', page: page.id } };
+  }
+  ws.prevFocus = ws.focused;
+  ws.focused = page.id;
+  return { page, created: true };
 }
 
 /**

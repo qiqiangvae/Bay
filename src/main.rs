@@ -12,9 +12,9 @@ use app::commands::{
     app_info, backup_state, bundle_icons, cancel, choose_app, clipboard_read, clipboard_write,
     drag_out, external_apps, folder_handler, font_families, fs_op, home_dir, is_dir, list_dir,
     load_state, measure_sizes, op_cancel, op_resolve, open_apps, open_full_disk_access, open_path,
-    open_url, open_with_app, places, preview_close, preview_file, reset_state, reveal_in_finder,
-    save_state, search, set_app_icon, set_editing_focus, set_folder_handler, set_text_selection,
-    take_open_paths, unwatch, volumes, watch, write_text,
+    open_url, open_with_app, places, preview_close, preview_file, read_text, reset_state,
+    reveal_in_finder, save_state, save_text, search, set_app_icon, set_editing_focus,
+    set_folder_handler, set_text_selection, take_open_paths, unwatch, volumes, watch, write_text,
 };
 use app::state::AppState;
 use app::update::{update_download, update_install};
@@ -197,6 +197,8 @@ fn main() {
             reveal_in_finder,
             open_full_disk_access,
             write_text,
+            read_text,
+            save_text,
             save_state,
             load_state,
             backup_state,

@@ -12,6 +12,7 @@ import type {
   ConflictPolicy,
   FileIconTheme,
   Entry,
+  EditorMode,
   FsError,
   GlassTier,
   ListDensity,
@@ -47,6 +48,7 @@ export const APP_ICON_PALETTES: AppIconPalette[] = ['graphite', 'paper', 'peach'
 export const FILE_ICON_THEMES: FileIconTheme[] = ['bay', 'material', 'catppuccin'];
 export const CAT_FLAVORS: CatFlavor[] = ['auto', 'latte', 'frappe', 'macchiato', 'mocha'];
 export const VIEW_MODES: ViewMode[] = ['list', 'icons'];
+export const EDITOR_MODES: EditorMode[] = ['edit', 'preview', 'live'];
 export const PIN_PATH_STYLES: PinPathStyle[] = ['fold', 'initial', 'ellipsis'];
 export const LIST_DENSITIES: ListDensity[] = ['compact', 'normal', 'comfy'];
 export const LIST_TEXT_SIZES: ListTextSize[] = ['small', 'normal', 'large'];
@@ -114,6 +116,8 @@ export type Store = {
   editorApp: string;
   defaultMode: ViewMode;
   defaultSort: SortKey;
+  /** 编辑页打开 Markdown 时默认落在哪一态；只影响新开的编辑页，面板里切过的不回写。 */
+  editorMode: EditorMode;
   /** 启动时是否收起侧栏；不受运行期 ⌘\ 影响。 */
   railStart: boolean;
   /** 侧栏展开宽度（px）；⌘\ 收起成固定窄轨，展开回到这个值。 */
@@ -189,6 +193,7 @@ export const store: Store = {
   editorApp: '',
   defaultMode: 'list',
   defaultSort: 'name',
+  editorMode: 'edit',
   railStart: false,
   sidebarWidth: SIDEBAR_WIDTH.def,
   listDensity: 'normal',
@@ -229,6 +234,8 @@ export const hooks = {
   fileIconsChanged: () => {},
   /** 简介抽屉开合变了：工具栏上那枚 ⓘ 的按下态与文案要跟着重画。 */
   inspectorChanged: () => {},
+  /** 编辑页在状态栏那一行（类型 / 编码 / 行数 / 存盘状态）；侧栏不该为此依赖编辑器模块。 */
+  editorLine: (_pageId: string): string => '',
 };
 
 /** 新开目录页采用的视图与排序。 */
@@ -388,6 +395,10 @@ function serializePage(page: Page) {
   const pin = page.pinPath ? { pinPath: pretty(page.pinPath, store.home) } : {};
   const pinName = page.pinName ? { pinName: page.pinName } : {};
   const origin = page.origin ? { origin: page.origin } : {};
+  // 编辑页只有一个身份：改的是哪个文件、现在是什么态。它没有历史，也不导航。
+  if (page.kind === 'editor') {
+    return { id: page.id, kind: 'editor', path: pretty(page.path, store.home), editorMode: page.editorMode ?? 'edit' };
+  }
   // 非目录页（设置 / Agent / 结果）没有路径与历史，只存身份；读回时按 kind 补齐。
   if (page.kind !== 'dir') return { id: page.id, kind: page.kind, pinned: page.pinned, ...pin, ...pinName };
   return {
@@ -424,6 +435,7 @@ export function serializeState() {
     editorApp: store.editorApp,
     defaultMode: store.defaultMode,
     defaultSort: store.defaultSort,
+    editorMode: store.editorMode,
     railStart: store.railStart,
     hideChrome: store.hideChrome,
     sidebarWidth: store.sidebarWidth,
@@ -499,6 +511,17 @@ function parsePage(raw: unknown, home: string): Page | null {
   if (value.kind === 'settings') return shellPage(id, 'settings', pinned);
   if (value.kind === 'agent') return shellPage(id, 'agent', pinned);
   if (value.kind === 'translation') return shellPage(id, 'translation', pinned);
+  // 编辑页：路径读不回来就当这个标签不存在——它没法退化成目录页。
+  if (value.kind === 'editor') {
+    const path = typeof value.path === 'string' ? expand(value.path, home) : '';
+    if (!path.startsWith('/')) return null;
+    return {
+      ...shellPage(id, 'settings', false),
+      kind: 'editor',
+      path,
+      editorMode: EDITOR_MODES.includes(value.editorMode as EditorMode) ? (value.editorMode as EditorMode) : 'edit',
+    };
+  }
   const path = typeof value.path === 'string' ? expand(value.path, home) : '';
   if (!path.startsWith('/')) return null;
   const hist = Array.isArray(value.hist)
@@ -638,6 +661,7 @@ export function restoreState(raw: unknown): boolean {
   store.editorApp = typeof data.editorApp === 'string' ? data.editorApp : '';
   store.defaultMode = pick(VIEW_MODES, data.defaultMode, 'list');
   store.defaultSort = pick(SORT_KEYS, data.defaultSort, 'name');
+  store.editorMode = pick(EDITOR_MODES, data.editorMode, 'edit');
   store.railStart = data.railStart === true;
   store.hideChrome = data.hideChrome === true;
   store.sidebarWidth = clampWidth(data.sidebarWidth, SIDEBAR_WIDTH);

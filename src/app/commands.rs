@@ -8,7 +8,7 @@ use crate::core::ops::{
     self, ConflictDecision, ConflictGate, OpCtx, OpEvent, OpFailure, OpRequest,
 };
 use crate::core::pathutil;
-use crate::core::{browse, measure};
+use crate::core::{browse, measure, text};
 use crate::platform::{appicon, apps, clipboard, dragout, preview, reveal, volumes};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -540,6 +540,27 @@ pub fn write_text(path: String, contents: String) -> Result<(), FsError> {
         ));
     }
     std::fs::write(target, contents).map_err(|e| FsError::from_io(&e, target.to_str()))
+}
+
+/// 编辑面板：读入文本，同时带回换行与 BOM 的形状，写回时据此还原。
+#[tauri::command]
+pub fn read_text(path: String) -> Result<text::TextFile, FsError> {
+    pathutil::validate_path(&path)?;
+    text::read(Path::new(&path))
+}
+
+/// 编辑面板：写回文本，返回新的 mtime。`expect_mtime_ms` 与磁盘当前 mtime 不符时拒绝，
+/// 避免把外部改动静默覆盖掉。
+#[tauri::command]
+pub fn save_text(
+    path: String,
+    text: String,
+    eol: String,
+    bom: bool,
+    expect_mtime_ms: Option<i64>,
+) -> Result<i64, FsError> {
+    pathutil::validate_path(&path)?;
+    text::save(Path::new(&path), &text, &eol, bom, expect_mtime_ms)
 }
 
 /// 设置页的「数据与关于」：版本号与 state.json 位置。

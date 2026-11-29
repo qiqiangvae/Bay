@@ -29,6 +29,7 @@ export type ActionId =
   /* 右键菜单里的文件与面板动作 */
   | 'open'
   | 'openWith'
+  | 'editText'
   | 'copyFiles'
   | 'cutFiles'
   | 'paste'
@@ -77,6 +78,8 @@ export type ActionCtx = {
   open: boolean;
   /** 右键点中的条目是目录（包与指向目录的符号链接也算）；面板与标签场景按页面本身算。 */
   leadIsDir: boolean;
+  /** 右键点中的那条是不是文本类（扩展名白名单）；工具栏场景没有行，填 false。 */
+  leadIsText: boolean;
   /** 右键点中的那条叫什么、是不是压缩包；工具栏场景没有行，不填。 */
   leadName?: string;
   leadIsArchive?: boolean;
@@ -213,6 +216,13 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
 
   // 多选时没有「一次打开多个」的实现，宁可不给这项，也不只打开其中一个。
   open: { label: () => '打开', hint: '⌘↓', enabled: (c) => onDir(c) && oneSelected(c) },
+  // 内置编辑面板：一次只开一个文件，目录与非文本类不给这一项。
+  editText: {
+    label: () => '用 Bay 编辑',
+    hint: '⌘↵',
+    icon: () => I.doc,
+    enabled: (c) => onDir(c) && oneSelected(c) && c.leadIsText,
+  },
   // 多选也能用：同一个应用依次打开每一条。
   openWith: { label: () => '打开方式', enabled: (c) => onDir(c) && c.sel > 0 },
   openNewGroup: {
