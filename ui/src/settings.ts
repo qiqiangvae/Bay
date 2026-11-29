@@ -3,7 +3,15 @@ import { fontWarningText } from './fontpick';
 import { esc, pretty } from './format';
 import { activeApp } from './apps';
 import { agentRuntime } from './agent';
-import { agentCommandLabel, agentDisplayName } from './agentpresets';
+import {
+  AGENT_PRESETS,
+  agentCommandLabel,
+  agentDisplayName,
+  agentProbes,
+  availabilityOf,
+  availabilityText,
+  presetByCommand,
+} from './agentpresets';
 import { BAY_ENVIRONMENT } from './prompt';
 import { LANG_LABEL, TRANSLATE_LANGS, TRANSLATE_RULES, type TranslateLang } from './translate';
 import { I, PLACE_ICON } from './icons';
@@ -266,13 +274,127 @@ const turnMessageRow = (): string => {
   );
 };
 
-/** Agent 状态：未配置 / 未启动 / 可用。连接不是使用前提，用的时候才起进程。 */
-function agentStatusText(): string {
+/** 状态点：设置页那一列与面板空态同一套语汇（实心绿＝能用，空心＝缺东西，实心红＝坏了）。 */
+const agentDot = (mark: 'ok' | 'off' | 'warn' | 'bad'): string => `<span class="adot ${mark}"></span>`;
+
+/** 一行状态的右侧：点 + 一句话。 */
+const agentMark = (mark: 'ok' | 'off' | 'warn' | 'bad', text: string): string =>
+  `<span class="agentmark">${agentDot(mark)}${esc(text)}</span>`;
+
+/**
+ * 连接行：未配置 → 没装 → 装了没验 → 需登录 → 不可用 → 可用。
+ * 「装了没」只来自探测（`command -v`），「能用吗」只来自握手——两件事分开说，
+ * 别让一句协议英文替用户回答。
+ */
+function agentConnectionRow(): string {
   const runtime = agentRuntime();
-  if (!store.agentCommand) return '未配置';
-  if (!runtime.connected) return '未启动 · 用到时才起';
-  return `${agentDisplayName(runtime.name) || 'Agent'} · 可用`;
+  const command = store.agentCommand.trim();
+  const verify = (text = '验证连接') =>
+    `<button class="linkbtn" data-agentverify="1">${text}</button>`;
+  const reprobe = `<button class="linkbtn" data-agentprobe="1">重新探测</button>`;
+
+  if (!command) {
+    // 还没选：探测到什么就直接把它推出来，省一次「去菜单里找」。
+    const candidate = AGENT_PRESETS.find((preset) => {
+      const state = availabilityOf(preset.command, agentProbes()).state;
+      return state === 'installed' || state === 'downloads';
+    });
+    return row(
+      '连接',
+      candidate
+        ? `还没选。本机探测到 <b>${esc(candidate.name)}</b>，点右边就用它。`
+        : '还没选。下面是本机探测结果，都没有就照它写的那条命令装一个。',
+      candidate
+        ? `<button class="linkbtn" data-agentuse="${candidate.id}">用 ${esc(candidate.name)}</button>`
+        : `<button class="linkbtn" data-agentmenu="1">选择 agent…</button>`,
+    );
+  }
+
+  const preset = presetByCommand(command);
+  const availability = availabilityOf(command, agentProbes());
+
+  if (runtime.connected && runtime.sessionError) {
+    // 握手通了、会话没建成：多半是没登录。登录命令只有预设知道，别猜。
+    const login = preset?.login;
+    const methods = runtime.authMethods.length
+      ? `agent 报的登录方式：${runtime.authMethods.join('、')}。`
+      : '';
+    const desc = login
+      ? `握手通了，但建会话失败——这个 agent 要先在终端登录一次：<code>${esc(login)}</code>。${methods}`
+      : `握手通了，但建会话失败。原因：<code>${esc(runtime.sessionError)}</code>${methods}`;
+    const action = login
+      ? `<button class="linkbtn" data-agentcopy="${esc(login)}">复制登录命令</button>${verify('再验证')}`
+      : verify('再验证');
+    return row('连接', desc, `${agentMark('warn', '需登录')}${action}`);
+  }
+
+  if (runtime.connected) {
+    return row(
+      '连接',
+      '上次验证通过。模型 / 推理强度这些配置项由 agent 在建会话时报上来。',
+      `${agentMark('ok', `${agentDisplayName(runtime.name) || 'Agent'} · 可用`)}${verify('再验证')}`,
+    );
+  }
+
+  if (availability.state === 'missing') {
+    const install = preset?.install;
+    const desc = availability.needsNode
+      ? '这条命令要 npx，本机没有 Node。装 Node 22 以上再来验证。'
+      : 'PATH 上没找到这条命令。装好之后点「重新探测」——不用重启 Bay。';
+    return row(
+      '连接',
+      desc,
+      availability.needsNode
+        ? agentMark('off', '没有 Node')
+        : `${agentMark('off', '本机没找到')}${install ? `<button class="linkbtn" data-agentcopy="${esc(install)}">复制安装命令</button>` : ''}${reprobe}`,
+    );
+  }
+
+  if (availability.state === 'unknown') {
+    return row('连接', '正在探测本机装了什么……', agentMark('off', '探测中'));
+  }
+
+  if (runtime.error) {
+    // 命令在，但进程起不来 / 握手失败：把 agent 自己说的话摆出来，别只留一句英文。
+    return row(
+      '连接',
+      '握手失败。命令本身在，是 agent 自己起不来——下面这几行是它报的。' +
+        `<pre class="agentlog">${esc(runtime.error)}</pre>`,
+      `${agentMark('bad', '不可用')}${verify('重新验证')}${reprobe}`,
+    );
+  }
+
+  const detail = availability.state === 'installed' ? availability.resolved : '首次使用会下载';
+  return row(
+    '连接',
+    '找到了，还没验证。验证会真起一次进程（npx 那两条首次要下载，可能几十秒到几分钟）。',
+    `${agentMark('off', '已安装 · 未验证')}<span class="agentpath">${esc(detail)}</span>${verify()}`,
+  );
 }
+
+/** 四条预设各要什么前置：新人最缺的就是这张表。 */
+const agentPresetRows = (): string =>
+  AGENT_PRESETS.map((preset) => {
+    const availability = availabilityOf(preset.command, agentProbes());
+    const text = availabilityText(availability);
+    const picked = presetByCommand(store.agentCommand)?.id === preset.id;
+    let action = '';
+    if (availability.state === 'missing') {
+      action = preset.install
+        ? `<button class="linkbtn" data-agentcopy="${esc(preset.install)}">复制安装命令</button>`
+        : '';
+    } else if (picked) {
+      action = '<span class="desc mono">当前</span>';
+    } else {
+      action = `<button class="linkbtn" data-agentuse="${preset.id}">用它</button>`;
+    }
+    return (
+      `<div class="setrow"><span class="lbl"><b>${esc(preset.name)}</b>` +
+      `<span class="desc">${esc(preset.note)}</span>` +
+      `<span class="desc mono">${esc(text.detail)}</span></span>` +
+      `<span class="val">${agentMark(text.mark, text.text)}${action}</span></div>`
+    );
+  }).join('');
 
 const agentCommandInput = (): string =>
   `<input class="cmdinput" data-agentcmd="1" value="${esc(store.agentCommand)}" placeholder="例如 npx -y qwen-acp"` +
@@ -374,14 +496,17 @@ const agentsGroup = (): string =>
   group(
     'Agent',
     `<button class="setrow linkrow" data-agentmenu="1" aria-haspopup="menu"><span class="lbl"><b>Agent</b>` +
-      `<span class="desc">通过 ACP 接入；Bay 不含模型，也不保存 API key。</span></span>` +
+      `<span class="desc">通过 ACP 接入；Bay 不含模型，也不保存 API key。要装的是 agent 自己，不是 ACP。</span></span>` +
       `<span class="val">${esc(agentCommandLabel(store.agentCommand))}${I.chevD}</span></button>` +
-      `<button class="setrow linkrow" data-agentverify="1"><span class="lbl"><b>验证连接</b>` +
-      `<span class="desc">不是使用前提，用到时 Bay 自己起进程。</span></span>` +
-      `<span class="val">${esc(agentStatusText())}</span></button>` +
-      row('启动命令', '从 DMG 或访达启动时 PATH 里没有 nvm、homebrew；找不到命令就填绝对路径。', agentCommandInput()) +
-      environmentRow(),
+      agentConnectionRow() +
+      row('启动命令', '从 DMG 或访达启动时 PATH 里没有 nvm、homebrew；找不到命令就填绝对路径。', agentCommandInput()),
   ) +
+  groupWithDesc(
+    '本机探测',
+    '只查 PATH 上有没有，不起进程、不联网；「能不能用」要点上面那行的验证。',
+    agentPresetRows(),
+  ) +
+  group('环境说明', environmentRow()) +
   groupWithDesc(
     '翻译',
     '行右键、Agent 面板的落点、输入框里的 <code>/translate</code> 都用它。关掉＝这些动作从所有菜单和面板里消失。',

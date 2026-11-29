@@ -1,13 +1,39 @@
 import { baseName, esc } from './format';
 import { I } from './icons';
+import {
+  AGENT_PRESETS,
+  agentProbes,
+  availabilityOf,
+  availabilityText,
+  type AgentAvailability,
+} from './agentpresets';
 import type { AgentConfigOption } from './ipc';
 import { mdToHtml } from './md';
 import { submissionOfRequest } from './result';
 import { paragraphList, sessionTitle, translatedText } from './translate';
 
 /** Agent 的运行期状态：连接与名字。只活在内存里，后续步骤由 ACP 会话更新。 */
-export type AgentRuntime = { connected: boolean; connecting: boolean; name: string; config: AgentConfigOption[] };
-let runtime: AgentRuntime = { connected: false, connecting: false, name: '', config: [] };
+export type AgentRuntime = {
+  connected: boolean;
+  connecting: boolean;
+  name: string;
+  config: AgentConfigOption[];
+  /** agent 报上来的登录方式（人读的名字）；空＝它没报。 */
+  authMethods: string[];
+  /** 握手通了但 session/new 失败的原因；多半是还没登录。 */
+  sessionError: string | null;
+  /** 上一次握手失败的原因（含子进程 stderr 尾巴）；连上就清空。 */
+  error: string;
+};
+let runtime: AgentRuntime = {
+  connected: false,
+  connecting: false,
+  name: '',
+  config: [],
+  authMethods: [],
+  sessionError: null,
+  error: '',
+};
 export function agentRuntime(): AgentRuntime {
   return runtime;
 }
@@ -746,18 +772,63 @@ function findBarHTML(pageId: string): string {
   );
 }
 
-/** 空态：三件能做的事 + 一行拖放说明，不是一句「说点什么」。 */
-function emptyHTML(configured: boolean): string {
-  if (!configured) {
+/**
+ * 未配置时的空态：探测到的 agent 直接可点，选它＝写命令 + 立刻握手，不跳设置页。
+ * 一个都没探测到时才退到「先装一个」，说清缺的是 Node 还是它自己。
+ */
+function setupHTML(): string {
+  const probes = agentProbes();
+  if (!probes.length) {
+    return `<div class="agent-setup"><b>选一个本机的 agent</b><p>正在探测本机装了什么……</p></div>`;
+  }
+  const ranked = AGENT_PRESETS.map((preset) => ({
+    preset,
+    availability: availabilityOf(preset.command, probes),
+  })).sort((a, b) => rankOf(a.availability) - rankOf(b.availability));
+  const usable = ranked.filter(({ availability }) => availability.state === 'installed' || availability.state === 'downloads');
+  if (!usable.length) {
     return (
       `<div class="agent-setup">` +
-      `<b>还没选 agent</b>` +
-      `<p>Bay 不含模型、不存 API key——翻译和对话都由你选的 agent 完成。</p>` +
-      `<button data-agentmenu="1" class="setup-btn">选择 agent</button>` +
-      `<p class="fine">翻译入口不会消失，点了也会到这里。</p>` +
+      `<b>本机没探测到 agent</b>` +
+      `<p>要 npx 的那两条得先装 Node；要本机 CLI 的那两条得自己装，装完点「重新探测」就行，不用重启 Bay。</p>` +
+      `<button data-agentmenu="1" class="setup-btn">选择其他…</button>` +
+      `<p class="fine">自定义命令可以填任何 ACP 客户端的启动命令。</p>` +
       `</div>`
     );
   }
+  const rows = usable
+    .slice(0, 3)
+    .map(({ preset, availability }) => {
+      const text = availabilityText(availability);
+      const detail = text.text + (text.detail ? ` · ${text.detail}` : '');
+      return (
+        `<button class="estart" data-agentuse="${preset.id}">` +
+        `<span class="adot ${text.mark}"></span>` +
+        `<span><b>${esc(preset.name)}</b><small>${esc(detail)}</small></span></button>`
+      );
+    })
+    .join('');
+  return (
+    `<div class="agent-setup agent-setup-pick">` +
+    `<b>选一个本机的 agent</b>` +
+    `<p>Bay 不含模型、不存 API key——文件交给它，模型在它那边。选完就能对话和翻译。</p>` +
+    rows +
+    `<p class="fine">没有想用的？<button class="linkbtn" data-agentmenu="1">自定义命令…</button> 填任何 ACP 客户端的启动命令。</p>` +
+    `</div>`
+  );
+}
+
+/** 排序用：本机 CLI 先（装好就能用），然后是「首次要下载」的，其余垫底。 */
+function rankOf(availability: AgentAvailability): number {
+  if (availability.state === 'installed') return 0;
+  if (availability.state === 'downloads') return 1;
+  if (availability.state === 'unknown') return 2;
+  return 3;
+}
+
+/** 空态：三件能做的事 + 一行拖放说明，不是一句「说点什么」。 */
+function emptyHTML(configured: boolean): string {
+  if (!configured) return setupHTML();
   return (
     `<div class="agent-empty">` +
     `<div class="eh">${I.spark}<b>让 agent 处理这些文件</b></div>` +
