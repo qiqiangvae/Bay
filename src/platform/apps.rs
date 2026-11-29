@@ -18,7 +18,9 @@ use objc2_app_kit::{
     NSBitmapImageFileType, NSBitmapImageRep, NSBitmapImageRepPropertyKey, NSCompositingOperation,
     NSDeviceRGBColorSpace, NSGraphicsContext, NSOpenPanel, NSWorkspace,
 };
-use objc2_foundation::{NSBundle, NSDictionary, NSFileManager, NSPoint, NSRect, NSSize, NSString, NSURL};
+use objc2_foundation::{
+    NSBundle, NSDictionary, NSFileManager, NSPoint, NSRect, NSSize, NSString, NSURL,
+};
 use serde::Serialize;
 use std::cmp::Ordering;
 use std::collections::HashMap;
@@ -155,7 +157,9 @@ pub fn for_path(path: &str) -> Vec<OpenTarget> {
     let mut out: Vec<OpenTarget> = Vec::new();
     for app in workspace.URLsForApplicationsToOpenURL(&url).iter() {
         // 没有 bundle id 就 `open -b` 不了，这样的应用不进列表。
-        let Some(bundle) = bundle_of(&app) else { continue };
+        let Some(bundle) = bundle_of(&app) else {
+            continue;
+        };
         if out.iter().any(|target| target.bundle == bundle) {
             continue;
         }
@@ -264,12 +268,24 @@ const B64: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456
 fn base64(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {
-        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let b = [
+            chunk[0],
+            *chunk.get(1).unwrap_or(&0),
+            *chunk.get(2).unwrap_or(&0),
+        ];
         let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
         out.push(B64[(n >> 18) as usize & 63] as char);
         out.push(B64[(n >> 12) as usize & 63] as char);
-        out.push(if chunk.len() > 1 { B64[(n >> 6) as usize & 63] as char } else { '=' });
-        out.push(if chunk.len() > 2 { B64[n as usize & 63] as char } else { '=' });
+        out.push(if chunk.len() > 1 {
+            B64[(n >> 6) as usize & 63] as char
+        } else {
+            '='
+        });
+        out.push(if chunk.len() > 2 {
+            B64[n as usize & 63] as char
+        } else {
+            '='
+        });
     }
     out
 }
@@ -320,8 +336,8 @@ fn pick_panel() -> Result<Option<ExternalApp>, FsError> {
     let Some(url) = panel.URLs().firstObject() else {
         return Ok(None);
     };
-    let bundle = NSBundle::bundleWithURL(&url)
-        .ok_or_else(|| FsError::invalid("选中的不是应用程序包"))?;
+    let bundle =
+        NSBundle::bundleWithURL(&url).ok_or_else(|| FsError::invalid("选中的不是应用程序包"))?;
     let id = bundle
         .bundleIdentifier()
         .ok_or_else(|| FsError::invalid("这个应用没有 bundle id"))?;
@@ -385,8 +401,12 @@ mod tests {
         let targets = for_path(env!("CARGO_MANIFEST_DIR"));
         assert!(!targets.is_empty(), "目录一个能打开的应用都没有");
         assert!(targets[0].default, "默认应用没排在最前");
-        assert!(targets.iter().all(|t| !t.name.is_empty() && !t.bundle.is_empty()));
-        assert!(targets.iter().any(|t| t.icon.starts_with("data:image/png;base64,")));
+        assert!(targets
+            .iter()
+            .all(|t| !t.name.is_empty() && !t.bundle.is_empty()));
+        assert!(targets
+            .iter()
+            .any(|t| t.icon.starts_with("data:image/png;base64,")));
     }
 
     #[test]

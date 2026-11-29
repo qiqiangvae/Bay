@@ -9,6 +9,7 @@ import {
   cacheKey,
   canTranslate,
   canTranslateExt,
+  TRANSLATE_RULES,
   exportName,
   hasTranslatedBlocks,
   sessionTitle,
@@ -65,6 +66,7 @@ describe('缓存与导出名', () => {
       cacheKey('/a.pdf', 10, 101, 'zh-Hans', 'qwen'),
       cacheKey('/a.pdf', 10, 100, 'ja', 'qwen'),
       cacheKey('/a.pdf', 10, 100, 'zh-Hans', 'other'),
+      cacheKey('/a.pdf', 10, 100, 'zh-Hans', 'qwen', '改了规则'),
     ]) {
       expect(key).not.toBe(base);
     }
@@ -109,16 +111,18 @@ describe('完成后要不要自动开面板', () => {
 });
 
 describe('发给 agent 的 prompt 与段对解析', () => {
-  it('只给路径与目标语言，点名 bay_translation 提交，并留标签兜底', () => {
-    const text = buildPrompt('/Users/ada/报告.pdf', 'zh-Hans');
-    expect(text).toContain('/Users/ada/报告.pdf');
-    expect(text).toContain('简体中文');
-    // 成品走工具；工具可能延迟加载，所以要点名并要求先搜。
-    expect(text).toContain('bay_translation');
-    expect(text).toContain('ToolSearch');
-    // 工具用不上时才退回标签。
-    expect(text).toContain('<src>');
-    expect(text).toContain('<dst>');
+  it('每轮只发一行：目标语言 + 要翻的文件', () => {
+    expect(buildPrompt('/Users/ada/报告.pdf', 'zh-Hans')).toBe('翻成简体中文：/Users/ada/报告.pdf');
+    expect(buildPrompt('/Users/ada/a.md', 'en')).toBe('翻成英语：/Users/ada/a.md');
+  });
+
+  it('规则不在那条消息里：内置规则点名工具、要搜、留标签兜底', () => {
+    // 规则进了系统提示词，消息只剩一行；两条接缝各自测。
+    expect(TRANSLATE_RULES).not.toContain('{path}');
+    expect(TRANSLATE_RULES).toContain('bay_translation');
+    expect(TRANSLATE_RULES).toContain('ToolSearch');
+    expect(TRANSLATE_RULES).toContain('<src>');
+    expect(TRANSLATE_RULES).toContain('<dst>');
   });
 
   it('兜底切段：<src>/<dst> 配成一对，dst 是译文、src 是原文', () => {

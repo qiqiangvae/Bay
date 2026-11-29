@@ -4,7 +4,8 @@ import { esc, pretty } from './format';
 import { activeApp } from './apps';
 import { agentRuntime } from './agent';
 import { agentCommandLabel, agentDisplayName } from './agentpresets';
-import { LANG_LABEL, TRANSLATE_LANGS, type TranslateLang } from './translate';
+import { BAY_ENVIRONMENT } from './prompt';
+import { LANG_LABEL, TRANSLATE_LANGS, TRANSLATE_RULES, type TranslateLang } from './translate';
 import { I, PLACE_ICON } from './icons';
 import { ipc } from './ipc';
 import { renderSidebar } from './sidebar';
@@ -26,6 +27,7 @@ import {
   VIEW_MODES,
   SORT_KEYS,
   DEFAULT_SEARCH_IGNORE,
+  MAX_PROMPT_CHARS,
   applyAppIcon,
   applyFileIcons,
   applySizes,
@@ -231,6 +233,38 @@ const ignoreRow = (): string =>
   `<span class="rulenote">· 不区分大小写 · 只作用于搜索</span><span class="sp"></span>` +
   `<button class="linkbtn" data-ignore-reset="1">恢复默认</button></span></span></div>`;
 
+/**
+ * 环境说明：所有能力共用，写死在代码里，只展示不给改。
+ * 它是 Bay 与 agent 的约定（你在我这儿、手上有哪几个工具、边界在哪），不是个人偏好。
+ */
+const environmentRow = (): string =>
+  `<div class="setrow col"><span class="lbl"><b>环境说明</b><span class="desc">所有能力共用，固定不可改：Bay 是什么、给你哪几个工具、边界在哪。跟下面的能力规则一起，建会话时作为系统提示词交给 agent（append，不覆盖它自己的指令）。</span></span>` +
+  `<pre class="envnote">${esc(BAY_ENVIRONMENT)}</pre></div>`;
+
+/** 这一轮翻译实际用的规则：没改过就是内置那份。 */
+export const effectiveTranslateRules = (): string => store.translateRules.trim() || TRANSLATE_RULES;
+
+const translateRulesRow = (): string => {
+  const custom = store.translateRules.trim() !== '';
+  return (
+    `<div class="setrow col"><span class="lbl"><b>翻译规则</b><span class="desc">只写这一条能力的交付规矩，跟在「环境说明」后面一起交给 agent。改完从下一场会话生效——点面板头的刷新对话，或重启 Bay。agent 不支持系统提示词时，自动拼在每条翻译消息前面。</span></span>` +
+    `<span class="promptbox"><textarea class="promptrules" data-translateprompt="1" spellcheck="false" maxlength="${MAX_PROMPT_CHARS}" aria-label="翻译规则">${esc(store.translateRules.trim() ? store.translateRules : TRANSLATE_RULES)}</textarea>` +
+    `<span class="rulefoot"><span class="promptstate">${custom ? '自定义' : '内置默认'}</span>` +
+    `<span class="rulenote">· 空值＝内置那份 · 改完从下一场会话生效</span><span class="sp"></span>` +
+    `<button class="linkbtn" data-promptreset="1"${custom ? '' : ' disabled'}>恢复默认</button></span></span></div>`
+  );
+};
+
+/** 这条能力每轮发出去的用户消息长什么样：文件只给路径与语言，规则在系统提示词里。 */
+const turnMessageRow = (): string => {
+  const sample = `翻成${LANG_LABEL[store.translateLang]}：/Users/you/Documents/季度报告.pdf`;
+  return row(
+    '每轮发出去的用户消息',
+    '文件 → 路径；贴文本 → 原文本身。规则不在这条消息里。',
+    `<span class="msgpreview" title="${esc(sample)}">${esc(sample)}</span>`,
+  );
+};
+
 /** Agent 状态：未配置 / 未启动 / 可用。连接不是使用前提，用的时候才起进程。 */
 function agentStatusText(): string {
   const runtime = agentRuntime();
@@ -336,13 +370,16 @@ const agentsGroup = (): string =>
       `<button class="setrow linkrow" data-agentverify="1"><span class="lbl"><b>验证连接</b>` +
       `<span class="desc">不是使用前提，用到时 Bay 自己起进程。</span></span>` +
       `<span class="val">${esc(agentStatusText())}</span></button>` +
-      row('启动命令', '从 DMG 或访达启动时 PATH 里没有 nvm、homebrew；找不到命令就填绝对路径。', agentCommandInput()),
+      row('启动命令', '从 DMG 或访达启动时 PATH 里没有 nvm、homebrew；找不到命令就填绝对路径。', agentCommandInput()) +
+      environmentRow(),
   ) +
   groupWithDesc(
     '翻译',
     '行右键、Agent 面板的落点、输入框里的 <code>/translate</code> 都用它。关掉＝这些动作从所有菜单和面板里消失。',
     row('目标语言', '「翻译」不带参数时用它。', seg('translateLang', store.translateLang, TRANSLATE_LANGS.map((lang): [string, string] => [lang, LANG_LABEL[lang]]))) +
-      row('「翻译为 ▸」的常用语言', '最多三项，点选中的取消。', quickLangChips()),
+      row('「翻译为 ▸」的常用语言', '最多三项，点选中的取消。', quickLangChips()) +
+      translateRulesRow() +
+      turnMessageRow(),
     switchButton('translateEnabled', store.translateEnabled, '翻译'),
     !store.translateEnabled,
   ) +
@@ -444,6 +481,31 @@ export function resetSearchIgnore(): void {
   if (textarea) textarea.value = DEFAULT_SEARCH_IGNORE;
   scheduleSave();
   paintIgnoreCount();
+}
+
+/** 翻译规则：边打边存；空串＝回落到内置那份。 */
+export function editTranslateRules(value: string): void {
+  store.translateRules = value.length > MAX_PROMPT_CHARS ? value.slice(0, MAX_PROMPT_CHARS) : value;
+  scheduleSave();
+  paintPromptState();
+}
+
+/** 「恢复默认」清掉自定义，写回内置那份。 */
+export function resetTranslateRules(): void {
+  store.translateRules = '';
+  const textarea = document.querySelector<HTMLTextAreaElement>('.setbody .promptrules');
+  if (textarea) textarea.value = TRANSLATE_RULES;
+  scheduleSave();
+  paintPromptState();
+}
+
+/** 只换那一行状态字与按钮可用性：整块重画会把正在编辑的光标位置弄丢。 */
+function paintPromptState(): void {
+  const custom = store.translateRules.trim() !== '';
+  const state = document.querySelector<HTMLElement>('.setbody .promptstate');
+  const reset = document.querySelector<HTMLButtonElement>('.setbody [data-promptreset]');
+  if (state) state.textContent = custom ? '自定义' : '内置默认';
+  if (reset) reset.disabled = !custom;
 }
 
 /** 过滤：命中行标题与说明；模块名或组头文字命中时整块保留。 */

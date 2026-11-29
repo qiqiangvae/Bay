@@ -42,7 +42,8 @@ mod tests {
 
     #[test]
     fn sorts_without_regard_to_case_and_dedupes() {
-        let out = normalize(["songti sc", "Arial", "Songti SC", "arial", "Menlo"].map(String::from));
+        let out =
+            normalize(["songti sc", "Arial", "Songti SC", "arial", "Menlo"].map(String::from));
         assert_eq!(out, vec!["Arial", "Menlo", "songti sc"]);
     }
 }

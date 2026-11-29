@@ -108,7 +108,10 @@ impl McpState {
     }
 
     fn open_call(&self) -> (String, Receiver<Value>) {
-        let call = format!("call_{}", self.next_call.fetch_add(1, Ordering::Relaxed) + 1);
+        let call = format!(
+            "call_{}",
+            self.next_call.fetch_add(1, Ordering::Relaxed) + 1
+        );
         let (tx, rx) = channel();
         self.waiting.lock().unwrap().insert(call.clone(), tx);
         (call, rx)
@@ -696,14 +699,14 @@ mod tests {
         let ok = json!({ "path": "/demo/b.pdf", "blocks": [{ "dst": "x" }] });
         assert!(parse_translation(&ok, Some("/demo/a.pdf")).is_err());
         // 没给 path 就不校验：对话里发起的翻译没有固定入口那条路径。
-        assert!(parse_translation(
-            &json!({ "blocks": [{ "dst": "x" }] }),
-            Some("/demo/a.pdf")
-        )
-        .is_ok());
+        assert!(
+            parse_translation(&json!({ "blocks": [{ "dst": "x" }] }), Some("/demo/a.pdf")).is_ok()
+        );
         assert!(parse_translation(&json!({ "blocks": [] }), None).is_err());
         assert!(parse_translation(&json!({ "blocks": [{ "src": "a" }] }), None).is_err());
-        assert!(parse_translation(&json!({ "blocks": [{ "dst": "x" }], "total": 0 }), None).is_err());
+        assert!(
+            parse_translation(&json!({ "blocks": [{ "dst": "x" }], "total": 0 }), None).is_err()
+        );
     }
 
     #[test]
@@ -751,28 +754,46 @@ mod tests {
         assert!(state.reply(&call, json!({ "ok": true, "hit": 2 })));
         let payload = replies.recv().unwrap();
         assert_eq!(payload["hit"], 2);
-        assert!(!state.reply(&call, json!({ "ok": true })), "一条回话只能兑现一次");
+        assert!(
+            !state.reply(&call, json!({ "ok": true })),
+            "一条回话只能兑现一次"
+        );
     }
 
     #[test]
     fn receipts_carry_the_handles_the_agent_needs() {
         assert_eq!(
-            reply_text("bay_translation", &json!({ "ok": true, "id": "sub_2", "steps": 12 })),
+            reply_text(
+                "bay_translation",
+                &json!({ "ok": true, "id": "sub_2", "steps": 12 })
+            ),
             "已写进面板：累计 12 段 · 提交 sub_2"
         );
-        assert_eq!(reply_text("bay_point", &json!({ "ok": true, "hit": 2 })), "hit 2");
+        assert_eq!(
+            reply_text("bay_point", &json!({ "ok": true, "hit": 2 })),
+            "hit 2"
+        );
         // 0 不报错，但要给出下一步怎么办。
         assert!(reply_text("bay_point", &json!({ "ok": true, "hit": 0 })).contains("bay_open"));
         assert_eq!(
-            reply_text("bay_open", &json!({ "ok": true, "placed": "beside", "created": true })),
+            reply_text(
+                "bay_open",
+                &json!({ "ok": true, "placed": "beside", "created": true })
+            ),
             "已打开（placed: beside，新开一块）"
         );
         assert_eq!(
-            reply_text("bay_open", &json!({ "ok": true, "placed": "here", "created": false })),
+            reply_text(
+                "bay_open",
+                &json!({ "ok": true, "placed": "here", "created": false })
+            ),
             "已经开着（placed: here）"
         );
         assert_eq!(
-            reply_text("bay_open", &json!({ "ok": false, "error": "找不到这份译文" })),
+            reply_text(
+                "bay_open",
+                &json!({ "ok": false, "error": "找不到这份译文" })
+            ),
             "找不到这份译文"
         );
     }

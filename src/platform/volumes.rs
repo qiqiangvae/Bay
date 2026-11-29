@@ -93,7 +93,11 @@ pub fn mounted_volumes() -> Vec<VolumeInfo> {
 pub fn places(home: &str) -> Vec<PlaceInfo> {
     let home_name = pathutil::file_name_of(Path::new(home)).unwrap_or_else(|| home.to_string());
     let candidates = [
-        ("cloud", "iCloud 云盘".to_string(), format!("{home}/Library/Mobile Documents/com~apple~CloudDocs")),
+        (
+            "cloud",
+            "iCloud 云盘".to_string(),
+            format!("{home}/Library/Mobile Documents/com~apple~CloudDocs"),
+        ),
         ("home", home_name, home.to_string()),
         ("network", "网络".to_string(), "/Network".to_string()),
         ("trash", "废纸篓".to_string(), format!("{home}/.Trash")),
@@ -101,7 +105,11 @@ pub fn places(home: &str) -> Vec<PlaceInfo> {
     candidates
         .into_iter()
         .filter(|(_, _, path)| Path::new(path).is_dir())
-        .map(|(key, name, path)| PlaceInfo { key: key.to_string(), name, path })
+        .map(|(key, name, path)| PlaceInfo {
+            key: key.to_string(),
+            name,
+            path,
+        })
         .collect()
 }
 

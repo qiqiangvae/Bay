@@ -11,7 +11,11 @@ pub fn nfc(s: &str) -> String {
 
 /// 规范化的比较键：NFC 后小写折叠，去掉结尾多余的 `/`。
 pub fn cmp_key(s: &str) -> String {
-    let trimmed = if s.len() > 1 { s.trim_end_matches('/') } else { s };
+    let trimmed = if s.len() > 1 {
+        s.trim_end_matches('/')
+    } else {
+        s
+    };
     nfc(trimmed).to_lowercase()
 }
 
@@ -32,7 +36,11 @@ pub fn is_within(child: &str, ancestor: &str) -> bool {
 }
 
 pub fn parent_of(path: &str) -> String {
-    let trimmed = if path.len() > 1 { path.trim_end_matches('/') } else { path };
+    let trimmed = if path.len() > 1 {
+        path.trim_end_matches('/')
+    } else {
+        path
+    };
     match trimmed.rfind('/') {
         Some(0) | None => "/".to_string(),
         Some(i) => trimmed[..i].to_string(),

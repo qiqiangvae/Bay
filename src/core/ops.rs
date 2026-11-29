@@ -148,7 +148,12 @@ impl ConflictGate {
             if cancel.load(Ordering::Acquire) {
                 break Err(FsError::cancelled());
             }
-            match self.rx.lock().unwrap().recv_timeout(Duration::from_millis(100)) {
+            match self
+                .rx
+                .lock()
+                .unwrap()
+                .recv_timeout(Duration::from_millis(100))
+            {
                 Ok(GateReply::Decision(d)) => break Ok(d),
                 Ok(GateReply::Cancelled) => break Err(FsError::cancelled()),
                 Err(RecvTimeoutError::Timeout) => continue,
@@ -231,7 +236,12 @@ impl<'a> Runner<'a> {
             .unwrap_or_else(|| path.to_string_lossy().to_string())
     }
 
-    fn resolve_conflict(&mut self, src: &Path, dst: &Path, is_dir: bool) -> Result<ConflictDecision, FsError> {
+    fn resolve_conflict(
+        &mut self,
+        src: &Path,
+        dst: &Path,
+        is_dir: bool,
+    ) -> Result<ConflictDecision, FsError> {
         if let Some(decision) = self.ctx.gate.apply_all() {
             return Ok(decision);
         }
@@ -320,7 +330,11 @@ impl<'a> Runner<'a> {
             if same_path(src, &target) {
                 // 在同目录里粘贴同一个条目：只能「保留两者」。「替换」会先删掉源再复制，等于删文件。
                 target = Self::unique_target(&target);
-            } else if is_dir && fs::symlink_metadata(&target).map(|m| m.is_dir()).unwrap_or(false) {
+            } else if is_dir
+                && fs::symlink_metadata(&target)
+                    .map(|m| m.is_dir())
+                    .unwrap_or(false)
+            {
                 // 目录与目录：递归合并，冲突留到具体文件再问。
             } else {
                 match self.resolve_conflict(src, &target, is_dir)? {
@@ -337,7 +351,8 @@ impl<'a> Runner<'a> {
 
         if meta.file_type().is_symlink() {
             let link = fs::read_link(src).map_err(|e| FsError::from_io(&e, src.to_str()))?;
-            std::os::unix::fs::symlink(&link, &target).map_err(|e| FsError::from_io(&e, target.to_str()))?;
+            std::os::unix::fs::symlink(&link, &target)
+                .map_err(|e| FsError::from_io(&e, target.to_str()))?;
             self.created.push(target.to_string_lossy().to_string());
             self.done += 1;
             self.progress(ProgressPhase::Run);
@@ -355,7 +370,9 @@ impl<'a> Runner<'a> {
                 self.check_cancel()?;
                 let Ok(entry) = entry else { continue };
                 let child_src = entry.path();
-                let Some(child_name) = child_src.file_name() else { continue };
+                let Some(child_name) = child_src.file_name() else {
+                    continue;
+                };
                 let child_dst = target.join(child_name);
                 self.copy_tree(&child_src, &child_dst)?;
             }
@@ -384,7 +401,11 @@ impl<'a> Runner<'a> {
             }
             // 目录与目录：逐项合并（与 Finder 一致）。冲突留到具体子项再问，
             // 绝不能按「替换」整棵删掉目标——那会把目标里原有的文件一起吃掉。
-            if is_dir && fs::symlink_metadata(&target).map(|m| m.is_dir()).unwrap_or(false) {
+            if is_dir
+                && fs::symlink_metadata(&target)
+                    .map(|m| m.is_dir())
+                    .unwrap_or(false)
+            {
                 return self.merge_move(src, &target);
             }
             match self.resolve_conflict(src, &target, is_dir)? {
@@ -420,7 +441,9 @@ impl<'a> Runner<'a> {
             self.check_cancel()?;
             let Ok(entry) = entry else { continue };
             let child_src = entry.path();
-            let Some(name) = child_src.file_name() else { continue };
+            let Some(name) = child_src.file_name() else {
+                continue;
+            };
             self.move_tree(&child_src, &target.join(name))?;
         }
         if fs::remove_dir(src).is_ok() {
@@ -438,8 +461,12 @@ pub struct OpFailure {
 }
 
 pub fn execute(request: OpRequest, ctx: &OpCtx) -> Result<Vec<String>, OpFailure> {
-    let no_partial =
-        |result: Result<Vec<String>, FsError>| result.map_err(|error| OpFailure { error, created: Vec::new() });
+    let no_partial = |result: Result<Vec<String>, FsError>| {
+        result.map_err(|error| OpFailure {
+            error,
+            created: Vec::new(),
+        })
+    };
     match request {
         OpRequest::Copy {
             sources,
@@ -491,8 +518,8 @@ fn validate_sources(sources: &[String], dest_dir: &str) -> Result<(), FsError> {
                 Some(src),
             ));
         }
-        let is_folder_ancestor =
-            crate::core::pathutil::is_within(dest_dir, src) || crate::core::pathutil::path_eq(dest_dir, src);
+        let is_folder_ancestor = crate::core::pathutil::is_within(dest_dir, src)
+            || crate::core::pathutil::path_eq(dest_dir, src);
         if is_folder_ancestor {
             return Err(FsError::invalid("不能把项目移动到它自己内部"));
         }
@@ -511,14 +538,18 @@ fn transfer(
     validate_sources(&sources, &dest_dir).map_err(|error| fail(error, Vec::new()))?;
     let mut runner = Runner::new(ctx, policy);
     for src in &sources {
-        runner.scan(Path::new(src)).map_err(|error| fail(error, Vec::new()))?;
+        runner
+            .scan(Path::new(src))
+            .map_err(|error| fail(error, Vec::new()))?;
     }
     runner.progress(ProgressPhase::Scan);
 
     let dest_root = Path::new(&dest_dir);
     for src in &sources {
         let src_path = Path::new(src);
-        let Some(name) = src_path.file_name() else { continue };
+        let Some(name) = src_path.file_name() else {
+            continue;
+        };
         let dst = dest_root.join(name);
         let step = if moving {
             runner.move_tree(src_path, &dst)
@@ -548,7 +579,8 @@ fn rename(path: &str, new_name: &str) -> Result<Vec<String>, FsError> {
     }
     let parent = src.parent().unwrap_or(Path::new("/"));
     let target = parent.join(new_name);
-    let case_only = crate::core::pathutil::cmp_key(old_name) == crate::core::pathutil::cmp_key(new_name);
+    let case_only =
+        crate::core::pathutil::cmp_key(old_name) == crate::core::pathutil::cmp_key(new_name);
 
     if case_only {
         // 大小写不敏感卷上，目标名指向的就是它自己；大小写敏感卷上可能是另一个文件，别覆盖它。
@@ -642,7 +674,9 @@ fn copy_chunked(
         if cancel.load(Ordering::Acquire) {
             return Err(FsError::cancelled());
         }
-        let read = reader.read(&mut buf).map_err(|e| FsError::from_io(&e, src.to_str()))?;
+        let read = reader
+            .read(&mut buf)
+            .map_err(|e| FsError::from_io(&e, src.to_str()))?;
         if read == 0 {
             break;
         }
@@ -651,7 +685,9 @@ fn copy_chunked(
             .map_err(|e| FsError::from_io(&e, dst.to_str()))?;
         on_bytes(read as u64);
     }
-    writer.flush().map_err(|e| FsError::from_io(&e, dst.to_str()))?;
+    writer
+        .flush()
+        .map_err(|e| FsError::from_io(&e, dst.to_str()))?;
     let _ = fs::set_permissions(dst, meta.permissions());
     copy_times(dst, meta);
     copy_xattrs(src, dst);
@@ -697,7 +733,14 @@ fn copy_xattrs(src: &Path, dst: &Path) {
             continue;
         };
         let size = unsafe {
-            libc::getxattr(c_src.as_ptr(), c_name.as_ptr(), std::ptr::null_mut(), 0, 0, 0)
+            libc::getxattr(
+                c_src.as_ptr(),
+                c_name.as_ptr(),
+                std::ptr::null_mut(),
+                0,
+                0,
+                0,
+            )
         };
         if size <= 0 {
             continue;
@@ -790,7 +833,10 @@ mod tests {
         assert!(dst_dir.join("src").join("a.txt").exists());
         assert!(dst_dir.join("src").join("nested").join("b.txt").exists());
         assert!(created.iter().any(|p| p.ends_with("a.txt")));
-        assert_eq!(fs::read(dst_dir.join("src").join("a.txt")).unwrap(), b"hello");
+        assert_eq!(
+            fs::read(dst_dir.join("src").join("a.txt")).unwrap(),
+            b"hello"
+        );
     }
 
     #[test]
@@ -1018,8 +1064,14 @@ mod tests {
 
         // 合并（Finder 语义）：目标里原有的文件必须还在，源目录要消失。
         assert!(!src.exists(), "合并后源目录应被移走");
-        assert_eq!(fs::read_to_string(dst.join("report/kept.txt")).unwrap(), "kept");
-        assert_eq!(fs::read_to_string(dst.join("report/new.txt")).unwrap(), "new");
+        assert_eq!(
+            fs::read_to_string(dst.join("report/kept.txt")).unwrap(),
+            "kept"
+        );
+        assert_eq!(
+            fs::read_to_string(dst.join("report/new.txt")).unwrap(),
+            "new"
+        );
         // created 只报新建的那一条：目标目录本来就在，撤销时不能把它算成新建。
         assert_eq!(created.len(), 1);
         assert!(created[0].ends_with("new.txt"));

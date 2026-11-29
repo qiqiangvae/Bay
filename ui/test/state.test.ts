@@ -473,6 +473,7 @@ describe('Agent 与翻译设置的读回', () => {
     expect(state.store.translateLang).toBe('zh-Hans');
     expect(state.store.translateQuickLangs).toEqual(['zh-Hans', 'en', 'ja']);
     expect(state.store.translateEnabled).toBe(true);
+    expect(state.store.translateRules).toBe('');
     expect(state.store.compareOpenPlace).toBe('group');
   });
 
@@ -483,6 +484,7 @@ describe('Agent 与翻译设置的读回', () => {
       translateLang: 'ko',
       translateQuickLangs: ['ko', 'ko', 'nope', 'en'],
       translateEnabled: false,
+      translateRules: '  术语按 GLOSSARY 统一\r\n',
       compareOpenPlace: 'ownGroup',
       workspaces: [{ id: 'ws_y', name: 'Y', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ type: 'pane', page: 'p1' }], pages: [pages[0]] }],
     });
@@ -491,6 +493,8 @@ describe('Agent 与翻译设置的读回', () => {
     expect(state.store.translateLang).toBe('ko');
     expect(state.store.translateQuickLangs).toEqual(['ko', 'en']);
     expect(state.store.translateEnabled).toBe(false);
+    // 自定义规则统一换行、去首尾空白
+    expect(state.store.translateRules).toBe('术语按 GLOSSARY 统一');
     expect(state.store.compareOpenPlace).toBe('ownGroup');
 
     const empty = state.restoreState({
