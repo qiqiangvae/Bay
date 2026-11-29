@@ -18,7 +18,7 @@ import {
   type FileDrop,
   type FsChanged,
 } from './ipc';
-import { HEAD_H, rowKey, visibleEntries } from './list';
+import { HEAD_H, isDirEntry, rowKey, selectedEntries, visibleEntries } from './list';
 import {
   appearanceMenu as appearanceMenuNodes,
   paneMenu as paneMenuNodes,
@@ -436,6 +436,11 @@ function reloadByPath(dir: string): void {
   for (const pageId of displayedPagesFor(dir)) scheduleReload(pageId);
 }
 
+/** 能按名字选中新条目的面板：搜索态的行身份是路径，不参与按名字选中。 */
+function nameSelectable(dir: string): string[] {
+  return displayedPagesFor(dir).filter((pageId) => !viewOf(pageId).search);
+}
+
 function scrollToName(pageId: string, name: string): void {
   const page = pageOf(pageId);
   const listEl = document.querySelector<HTMLElement>(`.list[data-list="${pageId}"]`);
@@ -730,6 +735,13 @@ function togglePreview(pageId: string): void {
     previewPath = null;
     toast(toFsError(error).message);
   });
+}
+
+/** 选中项的绝对路径：条目自带 path，搜索态也不会和面板目录拼错。 */
+function selectionPaths(pageId: string): string[] {
+  const page = pageOf(pageId);
+  if (!page) return [];
+  return selectedEntries(page, viewOf(pageId)).map((entry) => entry.path);
 }
 
 function firstName(pageId: string): string | null {
@@ -1088,7 +1100,6 @@ function transferTo(moving: boolean, targetId?: string): void {
     toast(page.kind === 'settings' ? '设置页没有文件可以搬运' : '这块面板没有文件可以搬运');
     return;
   }
-  if (blockedBySearch(page.id, '搬运')) return;
   const id = targetId ?? transferTarget(w());
   if (!id) {
     toast('没有另一个面板可以接收');
@@ -1101,16 +1112,16 @@ function transferTo(moving: boolean, targetId?: string): void {
     toast('另一个面板没有目录');
     return;
   }
-  if (!view.sel.size) {
+  const sources = selectionPaths(page.id);
+  if (!sources.length) {
     toast('先选中要搬运的项目');
     return;
   }
-  if (samePath(page.path, targetPage.path)) {
+  // 搜索结果可能来自别的目录：面板目录相同不代表源就在这个目录里。
+  if (!view.search && samePath(page.path, targetPage.path)) {
     toast('两个面板是同一目录');
     return;
   }
-  const names = [...view.sel];
-  const sources = names.map((name) => joinPath(page.path, name));
   for (const source of sources) {
     if (samePath(targetPage.path, source) || isWithin(targetPage.path, source)) {
       toast('不能把文件夹放进它自己内部');
@@ -1129,17 +1140,15 @@ let clipboardWritePending = false;
 function copySelection(mode: 'copy' | 'cut'): void {
   const page = currentPage();
   if (!page || page.kind !== 'dir') return;
-  if (blockedBySearch(page.id, mode === 'cut' ? '剪切' : '复制')) return;
-  const names = [...viewOf(page.id).sel];
-  if (!names.length) {
+  const paths = selectionPaths(page.id);
+  if (!paths.length) {
     toast('先选中要搬运的项目');
     return;
   }
-  const paths = names.map((name) => joinPath(page.path, name));
   store.clipboard = { mode, paths, pbCount: store.systemClip?.changeCount ?? 0 };
   paintClipboard();
   renderStatusBar();
-  toast(`${mode === 'cut' ? '已剪切' : '已复制'} ${names.length} 项`);
+  toast(`${mode === 'cut' ? '已剪切' : '已复制'} ${paths.length} 项`);
 
   const seq = ++clipboardWriteSeq;
   clipboardWritePending = true;
@@ -1298,15 +1307,12 @@ function transfer(moving: boolean): void {
 }
 
 function trashSelection(pageId: string): void {
-  const page = pageOf(pageId);
-  if (!isDirPage(page)) return;
-  if (blockedBySearch(pageId, '删除')) return;
-  const view = viewOf(pageId);
-  if (!view.sel.size) {
+  if (!isDirPage(pageOf(pageId))) return;
+  const paths = selectionPaths(pageId);
+  if (!paths.length) {
     toast('先选中要删除的项目');
     return;
   }
-  const paths = [...view.sel].map((name) => joinPath(page.path, name));
   const op: OpRequest = { kind: 'trash', paths };
   void startOp(op, { label: '移到废纸篓', sources: paths, op });
 }
@@ -1323,7 +1329,7 @@ function uniqueName(taken: Set<string>, name: string): string {
   return name;
 }
 
-/** 搜索态的行身份是完整路径，而文件动作仍按「面板目录 + 名字」拼路径，会指错对象：先退出搜索。 */
+/** 搜索态不是某个目录的视图：粘贴与新建这类以面板目录为目标的动作，先退出搜索。 */
 function blockedBySearch(pageId: string, what: string): boolean {
   if (!viewOf(pageId).search) return false;
   toast(`先按 Esc 退出搜索再${what}`);
@@ -1341,14 +1347,11 @@ function newFolder(pageId: string): void {
   void startOp(op, { label: '新建文件夹', sources: [], destDir: page.path, renameAfter: true, op });
 }
 
-function submitRename(pageId: string, oldName: string, newName: string): void {
-  const page = pageOf(pageId);
-  if (!page) return;
-  if (!newName || newName === oldName) {
+function submitRename(pageId: string, path: string, newName: string): void {
+  if (!newName || newName === baseName(path)) {
     paintPane(pageId);
     return;
   }
-  const path = joinPath(page.path, oldName);
   const op: OpRequest = { kind: 'rename', path, newName };
   void startOp(op, { label: '重命名', sources: [path], op });
 }
@@ -1364,13 +1367,15 @@ function fitRename(input: HTMLInputElement): void {
   input.style.width = `${Math.ceil(text + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight)) + 2}px`;
 }
 
-function startRename(pageId: string, name: string): void {
-  const row = document.querySelector<HTMLElement>(`.pane[data-pane="${pageId}"] [data-name="${CSS.escape(name)}"]`);
+function startRename(pageId: string, key: string): void {
+  const entry = findEntry(pageId, key);
+  const row = document.querySelector<HTMLElement>(`.pane[data-pane="${pageId}"] [data-name="${CSS.escape(key)}"]`);
   const label = row?.querySelector<HTMLElement>('.nm, .tname');
-  if (!row || !label) return;
+  if (!entry || !row || !label) return;
   const input = document.createElement('input');
   input.className = 'ren';
-  input.value = name;
+  // 行的身份在目录态是名字、搜索态是路径；输入框里只放名字。
+  input.value = entry.name;
   label.replaceWith(input);
   fitRename(input);
   input.addEventListener('input', () => fitRename(input));
@@ -1381,7 +1386,7 @@ function startRename(pageId: string, name: string): void {
     if (done) return;
     done = true;
     const value = input.value.trim();
-    if (save && value && value !== name) submitRename(pageId, name, value);
+    if (save && value && value !== entry.name) submitRename(pageId, entry.path, value);
     else paintPane(pageId);
   };
   input.addEventListener('keydown', (event) => {
@@ -1460,10 +1465,10 @@ function finishOp(done: OpDone, meta: OpMeta): void {
   // 废纸篓的 created 是「废纸篓里的落点」，不是「新建了这些条目」，不能拿它做选中。
   if (done.created.length && meta.renameAfter && meta.op.kind !== 'trash') {
     const created = done.created[0];
-    for (const pageId of displayedPagesFor(parentOf(created))) pendingSelect.set(pageId, { name: baseName(created), rename: true });
+    for (const pageId of nameSelectable(parentOf(created))) pendingSelect.set(pageId, { name: baseName(created), rename: true });
   } else if (done.created.length && meta.op.kind !== 'trash') {
     for (const created of done.created) {
-      for (const pageId of displayedPagesFor(parentOf(created))) pendingSelect.set(pageId, { name: baseName(created) });
+      for (const pageId of nameSelectable(parentOf(created))) pendingSelect.set(pageId, { name: baseName(created) });
     }
   }
   const dirs = new Set<string>();
@@ -1471,12 +1476,32 @@ function finishOp(done: OpDone, meta: OpMeta): void {
   if (meta.destDir) dirs.add(meta.destDir);
   for (const created of done.created) dirs.add(parentOf(created));
   for (const dir of dirs) reloadByPath(dir);
+  // 搜索态的行是结果条目：改名只改这一行的名字与路径，不重跑搜索（撤销的重命名同样走这里）。
+  if (meta.op.kind === 'rename') renameInSearch(meta.op.path, meta.op.newName);
   if (meta.clearsClipboard) clearSystemClipboard();
   // 只有这一步真的压进了反向指令才给 toast 上的「撤销」按钮，否则它会去撤更早的操作。
   const before = undoStack;
   if (!meta.noUndo) undoStack = pushUndo(undoStack, buildUndo(meta.op, done.created));
   const pushed = undoStack !== before;
   toast(meta.noUndo ? meta.label : `${meta.label}完成`, pushed ? { label: '撤销', run: undoLast } : undefined);
+}
+
+/** 改写搜索结果里的那一条：名字、路径与扩展名跟着变，选中集（存的是路径）跟着换。 */
+function renameInSearch(path: string, newName: string): void {
+  const next = joinPath(parentOf(path), newName);
+  const dot = newName.lastIndexOf('.');
+  for (const pageId of displayedIds(w())) {
+    const view = viewOf(pageId);
+    const entry = view.search?.results.find((item) => item.path === path);
+    if (!entry) continue;
+    entry.name = newName;
+    entry.path = next;
+    entry.ext = dot > 0 ? newName.slice(dot + 1) : null;
+    if (view.sel.delete(path)) view.sel.add(next);
+    if (view.anchor === path) view.anchor = next;
+    paintPane(pageId);
+  }
+  renderStatusBar();
 }
 
 /* ============================== 翻译 ============================== */
@@ -1714,12 +1739,10 @@ async function refreshConversation(pageId: string): Promise<void> {
 /** 一次翻译的输入：只要名字与绝对路径，来源是选中项还是拖进来的文件都一样。 */
 type TranslateItem = { name: string; path: string; size?: number; mtimeMs?: number };
 
-/** 选中项里能翻的那些；搜索态的行身份是路径，一律不给。 */
+/** 选中项里能翻的那些：行身份目录态是名字、搜索态是路径，统一按行身份挑。 */
 function translateTargets(page: Page): Entry[] {
   if (page.kind !== 'dir') return [];
-  const view = viewOf(page.id);
-  if (view.search) return [];
-  return view.entries.filter((entry) => view.sel.has(entry.name) && canTranslate(entry));
+  return selectedEntries(page, viewOf(page.id)).filter(canTranslate);
 }
 
 /**
@@ -1739,10 +1762,7 @@ async function translateSelection(lang?: TranslateLang): Promise<void> {
 /** 空态里的「翻译选中的文件」：用任意一块目录面板里的选中项，不要求它当前是焦点。 */
 async function translateFromAnySelection(): Promise<void> {
   for (const page of w().pages) {
-    if (page.kind !== 'dir') continue;
-    const view = viewOf(page.id);
-    if (view.search) continue;
-    const targets = view.entries.filter((entry) => view.sel.has(entry.name) && canTranslate(entry));
+    const targets = translateTargets(page);
     if (!targets.length) continue;
     await translateItems(
       targets.map((entry) => ({ name: entry.name, path: entry.path, size: entry.size, mtimeMs: entry.mtimeMs })),
@@ -2275,27 +2295,11 @@ function openPanel(
 
 /** 选中项里能翻的有几个：白名单命中的文件才算，目录与压缩包不算。 */
 function translatableCount(page: Page): number {
-  if (page.kind !== 'dir') return 0;
-  const view = viewOf(page.id);
-  if (view.search) return 0;
-  return view.entries.filter((entry) => view.sel.has(entry.name) && canTranslate(entry)).length;
+  return translateTargets(page).length;
 }
 
-/** 搜索态的行是真实路径，这些动作按「面板目录 + 名字」拼路径会指错：即使被键盘触发也不做。 */
-const SEARCH_BLOCKED_ACTIONS: ActionId[] = [
-  'copyPath',
-  'copyFiles',
-  'cutFiles',
-  'paste',
-  'newFolder',
-  'rename',
-  'trash',
-  'copyTo',
-  'moveTo',
-  'copyName',
-  'reveal',
-  'terminal',
-];
+/** 搜索态不是某个目录的视图：这两项以面板目录为目标，键盘入口也在这里兜底。 */
+const SEARCH_BLOCKED_ACTIONS: ActionId[] = ['paste', 'newFolder'];
 
 /** 设置页没有目录、条目与视图：这些动作即使被键盘触发也不做任何事。 */
 const DIR_ONLY_ACTIONS: ActionId[] = [
@@ -2400,11 +2404,9 @@ function runAction(id: ActionId, pageId: string = w().focused, anchor?: HTMLElem
     case 'newFolder':
       newFolder(pageId);
       return;
-    case 'rename': {
-      const name = firstName(pageId);
-      if (name) startRename(pageId, name);
+    case 'rename':
+      renameFirst(pageId);
       return;
-    }
     case 'trash':
       trashSelection(pageId);
       return;
@@ -2453,14 +2455,15 @@ function runAction(id: ActionId, pageId: string = w().focused, anchor?: HTMLElem
       toggleInspector();
       return;
     case 'reveal': {
-      const name = firstName(pageId);
-      const target = pageOf(pageId);
-      revealPath(name && target ? joinPath(target.path, name) : target?.path ?? '');
+      const key = firstName(pageId);
+      const entry = key ? findEntry(pageId, key) : undefined;
+      revealPath(entry?.path ?? pageOf(pageId)?.path ?? '');
       return;
     }
     case 'terminal': {
-      const target = pageOf(pageId);
-      if (target) openInApp('terminal', target.path);
+      const key = firstName(pageId);
+      const entry = key ? findEntry(pageId, key) : undefined;
+      openInApp('terminal', entry?.path ?? pageOf(pageId)?.path ?? '');
       return;
     }
     default:
@@ -2471,9 +2474,12 @@ function runAction(id: ActionId, pageId: string = w().focused, anchor?: HTMLElem
 /* ---------- 场景表 → 菜单项 ---------- */
 
 function menuContext(page: Page, over: Partial<MenuContext> = {}): MenuContext {
+  const view = viewOf(page.id);
+  const search = Boolean(view.search);
   return {
     page,
-    sel: viewOf(page.id).sel.size,
+    sel: search ? selectedEntries(page, view).length : view.sel.size,
+    search,
     clip: clipCount(store.clipboard, store.systemClip),
     open: isOpen(w(), page.id),
     panes: paneCount(w()),
@@ -2746,9 +2752,12 @@ function runMenu(run: MenuRun, arg: string | undefined, pageId: string): void {
   const page = pageOf(pageId);
   const pagePath = page?.path ?? '';
   switch (run) {
-    case 'open':
-      if (arg) openEntry(pageId, baseName(arg));
+    case 'open': {
+      if (!arg) return;
+      // 菜单带的是绝对路径；行身份在目录态是名字，搜索态就是路径。
+      openEntry(pageId, viewOf(pageId).search ? arg : baseName(arg));
       return;
+    }
     case 'openNewGroup':
       if (arg) openInNewGroupAt(arg);
       return;
@@ -2794,11 +2803,9 @@ function runMenu(run: MenuRun, arg: string | undefined, pageId: string): void {
     case 'newFolder':
       newFolder(pageId);
       return;
-    case 'rename': {
-      const name = firstName(pageId);
-      if (name) startRename(pageId, name);
+    case 'rename':
+      renameFirst(pageId);
       return;
-    }
     case 'trash':
       trashSelection(pageId);
       return;
@@ -2949,9 +2956,8 @@ function copyText(text: string): boolean {
 function copyPaths(pageId: string): void {
   const page = pageOf(pageId);
   if (!page) return;
-  if (blockedBySearch(pageId, '复制路径')) return;
-  const names = [...viewOf(pageId).sel];
-  const paths = names.length ? names.map((name) => joinPath(page.path, name)) : [page.path];
+  const picked = selectionPaths(pageId);
+  const paths = picked.length ? picked : [page.path];
   if (!copyText(paths.join('\n'))) {
     toast('复制失败');
     return;
@@ -2960,7 +2966,9 @@ function copyPaths(pageId: string): void {
 }
 
 function copyNames(pageId: string): void {
-  const names = [...viewOf(pageId).sel];
+  const page = pageOf(pageId);
+  if (!page) return;
+  const names = selectedEntries(page, viewOf(pageId)).map((entry) => entry.name);
   if (!names.length) return;
   if (!copyText(names.join('\n'))) {
     toast('复制失败');
@@ -3321,7 +3329,7 @@ let dropHover: HTMLElement | null = null;
 let suppressClick = false;
 let altHeld = false;
 /** 已经交给系统的那一拖：指针归系统，本应用只等 `drag:end` 收摊。 */
-let handOff: { dir: string; label: string } | null = null;
+let handOff: { dirs: string[]; label: string } | null = null;
 
 function ghostElement(): HTMLElement {
   if (!dragGhost) {
@@ -3397,8 +3405,6 @@ function updateHover(x: number, y: number): DropPlan | null {
 function startDrag(pageId: string, name: string, x: number, y: number): void {
   const page = pageOf(pageId);
   if (!page || page.kind !== 'dir') return;
-  // 搜索态的行身份是完整路径，拖放的源按「面板目录 + 名字」拼，先不参与拖动。
-  if (viewOf(pageId).search) return;
   const view = viewOf(pageId);
   const names = view.sel.has(name) ? [...view.sel] : [name];
   if (!view.sel.has(name)) {
@@ -3406,7 +3412,8 @@ function startDrag(pageId: string, name: string, x: number, y: number): void {
     paintSelection(pageId);
     renderStatusBar();
   }
-  dragging = { pageId, dir: page.path, names, paths: names.map((n) => joinPath(page.path, n)) };
+  // 源目录仍是面板的目录（搜索态就是搜索根）：同一目录不算落点这条判断不变。
+  dragging = { pageId, dir: page.path, names, paths: selectionPaths(pageId) };
   // 抽屉盖住的那块面板仍然是落点：拖动期间它退到 pointer-events: none。
   peekInspector(true);
   // 按下之后的头几像素 WebKit 可能已经起了个文字选区：锁住页面并清掉它。
@@ -3440,7 +3447,11 @@ function endDrag(): void {
 function handOffDrag(): void {
   const drag = dragging;
   if (!drag || handOff) return;
-  handOff = { dir: drag.dir, label: `交给系统 · ${altHeld ? '复制' : '移动'} ${drag.names.length} 项` };
+  // 搜索结果的真实父目录可能不是面板目录：交出去之后两边都要重列。
+  handOff = {
+    dirs: [...new Set([drag.dir, ...drag.paths.map(parentOf)])],
+    label: `交给系统 · ${altHeld ? '复制' : '移动'} ${drag.names.length} 项`,
+  };
   setDropHover(null);
   paintAgentDrop(null);
   dragGhost?.classList.remove('on');
@@ -3451,10 +3462,10 @@ function handOffDrag(): void {
 
 /** 系统拖放会话结束（放下或取消）：收摊，并让源目录重列一次。 */
 function endHandOff(): void {
-  const dir = handOff?.dir;
+  const dirs = handOff?.dirs ?? [];
   handOff = null;
   endDrag();
-  if (dir) reloadMatching([dir]);
+  reloadMatching(dirs);
   renderStatusBar();
 }
 
@@ -4056,8 +4067,6 @@ function wireUiEvents(): void {
       const pageId = paneIdOf(row);
       if (!pageId) return;
       setPaneFocus(pageId);
-      // 搜索态的行是真实路径，菜单动作却按「面板目录 + 名字」拼路径，先不给菜单。
-      if (viewOf(pageId).search) return;
       if (!viewOf(pageId).sel.has(row.dataset.name)) selectEntry(pageId, row.dataset.name, {});
       rowMenu(pageId, row.dataset.name, event.clientX, event.clientY);
       return;
@@ -4260,12 +4269,14 @@ function wireRailPeek(): void {
   });
 }
 
-/** 选中项只有一个时才改名（行内输入框一次只认一个名字）。 */
+/** 选中项只有一个时才改名（行内输入框一次只认一个名字）；搜索态的目录结果不改。 */
 function renameFirst(pageId: string): void {
   const view = viewOf(pageId);
-  if (view.search) return;
-  const name = firstName(pageId);
-  if (name && view.sel.size === 1) startRename(pageId, name);
+  if (view.sel.size !== 1) return;
+  const key = firstName(pageId);
+  const entry = key ? findEntry(pageId, key) : undefined;
+  if (!entry || (view.search && isDirEntry(entry))) return;
+  if (key) startRename(pageId, key);
 }
 
 /** ⌘↓ / ⌘O：打开选中的那一条。 */
@@ -4448,8 +4459,7 @@ function onKeyDown(event: KeyboardEvent): void {
       selectEdge('last', event.shiftKey);
       break;
     case 'Enter':
-      if (viewOf(pageId).search) openFirst(pageId);
-      else renameFirst(pageId);
+      renameFirst(pageId);
       break;
     case 'F2':
       renameFirst(pageId);

@@ -64,6 +64,7 @@ function ctx(over: Partial<MenuContext> = {}): MenuContext {
     dark: false,
     theme: 'light',
     targets: [],
+    search: false,
     translateEnabled: true,
     translatable: 0,
     quickLangs: ['zh-Hans', 'en', 'ja'],
@@ -150,6 +151,34 @@ describe('行菜单', () => {
     expect(text).not.toContain('重命名');
     expect(text).toContain('复制 3 个名称');
     expect(text).toContain('将 3 项移到废纸篓');
+  });
+
+  it('搜索态的行菜单照常出现，目录结果没有重命名', () => {
+    const file = labels(rowMenu(ctx({ search: true, lead: entry('a.txt') })));
+    expect(file).toContain('打开');
+    expect(file).toContain('复制');
+    expect(file).toContain('重命名');
+    expect(file).toContain('复制路径');
+    expect(file[file.length - 1]).toBe('移到废纸篓');
+    const dir = labels(rowMenu(ctx({ search: true, lead: entry('src', 'dir') })));
+    expect(dir).not.toContain('重命名');
+    expect(dir).toContain('在右侧分栏中打开');
+    expect(dir).toContain('固定到侧边栏');
+  });
+
+  it('搜索结果来自别的目录时，菜单参数用条目自己的路径', () => {
+    const deep: Entry = { ...entry('b.txt'), path: '/Users/ada/Desktop/sub/b.txt' };
+    const nodes = rowMenu(ctx({ search: true, lead: deep }));
+    const reveal = nodes.find((node) => !('sep' in node) && node.label === '在 Finder 中显示');
+    expect(reveal && !('sep' in reveal) ? reveal.arg : null).toBe('/Users/ada/Desktop/sub/b.txt');
+  });
+
+  it('搜索态的面板空白没有粘贴与新建', () => {
+    const text = labels(paneMenu(ctx({ search: true, clip: 2 })));
+    expect(text).not.toContain('粘贴');
+    expect(text).not.toContain('新建文件夹');
+    expect(text).toContain('显示方式');
+    expect(text).toContain('在 Finder 中显示');
   });
 
   it('菜单项带着绝对路径参数，执行方不用再拼目录', () => {
