@@ -185,6 +185,12 @@ const linkRow = (title: string, desc: string, value: string, attrs: string, dang
   `<button class="setrow linkrow" ${attrs}><span class="lbl"><b>${title}</b>${desc ? `<span class="desc">${desc}</span>` : ''}</span>` +
   `<span class="val${danger ? ' danger' : ''}">${value}</span></button>`;
 
+/**
+ * 「一行」的两种写法：普通设置行 `.setrow`，Agent 表那种四列行 `.agentrow`。
+ * 分组过滤与导航命中数都按它计数——少认一种，那一组就会被当成空组整块藏起来。
+ */
+const ROW_SEL = '.setrow, .agentrow';
+
 const group = (title: string, rows: string): string =>
   `<div class="setgroup"><h3>${title}</h3><div class="setrows">${rows}</div></div>`;
 
@@ -568,7 +574,7 @@ function applyFilter(): void {
       const head = groupEl.querySelector<HTMLElement>('.grphead');
       const headHit = !!q && (head?.textContent ?? '').toLowerCase().includes(q);
       let rows = 0;
-      groupEl.querySelectorAll<HTMLElement>('.setrow').forEach((rowEl) => {
+      groupEl.querySelectorAll<HTMLElement>(ROW_SEL).forEach((rowEl) => {
         // 只匹配标题与说明：规则文本框里的内容不该让这一行被搜出来。
         const label = rowEl.querySelector<HTMLElement>('.lbl')?.textContent ?? '';
         const hit = !q || titleHit || headHit || label.toLowerCase().includes(q);
@@ -597,7 +603,7 @@ function paintNav(): void {
   document.querySelectorAll<HTMLElement>('.setnav [data-setmod]').forEach((button) => {
     const id = button.dataset.setmod ?? '';
     const section = document.querySelector<HTMLElement>(`.setbody .mod[data-mod="${id}"]`);
-    const rows = section ? section.querySelectorAll('.setrow:not(.hide)').length : 0;
+    const rows = section ? section.querySelectorAll(`${ROW_SEL}:not(.hide)`).length : 0;
     const hits = button.querySelector<HTMLElement>('.navhits');
     if (hits) hits.textContent = q && rows ? String(rows) : '';
     button.classList.toggle('dim', !!q && rows === 0);
