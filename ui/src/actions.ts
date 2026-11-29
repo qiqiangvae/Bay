@@ -96,6 +96,20 @@ const onDir = (c: ActionCtx) => c.page.kind === 'dir';
 const oneSelected = (c: ActionCtx) => c.sel === 1;
 const plural = (count: number, one: string, many: string): string => (count > 1 ? many : one);
 
+/**
+ * 外观主键的文案与图标：跟随系统时太阳/月亮看不出自己是 auto，图标换成对半圆；
+ * 气泡是唯一能读出档位的地方，所以文案里补上当前观感与这一下会切到哪。
+ * 面板工具栏与侧栏底部用的是同一份，两个入口的说法不能分叉。
+ */
+export function darkLabel(dark: boolean, theme: ThemeMode): string {
+  if (theme !== 'system') return dark ? '切换到亮色' : '切换到暗色';
+  return `跟随系统（当前${dark ? '暗色' : '亮色'}）· 点击切到${dark ? '亮色' : '暗色'}`;
+}
+
+export function darkIcon(dark: boolean, theme: ThemeMode): string {
+  return theme === 'system' ? I.auto : dark ? I.moon : I.sun;
+}
+
 export const ACTIONS: Record<ActionId, ActionDef> = {
   translate: {
     label: () => '翻译',
@@ -153,18 +167,7 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     icon: () => I.editor,
     enabled: (c) => onDir(c) && !!c.editor,
   },
-  toggleDark: {
-    // 跟随系统时太阳/月亮看不出自己是 auto，图标换成对半圆；tooltip 是唯一能读出档位的地方，
-    // 所以文案里补上当前观感与这一下会切到哪。
-    label: (c) =>
-      c.theme === 'system'
-        ? `跟随系统（当前${c.dark ? '暗色' : '亮色'}）· 点击切到${c.dark ? '亮色' : '暗色'}`
-        : c.dark
-          ? '切换到亮色'
-          : '切换到暗色',
-    icon: (c) => (c.theme === 'system' ? I.auto : c.dark ? I.moon : I.sun),
-    enabled: always,
-  },
+  toggleDark: { label: (c) => darkLabel(c.dark, c.theme), icon: (c) => darkIcon(c.dark, c.theme), enabled: always },
   sort: { label: () => '排序', icon: () => I.sort, enabled: onDir },
   filter: { label: () => '过滤', hint: '/', enabled: onDir },
   inspector: {
@@ -240,9 +243,6 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   sortChoice: { label: () => '排序方式', enabled: onDir },
 };
 
-/** 只放工具栏上不出现的动作；⋯ 菜单里带文案，不和图标按钮重复。 */
-export const MORE_ACTIONS: ActionId[] = ['filter'];
-
 export function actionLabel(id: ActionId, c: ActionCtx): string {
   return ACTIONS[id].label(c);
 }
@@ -260,7 +260,7 @@ export function actionTitle(id: ActionId, c: ActionCtx): string {
 }
 
 export type ToolbarCtx = ActionCtx & {
-  /** 当前面板区里能接收复制的目录面板；与 ⋯ 菜单、行菜单用同一份来源。 */
+  /** 当前面板区里能接收复制的目录面板；与右键菜单、行菜单用同一份来源。 */
   targets: { pageId: string; label: string }[];
   /** 复制键的默认目标；不在 targets 里时退到第一个。 */
   defaultTarget: string | null;
@@ -274,32 +274,25 @@ const SORT_LABEL: Record<Page['sort']['key'], string> = {
 };
 
 /**
- * 窗口工具栏：按对象分五组——文件 → 搬运 → 分栏 → 打开 → 显示，组间画竖线，栏尾是窗口级的外观与 ⋯。
+ * 窗口工具栏：按对象分五组——文件 → 搬运 → 分栏 → 打开 → 显示，组间画竖线。
  * 搬运组和显示组都不是「一个动作一个按钮」（带目标菜单的控件、分段控件、开关），所以在这里单独拼，不 map 动作表。
  * 分组只按「作用于什么」：文件列表类动作（视图、排序、隐藏文件、简介）只在目录页出现。
+ * 窗口级的外观控件在侧栏底部（设置齿轮那排），这里只管焦点面板；气泡一律走 data-tip（悬停 120ms 就出）。
  */
 export function toolbarHTML(c: ToolbarCtx): string {
-  const more = `<button class="wt" data-wact="more" aria-label="更多操作" title="更多操作" aria-haspopup="menu">${I.more}</button>`;
-  // 外观：主键切明暗（图标显示当前档），下拉选主题与明暗。窗口级动作，设置页也保留。
-  const darkTitle = actionTitle('toggleDark', c);
-  const appearance = `<span class="wtsplit">
-    <button class="wt" data-wact="toggleDark" aria-label="${esc(darkTitle)}" title="${esc(darkTitle)}">${ACTIONS.toggleDark.icon?.(c) ?? ''}</button>
-    <button class="wt chev" data-wact="appearanceMenu" aria-label="主题与明暗" title="主题与明暗" aria-haspopup="menu">${I.chevD}</button>
-  </span>`;
-
-  // 非目录页没有文件与视图：不铺一排灰按钮，只剩窗口级的外观与 ⋯。
+  // 非目录页没有文件与视图：不铺一排灰按钮，只剩身份。
   // 隐藏文件与简介都属于文件列表（图标、列表本身或其中一条），没有列表就不出现——入口靠 ⌘⇧. / ⌘I 与设置页。
   if (c.page.kind !== 'dir') {
     const icon = c.page.kind === 'agent' ? I.spark : c.page.kind === 'translation' ? I.sheet : I.gear;
     const label = c.page.kind === 'agent' ? 'Agent' : c.page.kind === 'translation' ? '结果' : '设置页';
-    return `<span class="tb-ctx">${icon}${label}</span><span class="wgap"></span>${appearance}${more}`;
+    return `<span class="tb-ctx">${icon}${label}</span>`;
   }
 
   const button = (id: ActionId) => {
     const action = ACTIONS[id];
     const title = actionTitle(id, c);
     const disabled = action.enabled(c) ? '' : ' disabled';
-    return `<button class="wt" data-wact="${id}" aria-label="${esc(title)}" title="${esc(title)}"${disabled}>${action.icon?.(c) ?? ''}</button>`;
+    return `<button class="wt" data-wact="${id}" aria-label="${esc(title)}" data-tip="${esc(title)}"${disabled}>${action.icon?.(c) ?? ''}</button>`;
   };
 
   const target = c.targets.find((t) => t.pageId === c.defaultTarget) ?? c.targets[0];
@@ -309,23 +302,23 @@ export function toolbarHTML(c: ToolbarCtx): string {
     ? `选择复制或移动的目标：${c.targets.map((t) => t.label).join('、')}`
     : '复制或移动到另一个面板';
   const transfer = `<span class="wtsplit">
-    <button class="wt" data-wact="copyTo"${target ? ` data-wtarget="${target.pageId}"` : ''} aria-label="${esc(transferTitle)}" title="${esc(transferTitle)}"${canTransfer ? '' : ' disabled'}>${ACTIONS.copyTo.icon?.(c) ?? ''}</button>
-    <button class="wt chev" data-wact="transfer" aria-label="${esc(chevTitle)}" title="${esc(chevTitle)}" aria-haspopup="menu"${canTransfer ? '' : ' disabled'}>${I.chevD}</button>
+    <button class="wt" data-wact="copyTo"${target ? ` data-wtarget="${target.pageId}"` : ''} aria-label="${esc(transferTitle)}" data-tip="${esc(transferTitle)}"${canTransfer ? '' : ' disabled'}>${ACTIONS.copyTo.icon?.(c) ?? ''}</button>
+    <button class="wt chev" data-wact="transfer" aria-label="${esc(chevTitle)}" data-tip="${esc(chevTitle)}" aria-haspopup="menu"${canTransfer ? '' : ' disabled'}>${I.chevD}</button>
   </span>`;
 
   // 显示方式用两段控件：当前模式直接可读，不再靠按钮换自己的图标。
   const view = `<div class="seg inbar" role="group" aria-label="显示方式">
-    <button data-wview="list" aria-label="列表" title="列表" aria-pressed="${c.page.mode === 'list'}">${I.list}</button>
-    <button data-wview="icons" aria-label="图标" title="图标" aria-pressed="${c.page.mode === 'icons'}">${I.grid}</button>
+    <button data-wview="list" aria-label="列表" data-tip="列表" aria-pressed="${c.page.mode === 'list'}">${I.list}</button>
+    <button data-wview="icons" aria-label="图标" data-tip="图标" aria-pressed="${c.page.mode === 'icons'}">${I.grid}</button>
   </div>`;
 
   const sortTitle = `排序：${SORT_LABEL[c.page.sort.key]} ${c.page.sort.dir === 1 ? '↑' : '↓'}`;
-  const sort = `<button class="wt chev" data-wact="sort" aria-label="${esc(sortTitle)}" title="${esc(sortTitle)}" aria-haspopup="menu">${ACTIONS.sort.icon?.(c) ?? ''}${I.chevD}</button>`;
+  const sort = `<button class="wt chev" data-wact="sort" aria-label="${esc(sortTitle)}" data-tip="${esc(sortTitle)}" aria-haspopup="menu">${ACTIONS.sort.icon?.(c) ?? ''}${I.chevD}</button>`;
 
   // 显示组：视图、排序、隐藏文件、简介。作用对象都是焦点面板的列表，不是窗口级开关。
-  const hidden = `<button class="wt" data-wact="hidden" aria-label="${esc(actionTitle('hidden', c))}" title="${esc(actionTitle('hidden', c))}" aria-pressed="${c.showHidden}">${ACTIONS.hidden.icon?.(c) ?? ''}</button>`;
+  const hidden = `<button class="wt" data-wact="hidden" aria-label="${esc(actionTitle('hidden', c))}" data-tip="${esc(actionTitle('hidden', c))}" aria-pressed="${c.showHidden}">${ACTIONS.hidden.icon?.(c) ?? ''}</button>`;
   const inspTitle = actionTitle('inspector', c);
-  const insp = `<button class="wt" data-wact="inspector" aria-label="${esc(inspTitle)}" title="${esc(inspTitle)}" aria-pressed="${c.inspector}">${I.info}</button>`;
+  const insp = `<button class="wt" data-wact="inspector" aria-label="${esc(inspTitle)}" data-tip="${esc(inspTitle)}" aria-pressed="${c.inspector}">${I.info}</button>`;
 
   return [
     button('newFolder'), button('rename'), button('trash'), button('copyPath'),
@@ -337,8 +330,5 @@ export function toolbarHTML(c: ToolbarCtx): string {
     button('openTerminal'), button('openEditor'), button('openAgent'),
     '<span class="wsep"></span>',
     view, sort, hidden, insp,
-    '<span class="wgap"></span>',
-    appearance,
-    more,
   ].join('');
 }

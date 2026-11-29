@@ -91,6 +91,8 @@ export type Store = {
   /** 全局过滤规则（一行一条，gitignore 语法）；空串＝不过滤。 */
   searchIgnore: string;
   rail: boolean;
+  /** 隐藏工具栏与状态栏：窗口只剩侧栏与面板，退出即记住。 */
+  hideChrome: boolean;
   /** 明暗模式：只换颜色语义，不动结构。 */
   theme: ThemeMode;
   /** 强调色（#rrggbb）；空串＝内置海青，亮暗两档由样式表给。 */
@@ -167,6 +169,7 @@ export const store: Store = {
   skipSearchNoise: true,
   searchIgnore: DEFAULT_SEARCH_IGNORE,
   rail: false,
+  hideChrome: false,
   theme: 'system',
   accent: '',
   skin: 'native',
@@ -278,6 +281,11 @@ export function applyTheme(): void {
     .setWindowTheme(store.theme === 'system' ? null : dark ? 'dark' : 'light')
     .catch((err) => console.error('设置窗口外观失败', err));
   applyAccent();
+}
+
+/** 工具栏与状态栏的收放只切窗口上的一个类，布局自己让位。 */
+export function applyChrome(): void {
+  document.getElementById('win')?.classList.toggle('nochrome', store.hideChrome);
 }
 
 /**
@@ -406,6 +414,7 @@ export function serializeState() {
     defaultMode: store.defaultMode,
     defaultSort: store.defaultSort,
     railStart: store.railStart,
+    hideChrome: store.hideChrome,
     sidebarWidth: store.sidebarWidth,
     listDensity: store.listDensity,
     listTextSize: store.listTextSize,
@@ -616,6 +625,7 @@ export function restoreState(raw: unknown): boolean {
   store.defaultMode = pick(VIEW_MODES, data.defaultMode, 'list');
   store.defaultSort = pick(SORT_KEYS, data.defaultSort, 'name');
   store.railStart = data.railStart === true;
+  store.hideChrome = data.hideChrome === true;
   store.sidebarWidth = clampWidth(data.sidebarWidth, SIDEBAR_WIDTH);
   store.listDensity = pick(LIST_DENSITIES, data.listDensity, 'normal');
   store.listTextSize = pick(LIST_TEXT_SIZES, data.listTextSize, 'normal');

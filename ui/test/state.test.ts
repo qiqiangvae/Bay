@@ -197,6 +197,15 @@ describe('state.json', () => {
     expect(state.store.listDensity).toBe('comfy');
   });
 
+  it('工具栏与状态栏的收放状态跟着设置一起读写', () => {
+    // 字段缺失＝没藏过（默认显示两栏）。
+    state.restoreState({ version: 1, workspaces: [] });
+    expect(state.store.hideChrome).toBe(false);
+    state.restoreState({ version: 1, hideChrome: true, workspaces: [] });
+    expect(state.store.hideChrome).toBe(true);
+    expect(state.serializeState()).toMatchObject({ hideChrome: true });
+  });
+
   it('keeps 明暗 in theme and stores the theme preset separately', () => {
     const base = {
       version: 1,

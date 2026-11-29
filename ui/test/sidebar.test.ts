@@ -130,6 +130,28 @@ describe('工作区切换点', () => {
     expect(dots).toContain('class="space-dot on"');
   });
 
+  it('右下角一撮窗口控件：主题快捷、设置、收放上下栏，收起态跟着状态走', () => {
+    twoWorkspaces();
+    state.store.theme = 'light';
+    sidebar.renderSidebar();
+    const html = switchHTML();
+    // 外观主键与下拉都在侧栏底部，和设置齿轮挨着。
+    expect(html).toContain('data-wact="toggleDark"');
+    expect(html).toContain('data-wact="appearanceMenu"');
+    expect(html).toContain('data-act="settings"');
+    expect(html).toContain('data-act="chrome"');
+    // 明暗主键的文案跟着当前观感：亮色时说「切到暗色」。
+    expect(html).toContain('data-tip="切换到暗色"');
+    expect(html).toMatch(/data-act="chrome"[^>]*aria-pressed="false"/);
+
+    state.store.hideChrome = true;
+    sidebar.renderSidebar();
+    expect(switchHTML()).toMatch(/data-act="chrome"[^>]*aria-pressed="true"/);
+    expect(switchHTML()).toContain('data-tip="显示工具栏与状态栏"');
+    state.store.hideChrome = false;
+    state.store.theme = 'system';
+  });
+
   it('色点提示写 Ctrl+序号，第 9 个之后不写快捷键', () => {
     twoWorkspaces();
     sidebar.renderSidebar();

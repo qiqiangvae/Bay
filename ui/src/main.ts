@@ -1,6 +1,6 @@
 import './ctp.css';
 import './style.css';
-import { ACTIONS, MORE_ACTIONS, menuLabel, type ActionCtx, type ActionId } from './actions';
+import { ACTIONS, type ActionId } from './actions';
 import { activeApp, externalApps, loadExternalApps, openTarget } from './apps';
 import { askConflict, helpVisible, resetConfirmVisible, showHelp, showResetConfirm, toast, wireToast } from './dialogs';
 import { dropLabel, outsideWindow, resolveDrop, resolveOsDrop, type DropHit, type DropPlan } from './drag';
@@ -75,6 +75,7 @@ import {
 } from './settings';
 import {
   applyAppIcon,
+  applyChrome,
   applyDirChunk,
   applyDirEnd,
   applyFileIcons,
@@ -113,6 +114,7 @@ import {
   viewOf,
   ws,
 } from './state';
+import { hideTip, wireTips } from './tip';
 import {
   addRefs,
   addUserLine,
@@ -282,6 +284,8 @@ let running: RunningOp | null = null;
 let suppressHeadClick = false;
 
 function renderStatusBar(): void {
+  // 工具栏整块重画，悬停在旧按钮上的气泡没有宿主了，先收掉。
+  hideTip();
   renderStatus(running, handOff?.label ?? null);
   syncInspector();
   // 工具栏按钮的可用性跟着焦点面板与选中项走，选择/焦点变化都会落到这里。
@@ -297,15 +301,17 @@ function renderAll(): void {
   noteActiveGroup();
   const win = document.getElementById('win');
   win?.classList.toggle('rail', store.rail);
+  applyChrome();
   // 同一枚按钮两种状态：收起时图标镜像、文案改成「展开」。
   const railToggle = document.querySelector<HTMLElement>('.sb-toggle');
   if (railToggle) {
-    railToggle.title = store.rail ? '展开侧栏 ⌘S' : '收起侧栏 ⌘S';
-    railToggle.setAttribute('aria-label', railToggle.title);
+    const label = store.rail ? '展开侧栏 ⌘S' : '收起侧栏 ⌘S';
+    railToggle.dataset.tip = label;
+    railToggle.setAttribute('aria-label', label);
   }
   // 常驻展开时，悬停预览那层浮层就没有意义了。
   if (!store.rail) win?.classList.remove('peek');
-  hideRailTip();
+  hideTip();
   renderSidebar();
   renderPanes();
   ensureListings();
@@ -2267,50 +2273,12 @@ function openPanel(
 
 /* ============================== 菜单 ============================== */
 
-/** 动作表要的上下文：一个页面 + 选中数 + 面板与标签状态。 */
-function ctxFor(page: Page): ActionCtx {
-  const view = viewOf(page.id);
-  return {
-    page,
-    // 搜索态的行身份是完整路径，文件动作仍按「目录 + 文件名」拼路径，所以一律按未选中处理。
-    sel: view.search ? 0 : view.sel.size,
-    clip: clipCount(store.clipboard, store.systemClip),
-    hasTarget: transferTargets(page).length > 0,
-    showHidden: store.showHidden,
-    inspector: inspectorOpen(),
-    panes: paneCount(w()),
-    open: isOpen(w(), page.id),
-    leadIsDir: page.kind === 'dir',
-    terminal: chosenApp('terminal')?.name ?? '',
-    editor: chosenApp('editor')?.name ?? '',
-    dark: isDark(),
-    theme: store.theme,
-    translateEnabled: store.translateEnabled,
-    translatable: translatableCount(page),
-  };
-}
-
 /** 选中项里能翻的有几个：白名单命中的文件才算，目录与压缩包不算。 */
 function translatableCount(page: Page): number {
   if (page.kind !== 'dir') return 0;
   const view = viewOf(page.id);
   if (view.search) return 0;
   return view.entries.filter((entry) => view.sel.has(entry.name) && canTranslate(entry)).length;
-}
-
-function focusedCtx(): ActionCtx | null {
-  const page = currentPage();
-  return page ? ctxFor(page) : null;
-}
-
-/** 工具栏尾部的 ⋯：动作表原样铺开，保留禁用态（工具栏位置固定，按钮不消失）。 */
-function actionItem(id: ActionId, c: ActionCtx): MenuEntry {
-  return {
-    label: menuLabel(id, c),
-    hint: ACTIONS[id].hint,
-    disabled: !ACTIONS[id].enabled(c),
-    act: () => runAction(id, c.page.id),
-  };
 }
 
 /** 搜索态的行是真实路径，这些动作按「面板目录 + 名字」拼路径会指错：即使被键盘触发也不做。 */
@@ -2659,14 +2627,6 @@ function openSortMenu(anchor: HTMLElement | null): void {
   showMenu(rect.left - 60, rect.bottom + 4, toEntries(sortItems(page), page.id), '排序方式');
 }
 
-/** 工具栏尾部的 ⋯：不在栏上的低频动作带文案列出。 */
-function moreMenu(anchor: HTMLElement): void {
-  const c = focusedCtx();
-  if (!c) return;
-  const rect = anchor.getBoundingClientRect();
-  showMenu(rect.right - 210, rect.bottom + 4, MORE_ACTIONS.map((id) => actionItem(id, c)));
-}
-
 /** 工具栏外观控件的下拉：主题与明暗各一个子菜单，和设置页改的是同一份状态。 */
 function openAppearanceMenu(anchor: HTMLElement): void {
   const rect = anchor.getBoundingClientRect();
@@ -2776,8 +2736,9 @@ function openInApp(kind: ExternalAppKind, path: string): void {
 
 /** 外观主键：直接切明暗；从「跟随系统」切到与当前观感相反的那一档。 */
 function toggleTheme(): void {
+  // 外观控件现在在侧栏底部：换了档，那枚主键的图标与文案要跟着变。
   if (applySetting('theme', isDark() ? 'light' : 'dark')) renderAll();
-  else renderStatusBar();
+  else renderSidebar();
 }
 
 /** 菜单动作的执行口：场景表只给 id 与参数，状态与 IPC 都留在这里。 */
@@ -3944,8 +3905,7 @@ function wireUiEvents(): void {
     if (toolbarButton) {
       const action = toolbarButton.dataset.wact ?? '';
       const targetId = toolbarButton.dataset.wtarget;
-      if (action === 'more') moreMenu(toolbarButton);
-      else if (action === 'transfer') transferMenuAt(toolbarButton);
+      if (action === 'transfer') transferMenuAt(toolbarButton);
       else if (action === 'appearanceMenu') openAppearanceMenu(toolbarButton);
       // 主键复制到 tooltip 写明的那个默认目标，而不是再算一次 prevFocus。
       else if (action === 'copyTo' && targetId) transferTo(false, targetId);
@@ -3963,6 +3923,8 @@ function wireUiEvents(): void {
         workspaceMenu(rect.left, rect.bottom + 4);
       } else if (action === 'settings') {
         openSettings();
+      } else if (action === 'chrome') {
+        toggleChrome();
       }
       return;
     }
@@ -4259,47 +4221,10 @@ function toggleRail(): void {
   renderAll();
 }
 
-/* ============================== 窄轨（收起态） ============================== */
-
-/** 轨上图标的悬浮气泡：收起态图标没有文字，名字与路径只在这里出。 */
-let railTipTimer = 0;
-
-function showRailTip(tile: HTMLElement): void {
-  window.clearTimeout(railTipTimer);
-  railTipTimer = window.setTimeout(() => {
-    const tip = document.getElementById('rtip');
-    if (!tip || !tile.isConnected) return;
-    const title = tip.querySelector<HTMLElement>('.rt');
-    const sub = tip.querySelector<HTMLElement>('.rs');
-    if (!title || !sub) return;
-    title.textContent = tile.dataset.tip ?? '';
-    sub.textContent = tile.dataset.sub ?? '';
-    sub.hidden = !tile.dataset.sub;
-    // 先摆上再量宽度：贴图标右侧，撞到窗口右缘就往左翻。
-    tip.classList.add('on');
-    const rect = tile.getBoundingClientRect();
-    const width = tip.getBoundingClientRect().width;
-    tip.style.left = `${rect.right + 9 + width > window.innerWidth - 8 ? rect.left - 9 - width : rect.right + 9}px`;
-    tip.style.top = `${rect.top + rect.height / 2}px`;
-  }, 180);
-}
-
-function hideRailTip(): void {
-  window.clearTimeout(railTipTimer);
-  document.getElementById('rtip')?.classList.remove('on');
-}
-
-function wireRailTip(): void {
-  document.addEventListener('mouseover', (event) => {
-    const tile = (event.target as HTMLElement).closest?.<HTMLElement>('.rtile');
-    if (tile) showRailTip(tile);
-  });
-  document.addEventListener('mouseout', (event) => {
-    const tile = (event.target as HTMLElement).closest?.<HTMLElement>('.rtile');
-    // 指针在图标内部从 svg 走到按钮上不算离开，否则气泡会闪一下。
-    if (tile && !(event.relatedTarget instanceof Node && tile.contains(event.relatedTarget))) hideRailTip();
-  });
-  document.addEventListener('scroll', hideRailTip, true);
+/** 工具栏与状态栏一起收：侧栏底部那颗按钮与设置里的开关走同一个状态。 */
+function toggleChrome(): void {
+  store.hideChrome = !store.hideChrome;
+  renderAll();
 }
 
 /** 收起态的悬停预览：指针停在图标上 320ms 把侧栏以浮层展开，移开收回；不动 store.rail。
@@ -4321,7 +4246,7 @@ function wireRailPeek(): void {
       // 拖标签排序时指针一直停在侧栏里，这时候别把轨换成浮层。
       if (document.body.classList.contains('tab-dragging')) return;
       win.classList.add('peek');
-      hideRailTip();
+      hideTip();
     }, 320);
   });
   sidebar.addEventListener('mouseleave', () => {
@@ -4591,7 +4516,7 @@ async function boot(): Promise<void> {
   trackTextSelection();
   wireFontPicker();
   wireUiEvents();
-  wireRailTip();
+  wireTips();
   wireRailPeek();
 
   await events.agentStatus((payload) => {
