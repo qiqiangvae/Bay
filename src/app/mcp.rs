@@ -7,7 +7,7 @@
 //! 2. **GUI 侧的监听**：收一行 JSON、校验参数、把译文/定位请求 emit 给前端。
 //!
 //! 三个工具，按**能力**分：`bay_translation` 交译文（翻译这条链路的呈现面），
-//! `bay_point` / `bay_show` 做定位（与能力无关，任何 agent 工作都用得上）。
+//! `bay_point` / `bay_open` 做定位（与能力无关，任何 agent 工作都用得上）。
 //! 没有关闭、改选中、写文件、读布局、报进度的工具。
 
 use serde::{Deserialize, Serialize};
@@ -256,7 +256,7 @@ fn reply_text(reply: &Value) -> String {
 }
 
 /// 工具表：按能力分。`bay_translation` 是翻译这条链路的呈现面；
-/// `bay_point` / `bay_show` 是定位，与能力无关，所以被共用。
+/// `bay_point` / `bay_open` 是定位，与能力无关，所以被共用。
 fn tools_json() -> Value {
     json!({
         "tools": [
@@ -311,8 +311,8 @@ fn tools_json() -> Value {
                 "annotations": { "title": "指给用户看", "readOnlyHint": true, "destructiveHint": false, "openWorldHint": false }
             },
             {
-                "name": "bay_show",
-                "description": "把一块面板开到用户眼前：某个目录的目录页，或 bay_translation 回执里那个提交的译文面板。已经开着就什么都不做。",
+                "name": "bay_open",
+                "description": "把一块面板开到用户眼前：某个目录的目录页，或 bay_translation 回执里那个提交的译文面板。已经开着就什么都不做，也不打开文件（那由用户双击）。",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
@@ -435,11 +435,11 @@ fn dispatch(app: &tauri::AppHandle, call: BridgeCall) -> Value {
             ),
             Err(message) => json!({ "ok": false, "error": message }),
         },
-        "bay_show" => match parse_show(&call.args) {
+        "bay_open" => match parse_open(&call.args) {
             Ok((target, place)) => ask(
                 app,
                 &state,
-                "agent:show",
+                "agent:open",
                 json!({ "target": target, "place": place }),
             ),
             Err(message) => json!({ "ok": false, "error": message }),
@@ -604,7 +604,7 @@ fn parse_point(args: &Value) -> Result<(Vec<String>, Option<String>), String> {
     Ok((paths, note))
 }
 
-fn parse_show(args: &Value) -> Result<(String, String), String> {
+fn parse_open(args: &Value) -> Result<(String, String), String> {
     let target = text_of(args, "target").ok_or("target 不能为空")?;
     let place = match args
         .get("place")
@@ -635,7 +635,7 @@ mod tests {
             .collect();
         assert_eq!(
             names,
-            vec!["bay_translation", "bay_point", "bay_show"],
+            vec!["bay_translation", "bay_point", "bay_open"],
             "工具按能力分：翻译一个，定位两个"
         );
         for tool in tools {
@@ -691,14 +691,14 @@ mod tests {
         assert!(parse_point(&json!({ "paths": ["/tmp"], "note": "好".repeat(41) })).is_err());
         assert!(parse_point(&json!({ "paths": ["/tmp"] })).is_ok());
 
-        assert!(parse_show(&json!({})).is_err());
-        assert!(parse_show(&json!({ "target": "/tmp", "place": "middle" })).is_err());
+        assert!(parse_open(&json!({})).is_err());
+        assert!(parse_open(&json!({ "target": "/tmp", "place": "middle" })).is_err());
         assert_eq!(
-            parse_show(&json!({ "target": "/tmp" })).unwrap(),
+            parse_open(&json!({ "target": "/tmp" })).unwrap(),
             ("/tmp".to_string(), "here".to_string())
         );
         assert_eq!(
-            parse_show(&json!({ "target": "sub_3", "place": "beside" })).unwrap(),
+            parse_open(&json!({ "target": "sub_3", "place": "beside" })).unwrap(),
             ("sub_3".to_string(), "beside".to_string())
         );
     }

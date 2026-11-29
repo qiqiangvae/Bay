@@ -618,7 +618,7 @@ export function openResultPage(
 }
 
 /**
- * 把某个目录摆出来（MCP 的 `bay_show`）：`group` 在当前面板区右侧分栏、`ownGroup` 单开一个面板区。
+ * 把某个目录摆出来（MCP 的 `bay_open`）：`group` 在当前面板区右侧分栏、`ownGroup` 单开一个面板区。
  * 不抢键盘焦点——用户可能正在重命名或正在别处打字。
  */
 export function openDirPage(

@@ -841,13 +841,13 @@ print(len(reader.pages))   # 24</code></pre>
                 把清单导出到「客户」目录
               </div>
               <div class="tool" style="margin-top:2px" data-s="pointmiss"><div class="th"><svg class="g s12"><use href="#i-warn"/></svg><span class="nm">bay: bay_point</span><span>清单-2026.csv</span><span class="t">hit 0</span></div></div>
-              <div class="ctx" data-s="pointmiss">「客户」目录没打开面板，所以没圈、也没替你跳过去：<b>~/Documents/客户/清单-2026.csv</b>。要看就 <code style="font:10.5px ui-monospace,Menlo,monospace;background:var(--chip);padding:1px 4px;border-radius:3px">bay_show</code> 打开那个目录。</div>
+              <div class="ctx" data-s="pointmiss">「客户」目录没打开面板，所以没圈、也没替你跳过去：<b>~/Documents/客户/清单-2026.csv</b>。要看就 <code style="font:10.5px ui-monospace,Menlo,monospace;background:var(--chip);padding:1px 4px;border-radius:3px">bay_open</code> 打开那个目录。</div>
 
               <!-- ============ 并排：两份成品左右各开一块 ============ -->
               <div class="msg me" data-s="beside">
                 把附录的译文开在报告旁边，我要对着看
               </div>
-              <div class="tool" style="margin-top:2px" data-s="beside"><div class="th"><svg class="g s12"><use href="#i-spark"/></svg><span class="nm">bay: bay_show</span><span>sub_7_2</span><span class="t ok">placed: beside</span></div></div>
+              <div class="tool" style="margin-top:2px" data-s="beside"><div class="th"><svg class="g s12"><use href="#i-spark"/></svg><span class="nm">bay: bay_open</span><span>sub_7_2</span><span class="t ok">placed: beside</span></div></div>
               <div class="ctx" data-s="beside">agent 只会说 <code style="font:10.5px ui-monospace,Menlo,monospace;background:var(--chip);padding:1px 4px;border-radius:3px">here / beside</code>，分到哪个面板区、往哪边切由界面决定；不抢键盘焦点，也不碰你另外那块面板。</div>
 
               <!-- 边写边出：面板边出，卡片头读数派生，竖条上还没有这一份 -->
@@ -861,7 +861,7 @@ print(len(reader.pages))   # 24</code></pre>
               <!-- 保存后定位：文件是 agent 自己的脚本写的，Bay 只做定位 -->
               <div class="msg me" data-s="psave">把这两份译文存到 ~/Documents/交付</div>
               <div class="tool" style="margin-top:2px" data-s="psave"><div class="th"><svg class="g s12"><use href="#i-warn"/></svg><span class="nm">bay: bay_point</span><span>2 项</span><span class="t">hit 0</span></div></div>
-              <div class="tool" style="margin-top:6px" data-s="psave"><div class="th"><svg class="g s12"><use href="#i-spark"/></svg><span class="nm">bay: bay_show</span><span>交付</span><span class="t ok">placed: here</span></div></div>
+              <div class="tool" style="margin-top:6px" data-s="psave"><div class="th"><svg class="g s12"><use href="#i-spark"/></svg><span class="nm">bay: bay_open</span><span>交付</span><span class="t ok">placed: here</span></div></div>
               <div class="tool" style="margin-top:6px" data-s="psave"><div class="th"><svg class="g s12"><use href="#i-spark"/></svg><span class="nm">bay: bay_point</span><span>2 项</span><span class="t ok">hit 2</span></div></div>
               <div class="ctx" data-s="psave">那个目录本来没开着 → <code>hit 0</code>；开出来再指一次 → <code>hit 2</code>。文件不是 Bay 写的，Bay 只把眼睛带过去。</div>
 
@@ -1032,7 +1032,7 @@ print(len(reader.pages))   # 24</code></pre>
           </div>
         </section>
 
-        <!-- 并排：第二份成品由 bay_show(place: "beside") 开在旁边，各自选各自的视图与历史 -->
+        <!-- 并排：第二份成品由 bay_open(place: "beside") 开在旁边，各自选各自的视图与历史 -->
         <section class="pane result hasrail" id="paneResult2" data-s="beside">
           <div class="rhead">
             <span class="fchip" title="/Users/you/Documents/季度报告/附录-2026Q3.docx"><svg class="g s12"><use href="#i-file"/></svg><span>附录-2026Q3.docx</span></span>
@@ -1333,12 +1333,12 @@ print(len(reader.pages))   # 24</code></pre>
       <h2>面板与工具按能力分</h2>
       <ul>
         <li><b>一个能力一套东西</b>：翻译这条链路的页面是 <code>translation</code>、工具是 <code>bay_translation</code>、视图是原文 / 译文 / 对照。将来加摘要、OCR 各自带一套，<b>不往这个工具上加参数</b>。</li>
-        <li><b>公共层只有定位</b>：那几个文件在哪 → <code>bay_point</code>；那块面板在哪 → <code>bay_show</code>。这两件与能力无关，所以被共用。<b>没有进度工具</b>：写了多少段，卡片头就读多少。</li>
+        <li><b>公共层只有定位</b>：那几个文件在哪 → <code>bay_point</code>；那块面板在哪 → <code>bay_open</code>。这两件与能力无关，所以被共用。<b>没有进度工具</b>：写了多少段，卡片头就读多少。</li>
         <li><code>bay_translation</code> 可反复调用：第一批建面板并带 <code>total</code>，之后每批追加。24 段一次交完或分 6 批，区别只在面板是一次出现还是<b>边写边出</b>。一轮没结束时这份提交是未完成的——竖条上没有它、导出灰着。</li>
         <li><b>保存归 agent 自己的脚本</b>，Bay 不提供导出工具、也不替它落盘；写完用 <code>bay_point</code> 指一下就算完事。面板上的「导出…」是用户自己的动作。</li>
         <li><code>bay_point</code> 是<b>描边</b>不是填充：填充是选中，描边是「看这里」。不改 <code>view.sel</code>、不进状态栏计数、不抢焦点，2 秒后自己淡出；<code>note</code> 跟着一起出现一起消失。</li>
-        <li>父目录没开面板 → 回 <code>hit: 0</code>，界面一动不动、不替你导航；要过去看是 <code>bay_show</code> 的事。两条路分开，用户看得出「指给你」和「打开」的区别。</li>
-        <li><code>bay_show</code> 的 <code>place</code> 只认 <code>here</code> / <code>beside</code> / <code>tab</code>：<code>beside</code> 就是并排对照。幂等——已经显示着就什么都不做，回执回 <code>placed</code> / <code>created</code>；打开目录时会等条目读完再回执，紧接着的指向不会误判。</li>
+        <li>父目录没开面板 → 回 <code>hit: 0</code>，界面一动不动、不替你导航；要过去看是 <code>bay_open</code> 的事。两条路分开，用户看得出「指给你」和「打开」的区别。</li>
+        <li><code>bay_open</code> 的 <code>place</code> 只认 <code>here</code> / <code>beside</code> / <code>tab</code>：<code>beside</code> 就是并排对照。幂等——已经显示着就什么都不做，回执回 <code>placed</code> / <code>created</code>；打开目录时会等条目读完再回执，紧接着的指向不会误判。</li>
         <li>agent 只说 target（路径 / <code>sub_...</code>）与 <code>place</code>，<b>不出现组号、方向、比例</b>；面板 id、布局、分割比例既不进契约也不接受它构造。</li>
         <li>没有面板代号（A / B / C）：代号指「槽位」，随开关与拖拽漂移，而对话是历史——写进去就指错。同名的两份结果靠面板头的父目录区分。</li>
       </ul>
@@ -1371,7 +1371,7 @@ print(len(reader.pages))   # 24</code></pre>
 
   <div class="note" style="grid-column:1/-1">
     <h2>超出这份原型的部分</h2>
-    <p>会话历史持久化、OCR、多 agent 编排、签名与公证仍按 spec 的 Out of Scope 处理。工具调用、权限请求、<code>/</code> 命令表、对话内查找、断线重连已落地；MCP 出口目前只有 <code>bay_translation</code> / <code>bay_progress</code>，这份原型新加的 <code>bay_point</code> / <code>bay_show</code> 是待实现的口径。</p>
+    <p>会话历史持久化、OCR、多 agent 编排、签名与公证仍按 spec 的 Out of Scope 处理。工具调用、权限请求、<code>/</code> 命令表、对话内查找、断线重连已落地；MCP 出口目前只有 <code>bay_translation</code> / <code>bay_progress</code>，这份原型新加的 <code>bay_point</code> / <code>bay_open</code> 是待实现的口径。</p>
   </div>
 </div>
 

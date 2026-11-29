@@ -63,7 +63,7 @@ export type AgentTranslation = {
 };
 /** 定位请求：只有界面知道 `hit` / `placed`，所以带 callId 等回话。 */
 export type AgentPoint = { callId: string; paths: string[]; note?: string };
-export type AgentShow = { callId: string; target: string; place: 'here' | 'beside' };
+export type AgentOpen = { callId: string; target: string; place: 'here' | 'beside' };
 
 /** agent→client 的授权请求：title/detail 是给人看的，options 是能点的答案。 */
 export type AgentPermission = {
@@ -231,9 +231,9 @@ export const events = {
   /** 让用户看那几个文件（bay_point）；回话之前 agent 一直等着。 */
   agentPoint: (cb: (payload: AgentPoint) => void): Promise<UnlistenFn> =>
     listen<AgentPoint>('agent:point', (e) => cb(e.payload)),
-  /** 把某块面板开到眼前（bay_show）。 */
-  agentShow: (cb: (payload: AgentShow) => void): Promise<UnlistenFn> =>
-    listen<AgentShow>('agent:show', (e) => cb(e.payload)),
+  /** 把某块面板开到眼前（bay_open）。 */
+  agentOpen: (cb: (payload: AgentOpen) => void): Promise<UnlistenFn> =>
+    listen<AgentOpen>('agent:open', (e) => cb(e.payload)),
   /** 关窗 / ⌘Q 被进行中的文件操作拦下：只用来提示，不携带数据。 */
   closeBlocked: (cb: () => void): Promise<UnlistenFn> => listen('app:close-blocked', () => cb()),
   /** 编辑菜单的加速键落在文件侧：edit:copy / edit:cut / edit:paste / edit:undo / edit:select-all。 */

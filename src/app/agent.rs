@@ -342,7 +342,7 @@ pub async fn agent_stop(app: AppHandle, state: State<'_, AgentState>) -> Result<
     Ok(())
 }
 
-/// 界面对定位类调用的回话：`bay_point` / `bay_show` 的 `hit` / `placed` 只有界面知道。
+/// 界面对定位类调用的回话：`bay_point` / `bay_open` 的 `hit` / `placed` 只有界面知道。
 #[tauri::command]
 pub fn agent_tool_reply(state: State<'_, McpState>, call_id: String, reply: serde_json::Value) {
     state.reply(&call_id, reply);
@@ -535,7 +535,7 @@ async fn ask_permission(app: &AppHandle, request: RequestPermissionRequest) -> O
     reply.await.ok().flatten()
 }
 
-/// 这条授权请求是不是 Bay 自己提供的工具（`bay_translation` / `bay_point` / `bay_show`）：是就给一个放行选项。
+/// 这条授权请求是不是 Bay 自己提供的工具（`bay_translation` / `bay_point` / `bay_open`）：是就给一个放行选项。
 ///
 /// 认法只能靠标题：协议的权限请求里没有工具名字段，只有 `title / kind / raw_input`。
 /// 优先 `allow_always`（本会话不再问），没有就 `allow_once`；一个 allow 都没给就交回界面。
@@ -547,7 +547,7 @@ fn own_tool_allow(request: &RequestPermissionRequest) -> Option<String> {
         .as_deref()
         .unwrap_or_default()
         .to_ascii_lowercase();
-    if !title.contains("bay_translation") && !title.contains("bay_point") && !title.contains("bay_show") {
+    if !title.contains("bay_translation") && !title.contains("bay_point") && !title.contains("bay_open") {
         return None;
     }
     let pick = request

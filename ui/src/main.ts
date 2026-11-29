@@ -11,7 +11,7 @@ import {
   ipc,
   type AgentPermission,
   type AgentPoint,
-  type AgentShow,
+  type AgentOpen,
   type AgentTranslation,
   type AgentUpdate,
   type FileDrop,
@@ -1885,8 +1885,8 @@ function onAgentPoint(payload: AgentPoint): void {
 }
 
 /** 开：目录页或某份译文的面板。已经开着就切过去，不抢键盘焦点。 */
-async function onAgentShow(payload: AgentShow): Promise<void> {
-  const reply = showTarget(payload.target, payload.place);
+async function onAgentOpen(payload: AgentOpen): Promise<void> {
+  const reply = openPanel(payload.target, payload.place);
   // 目录刚开出来时条目是异步读的：等它读完再回执，否则紧接着的 bay_point 会以为没开。
   if (reply.ok && !payload.target.startsWith('sub_')) await waitForEntries(payload.target);
   await ipc.agentToolReply(payload.callId, reply).catch(() => {});
@@ -2127,7 +2127,7 @@ function dirPageShowing(dir: string): string | undefined {
 }
 
 /** 开的目标：`sub_...` 是某份译文的面板，其余按目录页处理。幂等，也不抢键盘焦点。 */
-function showTarget(
+function openPanel(
   target: string,
   place: 'here' | 'beside',
 ): { ok: boolean; placed?: string; created?: boolean; error?: string } {
@@ -4518,7 +4518,7 @@ async function boot(): Promise<void> {
   await events.agentPermission((payload) => onAgentPermission(payload)).catch(() => {});
   await events.agentTranslation((payload) => onAgentTranslation(payload)).catch(() => {});
   await events.agentPoint((payload) => onAgentPoint(payload)).catch(() => {});
-  await events.agentShow((payload) => onAgentShow(payload)).catch(() => {});
+  await events.agentOpen((payload) => onAgentOpen(payload)).catch(() => {});
 
   await events.dirChunk((payload) => {
     const pageId = pageForRequest(payload.requestId);
