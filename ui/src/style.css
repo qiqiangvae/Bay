@@ -402,23 +402,33 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .agent-setup .setup-btn { margin-top: 10px; height: 26px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--accent-sel); color: #fff; font: inherit; font-size: 12px; font-weight: 500; cursor: default; }
 .agent-setup p.fine { font-size: 11px; opacity: 0.75; }
 
-/* 状态点：实心绿＝能用，空心＝缺东西，实心红＝坏了。设置行与面板空态共用同一套。 */
+/* 状态点：实心绿＝能跑完，空心 accent＝要你去做一步，实心灰＝有但没连，空心灰＝本机没有，实心红＝坏了。 */
 .adot { display: inline-block; width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--dim); }
 .adot.ok { background: var(--ok); }
 .adot.off { background: transparent; box-shadow: inset 0 0 0 1.5px var(--dim); }
 .adot.warn { background: transparent; box-shadow: inset 0 0 0 1.5px var(--accent); }
 .adot.bad { background: var(--danger); }
-.agentmark { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-.agentpath { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 10.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--dim); }
-/* agent 自己说的话（握手失败时的 stderr 尾巴）：行宽有限，最多看几行，其余滚动。 */
-.agentcurrent { font-size: 11px; color: var(--dim); }
-.agentlog { margin: 6px 0 0; padding: 7px 9px; max-height: 120px; overflow: auto; border-radius: 7px; background: var(--chip); color: var(--dim); white-space: pre-wrap; word-break: break-all; font: 10.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; }
-/* 设置行里的小动作：复制安装命令 / 用它 / 重新探测。 */
+/* Agent 表：名称 ｜ 证据 ｜ 状态 ｜ 开关。设置页与面板空态同一套，四列宽度固定，词和开关各自对齐。 */
+.agentrow { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 12px; border-top: 0.5px solid var(--line); }
+.setrows > .agentrow:first-child { border-top: 0; }
+.agentrow .nm { flex: none; width: 118px; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agentrow.on .nm { font-weight: 500; }
+.agentrow .ev { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font: 10.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--dim); }
+.agentrow .ev .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agentrow .ev.err .t { color: var(--danger); }
+.agentrow .ev .linkbtn { flex: none; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif; }
+.agentrow .stcol { flex: none; width: 96px; display: flex; justify-content: flex-end; }
+.agentrow .st { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--dim); white-space: nowrap; }
+.agentrow.custom .nm { color: var(--dim); }
+.agentrow.custom .cmdinput { flex: 1; min-width: 0; width: auto; }
+/* 行里的小动作：安装命令 / 登录命令 / 重试 / 再试一次。 */
 .linkbtn { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border: 0.5px solid var(--line); border-radius: 5px; background: transparent; color: var(--text); font: inherit; font-size: 11px; cursor: default; }
 .linkbtn:hover { background: var(--hover); }
-.agent-setup-pick { text-align: left; }
-.agent-setup-pick .estart { margin-top: 8px; }
-.agent-setup-pick .linkbtn { margin: 0; padding: 0 5px; }
+/* 面板空态的那张表：不要虚线框，说明在上、表在下 */
+.agent-setup.agent-choose { border: 0; padding: 0; text-align: left; }
+.agent-choose > .lead { margin: 0 0 8px; font-size: 11.5px; line-height: 1.6; }
+.agent-choose > .fine { margin: 8px 0 0; }
+.agent-choose .linkbtn { padding: 0 6px; }
 
 /* ===== 卡片：一个请求一张卡，头吸顶，动作随状态变 ===== */
 .trcard { border: 0.5px solid var(--line); border-radius: 12px; background: var(--bg); overflow: clip; }
@@ -775,6 +785,7 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28); transition: transform 0.15s; }
 .switch.on { background: var(--accent); }
 .switch.on::after { transform: translateX(16px); }
+.switch[disabled] { opacity: 0.4; cursor: default; }
 /* 带说明的分组：说明占分组标题那一层，卡片与其它分组同宽同左缘 */
 .grphead { display: flex; align-items: flex-start; gap: 12px; margin: 0 0 8px; min-height: 22px; }
 .grphead .lbl { flex: 1; min-width: 0; }

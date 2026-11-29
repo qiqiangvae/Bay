@@ -78,8 +78,12 @@ describe('settings page', () => {
     expect(html).toContain('<section class="mod" data-mod="appearance">');
     expect(html).toContain('<section class="mod hide" data-mod="search">');
     // 卡片内的分组小标题
-    for (const title of ['结构与材质', '图标', '列表', '新开的目录页', '侧栏', '过滤规则', 'Agent', '文件操作', '数据', '关于']) {
+    for (const title of ['结构与材质', '图标', '列表', '新开的目录页', '侧栏', '过滤规则', '文件操作', '数据', '关于']) {
       expect(html).toContain(`<h3>${title}</h3>`);
+    }
+    // Agent 与环境说明都是「标题 + 说明」的分组头，说明写在标题那一层
+    for (const title of ['Agent', '环境说明']) {
+      expect(html).toContain(`<b>${title}</b>`);
     }
     for (const key of ['skin', 'theme', 'defaultMode', 'defaultSort', 'pinPathStyle', 'conflict']) {
       expect(html).toContain(`data-set="${key}"`);

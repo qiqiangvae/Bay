@@ -135,6 +135,7 @@ import {
   toggleTray,
   beginCard,
   clearComposer,
+  agentLink,
   composerOf,
   conversationOf,
   conversationTitleOf,
@@ -153,9 +154,7 @@ import {
 import {
   AGENT_PRESETS,
   agentProbes,
-  availabilityOf,
-  availabilityText,
-  ensureAgentProbes,
+  agentRowState,
   presetByCommand,
   presetCommand,
   refreshAgentProbes,
@@ -2692,7 +2691,7 @@ function agentMenuAt(anchor: HTMLElement): void {
     // 每项后面挂一句落地情况：菜单是第一个被点的地方，别让它只说名字。
     ...AGENT_PRESETS.map((preset) => ({
       label: preset.name,
-      hint: availabilityText(availabilityOf(preset.command, agentProbes())).text,
+      hint: agentRowState(preset.command, false, agentLink(), agentProbes()).word,
       check: current?.id === preset.id,
       act: () => applyAgentCommand(presetCommand(preset)),
     })),
@@ -2706,38 +2705,23 @@ function agentMenuAt(anchor: HTMLElement): void {
   showMenu(rect.right - 220, rect.bottom + 4, entries, 'Agent');
 }
 
-/** 选中一条预设：写进启动命令；面板开着就立刻按它连一次。 */
-function useAgent(id: string): void {
+/**
+ * 开关：打开＝选中并连一次，关掉＝断开。同一条命令再点一次就是关。
+ * 「连一次」会真起一次进程（npx 那两条首次要下载，几十秒到几分钟），所以只在开关打开时发生。
+ */
+async function toggleAgentSwitch(id: string): Promise<void> {
   const preset = AGENT_PRESETS.find((item) => item.id === id);
   if (!preset) return;
-  applyAgentCommand(presetCommand(preset));
-}
-
-/** 验证行：起一次子进程做握手。连接不是使用前提，翻译时自己会起。 */
-async function verifyAgent(): Promise<void> {
-  if (!store.agentCommand) {
-    toast('先选一个 agent');
+  if (presetByCommand(store.agentCommand)?.id === preset.id) {
+    // 关掉：清掉启动命令并断开，否则下一个用到 agent 的动作还会接着用旧的。
+    setAgentCommand('');
+    if (agentRuntime().connected || agentRuntime().connecting) void ipc.agentStop().catch(() => {});
+    setAgentRuntime({ connected: false, connecting: false, name: '', config: [], error: '', sessionError: '', authMethods: [] });
+    renderAll();
     return;
   }
-  // 起进程可能要几秒（npx 下载、登录探测），先把按钮的字换掉，别让人以为没反应。
-  const button = document.querySelector<HTMLElement>('[data-agentverify]');
-  const label = button?.textContent ?? '验证连接';
-  if (button) button.textContent = '验证中…';
-  try {
-    const { environment, rules } = promptParts();
-    await ipc.agentStart(store.agentCommand, environment, rules);
-    toast(`连接成功 · ${agentRuntime().name || 'Agent'}`);
-  } catch (error) {
-    const message = String(error);
-    setAgentRuntime({ error: message });
-    toast(message.split('\n')[0]);
-    // 命令不在 PATH 上是最常见的一种：顺手重探，装完再看就是「已安装」。
-    const availability = availabilityOf(store.agentCommand, agentProbes());
-    if (availability.state === 'missing' || availability.state === 'unknown') {
-      await refreshAgentProbes([store.agentCommand], true);
-    }
-  }
-  if (button) button.textContent = label;
+  applyAgentCommand(presetCommand(preset));
+  await ensureAgent({ quiet: true });
   renderAll();
 }
 
@@ -3714,14 +3698,15 @@ function wireUiEvents(): void {
       return;
     }
 
-    if (target.closest('[data-agentverify]')) {
-      void verifyAgent();
+    const agentSwitch = target.closest<HTMLElement>('[data-agentswitch]');
+    if (agentSwitch) {
+      void toggleAgentSwitch(agentSwitch.dataset.agentswitch ?? '');
       return;
     }
 
-    const agentUse = target.closest<HTMLElement>('[data-agentuse]');
-    if (agentUse) {
-      useAgent(agentUse.dataset.agentuse ?? '');
+    if (target.closest('[data-agentretry]')) {
+      // 连不上时的那颗重试：跟新开一次连接走同一条路（会重探、会重新起进程）。
+      void ensureAgent().then(() => renderAll());
       return;
     }
 
@@ -3766,10 +3751,13 @@ function wireUiEvents(): void {
     if (moduleBtn) {
       const id = moduleBtn.dataset.setmod ?? '';
       setSettingsModule(id);
-      // 进 Agent 那页时补一次探测：启动时那次可能失败了（比如刚热重载进来），
-      // 而「正在探测…」停在那儿等于没答案。
+      // 进 Agent 那页：重探一次（清掉 PATH 缓存，刚装完的立刻能认出来），
+      // 开关亮着的那条还没连上就连一次——状态自己走到可用 / 需登录 / 连不上。
       if (id === 'agents') {
-        void ensureAgentProbes(store.agentCommand ? [store.agentCommand] : []).then(() => renderAll());
+        void refreshAgentProbes(store.agentCommand ? [store.agentCommand] : [], true).then(() => {
+          renderAll();
+          if (store.agentCommand && !agentRuntime().connected) void ensureAgent({ quiet: true });
+        });
       }
       return;
     }
