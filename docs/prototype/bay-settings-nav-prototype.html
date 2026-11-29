@@ -279,7 +279,7 @@ const MODS = [
 const state = {
   theme: 'light', w: 720, mod: 'appearance', q: '',
   skin: 'native', glass: 'regular', themeMode: 'system', accent: '', icon: 'bay', palette: 'paper', fileIcons: 'bay', catFlavor: 'auto',
-  listDensity: 'normal', listTextSize: 'normal', fontFamily: '', showHidden: false,
+  listDensity: 'normal', listTextSize: 'normal', fontFamily: '', showHidden: false, showThumbs: true,
   defaultMode: 'list', defaultSort: 'name',
   railStart: false, pinPathStyle: 'fold',
   locCloud: true, locHome: true, locNetwork: true, locVolumes: true, locTrash: true,
@@ -366,6 +366,7 @@ function listMod() {
     row('文字大小', '表头比正文小 1px。', seg('listTextSize', [['small', '小'], ['normal', '标准'], ['large', '大']], state.listTextSize) +
       '<span class="val num" style="margin-left:10px">' + FS[state.listTextSize] + 'px</span>') +
     fontRow +
+    row('显示缩略图', '图片、视频、PDF、文档交给系统出图；关掉后列表与图标视图都只用文件图标，也不再生成。', sw('showThumbs', state.showThumbs, '显示缩略图')) +
     row('显示隐藏文件', '<kbd>⌘⇧.</kbd>', sw('showHidden', state.showHidden, '显示隐藏文件')))
   + group('新开的目录页',
     row('默认视图', '已有目录页保持自己的视图。', seg('defaultMode', [['list', '列表'], ['icons', '图标']], state.defaultMode)) +

@@ -94,8 +94,9 @@ html[data-theme=dark] .th.pdf{background:linear-gradient(180deg,#f7f5f0,#e6e2d8)
 html[data-theme=dark] .th.code{background:#191b20}
 
 /* 三种状态 */
-.states{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
-@media(max-width:900px){.states{grid-template-columns:1fr}}
+.states{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+@media(max-width:1100px){.states{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:640px){.states{grid-template-columns:1fr}}
 .state{background:var(--list);border-radius:10px;box-shadow:var(--shadow);padding:12px 14px;display:flex;flex-direction:column;gap:9px}
 .state h3{margin:0;font-size:12px;font-weight:600;color:var(--text)}
 .state .demo{display:flex;align-items:center;gap:9px;font-size:12.5px}
@@ -121,7 +122,7 @@ html[data-theme=dark] .th.code{background:#191b20}
   <div class="top">
     <div>
       <h1>缩略图</h1>
-      <p>系统 QuickLook 生成内容缩略图，替掉列表与图标视图里的类型图标。盒子尺寸一点不动：列表 16px、图标视图 38px，都按 2× 生成。生成不了就回落主题图标。</p>
+      <p>系统 QuickLook 生成内容缩略图，替掉列表与图标视图里的类型图标。盒子尺寸一点不动：列表 16px、图标视图 38px，都按 2× 生成。生成不了就回落主题图标。默认开，可在设置里关掉。</p>
     </div>
     <span class="sp"></span>
     <button class="tbtn" id="theme">切换亮 / 暗</button>
@@ -179,6 +180,11 @@ html[data-theme=dark] .th.code{background:#191b20}
       <div class="demo"><i class="fic" data-type="zip"></i><span>归档 2024.zip</span></div>
       <p>失败或 1.5s 超时回落主题图标，并记一笔不再重试；压缩包、文件夹本来就该用主题图标。</p>
     </div>
+    <div class="state">
+      <h3>关掉开关</h3>
+      <div class="demo"><i class="fic" data-type="file"></i><span>海边.mp4</span></div>
+      <p>设置 → 文件列表 →「显示缩略图」关掉：两处视图都只用文件图标，也不再发请求；缓存留着，重开即回。</p>
+    </div>
   </div>
 
   <div class="grid">
@@ -199,7 +205,7 @@ html[data-theme=dark] .th.code{background:#191b20}
         <li><b>系统生成</b>：<code>QLThumbnailGenerator</code>，不做扩展名白名单、不自造解码器。</li>
         <li><b>只请求可视区</b>：列表本来只渲染可见行；图标视图用 IntersectionObserver，不因为「一次渲染全部瓦片」而把整目录请求一遍。</li>
         <li><b>并发 3、按 key 去重</b>；缓存键含 <code>px</code>，亮暗主题共用同一份（缩略图不带主题色）。</li>
-        <li><b>没有开关</b>：不预留设置项；真嫌慢再加一行。</li>
+        <li><b>开关</b>：设置 → 文件列表 →「显示缩略图」，全局一份、默认开；关掉立刻回主题图标、不再发请求，进程内缓存保留。</li>
         <li><b>不写磁盘缓存</b>：QuickLook 自己按 URL 缓存，进程内 LRU 只挡重复请求。</li>
       </ul>
     </div>
@@ -232,6 +238,9 @@ html[data-theme=dark] .th.code{background:#191b20}
   document.getElementById('list-next').innerHTML = files.map((f) => row(f, true)).join('');
   document.getElementById('tiles-now').innerHTML = files.map((f) => tile(f, false)).join('');
   document.getElementById('tiles-next').innerHTML = files.map((f) => tile(f, true)).join('');
+  for (const el of document.querySelectorAll('.state .fic[data-type]')) {
+    el.innerHTML = icons[el.dataset.type] ?? icons.file;
+  }
   document.getElementById('theme').addEventListener('click', () => {
     document.documentElement.dataset.theme = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
   });
