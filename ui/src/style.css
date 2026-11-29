@@ -354,7 +354,10 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .chatline { max-width: 92%; padding: 7px 10px; border-radius: 9px; font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
 .chatline.user { align-self: flex-end; background: var(--accent-soft); }
 .chatline.agent { background: var(--chip); }
-.pane.agent .chat { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 12px; }
+/* 上下留白交给第一条自己（margin-top）而不是容器 padding：容器一旦有 padding-top，
+   滚起来时正文会从吸顶的卡片头上方那 12px 里露出来一条。 */
+.pane.agent .chat { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 0 12px 12px; }
+.pane.agent .chat > *:first-child { margin-top: 12px; }
 .pane.agent .chat > * { flex: 0 0 auto; }
 
 /* 空态 / 未配置：第一屏说清能做什么，不是一句「说点什么」 */
@@ -963,7 +966,33 @@ html.drag-lock, html.drag-lock * { -webkit-user-select: none !important; user-se
 }
 :root[data-skin="glass"] .rows.tiles { background: transparent; }
 :root[data-skin="glass"] .setrows { background: var(--glass-well); border: 0.5px solid var(--pane-line); }
+/* Agent 卡片：玻璃主题下 --bg 是透明的，卡片就只剩一道描边，吸顶的卡片头也挡不住正文——
+   往上滚的时候正文从它下面透上来，看着像内容跑出了卡片。给卡片和头各铺一层介质，
+   头再带自己的模糊，和文件列表的吸顶表头同一套做法。 */
+:root[data-skin="glass"] .trcard,
+:root[data-skin="glass"] .perm {
+  background: var(--glass-pane);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+}
+/* 卡片靠描边成形；授权卡保留自己那道强调色边，那是「在等你」的信号。 */
+:root[data-skin="glass"] .trcard { border: 0.5px solid var(--pane-line); }
+:root[data-skin="glass"] .card-head {
+  /* 头上的字要给得住：比卡片表面再实一档，滚过去的正文才只剩一层糊影。 */
+  background: color-mix(in srgb, var(--glass-pane) 40%, var(--list));
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+}
+/* 工具行、结果面板的吸顶条同理：原色令牌在玻璃里是实色的，一块块白砖压在玻璃上。 */
+:root[data-skin="glass"] .tool { background: var(--glass-well); }
+:root[data-skin="glass"] .result-bar,
+:root[data-skin="glass"] .result-label {
+  background: var(--glass-pane);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+}
 :root[data-skin="glass"] .menu,
+:root[data-skin="glass"] .slash,
 :root[data-skin="glass"] .card,
 :root[data-skin="glass"] .drawer {
   background: var(--glass-chrome);
