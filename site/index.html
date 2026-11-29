@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bay — macOS 文件管理器</title>
-<meta name="description" content="像 Arc 一样组织目录，像终端一样一屏对照。工作区 × 面板区 × 标签三层组织，方向分栏，全键盘文件操作；内置 Agent，选中文件右键即译。">
+<meta name="description" content="像 Arc 一样组织目录，像终端一样一屏对照。工作区 × 面板区 × 标签三层组织，方向分栏，全键盘文件操作；内置 Agent，选中文件右键即译。Rust 写本体，界面用系统自带 WebView，安装包 10.6 MB。">
 <meta name="theme-color" content="#0e6f66">
 <meta property="og:title" content="Bay — macOS 文件管理器">
-<meta property="og:description" content="像 Arc 一样组织目录，像终端一样一屏对照。内置 Agent 与翻译。">
+<meta property="og:description" content="像 Arc 一样组织目录，像终端一样一屏对照。内置 Agent 与翻译；Rust 写本体，不打包浏览器，装的是 10.6 MB。">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://bay.qiqiang.online/">
 <meta property="og:image" content="https://bay.qiqiang.online/icon.png">
@@ -51,6 +51,8 @@ a{color:inherit}
 .nav nav{display:flex;gap:20px;margin-left:auto}
 .nav nav a{font-size:13.5px;color:var(--dim);text-decoration:none;transition:color .15s}
 .nav nav a:hover{color:var(--text)}
+/* 五个锚点在窄屏放不下，直接让位给品牌与下载按钮 */
+@media (max-width:760px){.nav nav{display:none}}
 .btn{display:inline-flex;align-items:center;gap:7px;height:32px;padding:0 14px;border-radius:9px;font-size:13px;font-weight:600;text-decoration:none;border:1px solid transparent;transition:transform .12s,background .15s,border-color .15s}
 .btn:active{transform:translateY(.5px)}
 .btn.primary{background:var(--accent);color:#fff}
@@ -159,6 +161,16 @@ section.tight{padding:72px 0}
 .swatches .dots i{width:15px;height:15px;border-radius:50%;display:block;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
 .swatches .sep{width:1px;height:16px;background:var(--line);margin:0 4px}
 
+/* ================= 底座（Rust） ================= */
+.basebox{display:grid;grid-template-columns:1.3fr 1fr;gap:8px}
+.basebox .bx{border:1px solid var(--line);border-radius:9px;padding:11px 12px;background:var(--surface-2);display:flex;flex-direction:column;gap:7px;min-width:0}
+.basebox .bx .h{font:600 10.5px/1.4 var(--mono);color:var(--faint);letter-spacing:.06em}
+.basebox .bx .r{font-size:12px;line-height:1.5;color:var(--dim);padding-left:11px;position:relative}
+.basebox .bx .r::before{content:"";position:absolute;left:0;top:8px;width:4px;height:4px;border-radius:50%;background:var(--accent);opacity:.55}
+.basebox .bx.sys{border-style:dashed}
+.basebox .bx.sys .r::before{background:var(--faint)}
+.basecap{margin:0;font:11.5px/1.6 var(--mono);color:var(--faint)}
+
 /* ================= 安装 ================= */
 .install{background:var(--surface);border-top:1px solid var(--line-soft);border-bottom:1px solid var(--line-soft)}
 .brew{margin:0 0 22px;padding:16px 18px;border:1px solid var(--line);border-radius:14px;background:var(--surface);box-shadow:var(--shadow-sm)}
@@ -224,6 +236,7 @@ footer .fine{font-size:11.5px;color:var(--faint)}
       <a href="#agent">Agent</a>
       <a href="#organize">组织</a>
       <a href="#look">外观</a>
+      <a href="#base">底座</a>
       <a href="#install">安装</a>
     </nav>
     <button class="theme-btn" id="themeBtn" type="button" aria-label="切换明暗"></button>
@@ -241,7 +254,7 @@ footer .fine{font-size:11.5px;color:var(--faint)}
       <a class="btn primary" href="#install">下载 for macOS</a>
       <a class="btn ghost" href="https://github.com/qiqiangvae/Bay">在 GitHub 上查看</a>
     </div>
-    <p class="meta rv"><span>通用二进制</span><span>免安装，拖进「应用程序」</span><span>未签名，首次要右键放行</span><span>数据只在本机</span></p>
+    <p class="meta rv"><span>Rust 写本体，不打包浏览器</span><span>通用二进制</span><span>未签名，首次要右键放行</span><span>数据只在本机</span></p>
 
     <!-- 首屏窗口：app 的真实界面，见 bay-winmock.html -->
     <div class="shot rv" aria-hidden="true">
@@ -384,12 +397,74 @@ footer .fine{font-size:11.5px;color:var(--faint)}
   </div>
 </section>
 
+<!-- ===================== 底座（Rust） ===================== -->
+<section id="base">
+  <div class="wrap">
+    <span class="num rv">04 — 底座</span>
+    <h2 class="h2 rv">本体是 Rust，<br>界面借系统自带的那一个。</h2>
+    <p class="sub rv">复制、移动、搜索、撤销、监听目录变化、连 Agent，都在同一个 Rust 进程里跑完；界面交给 macOS 自带的 WebView 渲染。安装包里没有浏览器内核，也没有后台服务和守护进程。</p>
+
+    <div class="grid2 rv">
+      <div class="feat">
+        <h3>装的是 10.6 MB，不是一百多兆</h3>
+        <p>Electron 一类应用要把整个 Chromium 打进安装包；Bay 用系统里已经有的那个 WebView，只带自己的 Rust 本体：dmg 10.6 MB，解开整包 35 MB，其中可执行文件 34 MB——Intel 与 Apple 芯片各一份。</p>
+        <p>包里除了这两样没别的：可执行文件，和一张图标。连放浏览器框架的目录都没有。</p>
+      </div>
+      <div class="art">
+        <div class="basebox">
+          <div class="bx">
+            <div class="h">BAY · RUST</div>
+            <div class="r">文件操作 · 搜索 · 撤销</div>
+            <div class="r">AppKit · FSEvents</div>
+            <div class="r">Agent 连接</div>
+          </div>
+          <div class="bx sys">
+            <div class="h">WKWebView</div>
+            <div class="r">系统自带</div>
+            <div class="r">不进安装包</div>
+            <div class="r">随系统更新</div>
+          </div>
+        </div>
+        <p class="basecap">35 MB · Contents 里只有 MacOS、Resources、Info.plist</p>
+      </div>
+    </div>
+
+    <div class="steps rv" style="margin-top:64px">
+      <div class="step">
+        <span class="n">原生</span>
+        <h4>调的是 AppKit 本身</h4>
+        <p>拖到 Finder 用的是真正的拖动会话，剪贴板读写走 NSPasteboard，在 Finder 中显示、用别的应用打开走 NSWorkspace，目录被外部改动靠 FSEvents 通知——不是模拟点击，也不靠轮询。</p>
+      </div>
+      <div class="step">
+        <span class="n">自己动手</span>
+        <h4>文件操作不交给 shell</h4>
+        <p>复制、移动、改名、删除、20 步撤销都在进程里用 Rust 做完，不拼一条 cp / mv 丢给 shell：哪一条失败单独报，进度能取消，同名冲突由自己判。</p>
+      </div>
+      <div class="step">
+        <span class="n">同一个库</span>
+        <h4>搜索的剪枝是 ripgrep 那套</h4>
+        <p>子目录递归搜索用的忽略规则与 ripgrep 同源：全局过滤按 .gitignore 语法写，再叠上目录自己的 .bayignore，命中的目录直接不进。</p>
+      </div>
+    </div>
+
+    <div class="swatches rv">
+      <span>Rust + Tauri 2</span>
+      <span class="sep"></span>
+      <span>直接依赖 14 个</span>
+      <span class="sep"></span>
+      <span>80 个单元测试</span>
+      <span class="sep"></span>
+      <span>MIT，源码全在 GitHub</span>
+    </div>
+  </div>
+</section>
+
 <!-- ===================== 安装 ===================== -->
 <section class="install" id="install">
   <div class="wrap">
-    <span class="num rv">04 — 安装</span>
+    <span class="num rv">05 — 安装</span>
     <h2 class="h2 rv">两条路：一条命令，或者拖进去。</h2>
-    <p class="sub rv">装的是同一个通用包，Intel 与 Apple 芯片都能跑。装了 Homebrew 就一条命令，之后升级也是一条命令；不想用 brew 就下 dmg。没有后台服务、没有账号、没有统计。</p>
+    <p class="sub rv">装的是同一个通用包，Intel 与 Apple 芯片都能跑。装了 Homebrew 就一条命令，之后升级也是一条命令；不想用 brew 就下 dmg。</p>
     <div class="brew rv">
       <div class="brew-head">HOMEBREW</div>
       <div class="brew-row"><code>brew install --cask qiqiangvae/bay/bay</code></div>
@@ -437,7 +512,7 @@ footer .fine{font-size:11.5px;color:var(--faint)}
 <!-- ===================== 已知边界 ===================== -->
 <section class="limits tight">
   <div class="wrap">
-    <span class="num rv">05 — 状态</span>
+    <span class="num rv">06 — 状态</span>
     <h2 class="h2 rv">还在开发，边界先说清。</h2>
     <p class="sub rv">下面这些现在还没做，有几项也不打算做。先写在前面，省得你装完才发现。</p>
     <ul class="rv">
