@@ -1,7 +1,9 @@
 import { abbrevPath, baseName, esc, fmtBytes, isWithin, pretty, samePath } from './format';
+import { darkIcon, darkLabel } from './actions';
 import { I, PLACE_ICON } from './icons';
 import * as L from './layout';
-import { store, viewOf, ws } from './state';
+import { isDark, store, viewOf, ws } from './state';
+import { hideTip } from './tip';
 import type { Page, VolumeInfo } from './types';
 import { COLOR_HEX, groupColor, groupCount, groupIndexOf, paneCount, shellPageName } from './workspace';
 
@@ -102,6 +104,8 @@ function railItemHTML(page: Page): string {
 }
 
 export function renderSidebar(): void {
+  // 底栏、窄轨这两块整块重画：悬停中的气泡宿主没了，先收掉。
+  hideTip();
   const wsbar = document.getElementById('wsbar');
   const nav = document.getElementById('sbnav');
   const railEl = document.getElementById('sbrail');
@@ -148,8 +152,11 @@ export function renderSidebar(): void {
   rail += `<button type="button" class="page-item rtile plus" data-newgroup="1" data-tip="新建面板区" data-sub="⌘T" aria-label="新建面板区 ⌘T"><span class="g">${I.plus}</span></button>`;
   railEl.innerHTML = rail;
 
-  // 底栏：色点横排、落在侧栏水平中轴上（左右两个等宽弹性槽夹住中间），齿轮留右下。
+  // 底栏：色点横排、落在侧栏水平中轴上（左右两个弹性槽夹住中间）；右端一撮窗口控件——主题快捷切换、设置、收放上下栏。
   // 收起态是竖排（见 style.css 的 .win.rail .ws-switch），色点列本来就压在中轴上。
+  const dark = isDark();
+  const darkTip = darkLabel(dark, store.theme);
+  const chromeTip = store.hideChrome ? '显示工具栏与状态栏' : '隐藏工具栏与状态栏';
   wsswitch.innerHTML =
     '<span class="ws-side"></span>' +
     `<span class="ws-dots">${store.workspaces
@@ -158,7 +165,14 @@ export function renderSidebar(): void {
         return `<button class="space-dot${i === store.wsIndex ? ' on' : ''}" data-ws="${i}" style="--c:${COLOR_HEX[workspace.color]}" title="${esc(workspace.name)}${hint}"></button>`;
       })
       .join('')}</span>` +
-    `<span class="ws-side gear-side"><button class="space-gear${w.pages.find((p) => p.id === w.focused)?.kind === 'settings' ? ' on' : ''}" data-act="settings" title="设置 ⌘,">${I.gear}</button></span>`;
+    `<span class="ws-side gear-side">` +
+    // 外观：主键切明暗（图标显示当前档），下拉选主题与明暗。窗口级动作，设置页也保留。
+    `<span class="ws-tools"><button class="space-gear" data-wact="toggleDark" aria-label="${esc(darkTip)}" data-tip="${esc(darkTip)}">${darkIcon(dark, store.theme)}</button>` +
+    `<button class="space-gear chev" data-wact="appearanceMenu" aria-label="主题与明暗" data-tip="主题与明暗" aria-haspopup="menu">${I.chevD}</button></span>` +
+    `<button class="space-gear${w.pages.find((p) => p.id === w.focused)?.kind === 'settings' ? ' on' : ''}" data-act="settings" aria-label="设置 ⌘," data-tip="设置 ⌘,">${I.gear}</button>` +
+    // 工具栏与状态栏一起收：面板吃满整块，这颗按钮永远在，再点收回。
+    `<button class="space-gear" data-act="chrome" aria-label="${chromeTip}" data-tip="${chromeTip}" aria-pressed="${store.hideChrome}">${I.frame}</button>` +
+    `</span>`;
 }
 
 export function capacityFor(path: string): number | null {

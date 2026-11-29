@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   ACTIONS,
-  MORE_ACTIONS,
   actionLabel,
+  darkIcon,
+  darkLabel,
   menuLabel,
   toolbarHTML,
   type ActionCtx,
@@ -160,14 +161,14 @@ const DIR_ORDER = [
   'splitRow', 'splitCol',
   'openTerminal', 'openEditor', 'openAgent',
   'sort', 'hidden', 'inspector',
-  'toggleDark', 'appearanceMenu', 'more',
 ];
 
 describe('窗口工具栏', () => {
-  it('非目录页只剩窗口级的外观与 ⋯：没有列表就没有列表类动作', () => {
+  it('非目录页只剩身份：没有列表就没有列表类动作', () => {
     for (const kind of ['settings', 'agent', 'translation'] as const) {
       const html = toolbarHTML(toolbarCtx({ page: page('list', kind) }));
-      expect(wacts(html)).toEqual(['toggleDark', 'appearanceMenu', 'more']);
+      // 外观（明暗 / 主题）与收放上下栏都在侧栏右下角，工具栏上不再有窗口级按钮。
+      expect(wacts(html)).toEqual([]);
       // 隐藏文件与简介也撤掉：入口是 ⌘⇧. / ⌘I 与设置页「浏览」分组里的开关。
       expect(html).not.toContain('data-wact="hidden"');
       expect(html).not.toContain('data-wact="inspector"');
@@ -178,20 +179,20 @@ describe('窗口工具栏', () => {
     expect(toolbarHTML(toolbarCtx({ page: page('list', 'settings') }))).toContain('设置页');
   });
 
-  it('目录页五组：文件、搬运、分栏、打开、显示；简介在显示组尾部，栏尾只剩外观与 ⋯', () => {
+  it('目录页五组：文件、搬运、分栏、打开、显示；简介在显示组尾部，栏尾不再有窗口级按钮', () => {
     const html = toolbarHTML(toolbarCtx());
     expect(wacts(html)).toEqual(DIR_ORDER);
     for (const id of DIR_ORDER) {
-      if (id === 'transfer' || id === 'appearanceMenu' || id === 'more') continue;
+      if (id === 'transfer') continue;
       expect(Object.keys(ACTIONS)).toContain(id);
     }
-    // 简介不再是栏尾的窗口级按钮：它在隐藏文件之后、空隙之前。
+    // 简介是显示组最后一枚：视图 → 排序 → 隐藏文件 → 简介。
     const ids = wacts(html);
     expect(ids.indexOf('inspector')).toBe(ids.indexOf('hidden') + 1);
-    expect(ids.indexOf('inspector')).toBeLessThan(ids.indexOf('toggleDark'));
-    expect(MORE_ACTIONS).toEqual(['filter']);
-    // 工具栏与 ⋯ 不重复：一个动作只有一个入口。
-    for (const id of MORE_ACTIONS) expect(ids).not.toContain(id);
+    // ⋯ 与外观都从栏尾撤了：过滤走 / 与列表头，明暗走侧栏底部。
+    expect(html).not.toContain('data-wact="more"');
+    expect(html).not.toContain('data-wact="toggleDark"');
+    expect(html).not.toContain('data-wact="appearanceMenu"');
   });
 
   it('渲染出来的按钮都有图标；只在菜单里的动作不需要图标', () => {
@@ -209,9 +210,9 @@ describe('窗口工具栏', () => {
   it('打开组用当前选中的应用，没装编辑器时置灰', () => {
     const named = toolbarHTML(toolbarCtx({ terminal: 'iTerm2', editor: 'Visual Studio Code' }));
     expect(named).toContain('data-wact="openTerminal"');
-    expect(named).toContain('title="在「iTerm2」中打开"');
+    expect(named).toContain('data-tip="在「iTerm2」中打开"');
     expect(named).toContain('data-wact="openEditor"');
-    expect(named).toContain('title="在「Visual Studio Code」中打开"');
+    expect(named).toContain('data-tip="在「Visual Studio Code」中打开"');
     expect(named).not.toMatch(/data-wact="openEditor"[^>]*disabled/);
 
     const noEditor = toolbarHTML(toolbarCtx({ terminal: 'Terminal' }));
@@ -220,23 +221,17 @@ describe('窗口工具栏', () => {
     expect(noEditor).not.toMatch(/data-wact="openTerminal"[^>]*disabled/);
   });
 
-  it('外观是主键切明暗 + 下拉菜单，图标跟着当前观感换', () => {
-    const light = toolbarHTML(toolbarCtx());
-    expect(light).toContain('data-wact="toggleDark"');
-    expect(light).toContain('title="切换到暗色"');
-    expect(light).toContain('data-wact="appearanceMenu"');
-    const dark = toolbarHTML(toolbarCtx({ dark: true }));
-    expect(dark).toContain('title="切换到亮色"');
-  });
-
   it('跟随系统时主键换对半圆，tooltip 写明当前观感与这一下切到哪', () => {
-    const sysDark = toolbarCtx({ theme: 'system', dark: true });
+    // 外观控件在侧栏底部，文案与图标由 darkLabel / darkIcon 出，工具栏与侧栏共用这一份。
     // 只靠太阳/月亮看不出自己是 auto，图标必须换；两档自己的图标不变。
-    expect(ACTIONS.toggleDark.icon?.(sysDark)).toBe(I.auto);
-    expect(ACTIONS.toggleDark.icon?.(ctx({ theme: 'light' }))).toBe(I.sun);
-    expect(ACTIONS.toggleDark.icon?.(ctx({ theme: 'dark', dark: true }))).toBe(I.moon);
-    expect(toolbarHTML(sysDark)).toContain('title="跟随系统（当前暗色）· 点击切到亮色"');
-    expect(toolbarHTML(toolbarCtx({ theme: 'system' }))).toContain('title="跟随系统（当前亮色）· 点击切到暗色"');
+    expect(darkIcon(true, 'system')).toBe(I.auto);
+    expect(darkIcon(false, 'system')).toBe(I.auto);
+    expect(darkIcon(false, 'light')).toBe(I.sun);
+    expect(darkIcon(true, 'dark')).toBe(I.moon);
+    expect(darkLabel(true, 'system')).toBe('跟随系统（当前暗色）· 点击切到亮色');
+    expect(darkLabel(false, 'system')).toBe('跟随系统（当前亮色）· 点击切到暗色');
+    expect(darkLabel(true, 'dark')).toBe('切换到亮色');
+    expect(darkLabel(false, 'light')).toBe('切换到暗色');
   });
 
   it('搬运是一个带默认目标的控件，复制路径在文件组里', () => {
@@ -248,7 +243,7 @@ describe('窗口工具栏', () => {
     }));
     expect(html).toContain('data-wact="copyTo"');
     expect(html).toContain('data-wtarget="p2"');
-    expect(html).toContain('title="复制到「Docs」 F5"');
+    expect(html).toContain('data-tip="复制到「Docs」 F5"');
     expect(html).toContain('data-wact="transfer"');
     expect(html).toContain('data-wact="copyPath"');
     expect(html).not.toContain('data-wact="filter"');
@@ -256,30 +251,31 @@ describe('窗口工具栏', () => {
 
   it('显示方式可读、排序带当前键与方向、隐藏文件是开关', () => {
     const html = toolbarHTML(toolbarCtx());
-    expect(html).toContain('data-wview="list" aria-label="列表" title="列表" aria-pressed="true"');
+    expect(html).toContain('data-wview="list" aria-label="列表" data-tip="列表" aria-pressed="true"');
     expect(html).toContain('data-wview="icons"');
-    expect(html).toContain('title="排序：名称 ↑"');
+    expect(html).toContain('data-tip="排序：名称 ↑"');
     expect(html).toMatch(/data-wact="hidden"[^>]*aria-pressed="false"/);
     const on = toolbarHTML(toolbarCtx({ showHidden: true }));
     expect(on).toMatch(/data-wact="hidden"[^>]*aria-pressed="true"/);
-    expect(on).toContain('title="隐藏隐藏文件 ⌘⇧."');
+    expect(on).toContain('data-tip="隐藏隐藏文件 ⌘⇧."');
   });
 
   it('目录页才出现简介开关，按下态跟抽屉走', () => {
     const off = toolbarHTML(toolbarCtx());
     expect(off).toMatch(/data-wact="inspector"[^>]*aria-pressed="false"/);
-    expect(off).toContain('title="显示简介 ⌘I"');
+    expect(off).toContain('data-tip="显示简介 ⌘I"');
     const on = toolbarHTML(toolbarCtx({ inspector: true }));
     expect(on).toMatch(/data-wact="inspector"[^>]*aria-pressed="true"/);
-    expect(on).toContain('title="收起简介 ⌘I"');
+    expect(on).toContain('data-tip="收起简介 ⌘I"');
   });
 
-  it('工具栏自带分组竖线与 ⋯，禁用态落在按钮上', () => {
+  it('工具栏自带分组竖线，禁用态落在按钮上', () => {
     const html = toolbarHTML(toolbarCtx());
     // 五组之间四条竖线（分隔符自身也算一段，所以是 5）。
     expect(html.split('class="wsep"')).toHaveLength(5);
-    expect(html).toContain('data-wact="more"');
-    expect(html).toMatch(/data-wact="rename"[^>]*title="重命名 ↵"[^>]*disabled/);
+    expect(html).toMatch(/data-wact="rename"[^>]*data-tip="重命名 ↵"[^>]*disabled/);
+    // 气泡一律走 data-tip：留 title 会跟系统那一秒多的原生提示打架。
+    expect(html).not.toContain(' title="');
   });
 });
 

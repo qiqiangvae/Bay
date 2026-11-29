@@ -33,6 +33,7 @@ import {
   applySizes,
   applySkin,
   applyAccent,
+  applyChrome,
   applyTheme,
   freezeSaves,
   hooks,
@@ -303,6 +304,14 @@ const isModuleId = (value: string): value is ModuleId => MODULES.some((mod) => m
 let moduleId: ModuleId = 'appearance';
 
 const appearanceGroup = (): string =>
+  group(
+    '窗口',
+    row(
+      '隐藏工具栏与状态栏',
+      '窗口更清爽、列表更高；侧栏右下角那颗按钮随时收回。',
+      switchButton('hideChrome', store.hideChrome, '隐藏工具栏与状态栏'),
+    ),
+  ) +
   group(
     '结构与材质',
     row('主题', '结构与材质一起换，明暗另选。', seg('skin', store.skin, SKINS.map((sk) => [sk, SKIN_LABEL[sk]]))) +
@@ -619,6 +628,8 @@ function settingValue(key: string): string | number | boolean {
       return store.catFlavor;
     case 'showHidden':
       return store.showHidden;
+    case 'hideChrome':
+      return store.hideChrome;
     case 'skipSearchNoise':
       return store.skipSearchNoise;
     case 'defaultMode':
@@ -765,6 +776,11 @@ export function toggleSetting(key: string): void {
     scheduleSave();
   } else if (key === 'cacheEnabled') {
     store.cacheEnabled = !store.cacheEnabled;
+    scheduleSave();
+  } else if (key === 'hideChrome') {
+    store.hideChrome = !store.hideChrome;
+    applyChrome();
+    renderSidebar();
     scheduleSave();
   }
   paintSettingsControls();

@@ -45,6 +45,8 @@ export const I = {
   auto: G('<circle cx="8" cy="8" r="5.2"/><path d="M8 2.8a5.2 5.2 0 0 0 0 10.4Z" fill="currentColor" stroke="none"/>'),
   // 设置页的「侧栏与标签」模块：一块面板，左边一列行
   sidebar: G('<rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M6.4 3.1v9.8"/><path d="M3.4 6.2h1M3.4 8.2h1M3.4 10.2h1"/>'),
+  /** 上下两条横栏：收起工具栏与状态栏。 */
+  frame: G('<rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M1.9 5.9h12.2M1.9 10.1h12.2"/>'),
   moon: G('<path d="M13.2 10.1A5.6 5.6 0 0 1 5.9 2.8a5.6 5.6 0 1 0 7.3 7.3Z"/>'),
   // 发送：一个向上的箭头（回车即发）；生成中同一位置换成停止
   send: G('<path d="M8 13V3.4M4.4 7 8 3.4 11.6 7"/>'),
