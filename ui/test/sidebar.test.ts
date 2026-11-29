@@ -25,13 +25,14 @@ let openTab: typeof import('../src/workspace').openTab;
 let splitFocused: typeof import('../src/workspace').splitFocused;
 let reconcilePlaceTabs: typeof import('../src/workspace').reconcilePlaceTabs;
 let newGroup: typeof import('../src/workspace').newGroup;
+let pinPage: typeof import('../src/workspace').pinPage;
 
 const nav = () => nodes.sbnav.innerHTML;
 
 beforeAll(async () => {
   sidebar = await import('../src/sidebar');
   state = await import('../src/state');
-  ({ makeWorkspace, newGroup, openTab, reconcilePlaceTabs, splitFocused } = await import('../src/workspace'));
+  ({ makeWorkspace, newGroup, openTab, pinPage, reconcilePlaceTabs, splitFocused } = await import('../src/workspace'));
   state.store.home = '/Users/test';
   state.store.workspaces = [makeWorkspace('测试', 'blue', ['/Users/test'])];
   state.store.wsIndex = 0;
@@ -108,24 +109,73 @@ describe('sidebar 固定区', () => {
 });
 
 
-describe('临时区组号', () => {
-  it('多块面板区时每组第一行行尾挂 ⌘N，组内其余行不重复', () => {
+/** 侧栏切成固定区 / 临时区两段（组号两边各标一次），按 data-zone 切开单独断言。 */
+function zones(): { pin: string; temp: string } {
+  const html = nav();
+  const at = html.indexOf('data-zone="temp"');
+  return { pin: html.slice(0, at), temp: html.slice(at) };
+}
+
+describe('面板区组号（固定区 + 临时区）', () => {
+  it('一个组在两个区都有行时各标一次：临时区挂组首行，固定区挂第一枚开着的行', () => {
     placeFixture();
     const workspace = state.store.workspaces[0];
     splitFocused(workspace, 'row');
     newGroup(workspace);
     sidebar.renderSidebar();
 
-    const html = nav();
-    expect(html).toContain('<kbd class="gkey">⌘1</kbd>');
-    expect(html).toContain('<kbd class="gkey">⌘2</kbd>');
-    expect(html.match(/class="gkey"/g)).toHaveLength(2);
+    const { pin, temp } = zones();
+    // 固定区五枚行里只有主目录开着（第 1 组）：关着的行不属于任何组，不标。
+    expect(pin.match(/class="gkey"/g)).toHaveLength(1);
+    expect(pin).toContain('<kbd class="gkey">⌘1</kbd>');
+    // 临时区：第 1 组首行（主目录拆出来的临时标签）与第 2 组首行。
+    expect(temp.match(/class="gkey"/g)).toHaveLength(2);
+    expect(temp).toContain('<kbd class="gkey">⌘1</kbd>');
+    expect(temp).toContain('<kbd class="gkey">⌘2</kbd>');
   });
 
   it('只有一块面板区时不挂组号（⌘1 无对象可切）', () => {
     placeFixture();
     sidebar.renderSidebar();
     expect(nav()).not.toContain('class="gkey"');
+  });
+
+  it('整组只有固定标签时，编号只出现在固定区那一枚开着的行上', () => {
+    const workspace = makeWorkspace('测试', 'blue', ['/Users/test', '/Users/other']);
+    state.store.workspaces = [workspace];
+    state.store.wsIndex = 0;
+    // 打开第二枚固定标签：它自己独占一块面板区，临时区没有它的块。
+    openTab(workspace, workspace.pages[1].id);
+    sidebar.renderSidebar();
+
+    const { pin, temp } = zones();
+    expect(pin.match(/class="gkey"/g)).toHaveLength(2);
+    expect(pin).toContain('<kbd class="gkey">⌘1</kbd>');
+    expect(pin).toContain('<kbd class="gkey">⌘2</kbd>');
+    expect(temp).not.toContain('class="gkey"');
+  });
+
+  it('同一组里有两枚开着的固定行时，固定区只标第一枚', () => {
+    const workspace = makeWorkspace('测试', 'blue', ['/Users/test'], ['/Users/test/Downloads']);
+    const home = workspace.pages[0];
+    const temp = workspace.pages[1];
+    // 把临时页并进第一组再固定：同一组两枚固定行。
+    workspace.groups[0].node = {
+      type: 'split',
+      dir: 'row',
+      ratio: 0.5,
+      a: { type: 'pane', page: home.id },
+      b: { type: 'pane', page: temp.id },
+    };
+    pinPage(workspace, temp.id);
+    newGroup(workspace);
+    state.store.workspaces = [workspace];
+    state.store.wsIndex = 0;
+    sidebar.renderSidebar();
+
+    const { pin } = zones();
+    expect(pin.match(/class="gkey"/g)).toHaveLength(1);
+    expect(pin).toContain('<kbd class="gkey">⌘1</kbd>');
   });
 
   it('第 10 块及以后没有 ⌘ 提示（快捷键只到 ⌘9）', () => {

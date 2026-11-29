@@ -22,6 +22,7 @@ body{
   --tint-blue:rgba(10,108,255,.10); --sel-blue:rgba(10,108,255,.12); --bar-blue:#0a6cff;
   --tint-purple:rgba(191,90,242,.12); --sel-purple:rgba(191,90,242,.14); --bar-purple:#bf5af2;
   --tint-orange:rgba(255,159,10,.14); --sel-orange:rgba(255,159,10,.17); --bar-orange:#ff9f0a;
+  --tint-green:rgba(48,209,88,.13); --sel-green:rgba(48,209,88,.16); --bar-green:#30d158;
   --shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4);
 }
 :root[data-theme="dark"]{
@@ -31,6 +32,7 @@ body{
   --tint-blue:rgba(10,132,255,.20); --sel-blue:rgba(10,132,255,.24); --bar-blue:#0a84ff;
   --tint-purple:rgba(191,90,242,.20); --sel-purple:rgba(191,90,242,.24); --bar-purple:#bf5af2;
   --tint-orange:rgba(255,159,10,.20); --sel-orange:rgba(255,159,10,.24); --bar-orange:#ff9f0a;
+  --tint-green:rgba(48,209,88,.18); --sel-green:rgba(48,209,88,.22); --bar-green:#30d158;
   --shadow:0 30px 70px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
 }
 .g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
@@ -78,6 +80,7 @@ body{
 .page-item[data-gc="blue"]{--tint:var(--tint-blue);--sel:var(--sel-blue);--bar:var(--bar-blue);background-color:var(--tint)}
 .page-item[data-gc="purple"]{--tint:var(--tint-purple);--sel:var(--sel-purple);--bar:var(--bar-purple);background-color:var(--tint)}
 .page-item[data-gc="orange"]{--tint:var(--tint-orange);--sel:var(--sel-orange);--bar:var(--bar-orange);background-color:var(--tint)}
+.page-item[data-gc="green"]{--tint:var(--tint-green);--sel:var(--sel-green);--bar:var(--bar-green);background-color:var(--tint)}
 .page-item[data-gc]:hover{background-image:linear-gradient(var(--hover),var(--hover))}
 .page-item.focused[data-gc]{background-image:linear-gradient(var(--sel),var(--sel))}
 .page-item.focused{box-shadow:inset 2.5px 0 0 var(--bar,var(--accent))}
@@ -143,7 +146,7 @@ html[data-variant="b"] .page-item.focused .gkey{display:none}
     <span class="badge">PROTOTYPE</span>
     <div>
       <h1>侧栏面板区快捷键提示：⌘1–9</h1>
-      <p>现在 <code>⌘1</code>–<code>⌘9</code> 能按侧栏顺序切面板区，但侧栏里看不出哪一块是 1、哪一块是 2。做法与前一轮的「新建面板区 ⌘T」一致：在每组第一行的行尾挂一枚同款 <code>kbd</code>，写 <code>⌘N</code>。</p>
+      <p>现在 <code>⌘1</code>–<code>⌘9</code> 能按侧栏顺序切面板区，但侧栏里看不出哪一块是 1、哪一块是 2。做法与前一轮的「新建面板区 ⌘T」一致：在行尾挂一枚同款 <code>kbd</code>，写 <code>⌘N</code>。一个组的行被拆在固定区与临时区两边显示，所以两边各标一次：临时区挂在组首行，固定区挂在组的<b>第一枚开着</b>的固定行。</p>
     </div>
   </div>
 
@@ -178,11 +181,12 @@ html[data-variant="b"] .page-item.focused .gkey{display:none}
 
       <div class="sb-scroll">
         <div class="tabzone">
-          <div class="page-item"><span class="g"><svg class="g" viewBox="0 0 16 16"><path d="M4.9 11.6h6.6a2.3 2.3 0 0 0 .3-4.6 3.1 3.1 0 0 0-6-.8 2.4 2.4 0 0 0-.9 5.4Z"/></svg></span><span class="nm"><span class="pn">iCloud 云盘</span></span><button class="pageclose">×</button></div>
-          <div class="page-item"><span class="g"><svg class="g" viewBox="0 0 16 16"><path d="M2.6 7.6 8 2.8l5.4 4.8"/><path d="M4.2 7v6h7.6V7"/></svg></span><span class="nm"><span class="pn">主目录</span></span><button class="pageclose">×</button></div>
-          <div class="page-item"><span class="g"><svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.4"/><path d="M2.7 8h10.6"/><path d="M8 2.6c1.6 1.5 2.4 3.4 2.4 5.4S9.6 11.9 8 13.4C6.4 11.9 5.6 10 5.6 8S6.4 4.1 8 2.6Z"/></svg></span><span class="nm"><span class="pn">网络</span></span><button class="pageclose">×</button></div>
-          <div class="page-item"><span class="g"><svg class="g" viewBox="0 0 16 16"><rect x="2" y="4.2" width="12" height="7.6" rx="1.8"/><circle cx="11.2" cy="8" r="1"/></svg></span><span class="nm"><span class="pn">硬盘</span></span><button class="pageclose">×</button></div>
-          <div class="page-item"><span class="g"><svg class="g" viewBox="0 0 16 16"><path d="M3.2 4.6h9.6M6.2 4.6V3.2h3.6v1.4M4.4 4.6l.6 8.2a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.2"/></svg></span><span class="nm"><span class="pn">废纸篓</span></span><button class="pageclose">×</button></div>
+          <div class="page-item"><span class="g"><svg class="g" viewBox="0 0 16 16"><path d="M4.9 11.6h6.6a2.3 2.3 0 0 0 .3-4.6 3.1 3.1 0 0 0-6-.8 2.4 2.4 0 0 0-.9 5.4Z"/></svg></span><span class="nm"><span class="pn">iCloud 云盘</span></span></div>
+          <div class="page-item" data-gc="blue"><span class="g"><svg class="g" viewBox="0 0 16 16"><path d="M2.6 7.6 8 2.8l5.4 4.8"/><path d="M4.2 7v6h7.6V7"/></svg></span><span class="nm"><span class="pn">主目录</span></span><button class="pageclose">×</button><kbd class="gkey">⌘1</kbd></div>
+          <div class="page-item" data-gc="green"><span class="g"><svg class="g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg></span><span class="nm"><span class="pn">工作</span><span class="psep">|</span><span class="pa">~/Code</span></span><button class="pageclose">×</button><kbd class="gkey">⌘4</kbd></div>
+          <div class="page-item"><span class="g"><svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.4"/><path d="M2.7 8h10.6"/><path d="M8 2.6c1.6 1.5 2.4 3.4 2.4 5.4S9.6 11.9 8 13.4C6.4 11.9 5.6 10 5.6 8S6.4 4.1 8 2.6Z"/></svg></span><span class="nm"><span class="pn">网络</span></span></div>
+          <div class="page-item"><span class="g"><svg class="g" viewBox="0 0 16 16"><rect x="2" y="4.2" width="12" height="7.6" rx="1.8"/><circle cx="11.2" cy="8" r="1"/></svg></span><span class="nm"><span class="pn">硬盘</span></span></div>
+          <div class="page-item"><span class="g"><svg class="g" viewBox="0 0 16 16"><path d="M3.2 4.6h9.6M6.2 4.6V3.2h3.6v1.4M4.4 4.6l.6 8.2a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.2"/></svg></span><span class="nm"><span class="pn">废纸篓</span></span></div>
         </div>
 
         <div class="zone-sep"></div>
@@ -245,11 +249,12 @@ html[data-variant="b"] .page-item.focused .gkey{display:none}
     </aside>
 
     <section class="main">
-      <div class="mtoolbar">三个面板区 · <kbd>⌘1</kbd><kbd>⌘2</kbd><kbd>⌘3</kbd> 切过去，<kbd>⌘T</kbd> 新建，<kbd>⌘E</kbd> 最近两块对跳</div>
+      <div class="mtoolbar">四个面板区 · <kbd>⌘1</kbd><kbd>⌘2</kbd><kbd>⌘3</kbd><kbd>⌘4</kbd> 切过去，<kbd>⌘T</kbd> 新建，<kbd>⌘E</kbd> 最近两块对跳</div>
       <div class="mpane">
         <b>当前面板区：项目</b><br>
-        侧栏第二块（紫色）是第 2 个面板区、第三块（橙色）是第 3 个。<br>
-        编号只挂在每组第一行的行尾，和「新建面板区 ⌘T」同一枚 kbd 样式；组内其余行不重复。
+        固定区的主目录（蓝）与临时区的项目（蓝）同属第 1 个面板区：两个区各标一次 ⌘1。<br>
+        工作（绿）是第 4 个面板区，只有固定行、没有临时块，编号只出现在固定区那一枚行上。<br>
+        关着的固定行（iCloud 云盘 / 网络 / 硬盘 / 废纸篓）不属于任何面板区，不标编号。
       </div>
     </section>
   </div>
@@ -258,9 +263,12 @@ html[data-variant="b"] .page-item.focused .gkey{display:none}
     <h2>规则</h2>
     <ul>
       <li>编号 = 这个面板区在 <code>groups</code> 里的下标 + 1，只对 <b>1–9</b> 给提示；第 10 块及以后没有 ⌘ 提示（快捷键到 ⌘9 为止）。</li>
-      <li>临时区里没有临时标签的组本来就不出块（整组都是固定标签），这类组没有行可挂，也就不显示编号——和「⌘1–9 按侧栏顺序」的现有口径一致。</li>
-      <li>只有<b>一块</b>面板区时不显示（⌘1 没有可切的对象，显示了反而误导）；从第二块起才出现。</li>
-      <li>组编号是组级信息：挂在<b>第一行行尾</b>，组内其余行不重复，避免每行都挂一串快捷键。</li>
+      <li>只有<b>一块</b>面板区时不显示（⌘1 没有可切的对象）；从第二块起才出现。</li>
+      <li><b>临时区</b>：挂在每组第一行行尾（<code>名称 … × ⌘N</code>），组内其余行不重复。</li>
+      <li><b>固定区</b>：一个组在固定区只标一次，落在它第一枚<b>开着</b>的固定行上；关着的固定行不存在于任何组里，不标。</li>
+      <li>一个组在固定区、临时区都有行时，<b>两个区各标一次</b>（原型里 主目录 / 项目 都是 ⌘1）——组的行被拆在两个区显示，哪个区都要能看出它是几号。</li>
+      <li>整组只有固定标签（没有临时行）时，编号只出现在固定区（原型里 工作 ⌘4）；反过来只有临时行的组照旧只出现在临时区。</li>
+      <li>同一个组里若有两枚开着的固定行（把临时页固定进已有组），固定区也只标第一枚，不重复。</li>
       <li>窄轨（侧栏收起）：行没了，编号也不显示；不另做气泡，收起态本来就是「先展开再切」。</li>
     </ul>
 
@@ -272,9 +280,8 @@ html[data-variant="b"] .page-item.focused .gkey{display:none}
 
     <h2>要你确认的</h2>
     <ul>
-      <li>选 <span class="open">A</span> 还是 <span class="open">B</span>？（推荐 A）</li>
-      <li>只有一块面板区时<span class="ok">不显示</span>编号，可以吗？（推荐：不显示）</li>
-      <li>第 10 块以后不给提示，可以吗？（⌘9 之后就按不到了）</li>
+      <li>固定区按这种挂法：<span class="ok">每组只标第一枚开着的行</span>，同一组在两个区各出现一次——可以吗？</li>
+      <li>（已定）组号摆法 A · 并列常显；只有一块面板区时不显示；第 10 块以后不给提示。</li>
     </ul>
   </div>
 
