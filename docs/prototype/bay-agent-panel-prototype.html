@@ -105,6 +105,10 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
 .row:hover{background:var(--hover)}
 .row.sel,.row.sel:hover{background:var(--accent-sel);color:#fff}
 .row.sel .c-size,.row.sel .c-date{color:rgba(255,255,255,.85)}
+/* 指向：描边 + 一道 accent 左边线 + 极淡底色。填充才是「选中」，圈只是「看这里」 */
+.row.point{position:relative;box-shadow:inset 0 0 0 1.5px var(--accent);border-radius:6px}
+.row.point::before{content:"";position:absolute;left:0;top:4px;bottom:4px;width:2px;border-radius:2px;background:var(--accent)}
+.row .nm .why{margin-left:2px;padding:1px 6px;border-radius:4px;background:var(--accent-soft);border:.5px solid var(--accent);color:var(--accent);font-size:10.5px;font-weight:500;white-space:nowrap;flex:none}
 .row .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ico{width:15px;height:15px;flex:none;border-radius:3px;background:var(--dim)}
 .ico.pdf{background:#e5484d}.ico.doc{background:#0091ff}.ico.sheet{background:#30a46c}.ico.md{background:#8b8d98}.ico.img{background:#8e8e93}.ico.zip{background:#b08800}
@@ -285,7 +289,9 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
 .pane.result .rhead .tb2:hover{background:var(--hover);color:var(--text)}
 .rbar{position:sticky;top:0;z-index:2;display:flex;align-items:center;gap:8px;padding:9px 14px;border-bottom:.5px solid var(--line);
   background:var(--list);flex-wrap:nowrap;min-width:0;overflow:hidden}
-.pane.result.narrow .rbar .meta,.pane.result.narrow .rbar .right .meta{display:none}
+.pane.result.narrow .rbar .right .meta{display:none}
+/* 窄的时候只收语言与段数，父目录留着——两块同名面板就靠它分清 */
+.pane.result.narrow .rbar .meta .rest{display:none}
 .rbar .seg{flex:none}
 .seg{display:flex;border:.5px solid var(--line);border-radius:6px;overflow:hidden;font-size:11px}
 .seg span{padding:3px 9px;color:var(--dim);cursor:pointer;user-select:none}
@@ -466,7 +472,7 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
   <div class="top">
     <div>
       <h1>Bay · Agent 面板改版（PROTOTYPE）</h1>
-      <p>按审查结论重做面板的交互与工艺：停止 / 重试 / 排队 / Markdown / 卡片解剖 / 结果面板（原文 ｜ 译文 ｜ 对照，上下同比例滚动）/ 空态与断线 / 工具调用与权限 / 标签与设置页。数据全部虚构，只验证形态，不是产品代码。</p>
+      <p>按审查结论重做面板的交互与工艺：停止 / 重试 / 排队 / Markdown / 卡片解剖 / 结果面板（原文 ｜ 译文 ｜ 对照，上下同比例滚动）/ 空态与断线 / 工具调用与权限 / 标签与设置页 / agent 的四个工具（成品 · 进度 · 指路 · 落点）。数据全部虚构，只验证形态，不是产品代码。</p>
     </div>
     <span class="sp"></span>
     <button class="tbtn" id="themeBtn">深色</button>
@@ -493,6 +499,10 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
     <button data-s="resultsrc">原文视图</button>
     <button data-s="resultmenu">结果菜单</button>
     <button data-s="cmp">对照</button>
+    <button data-s="point">指路</button>
+    <button data-s="pointmulti">指路 · 整组</button>
+    <button data-s="pointmiss">指路 · 无面板</button>
+    <button data-s="beside">并排两份</button>
     <button data-s="menu">面板菜单</button>
     <button data-s="slash">/ 命令</button>
     <button data-s="find">对话内查找</button>
@@ -512,8 +522,9 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
       <div class="row"><svg class="g s14"><use href="#i-folder"/></svg> 下载</div>
       <div class="hr"></div>
       <div class="row on"><i class="grip"></i> 季度报告 <span class="x">×</span></div>
-      <div class="row" data-s="done empty streaming queued stopped failed cached batch chat permission disconnect menu slash drop result resultsrc resultmenu cmp boot session"><svg class="g s14"><use href="#i-spark"/></svg><span class="nm">Agent: 翻译这个文件</span><span class="x">×</span></div>
-      <div class="row" data-s="result resultsrc resultmenu cmp"><svg class="g s14"><use href="#i-pin"/></svg><span class="nm">译文: 报告-2026Q3.pdf</span><span class="x">×</span></div>
+      <div class="row" data-s="done empty streaming queued stopped failed cached batch chat permission disconnect menu slash drop result resultsrc resultmenu cmp boot session point pointmulti pointmiss beside"><svg class="g s14"><use href="#i-spark"/></svg><span class="nm">Agent: 翻译这个文件</span><span class="x">×</span></div>
+      <div class="row" data-s="result resultsrc resultmenu cmp point"><svg class="g s14"><use href="#i-pin"/></svg><span class="nm">结果: 报告-2026Q3.pdf</span><span class="x">×</span></div>
+      <div class="row" data-s="beside"><svg class="g s14"><use href="#i-pin"/></svg><span class="nm">结果: 附录-2026Q3.docx</span><span class="x">×</span></div>
       <div class="row" data-s="settings settings-init"><svg class="g s14"><use href="#i-gear"/></svg> 设置 <span class="x">×</span></div>
       <div class="newgrp">＋ 新建面板区</div>
       <div class="bottom"><i class="dot"></i><span>可用 147 GB</span><span style="margin-left:auto">⚙</span></div>
@@ -541,14 +552,16 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
       <div class="panes">
 
         <!-- ============ 目录面板 ============ -->
-        <section class="pane dir" id="paneDir" data-s="empty noagent drop streaming done queued stopped failed cached batch chat permission disconnect menu slash result resultsrc resultmenu cmp boot session">
+        <section class="pane dir" id="paneDir" data-s="empty noagent drop streaming done queued stopped failed cached batch chat permission disconnect menu slash result resultsrc resultmenu cmp boot session point pointmulti">
           <div class="phead"><span>‹</span><span>›</span><span class="path">季度报告</span><span class="r"><svg class="g s14"><use href="#i-search"/></svg><svg class="g s14"><use href="#i-more"/></svg></span></div>
           <div class="thead"><div>名称</div><div>修改日期</div><div>大小</div></div>
           <div class="rows">
             <div class="row sel"><div class="nm"><i class="ico pdf"></i>报告-2026Q3.pdf</div><div class="c-date">11月28日</div><div class="c-size">2.4 MB</div></div>
-            <div class="row"><div class="nm"><i class="ico doc"></i>附录-2026Q3.docx</div><div class="c-date">11月28日</div><div class="c-size">840 KB</div></div>
-            <div class="row"><div class="nm"><i class="ico img"></i>截图-看板.png</div><div class="c-date">11月27日</div><div class="c-size">1.1 MB</div></div>
-            <div class="row"><div class="nm"><i class="ico sheet"></i>数据.xlsx</div><div class="c-date">11月26日</div><div class="c-size">316 KB</div></div>
+            <!-- 刚导出的那份：被描边圈出来，但**不是选中**（选中还在上面那个 pdf 上） -->
+            <div class="row" id="rowNew" data-s="point"><div class="nm"><i class="ico md"></i><span>报告-2026Q3.zh.md</span><span class="why">刚导出</span></div><div class="c-date">11月28日</div><div class="c-size">38 KB</div></div>
+            <div class="row" id="rowDoc"><div class="nm"><i class="ico doc"></i>附录-2026Q3.docx</div><div class="c-date">11月28日</div><div class="c-size">840 KB</div></div>
+            <div class="row" id="rowImg"><div class="nm"><i class="ico img"></i>截图-看板.png</div><div class="c-date">11月27日</div><div class="c-size">1.1 MB</div></div>
+            <div class="row" id="rowSheet"><div class="nm"><i class="ico sheet"></i>数据.xlsx</div><div class="c-date">11月26日</div><div class="c-size">316 KB</div></div>
             <div class="row"><div class="nm"><i class="ico md"></i>notes.md</div><div class="c-date">11月25日</div><div class="c-size">6 KB</div></div>
             <div class="row"><div class="nm"><i class="ico zip"></i>归档-2025Q4.zip</div><div class="c-date">11月20日</div><div class="c-size">88 MB</div></div>
           </div>
@@ -556,7 +569,7 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
         </section>
 
         <!-- ============ Agent 面板 ============ -->
-        <section class="pane agent" id="paneAgent" data-s="empty noagent drop streaming done queued stopped failed cached batch chat permission disconnect menu slash result resultsrc resultmenu cmp boot session">
+        <section class="pane agent" id="paneAgent" data-s="empty noagent drop streaming done queued stopped failed cached batch chat permission disconnect menu slash result resultsrc resultmenu cmp boot session point pointmulti pointmiss beside">
           <div class="phead">
             <svg class="g s14" style="color:var(--accent)"><use href="#i-spark"/></svg>
             <button class="pbtn" style="width:auto;padding:0 4px;gap:3px;display:flex;align-items:center;color:var(--text);font-weight:500;font-size:12px">DeepSeek Harness
@@ -583,6 +596,14 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
           </div>
 
           <div class="chatwrap">
+            <div class="fbar" id="findBar" data-s="find" hidden>
+              <svg class="g s12"><use href="#i-search"/></svg>
+              <input value="附录" aria-label="在这个对话里查找">
+              <span class="cnt">1/1</span>
+              <button class="step" aria-label="上一处"><svg class="g s12" style="transform:rotate(180deg)"><use href="#i-chev"/></svg></button>
+              <button class="step" aria-label="下一处"><svg class="g s12"><use href="#i-chev"/></svg></button>
+              <button class="x" aria-label="关闭">×</button>
+            </div>
             <div class="chat" id="chat">
 
               <!-- 空态：三件能做的事，不是一句「说点什么」 -->
@@ -724,7 +745,7 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
               </article>
 
               <!-- ============ 对话卡：Markdown + 工具调用 ============ -->
-              <article class="card" id="cardChat" data-s="chat permission">
+              <article class="card" id="cardChat" data-s="chat permission" data-hit="1">
                 <div class="ch">
                   <span class="title">先看这几个文件值不值得翻</span>
                   <span class="state"><span data-s="chat">完成 · 42 秒</span><span data-s="permission" class="go"><i class="spin"></i>等你确认</span></span>
@@ -778,6 +799,36 @@ print(len(reader.pages))   # 24</code></pre>
                   <button class="btn quiet gap">拒绝</button>
                 </div>
               </div>
+
+              <!-- ============ 指路：干完活之后把产出指给你看 ============ -->
+              <div class="msg me" data-s="point">
+                把这个 PDF 翻完，导出一份 md 给我
+                <div class="refs"><span class="fchip"><svg class="g s12"><use href="#i-file"/></svg><span>报告-2026Q3.pdf</span></span></div>
+              </div>
+              <div class="tool" style="margin-top:2px" data-s="point"><div class="th"><svg class="g s12"><use href="#i-spark"/></svg><span class="nm">bay: bay_result</span><span>sub_7_1</span><span class="t ok">shown</span></div></div>
+              <div class="tool" style="margin-top:6px" data-s="point"><div class="th"><svg class="g s12"><use href="#i-spark"/></svg><span class="nm">bay: bay_point</span><span>报告-2026Q3.zh.md</span><span class="t ok">hit 1</span></div></div>
+              <div class="ctx" data-s="point">已导出到「季度报告」· 圈出来的是那份 md，2 秒后自己消失 · 你的选中还在 pdf 上</div>
+
+              <!-- ============ 指路 · 整组：动手之前让你看一眼操作对象 ============ -->
+              <div class="msg me" data-s="pointmulti">
+                把这几个文件的命名改成「项目-日期-序号」
+              </div>
+              <div class="tool" style="margin-top:2px" data-s="pointmulti"><div class="th"><svg class="g s12"><use href="#i-spark"/></svg><span class="nm">bay: bay_point</span><span>3 项</span><span class="t ok">hit 3</span></div></div>
+              <div class="ctx" data-s="pointmulti">要动的是这三份（描边）；你选中的 pdf 没变；被圈过不等于被选中，⌘⌫ 删的仍然是 pdf</div>
+
+              <!-- ============ 指路 · 无面板：那个目录没开着，只给一句路径 ============ -->
+              <div class="msg me" data-s="pointmiss">
+                把清单导出到「客户」目录
+              </div>
+              <div class="tool" style="margin-top:2px" data-s="pointmiss"><div class="th"><svg class="g s12"><use href="#i-warn"/></svg><span class="nm">bay: bay_point</span><span>清单-2026.csv</span><span class="t">hit 0</span></div></div>
+              <div class="ctx" data-s="pointmiss">「客户」目录没打开面板，所以没圈、也没替你跳过去：<b>~/Documents/客户/清单-2026.csv</b>。要看就 <code style="font:10.5px ui-monospace,Menlo,monospace;background:var(--chip);padding:1px 4px;border-radius:3px">bay_show</code> 打开那个目录。</div>
+
+              <!-- ============ 并排：两份成品左右各开一块 ============ -->
+              <div class="msg me" data-s="beside">
+                把附录的译文开在报告旁边，我要对着看
+              </div>
+              <div class="tool" style="margin-top:2px" data-s="beside"><div class="th"><svg class="g s12"><use href="#i-spark"/></svg><span class="nm">bay: bay_show</span><span>sub_7_2</span><span class="t ok">placed: beside</span></div></div>
+              <div class="ctx" data-s="beside">agent 只会说 <code style="font:10.5px ui-monospace,Menlo,monospace;background:var(--chip);padding:1px 4px;border-radius:3px">here / beside / tab</code>，分到哪个组、往哪边切由界面决定；不抢键盘焦点，也不碰你另外那块面板。</div>
 
             </div><!-- /chat -->
 
@@ -835,9 +886,9 @@ print(len(reader.pages))   # 24</code></pre>
         </section>
 
         <!-- ============ 结果面板 ============ -->
-        <section class="pane result hasrail" id="paneResult" data-s="result resultsrc resultmenu cmp">
+        <section class="pane result hasrail" id="paneResult" data-s="result resultsrc resultmenu cmp point beside">
           <div class="rhead">
-            <span class="fchip" title="报告-2026Q3.pdf"><svg class="g s12"><use href="#i-file"/></svg><span>报告-2026Q3.pdf</span></span>
+            <span class="fchip" title="/Users/you/Documents/季度报告/报告-2026Q3.pdf"><svg class="g s12"><use href="#i-file"/></svg><span>报告-2026Q3.pdf</span></span>
             <span class="toolbar">
               <button class="tb2" title="导出译文（⌘S）"><svg class="g s12"><use href="#i-export"/></svg>导出…</button>
               <button class="tb2" title="复制全文"><svg class="g s12"><use href="#i-copy"/></svg></button>
@@ -847,7 +898,7 @@ print(len(reader.pages))   # 24</code></pre>
           </div>
           <div class="rbar">
             <div class="seg"><span data-v="src">原文</span><span data-v="trans" class="on">译文</span><span data-v="cmp">对照</span></div>
-            <span class="meta" title="报告-2026Q3.pdf · 2.4 MB">简体中文 · 24 段</span>
+            <span class="meta" title="/Users/you/Documents/季度报告/报告-2026Q3.pdf"><span class="dir">季度报告</span><span class="rest"> · 简体中文 · 24 段</span></span>
             <span class="right">
               <button class="syncbtn" id="syncBtn" aria-pressed="true" hidden><svg class="g s12"><use href="#i-read"/></svg>同步滚动</button>
             </span>
@@ -943,6 +994,35 @@ print(len(reader.pages))   # 24</code></pre>
             <div class="mi"><svg class="g s13"><use href="#i-folder"/></svg>在 Finder 中显示源文件</div>
             <div class="sep"></div>
             <div class="mi">关闭标签<span class="hk">⌘W</span></div>
+          </div>
+        </section>
+
+        <!-- 并排：第二份成品由 bay_show(place: "beside") 开在旁边，各自选各自的视图与历史 -->
+        <section class="pane result hasrail" id="paneResult2" data-s="beside">
+          <div class="rhead">
+            <span class="fchip" title="/Users/you/Documents/季度报告/附录-2026Q3.docx"><svg class="g s12"><use href="#i-file"/></svg><span>附录-2026Q3.docx</span></span>
+            <span class="toolbar">
+              <button class="tb2" title="导出译文（⌘S）"><svg class="g s12"><use href="#i-export"/></svg>导出…</button>
+              <button class="tb2" title="面板菜单"><svg class="g s12"><use href="#i-more"/></svg></button>
+            </span>
+          </div>
+          <div class="rbar">
+            <div class="seg"><span data-v="src">原文</span><span data-v="trans" class="on">译文</span><span data-v="cmp">对照</span></div>
+            <span class="meta" title="/Users/you/Documents/季度报告/附录-2026Q3.docx"><span class="dir">季度报告</span><span class="rest"> · 简体中文 · 12 段</span></span>
+          </div>
+          <div class="rbody">
+            <div class="rtext">
+              <div class="md">
+                <h4>附录 · 术语与口径</h4>
+                <p>本附录列出正文用到的统计口径与缩写，供与报告对照阅读。</p>
+                <p><b>拒付量</b>指持卡人提出异议并已进入退单流程的交易笔数，分母是已处理交易量。</p>
+                <p><b>KYB</b> 指商户资质核验；复审触发条件是单季可疑交易占比超过 <code>0.2%</code>。</p>
+              </div>
+            </div>
+          </div>
+          <div class="vrail" role="tablist" aria-label="结果历史" data-s="beside">
+            <button class="vb" role="tab" aria-selected="false" aria-label="第 1 版 · 附录-2026Q3.docx" title="第 1 版 · 11:12"></button>
+            <button class="vb on" role="tab" aria-selected="true" aria-label="第 2 版 · 附录-2026Q3.docx（当前）" title="第 2 版 · 11:31 · 当前"></button>
           </div>
         </section>
 
@@ -1158,7 +1238,7 @@ print(len(reader.pages))   # 24</code></pre>
         <li>空态给三件能做的事，未配置 agent 是单独的引导，不是同一句「说点什么」。</li>
         <li>初始化是三步，每一步都说得出自己在等什么：<b>启动中</b>（拉起进程，显示那条命令）→ <b>建会话</b>（可以先把指令写好，模型胶囊还没出现）→ <b>就绪</b>。会话建不起来不算连接失败，发第一条时再报错。</li>
         <li>拖放只盖对话区：发起翻译 / 放进输入框当引用，两块都看得懂。</li>
-        <li>标签写身份：Agent 面板是 <b>Agent: 会话标题</b>（取第一条指令），结果面板是 <b>译文: 文件名</b>。面板头仍显示 agent 选择器——「用哪个 agent」和「这块在聊什么」是两件事。</li>
+        <li>标签写身份：Agent 面板是 <b>Agent: 会话标题</b>（取第一条指令），结果面板是 <b>结果: 文件名</b>。面板头仍显示 agent 选择器——「用哪个 agent」和「这块在聊什么」是两件事。</li>
       </ul>
     </div>
 
@@ -1189,13 +1269,26 @@ print(len(reader.pages))   # 24</code></pre>
     </div>
 
     <div class="note">
+      <h2>指路与落点（agent 的四个工具）</h2>
+      <ul>
+        <li><b>看哪里决定用哪个工具</b>：内容要读 → <code>bay_result</code>；在原地那几个文件 → <code>bay_point</code>；要换到另一块面板 → <code>bay_show</code>；只是进度 → <code>bay_progress</code>。</li>
+        <li><code>bay_point</code> 是<b>描边</b>不是填充：填充是选中，描边是「看这里」。不改 <code>view.sel</code>、不进状态栏计数、不抢焦点，2 秒后自己淡出；<code>note</code> 跟着一起出现一起消失。</li>
+        <li>父目录没开面板 → 回 <code>hit: 0</code>，界面一动不动、不替你导航；要过去看是 <code>bay_show</code> 的事。两条路分开，用户看得出「指给你」和「打开」的区别。</li>
+        <li><code>bay_show</code> 的 <code>place</code> 只认 <code>here</code> / <code>beside</code> / <code>tab</code>：<code>beside</code> 就是并排对照。幂等——已经显示着就什么都不做，回执回 <code>placed</code> / <code>created</code>。</li>
+        <li>agent 只说 target（路径 / <code>sub_...</code>）与 <code>place</code>，<b>不出现组号、方向、比例</b>；面板 id、布局、分割比例既不进契约也不接受它构造。</li>
+        <li>没有面板代号（A / B / C）：代号指「槽位」，随开关与拖拽漂移，而对话是历史——写进去就指错。同名的两份结果靠面板头的父目录区分。</li>
+      </ul>
+    </div>
+
+    <div class="note">
       <h2>工具调用与权限</h2>
       <ul>
         <li>工具调用是一行可展开的读数：<b>标题 + 受影响路径 + 状态</b>，有产出才折起来，点开头展开成等宽文本。</li>
         <li>ACP 只给 <code>title / kind / status / locations / content</code>，没有耗时、字符数、退出码，原型不画这些。</li>
         <li>权限请求：<b>标题 + 具体路径 + agent 给的按钮</b>。选项文案与数量都由 agent 定，界面只按 allow / reject 分主次。</li>
         <li>Rust 侧已接上：<code>session/request_permission</code> 注册了 handler，请求转前端、选择回给 agent；取消这一轮时按协议回 <code>cancelled</code>。</li>
-        <li><b>成品由 Bay 自己的 MCP 工具交进来</b>：<code>bay_result</code> 一次一份（进右缘竖条、换面板内容），<code>bay_progress</code> 只更新卡片头读数（<code>第 3/24 段</code>）。两个工具都声明 <code>readOnlyHint</code>，实测不弹授权；不给 agent 开面板、切视图、导出、抢焦点的工具。</li>
+        <li><b>成品由 Bay 自己的 MCP 工具交进来</b>：<code>bay_result</code> 一次一份（进右缘竖条、换面板内容，回执给 <code>sub_...</code>），<code>bay_progress</code> 只更新卡片头读数（<code>第 3/24 段</code>）。四个工具都声明 <code>readOnlyHint</code>，实测不弹授权。</li>
+        <li>工具只做<b>呈现</b>：让东西出现，不让东西消失。不能关闭或移动面板、不能改选中、不能导出、不能在 Bay 里做文件操作，也没有读布局的工具——agent 对「到底发生了什么」的认知全靠回执。</li>
         <li>工具参数只在 MCP 服务器进程里收得到：ACP 只把调用当事件给你（<code>title="bay: bay_result"</code>，<code>raw_input</code> 为空），所以内容必须由 Bay 自己的服务器承接。</li>
         <li>不做的事：不替 agent 执行文件操作、不做撤销、不建索引。</li>
       </ul>
@@ -1214,7 +1307,7 @@ print(len(reader.pages))   # 24</code></pre>
 
   <div class="note" style="grid-column:1/-1">
     <h2>超出这份原型的部分</h2>
-    <p>会话历史持久化、OCR、多 agent 编排、MCP 渲染出口、签名与公证仍按 spec 的 Out of Scope 处理。工具调用、权限请求、<code>/</code> 命令表、对话内查找、断线重连都已落地。</p>
+    <p>会话历史持久化、OCR、多 agent 编排、签名与公证仍按 spec 的 Out of Scope 处理。工具调用、权限请求、<code>/</code> 命令表、对话内查找、断线重连已落地；MCP 出口目前只有 <code>bay_result</code> / <code>bay_progress</code>，这份原型新加的 <code>bay_point</code> / <code>bay_show</code> 是待实现的口径。</p>
   </div>
 </div>
 
@@ -1243,10 +1336,20 @@ print(len(reader.pages))   # 24</code></pre>
       el.hidden = list.indexOf(look) < 0;
     });
     document.getElementById('findBar').hidden = s !== 'find';
+    // 指向：描边圈出来（填充才是选中）。只在这一屏给，切走就清干净。
+    Array.prototype.forEach.call(document.querySelectorAll('.row.point'), function (el) {
+      el.classList.remove('point');
+    });
+    if (s === 'point') document.getElementById('rowNew').classList.add('point');
+    if (s === 'pointmulti') ['rowDoc', 'rowImg', 'rowSheet'].forEach(function (id) {
+      document.getElementById(id).classList.add('point');
+    });
+    if (s === 'pointmiss') toast('「客户」目录没打开面板 · 只给路径，不替你跳过去');
     Array.prototype.forEach.call(document.querySelectorAll('.chat > .hit'), function (el) {
       el.classList.remove('hit');
     });
-    if (s === 'find' && chat.children.length) chat.children[0].classList.add('hit');
+    var hit = chat.querySelector('[data-hit]') || chat.querySelector(':scope > :not([hidden])');
+    if (s === 'find' && hit) hit.classList.add('hit');
     craft.classList.toggle('on', s === 'craft');
     win.style.display = (s === 'craft') ? 'none' : 'flex';
     document.getElementById('tbNote').textContent =
@@ -1262,7 +1365,7 @@ print(len(reader.pages))   # 24</code></pre>
       window.scrollTo(0, 0);
       requestAnimationFrame(function () { window.scrollTo(0, 0); });
     }
-    var tail = ['streaming','done','queued','stopped','failed','cached','batch','chat','permission','disconnect','menu','slash','result','resultsrc','resultmenu','cmp','session'];
+    var tail = ['streaming','done','queued','stopped','failed','cached','batch','chat','permission','disconnect','menu','slash','result','resultsrc','resultmenu','cmp','session','point','pointmulti','pointmiss','beside'];
     chat.scrollTop = tail.indexOf(s) >= 0 ? chat.scrollHeight : 0;
     // 流式 4 秒后落到完成，示意
     clearTimeout(window.__t);
@@ -1375,7 +1478,7 @@ print(len(reader.pages))   # 24</code></pre>
     window.__tt = setTimeout(function () { toastEl.classList.remove('on'); }, 2200);
   }
 
-  var valid = ['empty','noagent','boot','session','drop','streaming','done','queued','stopped','failed','cached','batch','chat','permission','disconnect','result','resultsrc','resultmenu','cmp','menu','slash','find','settings','settings-init','craft'];
+  var valid = ['empty','noagent','boot','session','drop','streaming','done','queued','stopped','failed','cached','batch','chat','permission','disconnect','result','resultsrc','resultmenu','cmp','menu','slash','find','point','pointmulti','pointmiss','beside','settings','settings-init','craft'];
   function fromHash() {
     var h = (location.hash || '').replace('#', '');
     if (valid.indexOf(h) >= 0 && h !== scene) applyScene(h);
