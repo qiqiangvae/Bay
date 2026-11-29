@@ -18,6 +18,7 @@ import {
   visibleEntries,
 } from './list';
 import { settingsPaneHTML } from './settings';
+import { detachEditorViews, editorPaneHTML, paintEditor } from './editor';
 import { agentPaneHTML, agentRuntime, isRunning, paintChat, resultPaneHTML } from './agent';
 import { agentPaneLabel } from './agentpresets';
 import { paintResult, shownSubmission } from './result';
@@ -100,6 +101,7 @@ function paneHTML(page: Page): string {
     const sub = shownSubmission(page.id);
     return resultPaneHTML(page.id, sub?.title ?? page.title ?? '', sub?.path ?? '');
   }
+  if (page.kind === 'editor') return editorPaneHTML(page);
   const w = ws();
   const search = viewOf(page.id).search;
   if (search) {
@@ -157,6 +159,8 @@ export function renderPanes(): void {
     const id = el.closest<HTMLElement>('.pane')?.dataset.pane;
     if (id) scrolls.set(id, el.scrollTop);
   }
+  // 编辑页的 CodeMirror 视图是活对象：重建 DOM 之前先摘下来，重建完挂回去。
+  detachEditorViews();
   container.innerHTML = layoutHTML(curGroup(w));
   // 单面板不画焦点环（整块内容被蓝框围住像输入框）；多面板才需要标出焦点。
   container.dataset.count = String(ids.length);
@@ -174,6 +178,10 @@ export function renderPanes(): void {
     }
     if (page?.kind === 'translation') {
       paintResult(id);
+      continue;
+    }
+    if (page?.kind === 'editor') {
+      paintEditor(id);
       continue;
     }
     if (!isDirPage(page)) continue;
@@ -368,6 +376,7 @@ export function paintToolbar(
     open: isOpen(w, page.id),
     // 搜索态按选中项判断「对象是不是目录」，目录结果才没有重命名。
     leadIsDir: search ? picked.length === 1 && isDirEntry(picked[0]) : page.kind === 'dir',
+    leadIsText: false,
     search,
     terminal: activeApp('terminal', store.terminalApp)?.name ?? '',
     editor: activeApp('editor', store.editorApp)?.name ?? '',

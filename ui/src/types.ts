@@ -1,8 +1,10 @@
 /**
- * 页面有四种：目录页（浏览目录）、设置页（全局设置的视图）、Agent 页（对话）、结果页（agent 产出的一个结果）。
- * 只有目录页有路径与历史；其余三种 path 为空串、hist 为空数组，不参与任何文件操作。
+ * 页面有五种：目录页（浏览目录）、设置页（全局设置的视图）、Agent 页（对话）、结果页（agent 产出的一个结果）、
+ * 编辑页（一个文本文件的编辑面板）。只有目录页有历史与选中；编辑页有路径但只有一段：它不导航。
  */
-export type PageKind = 'dir' | 'settings' | 'agent' | 'translation';
+export type PageKind = 'dir' | 'settings' | 'agent' | 'translation' | 'editor';
+/** 编辑页的三种形态：纯源码 / 渲染只读 / 渲染 + 光标行走露源码。Markdown 才有三态。 */
+export type EditorMode = 'edit' | 'preview' | 'live';
 export type SpaceColor = 'blue' | 'purple' | 'orange' | 'green' | 'pink';
 export type SortKey = 'name' | 'mtime' | 'size' | 'kind';
 export type ViewMode = 'list' | 'icons';
@@ -72,9 +74,18 @@ export type FsErrorCode =
   | 'busy'
   | 'invalidPath'
   | 'cancelled'
+  | 'tooLarge'
+  | 'notText'
+  | 'conflict'
   | 'io';
 
 export type FsError = { code: FsErrorCode; message: string; path?: string };
+
+/**
+ * 编辑页读进来的一个文本文件。`text` 已去掉 BOM、行尾统一为 `\n`；
+ * 写回时按 `eol` / `bom` 还原，`mtimeMs` 是读的那一刻，写回时拿它当冲突判据。
+ */
+export type TextFile = { text: string; eol: 'lf' | 'crlf'; bom: boolean; mtimeMs: number; size: number };
 
 export type VolumeInfo = { name: string; path: string; available: number; total: number };
 
@@ -105,6 +116,8 @@ export type Page = {
   idx: number;
   mode: ViewMode;
   sort: { key: SortKey; dir: 1 | -1 };
+  /** 编辑页当前的三种形态；只对 kind === 'editor' 有意义，其余页面不读。 */
+  editorMode?: EditorMode;
 };
 
 /** 列表里可拖的三列宽度（px）；名称列总是吃掉剩余宽度。 */

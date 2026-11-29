@@ -1,0 +1,893 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 编辑面板（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{min-height:100%}
+body{
+  margin:0;padding:18px 22px 26px;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1200px 700px at 10% 6%,#2f3d58 0%,transparent 58%),
+    radial-gradient(900px 600px at 92% 94%,#4b2c4e 0%,transparent 62%),
+    linear-gradient(155deg,#12161d,#20262f 55%,#171a20);
+}
+/* 令牌抄 ui/src/style.css */
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --sidebar:rgba(238,238,240,.74); --list:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#0a6cff; --accent-sel:#0a6cff; --danger:#d70015;
+  --chip:rgba(0,0,0,.055); --accent-soft:rgba(10,108,255,.13); --danger-soft:rgba(215,0,21,.1);
+  --warn:#b25000; --warn-soft:rgba(178,80,0,.12);
+  --cols:minmax(110px,1fr) 104px 62px;
+  --shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4);
+  --code:#f4f4f6;
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --sidebar:rgba(38,38,40,.74); --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#0a84ff; --accent-sel:#0a6cff; --danger:#ff6961;
+  --chip:rgba(255,255,255,.09); --accent-soft:rgba(10,132,255,.2); --danger-soft:rgba(255,105,97,.16);
+  --warn:#ffb056; --warn-soft:rgba(255,176,86,.14);
+  --shadow:0 30px 70px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+  --code:#26262a;
+}
+.shell{width:min(100%,1280px);margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.top{display:flex;align-items:flex-end;gap:12px;color:#fff;flex-wrap:wrap}
+.top h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.2px}
+.top p{margin:4px 0 0;font-size:12px;line-height:1.65;color:rgba(255,255,255,.62);max-width:82ch}
+.top .sp{margin-left:auto}
+.tbtn{height:26px;padding:0 10px;border:.5px solid rgba(255,255,255,.22);border-radius:7px;background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:12px;cursor:pointer}
+.tbtn:hover{background:rgba(255,255,255,.16)}
+.tbtn.on{background:rgba(10,132,255,.32);border-color:rgba(120,180,255,.7)}
+.keys{display:flex;gap:14px;flex-wrap:wrap;color:rgba(255,255,255,.55);font-size:11.5px;align-items:center}
+.keys b{font-weight:600;color:rgba(255,255,255,.85)}
+kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;border-radius:4px;background:rgba(255,255,255,.1);border:.5px solid rgba(255,255,255,.16);color:#fff}
+
+/* ====== 窗口 ====== */
+.win{display:flex;height:660px;border-radius:11px;overflow:hidden;background:var(--bg);box-shadow:var(--shadow)}
+.sb{width:196px;flex:none;background:var(--sidebar);backdrop-filter:blur(30px) saturate(170%);border-right:.5px solid var(--line);padding:0 8px;display:flex;flex-direction:column;gap:1px;font-size:12.5px}
+.sb .lights{height:40px;display:flex;align-items:center;gap:7px;padding-left:2px}
+.l{width:11px;height:11px;border-radius:50%}
+.l.r{background:#ff5f57}.l.y{background:#febc2e}.l.g{background:#28c840}
+.sb .app{font-weight:600;margin-bottom:8px;padding-left:2px}
+.sb .row{display:flex;align-items:center;gap:7px;height:27px;padding:0 7px;border-radius:6px;color:var(--text);cursor:default}
+.sb .row>span:not(.x){overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.sb .row .x{margin-left:auto;color:var(--dim);font-size:11px;opacity:0}
+.sb .row:hover .x{opacity:1}
+.sb .row.on{background:var(--accent-soft)}
+.sb .row.on .x{opacity:.55}
+.sb .row .fil{margin-left:auto;width:5px;height:5px;border-radius:50%;background:var(--accent);opacity:0;transition:opacity .15s}
+.sb .row.dirty .fil{opacity:1}
+.sb .t{font-size:10.5px;color:var(--dim);padding:9px 7px 4px;letter-spacing:.4px}
+.sb .hr{height:.5px;background:var(--line);margin:7px 0}
+.sb .bottom{margin-top:auto;display:flex;align-items:center;gap:6px;padding:9px 4px;color:var(--dim);font-size:11px}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--accent)}
+
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.tb{height:38px;flex:none;display:flex;align-items:center;gap:12px;padding:0 12px;border-bottom:.5px solid var(--line);font-size:12px;color:var(--dim)}
+.tb .sep{width:.5px;height:15px;background:var(--line)}
+.tb .end{margin-left:auto;display:flex;align-items:center;gap:10px}
+.body{flex:1;min-height:0;display:flex;position:relative}
+.panes{flex:1;min-width:0;display:flex;gap:8px;padding:8px}
+.pane{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--list);border:.5px solid var(--line);border-radius:9px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.pane.focus{box-shadow:0 0 0 2px var(--accent),0 1px 3px rgba(0,0,0,.12)}
+.phead{height:30px;flex:none;display:flex;align-items:center;gap:5px;padding:0 8px 0 9px;border-bottom:.5px solid var(--line);font-size:12px;color:var(--dim);min-width:0}
+.phead .path{color:var(--text);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.phead .cr{color:var(--dim);flex:none}
+.phead .r{margin-left:auto;display:flex;align-items:center;gap:8px;white-space:nowrap;flex:none}
+.phead .r .save{font-size:11px;font-variant-numeric:tabular-nums}
+.phead .r .save.on{color:var(--accent)}
+.thead{height:23px;flex:none;display:grid;grid-template-columns:var(--cols);align-items:center;background:var(--bg-head);border-bottom:.5px solid var(--line);color:var(--dim);font-size:11px}
+.thead>div{padding-left:8px}
+.thead>div:last-child{text-align:right;padding-right:8px}
+.rows{flex:1;min-height:0;overflow:auto}
+.row{display:grid;grid-template-columns:var(--cols);height:27px;align-items:center;font-size:12.5px;cursor:default;user-select:none}
+.row>div{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-left:8px;display:flex;align-items:center;gap:6px;min-width:0}
+.row>.c-size{justify-content:flex-end;text-align:right;padding-right:8px;font-variant-numeric:tabular-nums}
+.row>.c-date{padding-right:6px;font-variant-numeric:tabular-nums}
+.row:hover{background:var(--hover)}
+.row.sel,.row.sel:hover{background:var(--accent-sel);color:#fff}
+.row.sel .c-size,.row.sel .c-date{color:rgba(255,255,255,.85)}
+.ico{width:15px;height:15px;flex:none}
+.status{height:22px;flex:none;display:flex;align-items:center;gap:14px;padding:0 12px;border-top:.5px solid var(--line);font-size:11px;color:var(--dim);background:var(--bg)}
+.status .r{margin-left:auto;display:flex;align-items:center;gap:12px}
+.status .saving{color:var(--accent)}
+.status .saved{color:var(--dim)}
+
+/* ====== 面板工具区里的分段按钮 ====== */
+.seg{display:flex;align-items:center;gap:1px;padding:1.5px;border-radius:6px;background:var(--chip)}
+.seg button{height:19px;padding:0 7px;border:0;border-radius:5px;background:transparent;color:var(--dim);font:inherit;font-size:11px;cursor:pointer}
+.seg button:hover{color:var(--text)}
+.seg button.on{background:var(--list);color:var(--accent);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.14),inset 0 0 0 .5px rgba(10,108,255,.5)}
+html[data-theme=dark] .seg button.on{background:#3a3a3e;color:var(--accent);box-shadow:inset 0 0 0 .5px rgba(10,132,255,.7)}
+.tbtn2{height:21px;padding:0 8px;border:.5px solid var(--line);border-radius:6px;background:var(--list);color:var(--text);font:inherit;font-size:11px;cursor:pointer;display:flex;align-items:center;gap:4px}
+.tbtn2:hover{background:var(--hover)}
+.tbtn2:disabled{opacity:.4;cursor:default}
+
+/* ====== 右键菜单 ====== */
+.cmenu{position:fixed;z-index:40;min-width:212px;padding:5px;border-radius:9px;
+  background:rgba(250,250,252,.92);backdrop-filter:blur(24px) saturate(180%);
+  border:.5px solid rgba(0,0,0,.14);box-shadow:0 18px 44px rgba(0,0,0,.3),0 2px 8px rgba(0,0,0,.12);
+  font-size:12.5px;color:var(--text);display:none}
+html[data-theme=dark] .cmenu{background:rgba(40,40,44,.94);border-color:rgba(255,255,255,.14);box-shadow:0 18px 44px rgba(0,0,0,.6),0 2px 8px rgba(0,0,0,.4)}
+.cmenu.on{display:block}
+.cmenu .it{height:24px;display:flex;align-items:center;gap:7px;padding:0 8px;border-radius:5px;cursor:default;white-space:nowrap}
+.cmenu .it:hover{background:var(--accent);color:#fff}
+.cmenu .it.new{color:var(--accent);font-weight:600}
+.cmenu .it.new:hover{color:#fff}
+.cmenu .it .k{margin-left:auto;color:var(--dim);font-size:10.5px}
+.cmenu .it:hover .k{color:rgba(255,255,255,.8)}
+.cmenu .it .sub{margin-left:auto;color:var(--dim);font-size:10px}
+.cmenu .it:hover .sub{color:#fff}
+.cmenu .sp{height:.5px;background:var(--line);margin:5px 6px}
+.cmenu .hd{font-size:10.5px;color:var(--dim);padding:3px 8px 5px}
+
+/* ====== 编辑页 ====== */
+.ed-scroll{flex:1;min-height:0;overflow:auto;scroll-padding-bottom:120px}
+.ed{max-width:660px;margin:0 auto;padding:22px 26px 130px;font-size:13.5px;line-height:1.78;color:var(--text)}
+.ed.preview .blk{cursor:default}
+.ed .blk{position:relative;border-radius:5px;cursor:text;transition:background .12s}
+.ed .blk:hover{background:var(--hover)}
+.ed .blk.editing{background:transparent;padding:2px 0}
+.ed h1{font-size:24px;line-height:1.35;margin:0 0 16px;letter-spacing:-.3px}
+.ed h2{font-size:17.5px;line-height:1.45;margin:28px 0 9px;letter-spacing:-.1px}
+.ed h3{font-size:15px;margin:20px 0 7px}
+.ed p{margin:0 0 12px}
+.ed ul,.ed ol{margin:0 0 12px;padding-left:22px}
+.ed li{margin:3px 0}
+.ed li::marker{color:var(--dim)}
+.ed code{font:12px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--chip);padding:1.5px 5px;border-radius:4px}
+.ed a{color:var(--accent);text-decoration:none;border-bottom:.5px solid rgba(10,108,255,.35)}
+.ed strong{font-weight:650}
+.ed blockquote{margin:0 0 12px;padding:2px 0 2px 12px;border-left:2.5px solid var(--line);color:var(--dim)}
+.ed blockquote p:last-child{margin:0}
+.ed hr{border:0;border-top:.5px solid var(--line);margin:22px 0}
+.fence{margin:0 0 14px;border-radius:8px;background:var(--code);border:.5px solid var(--line);overflow:hidden}
+.fence .bar{display:flex;align-items:center;gap:6px;height:22px;padding:0 10px;border-bottom:.5px solid var(--line);font:10.5px/1 ui-monospace,Menlo,monospace;color:var(--dim);letter-spacing:.4px}
+.fence pre{margin:0;padding:10px 12px;overflow:auto;font:12px/1.72 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre;color:var(--text)}
+.tbl{margin:0 0 14px;overflow:auto;border:.5px solid var(--line);border-radius:8px}
+.tbl table{border-collapse:collapse;width:100%;font-size:12.5px}
+.tbl th,.tbl td{text-align:left;padding:6px 10px;border-bottom:.5px solid var(--line)}
+.tbl th{font-weight:600;background:var(--bg-head);font-size:11.5px;color:var(--dim)}
+.tbl tr:last-child td{border-bottom:0}
+.task{display:flex;align-items:flex-start;gap:8px;margin:0 0 7px;cursor:default}
+.task .box{width:15px;height:15px;flex:none;margin-top:4px;border-radius:4px;border:1.4px solid var(--dim);display:grid;place-items:center;font-size:10px;color:#fff;cursor:pointer;background:transparent}
+.ed.preview .task .box{cursor:default}
+.task.done .box{background:var(--accent);border-color:var(--accent)}
+.task.done .txt{color:var(--dim);text-decoration:line-through}
+.imgph{margin:0 0 14px;border:1px dashed var(--line);border-radius:8px;background:var(--chip);padding:18px 14px;text-align:center;color:var(--dim);font-size:11.5px}
+.imgph .big{font-size:19px;display:block;margin-bottom:5px;opacity:.5}
+.imgph .p{font:10.5px/1.6 ui-monospace,Menlo,monospace;opacity:.75;margin-top:4px}
+textarea.src{display:block;width:100%;border:0;outline:0;resize:none;overflow:hidden;
+  font:12px/1.72 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text);
+  background:var(--accent-soft);border-radius:6px;padding:7px 10px;
+  box-shadow:inset 0 0 0 .5px rgba(10,108,255,.45);caret-color:var(--accent)}
+.plainwrap{flex:1;min-height:0;display:flex;overflow:hidden}
+.gutter{flex:none;padding:16px 8px 120px 14px;text-align:right;font:12px/1.85 ui-monospace,Menlo,monospace;color:var(--dim);opacity:.42;user-select:none;background:var(--bg-head);border-right:.5px solid var(--line)}
+textarea.plain{flex:1;min-width:0;border:0;outline:0;resize:none;
+  font:12px/1.85 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text);background:transparent;padding:16px 16px 120px;tab-size:2}
+
+/* 冲突条 */
+.conflict{flex:none;display:none;gap:9px;align-items:center;padding:8px 11px;
+  background:var(--warn-soft);border-bottom:.5px solid var(--line);font-size:11.5px;color:var(--text)}
+.conflict.on{display:flex}
+.conflict .i{color:var(--warn);font-size:13px;flex:none}
+.conflict .b{min-width:0}
+.conflict .b b{font-weight:600}
+.conflict .b span{display:block;color:var(--dim);font-size:10.5px;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.conflict .acts{margin-left:auto;display:flex;gap:5px;flex:none}
+.conflict button{height:22px;padding:0 8px;border:.5px solid var(--line);background:var(--list);color:var(--text);font:inherit;font-size:11px;border-radius:6px;cursor:pointer}
+.conflict button:hover{background:var(--hover)}
+.conflict button.pri{border-color:var(--accent);color:var(--accent)}
+
+/* 只读兜底 */
+.ro{flex:1;display:grid;place-items:center;padding:26px}
+.ro .card2{max-width:340px;text-align:center;color:var(--dim);font-size:12px;line-height:1.8}
+.ro .card2 .art{width:52px;height:52px;margin:0 auto 11px;border-radius:13px;display:grid;place-items:center;font-size:22px;
+  background:linear-gradient(165deg,#fff,#ececf2);border:.5px solid rgba(0,0,0,.12);color:#8b8b95}
+html[data-theme=dark] .ro .card2 .art{background:linear-gradient(165deg,#3a3a3e,#2c2c30);border-color:rgba(255,255,255,.12);color:#c9c9d1}
+.ro .card2 h3{margin:0 0 6px;font-size:13px;color:var(--text)}
+.ro .card2 .btns{display:flex;gap:7px;justify-content:center;margin-top:14px}
+.ro .card2 button{height:25px;padding:0 11px;border:.5px solid var(--line);background:var(--list);color:var(--text);font:inherit;font-size:11.5px;border-radius:7px;cursor:pointer}
+.ro .card2 button:hover{background:var(--hover)}
+.ro .card2 button.pri{border-color:var(--accent);color:var(--accent)}
+
+.toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,14px);padding:9px 15px;border-radius:10px;
+  background:rgba(28,28,30,.94);color:#fff;font-size:12.5px;box-shadow:0 12px 34px rgba(0,0,0,.4);
+  opacity:0;pointer-events:none;transition:opacity .16s,transform .16s;z-index:60}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+
+/* ====== 说明区 ====== */
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+@media(max-width:980px){.grid{grid-template-columns:1fr}}
+.card{background:rgba(255,255,255,.055);border:.5px solid rgba(255,255,255,.13);border-radius:10px;padding:13px 15px;color:rgba(255,255,255,.72)}
+.card h2{margin:0 0 9px;font-size:12.5px;font-weight:600;color:#fff}
+.card table{width:100%;border-collapse:collapse;font-size:11.5px}
+.card th{text-align:left;font-weight:600;color:rgba(255,255,255,.55);font-size:11px;padding:0 0 6px}
+.card td{padding:5px 0;border-top:.5px solid rgba(255,255,255,.09);vertical-align:top}
+.card td:first-child{color:rgba(255,255,255,.9);white-space:nowrap;padding-right:14px}
+.card code{font:10.5px/1.7 ui-monospace,SFMono-Regular,Menlo,monospace;padding:1px 4px;border-radius:3px;background:rgba(255,255,255,.1);color:rgba(255,255,255,.85)}
+.card ul{margin:0;padding-left:16px;font-size:11.5px;line-height:1.85}
+.card li::marker{color:rgba(255,255,255,.35)}
+.card li b{color:rgba(255,255,255,.9);font-weight:600}
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="top">
+    <div>
+      <h1>编辑面板 · 右侧新开一块，工具按文件类型出</h1>
+      <p>右键文本文件 →「用 Bay 编辑」，<b style="color:rgba(255,255,255,.85)">在右侧新开一块面板</b>，原来的目录页留在左边不被打断。Markdown 有三个态（编辑 / 预览 / 实时，默认编辑），JSON 有格式化，其余文本类就只是文本编辑——面板工具区按类型给东西，不塞一套万能工具栏。</p>
+    </div>
+    <span class="sp"></span>
+    <button class="tbtn" id="sim">模拟外部改动</button>
+    <button class="tbtn" id="open-json">package.json</button>
+    <button class="tbtn" id="open-toml">config.toml</button>
+    <button class="tbtn" id="open-psd">照片.psd</button>
+    <button class="tbtn" id="theme">切换亮/暗</button>
+  </div>
+
+  <div class="keys">
+    <span><b>试试</b></span>
+    <span>右键 <b>README.md</b> → 用 Bay 编辑（右侧起来了）</span>
+    <span>切 <b>编辑 / 预览 / 实时</b> 三态</span>
+    <span>实时态点任意段落改字，看右下自动保存</span>
+    <span>选中文件按 <b>⌘↵</b>（等同右键那一项）</span>
+    <span><b>package.json</b> → 点「格式化」</span>
+    <span style="opacity:.65">原型按块露源码；真实实现是 CodeMirror 的装饰：只露光标那一行</span>
+  </div>
+
+  <div class="win" id="win">
+    <aside class="sb">
+      <div class="lights"><i class="l r"></i><i class="l y"></i><i class="l g"></i></div>
+      <div class="app">Bay</div>
+      <div id="tabs"></div>
+      <div class="t">位置</div>
+      <div class="row">主目录</div>
+      <div class="hr"></div>
+      <div class="row"><span>下载</span><span class="x">×</span></div>
+      <div class="row"><span>文稿</span><span class="x">×</span></div>
+      <div class="row">🗑 废纸篓</div>
+      <div class="bottom"><i class="dot"></i>Aurora<i style="margin-left:auto">⚙</i></div>
+    </aside>
+
+    <div class="main">
+      <div class="tb">
+        <span>＋ 新建文件夹</span><span>✎ 重命名</span><span>🗑 删除</span>
+        <i class="sep"></i><span>⇥ 复制到「文稿」</span>
+        <i class="sep"></i><span>◫ 右侧分栏</span><span>⬓ 下方分栏</span>
+        <i class="sep"></i><span>☰ 列表</span><span>▦ 图标</span>
+        <span class="end"><span>ⓘ 简介</span><span>⋯</span></span>
+      </div>
+
+      <div class="body">
+        <div class="panes" id="panes"></div>
+      </div>
+
+      <div class="status" id="status"></div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>这稿定下来的</h2>
+      <table>
+        <tr><th>项</th><th>结论</th></tr>
+        <tr><td>入口</td><td>行右键菜单「用 Bay 编辑」。只对<b>文本类</b>出现（扩展名白名单 + 前 8KB 嗅探：UTF-8 合法且无 NUL）；双击语义不动，仍交给系统默认应用</td></tr>
+        <tr><td>快捷键</td><td><kbd>⌘↵</kbd> 对焦点面板的选中项生效，等同右键「用 Bay 编辑」：单选文本文件才开，多选 / 非文本 / 空选各给一句提示。过滤框里的 <kbd>⌘↵</kbd> 仍是「在子目录中搜索」，两者不抢；工具栏「编辑器」按钮仍是外部编辑器，内置编辑只认这个键和右键。<kbd>⇧↵</kbd> 留空，先不占</td></tr>
+        <tr><td>开在哪</td><td>当前面板区<b>右侧新开一块</b>（跟 <kbd>⌘D</kbd> 同一个分栏机制），编辑页是新面板里的页面/标签；左边目录页、选中、滚动位置全不动。已有编辑页时再开只换它里面的文件，不叠第三块</td></tr>
+        <tr><td>面板工具区</td><td>左：面包屑（项目 › README.md）；右：<b>按类型出的工具</b> + 面板菜单。目录页那套返回 / 前进 / 过滤不出现在编辑页</td></tr>
+        <tr><td>Markdown</td><td>三态分段按钮：<b>编辑</b>（纯源码）/ <b>预览</b>（渲染只读）/ <b>实时</b>（渲染 + 光标行走露源码）。打开时落在哪一态由设置页「编辑器」决定（系统默认＝<b>编辑</b>），面板里切换只影响这块面板</td></tr>
+        <tr><td>设置页</td><td>新增「编辑器」模块，只有一行「打开 Markdown 时的模式」：编辑 / 预览 / 实时。它是默认值，不回写面板里临时切过的态；外部编辑器的选择仍留在「应用与操作」</td></tr>
+        <tr><td>JSON</td><td>「格式化」按钮：<code>JSON.parse</code> 过了才重排（2 空格缩进 + 末尾换行）并落盘；<b>不合格就只提示、不改文件</b></td></tr>
+        <tr><td>其余文本</td><td>纯文本编辑：等宽、行号、不做渲染，工具区只有 ⋯</td></tr>
+        <tr><td>保存</td><td>自动：停止输入 800ms、切标签、换模式、关面板各存一次。没有 <kbd>⌘S</kbd>（它是收起侧栏）</td></tr>
+        <tr><td>⌘Z</td><td>编辑页里归编辑器；文件操作那 20 步撤销不参与</td></tr>
+        <tr><td>冲突</td><td>磁盘被外部改动 → 面板顶部提示条「保留我的 / 载入磁盘」，永不自动挑一边</td></tr>
+        <tr><td>只读兜底</td><td>二进制、非 UTF-8、超大文件 → 只读卡（见「照片.psd」）</td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <h2>代价与边界</h2>
+      <ul>
+        <li><b>依赖</b>：<code>@codemirror/state</code> <code>view</code> <code>language</code> <code>lang-markdown</code> <code>lang-json</code> <code>commands</code> <code>search</code>——约 7 个包、打包多 ~320KB。仓库现在零编辑依赖，这是本次唯一新增的外部代码</li>
+        <li><b>后端</b>：新增 <code>read_text</code>（大小上限 + 编码嗅探，校验只在入口做一次）与 <code>save_text</code>（现有的 <code>write_text</code> 只在目标不存在时可用，是导出用的）；外部改动复用现有文件 watcher</li>
+        <li><b>三态切换</b>：切之前先提交当前没提交的块，避免丢字；预览态是只读，点它不进编辑（要改得切回实时或编辑）</li>
+        <li><b>格式化只认标准 JSON</b>：JSON5 / JSONC（带注释、尾逗号）解析会失败 → 只提示不改；这类留给「不格式化也能编辑」</li>
+        <li><b>图片</b>：md 里的本地图片目前渲染不出来——要开 <code>asset:</code> 协议权限，建议白名单只放到当前打开文件所在目录及子目录</li>
+        <li><b>原貌</b>：只动改过的行，换行符（CRLF/LF）与 BOM 原样保留；不重排整份文件（JSON 格式化是唯一的例外，它本来就是要重排）</li>
+        <li><b>类型清单先小</b>：md / json / 纯文本三档。yaml、toml、csv 的专属工具（校验、表格视图）现在不做，等有人真用到再说</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<div class="cmenu" id="menu"></div>
+<div class="toast" id="toast"></div>
+
+<script type="text/plain" id="doc-md">
+# Bay · 编辑面板
+
+右键任何文本文件，选 **用 Bay 编辑**，右边就多一块面板——左边目录还在，选中和滚动位置都不动。
+
+## 为什么分三个态
+
+Finder 的「空格预览」只能看，改一个字仍要跳到别处。三态各管一件事：
+
+- **编辑**：只想改字，不想被渲染打断
+- **预览**：只想看最终排版，怕误触改坏
+- **实时**：一边看一边改，光标在哪一行哪一行露源码
+
+> 默认落在编辑：设置页「编辑器」里能改成预览或实时。
+
+## 保存不需要你想
+
+改完就存，没有 ⌘S——`⌘S` 在 Bay 里是收起侧栏。
+
+```rust
+pub fn autosave(path: &Path, src: &str) -> Result<(), FsError> {
+    std::fs::write(path, src).map_err(|e| FsError::from_io(&e, path.to_str()))
+}
+```
+
+| 事件 | 做法 |
+| --- | --- |
+| 停止输入 800ms | 存盘 |
+| 切态 / 关面板 | 先存再走 |
+| 磁盘被外部改了 | 顶部提示条，你选一边 |
+
+- [x] 渲染与编辑在同一处
+- [x] 右侧开面板，不动左侧目录
+- [ ] 大纲侧栏（这一版不做）
+
+![编辑器截图](assets/editor.png)
+
+---
+
+写完这一段，按 `Esc` 或者点别处，改动就落盘了。
+</script>
+
+<script>
+/* ---------- 文件与文档 ---------- */
+const FILES = [
+  { name: '项目资料', dir: true, size: '—', date: '11月28日 14:02' },
+  { name: 'README.md', text: true, sel: true, size: '2.4 KB', date: '11月29日 22:35' },
+  { name: 'package.json', text: true, size: '1.1 KB', date: '11月29日 21:59' },
+  { name: 'config.toml', text: true, size: '812 B', date: '11月29日 19:33' },
+  { name: 'site', dir: true, size: '—', date: '11月29日 21:59' },
+  { name: '存档.zip', size: '1.2 MB', date: '11月27日 09:11' },
+  { name: '照片.psd', size: '18.6 MB', date: '11月26日 16:40' }
+];
+
+const DIR = '/Users/qiqiang/Code/Bay';
+const DOCS = {
+  'README.md': { type: 'md', path: DIR + '/README.md', src: document.getElementById('doc-md').textContent.replace(/^\n/, '') },
+  'package.json': {
+    type: 'json',
+    path: DIR + '/package.json',
+    src: '{\n    "name": "bay-ui",\n    "private": true,\n    "version": "0.1.8",\n    "type": "module",\n    "scripts": {\n        "dev": "vite",\n        "build": "tsc --noEmit && vite build",\n        "test": "vitest run",\n        "tauri": "tauri"\n    },\n    "devDependencies": {\n        "@tauri-apps/api": "^2.9.0",\n        "@tauri-apps/cli": "^2.9.0",\n        "typescript": "^5.9.3",\n        "vite": "^7.2.2",\n        "vitest": "^3.2.4"\n    }\n}\n'
+  },
+  'config.toml': {
+    type: 'text',
+    path: DIR + '/config.toml',
+    src: '# Bay 的外部应用配置\n[apps]\nterminal = "com.googlecode.iterm2"\neditor   = "com.microsoft.VSCode"\n\n[list]\nrowHeight = 28\nfontSize  = 13\nhidden    = false\n\n[search]\nrules = ["node_modules", ".git", "target"]\n'
+  },
+  '照片.psd': { type: 'binary', path: DIR + '/照片.psd', size: '18.6 MB' }
+};
+
+// Markdown 打开时的默认态来自设置页「编辑器」模块，系统默认＝编辑。
+let S = { open: null, mode: 'edit', save: 'saved', saveAt: '', conflict: false, editing: null, focus: 'dir' };
+
+/* ---------- markdown 解析 ---------- */
+const RE = {
+  fence: /^```(.*)$/, heading: /^(#{1,6})\s+(.+)$/, hr: /^(---|\*\*\*|___)\s*$/,
+  quote: /^>\s?(.*)$/, task: /^\s*[-*]\s+\[([ xX])\]\s+(.*)$/,
+  ul: /^\s*[-*+]\s+(.*)$/, ol: /^\s*\d+[.)]\s+(.*)$/,
+  img: /^!\[([^\]]*)\]\(([^)]+)\)\s*$/, tbl: /^\s*\|/
+};
+
+function parse(src) {
+  const ls = src.split('\n');
+  const out = [];
+  let i = 0;
+  while (i < ls.length) {
+    const line = ls[i];
+    if (!line.trim()) { i++; continue; }
+    let m;
+    if ((m = line.match(RE.fence))) {
+      let j = i + 1;
+      const body = [];
+      while (j < ls.length && !/^```\s*$/.test(ls[j])) body.push(ls[j++]);
+      out.push({ type: 'fence', lang: m[1].trim(), body, start: i, end: Math.min(j + 1, ls.length) });
+      i = j + 1;
+      continue;
+    }
+    if ((m = line.match(RE.heading))) { out.push({ type: 'h', level: m[1].length, text: m[2], start: i, end: i + 1 }); i++; continue; }
+    if (RE.hr.test(line)) { out.push({ type: 'hr', start: i, end: i + 1 }); i++; continue; }
+    if ((m = line.match(RE.img))) { out.push({ type: 'img', alt: m[1], src: m[2], start: i, end: i + 1 }); i++; continue; }
+    if (RE.tbl.test(line) && /^\s*\|[\s:|-]+\|?\s*$/.test(ls[i + 1] || '')) {
+      const rows = [];
+      let j = i;
+      while (j < ls.length && RE.tbl.test(ls[j])) rows.push(ls[j++]);
+      out.push({ type: 'table', rows, start: i, end: j });
+      i = j;
+      continue;
+    }
+    if (RE.quote.test(line)) {
+      const body = [];
+      let j = i;
+      while (j < ls.length && RE.quote.test(ls[j])) { body.push(ls[j].replace(RE.quote, '$1')); j++; }
+      out.push({ type: 'quote', body, start: i, end: j });
+      i = j;
+      continue;
+    }
+    if (RE.task.test(line)) {
+      const items = [];
+      let j = i;
+      while (j < ls.length && RE.task.test(ls[j])) { const t = ls[j].match(RE.task); items.push({ done: t[1] !== ' ', text: t[2] }); j++; }
+      out.push({ type: 'tasks', items, start: i, end: j });
+      i = j;
+      continue;
+    }
+    if (RE.ul.test(line) || RE.ol.test(line)) {
+      const ordered = RE.ol.test(line);
+      const re = ordered ? RE.ol : RE.ul;
+      const items = [];
+      let j = i;
+      while (j < ls.length && re.test(ls[j])) { items.push(ls[j].match(re)[1]); j++; }
+      out.push({ type: 'list', ordered, items, start: i, end: j });
+      i = j;
+      continue;
+    }
+    const body = [];
+    let j = i;
+    while (j < ls.length && ls[j].trim() && !(RE.fence.test(ls[j]) || RE.heading.test(ls[j]) || RE.hr.test(ls[j]) ||
+      RE.img.test(ls[j]) || RE.quote.test(ls[j]) || RE.task.test(ls[j]) || RE.ul.test(ls[j]) || RE.ol.test(ls[j]) || RE.tbl.test(ls[j]))) {
+      body.push(ls[j++]);
+    }
+    if (!body.length) body.push(ls[j++]);
+    out.push({ type: 'p', body, start: i, end: j });
+    i = j;
+  }
+  return out;
+}
+
+const esc = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+function inl(s) {
+  return esc(s)
+    .replace(/`([^`]+)`/g, '\u0001$1\u0002')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>')
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<a href="#" data-link="$2">$1</a>')
+    .replace(/\u0001([^\u0002]*)\u0002/g, '<code>$1</code>');
+}
+
+function blocksHTML(src) {
+  return parse(src).map((b, i) => `<div class="blk" data-i="${i}" data-start="${b.start}" data-end="${b.end}">${blockInner(b)}</div>`).join('');
+}
+
+function blockInner(b) {
+  switch (b.type) {
+    case 'h': return `<h${b.level}>${inl(b.text)}</h${b.level}>`;
+    case 'hr': return '<hr>';
+    case 'img': return `<div class="imgph"><span class="big">🖼</span>${esc(b.alt || '图片')}<div class="p">${esc(b.src)}</div></div>`;
+    case 'fence': return `<div class="fence"><div class="bar">${esc(b.lang || 'text')}</div><pre>${esc(b.body.join('\n'))}</pre></div>`;
+    case 'quote': return `<blockquote><p>${b.body.map(inl).join('<br>')}</p></blockquote>`;
+    case 'tasks': return b.items.map((t) => `<div class="task${t.done ? ' done' : ''}"><span class="box" data-task>${t.done ? '✓' : ''}</span><span class="txt">${inl(t.text)}</span></div>`).join('');
+    case 'list': {
+      const tag = b.ordered ? 'ol' : 'ul';
+      return `<${tag}>${b.items.map((x) => `<li>${inl(x)}</li>`).join('')}</${tag}>`;
+    }
+    case 'table': {
+      const cells = (row) => row.trim().replace(/^\|/, '').replace(/\|$/, '').split('|').map((c) => c.trim());
+      const head = cells(b.rows[0]);
+      const body = b.rows.slice(2).map((r) => cells(r));
+      return `<div class="tbl"><table><tr>${head.map((c) => `<th>${inl(c)}</th>`).join('')}</tr>${body.map((r) => `<tr>${r.map((c) => `<td>${inl(c)}</td>`).join('')}</tr>`).join('')}</table></div>`;
+    }
+    default: return `<p>${b.body.map(inl).join('<br>')}</p>`;
+  }
+}
+
+/* ---------- 渲染 ---------- */
+const panes = document.getElementById('panes');
+const statusEl = document.getElementById('status');
+const menu = document.getElementById('menu');
+
+const docIcon = '<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M3.5 1.5h6L13 5v9.5H3.5z"/><path d="M9.5 1.5V5H13"/></svg>';
+const folderIcon = '<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M1.5 4.6h4.1l1.2 1.7h7.7v7.2H1.5z"/></svg>';
+
+function renderTabs() {
+  const keys = S.open ? ['dir', 'editor'] : ['dir'];
+  document.getElementById('tabs').innerHTML = keys.map((k) =>
+    `<div class="row${k === S.focus ? ' on' : ''}${k === 'editor' && S.save === 'saving' ? ' dirty' : ''}" data-tab="${k}">` +
+    `<span>${k === 'dir' ? folderIcon : docIcon}</span><span>${k === 'dir' ? '项目' : esc(S.open)}</span>` +
+    `<i class="fil"></i><span class="x">×</span></div>`).join('');
+}
+
+function saveLabel() {
+  if (S.save === 'saving') return '<span class="save on">保存中…</span>';
+  if (S.save === 'saved') return `<span class="save">已保存${S.saveAt ? ' ' + S.saveAt : ''}</span>`;
+  return '<span class="save" style="color:var(--danger)">未保存 · 写入失败</span>';
+}
+
+function dirPaneHTML() {
+  const rows = FILES.map((f) => `
+    <div class="row${f.sel ? ' sel' : ''}" data-file="${esc(f.name)}">
+      <div>${f.dir ? folderIcon : docIcon}${esc(f.name)}</div>
+      <div class="c-date">${f.date}</div>
+      <div class="c-size">${f.size}</div>
+    </div>`).join('');
+  return `<div class="pane${S.focus === 'dir' || !S.open ? ' focus' : ''}" data-pane="dir">
+    <div class="phead"><span class="cr">‹</span><span class="cr">›</span><span class="path">项目</span>
+      <span class="r">过滤<span>⋯</span></span></div>
+    <div class="thead"><div>名称</div><div>修改日期</div><div style="text-align:right;padding-right:8px">大小</div></div>
+    <div class="rows">${rows}</div>
+  </div>`;
+}
+
+function editPaneHTML() {
+  const d = DOCS[S.open];
+  const tool = d.type === 'md'
+    ? `<div class="seg" id="seg">
+         <button data-mode="edit" class="${S.mode === 'edit' ? 'on' : ''}">编辑</button>
+         <button data-mode="preview" class="${S.mode === 'preview' ? 'on' : ''}">预览</button>
+         <button data-mode="live" class="${S.mode === 'live' ? 'on' : ''}">实时</button>
+       </div>`
+    : d.type === 'json'
+      ? '<button class="tbtn2" id="fmt">{ } 格式化</button>'
+      : '';
+  return `<div class="pane${S.focus === 'editor' ? ' focus' : ''}" data-pane="editor">
+    <div class="phead">
+      <span class="cr">◫</span><span class="path">项目</span><span class="cr">›</span><span class="path">${esc(S.open)}</span>
+      <span class="r">${tool}<span>⋯</span></span>
+    </div>
+    <div class="conflict${S.conflict ? ' on' : ''}" id="cf">
+      <span class="i">⚠</span>
+      <div class="b"><b>这个文件在磁盘上被外部改动过</b><span>${esc(d.path)} · 14:22:08</span></div>
+      <div class="acts"><button data-conf="load">载入磁盘</button><button class="pri" data-conf="keep">保留我的</button></div>
+    </div>
+    ${bodyHTML(d)}
+  </div>`;
+}
+
+function bodyHTML(d) {
+  if (d.type === 'binary') {
+    return `<div class="ro"><div class="card2">
+      <div class="art">🖼</div>
+      <h3>这个文件不能在编辑页里打开</h3>
+      不是 UTF-8 文本（前 8KB 里有 NUL），${esc(d.size)} 的二进制塞进 WebView 只会卡住面板。
+      <div class="btns"><button class="pri">用默认应用打开</button><button>快速预览</button></div>
+    </div></div>`;
+  }
+  if (d.type === 'md') {
+    if (S.mode === 'edit') return sourceHTML(d);
+    const cls = S.mode === 'preview' ? 'ed preview' : 'ed';
+    return `<div class="ed-scroll"><div class="${cls}" id="ed">${blocksHTML(d.src)}</div></div>`;
+  }
+  return sourceHTML(d);
+}
+
+function sourceHTML(d) {
+  const n = d.src.split('\n').length;
+  const gutter = Array.from({ length: Math.max(n, 1) }, (_, i) => i + 1).join('<br>');
+  return `<div class="plainwrap"><div class="gutter">${gutter}</div>
+    <textarea class="plain" spellcheck="false">${esc(d.src)}</textarea></div>`;
+}
+
+function render() {
+  panes.innerHTML = dirPaneHTML() + (S.open ? editPaneHTML() : '');
+  renderTabs();
+  bindDir();
+  if (S.open) bindEdit();
+  renderStatus();
+}
+
+function renderStatus() {
+  let left = '7 项，已选 1 项';
+  if (S.open) {
+    const d = DOCS[S.open];
+    const n = d.src ? d.src.split('\n').length : 0;
+    const kind = d.type === 'md' ? 'Markdown' : d.type === 'json' ? 'JSON' : d.type === 'text' ? '纯文本' : '二进制';
+    left = d.type === 'binary' ? `二进制 · ${d.size}` : `${kind} · UTF-8 · LF · ${n} 行`;
+  }
+  statusEl.innerHTML = `<span>${left}</span><span class="r"><span>可用 213.4 GB</span>${S.open ? saveLabel() : ''}</span>`;
+}
+
+/* ---------- 目录页交互 ---------- */
+function bindDir() {
+  const pane = panes.querySelector('[data-pane="dir"]');
+  pane.querySelectorAll('.row[data-file]').forEach((row) => {
+    row.addEventListener('click', (event) => {
+      if (S.focus !== 'dir') {
+        S.focus = 'dir';
+        renderTabs();
+        panes.querySelectorAll('.pane').forEach((p) => p.classList.toggle('focus', p.dataset.pane === 'dir'));
+      }
+      const multi = event.metaKey || event.ctrlKey;
+      if (multi) row.classList.toggle('sel');
+      else pane.querySelectorAll('.row').forEach((r) => r.classList.toggle('sel', r === row));
+    });
+    row.addEventListener('contextmenu', (event) => {
+      event.preventDefault();
+      const f = FILES.find((x) => x.name === row.dataset.file);
+      pane.querySelectorAll('.row').forEach((r) => r.classList.toggle('sel', r === row));
+      openMenu(event.clientX, event.clientY, f);
+    });
+    row.addEventListener('dblclick', () => {
+      const f = FILES.find((x) => x.name === row.dataset.file);
+      if (f.dir) toast('进入目录');
+      else if (f.text) openDoc(f.name);
+      else toast('交给系统默认应用打开');
+    });
+  });
+}
+
+function openMenu(x, y, file) {
+  const text = file.text;
+  menu.innerHTML = `
+    <div class="hd">${esc(file.name)}</div>
+    <div class="it" data-act="open">打开<span class="k">↵</span></div>
+    ${text ? '<div class="it new" data-act="edit">用 Bay 编辑<span class="k">⌘↵</span></div>' : ''}
+    <div class="it" data-act="openwith">打开方式<span class="sub">▸</span></div>
+    <div class="sp"></div>
+    <div class="it" data-act="copy">复制<span class="k">⌘C</span></div>
+    <div class="it" data-act="cut">剪切<span class="k">⌘X</span></div>
+    ${file.dir ? '' : '<div class="it" data-act="archive">压缩<span class="sub">▸</span></div>'}
+    <div class="sp"></div>
+    <div class="it" data-act="rename">重命名<span class="k">↵</span></div>
+    <div class="it" data-act="trash">移到废纸篓<span class="k">⌘⌫</span></div>
+    <div class="sp"></div>
+    <div class="it" data-act="reveal">在 Finder 中显示</div>
+    <div class="it" data-act="term">在终端中打开</div>`;
+  menu.classList.add('on');
+  const box = menu.getBoundingClientRect();
+  menu.style.left = Math.min(x, innerWidth - box.width - 12) + 'px';
+  menu.style.top = Math.min(y, innerHeight - box.height - 12) + 'px';
+  menu.querySelectorAll('.it').forEach((it) => {
+    it.addEventListener('click', () => {
+      const act = it.dataset.act;
+      closeMenu();
+      if (act === 'edit') { openDoc(file.name); toast('右侧新面板：' + file.name); }
+      else if (act === 'open') toast(file.dir ? '进入目录' : '交给系统默认应用打开');
+      else if (act === 'trash') toast('移到废纸篓');
+      else if (act === 'rename') toast('行内重命名');
+      else toast(it.textContent.trim());
+    });
+  });
+}
+
+function closeMenu() { menu.classList.remove('on'); }
+
+/* ---------- 打开 / 关掉编辑面板 ---------- */
+function openDoc(name) {
+  const wasOpen = !!S.open;
+  S.open = name;
+  S.focus = 'editor';
+  S.mode = DOCS[name].type === 'md' ? (wasOpen ? S.mode : 'edit') : 'edit';
+  S.conflict = false;
+  S.editing = null;
+  render();
+}
+
+/* ---------- 编辑页交互 ---------- */
+function bindEdit() {
+  const pane = panes.querySelector('[data-pane="editor"]');
+  const d = DOCS[S.open];
+
+  pane.addEventListener('mousedown', () => {
+    if (S.focus === 'editor') return;
+    S.focus = 'editor';
+    renderTabs();
+    panes.querySelectorAll('.pane').forEach((p) => p.dataset.pane === 'editor' ? p.classList.add('focus') : p.classList.remove('focus'));
+  });
+
+  pane.querySelectorAll('[data-conf]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      S.conflict = false;
+      toast(btn.dataset.conf === 'load' ? '载入磁盘版本，我的改动丢掉了' : '保留我的改动，覆盖磁盘');
+      render();
+    });
+  });
+
+  const seg = pane.querySelector('#seg');
+  if (seg) seg.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
+    commitPending();
+    S.mode = b.dataset.mode;
+    render();
+    toast(S.mode === 'preview' ? '预览态只读，想改就切回实时或编辑' : S.mode === 'edit' ? '编辑态：整篇源码' : '实时态：光标那行露源码');
+  }));
+
+  const fmt = pane.querySelector('#fmt');
+  if (fmt) fmt.addEventListener('click', () => formatJson(d));
+
+  const ta = pane.querySelector('textarea.plain');
+  if (ta) {
+    autoGrowGutter(pane, ta);
+    ta.addEventListener('input', () => { d.src = ta.value; autoGrowGutter(pane, ta); autosave(); });
+  }
+
+  if (d.type === 'md' && S.mode === 'live') bindBlocks(pane, d);
+  if (d.type === 'md' && S.mode === 'preview') {
+    pane.querySelectorAll('[data-link]').forEach((a) => a.addEventListener('click', (e) => { e.preventDefault(); toast('用系统浏览器打开链接'); }));
+  }
+}
+
+function autoGrowGutter(pane, ta) {
+  const g = pane.querySelector('.gutter');
+  if (!g) return;
+  g.innerHTML = Array.from({ length: Math.max(ta.value.split('\n').length, 1) }, (_, i) => i + 1).join('<br>');
+}
+
+function bindBlocks(pane, d) {
+  pane.querySelectorAll('.blk').forEach((el) => {
+    el.addEventListener('click', (event) => {
+      if (event.target.closest('[data-link]')) { event.preventDefault(); toast('用系统浏览器打开链接'); return; }
+      if (event.target.closest('[data-task]')) { toggleTask(el, d); return; }
+      if (S.editing !== null) return;
+      startEdit(el, d);
+    });
+  });
+}
+
+function toggleTask(el, d) {
+  const lines = d.src.split('\n');
+  const start = +el.dataset.start;
+  lines[start] = /\[ \]/.test(lines[start])
+    ? lines[start].replace('[ ]', '[x]')
+    : lines[start].replace(/\[[xX]\]/, '[ ]');
+  d.src = lines.join('\n');
+  render();
+  autosave();
+}
+
+/* ---------- 块级编辑 ---------- */
+function startEdit(el, d) {
+  const start = +el.dataset.start;
+  const end = +el.dataset.end;
+  const lines = d.src.split('\n');
+  S.editing = start;
+  const ta = document.createElement('textarea');
+  ta.className = 'src';
+  ta.value = lines.slice(start, end).join('\n');
+  ta.rows = Math.max(1, end - start);
+  el.classList.add('editing');
+  el.replaceChildren(ta);
+  grow(ta);
+  ta.focus();
+  ta.setSelectionRange(ta.value.length, ta.value.length);
+  ta.addEventListener('input', () => grow(ta));
+  ta.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape') { event.preventDefault(); ta.blur(); }
+    if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) { event.preventDefault(); ta.blur(); }
+  });
+  ta.addEventListener('blur', () => {
+    if (S.editing === null) return;
+    S.editing = null;
+    applyBlock(start, end, ta.value, d);
+  });
+}
+
+function applyBlock(start, end, value, d) {
+  const lines = d.src.split('\n');
+  lines.splice(start, end - start, ...value.split('\n'));
+  d.src = lines.join('\n');
+  const ed = panes.querySelector('#ed');
+  if (ed) { ed.innerHTML = blocksHTML(d.src); bindBlocks(panes.querySelector('[data-pane="editor"]'), d); }
+  renderStatus();
+  autosave();
+}
+
+function commitPending() {
+  const ta = panes.querySelector('textarea.src');
+  if (ta) ta.blur();
+}
+
+function grow(ta) {
+  ta.style.height = 'auto';
+  ta.style.height = ta.scrollHeight + 'px';
+}
+
+/* ---------- JSON 格式化 ---------- */
+function formatJson(d) {
+  try {
+    const obj = JSON.parse(d.src);
+    d.src = JSON.stringify(obj, null, 2) + '\n';
+    render();
+    autosave();
+    toast('格式化完成，已落盘');
+  } catch (error) {
+    toast('不是合法 JSON，没动文件：' + String(error.message).replace(/^JSON\.parse: /, '').slice(0, 60));
+  }
+}
+
+/* ---------- 自动保存 ---------- */
+function autosave() {
+  S.save = 'saving';
+  paintSave();
+  clearTimeout(autosave.t);
+  autosave.t = setTimeout(() => {
+    S.save = 'saved';
+    S.saveAt = new Date().toLocaleTimeString('zh-CN', { hour12: false }).slice(0, 8);
+    paintSave();
+  }, 650);
+}
+
+function paintSave() {
+  renderStatus();
+  const tab = document.querySelector('#tabs .row.on');
+  if (tab) tab.classList.toggle('dirty', S.save === 'saving' && tab.dataset.tab === 'editor');
+}
+
+/* ---------- 其它 ---------- */
+function toast(text) {
+  const el = document.getElementById('toast');
+  el.textContent = text;
+  el.classList.add('on');
+  clearTimeout(toast.t);
+  toast.t = setTimeout(() => el.classList.remove('on'), 2200);
+}
+
+document.addEventListener('click', (event) => {
+  if (!event.target.closest('.cmenu')) closeMenu();
+  const tab = event.target.closest('.sb .row[data-tab]');
+  if (tab) {
+    const which = tab.dataset.tab;
+    if (which === 'dir') { S.focus = 'dir'; render(); }
+    else { S.focus = 'editor'; render(); }
+  }
+});
+
+document.getElementById('sim').addEventListener('click', () => {
+  if (!S.open) openDoc('README.md');
+  S.conflict = true;
+  render();
+  toast('模拟：外部编辑器刚写了这个文件');
+});
+document.getElementById('open-json').addEventListener('click', () => openDoc('package.json'));
+document.getElementById('open-toml').addEventListener('click', () => openDoc('config.toml'));
+document.getElementById('open-psd').addEventListener('click', () => openDoc('照片.psd'));
+document.getElementById('theme').addEventListener('click', () => {
+  const root = document.documentElement;
+  root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+});
+
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && menu.classList.contains('on')) { closeMenu(); return; }
+  if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+    // 输入框里不抢：过滤框的 ⌘↵ 是「在子目录中搜索」，编辑器的 ⌘↵ 归编辑器。
+    if (event.target.closest('input, textarea')) return;
+    event.preventDefault();
+    openSelectedInEditor();
+  }
+});
+
+function openSelectedInEditor() {
+  if (S.focus === 'editor') { toast('焦点在编辑面板里，⌘↵ 不重复开面板'); return; }
+  const pane = panes.querySelector('[data-pane="dir"]');
+  const sel = [...pane.querySelectorAll('.row.sel')];
+  if (!sel.length) { toast('先选一个文件，再按 ⌘↵'); return; }
+  if (sel.length > 1) { toast('多选不开编辑面板：一次只开一个文件'); return; }
+  const f = FILES.find((x) => x.name === sel[0].dataset.file);
+  if (!f) return;
+  if (!f.text) { toast('「' + f.name + '」不是文本文件，⌘↵ 只开能编辑的'); return; }
+  openDoc(f.name);
+  toast('⌘↵ 打开了 ' + f.name);
+}
+
+render();
+// 一进来就把右键席开在 README.md 上：入口长什么样，第一眼就看到。
+setTimeout(() => {
+  const row = panes.querySelector('.row[data-file="README.md"]');
+  if (!row) return;
+  const box = row.getBoundingClientRect();
+  panes.querySelectorAll('.row').forEach((r) => r.classList.toggle('sel', r === row));
+  openMenu(box.left + 40, box.top + 26, FILES.find((f) => f.name === 'README.md'));
+}, 120);
+</script>
+</body>
+</html>

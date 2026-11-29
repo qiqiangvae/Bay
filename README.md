@@ -11,6 +11,7 @@ macOS 文件管理器：像 Arc 一样用工作区与侧栏标签组织目录，
 - **一个窗口装下多套并行任务**：工作区 × 面板区 × 标签三层组织；侧栏分「固定 / 临时」两区，`⌘K` 直达路径、`⌘T` 新建面板区，切工作区就是整组切换。
 - **终端式的方向分栏**：`⌘D` 右侧、`⌘⇧D` 下方，在当前面板区里切分且数量不设上限，按块等分、拖动缝隙调比例，多个目录同屏对照。
 - **全键盘的文件操作闭环**：复制 / 移动 / 重命名 / 新建 / 删除、文件剪贴板、20 步撤销、拖放与右键菜单，不离开键盘就能搬完文件。
+- **顺手改字**：右键文本文件「用 Bay 编辑」（或 `⌘↵`），文件在右侧新面板里打开——Markdown 有编辑 / 预览 / 实时三态，改完自动存；JSON 一键格式化，其余文本类就是纯文本编辑。
 - **深度融入 macOS**：Quick Look 预览、Finder 中显示、在 Finder 的「打开方式」里用 Bay 打开文件夹（也认 `open -a Bay <目录>` 与 `Bay <目录>`，各开一块新面板区）、终端 / 编辑器打开（可选任意 `.app`）、与 Finder 互拖；透明标题栏、毛玻璃与三套主题皮肤。
 - **内置 Agent 与翻译**：连外部 ACP 客户端，在同一块面板里对话；选中文件右键即翻译，宽面板下原文 / 译文逐段对照。
 
@@ -37,6 +38,14 @@ macOS 文件管理器：像 Arc 一样用工作区与侧栏标签组织目录，
 - **选择与键盘**：`⌘A` 全选、`⇧↑↓` 连选、`Home`/`End` 跳首尾、直接键入字母定位、`⌘↓` 打开；空格交系统 Quick Look 预览，再按一次关掉。
 - **右键菜单**：行（含复制 / 剪切）、面板空白（含粘贴）、侧栏标签、工作区名各有自己的菜单——打开方式 ▸（能用它打开这个条目的应用，默认那个排最前，末尾「其他…」可挑任意 `.app`）、在新面板区 / 分栏中打开、复制·移动到指定面板、复制名称 / 路径、固定、在 Finder 中显示、在终端中打开、批量的废纸篓；显示方式与排序方式、配色收进子菜单，键盘 `↑↓` `↵` `→` `←` `Esc` 可用，不可用的动作不出现。
 
+### 编辑
+
+- **编辑面板**：右键文本文件选「用 Bay 编辑」，或选中后按 `⌘↵`，它在当前面板区右侧新开一块打开（已有编辑页就换它里面的文件，不越堆越多）。左边的目录、选中与滚动位置都不动。
+- **三种形态（Markdown）**：面板工具区三段——编辑（行号 + 等宽源码）/ 预览（渲染后只读）/ 实时（渲染后编辑，光标所在行露出 `#`、`**` 这些标记）。默认落在哪一态在设置页「编辑器」里定，系统默认是编辑。
+- **按类型出工具**：JSON 有「格式化」（解析得过才重排，不过只提示、一个字节都不动）；纯文本就是等宽编辑；二进制、非 UTF-8 或超过 2 MB 的文件不硬塞进面板，给一张只读说明卡。
+- **改完就存，没有 ⌘S**（`⌘S` 是收起侧栏）：停止输入 800ms、换形态、关面板各存一次。磁盘上的文件被外部改过时，面板顶部给你选「载入磁盘」还是「保留我的」，不会悄悄覆盖。
+- **字体与原貌**：只动你改的那几行，换行符（CRLF/LF）与 BOM 原样写回；`⌘Z` 在面板里是撤销改字，不碰文件操作的撤销栈。
+
 ### 外部应用与 Agent
 
 - **Agent 与翻译**：工具栏「打开」组的 Agent 按钮召出 Agent 面板，连一个外部 ACP 客户端（命令在设置页填，模型 / 推理强度由 Agent 报上来，面板里直接换）；一轮一问一答、正文流式落卡片。选中文件右键「翻译」或「翻译到 ▸」（快捷语言可配）就把它交给 Agent，译文落在结果页——面板够宽是原文 / 译文逐段对照，窄了折成单栏；把文件拖到 Agent 面板上也能翻译或引用进输入框。译文与「把文件指给用户看」都走 Bay 自己的 MCP 工具，agent 只让东西出现，不碰文件、不改选中。系统提示词分两段：环境说明（Bay 是什么、手上有哪些工具）固定，翻译规则可在设置里改。
@@ -55,7 +64,7 @@ macOS 文件管理器：像 Arc 一样用工作区与侧栏标签组织目录，
 
 ## 还没有
 
-Finder 标签展示、图标缩略图、多窗口、签名与公证；压缩包只认 zip 与 tar / gz / bz2 / xz 系列，需要密码的包与 7z / rar 暂不支持；搜索态里不能粘贴与新建文件夹（要先退出搜索）；拖出到 Finder 的那一拖交给系统之后不由本应用撤销；Agent 一个进程一次只跑一轮，不做多会话并存，结果页内容不落盘。
+Finder 标签展示、图标缩略图、多窗口、签名与公证；压缩包只认 zip 与 tar / gz / bz2 / xz 系列，需要密码的包与 7z / rar 暂不支持；搜索态里不能粘贴与新建文件夹（要先退出搜索）；拖出到 Finder 的那一拖交给系统之后不由本应用撤销；Agent 一个进程一次只跑一轮，不做多会话并存，结果页内容不落盘；编辑面板里 Markdown 的图片、表格只按源码显示（图片要开 `asset:` 协议白名单），任务框不可点，也没有大纲侧栏。
 
 ## 安装
 
@@ -84,15 +93,15 @@ pnpm tauri build   # 打包 .app / .dmg
 ## 测试
 
 ```bash
-cargo test   # 后端 91 项
-pnpm test    # 前端 332 项（24 个文件）
+cargo test   # 后端 100 项
+pnpm test    # 前端 339 项（25 个文件）
 ```
 
 ## 文档
 
 - 技术方案：[docs/architecture.md](docs/architecture.md)
 - Agent 能调的工具（MCP 出口：交译文、圈文件、开面板，以及它们各自的边界）：[docs/mcp.md](docs/mcp.md)
-- 交互原型：[docs/prototype/bay-ui-prototype.html](docs/prototype/bay-ui-prototype.html)、[侧栏拖动排序](docs/prototype/bay-tab-drag-sort-prototype.html)、[设置页](docs/prototype/bay-settings-page-prototype.html)、[右键菜单](docs/prototype/bay-context-menu-prototype.html)、[打开方式](docs/prototype/bay-open-with-prototype.html)、[窗口工具栏](docs/prototype/bay-toolbar-prototype.html)、[工具栏快捷动作](docs/prototype/bay-toolbar-quick-actions-prototype.html)、[压缩与解压](docs/prototype/bay-archive-prototype.html)、[拖动改尺寸](docs/prototype/bay-resize-prototype.html)、[文件剪贴板与撤销](docs/prototype/bay-file-clipboard-prototype.html)、[拖放](docs/prototype/bay-drag-drop-prototype.html)、[拖出到 Finder](docs/prototype/bay-drag-out-prototype.html)、[文件列表外观](docs/prototype/bay-list-appearance-prototype.html)、[强调色](docs/prototype/bay-accent-color-prototype.html)、[简介](docs/prototype/bay-inspector-prototype.html)、[工作区切换](docs/prototype/bay-workspace-switch-prototype.html)、[搜索态操作](docs/prototype/bay-search-ops-prototype.html)、[缩略图](docs/prototype/bay-thumbnails-prototype.html)
+- 交互原型：[docs/prototype/bay-ui-prototype.html](docs/prototype/bay-ui-prototype.html)、[侧栏拖动排序](docs/prototype/bay-tab-drag-sort-prototype.html)、[设置页](docs/prototype/bay-settings-page-prototype.html)、[右键菜单](docs/prototype/bay-context-menu-prototype.html)、[打开方式](docs/prototype/bay-open-with-prototype.html)、[窗口工具栏](docs/prototype/bay-toolbar-prototype.html)、[工具栏快捷动作](docs/prototype/bay-toolbar-quick-actions-prototype.html)、[压缩与解压](docs/prototype/bay-archive-prototype.html)、[拖动改尺寸](docs/prototype/bay-resize-prototype.html)、[文件剪贴板与撤销](docs/prototype/bay-file-clipboard-prototype.html)、[拖放](docs/prototype/bay-drag-drop-prototype.html)、[拖出到 Finder](docs/prototype/bay-drag-out-prototype.html)、[文件列表外观](docs/prototype/bay-list-appearance-prototype.html)、[强调色](docs/prototype/bay-accent-color-prototype.html)、[简介](docs/prototype/bay-inspector-prototype.html)、[编辑面板](docs/prototype/bay-editor-prototype.html)、[工作区切换](docs/prototype/bay-workspace-switch-prototype.html)、[搜索态操作](docs/prototype/bay-search-ops-prototype.html)、[缩略图](docs/prototype/bay-thumbnails-prototype.html)
 - UI 打磨对照原型（现状 / 建议）：[docs/prototype/bay-ui-polish-prototype.html](docs/prototype/bay-ui-polish-prototype.html)
 - 主题（原生 / 液态玻璃 / Islands × 明暗）原型：[docs/prototype/bay-skin-themes-prototype.html](docs/prototype/bay-skin-themes-prototype.html)
 - 术语与决策：[GLOSSARY.md](GLOSSARY.md)、[docs/adr](docs/adr)

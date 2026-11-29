@@ -15,6 +15,7 @@ import type {
   OpProgress,
   OpRequest,
   PlaceInfo,
+  TextFile,
   UpdateEnd,
   UpdateProgress,
   VolumeInfo,
@@ -176,6 +177,14 @@ export const ipc = {
   setWindowTheme: (theme: 'dark' | 'light' | null) => getCurrentWindow().setTheme(theme),
   /** 导出：把一段文本写成文件（目标已存在时由 Rust 拒绝，不覆盖）。 */
   writeText: (path: string, contents: string) => invoke<void>('write_text', { path, contents }),
+  /** 编辑页：读一个文本文件（BOM / 行尾 / mtime 一起带回来）。非文本与超大文件由 Rust 侧拒绝。 */
+  readText: (path: string) => invoke<TextFile>('read_text', { path }),
+  /**
+   * 编辑页：写回。`expectMtimeMs` 是读进来时的 mtime，磁盘已经变了就报 conflict，绝不静默覆盖；
+   * 用户选「保留我的」时传 null。返回写完之后的新 mtime。
+   */
+  saveText: (path: string, text: string, eol: string, bom: boolean, expectMtimeMs: number | null) =>
+    invoke<number>('save_text', { path, text, eol, bom, expectMtimeMs }),
   saveState: (state: unknown) => invoke<void>('save_state', { state }),
   loadState: () => invoke<unknown | null>('load_state'),
   /** 读不回来的 state.json 先挪成 .bak：接着会用默认状态写回，不备份就被盖掉。 */

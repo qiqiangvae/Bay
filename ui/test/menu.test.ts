@@ -113,9 +113,12 @@ describe('行菜单', () => {
     expect(labels(rowMenu(ctx({ lead: entry('src', 'dir'), terminal: 'iTerm2' })))).toContain('在「iTerm2」中打开');
   });
 
-  it('打开方式紧跟打开，多选时也留着', () => {
+  it('打开与打开方式之间只夹着文本类的「用 Bay 编辑」', () => {
     const text = labels(rowMenu(ctx({ lead: entry('a.txt') })));
-    expect(text[text.indexOf('打开') + 1]).toBe('打开方式');
+    expect(text[text.indexOf('打开') + 1]).toBe('用 Bay 编辑');
+    expect(text[text.indexOf('打开') + 2]).toBe('打开方式');
+    // 目录与二进制文件没有编辑这一项：菜单里不该出现它。
+    expect(labels(rowMenu(ctx({ lead: entry('a.zip') })))).not.toContain('用 Bay 编辑');
     // 打开只认单选，打开方式可以一次交给应用多个条目。
     expect(labels(rowMenu(ctx({ lead: entry('a.txt'), sel: 3 })))).toContain('打开方式');
   });

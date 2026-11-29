@@ -45,6 +45,20 @@ import {
   renderPanes,
   setPaneColWidth,
 } from './panes';
+import {
+  defaultEditorMode,
+  editorHooks,
+  editorStatus,
+  editorViewState,
+  flushEditor,
+  formatJson,
+  keepMine,
+  loadEditor,
+  pruneEditors,
+  reloadEditor,
+  setEditorMode,
+} from './editor';
+import { isTextName } from './textfile';
 import { renderSidebar, renderStatus, type RunningOp } from './sidebar';
 import { handleUpdateAction, onUpdateEnd, onUpdateProgress } from './update';
 import {
@@ -241,6 +255,7 @@ import {
   isDirPage,
   openAgent,
   openDirPage,
+  openEditorPage,
   openResultPage,
   pageById,
   paneCount,
@@ -259,7 +274,7 @@ import {
 
 /** 面板菜单的可访问名：非目录页按 kind 说人话。 */
 function paneKindLabel(page: Page): string {
-  return page.kind === 'settings' ? '设置面板' : page.kind === 'agent' ? 'Agent 面板' : page.kind === 'translation' ? '结果面板' : '面板';
+  return page.kind === 'settings' ? '设置面板' : page.kind === 'agent' ? 'Agent 面板' : page.kind === 'translation' ? '结果面板' : page.kind === 'editor' ? '编辑面板' : '面板';
 }
 
 /* ============================== 状态与渲染 ============================== */
@@ -842,6 +857,42 @@ function splitToPathAt(path: string, dir: 'row' | 'col'): void {
   renderAll();
 }
 
+/** 打开编辑页：当前面板区没有就右侧分一块，已有就换它里面的文件。 */
+function openEditorAt(path: string): void {
+  const { page, created } = openEditorPage(w(), path, defaultEditorMode(path));
+  // 复用那一块时，里面可能还开着上一个文件；同一个文件就不重读——重读会把撤销栈和光标清掉。
+  const before = created ? undefined : editorViewState(page)?.path;
+  renderAll();
+  if (created) return;
+  if (before !== path) void loadEditor(page.id, path, true);
+  else flushEditor(page.id);
+}
+
+/** ⌘↵ / 菜单「用 Bay 编辑」：只认单选、只认文本类。 */
+function editSelected(pageId: string): void {
+  const page = pageOf(pageId);
+  if (!page || !isDirPage(page)) return;
+  const picked = selectedEntries(page, viewOf(pageId));
+  if (!picked.length) {
+    toast('先选一个文件，再按 ⌘↵');
+    return;
+  }
+  if (picked.length > 1) {
+    toast('多选不开编辑面板：一次只开一个文件');
+    return;
+  }
+  const entry = picked[0];
+  if (isDirEntry(entry)) {
+    toast('目录不能在编辑面板里打开');
+    return;
+  }
+  if (!isTextName(entry.name)) {
+    toast(`「${entry.name}」不是文本文件，⌘↵ 只开能编辑的`);
+    return;
+  }
+  openEditorAt(entry.path);
+}
+
 /** 目录行右键「在新面板区中打开」：新面板区里只有这个目录的临时标签。 */
 function openInNewGroupAt(path: string): void {
   if (!openPathInNewGroupAction(w(), path, pageDefaults())) return;
@@ -900,6 +951,7 @@ function prunePages(): void {
   const alive = alivePageIds();
   forgetConversationsExcept(alive);
   forgetResultsExcept(alive);
+  pruneEditors(new Set(alive));
 }
 
 function closeTab(pageId: string): void {
@@ -2906,6 +2958,9 @@ function runMenu(run: MenuRun, arg: string | undefined, pageId: string): void {
   const page = pageOf(pageId);
   const pagePath = page?.path ?? '';
   switch (run) {
+    case 'editText':
+      if (arg) openEditorAt(arg);
+      return;
     case 'open': {
       if (!arg) return;
       // 菜单带的是绝对路径；行身份在目录态是名字，搜索态就是路径。
@@ -3144,10 +3199,49 @@ function paneIdOf(element: Element | null): string | null {
 }
 
 function pathAction(pageId: string, action: string, anchor: HTMLElement): void {
+  if (action.startsWith('ed-')) {
+    editorAction(pageId, action, anchor);
+    return;
+  }
   if (action === 'search-close') leaveSearch(pageId);
   else if (action === 'back') goBack(pageId);
   else if (action === 'fwd') goForward(pageId);
   else if (action === 'more') {
+    const rect = anchor.getBoundingClientRect();
+    paneMenu(pageId, rect.left - 150, rect.bottom + 4);
+  }
+}
+
+/** 编辑页工具区那几个按钮。 */
+function editorAction(pageId: string, action: string, anchor: HTMLElement): void {
+  const page = pageOf(pageId);
+  if (!page || page.kind !== 'editor') return;
+  if (action === 'ed-mode') {
+    const mode = anchor.dataset.mode;
+    if (mode === 'edit' || mode === 'preview' || mode === 'live') setEditorMode(pageId, mode);
+    return;
+  }
+  if (action === 'ed-format') {
+    formatJson(pageId);
+    return;
+  }
+  if (action === 'ed-reload') {
+    reloadEditor(pageId);
+    return;
+  }
+  if (action === 'ed-keep') {
+    keepMine(pageId);
+    return;
+  }
+  if (action === 'ed-external') {
+    void ipc.openPath(page.path).catch((error) => toast(toFsError(error).message));
+    return;
+  }
+  if (action === 'ed-preview') {
+    void ipc.preview(page.path).catch((error) => toast(toFsError(error).message));
+    return;
+  }
+  if (action === 'more') {
     const rect = anchor.getBoundingClientRect();
     paneMenu(pageId, rect.left - 150, rect.bottom + 4);
   }
@@ -4532,6 +4626,10 @@ function openFirst(pageId: string): void {
 
 function onKeyDown(event: KeyboardEvent): void {
   const target = event.target as HTMLElement;
+  // 光标在编辑页里：只有窗口级的 ⌘W 归 Bay，剩下的键（打字、⌘Z、⌘A、⌘F）都是编辑器的。
+  if (target.closest?.('.cm-editor')) {
+    if (!((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'w')) return;
+  }
   // Agent 输入框：⏎ 发送、⇧⏎ 换行，其余按键都留给输入框自己。
   const composer = target.closest?.('[data-composer]') as HTMLTextAreaElement | null;
   if (composer) {
@@ -4684,6 +4782,10 @@ function onKeyDown(event: KeyboardEvent): void {
       else goForward(pageId);
     }
     else if (key === 'arrowup') goUp(pageId);
+    else if (event.key === 'Enter') {
+      // 输入框里的 ⌘↵ 已经交给上面那支（过滤框＝递归搜索），这里只认列表焦点。
+      if (!inInput) editSelected(pageId);
+    }
     else if (key === 'arrowdown' || key === 'o') openFirst(pageId);
     else if (key === 'backspace') trashSelection(pageId);
     else if (key === 'k') document.getElementById('goto')?.focus();
@@ -4752,6 +4854,12 @@ async function boot(): Promise<void> {
   }
   for (const workspace of store.workspaces) ensureInvariants(workspace, store.home);
   syncPlaceTabs();
+  hooks.editorLine = (pageId) => {
+    const page = pageOf(pageId);
+    return page && page.kind === 'editor' ? editorStatus(page) : '';
+  };
+  editorHooks.repaint = renderStatusBar;
+  editorHooks.toast = toast;
   store.rail = store.railStart;
   applySizes();
   applyTheme();

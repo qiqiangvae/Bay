@@ -272,6 +272,7 @@ const MODS = [
   { id: 'sidebar', name: '侧栏与标签', icon: 'panel' },
   { id: 'search', name: '搜索', icon: 'search' },
   { id: 'smart', name: 'Agents 与能力', icon: 'spark' },
+  { id: 'editor', name: '编辑器', icon: 'doc' },
   { id: 'apps', name: '应用与操作', icon: 'terminal' },
   { id: 'data', name: '数据与关于', icon: 'info' },
 ];
@@ -287,6 +288,7 @@ const state = {
   agentCommand: '', translateEnabled: true, translateLang: 'zh-Hans',
   quickLangs: ['zh-Hans', 'en', 'ja'], compareOpenPlace: 'group',
   terminalApp: 'iTerm', editorApp: 'Visual Studio Code', conflict: 'ask',
+  mdMode: 'edit',
 };
 
 const ROW_H = { compact: 24, normal: 28, comfy: 34 };
@@ -433,6 +435,13 @@ function smartMod() {
     !state.translateEnabled);
 }
 
+function editorMod() {
+  return group('内置编辑器',
+    row('打开 Markdown 时的模式', '编辑只给源码、预览只读、实时边看边改。这里定的是「默认」：之后在面板工具区里切换，只影响那块面板。',
+      seg('mdMode', [['edit', '编辑'], ['preview', '预览'], ['live', '实时']], state.mdMode)))
+  + '<p class="modnote">系统默认是<strong>编辑</strong>：打开就落在源码上，改字不看渲染。外部编辑器（工具栏那枚按钮用的那个）仍在「应用与操作」里选，两者互不影响。</p>';
+}
+
 function appsMod() {
   return groupWithHead('外部应用', '工具栏的按钮用这个应用打开当前目录。', '',
     linkRow('默认终端', '', esc(state.terminalApp) + I.chevD, 'data-appmenu="terminal"') +
@@ -450,7 +459,7 @@ function dataMod() {
     linkRow('快捷键与说明', '全部快捷键与分栏规则。', '›', 'data-help="1"'));
 }
 
-const BODY = { appearance, list: listMod, sidebar: sidebarMod, search: searchMod, smart: smartMod, apps: appsMod, data: dataMod };
+const BODY = { appearance, list: listMod, sidebar: sidebarMod, search: searchMod, smart: smartMod, editor: editorMod, apps: appsMod, data: dataMod };
 
 /* ---------- 渲染 ---------- */
 function paneHTML() {
@@ -561,9 +570,9 @@ document.addEventListener('keydown', (event) => {
 document.addEventListener('click', (event) => {
   const hit = (sel) => event.target.closest(sel);
 
-  const w = hit('[data-w]');
+  const w = hit('.pgroup [data-w]');
   if (w) { state.w = Number(w.dataset.w); render(); return; }
-  const theme = hit('[data-theme]');
+  const theme = hit('.pgroup [data-theme]');
   if (theme) { state.theme = theme.dataset.theme; render(); return; }
 
   const nav = hit('.setnav .navbtn');

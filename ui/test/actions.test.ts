@@ -37,6 +37,7 @@ function ctx(over: Partial<ActionCtx> = {}): ActionCtx {
     panes: 1,
     open: true,
     leadIsDir: true,
+    leadIsText: false,
     search: false,
     translateEnabled: true,
     translatable: 0,

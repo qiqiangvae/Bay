@@ -2,7 +2,7 @@ import { abbrevPath, baseName, esc, fmtBytes, isWithin, pretty, samePath } from 
 import { darkIcon, darkLabel } from './actions';
 import { I, PLACE_ICON } from './icons';
 import * as L from './layout';
-import { isDark, store, viewOf, ws } from './state';
+import { hooks, isDark, store, viewOf, ws } from './state';
 import { hideTip } from './tip';
 import type { Page, VolumeInfo } from './types';
 import { COLOR_HEX, groupColor, groupCount, groupIndexOf, groupOrder, paneCount, shellPageName } from './workspace';
@@ -14,6 +14,7 @@ function pageIcon(page: Page): string {
   if (page.kind === 'settings') return I.gear;
   if (page.kind === 'agent') return I.spark;
   if (page.kind === 'translation') return I.sheet;
+  if (page.kind === 'editor') return I.doc;
   if (page.origin === 'volume') return I.disk;
   const place = page.origin ? store.places.find((item) => samePath(item.path, page.pinPath)) : undefined;
   return (place && PLACE_ICON[place.key]) || I.folder;
@@ -218,6 +219,12 @@ export function renderStatus(running: RunningOp | null, handing: string | null =
   const panes = paneCount(w);
   const groups = groupCount(w);
   const paneText = groups > 1 ? `${groups} 面板区 · ${panes} 面板` : panes > 1 ? `${panes} 面板` : '单栏';
+  if (page.kind === 'editor') {
+    // 编辑页：类型、编码、行数、存盘状态；右侧仍是工作区与面板数。
+    el.innerHTML = `<span class="identity">${I.doc}${esc(shellPageName(page))}</span><span>${esc(hooks.editorLine(page.id))}</span>` +
+      `<span class="right"><span>${esc(w.name)}</span><span>${paneText}</span></span>`;
+    return;
+  }
   if (page.kind !== 'dir') {
     // 非目录页没有路径、项数与容量，只留身份与工作区信息。
     const right = `<span>${esc(w.name)}</span><span>${paneText}</span>`;
