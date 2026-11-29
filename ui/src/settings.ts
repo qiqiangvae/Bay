@@ -205,6 +205,7 @@ const groupWithDesc = (title: string, desc: string, rows: string, control = '', 
 const PLACE_FLAG_ICON: Record<PlaceFlag, string> = {
   locCloud: PLACE_ICON.cloud,
   locHome: PLACE_ICON.home,
+  locApps: PLACE_ICON.apps,
   locNetwork: PLACE_ICON.network,
   locVolumes: I.disk,
   locTrash: PLACE_ICON.trash,
@@ -399,6 +400,7 @@ const sidebarGroup = (): string =>
     '每个工作区都带这几枚标签：关掉即移除，打开即加回一个关着的标签。',
     placeRow('locCloud', 'iCloud 云盘', '未开启时自动不出现。') +
       placeRow('locHome', '主目录', '就是当前用户的 <code>~</code>。') +
+      placeRow('locApps', '应用程序', '就是 <code>/Applications</code>。') +
       placeRow('locNetwork', '网络', '已挂载的服务器与共享。') +
       placeRow('locVolumes', '硬盘与卷', '每个已挂载的卷一个标签，随卷插拔增删。') +
       placeRow('locTrash', '废纸篓', '也是拖放的落点。'),

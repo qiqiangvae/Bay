@@ -19,6 +19,8 @@ export const I = {
   sort: G('<path d="M4 3v9.6M2.2 10.8 4 12.6l1.8-1.8"/><path d="M9 4h4.8M9 8h3.6M9 12h2.4"/>'),
   search: G('<circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/>'),
   home: G('<path d="M2.6 7.6 8 2.8l5.4 4.8"/><path d="M4.2 7v6h7.6V7"/>'),
+  // 应用程序：一枚圆角方块里四颗点，和「网格视图」的四块矩形区分开。
+  apps: G('<rect x="2.4" y="2.4" width="11.2" height="11.2" rx="2.6"/><circle cx="6" cy="6" r=".9" fill="currentColor" stroke="none"/><circle cx="10" cy="6" r=".9" fill="currentColor" stroke="none"/><circle cx="6" cy="10" r=".9" fill="currentColor" stroke="none"/><circle cx="10" cy="10" r=".9" fill="currentColor" stroke="none"/>'),
   disk: G('<rect x="2" y="4.2" width="12" height="7.6" rx="1.8"/><circle cx="11.2" cy="8" r="1"/>'),
   cloud: G('<path d="M4.9 11.6h6.6a2.3 2.3 0 0 0 .3-4.6 3.1 3.1 0 0 0-6-.8 2.4 2.4 0 0 0-.9 5.4Z"/>'),
   globe: G('<circle cx="8" cy="8" r="5.2"/><path d="M2.9 8h10.2"/><path d="M8 2.8c1.5 1.5 2.3 3.3 2.3 5.2S9.5 11.7 8 13.2c-1.5-1.5-2.3-3.3-2.3-5.2S6.5 4.3 8 2.8Z"/>'),
@@ -62,7 +64,7 @@ export const I = {
 };
 
 /** 默认固定标签与设置页「默认固定标签」分组共用这几枚图标：设置项和它控制的东西长得一样。 */
-export const PLACE_ICON: Record<string, string> = { cloud: I.cloud, home: I.home, network: I.globe, trash: I.trash };
+export const PLACE_ICON: Record<string, string> = { cloud: I.cloud, home: I.home, apps: I.apps, network: I.globe, trash: I.trash };
 
 const KINDS: Record<string, string> = {
   png: 'PNG 图像', jpg: 'JPEG 图像', jpeg: 'JPEG 图像', heic: 'HEIC 图像', gif: 'GIF 图像', svg: 'SVG 图像',

@@ -109,6 +109,7 @@ describe('state.json', () => {
     state.store.places = [
       { key: 'cloud', name: 'iCloud 云盘', path: '/Users/test/Cloud' },
       { key: 'home', name: 'test', path: '/Users/test' },
+      { key: 'apps', name: '应用程序', path: '/Applications' },
       { key: 'network', name: '网络', path: '/Network' },
       { key: 'trash', name: '废纸篓', path: '/Users/test/.Trash' },
     ];
@@ -123,6 +124,7 @@ describe('state.json', () => {
     expect(workspace.pages.filter((page) => page.pinned).map((page) => page.pinPath)).toEqual([
       '/Users/test',
       '/Users/test/Cloud',
+      '/Applications',
       '/Network',
       '/',
       '/Users/test/.Trash',
