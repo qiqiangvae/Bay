@@ -141,6 +141,22 @@ export function groupColor(ws: Workspace, pageId: string): SpaceColor | null {
   return group ? group.color : null;
 }
 
+/**
+ * 组号顺序（`⌘1`–`⌘9` 与侧栏行尾的 `⌘N` 共用）：先扫固定区，每个面板区第一次出现时拿号；
+ * 固定区没有行的面板区再按 `groups` 顺序接着顺延。返回 `groups` 下标。
+ */
+export function groupOrder(ws: Workspace): number[] {
+  const order: number[] = [];
+  const add = (index: number) => {
+    if (index >= 0 && !order.includes(index)) order.push(index);
+  };
+  for (const page of ws.pages) {
+    if (page.pinned) add(groupIndexOf(ws, page.id));
+  }
+  ws.groups.forEach((_, index) => add(index));
+  return order;
+}
+
 /** 下一个面板区颜色：先补没被其它区占用的，五色用完就按区数循环。 */
 export function nextGroupColor(ws: Workspace): SpaceColor {
   const used = new Set(ws.groups.map((group) => group.color));

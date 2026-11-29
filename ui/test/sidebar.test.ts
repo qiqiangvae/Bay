@@ -194,6 +194,31 @@ describe('面板区组号（固定区 + 临时区）', () => {
     expect(html).toContain('<kbd class="gkey">⌘9</kbd>');
     expect(html.match(/class="gkey"/g)).toHaveLength(9);
   });
+
+  it('组号按固定区的先后排，不按面板区下标：固定区从上往下读是 ⌘1、⌘2', () => {
+    const workspace = makeWorkspace('测试', 'blue', ['/Users/test', '/Users/other'], ['/Users/test/Downloads']);
+    const [home, other, temp] = workspace.pages;
+    // 面板区顺序故意反着来：other 在第 1 块，home 和它的临时标签在第 2 块。
+    workspace.groups = [
+      { color: 'blue', node: { type: 'pane', page: other.id } },
+      {
+        color: 'purple',
+        node: { type: 'split', dir: 'row', ratio: 0.5, a: { type: 'pane', page: home.id }, b: { type: 'pane', page: temp.id } },
+      },
+    ];
+    state.store.workspaces = [workspace];
+    state.store.wsIndex = 0;
+    sidebar.renderSidebar();
+
+    const { pin, temp: tempZone } = zones();
+    const homeAt = pin.indexOf('<kbd class="gkey">⌘1</kbd>');
+    const otherAt = pin.indexOf('<kbd class="gkey">⌘2</kbd>');
+    expect(homeAt).toBeGreaterThan(-1);
+    expect(otherAt).toBeGreaterThan(homeAt);
+    // 临时区那块和 home 同组：沿用固定区给的 ⌘1，不再按它自己的下标拿 ⌘2。
+    expect(tempZone).toContain('<kbd class="gkey">⌘1</kbd>');
+    expect(tempZone).not.toContain('<kbd class="gkey">⌘2</kbd>');
+  });
 });
 
 describe('工作区切换点', () => {

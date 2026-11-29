@@ -9,6 +9,7 @@ import {
   duplicateWorkspace,
   ensureInvariants,
   groupIndexOf,
+  groupOrder,
   isDirPage,
   isDisplayed,
   isOpen,
@@ -784,5 +785,27 @@ describe('⌘E 最近两块面板区', () => {
     // 记住的那块被关掉 / 属于别的工作区：下标找不到就不动作。
     const stray: GroupLayout = { color: 'blue', node: { type: 'pane', page: 'gone' } };
     expect(recentGroupIndex(ws, [stray])).toBeNull();
+  });
+});
+
+describe('组号顺序（固定区优先）', () => {
+  it('先按固定区标签的先后拿号，固定区没有的组再按 groups 顺序顺延；关着的固定标签不参与', () => {
+    // 固定区：home → 关着的 Photos → projects；临时标签两个都在没有固定行的组里。
+    const ws = makeWorkspace(
+      '测试',
+      'blue',
+      [HOME, '/Users/test/Photos', '/Users/test/Projects'],
+      ['/Users/test/Downloads', '/Users/test/Temp'],
+    );
+    const [home, , projects, downloads, temp] = ws.pages;
+    // 面板区顺序故意打乱：projects、downloads、temp 各一块，home 在最后一块。
+    ws.groups = [
+      { color: 'blue', node: { type: 'pane', page: projects.id } },
+      { color: 'purple', node: { type: 'pane', page: downloads.id } },
+      { color: 'green', node: { type: 'pane', page: temp.id } },
+      { color: 'orange', node: { type: 'pane', page: home.id } },
+    ];
+    // home 在固定区排第一（第 4 块）→ 1 号；projects 第二（第 1 块）→ 2 号；其余按 groups 顺序顺延。
+    expect(groupOrder(ws)).toEqual([3, 0, 1, 2]);
   });
 });
