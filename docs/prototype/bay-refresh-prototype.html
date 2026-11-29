@@ -85,8 +85,12 @@ li b{color:var(--text);font-weight:600}
 .seg button.on{background:var(--seg-on);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.16)}
 /* 新增的刷新按钮：原型里给它一道描边，方便一眼看到加在哪 */
 .wt.new{box-shadow:0 0 0 1.5px var(--accent-soft),0 0 0 1px var(--accent)}
-.wt.spin .g{animation:spin .42s linear}
-@keyframes spin{from{transform:rotate(0)}to{transform:rotate(-360deg)}}
+/* 刷新动效：图标一直转、面板顶上一段强调色来回走（与实现同一套，见 ui/src/style.css） */
+#toolbar.reloading #refreshBtn{color:var(--accent)}
+#toolbar.reloading #refreshBtn .g{animation:spin .8s linear infinite}
+@keyframes spin{from{transform:rotate(0)}to{transform:rotate(360deg)}}
+.pane.refreshing::after{content:'';position:absolute;top:0;left:0;z-index:6;width:34%;height:2px;border-radius:0 1px 1px 0;background:var(--accent);animation:sweep .7s ease-in-out infinite;pointer-events:none}
+@keyframes sweep{from{transform:translateX(-100%)}to{transform:translateX(300%)}}
 
 .panes{flex:1;min-height:0;display:flex;gap:6px;padding:6px}
 .pane{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--list);border:.5px solid var(--line);border-radius:8px;overflow:hidden;position:relative}
@@ -107,7 +111,6 @@ li b{color:var(--text);font-weight:600}
 .head>div{display:flex;align-items:center;gap:3px;padding-left:8px;white-space:nowrap}
 .head>div:nth-child(3){justify-content:flex-end;padding-right:4px}
 .rows{transition:opacity .09s}
-.rows.blink{opacity:.34}
 .row{display:grid;grid-template-columns:var(--cols);height:28px;align-items:center;padding-right:10px}
 .row>div{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-left:8px;color:var(--dim)}
 .row>div:nth-child(3){justify-content:flex-end;text-align:right;padding-right:4px}
@@ -129,7 +132,6 @@ li b{color:var(--text);font-weight:600}
 .status{height:22px;flex:none;display:flex;align-items:center;gap:10px;padding:0 10px;border-top:.5px solid var(--line);font-size:11px;color:var(--dim);background:var(--bg)}
 .status .path{color:var(--text);opacity:.75;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .status .right{margin-left:auto;display:flex;align-items:center;gap:10px}
-.status .flash{color:var(--accent);font-weight:500}
 
 /* ========== 菜单（真实 .menu/.mi 的尺寸与配色） ========== */
 .menu{position:absolute;display:none;min-width:206px;max-width:340px;padding:4px;border-radius:8px;background:var(--list);border:.5px solid var(--line);box-shadow:0 14px 34px rgba(0,0,0,.3);z-index:20}
@@ -216,7 +218,7 @@ td:first-child{color:#fff;white-space:nowrap}
       <div class="status">
         <span class="path" id="statusPath">~/项目</span>
         <span id="statusCount">5 项</span>
-        <span class="right"><span class="flash" id="statusFlash" hidden></span><span>128.4 GB 可用</span></span>
+        <span class="right"><span>128.4 GB 可用</span></span>
       </div>
     </div>
     <div class="menu" id="menu"></div>
@@ -258,7 +260,8 @@ td:first-child{color:#fff;white-space:nowrap}
           <li><b>不闪「正在读取…」</b>：旧内容留着，新结果整块换上去（复用调度重列的 staging 换块）</li>
           <li>选中项按名字保留、滚动位置不动、过滤框里的词不清</li>
           <li>磁盘上已经删掉的行消失、新出现的行出现</li>
-          <li><b>静默</b>，不弹 toast；连点不排队——前一次没回来就取消重来</li>
+          <li><b>有动效</b>：刷新图标一直转、面板顶上一段强调色来回走；列完就收，但不短于 320ms——本地目录十几毫秒就回来，不留这个下限就看不见</li>
+          <li><b>静默</b>，不弹 toast；连点不排队——前一次没回来就取消重来（动效 8s 兜底，不会一直转）</li>
         </ul>
       </div>
       <div class="card">
@@ -312,7 +315,6 @@ const list = document.getElementById('list');
 const menuEl = document.getElementById('menu');
 const statusPath = document.getElementById('statusPath');
 const statusCount = document.getElementById('statusCount');
-const statusFlash = document.getElementById('statusFlash');
 const tbprev = document.getElementById('tbprev');
 
 const DIR_ROWS = [
@@ -413,7 +415,6 @@ function render() {
     statusPath.textContent = scenario === 'agent' ? 'Agent' : '设置';
     statusCount.textContent = '';
   }
-  statusFlash.hidden = true;
   closeMenu();
 }
 
@@ -472,32 +473,21 @@ function closeMenu() {
   menuEl.classList.remove('open');
 }
 
-/* ===== 刷新演示：图标转一下、行闪一下、状态栏报一句 ===== */
+/* ===== 刷新演示：图标一直转 + 面板顶上一段进度线；列完才收 ===== */
 let busy = false;
 function refresh() {
-  if (busy) return;
-  if (scenario === 'agent' || scenario === 'settings') {
-    flash(scenario === 'agent' ? '已重连对话（原型示意）' : '此页没有列表');
-    return;
-  }
+  // Agent 面板的 ⌘R 是重连对话、设置页没有列表，这两页不动刷新动效。
+  if (busy || scenario === 'agent' || scenario === 'settings') return;
   busy = true;
-  const icon = document.getElementById('refreshBtn');
-  icon?.classList.add('spin');
-  document.getElementById('rows')?.classList.add('blink');
-  // 演示里把「新出现的行」和「消失的行」演出来：重排一次行顺序，选中的那条仍在。
+  const started = performance.now();
+  document.getElementById('toolbar')?.classList.add('reloading');
+  document.getElementById('pane')?.classList.add('refreshing');
+  // 本地目录往往十几毫秒就回来，动效至少留 320ms 才看得见；这里演一次几百毫秒的读取。
   window.setTimeout(() => {
-    icon?.classList.remove('spin');
-    document.getElementById('rows')?.classList.remove('blink');
-    flash(scenario === 'search' ? '搜索已重跑' : `已重新读取 · ${scenario === 'search' ? 3 : 5} 项`);
+    document.getElementById('toolbar')?.classList.remove('reloading');
+    document.getElementById('pane')?.classList.remove('refreshing');
     busy = false;
-  }, 420);
-}
-
-function flash(text) {
-  statusFlash.textContent = text;
-  statusFlash.hidden = false;
-  window.clearTimeout(flash.t);
-  flash.t = window.setTimeout(() => { statusFlash.hidden = true; }, 1600);
+  }, Math.max(320, performance.now() - started + 420));
 }
 
 /* ===== 交互 ===== */
