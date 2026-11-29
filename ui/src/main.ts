@@ -101,6 +101,7 @@ import {
   placeFlagFor,
   PLACE_FLAGS,
   pruneViews,
+  refreshPage,
   reloadMatching,
   resetPageView,
   restoreState,
@@ -2375,6 +2376,7 @@ const DIR_ONLY_ACTIONS: ActionId[] = [
   'viewChoice',
   'sortChoice',
   'filter',
+  'refresh',
 ];
 
 function filterBoxEl(pageId: string): HTMLElement | null {
@@ -2498,6 +2500,13 @@ function runAction(id: ActionId, pageId: string = w().focused, anchor?: HTMLElem
       paintSettingsControls();
       renderStatusBar();
       return;
+    case 'refresh': {
+      // 搜索态里那块列表是搜索结果：重跑同一条搜索，而不是退回目录列表。
+      const search = viewOf(pageId).search;
+      if (search) startSearch(pageId, search.query, search.expanded);
+      else refreshPage(pageId);
+      return;
+    }
     case 'inspector':
       toggleInspector();
       return;
@@ -4552,8 +4561,11 @@ function onKeyDown(event: KeyboardEvent): void {
       // agent 面板里 ⌘F 是「在对话里找」，不是过滤文件列表。
       if (pageOf(pageId)?.kind === 'agent') openFind(pageId);
       else focusFilter(pageId);
-    } else if (key === 'r' && pageOf(pageId)?.kind === 'agent') reconnectAgent();
-    else if (key === 'd') splitFocused('row');
+    } else if (key === 'r') {
+      // Agent 面板的 ⌘R 一直是「重连对话」，其余页面落到刷新列表。
+      if (pageOf(pageId)?.kind === 'agent') reconnectAgent();
+      else runAction('refresh', pageId);
+    } else if (key === 'd') splitFocused('row');
     else if (/^[1-9]$/.test(key)) switchGroup(Number(key) - 1);
     else if (key === 'w') closeTab(pageId);
     else if (key === '[') {

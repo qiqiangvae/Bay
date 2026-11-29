@@ -25,6 +25,7 @@ export type ActionId =
   | 'sort'
   | 'filter'
   | 'hidden'
+  | 'refresh'
   /* 右键菜单里的文件与面板动作 */
   | 'open'
   | 'openWith'
@@ -192,6 +193,8 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     check: (c) => c.showHidden,
     enabled: always,
   },
+  // 手动重读面板列表：外部改动本来有 120ms 合并的自动重列，这一项是「立刻重读」的强制入口。
+  refresh: { label: () => '刷新', hint: '⌘R', icon: () => I.rotate, enabled: onDir },
 
   // 多选时没有「一次打开多个」的实现，宁可不给这项，也不只打开其中一个。
   open: { label: () => '打开', hint: '⌘↓', enabled: (c) => onDir(c) && oneSelected(c) },
@@ -324,7 +327,8 @@ export function toolbarHTML(c: ToolbarCtx): string {
   const sortTitle = `排序：${SORT_LABEL[c.page.sort.key]} ${c.page.sort.dir === 1 ? '↑' : '↓'}`;
   const sort = `<button class="wt chev" data-wact="sort" aria-label="${esc(sortTitle)}" data-tip="${esc(sortTitle)}" aria-haspopup="menu">${ACTIONS.sort.icon?.(c) ?? ''}${I.chevD}</button>`;
 
-  // 显示组：视图、排序、隐藏文件、简介。作用对象都是焦点面板的列表，不是窗口级开关。
+  // 显示组：刷新、视图、排序、隐藏文件、简介。作用对象都是焦点面板的列表，不是窗口级开关。
+  // 刷新放最前：先重读列表，再看怎么显示。
   const hidden = `<button class="wt" data-wact="hidden" aria-label="${esc(actionTitle('hidden', c))}" data-tip="${esc(actionTitle('hidden', c))}" aria-pressed="${c.showHidden}">${ACTIONS.hidden.icon?.(c) ?? ''}</button>`;
   const inspTitle = actionTitle('inspector', c);
   const insp = `<button class="wt" data-wact="inspector" aria-label="${esc(inspTitle)}" data-tip="${esc(inspTitle)}" aria-pressed="${c.inspector}">${I.info}</button>`;
@@ -338,6 +342,6 @@ export function toolbarHTML(c: ToolbarCtx): string {
     '<span class="wsep"></span>',
     button('openTerminal'), button('openEditor'), button('openAgent'),
     '<span class="wsep"></span>',
-    view, sort, hidden, insp,
+    button('refresh'), view, sort, hidden, insp,
   ].join('');
 }

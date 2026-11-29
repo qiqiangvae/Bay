@@ -191,6 +191,21 @@ describe('行菜单', () => {
 });
 
 describe('面板菜单', () => {
+  it('刷新在视图组最前，带 ⌘R；行菜单与标签菜单不给这一项', () => {
+    const nodes = paneMenu(ctx());
+    const text = labels(nodes);
+    expect(text).toContain('刷新');
+    const refresh = nodes.find((node) => !('sep' in node) && node.label === '刷新');
+    expect(refresh && !('sep' in refresh) && refresh.hint).toBe('⌘R');
+    // 刷新是视图组第一项，紧跟显示方式。
+    expect(text[text.indexOf('刷新') + 1]).toBe('显示方式');
+    // 搜索态同样给刷新：重跑同一条搜索。
+    expect(labels(paneMenu(ctx({ search: true })))).toContain('刷新');
+    // 刷新的对象是「这块列表」：行菜单与标签菜单不给。
+    expect(labels(rowMenu(ctx({ lead: entry('a.txt') })))).not.toContain('刷新');
+    expect(labels(tabMenu(ctx()))).not.toContain('刷新');
+  });
+
   it('单面板没有单栏，但有排序/显示子菜单与隐藏文件勾选', () => {
     const nodes = paneMenu(ctx({ panes: 1 }));
     const text = labels(nodes);
