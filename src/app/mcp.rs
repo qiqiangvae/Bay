@@ -212,7 +212,7 @@ fn answer(rpc: &Rpc, token: &str) -> Option<String> {
             let args = params.get("arguments").cloned().unwrap_or(Value::Null);
             match forward(token, tool, &args) {
                 Ok(reply) => json!({
-                    "content": [{ "type": "text", "text": reply_text(&reply) }],
+                    "content": [{ "type": "text", "text": reply_text(tool, &reply) }],
                     "isError": false
                 }),
                 Err(message) => json!({
@@ -237,21 +237,44 @@ fn answer(rpc: &Rpc, token: &str) -> Option<String> {
     Some(json!({ "jsonrpc": "2.0", "id": id, "result": body }).to_string())
 }
 
-fn reply_text(reply: &Value) -> String {
-    if reply.get("ok").and_then(|ok| ok.as_bool()).unwrap_or(false) {
-        match reply.get("error").and_then(|value| value.as_str()) {
-            Some(message) => message.to_string(),
-            None => match reply.get("steps").and_then(|value| value.as_u64()) {
-                Some(steps) => format!("已写进面板：累计 {steps} 段"),
-                None => "已交给 Bay".to_string(),
-            },
-        }
-    } else {
-        reply
+/// 回给 agent 的那句话。界面给的句柄（提交 id、`hit`、`placed`）必须原样带上——
+/// 模型只看得见这段文字，回执丢了就等于开环：它既不能 `bay_open` 自己的提交，
+/// 也不知道这次到底圈中了没有。
+fn reply_text(tool: &str, reply: &Value) -> String {
+    if !reply.get("ok").and_then(|ok| ok.as_bool()).unwrap_or(false) {
+        return reply
             .get("error")
             .and_then(|value| value.as_str())
             .unwrap_or("调用没有成功")
-            .to_string()
+            .to_string();
+    }
+    if let Some(message) = reply.get("error").and_then(|value| value.as_str()) {
+        return message.to_string();
+    }
+    match tool {
+        "bay_translation" => {
+            let id = reply.get("id").and_then(|value| value.as_str());
+            let steps = reply.get("steps").and_then(|value| value.as_u64());
+            match (id, steps) {
+                (Some(id), Some(steps)) => format!("已写进面板：累计 {steps} 段 · 提交 {id}"),
+                (Some(id), None) => format!("已写进面板 · 提交 {id}"),
+                (None, Some(steps)) => format!("已写进面板：累计 {steps} 段"),
+                (None, None) => "已交给 Bay".to_string(),
+            }
+        }
+        "bay_point" => match reply.get("hit").and_then(|value| value.as_u64()) {
+            Some(0) => "hit 0：那个目录这会儿没开着，先用 bay_open 打开它再指".to_string(),
+            Some(hit) => format!("hit {hit}"),
+            None => "已交给 Bay".to_string(),
+        },
+        "bay_open" => match reply.get("placed").and_then(|value| value.as_str()) {
+            Some(placed) => match reply.get("created").and_then(|value| value.as_bool()) {
+                Some(true) => format!("已打开（placed: {placed}，新开一块）"),
+                _ => format!("已经开着（placed: {placed}）"),
+            },
+            None => "已交给 Bay".to_string(),
+        },
+        _ => "已交给 Bay".to_string(),
     }
 }
 
@@ -729,6 +752,29 @@ mod tests {
         let payload = replies.recv().unwrap();
         assert_eq!(payload["hit"], 2);
         assert!(!state.reply(&call, json!({ "ok": true })), "一条回话只能兑现一次");
+    }
+
+    #[test]
+    fn receipts_carry_the_handles_the_agent_needs() {
+        assert_eq!(
+            reply_text("bay_translation", &json!({ "ok": true, "id": "sub_2", "steps": 12 })),
+            "已写进面板：累计 12 段 · 提交 sub_2"
+        );
+        assert_eq!(reply_text("bay_point", &json!({ "ok": true, "hit": 2 })), "hit 2");
+        // 0 不报错，但要给出下一步怎么办。
+        assert!(reply_text("bay_point", &json!({ "ok": true, "hit": 0 })).contains("bay_open"));
+        assert_eq!(
+            reply_text("bay_open", &json!({ "ok": true, "placed": "beside", "created": true })),
+            "已打开（placed: beside，新开一块）"
+        );
+        assert_eq!(
+            reply_text("bay_open", &json!({ "ok": true, "placed": "here", "created": false })),
+            "已经开着（placed: here）"
+        );
+        assert_eq!(
+            reply_text("bay_open", &json!({ "ok": false, "error": "找不到这份译文" })),
+            "找不到这份译文"
+        );
     }
 
     #[test]

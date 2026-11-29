@@ -35,7 +35,7 @@ macOS 文件管理器：像 Arc 一样用工作区与侧栏标签组织目录，
 
 ### 外部应用与 Agent
 
-- **Agent 与翻译**：工具栏「打开」组的 Agent 按钮召出 Agent 面板，连一个外部 ACP 客户端（命令在设置页填，模型 / 推理强度由 Agent 报上来，面板里直接换）；一轮一问一答、正文流式落卡片。选中文件右键「翻译」或「翻译到 ▸」（快捷语言可配）就把它交给 Agent，译文落在结果页——面板够宽是原文 / 译文逐段对照，窄了折成单栏；把文件拖到 Agent 面板上也能翻译或引用进输入框。
+- **Agent 与翻译**：工具栏「打开」组的 Agent 按钮召出 Agent 面板，连一个外部 ACP 客户端（命令在设置页填，模型 / 推理强度由 Agent 报上来，面板里直接换）；一轮一问一答、正文流式落卡片。选中文件右键「翻译」或「翻译到 ▸」（快捷语言可配）就把它交给 Agent，译文落在结果页——面板够宽是原文 / 译文逐段对照，窄了折成单栏；把文件拖到 Agent 面板上也能翻译或引用进输入框。译文与「把文件指给用户看」都走 Bay 自己的 MCP 工具，agent 只让东西出现，不碰文件、不改选中。
 
 ### 外观与设置
 
@@ -66,13 +66,14 @@ pnpm tauri build   # 打包 .app / .dmg
 ## 测试
 
 ```bash
-cargo test   # 后端 57 项
-pnpm test    # 前端 240 项（20 个文件）
+cargo test   # 后端 68 项
+pnpm test    # 前端 276 项（21 个文件）
 ```
 
 ## 文档
 
 - 技术方案：[docs/architecture.md](docs/architecture.md)
+- Agent 能调的工具（MCP 出口：交译文、圈文件、开面板，以及它们各自的边界）：[docs/mcp.md](docs/mcp.md)
 - 交互原型：[docs/prototype/bay-ui-prototype.html](docs/prototype/bay-ui-prototype.html)、[侧栏拖动排序](docs/prototype/bay-tab-drag-sort-prototype.html)、[设置页](docs/prototype/bay-settings-page-prototype.html)、[右键菜单](docs/prototype/bay-context-menu-prototype.html)、[打开方式](docs/prototype/bay-open-with-prototype.html)、[窗口工具栏](docs/prototype/bay-toolbar-prototype.html)、[工具栏快捷动作](docs/prototype/bay-toolbar-quick-actions-prototype.html)、[拖动改尺寸](docs/prototype/bay-resize-prototype.html)、[文件剪贴板与撤销](docs/prototype/bay-file-clipboard-prototype.html)、[拖放](docs/prototype/bay-drag-drop-prototype.html)、[拖出到 Finder](docs/prototype/bay-drag-out-prototype.html)、[文件列表外观](docs/prototype/bay-list-appearance-prototype.html)、[强调色](docs/prototype/bay-accent-color-prototype.html)、[简介](docs/prototype/bay-inspector-prototype.html)、[工作区切换](docs/prototype/bay-workspace-switch-prototype.html)
 - UI 打磨对照原型（现状 / 建议）：[docs/prototype/bay-ui-polish-prototype.html](docs/prototype/bay-ui-polish-prototype.html)
 - 主题（原生 / 液态玻璃 / Islands × 明暗）原型：[docs/prototype/bay-skin-themes-prototype.html](docs/prototype/bay-skin-themes-prototype.html)
