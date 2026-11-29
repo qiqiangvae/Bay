@@ -1,4 +1,5 @@
 import { esc } from './format';
+import { hideTip } from './tip';
 
 /**
  * 右键菜单：一级 + 子菜单、勾选、键盘导航、边缘翻转、滚动与无障碍。
@@ -267,6 +268,8 @@ function levelOf(node: HTMLElement): Level | null {
 
 /** 打开菜单；同一时刻只有一套菜单。 */
 export function showMenu(x: number, y: number, items: MenuEntry[], label?: string): void {
+  // 气泡（z 95）比菜单（z 90）高：悬停在按钮上直接点开菜单时，先把气泡收掉。
+  hideTip();
   closeMenu();
   if (!items.length) return;
   const host = root();
