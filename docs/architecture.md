@@ -446,7 +446,6 @@ type ResultView = 'translate' | 'compare';
   "translateLang": "zh-Hans",
   "translateQuickLangs": ["en", "ja", "zh-Hant"],
   "translateEnabled": true,
-  "autoOpenCompare": true,
   "compareOpenPlace": "group",
   "locCloud": true,
   "locHome": true,
@@ -508,7 +507,7 @@ type ResultView = 'translate' | 'compare';
 | `terminalApp` / `editorApp` | bundle id，非字符串按空串读入；卸载后由前端回退到第一个可用项 |
 | `agentCommand` | 启动 ACP 客户端的 shell 命令；空串＝未配置（按预设判断显示名） |
 | `translateLang` / `translateQuickLangs` | 目标语言；快捷语言最多 3 个、必须来自内置语言表 |
-| `translateEnabled` / `autoOpenCompare` / `compareOpenPlace` | 默认开（缺字段按开）；对照开在当前面板区右侧 `group` 或独立面板区 `ownGroup` |
+| `translateEnabled` / `compareOpenPlace` | 翻译总开关默认开（缺字段按开）；结果面板开在当前面板区右侧 `group` 或独立面板区 `ownGroup` |
 | `conflict` | `ask`（默认）\|`replace`\|`skip` |
 | `skipSearchNoise` / `searchIgnore` | 总开关缺省为开；规则是 gitignore 语法文本，缺字段时按开关迁移（开→默认 7 条、关→空串），读回统一 `\r\n` → `\n`，空串＝不过滤 |
 | `locCloud` / `locHome` / `locNetwork` / `locVolumes` / `locTrash` | 默认固定标签的五个开关，缺字段按开；旧版总开关 `showLocations=false` 迁移成全关 |
@@ -706,7 +705,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 - **断连**：子进程退出或传输错误时 Rust 清状态并只发 `agent:status{connected:false}`；前端据此把在跑的那一轮补成失败卡片再重泵队列——不补的话那张卡片永远停在「翻译中」，队列也永远堵着（`agentTurn` 不落定就不发下一条）。
 - **队列与卡片**：一次 prompt 一张卡片（`待发 → 流式 → 完成 / 已停止 / 失败`），固定入口的翻译与手打对话共用。批量翻译按顺序喂、一次只发一条（ACP 一次只能跑一个 turn）。卡片按 `requestId` 挂在页面上，`agent:update` 找不到卡片就丢弃（页面重载后的迟到通知）。
 - **入口**：工具栏「打开」组的 `Agent` 按钮、行菜单的「翻译」/「翻译到 ▸」、以及把文件拖到 Agent 面板上（落在正文区＝翻译，落在输入框＝引用路径）。翻译受 `translateEnabled` 总开关管，关掉后整项不出现。
-- **翻译**：选中项按扩展名过滤出可翻译的，最多 20 个一批；prompt 要求每段用 `<src>` / `<dst>` 包裹，`parseSegments` 解析成段对；段数不一致就只保留整篇译文，结果页里也不给「对照」。完成后按 `autoOpenCompare` / `compareOpenPlace` 钉一个结果页——开在当前面板区右侧，或单独开一个面板区。
+- **翻译**：选中项按扩展名过滤出可翻译的，最多 20 个一批；prompt 要求每段用 `<src>` / `<dst>` 包裹，`parseSegments` 解析成段对；段数不一致就只保留整篇译文，结果页里也不给「对照」。这一轮**有成品**就把它露出来——与请求从哪个入口发起无关（右键翻译、拖到面板、对话里打一句走同一条路）；正文兜底只认打了 `<dst>` 的译文，普通回答不当成品、也不进结果历史。开的位置按 `compareOpenPlace`，开在当前面板区右侧或单独开一个面板区；用户手动关掉过一次之后，这一场对话不再自动弹。
 - **结果页**：宽度 ≥640 双栏、≥420 堆叠、更窄折叠原文（三档跟着面板走，observer 在面板 DOM 重画后重新绑定）；`↑` / `↓` 逐段、`Esc` 回译文；正文只读，动作只有复制某段原文 / 译文。
 - **配置项**：Agent 在 `session/new` 里报上来的东西就是全部真值（`kind` 只有 `select` / `boolean`，`category` 决定摆哪儿）；Agent 没报就不显示这些控件，前端不猜默认模型。
 - **关页面**：`prunePages()` 在每次结构性改动（关标签、关面板区、单栏、删工作区）之后跑一次，按 `alivePageIds()` 把不在场的目录缓存、会话、卡片与结果文档一起丢掉。

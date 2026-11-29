@@ -509,6 +509,7 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
     <button data-s="beside">并排两份</button>
     <button data-s="pfill">边写边出</button>
     <button data-s="psave">保存后定位</button>
+    <button data-s="chatfill">对话里翻译</button>
     <button data-s="menu">面板菜单</button>
     <button data-s="slash">/ 命令</button>
     <button data-s="find">对话内查找</button>
@@ -589,13 +590,13 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
         </section>
 
         <!-- ============ Agent 面板 ============ -->
-        <section class="pane agent" id="paneAgent" data-s="empty noagent drop streaming done queued stopped failed cached batch chat permission disconnect menu slash result resultsrc resultmenu cmp boot session point pointmulti pointmiss beside pfill psave">
+        <section class="pane agent" id="paneAgent" data-s="empty noagent drop streaming done queued stopped failed cached batch chat permission disconnect menu slash result resultsrc resultmenu cmp boot session point pointmulti pointmiss beside pfill psave chatfill">
           <div class="phead">
             <svg class="g s14" style="color:var(--accent)"><use href="#i-spark"/></svg>
             <button class="pbtn" style="width:auto;padding:0 4px;gap:3px;display:flex;align-items:center;color:var(--text);font-weight:500;font-size:12px">DeepSeek Harness
               <svg class="g s12" style="color:var(--dim)"><use href="#i-chev"/></svg></button>
             <span class="r">
-              <span data-s="empty drop streaming done queued stopped failed cached batch chat permission menu slash result resultsrc resultmenu cmp session"
+              <span data-s="empty drop streaming done queued stopped failed cached batch chat permission menu slash result resultsrc resultmenu cmp chatfill session"
                     style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--dim)">
                 <i style="width:6px;height:6px;border-radius:50%;background:var(--ok);display:inline-block"></i>可用
               </span>
@@ -607,7 +608,7 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
               </span>
               <!-- 刷新对话：/clear 搬到面板上。没内容时是灰的；生成中先停这一轮再开新会话 -->
               <button class="pbtn" style="width:auto;padding:0 3px"
-                      data-s="streaming done queued stopped failed cached batch chat permission menu slash result resultsrc resultmenu cmp session"
+                      data-s="streaming done queued stopped failed cached batch chat permission menu slash result resultsrc resultmenu cmp chatfill session"
                       aria-label="刷新对话" title="刷新对话 · 清空记录并开新会话"><svg class="g s14"><use href="#i-retry"/></svg></button>
               <button class="pbtn" style="width:auto;padding:0 3px" data-s="empty noagent" disabled
                       aria-label="刷新对话" title="刷新对话 · 还没有内容"><svg class="g s14"><use href="#i-retry"/></svg></button>
@@ -865,6 +866,26 @@ print(len(reader.pages))   # 24</code></pre>
               <div class="tool" style="margin-top:6px" data-s="psave"><div class="th"><svg class="g s12"><use href="#i-spark"/></svg><span class="nm">bay: bay_point</span><span>2 项</span><span class="t ok">hit 2</span></div></div>
               <div class="ctx" data-s="psave">那个目录本来没开着 → <code>hit 0</code>；开出来再指一次 → <code>hit 2</code>。文件不是 Bay 写的，Bay 只把眼睛带过去。</div>
 
+              <!-- 对话里翻译：没点入口、没有源文件，一轮结束照样出面板 -->
+              <div class="msg me" data-s="chatfill">
+                把下面这段翻成简体中文
+                <div class="md" style="margin-top:6px;color:var(--dim)">
+                  <p>Revenue grew 12% quarter over quarter, driven by a higher take rate in cross-border settlement. Chargeback volume fell to 0.31%…</p>
+                </div>
+              </div>
+              <div class="tool" style="margin-top:2px" data-s="chatfill"><div class="th"><svg class="g s12"><use href="#i-spark"/></svg><span class="nm">bay: bay_translation</span><span>total 3</span><span class="t ok">sub_12_1 · steps 3</span></div></div>
+              <article class="card" data-s="chatfill">
+                <div class="ch">
+                  <span class="title">已翻好，三段</span>
+                  <span class="state">完成 · 9 秒</span>
+                  <button class="kbtn" aria-label="卡片菜单"><svg class="g s14"><use href="#i-more"/></svg></button>
+                </div>
+                <div class="bd"><div class="md"><p>三段都提到面板里了，原文跟译文成对，切「对照」可以直接对着看。</p></div></div>
+                <div class="ft"><button class="pri" data-act="open"><svg class="g s13"><use href="#i-pin"/></svg>在面板中打开</button><button data-act="copy"><svg class="g s13"><use href="#i-copy"/></svg>复制</button></div>
+              </article>
+              <div class="ctx" data-s="chatfill">没走任何入口、也没有源文件：这一轮有成品，面板就出现了。对话卡现在也有「在面板中打开」，不再只有入口那一张卡能给。</div>
+              <div class="ctx" data-s="chatfill">这份没有源文件，吸顶条里就没有父目录；<b>导出</b>点下去只给一句提示，关掉面板之后这一轮不再重开。</div>
+
             </div><!-- /chat -->
 
             <!-- 拖入落点：只盖对话区，两块：发起翻译 / 加引用 -->
@@ -893,13 +914,13 @@ print(len(reader.pages))   # 24</code></pre>
             </div>
             <textarea class="box" rows="1" placeholder="写指令，拖文件进来当引用…"></textarea>
             <div class="cfoot">
-              <span class="cfchips" data-s="empty done queued stopped failed cached batch chat menu slash result resultsrc resultmenu cmp disconnect permission streaming">
+              <span class="cfchips" data-s="empty done queued stopped failed cached batch chat menu slash result resultsrc resultmenu cmp disconnect permission streaming chatfill">
                 <button class="cfchip"><span class="cat">模型</span><span>DeepSeek V4 Flash</span><svg class="g s12"><use href="#i-chev"/></svg></button>
                 <button class="cfchip"><span class="cat">推理</span><span>中</span><svg class="g s12"><use href="#i-chev"/></svg></button>
               </span>
               <span class="cfwait" data-s="session">会话建好后，这里出现模型与推理强度</span>
               <span data-s="streaming batch" style="margin-left:auto"><button class="stop"><svg class="g s12"><use href="#i-stop"/></svg>停止</button></span>
-              <span data-s="empty done queued stopped failed cached chat menu slash result resultsrc resultmenu cmp disconnect session" style="margin-left:auto">
+              <span data-s="empty done queued stopped failed cached chat menu slash result resultsrc resultmenu cmp disconnect session chatfill" style="margin-left:auto">
                 <button class="send" aria-label="发送 ⏎"><svg class="g s14"><use href="#i-send"/></svg></button>
               </span>
               <span data-s="noagent boot" style="margin-left:auto"><button class="send" disabled aria-label="发送"><svg class="g s14"><use href="#i-send"/></svg></button></span>
@@ -1087,6 +1108,42 @@ print(len(reader.pages))   # 24</code></pre>
           </div>
         </section>
 
+        <!-- 对话里翻译：没有源文件的一份译文照常成面板；导出点不动，只给提示 -->
+        <section class="pane result" id="paneText" data-s="chatfill">
+          <div class="rhead">
+            <span class="fchip" title=""><svg class="g s12"><use href="#i-file"/></svg><span>粘贴的文本</span></span>
+            <span class="toolbar">
+              <button class="tb2" title="这一份没有源文件" onclick="toast('这一份没有源文件：用复制，或让 agent 自己写盘')"><svg class="g s12"><use href="#i-export"/></svg>导出…</button>
+              <button class="tb2" title="复制全文"><svg class="g s12"><use href="#i-copy"/></svg></button>
+              <button class="tb2" title="面板菜单"><svg class="g s12"><use href="#i-more"/></svg></button>
+            </span>
+          </div>
+          <div class="rbar">
+            <div class="seg"><span data-v="src">原文</span><span data-v="trans" class="on">译文</span><span data-v="cmp">对照</span></div>
+            <span class="meta"><span class="rest">第 1 份 · 11:58 · 简体中文 · 3 段</span></span>
+          </div>
+          <div class="rbody">
+            <div class="rview" data-view="src" hidden>
+              <div class="rtext">
+                <div class="md">
+                  <p>Revenue grew <b>12%</b> quarter over quarter, driven by a higher take rate in cross-border settlement. Chargeback volume fell to <code>0.31%</code> of processed volume — the lowest level in eight quarters.</p>
+                  <p>Risk review flagged <b>14 merchants</b> for KYB re-verification; all but two have submitted documents.</p>
+                  <p>Renewal held at 94%, up from 92% in the prior quarter.</p>
+                </div>
+              </div>
+            </div>
+            <div class="rview" data-view="trans">
+              <div class="rtext">
+                <div class="md">
+                  <p>收入环比增长 <b>12%</b>，主要来自跨境结算费率的提升；拒付量降至处理量的 <code>0.31%</code>，为八个季度以来的最低水平。</p>
+                  <p>风控复审标记了 <b>14 家</b>商户需重新核验 KYB，除两家外均已提交材料。</p>
+                  <p>续约率 94%，高于上一季度的 92%。</p>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <!-- ============ 设置页 ============ -->
         <section class="pane" id="paneSettings" data-s="settings settings-init" hidden>
           <div class="phead">
@@ -1146,10 +1203,6 @@ print(len(reader.pages))   # 24</code></pre>
                 <div class="sgroup">
                   <div class="sgh"><span class="lbl"><b>结果面板</b><small>译文、原文与对照都在这块面板里看</small></span></div>
                   <div class="setrows">
-                    <div class="srow">
-                      <div class="lb">完成后自动打开<small>只在固定入口的请求结束时触发；对话里问一句不弹。已经开着就复用那一块，不抢焦点。</small></div>
-                      <div class="ctl"><span class="sw"></span></div>
-                    </div>
                     <div class="srow">
                       <div class="lb">打开的位置<small>当前面板区右侧，或单独一个面板区。</small></div>
                       <div class="ctl"><span class="seg2"><span class="on">当前面板区右侧</span><span>单独一个面板区</span></span></div>
@@ -1430,7 +1483,7 @@ print(len(reader.pages))   # 24</code></pre>
       window.scrollTo(0, 0);
       requestAnimationFrame(function () { window.scrollTo(0, 0); });
     }
-    var tail = ['streaming','done','queued','stopped','failed','cached','batch','chat','permission','disconnect','menu','slash','result','resultsrc','resultmenu','cmp','session','point','pointmulti','pointmiss','beside','pfill','psave'];
+    var tail = ['streaming','done','queued','stopped','failed','cached','batch','chat','permission','disconnect','menu','slash','result','resultsrc','resultmenu','cmp','session','point','pointmulti','pointmiss','beside','pfill','psave','chatfill'];
     chat.scrollTop = tail.indexOf(s) >= 0 ? chat.scrollHeight : 0;
     // 流式 4 秒后落到完成，示意
     clearTimeout(window.__t);
@@ -1543,7 +1596,7 @@ print(len(reader.pages))   # 24</code></pre>
     window.__tt = setTimeout(function () { toastEl.classList.remove('on'); }, 2200);
   }
 
-  var valid = ['empty','noagent','boot','session','drop','streaming','done','queued','stopped','failed','cached','batch','chat','permission','disconnect','result','resultsrc','resultmenu','cmp','menu','slash','find','point','pointmulti','pointmiss','beside','pfill','psave','settings','settings-init','craft'];
+  var valid = ['empty','noagent','boot','session','drop','streaming','done','queued','stopped','failed','cached','batch','chat','permission','disconnect','result','resultsrc','resultmenu','cmp','menu','slash','find','point','pointmulti','pointmiss','beside','pfill','psave','chatfill','settings','settings-init','craft'];
   function fromHash() {
     var h = (location.hash || '').replace('#', '');
     if (valid.indexOf(h) >= 0 && h !== scene) applyScene(h);
