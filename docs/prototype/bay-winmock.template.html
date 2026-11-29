@@ -1,0 +1,231 @@
+<!doctype html>
+<!--
+  官网首屏用的主窗口 mock。**这是模板**：形如 icon:名字 / ficon:名字 的花括号占位符，由 build-winmock.mjs
+  换成 ui/src/icons.ts 与 ui/src/fileicons.ts 里的真图标；样式直接吃 ui/src/style.css（不复制、不近似）。
+  改 mock 请改这个模板再生成：
+
+      node docs/prototype/build-winmock.mjs
+
+  生成物 bay-winmock.html 里只有 <link>，所以原型页看到的永远是 app 当前的样子。
+-->
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="../../ui/src/style.css">
+<style>
+  /* 只有 app 由系统/JS 提供、模板里没法复现的三处，其余一律吃 style.css */
+  html, body { height: 100%; margin: 0; background: var(--bg); overflow: hidden; }
+  .win { height: 100%; border-radius: 0; }
+  .lights { padding-left: 16px; gap: 10px; }
+  .lights::before {
+    content: ''; flex: none; width: 12px; height: 12px; border-radius: 50%;
+    background: #ff5f57; box-shadow: 20px 0 0 0 #febc2e, 40px 0 0 0 #28c840;
+  }
+  .app-name { font-size: 12.5px; font-weight: 600; color: var(--dim); }
+</style>
+</head>
+<body>
+
+<div class="win" id="win">
+  <aside class="sidebar">
+    <div class="sb-top">
+      <div class="lights"><span class="app-name">Bay</span></div>
+      <div class="wsrow">
+        <div id="wsbar">
+          <button class="ws-title" title="工作区菜单">
+            <span class="ws-dot" style="background:#0a6cff"></span>
+            <span class="ws-name">Bay</span>
+            <span class="ws-chev">{{icon:chevD}}</span>
+          </button>
+        </div>
+        <button class="sb-toggle" title="收起侧栏 ⌘S">{{icon:sidebar}}</button>
+      </div>
+      <label class="goto">
+        {{icon:search}}
+        <input placeholder="前往路径…" readonly>
+        <kbd>⌘K</kbd>
+      </label>
+    </div>
+
+    <div class="sb-scroll">
+      <div class="tabzone" data-zone="pin">
+        <div class="page-item" title="iCloud 云盘"><span class="g">{{icon:cloud}}</span><span class="nm"><span class="pn">iCloud 云盘</span></span></div>
+        <div class="page-item" title="qiqiang"><span class="g">{{icon:home}}</span><span class="nm"><span class="pn">qiqiang</span></span></div>
+        <div class="page-item" title="硬盘与卷"><span class="g">{{icon:disk}}</span><span class="nm"><span class="pn">硬盘与卷</span></span></div>
+        <div class="page-item" title="网络"><span class="g">{{icon:globe}}</span><span class="nm"><span class="pn">网络</span></span></div>
+        <div class="page-item is-trash" title="废纸篓"><span class="g">{{icon:trash}}</span><span class="nm"><span class="pn">废纸篓</span></span></div>
+      </div>
+      <div class="zone-sep"></div>
+      <div class="tabzone" data-zone="temp">
+        <div class="tabgroup" data-group="0">
+          <div class="page-item focused" data-gc="blue" title="~/Code/rust/Bay">
+            <span class="g">{{icon:folder}}</span><span class="nm"><span class="pn">Bay</span></span>
+            <button class="pageclose" title="关闭标签 ⌘W">×</button><kbd class="gkey">⌘1</kbd>
+          </div>
+          <div class="page-item" data-gc="blue" title="Agent（没有目录）">
+            <span class="g">{{icon:spark}}</span><span class="nm"><span class="pn">Agent</span></span>
+          </div>
+        </div>
+        <div class="tabgroup" data-group="1">
+          <div class="page-item" data-gc="purple" title="~/Code/rust/Bay/src">
+            <span class="g">{{icon:folder}}</span><span class="nm"><span class="pn">src</span></span><kbd class="gkey">⌘2</kbd>
+          </div>
+        </div>
+      </div>
+      <button class="page-add" title="新建面板区 ⌘T">{{icon:plus}}<span class="nm">新建面板区</span><kbd>⌘T</kbd></button>
+    </div>
+
+    <div class="ws-switch">
+      <span class="ws-dots">
+        <button class="space-dot on" style="--c:#0a6cff" title="Bay（Ctrl+1）"></button>
+        <button class="space-dot" style="--c:#bf5af2" title="设计（Ctrl+2）"></button>
+        <button class="space-dot" style="--c:#ff9f0a" title="临时（Ctrl+3）"></button>
+      </span>
+      <span class="ws-side gear-side">
+        <span class="ws-tools">
+          <button class="space-gear" title="切换到深色">{{icon:sun}}</button>
+          <button class="space-gear chev" title="主题与明暗">{{icon:chevD}}</button>
+        </span>
+        <button class="space-gear" title="隐藏工具栏与状态栏">{{icon:frame}}</button>
+        <button class="space-gear" title="设置 ⌘,">{{icon:gear}}</button>
+      </span>
+    </div>
+    <div class="sb-resizer"></div>
+  </aside>
+
+  <section class="main">
+    <div class="wtoolbar">
+      <button class="wt" title="新建文件夹">{{icon:folderPlus}}</button>
+      <button class="wt" title="重命名 ⏎">{{icon:pencil}}</button>
+      <button class="wt" title="移到废纸篓 ⌘⌫">{{icon:trash}}</button>
+      <button class="wt" title="复制路径 ⌘⇧C">{{icon:copy}}</button>
+      <span class="wsep"></span>
+      <span class="wtsplit">
+        <button class="wt" title="复制到 src F5">{{icon:transfer}}</button>
+        <button class="wt chev" title="选择复制或移动的目标">{{icon:chevD}}</button>
+      </span>
+      <span class="wsep"></span>
+      <button class="wt" title="右侧分栏 ⌘D">{{icon:splitR}}</button>
+      <button class="wt" title="下方分栏 ⌘⇧D">{{icon:splitD}}</button>
+      <span class="wsep"></span>
+      <button class="wt" title="在终端中打开">{{icon:terminal}}</button>
+      <button class="wt" title="用编辑器打开">{{icon:editor}}</button>
+      <button class="wt" title="打开 Agent 面板" aria-pressed="true">{{icon:spark}}</button>
+      <span class="wsep"></span>
+      <div class="seg inbar" role="group">
+        <button aria-pressed="true" title="列表">{{icon:list}}</button>
+        <button aria-pressed="false" title="图标">{{icon:grid}}</button>
+      </div>
+      <button class="wt chev" title="排序：名称 ↑">{{icon:sort}}{{icon:chevD}}</button>
+      <button class="wt" title="不显示隐藏文件">{{icon:eye}}</button>
+      <button class="wt" title="简介 ⌘I">{{icon:info}}</button>
+    </div>
+
+    <div class="panes" data-count="2">
+      <div class="split h">
+        <div class="cell" style="flex:0.55">
+          <section class="pane focused" data-pane="p1">
+            <div class="pathbar">
+              <button class="navbtn" title="后退 ⌘[" disabled>{{icon:chevL}}</button>
+              <button class="navbtn" title="前进 ⌘]">{{icon:chevR}}</button>
+              <div class="crumbs">
+                <button class="crumb">{{icon:home}}<span>qiqiang</span></button><span class="sep">›</span>
+                <button class="crumb"><span>Code</span></button><span class="sep">›</span>
+                <button class="crumb"><span>rust</span></button><span class="sep">›</span>
+                <button class="crumb cur"><span>Bay</span></button>
+              </div>
+              <div class="fbox"><button class="ico" title="过滤 /">{{icon:search}}</button><span class="slot"><input class="search" placeholder="过滤" tabindex="-1"></span></div>
+              <button class="pb-btn" title="面板菜单">{{icon:more}}</button>
+            </div>
+            <div class="list">
+              <div class="head">
+                <div class="sorted" data-sort="name">名称<span class="arrow">▲</span><i class="cseam" title="拖动调整「修改日期」宽度"></i></div>
+                <div data-sort="mtime">修改日期<i class="cseam" title="拖动调整「大小」宽度"></i></div>
+                <div data-sort="size">大小<i class="cseam" title="拖动调整「种类」宽度"></i></div>
+                <div data-sort="kind">种类</div>
+              </div>
+              <div class="rows">
+                <div class="row" style="top:calc(var(--row-h) * 0)"><div class="c-name">{{ficon:folder}}<span class="nm">docs</span></div><div class="c-date">11月29日 17:51</div><div class="c-size">—</div><div class="c-kind">文件夹</div></div>
+                <div class="row zebra" style="top:calc(var(--row-h) * 1)"><div class="c-name">{{ficon:folder}}<span class="nm">icons</span></div><div class="c-date">11月28日 10:49</div><div class="c-size">—</div><div class="c-kind">文件夹</div></div>
+                <div class="row" style="top:calc(var(--row-h) * 2)"><div class="c-name">{{ficon:folder}}<span class="nm">scripts</span></div><div class="c-date">11月28日 23:17</div><div class="c-size">—</div><div class="c-kind">文件夹</div></div>
+                <div class="row zebra" style="top:calc(var(--row-h) * 3)"><div class="c-name">{{ficon:folder}}<span class="nm">src</span></div><div class="c-date">11月29日 17:33</div><div class="c-size">—</div><div class="c-kind">文件夹</div></div>
+                <div class="row" style="top:calc(var(--row-h) * 4)"><div class="c-name">{{ficon:folder}}<span class="nm">ui</span></div><div class="c-date">11月29日 17:11</div><div class="c-size">—</div><div class="c-kind">文件夹</div></div>
+                <div class="row zebra" style="top:calc(var(--row-h) * 5)"><div class="c-name">{{ficon:code}}<span class="nm">Cargo.toml</span></div><div class="c-date">11月29日 17:03</div><div class="c-size">2 KB</div><div class="c-kind">TOML 文稿</div></div>
+                <div class="row" style="top:calc(var(--row-h) * 6)"><div class="c-name">{{ficon:doc}}<span class="nm">LICENSE</span></div><div class="c-date">11月29日 18:24</div><div class="c-size">1 KB</div><div class="c-kind">文稿</div></div>
+                <div class="row zebra" style="top:calc(var(--row-h) * 7)"><div class="c-name">{{ficon:code}}<span class="nm">package.json</span></div><div class="c-date">11月29日 17:03</div><div class="c-size">484 字节</div><div class="c-kind">JSON 文稿</div></div>
+                <div class="row sel" style="top:calc(var(--row-h) * 8)"><div class="c-name">{{ficon:code}}<span class="nm">README.md</span></div><div class="c-date">11月29日 17:34</div><div class="c-size">12 KB</div><div class="c-kind">Markdown 文稿</div></div>
+              </div>
+            </div>
+          </section>
+        </div>
+        <div class="grip" title="拖动调整比例"></div>
+        <div class="cell" style="flex:0.45">
+          <section class="pane agent" data-pane="p2">
+            <div class="pathbar">
+              <span class="agent-head">{{icon:spark}}<button class="agent-pick" title="选择 agent"><span>Claude Code</span>{{icon:chevD}}</button></span>
+              <span class="agent-status live">可用</span>
+              <button class="pb-btn" title="刷新对话 · 清空记录并开新会话">{{icon:rotate}}</button>
+              <button class="pb-btn" title="面板菜单">{{icon:more}}</button>
+            </div>
+            <div class="chatwrap">
+              <div class="chat">
+                <div class="chatline user">把 README 翻成中文，写进 docs/README.zh.md</div>
+                <article class="trcard" data-state="done">
+                  <div class="card-head">
+                    <span class="fchip" title="~/Code/rust/Bay/README.md">{{icon:sheet}}<span>README.md</span></span>
+                    <span class="card-sub">中文 · 英文 → 中文</span>
+                    <span class="card-state done">已完成</span>
+                    <button class="card-menu" aria-label="卡片菜单">{{icon:more}}</button>
+                  </div>
+                  <div class="card-body">
+                    <div class="md">
+                      <p>Bay 是 macOS 上的文件管理器：像 Arc 一样用工作区和侧栏标签组织目录，像终端一样把多个目录切分到一屏对照；内置 Agent 与翻译。</p>
+                      <h3>现在有什么</h3>
+                      <p><b>一个窗口装下多套并行任务</b>：工作区 × 面板区 × 标签三层组织；侧栏分固定与临时两区，<code>⌘K</code> 直达路径、<code>⌘T</code> 新建面板区。</p>
+                      <ul>
+                        <li>终端式的方向分栏：<code>⌘D</code> 右侧、<code>⌘⇧D</code> 下方，数量不设上限</li>
+                        <li>全键盘的文件操作闭环：复制、移动、重命名、20 步撤销</li>
+                      </ul>
+                    </div>
+                    <div class="tray" data-open="0">
+                      <button class="trayhead" aria-expanded="false">
+                        {{icon:list}}<span class="nm">3 次工具调用</span><span class="mix">read · write</span><span class="ch">{{icon:chevD}}</span>
+                      </button>
+                      <div class="traybody" hidden></div>
+                    </div>
+                  </div>
+                </article>
+              </div>
+            </div>
+            <div class="composer">
+              <div class="refs">
+                <span class="ref" title="~/Code/rust/Bay/README.md">{{icon:sheet}}<span>README.md</span><button title="移除引用">×</button></span>
+              </div>
+              <textarea class="box" rows="1" placeholder="写指令，拖文件进来当引用…" readonly></textarea>
+              <div class="cfoot">
+                <span class="cfchips">
+                  <button class="cfchip" title="模型"><span class="cat">模型</span><span>Sonnet 4.5</span>{{icon:chevD}}</button>
+                  <button class="cfchip" title="推理强度"><span class="cat">推理</span><span>高</span>{{icon:chevD}}</button>
+                </span>
+                <button class="send" aria-label="发送" title="发送 ⏎">{{icon:send}}</button>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <div class="status">
+      <span class="path">~/Code/rust/Bay</span>
+      <span>9 项 · 已选 1 项</span>
+      <span class="right"><span>Bay</span><span>2 面板 · 可用 182.4 GB</span></span>
+    </div>
+  </section>
+</div>
+
+<script>
+  // 原型页把明暗通过 hash 传进来（file:// 下拿不到父页面的 DOM）。
+  if (location.hash === '#dark') document.documentElement.dataset.theme = 'dark';
+</script>
+</body>
+</html>

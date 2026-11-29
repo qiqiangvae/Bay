@@ -83,39 +83,12 @@ h1 em{font-style:normal;color:var(--accent)}
 .meta span{display:inline-flex;align-items:center;gap:5px}
 .meta span::before{content:"";width:3px;height:3px;border-radius:50%;background:currentColor;opacity:.5}
 
-/* ================= 窗口 mock ================= */
-.shot{margin:44px 0 0;border-radius:14px;overflow:hidden;box-shadow:var(--shadow-lg);border:1px solid var(--line);background:var(--surface-2)}
-.shot .bar{display:flex;align-items:center;gap:7px;padding:9px 12px;border-bottom:1px solid var(--line);background:color-mix(in srgb,var(--surface) 70%,var(--surface-2))}
-.shot .lights{display:flex;gap:6px}
-.shot .lights i{width:10px;height:10px;border-radius:50%;background:#ff5f57;display:block}
-.shot .lights i:nth-child(2){background:#febc2e}
-.shot .lights i:nth-child(3){background:#28c840}
-.shot .crumb{margin-left:8px;font-size:11.5px;color:var(--faint);font-family:var(--mono)}
-.app{display:flex;height:clamp(300px,44vw,392px);background:var(--surface);font-size:12px}
-.app .side{width:190px;flex:none;border-right:1px solid var(--line);padding:10px 9px;display:flex;flex-direction:column;gap:3px;background:color-mix(in srgb,var(--surface-2) 60%,var(--surface))}
-.app .side .ws{display:flex;align-items:center;gap:7px;padding:5px 7px;border-radius:6px;color:var(--dim);font-weight:600;font-size:11.5px}
-.app .side .ws i{width:7px;height:7px;border-radius:50%;background:var(--accent);display:block}
-.app .side .ws .kbd{margin-left:auto}
-.app .side .hd{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--faint);padding:9px 7px 3px}
-.app .side .it{display:flex;align-items:center;gap:7px;padding:4.5px 7px;border-radius:6px;color:var(--text)}
-.app .side .it.act{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent-ink);font-weight:600}
-.app .side .it .kbd{margin-left:auto;opacity:.75}
-.app .side .ic{width:13px;height:13px;flex:none;border-radius:3px;background:currentColor;opacity:.32}
-.app .side .new{margin-top:auto;padding:5px 7px;color:var(--faint);font-size:11.5px}
-.app .panes{flex:1;display:flex;min-width:0}
-.app .pane{flex:1;min-width:0;display:flex;flex-direction:column;border-right:1px solid var(--line)}
-.app .pane:last-child{border-right:0}
-.app .pane .ph{display:flex;align-items:center;gap:6px;padding:8px 11px;border-bottom:1px solid var(--line);color:var(--dim);font-size:11px;font-family:var(--mono)}
-.app .pane .ph b{color:var(--text);font-weight:600;font-family:inherit}
-.app .pane .ph .kbd{margin-left:auto}
-.app .row{display:flex;align-items:center;gap:8px;padding:5.5px 11px;color:var(--dim)}
-.app .row:nth-child(odd){background:var(--line-soft)}
-.app .row .dt{width:9px;height:9px;border-radius:2.5px;flex:none;background:var(--faint);opacity:.5}
-.app .row.dir .dt{background:var(--link);opacity:.75;border-radius:2px}
-.app .row .nm{color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.app .row .sz{margin-left:auto;color:var(--faint);font-size:10.5px;font-family:var(--mono)}
-.app .row.sel{background:color-mix(in srgb,var(--link) 14%,transparent)}
-.app .row.sel .nm{color:var(--link);font-weight:600}
+/* ================= 首屏窗口（真 UI mock：bay-winmock.html） ================= */
+.shot{margin:46px 0 0;position:relative;aspect-ratio:1180/756;border-radius:12px;border:1px solid var(--line);box-shadow:var(--shadow-lg);overflow:hidden;background:var(--bg)}
+.shot iframe{position:absolute;top:0;left:0;width:1180px;height:756px;border:0;transform-origin:0 0;transform:scale(var(--k,1));pointer-events:none}
+.shot-cap{margin:11px 2px 0;font-size:12px;color:var(--faint);display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.shot-cap em{font-style:normal;color:var(--dim);font-weight:600}
+.shot-cap .sep-dot{width:3px;height:3px;border-radius:50%;background:currentColor;opacity:.45}
 .kbd{display:inline-flex;align-items:center;justify-content:center;min-width:19px;height:17px;padding:0 4px;border-radius:4px;border:1px solid var(--line);background:var(--surface-2);font:600 10px/1 var(--mono);color:var(--dim);letter-spacing:0}
 
 /* ================= 分区通用 ================= */
@@ -274,59 +247,18 @@ footer .fine{font-size:11.5px;color:var(--faint)}
   <div class="wrap">
     <div class="eyebrow rv"><i></i>v0.1.6 · macOS 12 起 · Intel 与 Apple 芯片通用</div>
     <h1 class="rv">像 Arc 一样组织目录，<br>像终端一样<em>一屏对照</em>。</h1>
-    <p class="lede rv">工作区 × 面板区 × 标签三层组织，侧栏把固定与临时分开；<span class="kbd">⌘D</span> 方向分栏，几个目录摆在一屏里对着搬。内置 Agent：面板里直接对话，选中文件右键即译，原文与译文逐段对照。</p>
+    <p class="lede rv">工作区 × 面板区 × 标签三层组织，侧栏把固定与临时分开；⌘D 方向分栏，几个目录摆在一屏里对着搬。内置 Agent：面板里直接对话，选中文件右键即译，原文与译文逐段对照。</p>
     <div class="cta rv">
       <a class="btn primary" href="#install">下载 for macOS</a>
       <a class="btn ghost" href="https://github.com/qiqiangvae/Bay">在 GitHub 上查看</a>
     </div>
     <p class="meta rv"><span>通用二进制</span><span>免安装，拖进「应用程序」</span><span>未签名，首次要右键放行</span><span>数据只在本机</span></p>
 
-    <!-- 窗口 mock -->
+    <!-- 窗口 mock：真 UI（ui/src/style.css + 真图标），见 bay-winmock.html -->
     <div class="shot rv" aria-hidden="true">
-      <div class="bar">
-        <div class="lights"><i></i><i></i><i></i></div>
-        <span class="crumb">~/Code/rust/Bay</span>
-      </div>
-      <div class="app">
-        <div class="side">
-          <div class="ws"><i></i>Bay<span class="kbd">⌃1</span></div>
-          <div class="hd">固定</div>
-          <div class="it"><span class="ic"></span>iCloud 云盘</div>
-          <div class="it act"><span class="ic"></span>主目录<span class="kbd">⌘1</span></div>
-          <div class="it"><span class="ic"></span>硬盘与卷</div>
-          <div class="hd">临时</div>
-          <div class="it"><span class="ic"></span>src<span class="kbd">⌘2</span></div>
-          <div class="it"><span class="ic"></span>docs<span class="kbd">⌘3</span></div>
-          <div class="new">＋ 新建面板区　⌘T</div>
-        </div>
-        <div class="panes">
-          <div class="pane">
-            <div class="ph"><b>ui</b><span class="kbd">⌘D</span></div>
-            <div class="row dir"><span class="dt"></span><span class="nm">src</span><span class="sz">—</span></div>
-            <div class="row"><span class="dt"></span><span class="nm">index.html</span><span class="sz">1.2K</span></div>
-            <div class="row"><span class="dt"></span><span class="nm">package.json</span><span class="sz">484</span></div>
-            <div class="row sel"><span class="dt"></span><span class="nm">main.ts</span><span class="sz">165K</span></div>
-            <div class="row"><span class="dt"></span><span class="nm">vite.config.ts</span><span class="sz">280</span></div>
-          </div>
-          <div class="pane">
-            <div class="ph"><b>src/app</b><span class="kbd">⌘⇧D</span></div>
-            <div class="row dir"><span class="dt"></span><span class="nm">agent.rs</span><span class="sz">—</span></div>
-            <div class="row"><span class="dt"></span><span class="nm">mcp.rs</span><span class="sz">14K</span></div>
-            <div class="row"><span class="dt"></span><span class="nm">fs.rs</span><span class="sz">31K</span></div>
-            <div class="row"><span class="dt"></span><span class="nm">watch.rs</span><span class="sz">6.4K</span></div>
-            <div class="row"><span class="dt"></span><span class="nm">state.rs</span><span class="sz">9.1K</span></div>
-          </div>
-          <div class="pane">
-            <div class="ph"><b>docs</b><span class="kbd">F5</span></div>
-            <div class="row"><span class="dt"></span><span class="nm">architecture.md</span><span class="sz">12K</span></div>
-            <div class="row dir"><span class="dt"></span><span class="nm">adr</span><span class="sz">8 篇</span></div>
-            <div class="row"><span class="dt"></span><span class="nm">mcp.md</span><span class="sz">5.6K</span></div>
-            <div class="row"><span class="dt"></span><span class="nm">prototype/</span><span class="sz">44</span></div>
-            <div class="row"><span class="dt"></span><span class="nm">README.md</span><span class="sz">12K</span></div>
-          </div>
-        </div>
-      </div>
+      <iframe src="bay-winmock.html" title="Bay 主窗口：左边是目录列表，右边同一面板区里是 Agent" loading="lazy"></iframe>
     </div>
+    <p class="shot-cap rv"><em>目录和 Agent 在同一个面板区里并排</em><span class="sep-dot"></span><span>⌘D 在当前面板区右侧分栏，右边那块直接换成一个 Agent 面板</span></p>
   </div>
 </section>
 
@@ -549,7 +481,8 @@ footer .fine{font-size:11.5px;color:var(--faint)}
       <li><b>导航</b>：吸顶细条，只留「Agent / 组织 / 外观 / 安装」四个锚点，Agent 排第一，右侧常驻下载按钮。</li>
       <li><b>首屏</b>：定位句（Arc 式组织 + 终端式一屏对照）+ 两个动作（下载 / GitHub）+ 一行硬信息（通用包、免安装、未签名）+ 窗口示意。</li>
       <li><b>Agent 暗带提到首屏之后第一段</b>：整段反色抢注意力——三张卡（选中即译 / 边界 / 提示词分层）+ 一张「原文 / 译文」对照卡，用能看见的东西证明能力，而不是罗列功能。</li>
-      <li><b>三段能力</b>：组织方式、方向分栏、键盘闭环——每段左文右图交替，图全是 CSS 画的界面示意，不放截图。</li>
+      <li><b>首屏窗口</b>：不是画的示意图，是把 app 自己的 <code>ui/src/style.css</code> 与真图标装进一个 iframe（<code>bay-winmock.html</code>，由 <code>build-winmock.mjs</code> 从模板生成），按 1180px 真实窗口尺寸排版后等比缩到容器宽。左边目录、右边同一面板区里的 Agent，工具栏 / 侧栏 / 状态栏都是 app 的原始结构与原始样式。</li>
+      <li><b>三段能力</b>：组织方式、方向分栏、键盘闭环——每段左文右图交替，图是 CSS 画的低层级示意（这里可以抽象，首屏那张不抽象）。</li>
       <li><b>外观</b>：三张皮肤卡 + 强调色色点，一眼看懂「两根轴」。</li>
       <li><b>安装</b>：三步（第三步是右键打开）+ 下载行 + 一块警示说明「为什么双击打不开」和三种放行办法。不写 brew 命令（cask 还没发布）。</li>
       <li><b>已知边界</b>：把 README 的「还没有」摊开写。这是信任来源，也是减少提问的手段。</li>
@@ -561,6 +494,8 @@ footer .fine{font-size:11.5px;color:var(--faint)}
       <li>强调色取应用默认的青绿 <code>#1f8f81</code>，链接蓝 <code>#0a6cff</code> 只用在选中与提示上；暗色下各提亮一档。</li>
       <li>明暗跟随系统，右上角可手切；卡片只用一层发丝边框 + 极轻阴影，不堆玻璃，避免跟应用自己的「液态玻璃」抢戏。</li>
       <li>首屏背后两团低饱和径向光，只负责把视线收到标题上；不画网格、不加噪点、不用渐变文字。</li>
+      <li>首屏窗口不重新设计——它就是 app 本身。因此它跟着 <code>style.css</code> 自动更新：改完 UI 重跑一次生成脚本，官网首屏就同步了。</li>
+      <li>原型页切明暗时把 <code>#dark</code> 递给 iframe，深色下那张窗口也一起变（file:// 下跨文档拿不到 DOM，只能用地址）。</li>
       <li>动效只有滚动渐显（16px 上移，700ms），<code>prefers-reduced-motion</code> 下全部关掉。</li>
     </ul>
 
@@ -575,6 +510,7 @@ footer .fine{font-size:11.5px;color:var(--faint)}
     <h3>落地方式（确认后执行）</h3>
     <ul>
       <li><code>site/index.html</code> 单文件，无外部字体 / 无 CDN / 无统计脚本；<code>site/CNAME</code> 写 <code>bay.qiqiang.online</code>。</li>
+      <li>首屏那张窗口跟着发布：<code>site/bay-winmock.html</code>，样式与图标内联进去（Pages 上不能链仓库里的 <code>ui/</code> 目录），由生成脚本出这一份。</li>
       <li><code>.github/workflows/pages.yml</code>：push 到 main 时用官方 Pages 动作发布 <code>site/</code>。不走「从分支根目录发布」，否则 <code>docs/</code> 里的内部文档会一起挂到公网。</li>
       <li>仓库 Settings → Pages 的 Source 需要切到 GitHub Actions（一次操作，我用 API 改）。</li>
       <li>下载按钮先指向 Releases 页面；等 cask 发出来再加一行 <code>brew install --cask</code>。</li>
@@ -604,9 +540,13 @@ footer .fine{font-size:11.5px;color:var(--faint)}
   var root = document.documentElement;
   var mq = window.matchMedia('(prefers-color-scheme: dark)');
   var manual = null;
+  var frame = document.querySelector('.shot iframe');
   function apply(){
     var dark = manual === null ? mq.matches : manual === 'dark';
     root.setAttribute('data-theme', dark ? 'dark' : 'light');
+    // mock 是独立文档（file:// 下跨文档拿不到 DOM），明暗只能靠地址栏 hash 递进去
+    var next = 'bay-winmock.html' + (dark ? '#dark' : '#light');
+    if (frame && frame.getAttribute('src') !== next) frame.src = next;
   }
   apply();
   mq.addEventListener('change', function(){ if (manual === null) apply(); });
@@ -614,6 +554,15 @@ footer .fine{font-size:11.5px;color:var(--faint)}
     manual = root.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
     apply();
   });
+
+  // 首屏窗口按 1180 的设计宽度排版（等于 app 在 1180px 窗口下的真实布局），再等比缩到容器宽
+  var shot = document.querySelector('.shot');
+  if (shot) {
+    var fit = function(){ shot.style.setProperty('--k', (shot.clientWidth / 1180).toFixed(4)); };
+    fit();
+    if (window.ResizeObserver) new ResizeObserver(fit).observe(shot);
+    else window.addEventListener('resize', fit);
+  }
 
   // 滚动渐显
   var els = document.querySelectorAll('.rv');
