@@ -9,6 +9,7 @@
 
 1. 每次打包必须同时打上 tag；
 2. 如果是小优化，则用小版本号，如 0.1.1 -> 0.1.2；
+3. 发版（提交 → 打包 → tag → GitHub Release → Homebrew tap → 官网）按 [docs/agents/release.md](docs/agents/release.md) 这个操作手册走：顺序、命令、校验清单都在里面，别临时发明步骤。其中两件事最容易漏——推送要用 `git send-pack`（这台机器 `git push` 会被杀），Release 传完必须回读 sha256。
 
 ## Agent skills
 
