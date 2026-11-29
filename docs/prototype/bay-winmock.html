@@ -1,7 +1,8 @@
 <!doctype html>
 <!--
   官网首屏用的主窗口 mock。**这是模板**：形如 icon:名字 / ficon:名字 的花括号占位符，由 build-winmock.mjs
-  换成 ui/src/icons.ts 与 ui/src/fileicons.ts 里的真图标；样式直接吃 ui/src/style.css（不复制、不近似）。
+  换成 ui/src/icons.ts 与 ui/src/fileicons.ts 里的真图标；样式占位符会被换成两种形态：原型那份链 ui/src/style.css，站点那份（site/bay-winmock.html）把整份
+  style.css 内联进去——Pages 上不能链仓库里的 ui/ 目录。
   改 mock 请改这个模板再生成：
 
       node docs/prototype/build-winmock.mjs
