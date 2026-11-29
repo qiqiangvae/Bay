@@ -1341,6 +1341,25 @@ function transfer(moving: boolean): void {
   transferTo(moving);
 }
 
+/** 压缩：落点是面板当前目录（搜索态也一样），名字与重名由 Rust 侧定。 */
+function compressSelection(pageId: string, lead: string): void {
+  const page = pageOf(pageId);
+  if (!page || !isDirPage(page)) return;
+  const sources = selectedPaths(pageId, lead);
+  if (!sources.length) {
+    toast('先选中要压缩的项目');
+    return;
+  }
+  const op: OpRequest = { kind: 'compress', sources, destDir: page.path };
+  void startOp(op, { label: '压缩', sources, destDir: page.path, op });
+}
+
+/** 解压：落点是压缩包旁边新建的同名目录，由 Rust 侧起名与剥目录。 */
+function extractArchive(path: string): void {
+  const op: OpRequest = { kind: 'extract', archive: path };
+  void startOp(op, { label: '解压', sources: [path], op });
+}
+
 function trashSelection(pageId: string): void {
   if (!isDirPage(pageOf(pageId))) return;
   const paths = selectionPaths(pageId);
@@ -2897,6 +2916,12 @@ function runMenu(run: MenuRun, arg: string | undefined, pageId: string): void {
       return;
     case 'moveTo':
       transferTo(true, arg);
+      return;
+    case 'compress':
+      if (arg) compressSelection(pageId, arg);
+      return;
+    case 'extract':
+      if (arg) extractArchive(arg);
       return;
     case 'translate':
       void translateSelection();

@@ -30,6 +30,17 @@ describe('撤销：由操作反推反向指令', () => {
     });
   });
 
+  it('压缩 / 解压：把新建的那一个移进废纸篓', () => {
+    expect(buildUndo({ kind: 'compress', sources: ['/src/报告'], destDir: '/src' }, ['/src/报告.zip'])).toEqual({
+      label: '已撤销压缩',
+      inverse: { kind: 'trash', paths: ['/src/报告.zip'] },
+    });
+    expect(buildUndo({ kind: 'extract', archive: '/src/报告.zip' }, ['/src/报告'])).toEqual({
+      label: '已撤销解压',
+      inverse: { kind: 'trash', paths: ['/src/报告'] },
+    });
+  });
+
   it('新建文件夹：移进废纸篓', () => {
     const op: OpRequest = { kind: 'mkdir', dir: '/src', name: '未命名文件夹' };
     expect(buildUndo(op, ['/src/未命名文件夹'])).toEqual({

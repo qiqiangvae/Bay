@@ -63,6 +63,10 @@ pub enum OpRequest {
     Mkdir { dir: String, name: String },
     #[serde(rename_all = "camelCase")]
     Trash { paths: Vec<String> },
+    #[serde(rename_all = "camelCase")]
+    Compress { sources: Vec<String>, dest_dir: String },
+    #[serde(rename_all = "camelCase")]
+    Extract { archive: String },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -173,7 +177,7 @@ pub struct OpCtx {
 }
 
 impl OpCtx {
-    fn emit(&self, event: OpEvent) {
+    pub(crate) fn emit(&self, event: OpEvent) {
         (self.sink)(event);
     }
 }
@@ -505,6 +509,10 @@ pub fn execute(request: OpRequest, ctx: &OpCtx) -> Result<Vec<String>, OpFailure
         OpRequest::Rename { path, new_name } => no_partial(rename(&path, &new_name)),
         OpRequest::Mkdir { dir, name } => no_partial(mkdir(&dir, &name)),
         OpRequest::Trash { paths } => trash(&paths, ctx),
+        OpRequest::Compress { sources, dest_dir } => {
+            no_partial(crate::core::archive::compress(&sources, &dest_dir, ctx))
+        }
+        OpRequest::Extract { archive } => no_partial(crate::core::archive::extract(&archive, ctx)),
     }
 }
 
@@ -1215,6 +1223,16 @@ mod tests {
         assert_eq!(failure.created.len(), 1, "已经复制成功的那条要报出来");
         assert!(failure.created[0].ends_with("good.txt"));
         assert!(dst.join("good.txt").exists());
+    }
+
+    #[test]
+    fn compress_and_extract_payloads_match_the_frontend_shape() {
+        let compress: OpRequest =
+            serde_json::from_str(r#"{"kind":"compress","sources":["/a/b"],"destDir":"/a"}"#).unwrap();
+        assert!(matches!(compress, OpRequest::Compress { .. }));
+        let extract: OpRequest =
+            serde_json::from_str(r#"{"kind":"extract","archive":"/a/b.zip"}"#).unwrap();
+        assert!(matches!(extract, OpRequest::Extract { .. }));
     }
 
     #[test]

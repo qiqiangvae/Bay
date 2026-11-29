@@ -17,6 +17,14 @@ export function expand(path: string, home: string): string {
   return path;
 }
 
+/** 认得的压缩包后缀：菜单只在单选压缩包时给「解压」。与 Rust `core/archive.rs` 的 EXTS 同一份口径。 */
+const ARCHIVE_EXTS = ['.tar.gz', '.tar.bz2', '.tar.xz', '.tgz', '.tbz2', '.txz', '.zip', '.tar', '.gz', '.bz2', '.xz'];
+
+export function isArchiveName(name: string): boolean {
+  const lower = name.toLowerCase();
+  return ARCHIVE_EXTS.some((ext) => lower.endsWith(ext));
+}
+
 export function baseName(path: string): string {
   if (path === '/') return '/';
   const trimmed = path.replace(/\/+$/, '');

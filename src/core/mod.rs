@@ -1,3 +1,4 @@
+pub mod archive;
 pub mod browse;
 pub mod error;
 pub mod measure;

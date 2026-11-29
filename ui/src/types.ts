@@ -178,7 +178,9 @@ export type OpRequest =
   | { kind: 'move'; sources: string[]; destDir: string; policy: ConflictPolicy }
   | { kind: 'rename'; path: string; newName: string }
   | { kind: 'mkdir'; dir: string; name: string }
-  | { kind: 'trash'; paths: string[] };
+  | { kind: 'trash'; paths: string[] }
+  | { kind: 'compress'; sources: string[]; destDir: string }
+  | { kind: 'extract'; archive: string };
 
 export type OpProgress = { opId: string; phase: 'scan' | 'run'; done: number; total: number; current: string | null };
 export type OpConflict = { opId: string; source: string; dest: string; isDir: boolean };

@@ -39,6 +39,10 @@ export function buildUndo(op: OpRequest, created: string[]): UndoEntry | null {
     }
     case 'mkdir':
       return created.length ? { label: '已撤销新建', inverse: { kind: 'trash', paths: created } } : null;
+    case 'compress':
+      return created[0] ? { label: '已撤销压缩', inverse: { kind: 'trash', paths: [created[0]] } } : null;
+    case 'extract':
+      return created[0] ? { label: '已撤销解压', inverse: { kind: 'trash', paths: [created[0]] } } : null;
     case 'trash': {
       // 按入参顺序一一对应；少一个落点就没法可靠搬回，整条不给撤销。
       if (created.length !== op.paths.length || created.some((path) => !path)) return null;

@@ -175,6 +175,7 @@ Bay 把两者合起来：侧边栏里的每个条目都是一个**页面**，页
 | 排序/过滤 | 前端 | 排序要全量条目，前端已有；Rust 不维护视图状态。 |
 | 监听 | `fsevents` crate（FSEvents 原生绑定），200ms 去抖 + `IgnoreSelf` | 省 CPU，能拿到精确的受影响目录；本进程自己的操作由 `op:done` 触发刷新，不重复刷。只监听当前面板区的面板目录，切面板区时差量 watch/unwatch。 |
 | 文件操作 | 独立线程执行 + 手写分块复制，同卷 `clonefile` 零拷贝，操作全局串行 | `std::fs::copy` 无进度回调；`clonefile` 同卷瞬间完成且保留 xattr/时间戳。串行是为了不让两个操作同时写同一个目标目录（冲突弹窗期间后续操作在队列里等着）。 |
+| 压缩与解压 | 右键两项，走现有 op 管线（进度 / 取消 / 撤销 / 串行）；创建单选 `ditto`（Finder 同源，保留 xattr 与资源叉）、多选 `bsdtar --format zip`（ditto 不接受多个源）；解压 `bsdtar`（zip / tar / gz / bz2 / xz 一个入口，先 `-tf` 列成员校验越界，唯一顶层目录用 `--strip-components` 剥掉）；落点固定为「面板目录 / 包旁新建同名目录」，重名自动 `名字 2`，不覆盖、不弹冲突 | 压缩 / 解压只是「读一批条目、写一个条目」，复用已有 op 线程、进度、取消与撤销栈，不另开一套进程体系；不引第三方压缩库——macOS 永远有这两个工具，越界路径、编码、元数据都不必自己写；不覆盖加独立目录，让撤销永远是「移废纸篓」这一种反向指令 |
 | 剪贴板互通 | 写系统剪贴板用 NSURL 文件 URL，读回用 `readObjectsForClasses:options:` 再按 `isFileURL` 过滤；用 `changeCount` 认所有权，500ms 轮询发现外部变化，`⌘V` 当场再读一次 | 写文件 URL 是 Finder 与其它应用都能直接接的最低口径；不做 file promise（要自己接系统粘贴协议，成本远高于收益），因此剪切出去是复制。轮询换不来通知，但粘贴那一刻重读把「最后一刻」补上 |
 | 删除 | `NSFileManager.trashItemAtURL` | 系统负责跨卷废纸篓、同名处理、`.DS_Store`。 |
 | 打开/定位 | `NSWorkspace.openURL` / `selectFile:inFileViewerRootedAtPath:` | 不经 shell，交给系统默认应用。 |
@@ -205,7 +206,8 @@ Bay 把两者合起来：侧边栏里的每个条目都是一个**页面**，页
 │  app/  commands.rs（命令薄壳 + 线程编排 + run_serial）· events.rs（事件载荷）    │
 │        state.rs（操作表/串行锁/监听/列取表）· agent.rs（ACP 子进程与会话）       │
 │  core/ browse.rs（列目录 / 递归搜索）· ops.rs（复制/移动/重命名/新建/废纸篓）    │
-│        measure.rs（目录大小）· watch.rs（FSEvents）· pathutil.rs · error.rs      │
+│        archive.rs（压缩 / 解压：ditto + bsdtar）· measure.rs（目录大小）          │
+│        watch.rs（FSEvents）· pathutil.rs · error.rs                              │
 │  platform/ trash · reveal · volumes · preview · dragout · clipboard · appicon · fonts · apps（objc2）│
 └────────────────────────────────────┬───────────────────────────────────────────┘
      macOS：文件系统 / FSEvents / LaunchServices / TCC / 外部 ACP Agent 子进程
@@ -234,6 +236,7 @@ Bay/
 │   ├── core/
 │   │   ├── browse.rs           # 列目录 + 递归搜索（批 256）
 │   │   ├── ops.rs              # 复制/移动/重命名/新建/废纸篓 + 进度/冲突/取消
+│   │   ├── archive.rs          # 压缩 / 解压：ditto + bsdtar、成员校验、进度与取消
 │   │   ├── measure.rs          # 简介用的目录大小遍历
 │   │   ├── watch.rs            # FSEvents 订阅与去抖
 │   │   ├── pathutil.rs         # NFC / 大小写 / 父子判断 / 命名规则
@@ -587,6 +590,8 @@ pub enum OpRequest {
     Rename { path: String, new_name: String },
     Mkdir  { dir: String, name: String },
     Trash  { paths: Vec<String> },
+    Compress { sources: Vec<String>, dest_dir: String },
+    Extract  { archive: String },
 }
 ```
 
@@ -760,6 +765,17 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 - **收路径**：`RunEvent::Opened`（Finder「打开方式」、拖到 Dock 图标、`open -a Bay <目录>`）只取 `file://`；argv（`Bay <目录>`）只留确实存在、不以 `-` 开头的参数。两条路都排进 `open_request` 的进程内队列（不用 `AppState`：冷启动时 `openURLs` 可能比 `setup` 先到，那一刻 `AppState` 还没建好）并 drop 掉重复项，然后把窗口 `unminimize` / `show` / `set_focus`（窗口还没建好就跳过），再发 `app:open-paths`。冷启动时前端还没起，事件发不到，队列兜住这一批。
 - **落地**：前端在 boot 收尾取一次、之后每收到 `app:open-paths` 再取一次；一个路径一块新面板区，复用目录行右键「在新面板区中打开」的 `openPathInNewGroup`（临时标签、插在当前面板区之后并切过去）。路径本身不是目录时（`Bay <文件>`）落到它所在的目录。
 
+### 9.15 压缩与解压
+
+- **入口**：行菜单一组两项，在「复制到 / 移动到」之后、「重命名」之前。`sel > 0` 有「压缩」（单选写 `压缩「名字」`，多选写 `压缩 N 项`）；只有「单选且后缀认得」才有「解压到此处」。不可用项整项不出现；不进工具栏、不给快捷键。
+- **两件工具的分工**：创建单选走 `ditto -c -k --sequesterRsrc`（目录加 `--keepParent`，文件不加——对它来说 keepParent 是「把父目录一起装进去」）；多选 ditto 会直接拒绝（`Can't archive multiple sources`），改走 `bsdtar --format zip -cf`，每个源用 `-C <父目录> <名字>` 交错传，包里只留基名。解压一律 `bsdtar -xf <包> -C <落点> -v`；它是唯一一个 zip / tar / gz / bz2 / xz 通吃、还带逐条输出的工具。
+- **落点与命名**：压缩落到面板当前目录（搜索态也一样），单源 `名字.zip`、多源 `归档.zip`；解压落到包所在目录新建 `<去掉后缀的名字>/`，单成员包（`foo.log.gz`、只装一个文件的 tar）按成员名的前半段起目录，免得出现 `foo.log/foo.log` 这种同名套一层。重名一律用 `pathutil::unique_name_in` 变成 `名字 2`，**从不覆盖、也不进冲突弹窗**。
+- **不多套一层**：解压前先 `bsdtar -tf` 列成员，若所有成员都在同一个顶层目录下（`__MACOSX/` 是 ditto 塞的资源叉，不参与判断），就加 `--strip-components 1` 把内容直接解进新建目录；否则原样展开进去。
+- **进度与取消**：压缩先发一条 `scan` 事件，界面停在「扫描中」（ditto 没有逐条输出，算不出百分比）；解压的 `total` 是列成员数，`-v` 每写一条打到 stderr 的 `x ` 行记一次，主循环每 100ms 推一次 `run`。取消 = kill 子进程；两者都由 `ops` 的串行锁与 `op_cancel` 通道管，期间关窗与 `⌘Q` 照旧被拦。
+- **半成品**：取消 / 失败时，压缩删掉刚建的那个 zip，解压删掉刚建的那个目录——两者都是本次新建、路径已确认不存在，留着只会让人误以为成功。成功时 `created` 就是这一个条目，撤销 = 移进废纸篓。
+- **名字编码**：C 区域下 `bsdtar` 会把非 ASCII 名打成 `\346\227\245` 这种八进制转义，所以两个要读名字的子进程都固定 `LC_ALL=en_US.UTF-8`；解码失败（非法 UTF-8）时目录名退回包名，不把替换符写进路径。
+- **失败文案**：读不了包 / 越界成员 / 不支持的格式给具体原因；工具失败取 stderr 第一行；stderr 里出现 `passphrase` 或 `password` 一律折成「需要密码的压缩包暂不支持（第一版）」。
+
 ## 10. 交互与快捷键
 
 | 区域 | 交互 |
@@ -825,6 +841,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 
 - **谁在主线程**：Tauri 的同步命令在 IPC 回调线程上内联执行（等价于主线程），所以 `volumes`（`statfs` 每个挂载点）与 `open_apps`（每个候选应用离屏光栅化 32px 图标）改成 `async fn` + `spawn_blocking`；`preview_close` 把子进程的 `wait` 丢到后台线程。掉线的 SMB/NFS 不会再把整个界面冻住。
 - 文件操作在独立线程执行，全局串行；每个 op 有取消标志，块边界、每个条目之间与**大文件分块循环的每一块之前**都检查。
+- 压缩 / 解压的子进程同样在这条线程上等：stdin 接 `/dev/null`（不然加密包会在 stderr 上反复问密码），stderr 由独立线程逐行读走（不读会把管道写满、子进程卡死），主循环每 50ms 看一次取消标志，命中就 kill + wait 回收。
 - **panic 收口**：串行段收在 `app/commands.rs` 的 `run_serial` 里——`catch_unwind` 包住 `ops::execute`，不管正常返回、报错还是 panic，都必发一条 `op:done` 并从 `AppState.ops` 里摘掉这一条；锁被毒化时取 `into_inner()` 继续跑。`busy()` 遇毒化锁按「没有操作在跑」处理。否则一次 panic 会连锁成「前端永远转圈 + 窗口永远关不掉」。
 - op 只要还在 `AppState.ops` 里（含排队等锁的），关窗与 `⌘Q` 都被拦下并发 `app:close-blocked`，前端提示「等它完成或取消后再退出」：中途退出会留下半截文件。
 - 冲突等待用 100ms 超时轮询，既能被 `op_resolve` 唤醒，也能被 `op_cancel` 立即打断。
@@ -842,6 +859,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 - 命令入口统一校验：绝对路径、不含 NUL、源存在；目标不得位于源子树内。
 - 例外：`open_apps` 只把路径交给 LaunchServices 问「谁能打开它」，不读也不写，因此不做 `validate_path`；它返回的只是候选应用列表。
 - 不跟随符号链接写入（目标是链接时替换链接本身）。
+- 解压是信任边界：先 `bsdtar -tf` 列全部成员，绝对路径、任一 `..` 分量、NUL 命中即**整包拒绝**（不能指望解压器逐条报错后还照写一半）；工具参数一律走 argv，不拼 shell，`-` 开头的源名补 `./`。
 - 大小写改名先比 `dev + ino`：大小写敏感卷上不覆盖同名不同 case 的文件。
 - `open_path` / `reveal_in_finder` / `open_with_app` 只接受已存在路径，不经 shell。
 - Agent 的启动命令是**用户自己写在设置里的**，由 `sh -c` 执行——这是配置项不是外部输入，界面不提供任何来自文件的命令拼接。
@@ -872,9 +890,9 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 
 ## 16. 测试策略
 
-`cargo test` **77 项**、`pnpm test` **315 项**（22 个文件），全部是单测，没有集成测试与端到端。
+`cargo test` **91 项**、`pnpm test` **332 项**（24 个文件），全部是单测，没有集成测试与端到端。
 
-- **Rust**：`pathutil`（NFC / 大小写 / 父子 / 命名 / 冲突命名）、`browse`（隐藏过滤、包与扩展名、错误码映射；搜索剪枝与跳过计数、`!` 例外、`.bayignore`）、`ops`（目录树复制、移动、跳过 / 覆盖、进子树拒绝、重命名与大小写重命名、mkdir、取消、移动合并目录、跳过留在源、分块复制两处取消、失败时带出已落盘条目、同文件判定）、`volumes`、`watch`、`fonts`、`apps`、`measure`、`agent`（流式 kind 映射、stopReason 线名）、`commands`（state.json 备份、panic 回 `OpDone` 且不毒化锁、毒化锁后仍能跑完操作）、`open_request`（file URL → 路径、argv 只留存在的非开关参数、队列去重与取空）。
+- **Rust**：`pathutil`（NFC / 大小写 / 父子 / 命名 / 冲突命名）、`browse`（隐藏过滤、包与扩展名、错误码映射；搜索剪枝与跳过计数、`!` 例外、`.bayignore`）、`ops`（目录树复制、移动、跳过 / 覆盖、进子树拒绝、重命名与大小写重命名、mkdir、取消、移动合并目录、跳过留在源、分块复制两处取消、失败时带出已落盘条目、同文件判定）、`volumes`、`watch`、`fonts`、`apps`、`measure`、`archive`（后缀识别、越界成员、剥目录判断、用 ditto / bsdtar 在临时目录里真压真解一遍）、`agent`（流式 kind 映射、stopReason 线名）、`commands`（state.json 备份、panic 回 `OpDone` 且不毒化锁、毒化锁后仍能跑完操作）、`open_request`（file URL → 路径、argv 只留存在的非开关参数、队列去重与取空）。
 - **前端**：纯函数与表（`layout` / `workspace` / `actions` / `menu` / `settings` / `sidebar` / `state` / `panes` / `fileicons` / `undo` / `list` / `drag` / `clip` / `size` / `accent` / `apps` / `format` / `inspector` / `agent` / `agentpresets` / `translate` / `result`），覆盖面板树不变量、动作可用性与场景顺序、`state.json` 读回与降级、撤销反推、拖放落点、换目录先取消上一条请求、observer 重绑、按在场页面清理会话与结果。
 - **没有自动测试的地方**（靠手测或读码）：`main.ts` 的交互编排（`runAction` / `runMenu` / 操作队列 / 撤销接线）、`ipc.ts` 的名字对齐（`tsc` 只兜类型不兜名字）、`platform/*` 的 AppKit 调用、系统剪贴板的读写（会碰真实剪贴板，不放进自动测试）、真实的 ACP 会话与掉线网络卷。改这些地方时按 §9 的流程逐条手测。
 
@@ -893,6 +911,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 | 系统剪贴板互通 | `⌘C` / `⌘X` 写系统剪贴板（Finder 与其它应用可粘贴）、外部复制的文件 `⌘V` 粘进来（按复制）、`changeCount` 认所有权、剪切粘贴后清空 | 已完成 |
 | 从 Finder 打开 | Finder「打开方式」/ 拖到 Dock 图标 / `open -a Bay <目录>` / 命令行 `Bay <目录>`：`public.folder` 声明、`RunEvent::Opened` + argv 收路径、冷启动排队、每个路径一块新面板区 | 已完成 |
 | Agent 与翻译 | ACP 客户端（一个进程、一个会话、一轮一问一答）、会话配置项（模型 / 推理强度）、Agent 页与结果页、翻译的段对对照、拖入落点 | 已完成（0.1.4） |
+| 压缩与解压 | 右键「压缩」/「解压到此处」、进度与取消、撤销、越界成员整包拒绝 | 已完成 |
 | M3 检索与预览 | 目录递归搜索、简介抽屉（含目录大小遍历）已完成；Finder 标签、包处理（Quick Look 已用系统面板落地）待做 | 进行中 |
 | M4 打磨 | 图标缩略图、多窗口、签名公证、性能（分栏缝拖拽已实现，空格预览与键位收敛同批落地） | 进行中 |
 
@@ -917,6 +936,12 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 - **多选拖影没有数量**：`DragItem::Files` 给每个条目同一套拖动框与图标，系统画出来是一摞重叠图标，看起来只有一个；要角标得自己合成 PNG。
 - **目录大小可能很慢**：家目录 / 卷根要遍历几十万条，抽屉里只有不定长进度条与「停止」；缓存键是目录自身 mtime，只改内容不改目录时命中旧值。
 - **Quick Look 面板**：走 `qlmanage -p`，面板不属于本窗口、不跟选中项走、也不能内嵌；要内嵌得换 `QLPreviewPanel` 并挂进响应链。
+- **压缩没有百分比**：单选走 ditto，它只报开头一行，界面停在「扫描中」；多选走 bsdtar 写 zip，也没接逐条进度。要百分比就得换创建路径（`zip -ry` / `bsdtar` 的逐条输出），代价是丢 xattr 与资源叉。
+- **多选压缩的元数据与单选不同**：单选 ditto 保留 xattr / 资源叉（包里带 `__MACOSX`），多选 bsdtar 不保留；产物都能被 Finder 与 Windows 打开，但「发给别人」时资源叉只在单选产物里。
+- **中文名没有 UTF-8 标记**：ditto 与 Info-ZIP 在 macOS 上都不打这个标记，Windows 侧显示取决于对方解压器——Finder 自己造的包同样如此，先与它对齐。
+- **加密包第一版不支持**：bsdtar 在 stdin 被关掉时会反复要密码（stderr 刷一大片后失败），所以把 `passphrase` / `password` 拦成一句「暂不支持」，不弹输入框。
+- **解压失败会删掉刚建的目录**：与复制的「留下半成品」不同——目录是本进程刚建的，路径也确认过不存在，删掉比留一堆半截文件干净；代价是解压到一半手工救不回来。
+- **7z / rar 未纳入**：libarchive 上游能读，但 Apple 自带这份没有公开承诺，菜单与后端都不认这两个后缀。
 - **主线程阻塞的残余**：`volumes` / `open_apps` 已挪到阻塞池，但 `places`（几次 `exists`）、`choose_app`（开系统面板）与 `preview_file`（spawn `qlmanage`）仍是同步命令；这些在掉线网络卷上仍可能顿一下，暂按「代价可接受」保留。
 - **panic 之后这一条 op 的 `created` 丢失**：`run_serial` 能保证回一条 `OpDone` 并解锁，但 panic 发生在 `ops::execute` 内部时，runner 里已经落盘的清单随解栈丢失，前端拿不到那半截；这是「宁可少报也不要卡死」的取舍。
 
@@ -964,3 +989,4 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 - 2026-11-29：面板区组号改成固定区优先（固定区没出现的组顺延），`⌘N` 快捷键按同一顺序切。
 - 2026-11-29：方块图标按钮清掉浏览器默认的 `padding`——底栏四枚窗口控件、侧栏收起键、卡片菜单、面板返回 / 前进与面板菜单的图标不再偏悬停底色右侧 2–3.5px；原型同步。
 - 2026-11-29：文件列表可手动刷新——工具栏显示组、面板空白菜单与 `⌘R` 三个入口，搜索态重跑同一条搜索。
+- 2026-11-29：压缩与解压：右键两项，创建 ditto / 多选 bsdtar、解压 bsdtar，越界成员整包拒绝，撤销走废纸篓。
