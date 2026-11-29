@@ -848,7 +848,7 @@ print(len(reader.pages))   # 24</code></pre>
                 把附录的译文开在报告旁边，我要对着看
               </div>
               <div class="tool" style="margin-top:2px" data-s="beside"><div class="th"><svg class="g s12"><use href="#i-spark"/></svg><span class="nm">bay: bay_show</span><span>sub_7_2</span><span class="t ok">placed: beside</span></div></div>
-              <div class="ctx" data-s="beside">agent 只会说 <code style="font:10.5px ui-monospace,Menlo,monospace;background:var(--chip);padding:1px 4px;border-radius:3px">here / beside / tab</code>，分到哪个组、往哪边切由界面决定；不抢键盘焦点，也不碰你另外那块面板。</div>
+              <div class="ctx" data-s="beside">agent 只会说 <code style="font:10.5px ui-monospace,Menlo,monospace;background:var(--chip);padding:1px 4px;border-radius:3px">here / beside</code>，分到哪个面板区、往哪边切由界面决定；不抢键盘焦点，也不碰你另外那块面板。</div>
 
               <!-- 边写边出：面板边出，卡片头读数派生，竖条上还没有这一份 -->
               <div class="msg me" data-s="pfill">
@@ -1338,7 +1338,7 @@ print(len(reader.pages))   # 24</code></pre>
         <li><b>保存归 agent 自己的脚本</b>，Bay 不提供导出工具、也不替它落盘；写完用 <code>bay_point</code> 指一下就算完事。面板上的「导出…」是用户自己的动作。</li>
         <li><code>bay_point</code> 是<b>描边</b>不是填充：填充是选中，描边是「看这里」。不改 <code>view.sel</code>、不进状态栏计数、不抢焦点，2 秒后自己淡出；<code>note</code> 跟着一起出现一起消失。</li>
         <li>父目录没开面板 → 回 <code>hit: 0</code>，界面一动不动、不替你导航；要过去看是 <code>bay_show</code> 的事。两条路分开，用户看得出「指给你」和「打开」的区别。</li>
-        <li><code>bay_show</code> 的 <code>place</code> 只认 <code>here</code> / <code>beside</code> / <code>tab</code>：<code>beside</code> 就是并排对照。幂等——已经显示着就什么都不做，回执回 <code>placed</code> / <code>created</code>。</li>
+        <li><code>bay_show</code> 的 <code>place</code> 只认 <code>here</code> / <code>beside</code> / <code>tab</code>：<code>beside</code> 就是并排对照。幂等——已经显示着就什么都不做，回执回 <code>placed</code> / <code>created</code>；打开目录时会等条目读完再回执，紧接着的指向不会误判。</li>
         <li>agent 只说 target（路径 / <code>sub_...</code>）与 <code>place</code>，<b>不出现组号、方向、比例</b>；面板 id、布局、分割比例既不进契约也不接受它构造。</li>
         <li>没有面板代号（A / B / C）：代号指「槽位」，随开关与拖拽漂移，而对话是历史——写进去就指错。同名的两份结果靠面板头的父目录区分。</li>
       </ul>

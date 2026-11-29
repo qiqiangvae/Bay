@@ -630,7 +630,7 @@ describe('非目录页（Agent / 结果）', () => {
     const agent = makeAgentPage();
     const result = makeResultPage();
     expect(agent.kind).toBe('agent');
-    expect(result.kind).toBe('result');
+    expect(result.kind).toBe('translation');
     for (const page of [agent, result]) {
       expect(page.path).toBe('');
       expect(page.hist).toEqual([]);
@@ -665,7 +665,7 @@ describe('非目录页（Agent / 结果）', () => {
     const ws = fixture();
     ws.pages.push(makeAgentPage(), makeResultPage());
     ensureInvariants(ws, HOME);
-    expect(ws.pages.some((page) => page.kind === 'agent' || page.kind === 'result')).toBe(false);
+    expect(ws.pages.some((page) => page.kind === 'agent' || page.kind === 'translation')).toBe(false);
   });
 
   it('复制工作区时保留页面种类，不把 Agent 页当成目录页复制', () => {
@@ -738,13 +738,13 @@ describe('结果面板的打开方式', () => {
     const ws = homeOnly();
     const dir = ws.pages[0].id;
     const page = openResultPage(ws);
-    expect(page.kind).toBe('result');
+    expect(page.kind).toBe('translation');
     expect(paneIds(ws.groups[0].node)).toEqual([dir, page.id]);
     expect(ws.focused).toBe(page.id);
 
     const again = openResultPage(ws);
     expect(again.id).toBe(page.id);
-    expect(ws.pages.filter((item) => item.kind === 'result')).toHaveLength(1);
+    expect(ws.pages.filter((item) => item.kind === 'translation')).toHaveLength(1);
   });
 
   it('别的面板区的结果面板不搬：当前面板区各有一块', () => {

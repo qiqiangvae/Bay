@@ -188,7 +188,7 @@ describe('面板菜单', () => {
     const agentText = labels(paneMenu(ctx({ page: page({ kind: 'agent', path: '', hist: [] }), open: true, panes: 2 })));
     expect(agentText).toEqual(['单栏', '—', '关闭标签', '—', '快捷键与说明']);
     expect(agentText).not.toContain('粘贴');
-    const resultText = labels(paneMenu(ctx({ page: page({ kind: 'result', path: '', hist: [] }), open: true, panes: 2 })));
+    const resultText = labels(paneMenu(ctx({ page: page({ kind: 'translation', path: '', hist: [] }), open: true, panes: 2 })));
     expect(resultText).not.toContain('显示方式');
   });
 });

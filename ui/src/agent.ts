@@ -96,8 +96,8 @@ export type Card = {
   /** 开始时 / 结束时的时刻：卡片头上那一行读数的秒数用它算。 */
   startedAt: number;
   endedAt: number;
-  /** 这一轮的进度读数（`bay_progress`）；没有就是不知道。 */
-  progress?: { done: number; total: number };
+  /** 这一轮写了几段（`bay_translation` 的回执 / 累计）；没有就是不知道。 */
+  progress?: { done: number; total?: number };
 };
 
 export type Line = { role: 'user' | 'agent'; text: string };
@@ -329,13 +329,12 @@ export function applyUpdate(payload: {
   return entry.pageId;
 }
 
-/** 进度只落在卡片头那一行读数上：不动正文，也不碰面板。 */
-export function applyProgress(requestId: string, done: number, total: number): string | null {
+/** 进度只落在卡片头那一行读数上：它是 `bay_translation` 的副产物，不是单独一次调用。 */
+export function applySteps(requestId: string, steps: number, total?: number): string | null {
   const entry = cardsByRequest.get(requestId);
   if (!entry) return null;
   const { card } = entry;
-  if (card.state !== 'streaming' && card.state !== 'pending') return null;
-  card.progress = { done, total };
+  card.progress = { done: steps, total };
   return entry.pageId;
 }
 
@@ -392,8 +391,11 @@ function stateReading(card: Card): { text: string; tone: 'go' | 'err' | 'dim' } 
     return { text: card.kind === 'chat' ? '准备中' : '准备中 · 正在把文件交给 agent', tone: 'go' };
   }
   if (card.state === 'streaming') {
-    // 长文档的唯一「看得出在动」：bay_progress 报上来的第 N/M 段。
-    if (card.progress) return { text: `第 ${card.progress.done}/${card.progress.total} 段`, tone: 'go' };
+    // 长文档的唯一「看得出在动」：已写段数 / 这一轮声明的总段数。
+    if (card.progress) {
+      const { done, total } = card.progress;
+      return { text: total ? `第 ${done}/${total}` : `已写 ${done} 段`, tone: 'go' };
+    }
     return { text: card.kind === 'chat' ? '生成中…' : '译文中…', tone: 'go' };
   }
   if (card.state === 'failed') return { text: '失败', tone: 'err' };

@@ -10,8 +10,9 @@ import {
   events,
   ipc,
   type AgentPermission,
-  type AgentProgress,
-  type AgentSubmission,
+  type AgentPoint,
+  type AgentShow,
+  type AgentTranslation,
   type AgentUpdate,
   type FileDrop,
   type FsChanged,
@@ -114,7 +115,7 @@ import {
   agentConfigOptions,
   agentRuntime,
   cardOf,
-  applyProgress,
+  applySteps,
   applyUpdate,
   clearPermission,
   closeFind,
@@ -161,15 +162,18 @@ import {
   attachSubmission,
   canCompare,
   forgetResultsExcept,
-  paintResult,
+  appendChunk,
   pushSubmission,
+  dropSubmission,
+  finishSubmission,
+  paintResult,
   resultViewOf,
   setResultDefaults,
   setSyncEnabled,
   setResultView,
   shownSubmission,
   stepSubmission,
-  submissionAlt,
+  submissionSrc,
   submissionOfId,
   submissionOfRequest,
   submissionText,
@@ -215,6 +219,7 @@ import {
   openTab as openTabAction,
   isDirPage,
   openAgent,
+  openDirPage,
   openResultPage,
   pageById,
   paneCount,
@@ -232,7 +237,7 @@ import {
 
 /** 面板菜单的可访问名：非目录页按 kind 说人话。 */
 function paneKindLabel(page: Page): string {
-  return page.kind === 'settings' ? '设置面板' : page.kind === 'agent' ? 'Agent 面板' : page.kind === 'result' ? '结果面板' : '面板';
+  return page.kind === 'settings' ? '设置面板' : page.kind === 'agent' ? 'Agent 面板' : page.kind === 'translation' ? '结果面板' : '面板';
 }
 
 /* ============================== 状态与渲染 ============================== */
@@ -791,7 +796,7 @@ function closeTab(pageId: string): void {
   const result = closePageAction(w(), pageId, store.home);
   if (!result) return;
   // 用户亲手关掉结果面板：本会话别再自动把它弹回来，否则关不掉。
-  if (closing?.kind === 'result') markResultClosed();
+  if (closing?.kind === 'translation') markResultClosed();
   // 固定标签在关闭时已复位到固定路径；目录缓存、选择与过滤也一起清，重新打开按固定路径重列。
   if (result.removedPage.pinned) resetPageView(pageId);
   prunePages();
@@ -1757,10 +1762,10 @@ async function exportBody(sourcePath: string, body: string, name: string): Promi
   reloadByPath(dir);
 }
 
-/** 导出名：翻译带语言码，别的成品就叫标题。 */
+/** 导出名：有语言标签就带语言码，否则就叫标题。 */
 function exportFileName(sub: Submission): string {
-  const stem = sub.kind === 'translation' && sub.path ? baseName(sub.path) : sub.title || '结果';
-  return sub.kind === 'translation' ? exportName(stem, langOfLabel(sub.lang ?? '')) : `${stem}.md`;
+  const stem = sub.path ? baseName(sub.path) : sub.title || '译文';
+  return sub.lang ? exportName(stem, langOfLabel(sub.lang)) : `${stem}.md`;
 }
 
 async function exportCard(card: Card): Promise<void> {
@@ -1771,17 +1776,22 @@ async function exportCard(card: Card): Promise<void> {
 /** 结果面板的「导出…」：导出**当前显示的那一份**，按设置决定译文还是对照。 */
 async function exportResult(pageId: string): Promise<void> {
   const sub = shownSubmission(pageId);
-  if (!sub?.path) return;
+  if (!sub) return;
+  if (!sub.done) {
+    toast('这一轮还没写完，等它结束再导出');
+    return;
+  }
+  if (!sub.path) return;
   const main = submissionText(sub);
   const compare = store.exportView === 'cmp' && canCompare(sub);
-  const body = compare ? compareMarkdown(submissionAlt(sub), main, sub.lang ?? '') : main;
+  const body = compare ? compareMarkdown(submissionSrc(sub), main, sub.lang ?? '') : main;
   await exportBody(sub.path, body, exportFileName(sub));
 }
 
 function copyResultAll(pageId: string): void {
   const sub = shownSubmission(pageId);
   if (!sub) return;
-  const text = resultViewOf(pageId) === 'src' ? submissionAlt(sub) : submissionText(sub);
+  const text = resultViewOf(pageId) === 'src' ? submissionSrc(sub) : submissionText(sub);
   toast(copyText(text) ? '已复制全文' : '复制失败');
 }
 
@@ -1831,9 +1841,9 @@ function submissionFromCard(card: Card): Submission | undefined {
     at: card.endedAt || Date.now(),
     title: baseName(card.sourcePath) || card.title,
     path: card.sourcePath,
-    kind: card.kind === 'translate' ? 'translation' : 'text',
     lang: card.sub,
     blocks,
+    done: true,
   };
 }
 
@@ -1852,31 +1862,49 @@ function onAgentPermission(payload: AgentPermission): void {
 }
 
 /** agent 把成品交给了 Bay：进历史，开着的面板跟着换内容（不抢焦点、不改视图）。 */
-function onAgentSubmission(payload: AgentSubmission): void {
+function onAgentTranslation(payload: AgentTranslation): void {
   const card = cardOf(payload.requestId);
-  pushSubmission({
-    id: `sub_${payload.requestId}_${Date.now().toString(36)}`,
+  const sub = appendChunk({
+    id: payload.id,
     requestId: payload.requestId,
-    at: Date.now(),
-    title: payload.title || baseName(payload.path ?? '') || card?.title || '结果',
-    path: payload.path ?? card?.sourcePath ?? '',
-    kind: payload.kind === 'translation' ? 'translation' : 'text',
-    lang: payload.lang ?? (payload.kind === 'translation' ? card?.sub : undefined),
-    blocks: payload.blocks.map((block) => ({ text: block.text, alt: block.alt })),
+    title: payload.title || baseName(payload.path ?? '') || card?.title,
+    path: payload.path ?? card?.sourcePath,
+    lang: payload.lang ?? card?.sub,
+    total: payload.total,
+    blocks: payload.blocks,
   });
+  if (applySteps(payload.requestId, payload.steps, payload.total ?? sub.total)) patchCard(payload.requestId);
   repaintOpenResults();
 }
 
-/** 在跑的那一轮报了进度：只改卡片头那一行。 */
-function onAgentProgress(payload: AgentProgress): void {
-  const pageId = applyProgress(payload.requestId, payload.done, payload.total);
-  if (pageId) patchCard(payload.requestId);
+/** 指：滚到那几个文件所在的目录页，描边圈一下，2 秒后自己消失。 */
+function onAgentPoint(payload: AgentPoint): void {
+  const hit = pointAt(payload.paths);
+  if (payload.note) toast(payload.note);
+  void ipc.agentToolReply(payload.callId, { ok: true, hit }).catch(() => {});
+}
+
+/** 开：目录页或某份译文的面板。已经开着就切过去，不抢键盘焦点。 */
+async function onAgentShow(payload: AgentShow): Promise<void> {
+  const reply = showTarget(payload.target, payload.place);
+  // 目录刚开出来时条目是异步读的：等它读完再回执，否则紧接着的 bay_point 会以为没开。
+  if (reply.ok && !payload.target.startsWith('sub_')) await waitForEntries(payload.target);
+  await ipc.agentToolReply(payload.callId, reply).catch(() => {});
+}
+
+/** 等某个目录的条目读回来（最多 ~1s）：空目录或读失败都不再等。 */
+async function waitForEntries(dir: string): Promise<void> {
+  for (let i = 0; i < 20; i += 1) {
+    const pageId = dirPageShowing(dir);
+    if (pageId && viewOf(pageId).entries.length) return;
+    await new Promise((resolve) => window.setTimeout(resolve, 50));
+  }
 }
 
 /** 工具提交的那份成品序列化成 `<src>/<dst>`：卡片、导出、缓存都从正文取，只有一处真相。 */
 function serializeSubmission(sub: Submission): string {
   return sub.blocks
-    .map((block) => (block.alt ? `<src>${block.alt}</src>\n<dst>${block.text}</dst>` : `<dst>${block.text}</dst>`))
+    .map((block) => (block.src ? `<src>${block.src}</src>\n<dst>${block.dst}</dst>` : `<dst>${block.dst}</dst>`))
     .join('\n\n');
 }
 
@@ -1884,7 +1912,7 @@ function serializeSubmission(sub: Submission): string {
 function repaintOpenResults(): void {
   for (const id of displayedIds(w())) {
     const page = pageOf(id);
-    if (page?.kind !== 'result') continue;
+    if (page?.kind !== 'translation') continue;
     const sub = shownSubmission(id);
     if (sub) page.title = sub.title;
     paintResult(id);
@@ -1998,15 +2026,23 @@ function onAgentUpdate(payload: AgentUpdate): void {
 function collectSubmission(requestId: string): void {
   const card = cardOf(requestId);
   const existing = submissionOfRequest(requestId);
-  if (existing) {
-    // 工具交的那份是正文的替代品：把它写回卡片，复制 / 导出 / 缓存都还从正文取。
+  if (existing && !existing.done) {
+    // 这一轮结束了：工具交的那份转完成态（进竖条、可导出），并写回卡片——
+    // 复制 / 导出 / 缓存仍然从正文取。取消或失败的那份直接丢掉。
+    if (card && (card.state === 'failed' || card.stopReason === 'cancelled')) {
+      dropSubmission(requestId);
+      delete card.progress;
+      return;
+    }
+    finishSubmission(requestId);
     if (card) {
       card.raw = serializeSubmission(existing);
-      card.text = card.kind === 'translate' ? submissionText(existing) : card.raw;
+      card.text = submissionText(existing);
       delete card.progress;
     }
     return;
   }
+  if (existing) return;
   if (!card || card.state === 'failed') return;
   const sub = submissionFromCard(card);
   if (sub) pushSubmission(sub);
@@ -2045,9 +2081,81 @@ function maybeAutoOpenResult(requestId: string): void {
 function existingResultPage(): Page | undefined {
   for (const id of displayedIds(w())) {
     const page = pageOf(id);
-    if (page?.kind === 'result') return page;
+    if (page?.kind === 'translation') return page;
   }
   return undefined;
+}
+
+/** 指的目标：按父目录分组，找显示着那个目录的目录页，滚到第一条可见处并圈上。 */
+function pointAt(paths: string[]): number {
+  const byDir = new Map<string, string[]>();
+  for (const path of paths) {
+    const dir = parentOf(path);
+    const list = byDir.get(dir) ?? [];
+    list.push(path);
+    byDir.set(dir, list);
+  }
+  let hit = 0;
+  for (const [dir, files] of byDir) {
+    const pageId = dirPageShowing(dir);
+    const page = pageId ? pageOf(pageId) : undefined;
+    if (!pageId || !page) continue;
+    const view = viewOf(pageId);
+    const keys = new Set(files.map((path) => baseName(path)));
+    const at = visibleEntries(page, view).findIndex((entry) => keys.has(rowKey(view, entry)));
+    if (at < 0) continue;
+    revealIndex(pageId, at);
+    renderAll();
+    document.querySelectorAll<HTMLElement>(`.list[data-list="${pageId}"] .row`).forEach((row) => {
+      if (!keys.has(row.dataset.name ?? '')) return;
+      row.classList.add('ping');
+      hit += 1;
+      window.setTimeout(() => row.classList.remove('ping'), 2000);
+    });
+  }
+  return hit;
+}
+
+/** 当前工作区里显示着某个目录的那一块目录页（比较时容忍末尾斜杠）。 */
+function dirPageShowing(dir: string): string | undefined {
+  const want = dir.replace(/\/+$/, '');
+  for (const id of displayedIds(w())) {
+    const page = pageOf(id);
+    if (page?.kind === 'dir' && page.path.replace(/\/+$/, '') === want) return id;
+  }
+  return undefined;
+}
+
+/** 开的目标：`sub_...` 是某份译文的面板，其余按目录页处理。幂等，也不抢键盘焦点。 */
+function showTarget(
+  target: string,
+  place: 'here' | 'beside',
+): { ok: boolean; placed?: string; created?: boolean; error?: string } {
+  const spot = place === 'beside' ? 'ownGroup' : 'group';
+  if (target.startsWith('sub_')) {
+    const sub = submissionOfId(target);
+    if (!sub) return { ok: false, error: '找不到这份译文（可能已经重启过 Bay）' };
+    const open = existingResultPage();
+    if (open) {
+      if (!isDisplayed(w(), open.id)) openTab(open.id);
+      showSubmission(open.id, sub);
+      renderAll();
+      return { ok: true, placed: 'here', created: false };
+    }
+    const page = openResultPage(w(), spot, { focus: false });
+    showSubmission(page.id, sub);
+    renderAll();
+    return { ok: true, placed: place, created: true };
+  }
+  const open = dirPageShowing(target);
+  if (open) {
+    if (!isDisplayed(w(), open)) openTab(open);
+    renderAll();
+    return { ok: true, placed: 'here', created: false };
+  }
+  openDirPage(w(), target, spot);
+  renderAll();
+  return { ok: true, placed: place, created: true };
 }
 
 /* ============================== 菜单 ============================== */
@@ -3704,7 +3812,7 @@ function wireUiEvents(): void {
       const pageId = pane?.dataset.pane ?? '';
       const sub = shownSubmission(pageId);
       if (sub) {
-        const text = blockCopy.dataset.blockcopy === 'src' ? submissionAlt(sub) : submissionText(sub);
+        const text = blockCopy.dataset.blockcopy === 'src' ? submissionSrc(sub) : submissionText(sub);
         toast(copyText(text) ? '已复制' : '复制失败');
       }
       return;
@@ -4267,10 +4375,10 @@ function onKeyDown(event: KeyboardEvent): void {
     else if (key === 'w') closeTab(pageId);
     else if (key === '[') {
       // 结果面板里 ⌘[ / ⌘] 是翻历史竖条，不是前进后退。
-      if (pageOf(pageId)?.kind === 'result') stepRail(pageId, -1);
+      if (pageOf(pageId)?.kind === 'translation') stepRail(pageId, -1);
       else goBack(pageId);
     } else if (key === ']') {
-      if (pageOf(pageId)?.kind === 'result') stepRail(pageId, 1);
+      if (pageOf(pageId)?.kind === 'translation') stepRail(pageId, 1);
       else goForward(pageId);
     }
     else if (key === 'arrowup') goUp(pageId);
@@ -4408,8 +4516,9 @@ async function boot(): Promise<void> {
   if (agentPaneShown()) void ensureAgent({ quiet: true });
   await events.agentUpdate((payload) => onAgentUpdate(payload)).catch(() => {});
   await events.agentPermission((payload) => onAgentPermission(payload)).catch(() => {});
-  await events.agentSubmission((payload) => onAgentSubmission(payload)).catch(() => {});
-  await events.agentProgress((payload) => onAgentProgress(payload)).catch(() => {});
+  await events.agentTranslation((payload) => onAgentTranslation(payload)).catch(() => {});
+  await events.agentPoint((payload) => onAgentPoint(payload)).catch(() => {});
+  await events.agentShow((payload) => onAgentShow(payload)).catch(() => {});
 
   await events.dirChunk((payload) => {
     const pageId = pageForRequest(payload.requestId);

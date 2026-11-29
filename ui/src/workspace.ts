@@ -45,7 +45,7 @@ export function makePage(path: string, pinned = false, defaults: PageDefaults = 
 }
 
 /** 非目录页（设置 / Agent / 结果）共用的空壳：没有路径与历史。 */
-function makeShellPage(kind: 'settings' | 'agent' | 'result'): Page {
+function makeShellPage(kind: 'settings' | 'agent' | 'translation'): Page {
   return {
     id: uid('p'),
     kind,
@@ -69,7 +69,7 @@ export function makeAgentPage(): Page {
 }
 
 export function makeResultPage(): Page {
-  return makeShellPage('result');
+  return makeShellPage('translation');
 }
 
 /** 目录页是唯一有路径、历史、选中与文件操作的页面。类型谓词：判过之后就能按目录页用。 */
@@ -86,7 +86,7 @@ export function isSettingsPage(page: Page | undefined): boolean {
 export function shellPageName(page: Page): string {
   if (page.kind === 'settings') return '设置';
   if (page.kind === 'agent') return `Agent: ${page.title || '新会话'}`;
-  if (page.kind === 'result') return `结果: ${page.title || '结果'}`;
+  if (page.kind === 'translation') return `译文: ${page.title || '译文'}`;
   return '';
 }
 
@@ -543,7 +543,7 @@ export function duplicateWorkspace(ws: Workspace): Workspace {
         ? makeSettingsPage()
         : page.kind === 'agent'
           ? makeAgentPage()
-          : page.kind === 'result'
+          : page.kind === 'translation'
             ? makeResultPage()
             : makePage(page.path, page.pinned);
     copy.pinned = page.pinned;
@@ -591,7 +591,7 @@ export function openResultPage(
   options: { focus?: boolean } = {},
 ): Page {
   const focus = options.focus ?? true;
-  const reusable = place === 'group' ? shownInActiveGroup(ws, 'result') : null;
+  const reusable = place === 'group' ? shownInActiveGroup(ws, 'translation') : null;
   if (reusable) {
     if (focus) setFocus(ws, reusable.id);
     return reusable;
@@ -613,6 +613,33 @@ export function openResultPage(
   if (focus) {
     ws.prevFocus = ws.focused;
     ws.focused = page.id;
+  }
+  return page;
+}
+
+/**
+ * 把某个目录摆出来（MCP 的 `bay_show`）：`group` 在当前面板区右侧分栏、`ownGroup` 单开一个面板区。
+ * 不抢键盘焦点——用户可能正在重命名或正在别处打字。
+ */
+export function openDirPage(
+  ws: Workspace,
+  path: string,
+  place: 'group' | 'ownGroup' = 'group',
+  defaults: PageDefaults = DEFAULT_PAGE,
+): Page {
+  const page = makePage(path, false, defaults);
+  ws.pages.push(page);
+  if (place === 'ownGroup') {
+    ws.groups.splice(ws.activeGroup + 1, 0, { color: nextGroupColor(ws), node: { type: 'pane', page: page.id } });
+    activateGroup(ws, ws.activeGroup + 1, page.id);
+    return page;
+  }
+  const current = focusedPage(ws);
+  const group = ws.groups[ws.activeGroup];
+  if (current && isDirPage(current)) {
+    group.node = L.balance(L.splitAt(group.node, current.id, 'row', page.id));
+  } else {
+    group.node = { type: 'split', dir: 'row', ratio: 0.5, a: group.node, b: { type: 'pane', page: page.id } };
   }
   return page;
 }

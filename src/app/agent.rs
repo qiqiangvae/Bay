@@ -342,6 +342,12 @@ pub async fn agent_stop(app: AppHandle, state: State<'_, AgentState>) -> Result<
     Ok(())
 }
 
+/// 界面对定位类调用的回话：`bay_point` / `bay_show` 的 `hit` / `placed` 只有界面知道。
+#[tauri::command]
+pub fn agent_tool_reply(state: State<'_, McpState>, call_id: String, reply: serde_json::Value) {
+    state.reply(&call_id, reply);
+}
+
 #[tauri::command]
 pub fn agent_prompt(
     app: AppHandle,
@@ -529,7 +535,7 @@ async fn ask_permission(app: &AppHandle, request: RequestPermissionRequest) -> O
     reply.await.ok().flatten()
 }
 
-/// 这条授权请求是不是 Bay 自己提供的工具（`bay_result` / `bay_progress`）：是就给一个放行选项。
+/// 这条授权请求是不是 Bay 自己提供的工具（`bay_translation` / `bay_point` / `bay_show`）：是就给一个放行选项。
 ///
 /// 认法只能靠标题：协议的权限请求里没有工具名字段，只有 `title / kind / raw_input`。
 /// 优先 `allow_always`（本会话不再问），没有就 `allow_once`；一个 allow 都没给就交回界面。
@@ -541,7 +547,7 @@ fn own_tool_allow(request: &RequestPermissionRequest) -> Option<String> {
         .as_deref()
         .unwrap_or_default()
         .to_ascii_lowercase();
-    if !title.contains("bay_result") && !title.contains("bay_progress") {
+    if !title.contains("bay_translation") && !title.contains("bay_point") && !title.contains("bay_show") {
         return None;
     }
     let pick = request
@@ -805,7 +811,7 @@ fn emit_config(app: &AppHandle, generation: u64, config: &[ConfigOption]) {
     let _ = app.emit_to(WINDOW, "agent:config", config.to_vec());
 }
 
-/// 建会话：同时把 Bay 自己的 MCP 服务器交给 agent（`bay_result` / `bay_progress` 走这条路）。
+/// 建会话：同时把 Bay 自己的 MCP 服务器交给 agent（三个 `bay_*` 工具走这条路）。
 /// 令牌每次新会话都换一个，旧令牌随之作废——迟到的调用不会写进新会话。
 async fn create_session(
     app: &AppHandle,
@@ -1077,7 +1083,7 @@ mod tests {
 
         // 自己的工具：优先 allow_always，本会话不再问。
         let request = ask(
-            "bay: bay_result",
+            "bay: bay_translation",
             vec![
                 PermissionOptionKind::AllowOnce,
                 PermissionOptionKind::AllowAlways,
@@ -1085,12 +1091,12 @@ mod tests {
         );
         assert_eq!(own_tool_allow(&request).as_deref(), Some("opt1"));
         // 只有 allow_once 也能替用户点掉。
-        let request = ask("bay_progress", vec![PermissionOptionKind::AllowOnce]);
+        let request = ask("bay_point", vec![PermissionOptionKind::AllowOnce]);
         assert_eq!(own_tool_allow(&request).as_deref(), Some("opt0"));
         // 别家的工具照旧问，更没有 allow 选项时也交回界面。
         let request = ask("Write 报告.md", vec![PermissionOptionKind::AllowOnce]);
         assert!(own_tool_allow(&request).is_none());
-        let request = ask("bay_result", vec![PermissionOptionKind::RejectOnce]);
+        let request = ask("bay_translation", vec![PermissionOptionKind::RejectOnce]);
         assert!(own_tool_allow(&request).is_none());
     }
 

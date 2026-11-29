@@ -16,7 +16,11 @@ import {
   setResultView,
   shownSubmission,
   stepSubmission,
-  submissionAlt,
+  submissionSrc,
+  appendChunk,
+  completedSubmissions,
+  finishSubmission,
+  dropSubmission,
   submissionOfRequest,
   submissionText,
   submissions,
@@ -36,22 +40,22 @@ function sub(over: Partial<Submission> = {}): Submission {
     at: 1_760_000_000_000 + seq * 1000,
     title: `报告-${seq}.pdf`,
     path: `/demo/报告-${seq}.pdf`,
-    kind: 'translation' as const,
     lang: '简体中文',
-    blocks: [{ text: '译文一段', alt: 'source one' }],
+    blocks: [{ dst: '译文一段', src: 'source one' }],
+    done: true,
     ...over,
   };
 }
 
-describe('成品的正文与对照', () => {
-  it('段落按空行接起来；没 alt 就没有对照', () => {
-    const pair = sub({ blocks: [{ text: '一', alt: 'one' }, { text: '二', alt: 'two' }] });
+describe('译文的正文与原文', () => {
+  it('段落按空行接起来；没 src 就没有对照', () => {
+    const pair = sub({ blocks: [{ dst: '一', src: 'one' }, { dst: '二', src: 'two' }] });
     expect(submissionText(pair)).toBe('一\n\n二');
-    expect(submissionAlt(pair)).toBe('one\n\ntwo');
+    expect(submissionSrc(pair)).toBe('one\n\ntwo');
     expect(canCompare(pair)).toBe(true);
 
-    const single = sub({ blocks: [{ text: '只有正文' }] });
-    expect(submissionAlt(single)).toBe('');
+    const single = sub({ blocks: [{ dst: '只有译文' }] });
+    expect(submissionSrc(single)).toBe('');
     expect(canCompare(single)).toBe(false);
   });
 });
@@ -143,7 +147,7 @@ describe('结果面板的视图', () => {
   });
 
   it('没有对照时只有一个视图，切也没用', () => {
-    attachSubmission(PAGE, pushSubmission(sub({ blocks: [{ text: '只有正文' }] })));
+    attachSubmission(PAGE, pushSubmission(sub({ blocks: [{ dst: '只有译文' }] })));
     setResultView(PAGE, 'cmp');
     expect(resultViewOf(PAGE)).toBe('trans');
     setResultView(PAGE, 'src');
@@ -189,5 +193,42 @@ describe('段数读数', () => {
     expect(paragraphCount('')).toBe(0);
     expect(paragraphCount('一段')).toBe(1);
     expect(paragraphCount('一段\n\n二段\n\n\n三段')).toBe(3);
+  });
+});
+
+describe('增量写入与未完成态', () => {
+  beforeEach(() => {
+    forgetResult(PAGE);
+    setResultDefaults('trans', true);
+  });
+
+  it('同一轮同一个 id 追加成一份；换 id 就是新的一份', () => {
+    const chunk = { requestId: 'turn_a', total: 4, blocks: [{ dst: '一', src: 'one' }] };
+    const first = appendChunk({ id: 'sub_t1', title: '报告.pdf', ...chunk });
+    const more = appendChunk({ id: 'sub_t1', requestId: 'turn_a', blocks: [{ dst: '二' }] });
+    expect(more).toBe(first);
+    expect(first.blocks).toHaveLength(2);
+    expect(first.total).toBe(4);
+
+    const other = appendChunk({ id: 'sub_t2', requestId: 'turn_b', blocks: [{ dst: '另' }] });
+    expect(other).not.toBe(first);
+  });
+
+  it('未完成的不进竖条、不参与前后翻；结束之后才进', () => {
+    pushSubmission(sub());
+    const live = appendChunk({ id: 'sub_live', requestId: 'turn_c', blocks: [{ dst: '半份' }] });
+    expect(live.done).toBe(false);
+    expect(completedSubmissions()).not.toContain(live);
+    expect(railHTML(PAGE)).not.toContain('sub_live');
+
+    finishSubmission('turn_c');
+    expect(live.done).toBe(true);
+    expect(completedSubmissions()).toContain(live);
+  });
+
+  it('取消或失败的那份被丢掉', () => {
+    const live = appendChunk({ id: 'sub_gone', requestId: 'turn_d', blocks: [{ dst: 'x' }] });
+    dropSubmission('turn_d');
+    expect(submissions()).not.toContain(live);
   });
 });

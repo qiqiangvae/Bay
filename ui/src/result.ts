@@ -2,41 +2,47 @@ import { esc } from './format';
 import { mdToHtml } from './md';
 
 /**
- * 结果面板：显示**一份成品**，并把本进程最近提交的若干份排在右缘的竖条上。
+ * 翻译结果面板：显示**一份译文**，并把本进程最近完成的若干份排在右缘的竖条上。
  *
- * 一份成品叫 Submission：一次 `bay_result` 调用就是一份，形状是标题 + 段落；
- * 每段一个主文本 `text`，可带一个 `alt` 当对照的另一份（翻译时 text 是译文、alt 是原文）。
- * 没有 `alt` 的成品只有「正文」一个视图——不给点了没用的空按钮。
+ * 一份译文叫 Submission：一轮里的若干次 `bay_translation` 追加出来的东西，形状是标题 + 段落；
+ * 每段一个译文 `dst`，可带一个对应的原文 `src`（有它才有原文 / 对照两个视图）。
+ * 一轮结束前这份是**未完成**的：边写边出，但不进竖条、不能导出。
  *
- * 视图键沿用 `src | trans | cmp`（存进设置的也是这几个值）：`trans` 是主文本，
- * 翻译时它就是译文；换名字会把设置里的旧值一起作废，不值。
+ * 这张面板是**翻译这条能力的呈现面**，不是通用内容容器——视图与字段都是翻译语义；
+ * 将来的能力带自己的页面类型与自己的提交工具。
+ *
+ * 视图键沿用 `src | trans | cmp`（存进设置的也是这几个值）：`trans` 是译文；
+ * 换名字会把设置里的旧值一起作废，不值。
  */
 
 export type ResultView = 'src' | 'trans' | 'cmp';
 
-/** 一份成品里的一段。`alt` 是对照用的另一份文本。 */
-export type Block = { text: string; alt?: string };
+/** 一份译文里的一段。`src` 是这段对应的原文，缺了这一段就没有原文可对照。 */
+export type Block = { dst: string; src?: string };
 
-/** agent 的一次提交。 */
+/** 一次提交（一轮翻译）。 */
 export type Submission = {
   id: string;
-  /** 出这份成品的哪一轮；卡片据此把「在面板中打开」接回来。 */
+  /** 出这份译文的哪一轮；卡片据此把「在面板中打开」接回来。 */
   requestId: string;
   at: number;
   title: string;
   /** 源文件路径：状态提示与「在 Finder 中显示」用它。 */
   path?: string;
-  kind: 'translation' | 'text';
-  /** 目标语言标签（翻译才有）。 */
+  /** 目标语言标签。 */
   lang?: string;
+  /** 这一轮声明的总段数；没有就只报已写段数。 */
+  total?: number;
   blocks: Block[];
+  /** 一轮结束（`end_turn` / `max_tokens`）之后才是完成态。 */
+  done: boolean;
 };
 
 /**
  * 竖条上的上限。20 根 × 16px ≈ 320px，一块面板放得下，所以竖条不需要溢出逻辑；
- * 更早的成品不会丢——对话卡片是全量历史。
+ * 更早的不会丢——对话卡片是全量历史。
  *
- * ponytail: 提交列表按进程记，不按工作区分家；要分区就得把 wsId 塞进每个渲染点。
+ * ponytail: 列表按进程记，不按工作区分家；要分区就得把 wsId 塞进每个渲染点。
  */
 export const HISTORY_LIMIT = 20;
 
@@ -45,7 +51,7 @@ const history: Submission[] = [];
 const attached = new Map<string, Submission>();
 /** 这块面板是否跟随最新的一份；默认跟随。 */
 const follows = new Map<string, boolean>();
-/** 还没被看过的成品：竖条上带一个小圆点。 */
+/** 还没被看过的完成态提交：竖条上带一个小圆点。 */
 const unseen = new Set<string>();
 const views = new Map<string, ResultView>();
 /** 每个页面的两块滚动位置：切视图回来不跳。 */
@@ -69,32 +75,72 @@ export function syncEnabledOf(): boolean {
   return syncEnabled;
 }
 
-/** 主文本：段与段之间空一行，和 Markdown 的段落一致。 */
+/** 译文：段与段之间空一行，和 Markdown 的段落一致。 */
 export function submissionText(sub: Submission): string {
   return sub.blocks
-    .map((block) => block.text.trim())
+    .map((block) => block.dst.trim())
     .filter(Boolean)
     .join('\n\n');
 }
 
-/** 对照用的另一份文本；一段都没有时是空串（对照因此不成立）。 */
-export function submissionAlt(sub: Submission): string {
+/** 原文；一段都没有时是空串（对照因此不成立）。 */
+export function submissionSrc(sub: Submission): string {
   return sub.blocks
-    .map((block) => (block.alt ?? '').trim())
+    .map((block) => (block.src ?? '').trim())
     .filter(Boolean)
     .join('\n\n');
 }
 
 export function canCompare(sub: Submission): boolean {
-  return sub.blocks.some((block) => (block.alt ?? '').trim().length > 0);
+  return sub.blocks.some((block) => (block.src ?? '').trim().length > 0);
 }
 
-/** 主文本叫什么：翻译是「译文」，其它成品是「正文」。 */
-export function mainLabel(sub: Submission | undefined): string {
-  return sub?.kind === 'translation' ? '译文' : '正文';
+/** 主文本在这一行里叫什么：这张面板只有译文。 */
+export function mainLabel(): string {
+  return '译文';
 }
 
-/** 提交进来：追加到历史，挤掉最旧的那份。 */
+/** agent 交上来一批：同一轮同一个 id 追加，第一次出现就建一份。 */
+export function appendChunk(chunk: {
+  id: string;
+  requestId: string;
+  title?: string;
+  path?: string;
+  lang?: string;
+  total?: number;
+  blocks: { dst: string; src?: string }[];
+}): Submission {
+  const current = history.find((sub) => sub.id === chunk.id);
+  if (current) {
+    current.blocks.push(...chunk.blocks);
+    if (chunk.title) current.title = chunk.title;
+    if (chunk.path) current.path = chunk.path;
+    if (chunk.lang) current.lang = chunk.lang;
+    if (chunk.total) current.total = chunk.total;
+    return current;
+  }
+  const created: Submission = {
+    id: chunk.id,
+    requestId: chunk.requestId,
+    at: Date.now(),
+    title: chunk.title || '译文',
+    path: chunk.path,
+    lang: chunk.lang,
+    total: chunk.total,
+    blocks: [...chunk.blocks],
+    done: false,
+  };
+  history.push(created);
+  while (history.length > HISTORY_LIMIT) {
+    const gone = history.shift();
+    if (!gone) break;
+    unseen.delete(gone.id);
+    for (const [pageId, item] of attached) if (item.id === gone.id) attached.delete(pageId);
+  }
+  return created;
+}
+
+/** 兜底造出来的一份（正文标签解析出来的）：直接进历史。 */
 export function pushSubmission(sub: Submission): Submission {
   history.push(sub);
   while (history.length > HISTORY_LIMIT) {
@@ -103,15 +149,35 @@ export function pushSubmission(sub: Submission): Submission {
     unseen.delete(gone.id);
     for (const [pageId, item] of attached) if (item.id === gone.id) attached.delete(pageId);
   }
-  unseen.add(sub.id);
+  if (sub.done) unseen.add(sub.id);
   return sub;
+}
+
+/** 一轮结束：这份转完成态，进竖条、可导出。 */
+export function finishSubmission(requestId: string): Submission | undefined {
+  const sub = submissionOfRequest(requestId);
+  if (!sub) return undefined;
+  sub.done = true;
+  if (sub.blocks.length) unseen.add(sub.id);
+  return sub;
+}
+
+/** 这一轮被取消或失败：未完成的那份丢掉，面板回到上一份。 */
+export function dropSubmission(requestId: string): void {
+  const at = history.findIndex((sub) => sub.requestId === requestId && !sub.done);
+  if (at >= 0) history.splice(at, 1);
 }
 
 export function submissions(): Submission[] {
   return history;
 }
 
-/** 某一轮产出的最新一份成品：卡片的「在面板中打开」用它。 */
+/** 竖条上只排完成态的那些。 */
+export function completedSubmissions(): Submission[] {
+  return history.filter((sub) => sub.done);
+}
+
+/** 某一轮产出的最新一份：卡片的「在面板中打开」用它。 */
 export function submissionOfRequest(requestId: string): Submission | undefined {
   for (let i = history.length - 1; i >= 0; i -= 1) {
     if (history[i].requestId === requestId) return history[i];
@@ -134,19 +200,20 @@ export function isFollowing(pageId: string): boolean {
   return follows.get(pageId) ?? true;
 }
 
-/** 这块面板此刻显示的那一份：跟随最新，或者钉住的那份。 */
+/** 这块面板此刻显示的那一份：跟随最新（可以是未完成的那份，边写边出），或者钉住的那份。 */
 export function shownSubmission(pageId: string): Submission | undefined {
   if (isFollowing(pageId)) return history[history.length - 1];
   return attached.get(pageId) ?? history[history.length - 1];
 }
 
-/** `⌘[` / `⌘]`：在竖条上前后挪一份，到边界就不动。 */
+/** `⌘[` / `⌘]`：在完成态里前后挪一份，到边界就不动。 */
 export function stepSubmission(pageId: string, delta: number): void {
+  const done = completedSubmissions();
   const current = shownSubmission(pageId);
-  const at = history.findIndex((sub) => sub.id === current?.id);
-  if (at < 0) return;
-  const next = Math.min(history.length - 1, Math.max(0, at + delta));
-  const target = history[next];
+  const at = done.findIndex((sub) => sub.id === current?.id);
+  const from = at < 0 ? done.length - 1 : at;
+  const next = Math.min(done.length - 1, Math.max(0, from + delta));
+  const target = done[next];
   if (target) attachSubmission(pageId, target);
 }
 
@@ -168,7 +235,7 @@ export function forgetResultsExcept(alive: Set<string>): void {
   }
 }
 
-/** 这块结果面板当前用哪个视图。没有对照时只有主文本。 */
+/** 这块结果面板当前用哪个视图。没有原文时只有译文。 */
 export function resultViewOf(pageId: string): ResultView {
   const sub = shownSubmission(pageId);
   const wanted = views.get(pageId) ?? defaultView;
@@ -206,18 +273,25 @@ const seg = (view: ResultView, showCompare: boolean, label: string): string =>
 
 /** 竖条：一份成品一根小横杠，当前显示的那根是 accent；只有一份时不画。 */
 export function railHTML(pageId: string): string {
-  if (history.length < 2) return '';
+  const done = completedSubmissions();
+  if (done.length < 2) return '';
   const shown = shownSubmission(pageId)?.id;
-  return history
+  return done
     .map((sub, index) => {
       const on = sub.id === shown;
       const fresh = !on && unseen.has(sub.id) ? ' fresh' : '';
       return (
         `<button class="vb${on ? ' on' : ''}${fresh}" role="tab" aria-selected="${on}" ` +
-        `data-submission="${esc(sub.id)}" title="${esc(`${index + 1}/${history.length} · ${sub.title} · ${clock(sub.at)}`)}"></button>`
+        `data-submission="${esc(sub.id)}" title="${esc(`${index + 1}/${done.length} · ${sub.title} · ${clock(sub.at)}`)}"></button>`
       );
     })
     .join('');
+}
+
+/** 这一份在完成态里的位置（吸顶条认人用）；未完成时是 undefined。 */
+export function positionOf(sub: Submission): number | undefined {
+  const at = completedSubmissions().findIndex((item) => item.id === sub.id);
+  return at < 0 ? undefined : at + 1;
 }
 
 function clock(at: number): string {
@@ -231,12 +305,13 @@ export function paintResult(pageId: string): void {
   const pane = box?.closest<HTMLElement>('.pane');
   if (!box || !pane) return;
 
+  const doneCount = completedSubmissions().length;
   const rail = pane.querySelector<HTMLElement>(`.vrail[data-vrail="${pageId}"]`);
   if (rail) {
     rail.innerHTML = railHTML(pageId);
-    rail.hidden = history.length < 2;
+    rail.hidden = doneCount < 2;
   }
-  pane.classList.toggle('hasrail', history.length > 1);
+  pane.classList.toggle('hasrail', doneCount > 1);
 
   const sub = shownSubmission(pageId);
   // 看到哪份，就把那份的「未读点」消掉。
@@ -248,13 +323,23 @@ export function paintResult(pageId: string): void {
 
   const view = resultViewOf(pageId);
   const compare = canCompare(sub);
-  const label = mainLabel(sub);
+  const label = mainLabel();
   const main = submissionText(sub);
-  const alt = submissionAlt(sub);
+  const alt = submissionSrc(sub);
   // 对照是两块各自滚，外层不能再滚一层。
   box.classList.toggle('split', view === 'cmp');
-  const count = paragraphCount(view === 'src' ? alt : main);
-  const meta = [sub.lang, count ? `${count} 段` : '', compare ? '' : '只有一份文本'].filter(Boolean).join(' · ');
+  const count = sub.blocks.length;
+  const position = positionOf(sub);
+  const meta = [
+    position ? `第 ${position} 份` : '进行中',
+    position ? clock(sub.at) : '',
+    parentName(sub.path),
+    sub.lang,
+    count ? `${count} 段` : '',
+    compare ? '' : '只有原文缺失，对照用不了',
+  ]
+    .filter(Boolean)
+    .join(' · ');
   const bar =
     `<div class="result-bar">${seg(view, compare, label)}` +
     `<span class="result-meta">${esc(meta)}</span>` +
@@ -321,4 +406,13 @@ function wireSync(pageId: string, box: HTMLElement): void {
     follow(dst, src);
     save();
   });
+}
+
+/** 吸顶条里的父目录名：两块同名译文就靠它分开。 */
+function parentName(path: string | undefined): string {
+  if (!path) return '';
+  const at = path.lastIndexOf('/');
+  const parent = at > 0 ? path.slice(0, at) : '';
+  const last = parent.slice(parent.lastIndexOf('/') + 1);
+  return last;
 }
