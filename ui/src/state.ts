@@ -130,7 +130,7 @@ export type Store = {
   translateQuickLangs: TranslateLang[];
   /** 能力 · 翻译的总开关：关掉＝相关动作从所有菜单里消失。 */
   translateEnabled: boolean;
-  /** 自动打开的位置。 */
+  /** 结果面板新开时放哪：当前面板区右侧，还是单独一个面板区。 */
   compareOpenPlace: CompareOpenPlace;
   /** 结果面板打开时落在哪个视图：原文 / 译文 / 对照。 */
   resultView: ResultView;
