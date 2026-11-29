@@ -4482,7 +4482,11 @@ function onKeyDown(event: KeyboardEvent): void {
       leaveSearch(w().focused);
       return;
     }
-    closePreview();
+    // 预览开着时 Esc 只收预览，别顺手把选中也清了（Finder 里就是这个手感）。
+    if (previewPath) {
+      closePreview();
+      return;
+    }
     clearSelection(w().focused);
     return;
   }
@@ -4715,6 +4719,11 @@ async function boot(): Promise<void> {
   await events.measureEnd(onMeasureEnd);
   // Rust 侧只在真的挡住了关窗时才发这一条：窗口不会动，得告诉用户为什么。
   await events.closeBlocked(() => toast('还有文件操作在进行，等它完成或取消后再退出'));
+  // 预览面板不在本窗口的响应链里：它被空格 / Esc 关掉的那一刻前端收不到按键，
+  // 只有窗口重新拿到焦点能当信号（也顺手对齐 Finder：点回窗口就收起预览）。
+  await events.windowFocus((focused) => {
+    if (focused) closePreview();
+  });
   await events.openPaths(() => {
     void openFromOutside();
   }).catch(() => {});

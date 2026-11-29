@@ -2,7 +2,6 @@ use crate::core::ops::ConflictGate;
 use crate::core::watch::Watcher;
 use std::collections::HashMap;
 use std::path::PathBuf;
-use std::process::Child;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::AppHandle;
@@ -19,8 +18,6 @@ pub struct AppState {
     /// 文件操作串行执行：避免两个操作同时写同一个目标目录。
     pub op_lock: Arc<Mutex<()>>,
     pub listings: Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>,
-    /// Quick Look 面板的子进程：同一时刻只留一个。
-    pub preview: Arc<Mutex<Option<Child>>>,
     /// 焦点在文本输入框里：编辑菜单的加速键据此交给系统而不是发给前端。
     pub editing: AtomicBool,
     /// 页面上有选中的文字（简介抽屉、状态栏、设置页这些只读文字）：
@@ -40,7 +37,6 @@ impl AppState {
             ops: Arc::new(Mutex::new(HashMap::new())),
             op_lock: Arc::new(Mutex::new(())),
             listings: Arc::new(Mutex::new(HashMap::new())),
-            preview: Arc::new(Mutex::new(None)),
             editing: AtomicBool::new(false),
             text_selection: AtomicBool::new(false),
             fonts: crate::platform::fonts::families(),

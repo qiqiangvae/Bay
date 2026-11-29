@@ -277,6 +277,9 @@ export const events = {
   closeBlocked: (cb: () => void): Promise<UnlistenFn> => listen('app:close-blocked', () => cb()),
   /** 有外部打开请求排队：前端取走并落地。 */
   openPaths: (cb: () => void): Promise<UnlistenFn> => listen('app:open-paths', () => cb()),
+  /** 窗口重新拿到焦点：预览面板（空格 / Esc 关掉的）这时候已经收摊，前端据此对账。 */
+  windowFocus: (cb: (focused: boolean) => void): Promise<UnlistenFn> =>
+    getCurrentWindow().onFocusChanged(({ payload }) => cb(payload)),
   /** 编辑菜单的加速键落在文件侧：edit:copy / edit:cut / edit:paste / edit:undo / edit:select-all。 */
   editAction: (cb: (id: string) => void): Promise<UnlistenFn> =>
     listen<string>('menu:edit', (e) => cb(e.payload)),

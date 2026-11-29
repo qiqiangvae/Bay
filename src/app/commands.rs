@@ -422,15 +422,15 @@ pub fn choose_app(app: AppHandle) -> Result<Option<apps::ExternalApp>, FsError> 
     apps::choose(&app)
 }
 
-/// 空格预览：调系统 Quick Look 面板，同一时刻只留一个。
+/// 空格预览：系统 Quick Look 面板，同一时刻只留一个；同一条再按一次是关掉。
 #[tauri::command]
-pub fn preview_file(app: State<'_, AppState>, path: String) -> Result<(), FsError> {
+pub fn preview_file(app: AppHandle, path: String) -> Result<(), FsError> {
     require_existing(&path)?;
-    preview::show(&app, &path)
+    preview::toggle(&app, &path)
 }
 
 #[tauri::command]
-pub fn preview_close(app: State<'_, AppState>) -> Result<(), FsError> {
+pub fn preview_close(app: AppHandle) -> Result<(), FsError> {
     preview::close(&app);
     Ok(())
 }
