@@ -167,14 +167,16 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 /* 面板区组号：每组第一行行尾，样式与「新建面板区 ⌘T」同款；编号永远贴右缘，× 出现时排在它左边 */
 .page-item .gkey { flex: none; min-width: 0; padding: 0 4px; border-radius: 3px; border: 0.5px solid var(--line); color: var(--dim); font: inherit; font-size: 10px; font-variant-numeric: tabular-nums; }
 .hint { padding: 2px 8px 6px; font-size: 11px; line-height: 1.5; color: var(--dim); }
-/* 底部工作区条：色点横排、水平居中于侧栏中轴（左右两个等宽弹性槽夹住中间那排），齿轮留右下；
-   工作区多到放不下时色点换行、仍居中，不压齿轮。收起态窄轨是竖排（见 .win.rail 那几条），不动。 */
+/* 底部工作区条：色点贴左，右端一撮窗口控件（主题快捷、设置、收放上下栏，共 79px）靠右。
+   别把这排色点挪回中轴：右侧那撮一挤就让色点从四个工作区起贴上去——弹性槽的 min-width 只有
+   20px，盒子被压、内容向左溢出，看着像叠在一起。贴左时空档全落在色点与那撮之间。
+   收起态窄轨是竖排（见 .win.rail 那几条），色点列压在图标列中线上。 */
 .ws-switch { flex: none; display: flex; align-items: center; padding: 9px 12px; border-top: 0.5px solid var(--line); }
 .ws-side { flex: 1 1 0; min-width: 20px; display: flex; align-items: center; }
 .gear-side { justify-content: flex-end; gap: 2px; }
-/* 右下角一撮窗口控件：主题快捷（主键 + 下拉）、设置、收放上下栏 */
+/* 右下角一撮窗口控件：主题快捷（主键 + 下拉）、收放上下栏，设置收在最右 */
 .ws-tools { display: flex; align-items: center; flex: none; }
-.ws-dots { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 7px; row-gap: 5px; }
+.ws-dots { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; justify-content: flex-start; flex-wrap: wrap; gap: 7px; row-gap: 5px; }
 /* 当前工作区的激活态：小球不动，外面一圈同色细环，中间的空隙是透明的（不拿底色去填，
    否则 1x 下整坨看着像一个大号实心圆）。环用伪元素画，不占位、不加高底栏。 */
 .space-dot { position: relative; width: 11px; height: 11px; flex: none; padding: 0; border: 0; border-radius: 50%; background: var(--c); opacity: 0.5; cursor: default; }
@@ -199,7 +201,6 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .win.rail .sb-top { padding: 0 6px; }
 .win.rail .app-name, .win.rail #wsbar, .win.rail .ws-name, .win.rail .ws-chev, .win.rail .goto, .win.rail .sb-scroll { display: none; }
 .win.rail .ws-switch { flex-direction: column; gap: 9px; padding: 10px 0; border-top: 0.5px solid var(--line); }
-.win.rail .ws-switch > .ws-side:first-child { display: none; }
 .win.rail .gear-side { flex-direction: column; gap: 9px; }
 .win.rail .ws-dots { flex-direction: column; flex-wrap: nowrap; gap: 9px; }
 
@@ -239,7 +240,6 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .win.rail.peek .sb-top { padding: 0 10px 6px; }
 .win.rail.peek .lights { padding-left: 74px; }
 .win.rail.peek .ws-switch { flex-direction: row; gap: 7px; padding: 9px 12px; }
-.win.rail.peek .ws-switch > .ws-side:first-child { display: flex; }
 .win.rail.peek .gear-side { flex-direction: row; gap: 2px; }
 .win.rail.peek .ws-dots { flex-direction: row; flex-wrap: wrap; gap: 7px; row-gap: 5px; }
 
