@@ -109,35 +109,35 @@ describe('完成后要不要自动开面板', () => {
 });
 
 describe('发给 agent 的 prompt 与段对解析', () => {
-  it('只给路径与目标语言，点名 bay_result 提交，并留标签兜底', () => {
+  it('只给路径与目标语言，点名 bay_translation 提交，并留标签兜底', () => {
     const text = buildPrompt('/Users/ada/报告.pdf', 'zh-Hans');
     expect(text).toContain('/Users/ada/报告.pdf');
     expect(text).toContain('简体中文');
     // 成品走工具；工具可能延迟加载，所以要点名并要求先搜。
-    expect(text).toContain('bay_result');
+    expect(text).toContain('bay_translation');
     expect(text).toContain('ToolSearch');
     // 工具用不上时才退回标签。
     expect(text).toContain('<src>');
     expect(text).toContain('<dst>');
   });
 
-  it('兜底切段：<src>/<dst> 配成一对，text 是译文、alt 是原文', () => {
+  it('兜底切段：<src>/<dst> 配成一对，dst 是译文、src 是原文', () => {
     expect(blocksFromRaw('<src>A</src><dst>甲</dst><src>B</src><dst>乙</dst>')).toEqual([
-      { text: '甲', alt: 'A' },
-      { text: '乙', alt: 'B' },
+      { dst: '甲', src: 'A' },
+      { dst: '乙', src: 'B' },
     ]);
     // 没有原文的那段就没有 alt，对照退回单栏
     expect(blocksFromRaw('<dst>甲</dst><src>B</src><dst>乙</dst>')).toEqual([
-      { text: '甲' },
-      { text: '乙', alt: 'B' },
+      { dst: '甲' },
+      { dst: '乙', src: 'B' },
     ]);
     // 流式中没闭合的最后一段也算
-    expect(blocksFromRaw('<src>A</src><dst>甲')).toEqual([{ text: '甲', alt: 'A' }]);
+    expect(blocksFromRaw('<src>A</src><dst>甲')).toEqual([{ dst: '甲', src: 'A' }]);
   });
 
   it('兜底切段：模型没守格式就整篇一段，标签不外泄', () => {
-    expect(blocksFromRaw('甲\n\n乙')).toEqual([{ text: '甲\n\n乙' }]);
-    expect(blocksFromRaw('<src>A</src>')).toEqual([{ text: 'A' }]);
+    expect(blocksFromRaw('甲\n\n乙')).toEqual([{ dst: '甲\n\n乙' }]);
+    expect(blocksFromRaw('<src>A</src>')).toEqual([{ dst: 'A' }]);
     expect(blocksFromRaw('   ')).toEqual([]);
   });
 

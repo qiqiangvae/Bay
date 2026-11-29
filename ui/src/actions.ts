@@ -290,8 +290,8 @@ export function toolbarHTML(c: ToolbarCtx): string {
   // 非目录页没有文件与视图：不铺一排灰按钮，只剩窗口级的外观与 ⋯。
   // 隐藏文件与简介都属于文件列表（图标、列表本身或其中一条），没有列表就不出现——入口靠 ⌘⇧. / ⌘I 与设置页。
   if (c.page.kind !== 'dir') {
-    const icon = c.page.kind === 'agent' ? I.spark : c.page.kind === 'result' ? I.sheet : I.gear;
-    const label = c.page.kind === 'agent' ? 'Agent' : c.page.kind === 'result' ? '结果' : '设置页';
+    const icon = c.page.kind === 'agent' ? I.spark : c.page.kind === 'translation' ? I.sheet : I.gear;
+    const label = c.page.kind === 'agent' ? 'Agent' : c.page.kind === 'translation' ? '结果' : '设置页';
     return `<span class="tb-ctx">${icon}${label}</span><span class="wgap"></span>${appearance}${more}`;
   }
 

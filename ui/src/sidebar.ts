@@ -11,7 +11,7 @@ export type RunningOp = { opId: string; label: string; done: number; total: numb
 function pageIcon(page: Page): string {
   if (page.kind === 'settings') return I.gear;
   if (page.kind === 'agent') return I.spark;
-  if (page.kind === 'result') return I.sheet;
+  if (page.kind === 'translation') return I.sheet;
   if (page.origin === 'volume') return I.disk;
   const place = page.origin ? store.places.find((item) => samePath(item.path, page.pinPath)) : undefined;
   return (place && PLACE_ICON[place.key]) || I.folder;
@@ -186,7 +186,7 @@ export function renderStatus(running: RunningOp | null, handing: string | null =
   if (page.kind !== 'dir') {
     // 非目录页没有路径、项数与容量，只留身份与工作区信息。
     const right = `<span>${esc(w.name)}</span><span>${paneText}</span>`;
-    const icon = page.kind === 'agent' ? I.spark : page.kind === 'result' ? I.sheet : I.gear;
+    const icon = page.kind === 'agent' ? I.spark : page.kind === 'translation' ? I.sheet : I.gear;
     el.innerHTML = `<span class="identity">${icon}${esc(shellPageName(page))}</span><span class="right">${right}</span>`;
     return;
   }

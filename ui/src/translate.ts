@@ -99,7 +99,7 @@ export function autoOpen(args: AutoOpenArgs): 'reuse' | 'create' | 'none' {
 
 /**
  * 发给 agent 的第一条消息：只要路径与目标语言，文件内容由 agent 自己读。
- * 成品走 Bay 自己的 MCP 工具 `bay_result` 提交（这样面板里段落与原文是成对的），
+ * 成品走 Bay 自己的 MCP 工具 `bay_translation` 提交（这样面板里段落与原文是成对的），
  * 工具用不上时退回 `<src>` / `<dst>` 标签——两条路都落成同一份成品。
  * 必须点名工具：实测写松了（只说「然后调用」）模型就只念工具名不动手。
  */
@@ -108,9 +108,9 @@ export function buildPrompt(path: string, lang: TranslateLang): string {
   return [
     `把下面这个文件翻译成${label}：${path}`,
     '',
-    `结果用工具 \`bay_result\` 提交给 Bay：title 给文件名，path 给上面这个路径，lang 给"${label}"，`,
-    'kind 给 translation，blocks 里每段一项：text 是译文，alt 是这一段对应的原文。',
-    '如果 bay_result 不在直连工具里，先用 ToolSearch 找到它再调用。',
+    `结果用工具 \`bay_translation\` 提交给 Bay：path 给上面这个路径，lang 给"${label}"，total 给总段数，`,
+    'blocks 里每段一项：dst 是译文，src 是这一段对应的原文。可以分批提交，同一轮里的几次会合成一份。',
+    '如果 bay_translation 不在直连工具里，先用 ToolSearch 找到它再调用。',
     '',
     '工具确实用不了时，按原文段落逐段输出，每段两行：',
     '<src>这一段的原文</src>',
@@ -142,8 +142,8 @@ export function splitBlocks(raw: string): Blocks {
 }
 
 /**
- * 兜底：把正文里的 `<src>` / `<dst>` 切成一段段成品（text = 译文，alt = 原文）。
- * 这是 `bay_result` 没送到时唯一的路；模型连标签都没守就整篇当一段，标签不外泄。
+ * 兜底：把正文里的 `<src>` / `<dst>` 切成一段段（dst = 译文，src = 原文）。
+ * 这是 `bay_translation` 没送到时唯一的路；模型连标签都没守就整篇当一段，标签不外泄。
  */
 export function blocksFromRaw(raw: string): Block[] {
   const blocks: Block[] = [];
@@ -156,12 +156,12 @@ export function blocksFromRaw(raw: string): Block[] {
       alt = text;
       continue;
     }
-    blocks.push(alt ? { text, alt } : { text });
+    blocks.push(alt ? { dst: text, src: alt } : { dst: text });
     alt = '';
   }
   if (blocks.length) return blocks;
   const whole = stripTags(raw).trim();
-  return whole ? [{ text: whole }] : [];
+  return whole ? [{ dst: whole }] : [];
 }
 
 function stripTags(raw: string): string {

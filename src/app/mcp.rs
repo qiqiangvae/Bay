@@ -1,21 +1,24 @@
-//! MCP 出口：agent 把成品直接交给 Bay，界面只负责呈现。
+//! MCP 出口：agent 把译文、把「东西在哪」交给 Bay，界面只负责呈现。
 //!
 //! 两条腿：
 //! 1. **服务器模式**（`Bay --mcp-server`）：这个进程由 agent 按 `session/new` 里的
 //!    `mcp_servers` 拉起，说 stdio JSON-RPC；每次 `tools/call` 都经本机 unix socket
 //!    转给 GUI，再把结果回给 agent。它不开窗口、不读设置、不落盘。
-//! 2. **GUI 侧的监听**：收一行 JSON、校验参数、把成品/进度 emit 给前端。
+//! 2. **GUI 侧的监听**：收一行 JSON、校验参数、把译文/定位请求 emit 给前端。
 //!
-//! 只做两个工具（`bay_result` / `bay_progress`），不给任何开面板、切视图、导出的工具：
-//! 面板什么时候出现由「一轮结束」决定，视图由用户决定，agent 只能提交内容。
+//! 三个工具，按**能力**分：`bay_translation` 交译文（翻译这条链路的呈现面），
+//! `bay_point` / `bay_open` 做定位（与能力无关，任何 agent 工作都用得上）。
+//! 没有关闭、改选中、写文件、读布局、报进度的工具。
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Mutex;
 use std::time::Duration;
 
@@ -25,15 +28,31 @@ const WINDOW: &str = "main";
 const MAX_BLOCKS: usize = 2000;
 const MAX_BLOCK_BYTES: usize = 32 * 1024;
 const MAX_TOTAL_BYTES: usize = 4 * 1024 * 1024;
+const MAX_PATHS: usize = 50;
+const MAX_NOTE_CHARS: usize = 40;
 const SOCKET_TIMEOUT: Duration = Duration::from_secs(30);
+/// 定位类调用要等界面回话（hit / placed 只有界面知道）。
+const REPLY_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// 会话令牌，`session/new` 时生成、随 env 交给 MCP 服务器进程。
+/// 会话令牌 + 这一轮的译文 + 定位调用的回话通道。
 ///
-/// 它不是安全边界（socket 所在目录 0700、只听本机），只用来回答「这条调用属于
+/// 令牌不是安全边界（socket 所在目录 0700、只听本机），只用来回答「这条调用属于
 /// 现存的哪个会话」：会话重建之后旧令牌就该失效。
 #[derive(Default)]
 pub struct McpState {
     tokens: Mutex<HashSet<String>>,
+    /// 这一轮正在写的那份译文：第一次 `bay_translation` 铸造 id，同轮后续复用。
+    writing: Mutex<Option<Writing>>,
+    /// 定位类调用等着界面回话：call id → 一端。
+    waiting: Mutex<HashMap<String, Sender<Value>>>,
+    next_id: AtomicU64,
+    next_call: AtomicU64,
+}
+
+struct Writing {
+    request_id: String,
+    id: String,
+    steps: usize,
 }
 
 impl McpState {
@@ -52,9 +71,60 @@ impl McpState {
         self.tokens.lock().unwrap().contains(token)
     }
 
-    /// 连接断了、会话换了：旧令牌一起作废，迟到的调用不会写进新会话。
+    /// 连接断了、会话换了、一轮结束：令牌与未写完的那份一起作废。
     pub fn clear(&self) {
         self.tokens.lock().unwrap().clear();
+        *self.writing.lock().unwrap() = None;
+    }
+
+    /// 这一轮的提交 id：同一轮复用，换一轮才铸造新的。id 只在进程内有效。
+    fn submission(&self, request_id: &str) -> String {
+        let mut writing = self.writing.lock().unwrap();
+        if let Some(open) = writing.as_ref() {
+            if open.request_id == request_id {
+                return open.id.clone();
+            }
+        }
+        let seq = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
+        let id = format!("sub_{seq}");
+        *writing = Some(Writing {
+            request_id: request_id.to_string(),
+            id: id.clone(),
+            steps: 0,
+        });
+        id
+    }
+
+    /// 记下这一批写了几段，回报累计段数——卡片头的读数就是它。
+    fn add_steps(&self, request_id: &str, id: &str, count: usize) -> usize {
+        let mut writing = self.writing.lock().unwrap();
+        if let Some(open) = writing.as_mut() {
+            if open.request_id == request_id && open.id == id {
+                open.steps += count;
+                return open.steps;
+            }
+        }
+        count
+    }
+
+    fn open_call(&self) -> (String, Receiver<Value>) {
+        let call = format!("call_{}", self.next_call.fetch_add(1, Ordering::Relaxed) + 1);
+        let (tx, rx) = channel();
+        self.waiting.lock().unwrap().insert(call.clone(), tx);
+        (call, rx)
+    }
+
+    /// 界面对定位类调用回话。认不得的 call id 直接丢弃。
+    pub fn reply(&self, call_id: &str, payload: Value) -> bool {
+        let sender = self.waiting.lock().unwrap().remove(call_id);
+        match sender {
+            Some(sender) => sender.send(payload).is_ok(),
+            None => false,
+        }
+    }
+
+    fn drop_call(&self, call_id: &str) {
+        self.waiting.lock().unwrap().remove(call_id);
     }
 }
 
@@ -169,9 +239,12 @@ fn answer(rpc: &Rpc, token: &str) -> Option<String> {
 
 fn reply_text(reply: &Value) -> String {
     if reply.get("ok").and_then(|ok| ok.as_bool()).unwrap_or(false) {
-        match reply.get("blocks").and_then(|value| value.as_u64()) {
-            Some(count) => format!("已交给 Bay：{count} 段"),
-            None => "已交给 Bay".to_string(),
+        match reply.get("error").and_then(|value| value.as_str()) {
+            Some(message) => message.to_string(),
+            None => match reply.get("steps").and_then(|value| value.as_u64()) {
+                Some(steps) => format!("已写进面板：累计 {steps} 段"),
+                None => "已交给 Bay".to_string(),
+            },
         }
     } else {
         reply
@@ -182,37 +255,38 @@ fn reply_text(reply: &Value) -> String {
     }
 }
 
-/// 工具表。`bay_result` 只往"用户正在等的那块面板"里投递数据，所以声明只读。
+/// 工具表：按能力分。`bay_translation` 是翻译这条链路的呈现面；
+/// `bay_point` / `bay_open` 是定位，与能力无关，所以被共用。
 fn tools_json() -> Value {
     json!({
         "tools": [
             {
-                "name": "bay_result",
-                "description": "把一份成品交给 Bay 渲染：标题 + 段落。翻译时 text 放译文、alt 放这一段对应的原文。",
+                "name": "bay_translation",
+                "description": "把译文的下一批段落写进 Bay 的翻译结果面板。可以一次交完，也可以边译边交；同一轮里的多次调用合成同一份译文。",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
-                        "title": { "type": "string", "description": "面板标签与导出名的主体，翻译时就是文件名" },
-                        "path": { "type": "string", "description": "源文件绝对路径；给了就必须是本轮要翻的那个文件" },
-                        "kind": { "type": "string", "enum": ["translation", "text"], "description": "成品类型，默认 text" },
-                        "lang": { "type": "string", "description": "目标语言标签，翻译时给" },
                         "blocks": {
                             "type": "array",
-                            "description": "按段落顺序",
+                            "description": "按段落顺序；dst 是这段的译文，src 是它对应的原文（可选，缺了就没有原文对照）",
                             "items": {
                                 "type": "object",
                                 "properties": {
-                                    "text": { "type": "string", "description": "主文本：译文或正文" },
-                                    "alt": { "type": "string", "description": "对照用的另一份文本（翻译时放原文），没有就省略" }
+                                    "dst": { "type": "string", "description": "这段的译文" },
+                                    "src": { "type": "string", "description": "这段的原文，用来做对照视图" }
                                 },
-                                "required": ["text"]
+                                "required": ["dst"]
                             }
-                        }
+                        },
+                        "total": { "type": "integer", "minimum": 1, "description": "这一轮总段数，第一批给一次；给了卡片头才读得出第 N/M" },
+                        "title": { "type": "string", "description": "面板标签与导出名的主体；给了 path 就从文件名推" },
+                        "path": { "type": "string", "description": "源文件绝对路径；只有这一轮没有文件上下文时才需要给" },
+                        "lang": { "type": "string", "description": "目标语言标签；有它导出名才带语言后缀" }
                     },
-                    "required": ["title", "blocks"]
+                    "required": ["blocks"]
                 },
                 "annotations": {
-                    "title": "提交成品",
+                    "title": "提交译文",
                     "readOnlyHint": true,
                     "destructiveHint": false,
                     "idempotentHint": false,
@@ -220,18 +294,34 @@ fn tools_json() -> Value {
                 }
             },
             {
-                "name": "bay_progress",
-                "description": "报这一轮的进度，只更新卡片头上那一行读数，不碰面板。",
+                "name": "bay_point",
+                "description": "在文件列表里把指定的几个文件圈出来给用户看（描边，不改变选中）。用于「刚生成的那个」「我要动的这几个，你看一眼」。",
                 "inputSchema": {
                     "type": "object",
                     "properties": {
-                        "done": { "type": "integer", "minimum": 0 },
-                        "total": { "type": "integer", "minimum": 1 },
-                        "note": { "type": "string" }
+                        "paths": {
+                            "type": "array",
+                            "description": "绝对路径，1–50 条；每一项都必须是磁盘上真实存在的文件或目录",
+                            "items": { "type": "string" }
+                        },
+                        "note": { "type": "string", "description": "一句话理由，跟圈一起出现、一起消失" }
                     },
-                    "required": ["done", "total"]
+                    "required": ["paths"]
                 },
-                "annotations": { "title": "报进度", "readOnlyHint": true, "destructiveHint": false, "openWorldHint": false }
+                "annotations": { "title": "指给用户看", "readOnlyHint": true, "destructiveHint": false, "openWorldHint": false }
+            },
+            {
+                "name": "bay_open",
+                "description": "把一块面板开到用户眼前：某个目录的目录页，或 bay_translation 回执里那个提交的译文面板。已经开着就什么都不做，也不打开文件（那由用户双击）。",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "target": { "type": "string", "description": "目录绝对路径，或提交 id（sub_...）" },
+                        "place": { "type": "string", "enum": ["here", "beside", "tab"], "description": "放哪：当前分组 / 旁边新开一组 / 当前分组加个标签" }
+                    },
+                    "required": ["target"]
+                },
+                "annotations": { "title": "打开面板", "readOnlyHint": true, "destructiveHint": false, "openWorldHint": false }
             }
         ]
     })
@@ -306,7 +396,7 @@ fn serve_bridge(app: tauri::AppHandle, stream: UnixStream) {
     let _ = sink.flush();
 }
 
-/// 一次调用落到哪：两个工具、一层校验、一条事件。
+/// 一次调用落到哪：翻译进面板、定位问界面、其余拒绝。
 fn dispatch(app: &tauri::AppHandle, call: BridgeCall) -> Value {
     use tauri::{Emitter, Manager};
     let state = app.state::<McpState>();
@@ -317,67 +407,104 @@ fn dispatch(app: &tauri::AppHandle, call: BridgeCall) -> Value {
         return json!({ "ok": false, "error": "这一轮已经结束了" });
     };
     match call.tool.as_str() {
-        "bay_result" => match parse_result(&call.args, expected.as_deref()) {
-            Ok(payload) => {
-                let count = payload.blocks.len();
-                let event = SubmissionEvent {
+        "bay_translation" => match parse_translation(&call.args, expected.as_deref()) {
+            Ok(chunk) => {
+                let id = state.submission(&request_id);
+                let steps = state.add_steps(&request_id, &id, chunk.blocks.len());
+                let event = TranslationEvent {
                     request_id,
-                    ..payload
+                    id: id.clone(),
+                    steps,
+                    title: chunk.title,
+                    path: chunk.path,
+                    lang: chunk.lang,
+                    total: chunk.total,
+                    blocks: chunk.blocks,
                 };
-                let _ = app.emit_to(WINDOW, "agent:submission", event);
-                json!({ "ok": true, "blocks": count })
+                let _ = app.emit_to(WINDOW, "agent:translation", event);
+                json!({ "ok": true, "id": id, "steps": steps })
             }
             Err(message) => json!({ "ok": false, "error": message }),
         },
-        "bay_progress" => match parse_progress(&call.args) {
-            Ok((done, total, note)) => {
-                let _ = app.emit_to(
-                    WINDOW,
-                    "agent:progress",
-                    ProgressEvent {
-                        request_id,
-                        done,
-                        total,
-                        note,
-                    },
-                );
-                json!({ "ok": true })
-            }
+        "bay_point" => match parse_point(&call.args) {
+            Ok((paths, note)) => ask(
+                app,
+                &state,
+                "agent:point",
+                json!({ "paths": paths, "note": note }),
+            ),
+            Err(message) => json!({ "ok": false, "error": message }),
+        },
+        "bay_open" => match parse_open(&call.args) {
+            Ok((target, place)) => ask(
+                app,
+                &state,
+                "agent:open",
+                json!({ "target": target, "place": place }),
+            ),
             Err(message) => json!({ "ok": false, "error": message }),
         },
         other => json!({ "ok": false, "error": format!("没有这个工具：{other}") }),
     }
 }
 
+/// 定位类调用：带上 call id 发一条事件，等界面把 `hit` / `placed` 回过来。
+///
+/// 这是「靠回执自我纠错」的前提——界面不回话就等于开环，agent 永远不知道指中没有。
+fn ask(app: &tauri::AppHandle, state: &McpState, event: &str, payload: Value) -> Value {
+    use tauri::Emitter;
+    let (call_id, replies) = state.open_call();
+    let mut body = payload;
+    body["callId"] = Value::String(call_id.clone());
+    let _ = app.emit_to(WINDOW, event, body);
+    match replies.recv_timeout(REPLY_TIMEOUT) {
+        Ok(reply) => reply,
+        Err(_) => {
+            state.drop_call(&call_id);
+            json!({ "ok": false, "error": "界面没有回应（可能正在忙别的）" })
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BlockPayload {
-    pub text: String,
+    pub dst: String,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub alt: Option<String>,
+    pub src: Option<String>,
 }
 
+/// 一批译文：一次 `bay_translation` 调用。
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct SubmissionEvent {
-    pub request_id: String,
-    pub title: String,
+pub struct TranslationChunk {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub path: Option<String>,
-    pub kind: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lang: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total: Option<u64>,
     pub blocks: Vec<BlockPayload>,
 }
 
+/// 发给前端的那一批：加上这一轮的请求、提交 id 与累计段数。
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-struct ProgressEvent {
-    request_id: String,
-    done: u64,
-    total: u64,
+pub struct TranslationEvent {
+    pub request_id: String,
+    pub id: String,
+    pub steps: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
-    note: Option<String>,
+    pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lang: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub total: Option<u64>,
+    pub blocks: Vec<BlockPayload>,
 }
 
 fn text_of(value: &Value, field: &str) -> Option<String> {
@@ -388,25 +515,20 @@ fn text_of(value: &Value, field: &str) -> Option<String> {
         .filter(|text| !text.is_empty())
 }
 
-/// `bay_result` 的参数校验。越界直接拒绝并说清原因，别让一份坏数据进面板。
-pub fn parse_result(args: &Value, expected_path: Option<&str>) -> Result<SubmissionEvent, String> {
-    let title = text_of(args, "title").ok_or("title 不能为空")?;
-    if title.chars().count() > 200 {
-        return Err("title 太长了（上限 200 字）".to_string());
-    }
+/// `bay_translation` 的参数校验。越界直接拒绝并说清原因，别让坏数据进面板。
+pub fn parse_translation(
+    args: &Value,
+    expected_path: Option<&str>,
+) -> Result<TranslationChunk, String> {
     if let (Some(wanted), Some(given)) = (expected_path, text_of(args, "path")) {
         if wanted != given {
             return Err(format!("path 不是这一轮要翻的文件：{given}"));
         }
     }
-    let kind = match args
-        .get("kind")
-        .and_then(|value| value.as_str())
-        .unwrap_or("text")
-    {
-        "translation" => "translation",
-        "text" => "text",
-        other => return Err(format!("kind 只认 translation / text：{other}")),
+    let total = match args.get("total").and_then(|value| value.as_u64()) {
+        Some(total) if total > 0 => Some(total),
+        Some(_) => return Err("total 要大于 0".to_string()),
+        None => None,
     };
     let raw_blocks = args
         .get("blocks")
@@ -421,49 +543,79 @@ pub fn parse_result(args: &Value, expected_path: Option<&str>) -> Result<Submiss
             raw_blocks.len()
         ));
     }
-    let mut total = 0usize;
+    let mut written = 0usize;
     let mut blocks = Vec::with_capacity(raw_blocks.len());
     for raw in raw_blocks {
-        let text = text_of(raw, "text").ok_or("有一段没有 text")?;
-        if text.len() > MAX_BLOCK_BYTES {
+        let dst = text_of(raw, "dst").ok_or("有一段没有 dst（译文）")?;
+        if dst.len() > MAX_BLOCK_BYTES {
             return Err("有一段太长了（单段上限 32KB）".to_string());
         }
-        total += text.len();
-        let alt = text_of(raw, "alt");
-        if let Some(alt) = &alt {
-            if alt.len() > MAX_BLOCK_BYTES {
+        written += dst.len();
+        let src = text_of(raw, "src");
+        if let Some(src) = &src {
+            if src.len() > MAX_BLOCK_BYTES {
                 return Err("有一段原文太长了（单段上限 32KB）".to_string());
             }
-            total += alt.len();
+            written += src.len();
         }
-        blocks.push(BlockPayload { text, alt });
+        blocks.push(BlockPayload { dst, src });
     }
-    if total > MAX_TOTAL_BYTES {
+    if written > MAX_TOTAL_BYTES {
         return Err("整份太大了（上限 4MB），分批交".to_string());
     }
-    Ok(SubmissionEvent {
-        request_id: String::new(),
-        title,
+    Ok(TranslationChunk {
+        title: text_of(args, "title"),
         path: text_of(args, "path"),
-        kind: kind.to_string(),
         lang: text_of(args, "lang"),
+        total,
         blocks,
     })
 }
 
-fn parse_progress(args: &Value) -> Result<(u64, u64, Option<String>), String> {
-    let done = args
-        .get("done")
-        .and_then(|value| value.as_u64())
-        .ok_or("done 必须是整数")?;
-    let total = args
-        .get("total")
-        .and_then(|value| value.as_u64())
-        .ok_or("total 必须是整数")?;
-    if total == 0 || done > total {
-        return Err("进度不成立（0 ≤ done ≤ total，total > 0）".to_string());
+fn parse_point(args: &Value) -> Result<(Vec<String>, Option<String>), String> {
+    let raw = args
+        .get("paths")
+        .and_then(|value| value.as_array())
+        .ok_or("paths 必须是一个数组")?;
+    if raw.is_empty() {
+        return Err("paths 是空的".to_string());
     }
-    Ok((done, total, text_of(args, "note")))
+    if raw.len() > MAX_PATHS {
+        return Err(format!("路径太多了（{}，上限 {MAX_PATHS}）", raw.len()));
+    }
+    let mut paths = Vec::with_capacity(raw.len());
+    for item in raw {
+        let path = item
+            .as_str()
+            .map(str::trim)
+            .filter(|path| !path.is_empty())
+            .ok_or("paths 里有一项不是路径")?;
+        if !std::path::Path::new(path).exists() {
+            return Err(format!("这个路径不存在：{path}"));
+        }
+        paths.push(path.to_string());
+    }
+    let note = text_of(args, "note");
+    if let Some(note) = &note {
+        if note.chars().count() > MAX_NOTE_CHARS {
+            return Err(format!("note 太长了（上限 {MAX_NOTE_CHARS} 字）"));
+        }
+    }
+    Ok((paths, note))
+}
+
+fn parse_open(args: &Value) -> Result<(String, String), String> {
+    let target = text_of(args, "target").ok_or("target 不能为空")?;
+    let place = match args
+        .get("place")
+        .and_then(|value| value.as_str())
+        .unwrap_or("here")
+    {
+        "here" => "here",
+        "beside" => "beside",
+        other => return Err(format!("place 只认 here / beside：{other}")),
+    };
+    Ok((target, place.to_string()))
 }
 
 #[cfg(test)]
@@ -471,7 +623,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn tool_list_declares_both_tools_read_only() {
+    fn tool_list_declares_three_tools_read_only() {
         let list = tools_json();
         let tools = list
             .get("tools")
@@ -481,7 +633,11 @@ mod tests {
             .iter()
             .filter_map(|tool| tool.get("name").and_then(|name| name.as_str()))
             .collect();
-        assert_eq!(names, vec!["bay_result", "bay_progress"]);
+        assert_eq!(
+            names,
+            vec!["bay_translation", "bay_point", "bay_open"],
+            "工具按能力分：翻译一个，定位两个"
+        );
         for tool in tools {
             let read_only = tool
                 .get("annotations")
@@ -492,59 +648,85 @@ mod tests {
     }
 
     #[test]
-    fn result_blocks_are_normalized_and_counted() {
+    fn translation_blocks_are_normalized_and_counted() {
         let args = json!({
             "title": " 报告.pdf ",
             "path": "/demo/报告.pdf",
-            "kind": "translation",
             "lang": "简体中文",
+            "total": 24,
             "blocks": [
-                { "text": " 甲 ", "alt": " A " },
-                { "text": "乙" }
+                { "dst": " 甲 ", "src": " A " },
+                { "dst": "乙" }
             ]
         });
-        let payload = parse_result(&args, Some("/demo/报告.pdf")).unwrap();
-        assert_eq!(payload.title, "报告.pdf");
-        assert_eq!(payload.kind, "translation");
-        assert_eq!(payload.blocks.len(), 2);
-        assert_eq!(payload.blocks[0].text, "甲");
-        assert_eq!(payload.blocks[0].alt.as_deref(), Some("A"));
-        assert_eq!(payload.blocks[1].alt, None);
+        let chunk = parse_translation(&args, Some("/demo/报告.pdf")).unwrap();
+        assert_eq!(chunk.title.as_deref(), Some("报告.pdf"));
+        assert_eq!(chunk.total, Some(24));
+        assert_eq!(chunk.blocks.len(), 2);
+        assert_eq!(chunk.blocks[0].dst, "甲");
+        assert_eq!(chunk.blocks[0].src.as_deref(), Some("A"));
+        assert_eq!(chunk.blocks[1].src, None);
     }
 
     #[test]
-    fn result_rejects_another_file_and_broken_shapes() {
-        let ok = json!({ "title": "t", "path": "/demo/b.pdf", "blocks": [{ "text": "x" }] });
-        assert!(parse_result(&ok, Some("/demo/a.pdf")).is_err());
-        // 没给 path 就不校验：非翻译类成品没有源文件。
-        assert!(parse_result(
-            &json!({ "title": "t", "blocks": [{ "text": "x" }] }),
+    fn translation_rejects_another_file_and_broken_shapes() {
+        let ok = json!({ "path": "/demo/b.pdf", "blocks": [{ "dst": "x" }] });
+        assert!(parse_translation(&ok, Some("/demo/a.pdf")).is_err());
+        // 没给 path 就不校验：对话里发起的翻译没有固定入口那条路径。
+        assert!(parse_translation(
+            &json!({ "blocks": [{ "dst": "x" }] }),
             Some("/demo/a.pdf")
         )
         .is_ok());
-
-        assert!(
-            parse_result(&json!({ "title": "  ", "blocks": [{ "text": "x" }] }), None).is_err()
-        );
-        assert!(parse_result(&json!({ "title": "t" }), None).is_err());
-        assert!(parse_result(&json!({ "title": "t", "blocks": [] }), None).is_err());
-        assert!(parse_result(&json!({ "title": "t", "blocks": [{ "alt": "a" }] }), None).is_err());
-        assert!(parse_result(
-            &json!({ "title": "t", "kind": "other", "blocks": [{ "text": "x" }] }),
-            None
-        )
-        .is_err());
+        assert!(parse_translation(&json!({ "blocks": [] }), None).is_err());
+        assert!(parse_translation(&json!({ "blocks": [{ "src": "a" }] }), None).is_err());
+        assert!(parse_translation(&json!({ "blocks": [{ "dst": "x" }], "total": 0 }), None).is_err());
     }
 
     #[test]
-    fn progress_is_bounded() {
+    fn point_and_show_reject_what_they_cannot_address() {
+        assert!(parse_point(&json!({ "paths": [] })).is_err());
+        assert!(parse_point(&json!({ "paths": ["/definitely/not/here"] })).is_err());
+        assert!(parse_point(&json!({ "paths": "/tmp" })).is_err());
+        assert!(parse_point(&json!({ "paths": ["/tmp"], "note": "好".repeat(41) })).is_err());
+        assert!(parse_point(&json!({ "paths": ["/tmp"] })).is_ok());
+
+        assert!(parse_open(&json!({})).is_err());
+        assert!(parse_open(&json!({ "target": "/tmp", "place": "middle" })).is_err());
         assert_eq!(
-            parse_progress(&json!({ "done": 3, "total": 24 })).unwrap(),
-            (3, 24, None)
+            parse_open(&json!({ "target": "/tmp" })).unwrap(),
+            ("/tmp".to_string(), "here".to_string())
         );
-        assert!(parse_progress(&json!({ "done": 5, "total": 4 })).is_err());
-        assert!(parse_progress(&json!({ "done": 0, "total": 0 })).is_err());
-        assert!(parse_progress(&json!({ "done": 1 })).is_err());
+        assert_eq!(
+            parse_open(&json!({ "target": "sub_3", "place": "beside" })).unwrap(),
+            ("sub_3".to_string(), "beside".to_string())
+        );
+    }
+
+    #[test]
+    fn one_turn_one_submission_and_steps_accumulate() {
+        let state = McpState::default();
+        let first = state.submission("req_1");
+        assert_eq!(first, state.submission("req_1"), "同一轮复用同一份");
+        assert_eq!(state.add_steps("req_1", &first, 12), 12);
+        assert_eq!(state.add_steps("req_1", &first, 12), 24);
+
+        let second = state.submission("req_2");
+        assert_ne!(first, second, "换一轮就是新的一份");
+        assert_eq!(state.add_steps("req_2", &second, 3), 3);
+
+        state.clear();
+        assert_ne!(state.submission("req_3"), second, "清掉之后不再复用旧 id");
+    }
+
+    #[test]
+    fn replies_are_matched_by_call_id() {
+        let state = McpState::default();
+        let (call, replies) = state.open_call();
+        assert!(state.reply(&call, json!({ "ok": true, "hit": 2 })));
+        let payload = replies.recv().unwrap();
+        assert_eq!(payload["hit"], 2);
+        assert!(!state.reply(&call, json!({ "ok": true })), "一条回话只能兑现一次");
     }
 
     #[test]
@@ -558,7 +740,7 @@ mod tests {
             line: r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#.into(),
         };
         let reply: Value = serde_json::from_str(&answer(&list, "tok").unwrap()).unwrap();
-        assert!(reply["result"]["tools"].as_array().unwrap().len() == 2);
+        assert!(reply["result"]["tools"].as_array().unwrap().len() == 3);
 
         // 通知没有 id：不回话，否则会打断客户端。
         let note = Rpc {

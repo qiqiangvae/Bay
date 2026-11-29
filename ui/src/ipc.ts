@@ -50,16 +50,20 @@ export type AgentUpdate = {
   tool?: AgentTool;
 };
 /** agent 通过 Bay 自己的 MCP 工具交上来的一份成品：一次调用一份。 */
-export type AgentSubmission = {
+/** 一批译文（MCP 工具 bay_translation）：同一轮的多次调用合成一份。 */
+export type AgentTranslation = {
   requestId: string;
-  title: string;
+  id: string;
+  steps: number;
+  title?: string;
   path?: string;
-  kind: string;
   lang?: string;
-  blocks: { text: string; alt?: string }[];
+  total?: number;
+  blocks: { dst: string; src?: string }[];
 };
-/** 这一轮的进度读数（卡片头那行「第 3/24 段」）；不碰面板。 */
-export type AgentProgress = { requestId: string; done: number; total: number; note?: string };
+/** 定位请求：只有界面知道 `hit` / `placed`，所以带 callId 等回话。 */
+export type AgentPoint = { callId: string; paths: string[]; note?: string };
+export type AgentOpen = { callId: string; target: string; place: 'here' | 'beside' };
 
 /** agent→client 的授权请求：title/detail 是给人看的，options 是能点的答案。 */
 export type AgentPermission = {
@@ -158,6 +162,9 @@ export const ipc = {
   agentCancel: (requestId: string) => invoke<void>('agent_cancel', { requestId }),
   /** 丢掉当前会话：下一条 prompt 会自己建新的，上下文才真断。 */
   agentNewSession: () => invoke<void>('agent_new_session'),
+  /** 定位类调用的回话：`hit` / `placed` 由界面算出来。 */
+  agentToolReply: (callId: string, reply: Record<string, unknown>) =>
+    invoke<void>('agent_tool_reply', { callId, reply }),
   agentConfig: () => invoke<AgentConfigOption[]>('agent_config'),
   agentConfigSet: (configId: string, value: string) => invoke<void>('agent_config_set', { configId, value }),
   /** 回一句授权：optionId 为空＝取消（agent 那边收到 cancelled）。 */
@@ -218,12 +225,15 @@ export const events = {
     listen<AgentConfigOption[]>('agent:config', (e) => cb(e.payload)),
   agentPermission: (cb: (payload: AgentPermission) => void): Promise<UnlistenFn> =>
     listen<AgentPermission>('agent:permission', (e) => cb(e.payload)),
-  /** agent 交上来的一份成品（MCP 工具 bay_result）。 */
-  agentSubmission: (cb: (payload: AgentSubmission) => void): Promise<UnlistenFn> =>
-    listen<AgentSubmission>('agent:submission', (e) => cb(e.payload)),
-  /** 这一轮的进度读数（MCP 工具 bay_progress）。 */
-  agentProgress: (cb: (payload: AgentProgress) => void): Promise<UnlistenFn> =>
-    listen<AgentProgress>('agent:progress', (e) => cb(e.payload)),
+  /** agent 交上来的一批译文（MCP 工具 bay_translation）。 */
+  agentTranslation: (cb: (payload: AgentTranslation) => void): Promise<UnlistenFn> =>
+    listen<AgentTranslation>('agent:translation', (e) => cb(e.payload)),
+  /** 让用户看那几个文件（bay_point）；回话之前 agent 一直等着。 */
+  agentPoint: (cb: (payload: AgentPoint) => void): Promise<UnlistenFn> =>
+    listen<AgentPoint>('agent:point', (e) => cb(e.payload)),
+  /** 把某块面板开到眼前（bay_open）。 */
+  agentOpen: (cb: (payload: AgentOpen) => void): Promise<UnlistenFn> =>
+    listen<AgentOpen>('agent:open', (e) => cb(e.payload)),
   /** 关窗 / ⌘Q 被进行中的文件操作拦下：只用来提示，不携带数据。 */
   closeBlocked: (cb: () => void): Promise<UnlistenFn> => listen('app:close-blocked', () => cb()),
   /** 编辑菜单的加速键落在文件侧：edit:copy / edit:cut / edit:paste / edit:undo / edit:select-all。 */

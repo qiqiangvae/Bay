@@ -446,7 +446,7 @@ describe('非目录页读回', () => {
           pages: [
             pages[0],
             { id: 'a1', kind: 'agent', pinned: false },
-            { id: 'r1', kind: 'result', pinned: false },
+            { id: 'r1', kind: 'translation', pinned: false },
           ],
         },
       ],
@@ -457,7 +457,7 @@ describe('非目录页读回', () => {
     expect(agent.kind).toBe('agent');
     expect(agent.path).toBe('');
     expect(agent.hist).toEqual([]);
-    expect(result.kind).toBe('result');
+    expect(result.kind).toBe('translation');
     expect(result.path).toBe('');
   });
 });

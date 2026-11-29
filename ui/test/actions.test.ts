@@ -165,7 +165,7 @@ const DIR_ORDER = [
 
 describe('窗口工具栏', () => {
   it('非目录页只剩窗口级的外观与 ⋯：没有列表就没有列表类动作', () => {
-    for (const kind of ['settings', 'agent', 'result'] as const) {
+    for (const kind of ['settings', 'agent', 'translation'] as const) {
       const html = toolbarHTML(toolbarCtx({ page: page('list', kind) }));
       expect(wacts(html)).toEqual(['toggleDark', 'appearanceMenu', 'more']);
       // 隐藏文件与简介也撤掉：入口是 ⌘⇧. / ⌘I 与设置页「浏览」分组里的开关。
@@ -174,7 +174,7 @@ describe('窗口工具栏', () => {
       expect(html).not.toContain('新建文件夹');
     }
     expect(toolbarHTML(toolbarCtx({ page: page('list', 'agent') }))).toContain('Agent');
-    expect(toolbarHTML(toolbarCtx({ page: page('list', 'result') }))).toContain('结果');
+    expect(toolbarHTML(toolbarCtx({ page: page('list', 'translation') }))).toContain('结果');
     expect(toolbarHTML(toolbarCtx({ page: page('list', 'settings') }))).toContain('设置页');
   });
 

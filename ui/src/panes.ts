@@ -82,7 +82,7 @@ function paneHTML(page: Page): string {
     const state = runtime.connected ? 'live' : runtime.connecting ? 'connecting' : 'idle';
     return agentPaneHTML(page.id, label, state, isRunning());
   }
-  if (page.kind === 'result') {
+  if (page.kind === 'translation') {
     const sub = shownSubmission(page.id);
     return resultPaneHTML(page.id, sub?.title ?? page.title ?? '', sub?.path ?? '');
   }
@@ -158,7 +158,7 @@ export function renderPanes(): void {
       paintChat(id);
       continue;
     }
-    if (page?.kind === 'result') {
+    if (page?.kind === 'translation') {
       paintResult(id);
       continue;
     }

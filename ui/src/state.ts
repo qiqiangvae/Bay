@@ -458,7 +458,7 @@ export function scheduleSave(): void {
 }
 
 /** 非目录页读回时的空壳：只有身份，没有路径与历史。 */
-function shellPage(id: string, kind: 'settings' | 'agent' | 'result', pinned: boolean): Page {
+function shellPage(id: string, kind: 'settings' | 'agent' | 'translation', pinned: boolean): Page {
   return { id, kind, path: '', pinned, pinPath: '', pinName: undefined, hist: [], idx: 0, mode: 'list', sort: { key: 'name', dir: 1 } };
 }
 
@@ -471,7 +471,7 @@ function parsePage(raw: unknown, home: string): Page | null {
   // 旧文件没有 kind，一律按目录页读入；未知 kind 同样退回目录页。
   if (value.kind === 'settings') return shellPage(id, 'settings', pinned);
   if (value.kind === 'agent') return shellPage(id, 'agent', pinned);
-  if (value.kind === 'result') return shellPage(id, 'result', pinned);
+  if (value.kind === 'translation') return shellPage(id, 'translation', pinned);
   const path = typeof value.path === 'string' ? expand(value.path, home) : '';
   if (!path.startsWith('/')) return null;
   const hist = Array.isArray(value.hist)
