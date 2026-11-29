@@ -1,9 +1,13 @@
-use crate::app::events::{DirChunk, DirEnd, MeasureEnd, MeasureProgress, OpDone, SearchChunk, SearchEnd};
+use crate::app::events::{
+    DirChunk, DirEnd, MeasureEnd, MeasureProgress, OpDone, SearchChunk, SearchEnd,
+};
 use crate::app::state::{AppState, OpHandle};
-use crate::core::{browse, measure};
 use crate::core::error::{ErrorCode, FsError};
-use crate::core::ops::{self, ConflictDecision, ConflictGate, OpCtx, OpEvent, OpFailure, OpRequest};
+use crate::core::ops::{
+    self, ConflictDecision, ConflictGate, OpCtx, OpEvent, OpFailure, OpRequest,
+};
 use crate::core::pathutil;
+use crate::core::{browse, measure};
 use crate::platform::{appicon, apps, dragout, preview, reveal, volumes};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -134,15 +138,16 @@ pub fn search(
     std::thread::spawn(move || {
         let emitter = app.clone();
         let chunk_id = request_id.clone();
-        let result = browse::search_entries(&path, &query, show_hidden, &rules, cancel, |entries| {
-            let _ = emitter.emit(
-                "search:chunk",
-                SearchChunk {
-                    request_id: chunk_id.clone(),
-                    entries,
-                },
-            );
-        });
+        let result =
+            browse::search_entries(&path, &query, show_hidden, &rules, cancel, |entries| {
+                let _ = emitter.emit(
+                    "search:chunk",
+                    SearchChunk {
+                        request_id: chunk_id.clone(),
+                        entries,
+                    },
+                );
+            });
         let end = match result {
             Ok(report) => SearchEnd {
                 request_id: request_id.clone(),
@@ -272,7 +277,10 @@ pub fn fs_op(
         };
         let done = run_serial(&op_lock, &task_id, || ops::execute(op, &ctx));
         let _ = app.emit("op:done", done);
-        ops_map.lock().unwrap_or_else(|poisoned| poisoned.into_inner()).remove(&task_id);
+        ops_map
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .remove(&task_id);
     });
 
     Ok(serde_json::json!({ "opId": op_id }))
@@ -293,7 +301,9 @@ fn run_serial(
     let done = |created: Vec<String>, error: Option<FsError>| OpDone {
         op_id: request_id.to_string(),
         ok: error.is_none(),
-        cancelled: error.as_ref().is_some_and(|err| err.code == ErrorCode::Cancelled),
+        cancelled: error
+            .as_ref()
+            .is_some_and(|err| err.code == ErrorCode::Cancelled),
         created,
         error,
     };
@@ -310,7 +320,12 @@ fn run_serial(
 
 fn validate_op(op: &OpRequest) -> Result<(), FsError> {
     match op {
-        OpRequest::Copy { sources, dest_dir, .. } | OpRequest::Move { sources, dest_dir, .. } => {
+        OpRequest::Copy {
+            sources, dest_dir, ..
+        }
+        | OpRequest::Move {
+            sources, dest_dir, ..
+        } => {
             pathutil::validate_path(dest_dir)?;
             for src in sources {
                 pathutil::validate_path(src)?;
@@ -374,10 +389,7 @@ pub fn reveal_in_finder(path: String) -> Result<(), FsError> {
 
 /// 已安装的候选应用；设置里换过「其他应用」时把那个 bundle id 也带进列表。
 #[tauri::command]
-pub fn external_apps(
-    terminal: Option<String>,
-    editor: Option<String>,
-) -> apps::ExternalAppList {
+pub fn external_apps(terminal: Option<String>, editor: Option<String>) -> apps::ExternalAppList {
     apps::list(terminal.as_deref(), editor.as_deref())
 }
 

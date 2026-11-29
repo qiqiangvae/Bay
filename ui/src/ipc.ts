@@ -154,11 +154,13 @@ export const ipc = {
 
   /* ---- ACP：一个 agent 进程、一个会话、一问一答 ---- */
   agentStatus: () => invoke<AgentStatus>('agent_status'),
-  agentStart: (command: string) => invoke<void>('agent_start', { command }),
+  /** `environment` / `rules` 两段提示词随会话建立交给 agent（能不能进系统提示词由 Rust 判断）。 */
+  agentStart: (command: string, environment: string, rules: string) =>
+    invoke<void>('agent_start', { command, environment, rules }),
   agentStop: () => invoke<void>('agent_stop'),
   /** `path` 是这一轮要翻的文件：MCP 提交时用它挡掉写进别的文件的面板。 */
-  agentPrompt: (requestId: string, text: string, path?: string) =>
-    invoke<void>('agent_prompt', { requestId, text, path: path ?? null }),
+  agentPrompt: (requestId: string, text: string, path: string | undefined, environment: string, rules: string) =>
+    invoke<void>('agent_prompt', { requestId, text, path: path ?? null, environment, rules }),
   agentCancel: (requestId: string) => invoke<void>('agent_cancel', { requestId }),
   /** 丢掉当前会话：下一条 prompt 会自己建新的，上下文才真断。 */
   agentNewSession: () => invoke<void>('agent_new_session'),

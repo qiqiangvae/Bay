@@ -56,9 +56,16 @@ export function canTranslate(entry: Entry): boolean {
 /** 一次最多翻多少个：超了让人收窄，而不是静默排队几百个任务。 */
 export const MAX_BATCH = 20;
 
-/** 缓存键：路径 + size + mtime + 目标语言 + agent；任一变化即失效。只在本次运行内有效。 */
-export function cacheKey(path: string, size: number, mtimeMs: number, lang: TranslateLang, agent: string): string {
-  return `${path}|${size}|${mtimeMs}|${lang}|${agent}`;
+/** 缓存键：路径 + size + mtime + 目标语言 + agent + 规则；任一变化即失效。只在本次运行内有效。 */
+export function cacheKey(
+  path: string,
+  size: number,
+  mtimeMs: number,
+  lang: TranslateLang,
+  agent: string,
+  rules = '',
+): string {
+  return `${path}|${size}|${mtimeMs}|${lang}|${agent}|${rules}`;
 }
 
 /**
@@ -93,25 +100,26 @@ export function autoOpen(args: AutoOpenArgs): 'reuse' | 'create' | 'none' {
 }
 
 /**
- * 发给 agent 的第一条消息：只要路径与目标语言，文件内容由 agent 自己读。
- * 成品走 Bay 自己的 MCP 工具 `bay_translation` 提交（这样面板里段落与原文是成对的），
- * 工具用不上时退回 `<src>` / `<dst>` 标签——两条路都落成同一份成品。
- * 必须点名工具：实测写松了（只说「然后调用」）模型就只念工具名不动手。
+ * 翻译这条能力的**默认规则**：建会话时作为系统提示词的一部分交给 agent。
+ * 设置里可以整段改掉（空值回落到这一份）。内容只写「怎么交付」——
+ * 环境是什么、手上有哪几个工具，都在 `prompt.ts` 的共用环境说明里。
+ */
+export const TRANSLATE_RULES = [
+  '你在 Bay 里做翻译。用户消息只给两样东西：一个文件路径，或者要翻的原文，外加目标语言。',
+  '',
+  '· 结果用 `bay_translation` 提交：dst 是译文、src 是对应的原文，total 给总段数，lang 用消息里那个语言标签，path 用消息里那个路径。可以分批提交，同一轮里的几次合成一份。',
+  '· `bay_translation` 不在直连工具里时，先用 ToolSearch 找到它。',
+  '· 段落一一对应：不合并、不拆分、不加标题、不解释。',
+  '· 工具确实用不了：按段落输出 <src>…</src> / <dst>…</dst>，段内不换行。',
+  '· 文件你自己读，别把原文整段贴回对话。',
+].join('\n');
+
+/**
+ * 一轮翻译发出去的那条用户消息：只有目标语言与要翻的东西。
+ * 规则不在这条消息里重复——它在系统提示词里（见 `TRANSLATE_RULES`）。
  */
 export function buildPrompt(path: string, lang: TranslateLang): string {
-  const label = LANG_LABEL[lang];
-  return [
-    `把下面这个文件翻译成${label}：${path}`,
-    '',
-    `结果用工具 \`bay_translation\` 提交给 Bay：path 给上面这个路径，lang 给"${label}"，total 给总段数，`,
-    'blocks 里每段一项：dst 是译文，src 是这一段对应的原文。可以分批提交，同一轮里的几次会合成一份。',
-    '如果 bay_translation 不在直连工具里，先用 ToolSearch 找到它再调用。',
-    '',
-    '工具确实用不了时，按原文段落逐段输出，每段两行：',
-    '<src>这一段的原文</src>',
-    '<dst>这一段的译文</dst>',
-    '段内不要换行；只输出这些标签，不要解释、不要加标题、不要代码围栏。',
-  ].join('\n');
+  return `翻成${LANG_LABEL[lang]}：${path}`;
 }
 
 /** 卡片上显示的译文：取 `<dst>` 里的段，流式中还没闭合的最后一段也带上。 */

@@ -58,9 +58,12 @@ import {
 import {
   applySetting,
   editSearchIgnore,
+  editTranslateRules,
+  effectiveTranslateRules,
   paintSettingsControls,
   resetAll,
   resetSearchIgnore,
+  resetTranslateRules,
   revealStateFile,
   setAgentCommand,
   setAppInfo,
@@ -144,6 +147,7 @@ import {
   type Card,
 } from './agent';
 import { AGENT_PRESETS, presetByCommand, presetCommand } from './agentpresets';
+import { BAY_ENVIRONMENT } from './prompt';
 import {
   LANG_LABEL,
   MAX_BATCH,
@@ -1396,6 +1400,14 @@ function failRound(requestId: string, message: string): void {
   if (pageId) paintChat(pageId);
 }
 
+/**
+ * 建会话时交给 agent 的那两段：环境说明写死，能力规则跟着设置走（空 = 内置那份）。
+ * 合成与落位由 Rust 侧决定（支持 systemPrompt 就进系统提示词，否则前置到消息）。
+ */
+function promptParts(): { environment: string; rules: string } {
+  return { environment: BAY_ENVIRONMENT, rules: effectiveTranslateRules() };
+}
+
 function pumpAgentQueue(): void {
   if (agentTurn) return;
   const next = agentQueue.shift();
@@ -1403,7 +1415,8 @@ function pumpAgentQueue(): void {
   agentTurn = next.requestId;
   setRunningRequestId(agentTurn);
   renderPanes();
-  void ipc.agentPrompt(next.requestId, next.text, next.path).catch((error: unknown) => {
+  const { environment, rules } = promptParts();
+  void ipc.agentPrompt(next.requestId, next.text, next.path, environment, rules).catch((error: unknown) => {
     endTurn(next.requestId);
     failRound(next.requestId, String(error));
     pumpAgentQueue();
@@ -1507,7 +1520,8 @@ async function ensureAgent(options: { quiet?: boolean } = {}): Promise<boolean> 
   setAgentRuntime({ connecting: true });
   renderPanes();
   try {
-    await ipc.agentStart(store.agentCommand);
+    const { environment, rules } = promptParts();
+    await ipc.agentStart(store.agentCommand, environment, rules);
     setAgentRuntime({ connected: true });
     return true;
   } catch (error) {
@@ -1713,7 +1727,9 @@ const cacheKeyOfRequest = new Map<string, string>();
 
 function cacheKeyFor(item: TranslateItem, lang: TranslateLang): string | null {
   if (item.size === undefined || item.mtimeMs === undefined) return null;
-  return cacheKey(item.path, item.size, item.mtimeMs, lang, agentRuntime().name || store.agentCommand);
+  // 规则也算输入：改了规则再翻同一份文件，不该秒出旧结果。
+  const agent = agentRuntime().name || store.agentCommand;
+  return cacheKey(item.path, item.size, item.mtimeMs, lang, agent, effectiveTranslateRules());
 }
 
 /** 一轮翻译落地后记住它：同一个文件同一语言再翻就是秒出。 */
@@ -2621,7 +2637,8 @@ async function verifyAgent(): Promise<void> {
   const val = document.querySelector<HTMLElement>('[data-agentverify] .val');
   if (val) val.textContent = '验证中…';
   try {
-    await ipc.agentStart(store.agentCommand);
+    const { environment, rules } = promptParts();
+    await ipc.agentStart(store.agentCommand, environment, rules);
     toast(`连接成功 · ${agentRuntime().name || 'Agent'}`);
   } catch (error) {
     toast(String(error));
@@ -3640,6 +3657,10 @@ function wireUiEvents(): void {
       resetSearchIgnore();
       return;
     }
+    if (target.closest('[data-promptreset]')) {
+      resetTranslateRules();
+      return;
+    }
     const switchBtn = target.closest<HTMLElement>('.setbody [data-toggle]');
     if (switchBtn) {
       const key = switchBtn.dataset.toggle ?? '';
@@ -4020,6 +4041,11 @@ function wireUiEvents(): void {
     // 搜索的全局过滤规则：边打边存，只影响下一次搜索。
     if (input.dataset.searchignore) {
       editSearchIgnore(input.value);
+      return;
+    }
+    // 翻译规则：边打边存，建会话时作为系统提示词交给 agent。
+    if (input.dataset.translateprompt) {
+      editTranslateRules(input.value);
       return;
     }
     if (!input.classList.contains('search')) return;

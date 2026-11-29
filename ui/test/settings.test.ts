@@ -1,5 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { ACCENT_PRESETS } from '../src/accent';
+import { TRANSLATE_RULES } from '../src/translate';
 
 // settings.ts 经 state.ts 触达 window/document（主题、保存定时器）；在导入前垫好最小 DOM。
 const dataset: Record<string, string> = {};
@@ -340,6 +341,29 @@ describe('settings page', () => {
     expect(state.store.searchIgnore).toBe('*.log\n!keep.log');
     settings.resetSearchIgnore();
     expect(state.store.searchIgnore).toBe(state.DEFAULT_SEARCH_IGNORE);
+  });
+
+  it('环境说明只读展示，翻译规则可改、可恢复默认', () => {
+    const html = settings.settingsPaneHTML('p_settings');
+    // 环境说明是段只读文字，不是输入框；规则才是多行输入。
+    expect(html).toContain('环境说明');
+    expect(html).toContain('你在 Bay 里工作');
+    expect(html).toContain('<pre class="envnote">');
+    expect(html).toContain('data-translateprompt="1"');
+    expect(html).toContain('data-promptreset="1"');
+    expect(html).toContain('每轮发出去的用户消息');
+
+    // 没改过＝内置那份。
+    expect(state.store.translateRules).toBe('');
+    expect(settings.effectiveTranslateRules()).toBe(TRANSLATE_RULES);
+
+    settings.editTranslateRules('术语按 GLOSSARY 统一');
+    expect(state.store.translateRules).toBe('术语按 GLOSSARY 统一');
+    expect(settings.effectiveTranslateRules()).toBe('术语按 GLOSSARY 统一');
+
+    settings.resetTranslateRules();
+    expect(state.store.translateRules).toBe('');
+    expect(settings.effectiveTranslateRules()).toBe(TRANSLATE_RULES);
   });
 
   it('reads and applies the fixed-label path abbreviation style', () => {

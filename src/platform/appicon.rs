@@ -10,26 +10,106 @@ use objc2_foundation::NSData;
 /// 4 个形状 × 5 档配色 = 20 张 512px PNG，由 `scripts/build-appicons.mjs` 从
 /// `ui/src/assets/appicons/*.svg` 生成，两边文件名一一对应。
 const ICONS: &[(&str, &str, &[u8])] = &[
-    ("bay", "graphite", include_bytes!("../assets/appicons/bay-graphite-512.png")),
-    ("bay", "paper", include_bytes!("../assets/appicons/bay-paper-512.png")),
-    ("bay", "peach", include_bytes!("../assets/appicons/bay-peach-512.png")),
-    ("bay", "mint", include_bytes!("../assets/appicons/bay-mint-512.png")),
-    ("bay", "teal", include_bytes!("../assets/appicons/bay-teal-512.png")),
-    ("blinds", "graphite", include_bytes!("../assets/appicons/blinds-graphite-512.png")),
-    ("blinds", "paper", include_bytes!("../assets/appicons/blinds-paper-512.png")),
-    ("blinds", "peach", include_bytes!("../assets/appicons/blinds-peach-512.png")),
-    ("blinds", "mint", include_bytes!("../assets/appicons/blinds-mint-512.png")),
-    ("blinds", "teal", include_bytes!("../assets/appicons/blinds-teal-512.png")),
-    ("leaf", "graphite", include_bytes!("../assets/appicons/leaf-graphite-512.png")),
-    ("leaf", "paper", include_bytes!("../assets/appicons/leaf-paper-512.png")),
-    ("leaf", "peach", include_bytes!("../assets/appicons/leaf-peach-512.png")),
-    ("leaf", "mint", include_bytes!("../assets/appicons/leaf-mint-512.png")),
-    ("leaf", "teal", include_bytes!("../assets/appicons/leaf-teal-512.png")),
-    ("cove", "graphite", include_bytes!("../assets/appicons/cove-graphite-512.png")),
-    ("cove", "paper", include_bytes!("../assets/appicons/cove-paper-512.png")),
-    ("cove", "peach", include_bytes!("../assets/appicons/cove-peach-512.png")),
-    ("cove", "mint", include_bytes!("../assets/appicons/cove-mint-512.png")),
-    ("cove", "teal", include_bytes!("../assets/appicons/cove-teal-512.png")),
+    (
+        "bay",
+        "graphite",
+        include_bytes!("../assets/appicons/bay-graphite-512.png"),
+    ),
+    (
+        "bay",
+        "paper",
+        include_bytes!("../assets/appicons/bay-paper-512.png"),
+    ),
+    (
+        "bay",
+        "peach",
+        include_bytes!("../assets/appicons/bay-peach-512.png"),
+    ),
+    (
+        "bay",
+        "mint",
+        include_bytes!("../assets/appicons/bay-mint-512.png"),
+    ),
+    (
+        "bay",
+        "teal",
+        include_bytes!("../assets/appicons/bay-teal-512.png"),
+    ),
+    (
+        "blinds",
+        "graphite",
+        include_bytes!("../assets/appicons/blinds-graphite-512.png"),
+    ),
+    (
+        "blinds",
+        "paper",
+        include_bytes!("../assets/appicons/blinds-paper-512.png"),
+    ),
+    (
+        "blinds",
+        "peach",
+        include_bytes!("../assets/appicons/blinds-peach-512.png"),
+    ),
+    (
+        "blinds",
+        "mint",
+        include_bytes!("../assets/appicons/blinds-mint-512.png"),
+    ),
+    (
+        "blinds",
+        "teal",
+        include_bytes!("../assets/appicons/blinds-teal-512.png"),
+    ),
+    (
+        "leaf",
+        "graphite",
+        include_bytes!("../assets/appicons/leaf-graphite-512.png"),
+    ),
+    (
+        "leaf",
+        "paper",
+        include_bytes!("../assets/appicons/leaf-paper-512.png"),
+    ),
+    (
+        "leaf",
+        "peach",
+        include_bytes!("../assets/appicons/leaf-peach-512.png"),
+    ),
+    (
+        "leaf",
+        "mint",
+        include_bytes!("../assets/appicons/leaf-mint-512.png"),
+    ),
+    (
+        "leaf",
+        "teal",
+        include_bytes!("../assets/appicons/leaf-teal-512.png"),
+    ),
+    (
+        "cove",
+        "graphite",
+        include_bytes!("../assets/appicons/cove-graphite-512.png"),
+    ),
+    (
+        "cove",
+        "paper",
+        include_bytes!("../assets/appicons/cove-paper-512.png"),
+    ),
+    (
+        "cove",
+        "peach",
+        include_bytes!("../assets/appicons/cove-peach-512.png"),
+    ),
+    (
+        "cove",
+        "mint",
+        include_bytes!("../assets/appicons/cove-mint-512.png"),
+    ),
+    (
+        "cove",
+        "teal",
+        include_bytes!("../assets/appicons/cove-teal-512.png"),
+    ),
 ];
 
 /// 未知组合一律回默认：窗外海 · 纸白。不在边界上多做一层校验。
@@ -72,8 +152,15 @@ mod tests {
         for shape in SHAPES {
             for palette in PALETTES {
                 let bytes = png(shape, palette);
-                assert_eq!(&bytes[..8], b"\x89PNG\r\n\x1a\n", "{shape}-{palette} 不是 PNG");
-                assert!(!seen.contains(&bytes), "{shape}-{palette} 与其他组合共用了同一张图");
+                assert_eq!(
+                    &bytes[..8],
+                    b"\x89PNG\r\n\x1a\n",
+                    "{shape}-{palette} 不是 PNG"
+                );
+                assert!(
+                    !seen.contains(&bytes),
+                    "{shape}-{palette} 与其他组合共用了同一张图"
+                );
                 seen.push(bytes);
             }
         }

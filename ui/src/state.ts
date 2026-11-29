@@ -130,6 +130,8 @@ export type Store = {
   translateQuickLangs: TranslateLang[];
   /** 能力 · 翻译的总开关：关掉＝相关动作从所有菜单里消失。 */
   translateEnabled: boolean;
+  /** 翻译这条能力的规则（空 = 用内置那份）；建会话时随系统提示词交给 agent。 */
+  translateRules: string;
   /** 结果面板新开时放哪：当前面板区右侧，还是单独一个面板区。 */
   compareOpenPlace: CompareOpenPlace;
   /** 结果面板打开时落在哪个视图：原文 / 译文 / 对照。 */
@@ -185,6 +187,7 @@ export const store: Store = {
   translateLang: 'zh-Hans',
   translateQuickLangs: ['zh-Hans', 'en', 'ja'],
   translateEnabled: true,
+  translateRules: '',
   compareOpenPlace: 'group',
   resultView: 'trans',
   compareSyncScroll: true,
@@ -409,6 +412,7 @@ export function serializeState() {
     translateLang: store.translateLang,
     translateQuickLangs: store.translateQuickLangs,
     translateEnabled: store.translateEnabled,
+    translateRules: store.translateRules,
     compareOpenPlace: store.compareOpenPlace,
     resultView: store.resultView,
     compareSyncScroll: store.compareSyncScroll,
@@ -520,6 +524,13 @@ function cleanCommand(raw: unknown): string {
   return raw.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 400);
 }
 
+/** 自定义提示词：统一换行、去首尾空白、限长。超长截断而不是报错——它只是段文字。 */
+export const MAX_PROMPT_CHARS = 8000;
+function cleanPrompt(value: unknown): string {
+  if (typeof value !== 'string') return '';
+  return value.replace(/\r\n?/g, '\n').trim().slice(0, MAX_PROMPT_CHARS);
+}
+
 /** 常用语言：只留合法值、去重、最多三项。一个都不留是允许的（菜单里就不出现这个子菜单）。 */
 function cleanQuickLangs(raw: unknown): TranslateLang[] {
   // 字段缺失＝老版本存档，用默认那三个；写成了空数组就是真的都不要。
@@ -612,6 +623,7 @@ export function restoreState(raw: unknown): boolean {
   store.translateQuickLangs = cleanQuickLangs(data.translateQuickLangs);
   // 默认开：字段缺失按开处理。
   store.translateEnabled = data.translateEnabled !== false;
+  store.translateRules = cleanPrompt(data.translateRules);
   store.compareOpenPlace = data.compareOpenPlace === 'ownGroup' ? 'ownGroup' : 'group';
   store.resultView = data.resultView === 'src' || data.resultView === 'cmp' ? data.resultView : 'trans';
   // 默认开：字段缺失按开处理。

@@ -1,12 +1,12 @@
 use crate::app::mcp::{self, McpState};
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema::{
-    CancelNotification, ContentBlock, EnvVariable, InitializeRequest, McpServer, McpServerStdio,
-    NewSessionRequest, PermissionOptionId, PermissionOptionKind, PromptRequest,
+    AgentCapabilities, CancelNotification, ContentBlock, EnvVariable, InitializeRequest, McpServer,
+    McpServerStdio, NewSessionRequest, PermissionOptionId, PermissionOptionKind, PromptRequest,
     RequestPermissionOutcome, RequestPermissionRequest, RequestPermissionResponse,
     SelectedPermissionOutcome, SessionConfigKind, SessionConfigOption, SessionConfigOptionCategory,
     SessionId, SessionNotification, SessionUpdate, SetSessionConfigOptionRequest, StopReason,
-    TextContent, ToolCall, ToolCallContent, ToolCallStatus, ToolCallUpdate, ToolKind,
+    SystemPrompt, TextContent, ToolCall, ToolCallContent, ToolCallStatus, ToolCallUpdate, ToolKind,
 };
 use agent_client_protocol::v1::ConnectionTo;
 use agent_client_protocol::{
@@ -154,6 +154,8 @@ struct Inner {
     permission: Option<(String, oneshot::Sender<Option<String>>)>,
     /// 授权请求的流水号，只用于区分「这一条」与「上一条」。
     permission_seq: u64,
+    /// agent 在 initialize 里宣告了 `sessionCapabilities.systemPrompt`：这时才允许发系统提示词。
+    system_prompt_ok: bool,
 }
 
 #[tauri::command]
@@ -183,7 +185,11 @@ pub async fn agent_start(
     app: AppHandle,
     state: State<'_, AgentState>,
     command: String,
+    environment: String,
+    rules: String,
 ) -> Result<(), String> {
+    // 环境说明 + 能力规则：能不能进系统提示词要等 initialize 报了能力才知道，先带着。
+    let session_prompt = session_prompt_of(&environment, &rules);
     let command = command.trim().to_string();
     if command.is_empty() {
         return Err("启动命令不能为空".to_string());
@@ -284,12 +290,14 @@ pub async fn agent_start(
                         return Err(err);
                     }
                 };
+                // 系统提示词不是所有 agent 都收：只有宣告了 sessionCapabilities.systemPrompt 才发。
+                let system_prompt_ok = supports_system_prompt(&initialized.agent_capabilities);
                 // 有 title 就用 title：那是人读的名字（Codex / Claude Agent），name 是包名。
                 let name = initialized
                     .agent_info
                     .map(|info| info.title.unwrap_or(info.name))
                     .unwrap_or_default();
-                if !publish_connected(&connect_app, generation, &name, &cx) {
+                if !publish_connected(&connect_app, generation, &name, &cx, system_prompt_ok) {
                     return Ok(());
                 }
                 connect_announced.store(true, Ordering::Release);
@@ -297,7 +305,8 @@ pub async fn agent_start(
                 // 顺手把会话建起来：模型 / 推理强度这些配置项是 session/new 带回来的，
                 // 不建会话的话用户得先发一条消息才看得见它们。
                 // 建不起来（例如还要登录）不算连接失败——第一条 prompt 会照常把错误报出来。
-                if let Ok((session, config)) = create_session(&connect_app, &cx).await {
+                let prompt = system_prompt_ok.then(|| session_prompt.clone());
+                if let Ok((session, config)) = create_session(&connect_app, &cx, prompt).await {
                     if begin_idle_session(&connect_app, generation, &session) {
                         emit_config(&connect_app, generation, &config);
                     }
@@ -355,8 +364,11 @@ pub fn agent_prompt(
     request_id: String,
     text: String,
     path: Option<String>,
+    environment: String,
+    rules: String,
 ) -> Result<(), String> {
-    let (connection, session, generation) = {
+    let is_translation = path.is_some();
+    let (connection, session, generation, system_prompt_ok) = {
         let mut inner = state.inner.lock().unwrap();
         if inner.turn.is_some() {
             return Err("上一轮还没结束".to_string());
@@ -369,13 +381,27 @@ pub fn agent_prompt(
         };
         inner.turn = Some(request_id.clone());
         inner.turn_path = path;
-        (connection, inner.session.clone(), inner.generation)
+        (
+            connection,
+            inner.session.clone(),
+            inner.generation,
+            inner.system_prompt_ok,
+        )
     };
+    // 不支持系统提示词的 agent：同一段话前置到这一轮消息前面（聊天轮只带环境说明）。
+    let text = compose_turn_text(
+        system_prompt_ok,
+        &environment,
+        &rules,
+        is_translation,
+        &text,
+    );
+    let session_prompt = system_prompt_ok.then(|| session_prompt_of(&environment, &rules));
 
     tauri::async_runtime::spawn(async move {
         let session = match session {
             Some(session) => session,
-            None => match create_session(&app, &connection).await {
+            None => match create_session(&app, &connection, session_prompt).await {
                 Ok((session, config)) => {
                     if !begin_session(&app, generation, &request_id, &session) {
                         return;
@@ -547,7 +573,10 @@ fn own_tool_allow(request: &RequestPermissionRequest) -> Option<String> {
         .as_deref()
         .unwrap_or_default()
         .to_ascii_lowercase();
-    if !title.contains("bay_translation") && !title.contains("bay_point") && !title.contains("bay_open") {
+    if !title.contains("bay_translation")
+        && !title.contains("bay_point")
+        && !title.contains("bay_open")
+    {
         return None;
     }
     let pick = request
@@ -692,6 +721,7 @@ fn publish_connected(
     generation: u64,
     name: &str,
     connection: &ConnectionTo<Agent>,
+    system_prompt_ok: bool,
 ) -> bool {
     let state = app.state::<AgentState>();
     let mut inner = state.inner.lock().unwrap();
@@ -702,6 +732,7 @@ fn publish_connected(
     inner.name = name.to_string();
     inner.connection = Some(connection.clone());
     inner.session = None;
+    inner.system_prompt_ok = system_prompt_ok;
     drop(inner);
     emit_status(app, true, name.to_string(), String::new());
     true
@@ -816,14 +847,22 @@ fn emit_config(app: &AppHandle, generation: u64, config: &[ConfigOption]) {
 async fn create_session(
     app: &AppHandle,
     connection: &ConnectionTo<Agent>,
+    system_prompt: Option<String>,
 ) -> Result<(SessionId, Vec<ConfigOption>), String> {
     let cwd = std::env::current_dir().unwrap_or_else(|_| {
         PathBuf::from(std::env::var("HOME").unwrap_or_else(|_| "/".to_string()))
     });
     let token = app.state::<McpState>().mint();
     let server = mcp_server(&token);
+    let mut request = NewSessionRequest::new(cwd).mcp_servers(vec![server]);
+    // append 模式：叠在 agent 自己的指令之上，不顶掉它的工具与安全约束。
+    if let Some(text) = system_prompt.filter(|text| !text.trim().is_empty()) {
+        request = request.system_prompt(SystemPrompt::new(vec![ContentBlock::Text(
+            TextContent::new(text),
+        )]));
+    }
     connection
-        .send_request(NewSessionRequest::new(cwd).mcp_servers(vec![server]))
+        .send_request(request)
         .block_task()
         .await
         .map(|response| {
@@ -831,6 +870,41 @@ async fn create_session(
             (response.session_id, config)
         })
         .map_err(|err| err.to_string())
+}
+
+/// agent 收不收系统提示词：只有 `initialize` 里宣告了 `sessionCapabilities.systemPrompt` 才发。
+fn supports_system_prompt(capabilities: &AgentCapabilities) -> bool {
+    capabilities.session_capabilities.system_prompt.is_some()
+}
+
+/// 系统提示词正文：环境说明在前，能力规则在后。空的那段不占位置。
+fn session_prompt_of(environment: &str, rules: &str) -> String {
+    join_parts(&[environment, rules])
+}
+
+/// agent 不支持系统提示词时的退路：同一段话前置到这一轮消息前面。
+/// 聊天轮只带环境说明——翻译规则进去只会让它把闲聊也当翻译。
+fn compose_turn_text(
+    supported: bool,
+    environment: &str,
+    rules: &str,
+    is_translation: bool,
+    text: &str,
+) -> String {
+    if supported {
+        return text.to_string();
+    }
+    let rules = if is_translation { rules } else { "" };
+    join_parts(&[environment, rules, text])
+}
+
+fn join_parts(parts: &[&str]) -> String {
+    parts
+        .iter()
+        .map(|part| part.trim())
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("\n\n")
 }
 
 /// 交给 agent 的 MCP 服务器定义：就是本进程，带 `--mcp-server` 时只跑 stdio 循环。
@@ -1098,6 +1172,45 @@ mod tests {
         assert!(own_tool_allow(&request).is_none());
         let request = ask("bay_translation", vec![PermissionOptionKind::RejectOnce]);
         assert!(own_tool_allow(&request).is_none());
+    }
+
+    #[test]
+    fn environment_and_rules_make_one_system_prompt() {
+        assert_eq!(session_prompt_of("环境", "规则"), "环境\n\n规则");
+        // 空的那段不占位置：能力规则被清掉时只剩环境说明。
+        assert_eq!(session_prompt_of("环境", "  "), "环境");
+        assert_eq!(session_prompt_of("  ", "  "), "");
+    }
+
+    #[test]
+    fn unsupported_agents_get_the_prompt_in_front_of_the_message() {
+        // 支持系统提示词的 agent：消息原样，规则已经在会话里。
+        assert_eq!(
+            compose_turn_text(true, "环境", "规则", true, "翻成简体中文：/a.pdf"),
+            "翻成简体中文：/a.pdf"
+        );
+        // 不支持：翻译轮带环境 + 规则。
+        assert_eq!(
+            compose_turn_text(false, "环境", "规则", true, "翻成简体中文：/a.pdf"),
+            "环境\n\n规则\n\n翻成简体中文：/a.pdf"
+        );
+        // 聊天轮只带环境说明——翻译规则进去只会让它把闲聊也当翻译。
+        assert_eq!(
+            compose_turn_text(false, "环境", "规则", false, "这是什么"),
+            "环境\n\n这是什么"
+        );
+    }
+
+    #[test]
+    fn system_prompt_capability_comes_from_initialize() {
+        let yes: AgentCapabilities = serde_json::from_value(
+            serde_json::json!({ "sessionCapabilities": { "systemPrompt": {} } }),
+        )
+        .unwrap();
+        assert!(supports_system_prompt(&yes));
+        let no: AgentCapabilities =
+            serde_json::from_value(serde_json::json!({ "sessionCapabilities": {} })).unwrap();
+        assert!(!supports_system_prompt(&no));
     }
 
     #[test]

@@ -13,7 +13,14 @@ use std::time::UNIX_EPOCH;
 const UF_HIDDEN: u32 = 0x8000;
 
 const BUNDLE_EXTS: [&str; 8] = [
-    "app", "bundle", "framework", "plugin", "kext", "prefpane", "qlgenerator", "xpc",
+    "app",
+    "bundle",
+    "framework",
+    "plugin",
+    "kext",
+    "prefpane",
+    "qlgenerator",
+    "xpc",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -74,16 +81,31 @@ fn born_ms(meta: &fs::Metadata) -> i64 {
 fn build_entry(path: &Path, show_hidden: bool) -> Option<Entry> {
     let name = pathutil::file_name_of(path)?;
     let link_meta = fs::symlink_metadata(path).ok()?;
-    let (kind, size, mtime_meta, symlink_target, is_dir, target_is_dir) = if link_meta.file_type().is_symlink() {
-        let target = fs::read_link(path).ok();
-        let target_is_dir = fs::metadata(path).map(|m| m.is_dir()).unwrap_or(false);
-        // 符号链接按链接本身展示；大小取目标的字节数会让列表跳动，固定 0。
-        (EntryKind::Symlink, 0, &link_meta, target, false, target_is_dir)
-    } else if link_meta.is_dir() {
-        (EntryKind::Dir, 0, &link_meta, None, true, false)
-    } else {
-        (EntryKind::File, link_meta.len(), &link_meta, None, false, false)
-    };
+    let (kind, size, mtime_meta, symlink_target, is_dir, target_is_dir) =
+        if link_meta.file_type().is_symlink() {
+            let target = fs::read_link(path).ok();
+            let target_is_dir = fs::metadata(path).map(|m| m.is_dir()).unwrap_or(false);
+            // 符号链接按链接本身展示；大小取目标的字节数会让列表跳动，固定 0。
+            (
+                EntryKind::Symlink,
+                0,
+                &link_meta,
+                target,
+                false,
+                target_is_dir,
+            )
+        } else if link_meta.is_dir() {
+            (EntryKind::Dir, 0, &link_meta, None, true, false)
+        } else {
+            (
+                EntryKind::File,
+                link_meta.len(),
+                &link_meta,
+                None,
+                false,
+                false,
+            )
+        };
     if !show_hidden && (pathutil::is_hidden_name(&name) || link_meta.st_flags() & UF_HIDDEN != 0) {
         return None;
     }
@@ -242,7 +264,9 @@ pub fn search_entries(
         if !is_dir && ignore.matched(item.path(), false).is_ignore() {
             continue;
         }
-        let Some(entry) = build_entry(item.path(), show_hidden) else { continue };
+        let Some(entry) = build_entry(item.path(), show_hidden) else {
+            continue;
+        };
         if !entry.name.to_lowercase().contains(&needle) {
             continue;
         }
@@ -258,12 +282,17 @@ pub fn search_entries(
     let skipped_count = pruned_paths.len();
     let mut skipped: Vec<String> = Vec::new();
     for path in pruned_paths {
-        if let Some(name) = path.file_name().map(|name| name.to_string_lossy().to_string()) {
+        if let Some(name) = path
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string())
+        {
             if !skipped.iter().any(|seen| seen == &name) {
                 skipped.push(name);
             }
         }
-        let Some(entry) = build_entry(&path, show_hidden) else { continue };
+        let Some(entry) = build_entry(&path, show_hidden) else {
+            continue;
+        };
         if !entry.name.to_lowercase().contains(&needle) {
             continue;
         }
@@ -321,7 +350,10 @@ mod tests {
 
         let cancel = std::sync::atomic::AtomicBool::new(false);
         let mut entries = Vec::new();
-        read_entries(root.to_str().unwrap(), false, &cancel, |b| entries.extend(b)).unwrap();
+        read_entries(root.to_str().unwrap(), false, &cancel, |b| {
+            entries.extend(b)
+        })
+        .unwrap();
         let app = entries.iter().find(|e| e.name == "Fake.app").unwrap();
         assert!(app.is_bundle);
         assert_eq!(app.kind, EntryKind::Dir);
@@ -340,9 +372,16 @@ mod tests {
     fn search_names(root: &std::path::Path, query: &str, rules: &str) -> (Vec<String>, usize) {
         let cancel = Arc::new(AtomicBool::new(false));
         let mut names = Vec::new();
-        let report = search_entries(root.to_str().unwrap(), query, false, rules, cancel, |batch| {
-            names.extend(batch.into_iter().map(|e| e.name));
-        })
+        let report = search_entries(
+            root.to_str().unwrap(),
+            query,
+            false,
+            rules,
+            cancel,
+            |batch| {
+                names.extend(batch.into_iter().map(|e| e.name));
+            },
+        )
         .unwrap();
         (names, report.skipped_count)
     }

@@ -741,7 +741,18 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .rulefoot .sp { margin-left: auto; }
 .rulefoot .linkbtn { height: 20px; padding: 0 8px; border: 0.5px solid var(--line); border-radius: 5px; background: transparent; color: var(--text); font: inherit; font-size: 11px; cursor: default; }
 .rulefoot .linkbtn:hover { background: var(--hover); }
+.rulefoot .linkbtn[disabled] { opacity: .42; }
 .ignorecount.warn { color: var(--danger); }
+
+/* 环境说明：所有能力共用的一段，只读展示——它是 Bay 与 agent 的约定，不是偏好。 */
+.envnote { margin: 0; padding: 9px 11px; border: 0.5px solid var(--line); border-radius: 8px; background: var(--chip); color: var(--dim); white-space: pre-wrap; font: 11px/1.7 ui-monospace, SFMono-Regular, Menlo, monospace; }
+/* 能力规则：多行文本，边打边存；空值＝内置那份。 */
+.promptbox { display: flex; flex-direction: column; gap: 7px; }
+.promptrules { width: 100%; min-height: 148px; resize: vertical; padding: 8px 10px; border: 0.5px solid var(--line); border-radius: 8px; background: var(--chip); color: var(--text); outline: none; font: 11.5px/1.7 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.promptrules:focus { box-shadow: 0 0 0 1px var(--accent); border-color: transparent; }
+.promptstate { color: var(--text); }
+/* 每轮发出去的用户消息：只读样例，长路径省略中间以后的部分。 */
+.msgpreview { max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 8px; border-radius: 6px; background: var(--chip); color: var(--dim); font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
 .setempty { margin: 8px 2px; font-size: 12px; color: var(--dim); }
 .setbody .hide { display: none; }
 /* 键盘走一圈要看得见：分段控件用内嵌轮廓，其余用外扩一圈 */
