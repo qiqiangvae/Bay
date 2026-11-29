@@ -729,7 +729,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 
 - **系统提示词**：两段拼成一份，`session/new` 的 `systemPrompt`（`mode: append`，叠在 agent 自己的指令之上，不顶掉它的工具与安全约束）。前一段是**环境说明**（Bay 是什么、手上有 `bay_translation` / `bay_point` / `bay_open` 三个工具、边界在哪），写死在 `ui/src/prompt.ts`，设置页只读展示；后一段是**能力规则**（翻译怎么交付：字段口径、段落对应、`<src>/<dst>` 兜底），默认在 `TRANSLATE_RULES`，设置里可整段改（`translateRules`，空＝内置）。只有 agent 在 `initialize` 里宣告了 `sessionCapabilities.systemPrompt` 才发；没宣告就把同一段话前置到这一轮消息前面（聊天轮只带环境说明）。规则在**建会话时**落位，所以改完从下一场会话生效（面板头的刷新对话或重启）。
 - **连接**：设置页「Agent」里给一条启动命令（内置预设只提供默认值，命令可以是任何 ACP 客户端）。`agent_start` 用 `sh -c` 起子进程，PATH 用一次性探测的 login + interactive shell 结果（3s 超时，从 DMG / 访达启动时才有 homebrew、fnm 这些目录），然后走 ACP 握手：`initialize` → 取 `agentInfo`（有 `title` 用 `title`，否则用包名）→ `session/new` 带回配置项。握手完成才返回，失败把原因写进面板。**换命令会先杀掉旧进程**，上一代的收尾事件不许影响新一代的状态（`generation` 守卫）。
-- **一轮**：`agent_prompt` 只允许一轮在跑（Rust 侧记 `turn`，重复调用直接报「上一轮还没结束」）。流式通知按内容转成 `agent:update`：`chunk`（正文增量）/ `thought`（不进卡片）/ `tool`（一行工具名）；收尾一条 `done`（带 `stopReason`，`cancelled` 落成「已停止」）或 `error`。`agent_cancel` 只对正在跑的那轮生效，发 `session/cancel`。
+- **一轮**：`agent_prompt` 只允许一轮在跑（Rust 侧记 `turn`，重复调用直接报「上一轮还没结束」）。流式通知按内容转成 `agent:update`：`chunk`（正文增量）/ `thought`（不进卡片）/ `tool`（一行工具名）；收尾一条 `done`（带 `stopReason`，`cancelled` 落成「已停止」）或 `error`。`agent_cancel` 只对正在跑的那轮生效，发 `session/cancel`。`turn` 有四种收法：这一轮自己拿到收尾、连接结束、换 agent（`agent_start` 先 kill）、`agent_new_session`（会话都丢了，那一轮再没有收尾可言）。**没有第五种**——所以任何「前端也记着这一轮」的路径都必须与它对齐，见 §12「Agent 一轮一个」。
 - **断连**：子进程退出或传输错误时 Rust 清状态并只发 `agent:status{connected:false}`；前端据此把在跑的那一轮补成失败卡片再重泵队列——不补的话那张卡片永远停在「翻译中」，队列也永远堵着（`agentTurn` 不落定就不发下一条）。
 - **队列与卡片**：一次 prompt 一张卡片（`待发 → 流式 → 完成 / 已停止 / 失败`），固定入口的翻译与手打对话共用。批量翻译按顺序喂、一次只发一条（ACP 一次只能跑一个 turn）。卡片按 `requestId` 挂在页面上，`agent:update` 找不到卡片就丢弃（页面重载后的迟到通知）。
 - **入口**：工具栏「打开」组的 `Agent` 按钮、行菜单的「翻译」/「翻译到 ▸」、以及把文件拖到 Agent 面板上（落在正文区＝翻译，落在输入框＝引用路径）。翻译受 `translateEnabled` 总开关管，关掉后整项不出现。
@@ -808,7 +808,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 - 目录监听与操作完成都会触发刷新：同一页面 120ms 内合并一次；本进程自己的写入由 `IgnoreSelf` 屏蔽，避免刚打出的内联重命名被重绘冲掉。失败与取消的 op 不走监听（`IgnoreSelf` 照样屏蔽），由前端按 `op:done.created` 主动刷新。
 - 前端请求带单调递增 `requestId`，晚到批次丢弃；页面导航或换目录时先 `cancel` 上一条再开新的，`dir:end` 的过期分支也会清掉请求映射。
 - 搜索复用同一套取消：`requestId` 记在 `AppState.listings` 里，`cancel` 同时管目录列取、搜索与简介测大小；`filter_entry` 与批次循环两处检查取消标志。
-- **Agent 一轮一个**：Rust 侧 `turn` 只允许一条 prompt，前端 `agentTurn` 记住在跑的那个 `requestId`，完成后才发下一条；断连时前端给这一轮补失败卡片并重泵队列。连接代号（`generation`）保证上一代的收尾事件不会清掉新一代的状态。
+- **Agent 一轮一个**：Rust 侧 `turn` 只允许一条 prompt，前端 `agentTurn` 记住在跑的那个 `requestId`，完成后才发下一条；断连时前端给这一轮补失败卡片并重泵队列。连接代号（`generation`）保证上一代的收尾事件不会清掉新一代的状态。**两边的记账每页加载对一次账**：`agent_status` 带回 `turn`，而页面重载后前端队列与卡片都已清空——此时 Rust 若还记着一轮，说明那张卡再也不会有人收尾，前端直接用 `agent_new_session` 把它丢掉（会话一起换新），否则之后每条 prompt 都会撞回「上一轮还没结束」。
 - 剪贴板轮询在一条后台线程上：每 500ms 用 `run_on_main_thread` 读一次 `changeCount`，变了才读文件 URL 并发事件；`⌘V` 自己再读一次，保证粘贴用的是这一刻的内容。
 - 面板树是不可变结构：切分/摘除都返回新节点，避免两块面板读到半更新状态；面板区列表同样整份替换。
 - `fs_op` 的回包可能晚于 `op:done`：前端把早到的 `done` 暂存，拿到 `opId → 元信息` 后再收尾（刷新、选中、内联重命名）。

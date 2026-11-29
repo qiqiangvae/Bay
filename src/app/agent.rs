@@ -34,6 +34,9 @@ pub struct AgentStatus {
     pub connected: bool,
     pub name: String,
     pub command: String,
+    /// 正在跑的那一轮。前端重载后自己的队列是空的，靠它对账：界面上已经没有这张卡，
+    /// 就得把这一轮丢掉，否则之后每条 prompt（含每次重试）都会被「上一轮还没结束」挡住。
+    pub turn: Option<String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -166,6 +169,7 @@ pub fn agent_status(state: State<'_, AgentState>) -> AgentStatus {
         connected: inner.connected,
         name: inner.name.clone(),
         command: inner.command.clone(),
+        turn: inner.turn.clone(),
     }
 }
 
@@ -492,11 +496,15 @@ pub async fn agent_config_set(
 
 /// 丢一段会话：下一条 prompt 会自己建新的，和第一次发消息走同一条路。
 /// 旧会话里挂着的授权请求回 cancelled，否则 agent 会一直等它。
+/// 「这一轮在跑」的标记一起清：会话都不要了，那一轮已经没有收尾可言——留着就成了
+/// 再也解不开的死锁（agent 不应答时，重试永远等不到「上一轮」结束）。
 #[tauri::command]
 pub fn agent_new_session(app: AppHandle, state: State<'_, AgentState>) -> Result<(), String> {
     {
         let mut inner = state.inner.lock().unwrap();
         inner.session = None;
+        inner.turn = None;
+        inner.turn_path = None;
         if let Some((_, reply)) = inner.permission.take() {
             let _ = reply.send(None);
         }
