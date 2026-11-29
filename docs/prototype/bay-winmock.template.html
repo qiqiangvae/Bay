@@ -225,8 +225,14 @@
 </div>
 
 <script>
-  // 原型页把明暗通过 hash 传进来（file:// 下拿不到父页面的 DOM）。
-  if (location.hash === '#dark') document.documentElement.dataset.theme = 'dark';
+  // 外层页面用 hash 传明暗（跨文档拿不到 DOM）。只改 hash 不会重载文档，所以两种时机都要接。
+  function bayTheme() {
+    var hash = location.hash;
+    var dark = hash === '#dark' ? true : hash === '#light' ? false : matchMedia('(prefers-color-scheme: dark)').matches;
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  }
+  bayTheme();
+  addEventListener('hashchange', bayTheme);
 </script>
 </body>
 </html>
