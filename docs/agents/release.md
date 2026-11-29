@@ -11,10 +11,11 @@
 
 ## 变量：都在命令里现算，不写死
 
-下面所有命令都在**仓库根目录**执行，四个变量先取一次：
+下面所有命令都在**仓库根目录**执行，五个变量先取一次：
 
 ```bash
 OWNER=$(gh repo view --json owner -q .owner.login)                                   # 仓库 owner
+REPO=$(gh repo view --json name -q .name)                                             # 仓库名
 REMOTE=$(git remote get-url origin | sed -E 's#^https://github\.com/#git@github.com:#')  # SSH 形式的远端
 SITE=$(cat site/CNAME)                                                                # 官网域名
 TAP=$(brew tap-info --json "$OWNER/bay" | jq -r '.[0].path')                          # tap 本地目录
@@ -160,7 +161,7 @@ gh release edit   v<version> --notes-file /tmp/release-notes-v<version>.md
 上传后**回读校验**，别信「传完了」：
 
 ```bash
-curl -sSL -o /tmp/rel.dmg "https://github.com/$OWNER/$(basename "$PWD")/releases/download/v<version>/Bay_<version>_universal.dmg"
+curl -sSL -o /tmp/rel.dmg "https://github.com/$OWNER/$REPO/releases/download/v<version>/Bay_<version>_universal.dmg"
 shasum -a 256 /tmp/rel.dmg          # 必须等于本地构建产物的 sha256
 gh release view v<version> --json assets,targetCommitish \
   --jq '{targetCommitish, assets:[.assets[]|{name,size,updatedAt}]}'
