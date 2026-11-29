@@ -10,4 +10,12 @@ node_modules
 # Tauri 生成的 schema
 /gen
 
+# 凭据与本地环境：仓库要公开，密钥文件一律不进版本库
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+
 .DS_Store
