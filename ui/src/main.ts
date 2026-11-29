@@ -217,6 +217,7 @@ import {
   duplicateWorkspace as duplicateWorkspaceAction,
   ensureInvariants,
   focusedPage,
+  groupOrder,
   isDisplayed,
   isOpen,
   isSettingsPage,
@@ -965,10 +966,11 @@ function switchWorkspace(index: number): void {
   renderAll();
 }
 
-/** ⌘1–9：按侧栏顺序切面板区，整块换内容；越界与当前项不动作。 */
-function switchGroup(index: number): void {
+/** ⌘1–9：按侧栏的组号（固定区优先）切面板区，整块换内容；越界与当前项不动作。 */
+function switchGroup(ordinal: number): void {
   const workspace = w();
-  if (index === workspace.activeGroup || !workspace.groups[index]) return;
+  const index = groupOrder(workspace)[ordinal];
+  if (index === undefined || index === workspace.activeGroup) return;
   activateGroup(workspace, index);
   renderAll();
 }

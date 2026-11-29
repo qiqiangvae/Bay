@@ -5,7 +5,7 @@ import * as L from './layout';
 import { isDark, store, viewOf, ws } from './state';
 import { hideTip } from './tip';
 import type { Page, VolumeInfo } from './types';
-import { COLOR_HEX, groupColor, groupCount, groupIndexOf, paneCount, shellPageName } from './workspace';
+import { COLOR_HEX, groupColor, groupCount, groupIndexOf, groupOrder, paneCount, shellPageName } from './workspace';
 
 export type RunningOp = { opId: string; label: string; done: number; total: number; scanning: boolean };
 
@@ -40,9 +40,9 @@ function isTrashPage(page: Page): boolean {
   return page.origin === 'place' && store.places.some((item) => item.key === 'trash' && samePath(item.path, page.pinPath));
 }
 
-/** 行尾的 ⌘N（样式同「新建面板区 ⌘T」）：多于一块面板区、且这个区在 ⌘1–⌘9 范围内才给。 */
-function groupKeyHTML(index: number, count: number): string {
-  return count > 1 && index < 9 ? `<kbd class="gkey">⌘${index + 1}</kbd>` : '';
+/** 行尾的 ⌘N（样式同「新建面板区 ⌘T」）：多于一块面板区、且这个区按组号顺序在 ⌘1–⌘9 范围内才给。 */
+function groupKeyHTML(ordinal: number | undefined, count: number): string {
+  return count > 1 && ordinal !== undefined && ordinal < 9 ? `<kbd class="gkey">⌘${ordinal + 1}</kbd>` : '';
 }
 
 /** `keyAt` 按行给组号：临时区只给组首行；固定区每组只给它第一枚开着的行（关着的行没有组）。 */
@@ -137,20 +137,22 @@ export function renderSidebar(): void {
   });
   // 固定区与临时区不写分区名，中间只有一条分割线；固定入口在标签右键与面板 ⋯ 菜单里。
   const zone = (name: string, inner: string) => `<div class="tabzone" data-zone="${name}">${inner}</div>`;
+  // 组号按固定区优先排：固定区里先出现的区先拿号，固定区没有的区顺延（顺序见 workspace 的 groupOrder）。
+  const ordinals = new Map(groupOrder(w).map((index, at) => [index, at]));
   // 固定区：一个组的行可能散在固定区好几处，组号只落在它第一枚开着的行上；关着的固定标签没有组。
   const pinnedKeyed = new Set<number>();
   const pinnedKeyAt = (page: Page): string => {
     const index = groupIndexOf(w, page.id);
     if (index < 0 || pinnedKeyed.has(index)) return '';
     pinnedKeyed.add(index);
-    return groupKeyHTML(index, w.groups.length);
+    return groupKeyHTML(ordinals.get(index), w.groups.length);
   };
   let html = zone('pin', pinned.length ? pageItemsHTML(pinned, pinnedKeyAt) : '<div class="hint">右键标签可固定到这里</div>');
   html += '<div class="zone-sep"></div>';
   html += zone(
     'temp',
     blocks
-      .map(({ index, rows }) => `<div class="tabgroup" data-group="${index}">${pageItemsHTML(rows, (_, at) => (at === 0 ? groupKeyHTML(index, w.groups.length) : ''))}</div>`)
+      .map(({ index, rows }) => `<div class="tabgroup" data-group="${index}">${pageItemsHTML(rows, (_, at) => (at === 0 ? groupKeyHTML(ordinals.get(index), w.groups.length) : ''))}</div>`)
       .join(''),
   );
   // 新建入口是临时区最后一行：和标签同高、同圆角，带 + 与快捷键，点了就多一个面板区。
