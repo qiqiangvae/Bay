@@ -109,6 +109,10 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
 .row.point{position:relative;box-shadow:inset 0 0 0 1.5px var(--accent);border-radius:6px}
 .row.point::before{content:"";position:absolute;left:0;top:4px;bottom:4px;width:2px;border-radius:2px;background:var(--accent)}
 .row .nm .why{margin-left:2px;padding:1px 6px;border-radius:4px;background:var(--accent-soft);border:.5px solid var(--accent);color:var(--accent);font-size:10.5px;font-weight:500;white-space:nowrap;flex:none}
+/* 未完成：进行中读数、灰掉的导出、正文尾部还在写 */
+.live{font-size:11px;color:var(--accent);display:inline-flex;align-items:center;gap:5px}
+.pane.result .rhead .tb2.off{opacity:.34;cursor:default}
+.writing{display:flex;align-items:center;gap:6px;padding:14px 0 2px;color:var(--dim);font-size:11.5px}
 .row .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ico{width:15px;height:15px;flex:none;border-radius:3px;background:var(--dim)}
 .ico.pdf{background:#e5484d}.ico.doc{background:#0091ff}.ico.sheet{background:#30a46c}.ico.md{background:#8b8d98}.ico.img{background:#8e8e93}.ico.zip{background:#b08800}
@@ -472,7 +476,7 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
   <div class="top">
     <div>
       <h1>Bay · Agent 面板改版（PROTOTYPE）</h1>
-      <p>按审查结论重做面板的交互与工艺：停止 / 重试 / 排队 / Markdown / 卡片解剖 / 结果面板（原文 ｜ 译文 ｜ 对照，上下同比例滚动）/ 空态与断线 / 工具调用与权限 / 标签与设置页 / agent 的四个工具（成品 · 进度 · 指路 · 落点）。数据全部虚构，只验证形态，不是产品代码。</p>
+      <p>按审查结论重做面板的交互与工艺：停止 / 重试 / 排队 / Markdown / 卡片解剖 / 结果面板（原文 ｜ 译文 ｜ 对照，上下同比例滚动）/ 空态与断线 / 工具调用与权限 / 标签与设置页 / agent 的三个工具（内容 · 定位）。数据全部虚构，只验证形态，不是产品代码。</p>
     </div>
     <span class="sp"></span>
     <button class="tbtn" id="themeBtn">深色</button>
@@ -503,6 +507,8 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
     <button data-s="pointmulti">指路 · 整组</button>
     <button data-s="pointmiss">指路 · 无面板</button>
     <button data-s="beside">并排两份</button>
+    <button data-s="pfill">边写边出</button>
+    <button data-s="psave">保存后定位</button>
     <button data-s="menu">面板菜单</button>
     <button data-s="slash">/ 命令</button>
     <button data-s="find">对话内查找</button>
@@ -522,6 +528,7 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
       <div class="row"><svg class="g s14"><use href="#i-folder"/></svg> 下载</div>
       <div class="hr"></div>
       <div class="row on"><i class="grip"></i> 季度报告 <span class="x">×</span></div>
+      <div class="row" data-s="psave"><svg class="g s14"><use href="#i-folder"/></svg> 交付 <span class="x">×</span></div>
       <div class="row" data-s="done empty streaming queued stopped failed cached batch chat permission disconnect menu slash drop result resultsrc resultmenu cmp boot session point pointmulti pointmiss beside"><svg class="g s14"><use href="#i-spark"/></svg><span class="nm">Agent: 翻译这个文件</span><span class="x">×</span></div>
       <div class="row" data-s="result resultsrc resultmenu cmp point"><svg class="g s14"><use href="#i-pin"/></svg><span class="nm">结果: 报告-2026Q3.pdf</span><span class="x">×</span></div>
       <div class="row" data-s="beside"><svg class="g s14"><use href="#i-pin"/></svg><span class="nm">结果: 附录-2026Q3.docx</span><span class="x">×</span></div>
@@ -568,8 +575,21 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
           <div class="statusbar"><span>6 项</span><span>已选 1 项</span></div>
         </section>
 
+        <!-- 保存后定位：文件是 agent 自己的脚本写出去，Bay 只负责把眼睛带过去 -->
+        <section class="pane dir" id="paneSave" data-s="psave">
+          <div class="phead"><span>‹</span><span>›</span><span class="path">交付</span><span class="r"><svg class="g s14"><use href="#i-search"/></svg><svg class="g s14"><use href="#i-more"/></svg></span></div>
+          <div class="thead"><div>名称</div><div>修改日期</div><div>大小</div></div>
+          <div class="rows">
+            <div class="row" data-point="1"><div class="nm"><i class="ico md"></i><span>报告A.zh.md</span><span class="why">已保存</span></div><div class="c-date">11月28日</div><div class="c-size">36 KB</div></div>
+            <div class="row" data-point="1"><div class="nm"><i class="ico md"></i><span>附录B.zh.md</span><span class="why">已保存</span></div><div class="c-date">11月28日</div><div class="c-size">12 KB</div></div>
+            <div class="row"><div class="nm"><i class="ico md"></i>合并.zh.md</div><div class="c-date">11月27日</div><div class="c-size">48 KB</div></div>
+            <div class="row"><div class="nm"><i class="ico md"></i>README.md</div><div class="c-date">11月25日</div><div class="c-size">2 KB</div></div>
+          </div>
+          <div class="statusbar"><span>4 项</span><span>已选 0 项</span></div>
+        </section>
+
         <!-- ============ Agent 面板 ============ -->
-        <section class="pane agent" id="paneAgent" data-s="empty noagent drop streaming done queued stopped failed cached batch chat permission disconnect menu slash result resultsrc resultmenu cmp boot session point pointmulti pointmiss beside">
+        <section class="pane agent" id="paneAgent" data-s="empty noagent drop streaming done queued stopped failed cached batch chat permission disconnect menu slash result resultsrc resultmenu cmp boot session point pointmulti pointmiss beside pfill psave">
           <div class="phead">
             <svg class="g s14" style="color:var(--accent)"><use href="#i-spark"/></svg>
             <button class="pbtn" style="width:auto;padding:0 4px;gap:3px;display:flex;align-items:center;color:var(--text);font-weight:500;font-size:12px">DeepSeek Harness
@@ -656,7 +676,7 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
                   <span class="fchip"><svg class="g s12"><use href="#i-file"/></svg><span>报告-2026Q3.pdf</span></span>
                   <span class="sub">译文 · 简体中文</span>
                   <span class="state" id="trState">
-                    <!-- 长文档有真进度时读数换成「第 N/M 段」（来自 bay_progress），不再是转圈 -->
+                    <!-- 长文档的读数换成「第 N/M」：bay_result 累计写了多少段 / 第一批声明的 total -->
                     <span data-s="streaming" class="go"><i class="spin"></i>第 3/24 段</span>
                     <span data-s="done menu slash result resultmenu cmp">完成 · 24 段 · 18 秒</span>
                     <span data-s="queued">排队中 · 第 2 条</span>
@@ -805,7 +825,7 @@ print(len(reader.pages))   # 24</code></pre>
                 把这个 PDF 翻完，导出一份 md 给我
                 <div class="refs"><span class="fchip"><svg class="g s12"><use href="#i-file"/></svg><span>报告-2026Q3.pdf</span></span></div>
               </div>
-              <div class="tool" style="margin-top:2px" data-s="point"><div class="th"><svg class="g s12"><use href="#i-spark"/></svg><span class="nm">bay: bay_result</span><span>sub_7_1</span><span class="t ok">shown</span></div></div>
+              <div class="tool" style="margin-top:2px" data-s="point"><div class="th"><svg class="g s12"><use href="#i-spark"/></svg><span class="nm">bay: bay_result</span><span>sub_7_1</span><span class="t ok">steps 24</span></div></div>
               <div class="tool" style="margin-top:6px" data-s="point"><div class="th"><svg class="g s12"><use href="#i-spark"/></svg><span class="nm">bay: bay_point</span><span>报告-2026Q3.zh.md</span><span class="t ok">hit 1</span></div></div>
               <div class="ctx" data-s="point">已导出到「季度报告」· 圈出来的是那份 md，2 秒后自己消失 · 你的选中还在 pdf 上</div>
 
@@ -829,6 +849,21 @@ print(len(reader.pages))   # 24</code></pre>
               </div>
               <div class="tool" style="margin-top:2px" data-s="beside"><div class="th"><svg class="g s12"><use href="#i-spark"/></svg><span class="nm">bay: bay_show</span><span>sub_7_2</span><span class="t ok">placed: beside</span></div></div>
               <div class="ctx" data-s="beside">agent 只会说 <code style="font:10.5px ui-monospace,Menlo,monospace;background:var(--chip);padding:1px 4px;border-radius:3px">here / beside / tab</code>，分到哪个组、往哪边切由界面决定；不抢键盘焦点，也不碰你另外那块面板。</div>
+
+              <!-- 边写边出：面板边出，卡片头读数派生，竖条上还没有这一份 -->
+              <div class="msg me" data-s="pfill">
+                把这个 PDF 翻完
+                <div class="refs"><span class="fchip"><svg class="g s12"><use href="#i-file"/></svg><span>报告-2026Q3.pdf</span></span></div>
+              </div>
+              <div class="tool" style="margin-top:2px" data-s="pfill"><div class="th"><svg class="g s12"><use href="#i-spark"/></svg><span class="nm">bay: bay_result</span><span>total 24</span><span class="t ok">sub_9_1 · steps 12</span></div></div>
+              <div class="ctx" data-s="pfill">卡片头读的是<b>派生进度</b>：写了 12 段、第一批声明过 24 段，就是「第 12/24」。这一轮结束前竖条上没有它，导出也点不了。</div>
+
+              <!-- 保存后定位：文件是 agent 自己的脚本写的，Bay 只做定位 -->
+              <div class="msg me" data-s="psave">把这两份译文存到 ~/Documents/交付</div>
+              <div class="tool" style="margin-top:2px" data-s="psave"><div class="th"><svg class="g s12"><use href="#i-warn"/></svg><span class="nm">bay: bay_point</span><span>2 项</span><span class="t">hit 0</span></div></div>
+              <div class="tool" style="margin-top:6px" data-s="psave"><div class="th"><svg class="g s12"><use href="#i-spark"/></svg><span class="nm">bay: bay_show</span><span>交付</span><span class="t ok">placed: here</span></div></div>
+              <div class="tool" style="margin-top:6px" data-s="psave"><div class="th"><svg class="g s12"><use href="#i-spark"/></svg><span class="nm">bay: bay_point</span><span>2 项</span><span class="t ok">hit 2</span></div></div>
+              <div class="ctx" data-s="psave">那个目录本来没开着 → <code>hit 0</code>；开出来再指一次 → <code>hit 2</code>。文件不是 Bay 写的，Bay 只把眼睛带过去。</div>
 
             </div><!-- /chat -->
 
@@ -1023,6 +1058,32 @@ print(len(reader.pages))   # 24</code></pre>
           <div class="vrail" role="tablist" aria-label="结果历史" data-s="beside">
             <button class="vb" role="tab" aria-selected="false" aria-label="第 1 版 · 附录-2026Q3.docx" title="第 1 版 · 11:12"></button>
             <button class="vb on" role="tab" aria-selected="true" aria-label="第 2 版 · 附录-2026Q3.docx（当前）" title="第 2 版 · 11:31 · 当前"></button>
+          </div>
+        </section>
+
+        <!-- 边写边出：这一轮还没结束，面板已经出到第 12 段；没有竖条、导不出去 -->
+        <section class="pane result" id="paneFill" data-s="pfill">
+          <div class="rhead">
+            <span class="fchip" title="/Users/you/Documents/季度报告/报告-2026Q3.pdf"><svg class="g s12"><use href="#i-file"/></svg><span>报告-2026Q3.pdf</span></span>
+            <span class="live"><i class="spin"></i>进行中</span>
+            <span class="toolbar">
+              <button class="tb2 off" title="这一轮结束才能导出"><svg class="g s12"><use href="#i-export"/></svg>导出…</button>
+              <button class="tb2" title="面板菜单"><svg class="g s12"><use href="#i-more"/></svg></button>
+            </span>
+          </div>
+          <div class="rbar">
+            <div class="seg"><span data-v="src">原文</span><span data-v="trans" class="on">译文</span><span data-v="cmp">对照</span></div>
+            <span class="meta"><span class="dir">季度报告</span><span class="rest"> · 简体中文</span></span>
+          </div>
+          <div class="rbody">
+            <div class="rtext">
+              <div class="md">
+                <h4>季度报告 · 商户服务</h4>
+                <p>收入环比增长 <b>12%</b>，主要来自跨境结算费率的提升；拒付量降至处理量的 <code>0.31%</code>，为八个季度以来的最低水平。</p>
+                <p>风控复审标记了 <b>14 家</b>商户需重新核验 KYB，除两家外均已提交材料。跨境结算贡献了 71% 的新增营收。</p>
+              </div>
+              <div class="writing"><i class="spin"></i>正在写第 13/24 段…</div>
+            </div>
           </div>
         </section>
 
@@ -1269,9 +1330,11 @@ print(len(reader.pages))   # 24</code></pre>
     </div>
 
     <div class="note">
-      <h2>指路与落点（agent 的四个工具）</h2>
+      <h2>三个工具：放上去 · 指出来</h2>
       <ul>
-        <li><b>看哪里决定用哪个工具</b>：内容要读 → <code>bay_result</code>；在原地那几个文件 → <code>bay_point</code>；要换到另一块面板 → <code>bay_show</code>；只是进度 → <code>bay_progress</code>。</li>
+        <li><b>看哪里决定用哪个工具</b>：内容要读 → <code>bay_result</code>；那几个文件在哪 → <code>bay_point</code>；那块面板在哪 → <code>bay_show</code>。<b>没有进度工具</b>：写了多少段，卡片头就读多少。</li>
+        <li><code>bay_result</code> 可反复调用：第一批建面板并带 <code>total</code>，之后每批追加。24 段一次交完或分 6 批，区别只在面板是一次出现还是<b>边写边出</b>。一轮没结束时这份提交是未完成的——竖条上没有它、导出灰着。</li>
+        <li><b>保存归 agent 自己的脚本</b>，Bay 不提供导出工具、也不替它落盘；写完用 <code>bay_point</code> 指一下就算完事。面板上的「导出…」是用户自己的动作。</li>
         <li><code>bay_point</code> 是<b>描边</b>不是填充：填充是选中，描边是「看这里」。不改 <code>view.sel</code>、不进状态栏计数、不抢焦点，2 秒后自己淡出；<code>note</code> 跟着一起出现一起消失。</li>
         <li>父目录没开面板 → 回 <code>hit: 0</code>，界面一动不动、不替你导航；要过去看是 <code>bay_show</code> 的事。两条路分开，用户看得出「指给你」和「打开」的区别。</li>
         <li><code>bay_show</code> 的 <code>place</code> 只认 <code>here</code> / <code>beside</code> / <code>tab</code>：<code>beside</code> 就是并排对照。幂等——已经显示着就什么都不做，回执回 <code>placed</code> / <code>created</code>。</li>
@@ -1287,7 +1350,7 @@ print(len(reader.pages))   # 24</code></pre>
         <li>ACP 只给 <code>title / kind / status / locations / content</code>，没有耗时、字符数、退出码，原型不画这些。</li>
         <li>权限请求：<b>标题 + 具体路径 + agent 给的按钮</b>。选项文案与数量都由 agent 定，界面只按 allow / reject 分主次。</li>
         <li>Rust 侧已接上：<code>session/request_permission</code> 注册了 handler，请求转前端、选择回给 agent；取消这一轮时按协议回 <code>cancelled</code>。</li>
-        <li><b>成品由 Bay 自己的 MCP 工具交进来</b>：<code>bay_result</code> 一次一份（进右缘竖条、换面板内容，回执给 <code>sub_...</code>），<code>bay_progress</code> 只更新卡片头读数（<code>第 3/24 段</code>）。四个工具都声明 <code>readOnlyHint</code>，实测不弹授权。</li>
+        <li><b>成品由 Bay 自己的 MCP 工具交进来</b>：<code>bay_result</code> 分批追加（回执给 <code>sub_...</code> 与累计段数），一轮结束才进右缘竖条。三个工具都声明 <code>readOnlyHint</code>，实测不弹授权。</li>
         <li>工具只做<b>呈现</b>：让东西出现，不让东西消失。不能关闭或移动面板、不能改选中、不能导出、不能在 Bay 里做文件操作，也没有读布局的工具——agent 对「到底发生了什么」的认知全靠回执。</li>
         <li>工具参数只在 MCP 服务器进程里收得到：ACP 只把调用当事件给你（<code>title="bay: bay_result"</code>，<code>raw_input</code> 为空），所以内容必须由 Bay 自己的服务器承接。</li>
         <li>不做的事：不替 agent 执行文件操作、不做撤销、不建索引。</li>
@@ -1344,6 +1407,7 @@ print(len(reader.pages))   # 24</code></pre>
     if (s === 'pointmulti') ['rowDoc', 'rowImg', 'rowSheet'].forEach(function (id) {
       document.getElementById(id).classList.add('point');
     });
+    if (s === 'psave') Array.prototype.forEach.call(document.querySelectorAll('[data-point]'), function (el) { el.classList.add('point'); });
     if (s === 'pointmiss') toast('「客户」目录没打开面板 · 只给路径，不替你跳过去');
     Array.prototype.forEach.call(document.querySelectorAll('.chat > .hit'), function (el) {
       el.classList.remove('hit');
@@ -1365,7 +1429,7 @@ print(len(reader.pages))   # 24</code></pre>
       window.scrollTo(0, 0);
       requestAnimationFrame(function () { window.scrollTo(0, 0); });
     }
-    var tail = ['streaming','done','queued','stopped','failed','cached','batch','chat','permission','disconnect','menu','slash','result','resultsrc','resultmenu','cmp','session','point','pointmulti','pointmiss','beside'];
+    var tail = ['streaming','done','queued','stopped','failed','cached','batch','chat','permission','disconnect','menu','slash','result','resultsrc','resultmenu','cmp','session','point','pointmulti','pointmiss','beside','pfill','psave'];
     chat.scrollTop = tail.indexOf(s) >= 0 ? chat.scrollHeight : 0;
     // 流式 4 秒后落到完成，示意
     clearTimeout(window.__t);
@@ -1478,7 +1542,7 @@ print(len(reader.pages))   # 24</code></pre>
     window.__tt = setTimeout(function () { toastEl.classList.remove('on'); }, 2200);
   }
 
-  var valid = ['empty','noagent','boot','session','drop','streaming','done','queued','stopped','failed','cached','batch','chat','permission','disconnect','result','resultsrc','resultmenu','cmp','menu','slash','find','point','pointmulti','pointmiss','beside','settings','settings-init','craft'];
+  var valid = ['empty','noagent','boot','session','drop','streaming','done','queued','stopped','failed','cached','batch','chat','permission','disconnect','result','resultsrc','resultmenu','cmp','menu','slash','find','point','pointmulti','pointmiss','beside','pfill','psave','settings','settings-init','craft'];
   function fromHash() {
     var h = (location.hash || '').replace('#', '');
     if (valid.indexOf(h) >= 0 && h !== scene) applyScene(h);
