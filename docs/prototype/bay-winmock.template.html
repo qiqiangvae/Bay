@@ -50,7 +50,7 @@
     <div class="sb-scroll">
       <div class="tabzone" data-zone="pin">
         <div class="page-item" title="iCloud 云盘"><span class="g">{{icon:cloud}}</span><span class="nm"><span class="pn">iCloud 云盘</span></span></div>
-        <div class="page-item" title="qiqiang"><span class="g">{{icon:home}}</span><span class="nm"><span class="pn">qiqiang</span></span></div>
+        <div class="page-item" title="主目录"><span class="g">{{icon:home}}</span><span class="nm"><span class="pn">主目录</span></span></div>
         <div class="page-item" title="硬盘与卷"><span class="g">{{icon:disk}}</span><span class="nm"><span class="pn">硬盘与卷</span></span></div>
         <div class="page-item" title="网络"><span class="g">{{icon:globe}}</span><span class="nm"><span class="pn">网络</span></span></div>
         <div class="page-item is-trash" title="废纸篓"><span class="g">{{icon:trash}}</span><span class="nm"><span class="pn">废纸篓</span></span></div>
@@ -58,7 +58,7 @@
       <div class="zone-sep"></div>
       <div class="tabzone" data-zone="temp">
         <div class="tabgroup" data-group="0">
-          <div class="page-item focused" data-gc="blue" title="~/Code/rust/Bay">
+          <div class="page-item focused" data-gc="blue" title="~/Projects/bay">
             <span class="g">{{icon:folder}}</span><span class="nm"><span class="pn">Bay</span></span>
             <button class="pageclose" title="关闭标签 ⌘W">×</button><kbd class="gkey">⌘1</kbd>
           </div>
@@ -67,7 +67,7 @@
           </div>
         </div>
         <div class="tabgroup" data-group="1">
-          <div class="page-item" data-gc="purple" title="~/Code/rust/Bay/src">
+          <div class="page-item" data-gc="purple" title="~/Projects/bay/src">
             <span class="g">{{icon:folder}}</span><span class="nm"><span class="pn">src</span></span><kbd class="gkey">⌘2</kbd>
           </div>
         </div>
@@ -129,10 +129,10 @@
               <button class="navbtn" title="后退 ⌘[" disabled>{{icon:chevL}}</button>
               <button class="navbtn" title="前进 ⌘]">{{icon:chevR}}</button>
               <div class="crumbs">
-                <button class="crumb">{{icon:home}}<span>qiqiang</span></button><span class="sep">›</span>
-                <button class="crumb"><span>Code</span></button><span class="sep">›</span>
-                <button class="crumb"><span>rust</span></button><span class="sep">›</span>
-                <button class="crumb cur"><span>Bay</span></button>
+                <button class="crumb">{{icon:home}}<span>主目录</span></button><span class="sep">›</span>
+                <button class="crumb"><span>Projects</span></button><span class="sep">›</span>
+                <button class="crumb"><span>bay</span></button><span class="sep">›</span>
+                <button class="crumb cur"><span>bay</span></button>
               </div>
               <div class="fbox"><button class="ico" title="过滤 /">{{icon:search}}</button><span class="slot"><input class="search" placeholder="过滤" tabindex="-1"></span></div>
               <button class="pb-btn" title="面板菜单">{{icon:more}}</button>
@@ -145,15 +145,15 @@
                 <div data-sort="kind">种类</div>
               </div>
               <div class="rows">
-                <div class="row" style="top:calc(var(--row-h) * 0)"><div class="c-name">{{ficon:folder}}<span class="nm">docs</span></div><div class="c-date">11月29日 17:51</div><div class="c-size">—</div><div class="c-kind">文件夹</div></div>
-                <div class="row zebra" style="top:calc(var(--row-h) * 1)"><div class="c-name">{{ficon:folder}}<span class="nm">icons</span></div><div class="c-date">11月28日 10:49</div><div class="c-size">—</div><div class="c-kind">文件夹</div></div>
-                <div class="row" style="top:calc(var(--row-h) * 2)"><div class="c-name">{{ficon:folder}}<span class="nm">scripts</span></div><div class="c-date">11月28日 23:17</div><div class="c-size">—</div><div class="c-kind">文件夹</div></div>
-                <div class="row zebra" style="top:calc(var(--row-h) * 3)"><div class="c-name">{{ficon:folder}}<span class="nm">src</span></div><div class="c-date">11月29日 17:33</div><div class="c-size">—</div><div class="c-kind">文件夹</div></div>
-                <div class="row" style="top:calc(var(--row-h) * 4)"><div class="c-name">{{ficon:folder}}<span class="nm">ui</span></div><div class="c-date">11月29日 17:11</div><div class="c-size">—</div><div class="c-kind">文件夹</div></div>
-                <div class="row zebra" style="top:calc(var(--row-h) * 5)"><div class="c-name">{{ficon:code}}<span class="nm">Cargo.toml</span></div><div class="c-date">11月29日 17:03</div><div class="c-size">2 KB</div><div class="c-kind">TOML 文稿</div></div>
-                <div class="row" style="top:calc(var(--row-h) * 6)"><div class="c-name">{{ficon:doc}}<span class="nm">LICENSE</span></div><div class="c-date">11月29日 18:24</div><div class="c-size">1 KB</div><div class="c-kind">文稿</div></div>
-                <div class="row zebra" style="top:calc(var(--row-h) * 7)"><div class="c-name">{{ficon:code}}<span class="nm">package.json</span></div><div class="c-date">11月29日 17:03</div><div class="c-size">484 字节</div><div class="c-kind">JSON 文稿</div></div>
-                <div class="row sel" style="top:calc(var(--row-h) * 8)"><div class="c-name">{{ficon:code}}<span class="nm">README.md</span></div><div class="c-date">11月29日 17:34</div><div class="c-size">12 KB</div><div class="c-kind">Markdown 文稿</div></div>
+                <div class="row" style="top:calc(var(--row-h) * 0)"><div class="c-name">{{ficon:folder}}<span class="nm">docs</span></div><div class="c-date">9月12日 10:20</div><div class="c-size">—</div><div class="c-kind">文件夹</div></div>
+                <div class="row zebra" style="top:calc(var(--row-h) * 1)"><div class="c-name">{{ficon:folder}}<span class="nm">icons</span></div><div class="c-date">8月30日 16:45</div><div class="c-size">—</div><div class="c-kind">文件夹</div></div>
+                <div class="row" style="top:calc(var(--row-h) * 2)"><div class="c-name">{{ficon:folder}}<span class="nm">scripts</span></div><div class="c-date">9月2日 09:08</div><div class="c-size">—</div><div class="c-kind">文件夹</div></div>
+                <div class="row zebra" style="top:calc(var(--row-h) * 3)"><div class="c-name">{{ficon:folder}}<span class="nm">src</span></div><div class="c-date">9月12日 10:18</div><div class="c-size">—</div><div class="c-kind">文件夹</div></div>
+                <div class="row" style="top:calc(var(--row-h) * 4)"><div class="c-name">{{ficon:folder}}<span class="nm">ui</span></div><div class="c-date">9月11日 21:30</div><div class="c-size">—</div><div class="c-kind">文件夹</div></div>
+                <div class="row zebra" style="top:calc(var(--row-h) * 5)"><div class="c-name">{{ficon:code}}<span class="nm">Cargo.toml</span></div><div class="c-date">9月12日 09:55</div><div class="c-size">2 KB</div><div class="c-kind">TOML 文稿</div></div>
+                <div class="row" style="top:calc(var(--row-h) * 6)"><div class="c-name">{{ficon:doc}}<span class="nm">LICENSE</span></div><div class="c-date">9月12日 09:58</div><div class="c-size">1 KB</div><div class="c-kind">文稿</div></div>
+                <div class="row zebra" style="top:calc(var(--row-h) * 7)"><div class="c-name">{{ficon:code}}<span class="nm">package.json</span></div><div class="c-date">9月12日 09:55</div><div class="c-size">640 字节</div><div class="c-kind">JSON 文稿</div></div>
+                <div class="row sel" style="top:calc(var(--row-h) * 8)"><div class="c-name">{{ficon:code}}<span class="nm">README.md</span></div><div class="c-date">9月12日 10:02</div><div class="c-size">8 KB</div><div class="c-kind">Markdown 文稿</div></div>
               </div>
             </div>
           </section>
@@ -172,7 +172,7 @@
                 <div class="chatline user">把 README 翻成中文，写进 docs/README.zh.md</div>
                 <article class="trcard" data-state="done">
                   <div class="card-head">
-                    <span class="fchip" title="~/Code/rust/Bay/README.md">{{icon:sheet}}<span>README.md</span></span>
+                    <span class="fchip" title="~/Projects/bay/README.md">{{icon:sheet}}<span>README.md</span></span>
                     <span class="card-sub">中文 · 英文 → 中文</span>
                     <span class="card-state done">已完成</span>
                     <button class="card-menu" aria-label="卡片菜单">{{icon:more}}</button>
@@ -199,7 +199,7 @@
             </div>
             <div class="composer">
               <div class="refs">
-                <span class="ref" title="~/Code/rust/Bay/README.md">{{icon:sheet}}<span>README.md</span><button title="移除引用">×</button></span>
+                <span class="ref" title="~/Projects/bay/README.md">{{icon:sheet}}<span>README.md</span><button title="移除引用">×</button></span>
               </div>
               <textarea class="box" rows="1" placeholder="写指令，拖文件进来当引用…" readonly></textarea>
               <div class="cfoot">
@@ -216,9 +216,9 @@
     </div>
 
     <div class="status">
-      <span class="path">~/Code/rust/Bay</span>
+      <span class="path">~/Projects/bay</span>
       <span>9 项 · 已选 1 项</span>
-      <span class="right"><span>Bay</span><span>2 面板 · 可用 182.4 GB</span></span>
+      <span class="right"><span>Bay</span><span>2 面板 · 可用 120 GB</span></span>
     </div>
   </section>
 </div>
