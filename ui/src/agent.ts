@@ -24,6 +24,8 @@ export type AgentRuntime = {
   sessionError: string | null;
   /** 上一次握手失败的原因（含子进程 stderr 尾巴）；连上就清空。 */
   error: string;
+  /** 拉起时定下的目录：写进环境说明交给 agent，之后换会话也不变（空＝还没拉起过）。 */
+  dir: string;
 };
 let runtime: AgentRuntime = {
   connected: false,
@@ -33,6 +35,7 @@ let runtime: AgentRuntime = {
   authMethods: [],
   sessionError: null,
   error: '',
+  dir: '',
 };
 export function agentRuntime(): AgentRuntime {
   return runtime;

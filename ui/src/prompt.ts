@@ -16,3 +16,13 @@ export const BAY_ENVIRONMENT = [
   '边界：这三个工具不写文件、不改选中、不关面板、不读布局；文件的读写与脚本执行都用你自己的工具。回执里有 hit / placed / created，拿它判断到底成没成。',
   '用户看得见的东西才算交付：长内容进面板，聊天里只说话。',
 ].join('\n');
+
+/**
+ * 环境说明 + 一条「从哪个目录叫起来的」。
+ *
+ * 光靠上面那段固定文案，agent 说自己在哪只能读自己进程的 pwd —— 那是 Bay 被启动的目录，
+ * 跟用户眼前打开的目录没关系。拉起 Agent 时把那个目录明说出来；取不到就交 home。
+ */
+export function environmentFrom(dir: string): string {
+  return `${BAY_ENVIRONMENT}\n\n当前目录：${dir}（以这条为准；你进程里的 pwd 只是 Bay 的启动目录，不代表用户在看哪）`;
+}

@@ -700,6 +700,19 @@ export function openAgent(ws: Workspace, options: { focus?: boolean } = {}): { p
 }
 
 /**
+ * Agent 页是「从哪个目录拉起来的」：焦点还在目录页就是它；焦点已经挪进 Agent 页，
+ * 就取上一块（openAgent 把 Agent 页开在当前目录旁边，焦点让给 Agent 页后 prevFocus 正是它）；
+ * 都不是（设置页、恢复出来的布局）给 home —— 交给 agent 的目录只能是用户看得见的那个。
+ */
+export function launchDirOf(ws: Workspace, home: string): string {
+  const focused = focusedPage(ws);
+  if (focused?.kind === 'dir') return focused.path;
+  const prev = pageById(ws, ws.prevFocus);
+  if (prev?.kind === 'dir') return prev.path;
+  return home || '/';
+}
+
+/**
  * 打开设置页：每个工作区至多一个，且永远独占一个面板区——不在任何面板区里和目录并排。
  * 已打开（任一面板区）就切过去并聚焦；否则新建一个只有它的面板区，插在当前面板区之后并切过去。
  */
