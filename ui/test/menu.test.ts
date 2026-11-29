@@ -120,6 +120,18 @@ describe('行菜单', () => {
     expect(labels(rowMenu(ctx({ lead: entry('a.txt'), sel: 3 })))).toContain('打开方式');
   });
 
+  it('压缩进菜单；解压只对单个压缩包出现', () => {
+    const plain = labels(rowMenu(ctx({ lead: entry('a.txt') })));
+    expect(plain).toContain('压缩「a.txt」');
+    expect(plain).not.toContain('解压到此处');
+    const zip = labels(rowMenu(ctx({ lead: entry('设计稿.zip') })));
+    expect(zip).toContain('压缩「设计稿.zip」');
+    expect(zip).toContain('解压到此处');
+    const multi = labels(rowMenu(ctx({ lead: entry('设计稿.zip'), sel: 2 })));
+    expect(multi).toContain('压缩 2 项');
+    expect(multi).not.toContain('解压到此处');
+  });
+
   it('设置页没有行菜单动作，打开方式也不出现', () => {
     const text = labels(rowMenu(ctx({ page: page({ kind: 'settings' }), lead: entry('a.txt') })));
     expect(text).not.toContain('打开方式');

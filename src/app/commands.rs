@@ -339,6 +339,13 @@ fn validate_op(op: &OpRequest) -> Result<(), FsError> {
                 pathutil::validate_path(path)?;
             }
         }
+        OpRequest::Compress { sources, dest_dir } => {
+            pathutil::validate_path(dest_dir)?;
+            for src in sources {
+                pathutil::validate_path(src)?;
+            }
+        }
+        OpRequest::Extract { archive } => pathutil::validate_path(archive)?,
     }
     Ok(())
 }
@@ -597,6 +604,28 @@ mod tests {
 
         let done = run_serial(&lock, "op_after", || Ok(Vec::new()));
         assert!(done.ok, "毒化之后仍要能把操作跑完");
+    }
+
+    #[test]
+    fn validate_op_checks_archive_paths() {
+        assert!(validate_op(&OpRequest::Extract {
+            archive: "/tmp/相对之外.zip".into(),
+        })
+        .is_ok());
+        assert!(validate_op(&OpRequest::Extract {
+            archive: "relative.zip".into(),
+        })
+        .is_err());
+        assert!(validate_op(&OpRequest::Compress {
+            sources: vec!["/tmp/a".into()],
+            dest_dir: "/tmp".into(),
+        })
+        .is_ok());
+        assert!(validate_op(&OpRequest::Compress {
+            sources: vec!["/tmp/a".into()],
+            dest_dir: "relative".into(),
+        })
+        .is_err());
     }
 }
 

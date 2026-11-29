@@ -31,6 +31,8 @@ export type ActionId =
   | 'copyFiles'
   | 'cutFiles'
   | 'paste'
+  | 'compress'
+  | 'extract'
   | 'openNewGroup'
   | 'openSplitRow'
   | 'openSplitCol'
@@ -74,6 +76,9 @@ export type ActionCtx = {
   open: boolean;
   /** 右键点中的条目是目录（包与指向目录的符号链接也算）；面板与标签场景按页面本身算。 */
   leadIsDir: boolean;
+  /** 右键点中的那条叫什么、是不是压缩包；工具栏场景没有行，不填。 */
+  leadName?: string;
+  leadIsArchive?: boolean;
   /** 这块面板在搜索态：行是结果条目（身份是完整路径），个别动作因此不同。 */
   search: boolean;
   /** 「能力 · 翻译」开着没有。 */
@@ -158,6 +163,16 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     menuLabel: () => '移动到',
     hint: 'F6',
     enabled: (c) => onDir(c) && c.sel > 0 && c.hasTarget,
+  },
+  // 压缩 / 解压只走右键菜单，不进工具栏（低频动作）；落点与重名规则在 Rust 侧统一算。
+  compress: {
+    label: () => '压缩',
+    menuLabel: (c) => (c.sel === 1 && c.leadName ? `压缩「${c.leadName}」` : `压缩 ${c.sel} 项`),
+    enabled: (c) => onDir(c) && c.sel > 0,
+  },
+  extract: {
+    label: () => '解压到此处',
+    enabled: (c) => onDir(c) && oneSelected(c) && c.leadIsArchive === true,
   },
   splitRow: { label: () => '右侧分栏', hint: '⌘D', icon: () => I.splitR, enabled: onDir },
   splitCol: { label: () => '下方分栏', hint: '⌘⇧D', icon: () => I.splitD, enabled: onDir },

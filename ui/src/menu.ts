@@ -1,5 +1,6 @@
 import { ACTIONS, menuLabel, type ActionCtx, type ActionId } from './actions';
 import { SKIN_LABEL, SKINS, THEME_LABEL, THEME_MODES } from './appearance';
+import { isArchiveName } from './format';
 import { isDirEntry } from './list';
 import type { Entry, Page, Skin, SortKey, SpaceColor, ThemeMode } from './types';
 import { LANG_LABEL, type TranslateLang } from './translate';
@@ -85,6 +86,8 @@ function actx(c: MenuContext): ActionCtx {
     panes: c.panes,
     open: c.open,
     leadIsDir: c.lead ? isDirEntry(c.lead) : c.page.kind === 'dir',
+    leadName: c.lead?.name,
+    leadIsArchive: c.lead ? isArchiveName(c.lead.name) : false,
     search: c.search,
     translateEnabled: c.translateEnabled,
     translatable: c.translatable,
@@ -248,6 +251,7 @@ export function rowMenu(c: MenuContext): MenuNode[] {
     ],
     [item('copyFiles', c), item('cutFiles', c)],
     transferNodes(c),
+    [item('compress', c, { arg: path }), item('extract', c, { arg: path })],
     [item('rename', c), item('copyName', c), item('copyPath', c), item('inspector', c)],
     [item('translate', c), translateToSub(c)],
     [item('pinPath', c, { arg: path }), item('reveal', c, { arg: path }), item('terminal', c, { arg: path })],
