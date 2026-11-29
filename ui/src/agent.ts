@@ -87,6 +87,8 @@ export type Card = {
   text: string;
   /** 这一轮用到的工具，按出现顺序排；状态是增量合并出来的。 */
   tools: ToolRow[];
+  /** 工具筐展开没有：两条以上的调用收成一行，默认收起。 */
+  trayOpen: boolean;
   error: string;
   stopReason: string;
   truncated: boolean;
@@ -272,6 +274,7 @@ export function beginCard(
     sourcePath,
     prompt,
     tools: [],
+    trayOpen: false,
     error: '',
     stopReason: '',
     truncated: false,
@@ -358,6 +361,12 @@ export function toggleTool(requestId: string, toolId: string): void {
   if (row) row.open = !row.open;
 }
 
+/** 展开 / 收起这张卡的工具筐。 */
+export function toggleTray(requestId: string): void {
+  const card = cardOf(requestId);
+  if (card) card.trayOpen = !card.trayOpen;
+}
+
 /** 已完成的卡片按请求号取回来（缓存命中、钉面板时复用）。 */
 export function cardOf(requestId: string): Card | undefined {
   return cardsByRequest.get(requestId)?.card;
@@ -417,12 +426,11 @@ function cardBody(card: Card): string {
     );
   }
   if (card.state === 'pending') {
-    const tools = card.tools.map((row) => toolHTML(card.requestId, row)).join('');
-    return `<div class="card-idle"><span class="spin"></span>${esc(stateReading(card).text)}</div>${tools}`;
+    return `<div class="card-idle"><span class="spin"></span>${esc(stateReading(card).text)}</div>${toolsHTML(card)}`;
   }
   const html = mdToHtml(card.text);
   const caret = card.state === 'streaming' ? '<span class="caret"></span>' : '';
-  const tools = card.tools.map((row) => toolHTML(card.requestId, row)).join('');
+  const tools = toolsHTML(card);
   const note =
     card.state === 'stopped'
       ? `<div class="card-note">已停止 · 保留了已译出的部分</div>`
@@ -499,6 +507,74 @@ function toolHTML(requestId: string, row: ToolRow): string {
     `</button>`;
   const body = row.open && row.output ? `<pre class="td">${esc(row.output)}</pre>` : '';
   return `<div class="tool" data-status="${esc(row.status)}">${head}${body}</div>`;
+}
+
+/** 摘要里按工具种类分的那几类；`bay:` 开头的算是把东西交给 Bay。 */
+const TOOL_GROUP: Record<string, string> = {
+  read: '读',
+  edit: '改',
+  delete: '删',
+  move: '移',
+  search: '搜',
+  execute: '运行',
+  think: '想',
+  fetch: '取',
+  switch_mode: '换',
+};
+
+export type TraySummary = {
+  count: number;
+  /** `读 6 · 运行 3`：按第一次出现的顺序排，不排序。 */
+  mix: string;
+  /** 正在跑的那一条；都停了就是空串。 */
+  running: string;
+  failed: number;
+};
+
+/**
+ * 工具筐的头：几条、各是哪类、在跑哪条、几条失败。少于两条不值得收——
+ * 多一层壳反而更吵，所以给 `null`，调用方退回原来的单行。
+ */
+export function trayOf(tools: ToolRow[]): TraySummary | null {
+  if (tools.length < 2) return null;
+  const groups = new Map<string, number>();
+  let running = '';
+  let failed = 0;
+  for (const row of tools) {
+    const group = row.title.startsWith('bay:') ? '交付' : (TOOL_GROUP[row.kind] ?? '其他');
+    groups.set(group, (groups.get(group) ?? 0) + 1);
+    if (row.status === 'failed') failed += 1;
+    if (row.status === 'pending' || row.status === 'in_progress') running = row.title || '工具调用';
+  }
+  const mix = [...groups].map(([name, count]) => `${name} ${count}`).join(' · ');
+  return { count: tools.length, mix, running, failed };
+}
+
+/** 收起时是「在跑哪条」或「几条失败」，完成态右侧不写字（卡片头已经有读数）。 */
+function trayState(tray: TraySummary): string {
+  if (tray.running) return `<span class="st"><span class="spin"></span>${esc(tray.running)}</span>`;
+  if (tray.failed) return `<span class="st err">${tray.failed} 失败</span>`;
+  return '';
+}
+
+/** 工具区：只有一条就还是那一行；两条以上收进筐，点筐头展开。 */
+function toolsHTML(card: Card): string {
+  const rows = card.tools.map((row) => toolHTML(card.requestId, row)).join('');
+  const tray = trayOf(card.tools);
+  if (!tray) return rows;
+  const open = card.trayOpen;
+  const head =
+    `<button class="trayhead" data-trayreq="${esc(card.requestId)}" aria-expanded="${open}">` +
+    I.list +
+    `<span class="nm">${tray.count} 次工具调用</span>` +
+    `<span class="mix">${esc(tray.mix)}</span>` +
+    trayState(tray) +
+    `<span class="ch">${I.chevD}</span>` +
+    `</button>`;
+  return (
+    `<div class="tray" data-open="${open ? '1' : '0'}">${head}` +
+    `<div class="traybody"${open ? '' : ' hidden'}>${rows}</div></div>`
+  );
 }
 
 /** 授权卡：卡在对话末尾等一句话，按钮就是 agent 给的那几个选项。 */

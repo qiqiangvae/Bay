@@ -487,6 +487,24 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .tool .th[aria-expanded="true"] .ch .g { transform: rotate(180deg); }
 .tool .td { margin: 0; padding: 8px 10px; border-top: 0.5px solid var(--line); background: var(--code-bg); color: var(--dim); font: 11px/1.7 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow: auto; }
 
+/* ===== 工具筐：两条以上的连续调用收成一行，点筐头展开 ===== */
+.tray { margin-top: 8px; border: 0.5px solid var(--line); border-radius: 8px; background: var(--list); overflow: hidden; }
+.trayhead { display: flex; align-items: center; gap: 7px; width: 100%; height: 30px; padding: 0 9px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 11.5px; text-align: left; cursor: pointer; }
+.trayhead:hover { background: var(--hover); }
+.trayhead > .g { width: 13px; height: 13px; flex: none; color: var(--dim); }
+.trayhead .nm { flex: none; font-weight: 500; white-space: nowrap; }
+.trayhead .mix { flex: 1; min-width: 0; color: var(--dim); font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.trayhead .st { flex: none; max-width: 45%; display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--dim); white-space: nowrap; }
+.trayhead .st .spin { width: 10px; height: 10px; }
+.trayhead .st.err { color: var(--danger); }
+.trayhead .ch { flex: none; display: flex; color: var(--dim); }
+.trayhead .ch .g { width: 11px; height: 11px; transition: transform 0.12s; transform: rotate(-90deg); }
+.tray[data-open="1"] .trayhead .ch .g { transform: rotate(0); }
+.traybody { display: flex; flex-direction: column; gap: 2px; padding: 4px 6px 6px; border-top: 0.5px solid var(--line); }
+.traybody[hidden] { display: none; }
+/* 筐里的行不再各自描边：整筐就是那个容器 */
+.traybody .tool { margin-top: 0; border: 0; border-radius: 6px; background: transparent; }
+
 /* ===== 授权请求：卡在对话末尾，等一句话 ===== */
 .perm { border: 0.5px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 10px; background: var(--bg); overflow: hidden; }
 .perm .ph { display: flex; align-items: center; gap: 7px; padding: 10px 12px; border-bottom: 0.5px solid var(--line); font-size: 12.5px; font-weight: 600; }
@@ -1026,7 +1044,8 @@ html.drag-lock, html.drag-lock * { -webkit-user-select: none !important; user-se
   -webkit-backdrop-filter: var(--glass-blur);
 }
 /* 工具行、结果面板的吸顶条同理：原色令牌在玻璃里是实色的，一块块白砖压在玻璃上。 */
-:root[data-skin="glass"] .tool { background: var(--glass-well); }
+:root[data-skin="glass"] .tool,
+:root[data-skin="glass"] .tray { background: var(--glass-well); }
 :root[data-skin="glass"] .result-bar,
 :root[data-skin="glass"] .result-label {
   background: var(--glass-pane);
