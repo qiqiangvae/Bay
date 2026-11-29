@@ -728,18 +728,19 @@ export function agentPaneHTML(pageId: string, label: string, state: PaneStatus, 
     </section>`;
 }
 
-/** 结果面板：身份在头部（文件 chip + 三个动作），视图与读数在吸顶条（result.ts 画）。 */
+/** 结果面板：身份在头部（标题 chip + 三个动作），正文与历史竖条由 result.ts 画。 */
 export function resultPaneHTML(pageId: string, title: string, path: string): string {
   return `<section class="pane result" data-pane="${pageId}">
       <div class="pathbar result-head">
         <span class="fchip" title="${esc(path)}">${I.sheet}<span>${esc(title || '结果')}</span></span>
         <span class="result-actions">
-          <button class="pb-btn wide" data-resultact="export" title="导出译文（⌘S）">${I.down}导出…</button>
+          <button class="pb-btn wide" data-resultact="export" title="导出当前这一份（⌘S）">${I.down}导出…</button>
           <button class="pb-btn" data-resultact="copy" title="复制全文">${I.copy}</button>
           <button class="pb-btn" data-resultact="reveal" title="在 Finder 中显示源文件">${I.folder}</button>
           <button class="pb-btn" data-pact="more" title="面板菜单">${I.more}</button>
         </span>
       </div>
+      <div class="vrail" data-vrail="${pageId}" role="tablist" aria-label="结果历史" hidden></div>
       <div class="result-body" data-result="${pageId}"></div>
     </section>`;
 }

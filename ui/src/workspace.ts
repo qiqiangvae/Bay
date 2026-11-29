@@ -86,7 +86,7 @@ export function isSettingsPage(page: Page | undefined): boolean {
 export function shellPageName(page: Page): string {
   if (page.kind === 'settings') return '设置';
   if (page.kind === 'agent') return `Agent: ${page.title || '新会话'}`;
-  if (page.kind === 'result') return `译文: ${page.title || '结果'}`;
+  if (page.kind === 'result') return `结果: ${page.title || '结果'}`;
   return '';
 }
 
@@ -581,13 +581,19 @@ function shownInActiveGroup(ws: Workspace, kind: PageKind): Page | null {
 }
 
 /**
- * 钉出结果面板：当前面板区里已经有一块就复用它，没有就在右侧分一块（或按设置单独起一个面板区），
- * 焦点跟过去。别处的结果面板不动——每个面板区各管自己那块。
+ * 钉出结果面板：当前面板区里已经有一块就复用它，没有就在右侧分一块（或按设置单独起一个面板区）。
+ * `focus` 为假时只把面板摆出来，焦点留在用户手上——自动打开不能把人从正在挑的文件上拽走。
+ * 别处的结果面板不动——每个面板区各管自己那块。
  */
-export function openResultPage(ws: Workspace, place: 'group' | 'ownGroup' = 'group'): Page {
+export function openResultPage(
+  ws: Workspace,
+  place: 'group' | 'ownGroup' = 'group',
+  options: { focus?: boolean } = {},
+): Page {
+  const focus = options.focus ?? true;
   const reusable = place === 'group' ? shownInActiveGroup(ws, 'result') : null;
   if (reusable) {
-    setFocus(ws, reusable.id);
+    if (focus) setFocus(ws, reusable.id);
     return reusable;
   }
   const page = makeResultPage();
@@ -604,8 +610,10 @@ export function openResultPage(ws: Workspace, place: 'group' | 'ownGroup' = 'gro
   } else {
     group.node = { type: 'split', dir: 'row', ratio: 0.5, a: group.node, b: { type: 'pane', page: page.id } };
   }
-  ws.prevFocus = ws.focused;
-  ws.focused = page.id;
+  if (focus) {
+    ws.prevFocus = ws.focused;
+    ws.focused = page.id;
+  }
   return page;
 }
 
