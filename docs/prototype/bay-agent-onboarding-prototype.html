@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · Agent 接入引导（PROTOTYPE）</title>
+<style>
+/* =========================================================
+   Agent 接入引导原型。只改「Agents 与能力」模块与 Agent 面板空态：
+   补状态、补下一步、把协议错误翻成人话。版式 / 配色 / 字体沿用现网。
+   场景：set-* = 设置页；pane-* = Agent 面板空态。
+   ========================================================= */
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:radial-gradient(1100px 620px at 12% 4%,#31394a 0%,transparent 60%),radial-gradient(820px 560px at 92% 96%,#37313c 0%,transparent 64%),linear-gradient(158deg,#12141a,#1d2027 58%,#16181d);
+  display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px;overflow:auto;
+}
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --sidebar:rgba(238,238,240,.74); --list:#ffffff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#1f8f81; --accent-sel:#17786c; --danger:#d70015;
+  --chip:rgba(0,0,0,.055); --accent-soft:rgba(31,143,129,.13); --danger-soft:rgba(215,0,21,.12);
+  --code-bg:rgba(0,0,0,.045); --ok:#2e9e5b; --sb-w:246px; --pane-w:720px;
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --sidebar:rgba(38,38,40,.74); --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#3fb6a8; --accent-sel:#17786c; --danger:#ff6961;
+  --chip:rgba(255,255,255,.09); --accent-soft:rgba(63,182,168,.2); --danger-soft:rgba(255,105,97,.16);
+  --code-bg:rgba(255,255,255,.07); --ok:#3ddc84;
+}
+[hidden]{display:none!important}
+.g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
+.g.s12{width:12px;height:12px}.g.s13{width:13px;height:13px}.g.s14{width:14px;height:14px}
+
+/* ---- 原型控制条 ---- */
+.proto{width:min(96vw,1200px);flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:#cbd1da;font-size:11.5px}
+.badge{padding:2px 7px;border-radius:4px;background:#f5c542;color:#231d00;font-weight:700;font-size:10px;letter-spacing:.6px}
+.proto .note{flex:1 1 220px;min-width:0;opacity:.62;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pgroup{display:flex;gap:1px;background:rgba(255,255,255,.12);border-radius:6px;padding:1px;flex:none}
+.pgroup button{height:22px;padding:0 9px;border:0;border-radius:5px;background:transparent;color:#d6dae1;font:inherit;font-size:11.5px;cursor:pointer}
+.pgroup button.on{background:rgba(255,255,255,.92);color:#1d1d1f}
+
+/* ---- 外壳 ---- */
+.win{width:min(96vw,calc(var(--sb-w) + var(--pane-w)));height:min(720px,78vh);flex:none;display:flex;border-radius:11px;overflow:hidden;background:var(--bg);box-shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4)}
+.sb{width:var(--sb-w);flex:none;display:flex;flex-direction:column;min-width:0;padding:8px 8px 0;background:var(--sidebar);border-right:.5px solid var(--line);font-size:12.5px}
+.lights{height:34px;display:flex;align-items:center;gap:8px;padding-left:6px}
+.l{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
+.l.r{background:#ff5f57}.l.y{background:#febc2e}.l.g{background:#28c840}
+.sb .app{font-weight:600;margin:0 0 8px;padding-left:8px}
+.sb .ws{display:flex;align-items:center;gap:7px;height:26px;padding:0 8px;border-radius:6px;font-weight:500}
+.sb .ws .dot{width:8px;height:8px;border-radius:50%;background:#0a6cff}
+.sb .go{display:flex;align-items:center;gap:6px;height:26px;padding:0 8px;border-radius:6px;color:var(--dim);margin:6px 0}
+.sb .sec{padding:12px 8px 3px;font-size:11px;font-weight:600;color:var(--dim)}
+.sb .row{display:flex;align-items:center;gap:7px;height:26px;padding:0 8px;border-radius:6px}
+.sb .row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sb .row .x{color:var(--dim);font-size:11px}
+.sb .row.on{background:var(--accent-soft)}
+.sb .row.on .nm{font-weight:500}
+.sb .row .g{color:var(--dim);flex:none}
+.sb .row.on .g{color:var(--accent)}
+.sb .bottom{margin-top:auto;display:flex;align-items:center;gap:8px;padding:9px 4px;color:var(--dim);font-size:11px}
+.sb .bottom .dot{width:8px;height:8px;border-radius:50%;background:#0a6cff}
+
+.main{flex:1;min-width:0;display:flex;flex-direction:column;min-height:0}
+.tb{height:38px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:.5px solid var(--line);color:var(--dim)}
+.tb .ic{width:22px;height:22px;border-radius:5px;display:grid;place-items:center;color:var(--text)}
+.tb .sep{width:.5px;height:15px;background:var(--line)}
+.tb .tbnote{margin-left:auto;font-size:11px}
+.panes{flex:1;min-height:0;display:flex}
+.pane{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--list);position:relative}
+.pane.focus{box-shadow:inset 0 0 0 1.5px var(--accent)}
+.phead{height:29px;flex:none;display:flex;align-items:center;gap:6px;padding:0 9px;border-bottom:.5px solid var(--line);font-size:12px;color:var(--dim);background:var(--bg-head)}
+.phead .path{color:var(--text);font-weight:500}
+.phead .r{margin-left:auto;display:flex;align-items:center;gap:6px}
+.pbtn{width:20px;height:20px;border:0;border-radius:5px;background:transparent;color:var(--dim);cursor:pointer;display:grid;place-items:center}
+.pbtn:hover{background:var(--hover);color:var(--text)}
+.statusbar{height:22px;flex:none;display:flex;align-items:center;gap:14px;padding:0 12px;border-top:.5px solid var(--line);font-size:11px;color:var(--dim);background:var(--bg)}
+
+/* ---- 设置页 ---- */
+.setwrap{flex:1;min-height:0;display:flex}
+.setnav{width:152px;flex:none;padding:12px 8px;border-right:.5px solid var(--line);display:flex;flex-direction:column;gap:1px;background:var(--bg)}
+.setnav button{display:flex;align-items:center;gap:8px;width:100%;height:28px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--dim);font:inherit;font-size:12px;text-align:left;cursor:default}
+.setnav button[aria-current]{background:var(--accent-soft);color:var(--text);font-weight:500}
+.setnav .g{width:14px;height:14px;flex:none}
+.setbody{flex:1;min-width:0;overflow:auto;padding:0 20px}
+.setinner{max-width:600px;margin:0 auto;padding:16px 0 26px}
+.modhead{margin:0 0 16px}
+.modhead h2{margin:0;font-size:15px;font-weight:600}
+.sgroup{margin:0 0 20px}
+.sgh{margin:0 0 8px}
+.sgh b{display:block;font-size:11.5px;font-weight:600;color:var(--dim)}
+.sgh small{display:block;margin-top:3px;font-size:11.5px;line-height:1.45;color:var(--dim);opacity:.85}
+.setrows{border:.5px solid var(--line);border-radius:10px;overflow:hidden;background:var(--list)}
+.srow{display:flex;align-items:flex-start;gap:16px;padding:10px 14px;border-top:.5px solid var(--line)}
+.setrows>.srow:first-child{border-top:0}
+.srow .lb{flex:1;min-width:0;font-size:12.5px;line-height:1.5;padding-top:2px}
+.srow .lb small{display:block;margin-top:3px;font-size:11px;color:var(--dim);line-height:1.65}
+.srow .ctl{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:6px;min-width:0;color:var(--dim);font-size:11.5px}
+.srow .ctl .acts{display:flex;gap:6px;align-items:center}
+.selbox{height:24px;padding:0 8px;border:.5px solid var(--line);border-radius:6px;background:var(--list);display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text)}
+.selbox .g{color:var(--dim)}
+.btn2{height:24px;padding:0 9px;border:.5px solid var(--line);border-radius:6px;background:var(--list);color:var(--text);font:inherit;font-size:11.5px;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.btn2:hover{background:var(--hover)}
+.btn2.pri{background:var(--accent-sel);border-color:transparent;color:#fff}
+.btn2.pri:hover{filter:brightness(1.08)}
+.btn2[disabled]{opacity:.42;cursor:default}
+.mono{font:11px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim)}
+.cmdinput{height:24px;min-width:200px;padding:0 8px;border:.5px solid var(--line);border-radius:6px;background:var(--list);display:inline-flex;align-items:center;font:11.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text)}
+.cmdinput.empty{color:var(--dim);border-style:dashed}
+
+/* 状态：五档只用三种点——实心绿=能用，实心灰=还没验证，空心=缺东西，实心红=坏了 */
+.st{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--dim);white-space:nowrap}
+.st b{font-weight:500;color:var(--text)}
+.st i{width:6px;height:6px;border-radius:50%;background:var(--dim);flex:none}
+.st.ok i{background:var(--ok)}
+.st.ok b{color:var(--ok)}
+.st.bad i{background:var(--danger)}
+.st.bad b{color:var(--danger)}
+.st.miss i{background:transparent;box-shadow:inset 0 0 0 1.2px var(--dim)}
+.st.want i{background:transparent;box-shadow:inset 0 0 0 1.2px var(--accent)}
+.st.want b{color:var(--accent-sel)}
+.logbox{max-width:340px;padding:7px 9px;border-radius:7px;background:var(--code-bg);font:10.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim);white-space:pre-wrap;word-break:break-all}
+.why{font-size:11px;color:var(--dim);line-height:1.6;text-align:right}
+.why b{color:var(--text);font-weight:500}
+.why code{font:10.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code-bg);padding:1px 4px;border-radius:3px;color:var(--text)}
+
+/* ---- Agent 面板 ---- */
+.agent .phead .pick{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 7px;border-radius:6px;background:transparent;border:0;color:var(--text);font:inherit;font-size:12.5px;font-weight:500;cursor:pointer}
+.agent .phead .pick .g{color:var(--accent)}
+.agent .phead .pick .c{color:var(--dim);display:flex}
+.agent .phead .live{font-size:11px;color:var(--dim);display:inline-flex;gap:5px;align-items:center}
+.chat{flex:1;min-height:0;overflow:auto;padding:22px 24px 10px}
+.setupbox{max-width:430px;margin:0 auto}
+.setupbox h3{display:flex;align-items:center;gap:7px;margin:0 0 6px;font-size:13px;font-weight:600}
+.setupbox h3 .g{color:var(--accent)}
+.setupbox>p{margin:0 0 14px;font-size:11.5px;line-height:1.75;color:var(--dim)}
+.found{margin:0 0 4px;font-size:11px;font-weight:600;color:var(--dim)}
+.pickrow{display:flex;align-items:center;gap:10px;padding:9px 10px;border:.5px solid var(--line);border-radius:9px;margin-bottom:6px;background:var(--list);text-align:left;width:100%;cursor:pointer;font:inherit;color:var(--text)}
+.pickrow:hover{background:var(--hover)}
+.pickrow .nm{flex:none;width:136px;font-size:12.5px;font-weight:500;display:flex;align-items:center;gap:6px;min-width:0}
+.pickrow .nm span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pickrow .meta{flex:1;min-width:0;font-size:11px;color:var(--dim);line-height:1.55}
+.pickrow .meta code{font:10.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code-bg);padding:1px 4px;border-radius:3px;color:var(--text)}
+.pickrow .go{flex:none;font-size:11px;color:var(--accent-sel);opacity:.9}
+.pickrow .go.muted{color:var(--dim)}
+.pickrow.none{background:transparent;border-style:dashed;cursor:default}
+.pickrow.none:hover{background:transparent}
+.allnone{margin-top:14px;padding:12px 13px;border-radius:10px;background:var(--accent-soft)}
+.allnone b{display:block;font-size:12.5px;margin-bottom:4px}
+.allnone p{margin:0 0 9px;font-size:11.5px;line-height:1.7;color:var(--dim)}
+.allnone .cmdrow{display:flex;align-items:center;gap:7px}
+.allnone .cmdrow code{flex:1;min-width:0;padding:5px 8px;border-radius:6px;background:var(--list);font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.composer{margin:0 12px 12px;border:.5px solid var(--line);border-radius:12px;background:var(--bg);padding:10px 11px;display:flex;align-items:flex-end;gap:8px}
+.composer .box{flex:1;font-size:12.5px;color:var(--dim);line-height:1.6;min-height:20px}
+.composer .send{width:24px;height:24px;flex:none;border:0;border-radius:7px;background:var(--chip);color:var(--dim);display:grid;place-items:center}
+
+/* ---- 说明 ---- */
+.grid{width:min(96vw,1200px);display:grid;grid-template-columns:repeat(3,1fr);gap:12px;align-items:start}
+@media(max-width:1100px){.grid{grid-template-columns:1fr 1fr}}
+@media(max-width:760px){.grid{grid-template-columns:1fr}}
+.note{background:rgba(255,255,255,.055);border:.5px solid rgba(255,255,255,.13);border-radius:10px;padding:12px 14px;color:rgba(255,255,255,.72)}
+.note h2{margin:0 0 8px;font-size:12.5px;font-weight:600;color:#fff}
+.note ul{margin:0;padding-left:16px;font-size:11.5px;line-height:1.9}
+.note li::marker{color:rgba(255,255,255,.35)}
+.note li b{color:#fff;font-weight:600}
+.note code{font:10.5px/1.7 ui-monospace,SFMono-Regular,Menlo,monospace;padding:1px 4px;border-radius:3px;background:rgba(255,255,255,.1);color:rgba(255,255,255,.85)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.swatch{display:flex;align-items:center;gap:7px;font-size:11.5px}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-spark" viewBox="0 0 16 16"><path d="M8 1.8l1.5 4.1 4.1 1.5-4.1 1.5L8 13l-1.5-4.1L2.4 7.4l4.1-1.5z"/></symbol>
+<symbol id="i-gear" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1"/></symbol>
+<symbol id="i-sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M12.5 3.5l-1.1 1.1M4.6 11.4l-1.1 1.1"/></symbol>
+<symbol id="i-list" viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h10"/></symbol>
+<symbol id="i-folder" viewBox="0 0 16 16"><path d="M2 5.4A1.4 1.4 0 0 1 3.4 4h2.4l1.1 1.5H12.6A1.4 1.4 0 0 1 14 6.9v4.7a1.4 1.4 0 0 1-1.4 1.4H3.4A1.4 1.4 0 0 1 2 11.6z"/></symbol>
+<symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></symbol>
+<symbol id="i-term" viewBox="0 0 16 16"><rect x="2.2" y="3.2" width="11.6" height="9.6" rx="1.6"/><path d="M4.8 6.6 6.8 8l-2 1.4M8.6 9.8h2.6"/></symbol>
+<symbol id="i-info" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.6"/><path d="M8 7.2v4M8 5.2v.6"/></symbol>
+<symbol id="i-chev" viewBox="0 0 16 16"><path d="M4.4 6.4 8 10l3.6-3.6"/></symbol>
+<symbol id="i-more" viewBox="0 0 16 16"><circle cx="3.4" cy="8" r=".9"/><circle cx="8" cy="8" r=".9"/><circle cx="12.6" cy="8" r=".9"/></symbol>
+<symbol id="i-send" viewBox="0 0 16 16"><path d="M8 12.6V3.8M4.6 7.2 8 3.8l3.4 3.4"/></symbol>
+<symbol id="i-copy" viewBox="0 0 16 16"><rect x="5.6" y="5.6" width="7.4" height="7.4" rx="1.4"/><path d="M10.4 3.6H4.2a1.2 1.2 0 0 0-1.2 1.2v6.2"/></symbol>
+<symbol id="i-rotate" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.6-3.7"/><path d="M13 2.6V5.4h-2.8"/></symbol>
+</defs></svg>
+
+<div class="proto">
+  <span class="badge">PROTOTYPE</span>
+  <span class="note">只动 Agents 模块与 Agent 面板空态；状态点、下一步、人话错误。点场景切换，链接可直达（#set-fresh 等）。</span>
+  <div class="pgroup" id="scen">
+    <button data-s="set-fresh">设置 · 全新机器</button>
+    <button data-s="set-ready">设置 · 探测到一个</button>
+    <button data-s="set-login">设置 · 需登录</button>
+    <button data-s="set-fail">设置 · 握手失败</button>
+    <button data-s="set-ok">设置 · 可用</button>
+    <button data-s="pane-pick">面板 · 未配置</button>
+    <button data-s="pane-none">面板 · 一个都没装</button>
+  </div>
+  <button class="pgroup" id="themeBtn" style="padding:1px"><button style="height:22px;padding:0 9px;border:0;border-radius:5px;background:rgba(255,255,255,.92);color:#1d1d1f;font:inherit;font-size:11.5px;cursor:pointer">深色</button></button>
+</div>
+
+<div class="win">
+  <aside class="sb">
+    <div class="lights"><i class="l r"></i><i class="l y"></i><i class="l g"></i></div>
+    <div class="app">Bay</div>
+    <div class="ws"><i class="dot"></i> 季度报告</div>
+    <div class="go"><svg class="g s12"><use href="#i-search"/></svg> 前往路径… <span style="margin-left:auto;font-size:10.5px">⌘K</span></div>
+    <div class="sec">固定</div>
+    <div class="row"><svg class="g s14"><use href="#i-folder"/></svg><span class="nm">主目录</span></div>
+    <div class="row"><svg class="g s14"><use href="#i-folder"/></svg><span class="nm">iCloud 云盘</span></div>
+    <div class="sec">最近</div>
+    <div class="row"><svg class="g s14"><use href="#i-folder"/></svg><span class="nm">Documents</span><span class="x">×</span></div>
+    <!-- 场景 1：设置页 -->
+    <div data-s="set-fresh set-ready set-login set-fail set-ok"><div class="row on"><svg class="g s14"><use href="#i-gear"/></svg><span class="nm">设置</span><span class="x">×</span></div></div>
+    <!-- 场景 2：Agent 面板 -->
+    <div data-s="pane-pick pane-none"><div class="row on"><svg class="g s14"><use href="#i-spark"/></svg><span class="nm">Agent</span><span class="x">×</span></div></div>
+    <div class="bottom"><i class="dot"></i> 季度报告 · 2 面板</div>
+  </aside>
+
+  <div class="main">
+    <div class="tb">
+      <div class="ic"><svg class="g s14"><use href="#i-folder"/></svg></div>
+      <div class="sep"></div>
+      <div class="ic"><svg class="g s14"><use href="#i-list"/></svg></div>
+      <div class="ic"><svg class="g s14"><use href="#i-search"/></svg></div>
+      <div class="sep"></div>
+      <div class="ic"><svg class="g s14"><use href="#i-spark"/></svg></div>
+      <div class="sep"></div>
+      <div class="ic"><svg class="g s14"><use href="#i-term"/></svg></div>
+      <span class="tbnote">Agent 接入引导</span>
+    </div>
+    <div class="panes">
+
+    <!-- ================= 设置页 ================= -->
+    <section class="pane focus" data-s="set-fresh set-ready set-login set-fail set-ok">
+      <div class="phead"><svg class="g s14"><use href="#i-gear"/></svg><span class="path">设置</span><span class="r"><span class="mono">过滤设置</span></span></div>
+      <div class="setwrap">
+        <nav class="setnav">
+          <button><svg class="g"><use href="#i-sun"/></svg>外观</button>
+          <button><svg class="g"><use href="#i-list"/></svg>文件列表</button>
+          <button><svg class="g"><use href="#i-folder"/></svg>侧栏与标签</button>
+          <button><svg class="g"><use href="#i-search"/></svg>搜索</button>
+          <button aria-current="page"><svg class="g"><use href="#i-spark"/></svg>Agents 与能力</button>
+          <button><svg class="g"><use href="#i-term"/></svg>应用与操作</button>
+          <button><svg class="g"><use href="#i-info"/></svg>数据与关于</button>
+        </nav>
+        <div class="setbody">
+          <div class="setinner">
+            <header class="modhead"><h2>Agents 与能力</h2></header>
+
+            <div class="sgroup">
+              <div class="sgh"><b>Agent</b><small>通过 ACP 接入；Bay 不含模型，也不保存 API key。要装的是 agent 自己，不是 ACP。</small></div>
+              <div class="setrows">
+
+                <!-- Agent 行：菜单里的每一项前面带状态点 -->
+                <div class="srow">
+                  <div class="lb">Agent<small data-s="set-fresh">还没选。本机有 Node，<b>Codex</b> 可以用（首次要下载）。</small><small data-s="set-ready">选中的这个是本机 CLI，版本随它自己更新。</small><small data-s="set-login set-fail set-ok">换一个会先停掉现在跑着的进程。</small></div>
+                  <div class="ctl">
+                    <span class="selbox" data-s="set-fresh">未配置 <svg class="g s12"><use href="#i-chev"/></svg></span>
+                    <span class="selbox" data-s="set-ready set-fail">DeepSeek Harness <svg class="g s12"><use href="#i-chev"/></svg></span>
+                    <span class="selbox" data-s="set-login">Claude Code <svg class="g s12"><use href="#i-chev"/></svg></span>
+                    <span class="selbox" data-s="set-ok">Codex <svg class="g s12"><use href="#i-chev"/></svg></span>
+                  </div>
+                </div>
+
+                <!-- 连接行：状态 + 下一步，一行说清 -->
+                <div class="srow">
+                  <div class="lb">连接<small data-s="set-fresh">还没配。下面这些是探测结果，不代表连得上。</small><small data-s="set-ready">找到了，还没验证过；验证要真起一次进程。</small><small data-s="set-login">握手通了，但这个 agent 还要在终端登录一次。</small><small data-s="set-fail">握手失败。命令本身在，是 agent 起不来。</small><small data-s="set-ok">上次验证通过；会话配置项由 agent 在 session/new 里报。</small></div>
+
+                  <!-- 未选 -->
+                  <div class="ctl" data-s="set-fresh">
+                    <span class="st miss"><i></i><b>还没选 agent</b></span>
+                    <div class="acts"><button class="btn2 pri" onclick="toast('写入启动命令，并立刻按它连一次')">用 Codex</button><button class="btn2" onclick="toast('重新探测 PATH 上的 agent')">重新探测</button></div>
+                  </div>
+
+                  <!-- 已装未验证 -->
+                  <div class="ctl" data-s="set-ready">
+                    <span class="st"><i></i><b>已安装 · 未验证</b></span>
+                    <span class="mono">/opt/homebrew/bin/dsh</span>
+                    <div class="acts"><button class="btn2 pri" onclick="toast('起一次进程走 ACP 握手')">验证连接</button></div>
+                  </div>
+
+                  <!-- 需登录 -->
+                  <div class="ctl" data-s="set-login">
+                    <span class="st want"><i></i><b>还需登录</b></span>
+                    <span class="mono">claude /login</span>
+                    <div class="acts"><button class="btn2" onclick="toast('复制登录命令')"><svg class="g s12"><use href="#i-copy"/></svg>复制</button><button class="btn2" onclick="toast('再握一次手，登录好了这里就变可用')">重新验证</button></div>
+                  </div>
+
+                  <!-- 不可用 -->
+                  <div class="ctl" data-s="set-fail">
+                    <span class="st bad"><i></i><b>不可用 · 握手失败</b></span>
+                    <div class="logbox">dsh: unknown command "acp"
+run 'dsh --help'</div>
+                    <div class="acts"><button class="btn2 pri" onclick="toast('再试一次')">重新验证</button><button class="btn2" onclick="toast('清掉 PATH 缓存，重新探测')">重新探测 PATH</button></div>
+                  </div>
+
+                  <!-- 可用 -->
+                  <div class="ctl" data-s="set-ok">
+                    <span class="st ok"><i></i><b>可用</b></span>
+                    <span class="mono">Node 22.1 · 包在缓存里</span>
+                    <div class="acts"><button class="btn2" onclick="toast('重新握一次手')">重新验证</button></div>
+                  </div>
+                </div>
+
+                <!-- 启动命令 -->
+                <div class="srow">
+                  <div class="lb">启动命令<small>从 DMG 或访达启动时 PATH 里没有 nvm、homebrew；找不到命令就填绝对路径。</small></div>
+                  <div class="ctl">
+                    <span class="cmdinput empty" data-s="set-fresh">例如 npx -y qwen-acp</span>
+                    <span class="cmdinput" data-s="set-ready set-fail">dsh acp</span>
+                    <span class="cmdinput" data-s="set-login">npx -y @agentclientprotocol/claude-agent-acp</span>
+                    <span class="cmdinput" data-s="set-ok">npx -y @agentclientprotocol/codex-acp</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- 四条预设各要什么前置：这是新人最缺的一张表 -->
+              <div class="setrows" style="margin-top:8px">
+                <div class="srow">
+                  <div class="lb">Codex<small>官方适配器，包内自带 Codex 二进制；首次 npx 要下载，几十秒到几分钟。</small></div>
+                  <div class="ctl">
+                    <span class="st ok" data-s="set-ok"><i></i><b>可用</b></span>
+                    <span class="st" data-s="set-fresh set-ready set-login set-fail"><i></i><b>首次使用会下载</b></span>
+                    <span class="mono">Node 22.1</span>
+                  </div>
+                </div>
+                <div class="srow">
+                  <div class="lb">Claude Code<small>要 Node 22 以上；登录只能在终端里做。</small></div>
+                  <div class="ctl">
+                    <span class="st want" data-s="set-login"><i></i><b>还需登录</b></span>
+                    <span class="st" data-s="set-fresh set-ready set-fail set-ok"><i></i><b>首次使用会下载</b></span>
+                    <span class="mono">Node 22.1</span>
+                  </div>
+                </div>
+                <div class="srow">
+                  <div class="lb">DeepSeek Harness<small>本机 CLI；先在自己的配置里配好 provider。</small></div>
+                  <div class="ctl">
+                    <span class="st ok" data-s="set-ready set-login set-fail"><i></i><b>已安装</b></span>
+                    <span class="st ok" data-s="set-ok"><i></i><b>可用</b></span>
+                    <span class="st miss" data-s="set-fresh"><i></i><b>本机没找到</b></span>
+                    <span class="mono">/opt/homebrew/bin/dsh</span>
+                  </div>
+                </div>
+                <div class="srow">
+                  <div class="lb">OpenCode<small>本机 CLI；先跑一次 opencode auth login。</small></div>
+                  <div class="ctl">
+                    <span class="st miss"><i></i><b>本机没找到</b></span>
+                    <div class="acts"><button class="btn2" onclick="toast('复制安装命令')"><svg class="g s12"><use href="#i-copy"/></svg>复制安装命令</button></div>
+                  </div>
+                </div>
+              </div>
+              <p class="why" style="text-align:left;margin:7px 0 0">两条 <code>npx</code> 的不需要你装：首次运行自动下载到 npm 缓存。两条本机 CLI 的要自己装，Bay 只给可复制的命令，不代跑。</p>
+            </div>
+
+            <div class="sgroup">
+              <div class="sgh"><b>翻译</b><small>行右键、Agent 面板的落点、输入框里的 /translate 都用它</small></div>
+              <div class="setrows">
+                <div class="srow"><div class="lb">目标语言<small>「翻译」不带参数时用它。</small></div><div class="ctl"><span class="mono">简体中文</span></div></div>
+                <div class="srow"><div class="lb">翻译规则<small>改完从下一场会话生效。</small></div><div class="ctl"><span class="mono">内置默认</span></div></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="statusbar"><span>⚙ 设置</span><span style="margin-left:auto">Agents 与能力</span></div>
+    </section>
+
+    <!-- ================= Agent 面板空态 ================= -->
+    <section class="pane agent focus" data-s="pane-pick pane-none">
+      <div class="phead">
+        <span class="pick"><svg class="g s14"><use href="#i-spark"/></svg><span>选择 agent</span><span class="c"><svg class="g s12"><use href="#i-chev"/></svg></span></span>
+        <span class="live">未配置</span>
+        <span class="r"><button class="pbtn"><svg class="g s12"><use href="#i-rotate"/></svg></button><button class="pbtn"><svg class="g s12"><use href="#i-more"/></svg></button></span>
+      </div>
+      <div class="chat">
+        <div class="setupbox">
+          <h3><svg class="g s14"><use href="#i-spark"/></svg>选一个本机的 agent</h3>
+          <p>Bay 不含模型、不存 API key——文件交给它，模型在它那边。选完就能对话和翻译。</p>
+
+          <!-- 探测到东西 -->
+          <div data-s="pane-pick">
+            <div class="found">探测到本机装了</div>
+            <button class="pickrow" onclick="toast('选中并立刻握手一次')">
+              <span class="nm"><span class="st ok"><i></i></span>DeepSeek Harness</span>
+              <span class="meta"><code>/opt/homebrew/bin/dsh</code></span>
+              <span class="go">用它 ›</span>
+            </button>
+            <button class="pickrow" onclick="toast('选中并立刻握手一次；首次 npx 要下载')">
+              <span class="nm"><span class="st"><i></i></span>Codex</span>
+              <span class="meta">首次使用会下载 · Node 22.1</span>
+              <span class="go">用它 ›</span>
+            </button>
+            <button class="pickrow" onclick="toast('它还要在终端 claude /login；登录会给你一条可复制的命令')">
+              <span class="nm"><span class="st want"><i></i></span>Claude Code</span>
+              <span class="meta">要先在终端 <code>claude /login</code></span>
+              <span class="go">用它 ›</span>
+            </button>
+            <button class="pickrow none" onclick="toast('习惯别的 agent？写一条启动命令')">
+              <span class="nm"><span class="st miss"><i></i></span>OpenCode</span>
+              <span class="meta">本机没找到</span>
+              <span class="go muted">自定义命令… ›</span>
+            </button>
+          </div>
+
+          <!-- 一个都没装 -->
+          <div data-s="pane-none">
+            <div class="found">本机没探测到可用的 agent</div>
+            <button class="pickrow none">
+              <span class="nm"><span class="st miss"><i></i></span>Codex</span>
+              <span class="meta">要 <code>Node</code>；装好后首次运行自动下载</span>
+              <span class="go muted">查看说明 ›</span>
+            </button>
+            <button class="pickrow none">
+              <span class="nm"><span class="st miss"><i></i></span>Claude Code</span>
+              <span class="meta">要 <code>Node 22+</code>；还要在终端登录</span>
+              <span class="go muted">查看说明 ›</span>
+            </button>
+            <div class="allnone">
+              <b>最快的路：装 DeepSeek Harness</b>
+              <p>它是本机 CLI，装上就能用，不用 Node、不用下载包。</p>
+              <div class="cmdrow"><code>安装命令待定</code><button class="btn2" onclick="toast('复制这条命令，粘到终端')"><svg class="g s12"><use href="#i-copy"/></svg>复制</button></div>
+            </div>
+          </div>
+
+          <p class="why" style="text-align:left;margin:14px 0 0">没有想用的？<b>自定义命令…</b> 可以填任何 ACP 客户端的启动命令。翻译入口不会消失——点了还会回到这一屏。</p>
+        </div>
+      </div>
+      <div class="composer"><div class="box">先选一个 agent…</div><div class="send"><svg class="g s12"><use href="#i-send"/></svg></div></div>
+      <div class="statusbar"><span>季度报告</span><span>2 项</span><span style="margin-left:auto">1/2 面板</span></div>
+    </section>
+
+    </div>
+  </div>
+</div>
+
+<div class="grid" style="margin-top:2px">
+  <div class="note">
+    <h2>状态怎么分（五档，三个点）</h2>
+    <ul>
+      <li><b>可用</b>：握手过了一次，配置项也拿到了。</li>
+      <li><b>已安装 · 未验证</b>：PATH 上找到了，还没起过进程。</li>
+      <li><b>首次使用会下载</b>：npx 型。包不在本机是正常的，不是「没装」。</li>
+      <li><b>还需登录</b>：initialize 报了 <code>auth_methods</code> 里有 terminal 方式。</li>
+      <li><b>本机没找到 / 不可用</b>：缺二进制，或者进程起来了但握手失败。</li>
+    </ul>
+  </div>
+  <div class="note">
+    <h2>哪些是自动的，哪些不是</h2>
+    <ul>
+      <li><b>自动</b>：<code>command -v</code> + <code>node -v</code>，几十毫秒、无网络、不起进程。启动时一次，进这一页一次。</li>
+      <li><b>手动</b>：握手。要真起进程，npx 那三条首次几十秒到几分钟，所以不在启动时替你拉。</li>
+      <li><b>不承诺</b>：ACP 没有「列本机所有 agent」的机制，能报的只是候选表 ∩ PATH。</li>
+      <li><b>要修的老坑</b>：PATH 现在探一次永久复用，装完再验证会一直失败——失败路径要重探。</li>
+    </ul>
+  </div>
+  <div class="note">
+    <h2>要你点头的三处</h2>
+    <ul>
+      <li><b>空态从「一个按钮」变成「四条状态」</b>：新人第一屏就知道缺什么、点哪个。</li>
+      <li><b>失败不再甩协议英文</b>：换成 stderr 尾巴 + 两个下一步。</li>
+      <li><b>安装命令待补两条</b>：<code>dsh</code> / <code>opencode</code> 的官方安装命令要写进预设；两条 npx 的不用装。</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  var valid = ['set-fresh','set-ready','set-login','set-fail','set-ok','pane-pick','pane-none'];
+  var scene = null;
+
+  function applyScene(s) {
+    scene = s;
+    Array.prototype.forEach.call(document.querySelectorAll('#scen button'), function (b) {
+      b.classList.toggle('on', b.dataset.s === s);
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-s]'), function (el) {
+      if (el.closest('#scen')) return;
+      el.hidden = el.dataset.s.split(/\s+/).indexOf(s) < 0;
+    });
+    if (location.hash.replace('#', '') !== s) history.replaceState(null, '', '#' + s);
+  }
+
+  document.getElementById('scen').addEventListener('click', function (e) {
+    var b = e.target.closest('button[data-s]');
+    if (b) applyScene(b.dataset.s);
+  });
+
+  document.getElementById('themeBtn').addEventListener('click', function () {
+    var dark = root.dataset.theme === 'dark';
+    root.dataset.theme = dark ? 'light' : 'dark';
+    this.firstElementChild.textContent = dark ? '深色' : '浅色';
+  });
+
+  var toastEl = document.getElementById('toast');
+  window.toast = function (msg) {
+    if (!toastEl) {
+      toastEl = document.createElement('div');
+      toastEl.id = 'toast';
+      toastEl.style.cssText = 'position:fixed;left:50%;bottom:26px;transform:translateX(-50%);padding:8px 14px;border-radius:9px;background:rgba(20,20,22,.92);color:#fff;font-size:12px;z-index:99;box-shadow:0 8px 26px rgba(0,0,0,.35)';
+      document.body.appendChild(toastEl);
+    }
+    toastEl.textContent = msg;
+    toastEl.hidden = false;
+    clearTimeout(window.__tt);
+    window.__tt = setTimeout(function () { toastEl.hidden = true; }, 1900);
+  };
+
+  function fromHash() {
+    var h = (location.hash || '').replace('#', '');
+    if (valid.indexOf(h) >= 0) applyScene(h); else if (!scene) applyScene('set-fresh');
+  }
+  window.addEventListener('hashchange', fromHash);
+  fromHash();
+})();
+</script>
+</body>
+</html>
