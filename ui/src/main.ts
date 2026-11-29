@@ -1511,7 +1511,7 @@ async function sendChat(pageId: string): Promise<void> {
   if (command) {
     const [, name] = command;
     if (name === 'clear') {
-      clearConversation(pageId);
+      await refreshConversation(pageId);
       return;
     }
     if (name === 'lang') {
@@ -1550,8 +1550,18 @@ async function sendChat(pageId: string): Promise<void> {
   pumpAgentQueue();
 }
 
-/** 清空一块面板的对话：标签回到「新会话」。 */
-function clearConversation(pageId: string): void {
+/**
+ * 刷新对话：清空这块面板的记录，并让 agent 丢掉旧会话换成新的——这样上下文才真断，
+ * 不是只把屏幕擦干净。面板头的回环按钮和 /clear 走同一条路；标签回到「新会话」。
+ */
+async function refreshConversation(pageId: string): Promise<void> {
+  // 正在生成时先停这一轮：不停的话旧会话的回答会继续往空对话里灌。
+  if (agentTurn) await stopTurn();
+  try {
+    await ipc.agentNewSession();
+  } catch (error) {
+    toast(String(error));
+  }
   forgetConversation(pageId);
   conversationOf(pageId);
   const page = pageOf(pageId);
@@ -3443,6 +3453,12 @@ function wireUiEvents(): void {
     }
     if (target.closest('[data-agentreconnect]')) {
       reconnectAgent();
+      return;
+    }
+    const agentNew = target.closest('[data-agentnew]');
+    if (agentNew) {
+      const pageId = paneIdOf(agentNew);
+      if (pageId) void refreshConversation(pageId);
       return;
     }
 

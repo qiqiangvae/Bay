@@ -605,7 +605,7 @@ function statusHTML(state: PaneStatus): string {
 export const SLASH_COMMANDS: { name: string; desc: string }[] = [
   { name: 'translate', desc: '翻译引用的文件' },
   { name: 'lang', desc: '换目标语言' },
-  { name: 'clear', desc: '清空这个面板的对话' },
+  { name: 'clear', desc: '清空对话，开新会话' },
 ];
 
 /** 输入框里打了 `/xx`：返回名字前缀命中的命令。 */
@@ -702,7 +702,7 @@ function composerHTML(pageId: string, state: PaneStatus, running: boolean): stri
 }
 
 /**
- * Agent 面板：一条工具区（agent 选择器 + 状态 + 面板菜单）、对话区、输入框。
+ * Agent 面板：一条工具区（agent 选择器 + 状态 + 刷新对话 + 面板菜单）、对话区、输入框。
  * 状态只有三种：连上 / 连不上 / 没配；会话配置项由 agent 报上来才出现。
  */
 export function agentPaneHTML(pageId: string, label: string, state: PaneStatus, running: boolean): string {
@@ -712,6 +712,7 @@ export function agentPaneHTML(pageId: string, label: string, state: PaneStatus, 
       <div class="pathbar">
         <span class="agent-head">${I.spark}<button class="agent-pick" data-agentmenu="1" aria-haspopup="menu" title="选择 agent"><span>${esc(label)}</span>${I.chevD}</button></span>
         ${statusHTML(state)}
+        <button class="pb-btn" data-agentnew="1" title="刷新对话 · 清空记录并开新会话"${empty ? ' disabled' : ''}>${I.rotate}</button>
         <button class="pb-btn" data-pact="more" title="面板菜单">${I.more}</button>
       </div>
       <div class="chatwrap">

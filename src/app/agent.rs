@@ -441,6 +441,18 @@ pub async fn agent_config_set(
     Ok(())
 }
 
+/// 丢一段会话：下一条 prompt 会自己建新的，和第一次发消息走同一条路。
+/// 旧会话里挂着的授权请求回 cancelled，否则 agent 会一直等它。
+#[tauri::command]
+pub fn agent_new_session(state: State<'_, AgentState>) -> Result<(), String> {
+    let mut inner = state.inner.lock().unwrap();
+    inner.session = None;
+    if let Some((_, reply)) = inner.permission.take() {
+        let _ = reply.send(None);
+    }
+    Ok(())
+}
+
 /// 用户对授权请求的选择。`option_id` 为空＝取消，agent 那边收到 cancelled。
 #[tauri::command]
 pub fn agent_permission(
@@ -478,7 +490,7 @@ async fn ask_permission(app: &AppHandle, request: RequestPermissionRequest) -> O
                 .map(|option| PermissionChoice {
                     option_id: option.option_id.to_string(),
                     name: option.name.clone(),
-                    kind: permission_kind_text(option.kind.clone()),
+                    kind: permission_kind_text(option.kind),
                 })
                 .collect(),
         };
@@ -880,8 +892,8 @@ fn tool_from_call(call: &ToolCall) -> ToolInfo {
     ToolInfo {
         id: call.tool_call_id.to_string(),
         title: (!call.title.is_empty()).then(|| call.title.clone()),
-        kind: Some(tool_kind_text(call.kind.clone())),
-        status: Some(tool_status_text(call.status.clone())),
+        kind: Some(tool_kind_text(call.kind)),
+        status: Some(tool_status_text(call.status)),
         path: first_path(&call.locations),
         output: tool_output(&call.content),
     }
@@ -892,8 +904,8 @@ fn tool_from_update(update: &ToolCallUpdate) -> ToolInfo {
     ToolInfo {
         id: update.tool_call_id.to_string(),
         title: fields.title.clone().filter(|title| !title.is_empty()),
-        kind: fields.kind.clone().map(tool_kind_text),
-        status: fields.status.clone().map(tool_status_text),
+        kind: fields.kind.map(tool_kind_text),
+        status: fields.status.map(tool_status_text),
         path: fields.locations.as_deref().and_then(first_path),
         output: fields.content.as_deref().and_then(tool_output),
     }

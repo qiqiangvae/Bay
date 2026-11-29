@@ -91,6 +91,8 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
 .phead .r{margin-left:auto;display:flex;align-items:center;gap:6px}
 .pbtn{width:20px;height:20px;border:0;border-radius:5px;background:transparent;color:var(--dim);cursor:pointer;display:grid;place-items:center}
 .pbtn:hover{background:var(--hover);color:var(--text)}
+.pbtn:disabled{opacity:.34;cursor:default}
+.pbtn:disabled:hover{background:transparent;color:var(--dim)}
 
 .thead{height:23px;flex:none;display:grid;grid-template-columns:var(--cols);align-items:center;background:var(--bg-head);border-bottom:.5px solid var(--line);color:var(--dim);font-size:11px}
 .thead>div{padding-left:8px}
@@ -553,6 +555,12 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
               <span data-s="boot" style="font-size:11px;color:var(--accent-sel);display:inline-flex;align-items:center;gap:5px">
                 <i class="spin" style="width:10px;height:10px"></i>连接中…
               </span>
+              <!-- 刷新对话：/clear 搬到面板上。没内容时是灰的；生成中先停这一轮再开新会话 -->
+              <button class="pbtn" style="width:auto;padding:0 3px"
+                      data-s="streaming done queued stopped failed cached batch chat permission menu slash result resultsrc resultmenu cmp session"
+                      aria-label="刷新对话" title="刷新对话 · 清空记录并开新会话"><svg class="g s14"><use href="#i-retry"/></svg></button>
+              <button class="pbtn" style="width:auto;padding:0 3px" data-s="empty noagent" disabled
+                      aria-label="刷新对话" title="刷新对话 · 还没有内容"><svg class="g s14"><use href="#i-retry"/></svg></button>
               <button class="pbtn" aria-label="面板菜单"><svg class="g s14"><use href="#i-more"/></svg></button>
             </span>
           </div>
@@ -1109,6 +1117,7 @@ print(len(reader.pages))   # 24</code></pre>
         <li>流式只更新当前卡片的正文节点，不做整块重画；只有本来就贴底才继续跟着滚，往上翻不会被拽回去。</li>
         <li>发送键三态：可发（实心）/ 生成中（换成停止）/ 不可发（灰）。失败与断线都是同一套。</li>
         <li>排队可见：第二条显示「排队中 · 第 2 条」，不静默堵住。</li>
+        <li>刷新对话固定在面板头（<code>⋯</code> 左边一枚回环箭头），和 <code>/clear</code> 是同一件事：清空这段记录，agent 那边也换一个新会话（上下文真清空，不是只清屏幕）。没内容时灰着；正在生成时先停这一轮再刷新。</li>
         <li>空态给三件能做的事，未配置 agent 是单独的引导，不是同一句「说点什么」。</li>
         <li>初始化是三步，每一步都说得出自己在等什么：<b>启动中</b>（拉起进程，显示那条命令）→ <b>建会话</b>（可以先把指令写好，模型胶囊还没出现）→ <b>就绪</b>。会话建不起来不算连接失败，发第一条时再报错。</li>
         <li>拖放只盖对话区：发起翻译 / 放进输入框当引用，两块都看得懂。</li>
