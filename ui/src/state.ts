@@ -143,6 +143,8 @@ export type Store = {
   compareSyncScroll: boolean;
   /** 命中缓存就直接复用上次结果；关掉＝每次都重新请求。 */
   cacheEnabled: boolean;
+  /** 检查到新版本就在后台先把 dmg 下好，点「安装」时不用等下载。 */
+  updateAutoDownload: boolean;
   /** 导出默认导出哪一份：译文，或原文/译文对照的 markdown。 */
   exportView: 'trans' | 'cmp';
   /** 默认固定标签的逐项开关，与 state.json 字段同名。 */
@@ -198,6 +200,7 @@ export const store: Store = {
   resultView: 'trans',
   compareSyncScroll: true,
   cacheEnabled: true,
+  updateAutoDownload: true,
   exportView: 'trans',
   locCloud: true,
   locHome: true,
@@ -430,6 +433,7 @@ export function serializeState() {
     resultView: store.resultView,
     compareSyncScroll: store.compareSyncScroll,
     cacheEnabled: store.cacheEnabled,
+    updateAutoDownload: store.updateAutoDownload,
     exportView: store.exportView,
     locCloud: store.locCloud,
     locHome: store.locHome,
@@ -643,6 +647,8 @@ export function restoreState(raw: unknown): boolean {
   // 默认开：字段缺失按开处理。
   store.compareSyncScroll = data.compareSyncScroll !== false;
   store.cacheEnabled = data.cacheEnabled !== false;
+  // 默认开：字段缺失按开处理。
+  store.updateAutoDownload = data.updateAutoDownload !== false;
   store.exportView = data.exportView === 'cmp' ? 'cmp' : 'trans';
   // 默认固定标签的开关默认全开：字段缺失按开处理，只有明确写了 false 才算关。
   // 旧版「位置」总开关关掉的，迁移成这套默认标签全关——那时光看总开关，分项本来就没生效。

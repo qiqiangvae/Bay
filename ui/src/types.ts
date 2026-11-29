@@ -178,3 +178,14 @@ export type OpRequest =
 export type OpProgress = { opId: string; phase: 'scan' | 'run'; done: number; total: number; current: string | null };
 export type OpConflict = { opId: string; source: string; dest: string; isDir: boolean };
 export type OpDone = { opId: string; ok: boolean; cancelled: boolean; created: string[]; error?: FsError };
+
+/** 应用内更新的下载进度（Rust 侧按临时文件大小轮询后推上来）。 */
+export type UpdateProgress = { requestId: string; received: number; total: number };
+
+/** 下载 / 安装的收尾：成功时下载那条带 dmg 的落点。 */
+export type UpdateEnd = {
+  requestId: string;
+  kind: 'download' | 'install';
+  path?: string;
+  error?: FsError;
+};

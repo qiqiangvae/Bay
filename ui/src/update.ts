@@ -1,0 +1,328 @@
+import { toast } from './dialogs';
+import { esc, pretty } from './format';
+import { ipc } from './ipc';
+import { store } from './state';
+import type { FsError, UpdateEnd, UpdateProgress } from './types';
+
+/**
+ * 「检查更新」的一整套状态：查 GitHub Release → 下 dmg → 安装。
+ *
+ * 一条 release 就是版本真相（Homebrew cask 也指它），所以这里不维护第二个版本文件。
+ * 检查只在用户点按钮时发生，不做启动轮询——未登录的 GitHub API 是每小时 60 次/IP。
+ */
+
+type Release = {
+  version: string;
+  /** 资产文件名，落盘时用它 */
+  name: string;
+  url: string;
+  sha256: string;
+  size: number;
+  /** Release 说明页 */
+  notes: string;
+};
+
+type Phase = 'idle' | 'downloading' | 'downloaded' | 'dlfailed' | 'installing' | 'installed';
+
+type State =
+  | { kind: 'idle' }
+  | { kind: 'checking' }
+  | { kind: 'latest' }
+  | { kind: 'checkfailed'; message: string }
+  | {
+      kind: 'available';
+      release: Release;
+      phase: Phase;
+      received: number;
+      path: string;
+      message: string;
+    };
+
+const RELEASES_PAGE = 'https://github.com/qiqiangvae/Bay/releases/latest';
+const API = 'https://api.github.com/repos/qiqiangvae/Bay/releases/latest';
+const BREW_COMMAND = 'brew update && brew upgrade --cask bay';
+
+let state: State = { kind: 'idle' };
+/** 当前安装的版本，由 app_info 喂进来。 */
+let installed = '';
+/** 一次下载/安装的 id：进度与收尾都靠它认领。 */
+let requestId = '';
+
+export function setInstalledVersion(version: string): void {
+  installed = version;
+}
+
+const mb = (bytes: number): string => `${(bytes / 1e6).toFixed(1)} MB`;
+const errorText = (err: unknown): string =>
+  typeof err === 'object' && err && 'message' in err
+    ? String((err as FsError).message)
+    : String(err);
+
+export function compareVersions(a: string, b: string): number {
+  const parts = (value: string) =>
+    value
+      .replace(/^v/i, '')
+      .split('.')
+      .map((piece) => Number.parseInt(piece, 10) || 0);
+  const left = parts(a);
+  const right = parts(b);
+  for (let i = 0; i < 3; i += 1) {
+    const diff = (left[i] ?? 0) - (right[i] ?? 0);
+    if (diff !== 0) return diff > 0 ? 1 : -1;
+  }
+  return 0;
+}
+
+/* ------------------------------ 动作 ------------------------------ */
+
+async function check(): Promise<void> {
+  if (state.kind === 'checking') return;
+  // 正在下 / 正在装时再点一次检查：不打断手上这一轮，否则下载变孤儿、按钮也没了反馈。
+  if (state.kind === 'available' && (state.phase === 'downloading' || state.phase === 'installing')) return;
+  state = { kind: 'checking' };
+  paint();
+  try {
+    const response = await fetch(API, { headers: { Accept: 'application/vnd.github+json' } });
+    if (!response.ok) {
+      throw new Error(
+        response.status === 403
+          ? '触发了 GitHub 的限流（未登录每小时 60 次），过一会儿再试'
+          : `GitHub 返回 ${response.status}`,
+      );
+    }
+    const data = (await response.json()) as {
+      tag_name?: string;
+      html_url?: string;
+      assets?: { name?: string; browser_download_url?: string; size?: number; digest?: string }[];
+    };
+    const version = String(data.tag_name ?? '').replace(/^v/i, '');
+    const asset = (data.assets ?? []).find((item) => String(item.name ?? '').endsWith('.dmg'));
+    if (!version || !asset?.name || !asset.browser_download_url) {
+      throw new Error('这个 Release 里没有可用的 dmg');
+    }
+    if (compareVersions(version, installed || '0.0.0') <= 0) {
+      state = { kind: 'latest' };
+      paint();
+      return;
+    }
+    const sha256 = String(asset.digest ?? '').replace(/^sha256:/, '');
+    if (!sha256) throw new Error('Release 资产没给 sha256，不敢下');
+    state = {
+      kind: 'available',
+      release: {
+        version,
+        name: asset.name,
+        url: asset.browser_download_url,
+        sha256,
+        size: asset.size ?? 0,
+        notes: data.html_url || RELEASES_PAGE,
+      },
+      phase: 'idle',
+      received: 0,
+      path: '',
+      message: '',
+    };
+    paint();
+    // 静默下载开着：查到了就接着下，用户只需要最后点一次「安装」。
+    if (store.updateAutoDownload) void download();
+  } catch (err) {
+    state = { kind: 'checkfailed', message: errorText(err) };
+    paint();
+  }
+}
+
+async function download(): Promise<void> {
+  if (state.kind !== 'available' || !state.release) return;
+  if (state.phase === 'downloading' || state.phase === 'installing') return;
+  const release = state.release;
+  requestId = `update_${Date.now()}`;
+  state = { ...state, phase: 'downloading', received: 0, message: '' };
+  paint();
+  try {
+    await ipc.updateDownload({
+      url: release.url,
+      name: release.name,
+      sha256: release.sha256,
+      total: release.size,
+      requestId,
+    });
+  } catch (err) {
+    state = { ...state, phase: 'dlfailed', message: errorText(err) };
+    paint();
+  }
+}
+
+function cancel(): void {
+  if (requestId) void ipc.cancelListing(requestId).catch(() => {});
+}
+
+function install(): void {
+  if (state.kind !== 'available' || state.phase !== 'downloaded' || !state.path) return;
+  const { path, release } = state;
+  const id = requestId;
+  state = { ...state, phase: 'installing', message: '' };
+  paint();
+  void ipc.updateInstall(path, id).catch((err) => {
+    state = {
+      kind: 'available',
+      release,
+      phase: 'dlfailed',
+      received: 0,
+      path,
+      message: `安装失败：${errorText(err)}`,
+    };
+    paint();
+  });
+}
+
+/** 复制走 main.ts 里那套 execCommand（WKWebView 上比 Clipboard API 稳）。 */
+const copyButton = (): string =>
+  `<button class="linkbtn" data-copytext="${esc(BREW_COMMAND)}">复制命令</button>`;
+
+/* ------------------------------ 事件 ------------------------------ */
+
+export function onUpdateProgress(payload: UpdateProgress): void {
+  if (payload.requestId !== requestId) return;
+  if (state.kind !== 'available' || state.phase !== 'downloading') return;
+  state = { ...state, received: payload.received };
+  paint();
+}
+
+export function onUpdateEnd(payload: UpdateEnd): void {
+  if (payload.requestId !== requestId) return;
+  if (state.kind !== 'available') return;
+
+  if (payload.kind === 'download') {
+    if (!payload.error) {
+      state = { ...state, phase: 'downloaded', received: state.release.size, path: payload.path ?? '' };
+      paint();
+      return;
+    }
+    // 用户自己按的取消：回到可下载，不报红。
+    if (payload.error.code === 'cancelled') {
+      state = { ...state, phase: 'idle', received: 0 };
+      paint();
+      return;
+    }
+    state = { ...state, phase: 'dlfailed', message: payload.error.message };
+    paint();
+    return;
+  }
+
+  if (payload.error) {
+    state = { ...state, phase: 'dlfailed', message: payload.error.message };
+    paint();
+    toast(`安装失败：${payload.error.message}`);
+    return;
+  }
+  state = { ...state, phase: 'installed' };
+  paint();
+}
+
+/* ------------------------------ 渲染 ------------------------------ */
+
+const action = (act: string, label: string, primary = false): string =>
+  `<button class="linkbtn${primary ? ' primary' : ''}" data-updateact="${act}">${label}</button>`;
+
+const notesButton = (release: Release): string =>
+  `<button class="linkbtn" data-updateact="notes" data-updateurl="${esc(release.notes)}">更新说明 ›</button>`;
+
+function availableRow(release: Release, phase: Phase, received: number, path: string, message: string): string {
+  const percent = release.size ? Math.min(100, Math.round((received / release.size) * 100)) : 0;
+  const head = `<b>v${esc(release.version)} 可用</b>`;
+  let body = '';
+  let acts = '';
+
+  if (phase === 'downloading') {
+    body =
+      `<span class="desc">正在下载 · ${mb(received)} / ${mb(release.size)}（${percent}%）</span>` +
+      `<span class="dlbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><i style="width:${percent}%"></i></span>`;
+    acts = action('cancel', '取消');
+  } else if (phase === 'downloaded') {
+    body =
+      `<span class="desc">已下到 <code>${esc(pretty(path, store.home))}</code>，点「安装」替换「应用程序」里的 Bay 并重启；设置保留。</span>`;
+    acts =
+      action('install', '安装', true) +
+      action('reveal', '在 Finder 中显示') +
+      action('download', '重新下载');
+  } else if (phase === 'dlfailed') {
+    body = `<span class="desc">${esc(message || '下载失败')}。可以重试，或者复制命令走 Homebrew。</span>`;
+    acts = action('download', '重试', true) + copyButton() + notesButton(release);
+  } else if (phase === 'installing') {
+    body = `<span class="desc">正在安装：挂载 dmg，替换「应用程序」里的 Bay.app。装完会自动重启，别关窗口。</span>`;
+  } else if (phase === 'installed') {
+    body = `<span class="desc">装好了，正在重启 Bay…</span>`;
+  } else {
+    body =
+      `<span class="desc">Homebrew 装的：<code>${esc(BREW_COMMAND)}</code>；也可以直接下 dmg，装完把 Bay 拖进「应用程序」覆盖，设置保留。</span>`;
+    acts = action('download', '下载 dmg', true) + copyButton() + notesButton(release);
+  }
+
+  return `<div class="setrow col" data-update-row>${head}${body}<span class="rowacts">${acts}</span></div>`;
+}
+
+
+/** 状态行：空串＝什么都不显示（版本行下面不留空行）。 */
+export function updateRowHTML(): string {
+  if (state.kind === 'idle') return '';
+  if (state.kind === 'checking') {
+    return `<div class="setrow" data-update-row><span class="lbl"><span class="desc">正在向 GitHub 查询最新版本…</span></span><span class="val">检查中…</span></div>`;
+  }
+  if (state.kind === 'latest') {
+    return `<div class="setrow" data-update-row><span class="lbl"><span class="desc">已经是最新版本，没有要装的东西。</span></span><span class="val"><i class="dot" style="background:var(--ok)"></i>已是最新</span></div>`;
+  }
+  if (state.kind === 'checkfailed') {
+    return (
+      `<div class="setrow" data-update-row><span class="lbl"><b>没查成</b><span class="desc">${esc(state.message)}。也可以直接去 <code>github.com/qiqiangvae/Bay/releases</code> 看。</span></span>` +
+      `<span class="rowacts">${action('check', '重试')}${action('notes', '更新说明 ›')}</span></div>`
+    );
+  }
+  return availableRow(state.release, state.phase, state.received, state.path, state.message);
+}
+
+/** 只换版本行下面那一块：整页重绘会把别的模块的滚动与光标弄丢。 */
+export function paintUpdateStatus(): void {
+  const body = document.querySelector<HTMLElement>('.setbody');
+  if (!body) return;
+  const current = body.querySelector<HTMLElement>('[data-update-row]');
+  const html = updateRowHTML();
+  if (!html) {
+    current?.remove();
+    return;
+  }
+  if (current) {
+    current.outerHTML = html;
+    return;
+  }
+  body.querySelector<HTMLElement>('[data-update-anchor]')?.insertAdjacentHTML('afterend', html);
+}
+
+const paint = (): void => paintUpdateStatus();
+
+/* ------------------------------ 入口 ------------------------------ */
+
+/** 设置页里带 `data-updateact` 的按钮都走这里。 */
+export function handleUpdateAction(act: string, url = ''): void {
+  switch (act) {
+    case 'check':
+      void check();
+      break;
+    case 'download':
+      void download();
+      break;
+    case 'cancel':
+      cancel();
+      break;
+    case 'install':
+      install();
+      break;
+    case 'reveal':
+      if (state.kind === 'available' && state.path) void ipc.reveal(state.path).catch(() => {});
+      break;
+    case 'notes':
+      void ipc.openUrl(url || RELEASES_PAGE).catch(() => {});
+      break;
+    default:
+      break;
+  }
+}

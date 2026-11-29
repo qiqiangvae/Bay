@@ -15,6 +15,8 @@ import type {
   OpProgress,
   OpRequest,
   PlaceInfo,
+  UpdateEnd,
+  UpdateProgress,
   VolumeInfo,
 } from './types';
 
@@ -125,6 +127,12 @@ export const ipc = {
   listDir: (path: string, showHidden: boolean, requestId: string) =>
     invoke<void>('list_dir', { path, showHidden, requestId }),
   cancelListing: (requestId: string) => invoke<void>('cancel', { requestId }),
+  /** 应用内更新：下到「下载」并核 sha256，收尾走 `update:end`；取消复用 cancelListing。 */
+  updateDownload: (args: { url: string; name: string; sha256: string; total: number; requestId: string }) =>
+    invoke<void>('update_download', args),
+  /** 挂载 dmg、替换「应用程序」里的 Bay，成功后本进程退出。 */
+  updateInstall: (path: string, requestId: string) =>
+    invoke<void>('update_install', { path, requestId }),
   search: (path: string, query: string, showHidden: boolean, rules: string, requestId: string) =>
     invoke<void>('search', { path, query, showHidden, rules, requestId }),
   watch: (path: string) => invoke<void>('watch', { path }),
@@ -134,6 +142,8 @@ export const ipc = {
   opResolve: (opId: string, decision: ConflictDecision, applyToAll: boolean) =>
     invoke<boolean>('op_resolve', { opId, decision, applyToAll }),
   openPath: (path: string) => invoke<void>('open_path', { path }),
+  /** 打开外部 https 网址（更新说明）：`open_path` 只收存在的路径，不走这条。 */
+  openUrl: (url: string) => invoke<void>('open_url', { url }),
   reveal: (path: string) => invoke<void>('reveal_in_finder', { path }),
   /** 废纸篓没有「完全磁盘访问权限」时的入口：打开系统设置那一页。 */
   openFullDiskAccess: () => invoke<void>('open_full_disk_access'),
@@ -239,6 +249,11 @@ export const events = {
     listen<SearchEnd>('search:end', (e) => cb(e.payload)),
   fsChanged: (cb: (payload: FsChanged) => void): Promise<UnlistenFn> =>
     listen<FsChanged>('fs:changed', (e) => cb(e.payload)),
+  /** 应用内更新：下载进度与下载/安装的收尾。 */
+  updateProgress: (cb: (payload: UpdateProgress) => void): Promise<UnlistenFn> =>
+    listen<UpdateProgress>('update:progress', (e) => cb(e.payload)),
+  updateEnd: (cb: (payload: UpdateEnd) => void): Promise<UnlistenFn> =>
+    listen<UpdateEnd>('update:end', (e) => cb(e.payload)),
   opProgress: (cb: (payload: OpProgress) => void): Promise<UnlistenFn> =>
     listen<OpProgress>('op:progress', (e) => cb(e.payload)),
   opConflict: (cb: (payload: OpConflict) => void): Promise<UnlistenFn> =>

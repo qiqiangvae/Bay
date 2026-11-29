@@ -11,12 +11,13 @@ use app::agent::{
 use app::commands::{
     app_info, backup_state, cancel, choose_app, clipboard_read, clipboard_write, drag_out,
     external_apps, font_families, fs_op, home_dir, is_dir, list_dir, load_state, measure_sizes,
-    op_cancel, op_resolve, open_apps, open_full_disk_access, open_path, open_with_app, places,
+    op_cancel, op_resolve, open_apps, open_full_disk_access, open_path, open_url, open_with_app, places,
     preview_close, preview_file,
     reset_state, reveal_in_finder, save_state, search, set_app_icon, set_editing_focus,
     set_text_selection, take_open_paths, unwatch, volumes, watch, write_text,
 };
 use app::state::AppState;
+use app::update::{update_download, update_install};
 use std::sync::atomic::Ordering;
 use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
@@ -176,6 +177,7 @@ fn main() {
             drag_out,
             measure_sizes,
             open_path,
+            open_url,
             open_with_app,
             open_apps,
             external_apps,
@@ -201,7 +203,9 @@ fn main() {
             agent_config,
             agent_config_set,
             agent_permission,
-            agent_tool_reply
+            agent_tool_reply,
+            update_download,
+            update_install
         ])
         .on_window_event(|window, event| match event {
             WindowEvent::CloseRequested { api, .. } => {

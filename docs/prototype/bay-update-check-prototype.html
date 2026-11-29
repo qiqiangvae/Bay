@@ -1,0 +1,485 @@
+<!doctype html>
+<!--
+  「检查更新」原型：设置 › 数据与关于 › 版本 这一行。
+
+  口径（已确认）：数据源只用 GitHub Release 的 releases/latest，不另建版本文件；
+  只在用户点按钮时请求，不做启动轮询；有新版只提示，给「复制 brew 命令」与「打开下载页」两个出口，
+  不自动下载、不自动替换 bundle。失败静默降级成一行提示，不弹窗。
+
+  顶栏五个演示状态是假的，只为看形；版本号 0.1.6 是线上最新，0.1.7 是编的。
+-->
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 检查更新原型（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html{height:100%;background:#12161d}
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --list:#ffffff; --text:#1d1d1f; --dim:#6e6e73;
+  --line:rgba(0,0,0,.09); --hover:rgba(0,0,0,.045); --accent:#1f8f81; --accent-sel:#17786c;
+  --danger:#d70015; --chip:rgba(0,0,0,.055); --ok:#2e9e5b; --code-bg:rgba(0,0,0,.045);
+  --accent-soft:rgba(31,143,129,.13); --shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.35);
+}
+:root[data-theme="dark"]{
+  --bg:#242426; --bg-head:#2c2c2e; --list:#1f1f21; --text:#e9e9ec; --dim:#9b9ba1;
+  --line:rgba(255,255,255,.1); --hover:rgba(255,255,255,.06); --accent:#3fb6a8; --accent-sel:#17786c;
+  --danger:#ff6961; --chip:rgba(255,255,255,.09); --ok:#3ddc84; --code-bg:rgba(255,255,255,.07);
+  --accent-soft:rgba(63,182,168,.2); --shadow:0 30px 70px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+}
+body{
+  margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;overflow:auto;
+  background:
+    radial-gradient(1100px 640px at 8% 4%,#2f3d58 0%,transparent 58%),
+    radial-gradient(820px 540px at 94% 96%,#4b2c4e 0%,transparent 62%),
+    linear-gradient(155deg,#12161d,#20262f 55%,#171a20);
+  min-height:100%;
+  display:flex;align-items:center;justify-content:center;padding:22px 16px 30px;
+}
+.g{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
+.g.filled{fill:currentColor;stroke:none}
+
+/* ===== 舞台：演示条 + 窗口 + 说明 ===== */
+.stage{display:flex;flex-direction:column;gap:10px;align-items:center;width:100%;max-width:1120px}
+.bar{
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;width:100%;
+  padding:8px 10px;border-radius:9px;background:rgba(255,255,255,.07);
+  box-shadow:inset 0 0 0 .5px rgba(255,255,255,.16);color:#e7e9ee;font-size:11.5px;
+}
+.bar .lbl{color:rgba(231,233,238,.6)}
+.seg{display:inline-flex;padding:2px;border-radius:7px;background:rgba(255,255,255,.09);gap:2px}
+.seg button{
+  height:22px;padding:0 9px;border:0;border-radius:5px;background:transparent;color:#e7e9ee;
+  font:inherit;font-size:11.5px;cursor:default;
+}
+.seg button:hover{background:rgba(255,255,255,.1)}
+.seg button[aria-current="true"]{background:rgba(255,255,255,.9);color:#1d1d1f;font-weight:500}
+.bar .spacer{flex:1}
+
+.win{
+  width:100%;height:604px;display:flex;flex-direction:column;border-radius:11px;overflow:hidden;
+  background:var(--bg);box-shadow:var(--shadow);
+}
+.titlebar{height:34px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px;background:var(--bg-head);border-bottom:.5px solid var(--line)}
+.lights{display:flex;gap:8px}
+.lights i{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.14)}
+.lights i:nth-child(1){background:#ff5f57}.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.titlebar .appname{margin-left:4px;font-size:12px;font-weight:600;color:var(--dim)}
+
+/* ===== 设置面板（照 ui/src/style.css 的 sethead / setnav / setbody） ===== */
+.pane{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--bg)}
+.sethead{height:33px;flex:none;display:flex;align-items:center;gap:8px;padding:0 8px 0 12px;border-bottom:.5px solid var(--line);background:var(--bg-head)}
+.sethead .ttl{display:flex;align-items:center;gap:7px;flex:1;min-width:0;font-size:12.5px;font-weight:600}
+.sethead .ttl .g{width:14px;height:14px;color:var(--dim)}
+.searchbox{display:flex;align-items:center;gap:5px;height:21px;padding:0 7px;border-radius:6px;background:var(--chip);color:var(--dim);min-width:0;width:196px}
+.searchbox .g{width:12px;height:12px}
+.searchbox input{flex:1;min-width:0;border:0;background:transparent;color:var(--text);font:inherit;font-size:12px;outline:none}
+.setclose{width:22px;height:22px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);font-size:14px;line-height:1;cursor:default}
+.setclose:hover{background:var(--hover);color:var(--text)}
+.setwrap{flex:1;min-height:0;display:flex}
+.setnav{width:176px;flex:none;display:flex;flex-direction:column;gap:2px;padding:10px 8px;overflow:auto;background:var(--bg);border-right:.5px solid var(--line)}
+.setnav button{position:relative;display:flex;align-items:center;gap:9px;height:30px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--text);font:inherit;font-size:12.5px;text-align:left;min-width:0;cursor:default}
+.setnav button:hover{background:var(--hover)}
+.setnav button[aria-current="page"]{background:var(--accent-soft);box-shadow:inset 2.5px 0 0 var(--accent);font-weight:500}
+.setnav .g{color:var(--dim)}
+.setnav button[aria-current="page"] .g{color:var(--accent)}
+.setnav .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.setbody{flex:1;min-width:0;overflow:auto;padding:0 24px}
+.setinner{max-width:600px;margin:0 auto;padding:20px 0 32px}
+.modhead{margin:0 0 18px}
+.modhead h2{margin:0;font-size:15px;font-weight:600}
+.setgroup{margin:0 0 20px}
+.setgroup:last-child{margin-bottom:0}
+.setgroup h3{margin:0 0 8px;font-size:11.5px;font-weight:600;color:var(--dim)}
+.setrows{border:.5px solid var(--line);border-radius:10px;overflow:hidden;background:var(--list)}
+
+/* ===== 行（照 style.css 的 .setrow 一族） ===== */
+.setrow{display:flex;align-items:center;gap:16px;width:100%;min-height:44px;padding:10px 14px;border:0;background:none;color:inherit;font:inherit;font-size:12.5px;text-align:left}
+.setrow + .setrow{border-top:.5px solid var(--line)}
+.setrow.col{flex-direction:column;align-items:stretch;gap:9px;padding:12px 14px 11px}
+.setrow .lbl{flex:1;min-width:0}
+.setrow .lbl b{font-weight:500}
+.setrow .desc{display:block;margin-top:3px;font-size:11.5px;line-height:1.45;color:var(--dim)}
+.setrow .desc code{font:10.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;padding:0 3px;border-radius:4px;background:var(--chip);color:var(--text);opacity:.85}
+.setrow .desc.mono{font:10.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.setrow .val{flex:none;display:inline-flex;align-items:center;gap:5px;white-space:nowrap;color:var(--dim);font-size:11.5px}
+.setrow .val.num{font-variant-numeric:tabular-nums}
+.linkrow{cursor:default}
+.linkrow:hover{background:var(--hover)}
+.chev{color:var(--dim);font-size:15px;line-height:1}
+.linkbtn{display:inline-flex;align-items:center;height:20px;padding:0 7px;border:.5px solid var(--line);border-radius:5px;background:transparent;color:var(--text);font:inherit;font-size:11px;cursor:default;white-space:nowrap;text-decoration:none}
+.linkbtn:hover{background:var(--hover)}
+.linkbtn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.linkbtn[aria-disabled="true"]{opacity:.5}
+.linkbtn.primary{background:var(--accent-sel);border-color:transparent;color:#fff}
+.linkbtn.primary:hover{filter:brightness(1.08)}
+.notebutton{display:inline-flex;align-items:center;height:20px;padding:0 2px;border:0;background:transparent;color:var(--dim);font:inherit;font-size:11px;text-decoration:none;cursor:default}
+.notebutton:hover{color:var(--text)}
+.dlbar{display:block;height:3px;margin-top:8px;border-radius:2px;background:var(--chip);overflow:hidden}
+.dlbar > i{display:block;height:100%;width:0;border-radius:2px;background:var(--accent);transition:width .18s linear}
+.switch{width:38px;height:22px;flex:none;position:relative;padding:0;border:0;border-radius:11px;background:var(--chip);transition:background .15s;cursor:default}
+.switch::after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.28);transition:transform .15s}
+.switch.on{background:var(--accent)}
+.switch.on::after{transform:translateX(16px)}
+.chk{display:inline-flex;align-items:center;gap:5px;cursor:default}
+.chk input{margin:0;accent-color:var(--accent)}
+.acts{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+
+/* 状态点：检查中转，其余静止 */
+.dot{width:7px;height:7px;flex:none;border-radius:50%;background:var(--dim)}
+.dot.ok{background:var(--ok)}
+.dot.bad{background:var(--danger)}
+.dot.busy{background:var(--accent);animation:pulse 1s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:.35;transform:scale(.85)}50%{opacity:1;transform:scale(1)}}
+.chip{display:inline-flex;align-items:center;gap:4px;height:18px;padding:0 6px;border-radius:5px;background:var(--accent-soft);color:var(--accent);font-size:10.5px;font-weight:600}
+.hide{display:none!important}
+
+/* ===== 说明区 ===== */
+.notes{
+  width:100%;padding:12px 14px;border-radius:9px;background:rgba(255,255,255,.07);
+  box-shadow:inset 0 0 0 .5px rgba(255,255,255,.16);color:#dfe2e8;font-size:11.5px;line-height:1.65;
+}
+.notes b{color:#fff;font-weight:600}
+.notes ul{margin:6px 0 0;padding-left:18px}
+.notes li{margin:2px 0}
+@media (max-width:720px){.win{height:auto;min-height:560px}.setnav{display:none}}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="bar">
+    <span class="lbl">演示状态</span>
+    <div class="seg" id="states">
+      <button data-state="idle" aria-current="true">初始</button>
+      <button data-state="checking">检查中</button>
+      <button data-state="latest">已是最新</button>
+      <button data-state="available">有新版</button>
+      <button data-state="failed">检查失败</button>
+    </div>
+    <span class="lbl">外观</span>
+    <div class="seg" id="themes">
+      <button data-theme-set="light" aria-current="true">浅色</button>
+      <button data-theme-set="dark">深色</button>
+    </div>
+    <label class="chk"><input type="checkbox" id="failtoggle">下次下载失败</label>
+    <span class="spacer"></span>
+    <span class="lbl">版本号与检查结果都是假数据</span>
+  </div>
+
+  <div class="win">
+    <div class="titlebar"><div class="lights"><i></i><i></i><i></i></div><span class="appname">Bay</span></div>
+    <section class="pane">
+      <div class="sethead">
+        <span class="ttl">
+          <svg class="g filled" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 5.6a2.4 2.4 0 100 4.8 2.4 2.4 0 000-4.8zm0-3.2l.5 1.5 1.5.4 1.4-.7 1.4 1.4-.7 1.4.4 1.5 1.5.5v2l-1.5.5-.4 1.5.7 1.4-1.4 1.4-1.4-.7-1.5.4-.5 1.5H7l-.5-1.5-1.5-.4-1.4.7-1.4-1.4.7-1.4-.4-1.5-1.5-.5V8l1.5-.5.4-1.5-.7-1.4 1.4-1.4 1.4.7 1.5-.4L7 2.4z"/></svg>
+          设置
+        </span>
+        <div class="searchbox">
+          <svg class="g" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2L13.5 13.5"/></svg>
+          <input value="" placeholder="过滤设置" aria-label="过滤设置">
+        </div>
+        <button class="setclose" title="关闭标签 ⌘W">×</button>
+      </div>
+      <div class="setwrap">
+        <nav class="setnav" aria-label="设置模块">
+          <button><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.2"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1"/></svg><span class="nm">外观</span></button>
+          <button><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.2h11M2.5 8h11M2.5 11.8h7"/></svg><span class="nm">列表</span></button>
+          <button><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="2.8" width="12" height="10.4" rx="2"/><path d="M6.2 2.8v10.4"/></svg><span class="nm">侧栏</span></button>
+          <button><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2L13.5 13.5"/></svg><span class="nm">搜索</span></button>
+          <button><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><rect x="3" y="5" width="10" height="8.4" rx="2"/><path d="M8 5V2.6M5.6 8.4h.01M10.4 8.4h.01M6 11h4"/></svg><span class="nm">Agents</span></button>
+          <button><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M6.4 3.2H3.2v10h10v-3.2"/><path d="M9.4 2.8h4v4M13.2 2.8L7.6 8.4"/></svg><span class="nm">外部应用</span></button>
+          <button aria-current="page"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.6"/><path d="M8 7.2v4.1M8 5.1h.01"/></svg><span class="nm">数据与关于</span></button>
+        </nav>
+        <div class="setbody">
+          <div class="setinner">
+            <header class="modhead"><h2>数据与关于</h2></header>
+
+            <section class="setgroup">
+              <h3>数据</h3>
+              <div class="setrows">
+                <button class="setrow linkrow">
+                  <span class="lbl"><b>数据位置</b><span class="desc mono">~/Library/Application Support/Bay/state.json</span></span>
+                  <span class="val">在 Finder 中显示 ›</span>
+                </button>
+                <button class="setrow linkrow">
+                  <span class="lbl"><b>重置所有设置</b><span class="desc">清空全部设置；磁盘上的文件不动。</span></span>
+                  <span class="val" style="color:var(--danger)">重置…</span>
+                </button>
+              </div>
+            </section>
+
+            <section class="setgroup">
+              <h3>关于</h3>
+              <div class="setrows">
+                <div class="setrow">
+                  <span class="lbl"><b>版本</b><span class="desc">检查更新走 GitHub 上的最新 Release，与 Homebrew 指向同一个包。</span></span>
+                  <span class="val num">0.1.6</span>
+                  <button class="linkbtn" id="checkbtn">检查更新</button>
+                </div>
+
+                <div class="setrow">
+                  <span class="lbl"><b>静默下载更新</b><span class="desc">检查到新版本就在后台先下好，之后点「安装」不用再等下载。关掉就要每次手动点「下载 dmg」。</span></span>
+                  <button class="switch on" id="autoswitch" role="switch" aria-checked="true" title="静默下载更新"></button>
+                </div>
+
+                <!-- 检查中 -->
+                <div class="setrow hide" id="row-checking">
+                  <span class="lbl"><span class="desc">正在向 GitHub 查询最新版本…</span></span>
+                  <span class="val"><i class="dot busy"></i>检查中</span>
+                </div>
+
+                <!-- 已是最新 -->
+                <div class="setrow hide" id="row-latest">
+                  <span class="lbl"><span class="desc">已经是最新版本，没有要装的东西。</span></span>
+                  <span class="val"><i class="dot ok"></i>已是最新</span>
+                </div>
+
+                <!-- 有新版：应用内直接下载（带进度/取消），或走 brew，或看说明；不自动替换 bundle -->
+                <div class="setrow col hide" id="row-available">
+                  <span class="lbl">
+                    <b>v0.1.7 可用</b>
+                    <span class="desc" id="availdesc">Homebrew 装的：<code>brew update &amp;&amp; brew upgrade --cask bay</code>；也可以直接下 dmg，装完把 Bay 拖进「应用程序」覆盖，设置保留。</span>
+                    <span class="dlbar hide" id="dlbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></span>
+                  </span>
+                  <span class="acts">
+                    <button class="linkbtn primary" id="dlbtn">下载 dmg</button>
+                    <button class="linkbtn" id="copybtn">复制命令</button>
+                    <a class="notebutton" id="notesbtn" href="#">更新说明 ›</a>
+                    <button class="linkbtn hide" id="cancelbtn">取消</button>
+                    <button class="linkbtn primary hide" id="installbtn">安装</button>
+                    <button class="linkbtn hide" id="revealbtn">在 Finder 中显示</button>
+                    <button class="linkbtn hide" id="retrybtn">重试</button>
+                    <span class="chip" id="hintchip" style="visibility:hidden">已复制</span>
+                  </span>
+                </div>
+
+                <!-- 检查失败 -->
+                <div class="setrow hide" id="row-failed">
+                  <span class="lbl"><b>没查成</b><span class="desc">连不上 GitHub，或触发了未登录的每小时 60 次限流。可以直接去 <code>github.com/qiqiangvae/Bay/releases</code> 看。</span></span>
+                  <span class="val"><i class="dot bad"></i><button class="linkbtn">重试</button></span>
+                </div>
+
+                <button class="setrow linkrow">
+                  <span class="lbl"><b>快捷键与说明</b><span class="desc">全部快捷键与分栏规则。</span></span>
+                  <span class="val"><span class="chev">›</span></span>
+                </button>
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="notes">
+    <b>这一版要确认的几件事</b>
+    <ul>
+      <li>检查更新是 <b>「版本」行右侧</b>的一个小按钮，不新开设置项；结果是紧跟其下的<b>一行状态</b>，不弹窗、不 toast。</li>
+      <li>「有新版」给三条路：<b>下载 dmg</b>（应用内下到 <code>下载/</code>，带进度与取消）、<b>复制命令</b>（<code>brew update &amp;&amp; brew upgrade --cask bay</code>）、<b>更新说明</b>（Release 页）。</li>
+      <li><b>静默下载</b>开着时，检查到新版本就接着自动下，下完行内出现「<b>安装</b>」；关掉就每次手动点「下载 dmg」再到「安装」。</li>
+      <li>「安装」= 挂载 dmg → 替换「应用程序」里的 Bay.app → 自动重启，设置保留。brew 装的用户点了安装，Homebrew 记的版本会旧一拍，下次 <code>brew upgrade</code> 会补装一次，不冲突。</li>
+      <li>下载走系统 <code>curl</code> 子进程，按 GitHub API 给的 <code>digest</code> 核过 sha256 才算完成；失败只影响这一行，可重试。</li>
+      <li>检查失败降级成一行文字（限流/断网），带「重试」，不挡任何别的操作。</li>
+      <li>按钮只在点击时查一次；不启动轮询，因此不会出现后台悄悄耗限流配额的情况。</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+const $ = (sel) => document.querySelector(sel);
+const rows = {
+  checking: $('#row-checking'),
+  latest: $('#row-latest'),
+  available: $('#row-available'),
+  failed: $('#row-failed'),
+};
+
+function render(state) {
+  for (const el of Object.values(rows)) el.classList.add('hide');
+  const btn = $('#checkbtn');
+  btn.removeAttribute('aria-disabled');
+
+  if (state === 'idle') {
+    btn.textContent = '检查更新';
+  } else if (state === 'checking') {
+    btn.textContent = '检查中…';
+    btn.setAttribute('aria-disabled', 'true');
+    rows.checking.classList.remove('hide');
+  } else {
+    btn.textContent = '再检查一次';
+    if (state === 'latest') rows.latest.classList.remove('hide');
+    if (state === 'available') {
+      rows.available.classList.remove('hide');
+      setAvail('idle');
+    }
+    if (state === 'failed') rows.failed.classList.remove('hide');
+  }
+  for (const b of $('#states').children) {
+    b.setAttribute('aria-current', String(b.dataset.state === state));
+  }
+}
+$('#states').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-state]');
+  if (btn) render(btn.dataset.state);
+});
+
+const autoOn = () => $('#autoswitch').classList.contains('on');
+
+// 点「检查更新」：先转一会儿，落到「有新版」；静默下载开着就直接接着下
+let timer = 0;
+$('#checkbtn').addEventListener('click', () => {
+  if ($('#checkbtn').getAttribute('aria-disabled') === 'true') return;
+  render('checking');
+  clearTimeout(timer);
+  timer = setTimeout(() => {
+    render('available');
+    if (autoOn()) startDownload();
+  }, 1100);
+});
+
+$('#autoswitch').addEventListener('click', () => {
+  const sw = $('#autoswitch');
+  const on = !sw.classList.contains('on');
+  sw.classList.toggle('on', on);
+  sw.setAttribute('aria-checked', String(on));
+});
+
+// 下载是假的（2 秒走完），但状态流转按真实实现走：
+// idle → downloading（进度条 + 取消）→ done（自动打开安装窗口）或 failed（重试）
+const TOTAL = 10987343; // 线上 0.1.6 那个包的字节数，用来算进度文案
+const FILE = '下载/Bay_0.1.7_universal.dmg';
+const avail = {
+  desc: $('#availdesc'),
+  baseDesc: $('#availdesc').innerHTML,
+  bar: $('#dlbar'),
+  fill: $('#dlbar > i'),
+  dl: $('#dlbtn'),
+  copy: $('#copybtn'),
+  notes: $('#notesbtn'),
+  cancel: $('#cancelbtn'),
+  install: $('#installbtn'),
+  reveal: $('#revealbtn'),
+  retry: $('#retrybtn'),
+  chip: $('#hintchip'),
+};
+const mb = (bytes) => (bytes / 1e6).toFixed(1) + ' MB';
+const show = (el, on) => el.classList.toggle('hide', !on);
+
+const hint = (text) => {
+  avail.chip.textContent = text;
+  avail.chip.style.visibility = 'visible';
+  clearTimeout(hint._t);
+  hint._t = setTimeout(() => {
+    avail.chip.style.visibility = 'hidden';
+  }, 1800);
+};
+
+function setAvail(sub, pct = 0) {
+  show(avail.dl, sub === 'idle');
+  show(avail.copy, sub === 'idle' || sub === 'failed');
+  show(avail.notes, sub === 'idle' || sub === 'failed' || sub === 'done');
+  show(avail.cancel, sub === 'downloading');
+  show(avail.install, sub === 'done');
+  show(avail.reveal, sub === 'done');
+  show(avail.retry, sub === 'done' || sub === 'failed');
+  avail.retry.textContent = sub === 'done' ? '重新下载' : '重试';
+  // 已下载时「安装」排到最前；失败时「重试」排到最前；其余时候它们退到末尾
+  avail.install.style.order = sub === 'done' ? '-1' : '';
+  avail.retry.classList.toggle('primary', sub === 'failed');
+  avail.retry.style.order = sub === 'failed' ? '-1' : '';
+  show(avail.bar, sub === 'downloading');
+  avail.fill.style.width = pct + '%';
+  avail.bar.setAttribute('aria-valuenow', String(Math.round(pct)));
+
+  if (sub === 'idle') avail.desc.innerHTML = avail.baseDesc;
+  if (sub === 'downloading') {
+    const got = Math.round((TOTAL * pct) / 100);
+    avail.desc.innerHTML = `正在下载 · ${mb(got)} / ${mb(TOTAL)}（${Math.round(pct)}%）`;
+  }
+  if (sub === 'done') {
+    avail.desc.innerHTML = `已下到 <code>${FILE}</code>，点「安装」替换「应用程序」里的 Bay 并重启；设置保留。`;
+  }
+  if (sub === 'installing') {
+    avail.desc.innerHTML = '正在安装：挂载 dmg，替换「应用程序」里的 Bay.app。装完会自动重启，别关窗口。';
+  }
+  if (sub === 'installed') {
+    avail.desc.innerHTML = '装好了，正在重启 Bay…';
+  }
+  if (sub === 'failed') {
+    avail.desc.innerHTML = '下载失败：连接中断或超时。可以重试，或者用<code>复制命令</code>走 Homebrew。';
+  }
+  avail.sub = sub;
+}
+
+let dlTimer = 0;
+function startDownload() {
+  const willFail = $('#failtoggle').checked;
+  let pct = 0;
+  setAvail('downloading', 0);
+  clearInterval(dlTimer);
+  dlTimer = setInterval(() => {
+    pct = Math.min(100, pct + 2.5);
+    const at = willFail ? 55 : 100;
+    if (willFail && pct >= at) {
+      clearInterval(dlTimer);
+      setAvail('failed');
+      return;
+    }
+    setAvail('downloading', pct);
+    if (pct >= 100) {
+      clearInterval(dlTimer);
+      setAvail('done');
+    }
+  }, 50);
+}
+
+$('#dlbtn').addEventListener('click', startDownload);
+$('#cancelbtn').addEventListener('click', () => {
+  clearInterval(dlTimer);
+  setAvail('idle');
+  hint('已取消');
+});
+$('#retrybtn').addEventListener('click', startDownload);
+$('#revealbtn').addEventListener('click', () => hint('已在 Finder 中选中'));
+$('#installbtn').addEventListener('click', () => {
+  setAvail('installing');
+  setTimeout(() => setAvail('installed'), 1600);
+});
+$('#copybtn').addEventListener('click', () => {
+  hint('已复制');
+  avail.copy.textContent = '复制了';
+  clearTimeout(avail.copy._t);
+  avail.copy._t = setTimeout(() => {
+    avail.copy.textContent = '复制命令';
+  }, 1600);
+});
+$('#notesbtn').addEventListener('click', (e) => e.preventDefault());
+
+$('#themes').addEventListener('click', (e) => {
+  const btn = e.target.closest('[data-theme-set]');
+  if (!btn) return;
+  document.documentElement.dataset.theme = btn.dataset.themeSet;
+  for (const b of $('#themes').children) {
+    b.setAttribute('aria-current', String(b === btn));
+  }
+});
+
+// ?state=available&theme=dark 直接停在某个演示状态，评审和截图用，不影响交互
+const params = new URLSearchParams(location.search);
+if (params.get('state')) render(params.get('state'));
+if (params.get('auto') === '0') {
+  $('#autoswitch').classList.remove('on');
+  $('#autoswitch').setAttribute('aria-checked', 'false');
+}
+if (params.get('sub')) setAvail(params.get('sub'), Number(params.get('pct') || 42));
+if (params.get('theme') === 'dark') {
+  document.documentElement.dataset.theme = 'dark';
+  for (const b of $('#themes').children) {
+    b.setAttribute('aria-current', String(b.dataset.themeSet === 'dark'));
+  }
+}
+</script>
+</body>
+</html>

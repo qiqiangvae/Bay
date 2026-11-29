@@ -82,3 +82,24 @@ pub struct ClipboardSnapshot {
     pub change_count: i64,
     pub paths: Vec<String>,
 }
+
+/// 应用内更新的下载进度：按临时文件大小轮询出来的字节数，改不好看但够用。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateProgress {
+    pub request_id: String,
+    pub received: u64,
+    pub total: u64,
+}
+
+/// 应用内更新的一次收尾：`kind` 是 `download` / `install`，成功时下载那条带着 dmg 的落点。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateEnd {
+    pub request_id: String,
+    pub kind: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<FsError>,
+}
