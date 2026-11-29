@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Bay · Agent 接入引导（PROTOTYPE）</title>
+<title>Bay · Agent 接入（PROTOTYPE 2）</title>
 <style>
 /* =========================================================
-   Agent 接入引导原型。只改「Agents 与能力」模块与 Agent 面板空态：
-   补状态、补下一步、把协议错误翻成人话。版式 / 配色 / 字体沿用现网。
-   场景：set-* = 设置页；pane-* = Agent 面板空态。
+   Agent 接入原型 v2。v1 是「补状态」，v2 是把这一屏压成一张表：
+   四个 agent、一个状态词、一个动作。版式 / 配色 / 字体沿用现网。
+   场景：set-* = 设置页；pane-* = Agent 面板。
    ========================================================= */
 *,*::before,*::after{box-sizing:border-box}
 html,body{height:100%}
@@ -23,14 +23,14 @@ body{
   --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
   --hover:rgba(0,0,0,.045); --accent:#1f8f81; --accent-sel:#17786c; --danger:#d70015;
   --chip:rgba(0,0,0,.055); --accent-soft:rgba(31,143,129,.13); --danger-soft:rgba(215,0,21,.12);
-  --code-bg:rgba(0,0,0,.045); --ok:#2e9e5b; --sb-w:246px; --pane-w:720px;
+  --code-bg:rgba(0,0,0,.045); --ok:#2e9e5b; --switch-off:rgba(0,0,0,.14); --sb-w:246px; --pane-w:780px;
 }
 html[data-theme=dark]{
   --bg:#242426; --bg-head:#2c2c2e; --sidebar:rgba(38,38,40,.74); --list:#1f1f21;
   --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
   --hover:rgba(255,255,255,.06); --accent:#3fb6a8; --accent-sel:#17786c; --danger:#ff6961;
   --chip:rgba(255,255,255,.09); --accent-soft:rgba(63,182,168,.2); --danger-soft:rgba(255,105,97,.16);
-  --code-bg:rgba(255,255,255,.07); --ok:#3ddc84;
+  --code-bg:rgba(255,255,255,.07); --ok:#3ddc84; --switch-off:rgba(255,255,255,.2);
 }
 [hidden]{display:none!important}
 .g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
@@ -95,24 +95,29 @@ html[data-theme=dark]{
 .sgh b{display:block;font-size:11.5px;font-weight:600;color:var(--dim)}
 .sgh small{display:block;margin-top:3px;font-size:11.5px;line-height:1.45;color:var(--dim);opacity:.85}
 .setrows{border:.5px solid var(--line);border-radius:10px;overflow:hidden;background:var(--list)}
-.srow{display:flex;align-items:flex-start;gap:16px;padding:10px 14px;border-top:.5px solid var(--line)}
-.setrows>.srow:first-child{border-top:0}
-.srow .lb{flex:1;min-width:0;font-size:12.5px;line-height:1.5;padding-top:2px}
-.srow .lb small{display:block;margin-top:3px;font-size:11px;color:var(--dim);line-height:1.65}
-.srow .ctl{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:6px;min-width:0;color:var(--dim);font-size:11.5px}
-.srow .ctl .acts{display:flex;gap:6px;align-items:center}
-.selbox{height:24px;padding:0 8px;border:.5px solid var(--line);border-radius:6px;background:var(--list);display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text)}
-.selbox .g{color:var(--dim)}
-.btn2{height:24px;padding:0 9px;border:.5px solid var(--line);border-radius:6px;background:var(--list);color:var(--text);font:inherit;font-size:11.5px;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
-.btn2:hover{background:var(--hover)}
-.btn2.pri{background:var(--accent-sel);border-color:transparent;color:#fff}
-.btn2.pri:hover{filter:brightness(1.08)}
-.btn2[disabled]{opacity:.42;cursor:default}
-.mono{font:11px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim)}
-.cmdinput{height:24px;min-width:200px;padding:0 8px;border:.5px solid var(--line);border-radius:6px;background:var(--list);display:inline-flex;align-items:center;font:11.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text)}
-.cmdinput.empty{color:var(--dim);border-style:dashed}
 
-/* 状态：五档只用三种点——实心绿=能用，实心灰=还没验证，空心=缺东西，实心红=坏了 */
+/* 一张表：名称 | 证据 | 状态 | 动作。行高固定，右侧两列各占一列宽度，词和按钮都对齐。 */
+.arow{display:flex;align-items:center;gap:12px;height:40px;padding:0 13px;border-top:.5px solid var(--line)}
+.setrows>.arow:first-child{border-top:0}
+.arow .nm{flex:none;width:126px;font-size:12.5px;line-height:1.35;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.arow.on .nm{font-weight:600}
+.arow .ev{flex:1;min-width:0;display:flex;align-items:center;gap:8px;font:11px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim)}
+.arow .ev .t{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.arow .ev .btn2{margin-left:auto;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC",sans-serif}
+.arow .ev.err .t{color:var(--danger)}
+.arow .stcol{flex:none;width:100px;display:flex;justify-content:flex-end}
+.arow .swcol{flex:none;width:36px;display:flex;justify-content:flex-end}
+
+/* 开关：一个 agent 一行一个，最多一个亮着——它就是「当前在用谁」。 */
+.switch{width:38px;height:22px;flex:none;position:relative;padding:0;border:0;border-radius:11px;background:var(--switch-off);transition:background .15s;cursor:pointer}
+.switch::after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.28);transition:transform .15s}
+.switch.on{background:var(--accent)}
+.switch.on::after{transform:translateX(16px)}
+.switch[disabled]{opacity:.35;cursor:default}
+.arow:hover{background:var(--hover)}
+.arow.idle:hover{background:transparent}
+
+/* 状态：一个词一档。空心＝缺东西，实心绿＝能用，空心 accent＝要你去做一步，实心红＝坏了。 */
 .st{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;color:var(--dim);white-space:nowrap}
 .st b{font-weight:500;color:var(--text)}
 .st i{width:6px;height:6px;border-radius:50%;background:var(--dim);flex:none}
@@ -123,37 +128,41 @@ html[data-theme=dark]{
 .st.miss i{background:transparent;box-shadow:inset 0 0 0 1.2px var(--dim)}
 .st.want i{background:transparent;box-shadow:inset 0 0 0 1.2px var(--accent)}
 .st.want b{color:var(--accent-sel)}
-.logbox{max-width:340px;padding:7px 9px;border-radius:7px;background:var(--code-bg);font:10.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim);white-space:pre-wrap;word-break:break-all}
-.why{font-size:11px;color:var(--dim);line-height:1.6;text-align:right}
-.why b{color:var(--text);font-weight:500}
-.why code{font:10.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code-bg);padding:1px 4px;border-radius:3px;color:var(--text)}
+.st.live i{background:var(--dim);animation:breathe 1.4s ease-in-out infinite}
+@keyframes breathe{0%,100%{opacity:.25}50%{opacity:1}}
+
+.btn2{height:23px;padding:0 9px;border:.5px solid var(--line);border-radius:6px;background:var(--list);color:var(--text);font:inherit;font-size:11.5px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.btn2:hover{background:var(--hover)}
+.btn2 .g{color:var(--dim)}
+.btn2[disabled]{opacity:.42;cursor:default}
+.mono{font:11px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim)}
+.cmdinput{flex:1;min-width:0;height:23px;padding:0 8px;border:.5px solid var(--line);border-radius:6px;background:var(--list);display:flex;align-items:center;font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cmdinput.empty{color:var(--dim);border-style:dashed}
+.arow.custom{height:38px}
+.arow.custom .nm{color:var(--dim)}
+.scope{margin:0;font-size:11px;color:var(--dim);line-height:1.6}
 
 /* ---- Agent 面板 ---- */
 .agent .phead .pick{display:inline-flex;align-items:center;gap:6px;height:22px;padding:0 7px;border-radius:6px;background:transparent;border:0;color:var(--text);font:inherit;font-size:12.5px;font-weight:500;cursor:pointer}
 .agent .phead .pick .g{color:var(--accent)}
-.agent .phead .pick .c{color:var(--dim);display:flex}
 .agent .phead .live{font-size:11px;color:var(--dim);display:inline-flex;gap:5px;align-items:center}
-.chat{flex:1;min-height:0;overflow:auto;padding:22px 24px 10px}
-.setupbox{max-width:430px;margin:0 auto}
-.setupbox h3{display:flex;align-items:center;gap:7px;margin:0 0 6px;font-size:13px;font-weight:600}
-.setupbox h3 .g{color:var(--accent)}
-.setupbox>p{margin:0 0 14px;font-size:11.5px;line-height:1.75;color:var(--dim)}
-.found{margin:0 0 4px;font-size:11px;font-weight:600;color:var(--dim)}
-.pickrow{display:flex;align-items:center;gap:10px;padding:9px 10px;border:.5px solid var(--line);border-radius:9px;margin-bottom:6px;background:var(--list);text-align:left;width:100%;cursor:pointer;font:inherit;color:var(--text)}
-.pickrow:hover{background:var(--hover)}
-.pickrow .nm{flex:none;width:136px;font-size:12.5px;font-weight:500;display:flex;align-items:center;gap:6px;min-width:0}
-.pickrow .nm span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pickrow .meta{flex:1;min-width:0;font-size:11px;color:var(--dim);line-height:1.55}
-.pickrow .meta code{font:10.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--code-bg);padding:1px 4px;border-radius:3px;color:var(--text)}
-.pickrow .go{flex:none;font-size:11px;color:var(--accent-sel);opacity:.9}
-.pickrow .go.muted{color:var(--dim)}
-.pickrow.none{background:transparent;border-style:dashed;cursor:default}
-.pickrow.none:hover{background:transparent}
-.allnone{margin-top:14px;padding:12px 13px;border-radius:10px;background:var(--accent-soft)}
-.allnone b{display:block;font-size:12.5px;margin-bottom:4px}
-.allnone p{margin:0 0 9px;font-size:11.5px;line-height:1.7;color:var(--dim)}
-.allnone .cmdrow{display:flex;align-items:center;gap:7px}
-.allnone .cmdrow code{flex:1;min-width:0;padding:5px 8px;border-radius:6px;background:var(--list);font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chat{flex:1;min-height:0;overflow:auto;padding:26px 24px 10px}
+.setupbox{max-width:468px;margin:0 auto}
+.setupbox>.lead{margin:0 0 12px;font-size:11.5px;color:var(--dim);line-height:1.6}
+.setrows.pane{border-radius:9px}
+.prow{display:flex;align-items:center;gap:10px;height:38px;padding:0 11px;border-top:.5px solid var(--line);width:100%;text-align:left;font:inherit;color:var(--text);background:transparent;border-left:0;border-right:0;border-bottom:0;cursor:pointer}
+.prow .nm{color:var(--text)}
+.setrows.pane>.prow:first-child{border-top:0}
+.prow:hover{background:var(--hover)}
+.prow .nm{flex:none;width:118px;font-size:12px;font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prow .ev{flex:1;min-width:0;font:10.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.prow .stcol{flex:none;width:102px;display:flex;justify-content:flex-end}
+.prow .swcol{flex:none;width:38px;display:flex;justify-content:flex-end}
+.prow .go{flex:none;width:28px;font-size:11px;color:var(--accent-sel);text-align:right}
+.prow.off{cursor:default}
+.prow.off:hover{background:transparent}
+.prow.off .go{color:var(--dim);opacity:.8}
+.customrow{margin-top:9px;display:flex;justify-content:flex-end}
 .composer{margin:0 12px 12px;border:.5px solid var(--line);border-radius:12px;background:var(--bg);padding:10px 11px;display:flex;align-items:flex-end;gap:8px}
 .composer .box{flex:1;font-size:12.5px;color:var(--dim);line-height:1.6;min-height:20px}
 .composer .send{width:24px;height:24px;flex:none;border:0;border-radius:7px;background:var(--chip);color:var(--dim);display:grid;place-items:center}
@@ -168,8 +177,6 @@ html[data-theme=dark]{
 .note li::marker{color:rgba(255,255,255,.35)}
 .note li b{color:#fff;font-weight:600}
 .note code{font:10.5px/1.7 ui-monospace,SFMono-Regular,Menlo,monospace;padding:1px 4px;border-radius:3px;background:rgba(255,255,255,.1);color:rgba(255,255,255,.85)}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.swatch{display:flex;align-items:center;gap:7px;font-size:11.5px}
 </style>
 </head>
 <body>
@@ -192,15 +199,16 @@ html[data-theme=dark]{
 
 <div class="proto">
   <span class="badge">PROTOTYPE</span>
-  <span class="note">只动 Agents 模块与 Agent 面板空态；状态点、下一步、人话错误。点场景切换，链接可直达（#set-fresh 等）。</span>
+  <span class="note">四个 agent 一张表：探测装没装自动、连不连自动（选中的那个），每行一个状态词、最多一个按钮。</span>
   <div class="pgroup" id="scen">
-    <button data-s="set-fresh">设置 · 全新机器</button>
-    <button data-s="set-ready">设置 · 探测到一个</button>
-    <button data-s="set-login">设置 · 需登录</button>
-    <button data-s="set-fail">设置 · 握手失败</button>
+    <button data-s="set-fresh">设置 · 全新</button>
+    <button data-s="set-pick">设置 · 未选</button>
+    <button data-s="set-connecting">设置 · 连接中</button>
     <button data-s="set-ok">设置 · 可用</button>
-    <button data-s="pane-pick">面板 · 未配置</button>
-    <button data-s="pane-none">面板 · 一个都没装</button>
+    <button data-s="set-login">设置 · 需登录</button>
+    <button data-s="set-fail">设置 · 连不上</button>
+    <button data-s="pane-pick">面板 · 未选</button>
+    <button data-s="pane-none">面板 · 全没装</button>
   </div>
   <button class="pgroup" id="themeBtn" style="padding:1px"><button style="height:22px;padding:0 9px;border:0;border-radius:5px;background:rgba(255,255,255,.92);color:#1d1d1f;font:inherit;font-size:11.5px;cursor:pointer">深色</button></button>
 </div>
@@ -216,9 +224,7 @@ html[data-theme=dark]{
     <div class="row"><svg class="g s14"><use href="#i-folder"/></svg><span class="nm">iCloud 云盘</span></div>
     <div class="sec">最近</div>
     <div class="row"><svg class="g s14"><use href="#i-folder"/></svg><span class="nm">Documents</span><span class="x">×</span></div>
-    <!-- 场景 1：设置页 -->
-    <div data-s="set-fresh set-ready set-login set-fail set-ok"><div class="row on"><svg class="g s14"><use href="#i-gear"/></svg><span class="nm">设置</span><span class="x">×</span></div></div>
-    <!-- 场景 2：Agent 面板 -->
+    <div data-s="set-fresh set-pick set-connecting set-ok set-login set-fail"><div class="row on"><svg class="g s14"><use href="#i-gear"/></svg><span class="nm">设置</span><span class="x">×</span></div></div>
     <div data-s="pane-pick pane-none"><div class="row on"><svg class="g s14"><use href="#i-spark"/></svg><span class="nm">Agent</span><span class="x">×</span></div></div>
     <div class="bottom"><i class="dot"></i> 季度报告 · 2 面板</div>
   </aside>
@@ -233,13 +239,13 @@ html[data-theme=dark]{
       <div class="ic"><svg class="g s14"><use href="#i-spark"/></svg></div>
       <div class="sep"></div>
       <div class="ic"><svg class="g s14"><use href="#i-term"/></svg></div>
-      <span class="tbnote">Agent 接入引导</span>
+      <span class="tbnote">Agent 接入</span>
     </div>
     <div class="panes">
 
     <!-- ================= 设置页 ================= -->
-    <section class="pane focus" data-s="set-fresh set-ready set-login set-fail set-ok">
-      <div class="phead"><svg class="g s14"><use href="#i-gear"/></svg><span class="path">设置</span><span class="r"><span class="mono">过滤设置</span></span></div>
+    <section class="pane focus" data-s="set-fresh set-pick set-connecting set-ok set-login set-fail">
+      <div class="phead"><svg class="g s14"><use href="#i-gear"/></svg><span class="path">设置</span><span class="r"><span class="mono">Agents 与能力</span></span></div>
       <div class="setwrap">
         <nav class="setnav">
           <button><svg class="g"><use href="#i-sun"/></svg>外观</button>
@@ -255,116 +261,72 @@ html[data-theme=dark]{
             <header class="modhead"><h2>Agents 与能力</h2></header>
 
             <div class="sgroup">
-              <div class="sgh"><b>Agent</b><small>通过 ACP 接入；Bay 不含模型，也不保存 API key。要装的是 agent 自己，不是 ACP。</small></div>
+              <div class="sgh"><b>Agent</b><small>进这一页探一次本机装了什么。开关＝当前用谁：打开就连一次（npx 型首次会下载），关掉就断开。装完回来自动重探。</small></div>
               <div class="setrows">
 
-                <!-- Agent 行：菜单里的每一项前面带状态点 -->
-                <div class="srow">
-                  <div class="lb">Agent<small data-s="set-fresh">还没选。本机有 Node，<b>Codex</b> 可以用（首次要下载）。</small><small data-s="set-ready">选中的这个是本机 CLI，版本随它自己更新。</small><small data-s="set-login set-fail set-ok">换一个会先停掉现在跑着的进程。</small></div>
-                  <div class="ctl">
-                    <span class="selbox" data-s="set-fresh">未配置 <svg class="g s12"><use href="#i-chev"/></svg></span>
-                    <span class="selbox" data-s="set-ready set-fail">DeepSeek Harness <svg class="g s12"><use href="#i-chev"/></svg></span>
-                    <span class="selbox" data-s="set-login">Claude Code <svg class="g s12"><use href="#i-chev"/></svg></span>
-                    <span class="selbox" data-s="set-ok">Codex <svg class="g s12"><use href="#i-chev"/></svg></span>
-                  </div>
-                </div>
-
-                <!-- 连接行：状态 + 下一步，一行说清 -->
-                <div class="srow">
-                  <div class="lb">连接<small data-s="set-fresh">还没配。下面这些是探测结果，不代表连得上。</small><small data-s="set-ready">找到了，还没验证过；验证要真起一次进程。</small><small data-s="set-login">握手通了，但这个 agent 还要在终端登录一次。</small><small data-s="set-fail">握手失败。命令本身在，是 agent 起不来。</small><small data-s="set-ok">上次验证通过；会话配置项由 agent 在 session/new 里报。</small></div>
-
-                  <!-- 未选 -->
-                  <div class="ctl" data-s="set-fresh">
-                    <span class="st miss"><i></i><b>还没选 agent</b></span>
-                    <div class="acts"><button class="btn2 pri" onclick="toast('写入启动命令，并立刻按它连一次')">用 Codex</button><button class="btn2" onclick="toast('重新探测 PATH 上的 agent')">重新探测</button></div>
-                  </div>
-
-                  <!-- 已装未验证 -->
-                  <div class="ctl" data-s="set-ready">
-                    <span class="st"><i></i><b>已安装 · 未验证</b></span>
-                    <span class="mono">/opt/homebrew/bin/dsh</span>
-                    <div class="acts"><button class="btn2 pri" onclick="toast('起一次进程走 ACP 握手')">验证连接</button></div>
-                  </div>
-
-                  <!-- 需登录 -->
-                  <div class="ctl" data-s="set-login">
-                    <span class="st want"><i></i><b>还需登录</b></span>
-                    <span class="mono">claude /login</span>
-                    <div class="acts"><button class="btn2" onclick="toast('复制登录命令')"><svg class="g s12"><use href="#i-copy"/></svg>复制</button><button class="btn2" onclick="toast('再握一次手，登录好了这里就变可用')">重新验证</button></div>
-                  </div>
-
-                  <!-- 不可用 -->
-                  <div class="ctl" data-s="set-fail">
-                    <span class="st bad"><i></i><b>不可用 · 握手失败</b></span>
-                    <div class="logbox">dsh: unknown command "acp"
-run 'dsh --help'</div>
-                    <div class="acts"><button class="btn2 pri" onclick="toast('再试一次')">重新验证</button><button class="btn2" onclick="toast('清掉 PATH 缓存，重新探测')">重新探测 PATH</button></div>
-                  </div>
-
-                  <!-- 可用 -->
-                  <div class="ctl" data-s="set-ok">
-                    <span class="st ok"><i></i><b>可用</b></span>
-                    <span class="mono">Node 22.1 · 包在缓存里</span>
-                    <div class="acts"><button class="btn2" onclick="toast('重新握一次手')">重新验证</button></div>
-                  </div>
-                </div>
-
-                <!-- 启动命令 -->
-                <div class="srow">
-                  <div class="lb">启动命令<small>从 DMG 或访达启动时 PATH 里没有 nvm、homebrew；找不到命令就填绝对路径。</small></div>
-                  <div class="ctl">
-                    <span class="cmdinput empty" data-s="set-fresh">例如 npx -y qwen-acp</span>
-                    <span class="cmdinput" data-s="set-ready set-fail">dsh acp</span>
-                    <span class="cmdinput" data-s="set-login">npx -y @agentclientprotocol/claude-agent-acp</span>
-                    <span class="cmdinput" data-s="set-ok">npx -y @agentclientprotocol/codex-acp</span>
-                  </div>
-                </div>
-              </div>
-
-              <!-- 四条预设各要什么前置：这是新人最缺的一张表 -->
-              <div class="setrows" style="margin-top:8px">
-                <div class="srow">
-                  <div class="lb">Codex<small>官方适配器，包内自带 Codex 二进制；首次 npx 要下载，几十秒到几分钟。</small></div>
-                  <div class="ctl">
-                    <span class="st ok" data-s="set-ok"><i></i><b>可用</b></span>
-                    <span class="st" data-s="set-fresh set-ready set-login set-fail"><i></i><b>首次使用会下载</b></span>
-                    <span class="mono">Node 22.1</span>
-                  </div>
-                </div>
-                <div class="srow">
-                  <div class="lb">Claude Code<small>要 Node 22 以上；登录只能在终端里做。</small></div>
-                  <div class="ctl">
-                    <span class="st want" data-s="set-login"><i></i><b>还需登录</b></span>
-                    <span class="st" data-s="set-fresh set-ready set-fail set-ok"><i></i><b>首次使用会下载</b></span>
-                    <span class="mono">Node 22.1</span>
-                  </div>
-                </div>
-                <div class="srow">
-                  <div class="lb">DeepSeek Harness<small>本机 CLI；先在自己的配置里配好 provider。</small></div>
-                  <div class="ctl">
-                    <span class="st ok" data-s="set-ready set-login set-fail"><i></i><b>已安装</b></span>
-                    <span class="st ok" data-s="set-ok"><i></i><b>可用</b></span>
+                <!-- 1 Codex ｜ npx 型：包不在本机是正常的 -->
+                <div class="arow" data-add="set-connecting">
+                  <span class="nm">Codex</span>
+                  <span class="ev" data-s="set-fresh"><span class="t">缺 Node</span></span>
+                  <span class="ev" data-s="set-pick set-ok set-login set-fail"><span class="t">Node 26.13</span></span>
+                  <span class="stcol">
                     <span class="st miss" data-s="set-fresh"><i></i><b>本机没找到</b></span>
-                    <span class="mono">/opt/homebrew/bin/dsh</span>
-                  </div>
+                    <span class="st" data-s="set-pick set-ok set-login set-fail"><i></i><b>首次使用会下载</b></span>
+                    <span class="st live" data-s="set-connecting"><i></i><b>连接中…</b></span>
+                  </span>
+                  <span class="swcol"><button class="switch" data-add="set-connecting" role="switch" aria-checked="false" aria-label="用 Codex" onclick="toast('打开＝选中并连它；首次要下载包，几十秒到几分钟')"></button></span>
                 </div>
-                <div class="srow">
-                  <div class="lb">OpenCode<small>本机 CLI；先跑一次 opencode auth login。</small></div>
-                  <div class="ctl">
-                    <span class="st miss"><i></i><b>本机没找到</b></span>
-                    <div class="acts"><button class="btn2" onclick="toast('复制安装命令')"><svg class="g s12"><use href="#i-copy"/></svg>复制安装命令</button></div>
-                  </div>
+
+                <!-- 2 Claude Code ｜ npx 型，建会话要登录 -->
+                <div class="arow" data-add="set-login">
+                  <span class="nm">Claude Code</span>
+                  <span class="ev" data-s="set-fresh"><span class="t">缺 Node</span></span>
+                  <span class="ev" data-s="set-pick set-connecting set-ok set-fail"><span class="t">Node 26.13</span></span>
+                  <span class="ev" data-s="set-login"><span class="t">claude /login</span>
+                    <button class="btn2" onclick="toast('复制 claude /login，粘到终端跑一次')"><svg class="g s12"><use href="#i-copy"/></svg>登录命令</button>
+                  </span>
+                  <span class="stcol">
+                    <span class="st miss" data-s="set-fresh"><i></i><b>本机没找到</b></span>
+                    <span class="st" data-s="set-pick set-connecting set-ok set-fail"><i></i><b>首次使用会下载</b></span>
+                    <span class="st want" data-s="set-login"><i></i><b>需登录</b></span>
+                  </span>
+                  <span class="swcol"><button class="switch" data-add="set-login" role="switch" aria-checked="false" aria-label="用 Claude Code" onclick="toast('打开＝选中并连它')"></button></span>
+                </div>
+
+                <!-- 3 DeepSeek Harness ｜ 本机 CLI -->
+                <div class="arow" data-add="set-ok set-fail">
+                  <span class="nm">DeepSeek Harness</span>
+                  <span class="ev" data-s="set-pick set-connecting set-login set-ok"><span class="t">/opt/homebrew/bin/dsh</span></span>
+                  <span class="ev err" data-s="set-fail" title="dsh: unknown command &quot;acp&quot;"><span class="t">unknown command "acp"</span>
+                    <button class="btn2" onclick="toast('开关关掉再打开＝重连一次')">重试</button>
+                  </span>
+                  <span class="stcol">
+                    <span class="st miss" data-s="set-fresh"><i></i><b>本机没找到</b></span>
+                    <span class="st" data-s="set-pick set-connecting set-login"><i></i><b>已装</b></span>
+                    <span class="st ok" data-s="set-ok"><i></i><b>可用</b></span>
+                    <span class="st bad" data-s="set-fail"><i></i><b>连不上</b></span>
+                  </span>
+                  <span class="swcol"><button class="switch" data-add="set-ok set-fail" role="switch" aria-checked="false" aria-label="用 DeepSeek Harness" onclick="toast('打开＝选中并连它（本机 CLI，不用下载）')"></button></span>
+                </div>
+
+                <!-- 4 OpenCode ｜ 本机 CLI，没装 -->
+                <div class="arow">
+                  <span class="nm">OpenCode</span>
+                  <span class="ev"></span>
+                  <span class="stcol"><span class="st miss"><i></i><b>本机没找到</b></span></span>
+                  <span class="swcol"><button class="switch" role="switch" aria-checked="false" disabled aria-label="OpenCode 没装，不能选"></button></span>
+                </div>
+
+                <!-- 自定义命令：高级用法，一行，别占一整块 -->
+                <div class="arow custom idle">
+                  <span class="nm">自定义</span>
+                  <span class="cmdinput empty" data-s="set-fresh set-pick set-connecting set-ok set-login set-fail">例如 npx -y qwen-acp</span>
                 </div>
               </div>
-              <p class="why" style="text-align:left;margin:7px 0 0">两条 <code>npx</code> 的不需要你装：首次运行自动下载到 npm 缓存。两条本机 CLI 的要自己装，Bay 只给可复制的命令，不代跑。</p>
             </div>
 
             <div class="sgroup">
-              <div class="sgh"><b>翻译</b><small>行右键、Agent 面板的落点、输入框里的 /translate 都用它</small></div>
-              <div class="setrows">
-                <div class="srow"><div class="lb">目标语言<small>「翻译」不带参数时用它。</small></div><div class="ctl"><span class="mono">简体中文</span></div></div>
-                <div class="srow"><div class="lb">翻译规则<small>改完从下一场会话生效。</small></div><div class="ctl"><span class="mono">内置默认</span></div></div>
-              </div>
+              <p class="scope">下面这些分组照旧（环境说明、翻译、结果面板、缓存），本原型只重做上面这张表。</p>
             </div>
           </div>
         </div>
@@ -372,64 +334,62 @@ run 'dsh --help'</div>
       <div class="statusbar"><span>⚙ 设置</span><span style="margin-left:auto">Agents 与能力</span></div>
     </section>
 
-    <!-- ================= Agent 面板空态 ================= -->
+    <!-- ================= Agent 面板 ================= -->
     <section class="pane agent focus" data-s="pane-pick pane-none">
       <div class="phead">
-        <span class="pick"><svg class="g s14"><use href="#i-spark"/></svg><span>选择 agent</span><span class="c"><svg class="g s12"><use href="#i-chev"/></svg></span></span>
+        <span class="pick"><svg class="g s14"><use href="#i-spark"/></svg><span>选择 agent</span></span>
         <span class="live">未配置</span>
         <span class="r"><button class="pbtn"><svg class="g s12"><use href="#i-rotate"/></svg></button><button class="pbtn"><svg class="g s12"><use href="#i-more"/></svg></button></span>
       </div>
       <div class="chat">
         <div class="setupbox">
-          <h3><svg class="g s14"><use href="#i-spark"/></svg>选一个本机的 agent</h3>
-          <p>Bay 不含模型、不存 API key——文件交给它，模型在它那边。选完就能对话和翻译。</p>
-
-          <!-- 探测到东西 -->
-          <div data-s="pane-pick">
-            <div class="found">探测到本机装了</div>
-            <button class="pickrow" onclick="toast('选中并立刻握手一次')">
-              <span class="nm"><span class="st ok"><i></i></span>DeepSeek Harness</span>
-              <span class="meta"><code>/opt/homebrew/bin/dsh</code></span>
-              <span class="go">用它 ›</span>
-            </button>
-            <button class="pickrow" onclick="toast('选中并立刻握手一次；首次 npx 要下载')">
-              <span class="nm"><span class="st"><i></i></span>Codex</span>
-              <span class="meta">首次使用会下载 · Node 22.1</span>
-              <span class="go">用它 ›</span>
-            </button>
-            <button class="pickrow" onclick="toast('它还要在终端 claude /login；登录会给你一条可复制的命令')">
-              <span class="nm"><span class="st want"><i></i></span>Claude Code</span>
-              <span class="meta">要先在终端 <code>claude /login</code></span>
-              <span class="go">用它 ›</span>
-            </button>
-            <button class="pickrow none" onclick="toast('习惯别的 agent？写一条启动命令')">
-              <span class="nm"><span class="st miss"><i></i></span>OpenCode</span>
-              <span class="meta">本机没找到</span>
-              <span class="go muted">自定义命令… ›</span>
-            </button>
-          </div>
-
-          <!-- 一个都没装 -->
-          <div data-s="pane-none">
-            <div class="found">本机没探测到可用的 agent</div>
-            <button class="pickrow none">
-              <span class="nm"><span class="st miss"><i></i></span>Codex</span>
-              <span class="meta">要 <code>Node</code>；装好后首次运行自动下载</span>
-              <span class="go muted">查看说明 ›</span>
-            </button>
-            <button class="pickrow none">
-              <span class="nm"><span class="st miss"><i></i></span>Claude Code</span>
-              <span class="meta">要 <code>Node 22+</code>；还要在终端登录</span>
-              <span class="go muted">查看说明 ›</span>
-            </button>
-            <div class="allnone">
-              <b>最快的路：装 DeepSeek Harness</b>
-              <p>它是本机 CLI，装上就能用，不用 Node、不用下载包。</p>
-              <div class="cmdrow"><code>安装命令待定</code><button class="btn2" onclick="toast('复制这条命令，粘到终端')"><svg class="g s12"><use href="#i-copy"/></svg>复制</button></div>
+          <p class="lead" data-s="pane-pick">探到的都在这里。打开开关就用它，翻译和对话都走它。</p>
+          <p class="lead" data-s="pane-none">本机没探到 agent。装好回来自动重探，或填一条自定义命令。</p>
+          <div class="setrows pane">
+            <div class="prow">
+              <span class="nm">DeepSeek Harness</span>
+              <span class="ev">/opt/homebrew/bin/dsh</span>
+              <span class="stcol"><span class="st"><i></i><b>已装</b></span></span>
+              <span class="swcol"><button class="switch" role="switch" aria-checked="false" aria-label="用 DeepSeek Harness" onclick="toast('选中并连一次（本机 CLI）')"></button></span>
+            </div>
+            <div class="prow">
+              <span class="nm">Codex</span>
+              <span class="ev">Node 26.13</span>
+              <span class="stcol"><span class="st"><i></i><b>首次使用会下载</b></span></span>
+              <span class="swcol"><button class="switch" role="switch" aria-checked="false" aria-label="用 Codex" onclick="toast('选中并连一次；首次要下载包')"></button></span>
+            </div>
+            <div class="prow off" data-s="pane-pick">
+              <span class="nm">OpenCode</span>
+              <span class="ev"></span>
+              <span class="stcol"><span class="st miss"><i></i><b>本机没找到</b></span></span>
+              <span class="swcol"><button class="switch" role="switch" aria-checked="false" disabled></button></span>
+            </div>
+            <div class="prow off" data-s="pane-none">
+              <span class="nm">Codex</span>
+              <span class="ev">缺 Node</span>
+              <span class="stcol"><span class="st miss"><i></i><b>本机没找到</b></span></span>
+              <span class="swcol"><button class="switch" role="switch" aria-checked="false" disabled></button></span>
+            </div>
+            <div class="prow off" data-s="pane-none">
+              <span class="nm">Claude Code</span>
+              <span class="ev">缺 Node</span>
+              <span class="stcol"><span class="st miss"><i></i><b>本机没找到</b></span></span>
+              <span class="swcol"><button class="switch" role="switch" aria-checked="false" disabled></button></span>
+            </div>
+            <div class="prow off" data-s="pane-none">
+              <span class="nm">DeepSeek Harness</span>
+              <span class="ev"></span>
+              <span class="stcol"><span class="st miss"><i></i><b>本机没找到</b></span></span>
+              <span class="swcol"><button class="switch" role="switch" aria-checked="false" disabled></button></span>
+            </div>
+            <div class="prow off" data-s="pane-none">
+              <span class="nm">OpenCode</span>
+              <span class="ev"></span>
+              <span class="stcol"><span class="st miss"><i></i><b>本机没找到</b></span></span>
+              <span class="swcol"><button class="switch" role="switch" aria-checked="false" disabled></button></span>
             </div>
           </div>
-
-          <p class="why" style="text-align:left;margin:14px 0 0">没有想用的？<b>自定义命令…</b> 可以填任何 ACP 客户端的启动命令。翻译入口不会消失——点了还会回到这一屏。</p>
+          <div class="customrow"><button class="btn2" onclick="toast('填自己的 ACP 启动命令')">自定义命令…</button></div>
         </div>
       </div>
       <div class="composer"><div class="box">先选一个 agent…</div><div class="send"><svg class="g s12"><use href="#i-send"/></svg></div></div>
@@ -442,30 +402,33 @@ run 'dsh --help'</div>
 
 <div class="grid" style="margin-top:2px">
   <div class="note">
-    <h2>状态怎么分（五档，三个点）</h2>
+    <h2>状态只剩六个词</h2>
     <ul>
-      <li><b>可用</b>：握手过了一次，配置项也拿到了。</li>
-      <li><b>已安装 · 未验证</b>：PATH 上找到了，还没起过进程。</li>
-      <li><b>首次使用会下载</b>：npx 型。包不在本机是正常的，不是「没装」。</li>
-      <li><b>还需登录</b>：initialize 报了 <code>auth_methods</code> 里有 terminal 方式。</li>
-      <li><b>本机没找到 / 不可用</b>：缺二进制，或者进程起来了但握手失败。</li>
+      <li><b>本机没找到</b>：PATH 上没有它（或者缺 Node）。</li>
+      <li><b>首次使用会下载</b>：npx 型，包还没下过。</li>
+      <li><b>已装</b>：本机 CLI 在，开关还没打开过。</li>
+      <li><b>连接中…</b>：正在起进程（首次 npx 可能要几分钟）。</li>
+      <li><b>可用</b>：握手 + 建会话都过了。</li>
+      <li><b>需登录</b> / <b>连不上</b>：建会话失败（agent 报了登录方式）/ 进程起不来（证据列给报错首行）。</li>
     </ul>
   </div>
   <div class="note">
-    <h2>哪些是自动的，哪些不是</h2>
+    <h2>删掉了什么</h2>
     <ul>
-      <li><b>自动</b>：<code>command -v</code> + <code>node -v</code>，几十毫秒、无网络、不起进程。启动时一次，进这一页一次。</li>
-      <li><b>手动</b>：握手。要真起进程，npx 那三条首次几十秒到几分钟，所以不在启动时替你拉。</li>
-      <li><b>不承诺</b>：ACP 没有「列本机所有 agent」的机制，能报的只是候选表 ∩ PATH。</li>
-      <li><b>要修的老坑</b>：PATH 现在探一次永久复用，装完再验证会一直失败——失败路径要重探。</li>
+      <li><b>Agent 下拉行</b>：表格本身就是选择器，两套选择器留一套。</li>
+      <li><b>「启动命令」常驻行</b>：降成表尾一行「自定义」。</li>
+      <li><b>「本机探测」整组</b>：状态并进同一行，同一件事不再说两遍。</li>
+      <li><b>「用它 / 验证连接 / 重新探测」三种按钮</b>：行尾一个开关代替——开关＝当前用谁，打开就连；探测每次进页自动做。</li>
+      <li><b>每行两句散文</b>：全部删掉，只留下方那一行说明。</li>
+      <li><b>协议名词</b>：<code>session/new</code>、<code>auth_methods</code>、<code>pnpm tauri dev</code> 不上界面。</li>
     </ul>
   </div>
   <div class="note">
     <h2>要你点头的三处</h2>
     <ul>
-      <li><b>空态从「一个按钮」变成「四条状态」</b>：新人第一屏就知道缺什么、点哪个。</li>
-      <li><b>失败不再甩协议英文</b>：换成 stderr 尾巴 + 两个下一步。</li>
-      <li><b>安装命令待补两条</b>：<code>dsh</code> / <code>opencode</code> 的官方安装命令要写进预设；两条 npx 的不用装。</li>
+      <li><b>开关就是「用它」，同一时刻只有一个亮</b>：打开＝选中并连一次（这就是「探测能不能连上」），关掉＝断开。</li>
+      <li><b>没下过包的 npx 型，打开开关才开始下载</b>——不会因为打开设置页就偷偷开始。</li>
+      <li><b>面板空态和设置页用同一张表、同一套词</b>。</li>
     </ul>
   </div>
 </div>
@@ -473,7 +436,7 @@ run 'dsh --help'</div>
 <script>
 (function () {
   var root = document.documentElement;
-  var valid = ['set-fresh','set-ready','set-login','set-fail','set-ok','pane-pick','pane-none'];
+  var valid = ['set-fresh','set-pick','set-connecting','set-ok','set-login','set-fail','pane-pick','pane-none'];
   var scene = null;
 
   function applyScene(s) {
@@ -484,6 +447,9 @@ run 'dsh --help'</div>
     Array.prototype.forEach.call(document.querySelectorAll('[data-s]'), function (el) {
       if (el.closest('#scen')) return;
       el.hidden = el.dataset.s.split(/\s+/).indexOf(s) < 0;
+    });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-add]'), function (el) {
+      el.classList.toggle('on', el.dataset.add.split(/\s+/).indexOf(s) >= 0);
     });
     if (location.hash.replace('#', '') !== s) history.replaceState(null, '', '#' + s);
   }
@@ -515,7 +481,7 @@ run 'dsh --help'</div>
 
   function fromHash() {
     var h = (location.hash || '').replace('#', '');
-    if (valid.indexOf(h) >= 0) applyScene(h); else if (!scene) applyScene('set-fresh');
+    if (valid.indexOf(h) >= 0) applyScene(h); else if (!scene) applyScene('set-pick');
   }
   window.addEventListener('hashchange', fromHash);
   fromHash();

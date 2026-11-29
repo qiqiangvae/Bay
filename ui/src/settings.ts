@@ -2,15 +2,13 @@ import { ACCENT_PRESETS, cleanAccent, isPresetAccent } from './accent';
 import { fontWarningText } from './fontpick';
 import { esc, pretty } from './format';
 import { activeApp } from './apps';
-import { agentRuntime } from './agent';
+import { agentLink } from './agent';
 import {
   AGENT_PRESETS,
-  agentCommandLabel,
-  agentDisplayName,
   agentProbeError,
   agentProbes,
-  availabilityOf,
-  availabilityText,
+  agentRowHTML,
+  agentRowState,
   presetByCommand,
 } from './agentpresets';
 import { BAY_ENVIRONMENT } from './prompt';
@@ -248,8 +246,7 @@ const ignoreRow = (): string =>
  * 它是 Bay 与 agent 的约定（你在我这儿、手上有哪几个工具、边界在哪），不是个人偏好。
  */
 const environmentRow = (): string =>
-  `<div class="setrow col"><span class="lbl"><b>环境说明</b><span class="desc">所有能力共用，固定不可改：Bay 是什么、给你哪几个工具、边界在哪。跟下面的能力规则一起，建会话时作为系统提示词交给 agent（append，不覆盖它自己的指令）。</span></span>` +
-  `<pre class="envnote">${esc(BAY_ENVIRONMENT)}</pre></div>`;
+  `<div class="setrow col"><pre class="envnote">${esc(BAY_ENVIRONMENT)}</pre></div>`;
 
 /** 这一轮翻译实际用的规则：没改过就是内置那份。 */
 export const effectiveTranslateRules = (): string => store.translateRules.trim() || TRANSLATE_RULES;
@@ -275,148 +272,46 @@ const turnMessageRow = (): string => {
   );
 };
 
-/** 状态点：设置页那一列与面板空态同一套语汇（实心绿＝能用，空心＝缺东西，实心红＝坏了）。 */
-const agentDot = (mark: 'ok' | 'off' | 'warn' | 'bad'): string => `<span class="adot ${mark}"></span>`;
-
-/** 一行状态的右侧：点 + 一句话。 */
-const agentMark = (mark: 'ok' | 'off' | 'warn' | 'bad', text: string): string =>
-  `<span class="agentmark">${agentDot(mark)}${esc(text)}</span>`;
-
 /**
- * 连接行：未配置 → 没装 → 装了没验 → 需登录 → 不可用 → 可用。
- * 「装了没」只来自探测（`command -v`），「能用吗」只来自握手——两件事分开说，
- * 别让一句协议英文替用户回答。
+ * Agent 表：四个内置项各一行 + 自定义一行。
+ * 探测自动（进这一页就探一次），开关就是「用它」——打开就连一次，关掉就断开。
  */
-function agentConnectionRow(): string {
-  const runtime = agentRuntime();
-  const command = store.agentCommand.trim();
-  const verify = (text = '验证连接') =>
-    `<button class="linkbtn" data-agentverify="1">${text}</button>`;
-  const reprobe = `<button class="linkbtn" data-agentprobe="1">重新探测</button>`;
-
-  if (!command) {
-    // 还没选：探测到什么就直接把它推出来，省一次「去菜单里找」。
-    const candidate = AGENT_PRESETS.find((preset) => {
-      const state = availabilityOf(preset.command, agentProbes()).state;
-      return state === 'installed' || state === 'downloads';
-    });
-    return row(
-      '连接',
-      candidate
-        ? `还没选。本机探测到 <b>${esc(candidate.name)}</b>，点右边就用它。`
-        : '还没选。下面是本机探测结果，都没有就照它写的那条命令装一个。',
-      candidate
-        ? `<button class="linkbtn" data-agentuse="${candidate.id}">用 ${esc(candidate.name)}</button>`
-        : `<button class="linkbtn" data-agentmenu="1">选择 agent…</button>`,
+function agentTable(): string {
+  const failed = agentProbeError();
+  if (failed) {
+    // 拿不到本机结果时不能假装「没装」：说清楚是探测没成，给一次重试。
+    return (
+      `<div class="agentrow"><span class="nm">本机探测</span>` +
+      `<span class="ev err" title="${esc(failed)}"><span class="t">${esc(failed)}</span>` +
+      `<button class="linkbtn" data-agentprobe="1">再试一次</button></span>` +
+      `<span class="stcol"><span class="st"><span class="adot bad"></span>没拿到</span></span>` +
+      `<span class="switch" aria-hidden="true" disabled></span></div>`
     );
   }
-
-  const preset = presetByCommand(command);
-  const availability = availabilityOf(command, agentProbes());
-
-  if (runtime.connected && runtime.sessionError) {
-    // 握手通了、会话没建成：多半是没登录。登录命令只有预设知道，别猜。
-    const login = preset?.login;
-    const methods = runtime.authMethods.length
-      ? `agent 报的登录方式：${runtime.authMethods.join('、')}。`
-      : '';
-    const desc = login
-      ? `握手通了，但建会话失败——这个 agent 要先在终端登录一次：<code>${esc(login)}</code>。${methods}`
-      : `握手通了，但建会话失败。原因：<code>${esc(runtime.sessionError)}</code>${methods}`;
-    const action = login
-      ? `<button class="linkbtn" data-agentcopy="${esc(login)}">复制登录命令</button>${verify('再验证')}`
-      : verify('再验证');
-    return row('连接', desc, `${agentMark('warn', '需登录')}${action}`);
-  }
-
-  if (runtime.connected) {
-    return row(
-      '连接',
-      '上次验证通过。模型 / 推理强度这些配置项由 agent 在建会话时报上来。',
-      `${agentMark('ok', `${agentDisplayName(runtime.name) || 'Agent'} · 可用`)}${verify('再验证')}`,
-    );
-  }
-
-  if (availability.state === 'missing') {
-    const install = preset?.install;
-    const desc = availability.needsNode
-      ? '这条命令要 npx，本机没有 Node。装 Node 22 以上再来验证。'
-      : 'PATH 上没找到这条命令。装好之后点「重新探测」——不用重启 Bay。';
-    return row(
-      '连接',
-      desc,
-      availability.needsNode
-        ? agentMark('off', '没有 Node')
-        : `${agentMark('off', '本机没找到')}${install ? `<button class="linkbtn" data-agentcopy="${esc(install)}">复制安装命令</button>` : ''}${reprobe}`,
-    );
-  }
-
-  if (availability.state === 'unknown') {
-    const failed = agentProbeError();
-    return failed
-      ? row(
-          '连接',
-          `探测没成：<code>${esc(failed)}</code>。这多半是应用还没重新编译——Rust 的改动热重载不进去，<code>pnpm tauri dev</code> 重启一次就好。`,
-          `${agentMark('bad', '探测失败')}${reprobe}`,
-        )
-      : row('连接', '正在探测本机装了什么……', agentMark('off', '探测中'));
-  }
-
-  if (runtime.error) {
-    // 命令在，但进程起不来 / 握手失败：把 agent 自己说的话摆出来，别只留一句英文。
-    return row(
-      '连接',
-      '握手失败。命令本身在，是 agent 自己起不来——下面这几行是它报的。' +
-        `<pre class="agentlog">${esc(runtime.error)}</pre>`,
-      `${agentMark('bad', '不可用')}${verify('重新验证')}${reprobe}`,
-    );
-  }
-
-  const detail = availability.state === 'installed' ? availability.resolved : '首次使用会下载';
-  return row(
-    '连接',
-    '找到了，还没验证。验证会真起一次进程（npx 那两条首次要下载，可能几十秒到几分钟）。',
-    `${agentMark('off', '已安装 · 未验证')}<span class="agentpath">${esc(detail)}</span>${verify()}`,
+  const current = presetByCommand(store.agentCommand)?.id;
+  const link = agentLink();
+  return (
+    AGENT_PRESETS.map((preset) => agentRowHTML(preset, current === preset.id, link)).join('') +
+    agentCustomRow()
   );
 }
 
-/** 四条预设各要什么前置：新人最缺的就是这张表。 */
-const agentPresetRows = (): string => {
-  const failed = agentProbeError();
-  if (failed) {
-    return (
-      `<div class="setrow col"><span class="lbl"><b>探测失败</b>` +
-      `<span class="desc">拿不到本机结果，所以这四条都没有结论：<code>${esc(failed)}</code>` +
-      `<br>如果这份界面是热重载进来的，重启一次 <code>pnpm tauri dev</code>（Rust 改动不进热更新）；否则点右边再试一次。</span></span>` +
-      `<span class="val">${agentMark('bad', '探测失败')}<button class="linkbtn" data-agentprobe="1">重新探测</button></span></div>`
-    );
-  }
-  return AGENT_PRESETS.map((preset) => {
-    const availability = availabilityOf(preset.command, agentProbes());
-    const text = availabilityText(availability);
-    const picked = presetByCommand(store.agentCommand)?.id === preset.id;
-    let action = '';
-    if (availability.state === 'missing') {
-      action = preset.install
-        ? `<button class="linkbtn" data-agentcopy="${esc(preset.install)}">复制安装命令</button>`
-        : '';
-    } else if (picked) {
-      action = '<span class="agentcurrent">当前</span>';
-    } else {
-      action = `<button class="linkbtn" data-agentuse="${preset.id}">用它</button>`;
-    }
-    return (
-      `<div class="setrow"><span class="lbl"><b>${esc(preset.name)}</b>` +
-      `<span class="desc">${esc(preset.note)}</span>` +
-      `<span class="desc mono">${esc(text.detail)}</span></span>` +
-      `<span class="val">${agentMark(text.mark, text.text)}${action}</span></div>`
-    );
-  }).join('');
-};
-
-const agentCommandInput = (): string =>
-  `<input class="cmdinput" data-agentcmd="1" value="${esc(store.agentCommand)}" placeholder="例如 npx -y qwen-acp"` +
-  ` aria-label="启动命令" autocomplete="off" spellcheck="false">`;
+/** 自定义命令：输入框就是开关——填了它，四个内置项的开关自然都灭。 */
+function agentCustomRow(): string {
+  const custom = store.agentCommand !== '' && !presetByCommand(store.agentCommand);
+  const state = custom ? agentRowState(store.agentCommand, true, agentLink(), agentProbes()) : null;
+  const word = state
+    ? `<span class="st"><span class="adot ${state.mark}"></span>${esc(state.word)}</span>`
+    : '';
+  const detail = state?.detail ? ` title="${esc(state.detail)}"` : '';
+  return (
+    `<div class="agentrow custom${custom ? ' on' : ''}"${detail}>` +
+    `<span class="nm">自定义</span>` +
+    `<input class="cmdinput" data-agentcmd="1" value="${esc(custom ? store.agentCommand : '')}"` +
+    ` placeholder="例如 npx -y qwen-acp" aria-label="自定义启动命令" autocomplete="off" spellcheck="false">` +
+    `<span class="stcol">${word}</span></div>`
+  );
+}
 
 /** 常用语言：最多三个 chip，点一下加入 / 取消；满了再点新的会顶掉最早那个。 */
 const quickLangChips = (): string =>
@@ -511,20 +406,16 @@ const searchGroup = (): string =>
   `<p class="modnote">在被搜索的目录里放一个 <code>.bayignore</code>，只对它及其子目录生效，与全局规则叠加；按目录各自维护，不占一条设置。</p>`;
 
 const agentsGroup = (): string =>
-  group(
+  groupWithDesc(
     'Agent',
-    `<button class="setrow linkrow" data-agentmenu="1" aria-haspopup="menu"><span class="lbl"><b>Agent</b>` +
-      `<span class="desc">通过 ACP 接入；Bay 不含模型，也不保存 API key。要装的是 agent 自己，不是 ACP。</span></span>` +
-      `<span class="val">${esc(agentCommandLabel(store.agentCommand))}${I.chevD}</span></button>` +
-      agentConnectionRow() +
-      row('启动命令', '从 DMG 或访达启动时 PATH 里没有 nvm、homebrew；找不到命令就填绝对路径。', agentCommandInput()),
+    '进这一页探一次本机装了什么。开关＝当前用谁：打开就连一次，关掉就断开。装完回来自动重探。',
+    agentTable(),
   ) +
   groupWithDesc(
-    '本机探测',
-    '只查 PATH 上有没有，不起进程、不联网；「能不能用」要点上面那行的验证。',
-    agentPresetRows(),
+    '环境说明',
+    '所有能力共用，固定不可改：Bay 是什么、给你哪几个工具、边界在哪。跟能力规则一起，建会话时作为系统提示词交给 agent（append，不覆盖它自己的指令）。',
+    environmentRow(),
   ) +
-  group('环境说明', environmentRow()) +
   groupWithDesc(
     '翻译',
     '行右键、Agent 面板的落点、输入框里的 <code>/translate</code> 都用它。关掉＝这些动作从所有菜单和面板里消失。',

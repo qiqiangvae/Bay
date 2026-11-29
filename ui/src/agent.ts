@@ -4,9 +4,8 @@ import {
   AGENT_PRESETS,
   agentProbeError,
   agentProbes,
-  availabilityOf,
-  availabilityText,
-  type AgentAvailability,
+  agentRowHTML,
+  type AgentLink,
 } from './agentpresets';
 import type { AgentConfigOption } from './ipc';
 import { mdToHtml } from './md';
@@ -774,66 +773,41 @@ function findBarHTML(pageId: string): string {
 }
 
 /**
- * 未配置时的空态：探测到的 agent 直接可点，选它＝写命令 + 立刻握手，不跳设置页。
- * 一个都没探测到时才退到「先装一个」，说清缺的是 Node 还是它自己。
+ * 未配置时的空态：四个内置项一张表，开关就是「用它」——打开＝写命令 + 立刻连一次，不跳设置页。
+ * 和设置页那一张表逐字相同，只是没有「自定义」行。
  */
 function setupHTML(): string {
-  const probes = agentProbes();
-  if (!probes.length) {
-    const failed = agentProbeError();
-    if (failed) {
-      return (
-        `<div class="agent-setup"><b>探测失败</b>` +
-        `<p>${esc(failed)}</p>` +
-        `<p class="fine">应用没重新编译时也会这样：Rust 的改动热重载不进去，重启一次 <code>pnpm tauri dev</code>。</p>` +
-        `<button data-agentprobe="1" class="setup-btn">重新探测</button></div>`
-      );
-    }
-    return `<div class="agent-setup"><b>选一个本机的 agent</b><p>正在探测本机装了什么……</p></div>`;
-  }
-  const ranked = AGENT_PRESETS.map((preset) => ({
-    preset,
-    availability: availabilityOf(preset.command, probes),
-  })).sort((a, b) => rankOf(a.availability) - rankOf(b.availability));
-  const usable = ranked.filter(({ availability }) => availability.state === 'installed' || availability.state === 'downloads');
-  if (!usable.length) {
+  const failed = agentProbeError();
+  if (failed) {
     return (
-      `<div class="agent-setup">` +
-      `<b>本机没探测到 agent</b>` +
-      `<p>要 npx 的那两条得先装 Node；要本机 CLI 的那两条得自己装，装完点「重新探测」就行，不用重启 Bay。</p>` +
-      `<button data-agentmenu="1" class="setup-btn">选择其他…</button>` +
-      `<p class="fine">自定义命令可以填任何 ACP 客户端的启动命令。</p>` +
-      `</div>`
+      `<div class="agent-setup"><b>没拿到本机探测结果</b>` +
+      `<p>${esc(failed)}</p>` +
+      `<button class="setup-btn" data-agentprobe="1">再试一次</button>` +
+      `<p class="fine">一直不行就重启 Bay。</p></div>`
     );
   }
-  const rows = usable
-    .slice(0, 3)
-    .map(({ preset, availability }) => {
-      const text = availabilityText(availability);
-      const detail = text.text + (text.detail ? ` · ${text.detail}` : '');
-      return (
-        `<button class="estart" data-agentuse="${preset.id}">` +
-        `<span class="adot ${text.mark}"></span>` +
-        `<span><b>${esc(preset.name)}</b><small>${esc(detail)}</small></span></button>`
-      );
-    })
-    .join('');
+  if (!agentProbes().length) {
+    return `<div class="agent-setup"><b>选一个 agent</b><p>正在探测本机装了什么……</p></div>`;
+  }
+  const link = agentLink();
   return (
-    `<div class="agent-setup agent-setup-pick">` +
-    `<b>选一个本机的 agent</b>` +
-    `<p>Bay 不含模型、不存 API key——文件交给它，模型在它那边。选完就能对话和翻译。</p>` +
-    rows +
-    `<p class="fine">没有想用的？<button class="linkbtn" data-agentmenu="1">自定义命令…</button> 填任何 ACP 客户端的启动命令。</p>` +
+    `<div class="agent-setup agent-choose">` +
+    `<p class="lead">探到的都在这里。打开开关就用它，翻译和对话都走它。</p>` +
+    `<div class="setrows">${AGENT_PRESETS.map((preset) => agentRowHTML(preset, false, link)).join('')}</div>` +
+    `<p class="fine">没有想用的？<button class="linkbtn" data-agentmenu="1">自定义命令…</button></p>` +
     `</div>`
   );
 }
 
-/** 排序用：本机 CLI 先（装好就能用），然后是「首次要下载」的，其余垫底。 */
-function rankOf(availability: AgentAvailability): number {
-  if (availability.state === 'installed') return 0;
-  if (availability.state === 'downloads') return 1;
-  if (availability.state === 'unknown') return 2;
-  return 3;
+/** 行渲染要的那一小撮运行时状态：能不能连、连上了没、报了什么。 */
+export function agentLink(): AgentLink {
+  const runtime = agentRuntime();
+  return {
+    connected: runtime.connected,
+    connecting: runtime.connecting,
+    sessionError: runtime.sessionError ?? '',
+    error: runtime.error,
+  };
 }
 
 /** 空态：三件能做的事 + 一行拖放说明，不是一句「说点什么」。 */

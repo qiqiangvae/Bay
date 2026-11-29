@@ -2,9 +2,11 @@
  * 内置 agent 列表：四个 ACP 实现各一条启动命令，剩下的一律走「自定义命令」。
  * 应用只会 `sh -c "<command>"` 起子进程、走 stdio 说 ACP，所以这里只存命令字符串。
  *
- * 这里也负责回答「本机到底有没有」：`agent_probe` 只解析首 token（几十毫秒、不起进程），
- * 结果缓存在内存里；握手是另一回事，仍然由设置页的「验证连接」手动触发。
+ * 这里也负责回答两个问题：本机装没装（`agent_probe`，几十毫秒、不起进程），
+ * 以及「当前这个能不能连上」（看运行时握手结果）。两者的说法汇总在 agentRowState 里，
+ * 设置页和面板空态共用同一条行渲染。
  */
+import { esc } from './format';
 import { ipc, type AgentProbe } from './ipc';
 
 export type AgentPresetId = 'codex' | 'claude' | 'dsh' | 'opencode';
@@ -124,28 +126,99 @@ export function availabilityOf(command: string, probes: AgentProbe[]): AgentAvai
   return { state: 'installed', resolved: probe.resolved };
 }
 
-/** 状态的词与颜色：设置页那一行和面板空态用同一套，别各写一份。 */
-export function availabilityText(availability: AgentAvailability): {
-  mark: 'ok' | 'off' | 'warn' | 'bad';
-  text: string;
+/** 开关亮着的那个 agent 的运行时握手结果；其余行只看本机探测。 */
+export type AgentLink = { connected: boolean; connecting: boolean; sessionError: string; error: string };
+
+/**
+ * 一行的说法。点与词一一对应：实心绿＝能跑完，空心 accent＝要你去做一步，
+ * 实心灰＝有但还没连，空心灰＝本机没有，实心红＝坏了。
+ * `detail` 是「证据」列：路径 / Node 版本 / 登录命令 / 报错首行，只放一行。
+ */
+export type AgentRowState = {
+  word: string;
+  mark: '' | 'ok' | 'off' | 'warn' | 'bad';
   detail: string;
-} {
-  switch (availability.state) {
-    case 'unknown':
-      return { mark: 'off', text: '正在探测…', detail: '' };
-    case 'missing':
-      return availability.needsNode
-        ? { mark: 'off', text: '没有 Node', detail: 'npx 起不来' }
-        : { mark: 'off', text: '本机没找到', detail: '' };
-    case 'downloads':
-      return {
-        mark: 'off',
-        text: '首次使用会下载',
-        detail: availability.node ? `Node ${availability.node.replace(/^v/, '')}` : '',
-      };
-    case 'installed':
-      return { mark: 'ok', text: '已安装', detail: availability.resolved };
+  /** 证据是报错，要标红。 */
+  err: boolean;
+  /** 本机没有（还在探测也算）：开关按不下去。 */
+  locked: boolean;
+};
+
+const firstLine = (text: string): string => text.trim().split('\n')[0] ?? '';
+
+/** 纯函数，方便测：这条命令在这一行该说什么。 */
+export function agentRowState(
+  command: string,
+  current: boolean,
+  link: AgentLink,
+  probes: AgentProbe[],
+): AgentRowState {
+  const availability = availabilityOf(command, probes);
+  const install = (): AgentRowState => {
+    switch (availability.state) {
+      case 'unknown':
+        return { word: '探测中', mark: 'off', detail: '', err: false, locked: true };
+      case 'missing':
+        return {
+          word: '本机没找到',
+          mark: 'off',
+          detail: availability.needsNode ? '缺 Node' : '',
+          err: false,
+          locked: true,
+        };
+      case 'downloads':
+        return {
+          word: '首次使用会下载',
+          mark: '',
+          detail: availability.node ? `Node ${availability.node.replace(/^v/, '')}` : '',
+          err: false,
+          locked: false,
+        };
+      case 'installed':
+        return { word: '已装', mark: '', detail: availability.resolved, err: false, locked: false };
+    }
+  };
+  if (!current) return install();
+  if (link.connecting) return { ...install(), word: '连接中…', locked: false };
+  if (link.connected && link.sessionError) {
+    // 握手通了、建会话失败：多半是没登录。登录命令只有预设知道，别猜。
+    return {
+      word: '需登录',
+      mark: 'warn',
+      detail: presetByCommand(command)?.login || firstLine(link.sessionError),
+      err: false,
+      locked: false,
+    };
   }
+  if (link.connected) return { word: '可用', mark: 'ok', detail: install().detail, err: false, locked: false };
+  if (link.error) {
+    return { word: '连不上', mark: 'bad', detail: firstLine(link.error), err: true, locked: false };
+  }
+  return install();
+}
+
+/**
+ * 一行：名称 ｜ 证据 ｜ 状态 ｜ 开关。开关就是「用它」——同一时刻只有一行为真。
+ * 设置页与面板空态都调它，别各写一份。
+ */
+export function agentRowHTML(preset: AgentPreset, current: boolean, link: AgentLink): string {
+  const state = agentRowState(preset.command, current, link, probes);
+  const copy = (text: string | undefined, label: string): string =>
+    text ? `<button class="linkbtn" data-agentcopy="${esc(text)}">${label}</button>` : '';
+  let action = '';
+  if (state.err) action = '<button class="linkbtn" data-agentretry="1">重试</button>';
+  else if (state.word === '需登录') action = copy(preset.login, '登录命令');
+  else if (state.locked) action = copy(preset.install, '安装命令');
+  const detail = state.detail ? ` title="${esc(state.detail)}"` : '';
+  return (
+    `<div class="agentrow${current ? ' on' : ''}">` +
+    `<span class="nm">${esc(preset.name)}</span>` +
+    `<span class="ev${state.err ? ' err' : ''}"${detail}><span class="t">${esc(state.detail)}</span>${action}</span>` +
+    `<span class="stcol"><span class="st"><span class="adot ${state.mark}"></span>${esc(state.word)}</span></span>` +
+    `<button class="switch${current ? ' on' : ''}" role="switch" aria-checked="${current}"` +
+    ` aria-label="用 ${esc(preset.name)}" data-agentswitch="${preset.id}"${state.locked ? ' disabled' : ''}></button>` +
+    `</div>`
+  );
 }
 
 let probes: AgentProbe[] = [];

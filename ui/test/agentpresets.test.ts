@@ -3,9 +3,11 @@ import {
   AGENT_PRESETS,
   agentCommandLabel,
   agentPaneLabel,
+  agentRowHTML,
+  agentRowState,
   availabilityOf,
-  availabilityText,
   presetByCommand,
+  type AgentLink,
 } from '../src/agentpresets';
 
 describe('内置 agent 列表', () => {
@@ -85,14 +87,57 @@ describe('本机探测结果', () => {
     ).toEqual({ state: 'installed', resolved: '/Users/me/bin/my-agent' });
   });
 
-  it('状态词两边共用一份：缺 Node 与没装不是同一句话', () => {
-    expect(availabilityText({ state: 'missing', needsNode: true }).text).toBe('没有 Node');
-    expect(availabilityText({ state: 'missing', needsNode: false }).text).toBe('本机没找到');
-    expect(availabilityText({ state: 'downloads', node: 'v22.1.0' })).toEqual({
-      mark: 'off',
-      text: '首次使用会下载',
-      detail: 'Node 22.1.0',
+  const idle: AgentLink = { connected: false, connecting: false, sessionError: '', error: '' };
+  const probe = (cmd: string, resolved: string, node = '') => [{ command: cmd, resolved, node }];
+
+  it('没装 / 缺 Node / 首次会下载 / 已装：词只一个，细节进证据列', () => {
+    const dsh = command('dsh');
+    expect(agentRowState(dsh, false, idle, [])).toMatchObject({ word: '探测中', locked: true });
+    expect(agentRowState(dsh, false, idle, probe(dsh, ''))).toMatchObject({ word: '本机没找到', locked: true });
+    const claude = command('claude');
+    // 缺的是 Node，不是那个包：状态词还是「本机没找到」，证据列说清楚缺什么。
+    expect(agentRowState(claude, false, idle, probe(claude, ''))).toMatchObject({
+      word: '本机没找到',
+      detail: '缺 Node',
     });
-    expect(availabilityText({ state: 'installed', resolved: '/opt/homebrew/bin/dsh' }).mark).toBe('ok');
+    expect(agentRowState(claude, false, idle, probe(claude, '/usr/local/bin/npx', 'v22.1.0'))).toMatchObject({
+      word: '首次使用会下载',
+      mark: '',
+      detail: 'Node 22.1.0',
+      locked: false,
+    });
+    expect(agentRowState(dsh, false, idle, probe(dsh, '/opt/homebrew/bin/dsh'))).toMatchObject({
+      word: '已装',
+      detail: '/opt/homebrew/bin/dsh',
+    });
+  });
+
+  it('开关亮着看握手结果：连接中 / 可用 / 需登录 / 连不上', () => {
+    const claude = command('claude');
+    const probes = probe(claude, '/usr/local/bin/npx', 'v22.1.0');
+    expect(agentRowState(claude, true, { ...idle, connecting: true }, probes).word).toBe('连接中…');
+    expect(agentRowState(claude, true, { ...idle, connected: true }, probes)).toMatchObject({
+      word: '可用',
+      mark: 'ok',
+    });
+    // 需登录：有登录命令就摆出来，别把 session/new 的协议报错甩给用户。
+    expect(
+      agentRowState(claude, true, { ...idle, connected: true, sessionError: 'auth required' }, probes),
+    ).toMatchObject({ word: '需登录', mark: 'warn', detail: 'claude /login' });
+    // 连不上：证据列只放首行，完整报错在 title 里。
+    expect(
+      agentRowState(claude, true, { ...idle, error: 'boom: no such command\nstack...' }, probes),
+    ).toMatchObject({ word: '连不上', mark: 'bad', detail: 'boom: no such command', err: true });
+  });
+
+  it('行渲染：开关跟着当前走，没装的那个按不下去', () => {
+    const dsh = command('dsh');
+    const on = agentRowHTML(AGENT_PRESETS[2], true, { ...idle, connected: true });
+    expect(on).toContain('class="switch on"');
+    expect(on).toContain('data-agentswitch="dsh"');
+    expect(on).toContain('可用');
+    // 探测结果来自模块缓存：没有结果时一律 disabled，不给人一个按了没反应的开关。
+    expect(agentRowHTML(AGENT_PRESETS[3], false, idle)).toContain('disabled');
+    expect(dsh).toBeTruthy();
   });
 });
