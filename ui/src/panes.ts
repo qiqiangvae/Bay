@@ -94,7 +94,7 @@ function paneHTML(page: Page): string {
     const runtime = agentRuntime();
     const label = agentPaneLabel(store.agentCommand, runtime.name);
     const state = runtime.connected ? 'live' : runtime.connecting ? 'connecting' : 'idle';
-    return agentPaneHTML(page.id, label, state, isRunning());
+    return agentPaneHTML(page.id, label, store.agentCommand !== '', state, isRunning());
   }
   if (page.kind === 'translation') {
     const sub = shownSubmission(page.id);
