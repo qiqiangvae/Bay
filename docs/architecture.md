@@ -445,6 +445,7 @@ type ResultView = 'translate' | 'compare';
   "agentCommand": "",
   "translateLang": "zh-Hans",
   "translateQuickLangs": ["en", "ja", "zh-Hant"],
+  "translateRules": "",
   "translateEnabled": true,
   "compareOpenPlace": "group",
   "locCloud": true,
@@ -507,6 +508,7 @@ type ResultView = 'translate' | 'compare';
 | `terminalApp` / `editorApp` | bundle id，非字符串按空串读入；卸载后由前端回退到第一个可用项 |
 | `agentCommand` | 启动 ACP 客户端的 shell 命令；空串＝未配置（按预设判断显示名） |
 | `translateLang` / `translateQuickLangs` | 目标语言；快捷语言最多 3 个、必须来自内置语言表 |
+| `translateRules` | 翻译这条能力的规则（整段文本，空串＝内置那份）；随系统提示词在**建会话时**交给 agent |
 | `translateEnabled` / `compareOpenPlace` | 翻译总开关默认开（缺字段按开）；结果面板开在当前面板区右侧 `group` 或独立面板区 `ownGroup` |
 | `conflict` | `ask`（默认）\|`replace`\|`skip` |
 | `skipSearchNoise` / `searchIgnore` | 总开关缺省为开；规则是 gitignore 语法文本，缺字段时按开关迁移（开→默认 7 条、关→空串），读回统一 `\r\n` → `\n`，空串＝不过滤 |
@@ -700,12 +702,13 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 
 ### 9.13 Agent 与翻译
 
+- **系统提示词**：两段拼成一份，`session/new` 的 `systemPrompt`（`mode: append`，叠在 agent 自己的指令之上，不顶掉它的工具与安全约束）。前一段是**环境说明**（Bay 是什么、手上有 `bay_translation` / `bay_point` / `bay_open` 三个工具、边界在哪），写死在 `ui/src/prompt.ts`，设置页只读展示；后一段是**能力规则**（翻译怎么交付：字段口径、段落对应、`<src>/<dst>` 兜底），默认在 `TRANSLATE_RULES`，设置里可整段改（`translateRules`，空＝内置）。只有 agent 在 `initialize` 里宣告了 `sessionCapabilities.systemPrompt` 才发；没宣告就把同一段话前置到这一轮消息前面（聊天轮只带环境说明）。规则在**建会话时**落位，所以改完从下一场会话生效（面板头的刷新对话或重启）。
 - **连接**：设置页「Agent」里给一条启动命令（内置预设只提供默认值，命令可以是任何 ACP 客户端）。`agent_start` 用 `sh -c` 起子进程，PATH 用一次性探测的 login + interactive shell 结果（3s 超时，从 DMG / 访达启动时才有 homebrew、fnm 这些目录），然后走 ACP 握手：`initialize` → 取 `agentInfo`（有 `title` 用 `title`，否则用包名）→ `session/new` 带回配置项。握手完成才返回，失败把原因写进面板。**换命令会先杀掉旧进程**，上一代的收尾事件不许影响新一代的状态（`generation` 守卫）。
 - **一轮**：`agent_prompt` 只允许一轮在跑（Rust 侧记 `turn`，重复调用直接报「上一轮还没结束」）。流式通知按内容转成 `agent:update`：`chunk`（正文增量）/ `thought`（不进卡片）/ `tool`（一行工具名）；收尾一条 `done`（带 `stopReason`，`cancelled` 落成「已停止」）或 `error`。`agent_cancel` 只对正在跑的那轮生效，发 `session/cancel`。
 - **断连**：子进程退出或传输错误时 Rust 清状态并只发 `agent:status{connected:false}`；前端据此把在跑的那一轮补成失败卡片再重泵队列——不补的话那张卡片永远停在「翻译中」，队列也永远堵着（`agentTurn` 不落定就不发下一条）。
 - **队列与卡片**：一次 prompt 一张卡片（`待发 → 流式 → 完成 / 已停止 / 失败`），固定入口的翻译与手打对话共用。批量翻译按顺序喂、一次只发一条（ACP 一次只能跑一个 turn）。卡片按 `requestId` 挂在页面上，`agent:update` 找不到卡片就丢弃（页面重载后的迟到通知）。
 - **入口**：工具栏「打开」组的 `Agent` 按钮、行菜单的「翻译」/「翻译到 ▸」、以及把文件拖到 Agent 面板上（落在正文区＝翻译，落在输入框＝引用路径）。翻译受 `translateEnabled` 总开关管，关掉后整项不出现。
-- **翻译**：选中项按扩展名过滤出可翻译的，最多 20 个一批；prompt 要求每段用 `<src>` / `<dst>` 包裹，`parseSegments` 解析成段对；段数不一致就只保留整篇译文，结果页里也不给「对照」。这一轮**有成品**就把它露出来——与请求从哪个入口发起无关（右键翻译、拖到面板、对话里打一句走同一条路）；正文兜底只认打了 `<dst>` 的译文，普通回答不当成品、也不进结果历史。开的位置按 `compareOpenPlace`，开在当前面板区右侧或单独开一个面板区；用户手动关掉过一次之后，这一场对话不再自动弹。
+- **翻译**：选中项按扩展名过滤出可翻译的，最多 20 个一批；每个文件发出去的就是一行「翻成 <语言>：<路径>」——规则不在消息里。这一轮**有成品**就把它露出来——与请求从哪个入口发起无关（右键翻译、拖到面板、对话里打一句走同一条路）；正文兜底只认打了 `<dst>` 的译文，普通回答不当成品、也不进结果历史。开的位置按 `compareOpenPlace`，开在当前面板区右侧或单独开一个面板区；用户手动关掉过一次之后，这一场对话不再自动弹。
 - **结果页**：宽度 ≥640 双栏、≥420 堆叠、更窄折叠原文（三档跟着面板走，observer 在面板 DOM 重画后重新绑定）；`↑` / `↓` 逐段、`Esc` 回译文；正文只读，动作只有复制某段原文 / 译文。
 - **配置项**：Agent 在 `session/new` 里报上来的东西就是全部真值（`kind` 只有 `select` / `boolean`，`category` 决定摆哪儿）；Agent 没报就不显示这些控件，前端不猜默认模型。
 - **关页面**：`prunePages()` 在每次结构性改动（关标签、关面板区、单栏、删工作区）之后跑一次，按 `alivePageIds()` 把不在场的目录缓存、会话、卡片与结果文档一起丢掉。

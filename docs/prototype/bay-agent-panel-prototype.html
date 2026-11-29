@@ -371,6 +371,19 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
 .srow .ctl { flex: none; display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; color: var(--dim); font-size: 11.5px }
 .srow .ctl .selbox, .srow .ctl .seg2 { flex: none }
 .sghint { margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; background: var(--accent-soft); color: var(--text); font-size: 11.5px; line-height: 1.7 }
+/* 整行铺满的配置块（提示词这类多行文本） */
+.srow.col { flex-direction: column; align-items: stretch; gap: 8px }
+.srow.col .ctl { flex: none; flex-direction: column; align-items: stretch; justify-content: flex-start; gap: 7px }
+.pbox { width: 100%; min-height: 150px; resize: vertical; padding: 8px 10px; border: .5px solid var(--line); border-radius: 8px; background: var(--chip); color: var(--text); outline: none; font: 11.5px/1.7 ui-monospace, SFMono-Regular, Menlo, monospace }
+.pbox:focus { box-shadow: 0 0 0 1px var(--accent); border-color: transparent }
+.pfoot { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 11px; color: var(--dim) }
+.pfoot .sp { margin-left: auto }
+.pfoot .warn { color: var(--danger) }
+.pview { width: 100%; margin: 0; padding: 9px 11px; border: .5px solid var(--line); border-radius: 8px; background: var(--chip); color: var(--dim); white-space: pre-wrap; font: 11px/1.7 ui-monospace, SFMono-Regular, Menlo, monospace }
+.srow .ctl .msgpreview { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 8px; border-radius: 6px; background: var(--chip); color: var(--dim); font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace }
+.pvar-custom { display: none }
+.pane.custom .pvar-default { display: none }
+.pane.custom .pvar-custom { display: flex }
 .selbox { height: 24px; padding: 0 8px; border: .5px solid var(--line); border-radius: 6px; background: var(--list); display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text) }
 .selbox:hover { background: var(--hover) }
 .sw { width: 33px; height: 19px; border-radius: 10px; background: var(--accent-sel); position: relative; flex: none }
@@ -515,6 +528,7 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
     <button data-s="find">对话内查找</button>
     <button data-s="settings">设置页</button>
     <button data-s="settings-init">设置 · 未配置</button>
+    <button data-s="prompt">翻译规则</button>
     <button data-s="craft">工艺对照</button>
   </div>
 
@@ -1183,6 +1197,21 @@ print(len(reader.pages))   # 24</code></pre>
                       <div class="ctl" data-s="settings"><span class="mono">dsh acp</span></div>
                       <div class="ctl" data-s="settings-init"><span class="cmdempty">例如 npx -y qwen-acp</span></div>
                     </div>
+                    <!-- 环境说明：所有能力共用，写死在代码里，只展示不给改 -->
+                    <div class="srow col">
+                      <div class="lb">环境说明<small>所有能力共用，<b>固定不可改</b>：Bay 是什么、给你哪几个工具、边界在哪。跟下面的能力规则一起，建会话时作为<b>系统提示词</b>交给 agent（append，不覆盖它自己的指令）。</small></div>
+                      <div class="ctl">
+                        <pre class="pview">你在 Bay 里工作。Bay 是 macOS 上的文件管理器，你通过 ACP 接进来：左边是聊天，右边可能是文件列表或成品面板。
+
+Bay 给你三个工具，它们只做一件事——让东西出现在用户眼前：
+· `bay_translation`：把译文写进译文面板。
+· `bay_point`：在文件列表里圈出几个文件（描边，不改选中）。
+· `bay_open`：把一块面板开到眼前（目录页，或某份译文）。
+
+边界：这三个工具不写文件、不改选中、不关面板、不读布局；文件的读写与脚本执行都用你自己的工具。回执里有 hit / placed / created，拿它判断到底成没成。
+用户看得见的东西才算交付：长内容进面板，聊天里只说话。</pre>
+                      </div>
+                    </div>
                   </div>
                 </div>
 
@@ -1196,6 +1225,38 @@ print(len(reader.pages))   # 24</code></pre>
                     <div class="srow">
                       <div class="lb">「翻译为 ▸」的常用语言<small>最多三项；一个都不选时菜单里不出现这条子菜单。</small></div>
                       <div class="ctl"><span class="chips"><span class="on">简体中文</span><span class="on">英语</span><span>日语</span><span>韩语</span></span></div>
+                    </div>
+                    <!-- 翻译规则：建会话时作为系统提示词交给 agent；每轮消息只带「要翻什么 + 目标语言」 -->
+                    <div class="srow col pvar-default">
+                      <div class="lb">翻译规则<small>只写这一条能力的交付规矩，跟在「环境说明」后面一起交给 agent。改完从下一场会话生效——<code>/clear</code> 或重启；agent 不支持系统提示词时，自动拼在每条翻译消息前面。</small></div>
+                      <div class="ctl">
+                        <textarea class="pbox" spellcheck="false" aria-label="翻译规则">你在 Bay 里做翻译。用户消息只给两样东西：一个文件路径，或者要翻的原文，外加目标语言。
+
+· 结果用 `bay_translation` 提交：dst 是译文、src 是对应的原文，total 给总段数，lang 用消息里那个语言标签，path 用消息里那个路径。可以分批提交，同一轮里的几次合成一份。
+· `bay_translation` 不在直连工具里时，先用 ToolSearch 找到它。
+· 段落一一对应：不合并、不拆分、不加标题、不解释。
+· 工具确实用不了：按段落输出 &lt;src&gt;…&lt;/src&gt; / &lt;dst&gt;…&lt;/dst&gt;，段内不换行。
+· 文件你自己读，别把原文整段贴回对话。</textarea>
+                        <span class="pfoot"><span>内置默认</span><span class="sp"></span><button class="btn2" disabled>恢复默认</button></span>
+                      </div>
+                    </div>
+                    <div class="srow col pvar-custom" id="promptRules">
+                      <div class="lb">翻译规则<small>只写这一条能力的交付规矩，跟在「环境说明」后面一起交给 agent。改完从下一场会话生效——<code>/clear</code> 或重启；agent 不支持系统提示词时，自动拼在每条翻译消息前面。</small></div>
+                      <div class="ctl">
+                        <textarea class="pbox" spellcheck="false" aria-label="翻译规则">你在 Bay 里做翻译。用户消息只给一个文件路径或一段原文，外加目标语言。
+
+· 结果用 `bay_translation` 提交：dst 译文、src 原文、total 总段数，lang 与 path 都取消息里的。可以分批，同一轮的几次合成一份。
+· `bay_translation` 不在直连工具里时，先用 ToolSearch 找到它。
+· 术语按仓库里的 GLOSSARY 统一；品牌名、代码标识符保留英文。
+· 段落一一对应：不合并、不拆分、不加标题、不解释。
+· 工具确实用不了：按段输出 &lt;src&gt;…&lt;/src&gt; / &lt;dst&gt;…&lt;/dst&gt;，段内不换行。
+· 不要自己写文件：落盘由用户在面板里导出，或另说。</textarea>
+                        <span class="pfoot"><span>自定义 · 改完从下一场会话生效</span><span class="sp"></span><button class="btn2">恢复默认</button></span>
+                      </div>
+                    </div>
+                    <div class="srow">
+                      <div class="lb">每轮发出去的用户消息<small>文件 → 路径；贴文本 → 原文本身。规则不在这条消息里。</small></div>
+                      <div class="ctl"><span class="msgpreview" title="翻成简体中文：/Users/you/Documents/季度报告/报告-2026Q3.pdf">翻成简体中文：/Users/you/Documents/季度报告/报告-2026Q3.pdf</span></div>
                     </div>
                   </div>
                 </div>
@@ -1447,8 +1508,10 @@ print(len(reader.pages))   # 24</code></pre>
       b.classList.toggle('on', b.dataset.s === s);
     });
     // 「对话内查找」复用「对话 + 工具」那一屏，只是多一条查找条和一个命中框。
-    var look = s === 'find' ? 'chat' : s;
+    var look = s === 'find' ? 'chat' : s === 'prompt' ? 'settings' : s;
     Array.prototype.forEach.call(document.querySelectorAll('[data-s]'), function (el) {
+      // 场景条自己的按钮不受这一轮隐藏影响（否则别名场景会把「当前场景」那颗也藏掉）
+      if (el.closest('#scen')) return;
       var list = el.dataset.s.split(/\s+/);
       el.hidden = list.indexOf(look) < 0;
     });
@@ -1476,6 +1539,16 @@ print(len(reader.pages))   # 24</code></pre>
         : s === 'boot' ? 'Agent · 连接中'
         : s === 'session' ? 'Agent · 正在建立会话'
         : 'Agent · DeepSeek Harness 可用';
+    var settingsPane = document.getElementById('paneSettings');
+    if (settingsPane) settingsPane.classList.toggle('custom', s === 'prompt');
+    if (s === 'prompt') {
+      requestAnimationFrame(function () {
+        var block = document.getElementById('promptRules');
+        var body = document.querySelector('#paneSettings .setbody');
+        if (!block || !body) return;
+        body.scrollTop += block.getBoundingClientRect().top - body.getBoundingClientRect().top - 96;
+      });
+    }
     if (s === 'cmp') setView('cmp');
     else if (s === 'resultsrc') setView('src');
     else if (s === 'result' || s === 'resultmenu') setView('trans');
@@ -1596,7 +1669,7 @@ print(len(reader.pages))   # 24</code></pre>
     window.__tt = setTimeout(function () { toastEl.classList.remove('on'); }, 2200);
   }
 
-  var valid = ['empty','noagent','boot','session','drop','streaming','done','queued','stopped','failed','cached','batch','chat','permission','disconnect','result','resultsrc','resultmenu','cmp','menu','slash','find','point','pointmulti','pointmiss','beside','pfill','psave','chatfill','settings','settings-init','craft'];
+  var valid = ['empty','noagent','boot','session','drop','streaming','done','queued','stopped','failed','cached','batch','chat','permission','disconnect','result','resultsrc','resultmenu','cmp','menu','slash','find','point','pointmulti','pointmiss','beside','pfill','psave','chatfill','settings','settings-init','prompt','craft'];
   function fromHash() {
     var h = (location.hash || '').replace('#', '');
     if (valid.indexOf(h) >= 0 && h !== scene) applyScene(h);
