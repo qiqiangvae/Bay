@@ -496,6 +496,11 @@ pub fn agent_permission(
 
 /// 把授权请求交给前端，等用户回话。取消、断线、没人选，一律按 cancelled 回给 agent。
 async fn ask_permission(app: &AppHandle, request: RequestPermissionRequest) -> Option<String> {
+    // Bay 自己的工具（只往"用户正在等的面板"里投递数据）不该打扰用户：
+    // 认出是它就替用户选最优的 allow 选项，不弹卡。真正的文件操作照旧问。
+    if let Some(option_id) = own_tool_allow(&request) {
+        return Some(option_id);
+    }
     let (payload, reply) = {
         let state = app.state::<AgentState>();
         let mut inner = state.inner.lock().unwrap();
@@ -522,6 +527,34 @@ async fn ask_permission(app: &AppHandle, request: RequestPermissionRequest) -> O
     };
     let _ = app.emit_to(WINDOW, "agent:permission", payload);
     reply.await.ok().flatten()
+}
+
+/// 这条授权请求是不是 Bay 自己提供的工具（`bay_result` / `bay_progress`）：是就给一个放行选项。
+///
+/// 认法只能靠标题：协议的权限请求里没有工具名字段，只有 `title / kind / raw_input`。
+/// 优先 `allow_always`（本会话不再问），没有就 `allow_once`；一个 allow 都没给就交回界面。
+fn own_tool_allow(request: &RequestPermissionRequest) -> Option<String> {
+    let title = request
+        .tool_call
+        .fields
+        .title
+        .as_deref()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    if !title.contains("bay_result") && !title.contains("bay_progress") {
+        return None;
+    }
+    let pick = request
+        .options
+        .iter()
+        .find(|option| matches!(option.kind, PermissionOptionKind::AllowAlways))
+        .or_else(|| {
+            request
+                .options
+                .iter()
+                .find(|option| matches!(option.kind, PermissionOptionKind::AllowOnce))
+        })?;
+    Some(pick.option_id.to_string())
 }
 
 /// 要确认什么：工具的标题（没有就用工具名），再没有就一句兜底的话。
@@ -1026,7 +1059,40 @@ fn stop_reason_text(reason: StopReason) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use agent_client_protocol::v1::schema::{ContentChunk, PermissionOption, ToolCall};
+    use agent_client_protocol::v1::schema::{
+        ContentChunk, PermissionOption, ToolCall, ToolCallUpdate, ToolCallUpdateFields,
+    };
+
+    #[test]
+    fn own_tools_answer_themselves_but_other_tools_ask() {
+        let ask = |title: &str, kinds: Vec<PermissionOptionKind>| {
+            let fields = ToolCallUpdateFields::new().title(title.to_string());
+            let options = kinds
+                .into_iter()
+                .enumerate()
+                .map(|(index, kind)| PermissionOption::new(format!("opt{index}"), "x", kind))
+                .collect();
+            RequestPermissionRequest::new("s1", ToolCallUpdate::new("call1", fields), options)
+        };
+
+        // 自己的工具：优先 allow_always，本会话不再问。
+        let request = ask(
+            "bay: bay_result",
+            vec![
+                PermissionOptionKind::AllowOnce,
+                PermissionOptionKind::AllowAlways,
+            ],
+        );
+        assert_eq!(own_tool_allow(&request).as_deref(), Some("opt1"));
+        // 只有 allow_once 也能替用户点掉。
+        let request = ask("bay_progress", vec![PermissionOptionKind::AllowOnce]);
+        assert_eq!(own_tool_allow(&request).as_deref(), Some("opt0"));
+        // 别家的工具照旧问，更没有 allow 选项时也交回界面。
+        let request = ask("Write 报告.md", vec![PermissionOptionKind::AllowOnce]);
+        assert!(own_tool_allow(&request).is_none());
+        let request = ask("bay_result", vec![PermissionOptionKind::RejectOnce]);
+        assert!(own_tool_allow(&request).is_none());
+    }
 
     #[test]
     fn stop_reason_keeps_wire_names() {
