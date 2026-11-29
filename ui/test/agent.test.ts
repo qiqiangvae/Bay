@@ -14,6 +14,8 @@ import {
   setPermission,
   slashMatches,
   toggleTool,
+  toggleTray,
+  trayOf,
   composerOf,
   conversationOf,
   dropRef,
@@ -202,6 +204,67 @@ describe('工具行与授权卡', () => {
     applyUpdate({ requestId: REQ, kind: 'done', text: '', stopReason: 'end_turn' });
     expect(permissionOf(PAGE)).toBeNull();
     expect(chatHTML(PAGE)).not.toContain('class="perm"');
+  });
+});
+
+describe('工具筐', () => {
+  beforeEach(() => forgetConversation(PAGE));
+
+  function call(id: string, title: string, kind = 'read', status = 'completed'): void {
+    applyUpdate({ requestId: REQ, kind: 'tool', text: '', stopReason: '', tool: { id, title, kind, status } });
+  }
+
+  it('一条调用不出筐，两条以上收成一行，默认收起', () => {
+    beginCard(PAGE, REQ, '回答', '', 'chat');
+    call('c1', '读取 a.md');
+    expect(chatHTML(PAGE)).not.toContain('class="tray"');
+
+    call('c2', '运行 python3 x.py', 'execute');
+    const html = chatHTML(PAGE);
+    expect(html).toContain('class="tray"');
+    expect(html).toContain('2 次工具调用');
+    expect(html).toContain('读 1 · 运行 1');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('traybody" hidden');
+  });
+
+  it('点筐头展开、再点收起；筐里的行照样能各自展开', () => {
+    beginCard(PAGE, REQ, '回答', '', 'chat');
+    call('c1', '读取 a.md');
+    call('c2', '读取 b.md');
+    expect(trayOf(cardOf(REQ)!.tools)!.count).toBe(2);
+
+    toggleTray(REQ);
+    let html = chatHTML(PAGE);
+    expect(html).toContain('aria-expanded="true"');
+    expect(html).toContain('data-open="1"');
+    expect(html).not.toContain('traybody" hidden');
+    expect(chatHTML(PAGE)).toContain('data-toolid="c1"');
+
+    toggleTray(REQ);
+    html = chatHTML(PAGE);
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('traybody" hidden');
+  });
+
+  it('筐头写正在跑的那条；都停了只在有失败时点名；bay 工具算「交付」', () => {
+    beginCard(PAGE, REQ, '回答', '', 'chat');
+    call('c1', '读取 a.md');
+    call('c2', '运行 python3 x.py', 'execute', 'in_progress');
+    let html = chatHTML(PAGE);
+    expect(html).toContain('执行中');
+    expect(html).toContain('运行 python3 x.py');
+
+    call('c2', '运行 python3 x.py', 'execute', 'completed');
+    // 完成态右侧不写字：mix 后面直接就是 chevron。
+    expect(chatHTML(PAGE)).toContain('<span class="mix">读 1 · 运行 1</span><span class="ch">');
+
+    call('c3', '读取 b.md', 'read', 'failed');
+    call('c4', 'bay: bay_translation', 'other');
+    const tray = trayOf(cardOf(REQ)!.tools)!;
+    expect(tray.failed).toBe(1);
+    expect(tray.mix).toBe('读 2 · 运行 1 · 交付 1');
+    expect(chatHTML(PAGE)).toContain('1 失败');
   });
 });
 

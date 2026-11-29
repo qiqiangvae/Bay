@@ -212,6 +212,25 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
 .tool .th .ok{color:var(--ok)}
 .tool .td{padding:8px 10px;border-top:.5px solid var(--line);background:var(--code-bg);font:11px/1.7 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim)}
 
+/* 工具筐：连续调用收成一行，点开才是原来那些行（行还能各自点开看产出） */
+.tray{border:.5px solid var(--line);border-radius:8px;background:var(--list);overflow:hidden;margin-top:10px}
+.tray + .tool{margin-top:6px}
+.trayhead{display:flex;align-items:center;gap:7px;width:100%;height:30px;padding:0 9px;border:0;background:transparent;
+  color:var(--text);font:inherit;font-size:11.5px;text-align:left;cursor:pointer}
+.trayhead:hover{background:var(--chip)}
+.trayhead .nm{font-weight:500;white-space:nowrap}
+.trayhead .mix{color:var(--dim);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;font-size:11px}
+.trayhead .st{margin-left:auto;font-size:11px;color:var(--dim);white-space:nowrap;flex:none}
+.trayhead .st.err{color:var(--danger)}
+.trayhead .st .spin{width:10px;height:10px;vertical-align:-1px;margin-right:4px}
+.trayhead .chev{color:var(--dim);flex:none;transition:transform .12s;transform:rotate(-90deg)}
+.tray[data-open="1"] .trayhead .chev{transform:rotate(0)}
+.traybody{display:flex;flex-direction:column;gap:6px;padding:6px;border-top:.5px solid var(--line);background:var(--bg)}
+.traybody[hidden]{display:none}
+/* 筐里的行不再各自描边，整筐就是那个容器 */
+.traybody .tool{border:0;background:transparent;border-radius:6px}
+.traybody .tool[data-status="in_progress"],.traybody .tool[data-status="failed"]{background:var(--chip)}
+
 /* 权限请求：必须能看懂要动哪个文件、同意什么 */
 .perm{border:.5px solid var(--line);border-radius:10px;background:var(--bg);overflow:hidden}
 .perm .ph{display:flex;align-items:center;gap:7px;padding:10px 12px;font-size:12px;font-weight:600;border-bottom:.5px solid var(--line)}
@@ -523,6 +542,7 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
     <button data-s="pfill">边写边出</button>
     <button data-s="psave">保存后定位</button>
     <button data-s="chatfill">对话里翻译</button>
+    <button data-s="basket">工具筐</button>
     <button data-s="menu">面板菜单</button>
     <button data-s="slash">/ 命令</button>
     <button data-s="find">对话内查找</button>
@@ -544,7 +564,7 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
       <div class="hr"></div>
       <div class="row on"><i class="grip"></i> 季度报告 <span class="x">×</span></div>
       <div class="row" data-s="psave"><svg class="g s14"><use href="#i-folder"/></svg> 交付 <span class="x">×</span></div>
-      <div class="row" data-s="done empty streaming queued stopped failed cached batch chat permission disconnect menu slash drop result resultsrc resultmenu cmp boot session point pointmulti pointmiss beside"><svg class="g s14"><use href="#i-spark"/></svg><span class="nm">Agent: 翻译这个文件</span><span class="x">×</span></div>
+      <div class="row" data-s="done empty streaming queued stopped failed cached batch chat permission disconnect menu slash drop result resultsrc resultmenu cmp boot session point pointmulti pointmiss beside basket"><svg class="g s14"><use href="#i-spark"/></svg><span class="nm">Agent: 翻译这个文件</span><span class="x">×</span></div>
       <div class="row" data-s="result resultsrc resultmenu cmp point"><svg class="g s14"><use href="#i-pin"/></svg><span class="nm">译文: 报告-2026Q3.pdf</span><span class="x">×</span></div>
       <div class="row" data-s="beside"><svg class="g s14"><use href="#i-pin"/></svg><span class="nm">译文: 附录-2026Q3.docx</span><span class="x">×</span></div>
       <div class="row" data-s="settings settings-init"><svg class="g s14"><use href="#i-gear"/></svg> 设置 <span class="x">×</span></div>
@@ -574,7 +594,7 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
       <div class="panes">
 
         <!-- ============ 目录面板 ============ -->
-        <section class="pane dir" id="paneDir" data-s="empty noagent drop streaming done queued stopped failed cached batch chat permission disconnect menu slash result resultsrc resultmenu cmp boot session point pointmulti">
+        <section class="pane dir" id="paneDir" data-s="empty noagent drop streaming done queued stopped failed cached batch chat permission disconnect menu slash result resultsrc resultmenu cmp boot session point pointmulti basket">
           <div class="phead"><span>‹</span><span>›</span><span class="path">季度报告</span><span class="r"><svg class="g s14"><use href="#i-search"/></svg><svg class="g s14"><use href="#i-more"/></svg></span></div>
           <div class="thead"><div>名称</div><div>修改日期</div><div>大小</div></div>
           <div class="rows">
@@ -604,13 +624,13 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
         </section>
 
         <!-- ============ Agent 面板 ============ -->
-        <section class="pane agent" id="paneAgent" data-s="empty noagent drop streaming done queued stopped failed cached batch chat permission disconnect menu slash result resultsrc resultmenu cmp boot session point pointmulti pointmiss beside pfill psave chatfill">
+        <section class="pane agent" id="paneAgent" data-s="empty noagent drop streaming done queued stopped failed cached batch chat permission disconnect menu slash result resultsrc resultmenu cmp boot session point pointmulti pointmiss beside pfill psave chatfill basket">
           <div class="phead">
             <svg class="g s14" style="color:var(--accent)"><use href="#i-spark"/></svg>
             <button class="pbtn" style="width:auto;padding:0 4px;gap:3px;display:flex;align-items:center;color:var(--text);font-weight:500;font-size:12px">DeepSeek Harness
               <svg class="g s12" style="color:var(--dim)"><use href="#i-chev"/></svg></button>
             <span class="r">
-              <span data-s="empty drop streaming done queued stopped failed cached batch chat permission menu slash result resultsrc resultmenu cmp chatfill session"
+              <span data-s="empty drop streaming done queued stopped failed cached batch chat permission menu slash result resultsrc resultmenu cmp chatfill session basket"
                     style="display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--dim)">
                 <i style="width:6px;height:6px;border-radius:50%;background:var(--ok);display:inline-block"></i>可用
               </span>
@@ -622,7 +642,7 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
               </span>
               <!-- 刷新对话：/clear 搬到面板上。没内容时是灰的；生成中先停这一轮再开新会话 -->
               <button class="pbtn" style="width:auto;padding:0 3px"
-                      data-s="streaming done queued stopped failed cached batch chat permission menu slash result resultsrc resultmenu cmp chatfill session"
+                      data-s="streaming done queued stopped failed cached batch chat permission menu slash result resultsrc resultmenu cmp chatfill session" basket"
                       aria-label="刷新对话" title="刷新对话 · 清空记录并开新会话"><svg class="g s14"><use href="#i-retry"/></svg></button>
               <button class="pbtn" style="width:auto;padding:0 3px" data-s="empty noagent" disabled
                       aria-label="刷新对话" title="刷新对话 · 还没有内容"><svg class="g s14"><use href="#i-retry"/></svg></button>
@@ -900,6 +920,139 @@ print(len(reader.pages))   # 24</code></pre>
               <div class="ctx" data-s="chatfill">没走任何入口、也没有源文件：这一轮有成品，面板就出现了。对话卡现在也有「在面板中打开」，不再只有入口那一张卡能给。</div>
               <div class="ctx" data-s="chatfill">这份没有源文件，吸顶条里就没有父目录；<b>导出</b>点下去只给一句提示，关掉面板之后这一轮不再重开。</div>
 
+              <!-- ============ 工具筐：连续调用收成一行，点开才是那些行 ============ -->
+              <div class="msg me" data-s="basket">
+                把这三份都翻成简体中文，表格要保留
+                <div class="refs">
+                  <span class="fchip"><svg class="g s12"><use href="#i-file"/></svg><span>报告-2026Q3.pdf</span></span>
+                  <span class="fchip"><svg class="g s12"><use href="#i-file"/></svg><span>附录-2026Q3.docx</span></span>
+                  <span class="fchip"><svg class="g s12"><use href="#i-file"/></svg><span>notes.md</span></span>
+                </div>
+              </div>
+              <div class="ctx" data-s="basket" style="margin-top:-4px">五种形态，从上到下：<b>收起</b>（默认）、<b>展开</b>、<b>进行中</b>、<b>有失败</b>、<b>只有一条调用</b>（不出筐）。点筐头就能切。</div>
+
+              <!-- ① 收起：一行的筐换掉一整摞工具行 -->
+              <article class="card" data-s="basket">
+                <div class="ch">
+                  <span class="title">翻译 · 3 个文件</span>
+                  <span class="state">完成 · 1 分 12 秒</span>
+                  <button class="kbtn" aria-label="卡片菜单"><svg class="g s14"><use href="#i-more"/></svg></button>
+                </div>
+                <div class="bd">
+                  <div class="md"><p>三份都翻完了，一共 37 段。</p></div>
+                  <div class="tray">
+                    <button class="trayhead" aria-expanded="false">
+                      <svg class="g s12"><use href="#i-list"/></svg>
+                      <span class="nm">12 次工具调用</span>
+                      <span class="mix">读 6 · 运行 3 · 交付 2 · 其他 1</span>
+                      <svg class="g s12 chev"><use href="#i-chev"/></svg>
+                    </button>
+                    <div class="traybody" hidden>
+                      <div class="tool" data-status="completed"><div class="th"><svg class="g s12"><use href="#i-read"/></svg><span class="nm">读取 报告-2026Q3.pdf</span><span>报告-2026Q3.pdf</span><span class="t ok">完成</span><svg class="g s12" style="margin-left:6px;color:var(--dim)"><use href="#i-chev"/></svg></div></div>
+                      <div class="tool" data-status="completed"><div class="th"><svg class="g s12"><use href="#i-term"/></svg><span class="nm">运行 python3 extract.py</span><span>extract.py</span><span class="t ok">完成</span><svg class="g s12" style="margin-left:6px;color:var(--dim)"><use href="#i-chev"/></svg></div></div>
+                      <div class="tool" data-status="completed"><div class="th"><svg class="g s12"><use href="#i-search"/></svg><span class="nm">搜索 GLOSSARY</span><span>季度报告</span><span class="t ok">完成</span></div></div>
+                    </div>
+                  </div>
+                </div>
+                <div class="ft"><button class="pri" data-act="open"><svg class="g s13"><use href="#i-pin"/></svg>在面板中打开</button><button data-act="copy"><svg class="g s13"><use href="#i-copy"/></svg>复制</button></div>
+              </article>
+
+              <!-- ② 展开：筐里还是原来那些行，行照样能各自点开看产出 -->
+              <article class="card" data-s="basket">
+                <div class="ch">
+                  <span class="title">翻译 · 3 个文件</span>
+                  <span class="state">完成 · 1 分 12 秒</span>
+                  <button class="kbtn" aria-label="卡片菜单"><svg class="g s14"><use href="#i-more"/></svg></button>
+                </div>
+                <div class="bd">
+                  <div class="md"><p>展开之后就是老样子：每一行还是一行，有产出的还能再点开。</p></div>
+                  <div class="tray" data-open="1">
+                    <button class="trayhead" aria-expanded="true">
+                      <svg class="g s12"><use href="#i-list"/></svg>
+                      <span class="nm">5 次工具调用</span>
+                      <span class="mix">读 2 · 运行 2 · 交付 1</span>
+                      <svg class="g s12 chev"><use href="#i-chev"/></svg>
+                    </button>
+                    <div class="traybody">
+                      <div class="tool" data-status="completed"><div class="th"><svg class="g s12"><use href="#i-read"/></svg><span class="nm">读取 报告-2026Q3.pdf</span><span>报告-2026Q3.pdf</span><span class="t ok">完成</span><svg class="g s12" style="margin-left:6px;color:var(--dim)"><use href="#i-chev"/></svg></div></div>
+                      <div class="tool" data-status="completed"><div class="th"><svg class="g s12"><use href="#i-term"/></svg><span class="nm">运行 python3 extract.py</span><span>extract.py</span><span class="t ok">完成</span><svg class="g s12" style="margin-left:6px;color:var(--dim)"><use href="#i-chev"/></svg></div>
+                        <div class="td">24 pages · 3 images skipped · 18,204 chars</div>
+                      </div>
+                      <div class="tool" data-status="completed"><div class="th"><svg class="g s12"><use href="#i-read"/></svg><span class="nm">读取 附录-2026Q3.docx</span><span>附录-2026Q3.docx</span><span class="t ok">完成</span></div></div>
+                      <div class="tool" data-status="completed"><div class="th"><svg class="g s12"><use href="#i-spark"/></svg><span class="nm">bay: bay_translation</span><span>total 24</span><span class="t ok">sub_7_1 · steps 24</span></div></div>
+                      <div class="tool" data-status="completed"><div class="th"><svg class="g s12"><use href="#i-term"/></svg><span class="nm">运行 python3 write_md.py</span><span>write_md.py</span><span class="t ok">完成</span></div></div>
+                    </div>
+                  </div>
+                </div>
+                <div class="ft"><button class="pri" data-act="open"><svg class="g s13"><use href="#i-pin"/></svg>在面板中打开</button><button data-act="copy"><svg class="g s13"><use href="#i-copy"/></svg>复制</button></div>
+              </article>
+
+              <!-- ③ 进行中：收起也不闷，筐头上有转圈和正在跑的那一条 -->
+              <article class="card" data-s="basket">
+                <div class="ch">
+                  <span class="title">翻译 · 3 个文件</span>
+                  <span class="state"><span class="go"><i class="spin"></i>第 9/24</span></span>
+                  <button class="kbtn" aria-label="卡片菜单"><svg class="g s14"><use href="#i-more"/></svg></button>
+                </div>
+                <div class="bd">
+                  <div class="md"><p>正文照常边写边出，工具那摞自己收着。<span class="caret"></span></p></div>
+                  <div class="tray">
+                    <button class="trayhead" aria-expanded="false">
+                      <svg class="g s12"><use href="#i-list"/></svg>
+                      <span class="nm">3 次工具调用</span>
+                      <span class="mix">运行 python3 extract.py</span>
+                      <span class="st"><i class="spin"></i>执行中</span>
+                      <svg class="g s12 chev"><use href="#i-chev"/></svg>
+                    </button>
+                    <div class="traybody" hidden>
+                      <div class="tool" data-status="completed"><div class="th"><svg class="g s12"><use href="#i-read"/></svg><span class="nm">读取 报告-2026Q3.pdf</span><span>报告-2026Q3.pdf</span><span class="t ok">完成</span></div></div>
+                      <div class="tool" data-status="completed"><div class="th"><svg class="g s12"><use href="#i-term"/></svg><span class="nm">运行 python3 probe.py</span><span>probe.py</span><span class="t ok">完成</span></div></div>
+                      <div class="tool" data-status="in_progress"><div class="th"><svg class="g s12"><use href="#i-term"/></svg><span class="nm">运行 python3 extract.py</span><span>extract.py</span><span class="t">执行中</span></div></div>
+                    </div>
+                  </div>
+                </div>
+              </article>
+
+              <!-- ④ 有失败：筐头红字点名，详情还是点开看 -->
+              <article class="card" data-s="basket">
+                <div class="ch">
+                  <span class="title">翻译 · 3 个文件</span>
+                  <span class="state">完成 · 38 秒</span>
+                  <button class="kbtn" aria-label="卡片菜单"><svg class="g s14"><use href="#i-more"/></svg></button>
+                </div>
+                <div class="bd">
+                  <div class="md"><p>notes.md 读不了（权限不够），另外两份照常翻完。</p></div>
+                  <div class="tray">
+                    <button class="trayhead" aria-expanded="false">
+                      <svg class="g s12"><use href="#i-list"/></svg>
+                      <span class="nm">4 次工具调用</span>
+                      <span class="mix">读 2 · 运行 1 · 其他 1</span>
+                      <span class="st err">1 失败</span>
+                      <svg class="g s12 chev"><use href="#i-chev"/></svg>
+                    </button>
+                    <div class="traybody" hidden>
+                      <div class="tool" data-status="completed"><div class="th"><svg class="g s12"><use href="#i-read"/></svg><span class="nm">读取 notes.md</span><span>notes.md</span><span class="t ok">完成</span></div></div>
+                      <div class="tool" data-status="failed"><div class="th"><svg class="g s12"><use href="#i-read"/></svg><span class="nm">读取 notes.md</span><span>notes.md</span><span class="t" style="color:var(--danger)">失败</span></div>
+                        <div class="td">EACCES: permission denied, open '/Users/you/Documents/notes.md'</div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </article>
+
+              <!-- ⑤ 只有一条：不出筐，多一层壳反而更吵 -->
+              <article class="card" data-s="basket">
+                <div class="ch">
+                  <span class="title">这份值不值得翻</span>
+                  <span class="state">完成 · 6 秒</span>
+                  <button class="kbtn" aria-label="卡片菜单"><svg class="g s14"><use href="#i-more"/></svg></button>
+                </div>
+                <div class="bd">
+                  <div class="md"><p>值得：正文 24 段，术语集中在前 6 段。</p></div>
+                  <div class="tool" style="margin-top:10px"><div class="th"><svg class="g s12"><use href="#i-read"/></svg><span class="nm">读取 报告-2026Q3.pdf</span><span>报告-2026Q3.pdf</span><span class="t ok">完成</span></div></div>
+                </div>
+              </article>
+
             </div><!-- /chat -->
 
             <!-- 拖入落点：只盖对话区，两块：发起翻译 / 加引用 -->
@@ -923,18 +1076,18 @@ print(len(reader.pages))   # 24</code></pre>
 
           <!-- 输入框：三态（可发 / 生成中 / 未配置） -->
           <div class="composer">
-            <div class="refs" data-s="streaming done queued stopped failed cached batch chat permission disconnect menu slash result cmp">
+            <div class="refs" data-s="streaming done queued stopped failed cached batch chat permission disconnect menu slash result cmp" basket">
               <span class="fchip"><svg class="g s12"><use href="#i-file"/></svg><span>报告-2026Q3.pdf</span></span>
             </div>
             <textarea class="box" rows="1" placeholder="写指令，拖文件进来当引用…"></textarea>
             <div class="cfoot">
-              <span class="cfchips" data-s="empty done queued stopped failed cached batch chat menu slash result resultsrc resultmenu cmp disconnect permission streaming chatfill">
+              <span class="cfchips" data-s="empty done queued stopped failed cached batch chat menu slash result resultsrc resultmenu cmp disconnect permission streaming chatfill basket">
                 <button class="cfchip"><span class="cat">模型</span><span>DeepSeek V4 Flash</span><svg class="g s12"><use href="#i-chev"/></svg></button>
                 <button class="cfchip"><span class="cat">推理</span><span>中</span><svg class="g s12"><use href="#i-chev"/></svg></button>
               </span>
               <span class="cfwait" data-s="session">会话建好后，这里出现模型与推理强度</span>
               <span data-s="streaming batch" style="margin-left:auto"><button class="stop"><svg class="g s12"><use href="#i-stop"/></svg>停止</button></span>
-              <span data-s="empty done queued stopped failed cached chat menu slash result resultsrc resultmenu cmp disconnect session chatfill" style="margin-left:auto">
+              <span data-s="empty done queued stopped failed cached chat menu slash result resultsrc resultmenu cmp disconnect session chatfill" style="margin-left:auto" basket">
                 <button class="send" aria-label="发送 ⏎"><svg class="g s14"><use href="#i-send"/></svg></button>
               </span>
               <span data-s="noagent boot" style="margin-left:auto"><button class="send" disabled aria-label="发送"><svg class="g s14"><use href="#i-send"/></svg></button></span>
@@ -1653,6 +1806,18 @@ Bay 给你三个工具，它们只做一件事——让东西出现在用户眼�
     });
   });
 
+  // 工具筐：点筐头开合，收起时只剩一行摘要
+  document.querySelectorAll('.trayhead').forEach(function (head) {
+    head.addEventListener('click', function () {
+      var tray = head.closest('.tray');
+      var body = tray.querySelector('.traybody');
+      var open = body.hidden;
+      body.hidden = !open;
+      tray.dataset.open = open ? '1' : '0';
+      head.setAttribute('aria-expanded', String(open));
+    });
+  });
+
   document.getElementById('themeBtn').addEventListener('click', function () {
     var dark = root.dataset.theme === 'dark';
     root.dataset.theme = dark ? 'light' : 'dark';
@@ -1669,7 +1834,7 @@ Bay 给你三个工具，它们只做一件事——让东西出现在用户眼�
     window.__tt = setTimeout(function () { toastEl.classList.remove('on'); }, 2200);
   }
 
-  var valid = ['empty','noagent','boot','session','drop','streaming','done','queued','stopped','failed','cached','batch','chat','permission','disconnect','result','resultsrc','resultmenu','cmp','menu','slash','find','point','pointmulti','pointmiss','beside','pfill','psave','chatfill','settings','settings-init','prompt','craft'];
+  var valid = ['empty','noagent','boot','session','drop','streaming','done','queued','stopped','failed','cached','batch','chat','permission','disconnect','result','resultsrc','resultmenu','cmp','menu','slash','find','point','pointmulti','pointmiss','beside','pfill','psave','chatfill','basket','settings','settings-init','prompt','craft'];
   function fromHash() {
     var h = (location.hash || '').replace('#', '');
     if (valid.indexOf(h) >= 0 && h !== scene) applyScene(h);

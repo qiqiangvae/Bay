@@ -325,6 +325,8 @@ Bay 不提供任何文件内容能力，只提供四样东西：**入口、上�
 ### 工具调用与权限请求
 
 - **工具调用是一行可展开的读数**：读了什么（文件名、页数/字符数）、跑了什么（命令、退出码）、耗时。不铺时间线；只保留最近若干条，展开看细节。
+- **两条以上收进工具筐**：一张卡里的调用再多也先收成一行 `N 次工具调用` + 种类分布（`读 6 · 运行 3 · 交付 2 · 其他 1`），点筐头展开成上面那些行，再点收起。只有一条就不出筐——多一层壳反而更吵。默认收起；展开状态跟着这张卡记，不落盘。
+- **筐头就是当前状态**：有调用在跑 → 转圈 + 正在跑的那一条标题；全部停下且没有失败 → 右侧不写字（卡片头已有读数）；有失败 → 红字 `N 失败`，详情还是点开看。执行中不自动展开。
 - **权限请求是对话流里内联的一张卡**：要写哪个文件 / 在当前目录还是别处 / diff 长什么样 / 三个选择「允许一次 · 总是允许这个目录 · 拒绝」。中性配色，只有 diff 的 `+` 行用语义绿——它不是错误。
 - 用户的选择原样回给 agent；被拒绝时 agent 得到拒绝理由继续跑，不静默忽略。
 - **Bay 自己的工具不打扰用户**：`bay_*`（四个都只做呈现：写面板内容、报进度、指列表里的行、把面板开到眼前，都不碰文件和选区）声明只读语义；万一来了一条针对它们的权限请求，认出即回 `allow_always` 并记住，不弹卡。权限卡留给真正动文件、起命令的工具。
@@ -412,7 +414,7 @@ agent 得先知道自己在哪儿干活，不然它不知道 Bay 是什么、手
 
 **不测**：进程管理与 stdio 生命周期（只能手测：真拉起、杀掉、看事件；上假进程等于测自己写的桩）、ACP 协议本身、翻译质量、流式渲染与同步滚动的观感。
 
-**手测清单**（交互层）：与原型一致的 33 个场景，加真机上的 agent 拉起、PATH 与权限请求；真机上改一段翻译规则 → 刷新对话 → 新会话用的就是新规则（不改时用内置那份）。
+**手测清单**（交互层）：与原型一致的 34 个场景，加真机上的 agent 拉起、PATH 与权限请求；真机上改一段翻译规则 → 刷新对话 → 新会话用的就是新规则（不改时用内置那份）。
 
 ## Out of Scope
 
@@ -435,7 +437,7 @@ agent 得先知道自己在哪儿干活，不然它不知道 Bay 是什么、手
 
 ## Further Notes
 
-- **原型**：`docs/prototype/bay-agent-panel-prototype.html`，33 个场景：空态、未配置、启动中、建会话、拖入、翻译中、完成、排队、已停止、失败、缓存、批量、对话 + 工具、权限请求、断线、翻译结果面板（右缘历史竖条：四根、当前在最后一根）、原文视图、结果菜单、对照（五根、当前在第三根、最新那根带未读点）、面板菜单、`/` 命令、指路（单文件）、指路 · 整组、指路 · 无面板、并排两份、边写边出、保存后定位、对话里翻译（没入口、没源文件也出面板，导出只给提示）、设置页、设置 · 未配置、工艺对照。hash 直达：`#empty`、`#boot`、`#session`、`#done`、`#failed`、`#cached`、`#batch`、`#permission`、`#result`、`#resultsrc`、`#cmp`、`#point`、`#pointmulti`、`#pointmiss`、`#beside`、`#pfill`、`#psave`、`#chatfill`、`#settings`、`#prompt`、`#settings-init`。
+- **原型**：`docs/prototype/bay-agent-panel-prototype.html`，34 个场景：空态、未配置、启动中、建会话、拖入、翻译中、完成、排队、已停止、失败、缓存、批量、对话 + 工具、权限请求、断线、翻译结果面板（右缘历史竖条：四根、当前在最后一根）、原文视图、结果菜单、对照（五根、当前在第三根、最新那根带未读点）、面板菜单、`/` 命令、指路（单文件）、指路 · 整组、指路 · 无面板、并排两份、边写边出、保存后定位、对话里翻译（没入口、没源文件也出面板，导出只给提示）、工具筐（收起 / 展开 / 进行中 / 有失败 / 单条不出筐）、设置页、设置 · 未配置、工艺对照。hash 直达：`#empty`、`#boot`、`#session`、`#done`、`#failed`、`#cached`、`#batch`、`#permission`、`#result`、`#resultsrc`、`#cmp`、`#point`、`#pointmulti`、`#pointmiss`、`#beside`、`#pfill`、`#psave`、`#chatfill`、`#basket`、`#settings`、`#prompt`、`#settings-init`。
 - **工具面的边界**（这一轮定的）：三个工具都不碰文件、不改选中、不关面板、不抢焦点；句柄只从回执来；agent 对「到底发生了什么」的认知只靠回执（`hit` / `placed` / `created`），不靠读布局。
 - **ACP 的关键事实**（核实过，别再重新推导）：`session/new` 有 `systemPrompt`（`mode: append` 基线、`override` 要额外宣告），只有 agent 在 `initialize` 里宣告 `sessionCapabilities.systemPrompt` 才允许发；`PromptRequest` 本身没有 system 字段，规则只能会话级给一次；v1 稳定、v2 Preview 且删掉 client 侧 `fs/*` 与 `terminal/*`；`available_commands_update` 只有 name / description / 占位 hint，没有参数与输出 schema，且是 MAY；一轮 prompt 的最终响应只有 `stopReason`，没有结构化结果原语；`session/load` 是全量重放历史，所以会话持久化归 Bay 自己决定；agent→client 的请求（`session/request_permission`）不注册 handler 会被回 `-32601`。
 - **MCP 出口的关键事实**（2026-11-29 用真 agent 实测，`@agentclientprotocol/claude-agent-acp` 2.1.331）：`NewSessionRequest.mcp_servers` 里的 stdio 服务器确实会被拉起（`initialize` + `tools/list`）；工具是**延迟加载**的，模型先调 `ToolSearch` 再调用，所以 prompt 必须点名工具、并且允许"先搜再调"；`readOnlyHint: true` 下**没有**发出任何权限请求；ACP 只把调用当事件给你（`title="bay: bay_translation"`、`raw_input` 是空对象），参数只有 MCP 服务器进程收得到——所以内容必须由 Bay 自己的服务器承接，别想从 ACP 事件里捞；新版客户端开场会先发 `server/discover`（MCP 2026-07-28 扩展），不认就回 `-32601`，它照常回落到 `initialize`。
@@ -456,3 +458,4 @@ agent 得先知道自己在哪儿干活，不然它不知道 Bay 是什么、手
 - 2026-11-29 MCP 出口补文档（`docs/mcp.md`，README 引用）；回给模型的工具结果改成带句柄的一句话（提交 id / `hit` / `placed`），此前 `bay_point` / `bay_open` 的结果被压成「已交给 Bay」，agent 拿不到 `hit`。
 - 2026-11-29 提示词分层：环境说明（固定、全能力共用）+ 能力规则（可改）合成系统提示词，走 `session/new` 的 `systemPrompt`（append）；每轮消息只剩一行「翻成 <语言>：<路径>」；agent 不支持时前置到消息。
 - 2026-11-29 段定位为「追加单位」：对照导出的配对改从 `blocks` 取，删掉按空行重切与「段数不一致就两节」的兜底，同时删掉没人用的 `paragraphCount`。
+- 2026-11-29 对话卡加工具筐：两条以上连续调用收成一行（数量 + 种类分布 + 在跑哪条 / 失败数），点筐头开合，单条不筐。

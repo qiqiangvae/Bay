@@ -132,6 +132,7 @@ import {
   slashMatches,
   slashRowsHTML,
   toggleTool,
+  toggleTray,
   beginCard,
   clearComposer,
   composerOf,
@@ -3777,6 +3778,12 @@ function wireUiEvents(): void {
     const permAct = target.closest<HTMLElement>('[data-permact]');
     if (permAct) {
       void answerPermission(paneId, permAct.dataset.permact ?? '', permAct.dataset.option ?? '');
+      return;
+    }
+    const trayHead = target.closest<HTMLElement>('[data-trayreq]');
+    if (trayHead) {
+      toggleTray(trayHead.dataset.trayreq ?? '');
+      patchCard(trayHead.dataset.trayreq ?? '');
       return;
     }
     const toolRow = target.closest<HTMLElement>('[data-toolreq]');
