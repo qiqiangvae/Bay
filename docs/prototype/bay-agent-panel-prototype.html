@@ -476,7 +476,7 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
   <div class="top">
     <div>
       <h1>Bay · Agent 面板改版（PROTOTYPE）</h1>
-      <p>按审查结论重做面板的交互与工艺：停止 / 重试 / 排队 / Markdown / 卡片解剖 / 结果面板（原文 ｜ 译文 ｜ 对照，上下同比例滚动）/ 空态与断线 / 工具调用与权限 / 标签与设置页 / agent 的三个工具（内容 · 定位）。数据全部虚构，只验证形态，不是产品代码。</p>
+      <p>按审查结论重做面板的交互与工艺：停止 / 重试 / 排队 / Markdown / 卡片解剖 / 结果面板（原文 ｜ 译文 ｜ 对照，上下同比例滚动）/ 空态与断线 / 工具调用与权限 / 标签与设置页 / agent 的三个工具（按能力分：翻译 / 定位）。数据全部虚构，只验证形态，不是产品代码。</p>
     </div>
     <span class="sp"></span>
     <button class="tbtn" id="themeBtn">深色</button>
@@ -530,8 +530,8 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
       <div class="row on"><i class="grip"></i> 季度报告 <span class="x">×</span></div>
       <div class="row" data-s="psave"><svg class="g s14"><use href="#i-folder"/></svg> 交付 <span class="x">×</span></div>
       <div class="row" data-s="done empty streaming queued stopped failed cached batch chat permission disconnect menu slash drop result resultsrc resultmenu cmp boot session point pointmulti pointmiss beside"><svg class="g s14"><use href="#i-spark"/></svg><span class="nm">Agent: 翻译这个文件</span><span class="x">×</span></div>
-      <div class="row" data-s="result resultsrc resultmenu cmp point"><svg class="g s14"><use href="#i-pin"/></svg><span class="nm">结果: 报告-2026Q3.pdf</span><span class="x">×</span></div>
-      <div class="row" data-s="beside"><svg class="g s14"><use href="#i-pin"/></svg><span class="nm">结果: 附录-2026Q3.docx</span><span class="x">×</span></div>
+      <div class="row" data-s="result resultsrc resultmenu cmp point"><svg class="g s14"><use href="#i-pin"/></svg><span class="nm">译文: 报告-2026Q3.pdf</span><span class="x">×</span></div>
+      <div class="row" data-s="beside"><svg class="g s14"><use href="#i-pin"/></svg><span class="nm">译文: 附录-2026Q3.docx</span><span class="x">×</span></div>
       <div class="row" data-s="settings settings-init"><svg class="g s14"><use href="#i-gear"/></svg> 设置 <span class="x">×</span></div>
       <div class="newgrp">＋ 新建面板区</div>
       <div class="bottom"><i class="dot"></i><span>可用 147 GB</span><span style="margin-left:auto">⚙</span></div>
@@ -676,7 +676,7 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
                   <span class="fchip"><svg class="g s12"><use href="#i-file"/></svg><span>报告-2026Q3.pdf</span></span>
                   <span class="sub">译文 · 简体中文</span>
                   <span class="state" id="trState">
-                    <!-- 长文档的读数换成「第 N/M」：bay_result 累计写了多少段 / 第一批声明的 total -->
+                    <!-- 长文档的读数换成「第 N/M」：bay_translation 累计写了多少段 / 第一批声明的 total -->
                     <span data-s="streaming" class="go"><i class="spin"></i>第 3/24 段</span>
                     <span data-s="done menu slash result resultmenu cmp">完成 · 24 段 · 18 秒</span>
                     <span data-s="queued">排队中 · 第 2 条</span>
@@ -825,7 +825,7 @@ print(len(reader.pages))   # 24</code></pre>
                 把这个 PDF 翻完，导出一份 md 给我
                 <div class="refs"><span class="fchip"><svg class="g s12"><use href="#i-file"/></svg><span>报告-2026Q3.pdf</span></span></div>
               </div>
-              <div class="tool" style="margin-top:2px" data-s="point"><div class="th"><svg class="g s12"><use href="#i-spark"/></svg><span class="nm">bay: bay_result</span><span>sub_7_1</span><span class="t ok">steps 24</span></div></div>
+              <div class="tool" style="margin-top:2px" data-s="point"><div class="th"><svg class="g s12"><use href="#i-spark"/></svg><span class="nm">bay: bay_translation</span><span>sub_7_1</span><span class="t ok">steps 24</span></div></div>
               <div class="tool" style="margin-top:6px" data-s="point"><div class="th"><svg class="g s12"><use href="#i-spark"/></svg><span class="nm">bay: bay_point</span><span>报告-2026Q3.zh.md</span><span class="t ok">hit 1</span></div></div>
               <div class="ctx" data-s="point">已导出到「季度报告」· 圈出来的是那份 md，2 秒后自己消失 · 你的选中还在 pdf 上</div>
 
@@ -855,7 +855,7 @@ print(len(reader.pages))   # 24</code></pre>
                 把这个 PDF 翻完
                 <div class="refs"><span class="fchip"><svg class="g s12"><use href="#i-file"/></svg><span>报告-2026Q3.pdf</span></span></div>
               </div>
-              <div class="tool" style="margin-top:2px" data-s="pfill"><div class="th"><svg class="g s12"><use href="#i-spark"/></svg><span class="nm">bay: bay_result</span><span>total 24</span><span class="t ok">sub_9_1 · steps 12</span></div></div>
+              <div class="tool" style="margin-top:2px" data-s="pfill"><div class="th"><svg class="g s12"><use href="#i-spark"/></svg><span class="nm">bay: bay_translation</span><span>total 24</span><span class="t ok">sub_9_1 · steps 12</span></div></div>
               <div class="ctx" data-s="pfill">卡片头读的是<b>派生进度</b>：写了 12 段、第一批声明过 24 段，就是「第 12/24」。这一轮结束前竖条上没有它，导出也点不了。</div>
 
               <!-- 保存后定位：文件是 agent 自己的脚本写的，Bay 只做定位 -->
@@ -1299,7 +1299,7 @@ print(len(reader.pages))   # 24</code></pre>
         <li>空态给三件能做的事，未配置 agent 是单独的引导，不是同一句「说点什么」。</li>
         <li>初始化是三步，每一步都说得出自己在等什么：<b>启动中</b>（拉起进程，显示那条命令）→ <b>建会话</b>（可以先把指令写好，模型胶囊还没出现）→ <b>就绪</b>。会话建不起来不算连接失败，发第一条时再报错。</li>
         <li>拖放只盖对话区：发起翻译 / 放进输入框当引用，两块都看得懂。</li>
-        <li>标签写身份：Agent 面板是 <b>Agent: 会话标题</b>（取第一条指令），结果面板是 <b>结果: 文件名</b>。面板头仍显示 agent 选择器——「用哪个 agent」和「这块在聊什么」是两件事。</li>
+        <li>标签写身份：Agent 面板是 <b>Agent: 会话标题</b>（取第一条指令），翻译结果面板是 <b>译文: 文件名</b>。面板头仍显示 agent 选择器——「用哪个 agent」和「这块在聊什么」是两件事。</li>
       </ul>
     </div>
 
@@ -1330,10 +1330,11 @@ print(len(reader.pages))   # 24</code></pre>
     </div>
 
     <div class="note">
-      <h2>三个工具：放上去 · 指出来</h2>
+      <h2>面板与工具按能力分</h2>
       <ul>
-        <li><b>看哪里决定用哪个工具</b>：内容要读 → <code>bay_result</code>；那几个文件在哪 → <code>bay_point</code>；那块面板在哪 → <code>bay_show</code>。<b>没有进度工具</b>：写了多少段，卡片头就读多少。</li>
-        <li><code>bay_result</code> 可反复调用：第一批建面板并带 <code>total</code>，之后每批追加。24 段一次交完或分 6 批，区别只在面板是一次出现还是<b>边写边出</b>。一轮没结束时这份提交是未完成的——竖条上没有它、导出灰着。</li>
+        <li><b>一个能力一套东西</b>：翻译这条链路的页面是 <code>translation</code>、工具是 <code>bay_translation</code>、视图是原文 / 译文 / 对照。将来加摘要、OCR 各自带一套，<b>不往这个工具上加参数</b>。</li>
+        <li><b>公共层只有定位</b>：那几个文件在哪 → <code>bay_point</code>；那块面板在哪 → <code>bay_show</code>。这两件与能力无关，所以被共用。<b>没有进度工具</b>：写了多少段，卡片头就读多少。</li>
+        <li><code>bay_translation</code> 可反复调用：第一批建面板并带 <code>total</code>，之后每批追加。24 段一次交完或分 6 批，区别只在面板是一次出现还是<b>边写边出</b>。一轮没结束时这份提交是未完成的——竖条上没有它、导出灰着。</li>
         <li><b>保存归 agent 自己的脚本</b>，Bay 不提供导出工具、也不替它落盘；写完用 <code>bay_point</code> 指一下就算完事。面板上的「导出…」是用户自己的动作。</li>
         <li><code>bay_point</code> 是<b>描边</b>不是填充：填充是选中，描边是「看这里」。不改 <code>view.sel</code>、不进状态栏计数、不抢焦点，2 秒后自己淡出；<code>note</code> 跟着一起出现一起消失。</li>
         <li>父目录没开面板 → 回 <code>hit: 0</code>，界面一动不动、不替你导航；要过去看是 <code>bay_show</code> 的事。两条路分开，用户看得出「指给你」和「打开」的区别。</li>
@@ -1350,9 +1351,9 @@ print(len(reader.pages))   # 24</code></pre>
         <li>ACP 只给 <code>title / kind / status / locations / content</code>，没有耗时、字符数、退出码，原型不画这些。</li>
         <li>权限请求：<b>标题 + 具体路径 + agent 给的按钮</b>。选项文案与数量都由 agent 定，界面只按 allow / reject 分主次。</li>
         <li>Rust 侧已接上：<code>session/request_permission</code> 注册了 handler，请求转前端、选择回给 agent；取消这一轮时按协议回 <code>cancelled</code>。</li>
-        <li><b>成品由 Bay 自己的 MCP 工具交进来</b>：<code>bay_result</code> 分批追加（回执给 <code>sub_...</code> 与累计段数），一轮结束才进右缘竖条。三个工具都声明 <code>readOnlyHint</code>，实测不弹授权。</li>
+        <li><b>成品由 Bay 自己的 MCP 工具交进来</b>：<code>bay_translation</code> 分批追加（回执给 <code>sub_...</code> 与累计段数），一轮结束才进右缘竖条。三个工具都声明 <code>readOnlyHint</code>，实测不弹授权。</li>
         <li>工具只做<b>呈现</b>：让东西出现，不让东西消失。不能关闭或移动面板、不能改选中、不能导出、不能在 Bay 里做文件操作，也没有读布局的工具——agent 对「到底发生了什么」的认知全靠回执。</li>
-        <li>工具参数只在 MCP 服务器进程里收得到：ACP 只把调用当事件给你（<code>title="bay: bay_result"</code>，<code>raw_input</code> 为空），所以内容必须由 Bay 自己的服务器承接。</li>
+        <li>工具参数只在 MCP 服务器进程里收得到：ACP 只把调用当事件给你（<code>title="bay: bay_translation"</code>，<code>raw_input</code> 为空），所以内容必须由 Bay 自己的服务器承接。</li>
         <li>不做的事：不替 agent 执行文件操作、不做撤销、不建索引。</li>
       </ul>
     </div>
@@ -1370,7 +1371,7 @@ print(len(reader.pages))   # 24</code></pre>
 
   <div class="note" style="grid-column:1/-1">
     <h2>超出这份原型的部分</h2>
-    <p>会话历史持久化、OCR、多 agent 编排、签名与公证仍按 spec 的 Out of Scope 处理。工具调用、权限请求、<code>/</code> 命令表、对话内查找、断线重连已落地；MCP 出口目前只有 <code>bay_result</code> / <code>bay_progress</code>，这份原型新加的 <code>bay_point</code> / <code>bay_show</code> 是待实现的口径。</p>
+    <p>会话历史持久化、OCR、多 agent 编排、签名与公证仍按 spec 的 Out of Scope 处理。工具调用、权限请求、<code>/</code> 命令表、对话内查找、断线重连已落地；MCP 出口目前只有 <code>bay_translation</code> / <code>bay_progress</code>，这份原型新加的 <code>bay_point</code> / <code>bay_show</code> 是待实现的口径。</p>
   </div>
 </div>
 
