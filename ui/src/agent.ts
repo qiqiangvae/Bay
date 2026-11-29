@@ -684,8 +684,22 @@ export function paintChat(pageId: string): void {
   else box.scrollTop = Math.min(box.scrollTop, box.scrollHeight - box.clientHeight);
 }
 
-/** 流式只换这一张卡片的正文与读数，不重画整块对话。 */
+const patchRaf = new Set<string>();
+
+/**
+ * 流式只换这一张卡片的正文与读数，不重画整块对话。
+ * 一轮回答会来几十上百个增量，所以跟着帧走：一帧最多重建一次卡片。
+ */
 export function patchCard(requestId: string): void {
+  if (patchRaf.has(requestId)) return;
+  patchRaf.add(requestId);
+  requestAnimationFrame(() => {
+    patchRaf.delete(requestId);
+    patchCardNow(requestId);
+  });
+}
+
+function patchCardNow(requestId: string): void {
   const entry = cardsByRequest.get(requestId);
   if (!entry) return;
   const node = document.querySelector<HTMLElement>(`.trcard[data-card="${requestId}"]`);

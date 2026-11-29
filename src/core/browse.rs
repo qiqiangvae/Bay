@@ -2,6 +2,7 @@ use crate::core::error::{ErrorCode, FsError};
 use crate::core::pathutil;
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use serde::Serialize;
+use std::collections::HashSet;
 use std::fs;
 use std::os::macos::fs::MetadataExt;
 use std::path::{Path, PathBuf};
@@ -44,14 +45,26 @@ pub struct Entry {
     /// 创建时间（birthtime）；文件系统不给时为 0。
     pub born_ms: i64,
     /// 小写、不带点；`.gitignore` 这类点开头文件为 None。
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub ext: Option<String>,
+    #[serde(skip_serializing_if = "is_false")]
     pub is_hidden: bool,
     /// .app/.bundle 等，列表里按单条目展示，交给系统打开。
+    #[serde(skip_serializing_if = "is_false")]
     pub is_bundle: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub symlink_target: Option<String>,
     /// 符号链接指向目录时为 true，双击按「进入目录」处理。
+    #[serde(skip_serializing_if = "is_false")]
     pub target_is_dir: bool,
+    #[serde(skip_serializing_if = "is_false")]
     pub readonly: bool,
+}
+
+/// 下面这几个的默认值是 false / None，序列化时整个键省掉：
+/// 一万条目一份列表能少三成 IPC 载荷，前端按 `undefined` 读同一个意思。
+fn is_false(value: &bool) -> bool {
+    !*value
 }
 
 pub fn is_bundle_name(name: &str) -> bool {
@@ -106,19 +119,20 @@ fn build_entry(path: &Path, show_hidden: bool) -> Option<Entry> {
                 false,
             )
         };
-    if !show_hidden && (pathutil::is_hidden_name(&name) || link_meta.st_flags() & UF_HIDDEN != 0) {
+    let is_hidden = pathutil::is_hidden_name(&name) || link_meta.st_flags() & UF_HIDDEN != 0;
+    if !show_hidden && is_hidden {
         return None;
     }
     let readonly = link_meta.permissions().readonly();
     Some(Entry {
-        is_hidden: pathutil::is_hidden_name(&name) || link_meta.st_flags() & UF_HIDDEN != 0,
+        is_hidden,
         is_bundle: is_dir && is_bundle_name(&name),
         ext: if kind == EntryKind::File {
             path.extension().map(|e| e.to_string_lossy().to_lowercase())
         } else {
             None
         },
-        name: name.clone(),
+        name,
         path: path.to_string_lossy().to_string(),
         kind,
         size,
@@ -264,12 +278,13 @@ pub fn search_entries(
         if !is_dir && ignore.matched(item.path(), false).is_ignore() {
             continue;
         }
+        // 判名用手里的文件名就够：命中之前不必为每个访问到的文件都 stat 一次。
+        if !item.file_name().to_string_lossy().to_lowercase().contains(&needle) {
+            continue;
+        }
         let Some(entry) = build_entry(item.path(), show_hidden) else {
             continue;
         };
-        if !entry.name.to_lowercase().contains(&needle) {
-            continue;
-        }
         total += 1;
         batch.push(entry);
         if batch.len() >= 256 {
@@ -281,21 +296,24 @@ pub fn search_entries(
     let pruned_paths = std::mem::take(&mut *pruned.lock().unwrap());
     let skipped_count = pruned_paths.len();
     let mut skipped: Vec<String> = Vec::new();
+    let mut seen: HashSet<String> = HashSet::new();
     for path in pruned_paths {
-        if let Some(name) = path
+        let Some(name) = path
             .file_name()
             .map(|name| name.to_string_lossy().to_string())
-        {
-            if !skipped.iter().any(|seen| seen == &name) {
-                skipped.push(name);
-            }
+        else {
+            continue;
+        };
+        // 去重按集合走：剪掉的目录可能成千上万，别两两比。
+        if seen.insert(name.clone()) {
+            skipped.push(name.clone());
+        }
+        if !name.to_lowercase().contains(&needle) {
+            continue;
         }
         let Some(entry) = build_entry(&path, show_hidden) else {
             continue;
         };
-        if !entry.name.to_lowercase().contains(&needle) {
-            continue;
-        }
         total += 1;
         batch.push(entry);
     }
@@ -360,6 +378,27 @@ mod tests {
         let note = entries.iter().find(|e| e.name == "Note.MD").unwrap();
         assert_eq!(note.ext.as_deref(), Some("md"));
         assert_eq!(note.kind, EntryKind::File);
+    }
+
+    /// 序列化省掉默认值：前端按 `undefined` 读，字段名一旦漏掉就是整份协议变了。
+    #[test]
+    fn entry_json_omits_default_flags() {
+        let tmp = tempfile::tempdir().unwrap();
+        File::create(tmp.path().join("plain.txt")).unwrap();
+
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let mut json = String::new();
+        read_entries(tmp.path().to_str().unwrap(), false, &cancel, |batch| {
+            json = serde_json::to_string(&batch).unwrap();
+        })
+        .unwrap();
+
+        assert!(!json.contains("isHidden"), "{json}");
+        assert!(!json.contains("isBundle"), "{json}");
+        assert!(!json.contains("symlinkTarget"), "{json}");
+        assert!(!json.contains("targetIsDir"), "{json}");
+        assert!(!json.contains("readonly"), "{json}");
+        assert!(json.contains("\"ext\":\"txt\""), "{json}");
     }
 
     #[test]

@@ -44,8 +44,8 @@ const TRANSLATABLE_EXTS = new Set([
   'png', 'jpg', 'jpeg', 'heic', 'tif', 'tiff', 'webp',
 ]);
 
-export function canTranslateExt(ext: string | null): boolean {
-  return ext !== null && TRANSLATABLE_EXTS.has(ext.toLowerCase());
+export function canTranslateExt(ext: string | null | undefined): boolean {
+  return !!ext && TRANSLATABLE_EXTS.has(ext.toLowerCase());
 }
 
 export function canTranslate(entry: Entry): boolean {

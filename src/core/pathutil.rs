@@ -35,18 +35,6 @@ pub fn is_within(child: &str, ancestor: &str) -> bool {
         && child.as_bytes().get(ancestor.len()) == Some(&b'/')
 }
 
-pub fn parent_of(path: &str) -> String {
-    let trimmed = if path.len() > 1 {
-        path.trim_end_matches('/')
-    } else {
-        path
-    };
-    match trimmed.rfind('/') {
-        Some(0) | None => "/".to_string(),
-        Some(i) => trimmed[..i].to_string(),
-    }
-}
-
 /// 命令入口统一校验：绝对路径、不含 NUL。
 pub fn validate_path(path: &str) -> Result<(), FsError> {
     if path.is_empty() {
@@ -82,8 +70,10 @@ pub fn validate_name(name: &str) -> Result<(), FsError> {
 }
 
 /// 目标目录里已占用该名字时，生成「名字 2.ext」式的可用名。
-pub fn unique_name(taken: &HashSet<String>, name: &str) -> String {
-    let keys: HashSet<String> = taken.iter().map(|s| cmp_key(s)).collect();
+///
+/// `keys` 是目录里已有名字的 `cmp_key` 比较键（不是原名）：批量搬运时同一份集合要
+/// 反复问几十上百次，规范化只做一遍，别每次都把整个目录重新算一次。
+pub fn unique_name_in(keys: &HashSet<String>, name: &str) -> String {
     if !keys.contains(&cmp_key(name)) {
         return name.to_string();
     }
@@ -110,8 +100,9 @@ pub fn file_name_of(path: &Path) -> Option<String> {
 mod tests {
     use super::*;
 
-    fn set(names: &[&str]) -> HashSet<String> {
-        names.iter().map(|s| s.to_string()).collect()
+    /// 目录里已有名字的比较键集合，与 `ops` 里缓存的那份同形。
+    fn keys(names: &[&str]) -> HashSet<String> {
+        names.iter().map(|s| cmp_key(s)).collect()
     }
 
     #[test]
@@ -132,13 +123,6 @@ mod tests {
     }
 
     #[test]
-    fn parent_and_base_handle_root() {
-        assert_eq!(parent_of("/a/b"), "/a");
-        assert_eq!(parent_of("/a"), "/");
-        assert_eq!(parent_of("/"), "/");
-    }
-
-    #[test]
     fn name_validation_rejects_path_separators() {
         assert!(validate_name("ok.txt").is_ok());
         assert!(validate_name("").is_err());
@@ -150,11 +134,11 @@ mod tests {
 
     #[test]
     fn unique_name_keeps_extension() {
-        let taken = set(&["a.txt", "a 2.txt"]);
-        assert_eq!(unique_name(&taken, "a.txt"), "a 3.txt");
-        assert_eq!(unique_name(&taken, "B.TXT"), "B.TXT");
-        let taken = set(&["A.TXT"]);
-        assert_eq!(unique_name(&taken, "a.txt"), "a 2.txt");
-        assert_eq!(unique_name(&set(&[]), "noext"), "noext");
+        let taken = keys(&["a.txt", "a 2.txt"]);
+        assert_eq!(unique_name_in(&taken, "a.txt"), "a 3.txt");
+        assert_eq!(unique_name_in(&taken, "B.TXT"), "B.TXT");
+        let taken = keys(&["A.TXT"]);
+        assert_eq!(unique_name_in(&taken, "a.txt"), "a 2.txt");
+        assert_eq!(unique_name_in(&keys(&[]), "noext"), "noext");
     }
 }

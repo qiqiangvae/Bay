@@ -377,13 +377,18 @@ const pendingSelect = new Map<string, { name: string; rename?: boolean }>();
 function onListingChanged(pageId: string): void {
   const view = viewOf(pageId);
   if (view.search) {
+    // 搜索也是流式的：批次只重画可见行，收尾那一次才整块重画。
+    if (view.search.running) {
+      scheduleStreamRepaint(pageId);
+      return;
+    }
     paintPane(pageId);
     renderStatusBar();
     return;
   }
   if (!view.loaded) {
-    paintRows(pageId);
-    renderStatusBar();
+    // 流式列取：1 万条目 = 40 批，每批都重排 + 重画工具栏太贵，合并到下一帧。
+    scheduleStreamRepaint(pageId);
     return;
   }
   const pending = pendingSelect.get(pageId);
@@ -647,17 +652,22 @@ function moveSelection(delta: number, extend = false): void {
   const items = visibleEntries(page, view);
   if (!items.length) return;
   const names = items.map((entry) => rowKey(view, entry));
-  const anchor = view.anchor && names.includes(view.anchor) ? names.indexOf(view.anchor) : -1;
-  const picked = [...view.sel].map((name) => names.indexOf(name)).filter((at) => at >= 0);
+  // 一遍扫出选中项的下标。按名字逐个 `indexOf` 是 O(n²)：⌘A 之后按一下方向键要卡上百毫秒。
+  const picked: number[] = [];
+  for (let i = 0; i < names.length; i += 1) if (view.sel.has(names[i])) picked.push(i);
+  const anchor = view.anchor ? names.indexOf(view.anchor) : -1;
+  // `picked` 天然升序，首尾就是最小与最大。
+  const first = picked[0];
+  const last = picked[picked.length - 1];
   let at: number;
   if (extend && anchor >= 0 && picked.length) {
     // 跟着锚点远端走：锚点是上界时扩到下界，反之扩到上界。
-    const moving = anchor === Math.min(...picked) ? Math.max(...picked) : Math.min(...picked);
+    const moving = anchor === first ? last : first;
     at = Math.max(0, Math.min(names.length - 1, moving + delta));
     const [from, to] = anchor <= at ? [anchor, at] : [at, anchor];
     view.sel = new Set(names.slice(from, to + 1));
   } else {
-    const base = picked.length ? (delta > 0 ? Math.max(...picked) : Math.min(...picked)) : delta > 0 ? -1 : 0;
+    const base = picked.length ? (delta > 0 ? last : first) : delta > 0 ? -1 : 0;
     at = Math.max(0, Math.min(names.length - 1, base + delta));
     view.sel = new Set([names[at]]);
     view.anchor = names[at];
@@ -4328,6 +4338,22 @@ function scheduleRowsRepaint(pageId: string): void {
   });
 }
 
+let statusRaf = false;
+
+/**
+ * 流式列取 / 搜索期间每帧刷新一次：可见行跟着长，状态条跟上项数。
+ * 工具栏不跟着每批重建——按钮的可用性只看焦点与选中项，跟进来多少条目无关。
+ */
+function scheduleStreamRepaint(pageId: string): void {
+  scheduleRowsRepaint(pageId);
+  if (statusRaf) return;
+  statusRaf = true;
+  requestAnimationFrame(() => {
+    statusRaf = false;
+    renderStatus(running, handOff?.label ?? null);
+  });
+}
+
 function toggleRail(): void {
   store.rail = !store.rail;
   renderAll();
@@ -4616,8 +4642,8 @@ async function boot(): Promise<void> {
   applyFileIcons();
   const info = await ipc.appInfo().catch(() => null);
   if (info) setAppInfo(info);
-  // 终端/编辑器的候选清单：工具栏 tooltip 与设置页的「外部应用」都读这份。
-  await loadExternalApps(store.terminalApp, store.editorApp);
+  // 终端/编辑器的候选清单：22 次 LaunchServices 探测，不挡首帧——探测完补一次工具栏。
+  void loadExternalApps(store.terminalApp, store.editorApp).then(() => renderStatusBar());
 
   hooks.listingChanged = onListingChanged;
   hooks.fileIconsChanged = () => renderPanes();
