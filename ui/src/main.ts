@@ -6,7 +6,7 @@ import { askConflict, helpVisible, resetConfirmVisible, showHelp, showResetConfi
 import { dropLabel, outsideWindow, resolveDrop, resolveOsDrop, type DropHit, type DropPlan } from './drag';
 import { baseName, expand, isWithin, joinPath, parentOf, pretty, samePath } from './format';
 import { wireFontPicker } from './fontpick';
-import { events, ipc, type AgentUpdate, type FileDrop, type FsChanged } from './ipc';
+import { events, ipc, type AgentPermission, type AgentUpdate, type FileDrop, type FsChanged } from './ipc';
 import { HEAD_H, rowKey, visibleEntries } from './list';
 import {
   appearanceMenu as appearanceMenuNodes,
@@ -106,6 +106,15 @@ import {
   agentRuntime,
   cardOf,
   applyUpdate,
+  clearPermission,
+  closeFind,
+  findHits,
+  findOf,
+  permissionOf,
+  setPermission,
+  slashMatches,
+  slashRowsHTML,
+  toggleTool,
   beginCard,
   clearComposer,
   composerOf,
@@ -1392,7 +1401,7 @@ function retryCard(requestId: string): void {
   card.raw = '';
   card.text = '';
   card.error = '';
-  card.tool = '';
+  card.tools = [];
   card.stopReason = '';
   card.truncated = false;
   card.state = 'pending';
@@ -1751,6 +1760,100 @@ function openResultFromCard(requestId: string): void {
     sourcePath: card.sourcePath,
   });
   renderAll();
+}
+
+/** 授权请求落到对话末尾：答之前这一轮就卡在这儿。 */
+function onAgentPermission(payload: AgentPermission): void {
+  const pageId = pageIdOfCard(payload.requestId);
+  if (!pageId) return;
+  setPermission(pageId, {
+    permissionId: payload.permissionId,
+    requestId: payload.requestId,
+    title: payload.title,
+    detail: payload.detail,
+    options: payload.options,
+  });
+  paintChat(pageId);
+}
+
+/** 把选择回给 agent：先送出去，再撤掉这张卡（送失败也只撤本地那张）。 */
+async function answerPermission(pageId: string, permissionId: string, optionId: string): Promise<void> {
+  try {
+    await ipc.agentPermission(permissionId, optionId);
+  } catch (error) {
+    toast(String(error));
+  }
+  if (permissionOf(pageId)?.permissionId === permissionId) clearPermission(pageId);
+  paintChat(pageId);
+}
+
+/** ⌘F：在对话里找。查找条常驻在面板 HTML 里，这里只负责显形、聚焦、把上一次的词带回来。 */
+function openFind(pageId: string): void {
+  const state = findOf(pageId);
+  state.open = true;
+  state.index = 0;
+  renderPanes();
+  const input = document.querySelector<HTMLInputElement>(`[data-find="${pageId}"]`);
+  input?.focus();
+  input?.select();
+  if (state.query.trim()) stepFind(pageId, 0);
+}
+
+function closeFindBar(pageId: string): void {
+  closeFind(pageId);
+  for (const hit of document.querySelectorAll('.chat > .hit')) hit.classList.remove('hit');
+  renderPanes();
+}
+
+/** 跳到下一处（dir=±1）；dir=0 只刷新命中数与第一处，不动当前位置。 */
+function stepFind(pageId: string, dir: number): void {
+  const state = findOf(pageId);
+  const hits = findHits(pageId);
+  const counter = document.querySelector<HTMLElement>(`[data-findcnt="${pageId}"]`);
+  const chat = document.querySelector<HTMLElement>(`.chat[data-chat="${pageId}"]`);
+  if (!hits.length) {
+    if (counter) counter.textContent = state.query.trim() ? '无匹配' : '';
+    return;
+  }
+  state.index = dir ? (state.index + dir + hits.length) % hits.length : Math.min(state.index, hits.length - 1);
+  if (counter) counter.textContent = `${state.index + 1}/${hits.length}`;
+  const target = chat?.children[hits[state.index]] as HTMLElement | undefined;
+  if (!chat || !target) return;
+  for (const hit of chat.querySelectorAll('.hit')) hit.classList.remove('hit');
+  target.classList.add('hit');
+  target.scrollIntoView({ block: 'nearest' });
+}
+
+/** 命令表：输入框里打 `/xxx` 时铺在对话区底部，跟 agent 认识的命令同一份。 */
+function paintSlash(pageId: string, draft: string): void {
+  const box = document.querySelector<HTMLElement>(`[data-slashfor="${pageId}"]`);
+  if (!box) return;
+  const rows = slashRowsHTML(pageId, draft);
+  box.innerHTML = rows;
+  box.hidden = !rows;
+  if (!rows) findOf(pageId).slash = 0;
+}
+
+/** 把一条命令补进输入框（不直接发送：参数还得人自己填）。 */
+function applySlash(pageId: string, name: string): void {
+  const box = document.querySelector<HTMLTextAreaElement>(`[data-composer="${pageId}"]`);
+  if (!box) return;
+  box.value = `/${name} `;
+  setDraft(pageId, box.value);
+  box.style.height = 'auto';
+  box.style.height = `${Math.min(box.scrollHeight, 200)}px`;
+  paintSlash(pageId, '');
+  box.focus();
+  box.setSelectionRange(box.value.length, box.value.length);
+}
+
+/** 断了就重来一遍：还是那条启动命令，换的是进程。 */
+function reconnectAgent(): void {
+  if (!store.agentCommand) {
+    toast('先在设置 → Agent 里选一个 agent');
+    return;
+  }
+  void ensureAgent();
 }
 
 /** agent 的流式更新落到卡片上；一轮结束就喂下一条。 */
@@ -3310,6 +3413,39 @@ function wireUiEvents(): void {
     }
     if (drawerClick(target)) return;
 
+    // 面板里就地做的四件小事：授权、工具行展开、命令表、查找条、重连。
+    const pane = target.closest<HTMLElement>('.pane[data-pane]');
+    const paneId = pane?.dataset.pane ?? '';
+    const permAct = target.closest<HTMLElement>('[data-permact]');
+    if (permAct) {
+      void answerPermission(paneId, permAct.dataset.permact ?? '', permAct.dataset.option ?? '');
+      return;
+    }
+    const toolRow = target.closest<HTMLElement>('[data-toolreq]');
+    if (toolRow) {
+      toggleTool(toolRow.dataset.toolreq ?? '', toolRow.dataset.toolid ?? '');
+      patchCard(toolRow.dataset.toolreq ?? '');
+      return;
+    }
+    const slashRow = target.closest<HTMLElement>('[data-slash]');
+    if (slashRow) {
+      applySlash(paneId, slashRow.dataset.slash ?? '');
+      return;
+    }
+    const findStep = target.closest<HTMLElement>('[data-findstep]');
+    if (findStep) {
+      stepFind(paneId, Number(findStep.dataset.findstep));
+      return;
+    }
+    if (target.closest('[data-findclose]')) {
+      closeFindBar(paneId);
+      return;
+    }
+    if (target.closest('[data-agentreconnect]')) {
+      reconnectAgent();
+      return;
+    }
+
     const cardOpen = target.closest<HTMLElement>('[data-cardopen]');
     if (cardOpen) {
       openResultFromCard(cardOpen.dataset.cardopen ?? '');
@@ -3620,6 +3756,18 @@ function wireUiEvents(): void {
     // 只改发送键的可用态：整块重画会把光标和输入法打断。
     const send = document.querySelector<HTMLButtonElement>(`[data-send="${pageId}"]`);
     if (send && !agentTurn) send.disabled = !(box.value.trim() || composerOf(pageId).refs.length);
+    paintSlash(pageId, box.value);
+  });
+
+  // 查找框：边打边找，命中数写在右边。
+  document.addEventListener('input', (event) => {
+    const input = (event.target as HTMLElement).closest?.<HTMLInputElement>('[data-find]');
+    if (!input) return;
+    const pageId = input.dataset.find ?? '';
+    const state = findOf(pageId);
+    state.query = input.value;
+    state.index = 0;
+    stepFind(pageId, 0);
   });
 
   // 空态里的三件能做的事
@@ -3782,9 +3930,38 @@ function onKeyDown(event: KeyboardEvent): void {
   // Agent 输入框：⏎ 发送、⇧⏎ 换行，其余按键都留给输入框自己。
   const composer = target.closest?.('[data-composer]') as HTMLTextAreaElement | null;
   if (composer) {
+    const pageId = composer.dataset.composer ?? '';
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {
+      event.preventDefault();
+      openFind(pageId);
+      return;
+    }
+    // 命令表铺着的时候，方向键选项、Tab / ⏎ 补齐，Esc 收起来。
+    const slash = slashMatches(composer.value);
+    if (slash.length) {
+      const state = findOf(pageId);
+      const picked = Math.min(state.slash, slash.length - 1);
+      if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+        event.preventDefault();
+        state.slash = (picked + (event.key === 'ArrowDown' ? 1 : -1) + slash.length) % slash.length;
+        paintSlash(pageId, composer.value);
+        return;
+      }
+      const exact = composer.value === `/${slash[picked].name}`;
+      if (event.key === 'Tab' || (event.key === 'Enter' && !event.shiftKey && !event.metaKey && !exact)) {
+        event.preventDefault();
+        applySlash(pageId, slash[picked].name);
+        return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        paintSlash(pageId, '');
+        return;
+      }
+    }
     if (event.key === 'Enter' && !event.shiftKey && !event.metaKey) {
       event.preventDefault();
-      void sendChat(composer.dataset.composer ?? '');
+      void sendChat(pageId);
       return;
     }
     // Esc：这一轮在跑就停它，否则只把焦点交出去。
@@ -3792,6 +3969,21 @@ function onKeyDown(event: KeyboardEvent): void {
       event.preventDefault();
       if (agentTurn) void stopTurn();
       else composer.blur();
+    }
+    return;
+  }
+  const findInput = target.closest?.<HTMLInputElement>('[data-find]');
+  if (findInput) {
+    const pageId = findInput.dataset.find ?? '';
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      stepFind(pageId, event.shiftKey ? -1 : 1);
+      return;
+    }
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closeFindBar(pageId);
+      return;
     }
     return;
   }
@@ -3821,6 +4013,11 @@ function onKeyDown(event: KeyboardEvent): void {
     }
     if (resetConfirmVisible()) {
       showResetConfirm(false);
+      return;
+    }
+    const findBar = document.querySelector<HTMLElement>('[data-findbar]:not([hidden])');
+    if (findBar) {
+      closeFindBar(findBar.dataset.findbar ?? '');
       return;
     }
     if (inInput) {
@@ -3861,7 +4058,11 @@ function onKeyDown(event: KeyboardEvent): void {
     else if (event.code === 'Backslash' || key === 's') toggleRail();
     else if (key === 't') newGroup();
     else if (key === 'a') selectAll(pageId);
-    else if (key === 'f') focusFilter(pageId);
+    else if (key === 'f') {
+      // agent 面板里 ⌘F 是「在对话里找」，不是过滤文件列表。
+      if (pageOf(pageId)?.kind === 'agent') openFind(pageId);
+      else focusFilter(pageId);
+    } else if (key === 'r' && pageOf(pageId)?.kind === 'agent') reconnectAgent();
     else if (key === 'd') splitFocused('row');
     else if (/^[1-9]$/.test(key)) switchGroup(Number(key) - 1);
     else if (key === 'w') closeTab(pageId);
@@ -4001,6 +4202,7 @@ async function boot(): Promise<void> {
   // 恢复出来的布局里如果有 Agent 面板：直接把 agent 拉起来，模型 / 推理强度才有的选。
   if (agentPaneShown()) void ensureAgent({ quiet: true });
   await events.agentUpdate((payload) => onAgentUpdate(payload)).catch(() => {});
+  await events.agentPermission((payload) => onAgentPermission(payload)).catch(() => {});
 
   await events.dirChunk((payload) => {
     const pageId = pageForRequest(payload.requestId);

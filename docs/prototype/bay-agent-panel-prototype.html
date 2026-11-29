@@ -232,6 +232,16 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
 .composer .stop{margin-left:auto;flex:none;height:26px;padding:0 10px;border:0;border-radius:8px;background:var(--danger-soft);
   color:var(--danger);font:inherit;font-size:11.5px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
 
+/* 对话内查找：⌘F 才显形的细条，命中就滚到那一条并框出来 */
+.fbar{flex:none;display:flex;align-items:center;gap:6px;height:30px;padding:0 8px;border-bottom:.5px solid var(--line);
+  background:var(--bg-head);color:var(--dim);font-size:12px}
+.fbar input{flex:1;min-width:0;border:0;background:transparent;color:var(--text);font:inherit;font-size:12px;outline:none}
+.fbar .cnt{flex:none;font-size:11px;font-variant-numeric:tabular-nums}
+.fbar .step{width:20px;height:20px;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);cursor:pointer;padding:0}
+.fbar .step:hover,.fbar .x:hover{background:var(--hover);color:var(--text)}
+.fbar .x{width:20px;height:20px;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);font:inherit;font-size:13px;line-height:1;cursor:pointer;padding:0}
+.chat > .hit{outline:2px solid var(--accent);outline-offset:2px;border-radius:10px}
+
 /* 拖入落点：只盖对话区，用主题 token，不出现占位能力 */
 .drop{position:absolute;inset:0;z-index:5;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;padding:18px;
   background:color-mix(in srgb,var(--list) 86%,transparent);backdrop-filter:blur(2px)}
@@ -466,6 +476,7 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
     <button data-s="cmp">对照</button>
     <button data-s="menu">面板菜单</button>
     <button data-s="slash">/ 命令</button>
+    <button data-s="find">对话内查找</button>
     <button data-s="settings">设置页</button>
     <button data-s="settings-init">设置 · 未配置</button>
     <button data-s="craft">工艺对照</button>
@@ -712,8 +723,8 @@ print(len(reader.pages))   # 24</code></pre>
                     <div class="th">
                       <svg class="g s12"><use href="#i-read"/></svg>
                       <span class="nm">读取 报告-2026Q3.pdf</span>
-                      <span>24 页 · 18,204 字符</span>
-                      <span class="t ok">0.8s</span>
+                      <span>报告-2026Q3.pdf</span>
+                      <span class="t ok">完成</span>
                       <svg class="g s12" style="margin-left:6px;color:var(--dim)"><use href="#i-chev"/></svg>
                     </div>
                   </div>
@@ -721,8 +732,8 @@ print(len(reader.pages))   # 24</code></pre>
                     <div class="th">
                       <svg class="g s12"><use href="#i-term"/></svg>
                       <span class="nm">运行 python3 extract.py</span>
-                      <span>退出码 0</span>
-                      <span class="t ok">1.4s</span>
+                      <span>extract.py</span>
+                      <span class="t">执行中</span>
                       <svg class="g s12" style="margin-left:6px;color:var(--dim)"><use href="#i-chev"/></svg>
                     </div>
                     <div class="td">24 pages · 3 images skipped · 18,204 chars</div>
@@ -733,14 +744,8 @@ print(len(reader.pages))   # 24</code></pre>
 
               <!-- ============ 权限请求 ============ -->
               <div class="perm" data-s="permission">
-                <div class="ph"><svg class="g s13"><use href="#i-lock"/></svg>要写入 报告-2026Q3.zh.md</div>
-                <div class="pb">
-                  <div class="hint" style="margin-bottom:7px">当前目录 · 新文件 · 8.2 KB</div>
-                  <pre class="diff"><span class="add">+ # 季度报告 · 商户服务</span>
-<span class="add">+ 收入环比增长 12%，主要来自跨境结算费率的提升。</span>
-<span class="add">+ 拒付量降至处理量的 0.31%，为八个季度以来的最低水平。</span>
-<span class="add">+ 风控复审标记 14 家商户需重新核验 KYB。</span></pre>
-                </div>
+                <div class="ph"><svg class="g s13"><use href="#i-info"/></svg><span>写入 报告-2026Q3.zh.md</span></div>
+                <div class="pb"><span class="hint">/Users/you/Documents/报告-2026Q3.zh.md</span></div>
                 <div class="pf">
                   <button class="btn pri">允许一次</button>
                   <button class="btn">总是允许写入这个目录</button>
@@ -1137,9 +1142,10 @@ print(len(reader.pages))   # 24</code></pre>
     <div class="note">
       <h2>工具调用与权限</h2>
       <ul>
-        <li>工具调用是一行可展开的读数：读了什么、跑了什么、耗时、退出码。</li>
-        <li>权限请求必须落地：写哪个文件、diff 长什么样、允许一次 / 总是允许 / 拒绝。</li>
-        <li>这条要动 Rust 侧：ACP 的 <code>session/request_permission</code> 目前没有处理路径，需要注册 handler 并把请求转给前端面板。</li>
+        <li>工具调用是一行可展开的读数：<b>标题 + 受影响路径 + 状态</b>，有产出才折起来，点开头展开成等宽文本。</li>
+        <li>ACP 只给 <code>title / kind / status / locations / content</code>，没有耗时、字符数、退出码，原型不画这些。</li>
+        <li>权限请求：<b>标题 + 具体路径 + agent 给的按钮</b>。选项文案与数量都由 agent 定，界面只按 allow / reject 分主次。</li>
+        <li>Rust 侧已接上：<code>session/request_permission</code> 注册了 handler，请求转前端、选择回给 agent；取消这一轮时按协议回 <code>cancelled</code>。</li>
         <li>不做的事：不替 agent 执行文件操作、不做撤销、不建索引。</li>
       </ul>
     </div>
@@ -1157,7 +1163,7 @@ print(len(reader.pages))   # 24</code></pre>
 
   <div class="note" style="grid-column:1/-1">
     <h2>超出这份原型的部分</h2>
-    <p>会话历史持久化、OCR、多 agent 编排、MCP 渲染出口、签名与公证仍按 spec 的 Out of Scope 处理。工具调用与权限请求需要 Rust 侧先补 ACP 处理路径，这一条单独开一轮；其余场景都是现有代码可以直接改到的。</p>
+    <p>会话历史持久化、OCR、多 agent 编排、MCP 渲染出口、签名与公证仍按 spec 的 Out of Scope 处理。工具调用、权限请求、<code>/</code> 命令表、对话内查找、断线重连都已落地。</p>
   </div>
 </div>
 
@@ -1179,10 +1185,17 @@ print(len(reader.pages))   # 24</code></pre>
     Array.prototype.forEach.call(document.querySelectorAll('#scen button'), function (b) {
       b.classList.toggle('on', b.dataset.s === s);
     });
+    // 「对话内查找」复用「对话 + 工具」那一屏，只是多一条查找条和一个命中框。
+    var look = s === 'find' ? 'chat' : s;
     Array.prototype.forEach.call(document.querySelectorAll('[data-s]'), function (el) {
       var list = el.dataset.s.split(/\s+/);
-      el.hidden = list.indexOf(s) < 0;
+      el.hidden = list.indexOf(look) < 0;
     });
+    document.getElementById('findBar').hidden = s !== 'find';
+    Array.prototype.forEach.call(document.querySelectorAll('.chat > .hit'), function (el) {
+      el.classList.remove('hit');
+    });
+    if (s === 'find' && chat.children.length) chat.children[0].classList.add('hit');
     craft.classList.toggle('on', s === 'craft');
     win.style.display = (s === 'craft') ? 'none' : 'flex';
     document.getElementById('tbNote').textContent =
@@ -1311,7 +1324,7 @@ print(len(reader.pages))   # 24</code></pre>
     window.__tt = setTimeout(function () { toastEl.classList.remove('on'); }, 2200);
   }
 
-  var valid = ['empty','noagent','boot','session','drop','streaming','done','queued','stopped','failed','cached','batch','chat','permission','disconnect','result','resultsrc','resultmenu','cmp','menu','slash','settings','settings-init','craft'];
+  var valid = ['empty','noagent','boot','session','drop','streaming','done','queued','stopped','failed','cached','batch','chat','permission','disconnect','result','resultsrc','resultmenu','cmp','menu','slash','find','settings','settings-init','craft'];
   function fromHash() {
     var h = (location.hash || '').replace('#', '');
     if (valid.indexOf(h) >= 0 && h !== scene) applyScene(h);

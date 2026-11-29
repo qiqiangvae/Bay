@@ -33,7 +33,30 @@ export type FsChanged = { dirs: string[] };
 /** ACP 接入的一句话状态。 */
 export type AgentStatus = { configured: boolean; connected: boolean; name: string; command: string };
 /** 一轮 prompt 的流式产出：kind 决定前端往卡片里放什么。 */
-export type AgentUpdate = { requestId: string; kind: string; text: string; stopReason: string };
+/** agent 报上来的一次工具调用；增量更新时只有改动过的字段。 */
+export type AgentTool = {
+  id: string;
+  title?: string;
+  kind?: string;
+  status?: string;
+  path?: string;
+  output?: string;
+};
+export type AgentUpdate = {
+  requestId: string;
+  kind: string;
+  text: string;
+  stopReason: string;
+  tool?: AgentTool;
+};
+/** agent→client 的授权请求：title/detail 是给人看的，options 是能点的答案。 */
+export type AgentPermission = {
+  requestId: string;
+  permissionId: string;
+  title: string;
+  detail: string;
+  options: { optionId: string; name: string; kind: string }[];
+};
 export type AgentStatusEvent = { connected: boolean; name: string; message: string };
 /** 会话配置项里的一个可选值；`group` 只用来把菜单分节。 */
 export type AgentConfigValue = { value: string; name: string; group: string };
@@ -121,6 +144,9 @@ export const ipc = {
   agentCancel: (requestId: string) => invoke<void>('agent_cancel', { requestId }),
   agentConfig: () => invoke<AgentConfigOption[]>('agent_config'),
   agentConfigSet: (configId: string, value: string) => invoke<void>('agent_config_set', { configId, value }),
+  /** 回一句授权：optionId 为空＝取消（agent 那边收到 cancelled）。 */
+  agentPermission: (permissionId: string, optionId: string | null) =>
+    invoke<void>('agent_permission', { permissionId, optionId }),
 };
 
 /** 从 Finder 拖进来的原生事件：坐标已换成 CSS px（原点在 webview 左上角）。 */
@@ -174,6 +200,8 @@ export const events = {
     listen<AgentUpdate>('agent:update', (e) => cb(e.payload)),
   agentConfig: (cb: (payload: AgentConfigOption[]) => void): Promise<UnlistenFn> =>
     listen<AgentConfigOption[]>('agent:config', (e) => cb(e.payload)),
+  agentPermission: (cb: (payload: AgentPermission) => void): Promise<UnlistenFn> =>
+    listen<AgentPermission>('agent:permission', (e) => cb(e.payload)),
   /** 关窗 / ⌘Q 被进行中的文件操作拦下：只用来提示，不携带数据。 */
   closeBlocked: (cb: () => void): Promise<UnlistenFn> => listen('app:close-blocked', () => cb()),
   /** 编辑菜单的加速键落在文件侧：edit:copy / edit:cut / edit:paste / edit:undo / edit:select-all。 */

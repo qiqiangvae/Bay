@@ -38,6 +38,39 @@ export type CardState = 'pending' | 'streaming' | 'done' | 'stopped' | 'failed' 
 /** 卡片的来路：固定入口的翻译，还是输入框里手打的一句。 */
 export type CardKind = 'translate' | 'chat';
 
+/** agent 报上来的一次工具调用；`ToolCallUpdate` 是增量的，缺的字段保留上一次的。 */
+export type ToolInfo = {
+  id: string;
+  title?: string;
+  kind?: string;
+  status?: string;
+  path?: string;
+  output?: string;
+};
+
+/** 卡片上的工具行：由多次 ToolInfo 合并出来的当前样子。 */
+export type ToolRow = {
+  id: string;
+  title: string;
+  kind: string;
+  status: string;
+  path: string;
+  output: string;
+  /** 展开看产出：默认收起，代码块会顶掉正文。 */
+  open: boolean;
+};
+
+/** 一次授权请求：代理要做什么，可以怎么答。 */
+export type PermissionChoice = { optionId: string; name: string; kind: string };
+
+export type PermissionRequest = {
+  permissionId: string;
+  requestId: string;
+  title: string;
+  detail: string;
+  options: PermissionChoice[];
+};
+
 /** 一张卡片 = 一次请求。`raw` 是 agent 的原话，`text` 是给人看的那份。 */
 export type Card = {
   requestId: string;
@@ -51,8 +84,8 @@ export type Card = {
   raw: string;
   /** 正文：翻译只留译文段，对话原样。 */
   text: string;
-  /** 最近一次工具调用的名字；只做一行提示，不铺时间线。 */
-  tool: string;
+  /** 这一轮用到的工具，按出现顺序排；状态是增量合并出来的。 */
+  tools: ToolRow[];
   error: string;
   stopReason: string;
   truncated: boolean;
@@ -72,6 +105,8 @@ export type ChatItem = { kind: 'line'; line: Line } | { kind: 'card'; card: Card
 
 export type Conversation = {
   items: ChatItem[];
+  /** 正在等用户回话的授权请求；一次只有一条，答完就清。 */
+  permission: PermissionRequest | null;
   /** 本会话是否已经自动开过结果面板；用户手动关过之后不再自动开。 */
   autoOpened: boolean;
   userClosed: boolean;
@@ -97,7 +132,7 @@ const pinned = new Map<string, boolean>();
 export function conversationOf(pageId: string): Conversation {
   let conv = conversations.get(pageId);
   if (!conv) {
-    conv = { items: [], autoOpened: false, userClosed: false };
+    conv = { items: [], permission: null, autoOpened: false, userClosed: false };
     conversations.set(pageId, conv);
   }
   return conv;
@@ -118,6 +153,54 @@ export function forgetConversationsExcept(alive: Set<string>): void {
   for (const pageId of [...conversations.keys()]) {
     if (!alive.has(pageId)) forgetConversation(pageId);
   }
+}
+
+/** 对话内查找：查询词、当前第几个、命令表的选中行。都跟着面板走，重画不丢。 */
+export type FindState = { query: string; index: number; open: boolean; slash: number };
+
+const finds = new Map<string, FindState>();
+
+export function findOf(pageId: string): FindState {
+  let state = finds.get(pageId);
+  if (!state) {
+    state = { query: '', index: 0, open: false, slash: 0 };
+    finds.set(pageId, state);
+  }
+  return state;
+}
+
+/** 收起查找条：查询词留着，再按 ⌘F 还是这一句。 */
+export function closeFind(pageId: string): void {
+  const state = findOf(pageId);
+  state.open = false;
+  state.index = 0;
+}
+
+/**
+ * 对话里能被找到的条目：一句话、一张卡（标题 + 正文 + 工具名）、一条授权请求。
+ * 查找按「条目」跳，不往字符级高亮做——命中就滚到那一条并框出来。
+ */
+export function entryTexts(pageId: string): string[] {
+  const conv = conversationOf(pageId);
+  const texts = conv.items.map((item) =>
+    item.kind === 'line'
+      ? item.line.text
+      : [item.card.title, item.card.sub, item.card.text, item.card.tools.map((row) => row.title).join(' ')]
+          .filter(Boolean)
+          .join(' '),
+  );
+  if (conv.permission) texts.push(`${conv.permission.title} ${conv.permission.detail}`);
+  return texts;
+}
+
+/** 命中的条目下标；查询词为空时没有命中。 */
+export function findHits(pageId: string): number[] {
+  const { query } = findOf(pageId);
+  const needle = query.trim().toLowerCase();
+  if (!needle) return [];
+  return entryTexts(pageId)
+    .map((text, index) => (text.toLowerCase().includes(needle) ? index : -1))
+    .filter((index) => index >= 0);
 }
 
 /** 输入框的草稿与「引用」的文件路径。存这儿是因为整块面板会被重画，DOM 里的字会没。 */
@@ -186,7 +269,7 @@ export function beginCard(
     text: '',
     sourcePath,
     prompt,
-    tool: '',
+    tools: [],
     error: '',
     stopReason: '',
     truncated: false,
@@ -199,7 +282,13 @@ export function beginCard(
 }
 
 /** 流式更新落到卡片上；返回它属于哪个面板，调用方据此重画那块对话。 */
-export function applyUpdate(payload: { requestId: string; kind: string; text: string; stopReason: string }): string | null {
+export function applyUpdate(payload: {
+  requestId: string;
+  kind: string;
+  text: string;
+  stopReason: string;
+  tool?: ToolInfo;
+}): string | null {
   const entry = cardsByRequest.get(payload.requestId);
   if (!entry) return null;
   const { card } = entry;
@@ -213,17 +302,20 @@ export function applyUpdate(payload: { requestId: string; kind: string; text: st
       // 思考过程不进卡片：卡片只讲结果，免得一句译文被几百字推理顶下去。
       break;
     case 'tool':
-      card.tool = payload.text;
+      // 工具有更新说明 agent 已经开工：卡片从「准备中」换成「生成中」。
+      if (payload.tool) mergeTool(card, payload.tool);
       if (card.state === 'pending') card.state = 'streaming';
       break;
     case 'done':
+      // 这一轮收尾：没答的授权卡不再有意义，别让它挂在对话里。
+      conversationOf(entry.pageId).permission = null;
       card.stopReason = payload.stopReason;
-      card.tool = '';
       card.truncated = payload.stopReason === 'max_tokens';
       card.state = payload.stopReason === 'cancelled' ? 'stopped' : 'done';
       card.endedAt = Date.now();
       break;
     case 'error':
+      conversationOf(entry.pageId).permission = null;
       card.error = payload.text;
       card.state = 'failed';
       card.endedAt = Date.now();
@@ -232,6 +324,26 @@ export function applyUpdate(payload: { requestId: string; kind: string; text: st
       return null;
   }
   return entry.pageId;
+}
+
+/** 同一个工具调用的增量更新合并进同一行：agent 只发改动过的字段。 */
+function mergeTool(card: Card, info: ToolInfo): void {
+  let row = card.tools.find((item) => item.id === info.id);
+  if (!row) {
+    row = { id: info.id, title: '', kind: 'other', status: 'pending', path: '', output: '', open: false };
+    card.tools.push(row);
+  }
+  if (info.title) row.title = info.title;
+  if (info.kind) row.kind = info.kind;
+  if (info.status) row.status = info.status;
+  if (info.path) row.path = info.path;
+  if (info.output) row.output = info.output;
+}
+
+/** 展开 / 收起一条工具行。 */
+export function toggleTool(requestId: string, toolId: string): void {
+  const row = cardOf(requestId)?.tools.find((item) => item.id === toolId);
+  if (row) row.open = !row.open;
 }
 
 /** 已完成的卡片按请求号取回来（缓存命中、钉面板时复用）。 */
@@ -251,9 +363,21 @@ function elapsed(card: Card): string {
   return seconds ? ` · ${seconds} 秒` : '';
 }
 
+/** 这一轮正卡在授权上：卡片头写「等你确认」，而不是「生成中」。 */
+function awaitingPermission(card: Card): boolean {
+  const pageId = cardsByRequest.get(card.requestId)?.pageId;
+  if (!pageId) return false;
+  return conversations.get(pageId)?.permission?.requestId === card.requestId;
+}
+
 /** 卡片头右侧那一行的读数：进行中才上色，终态是安静的字。 */
 function stateReading(card: Card): { text: string; tone: 'go' | 'err' | 'dim' } {
-  if (card.state === 'pending') return { text: card.kind === 'chat' ? '准备中' : '准备中 · 正在把文件交给 agent', tone: 'go' };
+  if (awaitingPermission(card)) return { text: '等你确认', tone: 'go' };
+  if (card.state === 'pending') {
+    // 一次只跑一轮：还没轮到的那张写「排队中」，别让人以为卡住了。
+    if (running !== card.requestId) return { text: '排队中', tone: 'dim' };
+    return { text: card.kind === 'chat' ? '准备中' : '准备中 · 正在把文件交给 agent', tone: 'go' };
+  }
   if (card.state === 'streaming') return { text: card.kind === 'chat' ? '生成中…' : '译文中…', tone: 'go' };
   if (card.state === 'failed') return { text: '失败', tone: 'err' };
   if (card.state === 'stopped') return { text: '已停止', tone: 'dim' };
@@ -274,19 +398,19 @@ function cardBody(card: Card): string {
     );
   }
   if (card.state === 'pending') {
-    return `<div class="card-idle"><span class="spin"></span>${esc(stateReading(card).text)}</div>`;
+    const tools = card.tools.map((row) => toolHTML(card.requestId, row)).join('');
+    return `<div class="card-idle"><span class="spin"></span>${esc(stateReading(card).text)}</div>${tools}`;
   }
   const html = mdToHtml(card.text);
   const caret = card.state === 'streaming' ? '<span class="caret"></span>' : '';
+  const tools = card.tools.map((row) => toolHTML(card.requestId, row)).join('');
   const note =
     card.state === 'stopped'
       ? `<div class="card-note">已停止 · 保留了已译出的部分</div>`
       : card.truncated
         ? `<div class="card-note">结果被截断（达到模型的单轮上限）</div>`
-        : card.tool && card.state === 'streaming'
-          ? `<div class="card-note">${esc(card.tool)}</div>`
-          : '';
-  return `<div class="md">${html}${caret}</div>${note}`;
+        : '';
+  return `<div class="md">${html}${caret}</div>${note}${tools}`;
 }
 
 /** 动作条：随状态变——运行中什么都不给（停止在输入框），失败只给重试。 */
@@ -317,6 +441,80 @@ function cardActions(card: Card): string {
   );
 }
 
+/** 工具行按种类选图标：读者一眼看出这一步是读、是写、还是跑命令。 */
+const TOOL_ICON: Record<string, string> = {
+  read: I.eye,
+  edit: I.pencil,
+  delete: I.trash,
+  move: I.transfer,
+  search: I.search,
+  execute: I.terminal,
+  think: I.spark,
+  fetch: I.down,
+  switch_mode: I.auto,
+};
+
+const TOOL_STATE: Record<string, string> = {
+  pending: '待执行',
+  in_progress: '执行中',
+  completed: '完成',
+  failed: '失败',
+};
+
+/** 一行工具调用：标题 + 状态，有产出就折起来，点开头展开成一段等宽文本。 */
+function toolHTML(requestId: string, row: ToolRow): string {
+  const icon = TOOL_ICON[row.kind] ?? I.more;
+  const tone = row.status === 'failed' ? ' err' : row.status === 'completed' ? ' ok' : '';
+  const state = TOOL_STATE[row.status] ?? '';
+  const head =
+    `<button class="th" data-toolreq="${esc(requestId)}" data-toolid="${esc(row.id)}" aria-expanded="${row.open}">` +
+    icon +
+    `<span class="nm">${esc(row.title || '工具调用')}</span>` +
+    (row.path ? `<span class="px">${esc(baseName(row.path))}</span>` : '') +
+    (state ? `<span class="st${tone}">${esc(state)}</span>` : '') +
+    (row.output ? `<span class="ch">${I.chevD}</span>` : '') +
+    `</button>`;
+  const body = row.open && row.output ? `<pre class="td">${esc(row.output)}</pre>` : '';
+  return `<div class="tool" data-status="${esc(row.status)}">${head}${body}</div>`;
+}
+
+/** 授权卡：卡在对话末尾等一句话，按钮就是 agent 给的那几个选项。 */
+function permissionHTML(request: PermissionRequest): string {
+  const buttons = request.options
+    .map((option) => {
+      const tone = option.kind.startsWith('allow')
+        ? ' pri'
+        : option.kind.startsWith('reject')
+          ? ' quiet gap'
+          : '';
+      return (
+        `<button class="pbtn${tone}" data-permact="${esc(request.permissionId)}" data-option="${esc(option.optionId)}">` +
+        `${esc(option.name)}</button>`
+      );
+    })
+    .join('');
+  return (
+    `<div class="perm" data-perm="${esc(request.permissionId)}">` +
+    `<div class="ph">${I.info}<span>${esc(request.title)}</span></div>` +
+    (request.detail ? `<div class="pb"><span class="hint">${esc(request.detail)}</span></div>` : '') +
+    `<div class="pf">${buttons}</div>` +
+    `</div>`
+  );
+}
+
+/** 记下一条授权请求：它属于哪一轮由 Rust 那边给，答完由调用方清。 */
+export function setPermission(pageId: string, request: PermissionRequest): void {
+  conversationOf(pageId).permission = request;
+}
+
+export function permissionOf(pageId: string): PermissionRequest | null {
+  return conversationOf(pageId).permission;
+}
+
+export function clearPermission(pageId: string): void {
+  conversationOf(pageId).permission = null;
+}
+
 function cardHTML(card: Card): string {
   const reading = stateReading(card);
   const head =
@@ -337,13 +535,15 @@ function cardHTML(card: Card): string {
 
 /** 对话区的正文：用户说的话与卡片按发生顺序串起来，不是先排完话再排卡片。 */
 export function chatHTML(pageId: string): string {
-  return conversationOf(pageId)
-    .items.map((item) =>
+  const conv = conversationOf(pageId);
+  const items = conv.items
+    .map((item) =>
       item.kind === 'line'
         ? `<div class="chatline ${item.line.role}">${esc(item.line.text)}</div>`
         : cardHTML(item.card),
     )
     .join('');
+  return items + (conv.permission ? permissionHTML(conv.permission) : '');
 }
 
 /** 重画一块 Agent 面板的对话区；贴底才跟着滚，往上翻不动。 */
@@ -397,7 +597,54 @@ export type PaneStatus = 'live' | 'connecting' | 'idle';
 function statusHTML(state: PaneStatus): string {
   if (state === 'live') return `<span class="agent-status live">可用</span>`;
   if (state === 'connecting') return `<span class="agent-status"><span class="spin"></span>连接中…</span>`;
-  return `<span class="agent-status off">未连接</span>`;
+  // 断了就地把重连挂在这句话上：不用先想起面板菜单里还有一条。
+  return `<button class="agent-status off" data-agentreconnect="1" title="重新连接 agent ⌘R">未连接 · 重新连接</button>`;
+}
+
+/** 输入框里认识的命令：菜单和发送时用的是同一份，别各写一套。 */
+export const SLASH_COMMANDS: { name: string; desc: string }[] = [
+  { name: 'translate', desc: '翻译引用的文件' },
+  { name: 'lang', desc: '换目标语言' },
+  { name: 'clear', desc: '清空这个面板的对话' },
+];
+
+/** 输入框里打了 `/xx`：返回名字前缀命中的命令。 */
+export function slashMatches(draft: string): { name: string; desc: string }[] {
+  // 不 trim：打下空格说明已经在填参数了，表该收起来。
+  const typed = /^\/(\w*)$/.exec(draft);
+  if (!typed) return [];
+  return SLASH_COMMANDS.filter((command) => command.name.startsWith(typed[1]));
+}
+
+/** 命令表的行：跟着输入框走，选中项由 findOf(...).slash 决定。 */
+export function slashRowsHTML(pageId: string, draft: string): string {
+  const matches = slashMatches(draft);
+  if (!matches.length) return '';
+  const picked = Math.min(findOf(pageId).slash, matches.length - 1);
+  return matches
+    .map((command, index) => {
+      const on = index === picked ? ' on' : '';
+      return (
+        `<button class="row2${on}" data-slash="${esc(command.name)}" role="option" aria-selected="${index === picked}">` +
+        `<code>/${esc(command.name)}</code><span>${esc(command.desc)}</span></button>`
+      );
+    })
+    .join('');
+}
+
+/** 查找条：常驻在对话上方，⌘F 时才显形；命中数由 main 往里面写。 */
+function findBarHTML(pageId: string): string {
+  const state = findOf(pageId);
+  return (
+    `<div class="findbar" data-findbar="${pageId}"${state.open ? '' : ' hidden'}>` +
+    I.search +
+    `<input data-find="${pageId}" value="${esc(state.query)}" placeholder="在这个对话里查找" autocomplete="off" spellcheck="false" />` +
+    `<span class="cnt" data-findcnt="${pageId}"></span>` +
+    `<button class="step" data-findstep="-1" title="上一处 ⇧⏎">${I.chevD}</button>` +
+    `<button class="step up" data-findstep="1" title="下一处 ⏎">${I.chevD}</button>` +
+    `<button class="x" data-findclose="1" title="关闭 Esc">×</button>` +
+    `</div>`
+  );
 }
 
 /** 空态：三件能做的事 + 一行拖放说明，不是一句「说点什么」。 */
@@ -468,7 +715,9 @@ export function agentPaneHTML(pageId: string, label: string, state: PaneStatus, 
         <button class="pb-btn" data-pact="more" title="面板菜单">${I.more}</button>
       </div>
       <div class="chatwrap">
+        ${findBarHTML(pageId)}
         <div class="chat" data-chat="${pageId}" aria-live="polite" role="log">${empty ? emptyHTML(configured) : ''}</div>
+        <div class="slash" data-slashfor="${pageId}" role="listbox" hidden></div>
         <div class="agent-drop" data-agentdrop="${pageId}" hidden>
           <div class="dropzone" data-drop data-drop-agent="translate"><b>翻译这批文件</b><small>按当前目标语言出译文</small></div>
           <div class="dropzone alt"><b>放进输入框当引用</b><small>不发起请求，松手后接着写指令</small></div>
