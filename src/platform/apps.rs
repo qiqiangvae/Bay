@@ -24,6 +24,7 @@ use objc2_foundation::{
 use serde::Serialize;
 use std::cmp::Ordering;
 use std::collections::HashMap;
+use std::fs;
 use std::process::Command;
 use std::sync::{Mutex, OnceLock};
 
@@ -43,6 +44,17 @@ pub struct ExternalAppList {
     pub terminals: Vec<ExternalApp>,
     pub editors: Vec<ExternalApp>,
 }
+
+/// 列表里一个包的图标：`icon` 是 data URL，取不到为空串。
+#[derive(Clone, Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BundleIcon {
+    pub path: String,
+    pub icon: String,
+}
+
+/// 一次最多取这么多个包的图标：前端按批问，单批有上限就够挡住异常调用。
+pub const BUNDLE_ICON_BATCH: usize = 256;
 
 /// 候选清单：按这个顺序显示；没装的不出现。
 const TERMINALS: &[(&str, &str)] = &[
@@ -233,7 +245,10 @@ fn icon_data(app: &NSURL, bundle: &str) -> String {
     if let Some(hit) = icon_cache().lock().unwrap().get(bundle) {
         return hit.clone();
     }
-    let data = render_icon(app);
+    let data = app
+        .path()
+        .map(|path| render_png(&path.to_string(), ICON_PX))
+        .unwrap_or_default();
     if !data.is_empty() {
         icon_cache()
             .lock()
@@ -243,21 +258,58 @@ fn icon_data(app: &NSURL, bundle: &str) -> String {
     data
 }
 
-/// 画到 32×32 的离屏位图再编码 PNG。比让 NSImage 自己出 TIFF 快一个数量级：
-/// 后者会按图标原始尺寸（512 甚至 1024）光栅化，菜单只要 32。
-fn render_icon(app: &NSURL) -> String {
-    let Some(path) = app.path() else {
+/// 列表里的包（`.app` 等）要用的系统图标：同一条路径换尺寸各取一份，
+/// 应用更新后修改时间变了也重取。
+const BUNDLE_ICON_CAP: usize = 1024;
+
+fn bundle_icon_cache() -> &'static Mutex<HashMap<String, String>> {
+    static CACHE: OnceLock<Mutex<HashMap<String, String>>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(HashMap::new()))
+}
+
+/// 一个包的 `side`×`side` PNG（data URL）。不是目录、或系统给不出图标就退回空串。
+pub fn bundle_icon(path: &str, side: u32) -> String {
+    let side = side.clamp(ICON_PX as u32, 128);
+    let Ok(meta) = fs::metadata(path) else {
         return String::new();
     };
-    let icon = NSWorkspace::sharedWorkspace().iconForFile(&path);
-    let side = ICON_PX as f64;
-    icon.setSize(NSSize::new(side, side));
+    if !meta.is_dir() {
+        return String::new();
+    }
+    let mtime = meta
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_millis())
+        .unwrap_or(0);
+    let key = format!("{side}|{mtime}|{path}");
+    if let Some(hit) = bundle_icon_cache().lock().unwrap().get(&key) {
+        return hit.clone();
+    }
+    let data = render_png(path, side as isize);
+    if !data.is_empty() {
+        let mut cache = bundle_icon_cache().lock().unwrap();
+        // 简单的整块清理：一个会话里滚过的目录不会无限多，超了重取比维护 LRU 划算。
+        if cache.len() >= BUNDLE_ICON_CAP {
+            cache.clear();
+        }
+        cache.insert(key, data.clone());
+    }
+    data
+}
+
+/// 画到 `side`×`side` 的离屏位图再编码 PNG。比让 NSImage 自己出 TIFF 快一个数量级：
+/// 后者会按图标原始尺寸（512 甚至 1024）光栅化，菜单 / 列表只要几十像素。
+fn render_png(path: &str, side: isize) -> String {
+    let icon = NSWorkspace::sharedWorkspace().iconForFile(&NSString::from_str(path));
+    let px = side as f64;
+    icon.setSize(NSSize::new(px, px));
     let Some(rep) = (unsafe {
         NSBitmapImageRep::initWithBitmapDataPlanes_pixelsWide_pixelsHigh_bitsPerSample_samplesPerPixel_hasAlpha_isPlanar_colorSpaceName_bytesPerRow_bitsPerPixel(
             NSBitmapImageRep::alloc(),
             std::ptr::null_mut(),
-            ICON_PX,
-            ICON_PX,
+            side,
+            side,
             8,
             4,
             true,
@@ -275,7 +327,7 @@ fn render_icon(app: &NSURL) -> String {
     NSGraphicsContext::saveGraphicsState_class();
     NSGraphicsContext::setCurrentContext(Some(&context));
     icon.drawInRect_fromRect_operation_fraction(
-        NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(side, side)),
+        NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(px, px)),
         NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(0.0, 0.0)),
         NSCompositingOperation::SourceOver,
         1.0,
@@ -393,6 +445,31 @@ mod tests {
             assert_eq!(ids.len(), table.len(), "候选表里 bundle id 重复");
             assert!(table.iter().all(|(_, name)| !name.is_empty()));
         }
+    }
+
+    #[test]
+    fn bundle_icons_come_back_as_png_data_urls() {
+        // 拿本机装着的任意一个 .app 来画；一台都没装就跳过。
+        let app = fs::read_dir("/Applications").ok().and_then(|rd| {
+            rd.flatten()
+                .map(|item| item.path())
+                .find(|path| path.extension().is_some_and(|ext| ext == "app"))
+        });
+        let Some(app) = app else { return };
+        let app = app.to_string_lossy().to_string();
+        let small = bundle_icon(&app, 32);
+        assert!(small.starts_with("data:image/png;base64,"), "取不到 {app} 的图标");
+        // 尺寸不同就是另一份图；同一份再问一次走缓存。
+        let large = bundle_icon(&app, 96);
+        assert!(large.starts_with("data:image/png;base64,"));
+        assert_ne!(small, large);
+        assert_eq!(bundle_icon(&app, 32), small);
+        // 不是目录 / 不存在的路径一律空串，前端退回主题图标。
+        assert!(bundle_icon("/Applications/bay-no-such-app.app", 32).is_empty());
+        let file = std::env::temp_dir().join("bay-not-a-bundle");
+        fs::write(&file, b"x").unwrap();
+        assert!(bundle_icon(&file.to_string_lossy(), 32).is_empty());
+        let _ = fs::remove_file(&file);
     }
 
     #[test]

@@ -9,13 +9,12 @@ use app::agent::{
     agent_prompt, agent_probe, agent_start, agent_status, agent_stop, agent_tool_reply, AgentState,
 };
 use app::commands::{
-    app_info, backup_state, cancel, choose_app, clipboard_read, clipboard_write, drag_out,
-    external_apps, folder_handler, font_families, fs_op, home_dir, is_dir, list_dir, load_state,
-    measure_sizes,
-    op_cancel, op_resolve, open_apps, open_full_disk_access, open_path, open_url, open_with_app, places,
-    preview_close, preview_file,
-    reset_state, reveal_in_finder, save_state, search, set_app_icon, set_editing_focus,
-    set_folder_handler, set_text_selection, take_open_paths, unwatch, volumes, watch, write_text,
+    app_info, backup_state, bundle_icons, cancel, choose_app, clipboard_read, clipboard_write,
+    drag_out, external_apps, folder_handler, font_families, fs_op, home_dir, is_dir, list_dir,
+    load_state, measure_sizes, op_cancel, op_resolve, open_apps, open_full_disk_access, open_path,
+    open_url, open_with_app, places, preview_close, preview_file, reset_state, reveal_in_finder,
+    save_state, search, set_app_icon, set_editing_focus, set_folder_handler, set_text_selection,
+    take_open_paths, unwatch, volumes, watch, write_text,
 };
 use app::state::AppState;
 use app::update::{update_download, update_install};
@@ -191,6 +190,7 @@ fn main() {
             open_with_app,
             open_apps,
             external_apps,
+            bundle_icons,
             choose_app,
             preview_file,
             preview_close,

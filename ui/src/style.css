@@ -981,6 +981,8 @@ html.drag-lock, html.drag-lock * { -webkit-user-select: none !important; user-se
 .drawer .hero { display: flex; flex-direction: column; align-items: center; gap: 9px; padding: 2px 0 14px; text-align: center; }
 .drawer .art { width: 64px; height: 64px; border-radius: 14px; display: grid; place-items: center; position: relative; background: var(--chip); border: 0.5px solid var(--line); }
 .drawer .art svg { width: 34px; height: 34px; }
+/* 包（.app 等）在简介里放真图标：系统给的是方形图，比 34px 的线图标大一号才不显小。 */
+.drawer .art img.ficon { width: 44px; height: 44px; }
 .drawer .art.multi::after { content: attr(data-n); position: absolute; right: -6px; bottom: -6px; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; display: grid; place-items: center; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25); }
 .drawer .name { font-size: 13px; font-weight: 600; line-height: 1.35; word-break: break-all; max-width: 100%; }
 .drawer .kind { font-size: 11.5px; color: var(--dim); margin-top: -4px; }

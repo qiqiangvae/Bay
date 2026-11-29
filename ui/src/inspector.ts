@@ -1,3 +1,4 @@
+import { appIconHTML } from './appicons';
 import { baseName, esc, fmtBytes, fmtDate, parentOf, pretty } from './format';
 import { fileIcon } from './fileicons';
 import { kindLabel } from './icons';
@@ -59,6 +60,11 @@ export function peekInspector(on: boolean): void {
 }
 
 /** 选中、焦点、目录内容任一变化都走这里；没变就什么都不做。 */
+/** 抽屉开着就按当前选中重画一次：包的系统图标是后到的，到货时要把那一枚换掉。 */
+export function repaintInspector(): void {
+  if (open) paint();
+}
+
 export function syncInspector(): void {
   if (!open) return;
   const sel = currentSelection();
@@ -243,7 +249,7 @@ function multiHTML(page: Page, entries: Entry[]): string {
   const { size, pending } = totalSize(entries, sizes, job?.partial ?? zeroSize());
   const stopped = !pending ? false : Boolean(job?.stopped);
   const sub = pending ? (job?.id ? '合计中…' : stopped ? '已停止，下面是部分结果' : '含未计算的文件夹') : '';
-  return `${heroHTML(fileIcon(entries[0]), `${entries.length} 项`, kindSummary(entries), entries.length)}
+  return `${heroHTML(appIconHTML(entries[0], 96) ?? fileIcon(entries[0]), `${entries.length} 项`, kindSummary(entries), entries.length)}
     <dl class="dl">
       ${rowHTML('大小', fmtBytes(size.bytes), sub)}
       ${!pending ? '' : job?.id ? meterHTML('stop', '停止') : meterHTML('calc', job?.stopped ? '重新计算' : '计算')}
@@ -291,7 +297,7 @@ function singleHTML(page: Page, entry: Entry): string {
     : isDir
       ? '文件夹大小是遍历出来的：算过一次就记住，目录自己变了才重算。'
       : '文件大小来自列目录时的那次 stat，不额外扫盘。';
-  return `${heroHTML(fileIcon(entry), entry.name, kindLabel(entry))}
+  return `${heroHTML(appIconHTML(entry, 96) ?? fileIcon(entry), entry.name, kindLabel(entry))}
     <dl class="dl">
       ${rowHTML('大小', sizeCell, sub)}
       ${meter}
