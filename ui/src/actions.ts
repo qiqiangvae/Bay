@@ -74,6 +74,8 @@ export type ActionCtx = {
   open: boolean;
   /** 右键点中的条目是目录（包与指向目录的符号链接也算）；面板与标签场景按页面本身算。 */
   leadIsDir: boolean;
+  /** 这块面板在搜索态：行是结果条目（身份是完整路径），个别动作因此不同。 */
+  search: boolean;
   /** 「能力 · 翻译」开着没有。 */
   translateEnabled: boolean;
   /** 选中项里有几个能翻（白名单命中的文件数）。 */
@@ -109,13 +111,19 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     icon: () => I.copy,
     enabled: onDir,
   },
-  newFolder: { label: () => '新建文件夹', hint: '⌘⇧N', icon: () => I.folderPlus, enabled: onDir },
+  newFolder: {
+    label: () => '新建文件夹',
+    hint: '⌘⇧N',
+    icon: () => I.folderPlus,
+    enabled: (c) => onDir(c) && !c.search,
+  },
   rename: {
     label: () => '重命名',
     hint: '↵',
     icon: () => I.pencil,
-    // 行内重命名一次只认一个名字，多选时整项不出现。
-    enabled: (c) => onDir(c) && oneSelected(c),
+    // 行内重命名一次只认一个名字，多选时整项不出现；
+    // 搜索态里改目录名会让它下面所有结果行的路径一起失效，目录结果不给这项。
+    enabled: (c) => onDir(c) && oneSelected(c) && !(c.search && c.leadIsDir),
   },
   trash: {
     label: () => '移到废纸篓',
@@ -166,7 +174,7 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     enabled: always,
   },
   sort: { label: () => '排序', icon: () => I.sort, enabled: onDir },
-  filter: { label: () => '过滤', hint: '/', enabled: onDir },
+  filter: { label: () => '过滤', hint: '/', enabled: (c) => onDir(c) && !c.search },
   inspector: {
     label: (c) => (c.inspector ? '收起简介' : '显示简介'),
     hint: '⌘I',
@@ -210,11 +218,12 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     hint: '⌘X',
     enabled: (c) => onDir(c) && c.sel > 0,
   },
+  // 搜索态不是某个目录的视图：粘贴与新建的落点目录不明确，两项都不出现。
   paste: {
     label: () => '粘贴',
     menuLabel: (c) => plural(c.clip, '粘贴', `粘贴 ${c.clip} 项`),
     hint: '⌘V',
-    enabled: (c) => onDir(c) && c.clip > 0,
+    enabled: (c) => onDir(c) && c.clip > 0 && !c.search,
   },
   copyName: {
     label: () => '复制名称',

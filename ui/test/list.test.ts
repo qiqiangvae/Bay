@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { rowHTML, searchRowHTML, tileHTML } from '../src/list';
-import type { Entry } from '../src/types';
+import { rowHTML, searchRowHTML, selectedEntries, tileHTML } from '../src/list';
+import type { Entry, Page, PageView } from '../src/types';
 
 const entry: Entry = {
   name: 'a.txt',
@@ -17,15 +17,64 @@ const entry: Entry = {
   readonly: false,
 };
 
+const dir: Entry = { ...entry, name: '项目', kind: 'dir', ext: null, path: '/Users/ada/Desktop/项目' };
+
 describe('拖放落点', () => {
   it('目录行与瓦片带 data-drop，文件不带', () => {
-    const dir: Entry = { ...entry, name: '项目', kind: 'dir', ext: null, path: '/Users/ada/Desktop/项目' };
     expect(rowHTML(dir, 0, false)).toContain('data-drop data-drop-dir="/Users/ada/Desktop/项目"');
     expect(tileHTML(dir, false)).toContain('data-drop data-drop-dir="/Users/ada/Desktop/项目"');
     expect(rowHTML(entry, 0, false)).not.toContain('data-drop');
     // 指向目录的符号链接也当目录。
     const link: Entry = { ...entry, name: '快捷方式', kind: 'symlink', targetIsDir: true, path: '/Users/ada/Desktop/快捷方式' };
     expect(rowHTML(link, 0, false)).toContain('data-drop');
+  });
+
+  it('搜索结果里的目录行也是落点，文件行不是', () => {
+    expect(searchRowHTML(dir, 0, false, '项', '/Users/ada')).toContain('data-drop data-drop-dir="/Users/ada/Desktop/项目"');
+    expect(searchRowHTML(entry, 0, false, 'a', '/Users/ada')).not.toContain('data-drop');
+  });
+});
+
+function view(over: Partial<PageView> = {}): PageView {
+  return {
+    entries: [],
+    filtered: [],
+    loading: false,
+    loaded: true,
+    total: 0,
+    sel: new Set(),
+    query: '',
+    scroll: 0,
+    pendingReq: 0,
+    ...over,
+  };
+}
+
+function searchView(results: Entry[], sel: string[]): PageView {
+  return view({
+    search: { query: 'q', running: false, expanded: false, results, skipped: [], skippedCount: 0, req: 'r1' },
+    sel: new Set(sel),
+  });
+}
+
+const page = {
+  id: 'p1',
+  kind: 'dir',
+  path: '/Users/ada/Desktop',
+  pinned: false,
+  pinPath: '',
+  hist: ['/Users/ada/Desktop'],
+  idx: 0,
+  mode: 'list',
+  sort: { key: 'name', dir: 1 },
+} as Page;
+
+describe('选中项', () => {
+  it('目录态按名字选中，搜索态按路径选中——同名文件分得开', () => {
+    const desktop: Entry = { ...entry, name: 'a.txt', path: '/Users/ada/Desktop/a.txt' };
+    const other: Entry = { ...entry, name: 'a.txt', path: '/Users/ada/Desktop/sub/a.txt' };
+    expect(selectedEntries(page, view({ entries: [desktop], sel: new Set(['a.txt']) }))).toEqual([desktop]);
+    expect(selectedEntries(page, searchView([desktop, other], ['/Users/ada/Desktop/sub/a.txt']))).toEqual([other]);
   });
 });
 
@@ -49,5 +98,7 @@ describe('剪切态', () => {
     expect(rowHTML(entry, 0, false)).toContain('class="row"');
     expect(tileHTML(entry, false, true)).toContain('class="tile cut"');
     expect(tileHTML(entry, true, true)).toContain('class="tile sel cut"');
+    // 搜索结果行同样淡一档，剪切态在搜索态里也看得见。
+    expect(searchRowHTML(entry, 0, false, 'a', '/Users/ada', true)).toContain('searchrow cut');
   });
 });

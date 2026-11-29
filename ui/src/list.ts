@@ -27,16 +27,25 @@ export function visibleEntries(page: Page, view: PageView): Entry[] {
   return list;
 }
 
+/** 目录（含指向目录的符号链接）按目录算：动作表与拖放落点共用这一份口径。 */
+export function isDirEntry(entry: Entry): boolean {
+  return entry.kind === 'dir' || (entry.kind === 'symlink' && entry.targetIsDir);
+}
+
+/** 选中的条目：sel 里存的是行身份——目录态是名字，搜索态是完整路径。 */
+export function selectedEntries(page: Page, view: PageView): Entry[] {
+  return visibleEntries(page, view).filter((entry) => view.sel.has(rowKey(view, entry)));
+}
+
 function titleOf(entry: Entry): string {
   if (entry.kind === 'symlink' && entry.symlinkTarget) return `${entry.name} → ${entry.symlinkTarget}`;
   if (entry.readonly) return `${entry.name}（只读）`;
   return entry.name;
 }
 
-/** 目录（含指向目录的链接）是拖放的落点：搬进它里面。 */
+/** 目录是拖放的落点：搬进它里面。 */
 function dropAttrs(entry: Entry): string {
-  const dir = entry.kind === 'dir' || (entry.kind === 'symlink' && entry.targetIsDir);
-  return dir ? ` data-drop data-drop-dir="${esc(entry.path)}"` : '';
+  return isDirEntry(entry) ? ` data-drop data-drop-dir="${esc(entry.path)}"` : '';
 }
 
 export function rowHTML(entry: Entry, index: number, selected: boolean, cut = false): string {
@@ -77,11 +86,18 @@ function locationOf(entry: Entry, root: string): string {
   return at < 0 ? '' : relative.slice(0, at);
 }
 
-export function searchRowHTML(entry: Entry, index: number, selected: boolean, query: string, root: string): string {
+export function searchRowHTML(
+  entry: Entry,
+  index: number,
+  selected: boolean,
+  query: string,
+  root: string,
+  cut = false,
+): string {
   const zebra = index % 2 === 1;
-  return `<div class="row searchrow${zebra ? ' zebra' : ''}${selected ? ' sel' : ''}" style="top:calc(var(--row-h) * ${index})" data-name="${esc(
-    entry.path,
-  )}" data-kind="${entry.kind}" title="${esc(titleOf(entry))}">
+  return `<div class="row searchrow${zebra ? ' zebra' : ''}${selected ? ' sel' : ''}${cut ? ' cut' : ''}" style="top:calc(var(--row-h) * ${
+    index
+  })" data-name="${esc(entry.path)}" data-kind="${entry.kind}"${dropAttrs(entry)} title="${esc(titleOf(entry))}">
       <div class="c-name">${fileIcon(entry)}<span class="nm">${highlight(entry.name, query)}</span></div>
       <div class="c-loc">${esc(locationOf(entry, root))}</div>
       <div class="c-date">${fmtDate(entry.mtimeMs)}</div>

@@ -1,6 +1,6 @@
 import { ACTIONS, menuLabel, type ActionCtx, type ActionId } from './actions';
 import { SKIN_LABEL, SKINS, THEME_LABEL, THEME_MODES } from './appearance';
-import { joinPath } from './format';
+import { isDirEntry } from './list';
 import type { Entry, Page, Skin, SortKey, SpaceColor, ThemeMode } from './types';
 import { LANG_LABEL, type TranslateLang } from './translate';
 import { COLOR_HEX, COLOR_NAME, PALETTE } from './workspace';
@@ -33,6 +33,8 @@ export type MenuContext = {
   theme: ThemeMode;
   /** 行菜单：右键点中的条目；面板/标签场景没有。 */
   lead?: Entry;
+  /** 这块面板在搜索态：行是结果条目（身份是完整路径）。 */
+  search: boolean;
   /** 「能力 · 翻译」开着没有，以及选中项里能翻的有几个。 */
   translateEnabled: boolean;
   translatable: number;
@@ -72,11 +74,6 @@ export type MenuNode =
 
 type Override = { label?: string; hint?: string; check?: boolean; arg?: string; sub?: MenuNode[] };
 
-/** 包与指向目录的符号链接按目录算（双击是进入而不是交给外部应用）。 */
-function isDirEntry(entry: Entry): boolean {
-  return entry.kind === 'dir' || (entry.kind === 'symlink' && entry.targetIsDir);
-}
-
 function actx(c: MenuContext): ActionCtx {
   return {
     page: c.page,
@@ -88,6 +85,7 @@ function actx(c: MenuContext): ActionCtx {
     panes: c.panes,
     open: c.open,
     leadIsDir: c.lead ? isDirEntry(c.lead) : c.page.kind === 'dir',
+    search: c.search,
     translateEnabled: c.translateEnabled,
     translatable: c.translatable,
     terminal: c.terminal,
@@ -232,8 +230,9 @@ function colorItems(color: SpaceColor): MenuNode[] {
   }));
 }
 
+/** 右键那一条的绝对路径：条目自带 path，不用再和面板目录拼。 */
 function leadPath(c: MenuContext): string {
-  return c.lead ? joinPath(c.page.path, c.lead.name) : c.page.path;
+  return c.lead ? c.lead.path : c.page.path;
 }
 
 /** 行（文件/目录）：打开（含选应用） → 剪贴板 → 搬运 → 改名与复制 → 定位 → 危险。 */

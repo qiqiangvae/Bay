@@ -3,7 +3,20 @@ import { I } from './icons';
 import { toolbarHTML } from './actions';
 import { activeApp } from './apps';
 import { inspectorOpen } from './inspector';
-import { HEAD_H, emptyHTML, headHTML, rowHTML, rowKey, searchEmptyHTML, searchHeadHTML, searchRowHTML, tileHTML, visibleEntries } from './list';
+import {
+  HEAD_H,
+  emptyHTML,
+  headHTML,
+  isDirEntry,
+  rowHTML,
+  rowKey,
+  searchEmptyHTML,
+  searchHeadHTML,
+  searchRowHTML,
+  selectedEntries,
+  tileHTML,
+  visibleEntries,
+} from './list';
 import { settingsPaneHTML } from './settings';
 import { agentPaneHTML, agentRuntime, isRunning, paintChat, resultPaneHTML } from './agent';
 import { agentPaneLabel } from './agentpresets';
@@ -208,7 +221,9 @@ export function paintRows(pageId: string): void {
     const end = Math.min(items.length, start + Math.ceil(viewport / rowHeight()) + 8);
     rowsEl.innerHTML = items
       .slice(start, end)
-      .map((entry, i) => searchRowHTML(entry, start + i, view.sel.has(rowKey(view, entry)), view.search!.query, page.path))
+      .map((entry, i) =>
+        searchRowHTML(entry, start + i, view.sel.has(rowKey(view, entry)), view.search!.query, page.path, cut.has(entry.path)),
+      )
       .join('');
     return;
   }
@@ -336,10 +351,12 @@ export function paintToolbar(
   const page = pageById(w, w.focused);
   if (!el || !page) return;
   const view = viewOf(page.id);
+  const search = Boolean(view.search);
+  const picked = search ? selectedEntries(page, view) : [];
   el.innerHTML = toolbarHTML({
     page,
-    // 搜索态的选中只是视觉：行身份是路径，文件动作会拼错对象，一律按未选中置灰。
-    sel: view.search ? 0 : view.sel.size,
+    // 搜索态按结果行换算选中（行身份是路径）；目录态直接用选中集。
+    sel: search ? picked.length : view.sel.size,
     clip: clipCount(store.clipboard, store.systemClip),
     // 搬运可用性与菜单同源：只算当前面板区里的目录面板，设置页不算目标。
     hasTarget: targets.length > 0,
@@ -347,7 +364,9 @@ export function paintToolbar(
     inspector: inspectorOpen(),
     panes: paneCount(w),
     open: isOpen(w, page.id),
-    leadIsDir: page.kind === 'dir',
+    // 搜索态按选中项判断「对象是不是目录」，目录结果才没有重命名。
+    leadIsDir: search ? picked.length === 1 && isDirEntry(picked[0]) : page.kind === 'dir',
+    search,
     terminal: activeApp('terminal', store.terminalApp)?.name ?? '',
     editor: activeApp('editor', store.editorApp)?.name ?? '',
     dark: isDark(),

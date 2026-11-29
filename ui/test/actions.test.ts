@@ -36,6 +36,7 @@ function ctx(over: Partial<ActionCtx> = {}): ActionCtx {
     panes: 1,
     open: true,
     leadIsDir: true,
+    search: false,
     translateEnabled: true,
     translatable: 0,
     terminal: '',
@@ -56,6 +57,29 @@ describe('动作可用性', () => {
     expect(enabled('rename', ctx({ sel: 2 }))).toBe(false);
     expect(enabled('trash', ctx())).toBe(false);
     expect(enabled('trash', ctx({ sel: 2 }))).toBe(true);
+  });
+
+  it('搜索态下按选中条目恢复文件动作，目录结果没有重命名', () => {
+    const file = ctx({ search: true, sel: 1, leadIsDir: false });
+    expect(enabled('rename', file)).toBe(true);
+    expect(enabled('trash', file)).toBe(true);
+    expect(enabled('copyFiles', file)).toBe(true);
+    expect(enabled('cutFiles', file)).toBe(true);
+    expect(enabled('copyTo', { ...file, hasTarget: true })).toBe(true);
+    expect(enabled('copyPath', ctx({ search: true }))).toBe(true);
+    expect(enabled('open', file)).toBe(true);
+    // 目录结果能分栏、进终端，但改目录名会让它下面的结果行一起失效。
+    const dir = ctx({ search: true, sel: 1, leadIsDir: true });
+    expect(enabled('rename', dir)).toBe(false);
+    expect(enabled('openSplitRow', dir)).toBe(true);
+    // 以面板目录为目标的动作在搜索态不出现。
+    expect(enabled('paste', ctx({ search: true, clip: 2 }))).toBe(false);
+    expect(enabled('newFolder', ctx({ search: true }))).toBe(false);
+    expect(enabled('filter', ctx({ search: true }))).toBe(false);
+    // 空选中：依赖选中项的动作都不可用。
+    const empty = ctx({ search: true });
+    expect(enabled('trash', empty)).toBe(false);
+    expect(enabled('copyFiles', empty)).toBe(false);
   });
 
   it('复制/移动既要选中又要另一个面板', () => {
