@@ -150,10 +150,26 @@ export function availabilityText(availability: AgentAvailability): {
 
 let probes: AgentProbe[] = [];
 let probing: Promise<AgentProbe[]> | null = null;
+/** 上一次探测为什么没成；空串＝没失败。失败必须说出来，别让界面一直「正在探测…」。 */
+let probeError = '';
 
 /** 上一次探测的结果；还没探过就是空数组（界面据此显示「正在探测」）。 */
 export function agentProbes(): AgentProbe[] {
   return probes;
+}
+
+/** 上一次探测的失败原因；空串＝没失败。老进程里没有 `agent_probe` 时就是它。 */
+export function agentProbeError(): string {
+  return probeError;
+}
+
+/**
+ * 没有结果时才去探：进设置、开面板都调它。
+ * 失败过就不再自动重试——按钮在那儿，用户点了才再试，免得一路戳一个坏掉的命令。
+ */
+export function ensureAgentProbes(extra: string[] = []): Promise<AgentProbe[]> {
+  if (probes.length || probeError) return Promise.resolve(probes);
+  return refreshAgentProbes(extra);
 }
 
 /**
@@ -169,14 +185,21 @@ export function refreshAgentProbes(extra: string[] = [], refresh = false): Promi
     const key = norm(command);
     if (key && !commands.some((item) => norm(item) === key)) commands.push(key);
   }
+  probeError = '';
   probing = ipc
     .agentProbe(commands, refresh)
     .then((results) => {
-      // 命令失败或回了个空（重载中）：保留上一次的结果，别把界面打成「探测中」。
+      // 回了个空（重载中）：保留上一次的结果，别把界面打成「探测中」。
       if (Array.isArray(results)) probes = results;
       return probes;
     })
-    .catch(() => probes)
+    .catch((error: unknown) => {
+      // 后端没有这个命令（比如热重载进来的新界面配着旧进程）也会走到这里：
+      // 留在「正在探测…」是最差的答案，把原因摆出来。
+      probeError = error instanceof Error ? error.message : String(error);
+      console.warn('[agent] 探测失败：', probeError);
+      return probes;
+    })
     .finally(() => {
       probing = null;
     });

@@ -7,6 +7,7 @@ import {
   AGENT_PRESETS,
   agentCommandLabel,
   agentDisplayName,
+  agentProbeError,
   agentProbes,
   availabilityOf,
   availabilityText,
@@ -351,7 +352,14 @@ function agentConnectionRow(): string {
   }
 
   if (availability.state === 'unknown') {
-    return row('连接', '正在探测本机装了什么……', agentMark('off', '探测中'));
+    const failed = agentProbeError();
+    return failed
+      ? row(
+          '连接',
+          `探测没成：<code>${esc(failed)}</code>。这多半是应用还没重新编译——Rust 的改动热重载不进去，<code>pnpm tauri dev</code> 重启一次就好。`,
+          `${agentMark('bad', '探测失败')}${reprobe}`,
+        )
+      : row('连接', '正在探测本机装了什么……', agentMark('off', '探测中'));
   }
 
   if (runtime.error) {
@@ -373,8 +381,17 @@ function agentConnectionRow(): string {
 }
 
 /** 四条预设各要什么前置：新人最缺的就是这张表。 */
-const agentPresetRows = (): string =>
-  AGENT_PRESETS.map((preset) => {
+const agentPresetRows = (): string => {
+  const failed = agentProbeError();
+  if (failed) {
+    return (
+      `<div class="setrow col"><span class="lbl"><b>探测失败</b>` +
+      `<span class="desc">拿不到本机结果，所以这四条都没有结论：<code>${esc(failed)}</code>` +
+      `<br>如果这份界面是热重载进来的，重启一次 <code>pnpm tauri dev</code>（Rust 改动不进热更新）；否则点右边再试一次。</span></span>` +
+      `<span class="val">${agentMark('bad', '探测失败')}<button class="linkbtn" data-agentprobe="1">重新探测</button></span></div>`
+    );
+  }
+  return AGENT_PRESETS.map((preset) => {
     const availability = availabilityOf(preset.command, agentProbes());
     const text = availabilityText(availability);
     const picked = presetByCommand(store.agentCommand)?.id === preset.id;
@@ -384,7 +401,7 @@ const agentPresetRows = (): string =>
         ? `<button class="linkbtn" data-agentcopy="${esc(preset.install)}">复制安装命令</button>`
         : '';
     } else if (picked) {
-      action = '<span class="desc mono">当前</span>';
+      action = '<span class="agentcurrent">当前</span>';
     } else {
       action = `<button class="linkbtn" data-agentuse="${preset.id}">用它</button>`;
     }
@@ -395,6 +412,7 @@ const agentPresetRows = (): string =>
       `<span class="val">${agentMark(text.mark, text.text)}${action}</span></div>`
     );
   }).join('');
+};
 
 const agentCommandInput = (): string =>
   `<input class="cmdinput" data-agentcmd="1" value="${esc(store.agentCommand)}" placeholder="例如 npx -y qwen-acp"` +

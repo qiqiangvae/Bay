@@ -411,6 +411,7 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .agentmark { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .agentpath { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 10.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--dim); }
 /* agent 自己说的话（握手失败时的 stderr 尾巴）：行宽有限，最多看几行，其余滚动。 */
+.agentcurrent { font-size: 11px; color: var(--dim); }
 .agentlog { margin: 6px 0 0; padding: 7px 9px; max-height: 120px; overflow: auto; border-radius: 7px; background: var(--chip); color: var(--dim); white-space: pre-wrap; word-break: break-all; font: 10.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; }
 /* 设置行里的小动作：复制安装命令 / 用它 / 重新探测。 */
 .linkbtn { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border: 0.5px solid var(--line); border-radius: 5px; background: transparent; color: var(--text); font: inherit; font-size: 11px; cursor: default; }

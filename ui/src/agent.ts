@@ -2,6 +2,7 @@ import { baseName, esc } from './format';
 import { I } from './icons';
 import {
   AGENT_PRESETS,
+  agentProbeError,
   agentProbes,
   availabilityOf,
   availabilityText,
@@ -779,6 +780,15 @@ function findBarHTML(pageId: string): string {
 function setupHTML(): string {
   const probes = agentProbes();
   if (!probes.length) {
+    const failed = agentProbeError();
+    if (failed) {
+      return (
+        `<div class="agent-setup"><b>探测失败</b>` +
+        `<p>${esc(failed)}</p>` +
+        `<p class="fine">应用没重新编译时也会这样：Rust 的改动热重载不进去，重启一次 <code>pnpm tauri dev</code>。</p>` +
+        `<button data-agentprobe="1" class="setup-btn">重新探测</button></div>`
+      );
+    }
     return `<div class="agent-setup"><b>选一个本机的 agent</b><p>正在探测本机装了什么……</p></div>`;
   }
   const ranked = AGENT_PRESETS.map((preset) => ({
