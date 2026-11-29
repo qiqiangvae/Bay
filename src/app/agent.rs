@@ -1,12 +1,16 @@
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema::{
-    CancelNotification, ContentBlock, InitializeRequest, NewSessionRequest, PromptRequest,
-    SessionConfigKind, SessionConfigOption, SessionConfigOptionCategory, SessionId,
-    SessionNotification, SessionUpdate, SetSessionConfigOptionRequest, StopReason, TextContent,
+    CancelNotification, ContentBlock, InitializeRequest, NewSessionRequest, PermissionOptionId,
+    PermissionOptionKind, PromptRequest, RequestPermissionOutcome, RequestPermissionRequest,
+    RequestPermissionResponse, SelectedPermissionOutcome, SessionConfigKind, SessionConfigOption,
+    SessionConfigOptionCategory, SessionId, SessionNotification, SessionUpdate,
+    SetSessionConfigOptionRequest, StopReason, TextContent, ToolCall, ToolCallContent,
+    ToolCallStatus, ToolCallUpdate, ToolKind,
 };
 use agent_client_protocol::v1::ConnectionTo;
 use agent_client_protocol::{
-    on_receive_notification, AcpAgent, AcpAgentConfig, Agent, Client, LineDirection,
+    on_receive_notification, on_receive_request, AcpAgent, AcpAgentConfig, Agent, Client,
+    LineDirection,
 };
 use serde::Serialize;
 use std::path::PathBuf;
@@ -16,7 +20,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use tauri::async_runtime::JoinHandle;
 use tauri::{AppHandle, Emitter, Manager, State};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 
 const WINDOW: &str = "main";
 /// 探测用的 login+interactive shell 可能卡在用户自己的 rc 文件里，超时就放弃。
@@ -61,6 +65,48 @@ pub struct ConfigOption {
     options: Vec<ConfigValue>,
 }
 
+/// 工具调用的一次快照。`ToolCallUpdate` 是增量的：只有带过来的字段才有值，
+/// 前端按 id 合并，缺的字段保留上一次的。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ToolInfo {
+    pub id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub status: Option<String>,
+    /// 受影响的第一个路径，卡片上用；没有就不显示。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+    /// 工具产出的文字（已截断），展开时看。
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub output: Option<String>,
+}
+
+/// 一次授权请求：谁要做什么，可以怎么答。
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PermissionPayload {
+    /// 正在跑的那一轮，前端据此找到卡片。
+    request_id: String,
+    /// 这次授权的编号，回话时要带回来。
+    permission_id: String,
+    title: String,
+    detail: String,
+    options: Vec<PermissionChoice>,
+}
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PermissionChoice {
+    option_id: String,
+    name: String,
+    /// allow_once / allow_always / reject_once / reject_always
+    kind: String,
+}
+
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct UpdatePayload {
@@ -68,6 +114,8 @@ struct UpdatePayload {
     kind: &'static str,
     text: String,
     stop_reason: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tool: Option<ToolInfo>,
 }
 
 pub struct AgentState {
@@ -99,6 +147,10 @@ struct Inner {
     path: Option<String>,
     /// agent 在 session/new 里报上来的配置项（模型 / 推理强度…）；换 agent 就清空。
     config: Vec<ConfigOption>,
+    /// 正在等用户回话的授权请求：编号 + 回话通道。一次只问一件事。
+    permission: Option<(String, oneshot::Sender<Option<String>>)>,
+    /// 授权请求的流水号，只用于区分「这一条」与「上一条」。
+    permission_seq: u64,
 }
 
 #[tauri::command]
@@ -151,6 +203,7 @@ pub async fn agent_start(
 
     let task_app = app.clone();
     let notify_app = task_app.clone();
+    let permission_app = task_app.clone();
     let connect_app = task_app.clone();
     let startup_announced = Arc::clone(&announced);
     let connect_announced = Arc::clone(&announced);
@@ -174,6 +227,28 @@ pub async fn agent_start(
         let result = Client
             .v1()
             .name("Bay")
+            // agent→client 的授权请求：不接的话 SDK 回 -32601，需要授权的 agent 那一轮直接失败。
+            .on_receive_request(
+                async move |request: RequestPermissionRequest,
+                            responder,
+                            cx: ConnectionTo<Agent>| {
+                    let app = permission_app.clone();
+                    // 等用户点按钮期间不能堵住连接的事件循环，拿到 responder 后挪进并发任务回话。
+                    cx.spawn(async move {
+                        let choice = ask_permission(&app, request).await;
+                        let outcome = match choice {
+                            Some(option_id) => RequestPermissionOutcome::Selected(
+                                SelectedPermissionOutcome::new(PermissionOptionId::new(option_id)),
+                            ),
+                            None => RequestPermissionOutcome::Cancelled,
+                        };
+                        let _ = responder.respond(RequestPermissionResponse::new(outcome));
+                        Ok::<(), agent_client_protocol::Error>(())
+                    })?;
+                    Ok::<(), agent_client_protocol::Error>(())
+                },
+                on_receive_request!(),
+            )
             .on_receive_notification(
                 async move |notification: SessionNotification, _cx: ConnectionTo<Agent>| {
                     forward_update(&notify_app, notification);
@@ -310,6 +385,10 @@ pub fn agent_cancel(state: State<'_, AgentState>, request_id: String) -> Result<
         }
         (inner.connection.clone(), inner.session.clone())
     };
+    // 取消这一轮时，挂着的授权请求必须先回 cancelled，否则 agent 会一直等它。
+    if let Some((_, reply)) = state.inner.lock().unwrap().permission.take() {
+        let _ = reply.send(None);
+    }
     let (Some(connection), Some(session)) = (connection, session) else {
         return Ok(());
     };
@@ -362,6 +441,90 @@ pub async fn agent_config_set(
     Ok(())
 }
 
+/// 用户对授权请求的选择。`option_id` 为空＝取消，agent 那边收到 cancelled。
+#[tauri::command]
+pub fn agent_permission(
+    state: State<'_, AgentState>,
+    permission_id: String,
+    option_id: Option<String>,
+) -> Result<(), String> {
+    let mut inner = state.inner.lock().unwrap();
+    let Some((id, reply)) = inner.permission.take() else {
+        return Ok(());
+    };
+    if id != permission_id {
+        // 已经换成下一条了：这条放回去，别把别人的回话吃掉。
+        inner.permission = Some((id, reply));
+        return Err("这次授权已经失效".to_string());
+    }
+    let _ = reply.send(option_id);
+    Ok(())
+}
+
+/// 把授权请求交给前端，等用户回话。取消、断线、没人选，一律按 cancelled 回给 agent。
+async fn ask_permission(app: &AppHandle, request: RequestPermissionRequest) -> Option<String> {
+    let (payload, reply) = {
+        let state = app.state::<AgentState>();
+        let mut inner = state.inner.lock().unwrap();
+        inner.permission_seq += 1;
+        let payload = PermissionPayload {
+            request_id: inner.turn.clone().unwrap_or_default(),
+            permission_id: format!("perm_{}", inner.permission_seq),
+            title: permission_title(&request),
+            detail: permission_detail(&request),
+            options: request
+                .options
+                .iter()
+                .map(|option| PermissionChoice {
+                    option_id: option.option_id.to_string(),
+                    name: option.name.clone(),
+                    kind: permission_kind_text(option.kind.clone()),
+                })
+                .collect(),
+        };
+        let (tx, rx) = oneshot::channel();
+        // 上一条还没人回：直接丢掉，它那边会收到 cancelled。
+        inner.permission = Some((payload.permission_id.clone(), tx));
+        (payload, rx)
+    };
+    let _ = app.emit_to(WINDOW, "agent:permission", payload);
+    reply.await.ok().flatten()
+}
+
+/// 要确认什么：工具的标题（没有就用工具名），再没有就一句兜底的话。
+fn permission_title(request: &RequestPermissionRequest) -> String {
+    let fields = &request.tool_call.fields;
+    fields
+        .title
+        .clone()
+        .filter(|title| !title.is_empty())
+        .or_else(|| fields.name.clone().filter(|name| !name.is_empty()))
+        .unwrap_or_else(|| "agent 请求确认".to_string())
+}
+
+/// 一行补充：受影响的第一个路径；没有就空着。
+fn permission_detail(request: &RequestPermissionRequest) -> String {
+    request
+        .tool_call
+        .fields
+        .locations
+        .as_deref()
+        .and_then(first_path)
+        .unwrap_or_default()
+}
+
+fn permission_kind_text(kind: PermissionOptionKind) -> String {
+    match kind {
+        PermissionOptionKind::AllowOnce => "allow_once",
+        PermissionOptionKind::AllowAlways => "allow_always",
+        PermissionOptionKind::RejectOnce => "reject_once",
+        PermissionOptionKind::RejectAlways => "reject_always",
+        // 非穷举枚举：认不出的当拒绝，宁可少给权限。
+        _ => "reject_once",
+    }
+    .to_string()
+}
+
 /// 关窗 / 退出时同步收尸：只 abort 的话，任务来不及被丢弃，Drop 里的进程组 SIGKILL 就不会执行。
 pub fn shutdown(app: &AppHandle) {
     let handle = {
@@ -373,6 +536,8 @@ pub fn shutdown(app: &AppHandle) {
         inner.connection = None;
         inner.turn = None;
         inner.config.clear();
+        // 挂着的授权请求没人能回了：丢掉回话通道，agent 那边按 cancelled 收场。
+        inner.permission = None;
         inner.task.take()
     };
     if let Some(handle) = handle {
@@ -390,6 +555,7 @@ async fn kill(state: &AgentState) {
         inner.connection = None;
         inner.turn = None;
         inner.config.clear();
+        inner.permission = None;
         inner.task.take()
     };
     if let Some(handle) = handle {
@@ -599,14 +765,23 @@ fn finish_round(app: &AppHandle, generation: u64, request_id: &str, outcome: Out
             return;
         }
         inner.turn = None;
+        // 一轮收尾：这一轮里挂着的授权请求不再有意义。
+        inner.permission = None;
         (inner.connected, inner.name.clone())
     };
     match outcome {
         Outcome::Done(stop_reason) => {
-            emit_update(app, request_id, "done", String::new(), stop_reason)
+            emit_update(app, request_id, "done", String::new(), stop_reason, None)
         }
         Outcome::Error(message) => {
-            emit_update(app, request_id, "error", message.clone(), String::new());
+            emit_update(
+                app,
+                request_id,
+                "error",
+                message.clone(),
+                String::new(),
+                None,
+            );
             // agent 的原文（auth_required / NO_ADAPTER 之类）同时留在状态里，前端别翻译。
             emit_status(app, connected, name, message);
         }
@@ -631,12 +806,13 @@ fn finish(app: &AppHandle, generation: u64, result: Result<(), agent_client_prot
         inner.connection = None;
         inner.turn = None;
         inner.task = None;
+        inner.permission = None;
     }
     emit_status(app, false, String::new(), message);
 }
 
 fn forward_update(app: &AppHandle, notification: SessionNotification) {
-    let Some((kind, text)) = update_kind(&notification.update) else {
+    let Some((kind, text, tool)) = update_kind(&notification.update) else {
         return;
     };
     let request_id = app
@@ -647,7 +823,7 @@ fn forward_update(app: &AppHandle, notification: SessionNotification) {
         .turn
         .clone()
         .unwrap_or_default();
-    emit_update(app, &request_id, kind, text, String::new());
+    emit_update(app, &request_id, kind, text, String::new(), tool);
 }
 
 fn emit_status(app: &AppHandle, connected: bool, name: String, message: String) {
@@ -668,6 +844,7 @@ fn emit_update(
     kind: &'static str,
     text: String,
     stop_reason: String,
+    tool: Option<ToolInfo>,
 ) {
     let _ = app.emit_to(
         WINDOW,
@@ -677,34 +854,95 @@ fn emit_update(
             kind,
             text,
             stop_reason,
+            tool,
         },
     );
 }
 
-fn update_kind(update: &SessionUpdate) -> Option<(&'static str, String)> {
+fn update_kind(update: &SessionUpdate) -> Option<(&'static str, String, Option<ToolInfo>)> {
     match update {
         SessionUpdate::AgentMessageChunk(chunk) => {
-            content_text(&chunk.content).map(|text| ("chunk", text))
+            content_text(&chunk.content).map(|text| ("chunk", text, None))
         }
         SessionUpdate::AgentThoughtChunk(chunk) => {
-            content_text(&chunk.content).map(|text| ("thought", text))
+            content_text(&chunk.content).map(|text| ("thought", text, None))
         }
-        SessionUpdate::ToolCall(call) => {
-            let text = if call.title.is_empty() {
-                call.name.clone().unwrap_or_default()
-            } else {
-                call.title.clone()
-            };
-            (!text.is_empty()).then_some(("tool", text))
+        // 工具调用不定长：一行一个，字段按增量合并，标题为空也照发（状态可能变了）。
+        SessionUpdate::ToolCall(call) => Some(("tool", String::new(), Some(tool_from_call(call)))),
+        SessionUpdate::ToolCallUpdate(update) => {
+            Some(("tool", String::new(), Some(tool_from_update(update))))
         }
-        SessionUpdate::ToolCallUpdate(update) => update
-            .fields
-            .title
-            .clone()
-            .filter(|title| !title.is_empty())
-            .map(|title| ("tool", title)),
         _ => None,
     }
+}
+
+fn tool_from_call(call: &ToolCall) -> ToolInfo {
+    ToolInfo {
+        id: call.tool_call_id.to_string(),
+        title: (!call.title.is_empty()).then(|| call.title.clone()),
+        kind: Some(tool_kind_text(call.kind.clone())),
+        status: Some(tool_status_text(call.status.clone())),
+        path: first_path(&call.locations),
+        output: tool_output(&call.content),
+    }
+}
+
+fn tool_from_update(update: &ToolCallUpdate) -> ToolInfo {
+    let fields = &update.fields;
+    ToolInfo {
+        id: update.tool_call_id.to_string(),
+        title: fields.title.clone().filter(|title| !title.is_empty()),
+        kind: fields.kind.clone().map(tool_kind_text),
+        status: fields.status.clone().map(tool_status_text),
+        path: fields.locations.as_deref().and_then(first_path),
+        output: fields.content.as_deref().and_then(tool_output),
+    }
+}
+
+fn first_path(locations: &[agent_client_protocol::v1::schema::ToolCallLocation]) -> Option<String> {
+    let first = locations.first()?;
+    Some(first.path.to_string_lossy().to_string())
+}
+
+/// 工具产出的文字：取第一段非空文本，截到 1200 字（够看清，不会把一屏撑爆）。
+fn tool_output(content: &[ToolCallContent]) -> Option<String> {
+    for item in content {
+        let ToolCallContent::Content(block) = item else {
+            continue;
+        };
+        if let Some(text) = content_text(&block.content) {
+            let clipped: String = text.chars().take(1200).collect();
+            return Some(clipped);
+        }
+    }
+    None
+}
+
+fn tool_kind_text(kind: ToolKind) -> String {
+    match kind {
+        ToolKind::Read => "read",
+        ToolKind::Edit => "edit",
+        ToolKind::Delete => "delete",
+        ToolKind::Move => "move",
+        ToolKind::Search => "search",
+        ToolKind::Execute => "execute",
+        ToolKind::Think => "think",
+        ToolKind::Fetch => "fetch",
+        ToolKind::SwitchMode => "switch_mode",
+        _ => "other",
+    }
+    .to_string()
+}
+
+fn tool_status_text(status: ToolCallStatus) -> String {
+    match status {
+        ToolCallStatus::Pending => "pending",
+        ToolCallStatus::InProgress => "in_progress",
+        ToolCallStatus::Completed => "completed",
+        ToolCallStatus::Failed => "failed",
+        _ => "",
+    }
+    .to_string()
 }
 
 fn content_text(content: &ContentBlock) -> Option<String> {
@@ -732,7 +970,7 @@ fn stop_reason_text(reason: StopReason) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use agent_client_protocol::v1::schema::{ContentChunk, ToolCall};
+    use agent_client_protocol::v1::schema::{ContentChunk, PermissionOption, ToolCall};
 
     #[test]
     fn stop_reason_keeps_wire_names() {
@@ -751,19 +989,76 @@ mod tests {
         let message = SessionUpdate::AgentMessageChunk(ContentChunk::new(ContentBlock::Text(
             TextContent::new("hi"),
         )));
-        assert_eq!(update_kind(&message), Some(("chunk", "hi".to_string())));
+        assert_eq!(
+            update_kind(&message),
+            Some(("chunk", "hi".to_string(), None))
+        );
 
         let thought = SessionUpdate::AgentThoughtChunk(ContentChunk::new(ContentBlock::Text(
             TextContent::new("why"),
         )));
-        assert_eq!(update_kind(&thought), Some(("thought", "why".to_string())));
-
-        let tool = SessionUpdate::ToolCall(ToolCall::new("call-1", "Read file"));
-        assert_eq!(update_kind(&tool), Some(("tool", "Read file".to_string())));
-
-        let empty = SessionUpdate::ToolCallUpdate(
-            agent_client_protocol::v1::schema::ToolCallUpdate::new("call-1", Default::default()),
+        assert_eq!(
+            update_kind(&thought),
+            Some(("thought", "why".to_string(), None))
         );
-        assert_eq!(update_kind(&empty), None);
+    }
+
+    #[test]
+    fn tool_call_carries_structured_fields() {
+        let call = ToolCall::new("call-1", "读取 报告.pdf")
+            .kind(ToolKind::Read)
+            .status(ToolCallStatus::InProgress)
+            .locations(vec![
+                agent_client_protocol::v1::schema::ToolCallLocation::new("/tmp/报告.pdf"),
+            ])
+            .content(vec![ToolCallContent::from(ContentBlock::Text(
+                TextContent::new("24 页"),
+            ))]);
+        let (kind, text, tool) = update_kind(&SessionUpdate::ToolCall(call)).unwrap();
+        assert_eq!((kind, text.as_str()), ("tool", ""));
+        let tool = tool.unwrap();
+        assert_eq!(tool.id, "call-1");
+        assert_eq!(tool.title.as_deref(), Some("读取 报告.pdf"));
+        assert_eq!(tool.kind.as_deref(), Some("read"));
+        assert_eq!(tool.status.as_deref(), Some("in_progress"));
+        assert_eq!(tool.path.as_deref(), Some("/tmp/报告.pdf"));
+        assert_eq!(tool.output.as_deref(), Some("24 页"));
+    }
+
+    #[test]
+    fn tool_update_only_carries_what_changed() {
+        let mut fields = agent_client_protocol::v1::schema::ToolCallUpdateFields::default();
+        fields.status = Some(ToolCallStatus::Completed);
+        let update = agent_client_protocol::v1::schema::ToolCallUpdate::new("call-1", fields);
+        let (_, _, tool) = update_kind(&SessionUpdate::ToolCallUpdate(update)).unwrap();
+        let tool = tool.unwrap();
+        assert_eq!(tool.status.as_deref(), Some("completed"));
+        assert_eq!(tool.title, None);
+        assert_eq!(tool.output, None);
+    }
+
+    #[test]
+    fn permission_payload_reads_title_and_options() {
+        let mut fields = agent_client_protocol::v1::schema::ToolCallUpdateFields::default();
+        fields.title = Some("写入 报告.zh.md".to_string());
+        let request = RequestPermissionRequest::new(
+            "session-1",
+            agent_client_protocol::v1::schema::ToolCallUpdate::new("call-1", fields),
+            vec![PermissionOption::new(
+                "allow-once",
+                "允许一次",
+                PermissionOptionKind::AllowOnce,
+            )],
+        );
+        assert_eq!(permission_title(&request), "写入 报告.zh.md");
+        assert_eq!(permission_detail(&request), "");
+        assert_eq!(
+            permission_kind_text(PermissionOptionKind::AllowOnce),
+            "allow_once"
+        );
+        assert_eq!(
+            permission_kind_text(PermissionOptionKind::RejectAlways),
+            "reject_always"
+        );
     }
 }

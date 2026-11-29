@@ -7,6 +7,12 @@ import {
   cardOf,
   chatHTML,
   clearComposer,
+  findHits,
+  findOf,
+  permissionOf,
+  setPermission,
+  slashMatches,
+  toggleTool,
   composerOf,
   conversationOf,
   dropRef,
@@ -67,12 +73,39 @@ describe('翻译卡片的状态与流式', () => {
     expect(cardOf('req_tr')!.sourcePath).toBe('/tmp/报告.pdf');
   });
 
-  it('思考过程不进卡片，工具调用只留最近一次', () => {
+  it('思考过程不进卡片；工具调用按 id 合并在同一行', () => {
     const card = beginCard(PAGE, REQ, '翻译 · 报告.pdf', '简体中文');
     update('thought', '让我先读一下这个文件…');
     expect(card.text).toBe('');
-    update('tool', 'Read file');
-    expect(card.tool).toBe('Read file');
+    expect(card.tools).toHaveLength(0);
+
+    // 同一次工具调用的增量更新：后面的字段补上，前面的不丢。
+    applyUpdate({
+      requestId: REQ,
+      kind: 'tool',
+      text: '',
+      stopReason: '',
+      tool: { id: 'call-1', title: '读取 报告.pdf', kind: 'read', status: 'in_progress', path: '/tmp/报告.pdf' },
+    });
+    applyUpdate({
+      requestId: REQ,
+      kind: 'tool',
+      text: '',
+      stopReason: '',
+      tool: { id: 'call-1', status: 'completed', output: '24 页' },
+    });
+    expect(card.tools).toHaveLength(1);
+    expect(card.tools[0]).toMatchObject({
+      title: '读取 报告.pdf',
+      kind: 'read',
+      status: 'completed',
+      path: '/tmp/报告.pdf',
+      output: '24 页',
+    });
+
+    // 另一件工具：新起一行。
+    applyUpdate({ requestId: REQ, kind: 'tool', text: '', stopReason: '', tool: { id: 'call-2', title: '跑脚本', kind: 'execute' } });
+    expect(card.tools.map((row) => row.id)).toEqual(['call-1', 'call-2']);
     expect(card.state).toBe('streaming');
   });
 
@@ -127,6 +160,76 @@ describe('翻译卡片的状态与流式', () => {
     forgetConversation(PAGE);
     expect(cardOf(REQ)).toBeUndefined();
     expect(conversationOf(PAGE).items).toHaveLength(0);
+  });
+});
+
+describe('工具行与授权卡', () => {
+  beforeEach(() => forgetConversation(PAGE));
+
+  it('工具行能展开收起', () => {
+    beginCard(PAGE, REQ, '回答', '', 'chat');
+    applyUpdate({ requestId: REQ, kind: 'tool', text: '', stopReason: '', tool: { id: 'c1', title: '读取 a.md' } });
+    toggleTool(REQ, 'c1');
+    expect(cardOf(REQ)!.tools[0].open).toBe(true);
+    toggleTool(REQ, 'c1');
+    expect(cardOf(REQ)!.tools[0].open).toBe(false);
+  });
+
+  it('授权卡按选项画按钮，答完就撤；一轮收尾也会撤', () => {
+    beginCard(PAGE, REQ, '回答', '', 'chat');
+    setPermission(PAGE, {
+      permissionId: 'perm_1',
+      requestId: REQ,
+      title: '写入 报告.zh.md',
+      detail: '/tmp/报告.zh.md',
+      options: [
+        { optionId: 'allow-once', name: '允许一次', kind: 'allow_once' },
+        { optionId: 'reject', name: '拒绝', kind: 'reject_once' },
+      ],
+    });
+    // 卡片头这时候读「等你确认」，不是「生成中」。
+    const html = chatHTML(PAGE);
+    expect(html).toContain('等你确认');
+    expect(html).toContain('写入 报告.zh.md');
+    expect(html).toContain('data-option="allow-once"');
+    expect(html).toContain('data-option="reject"');
+    // 允许类做主按钮，拒绝类靠边。
+    expect(html).toContain('class="pbtn pri"');
+    expect(html).toContain('class="pbtn quiet gap"');
+
+    // 一轮结束时不管答没答都撤掉，避免挂着一张过期的卡。
+    applyUpdate({ requestId: REQ, kind: 'done', text: '', stopReason: 'end_turn' });
+    expect(permissionOf(PAGE)).toBeNull();
+    expect(chatHTML(PAGE)).not.toContain('class="perm"');
+  });
+});
+
+describe('查找与命令表', () => {
+  beforeEach(() => forgetConversation(PAGE));
+
+  it('查找按条目跳：一句话、一张卡、一条授权都算', () => {
+    addUserLine(PAGE, '把这份报告翻译一下');
+    beginCard(PAGE, REQ, '回答', '', 'chat');
+    applyUpdate({ requestId: REQ, kind: 'chunk', text: '报告里共有 24 段', stopReason: '' });
+    addUserLine(PAGE, '再看附录');
+    expect(findHits(PAGE)).toEqual([]);
+
+    findOf(PAGE).query = '报告';
+    expect(findHits(PAGE)).toEqual([0, 1]);
+
+    findOf(PAGE).query = '附录';
+    expect(findHits(PAGE)).toEqual([2]);
+
+    findOf(PAGE).query = '没有这句';
+    expect(findHits(PAGE)).toEqual([]);
+  });
+
+  it('命令表只认打了一半的命令：/tr 命中，带参数就收起来', () => {
+    expect(slashMatches('/tr').map((command) => command.name)).toEqual(['translate']);
+    expect(slashMatches('/').map((command) => command.name)).toEqual(['translate', 'lang', 'clear']);
+    expect(slashMatches('/translate ')).toEqual([]);
+    expect(slashMatches('翻译这个文件')).toEqual([]);
+    expect(slashMatches('/nope')).toEqual([]);
   });
 });
 

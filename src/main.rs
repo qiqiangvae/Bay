@@ -5,8 +5,8 @@ mod core;
 mod platform;
 
 use app::agent::{
-    agent_cancel, agent_config, agent_config_set, agent_prompt, agent_start, agent_status,
-    agent_stop, AgentState,
+    agent_cancel, agent_config, agent_config_set, agent_permission, agent_prompt, agent_start,
+    agent_status, agent_stop, AgentState,
 };
 use app::commands::{
     app_info, backup_state, cancel, choose_app, drag_out, external_apps, font_families, fs_op,
@@ -180,7 +180,8 @@ fn main() {
             agent_prompt,
             agent_cancel,
             agent_config,
-            agent_config_set
+            agent_config_set,
+            agent_permission
         ])
         .on_window_event(|window, event| match event {
             WindowEvent::CloseRequested { api, .. } => {

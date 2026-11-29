@@ -446,6 +446,61 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .pane.agent .composer .send.stop { background: var(--danger-soft); color: var(--danger); }
 
 
+/* ===== 工具行：一次工具调用一行，点开看产出 ===== */
+.tool { margin-top: 8px; border: 0.5px solid var(--line); border-radius: 8px; background: var(--list); overflow: hidden; }
+.tool .th { display: flex; align-items: center; gap: 7px; width: 100%; height: 28px; padding: 0 9px; border: 0; background: transparent; color: var(--dim); font: inherit; font-size: 11.5px; text-align: left; cursor: default; }
+.tool .th:hover { background: var(--hover); }
+.tool .th > .g { width: 13px; height: 13px; flex: none; color: var(--dim); }
+.tool .th .nm { color: var(--text); font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tool .th .px { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-size: 11px; }
+.tool .th .st { margin-left: auto; flex: none; font-size: 11px; font-variant-numeric: tabular-nums; }
+.tool .th .st.ok { color: var(--ok); }
+.tool .th .st.err { color: var(--danger); }
+.tool .th .ch { flex: none; display: flex; color: var(--dim); }
+.tool .th .ch .g { width: 11px; height: 11px; transition: transform 0.12s; }
+.tool .th[aria-expanded="true"] .ch .g { transform: rotate(180deg); }
+.tool .td { margin: 0; padding: 8px 10px; border-top: 0.5px solid var(--line); background: var(--code-bg); color: var(--dim); font: 11px/1.7 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; word-break: break-word; max-height: 220px; overflow: auto; }
+
+/* ===== 授权请求：卡在对话末尾，等一句话 ===== */
+.perm { border: 0.5px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 10px; background: var(--bg); overflow: hidden; }
+.perm .ph { display: flex; align-items: center; gap: 7px; padding: 10px 12px; border-bottom: 0.5px solid var(--line); font-size: 12.5px; font-weight: 600; }
+.perm .ph .g { width: 14px; height: 14px; flex: none; color: var(--accent); }
+.perm .ph span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.perm .pb { padding: 9px 12px; font-size: 11.5px; color: var(--dim); word-break: break-all; }
+.perm .pf { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; padding: 10px 12px; border-top: 0.5px solid var(--line); background: var(--bg-head); }
+.perm .pbtn { height: 26px; padding: 0 11px; border: 0.5px solid var(--line); border-radius: 8px; background: var(--list); color: var(--text); font: inherit; font-size: 12px; font-weight: 500; cursor: default; }
+.perm .pbtn:hover { background: var(--hover); }
+.perm .pbtn.pri { border-color: transparent; background: var(--accent-sel); color: #fff; }
+.perm .pbtn.pri:hover { filter: brightness(1.08); }
+.perm .pbtn.quiet { border-color: transparent; background: transparent; color: var(--dim); }
+.perm .pbtn.quiet:hover { color: var(--text); background: var(--hover); }
+.perm .pbtn.gap { margin-left: auto; }
+
+/* ===== 对话内查找：常驻在对话上方，⌘F 才显形 ===== */
+.findbar { flex: none; display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 8px; border-bottom: 0.5px solid var(--line); background: var(--bg-head); color: var(--dim); }
+.findbar[hidden] { display: none; }
+.findbar > .g { width: 13px; height: 13px; flex: none; }
+.findbar input { flex: 1; min-width: 0; height: 20px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12px; outline: none; user-select: text; }
+.findbar .cnt { flex: none; font-size: 11px; font-variant-numeric: tabular-nums; }
+.findbar .step, .findbar .x { width: 20px; height: 20px; flex: none; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--dim); font: inherit; font-size: 13px; line-height: 1; cursor: default; padding: 0; }
+.findbar .step:hover, .findbar .x:hover { background: var(--hover); color: var(--text); }
+.findbar .step .g { width: 11px; height: 11px; }
+.findbar .step.up .g { transform: rotate(180deg); }
+/* 命中的那一条框出来：不往字符级高亮做，跳到位就够用。 */
+.chat > .hit { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 10px; }
+
+/* ===== 命令表：输入框里打 `/` 时铺在对话区底部 ===== */
+.slash { position: absolute; left: 12px; right: 12px; bottom: 8px; z-index: 6; display: flex; flex-direction: column; gap: 1px; padding: 5px; border: 0.5px solid var(--line); border-radius: 10px; background: var(--list); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.3); }
+.slash[hidden] { display: none; }
+.slash .row2 { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 12px; text-align: left; cursor: default; }
+.slash .row2 code { flex: none; color: var(--accent-sel); font: 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.slash .row2 span { color: var(--dim); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.slash .row2.on { background: var(--accent-soft); }
+
+/* 未连接时这句话就是重连入口：按钮化，别让它看着像不可点的状态字 */
+button.agent-status { border: 0; border-radius: 5px; background: transparent; font: inherit; font-size: 11px; padding: 0 4px; cursor: default; }
+button.agent-status:hover { background: var(--hover); color: var(--text); }
+
 .navbtn { width: 21px; height: 21px; flex: none; display: grid; place-items: center; border: 0; border-radius: 4px; background: transparent; color: var(--dim); cursor: default; }
 .navbtn:hover { background: var(--hover); color: var(--text); }
 .navbtn:disabled { opacity: 0.28; }
