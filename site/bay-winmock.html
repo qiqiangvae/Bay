@@ -112,7 +112,7 @@ body {
 /* 工作区行：标题 + 收起按钮。行高两态都留着，收起时按钮只是换成镜像图标，位置不动。 */
 .wsrow { display: flex; align-items: center; gap: 6px; height: 28px; }
 .wsrow > #wsbar { flex: 1; min-width: 0; }
-.sb-toggle { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--dim); cursor: default; }
+.sb-toggle { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--dim); cursor: default; padding: 0; }
 .sb-toggle:hover { background: var(--hover); color: var(--text); }
 .sb-toggle svg { width: 16px; height: 16px; display: block; }
 .ws-title { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font-size: 13px; font-weight: 600; cursor: default; }
@@ -197,7 +197,9 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .space-dot { position: relative; width: 11px; height: 11px; flex: none; padding: 0; border: 0; border-radius: 50%; background: var(--c); opacity: 0.5; cursor: default; }
 .space-dot.on { opacity: 1; }
 .space-dot.on::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 1px solid var(--c); pointer-events: none; }
-.space-gear { width: 20px; height: 20px; flex: none; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--dim); font-size: 14px; line-height: 1; cursor: default; }
+/* 方块图标按钮必须自己清 padding：不清的话浏览器默认的 1px 6px 会把内容盒压到 8px，
+   14–16px 的图标装不下，隐式轨道从内容盒左边起排，图标就偏按钮（也就是悬停底色）右侧 3px。 */
+.space-gear { width: 20px; height: 20px; flex: none; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--dim); font-size: 14px; line-height: 1; cursor: default; padding: 0; }
 .space-gear:hover { background: var(--hover); color: var(--text); }
 .space-gear .g { width: 14px; height: 14px; }
 .space-gear.on { background: var(--accent-soft); color: var(--accent); }
@@ -417,23 +419,33 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .agent-setup .setup-btn { margin-top: 10px; height: 26px; padding: 0 12px; border: 0; border-radius: 8px; background: var(--accent-sel); color: #fff; font: inherit; font-size: 12px; font-weight: 500; cursor: default; }
 .agent-setup p.fine { font-size: 11px; opacity: 0.75; }
 
-/* 状态点：实心绿＝能用，空心＝缺东西，实心红＝坏了。设置行与面板空态共用同一套。 */
+/* 状态点：实心绿＝能跑完，空心 accent＝要你去做一步，实心灰＝有但没连，空心灰＝本机没有，实心红＝坏了。 */
 .adot { display: inline-block; width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--dim); }
 .adot.ok { background: var(--ok); }
 .adot.off { background: transparent; box-shadow: inset 0 0 0 1.5px var(--dim); }
 .adot.warn { background: transparent; box-shadow: inset 0 0 0 1.5px var(--accent); }
 .adot.bad { background: var(--danger); }
-.agentmark { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
-.agentpath { max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 10.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--dim); }
-/* agent 自己说的话（握手失败时的 stderr 尾巴）：行宽有限，最多看几行，其余滚动。 */
-.agentcurrent { font-size: 11px; color: var(--dim); }
-.agentlog { margin: 6px 0 0; padding: 7px 9px; max-height: 120px; overflow: auto; border-radius: 7px; background: var(--chip); color: var(--dim); white-space: pre-wrap; word-break: break-all; font: 10.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; }
-/* 设置行里的小动作：复制安装命令 / 用它 / 重新探测。 */
+/* Agent 表：名称 ｜ 证据 ｜ 状态 ｜ 开关。设置页与面板空态同一套，四列宽度固定，词和开关各自对齐。 */
+.agentrow { display: flex; align-items: center; gap: 10px; height: 38px; padding: 0 12px; border-top: 0.5px solid var(--line); }
+.setrows > .agentrow:first-child { border-top: 0; }
+.agentrow .nm { flex: none; width: 118px; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agentrow.on .nm { font-weight: 500; }
+.agentrow .ev { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; font: 10.5px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--dim); }
+.agentrow .ev .t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agentrow .ev.err .t { color: var(--danger); }
+.agentrow .ev .linkbtn { flex: none; font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif; }
+.agentrow .stcol { flex: none; width: 96px; display: flex; justify-content: flex-end; }
+.agentrow .st { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; color: var(--dim); white-space: nowrap; }
+.agentrow.custom .nm { color: var(--dim); }
+.agentrow.custom .cmdinput { flex: 1; min-width: 0; width: auto; }
+/* 行里的小动作：安装命令 / 登录命令 / 重试 / 再试一次。 */
 .linkbtn { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border: 0.5px solid var(--line); border-radius: 5px; background: transparent; color: var(--text); font: inherit; font-size: 11px; cursor: default; }
 .linkbtn:hover { background: var(--hover); }
-.agent-setup-pick { text-align: left; }
-.agent-setup-pick .estart { margin-top: 8px; }
-.agent-setup-pick .linkbtn { margin: 0; padding: 0 5px; }
+/* 面板空态的那张表：不要虚线框，说明在上、表在下 */
+.agent-setup.agent-choose { border: 0; padding: 0; text-align: left; }
+.agent-choose > .lead { margin: 0 0 8px; font-size: 11.5px; line-height: 1.6; }
+.agent-choose > .fine { margin: 8px 0 0; }
+.agent-choose .linkbtn { padding: 0 6px; }
 
 /* ===== 卡片：一个请求一张卡，头吸顶，动作随状态变 ===== */
 .trcard { border: 0.5px solid var(--line); border-radius: 12px; background: var(--bg); overflow: clip; }
@@ -444,7 +456,7 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .card-state .spin { width: 10px; height: 10px; }
 .card-state.go { color: var(--accent-sel); }
 .card-state.err { color: var(--danger); }
-.card-menu { width: 22px; height: 22px; flex: none; border: 0; border-radius: 6px; background: transparent; color: var(--dim); cursor: default; display: grid; place-items: center; }
+.card-menu { width: 22px; height: 22px; flex: none; border: 0; border-radius: 6px; background: transparent; color: var(--dim); cursor: default; display: grid; place-items: center; padding: 0; }
 .card-menu:hover { background: var(--hover); color: var(--text); }
 .card-menu .g { width: 14px; height: 14px; }
 .card-body { padding: 12px 14px; }
@@ -580,7 +592,7 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 button.agent-status { border: 0; border-radius: 5px; background: transparent; font: inherit; font-size: 11px; padding: 0 4px; cursor: default; }
 button.agent-status:hover { background: var(--hover); color: var(--text); }
 
-.navbtn { width: 21px; height: 21px; flex: none; display: grid; place-items: center; border: 0; border-radius: 4px; background: transparent; color: var(--dim); cursor: default; }
+.navbtn { width: 21px; height: 21px; flex: none; display: grid; place-items: center; border: 0; border-radius: 4px; background: transparent; color: var(--dim); cursor: default; padding: 0; }
 .navbtn:hover { background: var(--hover); color: var(--text); }
 .navbtn:disabled { opacity: 0.28; }
 .crumbs { display: flex; align-items: center; gap: 1px; overflow: hidden; min-width: 0; }
@@ -602,7 +614,7 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .fbox .slot { display: flex; align-items: center; width: 0; overflow: hidden; }
 .fbox.open .slot { width: clamp(96px, 42%, 172px); }
 .fbox input { border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12px; outline: none; width: 100%; min-width: 0; padding: 0; user-select: text; }
-.pb-btn { width: 24px; height: 22px; flex: none; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--dim); cursor: default; }
+.pb-btn { width: 24px; height: 22px; flex: none; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--dim); cursor: default; padding: 0; }
 .pb-btn:hover:not(:disabled) { background: var(--hover); color: var(--text); }
 .pb-btn:disabled { opacity: 0.32; }
 .list { flex: 1; overflow: auto; position: relative; font-family: var(--list-ff); }
@@ -653,6 +665,9 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .row .ren, .tile .ren { width: auto; min-width: 0; max-width: 100%; font-size: var(--list-fs); }
 .rows.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 6px; padding: 12px; background: var(--list); position: static; }
 .tile { display: flex; flex-direction: column; align-items: center; gap: 7px; padding: 10px 6px; border-radius: 8px; }
+/* 图标视图一次性渲染整个目录：让浏览器跳过屏外那些块的布局与绘制。
+   不支持 content-visibility 的 WebKit（18 以前）会整条忽略，行为与原来一致。 */
+.tile { content-visibility: auto; contain-intrinsic-size: auto 88px; }
 .tile .ficon { width: 38px; height: 38px; }
 .tile .tname { font-size: var(--list-fs); line-height: 1.3; max-height: 2.6em; overflow: hidden; overflow-wrap: anywhere; text-align: center; color: var(--text); }
 .tile:hover { background: var(--hover); }
@@ -726,6 +741,18 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .setrow .val .g { width: 12px; height: 12px; opacity: 0.7; }
 .setrow .val.danger { color: var(--danger); }
 .setrow .val.num { font-variant-numeric: tabular-nums; }
+/* 「关于」那一块的状态行：一排动作按钮 + 下载进度条（宽度不够时自动折行） */
+.setrow .rowacts { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.setrow .dlbar { display: block; height: 3px; margin-top: 8px; border-radius: 2px; background: var(--chip); overflow: hidden; }
+.setrow .dlbar > i { display: block; height: 100%; border-radius: 2px; background: var(--accent); transition: width 0.18s linear; }
+.linkbtn.primary { background: var(--accent-sel); border-color: transparent; color: #fff; }
+.linkbtn.primary:hover { background: var(--accent-sel); filter: brightness(1.08); }
+/* 「关于」那一块的状态行：一排动作按钮 + 下载进度条（宽带够窄时自动折行） */
+.setrow .rowacts { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.setrow .dlbar { display: block; height: 3px; margin-top: 8px; border-radius: 2px; background: var(--chip); overflow: hidden; }
+.setrow .dlbar > i { display: block; height: 100%; border-radius: 2px; background: var(--accent); transition: width 0.18s linear; }
+.linkbtn.primary { background: var(--accent-sel); border-color: transparent; color: #fff; }
+.linkbtn.primary:hover { background: var(--accent-sel); filter: brightness(1.08); }
 .setrow kbd { display: inline-block; white-space: nowrap; padding: 1px 6px; border-radius: 5px; background: var(--chip); border: 0.5px solid var(--line); font: inherit; font-size: 11px; line-height: 15px; letter-spacing: 0.3px; color: var(--dim); }
 .linkrow { cursor: default; }
 .linkrow:hover { background: var(--hover); }
@@ -790,6 +817,7 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .switch::after { content: ''; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.28); transition: transform 0.15s; }
 .switch.on { background: var(--accent); }
 .switch.on::after { transform: translateX(16px); }
+.switch[disabled] { opacity: 0.4; cursor: default; }
 /* 带说明的分组：说明占分组标题那一层，卡片与其它分组同宽同左缘 */
 .grphead { display: flex; align-items: flex-start; gap: 12px; margin: 0 0 8px; min-height: 22px; }
 .grphead .lbl { flex: 1; min-width: 0; }
