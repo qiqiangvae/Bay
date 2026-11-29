@@ -304,7 +304,7 @@ const I = {
    卷是动态的：列表变化时按「已挂载卷」增删，不参与逐项开关以外的判断。 */
 const PLACE_TABS = [
   { id: 'p_cloud', name: 'iCloud 云盘', path: '~/Library/Mobile Documents/com~apple~CloudDocs', icon: 'cloud', flag: 'cloud' },
-  { id: 'p_home', name: 'qiqiang', path: '~/', icon: 'home', flag: 'home' },
+  { id: 'p_home', name: '主目录', path: '~/', icon: 'home', flag: 'home' },
   { id: 'p_net', name: '网络', path: '/Network', icon: 'globe', flag: 'network' },
   { id: 'p_vol1', name: 'Macintosh HD', path: '/', icon: 'disk', flag: 'volumes' },
   { id: 'p_vol2', name: '备份盘', path: '/Volumes/备份盘', icon: 'disk', flag: 'volumes' },
@@ -360,14 +360,14 @@ const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 function crumbsFor(path) {
-  if (path === '~/') return ['qiqiang'];
+  if (path === '~/') return ['主目录'];
   if (path === '/') return ['Macintosh HD'];
   if (path === '/Network') return ['网络'];
   if (path === '~/.Trash') return ['废纸篓'];
   if (path.startsWith('~/Library/Mobile Documents')) return ['iCloud 云盘'];
   if (path.startsWith('~/.Trash/')) return ['废纸篓'];
   const seg = path.replace(/^~\/?/, '').split('/').filter(Boolean);
-  return path.startsWith('/') ? ['Macintosh HD', ...seg.filter((s) => s !== 'Volumes')] : ['qiqiang', ...seg];
+  return path.startsWith('/') ? ['Macintosh HD', ...seg.filter((s) => s !== 'Volumes')] : ['主目录', ...seg];
 }
 
 function isShown(id) {

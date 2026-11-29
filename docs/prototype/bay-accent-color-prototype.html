@@ -249,7 +249,7 @@ function renderSidebar() {
   $('#sidebar').innerHTML =
     '<div class="sb-top"><div class="lights"><i class="l red"></i><i class="l yellow"></i><i class="l green"></i><span class="app-name">Bay</span></div>' +
     '<div class="ws-title"><span class="ws-dot"></span><span style="flex:1">工作区 1</span></div></div>' +
-    '<div class="sb-scroll"><div class="sec"><span>固定</span></div>' + pageItem(I.home, 'qiqiang') + pageItem(I.folder, 'Bay') +
+    '<div class="sb-scroll"><div class="sec"><span>固定</span></div>' + pageItem(I.home, '主目录') + pageItem(I.folder, 'Bay') +
     '<div class="sec"><span>临时</span></div>' + pageItem(I.gear, '设置', true) + '</div>' +
     '<div class="ws-switch"><span class="ws-dot"></span><span class="spacer"></span>' + I.gear + '</div>';
 }
@@ -257,7 +257,7 @@ function renderSidebar() {
 function renderDemo() {
   $('#demo').innerHTML =
     '<div class="phead"><button class="pbtn">' + I.left + '</button><button class="pbtn">' + I.right + '</button>' +
-    '<span class="crumbs"><span>qiqiang</span><span class="dim">›</span><span>Bay</span><span class="dim">›</span><span>ui</span></span>' +
+    '<span class="crumbs"><span>主目录</span><span class="dim">›</span><span>Bay</span><span class="dim">›</span><span>ui</span></span>' +
     '<span class="searchbox">' + I.search + '过滤</span></div>' +
     '<div class="thead"><span>名称</span><span>修改日期</span><span>大小</span><span>种类</span></div>' +
     '<div class="rows">' +

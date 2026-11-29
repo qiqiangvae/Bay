@@ -2,19 +2,31 @@
 
 一次发版要走完的五段。**照这个顺序做，别临时发明步骤**：每一段都有踩过的坑，顺序错了会留下对不上的 tag 或 sha256。
 
-涉及的仓库只有两个：
+只涉及两个仓库：
 
 | 仓库 | 放什么 |
 | --- | --- |
-| `qiqiangvae/Bay` | 源码、`site/` 官网、Release 里的 dmg |
-| `qiqiangvae/homebrew-bay` | 只放 `Casks/bay.rb` |
+| 源码仓库（当前目录） | 源码、`site/` 官网、Release 里的 dmg |
+| `homebrew-<名字>` tap 仓库 | 只放 `Casks/<cask>.rb` |
+
+## 变量：都在命令里现算，不写死
+
+下面所有命令都在**仓库根目录**执行，四个变量先取一次：
+
+```bash
+OWNER=$(gh repo view --json owner -q .owner.login)                                   # 仓库 owner
+REMOTE=$(git remote get-url origin | sed -E 's#^https://github\.com/#git@github.com:#')  # SSH 形式的远端
+SITE=$(cat site/CNAME)                                                                # 官网域名
+TAP=$(brew tap-info --json "$OWNER/bay" | jq -r '.[0].path')                          # tap 本地目录
+```
+
+`send-pack` 只吃完整 URL、不吃 `origin` 别名，也不支持 https，所以 `REMOTE` 一定要转成 SSH 形式。
 
 ---
 
 ## 0. 开工前的三件检查
 
 ```bash
-cd /Users/qiqiang/Code/rust/Bay
 git status --short          # 必须为空：有未提交改动先归到本次分支里
 git log --oneline -1
 grep -h '^version' Cargo.toml; grep -h '"version"' tauri.conf.json package.json
@@ -23,14 +35,14 @@ grep -h '^version' Cargo.toml; grep -h '"version"' tauri.conf.json package.json
 **① 敏感内容门禁**（任何 `git commit` / `git push` 之前必跑，仓库是公开的）：
 
 ```bash
-bash /Users/qiqiang/.agents/skills/coding-publish-skill/scripts/scan-sensitive.sh
+bash <coding-publish-skill 技能目录>/scripts/scan-sensitive.sh
 ```
 
-退出码 0 才算过；它自己会 `git add -A` 再扫索引，所以先让它扫，再提交。硬门禁报 `.gitignore` 未覆盖时，补 `.env` / `*.pem` / `*.key` 即可放行。
+退出码 0 才算过；它自己会 `git add -A` 再扫索引，所以先让它扫、再提交。硬门禁报 `.gitignore` 未覆盖时，补 `.env` / `*.pem` / `*.key` 即可放行。
 
 **② 版本号**：按语义化版本取号，小优化进 patch 位（`0.1.5 → 0.1.6`）。**同一个版本号只发一次**；要重发同版本的包，走第 3 节的「版本不变重打」。
 
-**③ 脱敏**：这仓库对外，截图、mock、文案里不许出现本机用户名、真实路径、真实文件时间与体积。参考 `docs/prototype/bay-winmock.template.html` 里的写法（`主目录` / `~/Projects/bay` / 虚构时间）。
+**③ 脱敏**：这仓库对外，截图、mock、文案里不许出现本机用户名、真实路径、真实文件时间与体积。写法参考 `docs/prototype/bay-winmock.template.html`（家目录写 `主目录`，路径写 `~/Projects/<项目名>`，时间与体积用虚构值）。
 
 ---
 
@@ -47,7 +59,7 @@ git merge --no-ff <topic> -m "merge: <一句话>合并到 main"
 git branch -d <topic>
 ```
 
-**合并前问一句用户**（仓库规矩），除非用户当次已经明确说「合并/推上去」。
+**合并前问一句用户**（仓库规矩），除非用户当次已明确说「合并 / 推上去」。
 
 ---
 
@@ -69,9 +81,10 @@ target/universal-apple-darwin/release/bundle/dmg/Bay_<version>_universal.dmg
 打完核一遍：
 
 ```bash
-shasum -a 256 target/universal-apple-darwin/release/bundle/dmg/Bay_<version>_universal.dmg
-lipo -info target/universal-apple-darwin/release/Bay          # 应含 x86_64 与 arm64
-plutil -p .../macos/Bay.app/Contents/Info.plist | grep CFBundleShortVersionString
+DMG=target/universal-apple-darwin/release/bundle/dmg/Bay_<version>_universal.dmg
+shasum -a 256 "$DMG"
+lipo -info target/universal-apple-darwin/release/Bay      # 应含 x86_64 与 arm64
+plutil -p target/universal-apple-darwin/release/bundle/macos/Bay.app/Contents/Info.plist | grep CFBundleShortVersionString
 ```
 
 ---
@@ -82,7 +95,7 @@ plutil -p .../macos/Bay.app/Contents/Info.plist | grep CFBundleShortVersionStrin
 git tag -a v<version> -m "v<version>: <这版一句话>"
 ```
 
-**版本不变重打时**（已发过 `v0.1.6`，又用同一版本号重新出包）：把 tag 挪到新提交，否则 tag 指向的源码和 dmg 不是同一份。
+**版本不变重打时**（已发过同版本号，又用同一版本号重新出包）：把 tag 挪到新提交，否则 tag 指向的源码和 dmg 不是同一份。
 
 ```bash
 git tag -f -a v<version> -m "v<version>: <一句话>" <新提交>
@@ -95,28 +108,29 @@ git tag -f -a v<version> -m "v<version>: <一句话>" <新提交>
 **已知环境问题**：这台机器上 `git push`（含 `--dry-run`、含不存在的远端）会被系统直接 SIGKILL（exit 137）。`git ls-remote`、`git fetch`、`git send-pack` 都正常。所以一律用 `send-pack`：
 
 ```bash
-# main
-GIT_SSH_COMMAND='ssh -o BatchMode=yes -o ConnectTimeout=10' \
-  git send-pack git@github.com:qiqiangvae/Bay.git refs/heads/main:refs/heads/main
+SENDPACK="git send-pack --verbose $REMOTE"
 
-# tag（首次推送）
-git send-pack git@github.com:qiqiangvae/Bay.git refs/tags/v<version>:refs/tags/v<version>
+# main（第一次推可以带 -u 的替代：推完手动设上游）
+$SENDPACK refs/heads/main:refs/heads/main
+git fetch origin && git branch -u origin/main
 
-# tag（版本不变，移动后强推——refspec 前面加 +）
-git send-pack git@github.com:qiqiangvae/Bay.git +refs/tags/v<version>:refs/tags/v<version>
+# 新 tag
+$SENDPACK refs/tags/v<version>:refs/tags/v<version>
+
+# 移动过 tag：refspec 前面加 + 才允许覆盖
+$SENDPACK +refs/tags/v<version>:refs/tags/v<version>
 
 # main 与 tag 一起
-git send-pack git@github.com:qiqiangvae/Bay.git \
-  refs/heads/main:refs/heads/main refs/tags/v<version>:refs/tags/v<version>
+$SENDPACK refs/heads/main:refs/heads/main refs/tags/v<version>:refs/tags/v<version>
 ```
 
-注意三点：`send-pack` **不认 `origin` 别名**，必须写完整 URL；它**不更新 remote-tracking**，推完 `git fetch origin` 一下，`git status` 才不会显示 ahead；同样不吃 `-u`，上游用 `git branch -u origin/main` 手动设。
+两点注意：`send-pack` **不更新 remote-tracking**，推完 `git fetch` 一下 `git status` 才不显示 ahead；它也不吃 `-u`，上游要手设。
 
 ---
 
 ## 5. Release：先写 notes 文件，再上传
 
-notes 写到 `/tmp/`，不落在仓库里：
+notes 写进 `/tmp/`，不落在仓库里：
 
 ```bash
 cat > /tmp/release-notes-v<version>.md <<'EOF'
@@ -130,24 +144,25 @@ EOF
 **新版本**：
 
 ```bash
-gh release create v<version> \
-  target/universal-apple-darwin/release/bundle/dmg/Bay_<version>_universal.dmg \
-  --repo qiqiangvae/Bay --title "v<version>" --notes-file /tmp/release-notes-v<version>.md
+gh release create v<version> "$DMG" \
+  --title "v<version>" --notes-file /tmp/release-notes-v<version>.md
 ```
+
+（在仓库目录里执行，`gh` 自己认仓库；跨目录才需要 `--repo <owner>/<repo>`。）
 
 **同版本重发**（资产覆盖 + 说明可改）：
 
 ```bash
-gh release upload v<version> <dmg路径> --repo qiqiangvae/Bay --clobber
-gh release edit   v<version> --repo qiqiangvae/Bay --notes-file /tmp/release-notes-v<version>.md
+gh release upload v<version> "$DMG" --clobber
+gh release edit   v<version> --notes-file /tmp/release-notes-v<version>.md
 ```
 
 上传后**回读校验**，别信「传完了」：
 
 ```bash
-curl -sSL -o /tmp/rel.dmg "https://github.com/qiqiangvae/Bay/releases/download/v<version>/Bay_<version>_universal.dmg"
-shasum -a 256 /tmp/rel.dmg                      # 必须等于本地构建产物的 sha256
-gh release view v<version> --repo qiqiangvae/Bay --json assets,targetCommitish \
+curl -sSL -o /tmp/rel.dmg "https://github.com/$OWNER/$(basename "$PWD")/releases/download/v<version>/Bay_<version>_universal.dmg"
+shasum -a 256 /tmp/rel.dmg          # 必须等于本地构建产物的 sha256
+gh release view v<version> --json assets,targetCommitish \
   --jq '{targetCommitish, assets:[.assets[]|{name,size,updatedAt}]}'
 git ls-remote origin 'refs/tags/v<version>^{}'   # 必须等于本次提交
 ```
@@ -156,36 +171,32 @@ git ls-remote origin 'refs/tags/v<version>^{}'   # 必须等于本次提交
 
 ## 6. Homebrew：改 cask 两行，推 tap
 
-cask 在 tap 仓库里，本地路径：
-
-```
-/opt/homebrew/Library/Taps/qiqiangvae/homebrew-bay/Casks/bay.rb
-```
+cask 在 tap 仓库里，目录用上面的 `$TAP`：`$TAP/Casks/bay.rb`。
 
 `url` 用 `#{version}` 拼，**只有两行要改**：`version` 与 `sha256`（取第 2 节打出来的那个 dmg）。
 
 ```bash
-cd /opt/homebrew/Library/Taps/qiqiangvae/homebrew-bay
-brew audit --cask qiqiangvae/bay/bay          # 必须无输出/退出码 0；有废弃告警先修
+cd "$TAP"
+brew audit --cask "$OWNER/bay/bay"       # 必须无输出、退出码 0；有废弃告警先修
 git add Casks/bay.rb && git commit -m "bay <version>"
-git send-pack git@github.com:qiqiangvae/homebrew-bay.git refs/heads/main:refs/heads/main
+git send-pack git@github.com:$OWNER/homebrew-bay.git refs/heads/main:refs/heads/main
 ```
 
 装一遍验证（会真的替换 `/Applications/Bay.app`）：
 
 ```bash
 brew update --quiet
-brew reinstall --cask bay                     # 会校验 sha256
+brew reinstall --cask bay                # 会校验 sha256
 brew list --cask | grep -x bay
 plutil -p /Applications/Bay.app/Contents/Info.plist | grep CFBundleShortVersionString
 ```
 
 几个已知点：
 
-- **brew 7 的 tap 信任**：第三方 tap 可能要先 `brew trust qiqiangvae/bay`；正常 `brew install` 会自己 tap。
-- **cask 写法**：`url` 里不要再写 `verified:`（已废弃），`depends_on macos:` 用符号形式 `:monterey`，不要写 `">= :monterey"`。
-- **卸载保留设置**，`--zap` 才删 `~/Library/Application Support/Bay`（cask 里已声明）。
-- 用户侧：`brew install --cask qiqiangvae/bay/bay`、`brew upgrade --cask bay`。
+- **brew 7 的 tap 信任**：第三方 tap 可能要先 `brew trust "$OWNER/bay"`；正常 `brew install` 会自己 tap。
+- **cask 写法**：`url` 里别写 `verified:`（已废弃），`depends_on macos:` 用符号形式 `:monterey`，不要 `">= :monterey"`。
+- **卸载保留设置**，`--zap` 才删 `~/Library/Application Support/<App>`（cask 里已声明）。
+- 用户侧：`brew install --cask "$OWNER/bay/bay"`、`brew upgrade --cask bay`。
 
 ---
 
@@ -206,20 +217,20 @@ node docs/prototype/build-winmock.mjs
 提交后等部署并核对：
 
 ```bash
-gh run list --repo qiqiangvae/Bay --limit 1          # 应为 success
-gh run watch <run-id> --repo qiqiangvae/Bay --exit-status
-curl -sS -o /dev/null -w "%{http_code}\n" https://bay.qiqiang.online/
-curl -sS -o /dev/null -w "%{http_code}\n" https://bay.qiqiang.online/bay-winmock.html
+gh run list --limit 1                        # 应为 success
+gh run watch <run-id> --exit-status
+curl -sS -o /dev/null -w "%{http_code}\n" "https://$SITE/"
+curl -sS -o /dev/null -w "%{http_code}\n" "https://$SITE/bay-winmock.html"
 ```
 
-`https://qiqiangvae.github.io/Bay/` 会 301 到 `hello.qiqiang.online/Bay/`（账号级 user pages 自定义域的继承行为），别拿它当验收地址。
+`$OWNER.github.io/<repo>` 会 301 到账号级 user pages 的自定义域，别拿它当验收地址。
 
 ---
 
 ## 发版清单
 
 - [ ] 敏感内容门禁退出码 0
-- [ ] 三处版本号一致，`site/index.html` 四处已跟
+- [ ] 三处版本号一致，`site/index.html` 四处已跟（若本次发版）
 - [ ] 临时分支提交、合并到 main
 - [ ] 通用包已打，`lipo` 双架构，sha256 已记
 - [ ] annotated tag 指向本次提交（重发同版本时已 `-f` 移动）

@@ -289,7 +289,7 @@ for (const [k, v] of new URLSearchParams(location.hash.slice(1))) {
 /* ===================== 侧栏（背景板） ===================== */
 const PAGES = [
   ['folder', '桌面', 0], ['folder', '工作', 0], ['folder', '下载', 0], ['cloud', 'iCloud 云盘', 0],
-  ['home', 'qiqiang', 0], ['globe', '网络', 0], ['disk', 'Macintosh HD', 0], ['trash', '废纸篓', 0],
+  ['home', '主目录', 0], ['globe', '网络', 0], ['disk', 'Macintosh HD', 0], ['trash', '废纸篓', 0],
 ];
 function renderSb() {
   document.getElementById('sb').innerHTML = PAGES.map(([icon, name, focus]) =>
