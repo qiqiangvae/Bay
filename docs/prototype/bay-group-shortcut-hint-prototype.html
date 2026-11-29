@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-variant="a">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 侧栏面板区快捷键提示 ⌘1–9（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+body{
+  margin:0;min-height:100%;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:#e9e9ec;-webkit-font-smoothing:antialiased;user-select:none;
+  background:
+    radial-gradient(1200px 700px at 10% 6%,#2f3d58 0%,transparent 58%),
+    radial-gradient(900px 600px at 92% 94%,#4b2c4e 0%,transparent 62%),
+    linear-gradient(155deg,#12161d,#20262f 55%,#171a20);
+}
+/* ========== 令牌：抄 app 的 ui/src/style.css ========== */
+:root{
+  --bg:#f6f6f7; --sidebar:rgba(238,238,240,.74); --list:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#1f8f81; --chip:rgba(0,0,0,.055);
+  --tint-blue:rgba(10,108,255,.10); --sel-blue:rgba(10,108,255,.12); --bar-blue:#0a6cff;
+  --tint-purple:rgba(191,90,242,.12); --sel-purple:rgba(191,90,242,.14); --bar-purple:#bf5af2;
+  --tint-orange:rgba(255,159,10,.14); --sel-orange:rgba(255,159,10,.17); --bar-orange:#ff9f0a;
+  --shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4);
+}
+:root[data-theme="dark"]{
+  --bg:#242426; --sidebar:rgba(38,38,40,.74); --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#3fb6a8; --chip:rgba(255,255,255,.09);
+  --tint-blue:rgba(10,132,255,.20); --sel-blue:rgba(10,132,255,.24); --bar-blue:#0a84ff;
+  --tint-purple:rgba(191,90,242,.20); --sel-purple:rgba(191,90,242,.24); --bar-purple:#bf5af2;
+  --tint-orange:rgba(255,159,10,.20); --sel-orange:rgba(255,159,10,.24); --bar-orange:#ff9f0a;
+  --shadow:0 30px 70px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+}
+.g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
+.g.gearf,.g.gearf path{fill:currentColor;stroke:none}
+
+/* ========== 原型外壳 ========== */
+.stage{min-height:100%;display:flex;flex-direction:column;align-items:center;gap:12px;padding:20px 22px 34px}
+.top,.proto,.notes{width:min(100%,1040px)}
+.top{display:flex;align-items:flex-end;gap:12px;color:#fff;flex-wrap:wrap}
+.top h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.2px}
+.top p{margin:3px 0 0;font-size:12px;line-height:1.6;color:rgba(255,255,255,.62);max-width:800px}
+.badge{height:20px;padding:0 7px;border-radius:5px;background:rgba(255,255,255,.14);color:#fff;font-size:10.5px;font-weight:600;letter-spacing:.6px;display:inline-flex;align-items:center}
+.proto{display:flex;align-items:center;gap:9px;flex-wrap:wrap;color:#fff}
+.proto .who{font-size:11.5px;color:rgba(255,255,255,.55)}
+.protoseg{display:flex;gap:1px;background:rgba(255,255,255,.12);border-radius:7px;padding:1px}
+.protoseg button{height:25px;padding:0 10px;border:0;border-radius:6px;background:transparent;color:#d6dae1;font:inherit;font-size:11.5px;cursor:pointer;white-space:nowrap}
+.protoseg button:hover{color:#fff}
+.protoseg button.on{background:rgba(255,255,255,.94);color:#1d1d1f;font-weight:600}
+
+/* ========== 窗口 ========== */
+.win{width:min(100%,1040px);height:520px;display:flex;border-radius:10px;overflow:hidden;background:var(--bg);color:var(--text);box-shadow:var(--shadow)}
+.sidebar{width:246px;flex:none;display:flex;flex-direction:column;min-width:0;background:var(--sidebar);border-right:.5px solid var(--line)}
+.sb-top{flex:none;padding:0 10px 6px}
+.lights{height:38px;display:flex;align-items:center;gap:8px;padding-left:74px}
+.lights i{width:12px;height:12px;border-radius:50%;display:block}
+.lights i:nth-child(1){background:#ff5f57}.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.app-name{margin-left:4px;font-size:12px;font-weight:600;letter-spacing:.2px;opacity:.7}
+.wsrow{display:flex;align-items:center;gap:6px;height:28px}
+.ws-title{flex:1;min-width:0;display:flex;align-items:center;gap:8px;height:28px;padding:0 6px;border:0;border-radius:6px;background:transparent;color:var(--text);font:inherit;font-size:13px;font-weight:600;cursor:default;text-align:left}
+.ws-title:hover{background:var(--hover)}
+.ws-dot{width:9px;height:9px;flex:none;border-radius:50%;box-shadow:0 0 0 2px rgba(255,255,255,.28)}
+.ws-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-chev{flex:none;color:var(--dim);font-size:9px}
+.sb-toggle{flex:none;width:22px;height:22px;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim)}
+.sb-toggle:hover{background:var(--hover);color:var(--text)}
+.goto{display:flex;align-items:center;gap:6px;height:27px;margin:7px 0 2px;padding:0 8px;border-radius:6px;background:var(--chip);color:var(--dim)}
+.goto input{flex:1;min-width:0;border:0;background:transparent;color:var(--text);font:inherit;font-size:12px;outline:none;user-select:text}
+.goto kbd,.page-add kbd{font:inherit;font-size:10px;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim)}
+.sb-scroll{flex:1;overflow:auto;padding:0 8px 8px}
+.zone-sep{margin:11px 6px 5px;height:0;border-top:.5px solid var(--line)}
+
+/* 标签行（与 app 的 .page-item 同构） */
+.page-item{display:flex;align-items:center;gap:7px;height:27px;padding:0 8px;border-radius:6px;font-size:12.5px;color:var(--text);min-width:0;position:relative}
+.page-item:hover{background:var(--hover)}
+.page-item[data-gc="blue"]{--tint:var(--tint-blue);--sel:var(--sel-blue);--bar:var(--bar-blue);background-color:var(--tint)}
+.page-item[data-gc="purple"]{--tint:var(--tint-purple);--sel:var(--sel-purple);--bar:var(--bar-purple);background-color:var(--tint)}
+.page-item[data-gc="orange"]{--tint:var(--tint-orange);--sel:var(--sel-orange);--bar:var(--bar-orange);background-color:var(--tint)}
+.page-item[data-gc]:hover{background-image:linear-gradient(var(--hover),var(--hover))}
+.page-item.focused[data-gc]{background-image:linear-gradient(var(--sel),var(--sel))}
+.page-item.focused{box-shadow:inset 2.5px 0 0 var(--bar,var(--accent))}
+.page-item .nm{flex:1;min-width:0;display:flex;align-items:center;gap:3px;overflow:hidden}
+.page-item .pn{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.page-item .g{flex:none;color:var(--dim)}
+.page-item .pa{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim);font-size:12px}
+.page-item .psep{flex:none;color:var(--dim);opacity:.55;font-size:11.5px}
+.pageclose{display:none;width:15px;height:15px;flex:none;border:0;border-radius:4px;background:transparent;color:inherit;font-size:12px;line-height:1;opacity:.65;padding:0;cursor:default}
+.page-item:hover .pageclose,.page-item.focused .pageclose{display:block}
+.tabgroup+.tabgroup{margin-top:2px}
+.page-add{display:flex;align-items:center;gap:7px;width:100%;height:27px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--text);font:inherit;font-size:12.5px;text-align:left;opacity:.8;cursor:default}
+.page-add:hover{opacity:1;background:var(--hover)}
+.page-add .g{flex:none;color:var(--accent)}
+.page-add .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-switch{flex:none;display:flex;align-items:center;padding:9px 12px;border-top:.5px solid var(--line)}
+.ws-side{flex:1 1 0;min-width:20px;display:flex;align-items:center}
+.gear-side{justify-content:flex-end;gap:2px}
+.ws-tools{display:flex;align-items:center;flex:none}
+.ws-dots{flex:0 1 auto;min-width:0;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:7px;row-gap:5px}
+.space-dot{position:relative;width:11px;height:11px;flex:none;padding:0;border:0;border-radius:50%;background:var(--c);opacity:.5;cursor:default}
+.space-dot.on{opacity:1}
+.space-dot.on::after{content:'';position:absolute;inset:-4px;border-radius:50%;border:1px solid var(--c);pointer-events:none}
+.space-gear{width:20px;height:20px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);font-size:14px;line-height:1;cursor:default}
+.space-gear:hover{background:var(--hover);color:var(--text)}
+.space-gear .g{width:14px;height:14px}
+.space-gear.chev{width:15px}
+.space-gear.chev .g{width:9px;height:9px;opacity:.7}
+
+/* ========== 提案本体：组快捷键提示 ========== */
+/* 组编号挂在每组第一行的行尾，kbd 样式与「新建面板区 ⌘T」完全一致 */
+.gkey{flex:none;min-width:0;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim);font:inherit;font-size:10px;font-variant-numeric:tabular-nums}
+/* A：⌘N 常显在最右，× 出现时排在它左边（编号永远贴右缘，像一列组号） */
+html[data-variant="a"] .page-item{ }
+/* B：悬浮该行时 ⌘N 让位给 ×（同一枚槽位，鼠标下不见编号） */
+html[data-variant="b"] .page-item:hover .gkey{display:none}
+html[data-variant="b"] .page-item.focused .gkey{display:none}
+
+/* 右侧内容区（只是陪衬，确认提示没有抢戏） */
+.main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg)}
+.mtoolbar{flex:none;height:38px;display:flex;align-items:center;gap:6px;padding:0 12px;border-bottom:.5px solid var(--line);color:var(--dim);font-size:12px}
+.mtoolbar kbd{font:inherit;font-size:10px;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim)}
+.mpane{flex:1;margin:12px;border-radius:8px;background:var(--list);box-shadow:0 0 0 .5px var(--line);padding:14px 16px;color:var(--dim);font-size:12px;line-height:1.8}
+.mpane b{color:var(--text);font-weight:600}
+
+/* ========== 说明 ========== */
+.notes{color:rgba(255,255,255,.8);font-size:12px;line-height:1.85}
+.notes h2{margin:14px 0 6px;font-size:13px;color:#fff;letter-spacing:.2px}
+.notes ul{margin:0;padding-left:18px}
+.notes li{margin:2px 0}
+.notes code{padding:1px 4px;border-radius:3px;background:rgba(255,255,255,.12);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px}
+.notes .ok{color:#7ee2b8}
+.notes .open{color:#ffd479}
+.notes .table{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin-top:6px}
+.notes .table dt{color:rgba(255,255,255,.55)}
+.notes .table dd{margin:0}
+</style>
+</head>
+<body>
+<div class="stage">
+
+  <div class="top">
+    <span class="badge">PROTOTYPE</span>
+    <div>
+      <h1>侧栏面板区快捷键提示：⌘1–9</h1>
+      <p>现在 <code>⌘1</code>–<code>⌘9</code> 能按侧栏顺序切面板区，但侧栏里看不出哪一块是 1、哪一块是 2。做法与前一轮的「新建面板区 ⌘T」一致：在每组第一行的行尾挂一枚同款 <code>kbd</code>，写 <code>⌘N</code>。</p>
+    </div>
+  </div>
+
+  <div class="proto">
+    <span class="who">主题</span>
+    <div class="protoseg" data-k="theme">
+      <button data-v="light" class="on">浅色</button>
+      <button data-v="dark">深色</button>
+    </div>
+    <span class="who">方案</span>
+    <div class="protoseg" data-k="variant">
+      <button data-v="a" class="on">A · 并列常显</button>
+      <button data-v="b">B · 悬浮让位</button>
+    </div>
+    <span class="who">鼠标移到组首行看两种方案差别</span>
+  </div>
+
+  <div class="win">
+    <aside class="sidebar">
+      <div class="sb-top">
+        <div class="lights"><i></i><i></i><i></i><span class="app-name">Bay</span></div>
+        <div class="wsrow">
+          <button class="ws-title"><span class="ws-dot" style="background:#1f8f81"></span><span class="ws-name">工作区</span><span class="ws-chev">▾</span></button>
+          <button class="sb-toggle" title="收起侧栏 ⌘S"><svg class="g" viewBox="0 0 16 16"><path d="M1.9 3.9h9.7"/><path d="M1.9 8h6.8"/><path d="M1.9 12.1h9.7"/><path d="M13.8 4.1 10.9 8l2.9 3.9"/></svg></button>
+        </div>
+        <label class="goto">
+          <svg class="g" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg>
+          <input placeholder="前往路径…" spellcheck="false">
+          <kbd>⌘K</kbd>
+        </label>
+      </div>
+
+      <div class="sb-scroll">
+        <div class="tabzone">
+          <div class="page-item"><span class="g"><svg class="g" viewBox="0 0 16 16"><path d="M4.9 11.6h6.6a2.3 2.3 0 0 0 .3-4.6 3.1 3.1 0 0 0-6-.8 2.4 2.4 0 0 0-.9 5.4Z"/></svg></span><span class="nm"><span class="pn">iCloud 云盘</span></span><button class="pageclose">×</button></div>
+          <div class="page-item"><span class="g"><svg class="g" viewBox="0 0 16 16"><path d="M2.6 7.6 8 2.8l5.4 4.8"/><path d="M4.2 7v6h7.6V7"/></svg></span><span class="nm"><span class="pn">主目录</span></span><button class="pageclose">×</button></div>
+          <div class="page-item"><span class="g"><svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.4"/><path d="M2.7 8h10.6"/><path d="M8 2.6c1.6 1.5 2.4 3.4 2.4 5.4S9.6 11.9 8 13.4C6.4 11.9 5.6 10 5.6 8S6.4 4.1 8 2.6Z"/></svg></span><span class="nm"><span class="pn">网络</span></span><button class="pageclose">×</button></div>
+          <div class="page-item"><span class="g"><svg class="g" viewBox="0 0 16 16"><rect x="2" y="4.2" width="12" height="7.6" rx="1.8"/><circle cx="11.2" cy="8" r="1"/></svg></span><span class="nm"><span class="pn">硬盘</span></span><button class="pageclose">×</button></div>
+          <div class="page-item"><span class="g"><svg class="g" viewBox="0 0 16 16"><path d="M3.2 4.6h9.6M6.2 4.6V3.2h3.6v1.4M4.4 4.6l.6 8.2a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.2"/></svg></span><span class="nm"><span class="pn">废纸篓</span></span><button class="pageclose">×</button></div>
+        </div>
+
+        <div class="zone-sep"></div>
+
+        <div class="tabzone">
+          <div class="tabgroup">
+            <div class="page-item focused" data-gc="blue">
+              <span class="g"><svg class="g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg></span>
+              <span class="nm"><span class="pn">项目</span></span>
+              <button class="pageclose">×</button>
+              <kbd class="gkey">⌘1</kbd>
+            </div>
+          </div>
+          <div class="tabgroup">
+            <div class="page-item" data-gc="purple">
+              <span class="g"><svg class="g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg></span>
+              <span class="nm"><span class="pn">下载</span></span>
+              <button class="pageclose">×</button>
+              <kbd class="gkey">⌘2</kbd>
+            </div>
+            <div class="page-item" data-gc="purple">
+              <span class="g"><svg class="g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg></span>
+              <span class="nm"><span class="pn">资料</span><span class="psep">|</span><span class="pa">~/Projects/docs</span></span>
+              <button class="pageclose">×</button>
+            </div>
+          </div>
+          <div class="tabgroup">
+            <div class="page-item" data-gc="orange">
+              <span class="g"><svg class="g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg></span>
+              <span class="nm"><span class="pn">截图</span></span>
+              <button class="pageclose">×</button>
+              <kbd class="gkey">⌘3</kbd>
+            </div>
+          </div>
+        </div>
+
+        <button class="page-add">
+          <svg class="g" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>
+          <span class="nm">新建面板区</span>
+          <kbd>⌘T</kbd>
+        </button>
+      </div>
+
+      <div class="ws-switch">
+        <span class="ws-side"></span>
+        <span class="ws-dots">
+          <button class="space-dot on" style="--c:#1f8f81"></button>
+          <button class="space-dot" style="--c:#bf5af2"></button>
+          <button class="space-dot" style="--c:#ff9f0a"></button>
+        </span>
+        <span class="ws-side gear-side">
+          <span class="ws-tools">
+            <button class="space-gear" title="主题与明暗"><svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.2"/><path d="M8 2.8a5.2 5.2 0 0 1 0 10.4Z" fill="currentColor" stroke="none"/></svg></button>
+            <button class="space-gear chev" title="主题与明暗"><svg class="g" viewBox="0 0 16 16"><path d="M3.6 6 8 10.4 12.4 6"/></svg></button>
+          </span>
+          <button class="space-gear" title="设置 ⌘,"><svg class="g gearf" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M13.20 6.97 14.96 7.25 14.96 8.75 13.20 9.03 12.41 10.94 13.45 12.39 12.39 13.45 10.94 12.41 9.03 13.20 8.75 14.96 7.25 14.96 6.97 13.20 5.06 12.41 3.61 13.45 2.55 12.39 3.59 10.94 2.80 9.03 1.04 8.75 1.04 7.25 2.80 6.97 3.59 5.06 2.55 3.61 3.61 2.55 5.06 3.59 6.97 2.80 7.25 1.04 8.75 1.04 9.03 2.80 10.94 3.59 12.39 2.55 13.45 3.61 12.41 5.06Z M10.6 8A2.6 2.6 0 1 0 5.4 8A2.6 2.6 0 1 0 10.6 8Z"/></svg></button>
+          <button class="space-gear" title="隐藏工具栏与状态栏"><svg class="g" viewBox="0 0 16 16"><rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M1.9 5.9h12.2M1.9 10.1h12.2"/></svg></button>
+        </span>
+      </div>
+    </aside>
+
+    <section class="main">
+      <div class="mtoolbar">三个面板区 · <kbd>⌘1</kbd><kbd>⌘2</kbd><kbd>⌘3</kbd> 切过去，<kbd>⌘T</kbd> 新建，<kbd>⌘E</kbd> 最近两块对跳</div>
+      <div class="mpane">
+        <b>当前面板区：项目</b><br>
+        侧栏第二块（紫色）是第 2 个面板区、第三块（橙色）是第 3 个。<br>
+        编号只挂在每组第一行的行尾，和「新建面板区 ⌘T」同一枚 kbd 样式；组内其余行不重复。
+      </div>
+    </section>
+  </div>
+
+  <div class="notes">
+    <h2>规则</h2>
+    <ul>
+      <li>编号 = 这个面板区在 <code>groups</code> 里的下标 + 1，只对 <b>1–9</b> 给提示；第 10 块及以后没有 ⌘ 提示（快捷键到 ⌘9 为止）。</li>
+      <li>临时区里没有临时标签的组本来就不出块（整组都是固定标签），这类组没有行可挂，也就不显示编号——和「⌘1–9 按侧栏顺序」的现有口径一致。</li>
+      <li>只有<b>一块</b>面板区时不显示（⌘1 没有可切的对象，显示了反而误导）；从第二块起才出现。</li>
+      <li>组编号是组级信息：挂在<b>第一行行尾</b>，组内其余行不重复，避免每行都挂一串快捷键。</li>
+      <li>窄轨（侧栏收起）：行没了，编号也不显示；不另做气泡，收起态本来就是「先展开再切」。</li>
+    </ul>
+
+    <h2>两种行尾摆法（鼠标移到上面窗口里「项目」那一行看）</h2>
+    <div class="table">
+      <dt>A · 并列常显</dt><dd>⌘N 永远贴最右缘，像一列组号；悬浮时 × 出现在它<b>左边</b>（<code>名称 … × ⌘2</code>）。编号位置稳定，一眼扫下来就对得上 1/2/3。推荐。</dd>
+      <dt>B · 悬浮让位</dt><dd>悬浮或选中该行时 ⌘N 让位给 ×，同一枚槽位换来换去（<code>名称 … ×</code>）。行尾更干净，但鼠标停在组首行、以及当前组那一行，正好看不见编号。</dd>
+    </div>
+
+    <h2>要你确认的</h2>
+    <ul>
+      <li>选 <span class="open">A</span> 还是 <span class="open">B</span>？（推荐 A）</li>
+      <li>只有一块面板区时<span class="ok">不显示</span>编号，可以吗？（推荐：不显示）</li>
+      <li>第 10 块以后不给提示，可以吗？（⌘9 之后就按不到了）</li>
+    </ul>
+  </div>
+
+</div>
+<script>
+  document.querySelectorAll('.protoseg').forEach((seg) => {
+    seg.addEventListener('click', (event) => {
+      const btn = event.target.closest('button');
+      if (!btn) return;
+      seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === btn));
+      const key = seg.dataset.k;
+      if (key === 'theme') document.documentElement.dataset.theme = btn.dataset.v;
+      else document.documentElement.dataset.variant = btn.dataset.v;
+    });
+  });
+</script>
+</body>
+</html>

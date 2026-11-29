@@ -40,10 +40,15 @@ function isTrashPage(page: Page): boolean {
   return page.origin === 'place' && store.places.some((item) => item.key === 'trash' && samePath(item.path, page.pinPath));
 }
 
-function pageItemsHTML(list: Page[]): string {
+/** 组首行行尾的 ⌘N（样式同「新建面板区 ⌘T」）：多于一块面板区、且这个区在 ⌘1–⌘9 范围内才给。 */
+function groupKeyHTML(index: number, count: number): string {
+  return count > 1 && index < 9 ? `<kbd class="gkey">⌘${index + 1}</kbd>` : '';
+}
+
+function pageItemsHTML(list: Page[], key = ''): string {
   const w = ws();
   return list
-    .map((page) => {
+    .map((page, index) => {
       const open = groupIndexOf(w, page.id) >= 0;
       const focused = page.id === w.focused;
       const color = open ? groupColor(w, page.id) : null;
@@ -74,7 +79,7 @@ function pageItemsHTML(list: Page[]): string {
       // 废纸篓标签例外，关着也收拖放。
       const drop = trash ? ' data-drop data-drop-trash="1"' : open && !nonDir ? ` data-drop data-drop-dir="${esc(page.path)}"` : '';
       return `<div class="${cls}"${gc} data-page="${page.id}"${drop} title="${esc(tip)}">
-          <span class="g">${icon}</span><span class="nm${drift ? ' two' : ''}">${blocks}</span>${close}
+          <span class="g">${icon}</span><span class="nm${drift ? ' two' : ''}">${blocks}</span>${close}${index === 0 ? key : ''}
         </div>`;
     })
     .join('');
@@ -133,7 +138,7 @@ export function renderSidebar(): void {
   const zone = (name: string, inner: string) => `<div class="tabzone" data-zone="${name}">${inner}</div>`;
   let html = zone('pin', pinned.length ? pageItemsHTML(pinned) : '<div class="hint">右键标签可固定到这里</div>');
   html += '<div class="zone-sep"></div>';
-  html += zone('temp', blocks.map(({ index, rows }) => `<div class="tabgroup" data-group="${index}">${pageItemsHTML(rows)}</div>`).join(''));
+  html += zone('temp', blocks.map(({ index, rows }) => `<div class="tabgroup" data-group="${index}">${pageItemsHTML(rows, groupKeyHTML(index, w.groups.length))}</div>`).join(''));
   // 新建入口是临时区最后一行：和标签同高、同圆角，带 + 与快捷键，点了就多一个面板区。
   html += `<button class="page-add" data-newgroup="1" title="新建面板区 ⌘T">${I.plus}<span class="nm">新建面板区</span><kbd>⌘T</kbd></button>`;
   nav.innerHTML = html;

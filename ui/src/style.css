@@ -164,6 +164,8 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .pageclose { display: none; width: 15px; height: 15px; flex: none; border: 0; border-radius: 4px; background: transparent; color: inherit; font-size: 12px; line-height: 1; opacity: 0.65; padding: 0; cursor: default; }
 .page-item:hover .pageclose, .page-item.focused .pageclose { display: block; }
 .page-item:hover .pageclose:hover { opacity: 1; }
+/* 面板区组号：每组第一行行尾，样式与「新建面板区 ⌘T」同款；编号永远贴右缘，× 出现时排在它左边 */
+.page-item .gkey { flex: none; min-width: 0; padding: 0 4px; border-radius: 3px; border: 0.5px solid var(--line); color: var(--dim); font: inherit; font-size: 10px; font-variant-numeric: tabular-nums; }
 .hint { padding: 2px 8px 6px; font-size: 11px; line-height: 1.5; color: var(--dim); }
 /* 底部工作区条：色点横排、水平居中于侧栏中轴（左右两个等宽弹性槽夹住中间那排），齿轮留右下；
    工作区多到放不下时色点换行、仍居中，不压齿轮。收起态窄轨是竖排（见 .win.rail 那几条），不动。 */

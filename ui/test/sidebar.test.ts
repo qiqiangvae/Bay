@@ -108,6 +108,44 @@ describe('sidebar 固定区', () => {
 });
 
 
+describe('临时区组号', () => {
+  it('多块面板区时每组第一行行尾挂 ⌘N，组内其余行不重复', () => {
+    placeFixture();
+    const workspace = state.store.workspaces[0];
+    splitFocused(workspace, 'row');
+    newGroup(workspace);
+    sidebar.renderSidebar();
+
+    const html = nav();
+    expect(html).toContain('<kbd class="gkey">⌘1</kbd>');
+    expect(html).toContain('<kbd class="gkey">⌘2</kbd>');
+    expect(html.match(/class="gkey"/g)).toHaveLength(2);
+  });
+
+  it('只有一块面板区时不挂组号（⌘1 无对象可切）', () => {
+    placeFixture();
+    sidebar.renderSidebar();
+    expect(nav()).not.toContain('class="gkey"');
+  });
+
+  it('第 10 块及以后没有 ⌘ 提示（快捷键只到 ⌘9）', () => {
+    // 每块都有临时标签，10 块都出块：只有前 9 块挂得上 ⌘N。
+    const workspace = makeWorkspace('测试', 'blue', ['/Users/test'], ['/Users/test/Downloads']);
+    const temp = workspace.pages.find((page) => !page.pinned)!;
+    workspace.groups[0].node = { type: 'pane', page: temp.id };
+    workspace.focused = temp.id;
+    workspace.prevFocus = temp.id;
+    state.store.workspaces = [workspace];
+    state.store.wsIndex = 0;
+    for (let i = 1; i < 10; i += 1) newGroup(workspace);
+    sidebar.renderSidebar();
+
+    const html = nav();
+    expect(html).toContain('<kbd class="gkey">⌘9</kbd>');
+    expect(html.match(/class="gkey"/g)).toHaveLength(9);
+  });
+});
+
 describe('工作区切换点', () => {
   const switchHTML = () => nodes.wsswitch.innerHTML;
 

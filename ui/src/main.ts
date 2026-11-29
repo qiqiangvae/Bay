@@ -3217,7 +3217,8 @@ function wireTabDrag(): void {
     const box = source.getBoundingClientRect();
     const ghost = source.cloneNode(true) as HTMLElement;
     ghost.classList.add('tab-ghost');
-    ghost.querySelectorAll('.pageclose').forEach((el) => el.remove());
+    // 幽灵不带行内才知道的附件：× 是悬浮才出现的，组号是「此刻」的位置，拖动中都不该跟着走。
+    ghost.querySelectorAll('.pageclose, .gkey').forEach((el) => el.remove());
     const line = document.createElement('div');
     line.className = 'tab-line';
     line.style.display = 'none';
