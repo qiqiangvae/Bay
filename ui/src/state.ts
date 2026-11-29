@@ -130,8 +130,6 @@ export type Store = {
   translateQuickLangs: TranslateLang[];
   /** 能力 · 翻译的总开关：关掉＝相关动作从所有菜单里消失。 */
   translateEnabled: boolean;
-  /** 翻译完成后是否自动打开对照面板。 */
-  autoOpenCompare: boolean;
   /** 自动打开的位置。 */
   compareOpenPlace: CompareOpenPlace;
   /** 结果面板打开时落在哪个视图：原文 / 译文 / 对照。 */
@@ -187,7 +185,6 @@ export const store: Store = {
   translateLang: 'zh-Hans',
   translateQuickLangs: ['zh-Hans', 'en', 'ja'],
   translateEnabled: true,
-  autoOpenCompare: true,
   compareOpenPlace: 'group',
   resultView: 'trans',
   compareSyncScroll: true,
@@ -412,7 +409,6 @@ export function serializeState() {
     translateLang: store.translateLang,
     translateQuickLangs: store.translateQuickLangs,
     translateEnabled: store.translateEnabled,
-    autoOpenCompare: store.autoOpenCompare,
     compareOpenPlace: store.compareOpenPlace,
     resultView: store.resultView,
     compareSyncScroll: store.compareSyncScroll,
@@ -616,7 +612,6 @@ export function restoreState(raw: unknown): boolean {
   store.translateQuickLangs = cleanQuickLangs(data.translateQuickLangs);
   // 默认开：字段缺失按开处理。
   store.translateEnabled = data.translateEnabled !== false;
-  store.autoOpenCompare = data.autoOpenCompare !== false;
   store.compareOpenPlace = data.compareOpenPlace === 'ownGroup' ? 'ownGroup' : 'group';
   store.resultView = data.resultView === 'src' || data.resultView === 'cmp' ? data.resultView : 'trans';
   // 默认开：字段缺失按开处理。

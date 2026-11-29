@@ -153,7 +153,7 @@ describe('翻译卡片的状态与流式', () => {
     expect(at('第一句')).toBeLessThan(at('data-card="req_1"'));
     expect(at('data-card="req_1"')).toBeLessThan(at('第二句'));
     expect(at('第二句')).toBeLessThan(at('data-card="req_2"'));
-    expect(conversationOf(PAGE).autoOpened).toBe(false);
+    expect(conversationOf(PAGE).userClosed).toBe(false);
   });
 
   it('关掉面板时连会话一起丢', () => {

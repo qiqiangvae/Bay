@@ -317,7 +317,7 @@ fn tools_json() -> Value {
                     "type": "object",
                     "properties": {
                         "target": { "type": "string", "description": "目录绝对路径，或提交 id（sub_...）" },
-                        "place": { "type": "string", "enum": ["here", "beside", "tab"], "description": "放哪：当前分组 / 旁边新开一组 / 当前分组加个标签" }
+                        "place": { "type": "string", "enum": ["here", "beside"], "description": "放哪：当前分组 / 旁边新开一组" }
                     },
                     "required": ["target"]
                 },
@@ -693,6 +693,8 @@ mod tests {
 
         assert!(parse_open(&json!({})).is_err());
         assert!(parse_open(&json!({ "target": "/tmp", "place": "middle" })).is_err());
+        // schema 里只有 here / beside：布局没有标签层，`tab` 也得拒。
+        assert!(parse_open(&json!({ "target": "/tmp", "place": "tab" })).is_err());
         assert_eq!(
             parse_open(&json!({ "target": "/tmp" })).unwrap(),
             ("/tmp".to_string(), "here".to_string())

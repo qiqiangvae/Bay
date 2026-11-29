@@ -74,26 +74,21 @@ export function exportName(sourceName: string, lang: TranslateLang): string {
 export type StopReason = 'end_turn' | 'max_tokens' | 'cancelled' | 'refusal' | string;
 
 export type AutoOpenArgs = {
-  /** 只有固定入口发起的请求才自动开；对话里手打的请求不弹面板。 */
-  entry: 'fixed' | 'chat';
   stopReason: StopReason;
   /** 本会话是否已经有结果面板。 */
   hasResultPanel: boolean;
-  /** 本会话是否已经自动开过一次。 */
-  openedThisSession: boolean;
   /** 用户是否手动关掉过结果面板。 */
   userClosed: boolean;
 };
 
 /**
- * 一轮结束后要不要动结果面板。`reuse` = 更新已有的那块，`create` = 新开一块，
- * `none` = 什么都不做。窗口宽度不够时照常开，视图自己会落到「译文」。
+ * 一轮结束后要不要动结果面板：只看这一轮有没有成品（调用方先确认过），与请求从哪个入口
+ * 发起无关——右键翻译和对话里打一句都是同一条路。`reuse` = 更新已有的那块，
+ * `create` = 新开一块，`none` = 什么都不做。窗口宽度不够时照常开，视图自己会落到「译文」。
  */
 export function autoOpen(args: AutoOpenArgs): 'reuse' | 'create' | 'none' {
-  if (args.entry !== 'fixed') return 'none';
   if (args.stopReason !== 'end_turn' && args.stopReason !== 'max_tokens') return 'none';
   if (args.userClosed) return 'none';
-  if (args.openedThisSession && !args.hasResultPanel) return 'none';
   return args.hasResultPanel ? 'reuse' : 'create';
 }
 
@@ -126,6 +121,11 @@ export function translatedText(raw: string): string {
   // 模型没守格式就没有 `<dst>`：整篇当译文，但标签不外泄。
   if (!parts.length) return stripTags(raw).trim();
   return parts.filter(Boolean).join('\n\n');
+}
+
+/** 正文里有没有显式的 `<dst>`：没有就说明这一轮不是译文（普通回答），别当成品。 */
+export function hasTranslatedBlocks(raw: string): boolean {
+  return /<dst>/.test(raw);
 }
 
 /** 原文块：把所有 `<src>` 接起来。agent 没给原文时是空串——对照因此不可得，不假装有。 */

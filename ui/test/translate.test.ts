@@ -10,6 +10,7 @@ import {
   canTranslate,
   canTranslateExt,
   exportName,
+  hasTranslatedBlocks,
   sessionTitle,
   sourceText,
   splitBlocks,
@@ -75,6 +76,11 @@ describe('缓存与导出名', () => {
     expect(exportName('README', 'ja')).toBe('README.ja.md');
   });
 
+  it('只有打了 <dst> 的正文才算译文，普通回答不算', () => {
+    expect(hasTranslatedBlocks('甲\n\n乙')).toBe(false);
+    expect(hasTranslatedBlocks('<dst>甲</dst>')).toBe(true);
+  });
+
   it('批量标题带数量', () => {
     expect(batchLabel(1)).toBe('翻译');
     expect(batchLabel(3)).toBe('翻译 · 3 个文件');
@@ -83,28 +89,22 @@ describe('缓存与导出名', () => {
 });
 
 describe('完成后要不要自动开面板', () => {
-  const base = { entry: 'fixed' as const, stopReason: 'end_turn', hasResultPanel: false, openedThisSession: false, userClosed: false };
+  const base = { stopReason: 'end_turn' as const, hasResultPanel: false, userClosed: false };
 
-  it('固定入口正常结束：没有面板就新开，有就复用', () => {
+  it('正常结束：没有面板就新开，有就复用', () => {
     expect(autoOpen(base)).toBe('create');
     expect(autoOpen({ ...base, hasResultPanel: true })).toBe('reuse');
   });
 
-  it('对话里手打的请求不弹面板', () => {
-    expect(autoOpen({ ...base, entry: 'chat' })).toBe('none');
-  });
-
-  it('取消、拒答与截断以外的异常不弹', () => {
+  it('取消与拒答不弹；截断仍算完成', () => {
     expect(autoOpen({ ...base, stopReason: 'cancelled' })).toBe('none');
     expect(autoOpen({ ...base, stopReason: 'refusal' })).toBe('none');
     // 截断仍是「完成了」，面板要开，只是头里会标一句被截断。
     expect(autoOpen({ ...base, stopReason: 'max_tokens' })).toBe('create');
   });
 
-  it('手动关掉之后不再自动开；一个会话最多自动开一次', () => {
+  it('手动关掉之后不再自动开', () => {
     expect(autoOpen({ ...base, userClosed: true })).toBe('none');
-    expect(autoOpen({ ...base, openedThisSession: true })).toBe('none');
-    expect(autoOpen({ ...base, openedThisSession: true, hasResultPanel: true })).toBe('reuse');
   });
 });
 
