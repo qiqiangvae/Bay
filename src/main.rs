@@ -14,7 +14,7 @@ use app::commands::{
     op_cancel, op_resolve, open_apps, open_full_disk_access, open_path, open_with_app, places,
     preview_close, preview_file,
     reset_state, reveal_in_finder, save_state, search, set_app_icon, set_editing_focus,
-    set_text_selection, unwatch, volumes, watch, write_text,
+    set_text_selection, take_open_paths, unwatch, volumes, watch, write_text,
 };
 use app::state::AppState;
 use std::sync::atomic::Ordering;
@@ -145,6 +145,11 @@ fn main() {
             app.manage(app::mcp::McpState::default());
             app::mcp::listen(app.handle().clone());
             platform::clipboard::watch(app.handle().clone());
+            // 命令行里带目录（`Bay ~/某处`）也算一次外部打开，和 Finder 送来的同一批处理。
+            app::open_request::stash(
+                app.handle(),
+                app::open_request::cli_paths(std::env::args().skip(1)),
+            );
             build_menu(app.handle())?;
             Ok(())
         })
@@ -158,6 +163,7 @@ fn main() {
             list_dir,
             cancel,
             search,
+            take_open_paths,
             watch,
             unwatch,
             fs_op,
@@ -218,6 +224,10 @@ fn main() {
                 }
             }
             RunEvent::Exit => app::agent::shutdown(app),
+            // Finder「打开方式」/ 拖到 Dock 图标 / `open -a Bay <目录>`：交给前端各开一块新面板区。
+            RunEvent::Opened { urls } => {
+                app::open_request::stash(app, app::open_request::paths_from_urls(&urls))
+            }
             _ => {}
         });
 }

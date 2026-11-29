@@ -120,6 +120,8 @@ export const ipc = {
   fontFamilies: () => invoke<string[]>('font_families'),
   places: () => invoke<PlaceInfo[]>('places'),
   isDir: (path: string) => invoke<boolean>('is_dir', { path }),
+  /** 外部打开请求：Finder「打开方式」/ 拖到图标 / 命令行送来的路径；取一次就清空。 */
+  openPaths: () => invoke<string[]>('take_open_paths'),
   listDir: (path: string, showHidden: boolean, requestId: string) =>
     invoke<void>('list_dir', { path, showHidden, requestId }),
   cancelListing: (requestId: string) => invoke<void>('cancel', { requestId }),
@@ -273,6 +275,8 @@ export const events = {
     listen<AgentOpen>('agent:open', (e) => cb(e.payload)),
   /** 关窗 / ⌘Q 被进行中的文件操作拦下：只用来提示，不携带数据。 */
   closeBlocked: (cb: () => void): Promise<UnlistenFn> => listen('app:close-blocked', () => cb()),
+  /** 有外部打开请求排队：前端取走并落地。 */
+  openPaths: (cb: () => void): Promise<UnlistenFn> => listen('app:open-paths', () => cb()),
   /** 编辑菜单的加速键落在文件侧：edit:copy / edit:cut / edit:paste / edit:undo / edit:select-all。 */
   editAction: (cb: (id: string) => void): Promise<UnlistenFn> =>
     listen<string>('menu:edit', (e) => cb(e.payload)),

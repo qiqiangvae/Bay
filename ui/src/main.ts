@@ -796,6 +796,18 @@ function openInNewGroupAt(path: string): void {
   renderAll();
 }
 
+/**
+ * 外部打开（Finder「打开方式」、拖到 Dock 图标、`open -a Bay <目录>`、命令行 `Bay <目录>`）：
+ * 一个路径一块新面板区，和右键「在新面板区中打开」同一条路；文件落到它所在的目录。
+ */
+async function openFromOutside(): Promise<void> {
+  const paths = await ipc.openPaths().catch(() => []);
+  for (const path of paths) {
+    const dir = (await ipc.isDir(path).catch(() => false)) ? path : parentOf(path);
+    openInNewGroupAt(dir);
+  }
+}
+
 /** 侧栏临时区的「+」：新建一个面板区（里面只有一块面板，复制当前目录），插在当前面板区之后并切过去。 */
 function newGroup(): void {
   if (!newGroupAction(w())) {
@@ -4703,9 +4715,14 @@ async function boot(): Promise<void> {
   await events.measureEnd(onMeasureEnd);
   // Rust 侧只在真的挡住了关窗时才发这一条：窗口不会动，得告诉用户为什么。
   await events.closeBlocked(() => toast('还有文件操作在进行，等它完成或取消后再退出'));
+  await events.openPaths(() => {
+    void openFromOutside();
+  }).catch(() => {});
 
   renderAll();
   scheduleSave();
+  // 冷启动时 Finder 送来的那一批，在前端起来之前就排上了：启动收尾再取一次。
+  void openFromOutside();
 }
 
 void boot().catch((error) => {
