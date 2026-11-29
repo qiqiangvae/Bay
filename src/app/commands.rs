@@ -556,6 +556,34 @@ pub fn take_open_paths() -> Vec<String> {
     crate::app::open_request::take()
 }
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FolderHandler {
+    /// 系统现在给「文件夹」用的默认应用；拿不到时是空串。
+    pub bundle: String,
+    /// 默认应用就是本应用（重启生效之后才会是 true）。
+    pub is_bay: bool,
+}
+
+/// 系统现在用哪个应用处理「文件夹」。设置页据此说「已生效 / 待重启」。
+#[tauri::command]
+pub fn folder_handler(app: AppHandle) -> FolderHandler {
+    let bundle = crate::platform::finder::folder_default().unwrap_or_default();
+    let is_bay = bundle == app.config().identifier;
+    FolderHandler { bundle, is_bay }
+}
+
+/// 把「文件夹」的默认应用切成 Bay（`replace`）或访达；重启系统后生效。
+#[tauri::command]
+pub fn set_folder_handler(app: AppHandle, replace: bool) -> Result<(), FsError> {
+    let bundle = if replace {
+        app.config().identifier.clone()
+    } else {
+        crate::platform::finder::FINDER.to_string()
+    };
+    crate::platform::finder::set_folder_default(&bundle)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

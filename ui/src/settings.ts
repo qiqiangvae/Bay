@@ -448,8 +448,33 @@ const agentsGroup = (): string =>
     row('复用上次结果', '命中就秒出并标「缓存 · 文件未改动」。键是路径 + 大小 + 修改时间 + 语言 + agent，任一变化即失效；只在本次运行内有效，不落盘。', switchButton('cacheEnabled', store.cacheEnabled, '复用上次结果')),
   );
 
+/** 「在访达中显示」的状态：写进系统设置不等于生效，系统读回来才算。 */
+const finderBanner = (): string => {
+  if (store.replaceFinder && store.folderIsBay) {
+    return `<div class="setbanner ok"><span class="tag">已生效</span><span>第三方应用的「在访达中显示」现在会打开 Bay，并选中对应文件。</span></div>`;
+  }
+  if (store.replaceFinder) {
+    return `<div class="setbanner warn"><span class="tag">待重启</span><span>已写入系统设置：文件夹默认应用 = Bay。重启系统后才生效，第三方应用也要重启一次。</span></div>`;
+  }
+  if (store.folderIsBay) {
+    return `<div class="setbanner warn"><span class="tag">待重启</span><span>已改回访达。重启系统后，「在访达中显示」才彻底交还给访达。</span></div>`;
+  }
+  return `<div class="setbanner ok"><span class="tag">当前</span><span>「在访达中显示」由访达处理。选 Bay 后这一行会写进系统设置，重启后生效。</span></div>`;
+};
+
+const finderGroup = (): string =>
+  `<div class="setgroup"><h3>访达</h3><div class="setrows">` +
+  linkRow(
+    '「在访达中显示」使用',
+    '选 Bay 后，第三方应用里调用「在访达中显示」时由 Bay 打开所在目录并选中文件。改的是系统默认应用，要重启系统才生效，第三方应用本身也要重启。',
+    `${store.replaceFinder ? 'Bay' : '访达'}${I.chevD}`,
+    'data-findermenu="1" aria-haspopup="menu"',
+  ) +
+  `</div>${finderBanner()}</div>`;
+
 const appsGroup = (): string =>
   groupWithDesc('外部应用', '工具栏的按钮用这个应用打开当前目录。', appRow('terminal') + appRow('editor')) +
+  finderGroup() +
   group(
     '文件操作',
     row('冲突处理', '复制或移动遇到同名文件时。', seg('conflict', store.conflict, CONFLICT_POLICIES.map((p) => [p, CONFLICT_LABEL[p]]))),

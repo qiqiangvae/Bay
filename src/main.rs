@@ -10,11 +10,12 @@ use app::agent::{
 };
 use app::commands::{
     app_info, backup_state, cancel, choose_app, clipboard_read, clipboard_write, drag_out,
-    external_apps, font_families, fs_op, home_dir, is_dir, list_dir, load_state, measure_sizes,
+    external_apps, folder_handler, font_families, fs_op, home_dir, is_dir, list_dir, load_state,
+    measure_sizes,
     op_cancel, op_resolve, open_apps, open_full_disk_access, open_path, open_url, open_with_app, places,
     preview_close, preview_file,
     reset_state, reveal_in_finder, save_state, search, set_app_icon, set_editing_focus,
-    set_text_selection, take_open_paths, unwatch, volumes, watch, write_text,
+    set_folder_handler, set_text_selection, take_open_paths, unwatch, volumes, watch, write_text,
 };
 use app::state::AppState;
 use app::update::{update_download, update_install};
@@ -151,6 +152,13 @@ fn main() {
                 app.handle(),
                 app::open_request::cli_paths(std::env::args().skip(1)),
             );
+            // 「在访达中显示」：Bay 被设成文件夹默认应用后，系统把 reveal 事件送到这里。
+            let reveal_handle = app.handle().clone();
+            platform::finder::watch_reveals(move |paths| {
+                if !paths.is_empty() {
+                    app::open_request::stash(&reveal_handle, paths);
+                }
+            });
             build_menu(app.handle())?;
             Ok(())
         })
@@ -165,6 +173,8 @@ fn main() {
             cancel,
             search,
             take_open_paths,
+            folder_handler,
+            set_folder_handler,
             watch,
             unwatch,
             fs_op,

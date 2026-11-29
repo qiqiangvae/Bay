@@ -57,6 +57,19 @@ beforeAll(async () => {
 });
 
 describe('settings page', () => {
+  it('访达行按系统默认应用与偏好说待重启 / 已生效', () => {
+    state.store.replaceFinder = false;
+    state.store.folderIsBay = false;
+    expect(settings.settingsPaneHTML('p_settings')).toContain('「在访达中显示」由访达处理');
+    state.store.replaceFinder = true;
+    expect(settings.settingsPaneHTML('p_settings')).toContain('待重启');
+    state.store.folderIsBay = true;
+    expect(settings.settingsPaneHTML('p_settings')).toContain('已生效');
+    state.store.replaceFinder = false;
+    expect(settings.settingsPaneHTML('p_settings')).toContain('已改回访达');
+    state.store.folderIsBay = false;
+  });
+
   it('renders every setting group and reads values from the store', () => {
     settings.setAppInfo({ version: '0.1.1', statePath: '/Users/test/Library/Application Support/Bay/state.json' });
     const html = settings.settingsPaneHTML('p_settings');

@@ -147,6 +147,10 @@ export type Store = {
   updateAutoDownload: boolean;
   /** 导出默认导出哪一份：译文，或原文/译文对照的 markdown。 */
   exportView: 'trans' | 'cmp';
+  /** 「在访达中显示」交给谁：false=访达，true=Bay（写系统默认应用，重启后生效）。 */
+  replaceFinder: boolean;
+  /** 系统现在给文件夹用的默认应用是不是 Bay（运行期读，不持久化）。 */
+  folderIsBay: boolean;
   /** 默认固定标签的逐项开关，与 state.json 字段同名。 */
   locCloud: boolean;
   locHome: boolean;
@@ -202,6 +206,8 @@ export const store: Store = {
   cacheEnabled: true,
   updateAutoDownload: true,
   exportView: 'trans',
+  replaceFinder: false,
+  folderIsBay: false,
   locCloud: true,
   locHome: true,
   locNetwork: true,
@@ -435,6 +441,7 @@ export function serializeState() {
     cacheEnabled: store.cacheEnabled,
     updateAutoDownload: store.updateAutoDownload,
     exportView: store.exportView,
+    replaceFinder: store.replaceFinder,
     locCloud: store.locCloud,
     locHome: store.locHome,
     locNetwork: store.locNetwork,
@@ -650,6 +657,8 @@ export function restoreState(raw: unknown): boolean {
   // 默认开：字段缺失按开处理。
   store.updateAutoDownload = data.updateAutoDownload !== false;
   store.exportView = data.exportView === 'cmp' ? 'cmp' : 'trans';
+  store.replaceFinder = data.replaceFinder === true;
+  // folderIsBay 是运行期读回来的，不进 state.json。
   // 默认固定标签的开关默认全开：字段缺失按开处理，只有明确写了 false 才算关。
   // 旧版「位置」总开关关掉的，迁移成这套默认标签全关——那时光看总开关，分项本来就没生效。
   const legacyHidden = data.showLocations === false;

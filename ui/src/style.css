@@ -726,6 +726,15 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .setrow .val .g { width: 12px; height: 12px; opacity: 0.7; }
 .setrow .val.danger { color: var(--danger); }
 .setrow .val.num { font-variant-numeric: tabular-nums; }
+/* 「在访达中显示」的状态条：写进系统默认应用之后，要到重启才生效 */
+.setbanner { display: flex; align-items: flex-start; gap: 8px; margin-top: 8px; padding: 9px 12px; border-radius: 9px; border: 0.5px solid var(--line); font-size: 11.5px; line-height: 1.5; }
+.setbanner .tag { flex: none; padding: 1px 6px; border-radius: 4px; font-size: 10px; font-weight: 600; }
+.setbanner.ok { background: var(--chip); color: var(--dim); }
+.setbanner.ok .tag { background: var(--accent-soft); color: var(--accent); }
+.setbanner.warn { background: #fff8e6; border-color: #eed9a6; color: #7a5713; }
+.setbanner.warn .tag { background: #f3c95c; color: #3b2c05; }
+:root[data-theme="dark"] .setbanner.warn { background: #3a3119; border-color: #5d4a1c; color: #f2d58c; }
+:root[data-theme="dark"] .setbanner.warn .tag { background: #e3b23c; color: #2b2105; }
 /* 「关于」那一块的状态行：一排动作按钮 + 下载进度条（宽度不够时自动折行） */
 .setrow .rowacts { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
 .setrow .dlbar { display: block; height: 3px; margin-top: 8px; border-radius: 2px; background: var(--chip); overflow: hidden; }

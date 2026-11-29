@@ -2797,6 +2797,41 @@ async function pickApp(kind: ExternalAppKind, app: ExternalApp): Promise<void> {
   renderAll();
 }
 
+/** 「在访达中显示」交给谁：写的是系统文件夹默认应用，重启后生效。 */
+function finderMenuAt(anchor: HTMLElement): void {
+  const entries: MenuEntry[] = [
+    { label: '访达', check: !store.replaceFinder, act: () => void setReplaceFinder(false) },
+    { label: 'Bay', check: store.replaceFinder, act: () => void setReplaceFinder(true) },
+  ];
+  const rect = anchor.getBoundingClientRect();
+  showMenu(rect.right - 180, rect.bottom + 4, entries, '「在访达中显示」使用');
+}
+
+/** 写系统默认应用：失败要回退，不能让设置里显示的和系统里不一致。 */
+async function setReplaceFinder(replace: boolean): Promise<void> {
+  if (replace === store.replaceFinder) return;
+  const before = store.replaceFinder;
+  store.replaceFinder = replace;
+  scheduleSave();
+  renderAll();
+  try {
+    await ipc.setFolderHandler(replace);
+  } catch (error) {
+    store.replaceFinder = before;
+    scheduleSave();
+    renderAll();
+    toast(toFsError(error).message);
+    return;
+  }
+  // 重启前读回来仍是访达：状态条据此说「待重启」。
+  store.folderIsBay = await ipc
+    .folderHandler()
+    .then((handler) => handler.isBay)
+    .catch(() => store.folderIsBay);
+  renderAll();
+  toast(replace ? '已写入系统设置：重启系统后生效' : '已改回访达：重启系统后生效');
+}
+
 /** 自定义应用：系统面板挑一个 .app；取消时什么都不做。 */
 async function chooseApp(kind: ExternalAppKind): Promise<void> {
   try {
@@ -3798,6 +3833,12 @@ function wireUiEvents(): void {
       return;
     }
 
+    const finderRow = target.closest<HTMLElement>('[data-findermenu]');
+    if (finderRow) {
+      finderMenuAt(finderRow);
+      return;
+    }
+
     const appRow = target.closest<HTMLElement>('[data-appmenu]');
     if (appRow) {
       appMenuAt(appRow.dataset.appmenu === 'editor' ? 'editor' : 'terminal', appRow);
@@ -4679,6 +4720,11 @@ async function boot(): Promise<void> {
   applyFileIcons();
   const info = await ipc.appInfo().catch(() => null);
   if (info) setAppInfo(info);
+  // 系统现在给「文件夹」用的默认应用：设置页据此说「已生效 / 待重启」。
+  store.folderIsBay = await ipc
+    .folderHandler()
+    .then((handler) => handler.isBay)
+    .catch(() => false);
   // 终端/编辑器的候选清单：22 次 LaunchServices 探测，不挡首帧——探测完补一次工具栏。
   void loadExternalApps(store.terminalApp, store.editorApp).then(() => renderStatusBar());
 
