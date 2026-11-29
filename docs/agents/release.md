@@ -241,7 +241,7 @@ node docs/prototype/build-winmock.mjs
 
 一次产出两份：`docs/prototype/bay-winmock.html`（链 `ui/src/style.css`，原型里看）+ `site/bay-winmock.html`（内联样式，站点用）。
 
-**改了版本号**：`site/index.html` 里有四处写死——导航「下载 vX.Y.Z」、首屏眉标 `vX.Y.Z`、安装节的 dmg 文件名、dmg 体积。
+**改了版本号**：`site/index.html` 里有四处写死——导航「下载 vX.Y.Z」、首屏眉标 `vX.Y.Z`、安装节的 dmg 文件名、dmg 体积。「04 底座」那段还有四个数字跟着包体与代码变：整包体积、可执行文件体积、直接依赖个数、单元测试条数，一起核一遍。
 
 提交后等部署并核对：
 
