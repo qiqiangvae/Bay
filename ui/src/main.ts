@@ -191,6 +191,7 @@ import type {
   Entry,
   ExternalApp,
   ExternalAppKind,
+  GroupLayout,
   OpConflict,
   OpDone,
   OpenTarget,
@@ -230,6 +231,7 @@ import {
   paneCount,
   pinPage,
   pinPath as pinPathAction,
+  recentGroupIndex,
   setFocus,
   setGroupRatio,
   splitFocused as splitFocusedAction,
@@ -259,6 +261,16 @@ function currentPage(): Page | undefined {
   return focusedPage(w());
 }
 
+/** 最近用过的两块面板区（新的在前）：⌘E 在两者之间对跳。按引用记，组被重排 / 关掉都跟着走。 */
+let recentGroups: GroupLayout[] = [];
+
+/** 每次渲染时认一下当前面板区；不是同一块就压进最近两块。换工作区时旧组自然落选。 */
+function noteActiveGroup(): void {
+  const current = w().groups[w().activeGroup];
+  if (!current || recentGroups[0] === current) return;
+  recentGroups = [current, ...recentGroups.filter((group) => group !== current)].slice(0, 2);
+}
+
 /** 设置里选的外部应用；选中的应用被卸载了就回退到第一个可用项。 */
 function chosenApp(kind: ExternalAppKind): ExternalApp | null {
   return activeApp(kind, kind === 'terminal' ? store.terminalApp : store.editorApp);
@@ -281,6 +293,7 @@ function renderStatusBar(): void {
 }
 
 function renderAll(): void {
+  noteActiveGroup();
   const win = document.getElementById('win');
   win?.classList.toggle('rail', store.rail);
   // 同一枚按钮两种状态：收起时图标镜像、文案改成「展开」。
@@ -936,6 +949,15 @@ function switchWorkspace(index: number): void {
 function switchGroup(index: number): void {
   const workspace = w();
   if (index === workspace.activeGroup || !workspace.groups[index]) return;
+  activateGroup(workspace, index);
+  renderAll();
+}
+
+/** ⌘E：在当前面板区与上一次用过的面板区之间对跳；没有可跳的那块就什么都不做。 */
+function toggleRecentGroup(): void {
+  const workspace = w();
+  const index = recentGroupIndex(workspace, recentGroups);
+  if (index === null) return;
   activateGroup(workspace, index);
   renderAll();
 }
@@ -4395,6 +4417,7 @@ function onKeyDown(event: KeyboardEvent): void {
     }
     else if (event.code === 'Backslash' || key === 's') toggleRail();
     else if (key === 't') newGroup();
+    else if (key === 'e') toggleRecentGroup();
     else if (key === 'a') selectAll(pageId);
     else if (key === 'f') {
       // agent 面板里 ⌘F 是「在对话里找」，不是过滤文件列表。

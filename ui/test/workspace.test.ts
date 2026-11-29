@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { balance, paneIds, splitAt } from '../src/layout';
-import type { Workspace } from '../src/types';
+import type { GroupLayout, Workspace } from '../src/types';
 import {
   activateGroup,
   closePage,
@@ -27,6 +27,7 @@ import {
   paneCount,
   pinPage,
   pinPath,
+  recentGroupIndex,
   reconcilePlaceTabs,
   splitFocused,
   splitToPath,
@@ -766,5 +767,22 @@ describe('结果面板的打开方式', () => {
     expect(ws.groups).toHaveLength(2);
     expect(paneIds(ws.groups[1].node)).toEqual([page.id]);
     expect(ws.activeGroup).toBe(1);
+  });
+});
+
+describe('⌘E 最近两块面板区', () => {
+  it('在两块之间对跳，只有一块或记住的那块已经不在时不动作', () => {
+    const ws = homeOnly();
+    newGroup(ws);
+    const [first, second] = ws.groups;
+    // 新的在前：当前在 second，跳回 first；反过来也一样。
+    expect(recentGroupIndex(ws, [second, first])).toBe(0);
+    activateGroup(ws, 0);
+    expect(recentGroupIndex(ws, [first, second])).toBe(1);
+    // 只有自己一块：没有另一半可跳。
+    expect(recentGroupIndex(ws, [first])).toBeNull();
+    // 记住的那块被关掉 / 属于别的工作区：下标找不到就不动作。
+    const stray: GroupLayout = { color: 'blue', node: { type: 'pane', page: 'gone' } };
+    expect(recentGroupIndex(ws, [stray])).toBeNull();
   });
 });
