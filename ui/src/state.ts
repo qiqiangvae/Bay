@@ -750,6 +750,7 @@ export function loadPage(pageId: string): void {
   }
   const requestId = requestIdFor(pageId);
   view.pendingReq = Number(requestId);
+  view.staging = undefined;
   view.entries = [];
   view.filtered = [];
   view.total = 0;
@@ -768,17 +769,61 @@ export function loadPage(pageId: string): void {
 
 export function applyDirChunk(pageId: string, entries: Entry[]): void {
   const view = viewOf(pageId);
+  // 重列途中来的批次先进 staging：已经显示的行不必跟着少一截、多一截。
+  if (view.staging) {
+    view.staging.push(...entries);
+    return;
+  }
   view.entries.push(...entries);
   hooks.listingChanged(pageId);
 }
 
 export function applyDirEnd(pageId: string, total: number, error?: FsError): void {
   const view = viewOf(pageId);
+  const staged = view.staging;
+  view.staging = undefined;
+  if (staged) {
+    // 重列收尾：列成功才整块换上去；列失败就留着旧内容，别把能看的东西换成一句报错。
+    if (!error) {
+      view.entries = staged;
+      view.total = total;
+      view.error = undefined;
+    }
+  } else {
+    view.total = error ? 0 : total;
+    view.error = error;
+  }
   view.loading = false;
   view.loaded = true;
-  view.total = error ? 0 : total;
-  view.error = error;
   hooks.listingChanged(pageId);
+}
+
+/**
+ * 原地重列一块已经显示过的面板（切面板区、目录被外部改动、文件操作完成都会走这里）：
+ * 不清空 entries、不进 loading，「正在读取…」不会先闪一下，列完再整块换。
+ */
+export function refreshPage(pageId: string): void {
+  const view = viewOf(pageId);
+  if (!view.loaded) {
+    loadPage(pageId);
+    return;
+  }
+  const page = pageById(ws(), pageId);
+  if (!isDirPage(page)) return;
+  if (view.pendingReq) {
+    void ipc.cancelListing(String(view.pendingReq)).catch(() => {});
+    forgetRequest(String(view.pendingReq));
+  }
+  const requestId = requestIdFor(pageId);
+  view.pendingReq = Number(requestId);
+  view.staging = [];
+  void ipc
+    .listDir(page.path, store.showHidden, requestId)
+    .catch((err) => {
+      view.staging = undefined;
+      view.error = toFsError(err, page.path);
+      hooks.listingChanged(pageId);
+    });
 }
 
 
@@ -867,7 +912,7 @@ export function scheduleReload(pageId: string): void {
     pageId,
     window.setTimeout(() => {
       reloadTimers.delete(pageId);
-      if (pageById(ws(), pageId)) loadPage(pageId);
+      if (pageById(ws(), pageId)) refreshPage(pageId);
     }, 120),
   );
 }
@@ -908,6 +953,7 @@ export function resetPageView(pageId: string): void {
   view.query = '';
   view.scroll = 0;
   view.pendingReq = 0;
+  view.staging = undefined;
   view.search = undefined;
 }
 

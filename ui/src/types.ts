@@ -161,6 +161,8 @@ export type PageView = {
   query: string;
   scroll: number;
   pendingReq: number;
+  /** 原地重列时新内容先落这里，列完再整块换给 entries；空＝不是重列。 */
+  staging?: Entry[];
   search?: SearchState;
 };
 
