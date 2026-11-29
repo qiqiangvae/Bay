@@ -17,7 +17,10 @@ import { mdToHtml } from './md';
 
 export type ResultView = 'src' | 'trans' | 'cmp';
 
-/** 一份译文里的一段。`src` 是这段对应的原文，缺了这一段就没有原文可对照。 */
+/**
+ * 一份译文里的一段。段是**追加单位**（一次 `bay_translation` 交一批，同一轮累加成一份），
+ * 不是排版单位：正文按空行拼回去渲染。`src` 是这段对应的原文，缺了这一段就没有原文可对照。
+ */
 export type Block = { dst: string; src?: string };
 
 /** 一次提交（一轮翻译）。 */
@@ -250,14 +253,6 @@ export function setResultView(pageId: string, view: ResultView): void {
 /** 右键「导出」用的：现在这块面板在看什么。 */
 export function resultExportViewOf(pageId: string): ResultView {
   return resultViewOf(pageId);
-}
-
-/** 段数：正文里空行分段的数量，给吸顶条一行读数用。 */
-export function paragraphCount(text: string): number {
-  return text
-    .split(/\n{2,}/)
-    .map((item) => item.trim())
-    .filter(Boolean).length;
 }
 
 const seg = (view: ResultView, showCompare: boolean, label: string): string =>

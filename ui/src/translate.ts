@@ -2,8 +2,8 @@ import type { Block } from './result';
 import type { Entry } from './types';
 
 /**
- * 翻译这条固定入口的纯逻辑：哪些条目能翻、缓存键怎么算、导出叫什么名字、
- * 正文怎么切成「原文 / 译文」两块、以及「完成后要不要自动开面板」。
+ * 翻译这条能力的纯逻辑：哪些条目能翻、缓存键怎么算、导出叫什么名字、正文怎么切成
+ * 「原文 / 译文」两块、导出对照怎么拼、以及一轮结束后要不要露面板。
  * 会话与 IPC 不在这里（见 agent 面板的渲染与 main.ts 的编排）。
  */
 
@@ -188,7 +188,7 @@ export function sessionTitle(instruction: string): string {
   return plain.length > SESSION_TITLE_MAX ? `${plain.slice(0, SESSION_TITLE_MAX)}…` : plain;
 }
 
-/** 按空行分段；导出对照与段数读数共用。 */
+/** 按空行分段：对话卡片的段数读数用（工具提交的段数取自 `sub.blocks`）。 */
 export function paragraphList(text: string): string[] {
   return text
     .split(/\n{2,}/)
@@ -197,19 +197,19 @@ export function paragraphList(text: string): string[] {
 }
 
 /**
- * 导出对照用的 markdown：段数对得上就「原文段 + 引用块译文」交替，
- * 对不上（agent 没按段给）就两块各成一节，不硬凑配对。
+ * 导出对照用的 markdown：「原文段 + 引用块译文」交替。配对直接取 `blocks`——
+ * 段本来就是「一个 dst 配它自己的 src」，不再从正文按空行重切；某段没 src
+ * 就只有那一段出译文，绝不按位置硬凑。
  */
-export function compareMarkdown(source: string, target: string, langLabel: string): string {
-  const src = paragraphList(source);
-  const dst = paragraphList(target);
-  if (!src.length) return `${target.trim()}\n`;
-  if (src.length === dst.length) {
-    return src
-      .map((para, index) => `${para}\n\n> ${dst[index].replace(/\n/g, '\n> ')}\n`)
-      .join('\n');
+export function compareMarkdown(blocks: Block[]): string {
+  const parts: string[] = [];
+  for (const block of blocks) {
+    const dst = block.dst.trim();
+    if (!dst) continue;
+    const src = (block.src ?? '').trim();
+    parts.push(src ? `${src}\n\n> ${dst.replace(/\n/g, '\n> ')}\n` : `${dst}\n`);
   }
-  return `# 原文\n\n${source.trim()}\n\n# ${langLabel}\n\n${target.trim()}\n`;
+  return parts.join('\n');
 }
 
 /** 批量执行时的标题：`翻译 · 3 个文件`。 */
