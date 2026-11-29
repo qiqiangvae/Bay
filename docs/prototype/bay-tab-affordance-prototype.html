@@ -227,15 +227,15 @@ body[data-variant=after] .page-item.focused .pageclose{display:block}
 </div>
 
 <script>
-const HOME = '/Users/qiqiang';
+const HOME = '/Users/me';
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const icon = (id) => '<span class="g"><svg class="g"><use href="#i-' + id + '"/></svg></span>';
 
-// 数据照用户截图那一屏：固定区 Downloads / iCloud 云盘 / qiqiang，临时区 6 行。
+// 数据照用户截图那一屏：固定区 Downloads / iCloud 云盘 / 主目录，临时区 6 行。
 let rows = [
   { id: 'p1', zone: 'pin', name: 'Downloads', open: true, gc: 'blue', dup: 1, icon: 'folder' },
   { id: 'p2', zone: 'pin', name: 'iCloud 云盘', open: false, icon: 'cloud' },
-  { id: 'p3', zone: 'pin', name: 'qiqiang', open: false, icon: 'home' },
+  { id: 'p3', zone: 'pin', name: '主目录', open: false, icon: 'home' },
   null,
   { id: 't1', zone: 'temp', name: 'Downloads', open: true, gc: 'blue', dup: 1, icon: 'folder' },
   { id: 't2', zone: 'temp', name: 'merchant-site-fetch-skill', open: true, gc: 'purple', icon: 'folder' },

@@ -255,7 +255,7 @@ html[data-theme=dark]{
         <div id="pinRows"></div>
         <div class="sec"><span>位置</span></div>
         <div class="nav-item"><span class="g"><svg class="g"><use href="#i-cloud"/></svg></span><span class="nm">iCloud 云盘</span></div>
-        <div class="nav-item"><span class="g"><svg class="g"><use href="#i-home"/></svg></span><span class="nm">qiqiang</span></div>
+        <div class="nav-item"><span class="g"><svg class="g"><use href="#i-home"/></svg></span><span class="nm">主目录</span></div>
         <div class="nav-item"><span class="g"><svg class="g"><use href="#i-globe"/></svg></span><span class="nm">网络</span></div>
         <div class="nav-item"><span class="g"><svg class="g"><use href="#i-disk"/></svg></span><span class="nm">Macintosh HD</span><span class="sub">150 GB</span></div>
         <div class="zone-sep"></div>
@@ -321,7 +321,7 @@ html[data-theme=dark]{
 <div class="toast" id="toast"></div>
 
 <script>
-const HOME = '/Users/qiqiang';
+const HOME = '/Users/me';
 const state = {
   style: 'fold',
   seq: 0,
@@ -329,7 +329,7 @@ const state = {
     { id: 'desk', pin: HOME + '/Desktop', name: '桌面', actual: HOME + '/Desktop' },
     { id: 'work', pin: HOME + '/Code/Bay', name: '工作', actual: HOME + '/Code/Bay/ui/src' },
     { id: 'dl', pin: HOME + '/Downloads', name: '', actual: HOME + '/Downloads' },
-    { id: 'docs', pin: HOME + '/Documents/公司文档/2026 Q4 季度汇报材料', name: '', actual: HOME + '/Documents/公司文档/2026 Q4 季度汇报材料' },
+    { id: 'docs', pin: HOME + '/Documents/项目文档/2026 Q4 汇报材料', name: '', actual: HOME + '/Documents/项目文档/2026 Q4 汇报材料' },
   ],
   temps: [],
   areas: [
@@ -504,7 +504,7 @@ const CARD_DATA = [
   { n: '②', t: '漂到别处 · 选中', d: '同一套：组浅底 + 组色着重段；第二块仍是 --dim，不反白。', p: { id: 'c2', pin: HOME + '/Code/Bay', name: '工作', actual: HOME + '/Code/Bay/ui/src' }, open: true, gc: 'blue', focused: true },
   { n: '③', t: '打开在别的面板区', d: '不在前台也没选中：只有它那组的浅色底，前面没有着重段。', p: { id: 'c3', pin: HOME + '/Code/Bay', name: '工作', actual: HOME + '/Code/Bay/ui/src' }, open: true, gc: 'purple', focused: false },
   { n: '④', t: '关闭过 · 已复位', d: '不上色、无关闭按钮、只有固定名称；再点就是激活它自己的面板区。', p: { id: 'c4', pin: HOME + '/Downloads', name: '下载', actual: HOME + '/Downloads' }, open: false, focused: false },
-  { n: '⑤', t: '自定义长名 + 长路径', d: '第一块最多占一半、先保住名字；第二块先缩写再截断。', p: { id: 'c5', pin: HOME + '/Documents/公司文档/2026 Q4 季度汇报材料', name: 'Q4 汇报', actual: HOME + '/Documents/公司文档/2026 Q4 季度汇报材料/最终版/交付物料' }, open: true, gc: 'orange', focused: false },
+  { n: '⑤', t: '自定义长名 + 长路径', d: '第一块最多占一半、先保住名字；第二块先缩写再截断。', p: { id: 'c5', pin: HOME + '/Documents/项目文档/2026 Q4 汇报材料', name: 'Q4 汇报', actual: HOME + '/Documents/项目文档/2026 Q4 汇报材料/最终版/交付物料' }, open: true, gc: 'orange', focused: false },
   { n: '⑥', t: '同一组里：选中 / 未选中', d: '同一个面板区的浅色底完全一样，区别只在前面那一段组色着重段。', rows: [{ p: { id: 'c6a', pin: HOME + '/Code/Bay', name: '工作', actual: HOME + '/Code/Bay/ui/src' }, focused: true }, { p: { id: 'c6b', pin: HOME + '/Code/Bay', name: '工作', actual: HOME + '/Code/Bay/ui/src' }, focused: false }], gc: 'blue' },
 ];
 

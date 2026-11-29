@@ -357,7 +357,7 @@ const PAGES = {
 };
 const PLACES = [
   { key: 'locCloud', name: 'iCloud 云盘', icon: 'cloud', path: '~/Library/Mobile Documents/com~apple~CloudDocs' },
-  { key: 'locHome', name: 'qiqiang', icon: 'home', path: '~' },
+  { key: 'locHome', name: '主目录', icon: 'home', path: '~' },
   { key: 'locNetwork', name: '网络', icon: 'globe', path: '/Network' },
 ];
 const TRASH = { key: 'locTrash', name: '废纸篓', icon: 'trash', path: '~/.Trash' };
@@ -444,7 +444,7 @@ function renderSidebar() {
 }
 
 /* ============ 目录面板 ============ */
-function dirPaneHTML(parts = ['qiqiang', 'Projects', 'Aurora'], primary = false) {
+function dirPaneHTML(parts = ['主目录', 'Projects', 'Aurora'], primary = false) {
   const focused = primary && focusedId() === 'p_aurora';
   const crumbs = parts.map((label, i) => {
     const last = i === parts.length - 1;
@@ -551,9 +551,9 @@ function render() {
 
   let inner;
   if (state.layout === 'quad') {
-    const col1 = '<div class="split v"><div class="cell" style="flex:1">' + dirPaneHTML(['qiqiang', 'Projects', 'Aurora']) + '</div>'
-      + '<div class="cell" style="flex:1">' + dirPaneHTML(['qiqiang', 'Desktop']) + '</div></div>';
-    const col2 = '<div class="split v"><div class="cell" style="flex:1">' + dirPaneHTML(['qiqiang', 'Downloads']) + '</div>'
+    const col1 = '<div class="split v"><div class="cell" style="flex:1">' + dirPaneHTML(['主目录', 'Projects', 'Aurora']) + '</div>'
+      + '<div class="cell" style="flex:1">' + dirPaneHTML(['主目录', 'Desktop']) + '</div></div>';
+    const col2 = '<div class="split v"><div class="cell" style="flex:1">' + dirPaneHTML(['主目录', 'Downloads']) + '</div>'
       + '<div class="cell" style="flex:1">' + settingsPaneHTML() + '</div></div>';
     inner = '<div class="split h"><div class="cell" style="flex:1">' + col1 + '</div>'
       + '<div class="cell" style="flex:1">' + col2 + '</div></div>';
