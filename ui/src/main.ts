@@ -4,6 +4,7 @@ import { ACTIONS, MORE_ACTIONS, menuLabel, type ActionCtx, type ActionId } from 
 import { activeApp, externalApps, loadExternalApps, openTarget } from './apps';
 import { askConflict, helpVisible, resetConfirmVisible, showHelp, showResetConfirm, toast, wireToast } from './dialogs';
 import { dropLabel, outsideWindow, resolveDrop, resolveOsDrop, type DropHit, type DropPlan } from './drag';
+import { clipCount, effectiveClip, pastePlan } from './clip';
 import { baseName, expand, isWithin, joinPath, parentOf, pretty, samePath } from './format';
 import { wireFontPicker } from './fontpick';
 import {
@@ -1114,7 +1115,11 @@ function transferTo(moving: boolean, targetId?: string): void {
   void startOp(op, { label: moving ? '移动' : '复制', sources, destDir: targetPage.path, op });
 }
 
-/** ⌘C / ⌘X：把焦点面板的选中项放进文件剪贴板。 */
+/** 一次剪贴板写入的序号：连续 ⌘C 时只让最后一次的结果落进状态。 */
+let clipboardWriteSeq = 0;
+let clipboardWritePending = false;
+
+/** ⌘C / ⌘X：把焦点面板的选中项放进文件剪贴板，同时写进系统剪贴板（复制语义）。 */
 function copySelection(mode: 'copy' | 'cut'): void {
   const page = currentPage();
   if (!page || page.kind !== 'dir') return;
@@ -1124,47 +1129,110 @@ function copySelection(mode: 'copy' | 'cut'): void {
     toast('先选中要搬运的项目');
     return;
   }
-  store.clipboard = { mode, paths: names.map((name) => joinPath(page.path, name)) };
+  const paths = names.map((name) => joinPath(page.path, name));
+  store.clipboard = { mode, paths, pbCount: store.systemClip?.changeCount ?? 0 };
   paintClipboard();
   renderStatusBar();
   toast(`${mode === 'cut' ? '已剪切' : '已复制'} ${names.length} 项`);
+
+  const seq = ++clipboardWriteSeq;
+  clipboardWritePending = true;
+  void ipc
+    .clipboardWrite(paths)
+    .then((snapshot) => {
+      if (seq !== clipboardWriteSeq) return;
+      clipboardWritePending = false;
+      applySystemClip(snapshot);
+      if (store.clipboard) store.clipboard = { ...store.clipboard, pbCount: snapshot.changeCount };
+    })
+    .catch(() => {
+      if (seq !== clipboardWriteSeq) return;
+      clipboardWritePending = false;
+      // 写不进去：内部那份照用（用户刚复制的就是它），把 pbCount 对齐到当前系统计数，
+      // 免得下一次轮询把它当成过期内容。
+      const fallback = store.systemClip?.changeCount;
+      if (store.clipboard && fallback !== undefined) {
+        store.clipboard = { ...store.clipboard, pbCount: fallback };
+      }
+    });
+}
+
+/** 清空系统剪贴板：只在它仍是本应用写进去的那一份时调用（剪切粘贴成功后）。 */
+function clearSystemClipboard(): void {
+  const owned =
+    !!store.clipboard &&
+    !!store.systemClip &&
+    store.clipboard.pbCount === store.systemClip.changeCount;
+  store.clipboard = null;
+  if (owned) {
+    void ipc
+      .clipboardWrite([])
+      .then(applySystemClip)
+      .catch(() => {});
+  }
+  paintClipboard();
+  renderStatusBar();
 }
 
 /** ⌘V：粘到焦点面板的当前目录。剪切到原目录直接拦下，复制到原目录交给 Rust 变「保留两者」。 */
-function pasteInto(): void {
+async function pasteInto(): Promise<void> {
   const page = currentPage();
   if (!page || page.kind !== 'dir') {
     toast('设置页没有目录可以粘贴');
     return;
   }
   if (blockedBySearch(page.id, '粘贴')) return;
-  const clip = store.clipboard;
-  if (!clip || !clip.paths.length) {
-    toast('剪贴板是空的');
+  // 系统剪贴板可能刚在别的应用里被改过：粘贴这一刻读一次，不吃轮询的旧快照。
+  const fresh = await ipc.clipboardRead().catch(() => null);
+  if (fresh) applySystemClip(fresh);
+  const clip = effectiveClip(store.clipboard, store.systemClip);
+  if (!clip) {
+    toast('剪贴板里没有文件');
     return;
   }
-  if (clip.mode === 'cut' && clip.paths.every((path) => samePath(parentOf(path), page.path))) {
+  const plan = pastePlan(clip, page.path);
+  if ('blocked' in plan) {
     toast('已经在当前目录');
     return;
   }
-  const op: OpRequest =
-    clip.mode === 'cut'
-      ? { kind: 'move', sources: clip.paths, destDir: page.path, policy: store.conflict }
-      : { kind: 'copy', sources: clip.paths, destDir: page.path, policy: store.conflict };
+  const op: OpRequest = {
+    kind: plan.kind,
+    sources: plan.sources,
+    destDir: page.path,
+    policy: store.conflict,
+  };
   void startOp(op, {
-    label: clip.mode === 'cut' ? '移动' : '复制',
-    sources: clip.paths,
+    label: plan.kind === 'move' ? '移动' : '复制',
+    sources: plan.sources,
     destDir: page.path,
     op,
-    clearsClipboard: clip.mode === 'cut',
+    clearsClipboard: plan.clearsPasteboard,
   });
+}
+
+/** changeCount 只会往上走：倒序到达的旧快照不许把快照退回去。 */
+function applySystemClip(snapshot: { changeCount: number; paths: string[] }): void {
+  if (store.systemClip && snapshot.changeCount < store.systemClip.changeCount) return;
+  store.systemClip = snapshot;
+}
+
+/** 系统剪贴板变了：更新快照；内部那份的 changeCount 对不上就是过期，连剪切态一起清掉。 */
+function onClipboardChanged(snapshot: { changeCount: number; paths: string[] }): void {
+  applySystemClip(snapshot);
+  // 自己的写入还在路上时不算过期：那次写入马上会把 changeCount 带回来。
+  if (clipboardWritePending) return;
+  if (store.clipboard && store.clipboard.pbCount !== snapshot.changeCount) {
+    store.clipboard = null;
+    paintClipboard();
+    renderStatusBar();
+  }
 }
 
 /** 编辑菜单的加速键：落到文件侧的那一半。文本侧由 Rust 沿响应链交给系统，不会走到这儿。 */
 function onEditMenu(id: string): void {
   if (id === 'edit:copy') copySelection('copy');
   else if (id === 'edit:cut') copySelection('cut');
-  else if (id === 'edit:paste') pasteInto();
+  else if (id === 'edit:paste') void pasteInto();
   else if (id === 'edit:undo') undoLast();
   else if (id === 'edit:select-all') selectAll(w().focused);
 }
@@ -1397,11 +1465,7 @@ function finishOp(done: OpDone, meta: OpMeta): void {
   if (meta.destDir) dirs.add(meta.destDir);
   for (const created of done.created) dirs.add(parentOf(created));
   for (const dir of dirs) reloadByPath(dir);
-  if (meta.clearsClipboard) {
-    store.clipboard = null;
-    paintClipboard();
-    renderStatusBar();
-  }
+  if (meta.clearsClipboard) clearSystemClipboard();
   // 只有这一步真的压进了反向指令才给 toast 上的「撤销」按钮，否则它会去撤更早的操作。
   const before = undoStack;
   if (!meta.noUndo) undoStack = pushUndo(undoStack, buildUndo(meta.op, done.created));
@@ -2210,7 +2274,7 @@ function ctxFor(page: Page): ActionCtx {
     page,
     // 搜索态的行身份是完整路径，文件动作仍按「目录 + 文件名」拼路径，所以一律按未选中处理。
     sel: view.search ? 0 : view.sel.size,
-    clip: store.clipboard?.paths.length ?? 0,
+    clip: clipCount(store.clipboard, store.systemClip),
     hasTarget: transferTargets(page).length > 0,
     showHidden: store.showHidden,
     inspector: inspectorOpen(),
@@ -2363,7 +2427,7 @@ function runAction(id: ActionId, pageId: string = w().focused, anchor?: HTMLElem
       copySelection('cut');
       return;
     case 'paste':
-      pasteInto();
+      void pasteInto();
       return;
     case 'newFolder':
       newFolder(pageId);
@@ -2442,7 +2506,7 @@ function menuContext(page: Page, over: Partial<MenuContext> = {}): MenuContext {
   return {
     page,
     sel: viewOf(page.id).sel.size,
-    clip: store.clipboard?.paths.length ?? 0,
+    clip: clipCount(store.clipboard, store.systemClip),
     open: isOpen(w(), page.id),
     panes: paneCount(w()),
     showHidden: store.showHidden,
@@ -2743,7 +2807,7 @@ function runMenu(run: MenuRun, arg: string | undefined, pageId: string): void {
       copySelection('cut');
       return;
     case 'paste':
-      pasteInto();
+      void pasteInto();
       return;
     case 'copyPath':
       copyPaths(pageId);
@@ -4494,6 +4558,8 @@ async function boot(): Promise<void> {
   store.home = await ipc.homeDir();
   store.volumes = await ipc.volumes().catch(() => []);
   store.places = await ipc.places().catch(() => []);
+  // 系统剪贴板先读一次：不等 500ms 轮询，启动后第一次 ⌘V 就能粘 Finder 里复制的文件。
+  store.systemClip = await ipc.clipboardRead().catch(() => null);
   const saved = await ipc.loadState().catch(() => null);
   const restored = saved ? restoreState(saved) : false;
   if (!restored) {
@@ -4605,6 +4671,7 @@ async function boot(): Promise<void> {
   await events.opConflict(onOpConflict);
   await events.opDone(onOpDone);
   await events.editAction(onEditMenu);
+  await events.clipboardChanged(onClipboardChanged);
   await events.dragEnd(endHandOff);
   await events.measureProgress(onMeasureProgress);
   await events.measureEnd(onMeasureEnd);

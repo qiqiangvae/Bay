@@ -29,6 +29,7 @@ import type {
   VolumeInfo,
   Workspace,
 } from './types';
+import type { SystemClip } from './clip';
 import { expand, pretty, samePath } from './format';
 import { TRANSLATE_LANGS, type TranslateLang } from './translate';
 import type { ResultView } from './result';
@@ -154,6 +155,8 @@ export type Store = {
   views: Map<string, PageView>;
   /** 文件剪贴板；不持久化，退出即失效。 */
   clipboard: Clipboard | null;
+  /** 系统剪贴板里现在有哪些文件（后台轮询推送）；不持久化。 */
+  systemClip: SystemClip;
 };
 
 export const store: Store = {
@@ -202,6 +205,7 @@ export const store: Store = {
   places: [],
   views: new Map(),
   clipboard: null,
+  systemClip: null,
 };
 
 /** DOM 层的回调，避免 state 直接依赖渲染模块。 */

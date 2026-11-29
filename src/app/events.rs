@@ -74,3 +74,11 @@ pub struct OpDone {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<FsError>,
 }
+
+/// 系统剪贴板里现在有哪些文件：写成功后的返回值与 `clipboard:changed` 的载荷共用这一份。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipboardSnapshot {
+    pub change_count: i64,
+    pub paths: Vec<String>,
+}

@@ -1,5 +1,6 @@
 pub mod appicon;
 pub mod apps;
+pub mod clipboard;
 pub mod dragout;
 pub mod fonts;
 pub mod preview;

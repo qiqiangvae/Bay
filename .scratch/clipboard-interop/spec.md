@@ -25,7 +25,7 @@
 | 命令 | 入参 | 返回 | 说明 |
 | --- | --- | --- | --- |
 | `clipboard_write` | `{ paths }` | `{ changeCount }` | 主线程；`clearContents` 后写 `NSPasteboardTypeFileURL` 的 NSURL 数组，返回新 `changeCount` |
-| `clipboard_read` | `{}` | `{ changeCount, paths }` | 主线程；只读文件 URL（`urlReadingFileURLsOnly`），没有文件时 `paths` 为空 |
+| `clipboard_read` | `{}` | `{ changeCount, paths }` | 主线程；`readObjectsForClasses:options:` 读回后按 `isFileURL` 过滤，没有文件时 `paths` 为空 |
 
 事件 `clipboard:changed: { changeCount, paths }`。
 

@@ -2,7 +2,7 @@
 
 > 形态：Arc 式工作区与侧边栏 + 终端式方向分栏。左侧栏自上而下是导航区、固定区（含默认固定标签）、一条分割线、临时区；右侧自上而下是窗口工具栏（窗口级统一快捷操作）、面板区（一组面板卡片）、状态区，每块面板卡片顶部还有一条自己的面板工具区。
 >
-> 状态：M0–M2、设置页、面板区模型、UI 打磨、目录搜索、简介抽屉、文件剪贴板与撤销、拖放（页内 / 拖入 / 拖出）、Agent 面板与翻译已实现。M3 剩余（Finder 标签、包内容）与 M4 剩余（图标缩略图、多窗口）只有设计，未实现。
+> 状态：M0–M2、设置页、面板区模型、UI 打磨、目录搜索、简介抽屉、文件剪贴板与撤销（含系统剪贴板互通）、拖放（页内 / 拖入 / 拖出）、Agent 面板与翻译已实现。M3 剩余（Finder 标签、包内容）与 M4 剩余（图标缩略图、多窗口）只有设计，未实现。
 >
 > 读法：§3 看结构与术语归属 → §4 看取舍与理由 → §8 是前后端契约 → §9 是逐条行为 → §12–§14 是并发、安全与性能口径。
 
@@ -40,6 +40,7 @@ Bay 把两者合起来：侧边栏里的每个条目都是一个**页面**，页
 - 工作区：`Ctrl+1`–`Ctrl+9` 或底部色点切换，各自保留页面集合、面板区列表与配色；`⌘1`–`⌘9` 按侧栏顺序切换当前工作区的面板区。
 - 设置页：作为标签打开（`⌘,` 或侧栏底部齿轮）并独占一块面板区。左侧一条模块导航，右侧只放当前模块：外观（主题 / 玻璃档位 / 明暗 / 强调色 / 图标配色 × 应用图标 / 文件图标与 Catppuccin 风味）、文件列表（行间距 / 文字大小 / 字体 / 隐藏文件 / 新目录页默认视图与排序）、侧栏与标签（启动收起侧栏 / 固定标签路径 / 默认固定标签开关）、搜索（过滤规则与 `.bayignore`）、Agents 与能力（Agent 命令与验证、翻译）、应用与操作（默认终端 / 编辑器 / 冲突处理）、数据与关于（数据位置 / 版本 / 重置 / 快捷键说明）；过滤框跨全部模块搜；每个工作区至多一个。
 - 文件操作（复制、移动、重命名、新建、删除到废纸篓）可取消、有进度、冲突可决策；跨目录搬运有四条入口：`F5`/`F6`、文件剪贴板（`⌘C` / `⌘X` / `⌘V`）、右键菜单、**拖放**（页内拖 + 从 Finder 拖入 + 拖出到 Finder），上一步操作可以 `⌘Z` 撤销。
+- 剪贴板与系统互通：`⌘C` / `⌘X` 同时把文件 URL 写进系统剪贴板（Finder 与其它应用能粘贴），外部复制的文件也能 `⌘V` 进来（一律按复制）；内部那份额外带剪切语义。
 - 简介：`⌘I` 或工具栏显示组的「ⓘ」召出右侧抽屉，跟着焦点面板的选中走——单文件 / 单文件夹（大小点「计算」才遍历，可停）/ 多选合计 / 空选中看当前目录；浮层不占布局，`Esc` 收起。
 - 目录搜索：在焦点面板里按名字递归找子目录，过滤框 `⌘↵` 发起；搜索占据面板、`Esc` 退出；默认跳过依赖与构建目录，结果底部说清跳了哪些并可一键「显示这些目录」；被搜索目录里的 `.bayignore` 追加规则。
 - 目录变化实时反映；macOS 观感（毛玻璃、系统强调色、暗色模式）。
@@ -132,7 +133,7 @@ Bay 把两者合起来：侧边栏里的每个条目都是一个**页面**，页
 - 复制/移动需要两个面板：单面板时 `F5`/`F6` 提示先分栏；键盘按当前面板区里的 `prevFocus` 走，右键菜单列出所有能接收的面板（同目录排除、同路径只留一条），只有一个目标时折成「复制到「目录名」」一步。
 - **设置页**：`⌘,` 或侧栏底部齿轮打开。已经打开（任一面板区）就切到它并聚焦；否则新建一个只装它的**面板区**、插在当前面板区之后并切过去——它永远独占一块面板区，不和目录并排。每个工作区至多一个，`⌘D`/`⌘⇧D` 拒绝复制它。焦点在设置页时目录类操作与快捷键全部失效，状态区显示 `⚙ 设置` 而不是路径与容量。页内左侧是模块导航，换模块只换内容，既不新建页面也不改面板区；过滤框跨全部模块搜，有词时按命中开页、导航给出每个模块的命中数（ADR-0007）。
 - 「单栏」在面板菜单里（目录面板与设置面板都有），只收敛当前面板区，窗口工具栏不放这一项。
-- **剪贴板与撤销**：`⌘C` / `⌘X` 收焦点面板的选中项，`⌘V` 粘到焦点面板的当前目录；`⌘Z` 撤销上一步文件操作。剪贴板与撤销栈都不持久化，窗口工具栏不参与（保持五组结构），入口在行菜单、面板空白菜单与快捷键。
+- **剪贴板与撤销**：`⌘C` / `⌘X` 收焦点面板的选中项，`⌘V` 粘到焦点面板的当前目录；`⌘C` / `⌘X` 同时写进系统剪贴板，外部复制的文件也能 `⌘V` 进来（按复制处理）；`⌘Z` 撤销上一步文件操作。剪贴板与撤销栈都不持久化，窗口工具栏不参与（保持五组结构），入口在行菜单、面板空白菜单与快捷键。
 - **简介**：`⌘I` 召出右侧抽屉卡片（工具栏显示组的「ⓘ」、面板菜单、行右键同源），跟着焦点面板的选中走；浮在面板区之上、不挤占宽度，`Esc` / × / 再按一次 `⌘I` 收起，开合不进 `state.json`。
 - **拖放**：按住行 / 瓦片移动超过 4px 开始拖，默认移动、按住 `⌥` 复制；落点是另一块面板的空白、任何面板里的目录行、打开着的侧栏标签、面包屑某一段、废纸篓标签（固定按「移到废纸篓」处理）。同目录、自身子树、源面板的空白都不是落点。一次拖动是一个 `fs_op` 批次，所以同样有进度、可取消、可 `⌘Z`。从 Finder 拖入走系统事件，永远是复制；反过来把条目拖出窗口，这一拖就交给系统拖放会话，之后由 Finder 决定落地方式。
 
@@ -167,6 +168,7 @@ Bay 把两者合起来：侧边栏里的每个条目都是一个**页面**，页
 | 排序/过滤 | 前端 | 排序要全量条目，前端已有；Rust 不维护视图状态。 |
 | 监听 | `fsevents` crate（FSEvents 原生绑定），200ms 去抖 + `IgnoreSelf` | 省 CPU，能拿到精确的受影响目录；本进程自己的操作由 `op:done` 触发刷新，不重复刷。只监听当前面板区的面板目录，切面板区时差量 watch/unwatch。 |
 | 文件操作 | 独立线程执行 + 手写分块复制，同卷 `clonefile` 零拷贝，操作全局串行 | `std::fs::copy` 无进度回调；`clonefile` 同卷瞬间完成且保留 xattr/时间戳。串行是为了不让两个操作同时写同一个目标目录（冲突弹窗期间后续操作在队列里等着）。 |
+| 剪贴板互通 | 写系统剪贴板用 NSURL 文件 URL，读回用 `readObjectsForClasses:options:` 再按 `isFileURL` 过滤；用 `changeCount` 认所有权，500ms 轮询发现外部变化，`⌘V` 当场再读一次 | 写文件 URL 是 Finder 与其它应用都能直接接的最低口径；不做 file promise（要自己接系统粘贴协议，成本远高于收益），因此剪切出去是复制。轮询换不来通知，但粘贴那一刻重读把「最后一刻」补上 |
 | 删除 | `NSFileManager.trashItemAtURL` | 系统负责跨卷废纸篓、同名处理、`.DS_Store`。 |
 | 打开/定位 | `NSWorkspace.openURL` / `selectFile:inFileViewerRootedAtPath:` | 不经 shell，交给系统默认应用。 |
 | 搜索 | 过滤（当前目录已加载项，前端即时）与递归搜索（`ignore` crate 遍历，流式分批）分离；搜索按设置里的全局过滤规则剪枝，被剪路径单独记下来让它们自身仍可命中 | 遍历、符号链接环、权限错误交给 `ignore`（fd 与 ripgrep 的引擎），不自己写递归。全局规则是一份存在 `state.json` 的 gitignore 语法文本（默认值就是原来那 7 个目录名），由 `GitignoreBuilder::add_line` 在内存解析、不落临时文件，**不**读 `.gitignore`——那等于把「项目作者想藏什么」带进文件管理器；用户自己的局部规则仍走 `.bayignore`（`add_custom_ignore_filename`，不要求 git 仓库）。剪枝只决定递归方向，不改任何列表的显示。 |
@@ -190,14 +192,14 @@ Bay 把两者合起来：侧边栏里的每个条目都是一个**页面**，页
 │  运行期视图：各页 entries / 选中 / 过滤词 / 滚动、Agent 会话与卡片、结果文档、    │
 │            剪贴板与撤销栈 —— 全都不持久化                                        │
 └────────────────────────────────────┬───────────────────────────────────────────┘
-                   IPC：38 条命令（请求/响应）+ 16 个事件（流式）
+                   IPC：44 条命令（请求/响应）+ 21 个事件（流式）
 ┌────────────────────────────────────┴───────────────────────────────────────────┐
 │ Rust 主进程                                                                    │
 │  app/  commands.rs（命令薄壳 + 线程编排 + run_serial）· events.rs（事件载荷）    │
 │        state.rs（操作表/串行锁/监听/列取表）· agent.rs（ACP 子进程与会话）       │
 │  core/ browse.rs（列目录 / 递归搜索）· ops.rs（复制/移动/重命名/新建/废纸篓）    │
 │        measure.rs（目录大小）· watch.rs（FSEvents）· pathutil.rs · error.rs      │
-│  platform/ trash · reveal · volumes · preview · dragout · appicon · fonts · apps（objc2）│
+│  platform/ trash · reveal · volumes · preview · dragout · clipboard · appicon · fonts · apps（objc2）│
 └────────────────────────────────────┬───────────────────────────────────────────┘
      macOS：文件系统 / FSEvents / LaunchServices / TCC / 外部 ACP Agent 子进程
 ```
@@ -229,14 +231,14 @@ Bay/
 │   │   ├── pathutil.rs         # NFC / 大小写 / 父子判断 / 命名规则
 │   │   └── error.rs            # FsError 与错误码映射
 │   └── platform/               # 全部 objc2 / libc 落在这里
-│       ├── trash.rs  reveal.rs  volumes.rs  preview.rs
+│       ├── trash.rs  reveal.rs  volumes.rs  preview.rs  clipboard.rs
 │       ├── dragout.rs          # 拖出到 Finder（合成 NSEvent）
 │       ├── appicon.rs  fonts.rs  apps.rs
 ├── ui/
 │   ├── index.html
 │   └── src/
 │       ├── types.ts             # 前后端共享的数据形状
-│       ├── ipc.ts               # 命令/事件封装（38 条命令、16 个事件）
+│       ├── ipc.ts               # 命令/事件封装（44 条命令、21 个事件）
 │       ├── state.ts             # 仓库：工作区/页面/视图缓存、持久化、列目录数据流
 │       ├── layout.ts            # 纯函数：切分、摘除、等分、校验面板区（单测目标）
 │       ├── workspace.ts         # 纯函数：页面/标签/面板区/工作区迁移（单测目标）
@@ -252,6 +254,7 @@ Bay/
 │       ├── fontpick.ts          # 字体选择器（族名来自 Rust）
 │       ├── apps.ts              # 外部应用：候选缓存与回退（单测目标）
 │       ├── drag.ts              # 拖放落点解析（单测目标）
+│       ├── clip.ts              # 有效剪贴板：内部 / 系统三态与粘贴计划（单测目标）
 │       ├── undo.ts              # 撤销栈：反推反向指令（单测目标）
 │       ├── inspector.ts         # 简介抽屉：渲染、目录大小的排队与缓存
 │       ├── size.ts              # 简介的合计与缓存键：纯函数（单测目标）
@@ -267,7 +270,7 @@ Bay/
 │       └── main.ts              # 动作编排、事件绑定、快捷键、拖拽手势机
 ├── scripts/build-fileicons.mjs  # 生成图标数据（`pnpm fileicons`）
 ├── scripts/build-appicons.mjs   # 生成应用图标 PNG（`node scripts/build-appicons.mjs`）
-├── ui/test/                     # 前端单测：20 个文件（清单见 §16）
+├── ui/test/                     # 前端单测：22 个文件（清单见 §16）
 ├── GLOSSARY.md                  # 领域术语与区域
 ├── docs/architecture.md
 ├── docs/adr/                    # 0001–0007
@@ -348,7 +351,9 @@ type Page = {
 };
 
 // 运行期状态，不持久化、不进 Workspace
-type Clipboard = { mode: 'copy' | 'cut'; paths: string[] };  // 文件剪贴板，null 表示空
+type Clipboard = { mode: 'copy' | 'cut'; paths: string[]; pbCount: number };  // 文件剪贴板，null 表示空
+// 系统剪贴板里现在有哪些文件；由 Rust 轮询后推来，不持久化
+type SystemClip = { changeCount: number; paths: string[] } | null;
 type UndoEntry = { label: string; inverse: OpRequest };      // 撤销栈，最多 20 条，不做重做
 
 // 搜索态：占据一个目录页的面板，退出后回到原来的目录列表
@@ -519,7 +524,7 @@ type ResultView = 'translate' | 'compare';
 
 ## 8. IPC 契约
 
-38 条命令（`src/main.rs` 的 `invoke_handler` 与 `ui/src/ipc.ts` 一一对应）、16 个命名事件。命令名与事件名两侧必须同改，`tsc` 能兜住类型但兜不住名字。
+44 条命令（`src/main.rs` 的 `invoke_handler` 与 `ui/src/ipc.ts` 一一对应）、21 个命名事件。命令名与事件名两侧必须同改，`tsc` 能兜住类型但兜不住名字。
 
 | 命令 | 入参 | 返回 | 说明 |
 | --- | --- | --- | --- |
@@ -535,29 +540,35 @@ type ResultView = 'translate' | 'compare';
 | `fs_op` | `{ op: OpRequest }` | `{ opId }` | 异步，结果走 `op:*`；串行执行，见 §12 |
 | `op_cancel` | `{ opId }` | `{}` | 块边界停止，同时唤醒冲突等待 |
 | `op_resolve` | `{ opId, decision, applyToAll }` | `bool` | skip / replace / rename |
+| `set_editing_focus` | `{ editing }` | `{}` | 焦点是否在文本输入框里：编辑菜单的 `⌘Z`/`⌘X`/`⌘C`/`⌘V` 据此分派 |
+| `set_text_selection` | `{ selected }` | `{}` | 页面上有没有选中的词：只有 `⌘C` 认它（复制文字而不是文件） |
+| `clipboard_write` | `{ paths }` | `ClipboardSnapshot` | **async**：主线程把文件 URL 写进系统剪贴板（复制语义），空列表＝只清空；返回写之后的 `changeCount` |
+| `clipboard_read` | `{}` | `ClipboardSnapshot` | **async**：主线程读系统剪贴板里的文件 URL，非文件类型返回空 |
+| `drag_out` | `{ paths, copy }` | `{}` | 越出窗口后把这一拖交给系统拖放会话；`copy` 是 `⌥`，进主线程执行，起不来就立刻发 `drag:end` |
+| `measure_sizes` | `{ paths, requestId }` | `{}` | 简介的目录大小；进度走 `measure:progress`、结束走 `measure:end`，取消复用 `cancel` |
 | `open_path` / `reveal_in_finder` | `{ path }` | `{}` | NSWorkspace，不做 shell |
 | `external_apps` | `{ terminal, editor }` | `{ terminals, editors }` | 已安装的终端 / 编辑器候选；设置里选过的 bundle id 即使不在候选表里也带进列表 |
 | `open_with_app` | `{ bundle, path }` | `{}` | `open -b <bundle id> <目录>`；失败时把 stderr 当提示 |
 | `open_apps` | `{ path }` | `[OpenTarget]` | 能打开这个条目的应用（LaunchServices），默认应用在前，`icon` 是 32px PNG data URL；**async** |
 | `choose_app` | `{}` | `{ id, name } \| null` | 系统应用选择面板（`NSOpenPanel`），取消返回 null |
 | `preview_file` / `preview_close` | `{ path }` / `{}` | `{}` | 系统 Quick Look 面板（`qlmanage -p`），同一时刻只留一个；收尸在后台线程 |
-| `measure_sizes` | `{ paths, requestId }` | `{}` | 简介的目录大小；进度走 `measure:progress`、结束走 `measure:end`，取消复用 `cancel` |
-| `drag_out` | `{ paths, copy }` | `{}` | 越出窗口后把这一拖交给系统拖放会话；`copy` 是 `⌥`，进主线程执行，起不来就立刻发 `drag:end` |
+| `write_text` | `{ path, contents }` | `{}` | 导出：把一段文本写成文件（目标已存在时拒绝，不覆盖） |
 | `save_state` | `{ state }` | `{}` | 整份原子写（临时文件 + rename） |
 | `load_state` | `{}` | `Value \| null` | 读回；JSON 解析失败时把原文件挪成 `state.json.bak` 并返回 null |
 | `backup_state` | `{}` | `{}` | 前端判定读不回来（版本不认识 / 结构全坏）时先备份，缺文件是空操作 |
 | `app_info` | `{}` | `{ version, statePath }` | 设置页的「数据与关于」 |
 | `reset_state` | `{}` | `{}` | 删除 `state.json` 与 `.bak`；前端随后停止写回，重启生效 |
 | `set_app_icon` | `{ shape, palette }` | `{}` | 切运行中的 Dock 图标；未知形状或配色回 `bay` + `paper`，走 `run_on_main_thread` |
-| `set_editing_focus` | `{ editing }` | `{}` | 焦点是否在文本输入框里：编辑菜单的 `⌘Z`/`⌘X`/`⌘C`/`⌘V` 据此分派 |
-| `set_text_selection` | `{ selected }` | `{}` | 页面上有没有选中的词：只有 `⌘C` 认它（复制文字而不是文件） |
 | `agent_status` | `{}` | `{ configured, connected, name, command }` | 启动页与重载后补一份当前状态 |
-| `agent_start` | `{ command }` | `{}` | **async**：起子进程、走 ACP 握手，握手完成才返回；换命令会先杀旧进程 |
+| `agent_start` | `{ command, environment, rules }` | `{}` | **async**：起子进程、走 ACP 握手，握手完成才返回；`environment` / `rules` 是系统提示词的两段（环境说明固定、能力规则可改），能不能进系统提示词由 Rust 判断 |
 | `agent_stop` | `{}` | `{}` | 杀进程组并清状态 |
-| `agent_prompt` | `{ requestId, text }` | `{}` | 起一轮；没有会话时先建会话，结果走 `agent:update` |
+| `agent_prompt` | `{ requestId, text, path, environment, rules }` | `{}` | 起一轮；`path` 是这一轮要翻的文件，MCP 提交时用它挡掉写进别的文件的面板；结果走 `agent:update` |
 | `agent_cancel` | `{ requestId }` | `{}` | 只对正在跑的那一轮生效，发 `session/cancel` 通知 |
+| `agent_new_session` | `{}` | `{}` | 丢掉当前会话：下一条 prompt 自己建新的，上下文才真断 |
 | `agent_config` | `{}` | `[ConfigOption]` | 当前会话的配置项（模型 / 推理强度 / 模式） |
 | `agent_config_set` | `{ configId, value }` | `{}` | **async**：改一项，走 `session/set_config_option` |
+| `agent_permission` | `{ permissionId, optionId }` | `{}` | 回一句授权；`optionId` 为空＝取消（agent 那边收到 cancelled） |
+| `agent_tool_reply` | `{ callId, reply }` | `{}` | 定位类调用的回话：`hit` / `placed` 由界面算出来 |
 
 ```rust
 pub enum OpRequest {
@@ -569,7 +580,7 @@ pub enum OpRequest {
 }
 ```
 
-**事件（16 个）**
+**事件（21 个）**
 
 | 事件 | 载荷 | 触发 |
 | --- | --- | --- |
@@ -580,9 +591,14 @@ pub enum OpRequest {
 | `op:conflict` | `{ opId, source, dest, isDir }` | 挂起等 `op_resolve` |
 | `op:done` | `{ opId, ok, cancelled, created, error? }` | 无论成功、失败还是取消都发一次；`created` 在失败时也带已落盘的部分 |
 | `measure:progress` / `measure:end` | `{ requestId, bytes, files, dirs }` / 同前 + `cancelled` | 简介的目录大小 |
+| `clipboard:changed` | `{ changeCount, paths }` | 系统剪贴板的 `changeCount` 变了（500ms 轮询发现）；`paths` 是其中的文件 URL，谁写的、算不算数由前端判断 |
 | `agent:status` | `{ connected, name, message }` | 连接 / 断开 / 启动失败 |
 | `agent:update` | `{ requestId, kind, text, stopReason }` | `kind` = `chunk` / `thought` / `tool` / `done` / `error` |
 | `agent:config` | `[ConfigOption]` | 会话建立或配置项变化 |
+| `agent:permission` | `{ requestId, permissionId, title, detail, options }` | agent 要授权；`options` 是能点的答案，回 `agent_permission` |
+| `agent:translation` | `{ requestId, id, steps, title?, path?, lang?, total?, blocks }` | MCP 工具交上来的一批译文（同一轮多次调用合成一份） |
+| `agent:point` | `{ callId, paths, note? }` | 让用户看那几个文件；回话之前 agent 一直等着（`agent_tool_reply`） |
+| `agent:open` | `{ callId, target, place }` | 把某块面板开到眼前（`place` = `here` / `beside`） |
 | `app:close-blocked` | 无 | 关窗或 `⌘Q` 被进行中的文件操作拦下 |
 | `menu:edit` | `edit:copy` / `edit:cut` / `edit:paste` / `edit:undo` / `edit:select-all` | 加速键落在文件侧 |
 | `drag:end` | 无 | 系统拖放会话结束（放下或取消） |
@@ -591,7 +607,7 @@ pub enum OpRequest {
 
 `ConfigOption` 的形状：`{ id, name, category, kind: 'select' | 'boolean', current, options: [{ value, name, group }] }`——分类（`model` / `thought_level` / `mode`）只决定前端摆在哪儿，值域完全由 Agent 报上来的那份决定，前端不猜。
 
-**没有任何命令与工作区、页面、面板区、选中项相关**：这些状态永远只活在前端。Agent 的连接、会话、在跑的那一轮与配置项在 Rust（它们是进程状态，不是视图状态），前端只读回来摆出来。
+**没有任何命令与工作区、页面、面板区、选中项相关**：这些状态永远只活在前端。剪贴板分两半：内部那份（带剪切语义）与「有效剪贴板」的判定在前端，系统那份由 Rust 按 `changeCount` 轮询后推给前端；两者都不进 `state.json`。Agent 的连接、会话、在跑的那一轮与配置项在 Rust（它们是进程状态，不是视图状态），前端只读回来摆出来。
 
 Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core:window:allow-start-dragging`，事件监听与拖动窗口需要它们）；自定义命令不受 capability 限制。
 
@@ -621,9 +637,13 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 7. `op:done` 后刷新源/目标目录并选中新条目；取消不回滚已写入部分。失败与取消也会把 `created` 里**已经落盘的部分**带回前端——监听是 `IgnoreSelf`，不刷新就永远看不见这些半成品。所有文件操作在 Rust 侧串行执行（全局一把锁），保证不会有两个操作同时写同一个目标目录。
 8. **同目录粘贴**：复制到自己原来所在的目录时，Rust 在冲突解析**之前**先判 `src == dst` 并强制改名（`报告.html` → `报告 2.html`）——否则冲突策略是「替换」时会先删掉源再复制，等于删文件。剪切到原目录由前端拦下（提示「已经在当前目录」），Rust 侧同路径 `move` 是无操作。
 
-### 9.4 文件剪贴板与撤销
+### 9.4 文件剪贴板、系统互通与撤销
 
-- **剪贴板**：`store.clipboard = { mode, paths }`，只活在内存里。`⌘C` / `⌘X` 收下焦点面板的选中项；`⌘V` 把它复制 / 移动进焦点面板的当前目录，策略照设置页的「冲突处理」，目标面板刷新并选中新条目（沿用 `pendingSelect`）。剪切成功后清空剪贴板，复制保留。
+- **两半**：内部剪贴板 `store.clipboard = { mode, paths, pbCount }` 只活在内存里，`pbCount` 是写进系统剪贴板那一刻的 `changeCount`；系统那份 `store.systemClip = { changeCount, paths }` 由 Rust 每 500ms 看一次 `changeCount`，变了才读文件 URL 并推 `clipboard:changed`。启动时先 `clipboard_read` 一次，第一次 ⌘V 就能用。
+- **有效剪贴板**（`ui/src/clip.ts`）：内部优先——只有系统剪贴板仍是本应用写进去的那一份（`pbCount === systemClip.changeCount`）才算数；对不上说明别人动过，内部作废（剪切态跟着消失），改看系统里的文件，且系统来源一律按**复制**处理。
+- **复制 / 剪切**：`⌘C` / `⌘X` 收下焦点面板的选中项，同时把绝对路径写进系统剪贴板（`clipboard_write`，复制语义），`pbCount` 与 `systemClip` 用返回值对齐；连续复制时只让最后一次写入的结果落进状态，写入还在路上收到的事件不判过期。
+- **粘贴**：`⌘V` 把有效剪贴板搬进焦点面板的当前目录。粘贴这一刻再 `clipboard_read` 一次，不吃轮询的旧快照；剪切＝移动、复制与外部来源＝复制，策略照设置页的「冲突处理」，目标面板刷新并选中新条目（沿用 `pendingSelect`）。剪切到原目录拦下，复制到原目录交给 Rust 变「保留两者」。
+- **清空**：复制粘贴后保留；剪切粘贴成功后清空内部剪贴板，并且在仍是系统剪贴板所有者（`pbCount` 仍等于当前 `changeCount`）时一并清空系统剪贴板——否则再按一次 `⌘V` 会把这批文件又复制一遍。
 - **剪切态**：意图是「剪切」时，这些路径在每块面板里都淡一档（`.row.cut` / `.tile.cut`，按路径判定，与它出现在哪块面板无关）；选中底色不参与变淡。
 - **撤销**：`ui/src/undo.ts` 的 `buildUndo` 由一次**成功**的操作反推一条反向指令，`⌘Z` 或操作完成 toast 上的「撤销」把它当普通 `fs_op` 再跑一遍——复制 → 把目标目录下新建的顶层条目移进废纸篓；移动 → 搬回原目录；重命名 → 改回原名；新建文件夹 → 移进废纸篓；移到废纸篓 → 用 `op:done.created` 里的落点搬回原目录。栈深 20，撤销本身不入栈，不做重做；反向搬运固定用 `ask`，不跟随设置里的冲突策略（纠错时冲突必须让用户看见）。失败的 op 不进栈，但前端照样按 `created` 刷新目录；`trash` 部分失败时 `created` 是「已经进废纸篓的那几项」，撤销据此能搬回来。
 - **编辑菜单的加速键**：`⌘Z`/`⌘X`/`⌘C`/`⌘V` 先到系统菜单，这四项因此不是系统预置项，而是 `main.rs` 里的自定义项：`dispatch_edit` 按 `AppState.editing` 分派——焦点在文本输入框里就沿响应链执行原生 `undo:` / `cut:` / `copy:` / `paste:`，否则发 `menu:edit` 给前端处理文件。`editing` 由前端在 `focusin` / `focusout` 时用 `set_editing_focus` 上报。
@@ -771,6 +791,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 | 主题 | 默认只靠 `prefers-color-scheme`；用户显式选亮/暗时写 `html[data-theme]` 覆盖同一套 CSS 变量，系统外观变化监听会跟随刷新（选「跟随系统」时）。 |
 | 扩展属性（Finder 标签） | 分块复制后 `listxattr`/`getxattr`/`setxattr` 尽力复制；`clonefile` 与 `fs::copy` 路径自带。 |
 | 非 UTF-8 文件名 | macOS 保证有效 UTF-8；解码失败跳过该条。 |
+| 系统剪贴板 | 文件 URL 的读写都在主线程：读用 `readObjectsForClasses:options:`（wry 读拖入文件 URL 的同一套，legacy `NSFilenamesPboardType` 也覆盖），再按 `isFileURL` 过滤；写前 `clearContents`，之后用 `changeCount` 认所有权。 |
 | iCloud 占位文件、Finder 标签展示、系统缩略图 | M3/M4，未实现。 |
 
 ## 12. 并发、取消与一致性
@@ -784,6 +805,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 - 前端请求带单调递增 `requestId`，晚到批次丢弃；页面导航或换目录时先 `cancel` 上一条再开新的，`dir:end` 的过期分支也会清掉请求映射。
 - 搜索复用同一套取消：`requestId` 记在 `AppState.listings` 里，`cancel` 同时管目录列取、搜索与简介测大小；`filter_entry` 与批次循环两处检查取消标志。
 - **Agent 一轮一个**：Rust 侧 `turn` 只允许一条 prompt，前端 `agentTurn` 记住在跑的那个 `requestId`，完成后才发下一条；断连时前端给这一轮补失败卡片并重泵队列。连接代号（`generation`）保证上一代的收尾事件不会清掉新一代的状态。
+- 剪贴板轮询在一条后台线程上：每 500ms 用 `run_on_main_thread` 读一次 `changeCount`，变了才读文件 URL 并发事件；`⌘V` 自己再读一次，保证粘贴用的是这一刻的内容。
 - 面板树是不可变结构：切分/摘除都返回新节点，避免两块面板读到半更新状态；面板区列表同样整份替换。
 - `fs_op` 的回包可能晚于 `op:done`：前端把早到的 `done` 暂存，拿到 `opId → 元信息` 后再收尾（刷新、选中、内联重命名）。
 - 结构性改动（关标签、关面板区、单栏、删工作区）之后统一走 `prunePages()`：按 `alivePageIds()` 丢掉不在场的目录缓存、Agent 会话与结果文档。
@@ -823,11 +845,11 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 
 ## 16. 测试策略
 
-`cargo test` **57 项**、`pnpm test` **240 项**（20 个文件），全部是单测，没有集成测试与端到端。
+`cargo test` **72 项**、`pnpm test` **287 项**（22 个文件），全部是单测，没有集成测试与端到端。
 
 - **Rust**：`pathutil`（NFC / 大小写 / 父子 / 命名 / 冲突命名）、`browse`（隐藏过滤、包与扩展名、错误码映射；搜索剪枝与跳过计数、`!` 例外、`.bayignore`）、`ops`（目录树复制、移动、跳过 / 覆盖、进子树拒绝、重命名与大小写重命名、mkdir、取消、移动合并目录、跳过留在源、分块复制两处取消、失败时带出已落盘条目、同文件判定）、`volumes`、`watch`、`fonts`、`apps`、`measure`、`agent`（流式 kind 映射、stopReason 线名）、`commands`（state.json 备份、panic 回 `OpDone` 且不毒化锁、毒化锁后仍能跑完操作）。
-- **前端**：纯函数与表（`layout` / `workspace` / `actions` / `menu` / `settings` / `sidebar` / `state` / `panes` / `fileicons` / `undo` / `list` / `drag` / `size` / `accent` / `apps` / `format` / `inspector` / `agent` / `agentpresets` / `translate` / `result`），覆盖面板树不变量、动作可用性与场景顺序、`state.json` 读回与降级、撤销反推、拖放落点、换目录先取消上一条请求、observer 重绑、按在场页面清理会话与结果。
-- **没有自动测试的地方**（靠手测或读码）：`main.ts` 的交互编排（`runAction` / `runMenu` / 操作队列 / 撤销接线）、`ipc.ts` 的名字对齐（`tsc` 只兜类型不兜名字）、`platform/*` 的 AppKit 调用、真实的 ACP 会话与掉线网络卷。改这些地方时按 §9 的流程逐条手测。
+- **前端**：纯函数与表（`layout` / `workspace` / `actions` / `menu` / `settings` / `sidebar` / `state` / `panes` / `fileicons` / `undo` / `list` / `drag` / `clip` / `size` / `accent` / `apps` / `format` / `inspector` / `agent` / `agentpresets` / `translate` / `result`），覆盖面板树不变量、动作可用性与场景顺序、`state.json` 读回与降级、撤销反推、拖放落点、换目录先取消上一条请求、observer 重绑、按在场页面清理会话与结果。
+- **没有自动测试的地方**（靠手测或读码）：`main.ts` 的交互编排（`runAction` / `runMenu` / 操作队列 / 撤销接线）、`ipc.ts` 的名字对齐（`tsc` 只兜类型不兜名字）、`platform/*` 的 AppKit 调用、系统剪贴板的读写（会碰真实剪贴板，不放进自动测试）、真实的 ACP 会话与掉线网络卷。改这些地方时按 §9 的流程逐条手测。
 
 ## 17. 里程碑
 
@@ -841,6 +863,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 | 面板区 | 标签与面板 1:1、工作区持多个面板区并只渲染当前区、`+` 新建面板区、关标签顺延链、侧栏顺序可拖动排序、只监听当前区 | 已完成（0.1.3） |
 | 默认固定标签 | 「位置」并入固定区：快捷位置 / 挂载卷 / 废纸篓成为可开关的固定标签，卷随插拔增删 | 已完成 |
 | 剪贴板与撤销 | 文件剪贴板 `⌘C`/`⌘X`/`⌘V`、剪切态、撤销栈（含废纸篓放回）、同目录粘贴保护、编辑菜单按焦点分派 | 已完成 |
+| 系统剪贴板互通 | `⌘C` / `⌘X` 写系统剪贴板（Finder 与其它应用可粘贴）、外部复制的文件 `⌘V` 粘进来（按复制）、`changeCount` 认所有权、剪切粘贴后清空 | 已完成 |
 | Agent 与翻译 | ACP 客户端（一个进程、一个会话、一轮一问一答）、会话配置项（模型 / 推理强度）、Agent 页与结果页、翻译的段对对照、拖入落点 | 已完成（0.1.4） |
 | M3 检索与预览 | 目录递归搜索、简介抽屉（含目录大小遍历）已完成；Finder 标签、包处理（Quick Look 已用系统面板落地）待做 | 进行中 |
 | M4 打磨 | 图标缩略图、多窗口、签名公证、性能（分栏缝拖拽已实现，空格预览与键位收敛同批落地） | 进行中 |
@@ -859,6 +882,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 
 **文件与平台**
 
+- **外部剪贴板不携带剪切意图**：Finder 里 `⌘X` 与 `⌘C` 放到剪贴板上的东西对读取方是同一回事，所以外部进来的文件一律按复制处理；本应用剪切后去 Finder 粘贴也是复制（不做 file promise）。
 - **拖出之后不再可控**：交给系统的那一拖只有「放没放下」可拿，落地位置与搬运方式全在对方手里，因此不进撤销栈、不核对结果。
 - **越界信号的来源**：交接靠 WebKit 报越界坐标或 `documentElement` 的 `mouseleave`，两条都依赖 WebView 在按住鼠标时持续派发事件；拿不到就没交接，拖动退化成页内拖动（不报错、不丢文件），代价是拖出功能在那个环境下静默不可用。
 - **`⌥` 只在越界前有效**：`NSDragOperation` 只有一个掩码，会话一开始就定死；越界后再按 `⌥` 不会改成本次会话的复制。
