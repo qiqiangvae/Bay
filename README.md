@@ -36,7 +36,7 @@ brew install --cask qiqiangvae/bay/bay   # 升级：brew upgrade --cask bay
 ```bash
 pnpm install
 pnpm tauri dev     # 开发
-cargo test         # 后端 115 项
+cargo test         # 后端 116 项
 pnpm test          # 前端 432 项（33 个文件）
 ```
 

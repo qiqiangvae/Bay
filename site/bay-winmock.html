@@ -52,7 +52,6 @@ body {
   --list-ff: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
   /* 行间区分：偶数行（索引 1、3…）的浅底色 */
   --row-alt: rgba(0, 0, 0, 0.032);
-  --cols: minmax(170px, 1fr) var(--c-date) var(--c-size) var(--c-kind);
   --accent-soft: rgba(31, 143, 129, 0.13);
   --danger-soft: rgba(215, 0, 21, 0.12);
   /* 面板区浅色：侧栏标签的底色（tint）、选中底色（sel）与左缘边（bar）各用一档 */
@@ -199,6 +198,9 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 /* 固定标记：只画在有组色的固定行上——关着的固定行没有组色，本来就能认 */
 .pinmark { width: 15px; height: 15px; flex: none; display: grid; place-items: center; color: var(--dim); opacity: 0.5; }
 .pinmark .g { width: 13px; height: 13px; }
+/* 有新回复：Agent 回完了、那枚标签又不是你正看着的。行尾一枚强调色点，× 出现时它排在左边；
+   切回这枚标签就灭（清在 sidebar.ts 的 renderSidebar）。 */
+.page-item .attn { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .hint { padding: 2px 8px 6px; font-size: 11px; line-height: 1.5; color: var(--dim); }
 /* 底部工作区条：色点贴左，右端一撮窗口控件（主题快捷、设置、收放上下栏，共 79px）靠右。
    别把这排色点挪回中轴：右侧那撮一挤就让色点从四个工作区起贴上去——弹性槽的 min-width 只有
@@ -254,6 +256,8 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .win.rail .rtile.focused:hover, .win.rail .rtile.focused[data-gc]:hover { background-image: linear-gradient(rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.16)); }
 /* 漂移：固定的标签跑到别的目录去了，右下角留一粒组色点，详情在悬浮气泡里 */
 .win.rail .rtile.drift::after { content: ''; position: absolute; right: 6px; bottom: 6px; width: 5px; height: 5px; border-radius: 50%; background: var(--bar, var(--accent)); box-shadow: 0 0 0 1.5px var(--bg); }
+/* 窄轨里没有行尾，没看过的回复点压在图块右上角——右下角是漂移那枚的（上面那条），两个角各归各的 */
+.win.rail .rtile.attn::after { content: ''; position: absolute; right: 5px; top: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1.5px var(--sidebar); }
 .win.rail .rtile.plus { opacity: 0.75; }
 .win.rail .rtile.plus .g { color: var(--accent); }
 .win.rail .rtile.plus:hover { opacity: 1; }
@@ -320,6 +324,9 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 /* 面板 = 圆角卡片，格间留缝；焦点那张用强调色边框，其余整体降一档亮度 */
 .panes { flex: 1; min-height: 0; display: flex; gap: 6px; padding: 6px; background: var(--bg); }
 .pane { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; container-type: inline-size; background: var(--list); border: 0.5px solid var(--line); border-radius: 8px; overflow: hidden; }
+/* 列宽变量必须在面板自己身上展开：--cols 若留在 :root，var(--c-date) 会在 :root 就替换掉，
+   拖过列宽的面板写在自己内联的 --c-date 永远进不来。 */
+.pane { --cols: minmax(170px, 1fr) var(--c-date) var(--c-size) var(--c-kind); }
 /* 焦点框视觉厚 1.5px：0.5px 边框换强调色 + 外侧 1px 实色强调色。不叠内描边——内描边画在
    内容下面，表头、列表底色会把顶部那半条盖掉，几条半像素弧在圆角处还会叠成串珠。
    不动 border-width，焦点在面板间切换时内容不会挪半像素。单面板不画框，见下一条。 */
@@ -684,6 +691,10 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .row > div { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-left: 8px; }
 .row > .c-date, .row > .c-size { font-variant-numeric: tabular-nums; }
 .row > .c-size, .head > div:nth-child(3) { justify-content: flex-end; text-align: right; padding-right: 4px; }
+/* 种类格：链接标识跟在类型文字后面；类型长了只截文字，标识不跟着丢 */
+.row > .c-kind { display: flex; align-items: center; gap: 5px; }
+.row > .c-kind .kt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row > .c-kind svg, .drawer .kind svg { flex: none; width: 11px; height: 11px; stroke-width: 1.4; color: var(--dim); }
 .row.zebra { background-color: var(--row-alt); }
 .row:hover { background: var(--hover); }
 .row > .c-name { display: flex; align-items: center; gap: 6px; padding-left: 6px; }
@@ -694,8 +705,10 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .row.ping::before{content:"";position:absolute;left:0;top:4px;bottom:4px;width:2px;border-radius:2px;background:var(--accent)}
 .row.sel, .row.sel:hover { background: var(--accent-sel); color: #fff; }
 .row.sel .c-date, .row.sel .c-size, .row.sel .c-kind { color: rgba(255, 255, 255, 0.9); }
+.row.sel .c-kind svg { color: rgba(255, 255, 255, 0.9); }
 .pane:not(.focused) .row.sel { background: var(--sel-dim); color: var(--text); }
 .pane:not(.focused) .row.sel .c-date, .pane:not(.focused) .row.sel .c-size, .pane:not(.focused) .row.sel .c-kind { color: var(--dim); }
+.pane:not(.focused) .row.sel .c-kind svg { color: var(--dim); }
 .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dot { width: 7px; height: 7px; flex: none; border-radius: 50%; }
 .ficon { width: 16px; height: 16px; flex: none; display: block; }
@@ -783,15 +796,17 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .navscroll { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 1px; }
 .navcap { margin: 12px 8px 4px; font-size: 10.5px; font-weight: 600; color: var(--dim); letter-spacing: 0.4px; }
 .navcap:first-child { margin-top: 2px; }
-.navbtn { position: relative; display: flex; align-items: center; gap: 9px; width: 100%; height: 29px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; text-align: left; min-width: 0; cursor: default; }
-.navbtn:hover { background: var(--hover); }
-.navbtn[aria-current="page"] { background: var(--accent-soft); box-shadow: inset 2.5px 0 0 var(--accent); font-weight: 500; }
-.navbtn[aria-current="page"] .g { color: var(--accent); }
-.navbtn[data-dim] { opacity: 0.42; }
-.navbtn .g { flex: none; color: var(--dim); }
-.navbtn .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 设置页索引行。类名 .navbtn 与面板头的后退/前进按钮同名（上面那条 21px 的规则），这里必须收进
+   .setnav：不然这条 width:100% 会按面板头宽度撑开，把面包屑与右端按钮全挤出可视区。 */
+.setnav .navbtn { position: relative; display: flex; align-items: center; gap: 9px; width: 100%; height: 29px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; text-align: left; min-width: 0; cursor: default; }
+.setnav .navbtn:hover { background: var(--hover); }
+.setnav .navbtn[aria-current="page"] { background: var(--accent-soft); box-shadow: inset 2.5px 0 0 var(--accent); font-weight: 500; }
+.setnav .navbtn[aria-current="page"] .g { color: var(--accent); }
+.setnav .navbtn[data-dim] { opacity: 0.42; }
+.setnav .navbtn .g { flex: none; color: var(--dim); }
+.setnav .navbtn .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .navhits { flex: none; min-width: 16px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--chip); color: var(--dim); font-size: 10px; line-height: 15px; text-align: center; font-variant-numeric: tabular-nums; }
-.navbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.setnav .navbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* 竖向留白放在 setinner 里；行怎么排按内容列宽算（container 在 setbody 上），不按面板宽。 */
 .setbody { flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: 0 26px; container: settings / inline-size; }
 .setinner { max-width: 620px; margin: 0 auto; padding: 22px 0 40px; }
@@ -830,7 +845,9 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .desc.mono { font: 10.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .modot { display: inline-block; width: 5px; height: 5px; flex: none; border-radius: 50%; background: var(--accent); opacity: 0.9; }
 .modot[hidden] { display: none; }
-.crumb { display: block; margin-bottom: 3px; font-size: 10.5px; color: var(--dim); opacity: 0.85; }
+/* 设置页行内的小字。类名 .crumb 与面板头面包屑同名（上面那条 inline-flex 的规则），这里必须收进
+   .setbody：不然 display:block 会盖掉面包屑的行内排布，图标独占一行、路径文字被 20px 高度裁掉。 */
+.setbody .crumb { display: block; margin-bottom: 3px; font-size: 10.5px; color: var(--dim); opacity: 0.85; }
 .ctl { flex: none; display: flex; align-items: center; gap: 7px; margin-left: auto; }
 .setrow.col { flex-direction: column; align-items: stretch; gap: 10px; padding: 12px 14px 11px; }
 .ctlcol { display: flex; flex-direction: column; gap: 7px; }
@@ -980,9 +997,9 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
   .headsearch { display: flex; }
   .navscroll { gap: 2px; align-items: center; }
   .navcap { display: none; }
-  .navbtn { width: 38px; height: 34px; justify-content: center; padding: 0; }
-  .navbtn .nm, .navhits { display: none; }
-  .navbtn[aria-current="page"] { box-shadow: inset 0 0 0 1.5px var(--accent); background: var(--accent-soft); }
+  .setnav .navbtn { width: 38px; height: 34px; justify-content: center; padding: 0; }
+  .setnav .navbtn .nm, .navhits { display: none; }
+  .setnav .navbtn[aria-current="page"] { box-shadow: inset 0 0 0 1.5px var(--accent); background: var(--accent-soft); }
   .setbody { padding: 0 16px; }
 }
 /* 窄面板第二步：说明留着，控件落到下一行、右对齐 */
@@ -1151,7 +1168,7 @@ html.drag-lock, html.drag-lock * { -webkit-user-select: none !important; user-se
 .drawer .art img.ficon { width: 44px; height: 44px; }
 .drawer .art.multi::after { content: attr(data-n); position: absolute; right: -6px; bottom: -6px; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; display: grid; place-items: center; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25); }
 .drawer .name { font-size: 13px; font-weight: 600; line-height: 1.35; word-break: break-all; max-width: 100%; }
-.drawer .kind { font-size: 11.5px; color: var(--dim); margin-top: -4px; }
+.drawer .kind { display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 11.5px; color: var(--dim); margin-top: -4px; }
 .drawer .dl { display: grid; grid-template-columns: auto 1fr; gap: 7px 10px; font-size: 12px; padding: 0 2px 4px; }
 .drawer .dl dt { color: var(--dim); white-space: nowrap; padding-top: 1px; }
 .drawer .dl dd { margin: 0; text-align: right; word-break: break-all; font-variant-numeric: tabular-nums; }
