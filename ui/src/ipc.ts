@@ -98,6 +98,24 @@ export type AgentStatusEvent = {
   authMethods: string[];
   sessionError: string | null;
 };
+
+/** 会话落脚的结果：接回旧会话了，还是只能新开一条。 */
+export type AgentHistoryEvent = {
+  page: string;
+  restored: boolean;
+  archived: boolean;
+};
+
+/** 索引里的一块面板：恢复会话要的两样东西。对话条目在单独的文件里。 */
+export type AgentHistoryPage = { session?: string; cwd?: string };
+
+export type AgentHistoryFile = {
+  version: number;
+  /** 面板 → 会话 id / cwd。 */
+  index: Record<string, AgentHistoryPage>;
+  /** 面板 → 对话条目（只含这次请求里还活着的面板）。 */
+  items: Record<string, unknown[]>;
+};
 /** 会话配置项里的一个可选值；`group` 只用来把菜单分节。 */
 export type AgentConfigValue = { value: string; name: string; group: string };
 /** agent 在 session/new 里报上来的配置项：模型、推理强度这些都走它。 */
@@ -217,20 +235,26 @@ export const ipc = {
     invoke<AgentProbe[]>('agent_probe', { commands, refresh }),
   /** `environment` / `rules` 两段提示词随会话建立交给 agent（能不能进系统提示词由 Rust 判断）。 */
   /** `dir` 是用户眼前的目录：会话的 cwd 用它，agent 的工具就在这儿干活。 */
-  agentStart: (command: string, environment: string, rules: string, dir: string) =>
-    invoke<void>('agent_start', { command, environment, rules, dir }),
+  agentStart: (command: string, environment: string, rules: string, dir: string, page: string) =>
+    invoke<void>('agent_start', { command, environment, rules, dir, page }),
   agentStop: () => invoke<void>('agent_stop'),
-  /** `path` 是这一轮要翻的文件：MCP 提交时用它挡掉写进别的文件的面板。 */
-  agentPrompt: (requestId: string, text: string, path: string | undefined, environment: string, rules: string) =>
-    invoke<void>('agent_prompt', { requestId, text, path: path ?? null, environment, rules }),
+  /** `path` 是这一轮要翻的文件：MCP 提交时用它挡掉写进别的文件的面板。`page` 决定用哪条会话。 */
+  agentPrompt: (requestId: string, text: string, path: string | undefined, environment: string, rules: string, page: string) =>
+    invoke<void>('agent_prompt', { requestId, text, path: path ?? null, environment, rules, page }),
   agentCancel: (requestId: string) => invoke<void>('agent_cancel', { requestId }),
-  /** 丢掉当前会话：下一条 prompt 会自己建新的，上下文才真断。 */
-  agentNewSession: () => invoke<void>('agent_new_session'),
+  /** 丢掉这块面板的会话：下一条 prompt 会自己建新的，上下文才真断。空串＝全丢。 */
+  agentNewSession: (page: string) => invoke<void>('agent_new_session', { page }),
+  /** 对话存档：启动时读回来，改动后攒着推上去，面板关掉就丢。 */
+  agentHistoryLoad: (pages: string[]) => invoke<AgentHistoryFile>('agent_history_load', { pages }),
+  agentHistorySave: (page: string, items: unknown[]) =>
+    invoke<void>('agent_history_save', { page, items }),
+  agentHistoryForget: (page: string) => invoke<void>('agent_history_forget', { page }),
   /** 定位类调用的回话：`hit` / `placed` 由界面算出来。 */
   agentToolReply: (callId: string, reply: Record<string, unknown>) =>
     invoke<void>('agent_tool_reply', { callId, reply }),
   agentConfig: () => invoke<AgentConfigOption[]>('agent_config'),
-  agentConfigSet: (configId: string, value: string) => invoke<void>('agent_config_set', { configId, value }),
+  agentConfigSet: (page: string, configId: string, value: string) =>
+    invoke<void>('agent_config_set', { page, configId, value }),
   /** 回一句授权：optionId 为空＝取消（agent 那边收到 cancelled）。 */
   agentPermission: (permissionId: string, optionId: string | null) =>
     invoke<void>('agent_permission', { permissionId, optionId }),
@@ -293,6 +317,9 @@ export const events = {
     listen<AgentStatusEvent>('agent:status', (e) => cb(e.payload)),
   agentUpdate: (cb: (payload: AgentUpdate) => void): Promise<UnlistenFn> =>
     listen<AgentUpdate>('agent:update', (e) => cb(e.payload)),
+  /** 会话接回来了 / 只能新开：界面据此摆恢复提示。 */
+  agentHistory: (cb: (payload: AgentHistoryEvent) => void): Promise<UnlistenFn> =>
+    listen<AgentHistoryEvent>('agent:history', (e) => cb(e.payload)),
   agentConfig: (cb: (payload: AgentConfigOption[]) => void): Promise<UnlistenFn> =>
     listen<AgentConfigOption[]>('agent:config', (e) => cb(e.payload)),
   agentPermission: (cb: (payload: AgentPermission) => void): Promise<UnlistenFn> =>

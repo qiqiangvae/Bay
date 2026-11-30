@@ -7,7 +7,7 @@ import {
   agentRowHTML,
   type AgentLink,
 } from './agentpresets';
-import type { AgentConfigOption } from './ipc';
+import { ipc, type AgentConfigOption } from './ipc';
 import { mdToHtml } from './md';
 import { submissionOfRequest } from './result';
 import { paragraphList, sessionTitle, translatedText } from './translate';
@@ -143,7 +143,12 @@ export type Conversation = {
   permission: PermissionRequest | null;
   /** 用户手动关过结果面板之后，这一场对话不再自动把它弹回来。 */
   userClosed: boolean;
+  /** 会话恢复的提示条：恢复成功或接不上历史，发出下一条消息就收起。 */
+  notice: HistoryNotice | null;
 };
+
+/** 恢复提示：`restored` 是接着旧会话用的，`degraded` 是只能给你看，模型看不到上文。 */
+export type HistoryNotice = { kind: 'restored'; count: number } | { kind: 'degraded' };
 
 /** 有没有一轮请求在跑：发送键要在这时候变成停止。 */
 let running: string | null = null;
@@ -165,20 +170,167 @@ const pinned = new Map<string, boolean>();
 export function conversationOf(pageId: string): Conversation {
   let conv = conversations.get(pageId);
   if (!conv) {
-    conv = { items: [], permission: null, userClosed: false };
+    conv = { items: [], permission: null, userClosed: false, notice: null };
     conversations.set(pageId, conv);
   }
   return conv;
 }
 
-/** 丢掉一个面板的会话（关标签时连对话一起走）。 */
+/** 丢掉一个面板的会话（关标签时连对话一起走）。存档也跟着丢：面板都没了，没谁是它的恢复对象。 */
 export function forgetConversation(pageId: string): void {
   composers.delete(pageId);
   pinned.delete(pageId);
+  const timer = historyTimers.get(pageId);
+  if (timer !== undefined) clearTimeout(timer);
+  historyTimers.delete(pageId);
   const conv = conversations.get(pageId);
   if (!conv) return;
   for (const item of conv.items) if (item.kind === 'card') cardsByRequest.delete(item.card.requestId);
   conversations.delete(pageId);
+  void ipc.agentHistoryForget(pageId).catch(() => {});
+}
+
+/* ---- 对话存档：重启或空闲断开之后接回来 ---- */
+
+/** 一条消息发出后收起恢复提示：它只解释「刚才发生了什么」，不该常驻。 */
+export function clearHistoryNotice(pageId: string): void {
+  const conv = conversationOf(pageId);
+  if (conv.notice) conv.notice = null;
+}
+
+export function setHistoryNotice(pageId: string, notice: HistoryNotice): void {
+  conversationOf(pageId).notice = notice;
+}
+
+const historyTimers = new Map<string, number>();
+
+/** 对话变了就攒一下再落盘：一轮回答几十个增量，不能每条都写文件。 */
+export function markHistoryDirty(pageId: string): void {
+  const existing = historyTimers.get(pageId);
+  if (existing !== undefined) clearTimeout(existing);
+  historyTimers.set(
+    pageId,
+    setTimeout(() => {
+      historyTimers.delete(pageId);
+      void ipc.agentHistorySave(pageId, historyItemsOf(pageId)).catch(() => {});
+    }, 800),
+  );
+}
+
+/** 每个面板最多留这么多条：再往前的对话是翻不到的，留着只是让文件变大。 */
+const HISTORY_MAX_ITEMS = 200;
+/** 一条工具输出最多留这么多字符。 */
+const HISTORY_TOOL_OUTPUT = 4000;
+/** 一张卡片的正文 / 原话各留这么多字符。 */
+const HISTORY_CARD_TEXT = 128_000;
+
+/** 超长就截断，末尾写清楚被截了多少——存档里的东西不该看起来像完整的。 */
+function clipText(text: string, max: number): string {
+  return text.length <= max ? text : `${text.slice(0, max)}\n…（存档截断，原长 ${text.length} 字符）`;
+}
+
+/** 落盘用的那份 items：在跑的卡片收成「已中断」，工具筐一律收起，超长的截断。 */
+export function historyItemsOf(pageId: string): ChatItem[] {
+  const items = conversationOf(pageId).items.slice(-HISTORY_MAX_ITEMS);
+  return items.map((item) => {
+    if (item.kind === 'line') return item;
+    const card: Card = {
+      ...item.card,
+      raw: clipText(item.card.raw, HISTORY_CARD_TEXT),
+      text: clipText(item.card.text, HISTORY_CARD_TEXT),
+      tools: item.card.tools.map((row) => ({
+        ...row,
+        open: false,
+        output: clipText(row.output, HISTORY_TOOL_OUTPUT),
+      })),
+    };
+    if (card.state === 'pending' || card.state === 'streaming') {
+      card.state = 'stopped';
+      card.stopReason = 'interrupted';
+      card.endedAt = card.endedAt || Date.now();
+    }
+    return { kind: 'card', card };
+  });
+}
+
+const CARD_STATES: CardState[] = ['pending', 'streaming', 'done', 'stopped', 'failed', 'cached'];
+
+/** 存档里的卡片补回默认值：旧存档可能缺字段，缺了也得能画。 */
+function hydrateCard(raw: unknown): Card | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const data = raw as Partial<Card>;
+  if (typeof data.requestId !== 'string' || !data.requestId) return null;
+  const state = CARD_STATES.includes(data.state as CardState) ? (data.state as CardState) : 'stopped';
+  // 存档时还在跑的卡片：恢复过来只能是「中断」，别让它顶着「生成中」永远转下去。
+  const interrupted = state === 'pending' || state === 'streaming';
+  return {
+    requestId: data.requestId,
+    kind: data.kind === 'chat' ? 'chat' : 'translate',
+    title: typeof data.title === 'string' ? data.title : '',
+    sub: typeof data.sub === 'string' ? data.sub : '',
+    state: interrupted ? 'stopped' : state,
+    raw: typeof data.raw === 'string' ? data.raw : '',
+    text: typeof data.text === 'string' ? data.text : '',
+    tools: Array.isArray(data.tools)
+      ? data.tools
+          .filter((row): row is ToolRow => !!row && typeof row === 'object')
+          .map((row) => ({
+            id: String(row.id ?? ''),
+            title: String(row.title ?? ''),
+            kind: String(row.kind ?? ''),
+            status: String(row.status ?? ''),
+            path: String(row.path ?? ''),
+            output: String(row.output ?? ''),
+            open: false,
+          }))
+      : [],
+    trayOpen: false,
+    error: typeof data.error === 'string' ? data.error : '',
+    stopReason: data.stopReason ? String(data.stopReason) : interrupted ? 'interrupted' : '',
+    truncated: data.truncated === true,
+    sourcePath: typeof data.sourcePath === 'string' ? data.sourcePath : '',
+    prompt: typeof data.prompt === 'string' ? data.prompt : '',
+    startedAt: typeof data.startedAt === 'number' ? data.startedAt : 0,
+    endedAt: typeof data.endedAt === 'number' ? data.endedAt : 0,
+  };
+}
+
+/**
+ * 启动时把存档摆回对话里。只装卡片：会话要等 agent 连上、`session/load` 回来才知道能不能接。
+ * 不在场（页已经没了）的存档直接丢，别让文件越攒越大。
+ */
+export function hydrateHistory(
+  saved: { index: Record<string, { session?: string; cwd?: string }>; items: Record<string, unknown[]> },
+  alive: Set<string>,
+): void {
+  for (const pageId of Object.keys(saved.index)) {
+    // 面板已经没了：顺手把它的存档删掉，别让文件越攒越大。
+    if (!alive.has(pageId)) {
+      void ipc.agentHistoryForget(pageId).catch(() => {});
+      continue;
+    }
+    const stored = saved.items[pageId];
+    const items: ChatItem[] = [];
+    for (const raw of Array.isArray(stored) ? stored : []) {
+      const item = raw as { kind?: string; line?: Line; card?: unknown };
+      if (item?.kind === 'line' && item.line && typeof item.line.text === 'string') {
+        items.push({
+          kind: 'line',
+          line: { role: item.line.role === 'agent' ? 'agent' : 'user', text: item.line.text },
+        });
+        continue;
+      }
+      const card = hydrateCard(item?.card);
+      if (card) items.push({ kind: 'card', card });
+    }
+    if (!items.length) continue;
+    const conv = conversationOf(pageId);
+    conv.items = items;
+    conv.notice = null;
+    for (const item of items) {
+      if (item.kind === 'card') cardsByRequest.set(item.card.requestId, { pageId, card: item.card });
+    }
+  }
 }
 
 /** 丢掉所有不在场的会话：关标签、关面板区、删工作区之后统一走这里。 */
@@ -271,7 +423,10 @@ export function clearComposer(pageId: string): void {
 }
 
 export function addUserLine(pageId: string, text: string): void {
-  conversationOf(pageId).items.push({ kind: 'line', line: { role: 'user', text } });
+  const conv = conversationOf(pageId);
+  conv.notice = null;
+  conv.items.push({ kind: 'line', line: { role: 'user', text } });
+  markHistoryDirty(pageId);
 }
 
 /** 会话标题：第一条用户指令的前 16 字；还没写过就是「新会话」。 */
@@ -312,6 +467,7 @@ export function beginCard(
   };
   conversationOf(pageId).items.push({ kind: 'card', card });
   cardsByRequest.set(requestId, { pageId, card });
+  markHistoryDirty(pageId);
   return card;
 }
 
@@ -358,6 +514,7 @@ export function applyUpdate(payload: {
     default:
       return null;
   }
+  if (payload.kind === 'done' || payload.kind === 'error') markHistoryDirty(entry.pageId);
   return entry.pageId;
 }
 
@@ -633,6 +790,7 @@ function permissionHTML(request: PermissionRequest): string {
 /** 记下一条授权请求：它属于哪一轮由 Rust 那边给，答完由调用方清。 */
 export function setPermission(pageId: string, request: PermissionRequest): void {
   conversationOf(pageId).permission = request;
+  markHistoryDirty(pageId);
 }
 
 export function permissionOf(pageId: string): PermissionRequest | null {
@@ -641,6 +799,7 @@ export function permissionOf(pageId: string): PermissionRequest | null {
 
 export function clearPermission(pageId: string): void {
   conversationOf(pageId).permission = null;
+  markHistoryDirty(pageId);
 }
 
 function cardHTML(card: Card): string {
@@ -671,7 +830,18 @@ export function chatHTML(pageId: string): string {
         : cardHTML(item.card),
     )
     .join('');
-  return items + (conv.permission ? permissionHTML(conv.permission) : '');
+  const notice = noticeHTML(conv.notice);
+  return notice + items + (conv.permission ? permissionHTML(conv.permission) : '');
+}
+
+/** 恢复提示：只在会话刚接上/接不上时出现，发出下一条消息就收。 */
+function noticeHTML(notice: HistoryNotice | null): string {
+  if (!notice) return '';
+  if (notice.kind === 'restored') {
+    const rounds = notice.count ? ` · <b>${notice.count}</b> 轮对话` : '';
+    return `<div class="chatnote"><span class="ico">↺</span><span>已恢复上次会话${rounds}，模型仍记得上文。</span></div>`;
+  }
+  return `<div class="chatnote warn"><span class="ico">!</span><span>这个 agent 不支持恢复历史：<b>已开新会话</b>，上面的记录只是存档，模型看不到。</span></div>`;
 }
 
 /** 重画一块 Agent 面板的对话区；贴底才跟着滚，往上翻不动。 */

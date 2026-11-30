@@ -11,6 +11,7 @@ import { wireFontPicker } from './fontpick';
 import {
   events,
   ipc,
+  type AgentHistoryEvent,
   type AgentPermission,
   type AgentPoint,
   type AgentOpen,
@@ -168,11 +169,13 @@ import {
   dropRef,
   forgetConversation,
   forgetConversationsExcept,
+  hydrateHistory,
   pageIdOfCard,
   paintChat,
   patchCard,
   setAgentRuntime,
   setDraft,
+  setHistoryNotice,
   setRunningRequestId,
   trackPinned,
   type Card,
@@ -1824,9 +1827,55 @@ function renameInSearch(path: string, newName: string): void {
 /* ============================== 翻译 ============================== */
 
 /** 一轮 prompt 的排队：Rust 侧一次只允许一轮，批量就按顺序喂。 */
-let agentQueue: { requestId: string; text: string; path?: string }[] = [];
+let agentQueue: { requestId: string; text: string; path?: string; page: string }[] = [];
 /** 一轮还没落地时不发下一条（ACP 一次只能跑一个 turn）；有值就是「这一轮还没结束」。 */
 let agentTurn: string | null = null;
+
+/** 上一次跟 agent 有来往的时刻：空闲断开按它算。 */
+let agentLastUse = Date.now();
+/** 10 分钟没有对话、且 Agent 面板不在眼前，就把进程放掉——存档还在，重连能接回上文。 */
+const AGENT_IDLE_MS = 10 * 60_000;
+
+function touchAgent(): void {
+  agentLastUse = Date.now();
+}
+
+/**
+ * 空闲收尸：面板看不见、也没人说话时才动手。面板在眼前就不算空闲——
+ * 用户可能正在读，断开会把「正看着的那份对话」换成未连接。
+ */
+function startAgentIdleTimer(): void {
+  window.setInterval(() => {
+    if (!agentRuntime().connected) return;
+    if (agentPaneShown()) {
+      touchAgent();
+      return;
+    }
+    if (Date.now() - agentLastUse < AGENT_IDLE_MS) return;
+    touchAgent();
+    void ipc.agentStop().catch(() => {});
+    setAgentRuntime({ connected: false, name: '', config: [] });
+    toast('空闲 10 分钟，已断开 agent；发消息会自动重连并恢复上文');
+    renderPanes();
+  }, 60_000);
+}
+
+/** 会话接回来了 / 只能新开：摆一条提示，发下一条消息就收。 */
+function onAgentHistory(payload: AgentHistoryEvent): void {
+  touchAgent();
+  if (!payload.page) return;
+  if (payload.restored) {
+    setHistoryNotice(payload.page, {
+      kind: 'restored',
+      count: conversationOf(payload.page).items.filter((item) => item.kind === 'card').length,
+    });
+  } else if (payload.archived) {
+    setHistoryNotice(payload.page, { kind: 'degraded' });
+  } else {
+    return;
+  }
+  paintChat(payload.page);
+}
 
 /** 把一轮标成失败：卡片上写原因，别让它永远停在「翻译中」。 */
 function failRound(requestId: string, message: string): void {
@@ -1850,10 +1899,11 @@ function pumpAgentQueue(): void {
   const next = agentQueue.shift();
   if (!next) return;
   agentTurn = next.requestId;
+  touchAgent();
   setRunningRequestId(agentTurn);
   renderPanes();
   const { environment, rules } = promptParts();
-  void ipc.agentPrompt(next.requestId, next.text, next.path, environment, rules).catch((error: unknown) => {
+  void ipc.agentPrompt(next.requestId, next.text, next.path, environment, rules, next.page).catch((error: unknown) => {
     endTurn(next.requestId);
     failRound(next.requestId, String(error));
     pumpAgentQueue();
@@ -1893,15 +1943,15 @@ function retryCard(requestId: string): void {
   card.state = 'pending';
   card.startedAt = Date.now();
   card.endedAt = 0;
-  agentQueue.push({ requestId, text: card.prompt, path: card.sourcePath });
+  agentQueue.push({ requestId, text: card.prompt, path: card.sourcePath, page: pageIdOfCard(requestId) ?? '' });
   paintChat(pageId);
   pumpAgentQueue();
 }
 
 /** 改一项会话配置（模型 / 推理强度）：真正的枚举与默认值都在 agent 那边。 */
-async function setAgentConfig(configId: string, value: string): Promise<void> {
+async function setAgentConfig(page: string, configId: string, value: string): Promise<void> {
   try {
-    await ipc.agentConfigSet(configId, value);
+    await ipc.agentConfigSet(page, configId, value);
   } catch (error) {
     toast(String(error));
   }
@@ -1912,14 +1962,32 @@ function agentPaneShown(): boolean {
   return displayedIds(w()).some((id) => pageOf(id)?.kind === 'agent');
 }
 
+/**
+ * 眼前（或退一步：某个工作区里）正在用的那个 Agent 面板。
+ * 连接时先给它把会话弄起来，模型 / 推理强度这些配置项才有地方来；空串＝没有面板。
+ */
+function shownAgentPage(): string {
+  const shown = displayedIds(w()).find((id) => pageOf(id)?.kind === 'agent');
+  if (shown) return shown;
+  for (const workspace of store.workspaces) {
+    for (const page of workspace.pages) if (page.kind === 'agent') return page.id;
+  }
+  return '';
+}
+
+/** 配置项是当前这块面板的：菜单是从面板头点开的，顺着 DOM 找回去。 */
+function configPage(anchor: HTMLElement): string {
+  return anchor.closest('[data-pane]')?.getAttribute('data-pane') ?? shownAgentPage();
+}
+
 /** 会话配置项的菜单：agent 给什么列什么，勾当前值；分组之间画分隔线。 */
 function configMenuAt(anchor: HTMLElement): void {
   const option = agentConfigOptions().find((item) => item.id === (anchor.dataset.config ?? ''));
   if (!option) return;
   const entries: MenuEntry[] = [];
   if (option.kind === 'boolean') {
-    entries.push({ label: '开', check: option.current === 'true', act: () => void setAgentConfig(option.id, 'true') });
-    entries.push({ label: '关', check: option.current === 'false', act: () => void setAgentConfig(option.id, 'false') });
+    entries.push({ label: '开', check: option.current === 'true', act: () => void setAgentConfig(configPage(anchor), option.id, 'true') });
+    entries.push({ label: '关', check: option.current === 'false', act: () => void setAgentConfig(configPage(anchor), option.id, 'false') });
   } else {
     let group = '';
     for (const value of option.options) {
@@ -1930,7 +1998,7 @@ function configMenuAt(anchor: HTMLElement): void {
       entries.push({
         label: value.name,
         check: value.value === option.current,
-        act: () => void setAgentConfig(option.id, value.value),
+        act: () => void setAgentConfig(configPage(anchor), option.id, value.value),
       });
     }
   }
@@ -1947,7 +2015,10 @@ function configMenuAt(anchor: HTMLElement): void {
 let agentConnecting = false;
 
 async function ensureAgent(options: { quiet?: boolean } = {}): Promise<boolean> {
-  if (agentRuntime().connected) return true;
+  if (agentRuntime().connected) {
+    touchAgent();
+    return true;
+  }
   if (!store.agentCommand) {
     if (!options.quiet) toast('先选一个 agent');
     return false;
@@ -1961,7 +2032,7 @@ async function ensureAgent(options: { quiet?: boolean } = {}): Promise<boolean> 
   renderPanes();
   try {
     const { environment, rules } = promptParts();
-    await ipc.agentStart(store.agentCommand, environment, rules, dir);
+    await ipc.agentStart(store.agentCommand, environment, rules, dir, shownAgentPage());
     setAgentRuntime({ connected: true, error: '' });
     return true;
   } catch (error) {
@@ -2036,7 +2107,7 @@ async function sendChat(pageId: string): Promise<void> {
   addUserLine(pageId, label);
   const requestId = `ch_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
   beginCard(pageId, requestId, '回答', '', 'chat', '', prompt);
-  agentQueue.push({ requestId, text: prompt });
+  agentQueue.push({ requestId, text: prompt, page: pageId });
   paintChat(pageId);
   // 标签写身份：第一条指令决定这块面板叫什么。
   const page = pageOf(pageId);
@@ -2053,7 +2124,7 @@ async function refreshConversation(pageId: string): Promise<void> {
   // 正在生成时先停这一轮：不停的话旧会话的回答会继续往空对话里灌。
   if (agentTurn) await stopTurn();
   try {
-    await ipc.agentNewSession();
+    await ipc.agentNewSession(pageId);
   } catch (error) {
     toast(String(error));
   }
@@ -2162,7 +2233,7 @@ async function translateItems(items: TranslateItem[], lang?: TranslateLang, agen
       continue;
     }
     if (key) cacheKeyOfRequest.set(requestId, key);
-    agentQueue.push({ requestId, text: prompt, path: item.path });
+    agentQueue.push({ requestId, text: prompt, path: item.path, page: agentPage.id });
   }
   paintChat(agentPage.id);
   renderAll();
@@ -2473,6 +2544,7 @@ function reconnectAgent(): void {
 
 /** agent 的流式更新落到卡片上；一轮结束就喂下一条。 */
 function onAgentUpdate(payload: AgentUpdate): void {
+  touchAgent();
   const pageId = applyUpdate(payload);
   if (payload.kind === 'chunk' || payload.kind === 'tool') {
     // 流式只换这一张卡片：整块重画会把往上翻的位置和选中的字一起弄丢。
@@ -5113,6 +5185,12 @@ async function boot(): Promise<void> {
   }
   for (const workspace of store.workspaces) ensureInvariants(workspace, store.home);
   syncPlaceTabs();
+  // 上次的对话先摆回来：只读还活着的面板，别把整份存档都拉进内存。
+  // 能不能接上上文是下一步的事（agent:history 会说结果）。
+  const alive = alivePageIds();
+  const savedConversations = await ipc.agentHistoryLoad([...alive]).catch(() => null);
+  if (savedConversations) hydrateHistory(savedConversations, alive);
+  startAgentIdleTimer();
   hooks.editorLine = (pageId) => {
     const page = pageOf(pageId);
     return page && page.kind === 'editor' ? editorStatus(page) : '';
@@ -5190,7 +5268,9 @@ async function boot(): Promise<void> {
       });
       // 重载后卡片全没了，Rust 那边却还留着一轮在跑：这张卡永远不会有人收尾，
       // 不丢掉的话之后每条 prompt（含每次重试）都被「上一轮还没结束」挡死。会话一起换新的。
-      if (status.connected && status.turn) void ipc.agentNewSession().catch(() => {});
+      if (status.connected && status.turn) {
+        void ipc.agentNewSession(pageIdOfCard(status.turn) ?? '').catch(() => {});
+      }
     })
     .catch(() => {});
   await ipc.agentConfig()
@@ -5201,12 +5281,14 @@ async function boot(): Promise<void> {
   // 探一次「本机装了哪些 agent」：几十毫秒、不起进程。设置页与面板空态都读这份缓存。
   void refreshAgentProbes(store.agentCommand ? [store.agentCommand] : []).then(() => renderAll());
   // 恢复出来的布局里如果有 Agent 面板：直接把 agent 拉起来，模型 / 推理强度才有的选。
-  if (agentPaneShown()) void ensureAgent({ quiet: true });
   await events.agentUpdate((payload) => onAgentUpdate(payload)).catch(() => {});
+  await events.agentHistory((payload) => onAgentHistory(payload)).catch(() => {});
   await events.agentPermission((payload) => onAgentPermission(payload)).catch(() => {});
   await events.agentTranslation((payload) => onAgentTranslation(payload)).catch(() => {});
   await events.agentPoint((payload) => onAgentPoint(payload)).catch(() => {});
   await events.agentOpen((payload) => onAgentOpen(payload)).catch(() => {});
+  // 订阅挂齐之后再拉 agent：`agent:history` 是「这次会话接回来没有」，发早了会被错过。
+  if (agentPaneShown()) void ensureAgent({ quiet: true });
 
   await events.dirChunk((payload) => {
     const pageId = pageForRequest(payload.requestId);
