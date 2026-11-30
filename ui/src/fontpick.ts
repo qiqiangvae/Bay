@@ -1,7 +1,7 @@
 import { esc } from './format';
 import { I } from './icons';
 import { ipc } from './ipc';
-import { applySizes, cleanFontFamily, DEFAULT_LIST_FONT, scheduleSave, store } from './state';
+import { applySizes, cleanFontFamily, DEFAULT_LIST_FONT, hooks, scheduleSave, store } from './state';
 
 /**
  * 设置页的字体选择器：只读的值 + 下拉（顶部一个搜索框）。
@@ -174,6 +174,8 @@ function commit(raw: string): void {
   applySizes();
   scheduleSave();
   paintWarn();
+  // 设置页那一行的「已改动」标记要跟上；字体选择器不经过 applySetting。
+  hooks.settingsChanged();
   close();
 }
 

@@ -1,0 +1,1300 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-skin="native">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Bay · 设置页重设计原型（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:radial-gradient(1100px 620px at 12% 4%,#31394a 0%,transparent 60%),radial-gradient(820px 560px at 92% 96%,#37313c 0%,transparent 64%),linear-gradient(158deg,#12141a,#1d2027 58%,#16181d);
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:14px;overflow:hidden;
+}
+/* ---- 主题令牌：与 ui/src/style.css 一致 ---- */
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --sidebar:rgba(238,238,240,.74); --list:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --chip:rgba(0,0,0,.055); --seg-on:#fff; --switch-off:rgba(0,0,0,.14);
+  --accent:#1f8f81; --accent-sel:#17786c; --accent-soft:rgba(31,143,129,.13); --danger:#d70015; --ok:#2f9e44;
+  --sb-w:246px; --pane-w:720px;
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --sidebar:rgba(38,38,40,.74); --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --chip:rgba(255,255,255,.09); --seg-on:rgba(255,255,255,.22); --switch-off:rgba(255,255,255,.18);
+  --accent:#3fb6a8; --accent-sel:#17786c; --accent-soft:rgba(63,182,168,.2); --danger:#ff6961; --ok:#4ac06b;
+}
+.g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block;flex:none}
+.gearf,.gearf path{fill:currentColor;stroke:none}
+.hide{display:none !important}
+
+/* ---- 原型控制条 ---- */
+.proto{width:min(96vw,1220px);flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:#cbd1da;font-size:11.5px}
+.badge{padding:2px 7px;border-radius:4px;background:#f5c542;color:#231d00;font-weight:700;font-size:10px;letter-spacing:.6px}
+.proto .note{flex:1 1 240px;min-width:0;opacity:.62;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.proto .spacer{flex:1}
+.pgroup{display:flex;gap:1px;background:rgba(255,255,255,.12);border-radius:6px;padding:1px;flex:none}
+.pgroup button{height:22px;padding:0 9px;border:0;border-radius:5px;background:transparent;color:#d6dae1;font:inherit;font-size:11.5px;cursor:default}
+.pgroup button.on{background:rgba(255,255,255,.92);color:#1d1d1f}
+.pbtn{height:22px;padding:0 10px;border:1px solid rgba(255,255,255,.2);border-radius:6px;background:transparent;color:#d6dae1;font:inherit;font-size:11.5px;cursor:default}
+.pbtn:hover{background:rgba(255,255,255,.1)}
+
+/* ---- 外壳 ---- */
+.win{width:calc(var(--sb-w) + var(--pane-w));max-width:100%;flex:1;min-height:0;display:flex;border-radius:11px;overflow:hidden;background:var(--bg);box-shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4)}
+.sidebar{width:var(--sb-w);flex:none;display:flex;flex-direction:column;min-width:0;background:var(--sidebar);backdrop-filter:blur(30px) saturate(170%);-webkit-backdrop-filter:blur(30px) saturate(170%);border-right:.5px solid var(--line)}
+.sb-top{flex:none;padding:0 10px 6px}
+.lights{height:44px;display:flex;align-items:center;gap:8px;padding-left:8px}
+.l{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
+.l.red{background:#ff5f57}.l.yellow{background:#febc2e}.l.green{background:#28c840}
+.app-name{margin-left:4px;font-size:12px;font-weight:600;letter-spacing:.2px;opacity:.7}
+.ws-title{display:flex;align-items:center;gap:8px;width:100%;height:28px;padding:0 6px;border:0;border-radius:6px;background:transparent;color:var(--text);font-size:13px;font-weight:600}
+.ws-dot{width:9px;height:9px;flex:none;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px rgba(255,255,255,.28)}
+.sb-scroll{flex:1;overflow:auto;padding:0 8px 8px}
+.sec{display:flex;align-items:center;gap:6px;padding:12px 6px 3px;font-size:11px;font-weight:600;color:var(--dim)}
+.sec .count{font-weight:400;opacity:.65}
+.nav-item,.page-item{display:flex;align-items:center;gap:7px;height:27px;padding:0 8px;border-radius:6px;font-size:12.5px;color:var(--text);min-width:0}
+.page-item .nm,.nav-item .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.page-item .g,.nav-item .g{flex:none;color:var(--dim)}
+.page-item.focused{background:var(--accent-soft);box-shadow:inset 2.5px 0 0 var(--accent);font-weight:500}
+.page-item.focused .g{color:var(--accent)}
+.newgroup{color:var(--dim)}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.panes{flex:1;min-height:0;display:flex;background:var(--list)}
+.pane{flex:1 1 auto;width:auto;max-width:var(--pane-w);min-width:0;min-height:0;display:flex;flex-direction:column;position:relative;border-right:.5px solid var(--line);container:pane / inline-size;background:var(--bg)}
+.status{height:22px;flex:none;display:flex;align-items:center;gap:10px;padding:0 10px;border-top:.5px solid var(--line);font-size:11px;color:var(--dim);background:var(--bg)}
+.status .identity{display:flex;align-items:center;gap:5px;color:var(--text);opacity:.8;font-weight:500}
+.status .identity .g{width:12px;height:12px;color:var(--dim)}
+.status .right{margin-left:auto;font-variant-numeric:tabular-nums}
+body.nochrome .status{display:none}
+
+/* =========================================================
+   设置页：极简头 + 索引（搜索在索引顶部）+ 内容
+   ========================================================= */
+.sethead{height:33px;flex:none;display:flex;align-items:center;gap:8px;padding:0 8px 0 12px;border-bottom:.5px solid var(--line);background:var(--bg-head)}
+.sethead .ttl{display:flex;align-items:center;gap:7px;flex:none;font-size:12.5px;font-weight:600}
+.sethead .ttl .g{width:14px;height:14px;color:var(--dim)}
+.sethead .sp{flex:1}
+.headsearch{display:none;align-items:center;gap:5px;height:24px;width:158px;flex:none;padding:0 7px;border-radius:6px;background:var(--chip);color:var(--dim)}
+.headsearch .g{width:13px;height:13px}
+.headsearch input{flex:1;min-width:0;border:0;background:none;color:var(--text);font:inherit;font-size:12px;outline:none}
+.headsearch:focus-within{box-shadow:0 0 0 1.5px var(--accent)}
+.headsearch kbd{flex:none;font:10.5px/1 inherit;color:var(--dim);opacity:.8}
+.headsearch:focus-within kbd{display:none}
+.panebtns{display:flex;align-items:center;gap:2px;flex:none}
+.panebtns button{width:22px;height:22px;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim)}
+.panebtns button:hover{background:var(--hover);color:var(--text)}
+.panebtns .g{width:14px;height:14px}
+
+.setwrap{flex:1;min-height:0;display:flex}
+.setnav{width:188px;flex:none;display:flex;flex-direction:column;min-height:0;padding:10px 9px 12px;background:var(--bg);border-right:.5px solid var(--line)}
+.navsearch{display:flex;align-items:center;gap:6px;height:28px;flex:none;margin:0 0 6px;padding:0 8px;border-radius:7px;background:var(--chip);color:var(--dim)}
+.navsearch:focus-within{box-shadow:0 0 0 1.5px var(--accent)}
+.navsearch .g{width:13px;height:13px}
+.navsearch input{flex:1;min-width:0;border:0;background:none;color:var(--text);font:inherit;font-size:12px;outline:none}
+.navsearch kbd{flex:none;font:10.5px/1 inherit;color:var(--dim);opacity:.8}
+.navsearch:focus-within kbd{display:none}
+.navsearch .clear{width:17px;height:17px;flex:none;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:transparent;color:var(--dim);font:11px/1 inherit}
+.navsearch .clear:hover{background:var(--hover);color:var(--text)}
+.navscroll{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;gap:1px}
+.navcap{margin:12px 8px 4px;font-size:10.5px;font-weight:600;color:var(--dim);letter-spacing:.4px}
+.navcap:first-child{margin-top:2px}
+.navbtn{position:relative;display:flex;align-items:center;gap:9px;height:29px;width:100%;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--text);font:inherit;font-size:12.5px;text-align:left;min-width:0}
+.navbtn:hover{background:var(--hover)}
+.navbtn[aria-current=page]{background:var(--accent-soft);box-shadow:inset 2.5px 0 0 var(--accent);font-weight:500}
+.navbtn[aria-current=page] .g{color:var(--accent)}
+.navbtn[data-dim]{opacity:.42}
+.navbtn .g{flex:none;color:var(--dim)}
+.navbtn .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.navbtn .navbadge{flex:none;min-width:16px;height:15px;padding:0 4px;border-radius:8px;background:var(--chip);color:var(--dim);font-size:10px;line-height:15px;text-align:center;font-variant-numeric:tabular-nums}
+.navbtn:focus-visible,button:focus-visible,.setrow:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.setbody{flex:1;min-width:0;min-height:0;overflow:auto;padding:0 26px;container:settings / inline-size}
+.setinner{max-width:620px;margin:0 auto;padding:22px 0 40px}
+
+/* 页头：这一页做什么 + 改了几项 */
+.pagehead{display:flex;align-items:flex-start;gap:16px;margin:0 0 22px}
+.phtext{flex:1;min-width:0}
+.pagehead h2{margin:0;font-size:17px;line-height:1.25;font-weight:600;letter-spacing:-.2px}
+.pagehead p{margin:4px 0 0;font-size:12px;line-height:1.5;color:var(--dim)}
+.pageedit{flex:none;display:flex;align-items:center;gap:7px;margin-top:3px;font-size:11px;color:var(--dim);white-space:nowrap}
+.pageedit .dot{width:5px;height:5px;border-radius:50%;background:var(--accent)}
+.ghostbtn{height:24px;padding:0 9px;border:.5px solid var(--line);border-radius:6px;background:var(--list);color:var(--text);font:inherit;font-size:11px}
+.ghostbtn:hover{background:var(--hover)}
+
+/* 分组 */
+.setgroup{margin:0 0 24px}
+.setgroup:last-child{margin-bottom:0}
+.grptitle{margin:0 0 8px;font-size:12px;font-weight:600;color:var(--text)}
+.grphead{display:flex;align-items:flex-start;gap:12px;margin:0 0 8px}
+.grphead .lbl{flex:1;min-width:0}
+.grphead b{display:block;font-size:12px;font-weight:600;color:var(--text)}
+.grphead .desc{display:block;margin-top:3px;font-size:11.5px;line-height:1.5;color:var(--dim)}
+.grpctl{flex:none;margin-top:-3px}
+.setrows{border:.5px solid var(--line);border-radius:10px;overflow:hidden;background:var(--list)}
+.setrows > * + *{border-top:.5px solid var(--line)}
+.setrows.off > :not(:first-child){opacity:.55}
+.modnote{margin:12px 2px 0;font-size:11.5px;line-height:1.6;color:var(--dim)}
+.modnote code,.desc code,.rulenote code{font:10.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;padding:0 3px;border-radius:4px;background:var(--chip);color:var(--text);opacity:.9}
+
+/* 行 */
+.setrow{display:flex;align-items:center;gap:18px;width:100%;min-height:42px;padding:9px 14px;border:0;background:none;color:inherit;font:inherit;font-size:12.5px;text-align:left;cursor:default}
+.setrow.linkrow:hover,.setrow.pick:hover{background:var(--hover)}
+.lbl{flex:1;min-width:0}
+.rowt{display:flex;align-items:center;gap:7px;min-width:0}
+.rowt b{font-weight:500;overflow-wrap:anywhere}
+.rowic{flex:none;display:grid;place-items:center;color:var(--dim)}
+.rowic .g{width:15px;height:15px}
+.desc{display:block;margin-top:2px;font-size:11.5px;line-height:1.5;color:var(--dim)}
+.desc.mono{font:10.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.modot{width:5px;height:5px;flex:none;border-radius:50%;background:var(--accent);opacity:.9}
+.crumb{display:block;margin-bottom:3px;font-size:10.5px;color:var(--dim);opacity:.85}
+.ctl{flex:none;display:flex;align-items:center;gap:7px;margin-left:auto}
+.setrow.col{flex-direction:column;align-items:stretch;gap:10px;padding:12px 14px 11px}
+.ctlcol{display:flex;flex-direction:column;gap:7px}
+.setrow .val{flex:none;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;color:var(--dim);font-size:11.5px}
+.setrow .val .g{width:12px;height:12px;opacity:.65}
+.setrow .val.danger{color:var(--danger)}
+.setrow .val.num{font-variant-numeric:tabular-nums}
+.setrow kbd{display:inline-block;white-space:nowrap;padding:1px 6px;border-radius:5px;background:var(--chip);border:.5px solid var(--line);font:inherit;font-size:11px;line-height:15px;letter-spacing:.3px;color:var(--dim)}
+
+/* 单选行 */
+.setrow.pick{position:relative}
+.setrow.pick.on{background:var(--accent-soft)}
+.setrow.pick .mark{width:18px;height:18px;flex:none;display:grid;place-items:center;border-radius:50%;border:.5px solid var(--line);color:transparent}
+.setrow.pick .mark .g{width:11px;height:11px;stroke-width:2.2}
+.setrow.pick.on .mark{background:var(--accent);border-color:transparent;color:#fff}
+
+/* 分段控件 */
+.seg{display:flex;gap:1px;flex:none;padding:1px;border-radius:7px;background:var(--chip)}
+.seg button{height:24px;min-width:32px;padding:0 10px;border:0;border-radius:6px;background:transparent;color:var(--text);font:inherit;font-size:11.5px;cursor:default}
+.seg button.on{background:var(--seg-on);font-weight:500;box-shadow:0 1px 2px rgba(0,0,0,.14)}
+.seg button:focus-visible{outline-offset:-2px}
+
+/* 开关 */
+.switch{width:38px;height:22px;flex:none;position:relative;padding:0;border:0;border-radius:11px;background:var(--switch-off);transition:background .15s;cursor:default}
+.switch::after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.28);transition:transform .15s}
+.switch.on{background:var(--accent)}
+.switch.on::after{transform:translateX(16px)}
+.switch[disabled]{opacity:.4}
+
+/* 菜单行 / 字体行 */
+.fontfield{display:flex;align-items:center;gap:5px;height:24px;width:172px;padding:0 6px 0 9px;border:0;border-radius:6px;background:var(--chip);color:var(--text);font:inherit;font-size:11.5px;text-align:left}
+.fontfield:hover{background:var(--hover)}
+.fontfield .fv{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fontfield .g{width:12px;height:12px;color:var(--dim)}
+
+/* 图标 / 配色 / 强调色 */
+.iconpick{display:flex;align-items:center;gap:10px;flex:none}
+.iconnow{width:44px;height:44px;border-radius:10px;overflow:hidden;background:var(--chip);box-shadow:0 2px 8px rgba(0,0,0,.16),0 0 0 .5px rgba(0,0,0,.06)}
+.iconnow img{display:block;width:44px;height:44px;transform:scale(1.25)}
+.iconopts{display:flex;gap:2px;padding:3px;border-radius:9px;background:var(--chip)}
+.iconopts button{width:30px;height:30px;padding:0;border:0;border-radius:7px;background:transparent;display:grid;place-items:center;cursor:default}
+.iconopts button img{display:block;width:25px;height:25px;opacity:.72;transition:opacity .12s}
+.iconopts button:hover img{opacity:1}
+.iconopts button.on{background:var(--seg-on);box-shadow:inset 0 0 0 2px var(--accent),0 1px 2px rgba(0,0,0,.14)}
+.iconopts button.on img{opacity:1}
+.swatchrow{display:flex;align-items:center;gap:9px;flex:none}
+.swatch{width:19px;height:19px;flex:none;padding:0;border:0;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.2);cursor:default}
+.swatch.on{box-shadow:inset 0 0 0 .5px rgba(0,0,0,.2),0 0 0 2px var(--list),0 0 0 3.5px var(--text)}
+.colorwell{width:25px;height:19px;flex:none;padding:1px;border:0;border-radius:5px;background:var(--chip);display:block}
+.colorwell input{display:block;width:100%;height:100%;padding:0;border:0;border-radius:4px;background:none}
+.colorwell.on{box-shadow:0 0 0 1.5px var(--accent)}
+.colorwell input::-webkit-color-swatch-wrapper{padding:0}
+.colorwell input::-webkit-color-swatch{border:0;border-radius:4px}
+.swatchhex{flex:none;font:10.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim);letter-spacing:.2px}
+
+/* 语言 chip / 类型 chip */
+.langchips{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;max-width:330px}
+.langchip{height:22px;padding:0 9px;border-radius:20px;border:.5px solid var(--line);background:var(--list);color:var(--dim);font:inherit;font-size:11px;cursor:default}
+.langchip.on{background:var(--accent-soft);border-color:transparent;color:var(--accent);font-weight:500}
+.langchips.left{justify-content:flex-start;max-width:none}
+
+/* 规则文本框 */
+.rulesarea{width:100%;min-height:118px;resize:vertical;padding:8px 10px;border:.5px solid var(--line);border-radius:8px;background:var(--chip);color:var(--text);outline:none;font:11.5px/1.7 ui-monospace,SFMono-Regular,Menlo,monospace}
+.rulesarea:focus{box-shadow:0 0 0 1px var(--accent);border-color:transparent}
+.rulefoot{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;color:var(--dim)}
+.rulefoot .sp{margin-left:auto}
+.rulefoot .linkbtn{height:20px;padding:0 8px;border:.5px solid var(--line);border-radius:5px;background:transparent;color:var(--text);font:inherit;font-size:11px}
+.rulefoot .linkbtn:hover{background:var(--hover)}
+.rulefoot .linkbtn[disabled]{opacity:.45}
+.linkbtn{height:20px;padding:0 7px;border:0;border-radius:5px;background:transparent;color:var(--accent);font:inherit;font-size:11px}
+.linkbtn:hover{background:var(--accent-soft)}
+.rulenote{opacity:.8}
+.countwarn{color:var(--danger)}
+
+/* Agent 表 */
+.agentrow{display:grid;grid-template-columns:minmax(0,1fr) auto 38px;align-items:center;column-gap:14px;padding:9px 14px;font-size:12.5px}
+.agentrow .lbl{min-width:0}
+.agentst{display:flex;flex-direction:column;align-items:flex-end;gap:2px;min-width:0;max-width:190px}
+.agentst .st{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--dim);white-space:nowrap}
+.agentst .ev{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:10px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim);opacity:.75}
+.agentrow.on{background:var(--accent-soft)}
+.adot{width:7px;height:7px;flex:none;border-radius:50%;background:var(--dim);box-shadow:none}
+.adot.ok{background:var(--ok)}
+.adot.warn{background:transparent;box-shadow:inset 0 0 0 1.5px var(--accent)}
+.adot.off{background:transparent;box-shadow:inset 0 0 0 1.5px var(--dim)}
+.adot.bad{background:var(--danger)}
+.agentrow.custom{grid-template-columns:minmax(0,1fr) 210px auto}
+.cmdinput{width:100%;height:26px;padding:0 8px;border:.5px solid var(--line);border-radius:6px;background:var(--list);color:var(--text);font:inherit;font-size:12px}
+.cmdinput:focus{outline:none;box-shadow:0 0 0 2px var(--accent-soft);border-color:var(--accent)}
+
+/* 环境说明 / 横幅 / 消息样张 */
+.envnote{margin:0;padding:9px 11px;border:.5px solid var(--line);border-radius:8px;background:var(--chip);color:var(--dim);white-space:pre-wrap;font:11px/1.7 ui-monospace,SFMono-Regular,Menlo,monospace}
+.msgpreview{display:block;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:3px 8px;border-radius:6px;background:var(--chip);color:var(--dim);font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+.setbanner{display:flex;align-items:flex-start;gap:8px;margin-top:8px;padding:9px 12px;border-radius:9px;border:.5px solid var(--line);font-size:11.5px;line-height:1.5}
+.setbanner .tag{flex:none;padding:1px 6px;border-radius:4px;font-size:10px;font-weight:600}
+.setbanner.ok{background:var(--chip);color:var(--dim)}
+.setbanner.ok .tag{background:var(--accent-soft);color:var(--accent)}
+.setbanner.warn{background:#fff8e6;border-color:#eed9a6;color:#7a5713}
+.setbanner.warn .tag{background:#f3c95c;color:#3b2c05}
+html[data-theme=dark] .setbanner.warn{background:#3a3119;border-color:#5d4a1c;color:#f2d58c}
+html[data-theme=dark] .setbanner.warn .tag{background:#e3b23c;color:#2b2105}
+.extlist{display:block;margin-top:4px;color:var(--dim);opacity:.9;font-size:10.5px;line-height:1.7}
+
+/* 搜索结果 */
+.searchrows .setrow,.searchrows .agentrow{padding-top:10px;padding-bottom:10px}
+.emptysearch{display:flex;flex-direction:column;align-items:center;gap:8px;padding:64px 20px 40px;text-align:center;color:var(--dim)}
+.emptysearch .g{width:26px;height:26px;opacity:.5}
+.emptysearch b{font-size:13px;font-weight:500;color:var(--text)}
+.emptysearch p{margin:0;font-size:11.5px;line-height:1.5}
+.suggests{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:2px}
+.suggests button{height:24px;padding:0 10px;border:.5px solid var(--line);border-radius:20px;background:var(--list);color:var(--text);font:inherit;font-size:11.5px;cursor:default}
+.suggests button:hover{background:var(--hover)}
+
+/* 弹出菜单 */
+.popmenu{position:fixed;z-index:40;min-width:150px;max-height:300px;overflow:auto;padding:4px;border:.5px solid var(--line);border-radius:9px;background:var(--list);box-shadow:0 12px 30px rgba(0,0,0,.22);font-size:12px}
+.popitem{display:flex;align-items:center;gap:8px;width:100%;height:26px;padding:0 8px;border:0;border-radius:5px;background:transparent;color:var(--text);font:inherit;font-size:12px;text-align:left;cursor:default}
+.popitem:hover{background:var(--hover)}
+.popitem.on{background:var(--accent-soft);font-weight:500}
+.popitem .g{width:12px;height:12px;margin-left:auto;color:var(--accent)}
+
+/* 窄面板：索引收成图标轨，搜索回到页头 */
+@container pane (max-width:680px){
+  .setnav{width:52px;padding:8px 6px 10px}
+  .setbody{padding:0 16px}
+  .navsearch{display:none}
+  .headsearch{display:flex}
+  .navscroll{gap:2px;align-items:center}
+  .navcap{display:none}
+  .navbtn{width:38px;height:34px;justify-content:center;padding:0}
+  .navbtn .nm,.navbtn .navbadge{display:none}
+  .navbtn[aria-current=page]{box-shadow:inset 0 0 0 1.5px var(--accent);background:var(--accent-soft)}
+}
+@container settings (max-width:440px){
+  .setinner{padding:18px 0 32px}
+  .setrow{flex-wrap:wrap;gap:8px 12px;padding:10px 14px}
+  .setrow .lbl{flex:1 1 100%}
+  .setrow .ctl{margin-left:auto}
+  .agentrow{grid-template-columns:minmax(0,1fr) auto 38px}
+  .agentrow.custom{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}
+  .langchips{justify-content:flex-start;max-width:none}
+  .pagehead{flex-direction:column;gap:8px;margin-bottom:18px}
+  .pageedit{margin-top:0}
+}
+
+/* 岛屿主题：一行一张卡，别再套一层卡 */
+html[data-skin=islands] .setrows{background:transparent;border:0;border-radius:0;overflow:visible;display:flex;flex-direction:column;gap:6px}
+html[data-skin=islands] .setrows > * + *{border-top:0}
+html[data-skin=islands] .setrow,html[data-skin=islands] .agentrow{border:.5px solid var(--line);border-radius:10px;background:var(--list)}
+html[data-skin=islands] .setrow.col{border:.5px solid var(--line)}
+html[data-skin=islands] .setgroup{margin-bottom:26px}
+/* 液态玻璃：卡片半透明、面板透一层底色 */
+html[data-skin=glass] .pane{background:linear-gradient(158deg,#edf3f7,#f8f1ec 58%,#f3f4f6)}
+html[data-skin=glass] .setrows{background:rgba(255,255,255,.66);backdrop-filter:blur(22px) saturate(150%);-webkit-backdrop-filter:blur(22px) saturate(150%)}
+html[data-theme=dark][data-skin=glass] .pane{background:linear-gradient(158deg,#232a31,#2b252c 58%,#22242a)}
+html[data-theme=dark][data-skin=glass] .setrows{background:rgba(44,44,48,.66)}
+
+/* ---- 说明浮层 ---- */
+.notes{position:fixed;inset:0;z-index:30;display:none;background:rgba(8,10,14,.42)}
+.notes.open{display:block}
+.notesheet{position:absolute;top:0;right:0;bottom:0;width:min(470px,94vw);display:flex;flex-direction:column;background:var(--list);box-shadow:-20px 0 60px rgba(0,0,0,.3)}
+.notesheet header{flex:none;display:flex;align-items:center;gap:10px;padding:14px 16px 12px;border-bottom:.5px solid var(--line);font-size:13px;font-weight:600}
+.notesheet header .sp{flex:1}
+.notesheet header button{width:24px;height:24px;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:var(--dim);font-size:15px;line-height:1}
+.notesheet header button:hover{background:var(--hover);color:var(--text)}
+.notesbody{flex:1;overflow:auto;padding:16px 18px 34px;font-size:12px;line-height:1.65;color:var(--text)}
+.notesbody .nlead{margin:0 0 16px;color:var(--dim);font-size:11.5px;line-height:1.7}
+.notesbody h4{margin:18px 0 6px;font-size:12px;font-weight:600}
+.notesbody h4:first-of-type{margin-top:0}
+.notesbody ul{margin:0;padding-left:17px;color:var(--dim);font-size:11.5px;line-height:1.7}
+.notesbody li{margin:2px 0}
+.notesbody li b{color:var(--text);font-weight:500}
+.notesbody table{width:100%;border-collapse:collapse;margin:6px 0 2px;font-size:10.5px;line-height:1.55}
+.notesbody th,.notesbody td{padding:6px 7px;border:.5px solid var(--line);text-align:left;vertical-align:top}
+.notesbody th{background:var(--chip);font-weight:600;color:var(--text)}
+.notesbody td{color:var(--dim)}
+.notesbody td b{color:var(--text);font-weight:500}
+.notesbody code{font:10.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;padding:0 3px;border-radius:4px;background:var(--chip);color:var(--text)}
+
+.toast{position:fixed;left:50%;bottom:34px;z-index:50;transform:translate(-50%,12px);padding:8px 14px;border-radius:9px;background:rgba(28,30,34,.92);color:#f2f3f5;font-size:11.5px;box-shadow:0 10px 26px rgba(0,0,0,.3);opacity:0;pointer-events:none;transition:opacity .16s,transform .16s}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body>
+<div class="proto">
+  <span class="badge">PROTOTYPE</span>
+  <span class="note">设置页重设计 · 搜索进索引、结果直接可改 · 页头标记改动 · 文案重写</span>
+  <span class="spacer"></span>
+  <div class="pgroup" data-widths><button data-w="560">560</button><button data-w="720" class="on">720</button><button data-w="960">960</button></div>
+  <div class="pgroup" data-previews><button data-preview="light" class="on">亮</button><button data-preview="dark">暗</button></div>
+  <button class="pbtn" data-notes>设计说明</button>
+</div>
+
+<div class="win" id="win">
+  <aside class="sidebar">
+    <div class="sb-top">
+      <div class="lights"><i class="l red"></i><i class="l yellow"></i><i class="l green"></i><span class="app-name">Bay</span></div>
+      <div class="ws-title"><span class="ws-dot"></span><span style="flex:1">工作区 2</span></div>
+    </div>
+    <div class="sb-scroll">
+      <div class="sec"><span>固定</span><span class="count">2</span></div>
+      <div class="page-item"><span class="g" id="p-ic-work"></span><span class="nm">工作</span></div>
+      <div class="page-item"><span class="g" id="p-ic-dl"></span><span class="nm">下载</span></div>
+      <div class="sec"><span>位置</span></div>
+      <div class="nav-item"><span class="g" id="p-ic-home"></span><span class="nm">主目录</span></div>
+      <div class="nav-item"><span class="g" id="p-ic-apps"></span><span class="nm">应用程序</span></div>
+      <div class="sec"><span>临时</span><span class="count">1</span></div>
+      <div class="page-item focused"><span class="g" id="p-ic-gear"></span><span class="nm">设置</span></div>
+      <div class="page-item newgroup"><span class="g" id="p-ic-plus"></span><span class="nm">新建面板区</span></div>
+    </div>
+  </aside>
+  <section class="main">
+    <div class="panes">
+      <section class="pane" id="pane">
+        <div class="sethead">
+          <span class="ttl"><span id="h-ic-gear"></span>设置</span>
+          <span class="sp"></span>
+          <span class="headsearch"><span id="h-ic-search"></span><input data-q placeholder="搜索设置" autocomplete="off" spellcheck="false" aria-label="搜索设置"><kbd>⌘F</kbd></span>
+          <span class="panebtns"><button title="撑满" aria-label="撑满"><span id="h-ic-max"></span></button><button title="关闭" aria-label="关闭"><span id="h-ic-x"></span></button></span>
+        </div>
+        <div class="setwrap">
+          <nav class="setnav" id="nav" aria-label="设置模块"></nav>
+          <div class="setbody" id="setbody"></div>
+        </div>
+      </section>
+    </div>
+    <div class="status" id="status"></div>
+  </section>
+</div>
+
+<div class="notes" id="notes">
+  <div class="notesheet" role="dialog" aria-label="设计说明">
+    <header><span>设置页重设计 · 说明</span><span class="sp"></span><button data-notesclose aria-label="关闭">×</button></header>
+    <div class="notesbody">
+      <p class="nlead">目标只有一个：让人更快找到并改对一项设置。做法是把「找」和「改」压到同一步，减少翻页与读说明的成本。</p>
+
+      <h4>布局</h4>
+      <ul>
+        <li>索引从 8 项平铺改为 <b>4 组 9 项</b>：显示（外观 / 文件列表）、行为（侧栏与标签 / 搜索 / 编辑器）、能力（Agent / 翻译与结果）、系统（应用与操作 / 数据与关于）。</li>
+        <li>拆开原来最挤的「Agents 与能力」：Agent 只管装没装、用谁；翻译与结果只管发什么、结果面板怎么摆。</li>
+        <li>搜索放进索引顶部，成为常驻入口；窄面板时索引收成图标轨，搜索回到页头（两处共用一个状态）。</li>
+        <li>内容页加页头：这一页是干什么的，以及「改了几项 · 恢复本页」。</li>
+        <li>长参考资料默认折叠：环境说明只看开头四行，类型扩展名收进「查看」。</li>
+        <li>7 种目标语言不再塞进分段控件，改成菜单行；分段控件只留给 2–4 项的选择。</li>
+      </ul>
+
+      <h4>交互</h4>
+      <ul>
+        <li><b>搜索即结果页</b>：按标题、说明、分组说明跨模块匹配；结果按组带「模块 › 分组」路径，控件就地可改，不用先跳过去。空结果给可点的建议词。</li>
+        <li><b>键盘</b>：<code>⌘F</code> 聚焦搜索，<code>Esc</code> 清除，<code>↓</code> / <code>↵</code> 从搜索框直接进第一条结果；索引与控件保持 Tab 顺序，焦点可见。</li>
+        <li><b>改动可见</b>：改过的行标题后一枚小点；页头显示「N 项已改动」，可一键恢复本页默认。</li>
+        <li>切模块或清空搜索直接回到顶部；点控件刷新时不丢滚动位置。</li>
+        <li>普通设置行不做整行点击，只有控件本身响应，避免误触；菜单行仍整行可点。</li>
+      </ul>
+
+      <h4>文案</h4>
+      <ul>
+        <li>行说明只讲「改了会怎样」，不写实现细节；作用范围只说一次（如「只影响之后新开的目录页」写在组头）。</li>
+        <li>短句结尾不加句号，两句以上才用句号；术语跟 <code>GLOSSARY.md</code>：页面、标签、面板区、工作区、目录页。</li>
+        <li>常驻知识不再塞进行说明：<code>.bayignore</code>、类型别名、缓存键都改成折叠或脚注。</li>
+        <li>删除重复句、自证句和「已有页面保持自己的…」这类每行重复的范围说明。</li>
+      </ul>
+
+      <table>
+        <tr><th>位置</th><th>现在</th><th>重设计</th></tr>
+        <tr><td>缓存</td><td>键是路径 + 大小 + 修改时间 + 语言 + agent，任一变化即失效；只在本次运行内有效，不落盘。</td><td>本次运行内复用译文；文件改过或换语言就重跑。</td></tr>
+        <tr><td>默认视图 / 排序</td><td>两行各写一次「已有目录页保持自己的…」</td><td>范围移到组头：「只影响之后新开的目录页」。</td></tr>
+        <tr><td>字体</td><td>点开用上方的搜索框过滤；检测不到的名字也能用…没装的会退回系统默认。</td><td>选一个系统字体；没装时退回系统默认。</td></tr>
+        <tr><td>主题</td><td>结构与材质一起换，明暗另选。</td><td>先挑窗口结构，明暗另选。</td></tr>
+        <tr><td>环境说明</td><td>整段 9 行常驻在页面里。</td><td>默认三行 +「展开全文」；固定不可改放在组头。</td></tr>
+      </table>
+
+      <h4>落到代码</h4>
+      <ul>
+        <li><code>ui/src/settings.ts</code>：行从「拼 HTML」改为「行表 + 渲染器」，搜索直接读行表；导航分组与页头在同一处生成。</li>
+        <li><code>ui/src/style.css</code>：索引分组、搜索框、结果行、页头、改动点、窄面板两段查询。</li>
+        <li><code>ui/src/main.ts</code>：<code>⌘F</code> / <code>Esc</code>、搜索输入、恢复本页、菜单浮层；现有 <code>data-set</code> / <code>data-toggle</code> 绑定不变。</li>
+        <li><code>ui/src/state.ts</code>：导出 <code>DEFAULTS</code>（由 store 初始值派生），供「已改动 / 恢复本页」比较与还原。</li>
+        <li>不动的：动作表、Agent 探测与握手、<code>state.json</code> 存储格式、窗口其它页面。</li>
+      </ul>
+
+      <h4>原型范围</h4>
+      <ul>
+        <li>只模拟设置页本身：文件列表行高 / 字号、Dock 图标、系统默认应用、更新下载这些页面外的效果不在这里演示。</li>
+      </ul>
+
+      <h4>这版不做的</h4>
+      <ul>
+        <li>设置项收藏 / 最近使用、二级导航、独立偏好设置窗口。</li>
+        <li>不新增设置项，也不改任何设置的默认值。</li>
+        <li>搜索不做模糊匹配与拼音：先按子串精确匹配，命中不了再说。</li>
+      </ul>
+    </div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+
+/* ============ 基础 ============ */
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const strip = (s) => String(s).replace(/<[^>]*>/g, '');
+
+const I = {
+  gear: '<svg class="g gearf" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M13.2 6.97 14.96 7.25V8.75L13.2 9.03 12.41 10.94 13.45 12.39 12.39 13.45 10.94 12.41 9.03 13.2 8.75 14.96H7.25L6.97 13.2 5.06 12.41 3.61 13.45 2.55 12.39 3.59 10.94 2.8 9.03 1.04 8.75V7.25L2.8 6.97 3.59 5.06 2.55 3.61 3.61 2.55 5.06 3.59 6.97 2.8 7.25 1.04H8.75L9.03 2.8 10.94 3.59 12.39 2.55 13.45 3.61 12.41 5.06ZM10.6 8a2.6 2.6 0 1 0-5.2 0 2.6 2.6 0 0 0 5.2 0Z"/></svg>',
+  search: '<svg class="g" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg>',
+  sun: '<svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M12.5 3.5l-1.1 1.1M4.6 11.4l-1.1 1.1"/></svg>',
+  list: '<svg class="g" viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h10"/></svg>',
+  panel: '<svg class="g" viewBox="0 0 16 16"><rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M6.4 3.1v9.8"/><path d="M3.4 6.2h1M3.4 8.2h1M3.4 10.2h1"/></svg>',
+  spark: '<svg class="g" viewBox="0 0 16 16"><path d="M8 2.4 9.35 6.65 13.6 8 9.35 9.35 8 13.6 6.65 9.35 2.4 8 6.65 6.65Z"/></svg>',
+  globe: '<svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.2"/><path d="M2.9 8h10.2"/><path d="M8 2.8c1.5 1.5 2.3 3.3 2.3 5.2S9.5 11.7 8 13.2c-1.5-1.5-2.3-3.3-2.3-5.2S6.5 4.3 8 2.8Z"/></svg>',
+  doc: '<svg class="g" viewBox="0 0 16 16"><rect x="3" y="2.5" width="10" height="11" rx="1.6"/><path d="M5.4 6h5.2M5.4 8.4h5.2M5.4 10.8h3.2"/></svg>',
+  terminal: '<svg class="g" viewBox="0 0 16 16"><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.9"/><path d="M4.6 6.2 6.6 8l-2 1.8M8.6 10h2.8"/></svg>',
+  info: '<svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.4"/><circle cx="8" cy="5.4" r=".75" fill="currentColor" stroke="none"/><path d="M8 7.4v3.6"/></svg>',
+  home: '<svg class="g" viewBox="0 0 16 16"><path d="M2.6 7.6 8 2.8l5.4 4.8"/><path d="M4.2 7v6h7.6V7"/></svg>',
+  cloud: '<svg class="g" viewBox="0 0 16 16"><path d="M4.9 11.6h6.6a2.3 2.3 0 0 0 .3-4.6 3.1 3.1 0 0 0-6-.8 2.4 2.4 0 0 0-.9 5.4Z"/></svg>',
+  apps: '<svg class="g" viewBox="0 0 16 16"><rect x="2" y="2.4" width="5" height="5" rx="1.2"/><rect x="9" y="2.4" width="5" height="5" rx="1.2"/><rect x="2" y="9" width="5" height="5" rx="1.2"/><rect x="9" y="9" width="5" height="5" rx="1.2"/></svg>',
+  network: '<svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.2"/><path d="M2.9 8h10.2"/><path d="M8 2.8c1.5 1.5 2.3 3.3 2.3 5.2S9.5 11.7 8 13.2c-1.5-1.5-2.3-3.3-2.3-5.2S6.5 4.3 8 2.8Z"/></svg>',
+  disk: '<svg class="g" viewBox="0 0 16 16"><rect x="2" y="4.2" width="12" height="7.6" rx="1.8"/><circle cx="11.2" cy="8" r="1"/></svg>',
+  trash: '<svg class="g" viewBox="0 0 16 16"><path d="M3.2 4.6h9.6M6.2 4.6V3.2h3.6v1.4M4.4 4.6l.6 8.2a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.2"/></svg>',
+  chevD: '<svg class="g" viewBox="0 0 16 16"><path d="M3.6 6 8 10.4 12.4 6"/></svg>',
+  check: '<svg class="g" viewBox="0 0 16 16"><path d="M3.4 8.4 6.4 11.2 12.6 5"/></svg>',
+  x: '<svg class="g" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4 4 12"/></svg>',
+  max: '<svg class="g" viewBox="0 0 16 16"><path d="M6 2.6H2.6V6M10 13.4h3.4V10"/></svg>',
+  plus: '<svg class="g" viewBox="0 0 16 16"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>',
+  folder: '<svg class="g" viewBox="0 0 16 16"><path d="M2.2 4.6h4l1.2 1.6h6.4v6a1.2 1.2 0 0 1-1.2 1.2H3.4a1.2 1.2 0 0 1-1.2-1.2Z"/></svg>',
+};
+$('#p-ic-work').innerHTML = I.folder;
+$('#p-ic-dl').innerHTML = I.folder;
+$('#p-ic-home').innerHTML = I.home;
+$('#p-ic-apps').innerHTML = I.apps;
+$('#p-ic-gear').innerHTML = I.gear;
+$('#p-ic-plus').innerHTML = I.plus;
+$('#h-ic-gear').innerHTML = I.gear;
+$('#h-ic-search').innerHTML = I.search;
+$('#h-ic-max').innerHTML = I.max;
+$('#h-ic-x').innerHTML = I.x;
+
+/* ============ 选项 ============ */
+const SKINS = [['native', '原生'], ['glass', '液态玻璃'], ['islands', 'Islands']];
+const THEMES = [['system', '跟随系统'], ['light', '亮色'], ['dark', '暗色']];
+const DENS = [['compact', '紧凑'], ['normal', '标准'], ['comfy', '宽松']];
+const TSIZES = [['small', '小'], ['normal', '标准'], ['large', '大']];
+const VIEWS = [['list', '列表'], ['icons', '图标']];
+const SORTS = [['name', '名称'], ['mtime', '修改日期'], ['size', '大小'], ['kind', '种类']];
+const PINS = [['fold', '中间折叠'], ['initial', '逐段首字母'], ['ellipsis', '末尾省略']];
+const CONFLICTS = [['ask', '每次询问'], ['replace', '直接替换'], ['skip', '直接跳过']];
+const FILEICONS = [['bay', 'Bay 内置'], ['material', 'Material'], ['catppuccin', 'Catppuccin']];
+const CATFLAVORS = [['auto', '跟随主题'], ['latte', 'Latte'], ['frappe', 'Frappé'], ['macchiato', 'Macchiato'], ['mocha', 'Mocha']];
+const EDITOR_MODES = [['edit', '编辑'], ['preview', '预览'], ['live', '实时']];
+const RESULT_VIEWS = [['src', '原文'], ['trans', '译文'], ['cmp', '对照']];
+const EXPORTS = [['trans', '译文'], ['cmp', '对照']];
+const OPEN_PLACES = [['group', '当前面板区右侧'], ['ownGroup', '单独一个面板区']];
+const FAMILIES = [['md', 'Markdown'], ['text', '纯文本'], ['data', '数据'], ['config', '配置'], ['code', '代码']];
+const LANGS = [['zh-Hans', '简体中文'], ['zh-Hant', '繁体中文'], ['en', '英语'], ['ja', '日语'], ['ko', '韩语'], ['fr', '法语'], ['de', '德语']];
+const ACCENTS = [['#0a6cff', '蓝'], ['#8e4cf0', '紫'], ['#e0245e', '粉'], ['#c46a00', '橙'], ['#2f9e44', '绿'], ['#73737b', '石墨']];
+const FONTS = [['', '系统默认'], ['SF Pro Text', 'SF Pro Text'], ['SF Pro Display', 'SF Pro Display'], ['PingFang SC', '苹方 PingFang SC'], ['Hiragino Sans GB', '冬青黑体'], ['Songti SC', '宋体-简'], ['Kaiti SC', '楷体-简'], ['Monaco', 'Monaco'], ['Menlo', 'Menlo']];
+const SHAPES = [['bay', '窗外海'], ['blinds', '百叶窗'], ['leaf', '月桂叶'], ['cove', '括号湾']];
+const PALETTES = [['graphite', '石墨'], ['paper', '纸白'], ['peach', '蜜桃'], ['mint', '薄荷'], ['teal', '海玻璃']];
+const ICON_SRC = (shape, palette) => '../../ui/src/assets/appicons/' + shape + '-' + palette + '.svg';
+
+const DEFAULT_IGNORE = ['node_modules/', '.git/', 'target/', 'dist/', 'build/', '.next/', '.venv/'].join('\n');
+const TRANSLATE_RULES = [
+  '你在 Bay 里做翻译。用户消息只给两样东西：一个文件路径，或者要翻的原文，外加目标语言。',
+  '',
+  '· 结果用 `bay_translation` 提交：dst 是译文、src 是对应的原文，total 给总段数，lang 用消息里那个语言标签，path 用消息里那个路径。可以分批提交，同一轮里的几次合成一份。',
+  '· `bay_translation` 不在直连工具里时，先用 ToolSearch 找到它。',
+  '· 段落一一对应：不合并、不拆分、不加标题、不解释。',
+  '· 工具确实用不了：按段落输出 <src>…</src> / <dst>…</dst>，段内不换行。',
+  '· 文件你自己读，别把原文整段贴回对话。',
+].join('\n');
+const ENV = [
+  '你在 Bay 里工作。Bay 是 macOS 上的文件管理器，你通过 ACP 接进来：左边是聊天，右边可能是文件列表或成品面板。',
+  '',
+  'Bay 给你三个工具，它们只做一件事——让东西出现在用户眼前：',
+  '· `bay_translation`：把译文写进译文面板。',
+  '· `bay_point`：在文件列表里圈出几个文件（描边，不改选中）。',
+  '· `bay_open`：把一块面板开到眼前（目录页，或某份译文）。',
+  '',
+  '边界：这三个工具不写文件、不改选中、不关面板、不读布局；文件的读写与脚本执行都用你自己的工具。回执里有 hit / placed / created，拿它判断到底成没成。',
+  '用户看得见的东西才算交付：长内容进面板，聊天里只说话。',
+].join('\n');
+const EXTS = 'Markdown＝md / markdown / mdx；纯文本＝txt / text / log / srt；数据＝json / jsonc / csv / tsv / xml；配置＝yaml / yml / toml / ini / conf / cfg / properties / env；代码＝html / css / js / ts / jsx / tsx / sh / py / go / rs / java / swift / c / cpp / php / sql 等。固定文件名：LICENSE、README、Makefile、Dockerfile、.env、.gitignore 等。';
+
+/* ============ 状态 ============ */
+const DEFAULTS = {
+  hideChrome: false, skin: 'native', glass: 'regular', themeMode: 'system', accent: '',
+  icon: 'bay', palette: 'paper', fileIcons: 'bay', catFlavor: 'auto',
+  listDensity: 'normal', listTextSize: 'normal', fontFamily: '', showHidden: false,
+  defaultMode: 'list', defaultSort: 'name',
+  railStart: false, pinPathStyle: 'fold', newGroupMode: 'current', newGroupPath: '',
+  locCloud: true, locHome: true, locApps: true, locNetwork: true, locVolumes: true, locTrash: true,
+  skipSearchNoise: true, searchIgnore: DEFAULT_IGNORE,
+  agentCommand: '', translateEnabled: true, translateLang: 'zh-Hans', quickLangs: ['zh-Hans', 'en', 'ja'],
+  translateRules: '', compareOpenPlace: 'group', resultView: 'trans', compareSyncScroll: true, exportView: 'trans', cacheEnabled: true,
+  editorMode: 'edit', editFams: [], editPats: '',
+  terminalApp: '', editorApp: '', replaceFinder: false, conflict: 'ask',
+  updateAutoDownload: true,
+};
+const clone = (v) => (Array.isArray(v) ? v.slice() : v);
+const state = Object.assign({}, structuredClone(DEFAULTS), { theme: 'light', q: '', mod: 'appearance', envOpen: false });
+
+const isChanged = (key) => JSON.stringify(state[key]) !== JSON.stringify(DEFAULTS[key]);
+const rowKeys = (r) => r.keys || (r.k ? [r.k] : []);
+const rowChanged = (r) => rowKeys(r).some(isChanged);
+
+/* ============ 控件 ============ */
+const seg = (key, options) =>
+  '<span class="seg">' + options.map(([v, label]) =>
+    '<button data-set="' + key + '" data-value="' + esc(v) + '" aria-pressed="' + (state[key] === v) + '" class="' + (state[key] === v ? 'on' : '') + '">' + esc(label) + '</button>').join('') + '</span>';
+
+const switchBtn = (key, label) =>
+  '<button class="switch' + (state[key] ? ' on' : '') + '" role="switch" aria-checked="' + !!state[key] + '" aria-label="' + esc(label) + '" data-toggle="' + key + '"></button>';
+
+const accentPicker = () => {
+  const custom = !!state.accent && !ACCENTS.some(([hex]) => hex === state.accent);
+  return '<span class="swatchrow">' +
+    '<button class="swatch' + (state.accent === '' ? ' on' : '') + '" data-set="accent" data-value="" title="海青（默认）" aria-label="海青（默认）" aria-pressed="' + (state.accent === '') + '" style="background:linear-gradient(135deg,#1f8f81 50%,#3fb6a8 50%)"></button>' +
+    ACCENTS.map(([hex, label]) =>
+      '<button class="swatch' + (state.accent === hex ? ' on' : '') + '" data-set="accent" data-value="' + hex + '" title="' + label + '" aria-label="' + label + '" aria-pressed="' + (state.accent === hex) + '" style="background:' + hex + '"></button>').join('') +
+    '<label class="colorwell' + (custom ? ' on' : '') + '" title="自定义强调色"><input type="color" data-accentpick value="' + (state.accent || '#1f8f81') + '" aria-label="自定义强调色"></label>' +
+    '<span class="swatchhex">' + (state.accent || '内置') + '</span></span>';
+};
+
+const iconPicker = () =>
+  '<span class="iconpick"><span class="iconnow"><img src="' + ICON_SRC(state.icon, state.palette) + '" alt="' + SHAPES.find(([id]) => id === state.icon)[1] + '"></span>' +
+  '<span class="iconopts">' + SHAPES.map(([id, label]) =>
+    '<button data-set="icon" data-value="' + id + '" title="' + label + '" aria-pressed="' + (state.icon === id) + '" class="' + (state.icon === id ? 'on' : '') + '"><img src="' + ICON_SRC(id, state.palette) + '" alt=""></button>').join('') +
+  '</span></span>';
+
+const palettePicker = () =>
+  '<span class="iconopts">' + PALETTES.map(([id, label]) =>
+    '<button data-set="palette" data-value="' + id + '" title="' + label + '" aria-pressed="' + (state.palette === id) + '" class="' + (state.palette === id ? 'on' : '') + '"><img src="' + ICON_SRC(state.icon, id) + '" alt=""></button>').join('') + '</span>';
+
+const chips = (key, options, extra = '') =>
+  '<span class="langchips' + extra + '">' + options.map(([v, label]) => {
+    const on = state[key].includes(v);
+    return '<button class="langchip' + (on ? ' on' : '') + '" data-chip="' + key + '" data-value="' + v + '" aria-pressed="' + on + '">' + label + '</button>';
+  }).join('') + '</span>';
+
+const langLabel = (v) => (LANGS.find(([id]) => id === v) || ['', v])[1];
+const famLabel = (v) => (FAMILIES.find(([id]) => id === v) || ['', v])[1];
+
+/* ============ 行 ============ */
+function rowHTML(r, crumb) {
+  const cr = crumb ? '<span class="crumb">' + esc(crumb) + '</span>' : '';
+  const dot = rowChanged(r) ? '<i class="modot" title="已改动"></i>' : '';
+  const title = '<span class="rowt">' + (r.icon ? '<span class="rowic">' + I[r.icon] + '</span>' : '') + '<b>' + esc(r.t) + '</b>' + dot + '</span>';
+  const desc = r.d ? '<span class="desc' + (r.mono ? ' mono' : '') + '">' + r.d + '</span>' : '';
+  const label = '<span class="lbl">' + cr + title + desc + '</span>';
+
+  if (r.kind === 'agent') return agentRow(r.agent, cr);
+  if (r.kind === 'agentcustom') return agentCustom(cr);
+
+  if (r.kind === 'pick') {
+    const on = state[r.k] === r.v;
+    return '<button class="setrow pick' + (on ? ' on' : '') + '" role="radio" aria-checked="' + on + '" data-set="' + r.k + '" data-value="' + esc(r.v) + '" data-title="' + esc(r.t) + '">' +
+      label + '<span class="mark">' + I.check + '</span></button>';
+  }
+  if (r.kind === 'link') {
+    return '<button class="setrow linkrow" ' + (r.act || '') + ' data-title="' + esc(r.t) + '">' + label +
+      '<span class="val' + (r.danger ? ' danger' : '') + '">' + r.v() + (r.arrow === false ? '' : I.chevD) + '</span></button>';
+  }
+  if (r.kind === 'col') {
+    return '<div class="setrow col" data-title="' + esc(r.t) + '">' + label + '<span class="ctlcol">' + r.c() + '</span></div>';
+  }
+  if (r.kind === 'env') {
+    const open = state.envOpen;
+    const body = open ? ENV : ENV.split('\n').slice(0, 4).join('\n');
+    return '<div class="setrow col" data-title="环境说明">' + cr + '<pre class="envnote">' + esc(body) + '</pre>' +
+      '<span class="rulefoot"><span class="rulenote">只读</span><span class="sp"></span>' +
+      '<button class="linkbtn" data-envmore="1">' + (open ? '收起' : '展开全文') + '</button></span></div>';
+  }
+  return '<div class="setrow" data-title="' + esc(r.t) + '">' + label + '<span class="ctl">' + r.c() + '</span></div>';
+}
+
+const AGENTS = [
+  { id: 'codex', name: 'Codex', command: 'npx -y @agentclientprotocol/codex-acp', note: '官方适配器；首次 npx 要下载，会等几十秒到几分钟。', status: ['首次使用会下载', '', 'Node 24'] },
+  { id: 'claude', name: 'Claude Code', command: 'npx -y @agentclientprotocol/claude-agent-acp', note: '需要 Node 22 以上；登录只能在终端里做。', status: ['首次使用会下载', '', 'Node 22+'], login: 'claude /login' },
+  { id: 'dsh', name: 'DeepSeek Harness', command: 'dsh acp', note: '本机 CLI；provider 没配好时建会话会报 NO_ADAPTER。', status: ['已装', '', '/opt/homebrew/bin/dsh'] },
+  { id: 'opencode', name: 'OpenCode', command: 'opencode acp', note: '本机 CLI；先跑一次 opencode auth login。', status: ['本机没找到', 'off', ''] },
+];
+
+function agentRow(a, cr) {
+  const current = state.agentCommand === a.command;
+  const st = current ? (a.id === 'claude' ? ['需登录', 'warn', a.login] : ['可用', 'ok', a.status[2]]) : a.status;
+  const [word, mark, detail] = st;
+  const action = current && a.id === 'claude' ? '<button class="linkbtn" data-copy="' + esc(a.login) + '">登录命令</button>' : '';
+  const ev = !action && detail ? '<span class="ev" title="' + esc(detail) + '">' + esc(detail) + '</span>' : '';
+  return '<div class="agentrow' + (current ? ' on' : '') + '" data-title="' + esc(a.name) + '">' +
+    '<span class="lbl">' + (cr || '') + '<span class="rowt"><b>' + a.name + '</b></span><span class="desc">' + a.note + '</span></span>' +
+    '<span class="agentst"><span class="st"><span class="adot ' + mark + '"></span>' + word + '</span>' + (ev || '') + '</span>' +
+    '<button class="switch' + (current ? ' on' : '') + '" role="switch" aria-checked="' + current + '" aria-label="用 ' + esc(a.name) + '" data-agentswitch="' + esc(a.command) + '"></button></div>';
+}
+
+function agentCustom(cr) {
+  const custom = state.agentCommand !== '' && !AGENTS.some((a) => a.command === state.agentCommand);
+  const presetOn = AGENTS.some((a) => a.command === state.agentCommand);
+  const word = custom ? '待连接' : presetOn ? '未选中' : '未配置';
+  return '<div class="agentrow custom" data-title="自定义">' +
+    '<span class="lbl">' + (cr || '') + '<span class="rowt"><b>自定义</b></span><span class="desc">填一个 ACP 启动命令；填了即选中。</span></span>' +
+    '<input class="cmdinput" data-text="agentCommand" value="' + esc(custom ? state.agentCommand : '') + '" placeholder="例如 npx -y qwen-acp" aria-label="自定义启动命令" autocomplete="off" spellcheck="false">' +
+    '<span class="agentst"><span class="st"><span class="adot ' + (custom ? 'warn' : 'off') + '"></span>' + word + '</span></span></div>';
+}
+
+/* ============ 模块 ============ */
+function appearanceModule() {
+  return {
+    id: 'appearance', name: '外观', icon: 'sun', blurb: '窗口的样子：材质、明暗、强调色与图标。',
+    keys: ['hideChrome', 'skin', 'glass', 'themeMode', 'accent', 'icon', 'palette', 'fileIcons', 'catFlavor'],
+    groups: [
+      { title: '窗口', rows: [
+        { k: 'hideChrome', t: '隐藏工具栏与状态栏', d: '收起顶栏与底栏，把高度还给列表；侧栏右下角的按钮随时切回。', c: () => switchBtn('hideChrome', '隐藏工具栏与状态栏') },
+      ] },
+      { title: '结构与材质', rows: [
+        { k: 'skin', t: '主题', d: '先挑窗口结构，明暗另选。', c: () => seg('skin', SKINS) },
+        ...(state.skin === 'glass' ? [{ k: 'glass', t: '玻璃档位', d: 'Clear 让壁纸颜色透进列表，Regular 更实。', c: () => seg('glass', [['regular', 'Regular'], ['clear', 'Clear']]) }] : []),
+        { k: 'themeMode', t: '明暗', d: '跟随系统会跟着 macOS 的明暗切换。', c: () => seg('themeMode', THEMES) },
+        { k: 'accent', t: '强调色', d: '选中、焦点边框与开关都用它。', c: () => accentPicker() },
+      ] },
+      { title: '图标', rows: [
+        { k: 'palette', t: '图标配色', d: '应用图标的底色，五档挑一个。', c: () => palettePicker() },
+        { k: 'icon', t: '应用图标', d: 'Dock 里正在运行的 Bay 图标。', c: () => iconPicker() },
+        { k: 'fileIcons', t: '文件图标', d: '列表、侧栏与标签里的文件图标。', c: () => seg('fileIcons', FILEICONS) },
+        ...(state.fileIcons === 'catppuccin' ? [{ k: 'catFlavor', t: 'Catppuccin 风味', d: '跟随明暗换：亮色 Latte，暗色 Mocha。', c: () => seg('catFlavor', CATFLAVORS) }] : []),
+      ] },
+    ],
+  };
+}
+
+function listModule() {
+  return {
+    id: 'list', name: '文件列表', icon: 'list', blurb: '每条目录页怎么排、怎么显示。',
+    keys: ['listDensity', 'listTextSize', 'fontFamily', 'showHidden', 'defaultMode', 'defaultSort'],
+    groups: [
+      { title: '列表', rows: [
+        { k: 'listDensity', t: '行间距', d: '一行多高，决定一屏能看几条。', c: () => seg('listDensity', DENS) + '<span class="val num">' + ({ compact: 24, normal: 28, comfy: 34 }[state.listDensity]) + 'px</span>' },
+        { k: 'listTextSize', t: '文字大小', d: '列表正文字号，表头跟着小 1px。', c: () => seg('listTextSize', TSIZES) + '<span class="val num">' + ({ small: 12, normal: 12.5, large: 14 }[state.listTextSize]) + 'px</span>' },
+        { k: 'fontFamily', t: '字体', d: '选一个系统字体；没装时退回系统默认。', c: () => '<button class="fontfield" data-menu="font" aria-haspopup="menu"><span class="fv">' + esc(state.fontFamily || '系统默认') + '</span>' + I.chevD + '</button>' },
+        { k: 'showHidden', t: '显示隐藏文件', d: '以点开头的文件与目录也显示。<kbd>⌘⇧.</kbd> 随时切换。', c: () => switchBtn('showHidden', '显示隐藏文件') },
+      ] },
+      { title: '新开的目录页', desc: '只影响之后新开的目录页；已经打开的保持各自的视图与排序。', rows: [
+        { k: 'defaultMode', t: '默认视图', c: () => seg('defaultMode', VIEWS) },
+        { k: 'defaultSort', t: '默认排序', c: () => seg('defaultSort', SORTS) },
+      ] },
+    ],
+  };
+}
+
+function sidebarModule() {
+  const picks = [
+    ['current', '从当前路径', '复制焦点面板的目录；焦点不是目录页时打开欢迎页。'],
+    ['home', '主目录', '每次从 ~ 开始。'],
+    ['agent', 'Agent', '一块 Agent 面板，用焦点面板的目录拉起。'],
+    ['welcome', '欢迎页', '大路径输入框、快捷键和小贴士，当空白页用。'],
+    ['path', '自定义路径', '固定打开下面这个目录。'],
+  ];
+  return {
+    id: 'sidebar', name: '侧栏与标签', icon: 'panel', blurb: '侧栏里有哪些标签，新建面板区装什么。',
+    keys: ['railStart', 'pinPathStyle', 'newGroupMode', 'newGroupPath', 'locCloud', 'locHome', 'locApps', 'locNetwork', 'locVolumes', 'locTrash'],
+    groups: [
+      { title: '侧栏', rows: [
+        { k: 'railStart', t: '启动时收起侧栏', d: '启动时只留一条窄轨；⌘S 随时展开。', c: () => switchBtn('railStart', '启动时收起侧栏') },
+        { k: 'pinPathStyle', t: '固定标签的路径', d: '固定标签第二行怎么显示长路径。', c: () => seg('pinPathStyle', PINS) },
+      ] },
+      { title: '新建面板区', desc: '⌘T 与侧栏末尾的「＋」都按这里装内容；任何页面上都能新建。', rows: [
+        ...picks.map(([v, t, d]) => ({ kind: 'pick', k: 'newGroupMode', v, t, d })),
+        ...(state.newGroupMode === 'path' ? [{ kind: 'col', k: 'newGroupPath', t: '目录', d: '支持 <code>~</code>；留空或找不到时打开欢迎页。', c: () => '<input class="cmdinput" data-text="newGroupPath" value="' + esc(state.newGroupPath) + '" placeholder="/Users/you/Projects" aria-label="自定义路径" autocomplete="off" spellcheck="false">' }] : []),
+      ] },
+      { title: '默认固定标签', desc: '每个工作区都带这几枚标签；关掉即移除，打开补回一枚关着的。', rows: [
+        { k: 'locCloud', t: 'iCloud 云盘', d: '未开启时不会出现。', icon: 'cloud', c: () => switchBtn('locCloud', 'iCloud 云盘') },
+        { k: 'locHome', t: '主目录', d: '当前用户的 <code>~</code>。', icon: 'home', c: () => switchBtn('locHome', '主目录') },
+        { k: 'locApps', t: '应用程序', d: '<code>/Applications</code>。', icon: 'apps', c: () => switchBtn('locApps', '应用程序') },
+        { k: 'locNetwork', t: '网络', d: '已挂载的服务器与共享。', icon: 'network', c: () => switchBtn('locNetwork', '网络') },
+        { k: 'locVolumes', t: '硬盘与卷', d: '随卷插拔增删，不能取消固定。', icon: 'disk', c: () => switchBtn('locVolumes', '硬盘与卷') },
+        { k: 'locTrash', t: '废纸篓', d: '也是拖放的落点。', icon: 'trash', c: () => switchBtn('locTrash', '废纸篓') },
+      ] },
+    ],
+  };
+}
+
+function searchModule() {
+  return {
+    id: 'search', name: '搜索', icon: 'search', blurb: '递归搜索时跳过哪些目录与文件。',
+    keys: ['skipSearchNoise', 'searchIgnore'],
+    notes: ['在被搜索的目录里放一个 <code>.bayignore</code>，只对该目录及其子目录生效，与全局规则叠加。'],
+    groups: [
+      { title: '过滤规则', rows: [
+        { k: 'skipSearchNoise', t: '搜索时应用过滤规则', d: '关掉等于不跳过任何东西，全量递归。', c: () => switchBtn('skipSearchNoise', '搜索时应用过滤规则') },
+        { kind: 'col', k: 'searchIgnore', keys: ['searchIgnore'], t: '全局过滤规则', d: '一行一条，语法同 <code>.gitignore</code>；命中目录就跳过，命中文件就不列出。', c: () => rulesBox('searchIgnore', state.searchIgnore, '全局过滤规则', [
+          '<span class="ignorecount' + (countRules(state.searchIgnore) ? '' : ' countwarn') + '" data-count="ignore">' + ignoreCountText(state.searchIgnore) + '</span>',
+          '<span class="rulenote">· 不区分大小写 · 只作用于搜索</span>',
+          '<span class="sp"></span>',
+          '<button class="linkbtn" data-ignorereset="1">恢复默认</button>',
+        ]) },
+      ] },
+    ],
+  };
+}
+
+function agentModule() {
+  const rows = AGENTS.map((a) => ({ kind: 'agent', keys: [], t: a.name, d: a.note, agent: a }));
+  rows.push({ kind: 'agentcustom', keys: [], t: '自定义', d: '填一个 ACP 启动命令；填了即选中。' });
+  return {
+    id: 'agent', name: 'Agent', icon: 'spark', blurb: '选一个本机装好的 agent，负责翻译与面板里的对话。',
+    keys: ['agentCommand'],
+    groups: [
+      { title: 'Agent', desc: '进这一页探一次本机装了什么；开关＝当前用谁，打开就连一次。', rows },
+      { title: '环境说明', desc: '所有能力共用，固定不可改；建会话时追加到系统提示词。', rows: [{ kind: 'env', t: '环境说明', d: '固定不可改；建会话时追加到系统提示词。' }] },
+    ],
+  };
+}
+
+function translateModule() {
+  return {
+    id: 'translate', name: '翻译与结果', icon: 'globe', blurb: '翻译发什么、结果面板怎么摆。',
+    keys: ['translateEnabled', 'translateLang', 'quickLangs', 'translateRules', 'compareOpenPlace', 'resultView', 'compareSyncScroll', 'exportView', 'cacheEnabled'],
+    groups: [
+      {
+        title: '翻译',
+        desc: '行右键、拖到 Agent 面板、输入框 <code>/translate</code> 都用它。',
+        off: !state.translateEnabled,
+        rows: [
+          { k: 'translateEnabled', t: '启用翻译', d: '关掉后这些动作从所有菜单和面板里消失。', c: () => switchBtn('translateEnabled', '启用翻译') },
+          { kind: 'link', k: 'translateLang', t: '目标语言', d: '「翻译」不带参数时用它。', act: 'data-menu="lang" aria-haspopup="menu"', v: () => esc(langLabel(state.translateLang)) },
+          { kind: 'col', k: 'quickLangs', keys: ['quickLangs'], t: '「翻译为 ▸」的常用语言', d: '最多三项；满了再点新的会顶掉最早那个。', c: () => chips('quickLangs', LANGS, ' left') },
+          { kind: 'col', k: 'translateRules', keys: ['translateRules'], t: '翻译规则', d: '只写这条能力的交付规矩，跟在环境说明后面交给 agent。', c: () => rulesBox('translateRules', state.translateRules.trim() ? state.translateRules : TRANSLATE_RULES, '翻译规则', [
+            '<span class="promptstate" data-count="prompt">' + (state.translateRules.trim() ? '自定义' : '内置默认') + '</span>',
+            '<span class="rulenote">· 空值＝内置那份 · 改完从下一场会话生效</span>',
+            '<span class="sp"></span>',
+            '<button class="linkbtn" data-promptreset="1"' + (state.translateRules.trim() ? '' : ' disabled') + '>恢复默认</button>',
+          ]) },
+          { kind: 'col', t: '每轮发出去的用户消息', d: '文件给路径，贴文本给原文；规则不进这条消息。', c: () => '<span class="msgpreview" title="翻成简体中文：/Users/you/Documents/季度报告.pdf">翻成' + langLabel(state.translateLang) + '：/Users/you/Documents/季度报告.pdf</span>' },
+        ],
+      },
+      { title: '结果面板', desc: '译文、原文与对照都在这块面板里看。', rows: [
+        { k: 'compareOpenPlace', t: '打开的位置', c: () => seg('compareOpenPlace', OPEN_PLACES) },
+        { k: 'resultView', t: '默认视图', d: '打开时落在哪一态；之后这块面板记住你切的。', c: () => seg('resultView', RESULT_VIEWS) },
+        { k: 'compareSyncScroll', t: '对照同步滚动', d: '上下两块按同一比例滚动，滚到底一起到底。', c: () => switchBtn('compareSyncScroll', '对照同步滚动') },
+        { k: 'exportView', t: '导出默认', d: '「导出…」导出哪一份。', c: () => seg('exportView', EXPORTS) },
+      ] },
+      { title: '缓存', desc: '省掉重复的重跑；只存在内存里，退出 Bay 即清空。', rows: [
+        { k: 'cacheEnabled', t: '复用上次结果', d: '本次运行内复用译文；文件改过或换语言就重跑。', c: () => switchBtn('cacheEnabled', '复用上次结果') },
+      ] },
+    ],
+  };
+}
+
+function editorModule() {
+  return {
+    id: 'editor', name: '编辑器', icon: 'doc', blurb: '哪些文件双击就进编辑页，打开时落在哪一态。',
+    keys: ['editorMode', 'editFams', 'editPats'],
+    notes: [
+      'Markdown 才有预览与实时，其他文本只有源码编辑。外部编辑器在「应用与操作」里选，和这里互不影响。' +
+      '<br><button class="linkbtn" data-extmore="1">各类型包含哪些扩展名</button><span class="extlist hide">' + EXTS + '</span>',
+    ],
+    groups: [
+      { title: '内置编辑器', rows: [
+        { k: 'editorMode', t: '打开 Markdown 时的模式', d: '新开编辑页的默认形态；之后在面板工具区切换只作用于那一块。', c: () => seg('editorMode', EDITOR_MODES) },
+        { kind: 'col', k: 'editFams', keys: ['editFams'], t: '双击直接编辑', d: '选中的类型双击（或 ⌘↓ / ⌘O）直接进编辑页，其余交给系统默认应用。', c: () => chips('editFams', FAMILIES, ' left') },
+        { kind: 'col', k: 'editPats', keys: ['editPats'], t: '再补几条通配', d: '一行一条，按文件名匹配；和上面的类型是「或」。', c: () => rulesBox('editPats', state.editPats, '双击直接编辑的通配规则', [
+          '<span class="editcount" data-count="edit">' + (countRules(state.editPats) ? countRules(state.editPats) + ' 条规则' : '没填就只按上面的类型') + '</span>',
+          '<span class="rulenote">· 不区分大小写 · 只作用于双击 / ⌘↓ / ⌘O</span>',
+        ], '*.draft&#10;notes-*', true) },
+      ] },
+    ],
+  };
+}
+
+function appsModule() {
+  return {
+    id: 'apps', name: '应用与操作', icon: 'terminal', blurb: '终端、编辑器、访达与同名文件的处理。',
+    keys: ['terminalApp', 'editorApp', 'conflict'],
+    groups: [
+      { title: '外部应用', desc: '窗口工具栏「打开」组用它们打开当前目录。', rows: [
+        { kind: 'link', k: 'terminalApp', t: '默认终端', act: 'data-menu="terminal" aria-haspopup="menu"', v: () => esc(state.terminalApp || 'iTerm') },
+        { kind: 'link', k: 'editorApp', t: '默认编辑器', act: 'data-menu="editor" aria-haspopup="menu"', v: () => esc(state.editorApp || 'Visual Studio Code') },
+      ] },
+      { title: '访达', rows: [
+        { kind: 'link', k: 'replaceFinder', t: '「在访达中显示」使用', d: '第三方应用里调用「在访达中显示」时，交给访达还是 Bay。', act: 'data-menu="finder" aria-haspopup="menu"', v: () => esc(state.replaceFinder ? 'Bay' : '访达') },
+      ], banner: () => state.replaceFinder
+        ? '<div class="setbanner warn"><span class="tag">待重启</span><span>已写入系统设置：文件夹默认应用 = Bay。重启系统后才生效，第三方应用也要重启一次。</span></div>'
+        : '<div class="setbanner ok"><span class="tag">当前</span><span>「在访达中显示」由访达处理；改成 Bay 会写进系统设置，重启后生效。</span></div>' },
+      { title: '文件操作', rows: [
+        { k: 'conflict', t: '冲突处理', d: '复制或移动遇到同名文件时。', c: () => seg('conflict', CONFLICTS) },
+      ] },
+    ],
+  };
+}
+
+function dataModule() {
+  return {
+    id: 'data', name: '数据与关于', icon: 'info', blurb: '设置存在哪、怎么重置，以及版本与更新。',
+    keys: ['updateAutoDownload'],
+    groups: [
+      { title: '数据', rows: [
+        { kind: 'link', t: '数据位置', d: '<span class="mono">~/Library/Application Support/Bay/state.json</span>', act: 'data-reveal', arrow: false, v: () => '在 Finder 中显示 ›' },
+        { kind: 'link', t: '重置所有设置', d: '清空全部设置，重启后回到默认；磁盘上的文件不动。', act: 'data-resetstate', arrow: false, danger: true, v: () => '重置…' },
+      ] },
+      { title: '关于', rows: [
+        { kind: 'row', t: '版本', d: '更新来自 GitHub 上的 Release，与 Homebrew 是同一个包。', c: () => '<span class="val num">0.1.9</span><button class="linkbtn" data-update="1">检查更新</button>' },
+        { k: 'updateAutoDownload', t: '静默下载更新', d: '查到新版本先在后台下好，之后点「安装」不用再等。', c: () => switchBtn('updateAutoDownload', '静默下载更新') },
+        { kind: 'link', t: '快捷键与说明', d: '全部快捷键、区域划分与分栏规则。', act: 'data-help', v: () => '›', arrow: false },
+      ] },
+    ],
+  };
+}
+
+let MODS = [];
+let MOD_NAME = {};
+function buildModules() {
+  MODS = [appearanceModule(), listModule(), sidebarModule(), searchModule(), agentModule(), translateModule(), editorModule(), appsModule(), dataModule()];
+  MOD_NAME = Object.fromEntries(MODS.map((m) => [m.id, m.name]));
+}
+const NAV_GROUPS = [
+  { name: '显示', mods: ['appearance', 'list'] },
+  { name: '行为', mods: ['sidebar', 'search', 'editor'] },
+  { name: '能力', mods: ['agent', 'translate'] },
+  { name: '系统', mods: ['apps', 'data'] },
+];
+
+function rulesBox(key, value, label, foot, placeholder, compact) {
+  return '<textarea class="rulesarea" data-text="' + key + '" spellcheck="false" aria-label="' + label + '"' +
+    (placeholder ? ' placeholder="' + placeholder + '"' : '') + (compact ? ' style="min-height:86px"' : '') + '>' + esc(value) + '</textarea>' +
+    '<span class="rulefoot">' + foot.join('') + '</span>';
+}
+
+/* ============ 搜索 / 渲染 ============ */
+let REG = [];
+
+function activeKeys(m) {
+  return m.keys.filter((k) => {
+    if (k === 'glass') return state.skin === 'glass';
+    if (k === 'catFlavor') return state.fileIcons === 'catppuccin';
+    if (k === 'newGroupPath') return state.newGroupMode === 'path';
+    return true;
+  });
+}
+
+function pageHTML(m) {
+  const changed = activeKeys(m).filter(isChanged).length;
+  const groups = m.groups.map((g) => groupHTML(m, g)).join('');
+  const notes = (m.notes || []).map((n) => '<p class="modnote">' + n + '</p>').join('');
+  return '<div class="setinner">' +
+    '<header class="pagehead"><span class="phtext"><h2>' + m.name + '</h2><p>' + m.blurb + '</p></span>' +
+    (changed ? '<span class="pageedit"><i class="dot"></i>' + changed + ' 项已改动<button class="ghostbtn" data-resetpage="' + m.id + '">恢复本页</button></span>' : '') +
+    '</header>' + groups + notes + '</div>';
+}
+
+function groupHTML(m, g) {
+  const rows = g.rows.map((r) => {
+    REG.push({ mod: m.id, g: g.title, gd: g.desc || '', row: r });
+    return rowHTML(r);
+  }).join('');
+  const head = g.desc
+    ? '<div class="grphead"><span class="lbl"><b>' + g.title + '</b><span class="desc">' + g.desc + '</span></span>' + (g.ctl ? '<span class="grpctl">' + g.ctl() + '</span>' : '') + '</div>'
+    : '<h3 class="grptitle">' + g.title + '</h3>';
+  return '<section class="setgroup">' + head + '<div class="setrows' + (g.off ? ' off' : '') + '">' + rows + '</div>' + (g.banner ? g.banner() : '') + '</section>';
+}
+
+const navSearchHTML = () =>
+  '<span class="navsearch">' + I.search +
+  '<input data-q value="' + esc(state.q) + '" placeholder="搜索设置" autocomplete="off" spellcheck="false" aria-label="搜索设置">' +
+  (state.q ? '<button class="clear" data-clearq aria-label="清除搜索">×</button>' : '<kbd>⌘F</kbd>') +
+  '</span>';
+
+function navHTML() {
+  const q = state.q.trim().toLowerCase();
+  const counts = {};
+  if (q) REG.forEach((e) => { if (matches(e, q)) counts[e.mod] = (counts[e.mod] || 0) + 1; });
+  const items = NAV_GROUPS.map((group) =>
+    '<div class="navcap">' + group.name + '</div>' + group.mods.map((id) => {
+      const m = MODS.find((x) => x.id === id);
+      const cur = !q && state.mod === id;
+      const n = counts[id] || 0;
+      return '<button class="navbtn" data-nav="' + id + '"' + (cur ? ' aria-current="page"' : '') + (q && !n ? ' data-dim="1"' : '') + ' title="' + m.name + '">' +
+        I[m.icon] + '<span class="nm">' + m.name + '</span>' + (q && n ? '<span class="navbadge">' + n + '</span>' : '') + '</button>';
+    }).join('')).join('');
+  return navSearchHTML() + '<div class="navscroll">' + items + '</div>';
+}
+
+function matches(e, q) {
+  const text = [MOD_NAME[e.mod], e.g, strip(e.gd), e.row.t, strip(e.row.d || ''), e.row.agent ? e.row.agent.note : ''].join(' ').toLowerCase();
+  return text.includes(q);
+}
+
+function resultsHTML() {
+  const q = state.q.trim().toLowerCase();
+  const terms = q ? REG.filter((e) => matches(e, q)) : [];
+  const mods = new Set(terms.map((e) => e.mod));
+  if (!terms.length) {
+    return '<div class="setinner"><header class="pagehead"><span class="phtext"><h2>搜索结果</h2><p>「' + esc(state.q.trim()) + '」没有匹配的设置。</p></span><button class="ghostbtn" data-clearq>清除搜索</button></header>' +
+      '<div class="emptysearch">' + I.search + '<b>没有找到「' + esc(state.q.trim()) + '」</b><p>换个词试试：</p><div class="suggests">' +
+      ['强调色', '终端', '过滤', '更新', '字体'].map((s) => '<button data-suggest="' + s + '">' + s + '</button>').join('') +
+      '</div></div></div>';
+  }
+  return '<div class="setinner"><header class="pagehead"><span class="phtext"><h2>搜索结果</h2><p>「' + esc(state.q.trim()) + '」· ' + terms.length + ' 项 · ' + mods.size + ' 个页面</p></span><button class="ghostbtn" data-clearq>清除搜索</button></header>' +
+    '<div class="setrows searchrows">' + terms.map((e, i) => {
+      const prev = terms[i - 1];
+      const same = prev && prev.mod === e.mod && prev.g === e.g;
+      return rowHTML(e.row, same ? '' : MOD_NAME[e.mod] + ' › ' + e.g);
+    }).join('') + '</div></div>';
+}
+
+function renderStatus(mod) {
+  $('#status').innerHTML = '<span class="identity">' + I.gear + '<span>设置 · ' + (state.q.trim() ? '搜索' : mod.name) + '</span></span><span class="right">工作区 2 · 单栏</span>';
+}
+
+function syncHeaderSearch() {
+  const input = $('.headsearch input');
+  if (input && input.value !== state.q) input.value = state.q;
+}
+
+function render(opts = {}) {
+  const body = $('#setbody');
+  const prev = body.scrollTop;
+  applyLook();
+  buildModules();
+  REG = [];
+  const pages = {};
+  for (const m of MODS) pages[m.id] = pageHTML(m);
+  $('#nav').innerHTML = navHTML();
+  body.innerHTML = state.q.trim() ? resultsHTML() : pages[state.mod];
+  body.scrollTop = opts.reset ? 0 : prev;
+  syncHeaderSearch();
+  renderStatus(MODS.find((m) => m.id === state.mod) || MODS[0]);
+  paintDynamic();
+}
+
+/* ============ 主题 / 强调色 ============ */
+function applyLook() {
+  document.documentElement.dataset.theme = state.theme;
+  document.documentElement.dataset.skin = state.skin;
+  document.body.classList.toggle('nochrome', state.hideChrome);
+  $$('[data-preview]').forEach((b) => b.classList.toggle('on', b.dataset.preview === state.theme));
+  const root = document.documentElement.style;
+  if (state.accent) {
+    const [accent, sel, soft] = accentVars(state.accent, state.theme === 'dark');
+    root.setProperty('--accent', accent);
+    root.setProperty('--accent-sel', sel);
+    root.setProperty('--accent-soft', soft);
+  } else {
+    root.removeProperty('--accent');
+    root.removeProperty('--accent-sel');
+    root.removeProperty('--accent-soft');
+  }
+}
+
+function accentVars(hex, dark) {
+  const r = parseInt(hex.slice(1, 3), 16), g = parseInt(hex.slice(3, 5), 16), b = parseInt(hex.slice(5, 7), 16);
+  const [h, s, l] = rgbToHsl(r, g, b);
+  return [hex, hslToHex(h, s, Math.min(l, 0.28)), 'rgba(' + r + ', ' + g + ', ' + b + ', ' + (dark ? 0.2 : 0.13) + ')'];
+}
+function rgbToHsl(r, g, b) {
+  const [rf, gf, bf] = [r / 255, g / 255, b / 255];
+  const max = Math.max(rf, gf, bf), min = Math.min(rf, gf, bf), d = max - min;
+  const l = (max + min) / 2;
+  if (!d) return [0, 0, l];
+  const s = d / (1 - Math.abs(2 * l - 1));
+  const h = max === rf ? 60 * (((gf - bf) / d) % 6) : max === gf ? 60 * ((bf - rf) / d + 2) : 60 * ((rf - gf) / d + 4);
+  return [h < 0 ? h + 360 : h, s, l];
+}
+function hslToHex(h, s, l) {
+  const c = (1 - Math.abs(2 * l - 1)) * s, hp = h / 60, x = c * (1 - Math.abs((hp % 2) - 1));
+  const [r, g, b] = hp < 1 ? [c, x, 0] : hp < 2 ? [x, c, 0] : hp < 3 ? [0, c, x] : hp < 4 ? [0, x, c] : hp < 5 ? [x, 0, c] : [c, 0, x];
+  const m = l - c / 2;
+  return '#' + [r, g, b].map((v) => Math.round(Math.max(0, Math.min(255, (v + m) * 255))).toString(16).padStart(2, '0')).join('');
+}
+
+/* ============ 菜单浮层 ============ */
+const MENUS = {
+  lang: { current: () => state.translateLang, apply: (v) => { state.translateLang = v; }, items: LANGS },
+  terminal: { current: () => state.terminalApp || 'iTerm', apply: (v) => { state.terminalApp = v; }, items: [['iTerm', 'iTerm'], ['Terminal', '终端'], ['Warp', 'Warp'], ['WezTerm', 'WezTerm'], ['__pick', '选择其他应用…']] },
+  editor: { current: () => state.editorApp || 'Visual Studio Code', apply: (v) => { state.editorApp = v; }, items: [['Visual Studio Code', 'Visual Studio Code'], ['Cursor', 'Cursor'], ['Zed', 'Zed'], ['Sublime Text', 'Sublime Text'], ['__pick', '选择其他应用…']] },
+  finder: { current: () => (state.replaceFinder ? 'bay' : 'finder'), apply: (v) => { state.replaceFinder = v === 'bay'; }, items: [['finder', '访达'], ['bay', 'Bay']] },
+  font: { current: () => state.fontFamily, apply: (v) => { state.fontFamily = v; }, items: FONTS },
+};
+
+function closeMenu() {
+  const el = $('#popmenu');
+  if (el) el.remove();
+}
+
+function openMenu(anchor, kind) {
+  closeMenu();
+  const menu = MENUS[kind];
+  if (!menu) return;
+  const cur = menu.current();
+  const pop = document.createElement('div');
+  pop.className = 'popmenu';
+  pop.id = 'popmenu';
+  pop.innerHTML = menu.items.map(([v, label]) =>
+    '<button class="popitem' + (v === cur ? ' on' : '') + '" data-menuval="' + esc(v) + '" data-menukind="' + kind + '">' + esc(label) + (v === cur ? I.check : '') + '</button>').join('');
+  document.body.appendChild(pop);
+  const rect = anchor.getBoundingClientRect();
+  const width = pop.offsetWidth, height = pop.offsetHeight;
+  let left = Math.min(rect.right - width, innerWidth - width - 8);
+  left = Math.max(8, left);
+  let top = rect.bottom + 4;
+  if (top + height > innerHeight - 8) top = Math.max(8, rect.top - height - 4);
+  pop.style.left = left + 'px';
+  pop.style.top = top + 'px';
+}
+
+/* ============ 小工具 ============ */
+function countRules(text) {
+  return text.split('\n').filter((line) => {
+    const t = line.trim();
+    return t && !t.startsWith('#');
+  }).length;
+}
+function ignoreCountText(text) {
+  const n = countRules(text);
+  return n ? n + ' 条规则' : '空规则：搜索不再过滤';
+}
+function paintDynamic() {
+  const n = countRules(state.searchIgnore);
+  $$('[data-count="ignore"]').forEach((el) => {
+    el.textContent = ignoreCountText(state.searchIgnore);
+    el.classList.toggle('countwarn', !n);
+  });
+  const p = countRules(state.editPats);
+  $$('[data-count="edit"]').forEach((el) => { el.textContent = p ? p + ' 条规则' : '没填就只按上面的类型'; });
+  const custom = !!state.translateRules.trim();
+  $$('[data-count="prompt"]').forEach((el) => { el.textContent = custom ? '自定义' : '内置默认'; });
+  $$('[data-promptreset]').forEach((el) => { el.disabled = !custom; });
+}
+
+let toastTimer;
+function toast(text) {
+  const el = $('#toast');
+  el.textContent = text;
+  el.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('on'), 1800);
+}
+
+function resetModule(id) {
+  const m = MODS.find((x) => x.id === id);
+  if (!m) return;
+  m.keys.forEach((k) => { state[k] = clone(DEFAULTS[k]); });
+  if (state.themeMode === 'dark') state.theme = 'dark';
+  else if (state.themeMode === 'light') state.theme = 'light';
+  render();
+  toast('已恢复「' + m.name + '」的默认值');
+}
+
+function visibleSearch() {
+  return $$('[data-q]').find((el) => el.offsetParent !== null) || null;
+}
+
+/* ============ 事件 ============ */
+document.addEventListener('input', (event) => {
+  const el = event.target;
+  if (el.matches('[data-q]')) {
+    const start = el.selectionStart, end = el.selectionEnd;
+    const wasNav = !!el.closest('.navsearch');
+    state.q = el.value;
+    render({ reset: true });
+    if (wasNav) {
+      const next = visibleSearch();
+      if (next) { next.focus(); next.setSelectionRange(start, end); }
+    }
+    return;
+  }
+  if (el.dataset.text) {
+    state[el.dataset.text] = el.value;
+    if (el.dataset.text === 'searchIgnore' || el.dataset.text === 'editPats' || el.dataset.text === 'translateRules') paintDynamic();
+  }
+});
+
+document.addEventListener('change', (event) => {
+  const el = event.target;
+  if (el.dataset.accentpick) {
+    state.accent = /^#[0-9a-f]{6}$/i.test(el.value) ? el.value.toLowerCase() : '';
+    render();
+    return;
+  }
+  if (el.dataset.text === 'agentCommand') {
+    state.agentCommand = el.value.replace(/\s+/g, ' ').trim();
+    render();
+  }
+});
+
+document.addEventListener('click', (event) => {
+  const hit = (sel) => event.target.closest(sel);
+
+  if (!hit('#popmenu') && !hit('[data-menu]')) closeMenu();
+
+  const widthBtn = hit('[data-w]');
+  if (widthBtn) {
+    $('#win').style.setProperty('--pane-w', widthBtn.dataset.w + 'px');
+    $$('[data-w]').forEach((b) => b.classList.toggle('on', b === widthBtn));
+    return;
+  }
+  const preview = hit('[data-preview]');
+  if (preview) {
+    state.theme = preview.dataset.preview;
+    applyLook();
+    return;
+  }
+  if (hit('[data-notes]')) { $('#notes').classList.add('open'); return; }
+  if (hit('[data-notesclose]') || event.target.id === 'notes') { $('#notes').classList.remove('open'); return; }
+
+  const nav = hit('[data-nav]');
+  if (nav) {
+    state.mod = nav.dataset.nav;
+    state.q = '';
+    render({ reset: true });
+    return;
+  }
+  if (hit('[data-clearq]')) {
+    state.q = '';
+    render({ reset: true });
+    visibleSearch()?.focus();
+    return;
+  }
+  const suggest = hit('[data-suggest]');
+  if (suggest) {
+    state.q = suggest.dataset.suggest;
+    render({ reset: true });
+    const search = visibleSearch();
+    if (search) { search.focus(); search.setSelectionRange(search.value.length, search.value.length); }
+    return;
+  }
+  const resetPage = hit('[data-resetpage]');
+  if (resetPage) { resetModule(resetPage.dataset.resetpage); return; }
+
+  const menuAnchor = hit('[data-menu]');
+  if (menuAnchor) {
+    event.preventDefault();
+    openMenu(menuAnchor, menuAnchor.dataset.menu);
+    return;
+  }
+  const menuItem = hit('[data-menuval]');
+  if (menuItem) {
+    const value = menuItem.dataset.menuval;
+    closeMenu();
+    if (value === '__pick') { toast('原型：打开系统面板挑一个 .app'); return; }
+    MENUS[menuItem.dataset.menukind].apply(value);
+    render();
+    return;
+  }
+
+  const set = hit('[data-set]');
+  if (set) {
+    const key = set.dataset.set, value = set.dataset.value;
+    state[key] = value;
+    if (key === 'themeMode') state.theme = value === 'dark' ? 'dark' : 'light';
+    render();
+    return;
+  }
+
+  const chip = hit('[data-chip]');
+  if (chip) {
+    const key = chip.dataset.chip, value = chip.dataset.value;
+    const list = state[key];
+    state[key] = list.includes(value) ? list.filter((x) => x !== value) : (key === 'quickLangs' ? [...list, value].slice(-3) : [...list, value]);
+    render();
+    return;
+  }
+
+  const agentSwitch = hit('[data-agentswitch]');
+  if (agentSwitch) {
+    state.agentCommand = state.agentCommand === agentSwitch.dataset.agentswitch ? '' : agentSwitch.dataset.agentswitch;
+    render();
+    return;
+  }
+
+  const toggle = hit('[data-toggle]');
+  if (toggle) {
+    state[toggle.dataset.toggle] = !state[toggle.dataset.toggle];
+    render();
+    return;
+  }
+
+  if (hit('[data-ignorereset]')) {
+    state.searchIgnore = DEFAULT_IGNORE;
+    render();
+    return;
+  }
+  if (hit('[data-promptreset]')) {
+    state.translateRules = '';
+    render();
+    return;
+  }
+  if (hit('[data-envmore]')) {
+    state.envOpen = !state.envOpen;
+    render();
+    return;
+  }
+  const ext = hit('[data-extmore]');
+  if (ext) {
+    const list = ext.parentElement.querySelector('.extlist');
+    if (list) {
+      list.classList.toggle('hide');
+      ext.textContent = list.classList.contains('hide') ? '各类型包含哪些扩展名' : '收起扩展名';
+    }
+    return;
+  }
+
+  const copy = hit('[data-copy]');
+  if (copy) { toast('已复制：' + copy.dataset.copy); return; }
+  if (hit('[data-update]')) { toast('原型：进入检查更新流程'); return; }
+  if (hit('[data-reveal]')) { toast('原型：在 Finder 中显示 state.json'); return; }
+  if (hit('[data-resetstate]')) { toast('原型：这里会弹确认，清空设置后重启回默认'); return; }
+  if (hit('[data-help]')) { toast('原型：打开快捷键与说明'); return; }
+});
+
+document.addEventListener('keydown', (event) => {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {
+    event.preventDefault();
+    const search = visibleSearch();
+    if (search) { search.focus(); search.select(); }
+    return;
+  }
+  if (event.key === 'Escape') {
+    if ($('#popmenu')) { closeMenu(); return; }
+    if ($('#notes').classList.contains('open')) { $('#notes').classList.remove('open'); return; }
+    if (state.q) {
+      state.q = '';
+      render({ reset: true });
+      document.activeElement?.blur();
+    }
+    return;
+  }
+  // 搜索框里按 ↓ / ↵ 直接进结果，别让 Tab 依次穿过索引
+  if ((event.key === 'ArrowDown' || event.key === 'Enter') && event.target.matches?.('[data-q]') && state.q.trim()) {
+    const first = document.querySelector('.searchrows button, .searchrows input, .searchrows textarea');
+    if (first) {
+      event.preventDefault();
+      first.focus();
+    }
+  }
+});
+
+window.addEventListener('resize', closeMenu);
+window.addEventListener('scroll', (event) => { if (!event.target.closest?.('#popmenu')) closeMenu(); }, true);
+
+/* ============ 启动 ============ */
+render();
+</script>
+</body>
+</html>
