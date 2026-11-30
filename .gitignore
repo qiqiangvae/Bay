@@ -3,7 +3,8 @@
 /.target
 .openidea/
 .agents/worktrees/
-/.openidea/
+.openidea
+.playwright-cli/
 
 # 前端依赖与构建产物（ui/dist 由 pnpm build 生成，tauri build 前会自动重建）
 node_modules
