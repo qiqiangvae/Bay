@@ -389,10 +389,11 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .pane.result.hasrail .result-body { padding-right: 34px; }
 .pane.result.hasrail .result-scroll { padding-right: 34px; }
 .result-bar .seg button[disabled] { color: var(--dim); opacity: 0.45; }
-/* 对照排布的两态图标开关：26×22 比文字短一半，和「同步滚动」并排放在右组。 */
+/* 对照排布的两态图标开关：26×22 比文字短一半，和「同步滚动」并排放在右组；
+   图标 14px＝按钮内左右各 6px、上下各 4px，整数对齐不会在 1x 屏上看着偏半像素。 */
 .result-bar .seg.inbar button { width: 26px; min-width: 0; height: 22px; padding: 0; color: var(--dim); }
 .result-bar .seg.inbar button.on { color: var(--text); }
-.result-bar .seg.inbar svg { width: 13px; height: 13px; }
+.result-bar .seg.inbar svg { width: 14px; height: 14px; }
 .result-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 0.5px solid var(--line); background: var(--list); flex-wrap: nowrap; }
 .result-meta { font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .result-right { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
@@ -907,6 +908,9 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .seg { display: flex; gap: 1px; flex: none; padding: 1px; border-radius: 7px; background: var(--chip); }
 .seg button { height: 24px; min-width: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 11.5px; cursor: default; }
 .seg button.on { background: var(--seg-on); font-weight: 500; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14); }
+/* inbar 是纯图标段：图标本身 display:block，按钮不是 flex 时它贴在内容框左边（padding/宽度一改就歪），
+   所以统一居中。工具栏的显示方式、结果面板的对照排布都走这条。 */
+.seg.inbar button { display: inline-flex; align-items: center; justify-content: center; }
 /* 字体：输入框 + 下拉；选中项用自身字体渲染，名字没装时 CSS 先落到系统栈 */
 .fontfield { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
 .fontbox { display: flex; align-items: center; gap: 2px; height: 24px; width: 156px; padding: 0 4px 0 8px; border-radius: 6px; background: var(--chip); }
