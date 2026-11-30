@@ -88,9 +88,10 @@ html[data-theme=dark]{
 .result-bar .seg button{height:24px;min-width:32px;padding:0 10px;border:0;border-radius:6px;background:transparent;
   color:var(--text);font:inherit;font-size:11.5px;cursor:pointer}
 .result-bar .seg button.on{background:var(--seg-on);font-weight:500;box-shadow:0 1px 2px rgba(0,0,0,.14)}
-/* 排布开关：两态图标 26×22、图标 13px，比文字短一半，和「同步滚动」并排成右组 */
+/* 排布开关：26×22、图标 14px（左右各 6、上下各 4，整数对齐），和「同步滚动」并排成右组 */
 .result-bar .seg.inbar button{width:26px;min-width:0;height:22px;padding:0;color:var(--dim);
   display:inline-flex;align-items:center;justify-content:center}
+.result-bar .seg.inbar svg{width:14px;height:14px}
 .result-bar .seg.inbar button.on{color:var(--text)}
 .result-meta{font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums;overflow:hidden;
   text-overflow:ellipsis;white-space:nowrap;min-width:0}
