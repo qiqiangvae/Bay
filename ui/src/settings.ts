@@ -16,6 +16,7 @@ import { LANG_LABEL, TRANSLATE_LANGS, TRANSLATE_RULES, type TranslateLang } from
 import { EDIT_FAMILIES, EDIT_FAMILY_EXTS, EDIT_FAMILY_LABEL, isEditFamily } from './textfile';
 import { I, PLACE_ICON } from './icons';
 import { ipc } from './ipc';
+import { paneButtonsHTML } from './panehead';
 import { renderSidebar } from './sidebar';
 import { setInstalledVersion, updateRowHTML } from './update';
 import {
@@ -29,6 +30,7 @@ import {
   GLASS_TIERS,
   LIST_DENSITIES,
   LIST_TEXT_SIZES,
+  MAX_HINTS,
   PIN_PATH_STYLES,
   PLACE_FLAGS,
   SKIN_LABEL,
@@ -68,6 +70,7 @@ import type {
   GlassTier,
   ListDensity,
   ListTextSize,
+  MaxHint,
   PinPathStyle,
   Skin,
   SortKey,
@@ -92,6 +95,7 @@ const VIEW_LABEL: Record<ViewMode, string> = { list: '列表', icons: '图标' }
 const SORT_LABEL: Record<SortKey, string> = { name: '名称', mtime: '修改日期', size: '大小', kind: '种类' };
 const CONFLICT_LABEL: Record<ConflictPolicy, string> = { ask: '每次询问', replace: '直接替换', skip: '直接跳过' };
 const PIN_PATH_LABEL: Record<PinPathStyle, string> = { fold: '中间折叠', initial: '逐段首字母', ellipsis: '末尾省略' };
+const MAX_HINT_LABEL: Record<MaxHint, string> = { top: '顶部提示条', foot: '底部条', pill: '悬浮药丸' };
 const ICON_LABEL: Record<AppIconStyle, string> = { bay: '窗外海', blinds: '百叶窗', leaf: '月桂叶', cove: '括号湾' };
 const PALETTE_LABEL: Record<AppIconPalette, string> = { graphite: '石墨', paper: '纸白', peach: '蜜桃', mint: '薄荷', teal: '海玻璃' };
 const CAT_FLAVOR_LABEL: Record<CatFlavor, string> = { auto: '跟随主题', latte: 'Latte', frappe: 'Frappé', macchiato: 'Macchiato', mocha: 'Mocha' };
@@ -409,6 +413,11 @@ const sidebarGroup = (): string =>
       placeRow('locNetwork', '网络', '已挂载的服务器与共享。') +
       placeRow('locVolumes', '硬盘与卷', '每个已挂载的卷一个标签，随卷插拔增删。') +
       placeRow('locTrash', '废纸篓', '也是拖放的落点。'),
+  ) +
+  groupWithDesc(
+    '面板区',
+    '一块面板可以临时撑满它所在的面板区，其它面板先藏起来（不进布局、不丢内容）。',
+    row('最大化后的提示', '藏起来的面板只能用这条提示叫回来，所以总得显眼一点。', seg('maxHint', store.maxHint, MAX_HINTS.map((hint) => [hint, MAX_HINT_LABEL[hint]]))),
   );
 
 const searchGroup = (): string =>
@@ -584,7 +593,7 @@ export function settingsPaneHTML(pageId: string): string {
       <div class="sethead">
         <span class="ttl">${I.gear}设置</span>
         <div class="searchbox">${I.search}<input class="search" data-setfilter="1" value="${esc(query)}" placeholder="过滤设置" autocomplete="off" spellcheck="false"></div>
-        <button class="setclose" data-closepane="${pageId}" title="关闭标签 ⌘W">×</button>
+        ${paneButtonsHTML(pageId)}
       </div>
       <div class="setwrap">
         <nav class="setnav" aria-label="设置模块">${MODULES.map(
@@ -782,6 +791,8 @@ function settingValue(key: string): string | number | boolean {
       return store.translateLang;
     case 'compareOpenPlace':
       return store.compareOpenPlace;
+    case 'maxHint':
+      return store.maxHint;
     case 'translateEnabled':
       return store.translateEnabled;
     case 'resultView':
@@ -874,6 +885,10 @@ export function applySetting(key: string, value: string): boolean {
       break;
     case 'compareOpenPlace':
       store.compareOpenPlace = value === 'ownGroup' ? 'ownGroup' : 'group';
+      break;
+    // 提示条只画在撑满着的那个面板区里；设置页独占自己的面板区，看的时候本来就看不到，不重绘。
+    case 'maxHint':
+      if (MAX_HINTS.includes(value as MaxHint)) store.maxHint = value as MaxHint;
       break;
     case 'resultView':
       store.resultView = value === 'src' || value === 'cmp' ? value : 'trans';

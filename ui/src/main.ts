@@ -34,6 +34,7 @@ import {
   type MenuTarget,
 } from './menu';
 import { closeMenu, menuOpen, showMenu, wireMenus, type MenuEntry } from './menus';
+import { clearMaximize, maximizedPane, moveMaximize, toggleMaximize } from './panehead';
 import {
   markBusy,
   paintClipboard,
@@ -326,8 +327,9 @@ function renderStatusBar(): void {
   // 工具栏按钮的可用性跟着焦点面板与选中项走，选择/焦点变化都会落到这里。
   // 搬运目标与右键菜单同源：只算当前面板区里的目录面板；默认目标优先上次焦点。
   const page = currentPage();
-  const targets = page && page.kind === 'dir' ? transferTargets(page) : [];
-  const preferred = transferTarget(w());
+  // 撑满时别的面板看不见，搬运目标与「面板数」都按只看得到的那一块算。
+  const targets = page && page.kind === 'dir' && !maximizedPane() ? transferTargets(page) : [];
+  const preferred = maximizedPane() ? null : transferTarget(w());
   const target = targets.find((t) => t.pageId === preferred) ?? targets[0] ?? null;
   paintToolbar(targets, target?.pageId ?? null);
 }
@@ -862,6 +864,8 @@ function setPaneFocus(pageId: string): void {
   const target = w();
   if (!isDisplayed(target, pageId) || target.focused === pageId) return;
   setFocus(target, pageId);
+  // 撑满着的时候点了同区另一块（侧栏里那枚藏着的标签）：撑满跟着焦点走，别让人对着空气敲键盘。
+  if (moveMaximize(pageId)) renderPanes();
   paintFocus();
   renderSidebar();
   renderStatusBar();
@@ -1029,6 +1033,18 @@ function markResultClosed(): void {
 function closeMessage(result: CloseResult): string {
   // 关标签本身看得见；只有「一个标签都不剩，自动开了 home」需要说一声。
   return result.homeOpened ? '已关闭最后一个标签，打开了 home' : '';
+}
+
+/** 面板头那枚 ⤢ / ⤡：撑满 / 恢复当前面板区（焦点已由点按落在这块面板上）。 */
+function maximizePane(pageId: string): void {
+  toggleMaximize(pageId);
+  renderAll();
+}
+
+/** 指引条上的「显示全部」：把同区其它面板放回来。 */
+function showAllPanes(): void {
+  clearMaximize();
+  renderAll();
 }
 
 function toSinglePaneAction(): void {
@@ -1276,6 +1292,11 @@ async function startOp(op: OpRequest, meta: OpMeta): Promise<void> {
 function transferTo(moving: boolean, targetId?: string): void {
   const page = currentPage();
   if (!page) return;
+  // 撑满时目标面板是藏着的：先把它们放回来，别把文件悄悄搬进看不见的面板。
+  if (maximizedPane()) {
+    clearMaximize();
+    renderAll();
+  }
   if (!isDirPage(page)) {
     toast(page.kind === 'settings' ? '设置页没有文件可以搬运' : '这块面板没有文件可以搬运');
     return;
@@ -2720,14 +2741,15 @@ function menuContext(page: Page, over: Partial<MenuContext> = {}): MenuContext {
     search,
     clip: clipCount(store.clipboard, store.systemClip),
     open: isOpen(w(), page.id),
-    panes: paneCount(w()),
+    // 撑满时只看得到一块：面板菜单里的「单栏」与「复制到」都按这个口径收掉。
+    panes: maximizedPane() ? 1 : paneCount(w()),
     showHidden: store.showHidden,
     inspector: inspectorOpen(),
     terminal: chosenApp('terminal')?.name ?? '',
     editor: chosenApp('editor')?.name ?? '',
     dark: isDark(),
     theme: store.theme,
-    targets: transferTargets(page),
+    targets: maximizedPane() ? [] : transferTargets(page),
     translateEnabled: store.translateEnabled,
     translatable: translatableCount(page),
     quickLangs: store.translateQuickLangs,
@@ -3281,6 +3303,8 @@ function pathAction(pageId: string, action: string, anchor: HTMLElement): void {
     return;
   }
   if (action === 'search-close') leaveSearch(pageId);
+  else if (action === 'maximize') maximizePane(pageId);
+  else if (action === 'close') closeTab(pageId);
   else if (action === 'back') goBack(pageId);
   else if (action === 'fwd') goForward(pageId);
   else if (action === 'more') {
@@ -4116,11 +4140,6 @@ function wireUiEvents(): void {
       }
       return;
     }
-    const closePaneBtn = target.closest<HTMLElement>('[data-closepane]');
-    if (closePaneBtn) {
-      closeTab(closePaneBtn.dataset.closepane ?? '');
-      return;
-    }
     if (target.closest('[data-reveal-state]')) {
       revealStateFile();
       return;
@@ -4395,6 +4414,10 @@ function wireUiEvents(): void {
     if (crumb?.dataset.crumb) {
       const pageId = paneIdOf(crumb);
       if (pageId) navigate(pageId, crumb.dataset.crumb);
+      return;
+    }
+    if (target.closest('[data-restore-panes]')) {
+      showAllPanes();
       return;
     }
     const filterButton = target.closest<HTMLElement>('[data-fopen]');

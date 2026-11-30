@@ -883,6 +883,7 @@ export function agentPaneHTML(
   configured: boolean,
   state: PaneStatus,
   running: boolean,
+  chrome: string,
 ): string {
   const empty = conversationOf(pageId).items.length === 0;
   return `<section class="pane agent" data-pane="${pageId}">
@@ -890,6 +891,7 @@ export function agentPaneHTML(
         <span class="agent-head">${I.spark}<button class="agent-pick" data-agentmenu="1" aria-haspopup="menu" title="选择 agent"><span>${esc(label)}</span>${I.chevD}</button></span>
         ${statusHTML(state)}
         <button class="pb-btn" data-agentnew="1" title="刷新对话 · 清空记录并开新会话"${empty ? ' disabled' : ''}>${I.rotate}</button>
+        ${chrome}
         <button class="pb-btn" data-pact="more" title="面板菜单">${I.more}</button>
       </div>
       <div class="chatwrap">
@@ -906,7 +908,7 @@ export function agentPaneHTML(
 }
 
 /** 结果面板：身份在头部（标题 chip + 三个动作），正文与历史竖条由 result.ts 画。 */
-export function resultPaneHTML(pageId: string, title: string, path: string): string {
+export function resultPaneHTML(pageId: string, title: string, path: string, chrome: string): string {
   return `<section class="pane result" data-pane="${pageId}">
       <div class="pathbar result-head">
         <span class="fchip" title="${esc(path)}">${I.sheet}<span>${esc(title || '结果')}</span></span>
@@ -914,6 +916,7 @@ export function resultPaneHTML(pageId: string, title: string, path: string): str
           <button class="pb-btn wide" data-resultact="export" title="导出当前这一份（⌘S）">${I.down}导出…</button>
           <button class="pb-btn" data-resultact="copy" title="复制全文">${I.copy}</button>
           <button class="pb-btn" data-resultact="reveal" title="在 Finder 中显示源文件">${I.folder}</button>
+          ${chrome}
           <button class="pb-btn" data-pact="more" title="面板菜单">${I.more}</button>
         </span>
       </div>

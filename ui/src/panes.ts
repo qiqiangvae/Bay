@@ -18,6 +18,7 @@ import {
   visibleEntries,
 } from './list';
 import { settingsPaneHTML } from './settings';
+import { maximizedHTML, maximizedPane, paneButtonsHTML } from './panehead';
 import { detachEditorViews, editorPaneHTML, paintEditor } from './editor';
 import { agentPaneHTML, agentRuntime, isRunning, paintChat, resultPaneHTML } from './agent';
 import { agentPaneLabel } from './agentpresets';
@@ -95,11 +96,11 @@ function paneHTML(page: Page): string {
     const runtime = agentRuntime();
     const label = agentPaneLabel(store.agentCommand, runtime.name);
     const state = runtime.connected ? 'live' : runtime.connecting ? 'connecting' : 'idle';
-    return agentPaneHTML(page.id, label, store.agentCommand !== '', state, isRunning());
+    return agentPaneHTML(page.id, label, store.agentCommand !== '', state, isRunning(), paneButtonsHTML(page.id));
   }
   if (page.kind === 'translation') {
     const sub = shownSubmission(page.id);
-    return resultPaneHTML(page.id, sub?.title ?? page.title ?? '', sub?.path ?? '');
+    return resultPaneHTML(page.id, sub?.title ?? page.title ?? '', sub?.path ?? '', paneButtonsHTML(page.id));
   }
   if (page.kind === 'editor') return editorPaneHTML(page);
   const w = ws();
@@ -125,6 +126,7 @@ function paneHTML(page: Page): string {
         <button class="navbtn" data-pact="fwd" title="前进 ⌘]" ${page.idx >= page.hist.length - 1 ? 'disabled' : ''}>${I.chevR}</button>
         <div class="crumbs">${crumbHTML(page.path)}</div>
         ${filterBoxHTML(page.id, viewOf(page.id).query)}
+        ${paneButtonsHTML(page.id)}
         <button class="pb-btn" data-pact="more" title="面板菜单">${I.more}</button>
       </div>
       <div class="list" data-list="${page.id}">
@@ -153,6 +155,7 @@ export function renderPanes(): void {
   if (!container) return;
   const w = ws();
   const ids = displayedIds(w);
+  const maxed = maximizedPane();
   // 设置页没有页面视图，整体重建就会滚回顶端；点一下设置项就跳回最上面太难受，就地记一下。
   const scrolls = new Map<string, number>();
   for (const el of container.querySelectorAll<HTMLElement>('.setbody')) {
@@ -161,10 +164,16 @@ export function renderPanes(): void {
   }
   // 编辑页的 CodeMirror 视图是活对象：重建 DOM 之前先摘下来，重建完挂回去。
   detachEditorViews();
-  container.innerHTML = layoutHTML(curGroup(w));
+  // 撑满：只画那一块，其它面板连位置都不占；指引条说清谁被藏了、给一条「显示全部」。
+  const pages = ids.map((id) => pageById(w, id)).filter((page): page is Page => Boolean(page));
+  const solo = maxed ? pages.find((page) => page.id === maxed) : undefined;
+  container.innerHTML = solo
+    ? maximizedHTML(paneHTML(solo), pages.filter((page) => page.id !== solo.id))
+    : layoutHTML(curGroup(w));
   // 单面板不画焦点环（整块内容被蓝框围住像输入框）；多面板才需要标出焦点。
-  container.dataset.count = String(ids.length);
-  for (const id of ids) {
+  const shown = solo ? [solo.id] : ids;
+  container.dataset.count = String(shown.length);
+  for (const id of shown) {
     const page = pageById(w, id);
     if (page?.kind === 'settings') {
       const body = paneElement(id)?.querySelector<HTMLElement>('.setbody');

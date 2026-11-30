@@ -18,6 +18,7 @@ import { baseName, esc, pretty } from './format';
 import { I } from './icons';
 import { ipc } from './ipc';
 import { tableField } from './mdtables';
+import { paneButtonsHTML } from './panehead';
 import { store, toFsError, ws } from './state';
 import { defaultEditorMode as modeFor, isJsonName, isMarkdownName } from './textfile';
 import type { EditorMode, Page, TextFile } from './types';
@@ -93,17 +94,17 @@ function crumbHTML(path: string): string {
 }
 
 /** 工具区的内容：Markdown 三段、JSON 一个格式化按钮，其余什么都没有。 */
-function toolsInner(view: EditorViewState | undefined): string {
-  // 读不进来 / 还在读的时候没有可用的工具：给按钮只会点了没反应。
-  if (!view || view.loading || view.block) return '';
-  const name = baseName(view.path);
+function toolsInner(pageId: string, view: EditorViewState | undefined): string {
+  // 读不进来 / 还在读的时候没有可用的工具：给按钮只会点了没反应。撑满与关闭不看文件状态，始终在。
+  const usable = view && !view.loading && !view.block ? view : undefined;
+  const name = usable ? baseName(usable.path) : '';
   const modeButton = (mode: EditorMode, label: string): string =>
-    `<button data-pact="ed-mode" data-mode="${mode}" class="${view.mode === mode ? 'on' : ''}">${label}</button>`;
-  const seg = isMarkdownName(name)
+    `<button data-pact="ed-mode" data-mode="${mode}" class="${usable?.mode === mode ? 'on' : ''}">${label}</button>`;
+  const seg = usable && isMarkdownName(name)
     ? `<span class="seg ed-seg">${modeButton('edit', '编辑')}${modeButton('preview', '预览')}${modeButton('live', '实时')}</span>`
     : '';
-  const format = isJsonName(name) ? `<button class="pb-btn wide" data-pact="ed-format" title="格式化成 2 空格缩进">格式化</button>` : '';
-  return `${format}${seg}<button class="pb-btn" data-pact="more" title="面板菜单">${I.more}</button>`;
+  const format = usable && isJsonName(name) ? `<button class="pb-btn wide" data-pact="ed-format" title="格式化成 2 空格缩进">格式化</button>` : '';
+  return `${format}${seg}${paneButtonsHTML(pageId)}<button class="pb-btn" data-pact="more" title="面板菜单">${I.more}</button>`;
 }
 
 /** 面板骨架。内容由 paintEditor 往 `.ed-host` 里挂 CodeMirror。 */
@@ -113,7 +114,7 @@ export function editorPaneHTML(page: Page): string {
   return `<section class="pane editor${focused}" data-pane="${page.id}">
       <div class="pathbar ed-bar">
         <div class="crumbs">${crumbHTML(page.path)}</div>
-        <span class="ed-tools">${toolsInner(view)}</span>
+        <span class="ed-tools">${toolsInner(page.id, view)}</span>
       </div>
       <div class="ed-banner" hidden></div>
       <div class="ed-host mono" data-edhost="${page.id}"></div>
@@ -131,7 +132,7 @@ function paintTools(pageId: string): void {
   const host = document.querySelector<HTMLElement>(`.pane[data-pane="${pageId}"] .ed-tools`);
   const doc = docs.get(pageId);
   if (!host) return;
-  host.innerHTML = doc ? toolsInner({ path: doc.path, mode: doc.mode, loading: doc.loading, save: doc.save }) : '';
+  host.innerHTML = toolsInner(pageId, doc ? { path: doc.path, mode: doc.mode, loading: doc.loading, save: doc.save } : undefined);
 }
 
 /** 面板 DOM 要整体重建之前调用：把视图从旧宿主上摘下来，免得跟旧 DOM 一起丢掉。 */
