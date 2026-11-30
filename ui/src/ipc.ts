@@ -193,15 +193,16 @@ export const ipc = {
   previewClose: () => invoke<void>('preview_close'),
   /**
    * 窗口材质：玻璃主题换成液态玻璃，旁边那个侧栏材质做 macOS 15 及以下的自带回退；
-   * 传 null 表示其它主题，只留侧栏材质（面板的玻璃透出的是它）。
+   * 传 null 表示其它主题，直接清空材质——原生皮肤是不透明的纯色侧栏，Islands 全不透明，
+   * 留着系统材质等于让系统渲染一层被完全盖住的模糊。
    */
   setWindowEffect: (glass: 'regular' | 'clear' | null) =>
-    getCurrentWindow().setEffects({
-      effects: glass
-        ? [glass === 'clear' ? Effect.LiquidGlassClear : Effect.LiquidGlassRegular, Effect.Sidebar]
-        : [Effect.Sidebar],
-      state: EffectState.FollowsWindowActiveState,
-    }),
+    glass
+      ? getCurrentWindow().setEffects({
+          effects: [glass === 'clear' ? Effect.LiquidGlassClear : Effect.LiquidGlassRegular, Effect.Sidebar],
+          state: EffectState.FollowsWindowActiveState,
+        })
+      : getCurrentWindow().clearEffects(),
   /** 原生外观：窗口材质与原生面板按它取亮/暗变体；传 null 表示跟随系统。 */
   setWindowTheme: (theme: 'dark' | 'light' | null) => getCurrentWindow().setTheme(theme),
   /** 导出：把一段文本写成文件（目标已存在时由 Rust 拒绝，不覆盖）。 */

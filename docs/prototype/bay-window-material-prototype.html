@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 窗口材质与内存原型（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%}
+/* 桌面壁纸：侧栏改前能透出它，改后不能——这是这版原型唯一要看的东西 */
+html{
+  background:
+    radial-gradient(circle at 18% 22%,rgba(255,208,138,.5),transparent 32%),
+    radial-gradient(circle at 88% 60%,rgba(116,186,255,.4),transparent 34%),
+    linear-gradient(158deg,#1b2230,#2a3140 52%,#151a23);
+}
+body{
+  margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;overflow:auto;
+}
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --sidebar:rgba(238,238,240,.74); --list:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09); --hover:rgba(0,0,0,.045);
+  --accent:#1f8f81; --chip:rgba(0,0,0,.055); --row-alt:rgba(0,0,0,.032);
+}
+.wrap{max-width:1180px;margin:0 auto;padding:26px 22px 40px;color:#e8eaef}
+h1{font-size:17px;font-weight:600;margin:0 0 6px;letter-spacing:.2px}
+.sub{font-size:12.5px;color:#9aa3b2;line-height:1.7;margin:0 0 20px;max-width:760px}
+.sub b{color:#cfd6e2;font-weight:600}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+.col{min-width:0}
+.tag{display:flex;align-items:center;gap:8px;font-size:11.5px;color:#9aa3b2;margin:0 0 8px;letter-spacing:.3px}
+.tag .dot{width:7px;height:7px;border-radius:50%;background:#8a93a3}
+.tag.after .dot{background:var(--accent)}
+.tag b{color:#e8eaef;font-weight:600;font-size:12.5px}
+
+/* 窗口：圆角靠「窗口透明 + 内容圆角」画出来，两边都一样 */
+.win{
+  width:100%;height:320px;display:flex;border-radius:10px;overflow:hidden;
+  box-shadow:0 24px 60px rgba(0,0,0,.5),0 0 0 .5px rgba(255,255,255,.12);
+  background:var(--bg);
+}
+.sidebar{
+  width:186px;flex:none;display:flex;flex-direction:column;min-width:0;padding:0 8px;
+  border-right:.5px solid var(--line);
+}
+/* 改前：系统材质已经把桌面糊了一遍，这里 CSS 再糊一遍 */
+.now .sidebar{background:var(--sidebar);backdrop-filter:blur(30px) saturate(170%)}
+/* 改后：不透明，不请求任何材质 */
+.after .sidebar{background:#eeeef0}
+.lights{height:30px;display:flex;align-items:center;gap:5px;padding-left:2px}
+.lights i{width:9px;height:9px;border-radius:50%;background:rgba(0,0,0,.14)}
+.ws{display:flex;align-items:center;gap:7px;height:26px;padding:0 6px;border-radius:5px;color:var(--text);font-size:12px}
+.ws.on{background:var(--chip)}
+.ws .g{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.5;opacity:.75}
+.sblabel{font-size:10.5px;color:var(--dim);padding:10px 7px 4px;letter-spacing:.4px}
+.tab{height:25px;display:flex;align-items:center;gap:6px;padding:0 7px;border-radius:5px;font-size:12px;color:var(--text)}
+.tab .fx{width:12px;height:12px;border-radius:3px;background:var(--accent);opacity:.55}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.bar{height:42px;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:.5px solid var(--line);background:var(--bg-head)}
+.crumb{font-size:12px;color:var(--dim)}
+.crumb b{color:var(--text);font-weight:500}
+.head{height:24px;display:flex;align-items:center;padding:0 12px;font-size:11px;color:var(--dim);border-bottom:.5px solid var(--line);background:var(--bg-head)}
+.row{height:27px;display:flex;align-items:center;gap:8px;padding:0 12px;font-size:12px}
+.row.alt{background:var(--row-alt)}
+.ico{width:14px;height:14px;border-radius:3px;background:var(--accent);opacity:.5}
+.row .sz{margin-left:auto;color:var(--dim);font-size:11.5px}
+
+table{width:100%;border-collapse:collapse;margin:26px 0 0;font-size:12.5px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid rgba(255,255,255,.09);vertical-align:top}
+th{color:#9aa3b2;font-weight:500;font-size:11.5px;letter-spacing:.3px}
+td b{color:#e8eaef}
+td code{font:11.5px ui-monospace,SFMono-Regular,Menlo,monospace;color:#b9c4d6;background:rgba(255,255,255,.06);padding:1px 5px;border-radius:4px}
+.note{margin:20px 0 0;font-size:12px;color:#9aa3b2;line-height:1.75}
+.note b{color:#cfd6e2}
+@media (max-width:900px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>窗口材质与内存：原生皮肤侧栏不再透出桌面</h1>
+  <p class="sub">
+    同一套 <code style="font:inherit">tauri.conf.json</code> 下，窗口一直是 <b>透明 + 系统侧栏材质</b>；原生皮肤的侧栏底色是
+    <b>rgba(238,238,240,.74)</b>，上面还叠了一层 <b>CSS blur(30px)</b>。系统材质已经把桌面糊过一遍，这层 CSS 模糊是重复的。
+    这版原型只改三处，都不动结构、配色与圆角：侧栏在原生皮肤下变成不透明纯色，三个窗口材质开关按皮肤下发。
+  </p>
+
+  <div class="grid">
+    <div class="col now">
+      <div class="tag"><span class="dot"></span><b>现在</b> · 系统材质 + CSS 再模糊，侧栏透桌面</div>
+      <div class="win">
+        <aside class="sidebar">
+          <div class="lights"><i></i><i></i><i></i></div>
+          <div class="ws on"><svg class="g" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2"/></svg>工作</div>
+          <div class="ws"><svg class="g" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2"/></svg>个人</div>
+          <div class="sblabel">面板区</div>
+          <div class="tab"><span class="fx"></span>Downloads</div>
+          <div class="tab"><span class="fx"></span>Projects</div>
+        </aside>
+        <div class="main">
+          <div class="bar"><span class="crumb">~ / <b>Projects</b></span></div>
+          <div class="head">名称</div>
+          <div class="row"><span class="ico"></span>bay<span class="sz">—</span></div>
+          <div class="row alt"><span class="ico"></span>mud-data<span class="sz">—</span></div>
+          <div class="row"><span class="ico"></span>notes.md<span class="sz">12 KB</span></div>
+          <div class="row alt"><span class="ico"></span>cover.png<span class="sz">1.2 MB</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col after">
+      <div class="tag after"><span class="dot"></span><b>改后</b> · 侧栏不透明，零系统材质</div>
+      <div class="win">
+        <aside class="sidebar">
+          <div class="lights"><i></i><i></i><i></i></div>
+          <div class="ws on"><svg class="g" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2"/></svg>工作</div>
+          <div class="ws"><svg class="g" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2"/></svg>个人</div>
+          <div class="sblabel">面板区</div>
+          <div class="tab"><span class="fx"></span>Downloads</div>
+          <div class="tab"><span class="fx"></span>Projects</div>
+        </aside>
+        <div class="main">
+          <div class="bar"><span class="crumb">~ / <b>Projects</b></span></div>
+          <div class="head">名称</div>
+          <div class="row"><span class="ico"></span>bay<span class="sz">—</span></div>
+          <div class="row alt"><span class="ico"></span>mud-data<span class="sz">—</span></div>
+          <div class="row"><span class="ico"></span>notes.md<span class="sz">12 KB</span></div>
+          <div class="row alt"><span class="ico"></span>cover.png<span class="sz">1.2 MB</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <table>
+    <tr><th style="width:96px">改动</th><th style="width:180px">作用皮肤</th><th>做什么</th><th style="width:150px">视觉</th></tr>
+    <tr>
+      <td><b>第一刀</b></td>
+      <td>Islands</td>
+      <td>内容本来就全不透明（<code>.win</code> 铺 <code>--plane</code>、卡片铺纯色），系统侧栏材质被完全盖住，运行时不再请求</td>
+      <td>无变化</td>
+    </tr>
+    <tr>
+      <td><b>第二刀</b></td>
+      <td>原生</td>
+      <td>删掉 <code>.sidebar</code> 上那层 <code>blur(30px)</code>；系统材质已经在下面糊过了</td>
+      <td>几乎无变化</td>
+    </tr>
+    <tr>
+      <td><b>第三刀</b></td>
+      <td>原生</td>
+      <td><code>--sidebar</code> 由 <code>rgba(238,238,240,.74)</code> 改为 <code>#eeeef0</code>（深色 <code>#262628</code>），同时不再请求系统材质</td>
+      <td><b>侧栏不再透出桌面</b></td>
+    </tr>
+  </table>
+
+  <p class="note">
+    <b>不动的：</b><code>transparent: true</code> 与三套皮肤的窗口圆角（10 / 14 / 16px）都靠它画出来，动了就变直角；
+    液态玻璃皮肤仍然要 <code>LiquidGlass</code> 材质，它的大头开销在这里，不在本次范围内。
+    <br><b>要确认的：</b>第三刀之后，原生皮肤与 Islands 的差别只剩结构（通栏 vs 卡片），侧栏都不透桌面。
+    如果你希望原生皮肤保留「透过侧栏看到模糊桌面」的原生感，第三刀可以单独回滚，只留前两刀。
+  </p>
+</div>
+</body>
+</html>
