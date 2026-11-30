@@ -1094,8 +1094,12 @@ function composerHTML(pageId: string, state: PaneStatus, running: boolean): stri
   const placeholder = running ? '生成中可以继续写，发送会排队' : hint || '写指令，拖文件进来当引用…';
   return (
     `<div class="composer" data-drop data-drop-ref="1">` +
-    (command || refs ? `<div class="refs">${command}${refs}</div>` : '') +
+    (refs ? `<div class="refs">${refs}</div>` : '') +
+    // 命令胶囊和正文同一行：胶囊占住开头，参数接着写；正文换行时胶囊停在第一行。
+    `<div class="cline">` +
+    command +
     `<textarea class="box" data-composer="${esc(pageId)}" rows="1" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false">${esc(composer.draft)}</textarea>` +
+    `</div>` +
     `<div class="cfoot">${chips ? `<span class="cfchips">${chips}</span>` : ''}${send}</div>` +
     `</div>`
   );
