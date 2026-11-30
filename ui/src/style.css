@@ -1114,9 +1114,12 @@ html.drag-lock, html.drag-lock * { -webkit-user-select: none !important; user-se
 :root[data-skin="glass"] .pathbar,
 :root[data-skin="glass"] .sethead,
 :root[data-skin="glass"] .sbar { background: transparent; }
-/* 表头要挡住滚过去的内容：同一层玻璃 + 自己的模糊，滚过去的行被糊成底色 */
+/* 表头要挡住滚过去的内容：--glass-pane 只有 68% 实，滚过去的行整段透上来（残影）。
+   跟卡片头同一档混上 --list 到 87%，玻璃感还在，行名读不出来。
+   前一条是兜底：macOS 12–13.1 的 WebKit 不认 color-mix，退回现在的玻璃底（与改前一致）。 */
 :root[data-skin="glass"] .head {
   background: var(--glass-pane);
+  background: color-mix(in srgb, var(--glass-pane) 40%, var(--list));
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
   border-bottom: 1px solid var(--head-line);
@@ -1212,8 +1215,10 @@ html.drag-lock, html.drag-lock * { -webkit-user-select: none !important; user-se
 }
 :root[data-skin="islands"] .pane.focused { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--island-shadow); }
 :root[data-skin="islands"] .status { background: transparent; border-top: 0; padding: 0 6px; }
-:root[data-skin="islands"] .head { background: rgba(0, 0, 0, 0.03); border-bottom: 1px solid var(--head-line); }
-:root[data-skin="islands"][data-theme="dark"] .head { background: rgba(255, 255, 255, 0.04); }
+/* 表头底色必须不透明：原来 3%/4% 是半透明的，吸顶时滚过去的行整段压在表头上。
+   混成同色不透明，观感一像素不变。 */
+:root[data-skin="islands"] .head { background: color-mix(in srgb, #000 3%, var(--island-card)); border-bottom: 1px solid var(--head-line); }
+:root[data-skin="islands"][data-theme="dark"] .head { background: color-mix(in srgb, #fff 4%, var(--island-card)); }
 :root[data-skin="islands"] .rows.tiles { background: transparent; }
 :root[data-skin="islands"] .setnav { background: transparent; }
 :root[data-skin="islands"] .setrows { background: var(--plane); border: 0.5px solid var(--pane-line); }

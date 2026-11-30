@@ -1,0 +1,110 @@
+<!doctype html>
+<!--
+  原型：滚动文件列表时，吸顶表头必须把滚过去的行挡住（现在 Islands 与液态玻璃都透上来）。
+  本页链 ui/src/style.css，只叠候选改法，所以看到的就是 app 当前的样子 + 这几种表头。
+  列表默认滚到 37px：不是滚到顶，才能看见「表头底下有没有行」。
+-->
+<html lang="zh-CN" data-theme="light" data-skin="islands" data-opt="a">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bay · 列表表头遮挡</title>
+<link rel="stylesheet" href="../../ui/src/style.css">
+<style>
+  /* 只有 app 由系统/JS 提供、原型里没法复现的几处，其余一律吃 style.css */
+  html, body { height: 100%; margin: 0; background: var(--bg); overflow: hidden; }
+  body { display: flex; flex-direction: column; }
+  .win { flex: 1; min-height: 0; border-radius: 0; }
+  .pane { margin: 8px; }
+  /* 顶栏：皮肤 / 明暗 / 表头方案 */
+  .bar { flex: none; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 14px; border-bottom: 1px solid var(--line); background: var(--bg-head); color: var(--dim); font-size: 12px; }
+  .bar .seg { display: flex; gap: 2px; padding: 2px; border-radius: 7px; background: var(--chip); }
+  .bar button { height: 22px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font: inherit; font-size: 11.5px; cursor: default; }
+  .bar button.on { background: var(--list); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); font-weight: 600; }
+  .bar .note { margin-left: auto; opacity: 0.7; }
+
+  /* ============ 候选：表头要挡住滚过去的行 ============ */
+  /* A —— Islands：底色换成同色但不透明（观感与现在一致，只多一层遮挡） */
+  html[data-opt="a"][data-skin="islands"] .head { background: color-mix(in srgb, #000 3%, var(--island-card)); }
+  html[data-opt="a"][data-skin="islands"][data-theme="dark"] .head { background: color-mix(in srgb, #fff 4%, var(--island-card)); }
+  /* A —— 液态玻璃：跟卡片头同一档（--glass-pane 40% + --list），玻璃感还在，字基本看不见 */
+  html[data-opt="a"][data-skin="glass"] .head { background: color-mix(in srgb, var(--glass-pane) 40%, var(--list)); }
+  /* B —— 液态玻璃：直接实底，最干净，但表头会变成一块白砖 */
+  html[data-opt="b"][data-skin="glass"] .head { background: var(--list); }
+  /* now（改前）：什么都不叠，用来对照当时的样子 */
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <span>皮肤</span>
+  <div class="seg" data-k="skin">
+    <button data-v="islands" class="on">Islands</button><button data-v="glass">液态玻璃</button>
+  </div>
+  <span>明暗</span>
+  <div class="seg" data-k="theme">
+    <button data-v="light" class="on">亮</button><button data-v="dark">暗</button>
+  </div>
+  <span>表头</span>
+  <div class="seg" data-k="opt">
+    <button data-v="a" class="on">A 已采用（半实 · 同色不透明）</button><button data-v="b">B 实底</button><button data-v="now">改前（会透上来）</button>
+  </div>
+  <span class="note">列表已滚到 37px —— 看表头那 24px 里有没有行透上来</span>
+</div>
+
+<div class="win" id="win">
+  <main class="main">
+    <div class="panes" data-count="1">
+      <section class="pane focused">
+        <div class="pathbar">
+          <button class="navbtn" title="后退"><svg class="g" viewBox="0 0 16 16"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg></button>
+          <button class="navbtn" title="前进" disabled><svg class="g" viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5" /></svg></button>
+          <div class="crumbs"><button class="crumb">主目录</button><span class="sep">›</span><button class="crumb">Desktop</button><span class="sep">›</span><button class="crumb cur">临时文件</button></div>
+        </div>
+        <div class="list" id="list">
+          <div class="head">
+            <div class="sorted" data-sort="name">名称<span class="arrow">▲</span></div>
+            <div data-sort="mtime">修改日期</div><div data-sort="size">大小</div><div data-sort="kind">种类</div>
+          </div>
+          <div class="rows" id="rows"></div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<script>
+  const NAMES = ['html', 'js', 'json', 'langflow_demo', 'assets', 'build', 'docs', 'node_modules',
+    'package.json', 'pnpm-lock.yaml', 'README.md', 'src', 'target', 'tsconfig.json', 'vite.config.ts',
+    'scripts', 'icons', 'site', 'Cargo.toml', 'Cargo.lock', 'GLOSSARY.md', 'LICENSE', 'THIRD_PARTY_NOTICES.md'];
+  const FOLDERS = new Set(['html', 'js', 'json', 'langflow_demo', 'assets', 'build', 'docs', 'node_modules', 'src', 'target', 'scripts', 'icons', 'site']);
+
+  document.getElementById('rows').innerHTML = NAMES.map((name, i) => `
+    <div class="row${i % 2 ? ' zebra' : ''}" style="top:calc(var(--row-h) * ${i})" data-name="${name}">
+      <div class="c-name"><span class="nm">${name}</span></div>
+      <div class="c-date">2026-11-30 10:0${i % 10}</div>
+      <div class="c-size">${FOLDERS.has(name) ? '—' : `${(i % 9) + 1} KB`}</div>
+      <div class="c-kind">${FOLDERS.has(name) ? '文件夹' : '文稿'}</div>
+    </div>`).join('');
+  document.getElementById('rows').style.height = `calc(var(--row-h) * ${NAMES.length})`;
+
+  const root = document.documentElement;
+  document.querySelectorAll('.seg').forEach((seg) => {
+    seg.addEventListener('click', (event) => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      seg.querySelectorAll('button').forEach((other) => other.classList.toggle('on', other === button));
+      root.dataset[seg.dataset.k] = button.dataset.v;
+      scroll();
+    });
+  });
+
+  // 一直在「滚到一半」的状态：从顶上看不出表头挡没挡住。
+  function scroll() {
+    document.getElementById('list').scrollTop = 37;
+  }
+  scroll();
+  addEventListener('load', scroll);
+</script>
+</body>
+</html>
