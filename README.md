@@ -12,12 +12,12 @@ macOS 文件管理器：像 Arc 一样用工作区与侧栏标签组织目录，
 - **面板里改文本**：Markdown 编辑 / 预览 / 实时三态，JSON 一键格式化，按类型上色；不自动写盘，`⌘S` 才存，磁盘被外部改过会问你，CRLF 与 BOM 原样写回。
 - **Agent 碰不到你的文件**：接任意外部 ACP 客户端（内置四个预设），选中即译、宽面板逐段对照；译文、圈文件、开面板都走 Bay 自己的 MCP 工具。
 - **搜索剪枝**：用 fd 与 ripgrep 的 `ignore` 引擎，默认跳过 7 个依赖目录，规则可改，`.bayignore` 再叠一层。
-- **11.2 MB**：不打包 Chromium；打开方式、取图标直调 AppKit，压解压交给 ditto / bsdtar，不拼 shell。
+- **11.3 MB**：不打包 Chromium；打开方式、取图标直调 AppKit，压解压交给 ditto / bsdtar，不拼 shell。
 - **外观**：原生 / 液态玻璃 / Islands 三套皮肤 × 明暗，强调色可取色；应用图标四选一，文件图标三套主题，`.app` 用系统真图标。
 
 ## 其他
 
-侧栏固定 / 临时两区，`⌘K` 直达、`⌘T` 新建面板区；列表 / 图标 / 分栏三档视图、排序过滤、面包屑与前进后退、实时刷新；复制 / 移动 / 重命名 / 删除、拖放（含与 Finder 互拖）、zip 与 tar 系列压解压可撤销、简介抽屉；Quick Look、Finder 中显示、`open -a Bay`、终端与任意 `.app` 打开。工作区、面板区与全部设置落在应用支持目录，Agent 对话按面板存档、重启按需恢复。
+侧栏固定 / 临时两区，`⌘K` 直达、`⌘T` 新建面板区；列表 / 图标 / 分栏三档视图、空白处拉框多选（`⌘` 追加、`⇧` 扩展）、四档行高、排序过滤、面包屑与前进后退、实时刷新；复制 / 移动 / 重命名 / 删除、拖放（含与 Finder 互拖）、zip 与 tar 系列压解压可撤销、简介抽屉；Quick Look、Finder 中显示、`open -a Bay`、终端与任意 `.app` 打开。工作区、面板区与全部设置落在应用支持目录，Agent 对话按面板存档、重启按需恢复。
 
 ## 安装
 
@@ -27,7 +27,7 @@ macOS 12 起，Intel 与 Apple 芯片同一份安装包。
 brew install --cask qiqiangvae/bay/bay   # 升级：brew upgrade --cask bay
 ```
 
-没有 Homebrew 就从 [Releases](https://github.com/qiqiangvae/Bay/releases) 下 `Bay_x.y.z_universal.dmg`，把 Bay 拖进「应用程序」。当前版本没有签名与公证，从浏览器下载的 dmg 会被 Gatekeeper 拦下（提示「无法验证开发者」或「已损坏」都不是包坏了）：在「应用程序」里右键 Bay → 打开 → 再点「打开」，或在信任来源的前提下 `xattr -dr com.apple.quarantine /Applications/Bay.app`。brew 装的通常不带这个标记。
+没有 Homebrew 就从 [Releases](https://github.com/qiqiangvae/Bay/releases) 下 `Bay_x.y.z_universal.dmg`，把 Bay 拖进「应用程序」。当前版本用自签证书签名、没有公证，从浏览器下载的 dmg 会被 Gatekeeper 拦下（提示「无法验证开发者」或「已损坏」都不是包坏了）：在「应用程序」里右键 Bay → 打开 → 再点「打开」，或在信任来源的前提下 `xattr -dr com.apple.quarantine /Applications/Bay.app`。brew 装的通常不带这个标记。
 
 ## 运行与测试
 
@@ -37,7 +37,7 @@ brew install --cask qiqiangvae/bay/bay   # 升级：brew upgrade --cask bay
 pnpm install
 pnpm tauri dev     # 开发
 cargo test         # 后端 116 项
-pnpm test          # 前端 446 项（34 个文件）
+pnpm test          # 前端 459 项（35 个文件）
 ```
 
 废纸篓受 macOS「完全磁盘访问权限」管：没授权时废纸篓页给授权卡片。开发版从终端 / IDE 启动时，要授权那个启动它的应用。

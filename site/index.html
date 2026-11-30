@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bay — macOS 文件管理器</title>
-<meta name="description" content="像 Arc 一样组织目录，像终端一样一屏对照。工作区 × 面板区 × 标签三层组织，方向分栏，全键盘文件操作；内置 Agent，选中文件右键即译。Rust 写本体，界面用系统自带 WebView，安装包 11.2 MB。">
+<meta name="description" content="像 Arc 一样组织目录，像终端一样一屏对照。工作区 × 面板区 × 标签三层组织，方向分栏，全键盘文件操作；内置 Agent，选中文件右键即译。Rust 写本体，界面用系统自带 WebView，安装包 11.3 MB。">
 <meta name="theme-color" content="#0e6f66">
 <meta property="og:title" content="Bay — macOS 文件管理器">
-<meta property="og:description" content="像 Arc 一样组织目录，像终端一样一屏对照。内置 Agent 与翻译；Rust 写本体，不打包浏览器，装的是 11.2 MB。">
+<meta property="og:description" content="像 Arc 一样组织目录，像终端一样一屏对照。内置 Agent 与翻译；Rust 写本体，不打包浏览器，装的是 11.3 MB。">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://bay.qiqiang.online/">
 <meta property="og:image" content="https://bay.qiqiang.online/icon.png">
@@ -259,21 +259,21 @@ footer .fine{font-size:11.5px;color:var(--faint)}
       <a href="#install">安装</a>
     </nav>
     <button class="theme-btn" id="themeBtn" type="button" aria-label="切换明暗"></button>
-    <a class="btn primary" href="#install">下载 v0.1.13</a>
+    <a class="btn primary" href="#install">下载 v0.1.14</a>
   </div>
 </header>
 
 <!-- ===================== Hero ===================== -->
 <section class="hero">
   <div class="wrap">
-    <div class="eyebrow rv"><i></i>v0.1.13 · macOS 12 起 · Intel 与 Apple 芯片通用</div>
+    <div class="eyebrow rv"><i></i>v0.1.14 · macOS 12 起 · Intel 与 Apple 芯片通用</div>
     <h1 class="rv">像 Arc 一样组织目录，<br>像终端一样<em>一屏对照</em>。</h1>
     <p class="lede rv">工作区 × 面板区 × 标签三层组织，侧栏把固定与临时分开；⌘D 方向分栏，几个目录摆在一屏里对着搬。内置 Agent：面板里直接对话，选中文件右键即译，原文与译文逐段对照。</p>
     <div class="cta rv">
       <a class="btn primary" href="#install">下载 for macOS</a>
       <a class="btn ghost" href="https://github.com/qiqiangvae/Bay">在 GitHub 上查看</a>
     </div>
-    <p class="meta rv"><span>Rust 写本体，不打包浏览器</span><span>通用二进制</span><span>未签名，首次要右键放行</span><span>数据只在本机</span></p>
+    <p class="meta rv"><span>Rust 写本体，不打包浏览器</span><span>通用二进制</span><span>自签证书，首次要右键放行</span><span>数据只在本机</span></p>
 
     <!-- 首屏窗口：app 的真实界面，见 bay-winmock.html -->
     <div class="shot rv" aria-hidden="true">
@@ -459,8 +459,8 @@ footer .fine{font-size:11.5px;color:var(--faint)}
 
     <div class="grid2 rv">
       <div class="feat">
-        <h3>装的是 11.2 MB，不是一百多兆</h3>
-        <p>Electron 一类应用要把整个 Chromium 打进安装包；Bay 用系统里已经有的那个 WebView，只带自己的 Rust 本体：dmg 11.2 MB，解开整包 35.8 MB，可执行文件 35.7 MB——Intel 与 Apple 芯片各一份。</p>
+        <h3>装的是 11.3 MB，不是一百多兆</h3>
+        <p>Electron 一类应用要把整个 Chromium 打进安装包；Bay 用系统里已经有的那个 WebView，只带自己的 Rust 本体：dmg 11.3 MB，解开整包 35.9 MB，可执行文件 35.7 MB——Intel 与 Apple 芯片各一份。</p>
         <p>包里除了这两样没别的：可执行文件，和一张图标。连放浏览器框架的目录都没有。</p>
       </div>
       <div class="art">
@@ -478,7 +478,7 @@ footer .fine{font-size:11.5px;color:var(--faint)}
             <div class="r">随系统更新</div>
           </div>
         </div>
-        <p class="basecap">35.8 MB · Contents 里只有 MacOS、Resources、Info.plist</p>
+        <p class="basecap">35.9 MB · Contents 里只有 MacOS、Resources、Info.plist</p>
       </div>
     </div>
 
@@ -541,15 +541,15 @@ footer .fine{font-size:11.5px;color:var(--faint)}
       </div>
     </div>
     <div class="dl-row rv">
-      <span class="nm">Bay_0.1.13_universal.dmg</span>
-      <span class="sz">11.2 MB · macOS 12+ · 通用二进制 · 不想用 brew 就走这条</span>
+      <span class="nm">Bay_0.1.14_universal.dmg</span>
+      <span class="sz">11.3 MB · macOS 12+ · 通用二进制 · 不想用 brew 就走这条</span>
       <span class="sp"></span>
       <a class="btn primary" href="https://github.com/qiqiangvae/Bay/releases">前往下载</a>
     </div>
 
     <div class="warn rv">
-      <b>为什么双击打不开：这个版本没有签名与公证。</b>
-      <p>从浏览器下载的 dmg 会被打上隔离标记，没有 Apple 开发者签名的应用会被 Gatekeeper 拦下，提示「无法验证开发者」；如果提示的是「已损坏，无法打开」，也是同一件事——不是包坏了，是它没被公证。用 brew 装通常不会带这个标记，可以直接开。</p>
+      <b>为什么双击打不开：证书是自签的，Apple 没公证。</b>
+      <p>从浏览器下载的 dmg 会被打上隔离标记；签名证书不是 Apple 签发、也没走公证，Gatekeeper 照拦，提示「无法验证开发者」；如果提示「已损坏，无法打开」，也是同一件事——不是包坏了。用 brew 装通常不会带这个标记，可以直接开。</p>
       <p><b>放行办法一</b>：在「应用程序」里右键 Bay → 打开 → 再点「打开」。这一步做过一次，之后双击就能开。<br>
          <b>放行办法二</b>：已经被拦住的话，去「系统设置 → 隐私与安全性」拉到页面底部，会出现「已阻止使用 Bay」，点「仍要打开」。<br>
          <b>放行办法三</b>：确认来源可信时，在终端执行 <code>xattr -dr com.apple.quarantine /Applications/Bay.app</code>，一次性去掉隔离标记。</p>
@@ -569,7 +569,7 @@ footer .fine{font-size:11.5px;color:var(--faint)}
     <h2 class="h2 rv">还在开发，边界先说清。</h2>
     <p class="sub rv">下面这些现在还没做，有几项也不打算做。先写在前面，省得你装完才发现。</p>
     <ul class="rv">
-      <li>没有 Apple 签名与公证，双击打不开，得按安装一节的三种办法之一放行。</li>
+      <li>签名用的是自签证书、没有 Apple 公证，双击打不开，得按安装一节的三种办法之一放行。</li>
       <li>没有 Finder 标签展示，也没有多窗口。</li>
       <li>搜索态里不能粘贴和新建文件夹，要退回目录态。</li>
       <li>条目拖出窗口后，落地方式由 Finder 或别家应用决定，Bay 不撤销那一拖。</li>

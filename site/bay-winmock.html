@@ -49,10 +49,13 @@ body {
   --sb-w: 246px; --rail-w: 80px; --c-date: 118px; --c-size: 76px; --c-kind: 96px;
   /* 文件列表外观（行高 / 字号 / 字体栈）：同样由 applySizes 写，默认值与 state.ts 对齐 */
   --row-h: 28px; --list-fs: 12.5px;
+  /* 拖动动效：一条缓动、三档时长——反馈 / 进出 / 落位。只给拖动相关的过渡用。 */
+  --ease: cubic-bezier(0.2, 0.9, 0.3, 1); --d1: 110ms; --d2: 160ms;
   --list-ff: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
   /* 行间区分：偶数行（索引 1、3…）的浅底色 */
   --row-alt: rgba(0, 0, 0, 0.032);
   --accent-soft: rgba(31, 143, 129, 0.13);
+  --marq-halo: rgba(255, 255, 255, 0.6);
   --danger-soft: rgba(215, 0, 21, 0.12);
   /* 面板区浅色：侧栏标签的底色（tint）、选中底色（sel）与左缘边（bar）各用一档 */
   --tint-blue: rgba(10, 108, 255, 0.10); --sel-blue: rgba(10, 108, 255, 0.12); --bar-blue: #0a6cff;
@@ -70,7 +73,7 @@ body {
     --hover: rgba(255, 255, 255, 0.06); --accent: #3fb6a8; --accent-sel: #17786c; --danger: #ff6961;
     --chip: rgba(255, 255, 255, 0.09); --ok: #3ddc84; --code-bg: rgba(255, 255, 255, 0.07);
     --syn-key: #63b6dd; --syn-str: #dda05a; --syn-num: #b78fe0; --syn-com: #85858c;
-    --sel-dim: rgba(255, 255, 255, 0.16); --accent-soft: rgba(63, 182, 168, 0.2);
+    --sel-dim: rgba(255, 255, 255, 0.16); --accent-soft: rgba(63, 182, 168, 0.2); --marq-halo: rgba(255, 255, 255, 0.3);
     --tint-blue: rgba(10, 132, 255, 0.20); --sel-blue: rgba(10, 132, 255, 0.24); --tint-purple: rgba(191, 90, 242, 0.20); --sel-purple: rgba(191, 90, 242, 0.24);
     --tint-orange: rgba(255, 159, 10, 0.20); --sel-orange: rgba(255, 159, 10, 0.24); --tint-green: rgba(48, 209, 88, 0.18); --sel-green: rgba(48, 209, 88, 0.22);
     --tint-pink: rgba(255, 55, 95, 0.18); --sel-pink: rgba(255, 55, 95, 0.22);
@@ -85,7 +88,7 @@ body {
   --chip: rgba(0, 0, 0, 0.055); --ok: #2e9e5b; --code-bg: rgba(0, 0, 0, 0.045);
   /* 代码高亮 token（editor.ts 的 DATA_HIGHLIGHT）：键 / 值 / 数字·布尔·null·日期 / 注释 */
   --syn-key: #0b6a92; --syn-str: #a1540a; --syn-num: #7b3fb5; --syn-com: #73737a;
-  --sel-dim: rgba(0, 0, 0, 0.13); --accent-soft: rgba(31, 143, 129, 0.13);
+  --sel-dim: rgba(0, 0, 0, 0.13); --accent-soft: rgba(31, 143, 129, 0.13); --marq-halo: rgba(255, 255, 255, 0.6);
   --seg-on: #fff; --switch-off: rgba(0, 0, 0, 0.14); --row-alt: rgba(0, 0, 0, 0.032);
 }
 :root[data-theme="dark"] {
@@ -93,7 +96,7 @@ body {
   --text: #e9e9ec; --dim: #9b9ba1; --line: rgba(255, 255, 255, 0.1);
   --hover: rgba(255, 255, 255, 0.06); --accent: #3fb6a8; --accent-sel: #17786c; --danger: #ff6961;
   --chip: rgba(255, 255, 255, 0.09); --ok: #3ddc84; --code-bg: rgba(255, 255, 255, 0.07);
-  --sel-dim: rgba(255, 255, 255, 0.16); --accent-soft: rgba(63, 182, 168, 0.2);
+  --sel-dim: rgba(255, 255, 255, 0.16); --accent-soft: rgba(63, 182, 168, 0.2); --marq-halo: rgba(255, 255, 255, 0.3);
   --tint-blue: rgba(10, 132, 255, 0.20); --sel-blue: rgba(10, 132, 255, 0.24); --tint-purple: rgba(191, 90, 242, 0.20); --sel-purple: rgba(191, 90, 242, 0.24);
   --tint-orange: rgba(255, 159, 10, 0.20); --sel-orange: rgba(255, 159, 10, 0.24); --tint-green: rgba(48, 209, 88, 0.18); --sel-green: rgba(48, 209, 88, 0.22);
   --tint-pink: rgba(255, 55, 95, 0.18); --sel-pink: rgba(255, 55, 95, 0.22);
@@ -162,11 +165,15 @@ body {
 .tabzone { position: relative; }
 .tabgroup + .tabgroup { margin-top: 2px; }
 .page-item.tab-src, .tabgroup.tab-src .page-item { opacity: 0.32; }
-/* 落点线：2px 强调色，两端各收 2px，左端一枚小圆点 */
-.tab-line { position: absolute; left: 2px; right: 2px; height: 2px; border-radius: 2px; background: var(--accent); pointer-events: none; z-index: 5; }
+.page-item { transition: opacity var(--d1) var(--ease); }
+/* 落点线：2px 强调色，两端各收 2px，左端一枚小圆点。
+   位置用 transform 写（不用 top），换落点才会滑过去而不是跳。 */
+.tab-line { position: absolute; left: 2px; right: 2px; top: 0; height: 2px; border-radius: 2px; background: var(--accent); pointer-events: none; z-index: 5; opacity: 0; transition: opacity var(--d1) var(--ease), transform var(--d2) var(--ease); }
+.tab-line.on { opacity: 1; }
 .tab-line::before { content: ""; position: absolute; left: -1px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
-/* 幽灵：跟着指针的一整块（固定标签一条 / 面板区一组） */
-.tab-ghost { position: fixed; z-index: 60; pointer-events: none; border-radius: 7px; background: var(--bg); box-shadow: 0 16px 34px rgba(0, 0, 0, 0.26), 0 0 0 0.5px rgba(0, 0, 0, 0.14); transform: scale(1.015); overflow: hidden; }
+/* 幽灵：跟着指针的一整块（固定标签一条 / 面板区一组）。拿起时淡入并放大一点。 */
+.tab-ghost { position: fixed; z-index: 60; pointer-events: none; border-radius: 7px; background: var(--bg); box-shadow: 0 18px 38px rgba(0, 0, 0, 0.28), 0 2px 6px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.14); opacity: 0; transform: scale(0.97); overflow: hidden; transition: opacity var(--d1) var(--ease), transform var(--d2) var(--ease), filter var(--d1) var(--ease), box-shadow var(--d1) var(--ease); }
+.tab-ghost.on { opacity: 0.98; transform: scale(1.015); }
 .tab-ghost .page-item { border-radius: 0; }
 .tab-ghost .page-item:hover { background-image: none; }
 /* 跨区不落：幽灵变灰、加一圈红边，贴一枚「不能跨区」 */
@@ -398,17 +405,37 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .pane.result.hasrail .result-body { padding-right: 34px; }
 .pane.result.hasrail .result-scroll { padding-right: 34px; }
 .result-bar .seg button[disabled] { color: var(--dim); opacity: 0.45; }
+/* 对照排布的两态图标开关：26×22 比文字短一半，和「同步滚动」并排放在右组；
+   图标 14px＝按钮内左右各 6px、上下各 4px，整数对齐不会在 1x 屏上看着偏半像素。 */
+.result-bar .seg.inbar button { width: 26px; min-width: 0; height: 22px; padding: 0; color: var(--dim); }
+.result-bar .seg.inbar button.on { color: var(--text); }
+.result-bar .seg.inbar svg { width: 14px; height: 14px; }
 .result-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 0.5px solid var(--line); background: var(--list); flex-wrap: nowrap; }
 .result-meta { font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .result-right { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
 .sync-toggle { height: 22px; padding: 0 7px; border: 0.5px solid var(--line); border-radius: 6px; background: var(--list); color: var(--dim); font: inherit; font-size: 11px; cursor: default; }
 .sync-toggle:hover { color: var(--text); background: var(--hover); }
 .sync-toggle[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-sel); border-color: transparent; }
+/* 面板窄到放不下全部控件时先把「同步滚动」的文字收掉（图标 + title 还在），给读数留位置。 */
+@container (max-width: 470px) {
+  .result-bar .sync-toggle .lb { display: none; }
+  .result-bar .sync-toggle { padding: 0 5px; }
+}
 .result-text { padding: 12px 14px 16px; font-size: 12.5px; line-height: 1.75; }
 .result-split { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .result-block { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; max-height: 50%; }
 .result-block + .result-block { border-top: 0.5px solid var(--line); }
+/* 左右对照：两块并排各半宽，分隔线转竖。竖条通道只让最后一栏，左栏贴着分隔线。 */
+.result-split.cols { flex-direction: row; }
+.result-split.cols .result-block { flex: 1 1 0; max-height: none; max-width: 50%; }
+.result-split.cols .result-block + .result-block { border-top: 0; border-left: 0.5px solid var(--line); }
+.pane.result.hasrail .result-body.cols { padding-right: 0; }
+.pane.result.hasrail .result-body.cols .result-bar { padding-right: 34px; }
+.pane.result.hasrail .result-split.cols .result-block:first-child .result-scroll { padding-right: 14px; }
+.pane.result.hasrail .result-split.cols .result-block:last-child .result-label { padding-right: 34px; }
 .result-label { flex: none; display: flex; align-items: center; gap: 6px; height: 25px; padding: 0 14px; font-size: 10.5px; letter-spacing: 0.3px; color: var(--dim); background: var(--bg-head); border-bottom: 0.5px solid var(--line); }
+/* 左右并排时一栏只有一半宽，「译文 · 简体中文」得能省略，别把「复制」顶出去。 */
+.result-label > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .result-copy { margin-left: auto; height: 19px; padding: 0 7px; border: 0.5px solid var(--line); border-radius: 5px; background: var(--list); color: var(--dim); font: inherit; font-size: 10.5px; cursor: default; }
 .result-copy:hover { color: var(--text); background: var(--hover); }
 .result-scroll { flex: 1; min-height: 0; overflow: auto; padding: 11px 14px 13px; }
@@ -698,6 +725,10 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .head > div.sorted { color: var(--text); }
 .head .arrow { font-size: 9px; }
 .rows { position: relative; }
+/* 空白处框选：一道 accent 描边 + 极淡填充。框里绝大多数行会立刻变成深青色的「已选中」，
+   光靠 accent 线压在上面几乎看不见，所以外面再垫一圈白微光——浅色主题靠描边、深色主题靠微光。
+   框必须跟指针 1:1 走，所以不给它任何过渡。 */
+.marq { position: absolute; left: 0; top: 0; pointer-events: none; border-radius: 3px; background: var(--accent-soft); border: 1px solid var(--accent); box-shadow: 0 0 0 1px var(--marq-halo); z-index: 1; }
 .row { position: absolute; left: 0; right: 0; display: grid; grid-template-columns: var(--cols); height: var(--row-h); align-items: center; padding-right: 10px; font-size: var(--list-fs); }
 .row > div { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-left: 8px; }
 .row > .c-date, .row > .c-size { font-variant-numeric: tabular-nums; }
@@ -897,6 +928,9 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .seg { display: flex; gap: 1px; flex: none; padding: 1px; border-radius: 7px; background: var(--chip); }
 .seg button { height: 24px; min-width: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 11.5px; cursor: default; }
 .seg button.on { background: var(--seg-on); font-weight: 500; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14); }
+/* inbar 是纯图标段：图标本身 display:block，按钮不是 flex 时它贴在内容框左边（padding/宽度一改就歪），
+   所以统一居中。工具栏的显示方式、结果面板的对照排布都走这条。 */
+.seg.inbar button { display: inline-flex; align-items: center; justify-content: center; }
 /* 字体：输入框 + 下拉；选中项用自身字体渲染，名字没装时 CSS 先落到系统栈 */
 .fontfield { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; flex: none; }
 .fontbox { display: flex; align-items: center; gap: 2px; height: 24px; width: 156px; padding: 0 4px 0 8px; border-radius: 6px; background: var(--chip); }
@@ -1133,16 +1167,37 @@ kbd { min-width: 34px; padding: 1px 6px; border-radius: 4px; background: var(--c
 .row .ren, .tile .ren { -webkit-user-select: text; user-select: text; }
 /* 拖动期间整页锁住选择：从行上按下去往外拖时，WebKit 会顺手把其它行的文字也框进去。 */
 html.drag-lock, html.drag-lock * { -webkit-user-select: none !important; user-select: none !important; }
+.row, .tile { transition: opacity var(--d1) var(--ease); }
 .row.dragging, .tile.dragging { opacity: 0.45; }
+/* 可落点的强调色只在拖动期间生效：平时不给每行挂颜色过渡，免得悬停变慢。 */
+html.drag-lock .pane, html.drag-lock .row, html.drag-lock .tile, html.drag-lock .crumb, html.drag-lock .page-item,
+html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop .dropzone, html.drag-lock .pane.agent .composer {
+  transition: background-color var(--d1) var(--ease), box-shadow var(--d1) var(--ease), color var(--d1) var(--ease), border-color var(--d1) var(--ease), opacity var(--d1) var(--ease);
+}
 .pane.drop-hot { background: var(--accent-soft); box-shadow: inset 0 0 0 2px var(--accent); }
 .row.drop-hot, .tile.drop-hot { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
 .pane:not(.focused) .row.drop-hot { background: var(--accent-soft); color: var(--text); }
 .crumb.drop-hot, .page-item.drop-hot, .nav-item.drop-hot { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
 .page-item.is-trash.drop-hot { background: var(--danger-soft); box-shadow: inset 0 0 0 1px var(--danger); color: var(--danger); }
-.drag-ghost { position: fixed; left: 0; top: 0; z-index: 120; pointer-events: none; display: none; }
-.drag-ghost.on { display: block; }
-.drag-ghost i { display: block; padding: 4px 9px; border-radius: 7px; background: rgba(28, 28, 30, 0.92); color: #fff; font-size: 11.5px; font-style: normal; white-space: nowrap; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35); }
-.drag-ghost.danger i { background: var(--danger); }
+/* 拖影：拿起来淡入；多选是文案胶囊，单选是 40px 真图标 + 小卡 */
+.drag-ghost { position: fixed; left: 0; top: 0; z-index: 120; pointer-events: none; }
+.drag-ghost i { display: block; border-radius: 7px; background: rgba(28, 28, 30, 0.92); color: #fff; font-size: 11.5px; font-style: normal; white-space: nowrap; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.35); transform-origin: 0 0; opacity: 0; transform: scale(0.92); transition: opacity var(--d1) var(--ease), transform var(--d2) var(--ease), background-color var(--d1) var(--ease), box-shadow var(--d1) var(--ease); }
+.drag-ghost:not(.single) i { padding: 4px 9px; }
+.drag-ghost.on i { opacity: 1; transform: scale(1); }
+.drag-ghost.danger:not(.single) i { background: var(--danger); }
+.drag-ghost .tx { display: inline-block; transition: opacity var(--d1) var(--ease), transform var(--d1) var(--ease); }
+.drag-ghost .tx.swap { opacity: 0; transform: translateY(2px); }
+.drag-ghost.single i { position: relative; padding: 7px; border-radius: 11px; background: var(--list); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.26), 0 0 0 0.5px var(--line); }
+.drag-ghost.single .ic { display: block; width: 40px; height: 40px; }
+.drag-ghost.single .ic .ficon { width: 40px; height: 40px; }
+.drag-ghost.single .plus { position: absolute; right: -5px; bottom: -5px; width: 17px; height: 17px; border-radius: 50%; background: var(--accent); color: #fff; font: 600 12px/17px -apple-system, BlinkMacSystemFont, sans-serif; font-style: normal; text-align: center; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); opacity: 0; transform: scale(0.6); transition: opacity var(--d1) var(--ease), transform var(--d1) var(--ease); }
+.drag-ghost.single.copy .plus { opacity: 1; transform: scale(1); }
+.drag-ghost.single.danger i { box-shadow: 0 0 0 2px var(--danger), 0 10px 26px rgba(0, 0, 0, 0.26); }
+/* 刚落进目录的行 / 图标：2px 上浮淡入，只在该条目刚出现的那一帧跑一次 */
+@keyframes rowIn { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
+.row.enter, .tile.enter { animation: rowIn var(--d2) var(--ease); }
+/* 系统要求减少动态效果：把拖动的三档时长归零（其余沿用原来的写法） */
+@media (prefers-reduced-motion: reduce) { :root { --d1: 0ms; --d2: 0ms; } }
 
 /* ===== 搜索态（面板从「目录」切成「搜索结果」） ===== */
 .pane.searching { --cols: minmax(200px, 1fr) 170px var(--c-date) var(--c-size); }
