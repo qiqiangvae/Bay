@@ -1243,6 +1243,13 @@ html.drag-lock, html.drag-lock * { -webkit-user-select: none !important; user-se
 .cm-line.cm-quote { border-left: 2.5px solid var(--line); color: var(--dim); padding-left: 10px; }
 .cm-line.cm-fence { background: var(--code-bg); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; padding-left: 10px; }
 .cm-line.cm-fence-mark { background: var(--code-bg); color: var(--dim); font-family: ui-monospace, Menlo, monospace; font-size: 10px; border-radius: 6px 6px 0 0; padding-left: 10px; }
+/* 表格：整段由 StateField 的块级装饰换成一张 HTML 表，不参与源码排版。 */
+.cm-md-table { margin: 2px 0 10px; overflow-x: auto; border: 0.5px solid var(--line); border-radius: 8px; }
+.cm-md-table table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+.cm-md-table th, .cm-md-table td { text-align: left; padding: 6px 10px; border-bottom: 0.5px solid var(--line); }
+.cm-md-table th { font-weight: 600; background: var(--bg-head); font-size: 11.5px; color: var(--dim); }
+.cm-md-table tr:last-child td { border-bottom: 0; }
+.cm-md-table code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; background: var(--code-bg); border-radius: 4px; padding: 1px 3px; }
 
 /* 冲突条：外部改过 / 存盘失败，都停在面板顶部，不弹窗。 */
 .ed-banner { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px; font-size: 11.5px; color: var(--text); border-bottom: 0.5px solid var(--line); background: var(--chip); }

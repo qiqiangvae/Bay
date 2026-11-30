@@ -17,6 +17,7 @@ import { highlightSelectionMatches, openSearchPanel, searchKeymap } from '@codem
 import { baseName, esc, pretty } from './format';
 import { I } from './icons';
 import { ipc } from './ipc';
+import { tableField } from './mdtables';
 import { store, toFsError, ws } from './state';
 import { defaultEditorMode as modeFor, isJsonName, isMarkdownName } from './textfile';
 import type { EditorMode, Page, TextFile } from './types';
@@ -375,10 +376,16 @@ function decorationPlugin(rendered: boolean) {
 /** 形态相关的扩展：可编辑性、装饰、行号。换形态只 reconfigure 这一份。 */
 function modeExtension(doc: EditorDoc): Extension {
   if (doc.mode === 'preview') {
-    return [EditorState.readOnly.of(true), EditorView.editable.of(false), decorationPlugin(true), EditorView.lineWrapping];
+    return [
+      EditorState.readOnly.of(true),
+      EditorView.editable.of(false),
+      decorationPlugin(true),
+      tableField(true),
+      EditorView.lineWrapping,
+    ];
   }
   if (doc.mode === 'live' && isMarkdownName(doc.path)) {
-    return [decorationPlugin(false), EditorView.lineWrapping];
+    return [decorationPlugin(false), tableField(false), EditorView.lineWrapping];
   }
   return [lineNumbers(), highlightActiveLineGutter()];
 }
