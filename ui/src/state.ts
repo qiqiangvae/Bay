@@ -384,7 +384,7 @@ export function applyAccent(): void {
 /**
  * 主题：结构与材质一起换。写 data-skin / data-glass 让样式表接管结构，
  * 窗口材质是原生那一层，得单独换——玻璃主题用液态玻璃，另一档材质做旧系统的回退；
- * 其它主题退回侧栏材质，让面板的玻璃透出正确的东西。
+ * 其它主题一律清空：它们的窗口内容本来就是不透明的，系统材质只会白渲染一层。
  */
 export function applySkin(): void {
   const root = document.documentElement;
