@@ -825,7 +825,9 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .desc.mono { font: 10.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .modot { display: inline-block; width: 5px; height: 5px; flex: none; border-radius: 50%; background: var(--accent); opacity: 0.9; }
 .modot[hidden] { display: none; }
-.crumb { display: block; margin-bottom: 3px; font-size: 10.5px; color: var(--dim); opacity: 0.85; }
+/* 设置页行内的小字。类名 .crumb 与面板头面包屑同名（上面那条 inline-flex 的规则），这里必须收进
+   .setbody：不然 display:block 会盖掉面包屑的行内排布，图标独占一行、路径文字被 20px 高度裁掉。 */
+.setbody .crumb { display: block; margin-bottom: 3px; font-size: 10.5px; color: var(--dim); opacity: 0.85; }
 .ctl { flex: none; display: flex; align-items: center; gap: 7px; margin-left: auto; }
 .setrow.col { flex-direction: column; align-items: stretch; gap: 10px; padding: 12px 14px 11px; }
 .ctlcol { display: flex; flex-direction: column; gap: 7px; }
