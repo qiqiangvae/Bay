@@ -1,0 +1,909 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 拖动动效（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+body{
+  margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1200px 700px at 8% 4%,#2c3a54 0%,transparent 58%),
+    radial-gradient(900px 600px at 94% 96%,#48283f 0%,transparent 62%),
+    linear-gradient(155deg,#11151c,#1e242c 55%,#15181e);
+  padding:18px 22px 30px;
+}
+/* ========== 令牌：抄 app 的 ui/src/style.css ========== */
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --sidebar:#eeeef0; --list:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#1f8f81; --accent-sel:#17786c; --danger:#d70015;
+  --chip:rgba(0,0,0,.055);
+  --accent-soft:rgba(31,143,129,.13); --danger-soft:rgba(215,0,21,.12);
+  --tint-blue:rgba(10,108,255,.10); --bar-blue:#0a6cff;
+  --tint-purple:rgba(191,90,242,.12); --bar-purple:#bf5af2;
+  --tint-orange:rgba(255,159,10,.14); --bar-orange:#ff9f0a;
+  --tint-green:rgba(48,209,88,.13); --bar-green:#30d158;
+  /* 动效令牌：一条缓动、三档时长（反馈 / 进出 / 落位）。全页只有这三个值。 */
+  --ease:cubic-bezier(.2,.9,.3,1);
+  --d1:110ms; --d2:160ms;
+  --shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4);
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --sidebar:#262628; --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#3fb6a8; --accent-sel:#17786c; --danger:#ff6961;
+  --chip:rgba(255,255,255,.09);
+  --accent-soft:rgba(63,182,168,.2); --danger-soft:rgba(255,105,97,.16);
+  --tint-blue:rgba(10,132,255,.20); --bar-blue:#0a84ff;
+  --tint-purple:rgba(191,90,242,.20); --bar-purple:#bf5af2;
+  --tint-orange:rgba(255,159,10,.20); --bar-orange:#ff9f0a;
+  --tint-green:rgba(48,209,88,.18); --bar-green:#30d158;
+  --shadow:0 30px 70px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+}
+body[data-motion=slow]{--d1:300ms;--d2:450ms}
+body[data-motion=off] *{transition-duration:0s!important;transition-delay:0s!important;animation-duration:0s!important}
+.g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block;flex:none}
+
+/* ========== 页头 ========== */
+.shell{width:min(100%,1240px);margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.top{display:flex;align-items:flex-end;gap:12px;color:#fff;flex-wrap:wrap}
+.top h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.2px}
+.top p{margin:3px 0 0;font-size:12px;line-height:1.65;color:rgba(255,255,255,.62);max-width:820px}
+.top .sp{margin-left:auto}
+.ctl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tbtn{height:26px;padding:0 10px;border:.5px solid rgba(255,255,255,.22);border-radius:7px;background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:12px;cursor:pointer}
+.tbtn:hover{background:rgba(255,255,255,.16)}
+.protoseg{display:flex;gap:1px;background:rgba(255,255,255,.12);border-radius:6px;padding:1px}
+.protoseg button{height:24px;padding:0 10px;border:0;border-radius:5px;background:transparent;color:#d6dae1;font:inherit;font-size:11.5px;cursor:pointer}
+.protoseg button.on{background:rgba(255,255,255,.92);color:#1d1d1f;font-weight:600}
+
+/* ========== 窗口 ========== */
+.win{display:flex;height:600px;border-radius:11px;overflow:hidden;background:var(--bg);box-shadow:var(--shadow);position:relative}
+.sidebar{width:214px;flex:none;display:flex;flex-direction:column;background:var(--sidebar);border-right:.5px solid var(--line);position:relative}
+.sb-top{flex:none;padding:0 10px 6px}
+.lights{height:40px;display:flex;align-items:center;gap:8px;padding-left:62px}
+.l{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
+.l.red{background:#ff5f57}.l.yellow{background:#febc2e}.l.green{background:#28c840}
+.app-name{margin-left:4px;font-size:12px;font-weight:600;letter-spacing:.2px;opacity:.7}
+.ws-title{display:flex;align-items:center;gap:8px;width:100%;height:28px;padding:0 6px;border:0;border-radius:6px;background:transparent;color:var(--text);font-size:13px;font-weight:600;text-align:left;cursor:default}
+.ws-title:hover{background:var(--hover)}
+.ws-dot{width:9px;height:9px;flex:none;border-radius:50%;background:#0a84ff;box-shadow:0 0 0 2px rgba(255,255,255,.28)}
+.ws-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-chev{flex:none;color:var(--dim)}
+.goto{display:flex;align-items:center;gap:6px;height:27px;margin:7px 0 2px;padding:0 8px;border-radius:6px;background:var(--chip);color:var(--dim)}
+.goto input{flex:1;min-width:0;border:0;background:transparent;color:var(--text);font:inherit;font-size:12px;outline:none}
+.goto kbd{font:inherit;font-size:10px;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim)}
+.sb-scroll{flex:1;overflow:auto;padding:0 8px 8px;position:relative}
+.zone-sep{margin:11px 6px 5px;height:0;border-top:.5px solid var(--line)}
+.list{position:relative}
+.page-item{display:flex;align-items:center;gap:7px;height:27px;padding:0 8px;border-radius:6px;font-size:12.5px;color:var(--text);min-width:0;position:relative;cursor:default;user-select:none;transition:opacity var(--d1) var(--ease),background-color var(--d1) var(--ease)}
+.page-item:hover{background:var(--hover)}
+.page-item[data-gc=blue]{--tint:var(--tint-blue);--bar:var(--bar-blue)}
+.page-item[data-gc=purple]{--tint:var(--tint-purple);--bar:var(--bar-purple)}
+.page-item[data-gc=orange]{--tint:var(--tint-orange);--bar:var(--bar-orange)}
+.page-item[data-gc=green]{--tint:var(--tint-green);--bar:var(--bar-green)}
+.page-item[data-gc]{background-color:var(--tint)}
+.page-item[data-gc]:hover{background-image:linear-gradient(var(--hover),var(--hover))}
+.page-item.focused[data-gc]{background-image:linear-gradient(var(--tint),var(--tint))}
+.page-item.focused[data-gc]:hover{background-image:linear-gradient(var(--hover),var(--hover)),linear-gradient(var(--tint),var(--tint))}
+.page-item.focused::before{content:"";position:absolute;left:1px;top:50%;transform:translateY(-50%);width:6px;height:25px;border-radius:999px;background:var(--bar,var(--accent))}
+.page-item .g{color:var(--dim)}
+.page-item .nm{flex:1;min-width:0;display:flex;align-items:center;gap:3px;overflow:hidden}
+.page-item .pn{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.pageclose{display:none;width:15px;height:15px;flex:none;border:0;border-radius:4px;background:transparent;color:inherit;font-size:12px;line-height:1;opacity:.65;padding:0;cursor:default}
+.page-item:hover .pageclose,.page-item.focused .pageclose{display:block}
+.page-item:hover .pageclose:hover{opacity:1}
+.page-add{display:flex;align-items:center;gap:7px;width:100%;height:27px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--text);opacity:.8;font:inherit;font-size:12.5px;text-align:left;cursor:default}
+.page-add:hover{opacity:1;background:var(--hover)}
+.page-add .g{color:var(--accent)}
+.page-add .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.page-add kbd{flex:none;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim);font:inherit;font-size:10px}
+.ws-switch{flex:none;display:flex;align-items:center;gap:7px;padding:9px 12px;border-top:.5px solid var(--line)}
+.ws-switch .spacer{flex:1}
+.space-dot{width:11px;height:11px;flex:none;padding:0;border:0;border-radius:50%;background:#0a84ff;box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px #0a84ff}
+.space-gear{width:20px;height:20px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim)}
+.space-gear .g{width:14px;height:14px}
+
+/* ========== 主区：两块面板 + 缝 ========== */
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.panes{flex:1;min-height:0;display:flex;padding:8px;gap:0}
+.pane{flex:1 1 0;min-width:0;display:flex;flex-direction:column;background:var(--list);border-radius:8px;box-shadow:0 0 0 .5px var(--line);overflow:hidden;position:relative;transition:background-color var(--d1) var(--ease),box-shadow var(--d1) var(--ease)}
+.pane.focused{box-shadow:0 0 0 1.5px var(--accent)}
+.pane:not(.focused) .pathbar{opacity:.62}
+.grip{width:6px;flex:none;cursor:col-resize;position:relative}
+.grip::after{content:'';position:absolute;inset:0 2px;border-radius:2px;background:transparent;transition:background var(--d1) var(--ease)}
+.grip:hover::after,.grip.on::after{background:var(--accent)}
+.pathbar{height:33px;flex:none;display:flex;align-items:center;gap:2px;padding:0 8px;border-bottom:.5px solid var(--line);background:var(--bg-head);font-size:12.5px;min-width:0;overflow:hidden}
+.crumb{flex:none;height:22px;padding:0 6px;border:0;border-radius:5px;background:transparent;color:var(--text);font:inherit;font-size:12px;cursor:default;transition:background-color var(--d1) var(--ease),box-shadow var(--d1) var(--ease)}
+.crumb:hover{background:var(--hover)}
+.crumb.drop-hot{background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
+.crumb-ico{color:var(--dim);display:flex}
+.pb-sep{color:var(--dim);padding:0 1px}
+.pb-sp{flex:1}
+.pb-tool{color:var(--dim);font-size:11px;letter-spacing:2px;white-space:nowrap}
+.rows{flex:1;overflow:auto;padding:3px 5px;position:relative}
+.row{display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;border-radius:6px;font-size:12.5px;color:var(--text);cursor:default;transition:background-color var(--d1) var(--ease),opacity var(--d1) var(--ease),box-shadow var(--d1) var(--ease)}
+.row .rn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:flex;align-items:center;gap:7px}
+.row .rs{flex:none;color:var(--dim);font-size:11px;font-variant-numeric:tabular-nums;min-width:52px;text-align:right}
+.row .g{color:var(--dim)}
+.row:hover{background:var(--hover)}
+.row.sel{background:var(--accent-soft)}
+.row.sel .g{color:var(--accent)}
+.row.dragging{opacity:.45}
+.row.drop-hot{background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
+@keyframes rowIn{from{opacity:0;transform:translateY(2px)}to{opacity:1;transform:none}}
+/* 面板空白 / 侧栏行 / 胶囊：可落点的强调态，统一走颜色与描边过渡，不做放大 */
+.pane.drop-hot{background:var(--accent-soft);box-shadow:inset 0 0 0 2px var(--accent)}
+.page-item.drop-hot{background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
+.page-item.is-trash.drop-hot{background:var(--danger-soft);box-shadow:inset 0 0 0 1px var(--danger);color:var(--danger)}
+
+/* ========== 侧栏标签拖动 ========== */
+.tabgroup{position:relative}
+.page-item.src{opacity:.32}
+/* 落点线：2px 强调色 + 左端圆点；出现淡入，换落点用 transform 滑过去（不碰 top，免得每帧改布局） */
+.tab-line{position:absolute;left:2px;right:2px;top:0;height:2px;border-radius:2px;background:var(--accent);transform:translateY(0);opacity:0;pointer-events:none;z-index:5;transition:opacity var(--d1) var(--ease),transform var(--d2) var(--ease)}
+.tab-line.on{opacity:1}
+.tab-line::before{content:"";position:absolute;left:-1px;top:-3px;width:8px;height:8px;border-radius:50%;background:var(--accent)}
+/* 幽灵：拿起时从 0.97 放大到 1.015，放下 / 取消各自走不同的收尾 */
+.tab-ghost{position:fixed;z-index:60;pointer-events:none;border-radius:7px;background:var(--bg);box-shadow:0 18px 38px rgba(0,0,0,.28),0 2px 6px rgba(0,0,0,.12),0 0 0 .5px rgba(0,0,0,.14);opacity:0;transform:scale(.97);transform-origin:50% 50%;overflow:hidden;transition:opacity var(--d1) var(--ease),transform var(--d2) var(--ease),filter var(--d1) var(--ease),box-shadow var(--d1) var(--ease)}
+.tab-ghost.on{opacity:.98;transform:scale(1.015)}
+.tab-ghost.blocked{opacity:.55;filter:saturate(.4);box-shadow:0 0 0 1.5px rgba(215,0,21,.7),0 10px 22px rgba(0,0,0,.2)}
+.tab-ghost.blocked::after{content:"不能跨区";position:absolute;left:6px;top:50%;transform:translateY(-50%);height:16px;padding:0 5px;border-radius:4px;font-size:10px;line-height:16px;color:#fff;background:rgba(215,0,21,.95)}
+.tab-ghost.leaving{opacity:0;transform:scale(.97)}
+.tab-ghost .page-item,.tab-ghost .page-item:hover{background-image:none;border-radius:0}
+.tab-ghost .page-item:hover{background-color:var(--tint,transparent)}
+body.dragging,body.dragging .page-item{cursor:grabbing}
+
+/* ========== 文件拖动 ========== */
+html.drag-lock{user-select:none}
+.ficon{width:16px;height:16px;flex:none;display:block}
+.drag-ghost{position:fixed;left:0;top:0;z-index:120;pointer-events:none}
+.drag-ghost i{display:block;border-radius:7px;background:rgba(28,28,30,.92);color:#fff;font-size:11.5px;font-style:normal;white-space:nowrap;box-shadow:0 8px 22px rgba(0,0,0,.35);transform-origin:0 0;opacity:0;transform:scale(.92);transition:opacity var(--d1) var(--ease),transform var(--d2) var(--ease),background-color var(--d1) var(--ease),box-shadow var(--d1) var(--ease)}
+.drag-ghost:not(.single) i{padding:4px 9px}
+.drag-ghost.on i{opacity:1;transform:scale(1)}
+.drag-ghost.danger:not(.single) i{background:var(--danger)}
+.drag-ghost.out i{opacity:0;transform:scale(.9)}
+.drag-ghost.leaving i{opacity:0;transform:scale(.94)}
+.drag-ghost .tx{display:inline-block;transition:opacity var(--d1) var(--ease),transform var(--d1) var(--ease)}
+.drag-ghost .tx.swap{opacity:0;transform:translateY(2px)}
+/* 单选：一块小卡托着 40px 的文件真图标；⌥ 复制在右下角出一枚 + 角标，拖到废纸篓只换危险描边 */
+.drag-ghost.single i{position:relative;padding:7px;border-radius:11px;background:rgba(255,255,255,.94);box-shadow:0 10px 26px rgba(0,0,0,.26),0 0 0 .5px rgba(0,0,0,.12)}
+html[data-theme=dark] .drag-ghost.single i{background:rgba(56,56,60,.94);box-shadow:0 10px 26px rgba(0,0,0,.5),0 0 0 .5px rgba(255,255,255,.14)}
+.drag-ghost.single .ic,.drag-ghost.single .ic .ficon{display:block;width:40px;height:40px}
+.drag-ghost.single .plus{position:absolute;right:-5px;bottom:-5px;width:17px;height:17px;border-radius:50%;background:var(--accent);color:#fff;font:600 12px/17px -apple-system,sans-serif;font-style:normal;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.3);opacity:0;transform:scale(.6);transition:opacity var(--d1) var(--ease),transform var(--d1) var(--ease)}
+.drag-ghost.single.copy .plus{opacity:1;transform:scale(1)}
+.drag-ghost.single.danger i{box-shadow:0 0 0 2px var(--danger),0 10px 26px rgba(0,0,0,.26)}
+
+/* ========== 状态条 ========== */
+.status{height:24px;flex:none;display:flex;align-items:center;gap:12px;padding:0 14px 4px;font-size:11px;color:var(--dim)}
+.status .st{transition:opacity var(--d1) var(--ease)}
+.status .st.swap{opacity:0}
+.status .sp{flex:1}
+
+/* ========== 说明 ========== */
+.notes{color:rgba(255,255,255,.6);font-size:11.5px;line-height:1.8;border-top:.5px solid rgba(255,255,255,.12);padding-top:12px;margin-top:4px}
+.notes b{color:rgba(255,255,255,.9);font-weight:600}
+.notes h2{margin:12px 0 5px;font-size:12px;color:#fff;font-weight:600}
+.notes h2:first-child{margin-top:0}
+.notes ul{margin:0;padding-left:18px}
+.notes li{margin:2px 0}
+.notes code{font:10.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;padding:0 4px;border-radius:3px;background:rgba(255,255,255,.09);color:rgba(255,255,255,.82)}
+.grid{display:grid;grid-template-columns:132px 1fr 1fr;gap:0;border:.5px solid rgba(255,255,255,.14);border-radius:8px;overflow:hidden;font-size:11.5px}
+.grid > div{padding:7px 10px;border-bottom:.5px solid rgba(255,255,255,.1)}
+.grid > div:nth-child(3n+1){color:rgba(255,255,255,.55);background:rgba(255,255,255,.03)}
+.grid > div:nth-child(-n+3){color:#fff;font-weight:600;background:rgba(255,255,255,.07)}
+.grid > div:nth-last-child(-n+3){border-bottom:0}
+</style>
+</head>
+<body data-motion="on">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-folder" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 16 16"><path d="M4 2.4h5.2L12 5.2v8.4H4z"/><path d="M9.2 2.4v2.8H12"/></symbol>
+  <symbol id="i-image" viewBox="0 0 16 16"><rect x="2.4" y="3.4" width="11.2" height="9.2" rx="1.6"/><path d="M2.4 10.2 6 7.2l2.6 2.2 2.2-1.6 1.8 1.6"/><circle cx="6.4" cy="6" r=".9"/></symbol>
+  <symbol id="i-zip" viewBox="0 0 16 16"><path d="M4 2.4h8v11.2H4z"/><path d="M8 2.4v3M7 6.2h2M7 8h2M7 9.8h2"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 16 16"><path d="M4.9 11.6h6.6a2.3 2.3 0 0 0 .3-4.6 3.1 3.1 0 0 0-6-.8 2.4 2.4 0 0 0-.9 5.4Z"/></symbol>
+  <symbol id="i-home" viewBox="0 0 16 16"><path d="M2.6 7.6 8 2.8l5.4 4.8"/><path d="M4.2 7v6h7.6V7"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.6"/><path d="M2.5 8h11M8 2.4c1.5 1.6 2.2 3.5 2.2 5.6S9.5 12 8 13.6C6.5 12 5.8 10.1 5.8 8S6.5 4 8 2.4Z"/></symbol>
+  <symbol id="i-disk" viewBox="0 0 16 16"><rect x="2.4" y="3.4" width="11.2" height="9.2" rx="1.6"/><path d="M2.4 9.2h11.2"/><circle cx="5" cy="10.8" r=".7" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 16 16"><path d="M3.4 4.6h9.2M6.2 4.6V3.2h3.6v1.4M4.6 4.6l.6 8.2h5.6l.6-8.2"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M13.20 6.97 14.96 7.25 14.96 8.75 13.20 9.03 12.41 10.94 13.45 12.39 12.39 13.45 10.94 12.41 9.03 13.20 8.75 14.96 7.25 14.96 6.97 13.20 5.06 12.41 3.61 13.45 2.55 12.39 3.59 10.94 2.80 9.03 1.04 8.75 1.04 7.25 2.80 6.97 3.59 5.06 2.55 3.61 3.61 2.55 5.06 3.59 6.97 2.80 7.25 1.04 8.75 1.04 9.03 2.80 10.94 3.59 12.39 2.55 13.45 3.61 12.41 5.06Z M10.6 8A2.6 2.6 0 1 0 5.4 8A2.6 2.6 0 1 0 10.6 8Z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></symbol>
+  <symbol id="i-chevD" viewBox="0 0 16 16"><path d="M3.6 6 8 10.4 12.4 6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
+</defs></svg>
+
+<div class="shell">
+  <div class="top">
+    <div>
+      <h1>拖动动效（PROTOTYPE）</h1>
+      <p>一个窗口里试四条拖动：<b>拖侧栏标签</b>（幽灵拿起、落点线滑动、松手让位）、<b>拖文件</b>（单选拖影是文件/文件夹的真图标，⌥ 出复制角标；多选才是文案胶囊）、<b>拖出窗口</b>（交给系统的收尾）、<b>拖中间缝隙</b>（改比例）。切换「无动效对照」看差别，慢放用来核对细节。</p>
+    </div>
+    <span class="sp"></span>
+    <div class="ctl">
+      <div class="protoseg" id="motionSwitch" role="group" aria-label="动效">
+        <button data-motion="on" class="on">动效</button>
+        <button data-motion="slow">慢放 ×2.8</button>
+        <button data-motion="off">无动效对照</button>
+      </div>
+      <button class="tbtn" id="theme">切换亮/暗</button>
+    </div>
+  </div>
+
+  <div class="win" id="win">
+    <aside class="sidebar">
+      <div class="sb-top">
+        <div class="lights"><i class="l red"></i><i class="l yellow"></i><i class="l green"></i><span class="app-name">Bay</span></div>
+        <button class="ws-title"><span class="ws-dot"></span><span class="ws-name">Aurora</span><span class="ws-chev"><svg class="g"><use href="#i-chevD"/></svg></span></button>
+        <label class="goto"><svg class="g"><use href="#i-search"/></svg><input placeholder="前往路径…" spellcheck="false"><kbd>⌘K</kbd></label>
+      </div>
+      <div class="sb-scroll" id="scroll">
+        <div class="list" id="pins"></div>
+        <div class="zone-sep"></div>
+        <div class="list" id="temps"></div>
+        <button class="page-add"><svg class="g"><use href="#i-plus"/></svg><span class="nm">新建面板区</span><kbd>⌘T</kbd></button>
+      </div>
+      <div class="ws-switch"><button class="space-dot"></button><span class="spacer"></span><button class="space-gear"><svg class="g"><use href="#i-gear"/></svg></button></div>
+    </aside>
+
+    <div class="main">
+      <div class="panes" id="panes"></div>
+      <div class="status"><span class="st" id="statusText"></span><span class="sp"></span><span>拖动 = 移动 · ⌥ = 复制</span></div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <h2>改了什么</h2>
+    <div class="grid" style="margin-top:6px">
+      <div>手势</div><div>现在</div><div>改后</div>
+      <div>标签拿起</div><div>幽灵瞬现</div><div>110ms 淡入 + 0.97→1.015 放大</div>
+      <div>落点线</div><div>display 硬切、top 直跳</div><div>淡入；换落点用 transform 滑过去</div>
+      <div>松手落位</div><div>整段瞬间重排</div><div>FLIP：所有块从旧位置滑到新位置 160ms</div>
+      <div>取消 / Esc</div><div>幽灵直接消失</div><div>飞回原位 160ms 后淡出</div>
+      <div>跨区禁止</div><div>红框瞬间出现</div><div>110ms 过渡（透明度 / 饱和度 / 描边）</div>
+      <div>文件拖影</div><div>瞬现、一律文字胶囊</div><div>单选 = 40px 真图标（⌥ 复制角标、废纸篓危险描边）；多选 = 文案胶囊，90ms 拿起、换字 80ms 交叉淡入</div>
+      <div>可落点高亮</div><div>颜色瞬变</div><div>110ms 底色 / 内描边过渡</div>
+      <div>松手 / 落位</div><div>幽灵瞬失、行瞬现</div><div>幽灵 90ms 缩小淡出；新行 2px 上浮淡入</div>
+      <div>拖出窗口</div><div>幽灵瞬失</div><div>胶囊收缩淡出 120ms；状态条交叉换字</div>
+      <div>拖缝隙</div><div>0.12s 过渡（已在）</div><div>统一缓动曲线，拖动中仍无过渡</div>
+    </div>
+    <h2>口径</h2>
+    <ul>
+      <li>一条缓动 <code>cubic-bezier(.2,.9,.3,1)</code>，两档时长 <b>110 / 160ms</b>：反馈走 110，进出、落位与取消回位走 160。</li>
+      <li>只动 <code>opacity / transform / 颜色 / 阴影</code>，不动 <code>top / width / height</code>——落点线改 <code>transform: translateY()</code>，幽灵落位走 FLIP。</li>
+      <li>拖动手感优先：幽灵跟指针仍是一比一，不加弹簧、不加延迟；动效只解释「拿起、让位、落下」。</li>
+      <li>系统「减少动态效果」时全部时长归零（app 里按 <code>prefers-reduced-motion</code> 处理），这里用「无动效对照」模拟。</li>
+    </ul>
+    <h2>实现落点</h2>
+    <ul>
+      <li><code>ui/src/main.ts</code>：标签拖动的 <code>begin / hover / finish</code> 补幽灵进出场与 FLIP；文件拖动按 <code>names.length</code> 建两种拖影（单选从源行克隆 <code>.ficon / img</code>，多选文案胶囊），<code>updateHover / endDrag / handOffDrag</code> 补过渡与复制角标。</li>
+      <li><code>ui/src/style.css</code>:<code>.tab-ghost</code>、<code>.tab-line</code>、<code>.drag-ghost</code>、<code>.drop-hot</code> 一族各加一组 transition；新增 <code>--ease / --d1 / --d2</code> 三个令牌。</li>
+      <li>FLIP 只在标签区做（行数少、身份稳定）；文件列表只在插入行做淡入，不整体 FLIP。</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const EASE = 'cubic-bezier(.2,.9,.3,1)';
+const motion = () => document.body.dataset.motion || 'on';
+const DUR = { on: [110, 160], slow: [300, 450], off: [0, 0] };
+const ms = (level = 2) => DUR[motion()][level - 1];
+
+/* 文件图标：照抄 ui/src/fileicons.ts 的内置那套（32 视框、彩色），列表里 16px，拖影里 40px。
+   拖动时从源行克隆这个节点，保证拖影和行里是同一枚图标（含 .app 的系统图标）。 */
+const sheetIcon = (color) => '<svg class="ficon" viewBox="0 0 32 32"><path d="M8 3h11.4L25 8.6V28a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" fill="#fff" stroke="rgba(0,0,0,.24)"/><path d="M19.4 3v5.6H25" fill="none" stroke="rgba(0,0,0,.24)"/><rect x="11" y="17" width="10" height="3.4" rx="1.7" fill="' + color + '"/></svg>';
+const FICON = {
+  folder: '<svg class="ficon" viewBox="0 0 32 32"><path d="M3 9a3 3 0 0 1 3-3h6.4l2.6 3H26a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3Z" fill="#4b9bec"/><path d="M3 12h26v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3Z" fill="#69b7f9"/></svg>',
+  doc: sheetIcon('#b0b0b6'),
+  image: sheetIcon('#bf5af2'),
+  zip: sheetIcon('#ff9f0a'),
+};
+
+/* ============================== 数据 ============================== */
+let focusedTab = 't2';
+let pinned = [
+  { id: 'p1', name: '下载', icon: 'folder', drop: '~/下载' },
+  { id: 'p2', name: 'iCloud 云盘', icon: 'cloud', drop: '~/iCloud 云盘' },
+  { id: 'p3', name: '主目录', icon: 'home', drop: '~' },
+  { id: 'p4', name: '网络', icon: 'globe' },
+  { id: 'p5', name: 'Macintosh HD', icon: 'disk' },
+  { id: 'p6', name: '废纸篓', icon: 'trash', trash: true },
+];
+let groups = [
+  { id: 'g1', color: 'blue', rows: [{ id: 't1', name: '桌面', icon: 'folder', drop: '~/桌面' }, { id: 't2', name: '项目', icon: 'folder', drop: '~/项目' }] },
+  { id: 'g2', color: 'purple', rows: [{ id: 't3', name: '源码', icon: 'folder', drop: '~/源码' }] },
+  { id: 'g3', color: 'green', rows: [{ id: 't4', name: '设置', icon: 'gear' }] },
+  { id: 'g4', color: 'orange', rows: [{ id: 't5', name: 'Code', icon: 'folder', drop: '~/Code' }, { id: 't6', name: 'Bay', icon: 'folder', drop: '~/Bay' }] },
+];
+const dirs = {
+  a: { title: '项目', path: '~/项目', crumbs: ['~', '项目'], entries: [
+    { name: '设计稿', icon: 'folder', size: '—', dir: true },
+    { name: '说明.md', icon: 'doc', size: '4 KB' },
+    { name: '截图.png', icon: 'image', size: '1.2 MB' },
+    { name: '数据.csv', icon: 'doc', size: '86 KB' },
+    { name: '归档.zip', icon: 'zip', size: '24 MB' },
+  ] },
+  b: { title: '下载', path: '~/下载', crumbs: ['~', '下载'], entries: [
+    { name: 'Bay.dmg', icon: 'zip', size: '11.2 MB' },
+    { name: '报表.xlsx', icon: 'doc', size: '132 KB' },
+    { name: '旧项目', icon: 'folder', size: '—', dir: true },
+    { name: '备忘.txt', icon: 'doc', size: '3 KB' },
+  ] },
+};
+const paneSel = { a: new Set(), b: new Set() };
+
+/* ============================== 渲染 ============================== */
+const pinsEl = $('#pins'), tempsEl = $('#temps'), scrollEl = $('#scroll'), panesEl = $('#panes');
+
+const rowHTML = (row, gc, plain) => {
+  const cls = ['page-item'];
+  if (row.id === focusedTab && !plain) cls.push('focused');
+  if (row.trash) cls.push('is-trash');
+  const tint = gc ? ' data-gc="' + gc + '"' : '';
+  const dropAttr = plain ? '' : row.trash
+    ? ' data-drop data-drop-trash="1"'
+    : row.drop ? ' data-drop data-drop-dir="' + esc(row.drop) + '"' : '';
+  const close = plain ? '' : '<button class="pageclose" title="关闭标签">×</button>';
+  return '<div class="' + cls.join(' ') + '" data-id="' + row.id + '"' + tint + dropAttr + ' title="' + esc(row.name) + '">' +
+    '<svg class="g"><use href="#i-' + row.icon + '"/></svg>' +
+    '<span class="nm"><span class="pn">' + esc(row.name) + '</span></span>' + close + '</div>';
+};
+
+function renderSidebar() {
+  const at = scrollEl.scrollTop;
+  pinsEl.innerHTML = pinned.map((row) => rowHTML(row, null)).join('');
+  tempsEl.innerHTML = groups.map((group) =>
+    '<div class="tabgroup" data-gid="' + group.id + '">' +
+    group.rows.map((row) => rowHTML(row, group.color)).join('') + '</div>').join('');
+  scrollEl.scrollTop = at;
+}
+
+function rowHTMLForPane(paneId, entry) {
+  const sel = paneSel[paneId].has(entry.name) ? ' sel' : '';
+  const drop = entry.dir ? ' data-drop data-drop-dir="' + esc(dirs[paneId].path + '/' + entry.name) + '"' : '';
+  return '<div class="row' + sel + '" data-name="' + esc(entry.name) + '" data-pane="' + paneId + '"' + drop + '>' +
+    (FICON[entry.icon] || FICON.doc) +
+    '<span class="rn">' + esc(entry.name) + '</span><span class="rs">' + esc(entry.size) + '</span></div>';
+}
+
+function paneHTML(paneId) {
+  const dir = dirs[paneId];
+  const crumbs = dir.crumbs.map((seg, i) =>
+    '<button class="crumb" data-drop data-drop-dir="' + esc(seg) + '">' + esc(seg) + '</button>' +
+    (i < dir.crumbs.length - 1 ? '<span class="pb-sep">/</span>' : '')).join('');
+  const rows = dir.entries.map((entry) => rowHTMLForPane(paneId, entry)).join('');
+  return '<section class="pane' + (paneId === 'a' ? ' focused' : '') + '" data-pane="' + paneId + '" data-drop data-drop-dir="' + esc(dir.path) + '">' +
+    '<div class="pathbar"><span class="crumb-ico"><svg class="g"><use href="#i-folder"/></svg></span>' + crumbs +
+    '<span class="pb-sp"></span><span class="pb-tool">⌕&nbsp;&nbsp;⋯</span></div>' +
+    '<div class="rows">' + rows + '</div></section>';
+}
+
+function renderPanes(entered) {
+  panesEl.innerHTML = paneHTML('a') + '<div class="grip" id="grip"></div>' + paneHTML('b');
+  if (entered) {
+    for (const paneId of ['a', 'b']) {
+      for (const name of entered[paneId] || []) {
+        const el = panesEl.querySelector('.pane[data-pane="' + paneId + '"] .row[data-name="' + CSS.escape(name) + '"]');
+        if (!el) continue;
+        el.style.animation = 'rowIn ' + ms(2) + 'ms ' + EASE;
+        el.addEventListener('animationend', () => { el.style.animation = ''; }, { once: true });
+      }
+    }
+  }
+  wireGrip();
+}
+
+const idleStatus = () => '项目 · 5 项　下载 · 4 项';
+const statusEl = $('#statusText');
+function setStatus(text) {
+  if (statusEl.textContent === text) return;
+  statusEl.classList.add('swap');
+  setTimeout(() => { statusEl.textContent = text; statusEl.classList.remove('swap'); }, ms(1) >> 1);
+}
+
+/* ============================== 侧栏标签拖动 ============================== */
+let pendingTab = null;
+let tabDrag = null;
+let suppressClick = false;
+let lastTabEv = null;
+let tabAutoDir = 0;
+let tabAutoRaf = 0;
+
+const zoneList = (zone) => (zone === 'pin' ? pinsEl : tempsEl);
+const unitsOf = (zone) => zone === 'pin'
+  ? $$('.page-item', pinsEl)
+  : $$('.tabgroup', tempsEl);
+const unitKey = (el) => (el.dataset.id ? 'p:' + el.dataset.id : 'g:' + el.dataset.gid);
+
+function targetAt(zone, py) {
+  const remaining = unitsOf(zone).filter((el) => !el.classList.contains('src'));
+  const listBox = zoneList(zone).getBoundingClientRect();
+  if (!remaining.length) return { index: 0, y: listBox.top };
+  for (let i = 0; i < remaining.length; i += 1) {
+    const box = remaining[i].getBoundingClientRect();
+    if (py < box.top + box.height / 2) {
+      return { index: zone === 'pin' ? i : groups.findIndex((g) => g.id === remaining[i].dataset.gid), y: box.top };
+    }
+  }
+  return { index: zone === 'pin' ? remaining.length : null, y: remaining[remaining.length - 1].getBoundingClientRect().bottom };
+}
+
+function placeTabGhost(x, y) {
+  const d = tabDrag;
+  if (!d) return;
+  const box = d.zoneEl.getBoundingClientRect();
+  d.ghost.style.left = box.left + 'px';
+  d.ghost.style.width = box.width + 'px';
+  d.ghost.style.top = (y - d.grab) + 'px';
+}
+
+function updateTab(ev) {
+  const d = tabDrag;
+  if (!d) return;
+  lastTabEv = ev;
+  placeTabGhost(ev.clientX, ev.clientY);
+  const box = d.zoneEl.getBoundingClientRect();
+  const inside = ev.clientX >= box.left - 24 && ev.clientX <= box.right + 24 &&
+    ev.clientY >= box.top - 12 && ev.clientY <= box.bottom + 12;
+  if (!inside) {
+    d.target = null;
+    d.line.classList.remove('on');
+    d.ghost.classList.add('blocked');
+    return;
+  }
+  d.ghost.classList.remove('blocked');
+  const hit = targetAt(d.zone, ev.clientY);
+  d.target = hit.index;
+  if (!d.line.classList.contains('on')) {
+    // 第一次露出：先放到正确位置（关掉过渡），再淡入；之后的移动才滑。
+    d.line.style.transition = 'none';
+    d.line.style.transform = 'translateY(' + (hit.y - box.top - 1) + 'px)';
+    void d.line.offsetHeight;
+    d.line.style.transition = '';
+    d.line.classList.add('on');
+  } else {
+    d.line.style.transform = 'translateY(' + (hit.y - box.top - 1) + 'px)';
+  }
+}
+
+function startTabDrag() {
+  const { zone, id } = pendingTab;
+  const list = zoneList(zone);
+  const srcEl = zone === 'pin'
+    ? list.querySelector('.page-item[data-id="' + id + '"]')
+    : list.querySelector('.tabgroup[data-gid="' + id + '"]');
+  if (!srcEl) { pendingTab = null; return; }
+  const srcRect = srcEl.getBoundingClientRect();
+  const ghost = document.createElement('div');
+  ghost.className = 'tab-ghost';
+  const clone = srcEl.cloneNode(true);
+  clone.querySelectorAll('.pageclose').forEach((el) => el.remove());
+  clone.classList.remove('src');
+  ghost.appendChild(clone);
+  const line = document.createElement('div');
+  line.className = 'tab-line';
+  list.appendChild(line);
+  document.body.appendChild(ghost);
+  tabDrag = { zone, id, zoneEl: list, ghost, line, grab: pendingTab.downY - srcRect.top, srcRect, target: null };
+  srcEl.classList.add('src');
+  document.body.classList.add('dragging');
+  placeTabGhost(pendingTab.downX, pendingTab.downY);
+  requestAnimationFrame(() => { ghost.classList.add('on'); });
+}
+
+function captureUnits() {
+  const map = new Map();
+  for (const el of $$('#pins .page-item, #temps .tabgroup')) map.set(unitKey(el), el.getBoundingClientRect().top);
+  return map;
+}
+
+function flipUnits(before) {
+  if (motion() === 'off') return;
+  for (const el of $$('#pins .page-item, #temps .tabgroup')) {
+    const old = before.get(unitKey(el));
+    if (old == null) continue;
+    const dy = old - el.getBoundingClientRect().top;
+    if (Math.abs(dy) < 0.5) continue;
+    el.style.transition = 'none';
+    el.style.transform = 'translateY(' + dy + 'px)';
+    void el.offsetHeight;
+    requestAnimationFrame(() => {
+      el.style.transition = 'transform ' + ms(2) + 'ms ' + EASE;
+      el.style.transform = '';
+      setTimeout(() => { el.style.transition = ''; el.style.transform = ''; }, ms(2) + 40);
+    });
+  }
+}
+
+function applyTabDrop(zone, id, index) {
+  if (index == null) return;
+  if (zone === 'pin') {
+    const from = pinned.findIndex((row) => row.id === id);
+    if (from < 0) return;
+    const [row] = pinned.splice(from, 1);
+    pinned.splice(index, 0, row);
+    return;
+  }
+  const from = groups.findIndex((g) => g.id === id);
+  if (from < 0) return;
+  const [group] = groups.splice(from, 1);
+  groups.splice(Math.min(index, groups.length), 0, group);
+}
+
+function flyBack(ghost, srcRect) {
+  const box = ghost.getBoundingClientRect();
+  ghost.style.transition = 'transform ' + ms(2) + 'ms ' + EASE + ', opacity ' + ms(2) + 'ms ' + EASE;
+  ghost.classList.remove('on');
+  ghost.style.transform = 'translate(' + (srcRect.left - box.left) + 'px,' + (srcRect.top - box.top) + 'px) scale(1)';
+  ghost.style.opacity = '0';
+  setTimeout(() => ghost.remove(), ms(2) + 30);
+}
+
+function endTabDrag(apply) {
+  const d = tabDrag;
+  if (!d) return;
+  tabDrag = null;
+  pendingTab = null;
+  cancelAnimationFrame(tabAutoRaf);
+  tabAutoDir = 0;
+  lastTabEv = null;
+  document.body.classList.remove('dragging');
+  d.line.classList.remove('on');
+  setTimeout(() => d.line.remove(), ms(2));
+
+  if (apply && d.target != null) {
+    const before = captureUnits();
+    applyTabDrop(d.zone, d.id, d.target);
+    suppressClick = true;
+    setTimeout(() => { suppressClick = false; }, 320);
+    renderSidebar();
+    flipUnits(before);
+    d.ghost.classList.add('leaving');
+    setTimeout(() => d.ghost.remove(), ms(2) + 20);
+  } else {
+    renderSidebar();
+    flyBack(d.ghost, d.srcRect);
+  }
+  setStatus(idleStatus());
+}
+
+/* 侧栏自动滚 */
+function tabScrollDir(ev) {
+  const box = scrollEl.getBoundingClientRect();
+  if (ev.clientY < box.top + 22) return -1;
+  if (ev.clientY > box.bottom - 22) return 1;
+  return 0;
+}
+function tabScrollTick() {
+  if (!tabDrag || !tabAutoDir || !lastTabEv) return;
+  const before = scrollEl.scrollTop;
+  scrollEl.scrollTop += tabAutoDir * 8;
+  if (scrollEl.scrollTop !== before) updateTab(lastTabEv);
+  tabAutoRaf = requestAnimationFrame(tabScrollTick);
+}
+
+/* ============================== 文件拖动 ============================== */
+let pendingFile = null;
+let fileDrag = null;
+let hotEl = null;
+let altKey = false;
+let handedOff = false;
+let handoffTimer = 0;
+let labelToken = 0;
+
+const winEl = $('#win');
+function createFileGhost(single, iconHTML) {
+  const ghost = document.createElement('div');
+  ghost.className = 'drag-ghost' + (single ? ' single' : '');
+  ghost.innerHTML = single
+    ? '<i><span class="ic">' + iconHTML + '</span><b class="plus">+</b></i>'
+    : '<i><span class="tx"></span></i>';
+  document.body.appendChild(ghost);
+  return ghost;
+}
+
+function moveFileGhost(x, y) {
+  const ghost = $('.drag-ghost');
+  if (ghost) ghost.style.transform = 'translate(' + (x + 14) + 'px,' + (y + 10) + 'px)';
+}
+
+function setHot(el) {
+  if (hotEl === el) return;
+  hotEl?.classList.remove('drop-hot');
+  hotEl = el;
+  el?.classList.add('drop-hot');
+}
+
+function setGhostLabel(text, danger) {
+  const ghost = $('.drag-ghost');
+  if (!ghost) return;
+  ghost.classList.toggle('danger', !!danger);
+  const tx = ghost.querySelector('.tx');
+  if (!tx || tx.textContent === text) return;
+  const token = ++labelToken;
+  tx.classList.add('swap');
+  const wait = motion() === 'off' ? 0 : 80;
+  setTimeout(() => {
+    if (token !== labelToken) return;
+    tx.textContent = text;
+    tx.classList.remove('swap');
+  }, wait);
+}
+
+function hitTarget(x, y) {
+  const under = document.elementFromPoint(x, y);
+  if (!under) return null;
+  const row = under.closest('.row');
+  if (row && !row.dataset.drop) return null;
+  const el = under.closest('[data-drop]');
+  if (!el) return null;
+  if (el.classList.contains('pane') && el.dataset.pane === fileDrag.fromPane) return null;
+  return el;
+}
+
+function updateFile(x, y) {
+  if (!fileDrag) return;
+  moveFileGhost(x, y);
+  const box = winEl.getBoundingClientRect();
+  if (x <= box.left || y <= box.top || x >= box.right || y >= box.bottom) {
+    handOff();
+    return;
+  }
+  const el = hitTarget(x, y);
+  setHot(el);
+  const ghost = $('.drag-ghost');
+  if (!ghost) return;
+  const overTrash = !!el?.dataset.dropTrash;
+  if (ghost.classList.contains('single')) {
+    /* 单选拖影只有图标：⌥ 复制用右下角 + 角标，废纸篓只换危险描边（图标本色不动） */
+    ghost.classList.toggle('copy', altKey && !overTrash);
+    ghost.classList.toggle('danger', overTrash);
+    return;
+  }
+  setGhostLabel(overTrash ? '移到废纸篓' : (altKey ? '复制 ' : '移动 ') + fileDrag.names.length + ' 项', overTrash);
+}
+
+function startFileDrag() {
+  const pane = dirs[pendingFile.paneId];
+  if (paneSel[pendingFile.paneId].has(pendingFile.name)) {
+    fileDrag = { fromPane: pendingFile.paneId, names: [...paneSel[pendingFile.paneId]] };
+  } else {
+    paneSel[pendingFile.paneId] = new Set([pendingFile.name]);
+    fileDrag = { fromPane: pendingFile.paneId, names: [pendingFile.name] };
+    repaintPaneSelection();
+  }
+  document.documentElement.classList.add('drag-lock');
+  document.body.classList.add('dragging');
+  for (const name of fileDrag.names) {
+    const row = panesEl.querySelector('.pane[data-pane="' + fileDrag.fromPane + '"] .row[data-name="' + CSS.escape(name) + '"]');
+    row?.classList.add('dragging');
+  }
+  const srcRow = panesEl.querySelector('.pane[data-pane="' + fileDrag.fromPane + '"] .row[data-name="' + CSS.escape(pendingFile.name) + '"]');
+  const single = fileDrag.names.length === 1;
+  const ghost = createFileGhost(single, srcRow?.querySelector('.ficon')?.outerHTML || FICON.doc);
+  ghost.classList.toggle('copy', single && altKey);
+  moveFileGhost(pendingFile.downX, pendingFile.downY);
+  requestAnimationFrame(() => ghost.classList.add('on'));
+}
+
+function repaintPaneSelection() {
+  for (const row of $$('.row[data-pane]')) {
+    row.classList.toggle('sel', paneSel[row.dataset.pane].has(row.dataset.name));
+  }
+}
+
+function removeFromSource(names) {
+  const dir = dirs[fileDrag.fromPane];
+  dir.entries = dir.entries.filter((entry) => !names.includes(entry.name));
+  for (const name of names) paneSel[fileDrag.fromPane].delete(name);
+}
+
+function performDrop(el) {
+  const names = fileDrag.names;
+  if (el.dataset.dropTrash) {
+    removeFromSource(names);
+    renderPanes();
+    setStatus('已移到废纸篓');
+    return;
+  }
+  // 面板空白排在最前：面板自己也带 data-drop-dir，不能当成「移入某个目录」。
+  if (el.classList.contains('pane') && el.dataset.pane !== fileDrag.fromPane) {
+    const destId = el.dataset.pane;
+    const moved = dirs[fileDrag.fromPane].entries.filter((entry) => names.includes(entry.name));
+    removeFromSource(names);
+    dirs[destId].entries.push(...moved);
+    renderPanes({ [destId]: moved.map((entry) => entry.name) });
+    setStatus('已移动到「' + dirs[destId].title + '」');
+    return;
+  }
+  if (el.dataset.dropDir) {
+    removeFromSource(names);
+    renderPanes();
+    setStatus('已移入「' + (el.dataset.dropDir.split('/').pop() || el.dataset.dropDir) + '」');
+  }
+}
+
+function endFileDrag(outcome) {
+  document.documentElement.classList.remove('drag-lock');
+  document.body.classList.remove('dragging');
+  $$('.row.dragging').forEach((row) => row.classList.remove('dragging'));
+  setHot(null);
+  pendingFile = null;
+  fileDrag = null;
+  const ghost = $('.drag-ghost');
+  if (ghost) {
+    ghost.classList.add(outcome === 'handoff' ? 'out' : 'leaving');
+    setTimeout(() => ghost.remove(), ms(2) + 30);
+  }
+  if (outcome !== 'handoff') setStatus(idleStatus());
+}
+
+function handOff() {
+  if (!fileDrag || handedOff) return;
+  handedOff = true;
+  setStatus('交给系统 · ' + (altKey ? '复制 ' : '移动 ') + fileDrag.names.length + ' 项');
+  const names = fileDrag.names.length;
+  endFileDrag('handoff');
+  clearTimeout(handoffTimer);
+  handoffTimer = window.setTimeout(() => {
+    handedOff = false;
+    setStatus(idleStatus());
+  }, 1200);
+  return names;
+}
+
+/* ============================== 缝：拖比例 ============================== */
+let gripDrag = null;
+function wireGrip() {
+  const grip = $('#grip');
+  if (!grip) return;
+  grip.addEventListener('pointerdown', (ev) => {
+    if (ev.button !== 0) return;
+    const panes = grip.parentElement;
+    const first = panes.querySelector('.pane');
+    gripDrag = {
+      startX: ev.clientX,
+      aWidth: first.getBoundingClientRect().width,
+      total: panes.getBoundingClientRect().width - 6,
+    };
+    grip.classList.add('on');
+    grip.setPointerCapture?.(ev.pointerId);
+    ev.preventDefault();
+  });
+  grip.addEventListener('pointermove', (ev) => {
+    if (!gripDrag) return;
+    const width = Math.min(Math.max(gripDrag.aWidth + ev.clientX - gripDrag.startX, 240), gripDrag.total - 240);
+    grip.parentElement.querySelector('.pane').style.flex = '0 0 ' + width + 'px';
+  });
+  const stop = () => { gripDrag = null; grip.classList.remove('on'); };
+  grip.addEventListener('pointerup', stop);
+  grip.addEventListener('pointercancel', stop);
+}
+
+/* ============================== 手势 ============================== */
+document.addEventListener('pointerdown', (event) => {
+  if (event.button !== 0) return;
+  const target = event.target;
+  if (target.closest('input, textarea') || target.closest('.pageclose') || target.closest('.page-add')) return;
+
+  // 侧栏标签
+  const tabRow = target.closest('.page-item');
+  if (tabRow && tabRow.closest('#pins, #temps')) {
+    suppressClick = false;
+    const zone = tabRow.closest('#pins') ? 'pin' : 'temp';
+    const id = zone === 'pin' ? tabRow.dataset.id : tabRow.closest('.tabgroup')?.dataset.gid;
+    if (id) pendingTab = { zone, id, downX: event.clientX, downY: event.clientY };
+    return;
+  }
+
+  // 文件行
+  const fileRow = target.closest('.pane .row[data-name]');
+  if (fileRow) {
+    altKey = event.altKey;
+    pendingFile = { paneId: fileRow.dataset.pane, name: fileRow.dataset.name, downX: event.clientX, downY: event.clientY };
+  }
+});
+
+document.addEventListener('pointermove', (event) => {
+  altKey = event.altKey;
+  if (pendingTab && !tabDrag) {
+    if (Math.hypot(event.clientX - pendingTab.downX, event.clientY - pendingTab.downY) <= 4) return;
+    startTabDrag();
+  }
+  if (tabDrag) {
+    updateTab(event);
+    const dir = tabScrollDir(event);
+    if (dir !== tabAutoDir) {
+      tabAutoDir = dir;
+      cancelAnimationFrame(tabAutoRaf);
+      if (tabAutoDir) tabAutoRaf = requestAnimationFrame(tabScrollTick);
+    }
+    return;
+  }
+  if (pendingFile && !fileDrag) {
+    if (handedOff) return;
+    if (Math.hypot(event.clientX - pendingFile.downX, event.clientY - pendingFile.downY) <= 4) return;
+    startFileDrag();
+  }
+  if (fileDrag && !handedOff) updateFile(event.clientX, event.clientY);
+});
+
+document.addEventListener('pointerup', (event) => {
+  if (tabDrag) {
+    updateTab(event);
+    endTabDrag(tabDrag.target != null);
+    pendingTab = null;
+    return;
+  }
+  if (fileDrag) {
+    const el = hitTarget(event.clientX, event.clientY);
+    if (el) performDrop(el);
+    endFileDrag('drop');
+    pendingFile = null;
+    return;
+  }
+  pendingTab = null;
+  pendingFile = null;
+});
+
+document.addEventListener('pointercancel', () => {
+  if (tabDrag) endTabDrag(false);
+  if (fileDrag) endFileDrag('cancel');
+  pendingTab = null;
+  pendingFile = null;
+});
+
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  if (tabDrag) { endTabDrag(false); event.stopPropagation(); }
+  else if (fileDrag) { endFileDrag('cancel'); event.stopPropagation(); }
+}, true);
+
+/* 点击：没拖的标签行 = 切标签；文件行 = 选中 */
+document.addEventListener('click', (event) => {
+  if (suppressClick) { suppressClick = false; return; }
+  const tabRow = event.target.closest('.page-item');
+  if (tabRow && tabRow.closest('#pins, #temps')) {
+    const id = tabRow.dataset.id;
+    const exists = pinned.some((row) => row.id === id) || groups.some((g) => g.rows.some((row) => row.id === id));
+    if (!exists) return;
+    focusedTab = id;
+    renderSidebar();
+    return;
+  }
+  const fileRow = event.target.closest('.pane .row[data-name]');
+  if (fileRow) {
+    const set = paneSel[fileRow.dataset.pane];
+    if (!event.metaKey && !event.shiftKey) set.clear();
+    if (set.has(fileRow.dataset.name)) set.delete(fileRow.dataset.name);
+    else set.add(fileRow.dataset.name);
+    repaintPaneSelection();
+  }
+});
+
+/* ============================== 开关 ============================== */
+$('#motionSwitch').addEventListener('click', (event) => {
+  const btn = event.target.closest('button[data-motion]');
+  if (!btn) return;
+  document.body.dataset.motion = btn.dataset.motion;
+  for (const b of $$('#motionSwitch button')) b.classList.toggle('on', b === btn);
+});
+
+$('#theme').addEventListener('click', () => {
+  const el = document.documentElement;
+  el.dataset.theme = el.dataset.theme === 'dark' ? 'light' : 'dark';
+});
+
+/* ============================== 启动 ============================== */
+renderSidebar();
+renderPanes();
+setStatus(idleStatus());
+</script>
+</body>
+</html>
