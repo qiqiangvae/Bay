@@ -21,6 +21,7 @@ import {
   type FsChanged,
 } from './ipc';
 import { HEAD_H, isDirEntry, markFreshRows, rowKey, selectedEntries, visibleEntries } from './list';
+import { boxBetween, boxesHit, pickSelection, type Box } from './marquee';
 import { branchDir, columnEntry } from './columns';
 import {
   appearanceMenu as appearanceMenuNodes,
@@ -3925,6 +3926,218 @@ function wireColumnResize(): void {
   });
 }
 
+/* ============================ 空白处框选 ============================ */
+
+/** 起框阈值：挪不到这么多像素就松手，那一下是「点空白」，照旧清空选择。 */
+const MARQ_HIT = 3;
+/** 指针进到列表上下缘这么多像素内开始自动滚动。 */
+const MARQ_EDGE = 24;
+/** 贴边时一帧最多滚这么多像素，离边缘越远越慢。 */
+const MARQ_SPEED = 18;
+
+/**
+ * 框选松手（或 Esc 取消）后浏览器补的那一下 click 不是「点空白」，别让它把刚选好的清掉。
+ * 不用定时器复位：Esc 到松手之间可能隔很久，定时器先跑掉就白设了。下一次按下时清（见 wireMarquee）。
+ */
+let marqueeSettled = false;
+
+function sameKeys(a: Set<string>, b: Set<string>): boolean {
+  if (a.size !== b.size) return false;
+  for (const key of a) if (!b.has(key)) return false;
+  return true;
+}
+
+/**
+ * 在列表 / 磁贴的空白处按下拖动框选：框住谁谁选中，⌘ 追加、⇧ 从锚点扩展，拖到上下缘自动滚动，Esc 放弃。
+ * 分栏视图不做——那一栏的「选中」决定右边开哪一栏，语义和框选打架。
+ * 位置一律换算成列表内容坐标：这样滚动时框和条目一起走，指针不动也不会脱节。
+ */
+function wireMarquee(): void {
+  type Drag = {
+    pageId: string;
+    list: HTMLElement;
+    box: HTMLElement;
+    /** 列表当前顺序（框选要给 ⇧ 判断区间，不能拿 Map 的遍历顺序代替）。 */
+    order: string[];
+    /** 条目位置，内容坐标。起框量一次，之后只补新出现的行（虚滚动会边走边加）。 */
+    rects: Map<string, Box>;
+    origin: { x: number; y: number };
+    fromX: number;
+    fromY: number;
+    lastX: number;
+    lastY: number;
+    base: Set<string>;
+    anchor?: string;
+    add: boolean;
+    extend: boolean;
+    moved: boolean;
+    dirty: boolean;
+    /** 上一次量位置时的 scrollTop：滚了才可能有新行进来，其余帧不重复量。 */
+    seen: number;
+    /** 上一帧滚过：行是下一帧才重画的，得再量一次才能收到刚露出来的那些。 */
+    repaint: boolean;
+    raf: number;
+  };
+
+  let drag: Drag | null = null;
+
+  function contentPoint(list: HTMLElement, x: number, y: number): { x: number; y: number } {
+    const rect = list.getBoundingClientRect();
+    return { x: x - rect.left + list.scrollLeft, y: y - rect.top + list.scrollTop };
+  }
+
+  function measure(d: Drag): void {
+    const rect = d.list.getBoundingClientRect();
+    for (const el of d.list.querySelectorAll<HTMLElement>('[data-name]')) {
+      const key = el.dataset.name ?? '';
+      if (d.rects.has(key)) continue;
+      const b = el.getBoundingClientRect();
+      d.rects.set(key, {
+        l: b.left - rect.left + d.list.scrollLeft,
+        t: b.top - rect.top + d.list.scrollTop,
+        r: b.right - rect.left + d.list.scrollLeft,
+        b: b.bottom - rect.top + d.list.scrollTop,
+      });
+    }
+  }
+
+  function paint(d: Drag): void {
+    const box = boxBetween(d.origin, contentPoint(d.list, d.lastX, d.lastY));
+    d.box.style.transform = `translate(${box.l}px, ${box.t}px)`;
+    d.box.style.width = `${box.r - box.l}px`;
+    d.box.style.height = `${box.b - box.t}px`;
+    const view = viewOf(d.pageId);
+    const next = pickSelection({
+      hits: boxesHit(d.order, d.rects, box),
+      order: d.order,
+      anchor: d.anchor,
+      add: d.add,
+      extend: d.extend,
+      base: d.base,
+    });
+    if (sameKeys(view.sel, next)) return;
+    view.sel = next;
+    paintSelection(d.pageId);
+    renderStatusBar();
+  }
+
+  function frame(d: Drag): void {
+    if (drag !== d) return;
+    d.raf = requestAnimationFrame(() => frame(d));
+    const rect = d.list.getBoundingClientRect();
+    const above = d.lastY - rect.top;
+    const below = rect.bottom - d.lastY;
+    const dir = above < MARQ_EDGE ? -1 : below < MARQ_EDGE ? 1 : 0;
+    if (dir) {
+      const depth = Math.max(0, dir < 0 ? above : below);
+      const speed = Math.max(3, Math.round(MARQ_SPEED * (1 - depth / MARQ_EDGE)));
+      d.list.scrollTop += dir * speed; // 到顶到底由浏览器夹住，没动就是没动
+    }
+    const at = d.list.scrollTop;
+    const scrolled = at !== d.seen;
+    // 指针没动、也没滚（含拖到一半自己滚的）就什么都不用重算。
+    if (!d.dirty && !scrolled && !d.repaint) return;
+    d.dirty = false;
+    if (scrolled || d.repaint) measure(d);
+    d.repaint = scrolled;
+    if (scrolled) d.seen = at;
+    paint(d);
+  }
+
+  function stop(d: Drag, restore: boolean): void {
+    drag = null;
+    cancelAnimationFrame(d.raf);
+    d.box.remove();
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onCancel);
+    window.removeEventListener('keydown', onKey);
+    if (restore) {
+      // Esc：还原按下之前的选择。
+      viewOf(d.pageId).sel = new Set(d.base);
+      paintSelection(d.pageId);
+      renderStatusBar();
+    }
+    if (d.moved) marqueeSettled = true;
+  }
+
+  function onMove(event: PointerEvent): void {
+    const d = drag;
+    if (!d) return;
+    d.lastX = event.clientX;
+    d.lastY = event.clientY;
+    d.dirty = true;
+    if (d.moved) return;
+    if (Math.hypot(event.clientX - d.fromX, event.clientY - d.fromY) < MARQ_HIT) return;
+    d.moved = true;
+    // 空手起框等于「点空白再拉」：先把原来的选择清掉，框到的从零开始算。⌘ / ⇧ 起框才保留。
+    if (!d.add && !d.extend) clearSelection(d.pageId);
+    d.raf = requestAnimationFrame(() => frame(d));
+  }
+
+  function onUp(): void {
+    if (drag) stop(drag, false);
+  }
+
+  function onCancel(): void {
+    if (drag) stop(drag, true);
+  }
+
+  function onKey(event: KeyboardEvent): void {
+    if (event.key !== 'Escape' || !drag) return;
+    event.preventDefault();
+    stop(drag, true);
+  }
+
+  document.addEventListener('pointerdown', (event) => {
+    // 新的按下就是新手势：上一次留下的「吞 click」标记到此为止。
+    marqueeSettled = false;
+    if (event.button !== 0 || drag) return;
+    const target = event.target as HTMLElement;
+    if (!target.closest) return;
+    const list = target.closest<HTMLElement>('.list');
+    if (!list) return;
+    // 按在条目上还是拖文件，按在表头上还是排序 / 拖列宽，空态与按钮各有各的活。
+    if (target.closest('[data-name], .head, .emptywrap, button, input, textarea')) return;
+    const pageId = paneIdOf(list);
+    const page = pageId ? pageOf(pageId) : undefined;
+    if (!pageId || !isDirPage(page) || page.mode === 'columns') return;
+    const view = viewOf(pageId);
+    event.preventDefault();
+    setPaneFocus(pageId);
+    const box = document.createElement('div');
+    box.className = 'marq';
+    list.append(box);
+    const d: Drag = {
+      pageId,
+      list,
+      box,
+      order: visibleEntries(page, view).map((entry) => rowKey(view, entry)),
+      rects: new Map(),
+      origin: contentPoint(list, event.clientX, event.clientY),
+      fromX: event.clientX,
+      fromY: event.clientY,
+      lastX: event.clientX,
+      lastY: event.clientY,
+      base: new Set(view.sel),
+      anchor: view.anchor,
+      add: event.metaKey || event.ctrlKey,
+      extend: event.shiftKey,
+      moved: false,
+      dirty: true,
+      seen: list.scrollTop,
+      repaint: false,
+      raf: 0,
+    };
+    drag = d;
+    measure(d);
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('keydown', onKey);
+  });
+}
+
 /* ========================= 侧栏标签拖动排序 ========================= */
 
 /**
@@ -4587,6 +4800,7 @@ function wireUiEvents(): void {
   wireGripDrag();
   wireSidebarResize();
   wireColumnResize();
+  wireMarquee();
   wireTabDrag();
   document.addEventListener('mousedown', (event) => {
     const target = event.target as HTMLElement;
@@ -5149,7 +5363,9 @@ function wireUiEvents(): void {
     }
     if (target.closest('.list')) {
       const pageId = paneIdOf(target.closest('.pane'));
-      if (pageId) clearSelection(pageId);
+      // 框选松手那一下也会落到这里：那不算点空白，选中项得留着。
+      if (marqueeSettled) marqueeSettled = false;
+      else if (pageId) clearSelection(pageId);
     }
   });
 
