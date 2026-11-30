@@ -671,6 +671,7 @@ function translateModule(): ModuleSpec {
       'translateRules',
       'compareOpenPlace',
       'resultView',
+      'compareLayout',
       'compareSyncScroll',
       'exportView',
       'cacheEnabled',
@@ -753,6 +754,17 @@ function translateModule(): ModuleSpec {
             title: '默认视图',
             desc: '打开时落在哪一态；之后这块面板记住你切的。',
             control: () => seg('resultView', store.resultView, RESULT_VIEW_OPTIONS),
+          },
+          {
+            kind: 'row',
+            keys: ['compareLayout'],
+            title: '对照排布',
+            desc: '左右并排还是上下两块；面板太窄时一律上下。',
+            control: () =>
+              seg('compareLayout', store.compareLayout, [
+                ['cols', '左右'],
+                ['rows', '上下'],
+              ]),
           },
           {
             kind: 'row',
@@ -1487,6 +1499,9 @@ export function applySetting(key: string, value: string): boolean {
       break;
     case 'resultView':
       store.resultView = value === 'src' || value === 'cmp' ? value : 'trans';
+      break;
+    case 'compareLayout':
+      store.compareLayout = value === 'rows' ? 'rows' : 'cols';
       break;
     case 'exportView':
       store.exportView = value === 'cmp' ? 'cmp' : 'trans';

@@ -238,9 +238,11 @@ import {
   finishSubmission,
   paintResult,
   resultViewOf,
+  setCompareLayout,
   setResultDefaults,
   setSyncEnabled,
   setResultView,
+  type CompareLayout,
   shownSubmission,
   stepSubmission,
   submissionSrc,
@@ -2457,9 +2459,9 @@ function rememberTranslation(requestId: string): void {
   translateCache.set(key, { raw: card.raw, text: card.text });
 }
 
-/** 结果面板的默认视图与同步滚动：设置改了立刻生效，不用重启。 */
+/** 结果面板的默认视图、排布与同步滚动：设置改了立刻生效，不用重启。 */
 function syncResultDefaults(): void {
-  setResultDefaults(store.resultView, store.compareSyncScroll);
+  setResultDefaults(store.resultView, store.compareSyncScroll, store.compareLayout);
 }
 
 /** 语言标签 → 语言码；对不上就按设置里的目标语言算文件名。 */
@@ -4959,6 +4961,17 @@ function wireUiEvents(): void {
       const view = viewBtn.dataset.resultview;
       if (pageId && (view === 'src' || view === 'trans' || view === 'cmp')) {
         setResultView(pageId, view);
+        paintResult(pageId);
+      }
+      return;
+    }
+    const splitBtn = target.closest<HTMLElement>('[data-split]');
+    if (splitBtn) {
+      const pane = splitBtn.closest<HTMLElement>('.pane[data-pane]');
+      const pageId = pane?.dataset.pane;
+      const layout = splitBtn.dataset.split as CompareLayout | undefined;
+      if (pageId && (layout === 'rows' || layout === 'cols')) {
+        setCompareLayout(pageId, layout);
         paintResult(pageId);
       }
       return;
