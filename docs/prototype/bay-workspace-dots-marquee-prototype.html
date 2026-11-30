@@ -79,10 +79,10 @@ body{
 .sb-toggle svg{width:16px;height:16px;display:block}
 .win.rail .sb-toggle svg{transform:scaleX(-1)}
 .win.rail .wsrow{justify-content:center}
-.ws-title{display:flex;align-items:center;gap:8px;flex:1;min-width:0;height:28px;padding:0 6px;border:0;border-radius:6px;background:transparent;color:var(--text);font:inherit;font-size:13px;font-weight:600;cursor:default}
+.ws-title{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex:1;min-width:0;height:28px;padding:0 6px;border:0;border-radius:6px;background:transparent;color:var(--text);font:inherit;font-size:13px;font-weight:600;cursor:default}
 .ws-title:hover{background:var(--hover)}
 .ws-dot{width:9px;height:9px;flex:none;border-radius:50%;background:var(--c,#0a84ff);box-shadow:0 0 0 2px rgba(255,255,255,.28)}
-.ws-name{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-name{flex:0 1 auto;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ws-chev{flex:none;color:var(--dim)}
 .goto{display:flex;align-items:center;gap:6px;height:27px;margin:7px 0 2px;padding:0 8px;border-radius:6px;background:var(--chip);color:var(--dim)}
 .goto input{flex:1;min-width:0;border:0;background:transparent;color:var(--text);font:inherit;font-size:12px;outline:none}
@@ -118,10 +118,10 @@ body{
    第一条理由），行高 24px，也不再和 5 枚窗口按钮抢宽度。
    跑马灯：内容水平居中，溢出时横向滚动（切工作区后当前点滚到中间，两端 10px 渐隐）；
    当前点强调（沿用空心环包裹），两侧按距离淡化，距离越远越淡。 */
-.ws-dotsbar{flex:none;height:24px;margin:0 0 2px;display:flex;align-items:center;}
+.ws-dotsbar{flex:none;height:26px;margin:0 0 1px;display:flex;align-items:center;}
 .ws-dotsbar.off{display:none}
-.ws-dotsbar{-webkit-mask-image:linear-gradient(90deg,transparent,#000 10px,#000 calc(100% - 10px),transparent);mask-image:linear-gradient(90deg,transparent,#000 10px,#000 calc(100% - 10px),transparent)}
-.ws-dots-viewport{flex:1;min-width:0;height:100%;display:flex;align-items:center;overflow-x:auto;scrollbar-width:none;scroll-behavior:smooth}
+.ws-dotsbar{-webkit-mask-image:linear-gradient(90deg,transparent,#000 10px,#000 calc(100% - 10px),transparent);mask-image:linear-gradient(90deg,transparent,#000 10px,#000 calc(100% - 10px),transparent);-webkit-mask-size:100% 100%;mask-size:100% 100%;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat}
+.ws-dots-viewport{flex:1;min-width:0;height:100%;display:flex;align-items:center;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;scroll-behavior:smooth}
 .ws-dots-viewport::-webkit-scrollbar{display:none}
 .ws-dots{display:flex;align-items:center;gap:7px;margin:0 auto;padding:0 14px}
 .space-dot{width:11px;height:11px;flex:none;padding:0;border:0;border-radius:50%;background:var(--c);opacity:.5;cursor:default;position:relative}

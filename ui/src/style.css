@@ -118,17 +118,17 @@ body {
 .ws-inline::-webkit-scrollbar { display: none; }
 /* 工作区多时才独占一行跑马灯：当前点强调、两侧按距离淡化，溢出横向滚、切换后当前点滚到中间。
    空行不显示（:not(:empty) 才亮，渲染层只负责把 innerHTML 清空）。两端 10px 渐隐做灯带的边。 */
-.ws-dotsbar { flex: none; height: 24px; margin: 0 0 2px; display: none; align-items: center; -webkit-mask-image: linear-gradient(90deg, transparent, #000 10px, #000 calc(100% - 10px), transparent); mask-image: linear-gradient(90deg, transparent, #000 10px, #000 calc(100% - 10px), transparent); }
+.ws-dotsbar { flex: none; height: 26px; margin: 0 0 1px; display: none; align-items: center; -webkit-mask-image: linear-gradient(90deg, transparent, #000 10px, #000 calc(100% - 10px), transparent); mask-image: linear-gradient(90deg, transparent, #000 10px, #000 calc(100% - 10px), transparent); -webkit-mask-size: 100% 100%; mask-size: 100% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; }
 .ws-dotsbar:not(:empty) { display: flex; }
-.ws-dots-viewport { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; overflow-x: auto; scrollbar-width: none; scroll-behavior: smooth; }
+.ws-dots-viewport { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; scroll-behavior: smooth; }
 .ws-dots-viewport::-webkit-scrollbar { display: none; }
 .ws-dots { display: flex; align-items: center; gap: 7px; margin: 0 auto; padding: 0 14px; }
 .sb-toggle { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--dim); cursor: default; padding: 0; }
 .sb-toggle:hover { background: var(--hover); color: var(--text); }
 .sb-toggle svg { width: 16px; height: 16px; display: block; }
-.ws-title { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font-size: 13px; font-weight: 600; cursor: default; }
+.ws-title { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex: 1; min-width: 0; height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font-size: 13px; font-weight: 600; cursor: default; }
 .ws-title:hover { background: var(--hover); }
-.ws-name { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-name { flex: 0 1 auto; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-chev { flex: none; color: var(--dim); }
 .goto { display: flex; align-items: center; gap: 6px; height: 27px; margin: 7px 0 2px; padding: 0 8px; border-radius: 6px; background: var(--chip); color: var(--dim); }
 .goto:focus-within { box-shadow: 0 0 0 1px var(--accent); }
