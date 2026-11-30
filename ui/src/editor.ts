@@ -10,8 +10,13 @@ import {
   type DecorationSet,
   type ViewUpdate,
 } from '@codemirror/view';
-import { syntaxTree } from '@codemirror/language';
+import { HighlightStyle, StreamLanguage, syntaxHighlighting, syntaxTree } from '@codemirror/language';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
+import { json } from '@codemirror/lang-json';
+import { yaml } from '@codemirror/lang-yaml';
+import { properties as propertiesMode } from '@codemirror/legacy-modes/mode/properties';
+import { toml as tomlMode } from '@codemirror/legacy-modes/mode/toml';
+import { tags } from '@lezer/highlight';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { highlightSelectionMatches, openSearchPanel, searchKeymap } from '@codemirror/search';
 import { baseName, esc, pretty } from './format';
@@ -20,7 +25,7 @@ import { ipc } from './ipc';
 import { tableField } from './mdtables';
 import { paneButtonsHTML } from './panehead';
 import { store, toFsError, ws } from './state';
-import { defaultEditorMode as modeFor, isJsonName, isMarkdownName } from './textfile';
+import { defaultEditorMode as modeFor, HIGHLIGHT_LABEL, highlightKind, isJsonName, isMarkdownName, type HighlightKind } from './textfile';
 import type { EditorMode, Page, TextFile } from './types';
 import { pageById, shellPageName } from './workspace';
 
@@ -391,12 +396,44 @@ function modeExtension(doc: EditorDoc): Extension {
   return [lineNumbers(), highlightActiveLineGutter()];
 }
 
+/* ============================== 代码高亮 ============================== */
+
+/**
+ * 只给「经常改的那几类」上色：JSON / YAML / TOML / ini·conf·properties。
+ * 颜色全走 CSS 变量（style.css 里的 --syn-*），三套皮肤 × 明暗各自给一套，这里不写死色值。
+ * 只认这几类 tag，落到 Markdown 上基本不会命中，行内 code / 强调 / 链接仍归装饰管。
+ */
+const DATA_HIGHLIGHT = HighlightStyle.define([
+  { tag: [tags.propertyName, tags.definition(tags.propertyName), tags.definition(tags.variableName)], color: 'var(--syn-key)' },
+  { tag: [tags.string, tags.special(tags.string), tags.attributeValue], color: 'var(--syn-str)' },
+  { tag: [tags.number, tags.bool, tags.null, tags.atom], color: 'var(--syn-num)' },
+  { tag: [tags.comment, tags.lineComment], color: 'var(--syn-com)', fontStyle: 'italic' },
+  { tag: tags.heading, color: 'var(--syn-key)', fontWeight: '600' },
+]);
+
+/** properties 模式把值标成 `quote`，CM6 的 legacy 名映射表里没有这一项，不补就整段不着色。 */
+const PROPERTIES = StreamLanguage.define({ ...propertiesMode, tokenTable: { quote: tags.string } });
+
+/** 每种语法一份扩展，只建一次：颜色与形态无关，状态栏重画也不该再新建。 */
+const HIGHLIGHT_EXT: Record<HighlightKind, Extension> = {
+  md: markdown({ base: markdownLanguage }),
+  json: json(),
+  yaml: yaml(),
+  toml: StreamLanguage.define(tomlMode),
+  config: PROPERTIES,
+};
+
+function languageOf(name: string): Extension[] {
+  const kind = highlightKind(name);
+  return kind ? [HIGHLIGHT_EXT[kind]] : [];
+}
+
 function extensionsFor(doc: EditorDoc, pageId: string): Extension[] {
-  const md = isMarkdownName(doc.path);
   return [
     history(),
     drawSelection(),
     highlightSelectionMatches(),
+    syntaxHighlighting(DATA_HIGHLIGHT),
     EditorView.lineWrapping,
     keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap]),
     EditorView.updateListener.of((update) => {
@@ -416,7 +453,7 @@ function extensionsFor(doc: EditorDoc, pageId: string): Extension[] {
         return false;
       },
     }),
-    md ? markdown({ base: markdownLanguage }) : [],
+    languageOf(baseName(doc.path)),
     modeOf.of(modeExtension(doc)),
   ];
 }
@@ -561,11 +598,12 @@ export function editorStatus(page: Page): string {
   if (doc.loading) return `${baseName(doc.path)} · 读取中`;
   if (doc.block) return `${baseName(doc.path)} · ${doc.block.kind === 'tooLarge' ? '太大，没有打开' : '读不了'}`;
   const name = baseName(doc.path);
-  const kind = isMarkdownName(name) ? 'Markdown' : isJsonName(name) ? 'JSON' : '纯文本';
+  const kind = highlightKind(name);
+  const label = kind ? HIGHLIGHT_LABEL[kind] : '纯文本';
   const eol = doc.eol === 'crlf' ? 'CRLF' : 'LF';
   const saved =
     doc.save === 'saving' ? '保存中…' : doc.save === 'failed' ? (doc.error === '' ? '停在外部改动上' : '存盘失败') : '已保存';
-  return `${kind} · UTF-8${doc.bom ? '（BOM）' : ''} · ${eol} · ${doc.state.doc.lines} 行 · ${saved}`;
+  return `${label} · UTF-8${doc.bom ? '（BOM）' : ''} · ${eol} · ${doc.state.doc.lines} 行 · ${saved}`;
 }
 
 /* ============================== 与 main 的接线 ============================== */
