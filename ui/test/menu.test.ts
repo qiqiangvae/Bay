@@ -12,6 +12,7 @@ import {
   type MenuNode,
   type MenuTarget,
 } from '../src/menu';
+import { isTextName } from '../src/textfile';
 import type { Entry, Page } from '../src/types';
 
 function page(over: Partial<Page> = {}): Page {
@@ -68,6 +69,8 @@ function ctx(over: Partial<MenuContext> = {}): MenuContext {
     translateEnabled: true,
     translatable: 0,
     quickLangs: ['zh-Hans', 'en', 'ja'],
+    // 菜单只看这个布尔值；测试里按老的文本白名单口径算，免得每条都写一遍。
+    leadEdits: over.lead ? isTextName(over.lead.name) : false,
     ...over,
   };
 }

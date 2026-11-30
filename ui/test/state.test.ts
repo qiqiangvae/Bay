@@ -161,6 +161,24 @@ describe('state.json', () => {
     expect('colWidths' in saved).toBe(false);
   });
 
+  it('双击直接编辑：非法类型族丢弃，通配统一成 \\n', () => {
+    const base = {
+      version: 1,
+      workspaces: [{ id: 'ws_edit', name: '编辑', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ type: 'pane', page: 'p1' }], pages: [pages[0]] }],
+    };
+    expect(state.restoreState({ ...base, doubleClickEdit: ['md', 'bogus', 3], doubleClickPatterns: '*.draft\r\nnotes-*\r' })).toBe(true);
+    expect(state.store.doubleClickEdit).toEqual(['md']);
+    expect(state.store.doubleClickPatterns).toBe('*.draft\nnotes-*\n');
+    const saved = state.serializeState() as Record<string, unknown>;
+    expect(saved.doubleClickEdit).toEqual(['md']);
+    expect(saved.doubleClickPatterns).toBe('*.draft\nnotes-*\n');
+
+    // 没写这两个字段：类型族空数组、通配空串，双击照旧交给系统。
+    expect(state.restoreState(base)).toBe(true);
+    expect(state.store.doubleClickEdit).toEqual([]);
+    expect(state.store.doubleClickPatterns).toBe('');
+  });
+
   it('换目录前先撤掉上一次还没跑完的列目录请求', () => {
     state.restoreState({
       version: 1,

@@ -35,6 +35,7 @@ import { expand, pretty, samePath } from './format';
 import { TRANSLATE_LANGS, type TranslateLang } from './translate';
 import type { ResultView } from './result';
 import { SKINS, THEME_MODES } from './appearance';
+import { isEditFamily, type EditFamily } from './textfile';
 import { displayedIds, ensureInvariants, isDirPage, makeWorkspace, normalizeGroupList, PALETTE, pageById, reconcilePlaceTabs } from './workspace';
 import type { PlaceTab } from './workspace';
 
@@ -118,6 +119,10 @@ export type Store = {
   defaultSort: SortKey;
   /** 编辑页打开 Markdown 时默认落在哪一态；只影响新开的编辑页，面板里切过的不回写。 */
   editorMode: EditorMode;
+  /** 双击 / ⌘↓ / ⌘O 默认用 Bay 编辑的类型族；空数组＝照旧交给系统默认应用。 */
+  doubleClickEdit: EditFamily[];
+  /** 上面那条的补充：一行一条通配，只匹配文件名；与类型族是「或」。 */
+  doubleClickPatterns: string;
   /** 启动时是否收起侧栏；不受运行期 ⌘\ 影响。 */
   railStart: boolean;
   /** 侧栏展开宽度（px）；⌘\ 收起成固定窄轨，展开回到这个值。 */
@@ -194,6 +199,8 @@ export const store: Store = {
   defaultMode: 'list',
   defaultSort: 'name',
   editorMode: 'edit',
+  doubleClickEdit: [],
+  doubleClickPatterns: '',
   railStart: false,
   sidebarWidth: SIDEBAR_WIDTH.def,
   listDensity: 'normal',
@@ -436,6 +443,8 @@ export function serializeState() {
     defaultMode: store.defaultMode,
     defaultSort: store.defaultSort,
     editorMode: store.editorMode,
+    doubleClickEdit: store.doubleClickEdit,
+    doubleClickPatterns: store.doubleClickPatterns,
     railStart: store.railStart,
     hideChrome: store.hideChrome,
     sidebarWidth: store.sidebarWidth,
@@ -662,6 +671,10 @@ export function restoreState(raw: unknown): boolean {
   store.defaultMode = pick(VIEW_MODES, data.defaultMode, 'list');
   store.defaultSort = pick(SORT_KEYS, data.defaultSort, 'name');
   store.editorMode = pick(EDITOR_MODES, data.editorMode, 'edit');
+  store.doubleClickEdit = Array.isArray(data.doubleClickEdit)
+    ? data.doubleClickEdit.filter((value): value is EditFamily => typeof value === 'string' && isEditFamily(value))
+    : [];
+  store.doubleClickPatterns = typeof data.doubleClickPatterns === 'string' ? data.doubleClickPatterns.replace(/\r\n?/g, '\n') : '';
   store.railStart = data.railStart === true;
   store.hideChrome = data.hideChrome === true;
   store.sidebarWidth = clampWidth(data.sidebarWidth, SIDEBAR_WIDTH);
