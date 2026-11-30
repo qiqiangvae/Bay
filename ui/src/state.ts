@@ -34,7 +34,7 @@ import type {
 import type { SystemClip } from './clip';
 import { expand, pretty, samePath } from './format';
 import { TRANSLATE_LANGS, type TranslateLang } from './translate';
-import type { ResultView } from './result';
+import type { CompareLayout, ResultView } from './result';
 import { FILE_ICON_THEMES, SKINS, THEME_MODES } from './appearance';
 import { isEditFamily, type EditFamily } from './textfile';
 import { displayedIds, ensureInvariants, isDirPage, makeWorkspace, normalizeGroupList, PALETTE, pageById, reconcilePlaceTabs } from './workspace';
@@ -162,6 +162,8 @@ export type Store = {
   compareOpenPlace: CompareOpenPlace;
   /** 结果面板打开时落在哪个视图：原文 / 译文 / 对照。 */
   resultView: ResultView;
+  /** 对照里两块默认怎么摆：左右并排还是上下；面板太窄时自动上下。 */
+  compareLayout: CompareLayout;
   /** 对照里上下两块是否按相同比例同步滚动。 */
   compareSyncScroll: boolean;
   /** 命中缓存就直接复用上次结果；关掉＝每次都重新请求。 */
@@ -227,6 +229,7 @@ export const PREF_DEFAULTS = {
   translateRules: '',
   compareOpenPlace: 'group',
   resultView: 'trans',
+  compareLayout: 'cols',
   compareSyncScroll: true,
   cacheEnabled: true,
   updateAutoDownload: true,
@@ -517,6 +520,7 @@ export function serializeState() {
     translateRules: store.translateRules,
     compareOpenPlace: store.compareOpenPlace,
     resultView: store.resultView,
+    compareLayout: store.compareLayout,
     compareSyncScroll: store.compareSyncScroll,
     cacheEnabled: store.cacheEnabled,
     updateAutoDownload: store.updateAutoDownload,
@@ -756,6 +760,7 @@ export function restoreState(raw: unknown): boolean {
   store.translateRules = cleanPrompt(data.translateRules);
   store.compareOpenPlace = data.compareOpenPlace === 'ownGroup' ? 'ownGroup' : 'group';
   store.resultView = data.resultView === 'src' || data.resultView === 'cmp' ? data.resultView : 'trans';
+  store.compareLayout = data.compareLayout === 'rows' ? 'rows' : 'cols';
   // 默认开：字段缺失按开处理。
   store.compareSyncScroll = data.compareSyncScroll !== false;
   store.cacheEnabled = data.cacheEnabled !== false;

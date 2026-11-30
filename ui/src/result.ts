@@ -1,4 +1,5 @@
 import { esc } from './format';
+import { I } from './icons';
 import { mdToHtml } from './md';
 
 /**
@@ -16,6 +17,12 @@ import { mdToHtml } from './md';
  */
 
 export type ResultView = 'src' | 'trans' | 'cmp';
+
+/** 对照里两块怎么摆：左右并排，还是上下两块。 */
+export type CompareLayout = 'rows' | 'cols';
+
+/** 左右并排两块各半宽，窄于这个宽度两栏都成了窄条：自动退回上下。 */
+export const COLS_MIN_WIDTH = 520;
 
 /**
  * 一份译文里的一段。段是**追加单位**（一次 `bay_translation` 交一批，同一轮累加成一份），
@@ -57,6 +64,10 @@ const follows = new Map<string, boolean>();
 /** 还没被看过的完成态提交：竖条上带一个小圆点。 */
 const unseen = new Set<string>();
 const views = new Map<string, ResultView>();
+/** 这块面板手动切过的对照排布；没有就是自动（按宽度和设置里的默认值）。 */
+const layouts = new Map<string, CompareLayout>();
+/** 上一帧实际画的排布：换了才把两块滚动位置清零。 */
+const paintedLayout = new Map<string, CompareLayout>();
 /** 每个页面的两块滚动位置：切视图回来不跳。 */
 const scrolls = new Map<string, { src: number; dst: number }>();
 
@@ -64,10 +75,13 @@ const scrolls = new Map<string, { src: number; dst: number }>();
 let defaultView: ResultView = 'trans';
 /** 对照的同步滚动；也是设置项。 */
 let syncEnabled = true;
+/** 对照的默认排布；面板太窄时不用它，直接上下。 */
+let defaultLayout: CompareLayout = 'cols';
 
-export function setResultDefaults(view: ResultView, sync: boolean): void {
+export function setResultDefaults(view: ResultView, sync: boolean, layout: CompareLayout): void {
   defaultView = view;
   syncEnabled = sync;
+  defaultLayout = layout;
 }
 
 export function setSyncEnabled(next: boolean): void {
@@ -76,6 +90,20 @@ export function setSyncEnabled(next: boolean): void {
 
 export function syncEnabledOf(): boolean {
   return syncEnabled;
+}
+
+/**
+ * 这块面板该用哪种排布：手动切过就按手动的；没切过就看宽度——放得下才左右，
+ * 放不下自动上下。设置里的默认值只在这块面板没手切、也够宽时生效。
+ */
+export function compareLayoutOf(pageId: string, width: number): CompareLayout {
+  const manual = layouts.get(pageId);
+  if (manual) return manual;
+  return width >= COLS_MIN_WIDTH ? defaultLayout : 'rows';
+}
+
+export function setCompareLayout(pageId: string, layout: CompareLayout): void {
+  layouts.set(pageId, layout);
 }
 
 /** 译文：段与段之间空一行，和 Markdown 的段落一致。 */
@@ -228,12 +256,14 @@ export function forgetResult(pageId: string): void {
   attached.delete(pageId);
   follows.delete(pageId);
   views.delete(pageId);
+  layouts.delete(pageId);
+  paintedLayout.delete(pageId);
   scrolls.delete(pageId);
 }
 
 /** 丢掉所有不在场的结果：关标签、关面板区、删工作区之后统一走这里。 */
 export function forgetResultsExcept(alive: Set<string>): void {
-  for (const pageId of [...attached.keys(), ...follows.keys(), ...views.keys(), ...scrolls.keys()]) {
+  for (const pageId of [...attached.keys(), ...follows.keys(), ...views.keys(), ...layouts.keys(), ...scrolls.keys()]) {
     if (!alive.has(pageId)) forgetResult(pageId);
   }
 }
@@ -265,6 +295,15 @@ const seg = (view: ResultView, showCompare: boolean, label: string): string =>
     : `<span class="seg" role="group" aria-label="视图">` +
       `<button data-resultview="trans" aria-pressed="true" class="on">${label}</button>` +
       `</span>`;
+
+/** 对照排布的两态开关：上下 / 左右，只在对照视图里出现，和「同步滚动」同属右组。 */
+const splitSeg = (layout: CompareLayout): string =>
+  `<span class="seg inbar" role="group" aria-label="对照排布">` +
+  `<button data-split="rows" aria-pressed="${layout === 'rows'}" aria-label="上下对照" title="上下对照" ` +
+  `class="${layout === 'rows' ? 'on' : ''}">${I.splitD}</button>` +
+  `<button data-split="cols" aria-pressed="${layout === 'cols'}" aria-label="左右对照" title="左右对照" ` +
+  `class="${layout === 'cols' ? 'on' : ''}">${I.splitR}</button>` +
+  `</span>`;
 
 /** 竖条：一份成品一根小横杠，当前显示的那根是 accent；只有一份时不画。 */
 export function railHTML(pageId: string): string {
@@ -317,12 +356,14 @@ export function paintResult(pageId: string): void {
   }
 
   const view = resultViewOf(pageId);
+  const layout = compareLayoutOf(pageId, pane.clientWidth);
   const compare = canCompare(sub);
   const label = mainLabel();
   const main = submissionText(sub);
   const alt = submissionSrc(sub);
-  // 对照是两块各自滚，外层不能再滚一层。
+  // 对照是两块各自滚，外层不能再滚一层；左右时整块正文也不再缩（见 style.css）。
   box.classList.toggle('split', view === 'cmp');
+  box.classList.toggle('cols', view === 'cmp' && layout === 'cols');
   const count = sub.blocks.length;
   const position = positionOf(sub);
   const meta = [
@@ -340,14 +381,21 @@ export function paintResult(pageId: string): void {
     `<span class="result-meta">${esc(meta)}</span>` +
     `<span class="result-right">` +
     (view === 'cmp'
-      ? `<button class="sync-toggle" data-sync="1" aria-pressed="${syncEnabled}" title="上下两块按相同比例滚动">同步滚动</button>`
+      ? splitSeg(layout) +
+        `<button class="sync-toggle" data-sync="1" aria-pressed="${syncEnabled}" ` +
+        `title="${layout === 'rows' ? '上下' : '左右'}两块按相同比例滚动"><span class="lb">同步滚动</span></button>`
       : '') +
     `</span></div>`;
 
   if (view === 'cmp') {
+    // 换了排布两块高度全变，存的滚动位置作废。
+    if (paintedLayout.get(pageId) !== layout) {
+      paintedLayout.set(pageId, layout);
+      scrolls.delete(pageId);
+    }
     box.innerHTML =
       bar +
-      `<div class="result-split">` +
+      `<div class="result-split${layout === 'cols' ? ' cols' : ''}">` +
       block('src', '原文', alt) +
       block('dst', `${label}${sub.lang ? ` · ${esc(sub.lang)}` : ''}`, main) +
       `</div>`;
@@ -355,6 +403,7 @@ export function paintResult(pageId: string): void {
     box.innerHTML = bar + `<div class="result-text">${mdToHtml(view === 'src' ? alt : main)}</div>`;
   }
   wireSync(pageId, box);
+  watchWidth(pane);
 }
 
 const block = (key: 'src' | 'dst', label: string, text: string): string =>
@@ -363,6 +412,29 @@ const block = (key: 'src' | 'dst', label: string, text: string): string =>
   `<button class="result-copy" data-copy="${key}">复制</button></div>` +
   `<div class="result-scroll${key === 'src' ? ' src' : ''}" data-scroll="${key}">${mdToHtml(text)}</div>` +
   `</div>`;
+
+/**
+ * 面板宽度变了要重新挑排布：窄了自动回上下、拉宽回默认，手切过的面板不受影响
+ * （`compareLayoutOf` 先看手动值）。面板每次重画都是新节点，断开后取消观察。
+ */
+let widthWatch: ResizeObserver | undefined;
+function watchWidth(pane: HTMLElement): void {
+  widthWatch ??= new ResizeObserver((entries) => {
+    for (const entry of entries) {
+      const el = entry.target as HTMLElement;
+      if (!el.isConnected) {
+        widthWatch?.unobserve(el);
+        continue;
+      }
+      const pageId = el.dataset.pane;
+      const box = el.querySelector<HTMLElement>('.result-body');
+      if (!pageId || !box || !box.classList.contains('split')) continue;
+      const want = compareLayoutOf(pageId, el.clientWidth) === 'cols';
+      if (want !== box.classList.contains('cols')) paintResult(pageId);
+    }
+  });
+  widthWatch.observe(pane);
+}
 
 /**
  * 两块按百分比绑定：A 滚到 x% 时 B 也到 x%。比例不是像素，因为两块的

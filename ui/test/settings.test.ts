@@ -364,6 +364,7 @@ describe('各模块内容', () => {
     expect(html).toContain('data-set="compareOpenPlace"');
     expect(html).toContain('data-set="resultView"');
     for (const view of ['src', 'trans', 'cmp']) expect(html).toContain(`data-set="resultView" data-value="${view}"`);
+    for (const layout of ['cols', 'rows']) expect(html).toContain(`data-set="compareLayout" data-value="${layout}"`);
     expect(html).toContain('data-toggle="compareSyncScroll"');
     expect(html).toContain('data-set="exportView" data-value="cmp"');
     expect(html).toContain('data-toggle="cacheEnabled"');
@@ -463,6 +464,11 @@ describe('各模块内容', () => {
     settings.applySetting('resultView', 'cmp');
     settings.applySetting('resultView', 'nope');
     expect(state.store.resultView).toBe('trans');
+
+    settings.applySetting('compareLayout', 'rows');
+    expect(state.store.compareLayout).toBe('rows');
+    settings.applySetting('compareLayout', 'nope');
+    expect(state.store.compareLayout).toBe('cols');
   });
 
   it('常用语言点一下加入 / 取消，最多三项', () => {

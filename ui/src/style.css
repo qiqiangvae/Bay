@@ -389,17 +389,36 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .pane.result.hasrail .result-body { padding-right: 34px; }
 .pane.result.hasrail .result-scroll { padding-right: 34px; }
 .result-bar .seg button[disabled] { color: var(--dim); opacity: 0.45; }
+/* 对照排布的两态图标开关：26×22 比文字短一半，和「同步滚动」并排放在右组。 */
+.result-bar .seg.inbar button { width: 26px; min-width: 0; height: 22px; padding: 0; color: var(--dim); }
+.result-bar .seg.inbar button.on { color: var(--text); }
+.result-bar .seg.inbar svg { width: 13px; height: 13px; }
 .result-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 0.5px solid var(--line); background: var(--list); flex-wrap: nowrap; }
 .result-meta { font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .result-right { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
 .sync-toggle { height: 22px; padding: 0 7px; border: 0.5px solid var(--line); border-radius: 6px; background: var(--list); color: var(--dim); font: inherit; font-size: 11px; cursor: default; }
 .sync-toggle:hover { color: var(--text); background: var(--hover); }
 .sync-toggle[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-sel); border-color: transparent; }
+/* 面板窄到放不下全部控件时先把「同步滚动」的文字收掉（图标 + title 还在），给读数留位置。 */
+@container (max-width: 470px) {
+  .result-bar .sync-toggle .lb { display: none; }
+  .result-bar .sync-toggle { padding: 0 5px; }
+}
 .result-text { padding: 12px 14px 16px; font-size: 12.5px; line-height: 1.75; }
 .result-split { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .result-block { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; max-height: 50%; }
 .result-block + .result-block { border-top: 0.5px solid var(--line); }
+/* 左右对照：两块并排各半宽，分隔线转竖。竖条通道只让最后一栏，左栏贴着分隔线。 */
+.result-split.cols { flex-direction: row; }
+.result-split.cols .result-block { flex: 1 1 0; max-height: none; max-width: 50%; }
+.result-split.cols .result-block + .result-block { border-top: 0; border-left: 0.5px solid var(--line); }
+.pane.result.hasrail .result-body.cols { padding-right: 0; }
+.pane.result.hasrail .result-body.cols .result-bar { padding-right: 34px; }
+.pane.result.hasrail .result-split.cols .result-block:first-child .result-scroll { padding-right: 14px; }
+.pane.result.hasrail .result-split.cols .result-block:last-child .result-label { padding-right: 34px; }
 .result-label { flex: none; display: flex; align-items: center; gap: 6px; height: 25px; padding: 0 14px; font-size: 10.5px; letter-spacing: 0.3px; color: var(--dim); background: var(--bg-head); border-bottom: 0.5px solid var(--line); }
+/* 左右并排时一栏只有一半宽，「译文 · 简体中文」得能省略，别把「复制」顶出去。 */
+.result-label > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .result-copy { margin-left: auto; height: 19px; padding: 0 7px; border: 0.5px solid var(--line); border-radius: 5px; background: var(--list); color: var(--dim); font: inherit; font-size: 10.5px; cursor: default; }
 .result-copy:hover { color: var(--text); background: var(--hover); }
 .result-scroll { flex: 1; min-height: 0; overflow: auto; padding: 11px 14px 13px; }

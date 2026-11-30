@@ -25,6 +25,9 @@ import {
   submissions,
   syncEnabledOf,
   setSyncEnabled,
+  COLS_MIN_WIDTH,
+  compareLayoutOf,
+  setCompareLayout,
 } from '../src/result';
 
 const PAGE = 'p_result';
@@ -65,7 +68,7 @@ describe('历史竖条', () => {
 
   beforeEach(() => {
     forgetResult(PAGE);
-    setResultDefaults('trans', true);
+    setResultDefaults('trans', true, 'cols');
     first = pushSubmission(sub());
     second = pushSubmission(sub());
   });
@@ -134,7 +137,7 @@ describe('历史竖条', () => {
 describe('结果面板的视图', () => {
   beforeEach(() => {
     forgetResult(PAGE);
-    setResultDefaults('trans', true);
+    setResultDefaults('trans', true, 'cols');
   });
 
   it('有对照时三个视图都能切，切过之后按这块面板记', () => {
@@ -176,13 +179,38 @@ describe('结果面板的视图', () => {
   });
 });
 
+describe('对照的排布', () => {
+  it('默认左右；面板不够宽自动上下；够宽按设置里的默认', () => {
+    setResultDefaults('trans', true, 'cols');
+    expect(compareLayoutOf('w', COLS_MIN_WIDTH)).toBe('cols');
+    expect(compareLayoutOf('w', COLS_MIN_WIDTH - 1)).toBe('rows');
+    setResultDefaults('trans', true, 'rows');
+    expect(compareLayoutOf('w', 1200)).toBe('rows');
+  });
+
+  it('手切过的按这块面板记，宽度再变也不改', () => {
+    setResultDefaults('trans', true, 'cols');
+    setCompareLayout('manual', 'rows');
+    expect(compareLayoutOf('manual', 1200)).toBe('rows');
+    setCompareLayout('manual', 'cols');
+    expect(compareLayoutOf('manual', 300)).toBe('cols');
+  });
+
+  it('关掉面板时手切的排布一起丢', () => {
+    setResultDefaults('trans', true, 'cols');
+    setCompareLayout(PAGE, 'rows');
+    forgetResult(PAGE);
+    expect(compareLayoutOf(PAGE, 1200)).toBe('cols');
+  });
+});
+
 describe('对照的同步滚动开关', () => {
   it('默认开；关掉之后结果面板不再跟着另一边滚', () => {
-    setResultDefaults('cmp', true);
+    setResultDefaults('cmp', true, 'cols');
     expect(syncEnabledOf()).toBe(true);
     setSyncEnabled(false);
     expect(syncEnabledOf()).toBe(false);
-    setResultDefaults('cmp', true);
+    setResultDefaults('cmp', true, 'cols');
     expect(syncEnabledOf()).toBe(true);
   });
 });
@@ -190,7 +218,7 @@ describe('对照的同步滚动开关', () => {
 describe('增量写入与未完成态', () => {
   beforeEach(() => {
     forgetResult(PAGE);
-    setResultDefaults('trans', true);
+    setResultDefaults('trans', true, 'cols');
   });
 
   it('同一轮同一个 id 追加成一份；换 id 就是新的一份', () => {
