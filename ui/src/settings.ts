@@ -13,6 +13,7 @@ import {
 } from './agentpresets';
 import { BAY_ENVIRONMENT } from './prompt';
 import { LANG_LABEL, TRANSLATE_LANGS, TRANSLATE_RULES, type TranslateLang } from './translate';
+import { EDIT_FAMILIES, EDIT_FAMILY_EXTS, EDIT_FAMILY_LABEL, isEditFamily } from './textfile';
 import { I, PLACE_ICON } from './icons';
 import { ipc } from './ipc';
 import { renderSidebar } from './sidebar';
@@ -478,6 +479,40 @@ const finderGroup = (): string =>
   ) +
   `</div>${finderBanner()}</div>`;
 
+/** 「双击直接编辑」的类型族：点一下加入 / 取消；一个都不选＝双击照旧交给系统默认应用。 */
+const editFamilyChips = (): string =>
+  `<span class="langchips">${EDIT_FAMILIES.map((family) => {
+    const on = store.doubleClickEdit.includes(family);
+    return `<button class="langchip${on ? ' on' : ''}" data-editfam="${family}" aria-pressed="${on}">${EDIT_FAMILY_LABEL[family]}</button>`;
+  }).join('')}</span>`;
+
+const openPatternCount = (): number => store.doubleClickPatterns.split('\n').filter((line) => line.trim()).length;
+
+const openPatternCountText = (): string => (openPatternCount() ? `${openPatternCount()} 条规则` : '没填就只按上面的类型');
+
+function paintOpenPatternCount(): void {
+  const count = document.querySelector<HTMLElement>('.setbody .editcount');
+  if (count) count.textContent = openPatternCountText();
+}
+
+/** 通配规则：一行一条、匹配文件名；与上面的类型族是「或」。 */
+const openPatternRow = (): string =>
+  `<div class="setrow col"><span class="lbl"><b>再补几条通配</b><span class="desc">一行一条，匹配文件名（不含目录）：<code>*</code> 任意串、<code>?</code> 一个字符，不区分大小写；命中的照样进编辑页。</span></span>` +
+  `<span class="ignorebox"><textarea class="ignorerules" data-editpats="1" spellcheck="false" aria-label="双击直接编辑的通配规则" placeholder="*.draft&#10;notes-*">${esc(store.doubleClickPatterns)}</textarea>` +
+  `<span class="rulefoot"><span class="editcount">${openPatternCountText()}</span>` +
+  `<span class="rulenote">· 与类型是「或」 · 只作用于双击 / ⌘↓ / ⌘O</span></span></span></div>`;
+
+/** 类型族的别名清单：只列前几个，多的写「等」。 */
+const editFamilyAliases = (): string =>
+  EDIT_FAMILIES.map((family) => {
+    const exts = EDIT_FAMILY_EXTS[family];
+    const shown = exts
+      .slice(0, 6)
+      .map((ext) => `<code>${ext}</code>`)
+      .join(' / ');
+    return `${EDIT_FAMILY_LABEL[family]}＝${shown}${exts.length > 6 ? ' 等' : ''}`;
+  }).join('；');
+
 const editorGroup = (): string =>
   group(
     '内置编辑器',
@@ -485,8 +520,15 @@ const editorGroup = (): string =>
       '打开 Markdown 时的模式',
       '编辑只给源码、预览只读、实时边看边改。这里定的是默认值：之后在面板工具区里切换，只影响那块面板。',
       seg('editorMode', store.editorMode, EDITOR_MODES.map((mode) => [mode, EDITOR_MODE_LABEL[mode]])),
-    ),
-  );
+    ) +
+      row(
+        '双击直接编辑',
+        '双击（或 ⌘↓ / ⌘O）就在右侧编辑页打开；没选中的类型照旧交给系统默认应用。默认一个都不选。',
+        editFamilyChips(),
+      ) +
+      openPatternRow(),
+  ) +
+  `<p class="modnote">系统默认是<strong>${EDITOR_MODE_LABEL.edit}</strong>：打开就落在源码上，改字不看渲染。外部编辑器（工具栏那枚按钮用的那个）仍在「应用与操作」里选，两者互不影响。<br>类型的别名：${editFamilyAliases()}。</p>`;
 
 const appsGroup = (): string =>
   groupWithDesc('外部应用', '工具栏的按钮用这个应用打开当前目录。', appRow('terminal') + appRow('editor')) +
@@ -890,6 +932,21 @@ export function toggleSetting(key: string): void {
 }
 
 /** 「翻译为 ▸」的常用语言：点一下加入 / 取消；满三项时再加会顶掉最早那个。 */
+/** 双击直接编辑：点一下类型族，加入 / 取消。 */
+export function toggleEditFamily(family: string): void {
+  if (!isEditFamily(family)) return;
+  const current = store.doubleClickEdit;
+  store.doubleClickEdit = current.includes(family) ? current.filter((item) => item !== family) : [...current, family];
+  scheduleSave();
+}
+
+/** 通配规则：边打边存，只影响下一次双击打开。 */
+export function editOpenPatterns(value: string): void {
+  store.doubleClickPatterns = value.replace(/\r\n?/g, '\n');
+  scheduleSave();
+  paintOpenPatternCount();
+}
+
 export function toggleQuickLang(lang: TranslateLang): void {
   const current = store.translateQuickLangs;
   store.translateQuickLangs = current.includes(lang)

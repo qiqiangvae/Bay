@@ -183,6 +183,7 @@ html[data-theme=dark]{
 .rulefoot .linkbtn:hover{background:var(--hover)}
 .ignorecount{font-variant-numeric:tabular-nums}
 .ignorecount.warn{color:var(--danger)}
+.ignorecount.text{opacity:.75}
 
 .setbody :is(button,.linkrow):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .setbody .seg button:focus-visible{outline-offset:-2px}
@@ -288,7 +289,7 @@ const state = {
   agentCommand: '', translateEnabled: true, translateLang: 'zh-Hans',
   quickLangs: ['zh-Hans', 'en', 'ja'], compareOpenPlace: 'group',
   terminalApp: 'iTerm', editorApp: 'Visual Studio Code', conflict: 'ask',
-  mdMode: 'edit',
+  mdMode: 'edit', editFams: [], editPats: '',
 };
 
 const ROW_H = { compact: 24, normal: 28, comfy: 34 };
@@ -435,11 +436,37 @@ function smartMod() {
     !state.translateEnabled);
 }
 
+const EDIT_FAMS = [['md', 'Markdown'], ['text', '纯文本'], ['data', '数据'], ['config', '配置'], ['code', '代码']];
+
+function editPatCount() {
+  return state.editPats.split('\n').filter((line) => line.trim()).length;
+}
+
+/** 通配规则：一行一条，匹配文件名；与上面的类型是「或」。 */
+function patRow() {
+  const n = editPatCount();
+  return '<div class="setrow col"><span class="lbl"><b>再补几条通配</b>' +
+    '<span class="desc">一行一条，匹配文件名（不含目录）：<code>*</code> 任意串、<code>?</code> 一个字符，不区分大小写；命中的照样进编辑页。</span></span>' +
+    '<span class="ignorebox"><textarea class="ignorerules editpats" spellcheck="false" aria-label="双击编辑的通配规则" placeholder="*.draft&#10;notes-*">' +
+    esc(state.editPats) + '</textarea>' +
+    '<span class="rulefoot"><span class="ignorecount' + (n ? '' : ' text') + '">' + (n ? n + ' 条规则' : '没填就只按上面的类型') + '</span>' +
+    '<span>· 与类型是「或」 · 只作用于双击 / ⌘↓</span></span></span></div>';
+}
+
 function editorMod() {
+  const fams = '<span class="langchips">' + EDIT_FAMS.map(([id, label]) => {
+    const on = state.editFams.includes(id);
+    return '<button class="langchip' + (on ? ' on' : '') + '" data-editfam="' + id + '" aria-pressed="' + on + '">' + label + '</button>';
+  }).join('') + '</span>';
   return group('内置编辑器',
     row('打开 Markdown 时的模式', '编辑只给源码、预览只读、实时边看边改。这里定的是「默认」：之后在面板工具区里切换，只影响那块面板。',
-      seg('mdMode', [['edit', '编辑'], ['preview', '预览'], ['live', '实时']], state.mdMode)))
-  + '<p class="modnote">系统默认是<strong>编辑</strong>：打开就落在源码上，改字不看渲染。外部编辑器（工具栏那枚按钮用的那个）仍在「应用与操作」里选，两者互不影响。</p>';
+      seg('mdMode', [['edit', '编辑'], ['preview', '预览'], ['live', '实时']], state.mdMode)) +
+    row('双击直接编辑', '双击（或 ⌘↓）就在右侧编辑页打开；没选中的类型照旧交给系统默认应用。默认一个都不选。', fams) +
+    patRow())
+  + '<p class="modnote">系统默认是<strong>编辑</strong>：打开就落在源码上，改字不看渲染。外部编辑器（工具栏那枚按钮用的那个）仍在「应用与操作」里选，两者互不影响。<br>' +
+    '类型的别名：Markdown＝<code>md</code> / <code>markdown</code> / <code>mdx</code>；纯文本＝<code>txt</code> / <code>log</code> / <code>srt</code>；' +
+    '数据＝<code>json</code> / <code>jsonc</code> / <code>csv</code> / <code>tsv</code> / <code>xml</code>；配置＝<code>yaml</code> / <code>yml</code> / <code>toml</code> / <code>ini</code> / <code>conf</code> / <code>cfg</code> / <code>env</code>；' +
+    '代码＝<code>js</code> / <code>ts</code> / <code>py</code> / <code>sh</code> / <code>rs</code> / <code>go</code> 等。</p>';
 }
 
 function appsMod() {
@@ -544,6 +571,17 @@ document.addEventListener('input', (event) => {
     applyFilter();
     return;
   }
+  if (target.classList.contains('editpats')) {
+    state.editPats = target.value;
+    const box = target.closest('.ignorebox');
+    const n = editPatCount();
+    const count = box && box.querySelector('.ignorecount');
+    if (count) {
+      count.textContent = n ? n + ' 条规则' : '没填就只按上面的类型';
+      count.classList.toggle('text', !n);
+    }
+    return;
+  }
   if (target.classList.contains('ignorerules')) {
     state.searchIgnore = target.value;
     const box = target.closest('.ignorebox');
@@ -590,6 +628,14 @@ document.addEventListener('click', (event) => {
     state.quickLangs = state.quickLangs.includes(code)
       ? state.quickLangs.filter((item) => item !== code)
       : [...state.quickLangs, code].slice(-3);
+    render();
+    return;
+  }
+
+  const fam = hit('[data-editfam]');
+  if (fam) {
+    const id = fam.dataset.editfam;
+    state.editFams = state.editFams.includes(id) ? state.editFams.filter((item) => item !== id) : [...state.editFams, id];
     render();
     return;
   }

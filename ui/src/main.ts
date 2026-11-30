@@ -60,7 +60,7 @@ import {
   reloadEditor,
   setEditorMode,
 } from './editor';
-import { isTextName } from './textfile';
+import { canEditText, opensInEditor } from './textfile';
 import { renderSidebar, renderStatus, type RunningOp } from './sidebar';
 import { handleUpdateAction, onUpdateEnd, onUpdateProgress } from './update';
 import {
@@ -76,6 +76,7 @@ import {
 } from './inspector';
 import {
   applySetting,
+  editOpenPatterns,
   editSearchIgnore,
   editTranslateRules,
   effectiveTranslateRules,
@@ -88,6 +89,7 @@ import {
   setAppInfo,
   setSettingsFilter,
   setSettingsModule,
+  toggleEditFamily,
   toggleQuickLang,
   toggleSetting,
 } from './settings';
@@ -672,6 +674,11 @@ function openEntry(pageId: string, name: string): void {
     navigate(pageId, entry.path);
     return;
   }
+  // 「默认打开」：设置里放行的类型（或通配命中）直接进编辑页，其余交给系统默认应用。
+  if (opensInEditor(entry.name, store.doubleClickEdit, store.doubleClickPatterns)) {
+    openEditorAt(entry.path);
+    return;
+  }
   void ipc.openPath(entry.path).catch((error) => toast(toFsError(error).message));
 }
 
@@ -905,7 +912,7 @@ function editSelected(pageId: string): void {
     toast('目录不能在编辑面板里打开');
     return;
   }
-  if (!isTextName(entry.name)) {
+  if (!canEditText(entry.name, store.doubleClickEdit, store.doubleClickPatterns)) {
     toast(`「${entry.name}」不是文本文件，⌘↵ 只开能编辑的`);
     return;
   }
@@ -2724,6 +2731,7 @@ function menuContext(page: Page, over: Partial<MenuContext> = {}): MenuContext {
     translateEnabled: store.translateEnabled,
     translatable: translatableCount(page),
     quickLangs: store.translateQuickLangs,
+    leadEdits: over.lead ? canEditText(over.lead.name, store.doubleClickEdit, store.doubleClickPatterns) : false,
     ...over,
   };
 }
@@ -4024,6 +4032,13 @@ function wireUiEvents(): void {
     }
 
 
+    const editFam = target.closest<HTMLElement>('[data-editfam]');
+    if (editFam) {
+      toggleEditFamily(editFam.dataset.editfam ?? '');
+      renderAll();
+      return;
+    }
+
     const quickLang = target.closest<HTMLElement>('[data-quicklang]');
     if (quickLang) {
       toggleQuickLang((quickLang.dataset.quicklang ?? '') as TranslateLang);
@@ -4484,6 +4499,11 @@ function wireUiEvents(): void {
     // 搜索的全局过滤规则：边打边存，只影响下一次搜索。
     if (input.dataset.searchignore) {
       editSearchIgnore(input.value);
+      return;
+    }
+    // 双击直接编辑的通配规则：边打边存，只影响下一次打开。
+    if (input.dataset.editpats) {
+      editOpenPatterns(input.value);
       return;
     }
     // 翻译规则：边打边存，建会话时作为系统提示词交给 agent。

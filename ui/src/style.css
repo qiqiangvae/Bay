@@ -855,6 +855,7 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .rulefoot .linkbtn:hover { background: var(--hover); }
 .rulefoot .linkbtn[disabled] { opacity: .42; }
 .ignorecount.warn { color: var(--danger); }
+.editcount { font-variant-numeric: tabular-nums; }
 
 /* 环境说明：所有能力共用的一段，只读展示——它是 Bay 与 agent 的约定，不是偏好。 */
 .envnote { margin: 0; padding: 9px 11px; border: 0.5px solid var(--line); border-radius: 8px; background: var(--chip); color: var(--dim); white-space: pre-wrap; font: 11px/1.7 ui-monospace, SFMono-Regular, Menlo, monospace; }

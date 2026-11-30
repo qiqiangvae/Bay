@@ -1,6 +1,5 @@
 import { ACTIONS, menuLabel, type ActionCtx, type ActionId } from './actions';
 import { SKIN_LABEL, SKINS, THEME_LABEL, THEME_MODES } from './appearance';
-import { isTextName } from './textfile';
 import { isArchiveName } from './format';
 import { isDirEntry } from './list';
 import type { Entry, Page, Skin, SortKey, SpaceColor, ThemeMode } from './types';
@@ -35,6 +34,8 @@ export type MenuContext = {
   theme: ThemeMode;
   /** 行菜单：右键点中的条目；面板/标签场景没有。 */
   lead?: Entry;
+  /** 行菜单：这条算不算「能进 Bay 编辑」——文本类白名单，加上设置放行的类型族 / 通配。 */
+  leadEdits: boolean;
   /** 这块面板在搜索态：行是结果条目（身份是完整路径）。 */
   search: boolean;
   /** 「能力 · 翻译」开着没有，以及选中项里能翻的有几个。 */
@@ -87,7 +88,7 @@ function actx(c: MenuContext): ActionCtx {
     panes: c.panes,
     open: c.open,
     leadIsDir: c.lead ? isDirEntry(c.lead) : c.page.kind === 'dir',
-    leadIsText: c.lead ? isTextName(c.lead.name) : false,
+    leadIsText: c.leadEdits,
     leadName: c.lead?.name,
     leadIsArchive: c.lead ? isArchiveName(c.lead.name) : false,
     search: c.search,
