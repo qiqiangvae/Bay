@@ -323,21 +323,22 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
 .rbar .right{margin-left:auto;display:flex;gap:6px;align-items:center}
 .rbar .warn{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--dim);background:var(--chip);padding:2px 7px;border-radius:6px}
 .rbody{flex:1;min-height:0;overflow:auto;padding:14px}
-/* 有历史竖条时正文右侧让出通道：竖条不压在字上，也不和滚动条打架 */
-.pane.result.hasrail .rbody{padding-right:26px}
-.pane.result.hasrail .rscroll{padding-right:26px}
+/* 有历史竖条时正文右侧让出通道：10px 滚动条 + 16px 竖条 + 间距 */
+.pane.result.hasrail .rbody{padding-right:34px}
+.pane.result.hasrail .rscroll{padding-right:34px}
 
-/* 结果历史竖条：一次提交一根小横杠，当前显示的那根强调。
-   静态 34% 透明（看得见但不吵），悬停 72% 且变长，当前是 accent + 18px。
-   命中区靠 ::before 撑到 10px 宽（视觉只有 3px），别做 3px 的可点区域。 */
-.vrail{position:absolute;right:3px;top:0;bottom:0;width:16px;z-index:3;
+/* 结果历史竖条：一次提交一根小横杠（10×3，竖排一列），当前显示的那根强调。
+   静态 34% 透明（看得见但不吵），悬停 72% 且变宽到 12px，当前是 accent + 14px。
+   命中区靠 ::before 撑开（10×9），纵向上下一共 9px 正好一个间距，相邻两根不抢点击。
+   竖条右移 12px 让开滚动条；未读点放在杠正上方居中。 */
+.vrail{position:absolute;right:12px;top:0;bottom:0;width:16px;z-index:3;
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
-.vrail .vb{position:relative;width:3px;height:10px;padding:0;border:0;border-radius:2px;
-  background:var(--dim);opacity:.34;cursor:pointer;transition:height .12s ease,opacity .12s ease,background .12s ease}
-.vrail .vb::before{content:"";position:absolute;left:-6px;right:-6px;top:-3px;bottom:-3px}
-.vrail .vb:hover{opacity:.72;height:14px}
-.vrail .vb.on{background:var(--accent);opacity:1;height:18px}
-.vrail .vb.fresh::after{content:"";position:absolute;right:-5px;top:-3px;width:4px;height:4px;border-radius:50%;
+.vrail .vb{position:relative;width:10px;height:3px;padding:0;border:0;border-radius:2px;
+  background:var(--dim);opacity:.34;cursor:pointer;transition:width .12s ease,opacity .12s ease,background .12s ease}
+.vrail .vb::before{content:"";position:absolute;left:-3px;right:-3px;top:-3px;bottom:-3px}
+.vrail .vb:hover{opacity:.72;width:12px}
+.vrail .vb.on{background:var(--accent);opacity:1;width:14px}
+.vrail .vb.fresh::after{content:"";position:absolute;left:50%;top:-5px;transform:translateX(-50%);width:4px;height:4px;border-radius:50%;
   background:var(--accent);box-shadow:0 0 0 1.5px var(--list)}
 .vrail .vb:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .rbody:focus{outline:none}
@@ -1590,7 +1591,7 @@ Bay 给你三个工具，它们只做一件事——让东西出现在用户眼�
         <li>agent 没给原文时只有译文，并写清原因；不给空白的「对照」按钮。</li>
         <li>源文件改动 → 一行「源文件 … 改动 · 重新翻译」，不假装结果还新。</li>
         <li>导出走现有 <code>fs_op</code>：进度、冲突弹窗、<code>⌘Z</code> 可撤销。</li>
-        <li><b>历史在右侧竖条上</b>：一次提交一根小横杠（3×10px，静态 34% 透明，悬停 72% 且变长），当前显示的那根 accent + 18px。点一根切到那一版，<code>⌘[</code> / <code>⌘]</code> 前后翻；命中区撑到 10px，不做 3px 的可点区域。只有一条历史时不画竖条。</li>
+        <li><b>历史在右侧竖条上</b>：一次提交一根小横杠（10×3px，竖排一列，静态 34% 透明，悬停 72% 且变宽到 12px），当前显示的那根 accent + 14px；竖条右移 12px 让开 10px 滚动条，正文让出 34px 通道。点一根切到那一版，<code>⌘[</code> / <code>⌘]</code> 前后翻；命中区 10×9px，不做 3px 的可点区域。只有一条历史时不画竖条。</li>
         <li>多文件翻译是同一条竖条上的不同提交（tooltip 写「文件名 · 第 N 版 · 时间」），不新开面板；要并排比两份就 <code>⌥</code> 打开到新面板区。</li>
         <li>你正翻旧版时新提交到达：<b>不抢视图</b>，新的那根只带一个小点；点它才切过去。切版本正文淡入 120ms，不做滑动。</li>
       </ul>

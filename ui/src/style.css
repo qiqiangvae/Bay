@@ -1,4 +1,16 @@
 *, *::before, *::after { box-sizing: border-box; }
+/* 滚动条统一收细：系统默认 19px，这里 10px、透明轨道、2px 内缩的拇指（可见 6px）。
+   全应用一套，别在各个面板里各写一遍。 */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  border: 2px solid transparent;
+  border-radius: 6px;
+  background-color: color-mix(in srgb, var(--dim) 32%, transparent);
+  background-clip: content-box;
+}
+::-webkit-scrollbar-thumb:hover { background-color: color-mix(in srgb, var(--dim) 55%, transparent); }
+::-webkit-scrollbar-corner { background: transparent; }
 html, body { height: 100%; }
 body {
   margin: 0;
@@ -339,18 +351,19 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .result-body.split { overflow: hidden; }
 
 /* 结果历史竖条：右缘一条通道，一根小横杠 = 一份成品，当前那份是 accent。
-   视觉 3px，命中区靠 ::before 撑到 10px —— 别做 3px 的可点区域。 */
-.vrail { position: absolute; top: 0; right: 3px; bottom: 0; width: 16px; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
-.vrail .vb { position: relative; width: 3px; height: 10px; padding: 0; border: 0; border-radius: 2px; background: var(--dim); opacity: 0.34; cursor: default; transition: height 0.12s ease, opacity 0.12s ease, background 0.12s ease; }
-.vrail .vb::before { content: ""; position: absolute; left: -6px; right: -6px; top: -3px; bottom: -3px; }
-.vrail .vb:hover { opacity: 0.72; height: 14px; }
-.vrail .vb.on { background: var(--accent); opacity: 1; height: 18px; }
-/* 没看过的那些：只多一个小点，不抢当前那根。 */
-.vrail .vb.fresh::after { content: ""; position: absolute; right: -5px; top: -3px; width: 4px; height: 4px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1.5px var(--list); }
+   杠是横的（10×3），竖排一列；悬停变宽到 12px、当前 14px。
+   命中区靠 ::before 撑开（10×9），纵向上下一共 9px 正好一个间距，相邻两根不抢点击。 */
+.vrail { position: absolute; top: 0; right: 12px; bottom: 0; width: 16px; z-index: 3; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; }
+.vrail .vb { position: relative; width: 10px; height: 3px; padding: 0; border: 0; border-radius: 2px; background: var(--dim); opacity: 0.34; cursor: default; transition: width 0.12s ease, opacity 0.12s ease, background 0.12s ease; }
+.vrail .vb::before { content: ""; position: absolute; left: -3px; right: -3px; top: -3px; bottom: -3px; }
+.vrail .vb:hover { opacity: 0.72; width: 12px; }
+.vrail .vb.on { background: var(--accent); opacity: 1; width: 14px; }
+/* 没看过的那些：只多一个小点，不抢当前那根。点在杠正上方——贴右侧会顶到面板边被切。 */
+.vrail .vb.fresh::after { content: ""; position: absolute; left: 50%; top: -5px; transform: translateX(-50%); width: 4px; height: 4px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1.5px var(--list); }
 .vrail .vb:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
-/* 有竖条时正文让出通道：不压字、不与自动隐藏的滚动条抢位。 */
-.pane.result.hasrail .result-body { padding-right: 26px; }
-.pane.result.hasrail .result-scroll { padding-right: 26px; }
+/* 有竖条时正文让出通道：10px 滚动条 + 16px 指示条 + 间距，别压字也别压滚动条。 */
+.pane.result.hasrail .result-body { padding-right: 34px; }
+.pane.result.hasrail .result-scroll { padding-right: 34px; }
 .result-bar .seg button[disabled] { color: var(--dim); opacity: 0.45; }
 .result-bar { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 0.5px solid var(--line); background: var(--list); flex-wrap: nowrap; }
 .result-meta { font-size: 11px; color: var(--dim); font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
