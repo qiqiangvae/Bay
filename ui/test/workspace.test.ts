@@ -405,7 +405,7 @@ describe('侧栏顺序', () => {
 });
 
 describe('拖动排序', () => {
-  it('固定区：只重排固定标签占的那几格，临时标签的位置不动', () => {
+  it('固定标签：只重排固定标签占的那几格，临时标签的位置不动', () => {
     const ws = makeWorkspace('测试', 'blue', [HOME, '/Users/test/Projects']);
     const copy = newCopyGroup(ws)!;
     expect(ws.pages.map((page) => page.id)).toEqual([ws.pages[0].id, copy.id, ws.pages[2].id]);
@@ -421,7 +421,7 @@ describe('拖动排序', () => {
     expect(movePinnedTo(ws, 'missing', 0)).toBe(false);
   });
 
-  it('临时区：整块面板区换位置，当前面板区跟着自己那块走', () => {
+  it('面板区段：整块面板区换位置，当前面板区跟着自己那块走', () => {
     const ws = homeOnly();
     const home = ws.pages[0].id;
     const second = newCopyGroup(ws)!;
@@ -481,7 +481,7 @@ describe('不变量修复', () => {
 
 
 describe('固定路径与面板区颜色', () => {
-  it('关闭固定标签：复位到固定路径、历史清空、留在固定区', () => {
+  it('关闭固定标签：复位到固定路径、历史清空、留在原位', () => {
     const ws = makeWorkspace('测试', 'blue', [HOME, '/Users/test/Projects']);
     const home = ws.pages[0];
     const other = ws.pages[1];
@@ -600,7 +600,7 @@ describe('默认固定标签同步', () => {
     expect(reconcilePlaceTabs(ws, TABS, undefined, HOME)).toBe(false);
   });
 
-  it('同步不按规范顺序重排：用户拖过的固定区顺序保持原样', () => {
+  it('同步不按规范顺序重排：用户拖过的固定标签顺序保持原样', () => {
     const ws = homeOnly();
     reconcilePlaceTabs(ws, TABS, undefined, HOME);
     const trash = ws.pages.find((page) => page.pinPath === '/Users/test/.Trash')!;
@@ -797,9 +797,9 @@ describe('⌘E 最近两块面板区', () => {
   });
 });
 
-describe('组号顺序（固定区优先）', () => {
-  it('先按固定区标签的先后拿号，固定区没有的组再按 groups 顺序顺延；关着的固定标签不参与', () => {
-    // 固定区：home → 关着的 Photos → projects；临时标签两个都在没有固定行的组里。
+describe('组号顺序（固定标签优先）', () => {
+  it('先按固定标签的先后拿号，固定标签里没有的组再按 groups 顺序顺延；关着的固定标签不参与', () => {
+    // 固定标签：home → 关着的 Photos → projects；两枚临时标签都在没有固定标签的组里。
     const ws = makeWorkspace(
       '测试',
       'blue',
@@ -814,7 +814,7 @@ describe('组号顺序（固定区优先）', () => {
       { color: 'green', node: { type: 'pane', page: temp.id } },
       { color: 'orange', node: { type: 'pane', page: home.id } },
     ];
-    // home 在固定区排第一（第 4 块）→ 1 号；projects 第二（第 1 块）→ 2 号；其余按 groups 顺序顺延。
+    // home 的固定标签排第一（第 4 块）→ 1 号；projects 第二（第 1 块）→ 2 号；其余按 groups 顺序顺延。
     expect(groupOrder(ws)).toEqual([3, 0, 1, 2]);
   });
 });

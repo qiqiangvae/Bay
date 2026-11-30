@@ -127,22 +127,21 @@ body {
 .goto input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12px; outline: none; user-select: text; }
 .goto kbd { font: inherit; font-size: 10px; padding: 0 4px; border-radius: 3px; border: 0.5px solid var(--line); color: var(--dim); }
 .sb-scroll { flex: 1; overflow: auto; padding: 0 8px 8px; }
-/* 固定区与临时区之间只留一条分割线，不再写分区名 */
-.zone-sep { margin: 11px 6px 5px; height: 0; border-top: 0.5px solid var(--line); }
-/* 临时区末尾的新建入口：一行标签样式的长按钮，右侧挂它的快捷键 */
+/* 列表末尾的新建入口：一行标签样式的长按钮，右侧挂它的快捷键 */
 .page-add { display: flex; align-items: center; gap: 7px; width: 100%; height: 27px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); opacity: 0.8; font: inherit; font-size: 12.5px; text-align: left; cursor: default; }
 .page-add:hover { opacity: 1; background: var(--hover); }
 .page-add .g { flex: none; color: var(--accent); }
 .page-add .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .page-add kbd { flex: none; min-width: 0; padding: 0 4px; border-radius: 3px; border: 0.5px solid var(--line); color: var(--dim); font: inherit; font-size: 10px; }
-/* 侧栏标签拖动排序：固定区一条一行、临时区一组一块；拖动时原位留一块淡掉的占位 */
+/* 侧栏标签拖动排序：固定标签一行一枚（锚行连着同组标签算一条）、没有固定标签的面板区一组一块；
+   拖动时原位留一块淡掉的占位 */
 .tabzone { position: relative; }
 .tabgroup + .tabgroup { margin-top: 2px; }
 .page-item.tab-src, .tabgroup.tab-src .page-item { opacity: 0.32; }
 /* 落点线：2px 强调色，两端各收 2px，左端一枚小圆点 */
 .tab-line { position: absolute; left: 2px; right: 2px; height: 2px; border-radius: 2px; background: var(--accent); pointer-events: none; z-index: 5; }
 .tab-line::before { content: ""; position: absolute; left: -1px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
-/* 幽灵：跟着指针的一整块（固定区一条 / 临时区一组） */
+/* 幽灵：跟着指针的一整块（固定标签一条 / 面板区一组） */
 .tab-ghost { position: fixed; z-index: 60; pointer-events: none; border-radius: 7px; background: var(--bg); box-shadow: 0 16px 34px rgba(0, 0, 0, 0.26), 0 0 0 0.5px rgba(0, 0, 0, 0.14); transform: scale(1.015); overflow: hidden; }
 .tab-ghost .page-item { border-radius: 0; }
 .tab-ghost .page-item:hover { background-image: none; }
@@ -183,6 +182,9 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .page-item:hover .pageclose:hover { opacity: 1; }
 /* 面板区组号：每组第一行行尾，样式与「新建面板区 ⌘T」同款；编号永远贴右缘，× 出现时排在它左边 */
 .page-item .gkey { flex: none; min-width: 0; padding: 0 4px; border-radius: 3px; border: 0.5px solid var(--line); color: var(--dim); font: inherit; font-size: 10px; font-variant-numeric: tabular-nums; }
+/* 固定标记：只画在有组色的固定行上——关着的固定行没有组色，本来就能认 */
+.pinmark { width: 15px; height: 15px; flex: none; display: grid; place-items: center; color: var(--dim); opacity: 0.5; }
+.pinmark .g { width: 13px; height: 13px; }
 .hint { padding: 2px 8px 6px; font-size: 11px; line-height: 1.5; color: var(--dim); }
 /* 底部工作区条：色点贴左，右端一撮窗口控件（主题快捷、设置、收放上下栏，共 79px）靠右。
    别把这排色点挪回中轴：右侧那撮一挤就让色点从四个工作区起贴上去——弹性槽的 min-width 只有
@@ -223,7 +225,7 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .win.rail .gear-side { flex-direction: column; gap: 9px; }
 .win.rail .ws-dots { flex-direction: column; flex-wrap: nowrap; gap: 9px; }
 
-/* 图标轨：固定区一枚一块 → 一条分割线 → 临时区（一个面板区一块，块里多枚时套一圈组色底）→ 轨尾一枚 ＋。
+/* 图标轨：固定标签一枚一块（锚行带同组标签时套一圈组色底）→ 没有固定标签的面板区 → 轨尾一枚 ＋。
    块本身还是 .page-item，所以点击、右键标签菜单、组色底、选中态都走原来那套，只把行换成方块。 */
 .sb-railwrap { display: none; flex: 1; min-height: 0; position: relative; }
 .win.rail .sb-railwrap { display: block; }
@@ -245,7 +247,6 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .rgroup .page-item.rtile[data-gc] { background-color: transparent; }
 .rgroup .page-item.rtile[data-gc]:hover { background-image: linear-gradient(var(--hover), var(--hover)); }
 .rgroup .rtile.focused, .rgroup .rtile.focused[data-gc] { background-color: var(--bar, var(--accent)); }
-.rsep { width: 26px; height: 0; flex: none; border-top: 0.5px solid var(--line); margin: 3px 0; }
 
 /* 悬停预览（peek）：指针在图标区停 320ms，侧栏以浮层展成保存的宽度盖住内容，移开收回。
    320ms 慢于气泡的 180ms：先认名字，再决定要不要展开。浮层里不给收起/展开按钮——

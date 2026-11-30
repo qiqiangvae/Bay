@@ -65,8 +65,8 @@ function placeFixture(): void {
   state.store.wsIndex = 0;
 }
 
-describe('sidebar 固定区', () => {
-  it('默认固定标签按固定区顺序排，都是标签行', () => {
+describe('sidebar 标签列表', () => {
+  it('默认固定标签按固定先后排，都是标签行', () => {
     placeFixture();
     sidebar.renderSidebar();
 
@@ -87,7 +87,7 @@ describe('sidebar 固定区', () => {
     expect(nav()).toContain('data-drop data-drop-trash="1"');
   });
 
-  it('临时区按面板区成块渲染：一块一组，拖动排序认的 data-group 就是区下标', () => {
+  it('没有固定标签的面板区按成块渲染：一块一组，拖动排序认的 data-group 就是区下标', () => {
     placeFixture();
     const workspace = state.store.workspaces[0];
     newCopyGroup(workspace);
@@ -100,42 +100,46 @@ describe('sidebar 固定区', () => {
     expect(html).toContain('class="tabgroup" data-group="1"');
   });
 
-  it('新建面板区是临时区最后一行，带 ⌘T', () => {
+  it('新建面板区是列表最后一行，带 ⌘T', () => {
     placeFixture();
     sidebar.renderSidebar();
 
     const html = nav();
     expect(html).toContain('class="page-add" data-newgroup="1"');
     expect(html).toContain('<kbd>⌘T</kbd>');
-    // 顺序：临时区标签 → 新建入口（入口永远在最后）。
+    // 顺序：面板区标签 → 新建入口（入口永远在最后）。
     expect(html.lastIndexOf('data-newgroup')).toBeGreaterThan(html.lastIndexOf('class="page-item'));
   });
 });
 
 
-/** 侧栏切成固定区 / 临时区两段（组号两边各标一次），按 data-zone 切开单独断言。 */
+/** 侧栏按 data-zone 切开单独断言：pin = 固定标签那一串，temp = 没有固定标签的面板区。 */
 function zones(): { pin: string; temp: string } {
   const html = nav();
   const at = html.indexOf('data-zone="temp"');
   return { pin: html.slice(0, at), temp: html.slice(at) };
 }
 
-describe('面板区组号（固定区 + 临时区）', () => {
-  it('一个组在两个区都有行时各标一次：临时区挂组首行，固定区挂第一枚开着的行', () => {
+describe('面板区组号（每组只标一次）', () => {
+  it('固定标签的组：同组标签贴在锚行下面，组号只在锚行标一次', () => {
     placeFixture();
     const workspace = state.store.workspaces[0];
-    splitFocused(workspace, 'row');
+    const copy = splitFocused(workspace, 'row')!;
     newCopyGroup(workspace);
     sidebar.renderSidebar();
 
     const { pin, temp } = zones();
-    // 固定区五枚行里只有主目录开着（第 1 组）：关着的行不属于任何组，不标。
+    // 主目录（第 1 组的锚）拿 ⌘1；开着的固定行带固定标记。
     expect(pin.match(/class="gkey"/g)).toHaveLength(1);
     expect(pin).toContain('<kbd class="gkey">⌘1</kbd>');
-    // 临时区：第 1 组首行（主目录拆出来的临时标签）与第 2 组首行。
-    expect(temp.match(/class="gkey"/g)).toHaveLength(2);
-    expect(temp).toContain('<kbd class="gkey">⌘1</kbd>');
+    expect(pin).toContain('<span class="pinmark" title="固定标签">');
+    // 它那个组拆出来的临时标签贴在同一段里，按面板树先序跟在锚行后面。
+    expect(pin).toContain(`data-anchor="${workspace.pages[0].id}"`);
+    expect(pin).toContain(`data-page="${copy.id}"`);
+    // 另一个没有固定标签的面板区在面板区段，沿用 ⌘2。
+    expect(temp.match(/class="gkey"/g)).toHaveLength(1);
     expect(temp).toContain('<kbd class="gkey">⌘2</kbd>');
+    expect(temp).not.toContain('<kbd class="gkey">⌘1</kbd>');
   });
 
   it('只有一块面板区时不挂组号（⌘1 无对象可切）', () => {
@@ -144,11 +148,11 @@ describe('面板区组号（固定区 + 临时区）', () => {
     expect(nav()).not.toContain('class="gkey"');
   });
 
-  it('整组只有固定标签时，编号只出现在固定区那一枚开着的行上', () => {
+  it('整组只有固定标签时，编号只出现在固定标签里那一枚开着的行上', () => {
     const workspace = makeWorkspace('测试', 'blue', ['/Users/test', '/Users/other']);
     state.store.workspaces = [workspace];
     state.store.wsIndex = 0;
-    // 打开第二枚固定标签：它自己独占一块面板区，临时区没有它的块。
+    // 打开第二枚固定标签：它自己独占一块面板区，面板区段没有它的块。
     openTab(workspace, workspace.pages[1].id);
     sidebar.renderSidebar();
 
@@ -159,7 +163,7 @@ describe('面板区组号（固定区 + 临时区）', () => {
     expect(temp).not.toContain('class="gkey"');
   });
 
-  it('同一组里有两枚开着的固定行时，固定区只标第一枚', () => {
+  it('同一组里有两枚开着的固定行时，固定标签里只标第一枚', () => {
     const workspace = makeWorkspace('测试', 'blue', ['/Users/test'], ['/Users/test/Downloads']);
     const home = workspace.pages[0];
     const temp = workspace.pages[1];
@@ -199,7 +203,7 @@ describe('面板区组号（固定区 + 临时区）', () => {
     expect(html.match(/class="gkey"/g)).toHaveLength(9);
   });
 
-  it('组号按固定区的先后排，不按面板区下标：固定区从上往下读是 ⌘1、⌘2', () => {
+  it('组号按固定标签的先后排，不按面板区下标：从上往下读是 ⌘1、⌘2', () => {
     const workspace = makeWorkspace('测试', 'blue', ['/Users/test', '/Users/other'], ['/Users/test/Downloads']);
     const [home, other, temp] = workspace.pages;
     // 面板区顺序故意反着来：other 在第 1 块，home 和它的临时标签在第 2 块。
@@ -219,9 +223,12 @@ describe('面板区组号（固定区 + 临时区）', () => {
     const otherAt = pin.indexOf('<kbd class="gkey">⌘2</kbd>');
     expect(homeAt).toBeGreaterThan(-1);
     expect(otherAt).toBeGreaterThan(homeAt);
-    // 临时区那块和 home 同组：沿用固定区给的 ⌘1，不再按它自己的下标拿 ⌘2。
-    expect(tempZone).toContain('<kbd class="gkey">⌘1</kbd>');
-    expect(tempZone).not.toContain('<kbd class="gkey">⌘2</kbd>');
+    // home 那组的临时标签贴在 home 后面、在 other 之前，而且不再单独标组号。
+    expect(pin.indexOf(`data-page="${temp.id}"`)).toBeGreaterThan(homeAt);
+    expect(pin.indexOf(`data-page="${temp.id}"`)).toBeLessThan(otherAt);
+    expect(pin.match(/class="gkey"/g)).toHaveLength(2);
+    // 两个组都有固定标签，面板区段没有行。
+    expect(tempZone).not.toContain('class="page-item');
   });
 });
 
@@ -330,7 +337,7 @@ describe('收起态图标轨', () => {
   const rail = () => nodes.sbrail.innerHTML;
   const tiles = (html: string) => html.match(/class="page-item rtile/g)?.length ?? 0;
 
-  it('固定区每枚标签一张方块：选中的整块吃组色、关着的不上色，轨尾是新建入口', () => {
+  it('固定标签每枚一张方块：选中的整块吃组色、关着的不上色，轨尾是新建入口', () => {
     const workspace = makeWorkspace('测试', 'blue', ['/Users/test', '/Users/test/Projects']);
     workspace.pages[1].pinName = '工作';
     state.store.workspaces = [workspace];
@@ -349,7 +356,7 @@ describe('收起态图标轨', () => {
     expect(html.lastIndexOf('data-newgroup')).toBeGreaterThan(html.lastIndexOf('class="page-item rtile'));
   });
 
-  it('临时区成块：一个面板区里的两枚标签套一块组色底，块里图标自己不带底色', () => {
+  it('锚行带着同组标签时套一块组色底，块里图标自己不带底色', () => {
     placeFixture();
     const workspace = state.store.workspaces[0];
     splitFocused(workspace, 'row');
@@ -359,7 +366,10 @@ describe('收起态图标轨', () => {
     const html = rail();
     expect(html).toContain('<div class="rgroup" data-gc="blue">');
     const group = html.slice(html.indexOf('class="rgroup"'));
-    expect(tiles(group.slice(0, group.indexOf('</div>')))).toBe(2);
+    // 锚行（主目录）＋ 两次分栏出来的临时标签，一共三枚。
+    expect(tiles(group.slice(0, group.indexOf('</div>')))).toBe(3);
+    // 没有固定标签的分隔线：固定标签和面板区就在一条列里。
+    expect(html).not.toContain('class="rsep"');
     // 悬浮气泡的第二行：关闭的固定标签说一句怎么点开
     expect(html).toContain('data-sub="/Network · 点击打开"');
   });
