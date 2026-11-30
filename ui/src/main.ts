@@ -21,6 +21,7 @@ import {
   type FsChanged,
 } from './ipc';
 import { HEAD_H, isDirEntry, rowKey, selectedEntries, visibleEntries } from './list';
+import { branchDir, columnEntry } from './columns';
 import {
   appearanceMenu as appearanceMenuNodes,
   paneMenu as paneMenuNodes,
@@ -106,6 +107,8 @@ import {
 import {
   applyAppIcon,
   applyChrome,
+  applyColumnChunk,
+  applyColumnEnd,
   applyDirChunk,
   applyDirEnd,
   applyFileIcons,
@@ -122,6 +125,7 @@ import {
   exitSearch,
   forgetRequest,
   hooks,
+  invalidateColumns,
   isDark,
   loadPage,
   NAME_COL_MIN,
@@ -138,11 +142,13 @@ import {
   rowHeight,
   scheduleReload,
   scheduleSave,
+  seedColumnListing,
   showHiddenFiles,
   startSearch,
   store,
   syncPlaceTabs,
   toFsError,
+  VIEW_MODES,
   viewOf,
   ws,
 } from './state';
@@ -561,6 +567,14 @@ function repaintAppIcons(): void {
   repaintInspector();
 }
 
+/** 祖先栏的列表到货 / 外部目录变了：只重画画着栏链的那几块目录面板。 */
+function paintColumnPanes(): void {
+  for (const pageId of displayedIds(w())) {
+    const page = pageOf(pageId);
+    if (page?.kind === 'dir' && page.mode === 'columns') paintPane(pageId);
+  }
+}
+
 function onListingChanged(pageId: string): void {
   const view = viewOf(pageId);
   if (view.search) {
@@ -624,6 +638,8 @@ async function refreshVolumes(): Promise<void> {
 }
 
 function onFsChanged(payload: FsChanged): void {
+  // 变的是哪一级目录就丢掉那一栏的缓存：祖先栏是快照，不跟着外部改动自己更新。
+  for (const dir of payload.dirs) invalidateColumns(dir);
   reloadMatching(payload.dirs);
   if (payload.dirs.some((dir) => samePath(dir, '/Volumes'))) void refreshVolumes();
 }
@@ -712,6 +728,9 @@ function navigate(pageId: string, path: string, options: { force?: boolean } = {
     renderStatusBar();
     return;
   }
+  // 分栏视图里，刚离开的这一级马上会变成左边一栏：手上的列表直接塞进缓存，别让它先闪一下「正在读取」。
+  const leaving = viewOf(pageId);
+  if (page.mode === 'columns' && leaving.loaded && !leaving.loading) seedColumnListing(page.path, leaving.entries);
   page.path = path;
   page.hist = page.hist.slice(0, page.idx + 1);
   page.hist.push(path);
@@ -792,6 +811,20 @@ function openEntry(pageId: string, name: string): void {
     return;
   }
   void ipc.openPath(entry.path).catch((error) => toast(toFsError(error).message));
+}
+
+/**
+ * 分栏视图里点左边的栏：跳到那条分支。
+ * 目录就进去（路径换成它）；文件进不去，就把路径换成它所在的那一栏再选中它——和列表里点它一样。
+ */
+function branchTo(pageId: string, colDir: string, name: string): void {
+  const page = pageOf(pageId);
+  if (!page || !isDirPage(page)) return;
+  const entry = columnEntry(colDir, name);
+  const target = entry ? branchDir(colDir, entry) : colDir;
+  if (samePath(target, page.path)) return;
+  navigate(pageId, target);
+  if (target === colDir) selectEntry(pageId, name, {});
 }
 
 function selectEntry(pageId: string, name: string, modifiers: { shiftKey?: boolean; metaKey?: boolean; ctrlKey?: boolean }): void {
@@ -1821,7 +1854,10 @@ function fitRename(input: HTMLInputElement): void {
 
 function startRename(pageId: string, key: string): void {
   const entry = findEntry(pageId, key);
-  const row = document.querySelector<HTMLElement>(`.pane[data-pane="${pageId}"] [data-name="${CSS.escape(key)}"]`);
+  const page = pageOf(pageId);
+  // 分栏视图里祖先栏可能有一个同名行：就地重命名只认当前栏那一行。
+  const rows = document.querySelectorAll<HTMLElement>(`.pane[data-pane="${pageId}"] [data-name="${CSS.escape(key)}"]`);
+  const row = [...rows].find((el) => !el.dataset.colDir || (page && samePath(el.dataset.colDir, page.path)));
   const label = row?.querySelector<HTMLElement>('.nm, .tname');
   if (!entry || !row || !label) return;
   const input = document.createElement('input');
@@ -3041,6 +3077,7 @@ function runAction(id: ActionId, pageId: string = w().focused, anchor?: HTMLElem
       return;
     case 'refresh': {
       // 搜索态里那块列表是搜索结果：重跑同一条搜索，而不是退回目录列表。
+      invalidateColumns();
       const search = viewOf(pageId).search;
       refreshStarting(pageId);
       if (search) startSearch(pageId, search.query, search.expanded);
@@ -3564,7 +3601,7 @@ function runMenu(run: MenuRun, arg: string | undefined, pageId: string): void {
       void translateSelection(arg as TranslateLang);
       return;
     case 'setView':
-      setViewMode(pageId, arg === 'icons' ? 'icons' : 'list');
+      setViewMode(pageId, VIEW_MODES.includes(arg as ViewMode) ? (arg as ViewMode) : 'list');
       return;
     case 'setSkin':
       if (arg) {
@@ -4276,6 +4313,12 @@ function wireDrag(): void {
     const row = target.closest<HTMLElement>('.pane [data-name]');
     const pageId = paneIdOf(row);
     if (!row || !pageId) return;
+    // 分栏视图里左边那些栏是「我走过的上级」的快照，不是当前目录的行：不从这里起拖。
+    const rowPage = pageOf(pageId);
+    if (row.dataset.colDir && rowPage && !samePath(row.dataset.colDir, rowPage.path)) {
+      press = null;
+      return;
+    }
     press = { pageId, name: row.dataset.name ?? '', x: event.clientX, y: event.clientY };
     altHeld = event.altKey;
   });
@@ -4637,10 +4680,11 @@ function wireUiEvents(): void {
       return;
     }
 
-    // 显示方式是两段控件：直接切换焦点面板，不走动作表。
+    // 显示方式是三段控件：直接切换焦点面板，不走动作表。
     const viewButton = target.closest<HTMLElement>('[data-wview]');
     if (viewButton) {
-      setViewMode(w().focused, viewButton.dataset.wview === 'icons' ? 'icons' : 'list');
+      const mode = viewButton.dataset.wview as ViewMode;
+      setViewMode(w().focused, VIEW_MODES.includes(mode) ? mode : 'list');
       return;
     }
 
@@ -4946,7 +4990,12 @@ function wireUiEvents(): void {
     if (row?.dataset.name) {
       const pageId = paneIdOf(row);
       if (pageId) {
-        selectEntry(pageId, row.dataset.name, event);
+        // 分栏视图里左边的栏是「我走过的上级」：点它 = 跳到那条分支。「选中」只属于当前栏，
+        // 否则重命名 / 复制要作用的那一项会跟着路径跑掉。
+        const colDir = row.dataset.colDir;
+        const page = pageOf(pageId);
+        if (colDir && page && !samePath(colDir, page.path)) branchTo(pageId, colDir, row.dataset.name);
+        else selectEntry(pageId, row.dataset.name, event);
         setPaneFocus(pageId);
       }
       return;
@@ -4966,7 +5015,11 @@ function wireUiEvents(): void {
     const row = target.closest<HTMLElement>('.row, .tile');
     if (row?.dataset.name) {
       const pageId = paneIdOf(row);
-      if (pageId) openEntry(pageId, row.dataset.name);
+      // 分栏左栏的项在第一次点击时就把路径换掉了，双击不该再去开已经不在的这一项。
+      const page = pageId ? pageOf(pageId) : undefined;
+      if (pageId && page && (!row.dataset.colDir || samePath(row.dataset.colDir, page.path))) {
+        openEntry(pageId, row.dataset.name);
+      }
     }
   });
 
@@ -4993,6 +5046,12 @@ function wireUiEvents(): void {
       const pageId = paneIdOf(row);
       if (!pageId) return;
       setPaneFocus(pageId);
+      // 分栏左栏的项：右键也是「跳到那条分支」，不拿它当当前目录里的条目开菜单。
+      const rowPage = pageOf(pageId);
+      if (row.dataset.colDir && rowPage && !samePath(row.dataset.colDir, rowPage.path)) {
+        branchTo(pageId, row.dataset.colDir, row.dataset.name);
+        return;
+      }
       if (!viewOf(pageId).sel.has(row.dataset.name)) selectEntry(pageId, row.dataset.name, {});
       rowMenu(pageId, row.dataset.name, event.clientX, event.clientY);
       return;
@@ -5529,6 +5588,18 @@ function onKeyDown(event: KeyboardEvent): void {
     case 'ArrowUp':
       moveSelection(-1, event.shiftKey);
       break;
+    // 分栏视图里左右是「换一栏」：← 收一栏（回上一级），→ 进选中的目录。其余视图左右不管。
+    case 'ArrowLeft':
+      if (pageOf(pageId)?.mode !== 'columns') return;
+      goUp(pageId);
+      break;
+    case 'ArrowRight': {
+      if (pageOf(pageId)?.mode !== 'columns') return;
+      const name = firstName(pageId);
+      const entry = name ? findEntry(pageId, name) : undefined;
+      if (entry && isDirEntry(entry)) openEntry(pageId, name!);
+      break;
+    }
     case 'Home':
       selectEdge('first', event.shiftKey);
       break;
@@ -5607,6 +5678,7 @@ async function boot(): Promise<void> {
   void loadExternalApps(store.terminalApp, store.editorApp).then(() => renderStatusBar());
 
   hooks.listingChanged = onListingChanged;
+  hooks.columnsChanged = paintColumnPanes;
   hooks.fileIconsChanged = () => renderPanes();
   hooks.settingsChanged = paintSettingsControls;
   // 包（.app 等）的系统图标是后到的：到一批只重画行与简介，行里原地换上真图标。
@@ -5695,12 +5767,14 @@ async function boot(): Promise<void> {
   }
 
   await events.dirChunk((payload) => {
+    if (applyColumnChunk(payload.requestId, payload.entries)) return;
     const pageId = pageForRequest(payload.requestId);
     if (!pageId) return;
     if (String(viewOf(pageId).pendingReq) !== payload.requestId) return;
     applyDirChunk(pageId, payload.entries);
   });
   await events.dirEnd((payload) => {
+    if (applyColumnEnd(payload.requestId, payload.error)) return;
     const pageId = pageForRequest(payload.requestId);
     if (!pageId) return;
     // 过期批次的收尾也要清掉映射，否则它一直留在表里。

@@ -11,7 +11,7 @@ export type NewGroupMode = 'current' | 'home' | 'agent' | 'welcome' | 'path';
 export type EditorMode = 'edit' | 'preview' | 'live';
 export type SpaceColor = 'blue' | 'purple' | 'orange' | 'green' | 'pink';
 export type SortKey = 'name' | 'mtime' | 'size' | 'kind';
-export type ViewMode = 'list' | 'icons';
+export type ViewMode = 'list' | 'icons' | 'columns';
 export type ThemeMode = 'system' | 'light' | 'dark';
 /** 主题：结构与材质打包的预设。明暗是另一根轴，由 ThemeMode 表达。 */
 export type Skin = 'native' | 'glass' | 'islands';

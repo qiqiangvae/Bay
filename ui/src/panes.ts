@@ -1,4 +1,4 @@
-import { baseName, esc, pretty } from './format';
+import { baseName, esc, pretty, samePath } from './format';
 import { I } from './icons';
 import { toolbarHTML } from './actions';
 import { activeApp } from './apps';
@@ -17,6 +17,7 @@ import {
   tileHTML,
   visibleEntries,
 } from './list';
+import { columnDirs, columnsHTML, ensureColumns } from './columns';
 import { settingsPaneHTML } from './settings';
 import { welcomePaneHTML } from './welcome';
 import { maximizedPane, paneChromeHTML } from './panehead';
@@ -278,6 +279,11 @@ export function paintRows(pageId: string): void {
     return;
   }
 
+  if (page.mode === 'columns') {
+    paintColumns(pageId, listEl, rowsEl);
+    return;
+  }
+
   if (page.mode === 'icons') {
     rowsEl.className = 'rows tiles';
     rowsEl.style.height = '';
@@ -308,6 +314,34 @@ export function paintRows(pageId: string): void {
     )
     .join('');
 }
+
+/**
+ * 分栏视图：整块栏链重画一遍，并把最右一栏留在视野里（栏多到放不下时左边可以滚回来）。
+ * 画在 `.rows` 上、`.list` 只负责横向滚：切视图时不重建 DOM，和图标视图换 class 是同一套做法。
+ * 每栏最多几十条，不做虚拟滚动；栏里的选中、拖放、右键都复用列表行的那套属性。
+ */
+function paintColumns(pageId: string, listEl: HTMLElement, rowsEl: HTMLElement): void {
+  const page = pageById(ws(), pageId);
+  if (!isDirPage(page)) return;
+  const dirs = columnDirs(page);
+  ensureColumns(page);
+  rowsEl.className = 'rows cols';
+  rowsEl.style.height = '';
+  rowsEl.innerHTML = columnsHTML(page, viewOf(pageId), {
+    cut: cutPaths(),
+    busy: (path) => busy.get(path) ?? null,
+    trashPath: store.places.find((item) => item.key === 'trash')?.path,
+  });
+  // 栏链变了、或者面板 DOM 刚被重建过，才把视野推到最右；
+  // 只是选中 / 祖先栏到货的重画要保留用户自己横向滚到的位置。
+  const chain = dirs.join('\n');
+  const seen = paneChains.get(pageId);
+  if (!seen || seen.chain !== chain || seen.el !== rowsEl) listEl.scrollLeft = listEl.scrollWidth;
+  paneChains.set(pageId, { chain, el: rowsEl });
+}
+
+/** 每块面板上一次画的栏链与那行容器：后者用来认出「DOM 重建过了」。 */
+const paneChains = new Map<string, { chain: string; el: HTMLElement }>();
 
 /** 剪贴板变了：每块面板里的行都可能从半透明变回来（或反过来），全部重画一遍。 */
 export function paintClipboard(): void {
@@ -348,7 +382,7 @@ export function paintPane(pageId: string): void {
   }
   const head = document.querySelector<HTMLElement>(`.pane[data-pane="${pageId}"] .head`);
   if (head) {
-    if (page.mode === 'icons') {
+    if (page.mode === 'icons' || page.mode === 'columns') {
       head.style.display = 'none';
       head.innerHTML = '';
     } else {
@@ -363,7 +397,13 @@ export function paintSelection(pageId: string): void {
   const view = viewOf(pageId);
   const el = paneElement(pageId);
   if (!el) return;
+  const page = pageById(ws(), pageId);
   el.querySelectorAll<HTMLElement>('[data-name]').forEach((node) => {
+    // 分栏视图的祖先栏按名字可能撞上当前栏的选中项，那不是一块的行。
+    if (node.dataset.colDir && page && !samePath(node.dataset.colDir, page.path)) {
+      node.classList.remove('sel');
+      return;
+    }
     node.classList.toggle('sel', view.sel.has(node.dataset.name ?? ''));
   });
 }

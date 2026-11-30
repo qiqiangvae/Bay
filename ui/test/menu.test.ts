@@ -231,7 +231,7 @@ describe('面板菜单', () => {
     expect(text).toContain('显示方式');
     expect(text).toContain('排序方式');
     expect(text).toContain('显示隐藏文件');
-    expect(labels(submenu(nodes, '显示方式'))).toEqual(['列表', '图标']);
+    expect(labels(submenu(nodes, '显示方式'))).toEqual(['列表', '图标', '分栏']);
     expect(labels(submenu(nodes, '排序方式'))).toEqual([
       '名称',
       '修改日期',

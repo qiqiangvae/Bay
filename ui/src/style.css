@@ -745,6 +745,23 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .tile .spin { width: 26px; height: 26px; border-width: 2.5px; }
 .row.sel .spin, .tile.sel .spin { border-color: rgba(255, 255, 255, 0.32); border-top-color: #fff; }
 /* 剪贴板是「剪切」：这些条目在任何面板里都淡一档，选中底色不受影响。 */
+/* ---------------- 分栏视图 ----------------
+   一个面板里横排几栏：左到右是路径的层级，最右一栏是当前目录。
+   栏宽自适应但有下限，放不下就横向滚（render 后滚到最右，当前栏永远露出来）。 */
+.rows.cols { display: flex; height: 100%; }
+.cols .col { flex: 0 0 clamp(180px, 26%, 300px); min-width: 0; display: flex; flex-direction: column; border-right: 0.5px solid var(--line); }
+.cols .col:last-child { border-right: 0; }
+.colhead { flex: none; height: 22px; display: flex; align-items: center; padding: 0 10px; color: var(--dim); font-size: calc(var(--list-fs) - 1px); background: var(--bg-head); border-bottom: 0.5px solid var(--line); }
+.colrows { flex: 1; min-height: 0; overflow-y: auto; position: relative; }
+/* 栏里的行不是虚拟滚动的绝对定位行：一栏最多几十条，直接流式排；只留名称一格。 */
+.cols .row { position: static; grid-template-columns: minmax(0, 1fr); padding-right: 10px; }
+.cols .row > .c-name { padding-left: 10px; }
+/* 引出下一栏的那一项：和选中同色系，但那是「你在这里面」，不是「你选中了它」。 */
+.cols .row.link, .cols .row.link:hover { background: var(--accent-soft); }
+.cempty { padding: 9px 12px; color: var(--dim); font-size: calc(var(--list-fs) - 0.5px); }
+/* 整栏都是落点：拖到某一栏的空白处 = 放进那一级目录。 */
+.cols .col.drop-hot { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+
 .row.cut > div { opacity: 0.55; }
 .row.cut.sel > div { opacity: 0.85; }
 .tile.cut .tname, .tile.cut .ficon { opacity: 0.55; }

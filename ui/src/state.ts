@@ -48,7 +48,7 @@ export const GLASS_TIERS: GlassTier[] = ['regular', 'clear'];
 export const APP_ICON_STYLES: AppIconStyle[] = ['bay', 'blinds', 'leaf', 'cove'];
 export const APP_ICON_PALETTES: AppIconPalette[] = ['graphite', 'paper', 'peach', 'mint', 'teal'];
 export const CAT_FLAVORS: CatFlavor[] = ['auto', 'latte', 'frappe', 'macchiato', 'mocha'];
-export const VIEW_MODES: ViewMode[] = ['list', 'icons'];
+export const VIEW_MODES: ViewMode[] = ['list', 'icons', 'columns'];
 export const EDITOR_MODES: EditorMode[] = ['edit', 'preview', 'live'];
 export const PIN_PATH_STYLES: PinPathStyle[] = ['fold', 'initial', 'ellipsis'];
 export const LIST_DENSITIES: ListDensity[] = ['compact', 'normal', 'comfy'];
@@ -288,6 +288,8 @@ export const hooks = {
   editorLine: (_pageId: string): string => '',
   /** 设置项绕过 applySetting 改了值（字体选择器）：设置页要刷新「已改动」标记。 */
   settingsChanged: () => {},
+  /** 分栏视图的祖先栏列表到货了：把画着栏链的目录面板重画一次。 */
+  columnsChanged: () => {},
 };
 
 /** 新开目录页采用的视图与排序。 */
@@ -619,7 +621,7 @@ function parsePage(raw: unknown, home: string): Page | null {
     origin,
     hist: safeHist,
     idx,
-    mode: value.mode === 'icons' ? 'icons' : 'list',
+    mode: VIEW_MODES.includes(value.mode as ViewMode) ? (value.mode as ViewMode) : 'list',
     sort: { key, dir },
   };
 }
@@ -941,6 +943,107 @@ export function refreshPage(pageId: string): void {
 }
 
 
+/* -------------------------- 分栏视图的祖先栏列表 -------------------------- */
+
+/**
+ * 分栏视图里，当前目录左边那几栏的目录内容。
+ * 栏链本身由 columns.ts 从页面路径推出（不落盘），这里只负责「这一级目录里有什么」：
+ * 页面自己的目录走 view.entries，祖先目录各自按路径缓存一份，别两套混着用。
+ */
+export type ColumnListing = { entries: Entry[]; loading: boolean; error?: FsError; used: number };
+
+const columnListings = new Map<string, ColumnListing>();
+/** 祖先栏的请求 → 目录路径；页面列表的请求走 reqOwner，两份映射不能混。 */
+const columnPending = new Map<string, string>();
+let columnSeq = 0;
+let columnTick = 0;
+const COLUMN_CACHE_MAX = 64;
+
+export function columnListing(path: string): ColumnListing | undefined {
+  return columnListings.get(path);
+}
+
+/** 拿一栏的列表：没拉过就发一次请求，拉过的顺带记一笔使用时间（淘汰用）。 */
+export function ensureColumnListing(path: string): void {
+  columnTick += 1;
+  const hit = columnListings.get(path);
+  if (hit) {
+    hit.used = columnTick;
+    return;
+  }
+  columnListings.set(path, { entries: [], loading: true, used: columnTick });
+  columnSeq += 1;
+  const requestId = `col-${columnSeq}`;
+  columnPending.set(requestId, path);
+  void ipc.listDir(path, store.showHidden, requestId).catch((err) => {
+    if (!columnPending.delete(requestId)) return;
+    finishColumn(path, toFsError(err, path));
+  });
+  evictColumns();
+}
+
+/** 刚从这一级目录出去（正是它的列表还在手上）：先塞进缓存，父栏就不用再拉一次、不会闪「正在读取」。 */
+export function seedColumnListing(path: string, entries: Entry[]): void {
+  columnTick += 1;
+  const hit = columnListings.get(path);
+  if (hit) {
+    if (hit.entries.length) return;
+    hit.entries = entries.slice();
+    hit.loading = false;
+    hit.error = undefined;
+    return;
+  }
+  columnListings.set(path, { entries: entries.slice(), loading: false, used: columnTick });
+}
+
+function finishColumn(path: string, error?: FsError): void {
+  const item = columnListings.get(path);
+  if (item) {
+    item.loading = false;
+    item.error = error;
+  }
+  hooks.columnsChanged();
+}
+
+/** 祖先栏的一批目录项；不是祖先栏的请求返回 false，交回页面的那套逻辑。 */
+export function applyColumnChunk(requestId: string, entries: Entry[]): boolean {
+  const path = columnPending.get(requestId);
+  if (!path) return false;
+  const item = columnListings.get(path);
+  if (!item) return true;
+  item.entries.push(...entries);
+  hooks.columnsChanged();
+  return true;
+}
+
+export function applyColumnEnd(requestId: string, error?: FsError): boolean {
+  const path = columnPending.get(requestId);
+  if (!path) return false;
+  columnPending.delete(requestId);
+  finishColumn(path, error);
+  return true;
+}
+
+/** 丢掉缓存的栏：不传路径就全丢（换隐藏文件档位、手动刷新）。 */
+export function invalidateColumns(path?: string): void {
+  if (path) columnListings.delete(path);
+  else columnListings.clear();
+}
+
+function evictColumns(): void {
+  if (columnListings.size <= COLUMN_CACHE_MAX) return;
+  let oldest = '';
+  let mark = Infinity;
+  for (const [path, item] of columnListings) {
+    if (item.loading) continue;
+    if (item.used < mark) {
+      mark = item.used;
+      oldest = path;
+    }
+  }
+  if (oldest) columnListings.delete(oldest);
+}
+
 /** 这一次搜索带不带规则：本次点「显示这些目录」或总开关关掉时一律不带。 */
 function searchRules(expanded: boolean): string {
   return expanded || !store.skipSearchNoise ? '' : store.searchIgnore;
@@ -1049,6 +1152,7 @@ export function cutPaths(): Set<string> {
 export function showHiddenFiles(value: boolean): void {
   if (store.showHidden === value) return;
   store.showHidden = value;
+  invalidateColumns();
   for (const pageId of displayedIds(ws())) loadPage(pageId);
   scheduleSave();
 }

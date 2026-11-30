@@ -344,12 +344,16 @@ export function toolbarHTML(c: ToolbarCtx): string {
     <button class="wt chev" data-wact="transfer" aria-label="${esc(chevTitle)}" data-tip="${esc(chevTitle)}" aria-haspopup="menu"${canTransfer ? '' : ' disabled'}>${I.chevD}</button>
   </span>`;
 
-  // 显示方式用两段控件：当前模式直接可读，不再靠按钮换自己的图标。
+  // 显示方式用三段控件：当前模式直接可读，不再靠按钮换自己的图标。
   // 选中态和 .seg 的其它用法一样，靠 class="on" 亮；aria-pressed 只给读屏。
-  const isList = c.page.mode === 'list';
+  const viewButton = (mode: 'list' | 'icons' | 'columns', label: string, icon: string) => {
+    const on = c.page.mode === mode;
+    return `<button data-wview="${mode}" aria-label="${label}" data-tip="${label}" aria-pressed="${on}" class="${on ? 'on' : ''}">${icon}</button>`;
+  };
   const view = `<div class="seg inbar" role="group" aria-label="显示方式">
-    <button data-wview="list" aria-label="列表" data-tip="列表" aria-pressed="${isList}" class="${isList ? 'on' : ''}">${I.list}</button>
-    <button data-wview="icons" aria-label="图标" data-tip="图标" aria-pressed="${!isList}" class="${isList ? '' : 'on'}">${I.grid}</button>
+    ${viewButton('list', '列表', I.list)}
+    ${viewButton('icons', '图标', I.grid)}
+    ${viewButton('columns', '分栏', I.columns)}
   </div>`;
 
   const sortTitle = `排序：${SORT_LABEL[c.page.sort.key]} ${c.page.sort.dir === 1 ? '↑' : '↓'}`;
