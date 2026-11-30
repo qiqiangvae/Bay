@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bay — macOS 文件管理器</title>
-<meta name="description" content="像 Arc 一样组织目录，像终端一样一屏对照。工作区 × 面板区 × 标签三层组织，方向分栏，全键盘文件操作；内置 Agent，选中文件右键即译。Rust 写本体，界面用系统自带 WebView，安装包 11.0 MB。">
+<meta name="description" content="像 Arc 一样组织目录，像终端一样一屏对照。工作区 × 面板区 × 标签三层组织，方向分栏，全键盘文件操作；内置 Agent，选中文件右键即译。Rust 写本体，界面用系统自带 WebView，安装包 11.2 MB。">
 <meta name="theme-color" content="#0e6f66">
 <meta property="og:title" content="Bay — macOS 文件管理器">
-<meta property="og:description" content="像 Arc 一样组织目录，像终端一样一屏对照。内置 Agent 与翻译；Rust 写本体，不打包浏览器，装的是 11.0 MB。">
+<meta property="og:description" content="像 Arc 一样组织目录，像终端一样一屏对照。内置 Agent 与翻译；Rust 写本体，不打包浏览器，装的是 11.2 MB。">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://bay.qiqiang.online/">
 <meta property="og:image" content="https://bay.qiqiang.online/icon.png">
@@ -259,14 +259,14 @@ footer .fine{font-size:11.5px;color:var(--faint)}
       <a href="#install">安装</a>
     </nav>
     <button class="theme-btn" id="themeBtn" type="button" aria-label="切换明暗"></button>
-    <a class="btn primary" href="#install">下载 v0.1.9</a>
+    <a class="btn primary" href="#install">下载 v0.1.10</a>
   </div>
 </header>
 
 <!-- ===================== Hero ===================== -->
 <section class="hero">
   <div class="wrap">
-    <div class="eyebrow rv"><i></i>v0.1.9 · macOS 12 起 · Intel 与 Apple 芯片通用</div>
+    <div class="eyebrow rv"><i></i>v0.1.10 · macOS 12 起 · Intel 与 Apple 芯片通用</div>
     <h1 class="rv">像 Arc 一样组织目录，<br>像终端一样<em>一屏对照</em>。</h1>
     <p class="lede rv">工作区 × 面板区 × 标签三层组织，侧栏把固定与临时分开；⌘D 方向分栏，几个目录摆在一屏里对着搬。内置 Agent：面板里直接对话，选中文件右键即译，原文与译文逐段对照。</p>
     <div class="cta rv">
@@ -459,8 +459,8 @@ footer .fine{font-size:11.5px;color:var(--faint)}
 
     <div class="grid2 rv">
       <div class="feat">
-        <h3>装的是 11.0 MB，不是一百多兆</h3>
-        <p>Electron 一类应用要把整个 Chromium 打进安装包；Bay 用系统里已经有的那个 WebView，只带自己的 Rust 本体：dmg 11.0 MB，解开整包 35.2 MB，可执行文件 35.1 MB——Intel 与 Apple 芯片各一份。</p>
+        <h3>装的是 11.2 MB，不是一百多兆</h3>
+        <p>Electron 一类应用要把整个 Chromium 打进安装包；Bay 用系统里已经有的那个 WebView，只带自己的 Rust 本体：dmg 11.2 MB，解开整包 35.8 MB，可执行文件 35.7 MB——Intel 与 Apple 芯片各一份。</p>
         <p>包里除了这两样没别的：可执行文件，和一张图标。连放浏览器框架的目录都没有。</p>
       </div>
       <div class="art">
@@ -478,7 +478,7 @@ footer .fine{font-size:11.5px;color:var(--faint)}
             <div class="r">随系统更新</div>
           </div>
         </div>
-        <p class="basecap">35 MB · Contents 里只有 MacOS、Resources、Info.plist</p>
+        <p class="basecap">35.8 MB · Contents 里只有 MacOS、Resources、Info.plist</p>
       </div>
     </div>
 
@@ -505,7 +505,7 @@ footer .fine{font-size:11.5px;color:var(--faint)}
       <span class="sep"></span>
       <span>直接依赖 14 个</span>
       <span class="sep"></span>
-      <span>103 个单元测试</span>
+      <span>115 个单元测试</span>
       <span class="sep"></span>
       <span>MIT，源码全在 GitHub</span>
     </div>
@@ -541,8 +541,8 @@ footer .fine{font-size:11.5px;color:var(--faint)}
       </div>
     </div>
     <div class="dl-row rv">
-      <span class="nm">Bay_0.1.9_universal.dmg</span>
-      <span class="sz">11.0 MB · macOS 12+ · 通用二进制 · 不想用 brew 就走这条</span>
+      <span class="nm">Bay_0.1.10_universal.dmg</span>
+      <span class="sz">11.2 MB · macOS 12+ · 通用二进制 · 不想用 brew 就走这条</span>
       <span class="sp"></span>
       <a class="btn primary" href="https://github.com/qiqiangvae/Bay/releases">前往下载</a>
     </div>
@@ -573,7 +573,7 @@ footer .fine{font-size:11.5px;color:var(--faint)}
       <li>没有 Finder 标签展示，也没有多窗口。</li>
       <li>搜索态里不能粘贴和新建文件夹，要退回目录态。</li>
       <li>条目拖出窗口后，落地方式由 Finder 或别家应用决定，Bay 不撤销那一拖。</li>
-      <li>Agent 一个进程一次只跑一轮，不做多会话并存；结果页内容不落盘。</li>
+      <li>翻译结果页内容不落盘；Agent 对话按面板存档，重启后只恢复看得见的那几块。</li>
       <li>图标缩略图尚未支持（.app 这类包用系统真图标），列表其余条目用的是文件名图标集。</li>
     </ul>
   </div>
