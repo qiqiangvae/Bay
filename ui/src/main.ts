@@ -4689,9 +4689,10 @@ function openFirst(pageId: string): void {
 
 function onKeyDown(event: KeyboardEvent): void {
   const target = event.target as HTMLElement;
-  // 光标在编辑页里：只有窗口级的 ⌘W 归 Bay，剩下的键（打字、⌘Z、⌘A、⌘F）都是编辑器的。
+  // 光标在编辑页里：窗口级的 ⌘W（关标签）与 ⌘S / ⌘\（收侧栏）归 Bay，剩下的键（打字、⌘Z、⌘A、⌘F）都是编辑器的。
   if (target.closest?.('.cm-editor')) {
-    if (!((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'w')) return;
+    const key = event.key.toLowerCase();
+    if (!((event.metaKey || event.ctrlKey) && (key === 'w' || key === 's' || event.code === 'Backslash'))) return;
   }
   // Agent 输入框：⏎ 发送、⇧⏎ 换行，其余按键都留给输入框自己。
   const composer = target.closest?.('[data-composer]') as HTMLTextAreaElement | null;
