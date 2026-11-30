@@ -198,7 +198,7 @@ Bay 把两者合起来：侧边栏里的每个条目都是一个**页面**，页
 | 搜索 | 过滤（当前目录已加载项，前端即时）与递归搜索（`ignore` crate 遍历，流式分批）分离；搜索按设置里的全局过滤规则剪枝，被剪路径单独记下来让它们自身仍可命中 | 遍历、符号链接环、权限错误交给 `ignore`（fd 与 ripgrep 的引擎），不自己写递归。全局规则是一份存在 `state.json` 的 gitignore 语法文本（默认值就是原来那 7 个目录名），由 `GitignoreBuilder::add_line` 在内存解析、不落临时文件，**不**读 `.gitignore`——那等于把「项目作者想藏什么」带进文件管理器；用户自己的局部规则仍走 `.bayignore`（`add_custom_ignore_filename`，不要求 git 仓库）。剪枝只决定递归方向，不改任何列表的显示。 |
 | 预览 v1 | 空格调系统 Quick Look（`qlmanage -p`），同一时刻只留一个面板，再按一次或换目录就关 | `QLPreviewPanel` 要挂 NSWindow 响应链、得单独验证；先用系统面板拿到「按空格就能看」的行为，代价是面板不属于本窗口、也不跟着选中项走。 |
 | 图标 | 前端按类型内置 SVG，另可切两套开源主题（Material Icon Theme / Catppuccin Icons），数据由 `scripts/build-fileicons.mjs` 生成；**包（`.app` 等）例外**：走 `bundle_icons` 取系统真图标（按路径＋修改时间＋尺寸缓存，进程内上限 1024 枚），取不到退回主题的通用应用图标；图片 / PDF 内容缩略图仍排 M4 | 每个文件调 `NSWorkspace.icon(forFile:)` 成本高且缓存难管，所以只对包付这笔钱——目录里包是少数，用户却最能认出自己的应用图标；主题包本身就是「名字 → 图标」的映射表，正好替换内置的分派，代价是一次构建期子集化。 |
-| 分发 | 非沙盒 + Developer ID 签名 + 公证（M4 之前只本地构建） | 沙盒拿不到 `~/Library`、外接卷；文件管理器必须全盘可读写。 |
+| 分发 | 非沙盒 + 自签代码签名证书整体签名（`Bay Self-Signed`）；Developer ID 签名 + 公证未做 | 沙盒拿不到 `~/Library`、外接卷；文件管理器必须全盘可读写。TCC 按代码签名身份记文件夹授权：不签名时身份退化成每次构建都变的 cdhash，一次升级就把桌面/文稿/下载/外置卷的授权全部清零，所以必须整体签名、证书固定。 |
 | 窗口 | v1 单窗口 | 工作区 + 面板区已覆盖多窗口的主要用途。 |
 | Agent 接入 | 外部 ACP 客户端作为独立子进程，`sh -c <命令>` 起起来，走 ACP 握手；**一条启动命令一个进程**（同命令的面板共用连接、会话、配置与授权），每块面板一条会话，一个进程一次一轮 | 不在主进程里跑模型逻辑，也不绑死某一家 CLI：ACP 是开放协议，换 Agent 只改一条命令。按命令分进程是用户要的「同类 agent 一个进程」：换 agent 不打断别人的轮次，又不会为同一 agent 的每块面板各起一份 npx。一次一轮是为了让取消、授权与队列语义保持单值（见 ADR-0011）。 |
 | 命令线程模型 | 同步命令只做轻活；`statfs`、图标光栅化改 `async fn` + `spawn_blocking`；文件操作一律独立线程 + 全局串行 | Tauri 的同步命令在 IPC 回调线程上内联执行，掉线网络卷与批量图标会把窗口冻住；文件操作串行是为了不让两个操作写同一个目标目录。 |
@@ -960,7 +960,11 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 
 ## 15. 打包与分发
 
-`tauri build` 出 `.app` / `.dmg`；`bundle.macOS.minimumSystemVersion = 12.0`；release 用默认 profile（无调试信息），0.1.5 实测 `.app` 16.5MB、dmg 5.1MB（引入 ACP 客户端后比 0.1.4 大了约 5MB / 2.2MB）；`bundle.fileAssociations` 声明 `public.folder` / `public.directory`（`rank: Alternate`），生成的 `CFBundleDocumentTypes` 让 Bay 出现在 Finder 的「打开方式」里、不改默认打开者；`Info.plist` 需补 `NSDesktopFolderUsageDescription`、`NSDocumentsFolderUsageDescription`、`NSDownloadsFolderUsageDescription`、`NSRemovableVolumesUsageDescription`（TCC 提示文案）。Developer ID 签名 + `notarytool` 公证、universal binary、自动更新都不在 MVP 内。
+`pnpm tauri build --target universal-apple-darwin` 出通用二进制 `.app` / `.dmg`；`bundle.macOS.minimumSystemVersion = 12.0`；release 用默认 profile（无调试信息），0.1.5 实测 `.app` 16.5MB、dmg 5.1MB（引入 ACP 客户端后比 0.1.4 大了约 5MB / 2.2MB）；`bundle.fileAssociations` 声明 `public.folder` / `public.directory`（`rank: Alternate`），生成的 `CFBundleDocumentTypes` 让 Bay 出现在 Finder 的「打开方式」里、不改默认打开者。
+
+打包对 `.app` 整体做代码签名：证书是自签的 `Bay Self-Signed`（`bundle.macOS.signingIdentity`），`Info.plist` 里五条 TCC 用法描述（桌面 / 文稿 / 下载 / 可移除卷 / 网络卷）放在仓库根，由 `bundle.macOS.infoPlist` 合并进包。签名身份是 TCC 记住「哪些文件夹已授权」的唯一依据——签好后的 designated requirement 是 `identifier "com.bay.filemanager" and certificate root = H"…"`，代码随版本变、身份不变，升级后授权保留；不签名（或只剩链接器的 adhoc 占位）时 requirement 退化成每次构建都变的 cdhash，每次升级都要求用户重新授权，所以**不能**去掉 `signingIdentity` 或退回 adhoc。
+
+自签不解决 Gatekeeper：从网上下载的 dmg 首次打开仍需右键「打开」，要彻底过掉得换 Developer ID 签名 + `notarytool` 公证（未做）。证书私钥只存在发版机 `~/.bay-signing/`，换机器、重装系统都必须导入同一张证书，否则身份又变、用户授权再清一次。
 
 ## 16. 测试策略
 

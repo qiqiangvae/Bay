@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Bay 需要读取「桌面」里的文件，用来浏览、搜索和整理。</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Bay 需要读取「文稿」里的文件，用来浏览、搜索和整理。</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Bay 需要读取「下载」里的文件，用来浏览、搜索和整理。</string>
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>Bay 需要读取外置磁盘里的文件，用来浏览、搜索和整理。</string>
+	<key>NSNetworkVolumesUsageDescription</key>
+	<string>Bay 需要读取网络磁盘里的文件，用来浏览、搜索和整理。</string>
+</dict>
+</plist>

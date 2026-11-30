@@ -71,6 +71,12 @@ git branch -d <topic>
 
 ## 2. 打包：通用二进制
 
+**先确认签名证书在钥匙串里**（没有就别打，见文末「签名证书」）：
+
+```bash
+security find-identity -v -p codesigning     # 必须有 "Bay Self-Signed"
+```
+
 ```bash
 rustup target add x86_64-apple-darwin    # 只需要一次
 pnpm tauri build --target universal-apple-darwin
@@ -87,10 +93,13 @@ target/universal-apple-darwin/release/bundle/dmg/Bay_<version>_universal.dmg
 打完核一遍：
 
 ```bash
+APP=target/universal-apple-darwin/release/bundle/macos/Bay.app
 DMG=target/universal-apple-darwin/release/bundle/dmg/Bay_<version>_universal.dmg
 shasum -a 256 "$DMG"
 lipo -info target/universal-apple-darwin/release/Bay      # 应含 x86_64 与 arm64
-plutil -p target/universal-apple-darwin/release/bundle/macos/Bay.app/Contents/Info.plist | grep CFBundleShortVersionString
+plutil -p "$APP/Contents/Info.plist" | grep -E 'CFBundleShortVersionString|NS.*UsageDescription'
+codesign --verify --deep --strict --verbose=2 "$APP"
+codesign -d -r- "$APP"                                    # 必须是 identifier + certificate root，出现 cdhash 就是没签上
 ```
 
 ---
@@ -146,6 +155,10 @@ cat > /tmp/release-notes-v<version>.md <<'EOF'
 - 一句话一条，写用户能感知的变化
 EOF
 ```
+
+**凡是签名身份变了的版本**（第一次签名、换证书），notes 里必须写一次性迁移说明，否则老用户会以为「还是打不开」：
+
+> 本次为 Bay 加上了稳定的代码签名。之前版本每次更新会让 macOS 忘记你给过的文件夹授权。请**最后再做一次**：退出 Bay → 终端运行 `tccutil reset All com.bay.filemanager` → 重新打开 Bay 并允许桌面/文稿/下载访问。此后升级不再要求重新授权。
 
 **新版本**：
 
@@ -241,12 +254,42 @@ curl -sS -o /dev/null -w "%{http_code}\n" "https://bay.qiqiang.online/bay-winmoc
 
 ---
 
+## 附：签名证书
+
+包必须每次都用同一张证书签。TCC 按签名身份记「哪些文件夹已授权」；证书换了就是另一个 app，用户之前的授权全部清零。
+
+```bash
+security find-identity -v -p codesigning     # 应有 "Bay Self-Signed"
+```
+
+证书与私钥在发版机 `~/.bay-signing/`（`bay.key` / `bay.crt` / `bay.p12`），10 年有效（2036 年前不用换）。**换机器或重装系统时导入备份的 p12，不要重新生成**：
+
+```bash
+security import ~/.bay-signing/bay.p12 -k ~/Library/Keychains/login.keychain-db \
+  -P "<p12 密码>" -T /usr/bin/codesign
+security add-trusted-cert -p codeSign -r trustRoot \
+  -k ~/Library/Keychains/login.keychain-db ~/.bay-signing/bay.crt
+security find-identity -v -p codesigning
+```
+
+两个已踩过的坑：
+
+- openssl 4 直接 `-export` 出来的 p12 在 `security import` 会报 `MAC verification failed`——加 `-legacy` 重新导出（旧 RC2/3DES 编码）即可；或者分别导入 PEM 证书 + `openssl rsa -traditional` 转出的 PKCS#1 私钥。
+- `security import` 不认 PKCS#8 PEM 私钥，PKCS#1 才认。
+
+签名后 `codesign -d -r- Bay.app` 的 designated requirement 应是 `identifier "com.bay.filemanager" and certificate root = H"…"`。自签不解决 Gatekeeper，首次打开仍需右键「打开」；私钥跟 p12 密码一起放密码管理器，绝不进仓库。
+
+---
+
 ## 发版清单
 
 - [ ] 敏感内容门禁退出码 0
 - [ ] 三处版本号一致，`site/index.html` 四处已跟（若本次发版）
+- [ ] 证书在钥匙串（"Bay Self-Signed"），`security find-identity -v -p codesigning` 有它
 - [ ] 临时分支提交、合并到 main
 - [ ] 通用包已打，`lipo` 双架构，sha256 已记
+- [ ] 包已签名：`codesign --verify --deep --strict` 通过，`codesign -d -r-` 是证书身份（不是 cdhash、不是 not signed）
+- [ ] 签名身份有变化时，Release notes 里写了「最后一次重新授权」的迁移说明
 - [ ] annotated tag 指向本次提交（重发同版本时已 `-f` 移动）
 - [ ] main + tag 已 `send-pack`，`git fetch` 后无 ahead
 - [ ] Release 有资产，资产带 `digest`
