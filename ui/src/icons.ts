@@ -11,6 +11,8 @@ export const I = {
   chevD: G('<path d="M3.6 6 8 10.4 12.4 6"/>'),
   grid: G('<rect x="2.4" y="2.4" width="4.6" height="4.6" rx="1"/><rect x="9" y="2.4" width="4.6" height="4.6" rx="1"/><rect x="2.4" y="9" width="4.6" height="4.6" rx="1"/><rect x="9" y="9" width="4.6" height="4.6" rx="1"/>'),
   list: G('<path d="M3 4h10M3 8h10M3 12h10"/>'),
+  // 分栏视图：三块并排的面板，与「网格」的四块方形、「右侧分栏」的带加号面板区分开。
+  columns: G('<rect x="1.9" y="3.1" width="3.4" height="9.8" rx="1"/><rect x="6.3" y="3.1" width="3.4" height="9.8" rx="1"/><rect x="10.7" y="3.1" width="3.4" height="9.8" rx="1"/>'),
   // 搬运：箭头进入右侧面板；目标由按钮菜单决定。
   transfer: G('<path d="M1.8 8h5.6M5.2 5.7 7.5 8l-2.3 2.3"/><rect x="9" y="3.2" width="5.2" height="9.6" rx="1.4"/>'),
   // 分栏：一块面板 + 分割线 + 新面板的加号，方向由分割线表达。

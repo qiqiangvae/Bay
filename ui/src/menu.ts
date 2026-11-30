@@ -179,6 +179,7 @@ export function viewItems(page: Page): MenuNode[] {
   return [
     { run: 'setView', arg: 'list', label: '列表', check: page.mode === 'list' },
     { run: 'setView', arg: 'icons', label: '图标', check: page.mode === 'icons' },
+    { run: 'setView', arg: 'columns', label: '分栏', check: page.mode === 'columns' },
   ];
 }
 

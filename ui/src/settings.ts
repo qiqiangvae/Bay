@@ -92,7 +92,7 @@ const ICON_SRC = Object.fromEntries(
 ) as Record<IconKey, string>;
 
 const GLASS_LABEL: Record<GlassTier, string> = { regular: 'Regular', clear: 'Clear' };
-const VIEW_LABEL: Record<ViewMode, string> = { list: '列表', icons: '图标' };
+const VIEW_LABEL: Record<ViewMode, string> = { list: '列表', icons: '图标', columns: '分栏' };
 const SORT_LABEL: Record<SortKey, string> = { name: '名称', mtime: '修改日期', size: '大小', kind: '种类' };
 const CONFLICT_LABEL: Record<ConflictPolicy, string> = { ask: '每次询问', replace: '直接替换', skip: '直接跳过' };
 const PIN_PATH_LABEL: Record<PinPathStyle, string> = { fold: '中间折叠', initial: '逐段首字母', ellipsis: '末尾省略' };

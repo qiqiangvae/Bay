@@ -2,7 +2,7 @@ import { appIconHTML } from './appicons';
 import { esc, fmtDate, fmtSize, samePath } from './format';
 import { fileIcon } from './fileicons';
 import { I, kindHTML, kindLabel } from './icons';
-import type { Entry, Page, PageView } from './types';
+import type { Entry, Page, PageView, SortKey } from './types';
 
 export const HEAD_H = 24;
 
@@ -32,6 +32,14 @@ export function visibleEntries(page: Page, view: PageView): Entry[] {
     return cached.out;
   }
   const list = query ? view.entries.filter((e) => e.name.toLowerCase().includes(query)) : view.entries.slice();
+  sortEntries(list, page.sort);
+  view.sorted = { src: view.entries, len: view.entries.length, query, key, dir, out: list };
+  return list;
+}
+
+/** 排序（就地）：目录永远在最前，再按 page.sort 的键与方向。分栏视图的祖先栏也吃这一份口径。 */
+export function sortEntries(list: Entry[], sort: { key: SortKey; dir: 1 | -1 }): Entry[] {
+  const { key, dir } = sort;
   list.sort((a, b) => {
     const ad = a.kind === 'dir';
     const bd = b.kind === 'dir';
@@ -43,7 +51,6 @@ export function visibleEntries(page: Page, view: PageView): Entry[] {
     else result = collator.compare(kindLabel(a), kindLabel(b));
     return result * dir;
   });
-  view.sorted = { src: view.entries, len: view.entries.length, query, key, dir, out: list };
   return list;
 }
 
@@ -64,7 +71,7 @@ function titleOf(entry: Entry): string {
 }
 
 /** 目录是拖放的落点：搬进它里面。 */
-function dropAttrs(entry: Entry): string {
+export function dropAttrs(entry: Entry): string {
   return isDirEntry(entry) ? ` data-drop data-drop-dir="${esc(entry.path)}"` : '';
 }
 
