@@ -1,0 +1,1156 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 新建面板区内容可配置（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{min-height:100%}
+body{
+  margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;overflow:auto;
+  background:
+    radial-gradient(1200px 700px at 10% 6%,#2f3d58 0%,transparent 58%),
+    radial-gradient(900px 600px at 92% 94%,#4b2c4e 0%,transparent 62%),
+    linear-gradient(155deg,#12161d,#20262f 55%,#171a20);
+}
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --sidebar:rgba(238,238,240,.74); --list:#ffffff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --chip:rgba(0,0,0,.055); --seg-on:#fff; --switch-off:rgba(0,0,0,.14);
+  --accent:#1f8f81; --accent-sel:#17786c; --accent-soft:rgba(31,143,129,.13); --danger:#d70015;
+  --row-alt:rgba(0,0,0,.032); --ok:#2e9e5b;
+  --sb-w:246px; --cols:minmax(150px,1fr) 118px 72px 116px;
+  --tint-blue:rgba(10,108,255,.10); --sel-blue:rgba(10,108,255,.12); --bar-blue:#0a6cff;
+  --tint-purple:rgba(191,90,242,.12); --sel-purple:rgba(191,90,242,.14); --bar-purple:#bf5af2;
+  --tint-orange:rgba(255,159,10,.14); --sel-orange:rgba(255,159,10,.17); --bar-orange:#ff9f0a;
+  --tint-green:rgba(48,209,88,.13); --sel-green:rgba(48,209,88,.16); --bar-green:#30d158;
+  --tint-pink:rgba(255,55,95,.11); --sel-pink:rgba(255,55,95,.13); --bar-pink:#ff375f;
+  --shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4);
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --sidebar:rgba(38,38,40,.74); --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --chip:rgba(255,255,255,.09); --seg-on:rgba(255,255,255,.22); --switch-off:rgba(255,255,255,.18);
+  --accent:#3fb6a8; --accent-sel:#17786c; --accent-soft:rgba(63,182,168,.2); --danger:#ff6961;
+  --row-alt:rgba(255,255,255,.045); --ok:#3ddc84;
+  --tint-blue:rgba(10,132,255,.20); --sel-blue:rgba(10,132,255,.24); --bar-blue:#0a84ff;
+  --tint-purple:rgba(191,90,242,.20); --sel-purple:rgba(191,90,242,.24); --bar-purple:#bf5af2;
+  --tint-orange:rgba(255,159,10,.20); --sel-orange:rgba(255,159,10,.24); --bar-orange:#ff9f0a;
+  --tint-green:rgba(48,209,88,.18); --sel-green:rgba(48,209,88,.22); --bar-green:#30d158;
+  --tint-pink:rgba(255,55,95,.18); --sel-pink:rgba(255,55,95,.22); --bar-pink:#ff375f;
+  --shadow:0 30px 70px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+}
+.g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block;flex:none}
+.g.f{fill:currentColor;stroke:none}
+.g.sm{width:13px;height:13px}
+.stage{display:flex;flex-direction:column;gap:12px;align-items:center;width:100%;min-height:100%;padding:16px}
+.win{width:min(96vw,1180px);height:min(74vh,640px);min-height:540px;display:flex;border-radius:11px;overflow:hidden;background:var(--bg);box-shadow:var(--shadow);position:relative}
+
+/* ============ 侧边栏 ============ */
+.sidebar{width:var(--sb-w);flex:none;display:flex;flex-direction:column;min-width:0;background:var(--sidebar);backdrop-filter:blur(30px) saturate(170%);-webkit-backdrop-filter:blur(30px) saturate(170%);border-right:.5px solid var(--line)}
+.sb-top{flex:none;padding:0 10px 6px}
+.lights{height:40px;display:flex;align-items:center;gap:8px}
+.l{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
+.l.red{background:#ff5f57}.l.yellow{background:#febc2e}.l.green{background:#28c840}
+.app-name{margin-left:4px;font-size:12px;font-weight:600;letter-spacing:.2px;opacity:.7}
+.sb-toggle{margin-left:auto;width:22px;height:22px;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);font-size:12px;cursor:default}
+.sb-toggle:hover{background:var(--hover);color:var(--text)}
+.ws-title{display:flex;align-items:center;gap:7px;width:100%;height:27px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--text);font:inherit;font-size:12.5px;cursor:default}
+.ws-title:hover{background:var(--hover)}
+.ws-dot{width:9px;height:9px;flex:none;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px rgba(255,255,255,.28)}
+.ws-name{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-chev{flex:none;color:var(--dim);font-size:10px}
+.goto{display:flex;align-items:center;gap:6px;height:27px;margin:7px 0 2px;padding:0 8px;border-radius:6px;background:var(--chip);color:var(--dim)}
+.goto input{flex:1;min-width:0;border:0;background:transparent;color:var(--text);font:inherit;font-size:12px;outline:none}
+.goto kbd{font:inherit;font-size:10px;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim)}
+.sb-scroll{flex:1;overflow:auto;padding:0 8px 8px}
+.zone-sep{margin:11px 6px 5px;height:0;border-top:.5px solid var(--line)}
+.hint{padding:2px 8px 6px;font-size:11px;line-height:1.5;color:var(--dim)}
+.page-item{display:flex;align-items:center;gap:7px;height:27px;padding:0 8px;border-radius:6px;font-size:12.5px;color:var(--text);user-select:none;min-width:0;position:relative;cursor:default}
+.page-item:hover{background:var(--hover)}
+.page-item[data-gc="blue"]{--tint:var(--tint-blue);--sel:var(--sel-blue);--bar:var(--bar-blue)}
+.page-item[data-gc="purple"]{--tint:var(--tint-purple);--sel:var(--sel-purple);--bar:var(--bar-purple)}
+.page-item[data-gc="orange"]{--tint:var(--tint-orange);--sel:var(--sel-orange);--bar:var(--bar-orange)}
+.page-item[data-gc="green"]{--tint:var(--tint-green);--sel:var(--sel-green);--bar:var(--bar-green)}
+.page-item[data-gc="pink"]{--tint:var(--tint-pink);--sel:var(--sel-pink);--bar:var(--bar-pink)}
+.page-item[data-gc]{background-color:var(--tint)}
+.page-item[data-gc]:hover{background-image:linear-gradient(var(--hover),var(--hover))}
+.page-item.focused[data-gc]{background-image:linear-gradient(var(--sel),var(--sel))}
+.page-item.focused{box-shadow:inset 2.5px 0 0 var(--bar,var(--accent))}
+.page-item.focused .g{color:var(--bar,var(--accent))}
+.page-item .nm{flex:1;min-width:0;display:flex;align-items:center;gap:3px;overflow:hidden}
+.page-item .pn{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.page-item .g{color:var(--dim)}
+.pageclose{display:none;width:15px;height:15px;flex:none;border:0;border-radius:4px;background:transparent;color:inherit;font-size:12px;line-height:1;opacity:.65;padding:0;cursor:default}
+.page-item:hover .pageclose,.page-item.focused .pageclose{display:grid;place-items:center}
+.page-item:hover .pageclose:hover{opacity:1;background:var(--chip)}
+.page-item .gkey{flex:none;min-width:0;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim);font:inherit;font-size:10px;font-variant-numeric:tabular-nums}
+.tabgroup+.tabgroup{margin-top:2px}
+.page-add{display:flex;align-items:center;gap:7px;width:100%;height:27px;margin-top:2px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--text);opacity:.8;font:inherit;font-size:12.5px;text-align:left;cursor:default}
+.page-add:hover{opacity:1;background:var(--hover)}
+.page-add .g{color:var(--accent)}
+.page-add .nm{flex:1;min-width:0}
+.page-add kbd{flex:none;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim);font:inherit;font-size:10px}
+.ws-switch{flex:none;display:flex;align-items:center;gap:7px;padding:9px 12px;border-top:.5px solid var(--line)}
+.ws-dots{flex:0 1 auto;min-width:0;display:flex;align-items:center;gap:7px}
+.space-dot{width:11px;height:11px;flex:none;padding:0;border:0;border-radius:50%;background:#0a84ff}
+.space-dot.on{box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px #0a84ff}
+.ws-side{flex:1 1 0;min-width:20px;display:flex;align-items:center;justify-content:flex-end;gap:2px}
+.space-gear{width:20px;height:20px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);font-size:14px;line-height:1;cursor:default;padding:0}
+.space-gear:hover{background:var(--hover);color:var(--text)}
+.space-gear .g{width:14px;height:14px}
+.space-gear.on{background:var(--accent-soft);color:var(--accent)}
+
+/* ============ 主区域 ============ */
+.main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg)}
+.wtoolbar{flex:none;height:40px;display:flex;align-items:center;gap:3px;padding:0 12px;border-bottom:.5px solid var(--line)}
+.wt{height:24px;min-width:26px;padding:0 6px;display:inline-flex;align-items:center;gap:5px;border:0;border-radius:5px;background:transparent;color:var(--dim);font:inherit;font-size:11.5px;cursor:default}
+.wt:hover{background:var(--hover);color:var(--text)}
+.wt .g{width:14px;height:14px}
+.wsep{width:1px;height:18px;flex:none;margin:0 7px;background:var(--line)}
+.wseg{display:flex;gap:1px;padding:1px;border-radius:6px;background:var(--chip)}
+.wseg button{height:22px;min-width:24px;padding:0 6px;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);cursor:default}
+.wseg button.on{background:var(--seg-on);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.14)}
+.wgap{flex:1}
+.tb-ctx{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--text);opacity:.8;font-weight:500}
+.tb-ctx .g{width:14px;height:14px;color:var(--dim)}
+.panes{flex:1;min-height:0;display:flex;gap:6px;padding:6px;background:var(--bg)}
+.pane{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;position:relative;container-type:inline-size;background:var(--list);border:.5px solid var(--line);border-radius:8px;overflow:hidden}
+.panes[data-count="1"] .pane.focused{border-color:var(--line);box-shadow:none}
+.pathbar{height:33px;flex:none;display:flex;align-items:center;gap:3px;padding:0 8px;border-bottom:.5px solid var(--line);background:var(--bg-head)}
+.navbtn{width:21px;height:21px;flex:none;display:grid;place-items:center;border:0;border-radius:4px;background:transparent;color:var(--dim);cursor:default;padding:0}
+.navbtn:disabled{opacity:.28}
+.crumbs{display:flex;align-items:center;gap:1px;overflow:hidden;min-width:0}
+.crumb{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 4px;border:0;border-radius:4px;background:transparent;color:var(--dim);font-size:12px;white-space:nowrap;max-width:220px;overflow:hidden;cursor:default}
+.crumb.cur{color:var(--text);font-weight:500}
+.crumb .g{width:13px;height:13px}
+.crumb-sep{color:var(--dim);opacity:.5;font-size:11px}
+.fbox{display:flex;align-items:center;margin-left:auto}
+.fbox .ico{width:21px;height:21px;display:grid;place-items:center;border-radius:50%;color:var(--dim)}
+.pb-btn{width:24px;height:22px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);cursor:default;padding:0}
+.pb-btn:hover{background:var(--hover);color:var(--text)}
+.list{flex:1;overflow:auto}
+.head{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:var(--cols);height:24px;align-items:center;padding-right:10px;background:var(--bg-head);border-bottom:.5px solid var(--line);color:var(--dim);font-size:11.5px}
+.head>div{padding-left:8px;overflow:hidden;white-space:nowrap}
+.row{display:grid;grid-template-columns:var(--cols);height:28px;align-items:center;padding-right:10px;font-size:12.5px;user-select:none}
+.row>div{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-left:8px;color:var(--dim)}
+.row>.c-name{display:flex;align-items:center;gap:6px;padding-left:6px;color:var(--text)}
+.row:nth-child(even){background:var(--row-alt)}
+.row:hover{background:var(--hover)}
+.row.sel{background:var(--accent-soft);box-shadow:inset 2px 0 0 var(--accent)}
+.ficon{width:16px;height:16px;flex:none;display:block}
+
+/* ============ 状态区 ============ */
+.status{height:22px;flex:none;display:flex;align-items:center;gap:10px;padding:0 10px;border-top:.5px solid var(--line);font-size:11px;color:var(--dim);background:var(--bg)}
+.status .path{color:var(--text);opacity:.75;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.status .identity{display:flex;align-items:center;gap:5px;color:var(--text);opacity:.8;font-weight:500}
+.status .identity .g{width:12px;height:12px;color:var(--dim)}
+.status .right{margin-left:auto;display:inline-flex;gap:10px;font-variant-numeric:tabular-nums}
+
+/* ============ 设置页 ============ */
+.sethead{height:33px;flex:none;display:flex;align-items:center;gap:8px;padding:0 8px 0 12px;border-bottom:.5px solid var(--line);background:var(--bg-head)}
+.sethead .ttl{display:flex;align-items:center;gap:7px;flex:1;min-width:0;font-size:12.5px;font-weight:600}
+.sethead .ttl .g{width:14px;height:14px;color:var(--dim)}
+.setfilter{display:flex;align-items:center;gap:5px;height:24px;width:150px;flex:none;padding:0 8px;border-radius:6px;background:var(--chip);color:var(--dim)}
+.setfilter .g{width:13px;height:13px;flex:none}
+.setfilter input{flex:1;min-width:0;border:0;background:transparent;color:var(--text);font:inherit;font-size:12px;outline:none}
+.setclose{margin-left:auto;width:22px;height:22px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);font-size:14px;line-height:1;cursor:default}
+.setclose:hover{background:var(--hover);color:var(--text)}
+.setwrap{flex:1;min-height:0;display:flex}
+.setnav{width:176px;flex:none;display:flex;flex-direction:column;gap:2px;padding:10px 8px;overflow:auto;background:var(--bg);border-right:.5px solid var(--line)}
+.setnav .navmod{position:relative;display:flex;align-items:center;gap:9px;height:30px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--text);font:inherit;font-size:12.5px;text-align:left;min-width:0;cursor:default}
+.setnav .navmod:hover{background:var(--hover)}
+.setnav .navmod[aria-current="page"]{background:var(--accent-soft);box-shadow:inset 2.5px 0 0 var(--accent);font-weight:500}
+.setnav .navmod .g{color:var(--dim)}
+.setnav .navmod[aria-current="page"] .g{color:var(--accent)}
+.setnav .navmod .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.setbody{flex:1;min-width:0;overflow:auto}
+.setinner{max-width:600px;margin:0 auto;padding:20px 28px 32px}
+.modhead{margin:0 0 18px}
+.modhead h2{margin:0;font-size:15px;font-weight:600;letter-spacing:-.1px}
+.setgroup{margin:0 0 20px}
+.setgroup:last-child{margin-bottom:0}
+.setgroup h3{margin:0 0 8px;font-size:11.5px;font-weight:600;color:var(--dim)}
+.grphead{display:flex;align-items:flex-start;gap:12px;margin:0 0 8px;min-height:22px}
+.grphead .lbl{flex:1;min-width:0}
+.grphead b{display:block;font-size:11.5px;font-weight:600;color:var(--dim)}
+.grphead .desc{display:block;margin-top:3px;font-size:11.5px;line-height:1.45;color:var(--dim);opacity:.85}
+.setrows{border:.5px solid var(--line);border-radius:10px;overflow:hidden;background:var(--list)}
+.setrow{display:flex;align-items:center;gap:16px;width:100%;min-height:44px;padding:10px 14px;border:0;background:none;color:inherit;font:inherit;font-size:12.5px;text-align:left}
+.setrow+.setrow{border-top:.5px solid var(--line)}
+.setrow .lbl{flex:1;min-width:0}
+.setrow .lbl b{font-weight:500}
+.setrow .desc{display:block;margin-top:3px;font-size:11.5px;line-height:1.45;color:var(--dim)}
+.setrow .desc code{font:10.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;padding:0 3px;border-radius:4px;background:var(--chip);color:var(--text);opacity:.85}
+.setrow .val{flex:none;display:inline-flex;align-items:center;gap:4px;white-space:nowrap;color:var(--dim);font-size:11.5px}
+.setrow.col{flex-direction:column;align-items:stretch;gap:9px;padding:12px 14px 11px}
+.pick{width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left;cursor:default;display:flex;align-items:center;gap:14px;padding:10px 14px;min-height:46px}
+.pick+.pick{border-top:.5px solid var(--line)}
+.pick:hover{background:var(--hover)}
+.pick.on{background:var(--accent-soft)}
+.pick .lbl{flex:1;min-width:0}
+.pick .lbl b{font-weight:500}
+.pick .lbl .desc{display:block;margin-top:3px;font-size:11.5px;line-height:1.45;color:var(--dim)}
+.pick .mark{width:18px;height:18px;flex:none;display:grid;place-items:center;border-radius:50%;border:.5px solid var(--line);color:transparent;background:transparent}
+.pick .mark .g{width:11px;height:11px;stroke-width:2}
+.pick.on .mark{background:var(--accent);border-color:transparent;color:#fff}
+.pathfield{width:100%;height:27px;padding:0 9px;border:.5px solid var(--line);border-radius:7px;background:var(--list);color:var(--text);font:11.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace}
+.pathfield:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 2.5px var(--accent-soft)}
+.switch{width:38px;height:22px;flex:none;position:relative;padding:0;border:0;border-radius:11px;background:var(--switch-off);cursor:default;transition:background .15s}
+.switch::after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.28);transition:transform .15s}
+.switch.on{background:var(--accent)}
+.switch.on::after{transform:translateX(16px)}
+.seg{display:flex;gap:1px;flex:none;padding:1px;border-radius:7px;background:var(--chip)}
+.seg button{height:24px;min-width:32px;padding:0 10px;border:0;border-radius:6px;background:transparent;color:var(--text);font:inherit;font-size:11.5px;cursor:default}
+.seg button.on{background:var(--seg-on);font-weight:500;box-shadow:0 1px 2px rgba(0,0,0,.14)}
+.seticon{flex:none;display:grid;place-items:center;color:var(--dim)}
+.seticon .g{width:15px;height:15px}
+.modnote{margin:10px 2px 0;font-size:11.5px;line-height:1.55;color:var(--dim)}
+
+/* ============ 欢迎页 ============ */
+.pane.welcome{background:var(--list)}
+.welcome{flex:1;min-height:0;display:block;overflow:auto}
+.welcome-inner{box-sizing:border-box;width:100%;max-width:512px;min-height:100%;margin:0 auto;display:flex;flex-direction:column;justify-content:center;padding:30px 26px 36px}
+.brand{display:flex;align-items:center;gap:9px;color:var(--dim);font-size:11.5px;font-weight:600;letter-spacing:.3px;flex:none}
+.brand svg{width:32px;height:32px;display:block;border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+.welcome h1{margin:16px 0 7px;font-size:19px;line-height:1.3;font-weight:600;letter-spacing:-.2px}
+.welcome .lead{margin:0;font-size:12.5px;line-height:1.65;color:var(--dim)}
+.pathbig{display:flex;align-items:center;gap:9px;height:42px;margin-top:22px;padding:0 10px 0 12px;border:.5px solid var(--line);border-radius:10px;background:var(--list);box-shadow:0 1px 2px rgba(0,0,0,.045)}
+.pathbig:focus-within{border-color:var(--accent);box-shadow:0 0 0 2.5px var(--accent-soft)}
+.pathbig .g{color:var(--dim)}
+.pathbig input{flex:1;min-width:0;border:0;background:transparent;color:var(--text);font:inherit;font-size:12.5px;outline:none;user-select:text}
+.pathbig input::placeholder{color:var(--dim)}
+.pathbig kbd{flex:none;padding:1px 6px;border-radius:5px;border:.5px solid var(--line);background:var(--chip);color:var(--dim);font:inherit;font-size:10.5px;line-height:15px}
+.welerr{min-height:17px;margin:7px 2px 0;font-size:11.5px;line-height:1.45;color:var(--danger)}
+.welsec{margin-top:22px;border-top:.5px solid var(--line);padding-top:15px}
+.welsec .h{display:flex;align-items:center;gap:8px;margin:0 0 9px;font-size:11px;font-weight:600;color:var(--dim);letter-spacing:.2px}
+.morekey{margin-left:auto;height:20px;padding:0 4px;border:0;border-radius:4px;background:transparent;color:var(--dim);font:inherit;font-size:11px;cursor:default}
+.morekey:hover{background:var(--hover);color:var(--text)}
+.keys2{display:grid;grid-template-columns:1fr 1fr;gap:6px 18px}
+.keyrow{display:flex;align-items:center;gap:8px;min-width:0;font-size:12px;color:var(--dim)}
+.keyrow kbd{flex:none;min-width:52px;text-align:center;padding:1px 6px;border-radius:5px;border:.5px solid var(--line);background:var(--chip);color:var(--text);font:inherit;font-size:11px;line-height:16px;letter-spacing:.2px}
+.keyrow span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tips{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:7px}
+.tips li{position:relative;padding-left:11px;font-size:12px;line-height:1.65;color:var(--text)}
+.tips li::before{content:'';position:absolute;left:1px;top:.68em;width:3px;height:3px;border-radius:50%;background:var(--dim);opacity:.55}
+.tips kbd{display:inline-block;padding:0 4px;border-radius:4px;border:.5px solid var(--line);background:var(--chip);color:var(--text);font:inherit;font-size:10.5px;line-height:15px}
+@container (max-width:430px){
+  .welcome-inner{padding:24px 18px 28px}
+  .keys2{grid-template-columns:1fr}
+  .welcome h1{font-size:17px}
+}
+
+/* ============ Agent 面板 ============ */
+.agenthead{height:33px;flex:none;display:flex;align-items:center;gap:6px;padding:0 10px;border-bottom:.5px solid var(--line);background:var(--bg-head)}
+.agent-head{display:flex;align-items:center;gap:6px;color:var(--text);font-weight:500;min-width:0}
+.agent-head .g{width:15px;height:15px;color:var(--accent)}
+.agent-pick{display:inline-flex;align-items:center;gap:3px;max-width:240px;height:20px;padding:0 5px;margin-left:-4px;border:0;border-radius:5px;background:transparent;color:var(--text);font:inherit;font-size:12.5px;font-weight:500;cursor:default}
+.agent-pick:hover{background:var(--hover)}
+.agent-pick svg{width:11px;height:11px;flex:none;color:var(--dim)}
+.agent-status{margin-left:auto;font-size:11px;color:var(--dim);white-space:nowrap;padding-right:2px}
+.agent-status.live::before{content:'';display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--ok);margin-right:5px;vertical-align:1px}
+.chat{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;padding:12px}
+.agent-empty{margin:auto;max-width:340px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:9px;padding:18px}
+.agent-empty .bigico{width:38px;height:38px;display:grid;place-items:center;border-radius:10px;background:var(--accent-soft);color:var(--accent)}
+.agent-empty .bigico .g{width:19px;height:19px}
+.agent-empty p{margin:0;font-size:13px;font-weight:600}
+.agent-empty .sub{margin:0;font-size:11.5px;line-height:1.6;color:var(--dim)}
+.agent-empty .chips{display:flex;gap:6px;flex-wrap:wrap;justify-content:center;margin-top:2px}
+.agent-empty .chip{padding:2px 8px;border-radius:5px;background:var(--chip);color:var(--dim);font:10.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace}
+.composer{flex:none;display:flex;flex-direction:column;gap:8px;margin:10px 12px;padding:10px 12px;border:.5px solid var(--line);border-radius:12px;background:var(--list)}
+.composer .box{width:100%;min-height:24px;border:0;background:transparent;color:var(--text);font:inherit;font-size:12.5px;line-height:1.55;resize:none;outline:none}
+.composer .box::placeholder{color:var(--dim)}
+.cfoot{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--dim)}
+.cfoot .send{margin-left:auto;width:26px;height:26px;display:grid;place-items:center;border:0;border-radius:50%;background:var(--accent-sel);color:#fff;font-size:13px;cursor:default}
+
+/* ============ 原型控制条 / 说明 ============ */
+.proto{width:min(96vw,1180px);flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:#cbd1da;font-size:11.5px}
+.badge{padding:2px 7px;border-radius:4px;background:#f5c542;color:#231d00;font-weight:700;font-size:10px;letter-spacing:.6px}
+.proto .note{flex:1 1 240px;min-width:0;opacity:.62}
+.proto .spacer{flex:1}
+.protoseg{display:flex;gap:1px;background:rgba(255,255,255,.12);border-radius:6px;padding:1px}
+.protoseg button{height:24px;padding:0 9px;border:0;border-radius:5px;background:transparent;color:#d6dae1;font:inherit;font-size:11.5px;cursor:pointer}
+.protoseg button.on{background:rgba(255,255,255,.92);color:#1d1d1f;font-weight:600}
+.pbtn{height:24px;padding:0 10px;border:0;border-radius:6px;background:rgba(255,255,255,.14);color:#e6e9ee;font:inherit;font-size:11.5px;cursor:pointer}
+.pbtn:hover{background:rgba(255,255,255,.24)}
+.notes{width:min(96vw,1180px);flex:none;display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:10px;padding-bottom:10px}
+.ncard{padding:13px 15px;border-radius:10px;background:rgba(255,255,255,.055);border:.5px solid rgba(255,255,255,.08);color:#c9cfd8;font-size:11.5px;line-height:1.7}
+.ncard h4{margin:0 0 6px;font-size:11px;font-weight:600;letter-spacing:.4px;color:#eef1f5}
+.ncard ul{margin:0;padding-left:15px}
+.ncard li{margin:3px 0}
+.ncard b{color:#fff;font-weight:600}
+.ncard code{font:10.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;padding:0 3px;border-radius:3px;background:rgba(255,255,255,.1);color:#fff}
+.ncard code.k{white-space:nowrap}
+.toast{position:fixed;left:50%;bottom:34px;transform:translateX(-50%) translateY(6px);padding:7px 14px;border-radius:8px;background:rgba(28,28,30,.94);color:#fff;font-size:12px;opacity:0;transition:.18s;pointer-events:none;z-index:120}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* 快捷键浮层：与正式版同一张卡 */
+.overlay{position:fixed;inset:0;z-index:110;display:none;place-items:center;background:rgba(0,0,0,.32);backdrop-filter:blur(2px);padding:20px}
+.overlay.on{display:grid}
+.overlay .card{width:min(92vw,560px);max-height:min(84vh,620px);overflow:auto;padding:18px 20px;border-radius:12px;background:var(--list);color:var(--text);box-shadow:0 24px 60px rgba(0,0,0,.4),0 0 0 .5px var(--line)}
+.overlay h2{margin:0 0 12px;font-size:14px;font-weight:600}
+.keys{display:grid;grid-template-columns:1fr 1fr;gap:4px 20px}
+.keys>div{display:flex;align-items:center;gap:9px;min-width:0;font-size:12px;color:var(--dim)}
+.keys kbd{flex:none;min-width:66px;text-align:center;padding:1px 6px;border-radius:5px;border:.5px solid var(--line);background:var(--chip);color:var(--text);font:inherit;font-size:11px;line-height:16px}
+.overlay p.fine{margin:12px 0 0;font-size:11.5px;line-height:1.65;color:var(--dim)}
+.card-actions{display:flex;justify-content:flex-end;margin-top:14px}
+.pbtn2{height:26px;padding:0 12px;border:.5px solid var(--line);border-radius:8px;background:var(--list);color:var(--text);font:inherit;font-size:12px;cursor:default}
+.pbtn2.pri{border-color:transparent;background:var(--accent-sel);color:#fff}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="win" id="win">
+    <aside class="sidebar">
+      <div class="sb-top">
+        <div class="lights">
+          <i class="l red"></i><i class="l yellow"></i><i class="l green"></i>
+          <span class="app-name">Bay</span>
+          <button class="sb-toggle" title="收起侧栏 ⌘\">«</button>
+        </div>
+        <button class="ws-title" title="工作区菜单">
+          <span class="ws-dot"></span><span class="ws-name">Aurora</span><span class="ws-chev">▾</span>
+        </button>
+        <label class="goto">
+          <svg class="g" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg>
+          <input placeholder="前往路径…" readonly tabindex="-1">
+          <kbd>⌘K</kbd>
+        </label>
+      </div>
+      <div class="sb-scroll" id="sbnav"></div>
+      <div class="ws-switch" id="wsswitch"></div>
+    </aside>
+    <section class="main">
+      <div class="wtoolbar" id="wtoolbar"></div>
+      <div class="panes" id="panes" data-count="1"></div>
+      <div class="status" id="status"></div>
+    </section>
+  </div>
+
+  <div class="proto">
+    <span class="badge">PROTOTYPE</span>
+    <span class="note">新建面板区（＋ / ⌘T）装什么，五选一。顶部按钮＝改设置并立刻按它新建一个；点侧栏的 ＋ 或按 ⌘T 就是按当前设置新建。</span>
+    <span class="protoseg" id="modeseg"></span>
+    <button class="pbtn" data-newgroup="1">＋ 按当前设置新建</button>
+    <button class="pbtn" data-crowded="1" title="模拟：在欢迎页所在的面板区里再开一块面板">模拟欢迎页让位</button>
+    <button class="pbtn" data-settings="1">打开设置 ⌘,</button>
+    <button class="pbtn" data-theme-toggle="1">切换暗色</button>
+  </div>
+
+  <div class="notes">
+    <div class="ncard">
+      <h4>改了什么</h4>
+      <ul>
+        <li>「新建面板区」从固定行为变成<b>一个设置项</b>：五选一，<code>＋</code> 与 <code class="k">⌘T</code> 共用。</li>
+        <li>默认仍是<b>从当前路径</b>：复制焦点面板目录、插在当前面板区之后、切过去、拿下一个颜色，全都不变。</li>
+        <li><b>任何页面上都能新建</b>：不再要求焦点在目录页；拿不到目录就落<b>欢迎页</b>（兜底）。</li>
+        <li>新增页面种类<b>欢迎页</b>：大路径输入框 + 快捷键说明 + 小贴士；回车把这块面板变成目录页。</li>
+        <li>Agent 模式直接在这个新面板区里起一块 Agent 面板，拉起目录取来源面板的目录。</li>
+        <li>设置里切到「自定义路径」才多出一行路径输入框；其余四种没有它。</li>
+      </ul>
+    </div>
+    <div class="ncard">
+      <h4>行为约定</h4>
+      <ul>
+        <li>任何页面上都能 <code>＋</code> / <code>⌘T</code>：焦点不是目录页时，「从当前路径」<b>打开欢迎页</b>，不报错、不 toast。</li>
+        <li>自定义路径：留空＝打开欢迎页；点 <code>＋</code> 时查一次它还在不在，不在了就<b>打开欢迎页并 toast</b>，设置里的值保留。</li>
+        <li>欢迎页<b>独居</b>：它只待在自己独占的面板区里；那块面板区一进来别的面板，它就自动关闭（新面板留下，不 toast）。</li>
+        <li><code>＋</code> 的悬停气泡带上当前模式（如「新建面板区（欢迎页）⌘T」），不额外占一行字。</li>
+        <li>「新建面板区」的可用性不再要求焦点在目录页——内容不再依赖目录；非目录页的面板菜单也给它留了位。</li>
+        <li>不做的：点 <code>＋</code> 弹菜单每次选。模式就是设置项，<code>＋</code> 保持一步。</li>
+      </ul>
+    </div>
+    <div class="ncard">
+      <h4>欢迎页</h4>
+      <ul>
+        <li>没有路径栏与面板头，整块内容居中一列；面板变窄时快捷键从两列落成一列。</li>
+        <li>输入接受绝对路径与 <code>~</code> 开头；不是目录就只在这一行提示，不导航。</li>
+        <li>回车后这块面板<b>换成该目录的目录页</b>（页面 id 换新，布局原位替换），侧栏行名跟着变。</li>
+        <li><code>⌘K</code> 在欢迎页上＝聚焦这个输入框；「全部 ›」打开现有快捷键浮层。</li>
+        <li>输入框常驻焦点，会吞掉窗口快捷键——所以它单独放行 <code>⌘T</code> / <code>⌘W</code> / <code>⌘K</code>，页面上的说明才不是摆设。</li>
+        <li>它是壳页：不可固定、不参与拖放、没有文件操作；重启后还在，复制工作区会复制成新的欢迎页。</li>
+        <li><b>不与别的面板共存</b>：它的面板区里一旦多了第二块面板，它自动关闭，把位置让给新面板。</li>
+      </ul>
+    </div>
+    <div class="ncard">
+      <h4>待拍板</h4>
+      <ul>
+        <li><b>单一设置 vs 点＋弹菜单</b>：现在按设置一步建；如果你想要每次点 <code>＋</code> 现选，那要另做菜单。</li>
+        <li>欢迎页只作为「新建面板区」的一种结果，不做首启页 / <code>⌘N</code> 入口。</li>
+        <li>欢迎页的快捷键只放八条高频，其余走「全部 ›」。</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<div class="overlay" id="help"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================ 图标 ============================ */
+const I = {
+  folder: '<svg class="g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg>',
+  folderPlus: '<svg class="g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/><path d="M8 8v3.4M6.3 9.7h3.4"/></svg>',
+  pencil: '<svg class="g" viewBox="0 0 16 16"><path d="M10.8 2.9 13.1 5.2 5.9 12.4l-3 .7.7-3Z"/></svg>',
+  trash: '<svg class="g" viewBox="0 0 16 16"><path d="M3.2 4.6h9.6"/><path d="M6.1 4.6V3.1h3.8v1.5"/><path d="M4.5 4.6l.6 8a.9.9 0 0 0 .9.8h4a.9.9 0 0 0 .9-.8l.6-8"/></svg>',
+  copy: '<svg class="g" viewBox="0 0 16 16"><rect x="5.4" y="2.6" width="8" height="9.4" rx="1.4"/><path d="M10.6 12.6v.2a1.4 1.4 0 0 1-1.4 1.4H4.4A1.4 1.4 0 0 1 3 12.8V5.6a1.4 1.4 0 0 1 1.4-1.4h.2"/></svg>',
+  splitR: '<svg class="g" viewBox="0 0 16 16"><rect x="2.4" y="2.8" width="11.2" height="10.4" rx="1.6"/><path d="M8 3.2v9.6"/></svg>',
+  splitD: '<svg class="g" viewBox="0 0 16 16"><rect x="2.4" y="2.8" width="11.2" height="10.4" rx="1.6"/><path d="M2.8 8h10.4"/></svg>',
+  terminal: '<svg class="g" viewBox="0 0 16 16"><rect x="2.2" y="3" width="11.6" height="10" rx="1.8"/><path d="M4.8 6.6 7 8.4 4.8 10.2"/><path d="M8.4 10.2h3"/></svg>',
+  doc: '<svg class="g" viewBox="0 0 16 16"><path d="M4.2 2.8h5l2.6 2.6v7.8H4.2Z"/><path d="M9.2 2.9v2.7h2.6"/><path d="M6.2 8.4h3.6M6.2 10.6h3.6"/></svg>',
+  spark: '<svg class="g" viewBox="0 0 16 16"><path d="M8 2.4l1.4 3.6L13 7.4l-3.6 1.4L8 12.4 6.6 8.8 3 7.4l3.6-1.4Z"/></svg>',
+  refresh: '<svg class="g" viewBox="0 0 16 16"><path d="M12.9 8a4.9 4.9 0 1 1-1.6-3.6"/><path d="M13.2 2.9v3.1H10"/></svg>',
+  list: '<svg class="g" viewBox="0 0 16 16"><path d="M5.4 4.4h8M5.4 8h8M5.4 11.6h8"/><circle cx="3" cy="4.4" r=".7" fill="currentColor" stroke="none"/><circle cx="3" cy="8" r=".7" fill="currentColor" stroke="none"/><circle cx="3" cy="11.6" r=".7" fill="currentColor" stroke="none"/></svg>',
+  grid: '<svg class="g" viewBox="0 0 16 16"><rect x="2.6" y="2.6" width="4.6" height="4.6" rx="1"/><rect x="8.8" y="2.6" width="4.6" height="4.6" rx="1"/><rect x="2.6" y="8.8" width="4.6" height="4.6" rx="1"/><rect x="8.8" y="8.8" width="4.6" height="4.6" rx="1"/></svg>',
+  sort: '<svg class="g" viewBox="0 0 16 16"><path d="M4.6 3.4v9.2M2.6 10.6l2 2 2-2"/><path d="M9.4 5h4.2M9.4 8h3.2M9.4 11h2.2"/></svg>',
+  eye: '<svg class="g" viewBox="0 0 16 16"><path d="M2.2 8s2.2-3.6 5.8-3.6S13.8 8 13.8 8 11.6 11.6 8 11.6 2.2 8 2.2 8Z"/><circle cx="8" cy="8" r="1.8"/></svg>',
+  info: '<svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.6"/><path d="M8 7.2v4"/><circle cx="8" cy="4.9" r=".8" fill="currentColor" stroke="none"/></svg>',
+  more: '<svg class="g" viewBox="0 0 16 16"><circle cx="3.4" cy="8" r="1" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1" fill="currentColor" stroke="none"/><circle cx="12.6" cy="8" r="1" fill="currentColor" stroke="none"/></svg>',
+  search: '<svg class="g" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg>',
+  chevL: '<svg class="g" viewBox="0 0 16 16"><path d="M10 3.4 5.2 8l4.8 4.6"/></svg>',
+  chevR: '<svg class="g" viewBox="0 0 16 16"><path d="M6 3.4 10.8 8 6 12.6"/></svg>',
+  chevD: '<svg class="g" viewBox="0 0 16 16"><path d="M3.6 6.2 8 10.6l4.4-4.4"/></svg>',
+  plus: '<svg class="g" viewBox="0 0 16 16"><path d="M8 3.2v9.6M3.2 8h9.6"/></svg>',
+  home: '<svg class="g" viewBox="0 0 16 16"><path d="M2.9 7.3 8 3l5.1 4.3v5.2a.8.8 0 0 1-.8.8H3.7a.8.8 0 0 1-.8-.8Z"/><path d="M6.5 13.3V10h3v3.3"/></svg>',
+  apps: '<svg class="g" viewBox="0 0 16 16"><rect x="2.4" y="2.4" width="11.2" height="11.2" rx="2.6"/><circle cx="6" cy="6" r=".9" fill="currentColor" stroke="none"/><circle cx="10" cy="6" r=".9" fill="currentColor" stroke="none"/><circle cx="6" cy="10" r=".9" fill="currentColor" stroke="none"/><circle cx="10" cy="10" r=".9" fill="currentColor" stroke="none"/></svg>',
+  cloud: '<svg class="g" viewBox="0 0 16 16"><path d="M4.9 11.6h6.6a2.3 2.3 0 0 0 .3-4.6 3.1 3.1 0 0 0-6-.8 2.4 2.4 0 0 0-.9 5.4Z"/></svg>',
+  globe: '<svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.2"/><path d="M2.9 8h10.2"/><path d="M8 2.8c1.5 1.5 2.3 3.3 2.3 5.2S9.5 11.7 8 13.2c-1.5-1.5-2.3-3.3-2.3-5.2S6.5 4.3 8 2.8Z"/></svg>',
+  disk: '<svg class="g" viewBox="0 0 16 16"><rect x="2" y="4.2" width="12" height="7.6" rx="1.8"/><circle cx="11.2" cy="8" r="1"/></svg>',
+  sun: '<svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.9"/><path d="M8 1.8v1.5M8 12.7v1.5M1.8 8h1.5M12.7 8h1.5M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1"/></svg>',
+  moon: '<svg class="g" viewBox="0 0 16 16"><path d="M12.7 9.6A5.1 5.1 0 0 1 6.4 3.3a5.2 5.2 0 1 0 6.3 6.3Z"/></svg>',
+  gear: '<svg class="g f" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M13.20 6.97 L14.96 7.25 L14.96 8.75 L13.20 9.03 L12.41 10.94 L13.45 12.39 L12.39 13.45 L10.94 12.41 L9.03 13.20 L8.75 14.96 L7.25 14.96 L6.97 13.20 L5.06 12.41 L3.61 13.45 L2.55 12.39 L3.59 10.94 L2.80 9.03 L1.04 8.75 L1.04 7.25 L2.80 6.97 L3.59 5.06 L2.55 3.61 L3.61 2.55 L5.06 3.59 L6.97 2.80 L7.25 1.04 L8.75 1.04 L9.03 2.80 L10.94 3.59 L12.39 2.55 L13.45 3.61 L12.41 5.06 Z M10.6 8 A2.6 2.6 0 1 0 5.4 8 A2.6 2.6 0 1 0 10.6 8 Z"/></svg>',
+  compass: '<svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.4"/><path d="M10.1 5.9 8.8 8.8 5.9 10.1 7.2 7.2Z"/></svg>',
+  locate: '<svg class="g" viewBox="0 0 16 16"><path d="M2.6 8h2.1M11.3 8h2.1M8 2.6v2.1M8 11.3v2.1"/><circle cx="8" cy="8" r="3"/></svg>',
+  check: '<svg class="g" viewBox="0 0 16 16"><path d="M3.6 8.4 6.4 11l6-6.4"/></svg>',
+  sidebar: '<svg class="g" viewBox="0 0 16 16"><rect x="2.2" y="2.8" width="11.6" height="10.4" rx="1.8"/><path d="M6.4 3.2v9.6"/></svg>',
+  flag: '<svg class="g" viewBox="0 0 16 16"><path d="M4 13.4V3.2h.8l.2 1.2 1.3-.6h5.4l-1.4 2.6 1.4 2.6H6.3l-1.3.6v4Z"/></svg>',
+};
+
+const BAY_MARK = '<svg viewBox="0 0 64 64" aria-hidden="true"><defs><clipPath id="bayclip"><rect x="15.5" y="15.5" width="33" height="33" rx="7.6"/></clipPath></defs><rect width="64" height="64" rx="15" fill="#23262b"/><g clip-path="url(#bayclip)"><rect x="15.5" y="38" width="33" height="10.5" fill="#2ba89c"/><circle cx="32" cy="28.6" r="5.4" fill="#2ba89c"/></g><rect x="13.8" y="13.8" width="36.4" height="36.4" rx="9.4" fill="none" stroke="#f2ede2" stroke-width="3.8"/></svg>';
+
+/* 目录行用的彩色小图标 */
+const FICON = {
+  folder: '<svg class="ficon" viewBox="0 0 32 32"><path d="M3 9a3 3 0 0 1 3-3h6.4l2.6 3H26a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3Z" fill="#4b9bec"/><path d="M3 12h26v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3Z" fill="#69b7f9"/></svg>',
+  doc: '<svg class="ficon" viewBox="0 0 32 32"><path d="M8 3h11.4L25 8.6V28a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" fill="#fff" stroke="rgba(0,0,0,.24)"/><path d="M19.4 3v5.6H25" fill="none" stroke="rgba(0,0,0,.24)"/><rect x="11" y="17" width="10" height="3.4" rx="1.7" fill="#0a84ff"/></svg>',
+  img: '<svg class="ficon" viewBox="0 0 32 32"><rect x="4" y="6" width="24" height="20" rx="3" fill="#fff" stroke="rgba(0,0,0,.24)"/><circle cx="12" cy="13" r="2.4" fill="#febc2e"/><path d="M6 22l6.2-6 5 4.4L20.6 17l5.4 5z" fill="#3fb27f"/></svg>',
+  sheet: '<svg class="ficon" viewBox="0 0 32 32"><rect x="4" y="6" width="24" height="20" rx="3" fill="#fff" stroke="rgba(0,0,0,.24)"/><rect x="4" y="6" width="24" height="5.6" rx="3" fill="#34a853"/><path d="M10 15h12M10 19h12M10 23h12M16 15v8" stroke="rgba(0,0,0,.22)"/></svg>',
+};
+
+/* ============================ 数据 ============================ */
+const MODES = [
+  { id: 'current', name: '从当前路径', short: '从当前路径', desc: '复制焦点面板的目录；焦点不是目录页时打开欢迎页。' },
+  { id: 'home', name: '主目录（Home）', short: '主目录', desc: '每次新建都从 ~ 开始。' },
+  { id: 'agent', name: 'Agent', short: 'Agent', desc: '直接装一块 Agent 面板，用来源面板的目录拉起。' },
+  { id: 'welcome', name: '欢迎页', short: '欢迎页', desc: '大路径输入框 + 快捷键 + 小贴士，当空白页用。' },
+  { id: 'path', name: '自定义路径', short: '自定义路径', desc: '固定打开下面这个目录；为空或用不了时打开欢迎页。' },
+];
+const MODE_BY_ID = Object.fromEntries(MODES.map((m) => [m.id, m]));
+const COLORS = ['blue', 'purple', 'orange', 'green', 'pink'];
+const HOME = '/Users/you';
+
+const state = {
+  theme: 'light',
+  mode: 'current',
+  customPath: '/Users/you/Projects/Aurora',
+  module: 'sidebar',
+  welcomeDraft: '',
+  welcomeError: '',
+  railStart: false,
+  flags: { cloud: true, home: true, apps: true, network: true, volumes: true, trash: true },
+};
+
+let pinned = [
+  { pid: 'p_cloud', kind: 'dir', path: HOME + '/Library/Mobile Documents/com~apple~CloudDocs', name: 'iCloud 云盘', icon: 'cloud', pinned: true, flag: 'cloud' },
+  { pid: 'p_home', kind: 'dir', path: HOME, name: '主目录', icon: 'home', pinned: true, flag: 'home' },
+  { pid: 'p_apps', kind: 'dir', path: '/Applications', name: '应用程序', icon: 'apps', pinned: true, flag: 'apps' },
+];
+
+let groups = [{ color: 'blue', page: { kind: 'dir', path: '/Users/you/Projects/Aurora' } }];
+let active = 0;
+
+const DEMO_ROWS = [
+  { name: '设计稿', kind: 'folder', date: '11月28日 14:12', size: '—', type: '文件夹' },
+  { name: 'src', kind: 'folder', date: '11月27日 09:03', size: '—', type: '文件夹' },
+  { name: 'README.md', kind: 'doc', date: '11月26日 21:40', size: '4 KB', type: 'Markdown 文稿' },
+  { name: '截图 2026-11-25.png', kind: 'img', date: '11月25日 18:07', size: '1.2 MB', type: 'PNG 图像' },
+  { name: '预算.xlsx', kind: 'sheet', date: '11月24日 11:32', size: '38 KB', type: 'Excel 表格' },
+  { name: '会议记录.txt', kind: 'doc', date: '11月23日 16:55', size: '2 KB', type: '纯文本文稿' },
+];
+
+const DEMO_DIRS = new Set([
+  '/', '/Applications',
+  '/Users/you', '/Users/you/Desktop', '/Users/you/Documents', '/Users/you/Downloads',
+  '/Users/you/Pictures', '/Users/you/Projects', '/Users/you/Projects/Aurora',
+  '/Users/you/Library', '/Users/you/Library/Mobile Documents',
+  '/Users/you/Library/Mobile Documents/com~apple~CloudDocs',
+]);
+
+/* ============================ 小工具 ============================ */
+const el = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const baseName = (p) => (p === '/' ? '/' : p.replace(/\/+$/, '').split('/').pop() || '/');
+const pretty = (p) => (p === HOME || p.startsWith(HOME + '/') ? '~' + p.slice(HOME.length) : p);
+const expand = (raw) => {
+  const t = raw.trim();
+  if (!t) return '';
+  const p = t === '~' ? HOME : t.startsWith('~/') ? HOME + t.slice(1) : t;
+  return p.replace(/\/+$/, '') || '/';
+};
+const exists = (p) => DEMO_DIRS.has(p);
+
+let toastTimer;
+function toast(text) {
+  const node = el('toast');
+  node.textContent = text;
+  node.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => node.classList.remove('on'), 1900);
+}
+
+function dirPage(path) {
+  return { kind: 'dir', path };
+}
+
+function pageLabel(page) {
+  if (page.kind === 'welcome') return '欢迎';
+  if (page.kind === 'settings') return '设置';
+  if (page.kind === 'agent') return 'Agent: 新会话';
+  return page.pinned ? page.name : baseName(page.path);
+}
+
+function pageIcon(page) {
+  if (page.kind === 'welcome') return I.compass;
+  if (page.kind === 'settings') return I.gear;
+  if (page.kind === 'agent') return I.spark;
+  return page.pinned ? I[page.icon || 'folder'] : I.folder;
+}
+
+function nextColor() {
+  const used = new Set(groups.map((g) => g.color));
+  return COLORS.find((c) => !used.has(c)) || COLORS[groups.length % COLORS.length];
+}
+
+function createGroup(page) {
+  const group = { color: nextColor(), page };
+  groups.splice(active + 1, 0, group);
+  active = active + 1;
+  return group;
+}
+
+function closeGroup(index) {
+  const wasActive = groups[active];
+  groups.splice(index, 1);
+  if (!groups.length) {
+    groups.push({ color: 'blue', page: dirPage(HOME) });
+    active = 0;
+    renderAll();
+    return;
+  }
+  active = Math.max(0, groups.indexOf(wasActive));
+  renderAll();
+}
+
+function openPinned(pin) {
+  const at = groups.findIndex((g) => g.page === pin);
+  if (at >= 0) {
+    active = at;
+    renderAll();
+    return;
+  }
+  createGroup(pin);
+  renderAll();
+}
+
+function openSettingsGroup() {
+  const at = groups.findIndex((g) => g.page.kind === 'settings');
+  if (at >= 0) {
+    active = at;
+    renderAll();
+    return;
+  }
+  createGroup({ kind: 'settings' });
+  renderAll();
+}
+
+function newFromMode(mode) {
+  const current = groups[active].page;
+  let page;
+  let note = '';
+  if (mode === 'home') page = dirPage(HOME);
+  // 拿不到目录就落欢迎页：它是兜底，不再要求焦点在某个路径下。
+  else if (mode === 'current') page = current.kind === 'dir' ? dirPage(current.path) : { kind: 'welcome' };
+  else if (mode === 'agent') page = { kind: 'agent' };
+  else if (mode === 'welcome') page = { kind: 'welcome' };
+  else {
+    const target = expand(state.customPath);
+    if (!target) page = { kind: 'welcome' };
+    else if (!exists(target)) {
+      page = { kind: 'welcome' };
+      note = '自定义路径不可用，打开欢迎页';
+    } else page = dirPage(target);
+  }
+  createGroup(page);
+  renderAll();
+  if (note) toast(note);
+  if (page.kind === 'welcome') focusWelcome();
+}
+
+function focusWelcome() {
+  const input = el('welinput');
+  if (input) {
+    input.focus();
+    input.setSelectionRange(input.value.length, input.value.length);
+  }
+}
+
+/* ============================ 侧栏 ============================ */
+function groupKeyHTML(index) {
+  return groups.length > 1 && index >= 0 && index < 9 ? '<kbd class="gkey">⌘' + (index + 1) + '</kbd>' : '';
+}
+
+function renderSidebar() {
+  let html = '';
+  for (const pin of pinned) {
+    const at = groups.findIndex((g) => g.page === pin);
+    const focused = at === active;
+    const tip = pin.name + ' — ' + pretty(pin.path);
+    html +=
+      '<div class="page-item' + (focused ? ' focused' : '') + '"' + (focused ? ' data-gc="' + groups[at].color + '"' : '') + ' data-pinned="' + pin.pid + '" title="' + esc(tip) + '">' +
+      '<span class="g">' + I[pin.icon] + '</span>' +
+      '<span class="nm"><span class="pn">' + esc(pin.name) + '</span></span>' +
+      (focused ? groupKeyHTML(at) : '') +
+      '</div>';
+  }
+  html += '<div class="zone-sep"></div>';
+  const blocks = groups.map((g, i) => ({ g, i })).filter((x) => !x.g.page.pinned);
+  if (blocks.length) {
+    html += blocks
+      .map(({ g, i }) => {
+        const page = g.page;
+        const tip = page.kind === 'dir' ? pretty(page.path) : pageLabel(page);
+        return (
+          '<div class="tabgroup"><div class="page-item' + (i === active ? ' focused' : '') + '" data-gc="' + g.color + '" data-group="' + i + '" title="' + esc(tip) + '">' +
+          '<span class="g">' + pageIcon(page) + '</span>' +
+          '<span class="nm"><span class="pn">' + esc(pageLabel(page)) + '</span></span>' +
+          '<button class="pageclose" data-closegroup="' + i + '" title="关闭标签 ⌘W">×</button>' +
+          groupKeyHTML(i) +
+          '</div></div>'
+        );
+      })
+      .join('');
+  }
+  const modeName = MODE_BY_ID[state.mode].name;
+  html += '<button class="page-add" data-newgroup="1" title="新建面板区（' + esc(modeName) + '）⌘T">' + I.plus +
+    '<span class="nm">新建面板区</span><kbd>⌘T</kbd></button>';
+  el('sbnav').innerHTML = html;
+
+  const settingsOn = groups[active].page.kind === 'settings';
+  el('wsswitch').innerHTML =
+    '<span class="ws-dots"><button class="space-dot on" title="Aurora"></button></span>' +
+    '<span class="ws-side">' +
+    '<button class="space-gear" data-theme-toggle="1" title="' + (state.theme === 'dark' ? '切换到亮色' : '切换到暗色') + '">' + (state.theme === 'dark' ? I.moon : I.sun) + '</button>' +
+    '<button class="space-gear' + (settingsOn ? ' on' : '') + '" data-settings="1" title="设置 ⌘,">' + I.gear + '</button>' +
+    '</span>';
+}
+
+/* ============================ 工具栏 ============================ */
+function renderToolbar() {
+  const page = groups[active].page;
+  if (page.kind !== 'dir') {
+    const icon = page.kind === 'welcome' ? I.compass : page.kind === 'agent' ? I.spark : I.gear;
+    const label = page.kind === 'welcome' ? '欢迎页' : page.kind === 'agent' ? 'Agent' : '设置页';
+    el('wtoolbar').innerHTML = '<span class="tb-ctx">' + icon + label + '</span>';
+    return;
+  }
+  const btn = (icon, title, extra) => '<button class="wt" title="' + esc(title) + '"' + (extra || '') + '>' + icon + '</button>';
+  el('wtoolbar').innerHTML = [
+    btn(I.folderPlus, '新建文件夹 ⌘⇧N'),
+    btn(I.pencil, '重命名 ↵'),
+    btn(I.trash, '移到废纸篓 ⌘⌫'),
+    btn(I.copy, '复制路径 ⌘⇧C'),
+    '<span class="wsep"></span>',
+    btn(I.copy, '复制到另一个面板 F5'),
+    '<span class="wsep"></span>',
+    btn(I.splitR, '右侧分栏 ⌘D'),
+    btn(I.splitD, '下方分栏 ⌘⇧D'),
+    '<span class="wsep"></span>',
+    btn(I.terminal, '在终端中打开'),
+    btn(I.doc, '在编辑器中打开'),
+    btn(I.spark, 'Agent'),
+    '<span class="wsep"></span>',
+    btn(I.refresh, '刷新当前列表 ⌘R'),
+    '<span class="wseg"><button class="on" title="列表">' + I.list + '</button><button title="图标">' + I.grid + '</button></span>',
+    btn(I.sort, '排序：名称 ↑'),
+    btn(I.eye, '显示隐藏文件 ⌘⇧.'),
+    btn(I.info, '简介 ⌘I'),
+    '<span class="wgap"></span>',
+    btn(I.more, '更多'),
+  ].join('');
+}
+
+/* ============================ 状态区 ============================ */
+function renderStatus() {
+  const w = { name: 'Aurora' };
+  const page = groups[active].page;
+  const paneText = groups.length > 1 ? groups.length + ' 面板区 · 1 面板' : '单栏';
+  if (page.kind !== 'dir') {
+    const icon = page.kind === 'welcome' ? I.compass : page.kind === 'agent' ? I.spark : page.kind === 'settings' ? I.gear : I.compass;
+    el('status').innerHTML =
+      '<span class="identity">' + icon + esc(pageLabel(page)) + '</span>' +
+      '<span class="right"><span>' + esc(w.name) + '</span><span>' + paneText + '</span></span>';
+    return;
+  }
+  el('status').innerHTML =
+    '<span class="path">' + esc(pretty(page.path)) + '</span>' +
+    '<span>' + DEMO_ROWS.length + ' 项</span>' +
+    '<span class="right"><span>' + esc(w.name) + '</span><span>' + paneText + ' · 可用 120 GB</span></span>';
+}
+
+/* ============================ 面板渲染 ============================ */
+function crumbsHTML(path) {
+  const out = [];
+  if (path === '/') {
+    out.push('<button class="crumb cur">' + I.disk + '<span>' + esc('Macintosh HD') + '</span></button>');
+    return out.join('<span class="crumb-sep">›</span>');
+  }
+  if (path === HOME || path.startsWith(HOME + '/')) {
+    out.push('<button class="crumb' + (path === HOME ? ' cur' : '') + '">' + I.home + '<span>' + esc(baseName(HOME)) + '</span></button>');
+    let acc = HOME;
+    for (const seg of path.slice(HOME.length).split('/').filter(Boolean)) {
+      acc += '/' + seg;
+      out.push('<button class="crumb' + (acc === path ? ' cur' : '') + '"><span>' + esc(seg) + '</span></button>');
+    }
+    return out.join('<span class="crumb-sep">›</span>');
+  }
+  let acc = '';
+  for (const seg of path.split('/').filter(Boolean)) {
+    acc += '/' + seg;
+    out.push('<button class="crumb' + (acc === path ? ' cur' : '') + '"><span>' + esc(seg) + '</span></button>');
+  }
+  return out.join('<span class="crumb-sep">›</span>');
+}
+
+function dirPaneHTML(page) {
+  const rows = DEMO_ROWS.map(
+    (row, i) =>
+      '<div class="row' + (i === 0 ? ' sel' : '') + '">' +
+      '<div class="c-name">' + (FICON[row.kind] || FICON.doc) + '<span>' + esc(row.name) + '</span></div>' +
+      '<div>' + esc(row.date) + '</div><div>' + esc(row.size) + '</div><div>' + esc(row.type) + '</div></div>',
+  ).join('');
+  return (
+    '<div class="pathbar">' +
+    '<button class="navbtn" disabled>' + I.chevL + '</button>' +
+    '<button class="navbtn" disabled>' + I.chevR + '</button>' +
+    '<div class="crumbs">' + crumbsHTML(page.path) + '</div>' +
+    '<div class="fbox"><span class="ico">' + I.search + '</span></div>' +
+    '<button class="pb-btn" title="面板菜单">' + I.more + '</button>' +
+    '</div>' +
+    '<div class="list">' +
+    '<div class="head"><div>名称</div><div>修改日期</div><div>大小</div><div>种类</div></div>' +
+    rows +
+    '</div>'
+  );
+}
+
+function agentPaneHTML() {
+  return (
+    '<div class="agenthead">' +
+    '<span class="agent-head">' + I.spark + '<button class="agent-pick">Qwen Code' + I.chevD + '</button></span>' +
+    '<span class="agent-status live">已连接</span>' +
+    '<button class="pb-btn" title="重连对话 ⌘R">' + I.refresh + '</button>' +
+    '</div>' +
+    '<div class="chat"><div class="agent-empty">' +
+    '<span class="bigico">' + I.spark + '</span>' +
+    '<p>新的 Agent 面板</p>' +
+    '<span class="sub">问点什么，或把文件拖进输入框当引用。会话以来源面板的目录拉起。</span>' +
+    '<span class="chips"><span class="chip">/translate</span><span class="chip">/clear</span><span class="chip">/lang</span></span>' +
+    '</div></div>' +
+    '<div class="composer">' +
+    '<textarea class="box" rows="1" placeholder="问点什么，或把文件拖进来…"></textarea>' +
+    '<div class="cfoot"><span>拖文件进输入框＝引用</span><button class="send" title="发送">↑</button></div>' +
+    '</div>'
+  );
+}
+
+const KEY_ROWS = [
+  ['⌘K', '前往路径'],
+  ['⌘T', '新建面板区'],
+  ['⌘D', '右侧分栏'],
+  ['⌘⇧D', '下方分栏'],
+  ['⌘W', '关闭当前标签'],
+  ['↵', '重命名'],
+  ['Space', '预览'],
+  ['⌘⇧.', '显示隐藏文件'],
+];
+
+function welcomePaneHTML() {
+  return (
+    '<div class="welcome"><div class="welcome-inner">' +
+    '<div class="brand">' + BAY_MARK + '<span>Bay</span></div>' +
+    '<h1>从一个目录开始</h1>' +
+    '<p class="lead">输入路径回车打开；也可以直接在侧栏挑一个标签。</p>' +
+    '<div class="pathbig">' + I.locate +
+    '<input id="welinput" value="' + esc(state.welcomeDraft) + '" placeholder="例如 ~/Documents 或 /Applications" autocomplete="off" spellcheck="false" aria-label="要打开的目录">' +
+    '<kbd>↵</kbd></div>' +
+    '<p class="welerr">' + esc(state.welcomeError) + '</p>' +
+    '<div class="welsec"><div class="h"><span>快捷键</span><button class="morekey" data-help="1">全部 ›</button></div>' +
+    '<div class="keys2">' +
+    KEY_ROWS.map(([k, text]) => '<div class="keyrow"><kbd>' + esc(k) + '</kbd><span>' + esc(text) + '</span></div>').join('') +
+    '</div></div>' +
+    '<div class="welsec"><div class="h"><span>小贴士</span></div><ul class="tips">' +
+    '<li>把文件拖到侧栏任意打开的标签上＝直接搬过去，按住 <kbd>⌥</kbd> 是复制。</li>' +
+    '<li>标签右键「固定到侧边栏」，常用目录就一直留在上面。</li>' +
+    '<li>把文件拖进 Agent 面板的输入框＝引用它，拖到面板空白＝交给它翻译。</li>' +
+    '</ul></div>' +
+    '</div></div>'
+  );
+}
+
+const MODULES = [
+  ['appearance', '外观', 'sun'],
+  ['list', '文件列表', 'list'],
+  ['sidebar', '侧栏与标签', 'sidebar'],
+  ['search', '搜索', 'search'],
+  ['agents', 'Agents 与能力', 'spark'],
+  ['editor', '编辑器', 'doc'],
+  ['apps', '应用与操作', 'terminal'],
+  ['data', '数据与关于', 'info'],
+];
+
+function switchHTML(key, on, label) {
+  return '<button class="switch' + (on ? ' on' : '') + '" role="switch" aria-checked="' + on + '" data-flag="' + key + '" aria-label="' + esc(label) + '"></button>';
+}
+
+function defaultTagRow(flag, name, icon, desc) {
+  return (
+    '<div class="setrow"><span class="lbl"><b>' + esc(name) + '</b><span class="desc">' + desc + '</span></span>' +
+    '<span class="seticon">' + I[icon] + '</span>' + switchHTML(flag, state.flags[flag], name) + '</div>'
+  );
+}
+
+function settingsBodyHTML() {
+  if (state.module !== 'sidebar') {
+    const mod = MODULES.find((m) => m[0] === state.module) || MODULES[0];
+    return (
+      '<div class="modhead"><h2>' + esc(mod[1]) + '</h2></div>' +
+      '<p class="modnote">原型只完整画了「侧栏与标签」里的「新建面板区」那一组。点左侧导航回「侧栏与标签」。</p>'
+    );
+  }
+  const rows = MODES.map((mode) => {
+    const on = state.mode === mode.id;
+    return (
+      '<button class="pick' + (on ? ' on' : '') + '" role="radio" aria-checked="' + on + '" data-mode="' + mode.id + '">' +
+      '<span class="lbl"><b>' + esc(mode.name) + '</b><span class="desc">' + esc(mode.desc) + '</span></span>' +
+      '<span class="mark">' + I.check + '</span></button>'
+    );
+  }).join('');
+  const pathRow =
+    state.mode === 'path'
+      ? '<div class="setrow col"><span class="lbl"><b>目录</b><span class="desc">支持 <code>~</code> 开头。留空或找不到这个目录时，新建面板区打开欢迎页。</span></span>' +
+        '<input class="pathfield" id="ngpath" value="' + esc(pretty(state.customPath)) + '" placeholder="/Users/you/Projects" autocomplete="off" spellcheck="false" aria-label="自定义路径"></div>'
+      : '';
+  return (
+    '<div class="modhead"><h2>侧栏与标签</h2></div>' +
+    '<div class="setgroup"><h3>侧栏</h3><div class="setrows">' +
+    '<div class="setrow"><span class="lbl"><b>启动时收起侧栏</b><span class="desc"><kbd>⌘S</kbd> 仍可随时展开。</span></span>' + switchHTML('railStart', state.railStart, '启动时收起侧栏') + '</div>' +
+    '<div class="setrow"><span class="lbl"><b>固定标签的路径</b><span class="desc">只影响固定标签的第二行。</span></span>' +
+    '<span class="seg"><button class="on">中间折叠</button><button>逐段首字母</button><button>末尾省略</button></span></div>' +
+    '</div></div>' +
+    '<div class="setgroup"><div class="grphead"><span class="lbl"><b>新建面板区</b><span class="desc">侧栏临时区末尾的「新建面板区」与 ⌘T 都按这里的行为执行。</span></span></div>' +
+    '<div class="setrows">' + rows + pathRow + '</div></div>' +
+    '<div class="setgroup"><div class="grphead"><span class="lbl"><b>默认固定标签</b><span class="desc">每个工作区都带这几枚标签：关掉即移除，打开即加回一个关着的标签。</span></span></div>' +
+    '<div class="setrows">' +
+    defaultTagRow('cloud', 'iCloud 云盘', 'cloud', '未开启时自动不出现。') +
+    defaultTagRow('home', '主目录', 'home', '就是当前用户的 <code>~</code>。') +
+    defaultTagRow('apps', '应用程序', 'apps', '就是 <code>/Applications</code>。') +
+    defaultTagRow('network', '网络', 'globe', '已挂载的服务器与共享。') +
+    defaultTagRow('volumes', '硬盘与卷', 'disk', '每个已挂载的卷一个标签，随卷插拔增删。') +
+    defaultTagRow('trash', '废纸篓', 'flag', '也是拖放的落点。') +
+    '</div></div>'
+  );
+}
+
+function settingsPaneHTML() {
+  return (
+    '<div class="sethead"><span class="ttl">' + I.gear + '设置</span>' +
+    '<div class="setfilter">' + I.search + '<input placeholder="过滤设置" readonly tabindex="-1"></div>' +
+    '<button class="setclose" data-closegroup="' + active + '" title="关闭标签 ⌘W">×</button></div>' +
+    '<div class="setwrap"><nav class="setnav" aria-label="设置模块">' +
+    MODULES.map(
+      (m) =>
+        '<button class="navmod" data-setmod="' + m[0] + '"' + (m[0] === state.module ? ' aria-current="page"' : '') + ' title="' + esc(m[1]) + '">' +
+        I[m[2]] + '<span class="nm">' + esc(m[1]) + '</span></button>',
+    ).join('') +
+    '</nav><div class="setbody"><div class="setinner">' + settingsBodyHTML() + '</div></div></div>'
+  );
+}
+
+function renderPanes() {
+  const page = groups[active].page;
+  // 设置页整体重建会滚回顶端；切换单选行时原地保住滚动位置（正式版同样由 renderPanes 负责）。
+  const oldBody = document.querySelector('.setbody');
+  const setTop = oldBody ? oldBody.scrollTop : 0;
+  let inner;
+  let cls = '';
+  if (page.kind === 'welcome') {
+    inner = welcomePaneHTML();
+    cls = ' welcome';
+  } else if (page.kind === 'agent') inner = agentPaneHTML();
+  else if (page.kind === 'settings') inner = settingsPaneHTML();
+  else inner = dirPaneHTML(page);
+  el('panes').innerHTML = '<section class="pane focused' + cls + '">' + inner + '</section>';
+  const body = document.querySelector('.setbody');
+  if (body) body.scrollTop = setTop;
+}
+
+function renderProto() {
+  el('modeseg').innerHTML = MODES.map(
+    (m) => '<button data-proto-mode="' + m.id + '" class="' + (state.mode === m.id ? 'on' : '') + '">' + esc(m.name) + '</button>',
+  ).join('');
+}
+
+function renderAll() {
+  document.documentElement.dataset.theme = state.theme;
+  renderSidebar();
+  renderToolbar();
+  renderPanes();
+  renderStatus();
+  renderProto();
+}
+
+/* ============================ 动作 ============================ */
+/**
+ * 欢迎页独居的演示：正式版里外部入口（MCP 的 bay_open 选「当前分组」）会在同一面板区再开一块，
+ * 欢迎页随即让位。这个 mock 一次只画一块面板，所以看到的就是「欢迎页换成目录页」+ 一句说明。
+ */
+function simulateCrowded() {
+  if (groups[active].page.kind !== 'welcome') {
+    toast('先切到一块欢迎页（顶部「欢迎页」按钮）');
+    return;
+  }
+  groups[active].page = dirPage(HOME);
+  renderAll();
+  toast('欢迎页已自动关闭：同一面板区里来了别的面板');
+}
+function submitWelcome() {
+  const input = el('welinput');
+  if (!input) return;
+  const raw = input.value.trim();
+  state.welcomeDraft = input.value;
+  if (!raw) {
+    state.welcomeError = '先输入一个路径，或直接在侧栏点一个标签';
+    renderPanes();
+    focusWelcome();
+    return;
+  }
+  if (!raw.startsWith('/') && !raw.startsWith('~')) {
+    state.welcomeError = '请输入绝对路径，或 ~ 开头';
+    renderPanes();
+    focusWelcome();
+    return;
+  }
+  const target = expand(raw);
+  if (!exists(target)) {
+    state.welcomeError = '找不到这个目录：' + pretty(target);
+    renderPanes();
+    focusWelcome();
+    return;
+  }
+  state.welcomeError = '';
+  state.welcomeDraft = '';
+  groups[active].page = dirPage(target);
+  renderAll();
+}
+
+function commitCustomPath(input) {
+  const target = expand(input.value);
+  if (!target || !target.startsWith('/')) {
+    input.value = pretty(state.customPath);
+    toast('路径要以 / 或 ~ 开头');
+    return;
+  }
+  state.customPath = target;
+  input.value = pretty(target);
+}
+
+function openHelp() {
+  const keys = [
+    ['Ctrl+1–9', '切换工作区'], ['⌘1–9', '切换面板区'], ['⌘E', '切换最近两块面板区'], ['⌘K', '前往路径'],
+    ['⌘D', '右侧分栏'], ['⌘⇧D', '下方分栏'], ['⌘T', '新建面板区'], ['⌘W', '关闭当前标签'],
+    ['⌘,', '设置'], ['⌘S', '收起侧栏'], ['⌘[', '后退'], ['⌘]', '前进'],
+    ['⌘↑', '上一级目录'], ['⌘↓', '打开'], ['↵', '重命名'], ['空格', '预览'],
+    ['⌘A', '全选'], ['⇧↑↓', '连选'], ['/', '过滤当前目录'], ['⌘⇧N', '新建文件夹'],
+    ['⌘⇧C', '复制路径'], ['⌘R', '刷新当前列表'], ['F5', '复制到另一栏'], ['F6', '移动到另一栏'],
+    ['⌘⌫', '移到废纸篓'], ['⌘⇧.', '显示隐藏文件'], ['Esc', '取消选中 / 关闭浮层'],
+  ];
+  el('help').innerHTML =
+    '<div class="card"><h2>快捷键</h2><div class="keys">' +
+    keys.map(([k, t]) => '<div><kbd>' + esc(k) + '</kbd><span>' + esc(t) + '</span></div>').join('') +
+    '</div><p class="fine">列表里键入字母可以直接跳到那一条；分栏缝能拖，拖完的比例会记住；顶栏空白处拖动窗口、双击缩放，侧栏右缘与表头竖缝也能拖动改宽度。右键每个区域都有自己的菜单，菜单里也可以直接用键盘走（↑↓ 移动、↵ 执行、→ 进子菜单）。</p>' +
+    '<div class="card-actions"><button class="pbtn2 pri" data-help-close="1">关闭</button></div></div>';
+  el('help').classList.add('on');
+}
+
+function closeHelp() {
+  el('help').classList.remove('on');
+}
+
+/* ============================ 事件 ============================ */
+document.addEventListener('click', (event) => {
+  const target = event.target;
+  if (target.closest('[data-help-close]') || target.id === 'help') {
+    closeHelp();
+    return;
+  }
+  if (target.closest('[data-help]')) {
+    openHelp();
+    return;
+  }
+  const protoMode = target.closest('[data-proto-mode]');
+  if (protoMode) {
+    state.mode = protoMode.dataset.protoMode;
+    newFromMode(state.mode);
+    return;
+  }
+  if (target.closest('[data-newgroup]')) {
+    newFromMode(state.mode);
+    return;
+  }
+  if (target.closest('[data-crowded]')) {
+    simulateCrowded();
+    return;
+  }
+  const close = target.closest('[data-closegroup]');
+  if (close) {
+    closeGroup(Number(close.dataset.closegroup));
+    return;
+  }
+  const groupRow = target.closest('[data-group]');
+  if (groupRow) {
+    active = Number(groupRow.dataset.group);
+    renderAll();
+    return;
+  }
+  const pinRow = target.closest('[data-pinned]');
+  if (pinRow) {
+    const pin = pinned.find((p) => p.pid === pinRow.dataset.pinned);
+    if (pin) openPinned(pin);
+    return;
+  }
+  if (target.closest('[data-settings]')) {
+    openSettingsGroup();
+    return;
+  }
+  if (target.closest('[data-theme-toggle]')) {
+    state.theme = state.theme === 'dark' ? 'light' : 'dark';
+    renderAll();
+    return;
+  }
+  const moduleBtn = target.closest('[data-setmod]');
+  if (moduleBtn) {
+    state.module = moduleBtn.dataset.setmod;
+    renderPanes();
+    return;
+  }
+  const modeBtn = target.closest('[data-mode]');
+  if (modeBtn) {
+    state.mode = modeBtn.dataset.mode;
+    renderAll();
+    return;
+  }
+  const flagBtn = target.closest('[data-flag]');
+  if (flagBtn) {
+    const flag = flagBtn.dataset.flag;
+    if (flag === 'railStart') {
+      state.railStart = !state.railStart;
+      renderPanes();
+      return;
+    }
+    state.flags[flag] = !state.flags[flag];
+    if (flag === 'home' || flag === 'apps' || flag === 'cloud') {
+      const pin = pinned.find((p) => p.flag === flag);
+      if (pin) {
+        if (state.flags[flag]) {
+          pinned = [pin, ...pinned];
+        } else {
+          const at = groups.findIndex((g) => g.page === pin);
+          pinned = pinned.filter((p) => p !== pin);
+          if (at >= 0) {
+            const wasActive = groups[active];
+            groups = groups.filter((g) => g.page !== pin);
+            if (!groups.length) {
+              groups = [{ color: 'blue', page: dirPage(HOME) }];
+              active = 0;
+            } else {
+              active = Math.max(0, groups.indexOf(wasActive));
+            }
+          }
+        }
+      }
+    }
+    renderAll();
+    return;
+  }
+});
+
+document.addEventListener('keydown', (event) => {
+  const target = event.target;
+  const welcomeInput = target && target.id === 'welinput';
+  if (welcomeInput && event.key === 'Enter') {
+    event.preventDefault();
+    submitWelcome();
+    return;
+  }
+  if (target && target.id === 'ngpath' && event.key === 'Enter') {
+    event.preventDefault();
+    commitCustomPath(target);
+    target.blur();
+    return;
+  }
+  if (event.key === 'Escape' && el('help').classList.contains('on')) {
+    closeHelp();
+    return;
+  }
+  const inInput = target && target.matches && target.matches('input, textarea');
+  // 输入框吞掉窗口快捷键；欢迎页常驻焦点，所以它额外放行 ⌘T / ⌘W / ⌘K（同正式版的行为）。
+  if (inInput && !welcomeInput) return;
+  const meta = event.metaKey || event.ctrlKey;
+  if (!meta) return;
+  const key = (event.key || '').toLowerCase();
+  if (key === 't') {
+    event.preventDefault();
+    newFromMode(state.mode);
+  } else if (key === 'w') {
+    event.preventDefault();
+    closeGroup(active);
+  } else if (key === 'k' && groups[active].page.kind === 'welcome') {
+    event.preventDefault();
+    const input = document.getElementById('welinput');
+    if (input) {
+      input.focus();
+      input.select();
+    }
+  }
+});
+
+document.addEventListener('input', (event) => {
+  if (event.target && event.target.id === 'welinput') {
+    state.welcomeDraft = event.target.value;
+    if (state.welcomeError) {
+      state.welcomeError = '';
+      const line = document.querySelector('.welerr');
+      if (line) line.textContent = '';
+    }
+  }
+});
+
+document.addEventListener('focusout', (event) => {
+  if (event.target && event.target.id === 'ngpath') commitCustomPath(event.target);
+});
+
+renderAll();
+</script>
+</body>
+</html>

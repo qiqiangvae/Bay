@@ -17,6 +17,7 @@ import type {
   GlassTier,
   ListDensity,
   ListTextSize,
+  NewGroupMode,
   Page,
   PageDefaults,
   PageView,
@@ -52,6 +53,16 @@ export const EDITOR_MODES: EditorMode[] = ['edit', 'preview', 'live'];
 export const PIN_PATH_STYLES: PinPathStyle[] = ['fold', 'initial', 'ellipsis'];
 export const LIST_DENSITIES: ListDensity[] = ['compact', 'normal', 'comfy'];
 export const LIST_TEXT_SIZES: ListTextSize[] = ['small', 'normal', 'large'];
+/** 新建面板区的五种模式：顺序即设置里的顺序。 */
+export const NEW_GROUP_MODES: NewGroupMode[] = ['current', 'home', 'agent', 'welcome', 'path'];
+/** 侧栏 ＋ 的悬停气泡只用短名，别把「主目录（Home）」这类长名拼进去。 */
+export const NEW_GROUP_MODE_LABEL: Record<NewGroupMode, string> = {
+  current: '从当前路径',
+  home: '主目录',
+  agent: 'Agent',
+  welcome: '欢迎页',
+  path: '自定义路径',
+};
 /** 三档行高（px）：列表每一行的高度，也决定一屏看得到几条。 */
 export const ROW_HEIGHT: Record<ListDensity, number> = { compact: 24, normal: 28, comfy: 34 };
 /** 三档字号（px）：列表正文；表头比它小 1px。 */
@@ -118,6 +129,10 @@ export type Store = {
   defaultSort: SortKey;
   /** 编辑页打开 Markdown 时默认落在哪一态；只影响新开的编辑页，面板里切过的不回写。 */
   editorMode: EditorMode;
+  /** 新建面板区装什么；拿不到目录（焦点不是目录页 / 自定义路径不可用）时落欢迎页。 */
+  newGroupMode: NewGroupMode;
+  /** 「自定义路径」模式用的目录；空串＝打开欢迎页。 */
+  newGroupPath: string;
   /** 双击 / ⌘↓ / ⌘O 默认用 Bay 编辑的类型族；空数组＝照旧交给系统默认应用。 */
   doubleClickEdit: EditFamily[];
   /** 上面那条的补充：一行一条通配，只匹配文件名；与类型族是「或」。 */
@@ -198,6 +213,8 @@ export const store: Store = {
   defaultMode: 'list',
   defaultSort: 'name',
   editorMode: 'edit',
+  newGroupMode: 'current',
+  newGroupPath: '',
   doubleClickEdit: [],
   doubleClickPatterns: '',
   railStart: false,
@@ -442,6 +459,8 @@ export function serializeState() {
     defaultMode: store.defaultMode,
     defaultSort: store.defaultSort,
     editorMode: store.editorMode,
+    newGroupMode: store.newGroupMode,
+    newGroupPath: pretty(store.newGroupPath, store.home),
     doubleClickEdit: store.doubleClickEdit,
     doubleClickPatterns: store.doubleClickPatterns,
     railStart: store.railStart,
@@ -505,7 +524,7 @@ export function scheduleSave(): void {
 }
 
 /** 非目录页读回时的空壳：只有身份，没有路径与历史。 */
-function shellPage(id: string, kind: 'settings' | 'agent' | 'translation', pinned: boolean): Page {
+function shellPage(id: string, kind: 'settings' | 'agent' | 'translation' | 'welcome', pinned: boolean): Page {
   return { id, kind, path: '', pinned, pinPath: '', pinName: undefined, hist: [], idx: 0, mode: 'list', sort: { key: 'name', dir: 1 } };
 }
 
@@ -517,6 +536,7 @@ function parsePage(raw: unknown, home: string): Page | null {
   const pinned = value.pinned === true;
   // 旧文件没有 kind，一律按目录页读入；未知 kind 同样退回目录页。
   if (value.kind === 'settings') return shellPage(id, 'settings', pinned);
+  if (value.kind === 'welcome') return shellPage(id, 'welcome', pinned);
   if (value.kind === 'agent') return shellPage(id, 'agent', pinned);
   if (value.kind === 'translation') return shellPage(id, 'translation', pinned);
   // 编辑页：路径读不回来就当这个标签不存在——它没法退化成目录页。
@@ -670,6 +690,9 @@ export function restoreState(raw: unknown): boolean {
   store.defaultMode = pick(VIEW_MODES, data.defaultMode, 'list');
   store.defaultSort = pick(SORT_KEYS, data.defaultSort, 'name');
   store.editorMode = pick(EDITOR_MODES, data.editorMode, 'edit');
+  store.newGroupMode = pick(NEW_GROUP_MODES, data.newGroupMode, 'current');
+  store.newGroupPath = typeof data.newGroupPath === 'string' ? expand(data.newGroupPath, store.home) : '';
+  if (!store.newGroupPath.startsWith('/')) store.newGroupPath = '';
   store.doubleClickEdit = Array.isArray(data.doubleClickEdit)
     ? data.doubleClickEdit.filter((value): value is EditFamily => typeof value === 'string' && isEditFamily(value))
     : [];

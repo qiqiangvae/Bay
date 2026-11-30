@@ -179,6 +179,35 @@ describe('state.json', () => {
     expect(state.store.doubleClickPatterns).toBe('');
   });
 
+  it('新建面板区：模式与自定义路径读写、非法值兜底', () => {
+    const base = {
+      version: 1,
+      workspaces: [{ id: 'ws_ng', name: '新建', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ type: 'pane', page: 'p1' }], pages: [pages[0]] }],
+    };
+    expect(state.restoreState({ ...base, newGroupMode: 'path', newGroupPath: '~/Projects/Aurora' })).toBe(true);
+    expect(state.store.newGroupMode).toBe('path');
+    expect(state.store.newGroupPath).toBe('/Users/test/Projects/Aurora');
+    const saved = state.serializeState() as Record<string, unknown>;
+    expect(saved.newGroupMode).toBe('path');
+    expect(saved.newGroupPath).toBe('~/Projects/Aurora');
+
+    // 缺字段 / 非法值：模式回「从当前路径」，不是绝对路径的自定义路径丢掉。
+    expect(state.restoreState({ ...base, newGroupMode: 'bogus', newGroupPath: 'relative/path' })).toBe(true);
+    expect(state.store.newGroupMode).toBe('current');
+    expect(state.store.newGroupPath).toBe('');
+  });
+
+  it('欢迎页按壳页读回', () => {
+    const ok = state.restoreState({
+      version: 1,
+      workspaces: [{ id: 'ws_w', name: '欢迎', color: 'blue', focused: 'w1', prevFocus: 'w1', groups: [{ type: 'pane', page: 'w1' }], pages: [{ id: 'w1', kind: 'welcome', pinned: false }] }],
+    });
+    expect(ok).toBe(true);
+    expect(state.store.workspaces[0].pages[0].kind).toBe('welcome');
+    const saved = state.serializeState() as { workspaces: { pages: Record<string, unknown>[] }[] };
+    expect(saved.workspaces[0].pages[0]).toMatchObject({ id: 'w1', kind: 'welcome' });
+  });
+
   it('换目录前先撤掉上一次还没跑完的列目录请求', () => {
     state.restoreState({
       version: 1,

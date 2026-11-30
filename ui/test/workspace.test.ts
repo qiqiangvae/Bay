@@ -3,11 +3,13 @@ import { balance, paneIds, splitAt } from '../src/layout';
 import type { GroupLayout, Workspace } from '../src/types';
 import {
   activateGroup,
+  clonePage,
   closePage,
   curGroup,
   displayedIds,
   duplicateWorkspace,
   ensureInvariants,
+  focusedPage,
   groupIndexOf,
   groupOrder,
   isDirPage,
@@ -15,13 +17,16 @@ import {
   isOpen,
   launchDirOf,
   makeAgentPage,
+  makePage,
   makeResultPage,
   makeSettingsPage,
+  makeWelcomePage,
   makeWorkspace,
   moveGroupTo,
   movePinnedTo,
   newGroup,
   openAgent,
+  openDirPage,
   openResultPage,
   openPathInNewGroup,
   openSettings,
@@ -30,6 +35,7 @@ import {
   pinPage,
   pinPath,
   recentGroupIndex,
+  replacePage,
   reconcilePlaceTabs,
   splitFocused,
   splitToPath,
@@ -38,6 +44,9 @@ import {
   transferTarget,
   unpinPage,
 } from '../src/workspace';
+
+/** 造第二个面板区：复制焦点页（＝「从当前路径」模式的产物）。结构测试只需要「多一块面板区」。 */
+const newCopyGroup = (ws: Workspace) => newGroup(ws, clonePage(focusedPage(ws)!));
 
 const HOME = '/Users/test/home';
 
@@ -63,7 +72,7 @@ describe('面板区与标签', () => {
     const ws = homeOnly();
     const home = ws.pages[0];
     // 先造一个独立的面板区，⌘D 不该碰它。
-    newGroup(ws);
+    newCopyGroup(ws);
     const otherGroup = paneIds(ws.groups[1].node);
     openTab(ws, home.id);
     expect(ws.activeGroup).toBe(0);
@@ -85,10 +94,11 @@ describe('面板区与标签', () => {
     expect(paneCount(ws)).toBe(1);
   });
 
-  it('the sidebar + copies the focused directory into a new panel area right after it', () => {
+  it('the sidebar + opens the given page in a new panel area right after it', () => {
     const ws = homeOnly();
     splitFocused(ws, 'row');
-    const created = newGroup(ws)!;
+    const page = clonePage(focusedPage(ws)!);
+    const created = newGroup(ws, page);
     expect(ws.groups).toHaveLength(2);
     expect(ws.activeGroup).toBe(1);
     expect(paneIds(ws.groups[1].node)).toEqual([created.id]);
@@ -96,12 +106,11 @@ describe('面板区与标签', () => {
     expect(created.path).toBe(ws.pages[0].path);
   });
 
-  it('refuses to split or duplicate the settings page', () => {
+  it('refuses to split the settings page', () => {
     const ws = homeOnly();
     const settings = openSettings(ws)!.page;
     expect(ws.focused).toBe(settings.id);
     expect(splitFocused(ws, 'row')).toBeNull();
-    expect(newGroup(ws)).toBeNull();
     expect(paneCount(ws)).toBe(1);
   });
 
@@ -161,7 +170,7 @@ describe('关标签的焦点顺延', () => {
 
   it('removes an emptied panel area and goes back to the panel area it came from', () => {
     const ws = homeOnly();
-    newGroup(ws);
+    newCopyGroup(ws);
     const copy = ws.focused;
     expect(ws.groups).toHaveLength(2);
     const result = closePage(ws, copy, HOME);
@@ -174,7 +183,7 @@ describe('关标签的焦点顺延', () => {
   it('falls forward to the previous panel area when the last one empties', () => {
     const ws = homeOnly();
     const first = ws.focused;
-    newGroup(ws);
+    newCopyGroup(ws);
     const copy = ws.focused;
     // 切回第一个面板区，关掉它唯一的面板。
     openTab(ws, first);
@@ -290,7 +299,7 @@ describe('工作区与设置页', () => {
     const ws = homeOnly();
     const settings = openSettings(ws)!.page;
     activateGroup(ws, 0);
-    newGroup(ws);
+    newCopyGroup(ws);
     expect(ws.activeGroup).toBe(1);
     const again = openSettings(ws)!;
     expect(again.created).toBe(false);
@@ -302,7 +311,7 @@ describe('工作区与设置页', () => {
     const ws = homeOnly();
     const home = ws.pages[0];
     const copy = splitFocused(ws, 'row')!;
-    newGroup(ws);
+    newCopyGroup(ws);
     const otherGroup = paneIds(ws.groups[1].node);
     openTab(ws, copy.id);
     expect(ws.activeGroup).toBe(0);
@@ -317,7 +326,7 @@ describe('工作区与设置页', () => {
 
   it('duplicates a workspace with independent trees, pages and active panel area', () => {
     const ws = homeOnly();
-    newGroup(ws);
+    newCopyGroup(ws);
     openSettings(ws);
     const copy = duplicateWorkspace(ws);
     expect(copy.groups).toHaveLength(ws.groups.length);
@@ -332,7 +341,7 @@ describe('工作区与设置页', () => {
   it('transfer target stays inside the current panel area', () => {
     const ws = homeOnly();
     expect(transferTarget(ws)).toBeNull();
-    newGroup(ws);
+    newCopyGroup(ws);
     expect(transferTarget(ws)).toBeNull();
     splitFocused(ws, 'row');
     expect(transferTarget(ws)).toBe(ws.prevFocus);
@@ -374,8 +383,8 @@ describe('工作区与设置页', () => {
 describe('侧栏顺序', () => {
   it('stays put when the active panel area changes', () => {
     const ws = homeOnly();
-    const first = newGroup(ws)!;
-    const third = newGroup(ws)!;
+    const first = newCopyGroup(ws)!;
+    const third = newCopyGroup(ws)!;
     expect(ws.groups).toHaveLength(3);
     const orderBefore = tabOrderIds(ws);
     expect(orderBefore).toEqual([ws.pages[0].id, first.id, third.id]);
@@ -398,7 +407,7 @@ describe('侧栏顺序', () => {
 describe('拖动排序', () => {
   it('固定区：只重排固定标签占的那几格，临时标签的位置不动', () => {
     const ws = makeWorkspace('测试', 'blue', [HOME, '/Users/test/Projects']);
-    const copy = newGroup(ws)!;
+    const copy = newCopyGroup(ws)!;
     expect(ws.pages.map((page) => page.id)).toEqual([ws.pages[0].id, copy.id, ws.pages[2].id]);
     const projects = ws.pages[2];
     const orderBefore = tabOrderIds(ws);
@@ -415,8 +424,8 @@ describe('拖动排序', () => {
   it('临时区：整块面板区换位置，当前面板区跟着自己那块走', () => {
     const ws = homeOnly();
     const home = ws.pages[0].id;
-    const second = newGroup(ws)!;
-    const third = newGroup(ws)!;
+    const second = newCopyGroup(ws)!;
+    const third = newCopyGroup(ws)!;
     expect(ws.groups).toHaveLength(3);
     expect(ws.activeGroup).toBe(2);
 
@@ -537,7 +546,7 @@ describe('固定路径与面板区颜色', () => {
   it('新建面板区取第一个没用过的颜色', () => {
     const ws = homeOnly();
     expect(ws.groups[0].color).toBe('blue');
-    newGroup(ws);
+    newCopyGroup(ws);
     expect(ws.groups[1].color).toBe('purple');
     openPathInNewGroup(ws, '/Users/test/Projects');
     expect(ws.groups[2].color).toBe('orange');
@@ -649,7 +658,6 @@ describe('非目录页（Agent / 结果）', () => {
     ws.groups[0].node = balance(splitAt(ws.groups[0].node, ws.focused, 'row', agent.id));
     ws.focused = agent.id;
     expect(splitFocused(ws, 'row')).toBeNull();
-    expect(newGroup(ws)).toBeNull();
   });
 
   it('Agent 页可以和目录页并排，不像设置页那样被拆成独立面板区', () => {
@@ -775,7 +783,7 @@ describe('结果面板的打开方式', () => {
 describe('⌘E 最近两块面板区', () => {
   it('在两块之间对跳，只有一块或记住的那块已经不在时不动作', () => {
     const ws = homeOnly();
-    newGroup(ws);
+    newCopyGroup(ws);
     const [first, second] = ws.groups;
     // 新的在前：当前在 second，跳回 first；反过来也一样。
     expect(recentGroupIndex(ws, [second, first])).toBe(0);
@@ -828,5 +836,74 @@ describe('Agent 从哪个目录拉起来', () => {
     ws.prevFocus = settings.id;
     expect(launchDirOf(ws, HOME)).toBe(HOME);
     expect(launchDirOf(ws, '')).toBe('/');
+  });
+});
+
+describe('欢迎页', () => {
+  it('＋ 把欢迎页放进自己的新面板区，并切过去', () => {
+    const ws = homeOnly();
+    const page = makeWelcomePage();
+    newGroup(ws, page);
+    expect(ws.groups).toHaveLength(2);
+    expect(ws.activeGroup).toBe(1);
+    expect(paneIds(ws.groups[1].node)).toEqual([page.id]);
+    expect(ws.focused).toBe(page.id);
+  });
+
+  it('面板区里进来第二块面板时，欢迎页自动关闭', () => {
+    const ws = homeOnly();
+    const welcome = makeWelcomePage();
+    newGroup(ws, welcome);
+    expect(displayedIds(ws)).toEqual([welcome.id]);
+    // 模拟 MCP bay_open 选「当前分组」：在欢迎页那块面板里再分一块。
+    const dir = openDirPage(ws, '/Users/test/Projects', 'group');
+    expect(ws.pages.some((p) => p.id === welcome.id)).toBe(false);
+    expect(displayedIds(ws)).toEqual([dir.id]);
+    expect(paneCount(ws)).toBe(1);
+    expect(ws.focused).toBe(dir.id);
+  });
+
+  it('在欢迎页上「在分栏中打开」也不共存', () => {
+    const ws = homeOnly();
+    const welcome = makeWelcomePage();
+    newGroup(ws, welcome);
+    const dir = splitToPath(ws, '/Users/test/Projects')!;
+    expect(ws.pages.some((p) => p.id === welcome.id)).toBe(false);
+    expect(displayedIds(ws)).toEqual([dir.id]);
+    expect(paneCount(ws)).toBe(1);
+    expect(ws.focused).toBe(dir.id);
+  });
+
+  it('Agent 面板走同一条让位规则', () => {
+    const ws = homeOnly();
+    const welcome = makeWelcomePage();
+    newGroup(ws, welcome);
+    const { page } = openAgent(ws, { focus: false });
+    expect(ws.pages.some((p) => p.id === welcome.id)).toBe(false);
+    expect(displayedIds(ws)).toEqual([page.id]);
+    expect(ws.focused).toBe(page.id);
+  });
+
+  it('replacePage 原位换页：旧页从 pages 里消失，布局与焦点指向新页', () => {
+    const ws = homeOnly();
+    const welcome = makeWelcomePage();
+    newGroup(ws, welcome);
+    const next = makePage('/Users/test/Projects');
+    replacePage(ws, welcome.id, next);
+    expect(ws.pages.some((p) => p.id === welcome.id)).toBe(false);
+    expect(paneIds(curGroup(ws))).toEqual([next.id]);
+    expect(ws.focused).toBe(next.id);
+    expect(ws.prevFocus).toBe(next.id);
+  });
+
+  it('复制工作区：欢迎页复制成新的欢迎页', () => {
+    const ws = homeOnly();
+    const welcome = makeWelcomePage();
+    newGroup(ws, welcome);
+    const copy = duplicateWorkspace(ws);
+    const page = copy.pages.find((p) => p.kind === 'welcome');
+    expect(page).toBeDefined();
+    expect(page!.id).not.toBe(welcome.id);
+    expect(paneIds(copy.groups[1].node)).toEqual([page!.id]);
   });
 });

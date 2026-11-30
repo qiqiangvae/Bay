@@ -268,7 +268,8 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   openTab: { label: (c) => (c.open ? '切换到这个标签' : '在新面板区打开'), enabled: always },
   closeTab: { label: () => '关闭标签', hint: '⌘W', enabled: (c) => c.open },
   single: { label: () => '单栏', enabled: (c) => c.panes > 1 },
-  newGroup: { label: () => '新建面板区', enabled: onDir },
+  // 内容不再依赖目录：拿不到目录时落欢迎页，所以任何页面上都能新建。
+  newGroup: { label: () => '新建面板区', enabled: always },
   reveal: { label: () => '在 Finder 中显示', enabled: (c) => onDir(c) },
   // 右键菜单里的终端入口：和工具栏的打开组用同一个默认终端。
   terminal: {
@@ -320,8 +321,8 @@ export function toolbarHTML(c: ToolbarCtx): string {
   // 非目录页没有文件与视图：不铺一排灰按钮，只剩身份。
   // 隐藏文件与简介都属于文件列表（图标、列表本身或其中一条），没有列表就不出现——入口靠 ⌘⇧. / ⌘I 与设置页。
   if (c.page.kind !== 'dir') {
-    const icon = c.page.kind === 'agent' ? I.spark : c.page.kind === 'translation' ? I.sheet : I.gear;
-    const label = c.page.kind === 'agent' ? 'Agent' : c.page.kind === 'translation' ? '结果' : '设置页';
+    const icon = c.page.kind === 'agent' ? I.spark : c.page.kind === 'translation' ? I.sheet : c.page.kind === 'welcome' ? I.compass : I.gear;
+    const label = c.page.kind === 'agent' ? 'Agent' : c.page.kind === 'translation' ? '结果' : c.page.kind === 'welcome' ? '欢迎页' : '设置页';
     return `<span class="tb-ctx">${icon}${label}</span>`;
   }
 
