@@ -389,6 +389,16 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .chatline { max-width: 92%; padding: 7px 10px; border-radius: 9px; font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
 .chatline.user { align-self: flex-end; background: var(--accent-soft); }
 .chatline.agent { background: var(--chip); }
+
+/* 会话恢复提示：对话流最上面一条，只在恢复/退化的那一次出现。 */
+.chatnote {
+  display: flex; gap: 6px; align-items: flex-start;
+  padding: 6px 9px; border-radius: 8px; font-size: 11.5px; line-height: 1.55;
+  color: var(--accent); background: var(--accent-soft); border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.chatnote .ico { flex: none; font-weight: 700; }
+.chatnote b { font-weight: 600; }
+.chatnote.warn { color: var(--dim); background: var(--chip); border-color: var(--line); }
 /* 上下留白交给第一条自己（margin-top）而不是容器 padding：容器一旦有 padding-top，
    滚起来时正文会从吸顶的卡片头上方那 12px 里露出来一条。 */
 .pane.agent .chat { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 0 12px 12px; }
