@@ -646,16 +646,19 @@ pub fn agent_new_session(
             let _ = reply.send(None);
         }
     }
-    // 存档里的会话 id 一起作废：这条面板从此是新会话，别再拿旧 id 去 load。
+    // 存档里的会话身份一起作废：这条面板从此是新会话，别再拿旧 id 去 load，
+    // 也别再说这段对话是哪个 agent 的（下一条消息会按当时的 agent 重新记）。
     state.edit_history(|history| {
         if page.is_empty() {
             for entry in history.pages.values_mut() {
                 entry.session = None;
                 entry.cwd = None;
+                entry.agent = None;
             }
         } else if let Some(entry) = history.pages.get_mut(&page) {
             entry.session = None;
             entry.cwd = None;
+            entry.agent = None;
         }
     });
     Ok(())
@@ -1344,13 +1347,16 @@ fn archived_session(app: &AppHandle, page: &str) -> Option<PageRef> {
     history.pages.get(page).cloned()
 }
 
-/// 会话一旦建立就写进存档：会话 id 与 cwd 只有 Rust 知道，重启后靠它恢复。
+/// 会话一旦建立就写进存档：会话 id、cwd 与是哪个 agent 起的，重启后靠它恢复，
+/// 会话页也靠 `agent` 说清这段对话归谁——换个 agent 之后不能再拿当前命令顶替。
 fn note_session(app: &AppHandle, page: &str, session: &SessionId, cwd: &Path) {
     let state = app.state::<AgentState>();
+    let command = state.inner.lock().unwrap().command.clone();
     state.edit_history(|history| {
         let entry = history.pages.entry(page.to_string()).or_default();
         entry.session = Some(session.0.to_string());
         entry.cwd = Some(cwd.to_string_lossy().to_string());
+        entry.agent = Some(command);
     });
 }
 

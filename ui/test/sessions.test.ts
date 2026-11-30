@@ -19,7 +19,7 @@ import {
 };
 
 const { store } = await import('../src/state');
-const { addUserLine } = await import('../src/agent');
+const { addUserLine, hydrateHistory } = await import('../src/agent');
 const { pendingSessionDelete, sessionsPaneHTML, setPendingSessionDelete } = await import('../src/sessions');
 
 const pane = (page: string) => ({ type: 'pane', page }) as const;
@@ -44,6 +44,8 @@ function setup(): Workspace {
   // 内置 Claude Code 的启动命令：行里那一列要显示成「Claude Code」而不是整条命令。
   store.agentCommand = 'npx -y @agentclientprotocol/claude-agent-acp';
   setPendingSessionDelete(null);
+  // 存档里的 agent 是模块级的一份记忆：每例开头清掉，免得上一例串过来。
+  hydrateHistory({ index: { [agent.id]: {} }, items: {} }, new Set([agent.id]));
   return ws;
 }
 
@@ -113,6 +115,27 @@ describe('会话页的行', () => {
 
     ws.pages = ws.pages.filter((page) => page.kind !== 'agent');
     expect(bodyOf(sessionsPaneHTML(sessions.id))).toContain('sempty');
+  });
+
+  it('agent 那一列读存档里记的命令，不是当前用的那个', () => {
+    const ws = store.workspaces[0];
+    const agent = ws.pages.find((page) => page.kind === 'agent')!;
+    const sessions = makeSessionsPage();
+    ws.pages.push(sessions);
+    // 这段对话是 Codex 起的；当前命令已经换成 Claude Code。
+    hydrateHistory(
+      {
+        index: { [agent.id]: { session: 's1', agent: 'npx -y @agentclientprotocol/codex-acp' } },
+        items: {},
+      },
+      new Set(ws.pages.map((page) => page.id)),
+    );
+
+    const body = bodyOf(sessionsPaneHTML(sessions.id));
+    expect(body).toContain('Codex');
+    expect(body).not.toContain('Claude Code<');
+    // 和当前 agent 不是同一个：tooltip 里说清这段对话是谁的。
+    expect(body).toContain('这条会话由它建立，当前 agent 是 Claude Code');
   });
 
   it('删除要二次确认：pending 在哪一行，哪一行就换成确认条', () => {

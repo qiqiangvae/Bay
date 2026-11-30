@@ -6,7 +6,7 @@
 //! Agent 是进程级的：全应用一个进程、一个 agent 命令，每块面板只是它的一条 ACP 会话，
 //! 所以 agent 名只写在页头一次，行里不重复。
 
-import { agentRuntime, conversationTitleOf, pageIdOfCard, runningRequestId } from './agent';
+import { agentOfPage, agentRuntime, conversationTitleOf, pageIdOfCard, runningRequestId } from './agent';
 import { agentPaneLabel } from './agentpresets';
 import { esc } from './format';
 import { I } from './icons';
@@ -87,7 +87,7 @@ function rowHTML(workspace: Workspace, page: Page): string {
           </div>
           <div class="smeta">${locationHTML(workspace, page)}</div>
         </div>
-        <span class="sagent" title="${esc(agentName())}">${esc(agentName())}</span>
+        ${agentCell(page)}
         <div class="stail">
           <span class="schip${state.key === 'run' ? ' run' : ''}">${state.label}</span>
           <button class="sdel" data-sessdel="${page.id}" title="删除会话" aria-label="删除会话「${esc(title)}」">${I.trash}</button>
@@ -105,12 +105,30 @@ function locationName(workspace: Workspace, page: Page): string {
   return panes.length > 1 ? `面板区 ${ordinal} 第 ${panes.indexOf(page.id) + 1} 块` : `面板区 ${ordinal}`;
 }
 
-/**
- * 一行里的 agent 名：全应用一个 agent 进程，所有会话共用它（切了 agent 就一起变），
- * 名字先认内置项（Codex / Claude Code），自定义命令才退回 agent 自报的名字。
- */
-function agentName(): string {
+/** 当前这个 agent 的名字：内置项给名字，自定义命令退回 agent 自报的名字。 */
+function currentAgentName(): string {
   return agentPaneLabel(store.agentCommand, agentRuntime().name);
+}
+
+/**
+ * 一行里的 agent 名：先读存档里记的那条启动命令——换过 agent 之后，这段对话仍然是当初那个 agent 的。
+ * 老存档没记（或还没恢复过会话）才退回当前 agent；记的就是当前命令时，借运行期名字显示得好看些。
+ */
+function agentNameOf(page: Page): string {
+  const recorded = agentOfPage(page.id);
+  if (!recorded) return currentAgentName();
+  return agentPaneLabel(recorded, recorded === store.agentCommand ? agentRuntime().name : '');
+}
+
+/** agent 那一格：和当前 agent 不是同一条命令时，用 tooltip 说清「这段对话是谁的」。 */
+function agentCell(page: Page): string {
+  const recorded = agentOfPage(page.id);
+  const name = agentNameOf(page);
+  const hint =
+    recorded && recorded !== store.agentCommand
+      ? `${name}：这条会话由它建立，当前 agent 是 ${currentAgentName()}`
+      : name;
+  return `<span class="sagent" title="${esc(hint)}">${esc(name)}</span>`;
 }
 
 /** 「第一条用户消息的前 16 字」由 `conversationTitleOf` 给，还没写过就是「新会话」。 */

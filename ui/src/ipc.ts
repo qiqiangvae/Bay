@@ -106,8 +106,8 @@ export type AgentHistoryEvent = {
   archived: boolean;
 };
 
-/** 索引里的一块面板：恢复会话要的两样东西。对话条目在单独的文件里。 */
-export type AgentHistoryPage = { session?: string; cwd?: string };
+/** 索引里的一块面板：恢复会话要的两样东西，加上是哪条命令起的会话。对话条目在单独的文件里。 */
+export type AgentHistoryPage = { session?: string; cwd?: string; agent?: string };
 
 export type AgentHistoryFile = {
   version: number;

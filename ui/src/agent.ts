@@ -163,6 +163,8 @@ export function setRunningRequestId(requestId: string | null): void {
 }
 
 const conversations = new Map<string, Conversation>();
+/** 面板 → 存档里记的 agent 启动命令：会话页那一列读它，读不到才退回当前 agent。 */
+const sessionAgents = new Map<string, string>();
 const cardsByRequest = new Map<string, { pageId: string; card: Card }>();
 /** 对话是否贴着底：贴底才跟着新内容滚，往上翻就不动。 */
 const pinned = new Map<string, boolean>();
@@ -176,10 +178,22 @@ export function conversationOf(pageId: string): Conversation {
   return conv;
 }
 
+/** 存档里这块面板的会话是哪个 agent 起的；没有记（老存档、还没恢复过会话）就 undefined。 */
+export function agentOfPage(pageId: string): string | undefined {
+  return sessionAgents.get(pageId);
+}
+
+/** 会话刚落地的这块面板归当前命令了：Rust 那边刚把这条命令写进存档，这边跟着记一份。 */
+export function setAgentOfPage(pageId: string, command: string): void {
+  if (command) sessionAgents.set(pageId, command);
+  else sessionAgents.delete(pageId);
+}
+
 /** 丢掉一个面板的会话（关标签时连对话一起走）。存档也跟着丢：面板都没了，没谁是它的恢复对象。 */
 export function forgetConversation(pageId: string): void {
   composers.delete(pageId);
   pinned.delete(pageId);
+  sessionAgents.delete(pageId);
   const timer = historyTimers.get(pageId);
   if (timer !== undefined) clearTimeout(timer);
   historyTimers.delete(pageId);
@@ -300,7 +314,10 @@ function hydrateCard(raw: unknown): Card | null {
  * 不在场（页已经没了）的存档直接丢，别让文件越攒越大。
  */
 export function hydrateHistory(
-  saved: { index: Record<string, { session?: string; cwd?: string }>; items: Record<string, unknown[]> },
+  saved: {
+    index: Record<string, { session?: string; cwd?: string; agent?: string }>;
+    items: Record<string, unknown[]>;
+  },
   alive: Set<string>,
 ): void {
   for (const pageId of Object.keys(saved.index)) {
@@ -309,6 +326,10 @@ export function hydrateHistory(
       void ipc.agentHistoryForget(pageId).catch(() => {});
       continue;
     }
+    // 会话页那一列要的是「这条会话是谁起的」，不是「现在用的是谁」。
+    const agent = saved.index[pageId]?.agent;
+    if (agent) sessionAgents.set(pageId, agent);
+    else sessionAgents.delete(pageId);
     const stored = saved.items[pageId];
     const items: ChatItem[] = [];
     for (const raw of Array.isArray(stored) ? stored : []) {

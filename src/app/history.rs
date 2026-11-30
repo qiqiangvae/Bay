@@ -1,7 +1,7 @@
 //! Agent 对话存档：一份小索引 + 每个面板一份对话内容。
 //!
 //! `~/Library/Application Support/Bay/agent-conversations.json` 只放恢复会话需要的那点东西
-//! （面板 → 会话 id、建会话时的 cwd）；对话卡片按面板落在
+//! （面板 → 会话 id、建会话时的 cwd、起这条会话的 agent）；对话卡片按面板落在
 //! `agent-conversations/<面板 id>.json`。这样写一块面板不碰别的面板，坏一份也只坏一份。
 //!
 //! 索引是「会话身份」的唯一真相，内容是「卡片内容」的唯一真相，两边互不写对方的字段。
@@ -46,6 +46,10 @@ pub struct PageRef {
     /// 建这条会话时的 cwd：`session/load` 要求与建会话时一致，所以跟 id 一起记。
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cwd: Option<String>,
+    /// 建这条会话时的 agent 启动命令：会话页靠它说清这段对话是哪个 agent 的。
+    /// 别拿「当前用的 agent」顶替——换过 agent 之后那就成了别人的名字。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<String>,
 }
 
 #[derive(Default, Deserialize)]
@@ -55,6 +59,9 @@ struct RawPage {
     session: Option<String>,
     #[serde(default)]
     cwd: Option<String>,
+    /// 建会话时用的 agent 启动命令；旧格式没有，读成 None。
+    #[serde(default)]
+    agent: Option<String>,
     /// 旧格式才有的内联条目；读到就搬进内容文件。
     #[serde(default)]
     items: Option<serde_json::Value>,
@@ -101,6 +108,7 @@ pub fn load(dir: &Path) -> History {
             PageRef {
                 session: entry.session,
                 cwd: entry.cwd,
+                agent: entry.agent,
             },
         );
     }
@@ -193,6 +201,7 @@ mod tests {
             PageRef {
                 session: Some("sess-1".to_string()),
                 cwd: Some("/tmp/x".to_string()),
+                agent: Some("npx -y @agentclientprotocol/claude-agent-acp".to_string()),
             },
         );
         history.save(dir.path()).unwrap();
@@ -205,6 +214,11 @@ mod tests {
         let read = load(dir.path());
         assert_eq!(read.pages["p_1"].session.as_deref(), Some("sess-1"));
         assert_eq!(read.pages["p_1"].cwd.as_deref(), Some("/tmp/x"));
+        // agent 跟着会话一起记：会话页那一列读的就是它，不是「当前用的 agent」。
+        assert_eq!(
+            read.pages["p_1"].agent.as_deref(),
+            Some("npx -y @agentclientprotocol/claude-agent-acp")
+        );
         assert_eq!(load_items(dir.path(), "p_1").unwrap(), items);
     }
 
@@ -256,6 +270,7 @@ mod tests {
             PageRef {
                 session: Some("sess-1".to_string()),
                 cwd: None,
+                agent: None,
             },
         );
         history.save(dir.path()).unwrap();

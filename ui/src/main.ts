@@ -179,6 +179,7 @@ import {
   paintChat,
   parseSlashCommand,
   patchCard,
+  setAgentOfPage,
   setAgentRuntime,
   setDraft,
   setHistoryNotice,
@@ -1956,6 +1957,9 @@ function startAgentIdleTimer(): void {
 function onAgentHistory(payload: AgentHistoryEvent): void {
   touchAgent();
   if (!payload.page) return;
+  // 会话一落地，这块面板在存档里就归当前命令了（Rust 的 `note_session` 刚写进去）：
+  // 换过 agent 之后旧会话会重建成新会话，会话页那一列也得跟着变。
+  setAgentOfPage(payload.page, store.agentCommand);
   if (payload.restored) {
     setHistoryNotice(payload.page, {
       kind: 'restored',
