@@ -750,7 +750,8 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
    栏宽自适应但有下限，放不下就横向滚（render 后滚到最右，当前栏永远露出来）。 */
 .rows.cols { display: flex; height: 100%; }
 .cols .col { flex: 0 0 clamp(180px, 26%, 300px); min-width: 0; display: flex; flex-direction: column; border-right: 0.5px solid var(--line); }
-.cols .col:last-child { border-right: 0; }
+/* 栏不够铺满面板时，最右那一栏吃掉剩下的宽度（不留一条空白）；栏多到溢出时它回到本来的宽度，不压别的栏。 */
+.cols .col:last-child { flex-grow: 1; border-right: 0; }
 .colhead { flex: none; height: 22px; display: flex; align-items: center; padding: 0 10px; color: var(--dim); font-size: calc(var(--list-fs) - 1px); background: var(--bg-head); border-bottom: 0.5px solid var(--line); }
 .colrows { flex: 1; min-height: 0; overflow-y: auto; position: relative; }
 /* 栏里的行不是虚拟滚动的绝对定位行：一栏最多几十条，直接流式排；只留名称一格。 */

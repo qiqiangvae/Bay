@@ -30,7 +30,8 @@
   /* 栏链横向滚动，不压扁栏；当前（最右）栏永远可见，重画后滚到最右。 */
   .cols { flex: 1; min-height: 0; display: flex; overflow-x: auto; overflow-y: hidden; background: var(--list); }
   .col { flex: 0 0 clamp(180px, 26%, 300px); min-width: 0; display: flex; flex-direction: column; border-right: 0.5px solid var(--line); }
-  .col:last-child { border-right: 0; }
+  /* 栏不够铺满面板时，最右那一栏吃掉剩下的宽度；栏多到溢出时它回到本来的宽度。 */
+  .col:last-child { flex-grow: 1; border-right: 0; }
   .colrows { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 0; }
   /* 栏里的行不是虚拟滚动的绝对定位行：一栏最多几十条，直接流式排。 */
   .cols .row { position: static; height: var(--row-h); grid-template-columns: minmax(0, 1fr); }
