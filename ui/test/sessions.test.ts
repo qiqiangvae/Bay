@@ -94,14 +94,18 @@ describe('会话页的行', () => {
     const body = bodyOf(html);
     expect(html).toContain('1 个会话');
     expect(body).toContain('把 README 翻成中文');
-    // Agent 面板在它那块面板区的第 2 块；面板区颜色跟着组走
-    expect(body).toContain('面板区 1');
-    expect(body).toContain('第 2 块');
+    // 位置自己一列（不挤在标题下面）：色点跟着面板区的组色走
+    expect(body).toContain('class="swhere"');
+    expect(body).toContain('面板区 1 · 第 2 块');
+    expect(body).not.toContain('class="smeta"');
     expect(body).toContain('当前');
     expect(body).toContain('data-sessjump="' + agent.id + '"');
-    // agent 名是一列：全应用一个 agent 进程，每行都是同一个名字。
+    // agent 名是一列：读这块面板绑的命令，没绑定才退回默认值。
     expect(body).toContain('class="sagent"');
     expect(body).toContain('Claude Code');
+    // 页头主操作是 26px 的实体按钮，不是小工具控件（.linkbtn）
+    expect(html).toContain('class="snew" data-sessnew="1"');
+    expect(html).not.toContain('linkbtn primary');
   });
 
   it('还没写过消息的会话叫「新会话」，空态只在一条都没有时出现', () => {

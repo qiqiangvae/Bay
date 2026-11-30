@@ -50,6 +50,19 @@ body.proto {
 
 /* ============ 会话页（这一段将来要进 style.css） ============ */
 .ssum { flex: none; font-size: 11.5px; color: var(--dim); font-variant-numeric: tabular-nums; }
+
+/* 页头主操作：页头是 33px，它按 26px 的控件档做；强调色只给这一处，别的都是灰线 */
+.snew {
+  display: inline-flex; align-items: center; gap: 6px; flex: none;
+  height: 26px; padding: 0 12px 0 10px; border: 0; border-radius: 7px;
+  background: var(--accent-sel); color: #fff;
+  font: inherit; font-size: 12.5px; font-weight: 500; cursor: default;
+  transition: background-color 120ms ease;
+}
+.snew .g { width: 12px; height: 12px; flex: none; stroke-width: 1.8; }
+.snew:hover { background: color-mix(in srgb, var(--accent-sel) 88%, #000); }
+.snew:active { background: color-mix(in srgb, var(--accent-sel) 78%, #000); }
+.snew:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .sessbody { flex: 1; min-height: 0; overflow: auto; padding: 4px 0 28px; container: sess / inline-size; }
 
 .sgrp { margin: 0; }

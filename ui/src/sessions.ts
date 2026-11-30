@@ -41,16 +41,15 @@ function stateOf(page: Page): SessionState {
   return { key: 'sleep', label: '休眠' };
 }
 
-/** 位置读数：面板区 N（色点＝那块面板区的颜色）· 第几块；面板区里只有一块时不写「第几块」。 */
+/** 位置那一格：面板区 N · 第 k 块（色点＝那块面板区的颜色）；只装一块时不写「第几块」。 */
 function locationHTML(workspace: Workspace, page: Page): string {
   const index = groupIndexOf(workspace, page.id);
   if (index < 0) return '';
   const group = workspace.groups[index];
   const ordinal = groupOrder(workspace).indexOf(index) + 1;
   const panes = paneIds(group.node);
-  const block =
-    panes.length > 1 ? `<span class="sepn">·</span><span class="sloc">第 ${panes.indexOf(page.id) + 1} 块</span>` : '';
-  return `<span class="sloc" style="--c:${COLOR_HEX[group.color]}"><i class="gdot"></i>面板区 ${ordinal}</span>${block}`;
+  const block = panes.length > 1 ? ` · 第 ${panes.indexOf(page.id) + 1} 块` : '';
+  return `<span class="swhere" style="--c:${COLOR_HEX[group.color]}" title="面板区 ${ordinal}${block}"><i class="gdot"></i>面板区 ${ordinal}${block}</span>`;
 }
 
 /** 这一行的面板是不是正握着键盘：同一工作区、同一面板区、同一块。 */
@@ -90,13 +89,11 @@ function rowHTML(workspace: Workspace, page: Page): string {
   return `<li class="srow" data-st="${state.key}" data-page="${page.id}">
         <button class="srowhit" data-sessjump="${page.id}" aria-label="${label}"></button>
         <i class="sdot"></i>
-        <div class="smain">
-          <div class="sline">
-            <span class="stitle${blank ? ' blank' : ''}">${esc(title)}</span>
-            ${isCurrent(workspace, page) ? '<span class="snow">当前</span>' : ''}
-          </div>
-          <div class="smeta">${locationHTML(workspace, page)}</div>
+        <div class="sline">
+          <span class="stitle${blank ? ' blank' : ''}">${esc(title)}</span>
+          ${isCurrent(workspace, page) ? '<span class="snow">当前</span>' : ''}
         </div>
+        ${locationHTML(workspace, page)}
         ${agentCell(page)}
         ${tailHTML(page, state, title)}
       </li>`;
@@ -148,7 +145,7 @@ function headHTML(pageId: string, pages: Page[]): string {
         <span class="ttl">${I.convo}会话</span>
         <span class="ssum">${esc(summaryHTML(pages))}</span>
         <span class="sp"></span>
-        <button class="linkbtn primary" data-sessnew="1">${I.plus}新会话</button>
+        <button class="snew" data-sessnew="1">${I.plus}新会话</button>
         ${paneChromeHTML(pageId)}
       </div>`;
 }
@@ -161,7 +158,7 @@ export function sessionsPaneHTML(pageId: string): string {
   const pages = groups.flatMap((group) => group.pages);
   const body = pages.length
     ? groups.map((group) => sectionHTML(group.workspace, group.pages)).join('')
-    : `<div class="sempty">${I.convo}<b>还没有 Agent 会话</b><p>Agent 会话跟着面板走：开一块 Agent 面板，这里就多一行。</p><button class="linkbtn primary" data-sessnew="1">打开 Agent 面板</button></div>`;
+    : `<div class="sempty">${I.convo}<b>还没有 Agent 会话</b><p>Agent 会话跟着面板走：开一块 Agent 面板，这里就多一行。</p><button class="snew" data-sessnew="1">打开 Agent 面板</button></div>`;
   return `<section class="pane${ws().focused === pageId ? ' focused' : ''} sess" data-pane="${pageId}">
       ${headHTML(pageId, pages)}
       <div class="sessbody">${body}</div>
