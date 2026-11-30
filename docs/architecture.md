@@ -810,7 +810,8 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 
 - **入口**：行右键「用 Bay 编辑」（`editText`，`open` 与 `openWith` 之间，只对单选且文本类出现）与 `⌘↵`。文本类判定在 `textfile.ts`：扩展名白名单 + 几个固定文件名（`Makefile` / `.gitignore` / `LICENSE` 之类），只认名字不读内容——每次右键去嗅探 8KB 会让菜单卡一下。真正的编码判定在 `read_text`，判不过就落到只读说明卡。
 - **开在哪**：`openEditorPage` 先看当前面板区里有没有编辑页：有就换它里面的文件并聚焦，没有就按 `openResultPage` 的方式在右侧分一块。焦点给新面板，左侧目录页的选中与滚动不动。
-- **三态**：同一个 CodeMirror 视图，形态只是 `Compartment` 的一层扩展——`edit` 是行号 + 等宽源码；`live` 把 markdown 标记用装饰藏起来（标题、粗斜体、行内代码、链接、引用、代码块换样式），光标所在行不藏，否则改不了那个标记；`preview` 是同一套装饰的全藏版 + `readOnly`，点击不进编辑。换形态不动撤销栈与光标。装饰来自 `syntaxTree` 的可视区遍历，块级收起（`block` 装饰）只能从 `StateField` 出，所以围栏那两行只隐藏文字、不收起整行。
+- **三态**：同一个 CodeMirror 视图，形态只是 `Compartment` 的一层扩展——`edit` 是行号 + 等宽源码；`live` 把 markdown 标记用装饰藏起来（标题、粗斜体、行内代码、链接、引用、代码块换样式），光标所在行不藏，否则改不了那个标记；`preview` 是同一套装饰的全藏版 + `readOnly`，点击不进编辑。换形态不动撤销栈与光标。行内装饰来自 `syntaxTree` 的可视区遍历（`ViewPlugin`）；块级装饰只能由 `StateField` 出，所以围栏那两行只隐藏文字、不收起整行，跨行的表格走下面那条路。
+- **表格**：GFM 表格是唯一跨行的结构，整段换成一张 HTML 表（`ui/src/mdtables.ts` 的 `tableField` + `TableWidget`）。判定口径跟原型一致（`ui/src/markdown.ts`）：行首是 `|`，第二行是分隔行，之后连续的 `|` 行都是表体；代码围栏（``` / ~~~）里的管道行只是示例，不表格化。表头进 `th`、分隔行丢掉、单元格里的粗体 / 斜体 / 行内代码 / 链接转成 HTML（链接只留文字，不发导航）。实时态光标进表（点表格也把光标放进去）就撤掉这块装饰、露回源码；预览态一律渲染。列不对齐、`:---:` 的对其忽略，单元格里未转义的 `|` 会被切断——都按原型的最小口径。`StateField` 在正文改动时重扫全文，只挪光标时只重算哪几张表要露源码。
 - **自动保存**：正文变化 800ms 后写一次；切形态、关面板、切标签前各补一次。写盘带 `expectMtimeMs`：磁盘被外部改过就回 `conflict`，面板顶部出一条「载入磁盘 / 保留我的」，前者重读（撤销栈从头开始），后者带 `null` 再写一次。存盘失败（只读、磁盘满）同一条位置换成错误文案，不弹窗。
 - **只读兜底**：`notText` / `tooLarge` / 读不到，面板里是一张说明卡（用默认应用打开 / 快速预览），不装编辑器。
 - **键盘归属**：焦点在 `.cm-editor` 里时，只有两个窗口级组合键归 Bay——`⌘W` 关标签、`⌘S`（`⌘\` 同义）收侧栏；其余按键一律还给编辑器：打字、`⌘Z` 撤销、`⌘A` 全选、`⌘F` 在文件里找（编辑器自己开搜索面板）都不该落到文件操作上。编辑页没有保存快捷键，`⌘S` 不存盘。
@@ -933,10 +934,10 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 
 ## 16. 测试策略
 
-`cargo test` **103 项**、`pnpm test` **348 项**（26 个文件），全部是单测，没有集成测试与端到端。
+`cargo test` **103 项**、`pnpm test` **358 项**（28 个文件），全部是单测，没有集成测试与端到端。
 
 - **Rust**：`pathutil`（NFC / 大小写 / 父子 / 命名 / 冲突命名）、`browse`（隐藏过滤、包与扩展名、错误码映射；搜索剪枝与跳过计数、`!` 例外、`.bayignore`）、`ops`（目录树复制、移动、跳过 / 覆盖、进子树拒绝、重命名与大小写重命名、mkdir、取消、移动合并目录、跳过留在源、分块复制两处取消、失败时带出已落盘条目、同文件判定）、`volumes`、`watch`、`fonts`、`apps`、`measure`、`archive`（后缀识别、越界成员、剥目录判断、用 ditto / bsdtar 在临时目录里真压真解一遍）、`agent`（流式 kind 映射、stopReason 线名）、`text`（LF / CRLF+BOM 往返、落单 `\r`、二进制与超大拒绝、mtime 冲突与强制覆盖、目录与缺失文件）、`commands`（state.json 备份、panic 回 `OpDone` 且不毒化锁、毒化锁后仍能跑完操作）、`open_request`（file URL → 路径、argv 只留存在的非开关参数、队列去重与取空）。
-- **前端**：纯函数与表（`layout` / `workspace` / `actions` / `menu` / `settings` / `sidebar` / `state` / `panes` / `fileicons` / `undo` / `list` / `drag` / `clip` / `size` / `accent` / `apps` / `format` / `inspector` / `agent` / `agentpresets` / `translate` / `result` / `textfile`），覆盖面板树不变量、动作可用性与场景顺序、`state.json` 读回与降级、撤销反推、拖放落点、换目录先取消上一条请求、observer 重绑、按在场页面清理会话与结果。
+- **前端**：纯函数与表（`layout` / `workspace` / `actions` / `menu` / `settings` / `sidebar` / `state` / `panes` / `fileicons` / `undo` / `list` / `drag` / `clip` / `size` / `accent` / `apps` / `format` / `inspector` / `agent` / `agentpresets` / `translate` / `result` / `textfile` / `markdown` / `mdtables`），覆盖面板树不变量、动作可用性与场景顺序、`state.json` 读回与降级、撤销反推、拖放落点、换目录先取消上一条请求、observer 重绑、按在场页面清理会话与结果。
 - **没有自动测试的地方**（靠手测或读码）：`main.ts` 的交互编排（`runAction` / `runMenu` / 操作队列 / 撤销接线）、`ipc.ts` 的名字对齐（`tsc` 只兜类型不兜名字）、`platform/*` 的 AppKit 调用、系统剪贴板的读写（会碰真实剪贴板，不放进自动测试）、真实的 ACP 会话与掉线网络卷。改这些地方时按 §9 的流程逐条手测。
 
 ## 17. 里程碑
@@ -1038,3 +1039,4 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 - 2026-11-29：刷新给出可见反馈——刷新图标一直转 + 面板顶上一段不定长进度线，至少留 320ms，8s 兜底。
 - 2026-11-30：包（`.app` 等）改用系统真图标（`bundle_icons` 批量取、按路径＋修改时间＋尺寸缓存），列表 32px / 图标视图 96px，取不到退回主题图标；图标主题只管其余条目。
 - 2026-11-30：编辑页里的 `⌘S` / `⌘\` 还给侧栏收起（原先被编辑器吞掉），编辑页只放行 `⌘W` 与这两个收起键。
+- 2026-11-30：编辑页渲染 GFM 表格：跨行结构走 `StateField` 的块级装饰换成 HTML 表，实时态光标进表露源码，预览态一律渲染。
