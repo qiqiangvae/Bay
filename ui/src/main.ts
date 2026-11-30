@@ -356,6 +356,28 @@ function renderStatusBar(): void {
   paintToolbar(targets, target?.pageId ?? null);
 }
 
+/* ---- 对话存档：只给真显示出来的面板读 ---- */
+
+/** 已经问过存档的面板：一块只问一次，读不出来就当没存过。 */
+const historyAsked = new Set<string>();
+
+/**
+ * 眼下的 Agent 面板才读它那一份对话：没显示在眼前的留着，等它真被显示再读。
+ * 启动时因此只碰当前工作区的那一两块，别的面板不进内存。
+ */
+function hydrateShownAgents(): void {
+  const pages = displayedIds(w()).filter((id) => pageOf(id)?.kind === 'agent' && !historyAsked.has(id));
+  if (!pages.length) return;
+  for (const id of pages) historyAsked.add(id);
+  void ipc
+    .agentHistoryLoad(pages)
+    .then((file) => {
+      hydrateHistory(file, alivePageIds());
+      for (const id of pages) paintChat(id);
+    })
+    .catch(() => {});
+}
+
 function renderAll(): void {
   noteActiveGroup();
   const win = document.getElementById('win');
@@ -372,6 +394,7 @@ function renderAll(): void {
   if (!store.rail) win?.classList.remove('peek');
   hideTip();
   renderSidebar();
+  hydrateShownAgents();
   renderPanes();
   ensureListings();
   syncWatchers();
@@ -5185,11 +5208,7 @@ async function boot(): Promise<void> {
   }
   for (const workspace of store.workspaces) ensureInvariants(workspace, store.home);
   syncPlaceTabs();
-  // 上次的对话先摆回来：只读还活着的面板，别把整份存档都拉进内存。
-  // 能不能接上上文是下一步的事（agent:history 会说结果）。
-  const alive = alivePageIds();
-  const savedConversations = await ipc.agentHistoryLoad([...alive]).catch(() => null);
-  if (savedConversations) hydrateHistory(savedConversations, alive);
+  // 对话存档不在这儿拉：哪块 Agent 面板真显示出来，renderAll 才去读它那一份。
   startAgentIdleTimer();
   hooks.editorLine = (pageId) => {
     const page = pageOf(pageId);
