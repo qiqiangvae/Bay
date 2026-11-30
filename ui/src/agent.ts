@@ -927,10 +927,19 @@ function statusHTML(state: PaneStatus): string {
 
 /** 输入框里认识的命令：菜单和发送时用的是同一份，别各写一套。 */
 export const SLASH_COMMANDS: { name: string; desc: string }[] = [
-  { name: 'translate', desc: '翻译引用的文件' },
+  { name: 'translate', desc: '翻译引用的文件或后面的文字' },
   { name: 'lang', desc: '换目标语言' },
   { name: 'clear', desc: '清空对话，开新会话' },
 ];
+
+/**
+ * 发送时解析这一行：命令名 + 命令后面那段（`/translate 你好` → args 是「你好」）。
+ * 参数不在这里丢掉——`/translate` 的原文就在里面，没引用文件时全靠它。
+ */
+export function parseSlashCommand(draft: string): { name: string; args: string } | null {
+  const found = /^\/(\w+)\s*([\s\S]*)$/.exec(draft);
+  return found ? { name: found[1], args: found[2].trim() } : null;
+}
 
 /** 输入框里打了 `/xx`：返回名字前缀命中的命令。 */
 export function slashMatches(draft: string): { name: string; desc: string }[] {

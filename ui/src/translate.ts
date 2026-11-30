@@ -115,11 +115,12 @@ export const TRANSLATE_RULES = [
 ].join('\n');
 
 /**
- * 一轮翻译发出去的那条用户消息：只有目标语言与要翻的东西。
- * 规则不在这条消息里重复——它在系统提示词里（见 `TRANSLATE_RULES`）。
+ * 一轮翻译发出去的那条用户消息：只有目标语言与要翻的东西——文件路径，或者原文本身
+ * （`/translate` 后面写的文字、对话里贴的一段都走这里）。规则不在这条消息里重复，
+ * 它在系统提示词里（见 `TRANSLATE_RULES`）。
  */
-export function buildPrompt(path: string, lang: TranslateLang): string {
-  return `翻成${LANG_LABEL[lang]}：${path}`;
+export function buildPrompt(source: string, lang: TranslateLang): string {
+  return `翻成${LANG_LABEL[lang]}：${source}`;
 }
 
 /** 卡片上显示的译文：取 `<dst>` 里的段，流式中还没闭合的最后一段也带上。 */

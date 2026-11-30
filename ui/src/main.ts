@@ -176,6 +176,7 @@ import {
   hydrateHistory,
   pageIdOfCard,
   paintChat,
+  parseSlashCommand,
   patchCard,
   setAgentRuntime,
   setDraft,
@@ -2089,7 +2090,7 @@ function dropRefs(pageId: string, paths: string[]): void {
 /** 输入框发送：没有 agent 就照翻译那条路起一次；一轮一张卡片，串行发。 */
 async function sendChat(pageId: string): Promise<void> {
   const composer = composerOf(pageId);
-  const text = composer.draft.trim();
+  let text = composer.draft.trim();
   if (!text) {
     // 只引用了文件还没写指令：别发一个没有要求的请求出去。
     if (composer.refs.length) toast('写完指令再发送');
@@ -2100,29 +2101,34 @@ async function sendChat(pageId: string): Promise<void> {
     return;
   }
   // 斜杠命令：只有这几条，别猜。
-  const command = /^\/(\w+)\s*([\s\S]*)$/.exec(text);
+  const command = parseSlashCommand(text);
   if (command) {
-    const [, name] = command;
-    if (name === 'clear') {
+    if (command.name === 'clear') {
       await refreshConversation(pageId);
       return;
     }
-    if (name === 'lang') {
+    if (command.name === 'lang') {
       toast(`目标语言：${LANG_LABEL[store.translateLang]}（设置里改）`);
       return;
     }
-    if (name === 'translate') {
+    if (command.name === 'translate') {
       const refs = [...composer.refs];
-      if (!refs.length) {
-        toast('先拖一个文件进来，或选中文件后用右键「翻译」');
+      // 有引用就翻这批文件；没有的话，命令后面那段文字自己就是原文，
+      // 翻成设置里的目标语言，往下走普通对话那条路（成品照样进译文面板）。
+      if (refs.length) {
+        clearComposer(pageId);
+        await translatePaths(refs, pageId);
         return;
       }
-      clearComposer(pageId);
-      await translatePaths(refs, pageId);
+      if (!command.args) {
+        toast('翻文件就把文件拖进来当引用；翻文字就写在 /translate 后面');
+        return;
+      }
+      text = buildPrompt(command.args, store.translateLang);
+    } else {
+      toast(`没有这个命令：/${command.name}`);
       return;
     }
-    toast(`没有这个命令：/${name}`);
-    return;
   }
   if (!(await ensureAgent())) return;
   const refs = [...composer.refs];
