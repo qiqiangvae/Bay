@@ -115,7 +115,7 @@ body {
 .wsrow > #wsbar { flex: 1; min-width: 0; display: flex; align-items: center; gap: 16px; }
 /* 工作区少（≤4）时色点不占独立行：缩成一排塞进标题行、名字左侧，放不下时横向滚（不显滚动条） */
 /* 高度必须兜住当前点那圈 19px 的环：容器只有 11px 时 overflow-y 会把它上下裁平 */
-.ws-inline { flex: 0 1 auto; min-width: 0; height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 2px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; scroll-behavior: smooth; }
+.ws-inline { flex: 0 1 auto; min-width: 0; height: 22px; display: flex; align-items: center; gap: 6px; padding: 0 6px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; scroll-behavior: smooth; }
 .ws-inline::-webkit-scrollbar { display: none; }
 /* 工作区多时才独占一行跑马灯：当前点强调、两侧按距离淡化，溢出横向滚、切换后当前点滚到中间。
    空行不显示（:not(:empty) 才亮，渲染层只负责把 innerHTML 清空）。两端 10px 渐隐做灯带的边。 */
