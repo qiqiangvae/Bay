@@ -29,6 +29,10 @@ body {
   --chip: rgba(0, 0, 0, 0.055); --ok: #2e9e5b; --code-bg: rgba(0, 0, 0, 0.045);
   /* 代码高亮 token（editor.ts 的 DATA_HIGHLIGHT）：键 / 值 / 数字·布尔·null·日期 / 注释 */
   --syn-key: #0b6a92; --syn-str: #a1540a; --syn-num: #7b3fb5; --syn-com: #73737a;
+  /* 命中笔迹：正文里的荧光笔与查找栏里「第几处」那个数共用同一个色 */
+  --match-ink: #a35400;
+  /* 强调色当文字用：浅底上要够读，所以是压暗过的那一档 */
+  --accent-ink: #17786c;
   --sel-dim: rgba(0, 0, 0, 0.13);
   /* 侧栏宽度由 applySizes 写到 :root；三条列宽是没拖过的面板的默认值，拖过的面板自己写内联变量 */
   --sb-w: 246px; --rail-w: 80px; --c-date: 118px; --c-size: 76px; --c-kind: 96px;
@@ -58,6 +62,7 @@ body {
     --hover: rgba(255, 255, 255, 0.06); --accent: #3fb6a8; --accent-sel: #17786c; --danger: #ff6961;
     --chip: rgba(255, 255, 255, 0.09); --ok: #3ddc84; --code-bg: rgba(255, 255, 255, 0.07);
     --syn-key: #63b6dd; --syn-str: #dda05a; --syn-num: #b78fe0; --syn-com: #85858c;
+    --match-ink: #ffb056; --accent-ink: #3fb6a8;
     --sel-dim: rgba(255, 255, 255, 0.16); --accent-soft: rgba(63, 182, 168, 0.2); --marq-halo: rgba(255, 255, 255, 0.3);
     --tint-blue: rgba(10, 132, 255, 0.20); --sel-blue: rgba(10, 132, 255, 0.24); --tint-purple: rgba(191, 90, 242, 0.20); --sel-purple: rgba(191, 90, 242, 0.24);
     --tint-orange: rgba(255, 159, 10, 0.20); --sel-orange: rgba(255, 159, 10, 0.24); --tint-green: rgba(48, 209, 88, 0.18); --sel-green: rgba(48, 209, 88, 0.22);
@@ -73,6 +78,10 @@ body {
   --chip: rgba(0, 0, 0, 0.055); --ok: #2e9e5b; --code-bg: rgba(0, 0, 0, 0.045);
   /* 代码高亮 token（editor.ts 的 DATA_HIGHLIGHT）：键 / 值 / 数字·布尔·null·日期 / 注释 */
   --syn-key: #0b6a92; --syn-str: #a1540a; --syn-num: #7b3fb5; --syn-com: #73737a;
+  /* 命中笔迹：正文里的荧光笔与查找栏里「第几处」那个数共用同一个色 */
+  --match-ink: #a35400;
+  /* 强调色当文字用：浅底上要够读，所以是压暗过的那一档 */
+  --accent-ink: #17786c;
   --sel-dim: rgba(0, 0, 0, 0.13); --accent-soft: rgba(31, 143, 129, 0.13); --marq-halo: rgba(255, 255, 255, 0.6);
   --seg-on: #fff; --switch-off: rgba(0, 0, 0, 0.14); --row-alt: rgba(0, 0, 0, 0.032);
 }
@@ -82,6 +91,7 @@ body {
   --hover: rgba(255, 255, 255, 0.06); --accent: #3fb6a8; --accent-sel: #17786c; --danger: #ff6961;
   --chip: rgba(255, 255, 255, 0.09); --ok: #3ddc84; --code-bg: rgba(255, 255, 255, 0.07);
   --sel-dim: rgba(255, 255, 255, 0.16); --accent-soft: rgba(63, 182, 168, 0.2); --marq-halo: rgba(255, 255, 255, 0.3);
+  --match-ink: #ffb056; --accent-ink: #3fb6a8;
   --tint-blue: rgba(10, 132, 255, 0.20); --sel-blue: rgba(10, 132, 255, 0.24); --tint-purple: rgba(191, 90, 242, 0.20); --sel-purple: rgba(191, 90, 242, 0.24);
   --tint-orange: rgba(255, 159, 10, 0.20); --sel-orange: rgba(255, 159, 10, 0.24); --tint-green: rgba(48, 209, 88, 0.18); --sel-green: rgba(48, 209, 88, 0.22);
   --tint-pink: rgba(255, 55, 95, 0.18); --sel-pink: rgba(255, 55, 95, 0.22);
@@ -1466,9 +1476,42 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 .ed-host .cm-cursor { border-left-color: var(--accent); }
 .ed-host .cm-selectionBackground, .ed-host .cm-editor:focus .cm-selectionBackground { background: var(--accent-soft) !important; }
 .ed-host .cm-panels { background: var(--bg-head); color: var(--text); border-color: var(--line); }
-.ed-host .cm-panels input, .ed-host .cm-panels button { font: inherit; font-size: 11.5px; }
+.ed-host .cm-panels-top { border-bottom: 0; }
 .ed-host .cm-searchMatch { background: rgba(255, 159, 10, 0.28); }
 .ed-host .cm-searchMatch-selected { background: rgba(255, 159, 10, 0.55); }
+/* 「同一段文字的其他出现」默认是荧光绿 #99ff7780，跟命中的橙打架；收成中性一档 */
+.ed-host .cm-selectionMatch { background: var(--sel-dim); }
+
+/* 查找栏：一条 30px 的窄栏，形制与 Agent 对话那条查找条一致（图标键 / 等宽计数 / 细线） */
+.ed-find { background: var(--bg-head); border-bottom: 0.5px solid var(--line); color: var(--dim); }
+.ed-find .efrow { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 4px 8px; flex-wrap: wrap; }
+.ed-find .efrow[hidden], .ed-find .efbtn[hidden] { display: none; }
+.ed-find .efin { flex: 1; min-width: 70px; height: 22px; padding: 0 7px; border: 0.5px solid var(--line); border-radius: 5px; background: var(--list); color: var(--text); font: inherit; font-size: 12px; outline: none; user-select: text; }
+.ed-find .efin::placeholder { color: var(--dim); }
+.ed-find .efin:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.ed-find .efcnt { flex: none; min-width: 42px; text-align: right; font: 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; letter-spacing: 0.2px; color: var(--dim); }
+.ed-find .efcnt b { font-weight: 400; color: var(--match-ink); }
+.ed-find .efcnt.err { color: var(--danger); }
+.ed-find .efopts { display: flex; align-items: center; gap: 2px; flex: none; }
+.ed-find .efopt { height: 20px; min-width: 23px; padding: 0 5px; border: 0; border-radius: 5px; background: transparent; color: var(--dim); font: inherit; font-size: 11.5px; letter-spacing: 0.2px; cursor: default; }
+.ed-find .efopt:hover { background: var(--hover); color: var(--text); }
+.ed-find .efopt[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent-ink); font-weight: 500; }
+.ed-find .efopt:focus-visible, .ed-find .efbtn:focus-visible, .ed-find .eftext:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ed-find .efnav { display: flex; align-items: center; gap: 6px; flex: none; margin-left: auto; }
+.ed-find .efsep { width: 0.5px; height: 14px; flex: none; background: var(--line); }
+.ed-find .efbtn { width: 20px; height: 20px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--dim); font: inherit; font-size: 13px; line-height: 1; cursor: default; }
+.ed-find .efbtn:hover:not(:disabled) { background: var(--hover); color: var(--text); }
+.ed-find .efbtn:disabled { opacity: 0.3; }
+.ed-find .efbtn .g { width: 12px; height: 12px; }
+.ed-find .efup .g { transform: rotate(180deg); }
+/* 左角标＝展开替换：收起时朝右，展开时朝下 */
+.ed-find .efchev { width: 22px; }
+.ed-find .efchev .g { transform: rotate(90deg); transition: transform 0.12s var(--ease); }
+.ed-find .efchev[aria-expanded="false"] .g { transform: none; }
+.ed-find .efrep { padding-left: 36px; }
+.ed-find .eftext { height: 22px; flex: none; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font: inherit; font-size: 11.5px; cursor: default; }
+.ed-find .eftext:hover:not(:disabled) { background: var(--hover); }
+.ed-find .eftext:disabled { color: var(--dim); opacity: 0.45; }
 
 /* markdown 的渲染：藏起来的是标记，留下的是样式。 */
 .cm-line.cm-h1 { font-size: 21px; font-weight: 650; line-height: 1.4; letter-spacing: -0.2px; padding-top: 6px; }
