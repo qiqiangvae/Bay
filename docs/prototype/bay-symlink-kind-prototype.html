@@ -1,0 +1,191 @@
+<!doctype html>
+<!--
+  原型：「种类」列把符号链接写成「替身」——那不是文件类型，是链接形态，读者看不懂。
+  改法：种类列只写目标真正的类型（HEIC 图像 / 文件夹 / 应用程序），是不是链接另加一枚链环标识。
+  已采用 B（种类后图标，默认就是它）；A / C 留着对照：
+    A 名称后一枚链环图标（名字那列有富余，但标识离「种类」远）
+    B 种类列类型后一枚链环图标（类型太长时只截文字，标识不跟着丢）
+    C 种类列「类型 · 链接」纯文字（96px 下会被截成「类型 · 链…」）
+  右上角简介也带同一枚标识；「链接指向」那行照旧写明目标。
+  样式直接吃 ui/src/style.css，改 app 的样式这里会跟着变。
+-->
+<html lang="zh-CN" data-theme="light" data-skin="islands" data-opt="b">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bay · 链接的种类怎么标</title>
+<link rel="stylesheet" href="../../ui/src/style.css">
+<style>
+  /* 只有 app 由系统/JS 提供、原型里没法复现的几处，其余一律吃 style.css */
+  html, body { height: 100%; margin: 0; background: var(--bg); overflow: hidden; }
+  body { display: flex; flex-direction: column; }
+  .win { flex: 1; min-height: 0; border-radius: 0; }
+  /* 方案切换条：不是 app 的一部分 */
+  .bar { flex: none; display: flex; align-items: center; gap: 10px; height: 44px; padding: 0 14px; border-bottom: 1px solid var(--line); background: var(--bg-head); color: var(--dim); font-size: 12px; }
+  .bar .seg { display: flex; gap: 2px; padding: 2px; border-radius: 7px; background: var(--chip); }
+  .bar button { height: 22px; padding: 0 9px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font: inherit; font-size: 11.5px; cursor: default; }
+  .bar button.on { background: var(--list); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); font-weight: 600; }
+  .bar .note { margin-left: auto; opacity: 0.7; }
+
+  /* ============ 链接标识：三种位置共用这一份外观 ============ */
+  .mk { flex: none; display: inline-grid; place-items: center; color: var(--dim); }
+  .mk .g { width: 12px; height: 12px; stroke-width: 1.35; }
+  .mktext { flex: none; color: var(--dim); }
+  .row.sel .mk, .row.sel .mktext { color: rgba(255, 255, 255, 0.9); }
+  .pane:not(.focused) .row.sel .mk, .pane:not(.focused) .row.sel .mktext { color: var(--dim); }
+  /* A：名称后留一点缝，别贴着省略号 */
+  html[data-opt="a"] .c-name .mk { margin-left: 1px; }
+  html[data-opt="a"] .hero .name .mk { margin-left: 4px; vertical-align: -2px; }
+  /* B：种类格改成「文字 + 图标」一行，长了只截文字 */
+  html[data-opt="b"] .row > .c-kind { display: flex; align-items: center; gap: 5px; }
+  html[data-opt="b"] .row > .c-kind > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  html[data-opt="b"] .drawer .kind { display: flex; align-items: center; justify-content: center; gap: 5px; }
+  html[data-opt="c"] .drawer .kind { display: flex; align-items: center; justify-content: center; gap: 3px; }
+</style>
+</head>
+<body>
+
+<div class="bar">
+  <span>标识位置</span>
+  <div class="seg" data-k="opt">
+    <button data-v="a">A 名称后图标</button>
+    <button data-v="b" class="on">B 种类后图标（已采用）</button>
+    <button data-v="c">C 类型 · 链接</button>
+    <button data-v="now">改前（替身）</button>
+  </div>
+  <span>明暗</span>
+  <div class="seg" data-k="theme">
+    <button data-v="light" class="on">亮</button><button data-v="dark">暗</button>
+  </div>
+  <span>简介</span>
+  <div class="seg">
+    <button data-drawer="off" class="on">收起</button><button data-drawer="on">展开</button>
+  </div>
+  <span class="note">简介展开时会盖住右侧「大小 / 种类」两列——看列表时先收起</span>
+</div>
+
+<div class="win">
+  <main class="main">
+    <div class="panes" data-count="1">
+      <section class="pane focused">
+        <div class="pathbar">
+          <button class="navbtn" title="后退"><svg class="g" viewBox="0 0 16 16"><path d="M10 3.5 5.5 8l4.5 4.5" /></svg></button>
+          <button class="navbtn" title="前进" disabled><svg class="g" viewBox="0 0 16 16"><path d="M6 3.5 10.5 8 6 12.5" /></svg></button>
+          <div class="crumbs"><button class="crumb">主目录</button><span class="sep">›</span><button class="crumb">Desktop</button><span class="sep">›</span><button class="crumb cur">临时文件</button></div>
+        </div>
+        <div class="list">
+          <div class="head">
+            <div class="sorted" data-sort="name">名称<span class="arrow">▲</span></div>
+            <div data-sort="mtime">修改日期</div><div data-sort="size">大小</div><div data-sort="kind">种类</div>
+          </div>
+          <div class="rows" id="rows"></div>
+        </div>
+        <aside class="drawer" aria-label="简介">
+          <div class="ihead">简介<button class="x" type="button" title="收起简介 Esc">×</button></div>
+          <div class="ibody" id="drawer-body"></div>
+          <div class="acts" id="drawer-acts"></div>
+        </aside>
+      </section>
+    </div>
+  </main>
+</div>
+
+<script>
+  const ICO = {
+    folder: '<svg class="g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg>',
+    app: '<svg class="g" viewBox="0 0 16 16"><rect x="2.4" y="2.4" width="11.2" height="11.2" rx="2.6"/><circle cx="6" cy="6" r=".9" fill="currentColor" stroke="none"/><circle cx="10" cy="6" r=".9" fill="currentColor" stroke="none"/><circle cx="6" cy="10" r=".9" fill="currentColor" stroke="none"/><circle cx="10" cy="10" r=".9" fill="currentColor" stroke="none"/></svg>',
+    file: '<svg class="g" viewBox="0 0 16 16"><path d="M3.2 2.4h6.2l3.2 3.2v7.6H3.2z"/><path d="M9.4 2.4v3.2h3.2"/></svg>',
+  };
+  /* 链环：两节相扣，和「链接指向」那句话是同一个意思 */
+  const LINK = '<span class="mk" title="符号链接"><svg class="g" viewBox="0 0 16 16"><path d="M6.4 9.6 9.6 6.4"/><path d="M7.4 4.4 8.8 3a2.8 2.8 0 0 1 4 4l-1.4 1.4"/><path d="M8.6 11.6 7.2 13a2.8 2.8 0 0 1-4-4l1.4-1.4"/></svg></span>';
+
+  /** type = 目标真正的类型；link 有值才是符号链接，值是目标路径。 */
+  const ROWS = [
+    { name: 'Bay.app', type: '应用程序', icon: 'app', size: '—', date: '2026-11-27 21:40' },
+    { name: 'photos', type: '文件夹', icon: 'folder', size: '—', date: '2026-11-28 09:12' },
+    { name: 'LICENSE', type: '文稿', icon: 'file', size: '1 KB', date: '2026-11-20 10:02' },
+    { name: 'notes.md', type: 'Markdown 文稿', icon: 'file', size: '3 KB', date: '2026-11-29 18:07' },
+    { name: 'photo 副本', type: 'HEIC 图像', icon: 'file', size: '0 字节', date: '2026-11-30 11:26', link: 'photo.heic' },
+    { name: 'photo.heic', type: 'HEIC 图像', icon: 'file', size: '2.4 MB', date: '2026-11-26 08:55' },
+    { name: '项目副本', type: '文件夹', icon: 'folder', size: '0 字节', date: '2026-11-30 11:31', link: 'photos' },
+    { name: '应用副本', type: '应用程序', icon: 'app', size: '0 字节', date: '2026-11-30 11:32', link: 'Bay.app' },
+    { name: '笔记本副本', type: 'Jupyter 笔记本', icon: 'file', size: '0 字节', date: '2026-11-30 11:33', link: 'nb.ipynb' },
+  ];
+
+  const root = document.documentElement;
+  let selected = 4;
+
+  function kindHTML(row) {
+    if (!row.link) return `<span>${row.type}</span>`;
+    if (root.dataset.opt === 'now') return '<span>替身</span>';
+    if (root.dataset.opt === 'b') return `<span>${row.type}</span>${LINK}`;
+    if (root.dataset.opt === 'c') return `<span>${row.type}</span><span class="mktext">· 链接</span>`;
+    return `<span>${row.type}</span>`;
+  }
+
+  function nameHTML(row) {
+    const marker = row.link && root.dataset.opt === 'a' ? LINK : '';
+    return `${ICO[row.icon]}<span class="nm">${row.name}</span>${marker}`;
+  }
+
+  function render() {
+    const rows = document.getElementById('rows');
+    rows.innerHTML = ROWS.map((row, i) => `
+      <div class="row${i % 2 ? ' zebra' : ''}${i === selected ? ' sel' : ''}" style="top:calc(var(--row-h) * ${i})"
+           data-kind="${row.link ? 'symlink' : 'file'}"${row.link ? ` title="${row.name} → ${row.link}"` : ''}>
+        <div class="c-name">${nameHTML(row)}</div>
+        <div class="c-date">${row.date}</div>
+        <div class="c-size">${row.size}</div>
+        <div class="c-kind">${kindHTML(row)}</div>
+      </div>`).join('');
+    rows.style.height = `calc(var(--row-h) * ${ROWS.length})`;
+    rows.querySelectorAll('.row').forEach((el, i) => {
+      el.addEventListener('click', () => { selected = i; render(); });
+    });
+    paintDrawer();
+  }
+
+  /** 简介按「选中的那条」画；链接另外有「链接指向」一行，类型这里同样不再说替身。 */
+  function paintDrawer() {
+    const row = ROWS[selected];
+    const kind = row.link && root.dataset.opt === 'now' ? '替身' : kindHTML(row);
+    const body = document.getElementById('drawer-body');
+    body.innerHTML = `
+      <div class="hero"><div class="art">${ICO[row.icon]}</div>
+        <div class="name">${row.name}${row.link && root.dataset.opt === 'a' ? LINK : ''}</div>
+        <div class="kind">${kind}</div>
+      </div>
+      <dl class="dl">
+        <dt>大小</dt><dd>${row.size}<span class="sub">0 字节</span></dd>
+        <dt>修改时间</dt><dd>${row.date}</dd>
+        <dt>位置</dt><dd class="mono">~/Desktop/临时文件</dd>
+        ${row.link ? `<dt>链接指向</dt><dd class="mono">${row.link}</dd>` : ''}
+        <dt>权限</dt><dd>可读写</dd>
+      </dl>
+      <div class="isep"></div>
+      <p class="note">文件大小来自列目录时的那次 stat，不额外扫盘。</p>`;
+    document.getElementById('drawer-acts').innerHTML =
+      '<button>⧉ 复制路径</button><button>↗ 在 Finder 中显示</button>';
+  }
+
+  document.querySelectorAll('.seg').forEach((seg) => {
+    seg.addEventListener('click', (event) => {
+      const button = event.target.closest('button');
+      if (!button) return;
+      seg.querySelectorAll('button').forEach((other) => other.classList.toggle('on', other === button));
+      root.dataset[seg.dataset.k] = button.dataset.v;
+      render();
+    });
+  });
+
+  document.querySelectorAll('[data-drawer]').forEach((button) => {
+    button.addEventListener('click', () => {
+      document.querySelector('.drawer').classList.toggle('on', button.dataset.drawer === 'on');
+      document.querySelectorAll('[data-drawer]').forEach((other) => other.classList.toggle('on', other === button));
+    });
+  });
+
+  render();
+</script>
+</body>
+</html>

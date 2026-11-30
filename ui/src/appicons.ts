@@ -34,7 +34,8 @@ const keyOf = (px: number, path: string) => `${px}|${path}`;
  * 调用方退回 `fileIcon` 的主题图标。
  */
 export function appIconHTML(entry: Entry, px: number): string | null {
-  if (!entry.isBundle) return null;
+  // 指向包的符号链接只是种类写「应用程序」，图标还是链接自己的通用图标。
+  if (!entry.isBundle || entry.kind === 'symlink') return null;
   const key = keyOf(px, entry.path);
   const hit = cache.get(key);
   if (hit) return `<img class="ficon" src="${hit}" alt="">`;

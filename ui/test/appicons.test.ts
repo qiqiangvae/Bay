@@ -41,6 +41,12 @@ describe('app icons', () => {
     expect(bundleIcons).not.toHaveBeenCalled();
   });
 
+  it('leaves symlinks to bundles on the theme icon', async () => {
+    expect(icons.appIconHTML(app('Bay.app', { kind: 'symlink', targetIsDir: true }), 32)).toBeNull();
+    await settle();
+    expect(bundleIcons).not.toHaveBeenCalled();
+  });
+
   it('asks once per batch, dedupes, and swaps in the real icon when it lands', async () => {
     bundleIcons.mockResolvedValue([
       { path: '/Applications/Safari.app', icon: 'data:image/png;base64,AA' },

@@ -1,7 +1,7 @@
 import { appIconHTML } from './appicons';
 import { esc, fmtDate, fmtSize, samePath } from './format';
 import { fileIcon } from './fileicons';
-import { I, kindLabel } from './icons';
+import { I, kindHTML, kindLabel } from './icons';
 import type { Entry, Page, PageView } from './types';
 
 export const HEAD_H = 24;
@@ -83,7 +83,7 @@ export function rowHTML(entry: Entry, index: number, selected: boolean, cut = fa
       <div class="c-name">${busy ? SPIN : (appIconHTML(entry, 32) ?? fileIcon(entry))}<span class="nm">${esc(entry.name)}</span></div>
       <div class="c-date">${fmtDate(entry.mtimeMs)}</div>
       <div class="c-size">${busy ? esc(busy) : fmtSize(entry)}</div>
-      <div class="c-kind">${kindLabel(entry)}</div>
+      <div class="c-kind">${kindHTML(entry)}</div>
     </div>`;
 }
 

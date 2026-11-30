@@ -1,7 +1,7 @@
 import { appIconHTML } from './appicons';
 import { baseName, esc, fmtBytes, fmtDate, parentOf, pretty } from './format';
 import { fileIcon } from './fileicons';
-import { kindLabel } from './icons';
+import { I, kindLabel } from './icons';
 import { ipc, type MeasureEnd, type MeasureProgress } from './ipc';
 import { capacityFor } from './sidebar';
 import { kindSummary, sizeKey, totalSize, zeroSize, type SizeInfo } from './size';
@@ -204,10 +204,10 @@ function isSearching(page: Page): boolean {
   return Boolean(viewOf(page.id).search);
 }
 
-function heroHTML(icon: string, name: string, kind: string, count = 0): string {
+function heroHTML(icon: string, name: string, kind: string, count = 0, link = false): string {
   const badge = count > 1 ? ` data-n="${count}"` : '';
   return `<div class="hero"><div class="art${count > 1 ? ' multi' : ''}"${badge}>${icon}</div>
-    <div class="name">${esc(name)}</div><div class="kind">${esc(kind)}</div></div>`;
+    <div class="name">${esc(name)}</div><div class="kind">${esc(kind)}${link ? I.link : ''}</div></div>`;
 }
 
 function rowHTML(name: string, value: string, sub = ''): string {
@@ -297,7 +297,7 @@ function singleHTML(page: Page, entry: Entry): string {
     : isDir
       ? '文件夹大小是遍历出来的：算过一次就记住，目录自己变了才重算。'
       : '文件大小来自列目录时的那次 stat，不额外扫盘。';
-  return `${heroHTML(appIconHTML(entry, 96) ?? fileIcon(entry), entry.name, kindLabel(entry))}
+  return `${heroHTML(appIconHTML(entry, 96) ?? fileIcon(entry), entry.name, kindLabel(entry), 0, entry.kind === 'symlink')}
     <dl class="dl">
       ${rowHTML('大小', sizeCell, sub)}
       ${meter}
