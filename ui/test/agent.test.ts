@@ -396,6 +396,18 @@ describe('命令胶囊', () => {
     expect(composerOf(PAGE).draft).toBe('你好');
     expect(agentPaneHTML(PAGE, 'Codex', true, 'live', false, '')).not.toContain('data-commanddrop');
   });
+
+  it('和正文同一行：坐在输入框前面，不跟引用挤一排', () => {
+    setDraft(PAGE, '/translate 你好');
+    takeCommand(PAGE);
+    addRefs(PAGE, ['/tmp/a.md']);
+    const html = agentPaneHTML(PAGE, 'Codex', true, 'live', false, '');
+    const refsRow = html.slice(html.indexOf('class="refs"'), html.indexOf('class="cline"'));
+    expect(refsRow).toContain('a.md');
+    expect(refsRow).not.toContain('ref cmd');
+    expect(html.indexOf('class="cline"')).toBeLessThan(html.indexOf('class="ref cmd"'));
+    expect(html.indexOf('class="ref cmd"')).toBeLessThan(html.indexOf('data-composer'));
+  });
 });
 
 describe('刷新对话按钮', () => {
