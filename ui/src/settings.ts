@@ -644,7 +644,7 @@ function agentRows(): RowSpec[] {
   }
   return [
     ...AGENT_PRESETS.map((preset) => ({ kind: 'agent' as const, agent: preset, title: preset.name, desc: preset.note })),
-    { kind: 'agentcustom', title: '自定义', desc: '填一个 ACP 启动命令；填了即选中。' },
+    { kind: 'agentcustom', title: '自定义', desc: '填一个 ACP 启动命令，作为新面板的默认值。' },
   ];
 }
 
@@ -999,12 +999,12 @@ function agentModule(): ModuleSpec {
     id: 'agent',
     name: 'Agent',
     icon: 'spark',
-    blurb: '选一个本机装好的 agent，负责翻译与面板里的对话。',
+    blurb: '新开的 Agent 面板默认用哪个 agent；每块面板可以各自换。',
     keys: ['agentCommand'],
     groups: [
       {
         title: 'Agent',
-        desc: '进这一页探一次本机装了什么；开关＝当前用谁，打开就连一次。',
+        desc: '这里选的是新面板的默认值；每块 Agent 面板在它自己的面板头里换。',
         rows: agentRows(),
       },
       {
@@ -1106,11 +1106,11 @@ function agentRowHTML(preset: AgentPreset, crumb: string): string {
 function agentCustomHTML(crumb: string): string {
   const custom = store.agentCommand !== '' && !presetByCommand(store.agentCommand);
   const presetOn = presetByCommand(store.agentCommand) !== undefined;
-  const word = custom ? '待连接' : presetOn ? '未选中' : '未配置';
+  const word = custom ? '默认' : presetOn ? '未选中' : '未配置';
   return (
     `<div class="setagent custom" data-title="自定义">` +
     `<span class="lbl">${crumb ? `<span class="crumb">${esc(crumb)}</span>` : ''}` +
-    `<span class="rowt"><b>自定义</b></span><span class="desc">填一个 ACP 启动命令；填了即选中。</span></span>` +
+    `<span class="rowt"><b>自定义</b></span><span class="desc">填一个 ACP 启动命令，作为新面板的默认值。</span></span>` +
     `<input class="cmdinput" data-agentcmd="1" value="${esc(custom ? store.agentCommand : '')}"` +
     ` placeholder="例如 npx -y qwen-acp" aria-label="自定义启动命令" autocomplete="off" spellcheck="false">` +
     `<span class="ast"><span class="st"><span class="adot ${custom ? 'warn' : 'off'}"></span>${word}</span></span></div>`

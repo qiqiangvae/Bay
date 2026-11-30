@@ -64,7 +64,8 @@ body.proto {
 .srows { list-style: none; margin: 0; padding: 0; }
 /* 行：状态点 / 标题+来源 / 状态与动作。整行的点击目标是一条铺满的 button，垃圾桶是它旁边的独立 button。 */
 .srow {
-  position: relative; display: grid; grid-template-columns: 9px minmax(0, 1fr) minmax(0, 118px) auto;
+  position: relative; display: grid;
+  grid-template-columns: 9px minmax(0, 1fr) minmax(0, 158px) minmax(0, 112px) auto;
   align-items: center; gap: 0 10px; padding: 8px 12px 8px 16px;
 }
 .srow + .srow::before, .srow.confirm::before { content: ''; position: absolute; left: 16px; right: 12px; top: 0; height: .5px; background: var(--line); }
@@ -92,11 +93,11 @@ body.proto {
 .stitle { min-width: 0; font-size: 12.5px; font-weight: 500; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sagent { min-width: 0; font-size: 11px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stitle.blank { font-weight: 400; color: var(--dim); }
-.smeta {
-  display: flex; align-items: center; gap: 5px; margin-top: 1px;
-  font-size: 11px; line-height: 1.3; color: var(--dim); white-space: nowrap; overflow: hidden;
+/* 位置自己一列：行宽富余，摊成表比挤在标题下面好扫 */
+.swhere {
+  display: flex; align-items: center; gap: 5px; min-width: 0;
+  font-size: 11px; line-height: 1.3; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-.smeta .sepn { opacity: .55; }
 .gdot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--c); }
 .sloc { display: inline-flex; align-items: center; gap: 4px; flex: none; }
 
@@ -290,12 +291,8 @@ body.proto {
                   <li class="srow" data-st="run" data-page="p_agent_a" data-title="README 翻成中文" data-where="Bay › 面板区 2 的第 2 块">
                     <button class="srowhit" aria-label="定位到 Bay 面板区 2 第 2 块的 Agent 会话「README 翻成中文」"></button>
                     <i class="sdot"></i>
-                    <div class="smain">
-                      <div class="sline"><span class="stitle">README 翻成中文</span><span class="snow">当前</span></div>
-                      <div class="smeta"><span class="sloc" style="--c:#ff9f0a"><i class="gdot"></i>面板区 2</span>
-                        <span class="sepn">·</span><span class="sloc">第 2 块</span>
-                      </div>
-                    </div>
+                    <div class="sline stitle-col"><span class="stitle">README 翻成中文</span><span class="snow">当前</span></div>
+                    <span class="swhere" style="--c:#ff9f0a"><i class="gdot"></i>面板区 2 · 第 2 块</span>
                     <span class="sagent">Claude Code</span>
                     <div class="stail">
                       <span class="schip run">回复中</span>
@@ -305,12 +302,8 @@ body.proto {
                   <li class="srow" data-st="idle" data-page="p_agent_b" data-title="清掉 Cargo 里没用的依赖" data-where="Bay › 面板区 3 的第 1 块">
                     <button class="srowhit" aria-label="定位到 Bay 面板区 3 第 1 块的 Agent 会话「清掉 Cargo 里没用的依赖」"></button>
                     <i class="sdot"></i>
-                    <div class="smain">
-                      <div class="sline"><span class="stitle">清掉 Cargo 里没用的依赖</span></div>
-                      <div class="smeta"><span class="sloc" style="--c:#30d158"><i class="gdot"></i>面板区 3</span>
-                        <span class="sepn">·</span><span class="sloc">第 1 块</span>
-                      </div>
-                    </div>
+                    <div class="sline stitle-col"><span class="stitle">清掉 Cargo 里没用的依赖</span></div>
+                    <span class="swhere" style="--c:#30d158"><i class="gdot"></i>面板区 3 · 第 1 块</span>
                     <span class="sagent">Claude Code</span>
                     <div class="stail">
                       <span class="schip">空闲</span>
@@ -327,12 +320,8 @@ body.proto {
                   <li class="srow" data-st="sleep" data-page="p_agent_c" data-title="设置页加一张对照表" data-where="设计 › 面板区 1 的第 2 块">
                     <button class="srowhit" aria-label="定位到设计工作区 面板区 1 第 2 块的 Agent 会话「设置页加一张对照表」"></button>
                     <i class="sdot"></i>
-                    <div class="smain">
-                      <div class="sline"><span class="stitle">设置页加一张对照表</span></div>
-                      <div class="smeta"><span class="sloc" style="--c:#0a6cff"><i class="gdot"></i>面板区 1</span>
-                        <span class="sepn">·</span><span class="sloc">第 2 块</span>
-                      </div>
-                    </div>
+                    <div class="sline stitle-col"><span class="stitle">设置页加一张对照表</span></div>
+                    <span class="swhere" style="--c:#0a6cff"><i class="gdot"></i>面板区 1 · 第 2 块</span>
                     <span class="sagent">Claude Code</span>
                     <div class="stail">
                       <span class="schip">休眠</span>
@@ -342,12 +331,8 @@ body.proto {
                   <li class="srow" data-st="busy" data-page="p_agent_d" data-title="配色令牌收敛成一档" data-where="设计 › 面板区 1 的第 1 块">
                     <button class="srowhit" aria-label="定位到设计工作区 面板区 1 第 1 块的 Agent 会话「配色令牌收敛成一档」"></button>
                     <i class="sdot"></i>
-                    <div class="smain">
-                      <div class="sline"><span class="stitle">配色令牌收敛成一档</span></div>
-                      <div class="smeta"><span class="sloc" style="--c:#0a6cff"><i class="gdot"></i>面板区 1</span>
-                        <span class="sepn">·</span><span class="sloc">第 1 块</span>
-                      </div>
-                    </div>
+                    <div class="sline stitle-col"><span class="stitle">配色令牌收敛成一档</span></div>
+                    <span class="swhere" style="--c:#0a6cff"><i class="gdot"></i>面板区 1 · 第 1 块</span>
                     <span class="sagent">Claude Code</span>
                     <div class="stail">
                       <span class="schip">连接中</span>
@@ -364,12 +349,8 @@ body.proto {
                   <li class="srow" data-st="idle" data-page="p_agent_e" data-title="新会话" data-where="临时 › 面板区 1 的第 1 块">
                     <button class="srowhit" aria-label="定位到临时工作区 面板区 1 第 1 块的 Agent 会话（还没起标题）"></button>
                     <i class="sdot"></i>
-                    <div class="smain">
-                      <div class="sline"><span class="stitle blank">新会话</span></div>
-                      <div class="smeta"><span class="sloc" style="--c:#ff9f0a"><i class="gdot"></i>面板区 1</span>
-                        <span class="sepn">·</span><span class="sloc">第 1 块</span>
-                      </div>
-                    </div>
+                    <div class="sline stitle-col"><span class="stitle blank">新会话</span></div>
+                    <span class="swhere" style="--c:#ff9f0a"><i class="gdot"></i>面板区 1 · 第 1 块</span>
                     <span class="sagent">Claude Code</span>
                     <div class="stail">
                       <span class="schip">空闲</span>
@@ -421,7 +402,7 @@ body.proto {
       <ul>
         <li><b>按工作区分组</b>，组头是工作区的色点与名字；顺序跟侧栏的工作区顺序走。</li>
         <li>一行的位置 = <b>面板区 N（色点＝那块面板区的颜色）· 第几块</b>。面板区只画一块面板时省略「第几块」。</li>
-        <li><b>agent 名是一列</b>（状态左边）：读对话存档里记的那条启动命令——建会话时写进索引，所以它说的是「这段对话归谁」而不是「现在开着谁」；老存档没记才退回当前 agent。换 agent 后旧会话在 agent 那边接不回来、重建成新会话时跟着改成新命令。和当前命令不同时 tooltip 说清。名字先认内置项（Codex / Claude Code），自定义命令退回 agent 自报的名字。「需要登录」是进程级提示，放页头。</li>
+        <li><b>agent 名是一列</b>（状态左边）：读<b>这块面板绑定的启动命令</b>（没绑定就用设置里那条默认值），也就是接下来会跑这条会话的那个——同一命令的面板共用一个进程，不同命令各起各的，所以一列里本来就该出现不同的名字。换过 agent 之后旧会话那边接不回来、重建成新会话，这一列跟着变。名字先认内置项（Codex / Claude Code），自定义命令退回 agent 自报的名字。「需要登录」落在缺登录的那一行上，不是整窗一枚。</li>
         <li><b>当前</b>：这块 Agent 面板正握着键盘（同一工作区、同一面板区、同一块）。</li>
         <li>覆盖全部工作区：点别的工作区的行会顺带切过去。</li>
         <li>会话只活在内存里的面板上，这里不另存一份名单——列表每一行就是 <code>pages</code> 里一块 Agent 页。</li>

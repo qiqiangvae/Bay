@@ -12,7 +12,7 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -40,9 +40,11 @@ const REPLY_TIMEOUT: Duration = Duration::from_secs(5);
 /// 现存的哪个会话」：会话重建之后旧令牌就该失效。
 #[derive(Default)]
 pub struct McpState {
-    tokens: Mutex<HashSet<String>>,
+    /// 令牌 → 它属于哪个 agent 进程：同一个 Bay 里可能同时开着好几个 agent。
+    tokens: Mutex<HashMap<String, String>>,
     /// 这一轮正在写的那份译文：第一次 `bay_translation` 铸造 id，同轮后续复用。
-    writing: Mutex<Option<Writing>>,
+    /// 按 request_id 分，几个 agent 各写各的不互相顶掉。
+    writing: Mutex<HashMap<String, Writing>>,
     /// 定位类调用等着界面回话：call id → 一端。
     waiting: Mutex<HashMap<String, Sender<Value>>>,
     next_id: AtomicU64,
@@ -50,56 +52,81 @@ pub struct McpState {
 }
 
 struct Writing {
-    request_id: String,
+    /// 哪个 agent 进程写的：清一个进程的令牌时别把别人的那份译文也一起丢了。
+    agent: String,
     id: String,
     steps: usize,
 }
 
 impl McpState {
     /// 生成一个令牌并记住它。用时间 + pid 拼，够区分，也不必为此引一个随机数库。
-    pub fn mint(&self) -> String {
+    pub fn mint(&self, agent: &str) -> String {
         let stamp = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
             .map(|dur| dur.as_nanos())
             .unwrap_or_default();
         let token = format!("{:x}-{:x}", std::process::id(), stamp);
-        self.tokens.lock().unwrap().insert(token.clone());
+        self.tokens
+            .lock()
+            .unwrap()
+            .insert(token.clone(), agent.to_string());
         token
     }
 
     pub fn valid(&self, token: &str) -> bool {
-        self.tokens.lock().unwrap().contains(token)
+        self.tokens.lock().unwrap().contains_key(token)
+    }
+
+    /// 令牌属于哪个进程：MCP 调用要按它去找那一轮。
+    pub fn agent_of(&self, token: &str) -> Option<String> {
+        self.tokens.lock().unwrap().get(token).cloned()
     }
 
     /// 连接断了、会话换了、一轮结束：令牌与未写完的那份一起作废。
-    pub fn clear(&self) {
-        self.tokens.lock().unwrap().clear();
-        *self.writing.lock().unwrap() = None;
+    /// 给 `agent` 就只清那个进程的，别的进程正写着的那份不动。
+    pub fn clear(&self, agent: Option<&str>) {
+        match agent {
+            Some(agent) => {
+                self.tokens
+                    .lock()
+                    .unwrap()
+                    .retain(|_, owner| owner != agent);
+                self.writing
+                    .lock()
+                    .unwrap()
+                    .retain(|_, open| open.agent != agent);
+            }
+            None => {
+                self.tokens.lock().unwrap().clear();
+                self.writing.lock().unwrap().clear();
+            }
+        }
     }
 
     /// 这一轮的提交 id：同一轮复用，换一轮才铸造新的。id 只在进程内有效。
-    fn submission(&self, request_id: &str) -> String {
+    fn submission(&self, request_id: &str, agent: &str) -> String {
         let mut writing = self.writing.lock().unwrap();
-        if let Some(open) = writing.as_ref() {
-            if open.request_id == request_id {
-                return open.id.clone();
-            }
+        if let Some(open) = writing.get(request_id) {
+            return open.id.clone();
         }
         let seq = self.next_id.fetch_add(1, Ordering::Relaxed) + 1;
         let id = format!("sub_{seq}");
-        *writing = Some(Writing {
-            request_id: request_id.to_string(),
-            id: id.clone(),
-            steps: 0,
-        });
+        writing.insert(
+            request_id.to_string(),
+            Writing {
+                agent: agent.to_string(),
+                id: id.clone(),
+                steps: 0,
+            },
+        );
         id
     }
 
     /// 记下这一批写了几段，回报累计段数——卡片头的读数就是它。
     fn add_steps(&self, request_id: &str, id: &str, count: usize) -> usize {
         let mut writing = self.writing.lock().unwrap();
-        if let Some(open) = writing.as_mut() {
-            if open.request_id == request_id && open.id == id {
+        if let Some(open) = writing.get_mut(request_id) {
+            if open.id == id {
                 open.steps += count;
                 return open.steps;
             }
@@ -429,13 +456,17 @@ fn dispatch(app: &tauri::AppHandle, call: BridgeCall) -> Value {
     if !state.valid(&call.session) {
         return json!({ "ok": false, "error": "这个会话已经失效" });
     }
-    let Some((request_id, expected)) = crate::app::agent::current_turn(app) else {
+    // 令牌认得出是哪个 agent 发来的：同一时刻可能有好几个进程各跑自己那一轮。
+    let Some(agent) = state.agent_of(&call.session) else {
+        return json!({ "ok": false, "error": "这个会话已经失效" });
+    };
+    let Some((request_id, expected)) = crate::app::agent::current_turn(app, &agent) else {
         return json!({ "ok": false, "error": "这一轮已经结束了" });
     };
     match call.tool.as_str() {
         "bay_translation" => match parse_translation(&call.args, expected.as_deref()) {
             Ok(chunk) => {
-                let id = state.submission(&request_id);
+                let id = state.submission(&request_id, &agent);
                 let steps = state.add_steps(&request_id, &id, chunk.blocks.len());
                 let event = TranslationEvent {
                     request_id,
@@ -734,17 +765,58 @@ mod tests {
     #[test]
     fn one_turn_one_submission_and_steps_accumulate() {
         let state = McpState::default();
-        let first = state.submission("req_1");
-        assert_eq!(first, state.submission("req_1"), "同一轮复用同一份");
+        let first = state.submission("req_1", "a");
+        assert_eq!(
+            first,
+            state.submission("req_1", "a"),
+            "同一轮复用同一份"
+        );
         assert_eq!(state.add_steps("req_1", &first, 12), 12);
         assert_eq!(state.add_steps("req_1", &first, 12), 24);
 
-        let second = state.submission("req_2");
+        let second = state.submission("req_2", "a");
         assert_ne!(first, second, "换一轮就是新的一份");
         assert_eq!(state.add_steps("req_2", &second, 3), 3);
 
-        state.clear();
-        assert_ne!(state.submission("req_3"), second, "清掉之后不再复用旧 id");
+        state.clear(None);
+        assert_ne!(
+            state.submission("req_3", "a"),
+            second,
+            "清掉之后不再复用旧 id"
+        );
+    }
+
+
+    #[test]
+    fn clearing_one_agent_keeps_the_others_tokens_and_writings() {
+        let state = McpState::default();
+        let mine = state.mint("claude");
+        let other = state.mint("codex");
+        let my_submission = state.submission("req_1", "claude");
+        let other_submission = state.submission("req_2", "codex");
+
+        state.clear(Some("claude"));
+
+        assert!(!state.valid(&mine), "自己那条命令的令牌该作废");
+        assert!(state.valid(&other), "别的 agent 正跑着，令牌不能被牵连");
+        assert_ne!(
+            state.submission("req_1", "claude"),
+            my_submission,
+            "清掉之后这一轮重新铸造"
+        );
+        assert_eq!(
+            state.submission("req_2", "codex"),
+            other_submission,
+            "另一个进程的那一轮照旧"
+        );
+    }
+
+    #[test]
+    fn tokens_remember_which_agent_minted_them() {
+        let state = McpState::default();
+        let token = state.mint("claude");
+        assert_eq!(state.agent_of(&token).as_deref(), Some("claude"));
+        assert_eq!(state.agent_of("nope"), None);
     }
 
     #[test]

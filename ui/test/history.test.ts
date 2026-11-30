@@ -1,5 +1,14 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import {
+
+// agent.ts 经 state.ts 读 store / window：在导入前垫好最小 DOM 与 Tauri 宿主。
+(globalThis as unknown as { window: unknown }).window = {
+  matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+  setTimeout: () => 0,
+  clearTimeout: () => {},
+  __TAURI_INTERNALS__: { metadata: { currentWindow: { label: 'main' } }, invoke: async () => undefined },
+};
+
+const {
   addUserLine,
   cardOf,
   chatHTML,
@@ -8,7 +17,7 @@ import {
   historyItemsOf,
   hydrateHistory,
   setHistoryNotice,
-} from '../src/agent';
+} = await import('../src/agent');
 
 const PAGE = 'p_hist';
 const ALIVE = new Set([PAGE]);

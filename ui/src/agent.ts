@@ -10,9 +10,11 @@ import {
 import { ipc, type AgentConfigOption } from './ipc';
 import { mdToHtml } from './md';
 import { submissionOfRequest } from './result';
+import { pageAgent, store } from './state';
+import { pageById } from './workspace';
 import { paragraphList, sessionTitle, translatedText } from './translate';
 
-/** Agent 的运行期状态：连接与名字。只活在内存里，后续步骤由 ACP 会话更新。 */
+/** 一条启动命令的进程状态：连接、名字、会话配置项。同命令的面板共用这一份。 */
 export type AgentRuntime = {
   connected: boolean;
   connecting: boolean;
@@ -27,26 +29,62 @@ export type AgentRuntime = {
   /** 拉起时定下的目录：写进环境说明交给 agent，之后换会话也不变（空＝还没拉起过）。 */
   dir: string;
 };
-let runtime: AgentRuntime = {
-  connected: false,
-  connecting: false,
-  name: '',
-  config: [],
-  authMethods: [],
-  sessionError: null,
-  error: '',
-  dir: '',
-};
-export function agentRuntime(): AgentRuntime {
+
+const runtimes = new Map<string, AgentRuntime>();
+
+/** 一条命令的进程状态；没起过就是一份空的开着。 */
+export function agentRuntimeOf(command: string): AgentRuntime {
+  let runtime = runtimes.get(command);
+  if (!runtime) {
+    runtime = {
+      connected: false,
+      connecting: false,
+      name: '',
+      config: [],
+      authMethods: [],
+      sessionError: null,
+      error: '',
+      dir: '',
+    };
+    runtimes.set(command, runtime);
+  }
   return runtime;
 }
-export function setAgentRuntime(next: Partial<AgentRuntime>): void {
-  runtime = { ...runtime, ...next };
+
+/** 前端记着状态的启动命令（有的只是读过一次）：空闲收尸与「没面板了」的清理按它遍历。 */
+export function agentCommands(): string[] {
+  return [...runtimes.keys()];
 }
 
-/** agent 报上来的会话配置项：模型、推理强度都在这份里，前端只负责摆出来。 */
-export function agentConfigOptions(): AgentConfigOption[] {
-  return runtime.config;
+function currentWorkspace() {
+  return store.workspaces[store.wsIndex];
+}
+
+function pageOfId(pageId: string) {
+  const workspace = currentWorkspace();
+  return workspace ? pageById(workspace, pageId) : undefined;
+}
+
+/** 焦点面板要用的命令；焦点不是 Agent 页就退回设置里那条默认值。 */
+function focusedAgentCommand(): string {
+  const workspace = currentWorkspace();
+  const page = workspace ? pageById(workspace, workspace.focused) : undefined;
+  if (page?.kind !== 'agent') return store.agentCommand;
+  return pageAgent(page);
+}
+
+/** 焦点面板那个 agent 的运行期状态；设置页那一行按它取（面板自己用 `agentRuntimeOf`）。 */
+export function agentRuntime(): AgentRuntime {
+  return agentRuntimeOf(focusedAgentCommand());
+}
+
+export function setAgentRuntime(command: string, next: Partial<AgentRuntime>): void {
+  runtimes.set(command, { ...agentRuntimeOf(command), ...next });
+}
+
+/** agent 报上来的会话配置项（模型、推理强度都在这份里）：按命令取。 */
+export function agentConfigOptions(command: string): AgentConfigOption[] {
+  return agentRuntimeOf(command).config;
 }
 
 /** 配置项当前值的显示名；select 找不到对应项时退回原始值。 */
@@ -94,6 +132,8 @@ export type ToolRow = {
 export type PermissionChoice = { optionId: string; name: string; kind: string };
 
 export type PermissionRequest = {
+  /** 这条授权来自哪条命令的进程：回话要回到它那儿。 */
+  agent: string;
   permissionId: string;
   requestId: string;
   title: string;
@@ -150,21 +190,56 @@ export type Conversation = {
 /** 恢复提示：`restored` 是接着旧会话用的，`degraded` 是只能给你看，模型看不到上文。 */
 export type HistoryNotice = { kind: 'restored'; count: number } | { kind: 'degraded' };
 
-/** 有没有一轮请求在跑：发送键要在这时候变成停止。 */
-let running: string | null = null;
-export function isRunning(): boolean {
-  return running !== null;
+/** 每条命令同时只有一轮：命令 → 那一轮的 requestId。不同命令各跑各的，互不打断。 */
+const turns = new Map<string, string>();
+/** 还没轮到发的请求：一条命令一个队列，同命令的第二块面板排队等着。 */
+export type QueuedTurn = { requestId: string; text: string; path?: string; page: string };
+const queues = new Map<string, QueuedTurn[]>();
+
+export function isRunning(command: string): boolean {
+  return turns.has(command);
 }
-export function runningRequestId(): string | null {
-  return running;
+export function runningRequestId(command: string): string | null {
+  return turns.get(command) ?? null;
 }
-export function setRunningRequestId(requestId: string | null): void {
-  running = requestId;
+export function setRunningRequestId(command: string, requestId: string | null): void {
+  if (requestId) turns.set(command, requestId);
+  else turns.delete(command);
+}
+
+/**
+ * 这条命令排在最前面的请求：还在跑就返回 undefined——同命令的面板因此串行；
+ * 别的命令有自己的队列，不受影响。
+ */
+export function takeTurn(command: string): QueuedTurn | undefined {
+  if (turns.has(command)) return undefined;
+  return queues.get(command)?.shift();
+}
+
+/** 一条请求排到这条命令的队尾；返回它前面还压着几条。 */
+export function queueTurn(command: string, turn: QueuedTurn): number {
+  let queue = queues.get(command);
+  if (!queue) {
+    queue = [];
+    queues.set(command, queue);
+  }
+  queue.push(turn);
+  return queue.length;
+}
+
+/** 进程没了：这一轮与它后面排的都作废（卡片已经随对话删掉，接着喂只会回「agent 未启动」）。 */
+export function clearTurns(command: string): void {
+  turns.delete(command);
+  queues.delete(command);
+}
+
+/** 这块面板现在用哪条命令；面板已经不在（测试、刚关掉）就用设置里的默认值。 */
+function commandOfPage(pageId: string): string {
+  const page = pageOfId(pageId);
+  return page ? pageAgent(page) : store.agentCommand;
 }
 
 const conversations = new Map<string, Conversation>();
-/** 面板 → 存档里记的 agent 启动命令：会话页那一列读它，读不到才退回当前 agent。 */
-const sessionAgents = new Map<string, string>();
 const cardsByRequest = new Map<string, { pageId: string; card: Card }>();
 /** 对话是否贴着底：贴底才跟着新内容滚，往上翻就不动。 */
 const pinned = new Map<string, boolean>();
@@ -178,22 +253,10 @@ export function conversationOf(pageId: string): Conversation {
   return conv;
 }
 
-/** 存档里这块面板的会话是哪个 agent 起的；没有记（老存档、还没恢复过会话）就 undefined。 */
-export function agentOfPage(pageId: string): string | undefined {
-  return sessionAgents.get(pageId);
-}
-
-/** 会话刚落地的这块面板归当前命令了：Rust 那边刚把这条命令写进存档，这边跟着记一份。 */
-export function setAgentOfPage(pageId: string, command: string): void {
-  if (command) sessionAgents.set(pageId, command);
-  else sessionAgents.delete(pageId);
-}
-
 /** 丢掉一个面板的会话（关标签时连对话一起走）。存档也跟着丢：面板都没了，没谁是它的恢复对象。 */
 export function forgetConversation(pageId: string): void {
   composers.delete(pageId);
   pinned.delete(pageId);
-  sessionAgents.delete(pageId);
   const timer = historyTimers.get(pageId);
   if (timer !== undefined) clearTimeout(timer);
   historyTimers.delete(pageId);
@@ -315,7 +378,7 @@ function hydrateCard(raw: unknown): Card | null {
  */
 export function hydrateHistory(
   saved: {
-    index: Record<string, { session?: string; cwd?: string; agent?: string }>;
+    index: Record<string, { session?: string; cwd?: string }>;
     items: Record<string, unknown[]>;
   },
   alive: Set<string>,
@@ -326,10 +389,6 @@ export function hydrateHistory(
       void ipc.agentHistoryForget(pageId).catch(() => {});
       continue;
     }
-    // 会话页那一列要的是「这条会话是谁起的」，不是「现在用的是谁」。
-    const agent = saved.index[pageId]?.agent;
-    if (agent) sessionAgents.set(pageId, agent);
-    else sessionAgents.delete(pageId);
     const stored = saved.items[pageId];
     const items: ChatItem[] = [];
     for (const raw of Array.isArray(stored) ? stored : []) {
@@ -621,8 +680,11 @@ function awaitingPermission(card: Card): boolean {
 function stateReading(card: Card): { text: string; tone: 'go' | 'err' | 'dim' } {
   if (awaitingPermission(card)) return { text: '等你确认', tone: 'go' };
   if (card.state === 'pending') {
-    // 一次只跑一轮：还没轮到的那张写「排队中」，别让人以为卡住了。
-    if (running !== card.requestId) return { text: '排队中', tone: 'dim' };
+    // 一条命令一次只跑一轮：还没轮到的那张写「排队中」，别让人以为卡住了。
+    const pageId = cardsByRequest.get(card.requestId)?.pageId;
+    if (runningRequestId(pageId ? commandOfPage(pageId) : store.agentCommand) !== card.requestId) {
+      return { text: '排队中', tone: 'dim' };
+    }
     return { text: card.kind === 'chat' ? '准备中' : '准备中 · 正在把文件交给 agent', tone: 'go' };
   }
   if (card.state === 'streaming') {
@@ -943,9 +1005,11 @@ export function trackPinned(pageId: string): void {
   pinned.set(pageId, box.scrollHeight - box.scrollTop - box.clientHeight < 24);
 }
 
-/** 会话配置项（模型 / 推理强度…）的胶囊按钮：点开是 agent 给的那份可选值。 */
-function configChips(): string {
-  const options = runtime.config.filter((option) => option.kind === 'boolean' || option.options.length > 0);
+/** 会话配置项（模型 / 推理强度…）的胶囊按钮：点开是这块面板那条命令给的可选值。 */
+function configChips(pageId: string): string {
+  const options = agentConfigOptions(commandOfPage(pageId)).filter(
+    (option) => option.kind === 'boolean' || option.options.length > 0,
+  );
   if (!options.length) return '';
   return options
     .map(
@@ -1101,7 +1165,7 @@ function composerHTML(pageId: string, state: PaneStatus, running: boolean): stri
         `<button data-refdrop="${esc(path)}" title="移除引用">×</button></span>`,
     )
     .join('');
-  const chips = configChips();
+  const chips = configChips(pageId);
   const configured = state !== 'idle';
   const canSend =
     configured &&

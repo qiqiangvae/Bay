@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 一个 agent 命令一个进程（原型）</title>
+<!-- 吃 app 的样式表：面板、菜单、状态栏都是真的；只有「按面板绑 agent」这一段是新的 -->
+<link rel="stylesheet" href="../../ui/src/style.css">
+<style>
+/* ============ 原型舞台：深色底上摆窗口，不参与 app 样式 ============ */
+body.proto {
+  height: auto; overflow: auto; user-select: auto; padding: 22px 24px 44px;
+  background:
+    radial-gradient(1100px 640px at 8% 4%, #2b3850 0%, transparent 58%),
+    radial-gradient(860px 560px at 94% 96%, #46293f 0%, transparent 62%),
+    linear-gradient(152deg, #11151b, #1e242c 56%, #15181d);
+}
+.stage { width: min(100%, 1360px); margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+.top { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; color: #fff; }
+.top h1 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: .2px; }
+.top p { margin: 3px 0 0; max-width: 800px; font-size: 12px; line-height: 1.7; color: rgba(255, 255, 255, .62); }
+.top .end { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.scen { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.scen .lab { font-size: 11px; letter-spacing: .5px; color: rgba(255, 255, 255, .45); }
+.scen button, .tbtn {
+  height: 25px; padding: 0 10px; border-radius: 7px; border: .5px solid rgba(255, 255, 255, .2);
+  background: rgba(255, 255, 255, .08); color: #fff; font: inherit; font-size: 12px; cursor: pointer;
+}
+.scen button:hover, .tbtn:hover { background: rgba(255, 255, 255, .16); }
+.scen button.on { background: #fff; border-color: #fff; color: #12161d; font-weight: 600; }
+.cap { font-size: 11.5px; color: rgba(255, 255, 255, .5); }
+.cap b { color: rgba(255, 255, 255, .82); font-weight: 500; }
+
+/* ============ 窗口 ============ */
+.frame {
+  position: relative; height: 640px; border-radius: 12px; overflow: hidden; background: var(--bg);
+  box-shadow: 0 30px 70px rgba(0, 0, 0, .55), 0 0 0 .5px rgba(0, 0, 0, .45);
+}
+.frame .win { height: 100%; border-radius: 0; }
+.frame .main { height: 100%; }
+.frame .lights { padding-left: 16px; gap: 10px; }
+.frame .lights::before {
+  content: ''; flex: none; width: 12px; height: 12px; border-radius: 50%;
+  background: #ff5f57; box-shadow: 20px 0 0 0 #febc2e, 40px 0 0 0 #28c840;
+}
+.frame .app-name { font-size: 12.5px; font-weight: 600; color: var(--dim); }
+/* 菜单在 app 里是 position:fixed 铺满视口；原型里收进窗口，坐标按窗口算 */
+.frame .menuroot { position: absolute; inset: 0; z-index: 90; }
+.panes { flex: 1; display: flex; gap: 0; min-height: 0; }
+.panes > .pane { flex: 1 1 0; min-width: 0; }
+
+/* 面板头里那枚「这块面板的 agent」：比原来多一个「这块」的小标 */
+.agent-head .scope { font-size: 10px; color: var(--dim); letter-spacing: .2px; }
+.agent-status.run { color: var(--accent); }
+.agent-status.run .spin { border-color: color-mix(in srgb, var(--accent) 30%, transparent); border-top-color: var(--accent); }
+/* 同进程还有一轮在跑：这一块说得出来，不用点发送才知道 */
+.queuebar {
+  display: flex; align-items: center; gap: 6px; margin: 0 12px 6px; padding: 5px 9px;
+  border-radius: 7px; background: var(--chip); color: var(--dim); font-size: 11px;
+}
+.queuebar .dot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--accent); }
+
+/* 菜单里那句「只影响这块面板」 */
+.mnote { padding: 3px 8px 7px; font-size: 11px; line-height: 1.5; color: var(--dim); }
+.mnote b { color: var(--text); font-weight: 500; }
+
+/* ============ 说明卡 ============ */
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; }
+.note {
+  padding: 12px 14px; border-radius: 10px; border: .5px solid rgba(255, 255, 255, .13);
+  background: rgba(255, 255, 255, .05); color: rgba(255, 255, 255, .74);
+  font-size: 11.5px; line-height: 1.7;
+}
+.note h3 { margin: 0 0 5px; font-size: 11.5px; font-weight: 600; color: #fff; letter-spacing: .2px; }
+.note b { color: #fff; font-weight: 500; }
+.note code { font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 1px 4px; border-radius: 4px; background: rgba(255, 255, 255, .1); }
+.note .x { color: #ffb3b3; }
+.note .ok { color: #a8e6b8; }
+/* 会话页片段：只在场景 4 露出 */
+.frame .sesswrap { flex: 1; min-height: 0; display: flex; }
+/* 位置独立成列：app 的样式表还没这版，原型里先补（和会话页原型一致） */
+.frame .srow { grid-template-columns: 9px minmax(0, 1fr) minmax(0, 158px) minmax(0, 112px) auto; }
+.frame .swhere { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 11px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.frame .sesswrap > .pane { flex: 1; }
+</style>
+</head>
+<body class="proto">
+<div class="stage">
+  <div class="top">
+    <div>
+      <h1>Bay · 一个 agent 命令一个进程（原型）</h1>
+      <p>面板各自绑 agent，<b>同一条命令共用同一个进程</b>，不同命令各起各的；会话记录写的是「这条会话现在归谁跑」。原来全局只有一个 agent，换一句命令＝把别人的<em>正在回复的那一轮</em>一起掐掉。</p>
+    </div>
+    <div class="end">
+      <div class="scen" id="scen">
+        <span class="lab">场景</span>
+        <button data-s="pair" class="on">两块面板两个 agent</button>
+        <button data-s="switch">在这块换 agent</button>
+        <button data-s="share">同命令两块共用</button>
+        <button data-s="list">会话页对得上</button>
+        <button data-s="auth">一块要登录</button>
+      </div>
+      <button class="tbtn" id="theme">暗色</button>
+    </div>
+  </div>
+  <div class="cap" id="cap"></div>
+
+  <div class="frame">
+    <div class="win">
+      <section class="main">
+        <div class="wtoolbar" role="group" aria-label="窗口命令栏" data-tauri-drag-region="deep">
+          <div class="lights" data-tauri-drag-region="deep"><span class="app-name">Bay</span></div>
+          <span class="grow"></span>
+        </div>
+        <div class="panes" id="panes"></div>
+        <div class="status" id="status"></div>
+      </section>
+    </div>
+    <div class="menuroot" id="menuroot"><div class="menu" id="menu"></div></div>
+  </div>
+
+  <div class="notes" id="notes"></div>
+</div>
+
+<script>
+const C = {
+  claude: { name: 'Claude Code', cmd: 'npx -y @agentclientprotocol/claude-agent-acp' },
+  codex: { name: 'Codex', cmd: 'npx -y @agentclientprotocol/codex-acp' },
+};
+const SPARK = '<svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 9.6 6 13.8 7.6 9.6 9.2 8 13.4 6.4 9.2 2.2 7.6 6.4 6Z"/></svg>';
+const CHEV = '<svg class="g chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 6.4 8 9.9l3.5-3.5"/></svg>';
+const ROT = '<svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M12.8 8a4.8 4.8 0 1 1-1.4-3.4"/><path d="M12.9 2.4v2.9h-2.9"/></svg>';
+const MORE = '<svg class="g" viewBox="0 0 16 16" aria-hidden="true"><circle cx="3.4" cy="8" r="1.1"/><circle cx="8" cy="8" r="1.1"/><circle cx="12.6" cy="8" r="1.1"/></svg>';
+const SEND = '<svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.4 8h11M9.6 4.2 13.4 8l-3.8 3.8"/></svg>';
+const STOP = '<svg class="g" viewBox="0 0 16 16" aria-hidden="true"><rect x="4.4" y="4.4" width="7.2" height="7.2" rx="1.4"/></svg>';
+const CONVO = '<svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.4 3.2h9.2a1.5 1.5 0 0 1 1.5 1.5v4.6a1.5 1.5 0 0 1-1.5 1.5H7.9L4.7 13.2v-2.4H3.4a1.5 1.5 0 0 1-1.5-1.5V4.7a1.5 1.5 0 0 1 1.5-1.5Z"/><path d="M4.9 5.9h6.2M4.9 8.1h4"/></svg>';
+const PLUS = '<svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg>';
+const TRASH = '<svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 4.6h9.6M6.2 4.6V3.2h3.6v1.4M4.4 4.6l.6 8.2a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.2"/></svg>';
+
+function head(agent, state, extra = '') {
+  const st =
+    state === 'run' ? '<span class="agent-status run"><span class="spin"></span>回复中</span>'
+      : state === 'auth' ? '<span class="agent-status off">需要登录</span>'
+        : '<span class="agent-status live">可用</span>';
+  return `<div class="pathbar">
+    <span class="agent-head">${SPARK}<button class="agent-pick" data-pick="1" aria-haspopup="menu" title="这块面板用哪个 agent">
+      <span>${agent.name}</span>${CHEV}</button></span>
+    ${st}${extra}
+    <span class="grow"></span>
+    <button class="pb-btn" title="刷新对话 · 清空记录并开新会话">${ROT}</button>
+    <button class="pb-btn" title="撑满这块面板">⤢</button>
+    <button class="pb-btn" title="面板菜单">${MORE}</button>
+  </div>`;
+}
+
+function composer({ running = false, draft = '', queued = '' } = {}) {
+  return `${queued}
+  <div class="composer">
+    <textarea class="box" rows="1" placeholder="${running ? '生成中可以继续写，发送会排队' : '写指令，拖文件进来当引用…'}">${draft}</textarea>
+    <div class="cfoot">
+      ${running ? `<button class="send stop" aria-label="停止" title="停止这一轮 Esc">${STOP}</button>`
+        : `<button class="send" aria-label="发送" title="发送 ⏎">${SEND}</button>`}
+    </div>
+  </div>`;
+}
+
+function paneClaude(running, opts = {}) {
+  const q = opts.question ?? '把这批 md 的标题层级统一一下：只改层级，不动正文。';
+  const t = opts.title ?? '统一 12 个文件的标题层级';
+  const body = opts.body ?? 'docs/ 下 12 份笔记，把二级以上标题压一级，正文段落一字不动。';
+  const state = running ? '正在整理第 5 个' : '已完成';
+  return `<section class="pane agent">
+    ${head(C.claude, running ? 'run' : 'live')}
+    <div class="chatwrap"><div class="chat">
+      <div class="chatline user">${q}</div>
+      ${opts.empty ? '' : `<div class="card" style="width:100%;box-shadow:none;border:.5px solid var(--line);padding:12px 14px">
+        <div class="card-head"><span class="card-title">${t}</span>
+          <span class="card-state${running ? ' go' : ''}">${running ? '<span class="spin"></span>' : ''}${state}</span></div>
+        <div class="card-body">${body}</div>
+      </div>`}
+    </div></div>
+    ${composer({ running, draft: opts.draft ?? '', queued: opts.queued ?? '' })}
+  </section>`;
+}
+
+function paneCodex({ auth = false, queued = '' } = {}) {
+  return `<section class="pane agent">
+    ${head(C.codex, auth ? 'auth' : 'live')}
+    <div class="chatwrap"><div class="chat">
+      <div class="chatline user">toolbar.ts 里那三个命令组能合并吗？先说风险。</div>
+      <div class="chat"><div class="card" style="width:100%;box-shadow:none;border:.5px solid var(--line);padding:12px 14px">
+        <div class="card-head"><span class="card-title">合并命令组的风险</span><span class="card-state">已完成</span></div>
+        <div class="card-body">三个组各自有可用性规则（选中项、焦点面板），合并后按钮的 disabled 得由一处算，容易漏。</div>
+      </div></div>
+    </div></div>
+    ${composer({ queued })}
+  </section>`;
+}
+
+const SCEN = {
+  pair: {
+    cap: '<b>两块面板两个 agent。</b> 左 Claude 在回复，右 Codex 随时能发——两个进程，互不打断。状态区说的是<b>焦点面板</b>那个 agent。',
+    panes: () => paneClaude(true) + paneCodex(),
+    status: () => statusOf('Agent 面板 · Codex', '默认 · 2 面板'),
+    notes: [
+      ['三层：进程 / 面板 / 会话', '进程按 <code>命令</code> 分，一块面板绑一条命令，会话（<code>sessionId</code>）按面板分。同一命令的两块面板共用进程，各用各的会话。'],
+      ['跟「每块面板一个进程」的差别', '那样同一 agent 在两块面板会起两份 <code>npx</code>：内存翻倍、登录态与模型配置各探一遍。命令是自然的共享单位。'],
+      ['换 agent 只动自己', '没有别的面板用这条命令时，换它只重启这一个进程；另一块（不同 agent）在跑的那一轮完全不受影响。'],
+    ],
+  },
+  switch: {
+    cap: '<b>在这块面板头里换。</b> 菜单改的就是这一块面板；换到 Codex 只重启这一块要用的那个进程，左边 Claude 正回复的那一轮照常跑。',
+    panes: () => paneClaude(true) + paneClaude(false, {
+      question: '这几个文件里哪份最旧？只看 mtime。',
+      title: '找出最旧的一份',
+      body: '按 mtime 排，最旧的是 2023-04 的 release-notes.md；其次是 draft/ 里那两份。',
+    }),
+    status: () => statusOf('Agent 面板 · Claude Code', '默认 · 2 面板', 'Claude · 2 块面板共用'),
+    menu: 'claude',
+    notes: [
+      ['勾的是「这块」', '菜单里勾选＝这块面板当前用的命令，不再是「全应用当前用的」。设置页那条命令降级成<b>新面板的默认值</b>。'],
+      ['共用进程要说清', '若还有面板用着<b>要换过去的</b>那条命令，菜单底下会写「另外 1 块面板也用 Codex，会一起断开」；不静默牵连别人正在跑的一轮。'],
+      ['旧会话的去向', '换命令＝这块面板跟旧进程的会话作废（存档里那条 session/cwd/agent 一起清掉），新进程上懒建一条新会话；对话记录留在面板里，但新 agent 看不到上文。'],
+    ],
+  },
+  share: {
+    cap: '<b>同一条命令的两块面板共用一个进程。</b> 同一时刻只跑一轮，另一块排队——面板自己说出来，不用点发送才知道。',
+    panes: () => paneClaude(true) + paneClaude(false, {
+      empty: true,
+      draft: '那顺手把 front matter 的键顺序也统一一下？',
+      question: '把这批 md 的标题层级统一一下：只改层级，不动正文。',
+      queued: '<div class="queuebar"><span class="dot"></span>Claude 正在另一块面板回复，这一条排队</div>',
+    }),
+    status: () => statusOf('Agent 面板 · Claude Code', '默认 · 2 面板', 'Claude · 2 块面板共用'),
+    notes: [
+      ['为什么串行', '<code>session/prompt</code> 并发跑在同一个 ACP 进程上，取消、授权、模型配置都只有一份；让它串行，退出码与「这一轮」的语义才不用重写。'],
+      ['不同命令可以并行', '两块面板用不同 agent 时各跑各的进程，互不影响——这正是这次要的。'],
+      ['上限', '同命令的面板多了就得排；一条命令一个进程，不会因为开面板把内存乘上 N。'],
+    ],
+  },
+  list: {
+    cap: '<b>会话页跟面板对得上。</b> 每行那一列写这块面板现在归哪个 agent；换了就跟着变，因为它记的是「谁在跑」，不是历史印章。',
+    panes: () => `<div class="sesswrap"><section class="pane sess">
+      <div class="sethead">
+        <span class="ttl">${CONVO}会话</span>
+        <span class="ssum">2 个会话 · 1 个在回复</span>
+        <span class="sp"></span>
+        <button class="linkbtn primary" data-sessnew="1">${PLUS}新会话</button>
+      </div>
+      <div class="sessbody">
+        <section class="sgrp"><h3 class="sgrphead"><i class="wsdot" style="--c:#5b8def"></i>默认<span class="cnt">2</span></h3>
+          <ul class="srows">
+            <li class="srow" data-st="run">
+              <button class="srowhit" aria-label="定位到默认面板区 1 第 2 块的 Agent 会话"></button>
+              <i class="sdot"></i>
+              <div class="sline"><span class="stitle">把这批 md 的标题层级统一一下</span><span class="snow">当前</span></div>
+              <span class="swhere" style="--c:#5b8def"><span class="gdot"></span>面板区 1 · 第 2 块</span>
+              <span class="sagent" title="Claude Code：这块面板现在归它跑">Claude Code</span>
+              <div class="stail"><span class="schip run">回复中</span>
+                <button class="sdel" title="删除会话" aria-label="删除会话">${TRASH}</button></div>
+            </li>
+            <li class="srow" data-st="idle">
+              <button class="srowhit" aria-label="定位到默认面板区 1 第 3 块的 Agent 会话"></button>
+              <i class="sdot"></i>
+              <div class="sline"><span class="stitle">toolbar.ts 里那三个命令组能合并吗</span></div>
+              <span class="swhere" style="--c:#5b8def"><span class="gdot"></span>面板区 1 · 第 3 块</span>
+              <span class="sagent" title="Codex：这块面板现在归它跑">Codex</span>
+              <div class="stail"><span class="schip">空闲</span>
+                <button class="sdel" title="删除会话" aria-label="删除会话">${TRASH}</button></div>
+            </li>
+          </ul></section>
+      </div></section></div>`,
+    status: () => statusOf('会话 · 2 个会话', '默认 · 2 面板'),
+    notes: [
+      ['列＝当前归属', '那列读面板绑的命令，所以「刚换过、还没发消息」也照实说是新 agent——它才是接下来跑这条会话的那个。'],
+      ['存档里也留一份', '索引里那条 <code>agent</code> 记「这条会话是谁建的」，用来判断重启后能不能接着 load；接不上就开新会话，界面会说清。'],
+      ['点一行跳过去', '跟原来一样：切到那块面板所在的工作区与面板区，焦点落在面板上。'],
+    ],
+  },
+  auth: {
+    cap: '<b>登录是每个 agent 自己的事。</b> Codex 没登录只挡住 Codex 那块面板；Claude 照常回。',
+    panes: () => paneClaude(false) + paneCodex({ auth: true }),
+    status: () => statusOf('Agent 面板 · Codex', '默认 · 2 面板'),
+    notes: [
+      ['从全局变面板级', '现在 <code>sessionError</code> 只有一份，任何一块面板连着登录不上，整个窗口都挂「需要登录」。分进程之后它跟着进程走，只影响用这条命令的面板。'],
+      ['探针也分命令', '「本机装没装、装的是哪一版」按命令探；设置页那四个内置项仍是全局视图，但落地状态用的是各自的命令。'],
+      ['重连只重连一块', '面板头的「未连接·重新连接」只拉起这块面板要的那个命令，不动别人。'],
+    ],
+  },
+};
+
+function statusOf(left, right, middle = '') {
+  return `<span class="identity">${SPARK}${left}</span>
+    ${middle ? `<span class="sgroup">${middle}</span>` : ''}
+    <span class="right"><span>${right}</span></span>`;
+}
+
+function menuHTML(checked) {
+  const rows = [C.claude, C.codex].map((a) => {
+    const on = a.name === checked.name;
+    return `<div class="mi"${on ? ' data-focus' : ''}><span class="ck">${on ? '✓' : ''}</span><span class="lb">${a.name}</span>
+      <span class="hint">${on ? '这块面板在用' : '已装'}</span></div>`;
+  }).join('');
+  return `<div class="mnote">只改<b>这块面板</b>。换到 Codex 只重启它要用的那个进程，别的面板照常跑；
+      要是还有面板也用 Codex，会一起断开，菜单会在这儿说。</div>
+    ${rows}
+    <div class="msep"></div>
+    <div class="mi"><span class="ck"></span><span class="lb">自定义命令…</span></div>`;
+}
+
+let current = 'pair';
+function paint(name) {
+  current = name;
+  const s = SCEN[name];
+  document.getElementById('cap').innerHTML = s.cap;
+  document.getElementById('panes').innerHTML = s.panes();
+  document.getElementById('status').innerHTML = s.status();
+  document.getElementById('notes').innerHTML = s.notes
+    .map(([h, body]) => `<div class="note"><h3>${h}</h3>${body}</div>`).join('');
+  paintMenu(s.menu ?? null);
+  for (const b of document.querySelectorAll('#scen button')) b.classList.toggle('on', b.dataset.s === name);
+}
+
+function paintMenu(name) {
+  const root = document.getElementById('menuroot');
+  const on = Boolean(name);
+  root.classList.toggle('on', on);
+  if (!on) return;
+  const menu = document.getElementById('menu');
+  menu.innerHTML = menuHTML(name === 'claude' ? C.claude : C.codex);
+  const anchor = document.querySelectorAll('.agent-pick')[1];
+  const fr = document.querySelector('.frame').getBoundingClientRect();
+  const r = anchor ? anchor.getBoundingClientRect() : { left: fr.left + 600, bottom: fr.top + 100 };
+  menu.style.left = Math.max(8, Math.min(r.left - fr.left, fr.width - 300)) + 'px';
+  menu.style.top = r.bottom - fr.top + 4 + 'px';
+}
+
+document.getElementById('scen').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-s]');
+  if (b) paint(b.dataset.s);
+});
+document.getElementById('theme').addEventListener('click', () => {
+  const html = document.documentElement;
+  const dark = html.dataset.theme === 'dark';
+  html.dataset.theme = dark ? 'light' : 'dark';
+  document.getElementById('theme').textContent = dark ? '暗色' : '亮色';
+  if (current === 'switch') paintMenu(SCEN.switch.menu);
+});
+document.getElementById('menuroot').addEventListener('click', (e) => {
+  if (e.target.closest('.mi, .menu')) return;
+  paintMenu(null);
+});
+paint('pair');
+</script>
+</body>
+</html>

@@ -1,0 +1,93 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 527.647 519.6" width="527.647" height="519.6" style="--bg:#FFFFFF;--fg:#27272A;background:var(--bg)">
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;display=swap');
+  text { font-family: 'Inter', system-ui, sans-serif; }
+  svg {
+    /* Derived from --bg and --fg (overridable via --line, --accent, etc.) */
+    --_text:          var(--fg);
+    --_text-sec:      var(--muted, color-mix(in srgb, var(--fg) 60%, var(--bg)));
+    --_text-muted:    var(--muted, color-mix(in srgb, var(--fg) 40%, var(--bg)));
+    --_text-faint:    color-mix(in srgb, var(--fg) 25%, var(--bg));
+    --_line:          var(--line, color-mix(in srgb, var(--fg) 50%, var(--bg)));
+    --_arrow:         var(--accent, color-mix(in srgb, var(--fg) 85%, var(--bg)));
+    --_node-fill:     var(--surface, color-mix(in srgb, var(--fg) 3%, var(--bg)));
+    --_node-stroke:   var(--border, color-mix(in srgb, var(--fg) 20%, var(--bg)));
+    --_group-fill:    var(--bg);
+    --_group-hdr:     color-mix(in srgb, var(--fg) 5%, var(--bg));
+    --_inner-stroke:  color-mix(in srgb, var(--fg) 12%, var(--bg));
+    --_key-badge:     color-mix(in srgb, var(--fg) 10%, var(--bg));
+  }
+</style>
+<defs>
+  <marker id="arrowhead" markerWidth="8" markerHeight="5" refX="7" refY="2.5" orient="auto">
+    <polygon points="0 0, 8 2.5, 0 5" fill="var(--_arrow)" stroke="var(--_arrow)" stroke-width="0.75" stroke-linejoin="round" />
+  </marker>
+  <marker id="arrowhead-start" markerWidth="8" markerHeight="5" refX="1" refY="2.5" orient="auto-start-reverse">
+    <polygon points="8 0, 0 2.5, 8 5" fill="var(--_arrow)" stroke="var(--_arrow)" stroke-width="0.75" stroke-linejoin="round" />
+  </marker>
+</defs>
+<polyline class="edge" data-from="_start" data-to="休眠" data-style="solid" data-arrow-start="false" data-arrow-end="true" points="452.682,290.40000000000003 452.682,302.40000000000003 295.11733333333336,302.40000000000003 295.11733333333336,314.40000000000003" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="休眠" data-to="连接中" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="打开面板 / 发消息" points="247.39066666666668,314.40000000000003 247.39066666666668,302.40000000000003 90,302.40000000000003 90,258.1 127.71341666666669,258.1 127.71341666666669,84.9" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="连接中" data-to="空闲" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="连上" points="170.9184166666667,84.9 170.9184166666667,120.9 202.344,120.9 202.344,165.2 253.3565,165.2 253.3565,177.2" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="连接中" data-to="休眠" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="起不来" points="149.31591666666668,84.9 149.31591666666668,246.10000000000002 174.344,246.10000000000002 174.344,290.40000000000003 259.32233333333335,290.40000000000003 259.32233333333335,314.40000000000003" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="空闲" data-to="回复中" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="这一轮发出去" points="271.254,177.2 271.254,104.9 341.75116666666673,104.9 341.75116666666673,84.9" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="回复中" data-to="空闲" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="完成 / 失败 / 取消" points="363.3536666666667,84.9 363.3536666666667,120.9 370.68399999999997,120.9 370.68399999999997,165.2 289.1515,165.2 289.1515,177.2" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="空闲" data-to="休眠" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="空闲 10 分钟 / 停" points="271.254,214.10000000000002 271.254,314.40000000000003" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="回复中" data-to="休眠" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="进程中途被杀" points="384.9561666666667,84.9 384.9561666666667,120.9 427.682,120.9 427.682,290.40000000000003 283.18566666666663,290.40000000000003 283.18566666666663,314.40000000000003" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<polyline class="edge" data-from="休眠" data-to="_end" data-style="solid" data-arrow-start="false" data-arrow-end="true" data-label="关面板（存档一起删）" points="271.254,351.3 271.254,451.6" fill="none" stroke="var(--_line)" stroke-width="1" marker-end="url(#arrowhead)" />
+<g class="edge-label" data-from="休眠" data-to="连接中" data-label="打开面板 / 发消息">
+  <rect x="36" y="265.1" width="107.34400000000002" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="89.67200000000001" y="280.25" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">打开面板 / 发消息</text>
+</g>
+<g class="edge-label" data-from="连接中" data-to="空闲" data-label="连上">
+  <rect x="181.344" y="127.9" width="41.41" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="202.04899999999998" y="143.05" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">连上</text>
+</g>
+<g class="edge-label" data-from="连接中" data-to="休眠" data-label="起不来">
+  <rect x="147.344" y="253.1" width="53.29" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="173.989" y="268.25" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">起不来</text>
+</g>
+<g class="edge-label" data-from="空闲" data-to="回复中" data-label="这一轮发出去">
+  <rect x="226.75400000000005" y="111.9" width="88.93" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="271.21900000000005" y="127.05000000000001" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">这一轮发出去</text>
+</g>
+<g class="edge-label" data-from="回复中" data-to="空闲" data-label="完成 / 失败 / 取消">
+  <rect x="319.68399999999997" y="127.9" width="101.99800000000002" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="370.683" y="143.05" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">完成 / 失败 / 取消</text>
+</g>
+<g class="edge-label" data-from="空闲" data-to="休眠" data-label="空闲 10 分钟 / 停">
+  <rect x="223.25400000000002" y="249.1" width="95.46400000000003" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="270.98600000000005" y="264.25" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">空闲 10 分钟 / 停</text>
+</g>
+<g class="edge-label" data-from="回复中" data-to="休眠" data-label="进程中途被杀">
+  <rect x="383.182" y="197.10000000000002" width="88.93" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="427.64700000000005" y="212.25000000000003" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">进程中途被杀</text>
+</g>
+<g class="edge-label" data-from="休眠" data-to="_end" data-label="关面板（存档一起删）">
+  <rect x="202.75400000000002" y="386.3" width="136.45000000000002" height="30.3" rx="2" ry="2" fill="var(--bg)" stroke="var(--_inner-stroke)" stroke-width="1" />
+  <text x="270.97900000000004" y="401.45" text-anchor="middle" font-size="11" font-weight="400" fill="var(--_text-sec)" dy="3.8499999999999996">关面板（存档一起删）</text>
+</g>
+<g class="node" data-id="_start" data-label="" data-shape="state-start">
+  <circle cx="452.682" cy="276.40000000000003" r="12" fill="var(--_text)" stroke="none" />
+</g>
+<g class="node" data-id="休眠" data-label="休眠" data-shape="rounded">
+  <rect x="235.459" y="314.40000000000003" width="71.59" height="36.900000000000006" rx="6" ry="6" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="271.254" y="332.85" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">休眠</text>
+</g>
+<g class="node" data-id="连接中" data-label="连接中" data-shape="rounded">
+  <rect x="106.1109166666667" y="48" width="86.41" height="36.900000000000006" rx="6" ry="6" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="149.31591666666668" y="66.45" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">连接中</text>
+</g>
+<g class="node" data-id="空闲" data-label="空闲" data-shape="rounded">
+  <rect x="235.459" y="177.2" width="71.59" height="36.900000000000006" rx="6" ry="6" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="271.254" y="195.64999999999998" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">空闲</text>
+</g>
+<g class="node" data-id="回复中" data-label="回复中" data-shape="rounded">
+  <rect x="320.1486666666667" y="48" width="86.41" height="36.900000000000006" rx="6" ry="6" fill="var(--_node-fill)" stroke="var(--_node-stroke)" stroke-width="0.75" />
+  <text x="363.3536666666667" y="66.45" text-anchor="middle" font-size="13" font-weight="500" fill="var(--_text)" dy="4.55">回复中</text>
+</g>
+<g class="node" data-id="_end" data-label="" data-shape="state-end">
+  <circle cx="271.254" cy="465.6" r="12" fill="none" stroke="var(--_text)" stroke-width="1.5" />
+  <circle cx="271.254" cy="465.6" r="8" fill="var(--_text)" stroke="none" />
+</g>
+</svg>

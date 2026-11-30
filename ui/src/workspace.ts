@@ -79,8 +79,11 @@ export function makeSessionsPage(): Page {
   return makeShellPage('sessions');
 }
 
-export function makeAgentPage(): Page {
-  return makeShellPage('agent');
+/** Agent 页可以带一条启动命令：同一条命令的面板共用一个进程。 */
+export function makeAgentPage(agent?: string): Page {
+  const page = makeShellPage('agent');
+  if (agent) page.agent = agent;
+  return page;
 }
 
 export function makeResultPage(): Page {
@@ -627,7 +630,7 @@ export function duplicateWorkspace(ws: Workspace): Workspace {
       page.kind === 'settings'
         ? makeSettingsPage()
         : page.kind === 'agent'
-          ? makeAgentPage()
+          ? makeAgentPage(page.agent)
           : page.kind === 'translation'
             ? makeResultPage()
             : page.kind === 'welcome'

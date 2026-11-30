@@ -34,12 +34,13 @@ export type SearchEnd = {
 };
 export type FsChanged = { dirs: string[] };
 
-/** ACP 接入的一句话状态。 */
+/** ACP 接入的一句话状态。一个进程一条，`agent` / `command` 是它的启动命令。 */
 export type AgentStatus = {
-  configured: boolean;
+  /** 进程按哪条命令起的；老后端只给 command，两者取一。 */
+  agent?: string;
+  command?: string;
   connected: boolean;
   name: string;
-  command: string;
   /** 正在跑的那一轮；前端自己没有这张卡时说明上一次界面状态没了，要对账丢掉它。 */
   turn: string | null;
   /** agent 报上来的登录方式（人读的名字）；空＝没报，不等于不用登录。 */
@@ -61,6 +62,8 @@ export type AgentTool = {
   output?: string;
 };
 export type AgentUpdate = {
+  /** 这条增量来自哪条命令的进程。 */
+  agent: string;
   requestId: string;
   kind: string;
   text: string;
@@ -85,6 +88,7 @@ export type AgentOpen = { callId: string; target: string; place: 'here' | 'besid
 
 /** agent→client 的授权请求：title/detail 是给人看的，options 是能点的答案。 */
 export type AgentPermission = {
+  agent: string;
   requestId: string;
   permissionId: string;
   title: string;
@@ -92,16 +96,20 @@ export type AgentPermission = {
   options: { optionId: string; name: string; kind: string }[];
 };
 export type AgentStatusEvent = {
+  agent: string;
   connected: boolean;
   name: string;
   message: string;
   authMethods: string[];
   sessionError: string | null;
 };
+/** 一条命令的会话配置项；随 session/new 一起来，之后 agent 改了也会推。 */
+export type AgentConfigEvent = { agent: string; config: AgentConfigOption[] };
 
 /** 会话落脚的结果：接回旧会话了，还是只能新开一条。 */
 export type AgentHistoryEvent = {
   page: string;
+  agent: string;
   restored: boolean;
   archived: boolean;
 };
@@ -228,8 +236,8 @@ export const ipc = {
   /** 系统剪贴板里现在有哪些文件。 */
   clipboardRead: () => invoke<ClipboardSnapshot>('clipboard_read'),
 
-  /* ---- ACP：一个 agent 进程、一个会话、一问一答 ---- */
-  agentStatus: () => invoke<AgentStatus>('agent_status'),
+  /* ---- ACP：按命令分进程，同一条命令的面板共用一个 ---- */
+  agentStatus: () => invoke<AgentStatus[]>('agent_status'),
   /** 只查「装了没」：解析每条命令的首 token，不起进程、不联网。`refresh` 丢掉 PATH 缓存重探。 */
   agentProbe: (commands: string[], refresh = false) =>
     invoke<AgentProbe[]>('agent_probe', { commands, refresh }),
@@ -237,13 +245,21 @@ export const ipc = {
   /** `dir` 是用户眼前的目录：会话的 cwd 用它，agent 的工具就在这儿干活。 */
   agentStart: (command: string, environment: string, rules: string, dir: string, page: string) =>
     invoke<void>('agent_start', { command, environment, rules, dir, page }),
-  agentStop: () => invoke<void>('agent_stop'),
+  /** 不传 agent＝停掉所有进程（退出、最后一个 Agent 面板关掉）。 */
+  agentStop: (agent?: string) => invoke<void>('agent_stop', { agent: agent ?? null }),
   /** `path` 是这一轮要翻的文件：MCP 提交时用它挡掉写进别的文件的面板。`page` 决定用哪条会话。 */
-  agentPrompt: (requestId: string, text: string, path: string | undefined, environment: string, rules: string, page: string) =>
-    invoke<void>('agent_prompt', { requestId, text, path: path ?? null, environment, rules, page }),
-  agentCancel: (requestId: string) => invoke<void>('agent_cancel', { requestId }),
-  /** 丢掉这块面板的会话：下一条 prompt 会自己建新的，上下文才真断。空串＝全丢。 */
-  agentNewSession: (page: string) => invoke<void>('agent_new_session', { page }),
+  agentPrompt: (
+    page: string,
+    agent: string,
+    requestId: string,
+    text: string,
+    path: string | undefined,
+    environment: string,
+    rules: string,
+  ) => invoke<void>('agent_prompt', { page, agent, requestId, text, path: path ?? null, environment, rules }),
+  agentCancel: (agent: string, requestId: string) => invoke<void>('agent_cancel', { agent, requestId }),
+  /** 丢掉这块面板的会话：下一条 prompt 会自己建新的，上下文才真断。空 page＝全丢。 */
+  agentNewSession: (page: string, agent: string) => invoke<void>('agent_new_session', { page, agent }),
   /** 对话存档：启动时读回来，改动后攒着推上去，面板关掉就丢。 */
   agentHistoryLoad: (pages: string[]) => invoke<AgentHistoryFile>('agent_history_load', { pages }),
   agentHistorySave: (page: string, items: unknown[]) =>
@@ -252,12 +268,12 @@ export const ipc = {
   /** 定位类调用的回话：`hit` / `placed` 由界面算出来。 */
   agentToolReply: (callId: string, reply: Record<string, unknown>) =>
     invoke<void>('agent_tool_reply', { callId, reply }),
-  agentConfig: () => invoke<AgentConfigOption[]>('agent_config'),
-  agentConfigSet: (page: string, configId: string, value: string) =>
-    invoke<void>('agent_config_set', { page, configId, value }),
+  agentConfig: (agent: string) => invoke<AgentConfigOption[]>('agent_config', { agent }),
+  agentConfigSet: (page: string, agent: string, configId: string, value: string) =>
+    invoke<void>('agent_config_set', { page, agent, configId, value }),
   /** 回一句授权：optionId 为空＝取消（agent 那边收到 cancelled）。 */
-  agentPermission: (permissionId: string, optionId: string | null) =>
-    invoke<void>('agent_permission', { permissionId, optionId }),
+  agentPermission: (agent: string, permissionId: string, optionId: string | null) =>
+    invoke<void>('agent_permission', { agent, permissionId, optionId }),
 };
 
 /** 从 Finder 拖进来的原生事件：坐标已换成 CSS px（原点在 webview 左上角）。 */
@@ -320,8 +336,8 @@ export const events = {
   /** 会话接回来了 / 只能新开：界面据此摆恢复提示。 */
   agentHistory: (cb: (payload: AgentHistoryEvent) => void): Promise<UnlistenFn> =>
     listen<AgentHistoryEvent>('agent:history', (e) => cb(e.payload)),
-  agentConfig: (cb: (payload: AgentConfigOption[]) => void): Promise<UnlistenFn> =>
-    listen<AgentConfigOption[]>('agent:config', (e) => cb(e.payload)),
+  agentConfig: (cb: (payload: AgentConfigEvent) => void): Promise<UnlistenFn> =>
+    listen<AgentConfigEvent>('agent:config', (e) => cb(e.payload)),
   agentPermission: (cb: (payload: AgentPermission) => void): Promise<UnlistenFn> =>
     listen<AgentPermission>('agent:permission', (e) => cb(e.payload)),
   /** agent 交上来的一批译文（MCP 工具 bay_translation）。 */

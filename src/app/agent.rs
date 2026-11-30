@@ -61,6 +61,8 @@ pub struct ProbeResult {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct StatusPayload {
+    /// 这条状态属于哪条启动命令：前端按命令各存一份。
+    agent: String,
     connected: bool,
     name: String,
     message: String,
@@ -92,6 +94,14 @@ pub struct ConfigOption {
     options: Vec<ConfigValue>,
 }
 
+/// `agent:config` 的载荷：配置项是按进程的，前端据 `agent` 落到对应命令上。
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ConfigPayload {
+    agent: String,
+    config: Vec<ConfigOption>,
+}
+
 /// 工具调用的一次快照。`ToolCallUpdate` 是增量的：只有带过来的字段才有值，
 /// 前端按 id 合并，缺的字段保留上一次的。
 #[derive(Clone, Debug, PartialEq, Serialize)]
@@ -112,10 +122,11 @@ pub struct ToolInfo {
     pub output: Option<String>,
 }
 
-/// 一次授权请求：谁要做什么，可以怎么答。
+/// 一次授权请求：谁要做什么，可以怎么答。授权是进程级的，所以带着是哪个进程问的。
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct PermissionPayload {
+    agent: String,
     /// 正在跑的那一轮，前端据此找到卡片。
     request_id: String,
     /// 这次授权的编号，回话时要带回来。
@@ -139,6 +150,8 @@ struct PermissionChoice {
 #[serde(rename_all = "camelCase")]
 struct HistoryPayload {
     page: String,
+    /// 这条会话落在哪个进程里：前端据此把面板绑到那条命令上（老布局靠它归位）。
+    agent: String,
     restored: bool,
     /// 这个面板本来有没有存档。没有就不必解释（新面板没什么可恢复的）。
     archived: bool,
@@ -147,6 +160,8 @@ struct HistoryPayload {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct UpdatePayload {
+    /// 这条更新来自哪个进程；前端按命令对账。
+    agent: String,
     request_id: String,
     kind: &'static str,
     text: String,
@@ -156,7 +171,12 @@ struct UpdatePayload {
 }
 
 pub struct AgentState {
-    inner: Mutex<Inner>,
+    /// 每条启动命令一个进程：同一命令的面板共用一份连接、会话、turn 与授权。
+    /// 停掉的进程留在表里当「这条命令起过、现在没连」——留着 generation 才一直往前，
+    /// 上一代连接的迟到的收尾就认不出这一代。
+    procs: Mutex<HashMap<String, Arc<Mutex<Proc>>>>,
+    /// 从用户 shell 里探测到的 PATH：全局一份，所有命令共用。
+    path: Mutex<Option<String>>,
     /// 会话索引：面板 → 会话 id / cwd。对话内容按面板单独成文件，见 `history` 模块。
     history: Mutex<History>,
     history_dir: PathBuf,
@@ -166,7 +186,8 @@ impl Default for AgentState {
     fn default() -> Self {
         let dir = home_dir().join("Library/Application Support/Bay");
         Self {
-            inner: Mutex::new(Inner::default()),
+            procs: Mutex::new(HashMap::new()),
+            path: Mutex::new(None),
             history: Mutex::new(history::load(&dir)),
             history_dir: dir,
         }
@@ -174,6 +195,22 @@ impl Default for AgentState {
 }
 
 impl AgentState {
+    /// 这条命令的进程槽；没有就建一个空壳（还没连过）。先把 Arc 拿出来再锁，
+    /// 免得「持着表锁去锁某个进程」和别的线程反过来撞成死锁。
+    fn proc_of(&self, command: &str) -> Arc<Mutex<Proc>> {
+        let mut procs = self.procs.lock().unwrap();
+        let slot = procs
+            .entry(command.to_string())
+            .or_insert_with(|| Arc::new(Mutex::new(Proc::default())));
+        Arc::clone(slot)
+    }
+
+    /// 表里所有进程槽的快照：退出、状态、按引用收进程都用它，别在持锁时干重活。
+    fn proc_slots(&self) -> Vec<(String, Arc<Mutex<Proc>>)> {
+        let procs = self.procs.lock().unwrap();
+        procs.iter().map(|(key, slot)| (key.clone(), Arc::clone(slot))).collect()
+    }
+
     /// 改存档并立刻落盘。写失败只打日志：存档丢了不该让对话停下来。
     fn edit_history(&self, edit: impl FnOnce(&mut History)) {
         let mut history = self.history.lock().unwrap();
@@ -184,14 +221,16 @@ impl AgentState {
     }
 }
 
+/// 一个 agent 进程：一条启动命令一份，同命令的面板共用它。
 #[derive(Default)]
-struct Inner {
+struct Proc {
+    /// 就是它在 `procs` 里的键；留着让事件、存档、状态直接取。
     command: String,
     name: String,
     connected: bool,
     /// 连接代号：上一代连接退出时的收尾不能清掉、也不能再影响新一代的状态。
     generation: u64,
-    /// 每个 Agent 面板一条会话：面板之间上下文互不污染，进程仍然只有一个。
+    /// 每块面板一条会话：面板之间上下文互不污染；进程按命令共享。
     sessions: HashMap<String, SessionId>,
     /// 这一轮用的会话：取消要按会话发，不能按「当前面板」猜。
     turn_session: Option<SessionId>,
@@ -202,9 +241,7 @@ struct Inner {
     turn_path: Option<String>,
     /// 连接任务：SDK 在任务里持有子进程，abort 任务即杀进程组。
     task: Option<JoinHandle<()>>,
-    /// 从用户 shell 里探测到的 PATH；只探一次，换命令也复用。
-    path: Option<String>,
-    /// agent 在 session/new 里报上来的配置项（模型 / 推理强度…）；换 agent 就清空。
+    /// agent 在 session/new 里报上来的配置项（模型 / 推理强度…）；换一代就清空。
     config: Vec<ConfigOption>,
     /// 正在等用户回话的授权请求：编号 + 回话通道。一次只问一件事。
     permission: Option<(String, oneshot::Sender<Option<String>>)>,
@@ -224,18 +261,49 @@ struct Inner {
     dir: Option<PathBuf>,
 }
 
-#[tauri::command]
-pub fn agent_status(state: State<'_, AgentState>) -> AgentStatus {
-    let inner = state.inner.lock().unwrap();
-    AgentStatus {
-        configured: !inner.command.is_empty(),
-        connected: inner.connected,
-        name: inner.name.clone(),
-        command: inner.command.clone(),
-        turn: inner.turn.clone(),
-        auth_methods: inner.auth_methods.clone(),
-        session_error: inner.session_error.clone(),
+impl Proc {
+    /// 起过命令、连接还在或者正在起：只有这类才算「活着的进程」。
+    fn alive(&self) -> bool {
+        self.connected || self.task.is_some()
     }
+
+    /// 收掉这一代连接的状态，把任务句柄交出去——abort 与 await 得在锁外做。
+    fn reset(&mut self) -> Option<JoinHandle<()>> {
+        self.connected = false;
+        self.name.clear();
+        self.sessions.clear();
+        self.connection = None;
+        self.turn = None;
+        self.turn_path = None;
+        self.turn_session = None;
+        self.config.clear();
+        self.permission = None;
+        self.task.take()
+    }
+}
+
+#[tauri::command]
+pub fn agent_status(state: State<'_, AgentState>) -> Vec<AgentStatus> {
+    state
+        .proc_slots()
+        .into_iter()
+        .filter_map(|(command, slot)| {
+            let proc = slot.lock().unwrap();
+            if !proc.alive() {
+                return None;
+            }
+            Some(AgentStatus {
+                // 能进这张表的进程都是起过命令的。
+                configured: true,
+                connected: proc.connected,
+                name: proc.name.clone(),
+                command,
+                turn: proc.turn.clone(),
+                auth_methods: proc.auth_methods.clone(),
+                session_error: proc.session_error.clone(),
+            })
+        })
+        .collect()
 }
 
 /// 只查「装了没」：把每条命令的首个 token 在探测到的 PATH 上解析一遍。
@@ -253,15 +321,16 @@ pub async fn agent_probe(
         .map_err(|error| error.to_string())
 }
 
-/// MCP 工具调用的落点：现在这一轮是谁、要翻的是哪个文件。
+/// MCP 工具调用的落点：这条命令的进程现在跑的是哪一轮、要翻的是哪个文件。
 /// 没有正在跑的一轮就不能接提交——迟到的调用不该写进面板。
-pub fn current_turn(app: &AppHandle) -> Option<(String, Option<String>)> {
+pub fn current_turn(app: &AppHandle, command: &str) -> Option<(String, Option<String>)> {
     let state = app.state::<AgentState>();
-    let inner = state.inner.lock().unwrap();
-    inner
-        .turn
+    let slots = state.proc_slots();
+    let (_, slot) = slots.iter().find(|(key, _)| key == command)?;
+    let proc = slot.lock().unwrap();
+    proc.turn
         .clone()
-        .map(|request_id| (request_id, inner.turn_path.clone()))
+        .map(|request_id| (request_id, proc.turn_path.clone()))
 }
 
 #[tauri::command]
@@ -283,18 +352,29 @@ pub async fn agent_start(
     if command.is_empty() {
         return Err("启动命令不能为空".to_string());
     }
-    kill(&state).await;
-    app.state::<McpState>().clear();
+    // 这条命令已经连着就复用：同一命令的几块面板不该互相把连接重启一遍。
+    if state
+        .proc_slots()
+        .into_iter()
+        .find(|(key, _)| key == &command)
+        .is_some_and(|(_, slot)| slot.lock().unwrap().connected)
+    {
+        return Ok(());
+    }
+    // 只收掉这条命令自己的进程：别的命令正跑着的那一轮不受牵连。
+    kill_proc(&app, &command).await;
+    app.state::<McpState>().clear(Some(&command));
 
     let generation = {
-        let mut inner = state.inner.lock().unwrap();
-        inner.command = command.clone();
-        inner.dir = Some(PathBuf::from(dir.trim()));
-        inner.generation += 1;
-        inner.auth_methods.clear();
-        inner.session_error = None;
-        inner.stderr.clear();
-        inner.generation
+        let slot = state.proc_of(&command);
+        let mut proc = slot.lock().unwrap();
+        proc.command = command.clone();
+        proc.dir = Some(PathBuf::from(dir.trim()));
+        proc.generation += 1;
+        proc.auth_methods.clear();
+        proc.session_error = None;
+        proc.stderr.clear();
+        proc.generation
     };
 
     // 探测要跑一次用户 shell，可能卡几秒，放阻塞池里；结果只用于给子进程设 PATH。
@@ -304,11 +384,16 @@ pub async fn agent_start(
     let announced = Arc::new(AtomicBool::new(false));
 
     let task_app = app.clone();
+    let task_command = command.clone();
     let notify_app = task_app.clone();
+    let notify_command = command.clone();
     let permission_app = task_app.clone();
+    let permission_command = command.clone();
     let connect_app = task_app.clone();
+    let connect_command = command.clone();
     let connect_page = page.clone();
     let stderr_app = app.clone();
+    let stderr_command = command.clone();
     let startup_announced = Arc::clone(&announced);
     let connect_announced = Arc::clone(&announced);
     let connect_tx = startup_tx.clone();
@@ -325,7 +410,7 @@ pub async fn agent_start(
     .with_debug(move |line, direction| {
         if direction == LineDirection::Stderr {
             eprintln!("[agent] {line}");
-            remember_stderr(&stderr_app, line);
+            remember_stderr(&stderr_app, &stderr_command, line);
         }
     });
 
@@ -339,9 +424,10 @@ pub async fn agent_start(
                             responder,
                             cx: ConnectionTo<Agent>| {
                     let app = permission_app.clone();
+                    let command = permission_command.clone();
                     // 等用户点按钮期间不能堵住连接的事件循环，拿到 responder 后挪进并发任务回话。
                     cx.spawn(async move {
-                        let choice = ask_permission(&app, request).await;
+                        let choice = ask_permission(&app, &command, request).await;
                         let outcome = match choice {
                             Some(option_id) => RequestPermissionOutcome::Selected(
                                 SelectedPermissionOutcome::new(PermissionOptionId::new(option_id)),
@@ -357,7 +443,7 @@ pub async fn agent_start(
             )
             .on_receive_notification(
                 async move |notification: SessionNotification, _cx: ConnectionTo<Agent>| {
-                    forward_update(&notify_app, notification);
+                    forward_update(&notify_app, &notify_command, notification);
                     Ok(())
                 },
                 on_receive_notification!(),
@@ -391,6 +477,7 @@ pub async fn agent_start(
                 let load_session_ok = supports_load_session(&initialized.agent_capabilities);
                 if !publish_connected(
                     &connect_app,
+                    &connect_command,
                     generation,
                     &name,
                     auth_methods,
@@ -409,20 +496,30 @@ pub async fn agent_start(
                 // 面板才说得出「去终端登录一次」而不是一句连接成功。
                 if !connect_page.is_empty() {
                     let prompt = system_prompt_ok.then(|| session_prompt.clone());
-                    match restore_or_create_session(&connect_app, &cx, &connect_page, prompt).await
+                    match restore_or_create_session(
+                        &connect_app,
+                        &connect_command,
+                        &cx,
+                        &connect_page,
+                        prompt,
+                    )
+                    .await
                     {
                         Ok(adopted) => {
                             if begin_idle_session(
                                 &connect_app,
+                                &adopted.agent,
                                 generation,
                                 &adopted.page,
                                 &adopted.session,
                             ) {
-                                emit_config(&connect_app, generation, &adopted.config);
+                                emit_config(&connect_app, &adopted.agent, generation, &adopted.config);
                                 emit_history(&connect_app, &adopted);
                             }
                         }
-                        Err(error) => note_session_error(&connect_app, generation, error),
+                        Err(error) => {
+                            note_session_error(&connect_app, &connect_command, generation, error)
+                        }
                     }
                 }
                 cx.incoming_closed().await;
@@ -436,16 +533,17 @@ pub async fn agent_start(
                 Err(err) => err.to_string(),
             };
             // 协议层的错误只有一句英文；真正说清原因的是子进程的 stderr，一起交上去。
-            let _ = startup_tx.send(Err(with_stderr_tail(&task_app, message)));
+            let _ = startup_tx.send(Err(with_stderr_tail(&task_app, &task_command, message)));
         }
-        finish(&task_app, generation, result);
+        finish(&task_app, &task_command, generation, result);
     });
     // 两次 start 交叠时，后一代的代号才是有效的那份；过期任务直接 abort，别留一个停不掉的进程。
     let mut task = Some(task);
     {
-        let mut inner = state.inner.lock().unwrap();
-        if inner.generation == generation {
-            inner.task = task.take();
+        let slot = state.proc_of(&command);
+        let mut proc = slot.lock().unwrap();
+        if proc.generation == generation {
+            proc.task = task.take();
         }
     }
     if let Some(task) = task {
@@ -459,10 +557,17 @@ pub async fn agent_start(
     }
 }
 
+/// 停进程：给命令就只停那一个，不给就停全部（退出路径用它）。
 #[tauri::command]
-pub async fn agent_stop(app: AppHandle, state: State<'_, AgentState>) -> Result<(), String> {
-    kill(&state).await;
-    emit_status(&app, false, String::new(), String::new());
+pub async fn agent_stop(
+    app: AppHandle,
+    state: State<'_, AgentState>,
+    agent: Option<String>,
+) -> Result<(), String> {
+    match agent.filter(|name| !name.is_empty()) {
+        Some(command) => kill_proc(&app, &command).await,
+        None => kill_all(&state).await,
+    }
     Ok(())
 }
 
@@ -476,8 +581,9 @@ pub fn agent_tool_reply(state: State<'_, McpState>, call_id: String, reply: serd
 pub fn agent_prompt(
     app: AppHandle,
     state: State<'_, AgentState>,
-    // 哪个面板在问：会话按面板分，上下文不会串。
+    // 哪块面板在问、问的是哪个 agent：会话按面板分，进程按命令分。
     page: String,
+    agent: String,
     request_id: String,
     text: String,
     path: Option<String>,
@@ -485,8 +591,9 @@ pub fn agent_prompt(
     rules: String,
 ) -> Result<(), String> {
     let is_translation = path.is_some();
+    let slot = state.proc_of(&agent);
     let (connection, session, generation, system_prompt_ok) = {
-        let mut inner = state.inner.lock().unwrap();
+        let mut inner = slot.lock().unwrap();
         if inner.turn.is_some() {
             return Err("上一轮还没结束".to_string());
         }
@@ -519,14 +626,17 @@ pub fn agent_prompt(
     tauri::async_runtime::spawn(async move {
         let session = match session {
             Some(session) => {
-                begin_session(&app, generation, &request_id, &page, &session);
+                begin_session(&app, &agent, generation, &request_id, &page, &session);
                 session
             }
             None => {
-                match restore_or_create_session(&app, &connection, &page, session_prompt).await {
+                match restore_or_create_session(&app, &agent, &connection, &page, session_prompt)
+                    .await
+                {
                     Ok(adopted) => {
                         if !begin_session(
                             &app,
+                            &adopted.agent,
                             generation,
                             &request_id,
                             &adopted.page,
@@ -534,12 +644,12 @@ pub fn agent_prompt(
                         ) {
                             return;
                         }
-                        emit_config(&app, generation, &adopted.config);
+                        emit_config(&app, &adopted.agent, generation, &adopted.config);
                         emit_history(&app, &adopted);
                         adopted.session
                     }
                     Err(message) => {
-                        finish_round(&app, generation, &request_id, Outcome::Error(message));
+                        finish_round(&app, &agent, generation, &request_id, Outcome::Error(message));
                         return;
                     }
                 }
@@ -550,22 +660,28 @@ pub fn agent_prompt(
             Ok(response) => Outcome::Done(stop_reason_text(response.stop_reason)),
             Err(err) => Outcome::Error(err.to_string()),
         };
-        finish_round(&app, generation, &request_id, outcome);
+        finish_round(&app, &agent, generation, &request_id, outcome);
     });
     Ok(())
 }
 
+/// 取消一轮：按命令找那个进程，取消的是它手上正在跑的那一轮。
 #[tauri::command]
-pub fn agent_cancel(state: State<'_, AgentState>, request_id: String) -> Result<(), String> {
+pub fn agent_cancel(
+    state: State<'_, AgentState>,
+    agent: String,
+    request_id: String,
+) -> Result<(), String> {
+    let slot = state.proc_of(&agent);
     let (connection, session) = {
-        let inner = state.inner.lock().unwrap();
+        let inner = slot.lock().unwrap();
         if inner.turn.as_deref() != Some(request_id.as_str()) {
             return Ok(());
         }
         (inner.connection.clone(), inner.turn_session.clone())
     };
     // 取消这一轮时，挂着的授权请求必须先回 cancelled，否则 agent 会一直等它。
-    if let Some((_, reply)) = state.inner.lock().unwrap().permission.take() {
+    if let Some((_, reply)) = slot.lock().unwrap().permission.take() {
         let _ = reply.send(None);
     }
     let (Some(connection), Some(session)) = (connection, session) else {
@@ -577,8 +693,10 @@ pub fn agent_cancel(state: State<'_, AgentState>, request_id: String) -> Result<
 }
 
 #[tauri::command]
-pub fn agent_config(state: State<'_, AgentState>) -> Vec<ConfigOption> {
-    state.inner.lock().unwrap().config.clone()
+pub fn agent_config(state: State<'_, AgentState>, agent: String) -> Vec<ConfigOption> {
+    let slot = state.proc_of(&agent);
+    let config = slot.lock().unwrap().config.clone();
+    config
 }
 
 /// 改一项会话配置（模型 / 推理强度）。值按项的类型转：boolean 项收 "true" / "false"。
@@ -586,13 +704,15 @@ pub fn agent_config(state: State<'_, AgentState>) -> Vec<ConfigOption> {
 pub async fn agent_config_set(
     app: AppHandle,
     state: State<'_, AgentState>,
-    // 配置项是按会话记的：改哪块面板的，就发给哪条会话。
+    // 配置项是按进程、按会话记的：改哪块面板的，就发给那个 agent 的那条会话。
     page: String,
+    agent: String,
     config_id: String,
     value: String,
 ) -> Result<(), String> {
+    let slot = state.proc_of(&agent);
     let (connection, session, generation, boolean) = {
-        let inner = state.inner.lock().unwrap();
+        let inner = slot.lock().unwrap();
         if !inner.connected {
             return Err("agent 未启动".to_string());
         }
@@ -618,7 +738,7 @@ pub async fn agent_config_set(
         .block_task()
         .await
         .map_err(|err| err.to_string())?;
-    emit_config(&app, generation, &config_wire(&response.config_options));
+    emit_config(&app, &agent, generation, &config_wire(&response.config_options));
     Ok(())
 }
 
@@ -631,9 +751,16 @@ pub fn agent_new_session(
     state: State<'_, AgentState>,
     // 只丢这块面板的会话；空串＝不知道是哪个面板，那就全丢（重载对账时用）。
     page: String,
+    // 这块面板用的 agent：会话在它那个进程里。空串＝全丢，按所有进程算。
+    agent: String,
 ) -> Result<(), String> {
-    {
-        let mut inner = state.inner.lock().unwrap();
+    let slots = if agent.is_empty() {
+        state.proc_slots().into_iter().map(|(_, slot)| slot).collect::<Vec<_>>()
+    } else {
+        vec![state.proc_of(&agent)]
+    };
+    for slot in slots {
+        let mut inner = slot.lock().unwrap();
         if page.is_empty() {
             inner.sessions.clear();
         } else {
@@ -708,10 +835,12 @@ pub fn agent_history_forget(state: State<'_, AgentState>, page: String) {
 #[tauri::command]
 pub fn agent_permission(
     state: State<'_, AgentState>,
+    agent: String,
     permission_id: String,
     option_id: Option<String>,
 ) -> Result<(), String> {
-    let mut inner = state.inner.lock().unwrap();
+    let slot = state.proc_of(&agent);
+    let mut inner = slot.lock().unwrap();
     let Some((id, reply)) = inner.permission.take() else {
         return Ok(());
     };
@@ -725,7 +854,11 @@ pub fn agent_permission(
 }
 
 /// 把授权请求交给前端，等用户回话。取消、断线、没人选，一律按 cancelled 回给 agent。
-async fn ask_permission(app: &AppHandle, request: RequestPermissionRequest) -> Option<String> {
+async fn ask_permission(
+    app: &AppHandle,
+    agent: &str,
+    request: RequestPermissionRequest,
+) -> Option<String> {
     // Bay 自己的工具（只往"用户正在等的面板"里投递数据）不该打扰用户：
     // 认出是它就替用户选最优的 allow 选项，不弹卡。真正的文件操作照旧问。
     if let Some(option_id) = own_tool_allow(&request) {
@@ -733,9 +866,11 @@ async fn ask_permission(app: &AppHandle, request: RequestPermissionRequest) -> O
     }
     let (payload, reply) = {
         let state = app.state::<AgentState>();
-        let mut inner = state.inner.lock().unwrap();
+        let slot = state.proc_of(agent);
+        let mut inner = slot.lock().unwrap();
         inner.permission_seq += 1;
         let payload = PermissionPayload {
+            agent: agent.to_string(),
             request_id: inner.turn.clone().unwrap_or_default(),
             permission_id: format!("perm_{}", inner.permission_seq),
             title: permission_title(&request),
@@ -826,44 +961,37 @@ fn permission_kind_text(kind: PermissionOptionKind) -> String {
 
 /// 关窗 / 退出时同步收尸：只 abort 的话，任务来不及被丢弃，Drop 里的进程组 SIGKILL 就不会执行。
 pub fn shutdown(app: &AppHandle) {
-    let handle = {
-        let state = app.state::<AgentState>();
-        let mut inner = state.inner.lock().unwrap();
-        inner.connected = false;
-        inner.name.clear();
-        inner.sessions.clear();
-        inner.connection = None;
-        inner.turn = None;
-        inner.turn_path = None;
-        inner.turn_session = None;
-        inner.config.clear();
-        // 挂着的授权请求没人能回了：丢掉回话通道，agent 那边按 cancelled 收场。
-        inner.permission = None;
-        inner.task.take()
-    };
-    if let Some(handle) = handle {
-        handle.abort();
-        let _ = tauri::async_runtime::block_on(handle);
+    let state = app.state::<AgentState>();
+    for (_, slot) in state.proc_slots() {
+        let handle = slot.lock().unwrap().reset();
+        if let Some(handle) = handle {
+            handle.abort();
+            let _ = tauri::async_runtime::block_on(handle);
+        }
     }
 }
 
-async fn kill(state: &AgentState) {
-    let handle = {
-        let mut inner = state.inner.lock().unwrap();
-        inner.connected = false;
-        inner.name.clear();
-        inner.sessions.clear();
-        inner.connection = None;
-        inner.turn = None;
-        inner.turn_path = None;
-        inner.turn_session = None;
-        inner.config.clear();
-        inner.permission = None;
-        inner.task.take()
-    };
+/// 收掉一条命令的进程：状态清掉、任务 abort（SDK 在任务里持有子进程，abort 即杀进程组）。
+async fn kill_proc(app: &AppHandle, command: &str) {
+    let state = app.state::<AgentState>();
+    let slot = state.proc_of(command);
+    let handle = slot.lock().unwrap().reset();
+    let _ = app.state::<McpState>().clear(Some(command));
     if let Some(handle) = handle {
         handle.abort();
         let _ = handle.await;
+    }
+    emit_status(app, command, false, String::new(), String::new());
+}
+
+/// 全部收掉：退出、重置这类「整个 app 都不用了」的路径。
+async fn kill_all(state: &AgentState) {
+    for (_, slot) in state.proc_slots() {
+        let handle = slot.lock().unwrap().reset();
+        if let Some(handle) = handle {
+            handle.abort();
+            let _ = handle.await;
+        }
     }
 }
 
@@ -918,9 +1046,9 @@ fn fallback_path() -> String {
 /// 探测到的 PATH：只探一次，`refresh` 时丢掉缓存重来。
 async fn resolve_path(state: &State<'_, AgentState>, refresh: bool) -> String {
     if refresh {
-        state.inner.lock().unwrap().path = None;
+        *state.path.lock().unwrap() = None;
     }
-    if let Some(path) = state.inner.lock().unwrap().path.clone() {
+    if let Some(path) = state.path.lock().unwrap().clone() {
         return path;
     }
     let probed = tauri::async_runtime::spawn_blocking(probe_path)
@@ -928,7 +1056,7 @@ async fn resolve_path(state: &State<'_, AgentState>, refresh: bool) -> String {
         .ok()
         .flatten();
     let path = probed.unwrap_or_else(fallback_path);
-    state.inner.lock().unwrap().path = Some(path.clone());
+    *state.path.lock().unwrap() = Some(path.clone());
     path
 }
 
@@ -1023,14 +1151,15 @@ fn run_shell(path: &str, script: &str, args: &[&str]) -> Option<String> {
 }
 
 /// 子进程 stderr 只留最后几行：`sh: dsh: command not found` 这种话是唯一说得清「为什么起不来」的证据。
-fn remember_stderr(app: &AppHandle, line: &str) {
+fn remember_stderr(app: &AppHandle, agent: &str, line: &str) {
     const KEEP: usize = 4;
     let line = line.trim();
     if line.is_empty() {
         return;
     }
     let state = app.state::<AgentState>();
-    let mut inner = state.inner.lock().unwrap();
+    let slot1 = state.proc_of(agent);
+    let mut inner = slot1.lock().unwrap();
     if inner.stderr.len() == KEEP {
         inner.stderr.remove(0);
     }
@@ -1038,10 +1167,11 @@ fn remember_stderr(app: &AppHandle, line: &str) {
 }
 
 /// 失败原因后面跟上 stderr：协议那一层只会说「连接断了」。
-fn with_stderr_tail(app: &AppHandle, message: String) -> String {
+fn with_stderr_tail(app: &AppHandle, agent: &str, message: String) -> String {
     let state = app.state::<AgentState>();
     let tail = {
-        let inner = state.inner.lock().unwrap();
+        let slot2 = state.proc_of(agent);
+        let inner = slot2.lock().unwrap();
         inner.stderr.join("\n")
     };
     if tail.is_empty() {
@@ -1052,22 +1182,24 @@ fn with_stderr_tail(app: &AppHandle, message: String) -> String {
 }
 
 /// 会话建不起来：原因留着，面板据此把「需登录」和「握手失败」分开。
-fn note_session_error(app: &AppHandle, generation: u64, message: String) {
+fn note_session_error(app: &AppHandle, agent: &str, generation: u64, message: String) {
     let name = {
         let state = app.state::<AgentState>();
-        let mut inner = state.inner.lock().unwrap();
+        let slot3 = state.proc_of(agent);
+        let mut inner = slot3.lock().unwrap();
         if inner.generation != generation {
             return;
         }
         inner.session_error = Some(message);
         inner.name.clone()
     };
-    emit_status(app, true, name, String::new());
+    emit_status(app, agent, true, name, String::new());
 }
 
 /// 初始化成功后才把连接挂进状态；代号不符说明这一代已经被替掉了，什么都不做。
 fn publish_connected(
     app: &AppHandle,
+    agent: &str,
     generation: u64,
     name: &str,
     auth_methods: Vec<String>,
@@ -1076,7 +1208,8 @@ fn publish_connected(
     load_session_ok: bool,
 ) -> bool {
     let state = app.state::<AgentState>();
-    let mut inner = state.inner.lock().unwrap();
+    let slot4 = state.proc_of(agent);
+    let mut inner = slot4.lock().unwrap();
     if inner.generation != generation {
         return false;
     }
@@ -1089,14 +1222,21 @@ fn publish_connected(
     inner.auth_methods = auth_methods;
     inner.session_error = None;
     drop(inner);
-    emit_status(app, true, name.to_string(), String::new());
+    emit_status(app, agent, true, name.to_string(), String::new());
     true
 }
 
 /** 连接后顺手弄好的会话：不动正在跑的那一轮，也不覆盖这个面板已有的会话。 */
-fn begin_idle_session(app: &AppHandle, generation: u64, page: &str, session: &SessionId) -> bool {
+fn begin_idle_session(
+    app: &AppHandle,
+    agent: &str,
+    generation: u64,
+    page: &str,
+    session: &SessionId,
+) -> bool {
     let state = app.state::<AgentState>();
-    let mut inner = state.inner.lock().unwrap();
+    let slot5 = state.proc_of(agent);
+    let mut inner = slot5.lock().unwrap();
     if inner.generation != generation || inner.sessions.contains_key(page) {
         return false;
     }
@@ -1106,13 +1246,15 @@ fn begin_idle_session(app: &AppHandle, generation: u64, page: &str, session: &Se
 
 fn begin_session(
     app: &AppHandle,
+    agent: &str,
     generation: u64,
     request_id: &str,
     page: &str,
     session: &SessionId,
 ) -> bool {
     let state = app.state::<AgentState>();
-    let mut inner = state.inner.lock().unwrap();
+    let slot6 = state.proc_of(agent);
+    let mut inner = slot6.lock().unwrap();
     if inner.generation != generation || inner.turn.as_deref() != Some(request_id) {
         return false;
     }
@@ -1193,24 +1335,30 @@ fn config_wire(options: &[SessionConfigOption]) -> Vec<ConfigOption> {
         .collect()
 }
 
-fn emit_config(app: &AppHandle, generation: u64, config: &[ConfigOption]) {
+fn emit_config(app: &AppHandle, agent: &str, generation: u64, config: &[ConfigOption]) {
     let state = app.state::<AgentState>();
-    let mut inner = state.inner.lock().unwrap();
+    let slot7 = state.proc_of(agent);
+    let mut inner = slot7.lock().unwrap();
     if inner.generation != generation {
         return;
     }
     inner.config = config.to_vec();
     drop(inner);
-    let _ = app.emit_to(WINDOW, "agent:config", config.to_vec());
+    let payload = ConfigPayload {
+        agent: agent.to_string(),
+        config: config.to_vec(),
+    };
+    let _ = app.emit_to(WINDOW, "agent:config", payload);
 }
 
 /// `session/new` 与 `session/load` 共用的那两段：本进程的 MCP 服务器 + 系统提示词。
 /// 三个 `bay_*` 工具走 MCP 这条路；令牌每次建会话都换一个，迟到的调用认不出新会话。
 fn session_request_parts(
     app: &AppHandle,
+    agent: &str,
     system_prompt: Option<String>,
 ) -> (Vec<McpServer>, Option<SystemPrompt>) {
-    let token = app.state::<McpState>().mint();
+    let token = app.state::<McpState>().mint(agent);
     // append 模式：叠在 agent 自己的指令之上，不顶掉它的工具与安全约束。
     let prompt = system_prompt
         .filter(|text| !text.trim().is_empty())
@@ -1264,6 +1412,8 @@ async fn load_session(
 
 /// 一次会话落脚：给哪个面板、哪条会话、配置项，以及历史接回来没有。
 struct Adopted {
+    /// 这条会话落在哪个进程里。
+    agent: String,
     page: String,
     session: SessionId,
     config: Vec<ConfigOption>,
@@ -1275,25 +1425,27 @@ struct Adopted {
 /// 不然建新的。`archived` 表示这个面板本来有没有存档（界面据此决定说不说话）。
 async fn restore_or_create_session(
     app: &AppHandle,
+    agent: &str,
     connection: &ConnectionTo<Agent>,
     page: &str,
     system_prompt: Option<String>,
 ) -> Result<Adopted, String> {
-    let (servers, prompt) = session_request_parts(app, system_prompt);
+    let (servers, prompt) = session_request_parts(app, agent, system_prompt);
     let archived = archived_session(app, page);
     let load_ok = {
         let state = app.state::<AgentState>();
-        let inner = state.inner.lock().unwrap();
+        let slot8 = state.proc_of(agent);
+        let inner = slot8.lock().unwrap();
         inner.load_session_ok
     };
-    if load_ok && !page.is_empty() {
+    if load_ok && archived_owned_by(archived.as_ref(), agent) && !page.is_empty() {
         if let Some(session_id) = archived.as_ref().and_then(|entry| entry.session.as_deref()) {
             // `session/load` 要求 cwd 与建会话时一致：存档里记的那份优先，没有才退回当前目录。
             let cwd = archived
                 .as_ref()
                 .and_then(|entry| entry.cwd.clone())
                 .map(PathBuf::from)
-                .unwrap_or_else(|| session_cwd(launch_dir(app)));
+                .unwrap_or_else(|| session_cwd(launch_dir(app, agent)));
             if let Ok(config) = load_session(
                 connection,
                 session_id,
@@ -1304,8 +1456,9 @@ async fn restore_or_create_session(
             .await
             {
                 let session = SessionId::new(session_id.to_string());
-                note_session(app, page, &session, &cwd);
+                note_session(app, agent, page, &session, &cwd);
                 return Ok(Adopted {
+                    agent: agent.to_string(),
                     page: page.to_string(),
                     session,
                     config,
@@ -1315,14 +1468,28 @@ async fn restore_or_create_session(
             }
         }
     }
+    create_for_page(app, agent, connection, page, servers, prompt, archived).await
+}
+
+/// 建一条新会话并落进存档：换 agent、接不上旧会话都走这里。
+async fn create_for_page(
+    app: &AppHandle,
+    agent: &str,
+    connection: &ConnectionTo<Agent>,
+    page: &str,
+    servers: Vec<McpServer>,
+    prompt: Option<SystemPrompt>,
+    archived: Option<PageRef>,
+) -> Result<Adopted, String> {
     // 会话的 cwd = 拉起 Agent 时用户眼前的目录（agent 也照这个答「当前目录」）。
-    let cwd = session_cwd(launch_dir(app));
+    let cwd = session_cwd(launch_dir(app, agent));
     let (session, config) = create_session(connection, cwd.clone(), servers, prompt).await?;
     // 没有面板就没有「这块面板的存档」：空 page 只是「先连上」，别往存档里写空键。
     if !page.is_empty() {
-        note_session(app, page, &session, &cwd);
+        note_session(app, agent, page, &session, &cwd);
     }
     Ok(Adopted {
+        agent: agent.to_string(),
         page: page.to_string(),
         session,
         config,
@@ -1331,10 +1498,19 @@ async fn restore_or_create_session(
     })
 }
 
+/// 存档里那条会话是不是这个 agent 建的：换过 agent 之后那条会话在别的进程里，
+/// 拿它的 id 去 `session/load` 只会失败，直接建新的更省一次往返。旧存档没记 agent，算作是。
+fn archived_owned_by(archived: Option<&PageRef>, agent: &str) -> bool {
+    archived
+        .and_then(|entry| entry.agent.as_deref())
+        .is_none_or(|recorded| recorded == agent)
+}
+
 /// 拉起时用户眼前的目录：会话语义上的 cwd 都从这里取。
-fn launch_dir(app: &AppHandle) -> Option<PathBuf> {
+fn launch_dir(app: &AppHandle, agent: &str) -> Option<PathBuf> {
     let state = app.state::<AgentState>();
-    let inner = state.inner.lock().unwrap();
+    let slot9 = state.proc_of(agent);
+    let inner = slot9.lock().unwrap();
     inner.dir.clone()
 }
 
@@ -1349,9 +1525,9 @@ fn archived_session(app: &AppHandle, page: &str) -> Option<PageRef> {
 
 /// 会话一旦建立就写进存档：会话 id、cwd 与是哪个 agent 起的，重启后靠它恢复，
 /// 会话页也靠 `agent` 说清这段对话归谁——换个 agent 之后不能再拿当前命令顶替。
-fn note_session(app: &AppHandle, page: &str, session: &SessionId, cwd: &Path) {
+fn note_session(app: &AppHandle, agent: &str, page: &str, session: &SessionId, cwd: &Path) {
     let state = app.state::<AgentState>();
-    let command = state.inner.lock().unwrap().command.clone();
+    let command = agent.to_string();
     state.edit_history(|history| {
         let entry = history.pages.entry(page.to_string()).or_default();
         entry.session = Some(session.0.to_string());
@@ -1427,10 +1603,17 @@ enum Outcome {
     Error(String),
 }
 
-fn finish_round(app: &AppHandle, generation: u64, request_id: &str, outcome: Outcome) {
+fn finish_round(
+    app: &AppHandle,
+    agent: &str,
+    generation: u64,
+    request_id: &str,
+    outcome: Outcome,
+) {
     let state = app.state::<AgentState>();
     let (connected, name) = {
-        let mut inner = state.inner.lock().unwrap();
+        let slot10 = state.proc_of(agent);
+        let mut inner = slot10.lock().unwrap();
         if inner.generation != generation || inner.turn.as_deref() != Some(request_id) {
             return;
         }
@@ -1442,11 +1625,12 @@ fn finish_round(app: &AppHandle, generation: u64, request_id: &str, outcome: Out
     };
     match outcome {
         Outcome::Done(stop_reason) => {
-            emit_update(app, request_id, "done", String::new(), stop_reason, None)
+            emit_update(app, agent, request_id, "done", String::new(), stop_reason, None)
         }
         Outcome::Error(message) => {
             emit_update(
                 app,
+                agent,
                 request_id,
                 "error",
                 message.clone(),
@@ -1454,20 +1638,26 @@ fn finish_round(app: &AppHandle, generation: u64, request_id: &str, outcome: Out
                 None,
             );
             // agent 的原文（auth_required / NO_ADAPTER 之类）同时留在状态里，前端别翻译。
-            emit_status(app, connected, name, message);
+            emit_status(app, agent, connected, name, message);
         }
     }
 }
 
 /// 连接结束（子进程退出、握手失败、传输错误）：只有还是这一代才清状态、发事件。
-fn finish(app: &AppHandle, generation: u64, result: Result<(), agent_client_protocol::Error>) {
+fn finish(
+    app: &AppHandle,
+    agent: &str,
+    generation: u64,
+    result: Result<(), agent_client_protocol::Error>,
+) {
     let message = match &result {
         Ok(()) => "agent 已退出".to_string(),
-        Err(err) => with_stderr_tail(app, err.to_string()),
+        Err(err) => with_stderr_tail(app, agent, err.to_string()),
     };
     let state = app.state::<AgentState>();
     {
-        let mut inner = state.inner.lock().unwrap();
+        let slot11 = state.proc_of(agent);
+        let mut inner = slot11.lock().unwrap();
         if inner.generation != generation {
             return;
         }
@@ -1483,37 +1673,39 @@ fn finish(app: &AppHandle, generation: u64, result: Result<(), agent_client_prot
         inner.session_error = None;
         inner.load_session_ok = false;
     }
-    // 连接没了：旧会话的 MCP 令牌一律作废。
-    app.state::<McpState>().clear();
-    emit_status(app, false, String::new(), message);
+    // 这个进程没了：它那些会话的 MCP 令牌一律作废，别的进程不受影响。
+    app.state::<McpState>().clear(Some(agent));
+    emit_status(app, agent, false, String::new(), message);
 }
 
-fn forward_update(app: &AppHandle, notification: SessionNotification) {
+fn forward_update(app: &AppHandle, agent: &str, notification: SessionNotification) {
     let Some((kind, text, tool)) = update_kind(&notification.update) else {
         return;
     };
     let request_id = app
         .state::<AgentState>()
-        .inner
+        .proc_of(agent)
         .lock()
         .unwrap()
         .turn
         .clone()
         .unwrap_or_default();
-    emit_update(app, &request_id, kind, text, String::new(), tool);
+    emit_update(app, agent, &request_id, kind, text, String::new(), tool);
 }
 
-fn emit_status(app: &AppHandle, connected: bool, name: String, message: String) {
+fn emit_status(app: &AppHandle, agent: &str, connected: bool, name: String, message: String) {
     // 面板要靠这两个字段把「需登录」与「握手失败」分开，所以每次状态事件都带着它们。
     let (auth_methods, session_error) = {
         let state = app.state::<AgentState>();
-        let inner = state.inner.lock().unwrap();
+        let slot12 = state.proc_of(agent);
+        let inner = slot12.lock().unwrap();
         (inner.auth_methods.clone(), inner.session_error.clone())
     };
     let _ = app.emit_to(
         WINDOW,
         "agent:status",
         StatusPayload {
+            agent: agent.to_string(),
             connected,
             name,
             message,
@@ -1529,6 +1721,7 @@ fn emit_history(app: &AppHandle, adopted: &Adopted) {
         "agent:history",
         HistoryPayload {
             page: adopted.page.clone(),
+            agent: adopted.agent.clone(),
             restored: adopted.restored,
             archived: adopted.archived,
         },
@@ -1537,6 +1730,7 @@ fn emit_history(app: &AppHandle, adopted: &Adopted) {
 
 fn emit_update(
     app: &AppHandle,
+    agent: &str,
     request_id: &str,
     kind: &'static str,
     text: String,
@@ -1547,6 +1741,7 @@ fn emit_update(
         WINDOW,
         "agent:update",
         UpdatePayload {
+            agent: agent.to_string(),
             request_id: request_id.to_string(),
             kind,
             text,
@@ -1670,6 +1865,52 @@ mod tests {
     use agent_client_protocol::v1::schema::{
         ContentChunk, PermissionOption, ToolCall, ToolCallUpdate, ToolCallUpdateFields,
     };
+
+    /// 一个不碰真存档的 AgentState：存档目录指到临时目录里。
+    fn state_in(dir: &Path) -> AgentState {
+        AgentState {
+            procs: Mutex::new(HashMap::new()),
+            path: Mutex::new(None),
+            history: Mutex::new(history::load(dir)),
+            history_dir: dir.to_path_buf(),
+        }
+    }
+
+    #[test]
+    fn every_command_gets_its_own_process() {
+        let dir = tempfile::tempdir().unwrap();
+        let state = state_in(dir.path());
+        let claude = state.proc_of("claude");
+        let codex = state.proc_of("codex");
+        assert!(!Arc::ptr_eq(&claude, &codex), "不同命令不能共用同一个进程");
+        assert!(Arc::ptr_eq(&claude, &state.proc_of("claude")), "同一命令要复用");
+
+        claude.lock().unwrap().connected = true;
+        assert!(
+            !codex.lock().unwrap().connected,
+            "一个进程连上了，不该把别的也标成连上"
+        );
+        assert_eq!(state.proc_slots().len(), 2);
+    }
+
+    #[test]
+    fn archived_session_belongs_to_the_agent_that_made_it() {
+        let entry = |agent: Option<&str>| PageRef {
+            session: Some("s".to_string()),
+            cwd: Some("/tmp".to_string()),
+            agent: agent.map(str::to_string),
+        };
+        assert!(archived_owned_by(Some(&entry(Some("claude"))), "claude"));
+        assert!(
+            !archived_owned_by(Some(&entry(Some("claude"))), "codex"),
+            "换过 agent 的存档会话不能拿去 load"
+        );
+        assert!(
+            archived_owned_by(Some(&entry(None)), "codex"),
+            "老存档没记 agent，按当前这条算"
+        );
+        assert!(archived_owned_by(None, "codex"));
+    }
 
     #[test]
     fn first_token_skips_env_prefixes() {

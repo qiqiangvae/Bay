@@ -3,16 +3,16 @@
 //! 这一页不自己存名单：一行就是一个 `kind=agent` 页面，状态与标题都从 `agent.ts` 的运行期数据现取；
 //! 唯一属于这一页的状态是「哪一行正在等你确认删除」（`pending`），因为重画会把 DOM 换掉。
 //!
-//! Agent 是进程级的：全应用一个进程、一个 agent 命令，每块面板只是它的一条 ACP 会话，
-//! 所以 agent 名只写在页头一次，行里不重复。
+//! agent 是按命令分进程的：一行里的「归谁跑」读面板绑的命令，状态读那条命令的进程，
+//! 所以两块面板用不同 agent 时，各写各的名字、各报各的连接状态。
 
-import { agentOfPage, agentRuntime, conversationTitleOf, pageIdOfCard, runningRequestId } from './agent';
+import { agentRuntimeOf, conversationTitleOf, pageIdOfCard, runningRequestId } from './agent';
 import { agentPaneLabel } from './agentpresets';
 import { esc } from './format';
 import { I } from './icons';
 import { paneIds } from './layout';
 import { paneChromeHTML } from './panehead';
-import { store, ws } from './state';
+import { pageAgent, store, ws } from './state';
 import type { Page, Workspace } from './types';
 import { COLOR_HEX, groupIndexOf, groupOrder } from './workspace';
 
@@ -31,9 +31,10 @@ export function setPendingSessionDelete(pageId: string | null): void {
 type SessionState = { key: 'run' | 'busy' | 'idle' | 'sleep'; label: string };
 
 function stateOf(page: Page): SessionState {
-  const turn = runningRequestId();
+  const command = pageAgent(page);
+  const turn = runningRequestId(command);
   if (turn && pageIdOfCard(turn) === page.id) return { key: 'run', label: '回复中' };
-  const runtime = agentRuntime();
+  const runtime = agentRuntimeOf(command);
   if (runtime.connecting) return { key: 'busy', label: '连接中' };
   if (runtime.connected) return { key: 'idle', label: '空闲' };
   // 进程断开不等于会话没了：存档还在，发一条消息会自动重连并接回上文。
@@ -70,6 +71,15 @@ function confirmHTML(page: Page): string {
       </li>`;
 }
 
+/** 行尾那一格：需要登录是这条命令的进程级状态，优先于「空闲 / 休眠」。 */
+function tailHTML(page: Page, state: SessionState, title: string): string {
+  const runtime = agentRuntimeOf(pageAgent(page));
+  const chip = runtime.sessionError
+    ? `<span class="schip auth" title="${esc(runtime.sessionError)}">需要登录</span>`
+    : `<span class="schip${state.key === 'run' ? ' run' : ''}">${state.label}</span>`;
+  return `<div class="stail">${chip}<button class="sdel" data-sessdel="${page.id}" title="删除会话" aria-label="删除会话「${esc(title)}」">${I.trash}</button></div>`;
+}
+
 function rowHTML(workspace: Workspace, page: Page): string {
   if (pending === page.id) return confirmHTML(page);
   const state = stateOf(page);
@@ -88,10 +98,7 @@ function rowHTML(workspace: Workspace, page: Page): string {
           <div class="smeta">${locationHTML(workspace, page)}</div>
         </div>
         ${agentCell(page)}
-        <div class="stail">
-          <span class="schip${state.key === 'run' ? ' run' : ''}">${state.label}</span>
-          <button class="sdel" data-sessdel="${page.id}" title="删除会话" aria-label="删除会话「${esc(title)}」">${I.trash}</button>
-        </div>
+        ${tailHTML(page, state, title)}
       </li>`;
 }
 
@@ -105,29 +112,14 @@ function locationName(workspace: Workspace, page: Page): string {
   return panes.length > 1 ? `面板区 ${ordinal} 第 ${panes.indexOf(page.id) + 1} 块` : `面板区 ${ordinal}`;
 }
 
-/** 当前这个 agent 的名字：内置项给名字，自定义命令退回 agent 自报的名字。 */
-function currentAgentName(): string {
-  return agentPaneLabel(store.agentCommand, agentRuntime().name);
-}
-
 /**
- * 一行里的 agent 名：先读存档里记的那条启动命令——换过 agent 之后，这段对话仍然是当初那个 agent 的。
- * 老存档没记（或还没恢复过会话）才退回当前 agent；记的就是当前命令时，借运行期名字显示得好看些。
+ * 一行里的 agent 名：读面板现在绑的这条命令——列回答的是「接下来的消息由谁接」。
+ * 名字借运行期自报的那份（自定义命令时好看些），没连上就退回命令本身。
  */
-function agentNameOf(page: Page): string {
-  const recorded = agentOfPage(page.id);
-  if (!recorded) return currentAgentName();
-  return agentPaneLabel(recorded, recorded === store.agentCommand ? agentRuntime().name : '');
-}
-
-/** agent 那一格：和当前 agent 不是同一条命令时，用 tooltip 说清「这段对话是谁的」。 */
 function agentCell(page: Page): string {
-  const recorded = agentOfPage(page.id);
-  const name = agentNameOf(page);
-  const hint =
-    recorded && recorded !== store.agentCommand
-      ? `${name}：这条会话由它建立，当前 agent 是 ${currentAgentName()}`
-      : name;
+  const command = pageAgent(page);
+  const name = agentPaneLabel(command, agentRuntimeOf(command).name);
+  const hint = `${name}：这块面板现在归它跑`;
   return `<span class="sagent" title="${esc(hint)}">${esc(name)}</span>`;
 }
 
@@ -152,11 +144,9 @@ function summaryHTML(pages: Page[]): string {
 }
 
 function headHTML(pageId: string, pages: Page[]): string {
-  const alert = agentRuntime().sessionError;
   return `<div class="sethead">
         <span class="ttl">${I.convo}会话</span>
         <span class="ssum">${esc(summaryHTML(pages))}</span>
-        ${alert ? `<span class="schip auth" title="${esc(alert)}">需要登录</span>` : ''}
         <span class="sp"></span>
         <button class="linkbtn primary" data-sessnew="1">${I.plus}新会话</button>
         ${paneChromeHTML(pageId)}

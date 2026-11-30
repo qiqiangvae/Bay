@@ -1,7 +1,17 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import {
+
+// agent.ts 经 state.ts 读 store / window：在导入前垫好最小 DOM 与 Tauri 宿主。
+(globalThis as unknown as { window: unknown }).window = {
+  matchMedia: () => ({ matches: false, addEventListener() {}, removeEventListener() {} }),
+  setTimeout: () => 0,
+  clearTimeout: () => {},
+  __TAURI_INTERNALS__: { metadata: { currentWindow: { label: 'main' } }, invoke: async () => undefined },
+};
+
+const {
   addRefs,
   addUserLine,
+  agentRuntimeOf,
   agentPaneHTML,
   applyUpdate,
   beginCard,
@@ -11,7 +21,12 @@ import {
   findHits,
   findOf,
   permissionOf,
+  queueTurn,
+  runningRequestId,
+  setAgentRuntime,
   setPermission,
+  setRunningRequestId,
+  takeTurn,
   parseSlashCommand,
   dropCommand,
   takeCommand,
@@ -25,7 +40,7 @@ import {
   forgetConversation,
   forgetConversationsExcept,
   setDraft,
-} from '../src/agent';
+} = await import('../src/agent');
 
 const PAGE = 'p_agent';
 const REQ = 'req_1';
@@ -211,6 +226,7 @@ describe('工具行与授权卡', () => {
   it('授权卡按选项画按钮，答完就撤；一轮收尾也会撤', () => {
     beginCard(PAGE, REQ, '回答', '', 'chat');
     setPermission(PAGE, {
+      agent: 'npx -y @agentclientprotocol/claude-agent-acp',
       permissionId: 'perm_1',
       requestId: REQ,
       title: '写入 报告.zh.md',
@@ -444,5 +460,45 @@ describe('会话归属', () => {
     forgetConversationsExcept(new Set(['p_keep']));
     expect(conversationOf('p_keep').items).toHaveLength(1);
     expect(conversationOf('p_gone').items).toHaveLength(0);
+  });
+});
+
+describe('按命令分进程', () => {
+  const CLAUDE = 'npx -y @agentclientprotocol/claude-agent-acp';
+  const CODEX = 'npx -y @agentclientprotocol/codex-acp';
+
+  it('两条命令各有一份运行期，互不覆盖', () => {
+    setAgentRuntime(CLAUDE, { connected: true, name: 'claude', config: [] });
+    setAgentRuntime(CODEX, { connected: false, name: 'codex', sessionError: 'auth_required' });
+
+    expect(agentRuntimeOf(CLAUDE).connected).toBe(true);
+    expect(agentRuntimeOf(CLAUDE).name).toBe('claude');
+    expect(agentRuntimeOf(CODEX).connected).toBe(false);
+    expect(agentRuntimeOf(CODEX).sessionError).toBe('auth_required');
+    // 后写的那条不会盖掉前一条。
+    setAgentRuntime(CODEX, { connected: true, name: 'codex' });
+    expect(agentRuntimeOf(CLAUDE).connected).toBe(true);
+  });
+
+  it('同一条命令一次只跑一轮，第二块面板排队；不同命令各跑各的', () => {
+    const turn = (requestId: string, page: string) => ({ requestId, text: requestId, page });
+    queueTurn(CLAUDE, turn('c1', 'pane_a'));
+    queueTurn(CLAUDE, turn('c2', 'pane_b'));
+    queueTurn(CODEX, turn('x1', 'pane_c'));
+
+    expect(takeTurn(CLAUDE)?.requestId).toBe('c1');
+    setRunningRequestId(CLAUDE, 'c1');
+    // 同命令还在跑：第二块面板的请求排着，不并行。
+    expect(takeTurn(CLAUDE)).toBeUndefined();
+    // 另一条命令不受影响。
+    expect(takeTurn(CODEX)?.requestId).toBe('x1');
+    setRunningRequestId(CODEX, 'x1');
+    expect(runningRequestId(CODEX)).toBe('x1');
+
+    // 这一轮收尾，队列接着喂。
+    setRunningRequestId(CLAUDE, null);
+    expect(takeTurn(CLAUDE)?.requestId).toBe('c2');
+    setRunningRequestId(CLAUDE, null);
+    setRunningRequestId(CODEX, null);
   });
 });

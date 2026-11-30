@@ -299,6 +299,11 @@ export function ws(): Workspace {
   return store.workspaces[store.wsIndex];
 }
 
+/** 这块面板要用的 agent 启动命令：自己绑了的用它，没绑用设置里那条默认值。 */
+export function pageAgent(page: Page): string {
+  return page.agent || store.agentCommand;
+}
+
 export function viewOf(pageId: string): PageView {
   let view = store.views.get(pageId);
   if (!view) {
@@ -452,7 +457,10 @@ function serializePage(page: Page) {
     return { id: page.id, kind: 'editor', path: pretty(page.path, store.home), editorMode: page.editorMode ?? 'edit' };
   }
   // 非目录页（设置 / 会话 / Agent / 结果）没有路径与历史，只存身份；读回时按 kind 补齐。
-  if (page.kind !== 'dir') return { id: page.id, kind: page.kind, pinned: page.pinned, ...pin, ...pinName };
+  if (page.kind !== 'dir') {
+    const agent = page.kind === 'agent' && page.agent ? { agent: page.agent } : {};
+    return { id: page.id, kind: page.kind, pinned: page.pinned, ...pin, ...pinName, ...agent };
+  }
   return {
     id: page.id,
     kind: page.kind,
@@ -567,7 +575,10 @@ function parsePage(raw: unknown, home: string): Page | null {
   if (value.kind === 'settings') return shellPage(id, 'settings', pinned);
   if (value.kind === 'sessions') return shellPage(id, 'sessions', pinned);
   if (value.kind === 'welcome') return shellPage(id, 'welcome', pinned);
-  if (value.kind === 'agent') return shellPage(id, 'agent', pinned);
+  if (value.kind === 'agent') {
+    // 老布局的 Agent 页没有 agent：留空，按设置里那条默认值算。
+    return { ...shellPage(id, 'agent', pinned), agent: cleanCommand(value.agent) || undefined };
+  }
   if (value.kind === 'translation') return shellPage(id, 'translation', pinned);
   // 编辑页：路径读不回来就当这个标签不存在——它没法退化成目录页。
   if (value.kind === 'editor') {

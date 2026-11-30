@@ -19,7 +19,7 @@ import {
 };
 
 const { store } = await import('../src/state');
-const { addUserLine, hydrateHistory } = await import('../src/agent');
+const { addUserLine, beginCard, setAgentRuntime, setRunningRequestId } = await import('../src/agent');
 const { pendingSessionDelete, sessionsPaneHTML, setPendingSessionDelete } = await import('../src/sessions');
 
 const pane = (page: string) => ({ type: 'pane', page }) as const;
@@ -44,8 +44,6 @@ function setup(): Workspace {
   // 内置 Claude Code 的启动命令：行里那一列要显示成「Claude Code」而不是整条命令。
   store.agentCommand = 'npx -y @agentclientprotocol/claude-agent-acp';
   setPendingSessionDelete(null);
-  // 存档里的 agent 是模块级的一份记忆：每例开头清掉，免得上一例串过来。
-  hydrateHistory({ index: { [agent.id]: {} }, items: {} }, new Set([agent.id]));
   return ws;
 }
 
@@ -117,25 +115,65 @@ describe('会话页的行', () => {
     expect(bodyOf(sessionsPaneHTML(sessions.id))).toContain('sempty');
   });
 
-  it('agent 那一列读存档里记的命令，不是当前用的那个', () => {
+  it('agent 那一列读面板绑的命令；没绑定就用设置里的默认值', () => {
     const ws = store.workspaces[0];
     const agent = ws.pages.find((page) => page.kind === 'agent')!;
     const sessions = makeSessionsPage();
     ws.pages.push(sessions);
-    // 这段对话是 Codex 起的；当前命令已经换成 Claude Code。
-    hydrateHistory(
-      {
-        index: { [agent.id]: { session: 's1', agent: 'npx -y @agentclientprotocol/codex-acp' } },
-        items: {},
-      },
-      new Set(ws.pages.map((page) => page.id)),
-    );
+    setPendingSessionDelete(null);
 
+    // 没绑定：按默认值（Claude Code）显示。
+    expect(agent.agent).toBeUndefined();
+    expect(bodyOf(sessionsPaneHTML(sessions.id))).toContain('Claude Code');
+
+    // 绑定到 Codex：列跟着变，因为它记的是「接下来由谁跑」。
+    agent.agent = 'npx -y @agentclientprotocol/codex-acp';
     const body = bodyOf(sessionsPaneHTML(sessions.id));
     expect(body).toContain('Codex');
-    expect(body).not.toContain('Claude Code<');
-    // 和当前 agent 不是同一个：tooltip 里说清这段对话是谁的。
-    expect(body).toContain('这条会话由它建立，当前 agent 是 Claude Code');
+    expect(body).not.toContain('Claude Code');
+    expect(body).toContain('这块面板现在归它跑');
+  });
+
+  it('行状态读这块面板那条命令的那一轮：别的命令在跑不影响这一行', () => {
+    const ws = store.workspaces[0];
+    const first = ws.pages.find((page) => page.kind === 'agent')!;
+    const codex = 'npx -y @agentclientprotocol/codex-acp';
+    const second = makeAgentPage(codex);
+    ws.pages.push(second);
+    const sessions = makeSessionsPage();
+    ws.pages.push(sessions);
+
+    // Claude（默认值）这条命令正在给第一块面板回复；Codex 那条连上了但闲着。
+    setAgentRuntime(store.agentCommand, { connected: true, name: 'claude' });
+    setAgentRuntime(codex, { connected: true, name: 'codex' });
+    const requestId = 'claude_turn';
+    beginCard(first.id, requestId, '回答', '', 'chat');
+    setRunningRequestId(store.agentCommand, requestId);
+
+    const body = bodyOf(sessionsPaneHTML(sessions.id));
+    const rowOf = (id: string) => {
+      const at = body.indexOf(`data-page="${id}"`);
+      return body.slice(at, body.indexOf('</li>', at));
+    };
+    expect(rowOf(first.id)).toContain('回复中');
+    expect(rowOf(second.id)).toContain('空闲');
+    expect(rowOf(second.id)).not.toContain('回复中');
+    setRunningRequestId(store.agentCommand, null);
+  });
+
+  it('需要登录按行判断：页头不再挂全局 chip', () => {
+    const ws = store.workspaces[0];
+    const agent = ws.pages.find((page) => page.kind === 'agent')!;
+    const sessions = makeSessionsPage();
+    ws.pages.push(sessions);
+    const codex = 'npx -y @agentclientprotocol/codex-acp';
+    agent.agent = codex;
+    setAgentRuntime(codex, { connected: true, sessionError: 'auth_required: 先在终端登录' });
+
+    const html = sessionsPaneHTML(sessions.id);
+    const head = html.slice(html.indexOf('sethead'), html.indexOf('sessbody'));
+    expect(head).not.toContain('需要登录');
+    expect(bodyOf(html)).toContain('需要登录');
   });
 
   it('删除要二次确认：pending 在哪一行，哪一行就换成确认条', () => {

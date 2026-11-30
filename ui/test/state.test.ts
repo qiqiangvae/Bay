@@ -2,6 +2,7 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { paneIds } from '../src/layout';
 import { ipc } from '../src/ipc';
 import { makeWorkspace } from '../src/workspace';
+import type { Page } from '../src/types';
 
 // state.ts 经 ipc 触达 @tauri-apps/api、经主题触达 window/document；在导入前垫好最小 DOM。
 const dataset: Record<string, string> = {};
@@ -562,5 +563,43 @@ describe('Agent 与翻译设置的读回', () => {
     });
     expect(empty).toBe(true);
     expect(state.store.translateQuickLangs).toEqual([]);
+  });
+});
+
+describe('Agent 页的面板绑定', () => {
+  const codex = 'npx -y @agentclientprotocol/codex-acp';
+
+  it('agent 随 state.json 往返；空的省略', () => {
+    const ok = state.restoreState({
+      version: 1,
+      workspaces: [
+        {
+          id: 'ws_bind',
+          name: 'B',
+          color: 'blue',
+          focused: 'a1',
+          prevFocus: 'a1',
+          groups: [{ type: 'split', dir: 'row', ratio: 0.5, a: { type: 'pane', page: 'a1' }, b: { type: 'pane', page: 'a2' } }],
+          pages: [pages[0], { id: 'a1', kind: 'agent', pinned: false, agent: codex }, { id: 'a2', kind: 'agent', pinned: false }],
+        },
+      ],
+    });
+    expect(ok).toBe(true);
+    const bound = state.ws().pages.find((page) => page.id === 'a1')!;
+    const loose = state.ws().pages.find((page) => page.id === 'a2')!;
+    expect(bound.agent).toBe(codex);
+    expect(loose.agent).toBeUndefined();
+
+    const saved = state.serializeState() as { workspaces: { pages: Record<string, unknown>[] }[] };
+    const savedPages = saved.workspaces[0].pages;
+    expect(savedPages.find((page) => page.id === 'a1')?.agent).toBe(codex);
+    expect('agent' in (savedPages.find((page) => page.id === 'a2') ?? {})).toBe(false);
+  });
+
+  it('pageAgent：绑过用绑的，没绑用设置里的默认值', () => {
+    const agentPage = (agent?: string): Page => ({ kind: 'agent', agent, path: '', pinned: false, pinPath: '', hist: [], idx: 0, mode: 'list', sort: { key: 'name', dir: 1 }, id: 'p' });
+    state.store.agentCommand = 'dsh acp';
+    expect(state.pageAgent(agentPage(codex))).toBe(codex);
+    expect(state.pageAgent(agentPage())).toBe('dsh acp');
   });
 });

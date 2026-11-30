@@ -125,6 +125,8 @@ export type Page = {
   sort: { key: SortKey; dir: 1 | -1 };
   /** 编辑页当前的三种形态；只对 kind === 'editor' 有意义，其余页面不读。 */
   editorMode?: EditorMode;
+  /** Agent 页绑定的启动命令：同一条命令的面板共用一个进程。空＝用设置里那条默认值。 */
+  agent?: string;
 };
 
 /** 列表里可拖的三列宽度（px）；名称列总是吃掉剩余宽度。 */

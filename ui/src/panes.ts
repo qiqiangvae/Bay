@@ -21,12 +21,12 @@ import { settingsPaneHTML } from './settings';
 import { welcomePaneHTML } from './welcome';
 import { maximizedPane, paneChromeHTML } from './panehead';
 import { detachEditorViews, editorPaneHTML, paintEditor } from './editor';
-import { agentPaneHTML, agentRuntime, isRunning, paintChat, resultPaneHTML } from './agent';
+import { agentPaneHTML, agentRuntimeOf, isRunning, paintChat, resultPaneHTML } from './agent';
 import { sessionsPaneHTML } from './sessions';
 import { agentPaneLabel } from './agentpresets';
 import { paintResult, shownSubmission } from './result';
 import { clipCount } from './clip';
-import { COL_WIDTH, cutPaths, isDark, rowHeight, store, viewOf, ws } from './state';
+import { COL_WIDTH, cutPaths, isDark, pageAgent, rowHeight, store, viewOf, ws } from './state';
 import type { ColWidths, Entry, LayoutNode, Page } from './types';
 import { curGroup, displayedIds, isDirPage, isOpen, pageById, paneCount } from './workspace';
 
@@ -97,10 +97,19 @@ function paneHTML(page: Page): string {
   if (page.kind === 'sessions') return sessionsPaneHTML(page.id);
   if (page.kind === 'welcome') return welcomePaneHTML(page.id);
   if (page.kind === 'agent') {
-    const runtime = agentRuntime();
-    const label = agentPaneLabel(store.agentCommand, runtime.name);
+    // 这块面板绑哪条命令，就用哪条命令的进程与状态。
+    const command = pageAgent(page);
+    const runtime = agentRuntimeOf(command);
+    const label = agentPaneLabel(command, runtime.name);
     const state = runtime.connected ? 'live' : runtime.connecting ? 'connecting' : 'idle';
-    return agentPaneHTML(page.id, label, store.agentCommand !== '', state, isRunning(), paneChromeHTML(page.id));
+    return agentPaneHTML(
+      page.id,
+      label,
+      command !== '',
+      state,
+      isRunning(command),
+      paneChromeHTML(page.id),
+    );
   }
   if (page.kind === 'translation') {
     const sub = shownSubmission(page.id);
