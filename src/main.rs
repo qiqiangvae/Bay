@@ -12,13 +12,13 @@ use app::commands::{
     app_info, backup_state, bundle_icons, cancel, choose_app, clipboard_read, clipboard_write,
     drag_out, external_apps, folder_handler, font_families, fs_op, home_dir, is_dir, list_dir,
     load_state, measure_sizes, op_cancel, op_resolve, open_apps, open_full_disk_access, open_path,
-    open_url, open_with_app, places, preview_close, preview_file, read_text, reset_state,
+    open_url, open_with_app, places, preview_close, preview_file, quit_app, read_text, reset_state,
     reveal_in_finder, save_state, save_text, search, set_app_icon, set_editing_focus,
     set_folder_handler, set_text_selection, take_open_paths, unwatch, volumes, watch, write_text,
 };
 use app::state::AppState;
 use app::update::{update_download, update_install};
-use std::sync::atomic::Ordering;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 
@@ -134,6 +134,14 @@ fn block_close(app: &AppHandle) {
     let _ = app.emit("app:close-blocked", ());
 }
 
+/// 退出前先让前端补存一次：只在第一次拦，第二次直接放行——前端没回应时窗口不能被扣死。
+#[derive(Default)]
+struct QuitAsked(AtomicBool);
+
+fn ask_flush(app: &AppHandle) -> bool {
+    !app.state::<QuitAsked>().0.swap(true, Ordering::SeqCst)
+}
+
 fn main() {
     // 带 --mcp-server 时这个二进制是 agent 拉起的 MCP 服务器：只跑 stdio 循环，不开窗口。
     if std::env::args().any(|arg| arg == app::mcp::SERVER_ARG) {
@@ -142,6 +150,7 @@ fn main() {
     tauri::Builder::default()
         .setup(|app| {
             app.manage(AppState::new(app.handle().clone()));
+            app.manage(QuitAsked::default());
             app.manage(AgentState::default());
             app.manage(app::mcp::McpState::default());
             app::mcp::listen(app.handle().clone());
@@ -217,13 +226,18 @@ fn main() {
             agent_permission,
             agent_tool_reply,
             update_download,
-            update_install
+            update_install,
+            quit_app
         ])
         .on_window_event(|window, event| match event {
             WindowEvent::CloseRequested { api, .. } => {
                 if busy(window.app_handle()) {
                     api.prevent_close();
                     block_close(window.app_handle());
+                } else if ask_flush(window.app_handle()) {
+                    // 关窗也走同一个出口：前端补存完调 quit_app 退出。
+                    api.prevent_close();
+                    let _ = window.app_handle().emit("app:exit-requested", ());
                 }
             }
             WindowEvent::Destroyed => app::agent::shutdown(window.app_handle()),
@@ -237,6 +251,9 @@ fn main() {
                 if busy(app) {
                     api.prevent_exit();
                     block_close(app);
+                } else if ask_flush(app) {
+                    api.prevent_exit();
+                    let _ = app.emit("app:exit-requested", ());
                 }
             }
             RunEvent::Exit => app::agent::shutdown(app),

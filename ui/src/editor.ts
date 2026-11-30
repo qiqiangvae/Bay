@@ -34,7 +34,7 @@ import { pageById, shellPageName } from './workspace';
  *
  * 三种形态跑在同一个 CodeMirror 视图上，差别只有三处——能不能改、要不要把 markdown 标记藏起来、
  * 要不要行号。换形态走 `Compartment.reconfigure`，撤销栈与光标不丢；换文件才重建 EditorState。
- * 内容自动存盘：停止输入 800ms、换形态、关面板各存一次。
+ * 存盘是显式的：面板头的保存键与 `⌘S`（只在编辑面板里让位给保存）；换形态、切标签、关面板各补存一次，免得关掉就丢字。
  */
 
 /* ============================== 文档状态 ============================== */
@@ -59,7 +59,6 @@ type EditorDoc = {
   error?: string;
   block?: EditorBlock;
   loading: boolean;
-  timer?: number;
   /** 重建面板 DOM 前这块编辑器有没有焦点，回来时按它还原。 */
   wasFocused: boolean;
 };
@@ -80,12 +79,22 @@ export type EditorViewState = {
   block?: EditorBlock;
   save: SaveState;
   error?: string;
+  /** 正文与上次落盘不同。工具区的保存键只在这个状态下可用。 */
+  dirty: boolean;
 };
+
+/** 正文与上次落盘不同 = 有没存的内容；还在读、读不进来的都不算。 */
+function dirtyOf(doc: EditorDoc): boolean {
+  return !doc.loading && !doc.block && doc.state.doc.toString() !== doc.saved;
+}
+
+function viewStateOf(doc: EditorDoc): EditorViewState {
+  return { path: doc.path, mode: doc.mode, loading: doc.loading, block: doc.block, save: doc.save, error: doc.error, dirty: dirtyOf(doc) };
+}
 
 export function editorViewState(page: Page): EditorViewState | undefined {
   const doc = docs.get(page.id);
-  if (!doc) return undefined;
-  return { path: doc.path, mode: doc.mode, loading: doc.loading, block: doc.block, save: doc.save, error: doc.error };
+  return doc ? viewStateOf(doc) : undefined;
 }
 
 
@@ -98,28 +107,29 @@ function crumbHTML(path: string): string {
   return `<span class="crumb">${esc(dir === '/' ? '/' : dir)}</span><span class="sep">›</span><span class="crumb cur">${esc(tail)}</span>`;
 }
 
-/** 工具区的内容：Markdown 三段、JSON 一个格式化按钮，其余什么都没有。 */
+/** 工具区的内容：保存、Markdown 三段、JSON 一个格式化按钮，其余什么都没有。 */
 function toolsInner(pageId: string, view: EditorViewState | undefined): string {
   // 读不进来 / 还在读的时候没有可用的工具：给按钮只会点了没反应。撑满与关闭不看文件状态，始终在。
   const usable = view && !view.loading && !view.block ? view : undefined;
   const name = usable ? baseName(usable.path) : '';
+  const save = usable ? `<button class="pb-btn wide" data-pact="ed-save" title="保存 ⌘S"${usable.dirty ? '' : ' disabled'}>保存</button>` : '';
   const modeButton = (mode: EditorMode, label: string): string =>
     `<button data-pact="ed-mode" data-mode="${mode}" class="${usable?.mode === mode ? 'on' : ''}">${label}</button>`;
   const seg = usable && isMarkdownName(name)
     ? `<span class="seg ed-seg">${modeButton('edit', '编辑')}${modeButton('preview', '预览')}${modeButton('live', '实时')}</span>`
     : '';
   const format = usable && isJsonName(name) ? `<button class="pb-btn wide" data-pact="ed-format" title="格式化成 2 空格缩进">格式化</button>` : '';
-  return `${format}${seg}${paneChromeHTML(pageId)}<button class="pb-btn" data-pact="more" title="面板菜单">${I.more}</button>`;
+  return `${save}${format}${seg}${paneChromeHTML(pageId)}<button class="pb-btn" data-pact="more" title="面板菜单">${I.more}</button>`;
 }
 
 /** 面板骨架。内容由 paintEditor 往 `.ed-host` 里挂 CodeMirror。 */
 export function editorPaneHTML(page: Page): string {
-  const view = docs.get(page.id);
+  const doc = docs.get(page.id);
   const focused = ws().focused === page.id ? ' focused' : '';
   return `<section class="pane editor${focused}" data-pane="${page.id}">
       <div class="pathbar ed-bar">
         <div class="crumbs">${crumbHTML(page.path)}</div>
-        <span class="ed-tools">${toolsInner(page.id, view)}</span>
+        <span class="ed-tools">${toolsInner(page.id, doc ? viewStateOf(doc) : undefined)}</span>
       </div>
       <div class="ed-banner" hidden></div>
       <div class="ed-host mono" data-edhost="${page.id}"></div>
@@ -137,7 +147,14 @@ function paintTools(pageId: string): void {
   const host = document.querySelector<HTMLElement>(`.pane[data-pane="${pageId}"] .ed-tools`);
   const doc = docs.get(pageId);
   if (!host) return;
-  host.innerHTML = toolsInner(pageId, doc ? { path: doc.path, mode: doc.mode, loading: doc.loading, save: doc.save } : undefined);
+  host.innerHTML = toolsInner(pageId, doc ? viewStateOf(doc) : undefined);
+}
+
+/** 保存键只有「有没存的内容」时才可用。改一个字调一次，不整块重画工具区。 */
+function paintSaveButton(pageId: string): void {
+  const doc = docs.get(pageId);
+  const button = document.querySelector<HTMLButtonElement>(`.pane[data-pane="${pageId}"] [data-pact="ed-save"]`);
+  if (doc && button) button.disabled = !dirtyOf(doc);
 }
 
 /** 面板 DOM 要整体重建之前调用：把视图从旧宿主上摘下来，免得跟旧 DOM 一起丢掉。 */
@@ -188,7 +205,6 @@ export async function loadEditor(pageId: string, path: string, force = false): P
   const existing = docs.get(pageId);
   if (existing && !force && existing.path === path && !existing.block) return;
   if (existing) {
-    if (existing.timer !== undefined) window.clearTimeout(existing.timer);
     existing.view?.destroy();
     docs.delete(pageId);
   }
@@ -439,7 +455,7 @@ function extensionsFor(doc: EditorDoc, pageId: string): Extension[] {
     EditorView.updateListener.of((update) => {
       if (!update.docChanged) return;
       doc.state = update.state;
-      scheduleSave(pageId);
+      paintSaveButton(pageId);
       repaintStatus();
     }),
     // 文件里的 ⌘F 是「在这个文件里找」，不是过滤面板的列表。
@@ -458,27 +474,12 @@ function extensionsFor(doc: EditorDoc, pageId: string): Extension[] {
   ];
 }
 
-/* ============================== 自动保存 ============================== */
+/* ============================== 存盘 ============================== */
 
-const SAVE_DELAY = 800;
-
-function scheduleSave(pageId: string): void {
-  const doc = docs.get(pageId);
-  if (!doc) return;
-  if (doc.timer !== undefined) window.clearTimeout(doc.timer);
-  doc.timer = window.setTimeout(() => {
-    doc.timer = undefined;
-    void save(pageId);
-  }, SAVE_DELAY);
-}
-
+/** `force` 只在冲突条上「保留我的」用：带 null 的 mtime 再写一次，别的入口都按当前 mtime 写。 */
 export async function save(pageId: string, force = false): Promise<void> {
   const doc = docs.get(pageId);
   if (!doc || doc.block) return;
-  if (doc.timer !== undefined) {
-    window.clearTimeout(doc.timer);
-    doc.timer = undefined;
-  }
   const text = doc.state.doc.toString();
   if (!force && text === doc.saved) return;
   doc.save = 'saving';
@@ -494,6 +495,7 @@ export async function save(pageId: string, force = false): Promise<void> {
     doc.error = err.code === 'conflict' ? '' : err.message;
   }
   paintBanner(pageId);
+  paintSaveButton(pageId);
   repaintStatus();
 }
 
@@ -509,7 +511,6 @@ export function destroyEditor(pageId: string): void {
   const doc = docs.get(pageId);
   if (!doc) return;
   flushEditor(pageId);
-  if (doc.timer !== undefined) window.clearTimeout(doc.timer);
   doc.view?.destroy();
   docs.delete(pageId);
 }
@@ -553,6 +554,13 @@ export function formatJson(pageId: string): void {
   doc.state = (doc.view?.state ?? doc.state);
   void save(pageId);
   toast('格式化完成');
+}
+
+/** 关窗 / 退出之前：把每块编辑页还没落盘的正文各写一次，写完才放人走。 */
+export async function flushEditors(): Promise<void> {
+  await Promise.all(
+    [...docs.entries()].filter(([, doc]) => dirtyOf(doc)).map(([pageId]) => save(pageId)),
+  );
 }
 
 /** 页面被关掉之后清掉它的文档状态：先补一次存盘，再销毁视图。 */
@@ -602,7 +610,13 @@ export function editorStatus(page: Page): string {
   const label = kind ? HIGHLIGHT_LABEL[kind] : '纯文本';
   const eol = doc.eol === 'crlf' ? 'CRLF' : 'LF';
   const saved =
-    doc.save === 'saving' ? '保存中…' : doc.save === 'failed' ? (doc.error === '' ? '停在外部改动上' : '存盘失败') : '已保存';
+    doc.save === 'saving'
+      ? '保存中…'
+      : doc.save === 'failed'
+        ? (doc.error === '' ? '停在外部改动上' : '存盘失败')
+        : dirtyOf(doc)
+          ? '未保存'
+          : '已保存';
   return `${label} · UTF-8${doc.bom ? '（BOM）' : ''} · ${eol} · ${doc.state.doc.lines} 行 · ${saved}`;
 }
 

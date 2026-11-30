@@ -54,11 +54,13 @@ import {
   editorStatus,
   editorViewState,
   flushEditor,
+  flushEditors,
   formatJson,
   keepMine,
   loadEditor,
   pruneEditors,
   reloadEditor,
+  save as saveEditor,
   setEditorMode,
 } from './editor';
 import { canEditText, opensInEditor } from './textfile';
@@ -3406,6 +3408,10 @@ function editorAction(pageId: string, action: string, anchor: HTMLElement): void
     if (mode === 'edit' || mode === 'preview' || mode === 'live') setEditorMode(pageId, mode);
     return;
   }
+  if (action === 'ed-save') {
+    void saveEditor(pageId);
+    return;
+  }
   if (action === 'ed-format') {
     formatJson(pageId);
     return;
@@ -4807,7 +4813,7 @@ function wireRailPeek(): void {
     window.clearTimeout(timer);
     timer = window.setTimeout(close, 160);
   });
-  // 浮层里点任何东西都回到轨：它只是「临时看一眼」，常驻展开仍然是那枚按钮 / ⌘S。
+  // 浮层里点任何东西都回到轨：它只是「临时看一眼」，常驻展开仍然是那枚按钮 / ⌘S（编辑面板里 ⌘S 让位给保存）。
   sidebar.addEventListener('click', close);
   document.addEventListener('keydown', (event) => {
     if (event.key === 'Escape') close();
@@ -4832,7 +4838,7 @@ function openFirst(pageId: string): void {
 
 function onKeyDown(event: KeyboardEvent): void {
   const target = event.target as HTMLElement;
-  // 光标在编辑页里：窗口级的 ⌘W（关标签）与 ⌘S / ⌘\（收侧栏）归 Bay，剩下的键（打字、⌘Z、⌘A、⌘F）都是编辑器的。
+  // 光标在编辑页里：窗口级的 ⌘W（关标签）、⌘S（存盘）与 ⌘\（收侧栏）归 Bay，剩下的键（打字、⌘Z、⌘A、⌘F）都是编辑器的。
   if (target.closest?.('.cm-editor')) {
     const key = event.key.toLowerCase();
     if (!((event.metaKey || event.ctrlKey) && (key === 'w' || key === 's' || event.code === 'Backslash'))) return;
@@ -5002,7 +5008,12 @@ function onKeyDown(event: KeyboardEvent): void {
       paintSettingsControls();
       renderStatusBar();
     }
-    else if (event.code === 'Backslash' || key === 's') toggleRail();
+    // 焦点面板是编辑页时 ⌘S 是存盘；别的页面仍是收起 / 展开侧栏，⌘\ 到处都能收。
+    else if (key === 's') {
+      if (pageOf(pageId)?.kind === 'editor') void saveEditor(pageId);
+      else toggleRail();
+    }
+    else if (event.code === 'Backslash') toggleRail();
     else if (key === 't') void newGroup();
     else if (key === 'e') toggleRecentGroup();
     else if (key === 'a') selectAll(pageId);
@@ -5236,6 +5247,14 @@ async function boot(): Promise<void> {
   await events.updateEnd(onUpdateEnd);
   // Rust 侧只在真的挡住了关窗时才发这一条：窗口不会动，得告诉用户为什么。
   await events.closeBlocked(() => toast('还有文件操作在进行，等它完成或取消后再退出'));
+  // 关窗 / ⌘Q 都被 Rust 拦成这一条：补存完再放行，不弹确认框。
+  let leaving = false;
+  await events.exitRequested(async () => {
+    if (leaving) return;
+    leaving = true;
+    await flushEditors();
+    await ipc.quitApp();
+  });
   await events.openPaths(() => {
     void openFromOutside();
   }).catch(() => {});
