@@ -18,7 +18,8 @@ import { properties as propertiesMode } from '@codemirror/legacy-modes/mode/prop
 import { toml as tomlMode } from '@codemirror/legacy-modes/mode/toml';
 import { tags } from '@lezer/highlight';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
-import { highlightSelectionMatches, openSearchPanel, searchKeymap } from '@codemirror/search';
+import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
+import { findBar, findHooks, openFind } from './edsearch';
 import { baseName, esc, pretty } from './format';
 import { I } from './icons';
 import { ipc } from './ipc';
@@ -458,17 +459,18 @@ function extensionsFor(doc: EditorDoc, pageId: string): Extension[] {
       paintSaveButton(pageId);
       repaintStatus();
     }),
-    // 文件里的 ⌘F 是「在这个文件里找」，不是过滤面板的列表。
+    // 文件里的 ⌘F 是「在这个文件里找」，不是过滤面板的列表；⌥⌘F 连替换行一起展开。
     EditorView.domEventHandlers({
       keydown: (event, view) => {
         if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {
           event.preventDefault();
-          openSearchPanel(view);
+          openFind(view, event.altKey);
           return true;
         }
         return false;
       },
     }),
+    ...findBar(),
     languageOf(baseName(doc.path)),
     modeOf.of(modeExtension(doc)),
   ];
@@ -635,3 +637,6 @@ function repaintStatus(): void {
 function toast(text: string): void {
   editorHooks.toast(text);
 }
+
+// 查找栏报「已替换 N 处」走同一个 toast；不反向依赖 editor，免得绕一个圈。
+findHooks.toast = toast;
