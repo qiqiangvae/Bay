@@ -994,7 +994,7 @@ async function openFromOutside(): Promise<void> {
 }
 
 /**
- * 侧栏临时区的「+」/⌘T：按设置里的模式造页面，插在当前面板区之后并切过去。
+ * 侧栏末尾的「+」/⌘T：按设置里的模式造页面，插在当前面板区之后并切过去。
  * 任何页面上都能新建；拿不到目录（焦点不是目录页 / 自定义路径为空或不可用）就落欢迎页——它是兜底。
  */
 async function newGroup(): Promise<void> {
@@ -1195,7 +1195,7 @@ function unpinTab(pageId: string): void {
     prunePages();
     scheduleSave();
     renderAll();
-    toast('已从固定区移除，可在设置「默认固定标签」里加回');
+    toast('已从侧栏移除，可在设置「默认固定标签」里加回');
     return;
   }
   unpinPage(w(), pageId);
@@ -1276,7 +1276,7 @@ function switchWorkspace(index: number): void {
   renderAll();
 }
 
-/** ⌘1–9：按侧栏的组号（固定区优先）切面板区，整块换内容；越界与当前项不动作。 */
+/** ⌘1–9：按侧栏从上往下的组号切面板区，整块换内容；越界与当前项不动作。 */
 function switchGroup(ordinal: number): void {
   const workspace = w();
   const index = groupOrder(workspace)[ordinal];
@@ -3696,15 +3696,16 @@ function wireColumnResize(): void {
 /* ========================= 侧栏标签拖动排序 ========================= */
 
 /**
- * 侧栏标签：固定区单条排序，临时区按面板区整组排序（组内行序不动）。
- * 落点只认同一区，跨区一律不落；拖完松手那一刻的点击不当成「切标签」。
- * 松手才写 state.json：固定区顺序 = pages 里固定标签的先后，临时区顺序 = groups 的顺序。
+ * 侧栏标签：固定标签按固定先后单条排序（锚行连同它那串同组标签一起走），
+ * 没有固定标签的面板区按区整段排序（组内行序不动）。落点只认同一段，跨段一律不落；
+ * 拖完松手那一刻的点击不当成「切标签」。
+ * 松手才写 state.json：固定标签顺序 = pages 里固定标签的先后，面板区顺序 = groups 的顺序。
  */
 function wireTabDrag(): void {
   type Zone = 'pin' | 'temp';
   type TabDrag = { zone: Zone; id: string; zoneEl: HTMLElement; ghost: HTMLElement; grab: number; line: HTMLElement; over: boolean; target: number | null };
 
-  let press: { zone: Zone; id: string; row: HTMLElement; x: number; y: number } | null = null;
+  let press: { zone: Zone; id: string; unit: HTMLElement; x: number; y: number } | null = null;
   let drag: TabDrag | null = null;
   let suppressTabClick = false;
   let scrollDir = 0;
@@ -3714,10 +3715,13 @@ function wireTabDrag(): void {
   const zoneOf = (row: HTMLElement | null): HTMLElement | null => row?.closest<HTMLElement>('.tabzone') ?? null;
   const groupOf = (row: HTMLElement | null): HTMLElement | null => row?.closest<HTMLElement>('.tabgroup') ?? null;
 
-  /** 这一个区里参与排序的块：固定区是行，临时区是组（拖动中的源排掉）。 */
+  /** 这一段里参与排序的块：固定标签段是「固定行」或「锚行 + 同组标签」的一串，面板区段是组（拖动中的源排掉）。 */
   const unitsOf = (zoneEl: HTMLElement): HTMLElement[] =>
-    [...zoneEl.querySelectorAll<HTMLElement>(zoneEl.dataset.zone === 'pin' ? '.page-item' : '.tabgroup')].filter(
-      (el) => !el.classList.contains('tab-src'),
+    [...zoneEl.children].filter(
+      (el): el is HTMLElement =>
+        el instanceof HTMLElement &&
+        (el.classList.contains('page-item') || el.classList.contains('tabgroup')) &&
+        !el.classList.contains('tab-src'),
     );
 
   const placeGhost = (y: number): void => {
@@ -3747,8 +3751,8 @@ function wireTabDrag(): void {
     drag.over = true;
     const units = unitsOf(drag.zoneEl);
     let edge = units.length ? units[units.length - 1].getBoundingClientRect().bottom : box.top;
-    // 固定区：落在剩余的第几行之前（=「剩下的行」里的下标）。
-    // 临时区：落在哪个组之前（= 那个组在 groups 里的下标；null = 整段最后）。
+    // 固定标签段：落在剩余的哪一枚固定标签之前（每个单位正好对应一枚固定标签，下标就是固定顺序里的位置）。
+    // 面板区段：落在哪个组之前（= 那个组在 groups 里的下标；null = 整段最后）。
     let target: number | null = drag.zone === 'pin' ? units.length : null;
     for (let i = 0; i < units.length; i += 1) {
       const rect = units[i].getBoundingClientRect();
@@ -3783,8 +3787,8 @@ function wireTabDrag(): void {
 
   const begin = (): void => {
     if (!press) return;
-    const zoneEl = zoneOf(press.row);
-    const source = press.zone === 'pin' ? press.row : groupOf(press.row);
+    const zoneEl = zoneOf(press.unit);
+    const source = press.zone === 'pin' ? press.unit : groupOf(press.unit);
     if (!zoneEl || !source) {
       press = null;
       return;
@@ -3844,13 +3848,15 @@ function wireTabDrag(): void {
     const zoneName = zoneEl?.dataset.zone;
     if (!row || !zoneEl || (zoneName !== 'pin' && zoneName !== 'temp')) return;
     if (zoneName === 'pin') {
-      const id = row.dataset.page;
-      if (id) press = { zone: 'pin', id, row, x: event.clientX, y: event.clientY };
+      // 锚行和它那串同组标签套在一个 .tabgroup 里：拖任意一行都是整串走，落点按锚行的固定位置算。
+      const unit = row.closest<HTMLElement>('.tabgroup') ?? row;
+      const id = unit.dataset.anchor ?? row.dataset.page;
+      if (id) press = { zone: 'pin', id, unit, x: event.clientX, y: event.clientY };
       return;
     }
     const group = groupOf(row);
     const id = group?.dataset.group;
-    if (group && id !== undefined) press = { zone: 'temp', id, row, x: event.clientX, y: event.clientY };
+    if (group && id !== undefined) press = { zone: 'temp', id, unit: row, x: event.clientX, y: event.clientY };
   });
 
   document.addEventListener('pointermove', (event) => {

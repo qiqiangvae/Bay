@@ -1,0 +1,477 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 侧栏标签并成一列（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+body{
+  margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1200px 700px at 10% 6%,#2f3d58 0%,transparent 58%),
+    radial-gradient(900px 600px at 92% 94%,#4b2c4e 0%,transparent 62%),
+    linear-gradient(155deg,#12161d,#20262f 55%,#171a20);
+}
+/* ========== 令牌：抄 app 的 ui/src/style.css ========== */
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --sidebar:rgba(238,238,240,.74); --list:#ffffff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#1f8f81; --chip:rgba(0,0,0,.055);
+  --tint-blue:rgba(10,108,255,.10); --sel-blue:rgba(10,108,255,.12); --bar-blue:#0a6cff;
+  --tint-purple:rgba(191,90,242,.12); --sel-purple:rgba(191,90,242,.14); --bar-purple:#bf5af2;
+  --tint-orange:rgba(255,159,10,.14); --sel-orange:rgba(255,159,10,.17); --bar-orange:#ff9f0a;
+  --tint-green:rgba(48,209,88,.13); --sel-green:rgba(48,209,88,.16); --bar-green:#30d158;
+  --tint-pink:rgba(255,55,95,.11); --sel-pink:rgba(255,55,95,.13); --bar-pink:#ff375f;
+  --shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4);
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --sidebar:rgba(38,38,40,.74); --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#3fb6a8; --chip:rgba(255,255,255,.09);
+  --tint-blue:rgba(10,132,255,.20); --sel-blue:rgba(10,132,255,.24); --bar-blue:#0a84ff;
+  --tint-purple:rgba(191,90,242,.20); --sel-purple:rgba(191,90,242,.24); --bar-purple:#bf5af2;
+  --tint-orange:rgba(255,159,10,.20); --sel-orange:rgba(255,159,10,.24); --bar-orange:#ff9f0a;
+  --tint-green:rgba(48,209,88,.18); --sel-green:rgba(48,209,88,.22); --bar-green:#30d158;
+  --tint-pink:rgba(255,55,95,.18); --sel-pink:rgba(255,55,95,.22); --bar-pink:#ff375f;
+  --shadow:0 30px 70px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+}
+.g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
+.shell{width:min(100%,1120px);margin:0 auto;display:flex;flex-direction:column;gap:14px;padding:18px 22px 34px}
+.top{display:flex;align-items:flex-end;gap:12px;color:#fff;flex-wrap:wrap}
+.top h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.2px}
+.top p{margin:3px 0 0;font-size:12px;line-height:1.65;color:rgba(255,255,255,.62);max-width:860px}
+.top .sp{margin-left:auto}
+.tbtn{height:26px;padding:0 10px;border:.5px solid rgba(255,255,255,.22);border-radius:7px;background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:12px;cursor:pointer}
+.tbtn:hover{background:rgba(255,255,255,.16)}
+.protoseg{display:flex;gap:1px;background:rgba(255,255,255,.12);border-radius:6px;padding:1px}
+.protoseg button{height:24px;padding:0 9px;border:0;border-radius:5px;background:transparent;color:#d6dae1;font:inherit;font-size:11.5px;cursor:pointer}
+.protoseg button.on{background:rgba(255,255,255,.92);color:#1d1d1f;font-weight:600}
+.ctl{display:flex;align-items:center;gap:10px;color:#fff;font-size:11.5px;flex-wrap:wrap}
+.ctl .lbl{color:rgba(255,255,255,.5)}
+
+/* ========== 侧栏：抄 app 的 ui/src/style.css ========== */
+.stage{display:flex;gap:22px;align-items:flex-start;flex-wrap:wrap}
+.col{display:flex;flex-direction:column;gap:10px;min-width:0}
+.win{width:246px;flex:none;display:flex;border-radius:11px;overflow:hidden;background:var(--bg);box-shadow:var(--shadow);height:522px}
+.sidebar{width:100%;display:flex;flex-direction:column;min-width:0;background:var(--sidebar);backdrop-filter:blur(30px) saturate(170%);-webkit-backdrop-filter:blur(30px) saturate(170%)}
+.sb-top{flex:none;padding:0 10px 6px}
+.lights{height:38px;display:flex;align-items:center;gap:8px;padding-left:74px}
+.l{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12);flex:none}
+.l.red{background:#ff5f57}.l.yellow{background:#febc2e}.l.green{background:#28c840}
+.app-name{margin-left:4px;font-size:12px;font-weight:600;letter-spacing:.2px;opacity:.7}
+.ws-title{display:flex;align-items:center;gap:8px;width:100%;height:28px;padding:0 6px;border:0;border-radius:6px;background:transparent;color:var(--text);font-size:13px;font-weight:600;text-align:left;cursor:default}
+.ws-title:hover{background:var(--hover)}
+.ws-dot{width:9px;height:9px;flex:none;border-radius:50%;background:#0a84ff;box-shadow:0 0 0 2px rgba(255,255,255,.28)}
+.ws-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-chev{flex:none;color:var(--dim)}
+.goto{display:flex;align-items:center;gap:6px;height:27px;margin:7px 0 2px;padding:0 8px;border-radius:6px;background:var(--chip);color:var(--dim)}
+.goto input{flex:1;min-width:0;border:0;background:transparent;color:var(--text);font:inherit;font-size:12px;outline:none}
+.goto kbd{font:inherit;font-size:10px;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim)}
+.sb-scroll{flex:1;overflow:auto;padding:0 8px 8px}
+/* 现状：固定区 / 临时区两段 + 组块容器；这一套只在左边那扇窗里画 */
+.zone-sep{margin:11px 6px 5px;height:0;border-top:.5px solid var(--line)}
+.tabgroup+.tabgroup{margin-top:2px}
+.page-item{display:flex;align-items:center;gap:7px;height:27px;padding:0 8px;border-radius:6px;font-size:12.5px;color:var(--text);min-width:0;position:relative;cursor:default;user-select:none}
+.page-item:hover{background:var(--hover)}
+.page-item[data-gc=blue]{--tint:var(--tint-blue);--sel:var(--sel-blue);--bar:var(--bar-blue)}
+.page-item[data-gc=purple]{--tint:var(--tint-purple);--sel:var(--sel-purple);--bar:var(--bar-purple)}
+.page-item[data-gc=orange]{--tint:var(--tint-orange);--sel:var(--sel-orange);--bar:var(--bar-orange)}
+.page-item[data-gc=green]{--tint:var(--tint-green);--sel:var(--sel-green);--bar:var(--bar-green)}
+.page-item[data-gc=pink]{--tint:var(--tint-pink);--sel:var(--sel-pink);--bar:var(--bar-pink)}
+.page-item[data-gc]{background-color:var(--tint)}
+.page-item[data-gc]:hover{background-image:linear-gradient(var(--hover),var(--hover))}
+.page-item.focused[data-gc]{background-image:linear-gradient(var(--sel),var(--sel))}
+.page-item.focused[data-gc]:hover{background-image:linear-gradient(var(--hover),var(--hover)),linear-gradient(var(--sel),var(--sel))}
+.page-item.focused{box-shadow:inset 2.5px 0 0 var(--bar,var(--accent))}
+.page-item.focused .g{color:var(--bar,var(--accent))}
+.page-item .nm{flex:1;min-width:0;display:flex;align-items:center;gap:3px;overflow:hidden}
+.page-item .g{flex:none;color:var(--dim)}
+.page-item .pn{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.page-item .nm.two .pn{max-width:46%}
+.page-item .psep{flex:none;color:var(--dim);opacity:.55;font-size:11.5px}
+.page-item .pa{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums}
+.pageclose{display:none;width:15px;height:15px;flex:none;border:0;border-radius:4px;background:transparent;color:inherit;font-size:12px;line-height:1;opacity:.65;padding:0;cursor:default}
+.page-item:hover .pageclose,.page-item.focused .pageclose{display:block}
+.page-item:hover .pageclose:hover{opacity:1}
+.page-item .gkey{flex:none;min-width:0;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim);font:inherit;font-size:10px;font-variant-numeric:tabular-nums}
+.page-add{display:flex;align-items:center;gap:7px;width:100%;height:27px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--text);opacity:.8;font:inherit;font-size:12.5px;text-align:left;cursor:default}
+.page-add:hover{opacity:1;background:var(--hover)}
+.page-add .g{flex:none;color:var(--accent)}
+.page-add .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.page-add kbd{flex:none;min-width:0;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim);font:inherit;font-size:10px}
+.ws-switch{flex:none;display:flex;align-items:center;gap:7px;padding:9px 12px;border-top:.5px solid var(--line)}
+.ws-switch .spacer{flex:1}
+.space-dot{width:11px;height:11px;flex:none;padding:0;border:0;border-radius:50%;background:#0a84ff;box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px #0a84ff}
+.space-gear{width:20px;height:20px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim)}
+.space-gear .g{width:14px;height:14px}
+
+/* 固定标记：只出现在组段里的固定行（最前那段整段都是固定标签，不标） */
+.pinmark{width:15px;height:15px;flex:none;display:grid;place-items:center;color:var(--dim);opacity:.5}
+.pinmark .g{width:13px;height:13px}
+.pindot{width:5px;height:5px;flex:none;border-radius:50%;background:var(--dim);opacity:.45;margin:0 2px}
+
+.caption{color:#fff;font-size:11.5px;line-height:1.7;max-width:246px}
+.caption b{font-weight:600}
+.caption .tag{display:inline-block;margin-bottom:5px;padding:1px 6px;border-radius:4px;background:rgba(255,255,255,.12);font-size:10.5px;letter-spacing:.3px}
+.caption code{font:10.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;padding:0 4px;border-radius:3px;background:rgba(255,255,255,.09);color:rgba(255,255,255,.82)}
+.caption .state{display:block;margin-top:6px;color:rgba(255,255,255,.55)}
+.notes{color:rgba(255,255,255,.55);font-size:11.5px;line-height:1.85;border-top:.5px solid rgba(255,255,255,.12);padding-top:12px;margin-top:4px}
+.notes b{color:rgba(255,255,255,.85);font-weight:600}
+.notes code{font:10.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;padding:0 4px;border-radius:3px;background:rgba(255,255,255,.09);color:rgba(255,255,255,.8)}
+.notes ul{margin:0;padding-left:18px}
+.notes li{margin:2px 0}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:28px;max-width:900px}
+.cols h3{margin:0 0 6px;font-size:12px;color:rgba(255,255,255,.85)}
+</style>
+</head>
+<body data-pinmark="icon">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-pin" viewBox="0 0 16 16"><path d="M5.6 2.6h4.8v1.9l-1 1v2.4l1.7 2.1H3.9l1.7-2.1V5.5l-1-1z"/><path d="M8 9.9v3.5"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 16 16"><path d="M4.9 11.6h6.6a2.3 2.3 0 0 0 .3-4.6 3.1 3.1 0 0 0-6-.8 2.4 2.4 0 0 0-.9 5.4Z"/></symbol>
+  <symbol id="i-home" viewBox="0 0 16 16"><path d="M2.6 7.6 8 2.8l5.4 4.8"/><path d="M4.2 7v6h7.6V7"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 16 16"><rect x="2.6" y="2.6" width="4.4" height="4.4" rx="1"/><rect x="9" y="2.6" width="4.4" height="4.4" rx="1"/><rect x="2.6" y="9" width="4.4" height="4.4" rx="1"/><rect x="9" y="9" width="4.4" height="4.4" rx="1"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.4"/><path d="M2.6 8h10.8M8 2.6c1.6 1.6 2.4 3.4 2.4 5.4S9.6 11.8 8 13.4C6.4 11.8 5.6 10 5.6 8S6.4 4.2 8 2.6Z"/></symbol>
+  <symbol id="i-disk" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2"/><circle cx="8" cy="8" r="2.6"/><path d="M8 10.6v2.2"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 16 16"><path d="M3 4.6h10M6.4 4.6V3.2h3.2v1.4"/><path d="M4.4 4.6l.7 8.2h5.8l.7-8.2"/><path d="M6.8 6.8v4M9.2 6.8v4"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M13.20 6.97 14.96 7.25 14.96 8.75 13.20 9.03 12.41 10.94 13.45 12.39 12.39 13.45 10.94 12.41 9.03 13.20 8.75 14.96 7.25 14.96 6.97 13.20 5.06 12.41 3.61 13.45 2.55 12.39 3.59 10.94 2.80 9.03 1.04 8.75 1.04 7.25 2.80 6.97 3.59 5.06 2.55 3.61 3.61 2.55 5.06 3.59 6.97 2.80 7.25 1.04 8.75 1.04 9.03 2.80 10.94 3.59 12.39 2.55 13.45 3.61 12.41 5.06Z M10.6 8A2.6 2.6 0 1 0 5.4 8A2.6 2.6 0 1 0 10.6 8Z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></symbol>
+  <symbol id="i-chevD" viewBox="0 0 16 16"><path d="M3.6 6 8 10.4 12.4 6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
+</defs></svg>
+
+<div class="shell">
+  <div class="top">
+    <div>
+      <h1>侧栏标签并成一列（PROTOTYPE）</h1>
+      <p>左：现状（固定区 + 分割线 + 临时区组块）。右：一个列表——<b>固定标签行留在原位不动</b>，它所在面板区的其它标签贴到它下面；没有分割线、没有组块容器。数据是同一份：组 1（蓝）＝主目录（固定，且逛到了 <code>~/Code/Bay</code>）＋ ui（临时，⌘D 分出来的）；组 2（紫）＝两枚临时标签。两扇窗都能点：点一行切焦点或打开关着的固定标签，点 × 关标签。</p>
+    </div>
+    <span class="sp"></span>
+    <button class="tbtn" id="theme">切换亮/暗</button>
+  </div>
+
+  <div class="ctl">
+    <span class="lbl">固定标记（只画在有组色的固定行上：同组里要能分出谁是固定行）</span>
+    <div class="protoseg" id="pinSwitch" role="group" aria-label="固定标记">
+      <button data-pinmark="icon" class="on">图钉</button>
+      <button data-pinmark="dot">小圆点</button>
+      <button data-pinmark="none">不标</button>
+    </div>
+    <button class="tbtn" id="reset" style="margin-left:6px">重置</button>
+  </div>
+
+  <div class="stage">
+    <div class="col">
+      <div class="win">
+        <aside class="sidebar">
+          <div class="sb-top">
+            <div class="lights"><i class="l red"></i><i class="l yellow"></i><i class="l green"></i><span class="app-name">Bay</span></div>
+            <button class="ws-title"><span class="ws-dot"></span><span class="ws-name">Aurora</span><span class="ws-chev"><svg class="g"><use href="#i-chevD"/></svg></span></button>
+            <label class="goto"><svg class="g"><use href="#i-search"/></svg><input placeholder="前往路径…" value="" spellcheck="false"><kbd>⌘K</kbd></label>
+          </div>
+          <div class="sb-scroll" id="rowsBefore"></div>
+          <div class="ws-switch"><button class="space-dot"></button><span class="spacer"></span><button class="space-gear"><svg class="g"><use href="#i-gear"/></svg></button></div>
+        </aside>
+      </div>
+      <div class="caption" id="capBefore"></div>
+    </div>
+
+    <div class="col">
+      <div class="win">
+        <aside class="sidebar">
+          <div class="sb-top">
+            <div class="lights"><i class="l red"></i><i class="l yellow"></i><i class="l green"></i><span class="app-name">Bay</span></div>
+            <button class="ws-title"><span class="ws-dot"></span><span class="ws-name">Aurora</span><span class="ws-chev"><svg class="g"><use href="#i-chevD"/></svg></span></button>
+            <label class="goto"><svg class="g"><use href="#i-search"/></svg><input placeholder="前往路径…" value="" spellcheck="false"><kbd>⌘K</kbd></label>
+          </div>
+          <div class="sb-scroll" id="rowsAfter"></div>
+          <div class="ws-switch"><button class="space-dot"></button><span class="spacer"></span><button class="space-gear"><svg class="g"><use href="#i-gear"/></svg></button></div>
+        </aside>
+      </div>
+      <div class="caption" id="capAfter"></div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <div class="cols">
+      <div>
+        <h3>这一列的口径</h3>
+        <ul>
+          <li>行序：<b>固定标签按固定先后占住自己的位置</b>；每枚固定标签后面跟着它所在面板区的其余标签（只有该组<b>第一枚</b>固定标签才带）；最后是没有固定标签的面板区（按区顺序，区内按面板树先序）。末尾一行「新建面板区」。</li>
+          <li>固定标签<b>不挪位</b>：关着时是一行没组色的标签；点开只是这行有了组色，位置不动。组里多出来的临时标签贴到它下面。</li>
+          <li>组只靠三样东西读出来：行底色、该组第一次出现的行上的 <code>⌘N</code>、有组色的固定行上的标记。同一个组不再在两处各标一次。</li>
+          <li>没有分割线、没有分区名、没有组块容器：行高、圆角、间距完全一致。</li>
+          <li>拖拽：固定标签行连同它下面那串单条拖（改固定先后）；没有固定标签的组整段拖（改区顺序）。</li>
+        </ul>
+      </div>
+      <div>
+        <h3>还剩下的取舍</h3>
+        <ul>
+          <li><b>临时标签会跟着锚走</b>：固定标签关掉后，它那串临时标签失去锚，回落到最后那段（按区顺序）。固定行本身仍然不动。</li>
+          <li><b>固定标记</b>：同一个组里固定行和临时行同色，关掉时行为不同（回原位 vs 直接删），所以有组色的固定行上要有一枚标记。上面可切图钉 / 小圆点 / 不标。</li>
+          <li><b>一个组有两枚固定标签</b>（⌘D 分栏后把副本也固定）：第二枚仍占自己的固定位置，这个组会被拆成两处。原型默认不处理这个边角，需要的话再定规则。</li>
+        </ul>
+        <h3 style="margin-top:12px">顺带减掉的</h3>
+        <ul>
+          <li>跨区重复的组号（现状一组会在固定区/临时区各标一次）、<code>pinnedKeyed / pinnedKeyAt</code> 那套「每组只标第一枚开着的行」、组块容器与分割线、空固定区的提示语。</li>
+        </ul>
+      </div>
+    </div>
+
+    <div style="margin-top:14px"><b>落点</b>：<code>ui/src/sidebar.ts</code>（固定行不动，把该组其它标签渲染到锚行之后；没有固定标签的组照旧成段；删两区标记与 keyAt 特例；有组色的固定行补标记）、<code>ui/src/workspace.ts</code>（<code>groupOrder</code> 保留但只做一次去重编号；<code>movePinnedTo</code> 不受影响）、<code>ui/src/main.ts</code>（拖拽 units：固定行按固定先后、无固定标签的组按区下标）、<code>ui/test/sidebar.test.ts</code>（「每组只标一次」与「锚行带跟随行」用例）、<code>GLOSSARY.md</code> 与 <code>docs/architecture.md</code> 口径同步。窄轨跟随同一条顺序，不另画。</div>
+  </div>
+</div>
+
+<script>
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const COLORS = ['blue', 'purple', 'orange', 'green', 'pink'];
+
+// 固定标签（固定先后）与临时标签分表；每页的 icon 只是原型画法。
+const PIN_PAGES = [
+  { id: 'p1', name: 'iCloud 云盘', path: '~/Library/Mobile Documents/com~apple~CloudDocs', icon: 'cloud' },
+  { id: 'p2', name: '主目录', path: '~', icon: 'home' },
+  { id: 'p3', name: '应用程序', path: '/Applications', icon: 'grid' },
+  { id: 'p4', name: '网络', path: '/Network', icon: 'globe' },
+  { id: 'p5', name: 'Macintosh HD', path: '/', icon: 'disk' },
+  { id: 'p6', name: '废纸篓', path: '~/.Trash', icon: 'trash' },
+  { id: 'p7', name: 'projects', path: '~/Code/projects', icon: 'folder' },
+];
+const TEMP_PAGES = [
+  { id: 't1', name: 'ui', path: '~/Code/Bay/ui/src', icon: 'folder' },
+  { id: 't2', name: 'merchant-site-fetch-skill', path: '~/Work/merchant-site-fetch-skill', icon: 'folder' },
+  { id: 't3', name: 'Code', path: '~/Code', icon: 'folder' },
+];
+const ALL = [...PIN_PAGES, ...TEMP_PAGES];
+const pageById = (id) => ALL.find((p) => p.id === id);
+const isPinned = (id) => PIN_PAGES.some((p) => p.id === id);
+
+let state;
+function reset() {
+  state = {
+    groups: [
+      { color: 'blue', ids: ['p2', 't1'] },
+      { color: 'purple', ids: ['t2', 't3'] },
+    ],
+    active: 0,
+    focus: 'p2',
+    // 主目录被固定时在 ~，后来逛到了 ~/Code/Bay：固定行有两块文案。
+    cur: { p2: '~/Code/Bay' },
+  };
+  render();
+}
+
+const groupIndexOf = (id) => state.groups.findIndex((g) => g.ids.includes(id));
+const curPath = (page) => state.cur[page.id] ?? page.path;
+const abbrev = (p) => (p.startsWith('~/') ? '~/…/' + p.split('/').pop() : p);
+const multiGroup = () => state.groups.length > 1;
+
+function groupOrder() {
+  // 组号按阅读顺序：先扫固定标签的固定先后，固定区没有的面板区再按 groups 顺序顺延。
+  const order = [];
+  const add = (gi) => { if (gi >= 0 && !order.includes(gi)) order.push(gi); };
+  for (const p of PIN_PAGES) add(groupIndexOf(p.id));
+  state.groups.forEach((_, gi) => add(gi));
+  return order;
+}
+
+function rowHTML(page, o) {
+  const cls = 'page-item' + (o.focused ? ' focused' : '');
+  const gc = o.tint ? ` data-gc="${o.tint}"` : '';
+  const drift = o.drift ? `<span class="psep">|</span><span class="pa">${esc(o.drift)}</span>` : '';
+  const mark = o.mark === 'icon'
+    ? '<span class="pinmark" title="固定标签"><svg class="g"><use href="#i-pin"/></svg></span>'
+    : o.mark === 'dot' ? '<span class="pindot" title="固定标签"></span>' : '';
+  const close = o.open ? `<button class="pageclose" data-close="${page.id}" title="关闭标签 ⌘W">×</button>` : '';
+  const key = o.key ? `<kbd class="gkey">${o.key}</kbd>` : '';
+  return `<div class="${cls}"${gc} data-id="${page.id}" title="${esc(page.name)} — ${esc(o.drift || page.path)}">
+    <span class="g"><svg class="g"><use href="#i-${page.icon}"/></svg></span>
+    <span class="nm${o.drift ? ' two' : ''}"><span class="pn">${esc(page.name)}</span>${drift}</span>${mark}${close}${key}
+  </div>`;
+}
+
+const addRow = () => `<button class="page-add"><svg class="g"><use href="#i-plus"/></svg><span class="nm">新建面板区</span><kbd>⌘T</kbd></button>`;
+const keyText = (ordinal) => (multiGroup() && ordinal !== undefined && ordinal < 9 ? `⌘${ordinal + 1}` : '');
+
+function renderBefore() {
+  const ordinals = new Map(groupOrder().map((gi, at) => [gi, at]));
+  // 固定区：一个组的行可能散在固定区好几处，组号只落在它第一枚开着的行上。
+  const pinKeyed = new Set();
+  const pinRows = PIN_PAGES.map((p) => {
+    const gi = groupIndexOf(p.id);
+    const open = gi >= 0;
+    let key = '';
+    if (open && !pinKeyed.has(gi)) {
+      pinKeyed.add(gi);
+      key = keyText(ordinals.get(gi));
+    }
+    const drift = open && curPath(p) !== p.path ? abbrev(curPath(p)) : '';
+    return rowHTML(p, { open, tint: open ? state.groups[gi].color : null, focused: state.focus === p.id, drift, key });
+  }).join('');
+  // 临时区：只放临时标签，组号挂每组首行（同一个组在固定区已经标过一次，这里再标一次）。
+  let html = `<div class="tabzone" data-zone="pin">${pinRows}</div><div class="zone-sep"></div>`;
+  const blocks = state.groups.map((g, gi) => {
+    const rows = g.ids.filter((id) => !isPinned(id));
+    if (!rows.length) return '';
+    const inner = rows.map((id, i) => {
+      const p = pageById(id);
+      return rowHTML(p, { open: true, tint: g.color, focused: state.focus === id, key: i === 0 ? keyText(ordinals.get(gi)) : '' });
+    }).join('');
+    return `<div class="tabgroup" data-group="${gi}">${inner}</div>`;
+  }).join('');
+  html += `<div class="tabzone" data-zone="temp">${blocks}</div>`;
+  document.getElementById('rowsBefore').innerHTML = html + addRow();
+}
+
+function renderAfter() {
+  const ordinals = new Map(groupOrder().map((gi, at) => [gi, at]));
+  const keyed = new Set();
+  const markMode = document.body.dataset.pinmark;
+  // 每组的锚：该组第一枚固定标签；没有固定标签的组没有锚，排在最后。
+  const anchorOf = new Map();
+  for (const p of PIN_PAGES) {
+    const gi = groupIndexOf(p.id);
+    if (gi >= 0 && !anchorOf.has(gi)) anchorOf.set(gi, p.id);
+  }
+  const takeKey = (gi) => {
+    if (gi < 0 || keyed.has(gi)) return '';
+    keyed.add(gi);
+    return keyText(ordinals.get(gi));
+  };
+  const rows = [];
+  for (const p of PIN_PAGES) {
+    const gi = groupIndexOf(p.id);
+    const open = gi >= 0;
+    rows.push(rowHTML(p, {
+      open,
+      tint: open ? state.groups[gi].color : null,
+      focused: state.focus === p.id,
+      drift: open && curPath(p) !== p.path ? abbrev(curPath(p)) : '',
+      mark: open ? markMode : '',
+      key: open ? takeKey(gi) : '',
+    }));
+    // 锚行后面紧跟它这个面板区的其余标签（固定标签不在这里，它们在各自的固定位置）。
+    if (open && anchorOf.get(gi) === p.id) {
+      for (const id of state.groups[gi].ids) {
+        if (isPinned(id)) continue;
+        rows.push(rowHTML(pageById(id), {
+          open: true,
+          tint: state.groups[gi].color,
+          focused: state.focus === id,
+        }));
+      }
+    }
+  }
+  const anchored = new Set(anchorOf.keys());
+  state.groups.forEach((g, gi) => {
+    if (anchored.has(gi)) return;
+    g.ids.forEach((id, ri) => rows.push(rowHTML(pageById(id), {
+      open: true,
+      tint: g.color,
+      focused: state.focus === id,
+      key: ri === 0 ? takeKey(gi) : '',
+    })));
+  });
+  document.getElementById('rowsAfter').innerHTML = rows.join('') + addRow();
+}
+
+function nextColor() {
+  const used = new Set(state.groups.map((g) => g.color));
+  return COLORS.find((c) => !used.has(c)) ?? COLORS[state.groups.length % COLORS.length];
+}
+
+function ensureFocus() {
+  const open = state.groups.flatMap((g) => g.ids);
+  if (!open.includes(state.focus)) state.focus = open[0] ?? null;
+  state.active = Math.max(0, Math.min(state.active, state.groups.length - 1));
+}
+
+function clickRow(id) {
+  const gi = groupIndexOf(id);
+  if (gi >= 0) {
+    state.active = gi;
+    state.focus = id;
+  } else {
+    // 打开一枚关着的固定标签：在活动组之后新建一个只有它的面板区，并切过去。
+    state.groups.splice(state.active + 1, 0, { color: nextColor(), ids: [id] });
+    state.active += 1;
+    state.focus = id;
+  }
+  render();
+}
+
+function closeRow(id) {
+  const gi = groupIndexOf(id);
+  if (gi < 0) return;
+  const g = state.groups[gi];
+  g.ids = g.ids.filter((x) => x !== id);
+  if (isPinned(id)) delete state.cur[id]; // 固定标签关掉复位到固定路径
+  if (!g.ids.length) {
+    state.groups.splice(gi, 1);
+    if (state.active > gi) state.active -= 1;
+  }
+  // 一个面板区不剩时按 app 的兜底重开第一枚固定标签（原型里就是主目录）。
+  if (!state.groups.length) {
+    state.groups = [{ color: 'blue', ids: ['p2'] }];
+    state.active = 0;
+    state.focus = 'p2';
+  }
+  if (state.focus === id) {
+    const sameGroup = state.groups[gi]?.ids[0];
+    state.focus = sameGroup ?? state.groups[state.active]?.ids[0] ?? null;
+  }
+  ensureFocus();
+  render();
+}
+
+function captions() {
+  const icloudOpen = groupIndexOf('p1') >= 0;
+  document.getElementById('capBefore').innerHTML =
+    '<span class="tag">改造前 · 现状</span><b>组 1（蓝）被分割线拆成两处</b>：主目录在固定区第 2 行，它的同组标签 <code>ui</code> 在分割线下面的蓝块里；<code>⌘1</code> 在两处各标了一次。<span class="state">' +
+    (icloudOpen
+      ? '现在 iCloud 是开着的：固定区那一行只多了一层组色，临时区里没有出现任何行（整组都是固定标签的区在临时区没有行），也就看不出它成了一块面板区。'
+      : '点开 iCloud 再点 × 试试：行始终停在原处，只是底色和 × 变了。') +
+    '</span>';
+  document.getElementById('capAfter').innerHTML =
+    '<span class="tag">改造后 · 一列</span><b>固定行不动，同组标签贴上来</b>：主目录仍在固定区第 2 行，<code>ui</code> 挪到它下面、同色，<code>⌘1</code> 只标一次；主目录行还带着「主目录 | ~/…/Bay」两块文案。<span class="state">' +
+    (icloudOpen
+      ? 'iCloud 点开了：位置不动，只是这一行有了组色；关掉（×）也只去色，不换位置。'
+      : 'iCloud 关着，就占着自己那一行。点它：原地加组色，不往下跳。') +
+    '</span>';
+}
+
+function render() {
+  renderBefore();
+  renderAfter();
+  captions();
+}
+
+document.querySelector('.stage').addEventListener('click', (e) => {
+  const closeBtn = e.target.closest('[data-close]');
+  if (closeBtn) {
+    closeRow(closeBtn.dataset.close);
+    return;
+  }
+  const row = e.target.closest('.page-item');
+  if (row) clickRow(row.dataset.id);
+});
+
+document.getElementById('pinSwitch').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-pinmark]');
+  if (!btn) return;
+  document.body.dataset.pinmark = btn.dataset.pinmark;
+  for (const b of document.querySelectorAll('#pinSwitch button')) b.classList.toggle('on', b === btn);
+  renderAfter();
+});
+document.getElementById('reset').addEventListener('click', reset);
+document.getElementById('theme').addEventListener('click', () => {
+  const el = document.documentElement;
+  el.dataset.theme = el.dataset.theme === 'dark' ? 'light' : 'dark';
+});
+
+reset();
+</script>
+</body>
+</html>

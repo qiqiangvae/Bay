@@ -47,45 +47,43 @@ function groupKeyHTML(ordinal: number | undefined, count: number): string {
   return count > 1 && ordinal !== undefined && ordinal < 9 ? `<kbd class="gkey">⌘${ordinal + 1}</kbd>` : '';
 }
 
-/** `keyAt` 按行给组号：临时区只给组首行；固定区每组只给它第一枚开着的行（关着的行没有组）。 */
-function pageItemsHTML(list: Page[], keyAt: (page: Page, index: number) => string): string {
+/** 一行标签（固定标签与临时标签共用）。组号由调用方给：每组的第一次出现处标一次。 */
+function pageItemHTML(page: Page, key: string): string {
   const w = ws();
-  return list
-    .map((page, index) => {
-      const open = groupIndexOf(w, page.id) >= 0;
-      const focused = page.id === w.focused;
-      const color = open ? groupColor(w, page.id) : null;
-      // 固定区本来就整区都是固定标签，行里不再画固定标记。
-      // × 只在悬浮这一行或这一行是选中标签时出现（见 style.css 的 .pageclose）。
-      const close = open ? `<button class="pageclose" data-closepage="${page.id}" title="关闭标签 ⌘W">×</button>` : '';
-      // 非目录页（设置 / Agent / 结果）没有路径，不参与漂移与拖放。
-      const nonDir = page.kind !== 'dir';
-      const icon = pageIcon(page);
-      // 固定标签的名字来自固定名称（缺省是位置 / 卷的显示名），不跟着当前路径漂。
-      const name = pageName(page);
-      // 第二块只在「在面板区里且当前路径 ≠ 固定路径」时出现。
-      const drift = page.pinned && !nonDir && open && page.path !== page.pinPath;
-      const tip = nonDir
-        ? `${shellPageName(page)}（没有目录）`
-        : page.pinned
-          ? `${name} — ${pretty(page.pinPath, store.home)}${drift ? ` · 当前 ${pretty(page.path, store.home)}` : open ? '' : '（点击打开）'}`
-          : pretty(page.path, store.home);
-      const blocks =
-        `<span class="pn">${esc(name)}</span>` +
-        (drift
-          ? `<span class="psep">|</span><span class="pa">${esc(abbrevPath(page.path, store.home, store.pinPathStyle))}</span>`
-          : '');
-      const trash = isTrashPage(page);
-      const cls = `page-item${focused ? ' focused' : ''}${trash ? ' is-trash' : ''}`;
-      const gc = color ? ` data-gc="${color}"` : '';
-      // 打开着的目录标签是拖放落点：搬进它此刻的目录。关掉的固定标签没有面板，不是落点；
-      // 废纸篓标签例外，关着也收拖放。
-      const drop = trash ? ' data-drop data-drop-trash="1"' : open && !nonDir ? ` data-drop data-drop-dir="${esc(page.path)}"` : '';
-      return `<div class="${cls}"${gc} data-page="${page.id}"${drop} title="${esc(tip)}">
-          <span class="g">${icon}</span><span class="nm${drift ? ' two' : ''}">${blocks}</span>${close}${keyAt(page, index)}
-        </div>`;
-    })
-    .join('');
+  const open = groupIndexOf(w, page.id) >= 0;
+  const focused = page.id === w.focused;
+  const color = open ? groupColor(w, page.id) : null;
+  // × 只在悬浮这一行或这一行是选中标签时出现（见 style.css 的 .pageclose）。
+  const close = open ? `<button class="pageclose" data-closepage="${page.id}" title="关闭标签 ⌘W">×</button>` : '';
+  // 非目录页（设置 / Agent / 结果）没有路径，不参与漂移与拖放。
+  const nonDir = page.kind !== 'dir';
+  const icon = pageIcon(page);
+  // 固定标签的名字来自固定名称（缺省是位置 / 卷的显示名），不跟着当前路径漂。
+  const name = pageName(page);
+  // 第二块只在「在面板区里且当前路径 ≠ 固定路径」时出现。
+  const drift = page.pinned && !nonDir && open && page.path !== page.pinPath;
+  const tip = nonDir
+    ? `${shellPageName(page)}（没有目录）`
+    : page.pinned
+      ? `${name} — ${pretty(page.pinPath, store.home)}${drift ? ` · 当前 ${pretty(page.path, store.home)}` : open ? '' : '（点击打开）'}`
+      : pretty(page.path, store.home);
+  const blocks =
+    `<span class="pn">${esc(name)}</span>` +
+    (drift
+      ? `<span class="psep">|</span><span class="pa">${esc(abbrevPath(page.path, store.home, store.pinPathStyle))}</span>`
+      : '');
+  const trash = isTrashPage(page);
+  const cls = `page-item${focused ? ' focused' : ''}${trash ? ' is-trash' : ''}`;
+  const gc = color ? ` data-gc="${color}"` : '';
+  // 打开着的目录标签是拖放落点：搬进它此刻的目录。关掉的固定标签没有面板，不是落点；
+  // 废纸篓标签例外，关着也收拖放。
+  const drop = trash ? ' data-drop data-drop-trash="1"' : open && !nonDir ? ` data-drop data-drop-dir="${esc(page.path)}"` : '';
+  // 固定标记只画在有组色的固定行上：关着的固定行没有组色，本来就能认；而锚行后面跟着同组
+  // 临时标签时，要靠这枚标记分出哪一行关掉后回原位、哪一行关掉就删。
+  const mark = page.pinned && open ? `<span class="pinmark" title="固定标签">${I.pin}</span>` : '';
+  return `<div class="${cls}"${gc} data-page="${page.id}"${drop} title="${esc(tip)}">
+      <span class="g">${icon}</span><span class="nm${drift ? ' two' : ''}">${blocks}</span>${mark}${close}${key}
+    </div>`;
 }
 
 /** 窄轨图标的悬浮气泡文案：名字 + 一行路径；关掉的固定标签说一句怎么点开，漂走的说清固定在哪。 */
@@ -127,51 +125,83 @@ export function renderSidebar(): void {
       <span class="ws-chev">${I.chevD}</span>
     </button>`;
 
-  // 固定区按页面的固定先后排（拖动可改）；临时区按面板区成块，块里按面板树先序。
-  // 组里的固定标签留在固定区，所以块里只放这个区的临时标签；整组都是固定标签的区在临时区没有行。
+  // 侧栏只有一条顺序：固定标签按固定先后占住自己的位置（拖动可改），每枚固定标签后面跟着
+  // 它所在面板区的其余标签（只有该组第一枚固定标签带）；组里没有固定标签的才整段排在最后。
+  // 不写分区名、不画分割线，固定入口在标签右键与面板 ⋯ 菜单里。
   const pinned = w.pages.filter((page) => page.pinned);
   const byId = new Map(w.pages.map((page) => [page.id, page]));
-  const blocks = w.groups.flatMap((group, index) => {
-    const rows = L.paneIds(group.node)
-      .map((id) => byId.get(id))
-      .filter((page): page is Page => page !== undefined && !page.pinned);
-    return rows.length ? [{ index, rows }] : [];
-  });
-  // 固定区与临时区不写分区名，中间只有一条分割线；固定入口在标签右键与面板 ⋯ 菜单里。
   const zone = (name: string, inner: string) => `<div class="tabzone" data-zone="${name}">${inner}</div>`;
-  // 组号按固定区优先排：固定区里先出现的区先拿号，固定区没有的区顺延（顺序见 workspace 的 groupOrder）。
-  const ordinals = new Map(groupOrder(w).map((index, at) => [index, at]));
-  // 固定区：一个组的行可能散在固定区好几处，组号只落在它第一枚开着的行上；关着的固定标签没有组。
-  const pinnedKeyed = new Set<number>();
-  const pinnedKeyAt = (page: Page): string => {
+  // 每组的锚：该组第一枚固定标签（按固定先后）；没有固定标签的组没有锚。
+  const anchorOf = new Map<number, Page>();
+  for (const page of pinned) {
     const index = groupIndexOf(w, page.id);
-    if (index < 0 || pinnedKeyed.has(index)) return '';
-    pinnedKeyed.add(index);
+    if (index >= 0 && !anchorOf.has(index)) anchorOf.set(index, page);
+  }
+  // 组号按侧栏从上往下的阅读顺序：固定标签先拿号，没被固定标签占住的区再按 groups 顺序顺延。
+  const ordinals = new Map(groupOrder(w).map((index, at) => [index, at]));
+  // 每组只标一次：标在它第一次出现的那一行（锚行，或没有固定标签的组的组首行）。
+  const keyed = new Set<number>();
+  const keyFor = (index: number): string => {
+    if (index < 0 || keyed.has(index)) return '';
+    keyed.add(index);
     return groupKeyHTML(ordinals.get(index), w.groups.length);
   };
-  let html = zone('pin', pinned.length ? pageItemsHTML(pinned, pinnedKeyAt) : '<div class="hint">右键标签可固定到这里</div>');
-  html += '<div class="zone-sep"></div>';
-  html += zone(
-    'temp',
-    blocks
-      .map(({ index, rows }) => `<div class="tabgroup" data-group="${index}">${pageItemsHTML(rows, (_, at) => (at === 0 ? groupKeyHTML(ordinals.get(index), w.groups.length) : ''))}</div>`)
-      .join(''),
-  );
-  // 新建入口是临时区最后一行：和标签同高、同圆角，带 + 与快捷键，点了就多一个面板区。
+  const groupRows = (index: number): Page[] =>
+    L.paneIds(w.groups[index].node)
+      .map((id) => byId.get(id))
+      .filter((page): page is Page => page !== undefined && !page.pinned);
+  // 固定标签：锚行带着它那组的其余标签套在一个 .tabgroup 里（拖动时整串走）；其余固定行单行。
+  let pinHTML = '';
+  for (const page of pinned) {
+    const index = groupIndexOf(w, page.id);
+    if (index < 0 || anchorOf.get(index) !== page) {
+      pinHTML += pageItemHTML(page, '');
+      continue;
+    }
+    const rows = [page, ...groupRows(index)];
+    pinHTML += `<div class="tabgroup" data-group="${index}" data-anchor="${page.id}">${rows
+      .map((row, at) => pageItemHTML(row, at === 0 ? keyFor(index) : ''))
+      .join('')}</div>`;
+  }
+  // 没有固定标签的面板区：按区顺序成段排在固定标签之后。
+  const looseGroups = (): { index: number; rows: Page[] }[] =>
+    w.groups.flatMap((_, index) => {
+      if (anchorOf.has(index)) return [];
+      const rows = groupRows(index);
+      return rows.length ? [{ index, rows }] : [];
+    });
+  const tempHTML = looseGroups()
+    .map(
+      ({ index, rows }) =>
+        `<div class="tabgroup" data-group="${index}">${rows
+          .map((row, at) => pageItemHTML(row, at === 0 ? keyFor(index) : ''))
+          .join('')}</div>`,
+    )
+    .join('');
+  let html = zone('pin', pinHTML);
+  html += zone('temp', tempHTML);
+  // 新建入口是列表最后一行：和标签同高、同圆角，带 + 与快捷键，点了就多一个面板区。
   const newTip = `新建面板区（${NEW_GROUP_MODE_LABEL[store.newGroupMode]}）⌘T`;
   html += `<button class="page-add" data-newgroup="1" title="${esc(newTip)}">${I.plus}<span class="nm">新建面板区</span><kbd>⌘T</kbd></button>`;
   nav.innerHTML = html;
 
-  // 窄轨：固定区一排图标 → 分割线 → 临时区按面板区成块（一块只有一个标签就不套壳）→ 轨尾一枚 ＋。
+  // 窄轨：固定标签一枚一枚排，锚行带着同组标签时套一块组色底 → 没有固定标签的面板区 → 轨尾 ＋。
   // 展开态也一起渲染：指针停在轨上预览（.win.peek）时直接把这份行列表亮出来，不用再画一次。
-  let rail = pinned.map(railItemHTML).join('');
-  rail += '<div class="rsep"></div>';
-  rail += blocks
-    .map(({ index, rows }) =>
-      rows.length > 1
-        ? `<div class="rgroup" data-gc="${w.groups[index].color}">${rows.map(railItemHTML).join('')}</div>`
-        : railItemHTML(rows[0]),
-    )
+  const railGroup = (index: number, rows: Page[]): string =>
+    rows.length > 1
+      ? `<div class="rgroup" data-gc="${w.groups[index].color}">${rows.map(railItemHTML).join('')}</div>`
+      : railItemHTML(rows[0]);
+  let rail = '';
+  for (const page of pinned) {
+    const index = groupIndexOf(w, page.id);
+    if (index < 0 || anchorOf.get(index) !== page) {
+      rail += railItemHTML(page);
+      continue;
+    }
+    rail += railGroup(index, [page, ...groupRows(index)]);
+  }
+  rail += looseGroups()
+    .map(({ index, rows }) => railGroup(index, rows))
     .join('');
   rail += `<button type="button" class="page-item rtile plus" data-newgroup="1" data-tip="新建面板区" data-sub="⌘T" aria-label="新建面板区 ⌘T"><span class="g">${I.plus}</span></button>`;
   railEl.innerHTML = rail;
