@@ -10,6 +10,9 @@ import { COLOR_HEX, groupColor, groupCount, groupIndexOf, groupOrder, paneCount,
 
 export type RunningOp = { opId: string; label: string; done: number; total: number; scanning: boolean };
 
+/** 工作区少（≤ 这个数）时色点并进标题行、不占独立行；再多才排成一行跑马灯。 */
+const INLINE_DOTS_MAX = 4;
+
 /** 标签行图标：默认固定标签取自己那枚（快捷位置 / 硬盘），其余目录标签还是文件夹。 */
 function pageIcon(page: Page): string {
   if (page.kind === 'settings') return I.gear;
@@ -130,8 +133,12 @@ export function renderSidebar(): void {
   // 只在侧栏这一处清，省得每个入口各写一遍还容易漏。
   clearAttention(w.focused);
 
-  wsbar.innerHTML = `<button class="ws-title" data-act="wsmenu" title="工作区菜单">
-      <span class="ws-dot" style="background:${COLOR_HEX[w.color]}"></span>
+  wsbar.innerHTML =
+    // 工作区少时色点并进这一行（名字左侧），不额外占一行；多于 INLINE_DOTS_MAX 个才在下面独占跑马灯行。
+    (store.workspaces.length > 1 && store.workspaces.length <= INLINE_DOTS_MAX
+      ? '<div class="ws-inline" id="wsdots"></div>'
+      : '') +
+    `<button class="ws-title" data-act="wsmenu" title="工作区菜单">
       <span class="ws-name">${esc(w.name)}</span>
       <span class="ws-chev">${I.chevD}</span>
     </button>`;
@@ -217,18 +224,12 @@ export function renderSidebar(): void {
   rail += `<button type="button" class="page-item rtile plus" data-newgroup="1" data-tip="新建面板区" data-sub="⌘T" aria-label="新建面板区 ⌘T"><span class="g">${I.plus}</span></button>`;
   railEl.innerHTML = rail;
 
-  // 底栏：色点贴左，右端一撮窗口控件——主题快捷切换、设置、收放上下栏（别挪回中轴，那撮会挤住色点）。
-  // 收起态是竖排（见 style.css 的 .win.rail .ws-switch），色点列压在图标列中线上。
+  // 底栏：只留一撮窗口控件——主题快捷切换、外观下拉、收放上下栏、会话、设置，设置收在最右。
+  // 工作区色点已经搬到上面（少时并进标题行、多时独占跑马灯行），这里不再画点。
   const dark = isDark();
   const darkTip = darkLabel(dark, store.theme);
   const chromeTip = store.hideChrome ? '显示工具栏与状态栏' : '隐藏工具栏与状态栏';
   wsswitch.innerHTML =
-    `<span class="ws-dots">${store.workspaces
-      .map((workspace, i) => {
-        const hint = i < 9 ? `（Ctrl+${i + 1}）` : '';
-        return `<button class="space-dot${i === store.wsIndex ? ' on' : ''}" data-ws="${i}" style="--c:${COLOR_HEX[workspace.color]}" title="${esc(workspace.name)}${hint}"></button>`;
-      })
-      .join('')}</span>` +
     `<span class="ws-side gear-side">` +
     // 外观：主键切明暗（图标显示当前档），下拉选主题、明暗与文件图标。窗口级动作，设置页也保留。
     `<span class="ws-tools"><button class="space-gear" data-wact="toggleDark" aria-label="${esc(darkTip)}" data-tip="${esc(darkTip)}">${darkIcon(dark, store.theme)}</button>` +
@@ -240,6 +241,39 @@ export function renderSidebar(): void {
     // 设置固定在右端收尾：这一撮里它最常用，位置别跟着别的控件走。
     `<button class="space-gear${w.pages.find((p) => p.id === w.focused)?.kind === 'settings' ? ' on' : ''}" data-act="settings" aria-label="设置 ⌘," data-tip="设置 ⌘,">${I.gear}</button>` +
     `</span>`;
+
+  renderDots();
+}
+
+/** 工作区色点：当前点强调，两侧按距离淡化（差 1 个 → .42，2 个 → .26，3 个及以上 → .16）。
+ *  少工作区并进标题行（名字左侧），多才独占一行跑马灯：溢出横向滚动、切换后当前点滚到中间。
+ *  只剩一个工作区时两边都不画——没得切。 */
+function renderDots(): void {
+  const row = document.getElementById('wsdotsrow');
+  if (!row) return;
+  const box = document.getElementById('wsdots');
+  if (store.workspaces.length <= 1) {
+    row.innerHTML = '';
+    if (box) box.innerHTML = '';
+    return;
+  }
+  const dots = store.workspaces
+    .map((workspace, i) => {
+      const distance = Math.abs(i - store.wsIndex);
+      const opacity = i === store.wsIndex ? 1 : Math.max(0.16, 0.5 - (distance - 1) * 0.12);
+      const hint = i < 9 ? `（Ctrl+${i + 1}）` : '';
+      return `<button class="space-dot${i === store.wsIndex ? ' on' : ''}" data-ws="${i}" style="--c:${COLOR_HEX[workspace.color]};opacity:${opacity}" title="${esc(workspace.name)}${hint}"></button>`;
+    })
+    .join('');
+  if (store.workspaces.length <= INLINE_DOTS_MAX) {
+    row.innerHTML = '';
+    if (box) box.innerHTML = dots;
+    return;
+  }
+  if (box) box.innerHTML = '';
+  row.innerHTML = `<div class="ws-dots-viewport"><div class="ws-dots">${dots}</div></div>`;
+  // 测试环境只是几个 innerHTML 垫片，没有 querySelector / scrollIntoView，跳过居中。
+  row.querySelector?.<HTMLElement>('.space-dot.on')?.scrollIntoView?.({ inline: 'center', block: 'nearest', behavior: 'smooth' });
 }
 
 export function capacityFor(path: string): number | null {
