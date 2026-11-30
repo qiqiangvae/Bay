@@ -24,15 +24,19 @@ let makeWorkspace: typeof import('../src/workspace').makeWorkspace;
 let openTab: typeof import('../src/workspace').openTab;
 let splitFocused: typeof import('../src/workspace').splitFocused;
 let reconcilePlaceTabs: typeof import('../src/workspace').reconcilePlaceTabs;
+let clonePage: typeof import('../src/workspace').clonePage;
+let focusedPage: typeof import('../src/workspace').focusedPage;
 let newGroup: typeof import('../src/workspace').newGroup;
 let pinPage: typeof import('../src/workspace').pinPage;
 
 const nav = () => nodes.sbnav.innerHTML;
+/** 造第二个面板区：复制焦点页（＝「从当前路径」模式的产物）。 */
+const newCopyGroup = (ws: Parameters<typeof newGroup>[0]) => newGroup(ws, clonePage(focusedPage(ws)!));
 
 beforeAll(async () => {
   sidebar = await import('../src/sidebar');
   state = await import('../src/state');
-  ({ makeWorkspace, newGroup, openTab, pinPage, reconcilePlaceTabs, splitFocused } = await import('../src/workspace'));
+  ({ clonePage, focusedPage, makeWorkspace, newGroup, openTab, pinPage, reconcilePlaceTabs, splitFocused } = await import('../src/workspace'));
   state.store.home = '/Users/test';
   state.store.workspaces = [makeWorkspace('测试', 'blue', ['/Users/test'])];
   state.store.wsIndex = 0;
@@ -86,7 +90,7 @@ describe('sidebar 固定区', () => {
   it('临时区按面板区成块渲染：一块一组，拖动排序认的 data-group 就是区下标', () => {
     placeFixture();
     const workspace = state.store.workspaces[0];
-    newGroup(workspace);
+    newCopyGroup(workspace);
     sidebar.renderSidebar();
 
     const html = nav();
@@ -121,7 +125,7 @@ describe('面板区组号（固定区 + 临时区）', () => {
     placeFixture();
     const workspace = state.store.workspaces[0];
     splitFocused(workspace, 'row');
-    newGroup(workspace);
+    newCopyGroup(workspace);
     sidebar.renderSidebar();
 
     const { pin, temp } = zones();
@@ -168,7 +172,7 @@ describe('面板区组号（固定区 + 临时区）', () => {
       b: { type: 'pane', page: temp.id },
     };
     pinPage(workspace, temp.id);
-    newGroup(workspace);
+    newCopyGroup(workspace);
     state.store.workspaces = [workspace];
     state.store.wsIndex = 0;
     sidebar.renderSidebar();
@@ -187,7 +191,7 @@ describe('面板区组号（固定区 + 临时区）', () => {
     workspace.prevFocus = temp.id;
     state.store.workspaces = [workspace];
     state.store.wsIndex = 0;
-    for (let i = 1; i < 10; i += 1) newGroup(workspace);
+    for (let i = 1; i < 10; i += 1) newCopyGroup(workspace);
     sidebar.renderSidebar();
 
     const html = nav();

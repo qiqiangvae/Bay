@@ -18,6 +18,7 @@ import {
   visibleEntries,
 } from './list';
 import { settingsPaneHTML } from './settings';
+import { welcomePaneHTML } from './welcome';
 import { maximizedHTML, maximizedPane, paneButtonsHTML } from './panehead';
 import { detachEditorViews, editorPaneHTML, paintEditor } from './editor';
 import { agentPaneHTML, agentRuntime, isRunning, paintChat, resultPaneHTML } from './agent';
@@ -92,6 +93,7 @@ export function filterBoxHTML(pageId: string, query: string): string {
 
 function paneHTML(page: Page): string {
   if (page.kind === 'settings') return settingsPaneHTML(page.id);
+  if (page.kind === 'welcome') return welcomePaneHTML(page.id);
   if (page.kind === 'agent') {
     const runtime = agentRuntime();
     const label = agentPaneLabel(store.agentCommand, runtime.name);

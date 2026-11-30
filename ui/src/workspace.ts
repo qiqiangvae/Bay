@@ -55,8 +55,8 @@ export function makePage(path: string, pinned = false, defaults: PageDefaults = 
   };
 }
 
-/** 非目录页（设置 / Agent / 结果）共用的空壳：没有路径与历史。 */
-function makeShellPage(kind: 'settings' | 'agent' | 'translation'): Page {
+/** 非目录页（设置 / Agent / 结果 / 欢迎页）共用的空壳：没有路径与历史。 */
+function makeShellPage(kind: 'settings' | 'agent' | 'translation' | 'welcome'): Page {
   return {
     id: uid('p'),
     kind,
@@ -83,6 +83,11 @@ export function makeResultPage(): Page {
   return makeShellPage('translation');
 }
 
+/** 欢迎页：什么目录都没定下来时的落地页，输入路径回车后这块面板换成目录页。 */
+export function makeWelcomePage(): Page {
+  return makeShellPage('welcome');
+}
+
 /** 编辑页：有路径、有当前态，但没有历史与选中——它不导航，也不参与文件操作。 */
 export function makeEditorPage(path: string, mode: EditorMode): Page {
   return {
@@ -106,6 +111,7 @@ export function isSettingsPage(page: Page | undefined): boolean {
 /** 非目录页的侧栏名：设置直接用 kind，Agent / 结果带上各自的标题。 */
 export function shellPageName(page: Page): string {
   if (page.kind === 'settings') return '设置';
+  if (page.kind === 'welcome') return '欢迎';
   if (page.kind === 'agent') return `Agent: ${page.title || '新会话'}`;
   if (page.kind === 'translation') return `译文: ${page.title || '译文'}`;
   if (page.kind === 'editor') return baseName(page.path);
@@ -303,7 +309,7 @@ export function transferTarget(ws: Workspace): string | null {
 }
 
 /** 分栏/复制出来的副本是临时标签：不继承固定路径与固定名称。 */
-function clonePage(page: Page): Page {
+export function clonePage(page: Page): Page {
   return {
     ...page,
     id: uid('p'),
@@ -341,6 +347,8 @@ export function splitToPath(
   const page = makePage(path, false, defaults);
   ws.pages.splice(ws.pages.indexOf(current) + 1, 0, page);
   const group = ws.groups[ws.activeGroup];
+  // 欢迎页不与别的面板共存：它让位，这块面板直接换成要打开的目录页，不开分栏。
+  if (welcomeGivesWay(ws, group, page)) return page;
   group.node = L.balance(L.splitAt(group.node, current.id, dir, page.id));
   ws.prevFocus = ws.focused;
   ws.focused = page.id;
@@ -362,15 +370,31 @@ export function openPathInNewGroup(
   return page;
 }
 
-/** 侧栏临时区的「+」：新建一个面板区（里面只有一块面板，复制当前目录），插在当前面板区之后并切过去。 */
-export function newGroup(ws: Workspace): Page | null {
+/**
+ * 侧栏临时区的「+」/⌘T：新建一个只装 `page` 的面板区，插在当前面板区之后并切过去。
+ * 装什么由调用方按设置里的模式决定（目录 / Agent / 欢迎页）；不再要求焦点在目录页——拿不到目录时调用方给欢迎页。
+ */
+export function newGroup(ws: Workspace, page: Page): Page {
   const current = focusedPage(ws);
-  if (!isDirPage(current)) return null;
-  const copy = clonePage(current);
-  ws.pages.splice(ws.pages.indexOf(current) + 1, 0, copy);
-  ws.groups.splice(ws.activeGroup + 1, 0, { color: nextGroupColor(ws), node: { type: 'pane', page: copy.id } });
-  activateGroup(ws, ws.activeGroup + 1, copy.id);
-  return copy;
+  const source = current?.id ?? '';
+  const at = current ? ws.pages.indexOf(current) + 1 : ws.pages.length;
+  ws.pages.splice(at, 0, page);
+  ws.groups.splice(ws.activeGroup + 1, 0, { color: nextGroupColor(ws), node: { type: 'pane', page: page.id } });
+  activateGroup(ws, ws.activeGroup + 1, page.id);
+  // Agent 页的拉起目录取 prevFocus：新面板区里只有它自己，得把来源页记回来（同 openAgent 的焦点顺序）。
+  if (page.kind === 'agent' && source) ws.prevFocus = source;
+  return page;
+}
+
+/** 整页替换：页面身份换掉、布局原位不动（欢迎页输入路径后变成目录页），焦点跟着新页。 */
+export function replacePage(ws: Workspace, oldId: string, next: Page): void {
+  const at = ws.pages.findIndex((p) => p.id === oldId);
+  if (at < 0) return;
+  ws.pages.splice(at, 1, next);
+  const map: Record<string, string> = { [oldId]: next.id };
+  for (const group of ws.groups) group.node = L.remap(group.node, map);
+  if (ws.focused === oldId) ws.focused = next.id;
+  if (ws.prevFocus === oldId) ws.prevFocus = next.id;
 }
 
 /**
@@ -596,9 +620,11 @@ export function duplicateWorkspace(ws: Workspace): Workspace {
           ? makeAgentPage()
           : page.kind === 'translation'
             ? makeResultPage()
-            : page.kind === 'editor'
-              ? makeEditorPage(page.path, page.editorMode ?? 'edit')
-              : makePage(page.path, page.pinned);
+            : page.kind === 'welcome'
+              ? makeWelcomePage()
+              : page.kind === 'editor'
+                ? makeEditorPage(page.path, page.editorMode ?? 'edit')
+                : makePage(page.path, page.pinned);
     copy.pinned = page.pinned;
     copy.pinPath = page.pinPath;
     copy.pinName = page.pinName;
@@ -634,6 +660,29 @@ function shownInActiveGroup(ws: Workspace, kind: PageKind): Page | null {
 }
 
 /**
+ * 焦点面板是欢迎页时它先让位——欢迎页不与别的面板共存：删页、这块面板原地换成新页。
+ * 它总是独占整个面板区，所以整棵树就是一个叶子；换页后焦点与 prevFocus 都落到新页。
+ */
+function welcomeGivesWay(ws: Workspace, group: GroupLayout, page: Page): boolean {
+  const current = focusedPage(ws);
+  if (current?.kind !== 'welcome') return false;
+  ws.pages = ws.pages.filter((p) => p.id !== current.id);
+  group.node = { type: 'pane', page: page.id };
+  ws.focused = page.id;
+  ws.prevFocus = page.id;
+  return true;
+}
+
+/**
+ * 非目录页也能往当前面板区里再分一块面板；欢迎页走让位（见 welcomeGivesWay），不开分栏。
+ */
+function splitIntoGroup(ws: Workspace, group: GroupLayout, page: Page): void {
+  if (welcomeGivesWay(ws, group, page)) return;
+  group.node = { type: 'split', dir: 'row', ratio: 0.5, a: group.node, b: { type: 'pane', page: page.id } };
+  ws.prevFocus = ws.focused;
+}
+
+/**
  * 钉出结果面板：当前面板区里已经有一块就复用它，没有就在右侧分一块（或按设置单独起一个面板区）。
  * `focus` 为假时只把面板摆出来，焦点留在用户手上——自动打开不能把人从正在挑的文件上拽走。
  * 别处的结果面板不动——每个面板区各管自己那块。
@@ -661,7 +710,7 @@ export function openResultPage(
   if (current && isDirPage(current)) {
     group.node = L.balance(L.splitAt(group.node, current.id, 'row', page.id));
   } else {
-    group.node = { type: 'split', dir: 'row', ratio: 0.5, a: group.node, b: { type: 'pane', page: page.id } };
+    splitIntoGroup(ws, group, page);
   }
   if (focus) {
     ws.prevFocus = ws.focused;
@@ -692,7 +741,7 @@ export function openDirPage(
   if (current && isDirPage(current)) {
     group.node = L.balance(L.splitAt(group.node, current.id, 'row', page.id));
   } else {
-    group.node = { type: 'split', dir: 'row', ratio: 0.5, a: group.node, b: { type: 'pane', page: page.id } };
+    splitIntoGroup(ws, group, page);
   }
   return page;
 }
@@ -716,8 +765,7 @@ export function openAgent(ws: Workspace, options: { focus?: boolean } = {}): { p
     group.node = L.balance(L.splitAt(group.node, current.id, 'row', page.id));
     setFocus(ws, current.id);
   } else {
-    group.node = { type: 'split', dir: 'row', ratio: 0.5, a: group.node, b: { type: 'pane', page: page.id } };
-    ws.prevFocus = ws.focused;
+    splitIntoGroup(ws, group, page);
   }
   if (options.focus) setFocus(ws, page.id);
   return { page, created: true };
@@ -755,7 +803,7 @@ export function openEditorPage(ws: Workspace, path: string, mode: EditorMode): {
   if (current && current.kind === 'dir') {
     group.node = L.balance(L.splitAt(group.node, current.id, 'row', page.id));
   } else {
-    group.node = { type: 'split', dir: 'row', ratio: 0.5, a: group.node, b: { type: 'pane', page: page.id } };
+    splitIntoGroup(ws, group, page);
   }
   ws.prevFocus = ws.focused;
   ws.focused = page.id;

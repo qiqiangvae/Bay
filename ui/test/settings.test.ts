@@ -318,6 +318,34 @@ describe('settings page', () => {
     expect(state.store.accent).toBe('');
   });
 
+  it('新建面板区：五种模式单选，选自定义路径才露出路径行', () => {
+    state.store.newGroupMode = 'current';
+    state.store.newGroupPath = '';
+    let html = settings.settingsPaneHTML('p_settings');
+    for (const id of ['current', 'home', 'agent', 'welcome', 'path']) {
+      expect(html).toContain(`data-set="newGroupMode" data-value="${id}"`);
+    }
+    expect(html).not.toContain('data-newgrouppath');
+
+    // 点一下「欢迎页」：模式存下来、整页重绘（applySetting 返回 true）。
+    expect(settings.applySetting('newGroupMode', 'welcome')).toBe(true);
+    expect(state.store.newGroupMode).toBe('welcome');
+    expect(settings.applySetting('newGroupMode', 'bogus')).toBe(true);
+    expect(state.store.newGroupMode).toBe('welcome');
+
+    settings.applySetting('newGroupMode', 'path');
+    html = settings.settingsPaneHTML('p_settings');
+    expect(html).toContain('data-newgrouppath');
+    // 路径只存展开后的绝对路径；不是绝对路径就不收，留空＝欢迎页。
+    settings.commitNewGroupPath('~/Projects/Aurora');
+    expect(state.store.newGroupPath).toBe('/Users/test/Projects/Aurora');
+    settings.commitNewGroupPath('relative/nope');
+    expect(state.store.newGroupPath).toBe('/Users/test/Projects/Aurora');
+    settings.commitNewGroupPath('');
+    expect(state.store.newGroupPath).toBe('');
+    state.store.newGroupMode = 'current';
+  });
+
   it('ignores unknown setting keys', () => {
     expect(settings.applySetting('nope', '1')).toBe(false);
   });

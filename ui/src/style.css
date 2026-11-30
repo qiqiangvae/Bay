@@ -865,6 +865,17 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .grphead .desc { display: block; margin-top: 3px; font-size: 11.5px; line-height: 1.45; color: var(--dim); opacity: 0.85; }
 /* 全局过滤规则：多行文本框占满一整行（与其它设置行同一套卡片分隔线） */
 .setrow.col { flex-direction: column; align-items: stretch; gap: 9px; padding: 12px 14px 11px; }
+/* 新建面板区的五行单选：整行可点，右侧一枚勾选圆点；选中行给一层淡底 */
+.setrow.pick { cursor: default; }
+.setrow.pick:hover { background: var(--hover); }
+.setrow.pick.on { background: var(--accent-soft); }
+.setrow .mark { width: 18px; height: 18px; flex: none; display: grid; place-items: center; border-radius: 50%; border: 0.5px solid var(--line); color: transparent; }
+.setrow .mark .g { width: 11px; height: 11px; stroke-width: 2; }
+.setrow.pick.on .mark { background: var(--accent); border-color: transparent; color: #fff; }
+/* 自定义路径：路径按等宽写，免得斜杠和字母在比例字体里挤成一条线 */
+.pathfield { width: 100%; height: 27px; padding: 0 9px; border: 0.5px solid var(--line); border-radius: 7px; background: var(--list); color: var(--text); font: 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.pathfield:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.pathfield::placeholder { color: var(--dim); }
 /* 只解释、不可操作的事不摆成一行设置：放在卡片外面 */
 .modnote { margin: 10px 2px 0; font-size: 11.5px; line-height: 1.55; color: var(--dim); }
 .modnote code { font: 10.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 3px; border-radius: 4px; background: var(--chip); color: var(--text); opacity: 0.85; }
@@ -908,6 +919,41 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
   .setrow .seg, .setrow .switch, .setrow .val, .setrow .iconpick, .setrow .iconopts, .setrow .fontfield, .setrow .swatchrow, .setrow .cmdinput, .setrow .langchips { margin-left: auto; }
   .setinner { padding: 16px 0 28px; }
   .setbody { padding: 0 16px; }
+}
+
+/* ========== 欢迎页 ========== */
+/* 欢迎页没有路径栏与面板头：整块内容居中一列（最小高度 100% 的 flex 列，内容超高时从顶部开始滚），
+   面板变窄（container 查询）时快捷键两列落成一列。 */
+.welcome { flex: 1; min-height: 0; overflow: auto; }
+.welcome-inner { box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; width: 100%; max-width: 512px; min-height: 100%; margin: 0 auto; padding: 30px 26px 36px; }
+.wbrand { flex: none; display: flex; align-items: center; gap: 9px; color: var(--dim); font-size: 11.5px; font-weight: 600; letter-spacing: 0.3px; }
+.wmark { width: 32px; height: 32px; display: block; border-radius: 8px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18); }
+.welcome h1 { margin: 16px 0 7px; font-size: 19px; line-height: 1.3; font-weight: 600; letter-spacing: -0.2px; }
+.wlead { margin: 0; font-size: 12.5px; line-height: 1.65; color: var(--dim); }
+/* 大路径输入框：聚焦时强调色描边；右端的 ↵ 只是提示，不占一个按钮 */
+.wpath { display: flex; align-items: center; gap: 9px; height: 42px; margin-top: 22px; padding: 0 10px 0 12px; border: 0.5px solid var(--line); border-radius: 10px; background: var(--list); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.045); }
+.wpath:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2.5px var(--accent-soft); }
+.wpath .g { color: var(--dim); }
+.wpath input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; outline: none; user-select: text; }
+.wpath input::placeholder { color: var(--dim); }
+.wpath kbd { flex: none; padding: 1px 6px; border-radius: 5px; border: 0.5px solid var(--line); background: var(--chip); color: var(--dim); font: inherit; font-size: 10.5px; line-height: 15px; }
+.werr { min-height: 17px; margin: 7px 2px 0; font-size: 11.5px; line-height: 1.45; color: var(--danger); }
+.wsec { margin-top: 22px; padding-top: 15px; border-top: 0.5px solid var(--line); }
+.wh { display: flex; align-items: center; gap: 8px; margin: 0 0 9px; font-size: 11px; font-weight: 600; color: var(--dim); letter-spacing: 0.2px; }
+.wmore { margin-left: auto; height: 20px; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; color: var(--dim); font: inherit; font-size: 11px; cursor: default; }
+.wmore:hover { background: var(--hover); color: var(--text); }
+.wkeys { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; }
+.wkey { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; color: var(--dim); }
+.wkey kbd { flex: none; min-width: 52px; text-align: center; padding: 1px 6px; border-radius: 5px; border: 0.5px solid var(--line); background: var(--chip); color: var(--text); font: inherit; font-size: 11px; line-height: 16px; letter-spacing: 0.2px; }
+.wkey span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wtips { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 7px; }
+.wtips li { position: relative; padding-left: 11px; font-size: 12px; line-height: 1.65; color: var(--text); }
+.wtips li::before { content: ''; position: absolute; left: 1px; top: 0.68em; width: 3px; height: 3px; border-radius: 50%; background: var(--dim); opacity: 0.55; }
+.wtips kbd { display: inline-block; padding: 0 4px; border-radius: 4px; border: 0.5px solid var(--line); background: var(--chip); color: var(--text); font: inherit; font-size: 10.5px; line-height: 15px; }
+@container (max-width: 430px) {
+  .welcome-inner { padding: 24px 18px 28px; }
+  .wkeys { grid-template-columns: 1fr; }
+  .welcome h1 { font-size: 17px; }
 }
 
 /* ========== 浮层 ========== */

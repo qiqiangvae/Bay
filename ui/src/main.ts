@@ -64,6 +64,7 @@ import {
 import { canEditText, opensInEditor } from './textfile';
 import { renderSidebar, renderStatus, type RunningOp } from './sidebar';
 import { handleUpdateAction, onUpdateEnd, onUpdateProgress } from './update';
+import { setWelcomeError } from './welcome';
 import {
   closeInspector,
   drawerClick,
@@ -77,6 +78,7 @@ import {
 } from './inspector';
 import {
   applySetting,
+  commitNewGroupPath,
   editOpenPatterns,
   editSearchIgnore,
   editTranslateRules,
@@ -242,6 +244,7 @@ import type {
 import {
   PALETTE,
   activateGroup,
+  clonePage,
   closePage as closePageAction,
   displayedIds,
   duplicateWorkspace as duplicateWorkspaceAction,
@@ -251,6 +254,9 @@ import {
   isDisplayed,
   isOpen,
   isSettingsPage,
+  makeAgentPage,
+  makePage,
+  makeWelcomePage,
   makeWorkspace,
   moveGroupTo,
   movePinnedTo,
@@ -269,6 +275,7 @@ import {
   pinPage,
   pinPath as pinPathAction,
   recentGroupIndex,
+  replacePage,
   setFocus,
   setGroupRatio,
   splitFocused as splitFocusedAction,
@@ -281,7 +288,17 @@ import {
 
 /** 面板菜单的可访问名：非目录页按 kind 说人话。 */
 function paneKindLabel(page: Page): string {
-  return page.kind === 'settings' ? '设置面板' : page.kind === 'agent' ? 'Agent 面板' : page.kind === 'translation' ? '结果面板' : page.kind === 'editor' ? '编辑面板' : '面板';
+  return page.kind === 'settings'
+    ? '设置面板'
+    : page.kind === 'agent'
+      ? 'Agent 面板'
+      : page.kind === 'translation'
+        ? '结果面板'
+        : page.kind === 'welcome'
+          ? '欢迎面板'
+          : page.kind === 'editor'
+            ? '编辑面板'
+            : '面板';
 }
 
 /* ============================== 状态与渲染 ============================== */
@@ -941,13 +958,80 @@ async function openFromOutside(): Promise<void> {
   }
 }
 
-/** 侧栏临时区的「+」：新建一个面板区（里面只有一块面板，复制当前目录），插在当前面板区之后并切过去。 */
-function newGroup(): void {
-  if (!newGroupAction(w())) {
-    toast('设置页没有当前目录，先切到一个目录标签');
+/**
+ * 侧栏临时区的「+」/⌘T：按设置里的模式造页面，插在当前面板区之后并切过去。
+ * 任何页面上都能新建；拿不到目录（焦点不是目录页 / 自定义路径为空或不可用）就落欢迎页——它是兜底。
+ */
+async function newGroup(): Promise<void> {
+  const current = currentPage();
+  let page: Page;
+  let note = '';
+  switch (store.newGroupMode) {
+    case 'agent':
+      page = makeAgentPage();
+      break;
+    case 'welcome':
+      page = makeWelcomePage();
+      break;
+    case 'home':
+      page = makePage(store.home, false, pageDefaults());
+      break;
+    case 'path': {
+      const target = store.newGroupPath;
+      if (!target) page = makeWelcomePage();
+      else if (await ipc.isDir(target).catch(() => false)) page = makePage(target, false, pageDefaults());
+      else {
+        page = makeWelcomePage();
+        note = '自定义路径不可用，打开欢迎页';
+      }
+      break;
+    }
+    default:
+      page = current && isDirPage(current) ? clonePage(current) : makeWelcomePage();
+  }
+  newGroupAction(w(), page);
+  renderAll();
+  if (note) toast(note);
+  if (page.kind === 'welcome') focusWelcome(page.id);
+}
+
+/** 欢迎页的输入框：拿到焦点才是「可以打字了」的样子（⌘K 也走这里）。 */
+function focusWelcome(pageId: string, select = false): void {
+  const input = document.querySelector<HTMLInputElement>(`[data-welcome-input="${CSS.escape(pageId)}"]`);
+  if (!input) return;
+  input.focus();
+  if (select) input.select();
+}
+
+/**
+ * 欢迎页里回车：路径合法且是目录就把这块面板换成该目录的目录页；
+ * 不合法只改错误行——输入框不重建，打了一半的路径不丢。
+ */
+async function openPathFromWelcome(pageId: string): Promise<void> {
+  const page = pageOf(pageId);
+  const input = document.querySelector<HTMLInputElement>(`[data-welcome-input="${CSS.escape(pageId)}"]`);
+  if (!page || page.kind !== 'welcome' || !input) return;
+  const raw = input.value.trim();
+  if (!raw) {
+    setWelcomeError(pageId, '先输入一个路径，或直接在侧栏点一个标签');
     return;
   }
+  const target = expand(raw, store.home);
+  if (!target.startsWith('/')) {
+    setWelcomeError(pageId, '请输入绝对路径，或 ~ 开头');
+    return;
+  }
+  const path = target.replace(/\/+$/, '') || '/';
+  if (!(await ipc.isDir(path).catch(() => false))) {
+    setWelcomeError(pageId, `找不到这个目录：${pretty(path, store.home)}`);
+    return;
+  }
+  // 查存在性是异步的：回来时这块面板可能已经不在了。
+  const still = pageOf(pageId);
+  if (!still || still.kind !== 'welcome') return;
+  replacePage(w(), pageId, makePage(path, false, pageDefaults()));
   renderAll();
+  scheduleSave();
 }
 
 /** 点侧栏标签：同区只切焦点，别区整块切过去，已关闭的标签给它新建一个面板区。 */
@@ -3112,7 +3196,7 @@ function runMenu(run: MenuRun, arg: string | undefined, pageId: string): void {
       trashSelection(pageId);
       return;
     case 'newGroup':
-      newGroup();
+      void newGroup();
       return;
     case 'splitRow':
       splitFocused('row');
@@ -4402,7 +4486,7 @@ function wireUiEvents(): void {
       return;
     }
     if (target.closest('[data-newgroup]')) {
-      newGroup();
+      void newGroup();
       return;
     }
     const pageItem = target.closest<HTMLElement>('.page-item');
@@ -4516,10 +4600,20 @@ function wireUiEvents(): void {
     if (target instanceof HTMLInputElement && target.dataset.agentcmd) {
       applyAgentCommand(target.value);
     }
+    // 自定义路径：失焦 / ⏎ 提交，存展开后的绝对路径；回显用 ~ 缩写。
+    if (target instanceof HTMLInputElement && target.dataset.newgrouppath) {
+      commitNewGroupPath(target.value);
+      target.value = store.newGroupPath ? pretty(store.newGroupPath, store.home) : '';
+    }
   });
 
   document.addEventListener('input', (event) => {
     const input = event.target as HTMLInputElement;
+    // 欢迎页的路径输入：一打字就把上一轮的错误行擦掉，只改这一行、不重绘。
+    if (input.dataset.welcomeInput) {
+      setWelcomeError(input.dataset.welcomeInput, '');
+      return;
+    }
     // 强调色的取色器：拖动时即时生效，色点、色块与 hex 由设置页自己同步。
     if (input.dataset.accentpick) {
       applySetting('accent', input.value);
@@ -4788,6 +4882,43 @@ function onKeyDown(event: KeyboardEvent): void {
     }
     return;
   }
+  // 欢迎页的大输入框：⏎ 打开路径；窗口级 ⌘T / ⌘W / ⌘K 也归它——它常驻焦点，
+  // 否则页面上写着的快捷键就是摆设。其余 ⌘ 键（⌘A / ⌘C / ⌘V 等）仍留给输入框。
+  const welcomeInput = target.closest?.('[data-welcome-input]') as HTMLInputElement | null;
+  if (welcomeInput) {
+    const pageId = welcomeInput.dataset.welcomeInput ?? '';
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      void openPathFromWelcome(pageId);
+      return;
+    }
+    if ((event.metaKey || event.ctrlKey) && !event.shiftKey) {
+      const key = event.key.toLowerCase();
+      if (key === 't') {
+        event.preventDefault();
+        void newGroup();
+        return;
+      }
+      if (key === 'w') {
+        event.preventDefault();
+        closeTab(pageId);
+        return;
+      }
+      if (key === 'k') {
+        event.preventDefault();
+        focusWelcome(pageId, true);
+        return;
+      }
+    }
+    return;
+  }
+  // 设置页「自定义路径」的输入框：⏎ 提交并失焦（失焦会触发 change，走同一条提交）。
+  const groupPathInput = target.closest?.('[data-newgrouppath]') as HTMLInputElement | null;
+  if (groupPathInput && event.key === 'Enter') {
+    event.preventDefault();
+    groupPathInput.blur();
+    return;
+  }
   const findInput = target.closest?.<HTMLInputElement>('[data-find]');
   if (findInput) {
     const pageId = findInput.dataset.find ?? '';
@@ -4872,7 +5003,7 @@ function onKeyDown(event: KeyboardEvent): void {
       renderStatusBar();
     }
     else if (event.code === 'Backslash' || key === 's') toggleRail();
-    else if (key === 't') newGroup();
+    else if (key === 't') void newGroup();
     else if (key === 'e') toggleRecentGroup();
     else if (key === 'a') selectAll(pageId);
     else if (key === 'f') {
@@ -4901,7 +5032,11 @@ function onKeyDown(event: KeyboardEvent): void {
     }
     else if (key === 'arrowdown' || key === 'o') openFirst(pageId);
     else if (key === 'backspace') trashSelection(pageId);
-    else if (key === 'k') document.getElementById('goto')?.focus();
+    else if (key === 'k') {
+      const page = pageOf(pageId);
+      if (page?.kind === 'welcome') focusWelcome(page.id, true);
+      else document.getElementById('goto')?.focus();
+    }
     else if (key === 'i') toggleInspector();
     else return;
     event.preventDefault();

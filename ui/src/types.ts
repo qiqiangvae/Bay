@@ -1,8 +1,11 @@
 /**
- * 页面有五种：目录页（浏览目录）、设置页（全局设置的视图）、Agent 页（对话）、结果页（agent 产出的一个结果）、
- * 编辑页（一个文本文件的编辑面板）。只有目录页有历史与选中；编辑页有路径但只有一段：它不导航。
+ * 页面有六种：目录页（浏览目录）、设置页（全局设置的视图）、Agent 页（对话）、结果页（agent 产出的一个结果）、
+ * 编辑页（一个文本文件的编辑面板）、欢迎页（拿不到目录时的落地页，输入路径后原地换成目录页）。
+ * 只有目录页有历史与选中；编辑页有路径但只有一段：它不导航；欢迎页没有路径。
  */
-export type PageKind = 'dir' | 'settings' | 'agent' | 'translation' | 'editor';
+export type PageKind = 'dir' | 'settings' | 'agent' | 'translation' | 'editor' | 'welcome';
+/** 新建面板区（＋ / ⌘T）装什么：五种模式。 */
+export type NewGroupMode = 'current' | 'home' | 'agent' | 'welcome' | 'path';
 /** 编辑页的三种形态：纯源码 / 渲染只读 / 渲染 + 光标行走露源码。Markdown 才有三态。 */
 export type EditorMode = 'edit' | 'preview' | 'live';
 export type SpaceColor = 'blue' | 'purple' | 'orange' | 'green' | 'pink';

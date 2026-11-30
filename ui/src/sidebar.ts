@@ -2,7 +2,7 @@ import { abbrevPath, baseName, esc, fmtBytes, isWithin, pretty, samePath } from 
 import { darkIcon, darkLabel } from './actions';
 import { I, PLACE_ICON } from './icons';
 import * as L from './layout';
-import { hooks, isDark, store, viewOf, ws } from './state';
+import { NEW_GROUP_MODE_LABEL, hooks, isDark, store, viewOf, ws } from './state';
 import { hideTip } from './tip';
 import type { Page, VolumeInfo } from './types';
 import { COLOR_HEX, groupColor, groupCount, groupIndexOf, groupOrder, paneCount, shellPageName } from './workspace';
@@ -15,6 +15,7 @@ function pageIcon(page: Page): string {
   if (page.kind === 'agent') return I.spark;
   if (page.kind === 'translation') return I.sheet;
   if (page.kind === 'editor') return I.doc;
+  if (page.kind === 'welcome') return I.compass;
   if (page.origin === 'volume') return I.disk;
   const place = page.origin ? store.places.find((item) => samePath(item.path, page.pinPath)) : undefined;
   return (place && PLACE_ICON[place.key]) || I.folder;
@@ -157,7 +158,8 @@ export function renderSidebar(): void {
       .join(''),
   );
   // 新建入口是临时区最后一行：和标签同高、同圆角，带 + 与快捷键，点了就多一个面板区。
-  html += `<button class="page-add" data-newgroup="1" title="新建面板区 ⌘T">${I.plus}<span class="nm">新建面板区</span><kbd>⌘T</kbd></button>`;
+  const newTip = `新建面板区（${NEW_GROUP_MODE_LABEL[store.newGroupMode]}）⌘T`;
+  html += `<button class="page-add" data-newgroup="1" title="${esc(newTip)}">${I.plus}<span class="nm">新建面板区</span><kbd>⌘T</kbd></button>`;
   nav.innerHTML = html;
 
   // 窄轨：固定区一排图标 → 分割线 → 临时区按面板区成块（一块只有一个标签就不套壳）→ 轨尾一枚 ＋。
@@ -245,7 +247,7 @@ export function renderStatus(running: RunningOp | null, handing: string | null =
   if (page.kind !== 'dir') {
     // 非目录页没有路径、项数与容量，只留身份与工作区信息。
     const right = `<span>${esc(w.name)}</span><span>${paneText}</span>`;
-    const icon = page.kind === 'agent' ? I.spark : page.kind === 'translation' ? I.sheet : I.gear;
+    const icon = page.kind === 'agent' ? I.spark : page.kind === 'translation' ? I.sheet : page.kind === 'welcome' ? I.compass : I.gear;
     el.innerHTML = `<span class="identity">${icon}${esc(shellPageName(page))}</span><span class="right">${right}</span>`;
     return;
   }

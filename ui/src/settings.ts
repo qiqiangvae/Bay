@@ -1,6 +1,6 @@
 import { ACCENT_PRESETS, cleanAccent, isPresetAccent } from './accent';
 import { fontWarningText } from './fontpick';
-import { esc, pretty } from './format';
+import { esc, expand, pretty } from './format';
 import { activeApp } from './apps';
 import { agentLink } from './agent';
 import {
@@ -71,6 +71,7 @@ import type {
   ListDensity,
   ListTextSize,
   MaxHint,
+  NewGroupMode,
   PinPathStyle,
   Skin,
   SortKey,
@@ -102,6 +103,37 @@ const CAT_FLAVOR_LABEL: Record<CatFlavor, string> = { auto: '跟随主题', latt
 const DENSITY_LABEL: Record<ListDensity, string> = { compact: '紧凑', normal: '标准', comfy: '宽松' };
 const TEXT_SIZE_LABEL: Record<ListTextSize, string> = { small: '小', normal: '标准', large: '大' };
 const EDITOR_MODE_LABEL: Record<EditorMode, string> = { edit: '编辑', preview: '预览', live: '实时' };
+
+/** 新建面板区装什么：五行单选，顺序即设置里的顺序。 */
+const NEW_GROUP_ROWS: { id: NewGroupMode; name: string; desc: string }[] = [
+  { id: 'current', name: '从当前路径', desc: '复制焦点面板的目录；焦点不是目录页时打开欢迎页。' },
+  { id: 'home', name: '主目录（Home）', desc: '每次新建都从 <code>~</code> 开始。' },
+  { id: 'agent', name: 'Agent', desc: '直接装一块 Agent 面板，用来源面板的目录拉起。' },
+  { id: 'welcome', name: '欢迎页', desc: '大路径输入框 + 快捷键 + 小贴士，当空白页用。' },
+  { id: 'path', name: '自定义路径', desc: '固定打开下面这个目录；为空或用不了时打开欢迎页。' },
+];
+
+/** 单选行带 setrow：设置页的过滤与模块命中数都按它计数。 */
+const newGroupRows = (): string =>
+  NEW_GROUP_ROWS.map(({ id, name, desc }) => {
+    const on = store.newGroupMode === id;
+    return (
+      `<button class="setrow pick${on ? ' on' : ''}" role="radio" aria-checked="${on}" data-set="newGroupMode" data-value="${id}">` +
+      `<span class="lbl"><b>${name}</b><span class="desc">${desc}</span></span><span class="mark">${I.check}</span></button>`
+    );
+  }).join('') +
+  (store.newGroupMode === 'path'
+    ? `<div class="setrow col"><span class="lbl"><b>目录</b><span class="desc">支持 <code>~</code> 开头。留空或找不到这个目录时，新建面板区打开欢迎页。</span></span>` +
+      `<input class="pathfield" data-newgrouppath="1" value="${esc(store.newGroupPath ? pretty(store.newGroupPath, store.home) : '')}" placeholder="/Users/you/Projects" aria-label="自定义路径" autocomplete="off" spellcheck="false"></div>`
+    : '');
+
+/** 自定义路径提交：只存展开后的绝对路径，输入阶段不查存在性（用的时候再查、查不到落欢迎页）。 */
+export function commitNewGroupPath(raw: string): void {
+  const path = raw.trim() ? expand(raw.trim(), store.home) : '';
+  if (path && !path.startsWith('/')) return;
+  store.newGroupPath = path;
+  scheduleSave();
+}
 
 let appInfo: AppInfo = { version: '—', statePath: '' };
 /** 过滤框里的词：只活在这一次会话里，不进 state.json。 */
@@ -403,6 +435,11 @@ const sidebarGroup = (): string =>
     '侧栏',
     row('启动时收起侧栏', '<kbd>⌘S</kbd> 仍可随时展开。', switchButton('railStart', store.railStart, '启动时收起侧栏')) +
       row('固定标签的路径', '只影响固定标签的第二行。', seg('pinPathStyle', store.pinPathStyle, PIN_PATH_STYLES.map((style) => [style, PIN_PATH_LABEL[style]]))),
+  ) +
+  groupWithDesc(
+    '新建面板区',
+    '侧栏临时区末尾的「新建面板区」与 ⌘T 都按这里的行为执行；任何页面上都能新建。',
+    newGroupRows(),
   ) +
   groupWithDesc(
     '默认固定标签',
@@ -781,6 +818,8 @@ function settingValue(key: string): string | number | boolean {
       return store.defaultSort;
     case 'editorMode':
       return store.editorMode;
+    case 'newGroupMode':
+      return store.newGroupMode;
     case 'pinPathStyle':
       return store.pinPathStyle;
     case 'railStart':
@@ -869,6 +908,11 @@ export function applySetting(key: string, value: string): boolean {
     // 只影响之后新开的编辑页；已经开着的那块保持自己的形态。
     case 'editorMode':
       if (EDITOR_MODES.includes(value as EditorMode)) store.editorMode = value as EditorMode;
+      break;
+    // 切到「自定义路径」要露出路径行，整页重绘。
+    case 'newGroupMode':
+      if (NEW_GROUP_ROWS.some((row) => row.id === value)) store.newGroupMode = value as NewGroupMode;
+      rebuild = true;
       break;
     case 'pinPathStyle':
       if (PIN_PATH_STYLES.includes(value as PinPathStyle)) store.pinPathStyle = value as PinPathStyle;

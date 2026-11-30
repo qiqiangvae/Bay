@@ -274,11 +274,11 @@ export function rowMenu(c: MenuContext): MenuNode[] {
   );
 }
 
-/** 面板空白：新建 → 切分 → 显示 → 定位 → 关闭。设置面板只留面板级动作。 */
+/** 面板空白：新建 → 切分 → 显示 → 定位 → 关闭。非目录页只留面板级动作。 */
 export function paneMenu(c: MenuContext): MenuNode[] {
-  // 非目录页只留面板级动作：单栏、关闭标签、快捷键。
+  // 非目录页：新建面板区与单栏、关闭标签、快捷键——新建不再依赖目录页，别只留给目录页。
   if (c.page.kind !== 'dir') {
-    return groups([item('single', c)], [item('closeTab', c)], [item('help', c)]);
+    return groups([item('newGroup', c), item('single', c)], [item('closeTab', c)], [item('help', c)]);
   }
   const path = c.page.path;
   return groups(
