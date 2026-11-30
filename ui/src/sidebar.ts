@@ -187,9 +187,9 @@ export function renderSidebar(): void {
       })
       .join('')}</span>` +
     `<span class="ws-side gear-side">` +
-    // 外观：主键切明暗（图标显示当前档），下拉选主题与明暗。窗口级动作，设置页也保留。
+    // 外观：主键切明暗（图标显示当前档），下拉选主题、明暗与文件图标。窗口级动作，设置页也保留。
     `<span class="ws-tools"><button class="space-gear" data-wact="toggleDark" aria-label="${esc(darkTip)}" data-tip="${esc(darkTip)}">${darkIcon(dark, store.theme)}</button>` +
-    `<button class="space-gear chev" data-wact="appearanceMenu" aria-label="主题与明暗" data-tip="主题与明暗" aria-haspopup="menu">${I.chevD}</button></span>` +
+    `<button class="space-gear chev" data-wact="appearanceMenu" aria-label="主题、明暗与文件图标" data-tip="主题、明暗与文件图标" aria-haspopup="menu">${I.chevD}</button></span>` +
     // 工具栏与状态栏一起收：面板吃满整块，这颗按钮永远在，再点收回。
     `<button class="space-gear" data-act="chrome" aria-label="${chromeTip}" data-tip="${chromeTip}" aria-pressed="${store.hideChrome}">${I.frame}</button>` +
     // 设置固定在右端收尾：这一撮里它最常用，位置别跟着别的控件走。

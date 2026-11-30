@@ -1,0 +1,316 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 外观下拉加「文件图标」（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;user-select:none;
+  background:radial-gradient(1200px 700px at 10% 6%,#2f3d58 0%,transparent 58%),radial-gradient(900px 600px at 92% 94%,#4b2c4e 0%,transparent 62%),linear-gradient(155deg,#12161d,#20262f 55%,#171a20);
+}
+/* 令牌：抄 app 的 ui/src/style.css */
+:root{
+  --bg:#f6f6f7; --sidebar:rgba(238,238,240,.74); --list:#ffffff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#1f8f81; --accent-sel:#1f8f81; --accent-soft:rgba(31,143,129,.13);
+  --chip:rgba(0,0,0,.055);
+  --shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4);
+}
+:root[data-theme="dark"]{
+  --bg:#242426; --sidebar:rgba(38,38,40,.74); --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#3fb6a8; --accent-sel:#2b8579; --accent-soft:rgba(63,182,168,.2);
+  --chip:rgba(255,255,255,.09);
+  --shadow:0 30px 70px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+}
+.g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
+
+/* 原型自己那层 */
+.stage{min-height:100%;display:flex;flex-direction:column;align-items:center;gap:12px;padding:20px 22px 34px}
+.top,.proto,.notes{width:min(100%,1040px)}
+.top{display:flex;align-items:flex-end;gap:12px;color:#fff;flex-wrap:wrap}
+.top h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.2px}
+.top p{margin:3px 0 0;font-size:12px;line-height:1.6;color:rgba(255,255,255,.62);max-width:900px}
+.badge{height:20px;padding:0 7px;border-radius:5px;background:rgba(255,255,255,.14);color:#fff;font-size:10.5px;font-weight:600;letter-spacing:.6px;display:inline-flex;align-items:center}
+.proto{display:flex;align-items:center;gap:9px;flex-wrap:wrap;color:#fff}
+.proto .spacer{flex:1}
+.protoseg{display:flex;gap:1px;background:rgba(255,255,255,.12);border-radius:7px;padding:1px}
+.protoseg button{height:25px;padding:0 10px;border:0;border-radius:6px;background:transparent;color:#d6dae1;font:inherit;font-size:11.5px;cursor:pointer;white-space:nowrap}
+.protoseg button:hover{color:#fff}
+.protoseg button.on{background:rgba(255,255,255,.94);color:#1d1d1f;font-weight:600}
+.ptog{display:inline-flex;align-items:center;gap:6px;height:25px;padding:0 9px;border-radius:7px;background:rgba(255,255,255,.08);color:#d6dae1;font-size:11.5px;cursor:pointer}
+.ptog input{accent-color:#3fb6a8;margin:0}
+
+/* 窗口 mock：只画侧栏与列表，菜单浮在上面 */
+.mock{position:relative;width:min(100%,1040px);height:400px;display:flex}
+.win{position:relative;width:100%;height:100%;display:flex;border-radius:12px;overflow:hidden;box-shadow:var(--shadow);background:var(--bg)}
+.sb{width:238px;flex:none;display:flex;flex-direction:column;background:var(--sidebar);border-right:.5px solid var(--line);backdrop-filter:blur(20px)}
+.sb-body{flex:1;min-height:0;padding:10px 8px;display:flex;flex-direction:column;gap:2px;opacity:.85}
+.tab{display:flex;align-items:center;gap:7px;height:26px;padding:0 8px;border-radius:6px;font-size:12px;color:var(--dim)}
+.tab .g{width:13px;height:13px;flex:none;opacity:.75}
+.tab.on{background:var(--hover);color:var(--text)}
+/* 底部工作区条：色点贴左，右端一撮窗口控件靠右 */
+.ws-switch{flex:none;display:flex;align-items:center;padding:9px 12px;border-top:.5px solid var(--line)}
+.ws-side{flex:1 1 0;min-width:20px;display:flex;align-items:center}
+.gear-side{justify-content:flex-end;gap:2px}
+.ws-tools{display:flex;align-items:center;flex:none}
+.ws-dots{flex:0 1 auto;min-width:0;display:flex;align-items:center;gap:7px}
+.space-dot{position:relative;width:11px;height:11px;flex:none;padding:0;border:0;border-radius:50%;background:var(--c);opacity:.5}
+.space-dot.on{opacity:1}
+.space-dot.on::after{content:'';position:absolute;inset:-4px;border-radius:50%;border:1px solid var(--c)}
+.space-gear{width:20px;height:20px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);padding:0;cursor:pointer}
+.space-gear:hover{background:var(--hover);color:var(--text)}
+.space-gear .g{width:14px;height:14px}
+.space-gear.chev{width:15px}
+.space-gear.chev .g{width:9px;height:9px;opacity:.7}
+.space-gear.chev[aria-expanded="true"]{background:var(--accent-soft);color:var(--accent)}
+.main{flex:1;min-width:0;background:var(--list);padding:14px 16px;display:flex;flex-direction:column;gap:2px}
+.main .head{font-size:11.5px;color:var(--dim);margin-bottom:6px}
+.row{display:flex;align-items:center;gap:9px;height:28px;padding:0 8px;border-radius:6px;font-size:12.5px}
+.row:nth-child(odd){background:rgba(0,0,0,.02)}
+:root[data-theme="dark"] .row:nth-child(odd){background:rgba(255,255,255,.03)}
+.row .fi{width:16px;height:16px;flex:none;display:grid;place-items:center}
+.row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .kd{color:var(--dim);font-size:11.5px}
+
+/* 菜单：与 menus.ts / style.css 同款 */
+.menus{position:absolute;inset:0;pointer-events:none}
+.menu{position:absolute;pointer-events:auto;min-width:206px;padding:4px;border-radius:8px;background:var(--list);border:.5px solid var(--line);box-shadow:0 14px 34px rgba(0,0,0,.3);opacity:0;transform:translateY(4px);transition:opacity .12s,transform .12s}
+.menu.on{opacity:1;transform:none}
+.mi{display:flex;align-items:center;gap:7px;height:25px;padding:0 8px;border-radius:5px;font-size:12.5px;color:var(--text);white-space:nowrap;cursor:pointer}
+.mi .lb{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.mi .ck{flex:none;width:10px;font-size:11px;text-align:center}
+.mi .arrow{flex:none;padding-left:1px;color:var(--dim);font-size:11px}
+.mi.focus{background:var(--accent-sel);color:#fff}
+.mi.focus .arrow,.mi.focus .ck{color:rgba(255,255,255,.9)}
+.mi[aria-expanded="true"] .arrow{color:var(--text)}
+.menu .cap{height:22px;padding:0 8px;display:flex;align-items:center;font-size:10.5px;color:var(--dim);letter-spacing:.4px}
+
+.notes{color:rgba(255,255,255,.66);font-size:12px;line-height:1.75}
+.notes b{color:#fff;font-weight:600}
+.notes code{padding:1px 5px;border-radius:4px;background:rgba(255,255,255,.1);color:#fff;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px}
+.notes li{margin:2px 0}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="top">
+    <span class="badge">PROTOTYPE</span>
+    <div>
+      <h1>外观下拉：加「文件图标」</h1>
+      <p>侧栏右下角那撮窗口控件里的下拉，现在只有「主题 / 明暗」。把「文件图标」也摆进去，和设置页的「外观 ▸ 图标」共用同一份状态。</p>
+    </div>
+  </div>
+
+  <div class="proto">
+    <div class="protoseg" id="segVariant">
+      <button data-v="before">现状</button>
+      <button data-v="after" class="on">提案</button>
+    </div>
+    <label class="ptog"><input type="checkbox" id="togFlavor" checked>Catppuccin 时再给一行「风味」</label>
+    <span class="spacer"></span>
+    <div class="protoseg" id="segTheme">
+      <button data-t="light" class="on">亮色</button>
+      <button data-t="dark">暗色</button>
+    </div>
+  </div>
+
+  <div class="mock">
+    <div class="win">
+      <div class="sb">
+        <div class="sb-body">
+          <div class="tab"><svg class="g" viewBox="0 0 16 16"><path d="M2 4h4l1.5 2H14v7H2z"/></svg><span>项目</span></div>
+          <div class="tab on"><svg class="g" viewBox="0 0 16 16"><path d="M2 4h4l1.5 2H14v7H2z"/></svg><span>下载</span></div>
+          <div class="tab"><svg class="g" viewBox="0 0 16 16"><path d="M2 4h4l1.5 2H14v7H2z"/></svg><span>桌面</span></div>
+        </div>
+        <div class="ws-switch">
+          <span class="ws-dots">
+            <button class="space-dot on" style="--c:#0a6cff"></button>
+            <button class="space-dot" style="--c:#bf5af2"></button>
+            <button class="space-dot" style="--c:#ff9f0a"></button>
+            <button class="space-dot" style="--c:#30d158"></button>
+          </span>
+          <span class="ws-side gear-side">
+            <span class="ws-tools">
+              <button class="space-gear" id="darkBtn" aria-label="切换到暗色"><svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3.2"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/></svg></button>
+              <button class="space-gear chev" id="appBtn" aria-label="主题、明暗与文件图标" aria-haspopup="menu" aria-expanded="true"><svg class="g" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4"/></svg></button>
+            </span>
+            <button class="space-gear" aria-label="隐藏工具栏与状态栏"><svg class="g" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 6.5h12"/></svg></button>
+            <button class="space-gear" aria-label="设置 ⌘,"><svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.4"/><path d="M8 1.6v1.6M8 12.8v1.6M2.4 8h1.6M12 8h1.6M4 4l1.1 1.1M10.9 10.9L12 12M12 4l-1.1 1.1M5.1 10.9L4 12"/></svg></button>
+          </span>
+        </div>
+      </div>
+      <div class="main" id="list">
+        <div class="head">下载</div>
+      </div>
+    </div>
+
+    <div class="menus">
+      <div class="menu on" id="m1"></div>
+      <div class="menu" id="m2"></div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <ul>
+      <li><b>加的是同一份状态</b>：下拉里选完立刻落到 <code>store.fileIcons</code>，和设置页的「文件图标」分段控件一致；改设置页，下拉这边也跟着变。</li>
+      <li><b>顺序</b>：主题 → 明暗 → 文件图标。三行都是「换完整页重绘」的外观档位，摆在一起最短。</li>
+      <li><b>风味行只在选中 Catppuccin 后出现</b>，文案与选项照抄设置页（跟随主题 / Latte / Frappé / Macchiato / Mocha）；不勾这个开关时风味就留在设置页里调。</li>
+      <li><b>文案</b>：下拉按钮的 <code>aria-label</code> / <code>data-tip</code> 由「主题与明暗」改成「主题、明暗与文件图标」。</li>
+      <li>菜单的翻转位置仍由现有菜单逻辑决定（贴底时向上翻），原型里为了看清直接摆在上方。</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+const SKINS = [['native','原生'],['glass','液态玻璃'],['islands','Islands']];
+const THEMES = [['system','跟随系统'],['light','亮色'],['dark','暗色']];
+const FICONS = [['bay','Bay 内置'],['material','Material'],['catppuccin','Catppuccin']];
+const FLAVORS = [['auto','跟随主题'],['latte','Latte'],['frappe','Frappé'],['macchiato','Macchiato'],['mocha','Mocha']];
+
+const S = { skin:'native', theme:'system', fileIcons:'material', catFlavor:'auto', variant:'after', flavorRow:true, open:2 };
+
+// 便于逐状态截图/分享：?variant=before|after&theme=light|dark&fileIcons=bay|material|catppuccin&open=0|1|2|3&flavorRow=0
+{
+  const q = new URLSearchParams(location.search);
+  if (q.get('variant') === 'before' || q.get('variant') === 'after') S.variant = q.get('variant');
+  if (q.get('theme')) S.theme = q.get('theme');
+  if (q.get('fileIcons')) S.fileIcons = q.get('fileIcons');
+  if (q.get('catFlavor')) S.catFlavor = q.get('catFlavor');
+  if (q.get('open') !== null) S.open = Number(q.get('open'));
+  if (q.get('flavorRow') === '0') S.flavorRow = false;
+  document.getElementById('togFlavor').checked = S.flavorRow;
+}
+
+const FILES = [
+  { name:'README.md', kind:'Markdown 文稿' },
+  { name:'截图 2026-11-30.png', kind:'PNG 图像' },
+  { name:'素材', kind:'文件夹' },
+  { name:'draft.zip', kind:'压缩归档' },
+];
+
+/** 只示意三种图标风格的长相差异，不是真实图标资源。 */
+function fileIcon(theme, i) {
+  const set = {
+    bay:        { c:'#7d8b99', shape:`<path d="M3.6 2.4h6.2l3 3v8.2H3.6z" stroke="${'#7d8b99'}" fill="none" stroke-width="1.3"/><path d="M9.4 2.6v3.2h3" stroke="#7d8b99" fill="none" stroke-width="1.2"/>` },
+    material:   { c:'#42a5f5', shape:`<rect x="3" y="2" width="10" height="12" rx="2" fill="#42a5f5"/><path d="M5.4 6.2h5.2M5.4 9h5.2M5.4 11.6h3" stroke="#fff" stroke-width="1.2" stroke-linecap="round"/>` },
+    catppuccin: { c:'#cba6f7', shape:`<rect x="3.2" y="2.4" width="9.6" height="11.4" rx="2.2" fill="#cba6f7"/><path d="M6 6.4h4.2M6 9h4.2" stroke="#1e1e2e" stroke-width="1.2" stroke-linecap="round"/>` },
+  }[theme];
+  const tint = ['image','folder','archive','doc'][i % 4];
+  if (theme === 'material' && tint === 'folder') return `<svg viewBox="0 0 16 16" width="16" height="16"><path d="M1.8 4.2h4.4l1.4 1.8h6.6v6.8H1.8z" fill="#90caf9"/></svg>`;
+  if (theme === 'catppuccin' && tint === 'folder') return `<svg viewBox="0 0 16 16" width="16" height="16"><path d="M1.8 4.2h4.4l1.4 1.8h6.6v6.8H1.8z" fill="#f5c2e7"/></svg>`;
+  return `<svg viewBox="0 0 16 16" width="16" height="16">${set.shape}</svg>`;
+}
+
+function renderList() {
+  document.getElementById('list').innerHTML = '<div class="head">下载</div>' +
+    FILES.map((f, i) => `<div class="row"><span class="fi">${fileIcon(S.fileIcons, i)}</span><span class="nm">${f.name}</span><span class="kd">${f.kind}</span></div>`).join('');
+}
+
+function row(label, caption) {
+  return caption ? `<div class="cap">${caption}</div><div class="mi" data-row="${label}"><span class="lb">${label}</span><span class="arrow">›</span></div>`
+                 : `<div class="mi" data-row="${label}"><span class="lb">${label}</span><span class="arrow">›</span></div>`;
+}
+
+function submenu(kind) {
+  if (kind === '主题') return SKINS.map(([v, l]) => ({ v, l, sub:'skin' }));
+  if (kind === '明暗') return THEMES.map(([v, l]) => ({ v, l, sub:'theme' }));
+  if (kind === '文件图标') return FICONS.map(([v, l]) => ({ v, l, sub:'fileIcons' }));
+  return FLAVORS.map(([v, l]) => ({ v, l, sub:'catFlavor' }));
+}
+
+function current(kind) {
+  return { 主题:S.skin, 明暗:S.theme, 文件图标:S.fileIcons, 'Catppuccin 风味':S.catFlavor }[kind];
+}
+
+function render() {
+  const flavorRow = S.variant === 'after' && S.flavorRow && S.fileIcons === 'catppuccin';
+  const m1 = document.getElementById('m1');
+  const rows = ['主题', '明暗'];
+  if (S.variant === 'after') rows.push('文件图标');
+  if (flavorRow) rows.push('Catppuccin 风味');
+  S.open = Math.max(0, Math.min(S.open, rows.length - 1));
+  m1.innerHTML = rows.map((label) => row(label)).join('');
+
+  const kind = rows[S.open];
+  const m2 = document.getElementById('m2');
+  m2.classList.add('on');
+  const items = submenu(kind);
+  m2.innerHTML = `<div class="cap">${kind}</div>` + items.map((item) =>
+    `<div class="mi" data-sub="${item.sub}" data-v="${item.v}"><span class="ck">${current(kind) === item.v ? '✓' : ''}</span><span class="lb">${item.l}</span></div>`
+  ).join('');
+  [...m1.children].forEach((el, i) => el.classList.toggle('focus', i === S.open));
+  m1.querySelectorAll('.mi').forEach((el, i) => el.setAttribute('aria-expanded', String(i === S.open)));
+}
+
+function place() {
+  const mock = document.querySelector('.mock');
+  const chev = document.getElementById('appBtn');
+  const m1 = document.getElementById('m1'), m2 = document.getElementById('m2');
+  const winRect = mock.getBoundingClientRect();
+  const chevRect = chev.getBoundingClientRect();
+  const h = m1.offsetHeight;
+  const right = winRect.width - (chevRect.right - winRect.left) - 6;
+  const top = chevRect.top - winRect.top - h - 8;
+  m1.style.right = `${right}px`;
+  m1.style.top = `${top}px`;
+  // 子菜单对齐高亮那一行，和 menus.ts 的 openSub 一致（父项 top - 6）
+  const focus = m1.querySelector('.mi.focus') ?? m1.querySelector('.mi');
+  const first = m1.getBoundingClientRect();
+  m2.style.left = `${first.right - winRect.left - 6}px`;
+  const rowTop = focus.getBoundingClientRect().top - winRect.top - 6;
+  // 和 menus.ts 一样夹在窗口内，别让子菜单掉出视口
+  m2.style.top = `${Math.max(8, Math.min(rowTop, winRect.height - m2.offsetHeight - 8))}px`;
+}
+
+function syncButtons() {
+  document.querySelectorAll('#segVariant button').forEach((b) => b.classList.toggle('on', b.dataset.v === S.variant));
+  document.documentElement.dataset.theme = S.theme === 'dark' ? 'dark' : 'light';
+  document.querySelectorAll('#segTheme button').forEach((b) => b.classList.toggle('on', b.dataset.t === S.theme));
+  document.getElementById('darkBtn').innerHTML = S.theme === 'dark'
+    ? '<svg class="g" viewBox="0 0 16 16"><path d="M13 9.6A5.6 5.6 0 016.4 3a5.4 5.4 0 100 10.6 5.6 5.6 0 006.6-4z"/></svg>'
+    : '<svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3.2"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/></svg>';
+}
+
+function all() { syncButtons(); renderList(); render(); requestAnimationFrame(place); }
+
+document.getElementById('m1').addEventListener('mouseover', (e) => {
+  const mi = e.target.closest('.mi');
+  if (!mi) return;
+  const at = [...mi.parentElement.children].filter((el) => el.classList.contains('mi')).indexOf(mi);
+  if (at !== S.open) { S.open = at; render(); place(); }
+});
+document.getElementById('m1').addEventListener('click', (e) => {
+  const mi = e.target.closest('.mi');
+  if (!mi) return;
+  const at = [...mi.parentElement.children].filter((el) => el.classList.contains('mi')).indexOf(mi);
+  S.open = at; render(); place();
+});
+document.getElementById('m2').addEventListener('mouseover', (e) => {
+  document.querySelectorAll('#m2 .mi').forEach((el) => el.classList.toggle('focus', el === e.target.closest('.mi')));
+});
+document.getElementById('m2').addEventListener('click', (e) => {
+  const mi = e.target.closest('.mi');
+  if (!mi) return;
+  S[mi.dataset.sub] = mi.dataset.v;
+  all();
+});
+
+document.querySelectorAll('#segVariant button').forEach((b) => b.addEventListener('click', () => { S.variant = b.dataset.v; if (S.variant === 'before' && S.open > 1) S.open = 0; all(); }));
+document.querySelectorAll('#segTheme button').forEach((b) => b.addEventListener('click', () => { S.theme = b.dataset.t; all(); }));
+document.getElementById('togFlavor').addEventListener('change', (e) => { S.flavorRow = e.target.checked; all(); });
+document.getElementById('appBtn').addEventListener('click', () => {
+  const on = document.getElementById('m1').classList.toggle('on');
+  document.getElementById('appBtn').setAttribute('aria-expanded', String(on));
+  if (on) place(); else document.getElementById('m2').classList.remove('on');
+});
+
+all();
+window.addEventListener('resize', () => all());
+</script>
+</body>
+</html>
