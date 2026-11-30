@@ -171,6 +171,7 @@ import {
   conversationOf,
   conversationTitleOf,
   dropRef,
+  dropCommand,
   forgetConversation,
   forgetConversationsExcept,
   hydrateHistory,
@@ -182,6 +183,7 @@ import {
   setDraft,
   setHistoryNotice,
   setRunningRequestId,
+  takeCommand,
   trackPinned,
   type Card,
 } from './agent';
@@ -2090,8 +2092,9 @@ function dropRefs(pageId: string, paths: string[]): void {
 /** 输入框发送：没有 agent 就照翻译那条路起一次；一轮一张卡片，串行发。 */
 async function sendChat(pageId: string): Promise<void> {
   const composer = composerOf(pageId);
-  let text = composer.draft.trim();
-  if (!text) {
+  const typed = composer.draft.trim();
+  // 只有胶囊没有参数也算一条：/clear、/lang 本来就不带参数。
+  if (!typed && !composer.command) {
     // 只引用了文件还没写指令：别发一个没有要求的请求出去。
     if (composer.refs.length) toast('写完指令再发送');
     return;
@@ -2100,14 +2103,18 @@ async function sendChat(pageId: string): Promise<void> {
     toast('先选一个 agent');
     return;
   }
-  // 斜杠命令：只有这几条，别猜。
+  // 命令胶囊与后面写的参数拼回一行再解析：判定与发送用的是同一份解析。
+  let text = composer.command ? `/${composer.command} ${typed}`.trim() : typed;
   const command = parseSlashCommand(text);
   if (command) {
     if (command.name === 'clear') {
+      clearComposer(pageId);
       await refreshConversation(pageId);
       return;
     }
     if (command.name === 'lang') {
+      clearComposer(pageId);
+      renderPanes();
       toast(`目标语言：${LANG_LABEL[store.translateLang]}（设置里改）`);
       return;
     }
@@ -2555,13 +2562,18 @@ function paintSlash(pageId: string, draft: string): void {
 
 /** 把一条命令补进输入框（不直接发送：参数还得人自己填）。 */
 function applySlash(pageId: string, name: string): void {
+  setDraft(pageId, `/${name}`);
+  takeCommand(pageId);
+  renderPanes();
+  focusComposer(pageId);
+}
+
+/** 重画之后光标要回到输入框末尾：命令提成胶囊、引用删掉都会把 DOM 换掉。 */
+function focusComposer(pageId: string): void {
   const box = document.querySelector<HTMLTextAreaElement>(`[data-composer="${pageId}"]`);
   if (!box) return;
-  box.value = `/${name} `;
-  setDraft(pageId, box.value);
   box.style.height = 'auto';
   box.style.height = `${Math.min(box.scrollHeight, 200)}px`;
-  paintSlash(pageId, '');
   box.focus();
   box.setSelectionRange(box.value.length, box.value.length);
 }
@@ -4270,6 +4282,15 @@ function wireUiEvents(): void {
       return;
     }
 
+    const commandDrop = target.closest<HTMLElement>('[data-commanddrop]');
+    if (commandDrop) {
+      const pageId = commandDrop.closest<HTMLElement>('.pane')?.dataset.pane ?? '';
+      dropCommand(pageId);
+      renderPanes();
+      focusComposer(pageId);
+      return;
+    }
+
 
     const editFam = target.closest<HTMLElement>('[data-editfam]');
     if (editFam) {
@@ -4842,11 +4863,20 @@ function wireUiEvents(): void {
     if (!box) return;
     const pageId = box.dataset.composer ?? '';
     setDraft(pageId, box.value);
+    // 打全一条认识的命令就提成胶囊：命令名从正文里摘走，光标落在剩下的参数上。
+    if (takeCommand(pageId)) {
+      renderPanes();
+      focusComposer(pageId);
+      return;
+    }
     box.style.height = 'auto';
     box.style.height = `${Math.min(box.scrollHeight, 200)}px`;
     // 只改发送键的可用态：整块重画会把光标和输入法打断。
     const send = document.querySelector<HTMLButtonElement>(`[data-send="${pageId}"]`);
-    if (send && !agentTurn) send.disabled = !(box.value.trim() || composerOf(pageId).refs.length);
+    if (send && !agentTurn) {
+      const composer = composerOf(pageId);
+      send.disabled = !(box.value.trim() || composer.refs.length || composer.command);
+    }
     paintSlash(pageId, box.value);
   });
 
@@ -5012,6 +5042,16 @@ function onKeyDown(event: KeyboardEvent): void {
       event.preventDefault();
       openFind(pageId);
       return;
+    }
+    // 命令胶囊是一整块：光标停在参数最前面时，一个退格把它整条删掉。
+    if (event.key === 'Backspace' && !event.metaKey && !event.ctrlKey && !event.altKey) {
+      if (composerOf(pageId).command && composer.selectionStart === 0 && composer.selectionEnd === 0) {
+        event.preventDefault();
+        dropCommand(pageId);
+        renderPanes();
+        focusComposer(pageId);
+        return;
+      }
     }
     // 命令表铺着的时候，方向键选项、Tab / ⏎ 补齐，Esc 收起来。
     const slash = slashMatches(composer.value);
