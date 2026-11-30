@@ -971,6 +971,31 @@ function prunePages(): void {
   forgetConversationsExcept(alive);
   forgetResultsExcept(alive);
   pruneEditors(new Set(alive));
+  stopOrphanedAgent();
+}
+
+/**
+ * 最后一个 Agent 面板没了就把 agent 进程也收掉。连接与 ACP 会话跟着进程走、不跟页面走，
+ * 留着它只会白占内存——界面上已经没有地方显示那份对话了。断开动作与设置页切开关同一套。
+ */
+function stopOrphanedAgent(): void {
+  if (store.workspaces.some((ws) => ws.pages.some((page) => page.kind === 'agent'))) return;
+  if (!agentRuntime().connected && !agentRuntime().connecting) return;
+  void ipc.agentStop().catch(() => {});
+  // 排队没发出去的轮次跟着作废：卡片已经随对话删掉，接着喂只会回「agent 未启动」。
+  agentQueue = [];
+  agentTurn = null;
+  setRunningRequestId(null);
+  setAgentRuntime({
+    connected: false,
+    connecting: false,
+    name: '',
+    config: [],
+    authMethods: [],
+    sessionError: null,
+    error: '',
+    dir: '',
+  });
 }
 
 function closeTab(pageId: string): void {
@@ -1161,6 +1186,8 @@ function deleteWorkspace(): void {
   }
   store.workspaces.splice(store.wsIndex, 1);
   if (store.wsIndex >= store.workspaces.length) store.wsIndex = store.workspaces.length - 1;
+  // 整块工作区没了也是一次结构性删页：它的视图缓存、对话与独占的 agent 进程一起走。
+  prunePages();
   renderAll();
   toast('工作区已删除');
 }
