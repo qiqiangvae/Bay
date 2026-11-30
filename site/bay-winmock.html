@@ -30,6 +30,8 @@ body {
   --text: #1d1d1f; --dim: #6e6e73; --line: rgba(0, 0, 0, 0.09);
   --hover: rgba(0, 0, 0, 0.045); --accent: #1f8f81; --accent-sel: #17786c; --danger: #d70015;
   --chip: rgba(0, 0, 0, 0.055); --ok: #2e9e5b; --code-bg: rgba(0, 0, 0, 0.045);
+  /* 代码高亮 token（editor.ts 的 DATA_HIGHLIGHT）：键 / 值 / 数字·布尔·null·日期 / 注释 */
+  --syn-key: #0b6a92; --syn-str: #a1540a; --syn-num: #7b3fb5; --syn-com: #73737a;
   --sel-dim: rgba(0, 0, 0, 0.13);
   /* 侧栏宽度由 applySizes 写到 :root；三条列宽是没拖过的面板的默认值，拖过的面板自己写内联变量 */
   --sb-w: 246px; --rail-w: 80px; --c-date: 118px; --c-size: 76px; --c-kind: 96px;
@@ -56,6 +58,7 @@ body {
     --text: #e9e9ec; --dim: #9b9ba1; --line: rgba(255, 255, 255, 0.1);
     --hover: rgba(255, 255, 255, 0.06); --accent: #3fb6a8; --accent-sel: #17786c; --danger: #ff6961;
     --chip: rgba(255, 255, 255, 0.09); --ok: #3ddc84; --code-bg: rgba(255, 255, 255, 0.07);
+    --syn-key: #63b6dd; --syn-str: #dda05a; --syn-num: #b78fe0; --syn-com: #85858c;
     --sel-dim: rgba(255, 255, 255, 0.16); --accent-soft: rgba(63, 182, 168, 0.2);
     --tint-blue: rgba(10, 132, 255, 0.20); --sel-blue: rgba(10, 132, 255, 0.24); --tint-purple: rgba(191, 90, 242, 0.20); --sel-purple: rgba(191, 90, 242, 0.24);
     --tint-orange: rgba(255, 159, 10, 0.20); --sel-orange: rgba(255, 159, 10, 0.24); --tint-green: rgba(48, 209, 88, 0.18); --sel-green: rgba(48, 209, 88, 0.22);
@@ -69,6 +72,8 @@ body {
   --text: #1d1d1f; --dim: #6e6e73; --line: rgba(0, 0, 0, 0.09);
   --hover: rgba(0, 0, 0, 0.045); --accent: #1f8f81; --accent-sel: #17786c; --danger: #d70015;
   --chip: rgba(0, 0, 0, 0.055); --ok: #2e9e5b; --code-bg: rgba(0, 0, 0, 0.045);
+  /* 代码高亮 token（editor.ts 的 DATA_HIGHLIGHT）：键 / 值 / 数字·布尔·null·日期 / 注释 */
+  --syn-key: #0b6a92; --syn-str: #a1540a; --syn-num: #7b3fb5; --syn-com: #73737a;
   --sel-dim: rgba(0, 0, 0, 0.13); --accent-soft: rgba(31, 143, 129, 0.13);
   --seg-on: #fff; --switch-off: rgba(0, 0, 0, 0.14); --row-alt: rgba(0, 0, 0, 0.032);
 }
@@ -301,8 +306,7 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
   .wtoolbar .seg.inbar button { width: 24px; height: 20px; }
 }
 /* 面板 = 圆角卡片，格间留缝；焦点那张用强调色边框，其余整体降一档亮度 */
-/* 纵向排：撑满时面板区里除了面板还要塞一条指引；只有一块内容时与横排等价。 */
-.panes { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; padding: 6px; background: var(--bg); position: relative; }
+.panes { flex: 1; min-height: 0; display: flex; gap: 6px; padding: 6px; background: var(--bg); }
 .pane { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; container-type: inline-size; background: var(--list); border: 0.5px solid var(--line); border-radius: 8px; overflow: hidden; }
 /* 焦点框视觉厚 1.5px：0.5px 边框换强调色 + 外侧 1px 实色强调色。不叠内描边——内描边画在
    内容下面，表头、列表底色会把顶部那半条盖掉，几条半像素弧在圆角处还会叠成串珠。
@@ -310,26 +314,6 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .pane.focused { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
 /* 只有一块面板时没有「哪一格接收操作」的问题，蓝框只会像输入框获得焦点。 */
 .panes[data-count="1"] .pane.focused { border-color: var(--line); box-shadow: none; }
-/* 撑满后的指引：同区其它面板藏起来了，得让人知道它们还在、还能叫回来（形态见设置「最大化后的提示」） */
-.maxhint { flex: none; display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 10px; border-radius: 7px; background: var(--accent-soft); color: var(--accent); font-size: 12px; min-width: 0; }
-.maxhint .g { width: 14px; height: 14px; flex: none; color: var(--accent); }
-.maxhint b { font-weight: 600; white-space: nowrap; }
-.maxhint .names, .maxfoot .names { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; opacity: .55; font-size: 11.5px; }
-.maxhint .mh-btn { margin-left: auto; flex: none; height: 21px; padding: 0 9px; border: 0.5px solid var(--accent); border-radius: 5px; background: transparent; color: var(--accent); font: inherit; font-size: 11.5px; font-weight: 600; cursor: default; }
-.maxhint .mh-btn:hover { background: var(--accent); color: #fff; }
-.maxfoot { flex: none; display: flex; align-items: center; gap: 7px; height: 30px; padding: 0 10px; border-top: 0.5px solid var(--line); color: var(--dim); font-size: 11.5px; }
-.maxfoot .g { width: 13px; height: 13px; flex: none; }
-.maxfoot b { color: var(--text); font-weight: 600; }
-.maxfoot .link { margin-left: auto; flex: none; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 11.5px; cursor: default; }
-.maxfoot .link:hover { text-decoration: underline; }
-/* 药丸浮在面板底部中央，不占布局：面板本身是撑满的，不给它再加一条边 */
-.maxpill { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 8; display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 6px 0 10px; border-radius: 999px; background: rgba(20, 20, 22, 0.82); color: #fff; font-size: 11.5px; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.3); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); }
-.maxpill .g { width: 13px; height: 13px; flex: none; color: #fff; }
-.maxpill .names { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(255, 255, 255, 0.62); }
-.maxpill .mh-btn { flex: none; height: 20px; padding: 0 9px; border: 0; border-radius: 999px; background: rgba(255, 255, 255, 0.16); color: #fff; font: inherit; font-size: 11px; font-weight: 600; cursor: default; }
-.maxpill .mh-btn:hover { background: rgba(255, 255, 255, 0.26); }
-/* 正在手动刷新：面板顶上滑过一条 34% 的强调色块，横竖都不占布局 */
-.pane.refreshing::after { content: ''; position: absolute; top: 0; left: 0; z-index: 6; width: 34%; height: 2px; border-radius: 0 1px 1px 0; background: var(--accent); animation: drawer-run 0.7s ease-in-out infinite; pointer-events: none; }
 .pane:not(.focused) .pathbar { opacity: 0.62; }
 .pane:not(.focused) .list { opacity: 0.84; }
 .split { display: flex; flex: 1; min-width: 0; min-height: 0; }
@@ -347,7 +331,7 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .split > .grip:hover::after, .split > .grip.on::after { background: var(--accent); }
 /* 非焦点的设置面板和目录面板一样整体降一档 */
 .pane:not(.focused) .setbody { opacity: 0.86; }
-.pathbar { height: 33px; flex: none; display: flex; align-items: center; gap: 3px; padding: 0 8px; border-bottom: 0.5px solid var(--line); background: var(--bg-head); }
+.pathbar { height: 33px; flex: none; display: flex; align-items: center; gap: 3px; padding: 0 8px; border-bottom: 0.5px solid var(--line); background: var(--bg-head); container: ph / inline-size; }
 /* Agent 页与结果页：都没有目录，所以没有面包屑、过滤框与列表 */
 .agent-head { display: flex; align-items: center; gap: 6px; color: var(--text); font-weight: 500; min-width: 0; }
 .agent-head .g { width: 15px; height: 15px; color: var(--accent); }
@@ -643,6 +627,17 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .pb-btn:disabled { opacity: 0.32; }
 /* 面板头右端的撑满 / 关闭：两枚一组，跟着过滤框之后、面板菜单之前 */
 .pax { display: flex; align-items: center; gap: 2px; flex: none; }
+/* 撑满时面板头里的指引：同区 N 块面板被藏起来了（不是没了），点它就都回来。
+   不另起横条——撑满就是为了多看内容，再压一条提示在上面等于自己拆自己的台。
+   不许被压扁：宽不够时该截的是面包屑，不该把「已隐藏 2 块」挤成半截。 */
+.maxchip { flex: none; min-width: 0; max-width: 60%; display: flex; align-items: center; gap: 7px; height: 22px; padding: 0 3px 0 9px; border: 0; border-radius: 6px; background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 11.5px; cursor: default; }
+.maxchip .lab { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.maxchip .go { flex: none; height: 17px; padding: 0 6px; border-radius: 4px; font-size: 11px; font-weight: 600; line-height: 17px; }
+.maxchip:hover .go { background: var(--accent); color: #fff; }
+/* 放不下时先收「显示全部」四个字，留「已隐藏 N 块」——整块 chip 一直可点，tooltip 写着怎么回来。 */
+@container ph (max-width: 470px) {
+  .maxchip .go { display: none; }
+}
 .list { flex: 1; overflow: auto; position: relative; font-family: var(--list-ff); }
 .head { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: var(--cols); height: 24px; align-items: center; padding-right: 10px; background: var(--bg-head); border-bottom: 0.5px solid var(--line); color: var(--dim); font-size: calc(var(--list-fs) - 1px); }
 .head > div { position: relative; display: flex; align-items: center; gap: 3px; padding-left: 8px; align-self: stretch; overflow: visible; white-space: nowrap; }
@@ -875,6 +870,17 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .grphead .desc { display: block; margin-top: 3px; font-size: 11.5px; line-height: 1.45; color: var(--dim); opacity: 0.85; }
 /* 全局过滤规则：多行文本框占满一整行（与其它设置行同一套卡片分隔线） */
 .setrow.col { flex-direction: column; align-items: stretch; gap: 9px; padding: 12px 14px 11px; }
+/* 新建面板区的五行单选：整行可点，右侧一枚勾选圆点；选中行给一层淡底 */
+.setrow.pick { cursor: default; }
+.setrow.pick:hover { background: var(--hover); }
+.setrow.pick.on { background: var(--accent-soft); }
+.setrow .mark { width: 18px; height: 18px; flex: none; display: grid; place-items: center; border-radius: 50%; border: 0.5px solid var(--line); color: transparent; }
+.setrow .mark .g { width: 11px; height: 11px; stroke-width: 2; }
+.setrow.pick.on .mark { background: var(--accent); border-color: transparent; color: #fff; }
+/* 自定义路径：路径按等宽写，免得斜杠和字母在比例字体里挤成一条线 */
+.pathfield { width: 100%; height: 27px; padding: 0 9px; border: 0.5px solid var(--line); border-radius: 7px; background: var(--list); color: var(--text); font: 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.pathfield:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.pathfield::placeholder { color: var(--dim); }
 /* 只解释、不可操作的事不摆成一行设置：放在卡片外面 */
 .modnote { margin: 10px 2px 0; font-size: 11.5px; line-height: 1.55; color: var(--dim); }
 .modnote code { font: 10.5px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 3px; border-radius: 4px; background: var(--chip); color: var(--text); opacity: 0.85; }
@@ -889,6 +895,7 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .rulefoot .linkbtn:hover { background: var(--hover); }
 .rulefoot .linkbtn[disabled] { opacity: .42; }
 .ignorecount.warn { color: var(--danger); }
+.editcount { font-variant-numeric: tabular-nums; }
 
 /* 环境说明：所有能力共用的一段，只读展示——它是 Bay 与 agent 的约定，不是偏好。 */
 .envnote { margin: 0; padding: 9px 11px; border: 0.5px solid var(--line); border-radius: 8px; background: var(--chip); color: var(--dim); white-space: pre-wrap; font: 11px/1.7 ui-monospace, SFMono-Regular, Menlo, monospace; }
@@ -917,6 +924,41 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
   .setrow .seg, .setrow .switch, .setrow .val, .setrow .iconpick, .setrow .iconopts, .setrow .fontfield, .setrow .swatchrow, .setrow .cmdinput, .setrow .langchips { margin-left: auto; }
   .setinner { padding: 16px 0 28px; }
   .setbody { padding: 0 16px; }
+}
+
+/* ========== 欢迎页 ========== */
+/* 欢迎页没有路径栏与面板头：整块内容居中一列（最小高度 100% 的 flex 列，内容超高时从顶部开始滚），
+   面板变窄（container 查询）时快捷键两列落成一列。 */
+.welcome { flex: 1; min-height: 0; overflow: auto; }
+.welcome-inner { box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; width: 100%; max-width: 512px; min-height: 100%; margin: 0 auto; padding: 30px 26px 36px; }
+.wbrand { flex: none; display: flex; align-items: center; gap: 9px; color: var(--dim); font-size: 11.5px; font-weight: 600; letter-spacing: 0.3px; }
+.wmark { width: 32px; height: 32px; display: block; border-radius: 8px; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18); }
+.welcome h1 { margin: 16px 0 7px; font-size: 19px; line-height: 1.3; font-weight: 600; letter-spacing: -0.2px; }
+.wlead { margin: 0; font-size: 12.5px; line-height: 1.65; color: var(--dim); }
+/* 大路径输入框：聚焦时强调色描边；右端的 ↵ 只是提示，不占一个按钮 */
+.wpath { display: flex; align-items: center; gap: 9px; height: 42px; margin-top: 22px; padding: 0 10px 0 12px; border: 0.5px solid var(--line); border-radius: 10px; background: var(--list); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.045); }
+.wpath:focus-within { border-color: var(--accent); box-shadow: 0 0 0 2.5px var(--accent-soft); }
+.wpath .g { color: var(--dim); }
+.wpath input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; outline: none; user-select: text; }
+.wpath input::placeholder { color: var(--dim); }
+.wpath kbd { flex: none; padding: 1px 6px; border-radius: 5px; border: 0.5px solid var(--line); background: var(--chip); color: var(--dim); font: inherit; font-size: 10.5px; line-height: 15px; }
+.werr { min-height: 17px; margin: 7px 2px 0; font-size: 11.5px; line-height: 1.45; color: var(--danger); }
+.wsec { margin-top: 22px; padding-top: 15px; border-top: 0.5px solid var(--line); }
+.wh { display: flex; align-items: center; gap: 8px; margin: 0 0 9px; font-size: 11px; font-weight: 600; color: var(--dim); letter-spacing: 0.2px; }
+.wmore { margin-left: auto; height: 20px; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; color: var(--dim); font: inherit; font-size: 11px; cursor: default; }
+.wmore:hover { background: var(--hover); color: var(--text); }
+.wkeys { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 18px; }
+.wkey { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 12px; color: var(--dim); }
+.wkey kbd { flex: none; min-width: 52px; text-align: center; padding: 1px 6px; border-radius: 5px; border: 0.5px solid var(--line); background: var(--chip); color: var(--text); font: inherit; font-size: 11px; line-height: 16px; letter-spacing: 0.2px; }
+.wkey span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.wtips { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 7px; }
+.wtips li { position: relative; padding-left: 11px; font-size: 12px; line-height: 1.65; color: var(--text); }
+.wtips li::before { content: ''; position: absolute; left: 1px; top: 0.68em; width: 3px; height: 3px; border-radius: 50%; background: var(--dim); opacity: 0.55; }
+.wtips kbd { display: inline-block; padding: 0 4px; border-radius: 4px; border: 0.5px solid var(--line); background: var(--chip); color: var(--text); font: inherit; font-size: 10.5px; line-height: 15px; }
+@container (max-width: 430px) {
+  .welcome-inner { padding: 24px 18px 28px; }
+  .wkeys { grid-template-columns: 1fr; }
+  .welcome h1 { font-size: 17px; }
 }
 
 /* ========== 浮层 ========== */
@@ -1128,9 +1170,12 @@ html.drag-lock, html.drag-lock * { -webkit-user-select: none !important; user-se
 :root[data-skin="glass"] .pathbar,
 :root[data-skin="glass"] .sethead,
 :root[data-skin="glass"] .sbar { background: transparent; }
-/* 表头要挡住滚过去的内容：同一层玻璃 + 自己的模糊，滚过去的行被糊成底色 */
+/* 表头要挡住滚过去的内容：--glass-pane 只有 68% 实，滚过去的行整段透上来（残影）。
+   跟卡片头同一档混上 --list 到 87%，玻璃感还在，行名读不出来。
+   前一条是兜底：macOS 12–13.1 的 WebKit 不认 color-mix，退回现在的玻璃底（与改前一致）。 */
 :root[data-skin="glass"] .head {
   background: var(--glass-pane);
+  background: color-mix(in srgb, var(--glass-pane) 40%, var(--list));
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
   border-bottom: 1px solid var(--head-line);
@@ -1226,8 +1271,10 @@ html.drag-lock, html.drag-lock * { -webkit-user-select: none !important; user-se
 }
 :root[data-skin="islands"] .pane.focused { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--island-shadow); }
 :root[data-skin="islands"] .status { background: transparent; border-top: 0; padding: 0 6px; }
-:root[data-skin="islands"] .head { background: rgba(0, 0, 0, 0.03); border-bottom: 1px solid var(--head-line); }
-:root[data-skin="islands"][data-theme="dark"] .head { background: rgba(255, 255, 255, 0.04); }
+/* 表头底色必须不透明：原来 3%/4% 是半透明的，吸顶时滚过去的行整段压在表头上。
+   混成同色不透明，观感一像素不变。 */
+:root[data-skin="islands"] .head { background: color-mix(in srgb, #000 3%, var(--island-card)); border-bottom: 1px solid var(--head-line); }
+:root[data-skin="islands"][data-theme="dark"] .head { background: color-mix(in srgb, #fff 4%, var(--island-card)); }
 :root[data-skin="islands"] .rows.tiles { background: transparent; }
 :root[data-skin="islands"] .setnav { background: transparent; }
 :root[data-skin="islands"] .setrows { background: var(--plane); border: 0.5px solid var(--pane-line); }
