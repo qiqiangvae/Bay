@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 空白处框选（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+body{
+  margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1200px 700px at 8% 4%,#2c3a54 0%,transparent 58%),
+    radial-gradient(900px 600px at 94% 96%,#48283f 0%,transparent 62%),
+    linear-gradient(155deg,#11151c,#1e242c 55%,#15181e);
+  padding:18px 22px 30px;
+}
+/* ========== 令牌：抄 app 的 ui/src/style.css ========== */
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --sidebar:#eeeef0; --list:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#1f8f81; --accent-sel:#17786c; --danger:#d70015;
+  --chip:rgba(0,0,0,.055); --sel-dim:rgba(0,0,0,.075);
+  --accent-soft:rgba(31,143,129,.13);
+  --row-alt:rgba(0,0,0,.018);
+  --marq-fill:var(--accent-soft); --marq-line:var(--accent); --marq-halo:rgba(255,255,255,.6);
+  --shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4);
+  --ease:cubic-bezier(.2,.9,.3,1);
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --sidebar:#262628; --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#3fb6a8; --accent-sel:#17786c; --danger:#ff6961;
+  --chip:rgba(255,255,255,.09); --sel-dim:rgba(255,255,255,.09);
+  --accent-soft:rgba(63,182,168,.2);
+  --row-alt:rgba(255,255,255,.022);
+  --marq-fill:var(--accent-soft); --marq-line:var(--accent); --marq-halo:rgba(255,255,255,.3);
+  --shadow:0 30px 70px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+}
+.g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block;flex:none}
+
+/* ========== 页头 ========== */
+.shell{width:min(100%,1000px);margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.top{display:flex;align-items:flex-end;gap:12px;color:#fff;flex-wrap:wrap}
+.top h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.2px}
+.top p{margin:3px 0 0;font-size:12px;line-height:1.65;color:rgba(255,255,255,.62);max-width:720px}
+.top .sp{margin-left:auto}
+.ctl{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.seg{display:flex;gap:1px;background:rgba(255,255,255,.12);border-radius:6px;padding:1px}
+.seg button{height:24px;padding:0 10px;border:0;border-radius:5px;background:transparent;color:#d6dae1;font:inherit;font-size:11.5px;cursor:pointer}
+.seg button[aria-pressed=true]{background:rgba(255,255,255,.9);color:#1d1d1f;font-weight:600}
+.ctl label{display:flex;align-items:center;gap:6px;font-size:12px;color:rgba(255,255,255,.72);cursor:pointer}
+
+/* ========== 窗口 ========== */
+.win{
+  display:flex;overflow:hidden;border-radius:11px;background:var(--bg);box-shadow:var(--shadow);
+  border:.5px solid rgba(255,255,255,.10);height:560px;
+}
+.sb{width:184px;flex:none;background:var(--sidebar);border-right:.5px solid var(--line);padding:10px 8px;display:flex;flex-direction:column;gap:2px}
+.sb .ttl{font-size:10.5px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--dim);padding:6px 8px 4px}
+.sbi{display:flex;align-items:center;gap:7px;height:26px;padding:0 8px;border-radius:6px;color:var(--text);font-size:12.5px;cursor:default;white-space:nowrap;overflow:hidden}
+.sbi.on{background:var(--chip)}
+.sbi .g{color:var(--dim)}
+.sb .spacer{flex:1}
+.main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--list)}
+.bar{height:34px;flex:none;display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:.5px solid var(--line);background:var(--bg-head);font-size:12px;color:var(--dim)}
+.bar .crumb{color:var(--text);font-weight:600;font-size:12.5px}
+.bar .spacer{flex:1}
+.bar .seg{background:var(--chip);border-radius:6px;padding:1px}
+.bar .seg button{color:var(--dim);height:22px}
+.bar .seg button[aria-pressed=true]{background:var(--list);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.10)}
+
+.pane{flex:1;min-height:0;display:flex;flex-direction:column;position:relative;overflow:hidden}
+.list{flex:1;overflow:auto;position:relative}
+.head{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:minmax(170px,1fr) 150px 84px 96px;height:24px;align-items:center;padding-right:10px;background:var(--bg-head);border-bottom:.5px solid var(--line);color:var(--dim);font-size:11.5px}
+.head>div{padding-left:8px;white-space:nowrap;overflow:hidden}
+.head>div:nth-child(3){text-align:right;padding-right:4px}
+.rows{position:relative}
+.row{display:grid;grid-template-columns:minmax(170px,1fr) 150px 84px 96px;height:26px;align-items:center;padding-right:10px;font-size:12.5px;color:var(--text);user-select:none;border-radius:0}
+.row>div{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-left:8px}
+.row>div:nth-child(3){text-align:right;padding-right:4px;font-variant-numeric:tabular-nums}
+.row:nth-child(even){background:var(--row-alt)}
+body:not(.marquee) .row:hover{background:var(--hover)}
+.row.sel, .row.sel:hover{background:var(--accent-sel);color:#fff}
+.row.sel>div:nth-child(3),.row.sel>div:nth-child(4){color:rgba(255,255,255,.9)}
+.row .c-name{display:flex;align-items:center;gap:6px;padding-left:6px}
+.row .fic{width:16px;height:16px;flex:none}
+.row .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.rows.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;padding:12px;position:static}
+.tile{display:flex;flex-direction:column;align-items:center;gap:7px;padding:10px 6px;border-radius:8px;user-select:none}
+.tile .tic{width:38px;height:38px}
+.tile .tname{font-size:12.5px;line-height:1.3;max-height:2.6em;overflow:hidden;overflow-wrap:anywhere;text-align:center}
+body:not(.marquee) .tile:hover{background:var(--hover)}
+.tile.sel{background:var(--accent-sel)}
+.tile.sel .tname{color:#fff}
+
+/* 框选矩形：只出现、跟着指针走，不做过渡（过渡会让它落后于指针） */
+.marq{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;border-radius:3px;background:var(--marq-fill);border:1px solid var(--marq-line);box-shadow:0 0 0 1px var(--marq-halo);z-index:3}
+.status{height:24px;flex:none;display:flex;align-items:center;gap:10px;padding:0 10px;border-top:.5px solid var(--line);background:var(--bg-head);font-size:11.5px;color:var(--dim)}
+.status .cnt{color:var(--text);font-weight:600}
+.status .spacer{flex:1}
+
+/* ========== 说明 ========== */
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;color:rgba(255,255,255,.72);font-size:12px;line-height:1.7}
+.notes section{background:rgba(255,255,255,.055);border:.5px solid rgba(255,255,255,.12);border-radius:9px;padding:10px 12px}
+.notes h2{margin:0 0 4px;font-size:11.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:#fff;opacity:.85}
+.notes code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;background:rgba(255,255,255,.1);border-radius:4px;padding:0 4px}
+.notes b{color:#fff;font-weight:600}
+</style>
+</head>
+<body>
+<div class="shell">
+  <header class="top">
+    <div>
+      <h1>Bay · 空白处框选</h1>
+      <p>在列表 / 磁贴的空白处按下并拖动，鼠标划过的条目被框住即选中。⌘ 追加、⇧ 从锚点扩展，靠近上下缘自动滚动，Esc 放弃。</p>
+    </div>
+    <div class="sp"></div>
+    <div class="ctl">
+      <div class="seg" id="viewseg">
+        <button data-view="list" aria-pressed="true">列表</button>
+        <button data-view="tiles" aria-pressed="false">磁贴</button>
+      </div>
+      <div class="seg" id="themeseg">
+        <button data-theme="light" aria-pressed="true">亮</button>
+        <button data-theme="dark" aria-pressed="false">暗</button>
+      </div>
+    </div>
+  </header>
+
+  <div class="win">
+    <aside class="sb">
+      <div class="ttl">工作区</div>
+      <div class="sbi on" data-folder="下载"><svg class="g" viewBox="0 0 24 24"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4l2 2h7A1.5 1.5 0 0 1 19 9.5v8A1.5 1.5 0 0 1 17.5 19h-13A1.5 1.5 0 0 1 3 17.5z"/></svg>下载 · 14 项</div>
+      <div class="sbi" data-folder="素材"><svg class="g" viewBox="0 0 24 24"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4l2 2h7A1.5 1.5 0 0 1 19 9.5v8A1.5 1.5 0 0 1 17.5 19h-13A1.5 1.5 0 0 1 3 17.5z"/></svg>素材 · 58 项</div>
+      <div class="sbi"><svg class="g" viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h10"/></svg>项目</div>
+      <div class="spacer"></div>
+      <div class="sbi"><svg class="g" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg>设置</div>
+    </aside>
+
+    <div class="main">
+      <div class="bar">
+        <span class="crumb" id="crumb">下载</span>
+        <span id="count"></span>
+        <div class="spacer"></div>
+        <div class="seg" id="viewseg2">
+          <button data-view="list" aria-pressed="true">☰</button>
+          <button data-view="tiles" aria-pressed="false">▦</button>
+        </div>
+      </div>
+
+      <section class="pane" data-pane="p">
+        <div class="list" id="list">
+          <div class="head" id="head"><div>名称</div><div>修改日期</div><div>大小</div><div>种类</div></div>
+          <div class="rows" id="rows"></div>
+        </div>
+        <div class="status">
+          <span class="cnt" id="selcnt">未选择</span>
+          <span id="selhint"></span>
+          <div class="spacer"></div>
+          <span>拖空白处框选 · ⌘ 追加 · ⇧ 扩展 · Esc 放弃</span>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div class="notes">
+    <section>
+      <h2>起手</h2>
+      <b>空白处</b>按下才起框；按在行上仍然是拖文件，按在表头上仍然是排序 / 拖列宽。<br>
+      拖动不超过 3px 就松手 = 普通点击空白，照旧清空选择。
+    </section>
+    <section>
+      <h2>组合键</h2>
+      <b>⌘</b> 拉起时不丢掉已经选中的，框到的并进去。<br>
+      <b>⇧</b> 从锚点那一行按顺序扩到框到的最远一条，框缩小也跟着缩。
+    </section>
+    <section>
+      <h2>边缘</h2>
+      指针压到列表上下缘 24px 内自动滚动，速度随距离加近；框跟着内容一起滚，不跟指针脱节。
+    </section>
+    <section>
+      <h2>没有空白时</h2>
+      目录条数填满一屏就没有空白可起框（Finder 也一样）：这时用 ⇧ 点或 ⌘A。<br>
+      左侧「素材 · 58 项」用来试边缘自动滚动。
+    </section>
+    <section>
+      <h2>放弃</h2>
+      <b>Esc</b> 取消这一框，选择还原成按下前的样子。<br>
+      松手后照旧可以 ⌘C / 拖出 / ⌫，和点选选出来的一样。
+    </section>
+  </div>
+</div>
+
+<script>
+(() => {
+  const listEl = document.getElementById('list');
+  const rowsEl = document.getElementById('rows');
+  const headEl = document.getElementById('head');
+  const selcnt = document.getElementById('selcnt');
+  const selhint = document.getElementById('selhint');
+  const countEl = document.getElementById('count');
+
+  const ICON_DIR = '<svg class="fic g" viewBox="0 0 24 24"><path d="M3 7.5A1.5 1.5 0 0 1 4.5 6h4l2 2h7A1.5 1.5 0 0 1 19 9.5v8A1.5 1.5 0 0 1 17.5 19h-13A1.5 1.5 0 0 1 3 17.5z"/></svg>';
+  const ICON_FILE = '<svg class="fic g" viewBox="0 0 24 24"><path d="M6 3.5h7l5 5v12H6z"/><path d="M13 3.5v5h5"/></svg>';
+
+  const SHORT = [
+    ['Screenshot 2026-11-29 10.42.18.png','图片','1.2 MB'],
+    ['Bay-0.6.2.dmg','磁盘映像','18.4 MB'],
+    ['未命名文件夹','文件夹','—'],
+    ['会议记录.md','Markdown','12 KB'],
+    ['invoice-1024.pdf','PDF 文稿','340 KB'],
+    ['图标源文件.fig','Figma','4.8 MB'],
+    ['archive-2026-Q3.zip','ZIP 归档','96.1 MB'],
+    ['素材','文件夹','—'],
+    ['notes.txt','纯文本','2 KB'],
+    ['设计稿 v3.sketch','Sketch','22.7 MB'],
+    ['report-final-final.pdf','PDF 文稿','1.6 MB'],
+    ['键位表.csv','CSV','9 KB'],
+    ['临时','文件夹','—'],
+    ['清单.md','Markdown','5 KB'],
+  ];
+  // 长目录只为试边缘自动滚动：58 项，磁贴最后一行不满，右下角留出能起框的空白。
+  const LONG = SHORT.concat(Array.from({ length: 44 }, (_, i) => {
+    const n = String(i + 1).padStart(2, '0');
+    return [`素材-${n}.jpg`, '图片', `${(1.1 + i * 0.37).toFixed(1)} MB`];
+  }));
+  const FOLDERS = { '下载': SHORT, '素材': LONG };
+
+  const state = { view: 'list', folder: '下载', sel: new Set(), anchor: null };
+  let entries = [];
+  let names = [];
+
+  function loadFolder(folder) {
+    state.folder = folder;
+    state.sel = new Set();
+    state.anchor = null;
+    entries = FOLDERS[folder].map(([name, kind, size], i) => ({
+      name, kind, size,
+      dir: kind === '文件夹',
+      date: `2026-11-${String(30 - Math.floor(i / 2)).padStart(2, '0')} ${String(9 + (i % 9)).padStart(2, '0')}:${String(12 + i).padStart(2, '0')}`,
+    }));
+    names = entries.map((e) => e.name);
+    document.getElementById('crumb').textContent = folder;
+    document.querySelectorAll('.sbi[data-folder]').forEach((el) => el.classList.toggle('on', el.dataset.folder === folder));
+    render();
+  }
+
+  function render() {
+    const tiles = state.view === 'tiles';
+    headEl.style.display = tiles ? 'none' : '';
+    rowsEl.className = 'rows' + (tiles ? ' tiles' : '');
+    const icon = (e, cls) => e.dir ? ICON_DIR.replace('class="fic g"', 'class="' + cls + '"') : ICON_FILE.replace('class="fic g"', 'class="' + cls + '"');
+    rowsEl.innerHTML = tiles
+      ? entries.map((e) => `<div class="tile${state.sel.has(e.name) ? ' sel' : ''}" data-name="${e.name}" data-kind="${e.kind}">${icon(e, 'tic')}<span class="tname">${e.name}</span></div>`).join('')
+      : entries.map((e) => `<div class="row${state.sel.has(e.name) ? ' sel' : ''}" data-name="${e.name}" data-kind="${e.kind}">
+          <div class="c-name">${icon(e, 'fic')}<span class="nm">${e.name}</span></div>
+          <div>${e.date}</div><div>${e.size}</div><div>${e.kind}</div>
+        </div>`).join('');
+    paintCount();
+  }
+
+  function paintCount() {
+    const n = state.sel.size;
+    selcnt.textContent = n ? `已选择 ${n} 项` : '未选择';
+    selhint.textContent = n ? (n === 1 ? state.sel.values().next().value : '') : '';
+    countEl.textContent = `${entries.length} 项`;
+  }
+
+  function paintSel() {
+    rowsEl.querySelectorAll('[data-name]').forEach((el) => el.classList.toggle('sel', state.sel.has(el.dataset.name)));
+    paintCount();
+  }
+
+  /* ===== 框选 ===== */
+  const HIT = 3;          // 起框阈值
+  const EDGE = 24;        // 边缘自动滚动带
+  let drag = null;
+  let suppressClick = false;
+
+  const marqEl = document.createElement('div');
+  marqEl.className = 'marq';
+  marqEl.hidden = true;
+
+  function point(ev) {
+    const r = listEl.getBoundingClientRect();
+    return { x: ev.clientX - r.left + listEl.scrollLeft, y: ev.clientY - r.top + listEl.scrollTop };
+  }
+
+  function rectsInContent() {
+    const r = listEl.getBoundingClientRect();
+    const out = [];
+    rowsEl.querySelectorAll('[data-name]').forEach((el) => {
+      const b = el.getBoundingClientRect();
+      out.push({
+        name: el.dataset.name, el,
+        l: b.left - r.left + listEl.scrollLeft, t: b.top - r.top + listEl.scrollTop,
+        r: b.right - r.left + listEl.scrollLeft, b: b.bottom - r.top + listEl.scrollTop,
+      });
+    });
+    return out;
+  }
+
+  function boxOf(a, b) {
+    return { l: Math.min(a.x, b.x), t: Math.min(a.y, b.y), r: Math.max(a.x, b.x), b: Math.max(a.y, b.y) };
+  }
+
+  const hit = (r, box) => r.l < box.r && r.r > box.l && r.t < box.b && r.b > box.t;
+
+  function applySelection(box) {
+    const hits = rectsInContent().filter((r) => hit(r, box));
+    const hitNames = new Set(hits.map((r) => r.name));
+    let next;
+    if (drag.shift && drag.anchorIdx >= 0 && hitNames.size) {
+      const idx = hits.map((r) => names.indexOf(r.name)).filter((i) => i >= 0);
+      const far = idx.reduce((best, i) => (Math.abs(i - drag.anchorIdx) > Math.abs(best - drag.anchorIdx) ? i : best), idx[0]);
+      const [from, to] = drag.anchorIdx <= far ? [drag.anchorIdx, far] : [far, drag.anchorIdx];
+      next = new Set(names.slice(from, to + 1));
+    } else if (drag.meta) {
+      next = new Set([...drag.base, ...hitNames]);
+    } else {
+      next = hitNames;
+    }
+    const changed = next.size !== state.sel.size || [...next].some((n) => !state.sel.has(n));
+    state.sel = next;
+    if (changed) paintSel();
+  }
+
+  function drawBox(box) {
+    if (!listEl.querySelector('.marq')) listEl.append(marqEl);
+    marqEl.hidden = false;
+    marqEl.style.transform = `translate(${box.l}px,${box.t}px)`;
+    marqEl.style.width = `${box.r - box.l}px`;
+    marqEl.style.height = `${box.b - box.t}px`;
+  }
+
+  function tick() {
+    if (!drag) return;
+    const edge = listEl.getBoundingClientRect();
+    const dy = drag.lastEv.clientY - edge.top < EDGE ? -1
+             : edge.bottom - drag.lastEv.clientY < EDGE ? 1 : 0;
+    if (!dy) { drag.raf = requestAnimationFrame(tick); return; }
+    const before = listEl.scrollTop;
+    const near = dy < 0 ? drag.lastEv.clientY - edge.top : edge.bottom - drag.lastEv.clientY;
+    const speed = Math.max(3, Math.round(18 * (1 - Math.max(0, near) / EDGE)));
+    listEl.scrollTop = before + dy * speed;
+    if (listEl.scrollTop !== before && drag.moved) {
+      drag.cur = point(drag.lastEv);
+      const box = boxOf(drag.origin, drag.cur);
+      drawBox(box);
+      applySelection(box);
+    }
+    drag.raf = requestAnimationFrame(tick);
+  }
+
+  listEl.addEventListener('pointerdown', (ev) => {
+    if (ev.button !== 0) return;
+    const target = ev.target;
+    if (target.closest('[data-name]') || target.closest('.head')) return;
+    listEl.setPointerCapture(ev.pointerId);
+    drag = {
+      origin: point(ev), cur: point(ev), lastEv: ev, originClient: { x: ev.clientX, y: ev.clientY }, moved: false,
+      base: new Set(state.sel), anchorIdx: state.anchor ? names.indexOf(state.anchor) : -1,
+      meta: ev.metaKey || ev.ctrlKey, shift: ev.shiftKey, raf: 0,
+    };
+    if (!drag.meta && !drag.shift) { /* 等过阈值再清，否则单击空白的那一下会闪一下 */ }
+  });
+
+  listEl.addEventListener('pointermove', (ev) => {
+    if (!drag || drag.cancelled) return;
+    drag.lastEv = ev;
+    drag.cur = point(ev);
+    if (!drag.moved) {
+      if (Math.hypot(ev.clientX - drag.originClient.x, ev.clientY - drag.originClient.y) < HIT) return;
+      drag.moved = true;
+      document.body.classList.add('marquee');
+      if (!drag.meta && !drag.shift) { state.sel = new Set(); paintSel(); }
+      if (!drag.raf) drag.raf = requestAnimationFrame(tick);
+    }
+    const box = boxOf(drag.origin, drag.cur);
+    drawBox(box);
+    applySelection(box);
+  });
+
+  function end(cancel) {
+    if (!drag) return;
+    // Esc 只收起这一框，指针还按着：得留到松手，否则松手补的那个 click 会把刚还原的选择又清掉。
+    if (cancel) {
+      cancelAnimationFrame(drag.raf);
+      document.body.classList.remove('marquee');
+      marqEl.hidden = true;
+      if (drag.moved) { state.sel = new Set(drag.base); paintSel(); }
+      drag = { ...drag, cancelled: true, raf: 0 };
+      return;
+    }
+    cancelAnimationFrame(drag.raf);
+    document.body.classList.remove('marquee');
+    marqEl.hidden = true;
+    const moved = drag.moved;
+    if (moved) {
+      if (state.sel.size === 1) state.anchor = [...state.sel][0];
+      suppressClick = true;
+      setTimeout(() => { suppressClick = false; }, 0);
+    }
+    drag = null;
+  }
+
+  listEl.addEventListener('pointerup', () => {
+    if (drag?.cancelled) { suppressClick = true; setTimeout(() => { suppressClick = false; }, 0); drag = null; return; }
+    end(false);
+  });
+  listEl.addEventListener('pointercancel', () => end(true));
+  window.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && drag) end(true); });
+
+  // 点空白清空选择（真 app 里这就是 .list 上的 click），框选松手那一下不跟着清。
+  listEl.addEventListener('click', (ev) => {
+    if (suppressClick) { suppressClick = false; return; }
+    const target = ev.target;
+    const row = target.closest('[data-name]');
+    if (row) {
+      const additive = ev.metaKey || ev.ctrlKey;
+      if (additive) {
+        if (state.sel.has(row.dataset.name)) state.sel.delete(row.dataset.name);
+        else state.sel.add(row.dataset.name);
+        state.anchor = row.dataset.name;
+      } else if (ev.shiftKey && state.anchor) {
+        const a = names.indexOf(state.anchor), b = names.indexOf(row.dataset.name);
+        const [from, to] = a < b ? [a, b] : [b, a];
+        state.sel = new Set(names.slice(from, to + 1));
+      } else {
+        state.sel = new Set([row.dataset.name]);
+        state.anchor = row.dataset.name;
+      }
+      paintSel();
+      return;
+    }
+    if (!state.sel.size) return;
+    state.sel = new Set();
+    paintSel();
+  });
+
+  document.querySelectorAll('.sbi[data-folder]').forEach((el) => {
+    el.addEventListener('click', () => loadFolder(el.dataset.folder));
+  });
+
+  /* ===== 开关 ===== */
+  const setView = (view) => {
+    state.view = view;
+    document.querySelectorAll('#viewseg button, #viewseg2 button')
+      .forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.view === view)));
+    render();
+  };
+  document.querySelectorAll('#viewseg button, #viewseg2 button').forEach((b) => {
+    b.addEventListener('click', () => setView(b.dataset.view));
+  });
+  document.querySelectorAll('#themeseg button').forEach((b) => {
+    b.addEventListener('click', () => {
+      document.documentElement.dataset.theme = b.dataset.theme;
+      document.querySelectorAll('#themeseg button')
+        .forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.theme === b.dataset.theme)));
+    });
+  });
+
+  loadFolder('下载');
+  // 先选两条，方便试 ⌘ 追加 / ⇧ 扩展
+  state.sel = new Set(['notes.txt', '素材']);
+  state.anchor = 'notes.txt';
+  paintSel();
+})();
+</script>
+</body>
+</html>
