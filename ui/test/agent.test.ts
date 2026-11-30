@@ -13,6 +13,8 @@ import {
   permissionOf,
   setPermission,
   parseSlashCommand,
+  dropCommand,
+  takeCommand,
   slashMatches,
   toggleTool,
   toggleTray,
@@ -47,7 +49,7 @@ describe('输入框的草稿与引用', () => {
     expect(composerOf(PAGE).draft).toBe('总结这两页');
 
     clearComposer(PAGE);
-    expect(composerOf(PAGE)).toEqual({ draft: '', refs: [] });
+    expect(composerOf(PAGE)).toEqual({ draft: '', refs: [], command: '' });
   });
 });
 
@@ -351,6 +353,48 @@ describe('命令解析', () => {
   it('不是命令就返回空', () => {
     expect(parseSlashCommand('翻译这个文件')).toBeNull();
     expect(parseSlashCommand('/ translate 你好')).toBeNull();
+  });
+});
+
+describe('命令胶囊', () => {
+  beforeEach(() => clearComposer(PAGE));
+
+  it('打全一条认识的命令就提成胶囊，剩下的字当参数', () => {
+    setDraft(PAGE, '/translate 你好');
+    expect(takeCommand(PAGE)).toBe(true);
+    expect(composerOf(PAGE).command).toBe('translate');
+    expect(composerOf(PAGE).draft).toBe('你好');
+  });
+
+  it('打了一半、或不认识的名字不当命令', () => {
+    setDraft(PAGE, '/tra');
+    expect(takeCommand(PAGE)).toBe(false);
+    setDraft(PAGE, '/nope 你好');
+    expect(takeCommand(PAGE)).toBe(false);
+    expect(composerOf(PAGE).command).toBe('');
+    expect(composerOf(PAGE).draft).toBe('/nope 你好');
+  });
+
+  it('已经在胶囊里的命令不会被后面的字再提一次', () => {
+    setDraft(PAGE, '/lang');
+    expect(takeCommand(PAGE)).toBe(true);
+    setDraft(PAGE, '/clear');
+    expect(takeCommand(PAGE)).toBe(false);
+    expect(composerOf(PAGE).command).toBe('lang');
+  });
+
+  it('画成一块带底的标签，退格删掉它时参数留着', () => {
+    setDraft(PAGE, '/translate 你好');
+    takeCommand(PAGE);
+    const html = agentPaneHTML(PAGE, 'Codex', true, 'live', false, '');
+    expect(html).toContain('class="ref cmd"');
+    expect(html).toContain('data-commanddrop="1"');
+    expect(html).toContain('要翻的文字');
+
+    dropCommand(PAGE);
+    expect(composerOf(PAGE).command).toBe('');
+    expect(composerOf(PAGE).draft).toBe('你好');
+    expect(agentPaneHTML(PAGE, 'Codex', true, 'live', false, '')).not.toContain('data-commanddrop');
   });
 });
 

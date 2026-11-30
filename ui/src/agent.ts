@@ -389,14 +389,14 @@ export function findHits(pageId: string): number[] {
 }
 
 /** 输入框的草稿与「引用」的文件路径。存这儿是因为整块面板会被重画，DOM 里的字会没。 */
-export type ComposerState = { draft: string; refs: string[] };
+export type ComposerState = { draft: string; refs: string[]; command: string };
 
 const composers = new Map<string, ComposerState>();
 
 export function composerOf(pageId: string): ComposerState {
   let state = composers.get(pageId);
   if (!state) {
-    state = { draft: '', refs: [] };
+    state = { draft: '', refs: [], command: '' };
     composers.set(pageId, state);
   }
   return state;
@@ -415,6 +415,25 @@ export function addRefs(pageId: string, paths: string[]): void {
 export function dropRef(pageId: string, path: string): void {
   const state = composerOf(pageId);
   state.refs = state.refs.filter((item) => item !== path);
+}
+
+/**
+ * 草稿打全一条认识的命令（`/translate`、`/lang`、`/clear`）就把它提成胶囊：命令名从正文里
+ * 摘出来单独存，剩下的字当参数。这样它是一整块——高亮、退格一次删掉、发送时再拼回一行。
+ */
+export function takeCommand(pageId: string): boolean {
+  const state = composerOf(pageId);
+  if (state.command) return false;
+  const parsed = parseSlashCommand(state.draft.trim());
+  if (!parsed || !SLASH_COMMANDS.some((item) => item.name === parsed.name)) return false;
+  state.command = parsed.name;
+  state.draft = parsed.args;
+  return true;
+}
+
+/** 删掉命令胶囊；后面写的参数不动。 */
+export function dropCommand(pageId: string): void {
+  composerOf(pageId).command = '';
 }
 
 /** 发出去之后清空：草稿与引用都不留到下一条。 */
@@ -1036,9 +1055,24 @@ function emptyHTML(configured: boolean): string {
   );
 }
 
+/** 命令胶囊：命令名是一整块，× 或退格一次删掉。 */
+function commandChipHTML(name: string): string {
+  return (
+    `<span class="ref cmd" title="/${esc(name)} · 退格删掉"><code>/${esc(name)}</code>` +
+    `<button data-commanddrop="1" title="删除命令">×</button></span>`
+  );
+}
+
+/** 有了命令胶囊，占位文案只说这条命令还差什么。 */
+function commandHint(name: string, hasRefs: boolean): string {
+  if (name !== 'translate') return '这条命令不用参数';
+  return hasRefs ? '留着空的就翻引用这批文件' : '要翻的文字；或把文件拖进来当引用';
+}
+
 /** 输入框：一整块卡片，一行起，随内容长；发送键三态（可发 / 停止 / 灰）。 */
 function composerHTML(pageId: string, state: PaneStatus, running: boolean): string {
   const composer = composerOf(pageId);
+  const command = composer.command ? commandChipHTML(composer.command) : '';
   const refs = composer.refs
     .map(
       (path) =>
@@ -1048,15 +1082,19 @@ function composerHTML(pageId: string, state: PaneStatus, running: boolean): stri
     .join('');
   const chips = configChips();
   const configured = state !== 'idle';
-  const canSend = configured && !running && (composer.draft.trim().length > 0 || composer.refs.length > 0);
+  const canSend =
+    configured &&
+    !running &&
+    (composer.draft.trim().length > 0 || composer.refs.length > 0 || Boolean(composer.command));
   const send = running
     ? `<button class="send stop" data-send="${esc(pageId)}" aria-label="停止" title="停止这一轮 Esc">${I.stop}</button>`
     : `<button class="send" data-send="${esc(pageId)}" aria-label="发送" title="发送 ⏎"${canSend ? '' : ' disabled'}>${I.send}</button>`;
   // 提示不占独立一行：生成中要说的「可以继续写、会排队」放进占位文案，空着时自然读得到。
-  const placeholder = running ? '生成中可以继续写，发送会排队' : '写指令，拖文件进来当引用…';
+  const hint = composer.command ? commandHint(composer.command, composer.refs.length > 0) : '';
+  const placeholder = running ? '生成中可以继续写，发送会排队' : hint || '写指令，拖文件进来当引用…';
   return (
     `<div class="composer" data-drop data-drop-ref="1">` +
-    (refs ? `<div class="refs">${refs}</div>` : '') +
+    (command || refs ? `<div class="refs">${command}${refs}</div>` : '') +
     `<textarea class="box" data-composer="${esc(pageId)}" rows="1" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false">${esc(composer.draft)}</textarea>` +
     `<div class="cfoot">${chips ? `<span class="cfchips">${chips}</span>` : ''}${send}</div>` +
     `</div>`

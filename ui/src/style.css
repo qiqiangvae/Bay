@@ -526,6 +526,11 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .ref svg { width: 12px; height: 12px; flex: none; color: var(--dim); }
 .ref button { border: 0; padding: 0 2px; background: transparent; color: var(--dim); font: inherit; font-size: 13px; line-height: 1; cursor: default; }
 .ref button:hover { color: var(--text); }
+/* 命令胶囊：命令名整块摆一块强调色底，退格 / × 一次删掉整条 */
+.ref.cmd { gap: 2px; padding: 0 4px; background: var(--accent-soft); color: var(--accent); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
+.ref.cmd code { font: inherit; }
+.ref.cmd button { color: var(--accent); opacity: 0.75; }
+.ref.cmd button:hover { color: var(--accent); opacity: 1; }
 .pane.agent .composer .box { flex: none; width: 100%; box-sizing: border-box; height: auto; min-height: 24px; max-height: 200px; padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; line-height: 1.55; resize: none; overflow-y: auto; }
 .pane.agent .composer .box::placeholder { color: var(--dim); }
 .pane.agent .composer .box:focus { outline: none; }
