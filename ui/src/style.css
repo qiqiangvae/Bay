@@ -37,7 +37,6 @@ body {
   --list-ff: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
   /* 行间区分：偶数行（索引 1、3…）的浅底色 */
   --row-alt: rgba(0, 0, 0, 0.032);
-  --cols: minmax(170px, 1fr) var(--c-date) var(--c-size) var(--c-kind);
   --accent-soft: rgba(31, 143, 129, 0.13);
   --danger-soft: rgba(215, 0, 21, 0.12);
   /* 面板区浅色：侧栏标签的底色（tint）、选中底色（sel）与左缘边（bar）各用一档 */
@@ -305,6 +304,9 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 /* 面板 = 圆角卡片，格间留缝；焦点那张用强调色边框，其余整体降一档亮度 */
 .panes { flex: 1; min-height: 0; display: flex; gap: 6px; padding: 6px; background: var(--bg); }
 .pane { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; container-type: inline-size; background: var(--list); border: 0.5px solid var(--line); border-radius: 8px; overflow: hidden; }
+/* 列宽变量必须在面板自己身上展开：--cols 若留在 :root，var(--c-date) 会在 :root 就替换掉，
+   拖过列宽的面板写在自己内联的 --c-date 永远进不来。 */
+.pane { --cols: minmax(170px, 1fr) var(--c-date) var(--c-size) var(--c-kind); }
 /* 焦点框视觉厚 1.5px：0.5px 边框换强调色 + 外侧 1px 实色强调色。不叠内描边——内描边画在
    内容下面，表头、列表底色会把顶部那半条盖掉，几条半像素弧在圆角处还会叠成串珠。
    不动 border-width，焦点在面板间切换时内容不会挪半像素。单面板不画框，见下一条。 */
@@ -774,15 +776,17 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .navscroll { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 1px; }
 .navcap { margin: 12px 8px 4px; font-size: 10.5px; font-weight: 600; color: var(--dim); letter-spacing: 0.4px; }
 .navcap:first-child { margin-top: 2px; }
-.navbtn { position: relative; display: flex; align-items: center; gap: 9px; width: 100%; height: 29px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; text-align: left; min-width: 0; cursor: default; }
-.navbtn:hover { background: var(--hover); }
-.navbtn[aria-current="page"] { background: var(--accent-soft); box-shadow: inset 2.5px 0 0 var(--accent); font-weight: 500; }
-.navbtn[aria-current="page"] .g { color: var(--accent); }
-.navbtn[data-dim] { opacity: 0.42; }
-.navbtn .g { flex: none; color: var(--dim); }
-.navbtn .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 设置页索引行。类名 .navbtn 与面板头的后退/前进按钮同名（上面那条 21px 的规则），这里必须收进
+   .setnav：不然这条 width:100% 会按面板头宽度撑开，把面包屑与右端按钮全挤出可视区。 */
+.setnav .navbtn { position: relative; display: flex; align-items: center; gap: 9px; width: 100%; height: 29px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; text-align: left; min-width: 0; cursor: default; }
+.setnav .navbtn:hover { background: var(--hover); }
+.setnav .navbtn[aria-current="page"] { background: var(--accent-soft); box-shadow: inset 2.5px 0 0 var(--accent); font-weight: 500; }
+.setnav .navbtn[aria-current="page"] .g { color: var(--accent); }
+.setnav .navbtn[data-dim] { opacity: 0.42; }
+.setnav .navbtn .g { flex: none; color: var(--dim); }
+.setnav .navbtn .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .navhits { flex: none; min-width: 16px; height: 15px; padding: 0 4px; border-radius: 8px; background: var(--chip); color: var(--dim); font-size: 10px; line-height: 15px; text-align: center; font-variant-numeric: tabular-nums; }
-.navbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.setnav .navbtn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 /* 竖向留白放在 setinner 里；行怎么排按内容列宽算（container 在 setbody 上），不按面板宽。 */
 .setbody { flex: 1; min-width: 0; min-height: 0; overflow: auto; padding: 0 26px; container: settings / inline-size; }
 .setinner { max-width: 620px; margin: 0 auto; padding: 22px 0 40px; }
@@ -971,9 +975,9 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
   .headsearch { display: flex; }
   .navscroll { gap: 2px; align-items: center; }
   .navcap { display: none; }
-  .navbtn { width: 38px; height: 34px; justify-content: center; padding: 0; }
-  .navbtn .nm, .navhits { display: none; }
-  .navbtn[aria-current="page"] { box-shadow: inset 0 0 0 1.5px var(--accent); background: var(--accent-soft); }
+  .setnav .navbtn { width: 38px; height: 34px; justify-content: center; padding: 0; }
+  .setnav .navbtn .nm, .navhits { display: none; }
+  .setnav .navbtn[aria-current="page"] { box-shadow: inset 0 0 0 1.5px var(--accent); background: var(--accent-soft); }
   .setbody { padding: 0 16px; }
 }
 /* 窄面板第二步：说明留着，控件落到下一行、右对齐 */
