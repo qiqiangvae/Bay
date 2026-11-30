@@ -44,12 +44,12 @@ pub struct Entry {
     pub mtime_ms: i64,
     /// 创建时间（birthtime）；文件系统不给时为 0。
     pub born_ms: i64,
-    /// 小写、不带点；`.gitignore` 这类点开头文件为 None。
+    /// 小写、不带点；`.gitignore` 这类点开头文件为 None。符号链接取目标的扩展名。
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ext: Option<String>,
     #[serde(skip_serializing_if = "is_false")]
     pub is_hidden: bool,
-    /// .app/.bundle 等，列表里按单条目展示，交给系统打开。
+    /// .app/.bundle 等，列表里按单条目展示，交给系统打开。符号链接按目标的名字判定。
     #[serde(skip_serializing_if = "is_false")]
     pub is_bundle: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -124,14 +124,28 @@ fn build_entry(path: &Path, show_hidden: bool) -> Option<Entry> {
         return None;
     }
     let readonly = link_meta.permissions().readonly();
+    // 符号链接的扩展名与包类型按目标算：列表要写目标真正的类型，链接形态另有一枚标识。
+    let target_name = symlink_target
+        .as_deref()
+        .and_then(|t| Path::new(t).file_name())
+        .map(|n| n.to_string_lossy().to_string());
+    let ext = match kind {
+        EntryKind::File => path.extension().map(|e| e.to_string_lossy().to_lowercase()),
+        EntryKind::Symlink => target_name
+            .as_deref()
+            .and_then(|n| Path::new(n).extension())
+            .map(|e| e.to_string_lossy().to_lowercase()),
+        EntryKind::Dir => None,
+    };
+    let is_bundle = if kind == EntryKind::Symlink {
+        target_name.as_deref().map(is_bundle_name).unwrap_or(false)
+    } else {
+        is_dir && is_bundle_name(&name)
+    };
     Some(Entry {
         is_hidden,
-        is_bundle: is_dir && is_bundle_name(&name),
-        ext: if kind == EntryKind::File {
-            path.extension().map(|e| e.to_string_lossy().to_lowercase())
-        } else {
-            None
-        },
+        is_bundle,
+        ext,
         name,
         path: path.to_string_lossy().to_string(),
         kind,
@@ -378,6 +392,32 @@ mod tests {
         let note = entries.iter().find(|e| e.name == "Note.MD").unwrap();
         assert_eq!(note.ext.as_deref(), Some("md"));
         assert_eq!(note.kind, EntryKind::File);
+    }
+
+    /// 符号链接的种类按目标算：扩展名取目标的名字，指向 .app 的算包。
+    #[test]
+    fn symlink_reports_target_ext_and_bundle() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        File::create(root.join("photo.heic")).unwrap();
+        fs::create_dir(root.join("Fake.app")).unwrap();
+        std::os::unix::fs::symlink("photo.heic", root.join("照片")).unwrap();
+        std::os::unix::fs::symlink("Fake.app", root.join("应用副本")).unwrap();
+
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let mut entries = Vec::new();
+        read_entries(root.to_str().unwrap(), false, &cancel, |b| {
+            entries.extend(b)
+        })
+        .unwrap();
+        let photo = entries.iter().find(|e| e.name == "照片").unwrap();
+        assert_eq!(photo.kind, EntryKind::Symlink);
+        assert_eq!(photo.ext.as_deref(), Some("heic"));
+        assert!(!photo.is_bundle);
+        let app = entries.iter().find(|e| e.name == "应用副本").unwrap();
+        assert_eq!(app.kind, EntryKind::Symlink);
+        assert!(app.is_bundle);
+        assert!(app.target_is_dir);
     }
 
     /// 序列化省掉默认值：前端按 `undefined` 读，字段名一旦漏掉就是整份协议变了。

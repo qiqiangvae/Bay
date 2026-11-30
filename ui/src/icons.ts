@@ -1,3 +1,4 @@
+import { esc } from './format';
 import type { Entry } from './types';
 
 /** 界面操作图标（描边、吃 currentColor）；文件类型图标在 fileicons.ts。 */
@@ -34,6 +35,8 @@ export const I = {
   // 齿轮是实心图形：路径属性直接覆盖 .g 的描边样式。
   gear: '<svg class="g gearf" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M13.20 6.97 14.96 7.25 14.96 8.75 13.20 9.03 12.41 10.94 13.45 12.39 12.39 13.45 10.94 12.41 9.03 13.20 8.75 14.96 7.25 14.96 6.97 13.20 5.06 12.41 3.61 13.45 2.55 12.39 3.59 10.94 2.80 9.03 1.04 8.75 1.04 7.25 2.80 6.97 3.59 5.06 2.55 3.61 3.61 2.55 5.06 3.59 6.97 2.80 7.25 1.04 8.75 1.04 9.03 2.80 10.94 3.59 12.39 2.55 13.45 3.61 12.41 5.06Z M10.6 8A2.6 2.6 0 1 0 5.4 8A2.6 2.6 0 1 0 10.6 8Z"/></svg>',
   folderPlus: G('<path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/><path d="M8 8.4v3.2M6.4 10h3.2"/>'),
+  /** 符号链接：两节相扣的链环，紧跟在种类文字后面当标识。 */
+  link: G('<path d="M6.4 9.6 9.6 6.4"/><path d="M7.4 4.4 8.8 3a2.8 2.8 0 0 1 4 4l-1.4 1.4"/><path d="M8.6 11.6 7.2 13a2.8 2.8 0 0 1-4-4l1.4-1.4"/>'),
   plus: G('<path d="M8 3v10M3 8h10"/>'),
   pencil: G('<path d="M11.2 2.6 13.4 4.8 5.8 12.4 2.8 13.2 3.6 10.2Z"/>'),
   trash: G('<path d="M3.2 4.6h9.6M6.2 4.6V3.2h3.6v1.4M4.4 4.6l.6 8.2a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.2"/>'),
@@ -88,10 +91,17 @@ const KINDS: Record<string, string> = {
   html: 'HTML 文稿', docx: 'Word 文稿', ipynb: 'Jupyter 笔记本', lock: '锁文件', fig: 'Figma 文稿',
 };
 
+/** 种类：符号链接写的也是目标真正的类型——「这是链接」由标识说，不占类型。 */
 export function kindLabel(entry: Entry): string {
-  if (entry.kind === 'dir') return entry.isBundle ? '应用程序' : '文件夹';
-  if (entry.kind === 'symlink') return '替身';
+  if (entry.isBundle) return '应用程序';
+  if (entry.kind === 'dir' || entry.targetIsDir) return '文件夹';
   const x = entry.ext;
   if (!x) return '文稿';
   return KINDS[x] ?? `${x.toUpperCase()} 文稿`;
+}
+
+/** 种类格：文字（太长就省略号）+ 链接标识；标识放在文字后面，截断只截文字。 */
+export function kindHTML(entry: Entry): string {
+  const label = `<span class="kt">${esc(kindLabel(entry))}</span>`;
+  return entry.kind === 'symlink' ? `${label}${I.link}` : label;
 }

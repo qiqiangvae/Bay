@@ -669,6 +669,10 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .row > div { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-left: 8px; }
 .row > .c-date, .row > .c-size { font-variant-numeric: tabular-nums; }
 .row > .c-size, .head > div:nth-child(3) { justify-content: flex-end; text-align: right; padding-right: 4px; }
+/* 种类格：链接标识跟在类型文字后面；类型长了只截文字，标识不跟着丢 */
+.row > .c-kind { display: flex; align-items: center; gap: 5px; }
+.row > .c-kind .kt { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row > .c-kind svg, .drawer .kind svg { flex: none; width: 11px; height: 11px; stroke-width: 1.4; color: var(--dim); }
 .row.zebra { background-color: var(--row-alt); }
 .row:hover { background: var(--hover); }
 .row > .c-name { display: flex; align-items: center; gap: 6px; padding-left: 6px; }
@@ -679,8 +683,10 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .row.ping::before{content:"";position:absolute;left:0;top:4px;bottom:4px;width:2px;border-radius:2px;background:var(--accent)}
 .row.sel, .row.sel:hover { background: var(--accent-sel); color: #fff; }
 .row.sel .c-date, .row.sel .c-size, .row.sel .c-kind { color: rgba(255, 255, 255, 0.9); }
+.row.sel .c-kind svg { color: rgba(255, 255, 255, 0.9); }
 .pane:not(.focused) .row.sel { background: var(--sel-dim); color: var(--text); }
 .pane:not(.focused) .row.sel .c-date, .pane:not(.focused) .row.sel .c-size, .pane:not(.focused) .row.sel .c-kind { color: var(--dim); }
+.pane:not(.focused) .row.sel .c-kind svg { color: var(--dim); }
 .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dot { width: 7px; height: 7px; flex: none; border-radius: 50%; }
 .ficon { width: 16px; height: 16px; flex: none; display: block; }
@@ -1136,7 +1142,7 @@ html.drag-lock, html.drag-lock * { -webkit-user-select: none !important; user-se
 .drawer .art img.ficon { width: 44px; height: 44px; }
 .drawer .art.multi::after { content: attr(data-n); position: absolute; right: -6px; bottom: -6px; min-width: 22px; height: 22px; padding: 0 5px; border-radius: 11px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 600; display: grid; place-items: center; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.25); }
 .drawer .name { font-size: 13px; font-weight: 600; line-height: 1.35; word-break: break-all; max-width: 100%; }
-.drawer .kind { font-size: 11.5px; color: var(--dim); margin-top: -4px; }
+.drawer .kind { display: flex; align-items: center; justify-content: center; gap: 5px; font-size: 11.5px; color: var(--dim); margin-top: -4px; }
 .drawer .dl { display: grid; grid-template-columns: auto 1fr; gap: 7px 10px; font-size: 12px; padding: 0 2px 4px; }
 .drawer .dl dt { color: var(--dim); white-space: nowrap; padding-top: 1px; }
 .drawer .dl dd { margin: 0; text-align: right; word-break: break-all; font-variant-numeric: tabular-nums; }

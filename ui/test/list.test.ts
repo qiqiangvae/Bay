@@ -19,6 +19,19 @@ const entry: Entry = {
 
 const dir: Entry = { ...entry, name: '项目', kind: 'dir', ext: null, path: '/Users/ada/Desktop/项目' };
 
+describe('种类列', () => {
+  it('符号链接写目标真正的类型，链环跟在后面', () => {
+    const fileLink: Entry = { ...entry, name: '照片', kind: 'symlink', ext: 'heic', symlinkTarget: 'photo.heic' };
+    expect(rowHTML(fileLink, 0, false)).toMatch(/<div class="c-kind"><span class="kt">HEIC 图像<\/span><svg/);
+    const dirLink: Entry = { ...fileLink, name: '项目副本', ext: null, targetIsDir: true };
+    expect(rowHTML(dirLink, 0, false)).toContain('<span class="kt">文件夹</span>');
+    const appLink: Entry = { ...fileLink, name: '应用副本', ext: 'app', isBundle: true, targetIsDir: true };
+    expect(rowHTML(appLink, 0, false)).toContain('<span class="kt">应用程序</span>');
+    // 普通文件没有这枚标识。
+    expect(rowHTML(entry, 0, false)).not.toContain('<div class="c-kind"><span class="kt">TXT 文稿</span><svg');
+  });
+});
+
 describe('进行中的条目标识', () => {
   it('行与瓦片都换成转圈 + 文案，大小列不再显示旧尺寸', () => {
     const row = rowHTML(dir, 0, false, false, '压缩中');
