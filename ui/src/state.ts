@@ -51,7 +51,7 @@ export const CAT_FLAVORS: CatFlavor[] = ['auto', 'latte', 'frappe', 'macchiato',
 export const VIEW_MODES: ViewMode[] = ['list', 'icons', 'columns'];
 export const EDITOR_MODES: EditorMode[] = ['edit', 'preview', 'live'];
 export const PIN_PATH_STYLES: PinPathStyle[] = ['fold', 'initial', 'ellipsis'];
-export const LIST_DENSITIES: ListDensity[] = ['compact', 'normal', 'comfy'];
+export const LIST_DENSITIES: ListDensity[] = ['ultra', 'compact', 'normal', 'comfy'];
 export const LIST_TEXT_SIZES: ListTextSize[] = ['small', 'normal', 'large'];
 /** 新建面板区的五种模式：顺序即设置里的顺序。 */
 export const NEW_GROUP_MODES: NewGroupMode[] = ['current', 'home', 'agent', 'welcome', 'path'];
@@ -63,8 +63,8 @@ export const NEW_GROUP_MODE_LABEL: Record<NewGroupMode, string> = {
   welcome: '欢迎页',
   path: '自定义路径',
 };
-/** 三档行高（px）：列表每一行的高度，也决定一屏看得到几条。 */
-export const ROW_HEIGHT: Record<ListDensity, number> = { compact: 24, normal: 28, comfy: 34 };
+/** 四档行高（px）：列表每一行的高度，也决定一屏看得到几条。 */
+export const ROW_HEIGHT: Record<ListDensity, number> = { ultra: 20, compact: 24, normal: 28, comfy: 34 };
 /** 三档字号（px）：列表正文；表头比它小 1px。 */
 export const LIST_FONT_SIZE: Record<ListTextSize, number> = { small: 12, normal: 12.5, large: 14 };
 /** 没指定字体时的栈；指定了字体时排第一、它兜底。 */
