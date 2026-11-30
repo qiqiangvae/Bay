@@ -154,7 +154,8 @@ h2{font-size:14px;margin:0 0 10px;color:var(--dim);font-weight:600;letter-spacin
   <table>
     <tr><th style="width:150px">什么时候断开</th><td>10 分钟没有任何对话，且<b>当前没有任何 Agent 面板在显示</b>。面板可见时不断开——用户可能正在读。</td></tr>
     <tr><th>断开之后</th><td>进程退出（省掉 claude 的 100–190 MB）。会话 id 留在 <code>agent-conversations.json</code>（索引），对话卡片留在 <code>agent-conversations/&lt;面板 id&gt;.json</code>，每个面板一份。</td></tr>
-    <tr><th>再打开面板</th><td>先按存档画出对话卡片，再对 agent 发 <code>session/load</code>；agent 报 <code>loadSession: true</code> 才发。提示条上的轮数 = 恢复出来的卡片数。</td></tr>
+    <tr><th>再打开面板</th><td>面板真显示出来才读存档：先按存档画出对话卡片，再对 agent 发 <code>session/load</code>；agent 报 <code>loadSession: true</code> 才发。提示条上的轮数 = 恢复出来的卡片数。</td></tr>
+    <tr><th>读存档的时机</th><td>懒加载：启动只读<b>当前工作区里显示着</b>的 Agent 面板，其它面板的对话留在 <code>agent-conversations/</code> 里，等它真被显示（切工作区、切面板区、重新打开）才读。一块面板只读一次。</td></tr>
     <tr><th>恢复失败 / 不支持</th><td>退回 <code>session/new</code>，对话卡片保留但模型看不到上文，提示条换成 B 的样子。</td></tr>
     <tr><th>会话粒度</th><td>每个 Agent 面板一条独立会话（现在是一个全局会话，多个面板共享上下文）。进程仍然只有一个，绝不按面板起进程。</td></tr>
     <tr><th>关掉面板</th><td>不再杀进程：删掉这个面板的会话与存档，进程留给空闲计时器收。</td></tr>
