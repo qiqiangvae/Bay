@@ -12,6 +12,7 @@ import {
   findOf,
   permissionOf,
   setPermission,
+  parseSlashCommand,
   slashMatches,
   toggleTool,
   toggleTray,
@@ -321,6 +322,35 @@ describe('查找与命令表', () => {
     expect(slashMatches('/translate ')).toEqual([]);
     expect(slashMatches('翻译这个文件')).toEqual([]);
     expect(slashMatches('/nope')).toEqual([]);
+  });
+});
+
+describe('命令解析', () => {
+  it('命令后面的参数留得住', () => {
+    expect(parseSlashCommand('/translate 你好')).toEqual({ name: 'translate', args: '你好' });
+    expect(parseSlashCommand('/translate 翻成英文：hello world')).toEqual({
+      name: 'translate',
+      args: '翻成英文：hello world',
+    });
+    expect(parseSlashCommand('/lang en')).toEqual({ name: 'lang', args: 'en' });
+    expect(parseSlashCommand('/nope x')).toEqual({ name: 'nope', args: 'x' });
+  });
+
+  it('光打命令名就是没有参数', () => {
+    expect(parseSlashCommand('/translate')).toEqual({ name: 'translate', args: '' });
+    expect(parseSlashCommand('/translate ')).toEqual({ name: 'translate', args: '' });
+  });
+
+  it('多行原文整段带上，只去掉首尾空白', () => {
+    expect(parseSlashCommand('/translate  第一段\n\n第二段  ')).toEqual({
+      name: 'translate',
+      args: '第一段\n\n第二段',
+    });
+  });
+
+  it('不是命令就返回空', () => {
+    expect(parseSlashCommand('翻译这个文件')).toBeNull();
+    expect(parseSlashCommand('/ translate 你好')).toBeNull();
   });
 });
 
