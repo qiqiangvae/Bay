@@ -287,6 +287,11 @@ describe('窗口工具栏', () => {
     const html = toolbarHTML(toolbarCtx());
     expect(html).toContain('data-wview="list" aria-label="列表" data-tip="列表" aria-pressed="true"');
     expect(html).toContain('data-wview="icons"');
+    // 两段里恰好一枚亮着：.seg 的选中态只认 class="on"，漏了就像两个都按着。
+    expect(html.match(/class="on"/g)).toHaveLength(1);
+    const icons = toolbarHTML(toolbarCtx({ page: page('icons') }));
+    expect(icons).toMatch(/data-wview="icons"[^>]*class="on"/);
+    expect(icons).toMatch(/data-wview="list"[^>]*aria-pressed="false"/);
     expect(html).toContain('data-tip="排序：名称 ↑"');
     expect(html).toMatch(/data-wact="hidden"[^>]*aria-pressed="false"/);
     const on = toolbarHTML(toolbarCtx({ showHidden: true }));

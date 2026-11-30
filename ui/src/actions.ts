@@ -345,9 +345,11 @@ export function toolbarHTML(c: ToolbarCtx): string {
   </span>`;
 
   // 显示方式用两段控件：当前模式直接可读，不再靠按钮换自己的图标。
+  // 选中态和 .seg 的其它用法一样，靠 class="on" 亮；aria-pressed 只给读屏。
+  const isList = c.page.mode === 'list';
   const view = `<div class="seg inbar" role="group" aria-label="显示方式">
-    <button data-wview="list" aria-label="列表" data-tip="列表" aria-pressed="${c.page.mode === 'list'}">${I.list}</button>
-    <button data-wview="icons" aria-label="图标" data-tip="图标" aria-pressed="${c.page.mode === 'icons'}">${I.grid}</button>
+    <button data-wview="list" aria-label="列表" data-tip="列表" aria-pressed="${isList}" class="${isList ? 'on' : ''}">${I.list}</button>
+    <button data-wview="icons" aria-label="图标" data-tip="图标" aria-pressed="${!isList}" class="${isList ? '' : 'on'}">${I.grid}</button>
   </div>`;
 
   const sortTitle = `排序：${SORT_LABEL[c.page.sort.key]} ${c.page.sort.dir === 1 ? '↑' : '↓'}`;
