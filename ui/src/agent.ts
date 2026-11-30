@@ -953,7 +953,7 @@ function noticeHTML(notice: HistoryNotice | null): string {
   if (!notice) return '';
   if (notice.kind === 'restored') {
     const rounds = notice.count ? ` · <b>${notice.count}</b> 轮对话` : '';
-    return `<div class="chatnote"><span class="ico">↺</span><span>已恢复上次会话${rounds}，模型仍记得上文。</span></div>`;
+    return `<div class="chatnote"><span class="ico">↺</span><span>已恢复上次会话${rounds}。</span></div>`;
   }
   return `<div class="chatnote warn"><span class="ico">!</span><span>这个 agent 不支持恢复历史：<b>已开新会话</b>，上面的记录只是存档，模型看不到。</span></div>`;
 }
