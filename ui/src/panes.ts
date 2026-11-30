@@ -323,11 +323,12 @@ export function paintRows(pageId: string): void {
 function paintColumns(pageId: string, listEl: HTMLElement, rowsEl: HTMLElement): void {
   const page = pageById(ws(), pageId);
   if (!isDirPage(page)) return;
-  const dirs = columnDirs(page);
-  ensureColumns(page);
+  const view = viewOf(pageId);
+  const dirs = columnDirs(page, view);
+  ensureColumns(page, view);
   rowsEl.className = 'rows cols';
   rowsEl.style.height = '';
-  rowsEl.innerHTML = columnsHTML(page, viewOf(pageId), {
+  rowsEl.innerHTML = columnsHTML(page, view, {
     cut: cutPaths(),
     busy: (path) => busy.get(path) ?? null,
     trashPath: store.places.find((item) => item.key === 'trash')?.path,
@@ -398,6 +399,11 @@ export function paintSelection(pageId: string): void {
   const el = paneElement(pageId);
   if (!el) return;
   const page = pageById(ws(), pageId);
+  // 分栏视图里「选中了什么」会决定右边要不要多一栏（选中的那个目录的内容），所以整块重画。
+  if (page?.mode === 'columns' && !view.search) {
+    paintRows(pageId);
+    return;
+  }
   el.querySelectorAll<HTMLElement>('[data-name]').forEach((node) => {
     // 分栏视图的祖先栏按名字可能撞上当前栏的选中项，那不是一块的行。
     if (node.dataset.colDir && page && !samePath(node.dataset.colDir, page.path)) {
