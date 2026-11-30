@@ -17,7 +17,6 @@ import type {
   GlassTier,
   ListDensity,
   ListTextSize,
-  MaxHint,
   NewGroupMode,
   Page,
   PageDefaults,
@@ -64,7 +63,6 @@ export const NEW_GROUP_MODE_LABEL: Record<NewGroupMode, string> = {
   welcome: '欢迎页',
   path: '自定义路径',
 };
-export const MAX_HINTS: MaxHint[] = ['top', 'foot', 'pill'];
 /** 三档行高（px）：列表每一行的高度，也决定一屏看得到几条。 */
 export const ROW_HEIGHT: Record<ListDensity, number> = { compact: 24, normal: 28, comfy: 34 };
 /** 三档字号（px）：列表正文；表头比它小 1px。 */
@@ -164,8 +162,6 @@ export type Store = {
   compareOpenPlace: CompareOpenPlace;
   /** 结果面板打开时落在哪个视图：原文 / 译文 / 对照。 */
   resultView: ResultView;
-  /** 撑满一块面板时，「有面板被隐藏」的提示形态。 */
-  maxHint: MaxHint;
   /** 对照里上下两块是否按相同比例同步滚动。 */
   compareSyncScroll: boolean;
   /** 命中缓存就直接复用上次结果；关掉＝每次都重新请求。 */
@@ -235,7 +231,6 @@ export const store: Store = {
   translateRules: '',
   compareOpenPlace: 'group',
   resultView: 'trans',
-  maxHint: 'top',
   compareSyncScroll: true,
   cacheEnabled: true,
   updateAutoDownload: true,
@@ -483,7 +478,6 @@ export function serializeState() {
     translateRules: store.translateRules,
     compareOpenPlace: store.compareOpenPlace,
     resultView: store.resultView,
-    maxHint: store.maxHint,
     compareSyncScroll: store.compareSyncScroll,
     cacheEnabled: store.cacheEnabled,
     updateAutoDownload: store.updateAutoDownload,
@@ -719,7 +713,6 @@ export function restoreState(raw: unknown): boolean {
   store.translateRules = cleanPrompt(data.translateRules);
   store.compareOpenPlace = data.compareOpenPlace === 'ownGroup' ? 'ownGroup' : 'group';
   store.resultView = data.resultView === 'src' || data.resultView === 'cmp' ? data.resultView : 'trans';
-  store.maxHint = pick(MAX_HINTS, data.maxHint, 'top');
   // 默认开：字段缺失按开处理。
   store.compareSyncScroll = data.compareSyncScroll !== false;
   store.cacheEnabled = data.cacheEnabled !== false;

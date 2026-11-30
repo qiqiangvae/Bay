@@ -27,8 +27,6 @@ export type CatFlavor = 'auto' | 'latte' | 'frappe' | 'macchiato' | 'mocha';
 export type ConflictPolicy = 'ask' | 'replace' | 'skip';
 /** 翻译完成后自动打开对照面板的位置：当前面板区右侧，或单独一个面板区。 */
 export type CompareOpenPlace = 'group' | 'ownGroup';
-/** 撑满一块面板时，「同区还有面板被隐藏」用哪种形态提醒：顶部条 / 底部条 / 悬浮药丸。 */
-export type MaxHint = 'top' | 'foot' | 'pill';
 /** 文件剪贴板：一批绝对路径加一个意图。只活在前端内存里，不写 state.json。 */
 /** 文件剪贴板：pbCount 是写进系统剪贴板时的 changeCount，用来认出系统那份还是不是我们的。 */
 export type Clipboard = { mode: 'copy' | 'cut'; paths: string[]; pbCount: number };

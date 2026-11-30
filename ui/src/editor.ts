@@ -23,7 +23,7 @@ import { baseName, esc, pretty } from './format';
 import { I } from './icons';
 import { ipc } from './ipc';
 import { tableField } from './mdtables';
-import { paneButtonsHTML } from './panehead';
+import { paneChromeHTML } from './panehead';
 import { store, toFsError, ws } from './state';
 import { defaultEditorMode as modeFor, HIGHLIGHT_LABEL, highlightKind, isJsonName, isMarkdownName, type HighlightKind } from './textfile';
 import type { EditorMode, Page, TextFile } from './types';
@@ -109,7 +109,7 @@ function toolsInner(pageId: string, view: EditorViewState | undefined): string {
     ? `<span class="seg ed-seg">${modeButton('edit', '编辑')}${modeButton('preview', '预览')}${modeButton('live', '实时')}</span>`
     : '';
   const format = usable && isJsonName(name) ? `<button class="pb-btn wide" data-pact="ed-format" title="格式化成 2 空格缩进">格式化</button>` : '';
-  return `${format}${seg}${paneButtonsHTML(pageId)}<button class="pb-btn" data-pact="more" title="面板菜单">${I.more}</button>`;
+  return `${format}${seg}${paneChromeHTML(pageId)}<button class="pb-btn" data-pact="more" title="面板菜单">${I.more}</button>`;
 }
 
 /** 面板骨架。内容由 paintEditor 往 `.ed-host` 里挂 CodeMirror。 */

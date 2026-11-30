@@ -1125,7 +1125,7 @@ function maximizePane(pageId: string): void {
   renderAll();
 }
 
-/** 指引条上的「显示全部」：把同区其它面板放回来。 */
+/** 面板头 chip 上的「显示全部」：把同区其它面板放回来。 */
 function showAllPanes(): void {
   clearMaximize();
   renderAll();

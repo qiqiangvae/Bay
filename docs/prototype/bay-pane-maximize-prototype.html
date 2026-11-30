@@ -19,7 +19,7 @@
   }
   .top { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
   .top h1 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: .2px; }
-  .top p { margin: 3px 0 0; font-size: 12px; line-height: 1.65; color: rgba(255,255,255,.62); max-width: 820px; }
+  .top p { margin: 3px 0 0; font-size: 12px; line-height: 1.65; color: rgba(255,255,255,.62); max-width: 860px; }
   .top .sp { margin-left: auto; }
   .ctl { display: flex; align-items: center; gap: 9px; color: #fff; font-size: 11.5px; flex-wrap: wrap; margin-bottom: 10px; }
   .ctl .lbl { color: rgba(255,255,255,.5); min-width: 62px; }
@@ -30,7 +30,8 @@
   .tbtn:hover { background: rgba(255,255,255,.16); }
   .stage { display: flex; gap: 22px; align-items: flex-start; flex-wrap: wrap; }
   /* 外壳是深色舞台，窗口里的文字颜色要拉回 app 的 --text，别让白字漏进去 */
-  .win { width: 1000px; height: 620px; flex: none; color: var(--text); box-shadow: 0 30px 70px rgba(0,0,0,.5), 0 0 0 .5px rgba(0,0,0,.4); }
+  .win { width: 1000px; height: 620px; flex: none; color: var(--text); box-shadow: 0 30px 70px rgba(0,0,0,.5), 0 0 0 .5px rgba(0,0,0,.4); transition: width .18s ease; }
+  .win.narrow { width: 640px; height: 520px; }
   /* 系统交通灯 app 里由窗口画，原型自己摆三颗 */
   .lights { padding-left: 14px; gap: 8px; }
   .lights .l { width: 12px; height: 12px; flex: none; border-radius: 50%; box-shadow: inset 0 0 0 .5px rgba(0,0,0,.12); }
@@ -44,51 +45,7 @@
   .notes h2 { margin: 0 0 6px; font-size: 12.5px; color: rgba(255,255,255,.88); }
   .notes .cap { display: block; margin: 12px 0 4px; color: rgba(255,255,255,.4); font-size: 10.5px; letter-spacing: .3px; }
 
-  /* ===================== 提案：面板头的两个按钮 + 隐藏指引 ===================== */
-
-  /* 面板头右端的两枚按钮和表头其它按钮同一尺寸，图标 16px，和 ⋯ / 过滤 icon 一致 */
-  .pax { display: flex; align-items: center; gap: 2px; flex: none; }
-
-  /* 方案 1：面板区顶部一条提示（跟着面板区同宽，压在面板上方，不盖内容） */
-  .maxhint {
-    flex: none; display: flex; align-items: center; gap: 8px; height: 28px; margin: 0 0 6px;
-    padding: 0 10px; border-radius: 7px; background: var(--accent-soft); color: var(--accent);
-    font-size: 12px; min-width: 0;
-  }
-  .maxhint .g { width: 14px; height: 14px; flex: none; color: var(--accent); }
-  .maxhint b { font-weight: 600; white-space: nowrap; }
-  .maxhint .names { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); opacity: .55; font-size: 11.5px; }
-  .maxhint .mh-btn {
-    margin-left: auto; flex: none; height: 21px; padding: 0 9px; border: 0.5px solid var(--accent);
-    border-radius: 5px; background: transparent; color: var(--accent); font: inherit; font-size: 11.5px; font-weight: 600; cursor: default;
-  }
-  .maxhint .mh-btn:hover { background: var(--accent); color: #fff; }
-
-  /* 方案 2：底部一条（照搜索态 .skiprow 的样子：贴着面板区底边，最省事也最不抢眼） */
-  .maxfoot {
-    flex: none; display: flex; align-items: center; gap: 7px; height: 30px; margin: 6px 0 0;
-    padding: 0 10px; border-top: 0.5px solid var(--line); background: var(--bg); color: var(--dim); font-size: 11.5px;
-  }
-  .maxfoot .g { width: 13px; height: 13px; flex: none; }
-  .maxfoot b { color: var(--text); font-weight: 600; }
-  .maxfoot .names { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .maxfoot .link { margin-left: auto; flex: none; border: 0; background: transparent; color: var(--accent); font: inherit; font-size: 11.5px; cursor: default; }
-  .maxfoot .link:hover { text-decoration: underline; }
-
-  /* 方案 3：悬浮药丸（浮在最大化面板的底部中央，不占布局） */
-  .maxpill {
-    position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 8;
-    display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 6px 0 10px;
-    border-radius: 999px; background: rgba(20,20,22,.82); color: #fff; font-size: 11.5px;
-    box-shadow: 0 6px 20px rgba(0,0,0,.3); backdrop-filter: blur(12px);
-  }
-  .maxpill .g { width: 13px; height: 13px; flex: none; color: #fff; }
-  .maxpill .names { color: rgba(255,255,255,.62); max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .maxpill .mh-btn { flex: none; height: 20px; padding: 0 9px; border: 0; border-radius: 999px; background: rgba(255,255,255,.16); color: #fff; font: inherit; font-size: 11px; font-weight: 600; cursor: default; }
-  .maxpill .mh-btn:hover { background: rgba(255,255,255,.26); }
-
-  /* 最大化态：面板区改成一列（提示条 + 面板），单面板不再画焦点框 */
-  .panes.maxed { flex-direction: column; position: relative; }
+  /* 面板头的 ⤢ / × / 撑满指引都吃 ui/src/style.css（已落进真实样式），原型不再自带一份副本 */
 </style>
 </head>
 <body>
@@ -130,7 +87,7 @@
     <h1>面板头：最大化 / 关闭（PROTOTYPE）</h1>
     <p>
       面板表头右端加两枚按钮：<b>⤢ 最大化</b>（撑满当前面板区、同区其它面板隐藏，图标变回 ⤡）与 <b>× 关闭</b>（与 ⌘W 同义）。
-      下面可以直接点面板头里的图标试；最大化后「有面板被隐藏」的指引有三种，做成设置项（设置 → 侧栏与标签 ▸ 面板区），默认顶部提示条。
+      撑满后「有面板被隐藏」的指引<b>就长在面板头里</b>——不再另起一条横条，省掉那 28px；点整块 chip 或 ⤡ 都能把藏起来的面板叫回来。
     </p>
   </div>
   <span class="sp"></span>
@@ -138,13 +95,11 @@
 </div>
 
 <div class="ctl">
-  <span class="lbl">隐藏指引</span>
-  <div class="seg" id="segHint">
-    <button data-hint="top" class="on">顶部提示条（默认）</button>
-    <button data-hint="foot">底部条</button>
-    <button data-hint="pill">悬浮药丸</button>
+  <span class="lbl">窗口</span>
+  <div class="seg" id="segWidth">
+    <button data-narrow="0" class="on">宽 1000</button>
+    <button data-narrow="1">窄 640</button>
   </div>
-  <span style="color:rgba(255,255,255,.42);font-size:11px">＝ 设置 → 侧栏与标签 ▸ 面板区 · 最大化后的提示</span>
   <button class="tbtn" id="reset" style="margin-left:8px">复位成未最大化</button>
 </div>
 
@@ -225,7 +180,7 @@
   <div class="notes">
     <h2>行为口径</h2>
     <ul>
-      <li><b>最大化只作用当前面板区</b>：这一块里的其它面板原地隐藏（布局树、比例、滚动位置、选中都不动），点 ⤡ 或「显示全部」原样回来。切到别的面板区不受影响，切回来仍是最小化前那块看着像最大化的样子。</li>
+      <li><b>最大化只作用当前面板区</b>：这一块里的其它面板原地隐藏（布局树、比例、滚动位置、选中都不动），点 ⤡、面板头里那块 chip 都能原样回来。切到别的面板区不受影响，切回来还是撑满的样子。</li>
       <li><b>不写 state.json</b>：重启回到分栏。最大化是「临时看一眼」，不是布局编辑；想永久只留一块，用面板菜单里的「单栏」（那个会真的收掉其它面板）。</li>
       <li><b>× 与 ⌘W 同义</b>：普通标签连页面一起关；固定标签复位回固定路径、留着侧栏那一条。关掉正在最大化的那块，最大化自动解除。</li>
       <li><b>只有一块面板时不出 ⤢</b>：没有什么可撑满，按钮直接不渲染（禁用态看着像坏了）。设置页永远独占面板区，所以它只有 ×。</li>
@@ -234,18 +189,23 @@
     </ul>
     <span class="cap">已定</span>
     <ul>
-      <li>排布固定 <b>过滤 ⤢ × ⋯</b>：两枚按钮紧贴过滤 icon 左侧，⋯ 保持在最外沿；五处面板表头（目录 / Agent / 结果 / 编辑 / 设置）同一套。</li>
-      <li>指引的三种形态都做，<b>归到设置</b>：设置 →「侧栏与标签」▸ 面板区 ·「最大化后的提示」，三选一，默认顶部提示条。</li>
-      <li>本轮<b>不新增快捷键</b>：最大化只用按钮和指引条上的「显示全部」，关闭就是既有的 ⌘W。要键盘入口可以后面再加（比如 <code>⌘⇧M</code>）。</li>
+      <li>排布固定 <b>面包屑 · 隐藏指引 · 过滤 ⤢ × ⋯</b>：两枚按钮紧贴过滤 icon 左侧、⋯ 在最外沿；五处面板表头（目录 / Agent / 结果 / 编辑 / 设置）同一套。指引只在撑满时出现，就在它前面。</li>
+      <li>指引<b>只有一种形态</b>，长在面板头里，不占内容高度：现在撑满会同时出现「28px 提示条 + 33px 面板头」，而撑满的全部意义是内容多点地方——省掉那一条，其余面板怎么被藏的一行字仍旧说得很清楚。</li>
+      <li>因此<b>不再有「最大化后的提示」设置项</b>：顶部条 / 底部条 / 悬浮药丸三选一取消，<code>state.json</code> 里旧的 <code>maxHint</code> 值不再读取（留着不报错，下次保存就没了）。</li>
+      <li>chip 自己就写清了两个事实：有 N 块面板被藏（不是没了）、怎么叫回来。被藏的名字进 tooltip，撑满的面板头是稀缺宽度，名字不配占一行。</li>
+      <li>chip 里<b>不画 ⤡ 图标</b>：右边就是 ⤡ 那枚恢复按钮，同一支箭头画两遍像坏了。</li>
+      <li>挤不下时<b>先收「显示全部」四个字</b>，只留「⤡ 已隐藏 N 块」（面板头窄于 470px 触发）——整块 chip 一直可点，不会出现截成半个词的标签。</li>
+      <li>本轮<b>不新增快捷键</b>：最大化只用按钮和 chip，关闭就是既有的 ⌘W。要键盘入口可以后面再加（比如 <code>⌘⇧M</code>）。</li>
     </ul>
     <span class="cap">落点</span>
     <ul>
-      <li><code>ui/src/icons.ts</code>：新增 <code>max</code> / <code>restore</code> / <code>close</code> 三枚图标。</li>
-      <li><code>ui/src/panes.ts</code>：<code>renderPanes</code> 按「当前面板区 + 最大化的页面 id」决定渲染整棵树还是单块 + 指引条；运行期状态 <code>maximizedPane</code> 只活在前端内存。</li>
-      <li><code>ui/src/agent.ts</code> / <code>editor.ts</code> / <code>settings.ts</code> / <code>panes.ts</code>：五处面板表头都插同一组按钮（设置页原先那枚 <code>×</code> 换成这一组）。</li>
+      <li><code>ui/src/icons.ts</code>：<code>max</code> / <code>restore</code> / <code>close</code> 三枚图标。</li>
+      <li><code>ui/src/panehead.ts</code>：撑满状态与 <code>maximizedPane()</code>；<code>paneChromeHTML(pageId)</code> 一次吐出「指引 chip（仅撑满时）+ ⤢/⤡ + ×」，注入面板头；<code>maximizedHTML</code> / <code>hintHTML</code> 删掉。</li>
+      <li><code>ui/src/panes.ts</code>：<code>renderPanes</code> 撑满时只画那一块（不再拼提示条），<code>data-count</code> 按 1 算。</li>
+      <li><code>ui/src/agent.ts</code> / <code>editor.ts</code> / <code>settings.ts</code>：五处面板表头都插同一组 chrome（设置页原先那枚 <code>×</code> 换成这一组）。</li>
       <li><code>ui/src/main.ts</code>：<code>data-pact="maximize"</code> / <code>"close"</code> / <code>data-restore-panes</code> 的分发；分栏与自动开面板前解除最大化；最大化期间搬运目标与工具栏面板计数按 1 算。</li>
-      <li><code>ui/src/state.ts</code> + <code>ui/src/settings.ts</code>：设置项 <code>maxHint</code>（<code>'top' | 'foot' | 'pill'</code>，默认 <code>'top'</code>），写进 <code>state.json</code>。</li>
-      <li><code>ui/src/style.css</code>：<code>.pax</code>、<code>.maxhint</code>（或所选方案的那条）、<code>.panes.maxed</code>。</li>
+      <li><code>ui/src/state.ts</code> + <code>ui/src/settings.ts</code>：删掉 <code>maxHint</code>（<code>MAX_HINTS</code>、<code>Store</code> 字段、默认值、序列化/读取、设置行）。</li>
+      <li><code>ui/src/style.css</code>：<code>.pax</code> + <code>.maxchip</code>；<code>.maxhint</code> / <code>.maxfoot</code> / <code>.maxpill</code> 与 <code>.panes</code> 的撑满改动一起删。</li>
     </ul>
   </div>
 </div>
@@ -285,11 +245,37 @@ const FICON = {
   doc: '<svg class="ficon" viewBox="0 0 32 32"><path d="M8 3h11.4L25 8.6V28a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z" fill="#fff" stroke="rgba(0,0,0,.24)"/><path d="M19.4 3v5.6H25" fill="none" stroke="rgba(0,0,0,.24)"/><rect x="11" y="17" width="10" height="3.4" rx="1.7" fill="#b0b0b6"/></svg>',
 };
 
-const state = { hint: 'top', max: null, focus: 'dir' };
+/* 深链接方便贴截图：?max=dir&narrow=1&theme=dark */
+const q = new URLSearchParams(location.search);
+if (q.get('theme') === 'dark') document.documentElement.dataset.theme = 'dark';
+const state = {
+  narrow: q.get('narrow') === '1',
+  max: ['dir', 'src', 'agent'].includes(q.get('max')) ? q.get('max') : null,
+  focus: q.get('max') || 'dir',
+};
 
 const g = (id, cls = 'g') => `<svg class="${cls}"><use href="#i-${id}"/></svg>`;
 
-/** 提案的两枚按钮：⤢/⤡ + ×。排布 A 放在 ⋯ 之前，B 放在 ⋯ 之后。 */
+const labelOf = (key) => (key === 'agent' ? 'Agent' : PANES[key].name);
+
+/** 撑满时藏在同区的面板：chip 靠这份清单说话。 */
+function hiddenKeys() {
+  return state.max ? ['dir', 'src', 'agent'].filter((key) => key !== state.max) : [];
+}
+
+/** 指引 chip：整块可点，tooltip 里点名谁被藏了。没撑满就没有这一块。 */
+function chipHTML() {
+  if (!state.max) return '';
+  const hidden = hiddenKeys();
+  const names = hidden.map(labelOf).join(' · ');
+  const title = `已隐藏 ${hidden.length} 块面板：${names}——点一下显示全部`;
+  // 不带图标：紧挨着就是 ⤡ 那枚恢复按钮，同一个图形画两遍只会像坏了。
+  return `<button class="maxchip" data-restore="1" title="${title}">` +
+    `<span class="lab">已隐藏 ${hidden.length} 块</span>` +
+    `<span class="go">显示全部</span></button>`;
+}
+
+/** 面板头右端那两枚：⤢/⤡ + ×。 */
 function paxHTML(pageId) {
   const maxed = state.max === pageId;
   return `<span class="pax">` +
@@ -309,14 +295,14 @@ function crumbsHTML(items) {
 function dirPaneHTML(p) {
   const focused = state.focus === p.key;
   const more = `<button class="pb-btn" title="面板菜单">${g('more')}</button>`;
-  const pax = paxHTML(p.key);
   return `<section class="pane${focused ? ' focused' : ''}" data-pane="${p.key}">
     <div class="pathbar">
       <button class="navbtn" title="后退 ⌘[" ${p.key === 'dir' ? '' : 'disabled'}>${g('chevL')}</button>
       <button class="navbtn" title="前进 ⌘]">${g('chevR')}</button>
       <div class="crumbs">${crumbsHTML(p.crumbs)}</div>
+      ${chipHTML()}
       <div class="fbox"><button class="ico" title="过滤 /">${g('search')}</button><span class="slot"><input class="search" placeholder="过滤" tabindex="-1"></span></div>
-      ${pax}${more}
+      ${paxHTML(p.key)}${more}
     </div>
     <div class="list">
       <div class="head">
@@ -337,13 +323,12 @@ function dirPaneHTML(p) {
 function agentPaneHTML() {
   const focused = state.focus === 'agent';
   const more = `<button class="pb-btn" title="面板菜单">${g('more')}</button>`;
-  const pax = paxHTML('agent');
   return `<section class="pane agent${focused ? ' focused' : ''}" data-pane="agent">
     <div class="pathbar">
       <span class="agent-head">${g('spark')}<button class="agent-pick" title="选择 agent"><span>Claude Code</span>${g('chevD')}</button></span>
       <span class="agent-status live">可用</span>
       <button class="pb-btn" title="刷新对话 · 清空记录并开新会话">${g('rotate')}</button>
-      ${pax}${more}
+      ${chipHTML()}${paxHTML('agent')}${more}
     </div>
     <div class="chatwrap">
       <div class="chat">
@@ -365,49 +350,29 @@ function agentPaneHTML() {
 
 const paneHTML = { dir: dirPaneHTML, src: dirPaneHTML, agent: agentPaneHTML };
 
-function hiddenHTML(hidden, kind) {
-  const names = hidden.map((key) => (key === 'agent' ? 'Agent' : PANES[key].name)).join(' · ');
-  const count = hidden.length;
-  const icon = g('restore');
-  if (kind === 'top') {
-    return `<div class="maxhint">${icon}<b>已隐藏 ${count} 块面板</b><span class="names">${names}</span>` +
-      `<button class="mh-btn" data-restore="1">显示全部</button></div>`;
-  }
-  if (kind === 'foot') {
-    return `<div class="maxfoot">${icon}<b>已隐藏 ${count} 块面板</b><span class="names">${names}</span>` +
-      `<button class="link" data-restore="1">显示全部</button></div>`;
-  }
-  return `<div class="maxpill">${icon}<b>已隐藏 ${count} 块面板</b><span class="names">${names}</span>` +
-    `<button class="mh-btn" data-restore="1">显示全部</button></div>`;
-}
-
 function render() {
   const panes = document.getElementById('panes');
-  const all = ['dir', 'src', 'agent'];
   const max = state.max;
   if (max) {
-    const hidden = all.filter((key) => key !== max);
-    panes.className = 'panes maxed';
-    panes.dataset.count = '1';
-    const pane = paneHTML[max](max === 'agent' ? undefined : PANES[max]);
-    panes.innerHTML = state.hint === 'top' ? hiddenHTML(hidden, 'top') + pane
-      : pane + hiddenHTML(hidden, state.hint);
-  } else {
     panes.className = 'panes';
-    panes.dataset.count = '3';
-    panes.innerHTML =
-      `<div class="split h">
-        <div class="cell" style="flex:0.5">${dirPaneHTML(PANES.dir)}</div>
-        <div class="grip" title="拖动调整比例"></div>
-        <div class="cell" style="flex:0.5">
-          <div class="split v">
-            <div class="cell" style="flex:0.45">${dirPaneHTML(PANES.src)}</div>
-            <div class="grip" title="拖动调整比例"></div>
-            <div class="cell" style="flex:0.55">${agentPaneHTML()}</div>
-          </div>
-        </div>
-      </div>`;
+    panes.dataset.count = '1';
+    panes.innerHTML = paneHTML[max](max === 'agent' ? undefined : PANES[max]);
+    return;
   }
+  panes.className = 'panes';
+  panes.dataset.count = '3';
+  panes.innerHTML =
+    `<div class="split h">
+      <div class="cell" style="flex:0.5">${dirPaneHTML(PANES.dir)}</div>
+      <div class="grip" title="拖动调整比例"></div>
+      <div class="cell" style="flex:0.5">
+        <div class="split v">
+          <div class="cell" style="flex:0.45">${dirPaneHTML(PANES.src)}</div>
+          <div class="grip" title="拖动调整比例"></div>
+          <div class="cell" style="flex:0.55">${agentPaneHTML()}</div>
+        </div>
+      </div>
+    </div>`;
 }
 
 document.getElementById('panes').addEventListener('click', (event) => {
@@ -439,12 +404,12 @@ document.getElementById('panes').addEventListener('click', (event) => {
   }
 });
 
-document.getElementById('segHint').addEventListener('click', (event) => {
-  const btn = event.target.closest('button[data-hint]');
+document.getElementById('segWidth').addEventListener('click', (event) => {
+  const btn = event.target.closest('button[data-narrow]');
   if (!btn) return;
-  state.hint = btn.dataset.hint;
+  state.narrow = btn.dataset.narrow === '1';
+  document.getElementById('win').classList.toggle('narrow', state.narrow);
   [...btn.parentElement.children].forEach((b) => b.classList.toggle('on', b === btn));
-  render();
 });
 document.getElementById('reset').addEventListener('click', () => {
   state.max = null;
@@ -455,6 +420,11 @@ document.getElementById('theme').addEventListener('click', () => {
   el.dataset.theme = el.dataset.theme === 'dark' ? 'light' : 'dark';
 });
 
+// 深链接进来时窗口宽度要跟 state 对齐
+if (state.narrow) {
+  document.getElementById('win').classList.add('narrow');
+  [...document.querySelectorAll('#segWidth button')].forEach((b) => b.classList.toggle('on', b.dataset.narrow === '1'));
+}
 render();
 </script>
 </body>
