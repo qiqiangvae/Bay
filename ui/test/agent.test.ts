@@ -166,6 +166,33 @@ describe('翻译卡片的状态与流式', () => {
   });
 });
 
+describe('卡片动作条', () => {
+  beforeEach(() => forgetConversation(PAGE));
+
+  it('只留图标：文字进气泡与 aria-label，按钮里不再有字', () => {
+    beginCard(PAGE, REQ, '翻译 · 报告.pdf', '简体中文');
+    applyUpdate({ requestId: REQ, kind: 'done', text: '季度营收环比增长 12%。', stopReason: 'end_turn' });
+
+    const html = chatHTML(PAGE);
+    const acts = html.slice(html.indexOf('class="card-acts"'));
+
+    // 四个按钮，里头只有一枚 svg；文案全在 data-tip / aria-label 上。
+    const buttons = acts.match(/<button[\s\S]*?<\/button>/g) ?? [];
+    expect(buttons).toHaveLength(4);
+    for (const button of buttons) {
+      const tag = button.slice(0, button.indexOf('>') + 1);
+      expect(tag).toContain('data-tip="');
+      expect(tag).toContain('aria-label="');
+      expect(button.slice(tag.length)).toMatch(/^<svg[\s\S]*<\/svg><\/button>$/);
+    }
+    expect(acts).toContain('data-tip="在面板中打开"');
+    expect(acts).toContain('data-sub="⌥ 点击开到新面板区"');
+    expect(acts).toContain('data-tip="复制"');
+    expect(acts).toContain('data-tip="导出"');
+    expect(acts).toContain('data-tip="重试"');
+  });
+});
+
 describe('工具行与授权卡', () => {
   beforeEach(() => forgetConversation(PAGE));
 
