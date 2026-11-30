@@ -250,6 +250,9 @@ describe('各模块内容', () => {
     expect(settings.settingsPaneHTML('p_settings')).toContain('class="fontinput"');
     expect(settings.settingsPaneHTML('p_settings')).toContain('placeholder="系统默认"');
 
+    expect(settings.applySetting('listDensity', 'ultra')).toBe(true);
+    expect(state.rowHeight()).toBe(20);
+    expect(settings.settingsPaneHTML('p_settings')).toContain('>20px</span>');
     expect(settings.applySetting('listDensity', 'comfy')).toBe(true);
     expect(state.rowHeight()).toBe(34);
     expect(settings.settingsPaneHTML('p_settings')).toContain('>34px</span>');
