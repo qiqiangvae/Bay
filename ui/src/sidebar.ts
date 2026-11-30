@@ -1,3 +1,4 @@
+import { clearAttention, hasAttention } from './agent';
 import { abbrevPath, baseName, esc, fmtBytes, isWithin, pretty, samePath } from './format';
 import { darkIcon, darkLabel } from './actions';
 import { I, PLACE_ICON } from './icons';
@@ -82,8 +83,11 @@ function pageItemHTML(page: Page, key: string): string {
   // 固定标记只画在有组色的固定行上：关着的固定行没有组色，本来就能认；而锚行后面跟着同组
   // 临时标签时，要靠这枚标记分出哪一行关掉后回原位、哪一行关掉就删。
   const mark = page.pinned && open ? `<span class="pinmark" title="固定标签">${I.pin}</span>` : '';
-  return `<div class="${cls}"${gc} data-page="${page.id}"${drop} title="${esc(tip)}">
-      <span class="g">${icon}</span><span class="nm${drift ? ' two' : ''}">${blocks}</span>${mark}${close}${key}
+  // 这枚标签上压着一轮没看过的回复：行尾一枚点（× 出现时它在左边），切回这枚标签才灭。
+  const attn = hasAttention(page.id);
+  const dot = attn ? '<span class="attn" aria-hidden="true"></span>' : '';
+  return `<div class="${cls}"${gc} data-page="${page.id}"${drop} title="${esc(tip)}${attn ? ' · 有新回复' : ''}">
+      <span class="g">${icon}</span><span class="nm${drift ? ' two' : ''}">${blocks}</span>${dot}${mark}${close}${key}
     </div>`;
 }
 
@@ -104,10 +108,13 @@ function railItemHTML(page: Page): string {
   const open = groupIndexOf(w, page.id) >= 0;
   const focused = page.id === w.focused;
   const color = open ? groupColor(w, page.id) : null;
+  const attn = hasAttention(page.id);
   const { title, sub } = railLabel(page, open);
   const drift = page.pinned && page.kind === 'dir' && open && page.path !== page.pinPath;
   const gc = color ? ` data-gc="${color}"` : '';
-  return `<button type="button" class="page-item rtile${focused ? ' focused' : ''}${drift ? ' drift' : ''}"${gc} data-page="${page.id}" aria-label="${esc(sub ? `${title} — ${sub}` : title)}" data-tip="${esc(title)}" data-sub="${esc(sub)}"><span class="g">${pageIcon(page)}</span></button>`;
+  // 没有文字行：没看过的回复点压在图块右上角（右下角是「固定标签漂走了」那枚角标的地盘）。
+  const hint = attn ? `${title} · 有新回复` : title;
+  return `<button type="button" class="page-item rtile${focused ? ' focused' : ''}${drift ? ' drift' : ''}${attn ? ' attn' : ''}"${gc} data-page="${page.id}" aria-label="${esc(sub ? `${hint} — ${sub}` : hint)}" data-tip="${esc(hint)}" data-sub="${esc(sub)}"><span class="g">${pageIcon(page)}</span></button>`;
 }
 
 export function renderSidebar(): void {
@@ -119,6 +126,9 @@ export function renderSidebar(): void {
   const wsswitch = document.getElementById('wsswitch');
   const w = ws();
   if (!w || !nav || !railEl || !wsbar || !wsswitch) return;
+  // 焦点那枚标签此刻就在你眼前：它压着的「有新回复」点到这就清。切焦点的入口太多，
+  // 只在侧栏这一处清，省得每个入口各写一遍还容易漏。
+  clearAttention(w.focused);
 
   wsbar.innerHTML = `<button class="ws-title" data-act="wsmenu" title="工作区菜单">
       <span class="ws-dot" style="background:${COLOR_HEX[w.color]}"></span>

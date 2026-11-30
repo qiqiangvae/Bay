@@ -156,6 +156,7 @@ import {
   cardOf,
   clearTurns,
   isRunning,
+  markAttention,
   queueTurn,
   runningRequestId,
   takeTurn,
@@ -2730,6 +2731,13 @@ function onAgentUpdate(payload: AgentUpdate): void {
     renderPanes();
     maybeAutoOpenResult(payload.requestId);
     pumpAgentQueue(payload.agent);
+    // 回完的不是你正看着的那块面板：那枚标签行尾压一枚点，切回去才灭（清在 renderSidebar 里）。
+    // 自己按了停止不算——你当时就盯着它。
+    const watching = pageId === w().focused || (payload.kind === 'done' && payload.stopReason === 'cancelled');
+    if (pageId && !watching) {
+      markAttention(pageId);
+      renderSidebar();
+    }
   }
 }
 

@@ -37,7 +37,7 @@ brew install --cask qiqiangvae/bay/bay   # 升级：brew upgrade --cask bay
 pnpm install
 pnpm tauri dev     # 开发
 cargo test         # 后端 115 项
-pnpm test          # 前端 425 项（32 个文件）
+pnpm test          # 前端 432 项（33 个文件）
 ```
 
 废纸篓受 macOS「完全磁盘访问权限」管：没授权时废纸篓页给授权卡片。开发版从终端 / IDE 启动时，要授权那个启动它的应用。
