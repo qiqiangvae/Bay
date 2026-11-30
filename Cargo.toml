@@ -2,7 +2,7 @@
 name = "bay"
 # tauri-cli 认定主二进制的规则是「bin 名 == 包名 或 default-run」。
 default-run = "Bay"
-version = "0.1.9"
+version = "0.1.10"
 description = "Bay — Arc 式工作区 + 终端式分栏的 macOS 文件管理器"
 edition = "2021"
 rust-version = "1.77"
