@@ -20,7 +20,7 @@ import {
   type FileDrop,
   type FsChanged,
 } from './ipc';
-import { HEAD_H, isDirEntry, rowKey, selectedEntries, visibleEntries } from './list';
+import { HEAD_H, isDirEntry, markFreshRows, rowKey, selectedEntries, visibleEntries } from './list';
 import { branchDir, columnEntry } from './columns';
 import {
   appearanceMenu as appearanceMenuNodes,
@@ -1974,6 +1974,8 @@ function finishOp(done: OpDone, meta: OpMeta): void {
   for (const source of meta.sources) dirs.add(parentOf(source));
   if (meta.destDir) dirs.add(meta.destDir);
   for (const created of done.created) dirs.add(parentOf(created));
+  // 搬 / 拷进目标目录的新行：第一次画出来时给个 2px 的入场（F5/F6 与拖动共用）。
+  if (meta.destDir && (meta.op.kind === 'move' || meta.op.kind === 'copy') && done.created.length) markFreshRows(done.created);
   for (const dir of dirs) reloadByPath(dir);
   // 搜索态的行是结果条目：改名只改这一行的名字与路径，不重跑搜索（撤销的重命名同样走这里）。
   if (meta.op.kind === 'rename') renameInSearch(meta.op.path, meta.op.newName);
@@ -3931,7 +3933,7 @@ function wireColumnResize(): void {
  */
 function wireTabDrag(): void {
   type Zone = 'pin' | 'temp';
-  type TabDrag = { zone: Zone; id: string; zoneEl: HTMLElement; ghost: HTMLElement; grab: number; line: HTMLElement; over: boolean; target: number | null };
+  type TabDrag = { zone: Zone; id: string; zoneEl: HTMLElement; ghost: HTMLElement; grab: number; line: HTMLElement; over: boolean; target: number | null; srcRect: DOMRect };
 
   let press: { zone: Zone; id: string; unit: HTMLElement; x: number; y: number } | null = null;
   let drag: TabDrag | null = null;
@@ -3971,7 +3973,7 @@ function wireTabDrag(): void {
     if (!inside) {
       drag.over = false;
       drag.target = null;
-      drag.line.style.display = 'none';
+      drag.line.classList.remove('on');
       drag.ghost.classList.add('blocked');
       return;
     }
@@ -3991,8 +3993,18 @@ function wireTabDrag(): void {
       }
     }
     drag.target = target;
-    drag.line.style.display = 'block';
-    drag.line.style.top = `${edge - box.top - 1}px`;
+    const line = drag.line;
+    const y = edge - box.top - 1;
+    if (!line.classList.contains('on')) {
+      // 第一次露出：先就位（关掉过渡）再淡入，之后换落点才滑。
+      line.style.transition = 'none';
+      line.style.transform = `translateY(${y}px)`;
+      void line.offsetHeight;
+      line.style.transition = '';
+      line.classList.add('on');
+    } else {
+      line.style.transform = `translateY(${y}px)`;
+    }
   };
 
   const edgeDir = (ev: PointerEvent): number => {
@@ -4022,19 +4034,96 @@ function wireTabDrag(): void {
       return;
     }
     const box = source.getBoundingClientRect();
-    const ghost = source.cloneNode(true) as HTMLElement;
-    ghost.classList.add('tab-ghost');
+    // 容器 + clone：直接给源节点加 .tab-ghost 会被 .page-item 的 position: relative 压掉，
+    // 单独固定标签的幽灵就落到页面末尾去了。
+    const ghost = document.createElement('div');
+    ghost.className = 'tab-ghost';
+    const clone = source.cloneNode(true) as HTMLElement;
     // 幽灵不带行内才知道的附件：× 是悬浮才出现的，组号是「此刻」的位置，拖动中都不该跟着走。
-    ghost.querySelectorAll('.pageclose, .gkey').forEach((el) => el.remove());
+    clone.querySelectorAll('.pageclose, .gkey').forEach((el) => el.remove());
+    clone.classList.remove('tab-src');
+    ghost.append(clone);
     const line = document.createElement('div');
     line.className = 'tab-line';
-    line.style.display = 'none';
     document.body.append(ghost);
     zoneEl.append(line);
     document.body.classList.add('tab-dragging');
     source.classList.add('tab-src');
-    drag = { zone: press.zone, id: press.id, zoneEl, ghost, grab: press.y - box.top, line, over: false, target: null };
+    drag = { zone: press.zone, id: press.id, zoneEl, ghost, grab: press.y - box.top, line, over: false, target: null, srcRect: box };
     placeGhost(press.y);
+    requestAnimationFrame(() => ghost.classList.add('on'));
+  };
+
+  /**
+   * 拖动块的身份，重画前后拿它对齐位置：固定区用锚行 / 页面 id，临时区用组首行的页面 id。
+   * `data-group` 是组在 groups 里的下标，重排后会变，不能拿来认人。
+   */
+  const unitKey = (el: HTMLElement): string | null => {
+    if (el.dataset.anchor) return `pin:${el.dataset.anchor}`;
+    if (el.dataset.page) return `page:${el.dataset.page}`;
+    const first = el.querySelector<HTMLElement>('.page-item')?.dataset.page;
+    return first ? `group:${first}` : null;
+  };
+
+  const unitsNow = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('.tabzone')]
+    .flatMap((zone) => [...zone.children].filter((el): el is HTMLElement => el instanceof HTMLElement));
+
+  const captureUnits = (): Map<string, number> => {
+    const map = new Map<string, number>();
+    for (const el of unitsNow()) {
+      const key = unitKey(el);
+      if (key) map.set(key, el.getBoundingClientRect().top);
+    }
+    return map;
+  };
+
+  /** 重画之后让每块从旧位置滑到新位置：只有真挪了位置的块才动。 */
+  const flipUnits = (before: Map<string, number>): void => {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    for (const el of unitsNow()) {
+      const key = unitKey(el);
+      const old = key ? before.get(key) : undefined;
+      if (old === undefined) continue;
+      const dy = old - el.getBoundingClientRect().top;
+      if (Math.abs(dy) < 0.5) continue;
+      el.style.transition = 'none';
+      el.style.transform = `translateY(${dy}px)`;
+      void el.offsetHeight;
+      requestAnimationFrame(() => {
+        el.style.transition = 'transform 160ms cubic-bezier(0.2, 0.9, 0.3, 1)';
+        el.style.transform = '';
+        window.setTimeout(() => {
+          el.style.transition = '';
+          el.style.transform = '';
+        }, 220);
+      });
+    }
+  };
+
+  const reducedMotion = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /** 取消 / 没挪：幽灵飞回原来那一行再淡掉。 */
+  const flyBack = (state: TabDrag): void => {
+    const ghost = state.ghost;
+    ghost.classList.remove('on', 'blocked');
+    if (reducedMotion()) {
+      ghost.remove();
+      return;
+    }
+    const box = ghost.getBoundingClientRect();
+    ghost.style.transition = 'transform 160ms cubic-bezier(0.2, 0.9, 0.3, 1), opacity 160ms cubic-bezier(0.2, 0.9, 0.3, 1)';
+    ghost.style.transform = `translate(${state.srcRect.left - box.left}px, ${state.srcRect.top - box.top}px) scale(1)`;
+    window.setTimeout(() => ghost.remove(), 180);
+  };
+
+  /** 落位：幽灵在原地收掉，列表那一下由 FLIP 接上。 */
+  const dismissTabGhost = (ghost: HTMLElement): void => {
+    ghost.classList.remove('on');
+    if (reducedMotion()) {
+      ghost.remove();
+      return;
+    }
+    window.setTimeout(() => ghost.remove(), 180);
   };
 
   const finish = (apply: boolean): void => {
@@ -4045,23 +4134,30 @@ function wireTabDrag(): void {
     scrollDir = 0;
     lastEv = null;
     if (!state) return;
-    state.ghost.remove();
-    state.line.remove();
+    state.line.classList.remove('on');
+    window.setTimeout(() => state.line.remove(), 200);
     document.body.classList.remove('tab-dragging');
     state.zoneEl.querySelectorAll('.tab-src').forEach((el) => el.classList.remove('tab-src'));
-    if (!apply || !state.over) return;
     const changed =
-      state.zone === 'pin'
+      apply &&
+      state.over &&
+      (state.zone === 'pin'
         ? movePinnedTo(w(), state.id, state.target ?? 0)
-        : moveGroupTo(w(), Number(state.id), state.target);
-    if (!changed) return;
+        : moveGroupTo(w(), Number(state.id), state.target));
+    if (!changed) {
+      flyBack(state);
+      return;
+    }
     // 真的挪了位置，松手后紧跟的那次 click 会顺手切标签：吞掉一次。
     // 指针落到标签外时可能根本不补 click，所以再兜一个超时，别让下一次真点击被冤掉。
     suppressTabClick = true;
     window.setTimeout(() => {
       suppressTabClick = false;
     }, 400);
+    const before = captureUnits();
     renderSidebar();
+    flipUnits(before);
+    dismissTabGhost(state.ghost);
     scheduleSave();
   };
 
@@ -4142,14 +4238,40 @@ let altHeld = false;
 /** 已经交给系统的那一拖：指针归系统，本应用只等 `drag:end` 收摊。 */
 let handOff: { dirs: string[]; label: string } | null = null;
 
-function ghostElement(): HTMLElement {
-  if (!dragGhost) {
-    dragGhost = document.createElement('div');
-    dragGhost.className = 'drag-ghost';
-    dragGhost.innerHTML = '<i></i>';
-    document.body.appendChild(dragGhost);
-  }
-  return dragGhost;
+/**
+ * 拖影：单选拖一个文件/文件夹时给真图标（从源行克隆，`.app` 的系统图标也走这里）；
+ * 多选才退回文案胶囊。图标本体不另画，保证和行里是同一枚。
+ */
+function buildGhost(single: boolean, iconHTML: string): HTMLElement {
+  const ghost = document.createElement('div');
+  ghost.className = `drag-ghost${single ? ' single' : ''}`;
+  ghost.innerHTML = single
+    ? `<i><span class="ic">${iconHTML}</span><b class="plus">+</b></i>`
+    : '<i><span class="tx"></span></i>';
+  document.body.appendChild(ghost);
+  return ghost;
+}
+
+/** 胶囊换字：旧字淡出、新字淡入；连着换几次只认最后一次。 */
+let ghostLabelToken = 0;
+function setGhostLabel(label: HTMLElement, text: string): void {
+  if (label.textContent === text) return;
+  const token = ++ghostLabelToken;
+  label.classList.add('swap');
+  window.setTimeout(() => {
+    if (token !== ghostLabelToken) return;
+    label.textContent = text;
+    label.classList.remove('swap');
+  }, 80);
+}
+
+/** 收掉拖影：淡出后再从 DOM 摘掉，别在松手那一帧硬消失。 */
+function dismissGhost(): void {
+  const ghost = dragGhost;
+  dragGhost = null;
+  if (!ghost) return;
+  ghost.classList.remove('on');
+  window.setTimeout(() => ghost.remove(), 200);
 }
 
 /** 指针下有没有落点；DOM 上只认带 `data-drop` 的元素。 */
@@ -4206,9 +4328,16 @@ function updateHover(x: number, y: number): DropPlan | null {
   setDropHover(plan ? el : null);
   const ghost = dragGhost;
   if (ghost) {
-    const label = ghost.querySelector('i');
-    if (label) label.textContent = dropLabel(plan, dragging.names.length, altHeld);
-    ghost.classList.toggle('danger', plan?.action === 'trash');
+    const trash = plan?.action === 'trash';
+    if (ghost.classList.contains('single')) {
+      // 单选只有图标：⌥ 复制用右下角 + 角标，废纸篓只换危险描边（图标本色不动）。
+      ghost.classList.toggle('copy', altHeld && !trash);
+      ghost.classList.toggle('danger', !!trash);
+    } else {
+      const label = ghost.querySelector('.tx');
+      if (label instanceof HTMLElement) setGhostLabel(label, dropLabel(plan, dragging.names.length, altHeld));
+      ghost.classList.toggle('danger', !!trash);
+    }
   }
   return plan;
 }
@@ -4233,11 +4362,13 @@ function startDrag(pageId: string, name: string, x: number, y: number): void {
   for (const n of names) {
     document.querySelectorAll(`.pane[data-pane="${pageId}"] [data-name="${CSS.escape(n)}"]`).forEach((el) => el.classList.add('dragging'));
   }
-  const ghost = ghostElement();
-  const label = ghost.querySelector('i');
+  const row = document.querySelector<HTMLElement>(`.pane[data-pane="${pageId}"] [data-name="${CSS.escape(name)}"]`);
+  const single = names.length === 1;
+  dragGhost = buildGhost(single, single ? (row?.querySelector<HTMLElement>('.ficon, img')?.outerHTML ?? '') : '');
+  const label = dragGhost.querySelector('.tx');
   if (label) label.textContent = dropLabel(null, names.length, altHeld);
-  ghost.classList.add('on');
   moveGhost(x, y);
+  requestAnimationFrame(() => dragGhost?.classList.add('on'));
 }
 
 function endDrag(): void {
@@ -4246,7 +4377,7 @@ function endDrag(): void {
   document.documentElement.classList.remove('drag-lock');
   document.querySelectorAll('.dragging').forEach((el) => el.classList.remove('dragging'));
   setDropHover(null);
-  dragGhost?.classList.remove('on');
+  dismissGhost();
   dragging = null;
   press = null;
 }
@@ -4265,7 +4396,7 @@ function handOffDrag(): void {
   };
   setDropHover(null);
   paintAgentDrop(null);
-  dragGhost?.classList.remove('on');
+  dismissGhost();
   document.documentElement.classList.remove('drag-lock');
   renderStatusBar();
   void ipc.dragOut(drag.paths, altHeld).catch(endHandOff);

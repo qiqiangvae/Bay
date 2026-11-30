@@ -79,13 +79,26 @@ export function dropAttrs(entry: Entry): string {
 const SPIN = '<i class="spin" aria-hidden="true"></i>';
 
 /**
+ * 刚落进目录的条目：列表 / 图标第一次画出来时做一个 2px 的入场。
+ * 只在这段时间内有效——之后的重画不再补跑，免得每次刷新都闪。
+ */
+let freshPaths = new Set<string>();
+export function markFreshRows(paths: string[]): void {
+  for (const path of paths) freshPaths.add(path);
+  window.setTimeout(() => {
+    for (const path of paths) freshPaths.delete(path);
+  }, 800);
+}
+const freshCls = (entry: Entry): string => (freshPaths.has(entry.path) ? ' enter' : '');
+
+/**
  * `busy` 是「这一条正在被写」的文案（压缩中 / 解压中）：图标换转圈、名字变淡、大小列换文案。
  * 没有它的话，边写边进列表的 zip 和已经做完的文件长得一模一样。
  */
 export function rowHTML(entry: Entry, index: number, selected: boolean, cut = false, busy: string | null = null): string {
   // 交替底色按真实索引算：虚滚动只渲染可见切片，nth-child 会对不上。
   const zebra = index % 2 === 1;
-  const cls = `row${zebra ? ' zebra' : ''}${selected ? ' sel' : ''}${cut ? ' cut' : ''}${busy ? ' busy' : ''}`;
+  const cls = `row${zebra ? ' zebra' : ''}${selected ? ' sel' : ''}${cut ? ' cut' : ''}${busy ? ' busy' : ''}${freshCls(entry)}`;
   return `<div class="${cls}" style="top:calc(var(--row-h) * ${index})" data-name="${esc(entry.name)}" data-kind="${entry.kind}"${dropAttrs(entry)} title="${esc(titleOf(entry))}">
       <div class="c-name">${busy ? SPIN : (appIconHTML(entry, 32) ?? fileIcon(entry))}<span class="nm">${esc(entry.name)}</span></div>
       <div class="c-date">${fmtDate(entry.mtimeMs)}</div>
@@ -155,7 +168,7 @@ export function searchEmptyHTML(view: PageView): string {
 }
 
 export function tileHTML(entry: Entry, selected: boolean, cut = false, busy: string | null = null): string {
-  return `<div class="tile${selected ? ' sel' : ''}${cut ? ' cut' : ''}${busy ? ' busy' : ''}" data-name="${esc(entry.name)}" data-kind="${entry.kind}"${dropAttrs(entry)} title="${esc(titleOf(entry))}">
+  return `<div class="tile${selected ? ' sel' : ''}${cut ? ' cut' : ''}${busy ? ' busy' : ''}${freshCls(entry)}" data-name="${esc(entry.name)}" data-kind="${entry.kind}"${dropAttrs(entry)} title="${esc(titleOf(entry))}">
       ${busy ? SPIN : (appIconHTML(entry, 96) ?? fileIcon(entry))}<span class="tname">${esc(entry.name)}</span>${busy ? `<span class="tbusy">${esc(busy)}</span>` : ''}
     </div>`;
 }
