@@ -3574,7 +3574,10 @@ function runMenu(run: MenuRun, arg: string | undefined, pageId: string): void {
       showHelp(true);
       return;
     case 'hidden':
-      runAction('hidden', pageId);
+    case 'refresh':
+    case 'inspector':
+      // 这三个动作在动作表里（工具栏也有入口），实现留在 runAction —— 菜单这条入口别漏。
+      runAction(run, pageId);
       return;
     case 'copyTo':
       transferTo(false, arg);
