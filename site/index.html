@@ -213,6 +213,25 @@ footer .fine{font-size:11.5px;color:var(--faint)}
 /* ================= 滚动渐显 ================= */
 .rv{opacity:0;transform:translateY(16px)}
 .rv.in{opacity:1;transform:none;transition:opacity .7s cubic-bezier(.2,.7,.2,1),transform .7s cubic-bezier(.2,.7,.2,1)}
+/* ===================== 编辑面板示意图 ===================== */
+.edp{gap:10px}
+.edp-head{display:flex;align-items:center;gap:10px;font-size:12px;color:var(--faint)}
+.edp-head b{font:600 12.5px/1 var(--mono);color:var(--text)}
+.edp-seg{margin-left:auto;display:flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
+.edp-seg i{font-style:normal;padding:3px 8px;white-space:nowrap;font-size:10.5px;color:var(--faint)}
+.edp-seg i.on{background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent-ink);font-weight:600}
+.edp-body{min-width:0;border:1px solid var(--line);border-radius:9px;background:var(--surface-2);padding:12px 14px;display:flex;flex-direction:column;gap:6px;font:12px/1.7 var(--mono);color:var(--text)}
+.edp-body .ln{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.edp-body .key{color:var(--accent);font-weight:600}
+.edp-body .cmt{color:var(--faint)}
+.edp-bar{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px;padding:7px 10px;border-radius:8px;font-size:11px;color:var(--text);
+  background:color-mix(in srgb,#ff9f0a 13%,transparent);border:1px solid color-mix(in srgb,#ff9f0a 32%,transparent)}
+.edp-bar .b{margin-left:auto;display:flex;gap:6px;flex:none}
+.edp-bar .b b{font-weight:600;padding:2px 8px;border-radius:5px;background:var(--surface);border:1px solid var(--line)}
+.edp-bar .b .pri{background:var(--accent);border-color:transparent;color:#fff}
+
+@media (max-width:840px){.edp-body .ln{white-space:normal}}
+
 @media (prefers-reduced-motion:reduce){.rv{opacity:1;transform:none}html{scroll-behavior:auto}}
 
 
@@ -360,10 +379,44 @@ footer .fine{font-size:11.5px;color:var(--faint)}
   </div>
 </section>
 
+<!-- ===================== 就地改文件 ===================== -->
+<section id="edit">
+  <div class="wrap">
+    <span class="num rv">03 — 编辑</span>
+    <h2 class="h2 rv">改得动文件，<br>不用切到第二个 app。</h2>
+    <p class="sub rv">右键或 <span class="kbd">⌘↵</span> 就地打开编辑面板：Markdown 边写边看，JSON 一键格式化，YAML / TOML / ini 按语法上色。皮肤与明暗跟着走，不用为改两行字另开一个 app。</p>
+
+    <div class="grid2 rv">
+      <div class="feat">
+        <h3>存盘前先停下来问一句</h3>
+        <p>存盘时发现文件在磁盘上被外部改过，编辑面板就停住并给出两条路：载入磁盘，或者保留我的。默认不会拿旧内容盖掉新内容。</p>
+        <p>Agent 只看不改，改这一下始终是你按下去的。</p>
+      </div>
+      <div class="art edp">
+        <div class="edp-head">
+          <b>README.md</b>
+          <span class="edp-seg"><i class="on">编辑</i><i>预览</i><i>实时</i></span>
+        </div>
+        <div class="edp-body">
+          <div class="ln"><span class="key"># Bay</span></div>
+          <div class="ln">macOS 上的文件管理器：工作区、面板区、标签三层组织。</div>
+          <div class="ln"><span class="key">- Rust</span> 写本体，界面交给系统 WebView</div>
+          <div class="ln"><span class="cmt">- 改完 ⌘S 存回去</span></div>
+        </div>
+        <div class="edp-bar">
+          <span>这个文件在磁盘上被外部改动过</span>
+          <span class="b"><b>载入磁盘</b><b class="pri">保留我的</b></span>
+        </div>
+        <div class="edp-head"><span>Markdown · UTF-8 · LF · 6 行 · 未保存</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
 <!-- ===================== 外观 ===================== -->
 <section id="look">
   <div class="wrap">
-    <span class="num rv">03 — 外观</span>
+    <span class="num rv">04 — 外观</span>
     <h2 class="h2 rv">三套皮肤，两根轴。</h2>
     <p class="sub rv">原生、液态玻璃、Islands 三选一；明暗跟随系统或手动指定，两根轴互不影响。强调色从预设色点里挑，也能用取色器自定，选中底色会跟着派生。</p>
     <div class="skins rv">
@@ -400,7 +453,7 @@ footer .fine{font-size:11.5px;color:var(--faint)}
 <!-- ===================== 底座（Rust） ===================== -->
 <section id="base">
   <div class="wrap">
-    <span class="num rv">04 — 底座</span>
+    <span class="num rv">05 — 底座</span>
     <h2 class="h2 rv">本体是 Rust，<br>界面借系统自带的那一个。</h2>
     <p class="sub rv">复制、移动、搜索、撤销、监听目录变化、连 Agent，都在同一个 Rust 进程里跑完；界面交给 macOS 自带的 WebView 渲染。安装包里没有浏览器内核，也没有后台服务和守护进程。</p>
 
@@ -462,7 +515,7 @@ footer .fine{font-size:11.5px;color:var(--faint)}
 <!-- ===================== 安装 ===================== -->
 <section class="install" id="install">
   <div class="wrap">
-    <span class="num rv">05 — 安装</span>
+    <span class="num rv">06 — 安装</span>
     <h2 class="h2 rv">两条路：一条命令，或者拖进去。</h2>
     <p class="sub rv">装的是同一个通用包，Intel 与 Apple 芯片都能跑。装了 Homebrew 就一条命令，之后升级也是一条命令；不想用 brew 就下 dmg。</p>
     <div class="brew rv">
@@ -512,7 +565,7 @@ footer .fine{font-size:11.5px;color:var(--faint)}
 <!-- ===================== 已知边界 ===================== -->
 <section class="limits tight">
   <div class="wrap">
-    <span class="num rv">06 — 状态</span>
+    <span class="num rv">07 — 状态</span>
     <h2 class="h2 rv">还在开发，边界先说清。</h2>
     <p class="sub rv">下面这些现在还没做，有几项也不打算做。先写在前面，省得你装完才发现。</p>
     <ul class="rv">
