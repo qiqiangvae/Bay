@@ -8,7 +8,7 @@ import { activateGroup, makeWorkspace } from '../src/workspace';
 };
 
 const { store } = await import('../src/state');
-const { clearMaximize, maximizedHTML, maximizedPane, moveMaximize, paneButtonsHTML, toggleMaximize } =
+const { clearMaximize, maximizedPane, moveMaximize, paneChromeHTML, toggleMaximize } =
   await import('../src/panehead');
 
 const pane = (page: string) => ({ type: 'pane', page }) as const;
@@ -76,30 +76,31 @@ describe('面板区撑满', () => {
   it('表头按钮：可撑满的面板给两枚，单面板区只给关闭', () => {
     const ws = store.workspaces[0];
     const a = ws.pages[0].id;
-    expect(paneButtonsHTML(a)).toContain('data-pact="maximize"');
-    expect(paneButtonsHTML(a)).toContain('data-pact="close"');
-    expect(paneButtonsHTML(a)).toContain('撑满面板区');
+    expect(paneChromeHTML(a)).toContain('data-pact="maximize"');
+    expect(paneChromeHTML(a)).toContain('data-pact="close"');
+    expect(paneChromeHTML(a)).toContain('撑满面板区');
     toggleMaximize(a);
-    expect(paneButtonsHTML(a)).toContain('恢复分栏');
+    expect(paneChromeHTML(a)).toContain('恢复分栏');
     setup(false);
     const solo = store.workspaces[0].pages[0].id;
-    expect(paneButtonsHTML(solo)).not.toContain('data-pact="maximize"');
-    expect(paneButtonsHTML(solo)).toContain('data-pact="close"');
+    expect(paneChromeHTML(solo)).not.toContain('data-pact="maximize"');
+    expect(paneChromeHTML(solo)).toContain('data-pact="close"');
   });
 
-  it('指引条按设置换形态，底部条落在面板下面', () => {
-    const hidden = [store.workspaces[0].pages[1]];
-    store.maxHint = 'top';
-    const top = maximizedHTML('<p/>', hidden);
-    expect(top.startsWith('<div class="maxhint">')).toBe(true);
-    expect(top).toContain('已隐藏 1 块面板');
-    expect(top).toContain('data-restore-panes="1"');
-    store.maxHint = 'foot';
-    expect(maximizedHTML('<p/>', hidden).endsWith('</div>')).toBe(true);
-    expect(maximizedHTML('<p/>', hidden).startsWith('<p/>')).toBe(true);
-    store.maxHint = 'pill';
-    expect(maximizedHTML('<p/>', hidden).startsWith('<div class="maxpill">')).toBe(true);
-    store.maxHint = 'top';
+  it('指引就在撑满那块的头部里：说清藏了几块，点它恢复', () => {
+    const ws = store.workspaces[0];
+    const a = ws.pages[0].id;
+    // 没撑满时头部里没有指引
+    expect(paneChromeHTML(a)).not.toContain('maxchip');
+    toggleMaximize(a);
+    const chrome = paneChromeHTML(a);
+    expect(chrome).toContain('class="maxchip"');
+    expect(chrome).toContain('已隐藏 1 块');
+    expect(chrome).toContain('data-restore-panes="1"');
+    // 被藏的名字进 tooltip，不占一行
+    expect(chrome).toContain('title="已隐藏 1 块面板：');
+    // 藏起来的那些面板自己的头部不带指引
+    expect(paneChromeHTML(ws.pages[1].id)).not.toContain('maxchip');
   });
 
   it('切到别的面板区不算结束，切回来还是撑满的那一块', () => {

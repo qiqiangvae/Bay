@@ -1,8 +1,8 @@
 import { baseName, esc } from './format';
 import { I } from './icons';
-import { store, ws } from './state';
+import { ws } from './state';
 import type { GroupLayout, Page } from './types';
-import { displayedIds } from './workspace';
+import { displayedIds, pageById } from './workspace';
 
 /**
  * 撑满一块面板：只是不在这个面板区里画其它面板，布局树、比例、各面板的滚动与选中都不动。
@@ -47,7 +47,7 @@ export function moveMaximize(pageId: string): boolean {
   return true;
 }
 
-/** 提示条里点名「谁被藏了」，只取最短的识别信息。 */
+/** tooltip 里点名「谁被藏了」，只取最短的识别信息。 */
 function shortName(page: Page): string {
   if (page.kind === 'dir' || page.kind === 'editor') return baseName(page.path);
   if (page.kind === 'agent') return 'Agent';
@@ -56,31 +56,29 @@ function shortName(page: Page): string {
 }
 
 /**
- * 面板头右端那两枚：撑满 / 恢复 + 关闭（与 ⌘W 同义）。
- * 只有一块面板时没什么可撑满的，第一枚直接不渲染——禁用态看着像坏了。
+ * 撑满时面板头里那块指引：有 N 块被藏起来了（不是没了），点它就都回来。
+ * 不另起横条——撑满就是为了多看内容，再压一条提示在上面等于自己拆自己的台。
+ * 被藏的名字进 tooltip：面板头是稀缺宽度，名字不配占一行。
  */
-export function paneButtonsHTML(pageId: string): string {
+function hiddenChipHTML(pageId: string): string {
+  if (maximizedPane() !== pageId) return '';
+  const w = ws();
+  const hidden = displayedIds(w)
+    .filter((id) => id !== pageId)
+    .map((id) => pageById(w, id))
+    .filter((page): page is Page => Boolean(page));
+  const names = esc(hidden.map(shortName).join(' · '));
+  return `<button class="maxchip" data-restore-panes="1" title="已隐藏 ${hidden.length} 块面板：${names}——点一下显示全部"><span class="lab">已隐藏 ${hidden.length} 块</span><span class="go">显示全部</span></button>`;
+}
+
+/**
+ * 面板头右端那一组：指引 chip（仅撑满时）+ 撑满 / 恢复 + 关闭（与 ⌘W 同义）。
+ * 只有一块面板时没什么可撑满的，中间那枚直接不渲染——禁用态看着像坏了。
+ */
+export function paneChromeHTML(pageId: string): string {
   const here = maximizedPane() === pageId;
   const max = displayedIds(ws()).length > 1
     ? `<button class="pb-btn" data-pact="maximize" title="${here ? '恢复分栏' : '撑满面板区'}">${here ? I.restore : I.max}</button>`
     : '';
-  return `<span class="pax">${max}<button class="pb-btn" data-pact="close" title="关闭标签 ⌘W">${I.close}</button></span>`;
-}
-
-/** 撑满时那一屏：面板 + 一条「有面板被隐藏」的指引。形态吃设置 `maxHint`，底部条要落在面板下面。 */
-export function maximizedHTML(pane: string, hidden: Page[]): string {
-  const hint = hintHTML(hidden);
-  return store.maxHint === 'foot' ? `${pane}${hint}` : `${hint}${pane}`;
-}
-
-function hintHTML(hidden: Page[]): string {
-  const names = esc(hidden.map(shortName).join(' · '));
-  const label = `<b>已隐藏 ${hidden.length} 块面板</b><span class="names">${names}</span>`;
-  if (store.maxHint === 'foot') {
-    return `<div class="maxfoot">${I.restore}${label}<button class="link" data-restore-panes="1">显示全部</button></div>`;
-  }
-  if (store.maxHint === 'pill') {
-    return `<div class="maxpill">${I.restore}${label}<button class="mh-btn" data-restore-panes="1">显示全部</button></div>`;
-  }
-  return `<div class="maxhint">${I.restore}${label}<button class="mh-btn" data-restore-panes="1">显示全部</button></div>`;
+  return `${hiddenChipHTML(pageId)}<span class="pax">${max}<button class="pb-btn" data-pact="close" title="关闭标签 ⌘W">${I.close}</button></span>`;
 }
