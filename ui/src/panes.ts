@@ -326,6 +326,12 @@ function paintColumns(pageId: string, listEl: HTMLElement, rowsEl: HTMLElement):
   const view = viewOf(pageId);
   const dirs = columnDirs(page, view);
   ensureColumns(page, view);
+  // 滚动位置长在每栏自己的 .colrows 上，重画 innerHTML 会一并扔掉：
+  // 选中一项（或某一栏到货）都得留在原处，所以按栏名记下再贴回去。
+  const tops = new Map<string, number>();
+  for (const col of rowsEl.querySelectorAll<HTMLElement>('.col')) {
+    tops.set(col.dataset.dir ?? '', col.querySelector<HTMLElement>('.colrows')?.scrollTop ?? 0);
+  }
   rowsEl.className = 'rows cols';
   rowsEl.style.height = '';
   rowsEl.innerHTML = columnsHTML(page, view, {
@@ -333,6 +339,11 @@ function paintColumns(pageId: string, listEl: HTMLElement, rowsEl: HTMLElement):
     busy: (path) => busy.get(path) ?? null,
     trashPath: store.places.find((item) => item.key === 'trash')?.path,
   });
+  for (const col of rowsEl.querySelectorAll<HTMLElement>('.col')) {
+    const body = col.querySelector<HTMLElement>('.colrows');
+    const top = tops.get(col.dataset.dir ?? '') ?? 0;
+    if (body && top) body.scrollTop = top;
+  }
   // 栏链变了、或者面板 DOM 刚被重建过，才把视野推到最右；
   // 只是选中 / 祖先栏到货的重画要保留用户自己横向滚到的位置。
   const chain = dirs.join('\n');
