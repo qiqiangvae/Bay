@@ -7,7 +7,7 @@ import type { EditorMode } from './types';
  * 真正的编码判定在 Rust 侧（`read_text`），判不过就退回只读说明卡。
  */
 const TEXT_EXTS = new Set([
-  'md', 'markdown', 'mdx', 'txt', 'text', 'log', 'json', 'jsonc', 'toml', 'yaml', 'yml', 'ini', 'conf', 'cfg',
+  'md', 'markdown', 'mdx', 'txt', 'text', 'log', 'json', 'jsonc', 'toml', 'yaml', 'yml', 'ini', 'conf', 'cfg', 'properties',
   'csv', 'tsv', 'xml', 'html', 'htm', 'css', 'scss', 'less', 'sass', 'js', 'mjs', 'cjs', 'jsx', 'ts', 'tsx', 'vue',
   'svelte', 'sh', 'bash', 'zsh', 'fish', 'py', 'rb', 'pl', 'lua', 'go', 'rs', 'java', 'kt', 'kts', 'swift', 'm', 'mm',
   'c', 'h', 'cc', 'cpp', 'hpp', 'cs', 'php', 'sql', 'r', 'dart', 'tex', 'srt', 'env',
@@ -38,6 +38,40 @@ export function defaultEditorMode(path: string, markdownMode: EditorMode): Edito
   return isMarkdownName(path) ? markdownMode : 'edit';
 }
 
+/* ============================== 语法上色 ============================== */
+
+/**
+ * 编辑页按哪种语法上色。只覆盖「经常改的那几类」数据与配置——Bay 是快速编辑的地方，不是写代码的 IDE，
+ * 其余文本保持纯文本，也就免了为几十门语言各装一个 parser。判定只认扩展名，跟 `isTextName` 一个口径。
+ */
+export type HighlightKind = 'md' | 'json' | 'yaml' | 'toml' | 'config';
+
+const HIGHLIGHT_EXTS: Record<HighlightKind, string[]> = {
+  md: ['md', 'markdown', 'mdx'],
+  json: ['json'],
+  yaml: ['yaml', 'yml'],
+  toml: ['toml'],
+  // ini / conf / cfg / properties 是同一种「键 = 值」形状，共用同一个流式模式。
+  config: ['ini', 'conf', 'cfg', 'properties'],
+};
+
+export const HIGHLIGHT_LABEL: Record<HighlightKind, string> = {
+  md: 'Markdown',
+  json: 'JSON',
+  yaml: 'YAML',
+  toml: 'TOML',
+  config: '配置',
+};
+
+const KIND_BY_EXT = new Map<string, HighlightKind>();
+for (const kind of Object.keys(HIGHLIGHT_EXTS) as HighlightKind[]) {
+  for (const ext of HIGHLIGHT_EXTS[kind]) KIND_BY_EXT.set(ext, kind);
+}
+
+export function highlightKind(name: string): HighlightKind | undefined {
+  return KIND_BY_EXT.get(extOf(name));
+}
+
 /* ============================== 「双击直接编辑」的类型族 ============================== */
 
 /** 设置页里给「哪些文件双击就进 Bay 编辑器」挑的几大类；通配规则补细枝末节。 */
@@ -57,7 +91,7 @@ export const EDIT_FAMILY_EXTS: Record<EditFamily, string[]> = {
   md: ['md', 'markdown', 'mdx'],
   text: ['txt', 'text', 'log', 'srt'],
   data: ['json', 'jsonc', 'csv', 'tsv', 'xml'],
-  config: ['yaml', 'yml', 'toml', 'ini', 'conf', 'cfg', 'env'],
+  config: ['yaml', 'yml', 'toml', 'ini', 'conf', 'cfg', 'properties', 'env'],
   code: [
     'html', 'htm', 'css', 'scss', 'less', 'sass', 'js', 'mjs', 'cjs', 'jsx', 'ts', 'tsx', 'vue', 'svelte',
     'sh', 'bash', 'zsh', 'fish', 'py', 'rb', 'pl', 'lua', 'go', 'rs', 'java', 'kt', 'kts', 'swift', 'm', 'mm',

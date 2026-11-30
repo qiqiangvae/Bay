@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canEditText, isEditFamily, matchesOpenPattern, opensInEditor } from '../src/textfile';
+import { canEditText, HIGHLIGHT_LABEL, highlightKind, isEditFamily, matchesOpenPattern, opensInEditor } from '../src/textfile';
 
 describe('matchesOpenPattern', () => {
   it('`*` 匹配任意串，只认文件名', () => {
@@ -61,5 +61,40 @@ describe('isEditFamily', () => {
   it('只认五个族', () => {
     expect(isEditFamily('md')).toBe(true);
     expect(isEditFamily('markdown')).toBe(false);
+  });
+});
+
+describe('语法上色', () => {
+  it('只给经常改的那几类认出语言', () => {
+    expect(highlightKind('README.md')).toBe('md');
+    expect(highlightKind('package.JSON')).toBe('json');
+    expect(highlightKind('compose.yaml')).toBe('yaml');
+    expect(highlightKind('compose.yml')).toBe('yaml');
+    expect(highlightKind('Cargo.toml')).toBe('toml');
+    expect(highlightKind('settings.ini')).toBe('config');
+    expect(highlightKind('app.conf')).toBe('config');
+    expect(highlightKind('build.properties')).toBe('config');
+  });
+
+  it('其余文本与代码文件不上色（不装 parser）', () => {
+    expect(highlightKind('main.rs')).toBeUndefined();
+    expect(highlightKind('notes.txt')).toBeUndefined();
+    expect(highlightKind('page.jsonc')).toBeUndefined();
+    expect(highlightKind('Makefile')).toBeUndefined();
+  });
+
+  it('每种语言都有状态栏标签', () => {
+    expect(HIGHLIGHT_LABEL.toml).toBe('TOML');
+    expect(HIGHLIGHT_LABEL.config).toBe('配置');
+  });
+});
+
+describe('.properties 现在能用 Bay 编辑', () => {
+  it('进白名单', () => {
+    expect(canEditText('build.properties', [], '')).toBe(true);
+  });
+
+  it('也归在「配置」类型族里', () => {
+    expect(opensInEditor('build.properties', ['config'], '')).toBe(true);
   });
 });

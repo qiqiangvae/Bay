@@ -15,6 +15,8 @@ body {
   --text: #1d1d1f; --dim: #6e6e73; --line: rgba(0, 0, 0, 0.09);
   --hover: rgba(0, 0, 0, 0.045); --accent: #1f8f81; --accent-sel: #17786c; --danger: #d70015;
   --chip: rgba(0, 0, 0, 0.055); --ok: #2e9e5b; --code-bg: rgba(0, 0, 0, 0.045);
+  /* 代码高亮 token（editor.ts 的 DATA_HIGHLIGHT）：键 / 值 / 数字·布尔·null·日期 / 注释 */
+  --syn-key: #0b6a92; --syn-str: #a1540a; --syn-num: #7b3fb5; --syn-com: #73737a;
   --sel-dim: rgba(0, 0, 0, 0.13);
   /* 侧栏宽度由 applySizes 写到 :root；三条列宽是没拖过的面板的默认值，拖过的面板自己写内联变量 */
   --sb-w: 246px; --rail-w: 80px; --c-date: 118px; --c-size: 76px; --c-kind: 96px;
@@ -41,6 +43,7 @@ body {
     --text: #e9e9ec; --dim: #9b9ba1; --line: rgba(255, 255, 255, 0.1);
     --hover: rgba(255, 255, 255, 0.06); --accent: #3fb6a8; --accent-sel: #17786c; --danger: #ff6961;
     --chip: rgba(255, 255, 255, 0.09); --ok: #3ddc84; --code-bg: rgba(255, 255, 255, 0.07);
+    --syn-key: #63b6dd; --syn-str: #dda05a; --syn-num: #b78fe0; --syn-com: #85858c;
     --sel-dim: rgba(255, 255, 255, 0.16); --accent-soft: rgba(63, 182, 168, 0.2);
     --tint-blue: rgba(10, 132, 255, 0.20); --sel-blue: rgba(10, 132, 255, 0.24); --tint-purple: rgba(191, 90, 242, 0.20); --sel-purple: rgba(191, 90, 242, 0.24);
     --tint-orange: rgba(255, 159, 10, 0.20); --sel-orange: rgba(255, 159, 10, 0.24); --tint-green: rgba(48, 209, 88, 0.18); --sel-green: rgba(48, 209, 88, 0.22);
@@ -54,6 +57,8 @@ body {
   --text: #1d1d1f; --dim: #6e6e73; --line: rgba(0, 0, 0, 0.09);
   --hover: rgba(0, 0, 0, 0.045); --accent: #1f8f81; --accent-sel: #17786c; --danger: #d70015;
   --chip: rgba(0, 0, 0, 0.055); --ok: #2e9e5b; --code-bg: rgba(0, 0, 0, 0.045);
+  /* 代码高亮 token（editor.ts 的 DATA_HIGHLIGHT）：键 / 值 / 数字·布尔·null·日期 / 注释 */
+  --syn-key: #0b6a92; --syn-str: #a1540a; --syn-num: #7b3fb5; --syn-com: #73737a;
   --sel-dim: rgba(0, 0, 0, 0.13); --accent-soft: rgba(31, 143, 129, 0.13);
   --seg-on: #fff; --switch-off: rgba(0, 0, 0, 0.14); --row-alt: rgba(0, 0, 0, 0.032);
 }
