@@ -473,6 +473,12 @@ pub fn set_app_icon(app: AppHandle, shape: String, palette: String) -> Result<()
         .map_err(|err| FsError::invalid(format!("设置应用图标失败：{err}")))
 }
 
+/// 前端把没存的正文补存完了，正式退出（第二次退出请求在 `main.rs` 里直接放行）。
+#[tauri::command]
+pub fn quit_app(app: AppHandle) {
+    app.exit(0);
+}
+
 #[tauri::command]
 pub fn save_state(app: State<'_, AppState>, state: serde_json::Value) -> Result<(), FsError> {
     let file = app.state_file();

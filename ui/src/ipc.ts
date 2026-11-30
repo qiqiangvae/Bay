@@ -194,6 +194,7 @@ export const ipc = {
   backupState: () => invoke<void>('backup_state'),
   appInfo: () => invoke<AppInfo>('app_info'),
   resetState: () => invoke<void>('reset_state'),
+  quitApp: () => invoke<void>('quit_app'),
   setAppIcon: (shape: string, palette: string) => invoke<void>('set_app_icon', { shape, palette }),
   /** 简介抽屉的目录大小：结果走 `measure:progress` / `measure:end`，取消复用 `cancel`。 */
   measure: (paths: string[], requestId: string) =>
@@ -307,6 +308,8 @@ export const events = {
     listen<AgentOpen>('agent:open', (e) => cb(e.payload)),
   /** 关窗 / ⌘Q 被进行中的文件操作拦下：只用来提示，不携带数据。 */
   closeBlocked: (cb: () => void): Promise<UnlistenFn> => listen('app:close-blocked', () => cb()),
+  /** 要退出了：前端把没存的正文补存完，再调 quitApp 放行。 */
+  exitRequested: (cb: () => void): Promise<UnlistenFn> => listen('app:exit-requested', () => cb()),
   /** 有外部打开请求排队：前端取走并落地。 */
   openPaths: (cb: () => void): Promise<UnlistenFn> => listen('app:open-paths', () => cb()),
   /** 编辑菜单的加速键落在文件侧：edit:copy / edit:cut / edit:paste / edit:undo / edit:select-all。 */
