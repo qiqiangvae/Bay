@@ -124,6 +124,8 @@ describe('发给 agent 的 prompt 与段对解析', () => {
     expect(TRANSLATE_RULES).toContain('ToolSearch');
     expect(TRANSLATE_RULES).toContain('<src>');
     expect(TRANSLATE_RULES).toContain('<dst>');
+    // 原语言等于目标语言时统一改翻简体中文
+    expect(TRANSLATE_RULES).toContain('原语言等于目标语言');
   });
 
   it('兜底切段：<src>/<dst> 配成一对，dst 是译文、src 是原文', () => {
