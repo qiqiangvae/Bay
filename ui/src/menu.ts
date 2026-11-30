@@ -60,6 +60,7 @@ export type MenuRun =
   | 'workspaceDuplicate'
   | 'workspaceNew'
   | 'workspaceDelete'
+  | 'sessionsList'
   | 'translateTo';
 
 export type MenuNode =
@@ -278,7 +279,9 @@ export function rowMenu(c: MenuContext): MenuNode[] {
 export function paneMenu(c: MenuContext): MenuNode[] {
   // 非目录页：新建面板区与单栏、关闭标签、快捷键——新建不再依赖目录页，别只留给目录页。
   if (c.page.kind !== 'dir') {
-    return groups([item('newGroup', c), item('single', c)], [item('closeTab', c)], [item('help', c)]);
+    // Agent 面板多一条「所有会话…」：从这里进会话页，比先想起侧栏底栏那枚按钮容易。
+    const sessions: MenuNode[] = c.page.kind === 'agent' ? [{ run: 'sessionsList', label: '所有会话…', hint: '⌘⇧A' }] : [];
+    return groups([...sessions, item('newGroup', c), item('single', c)], [item('closeTab', c)], [item('help', c)]);
   }
   const path = c.page.path;
   return groups(

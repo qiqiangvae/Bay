@@ -22,6 +22,7 @@ import { welcomePaneHTML } from './welcome';
 import { maximizedPane, paneChromeHTML } from './panehead';
 import { detachEditorViews, editorPaneHTML, paintEditor } from './editor';
 import { agentPaneHTML, agentRuntime, isRunning, paintChat, resultPaneHTML } from './agent';
+import { sessionsPaneHTML } from './sessions';
 import { agentPaneLabel } from './agentpresets';
 import { paintResult, shownSubmission } from './result';
 import { clipCount } from './clip';
@@ -93,6 +94,7 @@ export function filterBoxHTML(pageId: string, query: string): string {
 
 function paneHTML(page: Page): string {
   if (page.kind === 'settings') return settingsPaneHTML(page.id);
+  if (page.kind === 'sessions') return sessionsPaneHTML(page.id);
   if (page.kind === 'welcome') return welcomePaneHTML(page.id);
   if (page.kind === 'agent') {
     const runtime = agentRuntime();

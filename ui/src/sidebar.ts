@@ -12,6 +12,7 @@ export type RunningOp = { opId: string; label: string; done: number; total: numb
 /** 标签行图标：默认固定标签取自己那枚（快捷位置 / 硬盘），其余目录标签还是文件夹。 */
 function pageIcon(page: Page): string {
   if (page.kind === 'settings') return I.gear;
+  if (page.kind === 'sessions') return I.convo;
   if (page.kind === 'agent') return I.spark;
   if (page.kind === 'translation') return I.sheet;
   if (page.kind === 'editor') return I.doc;
@@ -224,6 +225,8 @@ export function renderSidebar(): void {
     `<button class="space-gear chev" data-wact="appearanceMenu" aria-label="主题、明暗与文件图标" data-tip="主题、明暗与文件图标" aria-haspopup="menu">${I.chevD}</button></span>` +
     // 工具栏与状态栏一起收：面板吃满整块，这颗按钮永远在，再点收回。
     `<button class="space-gear" data-act="chrome" aria-label="${chromeTip}" data-tip="${chromeTip}" aria-pressed="${store.hideChrome}">${I.frame}</button>` +
+    // 会话在设置左边：两个都是全局页，但会话是常在的入口。
+    `<button class="space-gear${w.pages.find((p) => p.id === w.focused)?.kind === 'sessions' ? ' on' : ''}" data-act="sessions" aria-label="会话 ⌘⇧A" data-tip="会话 ⌘⇧A">${I.convo}</button>` +
     // 设置固定在右端收尾：这一撮里它最常用，位置别跟着别的控件走。
     `<button class="space-gear${w.pages.find((p) => p.id === w.focused)?.kind === 'settings' ? ' on' : ''}" data-act="settings" aria-label="设置 ⌘," data-tip="设置 ⌘,">${I.gear}</button>` +
     `</span>`;
@@ -277,7 +280,16 @@ export function renderStatus(running: RunningOp | null, handing: string | null =
   if (page.kind !== 'dir') {
     // 非目录页没有路径、项数与容量，只留身份与工作区信息。
     const right = `<span>${esc(w.name)}</span><span>${paneText}</span>`;
-    const icon = page.kind === 'agent' ? I.spark : page.kind === 'translation' ? I.sheet : page.kind === 'welcome' ? I.compass : I.gear;
+    const icon =
+      page.kind === 'agent'
+        ? I.spark
+        : page.kind === 'translation'
+          ? I.sheet
+          : page.kind === 'sessions'
+            ? I.convo
+            : page.kind === 'welcome'
+              ? I.compass
+              : I.gear;
     el.innerHTML = `<span class="identity">${icon}${esc(shellPageName(page))}</span><span class="right">${right}</span>`;
     return;
   }

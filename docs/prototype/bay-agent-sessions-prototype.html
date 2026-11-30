@@ -1,0 +1,626 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · Agent 会话管理面板（原型）</title>
+<!-- 直接吃 app 的样式表：侧栏、工具栏、面板骨架都是真的，只有会话页这一段是新的 -->
+<link rel="stylesheet" href="../../ui/src/style.css">
+<style>
+/* ============ 原型的舞台：dark 背景上摆窗口，不参与 app 样式 ============ */
+body.proto {
+  height: auto; overflow: auto; user-select: auto; padding: 22px 24px 44px;
+  background:
+    radial-gradient(1100px 640px at 8% 4%, #2b3850 0%, transparent 58%),
+    radial-gradient(860px 560px at 94% 96%, #46293f 0%, transparent 62%),
+    linear-gradient(152deg, #11151b, #1e242c 56%, #15181d);
+}
+.stage { width: min(100%, 1440px); margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+.top { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; color: #fff; }
+.top h1 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: .2px; }
+.top p { margin: 3px 0 0; max-width: 760px; font-size: 12px; line-height: 1.7; color: rgba(255, 255, 255, .62); }
+.top .end { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.scen { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.scen .lab { font-size: 11px; letter-spacing: .5px; color: rgba(255, 255, 255, .45); }
+.scen button, .tbtn {
+  height: 25px; padding: 0 10px; border-radius: 7px; border: .5px solid rgba(255, 255, 255, .2);
+  background: rgba(255, 255, 255, .08); color: #fff; font: inherit; font-size: 12px; cursor: pointer;
+}
+.scen button:hover, .tbtn:hover { background: rgba(255, 255, 255, .16); }
+.scen button.on { background: #fff; border-color: #fff; color: #12161d; font-weight: 600; }
+.cap { font-size: 11.5px; color: rgba(255, 255, 255, .5); }
+.cap b { color: rgba(255, 255, 255, .82); font-weight: 500; }
+
+/* ============ 窗口 ============ */
+.frame {
+  position: relative; height: 668px; border-radius: 12px; overflow: hidden; background: var(--bg);
+  box-shadow: 0 30px 70px rgba(0, 0, 0, .55), 0 0 0 .5px rgba(0, 0, 0, .45);
+  transition: width .18s ease;
+}
+.frame.narrow { width: 862px; }
+.frame .win { height: 100%; border-radius: 0; }
+.frame .lights { padding-left: 16px; gap: 10px; }
+.frame .lights::before {
+  content: ''; flex: none; width: 12px; height: 12px; border-radius: 50%;
+  background: #ff5f57; box-shadow: 20px 0 0 0 #febc2e, 40px 0 0 0 #28c840;
+}
+.frame .app-name { font-size: 12.5px; font-weight: 600; color: var(--dim); }
+.frame .toast { position: absolute; bottom: 32px; }
+.page-item[hidden] { display: none; }
+
+/* ============ 会话页（这一段将来要进 style.css） ============ */
+.ssum { flex: none; font-size: 11.5px; color: var(--dim); font-variant-numeric: tabular-nums; }
+.sessbody { flex: 1; min-height: 0; overflow: auto; padding: 4px 0 28px; container: sess / inline-size; }
+
+.sgrp { margin: 0; }
+.sgrphead {
+  display: flex; align-items: center; gap: 7px; margin: 0; padding: 13px 16px 5px;
+  font-size: 11px; font-weight: 600; letter-spacing: .2px; color: var(--dim);
+}
+.sgrphead .cnt { font-weight: 500; opacity: .72; font-variant-numeric: tabular-nums; }
+.wsdot { width: 7px; height: 7px; flex: none; border-radius: 50%; background: var(--c); }
+.sgrp.ws-other .sgrphead { padding-top: 18px; }
+
+.srows { list-style: none; margin: 0; padding: 0; }
+/* 行：状态点 / 标题+来源 / 状态与动作。整行的点击目标是一条铺满的 button，垃圾桶是它旁边的独立 button。 */
+.srow {
+  position: relative; display: grid; grid-template-columns: 9px minmax(0, 1fr) auto;
+  align-items: center; gap: 0 10px; padding: 8px 12px 8px 16px;
+}
+.srow + .srow::before, .srow.confirm::before { content: ''; position: absolute; left: 16px; right: 12px; top: 0; height: .5px; background: var(--line); }
+.srow[hidden] { display: none; }
+.srow:hover { background: var(--hover); }
+.srowhit {
+  position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; border: 0; border-radius: 0;
+  background: none; cursor: default;
+}
+.srowhit:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 7px; }
+.srow > :not(.srowhit) { pointer-events: none; }
+.srow .sdel, .srow.confirm button { pointer-events: auto; }
+
+/* 状态下发到行上，点与 chip 共用一份颜色 */
+.srow[data-st="run"] { --st: var(--accent); }
+.srow[data-st="idle"] { --st: var(--ok); }
+.srow[data-st="sleep"] { --st: color-mix(in srgb, var(--dim) 62%, transparent); }
+.srow[data-st="busy"] { --st: var(--dim); }
+.sdot { width: 8px; height: 8px; border-radius: 50%; background: var(--st); box-shadow: 0 0 0 3px color-mix(in srgb, var(--st) 15%, transparent); }
+.srow[data-st="run"] .sdot { animation: sess-pulse 1.5s ease-in-out infinite; }
+@keyframes sess-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .32; } }
+@media (prefers-reduced-motion: reduce) { .srow[data-st="run"] .sdot { animation: none; } }
+
+.stitle { font-size: 12.5px; font-weight: 500; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stitle.blank { font-weight: 400; color: var(--dim); }
+.smeta {
+  display: flex; align-items: center; gap: 5px; margin-top: 1px;
+  font-size: 11px; line-height: 1.3; color: var(--dim); white-space: nowrap; overflow: hidden;
+}
+.smeta .sepn { opacity: .55; }
+.gdot { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--c); }
+.sloc { display: inline-flex; align-items: center; gap: 4px; flex: none; }
+
+.stail { display: flex; align-items: center; gap: 7px; flex: none; }
+.schip { height: 18px; padding: 0 7px; border-radius: 9px; background: var(--chip); color: var(--dim); font-size: 10.5px; line-height: 18px; white-space: nowrap; }
+.schip.run { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
+.schip.auth { background: var(--danger-soft); color: var(--danger); }
+.schip[hidden] { display: none; }
+.snow { font-size: 10.5px; font-weight: 500; color: var(--accent); white-space: nowrap; }
+.sdel {
+  position: relative; z-index: 2;
+  width: 24px; height: 24px; flex: none; display: grid; place-items: center; padding: 0;
+  border: 0; border-radius: 6px; background: transparent; color: var(--dim); opacity: .5; cursor: default;
+}
+.srow:hover .sdel, .sdel:focus-visible { opacity: 1; }
+.sdel:hover { background: var(--danger-soft); color: var(--danger); }
+.sdel:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sdel .g { width: 13px; height: 13px; }
+
+/* 行内二次确认：不进弹窗，位置就在这一行 */
+.srow.confirm { grid-template-columns: 14px minmax(0, 1fr) auto; gap: 0 9px; background: var(--danger-soft); }
+.cwarn { width: 14px; height: 14px; display: grid; place-items: center; border-radius: 50%; background: var(--danger); color: #fff; font-size: 10px; font-weight: 700; line-height: 1; }
+.sconf b { display: block; font-size: 12.5px; font-weight: 500; }
+.sconf span { display: block; margin-top: 1px; font-size: 11px; line-height: 1.4; color: var(--dim); }
+.sconfacts { display: flex; align-items: center; gap: 6px; }
+.dangerbtn {
+  height: 24px; padding: 0 10px; border: 0; border-radius: 6px; background: var(--danger);
+  color: #fff; font: inherit; font-size: 11px; cursor: default;
+}
+.dangerbtn:hover { filter: brightness(1.07); }
+.sconfacts .ghostbtn { height: 24px; }
+
+.sempty { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 62px 24px 40px; text-align: center; }
+.sempty[hidden] { display: none; }
+.sgrp[hidden] { display: none; }
+.sempty .g { width: 26px; height: 26px; color: var(--dim); opacity: .5; }
+.sempty b { font-size: 13px; font-weight: 500; }
+.sempty p { margin: 0; max-width: 330px; font-size: 11.5px; line-height: 1.65; color: var(--dim); }
+.sempty .linkbtn { margin-top: 9px; height: 26px; padding: 0 12px; font-size: 11.5px; }
+
+/* ============ 说明卡片 ============ */
+.notes { display: grid; grid-template-columns: repeat(2, minmax(300px, 1fr)); gap: 12px; margin-top: 4px; }
+.card { padding: 13px 16px 14px; border: .5px solid rgba(255, 255, 255, .15); border-radius: 10px; background: rgba(255, 255, 255, .055); color: #e6e9ee; font-size: 11.5px; line-height: 1.75; }
+.card h2 { margin: 0 0 6px; font-size: 11px; font-weight: 600; letter-spacing: .4px; color: rgba(255, 255, 255, .55); }
+.card p { margin: 0 0 6px; }
+.card p:last-child { margin-bottom: 0; }
+.card ul { margin: 0; padding-left: 16px; }
+.card li { margin: 1px 0; }
+.card b { font-weight: 500; color: #fff; }
+.card code { padding: 0 4px; border-radius: 4px; background: rgba(255, 255, 255, .1); font: 10.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.card .st { display: inline-flex; align-items: center; gap: 5px; }
+.card .st i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); flex: none; }
+@media (max-width: 980px) { .notes { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body class="proto">
+<main class="stage">
+
+  <header class="top">
+    <div>
+      <h1>Bay · Agent 会话管理面板</h1>
+      <p>一块「会话」面板：把<strong>所有工作区</strong>里每个 Agent 会话的状态、它所在的工作区 / 面板区 / 第几块面板列成一张表。点一行跳过去，行尾能把这段会话删掉。</p>
+    </div>
+    <div class="end">
+      <div class="scen" id="scen">
+        <span class="lab">场景</span>
+        <button data-s="mix" class="on">混合状态</button>
+        <button data-s="del">删除确认</button>
+        <button data-s="empty">空态</button>
+        <button data-s="narrow">最小窗口 862</button>
+        <button data-s="login">需要登录</button>
+      </div>
+      <button class="tbtn" id="theme">深色</button>
+    </div>
+  </header>
+
+  <div class="frame" id="frame">
+    <div class="win">
+
+      <!-- ===== 侧栏：会话页是它自己那块面板区里唯一的一块 ===== -->
+      <aside class="sidebar">
+        <div class="sb-top">
+          <div class="lights"><span class="app-name">Bay</span></div>
+          <div class="wsrow">
+            <div id="wsbar">
+              <button class="ws-title" title="工作区菜单">
+                <span class="ws-dot" style="background:#0a6cff"></span>
+                <span class="ws-name">Bay</span>
+                <span class="ws-chev"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.6 6 8 10.4 12.4 6"/></svg></span>
+              </button>
+            </div>
+            <button class="sb-toggle" title="收起侧栏 ⌘S"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M6.4 3.1v9.8"/><path d="M3.4 6.2h1M3.4 8.2h1M3.4 10.2h1"/></svg></button>
+          </div>
+          <label class="goto">
+            <svg class="g" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg>
+            <input placeholder="前往路径…" readonly>
+            <kbd>⌘K</kbd>
+          </label>
+        </div>
+
+        <div class="sb-scroll">
+          <div class="tabzone" data-zone="pin">
+            <div class="page-item" title="主目录"><span class="g"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.6 7.6 8 2.8l5.4 4.8"/><path d="M4.2 7v6h7.6V7"/></svg></span><span class="nm"><span class="pn">主目录</span></span></div>
+            <div class="page-item" title="硬盘与卷"><span class="g"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="4.2" width="12" height="7.6" rx="1.8"/><circle cx="11.2" cy="8" r="1"/></svg></span><span class="nm"><span class="pn">硬盘与卷</span></span></div>
+            <div class="page-item is-trash" title="废纸篓"><span class="g"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 4.6h9.6M6.2 4.6V3.2h3.6v1.4M4.4 4.6l.6 8.2a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.2"/></svg></span><span class="nm"><span class="pn">废纸篓</span></span></div>
+          </div>
+          <div class="zone-sep"></div>
+          <div class="tabzone" data-zone="temp">
+            <div class="tabgroup" data-group="0" data-gc="blue">
+              <div class="page-item focused" data-gc="blue" title="会话（所有工作区的 Agent 会话）">
+                <span class="g"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.4 3.2h9.2a1.5 1.5 0 0 1 1.5 1.5v4.6a1.5 1.5 0 0 1-1.5 1.5H7.9L4.7 13.2v-2.4H3.4a1.5 1.5 0 0 1-1.5-1.5V4.7a1.5 1.5 0 0 1 1.5-1.5Z"/><path d="M4.9 5.9h6.2M4.9 8.1h4"/></svg></span>
+                <span class="nm"><span class="pn">会话</span></span>
+                <button class="pageclose" title="关闭标签 ⌘W">×</button><kbd class="gkey">⌘1</kbd>
+              </div>
+            </div>
+            <div class="tabgroup" data-group="1" data-gc="purple">
+              <div class="page-item" data-gc="purple" title="~/Projects/bay">
+                <span class="g"><svg class="ficon" viewBox="0 0 32 32"><path d="M3 9a3 3 0 0 1 3-3h6.4l2.6 3H26a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3Z" fill="#4b9bec"/><path d="M3 12h26v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3Z" fill="#69b7f9"/></svg></span>
+                <span class="nm"><span class="pn">Bay</span></span><kbd class="gkey">⌘2</kbd>
+              </div>
+              <div class="page-item" data-gc="purple" title="Agent: README 翻成中文">
+                <span class="g"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.4 9.35 6.65 13.6 8 9.35 9.35 8 13.6 6.65 9.35 2.4 8 6.65 6.65Z"/></svg></span>
+                <span class="nm"><span class="pn">Agent: README 翻成中文</span></span>
+              </div>
+            </div>
+            <div class="tabgroup" data-group="2" data-gc="orange">
+              <div class="page-item" data-gc="orange" title="~/Desktop/design">
+                <span class="g"><svg class="ficon" viewBox="0 0 32 32"><path d="M3 9a3 3 0 0 1 3-3h6.4l2.6 3H26a3 3 0 0 1 3 3v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3Z" fill="#4b9bec"/><path d="M3 12h26v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3Z" fill="#69b7f9"/></svg></span>
+                <span class="nm"><span class="pn">design</span></span><kbd class="gkey">⌘3</kbd>
+              </div>
+            </div>
+          </div>
+          <button class="page-add" title="新建面板区 ⌘T"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg><span class="nm">新建面板区</span><kbd>⌘T</kbd></button>
+        </div>
+
+        <div class="ws-switch">
+          <span class="ws-dots">
+            <button class="space-dot on" style="--c:#0a6cff" title="Bay（Ctrl+1）"></button>
+            <button class="space-dot" style="--c:#bf5af2" title="设计（Ctrl+2）"></button>
+            <button class="space-dot" style="--c:#ff9f0a" title="临时（Ctrl+3）"></button>
+          </span>
+          <span class="ws-side gear-side">
+            <span class="ws-tools">
+              <button class="space-gear" title="切换到深色"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M12.5 3.5l-1.1 1.1M4.6 11.4l-1.1 1.1"/></svg></button>
+              <button class="space-gear chev" title="主题与明暗"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.6 6 8 10.4 12.4 6"/></svg></button>
+            </span>
+            <button class="space-gear" title="隐藏工具栏与状态栏"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M1.9 5.9h12.2M1.9 10.1h12.2"/></svg></button>
+            <!-- 新增入口：会话（⌘⇧A），放在设置左边 -->
+            <button class="space-gear on" title="会话 ⌘⇧A" aria-pressed="true"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.4 3.2h9.2a1.5 1.5 0 0 1 1.5 1.5v4.6a1.5 1.5 0 0 1-1.5 1.5H7.9L4.7 13.2v-2.4H3.4a1.5 1.5 0 0 1-1.5-1.5V4.7a1.5 1.5 0 0 1 1.5-1.5Z"/><path d="M4.9 5.9h6.2M4.9 8.1h4"/></svg></button>
+            <button class="space-gear" title="设置 ⌘,"><svg class="g gearf" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M13.20 6.97 14.96 7.25 14.96 8.75 13.20 9.03 12.41 10.94 13.45 12.39 12.39 13.45 10.94 12.41 9.03 13.20 8.75 14.96 7.25 14.96 6.97 13.20 5.06 12.41 3.61 13.45 2.55 12.39 3.59 10.94 2.80 9.03 1.04 8.75 1.04 7.25 2.80 6.97 3.59 5.06 2.55 3.61 3.61 2.55 5.06 3.59 6.97 2.80 7.25 1.04 8.75 1.04 9.03 2.80 10.94 3.59 12.39 2.55 13.45 3.61 12.41 5.06Z M10.6 8A2.6 2.6 0 1 0 5.4 8A2.6 2.6 0 1 0 10.6 8Z"/></svg></button>
+          </span>
+        </div>
+        <div class="sb-resizer"></div>
+      </aside>
+
+      <section class="main">
+        <!-- 会话页没有目录，窗口工具栏照旧（这一块与设置页一致：全局页不接管工具栏） -->
+        <div class="wtoolbar">
+          <button class="wt" title="新建文件夹" disabled><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/><path d="M8 8.4v3.2M6.4 10h3.2"/></svg></button>
+          <button class="wt" title="重命名 ⏎" disabled><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.2 2.6 13.4 4.8 5.8 12.4 2.8 13.2 3.6 10.2Z"/></svg></button>
+          <button class="wt" title="移到废纸篓 ⌘⌫" disabled><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 4.6h9.6M6.2 4.6V3.2h3.6v1.4M4.4 4.6l.6 8.2a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.2"/></svg></button>
+          <span class="wsep"></span>
+          <button class="wt" title="右侧分栏 ⌘D"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M8 3.1v9.8"/><path d="M11.05 6.8v2.4M9.85 8h2.4"/></svg></button>
+          <button class="wt" title="下方分栏 ⌘⇧D"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.1" y="1.9" width="9.8" height="12.2" rx="1.7"/><path d="M3.1 8h9.8"/><path d="M6.8 11.05h2.4M8 9.85v2.4"/></svg></button>
+          <span class="wsep"></span>
+          <button class="wt" title="打开 Agent 面板"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.4 9.35 6.65 13.6 8 9.35 9.35 8 13.6 6.65 9.35 2.4 8 6.65 6.65Z"/></svg></button>
+          <button class="wt" title="会话（这个面板）" aria-pressed="true"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.4 3.2h9.2a1.5 1.5 0 0 1 1.5 1.5v4.6a1.5 1.5 0 0 1-1.5 1.5H7.9L4.7 13.2v-2.4H3.4a1.5 1.5 0 0 1-1.5-1.5V4.7a1.5 1.5 0 0 1 1.5-1.5Z"/><path d="M4.9 5.9h6.2M4.9 8.1h4"/></svg></button>
+        </div>
+
+        <div class="panes" data-count="1">
+          <section class="pane focused sess" data-pane="p_sessions" aria-label="Agent 会话">
+            <div class="sethead">
+              <span class="ttl">
+                <svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.4 3.2h9.2a1.5 1.5 0 0 1 1.5 1.5v4.6a1.5 1.5 0 0 1-1.5 1.5H7.9L4.7 13.2v-2.4H3.4a1.5 1.5 0 0 1-1.5-1.5V4.7a1.5 1.5 0 0 1 1.5-1.5Z"/><path d="M4.9 5.9h6.2M4.9 8.1h4"/></svg>
+                会话
+              </span>
+              <span class="ssum" id="sum">5 个会话 · 1 个在回复</span>
+              <span class="schip">Claude Code</span>
+              <span class="schip auth" id="loginchip" title="握手通了但 session/new 失败：agent 那边要求先登录" hidden>需要登录</span>
+              <span class="sp"></span>
+              <button class="linkbtn primary" id="new-session">
+                <svg class="g" viewBox="0 0 16 16" aria-hidden="true" style="width:11px;height:11px;margin-right:4px"><path d="M8 3v10M3 8h10"/></svg>新会话
+              </button>
+              <span class="pax"><button class="pb-btn" title="关闭标签 ⌘W"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.9 4.9 11.1 11.1M11.1 4.9 4.9 11.1"/></svg></button></span>
+            </div>
+
+            <div class="sessbody" id="sessbody">
+              <!-- ===== 工作区 1：Bay ===== -->
+              <section class="sgrp" data-ws="Bay">
+                <h3 class="sgrphead"><i class="wsdot" style="--c:#0a6cff"></i>Bay<span class="cnt">2</span></h3>
+                <ul class="srows">
+                  <li class="srow" data-st="run" data-page="p_agent_a" data-title="README 翻成中文" data-where="Bay › 面板区 2 的第 2 块">
+                    <button class="srowhit" aria-label="定位到 Bay 面板区 2 第 2 块的 Agent 会话「README 翻成中文」"></button>
+                    <i class="sdot"></i>
+                    <div class="smain">
+                      <div class="stitle">README 翻成中文</div>
+                      <div class="smeta"><span class="sloc" style="--c:#ff9f0a"><i class="gdot"></i>面板区 2</span>
+                        <span class="sepn">·</span><span class="sloc">第 2 块</span>
+                      </div>
+                    </div>
+                    <div class="stail">
+                      <span class="schip run">回复中</span>
+                      <span class="snow">当前</span>
+                      <button class="sdel" title="删除会话" aria-label="删除会话「README 翻成中文」"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 4.6h9.6M6.2 4.6V3.2h3.6v1.4M4.4 4.6l.6 8.2a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.2"/></svg></button>
+                    </div>
+                  </li>
+                  <li class="srow" data-st="idle" data-page="p_agent_b" data-title="清掉 Cargo 里没用的依赖" data-where="Bay › 面板区 3 的第 1 块">
+                    <button class="srowhit" aria-label="定位到 Bay 面板区 3 第 1 块的 Agent 会话「清掉 Cargo 里没用的依赖」"></button>
+                    <i class="sdot"></i>
+                    <div class="smain">
+                      <div class="stitle">清掉 Cargo 里没用的依赖</div>
+                      <div class="smeta"><span class="sloc" style="--c:#30d158"><i class="gdot"></i>面板区 3</span>
+                        <span class="sepn">·</span><span class="sloc">第 1 块</span>
+                      </div>
+                    </div>
+                    <div class="stail">
+                      <span class="schip">空闲</span>
+                      <button class="sdel" title="删除会话" aria-label="删除会话「清掉 Cargo 里没用的依赖」"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 4.6h9.6M6.2 4.6V3.2h3.6v1.4M4.4 4.6l.6 8.2a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.2"/></svg></button>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+
+              <!-- ===== 工作区 2：设计 ===== -->
+              <section class="sgrp ws-other" data-ws="设计">
+                <h3 class="sgrphead"><i class="wsdot" style="--c:#bf5af2"></i>设计<span class="cnt">2</span></h3>
+                <ul class="srows">
+                  <li class="srow" data-st="sleep" data-page="p_agent_c" data-title="设置页加一张对照表" data-where="设计 › 面板区 1 的第 2 块">
+                    <button class="srowhit" aria-label="定位到设计工作区 面板区 1 第 2 块的 Agent 会话「设置页加一张对照表」"></button>
+                    <i class="sdot"></i>
+                    <div class="smain">
+                      <div class="stitle">设置页加一张对照表</div>
+                      <div class="smeta"><span class="sloc" style="--c:#0a6cff"><i class="gdot"></i>面板区 1</span>
+                        <span class="sepn">·</span><span class="sloc">第 2 块</span>
+                      </div>
+                    </div>
+                    <div class="stail">
+                      <span class="schip">休眠</span>
+                      <button class="sdel" title="删除会话" aria-label="删除会话「设置页加一张对照表」"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 4.6h9.6M6.2 4.6V3.2h3.6v1.4M4.4 4.6l.6 8.2a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.2"/></svg></button>
+                    </div>
+                  </li>
+                  <li class="srow" data-st="busy" data-page="p_agent_d" data-title="配色令牌收敛成一档" data-where="设计 › 面板区 1 的第 1 块">
+                    <button class="srowhit" aria-label="定位到设计工作区 面板区 1 第 1 块的 Agent 会话「配色令牌收敛成一档」"></button>
+                    <i class="sdot"></i>
+                    <div class="smain">
+                      <div class="stitle">配色令牌收敛成一档</div>
+                      <div class="smeta"><span class="sloc" style="--c:#0a6cff"><i class="gdot"></i>面板区 1</span>
+                        <span class="sepn">·</span><span class="sloc">第 1 块</span>
+                      </div>
+                    </div>
+                    <div class="stail">
+                      <span class="schip">连接中</span>
+                      <button class="sdel" title="删除会话" aria-label="删除会话「配色令牌收敛成一档」"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 4.6h9.6M6.2 4.6V3.2h3.6v1.4M4.4 4.6l.6 8.2a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.2"/></svg></button>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+
+              <!-- ===== 工作区 3：临时 ===== -->
+              <section class="sgrp ws-other" data-ws="临时">
+                <h3 class="sgrphead"><i class="wsdot" style="--c:#ff9f0a"></i>临时<span class="cnt">1</span></h3>
+                <ul class="srows">
+                  <li class="srow" data-st="idle" data-page="p_agent_e" data-title="新会话" data-where="临时 › 面板区 1 的第 1 块">
+                    <button class="srowhit" aria-label="定位到临时工作区 面板区 1 第 1 块的 Agent 会话（还没起标题）"></button>
+                    <i class="sdot"></i>
+                    <div class="smain">
+                      <div class="stitle blank">新会话</div>
+                      <div class="smeta"><span class="sloc" style="--c:#ff9f0a"><i class="gdot"></i>面板区 1</span>
+                        <span class="sepn">·</span><span class="sloc">第 1 块</span>
+                      </div>
+                    </div>
+                    <div class="stail">
+                      <span class="schip">空闲</span>
+                      <button class="sdel" title="删除会话" aria-label="删除会话「新会话」"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 4.6h9.6M6.2 4.6V3.2h3.6v1.4M4.4 4.6l.6 8.2a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.2"/></svg></button>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+
+              <!-- ===== 空态 ===== -->
+              <div class="sempty" id="sempty" hidden>
+                <svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.4 3.2h9.2a1.5 1.5 0 0 1 1.5 1.5v4.6a1.5 1.5 0 0 1-1.5 1.5H7.9L4.7 13.2v-2.4H3.4a1.5 1.5 0 0 1-1.5-1.5V4.7a1.5 1.5 0 0 1 1.5-1.5Z"/><path d="M4.9 5.9h6.2M4.9 8.1h4"/></svg>
+                <b>还没有 Agent 会话</b>
+                <p>Agent 会话跟着面板走：开一块 Agent 面板，这里就多一行。</p>
+                <button class="linkbtn primary" id="empty-open">打开 Agent 面板</button>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div class="status">
+          <span class="path">会话 · 所有工作区</span>
+          <span class="right"><span id="stat">5 个会话 · 1 个在回复</span></span>
+        </div>
+      </section>
+    </div>
+
+    <div class="toast" id="toast"><span class="toast-text"></span></div>
+  </div>
+
+  <p class="cap"><b>点行</b> = 定位（切工作区 → 切面板区 → 焦点给那块 Agent 面板）；<b>点行尾垃圾桶</b> = 删除，二次确认就在行内，<b>Esc</b> 取消。</p>
+
+  <!-- ================= 说明 ================= -->
+  <section class="notes">
+    <article class="card">
+      <h2>状态口径</h2>
+      <ul>
+        <li><span class="st" style="--c:var(--accent)"><i></i></span> <b>回复中</b>：这一轮正在这块面板里跑（强调色，点带呼吸）。</li>
+        <li><span class="st" style="--c:var(--dim)"><i></i></span> <b>连接中</b>：agent 进程正在拉起 / 握手。</li>
+        <li><span class="st" style="--c:var(--ok)"><i></i></span> <b>空闲</b>：进程连着、没有在跑的轮次。</li>
+        <li><span class="st" style="--c:var(--dim)"><i></i></span> <b>休眠</b>：进程已断开（没有别的 Agent 面板、或空闲 10 分钟自动断开）。存档还在，发一条消息自动重连并接回上文。</li>
+        <li>状态词一律写成文字，不只靠颜色——色弱与截图里都读得出来。</li>
+      </ul>
+      <p><b>agent 名不是每一行的事</b>：全应用一个 agent 进程，会话只是它的多条 ACP 会话，所以名字与「需要登录」这类进程级提示只写在页头一次。标题取这段会话的第一句用户消息（<code>sessionTitle</code>），还没有消息时显示「新会话」，灰一档。</p>
+    </article>
+
+    <article class="card">
+      <h2>列表与位置</h2>
+      <ul>
+        <li><b>按工作区分组</b>，组头是工作区的色点与名字；顺序跟侧栏的工作区顺序走。</li>
+        <li>一行的位置 = <b>面板区 N（色点＝那块面板区的颜色）· 第几块</b>。面板区只画一块面板时省略「第几块」。</li>
+        <li><b>当前</b>：这块 Agent 面板正握着键盘（同一工作区、同一面板区、同一块）。</li>
+        <li>覆盖全部工作区：点别的工作区的行会顺带切过去。</li>
+        <li>会话只活在内存里的面板上，这里不另存一份名单——列表每一行就是 <code>pages</code> 里一块 Agent 页。</li>
+      </ul>
+    </article>
+
+    <article class="card">
+      <h2>点击 · 删除</h2>
+      <ul>
+        <li><b>整行是跳转</b>（行内铺一条真 <code>button</code>，Tab 走得到、Enter/Space 生效）：<code>switchWorkspace</code> → <code>activateGroup(ws, i, pageId)</code> → <code>renderAll</code>，焦点直接落在那块 Agent 面板上，不用再点一下。跳完会话面板还留在自己那块面板区里，切回来接着看。</li>
+        <li><b>删除</b>是行尾的独立按钮，不吃整行的点击；<b>二次确认写在行内</b>（不弹窗、不动焦点位置），文案说清代价：关掉那块 Agent 面板，对话存档一起删，不能撤销。Esc / 点「取消」退回。</li>
+        <li>正在回复的会话被删时先停这一轮，再关面板——否则这一轮的增量会往一块已经不存在的面板里写。</li>
+        <li>删完那块面板区若空出来，按现有规则整个面板区收起、焦点回到它前面一块；一个 Agent 面板都不剩时 agent 进程也跟着收掉（现成逻辑，不用新写）。</li>
+      </ul>
+    </article>
+
+    <article class="card">
+      <h2>与现有机制的接缝</h2>
+      <ul>
+        <li><b>页面身份</b>：新 <code>PageKind = 'sessions'</code>，沿用 ADR-0002 那套页面机制（侧栏标签、布局树叶子、<code>⌘W</code>、持久化）；照设置页的做法，<b>每个工作区至多一个、独占一块面板区</b>（<code>openSessions</code> 抄 <code>openSettings</code>，<code>separateSettings</code> 扩成对两种独占页生效）。</li>
+        <li><b>入口</b>：侧栏底栏「会话」按钮、Agent 面板 ⋯ 菜单一条「所有会话…」、<code>⌘⇧A</code>。</li>
+        <li><b>删除</b>复用 <code>closeTab(pageId)</code>；存档文件已经跟着页面走（<code>forgetConversationsExcept</code> → Rust 侧删那一条面板的 json），Rust 不动。</li>
+        <li><b>渲染</b>：新文件 <code>ui/src/sessions.ts</code>（只读拼 HTML + 由 <code>renderAll</code> 重画，跟设置页一样无自持状态）；<code>panes.ts</code> 分派加一支。</li>
+        <li><b>测试</b>：<code>ui/test</code> 一条最小的——同一工作区开两次还是同一个会话页、它独占面板区、删行会关掉对应页面。</li>
+      </ul>
+    </article>
+
+    <article class="card">
+      <h2>这份原型里没做</h2>
+      <ul>
+        <li>不带过滤框 / 排序：会话数量跟面板数量同级（几个到十几个），列表本身就一屏看得完；真到几十个再加。</li>
+        <li>不做重命名会话：标题来自第一句用户消息，改名要另立一份存档字段，先不引入。</li>
+        <li>不做「批量删除 / 全部结束」：一次一行，误删代价是丢掉一段对话。</li>
+        <li>不显示卡片数、最后活动时间：现在存档里没有时间戳，要在 Rust 侧加字段才准——需要就说。</li>
+      </ul>
+    </article>
+
+    <article class="card">
+      <h2>需要你拍板</h2>
+      <ul>
+        <li><b>独占一块面板区</b>（跟设置页一样，推荐）还是<b>像 Agent 面板那样在当前面板区里分一块</b>？前者不挤工作区，后者能一边看列一边看目录。</li>
+        <li><b>删除 = 连存档一起删、不能撤销</b>（推荐，最干净）还是留一个「回收站 / 撤销」？后者要新引入软删概念。</li>
+        <li>入口这三处（侧栏按钮 / ⋯ 菜单 / ⌘⇧A）都要，还是先只留侧栏按钮？</li>
+      </ul>
+    </article>
+  </section>
+</main>
+
+<script>
+(function () {
+  var frame = document.getElementById('frame');
+  var body = document.getElementById('sessbody');
+  var sum = document.getElementById('sum');
+  var stat = document.getElementById('stat');
+  var empty = document.getElementById('sempty');
+  var toast = document.getElementById('toast');
+  var toastText = toast.querySelector('.toast-text');
+  var toastTimer;
+
+  function showToast(text) {
+    toastText.textContent = text;
+    toast.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toast.classList.remove('on'); }, 2600);
+  }
+
+  /* 统计与空态：都从 DOM 里现数，删一行不用另外维护名单 */
+  function refresh() {
+    // 藏起来的那一行（确认中）也算一个会话；确认条本身不算
+    var rows = body.querySelectorAll('.srows .srow:not(.confirm)');
+    var running = body.querySelectorAll('.srow[data-st="run"]').length;
+    body.querySelectorAll('.sgrp').forEach(function (grp) {
+      var n = grp.querySelectorAll('.srow:not(.confirm)').length;
+      grp.hidden = n === 0;
+      grp.querySelector('.cnt').textContent = String(n);
+    });
+    empty.hidden = rows.length > 0;
+    var line = rows.length === 0
+      ? '还没有会话'
+      : rows.length + ' 个会话' + (running ? ' · ' + running + ' 个在回复' : '');
+    sum.textContent = line;
+    stat.textContent = line;
+  }
+
+  /* 场景切换 / 删除前先收掉已经打开的行内确认 */
+  function closeConfirms() {
+    body.querySelectorAll('.srow.confirm').forEach(function (c) {
+      var owner = document.querySelector('.srow[data-page="' + c.dataset.for + '"]');
+      c.remove();
+      if (owner) owner.hidden = false;
+    });
+  }
+
+  /* 行内确认：把原行藏起来，第二行接在它后面 */
+  function askDelete(row) {
+    closeConfirms();
+    var title = row.dataset.title;
+    var conf = document.createElement('li');
+    conf.className = 'srow confirm';
+    conf.dataset.for = row.dataset.page;
+    conf.innerHTML =
+      '<i class="cwarn" aria-hidden="true">!</i>' +
+      '<div class="sconf"><b>删除「' + title + '」？</b>' +
+      '<span>关掉那块 Agent 面板，对话存档一起删掉，不能撤销。</span></div>' +
+      '<div class="sconfacts"><button class="ghostbtn sconf-cancel">取消</button>' +
+      '<button class="dangerbtn sconf-ok" aria-label="确认删除会话「' + title + '」">删除</button></div>';
+    row.hidden = true;
+    row.after(conf);
+    conf.querySelector('.sconf-ok').focus();
+    return conf;
+  }
+
+  body.addEventListener('click', function (event) {
+    var target = event.target;
+
+    var del = target.closest('.sdel');
+    if (del) {
+      event.preventDefault();
+      var row = del.closest('.srow');
+      askDelete(row);
+      return;
+    }
+
+    var cancel = target.closest('.sconf-cancel');
+    if (cancel) {
+      var conf = cancel.closest('.srow.confirm');
+      var owner = document.querySelector('.srow[data-page="' + conf.dataset.for + '"]');
+      conf.remove();
+      if (owner) { owner.hidden = false; owner.querySelector('.srowhit').focus(); }
+      return;
+    }
+
+    var ok = target.closest('.sconf-ok');
+    if (ok) {
+      var line = ok.closest('.srow.confirm');
+      var going = document.querySelector('.srow[data-page="' + line.dataset.for + '"]');
+      var name = going ? going.dataset.title : '';
+      line.remove();
+      if (going) going.remove();
+      refresh();
+      showToast('已删除会话「' + name + '」，那块面板也关了');
+      return;
+    }
+
+    var hit = target.closest('.srowhit');
+    if (hit) {
+      var r = hit.closest('.srow');
+      showToast('已定位：' + r.dataset.where + '（焦点给这块 Agent 面板）');
+    }
+  });
+
+  document.addEventListener('keydown', function (event) {
+    if (event.key !== 'Escape') return;
+    var conf = body.querySelector('.srow.confirm');
+    if (!conf) return;
+    var owner = document.querySelector('.srow[data-page="' + conf.dataset.for + '"]');
+    conf.remove();
+    if (owner) { owner.hidden = false; owner.querySelector('.srowhit').focus(); }
+  });
+
+  /* 场景 */
+  var scen = document.getElementById('scen');
+  function apply(name) {
+    frame.classList.toggle('narrow', name === 'narrow');
+    closeConfirms();
+    document.getElementById('loginchip').hidden = name !== 'login';
+    if (name === 'empty') {
+      body.querySelectorAll('.sgrp').forEach(function (grp) { grp.hidden = true; });
+      empty.hidden = false;
+      sum.textContent = stat.textContent = '还没有会话';
+      // 没有会话 = 也没有 Agent 面板，侧栏那条 Agent 标签跟着收起来
+      document.querySelectorAll('.page-item[title^="Agent:"]').forEach(function (tab) { tab.hidden = true; });
+      return;
+    }
+    document.querySelectorAll('.page-item[title^="Agent:"]').forEach(function (tab) { tab.hidden = false; });
+    refresh();
+    if (name === 'del') {
+      var row = body.querySelector('.srows .srow:not(.confirm)');
+      if (row) askDelete(row);
+    }
+  }
+  scen.addEventListener('click', function (event) {
+    var button = event.target.closest('button[data-s]');
+    if (!button) return;
+    scen.querySelectorAll('button').forEach(function (b) { b.classList.toggle('on', b === button); });
+    apply(button.dataset.s);
+  });
+
+  /* 明暗 */
+  var theme = document.getElementById('theme');
+  theme.addEventListener('click', function () {
+    var dark = document.documentElement.dataset.theme !== 'dark';
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+    theme.textContent = dark ? '浅色' : '深色';
+  });
+
+  document.getElementById('new-session').addEventListener('click', function () {
+    showToast('在当前面板区右侧开一块 Agent 面板，并跳过去');
+  });
+  document.getElementById('empty-open').addEventListener('click', function () {
+    showToast('在当前面板区右侧开一块 Agent 面板，并跳过去');
+  });
+
+  refresh();
+})();
+</script>
+</body>
+</html>

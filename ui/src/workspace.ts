@@ -56,7 +56,7 @@ export function makePage(path: string, pinned = false, defaults: PageDefaults = 
 }
 
 /** 非目录页（设置 / Agent / 结果 / 欢迎页）共用的空壳：没有路径与历史。 */
-function makeShellPage(kind: 'settings' | 'agent' | 'translation' | 'welcome'): Page {
+function makeShellPage(kind: 'settings' | 'sessions' | 'agent' | 'translation' | 'welcome'): Page {
   return {
     id: uid('p'),
     kind,
@@ -73,6 +73,10 @@ function makeShellPage(kind: 'settings' | 'agent' | 'translation' | 'welcome'): 
 
 export function makeSettingsPage(): Page {
   return makeShellPage('settings');
+}
+
+export function makeSessionsPage(): Page {
+  return makeShellPage('sessions');
 }
 
 export function makeAgentPage(): Page {
@@ -108,9 +112,15 @@ export function isSettingsPage(page: Page | undefined): boolean {
   return page?.kind === 'settings';
 }
 
+/** 独占一个面板区的全局页：设置与会话。它们不和目录并排，也不参与分栏。 */
+export function isSoloPage(page: Page | undefined): boolean {
+  return page?.kind === 'settings' || page?.kind === 'sessions';
+}
+
 /** 非目录页的侧栏名：设置直接用 kind，Agent / 结果带上各自的标题。 */
 export function shellPageName(page: Page): string {
   if (page.kind === 'settings') return '设置';
+  if (page.kind === 'sessions') return '会话';
   if (page.kind === 'welcome') return '欢迎';
   if (page.kind === 'agent') return `Agent: ${page.title || '新会话'}`;
   if (page.kind === 'translation') return `译文: ${page.title || '译文'}`;
@@ -811,14 +821,14 @@ export function openEditorPage(ws: Workspace, path: string, mode: EditorMode): {
 }
 
 /**
- * 打开设置页：每个工作区至多一个，且永远独占一个面板区——不在任何面板区里和目录并排。
+ * 打开一块全局页（设置 / 会话）：每个工作区至多一个，且永远独占一个面板区——不在任何面板区里和目录并排。
  * 已打开（任一面板区）就切过去并聚焦；否则新建一个只有它的面板区，插在当前面板区之后并切过去。
  */
-export function openSettings(ws: Workspace): { page: Page; created: boolean } | null {
-  let page = ws.pages.find((p) => p.kind === 'settings');
+function openSoloPage(ws: Workspace, kind: 'settings' | 'sessions', make: () => Page): { page: Page; created: boolean } {
+  let page = ws.pages.find((p) => p.kind === kind);
   const created = !page;
   if (!page) {
-    page = makeSettingsPage();
+    page = make();
     const current = focusedPage(ws);
     const at = current ? ws.pages.indexOf(current) + 1 : ws.pages.length;
     ws.pages.splice(at, 0, page);
@@ -834,12 +844,20 @@ export function openSettings(ws: Workspace): { page: Page; created: boolean } | 
   return { page, created };
 }
 
+export function openSettings(ws: Workspace): { page: Page; created: boolean } {
+  return openSoloPage(ws, 'settings', makeSettingsPage);
+}
+
+export function openSessions(ws: Workspace): { page: Page; created: boolean } {
+  return openSoloPage(ws, 'sessions', makeSessionsPage);
+}
+
 /**
- * 设置页永远独占一个面板区：旧 state 里它和目录并排在同一块的，读回来就拆成独立面板区，
- * 焦点原本在设置页上就跟着它过去。
+ * 全局页永远独占一个面板区：旧 state 里它和目录并排在同一块的，读回来就拆成独立面板区，
+ * 焦点原本在它上面就跟着它过去。
  */
-function separateSettings(ws: Workspace): void {
-  const page = ws.pages.find((p) => p.kind === 'settings');
+function separateSoloPage(ws: Workspace, kind: 'settings' | 'sessions'): void {
+  const page = ws.pages.find((p) => p.kind === kind);
   if (!page) return;
   const index = groupIndexOf(ws, page.id);
   if (index < 0) return;
@@ -867,7 +885,8 @@ export function ensureInvariants(ws: Workspace, fallbackPath: string): void {
   }
   const ids = new Set(ws.pages.map((p) => p.id));
   ws.groups = normalizeGroupList(ws.groups, ids, ws.pages[0].id);
-  separateSettings(ws);
+  separateSoloPage(ws, 'settings');
+  separateSoloPage(ws, 'sessions');
   const shown = new Set(ws.groups.flatMap((group) => L.paneIds(group.node)));
   ws.pages = ws.pages.filter((p) => p.pinned || shown.has(p.id));
   ws.activeGroup = Math.max(0, Math.min(Math.trunc(ws.activeGroup) || 0, ws.groups.length - 1));

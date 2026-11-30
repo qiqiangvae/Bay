@@ -196,6 +196,7 @@ import {
   refreshAgentProbes,
 } from './agentpresets';
 import { environmentFrom } from './prompt';
+import { pendingSessionDelete, setPendingSessionDelete } from './sessions';
 import {
   LANG_LABEL,
   MAX_BATCH,
@@ -246,6 +247,7 @@ import type {
   OpProgress,
   OpRequest,
   Page,
+  PageKind,
   PlaceInfo,
   SortKey,
   SpaceColor,
@@ -262,10 +264,11 @@ import {
   duplicateWorkspace as duplicateWorkspaceAction,
   ensureInvariants,
   focusedPage,
+  groupIndexOf,
   groupOrder,
   isDisplayed,
   isOpen,
-  isSettingsPage,
+  isSoloPage,
   makeAgentPage,
   makePage,
   makeWelcomePage,
@@ -274,6 +277,7 @@ import {
   movePinnedTo,
   newGroup as newGroupAction,
   openPathInNewGroup as openPathInNewGroupAction,
+  openSessions as openSessionsAction,
   openSettings as openSettingsAction,
   openTab as openTabAction,
   isDirPage,
@@ -299,18 +303,18 @@ import {
 } from './workspace';
 
 /** 面板菜单的可访问名：非目录页按 kind 说人话。 */
+const PANE_KIND_LABEL: Record<PageKind, string> = {
+  dir: '面板',
+  settings: '设置面板',
+  sessions: '会话面板',
+  agent: 'Agent 面板',
+  translation: '结果面板',
+  welcome: '欢迎面板',
+  editor: '编辑面板',
+};
+
 function paneKindLabel(page: Page): string {
-  return page.kind === 'settings'
-    ? '设置面板'
-    : page.kind === 'agent'
-      ? 'Agent 面板'
-      : page.kind === 'translation'
-        ? '结果面板'
-        : page.kind === 'welcome'
-          ? '欢迎面板'
-          : page.kind === 'editor'
-            ? '编辑面板'
-            : '面板';
+  return PANE_KIND_LABEL[page.kind];
 }
 
 /* ============================== 状态与渲染 ============================== */
@@ -373,7 +377,18 @@ const historyAsked = new Set<string>();
  * 启动时因此只碰当前工作区的那一两块，别的面板不进内存。
  */
 function hydrateShownAgents(): void {
-  const pages = displayedIds(w()).filter((id) => pageOf(id)?.kind === 'agent' && !historyAsked.has(id));
+  const shown = displayedIds(w());
+  const wanted = new Set(shown.filter((id) => pageOf(id)?.kind === 'agent'));
+  // 会话页要在列表里给每一行一个真标题，所以它露出来时把全部 Agent 面板的存档都读上；
+  // 不带会话页的那些面板照样等自己真被显示再读。
+  const listings = shown.some((id) => pageOf(id)?.kind === 'sessions');
+  if (listings) {
+    // 会话页列的是所有工作区的会话，标题也就得把那份存档一起读上。
+    for (const workspace of store.workspaces) {
+      for (const page of workspace.pages) if (page.kind === 'agent') wanted.add(page.id);
+    }
+  }
+  const pages = [...wanted].filter((id) => !historyAsked.has(id));
   if (!pages.length) return;
   for (const id of pages) historyAsked.add(id);
   void ipc
@@ -381,6 +396,7 @@ function hydrateShownAgents(): void {
     .then((file) => {
       hydrateHistory(file, alivePageIds());
       for (const id of pages) paintChat(id);
+      if (listings) renderPanes();
     })
     .catch(() => {});
 }
@@ -925,8 +941,9 @@ function setPaneFocus(pageId: string): void {
 }
 
 function splitFocused(dir: 'row' | 'col'): void {
-  if (isSettingsPage(currentPage())) {
-    toast('设置页独占一个面板区，不能在这里分栏');
+  const solo = currentPage();
+  if (isSoloPage(solo)) {
+    toast(`${solo?.kind === 'sessions' ? '会话页' : '设置页'}独占一个面板区，不能在这里分栏`);
     return;
   }
   if (!splitFocusedAction(w(), dir)) return;
@@ -1088,16 +1105,22 @@ function openTab(pageId: string): void {
 
 /** ⋯（现在是齿轮）/⌘,：设置页已打开就切过去聚焦，否则新建一个只装它的面板区。 */
 function openSettings(): void {
-  const result = openSettingsAction(w());
-  if (!result) return;
+  openSettingsAction(w());
   renderAll();
+}
 
+/** 侧栏底栏 / ⌘⇧A：会话页已打开就切过去聚焦，否则新建一个只装它的面板区。 */
+function openSessionsPage(): void {
+  openSessionsAction(w());
+  renderAll();
 }
 
 /** 结构性改动（关标签、关面板区、删工作区）之后清一次：页面没了，它的目录缓存、对话与结果一起走。 */
 function prunePages(): void {
   pruneViews();
   const alive = alivePageIds();
+  // 会话页那一行可能在别处被关掉了：等着确认删除的 id 不存在了就别再挂着。
+  if (pendingSessionDelete() && !alive.has(pendingSessionDelete() ?? '')) setPendingSessionDelete(null);
   forgetConversationsExcept(alive);
   forgetResultsExcept(alive);
   pruneEditors(new Set(alive));
@@ -1152,6 +1175,45 @@ function markResultClosed(): void {
 function closeMessage(result: CloseResult): string {
   // 关标签本身看得见；只有「一个标签都不剩，自动开了 home」需要说一声。
   return result.homeOpened ? '已关闭最后一个标签，打开了 home' : '';
+}
+
+/* ---- 会话页：跳过去 / 删掉 / 新开一块 ---- */
+
+/** 会话页的一行：切到它所在的工作区与面板区，焦点直接落在那块 Agent 面板上。 */
+function revealSession(pageId: string): void {
+  for (let i = 0; i < store.workspaces.length; i++) {
+    const target = store.workspaces[i];
+    const index = groupIndexOf(target, pageId);
+    if (index < 0) continue;
+    if (i !== store.wsIndex) store.wsIndex = i;
+    activateGroup(target, index, pageId);
+    // 撑满着的时候跳过去：撑满跟着焦点走，免得人对着被藏起来的那一块找。
+    moveMaximize(pageId);
+    renderAll();
+    return;
+  }
+}
+
+/**
+ * 删一行会话：先停这一轮（否则增量会往一块已经关掉的面板里写），再关那块面板。
+ * 对话存档跟着页面走（`prunePages` → `forgetConversationsExcept`），不用在这里另删一次。
+ */
+async function deleteSession(pageId: string): Promise<void> {
+  const target = store.workspaces.find((workspace) => pageById(workspace, pageId) !== undefined);
+  if (!target || pageById(target, pageId)?.kind !== 'agent') return;
+  setPendingSessionDelete(null);
+  if (agentTurn && pageIdOfCard(agentTurn) === pageId) await stopTurn();
+  if (!closePageAction(target, pageId, store.home)) return;
+  prunePages();
+  renderAll();
+  toast('已删除会话，那块面板也关了');
+}
+
+/** 会话页的「新会话」：新开一个只装 Agent 面板的面板区并跟过去；配了 agent 就顺手拉起来。 */
+function openNewSession(): void {
+  newGroupAction(w(), makeAgentPage());
+  renderAll();
+  if (store.agentCommand) void ensureAgent();
 }
 
 /** 面板头那枚 ⤢ / ⤡：撑满 / 恢复当前面板区（焦点已由点按落在这块面板上）。 */
@@ -3319,6 +3381,9 @@ function runMenu(run: MenuRun, arg: string | undefined, pageId: string): void {
     case 'closeTab':
       closeTab(pageId);
       return;
+    case 'sessionsList':
+      openSessionsPage();
+      return;
     case 'newFolder':
       newFolder(pageId);
       return;
@@ -4465,6 +4530,34 @@ function wireUiEvents(): void {
     }
     if (drawerClick(target)) return;
 
+    // 会话页：整行跳过去、行尾删除（二次确认就在行内）、页头新开一块 Agent 面板。
+    const sessJump = target.closest<HTMLElement>('[data-sessjump]');
+    if (sessJump) {
+      revealSession(sessJump.dataset.sessjump ?? '');
+      return;
+    }
+    const sessDel = target.closest<HTMLElement>('[data-sessdel]');
+    if (sessDel) {
+      setPendingSessionDelete(sessDel.dataset.sessdel ?? '');
+      renderPanes();
+      return;
+    }
+    const sessCancel = target.closest<HTMLElement>('[data-sesscancel]');
+    if (sessCancel) {
+      setPendingSessionDelete(null);
+      renderPanes();
+      return;
+    }
+    const sessOk = target.closest<HTMLElement>('[data-sessok]');
+    if (sessOk) {
+      void deleteSession(sessOk.dataset.sessok ?? '');
+      return;
+    }
+    if (target.closest('[data-sessnew]')) {
+      openNewSession();
+      return;
+    }
+
     // 面板里就地做的四件小事：授权、工具行展开、命令表、查找条、重连。
     const pane = target.closest<HTMLElement>('.pane[data-pane]');
     const paneId = pane?.dataset.pane ?? '';
@@ -4623,6 +4716,8 @@ function wireUiEvents(): void {
         workspaceMenu(rect.left, rect.bottom + 4);
       } else if (action === 'settings') {
         openSettings();
+      } else if (action === 'sessions') {
+        openSessionsPage();
       } else if (action === 'chrome') {
         toggleChrome();
       }
@@ -5159,6 +5254,11 @@ function onKeyDown(event: KeyboardEvent): void {
     }
   }
   if (event.key === 'Escape') {
+    if (pendingSessionDelete()) {
+      setPendingSessionDelete(null);
+      renderPanes();
+      return;
+    }
     if (menuOpen()) {
       closeMenu();
       return;
@@ -5237,6 +5337,7 @@ function onKeyDown(event: KeyboardEvent): void {
   if (meta) {
     const key = event.key.toLowerCase();
     if (event.code === 'Comma') openSettings();
+    else if (event.shiftKey && key === 'a') openSessionsPage();
     else if (event.shiftKey && key === 'd') splitFocused('col');
     else if (event.shiftKey && key === 'n') newFolder(pageId);
     else if (event.shiftKey && key === 'c') runAction('copyPath', pageId);
