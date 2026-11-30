@@ -100,8 +100,9 @@
   <ol>
     <li><b>入口</b>：工具栏视图控件第三档、面板空白右键「显示方式 ▸」，设置页「新目录页默认视图」也能选它——和列表 / 图标并列，已有两档不变。</li>
     <li><b>栏链</b>：由页面自己的路径与历史推出——最上层取历史里第一个还是当前路径祖先的那一项。宽度不够横向滚（停在最右栏），不把栏压扁。</li>
-    <li><b>最右栏 = 当前目录</b>，行为和列表完全一样：单击选中、双击 / ↵ 打开、右键行菜单、拖放、过滤、排序。左边的栏是只读快照。</li>
-    <li><b>左栏单击 = 跳到那条分支</b>：目录就进去，文件就把路径换成它所在的那一栏并选中它。看颜色核对：引出下一栏的那一项是<b>浅</b>强调底（你在里面），真正选中的是<b>实</b>强调底（你选中了它）。</li>
+    <li><b>当前目录那一栏</b>（标 <code>.cur</code>，带目录名表头）行为和列表完全一样：单击选中、双击 / ↵ 打开、右键行菜单、拖放、过滤、排序。</li>
+    <li><b>选中一个目录 → 右边立刻捎出它的内容</b>（选中的仍然是那个目录，不是进去）；选文件、多选不捎。那一栏只是往下看一眼：点里面的项才真的进去。</li>
+    <li><b>当前目录以外的栏（祖先栏 / 捎出来的那一栏）单击 = 跳到那条分支</b>：目录就进去，文件就把路径换成它所在的那一栏并选中它。祖先栏里引出下一栏的那一项是<b>浅</b>强调底，正在选中的是<b>实</b>强调底。</li>
     <li><b>面包屑 = 当前目录</b>；点任一级 = 切到那一栏，右侧各栏收掉。⌘↑ 走上一级，⌘[ ⌘] 仍按页面历史走。</li>
     <li><b>键盘</b>：← 收一栏，→ 进选中的目录；↑ ↓ Home End、键入定位、⇧ 连选、⌘A 都只作用于<b>当前栏</b>。</li>
     <li><b>过滤</b>（/ 或过滤框）只作用于当前栏；递归搜索（⌘↵）在分栏视图里仍是占满面板的结果列表。</li>
@@ -142,13 +143,16 @@
     rs: page('#d1764e'),
   };
 
-  // 栏链：每个元素是一栏的目录路径；sel 只属于最右一栏（其余栏的高亮由「引出下一栏」推出来）。
-  const state = { chain: ['/Projects', '/Projects/Bay', '/Projects/Bay/ui', '/Projects/Bay/ui/src'], sel: 'panes.ts' };
+  // chain = 祖先链（最后一个就是当前目录）；sel 是当前栏里选中的名字。
+  const state = { chain: ['/Projects', '/Projects/Bay', '/Projects/Bay/ui'], sel: 'src' };
 
   const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
   const base = (p) => p.split('/').pop();
   const kids = (p) => TREE[p] ?? [];
   const isDir = (dir, name) => kids(dir).some(([n, k]) => n === name && k === 'dir');
+  const here = () => state.chain[state.chain.length - 1];
+  // 栏链 = 祖先链 + （当前栏选中的是目录时）它的内容
+  const dirs = () => (state.sel && isDir(here(), state.sel) ? [...state.chain, `${here()}/${state.sel}`] : state.chain);
 
   function crumbHTML() {
     return state.chain
@@ -159,17 +163,17 @@
       .join('<span class="sep">›</span>');
   }
 
-  function colHTML(dir, at) {
-    const rows = kids(dir);
+  function colHTML(all, at) {
+    const dir = all[at];
     const cur = at === state.chain.length - 1;
-    const next = state.chain[at + 1] ? base(state.chain[at + 1]) : '';
+    const next = all[at + 1] ? base(all[at + 1]) : '';
+    const rows = kids(dir);
     const body = rows.length
       ? rows
           .map(([name, kind]) => {
             const link = !cur && name === next;
             const sel = cur && state.sel === name;
-            const cls = `row${link ? ' link' : ''}${sel ? ' sel' : ''}`;
-            return `<div class="${cls}" data-name="${esc(name)}" data-kind="${kind}" data-at="${at}"><div class="c-name">${ICON[kind] ?? ICON.md}<span class="nm">${esc(name)}</span></div></div>`;
+            return `<div class="row${link ? ' link' : ''}${sel ? ' sel' : ''}" data-name="${esc(name)}" data-kind="${kind}" data-at="${at}"><div class="c-name">${ICON[kind] ?? ICON.md}<span class="nm">${esc(name)}</span></div></div>`;
           })
           .join('')
       : '<div class="cempty">空文件夹</div>';
@@ -182,37 +186,49 @@
   function render() {
     document.querySelector('[data-crumbs]').innerHTML = crumbHTML();
     const cols = document.querySelector('[data-cols]');
-    cols.innerHTML = state.chain.map((dir, i) => colHTML(dir, i)).join('');
+    const all = dirs();
+    cols.innerHTML = all.map((_, i) => colHTML(all, i)).join('');
     cols.scrollLeft = cols.scrollWidth;
   }
 
-  // 最右栏单击 = 选中；左栏单击 = 跳到那条分支（目录进它，文件进它所在那一栏并选中）。
+  const drill = (dir) => {
+    state.chain = [...state.chain, dir];
+    state.sel = '';
+  };
+
+  // 当前栏单击 = 选中（选中目录时右边自动捎一栏）；别的栏单击 = 跳到那条分支。
   document.querySelector('[data-cols]').addEventListener('click', (event) => {
     const row = event.target.closest('.row');
     if (!row) return;
     const at = Number(row.dataset.at);
+    const all = dirs();
     const name = row.dataset.name;
-    const dir = state.chain[at];
+    const dir = all[at];
     if (at === state.chain.length - 1) {
       state.sel = name;
+    } else if (dir === `${here()}/${state.sel}`) {
+      // 捎出来的那一栏：点目录就进去，点文件就回到它所在的这一栏并选中
+      if (isDir(dir, name)) drill(`${dir}/${name}`);
+      else {
+        state.chain = all.slice(0, at + 1);
+        state.sel = name;
+      }
     } else if (isDir(dir, name)) {
-      state.chain = [...state.chain.slice(0, at + 1), `${dir}/${name}`];
+      state.chain = [...all.slice(0, at + 1), `${dir}/${name}`];
       state.sel = '';
     } else {
-      state.chain = state.chain.slice(0, at + 1);
+      state.chain = all.slice(0, at + 1);
       state.sel = name;
     }
     render();
   });
 
-  // 双击只在最右栏有意义：进选中的目录。
+  // 双击只发生在当前栏：把选中的目录变成当前目录（右边那一栏接管）。
   document.querySelector('[data-cols]').addEventListener('dblclick', (event) => {
     const row = event.target.closest('.row');
     if (!row || Number(row.dataset.at) !== state.chain.length - 1) return;
-    const name = row.dataset.name;
-    if (!isDir(state.chain[state.chain.length - 1], name)) return;
-    state.chain.push(`${state.chain[state.chain.length - 1]}/${name}`);
-    state.sel = '';
+    if (!isDir(here(), row.dataset.name)) return;
+    drill(`${here()}/${row.dataset.name}`);
     render();
   });
 
@@ -233,10 +249,8 @@
       }
       event.preventDefault();
     } else if (event.key === 'ArrowRight') {
-      const dir = state.chain[state.chain.length - 1];
-      if (state.sel && isDir(dir, state.sel)) {
-        state.chain.push(`${dir}/${state.sel}`);
-        state.sel = '';
+      if (state.sel && isDir(here(), state.sel)) {
+        drill(`${here()}/${state.sel}`);
         render();
       }
       event.preventDefault();

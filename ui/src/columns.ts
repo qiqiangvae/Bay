@@ -1,7 +1,7 @@
 import { appIconHTML } from './appicons';
 import { fileIcon } from './fileicons';
 import { baseName, esc, isWithin, joinPath, samePath } from './format';
-import { dropAttrs, emptyHTML, sortEntries, visibleEntries } from './list';
+import { dropAttrs, emptyHTML, isDirEntry, sortEntries, visibleEntries } from './list';
 import { columnListing, ensureColumnListing } from './state';
 import type { Entry, Page, PageView } from './types';
 
@@ -10,8 +10,8 @@ import type { Entry, Page, PageView } from './types';
  *
  * 栏链不另存状态——由页面自己的 path 与 hist 推出来（见 `columnDirs`）：
  * 单击 / 双击 / 后退 / 前进 / 点面包屑走的还是那一套 `navigate`，栏链跟着路径自己长自己收。
- * 当前栏就是页面的目录列表（过滤、选中、拖放、右键都走原来那套）；
- * 左边的栏是只读快照，点一下 = 跳到那条分支，这样「选中」这件事永远只属于当前栏。
+ * 当前栏就是页面的目录列表（过滤、选中、拖放、右键都走原来那套），选中目录时右边再捎一栏它的内容；
+ * 当前栏以外的栏都是只读快照，点一下 = 跳到那条分支，这样「选中」这件事永远只属于当前栏。
  */
 
 export type ColumnPaint = {
@@ -24,11 +24,18 @@ export type ColumnPaint = {
 };
 
 /**
- * 栏链：从「路径的最上层已知祖先」一路到当前目录。
+ * 栏链：祖先链（最上层已知祖先 → 当前目录）后面可能再挂一栏。
  * 起点取 hist 里第一个还是当前路径祖先的那一项——从侧栏点进 ~/Projects 再往下钻，
  * 栏链就从 ~/Projects 开始；直接打开一个深目录时只有一栏。
  */
-export function columnDirs(page: Page): string[] {
+export function columnDirs(page: Page, view: PageView): string[] {
+  const dirs = ancestorDirs(page);
+  const preview = previewColumn(page, view);
+  return preview ? [...dirs, preview] : dirs;
+}
+
+/** 祖先链：从路径的最上层已知祖先一路到当前目录。 */
+function ancestorDirs(page: Page): string[] {
   const start = page.hist.slice(0, page.idx + 1).find((dir) => samePath(dir, page.path) || isWithin(page.path, dir));
   if (!start || samePath(start, page.path)) return [page.path];
   const dirs = [start];
@@ -38,6 +45,18 @@ export function columnDirs(page: Page): string[] {
     dirs.push(acc);
   }
   return dirs;
+}
+
+/**
+ * 当前栏里选中一个目录时，在它右侧捎带画出它的内容（选中的那个目录仍然选中）。
+ * 这一栏只是「往下看一眼」：单击 / 双击里面的项才真的进去，选中态与路径都不因它而动。
+ */
+export function previewColumn(page: Page, view: PageView): string | null {
+  if (view.search || view.sel.size !== 1) return null;
+  const [name] = [...view.sel];
+  const entry = view.entries.find((item) => item.name === name);
+  if (!entry || !isDirEntry(entry) || samePath(entry.path, page.path)) return null;
+  return entry.path;
 }
 
 /** 祖先栏里这一项：点它要跳到哪个目录。目录进它自己，文件就进它所在的那一栏。 */
@@ -90,11 +109,11 @@ function ancestorRows(dir: string, page: Page, paint: ColumnPaint, next: string)
 
 /** 一整块栏链。当前栏的 DOM 与列表视图不同（只有名称一格），重画走 `paintColumns`。 */
 export function columnsHTML(page: Page, view: PageView, paint: ColumnPaint): string {
-  const dirs = columnDirs(page);
-  const last = dirs.length - 1;
+  const dirs = columnDirs(page, view);
   return dirs
     .map((dir, at) => {
-      const current = at === last;
+      const current = samePath(dir, page.path);
+      // 下一栏是谁：当前栏选中一个目录时，下一栏就是它；祖先栏则按路径依次往下。
       const next = dirs[at + 1] ? baseName(dirs[at + 1]) : '';
       const body = current ? currentRows(page, view, paint) : ancestorRows(dir, page, paint, next);
       // 整栏都是落点：拖到某一栏的空白处 = 放进那一级目录（属性与行的 dropAttrs 同一套）。
@@ -106,8 +125,9 @@ export function columnsHTML(page: Page, view: PageView, paint: ColumnPaint): str
     .join('');
 }
 
-/** 栏链要用的祖先目录都先挂上请求；当前目录由页面自己的 loadPage 管。 */
-export function ensureColumns(page: Page): void {
-  const dirs = columnDirs(page);
-  for (let at = 0; at < dirs.length - 1; at += 1) ensureColumnListing(dirs[at]);
+/** 栏链要用的其它目录都先挂上请求；当前目录由页面自己的 loadPage 管。 */
+export function ensureColumns(page: Page, view: PageView): void {
+  for (const dir of columnDirs(page, view)) {
+    if (!samePath(dir, page.path)) ensureColumnListing(dir);
+  }
 }
