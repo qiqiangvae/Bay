@@ -41,7 +41,8 @@ function setup(): Workspace {
   ws.prevFocus = dir.id;
   store.workspaces = [ws];
   store.wsIndex = 0;
-  store.agentCommand = 'claude';
+  // 内置 Claude Code 的启动命令：行里那一列要显示成「Claude Code」而不是整条命令。
+  store.agentCommand = 'npx -y @agentclientprotocol/claude-agent-acp';
   setPendingSessionDelete(null);
   return ws;
 }
@@ -98,6 +99,9 @@ describe('会话页的行', () => {
     expect(body).toContain('第 2 块');
     expect(body).toContain('当前');
     expect(body).toContain('data-sessjump="' + agent.id + '"');
+    // agent 名是一列：全应用一个 agent 进程，每行都是同一个名字。
+    expect(body).toContain('class="sagent"');
+    expect(body).toContain('Claude Code');
   });
 
   it('还没写过消息的会话叫「新会话」，空态只在一条都没有时出现', () => {

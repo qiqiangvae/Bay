@@ -81,12 +81,15 @@ function rowHTML(workspace: Workspace, page: Page): string {
         <button class="srowhit" data-sessjump="${page.id}" aria-label="${label}"></button>
         <i class="sdot"></i>
         <div class="smain">
-          <div class="stitle${blank ? ' blank' : ''}">${esc(title)}</div>
+          <div class="sline">
+            <span class="stitle${blank ? ' blank' : ''}">${esc(title)}</span>
+            ${isCurrent(workspace, page) ? '<span class="snow">当前</span>' : ''}
+          </div>
           <div class="smeta">${locationHTML(workspace, page)}</div>
         </div>
+        <span class="sagent" title="${esc(agentName())}">${esc(agentName())}</span>
         <div class="stail">
           <span class="schip${state.key === 'run' ? ' run' : ''}">${state.label}</span>
-          ${isCurrent(workspace, page) ? '<span class="snow">当前</span>' : ''}
           <button class="sdel" data-sessdel="${page.id}" title="删除会话" aria-label="删除会话「${esc(title)}」">${I.trash}</button>
         </div>
       </li>`;
@@ -100,6 +103,14 @@ function locationName(workspace: Workspace, page: Page): string {
   const ordinal = groupOrder(workspace).indexOf(index) + 1;
   const panes = paneIds(group.node);
   return panes.length > 1 ? `面板区 ${ordinal} 第 ${panes.indexOf(page.id) + 1} 块` : `面板区 ${ordinal}`;
+}
+
+/**
+ * 一行里的 agent 名：全应用一个 agent 进程，所有会话共用它（切了 agent 就一起变），
+ * 名字先认内置项（Codex / Claude Code），自定义命令才退回 agent 自报的名字。
+ */
+function agentName(): string {
+  return agentPaneLabel(store.agentCommand, agentRuntime().name);
 }
 
 /** 「第一条用户消息的前 16 字」由 `conversationTitleOf` 给，还没写过就是「新会话」。 */
@@ -123,13 +134,10 @@ function summaryHTML(pages: Page[]): string {
 }
 
 function headHTML(pageId: string, pages: Page[]): string {
-  const command = store.agentCommand;
-  const who = command ? agentPaneLabel(command, agentRuntime().name) : '';
   const alert = agentRuntime().sessionError;
   return `<div class="sethead">
         <span class="ttl">${I.convo}会话</span>
         <span class="ssum">${esc(summaryHTML(pages))}</span>
-        ${who ? `<span class="schip">${esc(who)}</span>` : ''}
         ${alert ? `<span class="schip auth" title="${esc(alert)}">需要登录</span>` : ''}
         <span class="sp"></span>
         <button class="linkbtn primary" data-sessnew="1">${I.plus}新会话</button>

@@ -64,7 +64,7 @@ body.proto {
 .srows { list-style: none; margin: 0; padding: 0; }
 /* 行：状态点 / 标题+来源 / 状态与动作。整行的点击目标是一条铺满的 button，垃圾桶是它旁边的独立 button。 */
 .srow {
-  position: relative; display: grid; grid-template-columns: 9px minmax(0, 1fr) auto;
+  position: relative; display: grid; grid-template-columns: 9px minmax(0, 1fr) minmax(0, 118px) auto;
   align-items: center; gap: 0 10px; padding: 8px 12px 8px 16px;
 }
 .srow + .srow::before, .srow.confirm::before { content: ''; position: absolute; left: 16px; right: 12px; top: 0; height: .5px; background: var(--line); }
@@ -88,7 +88,9 @@ body.proto {
 @keyframes sess-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .32; } }
 @media (prefers-reduced-motion: reduce) { .srow[data-st="run"] .sdot { animation: none; } }
 
-.stitle { font-size: 12.5px; font-weight: 500; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sline { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.stitle { min-width: 0; font-size: 12.5px; font-weight: 500; line-height: 1.35; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sagent { min-width: 0; font-size: 11px; color: var(--dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .stitle.blank { font-weight: 400; color: var(--dim); }
 .smeta {
   display: flex; align-items: center; gap: 5px; margin-top: 1px;
@@ -103,7 +105,7 @@ body.proto {
 .schip.run { background: var(--accent-soft); color: var(--accent); font-weight: 500; }
 .schip.auth { background: var(--danger-soft); color: var(--danger); }
 .schip[hidden] { display: none; }
-.snow { font-size: 10.5px; font-weight: 500; color: var(--accent); white-space: nowrap; }
+.snow { flex: none; font-size: 10.5px; font-weight: 500; color: var(--accent); white-space: nowrap; }
 .sdel {
   position: relative; z-index: 2;
   width: 24px; height: 24px; flex: none; display: grid; place-items: center; padding: 0;
@@ -272,7 +274,6 @@ body.proto {
                 会话
               </span>
               <span class="ssum" id="sum">5 个会话 · 1 个在回复</span>
-              <span class="schip">Claude Code</span>
               <span class="schip auth" id="loginchip" title="握手通了但 session/new 失败：agent 那边要求先登录" hidden>需要登录</span>
               <span class="sp"></span>
               <button class="linkbtn primary" id="new-session">
@@ -290,14 +291,14 @@ body.proto {
                     <button class="srowhit" aria-label="定位到 Bay 面板区 2 第 2 块的 Agent 会话「README 翻成中文」"></button>
                     <i class="sdot"></i>
                     <div class="smain">
-                      <div class="stitle">README 翻成中文</div>
+                      <div class="sline"><span class="stitle">README 翻成中文</span><span class="snow">当前</span></div>
                       <div class="smeta"><span class="sloc" style="--c:#ff9f0a"><i class="gdot"></i>面板区 2</span>
                         <span class="sepn">·</span><span class="sloc">第 2 块</span>
                       </div>
                     </div>
+                    <span class="sagent">Claude Code</span>
                     <div class="stail">
                       <span class="schip run">回复中</span>
-                      <span class="snow">当前</span>
                       <button class="sdel" title="删除会话" aria-label="删除会话「README 翻成中文」"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 4.6h9.6M6.2 4.6V3.2h3.6v1.4M4.4 4.6l.6 8.2a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.2"/></svg></button>
                     </div>
                   </li>
@@ -305,11 +306,12 @@ body.proto {
                     <button class="srowhit" aria-label="定位到 Bay 面板区 3 第 1 块的 Agent 会话「清掉 Cargo 里没用的依赖」"></button>
                     <i class="sdot"></i>
                     <div class="smain">
-                      <div class="stitle">清掉 Cargo 里没用的依赖</div>
+                      <div class="sline"><span class="stitle">清掉 Cargo 里没用的依赖</span></div>
                       <div class="smeta"><span class="sloc" style="--c:#30d158"><i class="gdot"></i>面板区 3</span>
                         <span class="sepn">·</span><span class="sloc">第 1 块</span>
                       </div>
                     </div>
+                    <span class="sagent">Claude Code</span>
                     <div class="stail">
                       <span class="schip">空闲</span>
                       <button class="sdel" title="删除会话" aria-label="删除会话「清掉 Cargo 里没用的依赖」"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 4.6h9.6M6.2 4.6V3.2h3.6v1.4M4.4 4.6l.6 8.2a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.2"/></svg></button>
@@ -326,11 +328,12 @@ body.proto {
                     <button class="srowhit" aria-label="定位到设计工作区 面板区 1 第 2 块的 Agent 会话「设置页加一张对照表」"></button>
                     <i class="sdot"></i>
                     <div class="smain">
-                      <div class="stitle">设置页加一张对照表</div>
+                      <div class="sline"><span class="stitle">设置页加一张对照表</span></div>
                       <div class="smeta"><span class="sloc" style="--c:#0a6cff"><i class="gdot"></i>面板区 1</span>
                         <span class="sepn">·</span><span class="sloc">第 2 块</span>
                       </div>
                     </div>
+                    <span class="sagent">Claude Code</span>
                     <div class="stail">
                       <span class="schip">休眠</span>
                       <button class="sdel" title="删除会话" aria-label="删除会话「设置页加一张对照表」"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 4.6h9.6M6.2 4.6V3.2h3.6v1.4M4.4 4.6l.6 8.2a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.2"/></svg></button>
@@ -340,11 +343,12 @@ body.proto {
                     <button class="srowhit" aria-label="定位到设计工作区 面板区 1 第 1 块的 Agent 会话「配色令牌收敛成一档」"></button>
                     <i class="sdot"></i>
                     <div class="smain">
-                      <div class="stitle">配色令牌收敛成一档</div>
+                      <div class="sline"><span class="stitle">配色令牌收敛成一档</span></div>
                       <div class="smeta"><span class="sloc" style="--c:#0a6cff"><i class="gdot"></i>面板区 1</span>
                         <span class="sepn">·</span><span class="sloc">第 1 块</span>
                       </div>
                     </div>
+                    <span class="sagent">Claude Code</span>
                     <div class="stail">
                       <span class="schip">连接中</span>
                       <button class="sdel" title="删除会话" aria-label="删除会话「配色令牌收敛成一档」"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 4.6h9.6M6.2 4.6V3.2h3.6v1.4M4.4 4.6l.6 8.2a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.2"/></svg></button>
@@ -361,11 +365,12 @@ body.proto {
                     <button class="srowhit" aria-label="定位到临时工作区 面板区 1 第 1 块的 Agent 会话（还没起标题）"></button>
                     <i class="sdot"></i>
                     <div class="smain">
-                      <div class="stitle blank">新会话</div>
+                      <div class="sline"><span class="stitle blank">新会话</span></div>
                       <div class="smeta"><span class="sloc" style="--c:#ff9f0a"><i class="gdot"></i>面板区 1</span>
                         <span class="sepn">·</span><span class="sloc">第 1 块</span>
                       </div>
                     </div>
+                    <span class="sagent">Claude Code</span>
                     <div class="stail">
                       <span class="schip">空闲</span>
                       <button class="sdel" title="删除会话" aria-label="删除会话「新会话」"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 4.6h9.6M6.2 4.6V3.2h3.6v1.4M4.4 4.6l.6 8.2a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.2"/></svg></button>
@@ -408,7 +413,7 @@ body.proto {
         <li><span class="st" style="--c:var(--dim)"><i></i></span> <b>休眠</b>：进程已断开（没有别的 Agent 面板、或空闲 10 分钟自动断开）。存档还在，发一条消息自动重连并接回上文。</li>
         <li>状态词一律写成文字，不只靠颜色——色弱与截图里都读得出来。</li>
       </ul>
-      <p><b>agent 名不是每一行的事</b>：全应用一个 agent 进程，会话只是它的多条 ACP 会话，所以名字与「需要登录」这类进程级提示只写在页头一次。标题取这段会话的第一句用户消息（<code>sessionTitle</code>），还没有消息时显示「新会话」，灰一档。</p>
+      <p>标题取这段会话的第一句用户消息（<code>sessionTitle</code>），还没有消息时显示「新会话」，灰一档。</p>
     </article>
 
     <article class="card">
@@ -416,6 +421,7 @@ body.proto {
       <ul>
         <li><b>按工作区分组</b>，组头是工作区的色点与名字；顺序跟侧栏的工作区顺序走。</li>
         <li>一行的位置 = <b>面板区 N（色点＝那块面板区的颜色）· 第几块</b>。面板区只画一块面板时省略「第几块」。</li>
+        <li><b>agent 名是一列</b>（状态左边）：全应用一个 agent 进程，所有会话共用它，切换 agent 后整列一起变；名字先认内置项（Codex / Claude Code），自定义命令退回 agent 自报的名字。「需要登录」是进程级提示，放页头。</li>
         <li><b>当前</b>：这块 Agent 面板正握着键盘（同一工作区、同一面板区、同一块）。</li>
         <li>覆盖全部工作区：点别的工作区的行会顺带切过去。</li>
         <li>会话只活在内存里的面板上，这里不另存一份名单——列表每一行就是 <code>pages</code> 里一块 Agent 页。</li>
