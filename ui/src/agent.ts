@@ -626,34 +626,46 @@ function cardBody(card: Card): string {
   return `<div class="md">${html}${caret}</div>${note}${tools}`;
 }
 
+/**
+ * 动作条的按钮：只剩图标，文字进气泡（`data-tip`，短语放 `data-sub`）。
+ * 同一个字符串也做 `aria-label`——没有文字的按钮，读屏否则只剩「按钮」。
+ */
+function actBtn(cls: string, attr: string, tip: string, icon: string, sub = ''): string {
+  return (
+    `<button${cls ? ` class="${cls}"` : ''} ${attr} data-tip="${tip}"` +
+    `${sub ? ` data-sub="${sub}"` : ''} aria-label="${tip}">${icon}</button>`
+  );
+}
+
 /** 动作条：随状态变——运行中什么都不给（停止在输入框），失败只给重试。 */
 function cardActions(card: Card): string {
+  const id = esc(card.requestId);
+  const open = (cls: string) =>
+    actBtn(cls, `data-cardopen="${id}"`, '在面板中打开', I.sheet, '⌥ 点击开到新面板区');
   if (card.state === 'failed') {
     return (
-      `<div class="card-acts"><button data-cardretry="${esc(card.requestId)}" class="pri">` +
-      `${I.rotate}重试</button><span class="hint">失败不影响磁盘上的文件</span></div>`
+      `<div class="card-acts">${actBtn('pri', `data-cardretry="${id}"`, '重试', I.rotate)}` +
+      `<span class="hint">失败不影响磁盘上的文件</span></div>`
     );
   }
   if (card.state === 'stopped') {
     return (
-      `<div class="card-acts"><button data-cardcopy="${esc(card.requestId)}">${I.copy}复制已出的部分</button>` +
-      `<button data-cardretry="${esc(card.requestId)}" class="quiet">${I.rotate}重新翻译</button></div>`
+      `<div class="card-acts">${actBtn('', `data-cardcopy="${id}"`, '复制已出的部分', I.copy)}` +
+      `${actBtn('quiet', `data-cardretry="${id}"`, '重试', I.rotate)}</div>`
     );
   }
   if (card.state !== 'done' && card.state !== 'cached') return '';
   if (card.kind === 'chat') {
     // 对话里翻出来的也是成品：这一轮有就给「在面板中打开」，不再只有入口那一张卡能给。
-    const open = submissionOfRequest(card.requestId)
-      ? `<button class="pri" data-cardopen="${esc(card.requestId)}">${I.sheet}在面板中打开</button>`
-      : '';
-    return `<div class="card-acts">${open}<button data-cardcopy="${esc(card.requestId)}">${I.copy}复制</button></div>`;
+    const entry = submissionOfRequest(card.requestId) ? open('pri') : '';
+    return `<div class="card-acts">${entry}${actBtn('', `data-cardcopy="${id}"`, '复制', I.copy)}</div>`;
   }
   return (
     `<div class="card-acts">` +
-    `<button class="pri" data-cardopen="${esc(card.requestId)}">${I.sheet}在面板中打开</button>` +
-    `<button data-cardcopy="${esc(card.requestId)}">${I.copy}复制</button>` +
-    `<button data-cardexport="${esc(card.requestId)}">${I.down}导出…</button>` +
-    `<button class="quiet gap" data-cardretry="${esc(card.requestId)}">${I.rotate}重新翻译</button>` +
+    open('pri') +
+    actBtn('', `data-cardcopy="${id}"`, '复制', I.copy) +
+    actBtn('', `data-cardexport="${id}"`, '导出', I.down) +
+    actBtn('quiet gap', `data-cardretry="${id}"`, '重试', I.rotate) +
     `</div>`
   );
 }
