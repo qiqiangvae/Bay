@@ -1,9 +1,9 @@
 import { ACTIONS, menuLabel, type ActionCtx, type ActionId } from './actions';
-import { SKIN_LABEL, SKINS, THEME_LABEL, THEME_MODES } from './appearance';
+import { FILE_ICON_LABEL, FILE_ICON_THEMES, SKIN_LABEL, SKINS, THEME_LABEL, THEME_MODES } from './appearance';
 import { isTextName } from './textfile';
 import { isArchiveName } from './format';
 import { isDirEntry } from './list';
-import type { Entry, Page, Skin, SortKey, SpaceColor, ThemeMode } from './types';
+import type { Entry, FileIconTheme, Page, Skin, SortKey, SpaceColor, ThemeMode } from './types';
 import { LANG_LABEL, type TranslateLang } from './translate';
 import { COLOR_HEX, COLOR_NAME, PALETTE } from './workspace';
 
@@ -52,6 +52,7 @@ export type MenuRun =
   | 'setSortDir'
   | 'setSkin'
   | 'setThemeMode'
+  | 'setFileIcons'
   | 'setColor'
   | 'palette'
   | 'workspaceRename'
@@ -203,8 +204,8 @@ export function sortItems(page: Page): MenuNode[] {
   ];
 }
 
-/** 工具栏外观控件的下拉：主题与明暗各一个子菜单，勾选当前档；和设置页同一份状态。 */
-export function appearanceMenu(skin: Skin, theme: ThemeMode): MenuNode[] {
+/** 侧栏外观控件的下拉：主题、明暗、文件图标各一个子菜单，勾选当前档；和设置页同一份状态。 */
+export function appearanceMenu(skin: Skin, theme: ThemeMode, fileIcons: FileIconTheme): MenuNode[] {
   return [
     {
       run: 'setSkin',
@@ -219,6 +220,16 @@ export function appearanceMenu(skin: Skin, theme: ThemeMode): MenuNode[] {
         arg: value,
         label: THEME_LABEL[value],
         check: theme === value,
+      })),
+    },
+    {
+      run: 'setFileIcons',
+      label: '文件图标',
+      sub: FILE_ICON_THEMES.map((value) => ({
+        run: 'setFileIcons',
+        arg: value,
+        label: FILE_ICON_LABEL[value],
+        check: fileIcons === value,
       })),
     },
   ];

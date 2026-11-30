@@ -1,10 +1,12 @@
-import type { Skin, ThemeMode } from './types';
+import type { FileIconTheme, Skin, ThemeMode } from './types';
 
 /**
- * 主题与明暗：选项顺序与文案。
- * 设置页的分段控件和工具栏外观下拉共用这一份；这里不碰 DOM 与状态，纯数据。
+ * 主题、明暗与文件图标：选项顺序与文案。
+ * 设置页的分段控件和侧栏外观下拉共用这一份；这里不碰 DOM 与状态，纯数据。
  */
 export const SKINS: Skin[] = ['native', 'glass', 'islands'];
 export const SKIN_LABEL: Record<Skin, string> = { native: '原生', glass: '液态玻璃', islands: 'Islands' };
 export const THEME_MODES: ThemeMode[] = ['system', 'light', 'dark'];
 export const THEME_LABEL: Record<ThemeMode, string> = { system: '跟随系统', light: '亮色', dark: '暗色' };
+export const FILE_ICON_THEMES: FileIconTheme[] = ['bay', 'material', 'catppuccin'];
+export const FILE_ICON_LABEL: Record<FileIconTheme, string> = { bay: 'Bay 内置', material: 'Material', catppuccin: 'Catppuccin' };

@@ -2864,14 +2864,14 @@ function openSortMenu(anchor: HTMLElement | null): void {
   showMenu(rect.left - 60, rect.bottom + 4, toEntries(sortItems(page), page.id), '排序方式');
 }
 
-/** 工具栏外观控件的下拉：主题与明暗各一个子菜单，和设置页改的是同一份状态。 */
+/** 侧栏外观控件的下拉：主题、明暗、文件图标各一个子菜单，和设置页改的是同一份状态。 */
 function openAppearanceMenu(anchor: HTMLElement): void {
   const rect = anchor.getBoundingClientRect();
   showMenu(
     rect.right - 170,
     rect.bottom + 4,
-    toEntries(appearanceMenuNodes(store.skin, store.theme), w().focused),
-    '主题与明暗',
+    toEntries(appearanceMenuNodes(store.skin, store.theme, store.fileIcons), w().focused),
+    '主题、明暗与文件图标',
   );
 }
 
@@ -3140,6 +3140,12 @@ function runMenu(run: MenuRun, arg: string | undefined, pageId: string): void {
     case 'setThemeMode':
       if (arg) {
         if (applySetting('theme', arg)) renderAll();
+        else renderStatusBar();
+      }
+      return;
+    case 'setFileIcons':
+      if (arg) {
+        if (applySetting('fileIcons', arg)) renderAll();
         else renderStatusBar();
       }
       return;

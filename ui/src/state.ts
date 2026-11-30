@@ -34,18 +34,17 @@ import type { SystemClip } from './clip';
 import { expand, pretty, samePath } from './format';
 import { TRANSLATE_LANGS, type TranslateLang } from './translate';
 import type { ResultView } from './result';
-import { SKINS, THEME_MODES } from './appearance';
+import { FILE_ICON_THEMES, SKINS, THEME_MODES } from './appearance';
 import { displayedIds, ensureInvariants, isDirPage, makeWorkspace, normalizeGroupList, PALETTE, pageById, reconcilePlaceTabs } from './workspace';
 import type { PlaceTab } from './workspace';
 
-export { SKIN_LABEL, SKINS, THEME_LABEL, THEME_MODES } from './appearance';
+export { FILE_ICON_LABEL, FILE_ICON_THEMES, SKIN_LABEL, SKINS, THEME_LABEL, THEME_MODES } from './appearance';
 
 export const SORT_KEYS: SortKey[] = ['name', 'mtime', 'size', 'kind'];
 export const CONFLICT_POLICIES: ConflictPolicy[] = ['ask', 'replace', 'skip'];
 export const GLASS_TIERS: GlassTier[] = ['regular', 'clear'];
 export const APP_ICON_STYLES: AppIconStyle[] = ['bay', 'blinds', 'leaf', 'cove'];
 export const APP_ICON_PALETTES: AppIconPalette[] = ['graphite', 'paper', 'peach', 'mint', 'teal'];
-export const FILE_ICON_THEMES: FileIconTheme[] = ['bay', 'material', 'catppuccin'];
 export const CAT_FLAVORS: CatFlavor[] = ['auto', 'latte', 'frappe', 'macchiato', 'mocha'];
 export const VIEW_MODES: ViewMode[] = ['list', 'icons'];
 export const EDITOR_MODES: EditorMode[] = ['edit', 'preview', 'live'];

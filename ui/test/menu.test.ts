@@ -350,11 +350,12 @@ describe('外观菜单', () => {
   const marks = (nodes: MenuNode[]): string[] =>
     nodes.map((node) => ('sep' in node ? '—' : `${node.label}${node.check ? '✓' : ''}`));
 
-  it('主题与明暗各一个子菜单，勾选当前档', () => {
-    const nodes = appearanceMenu('glass', 'dark');
-    expect(labels(nodes)).toEqual(['主题', '明暗']);
+  it('主题、明暗、文件图标各一个子菜单，勾选当前档', () => {
+    const nodes = appearanceMenu('glass', 'dark', 'material');
+    expect(labels(nodes)).toEqual(['主题', '明暗', '文件图标']);
     expect(marks(submenu(nodes, '主题'))).toEqual(['原生', '液态玻璃✓', 'Islands']);
     expect(marks(submenu(nodes, '明暗'))).toEqual(['跟随系统', '亮色', '暗色✓']);
+    expect(marks(submenu(nodes, '文件图标'))).toEqual(['Bay 内置', 'Material✓', 'Catppuccin']);
   });
 });
 
