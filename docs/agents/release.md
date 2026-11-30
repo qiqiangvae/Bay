@@ -163,15 +163,7 @@ gh release upload v<version> "$DMG" --clobber
 gh release edit   v<version> --notes-file /tmp/release-notes-v<version>.md
 ```
 
-上传后**回读校验**，别信「传完了」：
-
-```bash
-curl -sSL -o /tmp/rel.dmg "https://github.com/qiqiangvae/Bay/releases/download/v<version>/Bay_<version>_universal.dmg"
-shasum -a 256 /tmp/rel.dmg          # 必须等于本地构建产物的 sha256
-gh release view v<version> --json assets,targetCommitish \
-  --jq '{targetCommitish, assets:[.assets[]|{name,size,updatedAt}]}'
-git ls-remote origin 'refs/tags/v<version>^{}'   # 必须等于本次提交
-```
+上传后不再下载回读：`gh release create` 退出码 0 就表示资产已落，GitHub 会自己算一份 `digest`（应用内更新靠它校验，见第 7 节），要瞄一眼就 `gh release view v<version> --json assets`，不下载、秒回。
 
 ---
 
@@ -188,14 +180,7 @@ git add Casks/bay.rb && git commit -m "bay <version>"
 git send-pack git@github.com:qiqiangvae/homebrew-bay.git refs/heads/main:refs/heads/main
 ```
 
-装一遍验证（会真的替换 `/Applications/Bay.app`）：
-
-```bash
-brew update --quiet
-brew reinstall --cask bay                # 会校验 sha256
-brew list --cask | grep -x bay
-plutil -p /Applications/Bay.app/Contents/Info.plist | grep CFBundleShortVersionString
-```
+**不装一遍验证**：装那一下会替换本机的 `/Applications/Bay.app`，费时且打乱本机装的版本。cask 那两行对不对得上，`brew audit` 干净 + Release 资产的 `digest` 与本地 dmg 的 sha256 一致（`gh release view … --json assets` 里的 `digest`）就够了。
 
 几个已知点：
 
@@ -264,7 +249,7 @@ curl -sS -o /dev/null -w "%{http_code}\n" "https://bay.qiqiang.online/bay-winmoc
 - [ ] 通用包已打，`lipo` 双架构，sha256 已记
 - [ ] annotated tag 指向本次提交（重发同版本时已 `-f` 移动）
 - [ ] main + tag 已 `send-pack`，`git fetch` 后无 ahead
-- [ ] Release 有资产，回读 sha256 与本地一致
-- [ ] cask 的 version / sha256 已改，`brew audit` 干净，`brew reinstall` 通过
+- [ ] Release 有资产，资产带 `digest`
+- [ ] cask 的 version / sha256 已改，`brew audit` 干净，tap 已推
 - [ ] 官网部署 success（若本次改了 `site/`）
 - [ ] 若改了更新相关代码：设置里点「检查更新」显示「已是最新」
