@@ -191,14 +191,11 @@ export type Store = {
   systemClip: SystemClip;
 };
 
-export const store: Store = {
-  home: '',
-  workspaces: [],
-  wsIndex: 0,
+/** 设置页能改、也能「恢复本页」的偏好；工作区与运行期字段不在里面。 */
+export const PREF_DEFAULTS = {
   showHidden: false,
   skipSearchNoise: true,
   searchIgnore: DEFAULT_SEARCH_IGNORE,
-  rail: false,
   hideChrome: false,
   theme: 'system',
   accent: '',
@@ -218,7 +215,6 @@ export const store: Store = {
   doubleClickEdit: [],
   doubleClickPatterns: '',
   railStart: false,
-  sidebarWidth: SIDEBAR_WIDTH.def,
   listDensity: 'normal',
   listTextSize: 'normal',
   fontFamily: '',
@@ -236,13 +232,44 @@ export const store: Store = {
   updateAutoDownload: true,
   exportView: 'trans',
   replaceFinder: false,
-  folderIsBay: false,
   locCloud: true,
   locHome: true,
   locApps: true,
   locNetwork: true,
   locVolumes: true,
   locTrash: true,
+} satisfies Partial<Store>;
+
+export type PrefKey = keyof typeof PREF_DEFAULTS;
+
+/** 新装一份偏好值：数组要复制，别让 store 与默认值共用同一个引用。 */
+export function freshPrefs(): Pick<Store, PrefKey> {
+  return {
+    ...PREF_DEFAULTS,
+    doubleClickEdit: [...PREF_DEFAULTS.doubleClickEdit],
+    translateQuickLangs: [...PREF_DEFAULTS.translateQuickLangs],
+  };
+}
+
+/** 取一份可写回的默认值；数组已经复制过。 */
+export function prefDefault<K extends PrefKey>(key: K): Store[K] {
+  const value = PREF_DEFAULTS[key];
+  return (Array.isArray(value) ? [...value] : value) as Store[K];
+}
+
+/** 当前值与默认值是否不同；设置页的「已改动」与「恢复本页」都按它判断。 */
+export function prefChanged(key: PrefKey): boolean {
+  return JSON.stringify(store[key]) !== JSON.stringify(PREF_DEFAULTS[key]);
+}
+
+export const store: Store = {
+  ...freshPrefs(),
+  home: '',
+  workspaces: [],
+  wsIndex: 0,
+  rail: false,
+  sidebarWidth: SIDEBAR_WIDTH.def,
+  folderIsBay: false,
   volumes: [],
   places: [],
   views: new Map(),
@@ -259,6 +286,8 @@ export const hooks = {
   inspectorChanged: () => {},
   /** 编辑页在状态栏那一行（类型 / 编码 / 行数 / 存盘状态）；侧栏不该为此依赖编辑器模块。 */
   editorLine: (_pageId: string): string => '',
+  /** 设置项绕过 applySetting 改了值（字体选择器）：设置页要刷新「已改动」标记。 */
+  settingsChanged: () => {},
 };
 
 /** 新开目录页采用的视图与排序。 */

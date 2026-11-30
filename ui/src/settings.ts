@@ -7,14 +7,14 @@ import {
   AGENT_PRESETS,
   agentProbeError,
   agentProbes,
-  agentRowHTML,
   agentRowState,
   presetByCommand,
+  type AgentPreset,
 } from './agentpresets';
 import { BAY_ENVIRONMENT } from './prompt';
 import { LANG_LABEL, TRANSLATE_LANGS, TRANSLATE_RULES, type TranslateLang } from './translate';
 import { EDIT_FAMILIES, EDIT_FAMILY_EXTS, EDIT_FAMILY_LABEL, isEditFamily } from './textfile';
-import { I, PLACE_ICON } from './icons';
+import { I } from './icons';
 import { ipc } from './ipc';
 import { paneChromeHTML } from './panehead';
 import { renderSidebar } from './sidebar';
@@ -31,7 +31,6 @@ import {
   LIST_DENSITIES,
   LIST_TEXT_SIZES,
   PIN_PATH_STYLES,
-  PLACE_FLAGS,
   SKIN_LABEL,
   SKINS,
   THEME_LABEL,
@@ -50,12 +49,15 @@ import {
   freezeSaves,
   hooks,
   listFontSize,
+  prefChanged,
+  prefDefault,
   rowHeight,
   scheduleSave,
   showHiddenFiles,
   store,
   ws,
 } from './state';
+import type { PrefKey } from './state';
 import type { PlaceFlag } from './state';
 import type {
   AppIconPalette,
@@ -104,42 +106,35 @@ const EDITOR_MODE_LABEL: Record<EditorMode, string> = { edit: '编辑', preview:
 /** 新建面板区装什么：五行单选，顺序即设置里的顺序。 */
 const NEW_GROUP_ROWS: { id: NewGroupMode; name: string; desc: string }[] = [
   { id: 'current', name: '从当前路径', desc: '复制焦点面板的目录；焦点不是目录页时打开欢迎页。' },
-  { id: 'home', name: '主目录（Home）', desc: '每次新建都从 <code>~</code> 开始。' },
-  { id: 'agent', name: 'Agent', desc: '直接装一块 Agent 面板，用来源面板的目录拉起。' },
-  { id: 'welcome', name: '欢迎页', desc: '大路径输入框 + 快捷键 + 小贴士，当空白页用。' },
-  { id: 'path', name: '自定义路径', desc: '固定打开下面这个目录；为空或用不了时打开欢迎页。' },
+  { id: 'home', name: '主目录', desc: '每次从 <code>~</code> 开始。' },
+  { id: 'agent', name: 'Agent', desc: '一块 Agent 面板，用焦点面板的目录拉起。' },
+  { id: 'welcome', name: '欢迎页', desc: '大路径输入框、快捷键和小贴士，当空白页用。' },
+  { id: 'path', name: '自定义路径', desc: '固定打开下面这个目录。' },
 ];
 
-/** 单选行带 setrow：设置页的过滤与模块命中数都按它计数。 */
-const newGroupRows = (): string =>
-  NEW_GROUP_ROWS.map(({ id, name, desc }) => {
-    const on = store.newGroupMode === id;
-    return (
-      `<button class="setrow pick${on ? ' on' : ''}" role="radio" aria-checked="${on}" data-set="newGroupMode" data-value="${id}">` +
-      `<span class="lbl"><b>${name}</b><span class="desc">${desc}</span></span><span class="mark">${I.check}</span></button>`
-    );
-  }).join('') +
-  (store.newGroupMode === 'path'
-    ? `<div class="setrow col"><span class="lbl"><b>目录</b><span class="desc">支持 <code>~</code> 开头。留空或找不到这个目录时，新建面板区打开欢迎页。</span></span>` +
-      `<input class="pathfield" data-newgrouppath="1" value="${esc(store.newGroupPath ? pretty(store.newGroupPath, store.home) : '')}" placeholder="/Users/you/Projects" aria-label="自定义路径" autocomplete="off" spellcheck="false"></div>`
-    : '');
-
-/** 自定义路径提交：只存展开后的绝对路径，输入阶段不查存在性（用的时候再查、查不到落欢迎页）。 */
-export function commitNewGroupPath(raw: string): void {
-  const path = raw.trim() ? expand(raw.trim(), store.home) : '';
-  if (path && !path.startsWith('/')) return;
-  store.newGroupPath = path;
-  scheduleSave();
-}
+const newGroupRows = (): RowSpec[] =>
+  NEW_GROUP_ROWS.map(({ id, name, desc }) => ({
+    kind: 'pick',
+    key: 'newGroupMode',
+    value: id,
+    title: name,
+    desc,
+  }));
 
 let appInfo: AppInfo = { version: '—', statePath: '' };
 /** 过滤框里的词：只活在这一次会话里，不进 state.json。 */
 let query = '';
+/** 当前所在模块：只在这一次会话里记——打开设置总落在「外观」。 */
+let moduleId: ModuleId = 'appearance';
+/** 环境说明展开态：只活在这一次会话里。 */
+let envOpen = false;
 
 export function setAppInfo(info: AppInfo): void {
   appInfo = info;
   setInstalledVersion(info.version);
 }
+
+/* ============================== 控件 ============================== */
 
 const seg = (key: string, value: string, options: [string, string][]): string =>
   `<span class="seg">${options
@@ -148,13 +143,6 @@ const seg = (key: string, value: string, options: [string, string][]): string =>
         `<button data-set="${key}" data-value="${option}" aria-pressed="${value === option}" class="${value === option ? 'on' : ''}">${label}</button>`,
     )
     .join('')}</span>`;
-
-/** 一行设置：左边标题＋说明（可带一枚图标），右边控件。 */
-const row = (title: string, desc: string, control: string, icon = ''): string =>
-  `<div class="setrow"><span class="lbl">` +
-  (icon ? `<span class="rowhead">${icon}<b>${title}</b></span>` : `<b>${title}</b>`) +
-  (desc ? `<span class="desc">${desc}</span>` : '') +
-  `</span>${control}</div>`;
 
 const switchButton = (key: string, on: boolean, label: string, disabled = false): string =>
   `<button class="switch${on ? ' on' : ''}" role="switch" aria-checked="${on}" aria-label="${esc(label)}"` +
@@ -208,337 +196,150 @@ const accentPicker = (): string => {
 /** 字体行：输入框可以手输，右边的箭头点名下拉；没装的族名照原样进 CSS，靠系统栈兜底。 */
 const fontRow = (): string => {
   const warn = fontWarningText(store.fontFamily);
-  return row(
-    '字体',
-    '点开用上方的搜索框过滤；检测不到的名字也能用，选中「使用…」即可，没装的会退回系统默认。',
+  return (
     `<span class="fontfield"><span class="fontbox"><input class="fontinput" value="${esc(store.fontFamily)}"` +
-      ` placeholder="系统默认" readonly aria-label="字体" role="combobox" aria-expanded="false"` +
-      ` aria-haspopup="listbox" aria-controls="fontpop" autocomplete="off" spellcheck="false">` +
-      `<button type="button" class="fontcaret" title="选择字体" aria-label="选择字体">⌄</button></span>` +
-      `<span class="fontwarn"${warn ? '' : ' hidden'}>${esc(warn)}</span></span>`,
+    ` placeholder="系统默认" readonly aria-label="字体" role="combobox" aria-expanded="false"` +
+    ` aria-haspopup="listbox" aria-controls="fontpop" autocomplete="off" spellcheck="false">` +
+    `<button type="button" class="fontcaret" title="选择字体" aria-label="选择字体">⌄</button></span>` +
+    `<span class="fontwarn"${warn ? '' : ' hidden'}>${esc(warn)}</span></span>`
   );
 };
 
-/** 点一行就执行的行（数据位置 / 重置 / 快捷键）：用 button，键盘也能到。 */
-const linkRow = (title: string, desc: string, value: string, attrs: string, danger = false): string =>
-  `<button class="setrow linkrow" ${attrs}><span class="lbl"><b>${title}</b>${desc ? `<span class="desc">${desc}</span>` : ''}</span>` +
-  `<span class="val${danger ? ' danger' : ''}">${value}</span></button>`;
-
-/**
- * 「一行」的两种写法：普通设置行 `.setrow`，Agent 表那种四列行 `.agentrow`。
- * 分组过滤与导航命中数都按它计数——少认一种，那一组就会被当成空组整块藏起来。
- */
-const ROW_SEL = '.setrow, .agentrow';
-
-const group = (title: string, rows: string): string =>
-  `<div class="setgroup"><h3>${title}</h3><div class="setrows">${rows}</div></div>`;
-
-/** 带说明的分组：说明写在标题那一层，卡片里只有分项；总开关落在说明右侧，关掉时子项变淡。 */
-const groupWithDesc = (title: string, desc: string, rows: string, control = '', off = false): string =>
-  `<div class="setgroup"><div class="grphead"><span class="lbl"><b>${title}</b><span class="desc">${desc}</span></span>${control}</div>` +
-  `<div class="setrows${off ? ' subrows off' : ''}">${rows}</div></div>`;
-
-/** 分项图标与侧栏里的默认标签同源：设置项和它控制的东西长得一样。 */
-const PLACE_FLAG_ICON: Record<PlaceFlag, string> = {
-  locCloud: PLACE_ICON.cloud,
-  locHome: PLACE_ICON.home,
-  locApps: PLACE_ICON.apps,
-  locNetwork: PLACE_ICON.network,
-  locVolumes: I.disk,
-  locTrash: PLACE_ICON.trash,
-};
-
-const isPlaceFlag = (key: string): key is PlaceFlag => (PLACE_FLAGS as readonly string[]).includes(key);
-
-const placeRow = (key: PlaceFlag, title: string, desc: string): string =>
-  row(title, desc, switchButton(key, store[key], title), `<span class="seticon">${PLACE_FLAG_ICON[key]}</span>`);
-
-/** 外部应用：点开菜单选探测到的应用，末尾「选择其他应用…」走系统面板挑任意 .app。 */
-const appRow = (kind: ExternalAppKind): string => {
+const appValue = (kind: ExternalAppKind): string => {
   const app = activeApp(kind, kind === 'terminal' ? store.terminalApp : store.editorApp);
-  const title = kind === 'terminal' ? '默认终端' : '默认编辑器';
-  return linkRow(title, '', `${esc(app ? app.name : '未检测到，点这里选一个')}${I.chevD}`, `data-appmenu="${kind}" aria-haspopup="menu"`);
+  return esc(app ? app.name : '未检测到，点这里选一个');
 };
 
-const ignoreRuleCount = (): number =>
-  store.searchIgnore.split('\n').filter((line) => {
-    const text = line.trim();
-    return text && !text.startsWith('#');
+/** 一行设置：标题＋说明在左，控件在右；actions 行有点击语义，普通行只有控件本身响应。 */
+const keysOf = (row: RowSpec): PrefKey[] => row.keys ?? (row.kind === 'pick' ? [row.key] : []);
+
+const activeKeys = (mod: ModuleSpec): PrefKey[] =>
+  mod.keys.filter((key) => {
+    if (key === 'glass') return store.skin === 'glass';
+    if (key === 'catFlavor') return store.fileIcons === 'catppuccin';
+    if (key === 'newGroupPath') return store.newGroupMode === 'path';
+    return true;
+  });
+
+/* ============================== 行模型 ============================== */
+
+type ModuleId =
+  | 'appearance'
+  | 'list'
+  | 'sidebar'
+  | 'search'
+  | 'agent'
+  | 'translate'
+  | 'editor'
+  | 'apps'
+  | 'data';
+
+type RowBase = {
+  title: string;
+  /** 行说明：可以带 <code> / <kbd>，已经是 HTML。 */
+  desc?: string;
+  icon?: keyof typeof I;
+  keys?: PrefKey[];
+  mono?: boolean;
+  attrs?: string;
+};
+
+type RowSpec =
+  | (RowBase & { kind: 'row'; control: () => string })
+  | (RowBase & { kind: 'col'; control: () => string })
+  | (RowBase & { kind: 'link'; value: () => string; danger?: boolean; arrow?: boolean })
+  | (RowBase & { kind: 'pick'; key: PrefKey; value: string })
+  | (RowBase & { kind: 'agent'; agent: AgentPreset })
+  | (RowBase & { kind: 'agentcustom' })
+  | (RowBase & { kind: 'env' })
+  | (RowBase & { kind: 'raw'; html: () => string });
+
+type GroupSpec = {
+  title: string;
+  desc?: string;
+  rows: RowSpec[];
+  /** 总开关的字段名：关掉时只把后面的分项变淡，开关自己仍可点。 */
+  offKey?: PrefKey;
+  banner?: () => string;
+};
+
+type ModuleSpec = {
+  id: ModuleId;
+  name: string;
+  icon: keyof typeof I;
+  blurb: string;
+  keys: PrefKey[];
+  groups: GroupSpec[];
+  notes?: string[];
+};
+
+type IndexEntry = { module: ModuleSpec; group: GroupSpec; row: RowSpec };
+
+/** 每一条可搜的设置：模块 › 分组 › 行。模块名和分组说明也参与匹配。 */
+function rowMatches(entry: IndexEntry, needle: string): boolean {
+  const haystack = [
+    entry.module.name,
+    entry.group.title,
+    stripTags(entry.group.desc ?? ''),
+    entry.row.title,
+    stripTags(entry.row.desc ?? ''),
+    entry.row.kind === 'agent' ? entry.row.agent.note : '',
+    entry.row.kind === 'env' ? BAY_ENVIRONMENT : '',
+  ]
+    .join(' ')
+    .toLowerCase();
+  return haystack.includes(needle);
+}
+
+const stripTags = (value: string): string => value.replace(/<[^>]*>/g, '');
+
+function hitCounts(index: IndexEntry[]): Map<ModuleId, number> {
+  const counts = new Map<ModuleId, number>();
+  const needle = query.trim().toLowerCase();
+  if (!needle) return counts;
+  for (const entry of index) {
+    if (!rowMatches(entry, needle)) continue;
+    counts.set(entry.module.id, (counts.get(entry.module.id) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/* ============================== 可复用的行内容 ============================== */
+
+const ruleFoot = (parts: string[]): string => `<span class="rulefoot">${parts.join('')}</span>`;
+
+const rulesArea = (attrs: string, value: string, label: string, placeholder = ''): string =>
+  `<textarea class="rulesarea" ${attrs} spellcheck="false" aria-label="${esc(label)}"` +
+  (placeholder ? ` placeholder="${placeholder}"` : '') +
+  `>${esc(value)}</textarea>`;
+
+const countRules = (text: string): number =>
+  text.split('\n').filter((line) => {
+    const value = line.trim();
+    return value && !value.startsWith('#');
   }).length;
 
-const ignoreCountText = (): string => {
-  const n = ignoreRuleCount();
+const ignoreCountText = (text: string): string => {
+  const n = countRules(text);
   return n ? `${n} 条规则` : '空规则：搜索不再过滤';
 };
 
-function paintIgnoreCount(): void {
-  const count = document.querySelector<HTMLElement>('.setbody .ignorecount');
-  if (!count) return;
-  const n = ignoreRuleCount();
-  count.textContent = ignoreCountText();
-  count.classList.toggle('warn', n === 0);
-}
-
-/** 全局过滤规则：多行文本，边打边存；只影响下一次搜索。 */
-const ignoreRow = (): string =>
-  `<div class="setrow col"><span class="lbl"><b>全局过滤规则</b><span class="desc">一行一条，语法同 <code>.gitignore</code>：目录名、<code>*.log</code> 这类通配、<code>/</code> 开头锚定到搜索根、<code>!</code> 写例外。命中目录就不进去，命中文件就不出现在结果里。</span></span>` +
-  `<span class="ignorebox"><textarea class="ignorerules" data-searchignore="1" spellcheck="false" aria-label="全局过滤规则">${esc(store.searchIgnore)}</textarea>` +
-  `<span class="rulefoot"><span class="ignorecount${ignoreRuleCount() ? '' : ' warn'}">${ignoreCountText()}</span>` +
-  `<span class="rulenote">· 不区分大小写 · 只作用于搜索</span><span class="sp"></span>` +
-  `<button class="linkbtn" data-ignore-reset="1">恢复默认</button></span></span></div>`;
-
-/**
- * 环境说明：所有能力共用，写死在代码里，只展示不给改。
- * 它是 Bay 与 agent 的约定（你在我这儿、手上有哪几个工具、边界在哪），不是个人偏好。
- */
-const environmentRow = (): string =>
-  `<div class="setrow col"><pre class="envnote">${esc(BAY_ENVIRONMENT)}</pre></div>`;
-
-/** 这一轮翻译实际用的规则：没改过就是内置那份。 */
-export const effectiveTranslateRules = (): string => store.translateRules.trim() || TRANSLATE_RULES;
-
-const translateRulesRow = (): string => {
-  const custom = store.translateRules.trim() !== '';
-  return (
-    `<div class="setrow col"><span class="lbl"><b>翻译规则</b><span class="desc">只写这一条能力的交付规矩，跟在「环境说明」后面一起交给 agent。改完从下一场会话生效——点面板头的刷新对话，或重启 Bay。agent 不支持系统提示词时，自动拼在每条翻译消息前面。</span></span>` +
-    `<span class="promptbox"><textarea class="promptrules" data-translateprompt="1" spellcheck="false" maxlength="${MAX_PROMPT_CHARS}" aria-label="翻译规则">${esc(store.translateRules.trim() ? store.translateRules : TRANSLATE_RULES)}</textarea>` +
-    `<span class="rulefoot"><span class="promptstate">${custom ? '自定义' : '内置默认'}</span>` +
-    `<span class="rulenote">· 空值＝内置那份 · 改完从下一场会话生效</span><span class="sp"></span>` +
-    `<button class="linkbtn" data-promptreset="1"${custom ? '' : ' disabled'}>恢复默认</button></span></span></div>`
-  );
+const editCountText = (text: string): string => {
+  const n = countRules(text);
+  return n ? `${n} 条规则` : '没填就只按上面的类型';
 };
 
-/** 这条能力每轮发出去的用户消息长什么样：文件只给路径与语言，规则在系统提示词里。 */
-const turnMessageRow = (): string => {
-  const sample = `翻成${LANG_LABEL[store.translateLang]}：/Users/you/Documents/季度报告.pdf`;
-  return row(
-    '每轮发出去的用户消息',
-    '文件 → 路径；贴文本 → 原文本身。规则不在这条消息里。',
-    `<span class="msgpreview" title="${esc(sample)}">${esc(sample)}</span>`,
-  );
-};
-
-/**
- * Agent 表：四个内置项各一行 + 自定义一行。
- * 探测自动（进这一页就探一次），开关就是「用它」——打开就连一次，关掉就断开。
- */
-function agentTable(): string {
-  const failed = agentProbeError();
-  if (failed) {
-    // 拿不到本机结果时不能假装「没装」：说清楚是探测没成，给一次重试。
-    return (
-      `<div class="agentrow"><span class="nm">本机探测</span>` +
-      `<span class="ev err" title="${esc(failed)}"><span class="t">${esc(failed)}</span>` +
-      `<button class="linkbtn" data-agentprobe="1">再试一次</button></span>` +
-      `<span class="stcol"><span class="st"><span class="adot bad"></span>没拿到</span></span>` +
-      `<span class="switch" aria-hidden="true" disabled></span></div>`
-    );
-  }
-  const current = presetByCommand(store.agentCommand)?.id;
-  const link = agentLink();
-  return (
-    AGENT_PRESETS.map((preset) => agentRowHTML(preset, current === preset.id, link)).join('') +
-    agentCustomRow()
-  );
-}
-
-/** 自定义命令：输入框就是开关——填了它，四个内置项的开关自然都灭。 */
-function agentCustomRow(): string {
-  const custom = store.agentCommand !== '' && !presetByCommand(store.agentCommand);
-  const state = custom ? agentRowState(store.agentCommand, true, agentLink(), agentProbes()) : null;
-  const word = state
-    ? `<span class="st"><span class="adot ${state.mark}"></span>${esc(state.word)}</span>`
-    : '';
-  const detail = state?.detail ? ` title="${esc(state.detail)}"` : '';
-  return (
-    `<div class="agentrow custom${custom ? ' on' : ''}"${detail}>` +
-    `<span class="nm">自定义</span>` +
-    `<input class="cmdinput" data-agentcmd="1" value="${esc(custom ? store.agentCommand : '')}"` +
-    ` placeholder="例如 npx -y qwen-acp" aria-label="自定义启动命令" autocomplete="off" spellcheck="false">` +
-    `<span class="stcol">${word}</span></div>`
-  );
-}
-
-/** 常用语言：最多三个 chip，点一下加入 / 取消；满了再点新的会顶掉最早那个。 */
-const quickLangChips = (): string =>
-  `<span class="langchips">${TRANSLATE_LANGS.map((lang) => {
+const chips = (): string =>
+  `<span class="langchips left">${TRANSLATE_LANGS.map((lang) => {
     const on = store.translateQuickLangs.includes(lang);
     return `<button class="langchip${on ? ' on' : ''}" data-quicklang="${lang}" aria-pressed="${on}">${LANG_LABEL[lang]}</button>`;
   }).join('')}</span>`;
 
-/** 设置页的模块：导航一项就是一页，顺序即导航顺序；id 同时写进 data-setmod / data-mod。 */
-const MODULES = [
-  { id: 'appearance', name: '外观', icon: I.sun },
-  { id: 'list', name: '文件列表', icon: I.list },
-  { id: 'sidebar', name: '侧栏与标签', icon: I.sidebar },
-  { id: 'search', name: '搜索', icon: I.search },
-  { id: 'agents', name: 'Agents 与能力', icon: I.spark },
-  { id: 'editor', name: '编辑器', icon: I.doc },
-  { id: 'apps', name: '应用与操作', icon: I.terminal },
-  { id: 'data', name: '数据与关于', icon: I.info },
-] as const;
-
-type ModuleId = (typeof MODULES)[number]['id'];
-
-const isModuleId = (value: string): value is ModuleId => MODULES.some((mod) => mod.id === value);
-
-/** 当前所在模块：只在这一次会话里记，不进 state.json——打开设置总落在「外观」。 */
-let moduleId: ModuleId = 'appearance';
-
-const appearanceGroup = (): string =>
-  group(
-    '窗口',
-    row(
-      '隐藏工具栏与状态栏',
-      '窗口更清爽、列表更高；侧栏右下角那颗按钮随时收回。',
-      switchButton('hideChrome', store.hideChrome, '隐藏工具栏与状态栏'),
-    ),
-  ) +
-  group(
-    '结构与材质',
-    row('主题', '结构与材质一起换，明暗另选。', seg('skin', store.skin, SKINS.map((sk) => [sk, SKIN_LABEL[sk]]))) +
-      (store.skin === 'glass'
-        ? row('玻璃档位', 'Clear 会把壁纸颜色透进列表。', seg('glass', store.glass, GLASS_TIERS.map((t) => [t, GLASS_LABEL[t]])))
-        : '') +
-      row('明暗', '跟随系统时随 macOS 切换。', seg('theme', store.theme, THEME_MODES.map((m) => [m, THEME_LABEL[m]]))) +
-      row('强调色', '选中、焦点描边与开关都用它。', accentPicker()),
-  ) +
-  group(
-    '图标',
-    row('图标配色', '同一种形状的底色，五档挑一个。', palettePicker()) +
-      row('应用图标', '只改 Dock 里运行中的图标。', iconPicker()) +
-      row('文件图标', '内置手绘、Material、Catppuccin 三选一。', seg('fileIcons', store.fileIcons, FILE_ICON_THEMES.map((theme) => [theme, FILE_ICON_LABEL[theme]]))) +
-      (store.fileIcons === 'catppuccin'
-        ? row('Catppuccin 风味', '跟随主题时亮色用 Latte、暗色用 Mocha。', seg('catFlavor', store.catFlavor, CAT_FLAVORS.map((flavor) => [flavor, CAT_FLAVOR_LABEL[flavor]])))
-        : ''),
-  );
-
-const listGroup = (): string =>
-  group(
-    '列表',
-    row('行间距', '一屏能看几条由它决定。', seg('listDensity', store.listDensity, LIST_DENSITIES.map((d) => [d, DENSITY_LABEL[d]])) + `<span class="val num">${rowHeight()}px</span>`) +
-      row('文字大小', '表头比正文小 1px。', seg('listTextSize', store.listTextSize, LIST_TEXT_SIZES.map((s) => [s, TEXT_SIZE_LABEL[s]])) + `<span class="val num">${listFontSize()}px</span>`) +
-      fontRow() +
-      row('显示隐藏文件', '<kbd>⌘⇧.</kbd>', switchButton('showHidden', store.showHidden, '显示隐藏文件')),
-  ) +
-  group(
-    '新开的目录页',
-    row('默认视图', '已有目录页保持自己的视图。', seg('defaultMode', store.defaultMode, VIEW_MODES.map((m) => [m, VIEW_LABEL[m]]))) +
-      row('默认排序', '已有目录页保持自己的排序。', seg('defaultSort', store.defaultSort, SORT_KEYS.map((k) => [k, SORT_LABEL[k]]))),
-  );
-
-const sidebarGroup = (): string =>
-  group(
-    '侧栏',
-    row('启动时收起侧栏', '<kbd>⌘S</kbd> 仍可随时展开。', switchButton('railStart', store.railStart, '启动时收起侧栏')) +
-      row('固定标签的路径', '只影响固定标签的第二行。', seg('pinPathStyle', store.pinPathStyle, PIN_PATH_STYLES.map((style) => [style, PIN_PATH_LABEL[style]]))),
-  ) +
-  groupWithDesc(
-    '新建面板区',
-    '侧栏临时区末尾的「新建面板区」与 ⌘T 都按这里的行为执行；任何页面上都能新建。',
-    newGroupRows(),
-  ) +
-  groupWithDesc(
-    '默认固定标签',
-    '每个工作区都带这几枚标签：关掉即移除，打开即加回一个关着的标签。',
-    placeRow('locCloud', 'iCloud 云盘', '未开启时自动不出现。') +
-      placeRow('locHome', '主目录', '就是当前用户的 <code>~</code>。') +
-      placeRow('locApps', '应用程序', '就是 <code>/Applications</code>。') +
-      placeRow('locNetwork', '网络', '已挂载的服务器与共享。') +
-      placeRow('locVolumes', '硬盘与卷', '每个已挂载的卷一个标签，随卷插拔增删。') +
-      placeRow('locTrash', '废纸篓', '也是拖放的落点。'),
-  );
-
-const searchGroup = (): string =>
-  group(
-    '过滤规则',
-    row('搜索时应用过滤规则', '关掉等于清空规则，递归进全部子目录。', switchButton('skipSearchNoise', store.skipSearchNoise, '搜索时应用过滤规则')) +
-      ignoreRow(),
-  ) +
-  // 只解释、不可操作的事不摆成一行设置：放在卡片外面。
-  `<p class="modnote">在被搜索的目录里放一个 <code>.bayignore</code>，只对它及其子目录生效，与全局规则叠加；按目录各自维护，不占一条设置。</p>`;
-
-const agentsGroup = (): string =>
-  groupWithDesc(
-    'Agent',
-    '进这一页探一次本机装了什么。开关＝当前用谁：打开就连一次，关掉就断开。装完回来自动重探。',
-    agentTable(),
-  ) +
-  groupWithDesc(
-    '环境说明',
-    '所有能力共用，固定不可改：Bay 是什么、给你哪几个工具、边界在哪。跟能力规则一起，建会话时作为系统提示词交给 agent（append，不覆盖它自己的指令）。',
-    environmentRow(),
-  ) +
-  groupWithDesc(
-    '翻译',
-    '行右键、Agent 面板的落点、输入框里的 <code>/translate</code> 都用它。关掉＝这些动作从所有菜单和面板里消失。',
-    row('目标语言', '「翻译」不带参数时用它。', seg('translateLang', store.translateLang, TRANSLATE_LANGS.map((lang): [string, string] => [lang, LANG_LABEL[lang]]))) +
-      row('「翻译为 ▸」的常用语言', '最多三项，点选中的取消。', quickLangChips()) +
-      translateRulesRow() +
-      turnMessageRow(),
-    switchButton('translateEnabled', store.translateEnabled, '翻译'),
-    !store.translateEnabled,
-  ) +
-  groupWithDesc(
-    '结果面板',
-    '译文、原文与对照都在这块面板里看。',
-    row('打开的位置', '当前面板区右侧，或单独一个面板区。', seg('compareOpenPlace', store.compareOpenPlace, [['group', '当前面板区右侧'], ['ownGroup', '单独一个面板区']])) +
-      row('默认视图', '打开时落在哪个视图：原文、译文，还是上下对照。之后这块面板记住你切的那一个。', seg('resultView', store.resultView, [['src', '原文'], ['trans', '译文'], ['cmp', '对照']])) +
-      row('对照同步滚动', '上下两块按相同比例滚动：滚到底一起到底。关掉就各滚各的。', switchButton('compareSyncScroll', store.compareSyncScroll, '对照同步滚动')) +
-      row('导出默认', '「导出…」导出哪一份：只要译文，还是原文与译文对照的 markdown。', seg('exportView', store.exportView, [['trans', '译文'], ['cmp', '对照']])),
-  ) +
-  groupWithDesc(
-    '缓存',
-    '复用上次结果，别再花钱重跑一遍。',
-    row('复用上次结果', '命中就秒出并标「缓存 · 文件未改动」。键是路径 + 大小 + 修改时间 + 语言 + agent，任一变化即失效；只在本次运行内有效，不落盘。', switchButton('cacheEnabled', store.cacheEnabled, '复用上次结果')),
-  );
-
-/** 「在访达中显示」的状态：写进系统设置不等于生效，系统读回来才算。 */
-const finderBanner = (): string => {
-  if (store.replaceFinder && store.folderIsBay) {
-    return `<div class="setbanner ok"><span class="tag">已生效</span><span>第三方应用的「在访达中显示」现在会打开 Bay，并选中对应文件。</span></div>`;
-  }
-  if (store.replaceFinder) {
-    return `<div class="setbanner warn"><span class="tag">待重启</span><span>已写入系统设置：文件夹默认应用 = Bay。重启系统后才生效，第三方应用也要重启一次。</span></div>`;
-  }
-  if (store.folderIsBay) {
-    return `<div class="setbanner warn"><span class="tag">待重启</span><span>已改回访达。重启系统后，「在访达中显示」才彻底交还给访达。</span></div>`;
-  }
-  return `<div class="setbanner ok"><span class="tag">当前</span><span>「在访达中显示」由访达处理。选 Bay 后这一行会写进系统设置，重启后生效。</span></div>`;
-};
-
-const finderGroup = (): string =>
-  `<div class="setgroup"><h3>访达</h3><div class="setrows">` +
-  linkRow(
-    '「在访达中显示」使用',
-    '选 Bay 后，第三方应用里调用「在访达中显示」时由 Bay 打开所在目录并选中文件。改的是系统默认应用，要重启系统才生效，第三方应用本身也要重启。',
-    `${store.replaceFinder ? 'Bay' : '访达'}${I.chevD}`,
-    'data-findermenu="1" aria-haspopup="menu"',
-  ) +
-  `</div>${finderBanner()}</div>`;
-
-/** 「双击直接编辑」的类型族：点一下加入 / 取消；一个都不选＝双击照旧交给系统默认应用。 */
 const editFamilyChips = (): string =>
-  `<span class="langchips">${EDIT_FAMILIES.map((family) => {
+  `<span class="langchips left">${EDIT_FAMILIES.map((family) => {
     const on = store.doubleClickEdit.includes(family);
     return `<button class="langchip${on ? ' on' : ''}" data-editfam="${family}" aria-pressed="${on}">${EDIT_FAMILY_LABEL[family]}</button>`;
   }).join('')}</span>`;
-
-const openPatternCount = (): number => store.doubleClickPatterns.split('\n').filter((line) => line.trim()).length;
-
-const openPatternCountText = (): string => (openPatternCount() ? `${openPatternCount()} 条规则` : '没填就只按上面的类型');
-
-function paintOpenPatternCount(): void {
-  const count = document.querySelector<HTMLElement>('.setbody .editcount');
-  if (count) count.textContent = openPatternCountText();
-}
-
-/** 通配规则：一行一条、匹配文件名；与上面的类型族是「或」。 */
-const openPatternRow = (): string =>
-  `<div class="setrow col"><span class="lbl"><b>再补几条通配</b><span class="desc">一行一条，匹配文件名（不含目录）：<code>*</code> 任意串、<code>?</code> 一个字符，不区分大小写；命中的照样进编辑页。</span></span>` +
-  `<span class="ignorebox"><textarea class="ignorerules" data-editpats="1" spellcheck="false" aria-label="双击直接编辑的通配规则" placeholder="*.draft&#10;notes-*">${esc(store.doubleClickPatterns)}</textarea>` +
-  `<span class="rulefoot"><span class="editcount">${openPatternCountText()}</span>` +
-  `<span class="rulenote">· 与类型是「或」 · 只作用于双击 / ⌘↓ / ⌘O</span></span></span></div>`;
 
 /** 类型族的别名清单：只列前几个，多的写「等」。 */
 const editFamilyAliases = (): string =>
@@ -551,201 +352,974 @@ const editFamilyAliases = (): string =>
     return `${EDIT_FAMILY_LABEL[family]}＝${shown}${exts.length > 6 ? ' 等' : ''}`;
   }).join('；');
 
-const editorGroup = (): string =>
-  group(
-    '内置编辑器',
-    row(
-      '打开 Markdown 时的模式',
-      '编辑只给源码、预览只读、实时边看边改。这里定的是默认值：之后在面板工具区里切换，只影响那块面板。',
-      seg('editorMode', store.editorMode, EDITOR_MODES.map((mode) => [mode, EDITOR_MODE_LABEL[mode]])),
-    ) +
-      row(
-        '双击直接编辑',
-        '双击（或 ⌘↓ / ⌘O）就在右侧编辑页打开；没选中的类型照旧交给系统默认应用。默认一个都不选。',
-        editFamilyChips(),
-      ) +
-      openPatternRow(),
-  ) +
-  `<p class="modnote">系统默认是<strong>${EDITOR_MODE_LABEL.edit}</strong>：打开就落在源码上，改字不看渲染。外部编辑器（工具栏那枚按钮用的那个）仍在「应用与操作」里选，两者互不影响。<br>类型的别名：${editFamilyAliases()}。</p>`;
+const PLACE_FLAG_ICON: Record<PlaceFlag, keyof typeof I> = {
+  locCloud: 'cloud',
+  locHome: 'home',
+  locApps: 'apps',
+  locNetwork: 'globe',
+  locVolumes: 'disk',
+  locTrash: 'trash',
+};
 
-const appsGroup = (): string =>
-  groupWithDesc('外部应用', '工具栏的按钮用这个应用打开当前目录。', appRow('terminal') + appRow('editor')) +
-  finderGroup() +
-  group(
-    '文件操作',
-    row('冲突处理', '复制或移动遇到同名文件时。', seg('conflict', store.conflict, CONFLICT_POLICIES.map((p) => [p, CONFLICT_LABEL[p]]))),
-  );
+const placeRow = (key: PlaceFlag, title: string, desc: string): RowSpec => ({
+  kind: 'row',
+  keys: [key],
+  title,
+  desc,
+  icon: PLACE_FLAG_ICON[key],
+  control: () => switchButton(key, store[key], title),
+});
 
-const dataGroup = (): string => {
+/* ============================== 模块 ============================== */
+
+function appearanceModule(): ModuleSpec {
+  const glassRow: RowSpec = {
+    kind: 'row',
+    keys: ['glass'],
+    title: '玻璃档位',
+    desc: 'Clear 让壁纸颜色透进列表；Regular 更实。',
+    control: () => seg('glass', store.glass, GLASS_TIERS.map((tier) => [tier, GLASS_LABEL[tier]])),
+  };
+  const catFlavorRow: RowSpec = {
+    kind: 'row',
+    keys: ['catFlavor'],
+    title: 'Catppuccin 风味',
+    desc: '跟随明暗换：亮色 Latte，暗色 Mocha。',
+    control: () => seg('catFlavor', store.catFlavor, CAT_FLAVORS.map((flavor) => [flavor, CAT_FLAVOR_LABEL[flavor]])),
+  };
+  return {
+    id: 'appearance',
+    name: '外观',
+    icon: 'sun',
+    blurb: '窗口的样子：材质、明暗、强调色与图标。',
+    keys: ['hideChrome', 'skin', 'glass', 'theme', 'accent', 'icon', 'iconPalette', 'fileIcons', 'catFlavor'],
+    groups: [
+      {
+        title: '窗口',
+        rows: [
+          {
+            kind: 'row',
+            keys: ['hideChrome'],
+            title: '隐藏工具栏与状态栏',
+            desc: '收起顶栏与底栏，把高度还给列表；侧栏右下角的按钮随时切回。',
+            control: () => switchButton('hideChrome', store.hideChrome, '隐藏工具栏与状态栏'),
+          },
+        ],
+      },
+      {
+        title: '结构与材质',
+        rows: [
+          {
+            kind: 'row',
+            keys: ['skin'],
+            title: '主题',
+            desc: '先挑窗口结构，明暗另选。',
+            control: () => seg('skin', store.skin, SKINS.map((skin) => [skin, SKIN_LABEL[skin]])),
+          },
+          ...(store.skin === 'glass' ? [glassRow] : []),
+          {
+            kind: 'row',
+            keys: ['theme'],
+            title: '明暗',
+            desc: '跟随系统会跟着 macOS 的明暗切换。',
+            control: () => seg('theme', store.theme, THEME_MODES.map((mode) => [mode, THEME_LABEL[mode]])),
+          },
+          {
+            kind: 'row',
+            keys: ['accent'],
+            title: '强调色',
+            desc: '选中、焦点边框与开关都用它。',
+            control: () => accentPicker(),
+          },
+        ],
+      },
+      {
+        title: '图标',
+        rows: [
+          {
+            kind: 'row',
+            keys: ['iconPalette'],
+            title: '图标配色',
+            desc: '应用图标的底色，五档挑一个。',
+            control: () => palettePicker(),
+          },
+          {
+            kind: 'row',
+            keys: ['icon'],
+            title: '应用图标',
+            desc: 'Dock 里正在运行的 Bay 图标。',
+            control: () => iconPicker(),
+          },
+          {
+            kind: 'row',
+            keys: ['fileIcons'],
+            title: '文件图标',
+            desc: '列表、侧栏与标签里的文件图标。',
+            control: () => seg('fileIcons', store.fileIcons, FILE_ICON_THEMES.map((theme) => [theme, FILE_ICON_LABEL[theme]])),
+          },
+          ...(store.fileIcons === 'catppuccin' ? [catFlavorRow] : []),
+        ],
+      },
+    ],
+  };
+}
+
+function listModule(): ModuleSpec {
+  return {
+    id: 'list',
+    name: '文件列表',
+    icon: 'list',
+    blurb: '每条目录页怎么排、怎么显示。',
+    keys: ['listDensity', 'listTextSize', 'fontFamily', 'showHidden', 'defaultMode', 'defaultSort'],
+    groups: [
+      {
+        title: '列表',
+        rows: [
+          {
+            kind: 'row',
+            keys: ['listDensity'],
+            title: '行间距',
+            desc: '一行多高，决定一屏能看几条。',
+            control: () =>
+              seg('listDensity', store.listDensity, LIST_DENSITIES.map((density) => [density, DENSITY_LABEL[density]])) +
+              `<span class="val num">${rowHeight()}px</span>`,
+          },
+          {
+            kind: 'row',
+            keys: ['listTextSize'],
+            title: '文字大小',
+            desc: '列表正文字号，表头跟着小 1px。',
+            control: () =>
+              seg('listTextSize', store.listTextSize, LIST_TEXT_SIZES.map((size) => [size, TEXT_SIZE_LABEL[size]])) +
+              `<span class="val num">${listFontSize()}px</span>`,
+          },
+          {
+            kind: 'row',
+            keys: ['fontFamily'],
+            title: '字体',
+            desc: '选一个系统字体；没装时退回系统默认。',
+            control: () => fontRow(),
+          },
+          {
+            kind: 'row',
+            keys: ['showHidden'],
+            title: '显示隐藏文件',
+            desc: '以点开头的文件与目录也显示；<kbd>⌘⇧.</kbd> 随时切换。',
+            control: () => switchButton('showHidden', store.showHidden, '显示隐藏文件'),
+          },
+        ],
+      },
+      {
+        title: '新开的目录页',
+        desc: '只影响之后新开的目录页；已经打开的保持各自的视图与排序。',
+        rows: [
+          {
+            kind: 'row',
+            keys: ['defaultMode'],
+            title: '默认视图',
+            control: () => seg('defaultMode', store.defaultMode, VIEW_MODES.map((mode) => [mode, VIEW_LABEL[mode]])),
+          },
+          {
+            kind: 'row',
+            keys: ['defaultSort'],
+            title: '默认排序',
+            control: () => seg('defaultSort', store.defaultSort, SORT_KEYS.map((key) => [key, SORT_LABEL[key]])),
+          },
+        ],
+      },
+    ],
+  };
+}
+
+function sidebarModule(): ModuleSpec {
+  const pathRow: RowSpec = {
+    kind: 'col',
+    keys: ['newGroupPath'],
+    title: '目录',
+    desc: '支持 <code>~</code>；留空或找不到时打开欢迎页。',
+    control: () =>
+      `<input class="pathfield" data-newgrouppath="1" value="${esc(store.newGroupPath ? pretty(store.newGroupPath, store.home) : '')}"` +
+      ` placeholder="/Users/you/Projects" aria-label="自定义路径" autocomplete="off" spellcheck="false">`,
+  };
+  return {
+    id: 'sidebar',
+    name: '侧栏与标签',
+    icon: 'sidebar',
+    blurb: '侧栏里有哪些标签，新建面板区装什么。',
+    keys: ['railStart', 'pinPathStyle', 'newGroupMode', 'newGroupPath', 'locCloud', 'locHome', 'locApps', 'locNetwork', 'locVolumes', 'locTrash'],
+    groups: [
+      {
+        title: '侧栏',
+        rows: [
+          {
+            kind: 'row',
+            keys: ['railStart'],
+            title: '启动时收起侧栏',
+            desc: '启动时只留一条窄轨；⌘S 随时展开。',
+            control: () => switchButton('railStart', store.railStart, '启动时收起侧栏'),
+          },
+          {
+            kind: 'row',
+            keys: ['pinPathStyle'],
+            title: '固定标签的路径',
+            desc: '固定标签第二行怎么显示长路径。',
+            control: () => seg('pinPathStyle', store.pinPathStyle, PIN_PATH_STYLES.map((style) => [style, PIN_PATH_LABEL[style]])),
+          },
+        ],
+      },
+      {
+        title: '新建面板区',
+        desc: '⌘T 与侧栏末尾的「＋」都按这里装内容；任何页面上都能新建。',
+        rows: [...newGroupRows(), ...(store.newGroupMode === 'path' ? [pathRow] : [])],
+      },
+      {
+        title: '默认固定标签',
+        desc: '每个工作区都带这几枚标签；关掉即移除，打开补回一枚关着的。',
+        rows: [
+          placeRow('locCloud', 'iCloud 云盘', '未开启时不会出现。'),
+          placeRow('locHome', '主目录', '当前用户的 <code>~</code>。'),
+          placeRow('locApps', '应用程序', '<code>/Applications</code>。'),
+          placeRow('locNetwork', '网络', '已挂载的服务器与共享。'),
+          placeRow('locVolumes', '硬盘与卷', '随卷插拔增删，不能取消固定。'),
+          placeRow('locTrash', '废纸篓', '也是拖放的落点。'),
+        ],
+      },
+    ],
+  };
+}
+
+function searchModule(): ModuleSpec {
+  return {
+    id: 'search',
+    name: '搜索',
+    icon: 'search',
+    blurb: '递归搜索时跳过哪些目录与文件。',
+    keys: ['skipSearchNoise', 'searchIgnore'],
+    notes: ['在被搜索的目录里放一个 <code>.bayignore</code>，只对该目录及其子目录生效，与全局规则叠加。'],
+    groups: [
+      {
+        title: '过滤规则',
+        rows: [
+          {
+            kind: 'row',
+            keys: ['skipSearchNoise'],
+            title: '搜索时应用过滤规则',
+            desc: '关掉等于不跳过任何东西，全量递归。',
+            control: () => switchButton('skipSearchNoise', store.skipSearchNoise, '搜索时应用过滤规则'),
+          },
+          {
+            kind: 'col',
+            keys: ['searchIgnore'],
+            title: '全局过滤规则',
+            desc: '一行一条，语法同 <code>.gitignore</code>；命中目录就跳过，命中文件就不列出。',
+            control: () =>
+              `<span class="rulebox">` +
+              rulesArea('data-searchignore="1"', store.searchIgnore, '全局过滤规则') +
+              ruleFoot([
+                `<span class="ignorecount${countRules(store.searchIgnore) ? '' : ' warn'}" data-ignorecount>${ignoreCountText(store.searchIgnore)}</span>`,
+                '<span class="rulenote">· 不区分大小写 · 只作用于搜索</span>',
+                '<span class="sp"></span>',
+                '<button class="linkbtn" data-ignore-reset="1">恢复默认</button>',
+              ]) +
+              '</span>',
+          },
+        ],
+      },
+    ],
+  };
+}
+
+function agentRows(): RowSpec[] {
+  const failed = agentProbeError();
+  if (failed) {
+    // 拿不到本机结果时不能假装「没装」：说清楚是探测没成，给一次重试。
+    return [
+      {
+        kind: 'row',
+        title: '本机探测',
+        desc: `${esc(failed)}<br>装完回来自动重探。`,
+        control: () => '<button class="linkbtn" data-agentprobe="1">再试一次</button>',
+      },
+    ];
+  }
+  return [
+    ...AGENT_PRESETS.map((preset) => ({ kind: 'agent' as const, agent: preset, title: preset.name, desc: preset.note })),
+    { kind: 'agentcustom', title: '自定义', desc: '填一个 ACP 启动命令；填了即选中。' },
+  ];
+}
+
+function envRow(): RowSpec {
+  return { kind: 'env', title: '环境说明', desc: '固定不可改；建会话时追加到系统提示词。' };
+}
+
+const RESULT_VIEW_OPTIONS: [string, string][] = [
+  ['src', '原文'],
+  ['trans', '译文'],
+  ['cmp', '对照'],
+];
+
+function translateModule(): ModuleSpec {
+  return {
+    id: 'translate',
+    name: '翻译与结果',
+    icon: 'translate',
+    blurb: '翻译发什么、结果面板怎么摆。',
+    keys: [
+      'translateEnabled',
+      'translateLang',
+      'translateQuickLangs',
+      'translateRules',
+      'compareOpenPlace',
+      'resultView',
+      'compareSyncScroll',
+      'exportView',
+      'cacheEnabled',
+    ],
+    groups: [
+      {
+        title: '翻译',
+        desc: '行右键、拖到 Agent 面板、输入框 <code>/translate</code> 都用它。',
+        offKey: 'translateEnabled',
+        rows: [
+          {
+            kind: 'row',
+            keys: ['translateEnabled'],
+            title: '启用翻译',
+            desc: '关掉后这些动作从所有菜单和面板里消失。',
+            control: () => switchButton('translateEnabled', store.translateEnabled, '启用翻译'),
+          },
+          {
+            kind: 'link',
+            keys: ['translateLang'],
+            title: '目标语言',
+            desc: '「翻译」不带参数时用它。',
+            attrs: 'data-langmenu="1" aria-haspopup="menu"',
+            value: () => esc(LANG_LABEL[store.translateLang]),
+          },
+          {
+            kind: 'col',
+            keys: ['translateQuickLangs'],
+            title: '「翻译为 ▸」的常用语言',
+            desc: '最多三项；满了再点新的会顶掉最早那个。',
+            control: () => chips(),
+          },
+          {
+            kind: 'col',
+            keys: ['translateRules'],
+            title: '翻译规则',
+            desc: '只写这条能力的交付规矩，跟在环境说明后面交给 agent。',
+            control: () =>
+              `<span class="rulebox">` +
+              rulesArea(
+                `data-translateprompt="1" maxlength="${MAX_PROMPT_CHARS}"`,
+                store.translateRules.trim() ? store.translateRules : TRANSLATE_RULES,
+                '翻译规则',
+              ) +
+              ruleFoot([
+                `<span class="promptstate" data-promptstate>${store.translateRules.trim() ? '自定义' : '内置默认'}</span>`,
+                '<span class="rulenote">· 空值＝内置那份 · 改完从下一场会话生效</span>',
+                '<span class="sp"></span>',
+                `<button class="linkbtn" data-promptreset="1"${store.translateRules.trim() ? '' : ' disabled'}>恢复默认</button>`,
+              ]) +
+              '</span>',
+          },
+          {
+            kind: 'col',
+            title: '每轮发出去的用户消息',
+            desc: '文件给路径，贴文本给原文；规则不进这条消息。',
+            control: () =>
+              `<span class="msgpreview" title="翻成${esc(LANG_LABEL[store.translateLang])}：/Users/you/Documents/季度报告.pdf">` +
+              `翻成${esc(LANG_LABEL[store.translateLang])}：/Users/you/Documents/季度报告.pdf</span>`,
+          },
+        ],
+      },
+      {
+        title: '结果面板',
+        desc: '译文、原文与对照都在这块面板里看。',
+        rows: [
+          {
+            kind: 'row',
+            keys: ['compareOpenPlace'],
+            title: '打开的位置',
+            control: () =>
+              seg('compareOpenPlace', store.compareOpenPlace, [
+                ['group', '当前面板区右侧'],
+                ['ownGroup', '单独一个面板区'],
+              ]),
+          },
+          {
+            kind: 'row',
+            keys: ['resultView'],
+            title: '默认视图',
+            desc: '打开时落在哪一态；之后这块面板记住你切的。',
+            control: () => seg('resultView', store.resultView, RESULT_VIEW_OPTIONS),
+          },
+          {
+            kind: 'row',
+            keys: ['compareSyncScroll'],
+            title: '对照同步滚动',
+            desc: '上下两块按同一比例滚动，滚到底一起到底。',
+            control: () => switchButton('compareSyncScroll', store.compareSyncScroll, '对照同步滚动'),
+          },
+          {
+            kind: 'row',
+            keys: ['exportView'],
+            title: '导出默认',
+            desc: '「导出…」导出哪一份。',
+            control: () =>
+              seg('exportView', store.exportView, [
+                ['trans', '译文'],
+                ['cmp', '对照'],
+              ]),
+          },
+        ],
+      },
+      {
+        title: '缓存',
+        desc: '省掉重复的重跑；只存在内存里，退出 Bay 即清空。',
+        rows: [
+          {
+            kind: 'row',
+            keys: ['cacheEnabled'],
+            title: '复用上次结果',
+            desc: '本次运行内复用译文；文件改过或换语言就重跑。',
+            control: () => switchButton('cacheEnabled', store.cacheEnabled, '复用上次结果'),
+          },
+        ],
+      },
+    ],
+  };
+}
+
+function editorModule(): ModuleSpec {
+  return {
+    id: 'editor',
+    name: '编辑器',
+    icon: 'doc',
+    blurb: '哪些文件双击就进编辑页，打开时落在哪一态。',
+    keys: ['editorMode', 'doubleClickEdit', 'doubleClickPatterns'],
+    notes: [
+      'Markdown 才有预览与实时，其他文本只有源码编辑。外部编辑器在「应用与操作」里选，和这里互不影响。' +
+        '<details class="extmore"><summary>各类型包含哪些扩展名</summary><span class="extlist">' +
+        editFamilyAliases() +
+        '</span></details>',
+    ],
+    groups: [
+      {
+        title: '内置编辑器',
+        rows: [
+          {
+            kind: 'row',
+            keys: ['editorMode'],
+            title: '打开 Markdown 时的模式',
+            desc: '新开编辑页的默认形态；之后在面板工具区切换只作用于那一块。',
+            control: () => seg('editorMode', store.editorMode, EDITOR_MODES.map((mode) => [mode, EDITOR_MODE_LABEL[mode]])),
+          },
+          {
+            kind: 'col',
+            keys: ['doubleClickEdit'],
+            title: '双击直接编辑',
+            desc: '选中的类型双击（或 ⌘↓ / ⌘O）直接进编辑页，其余交给系统默认应用。',
+            control: () => editFamilyChips(),
+          },
+          {
+            kind: 'col',
+            keys: ['doubleClickPatterns'],
+            title: '再补几条通配',
+            desc: '一行一条，按文件名匹配；和上面的类型是「或」。',
+            control: () =>
+              `<span class="rulebox">` +
+              rulesArea(
+                'data-editpats="1" placeholder="*.draft&#10;notes-*"',
+                store.doubleClickPatterns,
+                '双击直接编辑的通配规则',
+              ) +
+              ruleFoot([
+                `<span class="editcount" data-editcount>${editCountText(store.doubleClickPatterns)}</span>`,
+                '<span class="rulenote">· 不区分大小写 · 只作用于双击 / ⌘↓ / ⌘O</span>',
+              ]) +
+              '</span>',
+          },
+        ],
+      },
+    ],
+  };
+}
+
+/** 「在访达中显示」的状态：写进系统设置不等于生效，系统读回来才算。 */
+const finderBanner = (): string => {
+  if (store.replaceFinder && store.folderIsBay) {
+    return `<div class="setbanner ok"><span class="tag">已生效</span><span>第三方应用的「在访达中显示」现在会打开 Bay，并选中对应文件。</span></div>`;
+  }
+  if (store.replaceFinder) {
+    return `<div class="setbanner warn"><span class="tag">待重启</span><span>已写入系统设置：文件夹默认应用 = Bay。重启系统后才生效，第三方应用也要重启一次。</span></div>`;
+  }
+  if (store.folderIsBay) {
+    return `<div class="setbanner warn"><span class="tag">待重启</span><span>已改回访达。重启系统后，「在访达中显示」才彻底交还给访达。</span></div>`;
+  }
+  return `<div class="setbanner ok"><span class="tag">当前</span><span>「在访达中显示」由访达处理；改成 Bay 会写进系统设置，重启后生效。</span></div>`;
+};
+
+function appsModule(): ModuleSpec {
+  return {
+    id: 'apps',
+    name: '应用与操作',
+    icon: 'terminal',
+    blurb: '终端、编辑器、访达与同名文件的处理。',
+    keys: ['terminalApp', 'editorApp', 'conflict'],
+    groups: [
+      {
+        title: '外部应用',
+        desc: '窗口工具栏「打开」组用它们打开当前目录。',
+        rows: [
+          {
+            kind: 'link',
+            keys: ['terminalApp'],
+            title: '默认终端',
+            attrs: 'data-appmenu="terminal" aria-haspopup="menu"',
+            value: () => appValue('terminal'),
+          },
+          {
+            kind: 'link',
+            keys: ['editorApp'],
+            title: '默认编辑器',
+            attrs: 'data-appmenu="editor" aria-haspopup="menu"',
+            value: () => appValue('editor'),
+          },
+        ],
+      },
+      {
+        title: '访达',
+        rows: [
+          {
+            kind: 'link',
+            title: '「在访达中显示」使用',
+            desc: '第三方应用里调用「在访达中显示」时，交给访达还是 Bay。',
+            attrs: 'data-findermenu="1" aria-haspopup="menu"',
+            value: () => (store.replaceFinder ? 'Bay' : '访达'),
+          },
+        ],
+        banner: finderBanner,
+      },
+      {
+        title: '文件操作',
+        rows: [
+          {
+            kind: 'row',
+            keys: ['conflict'],
+            title: '冲突处理',
+            desc: '复制或移动遇到同名文件时。',
+            control: () => seg('conflict', store.conflict, CONFLICT_POLICIES.map((policy) => [policy, CONFLICT_LABEL[policy]])),
+          },
+        ],
+      },
+    ],
+  };
+}
+
+function dataModule(): ModuleSpec {
   const statePath = appInfo.statePath ? pretty(appInfo.statePath, store.home) : '加载中…';
-  return group(
-    '数据',
-    `<button class="setrow linkrow" data-reveal-state="1"><span class="lbl"><b>数据位置</b>` +
-      `<span class="desc mono">${esc(statePath)}</span></span>` +
-      `<span class="val">在 Finder 中显示 ›</span></button>` +
-      linkRow('重置所有设置', '清空全部设置；磁盘上的文件不动。', '重置…', 'data-reset-state="1"', true),
-  ) +
-  group(
-    '关于',
-    `<div class="setrow"><span class="lbl"><b>版本</b>` +
-      `<span class="desc">检查更新走 GitHub 上的最新 Release，与 Homebrew 指向同一个包。</span></span>` +
-      `<span class="val num">${esc(appInfo.version)}</span>` +
-      `<button class="linkbtn" data-updateact="check">检查更新</button></div>` +
-      `<div class="setrow" data-update-anchor><span class="lbl"><b>静默下载更新</b>` +
-      `<span class="desc">检查到新版本就在后台先下好，之后点「安装」不用再等下载。关掉就要每次手动点「下载 dmg」。</span></span>` +
-      switchButton('updateAutoDownload', store.updateAutoDownload, '静默下载更新') +
-      `</div>` +
-      updateRowHTML() +
-      linkRow('快捷键与说明', '全部快捷键与分栏规则。', '›', 'data-help="1"'),
+  return {
+    id: 'data',
+    name: '数据与关于',
+    icon: 'info',
+    blurb: '设置存在哪、怎么重置，以及版本与更新。',
+    keys: ['updateAutoDownload'],
+    groups: [
+      {
+        title: '数据',
+        rows: [
+          {
+            kind: 'link',
+            title: '数据位置',
+            desc: esc(statePath),
+            mono: true,
+            attrs: 'data-reveal-state="1"',
+            arrow: false,
+            value: () => '在 Finder 中显示 ›',
+          },
+          {
+            kind: 'link',
+            title: '重置所有设置',
+            desc: '清空全部设置，重启后回到默认；磁盘上的文件不动。',
+            attrs: 'data-reset-state="1"',
+            arrow: false,
+            danger: true,
+            value: () => '重置…',
+          },
+        ],
+      },
+      {
+        title: '关于',
+        rows: [
+          {
+            kind: 'row',
+            title: '版本',
+            desc: '更新来自 GitHub 上的 Release，与 Homebrew 是同一个包。',
+            control: () =>
+              `<span class="val num">${esc(appInfo.version)}</span><button class="linkbtn" data-updateact="check">检查更新</button>`,
+          },
+          {
+            kind: 'row',
+            keys: ['updateAutoDownload'],
+            title: '静默下载更新',
+            desc: '查到新版本先在后台下好，之后点「安装」不用再等。',
+            attrs: 'data-update-anchor',
+            control: () => switchButton('updateAutoDownload', store.updateAutoDownload, '静默下载更新'),
+          },
+          { kind: 'raw', title: '更新状态', html: updateRowHTML },
+          {
+            kind: 'link',
+            title: '快捷键与说明',
+            desc: '全部快捷键、区域划分与分栏规则。',
+            attrs: 'data-help="1"',
+            arrow: false,
+            value: () => '›',
+          },
+        ],
+      },
+    ],
+  };
+}
+
+const MODULE_BUILDERS: (() => ModuleSpec)[] = [
+  appearanceModule,
+  listModule,
+  sidebarModule,
+  searchModule,
+  translateModule,
+  agentModule,
+  editorModule,
+  appsModule,
+  dataModule,
+];
+
+function agentModule(): ModuleSpec {
+  return {
+    id: 'agent',
+    name: 'Agent',
+    icon: 'spark',
+    blurb: '选一个本机装好的 agent，负责翻译与面板里的对话。',
+    keys: ['agentCommand'],
+    groups: [
+      {
+        title: 'Agent',
+        desc: '进这一页探一次本机装了什么；开关＝当前用谁，打开就连一次。',
+        rows: agentRows(),
+      },
+      {
+        title: '环境说明',
+        desc: '所有能力共用，固定不可改；建会话时追加到系统提示词。',
+        rows: [envRow()],
+      },
+    ],
+  };
+}
+
+const NAV_GROUPS: { name: string; ids: ModuleId[] }[] = [
+  { name: '显示', ids: ['appearance', 'list'] },
+  { name: '行为', ids: ['sidebar', 'search', 'editor'] },
+  { name: '能力', ids: ['agent', 'translate'] },
+  { name: '系统', ids: ['apps', 'data'] },
+];
+
+const buildModules = (): ModuleSpec[] => MODULE_BUILDERS.map((build) => build());
+
+const isModuleId = (value: string): value is ModuleId => NAV_GROUPS.some((group) => group.ids.includes(value as ModuleId));
+
+/* ============================== 渲染 ============================== */
+
+function rowHTML(row: RowSpec, crumb = ''): string {
+  if (row.kind === 'raw') return row.html();
+  const keys = keysOf(row);
+  const changed = keys.some(prefChanged);
+  const dot = keys.length ? `<i class="modot"${changed ? '' : ' hidden'}></i>` : '';
+  const crumbHTML = crumb ? `<span class="crumb">${esc(crumb)}</span>` : '';
+  const title =
+    `<span class="rowt">` +
+    (row.icon ? `<span class="seticon">${I[row.icon]}</span>` : '') +
+    `<b>${esc(row.title)}</b>${dot}</span>`;
+  const desc = row.desc ? `<span class="desc${row.mono ? ' mono' : ''}">${row.desc}</span>` : '';
+  const label = `<span class="lbl">${crumbHTML}${title}${desc}</span>`;
+  const prefs = keys.length ? ` data-prefkeys="${keys.join(',')}"` : '';
+  const attrs = row.attrs ? ` ${row.attrs}` : '';
+  const dataTitle = ` data-title="${esc(row.title)}"`;
+
+  if (row.kind === 'agent') return agentRowHTML(row.agent, crumb);
+  if (row.kind === 'agentcustom') return agentCustomHTML(crumb);
+  if (row.kind === 'env') {
+    const body = envOpen ? BAY_ENVIRONMENT : BAY_ENVIRONMENT.split('\n').slice(0, 4).join('\n');
+    return (
+      `<div class="setrow col envrow"${dataTitle}>${crumbHTML}` +
+      `<pre class="envnote">${esc(body)}</pre>` +
+      ruleFoot([
+        '<span class="rulenote">只读</span>',
+        '<span class="sp"></span>',
+        `<button class="linkbtn" data-envmore="1" aria-expanded="${envOpen}">${envOpen ? '收起' : '展开全文'}</button>`,
+      ]) +
+      '</div>'
+    );
+  }
+  if (row.kind === 'pick') {
+    const on = store[row.key] === row.value;
+    return (
+      `<button class="setrow pick${on ? ' on' : ''}" role="radio" aria-checked="${on}"` +
+      ` data-set="${row.key}" data-value="${esc(row.value)}"${prefs}${dataTitle}>` +
+      `${label}<span class="mark">${I.check}</span></button>`
+    );
+  }
+  if (row.kind === 'link') {
+    return (
+      `<button class="setrow linkrow"${attrs}${prefs}${dataTitle}>${label}` +
+      `<span class="val${row.danger ? ' danger' : ''}">${row.value()}${row.arrow === false ? '' : I.chevD}</span></button>`
+    );
+  }
+  if (row.kind === 'col') {
+    return `<div class="setrow col"${attrs}${prefs}${dataTitle}>${label}<span class="ctlcol">${row.control()}</span></div>`;
+  }
+  return `<div class="setrow"${attrs}${prefs}${dataTitle}>${label}<span class="ctl">${row.control()}</span></div>`;
+}
+
+/** 设置页自己的 Agent 行：名称 / 说明在左，状态与证据在右；不和面板空态的四列表混用。 */
+function agentRowHTML(preset: AgentPreset, crumb: string): string {
+  const current = store.agentCommand === preset.command;
+  const row = agentRowState(preset.command, current, agentLink(), agentProbes());
+  const copy = (text: string | undefined, label: string): string =>
+    text ? `<button class="linkbtn" data-agentcopy="${esc(text)}">${label}</button>` : '';
+  let action = '';
+  if (row.err) action = '<button class="linkbtn" data-agentretry="1">重试</button>';
+  else if (row.word === '需登录') action = copy(preset.login, '登录命令');
+  else if (row.locked) action = copy(preset.install, '安装命令');
+  const detail = row.detail ? esc(row.detail) : '';
+  const evidence = action || (detail ? `<span class="ev" title="${detail}">${detail}</span>` : '');
+  return (
+    `<div class="setagent${current ? ' on' : ''}" data-title="${esc(preset.name)}">` +
+    `<span class="lbl">${crumb ? `<span class="crumb">${esc(crumb)}</span>` : ''}` +
+    `<span class="rowt"><b>${esc(preset.name)}</b></span><span class="desc">${esc(preset.note)}</span></span>` +
+    `<span class="ast"><span class="st"><span class="adot ${row.mark}"></span>${esc(row.word)}</span>${evidence}</span>` +
+    `<button class="switch${current ? ' on' : ''}" role="switch" aria-checked="${current}"` +
+    ` aria-label="用 ${esc(preset.name)}" data-agentswitch="${preset.id}"${row.locked ? ' disabled' : ''}></button>` +
+    '</div>'
   );
-};
+}
 
-const MODULE_BODY: Record<ModuleId, () => string> = {
-  appearance: appearanceGroup,
-  list: listGroup,
-  sidebar: sidebarGroup,
-  search: searchGroup,
-  agents: agentsGroup,
-  editor: editorGroup,
-  apps: appsGroup,
-  data: dataGroup,
-};
+function agentCustomHTML(crumb: string): string {
+  const custom = store.agentCommand !== '' && !presetByCommand(store.agentCommand);
+  const presetOn = presetByCommand(store.agentCommand) !== undefined;
+  const word = custom ? '待连接' : presetOn ? '未选中' : '未配置';
+  return (
+    `<div class="setagent custom" data-title="自定义">` +
+    `<span class="lbl">${crumb ? `<span class="crumb">${esc(crumb)}</span>` : ''}` +
+    `<span class="rowt"><b>自定义</b></span><span class="desc">填一个 ACP 启动命令；填了即选中。</span></span>` +
+    `<input class="cmdinput" data-agentcmd="1" value="${esc(custom ? store.agentCommand : '')}"` +
+    ` placeholder="例如 npx -y qwen-acp" aria-label="自定义启动命令" autocomplete="off" spellcheck="false">` +
+    `<span class="ast"><span class="st"><span class="adot ${custom ? 'warn' : 'off'}"></span>${word}</span></span></div>`
+  );
+}
 
-const moduleSection = (mod: (typeof MODULES)[number]): string =>
-  `<section class="mod${mod.id === moduleId ? '' : ' hide'}" data-mod="${mod.id}">` +
-  `<header class="modhead"><h2>${mod.name}</h2></header>${MODULE_BODY[mod.id]()}</section>`;
+function pageEditHTML(mod: ModuleSpec): string {
+  const count = activeKeys(mod).filter(prefChanged).length;
+  return (
+    `<span class="pageedit" data-setedit${count ? '' : ' hidden'}><i class="dot"></i>` +
+    `<span data-setcount>${count} 项已改动</span>` +
+    `<button class="ghostbtn" data-setreset="${mod.id}">恢复本页</button></span>`
+  );
+}
 
-/** 设置面板：极简头部 + 模块导航 + 当前模块的内容，没有路径栏与列表。 */
+function groupHTML(group: GroupSpec): string {
+  const rows = group.rows.map((row) => rowHTML(row)).join('');
+  const head =
+    `<div class="grphead"><h3 class="grptitle">${group.title}</h3>` +
+    (group.desc ? `<p class="grpdesc">${group.desc}</p>` : '') +
+    '</div>';
+  const off = group.offKey ? !store[group.offKey] : false;
+  return (
+    `<section class="setgroup">${head}<div class="setrows${off ? ' off' : ''}"` +
+    (group.offKey ? ` data-setoff="${group.offKey}"` : '') +
+    `>${rows}</div>${group.banner ? group.banner() : ''}</section>`
+  );
+}
+
+function moduleHTML(mod: ModuleSpec, index: IndexEntry[]): string {
+  const groups = mod.groups
+    .map((group) => {
+      for (const row of group.rows) {
+        if (row.kind !== 'raw') index.push({ module: mod, group, row });
+      }
+      return groupHTML(group);
+    })
+    .join('');
+  const notes = (mod.notes ?? []).map((note) => `<p class="modnote">${note}</p>`).join('');
+  return (
+    `<div class="setinner" data-mod="${mod.id}">` +
+    `<header class="pagehead"><span class="phtext"><h2>${mod.name}</h2><p>${mod.blurb}</p></span>${pageEditHTML(mod)}</header>` +
+    groups +
+    notes +
+    '</div>'
+  );
+}
+
+function emptyResultsHTML(): string {
+  return (
+    '<div class="emptysearch">' +
+    I.search +
+    `<b>没有找到「${esc(query.trim())}」</b><p>换个词试试：</p><div class="suggests">` +
+    ['强调色', '终端', '过滤', '更新', '字体']
+      .map((word) => `<button data-setsuggest="${word}">${word}</button>`)
+      .join('') +
+    '</div></div>'
+  );
+}
+
+function resultsHTML(index: IndexEntry[]): string {
+  const needle = query.trim().toLowerCase();
+  const hits = needle ? index.filter((entry) => rowMatches(entry, needle)) : [];
+  const modules = new Set(hits.map((entry) => entry.module.id));
+  const head =
+    `<header class="pagehead"><span class="phtext"><h2>搜索结果</h2>` +
+    `<p aria-live="polite">「${esc(query.trim())}」· ${hits.length} 项 · ${modules.size} 个页面</p></span>` +
+    '<button class="ghostbtn" data-setclear>清除搜索</button></header>';
+  if (!hits.length) return `<div class="setinner">${head}${emptyResultsHTML()}</div>`;
+  const rows = hits
+    .map((entry, i) => {
+      const prev = hits[i - 1];
+      const sameGroup = prev && prev.module.id === entry.module.id && prev.group === entry.group;
+      return rowHTML(entry.row, sameGroup ? '' : `${entry.module.name} › ${entry.group.title}`);
+    })
+    .join('');
+  return `<div class="setinner">${head}<div class="setrows searchrows">${rows}</div></div>`;
+}
+
+type Built = { mods: ModuleSpec[]; index: IndexEntry[]; pages: Map<ModuleId, string> };
+
+function build(): Built {
+  const mods = buildModules();
+  const index: IndexEntry[] = [];
+  const pages = new Map<ModuleId, string>();
+  for (const mod of mods) pages.set(mod.id, moduleHTML(mod, index));
+  return { mods, index, pages };
+}
+
+function bodyHTML(built: Built): string {
+  if (query.trim()) return resultsHTML(built.index);
+  return built.pages.get(moduleId) ?? '';
+}
+
+const searchBoxHTML = (kind: 'nav' | 'head'): string =>
+  `<span class="${kind === 'nav' ? 'navsearch' : 'headsearch'}">${I.search}` +
+  `<input class="settingsq" data-setfilter="1" value="${esc(query)}" placeholder="搜索设置"` +
+  ` autocomplete="off" spellcheck="false" aria-label="搜索设置">` +
+  `<kbd data-setkbd${query ? ' hidden' : ''}>⌘F</kbd>` +
+  `<button class="setclear" data-setclear aria-label="清除搜索"${query ? '' : ' hidden'}>${I.close}</button></span>`;
+
+function navHTML(mods: ModuleSpec[], counts: Map<ModuleId, number>): string {
+  const needle = query.trim();
+  return NAV_GROUPS.map((group) => {
+    const buttons = group.ids
+      .map((id) => {
+        const mod = mods.find((item) => item.id === id);
+        if (!mod) return '';
+        const hits = counts.get(id) ?? 0;
+        const current = !needle && id === moduleId;
+        return (
+          `<button class="navbtn" data-setmod="${id}" title="${mod.name}"${current ? ' aria-current="page"' : ''}` +
+          `${needle && !hits ? ' data-dim="1"' : ''}>${I[mod.icon]}<span class="nm">${mod.name}</span>` +
+          (needle && hits ? `<span class="navhits">${hits}</span>` : '') +
+          '</button>'
+        );
+      })
+      .join('');
+    return `<div class="navcap">${group.name}</div>${buttons}`;
+  }).join('');
+}
+
+function syncSearchInputs(): void {
+  for (const input of document.querySelectorAll<HTMLInputElement>('[data-setfilter]')) {
+    if (input.value !== query) input.value = query;
+  }
+  for (const button of document.querySelectorAll<HTMLElement>('[data-setclear]')) {
+    button.hidden = !query;
+  }
+  for (const kbd of document.querySelectorAll<HTMLElement>('[data-setkbd]')) {
+    kbd.hidden = !!query;
+  }
+}
+
+/** 只换内容与索引列表：搜索框本身留在原地，输入时不会丢焦点。 */
+function refresh(resetScroll: boolean): void {
+  const body = document.querySelector<HTMLElement>('.setbody');
+  const top = body?.scrollTop ?? 0;
+  const built = build();
+  if (body) {
+    body.innerHTML = bodyHTML(built);
+    body.scrollTop = resetScroll ? 0 : top;
+  }
+  const nav = document.querySelector<HTMLElement>('[data-setnavlist]');
+  if (nav) nav.innerHTML = navHTML(built.mods, hitCounts(built.index));
+  syncSearchInputs();
+}
+
+/* ============================== 页面 ============================== */
+
+/** 设置面板：极简头部 + 分组索引（搜索在索引顶部）+ 当前模块内容，没有路径栏与列表。 */
 export function settingsPaneHTML(pageId: string): string {
   const focused = ws().focused === pageId;
+  const built = build();
+  const counts = hitCounts(built.index);
   return `<section class="pane${focused ? ' focused' : ''}" data-pane="${pageId}">
       <div class="sethead">
         <span class="ttl">${I.gear}设置</span>
-        <div class="searchbox">${I.search}<input class="search" data-setfilter="1" value="${esc(query)}" placeholder="过滤设置" autocomplete="off" spellcheck="false"></div>
+        <span class="sp"></span>
+        ${searchBoxHTML('head')}
         ${paneChromeHTML(pageId)}
       </div>
       <div class="setwrap">
-        <nav class="setnav" aria-label="设置模块">${MODULES.map(
-          (mod) =>
-            `<button data-setmod="${mod.id}" title="${mod.name}"${mod.id === moduleId ? ' aria-current="page"' : ''}>` +
-            `${mod.icon}<span class="nm">${mod.name}</span><span class="navhits"></span></button>`,
-        ).join('')}</nav>
-        <div class="setbody"><div class="setinner">
-          ${MODULES.map(moduleSection).join('')}
-          <p class="setempty hide">没有匹配的设置项</p>
-        </div></div>
+        <nav class="setnav" aria-label="设置模块">${searchBoxHTML('nav')}<div class="navscroll" data-setnavlist>${navHTML(built.mods, counts)}</div></nav>
+        <div class="setbody">${bodyHTML(built)}</div>
       </div>
     </section>`;
 }
 
-/** 换模块：清掉过滤框，内容从顶部开始。 */
+/** 换模块：清掉过滤框与滚动位置，内容从顶部开始。 */
 export function setSettingsModule(id: string): void {
   if (!isModuleId(id)) return;
   moduleId = id;
   query = '';
-  const input = document.querySelector<HTMLInputElement>('.sethead [data-setfilter]');
-  if (input) input.value = '';
-  applyFilter();
-  document.querySelector<HTMLElement>('.setbody')?.scrollTo({ top: 0 });
+  refresh(true);
+  // 索引列表被换掉了，把焦点还给刚点的那一项，键盘用户不会掉回 body。
+  document.querySelector<HTMLElement>(`[data-setmod="${id}"]`)?.focus();
 }
 
-export function editSearchIgnore(value: string): void {
-  store.searchIgnore = value.replace(/\r\n?/g, '\n');
-  scheduleSave();
-  paintIgnoreCount();
-}
-
-/** 「恢复默认」写回内置那 7 项；不重跑正在进行的搜索。 */
-export function resetSearchIgnore(): void {
-  store.searchIgnore = DEFAULT_SEARCH_IGNORE;
-  const textarea = document.querySelector<HTMLTextAreaElement>('.setbody .ignorerules');
-  if (textarea) textarea.value = DEFAULT_SEARCH_IGNORE;
-  scheduleSave();
-  paintIgnoreCount();
-}
-
-/** 翻译规则：边打边存；空串＝回落到内置那份。 */
-export function editTranslateRules(value: string): void {
-  store.translateRules = value.length > MAX_PROMPT_CHARS ? value.slice(0, MAX_PROMPT_CHARS) : value;
-  scheduleSave();
-  paintPromptState();
-}
-
-/** 「恢复默认」清掉自定义，写回内置那份。 */
-export function resetTranslateRules(): void {
-  store.translateRules = '';
-  const textarea = document.querySelector<HTMLTextAreaElement>('.setbody .promptrules');
-  if (textarea) textarea.value = TRANSLATE_RULES;
-  scheduleSave();
-  paintPromptState();
-}
-
-/** 只换那一行状态字与按钮可用性：整块重画会把正在编辑的光标位置弄丢。 */
-function paintPromptState(): void {
-  const custom = store.translateRules.trim() !== '';
-  const state = document.querySelector<HTMLElement>('.setbody .promptstate');
-  const reset = document.querySelector<HTMLButtonElement>('.setbody [data-promptreset]');
-  if (state) state.textContent = custom ? '自定义' : '内置默认';
-  if (reset) reset.disabled = !custom;
-}
-
-/** 过滤：命中行标题与说明；模块名或组头文字命中时整块保留。 */
+/** 过滤：命中时换成结果页；行控件就地可改，不用先跳过去。 */
 export function setSettingsFilter(value: string): void {
   query = value;
-  applyFilter();
+  refresh(true);
 }
 
-function applyFilter(): void {
-  const q = query.trim().toLowerCase();
-  let any = false;
-  document.querySelectorAll<HTMLElement>('.setbody .mod').forEach((section) => {
-    const title = section.querySelector('h2')?.textContent ?? '';
-    const titleHit = !!q && title.toLowerCase().includes(q);
-    let shown = 0;
-    section.querySelectorAll<HTMLElement>('.setgroup').forEach((groupEl) => {
-      const head = groupEl.querySelector<HTMLElement>('.grphead');
-      const headHit = !!q && (head?.textContent ?? '').toLowerCase().includes(q);
-      let rows = 0;
-      groupEl.querySelectorAll<HTMLElement>(ROW_SEL).forEach((rowEl) => {
-        // 只匹配标题与说明：规则文本框里的内容不该让这一行被搜出来。
-        const label = rowEl.querySelector<HTMLElement>('.lbl')?.textContent ?? '';
-        const hit = !q || titleHit || headHit || label.toLowerCase().includes(q);
-        rowEl.classList.toggle('hide', !hit);
-        if (hit) rows++;
-      });
-      groupEl.classList.toggle('hide', rows === 0);
-      shown += rows;
-    });
-    // 卡片外的说明段：不是设置项，自己算命中。
-    section.querySelectorAll<HTMLElement>('.modnote').forEach((note) => {
-      const hit = titleHit || (!!q && (note.textContent ?? '').toLowerCase().includes(q));
-      note.classList.toggle('hide', !hit);
-    });
-    // 有过滤时按命中开页，没有过滤时只开当前模块。
-    section.classList.toggle('hide', q ? shown === 0 : section.dataset.mod !== moduleId);
-    if (shown) any = true;
-  });
-  document.querySelectorAll<HTMLElement>('.setbody .setempty').forEach((empty) => empty.classList.toggle('hide', any || !q));
-  paintNav();
+/** ⌘F：聚焦当前可见的那个搜索框（宽面板在索引里，窄面板在页头）。 */
+export function focusSettingsSearch(): void {
+  const inputs = [...document.querySelectorAll<HTMLInputElement>('[data-setfilter]')];
+  const input = inputs.find((item) => item.offsetParent !== null) ?? inputs[0];
+  if (!input) return;
+  input.focus();
+  input.select();
 }
 
-/** 导航：过滤中没有「当前模块」，改成每个模块的命中数，没命中的变淡。 */
-function paintNav(): void {
-  const q = query.trim().toLowerCase();
-  document.querySelectorAll<HTMLElement>('.setnav [data-setmod]').forEach((button) => {
-    const id = button.dataset.setmod ?? '';
-    const section = document.querySelector<HTMLElement>(`.setbody .mod[data-mod="${id}"]`);
-    const rows = section ? section.querySelectorAll(`${ROW_SEL}:not(.hide)`).length : 0;
-    const hits = button.querySelector<HTMLElement>('.navhits');
-    if (hits) hits.textContent = q && rows ? String(rows) : '';
-    button.classList.toggle('dim', !!q && rows === 0);
-    const current = !q && id === moduleId;
-    if (current) button.setAttribute('aria-current', 'page');
-    else button.removeAttribute('aria-current');
-  });
+/** ↓ / ↵ 从搜索框直接进第一条结果。 */
+export function focusFirstSettingsResult(): void {
+  document.querySelector<HTMLElement>('.searchrows button, .searchrows input, .searchrows textarea')?.focus();
 }
 
-/** 只同步控件的选中态，避免整页重绘。 */
+/** 环境说明展开 / 收起；内容在行里，不另存状态。 */
+export function toggleSettingsEnv(): void {
+  envOpen = !envOpen;
+  refresh(false);
+  document.querySelector<HTMLElement>('[data-envmore]')?.focus();
+}
+
+/* ============================== 改动标记 ============================== */
+
+/** 只同步控件的选中态、总开关的变淡与「已改动」标记，避免整页重绘。 */
 export function paintSettingsControls(): void {
   document.querySelectorAll<HTMLElement>('.setbody .seg').forEach((segEl) => {
     const key = segEl.querySelector<HTMLElement>('button')?.dataset.set ?? '';
@@ -771,72 +1345,63 @@ export function paintSettingsControls(): void {
     if (hex) hex.textContent = store.accent || '内置';
   });
   document.querySelectorAll<HTMLButtonElement>('.setbody .switch').forEach((button) => {
-    const key = button.dataset.toggle ?? '';
+    // Agent 行的开关是「用谁」，由 agent 运行态决定；别在这里按空 key 把它抹掉。
+    const key = button.dataset.toggle;
+    if (!key) return;
     const on = settingValue(key) === true;
     button.classList.toggle('on', on);
     button.setAttribute('aria-checked', String(on));
   });
-  applyFilter();
+  document.querySelectorAll<HTMLElement>('.setbody [data-setoff]').forEach((rows) => {
+    const key = rows.dataset.setoff as PrefKey;
+    rows.classList.toggle('off', !store[key]);
+  });
+  paintChanged();
 }
 
-function settingValue(key: string): string | number | boolean {
-  if (isPlaceFlag(key)) return store[key];
-  switch (key) {
-    case 'theme':
-      return store.theme;
-    case 'accent':
-      return store.accent;
-    case 'skin':
-      return store.skin;
-    case 'glass':
-      return store.glass;
-    case 'icon':
-      return store.icon;
-    case 'iconPalette':
-      return store.iconPalette;
-    case 'fileIcons':
-      return store.fileIcons;
-    case 'catFlavor':
-      return store.catFlavor;
-    case 'showHidden':
-      return store.showHidden;
-    case 'hideChrome':
-      return store.hideChrome;
-    case 'skipSearchNoise':
-      return store.skipSearchNoise;
-    case 'defaultMode':
-      return store.defaultMode;
-    case 'defaultSort':
-      return store.defaultSort;
-    case 'editorMode':
-      return store.editorMode;
-    case 'newGroupMode':
-      return store.newGroupMode;
-    case 'pinPathStyle':
-      return store.pinPathStyle;
-    case 'railStart':
-      return store.railStart;
-    case 'conflict':
-      return store.conflict;
-    case 'translateLang':
-      return store.translateLang;
-    case 'compareOpenPlace':
-      return store.compareOpenPlace;
-    case 'translateEnabled':
-      return store.translateEnabled;
-    case 'resultView':
-      return store.resultView;
-    case 'exportView':
-      return store.exportView;
-    case 'listDensity':
-      return store.listDensity;
-    case 'listTextSize':
-      return store.listTextSize;
-    case 'updateAutoDownload':
-      return store.updateAutoDownload;
-    default:
-      return '';
+function paintChanged(): void {
+  const body = document.querySelector<HTMLElement>('.setbody');
+  if (!body) return;
+  for (const el of body.querySelectorAll<HTMLElement>('[data-prefkeys]')) {
+    const keys = (el.dataset.prefkeys ?? '').split(',').filter(Boolean) as PrefKey[];
+    const dot = el.querySelector<HTMLElement>('.modot');
+    if (dot) dot.hidden = !keys.some(prefChanged);
   }
+  const edit = body.querySelector<HTMLElement>('[data-setedit]');
+  if (!edit) return;
+  const mod = buildModules().find((item) => item.id === moduleId);
+  const count = mod ? activeKeys(mod).filter(prefChanged).length : 0;
+  edit.hidden = count === 0;
+  const label = edit.querySelector<HTMLElement>('[data-setcount]');
+  if (label) label.textContent = `${count} 项已改动`;
+}
+
+/** 恢复当前模块的所有偏好；返回模块名，调用方负责整窗重画与地点标签同步。 */
+export function resetSettingsModule(id: string): string | null {
+  const mod = buildModules().find((item) => item.id === id);
+  if (!mod) return null;
+  for (const key of mod.keys) {
+    (store as unknown as Record<string, unknown>)[key] = prefDefault(key);
+  }
+  applyTheme();
+  applyAccent();
+  applySkin();
+  applyAppIcon();
+  applyFileIcons();
+  applySizes();
+  applyChrome();
+  hooks.fileIconsChanged();
+  renderSidebar();
+  showHiddenFiles(store.showHidden);
+  scheduleSave();
+  return mod.name;
+}
+
+/* ============================== 值 ============================== */
+
+function settingValue(key: string): string | number | boolean {
+  const value = (store as unknown as Record<string, unknown>)[key];
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean' ? value : '';
 }
 
 /** 应用一个设置；返回 true 表示需要整体重绘。 */
@@ -976,7 +1541,70 @@ export function toggleSetting(key: string): void {
   paintSettingsControls();
 }
 
-/** 「翻译为 ▸」的常用语言：点一下加入 / 取消；满三项时再加会顶掉最早那个。 */
+/* ============================== 编辑入口 ============================== */
+
+/** 自定义路径提交：只存展开后的绝对路径，输入阶段不查存在性（用的时候再查、查不到落欢迎页）。 */
+export function commitNewGroupPath(raw: string): void {
+  const path = raw.trim() ? expand(raw.trim(), store.home) : '';
+  if (path && !path.startsWith('/')) return;
+  store.newGroupPath = path;
+  scheduleSave();
+  paintChanged();
+}
+
+export function editSearchIgnore(value: string): void {
+  store.searchIgnore = value.replace(/\r\n?/g, '\n');
+  scheduleSave();
+  paintRules();
+}
+
+/** 「恢复默认」写回内置那 7 项；不重跑正在进行的搜索。 */
+export function resetSearchIgnore(): void {
+  store.searchIgnore = DEFAULT_SEARCH_IGNORE;
+  for (const area of document.querySelectorAll<HTMLTextAreaElement>('[data-searchignore]')) {
+    area.value = DEFAULT_SEARCH_IGNORE;
+  }
+  scheduleSave();
+  paintRules();
+}
+
+/** 翻译规则：边打边存；空串＝回落到内置那份。 */
+export function editTranslateRules(value: string): void {
+  store.translateRules = value.length > MAX_PROMPT_CHARS ? value.slice(0, MAX_PROMPT_CHARS) : value;
+  scheduleSave();
+  paintRules();
+}
+
+/** 「恢复默认」清掉自定义，写回内置那份。 */
+export function resetTranslateRules(): void {
+  store.translateRules = '';
+  for (const area of document.querySelectorAll<HTMLTextAreaElement>('[data-translateprompt]')) {
+    area.value = TRANSLATE_RULES;
+  }
+  scheduleSave();
+  paintRules();
+}
+
+/** 规则框只换行尾的状态字与计数：整块重画会把正在编辑的光标位置弄丢。 */
+function paintRules(): void {
+  const ignore = ignoreCountText(store.searchIgnore);
+  for (const el of document.querySelectorAll<HTMLElement>('[data-ignorecount]')) {
+    el.textContent = ignore;
+    el.classList.toggle('warn', countRules(store.searchIgnore) === 0);
+  }
+  for (const el of document.querySelectorAll<HTMLElement>('[data-editcount]')) {
+    el.textContent = editCountText(store.doubleClickPatterns);
+  }
+  const custom = store.translateRules.trim() !== '';
+  for (const el of document.querySelectorAll<HTMLElement>('[data-promptstate]')) {
+    el.textContent = custom ? '自定义' : '内置默认';
+  }
+  for (const el of document.querySelectorAll<HTMLButtonElement>('[data-promptreset]')) {
+    el.disabled = !custom;
+  }
+  paintChanged();
+}
+
 /** 双击直接编辑：点一下类型族，加入 / 取消。 */
 export function toggleEditFamily(family: string): void {
   if (!isEditFamily(family)) return;
@@ -989,14 +1617,13 @@ export function toggleEditFamily(family: string): void {
 export function editOpenPatterns(value: string): void {
   store.doubleClickPatterns = value.replace(/\r\n?/g, '\n');
   scheduleSave();
-  paintOpenPatternCount();
+  paintRules();
 }
 
+/** 「翻译为 ▸」的常用语言：点一下加入 / 取消；满三项时再加会顶掉最早那个。 */
 export function toggleQuickLang(lang: TranslateLang): void {
   const current = store.translateQuickLangs;
-  store.translateQuickLangs = current.includes(lang)
-    ? current.filter((item) => item !== lang)
-    : [...current, lang].slice(-3);
+  store.translateQuickLangs = current.includes(lang) ? current.filter((item) => item !== lang) : [...current, lang].slice(-3);
   scheduleSave();
 }
 
@@ -1023,3 +1650,6 @@ export async function resetAll(): Promise<boolean> {
     return false;
   }
 }
+
+/** 翻译实际用的规则：没改过就是内置那份。 */
+export const effectiveTranslateRules = (): string => store.translateRules.trim() || TRANSLATE_RULES;

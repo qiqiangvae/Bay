@@ -85,9 +85,12 @@ import {
   editSearchIgnore,
   editTranslateRules,
   effectiveTranslateRules,
+  focusFirstSettingsResult,
+  focusSettingsSearch,
   paintSettingsControls,
   resetAll,
   resetSearchIgnore,
+  resetSettingsModule,
   resetTranslateRules,
   revealStateFile,
   setAgentCommand,
@@ -95,6 +98,7 @@ import {
   setSettingsFilter,
   setSettingsModule,
   toggleEditFamily,
+  toggleSettingsEnv,
   toggleQuickLang,
   toggleSetting,
 } from './settings';
@@ -3069,6 +3073,20 @@ async function pickApp(kind: ExternalAppKind, app: ExternalApp): Promise<void> {
   renderAll();
 }
 
+/** 目标语言：一个菜单行；7 个语言塞进分段控件会挤成两条。 */
+function settingsLangMenuAt(anchor: HTMLElement): void {
+  const entries: MenuEntry[] = (Object.keys(LANG_LABEL) as TranslateLang[]).map((lang) => ({
+    label: LANG_LABEL[lang],
+    check: store.translateLang === lang,
+    act: () => {
+      applySetting('translateLang', lang);
+      renderAll();
+    },
+  }));
+  const rect = anchor.getBoundingClientRect();
+  showMenu(rect.right - 170, rect.bottom + 4, entries, '目标语言');
+}
+
 /** 「在访达中显示」交给谁：写的是系统文件夹默认应用，重启后生效。 */
 function finderMenuAt(anchor: HTMLElement): void {
   const entries: MenuEntry[] = [
@@ -4178,13 +4196,51 @@ function wireUiEvents(): void {
       return;
     }
 
+    const langRow = target.closest<HTMLElement>('[data-langmenu]');
+    if (langRow) {
+      settingsLangMenuAt(langRow);
+      return;
+    }
+
+    const clearSettings = target.closest<HTMLElement>('[data-setclear]');
+    if (clearSettings) {
+      setSettingsFilter('');
+      focusSettingsSearch();
+      return;
+    }
+    const suggestSettings = target.closest<HTMLElement>('[data-setsuggest]');
+    if (suggestSettings) {
+      setSettingsFilter(suggestSettings.dataset.setsuggest ?? '');
+      focusSettingsSearch();
+      return;
+    }
+    const resetPage = target.closest<HTMLElement>('[data-setreset]');
+    if (resetPage) {
+      const id = resetPage.dataset.setreset ?? '';
+      const name = resetSettingsModule(id);
+      if (name) {
+        // 只有「侧栏与标签」会动默认固定标签；其它模块别顺手把用户关掉的标签补回来。
+        if (id === 'sidebar') {
+          syncPlaceTabs();
+          prunePages();
+        }
+        if (id === 'agent' && store.agentCommand === '' && (agentRuntime().connected || agentRuntime().connecting)) {
+          void ipc.agentStop().catch(() => {});
+          setAgentRuntime({ connected: false, connecting: false, name: '', config: [], error: '', sessionError: '', authMethods: [] });
+        }
+        renderAll();
+        toast(`已恢复「${name}」的默认值`);
+      }
+      return;
+    }
+
     const moduleBtn = target.closest<HTMLElement>('[data-setmod]');
     if (moduleBtn) {
       const id = moduleBtn.dataset.setmod ?? '';
       setSettingsModule(id);
       // 进 Agent 那页：重探一次（清掉 PATH 缓存，刚装完的立刻能认出来），
       // 开关亮着的那条还没连上就连一次——状态自己走到可用 / 需登录 / 连不上。
-      if (id === 'agents') {
+      if (id === 'agent') {
         void refreshAgentProbes(store.agentCommand ? [store.agentCommand] : [], true).then(() => {
           renderAll();
           if (store.agentCommand && !agentRuntime().connected) void ensureAgent({ quiet: true });
@@ -4207,6 +4263,10 @@ function wireUiEvents(): void {
     }
     if (target.closest('[data-promptreset]')) {
       resetTranslateRules();
+      return;
+    }
+    if (target.closest('[data-envmore]')) {
+      toggleSettingsEnv();
       return;
     }
     const updateAct = target.closest<HTMLElement>('[data-updateact]');
@@ -4640,12 +4700,12 @@ function wireUiEvents(): void {
       editTranslateRules(input.value);
       return;
     }
-    if (!input.classList.contains('search')) return;
-    // 设置页的过滤框：命中行标题与说明，组头命中时整组保留。
+    // 设置页的搜索框在索引与页头各一个：输入只换结果与索引计数，不重画面板。
     if (input.dataset.setfilter) {
       setSettingsFilter(input.value);
       return;
     }
+    if (!input.classList.contains('search')) return;
     const pageId = input.dataset.search;
     if (!pageId) return;
     viewOf(pageId).query = input.value;
@@ -4975,8 +5035,19 @@ function onKeyDown(event: KeyboardEvent): void {
     }
     if (inInput) {
       const input = target as HTMLInputElement;
+      if (input.dataset.setfilter) {
+        if (input.value) setSettingsFilter('');
+        else input.blur();
+        return;
+      }
       if (input.dataset.search) clearFilter(input.dataset.search);
       else input.blur();
+      return;
+    }
+    // 焦点落在某条结果上时，Esc 也先退出结果页、回到这一条所在的模块。
+    if (pageOf(w().focused)?.kind === 'settings' && document.querySelector('.searchrows')) {
+      setSettingsFilter('');
+      focusSettingsSearch();
       return;
     }
     if (viewOf(w().focused).search) {
@@ -4987,7 +5058,26 @@ function onKeyDown(event: KeyboardEvent): void {
     clearSelection(w().focused);
     return;
   }
-  if (inInput) return;
+  if (inInput) {
+    const input = target as HTMLInputElement;
+    // 设置页的 ⌘F 不管焦点落在哪个输入里都回到搜索框。
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f' && (input.dataset.setfilter || input.closest('.setbody'))) {
+      event.preventDefault();
+      focusSettingsSearch();
+      return;
+    }
+    // 搜索框里 ↓ / ↵ 直接进第一条结果，不让 Tab 依次穿过索引。
+    if (
+      input.dataset.setfilter &&
+      !event.isComposing &&
+      (event.key === 'ArrowDown' || event.key === 'Enter') &&
+      input.value.trim()
+    ) {
+      event.preventDefault();
+      focusFirstSettingsResult();
+    }
+    return;
+  }
 
   const pageId = w().focused;
   // Ctrl+1–9 切工作区；⌘1–9 留给面板区（在下面的 meta 分支里），两个修饰键不共用。
@@ -5018,8 +5108,11 @@ function onKeyDown(event: KeyboardEvent): void {
     else if (key === 'e') toggleRecentGroup();
     else if (key === 'a') selectAll(pageId);
     else if (key === 'f') {
-      // agent 面板里 ⌘F 是「在对话里找」，不是过滤文件列表。
-      if (pageOf(pageId)?.kind === 'agent') openFind(pageId);
+      // 设置页的搜索框、agent 面板的「在对话里找」、目录页的过滤框各归各的。
+      if (pageOf(pageId)?.kind === 'settings') {
+        event.preventDefault();
+        focusSettingsSearch();
+      } else if (pageOf(pageId)?.kind === 'agent') openFind(pageId);
       else focusFilter(pageId);
     } else if (key === 'r') {
       // Agent 面板的 ⌘R 一直是「重连对话」，其余页面落到刷新列表。
@@ -5138,6 +5231,7 @@ async function boot(): Promise<void> {
 
   hooks.listingChanged = onListingChanged;
   hooks.fileIconsChanged = () => renderPanes();
+  hooks.settingsChanged = paintSettingsControls;
   // 包（.app 等）的系统图标是后到的：到一批只重画行与简介，行里原地换上真图标。
   setAppIconsListener(repaintAppIcons);
   hooks.inspectorChanged = () => renderStatusBar();
