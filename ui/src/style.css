@@ -111,13 +111,22 @@ body {
 .app-name { margin-left: 4px; font-size: 12px; font-weight: 600; letter-spacing: 0.2px; opacity: 0.7; }
 /* 工作区行：标题 + 收起按钮。行高两态都留着，收起时按钮只是换成镜像图标，位置不动。 */
 .wsrow { display: flex; align-items: center; gap: 6px; height: 28px; }
-.wsrow > #wsbar { flex: 1; min-width: 0; }
+.wsrow > #wsbar { flex: 1; min-width: 0; display: flex; align-items: center; gap: 6px; }
+/* 工作区少（≤4）时色点不占独立行：缩成一排塞进标题行、名字左侧，放不下时横向滚（不显滚动条） */
+.ws-inline { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; padding: 0 2px; overflow-x: auto; scrollbar-width: none; scroll-behavior: smooth; }
+.ws-inline::-webkit-scrollbar { display: none; }
+/* 工作区多时才独占一行跑马灯：当前点强调、两侧按距离淡化，溢出横向滚、切换后当前点滚到中间。
+   空行不显示（:not(:empty) 才亮，渲染层只负责把 innerHTML 清空）。两端 10px 渐隐做灯带的边。 */
+.ws-dotsbar { flex: none; height: 24px; margin: 0 0 2px; display: none; align-items: center; -webkit-mask-image: linear-gradient(90deg, transparent, #000 10px, #000 calc(100% - 10px), transparent); mask-image: linear-gradient(90deg, transparent, #000 10px, #000 calc(100% - 10px), transparent); }
+.ws-dotsbar:not(:empty) { display: flex; }
+.ws-dots-viewport { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; overflow-x: auto; scrollbar-width: none; scroll-behavior: smooth; }
+.ws-dots-viewport::-webkit-scrollbar { display: none; }
+.ws-dots { display: flex; align-items: center; gap: 7px; margin: 0 auto; padding: 0 14px; }
 .sb-toggle { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--dim); cursor: default; padding: 0; }
 .sb-toggle:hover { background: var(--hover); color: var(--text); }
 .sb-toggle svg { width: 16px; height: 16px; display: block; }
-.ws-title { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font-size: 13px; font-weight: 600; cursor: default; }
+.ws-title { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font-size: 13px; font-weight: 600; cursor: default; }
 .ws-title:hover { background: var(--hover); }
-.ws-dot { width: 9px; height: 9px; flex: none; border-radius: 50%; box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.28); }
 .ws-name { flex: 1; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-chev { flex: none; color: var(--dim); }
 .goto { display: flex; align-items: center; gap: 6px; height: 27px; margin: 7px 0 2px; padding: 0 8px; border-radius: 6px; background: var(--chip); color: var(--dim); }
@@ -187,18 +196,15 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
    切回这枚标签就灭（清在 sidebar.ts 的 renderSidebar）。 */
 .page-item .attn { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .hint { padding: 2px 8px 6px; font-size: 11px; line-height: 1.5; color: var(--dim); }
-/* 底部工作区条：色点贴左，右端一撮窗口控件（主题快捷、设置、收放上下栏，共 79px）靠右。
-   别把这排色点挪回中轴：右侧那撮一挤就让色点从四个工作区起贴上去——弹性槽的 min-width 只有
-   20px，盒子被压、内容向左溢出，看着像叠在一起。贴左时空档全落在色点与那撮之间。
-   收起态窄轨是竖排（见 .win.rail 那几条），色点列压在图标列中线上。 */
+/* 底部工作区条：工作区色点已经搬到上面（少时并进标题行、多时独占跑马灯行），
+   这里只剩右端一撮窗口控件——主题快捷、外观下拉、收放上下栏、会话、设置（最右）。 */
 .ws-switch { flex: none; display: flex; align-items: center; padding: 9px 12px; border-top: 0.5px solid var(--line); }
 .ws-side { flex: 1 1 0; min-width: 20px; display: flex; align-items: center; }
 .gear-side { justify-content: flex-end; gap: 2px; }
-/* 右下角一撮窗口控件：主题快捷（主键 + 下拉）、收放上下栏，设置收在最右 */
+/* 右下角一撮窗口控件：主题快捷（主键 + 下拉）、收放上下栏、会话，设置收在最右 */
 .ws-tools { display: flex; align-items: center; flex: none; }
-.ws-dots { flex: 0 1 auto; min-width: 0; display: flex; align-items: center; justify-content: flex-start; flex-wrap: wrap; gap: 7px; row-gap: 5px; }
 /* 当前工作区的激活态：小球不动，外面一圈同色细环，中间的空隙是透明的（不拿底色去填，
-   否则 1x 下整坨看着像一个大号实心圆）。环用伪元素画，不占位、不加高底栏。 */
+   否则 1x 下整坨看着像一个大号实心圆）。环用伪元素画，不占位。 */
 .space-dot { position: relative; width: 11px; height: 11px; flex: none; padding: 0; border: 0; border-radius: 50%; background: var(--c); opacity: 0.5; cursor: default; }
 .space-dot.on { opacity: 1; }
 .space-dot.on::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 1px solid var(--c); pointer-events: none; }
@@ -224,7 +230,8 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .win.rail .app-name, .win.rail #wsbar, .win.rail .ws-name, .win.rail .ws-chev, .win.rail .goto, .win.rail .sb-scroll { display: none; }
 .win.rail .ws-switch { flex-direction: column; gap: 9px; padding: 10px 0; border-top: 0.5px solid var(--line); }
 .win.rail .gear-side { flex-direction: column; gap: 9px; }
-.win.rail .ws-dots { flex-direction: column; flex-wrap: nowrap; gap: 9px; }
+/* 收起态不画工作区色点（标题行整条藏起来）：切工作区用 Ctrl+1–9。 */
+.win.rail .ws-dotsbar { display: none; }
 
 /* 图标轨：固定标签一枚一块（锚行带同组标签时套一圈组色底）→ 没有固定标签的面板区 → 轨尾一枚 ＋。
    块本身还是 .page-item，所以点击、右键标签菜单、组色底、选中态都走原来那套，只把行换成方块。 */
@@ -258,13 +265,15 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
    侧栏因此不退出文档流，右侧面板区一点都不重排，只是被盖住。 */
 .win.rail.peek .sidebar { z-index: 8; width: var(--sb-w); margin-right: calc(var(--rail-w) - var(--sb-w)); box-shadow: 18px 0 40px rgba(0, 0, 0, 0.22), 0.5px 0 0 var(--line); }
 .win.rail.peek .sb-railwrap, .win.rail.peek .sb-toggle { display: none; }
-.win.rail.peek .app-name, .win.rail.peek #wsbar, .win.rail.peek .ws-name, .win.rail.peek .ws-chev, .win.rail.peek .sb-scroll { display: block; }
+.win.rail.peek .app-name, .win.rail.peek .ws-name, .win.rail.peek .ws-chev, .win.rail.peek .sb-scroll { display: block; }
+/* #wsbar 自身是 flex（内联色点 + 名字），peek 展开时不能换成 block */
+.win.rail.peek #wsbar { display: flex; }
 .win.rail.peek .goto { display: flex; }
 .win.rail.peek .sb-top { padding: 0 10px 6px; }
 .win.rail.peek .lights { padding-left: 74px; }
+.win.rail.peek .ws-dotsbar:not(:empty) { display: flex; }
 .win.rail.peek .ws-switch { flex-direction: row; gap: 7px; padding: 9px 12px; }
 .win.rail.peek .gear-side { flex-direction: row; gap: 2px; }
-.win.rail.peek .ws-dots { flex-direction: row; flex-wrap: wrap; gap: 7px; row-gap: 5px; }
 
 /* 悬浮气泡（data-tip，120ms）：窄轨图标贴右侧出名字与路径，撞到窗口右缘就往左翻；工具栏与状态栏控件贴下/上 */
 .rtip { position: fixed; z-index: 95; max-width: 280px; padding: 5px 9px; border-radius: 6px; background: rgba(32, 32, 34, 0.93); color: #fff; font-size: 11.5px; line-height: 1.4; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3); pointer-events: none; opacity: 0; transform: translate(var(--tx, 0px), var(--ty, -50%)) scale(0.985); transition: opacity 0.09s ease, transform 0.09s ease; }

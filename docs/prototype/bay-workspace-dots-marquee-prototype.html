@@ -1,0 +1,882 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 工作区色点上移 + 跑马灯（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;user-select:none;
+  background:
+    radial-gradient(1200px 700px at 10% 6%,#2f3d58 0%,transparent 58%),
+    radial-gradient(900px 600px at 92% 94%,#4b2c4e 0%,transparent 62%),
+    linear-gradient(155deg,#12161d,#20262f 55%,#171a20);
+}
+/* ========== 令牌：抄 app 的 ui/src/style.css ========== */
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --sidebar:rgba(238,238,240,.74); --list:#ffffff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#1f8f81; --accent-soft:rgba(31,143,129,.13);
+  --chip:rgba(0,0,0,.055); --seg-on:#fff;
+  --tint-blue:rgba(10,108,255,.10); --sel-blue:rgba(10,108,255,.12); --bar-blue:#0a6cff;
+  --tint-purple:rgba(191,90,242,.12); --sel-purple:rgba(191,90,242,.14); --bar-purple:#bf5af2;
+  --tint-orange:rgba(255,159,10,.14); --sel-orange:rgba(255,159,10,.17); --bar-orange:#ff9f0a;
+  --tint-green:rgba(48,209,88,.13); --sel-green:rgba(48,209,88,.16); --bar-green:#30d158;
+  --sidebar-solid:#ededf0; --row-alt:rgba(0,0,0,.032);
+  --shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4);
+}
+:root[data-theme="dark"]{
+  --bg:#242426; --bg-head:#2c2c2e; --sidebar:rgba(38,38,40,.74); --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#3fb6a8; --accent-soft:rgba(63,182,168,.2);
+  --chip:rgba(255,255,255,.09); --seg-on:rgba(255,255,255,.22);
+  --tint-blue:rgba(10,132,255,.20); --tint-purple:rgba(191,90,242,.20); --tint-orange:rgba(255,159,10,.20); --tint-green:rgba(48,209,88,.18);
+  --sidebar-solid:#262628; --row-alt:rgba(255,255,255,.045);
+  --shadow:0 30px 70px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+}
+.g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
+.g.gearf,.g.gearf path{fill:currentColor;stroke:none}
+
+/* ========== 页面外壳（原型自己那层） ========== */
+.stage{min-height:100%;display:flex;flex-direction:column;align-items:center;gap:12px;padding:20px 22px 30px}
+.top,.proto,.kbline,.notes{width:min(100%,1120px)}
+.top{display:flex;align-items:flex-end;gap:12px;color:#fff;flex-wrap:wrap}
+.top h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.2px}
+.top p{margin:3px 0 0;font-size:12px;line-height:1.6;color:rgba(255,255,255,.62);max-width:900px}
+.badge{height:20px;padding:0 7px;border-radius:5px;background:rgba(255,255,255,.14);color:#fff;font-size:10.5px;font-weight:600;letter-spacing:.6px;display:inline-flex;align-items:center}
+.proto{display:flex;align-items:center;gap:9px;flex-wrap:wrap;color:#fff}
+.proto .spacer{flex:1}
+.protoseg{display:flex;gap:1px;background:rgba(255,255,255,.12);border-radius:7px;padding:1px}
+.protoseg button{height:25px;padding:0 10px;border:0;border-radius:6px;background:transparent;color:#d6dae1;font:inherit;font-size:11.5px;cursor:pointer;white-space:nowrap}
+.protoseg button:hover{color:#fff}
+.protoseg button.on{background:rgba(255,255,255,.94);color:#1d1d1f;font-weight:600}
+.pbtn{height:25px;padding:0 10px;border:.5px solid rgba(255,255,255,.22);border-radius:7px;background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:11.5px;cursor:pointer}
+.pbtn:hover{background:rgba(255,255,255,.16)}
+
+/* ========== 窗口 ========== */
+.win{width:min(100%,1120px);height:min(78vh,700px);display:flex;position:relative;border-radius:11px;overflow:hidden;background:var(--bg);box-shadow:var(--shadow)}
+
+/* ---------- 侧栏 ---------- */
+.sidebar{width:246px;flex:none;display:flex;flex-direction:column;min-width:0;position:relative;z-index:20;
+  background:var(--sidebar);backdrop-filter:blur(30px) saturate(170%);-webkit-backdrop-filter:blur(30px) saturate(170%);
+  border-right:.5px solid var(--line);transition:width .14s ease}
+.sb-top{flex:none;padding:0 10px 6px}
+.lights{height:38px;display:flex;align-items:center;gap:8px;padding-left:74px;position:relative}
+.dots-l{position:absolute;left:20px;top:50%;transform:translateY(-50%);display:flex;gap:8px}
+.l{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.14)}
+.l.red{background:#ff5f57}.l.yellow{background:#febc2e}.l.green{background:#28c840}
+.app-name{margin-left:4px;font-size:12px;font-weight:600;letter-spacing:.2px;opacity:.7}
+.wsrow{display:flex;align-items:center;gap:6px;height:28px}
+.wsrow>#wsbar{flex:1;min-width:0;display:flex;align-items:center;gap:6px}
+/* 少工作区时色点不占独立行：缩成一排塞进标题行、名字左侧，放不下时横向滚（不显滚动条） */
+.ws-inline{flex:0 1 auto;min-width:0;display:flex;align-items:center;gap:6px;padding:0 2px;overflow-x:auto;scrollbar-width:none;scroll-behavior:smooth}
+.ws-inline::-webkit-scrollbar{display:none}
+.sb-toggle{width:22px;height:22px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);cursor:default;padding:0}
+.sb-toggle:hover{background:var(--hover);color:var(--text)}
+.sb-toggle svg{width:16px;height:16px;display:block}
+.win.rail .sb-toggle svg{transform:scaleX(-1)}
+.win.rail .wsrow{justify-content:center}
+.ws-title{display:flex;align-items:center;gap:8px;flex:1;min-width:0;height:28px;padding:0 6px;border:0;border-radius:6px;background:transparent;color:var(--text);font:inherit;font-size:13px;font-weight:600;cursor:default}
+.ws-title:hover{background:var(--hover)}
+.ws-dot{width:9px;height:9px;flex:none;border-radius:50%;background:var(--c,#0a84ff);box-shadow:0 0 0 2px rgba(255,255,255,.28)}
+.ws-name{flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-chev{flex:none;color:var(--dim)}
+.goto{display:flex;align-items:center;gap:6px;height:27px;margin:7px 0 2px;padding:0 8px;border-radius:6px;background:var(--chip);color:var(--dim)}
+.goto input{flex:1;min-width:0;border:0;background:transparent;color:var(--text);font:inherit;font-size:12px;outline:none}
+.goto kbd{font:inherit;font-size:10px;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim)}
+.sb-scroll{flex:1;overflow:auto;padding:0 8px 8px}
+.zone-sep{margin:11px 6px 5px;height:0;border-top:.5px solid var(--line)}
+.tabgroup+.tabgroup{margin-top:2px}
+.page-item{display:flex;align-items:center;gap:7px;height:27px;padding:0 8px;border-radius:6px;font-size:12.5px;color:var(--text);min-width:0;position:relative;cursor:default}
+.page-item:hover{background:var(--hover)}
+.page-item[data-gc="blue"],.rgroup[data-gc="blue"]{--tint:var(--tint-blue);--sel:var(--sel-blue);--bar:var(--bar-blue)}
+.page-item[data-gc="purple"],.rgroup[data-gc="purple"]{--tint:var(--tint-purple);--sel:var(--sel-purple);--bar:var(--bar-purple)}
+.page-item[data-gc="orange"],.rgroup[data-gc="orange"]{--tint:var(--tint-orange);--sel:var(--sel-orange);--bar:var(--bar-orange)}
+.page-item[data-gc="green"],.rgroup[data-gc="green"]{--tint:var(--tint-green);--sel:var(--sel-green);--bar:var(--bar-green)}
+.page-item[data-gc]{background-color:var(--tint)}
+.page-item[data-gc]:hover{background-image:linear-gradient(var(--hover),var(--hover))}
+.page-item.focused[data-gc]{background-image:linear-gradient(var(--sel),var(--sel))}
+.page-item.focused[data-gc]:hover{background-image:linear-gradient(var(--hover),var(--hover)),linear-gradient(var(--sel),var(--sel))}
+.page-item.focused{box-shadow:inset 2.5px 0 0 var(--bar,var(--accent))}
+.page-item.focused .g{color:var(--bar,var(--accent))}
+.page-item .g{flex:none;color:var(--dim)}
+.page-item .nm{flex:1;min-width:0;display:flex;align-items:center;gap:3px;overflow:hidden}
+.page-item .pn{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.pageclose{display:none;width:15px;height:15px;flex:none;border:0;border-radius:4px;background:transparent;color:inherit;font-size:12px;line-height:1;opacity:.65;padding:0;cursor:default;font:inherit}
+.page-item:hover .pageclose,.page-item.focused .pageclose{display:block}
+.page-add{display:flex;align-items:center;gap:7px;width:100%;height:27px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--text);opacity:.8;font:inherit;font-size:12.5px;text-align:left;cursor:default}
+.page-add:hover{opacity:1;background:var(--hover)}
+.page-add .g{flex:none;color:var(--accent)}
+.page-add .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.page-add kbd{flex:none;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim);font:inherit;font-size:10px}
+
+/* ---------- 顶部工作区色点跑马灯 ----------
+   色点从底栏搬到工作区标题下面，独占一行：不与标题按钮叠点击目标（旧原型否决上移的
+   第一条理由），行高 24px，也不再和 5 枚窗口按钮抢宽度。
+   跑马灯：内容水平居中，溢出时横向滚动（切工作区后当前点滚到中间，两端 10px 渐隐）；
+   当前点强调（沿用空心环包裹），两侧按距离淡化，距离越远越淡。 */
+.ws-dotsbar{flex:none;height:24px;margin:0 0 2px;display:flex;align-items:center;}
+.ws-dotsbar.off{display:none}
+.ws-dotsbar{-webkit-mask-image:linear-gradient(90deg,transparent,#000 10px,#000 calc(100% - 10px),transparent);mask-image:linear-gradient(90deg,transparent,#000 10px,#000 calc(100% - 10px),transparent)}
+.ws-dots-viewport{flex:1;min-width:0;height:100%;display:flex;align-items:center;overflow-x:auto;scrollbar-width:none;scroll-behavior:smooth}
+.ws-dots-viewport::-webkit-scrollbar{display:none}
+.ws-dots{display:flex;align-items:center;gap:7px;margin:0 auto;padding:0 14px}
+.space-dot{width:11px;height:11px;flex:none;padding:0;border:0;border-radius:50%;background:var(--c);opacity:.5;cursor:default;position:relative}
+.space-dot.on{opacity:1}
+.space-dot.on::after{content:'';position:absolute;inset:-4px;border-radius:50%;border:1px solid var(--c);pointer-events:none}
+/* 右下角一撮窗口控件：主题主键 + ▾（外观菜单）、收放上下栏、会话、设置收在最右 */
+.ws-switch{flex:none;display:flex;align-items:center;padding:9px 12px;border-top:.5px solid var(--line)}
+.ws-side{flex:1 1 0;min-width:20px;display:flex;align-items:center}
+.gear-side{justify-content:flex-end}
+.ws-tools{display:flex;align-items:center;flex:none}
+.space-gear{width:20px;height:20px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);cursor:default;padding:0}
+.space-gear:hover{background:var(--hover);color:var(--text)}
+.space-gear .g{width:14px;height:14px}
+.space-gear.chev{width:15px}
+.space-gear.chev .g{width:9px;height:9px;opacity:.7}
+.space-gear.on,.space-gear[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent)}
+.win.rail .ws-switch{flex-direction:column;gap:9px;padding:10px 0}
+.win.rail .ws-dotsbar{display:none}
+.win.rail .gear-side{flex-direction:column;gap:9px}
+/* 侧栏拖窄档：--sb-w 的下限就是 200px */
+.win.narrow .sidebar{width:200px}
+
+/* ---------- 收起态窄轨 ---------- */
+.win.rail .sidebar{width:80px}
+.win.rail .app-name,.win.rail #wsbar,.win.rail .ws-dotsbar,.win.rail .goto,.win.rail .sb-scroll{display:none}
+.win.rail .sb-top{padding:0 6px}
+.sb-railwrap{display:none;flex:1;min-height:0;position:relative}
+.win.rail .sb-railwrap{display:block}
+.sb-rail{position:absolute;inset:0;overflow:auto;padding:8px 0;display:flex;flex-direction:column;align-items:center;gap:5px}
+.rtile{position:relative;width:36px;height:36px;flex:none;display:grid;place-items:center;border:0;border-radius:10px;background:transparent;color:var(--text);cursor:default;padding:0;font:inherit}
+.rtile .g{width:18px;height:18px;color:var(--dim)}
+.rtile[data-gc="blue"],.rgroup[data-gc="blue"]{--tint:var(--tint-blue);--bar:var(--bar-blue)}
+.rtile[data-gc="purple"],.rgroup[data-gc="purple"]{--tint:var(--tint-purple);--bar:var(--bar-purple)}
+.rtile[data-gc="orange"],.rgroup[data-gc="orange"]{--tint:var(--tint-orange);--bar:var(--bar-orange)}
+.rtile[data-gc="green"],.rgroup[data-gc="green"]{--tint:var(--tint-green);--bar:var(--bar-green)}
+.rtile[data-gc]{background-color:var(--tint)}
+.rtile:hover{background-image:linear-gradient(var(--hover),var(--hover))}
+.rtile.focused{background-color:var(--bar,var(--accent))}
+.rtile.focused .g{color:#fff}
+.rtile.plus .g{color:var(--accent)}
+.rgroup{display:flex;flex-direction:column;align-items:center;gap:4px;width:48px;flex:none;padding:5px 0;border-radius:14px;background:var(--tint)}
+.rgroup .rtile[data-gc]{background-color:transparent}
+.rgroup .rtile.focused{background-color:var(--bar)}
+.rgroup+.rgroup{margin-top:2px}
+.rsep{width:26px;height:0;flex:none;border-top:.5px solid var(--line);margin:3px 0}
+
+/* ---------- 主区域 ---------- */
+.main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg)}
+.wtoolbar{flex:none;height:40px;display:flex;align-items:center;gap:3px;padding:0 12px;border-bottom:.5px solid var(--line)}
+.wtoolbar .wgap{flex:1}
+.wtoolbar .wsep{width:1px;height:18px;flex:none;margin:0 7px;background:var(--line)}
+.wt{width:30px;height:28px;flex:none;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:var(--text);opacity:.9;padding:0;cursor:default}
+.wt .g{width:17px;height:17px}
+.wt:hover{background:var(--hover)}
+.panes{flex:1;min-height:0;display:flex;gap:6px;padding:6px}
+.pane{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--list);border:.5px solid var(--line);border-radius:8px;overflow:hidden;cursor:default}
+.pane.focused{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.phead{flex:none;height:34px;display:flex;align-items:center;gap:6px;padding:0 10px;border-bottom:.5px solid var(--line);font-size:12px;color:var(--dim)}
+.phead .crumb{display:flex;align-items:center;gap:2px;min-width:0;overflow:hidden;white-space:nowrap;flex:1}
+.phead .crumb b{color:var(--text);font-weight:500}
+.phead .pbtn2{width:22px;height:22px;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);padding:0}
+.phead .pbtn2 .g{width:14px;height:14px}
+.thead{flex:none;height:24px;display:grid;grid-template-columns:minmax(150px,1fr) 108px 74px 92px;align-items:center;gap:8px;padding:0 12px;font-size:11px;color:var(--dim);border-bottom:.5px solid var(--line)}
+.rows{flex:1;overflow:auto}
+.row{display:grid;grid-template-columns:minmax(150px,1fr) 108px 74px 92px;align-items:center;gap:8px;height:28px;padding:0 12px;font-size:12.5px}
+.row:nth-child(even){background:var(--row-alt)}
+.row .nm{display:flex;align-items:center;gap:7px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .nm .g{flex:none;color:var(--dim)}
+.row .dim{color:var(--dim)}
+.setbody{padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.setrow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 11px;border-radius:8px;background:var(--chip);font-size:12.5px}
+.setrow .v{color:var(--dim)}
+.status{flex:none;height:22px;display:flex;align-items:center;gap:10px;padding:0 12px;border-top:.5px solid var(--line);font-size:11px;color:var(--dim)}
+.status .right{margin-left:auto;display:flex;gap:10px}
+.status .path{color:var(--text);opacity:.8}
+
+/* ---------- 键位提示 ---------- */
+.kbline{display:flex;align-items:center;gap:8px;min-height:30px;padding:6px 11px;border-radius:8px;background:rgba(255,255,255,.07);border:.5px solid rgba(255,255,255,.1);color:#d7dbe2;font-size:11.5px;line-height:1.5}
+.kbline kbd{min-width:34px;padding:1px 6px;border-radius:4px;background:rgba(255,255,255,.12);border:.5px solid rgba(255,255,255,.16);font:inherit;font-size:10.5px;text-align:center;color:#fff}
+.kbline .res{color:#fff}
+.kbline .res.miss{color:#ff9f9a}
+.kbline .spacer{flex:1}
+.kbline .warn{color:rgba(255,255,255,.45);font-size:10.5px}
+
+/* ---------- 菜单（工作区菜单 + 配色子菜单） ---------- */
+.menu{position:fixed;z-index:90;min-width:206px;padding:4px;border-radius:8px;background:var(--list);border:.5px solid var(--line);box-shadow:0 14px 34px rgba(0,0,0,.3);display:none}
+.menu.on{display:block}
+.mi{display:flex;align-items:center;gap:7px;height:25px;padding:0 8px;border-radius:5px;font-size:12.5px;color:var(--text);white-space:nowrap;cursor:default}
+.mi .lb{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.mi .ck{flex:none;width:10px;font-size:11px;text-align:center}
+.mi .mic{flex:none;display:flex;align-items:center;justify-content:center;width:16px;height:16px}
+.mi .mic i{display:block;width:11px;height:11px;border-radius:50%;background:var(--c);box-shadow:inset 0 0 0 .5px rgba(0,0,0,.18)}
+.mi .arrow{flex:none;padding-left:1px;color:var(--dim);font-size:11px}
+.mi:hover{background:var(--accent-sel);color:#fff}
+.mi:hover .arrow,.mi:hover .ck{color:rgba(255,255,255,.9)}
+.mi.danger{color:#d70015}
+.mi.danger:hover{background:#d70015;color:#fff}
+.msep{height:.5px;margin:4px 6px;background:var(--line)}
+:root[data-theme="dark"] .mi .mic i{box-shadow:inset 0 0 0 .5px rgba(255,255,255,.28)}
+
+/* ---------- 激活态对比（4 倍放大） ---------- */
+
+/* ---------- 说明 ---------- */
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px;color:#d7dbe2}
+.note{background:rgba(255,255,255,.055);border:.5px solid rgba(255,255,255,.09);border-radius:9px;padding:10px 12px}
+.note h3{margin:0 0 6px;font-size:11.5px;font-weight:600;letter-spacing:.3px;color:#fff}
+.note ul{margin:0;padding-left:16px;font-size:11.5px;line-height:1.65}
+.note li{margin:1px 0}
+.note code{font:11px ui-monospace,SFMono-Regular,Menlo,monospace;background:rgba(255,255,255,.09);border-radius:4px;padding:0 4px}
+.note b{color:#fff}
+.toast{position:fixed;left:50%;bottom:34px;transform:translateX(-50%) translateY(6px);padding:7px 14px;border-radius:8px;background:rgba(28,28,30,.94);color:#fff;font-size:12px;opacity:0;transition:.16s;pointer-events:none;z-index:99;box-shadow:0 8px 24px rgba(0,0,0,.3)}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="stage">
+  <header class="top">
+    <span class="badge">PROTOTYPE</span>
+    <div>
+      <h1>工作区色点上移到顶部，做成跑马灯</h1>
+      <p>底栏现在同时塞着工作区色点和 5 枚窗口按钮（明暗 / ▾ / 收放 / 会话 / 设置），侧栏一窄色点就被挤。工作区少（≤4）时色点并进标题行、<b>不占独立行</b>；多时才在标题下面排成一行跑马灯（<b>当前点强调、两侧按距离淡化</b>，放不下横向滚动、切换后自动滚到中间）。底栏只留 5 枚按钮。收起成窄轨时色点不显示，用 <kbd>Ctrl</kbd>+1–9 切换。数据虚构：点色点、标签、工作区名都能试。</p>
+    </div>
+  </header>
+
+  <div class="proto">
+    <div class="protoseg" id="wscountseg">
+      <button data-wscount="3" class="on">3 个工作区</button>
+      <button data-wscount="6">6 个</button>
+      <button data-wscount="16">16 个</button>
+    </div>
+    <div class="protoseg" id="inlineseg">
+      <button data-inline="3">≤3 并入标题行</button>
+      <button data-inline="4" class="on">≤4</button>
+      <button data-inline="6">≤6</button>
+    </div>
+    <div class="protoseg" id="widthseg">
+      <button data-width="246" class="on">侧栏 246</button>
+      <button data-width="200">侧栏 200（最窄）</button>
+    </div>
+    <div class="protoseg" id="stateseg">
+      <button data-rail="0" class="on">展开</button>
+      <button data-rail="1">收起（窄轨无点）</button>
+    </div>
+    <button class="pbtn" data-proto="menu">工作区菜单 / 配色</button>
+    <span class="spacer"></span>
+    <button class="pbtn" data-proto="theme">暗色</button>
+    <button class="pbtn" data-proto="reset">还原</button>
+  </div>
+
+  <div class="win" id="win">
+    <aside class="sidebar" id="sidebar">
+      <div class="sb-top">
+        <div class="lights">
+          <span class="dots-l"><i class="l red"></i><i class="l yellow"></i><i class="l green"></i></span>
+          <span class="app-name">Bay</span>
+        </div>
+        <div class="wsrow">
+          <div id="wsbar"></div>
+          <button class="sb-toggle" data-act="rail" title="收起侧栏 ⌘S" aria-label="收起侧栏 ⌘S"></button>
+        </div>
+        <div class="ws-dotsbar" id="wsdotsrow"></div>
+        <label class="goto">
+          <span id="goto-ico"></span>
+          <input placeholder="前往路径…" autocomplete="off" spellcheck="false">
+          <kbd>⌘K</kbd>
+        </label>
+      </div>
+      <div class="sb-scroll" id="sbnav"></div>
+      <div class="sb-railwrap"><div class="sb-rail" id="sbrail"></div></div>
+      <div class="ws-switch" id="wsswitch"></div>
+    </aside>
+
+    <section class="main">
+      <div class="wtoolbar" id="wtoolbar"></div>
+      <div class="panes" id="panes"></div>
+      <div class="status" id="status"></div>
+    </section>
+  </div>
+
+  <div class="kbline">
+    <kbd>Ctrl</kbd><span>+1–9 切工作区</span>
+    <kbd>⌘</kbd><span>+1–9 切面板区</span>
+    <span class="res" id="kbres">点一下上面的色点，或直接按键试</span>
+    <span class="spacer"></span>
+    <span class="warn">⚠︎ macOS 默认把 Ctrl+1–9 绑给 Mission Control「切换到桌面 1–9」，没在系统设置里关掉的话，真机上这个键到不了应用</span>
+  </div>
+
+  <div class="notes">
+    <div class="note">
+      <h3>① 跑马灯怎么跑</h3>
+      <ul>
+        <li>工作区少（≤4 个）时<b>不占独立行</b>：色点缩成一排并进工作区标题行、名字左侧，标题行首那枚 9px 小球让位给它</li>
+        <li>工作区多（> 4 个）时才独占一行 24px（标题行下面、前往路径上面）；两种形态用的是同一份色点渲染</li>
+        <li>当前点：11px 实心球 + 4px 空隙 + 1px 同色环（沿用现在的激活态），<b>强调</b></li>
+        <li>两侧淡化：距当前 1 个 → 42%，2 个 → 26%，3 个及以上 → 16%；距离越远越淡</li>
+        <li>切换（点色点 / <kbd>Ctrl</kbd>+1–9）：当前点滚到条带中间（smooth；首尾两枚只能贴边），两端固定 10px 渐隐，像灯带在跑</li>
+        <li>点少时整排居中；点多（16 个）时横向滚动、不显示滚动条；<b>只有 1 个工作区时整条不画</b></li>
+        <li>试试「16 个」+「侧栏 200」：条带溢出后点最右的点，看它滚到中间</li>
+      </ul>
+    </div>
+    <div class="note">
+      <h3>② 为什么单独占一行（逐条回应旧原型的否决）</h3>
+      <ul>
+        <li>旧理由 1「标题行是一个按钮，塞色点会叠点击目标」→ 现在是<b>标题行下面独立一行</b>，色点不在一整行按钮里</li>
+        <li>旧理由 2「行首 9px 圆点和 11px 色点分不清」→ 色点单独成行、当前点带环，大小与位置都分得开；标题那枚可留可去（见 ④）</li>
+        <li>旧理由 3「收起态要再渲染一份」→ 这次选择<b>窄轨不显示</b>，用 <kbd>Ctrl</kbd>+1–9 切；窄轨下不能点选工作区，是这个方案的代价</li>
+        <li>另一个代价：侧栏顶部多 26px 高度（标题行 28 + 条带 24 + 前往 27）</li>
+        <li>内联态同样淡化；名字太长时名字让位省略，超过阈值就换跑马灯行，不会在标题行里死撑</li>
+        <li>跑马灯行：侧栏最窄 200px 时条带内宽约 176px，10 个点放得下、11 个起滚动；246px 时 12 个点放得下</li>
+      </ul>
+    </div>
+    <div class="note">
+      <h3>③ 底栏只留按钮</h3>
+      <ul>
+        <li>去掉色点后底栏只剩 5 枚窗口控件：主题 / ▾（外观菜单）/ 收放上下栏 / 会话 / 设置（最右）</li>
+        <li>5 枚约 105px，右侧靠右排，左侧留空；底栏高度不变，设置仍固定收最右</li>
+        <li>侧栏 200px 时也放得下，不再出现「色点被按钮压住」的情况</li>
+        <li>窄轨（80px）里这 5 枚竖排，工作区色点不显示</li>
+      </ul>
+    </div>
+    <div class="note">
+      <h3>④ 等你拍板</h3>
+      <ul>
+        <li>阈值取 4 合适吗？实测：246px 时 6 枚色点 + 名字放得下；200px 时 6 枚会把名字压成一个字，4 枚正好 —— 所以默认 4</li>
+        <li>标题行首那枚 9px 工作区色点已去掉（两处同色点重复）；内联态当前点带环表示当前工作区，接受吗？</li>
+        <li>淡化梯度（42% / 26% / 16%）与条带高度 24px 可调</li>
+        <li>跑马灯滚动要不要只在溢出时出现（现在如此），还是始终可拖动/滚轮横滚？</li>
+        <li>确认后我按这份原型改 <code>sidebar.ts</code>（<code>renderSidebar</code> 加条带、<code>renderWsSwitch</code> 去色点）、<code>style.css</code>（新增 <code>.ws-dotsbar</code> / <code>.ws-dots-viewport</code>、窄轨隐藏），同步 <code>sidebar.test.ts</code> 里底栏色点那几条断言</li>
+      </ul>
+    </div>
+  </div>
+<div class="menu" id="menu" role="menu" aria-label="工作区"></div>
+<div class="menu" id="submenu" role="menu" aria-label="配色"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+const G = (p) => `<svg class="g" viewBox="0 0 16 16" aria-hidden="true">${p}</svg>`;
+const I = {
+  chevD: G('<path d="M3.6 6 8 10.4 12.4 6"/>'),
+  convo: G('<path d="M2.4 3.6h11.2v7.1H8.4l-3 2.3v-2.3H2.4Z"/><path d="M5.2 6.4h5.6M5.2 8.5h3.8"/>'),
+  sun: G('<circle cx="8" cy="8" r="3"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M12.5 3.5l-1.1 1.1M4.6 11.4l-1.1 1.1"/>'),
+  moon: G('<path d="M13.2 10.1A5.6 5.6 0 0 1 5.9 2.8a5.6 5.6 0 1 0 7.3 7.3Z"/>'),
+  frame: G('<rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M1.9 5.9h12.2M1.9 10.1h12.2"/>'),
+  chevR: G('<path d="M6 3.4 10.8 8 6 12.6"/>'),
+  search: G('<circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/>'),
+  panel: G('<path d="M1.9 3.9h9.7"/><path d="M1.9 8h6.8"/><path d="M1.9 12.1h9.7"/><path d="M13.8 4.1 10.9 8l2.9 3.9"/>'),
+  home: G('<path d="M2.6 7.6 8 2.8l5.4 4.8"/><path d="M4.2 7v6h7.6V7"/>'),
+  folder: G('<path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/>'),
+  file: G('<path d="M4 2.4h5l3 3v8.2H4Z"/><path d="M9 2.4v3h3"/>'),
+  cloud: G('<path d="M4.9 11.6h6.6a2.3 2.3 0 0 0 .3-4.6 3.1 3.1 0 0 0-6-.8 2.4 2.4 0 0 0-.9 5.4Z"/>'),
+  globe: G('<circle cx="8" cy="8" r="5.2"/><path d="M2.9 8h10.2"/><path d="M8 2.8c1.5 1.5 2.3 3.3 2.3 5.2S9.5 11.7 8 13.2c-1.5-1.5-2.3-3.3-2.3-5.2S6.5 4.3 8 2.8Z"/>'),
+  disk: G('<rect x="2" y="4.2" width="12" height="7.6" rx="1.8"/><circle cx="11.2" cy="8" r="1"/>'),
+  trash: G('<path d="M3.2 4.6h9.6M6.2 4.6V3.2h3.6v1.4M4.4 4.6l.6 8.2a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.2"/>'),
+  gear: '<svg class="g gearf" viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M13.20 6.97 14.96 7.25 14.96 8.75 13.20 9.03 12.41 10.94 13.45 12.39 12.39 13.45 10.94 12.41 9.03 13.20 8.75 14.96 7.25 14.96 6.97 13.20 5.06 12.41 3.61 13.45 2.55 12.39 3.59 10.94 2.80 9.03 1.04 8.75 1.04 7.25 2.80 6.97 3.59 5.06 2.55 3.61 3.61 2.55 5.06 3.59 6.97 2.80 7.25 1.04 8.75 1.04 9.03 2.80 10.94 3.59 12.39 2.55 13.45 3.61 12.41 5.06Z M10.6 8A2.6 2.6 0 1 0 5.4 8A2.6 2.6 0 1 0 10.6 8Z"/></svg>',
+  plus: G('<path d="M8 3v10M3 8h10"/>'),
+  split: G('<rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M8 3.1v9.8"/>'),
+  transfer: G('<path d="M1.8 8h5.6M5.2 5.7 7.5 8l-2.3 2.3"/><rect x="9" y="3.2" width="5.2" height="9.6" rx="1.4"/>'),
+  folderPlus: G('<path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/><path d="M8 8.4v3.2M6.4 10h3.2"/>'),
+  info: G('<circle cx="8" cy="8" r="5.4"/><circle cx="8" cy="5.4" r=".75" fill="currentColor" stroke="none"/><path d="M8 7.4v3.6"/>'),
+  chevL: G('<path d="M10 3.4 5.2 8l4.8 4.6"/>'),
+};
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/* 侧栏圆球与底栏色点共用的一套色值（改代码时提到 workspace.ts 一份表） */
+const HEX = { blue: '#0a84ff', purple: '#bf5af2', orange: '#ff9f0a', green: '#30d158', pink: '#ff375f' };
+const COLOR_NAME = { blue: '蓝', purple: '紫', orange: '橙', green: '绿', pink: '粉' };
+const PALETTE = ['blue', 'purple', 'orange', 'green', 'pink'];
+
+/* ===================== 虚构数据 ===================== */
+function seed() {
+  return {
+    wsIndex: 0,
+    workspaces: [
+      { name: 'Aurora', color: 'blue', active: 0, groups: [
+        { color: 'blue', focus: 0, tabs: [
+          { name: 'Pictures', path: '~/Pictures', rows: [
+            ['旅行', 'folder', '—', '文件夹', '2026-11-02'],
+            ['截图', 'folder', '—', '文件夹', '2026-11-20'],
+            ['cover.png', 'file', '1.2 MB', 'PNG 图像', '2026-11-18'],
+            ['moodboard.jpg', 'file', '860 KB', 'JPEG 图像', '2026-11-11'],
+          ] },
+          { name: '设置', kind: 'settings', path: '设置', rows: [] },
+        ] },
+        { color: 'purple', focus: 0, tabs: [
+          { name: '设计稿', path: '~/Work/bay/docs', rows: [
+            ['prototype', 'folder', '—', '文件夹', '2026-11-27'],
+            ['architecture.md', 'file', '42 KB', 'Markdown', '2026-11-26'],
+            ['adr', 'folder', '—', '文件夹', '2026-11-24'],
+          ] },
+          { name: '文案', path: '~/Work/bay/docs/copy', rows: [
+            ['README.md', 'file', '9 KB', 'Markdown', '2026-11-22'],
+            ['changelog.md', 'file', '3 KB', 'Markdown', '2026-11-21'],
+          ] },
+        ] },
+        { color: 'green', focus: 0, tabs: [
+          { name: 'Notes', path: '~/Notes', rows: [
+            ['灵感.md', 'file', '6 KB', 'Markdown', '2026-11-25'],
+            ['周会.md', 'file', '4 KB', 'Markdown', '2026-11-24'],
+          ] },
+        ] },
+      ] },
+      { name: '工作', color: 'purple', active: 0, groups: [
+        { color: 'purple', focus: 0, tabs: [
+          { name: 'Bay', path: '~/Work/bay', rows: [
+            ['src', 'folder', '—', '文件夹', '2026-11-28'],
+            ['ui', 'folder', '—', '文件夹', '2026-11-28'],
+            ['Cargo.toml', 'file', '2 KB', 'TOML', '2026-11-28'],
+          ] },
+          { name: 'ui/src', path: '~/Work/bay/ui/src', rows: [
+            ['main.ts', 'file', '130 KB', 'TypeScript', '2026-11-28'],
+            ['sidebar.ts', 'file', '9 KB', 'TypeScript', '2026-11-28'],
+            ['style.css', 'file', '36 KB', 'CSS', '2026-11-28'],
+          ] },
+        ] },
+        { color: 'orange', focus: 0, tabs: [
+          { name: 'docs', path: '~/Work/bay/docs', rows: [
+            ['architecture.md', 'file', '42 KB', 'Markdown', '2026-11-26'],
+            ['adr', 'folder', '—', '文件夹', '2026-11-24'],
+          ] },
+        ] },
+      ] },
+      { name: '资料', color: 'orange', active: 0, groups: [
+        { color: 'orange', focus: 0, tabs: [
+          { name: '下载', path: '~/Downloads', rows: [
+            ['bay-0.1.5.dmg', 'file', '5.1 MB', '磁盘映像', '2026-11-27'],
+            ['素材', 'folder', '—', '文件夹', '2026-11-19'],
+          ] },
+        ] },
+      ] },
+      { name: '写作', color: 'green', active: 0, groups: [
+        { color: 'green', focus: 0, tabs: [
+          { name: '草稿', path: '~/Writing', rows: [['chapter-1.md', 'file', '12 KB', 'Markdown', '2026-11-20']] },
+        ] },
+      ] },
+      { name: '临时', color: 'pink', active: 0, groups: [
+        { color: 'pink', focus: 0, tabs: [
+          { name: 'tmp', path: '~/tmp', rows: [['scratch.txt', 'file', '1 KB', '纯文本', '2026-11-19']] },
+        ] },
+      ] },
+      { name: '音乐', color: 'purple', active: 0, groups: [
+        { color: 'purple', focus: 0, tabs: [
+          { name: 'Music', path: '~/Music', rows: [['混音.aiff', 'file', '88 MB', 'AIFF 音频', '2026-11-18']] },
+        ] },
+      ] },
+      { name: '归档', color: 'blue', active: 0, groups: [
+        { color: 'blue', focus: 0, tabs: [
+          { name: 'Archive', path: '~/Archive', rows: [['2025.zip', 'file', '2.4 GB', 'ZIP 归档', '2026-01-06']] },
+        ] },
+      ] },
+      { name: '阅读', color: 'orange', active: 0, groups: [
+        { color: 'orange', focus: 0, tabs: [
+          { name: 'Books', path: '~/Books', rows: [['bay.epub', 'file', '3.2 MB', 'EPUB', '2026-11-12']] },
+        ] },
+      ] },
+      { name: '音乐', color: 'purple', active: 0, groups: [
+        { color: 'purple', focus: 0, tabs: [
+          { name: 'Music', path: '~/Music', rows: [['混音.aiff', 'file', '88 MB', 'AIFF 音频', '2026-11-18']] },
+        ] },
+      ] },
+      { name: '归档', color: 'blue', active: 0, groups: [
+        { color: 'blue', focus: 0, tabs: [
+          { name: 'Archive', path: '~/Archive', rows: [['2025.zip', 'file', '2.4 GB', 'ZIP 归档', '2026-01-06']] },
+        ] },
+      ] },
+      { name: '旅行', color: 'green', active: 0, groups: [
+        { color: 'green', focus: 0, tabs: [
+          { name: 'Trips', path: '~/Trips', rows: [['京都', 'folder', '—', '文件夹', '2026-11-02']] },
+        ] },
+      ] },
+      { name: '学习', color: 'orange', active: 0, groups: [
+        { color: 'orange', focus: 0, tabs: [
+          { name: 'Courses', path: '~/Courses', rows: [['rust.md', 'file', '18 KB', 'Markdown', '2026-11-08']] },
+        ] },
+      ] },
+      { name: '播客', color: 'pink', active: 0, groups: [
+        { color: 'pink', focus: 0, tabs: [
+          { name: 'Podcast', path: '~/Podcast', rows: [['ep-42.wav', 'file', '220 MB', 'WAV 音频', '2026-11-15']] },
+        ] },
+      ] },
+      { name: '图片', color: 'purple', active: 0, groups: [
+        { color: 'purple', focus: 0, tabs: [
+          { name: 'Photos', path: '~/Photos', rows: [['2026-11', 'folder', '—', '文件夹', '2026-11-29']] },
+        ] },
+      ] },
+      { name: '代码', color: 'green', active: 0, groups: [
+        { color: 'green', focus: 0, tabs: [
+          { name: 'Code', path: '~/Code', rows: [['bay', 'folder', '—', '文件夹', '2026-11-30']] },
+        ] },
+      ] },
+      { name: '杂项', color: 'blue', active: 0, groups: [
+        { color: 'blue', focus: 0, tabs: [
+          { name: 'Misc', path: '~/Misc', rows: [['notes.txt', 'file', '2 KB', '纯文本', '2026-11-10']] },
+        ] },
+      ] },
+    ],
+  };
+}
+let D = seed();
+
+/* 固定区（每个工作区共用一套，原型只看形态） */
+const PINNED = [
+  { name: '桌面', icon: 'folder' },
+  { name: '工作', icon: 'folder' },
+  { name: '下载', icon: 'folder' },
+  { name: 'iCloud 云盘', icon: 'cloud' },
+  { name: '主目录', icon: 'home' },
+  { name: '网络', icon: 'globe' },
+  { name: 'Macintosh HD', icon: 'disk' },
+  { name: '废纸篓', icon: 'trash' },
+];
+
+const S = { rail: false, theme: 'light', wsCount: 3, narrow: false, inlineMax: 4, toast: 0 };
+const win = document.getElementById('win');
+const sidebar = document.getElementById('sidebar');
+const $ = (sel) => document.querySelector(sel);
+
+function ws() { return D.workspaces[D.wsIndex]; }
+function group() { return ws().groups[ws().active]; }
+function toast(msg) {
+  const el = $('#toast');
+  el.textContent = msg;
+  el.classList.add('on');
+  clearTimeout(S.toast);
+  S.toast = setTimeout(() => el.classList.remove('on'), 1500);
+}
+
+/* ===================== 侧栏 ===================== */
+function renderSidebar() {
+  const w = ws();
+  const name = $('#wsbar');
+  const n = Math.min(S.wsCount, D.workspaces.length);
+  const inline = n > 1 && n <= S.inlineMax;
+  name.innerHTML = (inline ? '<div class="ws-inline" id="wsdots"></div>' : '') +
+    `<button class="ws-title" data-act="wsmenu" title="工作区菜单">
+      <span class="ws-name">${esc(w.name)}</span>
+      <span class="ws-chev">${I.chevD}</span>
+    </button>`;
+
+  const pinned = PINNED.map((p) => `<div class="page-item" title="${esc(p.name)}"><span class="g">${I[p.icon]}</span><span class="nm"><span class="pn">${esc(p.name)}</span></span></div>`).join('');
+  const groups = w.groups.map((g, gi) => `<div class="tabgroup" data-group="${gi}">` + g.tabs.map((t, ti) => {
+    const focused = gi === w.active && ti === g.focus;
+    return `<div class="page-item${focused ? ' focused' : ''}" data-gc="${g.color}" data-group="${gi}" data-tab="${ti}" title="${esc(t.path)}">
+        <span class="g">${t.kind === 'settings' ? I.gear : I.folder}</span><span class="nm"><span class="pn">${esc(t.name)}</span></span><button class="pageclose" title="关闭标签 ⌘W">×</button></div>`;
+  }).join('') + '</div>').join('');
+  $('#sbnav').innerHTML = pinned + '<div class="zone-sep"></div>' + groups +
+    `<button class="page-add" title="新建面板区 ⌘T">${I.plus}<span class="nm">新建面板区</span><kbd>⌘T</kbd></button>`;
+
+  /* 窄轨 */
+  let rail = PINNED.map((p) => `<button class="rtile" title="${esc(p.name)}"><span class="g">${I[p.icon]}</span></button>`).join('');
+  rail += '<div class="rsep"></div>';
+  rail += w.groups.map((g, gi) => {
+    const tiles = g.tabs.map((t, ti) => `<button class="rtile${gi === w.active && ti === g.focus ? ' focused' : ''}" data-gc="${g.color}" data-group="${gi}" data-tab="${ti}" title="${esc(t.name)}"><span class="g">${t.kind === 'settings' ? I.gear : I.folder}</span></button>`).join('');
+    return g.tabs.length > 1 ? `<div class="rgroup" data-gc="${g.color}">${tiles}</div>` : tiles;
+  }).join('');
+  rail += `<button class="rtile plus" title="新建面板区 ⌘T"><span class="g">${I.plus}</span></button>`;
+  $('#sbrail').innerHTML = rail;
+
+  renderWsSwitch();
+}
+
+/* 色点：当前点强调，两侧按距离淡化（距离 1 → .42，2 → .26，≥3 → .16）。
+   工作区少（≤ inlineMax）时并进标题行、名字左侧；多时才独占一行跑马灯，
+   条带溢出时横向滚动、切换后当前点滚到中间；只剩 1 个工作区时两边都不画。 */
+function renderDots() {
+  const row = $('#wsdotsrow');
+  const n = Math.min(S.wsCount, D.workspaces.length);
+  if (n <= 1) {
+    row.classList.add('off');
+    row.innerHTML = '';
+    const box = $('#wsdots');
+    if (box) box.replaceChildren();
+    return;
+  }
+  const dots = D.workspaces.slice(0, n).map((w, i) => {
+    const d = Math.abs(i - D.wsIndex);
+    const op = i === D.wsIndex ? 1 : Math.max(0.16, 0.5 - (d - 1) * 0.12);
+    return `<button class="space-dot${i === D.wsIndex ? ' on' : ''}" data-ws="${i}" style="--c:${HEX[w.color]};opacity:${op}" title="${esc(w.name)}（Ctrl+${i + 1}）" aria-label="工作区 ${esc(w.name)}"></button>`;
+  }).join('');
+  if (n <= S.inlineMax) {
+    row.classList.add('off');
+    row.innerHTML = '';
+    const box = $('#wsdots');
+    if (box) box.innerHTML = dots;
+    return;
+  }
+  row.classList.remove('off');
+  row.innerHTML = `<div class="ws-dots-viewport"><div class="ws-dots">${dots}</div></div>`;
+  const on = row.querySelector('.space-dot.on');
+  if (on) on.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+}
+
+/* 底栏：只留 5 枚窗口控件——主题主键 + ▾（外观菜单）、收放上下栏、会话、设置（最右）。
+   色点整条已经搬到顶部工作区标题下面，这里不再画点。 */
+function renderWsSwitch() {
+  const bar = $('#wsswitch');
+  const dark = S.theme === 'dark';
+  bar.innerHTML =
+    `<span class="ws-side gear-side">` +
+      `<span class="ws-tools">` +
+        `<button class="space-gear" data-act="theme" title="${dark ? '切换到亮色' : '切换到暗色'}" aria-label="${dark ? '切换到亮色' : '切换到暗色'}">${dark ? I.moon : I.sun}</button>` +
+        `<button class="space-gear chev" data-act="appearance" title="主题与明暗" aria-label="主题与明暗">${I.chevD}</button>` +
+      `</span>` +
+      `<button class="space-gear" data-act="chrome" title="隐藏工具栏与状态栏" aria-label="隐藏工具栏与状态栏" aria-pressed="false">${I.frame}</button>` +
+      `<button class="space-gear" data-act="sessions" title="会话 ⌘⇧A" aria-label="会话 ⌘⇧A">${I.convo}</button>` +
+      `<button class="space-gear" data-act="settings" title="设置 ⌘," aria-label="设置 ⌘,">${I.gear}</button>` +
+    `</span>`;
+}
+
+/* ===================== 主区域 ===================== */
+function renderToolbar() {
+  const icons = [I.search, I.transfer, I.split, I.folderPlus, I.info];
+  $('#wtoolbar').innerHTML = icons.map((g) => `<button class="wt">${g}</button>`).join('') +
+    '<span class="wgap"></span><span class="wsep"></span>' +
+    `<button class="wt" title="外观">${I.gear}</button>`;
+}
+
+function paneHTML(tab, focused) {
+  if (tab.kind === 'settings') {
+    return `<div class="pane${focused ? ' focused' : ''}" data-tab-pane="1">
+      <div class="phead"><span class="pbtn2">${I.chevL}</span><span class="crumb"><b>设置</b></span><span class="pbtn2">${I.gear}</span></div>
+      <div class="setbody">
+        <div class="setrow"><span>主题</span><span class="v">原生</span></div>
+        <div class="setrow"><span>明暗</span><span class="v">跟随系统</span></div>
+        <div class="setrow"><span>强调色</span><span class="v">海青</span></div>
+        <div class="setrow"><span>侧栏</span><span class="v">展开</span></div>
+      </div></div>`;
+  }
+  const rows = tab.rows.map(([n, kind, size, kindLabel, date]) =>
+    `<div class="row"><span class="nm"><span class="g">${kind === 'folder' ? I.folder : I.file}</span>${esc(n)}</span><span class="dim">${date}</span><span class="dim">${size}</span><span class="dim">${kindLabel}</span></div>`).join('');
+  return `<div class="pane${focused ? ' focused' : ''}" data-tab-pane="1">
+    <div class="phead"><span class="pbtn2">${I.chevL}</span><span class="pbtn2">${I.chevR}</span>
+      <span class="crumb"><b>${esc(tab.name)}</b><span style="color:var(--dim)">${esc(tab.path)}</span></span>
+      <span class="pbtn2">${I.search}</span><span class="pbtn2">${I.gear}</span></div>
+    <div class="thead"><span>名称</span><span>修改日期</span><span>大小</span><span>种类</span></div>
+    <div class="rows">${rows}</div></div>`;
+}
+
+function renderMain() {
+  const w = ws();
+  const g = w.groups[w.active];
+  $('#panes').innerHTML = g.tabs.map((t, i) => paneHTML(t, i === g.focus)).join('');
+  const tab = g.tabs[g.focus] || g.tabs[0];
+  const count = tab.kind === 'settings' ? 4 : (tab.rows ? tab.rows.length : 0);
+  const groups = w.groups.length;
+  const panes = groups === 1 ? g.tabs.length : g.tabs.length;
+  const totalPanes = w.groups.reduce((sum, gr) => sum + gr.tabs.length, 0);
+  $('#status').innerHTML = `<span class="path">${esc(tab.path)}</span><span>${count} 项</span>
+    <span class="right"><span>${esc(w.name)}</span><span>${groups > 1 ? `${groups} 面板区 · ${totalPanes} 面板` : `${panes} 面板`}</span></span>`;
+}
+
+/* ===================== 菜单 ===================== */
+function menuHTML() {
+  const w = ws();
+  const rows = [
+    ['重命名工作区', 'rename'],
+    ['复制工作区', 'duplicate'],
+    ['新建工作区', 'new'],
+    null,
+    ['配色', 'palette', true],
+    null,
+    ['删除工作区', 'delete'],
+  ];
+  return rows.map((row) => row === null
+    ? '<div class="msep"></div>'
+    : `<div class="mi${row[1] === 'delete' ? ' danger' : ''}" data-mi="${row[1]}">${esc(row[0])}${row[2] ? '<span class="arrow">›</span>' : ''}</div>`).join('');
+}
+function submenuHTML() {
+  const color = ws().color;
+  return PALETTE.map((key) =>
+    `<div class="mi" data-color="${key}"><span class="ck">${color === key ? '✓' : ''}</span><span class="mic"><i style="--c:${HEX[key]}"></i></span><span class="lb">${COLOR_NAME[key]}</span></div>`).join('');
+}
+function openMenu(x, y) {
+  const menu = $('#menu');
+  menu.innerHTML = menuHTML();
+  menu.classList.add('on');
+  const box = menu.getBoundingClientRect();
+  let left = x;
+  let top = y;
+  if (left + box.width > window.innerWidth - 8) left = window.innerWidth - 8 - box.width;
+  if (top + box.height > window.innerHeight - 8) top = window.innerHeight - 8 - box.height;
+  menu.style.left = `${Math.max(8, left)}px`;
+  menu.style.top = `${Math.max(8, top)}px`;
+
+  const sub = $('#submenu');
+  sub.innerHTML = submenuHTML();
+  sub.classList.add('on');
+  const rect = menu.getBoundingClientRect();
+  const sbox = sub.getBoundingClientRect();
+  let sleft = rect.right - 4;
+  if (sleft + sbox.width > window.innerWidth - 8) sleft = rect.left - sbox.width + 4;
+  sub.style.left = `${Math.max(8, sleft)}px`;
+  sub.style.top = `${Math.max(8, Math.min(rect.top - 6, window.innerHeight - 8 - sbox.height))}px`;
+}
+function closeMenu() {
+  $('#menu').classList.remove('on');
+  $('#submenu').classList.remove('on');
+}
+function menuOpen() {
+  return $('#menu').classList.contains('on');
+}
+function setColor(key) {
+  ws().color = key;
+  renderAll();
+  closeMenu();
+  toast(`配色：${COLOR_NAME[key]}`);
+}
+
+/* ===================== 切换 ===================== */
+function switchWs(index, key) {
+  const res = $('#kbres');
+  const shown = Math.min(S.wsCount, D.workspaces.length);
+  if (index < 0 || index >= shown) {
+    res.className = 'res miss';
+    res.textContent = `${key} → 只显示 ${shown} 个工作区，无动作`;
+    return;
+  }
+  if (index === D.wsIndex) {
+    res.className = 'res';
+    res.textContent = `${key} → 已在这个工作区，无动作`;
+    return;
+  }
+  D.wsIndex = index;
+  renderAll();
+  res.className = 'res';
+  res.textContent = `${key} → 工作区 ${index + 1}「${ws().name}」`;
+  toast(`工作区「${ws().name}」`);
+}
+function switchGroup(index, key) {
+  const w = ws();
+  const res = $('#kbres');
+  if (index < 0 || index >= w.groups.length) {
+    res.className = 'res miss';
+    res.textContent = `${key} → 当前工作区只有 ${w.groups.length} 个面板区，无动作`;
+    return;
+  }
+  if (index === w.active) {
+    res.className = 'res';
+    res.textContent = `${key} → 已在这个面板区，无动作`;
+    return;
+  }
+  w.active = index;
+  renderAll();
+  res.className = 'res';
+  const first = w.groups[index].tabs[0];
+  res.textContent = `${key} → 面板区 ${index + 1} / ${w.groups.length}「${first.name}」`;
+  toast(`面板区 ${index + 1}`);
+}
+function focusTab(gi, ti) {
+  const w = ws();
+  w.active = gi;
+  w.groups[gi].focus = ti;
+  renderAll();
+}
+
+/* ===================== 状态 → DOM ===================== */
+function applyChrome() {
+  document.documentElement.dataset.theme = S.theme;
+  win.classList.toggle('rail', S.rail);
+  win.classList.toggle('narrow', S.narrow);
+  document.querySelectorAll('#stateseg button').forEach((b) => b.classList.toggle('on', (b.dataset.rail === '1') === S.rail));
+  document.querySelectorAll('#wscountseg button').forEach((b) => b.classList.toggle('on', Number(b.dataset.wscount) === S.wsCount));
+  document.querySelectorAll('#widthseg button').forEach((b) => b.classList.toggle('on', (b.dataset.width === '200') === S.narrow));
+  document.querySelectorAll('#inlineseg button').forEach((b) => b.classList.toggle('on', Number(b.dataset.inline) === S.inlineMax));
+  $('[data-proto="theme"]').textContent = S.theme === 'dark' ? '亮色' : '暗色';
+}
+function renderAll() {
+  applyChrome();
+  renderSidebar();
+  renderDots();
+  renderToolbar();
+  renderMain();
+}
+
+/* ===================== 事件 ===================== */
+document.addEventListener('click', (e) => {
+  const t = e.target;
+  if (t.closest('.menu')) return;
+  if (menuOpen() && !t.closest('[data-act="wsmenu"]')) closeMenu();
+
+  const dot = t.closest('[data-ws]');
+  if (dot) { switchWs(Number(dot.dataset.ws), `点色点`); return; }
+  if (t.closest('[data-act="wsmenu"]')) {
+    const r = t.closest('[data-act="wsmenu"]').getBoundingClientRect();
+    openMenu(r.left, r.bottom + 4);
+    return;
+  }
+  if (t.closest('[data-act="rail"]')) { S.rail = !S.rail; renderAll(); return; }
+  if (t.closest('[data-act="settings"]')) { toast('打开设置（原型）'); return; }
+  if (t.closest('[data-act="sessions"]')) { toast('打开会话（原型）'); return; }
+  if (t.closest('[data-act="theme"]')) { S.theme = S.theme === 'dark' ? 'light' : 'dark'; renderAll(); return; }
+  if (t.closest('[data-act="appearance"]')) { toast('外观菜单：主题 / 明暗（原型）'); return; }
+  if (t.closest('[data-act="chrome"]')) { toast('收起工具栏与状态栏（原型）'); return; }
+  if (t.closest('#widthseg button')) { S.narrow = t.closest('button').dataset.width === '200'; renderAll(); return; }
+  if (t.closest('#inlineseg button')) { S.inlineMax = Number(t.closest('button').dataset.inline); renderAll(); return; }
+  if (t.closest('#wscountseg button')) {
+    S.wsCount = Number(t.closest('button').dataset.wscount);
+    if (D.wsIndex >= S.wsCount) D.wsIndex = 0;
+    renderAll();
+    return;
+  }
+  if (t.closest('.page-close')) { return; }
+  const row = t.closest('[data-tab]');
+  if (row) { focusTab(Number(row.dataset.group), Number(row.dataset.tab)); return; }
+  if (t.closest('.pane')) { return; }
+  if (t.closest('#stateseg button')) { S.rail = t.closest('button').dataset.rail === '1'; renderAll(); return; }
+  const proto = t.closest('[data-proto]');
+  if (proto) {
+    if (proto.dataset.proto === 'theme') S.theme = S.theme === 'dark' ? 'light' : 'dark';
+    if (proto.dataset.proto === 'reset') { D = seed(); S.rail = false; S.theme = 'light'; S.wsCount = 3; S.narrow = false; }
+    if (proto.dataset.proto === 'menu') {
+      const r = $('.ws-title').getBoundingClientRect();
+      openMenu(r.left, r.bottom + 4);
+      return;
+    }
+    renderAll();
+    return;
+  }
+});
+
+/* 菜单项 */
+document.addEventListener('click', (e) => {
+  const color = e.target.closest('[data-color]');
+  if (color) { setColor(color.dataset.color); return; }
+  const item = e.target.closest('[data-mi]');
+  if (item) {
+    const act = item.dataset.mi;
+    if (act === 'palette') return;
+    closeMenu();
+    toast(act === 'delete' ? '删除工作区（原型）' : act === 'rename' ? '重命名工作区（原型）' : act === 'duplicate' ? '复制工作区（原型）' : '新建工作区（原型）');
+  }
+});
+
+/* 快捷键：Ctrl+1–9 工作区，⌘1–9 面板区 */
+document.addEventListener('keydown', (e) => {
+  const input = e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA');
+  if (e.key === 'Escape') { closeMenu(); return; }
+  if (input) return;
+  if (!/^[1-9]$/.test(e.key)) return;
+  if (e.ctrlKey && !e.metaKey) {
+    e.preventDefault();
+    switchWs(Number(e.key) - 1, `Ctrl+${e.key}`);
+    return;
+  }
+  if (e.metaKey && !e.ctrlKey) {
+    e.preventDefault();
+    switchGroup(Number(e.key) - 1, `⌘${e.key}`);
+  }
+});
+
+/* ===================== 启动 ===================== */
+$('.sb-toggle').innerHTML = I.panel;
+$('#goto-ico').innerHTML = I.search;
+renderAll();
+</script>
+</body>
+</html>

@@ -1,11 +1,13 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
-// sidebar.ts 只往四个容器写 innerHTML，垫最小 DOM 即可断言渲染结果。
+// sidebar.ts 只往五个容器写 innerHTML，垫最小 DOM 即可断言渲染结果。
 const nodes: Record<string, { innerHTML: string }> = {
   wsbar: { innerHTML: '' },
   sbnav: { innerHTML: '' },
   sbrail: { innerHTML: '' },
   wsswitch: { innerHTML: '' },
+  wsdotsrow: { innerHTML: '' },
+  wsdots: { innerHTML: '' },
 };
 vi.stubGlobal('window', {
   matchMedia: () => ({ matches: false, addEventListener() {} }),
@@ -237,24 +239,52 @@ describe('面板区组号（每组只标一次）', () => {
 
 describe('工作区切换点', () => {
   const switchHTML = () => nodes.wsswitch.innerHTML;
+  const dotboxHTML = () => nodes.wsdots.innerHTML;
+  const rowHTML = () => nodes.wsdotsrow.innerHTML;
 
   function twoWorkspaces(): void {
     state.store.workspaces = [makeWorkspace('第一', 'blue', ['/Users/test']), makeWorkspace('第二', 'purple', ['/Users/test'])];
     state.store.wsIndex = 0;
   }
 
-  it('色点贴左排在底栏左端，齿轮群靠右端', () => {
+  it('底栏只留一撮窗口控件，工作区色点不再放在这里', () => {
     twoWorkspaces();
     sidebar.renderSidebar();
     const html = switchHTML();
-    // 色点就是从左边距起排的第一段：不再有居中那对等宽弹性槽。
-    expect(html).toMatch(/^<span class="ws-dots">/);
-    expect(html).not.toContain('<span class="ws-side"></span>');
-    expect(html).toContain('class="ws-side gear-side"');
-    // 两枚色点都在这一段里，当前项带 on。
-    const dots = html.slice(html.indexOf('class="ws-dots"'), html.indexOf('gear-side'));
-    expect(dots.match(/class="space-dot/g)?.length).toBe(2);
-    expect(dots).toContain('class="space-dot on"');
+    expect(html).toMatch(/^<span class="ws-side gear-side">/);
+    expect(html).not.toContain('space-dot');
+    expect(html).not.toContain('ws-dots');
+  });
+
+  it('工作区少时色点并进标题行，不占独立行', () => {
+    twoWorkspaces();
+    sidebar.renderSidebar();
+    // 标题行里有一排内联色点，当前项带 on，两侧按距离给低透明度。
+    expect(nodes.wsbar.innerHTML).toContain('class="ws-inline" id="wsdots"');
+    expect(dotboxHTML().match(/class="space-dot/g)?.length).toBe(2);
+    expect(dotboxHTML()).toContain('class="space-dot on"');
+    expect(dotboxHTML()).toContain('opacity:0.5');
+    // 独立行留空（CSS 用 :empty 收掉）。
+    expect(rowHTML()).toBe('');
+  });
+
+  it('工作区多于 4 个时才在标题行下面排一行跑马灯', () => {
+    state.store.workspaces = Array.from({ length: 6 }, (_, i) => makeWorkspace(`工作区 ${i + 1}`, 'blue', ['/Users/test']));
+    state.store.wsIndex = 0;
+    sidebar.renderSidebar();
+    expect(nodes.wsbar.innerHTML).not.toContain('ws-inline');
+    expect(rowHTML()).toContain('class="ws-dots-viewport"');
+    expect(rowHTML().match(/class="space-dot/g)?.length).toBe(6);
+    expect(rowHTML()).toContain('class="space-dot on"');
+  });
+
+  it('只剩一个工作区时两边都不画', () => {
+    state.store.workspaces = [makeWorkspace('测试', 'blue', ['/Users/test'])];
+    state.store.wsIndex = 0;
+    sidebar.renderSidebar();
+    expect(nodes.wsbar.innerHTML).not.toContain('ws-inline');
+    expect(dotboxHTML()).toBe('');
+    expect(rowHTML()).toBe('');
   });
 
   it('右下角一撮窗口控件：主题快捷、收放上下栏、设置收在最右，收起态跟着状态走', () => {
@@ -283,16 +313,13 @@ describe('工作区切换点', () => {
   });
 
   it('色点提示写 Ctrl+序号，第 9 个之后不写快捷键', () => {
-    twoWorkspaces();
-    sidebar.renderSidebar();
-    expect(switchHTML()).toContain('title="第一（Ctrl+1）"');
-    expect(switchHTML()).toContain('title="第二（Ctrl+2）"');
-
     state.store.workspaces = Array.from({ length: 10 }, (_, i) => makeWorkspace(`工作区 ${i + 1}`, 'blue', ['/Users/test']));
     state.store.wsIndex = 0;
     sidebar.renderSidebar();
-    expect(switchHTML()).toContain('title="工作区 10"');
-    expect(switchHTML()).not.toContain('Ctrl+10');
+    expect(rowHTML()).toContain('title="工作区 1（Ctrl+1）"');
+    expect(rowHTML()).toContain('title="工作区 9（Ctrl+9）"');
+    expect(rowHTML()).toContain('title="工作区 10"');
+    expect(rowHTML()).not.toContain('Ctrl+10');
   });
 });
 
