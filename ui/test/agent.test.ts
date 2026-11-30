@@ -302,10 +302,10 @@ describe('刷新对话按钮', () => {
 
   it('挂在面板头，没内容时灰着', () => {
     const button = /<button[^>]*data-agentnew="1"[^>]*>/;
-    expect(agentPaneHTML(PAGE, 'Codex', true, 'live', false).match(button)?.[0]).toContain('disabled');
+    expect(agentPaneHTML(PAGE, 'Codex', true, 'live', false, '').match(button)?.[0]).toContain('disabled');
 
     addUserLine(PAGE, '翻译这个文件');
-    expect(agentPaneHTML(PAGE, 'Codex', true, 'live', false).match(button)?.[0]).not.toContain('disabled');
+    expect(agentPaneHTML(PAGE, 'Codex', true, 'live', false, '').match(button)?.[0]).not.toContain('disabled');
   });
 });
 
@@ -313,13 +313,13 @@ describe('空态按「设过默认 agent 没」分', () => {
   beforeEach(() => forgetConversation(PAGE));
 
   it('设过但还没连上：正文不要求再选一次', () => {
-    const html = agentPaneHTML(PAGE, 'DeepSeek Harness', true, 'idle', false);
+    const html = agentPaneHTML(PAGE, 'DeepSeek Harness', true, 'idle', false, '');
     expect(html).not.toContain('选一个 agent');
     expect(html).not.toContain('data-agentswitch');
   });
 
   it('没设过：给的还是那张选择表', () => {
-    const html = agentPaneHTML(PAGE, '未配置', false, 'idle', false);
+    const html = agentPaneHTML(PAGE, '未配置', false, 'idle', false, '');
     expect(html).toContain('选一个 agent');
   });
 });

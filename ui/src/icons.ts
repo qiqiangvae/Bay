@@ -16,6 +16,10 @@ export const I = {
   splitR: G('<rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M8 3.1v9.8"/><path d="M11.05 6.8v2.4M9.85 8h2.4"/>'),
   splitD: G('<rect x="3.1" y="1.9" width="9.8" height="12.2" rx="1.7"/><path d="M3.1 8h9.8"/><path d="M6.8 11.05h2.4M8 9.85v2.4"/>'),
   more: G('<circle cx="3" cy="8" r="1.2" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.2" fill="currentColor" stroke="none"/><circle cx="13" cy="8" r="1.2" fill="currentColor" stroke="none"/>'),
+  // 撑满 / 恢复：一对对角箭头，一支杆带一个折角；向外是撑满，向内是恢复。
+  max: G('<path d="M9.4 6.6 13.2 2.8M13.2 2.8h-3.3M13.2 2.8v3.3M6.6 9.4 2.8 13.2M2.8 13.2h3.3M2.8 13.2v-3.3"/>'),
+  restore: G('<path d="M13.2 2.8 10.1 5.9M10.1 5.9V2.8M10.1 5.9h3.1M2.8 13.2l3.1-3.1M5.9 10.1v3.1M5.9 10.1H2.8"/>'),
+  close: G('<path d="M4.9 4.9 11.1 11.1M11.1 4.9 4.9 11.1"/>'),
   sort: G('<path d="M4 3v9.6M2.2 10.8 4 12.6l1.8-1.8"/><path d="M9 4h4.8M9 8h3.6M9 12h2.4"/>'),
   search: G('<circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/>'),
   home: G('<path d="M2.6 7.6 8 2.8l5.4 4.8"/><path d="M4.2 7v6h7.6V7"/>'),
