@@ -109,6 +109,7 @@
     <li><b>过滤</b>（/ 或过滤框）只作用于当前栏；递归搜索（⌘↵）在分栏视图里仍是占满面板的结果列表。</li>
     <li><b>拖放</b>：整栏都是落点（拖到某一栏 = 放进那一级目录），但拖动只从当前栏的行起步；行上的目录照旧能做落点。</li>
     <li><b>排序</b>对每一栏同时生效；切换视图不动路径——切回列表看到的就是最右那一栏。</li>
+    <li><b>每栏各滚各的</b>：栏里太长时各自纵向滚，选中 / 取消选中、别的栏到货导致的重画都<b>不改</b>各栏自己的滚动位置，不会跳回顶部。</li>
   </ol>
   <h2>三件已定的事</h2>
   <ol>
@@ -124,7 +125,12 @@
     '/Projects': [['Bay', 'dir'], ['Lowcode', 'dir'], ['Archive', 'dir'], ['notes.md', 'md']],
     '/Projects/Bay': [['ui', 'dir'], ['src', 'dir'], ['docs', 'dir'], ['scripts', 'dir'], ['Cargo.toml', 'toml'], ['README.md', 'md'], ['package.json', 'json']],
     '/Projects/Bay/ui': [['src', 'dir'], ['assets', 'dir'], ['index.html', 'html'], ['vite.config.ts', 'ts'], ['tsconfig.json', 'json']],
-    '/Projects/Bay/ui/src': [['agent.ts', 'ts'], ['actions.ts', 'ts'], ['panes.ts', 'ts'], ['list.ts', 'ts'], ['state.ts', 'ts'], ['types.ts', 'ts'], ['style.css', 'css'], ['icons.ts', 'ts']],
+    // 一栏放不下的长目录：用来验「纵向滚动位置要跟着栏走，不因重画跳回顶」。
+    '/Projects/Bay/ui/src': [
+      ['agent.ts', 'ts'], ['actions.ts', 'ts'], ['panes.ts', 'ts'], ['list.ts', 'ts'], ['state.ts', 'ts'], ['types.ts', 'ts'], ['style.css', 'css'], ['icons.ts', 'ts'],
+      ...Array.from({ length: 28 }, (_, i) => [`part-${String(i + 1).padStart(2, '0')}.ts`, 'ts']),
+      ['proto', 'dir'], ['scripts', 'dir'],
+    ],
     '/Projects/Lowcode': [['drafts', 'dir'], ['schema.json', 'json'], ['plan.md', 'md']],
     '/Projects/Archive': [],
     '/Projects/Bay/src': [['commands', 'dir'], ['fs', 'dir'], ['main.rs', 'rs'], ['state.rs', 'rs']],
@@ -188,7 +194,10 @@
     document.querySelector('[data-crumbs]').innerHTML = crumbHTML();
     const cols = document.querySelector('[data-cols]');
     const all = dirs();
+    // 纵向滚动长在每栏自己的 .colrows 上，重画会一并扔掉：按栏名记下再贴回去。
+    const tops = new Map([...cols.querySelectorAll('.col')].map((col) => [col.dataset.dir, col.querySelector('.colrows').scrollTop]));
     cols.innerHTML = all.map((_, i) => colHTML(all, i)).join('');
+    for (const col of cols.querySelectorAll('.col')) col.querySelector('.colrows').scrollTop = tops.get(col.dataset.dir) ?? 0;
     cols.scrollLeft = cols.scrollWidth;
   }
 
