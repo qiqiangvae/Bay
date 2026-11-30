@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · Agent 回复后标签上的提醒（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+body{
+  margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;user-select:none;
+  background:
+    radial-gradient(1200px 700px at 10% 6%,#2f3d58 0%,transparent 58%),
+    radial-gradient(900px 600px at 92% 94%,#4b2c4e 0%,transparent 62%),
+    linear-gradient(155deg,#12161d,#20262f 55%,#171a20);
+  min-height:100vh;
+}
+/* ========== 令牌与侧栏样式：抄 ui/src/style.css ========== */
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --sidebar:#eeeef0; --list:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#1f8f81; --chip:rgba(0,0,0,.055);
+  --tint-blue:rgba(10,108,255,.10); --sel-blue:rgba(10,108,255,.12); --bar-blue:#0a6cff;
+  --tint-purple:rgba(191,90,242,.12); --sel-purple:rgba(191,90,242,.14); --bar-purple:#bf5af2;
+  --tint-orange:rgba(255,159,10,.14); --sel-orange:rgba(255,159,10,.17); --bar-orange:#ff9f0a;
+  --tint-green:rgba(48,209,88,.13); --sel-green:rgba(48,209,88,.16); --bar-green:#30d158;
+  --tint-pink:rgba(255,55,95,.11); --sel-pink:rgba(255,55,95,.13); --bar-pink:#ff375f;
+  --shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4);
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --sidebar:#262628; --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#3fb6a8; --chip:rgba(255,255,255,.09);
+  --tint-blue:rgba(10,132,255,.20); --sel-blue:rgba(10,132,255,.24); --bar-blue:#0a84ff;
+  --tint-purple:rgba(191,90,242,.20); --sel-purple:rgba(191,90,242,.24); --bar-purple:#bf5af2;
+  --tint-orange:rgba(255,159,10,.20); --sel-orange:rgba(255,159,10,.24); --bar-orange:#ff9f0a;
+  --tint-green:rgba(48,209,88,.18); --sel-green:rgba(48,209,88,.22); --bar-green:#30d158;
+  --tint-pink:rgba(255,55,95,.18); --sel-pink:rgba(255,55,95,.22); --bar-pink:#ff375f;
+  --shadow:0 30px 70px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+}
+.g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
+
+.shell{width:min(100%,1120px);margin:0 auto;display:flex;flex-direction:column;gap:14px;padding:18px 22px 34px}
+.top{display:flex;align-items:flex-end;gap:12px;color:#fff;flex-wrap:wrap}
+.top h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.2px}
+.top p{margin:3px 0 0;font-size:12px;line-height:1.65;color:rgba(255,255,255,.62);max-width:820px}
+.top .sp{margin-left:auto}
+.tbtn{height:26px;padding:0 10px;border:.5px solid rgba(255,255,255,.22);border-radius:7px;background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:12px;cursor:pointer}
+.tbtn:hover{background:rgba(255,255,255,.16)}
+.ctl{display:flex;align-items:center;gap:10px;color:#fff;font-size:11.5px;flex-wrap:wrap}
+.ctl .lbl{color:rgba(255,255,255,.5)}
+.protoseg{display:flex;gap:1px;background:rgba(255,255,255,.12);border-radius:6px;padding:1px}
+.protoseg button{height:24px;padding:0 10px;border:0;border-radius:5px;background:transparent;color:#d6dae1;font:inherit;font-size:11.5px;cursor:pointer}
+.protoseg button.on{background:rgba(255,255,255,.92);color:#1d1d1f;font-weight:600}
+
+/* ========== 侧栏（抄 ui/src/style.css 的 .win / .sidebar / .page-item 一套） ========== */
+.stage{display:flex;gap:22px;align-items:flex-start;flex-wrap:wrap}
+.win{width:246px;flex:none;display:flex;border-radius:11px;overflow:hidden;background:var(--bg);box-shadow:var(--shadow);height:430px}
+.sidebar{width:100%;display:flex;flex-direction:column;min-width:0;background:var(--sidebar)}
+.sb-top{flex:none;padding:0 10px 6px}
+.lights{height:38px;display:flex;align-items:center;gap:8px;padding-left:14px}
+.l{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
+.l.red{background:#ff5f57}.l.yellow{background:#febc2e}.l.green{background:#28c840}
+.app-name{margin-left:4px;font-size:12px;font-weight:600;opacity:.7}
+.ws-title{display:flex;align-items:center;gap:8px;width:100%;height:28px;padding:0 6px;border:0;border-radius:6px;background:transparent;color:var(--text);font:inherit;font-size:13px;font-weight:600;text-align:left;cursor:default}
+.ws-title:hover{background:var(--hover)}
+.ws-dot{width:9px;height:9px;flex:none;border-radius:50%;background:#0a6cff;box-shadow:0 0 0 2px rgba(255,255,255,.28)}
+.ws-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-chev{flex:none;color:var(--dim)}
+.goto{display:flex;align-items:center;gap:6px;height:27px;margin:7px 0 2px;padding:0 8px;border-radius:6px;background:var(--chip);color:var(--dim)}
+.goto input{flex:1;min-width:0;border:0;background:transparent;color:var(--text);font:inherit;font-size:12px;outline:none}
+.goto kbd{font:inherit;font-size:10px;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim)}
+.sb-scroll{flex:1;overflow:auto;padding:0 8px 8px}
+.zone-sep{margin:11px 6px 5px;height:0;border-top:.5px solid var(--line)}
+
+.page-item{display:flex;align-items:center;gap:7px;height:27px;padding:0 8px;border-radius:6px;font-size:12.5px;color:var(--text);min-width:0;position:relative}
+.page-item:hover,.page-item.hover{background:var(--hover)}
+.page-item[data-gc=blue],.rtile[data-gc=blue]{--tint:var(--tint-blue);--sel:var(--sel-blue);--bar:var(--bar-blue)}
+.page-item[data-gc=purple],.rtile[data-gc=purple]{--tint:var(--tint-purple);--sel:var(--sel-purple);--bar:var(--bar-purple)}
+.page-item[data-gc=orange],.rtile[data-gc=orange]{--tint:var(--tint-orange);--sel:var(--sel-orange);--bar:var(--bar-orange)}
+.page-item[data-gc=green],.rtile[data-gc=green]{--tint:var(--tint-green);--sel:var(--sel-green);--bar:var(--bar-green)}
+.page-item[data-gc=pink],.rtile[data-gc=pink]{--tint:var(--tint-pink);--sel:var(--sel-pink);--bar:var(--bar-pink)}
+.page-item[data-gc]{background-color:var(--tint)}
+.page-item[data-gc]:hover,.page-item[data-gc].hover{background-image:linear-gradient(var(--hover),var(--hover))}
+.page-item.focused[data-gc]{background-image:linear-gradient(var(--sel),var(--sel))}
+.page-item.focused[data-gc]:hover,.page-item.focused[data-gc].hover{background-image:linear-gradient(var(--hover),var(--hover)),linear-gradient(var(--sel),var(--sel))}
+.page-item.focused{box-shadow:inset 2.5px 0 0 var(--bar,var(--accent))}
+.page-item.focused .g{color:var(--bar,var(--accent))}
+.page-item .nm{flex:1;min-width:0;display:flex;align-items:center;gap:3px;overflow:hidden}
+.page-item .pn{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.page-item .g{flex:none;color:var(--dim)}
+.pageclose{display:none;width:15px;height:15px;flex:none;border:0;border-radius:4px;background:transparent;color:inherit;font-size:12px;line-height:1;opacity:.65;padding:0;cursor:default}
+.page-item:hover .pageclose,.page-item.hover .pageclose,.page-item.focused .pageclose{display:block}
+.page-item .gkey{flex:none;min-width:0;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim);font:inherit;font-size:10px;font-variant-numeric:tabular-nums}
+.page-add{display:flex;align-items:center;gap:7px;width:100%;height:27px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--text);opacity:.8;font:inherit;font-size:12.5px;text-align:left;cursor:default;margin-top:2px}
+.page-add .g{flex:none;color:var(--accent)}
+.page-add .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.page-add kbd{flex:none;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim);font:inherit;font-size:10px}
+
+/* ========== 提醒点：三种候选位置 + 两种颜色 ========== */
+body[data-color=accent]{--attn-c:var(--accent)}
+body[data-color=group]{--attn-c:var(--bar,var(--accent))}
+/* 行尾点：贴在行尾（组号 / × 之前），6px 实心；名字再长也压不掉，× 出现时它在左边 */
+.attn{flex:none;width:6px;height:6px;border-radius:50%;background:var(--attn-c);display:block}
+/* 名字后的点：跟着名字走，名字截断时会被一起裁掉（故意留着看效果） */
+.attn.inline{width:5.5px;height:5.5px;margin-left:1px}
+/* 图标角标：压在图标的右上角，和窄轨里那枚同一位置；给图标让出 1.5px 的描边圈 */
+.gwrap{position:relative;flex:none;display:grid;place-items:center}
+.gwrap .attn-corner{position:absolute;right:-2.5px;top:-2px;width:6px;height:6px;border-radius:50%;background:var(--attn-c);box-shadow:0 0 0 1.5px var(--sidebar)}
+
+/* ========== 窄轨 ========== */
+.rail{width:60px;flex:none;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 0;background:var(--sidebar);border-radius:11px;box-shadow:var(--shadow)}
+.rtile{position:relative;width:36px;height:36px;display:grid;place-items:center;padding:0;border:0;border-radius:10px;background:transparent;color:var(--text);font:inherit}
+.rtile .g{width:18px;height:18px}
+.rtile[data-gc]{background-color:var(--tint)}
+.rtile.focused[data-gc]{background-color:var(--bar)}
+.rtile.focused .g{color:#fff}
+.rtile.plus{opacity:.75}
+.rtile.plus .g{color:var(--accent)}
+/* 窄轨角标走右上角：右下角是「固定标签漂走了」那枚的地盘，两个角各归各 */
+.rtile.attn::after{content:"";position:absolute;right:5px;top:5px;width:6px;height:6px;border-radius:50%;background:var(--attn-c);box-shadow:0 0 0 1.5px var(--sidebar)}
+
+/* ========== 说明 ========== */
+.caption{color:rgba(255,255,255,.75);font-size:11.5px;line-height:1.7;margin-top:8px;max-width:300px}
+.caption b{color:#fff;font-weight:600}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;width:100%}
+.card{background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.09);border-radius:10px;padding:10px 12px;color:#dfe4ec;min-width:0}
+.card .ch{display:flex;align-items:baseline;gap:8px;font-size:12px;font-weight:600;margin-bottom:8px}
+.card .ch span{font-size:11px;font-weight:400;color:rgba(255,255,255,.5)}
+.card .minisb{display:flex;flex-direction:column;gap:1px}
+.sect{display:flex;align-items:baseline;gap:10px;color:#fff;flex-wrap:wrap;margin-top:4px}
+.sect h2{margin:0;font-size:13px;font-weight:600}
+.sect p{margin:0;font-size:11.5px;color:rgba(255,255,255,.55)}
+.notes{color:rgba(255,255,255,.58);font-size:11.5px;line-height:1.85;border-top:.5px solid rgba(255,255,255,.12);padding-top:12px;width:100%}
+.notes b{color:rgba(255,255,255,.88);font-weight:600}
+.notes code{font:10.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;padding:0 4px;border-radius:3px;background:rgba(255,255,255,.09);color:rgba(255,255,255,.82)}
+.notes ul{margin:0;padding-left:18px}
+.notes li{margin:2px 0}
+</style>
+</head>
+<body data-style="end" data-color="accent">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-folder" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 16 16"><path d="M8 2.4 9.35 6.65 13.6 8 9.35 9.35 8 13.6 6.65 9.35 2.4 8 6.65 6.65Z"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 16 16"><path d="M4.9 11.6h6.6a2.3 2.3 0 0 0 .3-4.6 3.1 3.1 0 0 0-6-.8 2.4 2.4 0 0 0-.9 5.4Z"/></symbol>
+  <symbol id="i-home" viewBox="0 0 16 16"><path d="M2.6 7.6 8 2.8l5.4 4.8"/><path d="M4.2 7v6h7.6V7"/></symbol>
+  <symbol id="i-disk" viewBox="0 0 16 16"><rect x="2" y="4.2" width="12" height="7.6" rx="1.8"/><circle cx="11.2" cy="8" r="1"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.2"/><path d="M2.9 8h10.2"/><path d="M8 2.8c1.5 1.5 2.3 3.3 2.3 5.2S9.5 11.7 8 13.2c-1.5-1.5-2.3-3.3-2.3-5.2S6.5 4.3 8 2.8Z"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 16 16"><path d="M3.2 4.6h9.6M6.2 4.6V3.2h3.6v1.4M4.4 4.6l.6 8.2a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.2"/></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></symbol>
+  <symbol id="i-chevD" viewBox="0 0 16 16"><path d="M3.6 6 8 10.4 12.4 6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
+</defs></svg>
+
+<div class="shell">
+  <div class="top">
+    <div>
+      <h1>Agent 回复结束后，在它那枚侧栏标签上留一枚「有新回复」的点（PROTOTYPE）</h1>
+      <p>Agent 标签不是当前在看的那块面板时，一轮回复收尾就在标签上亮一枚点；切回那枚标签就自动消失。点一下左侧列表里的 Agent 标签能看它被清掉的样子，鼠标停在那行能看到 × 和点同时出现的排布。窄轨（收起侧栏）里没有文字，点固定压在图块右上角；「固定标签漂走了」那枚角标在右下角，两个角各归各的。</p>
+    </div>
+    <span class="sp"></span>
+    <button class="tbtn" id="theme">切换亮/暗</button>
+  </div>
+
+  <div class="ctl">
+    <span class="lbl">点的位置</span>
+    <div class="protoseg" id="styleSwitch" role="group" aria-label="点的位置">
+      <button data-style="end" class="on">行尾</button>
+      <button data-style="icon">图标角标</button>
+      <button data-style="inline">名字后</button>
+    </div>
+    <span class="lbl">点的颜色</span>
+    <div class="protoseg" id="colorSwitch" role="group" aria-label="点的颜色">
+      <button data-color="accent" class="on">强调色</button>
+      <button data-color="group">组色</button>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div>
+      <div class="win"><aside class="sidebar">
+        <div class="sb-top">
+          <div class="lights"><i class="l red"></i><i class="l yellow"></i><i class="l green"></i><span class="app-name">Bay</span></div>
+          <button class="ws-title"><span class="ws-dot"></span><span class="ws-name">Bay</span><span class="ws-chev"><svg class="g"><use href="#i-chevD"/></svg></span></button>
+          <label class="goto"><svg class="g"><use href="#i-search"/></svg><input placeholder="前往路径…" readonly><kbd>⌘K</kbd></label>
+        </div>
+        <div class="sb-scroll" id="rows"></div>
+      </aside></div>
+      <div class="caption">「Bay」面板区的目录标签正在看，<b>Agent 标签在右边那块面板里回完了</b>——点落在 Agent 那一行。第二组（紫）的 Agent 已经看过，没有点。</div>
+    </div>
+
+    <div>
+      <div class="rail" id="rail"></div>
+      <div class="caption">窄轨（收起侧栏）：没有文字，点固定压在图块右上角；选中那块是整块组色，点靠白圈分出来。</div>
+    </div>
+
+    <div class="cards" id="cards"></div>
+  </div>
+
+  <div class="sect"><h2>五组色下的三种状态</h2><p>同一枚点落在 tint 底色 / 选中态 / 悬浮（× 同时出现）三处，检查对比与排布。</p></div>
+  <div class="cards" id="colorCards"></div>
+
+  <div class="notes">
+    <b>什么时候亮、什么时候灭</b>
+    <ul>
+      <li><b>亮</b>：一轮回复收尾（<code>done</code>，<code>stopReason</code> 不是 <code>cancelled</code>）时，这枚 Agent 标签不是当前面板区里的焦点面板（含「在别的面板区 / 别的工区 / 被撑满藏起来了」）。失败（<code>error</code>）也亮——那种更需要你回头看一眼。</li>
+      <li><b>灭</b>：这枚标签成为焦点面板时就清（点标签、点会话页跳过来、切面板区、切工作区回来都算）。实现上只在侧栏重画那一处清，不在每个切焦点的入口各写一遍。</li>
+      <li><b>不亮</b>：你正看着那块面板（哪怕窗口在后台，回来就落在那块上）；自己按了停止。</li>
+    </ul>
+    <b>不做的事</b>
+    <ul>
+      <li>不做数字计数：同一块面板连回几轮，一枚点就够，数字要额外维护「看没看」的粒度。</li>
+      <li>不动会话页、Dock 与底部工作区色点：这一版只回答「哪枚标签有新回复」。跨工作区的标签本来看不见，切回去才亮；要不要一个全局入口另说。</li>
+      <li>不写进 state.json：关机 / 重启就没了，没人需要一个隔夜的「有新回复」。</li>
+      <li>授权卡（agent 在等你点按钮）这次不做：那是「等你操作」，不是「回复完了」，语义不同，要做会换一套更显眼的样式。</li>
+    </ul>
+    <b>落点</b>
+    <ul>
+      <li><code>ui/src/agent.ts</code>：一枚 <code>Set</code> 记哪些页面有未读回复，<code>markAttention</code> / <code>clearAttention</code> / <code>hasAttention</code>；<code>forgetConversation</code> 里一并删掉。</li>
+      <li><code>ui/src/main.ts</code>：<code>onAgentUpdate</code> 收尾那段按焦点判一下再标，标完 <code>renderSidebar()</code>。</li>
+      <li><code>ui/src/sidebar.ts</code>：<code>renderSidebar()</code> 开头把焦点面板那枚清掉；<code>pageItemHTML</code> / <code>railItemHTML</code> 各加一枚点，行的 title 追加一句「有新回复」。</li>
+      <li><code>ui/src/style.css</code>：<code>.page-item .attn</code> 与 <code>.rtile.attn::after</code> 两条，颜色吃 <code>var(--accent)</code>。</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const svg = (id) => '<svg class="g"><use href="#i-' + id + '"/></svg>';
+
+let style = 'end';
+let focused = 'g0dir';
+let seen = { g1agent: true };
+
+const rows = [
+  { zone: 'pin', id: 'p-cloud', name: 'iCloud 云盘', icon: 'cloud' },
+  { zone: 'pin', id: 'p-home', name: '主目录', icon: 'home' },
+  { zone: 'pin', id: 'p-disk', name: '硬盘与卷', icon: 'disk' },
+  { zone: 'pin', id: 'p-net', name: '网络', icon: 'globe' },
+  { zone: 'pin', id: 'p-trash', name: '废纸篓', icon: 'trash' },
+  { zone: 'sep' },
+  { zone: 'temp', id: 'g0dir', name: 'Bay', icon: 'folder', gc: 'blue', gkey: '⌘1', anchor: true },
+  { zone: 'temp', id: 'g0agent', name: 'Agent', icon: 'spark', gc: 'blue', agent: true },
+  { zone: 'temp', id: 'g1dir', name: 'src', icon: 'folder', gc: 'purple', gkey: '⌘2' },
+  { zone: 'temp', id: 'g1agent', name: 'Agent', icon: 'spark', gc: 'purple', agent: true },
+];
+
+const rail = [
+  { id: 'p-cloud', icon: 'cloud' },
+  { id: 'p-home', icon: 'home' },
+  { id: 'p-trash', icon: 'trash' },
+  { id: 'g0dir', icon: 'folder', gc: 'blue', focused: true },
+  { id: 'g0agent', icon: 'spark', gc: 'blue', agent: true },
+  { id: 'g1dir', icon: 'folder', gc: 'purple' },
+  { id: 'plus', icon: 'plus' },
+];
+
+/** 一行标签：点按所选位置插进去；未读只有 Agent 行、且不是焦点行才有。 */
+function rowHTML(r, opts = {}) {
+  const attn = opts.attn !== undefined ? opts.attn : (r.agent && !seen[r.id] && r.id !== focused);
+  const cls = 'page-item' + (r.id === focused ? ' focused' : '') + (opts.hover ? ' hover' : '');
+  const gc = r.gc ? ' data-gc="' + r.gc + '"' : '';
+  const close = r.agent || r.gc ? '<button class="pageclose">×</button>' : '';
+  let g = svg(r.icon);
+  if (attn && style === 'icon') g = '<span class="gwrap">' + g + '<i class="attn-corner"></i></span>';
+  const inlineDot = attn && style === 'inline' ? '<i class="attn inline"></i>' : '';
+  const endDot = attn && style === 'end' ? '<i class="attn"></i>' : '';
+  const title = esc(r.name) + (r.agent ? '（没有目录）' : '') + (attn ? ' · 有新回复' : '');
+  return '<div class="' + cls + '"' + gc + ' data-id="' + r.id + '" title="' + title + '">' +
+    g + '<span class="nm"><span class="pn">' + esc(r.name) + '</span>' + inlineDot + '</span>' +
+    endDot + close + (r.gkey ? '<kbd class="gkey">' + r.gkey + '</kbd>' : '') + '</div>';
+}
+
+function railHTML(r) {
+  const attn = r.agent && !seen[r.id];
+  const gc = r.gc ? ' data-gc="' + r.gc + '"' : '';
+  const cls = 'rtile' + (r.focused ? ' focused' : '') + (r.id === 'plus' ? ' plus' : '') + (attn ? ' attn' : '');
+  return '<button class="' + cls + '"' + gc + ' title="' + esc(r.name || '') + '">' + svg(r.icon) + '</button>';
+}
+
+function render() {
+  const html = rows.map((r) => r.zone === 'sep' ? '<div class="zone-sep"></div>' : rowHTML(r)).join('') +
+    '<button class="page-add">' + svg('plus') + '<span class="nm">新建面板区</span><kbd>⌘T</kbd></button>';
+  document.getElementById('rows').innerHTML = html;
+  document.getElementById('rail').innerHTML = rail.map(railHTML).join('');
+
+  // 三态：未读 / 悬浮（× 与点并存）/ 当前（无点）
+  const agentRow = { id: 'g0agent', name: 'Agent', icon: 'spark', gc: 'blue', agent: true };
+  const states = [
+    ['未读', rowHTML(agentRow, { attn: true })],
+    ['未读 + 悬浮', rowHTML(agentRow, { attn: true, hover: true })],
+    ['当前看着它：无点', rowHTML(agentRow, { attn: false })],
+  ];
+  document.getElementById('cards').innerHTML = states.map(([lab, html]) =>
+    '<div class="card"><div class="ch">' + lab + '</div><div class="minisb">' + html + '</div></div>').join('');
+
+  const colors = ['blue', 'purple', 'orange', 'green', 'pink'];
+  document.getElementById('colorCards').innerHTML = colors.map((c) => {
+    const r = { id: 'x-' + c, name: 'Agent', icon: 'spark', gc: c, agent: true };
+    return '<div class="card"><div class="ch">' + c + '</div><div class="minisb">' +
+      rowHTML(r, { attn: true }) + rowHTML(r, { attn: true, hover: true }) + rowHTML(r, { attn: false }) + '</div></div>';
+  }).join('');
+}
+
+document.addEventListener('click', (e) => {
+  const row = e.target.closest('.page-item');
+  if (row) {
+    focused = row.dataset.id;
+    seen[focused] = true;
+    render();
+    return;
+  }
+  const b = e.target.closest('.protoseg button');
+  if (!b) return;
+  const group = b.closest('.protoseg');
+  group.querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b));
+  if (b.dataset.style) { style = b.dataset.style; render(); }
+  if (b.dataset.color) document.body.dataset.color = b.dataset.color;
+});
+
+document.getElementById('theme').addEventListener('click', () => {
+  const h = document.documentElement;
+  h.dataset.theme = h.dataset.theme === 'dark' ? 'light' : 'dark';
+});
+
+render();
+</script>
+</body>
+</html>

@@ -183,6 +183,9 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 /* 固定标记：只画在有组色的固定行上——关着的固定行没有组色，本来就能认 */
 .pinmark { width: 15px; height: 15px; flex: none; display: grid; place-items: center; color: var(--dim); opacity: 0.5; }
 .pinmark .g { width: 13px; height: 13px; }
+/* 有新回复：Agent 回完了、那枚标签又不是你正看着的。行尾一枚强调色点，× 出现时它排在左边；
+   切回这枚标签就灭（清在 sidebar.ts 的 renderSidebar）。 */
+.page-item .attn { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .hint { padding: 2px 8px 6px; font-size: 11px; line-height: 1.5; color: var(--dim); }
 /* 底部工作区条：色点贴左，右端一撮窗口控件（主题快捷、设置、收放上下栏，共 79px）靠右。
    别把这排色点挪回中轴：右侧那撮一挤就让色点从四个工作区起贴上去——弹性槽的 min-width 只有
@@ -238,6 +241,8 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .win.rail .rtile.focused:hover, .win.rail .rtile.focused[data-gc]:hover { background-image: linear-gradient(rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.16)); }
 /* 漂移：固定的标签跑到别的目录去了，右下角留一粒组色点，详情在悬浮气泡里 */
 .win.rail .rtile.drift::after { content: ''; position: absolute; right: 6px; bottom: 6px; width: 5px; height: 5px; border-radius: 50%; background: var(--bar, var(--accent)); box-shadow: 0 0 0 1.5px var(--bg); }
+/* 窄轨里没有行尾，没看过的回复点压在图块右上角——右下角是漂移那枚的（上面那条），两个角各归各的 */
+.win.rail .rtile.attn::after { content: ''; position: absolute; right: 5px; top: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1.5px var(--sidebar); }
 .win.rail .rtile.plus { opacity: 0.75; }
 .win.rail .rtile.plus .g { color: var(--accent); }
 .win.rail .rtile.plus:hover { opacity: 1; }

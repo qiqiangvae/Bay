@@ -19,7 +19,9 @@ vi.stubGlobal('document', {
 });
 
 let sidebar: typeof import('../src/sidebar');
+let agent: typeof import('../src/agent');
 let state: typeof import('../src/state');
+let makeAgentPage: typeof import('../src/workspace').makeAgentPage;
 let makeWorkspace: typeof import('../src/workspace').makeWorkspace;
 let openTab: typeof import('../src/workspace').openTab;
 let splitFocused: typeof import('../src/workspace').splitFocused;
@@ -35,8 +37,9 @@ const newCopyGroup = (ws: Parameters<typeof newGroup>[0]) => newGroup(ws, cloneP
 
 beforeAll(async () => {
   sidebar = await import('../src/sidebar');
+  agent = await import('../src/agent');
   state = await import('../src/state');
-  ({ clonePage, focusedPage, makeWorkspace, newGroup, openTab, pinPage, reconcilePlaceTabs, splitFocused } = await import('../src/workspace'));
+  ({ clonePage, focusedPage, makeAgentPage, makeWorkspace, newGroup, openTab, pinPage, reconcilePlaceTabs, splitFocused } = await import('../src/workspace'));
   state.store.home = '/Users/test';
   state.store.workspaces = [makeWorkspace('测试', 'blue', ['/Users/test'])];
   state.store.wsIndex = 0;
@@ -386,6 +389,71 @@ describe('收起态图标轨', () => {
     const html = rail();
     expect(html).toMatch(/class="page-item rtile[^"]*drift"/);
     expect(html).toContain('data-sub="固定 ~/Projects → 现在 ~/Projects/site/2026-q4"');
+  });
+});
+
+describe('Agent 回完的提醒点', () => {
+  const rail = () => nodes.sbrail.innerHTML;
+  /** 从整份 HTML 里切出某一枚标签自己那一段（标签行里不套 div，图标轨那枚是 button）。 */
+  const pieceOf = (html: string, pageId: string, close: string): string => {
+    const at = html.indexOf(`data-page="${pageId}"`);
+    return at < 0 ? '' : html.slice(html.lastIndexOf('<', at), html.indexOf(close, at) + close.length);
+  };
+  const rowOf = (pageId: string) => pieceOf(nav(), pageId, '</div>');
+  const tileOf = (pageId: string) => pieceOf(rail(), pageId, '</button>');
+
+  /** 目录页在左、Agent 面板在右并排，焦点落在目录页上。 */
+  function splitWithAgent(): { workspace: ReturnType<typeof makeWorkspace>; agentPage: ReturnType<typeof makeAgentPage> } {
+    const workspace = makeWorkspace('测试', 'blue', ['/Users/test']);
+    state.store.workspaces = [workspace];
+    state.store.wsIndex = 0;
+    const agentPage = makeAgentPage();
+    const dir = workspace.pages[0];
+    workspace.pages.push(agentPage);
+    workspace.groups[0].node = {
+      type: 'split',
+      dir: 'row',
+      ratio: 0.5,
+      a: { type: 'pane', page: dir.id },
+      b: { type: 'pane', page: agentPage.id },
+    };
+    workspace.focused = dir.id;
+    return { workspace, agentPage };
+  }
+
+  it('回完的标签不是焦点面板：行尾一枚点、气泡里说一句，宽窄两态都有', () => {
+    const { agentPage } = splitWithAgent();
+    agent.markAttention(agentPage.id);
+    sidebar.renderSidebar();
+
+    const row = rowOf(agentPage.id);
+    expect(row).toContain('class="attn"');
+    // 点在行尾：× 之前、名字那一段之后。
+    expect(row.indexOf('class="attn"')).toBeGreaterThan(row.indexOf('class="nm"'));
+    expect(row).toContain('有新回复');
+    expect(tileOf(agentPage.id)).toContain('rtile attn');
+    expect(tileOf(agentPage.id)).toContain('有新回复');
+  });
+
+  it('切到那枚标签，重画一次就把点清掉', () => {
+    const { workspace, agentPage } = splitWithAgent();
+    agent.markAttention(agentPage.id);
+    sidebar.renderSidebar();
+    expect(rowOf(agentPage.id)).toContain('class="attn"');
+
+    workspace.focused = agentPage.id;
+    sidebar.renderSidebar();
+
+    expect(agent.hasAttention(agentPage.id)).toBe(false);
+    expect(rowOf(agentPage.id)).not.toContain('class="attn"');
+    expect(tileOf(agentPage.id)).not.toContain('rtile attn');
+  });
+
+  it('关掉标签连点一起走：不留在没人认领的 id 上', () => {
+    const { agentPage } = splitWithAgent();
+    agent.markAttention(agentPage.id);
+    agent.forgetConversation(agentPage.id);
+    expect(agent.hasAttention(agentPage.id)).toBe(false);
   });
 });
 

@@ -244,6 +244,23 @@ const cardsByRequest = new Map<string, { pageId: string; card: Card }>();
 /** 对话是否贴着底：贴底才跟着新内容滚，往上翻就不动。 */
 const pinned = new Map<string, boolean>();
 
+/* ---- 有新回复：这一轮回完了，那枚标签又不是你正看着的，就在行尾压一枚点 ---- */
+
+/** 压着没看过的回复点的面板；只活在运行期，重启就没了（没人需要隔夜的「有新回复」）。 */
+const attention = new Set<string>();
+
+export function markAttention(pageId: string): void {
+  attention.add(pageId);
+}
+
+export function clearAttention(pageId: string): void {
+  attention.delete(pageId);
+}
+
+export function hasAttention(pageId: string): boolean {
+  return attention.has(pageId);
+}
+
 export function conversationOf(pageId: string): Conversation {
   let conv = conversations.get(pageId);
   if (!conv) {
@@ -257,6 +274,7 @@ export function conversationOf(pageId: string): Conversation {
 export function forgetConversation(pageId: string): void {
   composers.delete(pageId);
   pinned.delete(pageId);
+  attention.delete(pageId);
   const timer = historyTimers.get(pageId);
   if (timer !== undefined) clearTimeout(timer);
   historyTimers.delete(pageId);

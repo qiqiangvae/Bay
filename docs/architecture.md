@@ -39,6 +39,7 @@ Bay 把两者合起来：侧边栏里的每个条目都是一个**页面**，页
 - `docs/prototype/bay-card-acts-icon-prototype.html`：Agent 卡片底部动作条只留图标——四个 26×26 方块（主按钮保留强调色实底 / 四个等重两种），文案进 120ms 悬浮气泡（`data-tip`，`⌥ 点开新面板区` 放第二行），完成 / 失败 / 已停止 / 对话四种状态一致，每个按钮补 `aria-label`。
 - `docs/prototype/bay-agent-sessions-prototype.html`：Agent 会话总览——按工作区分组，一行一条会话（状态、标题、agent 名、所在面板区第几块），点一行跳过去、行尾行内二次确认删除；含删除确认、空态、最小窗口与「需要登录」五种场景，明暗两套。
 - `docs/prototype/bay-multi-agent-prototype.html`：一条 agent 命令一个进程——两块面板各绑一个 agent（一块在回复、一块空闲）、面板头换绑只影响这一块、同命令两块面板共用进程并排队、会话页那列跟着绑定走、登录只挡缺登录的那块；五个场景 + 明暗两套（配 ADR-0011）。
+- `docs/prototype/bay-agent-tab-notice-prototype.html`：Agent 回完之后在它那枚侧栏标签上留提醒——点的位置三档（行尾 / 图标角标 / 名字后）× 颜色两档（强调色 / 组色）对照，五组色下未读 / 悬浮（× 与点并存）/ 当前三种状态，窄轨里压在图标块右上角、与「固定标签漂走了」那枚角标分占两个角；可点任一行看切回时清点，明暗两套。
 - `docs/prototype/bay-editor-save-prototype.html`：编辑页的保存方式——去掉 800ms 自动存盘，`⌘S`（焦点面板是编辑页时）与面板头那枚保存按钮存盘，按钮三种摆法（图标 / 文字 / 图标＋有改动才亮）与已保存·有改动·保存中·冲突·失败五态，附快捷键归属与「不按也存」的四处兜底；面板里可打字试。
 
 ## 2. 目标与非目标
@@ -800,6 +801,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
   - **需登录**：握手通了但 `session/new` 失败时把原因留在 `sessionError`，随 `agent:status` 一起下发；预设知道登录命令的（Claude Code 的 `claude /login`）就把命令摆进证据列，判不出来就只给 agent 报的 `authMethods` 与失败原文。`session/new` 失败仍然不算连接失败，第一轮 prompt 照常重试。
   - **三个入口同一份引导**：设置页的 Agent 表、Agent 面板的空态、翻译入口的兜底。空态直接列出四个预设、用同一个开关选中（选中＝写命令 + 立刻连一次），不跳设置页。
 - **一轮**：`agent_prompt` 只允许一轮在跑（Rust 侧记 `turn`，重复调用直接报「上一轮还没结束」）。流式通知按内容转成 `agent:update`：`chunk`（正文增量）/ `thought`（不进卡片）/ `tool`（一行工具名）；收尾一条 `done`（带 `stopReason`，`cancelled` 落成「已停止」）或 `error`。`agent_cancel` 只对正在跑的那轮生效，发 `session/cancel`。`turn` 有四种收法：这一轮自己拿到收尾、连接结束、换 agent（`agent_start` 先 kill）、`agent_new_session`（会话都丢了，那一轮再没有收尾可言）。**没有第五种**——所以任何「前端也记着这一轮」的路径都必须与它对齐，见 §12「Agent 一轮一个」。
+- **回完的提醒点**：一轮收尾（`done` 且不是 `cancelled`，或 `error`）时，若那块 Agent 面板不是当前焦点面板（在别的面板区、别的工区、被撑满藏起来都算），它那枚侧栏标签的行尾压一枚强调色圆点、`title` 追加「有新回复」；收起侧栏的窄轨里压在图标块右上角（右下角归「固定标签漂走了」那枚）。切回那枚标签即清：清点在 `renderSidebar` 一处，点标签、切面板区、切工作区、会话页跳转都覆盖到。只是前端内存里的一枚「没看过」，不落 `state.json`、不做计数。
 - **断连**：子进程退出或传输错误时 Rust 清状态并只发 `agent:status{connected:false}`；前端据此把在跑的那一轮补成失败卡片再重泵队列——不补的话那张卡片永远停在「翻译中」，队列也永远堵着（`agentTurn` 不落定就不发下一条）。
 - **队列与卡片**：一次 prompt 一张卡片（`待发 → 流式 → 完成 / 已停止 / 失败`），固定入口的翻译与手打对话共用。批量翻译按顺序喂、一次只发一条（ACP 一次只能跑一个 turn）。卡片按 `requestId` 挂在页面上，`agent:update` 找不到卡片就丢弃（页面重载后的迟到通知）。
 - **入口**：工具栏「打开」组的 `Agent` 按钮、行菜单的「翻译」/「翻译到 ▸」、以及把文件拖到 Agent 面板上（落在正文区＝翻译，落在输入框＝引用路径）。翻译受 `translateEnabled` 总开关管，关掉后整项不出现。
