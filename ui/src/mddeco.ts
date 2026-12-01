@@ -1,7 +1,7 @@
 import { StateField, type EditorState } from '@codemirror/state';
 import { Decoration, WidgetType, type DecorationSet } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
-import { imageDataUrl, resolveImagePath } from './mdimg';
+import { imageDataUrl, imagePathOf, resolveImagePath } from './mdimg';
 
 /**
  * markdown 的标记怎么收：只判断「这颗标记要不要露」，其余一律收起来。
@@ -14,8 +14,8 @@ import { imageDataUrl, resolveImagePath } from './mdimg';
  *   光标压住才露，压在正文里时整行照样是渲染过的样子；
  * - 行级标记（`#`、`>`、分隔线）看整行，否则改标题级别要对着看不见的 `#` 摸。
  *
- * 两处例外走整块 / 整行：图片与任务清单的勾选框——它们把一整段标记换成一个控件，
- * 控件里放不进光标，所以「光标在这一行」就露回源码，否则那一行改不动。
+ * 两处例外走整块 / 整行：图片（含指向本地图片文件的链接）与任务清单的勾选框——它们把一整段
+ * 标记换成一个控件，控件里放不进光标，所以「光标在这一行」就露回源码，否则那一行改不动。
  */
 
 const HEADING_CLASS = ['cm-h1', 'cm-h2', 'cm-h3', 'cm-h4', 'cm-h5', 'cm-h6'];
@@ -105,6 +105,18 @@ class TaskWidget extends WidgetType {
   }
 }
 
+/**
+ * `![文字](地址 "标题")` 与 `[文字](地址)` 的拆法：`lead` 是文字的起点（`![` 之后是 2，`[` 之后是 1）。
+ * 地址只取第一段——后面的 `"title"` 不参与。
+ */
+function linkParts(raw: string, lead: number): { label: string; url: string } {
+  const close = raw.lastIndexOf(']');
+  const open = raw.lastIndexOf('](');
+  const label = close > lead ? raw.slice(lead, close) : '';
+  const body = open > 0 ? raw.slice(open + 2, raw.endsWith(')') ? raw.length - 1 : raw.length) : '';
+  return { label, url: body.split(/\s+/)[0] ?? '' };
+}
+
 function fileName(path: string): string {
   const at = path.lastIndexOf('/');
   return at < 0 ? path : path.slice(at + 1);
@@ -170,13 +182,7 @@ export function markdownDecorations(
           // 整张图换成一个控件；光标进这一行时退回源码（`!`、方括号、地址都能改）。
           const raw = doc.sliceString(from, to);
           if (!raw.startsWith('![')) return false;
-          const closeBracket = raw.lastIndexOf(']');
-          const openParen = raw.lastIndexOf('](');
-          const alt = closeBracket > 2 ? raw.slice(2, closeBracket) : '';
-          const body = openParen > 0 ? raw.slice(openParen + 2, raw.endsWith(')') ? raw.length - 1 : raw.length) : '';
-          // 地址后面可能跟一个 `"title"`：只取第一段。
-          const url = body.split(/\s+/)[0] ?? '';
-          // 光标在这一行：露回源码（`!`、方括号、地址都能改）。
+          const { label: alt, url } = linkParts(raw, 2);
           if (blockOpen(from)) {
             marker(from, to, true);
             return false;
@@ -208,7 +214,22 @@ export function markdownDecorations(
         if (name === 'StrongEmphasis') return mark(from, to, 'cm-strong');
         if (name === 'Emphasis') return mark(from, to, 'cm-em');
         if (name === 'Strikethrough') return mark(from, to, 'cm-strike');
-        if (name === 'Link') return mark(from, to, 'cm-link');
+        if (name === 'Link') {
+          const { label, url } = linkParts(doc.sliceString(from, to), 1);
+          // 指向本地图片文件的链接跟 `![]()` 一样画成图：漏写 `!` 的文档不该只剩一行文字。
+          const image = imagePathOf(url, baseDir);
+          if (image === null) return mark(from, to, 'cm-link');
+          if (blockOpen(from)) {
+            marker(from, to, true);
+            return false;
+          }
+          entries.push({
+            from,
+            to,
+            deco: Decoration.replace({ widget: new ImageWidget(image, label, url) }),
+          });
+          return false;
+        }
         if (name === 'URL') {
           marker(from, to, markOpen(from, to));
           return true;

@@ -35,6 +35,18 @@ export function resolveImagePath(src: string, baseDir: string | null): string | 
   return parts.length ? `/${parts.join('/')}` : null;
 }
 
+/** 认得的图片类型，与 `src/core/image.rs` 的 `mime_of` 同一张表。 */
+const IMAGE_EXT = /\.(png|jpe?g|gif|webp|avif|bmp|ico|svg)$/i;
+
+/**
+ * 「这行链接其实是要贴一张本地图」的判据：`[a.jpg](路径)` 漏写一个 `!` 的文档很常见。
+ * 只认本地文件——远程链接仍按链接处理，一行链接不该带来网络请求。
+ */
+export function imagePathOf(src: string, baseDir: string | null): string | null {
+  const path = resolveImagePath(src, baseDir);
+  return path !== null && IMAGE_EXT.test(path) ? path : null;
+}
+
 /** 同一张图只读一次：值可能是空串（读失败），失败也记着，不重试。 */
 const cache = new Map<string, string>();
 const pending = new Map<string, Promise<string>>();
