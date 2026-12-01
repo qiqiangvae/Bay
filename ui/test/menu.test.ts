@@ -301,13 +301,16 @@ describe('标签菜单', () => {
     expect(text.indexOf('将此路径固定')).toBeLessThan(text.indexOf('取消固定'));
   });
 
-  it('停在固定路径 / 路径已被固定 / 默认固定标签：都不给「将此路径固定」', () => {
+  it('停在固定路径 / 路径已被固定：都不给「将此路径固定」', () => {
     const same = page({ pinned: true, pinPath: '/Users/ada/Desktop' });
     expect(labels(tabMenu(ctx({ page: same })))).not.toContain('将此路径固定');
     const drifted = page({ pinned: true, pinPath: '/Users/ada/Desktop', path: '/Users/ada/Desktop/docs' });
     expect(labels(tabMenu(ctx({ page: drifted, pinTaken: true })))).not.toContain('将此路径固定');
+  });
+
+  it('默认固定标签漂到别处也给「将此路径固定」（新建的是普通固定标签）', () => {
     const place = page({ pinned: true, pinPath: '/Users/ada/Desktop', path: '/Users/ada/Desktop/docs', origin: 'place' });
-    expect(labels(tabMenu(ctx({ page: place })))).not.toContain('将此路径固定');
+    expect(labels(tabMenu(ctx({ page: place })))).toContain('将此路径固定');
   });
 
   it('卷标签没有取消固定（取消固定留不住，下次挂载还会回来）', () => {
