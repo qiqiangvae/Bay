@@ -1477,20 +1477,19 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   background: var(--glass-chrome);
   backdrop-filter: var(--glass-blur-lg);
   -webkit-backdrop-filter: var(--glass-blur-lg);
-  box-shadow: inset 0 1px 0 var(--glass-spec);
 }
 :root[data-skin="glass"] .main { background: transparent; }
 :root[data-skin="glass"] .wtoolbar {
   background: var(--glass-chrome);
   backdrop-filter: var(--glass-blur-lg);
   -webkit-backdrop-filter: var(--glass-blur-lg);
-  box-shadow: inset 0 1px 0 var(--glass-spec);
 }
 /* 缝里不能只留窗口那层材质板：它按壁纸取色，亮壁纸下会被提亮成一条灰白带。
    铺一层和侧栏/工具栏同一档的玻璃介质，缝才和 chrome 是一个面。 */
 :root[data-skin="glass"] .panes { gap: 8px; padding: 8px; background: var(--glass-chrome); }
-/* 高光只给窗口外沿（工具栏、侧栏顶边）和浮层卡；面板顶边、侧栏右缘是朝内的缝，
-   桌面压到深色时那 1px 白就成了区域之间的分割线。面板的立面靠 --pane-line 与投影交代。 */
+/* 窗内一条分界高光都不加：侧栏右缘、面板顶边、侧栏与工具栏顶边，两边都是玻璃，
+   桌面压到深色时那 1px 白就成了区域之间的分割线。高光只留给浮层（侧栏浮层卡、菜单、抽屉），
+   面板的立面靠 --pane-line 与投影交代。 */
 :root[data-skin="glass"] .pane {
   background: var(--glass-pane);
   border: 0.5px solid var(--pane-line);
@@ -1609,7 +1608,7 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 /* 岛式 / 玻璃里侧栏本身就是一张圆角卡片：浮层卡跟它同色、同圆角，才不是一块方角补丁 */
 :root[data-skin="islands"] .sb-peek { background: var(--island-card); border-radius: 12px; border-right: 0; }
 /* 磨砂：半透明的一层压在侧栏玻璃上（两层叠起来约等于 0.68，比侧栏那 0.52 稍实，读起来是浮起来的一层），
-   高光边跟侧栏同一条 --glass-spec，材质才是一套。轨里那排图标块在浮层期间已经收掉，所以不会透底；
+   高光边用同一条 --glass-spec，材质才是一套。轨里那排图标块在浮层期间已经收掉，所以不会透底；
    自己不叠 backdrop-filter——嵌套那层在 WKWebView 里采样经常失效，而卡背后的面本来就是平的，叠了也没收益。 */
 /* 卡有 180px 是压在面板区（文件列表 / 设置页）上的：那半边背后是内容，不是侧栏那面平板玻璃。
    所以它得真的把背后的东西磨掉——自己的 backdrop-filter 把内容糊成一层，再加 0.7 的白把字压住；

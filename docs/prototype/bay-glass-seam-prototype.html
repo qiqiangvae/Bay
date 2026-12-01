@@ -5,13 +5,12 @@
 <title>Bay · 玻璃皮肤区域间白线</title>
 <style>
 /* 原型目的：桌面是纯黑时，玻璃皮肤里几条 1px 高光（--glass-spec）会把区域切出亮白线。
-   左=现状，右=方案 B（去掉朝内的两处高光：侧栏右缘、面板顶边），其余不变。 */
+   三扇窗：原始（0.1.18）/ main 现状（已去掉面板顶边、侧栏右缘）/ 本次（窗内分界全去掉，只留浮层）。 */
 *{box-sizing:border-box}
 html,body{margin:0;height:100%}
 body{
   font:13px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
-  /* 黑桌面：玻璃后面的底 */
-  background:#000;color:#e9e9ec;
+  background:#000;color:#e9e9ec;                    /* 黑桌面：玻璃后面的底 */
   display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;
   -webkit-font-smoothing:antialiased;user-select:none;
 }
@@ -20,9 +19,9 @@ body{
 .seg{display:flex;gap:1px;padding:2px;border-radius:8px;background:rgba(255,255,255,.1)}
 .seg button{height:24px;padding:0 10px;border:0;border-radius:6px;background:transparent;color:#9b9ba1;font:inherit;font-size:11.5px;cursor:default}
 .seg button[aria-pressed=true]{background:rgba(255,255,255,.16);color:#e9e9ec}
-.stage{display:flex;gap:26px;align-items:flex-start}
+.stage{display:flex;gap:24px;align-items:flex-start}
 .col{display:flex;flex-direction:column;gap:8px;align-items:center}
-.colcap{font-size:11.5px;color:#9b9ba1}
+.colcap{font-size:11.5px;color:#9b9ba1;max-width:314px;min-height:34px;display:flex;align-items:flex-end;justify-content:center;text-align:center}
 .colcap b{color:#e9e9ec;font-weight:500}
 
 /* ========== 主题令牌（与 ui/src/style.css 玻璃块同值） ========== */
@@ -32,6 +31,7 @@ body{
   --pane-line:rgba(0,0,0,.16);--line:rgba(0,0,0,.09);
   --text:#1d1d1f;--dim:#6e6e73;--chip:rgba(0,0,0,.055);
   --accent:#1f8f81;--accent-soft:rgba(31,143,129,.13);
+  --titlebar:rgba(255,255,255,.55);
 }
 [data-theme=dark]{
   --glass-pane:rgba(30,30,35,.7);--glass-chrome:rgba(38,38,44,.58);--glass-well:rgba(255,255,255,.06);
@@ -39,15 +39,20 @@ body{
   --pane-line:rgba(255,255,255,.18);--line:rgba(255,255,255,.1);
   --text:#e9e9ec;--dim:#9b9ba1;--chip:rgba(255,255,255,.09);
   --accent:#3fb6a8;--accent-soft:rgba(63,182,168,.2);
+  --titlebar:rgba(255,255,255,.09);
 }
 
-/* ========== 窗口骨架（对应 .win 在玻璃皮肤下：无底色、圆角 16） ========== */
-.win{width:314px;height:548px;border-radius:16px;overflow:hidden;display:flex;background:transparent;color:var(--text)}
+/* ========== 窗口骨架 ========== */
+.win{width:314px;height:520px;border-radius:16px;overflow:hidden;display:flex;flex-direction:column;color:var(--text)}
+/* 原生标题栏那一条：真机上系统玻璃自己带一道高光，webview 内容从它下面开始 */
+.titlebar{height:30px;flex:none;display:flex;align-items:center;gap:6px;padding:0 12px;background:var(--titlebar);color:var(--dim);font-size:12px}
+.dot{width:9px;height:9px;border-radius:50%;background:rgba(255,255,255,.35);display:inline-block}
+.body{flex:1;min-height:0;display:flex}
 .sidebar{
   width:56px;flex:none;background:var(--glass-chrome);
   -webkit-backdrop-filter:blur(42px) saturate(180%);backdrop-filter:blur(42px) saturate(180%);
   border-right:.5px solid var(--line);
-  box-shadow:var(--side-spec);      /* 现状：右缘 + 上缘；B：只剩上缘 */
+  box-shadow:var(--side-spec);
   display:flex;flex-direction:column;align-items:center;gap:9px;padding:10px 0;
 }
 .railbtn{width:30px;height:30px;border-radius:9px;display:grid;place-items:center;background:var(--chip);color:var(--dim);font-size:13px}
@@ -55,14 +60,14 @@ body{
 .wtoolbar{
   height:44px;flex:none;background:var(--glass-chrome);
   -webkit-backdrop-filter:blur(42px) saturate(180%);backdrop-filter:blur(42px) saturate(180%);
-  box-shadow:inset 0 1px 0 var(--glass-spec);   /* 窗口外沿，两栏都留 */
+  box-shadow:var(--toolbar-spec);
 }
 .panes{flex:1;min-height:0;padding:8px;display:flex;gap:8px;background:var(--glass-chrome)}
 .pane{
   flex:1;min-width:0;display:flex;flex-direction:column;border-radius:12px;
   background:var(--glass-pane);border:.5px solid var(--pane-line);
   -webkit-backdrop-filter:blur(20px) saturate(150%);backdrop-filter:blur(20px) saturate(150%);
-  box-shadow:var(--pane-spec-before),var(--glass-shadow); /* 现状：顶边 1px 高光；B：去掉 */
+  box-shadow:var(--pane-spec),var(--glass-shadow);
   overflow:hidden;
 }
 .sethead{height:33px;flex:none;display:flex;align-items:center;gap:7px;padding:0 12px;font-size:12.5px;font-weight:600;border-bottom:.5px solid var(--line)}
@@ -92,36 +97,53 @@ body{
 
 <div class="stage">
   <div class="col">
-    <div class="colcap"><b>现状</b> · 侧栏右缘 + 面板顶边都有 1px 高光</div>
-    <div class="win" data-variant="now"></div>
+    <div class="colcap"><b>0.1.18</b> · 侧栏右缘、侧栏顶边、面板顶边都有高光</div>
+    <div class="win" data-variant="orig"></div>
   </div>
   <div class="col">
-    <div class="colcap"><b>方案 B</b> · 只留窗口外沿，朝内的两处去掉</div>
-    <div class="win" data-variant="fix"></div>
+    <div class="colcap"><b>main 现状</b> · 只剩侧栏顶边与工具栏顶边</div>
+    <div class="win" data-variant="main"></div>
+  </div>
+  <div class="col">
+    <div class="colcap"><b>本次</b> · 窗内分界全去，高光只留浮层</div>
+    <div class="win" data-variant="next"></div>
   </div>
 </div>
 
 <script>
-const win = (variant) => `
-  <div class="sidebar">
-    <div class="railbtn">⌘</div><div class="railbtn">⌕</div><div class="railbtn">▤</div>
-    <div class="railbtn">▥</div><div class="railbtn">⌂</div><div class="railbtn">▦</div>
-  </div>
-  <div class="main">
-    <div class="wtoolbar"></div>
-    <div class="panes">
-      <div class="pane">
-        <div class="sethead"><span class="g">⚙</span>设置</div>
-        <div class="setbody">
-          <div class="search">⌕ 搜索设置</div>
-          <div class="cap">显示</div>
-          <div class="navbtn" aria-current="page"><i>☀</i>外观</div>
-          <div class="navbtn"><i>☰</i>文件列表</div>
-          <div class="cap">行为</div>
-          <div class="navbtn"><i>◫</i>侧栏与标签</div>
-          <div class="setrows">
-            <div class="setrow">主题<span>液态玻璃</span></div>
-            <div class="setrow">浓度<span>Regular</span></div>
+const SPEC = 'var(--glass-spec)';
+const NONE = '0 0 0 0 transparent';
+
+/* 三档：orig = 0.1.18；main = 当前 main；next = 去掉窗内剩余的两处 */
+const VARIANTS = {
+  orig: { side: `inset 0 1px 0 ${SPEC}, inset -1px 0 0 ${SPEC}`, toolbar: `inset 0 1px 0 ${SPEC}`, pane: `inset 0 1px 0 ${SPEC}` },
+  main: { side: `inset 0 1px 0 ${SPEC}`, toolbar: `inset 0 1px 0 ${SPEC}`, pane: NONE },
+  next: { side: NONE, toolbar: NONE, pane: NONE },
+};
+
+const body = `
+  <div class="titlebar"><span class="dot"></span>⚙ 设置页</div>
+  <div class="body">
+    <div class="sidebar">
+      <div class="railbtn">⌘</div><div class="railbtn">⌕</div><div class="railbtn">▤</div>
+      <div class="railbtn">▥</div><div class="railbtn">⌂</div><div class="railbtn">▦</div>
+    </div>
+    <div class="main">
+      <div class="wtoolbar"></div>
+      <div class="panes">
+        <div class="pane">
+          <div class="sethead"><span class="g">⚙</span>设置</div>
+          <div class="setbody">
+            <div class="search">⌕ 搜索设置</div>
+            <div class="cap">显示</div>
+            <div class="navbtn" aria-current="page"><i>☀</i>外观</div>
+            <div class="navbtn"><i>☰</i>文件列表</div>
+            <div class="cap">行为</div>
+            <div class="navbtn"><i>◫</i>侧栏与标签</div>
+            <div class="setrows">
+              <div class="setrow">主题<span>液态玻璃</span></div>
+              <div class="setrow">浓度<span>Regular</span></div>
+            </div>
           </div>
         </div>
       </div>
@@ -129,14 +151,11 @@ const win = (variant) => `
   </div>`;
 
 document.querySelectorAll('.win').forEach((el) => {
-  el.innerHTML = win(el.dataset.variant);
-  // 现状与 B 的差别只在两处高光
-  el.style.setProperty('--side-spec', 'inset 0 1px 0 var(--glass-spec), inset -1px 0 0 var(--glass-spec)');
-  el.style.setProperty('--pane-spec-before', 'inset 0 1px 0 var(--glass-spec)');
-  if (el.dataset.variant === 'fix') {
-    el.style.setProperty('--side-spec', 'inset 0 1px 0 var(--glass-spec)');
-    el.style.setProperty('--pane-spec-before', '0 0 0 0 transparent');
-  }
+  el.innerHTML = body;
+  const v = VARIANTS[el.dataset.variant];
+  el.style.setProperty('--side-spec', v.side);
+  el.style.setProperty('--toolbar-spec', v.toolbar);
+  el.style.setProperty('--pane-spec', v.pane);
 });
 
 const pickTheme = (name) => {
