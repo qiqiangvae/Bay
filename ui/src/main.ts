@@ -6,7 +6,7 @@ import { setAppIconsListener } from './appicons';
 import { askConflict, resetConfirmVisible, showResetConfirm, toast, wireToast } from './dialogs';
 import { dropLabel, outsideWindow, resolveDrop, resolveOsDrop, type DropHit, type DropPlan } from './drag';
 import { clipCount, effectiveClip, pastePlan } from './clip';
-import { baseName, expand, isWithin, joinPath, parentOf, pretty, samePath } from './format';
+import { baseName, isWithin, joinPath, parentOf, pretty, samePath } from './format';
 import { wireFontPicker } from './fontpick';
 import {
   events,
@@ -75,7 +75,7 @@ import {
 import { canEditText, opensInEditor } from './textfile';
 import { renderSidebar, renderStatus, type RunningOp } from './sidebar';
 import { handleUpdateAction, isFreshUpdate, onUpdateEnd, onUpdateProgress, releaseNotes } from './update';
-import { setWelcomeError } from './welcome';
+import { setWelcomeError, welcomeTarget } from './welcome';
 import {
   closeInspector,
   drawerClick,
@@ -1252,8 +1252,8 @@ function focusWelcome(pageId: string): void {
 }
 
 /**
- * 欢迎页里回车：路径合法且是目录就把这块面板换成该目录的目录页；
- * 不合法只改错误行——输入框不重建，打了一半的路径不丢。
+ * 欢迎页里回车：是这个目录就换页，其余交给 ⇧⇧ 浮层带着这段字去搜。
+ * 页面里不另造一套候选——只记得名字、打半截路径、想找设置或命令，都走浮层那一份。
  */
 async function openPathFromWelcome(pageId: string): Promise<void> {
   const page = pageOf(pageId);
@@ -1264,22 +1264,19 @@ async function openPathFromWelcome(pageId: string): Promise<void> {
     setWelcomeError(pageId, t('先输入一个路径，或直接在侧栏点一个标签'));
     return;
   }
-  const target = expand(raw, store.home);
-  if (!target.startsWith('/')) {
-    setWelcomeError(pageId, t('请输入绝对路径，或 ~ 开头'));
+  // 不是路径的字不碰磁盘：它就是拿来搜的
+  const path = welcomeTarget(raw, store.home);
+  if (path && (await ipc.isDir(path).catch(() => false))) {
+    // 查存在性是异步的：回来时这块面板可能已经不在了。
+    const still = pageOf(pageId);
+    if (!still || still.kind !== 'welcome') return;
+    replacePage(w(), pageId, makePage(path, false, pageDefaults()));
+    renderAll();
+    scheduleSave();
     return;
   }
-  const path = target.replace(/\/+$/, '') || '/';
-  if (!(await ipc.isDir(path).catch(() => false))) {
-    setWelcomeError(pageId, t('找不到这个目录：{path}', { path: pretty(path, store.home) }));
-    return;
-  }
-  // 查存在性是异步的：回来时这块面板可能已经不在了。
-  const still = pageOf(pageId);
-  if (!still || still.kind !== 'welcome') return;
-  replacePage(w(), pageId, makePage(path, false, pageDefaults()));
-  renderAll();
-  scheduleSave();
+  setWelcomeError(pageId, '');
+  openPalette('all', raw);
 }
 
 /** 点侧栏标签：同区只切焦点，别区整块切过去，已关闭的标签给它新建一个面板区。 */
