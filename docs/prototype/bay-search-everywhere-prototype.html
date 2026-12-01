@@ -228,7 +228,7 @@ body[data-view=old] .goto{display:flex}
     <div class="card">
       <h2>键位与输入</h2>
       <table>
-        <tr><th>⇧⇧</th><td>开 / 关浮层。两次 <code>keydown</code> 间隔 ≤400ms、忽略 <code>event.repeat</code>、中间夹任何非 Shift 键就清零</td></tr>
+        <tr><th>⇧⇧</th><td>打开浮层（只开不关，关走 <code>Esc</code>）。两次 <code>keydown</code> 间隔 ≤400ms、忽略 <code>event.repeat</code>、中间夹任何非 Shift 键就清零</td></tr>
         <tr><th>Tab</th><td><b>补全</b>：把选中的候选填进输入框，目录补到结尾斜杠（<code>~/Cod</code> → <code>~/Code/</code>），接着能继续往下打</td></tr>
         <tr><th>⇧Tab</th><td>在「全部 · 路径与文件 · 设置 · 命令」之间换一档（Tab 让给补全，两个键不抢同一个动作）</td></tr>
         <tr><th>~ / 开头</th><td>输入以 <b>~</b> 或 <b>/</b> 开头＝明确在打路径：列表换成该目录的直接子项做前缀补全，不掺记忆目录、不出递归行</td></tr>
@@ -810,8 +810,7 @@ document.addEventListener('keydown', (event) => {
   if (lastShift && gap <= 400) {
     lastShift = 0;
     gapEl.textContent = `${Math.round(gap)}ms ✓`;
-    if (state.open) close();
-    else openPalette();
+    openPalette();
     return;
   }
   lastShift = now;

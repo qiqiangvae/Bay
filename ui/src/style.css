@@ -1724,9 +1724,11 @@ html[data-theme="dark"] .ed-card .art { background: linear-gradient(165deg, #3a3
 .sempty .snew { margin-top: 12px; padding: 0 14px; }
 
 /* ========== 快捷搜索浮层（⇧⇧） ========== */
-.palette { position: fixed; inset: 0; z-index: 90; display: flex; align-items: flex-start; justify-content: center; padding-top: 8vh; background: rgba(0, 0, 0, 0.22); backdrop-filter: blur(2px); }
-.palette[hidden] { display: none; }
-.pal { width: min(660px, calc(100vw - 56px)); max-height: min(70vh, 620px); display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; background: var(--list); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.42), 0 0 0 0.5px var(--line); }
+/* 显隐用 visibility 而不是 display：这台机器的 WebKit 里，display:none 起家的定位浮层
+   从隐藏切到显示时不会重绘（点了按钮能开、快捷键打开就空屏）。元素常驻渲染树就没这个问题。 */
+.palette { position: fixed; inset: 0; z-index: 90; display: block; padding-top: 8vh; background: rgba(0, 0, 0, 0.22); visibility: hidden; }
+.palette.on { visibility: visible; }
+.pal { width: min(660px, calc(100vw - 56px)); margin: 0 auto; max-height: min(70vh, 620px); display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; background: var(--list); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.42), 0 0 0 0.5px var(--line); }
 .palq { flex: none; display: flex; align-items: center; gap: 9px; height: 44px; padding: 0 14px; border-bottom: 0.5px solid var(--line); color: var(--dim); }
 .palq .g { flex: none; }
 .palinput { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 15px; outline: none; user-select: text; }

@@ -4821,6 +4821,7 @@ function wireFileDrop(): void {
 }
 
 function wireUiEvents(): void {
+
   wireDrag();
   wireGripDrag();
   wireSidebarResize();
@@ -5755,13 +5756,12 @@ const doubleShift = createDoubleShift();
 function onKeyDown(event: KeyboardEvent): void {
   // 演示态先吃自己的键：Esc 退出、⌘+ / ⌘− 调字号；其余按键演示里没有可操作的东西。
   if (demoKeydown(event)) return;
-  // ⇧⇧ 开关快捷搜索浮层。判定（忽略长按重复、输入法组合、400ms 窗口）在浮层模块里。
+  // ⇧⇧ 只负责「开」，关是 Esc 或点浮层外面。
+  // 不做开/关切换：keydown 一旦被重复派发（多个监听器、输入法合成的连发），
+  // 切换式逻辑会开一下又自己关掉，症状就是「按了没反应」。
   if (doubleShift.key(event, performance.now())) {
     event.preventDefault();
-    if (paletteOpen()) closePalette();
-    else openPalette();
-    if (paletteOpen()) closePalette();
-    else openPalette();
+    openPalette();
     return;
   }
   if (event.key !== 'Shift') doubleShift.other();

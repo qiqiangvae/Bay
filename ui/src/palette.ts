@@ -114,13 +114,12 @@ export function wirePalette(next: PaletteHost): void {
 
 export function openPalette(scope?: PaletteScope): void {
   if (!host) return;
-  build();
-  if (!shell) return;
+  const panel = build();
   view.open = true;
+  panel.classList.add('on');
   view.scope = scope ?? 'all';
   view.sel = 0;
   view.settings = null;
-  shell.hidden = false;
   if (input) input.value = '';
   view.query = '';
   view.deep = null;
@@ -138,25 +137,17 @@ export function closePalette(): void {
   view.kidReq = '';
   view.kidDir = '';
   cancelDeep();
-  if (shell) shell.hidden = true;
+  if (shell) shell.classList.remove('on');
   input?.blur();
 }
 
 /* ============================== DOM ============================== */
 
-function build(): void {
-  if (shell) return;
-  shell = document.createElement('div');
-  shell.className = 'palette';
-  shell.hidden = true;
-  shell.innerHTML =
-    '<div class="pal" role="dialog" aria-modal="true" aria-label="搜索">' +
-    `<div class="palq">${I.search}<input class="palinput" aria-label="搜索路径、文件、设置或命令" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>` +
-    '<div class="scopes" role="tablist"></div>' +
-    '<div class="pallist" role="listbox" aria-label="候选"></div>' +
-    '<div class="palfoot"></div>' +
-    '</div>';
-  document.body.append(shell);
+/** 取 HTML 里那份骨架并接一次事件：节点在 HTML 里，WebView 才会在首帧把它画出来。 */
+function build(): HTMLElement {
+  if (shell) return shell;
+  shell = document.getElementById('palette');
+  if (!shell) throw new Error('缺少 #palette 骨架');
   input = shell.querySelector<HTMLInputElement>('.palinput');
   scopeRow = shell.querySelector<HTMLElement>('.scopes');
   listEl = shell.querySelector<HTMLElement>('.pallist');
@@ -185,6 +176,7 @@ function build(): void {
     if (!row) return;
     run(row, event.metaKey || event.ctrlKey ? 'split' : event.shiftKey ? 'group' : 'current');
   });
+  return shell;
 }
 
 /* ============================== 输入与键盘 ============================== */
