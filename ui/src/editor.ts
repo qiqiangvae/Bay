@@ -9,8 +9,9 @@ import {
   type DecorationSet,
   type ViewUpdate,
 } from '@codemirror/view';
-import { HighlightStyle, StreamLanguage, syntaxHighlighting } from '@codemirror/language';
+import { HighlightStyle, StreamLanguage, indentOnInput, syntaxHighlighting } from '@codemirror/language';
 import { deleteMarkupBackward, insertNewlineContinueMarkup, markdown, markdownLanguage } from '@codemirror/lang-markdown';
+import { indentationMarkers } from '@replit/codemirror-indentation-markers';
 import { json } from '@codemirror/lang-json';
 import { yaml } from '@codemirror/lang-yaml';
 import { properties as propertiesMode } from '@codemirror/legacy-modes/mode/properties';
@@ -348,13 +349,36 @@ function readingExtension(doc: EditorDoc): Extension {
   ];
 }
 
+/**
+ * 缩进参考线只给 JSON / YAML：这两类的缩进就是语义，还有 `}` / `]` 回退对齐。
+ * 颜色必须显式传：包的默认色挂在 `EditorView.baseTheme` 的 `&light` / `&dark` 上，
+ * 而 Bay 从不给 CodeMirror 设 dark facet（皮肤与明暗翻的是 `:root[data-theme]`），
+ * 深色皮肤会拿到浅色默认值。传 CSS 变量就跟着三套皮肤 × 明暗走，不用每个皮肤各写一套。
+ */
+function indentGuides(name: string): Extension {
+  const kind = highlightKind(name);
+  if (kind !== 'json' && kind !== 'yaml') return [];
+  return indentationMarkers({
+    colors: {
+      light: 'var(--guide)',
+      dark: 'var(--guide)',
+      activeLight: 'var(--guide-active)',
+      activeDark: 'var(--guide-active)',
+    },
+    markerType: 'fullScope',
+    hideFirstIndent: false,
+    // 它按光标所在层级把那一列在所有同级块上一起高亮（不是只亮当前块），而且光标每动一行都要重算装饰。
+    highlightActiveBlock: false,
+  });
+}
+
 /** 形态相关的扩展：可编辑性、装饰、行号、编辑键位。换形态只 reconfigure 这一份。 */
 function modeExtension(doc: EditorDoc): Extension {
   if (doc.mode === 'preview') return readingExtension(doc);
   if (doc.mode === 'live' && isMarkdownName(doc.path)) {
     return [decorationPlugin(false, dirOf(doc.path)), tableField(false), editKeymap(doc)];
   }
-  return [lineNumbers(), highlightActiveLineGutter(), editKeymap(doc)];
+  return [lineNumbers(), highlightActiveLineGutter(), indentGuides(doc.path), editKeymap(doc)];
 }
 
 /* ============================== 代码高亮 ============================== */
@@ -421,6 +445,9 @@ function extensionsFor(doc: EditorDoc, pageId: string): Extension[] {
       },
     }),
     ...findBar(),
+    // 打 `}` / `]` 时按语法回退缩进（这两条规则在 JSON / YAML 语言包里就声明了，之前没人消费）。
+    // 参考线的列宽读的是 indentUnit 的默认值（2 空格），正好跟「格式化」的口径一致，不用再钉一遍。
+    indentOnInput(),
     languageOf(baseName(doc.path)),
     modeOf.of(modeExtension(doc)),
   ];
