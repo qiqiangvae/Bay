@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bay — macOS 文件管理器</title>
-<meta name="description" content="像 Arc 一样组织目录，像终端一样一屏对照。工作区 × 面板区 × 标签三层组织，方向分栏，全键盘文件操作；内置 Agent，选中文件右键即译。Rust 写本体，界面用系统自带 WebView，安装包 11.3 MB。">
+<meta name="description" content="像 Arc 一样组织目录，像终端一样一屏对照。工作区 × 面板区 × 标签三层组织，方向分栏，全键盘文件操作；内置 Agent，选中文件右键即译。Rust 写本体，界面用系统自带 WebView，安装包 11.4 MB。">
 <meta name="theme-color" content="#0e6f66">
 <meta property="og:title" content="Bay — macOS 文件管理器">
-<meta property="og:description" content="像 Arc 一样组织目录，像终端一样一屏对照。内置 Agent 与翻译；Rust 写本体，不打包浏览器，装的是 11.3 MB。">
+<meta property="og:description" content="像 Arc 一样组织目录，像终端一样一屏对照。内置 Agent 与翻译；Rust 写本体，不打包浏览器，装的是 11.4 MB。">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://bay.qiqiang.online/">
 <meta property="og:image" content="https://bay.qiqiang.online/icon.png">
@@ -259,14 +259,14 @@ footer .fine{font-size:11.5px;color:var(--faint)}
       <a href="#install">安装</a>
     </nav>
     <button class="theme-btn" id="themeBtn" type="button" aria-label="切换明暗"></button>
-    <a class="btn primary" href="#install">下载 v0.1.15</a>
+    <a class="btn primary" href="#install">下载 v0.1.16</a>
   </div>
 </header>
 
 <!-- ===================== Hero ===================== -->
 <section class="hero">
   <div class="wrap">
-    <div class="eyebrow rv"><i></i>v0.1.15 · macOS 12 起 · Intel 与 Apple 芯片通用</div>
+    <div class="eyebrow rv"><i></i>v0.1.16 · macOS 12 起 · Intel 与 Apple 芯片通用</div>
     <h1 class="rv">像 Arc 一样组织目录，<br>像终端一样<em>一屏对照</em>。</h1>
     <p class="lede rv">工作区 × 面板区 × 标签三层组织，侧栏把固定与临时分开；⌘D 方向分栏，几个目录摆在一屏里对着搬。内置 Agent：面板里直接对话，选中文件右键即译，原文与译文逐段对照。</p>
     <div class="cta rv">
@@ -389,8 +389,8 @@ footer .fine{font-size:11.5px;color:var(--faint)}
     <div class="grid2 rv">
       <div class="feat">
         <h3>存盘前先停下来问一句</h3>
-        <p>存盘时发现文件在磁盘上被外部改过，编辑面板就停住并给出两条路：载入磁盘，或者保留我的。默认不会拿旧内容盖掉新内容。</p>
-        <p>实时态里行内标记跟着光标露出：点某一行会先把 <code>**</code> 这类标记摆出来，一打字就收回；表格单元格点进去就能原地改，<span class="kbd">Esc</span> 放弃。查找替换是自家那条窄栏，中文标签、就地计数。</p>
+        <p>文件在磁盘上被外部改过，面板顶部当场挂一条横幅：载入磁盘，或者保留我的——不用等到存盘才发现。换文件、关标签、退出之前都会先补存一次，写不下去就停在原地问你，不静默丢字。</p>
+        <p>实时态里行内标记跟着光标露出：点某一行会先把 <code>**</code> 这类标记摆出来，一打字就收回；表格单元格点进去就能原地改，<span class="kbd">Esc</span> 放弃。查找替换是自家那条窄栏，中文标签、就地计数。本地图片直接在面板里画成图（漏写 <code>!</code> 的链接也算），任务清单是可勾的方框；状态区常驻「行:列」，正文字号与长行折行在设置 › 编辑器 里调。</p>
         <p>Agent 只看不改，改这一下始终是你按下去的。</p>
       </div>
       <div class="art edp">
@@ -460,8 +460,8 @@ footer .fine{font-size:11.5px;color:var(--faint)}
 
     <div class="grid2 rv">
       <div class="feat">
-        <h3>装的是 11.3 MB，不是一百多兆</h3>
-        <p>Electron 一类应用要把整个 Chromium 打进安装包；Bay 用系统里已经有的那个 WebView，只带自己的 Rust 本体：dmg 11.3 MB，解开整包 35.9 MB，可执行文件 35.8 MB——Intel 与 Apple 芯片各一份。</p>
+        <h3>装的是 11.4 MB，不是一百多兆</h3>
+        <p>Electron 一类应用要把整个 Chromium 打进安装包；Bay 用系统里已经有的那个 WebView，只带自己的 Rust 本体：dmg 11.4 MB，解开整包 36.0 MB，可执行文件 35.9 MB——Intel 与 Apple 芯片各一份。</p>
         <p>包里除了这两样没别的：可执行文件，和一张图标。连放浏览器框架的目录都没有。</p>
       </div>
       <div class="art">
@@ -479,7 +479,7 @@ footer .fine{font-size:11.5px;color:var(--faint)}
             <div class="r">随系统更新</div>
           </div>
         </div>
-        <p class="basecap">35.9 MB · Contents 里只有 MacOS、Resources、Info.plist</p>
+        <p class="basecap">36.0 MB · Contents 里只有 MacOS、Resources、Info.plist</p>
       </div>
     </div>
 
@@ -487,7 +487,7 @@ footer .fine{font-size:11.5px;color:var(--faint)}
       <div class="step">
         <span class="n">原生</span>
         <h4>调的是 AppKit 本身</h4>
-        <p>拖到 Finder 用的是真正的拖动会话，剪贴板读写走 NSPasteboard，在 Finder 中显示、用别的应用打开走 NSWorkspace，目录被外部改动靠 FSEvents 通知——不是模拟点击，也不靠轮询。</p>
+        <p>拖到 Finder 用的是真正的拖动会话，剪贴板读写走 NSPasteboard，在 Finder 中显示、用别的应用打开走 NSWorkspace，目录被外部改动靠 FSEvents 通知——不是模拟点击，也不靠轮询。菜单栏也是原生 NSMenu：文件 / 显示 / 帮助只搬界面已有的动作，勾选状态由界面推回系统菜单。</p>
       </div>
       <div class="step">
         <span class="n">自己动手</span>
@@ -506,7 +506,7 @@ footer .fine{font-size:11.5px;color:var(--faint)}
       <span class="sep"></span>
       <span>直接依赖 14 个</span>
       <span class="sep"></span>
-      <span>116 个单元测试</span>
+      <span>122 个单元测试</span>
       <span class="sep"></span>
       <span>MIT，源码全在 GitHub</span>
     </div>
@@ -542,8 +542,8 @@ footer .fine{font-size:11.5px;color:var(--faint)}
       </div>
     </div>
     <div class="dl-row rv">
-      <span class="nm">Bay_0.1.15_universal.dmg</span>
-      <span class="sz">11.3 MB · macOS 12+ · 通用二进制 · 不想用 brew 就走这条</span>
+      <span class="nm">Bay_0.1.16_universal.dmg</span>
+      <span class="sz">11.4 MB · macOS 12+ · 通用二进制 · 不想用 brew 就走这条</span>
       <span class="sp"></span>
       <a class="btn primary" href="https://github.com/qiqiangvae/Bay/releases">前往下载</a>
     </div>
@@ -559,7 +559,7 @@ footer .fine{font-size:11.5px;color:var(--faint)}
     <p class="meta rv" style="margin-top:18px">
       <span>数据存在 ~/Library/Application Support</span>
       <span>卸载：拖进废纸篓，或 brew uninstall --cask bay</span>
-      <span>帮助与更新日志在应用里</span>
+      <span>帮助与更新日志在应用里，更新后第一次启动会把更新日志打开</span>
     </p>
   </div>
 </section>
