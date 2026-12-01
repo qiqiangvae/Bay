@@ -115,7 +115,8 @@ export function wirePalette(next: PaletteHost): void {
   host = next;
 }
 
-export function openPalette(scope?: PaletteScope): void {
+/** `query` 是替别人打开时带进来的那段字（欢迎页输入框回车转交），原样落进输入框再走一遍正常流程。 */
+export function openPalette(scope?: PaletteScope, query = ''): void {
   if (!host) return;
   const panel = build();
   view.open = true;
@@ -123,8 +124,9 @@ export function openPalette(scope?: PaletteScope): void {
   view.scope = scope ?? 'all';
   view.sel = 0;
   view.settings = null;
-  if (input) input.value = '';
-  view.query = '';
+  const seeded = normalizeQuery(query);
+  if (input) input.value = seeded;
+  view.query = seeded;
   view.deep = null;
   view.kids = [];
   view.kidsDir = '';

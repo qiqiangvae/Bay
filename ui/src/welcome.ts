@@ -1,4 +1,4 @@
-import { esc } from './format';
+import { esc, expand } from './format';
 import { t } from './i18n';
 import { I } from './icons';
 import { ws } from './state';
@@ -6,7 +6,7 @@ import { ws } from './state';
 /**
  * 欢迎页：没有路径的落地页——新建面板区拿不到目录（焦点不是目录页、自定义路径不可用）时就落在这里。
  * 一个大的路径输入框 + 八条高频快捷键 + 三条小贴士；输入路径回车后这块面板换成目录页（由 main 换页）。
- * 输入框是页面内容（可粘贴整条路径），不是窗口入口——找路径 / 文件 / 设置 / 命令都走 ⇧⇧ 那个浮层。
+ * 不是已存在目录的输入不在这里报错，转交 ⇧⇧ 浮层带着那段字去搜——候选只有浮层那一份。
  * 它不与别的面板共存：面板区里出现第二块面板时由 workspace 的 splitIntoGroup 让它先关掉。
  */
 
@@ -63,4 +63,14 @@ export function welcomePaneHTML(pageId: string): string {
 export function setWelcomeError(pageId: string, message: string): void {
   const line = document.querySelector<HTMLElement>(`[data-welcome-error="${CSS.escape(pageId)}"]`);
   if (line) line.textContent = message;
+}
+
+/**
+ * 回车之后往哪走：像路径的字（`~` 或 `/` 开头）返回规范化后的绝对路径，存不存在由调用方问磁盘；
+ * 其余返回 null——那不是路径，是搜索词，交给 ⇧⇧。
+ */
+export function welcomeTarget(raw: string, home: string): string | null {
+  const target = expand(raw, home);
+  if (!target.startsWith('/')) return null;
+  return target.replace(/\/+$/, '') || '/';
 }
