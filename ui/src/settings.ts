@@ -31,6 +31,7 @@ import {
   FILE_ICON_THEMES,
   GLASS_TIERS,
   LIST_DENSITIES,
+  LIST_FONT_WEIGHTS,
   LIST_TEXT_SIZES,
   PIN_PATH_STYLES,
   SKIN_LABEL,
@@ -51,6 +52,7 @@ import {
   freezeSaves,
   hooks,
   listFontSize,
+  listFontWeight,
   prefChanged,
   prefDefault,
   rowHeight,
@@ -72,6 +74,7 @@ import type {
   FileIconTheme,
   GlassTier,
   ListDensity,
+  ListFontWeight,
   ListTextSize,
   NewGroupMode,
   PinPathStyle,
@@ -103,6 +106,7 @@ const PALETTE_LABEL: Record<AppIconPalette, string> = { graphite: '石墨', pape
 const CAT_FLAVOR_LABEL: Record<CatFlavor, string> = { auto: '跟随主题', latte: 'Latte', frappe: 'Frappé', macchiato: 'Macchiato', mocha: 'Mocha' };
 const DENSITY_LABEL: Record<ListDensity, string> = { ultra: '极致紧凑', compact: '紧凑', normal: '标准', comfy: '宽松' };
 const TEXT_SIZE_LABEL: Record<ListTextSize, string> = { small: '小', normal: '标准', large: '大' };
+const FONT_WEIGHT_LABEL: Record<ListFontWeight, string> = { regular: '常规', medium: '中等', bold: '加粗' };
 const EDITOR_MODE_LABEL: Record<EditorMode, string> = { edit: '编辑', preview: '预览', live: '实时' };
 
 /** 新建面板区装什么：五行单选，顺序即设置里的顺序。 */
@@ -514,7 +518,7 @@ function listModule(): ModuleSpec {
     name: '文件列表',
     icon: 'list',
     blurb: '每条目录页怎么排、怎么显示。',
-    keys: ['listDensity', 'listTextSize', 'fontFamily', 'showHidden', 'defaultMode', 'defaultSort'],
+    keys: ['listDensity', 'listTextSize', 'listFontWeight', 'fontFamily', 'showHidden', 'defaultMode', 'defaultSort'],
     groups: [
       {
         title: '列表',
@@ -544,6 +548,15 @@ function listModule(): ModuleSpec {
             title: '字体',
             desc: '选一个系统字体；没装时退回系统默认。',
             control: () => fontRow(),
+          },
+          {
+            kind: 'row',
+            keys: ['listFontWeight'],
+            title: '字重',
+            desc: '列表正文多粗；表头、图标名与重命名输入框一起变。',
+            control: () =>
+              seg('listFontWeight', store.listFontWeight, LIST_FONT_WEIGHTS.map((weight) => [weight, FONT_WEIGHT_LABEL[weight]])) +
+              `<span class="val num">${listFontWeight()}</span>`,
           },
           {
             kind: 'row',
@@ -1596,6 +1609,12 @@ export function applySetting(key: string, value: string): boolean {
       if (LIST_TEXT_SIZES.includes(value as ListTextSize)) store.listTextSize = value as ListTextSize;
       applySizes();
       // 说明里的「当前 N px」也要跟着变。
+      rebuild = true;
+      break;
+    case 'listFontWeight':
+      if (LIST_FONT_WEIGHTS.includes(value as ListFontWeight)) store.listFontWeight = value as ListFontWeight;
+      applySizes();
+      // 行尾的 400/500/600 也要跟着变。
       rebuild = true;
       break;
     case 'editorFontSize': {

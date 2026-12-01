@@ -39,6 +39,8 @@ export type PinPathStyle = 'fold' | 'initial' | 'ellipsis';
 export type ListDensity = 'ultra' | 'compact' | 'normal' | 'comfy';
 /** 文件列表的文字大小：小 / 标准 / 大，对应三档字号。 */
 export type ListTextSize = 'small' | 'normal' | 'large';
+/** 文件列表的字重：常规 / 中等 / 加粗，对应 400 / 500 / 600。 */
+export type ListFontWeight = 'regular' | 'medium' | 'bold';
 /** 外部应用：终端或编辑器，按 bundle id 记住选择。 */
 export type ExternalAppKind = 'terminal' | 'editor';
 export type ExternalApp = { id: string; name: string };

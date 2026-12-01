@@ -36,8 +36,8 @@ body {
   --sel-dim: rgba(0, 0, 0, 0.13);
   /* 侧栏宽度由 applySizes 写到 :root；三条列宽是没拖过的面板的默认值，拖过的面板自己写内联变量 */
   --sb-w: 246px; --rail-w: 80px; --c-date: 118px; --c-size: 76px; --c-kind: 96px;
-  /* 文件列表外观（行高 / 字号 / 字体栈）：同样由 applySizes 写，默认值与 state.ts 对齐 */
-  --row-h: 28px; --list-fs: 12.5px;
+  /* 文件列表外观（行高 / 字号 / 字重 / 字体栈）：同样由 applySizes 写，默认值与 state.ts 对齐 */
+  --row-h: 28px; --list-fs: 12.5px; --list-fw: 400;
   /* 拖动动效：一条缓动、三档时长——反馈 / 进出 / 落位。只给拖动相关的过渡用。 */
   --ease: cubic-bezier(0.2, 0.9, 0.3, 1); --d1: 110ms; --d2: 160ms;
   --list-ff: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
@@ -770,7 +770,7 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 @container ph (max-width: 470px) {
   .maxchip .go { display: none; }
 }
-.list { flex: 1; overflow: auto; position: relative; font-family: var(--list-ff); }
+.list { flex: 1; overflow: auto; position: relative; font-family: var(--list-ff); font-weight: var(--list-fw); }
 .head { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: var(--cols); height: 24px; align-items: center; padding-right: 10px; background: var(--bg-head); border-bottom: 0.5px solid var(--line); color: var(--dim); font-size: calc(var(--list-fs) - 1px); }
 .head > div { position: relative; display: flex; align-items: center; gap: 3px; padding-left: 8px; align-self: stretch; overflow: visible; white-space: nowrap; }
 /* 列宽手柄：14px 热区骑在列边界上（左右各 7px，满表头高）；指针一进表头三条缝先显形，压上去变强调色。 */
