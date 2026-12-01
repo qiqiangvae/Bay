@@ -23,6 +23,12 @@ export function splitQuery(raw: string): { dir: string; leaf: string } | null {
   return { dir: raw.slice(0, at + 1), leaf: raw.slice(at + 1) };
 }
 
+/**
+ * 补全候选里的隐藏项要不要露：面板开了「显示隐藏文件」，或者用户自己把「.」打在点上。
+ * 空叶子（`~/`）不给点开头的一堆——不然每敲一次路径都被 `.DS_Store` 这类东西先占屏。
+ */
+export const dotEntryVisible = (leaf: string, showHidden: boolean): boolean => showHidden || leaf.startsWith('.');
+
 /** 子序列命中打分：连续命中加分、跳过的字符扣分；不命中返回 NaN（分数本身可以是负的）。 */
 export function pathScore(needle: string, text: string): number {
   if (!needle) return 0;
