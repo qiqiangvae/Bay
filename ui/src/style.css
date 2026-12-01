@@ -1772,5 +1772,15 @@ html[data-theme="dark"] .ed-card .art { background: linear-gradient(165deg, #3a3
 .palfoot { flex: none; display: flex; align-items: center; gap: 13px; padding: 6px 14px; border-top: 0.5px solid var(--line); font-size: 10.5px; color: var(--dim); background: var(--bg-head); }
 .palfoot b { font: 9.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 4px; border-radius: 3px; border: 0.5px solid var(--line); color: var(--text); font-weight: 500; margin-right: 3px; }
 .palfoot .sp { margin-left: auto; }
-/* 从浮层跳到设置页那一行：落点闪一下，别让人自己找 */
-.setrow.flash { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 8px; }
+/* 从浮层跳到设置页那一行：落点闪两下，别让人自己找。
+   描边用 inset box-shadow 画在行内：.setrows 有 overflow:hidden，行外的 outline 会被裁掉左右两边，
+   只剩上下两条横线。1.4s 与 revealSetting 里摘 class 的 setTimeout 对齐。 */
+@keyframes setFlash {
+  0% { box-shadow: inset 0 0 0 0 var(--accent); background-color: transparent; }
+  12%, 44% { box-shadow: inset 0 0 0 2px var(--accent); background-color: var(--accent-soft); }
+  58% { box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0); background-color: transparent; }
+  74% { box-shadow: inset 0 0 0 2px var(--accent); background-color: var(--accent-soft); }
+  100% { box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0); background-color: transparent; }
+}
+.setrow.flash { animation: setFlash 1.4s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .setrow.flash { animation: none; box-shadow: inset 0 0 0 2px var(--accent); background-color: var(--accent-soft); } }

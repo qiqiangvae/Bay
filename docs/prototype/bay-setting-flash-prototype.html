@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 设置页落点闪烁（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+body{
+  margin:0;padding:18px 22px 30px;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1200px 700px at 8% 4%,#2b3a33 0%,transparent 58%),
+    radial-gradient(900px 600px at 94% 96%,#243038 0%,transparent 62%),
+    linear-gradient(155deg,#12161a,#1d2429 55%,#151a1e);
+}
+/* 令牌抄 ui/src/style.css（值与当前 app 一致） */
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --list:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#1f8f81; --accent-sel:#17786c;
+  --chip:rgba(0,0,0,.055); --accent-soft:rgba(31,143,129,.13); --seg-on:#fff;
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#3fb6a8; --accent-sel:#17786c;
+  --chip:rgba(255,255,255,.09); --accent-soft:rgba(63,182,168,.2); --seg-on:rgba(255,255,255,.22);
+}
+
+/* ====== 页面外壳（原型专用） ====== */
+.shell{width:min(100%,1180px);margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.top{display:flex;align-items:flex-end;gap:12px;color:#fff;flex-wrap:wrap}
+.top>div:first-child{flex:1 1 auto;min-width:0}
+.top h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.2px}
+.top p{margin:4px 0 0;font-size:12px;line-height:1.7;color:rgba(255,255,255,.62);max-width:92ch}
+.topctl{display:flex;align-items:center;gap:8px;margin-left:auto}
+.tbtn{height:26px;padding:0 10px;border:.5px solid rgba(255,255,255,.22);border-radius:7px;background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:12px;cursor:pointer}
+.tbtn:hover{background:rgba(255,255,255,.16)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:980px){.grid{grid-template-columns:1fr}}
+.card{background:rgba(255,255,255,.055);border:.5px solid rgba(255,255,255,.12);border-radius:11px;padding:13px 15px 15px;color:rgba(255,255,255,.78)}
+.chead{display:flex;align-items:baseline;gap:8px;margin:0 0 10px}
+.chead h2{margin:0;font-size:12px;font-weight:600;color:#fff;letter-spacing:.2px}
+.chead .tag{font:10px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;border-radius:4px;background:rgba(255,255,255,.1);color:rgba(255,255,255,.7)}
+.chead .tag.bad{background:rgba(215,0,21,.3);color:#ffb9b3}
+.chead .replay{margin-left:auto;height:23px;padding:0 9px;border:.5px solid rgba(255,255,255,.2);border-radius:6px;background:rgba(255,255,255,.07);color:#fff;font:inherit;font-size:11px;cursor:pointer}
+.chead .replay:hover{background:rgba(255,255,255,.15)}
+.cnote{margin:0 0 11px;font-size:11.5px;line-height:1.6;color:rgba(255,255,255,.5)}
+.cnote code{font:10.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;padding:1px 4px;border-radius:4px;background:rgba(255,255,255,.09);color:rgba(255,255,255,.8)}
+
+/* ====== 设置页本体（照 app 的 .setgroup/.setrows/.setrow/.seg） ====== */
+.setwrap{background:var(--bg);border-radius:10px;padding:13px 15px 15px;color:var(--text)}
+.grphead{margin:0 0 8px}
+.grptitle{margin:0;font-size:12px;font-weight:600;letter-spacing:0}
+.grpdesc{margin:3px 0 0;font-size:11.5px;line-height:1.5;color:var(--dim)}
+.setrows{border:.5px solid var(--line);border-radius:10px;overflow:hidden;background:var(--list)}
+.setrows>*+*{border-top:.5px solid var(--line)}
+.setrow{position:relative;display:flex;align-items:center;gap:18px;width:100%;min-height:42px;padding:9px 14px;border:0;background:none;color:inherit;font:inherit;font-size:12.5px;text-align:left}
+.lbl{flex:1;min-width:0}
+.rowt{display:flex;align-items:center;gap:7px;min-width:0}
+.rowt b{font-weight:500}
+.desc{display:block;margin-top:2px;font-size:11.5px;line-height:1.5;color:var(--dim)}
+.modot{display:inline-block;width:5px;height:5px;flex:none;border-radius:50%;background:var(--accent);opacity:.9}
+.ctl{flex:none;display:flex;align-items:center;gap:7px;margin-left:auto}
+.seg{display:flex;gap:1px;flex:none;padding:1px;border-radius:7px;background:var(--chip)}
+.seg button{height:24px;min-width:32px;padding:0 10px;border:0;border-radius:6px;background:transparent;color:var(--text);font:inherit;font-size:11.5px;cursor:default}
+.seg button.on{background:var(--seg-on);font-weight:500;box-shadow:0 1px 2px rgba(0,0,0,.14)}
+
+/* ====== 现在线上的做法：outline 被 .setrows 的 overflow:hidden 裁掉左右两边 ====== */
+@keyframes flashOutline{
+  0%,100%{outline-color:transparent}
+  14%,46%{outline-color:var(--accent)}
+}
+.setrows.outlinefix .setrow.flash{outline:2px solid var(--accent);outline-offset:2px;border-radius:8px}
+
+/* A 内描边，闪两下（描边画在行内，overflow:hidden 裁不到） */
+@keyframes flashRing{
+  0%{box-shadow:inset 0 0 0 0 var(--accent)}
+  12%{box-shadow:inset 0 0 0 2px var(--accent)}
+  44%{box-shadow:inset 0 0 0 2px var(--accent)}
+  56%{box-shadow:inset 0 0 0 2px rgba(0,0,0,0)}
+  74%{box-shadow:inset 0 0 0 2px var(--accent)}
+  100%{box-shadow:inset 0 0 0 2px rgba(0,0,0,0)}
+}
+/* B 内描边 + 底色，两下一起呼吸 */
+@keyframes flashRingFill{
+  0%{box-shadow:inset 0 0 0 0 var(--accent);background-color:transparent}
+  12%{box-shadow:inset 0 0 0 2px var(--accent);background-color:var(--accent-soft)}
+  44%{box-shadow:inset 0 0 0 2px var(--accent);background-color:var(--accent-soft)}
+  58%{box-shadow:inset 0 0 0 2px rgba(0,0,0,0);background-color:transparent}
+  74%{box-shadow:inset 0 0 0 2px var(--accent);background-color:var(--accent-soft)}
+  100%{box-shadow:inset 0 0 0 2px rgba(0,0,0,0);background-color:transparent}
+}
+/* C 左缘竖条 + 底色，一次淡出，比 A/B 收敛 */
+@keyframes flashBar{
+  0%{box-shadow:inset 3px 0 0 0 var(--accent);background-color:transparent}
+  16%{box-shadow:inset 3px 0 0 0 var(--accent);background-color:var(--accent-soft)}
+  100%{box-shadow:inset 3px 0 0 0 rgba(0,0,0,0);background-color:transparent}
+}
+/* 1.4s 闪完，后面留空档循环播（app 里是 1400ms 后摘 class，不会循环） */
+.vA .setrow.flash{animation:flashRing 3s ease-out infinite both}
+.vB .setrow.flash{animation:flashRingFill 3s ease-out infinite both}
+.vC .setrow.flash{animation:flashBar 3s ease-out infinite both}
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="top">
+    <div>
+      <h1>设置页落点闪烁</h1>
+      <p>从 ⇧⇧ 搜到某条设置跳过来，落点那一行要让人一眼看见。现在用的是 <code style="font:10.5px ui-monospace,Menlo,monospace;color:rgba(255,255,255,.8)">outline-offset:2px</code>，
+      而卡片 <code style="font:10.5px ui-monospace,Menlo,monospace;color:rgba(255,255,255,.8)">.setrows</code> 带 <code style="font:10.5px ui-monospace,Menlo,monospace;color:rgba(255,255,255,.8)">overflow:hidden</code>，左右两条描边被裁掉，只剩上下两条横线。下面 A/B/C 都把描边画进行内。</p>
+    </div>
+    <div class="topctl"><button class="tbtn" id="theme">深色</button></div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="chead"><h2>0 现在（有 bug）</h2><span class="tag bad">outline 被裁</span><button class="replay">重播</button></div>
+      <p class="cnote">描边在行外 2px，被卡片裁掉左右，只剩上下两条线。</p>
+      <div class="setwrap">
+        <div class="grphead"><p class="grptitle">结构与材质</p><p class="grpdesc">先挑窗口结构，明暗另选。</p></div>
+        <div class="setrows outlinefix" data-flash>
+          <div class="setrow"><div class="lbl"><div class="rowt"><b>主题</b><span class="modot"></span></div><span class="desc">先挑窗口结构，明暗另选。</span></div><div class="ctl"><div class="seg"><button>原生</button><button class="on">液态玻璃</button><button>Islands</button></div></div></div>
+          <div class="setrow flash"><div class="lbl"><div class="rowt"><b>玻璃档位</b></div><span class="desc">Clear 让壁纸颜色透进列表；Regular 更实。</span></div><div class="ctl"><div class="seg"><button class="on">Regular</button><button>Clear</button></div></div></div>
+          <div class="setrow"><div class="lbl"><div class="rowt"><b>图标配色</b><span class="modot"></span></div><span class="desc">应用图标的底色，五档挑一个。</span></div><div class="ctl"><div class="seg"><button class="on">A</button><button>B</button><button>C</button></div></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="chead"><h2>A 内描边，闪两下</h2><span class="tag">推荐</span><button class="replay">重播</button></div>
+      <p class="cnote">2px 内描边 1.4s 内出现—压暗—再出现—淡出。只改边框，不动底色，浅色/深色皮肤都清楚。</p>
+      <div class="setwrap">
+        <div class="grphead"><p class="grptitle">结构与材质</p><p class="grpdesc">先挑窗口结构，明暗另选。</p></div>
+        <div class="setrows vA" data-flash>
+          <div class="setrow"><div class="lbl"><div class="rowt"><b>主题</b><span class="modot"></span></div><span class="desc">先挑窗口结构，明暗另选。</span></div><div class="ctl"><div class="seg"><button>原生</button><button class="on">液态玻璃</button><button>Islands</button></div></div></div>
+          <div class="setrow flash"><div class="lbl"><div class="rowt"><b>玻璃档位</b></div><span class="desc">Clear 让壁纸颜色透进列表；Regular 更实。</span></div><div class="ctl"><div class="seg"><button class="on">Regular</button><button>Clear</button></div></div></div>
+          <div class="setrow"><div class="lbl"><div class="rowt"><b>图标配色</b><span class="modot"></span></div><span class="desc">应用图标的底色，五档挑一个。</span></div><div class="ctl"><div class="seg"><button class="on">A</button><button>B</button><button>C</button></div></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="chead"><h2>B 内描边 + 底色</h2><span class="tag">最显眼</span><button class="replay">重播</button></div>
+      <p class="cnote">描边加淡底一起呼吸两下。放大屏上基本不会漏看，代价是整行闪，比 A 抢眼。</p>
+      <div class="setwrap">
+        <div class="grphead"><p class="grptitle">结构与材质</p><p class="grpdesc">先挑窗口结构，明暗另选。</p></div>
+        <div class="setrows vB" data-flash>
+          <div class="setrow"><div class="lbl"><div class="rowt"><b>主题</b><span class="modot"></span></div><span class="desc">先挑窗口结构，明暗另选。</span></div><div class="ctl"><div class="seg"><button>原生</button><button class="on">液态玻璃</button><button>Islands</button></div></div></div>
+          <div class="setrow flash"><div class="lbl"><div class="rowt"><b>玻璃档位</b></div><span class="desc">Clear 让壁纸颜色透进列表；Regular 更实。</span></div><div class="ctl"><div class="seg"><button class="on">Regular</button><button>Clear</button></div></div></div>
+          <div class="setrow"><div class="lbl"><div class="rowt"><b>图标配色</b><span class="modot"></span></div><span class="desc">应用图标的底色，五档挑一个。</span></div><div class="ctl"><div class="seg"><button class="on">A</button><button>B</button><button>C</button></div></div></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="chead"><h2>C 左缘竖条 + 底色</h2><span class="tag">最收敛</span><button class="replay">重播</button></div>
+      <p class="cnote">一条 3px 竖条从左边扫出再淡掉，整行只轻微提亮。边缘最不起眼，框感最弱。</p>
+      <div class="setwrap">
+        <div class="grphead"><p class="grptitle">结构与材质</p><p class="grpdesc">先挑窗口结构，明暗另选。</p></div>
+        <div class="setrows vC" data-flash>
+          <div class="setrow"><div class="lbl"><div class="rowt"><b>主题</b><span class="modot"></span></div><span class="desc">先挑窗口结构，明暗另选。</span></div><div class="ctl"><div class="seg"><button>原生</button><button class="on">液态玻璃</button><button>Islands</button></div></div></div>
+          <div class="setrow flash"><div class="lbl"><div class="rowt"><b>玻璃档位</b></div><span class="desc">Clear 让壁纸颜色透进列表；Regular 更实。</span></div><div class="ctl"><div class="seg"><button class="on">Regular</button><button>Clear</button></div></div></div>
+          <div class="setrow"><div class="lbl"><div class="rowt"><b>图标配色</b><span class="modot"></span></div><span class="desc">应用图标的底色，五档挑一个。</span></div><div class="ctl"><div class="seg"><button class="on">A</button><button>B</button><button>C</button></div></div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const html = document.documentElement;
+document.getElementById('theme').onclick = (e) => {
+  const dark = html.dataset.theme === 'dark';
+  html.dataset.theme = dark ? 'light' : 'dark';
+  e.currentTarget.textContent = dark ? '深色' : '浅色';
+};
+
+// 重播：摘掉 class 触发一次重排再加回去
+document.querySelectorAll('.chead .replay').forEach((btn) => {
+  btn.onclick = () => {
+    const card = btn.closest('.card');
+    card.querySelectorAll('[data-flash] .setrow.flash').forEach((row) => {
+      row.classList.remove('flash');
+      void row.offsetWidth;
+      row.classList.add('flash');
+    });
+  };
+});
+
+// 截图用：?freeze=<0..3s 的动画时间> 把动画钉在某一帧
+const freeze = new URLSearchParams(location.search).get('freeze');
+if (freeze !== null) {
+  document.querySelectorAll('[data-flash] .setrow').forEach((row) => {
+    row.style.animationDelay = `-${freeze}s`;
+    row.style.animationPlayState = 'paused';
+  });
+}
+</script>
+</body>
+</html>
