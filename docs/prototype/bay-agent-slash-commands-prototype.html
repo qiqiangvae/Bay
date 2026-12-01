@@ -145,7 +145,7 @@ body.proto {
       <div class="note">
         <h3>边界</h3>
         <ul>
-          <li>agent 没报命令（DeepSeek Harness 的 ACP 现在一条都不报）或还没连上：<b>只有三条</b>，菜单底下说一句「这个 agent 没报命令」，不留空表。</li>
+          <li>agent 还没报命令（会话刚建好那几秒，或者它压根不报——DeepSeek Harness 的 ACP 现在一条都不报）或还没连上：<b>只有三条</b>，菜单底下说一句「还没收到 agent 的命令表」，不留空表；它报上来后这一行自己消失。</li>
           <li>发送时：命中内置三条走 Bay 自己的动作；命中 agent 报的原样交给 agent（文本就带 <code>/name 参数</code>，它自己认）；都没命中照旧提示「没有这个命令」。</li>
           <li>描述用 agent 原文，<span class="ok">不翻译</span>——它们本来就是中文/英文混排的。</li>
           <li>不写进 <code>state.json</code>：命令表是每个进程现报的，重启后会话重建会再报一次。</li>
@@ -229,7 +229,7 @@ function menuHTML() {
   const list = matches(state.draft);
   if (!state.reported && !state.draft.slice(1).trim()) {
     const rows = list.map(rowHTML).join('');
-    return rows + '<div class="none">这个 agent 没报命令，只有 Bay 自己的三条。</div>';
+    return rows + '<div class="none">还没收到 agent 的命令表，先只有 Bay 自己的三条。</div>';
   }
   if (!list.length) return '';
   const shown = list.slice(0, CAP);

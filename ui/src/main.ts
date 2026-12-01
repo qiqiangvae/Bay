@@ -188,8 +188,9 @@ import {
   findOf,
   permissionOf,
   setPermission,
+  hideSlashMenu,
+  paintSlashMenu,
   slashMatches,
-  slashRowsHTML,
   slashTable,
   SLASH_ROWS,
   toggleTool,
@@ -3013,16 +3014,6 @@ function stepFind(pageId: string, dir: number): void {
   target.scrollIntoView({ block: 'nearest' });
 }
 
-/** 命令表：输入框里打 `/xxx` 时铺在对话区底部，跟 agent 认识的命令同一份。 */
-function paintSlash(pageId: string, draft: string): void {
-  const box = document.querySelector<HTMLElement>(`[data-slashfor="${pageId}"]`);
-  if (!box) return;
-  const rows = slashRowsHTML(pageId, draft);
-  box.innerHTML = rows;
-  box.hidden = !rows;
-  if (!rows) findOf(pageId).slash = 0;
-}
-
 /** 把一条命令补进输入框（不直接发送：参数还得人自己填）。 */
 function applySlash(pageId: string, name: string): void {
   setDraft(pageId, `/${name}`);
@@ -5836,7 +5827,7 @@ function wireUiEvents(): void {
       const composer = composerOf(pageId);
       send.disabled = !(box.value.trim() || composer.refs.length || composer.command);
     }
-    paintSlash(pageId, box.value);
+    paintSlashMenu(pageId);
   });
 
   // 查找框：边打边找，命中数写在右边。
@@ -6118,7 +6109,7 @@ function onKeyDown(event: KeyboardEvent): void {
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
         state.slash = (picked + (event.key === 'ArrowDown' ? 1 : -1) + shown) % shown;
-        paintSlash(pageId, composer.value);
+        paintSlashMenu(pageId);
         return;
       }
       const exact = composer.value === `/${slash[picked].name}`;
@@ -6129,7 +6120,7 @@ function onKeyDown(event: KeyboardEvent): void {
       }
       if (event.key === 'Escape') {
         event.preventDefault();
-        paintSlash(pageId, '');
+        hideSlashMenu(pageId);
         return;
       }
     }

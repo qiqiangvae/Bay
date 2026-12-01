@@ -91,7 +91,7 @@ describe('输入框的草稿与引用', () => {
     expect(composerOf(PAGE).draft).toBe('总结这两页');
 
     clearComposer(PAGE);
-    expect(composerOf(PAGE)).toEqual({ draft: '', refs: [], command: '' });
+    expect(composerOf(PAGE)).toEqual({ draft: '', refs: [], command: '', slashOff: false });
   });
 });
 
@@ -417,7 +417,7 @@ describe('查找与命令表', () => {
     expect(rows).toContain('还有 6 条');
 
     setAgentRuntime('claude', { connected: true, commands: [] });
-    expect(slashRowsHTML(page, '/')).toContain('这个 agent 没报命令');
+    expect(slashRowsHTML(page, '/')).toContain('还没收到 agent 的命令表');
   });
 });
 

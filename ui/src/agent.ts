@@ -491,21 +491,29 @@ export function findHits(pageId: string): number[] {
 }
 
 /** 输入框的草稿与「引用」的文件路径。存这儿是因为整块面板会被重画，DOM 里的字会没。 */
-export type ComposerState = { draft: string; refs: string[]; command: string };
+export type ComposerState = {
+  draft: string;
+  refs: string[];
+  command: string;
+  /** 命令表被 Esc 收起过：草稿还留着，敲下一个字再铺开，别让重画面板把它又弹出来。 */
+  slashOff: boolean;
+};
 
 const composers = new Map<string, ComposerState>();
 
 export function composerOf(pageId: string): ComposerState {
   let state = composers.get(pageId);
   if (!state) {
-    state = { draft: '', refs: [], command: '' };
+    state = { draft: '', refs: [], command: '', slashOff: false };
     composers.set(pageId, state);
   }
   return state;
 }
 
 export function setDraft(pageId: string, draft: string): void {
-  composerOf(pageId).draft = draft;
+  const state = composerOf(pageId);
+  state.draft = draft;
+  state.slashOff = false;
 }
 
 /** 拖到输入框上＝引用：只加路径，不触发任何动作，接着写指令。 */
@@ -1147,9 +1155,29 @@ export function slashRowsHTML(pageId: string, draft: string): string {
   const rest = matches.length - shipped.length;
   const more = rest > 0 ? `<div class="more">${t('还有 {n} 条 · 继续打字收窄', { n: rest })}</div>` : '';
   const none = agentConnected(pageId) && !agentTable(pageId).length
-    ? `<div class="none">${t('这个 agent 没报命令，只有 Bay 自己的三条。')}</div>`
+    ? `<div class="none">${t('还没收到 agent 的命令表，先只有 Bay 自己的三条。')}</div>`
     : '';
   return rows + more + none;
+}
+
+/**
+ * 命令表是「草稿 + 这块面板那个 agent 报的命令」的函数：面板重画（连接状态、命令表变了）
+ * 之后照当前草稿重新铺一次，别让一张已经铺开的表被重画抹掉、也不让它停在旧内容上。
+ */
+export function paintSlashMenu(pageId: string): void {
+  const box = document.querySelector<HTMLElement>(`[data-slashfor="${pageId}"]`);
+  if (!box) return;
+  const state = composerOf(pageId);
+  const rows = state.slashOff ? '' : slashRowsHTML(pageId, state.draft);
+  box.innerHTML = rows;
+  box.hidden = !rows;
+  if (!rows) findOf(pageId).slash = 0;
+}
+
+/** Esc 收起命令表：草稿留着，敲下一个字再铺开。 */
+export function hideSlashMenu(pageId: string): void {
+  composerOf(pageId).slashOff = true;
+  paintSlashMenu(pageId);
 }
 
 /** 查找条：常驻在对话上方，⌘F 时才显形；命中数由 main 往里面写。 */
