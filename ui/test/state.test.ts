@@ -461,7 +461,8 @@ describe('固定标签的持久化', () => {
     expect(state.store.fontFamily).toBe('');
     expect(state.rowHeight()).toBe(28);
     expect(state.listFontSize()).toBe(12.5);
-    expect(state.listFontWeight()).toBe(400);
+    // 常规就是 500（细 400 / 常规 500 / 加粗 600）。
+    expect(state.listFontWeight()).toBe(500);
 
     expect(state.restoreState({ ...base, listDensity: 'comfy', listTextSize: 'nope', listFontWeight: 'bold', fontFamily: ' "Songti SC" ' })).toBe(true);
     expect(state.store.listDensity).toBe('comfy');
@@ -478,6 +479,7 @@ describe('固定标签的持久化', () => {
     });
     expect(state.restoreState({ ...base, listFontWeight: 'nope' })).toBe(true);
     expect(state.store.listFontWeight).toBe('regular');
+    expect(state.listFontWeight()).toBe(500);
   });
 
   it('builds the list font stack with the system stack as fallback', () => {

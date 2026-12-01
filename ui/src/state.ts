@@ -55,7 +55,7 @@ export const EDITOR_MODES: EditorMode[] = ['edit', 'preview', 'live'];
 export const PIN_PATH_STYLES: PinPathStyle[] = ['fold', 'initial', 'ellipsis'];
 export const LIST_DENSITIES: ListDensity[] = ['ultra', 'compact', 'normal', 'comfy'];
 export const LIST_TEXT_SIZES: ListTextSize[] = ['small', 'normal', 'large'];
-export const LIST_FONT_WEIGHTS: ListFontWeight[] = ['regular', 'medium', 'bold'];
+export const LIST_FONT_WEIGHTS: ListFontWeight[] = ['fine', 'regular', 'bold'];
 /** 新建面板区的五种模式：顺序即设置里的顺序。 */
 export const NEW_GROUP_MODES: NewGroupMode[] = ['current', 'home', 'agent', 'welcome', 'path'];
 /** 侧栏 ＋ 的悬停气泡只用短名，别把「主目录（Home）」这类长名拼进去。 */
@@ -70,8 +70,8 @@ export const NEW_GROUP_MODE_LABEL: Record<NewGroupMode, string> = {
 export const ROW_HEIGHT: Record<ListDensity, number> = { ultra: 20, compact: 24, normal: 28, comfy: 34 };
 /** 三档字号（px）：列表正文；表头比它小 1px。 */
 export const LIST_FONT_SIZE: Record<ListTextSize, number> = { small: 12, normal: 12.5, large: 14 };
-/** 三档字重：CSS font-weight 数值。 */
-export const LIST_FONT_WEIGHT_VALUE: Record<ListFontWeight, number> = { regular: 400, medium: 500, bold: 600 };
+/** 三档字重：CSS font-weight 数值；常规就是系统的 500。 */
+export const LIST_FONT_WEIGHT_VALUE: Record<ListFontWeight, number> = { fine: 400, regular: 500, bold: 600 };
 /** 演示模式的五档正文字号（px）：设置页与演示浮条的 ± 共用这一份。 */
 export const DEMO_FONT_SIZES: number[] = [16, 18, 20, 22, 24];
 

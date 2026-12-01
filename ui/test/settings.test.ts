@@ -263,6 +263,10 @@ describe('各模块内容', () => {
     expect(state.listFontSize()).toBe(14);
     expect(settings.settingsPaneHTML('p_settings')).toContain('>14px</span>');
 
+    expect(settings.applySetting('listFontWeight', 'regular')).toBe(true);
+    expect(state.listFontWeight()).toBe(500);
+    expect(cssVars['--list-fw']).toBe('500');
+    expect(settings.settingsPaneHTML('p_settings')).toContain('>500</span>');
     expect(settings.applySetting('listFontWeight', 'bold')).toBe(true);
     expect(state.listFontWeight()).toBe(600);
     expect(cssVars['--list-fw']).toBe('600');

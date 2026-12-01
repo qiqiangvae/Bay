@@ -108,7 +108,7 @@ const PALETTE_LABEL: Record<AppIconPalette, string> = { graphite: '石墨', pape
 const CAT_FLAVOR_LABEL: Record<CatFlavor, string> = { auto: '跟随主题', latte: 'Latte', frappe: 'Frappé', macchiato: 'Macchiato', mocha: 'Mocha' };
 const DENSITY_LABEL: Record<ListDensity, string> = { ultra: '极致紧凑', compact: '紧凑', normal: '标准', comfy: '宽松' };
 const TEXT_SIZE_LABEL: Record<ListTextSize, string> = { small: '小', normal: '标准', large: '大' };
-const FONT_WEIGHT_LABEL: Record<ListFontWeight, string> = { regular: '常规', medium: '中等', bold: '加粗' };
+const FONT_WEIGHT_LABEL: Record<ListFontWeight, string> = { fine: '细', regular: '常规', bold: '加粗' };
 const EDITOR_MODE_LABEL: Record<EditorMode, string> = { edit: '编辑', preview: '预览', live: '实时' };
 
 /** 新建面板区装什么：五行单选，顺序即设置里的顺序。 */

@@ -91,7 +91,7 @@
 
 <h1>文件列表：字重可选</h1>
 <p class="lede">
-  设置 → 文件列表 → 字体 下面新增一行<b>「字重」</b>：<b>常规 400 / 中等 500 / 加粗 600</b>，默认常规——也就是现在的外观。
+  设置 → 文件列表 → 字体 下面新增一行<b>「字重」</b>：<b>细 400 / 常规 500 / 加粗 600</b>，默认常规——<b>500 就是常规</b>，比现在的外观粗一档。
   和行间距、文字大小、字体族同属「列表外观」，只改文件列表，其他界面不动。
 </p>
 
@@ -114,14 +114,14 @@
         <span class="desc">列表正文多粗；表头、图标名与重命名输入框一起变。</span>
       </span>
       <span class="seg" id="seg">
+        <button data-w="fine">细</button>
         <button data-w="regular" class="on">常规</button>
-        <button data-w="medium">中等</button>
         <button data-w="bold">加粗</button>
       </span>
-      <span class="val" id="val">400</span>
+      <span class="val" id="val">500</span>
     </div>
   </div>
-  <p class="measure">三枚按钮实测 166px，与「字体」行同一列对齐；点分段控件，下面图标视图的瓦片名跟着切到对应档。</p>
+  <p class="measure">三枚按钮实测 122px，与「字体」行同一列对齐；点分段控件，下面图标视图的瓦片名跟着切到对应档。</p>
 </section>
 
 <section>
@@ -138,12 +138,12 @@
   <h2>4 · 边界</h2>
   <div class="notes">
     <div class="card">
-      <h4><b>1</b>默认不变</h4>
-      <p>默认 <em>常规 400</em>，等于现在的外貌。老用户的 state.json 里没有这个字段，读回时落常规，不会因为升级就变粗。</p>
+      <h4><b>1</b>默认粗一档</h4>
+      <p>默认 <em>常规 500</em>：没选过字重的用户升级后列表比现在（400）粗一档，这是这次要的效果；想回到 400 就选「细」。</p>
     </div>
     <div class="card">
       <h4><b>2</b>落库</h4>
-      <p>存 <code>listFontWeight: "regular" | "medium" | "bold"</code>，读回非法值落常规。和行间距同一套 <em>保存 / 读回校验 / 恢复本页</em> 路径。</p>
+      <p>存 <code>listFontWeight: "fine" | "regular" | "bold"</code>（400 / 500 / 600），读回非法值落 <code>regular</code>（500）。和行间距同一套 <em>保存 / 读回校验 / 恢复本页</em> 路径。</p>
     </div>
     <div class="card">
       <h4><b>3</b>作用面</h4>
@@ -151,7 +151,7 @@
     </div>
     <div class="card">
       <h4><b>4</b>已知取舍</h4>
-      <p>加粗档下图标视图的长名字更容易顶到两行截断；中文在 500 档取系统 Medium（PingFang 有）；选中态白字同字重。都是用户自选档位的直接结果，不为它加特例。</p>
+      <p>加粗档下图标视图的长名字更容易顶到两行截断；字体没有 500 时系统取最近可用字重（PingFang 有 Medium，等于 500）；选中态白字同字重。英文字案：Fine / Regular / Bold。都是用户自选档位的直接结果，不为它加特例。</p>
     </div>
   </div>
 </section>
@@ -174,8 +174,8 @@ const ico = (dir) =>
   `<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round">${dir ? FOLDER : FILE}</svg>`;
 
 const WEIGHTS = [
-  { key: 'regular', label: '常规', value: 400, note: '当前外观' },
-  { key: 'medium', label: '中等', value: 500, note: '略重，列表更清晰' },
+  { key: 'fine', label: '细', value: 400, note: '比常规细一档' },
+  { key: 'regular', label: '常规', value: 500, note: '默认；系统的正中档' },
   { key: 'bold', label: '加粗', value: 600, note: '最重，远看更醒目' },
 ];
 
