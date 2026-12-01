@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Bay · 交通灯下移 4pt 原型（PROTOTYPE）</title>
+<title>Bay · 交通灯左边距补到 14pt 原型（PROTOTYPE）</title>
 <style>
 *,*::before,*::after{box-sizing:border-box}
 html,body{height:100%}
@@ -21,13 +21,16 @@ body{
   --bg:#f6f6f7; --bg-head:#ececee; --sidebar:#eeeef0; --list:#fff;
   --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09); --hover:rgba(0,0,0,.045);
   --accent:#1f8f81; --chip:rgba(0,0,0,.055); --row-alt:rgba(0,0,0,.032);
-  /* 本原型唯一在比的两个数：灯行高、三颗灯距顶的上沿 */
-  --lights-h:38px; --dot:14px;
-  --now-top:10px; --after-top:14px;
+  /* 真机数：灯行 38、圆点 14、上边距 14（上一轮已下移到位）；两档只差横坐标 */
+  --lights-h:38px; --dot:14px; --top-gap:14px;
 }
+/* 左边距两档：9pt 是 AppKit 原来的位置，14pt 与上边距同距 */
+.now{--d1:9px;--d2:32px;--d3:55px}
+.after{--d1:14px;--d2:37px;--d3:60px}
+
 .wrap{max-width:1180px;margin:0 auto;padding:26px 22px 44px;color:#e8eaef}
 h1{font-size:17px;font-weight:600;margin:0 0 6px;letter-spacing:.2px}
-.sub{font-size:12.5px;color:#9aa3b2;line-height:1.7;margin:0 0 22px;max-width:800px}
+.sub{font-size:12.5px;color:#9aa3b2;line-height:1.7;margin:0 0 22px;max-width:820px}
 .sub b{color:#cfd6e2;font-weight:600}
 .sub code{font:11.5px ui-monospace,SFMono-Regular,Menlo,monospace;color:#b9c4d6;background:rgba(255,255,255,.06);padding:1px 5px;border-radius:4px}
 
@@ -39,20 +42,18 @@ h1{font-size:17px;font-weight:600;margin:0 0 6px;letter-spacing:.2px}
 .tag b{color:#e8eaef;font-weight:600;font-size:12.5px}
 .tag em{font-style:normal;font:11px ui-monospace,SFMono-Regular,Menlo,monospace;color:#8d97a8}
 
-/* ========== 3× 放大的左上角：4pt 只有放大才看得出 ========== */
+/* ========== 2× 放大的左上角：两条虚线量的是「上边距 / 左边距」 ========== */
 .zoom{position:relative;width:100%;max-width:492px;height:110px;overflow:hidden;border-radius:9px;background:var(--sidebar);box-shadow:0 0 0 .5px rgba(255,255,255,.1)}
-/* 2× 放大的窗口左上角：坐标全是 1×（灯行 38、灯 14、灯位 74 与真机一致） */
+/* 坐标全是 1×（灯行 38、圆点 14、上边距 / 左边距 14 与真机一致） */
 .zoom .inner{position:absolute;left:0;top:0;width:246px;height:55px;transform:scale(2);transform-origin:0 0}
-/* 灯行中线（38px 行里居中）与灯行下沿：虚线，两条都画，看灯落不落进去 */
-.zoom .mid{position:absolute;left:0;right:0;top:19px;height:0;border-top:1px dashed rgba(10,108,255,.55)}
+.zoom .g-top{position:absolute;left:0;right:0;top:var(--top-gap);height:0;border-top:1px dashed rgba(10,108,255,.55)}
+.zoom .g-left{position:absolute;left:var(--top-gap);top:0;bottom:0;width:0;border-left:1px dashed rgba(10,108,255,.55)}
 .zoom .bot{position:absolute;left:0;right:0;top:38px;height:0;border-top:1px solid rgba(0,0,0,.16)}
-.dots{position:absolute;left:0;top:0;width:100%;height:var(--lights-h)}
+.dots{position:absolute;left:0;top:var(--top-gap);width:100%;height:var(--lights-h)}
 .dots i{position:absolute;width:var(--dot);height:var(--dot);border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.14)}
-.dots i:nth-child(1){background:#ff5f57;left:9px}
-.dots i:nth-child(2){background:#febc2e;left:32px}
-.dots i:nth-child(3){background:#28c840;left:55px}
-.now .dots{top:var(--now-top)}
-.after .dots{top:var(--after-top)}
+.dots i:nth-child(1){background:#ff5f57;left:var(--d1)}
+.dots i:nth-child(2){background:#febc2e;left:var(--d2)}
+.dots i:nth-child(3){background:#28c840;left:var(--d3)}
 .app-name{position:absolute;left:88px;top:0;height:var(--lights-h);display:flex;align-items:center;font-size:12px;font-weight:600;letter-spacing:.2px;color:#6e6e73}
 .zoom-cap{margin:7px 0 0;font-size:11.5px;color:#8d97a8;line-height:1.6}
 .zoom-cap b{color:#cfd6e2;font-weight:600}
@@ -103,51 +104,51 @@ td .dim{color:#8d97a8}
 </head>
 <body>
 <div class="wrap">
-  <h1>交通灯下移 4pt：只往下，横坐标不动</h1>
+  <h1>交通灯右移 5pt：左边距补到 14pt，与上边距同距</h1>
   <p class="sub">
-    三颗系统交通灯是原生视图，位置不走 CSS——<code>.lights</code> 那 74px 只是给它留位。现在是 AppKit 默认：按钮 frame 距左
-    <b>9pt</b>、距顶 <b>9pt</b>，可见圆点 <b>10–22pt</b>，中线 16pt；而 38px 灯行的中线在 <b>19pt</b>，所以灯看着偏上。
-    只往下挪 4pt：可见圆点变成 <b>14–26pt</b>、中线 <b>20pt</b>，正好落到灯行的视觉中线。横坐标不动，侧栏 74px 灯位与窄轨顶栏的
-    78px 让位都不用改，前端一行不用动。
+    上一轮已经把三颗系统交通灯往下挪了 4pt（可见圆点上沿 10 → 14pt，中线落到 38px 灯行中线）。但横坐标还停在 AppKit 的默认
+    <b>9pt</b>，所以<b>左边距 9pt 比上边距 14pt 紧</b>，灯看着还是贴左角。这一轮只把 <code>x</code> 从 9 补到 <b>14</b>：左边距与上边距
+    都成为 14pt，纵坐标一点不动。按钮间距 23pt 是 AppKit 给的、不跟着改，绿灯右沿于是从 69 移到 <b>74pt</b>——正好用满侧栏那 74px 灯位，
+    「Bay」文字仍从 88pt 起，窄轨顶栏第一个按钮仍在 78，间隔 4pt。
   </p>
 
   <div class="grid">
     <div class="col now">
-      <div class="tag"><span class="dot"></span><b>现在</b><em>圆点 10–22pt · 中线 16pt</em></div>
+      <div class="tag"><span class="dot"></span><b>现在</b><em>左边距 9pt · 上边距 14pt</em></div>
       <div class="zoom">
         <div class="inner">
-          <div class="mid"></div><div class="bot"></div>
+          <div class="g-top"></div><div class="g-left"></div><div class="bot"></div>
           <div class="dots"><i></i><i></i><i></i></div>
           <div class="app-name">Bay</div>
         </div>
       </div>
-      <p class="zoom-cap">2× 放大：蓝虚线是 <b>灯行中线 19pt</b>，黑细线是灯行下沿 38pt。灯的中线在 16，比行中线高 3pt。</p>
+      <p class="zoom-cap">2× 放大：两条虚线是同一把尺——横的上边距 14pt、竖的目标左边距 14pt。红点从左 5pt（9pt 处）就开始，比竖线紧 5pt。</p>
     </div>
     <div class="col after">
-      <div class="tag after"><span class="dot"></span><b>改后</b><em>圆点 14–26pt · 中线 20pt</em></div>
+      <div class="tag after"><span class="dot"></span><b>改后</b><em>左边距 14pt = 上边距 14pt</em></div>
       <div class="zoom">
         <div class="inner">
-          <div class="mid"></div><div class="bot"></div>
+          <div class="g-top"></div><div class="g-left"></div><div class="bot"></div>
           <div class="dots"><i></i><i></i><i></i></div>
           <div class="app-name">Bay</div>
         </div>
       </div>
-      <p class="zoom-cap">灯的中线落到 20pt，与行中线差 1pt——三颗灯与「Bay」那一行在同一节拍上。</p>
+      <p class="zoom-cap">红点左沿正好落在竖线上：上与左同为 14pt，两条虚线交出灯位的一个直角。</p>
     </div>
   </div>
 
   <div class="ctl">
     <div class="grp" role="group" aria-label="切换整窗的灯位">
-      <button data-top="now" class="on">整窗 · 现在</button>
-      <button data-top="after">整窗 · 改后</button>
+      <button data-top="now" class="on">整窗 · 左边距 9pt</button>
+      <button data-top="after">整窗 · 左边距 14pt</button>
     </div>
     <span class="hint">1:1 手感：侧栏 246 / 灯行 38 / 灯位 74 都是真数</span>
   </div>
 
-  <div class="win" id="win">
+  <div class="win now" id="win">
     <aside class="sidebar">
       <div class="sb-top">
-        <div class="corner" id="corner"><div class="dots" id="dots"><i></i><i></i><i></i></div><div class="app-name">Bay</div></div>
+        <div class="corner"><div class="dots"><i></i><i></i><i></i></div><div class="app-name">Bay</div></div>
         <div class="ws"><span class="wd"></span>个人开发<span class="cov">⌄</span></div>
       </div>
       <div class="sblabel">面板区</div>
@@ -170,30 +171,29 @@ td .dim{color:#8d97a8}
   <table>
     <thead><tr><th>读数</th><th>现在</th><th>改后</th><th>说明</th></tr></thead>
     <tbody>
-      <tr><td>红点可见上沿（距窗口顶）</td><td>10pt</td><td><b>14pt</b></td><td>就是这 4pt</td></tr>
-      <tr><td>三颗灯中线</td><td>16pt</td><td><b>20pt</b></td><td>灯行中线 19pt，差 1pt</td></tr>
-      <tr><td>灯的最下沿</td><td>22pt</td><td><b>26pt</b></td><td class="dim">仍在 38px 灯行内，压不到工作区行</td></tr>
-      <tr><td>红点左沿 / 灯位</td><td>9pt / 74px</td><td>9pt / 74px</td><td class="dim">不动；窄轨顶栏的 78px 同理</td></tr>
+      <tr><td>左边距（红点左沿 → 窗口左缘）</td><td>9pt</td><td><b>14pt</b></td><td>就是这 5pt</td></tr>
+      <tr><td>上边距（圆点顶 → 窗口顶）</td><td>14pt</td><td>14pt</td><td class="dim">上一轮已经下移到 14，不动</td></tr>
+      <tr><td>三颗灯中线</td><td>20pt</td><td>20pt</td><td class="dim">灯行中线 19pt，差 1pt</td></tr>
+      <tr><td>按钮间距</td><td>23pt</td><td>23pt</td><td class="dim">AppKit 给的，只整体平移</td></tr>
+      <tr><td>绿灯右沿（到「Bay」88pt）</td><td>69pt</td><td><b>74pt</b></td><td class="dim">用满 74px 灯位；窄轨顶栏按钮仍在 78，间隔 4pt</td></tr>
       <tr><td>前端改动</td><td colspan="2">无</td><td class="dim">原生视图，CSS 动不了它；只改窗口配置</td></tr>
     </tbody>
   </table>
 
   <p class="note">
-    <b>实现</b>：<code>tauri.conf.json</code> 的窗口配置加一行
-    <code>"trafficLightPosition": { "x": 9, "y": 22 }</code>（已有 <code>titleBarStyle: Overlay</code> + 默认 <code>decorations: true</code>，满足前提）。
-    <code>x: 9</code> 保持现在的横坐标；tao/wry 里 <code>y</code> 是「标题栏容器高 = 按钮高 + y」，AppKit 现在的等效值是
-    <code>18</code>（容器 32 = 按钮 14 + 18），所以 <code>22</code> 正好下移 4pt。<br>
-    <b>复位</b>：AppKit 在 resize、改标题、离开全屏时会把按钮摆回默认位置，tao 在 <code>drawRect:</code> 里重放这个位置，所以拖动窗口之后仍然生效。<br>
+    <b>实现</b>：<code>tauri.conf.json</code> 的窗口配置里 <code>"trafficLightPosition": { "x": 14, "y": 22 }</code>（已有
+    <code>titleBarStyle: Overlay</code> + 默认 <code>decorations: true</code>，满足前提）。<code>x</code> 是关闭按钮 frame 的原点，
+    也就是可见圆点的左沿；<code>y: 22</code> 沿用上一轮（「标题栏容器高 = 按钮高 + y」，AppKit 默认等效 18）。<br>
+    <b>复位</b>：AppKit 在 resize、改标题、离开全屏时会把按钮摆回默认位置，tao 在 <code>drawRect:</code> 里重放这个位置。<br>
     <b>旧系统</b>：数值按这台机器的 macOS 26/27 校准（按钮 14pt、容器 32）。macOS 12–15 上按钮 12pt、容器 28，同样的
-    <code>y: 22</code> 等效下移约 6pt——方向一致，灯仍完整落在 38px 灯行里。<br>
-    <b>不改什么</b>：侧栏灯位 74px、窄轨顶栏让位 78px、<code>.lights</code> 行高、三套皮肤与圆角都不动——这版只动灯自己的纵坐标。
+    <code>y: 22</code> 等效下移约 6pt（上边距约 15pt），而 <code>x: 14</code> 仍是 14pt——上比左多 1pt，肉眼看不出来。<br>
+    <b>不改什么</b>：侧栏灯位 74px、窄轨顶栏让位 78px、<code>.lights</code> 行高、三套皮肤与圆角都不动——这版只动灯自己的横坐标。
   </p>
 </div>
 
 <script>
   const win = document.getElementById('win');
   // 灯位在 CSS 里按 .now / .after 两档写死，这里只切类
-  win.classList.add('now');
   document.querySelectorAll('.ctl button').forEach((btn) => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('.ctl button').forEach((b) => b.classList.toggle('on', b === btn));
