@@ -91,3 +91,13 @@ export function createDoubleShift(windowMs = 400) {
     },
   };
 }
+
+/**
+ * 设置组进候选的口径：空输入只给常用行（不然几十条设置会把路径和命令挤没），
+ * 一打字就回到全量，按可见文本筛。
+ */
+export function settingsForQuery<T extends { pinned: boolean; text: string }>(hits: T[], query: string): T[] {
+  const needle = query.trim().toLowerCase();
+  if (!needle) return hits.filter((hit) => hit.pinned);
+  return hits.filter((hit) => hit.text.toLowerCase().includes(needle));
+}

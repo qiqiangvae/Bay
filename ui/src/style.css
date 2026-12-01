@@ -1834,4 +1834,8 @@ html[data-theme="dark"] .ed-card .art { background: linear-gradient(165deg, #3a3
   100% { box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0); background-color: transparent; }
 }
 .setrow.flash { animation: setFlash 1.4s ease-out both; }
+/* 描边跟着卡片走：首尾行用和卡片内缘一样的圆角，不然方角会从卡片圆角里支出来。 */
+.setrows > .setrow.flash:first-child { border-radius: 9.5px 9.5px 0 0; }
+.setrows > .setrow.flash:last-child { border-radius: 0 0 9.5px 9.5px; }
+.setrows > .setrow.flash:only-child { border-radius: 9.5px; }
 @media (prefers-reduced-motion: reduce) { .setrow.flash { animation: none; box-shadow: inset 0 0 0 2px var(--accent); background-color: var(--accent-soft); } }

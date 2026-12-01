@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 快捷搜索默认只列常用设置（PROTOTYPE）</title>
+<link rel="stylesheet" href="../../ui/src/style.css">
+<style>
+/* 原型外壳；下面所有 .pal* / .set* 都是 ui/src/style.css 里的真规则 */
+body { margin:0; padding:18px 22px 30px; background: #e9e9ec; font-family:-apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif; }
+:root[data-theme=dark] body { background:#1a1a1c; }
+.wrap { max-width:1180px; margin:0 auto; display:flex; flex-direction:column; gap:14px; }
+h1 { margin:0; font-size:15px; font-weight:600; }
+.lead { margin:6px 0 0; font-size:12px; line-height:1.75; color:#555; max-width:96ch; }
+:root[data-theme=dark] .lead { color:#9b9ba1; }
+.row2 { display:grid; grid-template-columns:1fr 1fr; gap:14px; }
+@media (max-width:1000px) { .row2 { grid-template-columns:1fr; } }
+.panel { background:var(--bg); border:0.5px solid var(--line); border-radius:12px; padding:12px 14px 14px; }
+.ptitle { display:flex; align-items:baseline; gap:8px; margin:0 0 4px; font-size:12px; font-weight:600; }
+.ptitle .tag { font:10px/1 ui-monospace,Menlo,monospace; padding:3px 5px; border-radius:4px; background:var(--chip); color:var(--dim); }
+.ptitle .tag.ok { background:var(--accent-soft); color:var(--accent); }
+.pnote { margin:0 0 10px; font-size:11.5px; line-height:1.6; color:var(--dim); }
+/* 浮层在原型里落到面板里，不再铺满窗口 */
+.inset .palette { position:static; inset:auto; padding:0; background:none; visibility:visible; }
+.inset .pal { width:100%; max-height:none; box-shadow:0 10px 24px rgba(0,0,0,.12), 0 0 0 0.5px var(--line); }
+.inset .pallist { overflow:visible; max-height:none; }
+.tbtn { height:24px; padding:0 9px; border:0.5px solid var(--line); border-radius:6px; background:var(--list); font:inherit; font-size:11.5px; cursor:pointer; }
+.more { padding:4px 11px 6px; font-size:11px; color:var(--dim); }
+/* 闪烁对照：左边保持旧样子（方角），右边按新规则跟卡片同圆角 */
+.flashdemo .setrow.flash { animation-play-state:paused; animation-delay:-.45s; }
+.flashdemo .square .setrow.flash { border-radius:0 !important; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div>
+    <h1>快捷搜索：空输入时只列常用设置</h1>
+    <p class="lead">空输入时「设置」组把几十条全摊出来，把路径和命令挤到看不见。改成空输入只列常用的 8 条，
+    组头右侧写清总项数与「输入关键词」；一打字就回到全量。两栏的输入框都能直接打字，联动演示。</p>
+  </div>
+
+  <div class="row2">
+    <div class="panel inset">
+      <p class="ptitle">现在<span class="tag">设置 40</span></p>
+      <p class="pnote">一屏里几乎全是设置行：路径与命令被挤到下面看见。</p>
+      <div class="palette" data-demo="before">
+        <div class="pal" role="dialog" aria-label="搜索">
+          <div class="palq">
+            <svg class="g" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg>
+            <input class="palinput" aria-label="搜索" autocomplete="off" spellcheck="false">
+            <kbd>Esc</kbd>
+          </div>
+          <div class="scopes"></div>
+          <div class="pallist"></div>
+          <div class="palfoot"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel inset">
+      <p class="ptitle">建议<span class="tag ok">设置 8</span></p>
+      <p class="pnote">空输入只留常用 8 条；列表还在原地，打完字再展开全量。选中行仍是「打开 → 切到那一页并闪两下」。</p>
+      <div class="palette" data-demo="after">
+        <div class="pal" role="dialog" aria-label="搜索">
+          <div class="palq">
+            <svg class="g" viewBox="0 0 16 16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg>
+            <input class="palinput" aria-label="搜索" autocomplete="off" spellcheck="false">
+            <kbd>Esc</kbd>
+          </div>
+          <div class="scopes"></div>
+          <div class="pallist"></div>
+          <div class="palfoot"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <h1 style="margin-top:6px">落点闪烁：末端行跟卡片同圆角</h1>
+    <p class="lead">之前描边是直角，落在卡片最后一行（或第一行）时方角从卡片圆角里支出来。首尾行改成和卡片内缘一致的 9.5px 圆角。</p>
+  </div>
+  <div class="row2 flashdemo">
+    <div class="panel square">
+      <p class="ptitle">现在<span class="tag">方角支出来</span></p>
+      <p class="pnote">末行闪烁，右下角是直角，压住卡片的圆角。</p>
+      <div class="setrows">
+        <div class="setrow"><div class="lbl"><div class="rowt"><b>图标配色</b><span class="modot"></span></div><span class="desc">应用图标的底色，五档挑一个。</span></div><div class="ctl"><div class="seg"><button class="on">A</button><button>B</button></div></div></div>
+        <div class="setrow flash"><div class="lbl"><div class="rowt"><b>文件图标</b><span class="modot"></span></div><span class="desc">列表、侧栏与标签里的文件图标。</span></div><div class="ctl"><div class="seg"><button class="on">Bay 内置</button><button>Material</button></div></div></div>
+      </div>
+    </div>
+    <div class="panel">
+      <p class="ptitle">建议<span class="tag ok">同圆角</span></p>
+      <p class="pnote">末行用下缘圆角，描边和卡片边重合。</p>
+      <div class="setrows">
+        <div class="setrow"><div class="lbl"><div class="rowt"><b>图标配色</b><span class="modot"></span></div><span class="desc">应用图标的底色，五档挑一个。</span></div><div class="ctl"><div class="seg"><button class="on">A</button><button>B</button></div></div></div>
+        <div class="setrow flash"><div class="lbl"><div class="rowt"><b>文件图标</b><span class="modot"></span></div><span class="desc">列表、侧栏与标签里的文件图标。</span></div><div class="ctl"><div class="seg"><button class="on">Bay 内置</button><button>Material</button></div></div></div>
+      </div>
+    </div>
+  </div>
+  <p class="lead" style="opacity:.75">常用 8 条：主题、明暗、强调色、文件图标、行间距、显示隐藏文件、默认视图、默认编辑器（原型用 47 条示例数据算总数，app 实际 40 条，口径一致）。</p>
+</div>
+
+<script>
+const ALL = [{"m": "appearance", "mn": "外观", "t": "隐藏工具栏与状态栏"}, {"m": "appearance", "mn": "外观", "t": "主题"}, {"m": "appearance", "mn": "外观", "t": "明暗"}, {"m": "appearance", "mn": "外观", "t": "强调色"}, {"m": "appearance", "mn": "外观", "t": "图标配色"}, {"m": "appearance", "mn": "外观", "t": "应用图标"}, {"m": "appearance", "mn": "外观", "t": "文件图标"}, {"m": "list", "mn": "文件列表", "t": "行间距"}, {"m": "list", "mn": "文件列表", "t": "文字大小"}, {"m": "list", "mn": "文件列表", "t": "字体"}, {"m": "list", "mn": "文件列表", "t": "显示隐藏文件"}, {"m": "list", "mn": "文件列表", "t": "默认视图"}, {"m": "list", "mn": "文件列表", "t": "默认排序"}, {"m": "sidebar", "mn": "侧栏与标签", "t": "启动时收起侧栏"}, {"m": "sidebar", "mn": "侧栏与标签", "t": "固定标签的路径"}, {"m": "sidebar", "mn": "侧栏与标签", "t": "默认固定标签"}, {"m": "search", "mn": "搜索", "t": "搜索时应用过滤规则"}, {"m": "search", "mn": "搜索", "t": "全局过滤规则"}, {"m": "search", "mn": "搜索", "t": "自定义"}, {"m": "search", "mn": "搜索", "t": "环境说明"}, {"m": "translate", "mn": "翻译与结果", "t": "启用翻译"}, {"m": "translate", "mn": "翻译与结果", "t": "目标语言"}, {"m": "translate", "mn": "翻译与结果", "t": "「翻译为 ▸」的常用语言"}, {"m": "translate", "mn": "翻译与结果", "t": "翻译规则"}, {"m": "translate", "mn": "翻译与结果", "t": "每轮发出去的用户消息"}, {"m": "translate", "mn": "翻译与结果", "t": "打开的位置"}, {"m": "translate", "mn": "翻译与结果", "t": "默认视图"}, {"m": "translate", "mn": "翻译与结果", "t": "对照排布"}, {"m": "translate", "mn": "翻译与结果", "t": "对照同步滚动"}, {"m": "translate", "mn": "翻译与结果", "t": "导出默认"}, {"m": "translate", "mn": "翻译与结果", "t": "复用上次结果"}, {"m": "editor", "mn": "编辑器", "t": "打开 Markdown 时的模式"}, {"m": "editor", "mn": "编辑器", "t": "双击直接编辑"}, {"m": "editor", "mn": "编辑器", "t": "再补几条通配"}, {"m": "editor", "mn": "编辑器", "t": "演示模式字号"}, {"m": "apps", "mn": "应用与操作", "t": "默认终端"}, {"m": "apps", "mn": "应用与操作", "t": "默认编辑器"}, {"m": "apps", "mn": "应用与操作", "t": "「在访达中显示」使用"}, {"m": "apps", "mn": "应用与操作", "t": "冲突处理"}, {"m": "data", "mn": "数据与关于", "t": "数据位置"}, {"m": "data", "mn": "数据与关于", "t": "重置所有设置"}, {"m": "data", "mn": "数据与关于", "t": "版本"}, {"m": "data", "mn": "数据与关于", "t": "静默下载更新"}, {"m": "data", "mn": "数据与关于", "t": "更新状态"}, {"m": "data", "mn": "数据与关于", "t": "快捷键与说明"}, {"m": "agent", "mn": "Agent", "t": "Agent"}, {"m": "agent", "mn": "Agent", "t": "环境说明"}];           // [{m,mn,t}] 设置行的示例全集
+const PINNED = ['主题','明暗','强调色','文件图标','行间距','显示隐藏文件','默认视图','默认编辑器'];
+const SCOPES = [['all','全部'],['paths','路径与文件'],['settings','设置'],['commands','命令']];
+const CMDS = [['新建面板区','⇧⌘N'],['左右分栏','⌘D'],['新建文件夹','⇧⌘F'],['切换深色','⌘⇧L']];
+const PATHS = [['Downloads','/Users/me','12 次']];
+const SVG = {
+  gear:'<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="2.4"/><path d="M8 1.8v1.6M8 12.6v1.6M1.8 8h1.6M12.6 8h1.6M3.6 3.6l1.2 1.2M11.2 11.2l1.2 1.2M12.4 3.6l-1.2 1.2M4.8 11.2l-1.2 1.2"/></svg>',
+  spark:'<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M8 2.2l1.5 4.3 4.3 1.5-4.3 1.5L8 13.8l-1.5-4.3L2.2 8l4.3-1.5z"/></svg>',
+  folder:'<svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M2 4.6h4l1.2 1.6H14v6H2z"/></svg>'
+};
+
+function settingsRows(q, wantPinned) {
+  if (!q) return wantPinned ? ALL.filter(r => PINNED.includes(r.t)) : ALL;
+  const n = q.toLowerCase();
+  return ALL.filter(r => (r.t + ' ' + r.mn).toLowerCase().includes(n));
+}
+
+function paint(root, wantPinned) {
+  const input = root.querySelector('.palinput');
+  const q = input.value.trim();
+  const sets = settingsRows(q, wantPinned);
+  const groups = [];
+  if (!q) groups.push({ id:'paths', name:'路径与文件', rows:PATHS.map(p => ({ k:'dir', nm:p[0], sub:p[1], meta:p[2] })) });
+  groups.push({ id:'settings', name:'设置', rows:sets.map(r => ({ k:'setting', nm:r.t, sub:r.mn })), note:(!q && wantPinned) ? '共 ' + ALL.length + ' 项 · 输入关键词' : '' });
+  if (!q) groups.push({ id:'commands', name:'命令', rows:CMDS.map(c => ({ k:'cmd', nm:c[0], meta:c[1] })) });
+
+  const total = groups.reduce((s,g) => s + g.rows.length, 0);
+  root.querySelector('.scopes').innerHTML = SCOPES.map(([id, name]) =>
+    '<button class="palscope' + (id === 'all' ? ' on' : '') + '"><span>' + name + '</span><span class="n">' +
+    (id === 'all' ? total : (groups.find(g => g.id === id)?.rows.length ?? 0)) + '</span></button>').join('') +
+    (q ? '<span class="sp">Tab 补全 · ⇧Tab 换类型</span>' : '');
+
+  let html = '', i = 0, shownTotal = 0;
+  for (const g of groups) {
+    html += '<div class="palgrp">' + g.name + '<span class="n">' + g.rows.length + '</span>' +
+      (g.note ? '<span class="sp">' + g.note + '</span>' : '') + '</div>';
+    shownTotal += g.rows.length;
+    for (const r of g.rows) {
+      if (i > 7) break;
+      const icon = r.k === 'dir' ? SVG.folder : r.k === 'cmd' ? SVG.spark : SVG.gear;
+      html += '<div class="palit' + (i === 0 ? ' on' : '') + '">' + icon +
+        '<span class="nm">' + r.nm + '</span>' +
+        '<span class="sub">' + (r.sub || '') + '</span>' +
+        '<span class="meta">' + (r.meta ? '<span class="hits">' + r.meta + '</span>' : '') + '</span>' +
+        '<span class="acts"><span class="act"><kbd>↵</kbd>打开</span></span></div>';
+      i++;
+    }
+  }
+  if (shownTotal > i) html += '<div class="more">…其余 ' + (shownTotal - i) + ' 项同列在这里（原型只画前几行）</div>';
+  root.querySelector('.pallist').innerHTML = html;
+  root.querySelector('.palfoot').innerHTML =
+    '<span><b>↑↓</b>选择</span><span><b>Tab</b>补全</span><span><b>⇧Tab</b>换类型</span>' +
+    '<span><b>↵</b>打开</span><span><b>⌘↵</b>隔壁分栏</span><span><b>⇧↵</b>新面板区</span>' +
+    '<span class="sp">' + shownTotal + ' 项</span>';
+}
+
+const panelBefore = document.querySelector('[data-demo=before]');
+const panelAfter = document.querySelector('[data-demo=after]');
+// 两栏联动：一边打字，另一边跟着打，方便对照
+for (const [me, other, pinned] of [[panelBefore, panelAfter, false], [panelAfter, panelBefore, true]]) {
+  const input = me.querySelector('.palinput');
+  input.addEventListener('input', () => {
+    other.querySelector('.palinput').value = input.value;
+    paint(panelBefore, false);
+    paint(panelAfter, true);
+  });
+  paint(me, pinned);
+}
+</script>
+</body>
+</html>

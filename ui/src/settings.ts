@@ -243,6 +243,8 @@ type RowBase = {
   keys?: PrefKey[];
   mono?: boolean;
   attrs?: string;
+  /** 快捷搜索空输入时默认露出的常用行；其余等打字后再进来。 */
+  pinned?: boolean;
 };
 
 type RowSpec =
@@ -277,7 +279,7 @@ type ModuleSpec = {
 type IndexEntry = { module: ModuleSpec; group: GroupSpec; row: RowSpec };
 
 /** 快捷搜索的「设置」组吃到的一条：模块 / 分组 / 行名，加一份用来匹配的可见文本。 */
-export type SettingsHit = { module: ModuleId; moduleName: string; group: string; title: string; text: string };
+export type SettingsHit = { module: ModuleId; moduleName: string; group: string; title: string; text: string; pinned: boolean };
 
 /** 每一条可搜的设置：模块 › 分组 › 行。模块名和分组说明也参与匹配。 */
 function rowMatches(entry: IndexEntry, needle: string): boolean {
@@ -308,7 +310,7 @@ export function settingsHits(): SettingsHit[] {
       for (const row of group.rows) {
         if (row.kind === 'raw') continue;
         const text = [mod.name, group.title, stripTags(group.desc ?? ''), row.title, stripTags(row.desc ?? '')].join(' ');
-        out.push({ module: mod.id, moduleName: mod.name, group: group.title, title: row.title, text });
+        out.push({ module: mod.id, moduleName: mod.name, group: group.title, title: row.title, text, pinned: !!row.pinned });
       }
     }
   }
@@ -449,6 +451,7 @@ function appearanceModule(): ModuleSpec {
           {
             kind: 'row',
             keys: ['skin'],
+            pinned: true,
             title: '主题',
             desc: '先挑窗口结构，明暗另选。',
             control: () => seg('skin', store.skin, SKINS.map((skin) => [skin, SKIN_LABEL[skin]])),
@@ -457,6 +460,7 @@ function appearanceModule(): ModuleSpec {
           {
             kind: 'row',
             keys: ['theme'],
+            pinned: true,
             title: '明暗',
             desc: '跟随系统会跟着 macOS 的明暗切换。',
             control: () => seg('theme', store.theme, THEME_MODES.map((mode) => [mode, THEME_LABEL[mode]])),
@@ -464,6 +468,7 @@ function appearanceModule(): ModuleSpec {
           {
             kind: 'row',
             keys: ['accent'],
+            pinned: true,
             title: '强调色',
             desc: '选中、焦点边框与开关都用它。',
             control: () => accentPicker(),
@@ -490,6 +495,7 @@ function appearanceModule(): ModuleSpec {
           {
             kind: 'row',
             keys: ['fileIcons'],
+            pinned: true,
             title: '文件图标',
             desc: '列表、侧栏与标签里的文件图标。',
             control: () => seg('fileIcons', store.fileIcons, FILE_ICON_THEMES.map((theme) => [theme, FILE_ICON_LABEL[theme]])),
@@ -515,6 +521,7 @@ function listModule(): ModuleSpec {
           {
             kind: 'row',
             keys: ['listDensity'],
+            pinned: true,
             title: '行间距',
             desc: '一行多高，决定一屏能看几条。',
             control: () =>
@@ -540,6 +547,7 @@ function listModule(): ModuleSpec {
           {
             kind: 'row',
             keys: ['showHidden'],
+            pinned: true,
             title: '显示隐藏文件',
             desc: '以点开头的文件与目录也显示；<kbd>⌘⇧.</kbd> 随时切换。',
             control: () => switchButton('showHidden', store.showHidden, '显示隐藏文件'),
@@ -553,6 +561,7 @@ function listModule(): ModuleSpec {
           {
             kind: 'row',
             keys: ['defaultMode'],
+            pinned: true,
             title: '默认视图',
             control: () => seg('defaultMode', store.defaultMode, VIEW_MODES.map((mode) => [mode, VIEW_LABEL[mode]])),
           },
@@ -946,6 +955,7 @@ function appsModule(): ModuleSpec {
           {
             kind: 'link',
             keys: ['editorApp'],
+            pinned: true,
             title: '默认编辑器',
             attrs: 'data-appmenu="editor" aria-haspopup="menu"',
             value: () => appValue('editor'),

@@ -7,6 +7,7 @@ import {
   pathScore,
   rankVisited,
   dotEntryVisible,
+  settingsForQuery,
   splitQuery,
 } from '../src/palettecore';
 import type { VisitedDir } from '../src/state';
@@ -114,5 +115,20 @@ describe('快捷搜索：路径补全里的隐藏项', () => {
     expect(dotEntryVisible('conf', false)).toBe(false);
     expect(dotEntryVisible('', false)).toBe(false);
     expect(dotEntryVisible('conf', true)).toBe(true);
+  });
+});
+
+describe('快捷搜索：设置组的默认口径', () => {
+  const hits = [
+    { pinned: true, text: '外观 结构与材质 主题' },
+    { pinned: false, text: '外观 图标 应用图标' },
+  ];
+  it('空输入只给常用行', () => {
+    expect(settingsForQuery(hits, '')).toEqual([hits[0]]);
+    expect(settingsForQuery(hits, '   ')).toEqual([hits[0]]);
+  });
+  it('一打字就回到全量，按可见文本筛', () => {
+    expect(settingsForQuery(hits, '图标')).toEqual([hits[1]]);
+    expect(settingsForQuery(hits, '外观')).toEqual(hits);
   });
 });
