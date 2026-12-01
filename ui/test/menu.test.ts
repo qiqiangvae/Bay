@@ -56,6 +56,7 @@ function ctx(over: Partial<MenuContext> = {}): MenuContext {
     sel: 1,
     clip: 0,
     open: true,
+    pinTaken: false,
     panes: 1,
     showHidden: false,
   inspector: false,
@@ -290,6 +291,26 @@ describe('标签菜单', () => {
 
   it('临时标签没有重命名固定标签的入口', () => {
     expect(labels(tabMenu(ctx({ open: true })))).not.toContain('重命名');
+  });
+
+  it('漂移中的固定标签多一项「将此路径固定」，排在重命名之后', () => {
+    const drifted = page({ pinned: true, pinPath: '/Users/ada/Desktop', path: '/Users/ada/Desktop/docs' });
+    const text = labels(tabMenu(ctx({ page: drifted })));
+    expect(text).toContain('将此路径固定');
+    expect(text.indexOf('将此路径固定')).toBeGreaterThan(text.indexOf('重命名'));
+    expect(text.indexOf('将此路径固定')).toBeLessThan(text.indexOf('取消固定'));
+  });
+
+  it('停在固定路径 / 路径已被固定：都不给「将此路径固定」', () => {
+    const same = page({ pinned: true, pinPath: '/Users/ada/Desktop' });
+    expect(labels(tabMenu(ctx({ page: same })))).not.toContain('将此路径固定');
+    const drifted = page({ pinned: true, pinPath: '/Users/ada/Desktop', path: '/Users/ada/Desktop/docs' });
+    expect(labels(tabMenu(ctx({ page: drifted, pinTaken: true })))).not.toContain('将此路径固定');
+  });
+
+  it('默认固定标签漂到别处也给「将此路径固定」（新建的是普通固定标签）', () => {
+    const place = page({ pinned: true, pinPath: '/Users/ada/Desktop', path: '/Users/ada/Desktop/docs', origin: 'place' });
+    expect(labels(tabMenu(ctx({ page: place })))).toContain('将此路径固定');
   });
 
   it('卷标签没有取消固定（取消固定留不住，下次挂载还会回来）', () => {

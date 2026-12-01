@@ -95,6 +95,7 @@ const en: Record<string, string | [string, string]> = {
   // 动作表：标签与工作区
   '切换到这个标签': 'Switch to This Tab',
   '在新面板区打开': 'Open in New Pane Group',
+  '将此路径固定': 'Pin This Path',
   '固定到侧边栏': 'Pin to Sidebar',
   '取消固定': 'Unpin',
   '重命名工作区': 'Rename Workspace',

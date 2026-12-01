@@ -17,6 +17,7 @@ import type {
   FsError,
   GlassTier,
   ListDensity,
+  ListFontWeight,
   ListTextSize,
   NewGroupMode,
   Page,
@@ -54,6 +55,7 @@ export const EDITOR_MODES: EditorMode[] = ['edit', 'preview', 'live'];
 export const PIN_PATH_STYLES: PinPathStyle[] = ['fold', 'initial', 'ellipsis'];
 export const LIST_DENSITIES: ListDensity[] = ['ultra', 'compact', 'normal', 'comfy'];
 export const LIST_TEXT_SIZES: ListTextSize[] = ['small', 'normal', 'large'];
+export const LIST_FONT_WEIGHTS: ListFontWeight[] = ['regular', 'medium', 'bold'];
 /** 新建面板区的五种模式：顺序即设置里的顺序。 */
 export const NEW_GROUP_MODES: NewGroupMode[] = ['current', 'home', 'agent', 'welcome', 'path'];
 /** 侧栏 ＋ 的悬停气泡只用短名，别把「主目录（Home）」这类长名拼进去。 */
@@ -68,6 +70,8 @@ export const NEW_GROUP_MODE_LABEL: Record<NewGroupMode, string> = {
 export const ROW_HEIGHT: Record<ListDensity, number> = { ultra: 20, compact: 24, normal: 28, comfy: 34 };
 /** 三档字号（px）：列表正文；表头比它小 1px。 */
 export const LIST_FONT_SIZE: Record<ListTextSize, number> = { small: 12, normal: 12.5, large: 14 };
+/** 三档字重：CSS font-weight 数值。 */
+export const LIST_FONT_WEIGHT_VALUE: Record<ListFontWeight, number> = { regular: 400, medium: 500, bold: 600 };
 /** 演示模式的五档正文字号（px）：设置页与演示浮条的 ± 共用这一份。 */
 export const DEMO_FONT_SIZES: number[] = [16, 18, 20, 22, 24];
 
@@ -171,9 +175,10 @@ export type Store = {
   railStart: boolean;
   /** 侧栏展开宽度（px）；⌘\ 收起成固定窄轨，展开回到这个值。 */
   sidebarWidth: number;
-  /** 列表行高与字号的档位；字体是系统字体族名，空串=系统默认栈。 */
+  /** 列表行高、字号与字重的档位；字体是系统字体族名，空串=系统默认栈。 */
   listDensity: ListDensity;
   listTextSize: ListTextSize;
+  listFontWeight: ListFontWeight;
   fontFamily: string;
   /** 固定标签第二块（当前路径）的缩写方式。 */
   pinPathStyle: PinPathStyle;
@@ -263,6 +268,7 @@ export const PREF_DEFAULTS = {
   railStart: false,
   listDensity: 'normal',
   listTextSize: 'normal',
+  listFontWeight: 'regular',
   fontFamily: '',
   pinPathStyle: 'fold',
   conflict: 'ask',
@@ -500,6 +506,7 @@ export function applySizes(): void {
   root.setProperty('--sb-w', `${store.sidebarWidth}px`);
   root.setProperty('--row-h', `${rowHeight()}px`);
   root.setProperty('--list-fs', `${listFontSize()}px`);
+  root.setProperty('--list-fw', `${listFontWeight()}`);
   root.setProperty('--list-ff', listFontStack());
   root.setProperty('--demo-fs', `${store.demoFontSize}px`);
   root.setProperty('--ed-fs', `${store.editorFontSize}px`);
@@ -513,6 +520,11 @@ export function rowHeight(): number {
 /** 列表正文字号（px）；表头用字号减 1。 */
 export function listFontSize(): number {
   return LIST_FONT_SIZE[store.listTextSize];
+}
+
+/** 列表正文字重（CSS font-weight 数值）。 */
+export function listFontWeight(): number {
+  return LIST_FONT_WEIGHT_VALUE[store.listFontWeight];
 }
 
 /** 用户输入只当 family 名用：去掉会破坏 CSS 的引号/反斜杠/控制字符，限长。 */
@@ -603,6 +615,7 @@ export function serializeState() {
     sidebarWidth: store.sidebarWidth,
     listDensity: store.listDensity,
     listTextSize: store.listTextSize,
+    listFontWeight: store.listFontWeight,
     fontFamily: store.fontFamily,
     pinPathStyle: store.pinPathStyle,
     conflict: store.conflict,
@@ -874,6 +887,7 @@ export function restoreState(raw: unknown): boolean {
   store.sidebarWidth = clampWidth(data.sidebarWidth, SIDEBAR_WIDTH);
   store.listDensity = pick(LIST_DENSITIES, data.listDensity, 'normal');
   store.listTextSize = pick(LIST_TEXT_SIZES, data.listTextSize, 'normal');
+  store.listFontWeight = pick(LIST_FONT_WEIGHTS, data.listFontWeight, 'regular');
   store.fontFamily = typeof data.fontFamily === 'string' ? cleanFontFamily(data.fontFamily) : '';
   store.pinPathStyle = pick(PIN_PATH_STYLES, data.pinPathStyle, 'fold');
   store.conflict = pick(CONFLICT_POLICIES, data.conflict, 'ask');

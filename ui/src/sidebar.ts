@@ -92,9 +92,9 @@ function pageItemHTML(page: Page, key: string): string {
   // 打开着的目录标签是拖放落点：搬进它此刻的目录。关掉的固定标签没有面板，不是落点；
   // 废纸篓标签例外，关着也收拖放。
   const drop = trash ? ' data-drop data-drop-trash="1"' : open && !nonDir ? ` data-drop data-drop-dir="${esc(page.path)}"` : '';
-  // 固定标记只画在有组色的固定行上：关着的固定行没有组色，本来就能认；而锚行后面跟着同组
-  // 临时标签时，要靠这枚标记分出哪一行关掉后回原位、哪一行关掉就删。
-  const mark = page.pinned && open ? `<span class="pinmark" title="${esc(t('固定标签'))}">${I.pin}</span>` : '';
+  // 固定标记：固定标签都画，开 / 关都画——单列里固定行与临时行只看这一枚；关着的固定行没有
+  // 组色、没有 ×，少了它就只剩「名字」，和临时行只差一个底色。
+  const mark = page.pinned ? `<span class="pinmark" title="${esc(t('固定标签'))}">${I.pin}</span>` : '';
   // 这枚标签上压着一轮没看过的回复：行尾一枚点（× 出现时它在左边），切回这枚标签才灭。
   const attn = hasAttention(page.id);
   const dot = attn ? '<span class="attn" aria-hidden="true"></span>' : '';

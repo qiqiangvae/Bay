@@ -483,6 +483,7 @@ export function paintToolbar(
     inspector: inspectorOpen(),
     panes: paneCount(w),
     open: isOpen(w, page.id),
+    pinTaken: w.pages.some((other) => other.pinned && other.pinPath === page.path),
     // 搜索态按选中项判断「对象是不是目录」，目录结果才没有重命名。
     leadIsDir: search ? picked.length === 1 && isDirEntry(picked[0]) : page.kind === 'dir',
     leadIsText: false,

@@ -263,6 +263,13 @@ describe('各模块内容', () => {
     expect(state.listFontSize()).toBe(14);
     expect(settings.settingsPaneHTML('p_settings')).toContain('>14px</span>');
 
+    expect(settings.applySetting('listFontWeight', 'bold')).toBe(true);
+    expect(state.listFontWeight()).toBe(600);
+    expect(cssVars['--list-fw']).toBe('600');
+    expect(settings.settingsPaneHTML('p_settings')).toContain('>600</span>');
+    expect(settings.applySetting('listFontWeight', 'nope')).toBe(true);
+    expect(state.store.listFontWeight).toBe('bold');
+
     state.store.fontFamily = 'Songti SC';
     expect(state.listFontStack()).toContain('"Songti SC"');
     expect(settings.settingsPaneHTML('p_settings')).toContain('value="Songti SC"');

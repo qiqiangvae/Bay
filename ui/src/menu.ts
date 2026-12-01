@@ -23,6 +23,8 @@ export type MenuContext = {
   clip: number;
   /** 这个页面是否在某个面板区里。 */
   open: boolean;
+  /** 当前路径是否已被某枚固定标签固定（固定按路径去重）。 */
+  pinTaken: boolean;
   panes: number;
   showHidden: boolean;
   /** 简介抽屉是否开着（菜单文案与按下态用它）。 */
@@ -89,6 +91,7 @@ function actx(c: MenuContext): ActionCtx {
     inspector: c.inspector,
     panes: c.panes,
     open: c.open,
+    pinTaken: c.pinTaken,
     leadIsDir: c.lead ? isDirEntry(c.lead) : c.page.kind === 'dir',
     leadIsText: c.leadEdits,
     leadName: c.lead?.name,
@@ -305,6 +308,8 @@ export function tabMenu(c: MenuContext): MenuNode[] {
     [item('openTab', c)],
     [
       item('renamePin', c),
+      // 固定标签漂到别处后，把当前路径另存成一枚固定标签；这枚自己的固定路径不动。
+      item('pinCurrent', c),
       item('pinPage', c),
       // 卷标签跟着卷走：取消固定留不住（下次挂载还会回来），不给这一项。
       ...(c.page.origin === 'volume' ? [] : [item('unpinPage', c)]),

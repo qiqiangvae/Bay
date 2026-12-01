@@ -4,6 +4,12 @@
  */
 const en: Record<string, string | [string, string]> = {
   '翻译设置': 'Translation Settings',
+  '字重': 'Weight',
+  '列表正文多粗；表头、图标名与重命名输入框一起变。':
+    'How heavy the list text is; headers, icon labels and the rename field follow.',
+  '常规': 'Regular',
+  '中等': 'Medium',
+  '加粗': 'Bold',
   // 语言（基座：设置 › 外观 › 语言）
   '语言': 'Language',
   '界面语言': 'Interface Language',
