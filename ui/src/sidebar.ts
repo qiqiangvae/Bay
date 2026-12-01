@@ -213,9 +213,12 @@ export function renderSidebar(): void {
   const newTip = t('新建面板区（{mode}）⌘T', { mode: t(NEW_GROUP_MODE_LABEL[store.newGroupMode]) });
   html += `<button class="page-add" data-newgroup="1" title="${esc(newTip)}">${I.plus}<span class="nm">${esc(t('新建面板区'))}</span><kbd>⌘T</kbd></button>`;
   nav.innerHTML = html;
+  // 窄轨的悬停浮层吃同一份行（只换节拍）：指针停 320ms 亮出来的就是它，不用为浮层再画一遍列表。
+  const peek = document.getElementById('sbpeekscroll');
+  if (peek) peek.innerHTML = html;
 
   // 窄轨：固定标签一枚一枚排，锚行带着同组标签时套一块组色底 → 没有固定标签的面板区 → 轨尾 ＋。
-  // 展开态也一起渲染：指针停在轨上预览（.win.peek）时直接把这份行列表亮出来，不用再画一次。
+  // 块本身还是 .page-item，所以点击、右键标签菜单、组色底、选中态都走原来那套，只把行换成方块。
   const railGroup = (index: number, rows: Page[]): string =>
     rows.length > 1
       ? `<div class="rgroup" data-gc="${w.groups[index].color}">${rows.map(railItemHTML).join('')}</div>`
