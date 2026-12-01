@@ -1,4 +1,4 @@
-import { Compartment, EditorState, type Extension } from '@codemirror/state';
+import { Compartment, EditorState, Prec, type Extension } from '@codemirror/state';
 import {
   EditorView,
   ViewPlugin,
@@ -10,15 +10,16 @@ import {
   type ViewUpdate,
 } from '@codemirror/view';
 import { HighlightStyle, StreamLanguage, syntaxHighlighting } from '@codemirror/language';
-import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
+import { deleteMarkupBackward, insertNewlineContinueMarkup, markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { json } from '@codemirror/lang-json';
 import { yaml } from '@codemirror/lang-yaml';
 import { properties as propertiesMode } from '@codemirror/legacy-modes/mode/properties';
 import { toml as tomlMode } from '@codemirror/legacy-modes/mode/toml';
 import { tags } from '@lezer/highlight';
-import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
+import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import { findBar, findHooks, openFind } from './edsearch';
+import { cursorText, flushFailures, type FlushFailure, type SaveOutcome } from './edpolicy';
 import { baseName, esc, pretty } from './format';
 import { I } from './icons';
 import { ipc } from './ipc';
@@ -58,6 +59,8 @@ type EditorDoc = {
   save: SaveState;
   /** 空串 = 停在外部改动上（冲突），非空 = 其它写盘错误。 */
   error?: string;
+  /** 磁盘上的这一份在打开之后被外部改过（不是我们自己写的——监听带 IgnoreSelf）。 */
+  ext: boolean;
   block?: EditorBlock;
   loading: boolean;
   /** 重建面板 DOM 前这块编辑器有没有焦点，回来时按它还原。 */
@@ -66,6 +69,7 @@ type EditorDoc = {
 
 const docs = new Map<string, EditorDoc>();
 const modeOf = new Compartment();
+const wrapOf = new Compartment();
 
 /** 打开这个文件时该落在哪一态：Markdown 用设置页的默认值，其余文本固定编辑。 */
 export function defaultEditorMode(path: string): EditorMode {
@@ -209,6 +213,7 @@ export async function loadEditor(pageId: string, path: string, force = false): P
   if (existing && !force && existing.path === path && !existing.block) return;
   if (existing) {
     existing.view?.destroy();
+    releaseWatch(existing.path);
     docs.delete(pageId);
   }
   const mode = pageById(ws(), pageId)?.editorMode ?? defaultEditorMode(path);
@@ -223,6 +228,7 @@ export async function loadEditor(pageId: string, path: string, force = false): P
     mtime: 0,
     saved: '',
     save: 'idle',
+    ext: false,
     loading: true,
     wasFocused: false,
   };
@@ -251,6 +257,8 @@ export async function loadEditor(pageId: string, path: string, force = false): P
   doc.bom = file.bom;
   doc.mtime = file.mtimeMs;
   doc.loading = false;
+  // 盯着这个文件本身：外部改动要在面板里说出来，而不是等到按保存时撞上冲突。
+  retainWatch(doc.path);
   doc.state = EditorState.create({ doc: file.text, extensions: extensionsFor(doc, pageId) });
   paintTools(pageId);
   paintEditor(pageId);
@@ -282,16 +290,16 @@ function blockHTML(doc: EditorDoc): string {
 
 /* ============================== CodeMirror 扩展 ============================== */
 
-function decorationPlugin(rendered: boolean) {
+function decorationPlugin(rendered: boolean, baseDir: string) {
   return ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
       constructor(view: EditorView) {
-        this.decorations = markdownDecorations(view.state, view.visibleRanges, rendered);
+        this.decorations = markdownDecorations(view.state, view.visibleRanges, rendered, baseDir);
       }
       update(update: ViewUpdate) {
         if (update.docChanged || update.selectionSet || update.viewportChanged) {
-          this.decorations = markdownDecorations(update.view.state, update.view.visibleRanges, rendered);
+          this.decorations = markdownDecorations(update.view.state, update.view.visibleRanges, rendered, baseDir);
         }
       }
     },
@@ -299,24 +307,46 @@ function decorationPlugin(rendered: boolean) {
   );
 }
 
+/** 图片里的相对路径按「文件所在目录」展开。 */
+function dirOf(path: string): string {
+  const at = path.lastIndexOf('/');
+  return at <= 0 ? '/' : path.slice(0, at);
+}
+
+/**
+ * 编辑态要吃的那几个键：Tab 缩进（不吞 Tab 就没法缩列表 / 代码），
+ * markdown 里再加回车续列表与退格删标记。`Prec.high` 是为了压过 defaultKeymap 的 Enter。
+ */
+function editKeymap(doc: EditorDoc): Extension {
+  const bindings = [
+    indentWithTab,
+    ...(isMarkdownName(doc.path)
+      ? [
+          { key: 'Enter', run: insertNewlineContinueMarkup },
+          { key: 'Backspace', run: deleteMarkupBackward },
+        ]
+      : []),
+  ];
+  return Prec.high(keymap.of(bindings));
+}
+
 /** 只读形态（预览 / 演示）：标记全藏，可读不可改。 */
-function readingExtension(): Extension {
+function readingExtension(doc: EditorDoc): Extension {
   return [
     EditorState.readOnly.of(true),
     EditorView.editable.of(false),
-    decorationPlugin(true),
+    decorationPlugin(true, dirOf(doc.path)),
     tableField(true),
-    EditorView.lineWrapping,
   ];
 }
 
-/** 形态相关的扩展：可编辑性、装饰、行号。换形态只 reconfigure 这一份。 */
+/** 形态相关的扩展：可编辑性、装饰、行号、编辑键位。换形态只 reconfigure 这一份。 */
 function modeExtension(doc: EditorDoc): Extension {
-  if (doc.mode === 'preview') return readingExtension();
+  if (doc.mode === 'preview') return readingExtension(doc);
   if (doc.mode === 'live' && isMarkdownName(doc.path)) {
-    return [decorationPlugin(false), tableField(false), EditorView.lineWrapping];
+    return [decorationPlugin(false, dirOf(doc.path)), tableField(false), editKeymap(doc)];
   }
-  return [lineNumbers(), highlightActiveLineGutter()];
+  return [lineNumbers(), highlightActiveLineGutter(), editKeymap(doc)];
 }
 
 /* ============================== 代码高亮 ============================== */
@@ -351,6 +381,10 @@ function languageOf(name: string): Extension[] {
   return kind ? [HIGHLIGHT_EXT[kind]] : [];
 }
 
+function wrapExtension(): Extension {
+  return store.editorWrap ? EditorView.lineWrapping : [];
+}
+
 function extensionsFor(doc: EditorDoc, pageId: string): Extension[] {
   return [
     history(),
@@ -358,12 +392,13 @@ function extensionsFor(doc: EditorDoc, pageId: string): Extension[] {
     pointerLineField,
     highlightSelectionMatches(),
     syntaxHighlighting(DATA_HIGHLIGHT),
-    EditorView.lineWrapping,
+    wrapOf.of(wrapExtension()),
     keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap]),
     EditorView.updateListener.of((update) => {
-      if (!update.docChanged) return;
+      // 光标移动也要跟：状态区的「行:列」读的就是这份坐标。
+      if (!update.docChanged && !update.selectionSet) return;
       doc.state = update.state;
-      paintSaveButton(pageId);
+      if (update.docChanged) paintSaveButton(pageId);
       repaintStatus();
     }),
     // 文件里的 ⌘F 是「在这个文件里找」，不是过滤面板的列表；⌥⌘F 连替换行一起展开。
@@ -386,11 +421,11 @@ function extensionsFor(doc: EditorDoc, pageId: string): Extension[] {
 /* ============================== 存盘 ============================== */
 
 /** `force` 只在冲突条上「保留我的」用：带 null 的 mtime 再写一次，别的入口都按当前 mtime 写。 */
-export async function save(pageId: string, force = false): Promise<void> {
+export async function save(pageId: string, force = false): Promise<SaveOutcome> {
   const doc = docs.get(pageId);
-  if (!doc || doc.block) return;
+  if (!doc || doc.block) return 'skipped';
   const text = doc.state.doc.toString();
-  if (!force && text === doc.saved) return;
+  if (!force && text === doc.saved) return 'skipped';
   doc.save = 'saving';
   paintBanner(pageId);
   try {
@@ -398,6 +433,7 @@ export async function save(pageId: string, force = false): Promise<void> {
     doc.saved = text;
     doc.save = 'saved';
     doc.error = undefined;
+    doc.ext = false;
   } catch (error) {
     const err = toFsError(error);
     doc.save = 'failed';
@@ -406,9 +442,11 @@ export async function save(pageId: string, force = false): Promise<void> {
   paintBanner(pageId);
   paintSaveButton(pageId);
   repaintStatus();
+  if (doc.save === 'saved') return 'saved';
+  return doc.error === '' ? 'conflict' : 'failed';
 }
 
-/** 关标签 / 关面板之前：把没落盘的正文补一次，别让人白改。 */
+/** 关标签 / 关面板之前：把没落盘的正文补一次，别让人白改（不等结果，见 flushBeforeClose）。 */
 export function flushEditor(pageId: string): void {
   const doc = docs.get(pageId);
   if (!doc || doc.block) return;
@@ -420,8 +458,28 @@ export function destroyEditor(pageId: string): void {
   const doc = docs.get(pageId);
   if (!doc) return;
   flushEditor(pageId);
+  releaseWatch(doc.path);
   doc.view?.destroy();
   docs.delete(pageId);
+}
+
+/**
+ * 关面板 / 删面板区 / 删工作区 / 退出之前：把这些文档补存一遍，**等结果**。
+ * 返回没写成的那些；非空表示调用方必须原地不动，否则那段正文就没了。
+ * `pageIds` 传 null 表示全部（退出与整块删除用）。
+ */
+export async function flushBeforeClose(pageIds: readonly string[] | null): Promise<FlushFailure[]> {
+  const targets = [...docs.entries()].filter(
+    ([pageId, doc]) => (pageIds === null || pageIds.includes(pageId)) && dirtyOf(doc),
+  );
+  const results = await Promise.all(
+    targets.map(async ([pageId, doc]) => ({ path: doc.path, outcome: await save(pageId) })),
+  );
+  return flushFailures(results);
+}
+
+export function flushBeforeQuit(): Promise<FlushFailure[]> {
+  return flushBeforeClose(null);
 }
 
 /* ============================== 操作 ============================== */
@@ -434,7 +492,7 @@ export function setDemoLook(pageId: string, on: boolean): void {
   const doc = docs.get(pageId);
   if (!doc || !doc.view) return;
   if (on) flushEditor(pageId);
-  doc.view.dispatch({ effects: modeOf.reconfigure(on ? readingExtension() : modeExtension(doc)) });
+  doc.view.dispatch({ effects: modeOf.reconfigure(on ? readingExtension(doc) : modeExtension(doc)) });
 }
 
 export function setEditorMode(pageId: string, mode: EditorMode): void {
@@ -476,13 +534,6 @@ export function formatJson(pageId: string): void {
   toast('格式化完成');
 }
 
-/** 关窗 / 退出之前：把每块编辑页还没落盘的正文各写一次，写完才放人走。 */
-export async function flushEditors(): Promise<void> {
-  await Promise.all(
-    [...docs.entries()].filter(([, doc]) => dirtyOf(doc)).map(([pageId]) => save(pageId)),
-  );
-}
-
 /** 页面被关掉之后清掉它的文档状态：先补一次存盘，再销毁视图。 */
 export function pruneEditors(alive: Set<string>): void {
   for (const id of [...docs.keys()]) if (!alive.has(id)) destroyEditor(id);
@@ -491,11 +542,27 @@ export function pruneEditors(alive: Set<string>): void {
 export function reloadEditor(pageId: string): void {
   const doc = docs.get(pageId);
   if (!doc) return;
+  doc.ext = false;
+  doc.save = 'idle';
+  doc.error = undefined;
   void loadEditor(pageId, doc.path, true);
 }
 
 export function keepMine(pageId: string): void {
+  const doc = docs.get(pageId);
+  if (!doc) return;
+  doc.ext = false;
   void save(pageId, true);
+}
+
+/**
+ * 设置里的「字号 / 软换行」改了：已经开着的编辑页当场跟上，不用重开文件。
+ * 字号走 :root 的 CSS 变量（`applySizes` 里写），这里只管换行这份扩展。
+ */
+export function applyEditorSettings(): void {
+  for (const doc of docs.values()) {
+    doc.view?.dispatch({ effects: wrapOf.reconfigure(wrapExtension()) });
+  }
 }
 
 /* ============================== 冲突条 / 状态 ============================== */
@@ -506,20 +573,54 @@ function paintBanner(pageId: string): void {
   if (!pane || !doc) return;
   const banner = pane.querySelector<HTMLElement>('.ed-banner');
   if (!banner) return;
-  const conflict = doc.save === 'failed' && doc.error === '';
   const failed = doc.save === 'failed' && !!doc.error;
-  banner.hidden = !conflict && !failed;
-  banner.classList.toggle('warn', conflict);
-  if (conflict) {
+  // 冲突（存盘被 mtime 挡下）与「开着时磁盘变了」是同一件事的两种时机，用同一条横幅。
+  const moved = !failed && (doc.ext || (doc.save === 'failed' && doc.error === ''));
+  banner.hidden = !failed && !moved;
+  banner.classList.toggle('warn', moved);
+  if (moved) {
+    const keep = dirtyOf(doc) ? `<button class="pri" data-pact="ed-keep">保留我的</button>` : '';
     banner.innerHTML =
       `<span class="i">${I.info}</span><span class="b"><b>这个文件在磁盘上被外部改动过</b><span>${esc(pretty(doc.path, store.home))}</span></span>` +
-      `<span class="acts"><button data-pact="ed-reload">载入磁盘</button><button class="pri" data-pact="ed-keep">保留我的</button></span>`;
+      `<span class="acts"><button data-pact="ed-reload">载入磁盘</button>${keep}</span>`;
   } else if (failed) {
     banner.innerHTML = `<span class="i">${I.info}</span><span class="b"><b>存盘失败</b><span>${esc(doc.error ?? '')}</span></span>`;
   }
 }
 
-/** 状态栏那一行：类型、编码、行数、存盘状态。 */
+/** 同一个文件可能被两个工作区的编辑页同时开着：监听按引用计数收放。 */
+const watching = new Map<string, number>();
+
+function retainWatch(path: string): void {
+  const count = watching.get(path) ?? 0;
+  watching.set(path, count + 1);
+  if (count === 0) void ipc.watch(path).catch(() => {});
+}
+
+function releaseWatch(path: string): void {
+  const count = watching.get(path) ?? 0;
+  if (count <= 1) {
+    watching.delete(path);
+    void ipc.unwatch(path).catch(() => {});
+  } else {
+    watching.set(path, count - 1);
+  }
+}
+
+/**
+ * 磁盘上的这一份变了（FSEvents 只报外部改动，本进程自己写的被 `IgnoreSelf` 挡掉了）。
+ * 不自动重读：光标与滚动正在这儿，替用户换掉正文比留着旧内容更烦人；给一条横幅让他决定。
+ */
+export function editorFileChanged(path: string): void {
+  for (const [pageId, doc] of docs) {
+    if (doc.path !== path || doc.loading || doc.block) continue;
+    doc.ext = true;
+    paintBanner(pageId);
+    repaintStatus();
+  }
+}
+
+/** 状态栏那一行：类型、编码、行数、光标位置、存盘状态。 */
 export function editorStatus(page: Page): string {
   const doc = docs.get(page.id);
   if (!doc) return shellPageName(page);
@@ -536,8 +637,10 @@ export function editorStatus(page: Page): string {
         ? (doc.error === '' ? '停在外部改动上' : '存盘失败')
         : dirtyOf(doc)
           ? '未保存'
-          : '已保存';
-  return `${label} · UTF-8${doc.bom ? '（BOM）' : ''} · ${eol} · ${doc.state.doc.lines} 行 · ${saved}`;
+          : doc.ext
+            ? '磁盘上已变'
+            : '已保存';
+  return `${label} · UTF-8${doc.bom ? '（BOM）' : ''} · ${eol} · ${doc.state.doc.lines} 行 · ${cursorText(doc.state)} · ${saved}`;
 }
 
 /* ============================== 与 main 的接线 ============================== */

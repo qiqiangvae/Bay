@@ -11,7 +11,8 @@ use app::agent::{
 };
 use app::commands::{
     app_info, backup_state, bundle_icons, cancel, choose_app, clipboard_read, clipboard_write,
-    drag_out, external_apps, folder_handler, font_families, fs_op, home_dir, is_dir, list_dir,
+    drag_out, external_apps, folder_handler, font_families, fs_op, home_dir, image_data, is_dir,
+    list_dir,
     load_state, measure_sizes, op_cancel, op_resolve, open_apps, open_full_disk_access, open_path,
     open_url, open_with_app, places, preview_close, preview_file, quit_app, read_text, reset_state,
     reveal_in_finder, save_state, save_text, search, set_app_icon, set_editing_focus,
@@ -209,6 +210,7 @@ fn main() {
             write_text,
             read_text,
             save_text,
+            image_data,
             save_state,
             load_state,
             backup_state,

@@ -76,4 +76,22 @@ describe('markdown 正文渲染', () => {
       { id: 'md-v0-1-14', text: 'v0.1.14' },
     ]);
   });
+
+  it('任务清单渲染成勾选框，方括号不外泄', () => {
+    const html = mdToHtml('- [ ] 待办\n- [x] 完成');
+    expect(html).toContain('<li class="task">');
+    expect(html).toContain('<input class="mdtask" type="checkbox" disabled>');
+    expect(html).toContain('<input class="mdtask" type="checkbox" disabled checked>');
+    expect(html).not.toContain('[ ]');
+    expect(html).not.toContain('[x]');
+  });
+
+  it('图片落成一枚说明，不吐出裸的感叹号与地址', () => {
+    expect(mdToHtml('![结构图](assets/a.png)')).toBe(
+      '<p><span class="mdimg" title="assets/a.png">结构图</span></p>',
+    );
+    // 没有 alt 时用文件名；外链也不在这里取，只当说明。
+    expect(mdToHtml('![](https://x.test/b.png)')).toContain('title="https://x.test/b.png"');
+    expect(mdToHtml('![](https://x.test/b.png)')).toContain('>b.png<');
+  });
 });

@@ -1,6 +1,7 @@
 import { StateField, type EditorState } from '@codemirror/state';
-import { Decoration, type DecorationSet } from '@codemirror/view';
+import { Decoration, WidgetType, type DecorationSet } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
+import { imageDataUrl, resolveImagePath } from './mdimg';
 
 /**
  * markdown 的标记怎么收：只判断「这颗标记要不要露」，其余一律收起来。
@@ -12,6 +13,9 @@ import { syntaxTree } from '@codemirror/language';
  * - 行内标记（`**`、反引号、链接的括号、URL、代码围栏的语言名）只看自己那一小段：
  *   光标压住才露，压在正文里时整行照样是渲染过的样子；
  * - 行级标记（`#`、`>`、分隔线）看整行，否则改标题级别要对着看不见的 `#` 摸。
+ *
+ * 两处例外走整块 / 整行：图片与任务清单的勾选框——它们把一整段标记换成一个控件，
+ * 控件里放不进光标，所以「光标在这一行」就露回源码，否则那一行改不动。
  */
 
 const HEADING_CLASS = ['cm-h1', 'cm-h2', 'cm-h3', 'cm-h4', 'cm-h5', 'cm-h6'];
@@ -35,10 +39,82 @@ export type VisibleRange = { from: number; to: number };
 
 type Entry = { from: number; to: number; deco: Decoration };
 
+/** 图片换成真图：本地文件读成 data URL，读不到 / 不是本地文件就退成一枚说明。 */
+class ImageWidget extends WidgetType {
+  constructor(
+    readonly path: string | null,
+    readonly alt: string,
+    readonly raw: string,
+  ) {
+    super();
+  }
+
+  override eq(other: ImageWidget): boolean {
+    return other.path === this.path && other.alt === this.alt && other.raw === this.raw;
+  }
+
+  override toDOM(): HTMLElement {
+    const box = document.createElement('span');
+    box.className = 'cm-mdimg';
+    // 外链（http / data）不替用户去取：一张笔记里的图不该带来网络请求。
+    if (!this.path) {
+      box.classList.add('broken');
+      box.textContent = `图片：${this.alt || this.raw}`;
+      return box;
+    }
+    const img = document.createElement('img');
+    img.alt = this.alt;
+    void imageDataUrl(this.path).then((url) => {
+      if (!url) {
+        box.classList.add('broken');
+        box.textContent = `图片：${this.alt || fileName(this.path ?? '')}`;
+        return;
+      }
+      img.src = url;
+      box.classList.add('loaded');
+      box.prepend(img);
+    });
+    return box;
+  }
+
+  /** 点击交给 CodeMirror（把光标放到这一行），控件自己不拦事件。 */
+  override ignoreEvent(): boolean {
+    return false;
+  }
+}
+
+/** 任务清单的方框：只读，改状态走源码里的 `[ ]` / `[x]`。 */
+class TaskWidget extends WidgetType {
+  constructor(readonly done: boolean) {
+    super();
+  }
+
+  override eq(other: TaskWidget): boolean {
+    return other.done === this.done;
+  }
+
+  override toDOM(): HTMLElement {
+    const box = document.createElement('span');
+    box.className = `cm-task${this.done ? ' done' : ''}`;
+    box.setAttribute('aria-hidden', 'true');
+    return box;
+  }
+
+  override ignoreEvent(): boolean {
+    return false;
+  }
+}
+
+function fileName(path: string): string {
+  const at = path.lastIndexOf('/');
+  return at < 0 ? path : path.slice(at + 1);
+}
+
 export function markdownDecorations(
   state: EditorState,
   ranges: readonly VisibleRange[],
   rendered: boolean,
+  baseDir: string | null,
 ): DecorationSet {
   const entries: Entry[] = [];
   const doc = state.doc;
@@ -53,6 +129,13 @@ export function markdownDecorations(
     if (rendered) return false;
     if (state.selection.ranges.some((range) => range.from <= to && range.to >= from)) return true;
     return pointerLine !== null && doc.lineAt(from).number === pointerLine;
+  };
+  /** 整块控件（图片 / 勾选框）只在光标不在这一行时才换上去，否则那一行没法改。 */
+  const blockOpen = (from: number): boolean => {
+    if (rendered) return false;
+    const line = doc.lineAt(from).number;
+    if (cursorLines.has(line)) return true;
+    return pointerLine !== null && pointerLine === line;
   };
 
   const marker = (from: number, to: number, open: boolean): void => {
@@ -82,6 +165,40 @@ export function markdownDecorations(
           const next = to < doc.length ? doc.sliceString(to, to + 1) : '';
           marker(from, next === ' ' ? to + 1 : to, lineOpen(from));
           return true;
+        }
+        if (name === 'Image') {
+          // 整张图换成一个控件；光标进这一行时退回源码（`!`、方括号、地址都能改）。
+          const raw = doc.sliceString(from, to);
+          if (!raw.startsWith('![')) return false;
+          const closeBracket = raw.lastIndexOf(']');
+          const openParen = raw.lastIndexOf('](');
+          const alt = closeBracket > 2 ? raw.slice(2, closeBracket) : '';
+          const body = openParen > 0 ? raw.slice(openParen + 2, raw.endsWith(')') ? raw.length - 1 : raw.length) : '';
+          // 地址后面可能跟一个 `"title"`：只取第一段。
+          const url = body.split(/\s+/)[0] ?? '';
+          // 光标在这一行：露回源码（`!`、方括号、地址都能改）。
+          if (blockOpen(from)) {
+            marker(from, to, true);
+            return false;
+          }
+          entries.push({
+            from,
+            to,
+            deco: Decoration.replace({ widget: new ImageWidget(resolveImagePath(url, baseDir), alt, url) }),
+          });
+          return false;
+        }
+        if (name === 'TaskMarker') {
+          if (blockOpen(from)) {
+            mark(from, to, 'cm-task-mark');
+            return false;
+          }
+          entries.push({
+            from,
+            to,
+            deco: Decoration.replace({ widget: new TaskWidget(/[xX]/.test(doc.sliceString(from, to))) }),
+          });
+          return false;
         }
         if (name === 'EmphasisMark' || name === 'StrikethroughMark' || name === 'CodeMark' || name === 'LinkMark') {
           marker(from, to, markOpen(from, to));

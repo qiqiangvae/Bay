@@ -29,6 +29,13 @@ function anchorOf(text: string): string {
 
 type ListRow = { ordered: boolean; text: string; children: ListRow[] };
 
+/** GFM 任务清单：`- [ ] 待办` / `- [x] 完成`。勾选框是只读的，改状态回到源码里改。 */
+const TASK = /^\[( |x|X)\]\s+(.*)$/;
+
+function checkboxHTML(done: boolean): string {
+  return `<input class="mdtask" type="checkbox" disabled${done ? ' checked' : ''}>`;
+}
+
 /** 连续的列表行：缩进的是上一项的子项，只认两级——帮助与更新日志用不到三层。 */
 function parseList(lines: readonly string[], index: number): { rows: ListRow[]; next: number } {
   const rows: ListRow[] = [];
@@ -54,7 +61,11 @@ function listHTML(rows: readonly ListRow[]): string {
     while (i < rows.length && rows[i].ordered === ordered) {
       const row = rows[i];
       const sub = row.children.length ? listHTML(row.children) : '';
-      items.push(`<li>${mdInline(row.text, 'a')}${sub}</li>`);
+      const task = TASK.exec(row.text);
+      const body = task
+        ? `${checkboxHTML(task[1] !== ' ')}${mdInline(task[2], 'a')}`
+        : mdInline(row.text, 'a');
+      items.push(`<li${task ? ' class="task"' : ''}>${body}${sub}</li>`);
       i += 1;
     }
     out += ordered ? `<ol>${items.join('')}</ol>` : `<ul>${items.join('')}</ul>`;

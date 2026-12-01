@@ -215,6 +215,8 @@ export const ipc = {
    */
   saveText: (path: string, text: string, eol: string, bom: boolean, expectMtimeMs: number | null) =>
     invoke<number>('save_text', { path, text, eol, bom, expectMtimeMs }),
+  /** 编辑页里的图片：本地图片文件 → data URL（单张 8 MiB 以内，只认图片扩展名）。 */
+  imageData: (path: string) => invoke<{ dataUrl: string; bytes: number }>('image_data', { path }),
   saveState: (state: unknown) => invoke<void>('save_state', { state }),
   loadState: () => invoke<unknown | null>('load_state'),
   /** 读不回来的 state.json 先挪成 .bak：接着会用默认状态写回，不备份就被盖掉。 */
