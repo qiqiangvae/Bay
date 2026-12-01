@@ -206,11 +206,19 @@ export type Store = {
   /** 快捷位置，启动时探测一次（不存在的不会被返回）；卷插拔时会重取。 */
   places: PlaceInfo[];
   views: Map<string, PageView>;
+  /** 去过的目录（快捷搜索的 z 式记忆）：每次导航落一条，上限 VISITED_LIMIT。 */
+  visited: VisitedDir[];
   /** 文件剪贴板；不持久化，退出即失效。 */
   clipboard: Clipboard | null;
   /** 系统剪贴板里现在有哪些文件（后台轮询推送）；不持久化。 */
   systemClip: SystemClip;
 };
+
+/** 记忆目录：hits 是去过几次，at 是最近一次（毫秒）。 */
+export type VisitedDir = { path: string; hits: number; at: number };
+
+/** 记忆目录的上限：再多也只是给候选列表添噪声。 */
+export const VISITED_LIMIT = 500;
 
 /** 设置页能改、也能「恢复本页」的偏好；工作区与运行期字段不在里面。 */
 export const PREF_DEFAULTS = {
@@ -296,9 +304,33 @@ export const store: Store = {
   volumes: [],
   places: [],
   views: new Map(),
+  visited: [],
   clipboard: null,
   systemClip: null,
 };
+
+/**
+ * 记一次访问：同一目录只留一条，次数 +1、时间刷新；满了就按「次数 × 新近」丢掉尾部。
+ * 目录页的每次导航（含后退前进、侧栏、快捷搜索）都落一条——这是 z 式候选的全部数据来源。
+ */
+export function noteVisit(path: string): void {
+  if (!path.startsWith('/')) return;
+  const at = Date.now();
+  const hit = store.visited.find((item) => item.path === path);
+  if (hit) {
+    hit.hits += 1;
+    hit.at = at;
+    return;
+  }
+  store.visited.push({ path, hits: 1, at });
+  if (store.visited.length > VISITED_LIMIT) store.visited = rankVisitedSample(store.visited, at).slice(0, VISITED_LIMIT);
+}
+
+/** 超额时先按「次数 + 30 天衰减的新近」排一遍，尾部就是最不值得留的。 */
+function rankVisitedSample(items: VisitedDir[], now: number): VisitedDir[] {
+  const score = (item: VisitedDir): number => item.hits + 2 ** -(Math.max(0, now - item.at) / (30 * 86400000));
+  return [...items].sort((a, b) => score(b) - score(a));
+}
 
 /** DOM 层的回调，避免 state 直接依赖渲染模块。 */
 export const hooks = {
@@ -554,6 +586,7 @@ export function serializeState() {
     locNetwork: store.locNetwork,
     locVolumes: store.locVolumes,
     locTrash: store.locTrash,
+    visited: store.visited.slice(0, VISITED_LIMIT),
     workspaces: store.workspaces.map((w) => ({
       id: w.id,
       name: w.name,
@@ -693,6 +726,24 @@ function cleanQuickLangs(raw: unknown): TranslateLang[] {
   return out;
 }
 
+/** 记忆目录只认绝对路径与有限数字；坏条目单条丢掉，整份不因此作废。 */
+function parseVisited(raw: unknown): VisitedDir[] {
+  if (!Array.isArray(raw)) return [];
+  const out: VisitedDir[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const value = item as Record<string, unknown>;
+    const path = typeof value.path === 'string' ? expand(value.path, store.home) : '';
+    if (!path.startsWith('/')) continue;
+    if (out.some((entry) => entry.path === path)) continue;
+    const hits = typeof value.hits === 'number' && Number.isFinite(value.hits) ? Math.max(1, Math.round(value.hits)) : 1;
+    const at = typeof value.at === 'number' && Number.isFinite(value.at) ? Math.round(value.at) : 0;
+    out.push({ path, hits, at });
+    if (out.length >= VISITED_LIMIT) break;
+  }
+  return out;
+}
+
 export function restoreState(raw: unknown): boolean {
   if (!raw || typeof raw !== 'object') return false;
   const data = raw as Record<string, unknown>;
@@ -776,6 +827,7 @@ export function restoreState(raw: unknown): boolean {
   store.pinPathStyle = pick(PIN_PATH_STYLES, data.pinPathStyle, 'fold');
   store.conflict = pick(CONFLICT_POLICIES, data.conflict, 'ask');
   store.agentCommand = cleanCommand(data.agentCommand);
+  store.visited = parseVisited(data.visited);
   store.translateLang = pick([...TRANSLATE_LANGS], data.translateLang, 'zh-Hans' as TranslateLang);
   store.translateQuickLangs = cleanQuickLangs(data.translateQuickLangs);
   // 默认开：字段缺失按开处理。
@@ -1073,7 +1125,7 @@ function evictColumns(): void {
 }
 
 /** 这一次搜索带不带规则：本次点「显示这些目录」或总开关关掉时一律不带。 */
-function searchRules(expanded: boolean): string {
+export function searchRules(expanded: boolean): string {
   return expanded || !store.skipSearchNoise ? '' : store.searchIgnore;
 }
 

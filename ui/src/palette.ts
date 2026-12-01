@@ -1,0 +1,657 @@
+import { baseName, esc, expand, parentOf, pretty } from './format';
+import { I } from './icons';
+import { events, ipc } from './ipc';
+import { isDirEntry } from './list';
+import { settingsHits } from './settings';
+import {
+  SCOPES,
+  createDoubleShift,
+  isPathQuery,
+  nextScope,
+  normalizeQuery,
+  pathScore,
+  rankVisited,
+  splitQuery,
+  type PaletteScope,
+} from './palettecore';
+import { searchRules, store } from './state';
+import type { ActionId } from './actions';
+import type { Entry } from './types';
+
+/**
+ * 快捷搜索浮层（⇧⇧）：一个框接管「前往路径 / 当前目录里的文件 / 设置 / 命令」。
+ *
+ * 两种输入模式分开：
+ * - 普通词＝z 式：记忆目录（`store.visited`，子序列模糊 + 频率/新近排序）与当前目录的直接子项，
+ *   两者都是内存里的东西，敲字不碰磁盘；
+ * - `~` 或 `/` 开头＝路径补全：问一次所在目录的子项，`Tab` 逐段补全。
+ *
+ * 递归只走列表末尾那行「在子目录中搜索」——与目录页 `⌘↵` 同一条 `search` 通道、同一套剪枝规则，
+ * 改字即取消。没有 debounce，也不自动跑：判断权在人手里。
+ */
+
+export type PaletteCommand = { id: ActionId; label: string; hint?: string };
+
+/** 纯逻辑在 palettecore.ts（不碰 DOM，单测直接测那一份）。 */
+export { createDoubleShift, nextScope, normalizeQuery, pathScore, rankVisited, splitQuery };
+export type { PaletteScope };
+
+/** 执行动作由 main.ts 提供：浮层只管描述，不摸页面、布局与动作实现。 */
+export type PaletteHost = {
+  /** 焦点面板的当前目录；焦点不是目录页时为 null（这些页面上没有「当前目录」可言）。 */
+  currentDir: () => string | null;
+  /** 当前目录已经加载好的条目：零 IO 层的文件候选。 */
+  currentEntries: () => Entry[];
+  navigateTo: (path: string) => void;
+  splitTo: (path: string) => void;
+  newGroupAt: (path: string) => void;
+  openFile: (path: string) => void;
+  /** 文件落到另一个位置：在那里打开它所在目录并选中它。 */
+  revealFile: (path: string, where: 'split' | 'group') => void;
+  openSetting: (module: string, title: string) => void;
+  commands: () => PaletteCommand[];
+  runCommand: (id: ActionId) => void;
+  toast: (text: string) => void;
+};
+
+/* ============================== 行的形状 ============================== */
+
+type Row =
+  | { kind: 'dir'; name: string; path: string; sub?: string; meta?: string }
+  | { kind: 'file'; name: string; path: string; dir: string; sub?: string; deep?: boolean }
+  | { kind: 'setting'; module: string; moduleName: string; group: string; title: string }
+  | { kind: 'command'; id: ActionId; label: string; hint?: string }
+  | { kind: 'recurse' };
+
+type Kid = { name: string; path: string; isDir: boolean };
+
+type Deep = { query: string; running: boolean; rows: Row[]; req: string };
+
+const SCOPE_LABEL: Record<PaletteScope, string> = {
+  all: '全部',
+  paths: '路径与文件',
+  settings: '设置',
+  commands: '命令',
+};
+
+/* ============================== 状态 ============================== */
+
+let host: PaletteHost | null = null;
+let shell: HTMLElement | null = null;
+let input: HTMLInputElement | null = null;
+let scopeRow: HTMLElement | null = null;
+let listEl: HTMLElement | null = null;
+let footEl: HTMLElement | null = null;
+
+const view = {
+  open: false,
+  scope: 'all' as PaletteScope,
+  query: '',
+  sel: 0,
+  /** 当前可选的条目（键盘就按这个序列走）；递归那行在序列末尾。 */
+  rows: [] as Row[],
+  kids: [] as Kid[],
+  /** 已经到货的那个目录（补全候选的来源）。 */
+  kidsDir: '',
+  /** 在途请求的目录与 id：同目录不重复问，换目录先撤旧的。 */
+  kidDir: '',
+  kidReq: '',
+  deep: null as Deep | null,
+  /** 设置索引：开浮层时取一次，敲字只在内存里过滤。 */
+  settings: null as { module: string; moduleName: string; group: string; title: string; text: string }[] | null,
+};
+
+let reqSeq = 0;
+const nextReq = (): string => `palette:${(reqSeq += 1)}`;
+
+/* ============================== 打开 / 关闭 ============================== */
+
+export const paletteOpen = (): boolean => view.open;
+
+export function wirePalette(next: PaletteHost): void {
+  host = next;
+}
+
+export function openPalette(scope?: PaletteScope): void {
+  if (!host) return;
+  build();
+  if (!shell) return;
+  view.open = true;
+  view.scope = scope ?? 'all';
+  view.sel = 0;
+  view.settings = null;
+  shell.hidden = false;
+  if (input) input.value = '';
+  view.query = '';
+  view.deep = null;
+  view.kids = [];
+  view.kidsDir = '';
+  input?.focus();
+  void loadKids();
+  render();
+}
+
+export function closePalette(): void {
+  if (!view.open) return;
+  view.open = false;
+  if (view.kidReq) void ipc.cancelListing(view.kidReq).catch(() => {});
+  view.kidReq = '';
+  view.kidDir = '';
+  cancelDeep();
+  if (shell) shell.hidden = true;
+  input?.blur();
+}
+
+/* ============================== DOM ============================== */
+
+function build(): void {
+  if (shell) return;
+  shell = document.createElement('div');
+  shell.className = 'palette';
+  shell.hidden = true;
+  shell.innerHTML =
+    '<div class="pal" role="dialog" aria-modal="true" aria-label="搜索">' +
+    `<div class="palq">${I.search}<input class="palinput" aria-label="搜索路径、文件、设置或命令" autocomplete="off" spellcheck="false"><kbd>Esc</kbd></div>` +
+    '<div class="scopes" role="tablist"></div>' +
+    '<div class="pallist" role="listbox" aria-label="候选"></div>' +
+    '<div class="palfoot"></div>' +
+    '</div>';
+  document.body.append(shell);
+  input = shell.querySelector<HTMLInputElement>('.palinput');
+  scopeRow = shell.querySelector<HTMLElement>('.scopes');
+  listEl = shell.querySelector<HTMLElement>('.pallist');
+  footEl = shell.querySelector<HTMLElement>('.palfoot');
+
+  input?.addEventListener('input', onInput);
+  input?.addEventListener('keydown', onKeyDown);
+  // 点浮层外面＝关
+  shell.addEventListener('mousedown', (event) => {
+    if (event.target === shell) closePalette();
+  });
+  scopeRow?.addEventListener('click', (event) => {
+    const button = (event.target as HTMLElement).closest<HTMLElement>('[data-scope]');
+    if (!button) return;
+    view.scope = button.dataset.scope as PaletteScope;
+    view.sel = 0;
+    input?.focus();
+    render();
+  });
+  listEl?.addEventListener('mousedown', (event) => {
+    const target = event.target as HTMLElement;
+    const item = target.closest<HTMLElement>('[data-i]');
+    if (!item) return;
+    event.preventDefault();
+    const row = view.rows[Number(item.dataset.i)];
+    if (!row) return;
+    run(row, event.metaKey || event.ctrlKey ? 'split' : event.shiftKey ? 'group' : 'current');
+  });
+}
+
+/* ============================== 输入与键盘 ============================== */
+
+function onInput(): void {
+  if (!input) return;
+  const normalized = normalizeQuery(input.value);
+  if (normalized !== input.value) {
+    // 全角波浪线换半角：等长替换，光标原地不动
+    const at = input.selectionStart ?? normalized.length;
+    input.value = normalized;
+    input.setSelectionRange(at, at);
+  }
+  view.query = normalized;
+  view.sel = 0;
+  cancelDeep();
+  void loadKids();
+  render();
+}
+
+function onKeyDown(event: KeyboardEvent): void {
+  if (event.key === 'Escape') {
+    event.preventDefault();
+    closePalette();
+    return;
+  }
+  // Tab 让给补全；换类型交给 ⇧Tab，两个键不再抢同一个动作
+  if (event.key === 'Tab') {
+    event.preventDefault();
+    if (event.shiftKey) {
+      view.scope = nextScope(view.scope, 1);
+      view.sel = 0;
+      render();
+    } else {
+      complete();
+    }
+    return;
+  }
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    if (!view.rows.length) return;
+    const step = event.key === 'ArrowDown' ? 1 : -1;
+    view.sel = (view.sel + step + view.rows.length) % view.rows.length;
+    paintSelection();
+    return;
+  }
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    const row = view.rows[view.sel];
+    if (!row) return;
+    run(row, event.metaKey || event.ctrlKey ? 'split' : event.shiftKey ? 'group' : 'current');
+  }
+}
+
+/** Tab：把选中的候选补进输入框。目录补到结尾斜杠，接着还能继续往下打。 */
+function complete(): void {
+  const row = view.rows[view.sel];
+  if (!row || row.kind === 'setting' || row.kind === 'command' || row.kind === 'recurse') return;
+  const full = row.kind === 'dir' ? `${row.path}/` : row.path;
+  // 用户用 ~ 打的就还用 ~ 补，别突然换成绝对路径
+  const target = view.query.trim().startsWith('~') && store.home && full.startsWith(`${store.home}/`)
+    ? `~${full.slice(store.home.length)}`
+    : pretty(full, store.home);
+  if (!input) return;
+  input.value = target;
+  view.query = target;
+  view.sel = 0;
+  cancelDeep();
+  void loadKids();
+  render();
+}
+
+/* ============================== 路径补全（唯一会碰磁盘的候选） ============================== */
+
+/** 路径模式：问一次所在目录的子项。同一个目录只问一次，换目录才重新发。 */
+async function loadKids(): Promise<void> {
+  const raw = view.query.trim();
+  if (!isPathQuery(raw)) {
+    if (view.kidReq) void ipc.cancelListing(view.kidReq).catch(() => {});
+    view.kidReq = '';
+    view.kidsDir = '';
+    view.kids = [];
+    return;
+  }
+  const parsed = splitQuery(raw);
+  if (!parsed) return;
+  const dir = expand(parsed.dir, store.home);
+  // 已经问过的目录、或者同一目录正在问：都别再发
+  if (dir === view.kidsDir || (view.kidReq && dir === view.kidDir)) return;
+  if (view.kidReq) void ipc.cancelListing(view.kidReq).catch(() => {});
+  const req = nextReq();
+  view.kidReq = req;
+  view.kidDir = dir;
+  const entries = await listDir(dir, req).catch(() => []);
+  // 期间又换了目录：旧结果直接丢（cancelListing 之外的双保险）
+  if (view.kidReq !== req) return;
+  view.kidReq = '';
+  view.kidDir = '';
+  view.kidsDir = dir;
+  view.kids = entries
+    .filter((entry) => store.showHidden || !entry.isHidden)
+    .map((entry) => ({ name: entry.name, path: entry.path, isDir: isDirEntry(entry) }));
+  render();
+}
+
+/** 一次流式 list_dir 收成数组：浮层自己发请求、自己收批次，不和面板的请求混。 */
+function listDir(dir: string, req: string): Promise<Entry[]> {
+  return new Promise((resolve) => {
+    const rows: Entry[] = [];
+    const stops: (() => void)[] = [];
+    let done = false;
+    const finish = (): void => {
+      if (done) return;
+      done = true;
+      for (const stop of stops) stop();
+      resolve(rows);
+    };
+    void events
+      .dirChunk((payload) => {
+        if (payload.requestId === req) rows.push(...payload.entries);
+      })
+      .then((stop) => (done ? stop() : stops.push(stop)));
+    void events
+      .dirEnd((payload) => {
+        if (payload.requestId === req) finish();
+      })
+      .then((stop) => (done ? stop() : stops.push(stop)));
+    void ipc.listDir(dir, store.showHidden, req).catch(() => finish());
+  });
+}
+
+/* ============================== 候选 ============================== */
+
+/** 当前模式下用来打高亮的那一段：路径模式只比叶子。 */
+function needleOf(raw: string): string {
+  if (isPathQuery(raw)) return (splitQuery(raw)?.leaf ?? '').toLowerCase();
+  return raw.toLowerCase();
+}
+
+function pathRows(): Row[] {
+  const raw = view.query.trim();
+  const root = host?.currentDir() ?? null;
+  if (isPathQuery(raw)) {
+    const parsed = splitQuery(raw);
+    if (!parsed) return [];
+    const needle = parsed.leaf.toLowerCase();
+    return view.kids
+      .filter((kid) => kid.name.toLowerCase().startsWith(needle))
+      .sort((a, b) => Number(b.isDir) - Number(a.isDir) || a.name.localeCompare(b.name))
+      .slice(0, 40)
+      .map((kid): Row => {
+        if (kid.isDir) return { kind: 'dir', name: kid.name, path: kid.path, sub: parsed.dir };
+        return { kind: 'file', name: kid.name, path: kid.path, dir: expand(parsed.dir, store.home), sub: parsed.dir };
+      });
+  }
+  const rows: Row[] = [];
+  for (const item of rankVisited(raw, store.visited, Date.now())) {
+    const shown = pretty(item.path, store.home);
+    const name = baseName(shown);
+    rows.push({ kind: 'dir', name, path: item.path, meta: `${item.hits} 次`, sub: shown.slice(0, shown.length - name.length) });
+  }
+  if (root) {
+    const needle = raw.toLowerCase();
+    for (const entry of (host?.currentEntries() ?? []).filter((item) => !needle || item.name.toLowerCase().includes(needle)).slice(0, raw ? 6 : 5)) {
+      rows.push(
+        isDirEntry(entry)
+          ? { kind: 'dir', name: entry.name, path: entry.path, sub: pretty(root, store.home) }
+          : { kind: 'file', name: entry.name, path: entry.path, dir: root, sub: '当前目录' },
+      );
+    }
+  }
+  for (const row of view.deep?.rows ?? []) rows.push(row);
+  return rows;
+}
+
+function settingRows(): Row[] {
+  if (!view.settings) {
+    view.settings = settingsHits().map((hit) => ({
+      module: hit.module,
+      moduleName: hit.moduleName,
+      group: hit.group,
+      title: hit.title,
+      text: hit.text,
+    }));
+  }
+  const needle = view.query.trim().toLowerCase();
+  return view.settings
+    .filter((hit) => !needle || hit.text.toLowerCase().includes(needle))
+    .slice(0, 40)
+    .map((hit): Row => ({ kind: 'setting', module: hit.module, moduleName: hit.moduleName, group: hit.group, title: hit.title }));
+}
+
+function commandRows(): Row[] {
+  const needle = view.query.trim().toLowerCase();
+  return (host?.commands() ?? [])
+    .filter((item) => !needle || item.label.toLowerCase().includes(needle))
+    .map((item): Row => ({ kind: 'command', id: item.id, label: item.label, hint: item.hint }));
+}
+
+/* ============================== 画 ============================== */
+
+function render(): void {
+  if (!shell || !input || !scopeRow || !listEl || !footEl) return;
+  const raw = view.query.trim();
+  const pathMode = isPathQuery(raw);
+  const needle = needleOf(raw);
+
+  const groups: { id: PaletteScope; name: string; rows: Row[] }[] = [];
+  if (view.scope === 'all' || view.scope === 'paths') {
+    groups.push({ id: 'paths', name: pathMode ? '路径补全' : '路径与文件', rows: pathRows() });
+  }
+  if (view.scope === 'all' || view.scope === 'settings') groups.push({ id: 'settings', name: '设置', rows: settingRows() });
+  if (view.scope === 'all' || view.scope === 'commands') groups.push({ id: 'commands', name: '命令', rows: commandRows() });
+
+  const flat: Row[] = [];
+  let html = '';
+  for (const group of groups) {
+    const shown = group.rows.filter((row) => row.kind !== 'recurse');
+    if (!shown.length) {
+      // 「全部」里空组整段不出现在眼前（空态文案只在单档视图里说）
+      if (view.scope !== group.id) {
+        // 什么都不画
+      } else if (group.id === 'paths' && pathMode) {
+        html += `<div class="palgrp">${group.name}<span class="n">0</span><span class="sp">${esc(splitQuery(raw)?.dir ?? '')} 的直接子项</span></div>`;
+        html += `<div class="palempty">「${esc(raw)}」下没有以「${esc(splitQuery(raw)?.leaf ?? '')}」开头的子项。</div>`;
+      } else if (group.id === 'paths') {
+        html += `<div class="palgrp">${group.name}<span class="n">0</span></div>`;
+        html += `<div class="palempty">没有匹配「${esc(raw)}」的目录或文件；改个词，或按列表末尾那行去子目录里找。</div>`;
+      } else {
+        html += `<div class="palempty">没有匹配「${esc(raw)}」的${group.name}。</div>`;
+      }
+    } else {
+      html += `<div class="palgrp">${group.name}<span class="n">${group.rows.length}</span></div>`;
+    }
+    for (const row of group.rows) {
+      if (row.kind === 'recurse') {
+        html += recurseHTML(raw, flat.length);
+      } else {
+        html += rowHTML(row, flat.length, view.sel === flat.length, needle);
+      }
+      flat.push(row);
+    }
+    // 递归行算在组里但不对应结果：把它从计数里扣掉后补的那行已经画在下面了
+  }
+  // 递归那行固定挂在整张列表末尾：有输入、不是路径模式、且焦点面板有目录时才出现
+  const canRecurseRow = raw && !pathMode && host?.currentDir();
+  if (canRecurseRow && view.deep?.query === raw && view.deep.running) {
+    html += deepProgressHTML(raw);
+  } else if (canRecurseRow && view.deep?.query === raw) {
+    html += deepNoteHTML(raw);
+  } else if (canRecurseRow) {
+    html += recurseHTML(raw, flat.length);
+    flat.push({ kind: 'recurse' });
+  }
+  if (!flat.length) {
+    html += `<div class="palempty">没有匹配「${esc(raw)}」的东西。<br>路径打 <b>~</b> 或 <b>/</b> 开头可以逐段补全；<b>⇧Tab</b> 换类型。</div>`;
+  }
+
+  const total = groups.reduce((sum, group) => sum + group.rows.filter((row) => row.kind !== 'recurse').length, 0);
+  scopeRow.innerHTML =
+    SCOPES.map((id) => {
+      const group = groups.find((item) => item.id === id);
+      const count = id === 'all' ? total : group ? group.rows.filter((row) => row.kind !== 'recurse').length : 0;
+      return `<button class="palscope${view.scope === id ? ' on' : ''}" role="tab" aria-selected="${view.scope === id}" data-scope="${id}">${SCOPE_LABEL[id]}<span class="n">${count}</span></button>`;
+    }).join('') + (pathMode ? '<span class="sp">Tab 补全 · ⇧Tab 换类型</span>' : '');
+
+  listEl.innerHTML = html;
+  view.rows = flat;
+  view.sel = flat.length ? Math.max(0, Math.min(view.sel, flat.length - 1)) : 0;
+  paintSelection();
+  footEl.innerHTML =
+    '<span><b>↑↓</b>选择</span><span><b>Tab</b>补全</span><span><b>⇧Tab</b>换类型</span>' +
+    '<span><b>↵</b>打开</span><span><b>⌘↵</b>隔壁分栏</span><span><b>⇧↵</b>新面板区</span>' +
+    `<span class="sp">${total ? `${total} 项` : ''}</span>`;
+}
+
+/** 选中行：只挪 class，不整块重画（打字时的滚动与光标都别跳）。 */
+function paintSelection(): void {
+  if (!listEl) return;
+  for (const el of listEl.querySelectorAll<HTMLElement>('.palit.on, .paldeep.on')) el.classList.remove('on');
+  const on = listEl.querySelector<HTMLElement>(`[data-i="${view.sel}"]`);
+  if (!on) return;
+  on.classList.add('on');
+  on.scrollIntoView({ block: 'nearest' });
+}
+
+function rowHTML(row: Row, index: number, on: boolean, needle: string): string {
+  const cls = `palit${on ? ' on' : ''}`;
+  const attrs = `data-i="${index}" role="option" aria-selected="${on}"`;
+  if (row.kind === 'dir') {
+    return (
+      `<div class="${cls}" ${attrs}>${I.folder}<span class="nm">${markSeq(row.name, needle)}</span>` +
+      `<span class="sub">${esc(row.sub ?? '')}</span>` +
+      `<span class="meta">${row.meta ? `<span class="hits">${esc(row.meta)}</span>` : ''}</span>${whereHTML()}</div>`
+    );
+  }
+  if (row.kind === 'file') {
+    return (
+      `<div class="${cls}" ${attrs}>${I.doc}<span class="nm">${markSub(row.name, needle)}</span>` +
+      `<span class="sub">${esc(row.sub ?? '')}</span>` +
+      `<span class="meta">${row.deep ? '<span>子目录</span>' : ''}</span>${whereHTML()}</div>`
+    );
+  }
+  if (row.kind === 'setting') {
+    return (
+      `<div class="${cls}" ${attrs}>${I.gear}<span class="nm">${markSub(row.title, needle)}</span>` +
+      `<span class="sub">${esc(row.moduleName)} › ${esc(row.group)}</span><span class="meta"></span>` +
+      '<span class="acts"><span class="act"><kbd>↵</kbd>打开</span></span></div>'
+    );
+  }
+  if (row.kind === 'recurse') return '';
+  return (
+    `<div class="${cls}" ${attrs}>${I.spark}<span class="nm">${markSub(row.label, needle)}</span>` +
+    `<span class="meta">${row.hint ? `<span class="hits">${esc(row.hint)}</span>` : ''}</span>` +
+    '<span class="acts"><span class="act"><kbd>↵</kbd>执行</span></span></div>'
+  );
+}
+
+/** 三颗位置提示：只画在选中行上。 */
+const whereHTML = (): string =>
+  '<span class="acts">' +
+  '<span class="act"><kbd>↵</kbd>当前面板</span>' +
+  '<span class="act"><kbd>⌘↵</kbd>分栏</span>' +
+  '<span class="act"><kbd>⇧↵</kbd>新面板区</span></span>';
+
+function recurseHTML(raw: string, index: number): string {
+  const root = pretty(host?.currentDir() ?? '', store.home);
+  const on = view.sel === index;
+  return (
+    `<div class="paldeep${on ? ' on' : ''}" data-i="${index}">${I.search}` +
+    `<span>在子目录中搜索「${esc(raw)}」</span><kbd>⌘↵</kbd>` +
+    `<span class="sp">根＝焦点面板 ${esc(root)}</span></div>`
+  );
+}
+
+function deepProgressHTML(raw: string): string {
+  const root = pretty(host?.currentDir() ?? '', store.home);
+  return `<div class="paldeep">${I.search}<span>正在 ${esc(root)} 下搜索「${esc(raw)}」…</span><span class="sp">改一个字就取消</span></div>`;
+}
+
+function deepNoteHTML(raw: string): string {
+  return (
+    `<div class="paldeep">${I.search}<span>已在子目录中搜过「${esc(raw)}」，命中 ${view.deep?.rows.length ?? 0}</span>` +
+    '<span class="sp">命中已并进上面</span></div>'
+  );
+}
+
+/** 命中高亮：路径按子序列逐字标。 */
+function markSeq(text: string, needle: string): string {
+  if (!needle) return esc(text);
+  const hay = text.toLowerCase();
+  const marks = new Set<number>();
+  let hi = 0;
+  for (const ch of needle) {
+    const at = hay.indexOf(ch, hi);
+    if (at < 0) return esc(text);
+    marks.add(at);
+    hi = at + 1;
+  }
+  let out = '';
+  let inside = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const hit = marks.has(i);
+    if (hit && !inside) out += '<mark>';
+    if (!hit && inside) out += '</mark>';
+    out += esc(text[i]);
+    inside = hit;
+  }
+  return out + (inside ? '</mark>' : '');
+}
+
+/** 命中高亮：名字与设置项按子串标。 */
+function markSub(text: string, needle: string): string {
+  if (!needle) return esc(text);
+  const hay = text.toLowerCase();
+  let out = '';
+  let at = 0;
+  let hit = hay.indexOf(needle);
+  while (hit >= 0) {
+    out += `${esc(text.slice(at, hit))}<mark>${esc(text.slice(hit, hit + needle.length))}</mark>`;
+    at = hit + needle.length;
+    hit = hay.indexOf(needle, at);
+  }
+  return out + esc(text.slice(at));
+}
+
+/* ============================== 递归搜索 ============================== */
+
+function cancelDeep(): void {
+  const deep = view.deep;
+  if (!deep) return;
+  view.deep = null;
+  if (deep.running) void ipc.cancelListing(deep.req).catch(() => {});
+}
+
+async function startDeep(): Promise<void> {
+  const raw = view.query.trim();
+  const root = host?.currentDir() ?? null;
+  if (!raw) return;
+  if (!root) {
+    host?.toast('这块面板没有目录，换个目录标签再搜');
+    return;
+  }
+  cancelDeep();
+  const req = nextReq();
+  view.deep = { query: raw, running: true, rows: [], req };
+  render();
+  const stops: (() => void)[] = [];
+  const stopAll = (): void => {
+    for (const stop of stops) stop();
+    stops.length = 0;
+  };
+  void events
+    .searchChunk((payload) => {
+      if (payload.requestId !== req || view.deep?.req !== req) return;
+      for (const entry of payload.entries) {
+        view.deep.rows.push(
+          isDirEntry(entry)
+            ? { kind: 'dir', name: entry.name, path: entry.path, sub: '子目录' }
+            : { kind: 'file', name: entry.name, path: entry.path, dir: parentOf(entry.path), sub: '子目录', deep: true },
+        );
+      }
+      render();
+    })
+    .then((stop) => (view.deep?.req === req ? stops.push(stop) : stop()));
+  void events
+    .searchEnd((payload) => {
+      if (payload.requestId !== req || view.deep?.req !== req) return;
+      view.deep.running = false;
+      stopAll();
+      render();
+    })
+    .then((stop) => (view.deep?.req === req ? stops.push(stop) : stop()));
+  void ipc.search(root, raw, store.showHidden, searchRules(false), req).catch(() => {
+    if (view.deep?.req === req) view.deep.running = false;
+    stopAll();
+    render();
+  });
+}
+
+/* ============================== 执行 ============================== */
+
+function run(row: Row, where: 'current' | 'split' | 'group'): void {
+  if (!host) return;
+  if (row.kind === 'recurse') {
+    void startDeep();
+    return;
+  }
+  if (row.kind === 'setting') {
+    closePalette();
+    host.openSetting(row.module, row.title);
+    return;
+  }
+  if (row.kind === 'command') {
+    closePalette();
+    host.runCommand(row.id);
+    return;
+  }
+  if (row.kind === 'dir') {
+    closePalette();
+    if (where === 'split') host.splitTo(row.path);
+    else if (where === 'group') host.newGroupAt(row.path);
+    else host.navigateTo(row.path);
+    return;
+  }
+  // 文件：就地＝按默认规则打开；换位置＝在那个位置的目录里打开并选中它
+  closePalette();
+  if (where === 'current') host.openFile(row.path);
+  else host.revealFile(row.path, where);
+}

@@ -276,6 +276,9 @@ type ModuleSpec = {
 
 type IndexEntry = { module: ModuleSpec; group: GroupSpec; row: RowSpec };
 
+/** 快捷搜索的「设置」组吃到的一条：模块 / 分组 / 行名，加一份用来匹配的可见文本。 */
+export type SettingsHit = { module: ModuleId; moduleName: string; group: string; title: string; text: string };
+
 /** 每一条可搜的设置：模块 › 分组 › 行。模块名和分组说明也参与匹配。 */
 function rowMatches(entry: IndexEntry, needle: string): boolean {
   const haystack = [
@@ -293,6 +296,39 @@ function rowMatches(entry: IndexEntry, needle: string): boolean {
 }
 
 const stripTags = (value: string): string => value.replace(/<[^>]*>/g, '');
+
+/**
+ * 全量设置条目（不含 raw 行）：快捷搜索开浮层时取一次，之后在内存里过滤。
+ * 文本口径与页内搜索的 rowMatches 一致，只是这里不拼 agent / env 那两段长文本。
+ */
+export function settingsHits(): SettingsHit[] {
+  const out: SettingsHit[] = [];
+  for (const mod of buildModules()) {
+    for (const group of mod.groups) {
+      for (const row of group.rows) {
+        if (row.kind === 'raw') continue;
+        const text = [mod.name, group.title, stripTags(group.desc ?? ''), row.title, stripTags(row.desc ?? '')].join(' ');
+        out.push({ module: mod.id, moduleName: mod.name, group: group.title, title: row.title, text });
+      }
+    }
+  }
+  return out;
+}
+
+/** 从快捷搜索跳过来：切到那一页、清掉页内搜索，把那一行滚到眼前并闪一下。 */
+export function revealSetting(mod: string, title: string): void {
+  if (!isModuleId(mod)) return;
+  moduleId = mod;
+  query = '';
+  refresh(true);
+  const target = [...document.querySelectorAll<HTMLElement>('.setbody .setrow[data-title]')].find(
+    (el) => el.dataset.title === title,
+  );
+  if (!target) return;
+  target.scrollIntoView({ block: 'center' });
+  target.classList.add('flash');
+  window.setTimeout(() => target.classList.remove('flash'), 1400);
+}
 
 function hitCounts(index: IndexEntry[]): Map<ModuleId, number> {
   const counts = new Map<ModuleId, number>();

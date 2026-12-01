@@ -117,6 +117,20 @@ function item(id: ActionId, c: MenuContext, over: Override = {}): MenuNode | nul
   return node;
 }
 
+/**
+ * 快捷搜索浮层的「命令」组：同一份动作表、同一套文案与可用性判断。
+ * 不可用的动作在这里就不出现——和菜单的口径一致。
+ */
+export function commandNodes(c: MenuContext, ids: ActionId[]): { id: ActionId; label: string; hint?: string }[] {
+  const out: { id: ActionId; label: string; hint?: string }[] = [];
+  for (const id of ids) {
+    const node = item(id, c);
+    if (!node || 'sep' in node) continue;
+    out.push({ id, label: node.label, ...(node.hint ? { hint: node.hint } : {}) });
+  }
+  return out;
+}
+
 /** 分组之间画分隔线；整组都没有可用项时连分隔线一起省掉。 */
 function groups(...rows: (MenuNode | null)[][]): MenuNode[] {
   const out: MenuNode[] = [];

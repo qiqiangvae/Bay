@@ -19,11 +19,11 @@
             </button>
           </div>
           <div class="ws-dotsbar" id="wsdotsrow"></div>
-          <label class="goto">
-            <svg class="g" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2" /><path d="M10.2 10.2 13.6 13.6" /></svg>
-            <input id="goto" placeholder="前往路径…" autocomplete="off" spellcheck="false" />
-            <kbd>⌘K</kbd>
-          </label>
+          <button class="sbsearch" id="sbsearch" type="button" data-tip="搜索路径、文件、设置与命令 ⇧⇧" aria-label="搜索 ⇧⇧">
+            <svg class="g" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2" /><path d="M10.2 10.2 13.6 13.6" /></svg>
+            <span>搜索</span>
+            <kbd>⇧⇧</kbd>
+          </button>
         </div>
         <div class="sb-scroll" id="sbnav"></div>
         <div class="sb-railwrap"><div class="sb-rail" id="sbrail"></div></div>
@@ -55,7 +55,7 @@
           <div><kbd>Ctrl+1–9</kbd><span>切换工作区</span></div>
           <div><kbd>⌘1–9</kbd><span>切换面板区</span></div>
           <div><kbd>⌘E</kbd><span>切换最近两块面板区</span></div>
-          <div><kbd>⌘K</kbd><span>前往路径</span></div>
+          <div><kbd>⇧⇧</kbd><span>搜索路径 · 文件 · 设置 · 命令</span></div>
           <div><kbd>⌘D</kbd><span>右侧分栏</span></div>
           <div><kbd>⌘⇧D</kbd><span>下方分栏</span></div>
           <div><kbd>⌘T</kbd><span>新建面板区</span></div>
