@@ -1,0 +1,220 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bay 原型 · 文件列表字重可选</title>
+<style>
+  :root {
+    --bg: #f4f4f5; --card: #fff; --line: rgba(0, 0, 0, 0.12); --text: #1c1c1e; --dim: rgba(28, 28, 30, 0.55);
+    --chip: rgba(0, 0, 0, 0.06); --seg-on: #fff; --hover: rgba(0, 0, 0, 0.045); --alt: rgba(0, 0, 0, 0.032);
+    --accent: #2b7a78; --head: #ececee;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #1b1b1d; --card: #232326; --line: rgba(255, 255, 255, 0.14); --text: #f2f2f4; --dim: rgba(242, 242, 244, 0.55);
+      --chip: rgba(255, 255, 255, 0.08); --seg-on: #4a4a4e; --hover: rgba(255, 255, 255, 0.06); --alt: rgba(255, 255, 255, 0.045);
+      --accent: #6fb3b0; --head: #2c2c2e;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 28px 32px 48px; background: var(--bg); color: var(--text);
+    font: 13px/1.5 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+  }
+  h1 { margin: 0 0 6px; font-size: 19px; font-weight: 600; letter-spacing: -0.01em; }
+  .lede { margin: 0 0 26px; max-width: 760px; color: var(--dim); }
+  .lede b { color: var(--text); font-weight: 500; }
+  h2 { margin: 0 0 12px; font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--dim); }
+  section { margin: 0 0 30px; }
+  .panel { padding: 0 0 2px; border: 0.5px solid var(--line); border-radius: 10px; background: var(--card); }
+
+  /* 设置行：照搬设置页 .setrow 的排版（标签 / 描述 + 分段控件 + 数值） */
+  .setrow { display: flex; align-items: center; gap: 18px; padding: 9px 14px; font-size: 12.5px; }
+  .setrow + .setrow { border-top: 0.5px solid var(--line); }
+  .setrow .lbl { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .setrow .lbl > b { font-weight: 500; }
+  .setrow .desc { color: var(--dim); font-size: 11.5px; }
+  .setrow .val { margin-left: auto; color: var(--dim); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .seg { display: flex; gap: 1px; flex: none; padding: 1px; border-radius: 7px; background: var(--chip); }
+  .seg button {
+    height: 24px; min-width: 32px; padding: 0 10px; border: 0; border-radius: 6px;
+    background: transparent; color: var(--text); font: inherit; font-size: 11.5px; cursor: pointer;
+  }
+  .seg button.on { background: var(--seg-on); font-weight: 500; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14); }
+  .measure { margin: 10px 0 0; color: var(--dim); font-size: 11.5px; }
+  /* 字体行：照搬设置页那个只读输入框 + 右侧箭头 */
+  .fontbox { display: flex; align-items: center; gap: 2px; width: 168px; height: 26px; padding: 0 4px 0 8px; border: 0.5px solid var(--line); border-radius: 7px; background: var(--card); }
+  .fontinput { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12px; }
+  .caret { color: var(--dim); font-size: 11px; }
+
+  /* 列表对照：同一份数据、同一列宽，只换字重 */
+  .cols3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; align-items: start; }
+  .colhead { display: flex; align-items: baseline; gap: 8px; margin: 0 0 6px; font-size: 12px; font-weight: 500; }
+  .colhead em { font-style: normal; color: var(--dim); font-weight: 400; font-size: 11.5px; }
+  .list { border: 0.5px solid var(--line); border-radius: 8px; background: var(--card); overflow: hidden; }
+  .head, .row {
+    display: grid; grid-template-columns: minmax(0, 1fr) 92px;
+    align-items: center; padding-right: 10px;
+  }
+  .head { height: 24px; color: var(--dim); font-size: 11.5px; border-bottom: 0.5px solid var(--line); background: var(--head); }
+  .head > div, .row > div { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-left: 8px; }
+  .head > div:last-child, .row > .c-kind { text-align: right; padding-right: 4px; }
+  .row { font-size: 12.5px; height: 28px; }
+  .row.alt { background: var(--alt); }
+  .row .c-name { display: flex; align-items: center; gap: 6px; padding-left: 6px; }
+  .row .ico { width: 16px; height: 16px; flex: none; display: block; color: var(--dim); }
+  .row .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row.sel, .row.sel:hover { background: var(--accent); color: #fff; }
+  .row.sel > .c-kind { color: rgba(255, 255, 255, 0.9); }
+  .row.sel .ico { color: rgba(255, 255, 255, 0.9); }
+
+  /* 图标视图的一排瓦片 */
+  .tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; padding: 12px 6px; border: 0.5px solid var(--line); border-radius: 8px; background: var(--card); }
+  .tile { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px; border-radius: 8px; }
+  .tile .big { width: 34px; height: 34px; color: var(--dim); }
+  .tile .tname { font-size: 12.5px; line-height: 1.3; text-align: center; overflow-wrap: anywhere; }
+  .tile.sel { background: var(--accent); }
+  .tile.sel .tname, .tile.sel .big { color: #fff; }
+
+  .notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+  .card { padding: 13px 14px; border: 0.5px solid var(--line); border-radius: 10px; background: var(--card); }
+  .card h4 { margin: 0 0 6px; font-size: 12.5px; font-weight: 500; }
+  .card h4 b { display: inline-grid; place-items: center; width: 16px; height: 16px; margin-right: 6px; border-radius: 50%; background: var(--chip); font-size: 10.5px; font-weight: 600; }
+  .card p { margin: 0; color: var(--dim); font-size: 12px; }
+  .card em { font-style: normal; color: var(--text); }
+  .cfg { margin: 0 0 14px; padding: 10px 12px; border: 0.5px dashed var(--line); border-radius: 8px; color: var(--dim); font-size: 11.5px; }
+  .cfg code { font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); }
+</style>
+</head>
+<body>
+
+<h1>文件列表：字重可选</h1>
+<p class="lede">
+  设置 → 文件列表 → 字体 下面新增一行<b>「字重」</b>：<b>常规 400 / 中等 500 / 加粗 600</b>，默认常规——也就是现在的外观。
+  和行间距、文字大小、字体族同属「列表外观」，只改文件列表，其他界面不动。
+</p>
+
+<section>
+  <h2>1 · 设置行里的三档</h2>
+  <div class="panel">
+    <div class="setrow">
+      <span class="lbl">
+        <b>字体</b>
+        <span class="desc">选一个系统字体；没装时退回系统默认。</span>
+      </span>
+      <span class="fontbox" aria-hidden="true">
+        <input class="fontinput" value="" placeholder="系统默认" readonly tabindex="-1">
+        <span class="caret">⌄</span>
+      </span>
+    </div>
+    <div class="setrow">
+      <span class="lbl">
+        <b>字重</b>
+        <span class="desc">列表正文多粗；表头、图标名与重命名输入框一起变。</span>
+      </span>
+      <span class="seg" id="seg">
+        <button data-w="regular" class="on">常规</button>
+        <button data-w="medium">中等</button>
+        <button data-w="bold">加粗</button>
+      </span>
+      <span class="val" id="val">400</span>
+    </div>
+  </div>
+  <p class="measure">三枚按钮实测 166px，与「字体」行同一列对齐；点分段控件，下面图标视图的瓦片名跟着切到对应档。</p>
+</section>
+
+<section>
+  <h2>2 · 同一份数据、同一列宽，只换字重</h2>
+  <div class="cols3" id="cols"></div>
+</section>
+
+<section>
+  <h2>3 · 图标视图跟着变（瓦片名同一档）</h2>
+  <div class="tiles" id="tiles"></div>
+</section>
+
+<section>
+  <h2>4 · 边界</h2>
+  <div class="notes">
+    <div class="card">
+      <h4><b>1</b>默认不变</h4>
+      <p>默认 <em>常规 400</em>，等于现在的外貌。老用户的 state.json 里没有这个字段，读回时落常规，不会因为升级就变粗。</p>
+    </div>
+    <div class="card">
+      <h4><b>2</b>落库</h4>
+      <p>存 <code>listFontWeight: "regular" | "medium" | "bold"</code>，读回非法值落常规。和行间距同一套 <em>保存 / 读回校验 / 恢复本页</em> 路径。</p>
+    </div>
+    <div class="card">
+      <h4><b>3</b>作用面</h4>
+      <p>只挂 <code>--list-fw</code> 到 <code>.list</code>：列表行、表头、分栏视图、图标视图名字、行内重命名输入框一起变。侧栏、工具栏、设置页、编辑页不动——编辑页只跟随字体族，字重仍按代码自己的规则。</p>
+    </div>
+    <div class="card">
+      <h4><b>4</b>已知取舍</h4>
+      <p>加粗档下图标视图的长名字更容易顶到两行截断；中文在 500 档取系统 Medium（PingFang 有）；选中态白字同字重。都是用户自选档位的直接结果，不为它加特例。</p>
+    </div>
+  </div>
+</section>
+
+<script>
+const DATA = [
+  { name: 'src', date: '11-28 14:02', dir: true },
+  { name: 'package.json', date: '11-27 09:41', kind: 'JSON' },
+  { name: 'ui', date: '11-26 18:20', dir: true },
+  { name: 'vite.config.ts', date: '11-25 11:07', kind: 'TypeScript' },
+  { name: 'docs', date: '11-24 16:35', dir: true },
+  { name: 'README.md', date: '11-23 10:12', kind: 'Markdown' },
+  { name: 'Cargo.toml', date: '11-22 08:58', kind: 'TOML' },
+  { name: 'bay-icon.png', date: '11-21 20:44', kind: 'PNG' },
+];
+
+const FOLDER = '<path d="M1.5 4.2c0-.6.5-1.1 1.1-1.1h3.1l1.3 1.5h6.4c.6 0 1.1.5 1.1 1.1v6.1c0 .6-.5 1.1-1.1 1.1H2.6c-.6 0-1.1-.5-1.1-1.1V4.2Z"/>';
+const FILE = '<path d="M4 1.6h5.2l3 3v9.8H4V1.6Z"/><path d="M9.2 1.8v3h3"/>';
+const ico = (dir) =>
+  `<svg class="ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round">${dir ? FOLDER : FILE}</svg>`;
+
+const WEIGHTS = [
+  { key: 'regular', label: '常规', value: 400, note: '当前外观' },
+  { key: 'medium', label: '中等', value: 500, note: '略重，列表更清晰' },
+  { key: 'bold', label: '加粗', value: 600, note: '最重，远看更醒目' },
+];
+
+const rows = (value) => DATA.map((e, i) => `
+  <div class="row${i % 2 ? ' alt' : ''}${i === 1 ? ' sel' : ''}">
+    <div class="c-name">${ico(e.dir)}<span class="nm">${e.name}</span></div>
+    <div class="c-kind">${e.dir ? '文件夹' : e.kind}</div>
+  </div>`).join('');
+
+document.getElementById('cols').innerHTML = WEIGHTS.map((w) => `
+  <div class="col" data-col="${w.key}">
+    <div class="colhead">
+      <span>${w.label}</span><em>${w.value} · ${w.note}</em>
+    </div>
+    <div class="list" style="font-weight:${w.value}">
+      <div class="head"><div>名称</div><div>种类</div></div>
+      ${rows(w.value)}
+    </div>
+  </div>`).join('');
+
+const TILE_FILES = ['src', 'docs', 'README.md', 'Cargo.toml'];
+document.getElementById('tiles').innerHTML = TILE_FILES.map((name, i) => `
+  <div class="tile${i === 1 ? ' sel' : ''}">
+    <svg class="big" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round">${name.includes('.') ? FILE : FOLDER}</svg>
+    <span class="tname">${name}</span>
+  </div>`).join('');
+
+const seg = document.getElementById('seg');
+const val = document.getElementById('val');
+const apply = (key) => {
+  const w = WEIGHTS.find((x) => x.key === key) ?? WEIGHTS[0];
+  document.getElementById('tiles').style.fontWeight = w.value;
+  val.textContent = w.value;
+  seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.w === w.key));
+};
+seg.addEventListener('click', (event) => {
+  const btn = event.target.closest('button');
+  if (btn) apply(btn.dataset.w);
+});
+</script>
+</body>
+</html>

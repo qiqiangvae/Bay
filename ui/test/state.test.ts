@@ -457,16 +457,27 @@ describe('固定标签的持久化', () => {
     expect(state.restoreState(base)).toBe(true);
     expect(state.store.listDensity).toBe('normal');
     expect(state.store.listTextSize).toBe('normal');
+    expect(state.store.listFontWeight).toBe('regular');
     expect(state.store.fontFamily).toBe('');
     expect(state.rowHeight()).toBe(28);
     expect(state.listFontSize()).toBe(12.5);
+    expect(state.listFontWeight()).toBe(400);
 
-    expect(state.restoreState({ ...base, listDensity: 'comfy', listTextSize: 'nope', fontFamily: ' "Songti SC" ' })).toBe(true);
+    expect(state.restoreState({ ...base, listDensity: 'comfy', listTextSize: 'nope', listFontWeight: 'bold', fontFamily: ' "Songti SC" ' })).toBe(true);
     expect(state.store.listDensity).toBe('comfy');
     expect(state.store.listTextSize).toBe('normal');
+    expect(state.store.listFontWeight).toBe('bold');
     expect(state.store.fontFamily).toBe('Songti SC');
     expect(state.rowHeight()).toBe(34);
-    expect(state.serializeState()).toMatchObject({ listDensity: 'comfy', listTextSize: 'normal', fontFamily: 'Songti SC' });
+    expect(state.listFontWeight()).toBe(600);
+    expect(state.serializeState()).toMatchObject({
+      listDensity: 'comfy',
+      listTextSize: 'normal',
+      listFontWeight: 'bold',
+      fontFamily: 'Songti SC',
+    });
+    expect(state.restoreState({ ...base, listFontWeight: 'nope' })).toBe(true);
+    expect(state.store.listFontWeight).toBe('regular');
   });
 
   it('builds the list font stack with the system stack as fallback', () => {
