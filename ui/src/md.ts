@@ -14,6 +14,11 @@ import { isTableStart, mdInline, scanTables, tableHTML } from './markdown';
 export type MdOptions = {
   /** 标题带 id，文档面板的目录靠它跳转；卡片与结果面板不需要。 */
   anchor?: boolean;
+  /**
+   * id 前缀。更新日志在一页里铺好几版，每版都有「新增 / 修复」这种同名标题，
+   * 不隔开就会撞 id，锚点跳到第一份上去。
+   */
+  idPrefix?: string;
 };
 
 const FENCE = /^```[^\n]*$/;
@@ -121,7 +126,7 @@ export function mdToHtml(source: string, options: MdOptions = {}): string {
     if (heading) {
       const level = heading[1].length;
       const text = heading[2].trim();
-      const id = options.anchor ? ` id="${anchorOf(text)}"` : '';
+      const id = options.anchor ? ` id="${options.idPrefix ?? ''}${anchorOf(text)}"` : '';
       out.push(`<h${level}${id}>${mdInline(text, 'a')}</h${level}>`);
       index += 1;
       continue;

@@ -38,11 +38,19 @@ type State =
     };
 
 export const RELEASES_PAGE = 'https://github.com/qiqiangvae/Bay/releases/latest';
-const API = 'https://api.github.com/repos/qiqiangvae/Bay/releases/latest';
+/** 版本列表页：「更早的版本」要的是整页，不是最新那一版的落地页。 */
+export const RELEASES_LIST = 'https://github.com/qiqiangvae/Bay/releases';
+/** 一次拿 5 版：更新日志铺开最近几版，而「要不要更新」只看第一条，仍是 1 次请求。 */
+const API = 'https://api.github.com/repos/qiqiangvae/Bay/releases?per_page=5';
+/** 应用内更新日志保留几版，更早的去 GitHub Releases。 */
+export const NOTES_KEEP = 5;
 const BREW_COMMAND = 'brew update && brew upgrade --cask bay';
 
-/** 最近一次查到的 Release 说明：更新日志面板读它，与「装不装」无关。 */
-let lastRelease: { version: string; body: string } | null = null;
+/** 一版更新日志：版本号、日期与 GitHub 上那段 markdown。 */
+export type ReleaseNote = { version: string; body: string; date: string };
+
+/** 最近一次查到的几版说明：更新日志面板读它，与「装不装」无关。 */
+let lastNotes: ReleaseNote[] = [];
 
 let state: State = { kind: 'idle' };
 /** 当前安装的版本，由 app_info 喂进来。 */
@@ -58,9 +66,9 @@ export function installedVersion(): string {
   return installed;
 }
 
-/** 更新日志面板的正文来源：最近一次查到的 Release 说明；没查过／没查成就是 null。 */
-export function releaseNotes(): { version: string; body: string } | null {
-  return lastRelease;
+/** 更新日志面板的正文来源：最近一次查到的几版说明（新的在前）；没查过／没查成就是空数组。 */
+export function releaseNotes(): ReleaseNote[] {
+  return lastNotes;
 }
 
 /**
@@ -109,17 +117,28 @@ async function check(): Promise<void> {
           : `GitHub 返回 ${response.status}`,
       );
     }
-    const data = (await response.json()) as {
+    type Asset = { name?: string; browser_download_url?: string; size?: number; digest?: string };
+    type Json = {
       tag_name?: string;
-      html_url?: string;
       body?: string;
-      assets?: { name?: string; browser_download_url?: string; size?: number; digest?: string }[];
+      published_at?: string;
+      draft?: boolean;
+      prerelease?: boolean;
+      assets?: Asset[];
     };
-    const version = String(data.tag_name ?? '').replace(/^v/i, '');
+    const raw = (await response.json()) as Json | Json[];
+    // 列表接口按发布时间倒序；草稿与预发布不进更新日志，也不能拿来当「最新版」。
+    const releases = (Array.isArray(raw) ? raw : [raw]).filter((item) => !item.draft && !item.prerelease);
     // 说明正文先记下：装不装、是不是最新，更新日志那一页都要能看。
-    lastRelease = { version, body: String(data.body ?? '') };
+    lastNotes = releases.slice(0, NOTES_KEEP).map((item) => ({
+      version: String(item.tag_name ?? '').replace(/^v/i, ''),
+      body: String(item.body ?? ''),
+      date: String(item.published_at ?? '').slice(0, 10),
+    }));
     hooks.docChanged('changelog');
-    const asset = (data.assets ?? []).find((item) => String(item.name ?? '').endsWith('.dmg'));
+    const data = releases[0];
+    const version = String(data?.tag_name ?? '').replace(/^v/i, '');
+    const asset = (data?.assets ?? []).find((item) => String(item.name ?? '').endsWith('.dmg'));
     if (!version || !asset?.name || !asset.browser_download_url) {
       throw new Error('这个 Release 里没有可用的 dmg');
     }

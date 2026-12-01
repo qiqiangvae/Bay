@@ -507,6 +507,14 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .dacts a:hover, .dfoot a:hover { text-decoration: underline; }
 .dmuted { color: var(--dim); font-size: 11.5px; }
 .dfoot { display: flex; flex-direction: column; gap: 4px; margin-top: 28px; padding-top: 12px; border-top: 0.5px solid var(--line); }
+/* 更新日志：一版一张卡，版本头自己排（正文里那句 `## Bay x.y.z` 已经砍掉）。 */
+.vcard { max-width: 640px; padding: 12px 15px 4px; border: 0.5px solid var(--line); border-radius: 10px; background: var(--list); }
+.vcard + .vcard { margin-top: 12px; }
+.vcard .vhead { display: flex; align-items: baseline; gap: 8px; font-size: 14px; font-weight: 600; letter-spacing: 0.2px; }
+.vcard .vdate { color: var(--dim); font-size: 11px; font-weight: 400; }
+.vcard .vtag { padding: 1px 6px; border-radius: 5px; background: var(--accent-soft); color: var(--accent); font-size: 10px; font-weight: 600; letter-spacing: 0.2px; }
+.vcard .vbody > :first-child { margin-top: 8px; }
+.vcard .vbody > :last-child { margin-bottom: 8px; }
 
 /* ===== 对话流 ===== */
 .chatline { max-width: 92%; padding: 7px 10px; border-radius: 9px; font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
