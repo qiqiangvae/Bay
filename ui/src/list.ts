@@ -3,7 +3,35 @@ import { esc, fmtDate, fmtSize, samePath } from './format';
 import { fileIcon } from './fileicons';
 import { t } from './i18n';
 import { I, kindHTML, kindLabel } from './icons';
-import type { Entry, Page, PageView, SortKey } from './types';
+import { LIST_COLUMN_LABEL, store } from './state';
+import type { Entry, ListColumn, Page, PageView, SortKey } from './types';
+
+/**
+ * 这份列表该显示哪些列、按什么顺序。顺序与开关都来自设置（`listColumnOrder` / `listColumnHidden`）；
+ * 搜索态「位置」顶上「种类」那一格（今天就是这个规矩），所以搜索态不重复画种类。
+ */
+export function listedColumns(search = false): ListColumn[] {
+  const visible = store.listColumnOrder.filter((id) => !store.listColumnHidden.includes(id));
+  return search ? visible.filter((id) => id !== 'kind') : visible;
+}
+
+/** 表头和行的 grid 轨道：名称列吃剩余宽度（搜索态的下限宽一些）；搜索态多一格固定宽的「位置」。 */
+export function colsTemplate(search = false): string {
+  const tracks = [search ? 'minmax(200px, 1fr)' : 'minmax(170px, 1fr)'];
+  if (search) tracks.push('var(--c-loc)');
+  for (const id of listedColumns(search)) tracks.push(`var(--c-${id})`);
+  return tracks.join(' ');
+}
+
+/** 一格正文：大小格的文案会被「压缩中 / 解压中」顶掉，其余照常。 */
+function columnCell(id: ListColumn, entry: Entry, busy: string | null): string {
+  if (id === 'size') return `<div class="c-size">${busy ? esc(busy) : fmtSize(entry)}</div>`;
+  if (id === 'mtime') return `<div class="c-mtime">${fmtDate(entry.mtimeMs)}</div>`;
+  // 文件系统不给创建时间（birthtime 为 0）时留一道横杠，别画成 1970。
+  if (id === 'ctime') return `<div class="c-ctime">${entry.bornMs ? fmtDate(entry.bornMs) : '—'}</div>`;
+  if (id === 'ext') return `<div class="c-ext">${esc(entry.ext ?? '')}</div>`;
+  return `<div class="c-kind">${kindHTML(entry)}</div>`;
+}
 
 export const HEAD_H = 24;
 
@@ -49,6 +77,8 @@ export function sortEntries(list: Entry[], sort: { key: SortKey; dir: 1 | -1 }):
     if (key === 'name') result = collator.compare(a.name, b.name);
     else if (key === 'mtime') result = a.mtimeMs - b.mtimeMs;
     else if (key === 'size') result = (ad ? -1 : a.size) - (bd ? -1 : b.size);
+    else if (key === 'ctime') result = a.bornMs - b.bornMs;
+    else if (key === 'ext') result = collator.compare(a.ext ?? '', b.ext ?? '');
     else result = collator.compare(kindLabel(a), kindLabel(b));
     return result * dir;
   });
@@ -100,11 +130,10 @@ export function rowHTML(entry: Entry, index: number, selected: boolean, cut = fa
   // 交替底色按真实索引算：虚滚动只渲染可见切片，nth-child 会对不上。
   const zebra = index % 2 === 1;
   const cls = `row${zebra ? ' zebra' : ''}${selected ? ' sel' : ''}${cut ? ' cut' : ''}${busy ? ' busy' : ''}${freshCls(entry)}`;
+  const cells = listedColumns().map((id) => columnCell(id, entry, busy)).join('');
   return `<div class="${cls}" style="top:calc(var(--row-h) * ${index})" data-name="${esc(entry.name)}" data-kind="${entry.kind}"${dropAttrs(entry)} title="${esc(titleOf(entry))}">
       <div class="c-name">${busy ? SPIN : (appIconHTML(entry, 32) ?? fileIcon(entry))}<span class="nm">${esc(entry.name)}</span></div>
-      <div class="c-date">${fmtDate(entry.mtimeMs)}</div>
-      <div class="c-size">${busy ? esc(busy) : fmtSize(entry)}</div>
-      <div class="c-kind">${kindHTML(entry)}</div>
+      ${cells}
     </div>`;
 }
 
@@ -113,9 +142,10 @@ export function rowKey(view: PageView, entry: Entry): string {
   return view.search ? entry.path : entry.name;
 }
 
-/** 搜索结果的表头：第二列换成位置。 */
+/** 搜索结果的表头：第二列是位置，其余跟着设置里的列项走（种类那一格让给位置）。 */
 export function searchHeadHTML(): string {
-  return `<div>${t('名称')}</div><div>${t('位置')}</div><div>${t('修改日期')}</div><div>${t('大小')}</div>`;
+  const cells = listedColumns(true).map((id) => `<div class="c-${id}">${t(LIST_COLUMN_LABEL[id])}</div>`);
+  return `<div>${t('名称')}</div><div>${t('位置')}</div>${cells.join('')}`;
 }
 
 /** 命中片段高亮；只认名字里第一处命中。 */
@@ -149,8 +179,7 @@ export function searchRowHTML(
   })" data-name="${esc(entry.path)}" data-kind="${entry.kind}"${dropAttrs(entry)} title="${esc(titleOf(entry))}">
       <div class="c-name">${busy ? SPIN : (appIconHTML(entry, 32) ?? fileIcon(entry))}<span class="nm">${highlight(entry.name, query)}</span></div>
       <div class="c-loc">${esc(locationOf(entry, root))}</div>
-      <div class="c-date">${fmtDate(entry.mtimeMs)}</div>
-      <div class="c-size">${busy ? esc(busy) : fmtSize(entry)}</div>
+      ${listedColumns(true).map((id) => columnCell(id, entry, busy)).join('')}
     </div>`;
 }
 
@@ -175,15 +204,23 @@ export function tileHTML(entry: Entry, selected: boolean, cut = false, busy: str
 }
 
 export function headHTML(page: Page): string {
-  const arrow = (key: string) => (page.sort.key === key ? `<span class="arrow">${page.sort.dir > 0 ? '▲' : '▼'}</span>` : '');
-  const cls = (key: string) => (page.sort.key === key ? 'sorted' : '');
-  // 列宽手柄贴在单元格右缘，拖的是右边那一列；名称列吃剩余宽度，所以没有手柄。
-  const seam = (col: string, label: string) =>
-    `<i class="cseam" data-cseam="${col}" title="${t('拖动调整「{label}」宽度', { label })}"></i>`;
-  return `<div class="${cls('name')}" data-sort="name">${t('名称')}${arrow('name')}${seam('date', t('修改日期'))}</div>
-    <div class="${cls('mtime')}" data-sort="mtime">${t('修改日期')}${arrow('mtime')}${seam('size', t('大小'))}</div>
-    <div class="${cls('size')}" data-sort="size">${t('大小')}${arrow('size')}${seam('kind', t('种类'))}</div>
-    <div class="${cls('kind')}" data-sort="kind">${t('种类')}${arrow('kind')}</div>`;
+  const arrow = (key: SortKey) => (page.sort.key === key ? `<span class="arrow">${page.sort.dir > 0 ? '▲' : '▼'}</span>` : '');
+  const cls = (key: SortKey) => (page.sort.key === key ? 'sorted' : '');
+  const label = (id: ListColumn) => t(LIST_COLUMN_LABEL[id]);
+  // 列宽手柄贴在单元格右缘，拖的是右边那一列；名称列吃剩余宽度，所以自己没有宽度。
+  const seam = (next: ListColumn) =>
+    `<i class="cseam" data-cseam="${next}" title="${t('拖动调整「{label}」宽度', { label: label(next) })}"></i>`;
+  const cols = listedColumns();
+  const cells = [
+    `<div class="${cls('name')}" data-sort="name">${t('名称')}${arrow('name')}${cols.length ? seam(cols[0]) : ''}</div>`,
+  ];
+  cols.forEach((id, at) => {
+    const next = cols[at + 1];
+    cells.push(
+      `<div class="c-${id}${cls(id) ? ' sorted' : ''}" data-sort="${id}">${label(id)}${arrow(id)}${next ? seam(next) : ''}</div>`,
+    );
+  });
+  return cells.join('');
 }
 
 /**

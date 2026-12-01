@@ -120,6 +120,10 @@ describe('设置页 = 四组索引 + 单模块内容', () => {
     expect(list).toContain('<h2>文件列表</h2>');
     expect(list).toContain('data-set="listDensity"');
     expect(list).not.toContain('data-searchignore');
+    // 显示列：五枚胶囊按顺序摆好，亮着的是列表里出现的列（默认开修改日期 / 大小 / 种类）。
+    expect(list).toContain('data-cols');
+    expect(list).toContain('data-col="ctime" aria-pressed="false"');
+    expect(list).toContain('data-col="mtime" aria-pressed="true"');
 
     settings.setSettingsModule('nope');
     expect(settings.settingsPaneHTML('p_settings')).toContain('<h2>文件列表</h2>');
@@ -530,5 +534,34 @@ describe('各模块内容', () => {
 
   it('未知设置键不改变状态', () => {
     expect(settings.applySetting('nope', '1')).toBe(false);
+  });
+});
+
+describe('显示列', () => {
+  it('点一下开 / 关；关掉正在排序的那一列时，那一页回落到名称升序', () => {
+    state.store.listColumnOrder = ['mtime', 'ctime', 'size', 'kind', 'ext'];
+    state.store.listColumnHidden = [];
+    const page = state.store.workspaces[0].pages[0];
+    page.sort = { key: 'ctime', dir: -1 };
+    // 关掉创建日期：列藏起来，按它排的那一页回落到名称升序（否则顺序按一个看不见的列排着）。
+    settings.toggleListColumn('ctime');
+    expect(state.store.listColumnHidden).toEqual(['ctime']);
+    expect(page.sort).toEqual({ key: 'name', dir: 1 });
+    settings.toggleListColumn('ctime');
+    expect(state.store.listColumnHidden).toEqual([]);
+  });
+
+  it('拖动换先后：去重、缺的补到末尾，顺序永远是完整一份', () => {
+    state.store.listColumnOrder = ['mtime', 'ctime', 'size', 'kind', 'ext'];
+    settings.reorderListColumns(['ext', 'size', 'ext']);
+    expect(state.store.listColumnOrder).toEqual(['ext', 'size', 'mtime', 'ctime', 'kind']);
+    settings.reorderListColumns(['mtime', 'ctime', 'size', 'kind', 'ext']);
+  });
+
+  it('只在设置里认这五个 id：别的字符串不落进偏好', () => {
+    state.store.listColumnHidden = [];
+    settings.toggleListColumn('name');
+    settings.toggleListColumn('nope');
+    expect(state.store.listColumnHidden).toEqual([]);
   });
 });

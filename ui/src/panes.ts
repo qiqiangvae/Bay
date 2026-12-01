@@ -6,6 +6,7 @@ import { activeApp } from './apps';
 import { inspectorOpen } from './inspector';
 import {
   HEAD_H,
+  colsTemplate,
   emptyHTML,
   headHTML,
   isDirEntry,
@@ -30,7 +31,7 @@ import { sessionsPaneHTML } from './sessions';
 import { agentPaneLabel } from './agentpresets';
 import { paintResult, shownSubmission } from './result';
 import { clipCount } from './clip';
-import { COL_WIDTH, cutPaths, isDark, pageAgent, rowHeight, store, viewOf, ws } from './state';
+import { COL_WIDTH, LOC_WIDTH, cutPaths, isDark, pageAgent, rowHeight, store, viewOf, ws } from './state';
 import type { ColWidths, Entry, LayoutNode, Page } from './types';
 import { curGroup, displayedIds, isDirPage, isOpen, pageById, paneCount } from './workspace';
 
@@ -41,7 +42,15 @@ import { curGroup, displayedIds, isDirPage, isOpen, pageById, paneCount } from '
 const paneColWidths = new Map<string, ColWidths>();
 
 export function paneColWidthsOf(pageId: string): ColWidths {
-  return paneColWidths.get(pageId) ?? { date: COL_WIDTH.date.def, size: COL_WIDTH.size.def, kind: COL_WIDTH.kind.def };
+  return (
+    paneColWidths.get(pageId) ?? {
+      mtime: COL_WIDTH.mtime.def,
+      ctime: COL_WIDTH.ctime.def,
+      size: COL_WIDTH.size.def,
+      kind: COL_WIDTH.kind.def,
+      ext: COL_WIDTH.ext.def,
+    }
+  );
 }
 
 /** 拖动时改这块面板自己的 CSS 变量，其余面板与列表的重绘都不动。 */
@@ -50,14 +59,16 @@ export function setPaneColWidth(pageId: string, key: keyof ColWidths, px: number
   applyPaneColWidths(pageId);
 }
 
-/** 面板 DOM 重建后把记着的宽度贴回去。 */
+/** 面板 DOM 重建后把记着的宽度贴回去；`--cols` 跟着这块面板当前的列集与搜索态重算。 */
 export function applyPaneColWidths(pageId: string): void {
   const el = paneElement(pageId);
-  const w = paneColWidths.get(pageId);
-  if (!el || !w) return;
-  el.style.setProperty('--c-date', `${w.date}px`);
-  el.style.setProperty('--c-size', `${w.size}px`);
-  el.style.setProperty('--c-kind', `${w.kind}px`);
+  if (!el) return;
+  const widths = paneColWidthsOf(pageId);
+  for (const key of Object.keys(widths) as (keyof ColWidths)[]) {
+    el.style.setProperty(`--c-${key}`, `${widths[key]}px`);
+  }
+  el.style.setProperty('--c-loc', `${LOC_WIDTH}px`);
+  el.style.setProperty('--cols', colsTemplate(Boolean(viewOf(pageId).search)));
 }
 
 function crumbHTML(path: string): string {

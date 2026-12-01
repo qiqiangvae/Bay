@@ -1,6 +1,7 @@
 import { esc } from './format';
 import { t } from './i18n';
 import { I } from './icons';
+import { SORT_LABEL } from './state';
 import { isMarkdownName } from './textfile';
 import type { Page, ThemeMode } from './types';
 
@@ -332,13 +333,6 @@ export type ToolbarCtx = ActionCtx & {
   targets: { pageId: string; label: string }[];
   /** 复制键的默认目标；不在 targets 里时退到第一个。 */
   defaultTarget: string | null;
-};
-
-const SORT_LABEL: Record<Page['sort']['key'], string> = {
-  name: '名称',
-  mtime: '修改日期',
-  size: '大小',
-  kind: '种类',
 };
 
 /**

@@ -1,0 +1,674 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 列表自定义列项原型（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:radial-gradient(1100px 640px at 8% 4%,#2f3d58 0%,transparent 58%),
+             radial-gradient(900px 600px at 94% 96%,#4b2c4e 0%,transparent 62%),
+             linear-gradient(155deg,#12161d,#20262f 55%,#171a20);
+  overflow:hidden;
+}
+/* 令牌取自 ui/src/style.css；新增的只有两个列宽：--c-ctime / --c-ext，以及搜索态的 --c-loc */
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --sidebar:rgba(238,238,240,.74); --list:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#1f8f81; --accent-sel:#17786c; --chip:rgba(0,0,0,.055);
+  --accent-soft:rgba(31,143,129,.13); --danger:#d70015; --sel-dim:rgba(0,0,0,.13);
+  --seg-on:#fff; --switch-off:rgba(0,0,0,.14);
+  --sb-w:246px;
+  --c-date:118px; --c-ctime:118px; --c-size:76px; --c-kind:96px; --c-ext:64px; --c-loc:150px;
+  --cols:minmax(170px,1fr) var(--c-date) var(--c-size) var(--c-kind);
+  --row-h:28px; --list-fs:12.5px;
+  --row-alt:rgba(0,0,0,.032);
+  --shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4);
+  --tint-blue:rgba(10,108,255,.10); --bar-blue:#0a6cff;
+}
+html[data-theme=dark]{
+  --row-alt:rgba(255,255,255,.045);
+  --bg:#242426; --bg-head:#2c2c2e; --sidebar:rgba(38,38,40,.74); --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#3fb6a8; --accent-sel:#17786c; --chip:rgba(255,255,255,.09);
+  --accent-soft:rgba(63,182,168,.2); --danger:#ff6961; --sel-dim:rgba(255,255,255,.16);
+  --seg-on:rgba(255,255,255,.22); --shadow:0 30px 70px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+}
+.g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
+
+.stage{height:100%;display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px}
+.bar{width:min(96vw,1280px);display:flex;align-items:center;gap:10px;color:#d8dce5}
+.bar b{font-size:14px;letter-spacing:.2px}
+.bar .sub{font-size:11.5px;color:#8d95a3}
+.bar .tgl{height:26px;padding:0 12px;border:.5px solid rgba(255,255,255,.22);border-radius:7px;background:rgba(255,255,255,.06);color:#e6eaf2;font:inherit;font-size:12px;cursor:pointer}
+.bar .tgl:hover{background:rgba(255,255,255,.12)}
+.barseg{display:flex;gap:1px;padding:1px;border-radius:7px;background:rgba(255,255,255,.07)}
+.barseg button{height:24px;padding:0 10px;border:0;border-radius:6px;background:transparent;color:#cfd6e2;font:inherit;font-size:11.5px;cursor:pointer}
+.barseg button.on{background:rgba(255,255,255,.16);font-weight:500}
+.barseg button:hover{background:rgba(255,255,255,.1)}
+
+.win{width:min(96vw,1440px);flex:1;min-height:0;display:flex;border-radius:11px;overflow:hidden;background:var(--bg);box-shadow:var(--shadow);position:relative}
+
+/* ===================== 侧栏（只做原型骨架） ===================== */
+.sidebar{width:var(--sb-w);flex:none;display:flex;flex-direction:column;min-width:0;background:var(--sidebar);
+  backdrop-filter:blur(30px) saturate(170%);-webkit-backdrop-filter:blur(30px) saturate(170%);border-right:.5px solid var(--line)}
+.sb-top{flex:none;padding:0 10px 6px}
+.lights{height:38px;display:flex;align-items:center;gap:8px;padding-left:74px}
+.l{width:12px;height:12px;flex:none;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
+.l.r{background:#ff5f57}.l.y{background:#febc2e}.l.g{background:#28c840}
+.app-name{margin-left:4px;font-size:12px;font-weight:600;letter-spacing:.2px;opacity:.7}
+.ws-title{display:flex;align-items:center;gap:8px;width:100%;height:28px;padding:0 6px;border:0;border-radius:6px;background:transparent;color:var(--text);font:inherit;font-size:13px;font-weight:600;text-align:left;cursor:default}
+.ws-dot{width:9px;height:9px;flex:none;border-radius:50%;background:#0a84ff;box-shadow:0 0 0 2px rgba(255,255,255,.28)}
+.ws-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.goto{display:flex;align-items:center;gap:6px;height:27px;margin:7px 0 2px;padding:0 8px;border-radius:6px;background:var(--chip);color:var(--dim)}
+.goto .g{width:13px;height:13px;flex:none}
+.goto span{flex:1;min-width:0;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.goto kbd{font:inherit;font-size:10px;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim)}
+.sb-scroll{flex:1;overflow:auto;padding:0 8px 8px}
+.sec{display:flex;align-items:center;gap:6px;padding:12px 6px 3px;font-size:11px;font-weight:600;color:var(--dim)}
+.page-item{display:flex;align-items:center;gap:7px;height:27px;padding:0 8px;border-radius:6px;font-size:12.5px;color:var(--text);min-width:0;position:relative}
+.page-item .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.page-item .g{flex:none;color:var(--dim)}
+.page-item.focused{background:var(--tint-blue)}
+.page-item.focused::before{content:"";position:absolute;left:1px;top:50%;transform:translateY(-50%);width:3px;height:13px;border-radius:2px;background:var(--bar-blue)}
+.page-item.focused .nm{font-weight:500}
+
+/* ===================== 主区域 ===================== */
+.main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg);container-type:inline-size}
+.wtoolbar{flex:none;height:40px;display:flex;align-items:center;gap:3px;padding:0 12px;border-bottom:.5px solid var(--line);background:var(--bg)}
+.wtoolbar .wgap{flex:1}
+.wtoolbar .wsep{width:1px;height:18px;flex:none;margin:0 7px;background:var(--line)}
+.wt{width:30px;height:28px;flex:none;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:var(--text);opacity:.9;cursor:default;padding:0}
+.wt:hover{background:var(--hover);opacity:1}
+.wt .g{width:17px;height:17px}
+.panes{flex:1;min-height:0;display:flex;gap:6px;padding:6px;background:var(--bg)}
+.pane{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;position:relative;container-type:inline-size;background:var(--list);border:.5px solid var(--line);border-radius:8px;overflow:hidden}
+.pane.focused{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent-soft);flex:1.7}
+.pane:not(.focused) .pathbar{opacity:.62}
+.pathbar{height:33px;flex:none;display:flex;align-items:center;gap:3px;padding:0 8px;border-bottom:.5px solid var(--line);background:var(--bg-head)}
+.navbtn{width:21px;height:21px;flex:none;display:grid;place-items:center;border:0;border-radius:4px;background:transparent;color:var(--dim);cursor:default}
+.navbtn:hover{background:var(--hover);color:var(--text)}
+.crumbs{display:flex;align-items:center;gap:1px;overflow:hidden;min-width:0}
+.crumb{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 4px;border:0;border-radius:4px;background:transparent;color:var(--dim);font-size:12px;white-space:nowrap;cursor:default;overflow:hidden;max-width:220px;text-overflow:ellipsis}
+.crumb.cur{color:var(--text);font-weight:500}
+.sep{color:var(--dim);opacity:.5;font-size:11px}
+.searchbox{display:flex;align-items:center;gap:4px;height:22px;width:clamp(72px,34%,132px);padding:0 6px;border-radius:5px;background:var(--chip);color:var(--dim);margin-left:auto}
+.searchbox .g{width:13px;height:13px;flex:none}
+.searchbox span{font-size:12px}
+.pb-btn{width:24px;height:22px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);cursor:default}
+.pb-btn:hover{background:var(--hover);color:var(--text)}
+
+/* ===================== 列表：--cols 由可见列拼出来 ===================== */
+.list{flex:1;min-height:0;overflow:auto;position:relative}
+.head{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:var(--cols);height:24px;align-items:center;padding-right:10px;
+  background:var(--bg-head);border-bottom:.5px solid var(--line);color:var(--dim);font-size:calc(var(--list-fs) - 1px)}
+.head>div{position:relative;display:flex;align-items:center;gap:3px;padding-left:8px;overflow:hidden;white-space:nowrap}
+.head>div.sorted{color:var(--text)}
+.head .arrow{font-size:9px}
+/* 列宽手柄：只在表头悬停时显形（原型里是静态示意，不能拖） */
+.cseam{position:absolute;top:0;bottom:0;right:-7px;width:14px;z-index:3;pointer-events:none}
+.cseam::after{content:'';position:absolute;top:4px;bottom:4px;left:6.5px;width:1px;background:transparent;transition:background .12s}
+.head:hover .cseam::after{background:var(--line)}
+.rows{position:relative}
+.row{position:relative;display:grid;grid-template-columns:var(--cols);height:var(--row-h);align-items:center;padding-right:10px;font-size:var(--list-fs)}
+.row>div{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-left:8px}
+.row>.c-date,.row>.c-ctime,.row>.c-size{font-variant-numeric:tabular-nums}
+.row>.c-size,.head>[data-col=size]{justify-content:flex-end;text-align:right;padding-right:4px}
+.row>.c-kind,.row>.c-ext{display:flex;align-items:center;gap:5px}
+.row>.c-kind .kt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row>.c-kind svg{flex:none;width:11px;height:11px;stroke-width:1.4;color:var(--dim)}
+.row>.c-name{display:flex;align-items:center;gap:6px;padding-left:6px}
+.row.zebra{background-color:var(--row-alt)}
+.row:hover{background:var(--hover)}
+/* 选中底同样走 ::after 的圆角块：行本身是 grid，直给背景会把行画成通栏直条 */
+.row.sel,.row.sel:hover{background:transparent;color:#fff}
+.row.sel::after{content:'';position:absolute;inset:2px 4px;border-radius:8px;background:var(--accent-sel);z-index:0}
+.row.sel>div{position:relative;z-index:1;color:rgba(255,255,255,.9)}
+.row.sel>.c-name{color:#fff}
+.nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ficon{width:16px;height:16px;flex:none;display:block}
+/* 扩展名格：空扩展名与文件夹留一格空位，别写成「—」抢眼 */
+.row>.c-ext .x{color:var(--dim)}
+.row.sel>.c-ext .x{color:rgba(255,255,255,.75)}
+mark{background:var(--accent-soft);color:inherit;border-radius:2px;padding:0 1px}
+
+/* ===================== 状态条 ===================== */
+.status{flex:none;height:22px;display:flex;align-items:center;gap:10px;padding:0 10px;border-top:.5px solid var(--line);font-size:11px;color:var(--dim);background:var(--bg)}
+.status .path{color:var(--text);opacity:.75;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+.status .right{margin-left:auto;display:flex;align-items:center;gap:10px}
+
+/* ===================== 设置页：文件列表模块 ===================== */
+.sethead{height:33px;flex:none;display:flex;align-items:center;gap:8px;padding:0 8px 0 12px;border-bottom:.5px solid var(--line);background:var(--bg-head)}
+.sethead .ttl{display:flex;align-items:center;gap:7px;flex:1;min-width:0;font-size:12.5px;font-weight:600}
+.sethead .ttl .g{width:14px;height:14px;color:var(--dim)}
+.setclose{width:22px;height:22px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);font-size:14px;line-height:1;cursor:default}
+.setbody{flex:1;overflow:auto;padding:0 24px}
+.setinner{max-width:560px;margin:0 auto;padding:16px 0 32px}
+.setgroup{margin:0 0 16px}
+.setgroup h3{position:sticky;top:0;z-index:1;margin:0 0 8px;padding:8px 0;font-size:11.5px;font-weight:600;color:var(--dim);background:var(--list)}
+.setrows{border:.5px solid var(--line);border-radius:10px;overflow:hidden;background:var(--list)}
+.setrow{display:flex;align-items:center;gap:16px;width:100%;min-height:44px;padding:10px 14px;border:0;background:none;color:inherit;font:inherit;font-size:12.5px;text-align:left}
+.setrow+.setrow{border-top:.5px solid var(--line)}
+.setrow.col{flex-direction:column;align-items:stretch;gap:9px}
+.setrow .lbl{flex:1;min-width:0}
+.setrow .lbl b{font-weight:500}
+.setrow .desc{display:block;margin-top:3px;font-size:11.5px;line-height:1.5;color:var(--dim)}
+.seg{display:flex;gap:1px;flex:none;padding:1px;border-radius:7px;background:var(--chip)}
+.seg button{height:24px;min-width:32px;padding:0 10px;border:0;border-radius:6px;background:transparent;color:var(--text);font:inherit;font-size:11.5px;cursor:default}
+.seg button.on{background:var(--seg-on);font-weight:500;box-shadow:0 1px 2px rgba(0,0,0,.14)}
+@container (max-width:520px){
+  .setrow{flex-wrap:wrap;gap:6px 12px}
+  .setrow .lbl{flex:1 1 100%}
+  .setrow .seg{margin-left:auto}
+}
+.langchips{display:flex;gap:4px;flex-wrap:wrap}
+/* 显示列的胶囊：按住能拖，拖着的那枚淡下去，其余让位（cursor: grab 告诉人这里可以挪） */
+.langchips[data-drag]{cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.langchips[data-drag] .langchip{cursor:grab}
+.langchips .langchip{transition:transform .18s cubic-bezier(.2,.7,.3,1),opacity .12s,background .12s,box-shadow .12s}
+.langchips.dragging{user-select:none;cursor:grabbing}
+.langchips.dragging .langchip{cursor:grabbing}
+/* 拖起的那枚：本体留空占位，幽灵贴着指针抬起来；松手时幽灵收缩淡出，本体就位 */
+.langchip.src{visibility:hidden}
+.langchip.ghost{position:fixed;z-index:200;margin:0;pointer-events:none;will-change:left,top,transform;
+  transition:transform .12s ease,box-shadow .12s ease,opacity .14s ease}
+.langchip.ghost.lift{transform:scale(1.04);box-shadow:0 8px 18px rgba(0,0,0,.2)}
+.langchip.ghost.drop{transform:scale(.94);opacity:0;transition:transform .14s ease-in,opacity .14s ease-in}
+.langchip{height:24px;padding:0 10px;border-radius:20px;border:.5px solid var(--line);background:var(--list);color:var(--dim);font:inherit;font-size:11.5px;cursor:default}
+.langchip.on{background:var(--accent-soft);border-color:transparent;color:var(--accent);font-weight:500}
+.langchip:hover{background:var(--hover)}
+.langchip.on:hover{background:var(--accent-soft)}
+.langchip[aria-pressed=false]:hover{background:var(--hover)}
+.colhint{display:flex;align-items:center;gap:6px;font-size:11px;color:var(--dim)}
+.colhint .dot{width:6px;height:6px;border-radius:50%;background:var(--dim);opacity:.5}
+.colprev{display:flex;align-items:center;gap:6px;padding:7px 9px;border-radius:7px;background:var(--chip);font-size:11px;color:var(--dim);overflow:hidden}
+.colprev .th{color:var(--text);font-weight:500;white-space:nowrap}
+.colprev .tracks{display:flex;gap:6px;flex-wrap:wrap}
+.colprev .tk{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:5px;background:var(--list);border:.5px solid var(--line);color:var(--text);font-size:10.5px;white-space:nowrap}
+.colprev .tk.fix{color:var(--accent);border-color:transparent;background:var(--accent-soft)}
+
+/* ===================== 说明卡 ===================== */
+.notes{width:min(96vw,1280px);flex:none;display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.card{background:rgba(255,255,255,.055);border:.5px solid rgba(255,255,255,.13);border-radius:10px;padding:10px 12px;color:#cfd6e2;font-size:11.5px;line-height:1.62}
+.card h4{margin:0 0 4px;font-size:12px;color:#eef1f7;font-weight:600;display:flex;align-items:center;gap:6px}
+.card h4 b{display:grid;place-items:center;width:16px;height:16px;border-radius:5px;background:rgba(31,143,129,.35);color:#9be6da;font-size:10.5px}
+.card em{font-style:normal;color:#fff;background:rgba(255,255,255,.1);padding:0 4px;border-radius:3px;font-size:10.5px}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="bar">
+    <b>Bay · 列表自定义列项</b><span class="sub">原型 · 数据虚构 · 右侧设置里点「显示列」，左侧列表立刻变</span>
+    <span class="barseg" id="barmode">
+      <button data-mode="dir" class="on">目录列表</button>
+      <button data-mode="search">搜索结果</button>
+    </span>
+    <span class="barseg" id="barpreset">
+      <button data-preset="def">默认</button>
+      <button data-preset="all">全开</button>
+      <button data-preset="bare">只剩名称</button>
+    </span>
+    <button class="tgl" id="theme">切到暗色</button>
+  </div>
+
+  <div class="win">
+    <aside class="sidebar">
+      <div class="sb-top">
+        <div class="lights"><i class="l r"></i><i class="l y"></i><i class="l g"></i><span class="app-name">Bay</span></div>
+        <button class="ws-title"><i class="ws-dot"></i><span class="ws-name">工作区</span></button>
+        <div class="goto"><svg class="g" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg><span>前往</span><kbd>⇧⇧</kbd></div>
+      </div>
+      <div class="sb-scroll">
+        <div class="sec">位置</div>
+        <div class="page-item focused"><svg class="g" viewBox="0 0 16 16"><path d="M2 4.6A1.6 1.6 0 0 1 3.6 3h3l1.2 1.6H12.4A1.6 1.6 0 0 1 14 6.2v5.2A1.6 1.6 0 0 1 12.4 12H3.6A1.6 1.6 0 0 1 3 10.4Z"/></svg><span class="nm">Demos</span></div>
+        <div class="page-item"><svg class="g" viewBox="0 0 16 16"><path d="M8 2.2 2.6 7.2V13h10V7.2Z"/></svg><span class="nm">主目录</span></div>
+        <div class="page-item"><svg class="g" viewBox="0 0 16 16"><rect x="2" y="4.2" width="12" height="7.6" rx="1.8"/></svg><span class="nm">应用程序</span></div>
+        <div class="sec">标签</div>
+        <div class="page-item"><svg class="g" viewBox="0 0 16 16"><path d="M3 3.4h10v6.2H6.4L4 12V9.6H3Z"/></svg><span class="nm">Agent</span></div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div class="wtoolbar">
+        <button class="wt" title="新建文件夹"><svg class="g" viewBox="0 0 16 16"><path d="M2.2 4.8A1.4 1.4 0 0 1 3.6 3.4h2.6l1.2 1.5h4.6a1.4 1.4 0 0 1 1.4 1.4v5.3a1.4 1.4 0 0 1-1.4 1.4H3.6a1.4 1.4 0 0 1-1.4-1.4Z"/><path d="M8 7.6v3.2M6.4 9.2h3.2"/></svg></button>
+        <button class="wt" title="复制"><svg class="g" viewBox="0 0 16 16"><rect x="5.4" y="2.6" width="8" height="8" rx="1.4"/><path d="M10.6 13.4H3.4a1 1 0 0 1-1-1V5.2"/></svg></button>
+        <div class="wsep"></div>
+        <button class="wt" title="列表"><svg class="g" viewBox="0 0 16 16"><path d="M2.6 4h10.8M2.6 8h10.8M2.6 12h10.8"/></svg></button>
+        <button class="wt" title="图标"><svg class="g" viewBox="0 0 16 16"><rect x="2.4" y="2.4" width="4.8" height="4.8" rx="1"/><rect x="8.8" y="2.4" width="4.8" height="4.8" rx="1"/><rect x="2.4" y="8.8" width="4.8" height="4.8" rx="1"/><rect x="8.8" y="8.8" width="4.8" height="4.8" rx="1"/></svg></button>
+        <div class="wgap"></div>
+        <button class="wt" title="显示隐藏文件"><svg class="g" viewBox="0 0 16 16"><path d="M1.6 8S4 3.8 8 3.8 14.4 8 14.4 8 12 12.2 8 12.2 1.6 8 1.6 8Z"/><circle cx="8" cy="8" r="2"/></svg></button>
+        <button class="wt" title="更多"><svg class="g" viewBox="0 0 16 16" style="fill:currentColor;stroke:none"><circle cx="3" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="13" cy="8" r="1.2"/></svg></button>
+      </div>
+
+      <div class="panes">
+        <section class="pane focused">
+          <div class="pathbar">
+            <button class="navbtn" title="后退"><svg class="g" viewBox="0 0 16 16"><path d="M10 3.4 5.2 8l4.8 4.6"/></svg></button>
+            <button class="navbtn" title="前进" disabled><svg class="g" viewBox="0 0 16 16"><path d="M6 3.4 10.8 8 6 12.6"/></svg></button>
+            <div class="crumbs" id="crumbs">
+              <button class="crumb"><span>Macintosh HD</span></button><span class="sep">›</span>
+              <button class="crumb"><span>Users</span></button><span class="sep">›</span>
+              <button class="crumb"><span>ada</span></button><span class="sep">›</span>
+              <button class="crumb cur"><span>Demos</span></button>
+            </div>
+            <div class="searchbox"><svg class="g" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg><span>过滤</span></div>
+            <button class="pb-btn" title="面板菜单"><svg class="g" viewBox="0 0 16 16" style="fill:currentColor;stroke:none"><circle cx="3" cy="8" r="1.2"/><circle cx="8" cy="8" r="1.2"/><circle cx="13" cy="8" r="1.2"/></svg></button>
+          </div>
+          <div class="list">
+            <div class="head" id="head"></div>
+            <div class="rows" id="rows"></div>
+          </div>
+        </section>
+
+        <section class="pane">
+          <div class="sethead">
+            <span class="ttl"><svg class="g" viewBox="0 0 16 16" style="fill:currentColor;stroke:none"><path d="M8 5.4A2.6 2.6 0 1 0 8 10.6 2.6 2.6 0 0 0 8 5.4Zm5.2 1.5.9.2v1.8l-.9.2-.4.9.5.8-1.2 1.2-.8-.5-.9.4-.2 1H8.4l-.2-1-.9-.4-.8.5-1.2-1.2.5-.8-.4-.9-1-.2V7.1l1-.2.4-.9-.5-.8 1.2-1.2.8.5.9-.4.2-1h1.8l.2 1 .9.4.8-.5 1.2 1.2-.5.8Z"/></svg>设置 · 文件列表</span>
+            <div class="searchbox"><svg class="g" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg><span>过滤设置</span></div>
+            <button class="setclose" title="关闭标签">×</button>
+          </div>
+          <div class="setbody"><div class="setinner">
+            <div class="setgroup"><h3>列表</h3><div class="setrows">
+              <div class="setrow"><span class="lbl"><b>行间距</b><span class="desc">一行多高，决定一屏能看几条。</span></span>
+                <span class="seg" id="seg-row">
+                  <button data-row="ultra">极致紧凑</button>
+                  <button data-row="compact">紧凑</button>
+                  <button data-row="normal" class="on">标准</button>
+                  <button data-row="comfy">宽松</button>
+                </span>
+              </div>
+              <div class="setrow"><span class="lbl"><b>文字大小</b><span class="desc">列表正文字号，表头跟着小 1px。</span></span>
+                <span class="seg" id="seg-size">
+                  <button data-size="small">小</button>
+                  <button data-size="normal" class="on">标准</button>
+                  <button data-size="large">大</button>
+                </span>
+              </div>
+              <div class="setrow col">
+                <span class="lbl"><b>显示列</b><span class="desc">名称列固定在最左，不能关；其余列按勾选显示，顺序固定（修改日期 → 创建日期 → 大小 → 种类 → 扩展名）。全关只剩名称也不拦。</span></span>
+                <span class="langchips" id="colchips" data-drag></span>
+                <span class="colprev" id="colprev"></span>
+              </div>
+            </div></div>
+            <div class="setgroup"><h3>新开的目录页</h3><div class="setrows">
+              <div class="setrow"><span class="lbl"><b>默认视图</b></span>
+                <span class="seg"><button class="on">列表</button><button>图标</button><button>分栏</button></span>
+              </div>
+              <div class="setrow"><span class="lbl"><b>默认排序</b><span class="desc">只影响之后新开的目录页。</span></span>
+                <span class="seg"><button class="on">名称</button><button>修改日期</button><button>创建日期</button><button>大小</button><button>种类</button><button>扩展名</button></span>
+              </div>
+            </div></div>
+          </div></div>
+        </section>
+      </div>
+
+      <div class="status">
+        <span class="path" id="statuspath">~/Desktop/Demos</span>
+        <span class="right"><span id="count">16 个项目，已选 1 项</span></span>
+      </div>
+    </main>
+  </div>
+
+  <div class="notes">
+    <div class="card"><h4><b>1</b>配置入口</h4>
+      只放 <em>设置 › 文件列表</em>：新增一行「显示列」，五枚胶囊<em>点一下开 / 关、按住拖到别的位置换先后</em>（拖起的那枚跟着指针抬起来，其余滑着让位）。名称列固定在最左——它是行的身份（选中、重命名、拖放都按它算）。关着的列照样能拖，位置不丢。
+    </div>
+    <div class="card"><h4><b>2</b>列的顺序</h4>
+      顺序由拖动决定，默认是<em>修改日期 → 创建日期 → 大小 → 种类 → 扩展名</em>；默认只开<em>修改日期 / 大小 / 种类</em>，与现在的列表一模一样。顺序与开关分两笔存：<em>state.json</em> 的 <em>listColumnOrder</em> 与 <em>listColumnHidden</em>——关掉的列不丢位置，重新打开还在原处。
+    </div>
+    <div class="card"><h4><b>3</b>宽度</h4>
+      每列一条自己的宽度变量（创建日期 118、扩展名 64），表头的列宽手柄照旧可拖；关掉的列整条轨道消失，宽度还给名称列。勾得太多装不下时列表横向滚（名称列 170px 保底）。关掉正在排序的那一列，这一页回落到名称升序。
+    </div>
+    <div class="card"><h4><b>4</b>排序</h4>
+      六列<em>都能点表头排序</em>，再点同一列翻方向。创建日期比 birthtime（拿不到的排在升序最前），扩展名比字母、文件夹与无扩展名的最前。表头、排序菜单与「默认排序」都是这六项。
+    </div>
+    <div class="card"><h4><b>5</b>搜索与其它视图</h4>
+      搜索结果固定多一格「位置」，它顶上「种类」那一格（今天就是这个规矩，不重复）；其余勾选列照同一份配置摆。图标与分栏视图没有表头，不受影响。
+    </div>
+    <div class="card"><h4><b>6</b>空值</h4>
+      创建日期拿不到（文件系统不给 birthtime，值为 0）时显示 <em>—</em>；文件夹与无扩展名文件（<em>LICENSE</em>、<em>Makefile</em>）的扩展名格留空。
+    </div>
+  </div>
+</div>
+
+<script>
+/* ============ 列定义 ============ */
+const COLS = [
+  { id: 'mtime', label: '修改日期', sort: 'mtime', def: true },
+  { id: 'ctime', label: '创建日期', sort: 'ctime', def: false },
+  { id: 'size', label: '大小', sort: 'size', def: true },
+  { id: 'kind', label: '种类', sort: 'kind', def: true },
+  { id: 'ext', label: '扩展名', sort: 'ext', def: false },
+];
+/* 搜索态「位置」顶上「种类」那一格（今天的规矩，不重复） */
+const activeCols = () => state.order.filter((id) => !state.hidden.includes(id) && !(state.mode === 'search' && id === 'kind'));
+/* 宽度变量：修改日期沿用 App 里的 --c-date */
+const VW = { mtime: '--c-date', ctime: '--c-ctime', size: '--c-size', kind: '--c-kind', ext: '--c-ext' };
+/* 五个列永远按用户排的顺序排着（listColumnOrder），开关只管哪几个亮（listColumnHidden） */
+const ALL_COLS = () => COLS.map((c) => c.id);
+const defOrder = () => ALL_COLS();
+const defHidden = () => COLS.filter((c) => !c.def).map((c) => c.id);
+const state = { order: defOrder(), hidden: defHidden(), mode: 'dir', sort: { key: 'name', dir: 1 } };
+
+const ROW = { ultra: 24, compact: 26, normal: 28, comfy: 34 };
+const FS = { small: 12, normal: 12.5, large: 14 };
+
+/* ============ 虚构数据 ============ */
+const entries = [
+  { name: '项目文档', kind: 'dir', size: 0, mt: 16, ct: 11, mtime: '今天 14:08', born: '今天 09:12', ext: '', loc: '' },
+  { name: 'Screenshots', kind: 'dir', size: 0, mt: 15, ct: 10, mtime: '今天 09:31', born: '昨天 16:04', ext: '', loc: '' },
+  { name: '旧版本归档', kind: 'dir', size: 0, mt: 14, ct: 2, mtime: '昨天 22:12', born: '2026/08/03 10:20', ext: '', loc: '' },
+  { name: '设计稿 v3.fig', kind: 'file', size: '24.6 MB', mt: 13, ct: 6, mtime: '昨天 09:47', born: '2026/11/20 15:26', ext: 'fig', loc: 'Projects/Design' },
+  { name: '2024 年度总结.pdf', kind: 'file', size: '4.2 MB', mt: 12, ct: 0.5, mtime: '2026/11/27 18:05', born: '2026/01/06 11:32', ext: 'pdf', loc: 'Reports' },
+  { name: 'screenshots-2026-11-27.png', kind: 'file', size: '1.8 MB', mt: 11, ct: 9, mtime: '2026/11/27 11:20', born: '2026/11/27 11:19', ext: 'png', loc: 'Shots' },
+  { name: 'README.md', kind: 'file', size: '6.4 KB', mt: 10, ct: 3, mtime: '2026/11/26 20:44', born: '2026/09/12 09:03', ext: 'md', loc: '' },
+  { name: 'main.rs', kind: 'file', size: '12.1 KB', mt: 9, ct: 4, mtime: '2026/11/26 16:02', born: '2026/09/13 21:37', ext: 'rs', loc: 'src' },
+  { name: '会议纪要 11-27.md', kind: 'file', size: '18 KB', mt: 8, ct: 8, mtime: '2026/11/25 10:13', born: '2026/11/25 10:11', ext: 'md', loc: 'Notes' },
+  { name: 'cover-art.jpg', kind: 'file', size: '2.4 MB', mt: 7, ct: 5, mtime: '2026/11/24 21:39', born: '2026/10/02 18:24', ext: 'jpg', loc: 'Assets' },
+  { name: '客户名单.xlsx', kind: 'file', size: '342 KB', mt: 6, ct: 7, mtime: '2026/11/22 09:08', born: '2026/11/22 09:07', ext: 'xlsx', loc: 'Sales' },
+  { name: 'Archive.zip', kind: 'file', size: '128 MB', mt: 5, ct: 6.5, mtime: '2026/11/20 15:26', born: '2026/11/20 15:25', ext: 'zip', loc: 'Archive' },
+  { name: 'build.log', kind: 'file', size: '2.1 MB', mt: 4, ct: 0, mtime: '2026/11/18 12:00', born: '—', ext: 'log', loc: 'tmp' },
+  { name: 'LICENSE', kind: 'file', size: '1.1 KB', mt: 3, ct: 0, mtime: '2026/11/17 03:51', born: '—', ext: '', loc: '' },
+  { name: 'Makefile', kind: 'file', size: '9.8 KB', mt: 2, ct: 0, mtime: '2026/11/15 08:12', born: '—', ext: '', loc: '' },
+  { name: '字体测试 0123 ABCdef', kind: 'file', size: '9.8 KB', mt: 1, ct: 1, mtime: '2026/11/10 19:30', born: '2026/05/11 07:40', ext: '', loc: 'Fonts' },
+];const KIND_LABEL = { dir: '文件夹', fig: 'Figma 文稿', pdf: 'PDF 文稿', png: 'PNG 图像', md: 'Markdown 文稿', rs: 'Rust 源文件', jpg: 'JPEG 图像', xlsx: 'Excel 工作表', zip: '压缩归档', log: 'LOG 文稿' };
+const kindText = (e) => (e.kind === 'dir' ? '文件夹' : KIND_LABEL[e.ext] || '文稿');
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const FOLDER = '<path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/>';
+const FILE = '<path d="M4 1.8h5l3 3v9.4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V2.8a1 1 0 0 1 1-1Z"/><path d="M9 1.8v3h3"/>';
+const iconOf = (e) => `<svg class="ficon" viewBox="0 0 16 16" style="fill:none;stroke:${e.kind === 'dir' ? '#5b9bff' : 'currentColor'};stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round">${e.kind === 'dir' ? FOLDER : FILE}</svg>`;
+
+/* ============ 列模板：可见列拼出 --cols ============ */
+function colsTemplate() {
+  const tracks = ['minmax(170px,1fr)'];
+  if (state.mode === 'search') tracks.push('var(--c-loc)');
+  for (const id of activeCols()) tracks.push(`var(${VW[id]})`);
+  return tracks.join(' ');
+}
+function headHTML() {
+  const arrow = (key) => (state.sort.key === key ? `<span class="arrow">${state.sort.dir > 0 ? '▲' : '▼'}</span>` : '');
+  const cls = (key) => (state.sort.key === key ? ' sorted' : '');
+  // 每格都带 data-col（对齐、宽度靠它）；能排序的再加 data-sort，点了才翻面
+  const cell = (id, label, sort) =>
+    `<div class="${sort ? cls(sort) : ''}" data-col="${id}"${sort ? ` data-sort="${sort}"` : ''}>${label}${sort ? arrow(sort) : ''}</div>`;
+  const parts = [cell('name', '名称', 'name')];
+  if (state.mode === 'search') parts.push(cell('loc', '位置', null));
+  for (const id of activeCols()) {
+    const col = COLS.find((c) => c.id === id);
+    parts.push(cell(id, col.label, col.sort));
+  }
+  // 列宽手柄：贴在每格右缘（原型里只是示意，不能拖）
+  return parts.map((p) => p.replace(/<\/div>$/, '<i class="cseam"></i></div>')).join('');
+}
+function cellHTML(e, id) {
+  if (id === 'mtime') return `<div class="c-date">${esc(e.mtime)}</div>`;
+  if (id === 'ctime') return `<div class="c-ctime">${esc(e.born)}</div>`;
+  if (id === 'size') return `<div class="c-size">${e.kind === 'dir' ? '—' : esc(e.size)}</div>`;
+  if (id === 'kind') return `<div class="c-kind"><span class="kt">${esc(kindText(e))}</span></div>`;
+  return `<div class="c-ext"><span class="x">${esc(e.ext || '')}</span></div>`;
+}
+function rowsHTML() {
+  const list = state.sort.key === 'name' && state.sort.dir === 1 ? entries : sortBy(entries);
+  return list.map((e, i) => {
+    const cells = [`
+      <div class="c-name">${iconOf(e)}<span class="nm">${esc(e.name)}</span></div>`];
+    if (state.mode === 'search') cells.push(`<div class="c-loc">${esc(e.loc)}</div>`);
+    for (const id of activeCols()) cells.push(cellHTML(e, id));
+    return `<div class="row${i % 2 === 1 ? ' zebra' : ''}${i === 0 ? ' sel' : ''}">${cells.join('')}</div>`;
+  }).join('');
+}
+const collator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' });
+const MB = (n) => n * 1024 * 1024;
+// bytes 只用于「点表头按大小排序」的演示；显示文案仍是各自那份字符串
+const BYTES = { '24.6 MB': MB(24.6), '4.2 MB': MB(4.2), '1.8 MB': MB(1.8), '6.4 KB': 6.4 * 1024, '12.1 KB': 12.1 * 1024, '18 KB': 18 * 1024, '2.4 MB': MB(2.4), '342 KB': 342 * 1024, '128 MB': MB(128), '2.1 MB': MB(2.1), '1.1 KB': 1.1 * 1024, '9.8 KB': 9.8 * 1024 };
+/** 六列都能按值排：日期比数值、大小比字节、种类与扩展名比字符串（文件夹的扩展名是空串，升序时排最前）。 */
+function sortBy(list) {
+  const { key, dir } = state.sort;
+  return list.slice().sort((a, b) => {
+    const ad = a.kind === 'dir', bd = b.kind === 'dir';
+    if (ad !== bd) return ad ? -1 : 1;
+    let r = 0;
+    if (key === 'mtime') r = a.mt - b.mt;
+    else if (key === 'ctime') r = a.ct - b.ct;
+    else if (key === 'size') r = (BYTES[a.size] ?? 0) - (BYTES[b.size] ?? 0);
+    else if (key === 'ext') r = collator.compare(a.ext, b.ext);
+    else if (key === 'kind') r = collator.compare(kindText(a), kindText(b));
+    else r = collator.compare(a.name, b.name);
+    return r * dir;
+  });
+}
+
+/* ============ 设置里的「显示列」 ============ */
+const chipsEl = document.getElementById('colchips');
+/** 顺序预览条：拖动中就按拖出来的顺序画，列表等松手再重画。 */
+function paintPreview(order = state.order) {
+  const visible = order.filter((id) => !state.hidden.includes(id) && !(state.mode === 'search' && id === 'kind'));
+  const tracks = ['<span class="tk fix">名称</span>'];
+  if (state.mode === 'search') tracks.push('<span class="tk fix">位置</span>');
+  for (const id of visible) tracks.push(`<span class="tk">${COLS.find((c) => c.id === id).label}</span>`);
+  if (visible.length === 0) tracks.push('<span class="tk" style="opacity:.55">只剩名称</span>');
+  if (state.mode === 'search' && !state.hidden.includes('kind')) tracks.push('<span class="tk" style="opacity:.55">种类（搜索态让给位置）</span>');
+  document.getElementById('colprev').innerHTML =
+    `<span class="th">列表</span><span class="tracks">${tracks.join('<span style="opacity:.35">›</span>')}</span>`;
+}
+
+function paintChips() {
+  chipsEl.innerHTML = state.order.map((id) => {
+    const on = !state.hidden.includes(id);
+    return `<button class="langchip${on ? ' on' : ''}" data-col="${id}" aria-pressed="${on}" title="${on ? '已显示' : '已隐藏'}：点一下切换，按住拖换位置">${COLS.find((c) => c.id === id).label}</button>`;
+  }).join('');
+  paintPreview();
+}
+
+/* 点一下切开关；按住拖到别处换先后：拖起的那枚跟手抬起来，其余平滑让位，松手落位 */
+const CHIP_HIT = 4;
+let chipPress = null;
+let chipDrag = null;
+let chipOrder = [];
+let swallowChipClick = false;
+
+const chipOf = (el) => (el && el.closest ? el.closest('[data-col]') : null);
+const chipsInDom = () => [...chipsEl.querySelectorAll('[data-col]')];
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** 指针落在哪个缝：按视觉顺序（换行后先上后左）逐个比中线。 */
+function chipSlot(x, y, skipEl) {
+  const items = chipsInDom().filter((el) => el !== skipEl);
+  for (let i = 0; i < items.length; i += 1) {
+    const r = items[i].getBoundingClientRect();
+    if (y < r.top) return i;
+    if (y <= r.bottom && x < r.left + r.width / 2) return i;
+  }
+  return items.length;
+}
+
+function chipRects() {
+  const map = new Map();
+  for (const el of chipsInDom()) {
+    const r = el.getBoundingClientRect();
+    map.set(el, { left: r.left, top: r.top });
+  }
+  return map;
+}
+
+/** 其余胶囊从旧位置滑到新位置（FLIP）；拖着的那枚留在原地隐藏，不跟着滑。 */
+function flipChips(before, skipEl) {
+  if (reducedMotion()) return;
+  for (const el of chipsInDom()) {
+    if (el === skipEl) continue;
+    const old = before.get(el);
+    if (!old) continue;
+    const now = el.getBoundingClientRect();
+    const dx = old.left - now.left;
+    const dy = old.top - now.top;
+    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
+    el.style.transition = 'none';
+    el.style.transform = `translate(${dx}px, ${dy}px)`;
+    void el.offsetWidth;
+    requestAnimationFrame(() => {
+      el.style.transition = '';
+      el.style.transform = '';
+    });
+  }
+}
+
+function beginChipDrag(event) {
+  const press = chipPress;
+  if (!press) return;
+  const rect = press.el.getBoundingClientRect();
+  const ghost = press.el.cloneNode(true);
+  ghost.removeAttribute('data-col');
+  ghost.className = `${press.el.className} ghost`;
+  ghost.style.left = `${rect.left}px`;
+  ghost.style.top = `${rect.top}px`;
+  ghost.style.width = `${rect.width}px`;
+  ghost.style.height = `${rect.height}px`;
+  document.body.append(ghost);
+  void ghost.offsetWidth;
+  ghost.classList.add('lift');
+  press.el.classList.add('src');
+  chipsEl.classList.add('dragging');
+  // 抓点跟着按下那一刻算：拖起来原地不动，不按第一次 move 的位置跳一下
+  chipDrag = { el: press.el, ghost, offX: press.x - rect.left, offY: press.y - rect.top };
+  ghost.style.left = `${event.clientX - chipDrag.offX}px`;
+  ghost.style.top = `${event.clientY - chipDrag.offY}px`;
+  chipOrder = state.order.slice();
+}
+
+function finishChipDrag(apply) {
+  const drag = chipDrag;
+  chipDrag = null;
+  if (!drag) return;
+  chipsEl.classList.remove('dragging');
+  // 幽灵收回：收缩 + 淡出，与真正落位的那枚交接
+  drag.ghost.classList.remove('lift');
+  drag.ghost.classList.add('drop');
+  window.setTimeout(() => drag.ghost.remove(), 150);
+  drag.el.classList.remove('src');
+  if (apply) {
+    state.order = chipOrder.slice();
+    // 拖完紧跟的那次 click 不是「点一下切换」
+    swallowChipClick = true;
+    window.setTimeout(() => { swallowChipClick = false; }, 300);
+  }
+  paint();
+}
+
+chipsEl.addEventListener('pointerdown', (event) => {
+  const btn = chipOf(event.target);
+  if (!btn || event.button !== 0) return;
+  chipPress = { el: btn, x: event.clientX, y: event.clientY };
+});
+
+window.addEventListener('pointermove', (event) => {
+  if (chipPress && !chipDrag) {
+    if (Math.hypot(event.clientX - chipPress.x, event.clientY - chipPress.y) <= CHIP_HIT) return;
+    beginChipDrag(event);
+  }
+  if (!chipDrag) return;
+  const { el, ghost, offX, offY } = chipDrag;
+  ghost.style.left = `${event.clientX - offX}px`;
+  ghost.style.top = `${event.clientY - offY}px`;
+  const rest = chipsInDom().filter((chip) => chip !== el);
+  const at = rest[chipSlot(event.clientX, event.clientY, el)] ?? null;
+  if (el.nextElementSibling === at) return;
+  const before = chipRects();
+  chipsEl.insertBefore(el, at);
+  chipOrder = chipsInDom().map((chip) => chip.dataset.col);
+  flipChips(before, el);
+  paintPreview(chipOrder);
+});
+
+window.addEventListener('pointerup', () => {
+  chipPress = null;
+  finishChipDrag(true);
+});
+
+/* Esc / 指针被系统拿走 / 窗口失焦：取消，胶囊回原位 */
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape' || !chipDrag) return;
+  event.preventDefault();
+  finishChipDrag(false);
+}, true);
+const cancelChipDrag = () => {
+  chipPress = null;
+  finishChipDrag(false);
+};
+window.addEventListener('pointercancel', cancelChipDrag);
+window.addEventListener('blur', cancelChipDrag);
+
+chipsEl.addEventListener('click', (event) => {
+  const btn = chipOf(event.target);
+  if (!btn) return;
+  if (swallowChipClick) {
+    swallowChipClick = false;
+    return;
+  }
+  const id = btn.dataset.col;
+  state.hidden = state.hidden.includes(id) ? state.hidden.filter((c) => c !== id) : [...state.hidden, id];
+  // 关掉的正是当前排序列：别按看不见的东西排，回落到名称升序
+  if (state.hidden.includes(state.sort.key) && state.sort.key !== 'name') state.sort = { key: 'name', dir: 1 };
+  paint();
+});
+
+/* ============ 渲染 ============ */
+function paint() {
+  const head = document.getElementById('head');
+  const rows = document.getElementById('rows');
+  document.documentElement.style.setProperty('--cols', colsTemplate());
+  head.innerHTML = headHTML();
+  rows.innerHTML = rowsHTML();
+  document.getElementById('count').textContent = `${entries.length} 个项目，已选 1 项`;
+  document.getElementById('statuspath').textContent = state.mode === 'search' ? '~/Desktop/Demos · 搜索「README」' : '~/Desktop/Demos';
+  paintChips();
+}
+
+/* 顶栏：目录 / 搜索结果、预设、主题 */
+document.getElementById('barmode').addEventListener('click', (event) => {
+  const btn = event.target.closest('[data-mode]');
+  if (!btn) return;
+  state.mode = btn.dataset.mode;
+  document.querySelectorAll('#barmode button').forEach((b) => b.classList.toggle('on', b === btn));
+  paint();
+});
+document.getElementById('barpreset').addEventListener('click', (event) => {
+  const btn = event.target.closest('[data-preset]');
+  if (!btn) return;
+  state.order = defOrder();
+  state.hidden = btn.dataset.preset === 'def' ? defHidden() : btn.dataset.preset === 'all' ? [] : ALL_COLS();
+  paint();
+});
+document.getElementById('theme').addEventListener('click', () => {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  document.documentElement.dataset.theme = dark ? 'light' : 'dark';
+  document.getElementById('theme').textContent = dark ? '切到暗色' : '切到亮色';
+});
+document.getElementById('head').addEventListener('click', (event) => {
+  const cell = event.target.closest('[data-sort]');
+  if (!cell) return;
+  const key = cell.dataset.sort;
+  state.sort = state.sort.key === key ? { key, dir: -state.sort.dir } : { key, dir: 1 };
+  paint();
+});
+/* 表头排序键换成 --row-h / --list-fs 的档位演示 */
+document.getElementById('seg-row').addEventListener('click', (event) => {
+  const btn = event.target.closest('[data-row]');
+  if (!btn) return;
+  document.documentElement.style.setProperty('--row-h', ROW[btn.dataset.row] + 'px');
+  document.querySelectorAll('#seg-row button').forEach((b) => b.classList.toggle('on', b === btn));
+});
+document.getElementById('seg-size').addEventListener('click', (event) => {
+  const btn = event.target.closest('[data-size]');
+  if (!btn) return;
+  document.documentElement.style.setProperty('--list-fs', FS[btn.dataset.size] + 'px');
+  document.querySelectorAll('#seg-size button').forEach((b) => b.classList.toggle('on', b === btn));
+});
+
+paint();
+</script>
+</body>
+</html>

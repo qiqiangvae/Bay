@@ -4,7 +4,13 @@ import { beforeAll, describe, expect, it, vi } from 'vitest';
 const dataset: Record<string, string> = {};
 // 一块面板要的四个元素：能查到就真写 innerHTML，断言才有东西可看。
 const rowsEl = { innerHTML: '', className: '', style: {} as Record<string, string>, clientHeight: 600, scrollTop: 0 };
-const listEl = { scrollTop: 0, clientHeight: 600, style: { setProperty() {} } as Record<string, unknown> };
+// 列宽与 --cols 都写在这块面板元素的 style 上：记下来断言到底写了什么。
+const cssVars: Record<string, string> = {};
+const listEl = {
+  scrollTop: 0,
+  clientHeight: 600,
+  style: { setProperty: (name: string, value: string) => { cssVars[name] = value; } } as Record<string, unknown>,
+};
 
 vi.stubGlobal('window', {
   matchMedia: () => ({ matches: false, addEventListener() {} }),
@@ -32,10 +38,15 @@ beforeAll(async () => {
 
 describe('表头列宽', () => {
   it('拖一块面板只改那一块，其余面板还是默认值', () => {
-    expect(panes.paneColWidthsOf('p1')).toEqual({ date: 118, size: 76, kind: 96 });
-    panes.setPaneColWidth('p1', 'date', 150);
-    expect(panes.paneColWidthsOf('p1')).toEqual({ date: 150, size: 76, kind: 96 });
-    expect(panes.paneColWidthsOf('p2')).toEqual({ date: 118, size: 76, kind: 96 });
+    const def = { mtime: 118, ctime: 118, size: 76, kind: 96, ext: 64 };
+    expect(panes.paneColWidthsOf('p1')).toEqual(def);
+    panes.setPaneColWidth('p1', 'mtime', 150);
+    expect(panes.paneColWidthsOf('p1')).toEqual({ ...def, mtime: 150 });
+    expect(panes.paneColWidthsOf('p2')).toEqual(def);
+    // 拖动只写这块面板自己的变量，以及按列项拼出来的 --cols（默认只开三列）。
+    expect(cssVars['--c-mtime']).toBe('150px');
+    expect(cssVars['--cols']).toBe('minmax(170px, 1fr) var(--c-mtime) var(--c-size) var(--c-kind)');
+    expect(cssVars['--c-loc']).toBe('170px');
   });
 });
 

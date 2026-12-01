@@ -12,7 +12,9 @@ export type NewGroupMode = 'current' | 'home' | 'agent' | 'welcome' | 'path';
 /** 编辑页的三种形态：纯源码 / 渲染只读 / 渲染 + 光标行走露源码。Markdown 才有三态。 */
 export type EditorMode = 'edit' | 'preview' | 'live';
 export type SpaceColor = 'blue' | 'purple' | 'orange' | 'green' | 'pink';
-export type SortKey = 'name' | 'mtime' | 'size' | 'kind';
+export type SortKey = 'name' | 'mtime' | 'ctime' | 'size' | 'kind' | 'ext';
+/** 列表里可开关、可拖动换位的列；名称列固定在最左，不在里面。 */
+export type ListColumn = 'mtime' | 'ctime' | 'size' | 'kind' | 'ext';
 export type ViewMode = 'list' | 'icons' | 'columns';
 export type ThemeMode = 'system' | 'light' | 'dark';
 /** 主题：结构与材质打包的预设。明暗是另一根轴，由 ThemeMode 表达。 */
@@ -135,8 +137,8 @@ export type Page = {
   doc?: DocId;
 };
 
-/** 列表里可拖的三列宽度（px）；名称列总是吃掉剩余宽度。 */
-export type ColWidths = { date: number; size: number; kind: number };
+/** 列表里可拖的列宽（px）；名称列总是吃掉剩余宽度，搜索态的「位置」是固定宽。 */
+export type ColWidths = { mtime: number; ctime: number; size: number; kind: number; ext: number };
 
 /** 新开目录页采用的初始视图与排序。 */
 export type PageDefaults = { mode: ViewMode; sort: { key: SortKey; dir: 1 | -1 } };

@@ -2,6 +2,7 @@ import { ACTIONS, menuLabel, type ActionCtx, type ActionId } from './actions';
 import { isArchiveName } from './format';
 import { t } from './i18n';
 import { isDirEntry } from './list';
+import { SORT_KEYS, SORT_LABEL } from './state';
 import type { Entry, Page, SortKey, SpaceColor, ThemeMode } from './types';
 import { LANG_LABEL, type TranslateLang } from './translate';
 import { COLOR_HEX, COLOR_NAME, PALETTE } from './workspace';
@@ -214,15 +215,7 @@ export function sortItems(page: Page): MenuNode[] {
     label,
     check: page.sort.dir === value,
   });
-  return [
-    key('name', t('名称')),
-    key('mtime', t('修改日期')),
-    key('size', t('大小')),
-    key('kind', t('种类')),
-    { sep: true },
-    way(1, t('升序')),
-    way(-1, t('降序')),
-  ];
+  return [...SORT_KEYS.map((value) => key(value, t(SORT_LABEL[value]))), { sep: true }, way(1, t('升序')), way(-1, t('降序'))];
 }
 
 
