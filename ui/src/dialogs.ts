@@ -45,14 +45,6 @@ export function wireToast(): void {
   });
 }
 
-export function showHelp(show: boolean): void {
-  document.getElementById('help')?.classList.toggle('on', show);
-}
-
-export function helpVisible(): boolean {
-  return document.getElementById('help')?.classList.contains('on') ?? false;
-}
-
 export function showResetConfirm(show: boolean): void {
   document.getElementById('reset')?.classList.toggle('on', show);
 }

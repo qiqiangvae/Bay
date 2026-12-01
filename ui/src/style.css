@@ -440,8 +440,10 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .md { font-size: 12.5px; line-height: 1.75; word-break: break-word; }
 .md > :first-child { margin-top: 0; }
 .md p { margin: 0 0 9px; }
-.md h3, .md h4, .md h5, .md h6 { margin: 4px 0 8px; font-size: 12.5px; font-weight: 600; }
-.md b { font-weight: 600; }
+.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { margin: 4px 0 8px; font-size: 12.5px; font-weight: 600; }
+.md b, .md strong { font-weight: 600; }
+.md a { color: var(--accent); text-decoration: none; }
+.md a:hover { text-decoration: underline; }
 .md code { font: 11.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 1px 4px; border-radius: 4px; background: var(--code-bg); }
 .md pre { margin: 0 0 9px; padding: 9px 11px; border-radius: 8px; background: var(--code-bg); overflow: auto; }
 .md pre code { background: none; padding: 0; }
@@ -450,8 +452,59 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .md li::marker { color: var(--dim); }
 .md blockquote { margin: 0 0 9px; padding: 2px 0 2px 10px; border-left: 2px solid var(--line); color: var(--dim); }
 .md hr { border: 0; border-top: 0.5px solid var(--line); margin: 10px 0; }
+.md table { width: 100%; border-collapse: collapse; margin: 0 0 9px; font-size: 11.5px; }
+.md th { padding: 0 8px 4px 0; border-bottom: 0.5px solid var(--line); color: var(--dim); font-weight: 600; text-align: left; }
+.md td { padding: 4px 8px 4px 0; border-bottom: 0.5px solid var(--line); vertical-align: top; }
+.md tr:last-child td { border-bottom: 0; }
 .md .caret { display: inline-block; width: 6px; height: 13px; background: var(--accent); vertical-align: -2px; margin-left: 2px; animation: blink 1s steps(2) infinite; }
 @keyframes blink { 50% { opacity: 0; } }
+
+/* ====== 文档面板（帮助 / 更新日志）====== */
+/* 骨架复用设置页的头 / 索引 / 正文三段，只有正文排版另给一档：卡片读的是短答复，文档读的是长文。 */
+.docwrap { flex: 1; min-height: 0; display: flex; container: doc / inline-size; }
+.pane.doc .setbody { padding: 14px 26px 40px; container: none; }
+.docnav { width: 148px; flex: none; min-height: 0; padding: 10px 9px 12px; overflow: auto; background: var(--bg); border-right: 0.5px solid var(--line); }
+.docnav a { display: flex; align-items: center; height: 26px; padding: 0 8px; border-radius: 6px; color: var(--text); font-size: 11.5px; text-decoration: none; }
+.docnav a span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.docnav a:hover { background: var(--hover); }
+.docnav a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sethead .ver { flex: none; padding: 1px 6px; border-radius: 5px; background: var(--chip); color: var(--dim); font-size: 10.5px; }
+.sethead .ver:empty { display: none; }
+/* 窄面板：索引让位给正文——它只是跳转用，不是内容。 */
+@container doc (max-width: 520px) { .docnav { display: none; } }
+
+.doc { max-width: 640px; font-size: 12.5px; line-height: 1.78; }
+.doc > :first-child { margin-top: 0; }
+.doc h1 { margin: 20px 0 8px; font-size: 17px; font-weight: 600; }
+.doc h2 { margin: 24px 0 9px; font-size: 15px; font-weight: 600; letter-spacing: 0.1px; }
+.doc h3 { margin: 18px 0 6px; font-size: 13px; font-weight: 600; }
+.doc p { margin: 0 0 10px; }
+.doc b, .doc strong { font-weight: 600; }
+.doc a { color: var(--accent); text-decoration: none; }
+.doc a:hover { text-decoration: underline; }
+.doc code { font: 11.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 1px 4px; border-radius: 4px; background: var(--code-bg); }
+.doc pre { margin: 0 0 12px; padding: 9px 11px; border-radius: 8px; background: var(--code-bg); overflow: auto; }
+.doc pre code { background: none; padding: 0; }
+.doc ul, .doc ol { margin: 0 0 10px; padding-left: 18px; }
+.doc li { margin: 0 0 4px; }
+.doc li::marker { color: var(--dim); }
+.doc ul ul, .doc ul ol, .doc ol ul, .doc ol ol { margin: 4px 0 2px; padding-left: 16px; }
+.doc blockquote { margin: 0 0 12px; padding: 8px 12px; border-left: 2px solid var(--accent); border-radius: 8px; background: var(--accent-soft); }
+.doc table { width: 100%; border-collapse: collapse; margin: 0 0 12px; font-size: 11.5px; }
+.doc th { padding: 0 8px 5px 0; border-bottom: 0.5px solid var(--line); color: var(--dim); font-size: 10.5px; font-weight: 600; letter-spacing: 0.3px; text-align: left; white-space: nowrap; }
+.doc td { padding: 5px 8px 5px 0; border-bottom: 0.5px solid var(--line); vertical-align: top; }
+/* 第一列多半是键位或名字：折成两行反而看不清，宁可把宽度拿走让后面的列换行。 */
+.doc td:first-child { white-space: nowrap; }
+.doc tr:last-child td { border-bottom: 0; }
+.doc hr { border: 0; border-top: 0.5px solid var(--line); margin: 20px 0; }
+/* 空态与页脚：没有 Release 数据时给两个出口，不留一份会过期的本地副本。 */
+.dempty { max-width: 640px; font-size: 12.5px; line-height: 1.75; }
+.dempty p { margin: 0 0 10px; }
+.dacts { display: flex; align-items: center; gap: 14px; margin-top: 14px; }
+.dacts a, .dfoot a { color: var(--accent); font-size: 11.5px; text-decoration: none; }
+.dacts a:hover, .dfoot a:hover { text-decoration: underline; }
+.dmuted { color: var(--dim); font-size: 11.5px; }
+.dfoot { display: flex; flex-direction: column; gap: 4px; margin-top: 28px; padding-top: 12px; border-top: 0.5px solid var(--line); }
 
 /* ===== 对话流 ===== */
 .chatline { max-width: 92%; padding: 7px 10px; border-radius: 9px; font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
@@ -1137,8 +1190,6 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .overlay.on { display: grid; }
 .card { width: min(90vw, 560px); padding: 20px 22px; border-radius: 12px; background: var(--list); color: var(--text); box-shadow: 0 30px 70px rgba(0, 0, 0, 0.45); }
 .card h2 { margin: 0 0 14px; font-size: 14px; font-weight: 600; }
-.keys { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 18px; font-size: 12.5px; }
-.keys div { display: flex; align-items: center; gap: 8px; }
 kbd { min-width: 34px; padding: 1px 6px; border-radius: 4px; background: var(--chip); border: 0.5px solid var(--line); font: inherit; font-size: 11.5px; text-align: center; }
 .fine { margin: 16px 0 0; font-size: 11.5px; line-height: 1.6; color: var(--dim); }
 .pbtn { height: 26px; padding: 0 12px; border: 0; border-radius: 6px; background: var(--chip); color: var(--text); font-size: 12px; cursor: default; }

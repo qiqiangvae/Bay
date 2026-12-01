@@ -14,6 +14,7 @@ import {
   groupOrder,
   isDirPage,
   isDisplayed,
+  isSoloPage,
   isOpen,
   launchDirOf,
   makeAgentPage,
@@ -28,6 +29,7 @@ import {
   openAgent,
   openDirPage,
   openResultPage,
+  openDoc,
   openPathInNewGroup,
   openSettings,
   openTab,
@@ -279,6 +281,22 @@ describe('工作区与设置页', () => {
     expect(again.created).toBe(false);
     expect(ws.groups).toHaveLength(2);
     expect(ws.pages.filter((p) => p.kind === 'settings')).toHaveLength(1);
+  });
+
+  it('帮助与更新日志各占一块面板区，同一份文档不会开第二块', () => {
+    const ws = homeOnly();
+    const help = openDoc(ws, 'help');
+    expect(help.created).toBe(true);
+    expect(help.page.kind).toBe('doc');
+    expect(help.page.doc).toBe('help');
+    expect(isSoloPage(help.page)).toBe(true);
+    // 两块文档各占一个面板区：分开开、各找各的。
+    const changelog = openDoc(ws, 'changelog');
+    expect(changelog.created).toBe(true);
+    expect(ws.groups).toHaveLength(3);
+    expect(openDoc(ws, 'help').page.id).toBe(help.page.id);
+    expect(openDoc(ws, 'changelog').page.id).toBe(changelog.page.id);
+    expect(ws.pages.filter((p) => p.kind === 'doc')).toHaveLength(2);
   });
 
   it('closes the settings panel area and lands back on the previous one', () => {

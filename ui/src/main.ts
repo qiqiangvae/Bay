@@ -3,7 +3,7 @@ import './style.css';
 import { ACTIONS, type ActionId } from './actions';
 import { activeApp, externalApps, loadExternalApps, openTarget } from './apps';
 import { setAppIconsListener } from './appicons';
-import { askConflict, helpVisible, resetConfirmVisible, showHelp, showResetConfirm, toast, wireToast } from './dialogs';
+import { askConflict, resetConfirmVisible, showResetConfirm, toast, wireToast } from './dialogs';
 import { dropLabel, outsideWindow, resolveDrop, resolveOsDrop, type DropHit, type DropPlan } from './drag';
 import { clipCount, effectiveClip, pastePlan } from './clip';
 import { baseName, expand, isWithin, joinPath, parentOf, pretty, samePath } from './format';
@@ -38,6 +38,7 @@ import {
   type MenuTarget,
 } from './menu';
 import { closeMenu, menuOpen, showMenu, wireMenus, type MenuEntry } from './menus';
+import { paintDoc } from './doc';
 import { demoKeydown, toggleDemo } from './demo';
 import { clearMaximize, maximizedPane, moveMaximize, toggleMaximize } from './panehead';
 import {
@@ -261,6 +262,7 @@ import type { PlaceFlag } from './state';
 import { buildUndo, pushUndo, type UndoEntry } from './undo';
 import type {
   ColWidths,
+  DocId,
   Entry,
   ExternalApp,
   ExternalAppKind,
@@ -301,6 +303,7 @@ import {
   movePinnedTo,
   newGroup as newGroupAction,
   openPathInNewGroup as openPathInNewGroupAction,
+  openDoc as openDocAction,
   openSessions as openSessionsAction,
   openSettings as openSettingsAction,
   openTab as openTabAction,
@@ -317,6 +320,7 @@ import {
   recentGroupIndex,
   replacePage,
   setFocus,
+  shellPageName,
   setGroupRatio,
   splitFocused as splitFocusedAction,
   splitToPath as splitToPathAction,
@@ -335,6 +339,7 @@ const PANE_KIND_LABEL: Record<PageKind, string> = {
   translation: '结果面板',
   welcome: '欢迎面板',
   editor: '编辑面板',
+  doc: '文档面板',
 };
 
 function paneKindLabel(page: Page): string {
@@ -1042,7 +1047,7 @@ function setPaneFocus(pageId: string): void {
 function splitFocused(dir: 'row' | 'col'): void {
   const solo = currentPage();
   if (isSoloPage(solo)) {
-    toast(`${solo?.kind === 'sessions' ? '会话页' : '设置页'}独占一个面板区，不能在这里分栏`);
+    toast(`${solo ? shellPageName(solo) : ''}页独占一个面板区，不能在这里分栏`);
     return;
   }
   if (!splitFocusedAction(w(), dir)) return;
@@ -1208,6 +1213,12 @@ function openSettings(): void {
 /** 侧栏底栏 / ⌘⇧A：会话页已打开就切过去聚焦，否则新建一个只装它的面板区。 */
 function openSessionsPage(): void {
   openSessionsAction(w());
+  renderAll();
+}
+
+/** 帮助 / 更新日志：各至多一块，已打开就切过去。 */
+function openDocPage(doc: DocId): void {
+  openDocAction(w(), doc);
   renderAll();
 }
 
@@ -3597,7 +3608,10 @@ function runMenu(run: MenuRun, arg: string | undefined, pageId: string): void {
       openInApp('terminal', arg ?? pagePath);
       return;
     case 'help':
-      showHelp(true);
+      openDocPage('help');
+      return;
+    case 'changelog':
+      openDocPage('changelog');
       return;
     case 'hidden':
     case 'refresh':
@@ -4839,15 +4853,6 @@ function wireUiEvents(): void {
 
   document.addEventListener('click', (event) => {
     const target = event.target as HTMLElement;
-    if (target.closest('[data-close]')) {
-      showHelp(false);
-      return;
-    }
-    if (target.closest('#help')) {
-      showHelp(false);
-      return;
-    }
-
     const agentMenuBtn = target.closest<HTMLElement>('[data-agentmenu]');
     if (agentMenuBtn) {
       agentMenuAt(agentMenuBtn);
@@ -5003,8 +5008,21 @@ function wireUiEvents(): void {
     }
     const updateAct = target.closest<HTMLElement>('[data-updateact]');
     if (updateAct) {
-      handleUpdateAction(updateAct.dataset.updateact ?? '', updateAct.dataset.updateurl ?? '');
+      const act = updateAct.dataset.updateact ?? '';
+      // 更新说明不跳浏览器：在应用里开更新日志面板，那一页渲染的就是这段说明。
+      if (act === 'notes') openDocPage('changelog');
+      else handleUpdateAction(act);
       return;
+    }
+    // 正文里的外链交给系统浏览器；页内锚点（文档目录）交给浏览器自己滚。
+    const anchor = target.closest<HTMLAnchorElement>('a[href]');
+    if (anchor) {
+      const href = anchor.getAttribute('href') ?? '';
+      if (/^https?:/i.test(href)) {
+        event.preventDefault();
+        void ipc.openUrl(href).catch(() => {});
+        return;
+      }
     }
     const copyTextBtn = target.closest<HTMLElement>('[data-copytext]');
     if (copyTextBtn) {
@@ -5031,7 +5049,7 @@ function wireUiEvents(): void {
       return;
     }
     if (target.closest('[data-help]')) {
-      showHelp(true);
+      openDocPage('help');
       return;
     }
     if (target.closest('[data-reset-no]')) {
@@ -5600,7 +5618,7 @@ function wireUiEvents(): void {
       // 设置页 / 会话页独占一个面板区：与 ⌘D 同一条拒绝，别从这里绕过去
       const solo = currentPage();
       if (isSoloPage(solo)) {
-        toast(`${solo?.kind === 'sessions' ? '会话页' : '设置页'}独占一个面板区，不能在这里分栏`);
+        toast(`${solo ? shellPageName(solo) : ''}页独占一个面板区，不能在这里分栏`);
         return;
       }
       splitToPathAt(path, 'row');
@@ -5741,6 +5759,7 @@ const PALETTE_COMMANDS: ActionId[] = [
   'toggleDark',
   'hidden',
   'help',
+  'changelog',
 ];
 
 /** 快捷搜索里敲开一个文件：与双击同一条规则（设置放行的进编辑页，其余交系统）。 */
@@ -5912,10 +5931,6 @@ function onKeyDown(event: KeyboardEvent): void {
     }
     if (inspectorOpen()) {
       closeInspector();
-      return;
-    }
-    if (helpVisible()) {
-      showHelp(false);
       return;
     }
     if (resetConfirmVisible()) {
@@ -6136,6 +6151,10 @@ async function boot(): Promise<void> {
   hooks.listingChanged = onListingChanged;
   hooks.columnsChanged = paintColumnPanes;
   hooks.fileIconsChanged = () => renderPanes();
+  // 查完成更新：显示着更新日志的那块面板换正文；面板没开就什么都不发生。
+  hooks.docChanged = (doc) => {
+    for (const page of w().pages) if (page.kind === 'doc' && page.doc === doc) paintDoc(page.id, page.doc ?? 'help');
+  };
   hooks.settingsChanged = paintSettingsControls;
   // 包（.app 等）的系统图标是后到的：到一批只重画行与简介，行里原地换上真图标。
   setAppIconsListener(repaintAppIcons);

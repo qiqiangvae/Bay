@@ -51,6 +51,7 @@ export type ActionId =
   | 'reveal'
   | 'terminal'
   | 'help'
+  | 'changelog'
   | 'viewChoice'
   | 'sortChoice'
   | 'demoMode';
@@ -278,7 +279,8 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     label: (c) => (c.terminal ? `在「${c.terminal}」中打开` : '在终端中打开'),
     enabled: (c) => onDir(c) && c.leadIsDir,
   },
-  help: { label: () => '快捷键与说明', enabled: always },
+  help: { label: () => '帮助与快捷键', enabled: always },
+  changelog: { label: () => '更新日志', enabled: always },
   // 演示只对 Markdown 编辑页有意义：铺满 + 放大 + 笔，见 demo.ts。
   demoMode: {
     label: () => '演示模式',

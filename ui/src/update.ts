@@ -1,13 +1,14 @@
 import { toast } from './dialogs';
 import { esc, pretty } from './format';
 import { ipc } from './ipc';
-import { store } from './state';
+import { hooks, store } from './state';
 import type { FsError, UpdateEnd, UpdateProgress } from './types';
 
 /**
  * 「检查更新」的一整套状态：查 GitHub Release → 下 dmg → 安装。
  *
  * 一条 release 就是版本真相（Homebrew cask 也指它），所以这里不维护第二个版本文件。
+ * 说明正文（`body`）也是 markdown，更新日志面板就渲染它——所以那一页不发新包也能是最新的。
  * 检查只在用户点按钮时发生，不做启动轮询——未登录的 GitHub API 是每小时 60 次/IP。
  */
 
@@ -18,8 +19,6 @@ type Release = {
   url: string;
   sha256: string;
   size: number;
-  /** Release 说明页 */
-  notes: string;
 };
 
 type Phase = 'idle' | 'downloading' | 'downloaded' | 'dlfailed' | 'installing' | 'installed';
@@ -38,9 +37,12 @@ type State =
       message: string;
     };
 
-const RELEASES_PAGE = 'https://github.com/qiqiangvae/Bay/releases/latest';
+export const RELEASES_PAGE = 'https://github.com/qiqiangvae/Bay/releases/latest';
 const API = 'https://api.github.com/repos/qiqiangvae/Bay/releases/latest';
 const BREW_COMMAND = 'brew update && brew upgrade --cask bay';
+
+/** 最近一次查到的 Release 说明：更新日志面板读它，与「装不装」无关。 */
+let lastRelease: { version: string; body: string } | null = null;
 
 let state: State = { kind: 'idle' };
 /** 当前安装的版本，由 app_info 喂进来。 */
@@ -50,6 +52,15 @@ let requestId = '';
 
 export function setInstalledVersion(version: string): void {
   installed = version;
+}
+
+export function installedVersion(): string {
+  return installed;
+}
+
+/** 更新日志面板的正文来源：最近一次查到的 Release 说明；没查过／没查成就是 null。 */
+export function releaseNotes(): { version: string; body: string } | null {
+  return lastRelease;
 }
 
 const mb = (bytes: number): string => `${(bytes / 1e6).toFixed(1)} MB`;
@@ -93,9 +104,13 @@ async function check(): Promise<void> {
     const data = (await response.json()) as {
       tag_name?: string;
       html_url?: string;
+      body?: string;
       assets?: { name?: string; browser_download_url?: string; size?: number; digest?: string }[];
     };
     const version = String(data.tag_name ?? '').replace(/^v/i, '');
+    // 说明正文先记下：装不装、是不是最新，更新日志那一页都要能看。
+    lastRelease = { version, body: String(data.body ?? '') };
+    hooks.docChanged('changelog');
     const asset = (data.assets ?? []).find((item) => String(item.name ?? '').endsWith('.dmg'));
     if (!version || !asset?.name || !asset.browser_download_url) {
       throw new Error('这个 Release 里没有可用的 dmg');
@@ -115,7 +130,6 @@ async function check(): Promise<void> {
         url: asset.browser_download_url,
         sha256,
         size: asset.size ?? 0,
-        notes: data.html_url || RELEASES_PAGE,
       },
       phase: 'idle',
       received: 0,
@@ -224,8 +238,8 @@ export function onUpdateEnd(payload: UpdateEnd): void {
 const action = (act: string, label: string, primary = false): string =>
   `<button class="linkbtn${primary ? ' primary' : ''}" data-updateact="${act}">${label}</button>`;
 
-const notesButton = (release: Release): string =>
-  `<button class="linkbtn" data-updateact="notes" data-updateurl="${esc(release.notes)}">更新说明 ›</button>`;
+/** 「更新说明」在应用里开更新日志面板，不再跳浏览器。 */
+const notesButton = (): string => `<button class="linkbtn" data-updateact="notes">更新说明 ›</button>`;
 
 function availableRow(release: Release, phase: Phase, received: number, path: string, message: string): string {
   const percent = release.size ? Math.min(100, Math.round((received / release.size) * 100)) : 0;
@@ -247,7 +261,7 @@ function availableRow(release: Release, phase: Phase, received: number, path: st
       action('download', '重新下载');
   } else if (phase === 'dlfailed') {
     body = `<span class="desc">${esc(message || '下载失败')}。可以重试，或者复制命令走 Homebrew。</span>`;
-    acts = action('download', '重试', true) + copyButton() + notesButton(release);
+    acts = action('download', '重试', true) + copyButton() + notesButton();
   } else if (phase === 'installing') {
     body = `<span class="desc">正在安装：挂载 dmg，替换「应用程序」里的 Bay.app。装完会自动重启，别关窗口。</span>`;
   } else if (phase === 'installed') {
@@ -255,7 +269,7 @@ function availableRow(release: Release, phase: Phase, received: number, path: st
   } else {
     body =
       `<span class="desc">Homebrew 装的：<code>${esc(BREW_COMMAND)}</code>；也可以直接下 dmg，装完把 Bay 拖进「应用程序」覆盖，设置保留。</span>`;
-    acts = action('download', '下载 dmg', true) + copyButton() + notesButton(release);
+    acts = action('download', '下载 dmg', true) + copyButton() + notesButton();
   }
 
   return `<div class="setrow col" data-update-row>${head}${body}<span class="rowacts">${acts}</span></div>`;
@@ -302,7 +316,7 @@ const paint = (): void => paintUpdateStatus();
 /* ------------------------------ 入口 ------------------------------ */
 
 /** 设置页里带 `data-updateact` 的按钮都走这里。 */
-export function handleUpdateAction(act: string, url = ''): void {
+export function handleUpdateAction(act: string): void {
   switch (act) {
     case 'check':
       void check();
@@ -318,9 +332,6 @@ export function handleUpdateAction(act: string, url = ''): void {
       break;
     case 'reveal':
       if (state.kind === 'available' && state.path) void ipc.reveal(state.path).catch(() => {});
-      break;
-    case 'notes':
-      void ipc.openUrl(url || RELEASES_PAGE).catch(() => {});
       break;
     default:
       break;

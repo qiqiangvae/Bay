@@ -298,7 +298,11 @@ export function paneMenu(c: MenuContext): MenuNode[] {
     const sessions: MenuNode[] = c.page.kind === 'agent' ? [{ run: 'sessionsList', label: '所有会话…', hint: '⌘⇧A' }] : [];
     // 编辑页（Markdown）多一条「演示模式…」：工具区那枚按钮的菜单版。
     const demo = c.page.kind === 'editor' ? item('demoMode', c) : null;
-    return groups([demo, ...sessions, item('newGroup', c), item('single', c)], [item('closeTab', c)], [item('help', c)]);
+    return groups(
+      [demo, ...sessions, item('newGroup', c), item('single', c)],
+      [item('closeTab', c)],
+      [item('help', c), item('changelog', c)],
+    );
   }
   const path = c.page.path;
   return groups(
