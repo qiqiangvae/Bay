@@ -226,22 +226,24 @@ export function renderSidebar(): void {
   rail += `<button type="button" class="page-item rtile plus" data-newgroup="1" data-tip="新建面板区" data-sub="⌘T" aria-label="新建面板区 ⌘T"><span class="g">${I.plus}</span></button>`;
   railEl.innerHTML = rail;
 
-  // 底栏：只留一撮窗口控件——主题快捷切换、外观下拉、收放上下栏、会话、设置，设置收在最右。
+  // 底栏：只留一撮窗口控件——主题快捷切换、收放上下栏、会话、帮助、设置，设置收在最右。
+  // 外观菜单（主题 / 明暗 / 文件图标）只在工具栏与命令面板里，底栏不再挂下拉：点一下主键就切明暗。
   // 工作区色点已经搬到上面（少时并进标题行、多时独占跑马灯行），这里不再画点。
   const dark = isDark();
   const darkTip = darkLabel(dark, store.theme);
   const chromeTip = store.hideChrome ? '显示工具栏与状态栏' : '隐藏工具栏与状态栏';
+  const here = (kind: Page['kind']) => (w.pages.find((p) => p.id === w.focused)?.kind === kind ? ' on' : '');
   wsswitch.innerHTML =
     `<span class="ws-side gear-side">` +
-    // 外观：主键切明暗（图标显示当前档），下拉选主题、明暗与文件图标。窗口级动作，设置页也保留。
-    `<span class="ws-tools"><button class="space-gear" data-wact="toggleDark" aria-label="${esc(darkTip)}" data-tip="${esc(darkTip)}">${darkIcon(dark, store.theme)}</button>` +
-    `<button class="space-gear chev" data-wact="appearanceMenu" aria-label="主题、明暗与文件图标" data-tip="主题、明暗与文件图标" aria-haspopup="menu">${I.chevD}</button></span>` +
+    // 外观：主键切明暗（图标显示当前档）。窗口级动作，设置页也保留。
+    `<span class="ws-tools"><button class="space-gear" data-wact="toggleDark" aria-label="${esc(darkTip)}" data-tip="${esc(darkTip)}">${darkIcon(dark, store.theme)}</button></span>` +
     // 工具栏与状态栏一起收：面板吃满整块，这颗按钮永远在，再点收回。
     `<button class="space-gear" data-act="chrome" aria-label="${chromeTip}" data-tip="${chromeTip}" aria-pressed="${store.hideChrome}">${I.frame}</button>` +
-    // 会话在设置左边：两个都是全局页，但会话是常在的入口。
-    `<button class="space-gear${w.pages.find((p) => p.id === w.focused)?.kind === 'sessions' ? ' on' : ''}" data-act="sessions" aria-label="会话 ⌘⇧A" data-tip="会话 ⌘⇧A">${I.convo}</button>` +
+    // 会话、帮助、设置都是全局页：会话与设置在工具栏上也有，帮助只有这一处常驻入口。
+    `<button class="space-gear${here('sessions')}" data-act="sessions" aria-label="会话 ⌘⇧A" data-tip="会话 ⌘⇧A">${I.convo}</button>` +
+    `<button class="space-gear${here('doc')}" data-act="help" aria-label="帮助" data-tip="帮助">${I.help}</button>` +
     // 设置固定在右端收尾：这一撮里它最常用，位置别跟着别的控件走。
-    `<button class="space-gear${w.pages.find((p) => p.id === w.focused)?.kind === 'settings' ? ' on' : ''}" data-act="settings" aria-label="设置 ⌘," data-tip="设置 ⌘,">${I.gear}</button>` +
+    `<button class="space-gear${here('settings')}" data-act="settings" aria-label="设置 ⌘," data-tip="设置 ⌘,">${I.gear}</button>` +
     `</span>`;
 
   renderDots();

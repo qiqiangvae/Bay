@@ -16,7 +16,7 @@ import { installedVersion, releaseNotes, RELEASES_PAGE } from './update';
  */
 
 const DOC_TITLE: Record<DocId, string> = { help: '帮助', changelog: '更新日志' };
-const DOC_ICON: Record<DocId, string> = { help: I.info, changelog: I.doc };
+const DOC_ICON: Record<DocId, string> = { help: I.help, changelog: I.doc };
 
 export function docTitle(doc: DocId): string {
   return DOC_TITLE[doc];
@@ -81,7 +81,7 @@ function docMeta(doc: DocId): string {
 export function docPaneHTML(page: Page): string {
   const doc = page.doc ?? 'help';
   return (
-    `<section class="pane doc${ws().focused === page.id ? ' focused' : ''}" data-pane="${page.id}">` +
+    `<section class="pane docpage${ws().focused === page.id ? ' focused' : ''}" data-pane="${page.id}">` +
     `<div class="sethead">` +
     `<span class="ttl">${DOC_ICON[doc]}${esc(docTitle(doc))}</span>` +
     `<span class="ver">${docMeta(doc)}</span>` +

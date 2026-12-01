@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 侧栏底栏：帮助入口与图标尺寸（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{min-height:100%}
+body{
+  margin:0;padding:18px 22px 34px;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1200px 700px at 10% 6%,#2f3d58 0%,transparent 58%),
+    radial-gradient(900px 600px at 92% 94%,#4b2c4e 0%,transparent 62%),
+    linear-gradient(155deg,#12161d,#20262f 55%,#171a20);
+}
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --list:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#1f8f81; --accent-soft:rgba(31,143,129,.13);
+  --chip:rgba(0,0,0,.055); --shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4);
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#3fb6a8; --accent-soft:rgba(63,182,168,.2);
+  --chip:rgba(255,255,255,.09); --shadow:0 30px 70px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+}
+.shell{width:min(100%,1180px);margin:0 auto;display:flex;flex-direction:column;gap:12px}
+.top{color:#fff}
+.top h1{margin:0 0 5px;font-size:15px;font-weight:600;letter-spacing:.2px}
+.top p{margin:0;font-size:12px;line-height:1.75;color:rgba(255,255,255,.62);max-width:880px}
+.top b{color:#fff;font-weight:600}
+.ctl{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.ctl .lab{font-size:11px;color:rgba(255,255,255,.45);letter-spacing:.5px;margin:0 2px 0 6px}
+.ctl .lab:first-child{margin-left:0}
+.ctl button{height:25px;padding:0 9px;border-radius:7px;border:.5px solid rgba(255,255,255,.18);
+  background:rgba(255,255,255,.06);color:rgba(255,255,255,.8);font:inherit;font-size:11.5px;cursor:pointer;white-space:nowrap}
+.ctl button:hover{background:rgba(255,255,255,.14);color:#fff}
+.ctl button.on{background:#fff;color:#12161d;border-color:#fff;font-weight:600}
+.ctl .div{width:.5px;height:16px;background:rgba(255,255,255,.18);margin:0 4px}
+
+/* ====== 窗口 ====== */
+.win{display:flex;flex-direction:column;height:620px;border-radius:11px;overflow:hidden;background:var(--bg);box-shadow:var(--shadow)}
+.wtb{height:38px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:.5px solid var(--line);color:var(--dim);font-size:12px}
+.wtb .lights{display:flex;gap:7px;margin-right:6px}
+.l{width:11px;height:11px;border-radius:50%}
+.l.r{background:#ff5f57}.l.y{background:#febc2e}.l.g{background:#28c840}
+.wtb .wname{color:var(--text)}
+.body{flex:1;min-height:0;display:flex}
+
+/* 侧栏 */
+.side{width:248px;flex:none;display:flex;flex-direction:column;background:var(--bg);border-right:.5px solid var(--line)}
+.shead{padding:10px 12px 6px;display:flex;align-items:center;gap:6px}
+.shead .ws{font-size:12.5px;font-weight:600;margin-right:auto}
+.shead .chev{color:var(--dim)}
+.search{margin:2px 10px 8px;height:26px;display:flex;align-items:center;gap:6px;padding:0 8px;
+  border-radius:7px;background:var(--chip);color:var(--dim);font-size:11.5px}
+.search .kbd{margin-left:auto;font-size:10px;opacity:.7}
+.rows{padding:0 6px;display:flex;flex-direction:column;gap:1px}
+.row{display:flex;align-items:center;gap:9px;height:29px;padding:0 8px;border-radius:7px;font-size:12.5px;color:var(--text)}
+.row .g{width:15px;height:15px;flex:none;color:var(--dim)}
+.row.on{background:var(--accent-soft);color:var(--accent);font-weight:500}
+.row.on .g{color:var(--accent)}
+.row .num{margin-left:auto;font-size:10.5px;color:var(--dim)}
+
+/* 底栏：改前 = 20px 按钮 / 14px 图标 + 外观下拉；改后 = 24×22 按钮 / 17px 图标 + 帮助 */
+.sfoot{margin-top:auto;display:flex;align-items:center;justify-content:flex-end;gap:2px;padding:6px 8px 8px;border-top:.5px solid var(--line)}
+.sfoot .sp{margin-left:auto}
+.gear{width:20px;height:20px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;
+  color:var(--dim);padding:0;cursor:default}
+.gear:hover{background:var(--hover);color:var(--text)}
+.gear .g{width:14px;height:14px}
+.gear.chev{width:15px}
+.gear.chev .g{width:9px;height:9px;opacity:.7}
+body[data-v="after"] .sfoot{gap:3px}
+body[data-v="after"] .gear{width:24px;height:22px}
+body[data-v="after"] .gear .g{width:17px;height:17px}
+body[data-v="after"] .gear.chev{display:none}
+body[data-v="after"] .gear.help{display:grid}
+body[data-v="before"] .gear.help{display:none}
+.gear.focus-on{background:var(--accent-soft);color:var(--accent)}
+
+/* 主区域 */
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.panes{flex:1;min-height:0;display:flex;gap:6px;padding:6px;align-items:stretch}
+.pane{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--list);
+  border:.5px solid var(--line);border-radius:8px;overflow:hidden}
+/* 复现现状：面板类名撞上正文的 .doc（max-width:640），整块面板被卡住，右侧留白 */
+body[data-v="before"] .pane{flex:0 1 auto;max-width:640px}
+.phead{height:29px;flex:none;display:flex;align-items:center;gap:7px;padding:0 10px;
+  border-bottom:.5px solid var(--line);background:var(--bg-head);font-size:12px}
+.phead .ttl{display:inline-flex;align-items:center;gap:6px;font-weight:500}
+.phead .sp{margin-left:auto}
+.phead .pb{width:20px;height:20px;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);cursor:pointer}
+.pbody{flex:1;min-height:0;display:flex;overflow:hidden}
+.nav{width:148px;flex:none;padding:10px 9px;overflow:auto;border-right:.5px solid var(--line);background:var(--bg)}
+.nav a{display:flex;align-items:center;height:26px;padding:0 8px;border-radius:6px;color:var(--text);font-size:11.5px;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nav a:hover{background:var(--hover)}
+.doc{flex:1;min-width:0;overflow:auto;padding:14px 26px 40px;max-width:640px;font-size:12.5px;line-height:1.78}
+.doc h1{margin:0 0 8px;font-size:17px;font-weight:600}
+.doc h2{margin:24px 0 9px;font-size:15px;font-weight:600}
+.doc p{margin:0 0 10px}
+.doc ul{margin:0 0 10px;padding-left:18px}
+.doc li{margin:0 0 4px}
+.doc li::marker{color:var(--dim)}
+.doc b{font-weight:600}
+.doc code{font:11.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;padding:1px 4px;border-radius:4px;background:rgba(0,0,0,.05)}
+html[data-theme=dark] .doc code{background:rgba(255,255,255,.07)}
+
+/* 对照放大条：把底栏那 5 个按钮按原尺寸并排画一遍，方便看差多少 */
+.zoom{display:flex;flex-direction:column;gap:8px;padding:12px 14px;border-radius:10px;
+  background:rgba(255,255,255,.05);border:.5px solid rgba(255,255,255,.1);color:#fff}
+.zoom .zrow{display:flex;align-items:center;gap:14px}
+.zoom .ztag{font-size:11px;color:rgba(255,255,255,.5);width:52px}
+.zoom .zbox{display:flex;align-items:center;gap:2px;background:var(--bg);border-radius:8px;padding:5px 8px;color:var(--dim)}
+.zoom .zbox.after{gap:3px}
+.zoom .zbox .g{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round;display:block}
+.zoom .zbox.after .g{width:17px;height:17px}
+.zoom .zbox .chev{width:9px;height:9px;opacity:.7}
+.zoom .note{font-size:11.5px;color:rgba(255,255,255,.55);line-height:1.7}
+</style>
+</head>
+<body data-v="after">
+<div class="shell">
+  <div class="top">
+    <h1>侧栏底栏：加一个帮助入口，去掉外观下拉，图标跟上工具栏</h1>
+    <p>三件事一起改：<b>①</b> 底栏删掉「外观下拉」那颗小箭头（点一下 ☀ 仍然切明暗；主题 / 明暗 / 文件图标改在设置 › 外观里选）；<b>②</b> 底栏加一颗帮助入口，点在会话和设置之间，直接把帮助面板开出来；<b>③</b> 底栏图标从 14px 提到 <b>17px</b>，跟工具栏一致。顺手修了帮助面板右侧不铺满：面板类名 <code>.doc</code> 撞上正文容器的 <code>.doc{max-width:640}</code>，整块面板被卡到 640 宽。</p>
+  </div>
+
+  <div class="ctl">
+    <span class="lab">对比</span>
+    <button id="v-before">改前</button>
+    <button id="v-after" class="on">改后</button>
+    <span class="div"></span>
+    <button id="theme">暗色</button>
+  </div>
+
+  <div class="win">
+    <div class="wtb">
+      <span class="lights"><i class="l r"></i><i class="l y"></i><i class="l g"></i></span>
+      <span class="wname">Bay</span>
+    </div>
+    <div class="body">
+      <aside class="side">
+        <div class="shead">
+          <span class="ws">默认</span>
+          <svg class="g chev" viewBox="0 0 16 16" style="width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.5"><path d="M3.6 6 8 10.4 12.4 6"/></svg>
+          <svg class="g" viewBox="0 0 16 16" style="width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.3;color:var(--dim)"><path d="M2.5 4.5h11M2.5 8h11M2.5 11.5h11"/></svg>
+        </div>
+        <div class="search"><svg viewBox="0 0 16 16" style="width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.4"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.4 13.4"/></svg><span>搜索</span><span class="kbd">⌘⇧</span></div>
+        <div class="rows">
+          <div class="row"><svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M1.9 5.2h4l1.4 1.6h6.8v6.1a1.2 1.2 0 0 1-1.2 1.2H3.1a1.2 1.2 0 0 1-1.2-1.2Z"/></svg>Downloads<span class="num">⌘1</span></div>
+          <div class="row"><svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M2.4 6.6 8 2.4l5.6 4.2v6.1a.9.9 0 0 1-.9.9H3.3a.9.9 0 0 1-.9-.9Z"/></svg>qiqiang<span class="num">⌘2</span></div>
+          <div class="row"><svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2" y="2.6" width="12" height="9.4" rx="1.3"/><path d="M2 5.6h12"/></svg>Desktop<span class="num">⌘3</span></div>
+          <div class="row"><svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="2" y="3.2" width="12" height="9.6" rx="1.2"/><path d="M6.6 7.2 10 8.9l-3.4 1.7Z"/></svg>ZAgent业务<span class="num">⌘4</span></div>
+          <div class="row on"><svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="8" cy="8" r="5.4"/><path d="M6.35 6.4a1.7 1.7 0 0 1 3.3.5c0 1.2-1.65 1.35-1.65 2.3"/><circle cx="8" cy="11.4" r=".7" fill="currentColor" stroke="none"/></svg>帮助<span class="num">⌘7</span></div>
+          <div class="row"><svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M13.2 6.97 14.96 7.25v1.5L13.2 9.03l-.79 1.91 1.04 1.45-1.06 1.06-1.45-1.04-1.91.79-.28 1.76h-1.5l-.28-1.76-1.91-.79-1.45 1.04-1.06-1.06 1.04-1.45-.79-1.91-1.76-.28v-1.5l1.76-.28.79-1.91-1.04-1.45 1.06-1.06 1.45 1.04 1.91-.79.28-1.76h1.5l.28 1.76 1.91.79 1.45-1.04 1.06 1.06-1.04 1.45Z"/><circle cx="8" cy="8" r="2.6"/></svg>设置<span class="num">⌘8</span></div>
+        </div>
+        <div class="sfoot">
+          <button class="gear" title="浅色 / 深色"><svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><circle cx="8" cy="8" r="3"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M12.5 3.5l-1.1 1.1M4.6 11.4l-1.1 1.1"/></svg></button>
+          <button class="gear chev" title="外观菜单"><svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M3.6 6 8 10.4 12.4 6"/></svg></button>
+          <button class="gear" title="工具栏与状态栏"><svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M1.9 5.9h12.2M1.9 10.1h12.2"/></svg></button>
+          <button class="gear" title="会话"><svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M3.4 3.2h9.2a1.5 1.5 0 0 1 1.5 1.5v4.6a1.5 1.5 0 0 1-1.5 1.5H7.9L4.7 13.2v-2.4H3.4a1.5 1.5 0 0 1-1.5-1.5V4.7a1.5 1.5 0 0 1 1.5-1.5Z"/><path d="M4.9 5.9h6.2M4.9 8.1h4"/></svg></button>
+          <button class="gear help" title="帮助"><svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><circle cx="8" cy="8" r="5.4"/><path d="M6.35 6.4a1.7 1.7 0 0 1 3.3.5c0 1.2-1.65 1.35-1.65 2.3"/><circle cx="8" cy="11.4" r=".7" fill="currentColor" stroke="none"/></svg></button>
+          <button class="gear focus-on" title="设置"><svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M13.2 6.97 14.96 7.25v1.5L13.2 9.03l-.79 1.91 1.04 1.45-1.06 1.06-1.45-1.04-1.91.79-.28 1.76h-1.5l-.28-1.76-1.91-.79-1.45 1.04-1.06-1.06 1.04-1.45-.79-1.91-1.76-.28v-1.5l1.76-.28.79-1.91-1.04-1.45 1.06-1.06 1.45 1.04 1.91-.79.28-1.76h1.5l.28 1.76 1.91.79 1.45-1.04 1.06 1.06-1.04 1.45Z"/><circle cx="8" cy="8" r="2.6"/></svg></button>
+        </div>
+      </aside>
+
+      <div class="main">
+        <div class="panes">
+          <section class="pane">
+            <div class="phead">
+              <span class="ttl"><svg class="g" viewBox="0 0 16 16" style="width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.3"><circle cx="8" cy="8" r="5.4"/><path d="M6.35 6.4a1.7 1.7 0 0 1 3.3.5c0 1.2-1.65 1.35-1.65 2.3"/><circle cx="8" cy="11.4" r=".7" fill="currentColor" stroke="none"/></svg>帮助</span>
+              <span class="sp"></span>
+              <button class="pb"><svg viewBox="0 0 16 16" style="width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.4"><path d="M4 4l8 8M12 4l-8 8"/></svg></button>
+            </div>
+            <div class="pbody">
+              <nav class="nav">
+                <a href="#">起步</a><a href="#">文件与目录</a><a href="#">Markdown 的三态</a><a href="#">Agent 面板</a><a href="#">快捷键</a><a href="#">疑难</a>
+              </nav>
+              <div class="doc">
+                <p>Bay 是一个窗口里管本地文件、也能让 agent 动手的地方。这一页讲怎么用，不讲解它内部是怎么写的。</p>
+                <h2>起步</h2>
+                <p>第一次打开落在空的面板上：输一个路径回车，这块面板就变成那个目录。</p>
+                <p>左栏是工作区与标签。<b>⌘⇧</b> 是全局入口——路径、文件、设置、命令都在里面搜。窗口命令栏右端是能力区，翻译与 Agent 都从这里开。</p>
+                <h2>文件与目录</h2>
+                <p>列表有三种视图：列表、图标、分栏。间距与字号在设置 › 外观 › 列表里调。</p>
+                <ul>
+                  <li>把条目拖到另一块面板＝搬过去，按住 <code>⌥</code> 是复制。</li>
+                  <li>文件名里直接键入字母就跳到那一条。</li>
+                </ul>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="zoom">
+    <div class="zrow">
+      <span class="ztag">改前</span>
+      <span class="zbox">
+        <svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M12.5 3.5l-1.1 1.1M4.6 11.4l-1.1 1.1"/></svg>
+        <svg class="g chev" viewBox="0 0 16 16"><path d="M3.6 6 8 10.4 12.4 6"/></svg>
+      </span>
+      <span class="note">20×20 按钮 / 14px 图标，⌄ 是外观下拉</span>
+    </div>
+    <div class="zrow">
+      <span class="ztag">改后</span>
+      <span class="zbox after">
+        <svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M12.5 3.5l-1.1 1.1M4.6 11.4l-1.1 1.1"/></svg>
+        <svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.4"/><path d="M6.35 6.4a1.7 1.7 0 0 1 3.3.5c0 1.2-1.65 1.35-1.65 2.3"/><circle cx="8" cy="11.4" r=".7" fill="currentColor" stroke="none"/></svg>
+      </span>
+      <span class="note">24×22 按钮 / 17px 图标（与工具栏 17px 一致），⌄ 没了，? 是帮助（不再用 ⓘ，ⓘ 归「简介」）</span>
+    </div>
+  </div>
+</div>
+
+<script>
+const body = document.body;
+const vb = document.getElementById('v-before');
+const va = document.getElementById('v-after');
+const theme = document.getElementById('theme');
+const setV = (v) => {
+  body.dataset.v = v;
+  vb.classList.toggle('on', v === 'before');
+  va.classList.toggle('on', v === 'after');
+};
+vb.onclick = () => setV('before');
+va.onclick = () => setV('after');
+theme.onclick = () => {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  document.documentElement.dataset.theme = dark ? 'light' : 'dark';
+  theme.textContent = dark ? '暗色' : '亮色';
+  theme.classList.toggle('on', !dark);
+};
+setV('after');
+</script>
+</body>
+</html>

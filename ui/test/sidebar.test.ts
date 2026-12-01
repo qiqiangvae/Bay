@@ -287,16 +287,18 @@ describe('工作区切换点', () => {
     expect(rowHTML()).toBe('');
   });
 
-  it('右下角一撮窗口控件：主题快捷、收放上下栏、设置收在最右，收起态跟着状态走', () => {
+  it('右下角一撮窗口控件：主题快捷、收放上下栏、帮助与设置，收起态跟着状态走', () => {
     twoWorkspaces();
     state.store.theme = 'light';
     sidebar.renderSidebar();
     const html = switchHTML();
-    // 外观主键与下拉都在侧栏底部，和设置齿轮挨着。
+    // 底栏不再挂外观下拉：主题只留点一下切明暗的主键。
     expect(html).toContain('data-wact="toggleDark"');
-    expect(html).toContain('data-wact="appearanceMenu"');
+    expect(html).not.toContain('data-wact="appearanceMenu"');
     expect(html).toContain('data-act="settings"');
     expect(html).toContain('data-act="chrome"');
+    // 帮助是常驻入口，就在设置在左边。
+    expect(html).toContain('data-act="help"');
     // 明暗主键的文案跟着当前观感：亮色时说「切到暗色」。
     expect(html).toContain('data-tip="切换到暗色"');
     expect(html).toMatch(/data-act="chrome"[^>]*aria-pressed="false"/);
