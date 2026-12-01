@@ -259,14 +259,14 @@ footer .fine{font-size:11.5px;color:var(--faint)}
       <a href="#install">安装</a>
     </nav>
     <button class="theme-btn" id="themeBtn" type="button" aria-label="切换明暗"></button>
-    <a class="btn primary" href="#install">下载 v0.1.14</a>
+    <a class="btn primary" href="#install">下载 v0.1.15</a>
   </div>
 </header>
 
 <!-- ===================== Hero ===================== -->
 <section class="hero">
   <div class="wrap">
-    <div class="eyebrow rv"><i></i>v0.1.14 · macOS 12 起 · Intel 与 Apple 芯片通用</div>
+    <div class="eyebrow rv"><i></i>v0.1.15 · macOS 12 起 · Intel 与 Apple 芯片通用</div>
     <h1 class="rv">像 Arc 一样组织目录，<br>像终端一样<em>一屏对照</em>。</h1>
     <p class="lede rv">工作区 × 面板区 × 标签三层组织，侧栏把固定与临时分开；⌘D 方向分栏，几个目录摆在一屏里对着搬。内置 Agent：面板里直接对话，选中文件右键即译，原文与译文逐段对照。</p>
     <div class="cta rv">
@@ -328,7 +328,7 @@ footer .fine{font-size:11.5px;color:var(--faint)}
     <div class="grid2 rv">
       <div class="feat">
         <h3>工作区 · 面板区 · 标签</h3>
-        <p><span class="kbd">⌘K</span> 直达路径，<span class="kbd">⌘T</span> 新建一块面板区，<span class="kbd">⌘1</span>–<span class="kbd">⌘9</span> 换面板区，<span class="kbd">⌃1</span>–<span class="kbd">⌃9</span> 换工作区。侧栏标签能拖着排序，固定区逐条拖、临时区整组拖，顺序会记住。</p>
+        <p><span class="kbd">⇧⇧</span> 一个框搜路径、文件、设置、命令，<span class="kbd">⌘T</span> 新建一块面板区，<span class="kbd">⌘1</span>–<span class="kbd">⌘9</span> 换面板区，<span class="kbd">⌃1</span>–<span class="kbd">⌃9</span> 换工作区。侧栏标签能拖着排序，固定区逐条拖、临时区整组拖，顺序会记住。</p>
         <p>一个标签就是一块面板，同一个面板区里的标签一起显示——不会为了看另一个目录把现有布局拆掉。</p>
       </div>
       <div class="art">
@@ -365,7 +365,7 @@ footer .fine{font-size:11.5px;color:var(--faint)}
       </div>
       <div class="art">
         <div class="keys">
-          <span class="kv"><span class="kbd">⌘K</span><b>前往</b></span>
+          <span class="kv"><span class="kbd">⇧⇧</span><b>搜索</b></span>
           <span class="kv"><span class="kbd">⌘T</span><b>新建面板区</b></span>
           <span class="kv"><span class="kbd">⌘D</span><b>右侧分栏</b></span>
           <span class="kv"><span class="kbd">⌘⇧D</span><b>下方分栏</b></span>
@@ -384,12 +384,13 @@ footer .fine{font-size:11.5px;color:var(--faint)}
   <div class="wrap">
     <span class="num rv">03 — 编辑</span>
     <h2 class="h2 rv">改得动文件，<br>不用切到第二个 app。</h2>
-    <p class="sub rv">右键或 <span class="kbd">⌘↵</span> 就地打开编辑面板：Markdown 边写边看，JSON 一键格式化，YAML / TOML / ini 按语法上色。皮肤与明暗跟着走，不用为改两行字另开一个 app。</p>
+    <p class="sub rv">右键或 <span class="kbd">⌘↵</span> 就地打开编辑面板：Markdown 边写边看，JSON 一键格式化，YAML / TOML / ini 按语法上色。皮肤与明暗跟着走，不用为改两行字另开一个 app。要讲给人看，<span class="kbd">⌘⇧P</span> 进演示模式：铺满窗口、正文放大，光标换成笔，拖动还留墨迹。</p>
 
     <div class="grid2 rv">
       <div class="feat">
         <h3>存盘前先停下来问一句</h3>
         <p>存盘时发现文件在磁盘上被外部改过，编辑面板就停住并给出两条路：载入磁盘，或者保留我的。默认不会拿旧内容盖掉新内容。</p>
+        <p>实时态里行内标记跟着光标露出：点某一行会先把 <code>**</code> 这类标记摆出来，一打字就收回；表格单元格点进去就能原地改，<span class="kbd">Esc</span> 放弃。查找替换是自家那条窄栏，中文标签、就地计数。</p>
         <p>Agent 只看不改，改这一下始终是你按下去的。</p>
       </div>
       <div class="art edp">
@@ -460,7 +461,7 @@ footer .fine{font-size:11.5px;color:var(--faint)}
     <div class="grid2 rv">
       <div class="feat">
         <h3>装的是 11.3 MB，不是一百多兆</h3>
-        <p>Electron 一类应用要把整个 Chromium 打进安装包；Bay 用系统里已经有的那个 WebView，只带自己的 Rust 本体：dmg 11.3 MB，解开整包 35.9 MB，可执行文件 35.7 MB——Intel 与 Apple 芯片各一份。</p>
+        <p>Electron 一类应用要把整个 Chromium 打进安装包；Bay 用系统里已经有的那个 WebView，只带自己的 Rust 本体：dmg 11.3 MB，解开整包 35.9 MB，可执行文件 35.8 MB——Intel 与 Apple 芯片各一份。</p>
         <p>包里除了这两样没别的：可执行文件，和一张图标。连放浏览器框架的目录都没有。</p>
       </div>
       <div class="art">
@@ -541,7 +542,7 @@ footer .fine{font-size:11.5px;color:var(--faint)}
       </div>
     </div>
     <div class="dl-row rv">
-      <span class="nm">Bay_0.1.14_universal.dmg</span>
+      <span class="nm">Bay_0.1.15_universal.dmg</span>
       <span class="sz">11.3 MB · macOS 12+ · 通用二进制 · 不想用 brew 就走这条</span>
       <span class="sp"></span>
       <a class="btn primary" href="https://github.com/qiqiangvae/Bay/releases">前往下载</a>
@@ -558,6 +559,7 @@ footer .fine{font-size:11.5px;color:var(--faint)}
     <p class="meta rv" style="margin-top:18px">
       <span>数据存在 ~/Library/Application Support</span>
       <span>卸载：拖进废纸篓，或 brew uninstall --cask bay</span>
+      <span>帮助与更新日志在应用里</span>
     </p>
   </div>
 </section>
@@ -570,6 +572,7 @@ footer .fine{font-size:11.5px;color:var(--faint)}
     <p class="sub rv">下面这些现在还没做，有几项也不打算做。先写在前面，省得你装完才发现。</p>
     <ul class="rv">
       <li>签名用的是自签证书、没有 Apple 公证，双击打不开，得按安装一节的三种办法之一放行。</li>
+      <li>更新日志读的是 GitHub Release 的说明，断网时那块面板只有标题。</li>
       <li>没有 Finder 标签展示，也没有多窗口。</li>
       <li>搜索态里不能粘贴和新建文件夹，要退回目录态。</li>
       <li>条目拖出窗口后，落地方式由 Finder 或别家应用决定，Bay 不撤销那一拖。</li>
