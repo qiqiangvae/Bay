@@ -272,11 +272,10 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   unpinPage: { label: () => '取消固定', enabled: (c) => c.page.pinned },
   renamePin: { label: () => '重命名', enabled: (c) => c.page.pinned && c.page.kind === 'dir' },
   // 漂移中的固定标签：当前路径另固定成一枚新标签，这枚自己的身份 / 名称 / 位置都不动。
-  // 默认固定标签（origin）跟着开关与卷走，不给它另存固定路径。
+  // 默认固定标签也一样能用——新建出来的标签不带 origin，不参与默认标签的开关 / 卷同步。
   pinCurrent: {
     label: () => '将此路径固定',
-    enabled: (c) =>
-      c.page.pinned && onDir(c) && !c.page.origin && c.page.path !== c.page.pinPath && !c.pinTaken,
+    enabled: (c) => c.page.pinned && onDir(c) && c.page.path !== c.page.pinPath && !c.pinTaken,
   },
   openTab: { label: (c) => (c.open ? '切换到这个标签' : '在新面板区打开'), enabled: always },
   closeTab: { label: () => '关闭标签', hint: '⌘W', enabled: (c) => c.open },

@@ -153,7 +153,7 @@ html[data-theme=dark]{
   <div class="top">
     <div>
       <h1>固定标签右键「将此路径固定」：另开一枚固定标签（PROTOTYPE）</h1>
-      <p>固定标签逛到别的目录后，右键多一项「将此路径固定」：<b>用当前路径新建一枚固定标签</b>，这枚标签自己的固定路径、固定名称、位置、历史全都不动。新标签按现有「固定到侧边栏」的口径落在固定标签段末尾、<b>关着</b>、不抢焦点。顺带把图钉口径统一：<b>固定行开 / 关都画图钉</b>（现在只有开着的画），新建的这枚关着也一眼看得出是固定标签。右键任意一行看它的菜单；点「将此路径固定」看结果，右侧说明会跟着变。</p>
+      <p>固定标签逛到别的目录后，右键多一项「将此路径固定」：<b>用当前路径新建一枚固定标签</b>，这枚标签自己的固定路径、固定名称、位置、历史全都不动。新标签按现有「固定到侧边栏」的口径落在固定标签段末尾、<b>关着</b>、不抢焦点。顺带把图钉口径统一：<b>固定行开 / 关都画图钉</b>（现在只有开着的画），新建的这枚关着也一眼看得出是固定标签。默认固定标签（主目录 / iCloud 云盘 / 卷 / 废纸篓）漂走了一样有这一项——新建的是不带来源的普通固定标签。右键任意一行看它的菜单；点「将此路径固定」看结果，右侧说明会跟着变。</p>
     </div>
     <span class="sp"></span>
     <div class="protoseg" id="variantSwitch" role="group" aria-label="对照">
@@ -191,18 +191,19 @@ html[data-theme=dark]{
         <li>结果 = 新建一枚关着的固定标签：<code>pinPath = 当前路径</code>，名字取路径末段（这里是 <code>prototype</code>），落在固定标签段<b>末尾</b>，不打开、不切焦点。</li>
         <li>当前这枚固定标签完全不动：固定路径还是 <code>~/Projects</code>，第二段照旧、关掉后仍复位回 <code>~/Projects</code>。</li>
         <li>目标路径已被别的固定标签固定时不给这一项（<code>pinPath</code> 按固定路径去重，点了也是空操作）。</li>
+        <li>默认固定标签也照样能用：新建的那枚不带 <code>origin</code>，不参与设置开关 / 卷插拔同步，右键的那枚默认标签也不动。</li>
         <li>图钉口径一起改：固定行开 / 关都画（新建的这枚关着也有），临时行不画。切到「改造前」可以对照现在只有开着的固定行才画图钉的样子。</li>
       </ul>
     </div>
   </div>
 
-  <div class="sect"><h2>「何时不出现」对照</h2><p>菜单里不放无效果项：三种情形都藏掉这一条，其余项照旧。</p></div>
+  <div class="sect"><h2>对照</h2><p>菜单里不放无效果项：前两张藏掉这一条，其余项照旧；第三张是默认固定标签漂走的情形——照样有这一项。</p></div>
   <div class="cards" id="cards"></div>
 
   <div class="notes">
     <b>落点</b>
     <ul>
-      <li><code>ui/src/actions.ts</code>：新动作 <code>pinCurrent</code>，文案「将此路径固定」，可用性 = 固定 + 目录页 + 非 <code>origin</code>（默认固定标签）+ <code>path !== pinPath</code> + 没有别的固定标签已固定该路径。</li>
+      <li><code>ui/src/actions.ts</code>：新动作 <code>pinCurrent</code>，文案「将此路径固定」，可用性 = 固定 + 目录页 + <code>path !== pinPath</code> + 没有别的固定标签已固定该路径（默认固定标签也算）。</li>
       <li><code>ui/src/menu.ts</code>：<code>tabMenu</code> 在「重命名」后加一行；其余场景（行 / 面板空白）不动。</li>
       <li><code>ui/src/main.ts</code>：<code>runMenu</code> 里 <code>case 'pinCurrent'</code> → 复用 <code>workspace.ts</code> 的 <code>pinPath(w(), page.path, pageDefaults())</code>，再 <code>renderSidebar()</code> + <code>scheduleSave()</code>。</li>
       <li>无数据模型改动、<code>state.json</code> 不变、<code>resetPinnedPage</code> / 默认标签同步都不动。</li>
@@ -229,6 +230,7 @@ const shortPath = (p) => {
 const initialRows = () => [
   { id: 'home', name: '主目录', icon: 'home', pinned: true, origin: 'place', pinPath: HOME, path: HOME, open: false, gc: '' },
   { id: 'icloud', name: 'iCloud 云盘', icon: 'cloud', pinned: true, origin: 'place', pinPath: HOME + '/Library/Mobile Documents/com~apple~CloudDocs', path: HOME + '/Library/Mobile Documents/com~apple~CloudDocs', open: false, gc: '' },
+  { id: 'downloads', name: '下载', icon: 'folder', pinned: true, origin: 'place', pinPath: HOME + '/Downloads', path: HOME + '/Downloads/电影', open: true, gc: 'purple' },
   { id: 'projects', name: 'Projects', icon: 'folder', pinned: true, pinPath: HOME + '/Projects', path: HOME + '/Code/Bay/docs/prototype', open: true, gc: 'blue' },
   { id: 'tbay', name: 'Bay', icon: 'folder', tempOf: 'projects', path: HOME + '/Code/Bay', open: true, gc: 'blue' },
   { id: 'tsettings', name: '设置', icon: 'gear', tempOf: 'projects', path: '', open: true, gc: 'blue' },
@@ -245,8 +247,9 @@ const isDir = (r) => r.icon !== 'gear';
 const pinnedElsewhere = (r) => rows.some((o) => o !== r && o.pinned && o.pinPath === r.path);
 
 function canPinCurrent(r) {
+  // 默认固定标签（origin）也照样能用：新建出来的是不带来源的普通固定标签。
   return document.body.dataset.variant === 'after' &&
-    r.pinned && isDir(r) && !r.origin && r.path !== r.pinPath && !pinnedElsewhere(r);
+    r.pinned && isDir(r) && r.path !== r.pinPath && !pinnedElsewhere(r);
 }
 
 function rowHTML(r) {
@@ -269,9 +272,11 @@ function rowHTML(r) {
 function render() {
   document.getElementById('rows').innerHTML = rows.map(rowHTML).join('') +
     `<button class="page-add">${icon('plus')}<span>新建面板区</span><kbd>⌘T</kbd></button>`;
-  // 右侧内容区跟着「漂移中的那枚固定标签」走：点完「将此路径固定」它也不会变。
-  const here = rows.find((r) => r.id === 'projects');
-  document.getElementById('crumb').innerHTML = `<b>~</b>/Code/Bay/docs/prototype<span class="hint" id="crumbhint">${here.path !== here.pinPath ? 'Projects 漂移中' : 'Projects 停在固定路径'}</span>`;
+  // 右侧内容区跟着焦点行走（点哪一枚标签就显示它此刻的目录）；点完「将此路径固定」它也不会变。
+  const focusRow = rows.find((r) => r.id === focused);
+  const here = focusRow && isDir(focusRow) && focusRow.path ? focusRow : rows.find((r) => r.id === 'projects');
+  const show = abbrev(here.path).replace(/^~/, '');
+  document.getElementById('crumb').innerHTML = `<b>~</b>${esc(show)}<span class="hint" id="crumbhint">${here.path !== here.pinPath ? here.name + ' 漂移中' : here.name + ' 停在固定路径'}</span>`;
   const files = [
     { name: 'bay-pin-current-path-prototype.html', icon: 'doc', size: '14 KB', picked: true },
     { name: 'bay-pinned-tabs-prototype.html', icon: 'doc', size: '21 KB' },
@@ -293,7 +298,7 @@ function captionText() {
     return '<b>改造前的菜单</b>：固定标签被逛到别处后，只有「重命名 / 取消固定 / 关闭标签」，' +
       '没有「把这个目录另存成一枚固定标签」的入口；要固定它只能取消固定再固定（换个身份、挪位置、丢重命名）。';
   }
-  return '<b>右键 Projects 那一行</b>（漂移中的固定标签）：菜单比现在多一项「将此路径固定」，位置在「重命名」之后。' +
+  return '<b>右键 Projects 或「下载」那一行</b>（都是漂移中的固定标签，后者是默认标签）：菜单比现在多一项「将此路径固定」，位置在「重命名」之后。' +
     '点它 = 给当前路径另开一枚固定标签。改造前那套菜单在左上切过去对照。';
 }
 
@@ -378,17 +383,19 @@ const CASES = [
     rows: [
       { name: '下载', icon: 'folder', pinned: true, origin: 'place', pinPath: HOME + '/Downloads', path: HOME + '/Downloads/电影', open: true, gc: 'purple', focused: true },
     ],
-    why: '<b>默认固定标签</b>（<code>origin</code>）：增删跟着设置开关 / 卷插拔走，不给它改固定路径；要固定子目录请用行右键。',
+    pin: true,
+    why: '<b>默认固定标签</b>（<code>origin</code>）漂到子目录，照样有这一项：新建出来的是<b>不带来源的普通固定标签</b>，不参与开关 / 卷同步；右边那枚「下载」还是默认标签，取消固定仍等价于关开关。',
   },
 ];
 
-function miniMenuHTML(r) {
+function miniMenuHTML(r, pin) {
   const out = [{ label: '打开' }, 'sep', { label: '重命名' }];
+  if (pin) out.push({ label: '将此路径固定', isNew: true });
   if (r.origin !== 'volume') out.push({ label: '取消固定' });
   out.push({ label: '关闭标签' }, 'sep', { label: '在 Finder 中显示' }, { label: '在终端中打开' });
   return '<div class="minimenu">' + out.map((it) => it === 'sep'
     ? '<div class="msep"></div>'
-    : `<div class="mi"><span class="ck"></span><span class="lb">${esc(it.label)}</span></div>`).join('') + '</div>';
+    : `<div class="mi${it.isNew ? ' new' : ''}"><span class="ck"></span><span class="lb">${esc(it.label)}</span></div>`).join('') + '</div>';
 }
 
 function miniRowHTML(r) {
@@ -406,9 +413,9 @@ function renderCards() {
     const target = c.rows.find((r) => r.focused);
     return '<div class="card">' +
       '<div class="ch">' + (c.key === 'same' ? '停在固定路径' : c.key === 'dup' ? '路径已被固定' : '默认固定标签') +
-      '<span>' + (c.key === 'same' ? 'path === pinPath' : c.key === 'dup' ? 'pinPath 已存在' : 'origin 非空') + '</span></div>' +
+      '<span>' + (c.key === 'same' ? 'path === pinPath' : c.key === 'dup' ? 'pinPath 已存在' : 'origin 非空 · 照样有') + '</span></div>' +
       '<div class="minisb">' + c.rows.map(miniRowHTML).join('') + '</div>' +
-      miniMenuHTML(target) +
+      miniMenuHTML(target, c.pin) +
       '<div class="why">' + c.why + '</div>' +
       '</div>';
   }).join('');
