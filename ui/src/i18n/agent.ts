@@ -103,6 +103,8 @@ const en: Record<string, string | [string, string]> = {
   '退格删掉': 'Backspace to delete',
   '删除命令': 'Remove Command',
   '这条命令不用参数': 'This command takes no arguments',
+  '还有 {n} 条 · 继续打字收窄': '{n} more · keep typing to narrow',
+  '这个 agent 没报命令，只有 Bay 自己的三条。': 'This agent reported no commands — only Bay\u2019s three.',
   '留着空的就翻引用这批文件': 'Leave it empty to translate the referenced files',
   '要翻的文字；或把文件拖进来当引用': 'Text to translate, or drop a file in as a reference',
   '移除引用': 'Remove Reference',

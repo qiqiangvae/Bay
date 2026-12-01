@@ -45,6 +45,7 @@ Bay 把两者合起来：侧边栏里的每个条目都是一个**页面**，页
 - `docs/prototype/bay-agent-sessions-prototype.html`：Agent 会话总览——按工作区分组，一行一条会话（状态、标题、agent 名、所在面板区第几块），点一行跳过去、行尾行内二次确认删除；含删除确认、空态、最小窗口与「需要登录」五种场景，明暗两套。
 - `docs/prototype/bay-multi-agent-prototype.html`：一条 agent 命令一个进程——两块面板各绑一个 agent（一块在回复、一块空闲）、面板头换绑只影响这一块、同命令两块面板共用进程并排队、会话页那列跟着绑定走、登录只挡缺登录的那块；五个场景 + 明暗两套（配 ADR-0011）。
 - `docs/prototype/bay-agent-tab-notice-prototype.html`：Agent 回完之后在它那枚侧栏标签上留提醒——点的位置三档（行尾 / 图标角标 / 名字后）× 颜色两档（强调色 / 组色）对照，五组色下未读 / 悬浮（× 与点并存）/ 当前三种状态，窄轨里压在图标块右上角、与「固定标签漂走了」那枚角标分占两个角；可点任一行看切回时清点，明暗两套。
+- `docs/prototype/bay-agent-slash-commands-prototype.html`：输入框的斜杠菜单——内置三条（翻译 / 换语言 / 清会话）在前，agent 通过 `available_commands_update` 报的命令与 skill 接在后面；打 `/co` 收窄、名字带 `-` 与 `:` 也算一条、一百多条只铺 9 行并说明还剩多少、选中提成胶囊、agent 一条不报时直说只有三条；五个场景可切。
 - `docs/prototype/bay-doc-panel-prototype.html`：帮助与更新日志面板——两块共用一套静态 markdown 渲染与一个 `doc` 页（左索引 + 正文），同一段 HTML 在文档档（h2 15px）与卡片档（12.5px）并排对照；窄面板下索引自动收起，明暗两套。
 - `docs/prototype/bay-changelog-versions-prototype.html`：更新日志保留最近 5 版——分段式（版本当 h2 段落）与卡片式（每版一卡）并排对照，两边同为 5 版真实说明、按版本倒序列在左索引里，页脚引导去 GitHub Releases；附数据口径（一次 `/releases?per_page=5`，草稿与预发布跳过）。
 - `docs/prototype/bay-editor-image-link-prototype.html`：编辑页里漏写 `!` 的图片链接——同一段源码改前（只剩一行蓝字）与改后（真图）对照、什么算图什么仍是链接的判据表、光标压住退源码与文件读不到的两种退路，明暗两套。
@@ -74,7 +75,7 @@ Bay 把两者合起来：侧边栏里的每个条目都是一个**页面**，页
 - 简介：`⌘I` 或工具栏显示组的「ⓘ」召出右侧抽屉，跟着焦点面板的选中走——单文件 / 单文件夹（大小点「计算」才遍历，可停）/ 多选合计 / 空选中看当前目录；浮层不占布局，`Esc` 收起。
 - 目录搜索：在焦点面板里按名字递归找子目录，过滤框 `⌘↵` 发起；搜索占据面板、`Esc` 退出；默认跳过依赖与构建目录，结果底部说清跳了哪些并可一键「显示这些目录」；被搜索目录里的 `.bayignore` 追加规则。
 - 目录变化实时反映；macOS 观感（毛玻璃、系统强调色、暗色模式）。
-- **Agent 与翻译**：Agent 页连一个外部 ACP 客户端（每块面板绑自己的启动命令，`sh -c` 起起来），一轮一问一答、流式回包；**同一条命令的面板共用一个进程**，不同命令各起各的，所以两块面板可以各用一个 agent 同时干活。模型与推理强度这类会话配置项由 Agent 在 `session/new` 里报上来，改值走 `session/set_config_option`，按进程各记一份。翻译是它的第一个用例：把选中的文件交给 Agent 生成译文，译文落在**结果页**，可以是单栏译文，也可以是「原文 / 译文」逐段对照。设置里可以关掉翻译入口、改目标语言与快捷语言、选对照面板开在哪。对话卡里的工具调用一行一条，两条以上先收进**工具筐**（`N 次工具调用` + 种类分布，点开才是那些行），免得一长串调用把正文挤没。
+- **Agent 与翻译**：Agent 页连一个外部 ACP 客户端（每块面板绑自己的启动命令，`sh -c` 起起来），一轮一问一答、流式回包；**同一条命令的面板共用一个进程**，不同命令各起各的，所以两块面板可以各用一个 agent 同时干活。模型与推理强度这类会话配置项由 Agent 在 `session/new` 里报上来，改值走 `session/set_config_option`，按进程各记一份。输入框的斜杠命令也有一半是 Agent 的：会话建好它就推一条 `available_commands_update`（Claude Code 那边 skill 全在这份里），Bay 按进程记下来再推给界面，和内置三条合成同一张表——内置的动 Bay 自己（翻译 / 换语言 / 清会话），Agent 报过的原样带 `/` 发给它，两边都不认识的才照旧提示「没有这个命令」。翻译是它的第一个用例：把选中的文件交给 Agent 生成译文，译文落在**结果页**，可以是单栏译文，也可以是「原文 / 译文」逐段对照。设置里可以关掉翻译入口、改目标语言与快捷语言、选对照面板开在哪。对话卡里的工具调用一行一条，两条以上先收进**工具筐**（`N 次工具调用` + 种类分布，点开才是那些行），免得一长串调用把正文挤没。
 
 **非目标（v1）**
 
@@ -326,7 +327,7 @@ Bay/
 │       └── main.ts              # 动作编排、事件绑定、快捷键、拖拽手势机
 ├── scripts/build-fileicons.mjs  # 生成图标数据（`pnpm fileicons`）
 ├── scripts/build-appicons.mjs   # 生成应用图标 PNG（`node scripts/build-appicons.mjs`）
-├── ui/test/                     # 前端单测：40 个文件（清单见 §16）
+├── ui/test/                     # 前端单测：41 个文件（清单见 §16）
 ├── GLOSSARY.md                  # 领域术语与区域
 ├── docs/architecture.md
 ├── docs/adr/                    # 0001–0014
@@ -1081,9 +1082,9 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 
 ## 16. 测试策略
 
-`cargo test` **120 项**、`pnpm test` **505 项**（38 个文件），全部是单测，没有集成测试与端到端。
+`cargo test` **128 项**、`pnpm test` **535 项**（41 个文件），全部是单测，没有集成测试与端到端。
 
-- **Rust**：`pathutil`（NFC / 大小写 / 父子 / 命名 / 冲突命名）、`browse`（隐藏过滤、包与扩展名、错误码映射；搜索剪枝与跳过计数、`!` 例外、`.bayignore`）、`ops`（目录树复制、移动、跳过 / 覆盖、进子树拒绝、重命名与大小写重命名、mkdir、取消、移动合并目录、跳过留在源、分块复制两处取消、失败时带出已落盘条目、同文件判定）、`volumes`、`watch`、`fonts`、`apps`、`measure`、`archive`（后缀识别、越界成员、剥目录判断、用 ditto / bsdtar 在临时目录里真压真解一遍）、`agent`（流式 kind 映射、stopReason 线名）、`text`（LF / CRLF+BOM 往返、落单 `\r`、二进制与超大拒绝、mtime 冲突与强制覆盖、目录与缺失文件）、`base64`（补齐 quartet）、`image`（扩展名认类型、小图往返成 data URL、非图片与目录拒绝、缺失文件回 `notFound`）、`commands`（三份持久化文件的原子写与备份、panic 回 `OpDone` 且不毒化锁、毒化锁后仍能跑完操作）、`open_request`（file URL → 路径、argv 只留存在的非开关参数、队列去重与取空）。
+- **Rust**：`pathutil`（NFC / 大小写 / 父子 / 命名 / 冲突命名）、`browse`（隐藏过滤、包与扩展名、错误码映射；搜索剪枝与跳过计数、`!` 例外、`.bayignore`）、`ops`（目录树复制、移动、跳过 / 覆盖、进子树拒绝、重命名与大小写重命名、mkdir、取消、移动合并目录、跳过留在源、分块复制两处取消、失败时带出已落盘条目、同文件判定）、`volumes`、`watch`、`fonts`、`apps`、`measure`、`archive`（后缀识别、越界成员、剥目录判断、用 ditto / bsdtar 在临时目录里真压真解一遍）、`agent`（流式 kind 映射、stopReason 线名、agent 报的命令表落成前端那份）、`text`（LF / CRLF+BOM 往返、落单 `\r`、二进制与超大拒绝、mtime 冲突与强制覆盖、目录与缺失文件）、`base64`（补齐 quartet）、`image`（扩展名认类型、小图往返成 data URL、非图片与目录拒绝、缺失文件回 `notFound`）、`commands`（三份持久化文件的原子写与备份、panic 回 `OpDone` 且不毒化锁、毒化锁后仍能跑完操作）、`open_request`（file URL → 路径、argv 只留存在的非开关参数、队列去重与取空）。
 - **前端**：纯函数与表（`layout` / `workspace` / `actions` / `menu` / `settings` / `sidebar` / `state` / `panes` / `columns` / `fileicons` / `undo` / `list` / `drag` / `clip` / `size` / `accent` / `apps` / `format` / `inspector` / `agent` / `agentpresets` / `translate` / `result` / `textfile` / `markdown` / `mdtables` / `edpolicy` / `mdimg`（路径展开与「链接当图」判定） / `editor` 的纯逻辑 / `mddeco` 的控件换装 / `md` 的任务清单与图片说明），覆盖面板树不变量、动作可用性与场景顺序、`state.json` 读回与降级、撤销反推、拖放落点、换目录先取消上一条请求、observer 重绑、按在场页面清理会话与结果。
 - **没有自动测试的地方**（靠手测或读码）：`main.ts` 的交互编排（`runAction` / `runMenu` / 操作队列 / 撤销接线）、`ipc.ts` 的名字对齐（`tsc` 只兜类型不兜名字）、`platform/*` 的 AppKit 调用、系统剪贴板的读写（会碰真实剪贴板，不放进自动测试）、真实的 ACP 会话与掉线网络卷。改这些地方时按 §9 的流程逐条手测。
 

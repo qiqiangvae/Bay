@@ -31,6 +31,9 @@ const {
   dropCommand,
   takeCommand,
   slashMatches,
+  slashRowsHTML,
+  slashTable,
+  SLASH_ROWS,
   toggleTool,
   toggleTray,
   trayOf,
@@ -41,8 +44,32 @@ const {
   forgetConversationsExcept,
   setDraft,
 } = await import('../src/agent');
+const { store } = await import('../src/state');
 
 const PAGE = 'p_agent';
+
+const { makeWorkspace } = await import('../src/workspace');
+
+/** agent 报上来的一份命令表：名字带 `-` 与 `:` 各一条，另有一条带参数提示。 */
+const AGENT_COMMANDS = [
+  { name: 'code-review', description: '看这批改动' },
+  { name: 'handoff', description: '交接给下一段会话', hint: '下一段会话用来干什么' },
+  { name: 'mcp:github.create_issue', description: '在 GitHub 上开一条 issue' },
+  // 和内置重名：菜单里只留内置那条。
+  { name: 'clear', description: 'agent 也想叫这个名字' },
+];
+
+/** 一块绑了 agent 的面板：命令表按面板取，所以得真有一页在布局里。 */
+function agentPage(command: string): string {
+  const ws = makeWorkspace('测试', 'blue', ['/a']);
+  const page = ws.pages[0];
+  page.kind = 'agent';
+  page.path = '';
+  page.agent = command;
+  store.workspaces = [ws];
+  store.wsIndex = 0;
+  return page.id;
+}
 const REQ = 'req_1';
 
 function update(kind: string, text = '', stopReason = '') {
@@ -340,6 +367,57 @@ describe('查找与命令表', () => {
     expect(slashMatches('/translate ')).toEqual([]);
     expect(slashMatches('翻译这个文件')).toEqual([]);
     expect(slashMatches('/nope')).toEqual([]);
+  });
+
+  it('agent 报的命令接在内置三条后面，重名的让给内置', () => {
+    const page = agentPage('claude');
+    setAgentRuntime('claude', { connected: true, commands: AGENT_COMMANDS });
+    expect(slashTable(page).map((command) => command.name)).toEqual([
+      'translate',
+      'lang',
+      'clear',
+      'code-review',
+      'handoff',
+      'mcp:github.create_issue',
+    ]);
+    // 内置那三条标 Bay，agent 报的标 agent：发送时走哪条路由它决定。
+    expect(slashTable(page)[0]).toMatchObject({ from: 'bay' });
+    expect(slashTable(page)[3]).toMatchObject({ from: 'agent', hint: undefined });
+    expect(slashTable(page)[4]).toMatchObject({ from: 'agent', hint: '下一段会话用来干什么' });
+  });
+
+  it('没连上就不带 agent 那份：进程没了，它报的表一起作废', () => {
+    const page = agentPage('claude');
+    setAgentRuntime('claude', { connected: true, commands: AGENT_COMMANDS });
+    setAgentRuntime('claude', { connected: false });
+    expect(slashTable(page).map((command) => command.name)).toEqual(['translate', 'lang', 'clear']);
+  });
+
+  it('先给名字前缀命中的，再给名字里含的，最后给描述里含的', () => {
+    const page = agentPage('claude');
+    setAgentRuntime('claude', { connected: true, commands: AGENT_COMMANDS });
+    const table = slashTable(page);
+    expect(slashMatches('/code', table).map((command) => command.name)).toEqual(['code-review']);
+    expect(slashMatches('/mcp', table).map((command) => command.name)).toEqual([
+      'mcp:github.create_issue',
+    ]);
+    // 描述命中：只写了「交接」两个字也找得到 handoff。
+    expect(slashMatches('/交接', table).map((command) => command.name)).toEqual(['handoff']);
+  });
+
+  it('一百多条只铺九行，底下说还剩几条；agent 一条没报时也说出来', () => {
+    const page = agentPage('claude');
+    const many = Array.from({ length: 12 }, (_, index) => ({
+      name: `skill-${index}`,
+      description: `第 ${index} 个 skill`,
+    }));
+    setAgentRuntime('claude', { connected: true, commands: many });
+    const rows = slashRowsHTML(page, '/');
+    expect(rows.match(/data-slash=/g)).toHaveLength(SLASH_ROWS);
+    expect(rows).toContain('还有 6 条');
+
+    setAgentRuntime('claude', { connected: true, commands: [] });
+    expect(slashRowsHTML(page, '/')).toContain('这个 agent 没报命令');
   });
 });
 

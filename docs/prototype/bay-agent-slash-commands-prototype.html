@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 斜杠菜单显示 agent 的命令与 skill（原型）</title>
+<!-- 吃 app 的样式表：面板、输入框、命令表都是真的；只有「命令表里多出 agent 报的那些」是新的 -->
+<link rel="stylesheet" href="../../ui/src/style.css">
+<style>
+/* ============ 原型舞台：不参与 app 样式 ============ */
+body.proto {
+  height: auto; overflow: auto; user-select: auto; padding: 22px 24px 44px;
+  background:
+    radial-gradient(1100px 640px at 8% 4%, #2b3850 0%, transparent 58%),
+    radial-gradient(860px 560px at 94% 96%, #46293f 0%, transparent 62%),
+    linear-gradient(152deg, #11151b, #1e242c 56%, #15181d);
+}
+.stage { width: min(100%, 1180px); margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+.top { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; color: #fff; }
+.top h1 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: .2px; }
+.top p { margin: 3px 0 0; max-width: 860px; font-size: 12px; line-height: 1.7; color: rgba(255, 255, 255, .62); }
+.top .end { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.scen { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.scen .lab { font-size: 11px; letter-spacing: .5px; color: rgba(255, 255, 255, .45); }
+.scen button, .tbtn {
+  height: 25px; padding: 0 10px; border-radius: 7px; border: .5px solid rgba(255, 255, 255, .2);
+  background: rgba(255, 255, 255, .08); color: #fff; font: inherit; font-size: 12px; cursor: pointer;
+}
+.scen button:hover, .tbtn:hover { background: rgba(255, 255, 255, .16); }
+.scen button.on { background: #fff; border-color: #fff; color: #12161d; font-weight: 600; }
+.cap { font-size: 11.5px; color: rgba(255, 255, 255, .5); }
+.cap b { color: rgba(255, 255, 255, .82); font-weight: 500; }
+
+/* ============ 窗口 ============ */
+.frame {
+  position: relative; width: 620px; height: 590px; border-radius: 12px; overflow: hidden; background: var(--bg);
+  box-shadow: 0 30px 70px rgba(0, 0, 0, .55), 0 0 0 .5px rgba(0, 0, 0, .45);
+}
+.frame .win { height: 100%; display: flex; flex-direction: column; }
+.frame .panes { flex: 1; min-height: 0; display: flex; gap: 8px; padding: 8px; }
+.frame .pane { flex: 1; }
+.duo { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }
+
+/* ============ 新东西（已经在 style.css 里：命令表的上限高度、滚动、`.more` / `.none` / `.hint` / `.from`） ============ */
+/* app 里胶囊是「不渲染」，原型里用 hidden，得压过 .ref 的 display */
+#chip[hidden] { display: none; }
+/* 未命中任何命令的 toast */
+.toast {
+  position: absolute; left: 50%; bottom: 96px; transform: translateX(-50%);
+  padding: 7px 12px; border-radius: 8px; background: rgba(20, 22, 26, .92); color: #fff;
+  font-size: 11.5px; white-space: nowrap; box-shadow: 0 10px 26px rgba(0, 0, 0, .4);
+}
+
+/* ============ 说明卡 ============ */
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 10px; }
+.note {
+  padding: 12px 14px; border-radius: 10px; border: .5px solid rgba(255, 255, 255, .13);
+  background: rgba(255, 255, 255, .05); color: rgba(255, 255, 255, .74);
+  font-size: 11.5px; line-height: 1.75;
+}
+.note h3 { margin: 0 0 5px; font-size: 11.5px; font-weight: 600; color: #fff; letter-spacing: .2px; }
+.note b { color: #fff; font-weight: 500; }
+.note code { font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 1px 4px; border-radius: 4px; background: rgba(255, 255, 255, .1); }
+.note .x { color: #ffb3b3; }
+.note .ok { color: #a8e6b8; }
+.note ul { margin: 4px 0 0; padding-left: 16px; }
+.note li { margin: 2px 0; }
+</style>
+</head>
+<body class="proto">
+<div class="stage">
+  <div class="top">
+    <div>
+      <h1>Bay · 斜杠菜单显示 agent 报的命令与 skill（原型）</h1>
+      <p>现在输入框只认三条写死的：<code>/translate</code>、<code>/lang</code>、<code>/clear</code>。ACP 本来就有 <b>available_commands_update</b>——agent 会话建立后就把自己认的命令（Claude Code 那边就是全部 skill）报上来，Bay 现在把这条通知直接丢了。下面这块面板里的命令表就是接上之后的样子：<b>先在输入框里随便打字试</b>，打 <code>/</code> 是全表，打 <code>/co</code> 是过滤。</p>
+    </div>
+    <div class="end">
+      <div class="scen" id="scen">
+        <span class="lab">场景</span>
+        <button data-s="all" class="on">打 / 全表</button>
+        <button data-s="filter">打 /co 过滤</button>
+        <button data-s="chip">选中成胶囊</button>
+        <button data-s="none">agent 没报命令</button>
+        <button data-s="unknown">没这个命令</button>
+      </div>
+      <button class="tbtn" id="theme">暗色</button>
+    </div>
+  </div>
+  <div class="cap" id="cap"></div>
+
+  <div class="duo">
+    <div>
+      <div class="frame"><div class="win"><div class="panes">
+        <section class="pane agent focused" data-pane="p1">
+          <div class="pathbar">
+            <span class="agent-head">
+              <svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.4 9.35 6.65 13.6 8 9.35 9.35 8 13.6 6.65 9.35 2.4 8 6.65 6.65Z"/></svg>
+              <button class="agent-pick"><span id="agentName">Claude Code</span><svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3.6 6 8 10.4 12.4 6"/></svg></button>
+            </span>
+            <span class="agent-status live">可用</span>
+            <span style="flex:1"></span>
+            <button class="pb-btn" title="刷新对话">↻</button>
+            <button class="pb-btn" title="面板菜单">⋯</button>
+          </div>
+          <div class="chatwrap">
+            <div class="chat" id="chat"></div>
+            <div class="slash" id="slash" role="listbox" hidden></div>
+          </div>
+          <div class="composer">
+            <div class="cline">
+              <span class="ref cmd" id="chip" hidden><code></code><button>×</button></span>
+              <textarea class="box" id="box" rows="1" autocomplete="off" spellcheck="false"></textarea>
+            </div>
+            <div class="cfoot">
+              <span style="flex:1"></span>
+              <button class="send" id="send" disabled aria-label="发送">
+                <svg class="g" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M8 12.6V3.4M4 7.4 8 3.4l4 4"/></svg>
+              </button>
+            </div>
+          </div>
+        </section>
+      </div></div></div>
+      <div class="cap" style="max-width:620px">输入框是真的：点进去打字、↑↓ 换选中项、⏎ 补进输入框、Esc 收起。上面五个场景按钮只是替你把字打好。</div>
+    </div>
+
+    <div class="notes" style="flex:1; min-width:340px">
+      <div class="note">
+        <h3>数据从哪来</h3>
+        ACP 的 <code>session/update</code> 里有 <code>available_commands_update</code>，会话建好就发一条，<b>不用先发消息</b>。真机上抓的那一条：Claude Code 报了 <b>132 条</b>，名字带描述、部分带参数提示（<code>input.hint</code>）。
+        <ul>
+          <li>Bay 现在在 <code>update_kind()</code> 里把它落进 <code>_ =&gt; None</code>，<span class="x">整条丢掉</span>。</li>
+          <li>命令表是 <code>agent.ts</code> 里写死的 <code>SLASH_COMMANDS</code> 三条，<span class="x">和 agent 无关</span>。</li>
+          <li>转发到前端后按进程存一份（服务端 <code>Proc.commands</code> + 事件 <code>agent:commands</code>），和会话配置项同一份账：一条命令一个进程，同一个进程里的面板看到的命令表一样。</li>
+        </ul>
+      </div>
+      <div class="note">
+        <h3>菜单怎么排、怎么收窄</h3>
+        <ul>
+          <li>三条内置的在最前（<code>translate</code> / <code>lang</code> / <code>clear</code> 是 Bay 自己的动作，不是 agent 的），后面接 agent 报的，按名字排序。</li>
+          <li>匹配顺序：名字前缀 → 名字里含这段 → 描述里含这段。<code>/co</code> 先给 <code>code-review</code>、<code>coral-doc</code>，<code>/翻译</code> 也能靠描述命中。</li>
+          <li><b>最多 9 行</b>，再多就滚动，底部一行写「还有 N 条 · 继续打字收窄」——132 条不至于铺满一屏。</li>
+          <li>名字里有 <code>-</code>、<code>:</code>（<code>code-review</code>、<code>mcp:xxx</code>）也算一条，所以解析那条正则要放宽：现在是 <code>\w+</code>，<span class="x">连 <code>/code-review</code> 都提不成胶囊</span>。</li>
+        </ul>
+      </div>
+      <div class="note">
+        <h3>边界</h3>
+        <ul>
+          <li>agent 没报命令（DeepSeek Harness 的 ACP 现在一条都不报）或还没连上：<b>只有三条</b>，菜单底下说一句「这个 agent 没报命令」，不留空表。</li>
+          <li>发送时：命中内置三条走 Bay 自己的动作；命中 agent 报的原样交给 agent（文本就带 <code>/name 参数</code>，它自己认）；都没命中照旧提示「没有这个命令」。</li>
+          <li>描述用 agent 原文，<span class="ok">不翻译</span>——它们本来就是中文/英文混排的。</li>
+          <li>不写进 <code>state.json</code>：命令表是每个进程现报的，重启后会话重建会再报一次。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// Bay 自己的三条
+const BUILTIN = [
+  { name: 'translate', desc: '翻译引用的文件或后面的文字' },
+  { name: 'lang', desc: '换目标语言' },
+  { name: 'clear', desc: '清空对话，开新会话' },
+];
+
+// agent 报上来的（真机抓的 132 条里抽 30 条，含中英混排与带 hint 的）
+const AGENT = [
+  { name: 'code-review', desc: 'Review the changes since a fixed point (commit, branch, tag, or merge-base) along two axes' },
+  { name: 'codebase-design', desc: 'Shared vocabulary for designing deep modules. Use when the user wants to design an interface' },
+  { name: 'coding-publish-skill', desc: '当需要把本地编码项目发布出去——发布到 GitHub（含打 tag、创建 Release）或 npm' },
+  { name: 'coral-doc', desc: '手动调用的技能，禁止自动唤起。仅当用户在消息中显式点名 coral-doc 时才使用' },
+  { name: 'diagnosing-bugs', desc: 'Diagnosis loop for hard bugs and performance regressions' },
+  { name: 'domain-modeling', desc: 'Build and sharpen a project\'s domain model. Use when discussing codebase terminology' },
+  { name: 'find-skills', desc: 'Helps users discover and install agent skills' },
+  { name: 'grill-me', desc: 'A relentless interview to sharpen a plan or design' },
+  { name: 'grilling', desc: 'Grill the user relentlessly about a plan, decision, or idea' },
+  { name: 'handoff', desc: 'Compact the current conversation into a handoff document', hint: 'What will the next session be used for?' },
+  { name: 'humanizer', desc: 'Rewrite AI-sounding text so it reads like the writer' },
+  { name: 'implement', desc: 'Implement a piece of work based on a spec or set of tickets' },
+  { name: 'improve-codebase-architecture', desc: 'Scan a codebase for deepening opportunities' },
+  { name: 'kun-file', desc: '上传本地文件到 Kun 文件服务，或根据 Kun fileId 创建下载链接' },
+  { name: 'load-testing', desc: '压测与性能容量评估：把「我想压测一下」变成有判定标准、结论可归因的方案' },
+  { name: 'mnemon', desc: 'Persistent memory CLI for LLM agents. Store facts, recall them later' },
+  { name: 'mudata-dataset', desc: '建或改 mudata 数据集（增删数据项、改字段与提示词、开草稿再发布）' },
+  { name: 'office365-connector', desc: 'Office 365 / Outlook connector for email (read/send/search) and calendar' },
+  { name: 'okr-coach-zh', desc: '中国大厂版 OKR 教练——教你把模糊愿望写成可衡量的 O+KR' },
+  { name: 'playwright-cli', desc: 'Automate browser interactions, test web pages and work with Playwright tests' },
+  { name: 'pr', desc: 'Use when writing a PR body' },
+  { name: 'pretty-mermaid', desc: 'Generate and render Mermaid diagrams for architecture docs and READMEs' },
+  { name: 'prototype', desc: 'Build a throwaway prototype to answer a design question' },
+  { name: 'research', desc: 'Investigate a question against high-trust primary sources' },
+  { name: 'seafloor-tc-review', desc: '生成可离线评审的交互式 TC HTML 评审稿' },
+  { name: 'tdd', desc: 'Test-driven development. Use when the user wants to build features test-first' },
+  { name: 'ui-ux-pro-max', desc: 'UI/UX design intelligence for web, mobile, and desktop' },
+  { name: 'writing-for-agents', desc: 'Writing documents for agents. Use when creating or editing skills' },
+  { name: 'mcp:github.create_issue', desc: '在 GitHub 上开一条 issue（MCP prompt）' },
+  { name: 'mcp:linear.new_ticket', desc: '在 Linear 建一条工单（MCP prompt）' },
+];
+
+const CAP = 9;
+const state = { scenario: 'all', draft: '', chip: '', picked: 0, reported: true, toastTimer: 0 };
+
+/** agent 报的命令 + 内置三条；内置在前。 */
+function table() {
+  const agent = state.reported ? AGENT : [];
+  const seen = new Set(BUILTIN.map((c) => c.name));
+  return [...BUILTIN.map((c) => ({ ...c, from: 'Bay' })),
+    ...agent.filter((c) => !seen.has(c.name)).map((c) => ({ ...c, from: 'agent' }))];
+}
+
+const PREFIX = /^\/([^\s]*)$/;
+
+/** 输入框里打的东西 → 候选：前缀命中的排前面，其次名字含，最后描述含。 */
+function matches(draft) {
+  const typed = PREFIX.exec(draft);
+  if (!typed) return [];
+  const q = typed[1].toLowerCase();
+  if (!q) return table();
+  const all = table();
+  const pre = all.filter((c) => c.name.toLowerCase().startsWith(q));
+  const sub = all.filter((c) => !pre.includes(c) && c.name.toLowerCase().includes(q));
+  const desc = all.filter((c) => !pre.includes(c) && !sub.includes(c) && (c.desc || '').toLowerCase().includes(q));
+  return [...pre, ...sub, ...desc];
+}
+
+function menuHTML() {
+  const list = matches(state.draft);
+  if (!state.reported && !state.draft.slice(1).trim()) {
+    const rows = list.map(rowHTML).join('');
+    return rows + '<div class="none">这个 agent 没报命令，只有 Bay 自己的三条。</div>';
+  }
+  if (!list.length) return '';
+  const shown = list.slice(0, CAP);
+  const more = list.length > CAP ? '<div class="more">还有 ' + (list.length - CAP) + ' 条 · 继续打字收窄</div>' : '';
+  return shown.map(rowHTML).join('') + more;
+}
+
+function rowHTML(c, i) {
+  const on = i === state.picked ? ' on' : '';
+  const picked = i === state.picked;
+  const hint = c.hint ? '<span class="hint">' + esc(c.hint) + '</span>' : '';
+  return '<button class="row2' + on + '" role="option" aria-selected="' + picked + '">' +
+    '<code>/' + esc(c.name) + '</code><span>' + esc(c.desc) + '</span>' + hint +
+    (c.from === 'agent' ? '' : '<span class="from">Bay</span>') + '</button>';
+}
+
+const chatLines = [
+  { role: 'user', text: '/code-review 从 main 起算，看看斜杠命令这块' },
+  { role: 'agent', text: '先把命令表的来源理一遍：ACP 的 available_commands_update 现在被丢掉了，前端只有写死的三条。' },
+];
+
+function renderChat() {
+  document.getElementById('chat').innerHTML = chatLines.map((l) =>
+    l.role === 'user'
+      ? '<div style="align-self:flex-end;max-width:84%;padding:7px 10px;border-radius:10px;background:var(--accent-soft);color:var(--text);font-size:12px;line-height:1.6">' + esc(l.text) + '</div>'
+      : '<div style="padding:8px 10px;border-radius:10px;border:.5px solid var(--line);background:var(--list);color:var(--text);font-size:12px;line-height:1.7">' + esc(l.text) + '</div>'
+  ).join('');
+}
+
+function render() {
+  const box = document.getElementById('box');
+  const chip = document.getElementById('chip');
+  const slash = document.getElementById('slash');
+
+  box.value = state.draft;
+  chip.hidden = !state.chip;
+  if (state.chip) chip.querySelector('code').textContent = '/' + state.chip;
+  box.placeholder = state.chip
+    ? (state.chip === 'translate' ? '要翻的文字；或把文件拖进来当引用' : '这条命令不用参数')
+    : '写指令，拖文件进来当引用…';
+
+  const html = menuHTML();
+  slash.innerHTML = html;
+  slash.hidden = !html;
+  if (!html) state.picked = 0;
+  document.getElementById('send').disabled = !state.draft.trim() && !state.chip;
+
+  document.getElementById('agentName').textContent = state.scenario === 'none' ? 'DeepSeek Harness' : 'Claude Code';
+  document.getElementById('agentStatus')?.remove();
+  renderChat();
+}
+
+function paint() { render(); }
+
+function applyScenario(name) {
+  state.scenario = name;
+  state.chip = '';
+  state.picked = 0;
+  state.reported = name !== 'none';
+  if (name === 'all') state.draft = '/';
+  else if (name === 'filter') state.draft = '/co';
+  else if (name === 'chip') { state.chip = 'code-review'; state.draft = '从 main 起算'; }
+  else if (name === 'none') state.draft = '/';
+  else if (name === 'unknown') state.draft = '/nosuch';
+  const caps = {
+    all: '打一个 <b>/</b>：三条内置在前，后面是 agent 报的命令与 skill；一百多条也只铺 9 行，滚轮往下还有。',
+    filter: '打 <b>/co</b>：前缀命中的排前面（code-review、coral-doc），后面才是名字里带 co 的。',
+    chip: '选中（或打完整个名字按 ⏎）就成了胶囊：<b>/code-review</b> 是一整块，退格一次删掉，后面照常写参数。',
+    none: 'agent 一条命令都没报（DeepSeek Harness 的 ACP 现在就是这样）：还是三条，底下直说要一句，别给一张空表。',
+    unknown: '发了 <b>/nosuch</b>：既不是内置、agent 也没报过 → 照旧提示「没有这个命令：/nosuch」，不把猜的东西发给 agent。',
+  };
+  document.getElementById('cap').innerHTML = caps[name];
+  document.querySelectorAll('#scen button').forEach((b) => b.classList.toggle('on', b.dataset.s === name));
+  paint();
+}
+
+/* 输入框：打字驱动菜单（和真实现一样，只是把 takeCommand 的判定摆在明面上） */
+document.getElementById('box').addEventListener('input', (e) => {
+  const value = e.target.value;
+  // 打完整个名字（或按 ⏎）就提成胶囊
+  const parsed = /^\/([^\s]+)\s*([\s\S]*)$/.exec(value);
+  if (parsed && table().some((c) => c.name === parsed[1])) {
+    state.chip = parsed[1];
+    state.draft = parsed[2];
+  } else {
+    state.draft = value;
+  }
+  state.picked = 0;
+  paint();
+});
+
+document.getElementById('box').addEventListener('keydown', (e) => {
+  const list = matches(state.draft);
+  if (list.length) {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const n = Math.min(list.length, CAP);
+      state.picked = (Math.min(state.picked, n - 1) + (e.key === 'ArrowDown' ? 1 : -1) + n) % n;
+      paint();
+      return;
+    }
+    if (e.key === 'Enter' && !state.draft.includes(' ')) {
+      e.preventDefault();
+      pick(list[Math.min(state.picked, list.length - 1)]);
+      return;
+    }
+    if (e.key === 'Escape') { state.draft = ''; paint(); return; }
+  }
+  if (e.key === 'Backspace' && !state.draft && state.chip) {
+    e.preventDefault();
+    state.chip = '';
+    paint();
+  }
+});
+
+function pick(command) {
+  if (!command) return;
+  state.chip = command.name;
+  state.draft = '';
+  state.picked = 0;
+  paint();
+  document.getElementById('box').focus();
+}
+
+document.getElementById('chip').addEventListener('click', (e) => {
+  if (e.target.tagName !== 'BUTTON') return;
+  state.chip = '';
+  paint();
+});
+
+document.getElementById('slash').addEventListener('click', (e) => {
+  const row = e.target.closest('.row2');
+  if (!row) return;
+  const name = row.querySelector('code').textContent.replace(/^\//, '');
+  pick(table().find((c) => c.name === name));
+});
+
+document.getElementById('send').addEventListener('click', () => {
+  const name = state.chip || (/^\/([^\s]+)/.exec(state.draft) || [])[1];
+  if (!name) return;
+  if (state.chip || table().some((c) => c.name === name)) return;
+  const toast = document.createElement('div');
+  toast.className = 'toast';
+  toast.textContent = '没有这个命令：/' + name;
+  document.querySelector('.frame').appendChild(toast);
+  clearTimeout(state.toastTimer);
+  state.toastTimer = setTimeout(() => toast.remove(), 2200);
+});
+
+document.getElementById('scen').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (b) applyScenario(b.dataset.s);
+});
+
+document.getElementById('theme').addEventListener('click', () => {
+  const h = document.documentElement;
+  h.dataset.theme = h.dataset.theme === 'dark' ? 'light' : 'dark';
+  document.getElementById('theme').textContent = h.dataset.theme === 'dark' ? '亮色' : '暗色';
+});
+
+applyScenario('all');
+</script>
+</body>
+</html>

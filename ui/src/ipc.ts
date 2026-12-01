@@ -105,6 +105,9 @@ export type AgentStatusEvent = {
 };
 /** 一条命令的会话配置项；随 session/new 一起来，之后 agent 改了也会推。 */
 export type AgentConfigEvent = { agent: string; config: AgentConfigOption[] };
+/** agent 报上来的斜杠命令（skill 也在里面）：一条命令的进程一份，会话建好就报。 */
+export type AgentCommand = { name: string; description: string; hint?: string };
+export type AgentCommandsEvent = { agent: string; commands: AgentCommand[] };
 
 /** 会话落脚的结果：接回旧会话了，还是只能新开一条。 */
 export type AgentHistoryEvent = {
@@ -285,6 +288,8 @@ export const ipc = {
   agentToolReply: (callId: string, reply: Record<string, unknown>) =>
     invoke<void>('agent_tool_reply', { callId, reply }),
   agentConfig: (agent: string) => invoke<AgentConfigOption[]>('agent_config', { agent }),
+  /** 界面重载后事件已经过去了：要一次这条命令当前的斜杠命令表。 */
+  agentCommands: (agent: string) => invoke<AgentCommand[]>('agent_commands', { agent }),
   agentConfigSet: (page: string, agent: string, configId: string, value: string) =>
     invoke<void>('agent_config_set', { page, agent, configId, value }),
   /** 回一句授权：optionId 为空＝取消（agent 那边收到 cancelled）。 */
@@ -354,6 +359,8 @@ export const events = {
     listen<AgentHistoryEvent>('agent:history', (e) => cb(e.payload)),
   agentConfig: (cb: (payload: AgentConfigEvent) => void): Promise<UnlistenFn> =>
     listen<AgentConfigEvent>('agent:config', (e) => cb(e.payload)),
+  agentCommands: (cb: (payload: AgentCommandsEvent) => void): Promise<UnlistenFn> =>
+    listen<AgentCommandsEvent>('agent:commands', (e) => cb(e.payload)),
   agentPermission: (cb: (payload: AgentPermission) => void): Promise<UnlistenFn> =>
     listen<AgentPermission>('agent:permission', (e) => cb(e.payload)),
   /** agent 交上来的一批译文（MCP 工具 bay_translation）。 */

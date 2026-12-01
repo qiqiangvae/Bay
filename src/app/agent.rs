@@ -2,7 +2,8 @@ use crate::app::history::{self, History, PageRef};
 use crate::app::mcp::{self, McpState};
 use agent_client_protocol::schema::ProtocolVersion;
 use agent_client_protocol::v1::schema::{
-    AgentCapabilities, CancelNotification, ContentBlock, EnvVariable, InitializeRequest,
+    AgentCapabilities, AvailableCommand, AvailableCommandInput, CancelNotification, ContentBlock,
+    EnvVariable, InitializeRequest,
     LoadSessionRequest, McpServer, McpServerStdio, NewSessionRequest, PermissionOptionId,
     PermissionOptionKind, PromptRequest, RequestPermissionOutcome, RequestPermissionRequest,
     RequestPermissionResponse, SelectedPermissionOutcome, SessionConfigKind, SessionConfigOption,
@@ -93,6 +94,25 @@ pub struct ConfigOption {
     kind: &'static str,
     current: String,
     options: Vec<ConfigValue>,
+}
+
+/// agent 自己认的一条斜杠命令（Claude Code 那边 skill 也在这一份里）。
+/// 描述与参数提示都是 agent 原话，不翻译——它比 Bay 更清楚这条命令干什么。
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentCommand {
+    pub name: String,
+    pub description: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hint: Option<String>,
+}
+
+/// `agent:commands` 的载荷：命令表按进程一份，前端据 `agent` 落到对应命令上。
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CommandPayload {
+    agent: String,
+    commands: Vec<AgentCommand>,
 }
 
 /// `agent:config` 的载荷：配置项是按进程的，前端据 `agent` 落到对应命令上。
@@ -244,6 +264,8 @@ struct Proc {
     task: Option<JoinHandle<()>>,
     /// agent 在 session/new 里报上来的配置项（模型 / 推理强度…）；换一代就清空。
     config: Vec<ConfigOption>,
+    /// agent 报上来的斜杠命令（skill 也在里面）；换一代就清空，重连会重新报。
+    commands: Vec<AgentCommand>,
     /// 正在等用户回话的授权请求：编号 + 回话通道。一次只问一件事。
     permission: Option<(String, oneshot::Sender<Option<String>>)>,
     /// 授权请求的流水号，只用于区分「这一条」与「上一条」。
@@ -278,6 +300,7 @@ impl Proc {
         self.turn_path = None;
         self.turn_session = None;
         self.config.clear();
+        self.commands.clear();
         self.permission = None;
         self.task.take()
     }
@@ -1336,6 +1359,52 @@ fn config_wire(options: &[SessionConfigOption]) -> Vec<ConfigOption> {
         .collect()
 }
 
+/// agent 报的命令 → 前端要的那份。参数提示取 `input.hint`，没有就是「不用参数」。
+fn commands_wire(commands: &[AvailableCommand]) -> Vec<AgentCommand> {
+    commands
+        .iter()
+        .filter(|command| !command.name.trim().is_empty())
+        .map(|command| AgentCommand {
+            name: command.name.clone(),
+            description: command.description.clone(),
+            hint: command.input.as_ref().and_then(command_hint),
+        })
+        .collect()
+}
+
+fn command_hint(input: &AvailableCommandInput) -> Option<String> {
+    match input {
+        // 非穷举枚举：以后多出别的输入形状时只是没有提示，不影响命令本身。
+        AvailableCommandInput::Unstructured(unstructured) => Some(unstructured.hint.clone())
+            .filter(|hint| !hint.trim().is_empty()),
+        _ => None,
+    }
+}
+
+/// agent 重新报了命令表：按进程记下来再推给前端。和上一条一样就不推——
+/// 适配器可能每轮都报一次，没变的事不值得重画一遍面板。
+fn note_commands(app: &AppHandle, agent: &str, commands: Vec<AgentCommand>) {
+    let state = app.state::<AgentState>();
+    let slot8 = state.proc_of(agent);
+    let mut inner = slot8.lock().unwrap();
+    if inner.commands == commands {
+        return;
+    }
+    inner.commands = commands.clone();
+    drop(inner);
+    let payload = CommandPayload {
+        agent: agent.to_string(),
+        commands,
+    };
+    let _ = app.emit_to(WINDOW, "agent:commands", payload);
+}
+
+/// 界面重载后事件已经过去了：向 Rust 要一次这条命令当前那份命令表。
+#[tauri::command]
+pub fn agent_commands(state: State<'_, AgentState>, agent: String) -> Vec<AgentCommand> {
+    state.proc_of(&agent).lock().unwrap().commands.clone()
+}
+
 fn emit_config(app: &AppHandle, agent: &str, generation: u64, config: &[ConfigOption]) {
     let state = app.state::<AgentState>();
     let slot7 = state.proc_of(agent);
@@ -1673,6 +1742,8 @@ fn finish(
         inner.permission = None;
         inner.session_error = None;
         inner.load_session_ok = false;
+        // 进程没了，agent 报的命令表跟着作废：下一条消息重建会话时会重新报。
+        inner.commands.clear();
     }
     // 这个进程没了：它那些会话的 MCP 令牌一律作废，别的进程不受影响。
     app.state::<McpState>().clear(Some(agent));
@@ -1680,6 +1751,11 @@ fn finish(
 }
 
 fn forward_update(app: &AppHandle, agent: &str, notification: SessionNotification) {
+    // 命令表不是一轮对话里的东西：它属于进程，先收下来再当寻常更新处理（那边会返回 None）。
+    if let SessionUpdate::AvailableCommandsUpdate(update) = &notification.update {
+        note_commands(app, agent, commands_wire(&update.available_commands));
+        return;
+    }
     let Some((kind, text, tool)) = update_kind(&notification.update) else {
         return;
     };
@@ -1865,6 +1941,7 @@ mod tests {
     use super::*;
     use agent_client_protocol::v1::schema::{
         ContentChunk, PermissionOption, ToolCall, ToolCallUpdate, ToolCallUpdateFields,
+        UnstructuredCommandInput,
     };
 
     /// 一个不碰真存档的 AgentState：存档目录指到临时目录里。
@@ -2043,6 +2120,33 @@ mod tests {
         assert_eq!(
             stop_reason_text(StopReason::MaxTurnRequests),
             "max_turn_requests"
+        );
+    }
+
+    /// agent 报的命令落到前端那份上：名字、描述、参数提示都在，没名字的空条丢掉。
+    #[test]
+    fn commands_wire_keeps_names_descriptions_and_hints() {
+        let commands = vec![
+            AvailableCommand::new("code-review", "看这批改动"),
+            AvailableCommand::new("handoff", "交出去").input(AvailableCommandInput::Unstructured(
+                UnstructuredCommandInput::new("下一段会话用来干什么"),
+            )),
+            AvailableCommand::new("  ", "没有名字的不该进菜单"),
+        ];
+        assert_eq!(
+            commands_wire(&commands),
+            vec![
+                AgentCommand {
+                    name: "code-review".to_string(),
+                    description: "看这批改动".to_string(),
+                    hint: None,
+                },
+                AgentCommand {
+                    name: "handoff".to_string(),
+                    description: "交出去".to_string(),
+                    hint: Some("下一段会话用来干什么".to_string()),
+                },
+            ]
         );
     }
 

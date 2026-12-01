@@ -8,7 +8,7 @@ import {
   type AgentLink,
 } from './agentpresets';
 import { t } from './i18n';
-import { ipc, type AgentConfigOption } from './ipc';
+import { ipc, type AgentCommand, type AgentConfigOption } from './ipc';
 import { mdToHtml } from './md';
 import { submissionOfRequest } from './result';
 import { pageAgent, store } from './state';
@@ -21,6 +21,8 @@ export type AgentRuntime = {
   connecting: boolean;
   name: string;
   config: AgentConfigOption[];
+  /** agent 报上来的斜杠命令（skill 也在里面）；进程断开后作废。 */
+  commands: AgentCommand[];
   /** agent 报上来的登录方式（人读的名字）；空＝它没报。 */
   authMethods: string[];
   /** 握手通了但 session/new 失败的原因；多半是还没登录。 */
@@ -42,6 +44,7 @@ export function agentRuntimeOf(command: string): AgentRuntime {
       connecting: false,
       name: '',
       config: [],
+      commands: [],
       authMethods: [],
       sessionError: null,
       error: '',
@@ -524,7 +527,7 @@ export function takeCommand(pageId: string): boolean {
   const state = composerOf(pageId);
   if (state.command) return false;
   const parsed = parseSlashCommand(state.draft.trim());
-  if (!parsed || !SLASH_COMMANDS.some((item) => item.name === parsed.name)) return false;
+  if (!parsed || !slashTable(pageId).some((item) => item.name === parsed.name)) return false;
   state.command = parsed.name;
   state.draft = parsed.args;
   return true;
@@ -1051,44 +1054,102 @@ function statusHTML(state: PaneStatus): string {
   return `<button class="agent-status off" data-agentreconnect="1" title="${t('重新连接 agent ⌘R')}">${t('未连接 · 重新连接')}</button>`;
 }
 
-/** 输入框里认识的命令：菜单和发送时用的是同一份，别各写一套。 */
+/** Bay 自己的命令：动作在 Bay 这边（翻译、换语言、清会话），不发给 agent。 */
 export const SLASH_COMMANDS: { name: string; desc: string }[] = [
   { name: 'translate', desc: '翻译引用的文件或后面的文字' },
   { name: 'lang', desc: '换目标语言' },
   { name: 'clear', desc: '清空对话，开新会话' },
 ];
 
+/** 命令表的一行。`from` 决定发送时走哪条路：bay 自己干，agent 的原样交给它。 */
+export type SlashCommand = { name: string; desc: string; hint?: string; from: 'bay' | 'agent' };
+
+/** 菜单最多铺几行：agent 能报一百多条，多出来的靠继续打字收窄。 */
+export const SLASH_ROWS = 9;
+
+function bayTable(): SlashCommand[] {
+  return SLASH_COMMANDS.map((command) => ({ name: command.name, desc: t(command.desc), from: 'bay' as const }));
+}
+
+/** 这块面板绑的那条命令连着没：命令表只在连着时算数。 */
+function agentConnected(pageId: string): boolean {
+  const page = pageOfId(pageId);
+  const command = page?.kind === 'agent' ? pageAgent(page) : '';
+  return Boolean(command && agentRuntimeOf(command).connected);
+}
+
+/** 这块面板那个 agent 报上来的命令；没连上就不算——进程没了，它报的表一起作废。 */
+function agentTable(pageId: string): SlashCommand[] {
+  const page = pageOfId(pageId);
+  const command = page?.kind === 'agent' ? pageAgent(page) : '';
+  const runtime = command ? agentRuntimeOf(command) : undefined;
+  if (!runtime?.connected) return [];
+  const builtin = new Set(SLASH_COMMANDS.map((item) => item.name));
+  return runtime.commands
+    .filter((item) => !builtin.has(item.name))
+    .map((item) => ({ name: item.name, desc: item.description, hint: item.hint, from: 'agent' as const }));
+}
+
+/** 菜单与发送共用的那一份：内置三条在前，agent 报的按它给的顺序接在后面。 */
+export function slashTable(pageId: string): SlashCommand[] {
+  return [...bayTable(), ...agentTable(pageId)];
+}
+
 /**
  * 发送时解析这一行：命令名 + 命令后面那段（`/translate 你好` → args 是「你好」）。
+ * 名字放宽到「不含空白即可」：skill 名常带 `-` 或 `:`（`code-review`、`mcp:xxx`）。
  * 参数不在这里丢掉——`/translate` 的原文就在里面，没引用文件时全靠它。
  */
 export function parseSlashCommand(draft: string): { name: string; args: string } | null {
-  const found = /^\/(\w+)\s*([\s\S]*)$/.exec(draft);
+  const found = /^\/([^\s]+)\s*([\s\S]*)$/.exec(draft);
   return found ? { name: found[1], args: found[2].trim() } : null;
 }
 
-/** 输入框里打了 `/xx`：返回名字前缀命中的命令。 */
-export function slashMatches(draft: string): { name: string; desc: string }[] {
+/** 输入框里打了 `/xx`：先给名字前缀命中的，再给名字里含的，最后给描述里含的。 */
+export function slashMatches(draft: string, table: SlashCommand[] = bayTable()): SlashCommand[] {
   // 不 trim：打下空格说明已经在填参数了，表该收起来。
-  const typed = /^\/(\w*)$/.exec(draft);
+  const typed = /^\/(\S*)$/.exec(draft);
   if (!typed) return [];
-  return SLASH_COMMANDS.filter((command) => command.name.startsWith(typed[1]));
+  const query = typed[1].toLowerCase();
+  if (!query) return table;
+  const prefix = table.filter((command) => command.name.toLowerCase().startsWith(query));
+  const named = table.filter(
+    (command) => !prefix.includes(command) && command.name.toLowerCase().includes(query),
+  );
+  const described = table.filter(
+    (command) => !prefix.includes(command) && !named.includes(command) && command.desc.toLowerCase().includes(query),
+  );
+  return [...prefix, ...named, ...described];
 }
 
-/** 命令表的行：跟着输入框走，选中项由 findOf(...).slash 决定。 */
+/**
+ * 命令表的行：跟着输入框走，选中项由 findOf(...).slash 决定。
+ * 超出上限的一截不画，底下说还剩几条；agent 一条都没报（DSH 的 ACP 现在就是这样）时
+ * 也把这件事说出来，别让人以为表坏了。
+ */
 export function slashRowsHTML(pageId: string, draft: string): string {
-  const matches = slashMatches(draft);
-  if (!matches.length) return '';
-  const picked = Math.min(findOf(pageId).slash, matches.length - 1);
-  return matches
+  const table = slashTable(pageId);
+  const matches = slashMatches(draft, table);
+  const shipped = matches.slice(0, SLASH_ROWS);
+  if (!shipped.length) return '';
+  const picked = Math.min(findOf(pageId).slash, shipped.length - 1);
+  const rows = shipped
     .map((command, index) => {
       const on = index === picked ? ' on' : '';
+      const hint = command.hint ? `<span class="hint">${esc(command.hint)}</span>` : '';
+      const from = command.from === 'bay' ? `<span class="from">Bay</span>` : '';
       return (
         `<button class="row2${on}" data-slash="${esc(command.name)}" role="option" aria-selected="${index === picked}">` +
-        `<code>/${esc(command.name)}</code><span>${esc(t(command.desc))}</span></button>`
+        `<code>/${esc(command.name)}</code><span>${esc(command.desc)}</span>${hint}${from}</button>`
       );
     })
     .join('');
+  const rest = matches.length - shipped.length;
+  const more = rest > 0 ? `<div class="more">${t('还有 {n} 条 · 继续打字收窄', { n: rest })}</div>` : '';
+  const none = agentConnected(pageId) && !agentTable(pageId).length
+    ? `<div class="none">${t('这个 agent 没报命令，只有 Bay 自己的三条。')}</div>`
+    : '';
+  return rows + more + none;
 }
 
 /** 查找条：常驻在对话上方，⌘F 时才显形；命中数由 main 往里面写。 */
@@ -1171,7 +1232,11 @@ function commandChipHTML(name: string): string {
 }
 
 /** 有了命令胶囊，占位文案只说这条命令还差什么。 */
-function commandHint(name: string, hasRefs: boolean): string {
+function commandHint(pageId: string, name: string, hasRefs: boolean): string {
+  const command = slashTable(pageId).find((item) => item.name === name);
+  // Agent 报的命令带参数提示就用它的原话；没说就不替它下结论，退回通用占位。
+  if (command?.hint) return command.hint;
+  if (command?.from === 'agent') return '';
   if (name !== 'translate') return t('这条命令不用参数');
   return hasRefs ? t('留着空的就翻引用这批文件') : t('要翻的文字；或把文件拖进来当引用');
 }
@@ -1197,7 +1262,7 @@ function composerHTML(pageId: string, state: PaneStatus, running: boolean): stri
     ? `<button class="send stop" data-send="${esc(pageId)}" aria-label="${t('停止')}" title="${t('停止这一轮 Esc')}">${I.stop}</button>`
     : `<button class="send" data-send="${esc(pageId)}" aria-label="${t('发送')}" title="${t('发送 ⏎')}"${canSend ? '' : ' disabled'}>${I.send}</button>`;
   // 提示不占独立一行：生成中要说的「可以继续写、会排队」放进占位文案，空着时自然读得到。
-  const hint = composer.command ? commandHint(composer.command, composer.refs.length > 0) : '';
+  const hint = composer.command ? commandHint(pageId, composer.command, composer.refs.length > 0) : '';
   const placeholder = running ? t('生成中可以继续写，发送会排队') : hint || t('写指令，拖文件进来当引用…');
   return (
     `<div class="composer" data-drop data-drop-ref="1">` +

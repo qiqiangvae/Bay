@@ -6,9 +6,9 @@ mod i18n;
 mod platform;
 
 use app::agent::{
-    agent_cancel, agent_config, agent_config_set, agent_history_forget, agent_history_load,
-    agent_history_save, agent_new_session, agent_permission, agent_probe, agent_prompt,
-    agent_start, agent_status, agent_stop, agent_tool_reply, AgentState,
+    agent_cancel, agent_commands, agent_config, agent_config_set, agent_history_forget,
+    agent_history_load, agent_history_save, agent_new_session, agent_permission, agent_probe,
+    agent_prompt, agent_start, agent_status, agent_stop, agent_tool_reply, AgentState,
 };
 use app::commands::{
     app_info, backup_state, bundle_icons, cancel, choose_app, clipboard_read, clipboard_write,
@@ -425,6 +425,7 @@ fn main() {
             agent_history_load,
             agent_history_save,
             agent_history_forget,
+            agent_commands,
             agent_config,
             agent_config_set,
             agent_permission,
