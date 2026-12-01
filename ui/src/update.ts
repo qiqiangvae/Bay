@@ -296,7 +296,9 @@ export function updateRowHTML(): string {
 
 /** 只换版本行下面那一块：整页重绘会把别的模块的滚动与光标弄丢。 */
 export function paintUpdateStatus(): void {
-  const body = document.querySelector<HTMLElement>('.setbody');
+  // 文档页（帮助 / 更新日志）也是 .setbody：从菜单打开更新日志时这里在查更新，
+  // 那一块不该把设置页的「更新状态」行长进来。
+  const body = document.querySelector<HTMLElement>('.setbody:not(.docbody)');
   if (!body) return;
   const current = body.querySelector<HTMLElement>('[data-update-row]');
   const html = updateRowHTML();

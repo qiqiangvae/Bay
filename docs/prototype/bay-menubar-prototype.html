@@ -1,0 +1,469 @@
+<!doctype html>
+<!--
+  系统菜单栏原型（PROTOTYPE）：macOS 顶部菜单栏补「文件 / 显示 / 帮助」，
+  Bay 菜单里补「检查更新…」「更新日志」。
+
+  口径：菜单项只做发现入口——不注册快捷键（快捷键仍由前端统一处理，见 main.rs 的 build_menu 注释），
+  「显示」里的勾选态由前端状态变化时同步回原生菜单。
+
+  下拉里的「新」角标表示本次新增行；「编辑」「窗口」是现状，只列出来对照。
+-->
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 系统菜单栏原型（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%}
+:root{
+  --screen:#dfe3ec; --wall:#c9cfdb;
+  --mb-bg:rgba(246,246,247,.78); --mb-line:rgba(0,0,0,.12); --mb-text:#1d1d1f;
+  --menu-bg:#f6f6f7; --menu-text:#1d1d1f; --menu-hover:#1f8f81; --menu-hover-text:#fff;
+  --menu-line:rgba(0,0,0,.1); --menu-dim:#6e6e73; --menu-check:#1f8f81;
+  --win-bg:#f6f6f7; --win-head:#ececee; --list:#fff; --text:#1d1d1f; --dim:#6e6e73;
+  --line:rgba(0,0,0,.09); --hover:rgba(0,0,0,.045); --accent:#1f8f81; --chip:rgba(0,0,0,.055);
+  --shadow:0 22px 60px rgba(0,0,0,.42),0 0 0 .5px rgba(0,0,0,.3);
+  --menu-shadow:0 12px 34px rgba(0,0,0,.24),0 0 0 .5px rgba(0,0,0,.16);
+  --new:#d70015;
+}
+:root[data-theme="dark"]{
+  --screen:#1b1e24; --wall:#262a31;
+  --mb-bg:rgba(34,36,42,.8); --mb-line:rgba(255,255,255,.14); --mb-text:#f2f3f5;
+  --menu-bg:#2c2e34; --menu-text:#eef0f2; --menu-hover:#3fb6a8; --menu-hover-text:#0b1416;
+  --menu-line:rgba(255,255,255,.12); --menu-dim:#9b9ba1; --menu-check:#3fb6a8;
+  --win-bg:#242426; --win-head:#2c2c2e; --list:#1f1f21; --text:#e9e9ec; --dim:#9b9ba1;
+  --line:rgba(255,255,255,.1); --hover:rgba(255,255,255,.06); --accent:#3fb6a8; --chip:rgba(255,255,255,.09);
+  --shadow:0 22px 60px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+  --menu-shadow:0 14px 40px rgba(0,0,0,.6),0 0 0 .5px rgba(255,255,255,.16);
+  --new:#ff6961;
+}
+body{
+  margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;overflow:auto;
+  background:
+    radial-gradient(1100px 640px at 8% 4%,#2f3d58 0%,transparent 58%),
+    radial-gradient(820px 540px at 94% 96%,#4b2c4e 0%,transparent 62%),
+    linear-gradient(155deg,#12161d,#20262f 55%,#171a20);
+  min-height:100%;display:flex;align-items:flex-start;justify-content:center;padding:22px 16px 30px;
+}
+.g{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
+
+.stage{display:flex;flex-direction:column;gap:10px;align-items:center;width:100%;max-width:1180px}
+.bar{
+  display:flex;align-items:center;gap:10px;flex-wrap:wrap;width:100%;
+  padding:8px 10px;border-radius:9px;background:rgba(255,255,255,.07);
+  box-shadow:inset 0 0 0 .5px rgba(255,255,255,.16);color:#e7e9ee;font-size:11.5px;
+}
+.bar .lbl{color:rgba(231,233,238,.6)}
+.seg{display:inline-flex;padding:2px;border-radius:7px;background:rgba(255,255,255,.09);gap:2px}
+.seg button{height:22px;padding:0 9px;border:0;border-radius:5px;background:transparent;color:#e7e9ee;font:inherit;font-size:11.5px;cursor:default}
+.seg button:hover{background:rgba(255,255,255,.1)}
+.seg button[aria-current="true"]{background:rgba(255,255,255,.9);color:#1d1d1f;font-weight:500}
+.bar .spacer{flex:1}
+
+/* ===== 屏幕 + 菜单栏 ===== */
+.screen{
+  position:relative;width:100%;height:520px;border-radius:11px;overflow:hidden;
+  background:linear-gradient(180deg,var(--wall),var(--screen));box-shadow:var(--shadow);
+}
+.menubar{
+  position:relative;z-index:30;height:26px;display:flex;align-items:center;gap:0;padding:0 10px;
+  background:var(--mb-bg);border-bottom:.5px solid var(--mb-line);color:var(--mb-text);
+  font-size:12.5px;backdrop-filter:saturate(180%) blur(24px);-webkit-backdrop-filter:saturate(180%) blur(24px);
+}
+.menubar .apple{width:24px;display:grid;place-items:center;margin-right:2px;font-size:13px}
+.menubar .brand{font-weight:700;letter-spacing:.2px}
+.menubar .mi{
+  height:26px;padding:0 10px;border:0;background:transparent;color:inherit;font:inherit;font-size:12.5px;
+  cursor:default;border-radius:0;
+}
+.menubar .mi:hover,.menubar .mi[aria-expanded="true"]{background:var(--menu-hover);color:var(--menu-hover-text)}
+.menubar .mi .dotnew{display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--new);margin-left:4px;vertical-align:2px}
+.menubar .right{margin-left:auto;display:flex;align-items:center;gap:12px;font-size:11.5px;color:var(--mb-text);opacity:.85}
+.menubar .right span{display:inline-flex;align-items:center;gap:4px}
+
+/* ===== 下拉菜单 ===== */
+.menu{
+  position:absolute;z-index:40;min-width:236px;padding:5px;border-radius:9px;
+  background:var(--menu-bg);color:var(--menu-text);box-shadow:var(--menu-shadow);
+  font-size:13px;display:none;
+}
+.menu.on{display:block}
+.menu .row{
+  position:relative;display:flex;align-items:center;gap:8px;height:22px;padding:0 8px 0 24px;
+  border-radius:5px;white-space:nowrap;cursor:default;
+}
+.menu .row:hover{background:var(--menu-hover);color:var(--menu-hover-text)}
+.menu .row .check{position:absolute;left:7px;width:12px;text-align:center;color:var(--menu-check);font-size:11px}
+.menu .row:hover > .check{color:var(--menu-hover-text)}
+.menu .row .sub{margin-left:auto;color:var(--menu-dim);font-size:11px}
+.menu .row:hover > .sub{color:var(--menu-hover-text)}
+.menu .row .tag{
+  margin-left:auto;font-size:10px;font-weight:600;letter-spacing:.3px;color:var(--new);
+  border:.5px solid currentColor;border-radius:3px;padding:0 4px;line-height:14px;
+}
+.menu .row:hover > .tag{color:var(--menu-hover-text)}
+.menu .sep{height:1px;margin:5px 10px;background:var(--menu-line)}
+.menu .hint{padding:2px 8px 3px 24px;font-size:10.5px;color:var(--menu-dim);line-height:1.35}
+.menu .submenu{
+  position:absolute;left:100%;top:-5px;margin-left:2px;min-width:170px;padding:5px;border-radius:9px;
+  background:var(--menu-bg);color:var(--menu-text);box-shadow:var(--menu-shadow);display:none;
+}
+/* 子菜单挂在被 hover 的那一行里，不重置颜色会继承 hover 的前景色。 */
+.menu .row:hover > .submenu{display:block;color:var(--menu-text)}
+
+/* ===== 窗口 mock ===== */
+.win{
+  position:absolute;left:calc(50% - 420px);top:58px;width:840px;height:416px;display:flex;flex-direction:column;
+  border-radius:10px;overflow:hidden;background:var(--win-bg);box-shadow:var(--shadow);
+}
+.titlebar{height:30px;flex:none;display:flex;align-items:center;gap:8px;padding:0 10px;background:var(--win-head);border-bottom:.5px solid var(--line)}
+.lights{display:flex;gap:7px}
+.lights i{width:11px;height:11px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.14)}
+.lights i:nth-child(1){background:#ff5f57}.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.titlebar .tname{font-size:11.5px;font-weight:600;color:var(--dim);margin-left:2px}
+.body{flex:1;min-height:0;display:flex}
+.rail{width:172px;flex:none;background:var(--win-bg);border-right:.5px solid var(--line);padding:8px;display:flex;flex-direction:column;gap:2px}
+.rail .r{height:24px;display:flex;align-items:center;gap:7px;padding:0 7px;border-radius:6px;color:var(--text);font-size:12px;opacity:.85}
+.rail .r.on{background:var(--chip);font-weight:600;opacity:1}
+.rail .r .g{width:13px;height:13px;color:var(--dim)}
+.rail .rh{margin:6px 7px 2px;font-size:10px;letter-spacing:.4px;color:var(--dim)}
+.main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--list)}
+.pane-head{height:30px;flex:none;display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:.5px solid var(--line);background:var(--list);color:var(--dim);font-size:11.5px}
+.rows{padding:3px 0}
+.row-item{height:26px;display:flex;align-items:center;gap:8px;padding:0 12px;font-size:12px}
+.row-item .g{width:15px;height:15px;color:var(--dim)}
+.row-item .s{margin-left:auto;font-size:10.5px;color:var(--dim)}
+.row-item.sel{background:var(--chip)}
+.status{height:22px;flex:none;display:flex;align-items:center;gap:10px;padding:0 10px;border-top:.5px solid var(--line);font-size:10.5px;color:var(--dim);background:var(--win-bg)}
+.status .r{margin-left:auto;display:flex;gap:10px}
+
+/* ===== 右下角动作卡片（点菜单项后的落地） ===== */
+.toastcard{
+  position:absolute;right:18px;bottom:16px;z-index:45;width:330px;padding:11px 12px;border-radius:10px;
+  background:var(--menu-bg);color:var(--menu-text);box-shadow:var(--menu-shadow);font-size:11.5px;line-height:1.6;
+  display:none;
+}
+.toastcard.on{display:block}
+.toastcard b{display:block;font-size:12px;margin-bottom:3px}
+.toastcard code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;background:var(--chip);border-radius:4px;padding:1px 4px}
+.toastcard .x{position:absolute;right:6px;top:4px;border:0;background:transparent;color:var(--dim);font-size:13px;cursor:default}
+
+/* ===== 说明区 ===== */
+.notes{
+  width:100%;padding:12px 14px;border-radius:9px;background:rgba(255,255,255,.07);
+  box-shadow:inset 0 0 0 .5px rgba(255,255,255,.16);color:#dfe2e8;font-size:11.5px;line-height:1.65;
+}
+.notes b{color:#fff;font-weight:600}
+.notes ul{margin:6px 0 0;padding-left:18px}
+.notes li{margin:2px 0}
+.notes code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;background:rgba(255,255,255,.1);border-radius:4px;padding:1px 5px}
+.notes .del{color:rgba(255,255,255,.42);text-decoration:line-through}
+@media (max-width:960px){.win{left:8px;right:8px;width:auto}}
+@media (max-width:720px){.screen{height:560px}.rail{display:none}.win{top:52px;height:470px}}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="bar">
+    <span class="lbl">外观</span>
+    <div class="seg" id="themes">
+      <button data-theme-set="light" aria-current="true">浅色</button>
+      <button data-theme-set="dark">深色</button>
+    </div>
+    <span class="spacer"></span>
+    <span class="lbl">点菜单栏上的「Bay / 文件 / 显示 / 帮助」展开；带 <b style="color:#fff">新</b> 角标的是本次新增</span>
+  </div>
+
+  <div class="screen" id="screen">
+    <div class="menubar" id="menubar">
+      <span class="apple"></span>
+      <button class="mi brand" data-menu="bay">Bay<span class="dotnew" title="有新增项"></span></button>
+      <button class="mi" data-menu="file">文件<span class="dotnew"></span></button>
+      <button class="mi" data-menu="edit">编辑</button>
+      <button class="mi" data-menu="view">显示<span class="dotnew"></span></button>
+      <button class="mi" data-menu="window">窗口</button>
+      <button class="mi" data-menu="help">帮助<span class="dotnew"></span></button>
+      <span class="right">
+        <span>􀊫</span><span>􀙨</span><span>12月1日 周二 12:37</span>
+      </span>
+    </div>
+
+    <!-- ===== Bay ===== -->
+    <div class="menu" data-panel="bay">
+      <div class="row">关于 Bay</div>
+      <div class="sep"></div>
+      <div class="row" data-act="check">检查更新…<span class="tag">新</span></div>
+      <div class="row" data-act="changelog">更新日志<span class="tag">新</span></div>
+      <div class="sep"></div>
+      <div class="row">服务<span class="sub">›</span></div>
+      <div class="sep"></div>
+      <div class="row">隐藏 Bay<span class="sub">⌘H</span></div>
+      <div class="row">隐藏其他<span class="sub">⌥⌘H</span></div>
+      <div class="row">全部显示</div>
+      <div class="sep"></div>
+      <div class="row">退出 Bay<span class="sub">⌘Q</span></div>
+      <div class="hint">⌘H / ⌘Q 是系统菜单自带的键位；本次新增的两项不注册快捷键，只做入口。</div>
+    </div>
+
+    <!-- ===== 文件 ===== -->
+    <div class="menu" data-panel="file">
+      <div class="row" data-act="newFolder">新建文件夹</div>
+      <div class="row" data-act="newGroup">新建面板区</div>
+      <div class="sep"></div>
+      <div class="row" data-act="open">打开</div>
+      <div class="row" data-act="openWith">打开方式…</div>
+      <div class="row" data-act="editText">用 Bay 编辑</div>
+      <div class="sep"></div>
+      <div class="row" data-act="terminal">在终端中打开</div>
+      <div class="row" data-act="openEditor">在编辑器中打开</div>
+      <div class="sep"></div>
+      <div class="row" data-act="trash">移到废纸篓</div>
+      <div class="sep"></div>
+      <div class="row" data-act="closeTab">关闭标签</div>
+      <div class="hint">作用对象是焦点面板：焦点不在目录页时点了不做事（弹一行「当前页没有目录」），不置灰。</div>
+    </div>
+
+    <!-- ===== 编辑（现状） ===== -->
+    <div class="menu" data-panel="edit">
+      <div class="row">撤销<span class="sub">⌘Z</span></div>
+      <div class="row">重做<span class="sub">⇧⌘Z</span></div>
+      <div class="sep"></div>
+      <div class="row">剪切<span class="sub">⌘X</span></div>
+      <div class="row">复制<span class="sub">⌘C</span></div>
+      <div class="row">粘贴<span class="sub">⌘V</span></div>
+      <div class="row">全选<span class="sub">⌘A</span></div>
+      <div class="hint">现状不变：这几项是 WKWebView 文本编辑必需的键位，按焦点在系统动作与文件动作之间分流。</div>
+    </div>
+
+    <!-- ===== 显示 ===== -->
+    <div class="menu" data-panel="view">
+      <div class="row" data-check="view" data-val="list"><span class="check">✓</span>列表</div>
+      <div class="row" data-check="view" data-val="icons"><span class="check"></span>图标</div>
+      <div class="row" data-check="view" data-val="columns"><span class="check"></span>分栏</div>
+      <div class="sep"></div>
+      <div class="row">排序方式<span class="sub">›</span>
+        <div class="submenu">
+          <div class="row" data-check="sort" data-val="name"><span class="check">✓</span>名称</div>
+          <div class="row" data-check="sort" data-val="mtime"><span class="check"></span>修改日期</div>
+          <div class="row" data-check="sort" data-val="size"><span class="check"></span>大小</div>
+          <div class="row" data-check="sort" data-val="kind"><span class="check"></span>种类</div>
+          <div class="sep"></div>
+          <div class="row" data-check="dir" data-val="asc"><span class="check">✓</span>升序</div>
+          <div class="row" data-check="dir" data-val="desc"><span class="check"></span>降序</div>
+        </div>
+      </div>
+      <div class="sep"></div>
+      <div class="row" data-act="refresh">刷新</div>
+      <div class="row" data-check="hidden" data-val="1"><span class="check"></span>显示隐藏文件</div>
+      <div class="row" data-act="inspector">显示简介</div>
+      <div class="sep"></div>
+      <div class="row" data-act="splitRow">右侧分栏</div>
+      <div class="row" data-act="splitCol">下方分栏</div>
+      <div class="row" data-act="single">单栏</div>
+      <div class="sep"></div>
+      <div class="row" data-act="dark">切换到暗色（跟随系统）</div>
+      <div class="hint">勾选态由前端在状态变化时同步回原生菜单；快捷键仍由界面处理。</div>
+    </div>
+
+    <!-- ===== 窗口（现状） ===== -->
+    <div class="menu" data-panel="window">
+      <div class="row">最小化<span class="sub">⌘M</span></div>
+      <div class="row">缩放</div>
+      <div class="hint">现状不变。</div>
+    </div>
+
+    <!-- ===== 帮助 ===== -->
+    <div class="menu" data-panel="help">
+      <div class="row" data-act="help">帮助与快捷键<span class="tag">新</span></div>
+    </div>
+
+    <!-- ===== 窗口 mock ===== -->
+    <div class="win">
+      <div class="titlebar">
+        <span class="lights"><i></i><i></i><i></i></span>
+        <span class="tname">Bay</span>
+      </div>
+      <div class="body">
+        <div class="rail">
+          <span class="rh">工作区</span>
+          <div class="r on"><svg class="g" viewBox="0 0 16 16"><path d="M1.5 4.5h13v8a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z"/><path d="M1.5 4.5 3 2.5h4l1.5 2"/></svg>Bay 源码</div>
+          <div class="r"><svg class="g" viewBox="0 0 16 16"><path d="M8 14.5s5-3.2 5-7a5 5 0 0 0-10 0c0 3.8 5 7 5 7z"/><circle cx="8" cy="7.5" r="1.6"/></svg>桌面</div>
+          <div class="r"><svg class="g" viewBox="0 0 16 16"><path d="M13 8.5v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h4"/><path d="m9 2.5 4.5 0 0 1 0 4.5"/><path d="M8 8 13.5 2.5"/></svg>下载</div>
+          <span class="rh">固定</span>
+          <div class="r"><svg class="g" viewBox="0 0 16 16"><path d="M2.5 3.5h11v3h-11zM2.5 9.5h11v3h-11z"/></svg>sh.q</div>
+        </div>
+        <div class="main">
+          <div class="pane-head">~/Code/rust/Bay/docs/prototype <span style="margin-left:auto">42 项</span></div>
+          <div class="rows">
+            <div class="row-item"><svg class="g" viewBox="0 0 16 16"><path d="M1.5 4.5h13v8a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z"/><path d="M1.5 4.5 3 2.5h4l1.5 2"/></svg>bay-menubar-prototype.html<span class="s">4 KB</span></div>
+            <div class="row-item sel"><svg class="g" viewBox="0 0 16 16"><path d="M1.5 4.5h13v8a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z"/><path d="M1.5 4.5 3 2.5h4l1.5 2"/></svg>bay-update-check-prototype.html<span class="s">12 KB</span></div>
+            <div class="row-item"><svg class="g" viewBox="0 0 16 16"><path d="M1.5 4.5h13v8a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z"/><path d="M1.5 4.5 3 2.5h4l1.5 2"/></svg>bay-doc-panel-prototype.html<span class="s">21 KB</span></div>
+            <div class="row-item"><svg class="g" viewBox="0 0 16 16"><path d="M13.5 6.5v6a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h4"/><path d="m8.5 1.5 5 5h-4a1 1 0 0 1-1-1z"/></svg>build-winmock.mjs<span class="s">2 KB</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="status">
+        <span>~/Code/rust/Bay/docs/prototype · 4 项</span>
+        <span class="r"><span>1 面板区</span><span>可用 218.4 GB</span></span>
+      </div>
+    </div>
+
+    <!-- 动作落地说明卡片 -->
+    <div class="toastcard" id="card">
+      <button class="x" id="cardx">✕</button>
+      <b id="cardtitle"></b>
+      <span id="cardbody"></span>
+    </div>
+  </div>
+
+  <div class="notes">
+    <b>这一版要确认的几件事</b>
+    <ul>
+      <li><b>更新日志入口</b>：放在 <code>Bay › 更新日志</code>，点了就在应用内开更新日志文档页；<b>没查过 Release 说明时先自动查一次</b>再渲染（现在是空态只有「检查更新」按钮）。查到之后正文就是那一版说明，不另存本地副本。</li>
+      <li><b>检查更新…</b>：打开 <code>设置 › 数据与关于</code> 并直接发起一次检查，状态仍显示在那行「更新状态」里，不弹窗。</li>
+      <li><b>新增三个菜单</b>：文件 / 显示 / 帮助，全部只搬<b>已有动作</b>（动作表 <code>ui/src/actions.ts</code> 里现成的），不新增任何能力。更新日志与帮助也仍走现有文档页。</li>
+      <li><b>不注册快捷键</b>：沿用「快捷键统一由前端处理」的现状，新菜单项右侧不挂键位提示，避免菜单加速键把输入框里的键抢走（⌘R / ⌘⇧N 这类在编辑页是真冲突）。</li>
+      <li><b>勾选态同步</b>：列表/图标/分栏、排序键与方向、显示隐藏文件、暗色，共五处勾选，由前端在状态变化时推给原生菜单（唯一新增的渲染耦合）。不做动态置灰。</li>
+      <li><b>非目录页</b>：文件/显示里依赖目录的动作点了不做事，只弹一行「当前页没有目录」；不为它重建菜单。</li>
+      <li><b>帮助菜单</b>只有「帮助与快捷键」一项，可裁掉——它的入口在设置页 / 欢迎页 / ⇧⇧ 都有；是否保留请一并确认。</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const screen = $('#screen');
+let openPanel = null;
+
+function placeMenu(btn, panel) {
+  const bar = $('#menubar').getBoundingClientRect();
+  const rect = btn.getBoundingClientRect();
+  panel.style.left = Math.round(rect.left - bar.left) + 'px';
+  panel.style.top = '26px';
+}
+
+function closeMenus() {
+  openPanel = null;
+  for (const panel of document.querySelectorAll('.menu')) panel.classList.remove('on');
+  for (const btn of document.querySelectorAll('.menubar .mi')) btn.setAttribute('aria-expanded', 'false');
+}
+
+document.querySelectorAll('.menubar .mi').forEach((btn) => {
+  btn.addEventListener('click', (event) => {
+    event.stopPropagation();
+    const name = btn.dataset.menu;
+    const panel = document.querySelector(`.menu[data-panel="${name}"]`);
+    if (openPanel === name) {
+      closeMenus();
+      return;
+    }
+    closeMenus();
+    openPanel = name;
+    placeMenu(btn, panel);
+    panel.classList.add('on');
+    btn.setAttribute('aria-expanded', 'true');
+  });
+});
+
+screen.addEventListener('click', (event) => {
+  if (!event.target.closest('.menu') && !event.target.closest('.menubar')) closeMenus();
+});
+
+/* 勾选项：同一组只留一个勾，切换后重画 mock 列表的视图/排序。 */
+const checkGroups = {
+  view: (state) => {
+    const panel = document.querySelector('.menu[data-panel="view"]');
+    const active = panel.querySelector('[data-check="view"][data-val="' + state.view + '"]');
+    const check = active.querySelector('.check');
+    panel.querySelectorAll('[data-check="view"]').forEach((row) => (row.querySelector('.check').textContent = ''));
+    check.textContent = '✓';
+  },
+  sort: (state) => {
+    const panel = document.querySelector('.menu[data-panel="view"] .submenu');
+    panel.querySelectorAll('[data-check="sort"]').forEach((row) => (row.querySelector('.check').textContent = ''));
+    panel.querySelector('[data-check="sort"][data-val="' + state.sort + '"]').querySelector('.check').textContent = '✓';
+  },
+  dir: (state) => {
+    const panel = document.querySelector('.menu[data-panel="view"] .submenu');
+    panel.querySelectorAll('[data-check="dir"]').forEach((row) => (row.querySelector('.check').textContent = ''));
+    panel.querySelector('[data-check="dir"][data-val="' + state.dir + '"]').querySelector('.check').textContent = '✓';
+  },
+  hidden: (state) => {
+    const row = document.querySelector('.menu[data-panel="view"] [data-check="hidden"]');
+    row.querySelector('.check').textContent = state.hidden ? '✓' : '';
+  },
+};
+
+const ui = { view: 'list', sort: 'name', dir: 'asc', hidden: false };
+
+for (const row of document.querySelectorAll('[data-check]')) {
+  row.addEventListener('click', (event) => {
+    event.stopPropagation();
+    const group = row.dataset.check;
+    const value = row.dataset.val;
+    if (group === 'hidden') ui.hidden = !ui.hidden;
+    else if (group === 'view') ui.view = value;
+    else if (group === 'sort') ui.sort = value;
+    else if (group === 'dir') ui.dir = value;
+    checkGroups[group](ui);
+    hint(row);
+    toast(`菜单勾选已切换：${row.textContent.trim()}`, '状态由前端推给原生菜单，界面同步；系统菜单不自己维护状态。');
+  });
+}
+
+/* 菜单项落地：在右下角说清点了之后发生什么。 */
+const CARD = {
+  check: ['打开 设置 › 数据与关于，并检查一次', '版本行右边的「检查更新」会被点一下，结果仍显示在下面那行状态里，不弹窗、不 toast。'],
+  changelog: ['在应用内打开更新日志', '没查过 Release 说明时，先自动查一次再渲染；查到就是那一版说明，查不到给「重试」与浏览器两个出口。'],
+  help: ['打开「帮助」文档页', '与设置页、欢迎页、⇧⇧ 命令里的同一个页面——各至多一块面板。'],
+  newFolder: ['在焦点面板里新建文件夹', '当前页不是目录页时只提示「当前页没有目录」，不改页面。'],
+  newGroup: ['新建一个面板区', '任何页面上都能用。'],
+  open: ['打开选中项', ''],
+  openWith: ['列出可打开的应用', ''],
+  editText: ['用内置编辑面板打开选中文本', ''],
+  terminal: ['在默认终端中打开当前目录', ''],
+  openEditor: ['在默认编辑器中打开当前目录', ''],
+  trash: ['把选中项移到废纸篓', '可撤销，⌘Z 能搬回来。'],
+  closeTab: ['关闭焦点标签', ''],
+  refresh: ['重读焦点面板的列表', ''],
+  inspector: ['显示 / 收起简介抽屉', ''],
+  splitRow: ['在当前面板区里加一列', ''],
+  splitCol: ['在当前面板区里加一行', ''],
+  single: ['收起分栏，只留一块', ''],
+  dark: ['切换暗色 / 亮色', '跟随系统时显示当前观感。'],
+};
+
+function toast(title, body) {
+  $('#cardtitle').textContent = title;
+  $('#cardbody').textContent = body || '';
+  $('#card').classList.add('on');
+}
+function hint(row) {
+  const text = row.textContent.trim().replace(/^✓\s*/, '');
+  const entry = CARD[row.dataset.act];
+  if (entry) toast(entry[0], entry[1]);
+  else toast(`点了「${text}」`);
+}
+
+
+for (const row of document.querySelectorAll('.menu .row[data-act]')) {
+  row.addEventListener('click', (event) => {
+    event.stopPropagation();
+    hint(row);
+    closeMenus();
+  });
+}
+
+$('#cardx').addEventListener('click', () => $('#card').classList.remove('on'));
+
+$('#themes').addEventListener('click', (event) => {
+  const btn = event.target.closest('[data-theme-set]');
+  if (!btn) return;
+  document.documentElement.dataset.theme = btn.dataset.themeSet;
+  for (const b of $('#themes').children) b.setAttribute('aria-current', String(b === btn));
+});
+</script>
+</body>
+</html>

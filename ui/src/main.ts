@@ -70,7 +70,7 @@ import {
 } from './editor';
 import { canEditText, opensInEditor } from './textfile';
 import { renderSidebar, renderStatus, type RunningOp } from './sidebar';
-import { handleUpdateAction, onUpdateEnd, onUpdateProgress } from './update';
+import { handleUpdateAction, onUpdateEnd, onUpdateProgress, releaseNotes } from './update';
 import { setWelcomeError } from './welcome';
 import {
   closeInspector,
@@ -424,6 +424,31 @@ function renderStatusBar(): void {
   const preferred = maximizedPane() ? null : transferTarget(w());
   const target = targets.find((t) => t.pageId === preferred) ?? targets[0] ?? null;
   paintToolbar(targets, target?.pageId ?? null);
+  syncNativeMenu();
+}
+
+/**
+ * 系统「显示」菜单的勾选源：焦点离开目录页时沿用最后一次的目录态，
+ * 不把勾选清空——菜单反映的是「上一个看到的列表」。
+ */
+let menuDir = { view: 'list', sort: 'name', dir: 'asc' };
+let menuFlagsSent = '';
+
+/** 界面状态 → 原生菜单勾选。renderStatusBar 是状态汇合点，这里只做去重与转交。 */
+function syncNativeMenu(): void {
+  const page = currentPage();
+  if (page?.kind === 'dir') {
+    menuDir = {
+      view: page.mode,
+      sort: page.sort.key,
+      dir: page.sort.dir === -1 ? 'desc' : 'asc',
+    };
+  }
+  const flags = { ...menuDir, hidden: store.showHidden, dark: isDark() };
+  const key = JSON.stringify(flags);
+  if (key === menuFlagsSent) return;
+  menuFlagsSent = key;
+  void ipc.syncMenu(flags).catch(() => {});
 }
 
 /* ---- 对话存档：只给真显示出来的面板读 ---- */
@@ -1747,6 +1772,125 @@ function onEditMenu(id: string): void {
   else if (id === 'edit:paste') void pasteInto();
   else if (id === 'edit:undo') undoLast();
   else if (id === 'edit:select-all') selectAll(w().focused);
+}
+
+/** 文件 / 显示里依赖目录页的项：在别的页面上点，只提示一句——菜单不为页面类型动态增删。 */
+const APP_MENU_DIR_IDS = new Set([
+  'app:new-folder',
+  'app:open',
+  'app:open-terminal',
+  'app:open-editor',
+  'app:trash',
+  'app:view-list',
+  'app:view-icons',
+  'app:view-columns',
+  'app:sort-name',
+  'app:sort-mtime',
+  'app:sort-size',
+  'app:sort-kind',
+  'app:sort-asc',
+  'app:sort-desc',
+  'app:refresh',
+  'app:hidden',
+  'app:inspector',
+  'app:split-row',
+  'app:split-col',
+]);
+
+/** 系统菜单栏的 `app:` 项只是第二个入口：执行仍收口到 runMenu / runAction / 文档页。 */
+function onAppMenu(id: string): void {
+  const pageId = w().focused;
+  if (APP_MENU_DIR_IDS.has(id) && pageOf(pageId)?.kind !== 'dir') {
+    toast('当前页没有目录');
+    return;
+  }
+  switch (id) {
+    case 'app:check-update':
+      // 行为和设置页那行一样：检查结果仍显示在「更新状态」里，不弹窗。
+      openSettings();
+      setSettingsModule('data');
+      handleUpdateAction('check');
+      return;
+    case 'app:changelog':
+      openDocPage('changelog');
+      // 这一页的正文就是 Release 说明；没查过就先查一次，空态只留给查失败。
+      if (!releaseNotes()) handleUpdateAction('check');
+      return;
+    case 'app:help':
+      openDocPage('help');
+      return;
+    case 'app:new-folder':
+      runAction('newFolder', pageId);
+      return;
+    case 'app:new-group':
+      runMenu('newGroup', undefined, pageId);
+      return;
+    case 'app:open':
+      openFirst(pageId);
+      return;
+    case 'app:open-terminal':
+      runAction('openTerminal', pageId);
+      return;
+    case 'app:open-editor':
+      runAction('openEditor', pageId);
+      return;
+    case 'app:trash':
+      runAction('trash', pageId);
+      return;
+    case 'app:close-tab':
+      runMenu('closeTab', undefined, pageId);
+      return;
+    case 'app:view-list':
+      runMenu('setView', 'list', pageId);
+      return;
+    case 'app:view-icons':
+      runMenu('setView', 'icons', pageId);
+      return;
+    case 'app:view-columns':
+      runMenu('setView', 'columns', pageId);
+      return;
+    case 'app:sort-name':
+      runMenu('setSortKey', 'name', pageId);
+      return;
+    case 'app:sort-mtime':
+      runMenu('setSortKey', 'mtime', pageId);
+      return;
+    case 'app:sort-size':
+      runMenu('setSortKey', 'size', pageId);
+      return;
+    case 'app:sort-kind':
+      runMenu('setSortKey', 'kind', pageId);
+      return;
+    case 'app:sort-asc':
+      runMenu('setSortDir', '1', pageId);
+      return;
+    case 'app:sort-desc':
+      runMenu('setSortDir', '-1', pageId);
+      return;
+    case 'app:refresh':
+      runAction('refresh', pageId);
+      return;
+    case 'app:hidden':
+      runAction('hidden', pageId);
+      return;
+    case 'app:inspector':
+      runAction('inspector', pageId);
+      return;
+    case 'app:split-row':
+      runAction('splitRow', pageId);
+      return;
+    case 'app:split-col':
+      runAction('splitCol', pageId);
+      return;
+    case 'app:single':
+      runMenu('single', undefined, pageId);
+      return;
+    case 'app:dark':
+      runAction('toggleDark', pageId);
+      return;
+    default:
+      return;
+  }
 }
 
 /** 焦点进/出输入框时上报，菜单才知道 ⌘C / ⌘V 该给文本还是给文件。 */
@@ -6263,6 +6407,7 @@ async function boot(): Promise<void> {
   await events.opConflict(onOpConflict);
   await events.opDone(onOpDone);
   await events.editAction(onEditMenu);
+  await events.appAction(onAppMenu);
   await events.clipboardChanged(onClipboardChanged);
   await events.dragEnd(endHandOff);
   await events.measureProgress(onMeasureProgress);
