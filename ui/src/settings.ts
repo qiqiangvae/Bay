@@ -1,7 +1,7 @@
 import { ACCENT_PRESETS, cleanAccent, isPresetAccent } from './accent';
 import { fontWarningText } from './fontpick';
 import { esc, expand, pretty } from './format';
-import { LOCALE_LABEL, LOCALE_PREFS, t, type LocalePref } from './i18n';
+import { LOCALE_LABEL, LOCALE_PREFS, searchable, t, type LocalePref } from './i18n';
 import { activeApp } from './apps';
 import { agentLink } from './agent';
 import {
@@ -288,7 +288,7 @@ type IndexEntry = { module: ModuleSpec; group: GroupSpec; row: RowSpec };
 /** 快捷搜索的「设置」组吃到的一条：模块 / 分组 / 行名，加一份用来匹配的可见文本。 */
 export type SettingsHit = { module: ModuleId; moduleName: string; group: string; title: string; text: string; pinned: boolean };
 
-/** 每一条可搜的设置：模块 › 分组 › 行。模块名和分组说明也参与匹配。 */
+/** 每一条可搜的设置：模块 › 分组 › 行。模块名和分组说明也参与匹配，且中英文都能搜。 */
 function rowMatches(entry: IndexEntry, needle: string): boolean {
   const haystack = [
     entry.module.name,
@@ -299,6 +299,7 @@ function rowMatches(entry: IndexEntry, needle: string): boolean {
     entry.row.kind === 'agent' ? entry.row.agent.note : '',
     entry.row.kind === 'env' ? BAY_ENVIRONMENT : '',
   ]
+    .map(searchable)
     .join(' ')
     .toLowerCase();
   return haystack.includes(needle);
@@ -316,7 +317,9 @@ export function settingsHits(): SettingsHit[] {
     for (const group of mod.groups) {
       for (const row of group.rows) {
         if (row.kind === 'raw') continue;
-        const text = [mod.name, group.title, stripTags(group.desc ?? ''), row.title, stripTags(row.desc ?? '')].join(' ');
+        const text = [mod.name, group.title, stripTags(group.desc ?? ''), row.title, stripTags(row.desc ?? '')]
+          .map(searchable)
+          .join(' ');
         out.push({ module: mod.id, moduleName: mod.name, group: group.title, title: row.title, text, pinned: !!row.pinned });
       }
     }
