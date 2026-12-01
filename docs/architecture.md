@@ -55,7 +55,7 @@ Bay 把两者合起来：侧边栏里的每个条目都是一个**页面**，页
 - `docs/prototype/bay-menubar-prototype.html`：系统菜单栏——`Bay` / `文件` / `编辑` / `显示` / `窗口` / `帮助` 六个菜单的下拉与勾选态、`Bay` 菜单里「检查更新…」「更新日志」两项的落点、文件与显示里依赖目录页的动作在别的页面上只提示一句；可点菜单栏展开、切明暗、点勾选项看状态回写。
 - `docs/prototype/bay-update-log-auto-open-prototype.html`：更新后自动打开更新日志——普通启动与「更新到 0.1.16 后第一次启动」两窗对照（后者多一块更新日志面板区、焦点切过去），附判定口径（`state.json` 记上次启动的版本）与首次安装 / 重置设置 / 开发版三种不触发的场景；可切明暗。
 - `docs/prototype/bay-select-pill-prototype.html`：选中行的底色不再是通栏直条——左右各让 4px、上下各让 2px，圆角 4 / 6 / 8px 三档对照（定为 8px）；含连续多选、未聚焦面板、极致紧凑 20px、分栏视图四种状态，可点行试选中，明暗两套。
-- `docs/prototype/bay-traffic-light-inset-prototype.html`：窗口左上角三颗系统交通灯只往下挪 4pt——灯的中线 16 → 20pt，落到 38px 灯行的中线（19pt）；2× 放大的左上角与整窗 1:1 两档对照，附实测读数与 `trafficLightPosition` 口径。
+- `docs/prototype/bay-traffic-light-inset-prototype.html`：窗口左上角三颗系统交通灯的位置——先下移 4pt（中线 16 → 20pt，落到 38px 灯行中线），再把左边距 9 → 14pt 与上边距同距；2× 放大的左上角带「上边距 / 左边距」两条虚线，整窗 1:1 可切换对照，附实测读数与 `trafficLightPosition` 口径。
 
 ## 2. 目标与非目标
 
@@ -185,7 +185,7 @@ Bay 把两者合起来：侧边栏里的每个条目都是一个**页面**，页
 | 决策点 | 结论 | 理由 |
 | --- | --- | --- |
 | 桌面框架 | Tauri 2（Rust 主进程 + WKWebView），`macosPrivateApi` 打开透明窗口与窗口效果 | 要 macOS 原生质感（毛玻璃、系统控件）又要 Rust 的逻辑。egui/iced 复刻系统材质的成本高于收益；纯 AppKit（objc2）迭代太慢。 |
-| 窗口观感 | `titleBarStyle: Overlay` + `hiddenTitle` + `transparent`；窗口材质只给液态玻璃（`setWindowEffect` 下发布液态玻璃 + 侧栏回退），原生与 Islands 调 `clearEffects` 清空；侧栏在导航区顶部留 74px 灯位给系统交通灯，灯的纵坐标由 `trafficLightPosition { x: 9, y: 22 }` 定（比 AppKit 默认下移 4pt，中线落到 38px 灯行的中线），三套主题的窗口内容都完全不透明 | Overlay 让 webview 铺满整窗，交通灯落在导航区内部（与原型一致）；交通灯是原生视图，CSS 只能横向留位，纵向得走窗口配置，默认位置比灯行偏上 3pt。材质是给「透出的桌面」用的：透明窗口上任何带 alpha 的区域都要系统另开离屏合成，而原生与 Islands 的内容本就不透桌面，那层模糊一点都看不见，却实打实占着 GPU 表面（ADR-0012）。滚动正文只是普通绘制，不跟着背景噪点抖。 |
+| 窗口观感 | `titleBarStyle: Overlay` + `hiddenTitle` + `transparent`；窗口材质只给液态玻璃（`setWindowEffect` 下发布液态玻璃 + 侧栏回退），原生与 Islands 调 `clearEffects` 清空；侧栏在导航区顶部留 74px 灯位给系统交通灯，灯的位置由 `trafficLightPosition { x: 14, y: 22 }` 定（比 AppKit 默认下移 4pt、右移 5pt：上边距与左边距同为 14pt，中线落到 38px 灯行的中线），三套主题的窗口内容都完全不透明 | Overlay 让 webview 铺满整窗，交通灯落在导航区内部（与原型一致）；交通灯是原生视图，CSS 只能横向留位，位置得走窗口配置；AppKit 默认把它贴在左上角（上、左都在 9pt 上下，比灯行中线偏上 3pt）。材质是给「透出的桌面」用的：透明窗口上任何带 alpha 的区域都要系统另开离屏合成，而原生与 Islands 的内容本就不透桌面，那层模糊一点都看不见，却实打实占着 GPU 表面（ADR-0012）。滚动正文只是普通绘制，不跟着背景噪点抖。 |
 | 前端 | Vite + TypeScript，无框架，手写渲染 + 固定行高虚拟滚动（列表视图） | 界面是侧栏 + 1–N 个列表 + 对话框；行高按设置取 20 / 24 / 28 / 34px 之一（默认 28px），只渲染可见窗口内的几十行，比框架 diff 更可控。 |
 | 导航模型 | 侧边栏承载全部导航；右侧固定为「窗口工具栏 → 面板区 → 状态区」 | Arc 的直接映射；面板不重复放标签栏，标签只在侧栏。 |
 | 快捷操作归属 | 窗口级动作放一条窗口工具栏（只占内容区，交通灯仍在侧栏），面板级只留浏览控制 | 统一入口，位置不随面板数和布局漂移；单个面板的快捷动作本来就少，复制到每一格只是噪声。参照 QSpace 的两层结构，但不引入它的窗口级标签栏（标签在侧栏）。 |
@@ -1220,4 +1220,4 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 - 2026-12-01：持久化拆成三份文件——`state.json` 只剩偏好，布局独立成 `workspaces.json`、记忆目录独立成 `visited.json`；重置设置不再清工作区与访问记录，旧档自动迁移。
 - 2026-12-01：收起态窄轨 80 → 56px（带高 / 窗口间距走令牌，玻璃与岛式皮肤下也对得上；浮层期间收起轨内图标块、玻璃里卡改磨砂（自带 backdrop 糊掉面板区内容、浮层期间关掉侧栏那层 backdrop、共用高光边））——交通灯交给顶栏（工具栏横贯窗口、按钮让开灯）、轨道下沿让出状态栏与面板区齐平、图标块 36 → 28（图标 16，与展开行同尺寸）、悬停浮层改成顶天立地的独立卡片（底边落到窗口底，首行只有收起按钮、第二行长搜索框，行高 28 + 间距 4 与图标块同节拍）；原型 `bay-rail-topbar-prototype.html`。
 - 2026-12-01：悬停浮层去掉两枚叠在一起的放大镜（浮层期间藏掉收起态头部那枚搜索方块、头部整层让出指针），卡改成从轨宽用 130ms `clip-path` 长到 236（内容不重排、收回瞬间）；原型同步。
-- 2026-12-01：窗口交通灯下移 4pt（`trafficLightPosition { x: 9, y: 22 }`，中线 16 → 20pt 落到 38px 灯行中线；横坐标与前端都不动）；原型 `bay-traffic-light-inset-prototype.html`。
+- 2026-12-01：窗口交通灯定位置 `trafficLightPosition { x: 14, y: 22 }`——先下移 4pt（中线 16 → 20pt 落到 38px 灯行中线），再把左边距 9 → 14pt 与上边距同距，绿灯右沿用满 74px 灯位；前端不动；原型 `bay-traffic-light-inset-prototype.html`。
