@@ -102,4 +102,14 @@ describe('打开时的默认形态', () => {
     expect(mdimg.resolveImagePath('a.png', null)).toBeNull();
     expect(mdimg.resolveImagePath('  ', '/Users/test/notes')).toBeNull();
   });
+
+  it('链接指到本地图片才算图，别的仍是链接', () => {
+    expect(mdimg.imagePathOf('/Users/test/a.jpg', null)).toBe('/Users/test/a.jpg');
+    expect(mdimg.imagePathOf('pic.PNG', '/Users/test/notes')).toBe('/Users/test/notes/pic.PNG');
+    expect(mdimg.imagePathOf('assets/a.webp', '/Users/test/notes')).toBe('/Users/test/notes/assets/a.webp');
+    expect(mdimg.imagePathOf('file:///Users/test/a%20b.svg', null)).toBe('/Users/test/a b.svg');
+    expect(mdimg.imagePathOf('报告.pdf', '/Users/test/notes')).toBeNull();
+    expect(mdimg.imagePathOf('https://x.test/a.png', '/Users/test/notes')).toBeNull();
+    expect(mdimg.imagePathOf('a.png', null)).toBeNull();
+  });
 });

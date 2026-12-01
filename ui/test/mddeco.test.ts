@@ -120,3 +120,32 @@ describe('图片与任务清单', () => {
     expect(widgetsOf(at(22))).toEqual(['0-13', '26-29']);
   });
 });
+
+describe('指向本地图片的链接', () => {
+  // 漏写 `!` 的图片（`[a.jpg](pic.jpg)`）与一条普通链接并排放。
+  const DOC3 = '[a.jpg](pic.jpg)\n\n[报告](r.pdf)';
+
+  function widgetsOf(state: EditorState, rendered = false): string[] {
+    const set = markdownDecorations(state, [{ from: 0, to: state.doc.length }], rendered, '/tmp');
+    const out: string[] = [];
+    for (let iter = set.iter(); iter.value; iter.next()) {
+      if (iter.value.spec.widget) out.push(`${iter.from}-${iter.to}`);
+    }
+    return out;
+  }
+
+  const at = (cursor: number): EditorState =>
+    EditorState.create({
+      doc: DOC3,
+      selection: { anchor: cursor },
+      extensions: [markdown({ base: markdownLanguage }), pointerLineField],
+    });
+
+  it('预览态把本地图片链接换成图片控件，普通链接不动', () => {
+    expect(widgetsOf(at(0), true)).toEqual([`0-${DOC3.indexOf('\n')}`]);
+  });
+
+  it('光标压在这一行时退回源码', () => {
+    expect(widgetsOf(at(2))).toEqual([]);
+  });
+});
