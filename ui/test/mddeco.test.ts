@@ -1,19 +1,14 @@
 import { EditorState } from '@codemirror/state';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { describe, expect, it } from 'vitest';
-import { markdownDecorations } from '../src/mddeco';
+import { markdownDecorations, pointerLineField } from '../src/mddeco';
 
 const DOC = ['# 一级标题', '', '普通段落里 **加粗**、*斜体* 与 `代码`。', '', '> 引用一行'].join('\n');
 
 type Marker = { text: string; open: boolean };
 
 /** 只取「标记」那类装饰（收起的/露出的），行装饰不在这个测试的关注范围里。 */
-function markers(cursor: number | null, rendered = false): Marker[] {
-  const state = EditorState.create({
-    doc: DOC,
-    selection: { anchor: cursor ?? 0 },
-    extensions: [markdown({ base: markdownLanguage })],
-  });
+function markersOf(state: EditorState, rendered = false): Marker[] {
   const set = markdownDecorations(state, [{ from: 0, to: state.doc.length }], rendered);
   const out: Marker[] = [];
   for (let iter = set.iter(); iter.value; iter.next()) {
@@ -23,6 +18,16 @@ function markers(cursor: number | null, rendered = false): Marker[] {
   }
   return out;
 }
+
+function stateAt(cursor: number): EditorState {
+  return EditorState.create({
+    doc: DOC,
+    selection: { anchor: cursor },
+    extensions: [markdown({ base: markdownLanguage }), pointerLineField],
+  });
+}
+
+const markers = (cursor: number, rendered = false): Marker[] => markersOf(stateAt(cursor), rendered);
 
 /** 一段文字里的第 n 个字的位置（中文按 UTF-16 一个单位算，这里够用）。 */
 function pos(needle: string, offset: number): number {
@@ -52,5 +57,34 @@ describe('markdown 标记的露出粒度', () => {
     expect(onHeading).toEqual([{ text: '# ', open: true }]);
     const offHeading = markers(pos('普通段落', 2)).filter((marker) => marker.text.startsWith('#'));
     expect(offHeading).toEqual([{ text: '# ', open: false }]);
+  });
+});
+
+describe('鼠标点一下露源码', () => {
+  it('点进段落：这一行的行内标记全露，包括没被光标压住的那几颗', () => {
+    const clicked = stateAt(0).update({
+      selection: { anchor: pos('普通段落', 2) },
+      userEvent: 'select.pointer',
+    }).state;
+    const list = markersOf(clicked);
+    expect(list.filter((marker) => marker.open).map((marker) => marker.text)).toEqual(['**', '**', '*', '*', '`', '`']);
+  });
+
+  it('一打字就收回去，回到行内即时渲染', () => {
+    const clicked = stateAt(0).update({
+      selection: { anchor: pos('普通段落', 2) },
+      userEvent: 'select.pointer',
+    }).state;
+    const typed = clicked.update({ changes: { from: pos('普通段落', 2), insert: 'X' }, userEvent: 'input' }).state;
+    expect(markersOf(typed).every((marker) => !marker.open)).toBe(true);
+  });
+
+  it('改用键盘挪光标也收回去', () => {
+    const clicked = stateAt(0).update({
+      selection: { anchor: pos('普通段落', 2) },
+      userEvent: 'select.pointer',
+    }).state;
+    const moved = clicked.update({ selection: { anchor: pos('普通段落', 4) }, userEvent: 'select' }).state;
+    expect(markersOf(moved).every((marker) => !marker.open)).toBe(true);
   });
 });

@@ -22,7 +22,7 @@ import { findBar, findHooks, openFind } from './edsearch';
 import { baseName, esc, pretty } from './format';
 import { I } from './icons';
 import { ipc } from './ipc';
-import { markdownDecorations } from './mddeco';
+import { markdownDecorations, pointerLineField } from './mddeco';
 import { tableField } from './mdtables';
 import { paneChromeHTML } from './panehead';
 import { store, toFsError, ws } from './state';
@@ -355,6 +355,7 @@ function extensionsFor(doc: EditorDoc, pageId: string): Extension[] {
   return [
     history(),
     drawSelection(),
+    pointerLineField,
     highlightSelectionMatches(),
     syntaxHighlighting(DATA_HIGHLIGHT),
     EditorView.lineWrapping,

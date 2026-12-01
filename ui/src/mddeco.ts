@@ -1,4 +1,4 @@
-import type { EditorState } from '@codemirror/state';
+import { StateField, type EditorState } from '@codemirror/state';
 import { Decoration, type DecorationSet } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
 
@@ -16,6 +16,20 @@ import { syntaxTree } from '@codemirror/language';
 
 const HEADING_CLASS = ['cm-h1', 'cm-h2', 'cm-h3', 'cm-h4', 'cm-h5', 'cm-h6'];
 
+/**
+ * 鼠标点下时记下那一行：点一下先把这一行的标记露出来，方便改格式；
+ * 一打字、或改用键盘移动光标，就收回去——所以写的时候还是行内即时渲染。
+ */
+export const pointerLineField = StateField.define<number | null>({
+  create: () => null,
+  update(value, tr) {
+    if (tr.docChanged) return null;
+    if (!tr.selection) return value;
+    if (!tr.isUserEvent('select.pointer')) return null;
+    return tr.state.doc.lineAt(tr.selection.main.head).number;
+  },
+});
+
 /** 只算看得见的那几段：视口里没有的东西不必出装饰。 */
 export type VisibleRange = { from: number; to: number };
 
@@ -31,11 +45,15 @@ export function markdownDecorations(
 
   const cursorLines = new Set<number>();
   if (!rendered) for (const range of state.selection.ranges) cursorLines.add(doc.lineAt(range.head).number);
+  const pointerLine = state.field(pointerLineField, false) ?? null;
   /** 行级标记：光标（或选区端点）在这一行就露。 */
   const lineOpen = (pos: number): boolean => !rendered && cursorLines.has(doc.lineAt(pos).number);
-  /** 行内标记：选区与这一小段有交集就露，压在正文里时不露。 */
-  const markOpen = (from: number, to: number): boolean =>
-    !rendered && state.selection.ranges.some((range) => range.from <= to && range.to >= from);
+  /** 行内标记：选区与这一小段有交集就露；鼠标刚点下的那一行整行都露。 */
+  const markOpen = (from: number, to: number): boolean => {
+    if (rendered) return false;
+    if (state.selection.ranges.some((range) => range.from <= to && range.to >= from)) return true;
+    return pointerLine !== null && doc.lineAt(from).number === pointerLine;
+  };
 
   const marker = (from: number, to: number, open: boolean): void => {
     if (to > from) entries.push({ from, to, deco: Decoration.mark({ class: open ? 'cm-mark-open' : 'cm-mark-hidden' }) });
