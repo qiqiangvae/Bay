@@ -37,7 +37,7 @@ body {
   /* 侧栏宽度由 applySizes 写到 :root；三条列宽是没拖过的面板的默认值，拖过的面板自己写内联变量 */
   --sb-w: 246px; --rail-w: 80px; --c-date: 118px; --c-size: 76px; --c-kind: 96px;
   /* 文件列表外观（行高 / 字号 / 字重 / 字体栈）：同样由 applySizes 写，默认值与 state.ts 对齐 */
-  --row-h: 28px; --list-fs: 12.5px; --list-fw: 400;
+  --row-h: 28px; --list-fs: 12.5px; --list-fw: 500;
   /* 拖动动效：一条缓动、三档时长——反馈 / 进出 / 落位。只给拖动相关的过渡用。 */
   --ease: cubic-bezier(0.2, 0.9, 0.3, 1); --d1: 110ms; --d2: 160ms;
   --list-ff: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;

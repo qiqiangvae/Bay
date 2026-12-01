@@ -17,7 +17,7 @@ Bay 把两者合起来：侧边栏里的每个条目都是一个**页面**，页
 - `docs/prototype/bay-settings-page-prototype.html`：设置页的第一版。当前形态见 `docs/prototype/bay-settings-redesign-prototype.html`（四组索引、搜索结果页、页头改动标记与恢复本页、窄面板搜索回页头）；`docs/prototype/bay-settings-nav-prototype.html` 保留 ADR-0007 的七模块版本。
 - `docs/prototype/bay-list-appearance-prototype.html`：文件列表外观（行间距 / 文字大小 / 字体下拉 + 行间区分对照）。
 - `docs/prototype/bay-list-density-ultra-prototype.html`：行间距加第四档「极致紧凑」——20 / 24px 同一份数据并排对照，设置行四档分段控件。
-- `docs/prototype/bay-list-font-weight-prototype.html`：文件列表字重加三档——常规 / 中等 / 加粗（400 / 500 / 600）三份列表并排对照，图标视图与设置行联动演示。
+- `docs/prototype/bay-list-font-weight-prototype.html`：文件列表字重加三档——细 / 常规 / 加粗（400 / 500 / 600，常规就是 500）三份列表并排对照，图标视图与设置行联动演示。
 - `docs/prototype/bay-tab-affordance-prototype.html`：侧栏标签行的三个收敛——固定区不再整区画 📌（现行做法：只有有组色的固定行画图钉，见 `bay-tabs-single-list-prototype.html`）、行右侧的同路径序号去掉、× 只在悬浮或选中时出现（不占位）；含选中强调条六档对照。选中的着重标识后来定为左缘满高组色边、整行底色升一档，对照见 `docs/prototype/bay-tab-focus-edge-prototype.html`。
 - `docs/prototype/bay-place-tabs-prototype.html`：把「位置」并入固定标签——快捷位置 / 挂载卷 / 废纸篓变成默认固定标签，设置里换成分项开关（后来加了一枚「应用程序」）；原型可切「改造前 / 改造后」对照。
 - `docs/prototype/bay-resize-prototype.html`：三处拖动改尺寸——窗口顶栏拖动区、侧栏右缘拖宽、列表表头三条列宽缝（14px 热区骑在列边界上、指针进表头就显形；含「显示拖动热区」开关）。
@@ -194,7 +194,7 @@ Bay 把两者合起来：侧边栏里的每个条目都是一个**页面**，页
 | 页面形态 | `Page.kind` 有七种：`dir` / `settings` / `sessions` / `agent` / `translation` / `editor` / `welcome`，非目录页复用侧栏、面板树、焦点、`⌘W`、持久化；设置页与会话页额外有「独占一个面板区」这条 | 与「设置、Agent 也是独立标签」一致；另立概念会让面板树叶子出现多种类型（ADR-0002）。代价是遍历页面的代码要按 kind 分岔，收敛在 `isDirPage` 一处谓词上；欢迎页只是空白入口，与别的面板共存反而没有意义（见 §9「欢迎页」）。 |
 | 窗口拖动 | 顶栏两条（侧栏灯位条、内容区工具栏）挂 `data-tauri-drag-region="deep"`，capability 补 `core:window:allow-start-dragging` | Overlay 标题栏下 webview 铺满整窗，Tauri 注入的 drag 脚本已经处理拖动与双击缩放；`core:window:default` 不含 `start_dragging`，不显式授权就完全拖不动。按钮等可点元素由脚本自己排除，不用另写拖动逻辑。 |
 | 拖出来的尺寸 | 侧栏宽度存一个 px 值（`sidebarWidth`），运行时写到 `:root` 的 CSS 变量；列表三列宽不落 `state.json`，按 `pageId` 记在内存里，拖哪块只改那块面板自己的内联变量 | 侧栏是全局布局，存盘合理；列宽是「这块面板现在怎么看」的临时视点——全局一份会让同一份界面互相打架，存盘还会让下次启动沿用上次的临时选择。名称列不存宽度，永远吃剩余，窄面板下不会被三列挤没。 |
-| 列表外观 | 行间距四档（20 / 24 / 28 / 34px）、文字大小三档（12 / 12.5 / 14px）、字重三档（常规 / 中等 / 加粗 = 400 / 500 / 600），字体是一个系统字体族名；四者都写到 `:root` 的 CSS 变量（`--row-h` / `--list-fs` / `--list-fw` / `--list-ff`）。行间区分固定为交替底色（偶数行浅底，`--row-alt`），不设开关 | 行高变化要重算虚拟滚动的 `top` 与容器高度，字号、字重与字体只是 CSS；字重挂在 `.list` 上，表头、图标名、分栏与行内重命名输入框一起继承，编辑页只跟随字体族；字体名进 CSS 时拼成 `"名字", 系统栈`，名字没装或写错自动落到默认栈。字体族从 `NSFontManager` 取（启动时主线程一次）；下拉顶部有搜索框、字段本身只读，检测不到的名字走列表末尾的「使用…」手动输入。行是绝对定位的虚滚动切片，交替底色按真实索引在 `rowHTML` / `searchRowHTML` 里加 `zebra` 类——`nth-child` 只会命中当前切片，对不上真实行号；底色写在 `:hover` / `.sel` 之前，悬停与选中自然覆盖。 |
+| 列表外观 | 行间距四档（20 / 24 / 28 / 34px）、文字大小三档（12 / 12.5 / 14px）、字重三档（细 / 常规 / 加粗 = 400 / 500 / 600，默认常规 500），字体是一个系统字体族名；四者都写到 `:root` 的 CSS 变量（`--row-h` / `--list-fs` / `--list-fw` / `--list-ff`）。行间区分固定为交替底色（偶数行浅底，`--row-alt`），不设开关 | 行高变化要重算虚拟滚动的 `top` 与容器高度，字号、字重与字体只是 CSS；字重挂在 `.list` 上，表头、图标名、分栏与行内重命名输入框一起继承，编辑页只跟随字体族；字体名进 CSS 时拼成 `"名字", 系统栈`，名字没装或写错自动落到默认栈。字体族从 `NSFontManager` 取（启动时主线程一次）；下拉顶部有搜索框、字段本身只读，检测不到的名字走列表末尾的「使用…」手动输入。行是绝对定位的虚滚动切片，交替底色按真实索引在 `rowHTML` / `searchRowHTML` 里加 `zebra` 类——`nth-child` 只会命中当前切片，对不上真实行号；底色写在 `:hover` / `.sel` 之前，悬停与选中自然覆盖。 |
 | 明暗 | 默认跟随系统（`prefers-color-scheme`），显式选择时用 `html[data-theme]` 覆盖同一套 CSS 变量，同时用 `setTheme` 把窗口外观钉到同一档（跟随系统时传 null） | 不引入第二套配色、切换只改一个属性；媒体查询兜底保证首帧就是系统外观。窗口材质、原生面板与 `color-scheme` 都按 AppKit 外观取亮/暗变体，不跟 `data-theme` 走——不同步的话「系统亮 + 应用暗」会把玻璃主题的缝画成一块白色材质板（ADR-0004）。 |
 | 界面语言 | 两套文案：简体中文（源码原样）与英文；偏好三档 `system` / `zh-Hans` / `en`，默认跟随系统。**源文案就是键**，中文零字典，英文只有一张表（前端 `ui/src/i18n.en.ts`，Rust `src/i18n/en.rs`）；切换即时生效、不重启 | 全部文案现在写死中文，按语义键重写要动 1000+ 个调用点、把 `THEME_LABEL` 这类纯数据表全改成键，还要重写断中文的旧用例；源文案为键时数据表留中文、展示点包一层 `t()` 即可，旧用例在默认中文下不用改（ADR-0014）。代价是改中文文案要同步改英文表的键，靠两个扫源码的测试兜底。 |
 | 强调色 | 只存一个 `#rrggbb`（空串＝内置海青），启动与切色写 `:root` 的 `--accent`；选中底色 `--accent-sel` 与淡底 `--accent-soft` 从它派生：同色相饱和度、亮度压到 ≤28%（白字压在选中行上 ≥5.5:1）/ 同色 13%（亮）或 20%（暗）透明 | 选中行压白字，亮度必须钉住而不是照搬原色；一根轴省掉「亮暗各挑一个」那一行，也免得切明暗再挑一次。六个预设按两套底色筛过（对底 ≥3:1），取色器取的色由用户自己负责。 |
@@ -596,7 +596,7 @@ type EditorDoc = {
 | `editorFontSize` / `editorWrap` | 编辑页正文 12 / 13 / 15 / 17px（缺省 13，等宽部分跟着小 1px）；长行是否自动折行（缺省开，关掉按原样横向滚）。全库各一份，不按面板拆 |
 | `doubleClickEdit` / `doubleClickPatterns` | 双击 / `⌘↓` / `⌘O` 默认用 Bay 编辑谁：类型族（`md` / `text` / `data` / `config` / `code`，非法值丢弃、缺省空数组＝全交给系统）、一行一条的文件名通配（`*` / `?`，不区分大小写，CRLF 统一成 LF） |
 | `newGroupMode` / `newGroupPath` | 新建面板区装什么：`current`（默认）\|`home`\|`agent`\|`welcome`\|`path`，非法值回 `current`；自定义路径只存绝对路径（写盘按 `~` 缩写、读回展开），空串或不是绝对路径按空串 |
-| `listDensity` / `listTextSize` / `listFontWeight` / `fontFamily` | 行高 20 / 24 / 28 / 34px（`ultra` 极致紧凑 / `compact` 紧凑 / `normal` 标准 / `comfy` 宽松），正文 12 / 12.5 / 14px；字重 `regular` 常规 400 / `medium` 中等 500 / `bold` 加粗 600（非法值回 `regular`）；字体族名（去引号、反斜杠与控制字符，限长 80；空串＝系统栈） |
+| `listDensity` / `listTextSize` / `listFontWeight` / `fontFamily` | 行高 20 / 24 / 28 / 34px（`ultra` 极致紧凑 / `compact` 紧凑 / `normal` 标准 / `comfy` 宽松），正文 12 / 12.5 / 14px；字重 `fine` 细 400 / `regular` 常规 500 / `bold` 加粗 600（非法值回 `regular`）；字体族名（去引号、反斜杠与控制字符，限长 80；空串＝系统栈） |
 | `sidebarWidth` | 夹在 `200`–`420`，缺省 `246` |
 | `terminalApp` / `editorApp` | bundle id，非字符串按空串读入；卸载后由前端回退到第一个可用项 |
 | `agentCommand` | 新 Agent 面板的默认启动命令；空串＝未配置（按预设判断显示名）。已有的面板用自己页面上的 `agent`，改这里只影响之后新建的面板 |
@@ -828,7 +828,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 
 ### 9.12 启动恢复
 
-读 `state.json` → 逐段校验：版本必须是 1；工作区、页面、面板区任何一段不合法就只降级那一段（未知页面、重复页面、空面板区、没有面板的临时页被丢弃，单叶子切分折叠，比例保留存下来的值）；只有旧字段 `layout` 时包成单面板区、`activeGroup: 0`；`activeGroup` 越界时收敛到合法范围；`focused` / `prevFocus` 不在当前面板区时退回当前面板区第一块面板。页面缺 `kind` 时按目录页读入，设置页的 `path`/`hist` 由 `kind` 补齐；固定标签缺 `pinPath` 时回退成当前 `path`（旧文件的唯一无损解释），非固定页丢弃 `pinPath`/`pinName`/`origin`。面板区旧格式是裸面板树、新格式是 `{ color, node }`，颜色缺失或撞色时按顺序补未用色。全局设置逐项校验，非法值各回默认：主题 `system`、图标 `bay`、视图 `list`、排序 `name`、启动不收起侧栏、侧栏宽度 `246`、行间距 `normal`（20 / 24 / 28 / 34）、字号 `normal`（12 / 12.5 / 14）、字重 `regular`（400 / 500 / 600）、字体空串（系统栈；其余字符串先清洗再存）、固定标签路径缩写 `fold`、冲突「每次询问」、默认固定标签开关全开（字段缺失按开处理；旧版「位置」总开关写 `false` 时迁移成六个开关全关）。旧文件里的 `colWidths` 直接忽略（列宽不再持久化）。启动后按 `theme` 写 `html[data-theme]`、按 `railStart` 定侧栏初始形态、把 `sidebarWidth` / 行间距 / 字号 / 字重 / 字体栈写到 `:root` 的 CSS 变量（`--sb-w` / `--row-h` / `--list-fs` / `--list-fw` / `--list-ff`），强调色自定义时再写 `--accent` / `--accent-sel` / `--accent-soft`（没设就摘掉内联值，回到样式表里那对海青）；表头三列宽不写 `:root`，由 `panes.ts` 按 `pageId` 写到拖过的那块面板上，没拖过的面板读 `:root` 的 `--c-date` / `--c-size` / `--c-kind` 缺省值。设置先读回、再判工作区：一个合法工作区都没有时只降级工作区，主题 / 侧栏宽度这些偏好保留（早退只发生在设置读回之后），随后装默认工作区回到「单工作区 + 家目录固定标签 + 单面板」。**读不回来就先备份**：JSON 解析失败由 Rust 的 `load_state` 挪成 `state.json.bak`；版本不认识或结构全坏由前端 `restoreState` 返回 false 后调 `backup_state`——接着的第一次写回会把原文件整个盖掉，不备份就是静默丢掉全部布局。Agent 页与结果页的内容不在 `state.json` 里，恢复时只剩空面板骨架。
+读 `state.json` → 逐段校验：版本必须是 1；工作区、页面、面板区任何一段不合法就只降级那一段（未知页面、重复页面、空面板区、没有面板的临时页被丢弃，单叶子切分折叠，比例保留存下来的值）；只有旧字段 `layout` 时包成单面板区、`activeGroup: 0`；`activeGroup` 越界时收敛到合法范围；`focused` / `prevFocus` 不在当前面板区时退回当前面板区第一块面板。页面缺 `kind` 时按目录页读入，设置页的 `path`/`hist` 由 `kind` 补齐；固定标签缺 `pinPath` 时回退成当前 `path`（旧文件的唯一无损解释），非固定页丢弃 `pinPath`/`pinName`/`origin`。面板区旧格式是裸面板树、新格式是 `{ color, node }`，颜色缺失或撞色时按顺序补未用色。全局设置逐项校验，非法值各回默认：主题 `system`、图标 `bay`、视图 `list`、排序 `name`、启动不收起侧栏、侧栏宽度 `246`、行间距 `normal`（20 / 24 / 28 / 34）、字号 `normal`（12 / 12.5 / 14）、字重 `regular` 常规 500（值域 400 / 500 / 600）、字体空串（系统栈；其余字符串先清洗再存）、固定标签路径缩写 `fold`、冲突「每次询问」、默认固定标签开关全开（字段缺失按开处理；旧版「位置」总开关写 `false` 时迁移成六个开关全关）。旧文件里的 `colWidths` 直接忽略（列宽不再持久化）。启动后按 `theme` 写 `html[data-theme]`、按 `railStart` 定侧栏初始形态、把 `sidebarWidth` / 行间距 / 字号 / 字重 / 字体栈写到 `:root` 的 CSS 变量（`--sb-w` / `--row-h` / `--list-fs` / `--list-fw` / `--list-ff`），强调色自定义时再写 `--accent` / `--accent-sel` / `--accent-soft`（没设就摘掉内联值，回到样式表里那对海青）；表头三列宽不写 `:root`，由 `panes.ts` 按 `pageId` 写到拖过的那块面板上，没拖过的面板读 `:root` 的 `--c-date` / `--c-size` / `--c-kind` 缺省值。设置先读回、再判工作区：一个合法工作区都没有时只降级工作区，主题 / 侧栏宽度这些偏好保留（早退只发生在设置读回之后），随后装默认工作区回到「单工作区 + 家目录固定标签 + 单面板」。**读不回来就先备份**：JSON 解析失败由 Rust 的 `load_state` 挪成 `state.json.bak`；版本不认识或结构全坏由前端 `restoreState` 返回 false 后调 `backup_state`——接着的第一次写回会把原文件整个盖掉，不备份就是静默丢掉全部布局。Agent 页与结果页的内容不在 `state.json` 里，恢复时只剩空面板骨架。
 
 ### 9.13 Agent 与翻译
 
@@ -1125,7 +1125,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 
 - 2026-12-01：界面语言简体中文 / English：源文案为键、前后端各一张英文表，偏好三档默认跟随系统，切换即时生效；原生菜单栏双语、Rust 错误与状态跟着走、帮助文档出英文版。
 
-- 2026-12-01：文件列表字重三档（常规 400 / 中等 500 / 加粗 600，`listFontWeight`），落到 `:root` 的 `--list-fw`，列表内表头、图标名、分栏与行内重命名一起跟随；默认常规等于原外观。
+- 2026-12-01：文件列表字重三档（细 400 / 常规 500 / 加粗 600，`listFontWeight`: `fine` / `regular` / `bold`），默认常规 500；落到 `:root` 的 `--list-fw`，列表内表头、图标名、分栏与行内重命名一起跟随。
 
 
 - 2026-12-01：编辑页里指向本地图片文件的链接也按图片渲染（`[a.jpg](路径)` 漏写 `!` 的写法）。
