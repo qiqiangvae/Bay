@@ -51,8 +51,8 @@ body {
   --sel-dim: rgba(0, 0, 0, 0.13);
   /* 侧栏宽度由 applySizes 写到 :root；三条列宽是没拖过的面板的默认值，拖过的面板自己写内联变量 */
   --sb-w: 246px; --rail-w: 80px; --c-date: 118px; --c-size: 76px; --c-kind: 96px;
-  /* 文件列表外观（行高 / 字号 / 字体栈）：同样由 applySizes 写，默认值与 state.ts 对齐 */
-  --row-h: 28px; --list-fs: 12.5px;
+  /* 文件列表外观（行高 / 字号 / 字重 / 字体栈）：同样由 applySizes 写，默认值与 state.ts 对齐 */
+  --row-h: 28px; --list-fs: 12.5px; --list-fw: 500;
   /* 拖动动效：一条缓动、三档时长——反馈 / 进出 / 落位。只给拖动相关的过渡用。 */
   --ease: cubic-bezier(0.2, 0.9, 0.3, 1); --d1: 110ms; --d2: 160ms;
   --list-ff: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
@@ -259,6 +259,11 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .win.rail .lights { padding-left: 0; height: 38px; }
 .win.rail .sb-resizer { display: none; }
 .win.rail .sb-top { padding: 0 6px; }
+/* 窄轨里搜索收成轨上一枚 36px 图标方块，文字与快捷键按钮都不留；
+   peek 浮层会把侧栏展成整宽，那时还是整条搜索，所以只压 :not(.peek) */
+.win.rail:not(.peek) .sbsearch { width: 36px; height: 36px; margin: 7px auto 2px; padding: 0; justify-content: center; border-radius: 10px; }
+.win.rail:not(.peek) .sbsearch span, .win.rail:not(.peek) .sbsearch kbd { display: none; }
+.win.rail:not(.peek) .sbsearch .g { width: 18px; height: 18px; }
 .win.rail .app-name, .win.rail #wsbar, .win.rail .ws-name, .win.rail .ws-chev, .win.rail .goto, .win.rail .sb-scroll { display: none; }
 .win.rail .ws-switch { flex-direction: column; gap: 9px; padding: 10px 0; border-top: 0.5px solid var(--line); }
 .win.rail .gear-side { flex-direction: column; gap: 9px; }
@@ -522,6 +527,14 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .dacts a:hover, .dfoot a:hover { text-decoration: underline; }
 .dmuted { color: var(--dim); font-size: 11.5px; }
 .dfoot { display: flex; flex-direction: column; gap: 4px; margin-top: 28px; padding-top: 12px; border-top: 0.5px solid var(--line); }
+/* 更新日志：一版一张卡，版本头自己排（正文里那句 `## Bay x.y.z` 已经砍掉）。 */
+.vcard { max-width: 640px; padding: 12px 15px 4px; border: 0.5px solid var(--line); border-radius: 10px; background: var(--list); }
+.vcard + .vcard { margin-top: 12px; }
+.vcard .vhead { display: flex; align-items: baseline; gap: 8px; font-size: 14px; font-weight: 600; letter-spacing: 0.2px; }
+.vcard .vdate { color: var(--dim); font-size: 11px; font-weight: 400; }
+.vcard .vtag { padding: 1px 6px; border-radius: 5px; background: var(--accent-soft); color: var(--accent); font-size: 10px; font-weight: 600; letter-spacing: 0.2px; }
+.vcard .vbody > :first-child { margin-top: 8px; }
+.vcard .vbody > :last-child { margin-bottom: 8px; }
 
 /* ===== 对话流 ===== */
 .chatline { max-width: 92%; padding: 7px 10px; border-radius: 9px; font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
@@ -777,7 +790,7 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 @container ph (max-width: 470px) {
   .maxchip .go { display: none; }
 }
-.list { flex: 1; overflow: auto; position: relative; font-family: var(--list-ff); }
+.list { flex: 1; overflow: auto; position: relative; font-family: var(--list-ff); font-weight: var(--list-fw); }
 .head { position: sticky; top: 0; z-index: 2; display: grid; grid-template-columns: var(--cols); height: 24px; align-items: center; padding-right: 10px; background: var(--bg-head); border-bottom: 0.5px solid var(--line); color: var(--dim); font-size: calc(var(--list-fs) - 1px); }
 .head > div { position: relative; display: flex; align-items: center; gap: 3px; padding-left: 8px; align-self: stretch; overflow: visible; white-space: nowrap; }
 /* 列宽手柄：14px 热区骑在列边界上（左右各 7px，满表头高）；指针一进表头三条缝先显形，压上去变强调色。 */
