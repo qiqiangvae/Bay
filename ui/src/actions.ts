@@ -284,7 +284,6 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     label: () => '演示模式',
     menuLabel: () => '演示模式…',
     hint: '⌘⇧P',
-    icon: () => I.pencil,
     enabled: (c) => c.page.kind === 'editor' && isMarkdownName(c.page.path),
   },
   viewChoice: { label: () => '显示方式', enabled: onDir },
