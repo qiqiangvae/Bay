@@ -3,6 +3,7 @@ import { docIcon } from './doc';
 import { abbrevPath, baseName, esc, fmtBytes, isWithin, pretty, samePath } from './format';
 import { darkIcon, darkLabel } from './actions';
 import { I, PLACE_ICON } from './icons';
+import { t } from './i18n';
 import * as L from './layout';
 import { NEW_GROUP_MODE_LABEL, hooks, isDark, store, viewOf, ws } from './state';
 import { hideTip } from './tip';
@@ -61,7 +62,7 @@ function pageItemHTML(page: Page, key: string): string {
   const focused = page.id === w.focused;
   const color = open ? groupColor(w, page.id) : null;
   // × 只在悬浮这一行或这一行是选中标签时出现（见 style.css 的 .pageclose）。
-  const close = open ? `<button class="pageclose" data-closepage="${page.id}" title="关闭标签 ⌘W">×</button>` : '';
+  const close = open ? `<button class="pageclose" data-closepage="${page.id}" title="${esc(t('关闭标签 ⌘W'))}">×</button>` : '';
   // 非目录页（设置 / Agent / 结果）没有路径，不参与漂移与拖放。
   const nonDir = page.kind !== 'dir';
   const icon = pageIcon(page);
@@ -69,10 +70,16 @@ function pageItemHTML(page: Page, key: string): string {
   const name = pageName(page);
   // 第二块只在「在面板区里且当前路径 ≠ 固定路径」时出现。
   const drift = page.pinned && !nonDir && open && page.path !== page.pinPath;
+  const pinShown = pretty(page.pinPath, store.home);
   const tip = nonDir
-    ? `${shellPageName(page)}（没有目录）`
+    ? t('{name}（没有目录）', { name: shellPageName(page) })
     : page.pinned
-      ? `${name} — ${pretty(page.pinPath, store.home)}${drift ? ` · 当前 ${pretty(page.path, store.home)}` : open ? '' : '（点击打开）'}`
+      ? t('{name} — {path}', { name, path: pinShown }) +
+        (drift
+          ? t(' · 当前 {path}', { path: pretty(page.path, store.home) })
+          : open
+            ? ''
+            : t('（点击打开）'))
       : pretty(page.path, store.home);
   const blocks =
     `<span class="pn">${esc(name)}</span>` +
@@ -87,11 +94,11 @@ function pageItemHTML(page: Page, key: string): string {
   const drop = trash ? ' data-drop data-drop-trash="1"' : open && !nonDir ? ` data-drop data-drop-dir="${esc(page.path)}"` : '';
   // 固定标记：固定标签都画，开 / 关都画——单列里固定行与临时行只看这一枚；关着的固定行没有
   // 组色、没有 ×，少了它就只剩「名字」，和临时行只差一个底色。
-  const mark = page.pinned ? `<span class="pinmark" title="固定标签">${I.pin}</span>` : '';
+  const mark = page.pinned ? `<span class="pinmark" title="${esc(t('固定标签'))}">${I.pin}</span>` : '';
   // 这枚标签上压着一轮没看过的回复：行尾一枚点（× 出现时它在左边），切回这枚标签才灭。
   const attn = hasAttention(page.id);
   const dot = attn ? '<span class="attn" aria-hidden="true"></span>' : '';
-  return `<div class="${cls}"${gc} data-page="${page.id}"${drop} title="${esc(tip)}${attn ? ' · 有新回复' : ''}">
+  return `<div class="${cls}"${gc} data-page="${page.id}"${drop} title="${esc(tip)}${attn ? esc(t(' · 有新回复')) : ''}">
       <span class="g">${icon}</span><span class="nm${drift ? ' two' : ''}">${blocks}</span>${dot}${mark}${close}${key}
     </div>`;
 }
@@ -102,8 +109,10 @@ function railLabel(page: Page, open: boolean): { title: string; sub: string } {
   if (page.kind !== 'dir') return { title, sub: '' };
   if (!page.pinned) return { title, sub: pretty(page.path, store.home) };
   const pin = pretty(page.pinPath, store.home);
-  if (!open) return { title, sub: `${pin} · 点击打开` };
-  if (page.path !== page.pinPath) return { title, sub: `固定 ${pin} → 现在 ${pretty(page.path, store.home)}` };
+  if (!open) return { title, sub: t('{pin} · 点击打开', { pin }) };
+  if (page.path !== page.pinPath) {
+    return { title, sub: t('固定 {pin} → 现在 {now}', { pin, now: pretty(page.path, store.home) }) };
+  }
   return { title, sub: pin };
 }
 
@@ -118,7 +127,7 @@ function railItemHTML(page: Page): string {
   const drift = page.pinned && page.kind === 'dir' && open && page.path !== page.pinPath;
   const gc = color ? ` data-gc="${color}"` : '';
   // 没有文字行：没看过的回复点压在图块右上角（右下角是「固定标签漂走了」那枚角标的地盘）。
-  const hint = attn ? `${title} · 有新回复` : title;
+  const hint = attn ? t('{name} · 有新回复', { name: title }) : title;
   return `<button type="button" class="page-item rtile${focused ? ' focused' : ''}${drift ? ' drift' : ''}${attn ? ' attn' : ''}"${gc} data-page="${page.id}" aria-label="${esc(sub ? `${hint} — ${sub}` : hint)}" data-tip="${esc(hint)}" data-sub="${esc(sub)}"><span class="g">${pageIcon(page)}</span></button>`;
 }
 
@@ -140,7 +149,7 @@ export function renderSidebar(): void {
     (store.workspaces.length > 1 && store.workspaces.length <= INLINE_DOTS_MAX
       ? '<div class="ws-inline" id="wsdots"></div>'
       : '') +
-    `<button class="ws-title" data-act="wsmenu" title="工作区菜单">
+    `<button class="ws-title" data-act="wsmenu" title="${esc(t('工作区菜单'))}">
       <span class="ws-name">${esc(w.name)}</span>
       <span class="ws-chev">${I.chevD}</span>
     </button>`;
@@ -201,8 +210,8 @@ export function renderSidebar(): void {
   let html = zone('pin', pinHTML);
   html += zone('temp', tempHTML);
   // 新建入口是列表最后一行：和标签同高、同圆角，带 + 与快捷键，点了就多一个面板区。
-  const newTip = `新建面板区（${NEW_GROUP_MODE_LABEL[store.newGroupMode]}）⌘T`;
-  html += `<button class="page-add" data-newgroup="1" title="${esc(newTip)}">${I.plus}<span class="nm">新建面板区</span><kbd>⌘T</kbd></button>`;
+  const newTip = t('新建面板区（{mode}）⌘T', { mode: t(NEW_GROUP_MODE_LABEL[store.newGroupMode]) });
+  html += `<button class="page-add" data-newgroup="1" title="${esc(newTip)}">${I.plus}<span class="nm">${esc(t('新建面板区'))}</span><kbd>⌘T</kbd></button>`;
   nav.innerHTML = html;
 
   // 窄轨：固定标签一枚一枚排，锚行带着同组标签时套一块组色底 → 没有固定标签的面板区 → 轨尾 ＋。
@@ -223,7 +232,7 @@ export function renderSidebar(): void {
   rail += looseGroups()
     .map(({ index, rows }) => railGroup(index, rows))
     .join('');
-  rail += `<button type="button" class="page-item rtile plus" data-newgroup="1" data-tip="新建面板区" data-sub="⌘T" aria-label="新建面板区 ⌘T"><span class="g">${I.plus}</span></button>`;
+  rail += `<button type="button" class="page-item rtile plus" data-newgroup="1" data-tip="${esc(t('新建面板区'))}" data-sub="⌘T" aria-label="${esc(t('新建面板区 ⌘T'))}"><span class="g">${I.plus}</span></button>`;
   railEl.innerHTML = rail;
 
   // 底栏：只留一撮窗口控件——主题快捷切换、收放上下栏、会话、帮助、设置，设置收在最右。
@@ -231,7 +240,7 @@ export function renderSidebar(): void {
   // 工作区色点已经搬到上面（少时并进标题行、多时独占跑马灯行），这里不再画点。
   const dark = isDark();
   const darkTip = darkLabel(dark, store.theme);
-  const chromeTip = store.hideChrome ? '显示工具栏与状态栏' : '隐藏工具栏与状态栏';
+  const chromeTip = store.hideChrome ? t('显示工具栏与状态栏') : t('隐藏工具栏与状态栏');
   const here = (kind: Page['kind']) => (w.pages.find((p) => p.id === w.focused)?.kind === kind ? ' on' : '');
   wsswitch.innerHTML =
     `<span class="ws-side gear-side">` +
@@ -240,10 +249,10 @@ export function renderSidebar(): void {
     // 工具栏与状态栏一起收：面板吃满整块，这颗按钮永远在，再点收回。
     `<button class="space-gear" data-act="chrome" aria-label="${chromeTip}" data-tip="${chromeTip}" aria-pressed="${store.hideChrome}">${I.frame}</button>` +
     // 会话、帮助、设置都是全局页：会话与设置在工具栏上也有，帮助只有这一处常驻入口。
-    `<button class="space-gear${here('sessions')}" data-act="sessions" aria-label="会话 ⌘⇧A" data-tip="会话 ⌘⇧A">${I.convo}</button>` +
-    `<button class="space-gear${here('doc')}" data-act="help" aria-label="帮助" data-tip="帮助">${I.help}</button>` +
+    `<button class="space-gear${here('sessions')}" data-act="sessions" aria-label="${esc(t('会话 ⌘⇧A'))}" data-tip="${esc(t('会话 ⌘⇧A'))}">${I.convo}</button>` +
+    `<button class="space-gear${here('doc')}" data-act="help" aria-label="${esc(t('帮助'))}" data-tip="${esc(t('帮助'))}">${I.help}</button>` +
     // 设置固定在右端收尾：这一撮里它最常用，位置别跟着别的控件走。
-    `<button class="space-gear${here('settings')}" data-act="settings" aria-label="设置 ⌘," data-tip="设置 ⌘,">${I.gear}</button>` +
+    `<button class="space-gear${here('settings')}" data-act="settings" aria-label="${esc(t('设置 ⌘,'))}" data-tip="${esc(t('设置 ⌘,'))}">${I.gear}</button>` +
     `</span>`;
 
   renderDots();
@@ -265,7 +274,7 @@ function renderDots(): void {
     .map((workspace, i) => {
       const distance = Math.abs(i - store.wsIndex);
       const opacity = i === store.wsIndex ? 1 : Math.max(0.16, 0.5 - (distance - 1) * 0.12);
-      const hint = i < 9 ? `（Ctrl+${i + 1}）` : '';
+      const hint = i < 9 ? t('（Ctrl+{n}）', { n: i + 1 }) : '';
       return `<button class="space-dot${i === store.wsIndex ? ' on' : ''}" data-ws="${i}" style="--c:${COLOR_HEX[workspace.color]};opacity:${opacity}" title="${esc(workspace.name)}${hint}"></button>`;
     })
     .join('');
@@ -296,15 +305,15 @@ export function opStatusHTML(running: RunningOp): string {
   const percent = running.total > 0 ? Math.min(100, Math.round((running.done / running.total) * 100)) : 0;
   const indeterminate = !running.scanning && running.total === 0;
   const text = running.scanning
-    ? '扫描中'
+    ? t('扫描中')
     : indeterminate
-      ? `已写入 ${fmtBytes(running.done)}`
+      ? t('已写入 {bytes}', { bytes: fmtBytes(running.done) })
       : `${percent}%`;
   const bar = indeterminate
     ? '<span class="opbar indet"><i></i></span>'
     : `<span class="opbar"><i style="width:${running.scanning ? 8 : percent}%"></i></span>`;
   return `<span class="op"><span>${esc(running.label)} ${text}</span>${bar}
-        <button class="opcancel" data-op-cancel="${running.opId}" title="取消操作">取消</button></span>`;
+        <button class="opcancel" data-op-cancel="${running.opId}" title="${esc(t('取消操作'))}">${esc(t('取消'))}</button></span>`;
 }
 
 export function renderStatus(running: RunningOp | null, handing: string | null = null): void {
@@ -318,7 +327,12 @@ export function renderStatus(running: RunningOp | null, handing: string | null =
   }
   const panes = paneCount(w);
   const groups = groupCount(w);
-  const paneText = groups > 1 ? `${groups} 面板区 · ${panes} 面板` : panes > 1 ? `${panes} 面板` : '单栏';
+  const paneText =
+    groups > 1
+      ? t('{groups} 面板区 · {panes} 面板', { groups, panes })
+      : panes > 1
+        ? t('{panes} 面板', { panes })
+        : t('单栏');
   if (page.kind === 'editor') {
     // 编辑页：类型、编码、行数、存盘状态；右侧仍是工作区与面板数。
     el.innerHTML = `<span class="identity">${I.doc}${esc(shellPageName(page))}</span><span>${esc(hooks.editorLine(page.id))}</span>` +
@@ -348,8 +362,8 @@ export function renderStatus(running: RunningOp | null, handing: string | null =
   if (view.search) {
     const state = view.search;
     const count = state.results.length;
-    const lead = state.running ? '搜索中…' : `已找到 ${count} 项`;
-    const skipped = state.skippedCount ? ` · 已跳过 ${state.skippedCount} 个目录` : '';
+    const lead = state.running ? t('搜索中…') : t('已找到 {n} 项', { n: count });
+    const skipped = state.skippedCount ? t(' · 已跳过 {n} 个目录', { n: state.skippedCount }) : '';
     el.innerHTML = `<span class="path">${esc(state.query)}</span>
       <span>${lead}${skipped}</span>
       <span class="right"><span>${esc(w.name)}</span></span>`;
@@ -360,12 +374,12 @@ export function renderStatus(running: RunningOp | null, handing: string | null =
   const capacity = capacityFor(page.path);
   const right = [
     `<span>${esc(w.name)}</span>`,
-    `<span>${paneText}${capacity === null ? '' : ` · 可用 ${fmtBytes(capacity)}`}</span>`,
+    `<span>${paneText}${capacity === null ? '' : t(' · 可用 {bytes}', { bytes: fmtBytes(capacity) })}</span>`,
   ].join('');
 
   const opHTML = running ? opStatusHTML(running) : '';
 
   el.innerHTML = `<span class="path">${esc(pretty(page.path, store.home))}</span>
-    <span>${count} 项${selected ? ` · 已选 ${selected} 项` : ''}${handing ? ` · ${esc(handing)}` : ''}</span>
+    <span>${t('{n} 项', { n: count })}${selected ? t(' · 已选 {n} 项', { n: selected }) : ''}${handing ? ` · ${esc(handing)}` : ''}</span>
     <span class="right">${opHTML}${right}</span>`;
 }

@@ -9,6 +9,7 @@
 import { agentRuntimeOf, conversationTitleOf, pageIdOfCard, runningRequestId } from './agent';
 import { agentPaneLabel } from './agentpresets';
 import { esc } from './format';
+import { t } from './i18n';
 import { I } from './icons';
 import { paneIds } from './layout';
 import { paneChromeHTML } from './panehead';
@@ -33,12 +34,12 @@ type SessionState = { key: 'run' | 'busy' | 'idle' | 'sleep'; label: string };
 function stateOf(page: Page): SessionState {
   const command = pageAgent(page);
   const turn = runningRequestId(command);
-  if (turn && pageIdOfCard(turn) === page.id) return { key: 'run', label: '回复中' };
+  if (turn && pageIdOfCard(turn) === page.id) return { key: 'run', label: t('回复中') };
   const runtime = agentRuntimeOf(command);
-  if (runtime.connecting) return { key: 'busy', label: '连接中' };
-  if (runtime.connected) return { key: 'idle', label: '空闲' };
+  if (runtime.connecting) return { key: 'busy', label: t('连接中') };
+  if (runtime.connected) return { key: 'idle', label: t('空闲') };
   // 进程断开不等于会话没了：存档还在，发一条消息会自动重连并接回上文。
-  return { key: 'sleep', label: '休眠' };
+  return { key: 'sleep', label: t('休眠') };
 }
 
 /** 位置那一格：面板区 N · 第 k 块（色点＝那块面板区的颜色）；只装一块时不写「第几块」。 */
@@ -48,8 +49,9 @@ function locationHTML(workspace: Workspace, page: Page): string {
   const group = workspace.groups[index];
   const ordinal = groupOrder(workspace).indexOf(index) + 1;
   const panes = paneIds(group.node);
-  const block = panes.length > 1 ? ` · 第 ${panes.indexOf(page.id) + 1} 块` : '';
-  return `<span class="swhere" style="--c:${COLOR_HEX[group.color]}" title="面板区 ${ordinal}${block}"><i class="gdot"></i>面板区 ${ordinal}${block}</span>`;
+  const block = panes.length > 1 ? ` · ${t('第 {n} 块', { n: panes.indexOf(page.id) + 1 })}` : '';
+  const groupLabel = t('面板区 {n}', { n: ordinal });
+  return `<span class="swhere" style="--c:${COLOR_HEX[group.color]}" title="${groupLabel}${block}"><i class="gdot"></i>${groupLabel}${block}</span>`;
 }
 
 /** 这一行的面板是不是正握着键盘：同一工作区、同一面板区、同一块。 */
@@ -65,8 +67,8 @@ function confirmHTML(page: Page): string {
   const title = esc(pageTitle(page));
   return `<li class="srow confirm" data-sessconfirm="${page.id}">
         <i class="cwarn" aria-hidden="true">!</i>
-        <div class="sconf"><b>删除「${title}」？</b><span>关掉那块 Agent 面板，对话存档一起删掉，不能撤销。</span></div>
-        <div class="sconfacts"><button class="ghostbtn" data-sesscancel="1">取消</button><button class="dangerbtn" data-sessok="${page.id}" aria-label="确认删除会话「${title}」">删除</button></div>
+        <div class="sconf"><b>${t('删除「{title}」？', { title })}</b><span>${t('关掉那块 Agent 面板，对话存档一起删掉，不能撤销。')}</span></div>
+        <div class="sconfacts"><button class="ghostbtn" data-sesscancel="1">${t('取消')}</button><button class="dangerbtn" data-sessok="${page.id}" aria-label="${t('确认删除会话「{title}」', { title })}">${t('删除')}</button></div>
       </li>`;
 }
 
@@ -74,24 +76,24 @@ function confirmHTML(page: Page): string {
 function tailHTML(page: Page, state: SessionState, title: string): string {
   const runtime = agentRuntimeOf(pageAgent(page));
   const chip = runtime.sessionError
-    ? `<span class="schip auth" title="${esc(runtime.sessionError)}">需要登录</span>`
+    ? `<span class="schip auth" title="${esc(runtime.sessionError)}">${t('需要登录')}</span>`
     : `<span class="schip${state.key === 'run' ? ' run' : ''}">${state.label}</span>`;
-  return `<div class="stail">${chip}<button class="sdel" data-sessdel="${page.id}" title="删除会话" aria-label="删除会话「${esc(title)}」">${I.trash}</button></div>`;
+  return `<div class="stail">${chip}<button class="sdel" data-sessdel="${page.id}" title="${t('删除会话')}" aria-label="${t('删除会话「{title}」', { title: esc(title) })}">${I.trash}</button></div>`;
 }
 
 function rowHTML(workspace: Workspace, page: Page): string {
   if (pending === page.id) return confirmHTML(page);
   const state = stateOf(page);
   const title = pageTitle(page);
-  const blank = title === NEW_SESSION;
+  const blank = title === newSessionLabel();
   const where = esc(`${workspace.name} · ${locationName(workspace, page)}`);
-  const label = esc(`定位到 ${where} 的 Agent 会话「${title}」`);
+  const label = esc(t('定位到 {where} 的 Agent 会话「{title}」', { where, title }));
   return `<li class="srow" data-st="${state.key}" data-page="${page.id}">
         <button class="srowhit" data-sessjump="${page.id}" aria-label="${label}"></button>
         <i class="sdot"></i>
         <div class="sline">
-          <span class="stitle${blank ? ' blank' : ''}">${esc(title)}</span>
-          ${isCurrent(workspace, page) ? '<span class="snow">当前</span>' : ''}
+          <span class="stitle${blank ? ' blank' : ''}">${esc(blank ? t('新会话') : title)}</span>
+          ${isCurrent(workspace, page) ? `<span class="snow">${t('当前')}</span>` : ''}
         </div>
         ${locationHTML(workspace, page)}
         ${agentCell(page)}
@@ -102,11 +104,13 @@ function rowHTML(workspace: Workspace, page: Page): string {
 /** 缩略的「工作区 › 面板区 N · 第 k 块」，只给人读的气泡（aria-label 用）。 */
 function locationName(workspace: Workspace, page: Page): string {
   const index = groupIndexOf(workspace, page.id);
-  if (index < 0) return '不在面板区里';
+  if (index < 0) return t('不在面板区里');
   const group = workspace.groups[index];
   const ordinal = groupOrder(workspace).indexOf(index) + 1;
   const panes = paneIds(group.node);
-  return panes.length > 1 ? `面板区 ${ordinal} 第 ${panes.indexOf(page.id) + 1} 块` : `面板区 ${ordinal}`;
+  return panes.length > 1
+    ? t('面板区 {n} 第 {k} 块', { n: ordinal, k: panes.indexOf(page.id) + 1 })
+    : t('面板区 {n}', { n: ordinal });
 }
 
 /**
@@ -116,12 +120,12 @@ function locationName(workspace: Workspace, page: Page): string {
 function agentCell(page: Page): string {
   const command = pageAgent(page);
   const name = agentPaneLabel(command, agentRuntimeOf(command).name);
-  const hint = `${name}：这块面板现在归它跑`;
+  const hint = t('{name}：这块面板现在归它跑', { name });
   return `<span class="sagent" title="${esc(hint)}">${esc(name)}</span>`;
 }
 
-/** 「第一条用户消息的前 16 字」由 `conversationTitleOf` 给，还没写过就是「新会话」。 */
-const NEW_SESSION = '新会话';
+/** 「第一条用户消息的前 16 字」由 `conversationTitleOf` 给，还没写过就是「新会话」（按界面语言生成）。 */
+const newSessionLabel = (): string => t('新会话');
 
 function pageTitle(page: Page): string {
   return conversationTitleOf(page.id);
@@ -135,17 +139,17 @@ function sectionHTML(workspace: Workspace, pages: Page[]): string {
 }
 
 function summaryHTML(pages: Page[]): string {
-  if (!pages.length) return '还没有会话';
+  if (!pages.length) return t('还没有会话');
   const running = pages.filter((page) => stateOf(page).key === 'run').length;
-  return `${pages.length} 个会话${running ? ` · ${running} 个在回复` : ''}`;
+  return `${t('{n} 个会话', { n: pages.length })}${running ? ` · ${t('{n} 个在回复', { n: running })}` : ''}`;
 }
 
 function headHTML(pageId: string, pages: Page[]): string {
   return `<div class="sethead">
-        <span class="ttl">${I.convo}会话</span>
+        <span class="ttl">${I.convo}${t('会话')}</span>
         <span class="ssum">${esc(summaryHTML(pages))}</span>
         <span class="sp"></span>
-        <button class="snew" data-sessnew="1">${I.plus}新会话</button>
+        <button class="snew" data-sessnew="1">${I.plus}${t('新会话')}</button>
         ${paneChromeHTML(pageId)}
       </div>`;
 }
@@ -158,7 +162,7 @@ export function sessionsPaneHTML(pageId: string): string {
   const pages = groups.flatMap((group) => group.pages);
   const body = pages.length
     ? groups.map((group) => sectionHTML(group.workspace, group.pages)).join('')
-    : `<div class="sempty">${I.convo}<b>还没有 Agent 会话</b><p>Agent 会话跟着面板走：开一块 Agent 面板，这里就多一行。</p><button class="snew" data-sessnew="1">打开 Agent 面板</button></div>`;
+    : `<div class="sempty">${I.convo}<b>${t('还没有 Agent 会话')}</b><p>${t('Agent 会话跟着面板走：开一块 Agent 面板，这里就多一行。')}</p><button class="snew" data-sessnew="1">${t('打开 Agent 面板')}</button></div>`;
   return `<section class="pane${ws().focused === pageId ? ' focused' : ''} sess" data-pane="${pageId}">
       ${headHTML(pageId, pages)}
       <div class="sessbody">${body}</div>

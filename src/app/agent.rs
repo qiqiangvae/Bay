@@ -15,6 +15,7 @@ use agent_client_protocol::{
     on_receive_notification, on_receive_request, AcpAgent, AcpAgentConfig, Agent, Client,
     LineDirection,
 };
+use crate::i18n::t;
 use serde::Serialize;
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -350,7 +351,7 @@ pub async fn agent_start(
     let session_prompt = session_prompt_of(&environment, &rules);
     let command = command.trim().to_string();
     if command.is_empty() {
-        return Err("启动命令不能为空".to_string());
+        return Err(t("启动命令不能为空", &[]));
     }
     // 这条命令已经连着就复用：同一命令的几块面板不该互相把连接重启一遍。
     if state
@@ -529,7 +530,7 @@ pub async fn agent_start(
 
         if !startup_announced.load(Ordering::Acquire) {
             let message = match &result {
-                Ok(()) => "agent 启动失败".to_string(),
+                Ok(()) => t("agent 启动失败", &[]),
                 Err(err) => err.to_string(),
             };
             // 协议层的错误只有一句英文；真正说清原因的是子进程的 stderr，一起交上去。
@@ -553,7 +554,7 @@ pub async fn agent_start(
     match startup_rx.recv().await {
         Some(Ok(())) => Ok(()),
         Some(Err(message)) => Err(message),
-        None => Err("agent 启动失败".to_string()),
+        None => Err(t("agent 启动失败", &[])),
     }
 }
 
@@ -595,13 +596,13 @@ pub fn agent_prompt(
     let (connection, session, generation, system_prompt_ok) = {
         let mut inner = slot.lock().unwrap();
         if inner.turn.is_some() {
-            return Err("上一轮还没结束".to_string());
+            return Err(t("上一轮还没结束", &[]));
         }
         if !inner.connected {
-            return Err("agent 未启动".to_string());
+            return Err(t("agent 未启动", &[]));
         }
         let Some(connection) = inner.connection.clone() else {
-            return Err("agent 未启动".to_string());
+            return Err(t("agent 未启动", &[]));
         };
         inner.turn = Some(request_id.clone());
         inner.turn_path = path;
@@ -714,13 +715,13 @@ pub async fn agent_config_set(
     let (connection, session, generation, boolean) = {
         let inner = slot.lock().unwrap();
         if !inner.connected {
-            return Err("agent 未启动".to_string());
+            return Err(t("agent 未启动", &[]));
         }
         let Some(connection) = inner.connection.clone() else {
-            return Err("agent 未启动".to_string());
+            return Err(t("agent 未启动", &[]));
         };
         let Some(session) = inner.sessions.get(&page).cloned() else {
-            return Err("会话还没建立：先发一条消息".to_string());
+            return Err(t("会话还没建立：先发一条消息", &[]));
         };
         let boolean = inner
             .config
@@ -847,7 +848,7 @@ pub fn agent_permission(
     if id != permission_id {
         // 已经换成下一条了：这条放回去，别把别人的回话吃掉。
         inner.permission = Some((id, reply));
-        return Err("这次授权已经失效".to_string());
+        return Err(t("这次授权已经失效", &[]));
     }
     let _ = reply.send(option_id);
     Ok(())
@@ -933,7 +934,7 @@ fn permission_title(request: &RequestPermissionRequest) -> String {
         .clone()
         .filter(|title| !title.is_empty())
         .or_else(|| fields.name.clone().filter(|name| !name.is_empty()))
-        .unwrap_or_else(|| "agent 请求确认".to_string())
+        .unwrap_or_else(|| t("agent 请求确认", &[]))
 }
 
 /// 一行补充：受影响的第一个路径；没有就空着。
@@ -1651,7 +1652,7 @@ fn finish(
     result: Result<(), agent_client_protocol::Error>,
 ) {
     let message = match &result {
-        Ok(()) => "agent 已退出".to_string(),
+        Ok(()) => t("agent 已退出", &[]),
         Err(err) => with_stderr_tail(app, agent, err.to_string()),
     };
     let state = app.state::<AgentState>();

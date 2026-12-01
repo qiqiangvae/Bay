@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import type { Entry } from './types';
 
 /**
@@ -19,9 +20,9 @@ export function kindSummary(entries: Entry[]): string {
   const files = entries.filter((e) => e.kind !== 'dir').length;
   const dirs = entries.length - files;
   const parts: string[] = [];
-  if (files) parts.push(`${files} 个文件`);
-  if (dirs) parts.push(`${dirs} 个文件夹`);
-  return parts.join('、');
+  if (files) parts.push(t('{n} 个文件', { n: files }));
+  if (dirs) parts.push(t('{n} 个文件夹', { n: dirs }));
+  return parts.join(t('、'));
 }
 
 /**

@@ -1,4 +1,5 @@
 use crate::core::error::FsError;
+use crate::i18n::t;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyClass, NSObject};
 use objc2::{define_class, msg_send, sel, AnyThread};
@@ -23,7 +24,7 @@ pub fn set_folder_default(bundle: &str) -> Result<(), FsError> {
     if !output.status.success() {
         let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
         return Err(FsError::invalid(if stderr.is_empty() {
-            "写入系统默认应用失败".to_string()
+            t("写入系统默认应用失败", &[])
         } else {
             stderr
         }));

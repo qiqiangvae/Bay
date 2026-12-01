@@ -7,6 +7,7 @@
  * 设置页和面板空态共用同一条行渲染。
  */
 import { esc } from './format';
+import { t } from './i18n';
 import { ipc, type AgentProbe } from './ipc';
 
 export type AgentPresetId = 'codex' | 'claude' | 'dsh' | 'opencode';
@@ -79,8 +80,8 @@ export function agentCommandLabel(command: string): string {
   const preset = presetByCommand(command);
   if (preset) return preset.name;
   const key = norm(command);
-  if (!key) return '未配置';
-  return `自定义 · ${key.split(' ')[0]}`;
+  if (!key) return t('未配置');
+  return t('自定义 · {word}', { word: key.split(' ')[0] });
 }
 
 /** 选中某个内置项时的命令。 */
@@ -162,7 +163,7 @@ export function agentRowState(
         return {
           word: '本机没找到',
           mark: 'off',
-          detail: availability.needsNode ? '缺 Node' : '',
+          detail: availability.needsNode ? t('缺 Node') : '',
           err: false,
           locked: true,
         };
@@ -206,17 +207,17 @@ export function agentRowHTML(preset: AgentPreset, current: boolean, link: AgentL
   const copy = (text: string | undefined, label: string): string =>
     text ? `<button class="linkbtn" data-agentcopy="${esc(text)}">${label}</button>` : '';
   let action = '';
-  if (state.err) action = '<button class="linkbtn" data-agentretry="1">重试</button>';
-  else if (state.word === '需登录') action = copy(preset.login, '登录命令');
-  else if (state.locked) action = copy(preset.install, '安装命令');
+  if (state.err) action = `<button class="linkbtn" data-agentretry="1">${t('重试')}</button>`;
+  else if (state.word === '需登录') action = copy(preset.login, t('登录命令'));
+  else if (state.locked) action = copy(preset.install, t('安装命令'));
   const detail = state.detail ? ` title="${esc(state.detail)}"` : '';
   return (
     `<div class="agentrow${current ? ' on' : ''}">` +
     `<span class="nm">${esc(preset.name)}</span>` +
     `<span class="ev${state.err ? ' err' : ''}"${detail}><span class="t">${esc(state.detail)}</span>${action}</span>` +
-    `<span class="stcol"><span class="st"><span class="adot ${state.mark}"></span>${esc(state.word)}</span></span>` +
+    `<span class="stcol"><span class="st"><span class="adot ${state.mark}"></span>${esc(t(state.word))}</span></span>` +
     `<button class="switch${current ? ' on' : ''}" role="switch" aria-checked="${current}"` +
-    ` aria-label="用 ${esc(preset.name)}" data-agentswitch="${preset.id}"${state.locked ? ' disabled' : ''}></button>` +
+    ` aria-label="${esc(t('用 {name}', { name: preset.name }))}" data-agentswitch="${preset.id}"${state.locked ? ' disabled' : ''}></button>` +
     `</div>`
   );
 }

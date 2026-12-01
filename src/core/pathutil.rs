@@ -1,6 +1,7 @@
 //! 路径比较与命名规则。macOS 卷大小写不敏感且可能返回 NFD，比较前统一 NFC + 小写折叠。
 
 use crate::core::error::FsError;
+use crate::i18n::t;
 use std::collections::HashSet;
 use std::path::Path;
 use unicode_normalization::UnicodeNormalization;
@@ -38,13 +39,13 @@ pub fn is_within(child: &str, ancestor: &str) -> bool {
 /// 命令入口统一校验：绝对路径、不含 NUL。
 pub fn validate_path(path: &str) -> Result<(), FsError> {
     if path.is_empty() {
-        return Err(FsError::invalid("路径为空"));
+        return Err(FsError::invalid(t("路径为空", &[])));
     }
     if !path.starts_with('/') {
-        return Err(FsError::invalid(format!("需要绝对路径：{path}")));
+        return Err(FsError::invalid(t("需要绝对路径：{path}", &[("path", path)])));
     }
     if path.contains('\0') {
-        return Err(FsError::invalid("路径包含非法字符"));
+        return Err(FsError::invalid(t("路径包含非法字符", &[])));
     }
     Ok(())
 }
@@ -55,16 +56,16 @@ pub fn is_hidden_name(name: &str) -> bool {
 
 pub fn validate_name(name: &str) -> Result<(), FsError> {
     if name.is_empty() {
-        return Err(FsError::invalid("名称不能为空"));
+        return Err(FsError::invalid(t("名称不能为空", &[])));
     }
     if name == "." || name == ".." {
-        return Err(FsError::invalid("名称不能是 . 或 .."));
+        return Err(FsError::invalid(t("名称不能是 . 或 ..", &[])));
     }
     if name.contains('/') || name.contains(':') || name.contains('\0') {
-        return Err(FsError::invalid("名称不能包含「/」或「:」"));
+        return Err(FsError::invalid(t("名称不能包含「/」或「:」", &[])));
     }
     if name.len() > 255 {
-        return Err(FsError::invalid("名称过长"));
+        return Err(FsError::invalid(t("名称过长", &[])));
     }
     Ok(())
 }

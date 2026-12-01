@@ -1,6 +1,7 @@
 import { StateField, type EditorState } from '@codemirror/state';
 import { Decoration, WidgetType, type DecorationSet } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
+import { t } from './i18n';
 import { imageDataUrl, imagePathOf, resolveImagePath } from './mdimg';
 
 /**
@@ -59,7 +60,7 @@ class ImageWidget extends WidgetType {
     // 外链（http / data）不替用户去取：一张笔记里的图不该带来网络请求。
     if (!this.path) {
       box.classList.add('broken');
-      box.textContent = `图片：${this.alt || this.raw}`;
+      box.textContent = t('图片：{name}', { name: this.alt || this.raw });
       return box;
     }
     const img = document.createElement('img');
@@ -67,7 +68,7 @@ class ImageWidget extends WidgetType {
     void imageDataUrl(this.path).then((url) => {
       if (!url) {
         box.classList.add('broken');
-        box.textContent = `图片：${this.alt || fileName(this.path ?? '')}`;
+        box.textContent = t('图片：{name}', { name: this.alt || fileName(this.path ?? '') });
         return;
       }
       img.src = url;

@@ -10,6 +10,7 @@
 use crate::core::error::{ErrorCode, FsError};
 use crate::core::ops::{remove_path, OpCtx, OpEvent, OpProgress, ProgressPhase};
 use crate::core::pathutil::{cmp_key, file_name_of, is_within, path_eq, unique_name_in};
+use crate::i18n::t;
 use std::collections::HashSet;
 use std::fs;
 use std::io::{BufRead, BufReader, Read};
@@ -55,13 +56,13 @@ pub fn stem_of(name: &str) -> String {
 
 pub fn compress(sources: &[String], dest_dir: &str, ctx: &OpCtx) -> Result<Vec<String>, FsError> {
     if sources.is_empty() {
-        return Err(FsError::invalid("没有选中要压缩的项目"));
+        return Err(FsError::invalid(t("没有选中要压缩的项目", &[])));
     }
     let dest = Path::new(dest_dir);
     if !dest.is_dir() {
         return Err(FsError::new(
             ErrorCode::NotADirectory,
-            format!("目标不是目录：{dest_dir}"),
+            t("目标不是目录：{dest_dir}", &[("dest_dir", dest_dir)]),
             Some(dest_dir),
         ));
     }
@@ -70,15 +71,15 @@ pub fn compress(sources: &[String], dest_dir: &str, ctx: &OpCtx) -> Result<Vec<S
         let meta = fs::symlink_metadata(src).map_err(|e| FsError::from_io(&e, Some(src)))?;
         // 压缩包落点在被压的目录里面，ditto 会把正在写的 zip 也扫进去。
         if is_within(dest_dir, src) || path_eq(dest_dir, src) {
-            return Err(FsError::invalid("不能把压缩包放进被压缩的文件夹里"));
+            return Err(FsError::invalid(t("不能把压缩包放进被压缩的文件夹里", &[])));
         }
         dirs.push(meta.is_dir());
     }
     let base = if sources.len() == 1 {
-        let name = file_name_of(Path::new(&sources[0])).ok_or_else(|| FsError::invalid("路径缺少文件名"))?;
+        let name = file_name_of(Path::new(&sources[0])).ok_or_else(|| FsError::invalid(t("路径缺少文件名", &[])))?;
         format!("{name}.zip")
     } else {
-        "归档.zip".to_string()
+        t("归档.zip", &[])
     };
     let zip = dest.join(unique_name_in(&taken_keys(dest), &base));
     let zip_path = zip.to_string_lossy().to_string();
@@ -104,7 +105,7 @@ fn run_compress(sources: &[String], dirs: &[bool], zip: &Path, ctx: &OpCtx) -> R
     let mut cmd = if sources.len() == 1 {
         let src = Path::new(&sources[0]);
         let parent = src.parent().unwrap_or(Path::new("/"));
-        let name = file_name_of(src).ok_or_else(|| FsError::invalid("路径缺少文件名"))?;
+        let name = file_name_of(src).ok_or_else(|| FsError::invalid(t("路径缺少文件名", &[])))?;
         let mut cmd = Command::new(DITTO);
         cmd.current_dir(parent).args(["-c", "-k", "--sequesterRsrc"]);
         // --keepParent 对目录是「把这层目录一起装进去」；对单个文件反而是把它的父目录装进去，
@@ -121,7 +122,7 @@ fn run_compress(sources: &[String], dirs: &[bool], zip: &Path, ctx: &OpCtx) -> R
         for src in sources {
             let path = Path::new(src);
             let parent = path.parent().unwrap_or(Path::new("/"));
-            let name = file_name_of(path).ok_or_else(|| FsError::invalid("路径缺少文件名"))?;
+            let name = file_name_of(path).ok_or_else(|| FsError::invalid(t("路径缺少文件名", &[])))?;
             cmd.arg("-C").arg(parent).arg(dash_safe(&name));
         }
         cmd
@@ -130,7 +131,7 @@ fn run_compress(sources: &[String], dirs: &[bool], zip: &Path, ctx: &OpCtx) -> R
     if end.ok {
         Ok(())
     } else {
-        Err(tool_error("压缩失败", zip, &end.stderr))
+        Err(tool_error(&t("压缩失败", &[]), zip, &end.stderr))
     }
 }
 
@@ -138,11 +139,11 @@ pub fn extract(archive: &str, ctx: &OpCtx) -> Result<Vec<String>, FsError> {
     let path = Path::new(archive);
     let meta = fs::symlink_metadata(path).map_err(|e| FsError::from_io(&e, Some(archive)))?;
     if meta.is_dir() {
-        return Err(FsError::invalid("这是一个文件夹，不是压缩包"));
+        return Err(FsError::invalid(t("这是一个文件夹，不是压缩包", &[])));
     }
-    let name = file_name_of(path).ok_or_else(|| FsError::invalid("路径缺少文件名"))?;
+    let name = file_name_of(path).ok_or_else(|| FsError::invalid(t("路径缺少文件名", &[])))?;
     if !is_supported(&name) {
-        return Err(FsError::invalid("不支持的压缩格式"));
+        return Err(FsError::invalid(t("不支持的压缩格式", &[])));
     }
 
     ctx.emit(progress(ctx, ProgressPhase::Scan, 0, 0, None));
@@ -155,7 +156,7 @@ pub fn extract(archive: &str, ctx: &OpCtx) -> Result<Vec<String>, FsError> {
         Some(member) if !member.contains('/') && !member.contains('\u{FFFD}') => plain_stem(member),
         _ => stem_of(&name),
     };
-    let base = if base.is_empty() { "解压".to_string() } else { base };
+    let base = if base.is_empty() { t("解压", &[]) } else { base };
     let dest = parent.join(unique_name_in(&taken_keys(parent), &base));
     fs::create_dir(&dest).map_err(|e| FsError::from_io(&e, dest.to_str()))?;
     let dest_path = dest.to_string_lossy().to_string();
@@ -186,7 +187,7 @@ fn run_extract(archive: &str, dest: &Path, strip: bool, total: u64, ctx: &OpCtx,
     if end.ok {
         Ok(())
     } else {
-        Err(tool_error("解压失败", Path::new(archive), &end.stderr))
+        Err(tool_error(&t("解压失败", &[]), Path::new(archive), &end.stderr))
     }
 }
 
@@ -216,7 +217,7 @@ impl ScanState {
         }
         if name.starts_with('/') || name.split('/').any(|part| part == "..") || name.contains('\0') {
             let short: String = name.chars().take(120).collect();
-            return Err(FsError::invalid(format!("压缩包里有越界路径：{short}")));
+            return Err(FsError::invalid(t("压缩包里有越界路径：{short}", &[("short", &short)])));
         }
         // ditto / Finder 造的 zip 带一层 __MACOSX（资源叉）：不算成员，也不参与「唯一顶层目录」的判断。
         if name.starts_with("__MACOSX/") || name == "__MACOSX" {
@@ -257,7 +258,7 @@ fn list_members(archive: &str, ctx: &OpCtx) -> Result<MemberScan, FsError> {
     let mut child = cmd.spawn().map_err(|e| FsError::from_io(&e, Some(archive)))?;
     let errs = Arc::new(Mutex::new(String::new()));
     let sink = Arc::clone(&errs);
-    let stderr = child.stderr.take().ok_or_else(|| FsError::invalid("解压工具没有输出"))?;
+    let stderr = child.stderr.take().ok_or_else(|| FsError::invalid(t("解压工具没有输出", &[])))?;
     let err_thread = std::thread::spawn(move || {
         // 只留一个片段当失败文案；坏包可能在 stderr 上刷几十万行，别整份收进内存。
         let mut text = String::new();
@@ -295,7 +296,7 @@ fn list_members(archive: &str, ctx: &OpCtx) -> Result<MemberScan, FsError> {
     let _ = err_thread.join();
     if !status.success() {
         let text = std::mem::take(&mut *errs.lock().unwrap_or_else(|p| p.into_inner()));
-        return Err(tool_error("读不了这个压缩包", Path::new(archive), &text));
+        return Err(tool_error(&t("读不了这个压缩包", &[]), Path::new(archive), &text));
     }
     Ok(scan.finish())
 }
@@ -318,7 +319,7 @@ enum Watch<'a> {
 fn run_tool(cmd: &mut Command, ctx: &OpCtx, watch: Watch<'_>) -> Result<ToolEnd, FsError> {
     cmd.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::piped());
     let mut child = cmd.spawn().map_err(|e| FsError::from_io(&e, None))?;
-    let stderr = child.stderr.take().ok_or_else(|| FsError::invalid("工具没有 stderr"))?;
+    let stderr = child.stderr.take().ok_or_else(|| FsError::invalid(t("工具没有 stderr", &[])))?;
     let done = Arc::new(AtomicU64::new(0));
     let errs = Arc::new(Mutex::new(String::new()));
     let (count, sink) = (Arc::clone(&done), Arc::clone(&errs));
@@ -404,16 +405,21 @@ fn tool_error(prefix: &str, path: &Path, stderr: &str) -> FsError {
     if text.contains("passphrase") || text.to_lowercase().contains("password") {
         return FsError::new(
             ErrorCode::InvalidPath,
-            "需要密码的压缩包暂不支持（第一版）",
+            t("需要密码的压缩包暂不支持（第一版）", &[]),
             path.to_str(),
         );
     }
+    let fallback = t("系统解压工具出错了", &[]);
     let first = text
         .lines()
         .map(str::trim)
         .find(|line| !line.is_empty())
-        .unwrap_or("系统解压工具出错了");
-    FsError::new(ErrorCode::Io, format!("{prefix}：{first}"), path.to_str())
+        .unwrap_or(&fallback);
+    FsError::new(
+        ErrorCode::Io,
+        t("{prefix}：{first}", &[("prefix", prefix), ("first", first)]),
+        path.to_str(),
+    )
 }
 
 /// 目标目录里已占用的名字比较键，`unique_name_in` 的入参。

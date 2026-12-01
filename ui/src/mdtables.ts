@@ -1,5 +1,6 @@
 import { EditorState, StateField, type Range } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view';
+import { t } from './i18n';
 import { cellHTML, cellRanges, cellText, scanTables } from './markdown';
 
 /**
@@ -129,8 +130,8 @@ class TableWidget extends WidgetType {
       const src = document.createElement('button');
       src.type = 'button';
       src.className = 'cm-md-table-src';
-      src.textContent = '改源码';
-      src.title = '在这张表的源码里改结构';
+      src.textContent = t('改源码');
+      src.title = t('在这张表的源码里改结构');
       src.addEventListener('mousedown', (event) => event.preventDefault());
       src.addEventListener('click', () => {
         view.dispatch({ selection: { anchor: this.table.from }, scrollIntoView: true });

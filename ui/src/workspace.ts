@@ -1,4 +1,5 @@
 import { baseName } from './format';
+import { t } from './i18n';
 import * as L from './layout';
 import type {
   DocId,
@@ -128,12 +129,12 @@ export function isSoloPage(page: Page | undefined): boolean {
 
 /** 非目录页的侧栏名：设置直接用 kind，Agent / 结果带上各自的标题。 */
 export function shellPageName(page: Page): string {
-  if (page.kind === 'settings') return '设置';
-  if (page.kind === 'sessions') return '会话';
-  if (page.kind === 'doc') return page.doc === 'changelog' ? '更新日志' : '帮助';
-  if (page.kind === 'welcome') return '欢迎';
-  if (page.kind === 'agent') return `Agent: ${page.title || '新会话'}`;
-  if (page.kind === 'translation') return `译文: ${page.title || '译文'}`;
+  if (page.kind === 'settings') return t('设置');
+  if (page.kind === 'sessions') return t('会话');
+  if (page.kind === 'doc') return page.doc === 'changelog' ? t('更新日志') : t('帮助');
+  if (page.kind === 'welcome') return t('欢迎');
+  if (page.kind === 'agent') return `Agent: ${page.title || t('新会话')}`;
+  if (page.kind === 'translation') return t('译文: {name}', { name: page.title || t('译文') });
   if (page.kind === 'editor') return baseName(page.path);
   return '';
 }

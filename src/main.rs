@@ -2,6 +2,7 @@
 
 mod app;
 mod core;
+mod i18n;
 mod platform;
 
 use app::agent::{
@@ -18,6 +19,7 @@ use app::commands::{
     reveal_in_finder, save_state, save_text, search, set_app_icon, set_editing_focus,
     set_folder_handler, set_text_selection, take_open_paths, unwatch, volumes, watch, write_text,
 };
+use app::menu_text;
 use app::state::AppState;
 use app::update::{update_download, update_install};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -40,17 +42,18 @@ fn checkable(app: &AppHandle, id: &str, text: &str, on: bool) -> tauri::Result<C
 /// 文件 / 显示 / 帮助三个菜单只搬前端已有的动作入口，全部走 `app:` 前缀；
 /// 菜单项不注册加速键——⌘R、⌘⇧N 这类在编辑页里要留给正文，快捷键统一由前端处理。
 fn build_menu(app: &AppHandle) -> tauri::Result<()> {
-    let about = PredefinedMenuItem::about(app, Some("关于 Bay"), None)?;
-    let services = PredefinedMenuItem::services(app, None)?;
-    let hide = PredefinedMenuItem::hide(app, None)?;
-    let hide_others = PredefinedMenuItem::hide_others(app, None)?;
-    let show_all = PredefinedMenuItem::show_all(app, None)?;
-    let quit = PredefinedMenuItem::quit(app, None)?;
+    let tx = menu_text::texts();
+    let about = PredefinedMenuItem::about(app, Some(tx.about), None)?;
+    let services = PredefinedMenuItem::services(app, Some(tx.services))?;
+    let hide = PredefinedMenuItem::hide(app, Some(tx.hide))?;
+    let hide_others = PredefinedMenuItem::hide_others(app, Some(tx.hide_others))?;
+    let show_all = PredefinedMenuItem::show_all(app, Some(tx.show_all))?;
+    let quit = PredefinedMenuItem::quit(app, Some(tx.quit))?;
     let app_menu = SubmenuBuilder::new(app, "Bay")
         .item(&about)
         .separator()
-        .item(&plain(app, "app:check-update", "检查更新…")?)
-        .item(&plain(app, "app:changelog", "更新日志")?)
+        .item(&plain(app, "app:check-update", tx.check_update)?)
+        .item(&plain(app, "app:changelog", tx.changelog)?)
         .separator()
         .item(&services)
         .separator()
@@ -63,26 +66,26 @@ fn build_menu(app: &AppHandle) -> tauri::Result<()> {
 
     // 撤销 / 剪切 / 复制 / 粘贴 / 全选对「文本」和「文件」是两回事：这几项只当按键入口，
     // 由 dispatch_edit 按焦点决定——输入框里沿响应链执行原生编辑动作，否则发给前端处理文件。
-    let undo = MenuItemBuilder::with_id("edit:undo", "撤销")
+    let undo = MenuItemBuilder::with_id("edit:undo", tx.undo)
         .accelerator("CmdOrCtrl+Z")
         .build(app)?;
-    let cut = MenuItemBuilder::with_id("edit:cut", "剪切")
+    let cut = MenuItemBuilder::with_id("edit:cut", tx.cut)
         .accelerator("CmdOrCtrl+X")
         .build(app)?;
-    let copy = MenuItemBuilder::with_id("edit:copy", "复制")
+    let copy = MenuItemBuilder::with_id("edit:copy", tx.copy)
         .accelerator("CmdOrCtrl+C")
         .build(app)?;
-    let paste = MenuItemBuilder::with_id("edit:paste", "粘贴")
+    let paste = MenuItemBuilder::with_id("edit:paste", tx.paste)
         .accelerator("CmdOrCtrl+V")
         .build(app)?;
     // 重做还是系统的：文件侧没有重做，文本侧照旧。
-    let redo = PredefinedMenuItem::redo(app, None)?;
+    let redo = PredefinedMenuItem::redo(app, Some(tx.redo))?;
     // WKWebView 的文本编辑加速键全靠菜单项的 key equivalent，缺一项就等于这个键不存在，
     // 所以「全选」必须注册；文件侧（选中当前面板全部条目）照旧由前端处理。
-    let select_all = MenuItemBuilder::with_id("edit:select-all", "全选")
+    let select_all = MenuItemBuilder::with_id("edit:select-all", tx.select_all)
         .accelerator("CmdOrCtrl+A")
         .build(app)?;
-    let edit_menu = SubmenuBuilder::new(app, "编辑")
+    let edit_menu = SubmenuBuilder::new(app, tx.edit)
         .item(&undo)
         .item(&redo)
         .separator()
@@ -92,55 +95,55 @@ fn build_menu(app: &AppHandle) -> tauri::Result<()> {
         .item(&select_all)
         .build()?;
 
-    let file_menu = SubmenuBuilder::new(app, "文件")
-        .item(&plain(app, "app:new-folder", "新建文件夹")?)
-        .item(&plain(app, "app:new-group", "新建面板区")?)
+    let file_menu = SubmenuBuilder::new(app, tx.file)
+        .item(&plain(app, "app:new-folder", tx.new_folder)?)
+        .item(&plain(app, "app:new-group", tx.new_group)?)
         .separator()
-        .item(&plain(app, "app:open", "打开")?)
+        .item(&plain(app, "app:open", tx.open)?)
         .separator()
-        .item(&plain(app, "app:open-terminal", "在终端中打开")?)
-        .item(&plain(app, "app:open-editor", "在编辑器中打开")?)
+        .item(&plain(app, "app:open-terminal", tx.open_terminal)?)
+        .item(&plain(app, "app:open-editor", tx.open_editor)?)
         .separator()
-        .item(&plain(app, "app:trash", "移到废纸篓")?)
+        .item(&plain(app, "app:trash", tx.trash)?)
         .separator()
-        .item(&plain(app, "app:close-tab", "关闭标签")?)
+        .item(&plain(app, "app:close-tab", tx.close_tab)?)
         .build()?;
 
     // 勾选项的当前值只是首帧的占位：界面起来后前端会把真实状态推过来。
-    let sort_menu = SubmenuBuilder::new(app, "排序方式")
-        .item(&checkable(app, "app:sort-name", "名称", true)?)
-        .item(&checkable(app, "app:sort-mtime", "修改日期", false)?)
-        .item(&checkable(app, "app:sort-size", "大小", false)?)
-        .item(&checkable(app, "app:sort-kind", "种类", false)?)
+    let sort_menu = SubmenuBuilder::new(app, tx.sort)
+        .item(&checkable(app, "app:sort-name", tx.sort_name, true)?)
+        .item(&checkable(app, "app:sort-mtime", tx.sort_mtime, false)?)
+        .item(&checkable(app, "app:sort-size", tx.sort_size, false)?)
+        .item(&checkable(app, "app:sort-kind", tx.sort_kind, false)?)
         .separator()
-        .item(&checkable(app, "app:sort-asc", "升序", true)?)
-        .item(&checkable(app, "app:sort-desc", "降序", false)?)
+        .item(&checkable(app, "app:sort-asc", tx.ascending, true)?)
+        .item(&checkable(app, "app:sort-desc", tx.descending, false)?)
         .build()?;
-    let view_menu = SubmenuBuilder::new(app, "显示")
-        .item(&checkable(app, "app:view-list", "列表", true)?)
-        .item(&checkable(app, "app:view-icons", "图标", false)?)
-        .item(&checkable(app, "app:view-columns", "分栏", false)?)
+    let view_menu = SubmenuBuilder::new(app, tx.view)
+        .item(&checkable(app, "app:view-list", tx.view_list, true)?)
+        .item(&checkable(app, "app:view-icons", tx.view_icons, false)?)
+        .item(&checkable(app, "app:view-columns", tx.view_columns, false)?)
         .separator()
         .item(&sort_menu)
         .separator()
-        .item(&plain(app, "app:refresh", "刷新")?)
-        .item(&checkable(app, "app:hidden", "显示隐藏文件", false)?)
-        .item(&plain(app, "app:inspector", "显示简介")?)
+        .item(&plain(app, "app:refresh", tx.refresh)?)
+        .item(&checkable(app, "app:hidden", tx.hidden, false)?)
+        .item(&plain(app, "app:inspector", tx.inspector)?)
         .separator()
-        .item(&plain(app, "app:split-row", "右侧分栏")?)
-        .item(&plain(app, "app:split-col", "下方分栏")?)
-        .item(&plain(app, "app:single", "单栏")?)
+        .item(&plain(app, "app:split-row", tx.split_row)?)
+        .item(&plain(app, "app:split-col", tx.split_col)?)
+        .item(&plain(app, "app:single", tx.single)?)
         .separator()
-        .item(&checkable(app, "app:dark", "暗色外观", false)?)
+        .item(&checkable(app, "app:dark", tx.dark, false)?)
         .build()?;
 
-    let help_menu = SubmenuBuilder::new(app, "帮助")
-        .item(&plain(app, "app:help", "帮助与快捷键")?)
+    let help_menu = SubmenuBuilder::new(app, tx.help)
+        .item(&plain(app, "app:help", tx.help_item)?)
         .build()?;
 
-    let minimize = PredefinedMenuItem::minimize(app, None)?;
-    let maximize = PredefinedMenuItem::maximize(app, None)?;
-    let window_menu = SubmenuBuilder::new(app, "窗口")
+    let minimize = PredefinedMenuItem::minimize(app, Some(tx.minimize))?;
+    let maximize = PredefinedMenuItem::maximize(app, Some(tx.maximize))?;
+    let window_menu = SubmenuBuilder::new(app, tx.window)
         .item(&minimize)
         .item(&maximize)
         .build()?;
@@ -210,6 +213,19 @@ fn sync_menu(app: AppHandle, flags: MenuFlags) {
     let Some(menu) = app.menu() else { return };
     let Ok(items) = menu.items() else { return };
     apply_checks(&items, &menu_marks(&flags));
+}
+
+/// 系统首选语言（如 `zh-Hans-CN`）：`locale` 是 system 时，界面语言按它解析。
+#[tauri::command]
+fn system_language() -> String {
+    platform::locale::preferred_language()
+}
+
+/// 界面语言：后端文案与原生菜单都跟着换。菜单项 id 不变，勾选由前端的 `sync_menu` 重推。
+#[tauri::command]
+fn set_ui_language(app: AppHandle, lang: String) -> tauri::Result<()> {
+    i18n::set_lang(i18n::parse(&lang));
+    build_menu(&app)
 }
 
 #[cfg(test)]
@@ -410,6 +426,8 @@ fn main() {
             update_download,
             update_install,
             sync_menu,
+            system_language,
+            set_ui_language,
             quit_app
         ])
         .on_window_event(|window, event| match event {

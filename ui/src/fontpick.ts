@@ -1,4 +1,5 @@
 import { esc } from './format';
+import { t } from './i18n';
 import { I } from './icons';
 import { ipc } from './ipc';
 import { applySizes, cleanFontFamily, DEFAULT_LIST_FONT, hooks, scheduleSave, store } from './state';
@@ -34,7 +35,7 @@ function popup(): HTMLElement {
   pop.hidden = true;
   // 搜索框与列表分开画：输入只换计数和列表，焦点留在搜索框里不丢。
   pop.innerHTML =
-    `<div class="fsearch">${I.search}<input class="fsearchinput" placeholder="搜索字体" aria-label="搜索字体"` +
+    `<div class="fsearch">${I.search}<input class="fsearchinput" placeholder="${esc(t('搜索字体'))}" aria-label="${esc(t('搜索字体'))}"` +
     ` autocomplete="off" spellcheck="false"></div>` +
     '<div class="fpophead"></div><div class="fpoplist" role="listbox"></div>';
   search = pop.querySelector<HTMLInputElement>('.fsearchinput');
@@ -78,10 +79,10 @@ function build(): void {
   const matches = query ? all.filter((name) => name.toLowerCase().includes(query)) : all;
   matchCount = matches.length;
   items = matches.map((name) => ({ label: name, value: name }));
-  if (!query) items.unshift({ label: '系统默认', value: '' });
+  if (!query) items.unshift({ label: t('系统默认'), value: '' });
   // 检测不到的名字也留一条出口；放最后，回车优先落到真字体上。
   if (query && !all.some((name) => name.toLowerCase() === query)) {
-    items.push({ label: `使用「${filter.trim()}」`, value: filter.trim(), custom: true });
+    items.push({ label: t('使用「{name}」', { name: filter.trim() }), value: filter.trim(), custom: true });
   }
   if (active >= items.length) active = -1;
 }
@@ -104,12 +105,12 @@ function render(): void {
   if (head) {
     head.textContent =
       families === null
-        ? '正在读取字体…'
+        ? t('正在读取字体…')
         : filter.trim()
-          ? `匹配 ${matchCount} 个字体`
-          : `检测到 ${families.length} 个字体`;
+          ? t('匹配 {n} 个字体', { n: matchCount })
+          : t('检测到 {n} 个字体', { n: families.length });
   }
-  if (list) list.innerHTML = items.length ? body : '<div class="fempty">没有字体</div>';
+  if (list) list.innerHTML = items.length ? body : `<div class="fempty">${t('没有字体')}</div>`;
   if (!el.hidden) place();
 }
 
@@ -187,7 +188,7 @@ export function fontWarningText(value: string): string {
   if (!value || families === null) return '';
   return families.some((name) => name.toLowerCase() === value.toLowerCase())
     ? ''
-    : `未检测到「${value}」，将退回系统默认`;
+    : t('未检测到「{name}」，将退回系统默认', { name: value });
 }
 
 function paintWarn(): void {

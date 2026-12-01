@@ -5,6 +5,7 @@
 
 use crate::core::base64;
 use crate::core::error::{ErrorCode, FsError};
+use crate::i18n::t;
 use serde::Serialize;
 use std::fs;
 use std::path::Path;
@@ -40,19 +41,25 @@ pub fn read_data_url(path: &Path) -> Result<ImageData, FsError> {
     let shown = path.to_str();
     let meta = fs::metadata(path).map_err(|e| FsError::from_io(&e, shown))?;
     if !meta.is_file() {
-        return Err(FsError::new(ErrorCode::NotText, "不是文件，读不了图片", shown));
+        return Err(FsError::new(ErrorCode::NotText, t("不是文件，读不了图片", &[]), shown));
     }
     let mime = mime_of(path).ok_or_else(|| {
         FsError::new(
             ErrorCode::NotText,
-            "不是认得的图片类型（png / jpg / gif / webp / avif / bmp / ico / svg）",
+            t("不是认得的图片类型（png / jpg / gif / webp / avif / bmp / ico / svg）", &[]),
             shown,
         )
     })?;
     if meta.len() > MAX_IMAGE_BYTES {
         return Err(FsError::new(
             ErrorCode::TooLarge,
-            format!("图片 {} 字节，超过 {} MiB 的显示上限", meta.len(), MAX_IMAGE_BYTES / 1024 / 1024),
+            t(
+                "图片 {size} 字节，超过 {limit} MiB 的显示上限",
+                &[
+                    ("size", &meta.len().to_string()),
+                    ("limit", &(MAX_IMAGE_BYTES / 1024 / 1024).to_string()),
+                ],
+            ),
             shown,
         ));
     }

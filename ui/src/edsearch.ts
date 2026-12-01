@@ -13,6 +13,7 @@ import {
   setSearchQuery,
 } from '@codemirror/search';
 import { EditorView, runScopeHandlers, type Panel, type ViewUpdate } from '@codemirror/view';
+import { t, uiLang } from './i18n';
 import { I } from './icons';
 
 /**
@@ -104,7 +105,7 @@ class FindPanel implements Panel {
     const query = getSearchQuery(view.state);
 
     const row = elt('div', 'efrow');
-    this.chev = button('efbtn efchev', '展开替换', '替换 ⌥⌘F');
+    this.chev = button('efbtn efchev', t('展开替换'), t('替换 ⌥⌘F'));
     this.chev.innerHTML = I.chevR;
     this.chev.setAttribute('aria-expanded', 'false');
     row.append(this.chev);
@@ -114,8 +115,8 @@ class FindPanel implements Panel {
     this.field.name = 'search';
     // CodeMirror 靠这个记号在「栏开着再按 ⌘F」时找到输入框，回来全选。
     this.field.setAttribute('main-field', 'true');
-    this.field.setAttribute('aria-label', '查找');
-    this.field.placeholder = '在本文件中查找';
+    this.field.setAttribute('aria-label', t('查找'));
+    this.field.placeholder = t('在本文件中查找');
     this.field.autocomplete = 'off';
     this.field.spellcheck = false;
     this.field.value = query.search;
@@ -127,10 +128,10 @@ class FindPanel implements Panel {
 
     const opts = elt('span', 'efopts');
     opts.setAttribute('role', 'group');
-    opts.setAttribute('aria-label', '匹配方式');
+    opts.setAttribute('aria-label', t('匹配方式'));
     for (const item of TOGGLES) {
-      const btn = button('efopt', item.title, item.title);
-      btn.textContent = item.label;
+      const btn = button('efopt', t(item.title), t(item.title));
+      btn.textContent = t(item.label);
       btn.setAttribute('aria-pressed', 'false');
       btn.addEventListener('click', () => this.toggle(item.key));
       this.toggles.set(item.key, btn);
@@ -141,16 +142,16 @@ class FindPanel implements Panel {
     const nav = elt('span', 'efnav');
     const sep = elt('span', 'efsep');
     nav.append(sep);
-    const prev = button('efbtn efup', '上一处', '上一处 ⇧⏎');
+    const prev = button('efbtn efup', t('上一处'), t('上一处 ⇧⏎'));
     prev.innerHTML = I.chevD;
     prev.addEventListener('click', () => this.step(false));
-    const next = button('efbtn', '下一处', '下一处 ⏎');
+    const next = button('efbtn', t('下一处'), t('下一处 ⏎'));
     next.innerHTML = I.chevD;
     next.addEventListener('click', () => this.step(true));
-    const pick = button('efbtn', '选中全部匹配', '选中全部匹配 ⌥⏎');
+    const pick = button('efbtn', t('选中全部匹配'), t('选中全部匹配 ⌥⏎'));
     pick.innerHTML = I.grid;
     pick.addEventListener('click', () => this.pickAll());
-    const close = button('efbtn', '关闭', '关闭 Esc');
+    const close = button('efbtn', t('关闭'), t('关闭 Esc'));
     close.textContent = '×';
     close.addEventListener('click', () => closeSearchPanel(this.view));
     nav.append(prev, next, pick, close);
@@ -162,16 +163,16 @@ class FindPanel implements Panel {
     this.repl = elt('input', 'efin');
     this.repl.type = 'text';
     this.repl.name = 'replace';
-    this.repl.setAttribute('aria-label', '替换');
-    this.repl.placeholder = '替换为';
+    this.repl.setAttribute('aria-label', t('替换'));
+    this.repl.placeholder = t('替换为');
     this.repl.autocomplete = 'off';
     this.repl.spellcheck = false;
     this.repl.value = query.replace;
-    const one = button('eftext', '替换', '替换这一处 ⏎');
-    one.textContent = '替换';
+    const one = button('eftext', t('替换'), t('替换这一处 ⏎'));
+    one.textContent = t('替换');
     one.addEventListener('click', () => this.replaceOne());
-    const all = button('eftext', '全部替换', '全部替换');
-    all.textContent = '全部替换';
+    const all = button('eftext', t('全部替换'), t('全部替换'));
+    all.textContent = t('全部替换');
     all.addEventListener('click', () => this.replaceEverything());
     this.row2.append(this.repl, one, all);
     this.replaces = [one, all];
@@ -251,7 +252,7 @@ class FindPanel implements Panel {
   private pickAll(): void {
     if (!this.total) return;
     selectMatches(this.view);
-    findHooks.toast(`已选中 ${this.total} 处匹配`);
+    findHooks.toast(t('已选中 {n} 处匹配', { n: this.total }));
   }
 
   private replaceOne(): void {
@@ -263,7 +264,7 @@ class FindPanel implements Panel {
     if (!this.total) return;
     const replaced = this.total;
     replaceAll(this.view);
-    findHooks.toast(`已替换 ${replaced} 处`);
+    findHooks.toast(t('已替换 {n} 处', { n: replaced }));
   }
 
   private keydown(event: KeyboardEvent): void {
@@ -290,9 +291,9 @@ class FindPanel implements Panel {
     const scan = scanMatches(state.doc, query, state.selection.main.from, state.selection.main.to);
     this.total = scan.total;
     this.count.classList.toggle('err', scan.invalid);
-    if (scan.invalid) this.count.textContent = '正则无效';
+    if (scan.invalid) this.count.textContent = t('正则无效');
     else if (!query.search) this.count.textContent = '';
-    else if (!scan.total) this.count.textContent = '无匹配';
+    else if (!scan.total) this.count.textContent = t('无匹配');
     else this.count.innerHTML = `<b>${scan.current}</b>/${scan.total}${scan.capped ? '+' : ''}`;
     const dead = !scan.total;
     for (const btn of [...this.steps, ...this.replaces]) btn.disabled = dead;
@@ -310,7 +311,7 @@ export function openFind(view: EditorView, replace = false): void {
   if (replace && live) live.showReplace(true);
 }
 
-/** 读屏与朗读用的英文文案：CodeMirror 自己播报「第几处」「已替换 N 处」「跳到第几行」都走这里。 */
+/** 读屏与朗读用的中文文案：CodeMirror 自己播报「第几处」「已替换 N 处」「跳到第几行」都走这里。英文界面直接用 CodeMirror 自带的英文。 */
 const PHRASES: Record<string, string> = {
   Find: '查找',
   Replace: '替换为',
@@ -331,7 +332,9 @@ const PHRASES: Record<string, string> = {
   go: '跳转',
 };
 
-/** 这条栏 + 中文朗读文案。 */
+/** 这条栏 + 朗读文案（中文表；英文界面吃 CodeMirror 自带的英文）。 */
 export function findBar(): readonly Extension[] {
-  return [search({ createPanel: (view) => new FindPanel(view) }), EditorState.phrases.of(PHRASES)];
+  const extensions: Extension[] = [search({ createPanel: (view) => new FindPanel(view) })];
+  if (uiLang() !== 'en') extensions.push(EditorState.phrases.of(PHRASES));
+  return extensions;
 }

@@ -168,6 +168,10 @@ export const ipc = {
   /** 系统菜单的勾选态：视图 / 排序键 / 方向 / 隐藏文件 / 暗色，状态一变推一次。 */
   syncMenu: (flags: { view: string; sort: string; dir: string; hidden: boolean; dark: boolean }) =>
     invoke<void>('sync_menu', { flags }),
+  /** 系统首选语言（如 `zh-Hans-CN`）：`locale` 是 system 时拿它解析界面语言。 */
+  systemLanguage: () => invoke<string>('system_language'),
+  /** 界面语言换到 Rust：后端文案与原生菜单跟着换。 */
+  setUiLanguage: (lang: string) => invoke<void>('set_ui_language', { lang }),
   search: (path: string, query: string, showHidden: boolean, rules: string, requestId: string) =>
     invoke<void>('search', { path, query, showHidden, rules, requestId }),
   watch: (path: string) => invoke<void>('watch', { path }),

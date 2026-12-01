@@ -1,4 +1,5 @@
 use crate::core::error::{ErrorCode, FsError};
+use crate::i18n::t;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::os::macos::fs::MetadataExt;
@@ -332,9 +333,9 @@ impl<'a> Runner<'a> {
         self.check_cancel()?;
         self.current = Some(Self::short_name(src));
         let c_src = std::ffi::CString::new(src.to_string_lossy().as_bytes())
-            .map_err(|_| FsError::invalid("路径包含非法字符"))?;
+            .map_err(|_| FsError::invalid(t("路径包含非法字符", &[])))?;
         let c_dst = std::ffi::CString::new(dst.to_string_lossy().as_bytes())
-            .map_err(|_| FsError::invalid("路径包含非法字符"))?;
+            .map_err(|_| FsError::invalid(t("路径包含非法字符", &[])))?;
         // 同卷 APFS 走 clonefile：零拷贝，xattr/权限/时间戳全部保留。
         let cloned = unsafe { libc::clonefile(c_src.as_ptr(), c_dst.as_ptr(), 0) } == 0;
         if cloned {
@@ -536,13 +537,13 @@ fn same_file(a: &Path, b: &Path) -> bool {
 
 fn validate_sources(sources: &[String], dest_dir: &str) -> Result<(), FsError> {
     if sources.is_empty() {
-        return Err(FsError::invalid("没有选中项目"));
+        return Err(FsError::invalid(t("没有选中项目", &[])));
     }
     let dest_path = Path::new(dest_dir);
     if !dest_path.is_dir() {
         return Err(FsError::new(
             ErrorCode::NotADirectory,
-            format!("目标不是目录：{dest_dir}"),
+            t("目标不是目录：{dest_dir}", &[("dest_dir", dest_dir)]),
             Some(dest_dir),
         ));
     }
@@ -550,14 +551,14 @@ fn validate_sources(sources: &[String], dest_dir: &str) -> Result<(), FsError> {
         if !Path::new(src).exists() && fs::symlink_metadata(src).is_err() {
             return Err(FsError::new(
                 ErrorCode::NotFound,
-                format!("源不存在：{src}"),
+                t("源不存在：{src}", &[("src", src)]),
                 Some(src),
             ));
         }
         let is_folder_ancestor = crate::core::pathutil::is_within(dest_dir, src)
             || crate::core::pathutil::path_eq(dest_dir, src);
         if is_folder_ancestor {
-            return Err(FsError::invalid("不能把项目移动到它自己内部"));
+            return Err(FsError::invalid(t("不能把项目移动到它自己内部", &[])));
         }
     }
     Ok(())
@@ -609,7 +610,7 @@ fn rename(path: &str, new_name: &str) -> Result<Vec<String>, FsError> {
     let old_name = src
         .file_name()
         .and_then(|n| n.to_str())
-        .ok_or_else(|| FsError::invalid("路径缺少文件名"))?;
+        .ok_or_else(|| FsError::invalid(t("路径缺少文件名", &[])))?;
     if old_name == new_name {
         return Ok(Vec::new());
     }
@@ -623,7 +624,7 @@ fn rename(path: &str, new_name: &str) -> Result<Vec<String>, FsError> {
         if fs::symlink_metadata(&target).is_ok() && !same_file(src, &target) {
             return Err(FsError::new(
                 ErrorCode::Busy,
-                format!("「{new_name}」已存在"),
+                t("「{name}」已存在", &[("name", new_name)]),
                 target.to_str(),
             ));
         }
@@ -638,7 +639,7 @@ fn rename(path: &str, new_name: &str) -> Result<Vec<String>, FsError> {
         if fs::symlink_metadata(&target).is_ok() {
             return Err(FsError::new(
                 ErrorCode::Busy,
-                format!("「{new_name}」已存在"),
+                t("「{name}」已存在", &[("name", new_name)]),
                 target.to_str(),
             ));
         }
@@ -653,7 +654,7 @@ fn mkdir(dir: &str, name: &str) -> Result<Vec<String>, FsError> {
     if fs::symlink_metadata(&target).is_ok() {
         return Err(FsError::new(
             ErrorCode::Busy,
-            format!("「{name}」已存在"),
+            t("「{name}」已存在", &[("name", name)]),
             target.to_str(),
         ));
     }

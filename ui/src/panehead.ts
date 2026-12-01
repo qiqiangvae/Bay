@@ -1,5 +1,6 @@
 import { baseName, esc } from './format';
 import { I } from './icons';
+import { t } from './i18n';
 import { ws } from './state';
 import type { GroupLayout, Page } from './types';
 import { displayedIds, pageById } from './workspace';
@@ -51,8 +52,8 @@ export function moveMaximize(pageId: string): boolean {
 function shortName(page: Page): string {
   if (page.kind === 'dir' || page.kind === 'editor') return baseName(page.path);
   if (page.kind === 'agent') return 'Agent';
-  if (page.kind === 'translation') return '译文';
-  return '设置';
+  if (page.kind === 'translation') return t('译文');
+  return t('设置');
 }
 
 /**
@@ -68,7 +69,8 @@ function hiddenChipHTML(pageId: string): string {
     .map((id) => pageById(w, id))
     .filter((page): page is Page => Boolean(page));
   const names = esc(hidden.map(shortName).join(' · '));
-  return `<button class="maxchip" data-restore-panes="1" title="已隐藏 ${hidden.length} 块面板：${names}——点一下显示全部"><span class="lab">已隐藏 ${hidden.length} 块</span><span class="go">显示全部</span></button>`;
+  const title = t('已隐藏 {n} 块面板：{names}——点一下显示全部', { n: hidden.length, names });
+  return `<button class="maxchip" data-restore-panes="1" title="${title}"><span class="lab">${esc(t('已隐藏 {n} 块', { n: hidden.length }))}</span><span class="go">${esc(t('显示全部'))}</span></button>`;
 }
 
 /**
@@ -78,7 +80,7 @@ function hiddenChipHTML(pageId: string): string {
 export function paneChromeHTML(pageId: string): string {
   const here = maximizedPane() === pageId;
   const max = displayedIds(ws()).length > 1
-    ? `<button class="pb-btn" data-pact="maximize" title="${here ? '恢复分栏' : '撑满面板区'}">${here ? I.restore : I.max}</button>`
+    ? `<button class="pb-btn" data-pact="maximize" title="${here ? t('恢复分栏') : t('撑满面板区')}">${here ? I.restore : I.max}</button>`
     : '';
-  return `${hiddenChipHTML(pageId)}<span class="pax">${max}<button class="pb-btn" data-pact="close" title="关闭标签 ⌘W">${I.close}</button></span>`;
+  return `${hiddenChipHTML(pageId)}<span class="pax">${max}<button class="pb-btn" data-pact="close" title="${esc(t('关闭标签 ⌘W'))}">${I.close}</button></span>`;
 }

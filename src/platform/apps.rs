@@ -11,6 +11,7 @@
 //! Terminal / iTerm2 / Warp / Ghostty / Hyper 与主流编辑器都认这一套。
 
 use crate::core::error::FsError;
+use crate::i18n::t;
 use objc2::runtime::AnyObject;
 use objc2::AnyThread;
 use objc2::MainThreadMarker;
@@ -138,7 +139,7 @@ pub fn open(bundle_id: &str, path: &str) -> Result<(), FsError> {
     }
     let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
     Err(FsError::invalid(if stderr.is_empty() {
-        format!("打不开这个目录：{path}")
+        t("打不开这个目录：{path}", &[("path", path)])
     } else {
         stderr
     }))
@@ -367,14 +368,14 @@ pub fn choose(app: &tauri::AppHandle) -> Result<Option<ExternalApp>, FsError> {
     app.run_on_main_thread(move || {
         let _ = tx.send(pick_panel());
     })
-    .map_err(|err| FsError::invalid(format!("打不开应用选择面板：{err}")))?;
+    .map_err(|err| FsError::invalid(t("打不开应用选择面板：{err}", &[("err", &err.to_string())])))?;
     rx.recv()
-        .map_err(|_| FsError::invalid("应用选择面板没有返回结果"))?
+        .map_err(|_| FsError::invalid(t("应用选择面板没有返回结果", &[])))?
 }
 
 fn pick_panel() -> Result<Option<ExternalApp>, FsError> {
     let Some(mtm) = MainThreadMarker::new() else {
-        return Err(FsError::invalid("应用选择面板只能在主线程打开"));
+        return Err(FsError::invalid(t("应用选择面板只能在主线程打开", &[])));
     };
     let panel = NSOpenPanel::openPanel(mtm);
     panel.setCanChooseFiles(true);
@@ -383,8 +384,8 @@ fn pick_panel() -> Result<Option<ExternalApp>, FsError> {
     panel.setDirectoryURL(Some(&NSURL::fileURLWithPath(&NSString::from_str(
         "/Applications",
     ))));
-    panel.setMessage(Some(&NSString::from_str("选择应用")));
-    panel.setPrompt(Some(&NSString::from_str("选择")));
+    panel.setMessage(Some(&NSString::from_str(&t("选择应用", &[]))));
+    panel.setPrompt(Some(&NSString::from_str(&t("选择", &[]))));
     if panel.runModal() != MODAL_OK {
         return Ok(None);
     }
@@ -392,10 +393,10 @@ fn pick_panel() -> Result<Option<ExternalApp>, FsError> {
         return Ok(None);
     };
     let bundle =
-        NSBundle::bundleWithURL(&url).ok_or_else(|| FsError::invalid("选中的不是应用程序包"))?;
+        NSBundle::bundleWithURL(&url).ok_or_else(|| FsError::invalid(t("选中的不是应用程序包", &[])))?;
     let id = bundle
         .bundleIdentifier()
-        .ok_or_else(|| FsError::invalid("这个应用没有 bundle id"))?;
+        .ok_or_else(|| FsError::invalid(t("这个应用没有 bundle id", &[])))?;
     let file = url
         .lastPathComponent()
         .map(|name| name.to_string())

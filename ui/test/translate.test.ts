@@ -85,7 +85,7 @@ describe('缓存与导出名', () => {
   });
 
   it('批量标题带数量', () => {
-    expect(batchLabel(1)).toBe('翻译');
+    expect(batchLabel(1)).toBe('译文');
     expect(batchLabel(3)).toBe('翻译 · 3 个文件');
     expect(MAX_BATCH).toBe(20);
   });

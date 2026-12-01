@@ -1,5 +1,6 @@
 import { ACTIONS, menuLabel, type ActionCtx, type ActionId } from './actions';
 import { isArchiveName } from './format';
+import { t } from './i18n';
 import { isDirEntry } from './list';
 import type { Entry, Page, SortKey, SpaceColor, ThemeMode } from './types';
 import { LANG_LABEL, type TranslateLang } from './translate';
@@ -153,8 +154,8 @@ function translateToSub(c: MenuContext): MenuNode | null {
   if (!c.quickLangs.length) return null;
   return {
     run: 'translateTo',
-    label: '翻译为',
-    sub: c.quickLangs.map((lang) => ({ run: 'translateTo', arg: lang, label: LANG_LABEL[lang] })),
+    label: t('翻译为'),
+    sub: c.quickLangs.map((lang) => ({ run: 'translateTo', arg: lang, label: t(LANG_LABEL[lang]) })),
   };
 }
 
@@ -165,7 +166,8 @@ function transferNodes(c: MenuContext): MenuNode[] {
     const hint = ACTIONS[id].hint;
     const single = c.targets.length === 1 ? c.targets[0] : null;
     if (single) {
-      const node: MenuNode = { run: id, arg: single.pageId, label: `${label}${single.label}` };
+      const full = id === 'copyTo' ? t('复制到{target}', { target: single.label }) : t('移动到{target}', { target: single.label });
+      const node: MenuNode = { run: id, arg: single.pageId, label: full };
       if (hint) node.hint = hint;
       return node;
     }
@@ -186,16 +188,16 @@ function transferNodes(c: MenuContext): MenuNode[] {
  */
 export function transferMenu(c: MenuContext): MenuNode[] {
   return groups(
-    c.targets.map((t) => item('copyTo', c, { arg: t.pageId, label: `复制到${t.label}` })),
-    c.targets.map((t) => item('moveTo', c, { arg: t.pageId, label: `移动到${t.label}` })),
+    c.targets.map((target) => item('copyTo', c, { arg: target.pageId, label: t('复制到{target}', { target: target.label }) })),
+    c.targets.map((target) => item('moveTo', c, { arg: target.pageId, label: t('移动到{target}', { target: target.label }) })),
   );
 }
 
 export function viewItems(page: Page): MenuNode[] {
   return [
-    { run: 'setView', arg: 'list', label: '列表', check: page.mode === 'list' },
-    { run: 'setView', arg: 'icons', label: '图标', check: page.mode === 'icons' },
-    { run: 'setView', arg: 'columns', label: '分栏', check: page.mode === 'columns' },
+    { run: 'setView', arg: 'list', label: t('列表'), check: page.mode === 'list' },
+    { run: 'setView', arg: 'icons', label: t('图标'), check: page.mode === 'icons' },
+    { run: 'setView', arg: 'columns', label: t('分栏'), check: page.mode === 'columns' },
   ];
 }
 
@@ -213,13 +215,13 @@ export function sortItems(page: Page): MenuNode[] {
     check: page.sort.dir === value,
   });
   return [
-    key('name', '名称'),
-    key('mtime', '修改日期'),
-    key('size', '大小'),
-    key('kind', '种类'),
+    key('name', t('名称')),
+    key('mtime', t('修改日期')),
+    key('size', t('大小')),
+    key('kind', t('种类')),
     { sep: true },
-    way(1, '升序'),
-    way(-1, '降序'),
+    way(1, t('升序')),
+    way(-1, t('降序')),
   ];
 }
 
@@ -229,7 +231,7 @@ function colorItems(color: SpaceColor): MenuNode[] {
   return PALETTE.map((entry) => ({
     run: 'setColor',
     arg: entry,
-    label: COLOR_NAME[entry],
+    label: t(COLOR_NAME[entry]),
     check: color === entry,
     icon: `<i class="swatch" style="--c:${COLOR_HEX[entry]}"></i>`,
   }));
@@ -267,7 +269,8 @@ export function paneMenu(c: MenuContext): MenuNode[] {
   // 非目录页：新建面板区与单栏、关闭标签、快捷键——新建不再依赖目录页，别只留给目录页。
   if (c.page.kind !== 'dir') {
     // Agent 面板多一条「所有会话…」：从这里进会话页，比先想起侧栏底栏那枚按钮容易。
-    const sessions: MenuNode[] = c.page.kind === 'agent' ? [{ run: 'sessionsList', label: '所有会话…', hint: '⌘⇧A' }] : [];
+    const sessions: MenuNode[] =
+      c.page.kind === 'agent' ? [{ run: 'sessionsList', label: t('所有会话…'), hint: '⌘⇧A' }] : [];
     // 编辑页（Markdown）多一条「演示模式…」：工具区那枚按钮的菜单版。
     const demo = c.page.kind === 'editor' ? item('demoMode', c) : null;
     return groups(
@@ -319,12 +322,12 @@ export function tabMenu(c: MenuContext): MenuNode[] {
 /** 工作区名：管理 → 配色子菜单 → 危险。只剩一个工作区时不给删除。 */
 export function workspaceMenu(color: SpaceColor, canDelete: boolean): MenuNode[] {
   const out: MenuNode[] = [
-    { run: 'workspaceRename', label: '重命名工作区' },
-    { run: 'workspaceDuplicate', label: '复制工作区' },
-    { run: 'workspaceNew', label: '新建工作区' },
+    { run: 'workspaceRename', label: t('重命名工作区') },
+    { run: 'workspaceDuplicate', label: t('复制工作区') },
+    { run: 'workspaceNew', label: t('新建工作区') },
     { sep: true },
-    { run: 'palette', label: '配色', sub: colorItems(color) },
+    { run: 'palette', label: t('配色'), sub: colorItems(color) },
   ];
-  if (canDelete) out.push({ sep: true }, { run: 'workspaceDelete', label: '删除工作区' });
+  if (canDelete) out.push({ sep: true }, { run: 'workspaceDelete', label: t('删除工作区') });
   return out;
 }

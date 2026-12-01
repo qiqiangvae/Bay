@@ -1,5 +1,6 @@
 use crate::core::error::{ErrorCode, FsError};
 use crate::core::pathutil;
+use crate::i18n::t;
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use serde::Serialize;
 use std::collections::HashSet;
@@ -170,7 +171,7 @@ pub fn read_entries(
     if !meta.is_dir() {
         return Err(FsError::new(
             ErrorCode::NotADirectory,
-            format!("不是目录：{dir}"),
+            t("不是目录：{dir}", &[("dir", dir)]),
             Some(dir),
         ));
     }
@@ -238,7 +239,7 @@ pub fn search_entries(
     if !meta.is_dir() {
         return Err(FsError::new(
             ErrorCode::NotADirectory,
-            format!("不是目录：{dir}"),
+            t("不是目录：{dir}", &[("dir", dir)]),
             Some(dir),
         ));
     }

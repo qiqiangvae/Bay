@@ -21,6 +21,7 @@ import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import { findBar, findHooks, openFind } from './edsearch';
 import { cursorText, flushFailures, type FlushFailure, type SaveOutcome } from './edpolicy';
 import { baseName, esc, pretty } from './format';
+import { t } from './i18n';
 import { I } from './icons';
 import { ipc } from './ipc';
 import { markdownDecorations, pointerLineField } from './mddeco';
@@ -117,16 +118,22 @@ function toolsInner(pageId: string, view: EditorViewState | undefined): string {
   // 读不进来 / 还在读的时候没有可用的工具：给按钮只会点了没反应。撑满与关闭不看文件状态，始终在。
   const usable = view && !view.loading && !view.block ? view : undefined;
   const name = usable ? baseName(usable.path) : '';
-  const save = usable ? `<button class="pb-btn wide" data-pact="ed-save" title="保存 ⌘S"${usable.dirty ? '' : ' disabled'}>保存</button>` : '';
+  const save = usable
+    ? `<button class="pb-btn wide" data-pact="ed-save" title="${t('保存 ⌘S')}"${usable.dirty ? '' : ' disabled'}>${t('保存')}</button>`
+    : '';
   const modeButton = (mode: EditorMode, label: string): string =>
     `<button data-pact="ed-mode" data-mode="${mode}" class="${usable?.mode === mode ? 'on' : ''}">${label}</button>`;
   const seg = usable && isMarkdownName(name)
-    ? `<span class="seg ed-seg">${modeButton('edit', '编辑')}${modeButton('preview', '预览')}${modeButton('live', '实时')}</span>`
+    ? `<span class="seg ed-seg">${modeButton('edit', t('编辑'))}${modeButton('preview', t('预览'))}${modeButton('live', t('实时'))}</span>`
     : '';
-  const format = usable && isJsonName(name) ? `<button class="pb-btn wide" data-pact="ed-format" title="格式化成 2 空格缩进">格式化</button>` : '';
+  const format = usable && isJsonName(name)
+    ? `<button class="pb-btn wide" data-pact="ed-format" title="${t('格式化成 2 空格缩进')}">${t('格式化')}</button>`
+    : '';
   // 演示：Markdown 才给；与三态并列，但它是临时的窗口态，不写进 editorMode。
-  const demo = usable && isMarkdownName(name) ? `<button class="pb-btn wide" data-pact="ed-demo" title="演示模式 ⌘⇧P">演示</button>` : '';
-  return `${save}${format}${seg}${demo}${paneChromeHTML(pageId)}<button class="pb-btn" data-pact="more" title="面板菜单">${I.more}</button>`;
+  const demo = usable && isMarkdownName(name)
+    ? `<button class="pb-btn wide" data-pact="ed-demo" title="${t('演示模式 ⌘⇧P')}">${t('演示')}</button>`
+    : '';
+  return `${save}${format}${seg}${demo}${paneChromeHTML(pageId)}<button class="pb-btn" data-pact="more" title="${t('面板菜单')}">${I.more}</button>`;
 }
 
 /** 面板骨架。内容由 paintEditor 往 `.ed-host` 里挂 CodeMirror。 */
@@ -266,24 +273,25 @@ export async function loadEditor(pageId: string, path: string, force = false): P
 }
 
 function blockHTML(doc: EditorDoc): string {
-  if (doc.loading) return `<div class="ed-center"><span class="ed-note">正在读 ${esc(baseName(doc.path))}…</span></div>`;
+  if (doc.loading) return `<div class="ed-center"><span class="ed-note">${t('正在读 {name}…', { name: esc(baseName(doc.path)) })}</span></div>`;
   const block = doc.block;
   if (!block) return '';
-  const title =
-    block.kind === 'notText' ? '这个文件不能在编辑页里打开' : block.kind === 'tooLarge' ? '文件太大，编辑页不打开它' : '这个文件现在读不到';
+  const title = t(
+    block.kind === 'notText' ? '这个文件不能在编辑页里打开' : block.kind === 'tooLarge' ? '文件太大，编辑页不打开它' : '这个文件现在读不到',
+  );
   const hint =
     block.kind === 'notText'
-      ? '前 8KB 里检测到二进制内容，或者它不是 UTF-8 文本。二进制塞进 WebView 只会把面板卡住。'
+      ? t('前 8KB 里检测到二进制内容，或者它不是 UTF-8 文本。二进制塞进 WebView 只会把面板卡住。')
       : block.kind === 'tooLarge'
-        ? '超过 2 MB 的文本不适合塞进编辑面板——要么用外部编辑器改，要么交给系统预览。'
+        ? t('超过 2 MB 的文本不适合塞进编辑面板——要么用外部编辑器改，要么交给系统预览。')
         : esc(block.message);
   return `<div class="ed-center"><div class="ed-card">
       <div class="art">${I.sheet}</div>
       <h3>${title}</h3>
       <p>${hint}</p>
       <div class="acts">
-        <button class="pb-btn wide pri" data-pact="ed-external">用默认应用打开</button>
-        <button class="pb-btn wide" data-pact="ed-preview">快速预览</button>
+        <button class="pb-btn wide pri" data-pact="ed-external">${t('用默认应用打开')}</button>
+        <button class="pb-btn wide" data-pact="ed-preview">${t('快速预览')}</button>
       </div>
     </div></div>`;
 }
@@ -521,17 +529,17 @@ export function formatJson(pageId: string): void {
   } catch (error) {
     // 解析失败只说事实，不写盘。
     const message = error instanceof Error ? error.message : String(error);
-    toast(`不是合法 JSON，文件没动：${message.replace(/^JSON\.parse: /, '').slice(0, 80)}`);
+    toast(t('不是合法 JSON，文件没动：{msg}', { msg: message.replace(/^JSON\.parse: /, '').slice(0, 80) }));
     return;
   }
   if (formatted === text) {
-    toast('已经是格式化过的样子');
+    toast(t('已经是格式化过的样子'));
     return;
   }
   doc.view?.dispatch({ changes: { from: 0, to: doc.state.doc.length, insert: formatted } });
   doc.state = (doc.view?.state ?? doc.state);
   void save(pageId);
-  toast('格式化完成');
+  toast(t('格式化完成'));
 }
 
 /** 页面被关掉之后清掉它的文档状态：先补一次存盘，再销毁视图。 */
@@ -579,12 +587,12 @@ function paintBanner(pageId: string): void {
   banner.hidden = !failed && !moved;
   banner.classList.toggle('warn', moved);
   if (moved) {
-    const keep = dirtyOf(doc) ? `<button class="pri" data-pact="ed-keep">保留我的</button>` : '';
+    const keep = dirtyOf(doc) ? `<button class="pri" data-pact="ed-keep">${t('保留我的')}</button>` : '';
     banner.innerHTML =
-      `<span class="i">${I.info}</span><span class="b"><b>这个文件在磁盘上被外部改动过</b><span>${esc(pretty(doc.path, store.home))}</span></span>` +
-      `<span class="acts"><button data-pact="ed-reload">载入磁盘</button>${keep}</span>`;
+      `<span class="i">${I.info}</span><span class="b"><b>${t('这个文件在磁盘上被外部改动过')}</b><span>${esc(pretty(doc.path, store.home))}</span></span>` +
+      `<span class="acts"><button data-pact="ed-reload">${t('载入磁盘')}</button>${keep}</span>`;
   } else if (failed) {
-    banner.innerHTML = `<span class="i">${I.info}</span><span class="b"><b>存盘失败</b><span>${esc(doc.error ?? '')}</span></span>`;
+    banner.innerHTML = `<span class="i">${I.info}</span><span class="b"><b>${t('存盘失败')}</b><span>${esc(doc.error ?? '')}</span></span>`;
   }
 }
 
@@ -624,23 +632,24 @@ export function editorFileChanged(path: string): void {
 export function editorStatus(page: Page): string {
   const doc = docs.get(page.id);
   if (!doc) return shellPageName(page);
-  if (doc.loading) return `${baseName(doc.path)} · 读取中`;
-  if (doc.block) return `${baseName(doc.path)} · ${doc.block.kind === 'tooLarge' ? '太大，没有打开' : '读不了'}`;
+  if (doc.loading) return `${baseName(doc.path)} · ${t('读取中')}`;
+  if (doc.block) return `${baseName(doc.path)} · ${t(doc.block.kind === 'tooLarge' ? '太大，没有打开' : '读不了')}`;
   const name = baseName(doc.path);
   const kind = highlightKind(name);
-  const label = kind ? HIGHLIGHT_LABEL[kind] : '纯文本';
+  const label = t(kind ? HIGHLIGHT_LABEL[kind] : '纯文本');
   const eol = doc.eol === 'crlf' ? 'CRLF' : 'LF';
   const saved =
     doc.save === 'saving'
-      ? '保存中…'
+      ? t('保存中…')
       : doc.save === 'failed'
-        ? (doc.error === '' ? '停在外部改动上' : '存盘失败')
+        ? t(doc.error === '' ? '停在外部改动上' : '存盘失败')
         : dirtyOf(doc)
-          ? '未保存'
+          ? t('未保存')
           : doc.ext
-            ? '磁盘上已变'
-            : '已保存';
-  return `${label} · UTF-8${doc.bom ? '（BOM）' : ''} · ${eol} · ${doc.state.doc.lines} 行 · ${cursorText(doc.state)} · ${saved}`;
+            ? t('磁盘上已变')
+            : t('已保存');
+  const lines = t('{n} 行', { n: doc.state.doc.lines });
+  return `${label} · UTF-8${doc.bom ? t('（BOM）') : ''} · ${eol} · ${lines} · ${cursorText(doc.state)} · ${saved}`;
 }
 
 /* ============================== 与 main 的接线 ============================== */

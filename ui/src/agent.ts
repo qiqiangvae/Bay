@@ -7,6 +7,7 @@ import {
   agentRowHTML,
   type AgentLink,
 } from './agentpresets';
+import { t } from './i18n';
 import { ipc, type AgentConfigOption } from './ipc';
 import { mdToHtml } from './md';
 import { submissionOfRequest } from './result';
@@ -89,15 +90,15 @@ export function agentConfigOptions(command: string): AgentConfigOption[] {
 
 /** 配置项当前值的显示名；select 找不到对应项时退回原始值。 */
 export function configCurrentLabel(option: AgentConfigOption): string {
-  if (option.kind === 'boolean') return option.current === 'true' ? '开' : '关';
+  if (option.kind === 'boolean') return option.current === 'true' ? t('开') : t('关');
   return option.options.find((item) => item.value === option.current)?.name ?? option.current;
 }
 
 /** 配置项在胶囊上的类别名：模型 / 推理 / 其它按 agent 报的 category 归一。 */
 function configCategory(option: AgentConfigOption): string {
-  if (option.category === 'model') return '模型';
-  if (option.category === 'thought_level') return '推理';
-  if (option.category === 'mode') return '模式';
+  if (option.category === 'model') return t('模型');
+  if (option.category === 'thought_level') return t('推理');
+  if (option.category === 'mode') return t('模式');
   return option.name;
 }
 
@@ -684,7 +685,7 @@ export function pageIdOfCard(requestId: string): string | undefined {
 function elapsed(card: Card): string {
   if (!card.endedAt) return '';
   const seconds = Math.max(0, Math.round((card.endedAt - card.startedAt) / 1000));
-  return seconds ? ` · ${seconds} 秒` : '';
+  return seconds ? ` · ${t('{n} 秒', { n: seconds })}` : '';
 }
 
 /** 这一轮正卡在授权上：卡片头写「等你确认」，而不是「生成中」。 */
@@ -696,28 +697,31 @@ function awaitingPermission(card: Card): boolean {
 
 /** 卡片头右侧那一行的读数：进行中才上色，终态是安静的字。 */
 function stateReading(card: Card): { text: string; tone: 'go' | 'err' | 'dim' } {
-  if (awaitingPermission(card)) return { text: '等你确认', tone: 'go' };
+  if (awaitingPermission(card)) return { text: t('等你确认'), tone: 'go' };
   if (card.state === 'pending') {
     // 一条命令一次只跑一轮：还没轮到的那张写「排队中」，别让人以为卡住了。
     const pageId = cardsByRequest.get(card.requestId)?.pageId;
     if (runningRequestId(pageId ? commandOfPage(pageId) : store.agentCommand) !== card.requestId) {
-      return { text: '排队中', tone: 'dim' };
+      return { text: t('排队中'), tone: 'dim' };
     }
-    return { text: card.kind === 'chat' ? '准备中' : '准备中 · 正在把文件交给 agent', tone: 'go' };
+    return { text: card.kind === 'chat' ? t('准备中') : t('准备中 · 正在把文件交给 agent'), tone: 'go' };
   }
   if (card.state === 'streaming') {
     // 长文档的唯一「看得出在动」：已写段数 / 这一轮声明的总段数。
     if (card.progress) {
       const { done, total } = card.progress;
-      return { text: total ? `第 ${done}/${total}` : `已写 ${done} 段`, tone: 'go' };
+      return {
+        text: total ? t('第 {done}/{total}', { done, total }) : t('已写 {n} 段', { n: done }),
+        tone: 'go',
+      };
     }
-    return { text: card.kind === 'chat' ? '生成中…' : '译文中…', tone: 'go' };
+    return { text: card.kind === 'chat' ? t('生成中…') : t('译文中…'), tone: 'go' };
   }
-  if (card.state === 'failed') return { text: '失败', tone: 'err' };
-  if (card.state === 'stopped') return { text: '已停止', tone: 'dim' };
-  if (card.state === 'cached') return { text: '缓存 · 文件未改动', tone: 'dim' };
+  if (card.state === 'failed') return { text: t('失败'), tone: 'err' };
+  if (card.state === 'stopped') return { text: t('已停止'), tone: 'dim' };
+  if (card.state === 'cached') return { text: t('缓存 · 文件未改动'), tone: 'dim' };
   const count = paragraphList(card.text).length;
-  return { text: `${count ? `${count} 段` : '完成'}${elapsed(card)}`, tone: 'dim' };
+  return { text: `${count ? t('{n} 段', { n: count }) : t('完成')}${elapsed(card)}`, tone: 'dim' };
 }
 
 const fileChip = (path: string, title: string): string =>
@@ -727,8 +731,8 @@ const fileChip = (path: string, title: string): string =>
 function cardBody(card: Card): string {
   if (card.state === 'failed') {
     return (
-      `<div class="card-fail">${esc(card.error || 'agent 没有返回结果')}` +
-      `<span class="why">这一轮没有拿到结果；文件没有被改动，可以重试。</span></div>`
+      `<div class="card-fail">${esc(card.error || t('agent 没有返回结果'))}` +
+      `<span class="why">${t('这一轮没有拿到结果；文件没有被改动，可以重试。')}</span></div>`
     );
   }
   if (card.state === 'pending') {
@@ -739,9 +743,9 @@ function cardBody(card: Card): string {
   const tools = toolsHTML(card);
   const note =
     card.state === 'stopped'
-      ? `<div class="card-note">已停止 · 保留了已译出的部分</div>`
+      ? `<div class="card-note">${t('已停止 · 保留了已译出的部分')}</div>`
       : card.truncated
-        ? `<div class="card-note">结果被截断（达到模型的单轮上限）</div>`
+        ? `<div class="card-note">${t('结果被截断（达到模型的单轮上限）')}</div>`
         : '';
   return `<div class="md">${html}${caret}</div>${note}${tools}`;
 }
@@ -761,31 +765,31 @@ function actBtn(cls: string, attr: string, tip: string, icon: string, sub = ''):
 function cardActions(card: Card): string {
   const id = esc(card.requestId);
   const open = (cls: string) =>
-    actBtn(cls, `data-cardopen="${id}"`, '在面板中打开', I.sheet, '⌥ 点击开到新面板区');
+    actBtn(cls, `data-cardopen="${id}"`, t('在面板中打开'), I.sheet, t('⌥ 点击开到新面板区'));
   if (card.state === 'failed') {
     return (
-      `<div class="card-acts">${actBtn('pri', `data-cardretry="${id}"`, '重试', I.rotate)}` +
-      `<span class="hint">失败不影响磁盘上的文件</span></div>`
+      `<div class="card-acts">${actBtn('pri', `data-cardretry="${id}"`, t('重试'), I.rotate)}` +
+      `<span class="hint">${t('失败不影响磁盘上的文件')}</span></div>`
     );
   }
   if (card.state === 'stopped') {
     return (
-      `<div class="card-acts">${actBtn('', `data-cardcopy="${id}"`, '复制已出的部分', I.copy)}` +
-      `${actBtn('quiet', `data-cardretry="${id}"`, '重试', I.rotate)}</div>`
+      `<div class="card-acts">${actBtn('', `data-cardcopy="${id}"`, t('复制已出的部分'), I.copy)}` +
+      `${actBtn('quiet', `data-cardretry="${id}"`, t('重试'), I.rotate)}</div>`
     );
   }
   if (card.state !== 'done' && card.state !== 'cached') return '';
   if (card.kind === 'chat') {
     // 对话里翻出来的也是成品：这一轮有就给「在面板中打开」，不再只有入口那一张卡能给。
     const entry = submissionOfRequest(card.requestId) ? open('pri') : '';
-    return `<div class="card-acts">${entry}${actBtn('', `data-cardcopy="${id}"`, '复制', I.copy)}</div>`;
+    return `<div class="card-acts">${entry}${actBtn('', `data-cardcopy="${id}"`, t('复制'), I.copy)}</div>`;
   }
   return (
     `<div class="card-acts">` +
     open('pri') +
-    actBtn('', `data-cardcopy="${id}"`, '复制', I.copy) +
-    actBtn('', `data-cardexport="${id}"`, '导出', I.down) +
-    actBtn('quiet gap', `data-cardretry="${id}"`, '重试', I.rotate) +
+    actBtn('', `data-cardcopy="${id}"`, t('复制'), I.copy) +
+    actBtn('', `data-cardexport="${id}"`, t('导出'), I.down) +
+    actBtn('quiet gap', `data-cardretry="${id}"`, t('重试'), I.rotate) +
     `</div>`
   );
 }
@@ -818,9 +822,9 @@ function toolHTML(requestId: string, row: ToolRow): string {
   const head =
     `<button class="th" data-toolreq="${esc(requestId)}" data-toolid="${esc(row.id)}" aria-expanded="${row.open}">` +
     icon +
-    `<span class="nm">${esc(row.title || '工具调用')}</span>` +
+    `<span class="nm">${esc(row.title || t('工具调用'))}</span>` +
     (row.path ? `<span class="px">${esc(baseName(row.path))}</span>` : '') +
-    (state ? `<span class="st${tone}">${esc(state)}</span>` : '') +
+    (state ? `<span class="st${tone}">${esc(t(state))}</span>` : '') +
     (row.output ? `<span class="ch">${I.chevD}</span>` : '') +
     `</button>`;
   const body = row.open && row.output ? `<pre class="td">${esc(row.output)}</pre>` : '';
@@ -859,10 +863,10 @@ export function trayOf(tools: ToolRow[]): TraySummary | null {
   let running = '';
   let failed = 0;
   for (const row of tools) {
-    const group = row.title.startsWith('bay:') ? '交付' : (TOOL_GROUP[row.kind] ?? '其他');
+    const group = row.title.startsWith('bay:') ? t('交付') : t(TOOL_GROUP[row.kind] ?? '其他');
     groups.set(group, (groups.get(group) ?? 0) + 1);
     if (row.status === 'failed') failed += 1;
-    if (row.status === 'pending' || row.status === 'in_progress') running = row.title || '工具调用';
+    if (row.status === 'pending' || row.status === 'in_progress') running = row.title || t('工具调用');
   }
   const mix = [...groups].map(([name, count]) => `${name} ${count}`).join(' · ');
   return { count: tools.length, mix, running, failed };
@@ -871,7 +875,7 @@ export function trayOf(tools: ToolRow[]): TraySummary | null {
 /** 收起时是「在跑哪条」或「几条失败」，完成态右侧不写字（卡片头已经有读数）。 */
 function trayState(tray: TraySummary): string {
   if (tray.running) return `<span class="st"><span class="spin"></span>${esc(tray.running)}</span>`;
-  if (tray.failed) return `<span class="st err">${tray.failed} 失败</span>`;
+  if (tray.failed) return `<span class="st err">${t('{n} 失败', { n: tray.failed })}</span>`;
   return '';
 }
 
@@ -884,7 +888,7 @@ function toolsHTML(card: Card): string {
   const head =
     `<button class="trayhead" data-trayreq="${esc(card.requestId)}" aria-expanded="${open}">` +
     I.list +
-    `<span class="nm">${tray.count} 次工具调用</span>` +
+    `<span class="nm">${t('{n} 次工具调用', { n: tray.count })}</span>` +
     `<span class="mix">${esc(tray.mix)}</span>` +
     trayState(tray) +
     `<span class="ch">${I.chevD}</span>` +
@@ -941,7 +945,7 @@ function cardHTML(card: Card): string {
     (card.sourcePath ? fileChip(card.sourcePath, card.title) : `<span class="card-title">${esc(card.title)}</span>`) +
     (card.sub ? `<span class="card-sub">${esc(card.sub)}</span>` : '') +
     `<span class="card-state ${reading.tone}">${reading.tone === 'go' ? '<span class="spin"></span>' : ''}${esc(reading.text)}</span>` +
-    `<button class="card-menu" aria-label="卡片菜单">${I.more}</button>` +
+    `<button class="card-menu" aria-label="${t('卡片菜单')}">${I.more}</button>` +
     `</div>`;
   return (
     `<article class="trcard" data-card="${esc(card.requestId)}" data-state="${card.state}">` +
@@ -970,10 +974,10 @@ export function chatHTML(pageId: string): string {
 function noticeHTML(notice: HistoryNotice | null): string {
   if (!notice) return '';
   if (notice.kind === 'restored') {
-    const rounds = notice.count ? ` · <b>${notice.count}</b> 轮对话` : '';
-    return `<div class="chatnote"><span class="ico">↺</span><span>已恢复上次会话${rounds}。</span></div>`;
+    const rounds = notice.count ? ` · ${t('<b>{n}</b> 轮对话', { n: notice.count })}` : '';
+    return `<div class="chatnote"><span class="ico">↺</span><span>${t('已恢复上次会话{rounds}。', { rounds })}</span></div>`;
   }
-  return `<div class="chatnote warn"><span class="ico">!</span><span>这个 agent 不支持恢复历史：<b>已开新会话</b>，上面的记录只是存档，模型看不到。</span></div>`;
+  return `<div class="chatnote warn"><span class="ico">!</span><span>${t('这个 agent 不支持恢复历史：<b>已开新会话</b>，上面的记录只是存档，模型看不到。')}</span></div>`;
 }
 
 /** 重画一块 Agent 面板的对话区；贴底才跟着滚，往上翻不动。 */
@@ -1041,10 +1045,10 @@ function configChips(pageId: string): string {
 export type PaneStatus = 'live' | 'connecting' | 'idle';
 
 function statusHTML(state: PaneStatus): string {
-  if (state === 'live') return `<span class="agent-status live">可用</span>`;
-  if (state === 'connecting') return `<span class="agent-status"><span class="spin"></span>连接中…</span>`;
+  if (state === 'live') return `<span class="agent-status live">${t('可用')}</span>`;
+  if (state === 'connecting') return `<span class="agent-status"><span class="spin"></span>${t('连接中…')}</span>`;
   // 断了就地把重连挂在这句话上：不用先想起面板菜单里还有一条。
-  return `<button class="agent-status off" data-agentreconnect="1" title="重新连接 agent ⌘R">未连接 · 重新连接</button>`;
+  return `<button class="agent-status off" data-agentreconnect="1" title="${t('重新连接 agent ⌘R')}">${t('未连接 · 重新连接')}</button>`;
 }
 
 /** 输入框里认识的命令：菜单和发送时用的是同一份，别各写一套。 */
@@ -1081,7 +1085,7 @@ export function slashRowsHTML(pageId: string, draft: string): string {
       const on = index === picked ? ' on' : '';
       return (
         `<button class="row2${on}" data-slash="${esc(command.name)}" role="option" aria-selected="${index === picked}">` +
-        `<code>/${esc(command.name)}</code><span>${esc(command.desc)}</span></button>`
+        `<code>/${esc(command.name)}</code><span>${esc(t(command.desc))}</span></button>`
       );
     })
     .join('');
@@ -1093,11 +1097,11 @@ function findBarHTML(pageId: string): string {
   return (
     `<div class="findbar" data-findbar="${pageId}"${state.open ? '' : ' hidden'}>` +
     I.search +
-    `<input data-find="${pageId}" value="${esc(state.query)}" placeholder="在这个对话里查找" autocomplete="off" spellcheck="false" />` +
+    `<input data-find="${pageId}" value="${esc(state.query)}" placeholder="${t('在这个对话里查找')}" autocomplete="off" spellcheck="false" />` +
     `<span class="cnt" data-findcnt="${pageId}"></span>` +
-    `<button class="step" data-findstep="-1" title="上一处 ⇧⏎">${I.chevD}</button>` +
-    `<button class="step up" data-findstep="1" title="下一处 ⏎">${I.chevD}</button>` +
-    `<button class="x" data-findclose="1" title="关闭 Esc">×</button>` +
+    `<button class="step" data-findstep="-1" title="${t('上一处 ⇧⏎')}">${I.chevD}</button>` +
+    `<button class="step up" data-findstep="1" title="${t('下一处 ⏎')}">${I.chevD}</button>` +
+    `<button class="x" data-findclose="1" title="${t('关闭 Esc')}">×</button>` +
     `</div>`
   );
 }
@@ -1110,21 +1114,21 @@ function setupHTML(): string {
   const failed = agentProbeError();
   if (failed) {
     return (
-      `<div class="agent-setup"><b>没拿到本机探测结果</b>` +
+      `<div class="agent-setup"><b>${t('没拿到本机探测结果')}</b>` +
       `<p>${esc(failed)}</p>` +
-      `<button class="setup-btn" data-agentprobe="1">再试一次</button>` +
-      `<p class="fine">一直不行就重启 Bay。</p></div>`
+      `<button class="setup-btn" data-agentprobe="1">${t('再试一次')}</button>` +
+      `<p class="fine">${t('一直不行就重启 Bay。')}</p></div>`
     );
   }
   if (!agentProbes().length) {
-    return `<div class="agent-setup"><b>选一个 agent</b><p>正在探测本机装了什么……</p></div>`;
+    return `<div class="agent-setup"><b>${t('选一个 agent')}</b><p>${t('正在探测本机装了什么……')}</p></div>`;
   }
   const link = agentLink();
   return (
     `<div class="agent-setup agent-choose">` +
-    `<p class="lead">探到的都在这里。打开开关就用它，翻译和对话都走它。</p>` +
+    `<p class="lead">${t('探到的都在这里。打开开关就用它，翻译和对话都走它。')}</p>` +
     `<div class="setrows">${AGENT_PRESETS.map((preset) => agentRowHTML(preset, false, link)).join('')}</div>` +
-    `<p class="fine">没有想用的？<button class="linkbtn" data-agentmenu="1">自定义命令…</button></p>` +
+    `<p class="fine">${t('没有想用的？')}<button class="linkbtn" data-agentmenu="1">${t('自定义命令…')}</button></p>` +
     `</div>`
   );
 }
@@ -1145,15 +1149,15 @@ function emptyHTML(configured: boolean): string {
   if (!configured) return setupHTML();
   return (
     `<div class="agent-empty">` +
-    `<div class="eh">${I.spark}<b>让 agent 处理这些文件</b></div>` +
-    `<p>Bay 不读文件内容：它只把绝对路径交给 agent，模型在你选的 agent 那边。</p>` +
-    `<button class="estart" data-estart="translate">${I.translate}<span><b>翻译选中的文件</b>` +
-    `<small>按当前目标语言出译文</small></span></button>` +
-    `<button class="estart" data-estart="write">${I.pencil}<span><b>写一句指令</b>` +
-    `<small>拖进来的文件会成为引用，路径随指令一起发出</small></span></button>` +
-    `<button class="estart" data-estart="command">${I.slashIcon}<span><b>看可用命令</b>` +
-    `<small>输入 / 打开命令表</small></span></button>` +
-    `<p class="fine">拖到对话区＝发起翻译 · 拖到输入框＝引用</p>` +
+    `<div class="eh">${I.spark}<b>${t('让 agent 处理这些文件')}</b></div>` +
+    `<p>${t('Bay 不读文件内容：它只把绝对路径交给 agent，模型在你选的 agent 那边。')}</p>` +
+    `<button class="estart" data-estart="translate">${I.translate}<span><b>${t('翻译选中的文件')}</b>` +
+    `<small>${t('按当前目标语言出译文')}</small></span></button>` +
+    `<button class="estart" data-estart="write">${I.pencil}<span><b>${t('写一句指令')}</b>` +
+    `<small>${t('拖进来的文件会成为引用，路径随指令一起发出')}</small></span></button>` +
+    `<button class="estart" data-estart="command">${I.slashIcon}<span><b>${t('看可用命令')}</b>` +
+    `<small>${t('输入 / 打开命令表')}</small></span></button>` +
+    `<p class="fine">${t('拖到对话区＝发起翻译 · 拖到输入框＝引用')}</p>` +
     `</div>`
   );
 }
@@ -1161,15 +1165,15 @@ function emptyHTML(configured: boolean): string {
 /** 命令胶囊：命令名是一整块，× 或退格一次删掉。 */
 function commandChipHTML(name: string): string {
   return (
-    `<span class="ref cmd" title="/${esc(name)} · 退格删掉"><code>/${esc(name)}</code>` +
-    `<button data-commanddrop="1" title="删除命令">×</button></span>`
+    `<span class="ref cmd" title="/${esc(name)} · ${t('退格删掉')}"><code>/${esc(name)}</code>` +
+    `<button data-commanddrop="1" title="${t('删除命令')}">×</button></span>`
   );
 }
 
 /** 有了命令胶囊，占位文案只说这条命令还差什么。 */
 function commandHint(name: string, hasRefs: boolean): string {
-  if (name !== 'translate') return '这条命令不用参数';
-  return hasRefs ? '留着空的就翻引用这批文件' : '要翻的文字；或把文件拖进来当引用';
+  if (name !== 'translate') return t('这条命令不用参数');
+  return hasRefs ? t('留着空的就翻引用这批文件') : t('要翻的文字；或把文件拖进来当引用');
 }
 
 /** 输入框：一整块卡片，一行起，随内容长；发送键三态（可发 / 停止 / 灰）。 */
@@ -1180,7 +1184,7 @@ function composerHTML(pageId: string, state: PaneStatus, running: boolean): stri
     .map(
       (path) =>
         `<span class="ref" title="${esc(path)}">${I.sheet}<span>${esc(baseName(path))}</span>` +
-        `<button data-refdrop="${esc(path)}" title="移除引用">×</button></span>`,
+        `<button data-refdrop="${esc(path)}" title="${t('移除引用')}">×</button></span>`,
     )
     .join('');
   const chips = configChips(pageId);
@@ -1190,11 +1194,11 @@ function composerHTML(pageId: string, state: PaneStatus, running: boolean): stri
     !running &&
     (composer.draft.trim().length > 0 || composer.refs.length > 0 || Boolean(composer.command));
   const send = running
-    ? `<button class="send stop" data-send="${esc(pageId)}" aria-label="停止" title="停止这一轮 Esc">${I.stop}</button>`
-    : `<button class="send" data-send="${esc(pageId)}" aria-label="发送" title="发送 ⏎"${canSend ? '' : ' disabled'}>${I.send}</button>`;
+    ? `<button class="send stop" data-send="${esc(pageId)}" aria-label="${t('停止')}" title="${t('停止这一轮 Esc')}">${I.stop}</button>`
+    : `<button class="send" data-send="${esc(pageId)}" aria-label="${t('发送')}" title="${t('发送 ⏎')}"${canSend ? '' : ' disabled'}>${I.send}</button>`;
   // 提示不占独立一行：生成中要说的「可以继续写、会排队」放进占位文案，空着时自然读得到。
   const hint = composer.command ? commandHint(composer.command, composer.refs.length > 0) : '';
-  const placeholder = running ? '生成中可以继续写，发送会排队' : hint || '写指令，拖文件进来当引用…';
+  const placeholder = running ? t('生成中可以继续写，发送会排队') : hint || t('写指令，拖文件进来当引用…');
   return (
     `<div class="composer" data-drop data-drop-ref="1">` +
     (refs ? `<div class="refs">${refs}</div>` : '') +
@@ -1224,19 +1228,19 @@ export function agentPaneHTML(
   const empty = conversationOf(pageId).items.length === 0;
   return `<section class="pane agent" data-pane="${pageId}">
       <div class="pathbar">
-        <span class="agent-head">${I.spark}<button class="agent-pick" data-agentmenu="1" aria-haspopup="menu" title="选择 agent"><span>${esc(label)}</span>${I.chevD}</button></span>
+        <span class="agent-head">${I.spark}<button class="agent-pick" data-agentmenu="1" aria-haspopup="menu" title="${t('选择 agent')}"><span>${esc(label)}</span>${I.chevD}</button></span>
         ${statusHTML(state)}
-        <button class="pb-btn" data-agentnew="1" title="刷新对话 · 清空记录并开新会话"${empty ? ' disabled' : ''}>${I.rotate}</button>
+        <button class="pb-btn" data-agentnew="1" title="${t('刷新对话 · 清空记录并开新会话')}"${empty ? ' disabled' : ''}>${I.rotate}</button>
         ${chrome}
-        <button class="pb-btn" data-pact="more" title="面板菜单">${I.more}</button>
+        <button class="pb-btn" data-pact="more" title="${t('面板菜单')}">${I.more}</button>
       </div>
       <div class="chatwrap">
         ${findBarHTML(pageId)}
         <div class="chat" data-chat="${pageId}" aria-live="polite" role="log">${empty ? emptyHTML(configured) : ''}</div>
         <div class="slash" data-slashfor="${pageId}" role="listbox" hidden></div>
         <div class="agent-drop" data-agentdrop="${pageId}" hidden>
-          <div class="dropzone" data-drop data-drop-agent="translate"><b>翻译这批文件</b><small>按当前目标语言出译文</small></div>
-          <div class="dropzone alt"><b>放进输入框当引用</b><small>不发起请求，松手后接着写指令</small></div>
+          <div class="dropzone" data-drop data-drop-agent="translate"><b>${t('翻译这批文件')}</b><small>${t('按当前目标语言出译文')}</small></div>
+          <div class="dropzone alt"><b>${t('放进输入框当引用')}</b><small>${t('不发起请求，松手后接着写指令')}</small></div>
         </div>
       </div>
       ${composerHTML(pageId, state, running)}
@@ -1247,16 +1251,16 @@ export function agentPaneHTML(
 export function resultPaneHTML(pageId: string, title: string, path: string, chrome: string): string {
   return `<section class="pane result" data-pane="${pageId}">
       <div class="pathbar result-head">
-        <span class="fchip" title="${esc(path)}">${I.sheet}<span>${esc(title || '结果')}</span></span>
+        <span class="fchip" title="${esc(path)}">${I.sheet}<span>${esc(title || t('结果'))}</span></span>
         <span class="result-actions">
-          <button class="pb-btn wide" data-resultact="export" title="导出当前这一份（⌘S）">${I.down}导出…</button>
-          <button class="pb-btn" data-resultact="copy" title="复制全文">${I.copy}</button>
-          <button class="pb-btn" data-resultact="reveal" title="在 Finder 中显示源文件">${I.folder}</button>
+          <button class="pb-btn wide" data-resultact="export" title="${t('导出当前这一份（⌘S）')}">${I.down}${t('导出…')}</button>
+          <button class="pb-btn" data-resultact="copy" title="${t('复制全文')}">${I.copy}</button>
+          <button class="pb-btn" data-resultact="reveal" title="${t('在 Finder 中显示源文件')}">${I.folder}</button>
           ${chrome}
-          <button class="pb-btn" data-pact="more" title="面板菜单">${I.more}</button>
+          <button class="pb-btn" data-pact="more" title="${t('面板菜单')}">${I.more}</button>
         </span>
       </div>
-      <div class="vrail" data-vrail="${pageId}" role="tablist" aria-label="结果历史" hidden></div>
+      <div class="vrail" data-vrail="${pageId}" role="tablist" aria-label="${t('结果历史')}" hidden></div>
       <div class="result-body" data-result="${pageId}"></div>
     </section>`;
 }

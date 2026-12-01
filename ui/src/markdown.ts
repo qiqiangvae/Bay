@@ -1,4 +1,5 @@
 import { esc } from './format';
+import { t } from './i18n';
 
 /**
  * Markdown 的字符串工具：表格扫描 + 行内标记。
@@ -26,7 +27,7 @@ function link(label: string, href: string, mode: LinkMode): string {
  * 编辑页的预览与实时是另一条路——那边由 CodeMirror 的 widget 真的把图画出来。
  */
 function imageChip(alt: string, src: string): string {
-  const label = alt.trim() || src.split('/').filter(Boolean).pop() || '图片';
+  const label = alt.trim() || src.split('/').filter(Boolean).pop() || t('图片');
   return `<span class="mdimg" title="${src}">${label}</span>`;
 }
 
