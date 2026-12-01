@@ -1429,8 +1429,10 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 :root[data-skin="glass"] {
   --bg: transparent;
   --bg-head: transparent;
-  --glass-pane: rgba(255, 255, 255, 0.68);
-  --glass-chrome: rgba(255, 255, 255, 0.52);
+  /* 与暗色同一套账：亮色下 chrome 太透会被深壁纸透成中灰（实测 165 vs 面板 219），
+     同样提浓 chrome、面板只留一层很淡的白。 */
+  --glass-pane: rgba(255, 255, 255, 0.27);
+  --glass-chrome: rgba(255, 255, 255, 0.79);
   --glass-well: rgba(255, 255, 255, 0.55);
   --glass-spec: rgba(255, 255, 255, 0.9);
   --glass-rim: rgba(255, 255, 255, 0.34);
@@ -1441,8 +1443,10 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   --pane-line: rgba(0, 0, 0, 0.16);
 }
 :root[data-skin="glass"][data-theme="dark"] {
-  --glass-pane: rgba(30, 30, 35, 0.7);
-  --glass-chrome: rgba(38, 38, 44, 0.58);
+  /* 亮壁纸下这两档原来差 1.85 倍：chrome 被透成中灰（实测 128），面板又叠一层深色掉到 69。
+     现在把 chrome 提浓、面板只留一层很淡的暗色——两区落进同一档，亮/暗壁纸下都成立。 */
+  --glass-pane: rgba(30, 30, 35, 0.3);
+  --glass-chrome: rgba(38, 38, 44, 0.74);
   --glass-well: rgba(255, 255, 255, 0.06);
   --glass-spec: rgba(255, 255, 255, 0.28);
   --glass-rim: rgba(255, 255, 255, 0.14);
@@ -1452,11 +1456,13 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 }
 /* Clear：更透，壁纸颜色会透进文件列表；可读性余量只剩这一档 */
 :root[data-skin="glass"][data-glass="clear"] {
-  --glass-pane: rgba(255, 255, 255, 0.6);
+  --glass-pane: rgba(255, 255, 255, 0.22);
+  --glass-chrome: rgba(255, 255, 255, 0.62);
   --glass-blur: blur(16px) saturate(170%);
 }
 :root[data-skin="glass"][data-glass="clear"][data-theme="dark"] {
-  --glass-pane: rgba(30, 30, 35, 0.62);
+  --glass-pane: rgba(30, 30, 35, 0.24);
+  --glass-chrome: rgba(38, 38, 44, 0.66);
 }
 :root[data-skin="glass"] { --band-h: 44px; }
 :root[data-skin="glass"] .win { border-radius: 16px; background: transparent; }
