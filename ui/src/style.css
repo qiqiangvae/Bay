@@ -244,6 +244,11 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .win.rail .lights { padding-left: 0; height: 38px; }
 .win.rail .sb-resizer { display: none; }
 .win.rail .sb-top { padding: 0 6px; }
+/* 窄轨里搜索收成轨上一枚 36px 图标方块，文字与快捷键按钮都不留；
+   peek 浮层会把侧栏展成整宽，那时还是整条搜索，所以只压 :not(.peek) */
+.win.rail:not(.peek) .sbsearch { width: 36px; height: 36px; margin: 7px auto 2px; padding: 0; justify-content: center; border-radius: 10px; }
+.win.rail:not(.peek) .sbsearch span, .win.rail:not(.peek) .sbsearch kbd { display: none; }
+.win.rail:not(.peek) .sbsearch .g { width: 18px; height: 18px; }
 .win.rail .app-name, .win.rail #wsbar, .win.rail .ws-name, .win.rail .ws-chev, .win.rail .goto, .win.rail .sb-scroll { display: none; }
 .win.rail .ws-switch { flex-direction: column; gap: 9px; padding: 10px 0; border-top: 0.5px solid var(--line); }
 .win.rail .gear-side { flex-direction: column; gap: 9px; }
