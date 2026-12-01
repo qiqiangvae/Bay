@@ -603,3 +603,25 @@ describe('Agent 页的面板绑定', () => {
     expect(state.pageAgent(agentPage())).toBe('dsh acp');
   });
 });
+
+describe('演示字号', () => {
+  it('只认五档，坏值落到最近的一档', () => {
+    expect(state.clampDemoFontSize(18)).toBe(18);
+    expect(state.clampDemoFontSize(15)).toBe(16);
+    expect(state.clampDemoFontSize(19)).toBe(18);
+    // 23 与 22 / 24 同距：按靠下的一档收，别在五档之间造出第六档。
+    expect(state.clampDemoFontSize(23)).toBe(22);
+    expect(state.clampDemoFontSize(23.5)).toBe(24);
+    expect(state.clampDemoFontSize(99)).toBe(24);
+    expect(state.clampDemoFontSize(undefined)).toBe(state.DEMO_FONT_DEFAULT);
+    expect(state.clampDemoFontSize('20')).toBe(state.DEMO_FONT_DEFAULT);
+  });
+
+  it('± 沿五档走一格，到头就停', () => {
+    expect(state.stepDemoFontSize(16, -1)).toBe(16);
+    expect(state.stepDemoFontSize(16, 1)).toBe(18);
+    expect(state.stepDemoFontSize(20, 1)).toBe(22);
+    expect(state.stepDemoFontSize(24, 1)).toBe(24);
+    expect(state.stepDemoFontSize(19, 1)).toBe(18);
+  });
+});

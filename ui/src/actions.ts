@@ -1,5 +1,6 @@
 import { esc } from './format';
 import { I } from './icons';
+import { isMarkdownName } from './textfile';
 import type { Page, ThemeMode } from './types';
 
 /**
@@ -51,7 +52,8 @@ export type ActionId =
   | 'terminal'
   | 'help'
   | 'viewChoice'
-  | 'sortChoice';
+  | 'sortChoice'
+  | 'demoMode';
 
 /** 可用性只看这几个事实，全部由 main.ts 从当前状态里算出来传进来。设置页没有目录与条目，目录类动作一律不可用。 */
 export type ActionCtx = {
@@ -277,6 +279,14 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     enabled: (c) => onDir(c) && c.leadIsDir,
   },
   help: { label: () => '快捷键与说明', enabled: always },
+  // 演示只对 Markdown 编辑页有意义：铺满 + 放大 + 笔，见 demo.ts。
+  demoMode: {
+    label: () => '演示模式',
+    menuLabel: () => '演示模式…',
+    hint: '⌘⇧P',
+    icon: () => I.pencil,
+    enabled: (c) => c.page.kind === 'editor' && isMarkdownName(c.page.path),
+  },
   viewChoice: { label: () => '显示方式', enabled: onDir },
   sortChoice: { label: () => '排序方式', enabled: onDir },
 };

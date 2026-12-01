@@ -37,6 +37,7 @@ import {
   type MenuTarget,
 } from './menu';
 import { closeMenu, menuOpen, showMenu, wireMenus, type MenuEntry } from './menus';
+import { demoKeydown, toggleDemo } from './demo';
 import { clearMaximize, maximizedPane, moveMaximize, toggleMaximize } from './panehead';
 import {
   markBusy,
@@ -3548,6 +3549,9 @@ function runMenu(run: MenuRun, arg: string | undefined, pageId: string): void {
     case 'sessionsList':
       openSessionsPage();
       return;
+    case 'demoMode':
+      toggleDemo(pageId);
+      return;
     case 'newFolder':
       newFolder(pageId);
       return;
@@ -3770,6 +3774,10 @@ function editorAction(pageId: string, action: string, anchor: HTMLElement): void
   if (action === 'ed-mode') {
     const mode = anchor.dataset.mode;
     if (mode === 'edit' || mode === 'preview' || mode === 'live') setEditorMode(pageId, mode);
+    return;
+  }
+  if (action === 'ed-demo') {
+    toggleDemo(pageId);
     return;
   }
   if (action === 'ed-save') {
@@ -5676,7 +5684,15 @@ function openFirst(pageId: string): void {
 }
 
 function onKeyDown(event: KeyboardEvent): void {
+  // 演示态先吃自己的键：Esc 退出、⌘+ / ⌘− 调字号；其余按键演示里没有可操作的东西。
+  if (demoKeydown(event)) return;
   const target = event.target as HTMLElement;
+  // ⌘⇧P 进 / 出演示：编辑页里焦点在 CodeMirror 上也认。
+  if ((event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'p') {
+    event.preventDefault();
+    toggleDemo(w().focused);
+    return;
+  }
   // 光标在编辑页里：窗口级的 ⌘W（关标签）、⌘S（存盘）与 ⌘\（收侧栏）归 Bay，剩下的键（打字、⌘Z、⌘A、⌘F）都是编辑器的。
   if (target.closest?.('.cm-editor')) {
     const key = event.key.toLowerCase();

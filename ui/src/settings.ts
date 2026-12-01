@@ -24,6 +24,7 @@ import {
   APP_ICON_STYLES,
   CAT_FLAVORS,
   CONFLICT_POLICIES,
+  DEMO_FONT_SIZES,
   EDITOR_MODES,
   FILE_ICON_LABEL,
   FILE_ICON_THEMES,
@@ -809,7 +810,7 @@ function editorModule(): ModuleSpec {
     name: '编辑器',
     icon: 'doc',
     blurb: '哪些文件双击就进编辑页，打开时落在哪一态。',
-    keys: ['editorMode', 'doubleClickEdit', 'doubleClickPatterns'],
+    keys: ['editorMode', 'demoFontSize', 'doubleClickEdit', 'doubleClickPatterns'],
     notes: [
       'Markdown 才有预览与实时，其他文本只有源码编辑。外部编辑器在「应用与操作」里选，和这里互不影响。' +
         '<details class="extmore"><summary>各类型包含哪些扩展名</summary><span class="extlist">' +
@@ -851,6 +852,21 @@ function editorModule(): ModuleSpec {
                 '<span class="rulenote">· 不区分大小写 · 只作用于双击 / ⌘↓ / ⌘O</span>',
               ]) +
               '</span>',
+          },
+        ],
+      },
+      {
+        title: '演示模式',
+        desc: 'Markdown 面板铺满窗口、放大正文时用；演示中 ⌘+ / ⌘− 也能调，两边共用这个值。',
+        rows: [
+          {
+            kind: 'row',
+            keys: ['demoFontSize'],
+            title: '演示模式字号',
+            desc: '演示里正文的字号；标题、代码与表格按同一比例缩放。',
+            control: () =>
+              seg('demoFontSize', String(store.demoFontSize), DEMO_FONT_SIZES.map((size) => [String(size), String(size)])) +
+              `<span class="val num">${store.demoFontSize}px</span>`,
           },
         ],
       },
@@ -1518,6 +1534,13 @@ export function applySetting(key: string, value: string): boolean {
       // 说明里的「当前 N px」也要跟着变。
       rebuild = true;
       break;
+    case 'demoFontSize': {
+      const size = Number(value);
+      if (DEMO_FONT_SIZES.includes(size)) store.demoFontSize = size;
+      applySizes();
+      rebuild = true;
+      break;
+    }
     default:
       return false;
   }
