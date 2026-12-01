@@ -1,4 +1,5 @@
 import { esc } from './format';
+import { t } from './i18n';
 import { I } from './icons';
 import { ws } from './state';
 
@@ -16,7 +17,7 @@ const KEYS: [string, string][] = [
   ['⌘⇧D', '下方分栏'],
   ['⌘W', '关闭当前标签'],
   ['↵', '重命名'],
-  ['Space', '预览'],
+  ['Space', '快速预览'],
   ['⌘⇧.', '显示隐藏文件'],
 ];
 
@@ -32,25 +33,25 @@ const mark = (pageId: string): string =>
 
 export function welcomePaneHTML(pageId: string): string {
   const focused = ws().focused === pageId;
-  const keys = KEYS.map(([key, text]) => `<div class="wkey"><kbd>${esc(key)}</kbd><span>${esc(text)}</span></div>`).join('');
+  const keys = KEYS.map(([key, text]) => `<div class="wkey"><kbd>${esc(key)}</kbd><span>${esc(t(text))}</span></div>`).join('');
   return `<section class="pane welcome${focused ? ' focused' : ''}" data-pane="${pageId}">
     <div class="welcome">
       <div class="welcome-inner">
         <div class="wbrand">${mark(pageId)}<span>Bay</span></div>
-        <h1>从一个目录开始</h1>
-        <p class="wlead">输入路径回车打开；也可以直接在侧栏挑一个标签。</p>
-        <div class="wpath">${I.locate}<input data-welcome-input="${pageId}" placeholder="例如 ~/Documents 或 /Applications" aria-label="要打开的目录" autocomplete="off" spellcheck="false"><kbd>↵</kbd></div>
+        <h1>${t('从一个目录开始')}</h1>
+        <p class="wlead">${t('输入路径回车打开；也可以直接在侧栏挑一个标签。')}</p>
+        <div class="wpath">${I.locate}<input data-welcome-input="${pageId}" placeholder="${t('例如 ~/Documents 或 /Applications')}" aria-label="${t('要打开的目录')}" autocomplete="off" spellcheck="false"><kbd>↵</kbd></div>
         <p class="werr" data-welcome-error="${pageId}" role="status"></p>
         <div class="wsec">
-          <div class="wh"><span>快捷键</span><button class="wmore" data-help="1">全部 ›</button></div>
+          <div class="wh"><span>${t('快捷键')}</span><button class="wmore" data-help="1">${t('全部 ›')}</button></div>
           <div class="wkeys">${keys}</div>
         </div>
         <div class="wsec">
-          <div class="wh"><span>小贴士</span></div>
+          <div class="wh"><span>${t('小贴士')}</span></div>
           <ul class="wtips">
-            <li>把文件拖到侧栏任意打开的标签上＝直接搬过去，按住 <kbd>⌥</kbd> 是复制。</li>
-            <li>标签右键「固定到侧边栏」，常用目录就一直留在上面。</li>
-            <li>把文件拖进 Agent 面板的输入框＝引用它，拖到面板空白＝交给它翻译。</li>
+            <li>${t('把文件拖到侧栏任意打开的标签上＝直接搬过去，按住 <kbd>⌥</kbd> 是复制。')}</li>
+            <li>${t('标签右键「固定到侧边栏」，常用目录就一直留在上面。')}</li>
+            <li>${t('把文件拖进 Agent 面板的输入框＝引用它，拖到面板空白＝交给它翻译。')}</li>
           </ul>
         </div>
       </div>

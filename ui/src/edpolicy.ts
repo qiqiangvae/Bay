@@ -1,4 +1,5 @@
 import type { EditorState } from '@codemirror/state';
+import { t } from './i18n';
 
 /**
  * 编辑页里「纯判断」的那一半：存盘结论的判读、光标位置怎么念。
@@ -28,5 +29,5 @@ export function cursorText(state: EditorState): string {
   const line = state.doc.lineAt(main.head);
   const column = main.head - line.from + 1;
   const selected = main.to - main.from;
-  return selected ? `${line.number}:${column} · 选中 ${selected}` : `${line.number}:${column}`;
+  return selected ? `${line.number}:${column} · ${t('选中 {n}', { n: selected })}` : `${line.number}:${column}`;
 }

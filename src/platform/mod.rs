@@ -4,6 +4,7 @@ pub mod clipboard;
 pub mod dragout;
 pub mod finder;
 pub mod fonts;
+pub mod locale;
 pub mod preview;
 pub mod reveal;
 pub mod trash;

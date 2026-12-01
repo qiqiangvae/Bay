@@ -1,6 +1,7 @@
 import { appIconHTML } from './appicons';
 import { esc, fmtDate, fmtSize, samePath } from './format';
 import { fileIcon } from './fileicons';
+import { t } from './i18n';
 import { I, kindHTML, kindLabel } from './icons';
 import type { Entry, Page, PageView, SortKey } from './types';
 
@@ -66,7 +67,7 @@ export function selectedEntries(page: Page, view: PageView): Entry[] {
 
 function titleOf(entry: Entry): string {
   if (entry.kind === 'symlink' && entry.symlinkTarget) return `${entry.name} → ${entry.symlinkTarget}`;
-  if (entry.readonly) return `${entry.name}（只读）`;
+  if (entry.readonly) return t('{name}（只读）', { name: entry.name });
   return entry.name;
 }
 
@@ -114,7 +115,7 @@ export function rowKey(view: PageView, entry: Entry): string {
 
 /** 搜索结果的表头：第二列换成位置。 */
 export function searchHeadHTML(): string {
-  return '<div>名称</div><div>位置</div><div>修改日期</div><div>大小</div>';
+  return `<div>${t('名称')}</div><div>${t('位置')}</div><div>${t('修改日期')}</div><div>${t('大小')}</div>`;
 }
 
 /** 命中片段高亮；只认名字里第一处命中。 */
@@ -156,13 +157,13 @@ export function searchRowHTML(
 export function searchEmptyHTML(view: PageView): string {
   const state = view.search!;
   if (state.error) return `<div class="empty">${esc(state.error.message)}</div>`;
-  if (state.running) return '<div class="empty">正在搜索…</div>';
+  if (state.running) return `<div class="empty">${t('正在搜索…')}</div>`;
   const hint = state.skippedCount
-    ? `<div class="hint">已跳过 ${state.skippedCount} 个目录，其中可能有匹配</div>
-       <button class="pbtn primary" data-search-reveal="1">包含这 ${state.skippedCount} 个目录重新搜索</button>`
-    : '<div class="hint">换一个词试试</div>';
+    ? `<div class="hint">${t('已跳过 {n} 个目录，其中可能有匹配', { n: state.skippedCount })}</div>
+       <button class="pbtn primary" data-search-reveal="1">${t('包含这 {n} 个目录重新搜索', { n: state.skippedCount })}</button>`
+    : `<div class="hint">${t('换一个词试试')}</div>`;
   return `<div class="empty">
-      <div class="big">没有匹配「${esc(state.query)}」的项目</div>
+      <div class="big">${t('没有匹配「{query}」的项目', { query: esc(state.query) })}</div>
       ${hint}
     </div>`;
 }
@@ -177,11 +178,12 @@ export function headHTML(page: Page): string {
   const arrow = (key: string) => (page.sort.key === key ? `<span class="arrow">${page.sort.dir > 0 ? '▲' : '▼'}</span>` : '');
   const cls = (key: string) => (page.sort.key === key ? 'sorted' : '');
   // 列宽手柄贴在单元格右缘，拖的是右边那一列；名称列吃剩余宽度，所以没有手柄。
-  const seam = (col: string, label: string) => `<i class="cseam" data-cseam="${col}" title="拖动调整「${label}」宽度"></i>`;
-  return `<div class="${cls('name')}" data-sort="name">名称${arrow('name')}${seam('date', '修改日期')}</div>
-    <div class="${cls('mtime')}" data-sort="mtime">修改日期${arrow('mtime')}${seam('size', '大小')}</div>
-    <div class="${cls('size')}" data-sort="size">大小${arrow('size')}${seam('kind', '种类')}</div>
-    <div class="${cls('kind')}" data-sort="kind">种类${arrow('kind')}</div>`;
+  const seam = (col: string, label: string) =>
+    `<i class="cseam" data-cseam="${col}" title="${t('拖动调整「{label}」宽度', { label })}"></i>`;
+  return `<div class="${cls('name')}" data-sort="name">${t('名称')}${arrow('name')}${seam('date', t('修改日期'))}</div>
+    <div class="${cls('mtime')}" data-sort="mtime">${t('修改日期')}${arrow('mtime')}${seam('size', t('大小'))}</div>
+    <div class="${cls('size')}" data-sort="size">${t('大小')}${arrow('size')}${seam('kind', t('种类'))}</div>
+    <div class="${cls('kind')}" data-sort="kind">${t('种类')}${arrow('kind')}</div>`;
 }
 
 /**
@@ -191,13 +193,13 @@ export function headHTML(page: Page): string {
 function trashPermissionHTML(): string {
   return `<div class="emptywrap">
       <span class="bigico">${I.trash}</span>
-      <p class="t">需要「完全磁盘访问权限」</p>
-      <p class="sub">macOS 不向普通应用开放废纸篓内容。到「系统设置 › 隐私与安全性 › 完全磁盘访问权限」里把 Bay 加进去并打开，再回来点「重试」。</p>
+      <p class="t">${t('需要「完全磁盘访问权限」')}</p>
+      <p class="sub">${t('macOS 不向普通应用开放废纸篓内容。到「系统设置 › 隐私与安全性 › 完全磁盘访问权限」里把 Bay 加进去并打开，再回来点「重试」。')}</p>
       <div class="acts">
-        <button class="pbtn" data-trash-retry="1">重试</button>
-        <button class="pbtn primary" data-open-fda="1">打开系统设置</button>
+        <button class="pbtn" data-trash-retry="1">${t('重试')}</button>
+        <button class="pbtn primary" data-open-fda="1">${t('打开系统设置')}</button>
       </div>
-      <span class="sc">还打不开就重启 Bay 再试</span>
+      <span class="sc">${t('还打不开就重启 Bay 再试')}</span>
     </div>`;
 }
 
@@ -207,7 +209,7 @@ function trashPermissionHTML(): string {
  * 废纸篓的 PermissionDenied 是 TCC（完全磁盘访问权限）而不是文件权限，换成授权卡。
  */
 export function emptyHTML(view: PageView, tiles = false, trashPath?: string): string {
-  if (view.loading) return '<div class="empty">正在读取…</div>';
+  if (view.loading) return `<div class="empty">${t('正在读取…')}</div>`;
   if (view.error) {
     const path = view.error.path;
     if (trashPath && path && view.error.code === 'permissionDenied' && samePath(path, trashPath)) {
@@ -219,16 +221,16 @@ export function emptyHTML(view: PageView, tiles = false, trashPath?: string): st
   // 过滤没命中不代表目录里没有：给一条通往递归搜索的入口（也是搜索的唯一可见入口）。
   if (query) {
     return `<div class="emptywrap">
-      <p>没有匹配「${esc(query)}」的项目</p>
-      <button class="pbtn primary" data-search-start="1">在子目录中搜索</button>
+      <p>${t('没有匹配「{query}」的项目', { query: esc(query) })}</p>
+      <button class="pbtn primary" data-search-start="1">${t('在子目录中搜索')}</button>
       <span class="sc">⌘↵</span>
     </div>`;
   }
-  if (tiles) return '<div class="empty">文件夹为空</div>';
+  if (tiles) return `<div class="empty">${t('文件夹为空')}</div>`;
   return `<div class="emptywrap">
       <span class="bigico">${I.folder}</span>
-      <p>这个文件夹是空的</p>
-      <button class="pbtn primary" data-empty-new="1">新建文件夹</button>
+      <p>${t('这个文件夹是空的')}</p>
+      <button class="pbtn primary" data-empty-new="1">${t('新建文件夹')}</button>
       <span class="sc">⌘⇧N</span>
     </div>`;
 }

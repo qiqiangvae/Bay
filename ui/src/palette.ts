@@ -1,5 +1,6 @@
 import { baseName, esc, expand, parentOf, pretty } from './format';
 import { I } from './icons';
+import { t } from './i18n';
 import { events, ipc } from './ipc';
 import { isDirEntry } from './list';
 import { settingsHits } from './settings';
@@ -340,7 +341,7 @@ function pathRows(): Row[] {
   for (const item of rankVisited(raw, store.visited, Date.now())) {
     const shown = pretty(item.path, store.home);
     const name = baseName(shown);
-    rows.push({ kind: 'dir', name, path: item.path, meta: `${item.hits} 次`, sub: shown.slice(0, shown.length - name.length) });
+    rows.push({ kind: 'dir', name, path: item.path, meta: t('{n} 次', { n: item.hits }), sub: shown.slice(0, shown.length - name.length) });
   }
   if (root) {
     const needle = raw.toLowerCase();
@@ -348,7 +349,7 @@ function pathRows(): Row[] {
       rows.push(
         isDirEntry(entry)
           ? { kind: 'dir', name: entry.name, path: entry.path, sub: pretty(root, store.home) }
-          : { kind: 'file', name: entry.name, path: entry.path, dir: root, sub: '当前目录' },
+          : { kind: 'file', name: entry.name, path: entry.path, dir: root, sub: t('当前目录') },
       );
     }
   }
@@ -403,18 +404,18 @@ function render(): void {
       if (view.scope !== group.id) {
         // 什么都不画
       } else if (group.id === 'paths' && pathMode) {
-        html += `<div class="palgrp">${group.name}<span class="n">0</span><span class="sp">${esc(splitQuery(raw)?.dir ?? '')} 的直接子项</span></div>`;
-        html += `<div class="palempty">「${esc(raw)}」下没有以「${esc(splitQuery(raw)?.leaf ?? '')}」开头的子项。</div>`;
+        html += `<div class="palgrp">${t(group.name)}<span class="n">0</span><span class="sp">${t('{dir} 的直接子项', { dir: esc(splitQuery(raw)?.dir ?? '') })}</span></div>`;
+        html += `<div class="palempty">${t('「{q}」下没有以「{leaf}」开头的子项。', { q: esc(raw), leaf: esc(splitQuery(raw)?.leaf ?? '') })}</div>`;
       } else if (group.id === 'paths') {
-        html += `<div class="palgrp">${group.name}<span class="n">0</span></div>`;
-        html += `<div class="palempty">没有匹配「${esc(raw)}」的目录或文件；改个词，或按列表末尾那行去子目录里找。</div>`;
+        html += `<div class="palgrp">${t(group.name)}<span class="n">0</span></div>`;
+        html += `<div class="palempty">${t('没有匹配「{q}」的目录或文件；改个词，或按列表末尾那行去子目录里找。', { q: esc(raw) })}</div>`;
       } else {
-        html += `<div class="palempty">没有匹配「${esc(raw)}」的${group.name}。</div>`;
+        html += `<div class="palempty">${t('没有匹配「{q}」的{kind}。', { q: esc(raw), kind: t(group.name) })}</div>`;
       }
     } else {
       // 设置组空输入时只列常用几行，组头把总项数写出来，免得以为设置只剩这么点
-      const more = group.id === 'settings' && !raw ? `<span class="sp">共 ${view.settings?.length ?? 0} 项 · 输入关键词</span>` : '';
-      html += `<div class="palgrp">${group.name}<span class="n">${group.rows.length}</span>${more}</div>`;
+      const more = group.id === 'settings' && !raw ? `<span class="sp">${t('共 {n} 项 · 输入关键词', { n: view.settings?.length ?? 0 })}</span>` : '';
+      html += `<div class="palgrp">${t(group.name)}<span class="n">${group.rows.length}</span>${more}</div>`;
     }
     for (const row of group.rows) {
       if (row.kind === 'recurse') {
@@ -437,7 +438,7 @@ function render(): void {
     flat.push({ kind: 'recurse' });
   }
   if (!flat.length) {
-    html += `<div class="palempty">没有匹配「${esc(raw)}」的东西。<br>路径打 <b>~</b> 或 <b>/</b> 开头可以逐段补全；<b>⇧Tab</b> 换类型。</div>`;
+    html += `<div class="palempty">${t('没有匹配「{q}」的东西。<br>路径打 <b>~</b> 或 <b>/</b> 开头可以逐段补全；<b>⇧Tab</b> 换类型。', { q: esc(raw) })}</div>`;
   }
 
   const total = groups.reduce((sum, group) => sum + group.rows.filter((row) => row.kind !== 'recurse').length, 0);
@@ -445,17 +446,17 @@ function render(): void {
     SCOPES.map((id) => {
       const group = groups.find((item) => item.id === id);
       const count = id === 'all' ? total : group ? group.rows.filter((row) => row.kind !== 'recurse').length : 0;
-      return `<button class="palscope${view.scope === id ? ' on' : ''}" role="tab" aria-selected="${view.scope === id}" data-scope="${id}">${SCOPE_LABEL[id]}<span class="n">${count}</span></button>`;
-    }).join('') + (pathMode ? '<span class="sp">Tab 补全 · ⇧Tab 换类型</span>' : '');
+      return `<button class="palscope${view.scope === id ? ' on' : ''}" role="tab" aria-selected="${view.scope === id}" data-scope="${id}">${t(SCOPE_LABEL[id])}<span class="n">${count}</span></button>`;
+    }).join('') + (pathMode ? `<span class="sp">${t('Tab 补全 · ⇧Tab 换类型')}</span>` : '');
 
   listEl.innerHTML = html;
   view.rows = flat;
   view.sel = flat.length ? Math.max(0, Math.min(view.sel, flat.length - 1)) : 0;
   paintSelection();
   footEl.innerHTML =
-    '<span><b>↑↓</b>选择</span><span><b>Tab</b>补全</span><span><b>⇧Tab</b>换类型</span>' +
-    '<span><b>↵</b>打开</span><span><b>⌘↵</b>隔壁分栏</span><span><b>⇧↵</b>新面板区</span>' +
-    `<span class="sp">${total ? `${total} 项` : ''}</span>`;
+    `<span><b>↑↓</b>${t('选择')}</span><span><b>Tab</b>${t('补全')}</span><span><b>⇧Tab</b>${t('换类型')}</span>` +
+    `<span><b>↵</b>${t('打开')}</span><span><b>⌘↵</b>${t('隔壁分栏')}</span><span><b>⇧↵</b>${t('新面板区')}</span>` +
+    `<span class="sp">${total ? t('{n} 项', { n: total }) : ''}</span>`;
 }
 
 /** 选中行：只挪 class，不整块重画（打字时的滚动与光标都别跳）。 */
@@ -482,50 +483,50 @@ function rowHTML(row: Row, index: number, on: boolean, needle: string): string {
     return (
       `<div class="${cls}" ${attrs}>${I.doc}<span class="nm">${markSub(row.name, needle)}</span>` +
       `<span class="sub">${esc(row.sub ?? '')}</span>` +
-      `<span class="meta">${row.deep ? '<span>子目录</span>' : ''}</span>${whereHTML()}</div>`
+      `<span class="meta">${row.deep ? `<span>${t('子目录')}</span>` : ''}</span>${whereHTML()}</div>`
     );
   }
   if (row.kind === 'setting') {
     return (
-      `<div class="${cls}" ${attrs}>${I.gear}<span class="nm">${markSub(row.title, needle)}</span>` +
-      `<span class="sub">${esc(row.moduleName)} › ${esc(row.group)}</span><span class="meta"></span>` +
-      '<span class="acts"><span class="act"><kbd>↵</kbd>打开</span></span></div>'
+      `<div class="${cls}" ${attrs}>${I.gear}<span class="nm">${markSub(t(row.title), needle)}</span>` +
+      `<span class="sub">${esc(t(row.moduleName))} › ${esc(t(row.group))}</span><span class="meta"></span>` +
+      `<span class="acts"><span class="act"><kbd>↵</kbd>${t('打开')}</span></span></div>`
     );
   }
   if (row.kind === 'recurse') return '';
   return (
     `<div class="${cls}" ${attrs}>${I.spark}<span class="nm">${markSub(row.label, needle)}</span>` +
     `<span class="meta">${row.hint ? `<span class="hits">${esc(row.hint)}</span>` : ''}</span>` +
-    '<span class="acts"><span class="act"><kbd>↵</kbd>执行</span></span></div>'
+    `<span class="acts"><span class="act"><kbd>↵</kbd>${t('执行')}</span></span></div>`
   );
 }
 
 /** 三颗位置提示：只画在选中行上。 */
 const whereHTML = (): string =>
   '<span class="acts">' +
-  '<span class="act"><kbd>↵</kbd>当前面板</span>' +
-  '<span class="act"><kbd>⌘↵</kbd>分栏</span>' +
-  '<span class="act"><kbd>⇧↵</kbd>新面板区</span></span>';
+  `<span class="act"><kbd>↵</kbd>${t('当前面板')}</span>` +
+  `<span class="act"><kbd>⌘↵</kbd>${t('隔壁分栏')}</span>` +
+  `<span class="act"><kbd>⇧↵</kbd>${t('新面板区')}</span></span>`;
 
 function recurseHTML(raw: string, index: number): string {
   const root = pretty(host?.currentDir() ?? '', store.home);
   const on = view.sel === index;
   return (
     `<div class="paldeep${on ? ' on' : ''}" data-i="${index}">${I.search}` +
-    `<span>在子目录中搜索「${esc(raw)}」</span><kbd>⌘↵</kbd>` +
-    `<span class="sp">根＝焦点面板 ${esc(root)}</span></div>`
+    `<span>${t('在子目录中搜索「{q}」', { q: esc(raw) })}</span><kbd>⌘↵</kbd>` +
+    `<span class="sp">${t('根＝焦点面板 {root}', { root: esc(root) })}</span></div>`
   );
 }
 
 function deepProgressHTML(raw: string): string {
   const root = pretty(host?.currentDir() ?? '', store.home);
-  return `<div class="paldeep">${I.search}<span>正在 ${esc(root)} 下搜索「${esc(raw)}」…</span><span class="sp">改一个字就取消</span></div>`;
+  return `<div class="paldeep">${I.search}<span>${t('正在 {root} 下搜索「{q}」…', { root: esc(root), q: esc(raw) })}</span><span class="sp">${t('改一个字就取消')}</span></div>`;
 }
 
 function deepNoteHTML(raw: string): string {
   return (
-    `<div class="paldeep">${I.search}<span>已在子目录中搜过「${esc(raw)}」，命中 ${view.deep?.rows.length ?? 0}</span>` +
-    '<span class="sp">命中已并进上面</span></div>'
+    `<div class="paldeep">${I.search}<span>${t('已在子目录中搜过「{q}」，命中 {n}', { q: esc(raw), n: view.deep?.rows.length ?? 0 })}</span>` +
+    `<span class="sp">${t('命中已并进上面')}</span></div>`
   );
 }
 
@@ -582,7 +583,7 @@ async function startDeep(): Promise<void> {
   const root = host?.currentDir() ?? null;
   if (!raw) return;
   if (!root) {
-    host?.toast('这块面板没有目录，换个目录标签再搜');
+    host?.toast(t('这块面板没有目录，换个目录标签再搜'));
     return;
   }
   cancelDeep();
@@ -600,8 +601,8 @@ async function startDeep(): Promise<void> {
       for (const entry of payload.entries) {
         view.deep.rows.push(
           isDirEntry(entry)
-            ? { kind: 'dir', name: entry.name, path: entry.path, sub: '子目录' }
-            : { kind: 'file', name: entry.name, path: entry.path, dir: parentOf(entry.path), sub: '子目录', deep: true },
+            ? { kind: 'dir', name: entry.name, path: entry.path, sub: t('子目录') }
+            : { kind: 'file', name: entry.name, path: entry.path, dir: parentOf(entry.path), sub: t('子目录'), deep: true },
         );
       }
       render();

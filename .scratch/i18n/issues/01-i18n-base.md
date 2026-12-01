@@ -1,6 +1,6 @@
 # 基座：前端 i18n、语言偏好与切换
 
-Status: ready
+Status: resolved
 Type: task
 
 - 新增 `ui/src/i18n.ts`（`LOCALE_PREFS` / `LOCALE_LABEL` / `resolveLocale` / `setLocale` / `uiLang` / `t`），`ui/src/i18n.en.ts` 先放空表。

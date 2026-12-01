@@ -1,4 +1,5 @@
 import { esc } from './format';
+import { t } from './i18n';
 import { hideTip } from './tip';
 
 /**
@@ -143,7 +144,7 @@ function openSub(level: Level, index: number): void {
     return;
   }
   if (!item.lazy) return;
-  const child = pushLevel([{ label: '正在查找应用…', loading: true }], parentRect.right - 6, top, item.label, parentRect);
+  const child = pushLevel([{ label: t('正在查找应用…'), loading: true }], parentRect.right - 6, top, item.label, parentRect);
   if (!child) return;
   item.lazy((items) => {
     if (!levels.includes(child)) return;

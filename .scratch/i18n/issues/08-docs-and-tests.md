@@ -1,6 +1,6 @@
 # 英文帮助文档、原型与文档同步、全量测试
 
-Status: ready
+Status: resolved
 Type: task
 
 - 新增 `docs/help.en.md`；`doc.ts` 按界面语言取正文。

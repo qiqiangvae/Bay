@@ -1,4 +1,5 @@
 use crate::core::pathutil;
+use crate::i18n::t;
 use serde::Serialize;
 use std::fs;
 use std::path::Path;
@@ -95,13 +96,13 @@ pub fn places(home: &str) -> Vec<PlaceInfo> {
     let candidates = [
         (
             "cloud",
-            "iCloud 云盘".to_string(),
+            t("iCloud 云盘", &[]),
             format!("{home}/Library/Mobile Documents/com~apple~CloudDocs"),
         ),
         ("home", home_name, home.to_string()),
-        ("apps", "应用程序".to_string(), "/Applications".to_string()),
-        ("network", "网络".to_string(), "/Network".to_string()),
-        ("trash", "废纸篓".to_string(), format!("{home}/.Trash")),
+        ("apps", t("应用程序", &[]), "/Applications".to_string()),
+        ("network", t("网络", &[]), "/Network".to_string()),
+        ("trash", t("废纸篓", &[]), format!("{home}/.Trash")),
     ];
     candidates
         .into_iter()

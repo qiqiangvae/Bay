@@ -23,7 +23,7 @@ serde_json = "1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
 fsevents = "0.1"
 objc2 = "0.6"
-objc2-foundation = { version = "0.3", features = ["NSFileManager", "NSURL", "NSString", "NSData", "NSBundle", "NSAppleEventDescriptor"] }
+objc2-foundation = { version = "0.3", features = ["NSFileManager", "NSURL", "NSString", "NSData", "NSBundle", "NSAppleEventDescriptor", "NSLocale"] }
 objc2-app-kit = { version = "0.3", features = ["NSWorkspace", "NSApplication", "NSImage", "NSBitmapImageRep", "NSImageRep", "NSGraphics", "NSGraphicsContext", "NSFontManager", "NSOpenPanel", "NSSavePanel", "NSPanel", "NSWindow", "NSResponder", "NSPasteboard"] }
 libc = "0.2"
 unicode-normalization = "0.1"

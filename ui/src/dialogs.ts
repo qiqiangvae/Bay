@@ -1,4 +1,5 @@
 import { esc } from './format';
+import { t } from './i18n';
 import type { ConflictDecision } from './types';
 
 let toastTimer: number | undefined;
@@ -63,15 +64,16 @@ export function askConflict(info: { sourceName: string; destDir: string; isDir: 
       resolve({ decision: 'skip', applyToAll: false });
       return;
     }
+    const where = `<code>${esc(info.destDir)}</code>`;
     overlay.innerHTML = `<div class="card">
-        <h2>目标位置已有同名项目</h2>
+        <h2>${t('目标位置已有同名项目')}</h2>
         <div class="conflict-name">${esc(info.sourceName)}</div>
-        <div class="conflict-row">${info.isDir ? '文件夹' : '项目'}已存在于 <code>${esc(info.destDir)}</code></div>
+        <div class="conflict-row">${info.isDir ? t('文件夹已存在于 {path}', { path: where }) : t('项目已存在于 {path}', { path: where })}</div>
         <div class="card-actions">
-          <label class="checkline"><input type="checkbox" data-all> 应用于全部</label>
-          <button class="pbtn" data-decide="skip">跳过</button>
-          <button class="pbtn primary" data-decide="rename">保留两者</button>
-          <button class="pbtn danger" data-decide="replace">替换</button>
+          <label class="checkline"><input type="checkbox" data-all> ${t('应用于全部')}</label>
+          <button class="pbtn" data-decide="skip">${t('跳过')}</button>
+          <button class="pbtn primary" data-decide="rename">${t('保留两者')}</button>
+          <button class="pbtn danger" data-decide="replace">${t('替换')}</button>
         </div>
       </div>`;
     overlay.classList.add('on');

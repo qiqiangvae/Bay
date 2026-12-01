@@ -1,5 +1,7 @@
+import helpEn from './docs/help.en.md?raw';
 import helpSource from './docs/help.md?raw';
 import { esc } from './format';
+import { t, uiLang } from './i18n';
 import { I } from './icons';
 import { mdTOC, mdToHtml } from './md';
 import { paneChromeHTML } from './panehead';
@@ -19,7 +21,7 @@ const DOC_TITLE: Record<DocId, string> = { help: '帮助', changelog: '更新日
 const DOC_ICON: Record<DocId, string> = { help: I.help, changelog: I.doc };
 
 export function docTitle(doc: DocId): string {
-  return DOC_TITLE[doc];
+  return t(DOC_TITLE[doc]);
 }
 
 export function docIcon(doc: DocId): string {
@@ -30,11 +32,11 @@ export function docIcon(doc: DocId): string {
 function changelogEmptyHTML(): string {
   return (
     `<div class="dempty">` +
-    `<p>更新日志就是每一版 GitHub Release 的说明。查一次更新，这里显示最近几版。</p>` +
-    `<p class="dmuted">当前版本 v${esc(installedVersion() || '未知')}。</p>` +
+    `<p>${t('更新日志就是每一版 GitHub Release 的说明。查一次更新，这里显示最近几版。')}</p>` +
+    `<p class="dmuted">${t('当前版本 v{version}。', { version: esc(installedVersion() || t('未知')) })}</p>` +
     `<div class="dacts">` +
-    `<button class="linkbtn primary" data-updateact="check">检查更新</button>` +
-    `<a href="${esc(RELEASES_PAGE)}">在浏览器打开 Releases</a>` +
+    `<button class="linkbtn primary" data-updateact="check">${t('检查更新')}</button>` +
+    `<a href="${esc(RELEASES_PAGE)}">${t('在浏览器打开 Releases')}</a>` +
     `</div></div>`
   );
 }
@@ -49,7 +51,7 @@ function versionCardHTML(note: ReleaseNote, latest: boolean): string {
     `<article class="vcard" id="rel-${esc(note.version)}">` +
     `<div class="vhead"><span>v${esc(note.version)}</span>` +
     (note.date ? `<span class="vdate">${esc(note.date)}</span>` : '') +
-    (latest ? `<span class="vtag">最新</span>` : '') +
+    (latest ? `<span class="vtag">${t('最新')}</span>` : '') +
     `</div>` +
     `<div class="vbody">${mdToHtml(body, { anchor: true, idPrefix: `v${note.version}-` })}</div>` +
     `</article>`
@@ -62,13 +64,14 @@ function docBody(doc: DocId): string {
     const notes = releaseNotes();
     if (notes.length) {
       const foot =
-        `<div class="dfoot"><a href="${esc(RELEASES_LIST)}">更早的版本在 GitHub Releases</a>` +
-        `<span class="dmuted">这里保留最近 ${notes.length} 版。当前版本 v${esc(installedVersion() || '未知')}。</span></div>`;
+        `<div class="dfoot"><a href="${esc(RELEASES_LIST)}">${t('更早的版本在 GitHub Releases')}</a>` +
+        `<span class="dmuted">${t('这里保留最近 {n} 版。当前版本 v{version}。', { n: notes.length, version: esc(installedVersion() || t('未知')) })}</span></div>`;
       return notes.map((note, index) => versionCardHTML(note, index === 0)).join('') + foot;
     }
     return changelogEmptyHTML();
   }
-  return mdToHtml(helpSource, { anchor: true });
+  // 帮助正文两版都打进包里，按界面语言取一份；目录也跟着同一份正文出。
+  return mdToHtml(uiLang() === 'en' ? helpEn : helpSource, { anchor: true });
 }
 
 /** 更新日志的目录按版本列，帮助的目录按 h2 列。 */
@@ -77,7 +80,7 @@ function docNav(doc: DocId, html: string): string {
   const notes = releaseNotes();
   if (!notes.length) return '';
   return (
-    `<nav class="docnav" aria-label="目录">` +
+    `<nav class="docnav" aria-label="${t('目录')}">` +
     notes.map((note) => `<a href="#rel-${esc(note.version)}"><span>v${esc(note.version)}</span></a>`).join('') +
     `</nav>`
   );
@@ -88,7 +91,7 @@ function navHTML(html: string): string {
   const items = mdTOC(html);
   if (!items.length) return '';
   return (
-    `<nav class="docnav" aria-label="目录">` +
+    `<nav class="docnav" aria-label="${t('目录')}">` +
     items.map((item) => `<a href="#${esc(item.id)}"><span>${esc(item.text)}</span></a>`).join('') +
     `</nav>`
   );

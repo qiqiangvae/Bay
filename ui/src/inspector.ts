@@ -1,6 +1,7 @@
 import { appIconHTML } from './appicons';
 import { baseName, esc, fmtBytes, fmtDate, parentOf, pretty } from './format';
 import { fileIcon } from './fileicons';
+import { t } from './i18n';
 import { I, kindLabel } from './icons';
 import { ipc, type MeasureEnd, type MeasureProgress } from './ipc';
 import { capacityFor } from './sidebar';
@@ -183,21 +184,21 @@ function paint(): void {
   if (!sel) return;
   if (!sel.entries.length) {
     body.innerHTML = emptyHTML(sel.page);
-    acts.innerHTML = `<button data-wact="copyPath">⧉ 复制路径</button><button data-wact="reveal">↗ 在 Finder 中显示</button>`;
+    acts.innerHTML = `<button data-wact="copyPath">⧉ ${t('复制路径')}</button><button data-wact="reveal">↗ ${t('在 Finder 中显示')}</button>`;
     return;
   }
   if (sel.entries.length > 1) {
     body.innerHTML = multiHTML(sel.page, sel.entries);
-    acts.innerHTML = `<button data-wact="copyPath">⧉ 复制 ${sel.entries.length} 个路径</button>`;
+    acts.innerHTML = `<button data-wact="copyPath">⧉ ${t('复制 {n} 个路径', { n: sel.entries.length })}</button>`;
     return;
   }
   const entry = sel.entries[0];
   body.innerHTML = singleHTML(sel.page, entry);
-  const reveal = `<button data-wact="reveal">↗ 在 Finder 中显示</button>`;
+  const reveal = `<button data-wact="reveal">↗ ${t('在 Finder 中显示')}</button>`;
   acts.innerHTML =
     entry.kind === 'dir' || (entry.kind === 'symlink' && entry.targetIsDir)
-      ? `<button data-wact="copyPath">⧉ 复制路径</button>${reveal}<button data-wact="terminal">⌨ 在终端中打开</button>`
-      : `<button data-wact="copyPath">⧉ 复制路径</button>${reveal}`;
+      ? `<button data-wact="copyPath">⧉ ${t('复制路径')}</button>${reveal}<button data-wact="terminal">⌨ ${t('在终端中打开')}</button>`
+      : `<button data-wact="copyPath">⧉ ${t('复制路径')}</button>${reveal}`;
 }
 
 function isSearching(page: Page): boolean {
@@ -217,14 +218,14 @@ function rowHTML(name: string, value: string, sub = ''): string {
 function emptyHTML(page: Page): string {
   const view = viewOf(page.id);
   const capacity = capacityFor(page.path);
-  return `${heroHTML(fileIcon(fakeDir(page.path)), baseName(page.path) || page.path, '文件夹 · 当前面板')}
+  return `${heroHTML(fileIcon(fakeDir(page.path)), baseName(page.path) || page.path, t('文件夹 · 当前面板'))}
     <dl class="dl">
-      ${rowHTML('位置', `<span class="mono">${esc(pretty(page.path, store.home))}</span>`)}
-      ${rowHTML('项数', `${view.entries.length} 项`)}
-      ${capacity === null ? '' : rowHTML('可用空间', fmtBytes(capacity))}
+      ${rowHTML(t('位置'), `<span class="mono">${esc(pretty(page.path, store.home))}</span>`)}
+      ${rowHTML(t('项数'), t('{n} 项', { n: view.entries.length }))}
+      ${capacity === null ? '' : rowHTML(t('可用空间'), fmtBytes(capacity))}
     </dl>
     <div class="isep"></div>
-    <p class="note">没有选中项：这里显示焦点面板这个目录本身。选中条目就会换成那个条目的。</p>`;
+    <p class="note">${t('没有选中项：这里显示焦点面板这个目录本身。选中条目就会换成那个条目的。')}</p>`;
 }
 
 /** 空态也要一个文件夹图标：借文件图标系统按名字解析，不另造一套。 */
@@ -248,16 +249,16 @@ function fakeDir(path: string): Entry {
 function multiHTML(page: Page, entries: Entry[]): string {
   const { size, pending } = totalSize(entries, sizes, job?.partial ?? zeroSize());
   const stopped = !pending ? false : Boolean(job?.stopped);
-  const sub = pending ? (job?.id ? '合计中…' : stopped ? '已停止，下面是部分结果' : '含未计算的文件夹') : '';
-  return `${heroHTML(appIconHTML(entries[0], 96) ?? fileIcon(entries[0]), `${entries.length} 项`, kindSummary(entries), entries.length)}
+  const sub = pending ? (job?.id ? t('合计中…') : stopped ? t('已停止，下面是部分结果') : t('含未计算的文件夹')) : '';
+  return `${heroHTML(appIconHTML(entries[0], 96) ?? fileIcon(entries[0]), t('{n} 项', { n: entries.length }), kindSummary(entries), entries.length)}
     <dl class="dl">
-      ${rowHTML('大小', fmtBytes(size.bytes), sub)}
-      ${!pending ? '' : job?.id ? meterHTML('stop', '停止') : meterHTML('calc', job?.stopped ? '重新计算' : '计算')}
-      ${rowHTML('位置', `<span class="mono">${esc(pretty(page.path, store.home))}</span>`)}
-      ${rowHTML('种类', kindSummary(entries))}
+      ${rowHTML(t('大小'), fmtBytes(size.bytes), sub)}
+      ${!pending ? '' : job?.id ? meterHTML('stop', t('停止')) : meterHTML('calc', job?.stopped ? t('重新计算') : t('计算'))}
+      ${rowHTML(t('位置'), `<span class="mono">${esc(pretty(page.path, store.home))}</span>`)}
+      ${rowHTML(t('种类'), kindSummary(entries))}
     </dl>
     <div class="isep"></div>
-    <p class="note">合计 = 文件直接相加 + 文件夹逐个遍历。遍历可以停，停了保留已经算到的部分。</p>`;
+    <p class="note">${t('合计 = 文件直接相加 + 文件夹逐个遍历。遍历可以停，停了保留已经算到的部分。')}</p>`;
 }
 
 function singleHTML(page: Page, entry: Entry): string {
@@ -271,41 +272,41 @@ function singleHTML(page: Page, entry: Entry): string {
   let meter = '';
   if (!isDir) {
     sizeCell = fmtBytes(entry.size);
-    sub = `${entry.size} 字节`;
+    sub = t('{n} 字节', { n: entry.size });
   } else if (cached) {
     sizeCell = fmtBytes(cached.bytes);
-    sub = `${cached.bytes} 字节 · ${cached.files + cached.dirs} 项`;
+    sub = t('{bytes} 字节 · {n} 项', { bytes: cached.bytes, n: cached.files + cached.dirs });
   } else if (running && job) {
     sizeCell = fmtBytes(job.partial.bytes);
-    sub = `已扫 ${job.partial.files + job.partial.dirs} 项…`;
-    meter = meterHTML('stop', '停止');
+    sub = t('已扫 {n} 项…', { n: job.partial.files + job.partial.dirs });
+    meter = meterHTML('stop', t('停止'));
   } else if (stopped && job) {
     sizeCell = fmtBytes(job.partial.bytes);
-    sub = `已停止 · 已扫 ${job.partial.files + job.partial.dirs} 项`;
-    meter = meterHTML('calc', '重新计算');
+    sub = t('已停止 · 已扫 {n} 项', { n: job.partial.files + job.partial.dirs });
+    meter = meterHTML('calc', t('重新计算'));
   } else {
     sizeCell = '—';
-    sub = '还没算';
-    meter = meterHTML('calc', '计算');
+    sub = t('还没算');
+    meter = meterHTML('calc', t('计算'));
   }
   const where = isSearching(page) ? parentOf(entry.path) : page.path;
   const link = entry.symlinkTarget
-    ? rowHTML('链接指向', `<span class="mono">${esc(entry.symlinkTarget)}</span>`)
+    ? rowHTML(t('链接指向'), `<span class="mono">${esc(entry.symlinkTarget)}</span>`)
     : '';
   const note = isSearching(page)
-    ? '搜索结果只读：要操作请先按 Esc 退出搜索。'
+    ? t('搜索结果只读：要操作请先按 Esc 退出搜索。')
     : isDir
-      ? '文件夹大小是遍历出来的：算过一次就记住，目录自己变了才重算。'
-      : '文件大小来自列目录时的那次 stat，不额外扫盘。';
+      ? t('文件夹大小是遍历出来的：算过一次就记住，目录自己变了才重算。')
+      : t('文件大小来自列目录时的那次 stat，不额外扫盘。');
   return `${heroHTML(appIconHTML(entry, 96) ?? fileIcon(entry), entry.name, kindLabel(entry), 0, entry.kind === 'symlink')}
     <dl class="dl">
-      ${rowHTML('大小', sizeCell, sub)}
+      ${rowHTML(t('大小'), sizeCell, sub)}
       ${meter}
-      ${rowHTML('修改时间', fmtDate(entry.mtimeMs))}
-      ${entry.bornMs ? rowHTML('创建时间', fmtDate(entry.bornMs)) : ''}
-      ${rowHTML('位置', `<span class="mono">${esc(pretty(where, store.home))}</span>`)}
+      ${rowHTML(t('修改时间'), fmtDate(entry.mtimeMs))}
+      ${entry.bornMs ? rowHTML(t('创建时间'), fmtDate(entry.bornMs)) : ''}
+      ${rowHTML(t('位置'), `<span class="mono">${esc(pretty(where, store.home))}</span>`)}
       ${link}
-      ${rowHTML('权限', entry.readonly ? '只读' : '可读写', entry.readonly ? '可以复制，不能改名或删除' : '')}
+      ${rowHTML(t('权限'), entry.readonly ? t('只读') : t('可读写'), entry.readonly ? t('可以复制，不能改名或删除') : '')}
     </dl>
     <div class="isep"></div>
     <p class="note">${esc(note)}</p>`;

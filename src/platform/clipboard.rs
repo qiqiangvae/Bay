@@ -7,6 +7,7 @@
 
 use crate::app::events::ClipboardSnapshot;
 use crate::core::error::{ErrorCode, FsError};
+use crate::i18n::t;
 use objc2::runtime::ProtocolObject;
 use objc2::ClassType;
 use objc2_app_kit::NSPasteboard;
@@ -29,7 +30,7 @@ pub fn write_files(paths: &[String]) -> Result<i64, FsError> {
         if !pasteboard.writeObjects(&NSArray::from_retained_slice(&objects)) {
             return Err(FsError::new(
                 ErrorCode::Io,
-                "写入系统剪贴板失败",
+                t("写入系统剪贴板失败", &[]),
                 None,
             ));
         }

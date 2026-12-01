@@ -10,7 +10,7 @@
 
 - **源文案就是键**（gettext 口径）：源码里写 `t('复制路径')`，英文表是一张 `'复制路径' → 'Copy Path'` 的映射，简体中文没有字典（`t()` 原样返回源文案）。不发明 `settings.appearance.accents.title` 这类语义键。
 - **只有英文一份译文表，前端 `ui/src/i18n.en.ts`、Rust `src/i18n/en.rs` 各一张。** 两张表都按「源文案 → 英文」排；加第三语言是再添一张表，机制不动。
-- **占位符 `{name}` 在渲染时替换**，`t('将 {n} 项移到废纸篓', { n })`。原来 `${}` 的模板串各改写一次；单复数的分支保留调用点的判断。
+- **占位符 `{name}` 在渲染时替换**，`t('将 {n} 项移到废纸篓', { n })`。原来 `${}` 的模板串各改写一次；单复数的分支保留调用点的判断。英文分单复数的句子在表里写成 `[单数, 复数]` 两项，按 `vars.n` 选——中文一条源文案对应英文两条，但键仍是源文案，机制不多一层。
 - **语言偏好三档** `system` / `zh-Hans` / `en`，默认 `system`，存 `state.json`。`system` 由 Rust 的 `system_language()`（`NSLocale::preferredLanguages`）探测，不以 `navigator.language` 为准。
 - **Rust 侧同样以源文案为键**，`src/i18n.rs` 的 `t(source, &[("k", v)])` + 一张英文表；当前语言存 `AtomicU8`，由前端的 `set_ui_language` 设置。错误消息在产生时翻好，字符串契约不变。
 - **原生菜单在 Rust 侧重建**：`build_menu(app, lang)`，项 id 不变；预置项（服务 / 隐藏 / 退出 / 最小化…）显式给文案，不吃系统默认的英文。切换后前端清掉 `menuFlagsSent` 缓存让 `sync_menu` 重推勾选。

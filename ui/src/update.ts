@@ -1,5 +1,6 @@
 import { toast } from './dialogs';
 import { esc, pretty } from './format';
+import { t } from './i18n';
 import { ipc } from './ipc';
 import { hooks, store } from './state';
 import type { FsError, UpdateEnd, UpdateProgress } from './types';
@@ -113,8 +114,8 @@ async function check(): Promise<void> {
     if (!response.ok) {
       throw new Error(
         response.status === 403
-          ? '触发了 GitHub 的限流（未登录每小时 60 次），过一会儿再试'
-          : `GitHub 返回 ${response.status}`,
+          ? t('触发了 GitHub 的限流（未登录每小时 60 次），过一会儿再试')
+          : t('GitHub 返回 {status}', { status: response.status }),
       );
     }
     type Asset = { name?: string; browser_download_url?: string; size?: number; digest?: string };
@@ -140,7 +141,7 @@ async function check(): Promise<void> {
     const version = String(data?.tag_name ?? '').replace(/^v/i, '');
     const asset = (data?.assets ?? []).find((item) => String(item.name ?? '').endsWith('.dmg'));
     if (!version || !asset?.name || !asset.browser_download_url) {
-      throw new Error('这个 Release 里没有可用的 dmg');
+      throw new Error(t('这个 Release 里没有可用的 dmg'));
     }
     if (compareVersions(version, installed || '0.0.0') <= 0) {
       state = { kind: 'latest' };
@@ -148,7 +149,7 @@ async function check(): Promise<void> {
       return;
     }
     const sha256 = String(asset.digest ?? '').replace(/^sha256:/, '');
-    if (!sha256) throw new Error('Release 资产没给 sha256，不敢下');
+    if (!sha256) throw new Error(t('Release 资产没给 sha256，不敢下'));
     state = {
       kind: 'available',
       release: {
@@ -210,7 +211,7 @@ function install(): void {
       phase: 'dlfailed',
       received: 0,
       path,
-      message: `安装失败：${errorText(err)}`,
+      message: t('安装失败：{err}', { err: errorText(err) }),
     };
     paint();
   });
@@ -218,7 +219,7 @@ function install(): void {
 
 /** 复制走 main.ts 里那套 execCommand（WKWebView 上比 Clipboard API 稳）。 */
 const copyButton = (): string =>
-  `<button class="linkbtn" data-copytext="${esc(BREW_COMMAND)}">复制命令</button>`;
+  `<button class="linkbtn" data-copytext="${esc(BREW_COMMAND)}">${t('复制命令')}</button>`;
 
 /* ------------------------------ 事件 ------------------------------ */
 
@@ -253,7 +254,7 @@ export function onUpdateEnd(payload: UpdateEnd): void {
   if (payload.error) {
     state = { ...state, phase: 'dlfailed', message: payload.error.message };
     paint();
-    toast(`安装失败：${payload.error.message}`);
+    toast(t('安装失败：{err}', { err: payload.error.message }));
     return;
   }
   state = { ...state, phase: 'installed' };
@@ -266,37 +267,37 @@ const action = (act: string, label: string, primary = false): string =>
   `<button class="linkbtn${primary ? ' primary' : ''}" data-updateact="${act}">${label}</button>`;
 
 /** 「更新说明」在应用里开更新日志面板，不再跳浏览器。 */
-const notesButton = (): string => `<button class="linkbtn" data-updateact="notes">更新说明 ›</button>`;
+const notesButton = (): string => `<button class="linkbtn" data-updateact="notes">${t('更新说明 ›')}</button>`;
 
 function availableRow(release: Release, phase: Phase, received: number, path: string, message: string): string {
   const percent = release.size ? Math.min(100, Math.round((received / release.size) * 100)) : 0;
-  const head = `<b>v${esc(release.version)} 可用</b>`;
+  const head = `<b>${t('v{version} 可用', { version: esc(release.version) })}</b>`;
   let body = '';
   let acts = '';
 
   if (phase === 'downloading') {
     body =
-      `<span class="desc">正在下载 · ${mb(received)} / ${mb(release.size)}（${percent}%）</span>` +
+      `<span class="desc">${t('正在下载 · {got} / {total}（{percent}%）', { got: mb(received), total: mb(release.size), percent })}</span>` +
       `<span class="dlbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><i style="width:${percent}%"></i></span>`;
-    acts = action('cancel', '取消');
+    acts = action('cancel', t('取消'));
   } else if (phase === 'downloaded') {
     body =
-      `<span class="desc">已下到 <code>${esc(pretty(path, store.home))}</code>，点「安装」替换「应用程序」里的 Bay 并重启；设置保留。</span>`;
+      `<span class="desc">${t('已下到 <code>{path}</code>，点「安装」替换「应用程序」里的 Bay 并重启；设置保留。', { path: esc(pretty(path, store.home)) })}</span>`;
     acts =
-      action('install', '安装', true) +
-      action('reveal', '在 Finder 中显示') +
-      action('download', '重新下载');
+      action('install', t('安装'), true) +
+      action('reveal', t('在 Finder 中显示')) +
+      action('download', t('重新下载'));
   } else if (phase === 'dlfailed') {
-    body = `<span class="desc">${esc(message || '下载失败')}。可以重试，或者复制命令走 Homebrew。</span>`;
-    acts = action('download', '重试', true) + copyButton() + notesButton();
+    body = `<span class="desc">${t('{msg}。可以重试，或者复制命令走 Homebrew。', { msg: esc(message || t('下载失败')) })}</span>`;
+    acts = action('download', t('重试'), true) + copyButton() + notesButton();
   } else if (phase === 'installing') {
-    body = `<span class="desc">正在安装：挂载 dmg，替换「应用程序」里的 Bay.app。装完会自动重启，别关窗口。</span>`;
+    body = `<span class="desc">${t('正在安装：挂载 dmg，替换「应用程序」里的 Bay.app。装完会自动重启，别关窗口。')}</span>`;
   } else if (phase === 'installed') {
-    body = `<span class="desc">装好了，正在重启 Bay…</span>`;
+    body = `<span class="desc">${t('装好了，正在重启 Bay…')}</span>`;
   } else {
     body =
-      `<span class="desc">Homebrew 装的：<code>${esc(BREW_COMMAND)}</code>；也可以直接下 dmg，装完把 Bay 拖进「应用程序」覆盖，设置保留。</span>`;
-    acts = action('download', '下载 dmg', true) + copyButton() + notesButton();
+      `<span class="desc">${t('Homebrew 装的：<code>{cmd}</code>；也可以直接下 dmg，装完把 Bay 拖进「应用程序」覆盖，设置保留。', { cmd: esc(BREW_COMMAND) })}</span>`;
+    acts = action('download', t('下载 dmg'), true) + copyButton() + notesButton();
   }
 
   return `<div class="setrow col" data-update-row>${head}${body}<span class="rowacts">${acts}</span></div>`;
@@ -307,15 +308,15 @@ function availableRow(release: Release, phase: Phase, received: number, path: st
 export function updateRowHTML(): string {
   if (state.kind === 'idle') return '';
   if (state.kind === 'checking') {
-    return `<div class="setrow" data-update-row><span class="lbl"><span class="desc">正在向 GitHub 查询最新版本…</span></span><span class="val">检查中…</span></div>`;
+    return `<div class="setrow" data-update-row><span class="lbl"><span class="desc">${t('正在向 GitHub 查询最新版本…')}</span></span><span class="val">${t('检查中…')}</span></div>`;
   }
   if (state.kind === 'latest') {
-    return `<div class="setrow" data-update-row><span class="lbl"><span class="desc">已经是最新版本，没有要装的东西。</span></span><span class="val"><i class="dot" style="background:var(--ok)"></i>已是最新</span></div>`;
+    return `<div class="setrow" data-update-row><span class="lbl"><span class="desc">${t('已经是最新版本，没有要装的东西。')}</span></span><span class="val"><i class="dot" style="background:var(--ok)"></i>${t('已是最新')}</span></div>`;
   }
   if (state.kind === 'checkfailed') {
     return (
-      `<div class="setrow" data-update-row><span class="lbl"><b>没查成</b><span class="desc">${esc(state.message)}。也可以直接去 <code>github.com/qiqiangvae/Bay/releases</code> 看。</span></span>` +
-      `<span class="rowacts">${action('check', '重试')}${action('notes', '更新说明 ›')}</span></div>`
+      `<div class="setrow" data-update-row><span class="lbl"><b>${t('没查成')}</b><span class="desc">${t('{msg}。也可以直接去 <code>github.com/qiqiangvae/Bay/releases</code> 看。', { msg: esc(state.message) })}</span></span>` +
+      `<span class="rowacts">${action('check', t('重试'))}${action('notes', t('更新说明 ›'))}</span></div>`
     );
   }
   return availableRow(state.release, state.phase, state.received, state.path, state.message);

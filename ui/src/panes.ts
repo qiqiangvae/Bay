@@ -1,5 +1,6 @@
 import { baseName, esc, pretty, samePath } from './format';
 import { I } from './icons';
+import { t } from './i18n';
 import { toolbarHTML } from './actions';
 import { activeApp } from './apps';
 import { inspectorOpen } from './inspector';
@@ -92,7 +93,8 @@ function crumbHTML(path: string): string {
  */
 export function filterBoxHTML(pageId: string, query: string): string {
   const word = query.trim();
-  return `<div class="fbox${word ? ' on' : ''}"><button class="ico" data-fopen="${pageId}" title="${word ? esc(`过滤：${word}`) : '过滤 /'}">${I.search}</button><span class="slot"><input class="search" data-search="${pageId}" value="${esc(query)}" placeholder="过滤" autocomplete="off" spellcheck="false" tabindex="-1"></span></div>`;
+  const title = word ? esc(t('过滤：{word}', { word })) : esc(t('过滤 /'));
+  return `<div class="fbox${word ? ' on' : ''}"><button class="ico" data-fopen="${pageId}" title="${title}">${I.search}</button><span class="slot"><input class="search" data-search="${pageId}" value="${esc(query)}" placeholder="${esc(t('过滤'))}" autocomplete="off" spellcheck="false" tabindex="-1"></span></div>`;
 }
 
 function paneHTML(page: Page): string {
@@ -127,8 +129,8 @@ function paneHTML(page: Page): string {
       <div class="sbar">
         ${I.search}
         <span class="q">${esc(search.query)}</span>
-        <span class="scope">在 <span class="p">${esc(pretty(page.path, store.home))}</span> 下</span>
-        <button class="sclose" data-pact="search-close" title="退出搜索 Esc">×</button>
+        <span class="scope">${t('在 {path} 下', { path: `<span class="p">${esc(pretty(page.path, store.home))}</span>` })}</span>
+        <button class="sclose" data-pact="search-close" title="${esc(t('退出搜索 Esc'))}">×</button>
       </div>
       <div class="list" data-list="${page.id}">
         <div class="head"></div>
@@ -139,12 +141,12 @@ function paneHTML(page: Page): string {
   }
   return `<section class="pane${w.focused === page.id ? ' focused' : ''}" data-pane="${page.id}" data-drop data-drop-pane="${page.id}" data-drop-dir="${esc(page.path)}">
       <div class="pathbar">
-        <button class="navbtn" data-pact="back" title="后退 ⌘[" ${page.idx === 0 ? 'disabled' : ''}>${I.chevL}</button>
-        <button class="navbtn" data-pact="fwd" title="前进 ⌘]" ${page.idx >= page.hist.length - 1 ? 'disabled' : ''}>${I.chevR}</button>
+        <button class="navbtn" data-pact="back" title="${esc(t('后退 ⌘['))}" ${page.idx === 0 ? 'disabled' : ''}>${I.chevL}</button>
+        <button class="navbtn" data-pact="fwd" title="${esc(t('前进 ⌘]'))}" ${page.idx >= page.hist.length - 1 ? 'disabled' : ''}>${I.chevR}</button>
         <div class="crumbs">${crumbHTML(page.path)}</div>
         ${filterBoxHTML(page.id, viewOf(page.id).query)}
         ${paneChromeHTML(page.id)}
-        <button class="pb-btn" data-pact="more" title="面板菜单">${I.more}</button>
+        <button class="pb-btn" data-pact="more" title="${esc(t('面板菜单'))}">${I.more}</button>
       </div>
       <div class="list" data-list="${page.id}">
         <div class="head"></div>
@@ -161,7 +163,7 @@ function layoutHTML(node: LayoutNode): string {
   // 两块之间那条缝就是拖拽手柄（6px，悬停才显形）。
   return `<div class="split ${node.dir === 'row' ? 'h' : 'v'}">
       <div class="cell" style="flex:${node.ratio}">${layoutHTML(node.a)}</div>
-      <div class="grip" title="拖动调整比例"></div>
+      <div class="grip" title="${esc(t('拖动调整比例'))}"></div>
       <div class="cell" style="flex:${1 - node.ratio}">${layoutHTML(node.b)}</div>
     </div>`;
 }
@@ -377,14 +379,14 @@ function paintSkipRow(pageId: string): void {
   }
   el.hidden = false;
   if (state.expanded) {
-    el.innerHTML = `<span>已包含 ${state.skippedCount} 个目录</span>
+    el.innerHTML = `<span>${esc(t('已包含 {n} 个目录', { n: state.skippedCount }))}</span>
       <span class="dim">${esc(state.skipped.join('、'))}</span>
-      <button class="link" data-search-reveal="1">收起</button>`;
+      <button class="link" data-search-reveal="1">${esc(t('收起'))}</button>`;
     return;
   }
-  el.innerHTML = `<span>已跳过 <b>${state.skippedCount}</b> 个目录</span>
+  el.innerHTML = `<span>${t('已跳过 <b>{n}</b> 个目录', { n: state.skippedCount })}</span>
     <span class="dim">${esc(state.skipped.join('、'))}</span>
-    <button class="link" data-search-reveal="1">显示这些目录</button>`;
+    <button class="link" data-search-reveal="1">${esc(t('显示这些目录'))}</button>`;
 }
 
 /** 重画单个面板：表头 + 行。设置面板自带静态内容，不参与行重绘。 */

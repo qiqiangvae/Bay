@@ -9,6 +9,7 @@ use crate::core::ops::{
 };
 use crate::core::pathutil;
 use crate::core::{browse, image, measure, text};
+use crate::i18n::t;
 use crate::platform::{appicon, apps, clipboard, dragout, preview, reveal, volumes};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,7 +21,7 @@ fn require_existing(path: &str) -> Result<(), FsError> {
     if !Path::new(path).exists() {
         return Err(FsError::new(
             ErrorCode::NotFound,
-            format!("路径不存在：{path}"),
+            t("路径不存在：{path}", &[("path", path)]),
             Some(path),
         ));
     }
@@ -314,7 +315,7 @@ fn run_serial(
         // 这一条 op 的结果已经不可信，但必须回一条：否则前端一直转，`ops` 表项也留着让窗口关不掉。
         Err(_) => done(
             Vec::new(),
-            Some(FsError::new(ErrorCode::Io, "操作内部出错，已中止", None)),
+            Some(FsError::new(ErrorCode::Io, t("操作内部出错，已中止", &[]), None)),
         ),
     }
 }
@@ -470,7 +471,7 @@ pub fn preview_close(app: State<'_, AppState>) -> Result<(), FsError> {
 #[tauri::command]
 pub fn set_app_icon(app: AppHandle, shape: String, palette: String) -> Result<(), FsError> {
     app.run_on_main_thread(move || appicon::set_icon(&shape, &palette))
-        .map_err(|err| FsError::invalid(format!("设置应用图标失败：{err}")))
+        .map_err(|err| FsError::invalid(t("设置应用图标失败：{err}", &[("err", &err.to_string())])))
 }
 
 /// 前端把没存的正文补存完了，正式退出（第二次退出请求在 `main.rs` 里直接放行）。
@@ -533,7 +534,7 @@ pub fn write_text(path: String, contents: String) -> Result<(), FsError> {
         if !dir.is_dir() {
             return Err(FsError::new(
                 ErrorCode::NotADirectory,
-                format!("目标目录不存在：{}", dir.display()),
+                t("目标目录不存在：{dir}", &[("dir", &dir.display().to_string())]),
                 dir.to_str(),
             ));
         }
@@ -541,7 +542,7 @@ pub fn write_text(path: String, contents: String) -> Result<(), FsError> {
     if target.exists() {
         return Err(FsError::new(
             ErrorCode::Busy,
-            format!("同名文件已存在：{}", target.display()),
+            t("同名文件已存在：{path}", &[("path", &target.display().to_string())]),
             target.to_str(),
         ));
     }
@@ -722,10 +723,10 @@ pub async fn clipboard_write(
     app.run_on_main_thread(move || {
         let _ = tx.send(clipboard::write_files(&paths));
     })
-    .map_err(|err| FsError::new(ErrorCode::Io, format!("主线程不在：{err}"), None))?;
+    .map_err(|err| FsError::new(ErrorCode::Io, t("主线程不在：{err}", &[("err", &err.to_string())]), None))?;
     let change_count = rx
         .await
-        .map_err(|_| FsError::new(ErrorCode::Io, "写剪贴板没有返回", None))??;
+        .map_err(|_| FsError::new(ErrorCode::Io, t("写剪贴板没有返回", &[]), None))??;
     Ok(ClipboardSnapshot {
         change_count,
         paths: snapshot_paths,
@@ -739,10 +740,10 @@ pub async fn clipboard_read(app: AppHandle) -> Result<ClipboardSnapshot, FsError
     app.run_on_main_thread(move || {
         let _ = tx.send(clipboard::read_files());
     })
-    .map_err(|err| FsError::new(ErrorCode::Io, format!("主线程不在：{err}"), None))?;
+    .map_err(|err| FsError::new(ErrorCode::Io, t("主线程不在：{err}", &[("err", &err.to_string())]), None))?;
     let (change_count, paths) = rx
         .await
-        .map_err(|_| FsError::new(ErrorCode::Io, "读剪贴板没有返回", None))?;
+        .map_err(|_| FsError::new(ErrorCode::Io, t("读剪贴板没有返回", &[]), None))?;
     Ok(ClipboardSnapshot {
         change_count,
         paths,

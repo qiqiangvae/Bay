@@ -1,6 +1,7 @@
 //! 编辑面板的文本读写：读进来统一成 LF 无 BOM，写回时按读到的形状还原。
 
 use crate::core::error::{ErrorCode, FsError};
+use crate::i18n::t;
 use serde::Serialize;
 use std::fs;
 use std::path::Path;
@@ -28,10 +29,12 @@ pub fn read(path: &Path) -> Result<TextFile, FsError> {
     if meta.len() > MAX_TEXT_BYTES {
         return Err(FsError::new(
             ErrorCode::TooLarge,
-            format!(
-                "文件 {} 字节，超过 {} MiB 的编辑上限",
-                meta.len(),
-                MAX_TEXT_BYTES / 1024 / 1024
+            t(
+                "文件 {size} 字节，超过 {limit} MiB 的编辑上限",
+                &[
+                    ("size", &meta.len().to_string()),
+                    ("limit", &(MAX_TEXT_BYTES / 1024 / 1024).to_string()),
+                ],
             ),
             path.to_str(),
         ));
@@ -41,7 +44,7 @@ pub fn read(path: &Path) -> Result<TextFile, FsError> {
     if head.contains(&0) {
         return Err(FsError::new(
             ErrorCode::NotText,
-            "二进制文件，不能按文本编辑",
+            t("二进制文件，不能按文本编辑", &[]),
             path.to_str(),
         ));
     }
@@ -52,7 +55,7 @@ pub fn read(path: &Path) -> Result<TextFile, FsError> {
     let raw = std::str::from_utf8(body).map_err(|_| {
         FsError::new(
             ErrorCode::NotText,
-            "文件不是合法的 UTF-8 文本",
+            t("文件不是合法的 UTF-8 文本", &[]),
             path.to_str(),
         )
     })?;
@@ -86,7 +89,7 @@ pub fn save(
         if mtime_ms(&meta) != expected {
             return Err(FsError::new(
                 ErrorCode::Conflict,
-                "文件已在外部改动，请重新加载后再保存",
+                t("文件已在外部改动，请重新加载后再保存", &[]),
                 path.to_str(),
             ));
         }

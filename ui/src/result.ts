@@ -1,4 +1,5 @@
 import { esc } from './format';
+import { t } from './i18n';
 import { I } from './icons';
 import { mdToHtml } from './md';
 
@@ -128,7 +129,7 @@ export function canCompare(sub: Submission): boolean {
 
 /** 主文本在这一行里叫什么：这张面板只有译文。 */
 export function mainLabel(): string {
-  return '译文';
+  return t('译文');
 }
 
 /** agent 交上来一批：同一轮同一个 id 追加，第一次出现就建一份。 */
@@ -154,7 +155,7 @@ export function appendChunk(chunk: {
     id: chunk.id,
     requestId: chunk.requestId,
     at: Date.now(),
-    title: chunk.title || '译文',
+    title: chunk.title || t('译文'),
     path: chunk.path,
     lang: chunk.lang,
     total: chunk.total,
@@ -287,21 +288,21 @@ export function resultExportViewOf(pageId: string): ResultView {
 
 const seg = (view: ResultView, showCompare: boolean, label: string): string =>
   showCompare
-    ? `<span class="seg" role="group" aria-label="视图">` +
-      `<button data-resultview="src" aria-pressed="${view === 'src'}" class="${view === 'src' ? ' on' : ''}">原文</button>` +
+    ? `<span class="seg" role="group" aria-label="${t('视图')}">` +
+      `<button data-resultview="src" aria-pressed="${view === 'src'}" class="${view === 'src' ? ' on' : ''}">${t('原文')}</button>` +
       `<button data-resultview="trans" aria-pressed="${view === 'trans'}" class="${view === 'trans' ? ' on' : ''}">${label}</button>` +
-      `<button data-resultview="cmp" aria-pressed="${view === 'cmp'}" class="${view === 'cmp' ? ' on' : ''}">对照</button>` +
+      `<button data-resultview="cmp" aria-pressed="${view === 'cmp'}" class="${view === 'cmp' ? ' on' : ''}">${t('对照')}</button>` +
       `</span>`
-    : `<span class="seg" role="group" aria-label="视图">` +
+    : `<span class="seg" role="group" aria-label="${t('视图')}">` +
       `<button data-resultview="trans" aria-pressed="true" class="on">${label}</button>` +
       `</span>`;
 
 /** 对照排布的两态开关：上下 / 左右，只在对照视图里出现，和「同步滚动」同属右组。 */
 const splitSeg = (layout: CompareLayout): string =>
-  `<span class="seg inbar" role="group" aria-label="对照排布">` +
-  `<button data-split="rows" aria-pressed="${layout === 'rows'}" aria-label="上下对照" title="上下对照" ` +
+  `<span class="seg inbar" role="group" aria-label="${t('对照排布')}">` +
+  `<button data-split="rows" aria-pressed="${layout === 'rows'}" aria-label="${t('上下对照')}" title="${t('上下对照')}" ` +
   `class="${layout === 'rows' ? 'on' : ''}">${I.splitD}</button>` +
-  `<button data-split="cols" aria-pressed="${layout === 'cols'}" aria-label="左右对照" title="左右对照" ` +
+  `<button data-split="cols" aria-pressed="${layout === 'cols'}" aria-label="${t('左右对照')}" title="${t('左右对照')}" ` +
   `class="${layout === 'cols' ? 'on' : ''}">${I.splitR}</button>` +
   `</span>`;
 
@@ -351,7 +352,7 @@ export function paintResult(pageId: string): void {
   // 看到哪份，就把那份的「未读点」消掉。
   if (sub) unseen.delete(sub.id);
   if (!sub) {
-    box.innerHTML = `<p class="result-empty">还没有结果。</p>`;
+    box.innerHTML = `<p class="result-empty">${t('还没有结果。')}</p>`;
     return;
   }
 
@@ -367,12 +368,12 @@ export function paintResult(pageId: string): void {
   const count = sub.blocks.length;
   const position = positionOf(sub);
   const meta = [
-    position ? `第 ${position} 份` : '进行中',
+    position ? t('第 {n} 份', { n: position }) : t('进行中'),
     position ? clock(sub.at) : '',
     parentName(sub.path),
-    sub.lang,
-    count ? `${count} 段` : '',
-    compare ? '' : '只有原文缺失，对照用不了',
+    sub.lang ? t(sub.lang) : '',
+    count ? t('{n} 段', { n: count }) : '',
+    compare ? '' : t('只有原文缺失，对照用不了'),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -383,7 +384,7 @@ export function paintResult(pageId: string): void {
     (view === 'cmp'
       ? splitSeg(layout) +
         `<button class="sync-toggle" data-sync="1" aria-pressed="${syncEnabled}" ` +
-        `title="${layout === 'rows' ? '上下' : '左右'}两块按相同比例滚动"><span class="lb">同步滚动</span></button>`
+        `title="${layout === 'rows' ? t('上下两块按相同比例滚动') : t('左右两块按相同比例滚动')}"><span class="lb">${t('同步滚动')}</span></button>`
       : '') +
     `</span></div>`;
 
@@ -396,8 +397,8 @@ export function paintResult(pageId: string): void {
     box.innerHTML =
       bar +
       `<div class="result-split${layout === 'cols' ? ' cols' : ''}">` +
-      block('src', '原文', alt) +
-      block('dst', `${label}${sub.lang ? ` · ${esc(sub.lang)}` : ''}`, main) +
+      block('src', t('原文'), alt) +
+      block('dst', `${label}${sub.lang ? ` · ${esc(t(sub.lang))}` : ''}`, main) +
       `</div>`;
   } else {
     box.innerHTML = bar + `<div class="result-text">${mdToHtml(view === 'src' ? alt : main)}</div>`;
@@ -409,7 +410,7 @@ export function paintResult(pageId: string): void {
 const block = (key: 'src' | 'dst', label: string, text: string): string =>
   `<div class="result-block">` +
   `<div class="result-label"><span>${label}</span>` +
-  `<button class="result-copy" data-copy="${key}">复制</button></div>` +
+  `<button class="result-copy" data-copy="${key}">${t('复制')}</button></div>` +
   `<div class="result-scroll${key === 'src' ? ' src' : ''}" data-scroll="${key}">${mdToHtml(text)}</div>` +
   `</div>`;
 

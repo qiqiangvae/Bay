@@ -1,4 +1,5 @@
 import { isWithin, samePath } from './format';
+import { t } from './i18n';
 
 /**
  * 拖放的落点解析：纯函数，DOM 只负责把 `data-drop-*` 读成 DropHit 传进来。
@@ -55,11 +56,11 @@ export function resolveOsDrop(hit: DropHit | null): DropPlan | null {
 
 /** 幽灵上的一句话：落点已知时用实际动作，未知时用修饰键的默认动作。 */
 export function dropLabel(plan: DropPlan | null, count: number, altKey: boolean): string {
-  if (plan?.action === 'trash') return '移到废纸篓';
-  if (plan?.action === 'translate') return `交给 agent 翻译 ${count} 项`;
-  if (plan?.action === 'reference') return `引用 ${count} 项`;
+  if (plan?.action === 'trash') return t('移到废纸篓');
+  if (plan?.action === 'translate') return t('交给 agent 翻译 {n} 项', { n: count });
+  if (plan?.action === 'reference') return t('引用 {n} 项', { n: count });
   const copying = plan ? plan.action === 'copy' : altKey;
-  return `${copying ? '复制' : '移动'} ${count} 项`;
+  return copying ? t('复制 {n} 项', { n: count }) : t('移动 {n} 项', { n: count });
 }
 
 /**

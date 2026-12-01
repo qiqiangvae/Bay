@@ -47,11 +47,11 @@
 | `zh-Hans` | 简体中文 | 简体中文 |
 | `en` | English | English |
 
-语言名的标签是自称（简体中文 / English），不随界面语言改。
+语言名的标签是自称（简体中文 / English），不随界面语言改；只有 `system` 那档的「跟随系统 / System」跟着翻。
 
 ### 4.2 系统语言探测
 
-Rust 命令 `system_language() -> String`，取 `NSLocale::preferredLanguages()` 第一项（如 `zh-Hans-CN`、`en-US`）。取不到返回空串。解析规则：以 `zh` 开头 → `zh-Hans`，其余（含空串）→ `en`。
+Rust 命令 `system_language() -> String`，取 `NSLocale::preferredLanguages()` 第一项（如 `zh-Hans-CN`、`en-US`）。取不到返回空串。解析规则：以 `zh` 开头 → `zh-Hans`；其余非空 → `en`；空串（探测失败）→ 保持 `zh-Hans`——探不到时按应用的原语言，而不是把中文用户甩到英文。
 
 探测只在 `locale === 'system'` 时发生：启动一次；切换档位时按需再取一次。
 
@@ -77,9 +77,11 @@ export function resolveLocale(pref: LocalePref, system: string): UiLang;
 export function t(source: string, vars?: Record<string, string | number>): string;
 ```
 
-- **源文案为键**（gettext 口径）。`zh-Hans` 没有字典：`t()` 只做占位符替换，原样返回源文案。`en` 查 `ui/src/i18n.en.ts`（`Record<string, string>`），查不到就回退源文案，并在开发期 `console.warn` 一次。
+- **源文案为键**（gettext 口径）。`zh-Hans` 没有字典：`t()` 只做占位符替换，原样返回源文案。`en` 查 `ui/src/i18n.en.ts`，它把 `ui/src/i18n/` 下七个分片（`common` / `shell` / `widgets` / `settings` / `main` / `agent` / `editor`）合并成一张 `Record<string, string>`；查不到就回退源文案，并在开发期 `console.warn` 一次。分片只是编辑上的分区，同一句话只在一个分片里定义。
 - **占位符**：`{name}`，参数值 string / number；没给到的占位符原样留在结果里（拼错的洞看得见，比静默吞掉好）。
+- **单复数**：英文译文可以写成 `[单数, 复数]` 两项，按 `vars.n` 选（没有 `n` 当复数）；中文不分单复数，永远是源文案。动作表里本来就有「一项 / N 项」两条源文案的地方（`plural()`）继续各走各的键。
 - **渲染时求值**：`t()` 只在渲染 / 拼文案的时候调，不在模块顶层把数据表翻掉。`THEME_LABEL` 这类纯数据表继续放中文，用的时候 `t(THEME_LABEL[mode])`。
+- **语言名**：界面语言那一行的选项是自称（简体中文 / English），只有 `system` 那档跟着翻；「目标语言」与「常用语言」是功能选项，展示点包 `t()`，英文界面下列表显示 English / Japanese / French…
 - **模板串改占位符**：`` `将 ${n} 项移到废纸篓` `` → `t('将 {n} 项移到废纸篓', { n })`。条件文案（单数 / 复数、有无名字）保留原有的分支，分支里各自 `t()`。
 - **静态 HTML**：`ui/index.html` 里的固定文案（侧栏收起按钮的 `data-tip` / `aria-label`、搜索按钮、简介标题、重置弹窗）在 `boot()` 末尾用 `t()` 写一遍；`<html lang>` 跟着界面语言换（`zh-Hans` / `en`）。语言切换时同一步重跑。
 
@@ -100,13 +102,13 @@ pub fn t(source: &str, vars: &[(&str, &str)]) -> String;   // 占位符替换 + 
 
 ### 5.3 原生菜单
 
-- `build_menu(app, lang)` 用 `Lang` 选标签表，前端与 Rust 各存一份标题？不做 —— 菜单标题表放 Rust（`src/menu_text.rs`），只有 `zh` / `en` 两列，一段静态文案。
+- `build_menu` 从 `src/app/menu_text.rs` 取标题：那里只有 `ZH` / `EN` 两份 `Texts` 结构体，按当前语言选一份。菜单项 id 与结构不变，所以前端的勾选、事件、`dispatch_edit` 都不用动。
 - 预置项（关于 / 服务 / 隐藏 / 隐藏其他 / 全部显示 / 退出 / 撤销 / 重做 / 剪切 / 复制 / 粘贴 / 全选 / 最小化 / 缩放 / 关闭窗口）显式传文案，不再拿系统默认的英文。菜单项 id 不变。
 - `set_ui_language` 重建菜单后，前端的勾选缓存（`menuFlagsSent`）要清掉，`renderStatusBar()` → `syncNativeMenu()` 重推一次勾选。
 
 ### 5.4 帮助文档
 
-`docs/help.md` 旁边出一份 `docs/help.en.md`，`?raw` 两份都打进包；文档页渲染时按当前界面语言选一份。改语言时已打开的文档页重画。
+`ui/src/docs/help.md` 旁边出一份 `ui/src/docs/help.en.md`，`?raw` 两份都打进包；文档页渲染时按当前界面语言选一份（目录从同一份正文出）。改语言时已打开的文档页由 `renderAll()` 重画。
 
 ## 6. 切换行为
 
@@ -203,4 +205,4 @@ pub fn t(source: &str, vars: &[(&str, &str)]) -> String;   // 占位符替换 + 
 
 ## 12. 修订记录
 
-- 2026-12-01 首版。
+- 2026-12-01：首版；同日补上七分片结构与「探测不到系统语言时保持中文」的口径。

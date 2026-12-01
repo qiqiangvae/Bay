@@ -1,4 +1,5 @@
 import { baseName, parentOf, samePath } from './format';
+import { t } from './i18n';
 import type { OpRequest } from './types';
 
 /**
@@ -23,32 +24,32 @@ export function buildUndo(op: OpRequest, created: string[]): UndoEntry | null {
   switch (op.kind) {
     case 'copy': {
       const paths = topLevel(created, op.destDir);
-      return paths.length ? { label: '已撤销复制', inverse: { kind: 'trash', paths } } : null;
+      return paths.length ? { label: t('已撤销复制'), inverse: { kind: 'trash', paths } } : null;
     }
     case 'move': {
       const sources = topLevel(created, op.destDir);
       if (!sources.length || !op.sources.length) return null;
       return {
-        label: '已撤销移动',
+        label: t('已撤销移动'),
         inverse: { kind: 'move', sources, destDir: parentOf(op.sources[0]), policy: 'ask' },
       };
     }
     case 'rename': {
       const path = created[0];
-      return path ? { label: '已撤销重命名', inverse: { kind: 'rename', path, newName: baseName(op.path) } } : null;
+      return path ? { label: t('已撤销重命名'), inverse: { kind: 'rename', path, newName: baseName(op.path) } } : null;
     }
     case 'mkdir':
-      return created.length ? { label: '已撤销新建', inverse: { kind: 'trash', paths: created } } : null;
+      return created.length ? { label: t('已撤销新建'), inverse: { kind: 'trash', paths: created } } : null;
     case 'compress':
-      return created[0] ? { label: '已撤销压缩', inverse: { kind: 'trash', paths: [created[0]] } } : null;
+      return created[0] ? { label: t('已撤销压缩'), inverse: { kind: 'trash', paths: [created[0]] } } : null;
     case 'extract':
-      return created[0] ? { label: '已撤销解压', inverse: { kind: 'trash', paths: [created[0]] } } : null;
+      return created[0] ? { label: t('已撤销解压'), inverse: { kind: 'trash', paths: [created[0]] } } : null;
     case 'trash': {
       // 按入参顺序一一对应；少一个落点就没法可靠搬回，整条不给撤销。
       if (created.length !== op.paths.length || created.some((path) => !path)) return null;
       if (!op.paths.length) return null;
       return {
-        label: '已放回原处',
+        label: t('已放回原处'),
         inverse: { kind: 'move', sources: created, destDir: parentOf(op.paths[0]), policy: 'ask' },
       };
     }

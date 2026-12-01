@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import type { PinPathStyle } from './types';
 
 const DAY = 86400000;
@@ -51,7 +52,7 @@ export function fmtSize(entry: { kind: string; size: number }): string {
     value /= 1024;
     i++;
   }
-  return i === 0 ? `${value} 字节` : `${value < 10 ? value.toFixed(1) : Math.round(value)} ${units[i]}`;
+  return i === 0 ? t('{n} 字节', { n: value }) : `${value < 10 ? value.toFixed(1) : Math.round(value)} ${units[i]}`;
 }
 
 export function fmtBytes(bytes: number): string {
@@ -73,8 +74,8 @@ export function fmtDate(ms: number): string {
   const dayA = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const dayB = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
   const diff = Math.round((dayA - dayB) / DAY);
-  if (diff === 0) return `今天 ${hm}`;
-  if (diff === 1) return `昨天 ${hm}`;
+  if (diff === 0) return t('今天 {time}', { time: hm });
+  if (diff === 1) return t('昨天 {time}', { time: hm });
   return `${date.getFullYear()}/${date.getMonth() + 1}/${date.getDate()} ${hm}`;
 }
 

@@ -20,6 +20,7 @@ import {
   type FileDrop,
   type FsChanged,
 } from './ipc';
+import { t } from './i18n';
 import { HEAD_H, isDirEntry, markFreshRows, rowKey, selectedEntries, visibleEntries } from './list';
 import { boxBetween, boxesHit, pickSelection, type Box } from './marquee';
 import { branchDir, columnEntry } from './columns';
@@ -119,6 +120,7 @@ import {
   applyDirChunk,
   applyDirEnd,
   applyFileIcons,
+  applyLocale,
   applySearchChunk,
   applySearchEnd,
   applySizes,
@@ -346,7 +348,7 @@ const PANE_KIND_LABEL: Record<PageKind, string> = {
 };
 
 function paneKindLabel(page: Page): string {
-  return PANE_KIND_LABEL[page.kind];
+  return t(PANE_KIND_LABEL[page.kind]);
 }
 
 /* ============================== 状态与渲染 ============================== */
@@ -489,6 +491,45 @@ function hydrateShownAgents(): void {
     .catch(() => {});
 }
 
+/** `index.html` 里的固定文案：boot 写一次，切语言时由 `hooks.localeChanged` 重写。 */
+function paintStaticChrome(): void {
+  const search = document.getElementById('sbsearch');
+  if (search) {
+    search.dataset.tip = t('搜索路径、文件、设置与命令 ⇧⇧');
+    search.setAttribute('aria-label', t('搜索 ⇧⇧'));
+    const label = search.querySelector('span');
+    if (label) label.textContent = t('搜索');
+  }
+  const drawer = document.getElementById('drawer');
+  if (drawer) drawer.setAttribute('aria-label', t('简介'));
+  const ihead = document.querySelector<HTMLElement>('.ihead');
+  if (ihead) {
+    const text = Array.from(ihead.childNodes).find((node) => node.nodeType === Node.TEXT_NODE);
+    if (text) text.textContent = t('简介');
+    const close = ihead.querySelector<HTMLElement>('#drawer-close');
+    if (close) close.title = t('收起简介 Esc');
+  }
+  const pal = document.querySelector<HTMLElement>('#palette .pal');
+  if (pal) pal.setAttribute('aria-label', t('搜索'));
+  const palinput = document.querySelector<HTMLElement>('#palette .palinput');
+  if (palinput) palinput.setAttribute('aria-label', t('搜索路径、文件、设置或命令'));
+  const reset = document.getElementById('reset');
+  if (reset) {
+    const title = reset.querySelector('h2');
+    if (title) title.textContent = t('重置所有设置？');
+    const hint = reset.querySelector('p.fine');
+    if (hint) {
+      hint.innerHTML = t(
+        '删除 <code>state.json</code>：工作区、标签、布局树与全部设置回到首次启动状态。磁盘上的文件与目录不受影响。重启 Bay 后生效。',
+      );
+    }
+    const cancel = reset.querySelector<HTMLElement>('[data-reset-no]');
+    if (cancel) cancel.textContent = t('取消');
+    const go = reset.querySelector<HTMLElement>('[data-reset-yes]');
+    if (go) go.textContent = t('重置');
+  }
+}
+
 function renderAll(): void {
   noteActiveGroup();
   pinUnboundAgentPages();
@@ -498,7 +539,7 @@ function renderAll(): void {
   // 同一枚按钮两种状态：收起时图标镜像、文案改成「展开」。
   const railToggle = document.querySelector<HTMLElement>('.sb-toggle');
   if (railToggle) {
-    const label = store.rail ? '展开侧栏 ⌘S' : '收起侧栏 ⌘S';
+    const label = store.rail ? t('展开侧栏 ⌘S') : t('收起侧栏 ⌘S');
     railToggle.dataset.tip = label;
     railToggle.setAttribute('aria-label', label);
   }
@@ -1084,7 +1125,7 @@ function setPaneFocus(pageId: string): void {
 function splitFocused(dir: 'row' | 'col'): void {
   const solo = currentPage();
   if (isSoloPage(solo)) {
-    toast(`${solo ? shellPageName(solo) : ''}页独占一个面板区，不能在这里分栏`);
+    toast(t('{label}页独占一个面板区，不能在这里分栏', { label: solo ? shellPageName(solo) : '' }));
     return;
   }
   if (!splitFocusedAction(w(), dir)) return;
@@ -1116,9 +1157,9 @@ async function openEditorAt(path: string, force = false): Promise<void> {
 
 /** 补存没写成：告诉用户是哪一份，并留一个「明确放弃」的出口（不然那枚标签就关不掉了）。 */
 function askDiscard(failed: readonly { path: string }[], run: () => void): void {
-  const names = failed.map((item) => baseName(item.path)).filter(Boolean).join('、');
-  toast(names ? `「${names}」还没存上，先处理存盘问题再关` : '还有文件没存上，先处理存盘问题再继续', {
-    label: '放弃修改',
+  const names = failed.map((item) => baseName(item.path)).filter(Boolean).join(t('、'));
+  toast(names ? t('「{names}」还没存上，先处理存盘问题再关', { names }) : t('还有文件没存上，先处理存盘问题再继续'), {
+    label: t('放弃修改'),
     run,
   });
 }
@@ -1129,20 +1170,20 @@ function editSelected(pageId: string): void {
   if (!page || !isDirPage(page)) return;
   const picked = selectedEntries(page, viewOf(pageId));
   if (!picked.length) {
-    toast('先选一个文件，再按 ⌘↵');
+    toast(t('先选一个文件，再按 ⌘↵'));
     return;
   }
   if (picked.length > 1) {
-    toast('多选不开编辑面板：一次只开一个文件');
+    toast(t('多选不开编辑面板：一次只开一个文件'));
     return;
   }
   const entry = picked[0];
   if (isDirEntry(entry)) {
-    toast('目录不能在编辑面板里打开');
+    toast(t('目录不能在编辑面板里打开'));
     return;
   }
   if (!canEditText(entry.name, store.doubleClickEdit, store.doubleClickPatterns)) {
-    toast(`「${entry.name}」不是文本文件，⌘↵ 只开能编辑的`);
+    toast(t('「{name}」不是文本文件，⌘↵ 只开能编辑的', { name: entry.name }));
     return;
   }
   openEditorAt(entry.path);
@@ -1190,7 +1231,7 @@ async function newGroup(): Promise<void> {
       else if (await ipc.isDir(target).catch(() => false)) page = makePage(target, false, pageDefaults());
       else {
         page = makeWelcomePage();
-        note = '自定义路径不可用，打开欢迎页';
+        note = t('自定义路径不可用，打开欢迎页');
       }
       break;
     }
@@ -1218,17 +1259,17 @@ async function openPathFromWelcome(pageId: string): Promise<void> {
   if (!page || page.kind !== 'welcome' || !input) return;
   const raw = input.value.trim();
   if (!raw) {
-    setWelcomeError(pageId, '先输入一个路径，或直接在侧栏点一个标签');
+    setWelcomeError(pageId, t('先输入一个路径，或直接在侧栏点一个标签'));
     return;
   }
   const target = expand(raw, store.home);
   if (!target.startsWith('/')) {
-    setWelcomeError(pageId, '请输入绝对路径，或 ~ 开头');
+    setWelcomeError(pageId, t('请输入绝对路径，或 ~ 开头'));
     return;
   }
   const path = target.replace(/\/+$/, '') || '/';
   if (!(await ipc.isDir(path).catch(() => false))) {
-    setWelcomeError(pageId, `找不到这个目录：${pretty(path, store.home)}`);
+    setWelcomeError(pageId, t('找不到这个目录：{path}', { path: pretty(path, store.home) }));
     return;
   }
   // 查存在性是异步的：回来时这块面板可能已经不在了。
@@ -1344,7 +1385,7 @@ function markResultClosed(): void {
 
 function closeMessage(result: CloseResult): string {
   // 关标签本身看得见；只有「一个标签都不剩，自动开了 home」需要说一声。
-  return result.homeOpened ? '已关闭最后一个标签，打开了 home' : '';
+  return result.homeOpened ? t('已关闭最后一个标签，打开了 home') : '';
 }
 
 /* ---- 会话页：跳过去 / 删掉 / 新开一块 ---- */
@@ -1379,7 +1420,7 @@ async function deleteSession(pageId: string): Promise<void> {
   if (!closePageAction(target, pageId, store.home)) return;
   prunePages();
   renderAll();
-  toast('已删除会话，那块面板也关了');
+  toast(t('已删除会话，那块面板也关了'));
 }
 
 /** 会话页的「新会话」：新开一个只装 Agent 面板的面板区并跟过去；这块面板要的 agent 顺手拉起来。 */
@@ -1435,7 +1476,7 @@ function unpinTab(pageId: string): void {
     prunePages();
     scheduleSave();
     renderAll();
-    toast('已从侧栏移除，可在设置「默认固定标签」里加回');
+    toast(t('已从侧栏移除，可在设置「默认固定标签」里加回'));
     return;
   }
   unpinPage(w(), pageId);
@@ -1540,7 +1581,7 @@ function newWorkspace(): void {
   const paths = defaultPlaceTabs().map((tab) => tab.path);
   const home = store.locHome && paths.includes(store.home) ? store.home : '';
   const workspace = makeWorkspace(
-    `工作区 ${store.workspaces.length + 1}`,
+    t('工作区 {n}', { n: store.workspaces.length + 1 }),
     color,
     home ? [home, ...paths.filter((path) => path !== home)] : paths,
     [],
@@ -1558,7 +1599,7 @@ function duplicateWorkspace(): void {
   store.workspaces.splice(store.wsIndex + 1, 0, copy);
   store.wsIndex += 1;
   renderAll();
-  toast(`已复制为「${copy.name}」`);
+  toast(t('已复制为「{name}」', { name: copy.name }));
 }
 
 async function deleteWorkspace(force = false): Promise<void> {
@@ -1568,7 +1609,7 @@ async function deleteWorkspace(force = false): Promise<void> {
     return;
   }
   if (store.workspaces.length <= 1) {
-    toast('至少保留一个工作区');
+    toast(t('至少保留一个工作区'));
     return;
   }
   store.workspaces.splice(store.wsIndex, 1);
@@ -1576,7 +1617,7 @@ async function deleteWorkspace(force = false): Promise<void> {
   // 整块工作区没了也是一次结构性删页：它的视图缓存、对话与独占的 agent 进程一起走。
   prunePages();
   renderAll();
-  toast('工作区已删除');
+  toast(t('工作区已删除'));
 }
 
 function startWorkspaceRename(): void {
@@ -1662,39 +1703,39 @@ function transferTo(moving: boolean, targetId?: string): void {
     renderAll();
   }
   if (!isDirPage(page)) {
-    toast(page.kind === 'settings' ? '设置页没有文件可以搬运' : '这块面板没有文件可以搬运');
+    toast(page.kind === 'settings' ? t('设置页没有文件可以搬运') : t('这块面板没有文件可以搬运'));
     return;
   }
   const id = targetId ?? transferTarget(w());
   if (!id) {
-    toast('没有另一个面板可以接收');
+    toast(t('没有另一个面板可以接收'));
     return;
   }
   const targetPage = pageOf(id);
   const view = viewOf(page.id);
   if (!targetPage) return;
   if (!isDirPage(targetPage)) {
-    toast('另一个面板没有目录');
+    toast(t('另一个面板没有目录'));
     return;
   }
   const sources = selectionPaths(page.id);
   if (!sources.length) {
-    toast('先选中要搬运的项目');
+    toast(t('先选中要搬运的项目'));
     return;
   }
   // 搜索结果可能来自别的目录：面板目录相同不代表源就在这个目录里。
   if (!view.search && samePath(page.path, targetPage.path)) {
-    toast('两个面板是同一目录');
+    toast(t('两个面板是同一目录'));
     return;
   }
   for (const source of sources) {
     if (samePath(targetPage.path, source) || isWithin(targetPage.path, source)) {
-      toast('不能把文件夹放进它自己内部');
+      toast(t('不能把文件夹放进它自己内部'));
       return;
     }
   }
   const op: OpRequest = { kind: moving ? 'move' : 'copy', sources, destDir: targetPage.path, policy: store.conflict };
-  void startOp(op, { label: moving ? '移动' : '复制', sources, destDir: targetPage.path, op });
+  void startOp(op, { label: moving ? t('移动') : t('复制'), sources, destDir: targetPage.path, op });
 }
 
 /** 一次剪贴板写入的序号：连续 ⌘C 时只让最后一次的结果落进状态。 */
@@ -1707,13 +1748,13 @@ function copySelection(mode: 'copy' | 'cut'): void {
   if (!page || page.kind !== 'dir') return;
   const paths = selectionPaths(page.id);
   if (!paths.length) {
-    toast('先选中要搬运的项目');
+    toast(t('先选中要搬运的项目'));
     return;
   }
   store.clipboard = { mode, paths, pbCount: store.systemClip?.changeCount ?? 0 };
   paintClipboard();
   renderStatusBar();
-  toast(`${mode === 'cut' ? '已剪切' : '已复制'} ${paths.length} 项`);
+  toast(mode === 'cut' ? t('已剪切 {n} 项', { n: paths.length }) : t('已复制 {n} 项', { n: paths.length }));
 
   const seq = ++clipboardWriteSeq;
   clipboardWritePending = true;
@@ -1758,7 +1799,7 @@ function clearSystemClipboard(): void {
 async function pasteInto(): Promise<void> {
   const page = currentPage();
   if (!page || page.kind !== 'dir') {
-    toast('设置页没有目录可以粘贴');
+    toast(t('设置页没有目录可以粘贴'));
     return;
   }
   if (blockedBySearch(page.id, '粘贴')) return;
@@ -1767,12 +1808,12 @@ async function pasteInto(): Promise<void> {
   if (fresh) applySystemClip(fresh);
   const clip = effectiveClip(store.clipboard, store.systemClip);
   if (!clip) {
-    toast('剪贴板里没有文件');
+    toast(t('剪贴板里没有文件'));
     return;
   }
   const plan = pastePlan(clip, page.path);
   if ('blocked' in plan) {
-    toast('已经在当前目录');
+    toast(t('已经在当前目录'));
     return;
   }
   const op: OpRequest = {
@@ -1782,7 +1823,7 @@ async function pasteInto(): Promise<void> {
     policy: store.conflict,
   };
   void startOp(op, {
-    label: plan.kind === 'move' ? '移动' : '复制',
+    label: plan.kind === 'move' ? t('移动') : t('复制'),
     sources: plan.sources,
     destDir: page.path,
     op,
@@ -1844,7 +1885,7 @@ const APP_MENU_DIR_IDS = new Set([
 function onAppMenu(id: string): void {
   const pageId = w().focused;
   if (APP_MENU_DIR_IDS.has(id) && pageOf(pageId)?.kind !== 'dir') {
-    toast('当前页没有目录');
+    toast(t('当前页没有目录'));
     return;
   }
   switch (id) {
@@ -1971,7 +2012,7 @@ function trackTextSelection(): void {
 function undoLast(): void {
   const entry = undoStack.pop();
   if (!entry) {
-    toast('没有可撤销的操作');
+    toast(t('没有可撤销的操作'));
     return;
   }
   const op = entry.inverse;
@@ -1996,28 +2037,28 @@ function compressSelection(pageId: string, lead: string): void {
   if (!page || !isDirPage(page)) return;
   const sources = selectedPaths(pageId, lead);
   if (!sources.length) {
-    toast('先选中要压缩的项目');
+    toast(t('先选中要压缩的项目'));
     return;
   }
   const op: OpRequest = { kind: 'compress', sources, destDir: page.path };
-  void startOp(op, { label: '压缩', sources, destDir: page.path, op });
+  void startOp(op, { label: t('压缩'), sources, destDir: page.path, op });
 }
 
 /** 解压：落点是压缩包旁边新建的同名目录，由 Rust 侧起名与剥目录。 */
 function extractArchive(path: string): void {
   const op: OpRequest = { kind: 'extract', archive: path };
-  void startOp(op, { label: '解压', sources: [path], op });
+  void startOp(op, { label: t('解压'), sources: [path], op });
 }
 
 function trashSelection(pageId: string): void {
   if (!isDirPage(pageOf(pageId))) return;
   const paths = selectionPaths(pageId);
   if (!paths.length) {
-    toast('先选中要删除的项目');
+    toast(t('先选中要删除的项目'));
     return;
   }
   const op: OpRequest = { kind: 'trash', paths };
-  void startOp(op, { label: '移到废纸篓', sources: paths, op });
+  void startOp(op, { label: t('移到废纸篓'), sources: paths, op });
 }
 
 function uniqueName(taken: Set<string>, name: string): string {
@@ -2035,7 +2076,7 @@ function uniqueName(taken: Set<string>, name: string): string {
 /** 搜索态不是某个目录的视图：粘贴与新建这类以面板目录为目标的动作，先退出搜索。 */
 function blockedBySearch(pageId: string, what: string): boolean {
   if (!viewOf(pageId).search) return false;
-  toast(`先按 Esc 退出搜索再${what}`);
+  toast(t('先按 Esc 退出搜索再{what}', { what: t(what) }));
   return true;
 }
 
@@ -2043,11 +2084,11 @@ function newFolder(pageId: string): void {
   const page = pageOf(pageId);
   if (!isDirPage(page)) return;
   // 新建出来的文件夹不在搜索结果里，先出去再说。
-  if (blockedBySearch(pageId, '新建')) return;
+  if (blockedBySearch(pageId, '新建文件夹')) return;
   const taken = new Set(viewOf(pageId).entries.map((entry) => entry.name));
-  const name = uniqueName(taken, '未命名文件夹');
+  const name = uniqueName(taken, t('未命名文件夹'));
   const op: OpRequest = { kind: 'mkdir', dir: page.path, name };
-  void startOp(op, { label: '新建文件夹', sources: [], destDir: page.path, renameAfter: true, op });
+  void startOp(op, { label: t('新建文件夹'), sources: [], destDir: page.path, renameAfter: true, op });
 }
 
 function submitRename(pageId: string, path: string, newName: string): void {
@@ -2056,7 +2097,7 @@ function submitRename(pageId: string, path: string, newName: string): void {
     return;
   }
   const op: OpRequest = { kind: 'rename', path, newName };
-  void startOp(op, { label: '重命名', sources: [path], op });
+  void startOp(op, { label: t('重命名'), sources: [path], op });
 }
 
 const measureCtx = document.createElement('canvas').getContext('2d');
@@ -2114,7 +2155,7 @@ function onOpProgress(progress: OpProgress): void {
   const meta = opMeta.get(progress.opId);
   running = {
     opId: progress.opId,
-    label: meta?.label ?? '操作',
+    label: meta?.label ?? t('操作'),
     done: progress.done,
     total: progress.total,
     scanning: progress.phase === 'scan',
@@ -2123,7 +2164,7 @@ function onOpProgress(progress: OpProgress): void {
   // 每 100ms 会来一条进度，只在落点换了的时候重画行。
   if (progress.target && meta && busyPath !== progress.target) {
     busyPath = progress.target;
-    markBusy(progress.target, `${meta.label}中`);
+    markBusy(progress.target, t('{label}中', { label: meta.label }));
   }
   renderStatusBar();
 }
@@ -2176,7 +2217,9 @@ function finishOp(done: OpDone, meta: OpMeta): void {
     // 半途失败或取消时，已经落盘或已经搬走的那部分也要刷出来：监听是 IgnoreSelf，不会自己来。
     for (const source of meta.sources) reloadByPath(parentOf(source));
     for (const created of done.created) reloadByPath(parentOf(created));
-    toast(done.cancelled ? `${meta.label}已取消` : (done.error?.message ?? `${meta.label}失败`));
+    toast(
+      done.cancelled ? t('{label}已取消', { label: meta.label }) : (done.error?.message ?? t('{label}失败', { label: meta.label })),
+    );
     return;
   }
   // 废纸篓的 created 是「废纸篓里的落点」，不是「新建了这些条目」，不能拿它做选中。
@@ -2202,7 +2245,7 @@ function finishOp(done: OpDone, meta: OpMeta): void {
   const before = undoStack;
   if (!meta.noUndo) undoStack = pushUndo(undoStack, buildUndo(meta.op, done.created));
   const pushed = undoStack !== before;
-  toast(meta.noUndo ? meta.label : `${meta.label}完成`, pushed ? { label: '撤销', run: undoLast } : undefined);
+  toast(meta.noUndo ? meta.label : t('{label}完成', { label: meta.label }), pushed ? { label: t('撤销'), run: undoLast } : undefined);
 }
 
 /** 改写搜索结果里的那一条：名字、路径与扩展名跟着变，选中集（存的是路径）跟着换。 */
@@ -2256,7 +2299,7 @@ function startAgentIdleTimer(): void {
       touchAgent(command);
       void ipc.agentStop(command).catch(() => {});
       setAgentRuntime(command, { connected: false, name: '', config: [] });
-      toast('空闲 10 分钟，已断开 agent；发消息会自动重连并恢复上文');
+      toast(t('空闲 10 分钟，已断开 agent；发消息会自动重连并恢复上文'));
       renderPanes();
     }
   }, 60_000);
@@ -2393,8 +2436,8 @@ function configMenuAt(anchor: HTMLElement): void {
   const set = (value: string) => void setAgentConfig(command, pageId, option.id, value);
   const entries: MenuEntry[] = [];
   if (option.kind === 'boolean') {
-    entries.push({ label: '开', check: option.current === 'true', act: () => set('true') });
-    entries.push({ label: '关', check: option.current === 'false', act: () => set('false') });
+    entries.push({ label: t('开'), check: option.current === 'true', act: () => set('true') });
+    entries.push({ label: t('关'), check: option.current === 'false', act: () => set('false') });
   } else {
     let group = '';
     for (const value of option.options) {
@@ -2421,7 +2464,7 @@ const agentConnecting = new Set<string>();
 async function ensureAgent(page: Page, options: { quiet?: boolean } = {}): Promise<boolean> {
   const command = pageAgent(page);
   if (!command) {
-    if (!options.quiet) toast('先选一个 agent');
+    if (!options.quiet) toast(t('先选一个 agent'));
     return false;
   }
   const runtime = agentRuntimeOf(command);
@@ -2475,11 +2518,11 @@ async function sendChat(pageId: string): Promise<void> {
   // 只有胶囊没有参数也算一条：/clear、/lang 本来就不带参数。
   if (!typed && !composer.command) {
     // 只引用了文件还没写指令：别发一个没有要求的请求出去。
-    if (composer.refs.length) toast('写完指令再发送');
+    if (composer.refs.length) toast(t('写完指令再发送'));
     return;
   }
   if (!agentCommand) {
-    toast('先选一个 agent');
+    toast(t('先选一个 agent'));
     return;
   }
   // 命令胶囊与后面写的参数拼回一行再解析：判定与发送用的是同一份解析。
@@ -2494,7 +2537,7 @@ async function sendChat(pageId: string): Promise<void> {
     if (slash.name === 'lang') {
       clearComposer(pageId);
       renderPanes();
-      toast(`目标语言：${LANG_LABEL[store.translateLang]}（设置里改）`);
+      toast(t('目标语言：{lang}（设置里改）', { lang: t(LANG_LABEL[store.translateLang]) }));
       return;
     }
     if (slash.name === 'translate') {
@@ -2507,12 +2550,12 @@ async function sendChat(pageId: string): Promise<void> {
         return;
       }
       if (!slash.args) {
-        toast('翻文件就把文件拖进来当引用；翻文字就写在 /translate 后面');
+        toast(t('翻文件就把文件拖进来当引用；翻文字就写在 /translate 后面'));
         return;
       }
       text = buildPrompt(slash.args, store.translateLang);
     } else {
-      toast(`没有这个命令：/${slash.name}`);
+      toast(t('没有这个命令：/{name}', { name: slash.name }));
       return;
     }
   }
@@ -2522,10 +2565,12 @@ async function sendChat(pageId: string): Promise<void> {
   const prompt = refs.length
     ? `引用的文件（只给绝对路径，需要时自己读）：\n${refs.join('\n')}\n\n${text}`
     : text;
-  const label = refs.length ? `${text}\n（引用 ${refs.map((path) => baseName(path)).join('、')}）` : text;
+  const label = refs.length
+    ? t('{text}\n（引用 {refs}）', { text, refs: refs.map((path) => baseName(path)).join(t('、')) })
+    : text;
   addUserLine(pageId, label);
   const requestId = `ch_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
-  beginCard(pageId, requestId, '回答', '', 'chat', '', prompt);
+  beginCard(pageId, requestId, t('回答'), '', 'chat', '', prompt);
   paintChat(pageId);
   // 标签写身份：第一条指令决定这块面板叫什么。
   page.title = conversationTitleOf(pageId);
@@ -2591,7 +2636,7 @@ async function translateFromAnySelection(): Promise<void> {
     );
     return;
   }
-  toast('先在目录里选中要翻译的文件');
+  toast(t('先在目录里选中要翻译的文件'));
 }
 
 /** 拖进来的文件：路径来自 Finder 或页内拖动，按扩展名白名单过一遍再翻。 */
@@ -2602,7 +2647,7 @@ async function translatePaths(paths: string[], agentPane?: string): Promise<void
     return canTranslateExt(dot > 0 ? item.name.slice(dot + 1) : null);
   });
   if (!translatable.length) {
-    toast('这些文件不能翻译');
+    toast(t('这些文件不能翻译'));
     return;
   }
   await translateItems(translatable, undefined, agentPane);
@@ -2614,7 +2659,7 @@ async function translatePaths(paths: string[], agentPane?: string): Promise<void
  */
 async function translateItems(items: TranslateItem[], lang?: TranslateLang, agentPane?: string): Promise<void> {
   if (items.length > MAX_BATCH) {
-    toast(`一次最多翻 ${MAX_BATCH} 个，先收窄选中`);
+    toast(t('一次最多翻 {n} 个，先收窄选中', { n: MAX_BATCH }));
     return;
   }
   // 拖到哪块 Agent 面板上就用哪块；没有就当前面板区那块（没有则新开）。
@@ -2624,21 +2669,29 @@ async function translateItems(items: TranslateItem[], lang?: TranslateLang, agen
   const agentCommand = pageAgent(agentPage);
   if (!agentCommand) {
     // 面板就在眼前，让它露出来：四条探测结果可以直接点，不用再去设置页绕一圈。
-    toast('先选一个 agent，选完再拖一次');
+    toast(t('先选一个 agent，选完再拖一次'));
     return;
   }
   if (!(await ensureAgent(agentPage))) return;
 
   const target = lang ?? store.translateLang;
   const label = batchLabel(items.length);
-  addUserLine(agentPage.id, `${label} → ${items.map((item) => item.name).join('、')}`);
+  addUserLine(agentPage.id, `${label} → ${items.map((item) => item.name).join(t('、'))}`);
   if (agentPage.title === undefined || agentPage.title === '') agentPage.title = conversationTitleOf(agentPage.id);
   for (const item of items) {
     const requestId = `tr_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
     const prompt = buildPrompt(item.path, target);
     const key = cacheKeyFor(item, target, agentCommand);
     const hit = key && store.cacheEnabled ? translateCache.get(key) : undefined;
-    const card = beginCard(agentPage.id, requestId, `翻译 · ${item.name}`, LANG_LABEL[target], 'translate', item.path, prompt);
+    const card = beginCard(
+      agentPage.id,
+      requestId,
+      t('翻译 · {name}', { name: item.name }),
+      t(LANG_LABEL[target]),
+      'translate',
+      item.path,
+      prompt,
+    );
     if (hit) {
       // 命中就别再花钱：直接摆出上次的结果，标「缓存」。
       card.raw = hit.raw;
@@ -2697,7 +2750,7 @@ function exportNamesIn(dir: string): Set<string> {
 /** 把正文写到源文件旁边；同名就顺延一个名字，不覆盖 —— 写完可 ⌘Z 撤销。 */
 async function exportBody(sourcePath: string, body: string, name: string): Promise<void> {
   if (!sourcePath) {
-    toast('这条结果没有源文件，导出不了');
+    toast(t('这条结果没有源文件，导出不了'));
     return;
   }
   const dir = parentOf(sourcePath);
@@ -2709,8 +2762,8 @@ async function exportBody(sourcePath: string, body: string, name: string): Promi
     toast(toFsError(error).message);
     return;
   }
-  undoStack = pushUndo(undoStack, { label: '已撤销导出', inverse: { kind: 'trash', paths: [path] } });
-  toast(`已导出 ${unique}`, { label: '撤销', run: undoLast });
+  undoStack = pushUndo(undoStack, { label: t('已撤销导出'), inverse: { kind: 'trash', paths: [path] } });
+  toast(t('已导出 {name}', { name: unique }), { label: t('撤销'), run: undoLast });
   reloadByPath(dir);
 }
 
@@ -2730,11 +2783,11 @@ async function exportResult(pageId: string): Promise<void> {
   const sub = shownSubmission(pageId);
   if (!sub) return;
   if (!sub.done) {
-    toast('这一轮还没写完，等它结束再导出');
+    toast(t('这一轮还没写完，等它结束再导出'));
     return;
   }
   if (!sub.path) {
-    toast('这一份没有源文件：用复制，或让 agent 自己写盘');
+    toast(t('这一份没有源文件：用复制，或让 agent 自己写盘'));
     return;
   }
   const main = submissionText(sub);
@@ -2747,14 +2800,14 @@ function copyResultAll(pageId: string): void {
   const sub = shownSubmission(pageId);
   if (!sub) return;
   const text = resultViewOf(pageId) === 'src' ? submissionSrc(sub) : submissionText(sub);
-  toast(copyText(text) ? '已复制全文' : '复制失败');
+  toast(copyText(text) ? t('已复制全文') : t('复制失败'));
 }
 
 function revealResult(pageId: string): void {
   const sub = shownSubmission(pageId);
   if (!sub) return;
   if (!sub.path) {
-    toast('这一份没有源文件，没得显示');
+    toast(t('这一份没有源文件，没得显示'));
     return;
   }
   void ipc.reveal(sub.path).catch((error) => toast(toFsError(error).message));
@@ -2918,7 +2971,7 @@ function stepFind(pageId: string, dir: number): void {
   const counter = document.querySelector<HTMLElement>(`[data-findcnt="${pageId}"]`);
   const chat = document.querySelector<HTMLElement>(`.chat[data-chat="${pageId}"]`);
   if (!hits.length) {
-    if (counter) counter.textContent = state.query.trim() ? '无匹配' : '';
+    if (counter) counter.textContent = state.query.trim() ? t('无匹配') : '';
     return;
   }
   state.index = dir ? (state.index + dir + hits.length) % hits.length : Math.min(state.index, hits.length - 1);
@@ -2963,7 +3016,7 @@ function reconnectAgent(pageId: string): void {
   const page = pageOf(pageId);
   if (!page || page.kind !== 'agent') return;
   if (!pageAgent(page)) {
-    toast('先选一个 agent');
+    toast(t('先选一个 agent'));
     return;
   }
   void ensureAgent(page);
@@ -3109,7 +3162,7 @@ function openPanel(
   const spot = place === 'beside' ? 'ownGroup' : 'group';
   if (target.startsWith('sub_')) {
     const sub = submissionOfId(target);
-    if (!sub) return { ok: false, error: '找不到这份译文（可能已经重启过 Bay）' };
+    if (!sub) return { ok: false, error: t('找不到这份译文（可能已经重启过 Bay）') };
     const open = existingResultPage();
     if (open) {
       if (!isDisplayed(w(), open.id)) openTab(open.id);
@@ -3201,7 +3254,7 @@ function collapseFilter(pageId: string): void {
   box.classList.remove('open');
   box.classList.toggle('on', Boolean(word));
   const icon = box.querySelector<HTMLElement>('.ico');
-  if (icon) icon.title = word ? `过滤：${word}` : '过滤 /';
+  if (icon) icon.title = word ? t('过滤：{word}', { word }) : t('过滤 /');
 }
 
 /** 框内 Esc：清空过滤并收回（⌘↵ 的搜索态另走 leaveSearch）。 */
@@ -3381,7 +3434,7 @@ function selectedPaths(pageId: string, lead: string): string[] {
 /** 「打开方式」子菜单：应用列表现取，拿到前引擎先显示一行加载态。 */
 function openWithEntry(pageId: string, path: string): MenuEntry {
   return {
-    label: '打开方式',
+    label: t('打开方式'),
     lazy: (fill) => {
       void ipc
         .openApps(path)
@@ -3398,12 +3451,12 @@ function openWithEntry(pageId: string, path: string): MenuEntry {
 function openWithItems(pageId: string, lead: string, targets: OpenTarget[]): MenuEntry[] {
   const items: MenuEntry[] = targets.map((target) => ({
     label: target.name,
-    ...(target.default ? { hint: '默认' } : {}),
+    ...(target.default ? { hint: t('默认') } : {}),
     ...(target.icon ? { icon: `<img class="micon" src="${target.icon}" alt="">` } : {}),
     act: () => openPathsWith(pageId, lead, target.bundle),
   }));
   if (!items.length) return items;
-  return [...items, { sep: true }, { label: '其他…', act: () => void chooseAndOpenWith(pageId, lead) }];
+  return [...items, { sep: true }, { label: t('其他…'), act: () => void chooseAndOpenWith(pageId, lead) }];
 }
 
 /** 多选时用同一个应用把选中的条目逐个交给它打开。 */
@@ -3453,7 +3506,7 @@ function rowMenu(pageId: string, name: string, x: number, y: number): void {
   const page = pageOf(pageId);
   const lead = findEntry(pageId, name);
   if (!page || !lead) return;
-  showNodes(rowMenuNodes(menuContext(page, { lead })), pageId, x, y, '文件');
+  showNodes(rowMenuNodes(menuContext(page, { lead })), pageId, x, y, t('文件'));
 }
 
 function paneMenu(pageId: string, x: number, y: number): void {
@@ -3465,11 +3518,11 @@ function paneMenu(pageId: string, x: number, y: number): void {
 function tabMenu(pageId: string, x: number, y: number): void {
   const page = pageOf(pageId);
   if (!page) return;
-  showNodes(tabMenuNodes(menuContext(page)), pageId, x, y, '标签');
+  showNodes(tabMenuNodes(menuContext(page)), pageId, x, y, t('标签'));
 }
 
 function workspaceMenu(x: number, y: number): void {
-  showNodes(workspaceMenuNodes(w().color, store.workspaces.length > 1), w().focused, x, y, '工作区');
+  showNodes(workspaceMenuNodes(w().color, store.workspaces.length > 1), w().focused, x, y, t('工作区'));
 }
 
 /** 工具栏搬运控件的下拉：每个目标一条，复制与移动各一组。 */
@@ -3477,7 +3530,7 @@ function transferMenuAt(anchor: HTMLElement): void {
   const page = currentPage();
   if (!page) return;
   const rect = anchor.getBoundingClientRect();
-  showNodes(transferMenu(menuContext(page)), page.id, rect.right - 210, rect.bottom + 4, '复制或移动');
+  showNodes(transferMenu(menuContext(page)), page.id, rect.right - 210, rect.bottom + 4, t('复制或移动'));
 }
 
 /** 工具栏「排序」按钮：同一套排序项（键 + 方向两个单选组）。 */
@@ -3485,7 +3538,7 @@ function openSortMenu(anchor: HTMLElement | null): void {
   const page = currentPage();
   const rect = anchor?.getBoundingClientRect();
   if (!page || !rect) return;
-  showMenu(rect.left - 60, rect.bottom + 4, toEntries(sortItems(page), page.id), '排序方式');
+  showMenu(rect.left - 60, rect.bottom + 4, toEntries(sortItems(page), page.id), t('排序方式'));
 }
 
 /**
@@ -3514,9 +3567,9 @@ function agentMenuAt(anchor: HTMLElement): void {
       return {
         label: preset.name,
         hint: on
-          ? '这块面板在用'
+          ? t('这块面板在用')
           : shared
-            ? `${word} · 另外 ${shared} 块面板也用 ${preset.name}，会一起断开`
+            ? t('{word} · 另外 {n} 块面板也用 {name}，会一起断开', { word, n: shared, name: preset.name })
             : word,
         check: on,
         act: () => bindAgent(page, preset.command),
@@ -3526,7 +3579,7 @@ function agentMenuAt(anchor: HTMLElement): void {
     ...(store.agentCommand && !presetByCommand(store.agentCommand)
       ? [
           {
-            label: `用默认值：${agentCommandLabel(store.agentCommand)}`,
+            label: t('用默认值：{cmd}', { cmd: agentCommandLabel(store.agentCommand) }),
             check: pageAgent(page) === store.agentCommand,
             act: () => bindAgent(page, store.agentCommand),
           } as MenuEntry,
@@ -3534,8 +3587,8 @@ function agentMenuAt(anchor: HTMLElement): void {
       : []),
     { sep: true },
     {
-      label: '自定义命令…',
-      hint: '在设置里改默认值',
+      label: t('自定义命令…'),
+      hint: t('在设置里改默认值'),
       act: () => {
         openSettings();
         setSettingsModule('agent');
@@ -3601,10 +3654,10 @@ function appMenuAt(kind: ExternalAppKind, anchor: HTMLElement): void {
   const entries: MenuEntry[] = [
     ...apps.map((app) => ({ label: app.name, check: app.id === chosen, act: () => void pickApp(kind, app) })),
     ...(apps.length ? [{ sep: true } as MenuEntry] : []),
-    { label: '选择其他应用…', act: () => void chooseApp(kind) },
+    { label: t('选择其他应用…'), act: () => void chooseApp(kind) },
   ];
   const rect = anchor.getBoundingClientRect();
-  showMenu(rect.right - 220, rect.bottom + 4, entries, kind === 'terminal' ? '默认终端' : '默认编辑器');
+  showMenu(rect.right - 220, rect.bottom + 4, entries, kind === 'terminal' ? t('默认终端') : t('默认编辑器'));
 }
 
 /** 记住选择：只存 bundle id，再拉一次清单把显示名（自定义应用的名字也从这里来）。 */
@@ -3619,7 +3672,7 @@ async function pickApp(kind: ExternalAppKind, app: ExternalApp): Promise<void> {
 /** 目标语言：一个菜单行；7 个语言塞进分段控件会挤成两条。 */
 function settingsLangMenuAt(anchor: HTMLElement): void {
   const entries: MenuEntry[] = (Object.keys(LANG_LABEL) as TranslateLang[]).map((lang) => ({
-    label: LANG_LABEL[lang],
+    label: t(LANG_LABEL[lang]),
     check: store.translateLang === lang,
     act: () => {
       applySetting('translateLang', lang);
@@ -3627,17 +3680,17 @@ function settingsLangMenuAt(anchor: HTMLElement): void {
     },
   }));
   const rect = anchor.getBoundingClientRect();
-  showMenu(rect.right - 170, rect.bottom + 4, entries, '目标语言');
+  showMenu(rect.right - 170, rect.bottom + 4, entries, t('目标语言'));
 }
 
 /** 「在访达中显示」交给谁：写的是系统文件夹默认应用，重启后生效。 */
 function finderMenuAt(anchor: HTMLElement): void {
   const entries: MenuEntry[] = [
-    { label: '访达', check: !store.replaceFinder, act: () => void setReplaceFinder(false) },
+    { label: t('访达'), check: !store.replaceFinder, act: () => void setReplaceFinder(false) },
     { label: 'Bay', check: store.replaceFinder, act: () => void setReplaceFinder(true) },
   ];
   const rect = anchor.getBoundingClientRect();
-  showMenu(rect.right - 180, rect.bottom + 4, entries, '「在访达中显示」使用');
+  showMenu(rect.right - 180, rect.bottom + 4, entries, t('「在访达中显示」使用'));
 }
 
 /** 写系统默认应用：失败要回退，不能让设置里显示的和系统里不一致。 */
@@ -3662,7 +3715,7 @@ async function setReplaceFinder(replace: boolean): Promise<void> {
     .then((handler) => handler.isBay)
     .catch(() => store.folderIsBay);
   renderAll();
-  toast(replace ? '已写入系统设置：重启系统后生效' : '已改回访达：重启系统后生效');
+  toast(replace ? t('已写入系统设置：重启系统后生效') : t('已改回访达：重启系统后生效'));
 }
 
 /** 自定义应用：系统面板挑一个 .app；取消时什么都不做。 */
@@ -3680,7 +3733,7 @@ function openInApp(kind: ExternalAppKind, path: string): void {
   if (!path) return;
   const app = chosenApp(kind);
   if (!app) {
-    toast(kind === 'editor' ? '没有检测到编辑器，去设置里选一个' : '没有检测到终端，去设置里选一个');
+    toast(kind === 'editor' ? t('没有检测到编辑器，去设置里选一个') : t('没有检测到终端，去设置里选一个'));
     return;
   }
   void ipc.openWithApp(app.id, path).catch((error) => toast(toFsError(error).message));
@@ -3933,10 +3986,10 @@ function copyPaths(pageId: string): void {
   const picked = selectionPaths(pageId);
   const paths = picked.length ? picked : [page.path];
   if (!copyText(paths.join('\n'))) {
-    toast('复制失败');
+    toast(t('复制失败'));
     return;
   }
-  toast(paths.length > 1 ? `已复制 ${paths.length} 条路径` : '已复制路径');
+  toast(paths.length > 1 ? t('已复制 {n} 条路径', { n: paths.length }) : t('已复制路径'));
 }
 
 function copyNames(pageId: string): void {
@@ -3945,10 +3998,10 @@ function copyNames(pageId: string): void {
   const names = selectedEntries(page, viewOf(pageId)).map((entry) => entry.name);
   if (!names.length) return;
   if (!copyText(names.join('\n'))) {
-    toast('复制失败');
+    toast(t('复制失败'));
     return;
   }
-  toast(names.length > 1 ? `已复制 ${names.length} 个名称` : '已复制名称');
+  toast(names.length > 1 ? t('已复制 {n} 个名称', { n: names.length }) : t('已复制名称'));
 }
 
 /* ============================== DOM 事件 ============================== */
@@ -4821,7 +4874,7 @@ function handOffDrag(): void {
   // 搜索结果的真实父目录可能不是面板目录：交出去之后两边都要重列。
   handOff = {
     dirs: [...new Set([drag.dir, ...drag.paths.map(parentOf)])],
-    label: `交给系统 · ${altHeld ? '复制' : '移动'} ${drag.names.length} 项`,
+    label: t('交给系统 · {action} {n} 项', { action: altHeld ? t('复制') : t('移动'), n: drag.names.length }),
   };
   setDropHover(null);
   paintAgentDrop(null);
@@ -4860,12 +4913,12 @@ function dropInto(plan: DropPlan, drag: DragState): void {
   }
   if (plan.action === 'trash') {
     const op: OpRequest = { kind: 'trash', paths: drag.paths };
-    void startOp(op, { label: '移到废纸篓', sources: drag.paths, op });
+    void startOp(op, { label: t('移到废纸篓'), sources: drag.paths, op });
     return;
   }
   const moving = plan.action === 'move';
   const op: OpRequest = { kind: moving ? 'move' : 'copy', sources: drag.paths, destDir: plan.destDir, policy: store.conflict };
-  void startOp(op, { label: moving ? '移动' : '复制', sources: drag.paths, destDir: plan.destDir, op });
+  void startOp(op, { label: moving ? t('移动') : t('复制'), sources: drag.paths, destDir: plan.destDir, op });
 }
 
 function wireDrag(): void {
@@ -4994,11 +5047,11 @@ function wireFileDrop(): void {
       }
       if (plan.action === 'trash') {
         const op: OpRequest = { kind: 'trash', paths };
-        void startOp(op, { label: '移到废纸篓', sources: paths, op });
+        void startOp(op, { label: t('移到废纸篓'), sources: paths, op });
         return;
       }
       const op: OpRequest = { kind: 'copy', sources: paths, destDir: plan.destDir, policy: store.conflict };
-      void startOp(op, { label: '复制', sources: paths, destDir: plan.destDir, op });
+      void startOp(op, { label: t('复制'), sources: paths, destDir: plan.destDir, op });
     })
     .catch(() => {});
   } catch {
@@ -5058,14 +5111,14 @@ function wireUiEvents(): void {
       // 装完 agent 再点这里：丢掉 PATH 缓存重探一次，不用重启 Bay。
       void refreshAgentProbes(agentCommandsInUse(), true).then(() => {
         renderAll();
-        toast('已重新探测');
+        toast(t('已重新探测'));
       });
       return;
     }
 
     const copyBtn = target.closest<HTMLElement>('[data-agentcopy]');
     if (copyBtn) {
-      toast(copyText(copyBtn.dataset.agentcopy ?? '') ? '已复制' : '复制失败');
+      toast(copyText(copyBtn.dataset.agentcopy ?? '') ? t('已复制') : t('复制失败'));
       return;
     }
 
@@ -5144,7 +5197,7 @@ function wireUiEvents(): void {
         // 默认值清空后，没面板再用的那条命令的进程也该收了。
         if (id === 'agent') stopOrphanedAgent();
         renderAll();
-        toast(`已恢复「${name}」的默认值`);
+        toast(t('已恢复「{name}」的默认值', { name: t(name) }));
       }
       return;
     }
@@ -5201,7 +5254,7 @@ function wireUiEvents(): void {
     }
     const copyTextBtn = target.closest<HTMLElement>('[data-copytext]');
     if (copyTextBtn) {
-      toast(copyText(copyTextBtn.dataset.copytext ?? '') ? '已复制' : '复制失败');
+      toast(copyText(copyTextBtn.dataset.copytext ?? '') ? t('已复制') : t('复制失败'));
       return;
     }
     const switchBtn = target.closest<HTMLElement>('.setbody [data-toggle]');
@@ -5233,7 +5286,7 @@ function wireUiEvents(): void {
     }
     if (target.closest('[data-reset-yes]')) {
       showResetConfirm(false);
-      void resetAll().then((ok) => toast(ok ? '已恢复默认设置，重启 Bay 生效' : '重置失败'));
+      void resetAll().then((ok) => toast(ok ? t('已恢复默认设置，重启 Bay 生效') : t('重置失败')));
       return;
     }
     if (target.closest('#reset') && !target.closest('.card')) {
@@ -5358,7 +5411,7 @@ function wireUiEvents(): void {
     const cardCopy = target.closest<HTMLElement>('[data-cardcopy]');
     if (cardCopy) {
       const card = cardOf(cardCopy.dataset.cardcopy ?? '');
-      if (card) toast(copyText(card.text) ? '已复制译文' : '复制失败');
+      if (card) toast(copyText(card.text) ? t('已复制译文') : t('复制失败'));
       return;
     }
     const cardExport = target.closest<HTMLElement>('[data-cardexport]');
@@ -5426,7 +5479,7 @@ function wireUiEvents(): void {
       const sub = shownSubmission(pageId);
       if (sub) {
         const text = blockCopy.dataset.blockcopy === 'src' ? submissionSrc(sub) : submissionText(sub);
-        toast(copyText(text) ? '已复制' : '复制失败');
+        toast(copyText(text) ? t('已复制') : t('复制失败'));
       }
       return;
     }
@@ -5499,7 +5552,7 @@ function wireUiEvents(): void {
     if (openFda) {
       void ipc
         .openFullDiskAccess()
-        .catch(() => toast('没能打开系统设置，请手动到「系统设置 › 隐私与安全性 › 完全磁盘访问权限」里允许 Bay'));
+        .catch(() => toast(t('没能打开系统设置，请手动到「系统设置 › 隐私与安全性 › 完全磁盘访问权限」里允许 Bay')));
       return;
     }
     const trashRetry = target.closest<HTMLElement>('[data-trash-retry]');
@@ -5794,7 +5847,7 @@ function wireUiEvents(): void {
       // 设置页 / 会话页独占一个面板区：与 ⌘D 同一条拒绝，别从这里绕过去
       const solo = currentPage();
       if (isSoloPage(solo)) {
-        toast(`${solo ? shellPageName(solo) : ''}页独占一个面板区，不能在这里分栏`);
+        toast(t('{label}页独占一个面板区，不能在这里分栏', { label: solo ? shellPageName(solo) : '' }));
         return;
       }
       splitToPathAt(path, 'row');
@@ -6285,7 +6338,14 @@ function onKeyDown(event: KeyboardEvent): void {
 /* ============================== 启动 ============================== */
 
 async function boot(): Promise<void> {
+  // 换语言只要重写静态 HTML 的文案并清掉菜单勾选缓存：动态部分由调用方的 renderAll 重画。
+  hooks.localeChanged = () => {
+    paintStaticChrome();
+    menuFlagsSent = '';
+  };
   store.home = await ipc.homeDir();
+  // 系统首选语言也在这里取一次：`locale` 是 system 时按它解析界面语言。
+  store.systemLang = await ipc.systemLanguage().catch(() => '');
   store.volumes = await ipc.volumes().catch(() => []);
   store.places = await ipc.places().catch(() => []);
   // 系统剪贴板先读一次：不等 500ms 轮询，启动后第一次 ⌘V 就能粘 Finder 里复制的文件。
@@ -6299,6 +6359,8 @@ async function boot(): Promise<void> {
   }
   for (const workspace of store.workspaces) ensureInvariants(workspace, store.home);
   syncPlaceTabs();
+  // 语言先定下来：下面所有绘制（含异步回调里的）都按它走。
+  applyLocale();
   // 对话存档不在这儿拉：哪块 Agent 面板真显示出来，renderAll 才去读它那一份。
   startAgentIdleTimer();
   hooks.editorLine = (pageId) => {
@@ -6369,7 +6431,7 @@ async function boot(): Promise<void> {
     if (!payload.connected) {
       const turn = runningRequestId(command);
       if (turn) {
-        failRound(turn, payload.message || 'agent 已断开');
+        failRound(turn, payload.message || t('agent 已断开'));
         endTurn(command, turn);
       }
       pumpAgentQueue(command);
@@ -6466,7 +6528,7 @@ async function boot(): Promise<void> {
   await events.updateProgress(onUpdateProgress);
   await events.updateEnd(onUpdateEnd);
   // Rust 侧只在真的挡住了关窗时才发这一条：窗口不会动，得告诉用户为什么。
-  await events.closeBlocked(() => toast('还有文件操作在进行，等它完成或取消后再退出'));
+  await events.closeBlocked(() => toast(t('还有文件操作在进行，等它完成或取消后再退出')));
   // 关窗 / ⌘Q 都被 Rust 拦成这一条：补存完再放行，不弹确认框。
   let leaving = false;
   await events.exitRequested(async () => {
@@ -6476,7 +6538,12 @@ async function boot(): Promise<void> {
     leaving = false;
     if (failed.length) {
       // 退回编辑页，让冲突条留在眼前：退出不能替用户把没写成的正文丢掉。
-      toast(`${baseName(failed[0].path)} ${failed[0].conflict ? '在磁盘上已改动，没能存回去' : '存盘失败'}，修好再退出`);
+      const name = baseName(failed[0].path);
+      toast(
+        failed[0].conflict
+          ? t('{name}在磁盘上已改动，没能存回去，修好再退出', { name })
+          : t('{name}存盘失败，修好再退出', { name }),
+      );
       return;
     }
     await ipc.quitApp();
@@ -6499,5 +6566,5 @@ async function boot(): Promise<void> {
 
 void boot().catch((error) => {
   console.error(error);
-  toast(`启动失败：${String(error)}`);
+  toast(t('启动失败：{error}', { error: String(error) }));
 });

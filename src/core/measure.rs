@@ -5,6 +5,7 @@
 //! （与列表一致：链接的目标算目标的，不算在链接头上）。
 
 use crate::core::error::{ErrorCode, FsError};
+use crate::i18n::t;
 use std::fs;
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -90,14 +91,14 @@ pub fn measure(
 /// 入口校验：每个路径都得存在，不然抽屉里算一个不存在的目录会静默给出 0。
 pub fn validate(paths: &[String]) -> Result<(), FsError> {
     if paths.is_empty() {
-        return Err(FsError::invalid("没有要计算的路径"));
+        return Err(FsError::invalid(t("没有要计算的路径", &[])));
     }
     for path in paths {
         crate::core::pathutil::validate_path(path)?;
         if !Path::new(path).exists() {
             return Err(FsError::new(
                 ErrorCode::NotFound,
-                format!("路径不存在：{path}"),
+                t("路径不存在：{path}", &[("path", path)]),
                 Some(path),
             ));
         }

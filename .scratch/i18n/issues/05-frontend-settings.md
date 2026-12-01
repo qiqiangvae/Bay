@@ -1,6 +1,6 @@
 # 设置页文案
 
-Status: ready
+Status: resolved
 Type: task
 
 - `settings.ts` 九个模块与 `appearance` / `accent` / `agentpresets` / `textfile` / `fontpick` 的标题、说明、选项标签改 `t()`，英文表同步。

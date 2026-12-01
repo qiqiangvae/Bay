@@ -6,6 +6,7 @@
 use crate::app::events::{UpdateEnd, UpdateProgress};
 use crate::app::state::AppState;
 use crate::core::error::{ErrorCode, FsError};
+use crate::i18n::t;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
@@ -32,7 +33,7 @@ fn safe_file_name(name: &str) -> Result<String, FsError> {
         && !name.contains("..")
         && name.len() <= 120;
     if !ok {
-        return Err(FsError::invalid(format!("下载文件名不合法：{name}")));
+        return Err(FsError::invalid(t("下载文件名不合法：{name}", &[("name", name)])));
     }
     Ok(name.to_string())
 }
@@ -46,7 +47,7 @@ fn sha256_of(path: &Path) -> Result<String, FsError> {
     if !out.status.success() {
         return Err(FsError::new(
             ErrorCode::Io,
-            format!("算不出 sha256：{}", path.display()),
+            t("算不出 sha256：{path}", &[("path", &path.display().to_string())]),
             path.to_str(),
         ));
     }
@@ -54,19 +55,18 @@ fn sha256_of(path: &Path) -> Result<String, FsError> {
         .split_whitespace()
         .next()
         .map(str::to_string)
-        .ok_or_else(|| FsError::new(ErrorCode::Io, "sha256 输出为空", path.to_str()))
+        .ok_or_else(|| FsError::new(ErrorCode::Io, t("sha256 输出为空", &[]), path.to_str()))
 }
 
 /// curl 的错误尾巴：只留最后一行，够说明是 404 还是断网。
 fn curl_error(errlog: &Path) -> String {
     let text = fs::read_to_string(errlog).unwrap_or_default();
-    let line = text.lines().rev().find(|line| !line.trim().is_empty()).unwrap_or("");
-    let line = line.trim();
-    if line.is_empty() {
-        String::new()
-    } else {
-        format!("：{line}")
-    }
+    text.lines()
+        .rev()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or("")
+        .trim()
+        .to_string()
 }
 
 fn remove_quiet(path: &Path) {
@@ -79,11 +79,12 @@ fn run_ok(cmd: &mut Command, what: &str) -> Result<(), FsError> {
         return Ok(());
     }
     let tail = String::from_utf8_lossy(&out.stderr).trim().to_string();
-    Err(FsError::new(
-        ErrorCode::Io,
-        if tail.is_empty() { format!("{what}失败") } else { format!("{what}失败：{tail}") },
-        None,
-    ))
+    let message = if tail.is_empty() {
+        t("{what}失败", &[("what", what)])
+    } else {
+        t("{what}失败：{tail}", &[("what", what), ("tail", &tail)])
+    };
+    Err(FsError::new(ErrorCode::Io, message, None))
 }
 
 /// `~/Downloads/Bay_<version>_universal.dmg`：用户自己也能找得到的地方。
@@ -157,11 +158,13 @@ fn fetch(
         let tail = curl_error(&errlog);
         remove_quiet(&part);
         remove_quiet(&errlog);
-        return Err(FsError::new(
-            ErrorCode::Io,
-            format!("下载失败（curl 退出 {}）{tail}", status.code().unwrap_or(-1)),
-            None,
-        ));
+        let code = status.code().unwrap_or(-1).to_string();
+        let message = if tail.is_empty() {
+            t("下载失败（curl 退出 {code}）", &[("code", &code)])
+        } else {
+            t("下载失败（curl 退出 {code}）：{tail}", &[("code", &code), ("tail", &tail)])
+        };
+        return Err(FsError::new(ErrorCode::Io, message, None));
     }
 
     let got = sha256_of(&part)?;
@@ -170,7 +173,10 @@ fn fetch(
         remove_quiet(&errlog);
         return Err(FsError::new(
             ErrorCode::Io,
-            format!("安装包校验不通过：期望 {sha256}，拿到 {got}"),
+            t(
+                "安装包校验不通过：期望 {sha256}，拿到 {got}",
+                &[("sha256", sha256), ("got", &got)],
+            ),
             None,
         ));
     }
@@ -189,12 +195,12 @@ fn install_target() -> Result<PathBuf, FsError> {
     let bundle = exe
         .ancestors()
         .nth(3)
-        .ok_or_else(|| FsError::new(ErrorCode::NotFound, "找不到 Bay.app 的位置", None))?;
+        .ok_or_else(|| FsError::new(ErrorCode::NotFound, t("找不到 Bay.app 的位置", &[]), None))?;
     let target = fs::canonicalize(bundle).map_err(|err| FsError::from_io(&err, bundle.to_str()))?;
     if target.extension().and_then(|ext| ext.to_str()) != Some("app") {
         return Err(FsError::new(
             ErrorCode::NotFound,
-            "当前不是从 .app 里运行的，没法自动安装",
+            t("当前不是从 .app 里运行的，没法自动安装", &[]),
             target.to_str(),
         ));
     }
@@ -202,7 +208,7 @@ fn install_target() -> Result<PathBuf, FsError> {
     if parent != Path::new("/Applications") {
         return Err(FsError::new(
             ErrorCode::Busy,
-            format!("Bay 装在 {}，不在「应用程序」里：请手动安装", parent.display()),
+            t("Bay 装在 {path}，不在「应用程序」里：请手动安装", &[("path", &parent.display().to_string())]),
             target.to_str(),
         ));
     }
@@ -225,7 +231,7 @@ fn install(dmg: &str) -> Result<(), FsError> {
         let _ = fs::remove_dir_all(&mount);
         return Err(FsError::new(
             ErrorCode::Io,
-            format!("挂载 dmg 失败：{}", String::from_utf8_lossy(&attach.stderr).trim()),
+            t("挂载 dmg 失败：{err}", &[("err", String::from_utf8_lossy(&attach.stderr).trim())]),
             Some(dmg),
         ));
     }
@@ -235,10 +241,10 @@ fn install(dmg: &str) -> Result<(), FsError> {
     let staging = target.with_file_name(".Bay.app.new");
     let result = (|| -> Result<(), FsError> {
         if !source.exists() {
-            return Err(FsError::new(ErrorCode::NotFound, "安装包里没有 Bay.app", Some(dmg)));
+            return Err(FsError::new(ErrorCode::NotFound, t("安装包里没有 Bay.app", &[]), Some(dmg)));
         }
         let _ = fs::remove_dir_all(&staging);
-        run_ok(Command::new("/usr/bin/ditto").arg(&source).arg(&staging), "复制 Bay.app")?;
+        run_ok(Command::new("/usr/bin/ditto").arg(&source).arg(&staging), &t("复制 Bay.app", &[]))?;
         // 旧包的文件系统条目可以删：正在跑的进程已经把用到的文件读进内存。
         fs::remove_dir_all(&target).map_err(|err| FsError::from_io(&err, target.to_str()))?;
         fs::rename(&staging, &target).map_err(|err| {
@@ -289,7 +295,7 @@ pub fn update_download(
     request_id: String,
 ) -> Result<(), FsError> {
     if !valid_download_url(&url) {
-        return Err(FsError::invalid(format!("不是 Bay 的 Release 资产：{url}")));
+        return Err(FsError::invalid(t("不是 Bay 的 Release 资产：{url}", &[("url", &url)])));
     }
     let name = safe_file_name(&name)?;
     let dest = download_path(&state.home, &name);
@@ -328,7 +334,7 @@ pub fn update_install(app: AppHandle, path: String, request_id: String) -> Resul
     if !path.ends_with(".dmg") || !Path::new(&path).exists() {
         return Err(FsError::new(
             ErrorCode::NotFound,
-            format!("找不到安装包：{path}"),
+            t("找不到安装包：{path}", &[("path", &path)]),
             Some(&path),
         ));
     }

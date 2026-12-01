@@ -1,4 +1,5 @@
 import { ipc } from './ipc';
+import { LOCALE_PREFS, resolveLocale, setLocale, t, uiLang, type LocalePref } from './i18n';
 import * as L from './layout';
 import { accentVars, cleanAccent } from './accent';
 import { applyFileIconTheme } from './fileicons';
@@ -143,6 +144,10 @@ export type Store = {
   fileIcons: FileIconTheme;
   /** Catppuccin 的风味；auto 跟随亮暗，只在 fileIcons 是 catppuccin 时有意义。 */
   catFlavor: CatFlavor;
+  /** 界面语言偏好：system 按 macOS 的语言，其余两档锁定。 */
+  locale: LocalePref;
+  /** 启动时读到的系统首选语言（运行期字段，不持久化）；`system` 档解析用它。 */
+  systemLang: string;
   /** 默认外部应用：bundle id，空串表示自动取第一个可用项。 */
   terminalApp: string;
   editorApp: string;
@@ -242,6 +247,7 @@ export const PREF_DEFAULTS = {
   iconPalette: 'paper',
   fileIcons: 'bay',
   catFlavor: 'auto',
+  locale: 'system',
   terminalApp: '',
   editorApp: '',
   defaultMode: 'list',
@@ -310,6 +316,7 @@ export const store: Store = {
   wsIndex: 0,
   rail: false,
   sidebarWidth: SIDEBAR_WIDTH.def,
+  systemLang: '',
   folderIsBay: false,
   volumes: [],
   places: [],
@@ -360,6 +367,8 @@ export const hooks = {
   columnsChanged: () => {},
   /** 某份文档的内容变了（查到新的 Release 说明）：显示着它的文档面板要重画正文。 */
   docChanged: (_doc: string) => {},
+  /** 界面语言换了：静态 HTML 的文案、原生菜单勾选缓存要跟着重来。 */
+  localeChanged: () => {},
 };
 
 /** 新开目录页采用的视图与排序。 */
@@ -433,6 +442,16 @@ export function applyTheme(): void {
 /** 工具栏与状态栏的收放只切窗口上的一个类，布局自己让位。 */
 export function applyChrome(): void {
   document.getElementById('win')?.classList.toggle('nochrome', store.hideChrome);
+}
+
+/**
+ * 界面语言：偏好解析成实际语言，换字典并告诉 Rust（原生菜单与后端文案跟着它）。
+ * 整窗重画由调用方负责——这里只管语言本身。
+ */
+export function applyLocale(): void {
+  setLocale(resolveLocale(store.locale, store.systemLang));
+  void ipc.setUiLanguage(uiLang()).catch((err) => console.error('设置界面语言失败', err));
+  hooks.localeChanged();
 }
 
 /**
@@ -566,6 +585,7 @@ export function serializeState() {
     iconPalette: store.iconPalette,
     fileIcons: store.fileIcons,
     catFlavor: store.catFlavor,
+    locale: store.locale,
     terminalApp: store.terminalApp,
     editorApp: store.editorApp,
     defaultMode: store.defaultMode,
@@ -799,7 +819,7 @@ export function restoreState(raw: unknown): boolean {
     const prevFocus = typeof raw.prevFocus === 'string' && displayed.includes(raw.prevFocus) ? raw.prevFocus : focused;
     workspaces.push({
       id: typeof raw.id === 'string' && raw.id ? raw.id : `ws_${workspaces.length}`,
-      name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : `工作区 ${workspaces.length + 1}`,
+      name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : t('工作区 {n}', { n: workspaces.length + 1 }),
       color,
       pages,
       groups,
@@ -828,6 +848,8 @@ export function restoreState(raw: unknown): boolean {
   store.iconPalette = pick(APP_ICON_PALETTES, data.iconPalette, 'paper');
   store.fileIcons = pick(FILE_ICON_THEMES, data.fileIcons, 'bay');
   store.catFlavor = pick(CAT_FLAVORS, data.catFlavor, 'auto');
+  // 老 state.json 没有这个字段：缺省跟随系统。
+  store.locale = pick([...LOCALE_PREFS], data.locale, 'system');
   // 外部应用只记 bundle id；探测不到（卸载、换机）时由前端回退到第一个可用项。
   store.terminalApp = typeof data.terminalApp === 'string' ? data.terminalApp : '';
   store.editorApp = typeof data.editorApp === 'string' ? data.editorApp : '';

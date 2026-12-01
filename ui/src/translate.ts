@@ -1,3 +1,4 @@
+import { t } from './i18n';
 import type { Block } from './result';
 import type { Entry } from './types';
 
@@ -186,7 +187,7 @@ export function sessionTitle(instruction: string): string {
     .map((item) => item.trim())
     .find((item) => item.length > 0);
   const plain = (line ?? '').replace(/[*`#>]/g, '').replace(/^[-\s]+/, '').trim();
-  if (!plain) return '新会话';
+  if (!plain) return t('新会话');
   return plain.length > SESSION_TITLE_MAX ? `${plain.slice(0, SESSION_TITLE_MAX)}…` : plain;
 }
 
@@ -216,5 +217,5 @@ export function compareMarkdown(blocks: Block[]): string {
 
 /** 批量执行时的标题：`翻译 · 3 个文件`。 */
 export function batchLabel(count: number): string {
-  return count > 1 ? `翻译 · ${count} 个文件` : '翻译';
+  return count > 1 ? t('翻译 · {n} 个文件', { n: count }) : t('译文');
 }

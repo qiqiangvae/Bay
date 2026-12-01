@@ -1,4 +1,5 @@
 use crate::core::error::FsError;
+use crate::i18n::t;
 use objc2_app_kit::NSWorkspace;
 use objc2_foundation::{NSString, NSURL};
 
@@ -6,7 +7,7 @@ fn file_url(path: &str) -> Result<objc2::rc::Retained<NSURL>, FsError> {
     let ns_path = NSString::from_str(path);
     let url = NSURL::fileURLWithPath(&ns_path);
     if url.path().is_none() {
-        return Err(FsError::invalid(format!("无法解析路径：{path}")));
+        return Err(FsError::invalid(t("无法解析路径：{path}", &[("path", path)])));
     }
     Ok(url)
 }
@@ -19,7 +20,7 @@ pub fn open_path(path: &str) -> Result<(), FsError> {
     if opened {
         Ok(())
     } else {
-        Err(FsError::invalid(format!("没有应用可以打开：{path}")))
+        Err(FsError::invalid(t("没有应用可以打开：{path}", &[("path", path)])))
     }
 }
 
@@ -35,7 +36,7 @@ pub fn open_full_disk_access() -> Result<(), FsError> {
     }
     let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
     Err(FsError::invalid(if stderr.is_empty() {
-        "没能打开「完全磁盘访问权限」设置".to_string()
+        t("没能打开「完全磁盘访问权限」设置", &[])
     } else {
         stderr
     }))
@@ -44,7 +45,7 @@ pub fn open_full_disk_access() -> Result<(), FsError> {
 /// 交给系统打开一个 https 网址（更新说明、版本页）。不是文件，所以不走 `open_path` 的路径校验。
 pub fn open_url(url: &str) -> Result<(), FsError> {
     if !url.starts_with("https://") {
-        return Err(FsError::invalid(format!("只打开 https 链接：{url}")));
+        return Err(FsError::invalid(t("只打开 https 链接：{url}", &[("url", url)])));
     }
     let status = std::process::Command::new("open")
         .arg(url)
@@ -53,7 +54,7 @@ pub fn open_url(url: &str) -> Result<(), FsError> {
     if status.success() {
         Ok(())
     } else {
-        Err(FsError::invalid(format!("没能打开：{url}")))
+        Err(FsError::invalid(t("没能打开：{url}", &[("url", url)])))
     }
 }
 

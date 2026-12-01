@@ -1,3 +1,4 @@
+use crate::i18n::t;
 use serde::Serialize;
 use std::io;
 
@@ -41,7 +42,7 @@ impl FsError {
     }
 
     pub fn cancelled() -> Self {
-        Self::new(ErrorCode::Cancelled, "操作已取消", None)
+        Self::new(ErrorCode::Cancelled, t("操作已取消", &[]), None)
     }
 
     pub fn from_io(err: &io::Error, path: Option<&str>) -> Self {

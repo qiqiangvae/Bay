@@ -1,6 +1,7 @@
 import { appIconHTML } from './appicons';
 import { fileIcon } from './fileicons';
 import { baseName, esc, isWithin, joinPath, samePath } from './format';
+import { t } from './i18n';
 import { dropAttrs, emptyHTML, isDirEntry, sortEntries, visibleEntries } from './list';
 import { columnListing, ensureColumnListing } from './state';
 import type { Entry, Page, PageView } from './types';
@@ -97,9 +98,9 @@ function currentRows(page: Page, view: PageView, paint: ColumnPaint): string {
 function ancestorRows(dir: string, page: Page, paint: ColumnPaint, next: string): string {
   const listing = columnListing(dir);
   const empty = (html: string) => `<div class="cempty">${html}</div>`;
-  if (!listing || (listing.loading && !listing.entries.length)) return empty('正在读取…');
+  if (!listing || (listing.loading && !listing.entries.length)) return empty(t('正在读取…'));
   if (listing.error) return empty(esc(listing.error.message));
-  if (!listing.entries.length) return empty('空文件夹');
+  if (!listing.entries.length) return empty(t('空文件夹'));
   return sortEntries(listing.entries.slice(), page.sort)
     .map((entry) =>
       colRow(entry, dir, { link: entry.name === next, cut: paint.cut.has(entry.path) }),

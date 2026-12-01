@@ -1,6 +1,6 @@
 # Rust 语言与原生菜单双语
 
-Status: ready
+Status: resolved
 Type: task
 
 - 新增 `src/i18n.rs`（`Lang` / `lang()` / `set_lang()` / `t(source, vars)`，英文表 `src/i18n/en.rs`）与 `set_ui_language` 命令（设语言 + 重建菜单）。

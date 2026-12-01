@@ -1,6 +1,6 @@
 # 前端外壳与列表文案
 
-Status: ready
+Status: resolved
 Type: task
 
 - `sidebar` / `workspace` / `actions` / `menu` / `menus` / `panes` / `panehead` / `list` / `columns` / `layout` / `inspector` / `size` / `dialogs` / `tip` / `drag` / `undo` / `format` / `state` / `welcome` 的固定文案改 `t()`，英文表同步。

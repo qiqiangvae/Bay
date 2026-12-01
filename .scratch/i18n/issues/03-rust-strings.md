@@ -1,6 +1,6 @@
 # Rust 面向用户文案双语
 
-Status: ready
+Status: resolved
 Type: task
 
 - `core/*`（`error` / `browse` / `ops` / `archive` / `text` / `image` / `measure` / `pathutil` / `watch`）、`app/*`（`commands` / `update` / `history` / `agent`）、`platform/*` 的消息与状态改走 `i18n::t`。
