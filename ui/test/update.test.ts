@@ -48,6 +48,14 @@ describe('update', () => {
     expect(update.updateRowHTML()).toBe('');
   });
 
+  it('only calls it an update when the recorded version differs', () => {
+    expect(update.isFreshUpdate('0.1.15', '0.1.16')).toBe(true);
+    // 同一个版本重启，或者首次安装 / 重置设置后没有记录：都不开更新日志。
+    expect(update.isFreshUpdate('0.1.16', '0.1.16')).toBe(false);
+    expect(update.isFreshUpdate('', '0.1.16')).toBe(false);
+    expect(update.isFreshUpdate('0.1.15', '')).toBe(false);
+  });
+
   it('same version: says it is up to date instead of offering a download', async () => {
     stubRelease({
         tag_name: 'v0.1.6',

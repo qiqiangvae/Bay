@@ -63,6 +63,14 @@ export function releaseNotes(): { version: string; body: string } | null {
   return lastRelease;
 }
 
+/**
+ * 启动时要不要自动开更新日志：上次记下的版本与当前版本不同才算更新。
+ * 没有记录（首次安装 / 刚重置过设置）不算——那种情况下没有「上一版」可比。
+ */
+export function isFreshUpdate(last: string, current: string): boolean {
+  return !!last && !!current && last !== current;
+}
+
 const mb = (bytes: number): string => `${(bytes / 1e6).toFixed(1)} MB`;
 const errorText = (err: unknown): string =>
   typeof err === 'object' && err && 'message' in err

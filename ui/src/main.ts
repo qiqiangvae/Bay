@@ -73,7 +73,7 @@ import {
 } from './editor';
 import { canEditText, opensInEditor } from './textfile';
 import { renderSidebar, renderStatus, type RunningOp } from './sidebar';
-import { handleUpdateAction, onUpdateEnd, onUpdateProgress, releaseNotes } from './update';
+import { handleUpdateAction, isFreshUpdate, onUpdateEnd, onUpdateProgress, releaseNotes } from './update';
 import { setWelcomeError } from './welcome';
 import {
   closeInspector,
@@ -6315,7 +6315,14 @@ async function boot(): Promise<void> {
   applyAppIcon();
   applyFileIcons();
   const info = await ipc.appInfo().catch(() => null);
-  if (info) setAppInfo(info);
+  let justUpdated = false;
+  if (info) {
+    setAppInfo(info);
+    // 版本变了（应用内安装、brew 升级、手动换 dmg 都算）就把这一版的更新日志开到眼前；
+    // 首次安装没有上一版可比，只把当前版本记下来。
+    justUpdated = isFreshUpdate(store.lastVersion, info.version);
+    store.lastVersion = info.version;
+  }
   // 系统现在给「文件夹」用的默认应用：设置页据此说「已生效 / 待重启」。
   store.folderIsBay = await ipc
     .folderHandler()
@@ -6480,6 +6487,12 @@ async function boot(): Promise<void> {
 
   renderAll();
   scheduleSave();
+  // 更新后的第一次启动：把更新日志开到眼前。正文是这一版的 Release 说明，
+  // 启动时手头还没有就先查一次（查不到就落那一页自己的空态，不影响别的页面）。
+  if (justUpdated) {
+    openDocPage('changelog');
+    if (!releaseNotes()) handleUpdateAction('check');
+  }
   // 冷启动时 Finder 送来的那一批，在前端起来之前就排上了：启动收尾再取一次。
   void openFromOutside();
 }
