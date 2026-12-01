@@ -12,6 +12,7 @@ import {
   normalizeQuery,
   pathScore,
   rankVisited,
+  settingsForQuery,
   splitQuery,
   type PaletteScope,
 } from './palettecore';
@@ -99,7 +100,7 @@ const view = {
   kidReq: '',
   deep: null as Deep | null,
   /** 设置索引：开浮层时取一次，敲字只在内存里过滤。 */
-  settings: null as { module: string; moduleName: string; group: string; title: string; text: string }[] | null,
+  settings: null as { module: string; moduleName: string; group: string; title: string; text: string; pinned: boolean }[] | null,
 };
 
 let reqSeq = 0;
@@ -363,11 +364,10 @@ function settingRows(): Row[] {
       group: hit.group,
       title: hit.title,
       text: hit.text,
+      pinned: hit.pinned,
     }));
   }
-  const needle = view.query.trim().toLowerCase();
-  return view.settings
-    .filter((hit) => !needle || hit.text.toLowerCase().includes(needle))
+  return settingsForQuery(view.settings, view.query)
     .slice(0, 40)
     .map((hit): Row => ({ kind: 'setting', module: hit.module, moduleName: hit.moduleName, group: hit.group, title: hit.title }));
 }
@@ -412,7 +412,9 @@ function render(): void {
         html += `<div class="palempty">没有匹配「${esc(raw)}」的${group.name}。</div>`;
       }
     } else {
-      html += `<div class="palgrp">${group.name}<span class="n">${group.rows.length}</span></div>`;
+      // 设置组空输入时只列常用几行，组头把总项数写出来，免得以为设置只剩这么点
+      const more = group.id === 'settings' && !raw ? `<span class="sp">共 ${view.settings?.length ?? 0} 项 · 输入关键词</span>` : '';
+      html += `<div class="palgrp">${group.name}<span class="n">${group.rows.length}</span>${more}</div>`;
     }
     for (const row of group.rows) {
       if (row.kind === 'recurse') {
