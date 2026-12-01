@@ -67,6 +67,23 @@ export const NEW_GROUP_MODE_LABEL: Record<NewGroupMode, string> = {
 export const ROW_HEIGHT: Record<ListDensity, number> = { ultra: 20, compact: 24, normal: 28, comfy: 34 };
 /** 三档字号（px）：列表正文；表头比它小 1px。 */
 export const LIST_FONT_SIZE: Record<ListTextSize, number> = { small: 12, normal: 12.5, large: 14 };
+/** 演示模式的五档正文字号（px）：设置页与演示浮条的 ± 共用这一份。 */
+export const DEMO_FONT_SIZES: number[] = [16, 18, 20, 22, 24];
+export const DEMO_FONT_DEFAULT = 18;
+
+/** state.json 里的值只认这五档：坏值 / 旧版缺字段都落到最近的一档。 */
+export function clampDemoFontSize(size: unknown): number {
+  const value = typeof size === 'number' && Number.isFinite(size) ? size : DEMO_FONT_DEFAULT;
+  return DEMO_FONT_SIZES.reduce((best, size) => (Math.abs(size - value) < Math.abs(best - value) ? size : best), DEMO_FONT_DEFAULT);
+}
+
+/** 演示里 ⌘+ / ⌘−：沿五档走一格，到头就停。 */
+export function stepDemoFontSize(size: number, delta: number): number {
+  const at = DEMO_FONT_SIZES.indexOf(size);
+  if (at < 0) return clampDemoFontSize(size);
+  return DEMO_FONT_SIZES[Math.min(DEMO_FONT_SIZES.length - 1, Math.max(0, at + delta))];
+}
+
 /** 没指定字体时的栈；指定了字体时排第一、它兜底。 */
 export const DEFAULT_LIST_FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif';
 /** 每种排序键的默认方向：名称/种类正序，时间/大小倒序。 */
@@ -129,6 +146,8 @@ export type Store = {
   defaultSort: SortKey;
   /** 编辑页打开 Markdown 时默认落在哪一态；只影响新开的编辑页，面板里切过的不回写。 */
   editorMode: EditorMode;
+  /** 演示模式的正文字号（px）；设置页与演示里的 ⌘+ / ⌘− 共用。 */
+  demoFontSize: number;
   /** 新建面板区装什么；拿不到目录（焦点不是目录页 / 自定义路径不可用）时落欢迎页。 */
   newGroupMode: NewGroupMode;
   /** 「自定义路径」模式用的目录；空串＝打开欢迎页。 */
@@ -212,6 +231,7 @@ export const PREF_DEFAULTS = {
   defaultMode: 'list',
   defaultSort: 'name',
   editorMode: 'edit',
+  demoFontSize: DEMO_FONT_DEFAULT,
   newGroupMode: 'current',
   newGroupPath: '',
   doubleClickEdit: [],
@@ -415,6 +435,7 @@ export function applySizes(): void {
   root.setProperty('--row-h', `${rowHeight()}px`);
   root.setProperty('--list-fs', `${listFontSize()}px`);
   root.setProperty('--list-ff', listFontStack());
+  root.setProperty('--demo-fs', `${store.demoFontSize}px`);
 }
 
 /** 列表行高（px）；虚拟滚动与滚动定位都按它算。 */
@@ -501,6 +522,7 @@ export function serializeState() {
     defaultMode: store.defaultMode,
     defaultSort: store.defaultSort,
     editorMode: store.editorMode,
+    demoFontSize: store.demoFontSize,
     newGroupMode: store.newGroupMode,
     newGroupPath: pretty(store.newGroupPath, store.home),
     doubleClickEdit: store.doubleClickEdit,
@@ -737,6 +759,7 @@ export function restoreState(raw: unknown): boolean {
   store.defaultMode = pick(VIEW_MODES, data.defaultMode, 'list');
   store.defaultSort = pick(SORT_KEYS, data.defaultSort, 'name');
   store.editorMode = pick(EDITOR_MODES, data.editorMode, 'edit');
+  store.demoFontSize = clampDemoFontSize(data.demoFontSize);
   store.newGroupMode = pick(NEW_GROUP_MODES, data.newGroupMode, 'current');
   store.newGroupPath = typeof data.newGroupPath === 'string' ? expand(data.newGroupPath, store.home) : '';
   if (!store.newGroupPath.startsWith('/')) store.newGroupPath = '';

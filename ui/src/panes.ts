@@ -21,6 +21,7 @@ import { columnDirs, columnsHTML, ensureColumns } from './columns';
 import { settingsPaneHTML } from './settings';
 import { welcomePaneHTML } from './welcome';
 import { maximizedPane, paneChromeHTML } from './panehead';
+import { demoAfterRender, demoDropIfStale } from './demo';
 import { detachEditorViews, editorPaneHTML, paintEditor } from './editor';
 import { agentPaneHTML, agentRuntimeOf, isRunning, paintChat, resultPaneHTML } from './agent';
 import { sessionsPaneHTML } from './sessions';
@@ -167,6 +168,8 @@ function layoutHTML(node: LayoutNode): string {
 export function renderPanes(): void {
   const container = document.getElementById('panes');
   if (!container) return;
+  // 演示态绑在那一块面板上：焦点换走 / 标签关掉就结束；重建 DOM 之后再把铺满标记补回去。
+  demoDropIfStale();
   const w = ws();
   const ids = displayedIds(w);
   const maxed = maximizedPane();
@@ -210,6 +213,7 @@ export function renderPanes(): void {
     if (el) el.scrollTop = viewOf(id).scroll;
     paintPane(id);
   }
+  demoAfterRender();
 }
 
 export function paneElement(pageId: string): HTMLElement | null {

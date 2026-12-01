@@ -120,7 +120,9 @@ function toolsInner(pageId: string, view: EditorViewState | undefined): string {
     ? `<span class="seg ed-seg">${modeButton('edit', '编辑')}${modeButton('preview', '预览')}${modeButton('live', '实时')}</span>`
     : '';
   const format = usable && isJsonName(name) ? `<button class="pb-btn wide" data-pact="ed-format" title="格式化成 2 空格缩进">格式化</button>` : '';
-  return `${save}${format}${seg}${paneChromeHTML(pageId)}<button class="pb-btn" data-pact="more" title="面板菜单">${I.more}</button>`;
+  // 演示：Markdown 才给；与三态并列，但它是临时的窗口态，不写进 editorMode。
+  const demo = usable && isMarkdownName(name) ? `<button class="pb-btn wide" data-pact="ed-demo" title="演示模式 ⌘⇧P">${I.pencil}演示</button>` : '';
+  return `${save}${format}${seg}${demo}${paneChromeHTML(pageId)}<button class="pb-btn" data-pact="more" title="面板菜单">${I.more}</button>`;
 }
 
 /** 面板骨架。内容由 paintEditor 往 `.ed-host` 里挂 CodeMirror。 */
@@ -396,17 +398,20 @@ function decorationPlugin(rendered: boolean) {
   );
 }
 
+/** 只读形态（预览 / 演示）：标记全藏，可读不可改。 */
+function readingExtension(): Extension {
+  return [
+    EditorState.readOnly.of(true),
+    EditorView.editable.of(false),
+    decorationPlugin(true),
+    tableField(true),
+    EditorView.lineWrapping,
+  ];
+}
+
 /** 形态相关的扩展：可编辑性、装饰、行号。换形态只 reconfigure 这一份。 */
 function modeExtension(doc: EditorDoc): Extension {
-  if (doc.mode === 'preview') {
-    return [
-      EditorState.readOnly.of(true),
-      EditorView.editable.of(false),
-      decorationPlugin(true),
-      tableField(true),
-      EditorView.lineWrapping,
-    ];
-  }
+  if (doc.mode === 'preview') return readingExtension();
   if (doc.mode === 'live' && isMarkdownName(doc.path)) {
     return [decorationPlugin(false), tableField(false), EditorView.lineWrapping];
   }
@@ -518,6 +523,17 @@ export function destroyEditor(pageId: string): void {
 }
 
 /* ============================== 操作 ============================== */
+
+/**
+ * 演示态借用预览那套装饰：标记全藏、只读。它不改 doc.mode，也不改页面的 editorMode——
+ * 退出时按原形态重新装回，撤销栈与光标都还在。
+ */
+export function setDemoLook(pageId: string, on: boolean): void {
+  const doc = docs.get(pageId);
+  if (!doc || !doc.view) return;
+  if (on) flushEditor(pageId);
+  doc.view.dispatch({ effects: modeOf.reconfigure(on ? readingExtension() : modeExtension(doc)) });
+}
 
 export function setEditorMode(pageId: string, mode: EditorMode): void {
   const doc = docs.get(pageId);

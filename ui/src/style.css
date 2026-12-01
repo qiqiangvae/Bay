@@ -1534,6 +1534,71 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 .cm-md-table tr:last-child td { border-bottom: 0; }
 .cm-md-table code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; background: var(--code-bg); border-radius: 4px; padding: 1px 3px; }
 
+
+/* ============================== 演示模式 ============================== */
+/* 一块 Markdown 面板临时占满窗口，入口在工具区「演示」/ ⌘⇧P（demo.ts）。侧栏、顶栏、
+   路径栏、状态栏与其它面板都让位；正文按 --demo-fs 放大，字号来自设置页与演示浮条。 */
+.win.demo { border-radius: 0; }
+.win.demo .sidebar,
+.win.demo .wtoolbar,
+.win.demo .status,
+.win.demo .drawer,
+.win.demo .pane.demo .pathbar,
+.win.demo .pane.demo .ed-banner,
+.win.demo .pane.demo .ed-find { display: none; }
+.win.demo .panes { padding: 0; gap: 0; }
+/* 多面板时分栏用的是 .cell + .grip：只藏 .pane 会让空 cell 还占着位置，
+   所以把演示面板那条祖先链标成 .demo-path，别的 cell 与拖拽缝一起收掉。 */
+.win.demo .split > .grip { display: none; }
+.win.demo .cell:not(.demo-path) { display: none; }
+.win.demo .cell.demo-path { flex: 1 1 100% !important; }
+.win.demo .pane:not(.demo) { display: none; }
+.win.demo .pane.demo,
+.win.demo .pane.demo.focused { border: 0; border-radius: 0; box-shadow: none; }
+/* 笔尖光标：26px、热点在笔尖，白色描边让深色正文上也看得清；按下拖动时笔尖换成强调色。 */
+.win.demo .ed-host { cursor: url("data:image/svg+xml,%3Csvg xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22 width%3D%2226%22 height%3D%2226%22 viewBox%3D%220 0 26 26%22%3E%3Cg transform%3D%22translate(3 3) rotate(45)%22%3E%3Cpath d%3D%22M0 0 L5.4 -2.3 L5.4 2.3 Z%22 fill%3D%22%231d1d1f%22 stroke%3D%22%23fff%22 stroke-width%3D%221.1%22 stroke-linejoin%3D%22round%22%2F%3E%3Crect x%3D%224.6%22 y%3D%22-2.7%22 width%3D%2212.6%22 height%3D%225.4%22 rx%3D%221.6%22 fill%3D%22%231d1d1f%22 stroke%3D%22%23fff%22 stroke-width%3D%221.1%22%2F%3E%3Crect x%3D%227.2%22 y%3D%22-2.2%22 width%3D%222.6%22 height%3D%224.4%22 fill%3D%22%232fa89a%22%2F%3E%3Cpath d%3D%22M1.2 0 L5 0%22 stroke%3D%22%23fff%22 stroke-width%3D%221%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") 3 3, default; }
+.win.demo.dragging .ed-host { cursor: url("data:image/svg+xml,%3Csvg xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22 width%3D%2226%22 height%3D%2226%22 viewBox%3D%220 0 26 26%22%3E%3Cg transform%3D%22translate(3 3) rotate(45)%22%3E%3Cpath d%3D%22M0 0 L5.4 -2.3 L5.4 2.3 Z%22 fill%3D%22%23c2410c%22 stroke%3D%22%23fff%22 stroke-width%3D%221.1%22 stroke-linejoin%3D%22round%22%2F%3E%3Crect x%3D%224.6%22 y%3D%22-2.7%22 width%3D%2212.6%22 height%3D%225.4%22 rx%3D%221.6%22 fill%3D%22%231d1d1f%22 stroke%3D%22%23fff%22 stroke-width%3D%221.1%22%2F%3E%3Crect x%3D%227.2%22 y%3D%22-2.2%22 width%3D%222.6%22 height%3D%224.4%22 fill%3D%22%232fa89a%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") 3 3, default; }
+.win.demo .ed-host .cm-content,
+.win.demo .ed-host .cm-content * { cursor: inherit; }
+.win.demo .ed-host .cm-editor { font-size: var(--demo-fs, 18px); }
+.win.demo .ed-host .cm-scroller { line-height: 1.78; }
+.win.demo .ed-host .cm-content { max-width: 900px; margin: 0 auto; padding: 8vh 48px 40vh; user-select: none; }
+/* 标题 / 代码 / 表格全部按正文字号的比例走，不再各写死一套 px。 */
+.win.demo .cm-line.cm-h1 { font-size: 2.05em; font-weight: 650; line-height: 1.3; letter-spacing: -0.4px; padding-top: 0.55em; }
+.win.demo .cm-line.cm-h2 { font-size: 1.62em; font-weight: 650; line-height: 1.38; padding-top: 0.5em; }
+.win.demo .cm-line.cm-h3 { font-size: 1.3em; font-weight: 650; line-height: 1.45; padding-top: 0.3em; }
+.win.demo .cm-line.cm-quote { padding-left: 14px; }
+.win.demo .cm-code { font-size: 0.86em; padding: 2px 5px; }
+.win.demo .cm-line.cm-fence { font-size: 0.86em; line-height: 1.7; padding-left: 14px; }
+.win.demo .cm-line.cm-fence-mark { font-size: 0.7em; }
+.win.demo .cm-md-table table { font-size: 0.9em; }
+.win.demo .cm-md-table th { font-size: 0.82em; }
+.win.demo .cm-md-table th, .win.demo .cm-md-table td { padding: 8px 12px; }
+/* 笔迹层：只画演示态的指针轨迹，不碰正文。 */
+.demo-trail { position: fixed; inset: 0; z-index: 50; width: 100%; height: 100%; pointer-events: none; }
+.demo-trail[hidden] { display: none; }
+/* 演示浮条：字号 ± 与退出；鼠标停下 2.6s 收起，动一下再出现。 */
+.demo-bar {
+  position: fixed; right: 18px; bottom: 16px; z-index: 51;
+  display: flex; align-items: center; gap: 8px; height: 34px; padding: 0 8px 0 12px;
+  border-radius: 10px; color: #fff; background: rgba(24, 26, 30, 0.78);
+  border: 0.5px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.35);
+  backdrop-filter: blur(20px) saturate(160%); -webkit-backdrop-filter: blur(20px) saturate(160%);
+  font-size: 12px; opacity: 0; transform: translateY(6px);
+  transition: opacity 0.18s var(--ease), transform 0.18s var(--ease);
+}
+.demo-bar[hidden] { display: none; }
+.demo-bar.show { opacity: 1; transform: none; }
+.demo-bar .dot { width: 5px; height: 5px; flex: none; border-radius: 50%; background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+.demo-bar .tag { font-size: 10px; letter-spacing: 0.4px; color: rgba(255, 255, 255, 0.5); padding-right: 2px; }
+.demo-bar .b { width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 6px; background: rgba(255, 255, 255, 0.08); color: #fff; font: inherit; font-size: 12px; cursor: default; }
+.demo-bar .b:hover { background: rgba(255, 255, 255, 0.18); }
+.demo-bar .v { min-width: 42px; text-align: center; font: 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; color: #fff; }
+.demo-bar .exit { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border: 0; border-radius: 6px; background: rgba(255, 255, 255, 0.1); color: #fff; font: inherit; font-size: 11.5px; cursor: default; }
+.demo-bar .exit:hover { background: rgba(255, 255, 255, 0.2); }
+.demo-bar kbd { font: 10.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 4px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); border: 0.5px solid rgba(255, 255, 255, 0.18); color: rgba(255, 255, 255, 0.8); }
+
 /* 冲突条：外部改过 / 存盘失败，都停在面板顶部，不弹窗。 */
 .ed-banner { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px; font-size: 11.5px; color: var(--text); border-bottom: 0.5px solid var(--line); background: var(--chip); }
 .ed-banner[hidden] { display: none; }
