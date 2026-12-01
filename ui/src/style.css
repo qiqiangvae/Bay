@@ -38,7 +38,7 @@ body {
   --sb-w: 246px; --rail-w: 56px; --band-h: 40px; --status-h: 22px; --win-gap: 0px; --c-date: 118px; --c-size: 76px; --c-kind: 96px;
   /* 文件列表外观（行高 / 字号 / 字重 / 字体栈）：同样由 applySizes 写，默认值与 state.ts 对齐 */
   --row-h: 28px; --list-fs: 12.5px; --list-fw: 500;
-  /* 拖动动效：一条缓动、三档时长——反馈 / 进出 / 落位。只给拖动相关的过渡用。 */
+  /* 全应用只用这一条缓动、两档时长：反馈（悬停 / 按压 / 淡入淡出）用 --d1，进出与落位用 --d2。 */
   --ease: cubic-bezier(0.2, 0.9, 0.3, 1); --d1: 110ms; --d2: 160ms;
   --list-ff: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
   /* 行间区分：偶数行（索引 1、3…）的浅底色 */
@@ -98,6 +98,18 @@ body {
   --seg-on: rgba(255, 255, 255, 0.22); --switch-off: rgba(255, 255, 255, 0.18);
   --row-alt: rgba(255, 255, 255, 0.045);
 }
+/* ===== 换肤 / 换明暗的软着陆 =====
+   主题是翻一次 data-theme / data-skin 全量改写令牌的，窗口材质那层由系统换（补不了）。
+   这里只负责把颜色与圆角在 140ms 里送过去，别让整窗硬切。
+   放最前面：组件自己的 transition（抽屉、气泡、侧栏…）写在后面，会覆盖这一条。 */
+.win, .panes, .pane, .pathbar, .head, .status, .setnav, .sethead, .docnav,
+.sbar, .result-bar, .result-label, .trcard, .perm, .tool, .tray, .setrows, .menu, .card, .sbsearch {
+  transition-property: background-color, background-image, border-color, border-radius;
+  transition-duration: 140ms;
+  transition-timing-function: var(--ease);
+}
+/* 文字色跟着父级继承，所以只在 body 上过渡一次，整窗的字一起软下来 */
+body { transition: color 140ms var(--ease); }
 /* 齿轮是实心图标，覆盖 .g 的描边默认值 */
 .g.gearf, .g.gearf path { fill: currentColor; stroke: none; }
 /* 描边 1.3 / 16 viewBox ≈ 8.1%，与 24pt/2px 的图标库同档；1.5 在 17px 的工具栏上发胖。 */
@@ -110,9 +122,10 @@ body {
 .sidebar {
   width: var(--sb-w); flex: none; display: flex; flex-direction: column; min-width: 0; position: relative;
   /* 侧栏底色不透明：窗口是 transparent 的，一旦这里带 alpha，系统就得为整个窗口再合成一遍。 */
+  /* 收放侧栏瞬时完成：宽度一过渡，面板区、表头与几百行绝对定位的行每帧重排一次。 */
   background: var(--sidebar);
   border-right: 0.5px solid var(--line);
-  transition: width 0.12s ease, margin-right 0.12s ease, margin-top 0.12s ease;
+  transition: background-color 140ms var(--ease), border-color 140ms var(--ease);
 }
 /* 右缘的拖宽手柄：悬停/拖动时才显一道强调色 */
 .sb-resizer { position: absolute; top: 0; right: 0; bottom: 0; width: 7px; z-index: 6; cursor: col-resize; }
@@ -169,6 +182,10 @@ body {
 /* 幽灵：跟着指针的一整块（固定标签一条 / 面板区一组）。拿起时淡入并放大一点。 */
 .tab-ghost { position: fixed; z-index: 60; pointer-events: none; border-radius: 7px; background: var(--bg); box-shadow: 0 18px 38px rgba(0, 0, 0, 0.28), 0 2px 6px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.14); opacity: 0; transform: scale(0.97); overflow: hidden; transition: opacity var(--d1) var(--ease), transform var(--d2) var(--ease), filter var(--d1) var(--ease), box-shadow var(--d1) var(--ease); }
 .tab-ghost.on { opacity: 0.98; transform: scale(1.015); }
+/* 飞回原位 / 落位滑行：过渡写在类里，JS 只管挂类——曲线与时长跟全应用同一份来源，
+   别在脚本里再抄一遍 160ms 和那条 cubic-bezier。 */
+.tab-ghost.flying { transition: transform var(--d2) var(--ease), opacity var(--d2) var(--ease); }
+.flip-move { transition: transform var(--d2) var(--ease); }
 .tab-ghost .page-item { border-radius: 0; }
 .tab-ghost .page-item:hover { background-image: none; }
 /* 跨区不落：幽灵变灰、加一圈红边，贴一枚「不能跨区」 */
@@ -203,9 +220,20 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .page-item .pa { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
 .page-item .g { flex: none; color: var(--dim); }
 /* × 平时不画也不占位，只在悬浮这一行、或这一行是选中标签时出现 */
-.pageclose { display: none; width: 15px; height: 15px; flex: none; border: 0; border-radius: 4px; background: transparent; color: inherit; font-size: 12px; line-height: 1; opacity: 0.65; padding: 0; cursor: default; }
-.page-item:hover .pageclose, .page-item.focused .pageclose { display: block; }
+/* × 压在行尾那个槽位上（⌘N / 固定针的位置），不占新宽度：悬停与选中只换不透明度，
+   行内一格都不动——原来它一出现就把名字列挤掉 22px，名字当场被重新截断一次。 */
+.pageclose { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 15px; height: 15px; flex: none; border: 0; border-radius: 4px; background: transparent; color: inherit; font-size: 12px; line-height: 1; opacity: 0; pointer-events: none; padding: 0; cursor: default; transition: opacity var(--d1) var(--ease); }
+.page-item:hover .pageclose, .page-item.focused .pageclose { opacity: 0.65; pointer-events: auto; }
 .page-item:hover .pageclose:hover { opacity: 1; }
+/* 平时藏着的那枚也要能用键盘走到：Tab 到它时显形，并给一圈焦点框。 */
+.pageclose:focus-visible { opacity: 1; outline: 2px solid var(--accent); outline-offset: 1px; }
+/* 一个槽位只放一枚：悬停 / 选中时 ⌘N 让给 ×；没有 ⌘N 的行，固定针让位（两个图标不叠在一起）。 */
+.page-item .gkey { transition: opacity var(--d1) var(--ease); }
+.page-item:hover .gkey, .page-item.focused .gkey { opacity: 0; }
+@supports selector(:has(*)) {
+  .page-item:not(:has(.gkey)) .pinmark { transition: opacity var(--d1) var(--ease); }
+  .page-item:not(:has(.gkey)):hover .pinmark, .page-item:not(:has(.gkey)).focused .pinmark { opacity: 0; }
+}
 /* 面板区组号：每组第一行行尾，样式与「新建面板区 ⌘T」同款；编号永远贴右缘，× 出现时排在它左边 */
 .page-item .gkey { flex: none; min-width: 0; padding: 0 4px; border-radius: 3px; border: 0.5px solid var(--line); color: var(--dim); font: inherit; font-size: 10px; font-variant-numeric: tabular-nums; }
 /* 固定标记：只画在有组色的固定行上——关着的固定行没有组色，本来就能认 */
@@ -307,14 +335,15 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
    卡只在自己身上按 save，不动侧栏宽度，面板区的 x / 宽度一帧都不变。 */
 .sb-peek { display: none; position: absolute; left: 0; top: 0; bottom: 0; z-index: 2; width: 236px;
   flex-direction: column; padding: var(--peek-top, 78px) 10px 10px 6px; background: var(--sidebar);
-  border-right: 0.5px solid var(--line); border-radius: 11px; box-shadow: 24px 0 48px -16px rgba(0, 0, 0, 0.3); }
+  border-right: 0.5px solid var(--line); border-radius: 11px; box-shadow: 24px 0 48px -16px rgba(0, 0, 0, 0.3);
+  opacity: 0; pointer-events: none; clip-path: inset(-40px calc(100% - var(--rail-w)) -40px 0);
+  transition: opacity var(--d1) var(--ease), clip-path 0.13s var(--ease); }
 .win.rail.peek .sidebar { z-index: 8; }
-.win.rail.peek .sb-peek { display: flex; animation: peek-grow 0.13s ease-out; }
-/* 终态留的负边距是给阴影的：动画一走完 clip 就没有了，留窄了会在那一刻闪一下阴影 */
-@keyframes peek-grow {
-  from { clip-path: inset(-40px calc(100% - var(--rail-w)) -40px 0); }
-  to { clip-path: inset(-40px -60px -40px 0); }
-}
+/* 收起态里它常驻渲染树，进出都是同一对属性的两个方向：收进来从左放出，收回去倒放。
+   原来「进」是 130ms 生长、「出」是 display:none 直接消失，一半有一半没有。
+   终态的 -60px 是给阴影留的：卡贴边的地方一旦提前裁掉，阴影会在收尾那一帧闪一下。 */
+.win.rail .sb-peek { display: flex; }
+.win.rail.peek .sb-peek { opacity: 1; pointer-events: auto; clip-path: inset(-40px -60px -40px 0); }
 /* 轨里的图标块被卡完全盖住，留着只会在玻璃皮肤下透底、把卡后面糊成一片；一起收掉 */
 .win.rail.peek .sb-rail { opacity: 0; transition: opacity 0.11s ease; }
 /* 浮层里给的是真搜索入口，不是轨上那枚方块：文字与 ⇧⇧ 都回来；它与下面的行都不进第一行，
@@ -347,7 +376,7 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .main { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--bg); container-type: inline-size; }
 /* 窗口工具栏：文件 → 搬运 → 分栏 → 打开 → 显示五组，作用对象是焦点面板及其选中项；
    显示组末尾是简介 ⓘ。窗口级的外观与收放上下栏在侧栏右下角那一撮。 */
-.wtoolbar { flex: none; height: var(--band-h); display: flex; align-items: center; gap: 3px; padding: 0 12px; border-bottom: 0.5px solid var(--line); background: var(--bg); transition: margin-left 0.12s ease, padding-left 0.12s ease; }
+.wtoolbar { flex: none; height: var(--band-h); display: flex; align-items: center; gap: 3px; padding: 0 12px; border-bottom: 0.5px solid var(--line); background: var(--bg); transition: background-color 140ms var(--ease), border-color 140ms var(--ease); }
 .wtoolbar .wsep { width: 1px; height: 18px; flex: none; margin: 0 7px; background: var(--line); }
 .wt { width: 30px; height: 28px; flex: none; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--text); opacity: 0.9; cursor: default; padding: 0; }
 .wt:hover:not(:disabled) { background: var(--hover); opacity: 1; }
@@ -766,8 +795,9 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .chat > .hit { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 10px; }
 
 /* ===== 命令表：输入框里打 `/` 时铺在对话区底部 ===== */
-.slash { position: absolute; left: 12px; right: 12px; bottom: 8px; z-index: 6; display: flex; flex-direction: column; gap: 1px; padding: 5px; border: 0.5px solid var(--line); border-radius: 10px; background: var(--list); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.3); }
-.slash[hidden] { display: none; }
+/* 显隐走 visibility + opacity，不用 display：这张表是随打字重画的，display 一切换就会闪。 */
+.slash { position: absolute; left: 12px; right: 12px; bottom: 8px; z-index: 6; display: flex; flex-direction: column; gap: 1px; padding: 5px; border: 0.5px solid var(--line); border-radius: 10px; background: var(--list); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.3); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--d1) var(--ease), visibility var(--d1); }
+.slash:not([hidden]) { opacity: 1; visibility: visible; pointer-events: auto; }
 .slash .row2 { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 12px; text-align: left; cursor: default; }
 .slash .row2 code { flex: none; color: var(--accent-sel); font: 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; }
 .slash .row2 span { color: var(--dim); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -786,15 +816,18 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .crumb.cur { color: var(--text); font-weight: 500; }
 .crumb .g { width: 13px; height: 13px; }
 .sep { color: var(--dim); opacity: 0.5; font-size: 11px; }
-/* 面板的过滤框：常驻一个 icon，点开才展开成一枚胶囊（8px 弧度，两头带弧）；有词时 icon 转强调色当「过滤中」的记号。 */
-.fbox { display: flex; align-items: center; flex: none; margin-left: auto; }
+/* 面板的过滤框：常驻一个 icon，点开才展开成一枚胶囊（8px 弧度，两头带弧）；有词时 icon 转强调色当「过滤中」的记号。
+   展开时它接管整条路径栏（面包屑让位，不是被撑宽硬压近 150px），收回时面包屑原地回来。 */
+.fbox { display: flex; align-items: center; flex: none; min-width: 0; margin-left: auto; }
 .fbox .ico { flex: none; width: 21px; height: 21px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--dim); padding: 0; cursor: default; }
 .fbox .ico:hover { background: var(--hover); color: var(--text); }
 .fbox.on .ico { color: var(--accent); background: var(--accent-soft); }
-.fbox.open { gap: 5px; height: 22px; padding: 0 10px 0 6px; border-radius: 8px; background: var(--chip); box-shadow: 0 0 0 1px var(--accent); }
+.fbox.open { flex: 1; gap: 5px; height: 22px; padding: 0 10px 0 6px; border-radius: 8px; background: var(--chip); box-shadow: 0 0 0 1px var(--accent); margin-left: 0; }
 .fbox.open .ico { color: var(--dim); background: transparent; }
 .fbox .slot { display: flex; align-items: center; width: 0; overflow: hidden; }
-.fbox.open .slot { width: clamp(96px, 42%, 172px); }
+.fbox.open .slot { width: auto; flex: 1; animation: filterIn var(--d1) var(--ease); }
+@keyframes filterIn { from { opacity: 0; transform: translateX(-6px); } }
+.pathbar.filtering .crumbs { display: none; }
 .fbox input { border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12px; outline: none; width: 100%; min-width: 0; padding: 0; user-select: text; }
 .pb-btn { width: 24px; height: 22px; flex: none; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--dim); cursor: default; padding: 0; }
 .pb-btn:hover:not(:disabled) { background: var(--hover); color: var(--text); }
@@ -1224,7 +1257,9 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 /* ========== 浮层 ========== */
 .menuroot { position: fixed; inset: 0; z-index: 90; display: none; pointer-events: none; }
 .menuroot.on { display: block; }
-.menu { position: absolute; pointer-events: auto; min-width: 206px; max-width: 340px; max-height: calc(100vh - 12px); overflow: auto; padding: 4px; border-radius: 8px; background: var(--list); border: 0.5px solid var(--line); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.3); }
+/* 菜单是每次现建的，所以入场用 animation（没有「上一帧」可过渡）；子菜单跟着同一套，不用另写。 */
+.menu { position: absolute; pointer-events: auto; min-width: 206px; max-width: 340px; max-height: calc(100vh - 12px); overflow: auto; padding: 4px; border-radius: 8px; background: var(--list); border: 0.5px solid var(--line); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.3); animation: menuIn var(--d1) var(--ease); }
+@keyframes menuIn { from { opacity: 0; transform: translateY(-4px) scale(0.985); } }
 .mi { display: flex; align-items: center; gap: 7px; height: 25px; padding: 0 8px; border-radius: 5px; font-size: 12.5px; color: var(--text); white-space: nowrap; cursor: default; }
 .mi .lb { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .mi .ck { flex: none; width: 10px; font-size: 11px; text-align: center; }
@@ -1239,14 +1274,18 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .mi.dis { opacity: 0.35; }
 .mi.dis[data-focus] { background: transparent; color: var(--text); }
 .msep { height: 0.5px; margin: 4px 6px; background: var(--line); }
-.toast { position: fixed; left: 50%; bottom: 44px; transform: translateX(-50%) translateY(6px); display: flex; align-items: center; gap: 10px; padding: 7px 14px; border-radius: 8px; background: rgba(28, 28, 30, 0.94); color: #fff; font-size: 12px; opacity: 0; transition: 0.18s; pointer-events: none; z-index: 95; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); max-width: 70vw; }
+.toast { position: fixed; left: 50%; bottom: 44px; transform: translateX(-50%) translateY(6px); display: flex; align-items: center; gap: 10px; padding: 7px 14px; border-radius: 8px; background: rgba(28, 28, 30, 0.94); color: #fff; font-size: 12px; opacity: 0; transition: opacity 0.18s var(--ease), transform 0.18s var(--ease); pointer-events: none; z-index: 95; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); max-width: 70vw; }
 .toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
 .toast-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .toast-act { pointer-events: auto; border: 0; border-radius: 5px; padding: 2px 8px; background: rgba(255, 255, 255, 0.18); color: #fff; font: inherit; font-size: 11.5px; cursor: pointer; }
 .toast-act:hover { background: rgba(255, 255, 255, 0.3); }
 .toast-act[hidden] { display: none; }
-.overlay { position: fixed; inset: 0; z-index: 80; display: none; place-items: center; background: rgba(0, 0, 0, 0.45); }
-.overlay.on { display: grid; }
+/* 弹窗：遮罩淡入 + 卡片浮起。用 visibility 而不是 display：display 一起家的浮层在这台机器的
+   WebKit 上偶发不重绘（⇧⇧ 那条注释记的是同一件事），常驻渲染树就没这个问题。 */
+.overlay { position: fixed; inset: 0; z-index: 80; display: grid; visibility: hidden; opacity: 0; place-items: center; background: rgba(0, 0, 0, 0.45); transition: opacity 0.14s var(--ease), visibility 0.14s; }
+.overlay.on { visibility: visible; opacity: 1; }
+.overlay.on .card { animation: cardIn 0.14s var(--ease); }
+@keyframes cardIn { from { opacity: 0; transform: scale(0.98); } }
 .card { width: min(90vw, 560px); padding: 20px 22px; border-radius: 12px; background: var(--list); color: var(--text); box-shadow: 0 30px 70px rgba(0, 0, 0, 0.45); }
 .card h2 { margin: 0 0 14px; font-size: 14px; font-weight: 600; }
 kbd { min-width: 34px; padding: 1px 6px; border-radius: 4px; background: var(--chip); border: 0.5px solid var(--line); font: inherit; font-size: 11.5px; text-align: center; }
@@ -1301,8 +1340,17 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 /* 刚落进目录的行 / 图标：2px 上浮淡入，只在该条目刚出现的那一帧跑一次 */
 @keyframes rowIn { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
 .row.enter, .tile.enter { animation: rowIn var(--d2) var(--ease); }
-/* 系统要求减少动态效果：把拖动的三档时长归零（其余沿用原来的写法） */
-@media (prefers-reduced-motion: reduce) { :root { --d1: 0ms; --d2: 0ms; } }
+/* 系统要求减少动态效果：所有过渡与动画归零（含 scroll-behavior 的平滑滚动），只留「状态」本身。
+   下面几处已经写好的静态替代（转圈、不定长进度条、运行点、落点闪）照旧生效。 */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+  :root { --d1: 0ms; --d2: 0ms; }
+}
 
 /* ===== 搜索态（面板从「目录」切成「搜索结果」） ===== */
 .pane.searching { --cols: minmax(200px, 1fr) 170px var(--c-date) var(--c-size); }
@@ -1388,8 +1436,10 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 :root[data-skin="glass"] {
   --bg: transparent;
   --bg-head: transparent;
-  --glass-pane: rgba(255, 255, 255, 0.68);
-  --glass-chrome: rgba(255, 255, 255, 0.52);
+  /* 与暗色同一套账：亮色下 chrome 太透会被深壁纸透成中灰（实测 165 vs 面板 219），
+     同样提浓 chrome、面板只留一层很淡的白。 */
+  --glass-pane: rgba(255, 255, 255, 0.27);
+  --glass-chrome: rgba(255, 255, 255, 0.79);
   --glass-well: rgba(255, 255, 255, 0.55);
   --glass-spec: rgba(255, 255, 255, 0.9);
   --glass-rim: rgba(255, 255, 255, 0.34);
@@ -1400,8 +1450,10 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   --pane-line: rgba(0, 0, 0, 0.16);
 }
 :root[data-skin="glass"][data-theme="dark"] {
-  --glass-pane: rgba(30, 30, 35, 0.7);
-  --glass-chrome: rgba(38, 38, 44, 0.58);
+  /* 亮壁纸下这两档原来差 1.85 倍：chrome 被透成中灰（实测 128），面板又叠一层深色掉到 69。
+     现在把 chrome 提浓、面板只留一层很淡的暗色——两区落进同一档，亮/暗壁纸下都成立。 */
+  --glass-pane: rgba(30, 30, 35, 0.3);
+  --glass-chrome: rgba(38, 38, 44, 0.74);
   --glass-well: rgba(255, 255, 255, 0.06);
   --glass-spec: rgba(255, 255, 255, 0.28);
   --glass-rim: rgba(255, 255, 255, 0.14);
@@ -1411,11 +1463,13 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 }
 /* Clear：更透，壁纸颜色会透进文件列表；可读性余量只剩这一档 */
 :root[data-skin="glass"][data-glass="clear"] {
-  --glass-pane: rgba(255, 255, 255, 0.6);
+  --glass-pane: rgba(255, 255, 255, 0.22);
+  --glass-chrome: rgba(255, 255, 255, 0.62);
   --glass-blur: blur(16px) saturate(170%);
 }
 :root[data-skin="glass"][data-glass="clear"][data-theme="dark"] {
-  --glass-pane: rgba(30, 30, 35, 0.62);
+  --glass-pane: rgba(30, 30, 35, 0.24);
+  --glass-chrome: rgba(38, 38, 44, 0.66);
 }
 :root[data-skin="glass"] { --band-h: 44px; }
 :root[data-skin="glass"] .win { border-radius: 16px; background: transparent; }
@@ -1931,8 +1985,11 @@ html[data-theme="dark"] .ed-card .art { background: linear-gradient(165deg, #3a3
 /* ========== 快捷搜索浮层（⇧⇧） ========== */
 /* 显隐用 visibility 而不是 display：这台机器的 WebKit 里，display:none 起家的定位浮层
    从隐藏切到显示时不会重绘（点了按钮能开、快捷键打开就空屏）。元素常驻渲染树就没这个问题。 */
-.palette { position: fixed; inset: 0; z-index: 90; display: block; padding-top: 8vh; background: rgba(0, 0, 0, 0.22); visibility: hidden; }
-.palette.on { visibility: visible; }
+.palette { position: fixed; inset: 0; z-index: 90; display: block; padding-top: 8vh; background: rgba(0, 0, 0, 0.22); visibility: hidden; opacity: 0; transition: opacity 0.13s var(--ease), visibility 0.13s; }
+.palette.on { visibility: visible; opacity: 1; }
+/* 面板是被 CSS 拿住的常驻元素，所以入场挂在 .on 上（每次打开重新跑一遍）。 */
+.palette.on .pal { animation: palIn 0.13s var(--ease); }
+@keyframes palIn { from { opacity: 0; transform: translateY(-6px) scale(0.99); } }
 .pal { width: min(660px, calc(100vw - 56px)); margin: 0 auto; max-height: min(70vh, 620px); display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; background: var(--list); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.42), 0 0 0 0.5px var(--line); }
 .palq { flex: none; display: flex; align-items: center; gap: 9px; height: 44px; padding: 0 14px; border-bottom: 0.5px solid var(--line); color: var(--dim); }
 .palq .g { flex: none; }
@@ -1991,3 +2048,15 @@ html[data-theme="dark"] .ed-card .art { background: linear-gradient(165deg, #3a3
 .setrows > .setrow.flash:last-child { border-radius: 0 0 9.5px 9.5px; }
 .setrows > .setrow.flash:only-child { border-radius: 9.5px; }
 @media (prefers-reduced-motion: reduce) { .setrow.flash { animation: none; box-shadow: inset 0 0 0 2px var(--accent); background-color: var(--accent-soft); } }
+
+/* ===== 按下的回音 =====
+   全应用原来只有工具条那三处有 :active。按下没反应，就只能等结果出来才知道点到了。
+   分两组：素控件压一层 chip 底，强调色填充的压一档亮度——别让 chip 把强调色盖成灰。 */
+.pb-btn:active, .sb-toggle:active, .space-gear:active, .navbtn:active, .crumb:active, .sclose:active,
+.fbox .ico:active, .page-add:active, .pageclose:active, .card-menu:active, .result-copy:active,
+.sync-toggle:active, .linkbtn:active, .ghostbtn:active, .docnav a:active, .setnav .navbtn:active,
+.tool .th:active, .trayhead:active, .ed-find .efbtn:active, .toast-act:active,
+.card-acts button:not(.pri):active, .pbtn:not(.primary):not(.danger):active { background-color: var(--chip); }
+.dangerbtn:active, .snew:active, .seg button:active, .result-bar .seg button:active, .langchip:active,
+.pbtn.primary:active, .card-acts button.pri:active, .linkbtn.primary:active, .agent-setup .setup-btn:active,
+.switch:active, .trayhead .st:active { filter: brightness(0.94); }

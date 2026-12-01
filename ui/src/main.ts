@@ -602,12 +602,19 @@ const pendingSelect = new Map<string, { name: string; rename?: boolean }>();
 
 /* ============================== 刷新动效 ============================== */
 
+/** 系统要求减少动态效果时，脚本里驱动的位移、飞回与收尾一律不做（CSS 那边另有一条兜底）。 */
+function reducedMotion(): boolean {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 /**
  * 手动刷新的可见反馈：刷新图标转起来 + 那块面板顶上一条不定长进度线。
  * 本地目录往往十几毫秒就回来，动效至少留 `REFRESH_MIN_MS`，否则点了跟没点一样；
  * 8s 兜底，免得中途关掉标签、列取再也没回来时图标一直转。
  */
 const REFRESH_MIN_MS = 320;
+/** 与 style.css 里 `[data-wact="refresh"] .g` 的 `rot 0.8s` 同一个数：收尾要接着这个相位往下转。 */
+const REFRESH_SPIN_MS = 800;
 const REFRESH_MAX_MS = 8000;
 let refreshPane = '';
 let refreshAt = 0;
@@ -630,12 +637,31 @@ function refreshSettled(pageId: string): void {
   refreshTimer = window.setTimeout(refreshStop, wait);
 }
 
+/**
+ * 收尾：直接把动画摘掉的话，图标当场弹回竖直，而且基本停在随机角度（最短也有 320ms）。
+ * 先把当前相位写成行内角度——动画还在时行内值不生效，所以摘 class 那一帧角度不变——
+ * 再用同样角速度把这半圈走完，落回 0°：全程没有跳帧。
+ */
 function refreshStop(): void {
   refreshPane = '';
   window.clearTimeout(refreshTimer);
-  document.getElementById('wtoolbar')?.classList.remove('reloading');
+  const toolbar = document.getElementById('wtoolbar');
+  const icon = toolbar?.querySelector<SVGElement>('[data-wact="refresh"] .g') ?? null;
+  const phase = icon && !reducedMotion() ? (performance.now() - refreshAt) % REFRESH_SPIN_MS : 0;
+  if (icon && phase) icon.style.transform = `rotate(${(phase / REFRESH_SPIN_MS) * 360}deg)`;
+  toolbar?.classList.remove('reloading');
   // 按类名收，不按 data-pane：刷新途中换了标签，那块面板已经不是原来那一页了。
   document.querySelectorAll('.pane.refreshing').forEach((el) => el.classList.remove('refreshing'));
+  if (!icon || !phase) return;
+  // 落位前的这一帧得先量一次，浏览器才知道「从哪个角度出发」。
+  void icon.getBoundingClientRect();
+  const rest = Math.max(16, REFRESH_SPIN_MS - phase);
+  icon.style.transition = `transform ${rest}ms linear`;
+  icon.style.transform = 'rotate(360deg)';
+  window.setTimeout(() => {
+    icon.style.removeProperty('transform');
+    icon.style.removeProperty('transition');
+  }, rest + 20);
 }
 
 /**
@@ -3240,6 +3266,8 @@ function focusFilter(pageId: string): void {
   if (!box || !input) return;
   box.classList.add('open');
   box.classList.remove('on');
+  // 打开时框接管整条路径栏，面包屑让位——不然撑宽会把它们硬压掉近 150px。
+  box.closest('.pathbar')?.classList.add('filtering');
   input.focus();
   input.select();
 }
@@ -3251,6 +3279,7 @@ function collapseFilter(pageId: string): void {
   if (!box || !input) return;
   const word = input.value.trim();
   box.classList.remove('open');
+  box.closest('.pathbar')?.classList.remove('filtering');
   box.classList.toggle('on', Boolean(word));
   const icon = box.querySelector<HTMLElement>('.ico');
   if (icon) icon.title = word ? t('过滤：{word}', { word }) : t('过滤 /');
@@ -4565,7 +4594,7 @@ function wireTabDrag(): void {
 
   /** 重画之后让每块从旧位置滑到新位置：只有真挪了位置的块才动。 */
   const flipUnits = (before: Map<string, number>): void => {
-    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (reducedMotion()) return;
     for (const el of unitsNow()) {
       const key = unitKey(el);
       const old = key ? before.get(key) : undefined;
@@ -4576,17 +4605,16 @@ function wireTabDrag(): void {
       el.style.transform = `translateY(${dy}px)`;
       void el.offsetHeight;
       requestAnimationFrame(() => {
-        el.style.transition = 'transform 160ms cubic-bezier(0.2, 0.9, 0.3, 1)';
+        el.classList.add('flip-move');
+        el.style.transition = '';
         el.style.transform = '';
         window.setTimeout(() => {
-          el.style.transition = '';
+          el.classList.remove('flip-move');
           el.style.transform = '';
         }, 220);
       });
     }
   };
-
-  const reducedMotion = (): boolean => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   /** 取消 / 没挪：幽灵飞回原来那一行再淡掉。 */
   const flyBack = (state: TabDrag): void => {
@@ -4597,7 +4625,7 @@ function wireTabDrag(): void {
       return;
     }
     const box = ghost.getBoundingClientRect();
-    ghost.style.transition = 'transform 160ms cubic-bezier(0.2, 0.9, 0.3, 1), opacity 160ms cubic-bezier(0.2, 0.9, 0.3, 1)';
+    ghost.classList.add('flying');
     ghost.style.transform = `translate(${state.srcRect.left - box.left}px, ${state.srcRect.top - box.top}px) scale(1)`;
     window.setTimeout(() => ghost.remove(), 180);
   };
