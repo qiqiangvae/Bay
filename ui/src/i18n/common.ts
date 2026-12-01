@@ -19,6 +19,8 @@ const en: Record<string, string | [string, string]> = {
   '大小': 'Size',
   '种类': 'Kind',
   '修改日期': 'Date Modified',
+  '创建日期': 'Date Created',
+  '扩展名': 'Extension',
   '升序': 'Ascending',
   '降序': 'Descending',
   '排序方式': 'Sort By',

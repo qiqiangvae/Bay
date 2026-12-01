@@ -254,6 +254,28 @@ describe('state.json', () => {
     expect(state.store.listDensity).toBe('comfy');
   });
 
+  it('列项：顺序去重补齐、关掉的是子集，跟着偏好一起存盘', () => {
+    restore({ version: 1, listColumnOrder: ['size', 'size', 'kind', 'nope'], listColumnHidden: ['ext', 'ext', 'nope'], workspaces: [] });
+    // 认得的去重、缺的按默认顺序补到末尾——手改 state.json 少写一列也不能让列表少一格。
+    expect(state.store.listColumnOrder).toEqual(['size', 'kind', 'mtime', 'ctime', 'ext']);
+    expect(state.store.listColumnHidden).toEqual(['ext']);
+    expect(state.serializeState()).toMatchObject({
+      listColumnOrder: ['size', 'kind', 'mtime', 'ctime', 'ext'],
+      listColumnHidden: ['ext'],
+    });
+  });
+
+  it('列项字段缺失时按默认：修改日期 / 大小 / 种类开着', () => {
+    restore({ version: 1, workspaces: [] });
+    expect(state.store.listColumnOrder).toEqual(['mtime', 'ctime', 'size', 'kind', 'ext']);
+    expect(state.store.listColumnHidden).toEqual(['ctime', 'ext']);
+  });
+
+  it('创建日期与扩展名也能当默认排序读回来', () => {
+    restore({ version: 1, defaultSort: 'ext', workspaces: [] });
+    expect(state.store.defaultSort).toBe('ext');
+  });
+
   it('工具栏与状态栏的收放状态跟着设置一起读写', () => {
     // 字段缺失＝没藏过（默认显示两栏）。
     restore({ version: 1, workspaces: [] });

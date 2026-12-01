@@ -32,6 +32,8 @@ import {
   FILE_ICON_THEMES,
   GLASS_TIERS,
   LIST_DENSITIES,
+  LIST_COLUMN_LABEL,
+  LIST_COLUMNS,
   LIST_FONT_WEIGHTS,
   LIST_TEXT_SIZES,
   PIN_PATH_STYLES,
@@ -41,6 +43,7 @@ import {
   THEME_MODES,
   VIEW_MODES,
   SORT_KEYS,
+  SORT_LABEL,
   DEFAULT_SEARCH_IGNORE,
   MAX_PROMPT_CHARS,
   applyAppIcon,
@@ -53,6 +56,7 @@ import {
   applyTheme,
   freezeSaves,
   hooks,
+  isListColumn,
   listFontSize,
   listFontWeight,
   prefChanged,
@@ -75,6 +79,7 @@ import type {
   EditorMode,
   FileIconTheme,
   GlassTier,
+  ListColumn,
   ListDensity,
   ListFontWeight,
   ListTextSize,
@@ -100,7 +105,6 @@ const ICON_SRC = Object.fromEntries(
 
 const GLASS_LABEL: Record<GlassTier, string> = { regular: 'Regular', clear: 'Clear' };
 const VIEW_LABEL: Record<ViewMode, string> = { list: '列表', icons: '图标', columns: '分栏' };
-const SORT_LABEL: Record<SortKey, string> = { name: '名称', mtime: '修改日期', size: '大小', kind: '种类' };
 const CONFLICT_LABEL: Record<ConflictPolicy, string> = { ask: '每次询问', replace: '直接替换', skip: '直接跳过' };
 const PIN_PATH_LABEL: Record<PinPathStyle, string> = { fold: '中间折叠', initial: '逐段首字母', ellipsis: '末尾省略' };
 const ICON_LABEL: Record<AppIconStyle, string> = { bay: '窗外海', blinds: '百叶窗', leaf: '月桂叶', cove: '括号湾' };
@@ -384,6 +388,15 @@ const chips = (): string =>
     return `<button class="langchip${on ? ' on' : ''}" data-quicklang="${lang}" aria-pressed="${on}">${t(LANG_LABEL[lang])}</button>`;
   }).join('')}</span>`;
 
+/** 显示列：五枚胶囊按用户拖出来的顺序摆着，亮着的是列表里出现的列。 */
+const columnChips = (): string =>
+  `<span class="langchips colchips" data-cols>${store.listColumnOrder.map((id) => {
+    const on = !store.listColumnHidden.includes(id);
+    return `<button class="langchip${on ? ' on' : ''}" data-col="${id}" aria-pressed="${on}" title="${esc(
+      on ? t('已显示：点一下关掉，按住拖换位置') : t('已隐藏：点一下打开，按住拖换位置'),
+    )}">${t(LIST_COLUMN_LABEL[id])}</button>`;
+  }).join('')}</span>`;
+
 const editFamilyChips = (): string =>
   `<span class="langchips left">${EDIT_FAMILIES.map((family) => {
     const on = store.doubleClickEdit.includes(family);
@@ -541,7 +554,17 @@ function listModule(): ModuleSpec {
     name: t('文件列表'),
     icon: 'list',
     blurb: t('每条目录页怎么排、怎么显示。'),
-    keys: ['listDensity', 'listTextSize', 'listFontWeight', 'fontFamily', 'showHidden', 'defaultMode', 'defaultSort'],
+    keys: [
+      'listDensity',
+      'listTextSize',
+      'listFontWeight',
+      'listColumnOrder',
+      'listColumnHidden',
+      'fontFamily',
+      'showHidden',
+      'defaultMode',
+      'defaultSort',
+    ],
     groups: [
       {
         title: t('列表'),
@@ -584,6 +607,13 @@ function listModule(): ModuleSpec {
                 LIST_FONT_WEIGHTS.map((weight) => [weight, t(FONT_WEIGHT_LABEL[weight])]),
               ) +
               `<span class="val num">${listFontWeight()}</span>`,
+          },
+          {
+            kind: 'col',
+            keys: ['listColumnOrder', 'listColumnHidden'],
+            title: t('显示列'),
+            desc: t('名称列固定在最左，不能关；点一下开 / 关，按住拖一个到别的位置换先后。关掉的列位置还在，重新打开回到原处。'),
+            control: () => columnChips(),
           },
           {
             kind: 'row',
@@ -1792,6 +1822,33 @@ function paintRules(): void {
     el.disabled = !custom;
   }
   paintChanged();
+}
+
+/** 隐藏的列不留在排序键上：按它排的页面回落到名称升序，否则列表按一个看不见的列排着。 */
+function fallbackHiddenSort(column: SortKey): void {
+  for (const space of store.workspaces) {
+    for (const page of space.pages) if (page.sort.key === column) page.sort = { key: 'name', dir: 1 };
+  }
+}
+
+/** 显示列开关：点一下开 / 关。关掉正在排序的那一列时，那一页回落到名称升序。 */
+export function toggleListColumn(id: string): void {
+  if (!isListColumn(id)) return;
+  store.listColumnHidden = store.listColumnHidden.includes(id)
+    ? store.listColumnHidden.filter((item) => item !== id)
+    : [...store.listColumnHidden, id];
+  if (store.listColumnHidden.includes(id)) fallbackHiddenSort(id);
+  scheduleSave();
+}
+
+/** 拖动换先后：只认这五个 id、去重、缺的补到末尾——顺序永远是完整的一份。 */
+export function reorderListColumns(order: string[]): void {
+  const next: ListColumn[] = [];
+  for (const id of order) if (isListColumn(id) && !next.includes(id)) next.push(id);
+  for (const id of LIST_COLUMNS) if (!next.includes(id)) next.push(id);
+  if (next.join('\n') === store.listColumnOrder.join('\n')) return;
+  store.listColumnOrder = next;
+  scheduleSave();
 }
 
 /** 双击直接编辑：点一下类型族，加入 / 取消。 */

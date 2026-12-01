@@ -16,6 +16,7 @@ import type {
   EditorMode,
   FsError,
   GlassTier,
+  ListColumn,
   ListDensity,
   ListFontWeight,
   ListTextSize,
@@ -44,7 +45,25 @@ import type { PlaceTab } from './workspace';
 
 export { FILE_ICON_LABEL, FILE_ICON_THEMES, SKIN_LABEL, SKINS, THEME_LABEL, THEME_MODES } from './appearance';
 
-export const SORT_KEYS: SortKey[] = ['name', 'mtime', 'size', 'kind'];
+export const SORT_KEYS: SortKey[] = ['name', 'mtime', 'ctime', 'size', 'kind', 'ext'];
+/** 排序菜单与「默认排序」共用的文案；键与 SortKey 同名。 */
+export const SORT_LABEL: Record<SortKey, string> = {
+  name: '名称',
+  mtime: '修改日期',
+  ctime: '创建日期',
+  size: '大小',
+  kind: '种类',
+  ext: '扩展名',
+};
+/** 列表里可开关、可拖动换位的五列：这个顺序只是默认顺序，用户拖过的以 state.json 为准。 */
+export const LIST_COLUMNS: ListColumn[] = ['mtime', 'ctime', 'size', 'kind', 'ext'];
+export const LIST_COLUMN_LABEL: Record<ListColumn, string> = {
+  mtime: '修改日期',
+  ctime: '创建日期',
+  size: '大小',
+  kind: '种类',
+  ext: '扩展名',
+};
 export const CONFLICT_POLICIES: ConflictPolicy[] = ['ask', 'replace', 'skip'];
 export const GLASS_TIERS: GlassTier[] = ['regular', 'clear'];
 export const APP_ICON_STYLES: AppIconStyle[] = ['bay', 'blinds', 'leaf', 'cove'];
@@ -96,7 +115,7 @@ export function stepDemoFontSize(size: number, delta: number): number {
 /** 没指定字体时的栈；指定了字体时排第一、它兜底。 */
 export const DEFAULT_LIST_FONT = '-apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif';
 /** 每种排序键的默认方向：名称/种类正序，时间/大小倒序。 */
-export const SORT_DIR: Record<SortKey, 1 | -1> = { name: 1, mtime: -1, size: -1, kind: 1 };
+export const SORT_DIR: Record<SortKey, 1 | -1> = { name: 1, mtime: -1, ctime: -1, size: -1, kind: 1, ext: 1 };
 
 /** 搜索的默认过滤规则：原来那 7 个内置目录名，现在只是这份规则文本的默认值。 */
 export const DEFAULT_SEARCH_IGNORE = [
@@ -115,10 +134,14 @@ export const SIDEBAR_WIDTH = { def: 246, min: 200, max: 420 };
 export const NAME_COL_MIN = 170;
 /** 列表里可拖的三列：各自的下限、上限与默认宽度。 */
 export const COL_WIDTH: Record<keyof ColWidths, { min: number; max: number; def: number }> = {
-  date: { min: 80, max: 320, def: 118 },
+  mtime: { min: 80, max: 320, def: 118 },
+  ctime: { min: 80, max: 320, def: 118 },
   size: { min: 56, max: 220, def: 76 },
   kind: { min: 64, max: 260, def: 96 },
+  ext: { min: 48, max: 160, def: 64 },
 };
+/** 搜索态「位置」那一列：固定宽，不给拖（表头里没有它的手柄）。 */
+export const LOC_WIDTH = 170;
 
 export type Store = {
   home: string;
@@ -179,6 +202,10 @@ export type Store = {
   listDensity: ListDensity;
   listTextSize: ListTextSize;
   listFontWeight: ListFontWeight;
+  /** 列表列项的顺序（含关掉的列）；名称列固定在最左，不在此列。 */
+  listColumnOrder: ListColumn[];
+  /** 关掉的列：顺序还在上面那份里，重新打开时回到原处。 */
+  listColumnHidden: ListColumn[];
   fontFamily: string;
   /** 固定标签第二块（当前路径）的缩写方式。 */
   pinPathStyle: PinPathStyle;
@@ -269,6 +296,8 @@ export const PREF_DEFAULTS = {
   listDensity: 'normal',
   listTextSize: 'normal',
   listFontWeight: 'regular',
+  listColumnOrder: LIST_COLUMNS,
+  listColumnHidden: ['ctime', 'ext'],
   fontFamily: '',
   pinPathStyle: 'fold',
   conflict: 'ask',
@@ -301,6 +330,8 @@ export function freshPrefs(): Pick<Store, PrefKey> {
     ...PREF_DEFAULTS,
     doubleClickEdit: [...PREF_DEFAULTS.doubleClickEdit],
     translateQuickLangs: [...PREF_DEFAULTS.translateQuickLangs],
+    listColumnOrder: [...PREF_DEFAULTS.listColumnOrder],
+    listColumnHidden: [...PREF_DEFAULTS.listColumnHidden],
   };
 }
 
@@ -424,7 +455,8 @@ export function pruneViews(): void {
   }
 }
 
-const darkQuery = window.matchMedia?.('(prefers-color-scheme: dark)');
+// 单测跑在 node 环境里，没有 window；拿不到就当天亮着，主题照常由 store 决定。
+const darkQuery = typeof window === 'undefined' ? undefined : window.matchMedia?.('(prefers-color-scheme: dark)');
 
 /** 当前是不是暗色：显式主题优先，system 跟着 macOS。 */
 export function isDark(): boolean {
@@ -615,6 +647,8 @@ export function serializeState() {
     listDensity: store.listDensity,
     listTextSize: store.listTextSize,
     listFontWeight: store.listFontWeight,
+    listColumnOrder: store.listColumnOrder,
+    listColumnHidden: store.listColumnHidden,
     fontFamily: store.fontFamily,
     pinPathStyle: store.pinPathStyle,
     conflict: store.conflict,
@@ -828,6 +862,40 @@ function parseVisited(raw: unknown): VisitedDir[] {
   return out;
 }
 
+export function isListColumn(value: unknown): value is ListColumn {
+  return typeof value === 'string' && (LIST_COLUMNS as string[]).includes(value);
+}
+
+/**
+ * 列顺序：只认这五个 id，去重，缺的按默认顺序补到末尾——手改 state.json 少写一列，
+ * 也不能让列表少一格。空数组不补：那是「全都关掉、只剩名称」，是合法状态。
+ */
+function cleanColumnOrder(raw: unknown): ListColumn[] {
+  const seen = new Set<ListColumn>();
+  const out: ListColumn[] = [];
+  for (const item of Array.isArray(raw) ? raw : []) {
+    if (isListColumn(item) && !seen.has(item)) {
+      seen.add(item);
+      out.push(item);
+    }
+  }
+  for (const id of LIST_COLUMNS) {
+    if (!seen.has(id)) {
+      seen.add(id);
+      out.push(id);
+    }
+  }
+  return out;
+}
+
+/** 关掉的列：只认这五个 id，去重；字段缺失按默认那一组。 */
+function cleanColumnHidden(raw: unknown): ListColumn[] {
+  if (!Array.isArray(raw)) return [...PREF_DEFAULTS.listColumnHidden];
+  const out: ListColumn[] = [];
+  for (const item of raw) if (isListColumn(item) && !out.includes(item)) out.push(item);
+  return out;
+}
+
 /** 读回偏好（state.json）；版本不认识时返回 false，调用方按默认值启动。 */
 export function restorePrefs(raw: unknown): boolean {
   if (!raw || typeof raw !== 'object') return false;
@@ -881,6 +949,8 @@ export function restorePrefs(raw: unknown): boolean {
   store.listDensity = pick(LIST_DENSITIES, data.listDensity, 'normal');
   store.listTextSize = pick(LIST_TEXT_SIZES, data.listTextSize, 'normal');
   store.listFontWeight = pick(LIST_FONT_WEIGHTS, data.listFontWeight, 'regular');
+  store.listColumnOrder = cleanColumnOrder(data.listColumnOrder);
+  store.listColumnHidden = cleanColumnHidden(data.listColumnHidden);
   store.fontFamily = typeof data.fontFamily === 'string' ? cleanFontFamily(data.fontFamily) : '';
   store.pinPathStyle = pick(PIN_PATH_STYLES, data.pinPathStyle, 'fold');
   store.conflict = pick(CONFLICT_POLICIES, data.conflict, 'ask');

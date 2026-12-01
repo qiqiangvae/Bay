@@ -5,6 +5,12 @@
 const en: Record<string, string | [string, string]> = {
   '翻译设置': 'Translation Settings',
   '字重': 'Weight',
+  '显示列': 'Columns',
+  '名称列固定在最左，不能关；点一下开 / 关，按住拖一个到别的位置换先后。关掉的列位置还在，重新打开回到原处。':
+    'The Name column is pinned first and cannot be hidden. Click a chip to show or hide that column; drag it to reorder. Hidden columns keep their place and come back where they were.',
+  '已显示：点一下关掉，按住拖换位置': 'Shown. Click to hide, drag to reorder',
+  '已隐藏：点一下打开，按住拖换位置': 'Hidden. Click to show, drag to reorder',
+
   '列表正文多粗；表头、图标名与重命名输入框一起变。':
     'How heavy the list text is; headers, icon labels and the rename field follow.',
   '细': 'Fine',

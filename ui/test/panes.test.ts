@@ -32,10 +32,11 @@ beforeAll(async () => {
 
 describe('表头列宽', () => {
   it('拖一块面板只改那一块，其余面板还是默认值', () => {
-    expect(panes.paneColWidthsOf('p1')).toEqual({ date: 118, size: 76, kind: 96 });
-    panes.setPaneColWidth('p1', 'date', 150);
-    expect(panes.paneColWidthsOf('p1')).toEqual({ date: 150, size: 76, kind: 96 });
-    expect(panes.paneColWidthsOf('p2')).toEqual({ date: 118, size: 76, kind: 96 });
+    const def = { mtime: 118, ctime: 118, size: 76, kind: 96, ext: 64 };
+    expect(panes.paneColWidthsOf('p1')).toEqual(def);
+    panes.setPaneColWidth('p1', 'mtime', 150);
+    expect(panes.paneColWidthsOf('p1')).toEqual({ ...def, mtime: 150 });
+    expect(panes.paneColWidthsOf('p2')).toEqual(def);
   });
 });
 

@@ -21,7 +21,7 @@ import {
   type FsChanged,
 } from './ipc';
 import { t } from './i18n';
-import { HEAD_H, isDirEntry, markFreshRows, rowKey, selectedEntries, visibleEntries } from './list';
+import { HEAD_H, isDirEntry, listedColumns, markFreshRows, rowKey, selectedEntries, visibleEntries } from './list';
 import { boxBetween, boxesHit, pickSelection, type Box } from './marquee';
 import { branchDir, columnEntry } from './columns';
 import {
@@ -102,12 +102,14 @@ import {
   resetSettingsModule,
   resetTranslateRules,
   revealSetting,
+  reorderListColumns,
   revealStateFile,
   setAgentCommand,
   setAppInfo,
   setSettingsFilter,
   setSettingsModule,
   toggleEditFamily,
+  toggleListColumn,
   toggleSettingsEnv,
   toggleQuickLang,
   toggleSetting,
@@ -4203,10 +4205,11 @@ function wireColumnResize(): void {
     const startX = event.clientX;
     const widths = paneColWidthsOf(pageId);
     const startWidth = widths[key];
-    const others = (Object.keys(COL_WIDTH) as (keyof ColWidths)[])
-      .filter((k) => k !== key)
-      .reduce((sum, k) => sum + widths[k], 0);
-    // 三列加起来不能挤掉名称列；面板太窄时按这一列自己的下限兜底。
+    // 只按这块面板当前显示的列算：关掉的列不占宽度。
+    const others = listedColumns()
+      .filter((id) => id !== key)
+      .reduce((sum, id) => sum + widths[id], 0);
+    // 列加起来不能挤掉名称列；面板太窄时按这一列自己的下限兜底。
     const pad = parseFloat(getComputedStyle(head).paddingRight) || 0;
     const room = head.clientWidth - pad - NAME_COL_MIN - others;
     const max = Math.max(limits.min, Math.min(limits.max, Math.round(room)));
@@ -4745,6 +4748,160 @@ function wireTabDrag(): void {
   }, true);
 }
 
+/* ========================= 显示列的胶囊拖动排序 ========================= */
+
+/**
+ * 设置 › 文件列表里那排「显示列」胶囊：点一下开 / 关，按住拖一个到别的位置换先后。
+ * 拖起的那枚换成跟着指针走的幽灵，本体留在原位（透明、占着位置），其余胶囊用 FLIP 滑到新位置；
+ * 拖动中顺序只活在本地，松手才写 state.json。Esc / 指针被系统拿走 / 窗口失焦都算取消。
+ */
+function wireColumnDrag(): void {
+  type Press = { el: HTMLElement; x: number; y: number };
+  type Drag = { el: HTMLElement; box: HTMLElement; ghost: HTMLElement; offX: number; offY: number; order: string[] };
+  const HIT = 4;
+  let press: Press | null = null;
+  let drag: Drag | null = null;
+  let swallowClick = false;
+
+  const chipsOf = (box: HTMLElement): HTMLElement[] => [...box.querySelectorAll<HTMLElement>('[data-col]')];
+
+  const rectsOf = (box: HTMLElement): Map<HTMLElement, { left: number; top: number }> => {
+    const map = new Map<HTMLElement, { left: number; top: number }>();
+    for (const chip of chipsOf(box)) {
+      const rect = chip.getBoundingClientRect();
+      map.set(chip, { left: rect.left, top: rect.top });
+    }
+    return map;
+  };
+
+  /** 指针落在哪个缝：按视觉顺序（换行后先上后左）逐个比中线。 */
+  const slotAt = (box: HTMLElement, x: number, y: number, skip: HTMLElement): number => {
+    const chips = chipsOf(box).filter((chip) => chip !== skip);
+    for (let i = 0; i < chips.length; i += 1) {
+      const rect = chips[i].getBoundingClientRect();
+      if (y < rect.top) return i;
+      if (y <= rect.bottom && x < rect.left + rect.width / 2) return i;
+    }
+    return chips.length;
+  };
+
+  /** 其余胶囊从旧位置滑到新位置（FLIP）；拖着的那枚留在原位透明，不跟着滑。 */
+  const flip = (box: HTMLElement, before: Map<HTMLElement, { left: number; top: number }>, skip: HTMLElement): void => {
+    if (reducedMotion()) return;
+    for (const chip of chipsOf(box)) {
+      if (chip === skip) continue;
+      const old = before.get(chip);
+      if (!old) continue;
+      const now = chip.getBoundingClientRect();
+      const dx = old.left - now.left;
+      const dy = old.top - now.top;
+      if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) continue;
+      chip.style.transition = 'none';
+      chip.style.transform = `translate(${dx}px, ${dy}px)`;
+      void chip.offsetWidth;
+      requestAnimationFrame(() => {
+        chip.style.transition = '';
+        chip.style.transform = '';
+      });
+    }
+  };
+
+  const begin = (event: PointerEvent): void => {
+    if (!press) return;
+    const box = press.el.closest<HTMLElement>('[data-cols]');
+    if (!box) return;
+    const rect = press.el.getBoundingClientRect();
+    const ghost = press.el.cloneNode(true) as HTMLElement;
+    ghost.removeAttribute('data-col');
+    ghost.className = `${press.el.className} ghost`;
+    ghost.style.left = `${rect.left}px`;
+    ghost.style.top = `${rect.top}px`;
+    ghost.style.width = `${rect.width}px`;
+    ghost.style.height = `${rect.height}px`;
+    document.body.append(ghost);
+    void ghost.offsetWidth;
+    ghost.classList.add('lift');
+    press.el.classList.add('src');
+    box.classList.add('dragging');
+    // 抓点按按下那一刻算：拖起来不按第一次 move 的位置跳一下。
+    drag = { el: press.el, box, ghost, offX: press.x - rect.left, offY: press.y - rect.top, order: [...store.listColumnOrder] };
+    ghost.style.left = `${event.clientX - drag.offX}px`;
+    ghost.style.top = `${event.clientY - drag.offY}px`;
+  };
+
+  const finish = (apply: boolean): void => {
+    const state = drag;
+    drag = null;
+    if (!state) return;
+    state.box.classList.remove('dragging');
+    state.el.classList.remove('src');
+    // 幽灵收缩淡出，与真正落位的那枚交接。
+    state.ghost.classList.remove('lift');
+    state.ghost.classList.add('drop');
+    window.setTimeout(() => state.ghost.remove(), 160);
+    if (!apply) {
+      renderAll();
+      return;
+    }
+    // 拖完紧跟的那次 click 不是「点一下开关」：拦掉，别让松手顺手关掉一列。
+    swallowClick = true;
+    window.setTimeout(() => {
+      swallowClick = false;
+    }, 300);
+    reorderListColumns(state.order);
+    renderAll();
+  };
+
+  document.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    const target = event.target as HTMLElement;
+    const chip = target.closest ? target.closest<HTMLElement>('.setbody [data-col]') : null;
+    if (!chip) return;
+    press = { el: chip, x: event.clientX, y: event.clientY };
+  });
+
+  document.addEventListener('pointermove', (event) => {
+    if (press && !drag) {
+      if (Math.hypot(event.clientX - press.x, event.clientY - press.y) <= HIT) return;
+      begin(event);
+    }
+    if (!drag) return;
+    const { el, box, ghost, offX, offY } = drag;
+    ghost.style.left = `${event.clientX - offX}px`;
+    ghost.style.top = `${event.clientY - offY}px`;
+    const rest = chipsOf(box).filter((chip) => chip !== el);
+    const at = rest[slotAt(box, event.clientX, event.clientY, el)] ?? null;
+    if (el.nextElementSibling === at) return;
+    const before = rectsOf(box);
+    box.insertBefore(el, at);
+    drag.order = chipsOf(box).map((chip) => chip.dataset.col ?? '');
+    flip(box, before, el);
+  });
+
+  document.addEventListener('pointerup', () => {
+    press = null;
+    finish(true);
+  });
+  const cancel = (): void => {
+    press = null;
+    finish(false);
+  };
+  document.addEventListener('pointercancel', cancel);
+  window.addEventListener('blur', cancel);
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !drag) return;
+    event.preventDefault();
+    press = null;
+    finish(false);
+  }, true);
+  document.addEventListener('click', (event) => {
+    if (!swallowClick) return;
+    swallowClick = false;
+    event.stopPropagation();
+    event.preventDefault();
+  }, true);
+}
+
 /* ============================== 拖放 ============================== */
 
 type DragState = { pageId: string; dir: string; names: string[]; paths: string[] };
@@ -5108,6 +5265,7 @@ function wireUiEvents(): void {
   wireColumnResize();
   wireMarquee();
   wireTabDrag();
+  wireColumnDrag();
   document.addEventListener('mousedown', (event) => {
     const target = event.target as HTMLElement;
     const pane = target.closest<HTMLElement>('.pane');
@@ -5188,6 +5346,14 @@ function wireUiEvents(): void {
     const quickLang = target.closest<HTMLElement>('[data-quicklang]');
     if (quickLang) {
       toggleQuickLang((quickLang.dataset.quicklang ?? '') as TranslateLang);
+      renderAll();
+      return;
+    }
+
+    // 显示列：点一下开 / 关（拖动排序那一下的 click 已经被吞掉了，见 wireColumnDrag）。
+    const colChip = target.closest<HTMLElement>('.setbody [data-col]');
+    if (colChip) {
+      toggleListColumn(colChip.dataset.col ?? '');
       renderAll();
       return;
     }

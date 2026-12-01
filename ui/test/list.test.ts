@@ -1,6 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { emptyHTML, rowHTML, searchRowHTML, selectedEntries, tileHTML, visibleEntries } from '../src/list';
-import type { Entry, Page, PageView } from '../src/types';
+import {
+  colsTemplate,
+  emptyHTML,
+  headHTML,
+  rowHTML,
+  searchHeadHTML,
+  searchRowHTML,
+  selectedEntries,
+  tileHTML,
+  visibleEntries,
+} from '../src/list';
+import { sortEntries } from '../src/list';
+import { store } from '../src/state';
+import type { Entry, ListColumn, Page, PageView } from '../src/types';
 
 const entry: Entry = {
   name: 'a.txt',
@@ -184,5 +196,76 @@ describe('排序缓存', () => {
     // 整块换掉 entries（重列落盘）也是新的。
     v.entries = [{ ...entry, name: 'z.txt' }];
     expect(visibleEntries(page, v).map((item) => item.name)).toEqual(['z.txt']);
+  });
+});
+
+describe('列项', () => {
+  const ORDER: ListColumn[] = ['mtime', 'ctime', 'size', 'kind', 'ext'];
+  const setColumns = (order: ListColumn[], hidden: ListColumn[]): void => {
+    store.listColumnOrder = order;
+    store.listColumnHidden = hidden;
+  };
+
+  it('顺序与开关都按设置来：关掉的不出现，搜索态「位置」顶上种类那一格', () => {
+    setColumns(['size', 'mtime', 'ctime', 'kind', 'ext'], ['ctime', 'ext']);
+    const row = rowHTML(entry, 0, false);
+    // 名称 → 大小 → 修改日期 → 种类
+    expect(row).toMatch(/c-name.*c-size.*c-mtime.*c-kind/s);
+    expect(row).not.toContain('c-ctime');
+    expect(row).not.toContain('c-ext');
+
+    const search = searchRowHTML(entry, 0, false, '', '/Users/ada/Desktop');
+    expect(search).toMatch(/c-name.*c-loc.*c-size.*c-mtime/s);
+    // 搜索态里「种类」让给「位置」，不重复出现。
+    expect(search).not.toContain('c-kind');
+    setColumns(ORDER, ['ctime', 'ext']);
+  });
+
+  it('创建日期拿不到时是横杠；文件夹与无扩展名的扩展名格留空', () => {
+    setColumns(['ctime', 'ext'], []);
+    expect(rowHTML({ ...entry, bornMs: 0 }, 0, false)).toContain('<div class="c-ctime">—</div>');
+    expect(rowHTML(dir, 0, false)).toContain('<div class="c-ext"></div>');
+    expect(rowHTML(entry, 0, false)).toContain('<div class="c-ext">txt</div>');
+    setColumns(ORDER, ['ctime', 'ext']);
+  });
+
+  it('全关只剩名称：行只剩名字格，表头也只剩一格、没有列宽手柄', () => {
+    setColumns(ORDER, ORDER);
+    expect(rowHTML(entry, 0, false)).not.toMatch(/c-mtime|c-ctime|c-size|c-kind|c-ext/);
+    const head = headHTML(page);
+    expect(head).toContain('data-sort="name"');
+    expect(head).not.toContain('cseam');
+    setColumns(ORDER, ['ctime', 'ext']);
+  });
+
+  it('表头按列配置拼格：每格都能点排序，手柄拖的是右邻居', () => {
+    setColumns(['kind', 'ctime', 'size'], ['ctime']);
+    const head = headHTML(page);
+    expect(head).toMatch(/data-sort="name".*data-sort="kind".*data-sort="size"/s);
+    // 名称的手柄拖「种类」，种类的手柄拖「大小」；最后一格没有手柄。
+    expect(head).toContain('data-cseam="kind"');
+    expect(head).toContain('data-cseam="size"');
+    expect(head.match(/<i class="cseam"/g)).toHaveLength(2);
+    // 搜索表头：名称 + 位置 + 勾选列（种类让位）。
+    expect(searchHeadHTML()).not.toContain('种类');
+    expect(searchHeadHTML()).toContain('位置');
+    setColumns(ORDER, ['ctime', 'ext']);
+  });
+
+  it('轨道模板跟着列项走：搜索态名称下限宽一些、多一格固定宽的位置', () => {
+    setColumns(['size', 'mtime'], []);
+    expect(colsTemplate()).toBe('minmax(170px, 1fr) var(--c-size) var(--c-mtime)');
+    expect(colsTemplate(true)).toBe('minmax(200px, 1fr) var(--c-loc) var(--c-size) var(--c-mtime)');
+    setColumns(ORDER, ['ctime', 'ext']);
+  });
+
+  it('创建日期与扩展名也能排：拿不到时间的排在升序最前，文件夹的扩展名是空串', () => {
+    const a: Entry = { ...entry, name: 'a.txt', bornMs: 300, ext: 'txt' };
+    const b: Entry = { ...entry, name: 'b.png', bornMs: 0, ext: 'png' };
+    const byTime = sortEntries([a, b].slice(), { key: 'ctime', dir: 1 });
+    expect(byTime.map((item) => item.name)).toEqual(['b.png', 'a.txt']);
+    const byExt = sortEntries([a, b].slice(), { key: 'ext', dir: 1 });
+    // 扩展名按字母：png 排在 txt 前面。
+    expect(byExt.map((item) => item.name)).toEqual(['b.png', 'a.txt']);
   });
 });
