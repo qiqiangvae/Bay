@@ -163,60 +163,106 @@ function hideBar(): void {
 
 /* ============================== 笔迹 / 拖动 ============================== */
 
-type Segment = { x1: number; y1: number; x2: number; y2: number; at: number };
+/* 笔迹画在一块常驻 canvas 上：新点补一笔，整层按时间统一褪色。
+   每笔的终点都落在相邻两点的中点上，下一笔从同一个中点起笔——切线连续，不会出现折线；
+   端点用 butt 帽，相邻两笔在中点正好吻上，也不会因为圆帽重叠再留下一串深点。 */
+type InkPoint = { x: number; y: number };
 
-const segments: Segment[] = [];
-const SEGMENT_LIFE = 950;
-let raf = 0;
-let lastPoint: { x: number; y: number } | null = null;
+const TRAIL_LIFE = 950;
+let inkPrev: InkPoint | null = null;
+let inkPrevPrev: InkPoint | null = null;
+let inkRaf = 0;
+let inkLast = 0;
+let inkLastMove = 0;
 
 function accentColor(): string {
   return getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#1f8f81';
 }
 
-function addSegment(x1: number, y1: number, x2: number, y2: number): void {
-  segments.push({ x1, y1, x2, y2, at: performance.now() });
-  // 连续快速移动时也不必留一整圈：只留最近一小段，淡出还是同一条轨迹。
-  if (segments.length > 240) segments.splice(0, segments.length - 240);
-  if (!raf) raf = requestAnimationFrame(drawSegments);
-}
-
-function drawSegments(): void {
-  if (!canvas) return;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return;
-  const now = performance.now();
-  const color = accentColor();
+function inkCtx(): CanvasRenderingContext2D | null {
+  const ctx = canvas?.getContext('2d');
+  if (!ctx) return null;
   const dpr = pixelRatio();
   ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-  let alive = 0;
-  for (const segment of segments) {
-    const age = (now - segment.at) / SEGMENT_LIFE;
-    if (age >= 1) continue;
-    alive++;
-    ctx.globalAlpha = (1 - age) * 0.68;
-    ctx.lineWidth = 1.6 + (1 - age) * 1.7;
-    ctx.strokeStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(segment.x1, segment.y1);
-    ctx.lineTo(segment.x2, segment.y2);
-    ctx.stroke();
+  return ctx;
+}
+
+function addInkPoint(x: number, y: number): void {
+  if (!demo) return;
+  const ctx = inkCtx();
+  if (!ctx) return;
+  const now = performance.now();
+  // 指针停了会儿再动 / 位置被系统挪了：别从旧位置拉一条直线过去，重新起笔。
+  if (inkPrev && now - inkLastMove > 200) {
+    inkPrev = null;
+    inkPrevPrev = null;
   }
-  ctx.globalAlpha = 1;
-  while (segments.length && now - segments[0].at >= SEGMENT_LIFE) segments.shift();
-  raf = alive ? requestAnimationFrame(drawSegments) : 0;
-  if (!alive) ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+  if (!inkPrev) {
+    inkPrev = { x, y };
+    inkLastMove = now;
+    return;
+  }
+  if (Math.hypot(x - inkPrev.x, y - inkPrev.y) <= 1) return;
+  const mid = (a: InkPoint, b: InkPoint): InkPoint => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  const next = { x, y };
+  const end = mid(inkPrev, next);
+  ctx.strokeStyle = accentColor();
+  ctx.lineWidth = 4.5;
+  ctx.globalAlpha = 0.85;
+  ctx.lineCap = 'butt';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  if (inkPrevPrev) {
+    const start = mid(inkPrevPrev, inkPrev);
+    ctx.moveTo(start.x, start.y);
+    ctx.quadraticCurveTo(inkPrev.x, inkPrev.y, end.x, end.y);
+  } else {
+    // 第一笔没有更早的点可用，先画到中点；下一笔会从同一个中点接着走。
+    ctx.moveTo(inkPrev.x, inkPrev.y);
+    ctx.lineTo(end.x, end.y);
+  }
+  ctx.stroke();
+  inkPrevPrev = inkPrev;
+  inkPrev = next;
+  inkLastMove = now;
+  startInkFade();
+}
+
+function startInkFade(): void {
+  if (inkRaf) return;
+  inkLast = performance.now();
+  inkRaf = requestAnimationFrame(fadeInk);
+}
+
+/** 每帧按时间把整层墨迹褪一点：约 1s 到接近透明，停笔后也继续褪完。 */
+function fadeInk(now: number): void {
+  const ctx = inkCtx();
+  if (!ctx || !demo) {
+    inkRaf = 0;
+    return;
+  }
+  const dt = Math.min(64, Math.max(0, now - inkLast));
+  inkLast = now;
+  ctx.save();
+  ctx.globalCompositeOperation = 'destination-out';
+  ctx.globalAlpha = Math.min(0.5, dt / 300);
+  ctx.fillStyle = '#000';
+  ctx.fillRect(0, 0, window.innerWidth, window.innerHeight);
+  ctx.restore();
+  if (performance.now() - inkLastMove < TRAIL_LIFE) {
+    inkRaf = requestAnimationFrame(fadeInk);
+  } else {
+    inkRaf = 0;
+    clearTrail();
+  }
 }
 
 function clearTrail(): void {
-  segments.length = 0;
-  lastPoint = null;
-  cancelAnimationFrame(raf);
-  raf = 0;
-  const ctx = canvas?.getContext('2d');
+  inkPrev = null;
+  inkPrevPrev = null;
+  cancelAnimationFrame(inkRaf);
+  inkRaf = 0;
+  const ctx = inkCtx();
   if (ctx) ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
 }
 
@@ -242,11 +288,7 @@ function bind(): void {
 
   document.addEventListener('pointermove', (event) => {
     if (!demo) return;
-    const point = { x: event.clientX, y: event.clientY };
-    if (lastPoint && Math.hypot(point.x - lastPoint.x, point.y - lastPoint.y) > 1) {
-      addSegment(lastPoint.x, lastPoint.y, point.x, point.y);
-    }
-    lastPoint = point;
+    addInkPoint(event.clientX, event.clientY);
     showBar();
   }, { signal, passive: true });
 
