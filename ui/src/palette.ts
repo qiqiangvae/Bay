@@ -6,6 +6,7 @@ import { settingsHits } from './settings';
 import {
   SCOPES,
   createDoubleShift,
+  dotEntryVisible,
   isPathQuery,
   nextScope,
   normalizeQuery,
@@ -277,7 +278,7 @@ async function loadKids(): Promise<void> {
   view.kidDir = '';
   view.kidsDir = dir;
   view.kids = entries
-    .filter((entry) => store.showHidden || !entry.isHidden)
+    .filter((entry) => !entry.isHidden || dotEntryVisible(parsed.leaf, store.showHidden))
     .map((entry) => ({ name: entry.name, path: entry.path, isDir: isDirEntry(entry) }));
   render();
 }
@@ -304,7 +305,9 @@ function listDir(dir: string, req: string): Promise<Entry[]> {
         if (payload.requestId === req) finish();
       })
       .then((stop) => (done ? stop() : stops.push(stop)));
-    void ipc.listDir(dir, store.showHidden, req).catch(() => finish());
+    // 后端 show_hidden=false 会把点开头的一律剔掉，补全就永远打不到 `.config` 这类目录，
+    // 所以这里总是要全量；露不露给候选由 dotEntryVisible 按当前这一段决定。
+    void ipc.listDir(dir, true, req).catch(() => finish());
   });
 }
 

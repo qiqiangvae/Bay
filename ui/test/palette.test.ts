@@ -6,6 +6,7 @@ import {
   normalizeQuery,
   pathScore,
   rankVisited,
+  dotEntryVisible,
   splitQuery,
 } from '../src/palettecore';
 import type { VisitedDir } from '../src/state';
@@ -103,5 +104,15 @@ describe('快捷搜索：换类型', () => {
     expect(nextScope('all', 1)).toBe('paths');
     expect(nextScope('commands', 1)).toBe('all');
     expect(nextScope('all', -1)).toBe('commands');
+  });
+});
+
+describe('快捷搜索：路径补全里的隐藏项', () => {
+  it('打了点才露隐藏项，或者面板本来就开着显示隐藏文件', () => {
+    expect(dotEntryVisible('.config', false)).toBe(true);
+    expect(dotEntryVisible('.', false)).toBe(true);
+    expect(dotEntryVisible('conf', false)).toBe(false);
+    expect(dotEntryVisible('', false)).toBe(false);
+    expect(dotEntryVisible('conf', true)).toBe(true);
   });
 });
