@@ -25,6 +25,7 @@ import { boxBetween, boxesHit, pickSelection, type Box } from './marquee';
 import { branchDir, columnEntry } from './columns';
 import {
   appearanceMenu as appearanceMenuNodes,
+  commandNodes,
   paneMenu as paneMenuNodes,
   rowMenu as rowMenuNodes,
   sortItems,
@@ -96,6 +97,7 @@ import {
   resetSearchIgnore,
   resetSettingsModule,
   resetTranslateRules,
+  revealSetting,
   revealStateFile,
   setAgentCommand,
   setAppInfo,
@@ -131,6 +133,7 @@ import {
   isDark,
   loadPage,
   NAME_COL_MIN,
+  noteVisit,
   pageDefaults,
   pageAgent,
   pageForRequest,
@@ -155,6 +158,7 @@ import {
   ws,
 } from './state';
 import { hideTip, wireTips } from './tip';
+import { closePalette, createDoubleShift, openPalette, paletteOpen, wirePalette } from './palette';
 import {
   addRefs,
   addUserLine,
@@ -581,6 +585,11 @@ function paintColumnPanes(): void {
 
 function onListingChanged(pageId: string): void {
   const view = viewOf(pageId);
+  const want = pendingPick.get(pageId);
+  if (want && view.loaded && !view.search) {
+    pendingPick.delete(pageId);
+    selectEntry(pageId, want, {});
+  }
   if (view.search) {
     // 搜索也是流式的：批次只重画可见行，收尾那一次才整块重画。
     if (view.search.running) {
@@ -709,6 +718,7 @@ function clearSearchInput(pageId: string): void {
 function jumpToHistory(page: Page, pageId: string): void {
   closePreview();
   page.path = page.hist[page.idx];
+  noteVisit(page.path);
   const view = viewOf(pageId);
   view.sel.clear();
   view.anchor = undefined;
@@ -721,6 +731,37 @@ function jumpToHistory(page: Page, pageId: string): void {
   renderStatusBar();
   syncWatchers();
   scheduleSave();
+}
+
+/**
+ * 快捷搜索的「在当前面板打开」：目录页就地导航；设置 / 欢迎 / 会话这些页换成目录页
+ * （它们本来就没有目录，留在原地也「前往」不了）。
+ */
+function openDirInFocus(path: string): void {
+  const page = currentPage();
+  if (!page) return;
+  if (page.kind === 'dir') {
+    navigate(page.id, path);
+    return;
+  }
+  replacePage(w(), page.id, makePage(path, false, pageDefaults()));
+  renderAll();
+  scheduleSave();
+}
+
+/** 已经切走的那块面板，列表到货后补一次选中：文件落到分栏 / 新面板区时要「打开并选中它」。 */
+const pendingPick = new Map<string, string>();
+
+/** 快捷搜索把文件送到另一个位置：那个位置的目录里打开，列表到货后选中它。 */
+function revealFileAt(path: string, where: 'split' | 'group'): void {
+  const dir = parentOf(path);
+  const page =
+    where === 'split'
+      ? splitToPathAction(w(), dir, pageDefaults(), 'row')
+      : openPathInNewGroupAction(w(), dir, pageDefaults());
+  if (!page) return;
+  pendingPick.set(page.id, baseName(path));
+  renderAll();
 }
 
 function navigate(pageId: string, path: string, options: { force?: boolean } = {}): void {
@@ -736,6 +777,7 @@ function navigate(pageId: string, path: string, options: { force?: boolean } = {
   const leaving = viewOf(pageId);
   if (page.mode === 'columns' && leaving.loaded && !leaving.loading) seedColumnListing(page.path, leaving.entries);
   page.path = path;
+  noteVisit(path);
   page.hist = page.hist.slice(0, page.idx + 1);
   page.hist.push(path);
   page.idx = page.hist.length - 1;
@@ -759,28 +801,6 @@ function goForward(pageId: string): void {
 function goUp(pageId: string): void {
   const page = pageOf(pageId);
   if (page) navigate(pageId, parentOf(page.path));
-}
-
-async function goTo(input: string): Promise<boolean> {
-  const raw = input.trim();
-  if (!raw) return false;
-  const page = currentPage();
-  if (!page) return false;
-  if (!isDirPage(page)) {
-    toast(page.kind === 'settings' ? '设置页没有目录，先切到一个目录标签' : '这块面板没有目录，先切到一个目录标签');
-    return false;
-  }
-  let path: string;
-  if (raw === '~' || raw.startsWith('~/')) path = expand(raw, store.home);
-  else if (raw.startsWith('/')) path = raw.replace(/\/+$/, '') || '/';
-  else path = joinPath(page.path, raw);
-  const ok = await ipc.isDir(path).catch(() => false);
-  if (!ok) {
-    toast(`路径不存在：${pretty(path, store.home)}`);
-    return false;
-  }
-  navigate(w().focused, path);
-  return true;
 }
 
 /* ============================== 选择与打开 ============================== */
@@ -1126,12 +1146,9 @@ async function newGroup(): Promise<void> {
   if (page.kind === 'welcome') focusWelcome(page.id);
 }
 
-/** 欢迎页的输入框：拿到焦点才是「可以打字了」的样子（⌘K 也走这里）。 */
-function focusWelcome(pageId: string, select = false): void {
-  const input = document.querySelector<HTMLInputElement>(`[data-welcome-input="${CSS.escape(pageId)}"]`);
-  if (!input) return;
-  input.focus();
-  if (select) input.select();
+/** 欢迎页的输入框：拿到焦点才是「可以打字了」的样子（新开欢迎页时替人点进去）。 */
+function focusWelcome(pageId: string): void {
+  document.querySelector<HTMLInputElement>(`[data-welcome-input="${CSS.escape(pageId)}"]`)?.focus();
 }
 
 /**
@@ -5566,20 +5583,40 @@ function wireUiEvents(): void {
     box?.focus();
   });
 
-  document.getElementById('goto')?.addEventListener('keydown', (event) => {
-    const input = event.target as HTMLInputElement;
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      void goTo(input.value).then((ok) => {
-        if (!ok) return;
-        input.value = '';
-        input.blur();
-      });
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      input.value = '';
-      input.blur();
-    }
+  // 侧栏那颗搜索按钮：鼠标入口。键盘走 ⇧⇧（判定在 onKeyDown 顶上）。
+  document.getElementById('sbsearch')?.addEventListener('click', () => openPalette());
+  wirePalette({
+    currentDir: () => {
+      const page = currentPage();
+      return page && page.kind === 'dir' ? page.path : null;
+    },
+    currentEntries: () => {
+      const page = currentPage();
+      return page && page.kind === 'dir' ? viewOf(page.id).entries : [];
+    },
+    navigateTo: openDirInFocus,
+    splitTo: (path) => {
+      // 设置页 / 会话页独占一个面板区：与 ⌘D 同一条拒绝，别从这里绕过去
+      const solo = currentPage();
+      if (isSoloPage(solo)) {
+        toast(`${solo?.kind === 'sessions' ? '会话页' : '设置页'}独占一个面板区，不能在这里分栏`);
+        return;
+      }
+      splitToPathAt(path, 'row');
+    },
+    newGroupAt: openInNewGroupAt,
+    openFile: openFileAt,
+    revealFile: revealFileAt,
+    openSetting: (mod, title) => {
+      openSettings();
+      revealSetting(mod, title);
+    },
+    commands: () => {
+      const page = currentPage();
+      return page ? commandNodes(menuContext(page), PALETTE_COMMANDS) : [];
+    },
+    runCommand: (id) => runAction(id, w().focused),
+    toast,
   });
 
   // 对话区的滚动位置：贴底才跟着新内容滚，往上翻不动。
@@ -5683,9 +5720,59 @@ function openFirst(pageId: string): void {
   if (name) openEntry(pageId, name);
 }
 
+/** 「命令」组收哪些动作：不挑右键那一行的窗口级动作；文案与可用性仍走动作表。 */
+const PALETTE_COMMANDS: ActionId[] = [
+  'newGroup',
+  'splitRow',
+  'splitCol',
+  'newFolder',
+  'rename',
+  'trash',
+  'copyPath',
+  'copyFiles',
+  'paste',
+  'refresh',
+  'openTerminal',
+  'openEditor',
+  'openAgent',
+  'inspector',
+  'reveal',
+  'toggleDark',
+  'hidden',
+  'help',
+];
+
+/** 快捷搜索里敲开一个文件：与双击同一条规则（设置放行的进编辑页，其余交系统）。 */
+function openFileAt(path: string): void {
+  const name = baseName(path);
+  if (opensInEditor(name, store.doubleClickEdit, store.doubleClickPatterns)) openEditorAt(path);
+  else void ipc.openPath(path).catch((error) => toast(toFsError(error).message));
+}
+
+/** ⇧⇧ 的判定状态：整个窗口一份。 */
+const doubleShift = createDoubleShift();
+
 function onKeyDown(event: KeyboardEvent): void {
   // 演示态先吃自己的键：Esc 退出、⌘+ / ⌘− 调字号；其余按键演示里没有可操作的东西。
   if (demoKeydown(event)) return;
+  // ⇧⇧ 开关快捷搜索浮层。判定（忽略长按重复、输入法组合、400ms 窗口）在浮层模块里。
+  if (doubleShift.key(event, performance.now())) {
+    event.preventDefault();
+    if (paletteOpen()) closePalette();
+    else openPalette();
+    if (paletteOpen()) closePalette();
+    else openPalette();
+    return;
+  }
+  if (event.key !== 'Shift') doubleShift.other();
+  // 浮层开着时键盘归它（输入框有焦点）；焦点万一不在输入框，Esc 仍要能关。
+  if (paletteOpen()) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      closePalette();
+    }
+    return;
+  }
   const target = event.target as HTMLElement;
   // ⌘⇧P 进 / 出演示：编辑页里焦点在 CodeMirror 上也认。
   if ((event.metaKey || event.ctrlKey) && event.shiftKey && !event.altKey && event.key.toLowerCase() === 'p') {
@@ -5755,7 +5842,7 @@ function onKeyDown(event: KeyboardEvent): void {
     }
     return;
   }
-  // 欢迎页的大输入框：⏎ 打开路径；窗口级 ⌘T / ⌘W / ⌘K 也归它——它常驻焦点，
+  // 欢迎页的大输入框：⏎ 打开路径；窗口级 ⌘T / ⌘W 也归它——它常驻焦点，
   // 否则页面上写着的快捷键就是摆设。其余 ⌘ 键（⌘A / ⌘C / ⌘V 等）仍留给输入框。
   const welcomeInput = target.closest?.('[data-welcome-input]') as HTMLInputElement | null;
   if (welcomeInput) {
@@ -5775,11 +5862,6 @@ function onKeyDown(event: KeyboardEvent): void {
       if (key === 'w') {
         event.preventDefault();
         closeTab(pageId);
-        return;
-      }
-      if (key === 'k') {
-        event.preventDefault();
-        focusWelcome(pageId, true);
         return;
       }
     }
@@ -5949,11 +6031,6 @@ function onKeyDown(event: KeyboardEvent): void {
     }
     else if (key === 'arrowdown' || key === 'o') openFirst(pageId);
     else if (key === 'backspace') trashSelection(pageId);
-    else if (key === 'k') {
-      const page = pageOf(pageId);
-      if (page?.kind === 'welcome') focusWelcome(page.id, true);
-      else document.getElementById('goto')?.focus();
-    }
     else if (key === 'i') toggleInspector();
     else return;
     event.preventDefault();
