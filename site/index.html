@@ -4,10 +4,10 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bay — macOS 文件管理器</title>
-<meta name="description" content="像 Arc 一样组织目录，像终端一样一屏对照。工作区 × 面板区 × 标签三层组织，方向分栏，全键盘文件操作；内置 Agent，选中文件右键即译。Rust 写本体，界面用系统自带 WebView，安装包 11.4 MB。">
+<meta name="description" content="像 Arc 一样组织目录，像终端一样一屏对照。工作区 × 面板区 × 标签三层组织，方向分栏，全键盘文件操作；双击 ⇧⇧ 找路径 / 文件 / 设置 / 命令，递归搜索按忽略规则剪枝；内置 Agent，选中文件右键即译；中英双语。Rust 写本体，界面用系统自带 WebView，安装包 11.4 MB。">
 <meta name="theme-color" content="#0e6f66">
 <meta property="og:title" content="Bay — macOS 文件管理器">
-<meta property="og:description" content="像 Arc 一样组织目录，像终端一样一屏对照。内置 Agent 与翻译；Rust 写本体，不打包浏览器，装的是 11.4 MB。">
+<meta property="og:description" content="像 Arc 一样组织目录，像终端一样一屏对照。内置 Agent 与翻译，全键盘操作，中英双语；Rust 写本体，不打包浏览器，装的是 11.4 MB。">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://bay.qiqiang.online/">
 <meta property="og:image" content="https://bay.qiqiang.online/icon.png">
@@ -234,6 +234,39 @@ footer .fine{font-size:11.5px;color:var(--faint)}
 
 @media (prefers-reduced-motion:reduce){.rv{opacity:1;transform:none}html{scroll-behavior:auto}}
 
+/* ================= 速览：卖点 ================= */
+.why{padding:34px 0 0}
+.why-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px 44px;padding:30px 0 34px;border-top:1px solid var(--line-soft);border-bottom:1px solid var(--line-soft)}
+@media (max-width:900px){.why-grid{grid-template-columns:1fr 1fr;gap:22px 32px}}
+@media (max-width:560px){.why-grid{grid-template-columns:1fr}}
+.why-grid .w b{display:block;font-size:14px;font-weight:650;letter-spacing:-.012em;margin-bottom:4px}
+.why-grid .w span{display:block;font-size:12.7px;line-height:1.72;color:var(--dim)}
+
+/* ================= 快捷搜索浮层示意 ================= */
+.pal{padding:0;gap:0;overflow:hidden}
+.pal-in{display:flex;align-items:center;gap:9px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.pal-in .k{font:600 10.5px/1 var(--mono);padding:4px 6px;border:1px solid var(--line);border-radius:5px;color:var(--accent-ink);background:color-mix(in srgb,var(--accent) 10%,var(--surface))}
+.pal-in .q{font:600 13.5px/1 var(--mono);color:var(--text)}
+.pal-in .hint{margin-left:auto;font-size:10.5px;color:var(--faint);white-space:nowrap}
+.pal-tabs{display:flex;gap:14px;padding:9px 16px 0;border-bottom:1px solid var(--line);font-size:11px;color:var(--faint)}
+.pal-tabs i{font-style:normal;padding-bottom:6px}
+.pal-tabs i.on{color:var(--accent-ink);font-weight:600;box-shadow:inset 0 -2px 0 var(--accent)}
+.pal-row{display:flex;align-items:center;gap:10px;padding:10px 16px;font-size:12.3px;color:var(--dim)}
+.pal-row.on{background:color-mix(in srgb,var(--accent) 9%,transparent);color:var(--text)}
+.pal-row b{font-weight:600;font-size:12.5px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pal-row .ic{width:15px;text-align:center;color:var(--accent);opacity:.85;font-size:11px}
+.pal-row .p{margin-left:auto;font-family:var(--mono);font-size:10.8px;color:var(--faint);white-space:nowrap}
+
+
+/* ================= 取向：借来的操作理念 ================= */
+.lineage{display:flex;flex-direction:column}
+.lineage .row{display:grid;grid-template-columns:180px minmax(0,1fr);gap:8px 28px;padding:17px 0;border-top:1px solid var(--line-soft)}
+.lineage .row:last-child{border-bottom:1px solid var(--line-soft)}
+.lineage .src{font-size:13.6px;font-weight:650;letter-spacing:-.01em;line-height:1.5}
+.lineage .src em{display:block;margin-top:3px;font-style:normal;font-family:var(--mono);font-size:11px;font-weight:500;color:var(--faint);letter-spacing:0}
+.lineage p{margin:0;font-size:13.6px;line-height:1.85;color:var(--dim)}
+.lineage p b{color:var(--text);font-weight:640}
+@media (max-width:700px){.lineage .row{grid-template-columns:1fr;gap:5px}}
 
 /* 站点的明暗开关（原型那枚在评审条上，正式页面挪进导航） */
 .theme-btn{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border:1px solid var(--line);border-radius:9px;background:transparent;color:var(--dim);cursor:pointer;transition:background .15s,color .15s}
@@ -254,6 +287,7 @@ footer .fine{font-size:11.5px;color:var(--faint)}
     <nav>
       <a href="#agent">Agent</a>
       <a href="#organize">组织</a>
+      <a href="#find">查找</a>
       <a href="#look">外观</a>
       <a href="#base">底座</a>
       <a href="#install">安装</a>
@@ -268,7 +302,7 @@ footer .fine{font-size:11.5px;color:var(--faint)}
   <div class="wrap">
     <div class="eyebrow rv"><i></i>v0.1.17 · macOS 12 起 · Intel 与 Apple 芯片通用</div>
     <h1 class="rv">像 Arc 一样组织目录，<br>像终端一样<em>一屏对照</em>。</h1>
-    <p class="lede rv">工作区 × 面板区 × 标签三层组织，侧栏把固定与临时分开；⌘D 方向分栏，几个目录摆在一屏里对着搬。内置 Agent：面板里直接对话，选中文件右键即译，原文与译文逐段对照。</p>
+    <p class="lede rv">工作区 × 面板区 × 标签三层组织，侧栏把固定与临时分开；⌘D 方向分栏，几个目录摆在一屏里对着搬；双击 ⇧⇧ 一个浮层找路径、文件、设置与命令。内置 Agent：面板里直接对话，选中文件右键即译，原文与译文逐段对照。</p>
     <div class="cta rv">
       <a class="btn primary" href="#install">下载 for macOS</a>
       <a class="btn ghost" href="https://github.com/qiqiangvae/Bay">在 GitHub 上查看</a>
@@ -283,12 +317,26 @@ footer .fine{font-size:11.5px;color:var(--faint)}
   </div>
 </section>
 
+<!-- ===================== 速览：卖点 ===================== -->
+<section class="why">
+  <div class="wrap">
+    <div class="why-grid rv">
+      <div class="w"><b>11.4 MB，一个进程</b><span>Rust 本体加系统自带的 WebView，包里没有浏览器内核，也没有守护进程。</span></div>
+      <div class="w"><b>整窗都能用键盘</b><span>F5 / F6 跨面板搬，双击 ⇧⇧ 找一切，⌘Z 退回去，连删除都能从废纸篓搬回。</span></div>
+      <div class="w"><b>危险动作都要你点一下</b><span>同名冲突默认「保留两者」，替换要明确点；磁盘上的文件被别人改过，先挂横幅问你。</span></div>
+      <div class="w"><b>数据只在本机</b><span>没有账号、没有云同步、没有统计脚本；布局与偏好就落在应用支持目录里。</span></div>
+      <div class="w"><b>Agent 碰不到文件树</b><span>它只能把译文、标出的文件、要开的面板交回 Bay，落地那一下由你按。</span></div>
+      <div class="w"><b>中英双语，MIT 开源</b><span>菜单栏、提示语与帮助文档跟着语言换；14 个直接依赖，源码全在 GitHub。</span></div>
+    </div>
+  </div>
+</section>
+
 <!-- ===================== Agent（紧跟首屏，强调位） ===================== -->
 <section class="band" id="agent">
   <div class="wrap">
     <span class="num rv">01 — Agent</span>
     <h2 class="h2 rv">它就在面板里，<br>但碰不到你的文件。</h2>
-    <p class="sub rv">Bay 自带一块 Agent 面板，接你选的外部 ACP 客户端：自动探测装了哪个、给出可用状态，空态里直接挑一个就开。一轮一问一答，正文流式落卡片；工具调用收进工具筐，权限请求、命令表、对话内查找、断线重连都在面板里。</p>
+    <p class="sub rv">Bay 自带一块 Agent 面板，接你选的外部 ACP 客户端：自动探测装了哪个、给出可用状态，空态里直接挑一个就开。一轮一问一答，正文流式落卡片；工具调用收进工具筐，权限请求、命令表、对话内查找、断线重连都在面板里。面板多了看会话页（<span class="kbd">⌘⇧A</span>）：一行一块 Agent 面板，状态、位置、跳转都在那儿。</p>
     <div class="agrid rv">
       <div class="acard">
         <h4>选中即译</h4>
@@ -376,13 +424,72 @@ footer .fine{font-size:11.5px;color:var(--faint)}
         </div>
       </div>
     </div>
+
+    <div class="steps rv" style="margin-top:88px">
+      <div class="step">
+        <span class="n">压缩 / 解压</span>
+        <h4>zip 与 tar 系列，走得动也停得住</h4>
+        <p>右键压成 <code>.zip</code>，解压认 zip / tar / gz / bz2 / xz。压缩没有总数，就画一根不定式条加「已写入 1.2 GB」；解压有真百分比。取消会把刚建的半成品删掉，做完的那个还能 <span class="kbd">⌘Z</span> 撤。包里只套一层时自动摊平，不会出现「名字/名字」。</p>
+      </div>
+      <div class="step">
+        <span class="n">⌘I</span>
+        <h4>简介与目录大小</h4>
+        <p>右侧抽屉跟着选中走：名称、种类、大小、时间、权限，多选给合计与动作。目录大小点「计算」才去走整棵树，随时能停、停下的数字留着；换选中就把在跑的那次取消掉。</p>
+      </div>
+      <div class="step">
+        <span class="n">拖 / 框</span>
+        <h4>拖到哪都算数</h4>
+        <p>落点是另一块面板的空白、任何目录行、面包屑、侧栏标签与废纸篓，<span class="kbd">⌥</span> 改复制；一次拖动就是一个可撤销的批次。拖出窗口交给 Finder，之后由系统决定落地。空白处拉框多选，<span class="kbd">⌘</span> 追加、<span class="kbd">⇧</span> 扩展，贴边自动滚。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ===================== 查找 ===================== -->
+<section id="find">
+  <div class="wrap">
+    <span class="num rv">03 — 查找</span>
+    <h2 class="h2 rv">双击 ⇧⇧，<br>路径、文件、设置、命令一处找。</h2>
+    <p class="sub rv">一个浮层接管四件事：前往路径、当前目录里的文件、设置项、命令。<span class="kbd">⇧Tab</span> 换档，<span class="kbd">↑</span> <span class="kbd">↓</span> 一路走到底，<span class="kbd">↵</span> 执行。它不替你跑递归——想深搜，按列表最后那一行。</p>
+
+    <div class="grid2 rv">
+      <div class="feat">
+        <h3>敲字不碰磁盘</h3>
+        <p>普通词走两处内存里的候选：记忆目录（子序列模糊 + 访问次数 + 30 天衰减的新近）与当前目录的直接子项。四个分档是同一条键路，<span class="kbd">⇧Tab</span> 切「全部 / 路径与文件 / 设置 / 命令」；<span class="kbd">↵</span> 在当前面板打开，<span class="kbd">⌘↵</span> 隔壁分栏，<span class="kbd">⇧↵</span> 新面板区——打哪儿由条目决定，去哪儿由你按的那个键决定。</p>
+        <p>以 <code>~</code> 或 <code>/</code> 开头就变成路径补全：前缀匹配、目录优先，<span class="kbd">Tab</span> 把选中项补进输入框、目录补到结尾斜杠，接着一路打下去；同一个目录只问一次。</p>
+      </div>
+      <div class="art pal" aria-hidden="true">
+        <div class="pal-in"><span class="k">⇧⇧</span><span class="q">readme</span><span class="hint">⇧Tab 换档 · ↵ 打开</span></div>
+        <div class="pal-tabs"><i class="on">全部</i><i>路径与文件</i><i>设置</i><i>命令</i></div>
+        <div class="pal-row on"><span class="ic">▤</span><b>README.md</b><span class="p">~/Code/Bay</span></div>
+        <div class="pal-row"><span class="ic">▸</span><b>在子目录中搜索「readme」</b><span class="p">递归 · .bayignore</span></div>
+      </div>
+    </div>
+
+    <div class="grid2 rv flip" style="margin-top:88px">
+      <div class="feat">
+        <h3>递归搜索先剪枝，再算命中</h3>
+        <p>子目录搜索点一下才发：剪枝用 fd 与 ripgrep 那套 <code>ignore</code> 引擎——全局规则按 .gitignore 语法写，目录自己的 <code>.bayignore</code> 再叠一层，命中规则的目录整棵不进。状态区边跑边写「已找到 N 项 · 已跳过 M 个目录」，想连被跳过的也看，点一下就用不带规则的方式重搜这一次。</p>
+        <p>三档视图都在这条链路上：列表、图标、分栏。分栏是沿路径展开的列链——选中一个目录，右边立刻捎出内容；<span class="kbd">←</span> 收一栏、<span class="kbd">→</span> 进目录，祖先栏是只读快照，点它一处就跳过去。</p>
+      </div>
+      <div class="art">
+        <div class="keys">
+          <span class="kv"><span class="kbd">⇧⇧</span><b>打开浮层</b></span>
+          <span class="kv"><span class="kbd">⇧Tab</span><b>换档</b></span>
+          <span class="kv"><span class="kbd">⌘↵</span><b>隔壁分栏打开</b></span>
+          <span class="kv"><span class="kbd">⇧↵</span><b>新面板区打开</b></span>
+          <span class="kv"><span class="kbd">←</span><b>收一栏</b></span>
+          <span class="kv"><span class="kbd">→</span><b>进目录</b></span>
+        </div>
+      </div>
+    </div>
   </div>
 </section>
 
 <!-- ===================== 就地改文件 ===================== -->
 <section id="edit">
   <div class="wrap">
-    <span class="num rv">03 — 编辑</span>
+    <span class="num rv">04 — 编辑</span>
     <h2 class="h2 rv">改得动文件，<br>不用切到第二个 app。</h2>
     <p class="sub rv">右键或 <span class="kbd">⌘↵</span> 就地打开编辑面板：Markdown 边写边看，JSON 一键格式化，YAML / TOML / ini 按语法上色。皮肤与明暗跟着走，不用为改两行字另开一个 app。要讲给人看，<span class="kbd">⌘⇧P</span> 进演示模式：铺满窗口、正文放大，光标换成笔，拖动还留墨迹。</p>
 
@@ -417,7 +524,7 @@ footer .fine{font-size:11.5px;color:var(--faint)}
 <!-- ===================== 外观 ===================== -->
 <section id="look">
   <div class="wrap">
-    <span class="num rv">04 — 外观</span>
+    <span class="num rv">05 — 外观</span>
     <h2 class="h2 rv">三套皮肤，两根轴。</h2>
     <p class="sub rv">原生、液态玻璃、Islands 三选一；明暗跟随系统或手动指定，两根轴互不影响。强调色从预设色点里挑，也能用取色器自定，选中底色会跟着派生。</p>
     <div class="skins rv">
@@ -456,7 +563,7 @@ footer .fine{font-size:11.5px;color:var(--faint)}
 <!-- ===================== 底座（Rust） ===================== -->
 <section id="base">
   <div class="wrap">
-    <span class="num rv">05 — 底座</span>
+    <span class="num rv">06 — 底座</span>
     <h2 class="h2 rv">本体是 Rust，<br>界面借系统自带的那一个。</h2>
     <p class="sub rv">复制、移动、搜索、撤销、监听目录变化、连 Agent，都在同一个 Rust 进程里跑完；界面交给 macOS 自带的 WebView 渲染。安装包里没有浏览器内核，也没有后台服务和守护进程。</p>
 
@@ -515,10 +622,50 @@ footer .fine{font-size:11.5px;color:var(--faint)}
   </div>
 </section>
 
+<!-- ===================== 取向：借来的操作理念 ===================== -->
+<section id="lineage">
+  <div class="wrap">
+    <span class="num rv">07 — 取向</span>
+    <h2 class="h2 rv">哪套好用就借哪套，<br>再塞进同一个窗口。</h2>
+    <p class="sub rv">Bay 没有去发明新的交互：侧栏标签、分栏、双栏搬运、命令面板、Quick Look、所见即所得，各自出自一个已经证明好用的软件。借过来之后，按工作区 × 面板区 × 标签重排一遍，而不是每个都开一个新窗口。</p>
+
+    <div class="lineage rv">
+      <div class="row">
+        <div class="src">Arc<em>侧栏标签 · 工作区</em></div>
+        <p><b>侧栏标签分固定与临时，工作区打包整套上下文。</b>固定标签钉住路径、关掉也不挪位；临时标签跟着面板区走。<span class="kbd">⌘1</span>–<span class="kbd">⌘9</span> 换面板区、<span class="kbd">⌃1</span>–<span class="kbd">⌃9</span> 换工作区——切工作区是整组换，旧的面板一个都不动。</p>
+      </div>
+      <div class="row">
+        <div class="src">终端 · iTerm2 / VS Code<em>方向分栏</em></div>
+        <p><b>一块窗口切几个能长出来的分栏。</b>只在当前面板区里切，<span class="kbd">⌘D</span> 右、<span class="kbd">⌘⇧D</span> 下，数量不设上限；拖两块之间的缝改比例，比例会记住；还有单栏与临时撑满。</p>
+      </div>
+      <div class="row">
+        <div class="src">Norton Commander<em>双栏搬运</em></div>
+        <p><b>两块面板之间搬文件。</b><span class="kbd">F5</span> 复制、<span class="kbd">F6</span> 移动到另一块面板，没分栏就先提示分栏；剪贴板与系统通用，搬错一步 <span class="kbd">⌘Z</span> 撤得回来。</p>
+      </div>
+      <div class="row">
+        <div class="src">Raycast · 命令面板<em>一个框找一切</em></div>
+        <p><b>一个输入框接管所有跳转。</b>双击 <span class="kbd">⇧⇧</span>，路径、文件、设置、命令四档同一条键路；普通词只查内存，不开磁盘。</p>
+      </div>
+      <div class="row">
+        <div class="src">Finder<em>键盘不离开窗口</em></div>
+        <p><b>该有的快捷键都在，还多了撤销。</b>空格 Quick Look、<span class="kbd">⌘I</span> 简介、空白处拉框、拖放与 Finder 互拖，<span class="kbd">⌘C</span> / <span class="kbd">⌘V</span> 两边通用。</p>
+      </div>
+      <div class="row">
+        <div class="src">Typora · Obsidian<em>边写边看</em></div>
+        <p><b>Markdown 在一个面板里所见即所得。</b>编辑 / 预览 / 实时三态共用一份正文，行内标记跟着光标露出，表格点进去就能改，本地图片直接画成图。</p>
+      </div>
+      <div class="row">
+        <div class="src">ripgrep · fd<em>递归搜索先剪枝</em></div>
+        <p><b>忽略规则的引擎与它们同源。</b>全局规则按 .gitignore 语法写，目录自己的 <code>.bayignore</code> 再叠一层，命中规则的目录整棵不进。</p>
+      </div>
+    </div>
+  </div>
+</section>
+
 <!-- ===================== 安装 ===================== -->
 <section class="install" id="install">
   <div class="wrap">
-    <span class="num rv">06 — 安装</span>
+    <span class="num rv">08 — 安装</span>
     <h2 class="h2 rv">两条路：一条命令，或者拖进去。</h2>
     <p class="sub rv">装的是同一个通用包，Intel 与 Apple 芯片都能跑。装了 Homebrew 就一条命令，之后升级也是一条命令；不想用 brew 就下 dmg。</p>
     <div class="brew rv">
@@ -569,7 +716,7 @@ footer .fine{font-size:11.5px;color:var(--faint)}
 <!-- ===================== 已知边界 ===================== -->
 <section class="limits tight">
   <div class="wrap">
-    <span class="num rv">07 — 状态</span>
+    <span class="num rv">09 — 状态</span>
     <h2 class="h2 rv">还在开发，边界先说清。</h2>
     <p class="sub rv">下面这些现在还没做，有几项也不打算做。先写在前面，省得你装完才发现。</p>
     <ul class="rv">
