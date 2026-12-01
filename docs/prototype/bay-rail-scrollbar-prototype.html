@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Bay · 窄轨侧栏滚动条</title>
+<style>
+  * { box-sizing: border-box; }
+  :root {
+    --bg: #f6f6f7; --sidebar: #eeeef0; --line: rgba(0,0,0,.1); --text: #1d1d1f; --dim: #8a8a8e;
+    --accent: #0a84ff; --tint-blue: #dce8fd; --tint-purple: #e6ddfb; --tint-orange: #fbe2d2;
+  }
+  body { margin: 0; padding: 28px; background: var(--bg); color: var(--text);
+    font: 13px/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif; }
+  h1 { font-size: 15px; margin: 0 0 4px; }
+  p.lead { margin: 0 0 20px; color: #555; }
+  .cols { display: flex; gap: 28px; align-items: flex-start; }
+  .col h2 { font-size: 12px; margin: 0 0 2px; }
+  .col .note { font-size: 11.5px; color: #777; margin: 0 0 10px; }
+  .stage { display: flex; gap: 0; background: #fff; border: .5px solid var(--line); border-radius: 8px; overflow: hidden; }
+  /* 56px 窄轨：28px 方块居中，左右各留 14 */
+  .rail { width: 56px; height: 420px; background: var(--sidebar); display: flex; flex-direction: column;
+    align-items: center; gap: 4px; padding: 8px 0; overflow: auto; }
+  .mock { flex: 1; width: 260px; background: #fff; border-left: .5px solid var(--line);
+    display: grid; place-items: center; color: #bbb; font-size: 12px; }
+
+  /* ── 全局滚动条规则（与 ui/src/style.css 开头那套一致：宽 10px，占位挤压内容） ── */
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb {
+    border: 2px solid transparent; border-radius: 6px;
+    background-color: color-mix(in srgb, var(--dim) 32%, transparent); background-clip: content-box;
+  }
+  /* ── 修复：只藏外观，滚轮 / 触控板照样能滚，末尾标签仍可到达 ── */
+  .rail.fixed { scrollbar-width: none; }
+  .rail.fixed::-webkit-scrollbar { display: none; }
+
+  .tile { width: 28px; height: 28px; flex: none; display: grid; place-items: center;
+    border-radius: 8px; background: transparent; }
+  .tile[data-gc="blue"] { background: var(--tint-blue); }
+  .tile[data-gc="purple"] { background: var(--tint-purple); }
+  .tile[data-gc="orange"] { background: var(--tint-orange); }
+  .tile.focused { background: var(--accent); }
+  .tile svg { width: 16px; height: 16px; stroke: #6b6b70; fill: none; stroke-width: 1.5; }
+  .tile.focused svg { stroke: #fff; }
+  .ruler { width: 56px; height: 14px; margin-top: 6px; position: relative; }
+  .ruler::before, .ruler::after { content: ''; position: absolute; top: 4px; width: 1px; height: 6px; background: #bbb; }
+  .ruler::before { left: 14px; } .ruler::after { right: 14px; }
+  .ruler span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 10px; color: #999; }
+  .center-line { width: 56px; height: 2px; background: rgba(255,59,48,.55); margin-top: 2px; }
+</style>
+</head>
+<body>
+  <h1>窄轨侧栏：溢出滚动条把图标挤偏</h1>
+  <p class="lead">轨道宽 56px，方块 28px 居中（左右各 14px）。全局滚动条宽 10px 且占位，溢出时内容区只剩 46px，居中基准左移 5px —— 每个图标都比上面的搜索块偏左。下图两列都是 15 枚标签，高度不足以全放下。</p>
+
+  <div class="cols">
+    <div class="col">
+      <h2>现在</h2>
+      <p class="note">滚动条占 10px，方块整体左移 5px</p>
+      <div class="stage">
+        <div class="rail" id="railA"></div>
+        <div class="mock">面板区</div>
+      </div>
+      <div class="ruler"><span>28</span></div>
+      <div class="center-line"></div>
+    </div>
+
+    <div class="col">
+      <h2>取消滚动条</h2>
+      <p class="note">滚动条不占位，方块回到 28px 中线；滚轮仍可滚到底</p>
+      <div class="stage">
+        <div class="rail fixed" id="railB"></div>
+        <div class="mock">面板区</div>
+      </div>
+      <div class="ruler"><span>28</span></div>
+      <div class="center-line"></div>
+    </div>
+  </div>
+
+<script>
+  const icons = [
+    '<path d="M3 1.5h6l3 3v9.5a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1Z"/><path d="M9 1.5v3h3"/>',
+    '<rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 6.5h12"/>',
+    '<circle cx="8" cy="8" r="6"/><path d="M8 5v3.5l2 1.5"/>',
+  ];
+  const groups = ['blue', 'purple', 'orange', '', '', 'blue', 'purple', '', 'orange', '', 'purple', 'blue', '', 'orange', ''];
+  function fill(el) {
+    el.innerHTML = groups.map((gc, i) => {
+      const b = `<span class="tile${i === 3 ? ' focused' : ''}"${gc ? ` data-gc="${gc}"` : ''}>
+        <svg viewBox="0 0 16 16">${icons[i % 3]}</svg></span>`;
+      return i === 4 || i === 10 ? `<div style="display:flex;flex-direction:column;align-items:center;gap:4px">${b}</div>` : b;
+    }).join('');
+  }
+  fill(document.getElementById('railA'));
+  fill(document.getElementById('railB'));
+</script>
+</body>
+</html>
