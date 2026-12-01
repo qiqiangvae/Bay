@@ -66,7 +66,7 @@ type Row =
   | { kind: 'command'; id: ActionId; label: string; hint?: string }
   | { kind: 'recurse' };
 
-type Kid = { name: string; path: string; isDir: boolean };
+type Kid = { name: string; path: string; isDir: boolean; hidden: boolean };
 
 type Deep = { query: string; running: boolean; rows: Row[]; req: string };
 
@@ -129,6 +129,8 @@ export function openPalette(scope?: PaletteScope): void {
   view.kids = [];
   view.kidsDir = '';
   input?.focus();
+  // 先订好事件再问磁盘：订阅是一次 IPC 往返，晚于请求就会漏掉整条流
+  void subscribeStreams();
   void loadKids();
   render();
 }
@@ -279,34 +281,74 @@ async function loadKids(): Promise<void> {
   view.kidReq = '';
   view.kidDir = '';
   view.kidsDir = dir;
-  view.kids = entries
-    .filter((entry) => !entry.isHidden || dotEntryVisible(parsed.leaf, store.showHidden))
-    .map((entry) => ({ name: entry.name, path: entry.path, isDir: isDirEntry(entry) }));
+  // 隐藏项全留着，露不露按「正在打的那一段」在 pathRows 里决定：按当前叶子过滤一遍再缓存的话，
+  // 从 `~/.` 退回到 `~/` 后面那些点开头的还会赖在列表里。
+  view.kids = entries.map((entry) => ({
+    name: entry.name,
+    path: entry.path,
+    isDir: isDirEntry(entry),
+    hidden: entry.isHidden === true,
+  }));
   render();
 }
 
+/**
+ * 目录 / 搜索这几条流的事件在浮层打开时就订好，之后一直挂着、按 requestId 分流。
+ *
+ * 不能「发请求的同时才订阅」：Tauri 的 `listen` 是一次 IPC 往返（几个 tick），
+ * 而 `list_dir` 的后端线程一开始读就 emit，事件又不缓冲。晚一步订阅就收不到
+ * `dir:end`，那个 Promise 永不落地——候选于是永远是空的（`~/.config` 打什么出来都没有）。
+ */
+let streams: Promise<void> | null = null;
+
+function subscribeStreams(): Promise<void> {
+  streams ??= (async () => {
+    await events.dirChunk((payload) => {
+      const wait = kidWait;
+      if (wait?.req === payload.requestId) wait.rows.push(...payload.entries);
+    });
+    await events.dirEnd((payload) => {
+      if (kidWait?.req === payload.requestId) kidWait.finish();
+    });
+    await events.searchChunk((payload) => {
+      const deep = view.deep;
+      if (!deep || payload.requestId !== deep.req) return;
+      for (const entry of payload.entries) {
+        deep.rows.push(
+          isDirEntry(entry)
+            ? { kind: 'dir', name: entry.name, path: entry.path, sub: t('子目录') }
+            : { kind: 'file', name: entry.name, path: entry.path, dir: parentOf(entry.path), sub: t('子目录'), deep: true },
+        );
+      }
+      render();
+    });
+    await events.searchEnd((payload) => {
+      const deep = view.deep;
+      if (!deep || payload.requestId !== deep.req) return;
+      deep.running = false;
+      render();
+    });
+  })();
+  return streams;
+}
+
+/** 在途的那次目录请求：事件到了往这里塞，`dir:end` 或出错时收尾。 */
+let kidWait: { req: string; rows: Entry[]; finish: () => void } | null = null;
+
 /** 一次流式 list_dir 收成数组：浮层自己发请求、自己收批次，不和面板的请求混。 */
-function listDir(dir: string, req: string): Promise<Entry[]> {
+async function listDir(dir: string, req: string): Promise<Entry[]> {
+  await subscribeStreams();
   return new Promise((resolve) => {
-    const rows: Entry[] = [];
-    const stops: (() => void)[] = [];
+    const wait = { req, rows: [] as Entry[], finish: () => {} };
     let done = false;
     const finish = (): void => {
       if (done) return;
       done = true;
-      for (const stop of stops) stop();
-      resolve(rows);
+      if (kidWait === wait) kidWait = null;
+      resolve(wait.rows);
     };
-    void events
-      .dirChunk((payload) => {
-        if (payload.requestId === req) rows.push(...payload.entries);
-      })
-      .then((stop) => (done ? stop() : stops.push(stop)));
-    void events
-      .dirEnd((payload) => {
-        if (payload.requestId === req) finish();
-      })
-      .then((stop) => (done ? stop() : stops.push(stop)));
+    wait.finish = finish;
+    kidWait = wait;
     // 后端 show_hidden=false 会把点开头的一律剔掉，补全就永远打不到 `.config` 这类目录，
     // 所以这里总是要全量；露不露给候选由 dotEntryVisible 按当前这一段决定。
     void ipc.listDir(dir, true, req).catch(() => finish());
@@ -328,8 +370,9 @@ function pathRows(): Row[] {
     const parsed = splitQuery(raw);
     if (!parsed) return [];
     const needle = parsed.leaf.toLowerCase();
+    const withHidden = dotEntryVisible(parsed.leaf, store.showHidden);
     return view.kids
-      .filter((kid) => kid.name.toLowerCase().startsWith(needle))
+      .filter((kid) => (withHidden || !kid.hidden) && kid.name.toLowerCase().startsWith(needle))
       .sort((a, b) => Number(b.isDir) - Number(a.isDir) || a.name.localeCompare(b.name))
       .slice(0, 40)
       .map((kid): Row => {
@@ -590,36 +633,12 @@ async function startDeep(): Promise<void> {
   const req = nextReq();
   view.deep = { query: raw, running: true, rows: [], req };
   render();
-  const stops: (() => void)[] = [];
-  const stopAll = (): void => {
-    for (const stop of stops) stop();
-    stops.length = 0;
-  };
-  void events
-    .searchChunk((payload) => {
-      if (payload.requestId !== req || view.deep?.req !== req) return;
-      for (const entry of payload.entries) {
-        view.deep.rows.push(
-          isDirEntry(entry)
-            ? { kind: 'dir', name: entry.name, path: entry.path, sub: t('子目录') }
-            : { kind: 'file', name: entry.name, path: entry.path, dir: parentOf(entry.path), sub: t('子目录'), deep: true },
-        );
-      }
+  void subscribeStreams().then(() => {
+    if (view.deep?.req !== req) return;
+    void ipc.search(root, raw, store.showHidden, searchRules(false), req).catch(() => {
+      if (view.deep?.req === req) view.deep.running = false;
       render();
-    })
-    .then((stop) => (view.deep?.req === req ? stops.push(stop) : stop()));
-  void events
-    .searchEnd((payload) => {
-      if (payload.requestId !== req || view.deep?.req !== req) return;
-      view.deep.running = false;
-      stopAll();
-      render();
-    })
-    .then((stop) => (view.deep?.req === req ? stops.push(stop) : stop()));
-  void ipc.search(root, raw, store.showHidden, searchRules(false), req).catch(() => {
-    if (view.deep?.req === req) view.deep.running = false;
-    stopAll();
-    render();
+    });
   });
 }
 
