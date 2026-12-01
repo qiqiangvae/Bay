@@ -845,10 +845,16 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 /* 行本身是 absolute，已经是 ::before 的包含块，不要再给 .row 加 position:relative——那会退回流内布局，
    行上那句 top:calc(var(--row-h) * i) 再叠一次，行距翻倍、列表底部溢出滚不到。 */
 .row.ping::before{content:"";position:absolute;left:0;top:4px;bottom:4px;width:2px;border-radius:2px;background:var(--accent)}
-.row.sel, .row.sel:hover { background: var(--accent-sel); color: #fff; }
+/* 选中底的形状是两端圆角的一块，不是通栏直条。行本身是 absolute 的 grid，
+   直接给 .row.sel 加 left/right 内缩会把文字一起推走（选中瞬间整行跳 4px），
+   所以底色画在 ::after 上、文字格子抬到它上面。圆角固定 8px，四档行高不用换算。 */
+.row.sel, .row.sel:hover { background: transparent; color: #fff; }
+.row.sel::after { content: ''; position: absolute; inset: 2px 4px; border-radius: 8px; background: var(--accent-sel); z-index: 0; }
+.row.sel > div { position: relative; z-index: 1; }
 .row.sel .c-date, .row.sel .c-size, .row.sel .c-kind { color: rgba(255, 255, 255, 0.9); }
 .row.sel .c-kind svg { color: rgba(255, 255, 255, 0.9); }
-.pane:not(.focused) .row.sel { background: var(--sel-dim); color: var(--text); }
+.pane:not(.focused) .row.sel { color: var(--text); }
+.pane:not(.focused) .row.sel::after { background: var(--sel-dim); }
 .pane:not(.focused) .row.sel .c-date, .pane:not(.focused) .row.sel .c-size, .pane:not(.focused) .row.sel .c-kind { color: var(--dim); }
 .pane:not(.focused) .row.sel .c-kind svg { color: var(--dim); }
 .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -901,8 +907,9 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .cols .col:last-child { flex-grow: 1; border-right: 0; }
 .colhead { flex: none; height: 22px; display: flex; align-items: center; padding: 0 10px; color: var(--dim); font-size: calc(var(--list-fs) - 1px); background: var(--bg-head); border-bottom: 0.5px solid var(--line); }
 .colrows { flex: 1; min-height: 0; overflow-y: auto; position: relative; }
-/* 栏里的行不是虚拟滚动的绝对定位行：一栏最多几十条，直接流式排；只留名称一格。 */
-.cols .row { position: static; grid-template-columns: minmax(0, 1fr); padding-right: 10px; }
+/* 栏里的行不是虚拟滚动的绝对定位行：一栏最多几十条，直接流式排；只留名称一格。
+   但仍是选中底的包含块（.row.sel::after 要贴着自己，不能贴整栏）。 */
+.cols .row { position: relative; grid-template-columns: minmax(0, 1fr); padding-right: 10px; }
 .cols .row > .c-name { padding-left: 10px; }
 /* 引出下一栏的那一项：和选中同色系，但那是「你在这里面」，不是「你选中了它」。 */
 .cols .row.link, .cols .row.link:hover { background: var(--accent-soft); }
