@@ -199,7 +199,7 @@ export type PageView = {
 
 export type ConflictDecision = 'skip' | 'replace' | 'rename';
 
-export type AppInfo = { version: string; statePath: string };
+export type AppInfo = { version: string; dataPath: string };
 
 export type OpRequest =
   | { kind: 'copy'; sources: string[]; destDir: string; policy: ConflictPolicy }

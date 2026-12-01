@@ -148,7 +148,9 @@ import {
   refreshPage,
   reloadMatching,
   resetPageView,
-  restoreState,
+  restorePrefs,
+  restoreVisited,
+  restoreWorkspaces,
   rowHeight,
   scheduleReload,
   scheduleSave,
@@ -6356,12 +6358,23 @@ async function boot(): Promise<void> {
   // 系统剪贴板先读一次：不等 500ms 轮询，启动后第一次 ⌘V 就能粘 Finder 里复制的文件。
   store.systemClip = await ipc.clipboardRead().catch(() => null);
   const saved = await ipc.loadState().catch(() => null);
-  const restored = saved ? restoreState(saved) : false;
-  if (!restored) {
-    // 读不回来的那份先留一份：接着用默认状态启动，写回时会把原文件整个盖掉。
-    if (saved) await ipc.backupState().catch(() => {});
-    store.workspaces = defaultWorkspaces();
+  const legacy = saved && typeof saved === 'object' ? (saved as Record<string, unknown>) : null;
+  const restoredPrefs = saved ? restorePrefs(saved) : false;
+  if (saved && !restoredPrefs) {
+    // 读不回来的那份先留一份：接着用默认值启动，写回时会把原文件整个盖掉。
+    await ipc.backupState('state').catch(() => {});
   }
+  // 布局与访问记录各有独立文件；老版本把它们存在 state.json 里，独立文件读不到时回退到旧档（迁移）。
+  const savedLayout = await ipc.loadWorkspaces().catch(() => null);
+  const layout = savedLayout ?? (legacy && Array.isArray(legacy.workspaces) ? legacy : null);
+  const restoredLayout = layout ? restoreWorkspaces(layout) : false;
+  if (layout && layout === savedLayout && !restoredLayout) await ipc.backupState('workspaces').catch(() => {});
+  const savedVisited = await ipc.loadVisited().catch(() => null);
+  const visited = savedVisited ?? (legacy && Array.isArray(legacy.visited) ? legacy : null);
+  if (visited) restoreVisited(visited);
+  if (!restoredLayout) store.workspaces = defaultWorkspaces();
+  // 从旧档迁出来的那两份还没落过盘：写一次，之后 state.json 里不再带它们。
+  if ((!savedLayout && layout) || (!savedVisited && visited)) scheduleSave();
   for (const workspace of store.workspaces) ensureInvariants(workspace, store.home);
   syncPlaceTabs();
   // 语言先定下来：下面所有绘制（含异步回调里的）都按它走。

@@ -129,7 +129,7 @@ const newGroupRows = (): RowSpec[] =>
     desc: t(desc),
   }));
 
-let appInfo: AppInfo = { version: '—', statePath: '' };
+let appInfo: AppInfo = { version: '—', dataPath: '' };
 /** 过滤框里的词：只活在这一次会话里，不进 state.json。 */
 let query = '';
 /** 当前所在模块：只在这一次会话里记——打开设置总落在「外观」。 */
@@ -1068,7 +1068,7 @@ function appsModule(): ModuleSpec {
 }
 
 function dataModule(): ModuleSpec {
-  const statePath = appInfo.statePath ? pretty(appInfo.statePath, store.home) : t('加载中…');
+  const dataPath = appInfo.dataPath ? pretty(appInfo.dataPath, store.home) : t('加载中…');
   return {
     id: 'data',
     name: t('数据与关于'),
@@ -1082,7 +1082,7 @@ function dataModule(): ModuleSpec {
           {
             kind: 'link',
             title: t('数据位置'),
-            desc: esc(statePath),
+            desc: esc(dataPath),
             mono: true,
             attrs: 'data-reveal-state="1"',
             arrow: false,
@@ -1091,7 +1091,7 @@ function dataModule(): ModuleSpec {
           {
             kind: 'link',
             title: t('重置所有设置'),
-            desc: t('清空全部设置，重启后回到默认；磁盘上的文件不动。'),
+            desc: t('清空全部设置，重启后回到默认；工作区、访问记录与磁盘上的文件都不受影响。'),
             attrs: 'data-reset-state="1"',
             arrow: false,
             danger: true,
@@ -1821,12 +1821,12 @@ export function setAgentCommand(value: string): void {
   scheduleSave();
 }
 
-/** 数据位置：在 Finder 中显示 state.json。 */
+/** 数据位置：在 Finder 中显示数据目录（偏好、布局、访问记录三份文件都在里面）。 */
 export function revealStateFile(): void {
-  if (appInfo.statePath) void ipc.reveal(appInfo.statePath).catch(() => {});
+  if (appInfo.dataPath) void ipc.reveal(appInfo.dataPath).catch(() => {});
 }
 
-/** 重置：删掉 state.json 并停止本次会话的写回，重启后回到默认状态。 */
+/** 重置：删掉偏好那份并停止本次会话的写回，重启后回到默认设置；布局与访问记录不动。 */
 export async function resetAll(): Promise<boolean> {
   try {
     await ipc.resetState();

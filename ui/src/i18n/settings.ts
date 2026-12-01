@@ -244,7 +244,8 @@ const en: Record<string, string | [string, string]> = {
   '数据位置': 'Data Location',
   '在 Finder 中显示 ›': 'Show in Finder ›',
   '重置所有设置': 'Reset All Settings',
-  '清空全部设置，重启后回到默认；磁盘上的文件不动。': 'Clears every setting; defaults return after a restart. Files on disk are untouched.',
+  '清空全部设置，重启后回到默认；工作区、访问记录与磁盘上的文件都不受影响。':
+    'Clears every setting; defaults return after a restart. Workspaces, visit history and files on disk are untouched.',
   '重置…': 'Reset…',
   '关于': 'About',
   '版本': 'Version',

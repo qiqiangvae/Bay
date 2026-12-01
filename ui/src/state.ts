@@ -585,7 +585,6 @@ function serializePage(page: Page) {
 export function serializeState() {
   return {
     version: 1,
-    activeWorkspaceId: ws()?.id ?? null,
     showHidden: store.showHidden,
     skipSearchNoise: store.skipSearchNoise,
     searchIgnore: store.searchIgnore,
@@ -638,8 +637,15 @@ export function serializeState() {
     locNetwork: store.locNetwork,
     locVolumes: store.locVolumes,
     locTrash: store.locTrash,
-    visited: store.visited.slice(0, VISITED_LIMIT),
     lastVersion: store.lastVersion,
+  };
+}
+
+/** 布局：工作区 / 面板区 / 标签与历史。每次导航都会变，所以单独一份文件。 */
+export function serializeWorkspaces() {
+  return {
+    version: 1,
+    activeWorkspaceId: ws()?.id ?? null,
     workspaces: store.workspaces.map((w) => ({
       id: w.id,
       name: w.name,
@@ -653,8 +659,15 @@ export function serializeState() {
   };
 }
 
+/** 记忆目录：快捷搜索的 z 式候选，自动累积、可以整份丢掉。 */
+export function serializeVisited() {
+  return { version: 1, visited: store.visited.slice(0, VISITED_LIMIT) };
+}
+
 let saveTimer: number | undefined;
 let saveFrozen = false;
+/** 上一次写回的内容：没变的那份不重写，「浏览目录」不该碰偏好那份文件。 */
+const lastSaved = { prefs: '', layout: '', visited: '' };
 
 export function freezeSaves(): void {
   saveFrozen = true;
@@ -664,13 +677,27 @@ export function freezeSaves(): void {
   }
 }
 
+function persist(slot: keyof typeof lastSaved, value: unknown, send: (value: unknown) => Promise<void>): void {
+  const json = JSON.stringify(value);
+  if (json === lastSaved[slot]) return;
+  lastSaved[slot] = json;
+  void send(value).catch((err) => console.error('保存状态失败', err));
+}
+
+function flushSaves(): void {
+  if (saveFrozen) return;
+  persist('prefs', serializeState(), (value) => ipc.saveState(value));
+  persist('layout', serializeWorkspaces(), (value) => ipc.saveWorkspaces(value));
+  persist('visited', serializeVisited(), (value) => ipc.saveVisited(value));
+}
+
 export function scheduleSave(): void {
-  // 重置设置后不再写回，否则重启前又把 state.json 写回来了。
+  // 重置设置后不再写回，否则重启前又把偏好那份写回来了。
   if (saveFrozen) return;
   if (saveTimer !== undefined) window.clearTimeout(saveTimer);
   saveTimer = window.setTimeout(() => {
     saveTimer = undefined;
-    void ipc.saveState(serializeState()).catch((err) => console.error('保存状态失败', err));
+    flushSaves();
   }, 400);
 }
 
@@ -801,48 +828,14 @@ function parseVisited(raw: unknown): VisitedDir[] {
   return out;
 }
 
-export function restoreState(raw: unknown): boolean {
+/** 读回偏好（state.json）；版本不认识时返回 false，调用方按默认值启动。 */
+export function restorePrefs(raw: unknown): boolean {
   if (!raw || typeof raw !== 'object') return false;
   const data = raw as Record<string, unknown>;
   if (data.version !== 1) return false;
 
   const pick = <T extends string>(all: T[], raw: unknown, fallback: T): T =>
     all.includes(raw as T) ? (raw as T) : fallback;
-  const list = Array.isArray(data.workspaces) ? data.workspaces : [];
-  const workspaces: Workspace[] = [];
-
-  for (const item of list) {
-    if (!item || typeof item !== 'object') continue;
-    const raw = item as Record<string, unknown>;
-    const pages: Page[] = [];
-    const rawPages = Array.isArray(raw.pages) ? raw.pages : [];
-    for (const rawPage of rawPages) {
-      const page = parsePage(rawPage, store.home);
-      if (page && !pages.some((p) => p.id === page.id)) pages.push(page);
-    }
-    if (!pages.length) continue;
-    const color: SpaceColor = COLORS.includes(raw.color as string) ? (raw.color as SpaceColor) : 'blue';
-    const ids = new Set(pages.map((page) => page.id));
-    // 旧格式只有一棵 layout：包成单面板区。
-    const groups = normalizeGroupList(Array.isArray(raw.groups) ? raw.groups : raw.layout, ids, pages[0].id);
-    const rawActive = typeof raw.activeGroup === 'number' && Number.isFinite(raw.activeGroup) ? Math.trunc(raw.activeGroup) : 0;
-    const activeGroup = Math.max(0, Math.min(rawActive, groups.length - 1));
-    const displayed = L.paneIds(groups[activeGroup].node);
-    const focused = typeof raw.focused === 'string' && displayed.includes(raw.focused) ? raw.focused : displayed[0];
-    const prevFocus = typeof raw.prevFocus === 'string' && displayed.includes(raw.prevFocus) ? raw.prevFocus : focused;
-    workspaces.push({
-      id: typeof raw.id === 'string' && raw.id ? raw.id : `ws_${workspaces.length}`,
-      name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : t('工作区 {n}', { n: workspaces.length + 1 }),
-      color,
-      pages,
-      groups,
-      activeGroup,
-      focused,
-      prevFocus,
-    });
-  }
-
-  // 设置先读回：布局全坏时只该降级工作区，主题 / 侧栏宽度这些不该跟着回默认。
   store.showHidden = data.showHidden === true;
   // 默认开：字段缺失按开处理。
   store.skipSearchNoise = data.skipSearchNoise !== false;
@@ -919,7 +912,48 @@ export function restoreState(raw: unknown): boolean {
   store.locNetwork = !legacyHidden && data.locNetwork !== false;
   store.locVolumes = !legacyHidden && data.locVolumes !== false;
   store.locTrash = !legacyHidden && data.locTrash !== false;
-  // 一个合法工作区都没有：只降级工作区，返回 false 让调用方装默认状态——设置已经读回来了。
+  return true;
+}
+
+/** 读回工作区布局（workspaces.json）；一个合法工作区都没有时返回 false，调用方装默认工作区。 */
+export function restoreWorkspaces(raw: unknown): boolean {
+  if (!raw || typeof raw !== 'object') return false;
+  const data = raw as Record<string, unknown>;
+  if (data.version !== 1) return false;
+  const list = Array.isArray(data.workspaces) ? data.workspaces : [];
+  const workspaces: Workspace[] = [];
+
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue;
+    const raw = item as Record<string, unknown>;
+    const pages: Page[] = [];
+    const rawPages = Array.isArray(raw.pages) ? raw.pages : [];
+    for (const rawPage of rawPages) {
+      const page = parsePage(rawPage, store.home);
+      if (page && !pages.some((p) => p.id === page.id)) pages.push(page);
+    }
+    if (!pages.length) continue;
+    const color: SpaceColor = COLORS.includes(raw.color as string) ? (raw.color as SpaceColor) : 'blue';
+    const ids = new Set(pages.map((page) => page.id));
+    // 旧格式只有一棵 layout：包成单面板区。
+    const groups = normalizeGroupList(Array.isArray(raw.groups) ? raw.groups : raw.layout, ids, pages[0].id);
+    const rawActive = typeof raw.activeGroup === 'number' && Number.isFinite(raw.activeGroup) ? Math.trunc(raw.activeGroup) : 0;
+    const activeGroup = Math.max(0, Math.min(rawActive, groups.length - 1));
+    const displayed = L.paneIds(groups[activeGroup].node);
+    const focused = typeof raw.focused === 'string' && displayed.includes(raw.focused) ? raw.focused : displayed[0];
+    const prevFocus = typeof raw.prevFocus === 'string' && displayed.includes(raw.prevFocus) ? raw.prevFocus : focused;
+    workspaces.push({
+      id: typeof raw.id === 'string' && raw.id ? raw.id : `ws_${workspaces.length}`,
+      name: typeof raw.name === 'string' && raw.name.trim() ? raw.name.trim() : t('工作区 {n}', { n: workspaces.length + 1 }),
+      color,
+      pages,
+      groups,
+      activeGroup,
+      focused,
+      prevFocus,
+    });
+  }
+
   if (!workspaces.length) return false;
   store.workspaces = workspaces;
   const activeId = typeof data.activeWorkspaceId === 'string' ? data.activeWorkspaceId : '';
@@ -927,6 +961,12 @@ export function restoreState(raw: unknown): boolean {
   store.wsIndex = index >= 0 ? index : 0;
   for (const w of store.workspaces) ensureInvariants(w, store.home);
   return true;
+}
+
+/** 读回记忆目录（visited.json）；坏条目单条丢掉，整份不因此作废。 */
+export function restoreVisited(raw: unknown): void {
+  if (!raw || typeof raw !== 'object') return;
+  store.visited = parseVisited((raw as Record<string, unknown>).visited);
 }
 
 /** 首次启动的默认工作区：家目录一个固定标签，单面板。标签与面板 1:1，不留没有面板的临时页。 */

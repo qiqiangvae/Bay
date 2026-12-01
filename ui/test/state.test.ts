@@ -22,6 +22,13 @@ beforeAll(async () => {
   state.store.home = '/Users/test';
 });
 
+/** 老版 state.json 一份装三样：测试也按那个形态喂，与启动时的迁移路径一致。 */
+function restore(raw: Record<string, unknown>): boolean {
+  state.restorePrefs(raw);
+  state.restoreVisited(raw);
+  return state.restoreWorkspaces(raw);
+}
+
 const pages = [
   { id: 'p1', kind: 'dir', path: '~/Desktop', pinned: true, hist: ['~/Desktop'], idx: 0, mode: 'list', sort: { key: 'name', dir: 1 } },
   { id: 'p2', kind: 'dir', path: '~/Downloads', pinned: false, hist: ['~/Downloads'], idx: 0, mode: 'list', sort: { key: 'name', dir: 1 } },
@@ -30,7 +37,7 @@ const pages = [
 
 describe('state.json', () => {
   it('wraps a legacy single layout into one panel area', () => {
-    const ok = state.restoreState({
+    const ok = restore({
       version: 1,
       activeWorkspaceId: 'ws_old',
       workspaces: [
@@ -56,7 +63,7 @@ describe('state.json', () => {
   });
 
   it('reads groups + activeGroup and clamps a bad activeGroup', () => {
-    const ok = state.restoreState({
+    const ok = restore({
       version: 1,
       workspaces: [
         {
@@ -80,7 +87,7 @@ describe('state.json', () => {
   });
 
   it('默认标签的来源随 state.json 往返，旧版「位置」总开关关掉时迁移成全关', () => {
-    const ok = state.restoreState({
+    const ok = restore({
       version: 1,
       showLocations: false,
       workspaces: [
@@ -101,7 +108,7 @@ describe('state.json', () => {
     const page = state.store.workspaces[0].pages[0];
     expect(page.origin).toBe('place');
     expect(page.pinName).toBe('主目录');
-    const saved = state.serializeState() as { workspaces: { pages: Record<string, unknown>[] }[] };
+    const saved = state.serializeWorkspaces() as { workspaces: { pages: Record<string, unknown>[] }[] };
     expect(saved.workspaces[0].pages[0].origin).toBe('place');
   });
 
@@ -137,11 +144,11 @@ describe('state.json', () => {
   });
 
   it('persists groups + activeGroup instead of the old layout field', () => {
-    state.restoreState({
+    restore({
       version: 1,
       workspaces: [{ id: 'ws_save', name: '存盘', color: 'blue', activeGroup: 0, focused: 'p1', prevFocus: 'p1', groups: [{ type: 'pane', page: 'p1' }], pages: [pages[0], pages[1]] }],
     });
-    const saved = state.serializeState() as Record<string, unknown>;
+    const saved = state.serializeWorkspaces() as Record<string, unknown>;
     const workspace = (saved.workspaces as Record<string, unknown>[])[0];
     expect(workspace.groups).toEqual([{ color: 'blue', node: { type: 'pane', page: 'p1' } }]);
     expect(workspace.activeGroup).toBe(0);
@@ -154,7 +161,7 @@ describe('state.json', () => {
       version: 1,
       workspaces: [{ id: 'ws_size', name: '尺寸', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ type: 'pane', page: 'p1' }], pages: [pages[0]] }],
     };
-    expect(state.restoreState({ ...base, sidebarWidth: 900, colWidths: { date: 10, size: 999, kind: 'x' } })).toBe(true);
+    expect(restore({ ...base, sidebarWidth: 900, colWidths: { date: 10, size: 999, kind: 'x' } })).toBe(true);
     expect(state.store.sidebarWidth).toBe(420);
     const saved = state.serializeState() as Record<string, unknown>;
     expect(saved.sidebarWidth).toBe(420);
@@ -167,7 +174,7 @@ describe('state.json', () => {
       version: 1,
       workspaces: [{ id: 'ws_edit', name: '编辑', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ type: 'pane', page: 'p1' }], pages: [pages[0]] }],
     };
-    expect(state.restoreState({ ...base, doubleClickEdit: ['md', 'bogus', 3], doubleClickPatterns: '*.draft\r\nnotes-*\r' })).toBe(true);
+    expect(restore({ ...base, doubleClickEdit: ['md', 'bogus', 3], doubleClickPatterns: '*.draft\r\nnotes-*\r' })).toBe(true);
     expect(state.store.doubleClickEdit).toEqual(['md']);
     expect(state.store.doubleClickPatterns).toBe('*.draft\nnotes-*\n');
     const saved = state.serializeState() as Record<string, unknown>;
@@ -175,7 +182,7 @@ describe('state.json', () => {
     expect(saved.doubleClickPatterns).toBe('*.draft\nnotes-*\n');
 
     // 没写这两个字段：类型族空数组、通配空串，双击照旧交给系统。
-    expect(state.restoreState(base)).toBe(true);
+    expect(restore(base)).toBe(true);
     expect(state.store.doubleClickEdit).toEqual([]);
     expect(state.store.doubleClickPatterns).toBe('');
   });
@@ -185,7 +192,7 @@ describe('state.json', () => {
       version: 1,
       workspaces: [{ id: 'ws_ng', name: '新建', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ type: 'pane', page: 'p1' }], pages: [pages[0]] }],
     };
-    expect(state.restoreState({ ...base, newGroupMode: 'path', newGroupPath: '~/Projects/Aurora' })).toBe(true);
+    expect(restore({ ...base, newGroupMode: 'path', newGroupPath: '~/Projects/Aurora' })).toBe(true);
     expect(state.store.newGroupMode).toBe('path');
     expect(state.store.newGroupPath).toBe('/Users/test/Projects/Aurora');
     const saved = state.serializeState() as Record<string, unknown>;
@@ -193,24 +200,24 @@ describe('state.json', () => {
     expect(saved.newGroupPath).toBe('~/Projects/Aurora');
 
     // 缺字段 / 非法值：模式回「从当前路径」，不是绝对路径的自定义路径丢掉。
-    expect(state.restoreState({ ...base, newGroupMode: 'bogus', newGroupPath: 'relative/path' })).toBe(true);
+    expect(restore({ ...base, newGroupMode: 'bogus', newGroupPath: 'relative/path' })).toBe(true);
     expect(state.store.newGroupMode).toBe('current');
     expect(state.store.newGroupPath).toBe('');
   });
 
   it('欢迎页按壳页读回', () => {
-    const ok = state.restoreState({
+    const ok = restore({
       version: 1,
       workspaces: [{ id: 'ws_w', name: '欢迎', color: 'blue', focused: 'w1', prevFocus: 'w1', groups: [{ type: 'pane', page: 'w1' }], pages: [{ id: 'w1', kind: 'welcome', pinned: false }] }],
     });
     expect(ok).toBe(true);
     expect(state.store.workspaces[0].pages[0].kind).toBe('welcome');
-    const saved = state.serializeState() as { workspaces: { pages: Record<string, unknown>[] }[] };
+    const saved = state.serializeWorkspaces() as { workspaces: { pages: Record<string, unknown>[] }[] };
     expect(saved.workspaces[0].pages[0]).toMatchObject({ id: 'w1', kind: 'welcome' });
   });
 
   it('换目录前先撤掉上一次还没跑完的列目录请求', () => {
-    state.restoreState({
+    restore({
       version: 1,
       workspaces: [{ id: 'ws_load', name: '列目录', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ type: 'pane', page: 'p1' }], pages: [pages[0]] }],
     });
@@ -229,12 +236,12 @@ describe('state.json', () => {
   });
 
   it('refuses an unknown version so the caller can back it up first', () => {
-    expect(state.restoreState({ version: 2, workspaces: [] })).toBe(false);
+    expect(restore({ version: 2, workspaces: [] })).toBe(false);
   });
 
   it('keeps settings when every workspace fails to validate', () => {
     // 布局整个坏掉时只降级工作区：主题与侧栏宽度是用户偏好，不能跟着回默认。
-    const ok = state.restoreState({
+    const ok = restore({
       version: 1,
       theme: 'dark',
       sidebarWidth: 300,
@@ -249,9 +256,9 @@ describe('state.json', () => {
 
   it('工具栏与状态栏的收放状态跟着设置一起读写', () => {
     // 字段缺失＝没藏过（默认显示两栏）。
-    state.restoreState({ version: 1, workspaces: [] });
+    restore({ version: 1, workspaces: [] });
     expect(state.store.hideChrome).toBe(false);
-    state.restoreState({ version: 1, hideChrome: true, workspaces: [] });
+    restore({ version: 1, hideChrome: true, workspaces: [] });
     expect(state.store.hideChrome).toBe(true);
     expect(state.serializeState()).toMatchObject({ hideChrome: true });
   });
@@ -261,12 +268,12 @@ describe('state.json', () => {
       version: 1,
       workspaces: [{ id: 'ws_skin', name: '主题', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ type: 'pane', page: 'p1' }], pages: [pages[0]] }],
     };
-    expect(state.restoreState(base)).toBe(true);
+    expect(restore(base)).toBe(true);
     expect(state.store.theme).toBe('system');
     expect(state.store.skin).toBe('native');
     expect(state.store.glass).toBe('regular');
 
-    expect(state.restoreState({ ...base, theme: 'dark', skin: 'glass', glass: 'clear' })).toBe(true);
+    expect(restore({ ...base, theme: 'dark', skin: 'glass', glass: 'clear' })).toBe(true);
     expect(state.store.theme).toBe('dark');
     expect(state.store.skin).toBe('glass');
     expect(state.store.glass).toBe('clear');
@@ -275,7 +282,7 @@ describe('state.json', () => {
     expect(saved.glass).toBe('clear');
 
     // 未知值回落默认主题与默认档位，不连带重置明暗
-    expect(state.restoreState({ ...base, theme: 'dark', skin: 'nope', glass: 'nope' })).toBe(true);
+    expect(restore({ ...base, theme: 'dark', skin: 'nope', glass: 'nope' })).toBe(true);
     expect(state.store.theme).toBe('dark');
     expect(state.store.skin).toBe('native');
     expect(state.store.glass).toBe('regular');
@@ -286,12 +293,12 @@ describe('state.json', () => {
       version: 1,
       workspaces: [{ id: 'ws_apps', name: '应用', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ type: 'pane', page: 'p1' }], pages: [pages[0]] }],
     };
-    expect(state.restoreState(base)).toBe(true);
+    expect(restore(base)).toBe(true);
     // 没选过：空串表示自动取第一个可用项。
     expect(state.store.terminalApp).toBe('');
     expect(state.store.editorApp).toBe('');
 
-    expect(state.restoreState({ ...base, terminalApp: 'com.googlecode.iterm2', editorApp: 'dev.zed.Zed' })).toBe(true);
+    expect(restore({ ...base, terminalApp: 'com.googlecode.iterm2', editorApp: 'dev.zed.Zed' })).toBe(true);
     expect(state.store.terminalApp).toBe('com.googlecode.iterm2');
     expect(state.store.editorApp).toBe('dev.zed.Zed');
     const saved = state.serializeState() as Record<string, unknown>;
@@ -299,7 +306,7 @@ describe('state.json', () => {
     expect(saved.editorApp).toBe('dev.zed.Zed');
 
     // 坏值回空串，交给回退逻辑，不把整份状态判为损坏。
-    expect(state.restoreState({ ...base, terminalApp: 42 })).toBe(true);
+    expect(restore({ ...base, terminalApp: 42 })).toBe(true);
     expect(state.store.terminalApp).toBe('');
   });
 
@@ -308,7 +315,7 @@ describe('state.json', () => {
       version: 1,
       workspaces: [{ id: 'ws_size', name: '尺寸', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ type: 'pane', page: 'p1' }], pages: [pages[0]] }],
     };
-    expect(state.restoreState(base)).toBe(true);
+    expect(restore(base)).toBe(true);
     expect(state.store.sidebarWidth).toBe(246);
   });
 
@@ -320,16 +327,16 @@ describe('state.json', () => {
       ],
     };
     // 老文件没有这个字段：按开处理，规则用默认那 7 项。
-    expect(state.restoreState(base)).toBe(true);
+    expect(restore(base)).toBe(true);
     expect(state.store.skipSearchNoise).toBe(true);
     expect(state.store.searchIgnore).toBe(state.DEFAULT_SEARCH_IGNORE);
     // 老文件开关关着、又没有规则：迁移成空规则（不过滤）。
-    expect(state.restoreState({ ...base, skipSearchNoise: false })).toBe(true);
+    expect(restore({ ...base, skipSearchNoise: false })).toBe(true);
     expect(state.store.skipSearchNoise).toBe(false);
     expect(state.store.searchIgnore).toBe('');
     expect((state.serializeState() as Record<string, unknown>).skipSearchNoise).toBe(false);
     // 有规则就用规则：换行统一成 \n，原样写回。
-    expect(state.restoreState({ ...base, searchIgnore: '*.log\r\nBUILD/' })).toBe(true);
+    expect(restore({ ...base, searchIgnore: '*.log\r\nBUILD/' })).toBe(true);
     expect(state.store.searchIgnore).toBe('*.log\nBUILD/');
     expect((state.serializeState() as Record<string, unknown>).searchIgnore).toBe('*.log\nBUILD/');
   });
@@ -339,10 +346,10 @@ describe('state.json', () => {
       version: 1,
       workspaces: [{ id: 'ws_icon', name: '图标', color: 'blue', focused: 'p1', prevFocus: 'p1', pages: [pages[0]] }],
     };
-    expect(state.restoreState({ ...base, icon: 'leaf' })).toBe(true);
+    expect(restore({ ...base, icon: 'leaf' })).toBe(true);
     expect(state.store.icon).toBe('leaf');
     // 老文件没有这个字段、或者写了不认识的样式，都回到默认
-    expect(state.restoreState({ ...base, icon: 'nope' })).toBe(true);
+    expect(restore({ ...base, icon: 'nope' })).toBe(true);
     expect(state.store.icon).toBe('bay');
   });
 
@@ -351,13 +358,13 @@ describe('state.json', () => {
       version: 1,
       workspaces: [{ id: 'ws_palette', name: '配色', color: 'blue', focused: 'p1', prevFocus: 'p1', pages: [pages[0]] }],
     };
-    expect(state.restoreState({ ...base, iconPalette: 'peach' })).toBe(true);
+    expect(restore({ ...base, iconPalette: 'peach' })).toBe(true);
     expect(state.store.iconPalette).toBe('peach');
     expect((state.serializeState() as Record<string, unknown>).iconPalette).toBe('peach');
     // 没写这个字段、或者写了不认识的值，都回到默认的纸白
-    expect(state.restoreState({ ...base })).toBe(true);
+    expect(restore({ ...base })).toBe(true);
     expect(state.store.iconPalette).toBe('paper');
-    expect(state.restoreState({ ...base, iconPalette: 'nope' })).toBe(true);
+    expect(restore({ ...base, iconPalette: 'nope' })).toBe(true);
     expect(state.store.iconPalette).toBe('paper');
   });
 });
@@ -365,7 +372,7 @@ describe('state.json', () => {
 
 describe('固定标签的持久化', () => {
   it('keeps fixed path and name, and drops them on temp pages', () => {
-    const ok = state.restoreState({
+    const ok = restore({
       version: 1,
       workspaces: [
         {
@@ -393,7 +400,7 @@ describe('固定标签的持久化', () => {
     expect(w.pages.find((p) => p.id === 'p1')?.pinPath).toBe('/Users/test/Desktop');
     expect(w.pages.find((p) => p.id === 'p1')?.pinName).toBe('桌面');
     expect(w.pages.find((p) => p.id === 'p2')?.pinPath).toBe('');
-    const saved = state.serializeState() as Record<string, unknown>;
+    const saved = state.serializeWorkspaces() as Record<string, unknown>;
     const savedWorkspace = (saved.workspaces as Record<string, unknown>[])[0];
     const savedPages = savedWorkspace.pages as Record<string, unknown>[];
     expect(savedPages.find((p) => p.id === 'p1')?.pinPath).toBe('~/Desktop');
@@ -402,7 +409,7 @@ describe('固定标签的持久化', () => {
   });
 
   it('falls back to the current path for old fixed tags', () => {
-    const ok = state.restoreState({
+    const ok = restore({
       version: 1,
       workspaces: [
         {
@@ -438,13 +445,13 @@ describe('固定标签的持久化', () => {
         },
       ],
     };
-    expect(state.restoreState(base)).toBe(true);
+    expect(restore(base)).toBe(true);
     expect(state.store.pinPathStyle).toBe('fold');
-    expect(state.restoreState({ ...base, pinPathStyle: 'initial' })).toBe(true);
+    expect(restore({ ...base, pinPathStyle: 'initial' })).toBe(true);
     expect(state.store.pinPathStyle).toBe('initial');
     const saved = state.serializeState() as Record<string, unknown>;
     expect(saved.pinPathStyle).toBe('initial');
-    expect(state.restoreState({ ...base, pinPathStyle: 'nope' })).toBe(true);
+    expect(restore({ ...base, pinPathStyle: 'nope' })).toBe(true);
     expect(state.store.pinPathStyle).toBe('fold');
   });
 
@@ -454,7 +461,7 @@ describe('固定标签的持久化', () => {
       activeWorkspaceId: 'ws_old',
       workspaces: [{ id: 'ws_old', name: '旧的', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ color: 'blue', node: { type: 'pane', page: 'p1' } }], activeGroup: 0, pages }],
     };
-    expect(state.restoreState(base)).toBe(true);
+    expect(restore(base)).toBe(true);
     expect(state.store.listDensity).toBe('normal');
     expect(state.store.listTextSize).toBe('normal');
     expect(state.store.listFontWeight).toBe('regular');
@@ -464,7 +471,7 @@ describe('固定标签的持久化', () => {
     // 常规就是 500（细 400 / 常规 500 / 加粗 600）。
     expect(state.listFontWeight()).toBe(500);
 
-    expect(state.restoreState({ ...base, listDensity: 'comfy', listTextSize: 'nope', listFontWeight: 'bold', fontFamily: ' "Songti SC" ' })).toBe(true);
+    expect(restore({ ...base, listDensity: 'comfy', listTextSize: 'nope', listFontWeight: 'bold', fontFamily: ' "Songti SC" ' })).toBe(true);
     expect(state.store.listDensity).toBe('comfy');
     expect(state.store.listTextSize).toBe('normal');
     expect(state.store.listFontWeight).toBe('bold');
@@ -477,7 +484,7 @@ describe('固定标签的持久化', () => {
       listFontWeight: 'bold',
       fontFamily: 'Songti SC',
     });
-    expect(state.restoreState({ ...base, listFontWeight: 'nope' })).toBe(true);
+    expect(restore({ ...base, listFontWeight: 'nope' })).toBe(true);
     expect(state.store.listFontWeight).toBe('regular');
     expect(state.listFontWeight()).toBe(500);
   });
@@ -497,7 +504,7 @@ describe('固定标签的持久化', () => {
 
 describe('非目录页读回', () => {
   it('Agent 页与结果页保留种类，不补路径与历史', () => {
-    const ok = state.restoreState({
+    const ok = restore({
       version: 1,
       activeWorkspaceId: 'ws_a',
       workspaces: [
@@ -536,7 +543,7 @@ describe('非目录页读回', () => {
 
 describe('Agent 与翻译设置的读回', () => {
   it('缺字段按默认值，非法值各回默认', () => {
-    const ok = state.restoreState({
+    const ok = restore({
       version: 1,
       workspaces: [{ id: 'ws_x', name: 'X', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ type: 'pane', page: 'p1' }], pages: [pages[0]] }],
     });
@@ -550,7 +557,7 @@ describe('Agent 与翻译设置的读回', () => {
   });
 
   it('常用语言去重留三项、允许清空，启动命令被清洗', () => {
-    const ok = state.restoreState({
+    const ok = restore({
       version: 1,
       agentCommand: '  npx\u0000 -y  agent ',
       translateLang: 'ko',
@@ -569,7 +576,7 @@ describe('Agent 与翻译设置的读回', () => {
     expect(state.store.translateRules).toBe('术语按 GLOSSARY 统一');
     expect(state.store.compareOpenPlace).toBe('ownGroup');
 
-    const empty = state.restoreState({
+    const empty = restore({
       version: 1,
       translateQuickLangs: [],
       workspaces: [{ id: 'ws_z', name: 'Z', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ type: 'pane', page: 'p1' }], pages: [pages[0]] }],
@@ -583,7 +590,7 @@ describe('Agent 页的面板绑定', () => {
   const codex = 'npx -y @agentclientprotocol/codex-acp';
 
   it('agent 随 state.json 往返；空的省略', () => {
-    const ok = state.restoreState({
+    const ok = restore({
       version: 1,
       workspaces: [
         {
@@ -603,7 +610,7 @@ describe('Agent 页的面板绑定', () => {
     expect(bound.agent).toBe(codex);
     expect(loose.agent).toBeUndefined();
 
-    const saved = state.serializeState() as { workspaces: { pages: Record<string, unknown>[] }[] };
+    const saved = state.serializeWorkspaces() as { workspaces: { pages: Record<string, unknown>[] }[] };
     const savedPages = saved.workspaces[0].pages;
     expect(savedPages.find((page) => page.id === 'a1')?.agent).toBe(codex);
     expect('agent' in (savedPages.find((page) => page.id === 'a2') ?? {})).toBe(false);
@@ -636,5 +643,28 @@ describe('演示字号', () => {
     expect(state.stepDemoFontSize(20, 1)).toBe(22);
     expect(state.stepDemoFontSize(24, 1)).toBe(24);
     expect(state.stepDemoFontSize(19, 1)).toBe(18);
+  });
+
+  it('三份文件各管一段：偏好那份不再带布局与访问记录', () => {
+    restore({
+      version: 1,
+      workspaces: [{ id: 'ws_split', name: '拆', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ type: 'pane', page: 'p1' }], pages: [pages[0]] }],
+      visited: [{ path: '/Users/test/Go', hits: 2, at: 1 }],
+    });
+    const prefs = state.serializeState() as Record<string, unknown>;
+    expect('workspaces' in prefs).toBe(false);
+    expect('visited' in prefs).toBe(false);
+    expect('activeWorkspaceId' in prefs).toBe(false);
+    const layout = state.serializeWorkspaces() as Record<string, unknown>;
+    expect('visited' in layout).toBe(false);
+    expect('showHidden' in layout).toBe(false);
+    expect(layout.activeWorkspaceId).toBe('ws_split');
+    const visited = state.serializeVisited() as Record<string, unknown>;
+    expect('workspaces' in visited).toBe(false);
+    expect(visited.visited).toHaveLength(1);
+
+    // 记忆文件自己读回：相对路径与坏条目丢掉，重复路径去重。
+    state.restoreVisited({ version: 1, visited: [{ path: 'relative', hits: 9, at: 2 }, { path: '/Users/test/A', hits: 3, at: 2 }, { path: '/Users/test/A', hits: 1, at: 1 }] });
+    expect(state.store.visited).toEqual([{ path: '/Users/test/A', hits: 3, at: 2 }]);
   });
 });

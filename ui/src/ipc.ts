@@ -226,8 +226,14 @@ export const ipc = {
   imageData: (path: string) => invoke<{ dataUrl: string; bytes: number }>('image_data', { path }),
   saveState: (state: unknown) => invoke<void>('save_state', { state }),
   loadState: () => invoke<unknown | null>('load_state'),
-  /** 读不回来的 state.json 先挪成 .bak：接着会用默认状态写回，不备份就被盖掉。 */
-  backupState: () => invoke<void>('backup_state'),
+  /** 布局单独一份：每次导航都会变，跟设置在同一个文件里会互相拖累。 */
+  saveWorkspaces: (data: unknown) => invoke<void>('save_workspaces', { data }),
+  loadWorkspaces: () => invoke<unknown | null>('load_workspaces'),
+  /** 记忆目录单独一份：自动累积，可随时丢弃。 */
+  saveVisited: (data: unknown) => invoke<void>('save_visited', { data }),
+  loadVisited: () => invoke<unknown | null>('load_visited'),
+  /** 读不回来的那份先挪成 .bak：接着会用默认值写回，不备份就被盖掉。 */
+  backupState: (target: 'state' | 'workspaces' | 'visited') => invoke<void>('backup_state', { target }),
   appInfo: () => invoke<AppInfo>('app_info'),
   resetState: () => invoke<void>('reset_state'),
   quitApp: () => invoke<void>('quit_app'),

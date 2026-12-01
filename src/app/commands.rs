@@ -480,40 +480,74 @@ pub fn quit_app(app: AppHandle) {
     app.exit(0);
 }
 
-#[tauri::command]
-pub fn save_state(app: State<'_, AppState>, state: serde_json::Value) -> Result<(), FsError> {
-    let file = app.state_file();
+/// 原子写一份 JSON：先写 `.json.tmp` 再 rename，半途崩了也不会留下半个文件。
+fn write_json(file: &Path, value: &serde_json::Value) -> Result<(), FsError> {
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir).map_err(|e| FsError::from_io(&e, dir.to_str()))?;
     }
-    let json = serde_json::to_vec_pretty(&state)
+    let json = serde_json::to_vec_pretty(value)
         .map_err(|e| FsError::new(ErrorCode::Io, e.to_string(), file.to_str()))?;
     let tmp = file.with_extension("json.tmp");
     std::fs::write(&tmp, json).map_err(|e| FsError::from_io(&e, tmp.to_str()))?;
-    std::fs::rename(&tmp, &file).map_err(|e| FsError::from_io(&e, file.to_str()))?;
+    std::fs::rename(&tmp, file).map_err(|e| FsError::from_io(&e, file.to_str()))?;
     Ok(())
 }
 
-/// 首次启动或文件损坏时返回 None；损坏的原文件备份为 `state.json.bak`。
-#[tauri::command]
-pub fn load_state(app: State<'_, AppState>) -> Option<serde_json::Value> {
-    let file = app.state_file();
-    let raw = std::fs::read(&file).ok()?;
+/// 读回一份 JSON：首次启动或解析失败都返回 None；解析失败的原文件备份成 `.json.bak`。
+fn read_json(file: &Path) -> Option<serde_json::Value> {
+    let raw = std::fs::read(file).ok()?;
     match serde_json::from_slice::<serde_json::Value>(&raw) {
         Ok(value) => Some(value),
         Err(err) => {
-            eprintln!("bay: state.json 解析失败（{err}），已备份为 state.json.bak");
-            let _ = std::fs::rename(&file, file.with_extension("json.bak"));
+            eprintln!("bay: {} 解析失败（{err}），已备份为 .json.bak", file.display());
+            let _ = std::fs::rename(file, file.with_extension("json.bak"));
             None
         }
     }
 }
 
-/// 读回失败（版本不认识、结构全坏）时把原文件留一份：接着会用默认状态启动，
-/// 不备份就会在下一次写回时把用户原来的布局整个盖掉。
 #[tauri::command]
-pub fn backup_state(app: State<'_, AppState>) -> Result<(), FsError> {
-    backup_file(&app.state_file())
+pub fn save_state(app: State<'_, AppState>, state: serde_json::Value) -> Result<(), FsError> {
+    write_json(&app.state_file(), &state)
+}
+
+#[tauri::command]
+pub fn load_state(app: State<'_, AppState>) -> Option<serde_json::Value> {
+    read_json(&app.state_file())
+}
+
+/// 布局单独一份：设置是用户改的，布局是操作留下的，重置设置不该把它一起清掉。
+#[tauri::command]
+pub fn save_workspaces(app: State<'_, AppState>, data: serde_json::Value) -> Result<(), FsError> {
+    write_json(&app.workspaces_file(), &data)
+}
+
+#[tauri::command]
+pub fn load_workspaces(app: State<'_, AppState>) -> Option<serde_json::Value> {
+    read_json(&app.workspaces_file())
+}
+
+/// 记忆目录单独一份：它自动累积、也可随时丢弃，不该跟设置绑在一起。
+#[tauri::command]
+pub fn save_visited(app: State<'_, AppState>, data: serde_json::Value) -> Result<(), FsError> {
+    write_json(&app.visited_file(), &data)
+}
+
+#[tauri::command]
+pub fn load_visited(app: State<'_, AppState>) -> Option<serde_json::Value> {
+    read_json(&app.visited_file())
+}
+
+/// 读回失败（版本不认识、结构全坏）时把原文件留一份：接着会用默认状态启动，
+/// 不备份就会在下一次写回时把原来的内容整个盖掉。`target` 走白名单，不接受任意路径。
+#[tauri::command]
+pub fn backup_state(app: State<'_, AppState>, target: String) -> Result<(), FsError> {
+    let file = match target.as_str() {
+        "workspaces" => app.workspaces_file(),
+        "visited" => app.visited_file(),
+        _ => app.state_file(),
+    };
+    backup_file(&file)
 }
 
 fn backup_file(file: &Path) -> Result<(), FsError> {
@@ -570,7 +604,6 @@ pub fn save_text(
     text::save(Path::new(&path), &text, &eol, bom, expect_mtime_ms)
 }
 
-/// 设置页的「数据与关于」：版本号与 state.json 位置。
 /// 编辑页里的图片：本地图片文件 → data URL。只读、只认图片扩展名、单张 8 MiB 上限。
 #[tauri::command]
 pub fn image_data(path: String) -> Result<image::ImageData, FsError> {
@@ -578,14 +611,15 @@ pub fn image_data(path: String) -> Result<image::ImageData, FsError> {
     image::read_data_url(Path::new(&path))
 }
 
-/// 设置页的「数据与关于」：版本号与 state.json 位置。
+/// 设置页的「数据与关于」：版本号与数据目录。
 #[tauri::command]
 pub fn app_info(app: State<'_, AppState>) -> serde_json::Value {
-    let state_path = app.state_file().to_string_lossy().to_string();
-    serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "statePath": state_path })
+    let data_path = app.data_dir().to_string_lossy().to_string();
+    serde_json::json!({ "version": env!("CARGO_PKG_VERSION"), "dataPath": data_path })
 }
 
-/// 重置设置：删掉 state.json 与损坏备份，下次启动回到默认状态。
+/// 重置设置：只删偏好那份（state.json 与损坏备份），下次启动回到默认状态。
+/// 布局与访问记录留在原处——「重置设置」不该清掉工作区和浏览痕迹。
 #[tauri::command]
 pub fn reset_state(app: State<'_, AppState>) -> Result<(), FsError> {
     let file = app.state_file();
@@ -662,6 +696,19 @@ mod tests {
     fn backup_without_a_state_file_is_a_no_op() {
         let tmp = tempfile::tempdir().unwrap();
         backup_file(&tmp.path().join("state.json")).unwrap();
+    }
+
+    #[test]
+    fn json_round_trip_and_corruption_backs_up() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("workspaces.json");
+        let value = serde_json::json!({ "version": 1, "workspaces": [] });
+        write_json(&file, &value).unwrap();
+        assert_eq!(read_json(&file), Some(value));
+        // 半截文件：读不回来，但原文件要留一份，别让下一次写回把它盖掉。
+        std::fs::write(&file, b"{").unwrap();
+        assert_eq!(read_json(&file), None);
+        assert_eq!(std::fs::read(tmp.path().join("workspaces.json.bak")).unwrap(), b"{");
     }
 
     #[test]

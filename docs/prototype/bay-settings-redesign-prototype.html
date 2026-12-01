@@ -850,8 +850,8 @@ function dataModule() {
     keys: ['updateAutoDownload'],
     groups: [
       { title: '数据', rows: [
-        { kind: 'link', t: '数据位置', d: '<span class="mono">~/Library/Application Support/Bay/state.json</span>', act: 'data-reveal', arrow: false, v: () => '在 Finder 中显示 ›' },
-        { kind: 'link', t: '重置所有设置', d: '清空全部设置，重启后回到默认；磁盘上的文件不动。', act: 'data-resetstate', arrow: false, danger: true, v: () => '重置…' },
+        { kind: 'link', t: '数据位置', d: '<span class="mono">~/Library/Application Support/Bay/</span>', act: 'data-reveal', arrow: false, v: () => '在 Finder 中显示 ›' },
+        { kind: 'link', t: '重置所有设置', d: '清空全部设置，重启后回到默认；工作区、访问记录与磁盘上的文件都不受影响。', act: 'data-resetstate', arrow: false, danger: true, v: () => '重置…' },
       ] },
       { title: '关于', rows: [
         { kind: 'row', t: '版本', d: '更新来自 GitHub 上的 Release，与 Homebrew 是同一个包。', c: () => '<span class="val num">0.1.9</span><button class="linkbtn" data-update="1">检查更新</button>' },

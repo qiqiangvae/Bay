@@ -24,7 +24,7 @@ beforeAll(async () => {
 beforeEach(() => {
   vi.useFakeTimers();
   expect(
-    state.restoreState({
+    state.restoreWorkspaces({
       version: 1,
       workspaces: [
         {

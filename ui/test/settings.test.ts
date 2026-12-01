@@ -432,10 +432,10 @@ describe('各模块内容', () => {
   });
 
   it('数据与关于：位置、版本、静默下载与说明', () => {
-    settings.setAppInfo({ version: '0.1.6', statePath: '/Users/test/Library/Application Support/Bay/state.json' });
+    settings.setAppInfo({ version: '0.1.6', dataPath: '/Users/test/Library/Application Support/Bay' });
     settings.setSettingsModule('data');
     const html = settings.settingsPaneHTML('p_settings');
-    expect(html).toContain('~/Library/Application Support/Bay/state.json');
+    expect(html).toContain('~/Library/Application Support/Bay');
     expect(html).toContain('data-reveal-state="1"');
     expect(html).toContain('data-reset-state="1"');
     expect(html).toContain('<h3 class="grptitle">关于</h3>');

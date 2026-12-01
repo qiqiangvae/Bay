@@ -53,9 +53,24 @@ impl AppState {
         format!("{prefix}_{n}")
     }
 
-    /// 架构约定的持久化位置：`~/Library/Application Support/Bay/state.json`。
+    /// 架构约定的持久化目录：`~/Library/Application Support/Bay/`。
+    pub fn data_dir(&self) -> PathBuf {
+        state_dir(&self.home)
+    }
+
+    /// 偏好：主题、字体、搜索规则这些用户显式改过的值。
     pub fn state_file(&self) -> PathBuf {
-        state_dir(&self.home).join("state.json")
+        self.data_dir().join("state.json")
+    }
+
+    /// 布局：工作区 / 面板区 / 标签 / 历史，每次导航都会变。
+    pub fn workspaces_file(&self) -> PathBuf {
+        self.data_dir().join("workspaces.json")
+    }
+
+    /// 记忆目录：快捷搜索的 z 式候选，自动累积。
+    pub fn visited_file(&self) -> PathBuf {
+        self.data_dir().join("visited.json")
     }
 }
 
