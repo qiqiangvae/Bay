@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { scanTables, tableHTML } from '../src/markdown';
+import { cellRanges, cellText, scanTables, tableHTML } from '../src/markdown';
 
 describe('scanTables', () => {
   it('认出表头 + 分隔行 + 表体', () => {
@@ -42,5 +42,36 @@ describe('tableHTML', () => {
       '<table><tr><th><strong>粗</strong></th><th><code>a&lt;b</code></th></tr>' +
         '<tr><td><em>斜</em></td><td><span class="cm-link">链</span></td></tr></table>',
     );
+  });
+});
+
+describe('cellRanges', () => {
+  it('首尾管道不算单元格，两侧空白切掉', () => {
+    expect(cellRanges('| 名称 |  值  |')).toEqual([
+      { from: 2, to: 4 },
+      { from: 8, to: 9 },
+    ]);
+  });
+
+  it('转义过的竖线不当分隔符', () => {
+    expect(cellRanges('| a \\| b | c |')).toEqual([
+      { from: 2, to: 8 },
+      { from: 11, to: 12 },
+    ]);
+  });
+
+  it('中间的空单元格留着', () => {
+    expect(cellRanges('| a |  | c |')).toHaveLength(3);
+  });
+});
+
+describe('cellText', () => {
+  it('折成一行、去两侧空白、裸竖线转义', () => {
+    expect(cellText('  a | b  ')).toBe('a \\| b');
+    expect(cellText('a\nb')).toBe('a b');
+  });
+
+  it('已经是转义的竖线不重复加反斜杠', () => {
+    expect(cellText('a \\| b')).toBe('a \\| b');
   });
 });

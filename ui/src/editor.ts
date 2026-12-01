@@ -1,6 +1,5 @@
 import { Compartment, EditorState, type Extension } from '@codemirror/state';
 import {
-  Decoration,
   EditorView,
   ViewPlugin,
   drawSelection,
@@ -10,7 +9,7 @@ import {
   type DecorationSet,
   type ViewUpdate,
 } from '@codemirror/view';
-import { HighlightStyle, StreamLanguage, syntaxHighlighting, syntaxTree } from '@codemirror/language';
+import { HighlightStyle, StreamLanguage, syntaxHighlighting } from '@codemirror/language';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { json } from '@codemirror/lang-json';
 import { yaml } from '@codemirror/lang-yaml';
@@ -23,6 +22,7 @@ import { findBar, findHooks, openFind } from './edsearch';
 import { baseName, esc, pretty } from './format';
 import { I } from './icons';
 import { ipc } from './ipc';
+import { markdownDecorations } from './mddeco';
 import { tableField } from './mdtables';
 import { paneChromeHTML } from './panehead';
 import { store, toFsError, ws } from './state';
@@ -280,115 +280,16 @@ function blockHTML(doc: EditorDoc): string {
 
 /* ============================== CodeMirror 扩展 ============================== */
 
-const HEADING_CLASS = ['cm-h1', 'cm-h2', 'cm-h3', 'cm-h4', 'cm-h5', 'cm-h6'];
-
-type Entry = { from: number; to: number; deco: Decoration };
-
-/** 把 markdown 的结构标记藏起来：光标所在行不藏（否则没法改那个标记）。 */
-function buildDecorations(view: EditorView, rendered: boolean): DecorationSet {
-  const entries: Entry[] = [];
-  const state = view.state;
-  const docOf = state.doc;
-  const cursorLines = new Set<number>();
-  if (!rendered) for (const range of state.selection.ranges) cursorLines.add(docOf.lineAt(range.head).number);
-  // 预览态一律藏；实时态只留住光标所在行——那一行要看得到标记才好改。
-  const keep = (pos: number): boolean => !rendered && cursorLines.has(docOf.lineAt(pos).number);
-  const hide = (from: number, to: number): void => {
-    if (to > from) entries.push({ from, to, deco: Decoration.replace({}) });
-  };
-  const mark = (from: number, to: number, cls: string): void => {
-    if (to > from) entries.push({ from, to, deco: Decoration.mark({ class: cls }) });
-  };
-  const line = (pos: number, cls: string): void => {
-    const start = docOf.lineAt(pos).from;
-    entries.push({ from: start, to: start, deco: Decoration.line({ class: cls }) });
-  };
-
-  for (const range of view.visibleRanges) {
-    syntaxTree(state).iterate({
-      from: range.from,
-      to: range.to,
-      enter: (node) => {
-        const name = node.name;
-        const from = node.from;
-        const to = node.to;
-        if (/^ATXHeading[1-6]$/.test(name)) {
-          line(from, HEADING_CLASS[Number(name.slice(-1)) - 1]);
-          return true;
-        }
-        if (name === 'HeaderMark') {
-          if (!keep(from)) {
-            // 标记后面那个空格一起吃掉，否则标题左边多空一格。
-            const next = to < docOf.length ? docOf.sliceString(to, to + 1) : '';
-            hide(from, next === ' ' ? to + 1 : to);
-          }
-          return true;
-        }
-        if (name === 'EmphasisMark' || name === 'StrikethroughMark' || name === 'CodeMark' || name === 'LinkMark') {
-          if (!keep(from)) hide(from, to);
-          return true;
-        }
-        if (name === 'InlineCode') return mark(from, to, 'cm-code');
-        if (name === 'StrongEmphasis') return mark(from, to, 'cm-strong');
-        if (name === 'Emphasis') return mark(from, to, 'cm-em');
-        if (name === 'Strikethrough') return mark(from, to, 'cm-strike');
-        if (name === 'Link') return mark(from, to, 'cm-link');
-        if (name === 'URL') {
-          if (!keep(from)) hide(from, to);
-          return true;
-        }
-        if (name === 'QuoteMark') {
-          if (!keep(from)) hide(from, to);
-          return true;
-        }
-        if (name === 'Blockquote') {
-          const first = docOf.lineAt(from).number;
-          const last = docOf.lineAt(Math.max(from, to - 1)).number;
-          for (let n = first; n <= last; n++) line(docOf.line(n).from, 'cm-quote');
-          return true;
-        }
-        if (name === 'FencedCode') {
-          const first = docOf.lineAt(from).number;
-          const last = docOf.lineAt(Math.max(from, to - 1)).number;
-          for (let n = first; n <= last; n++) {
-            const lineObj = docOf.line(n);
-            const isMark = (n === first || n === last) && lineObj.text.trimStart().startsWith('```');
-            // 标记行被藏起来时不画底色：块级收起要 StateField，这里不值得为一个空灰条上那套机制。
-            if (isMark && !keep(lineObj.from)) continue;
-            line(lineObj.from, isMark ? 'cm-fence-mark' : 'cm-fence');
-          }
-          return true;
-        }
-        if (name === 'CodeInfo') {
-          if (!keep(from)) hide(from, to);
-          return true;
-        }
-        if (name === 'HorizontalRule') {
-          line(from, 'cm-rule');
-          if (!keep(from)) hide(from, to);
-          return true;
-        }
-        return undefined;
-      },
-    });
-  }
-  entries.sort((a, b) => a.from - b.from || a.to - b.to);
-  return Decoration.set(
-    entries.map((entry) => (entry.from === entry.to ? entry.deco.range(entry.from) : entry.deco.range(entry.from, entry.to))),
-    true,
-  );
-}
-
 function decorationPlugin(rendered: boolean) {
   return ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
       constructor(view: EditorView) {
-        this.decorations = buildDecorations(view, rendered);
+        this.decorations = markdownDecorations(view.state, view.visibleRanges, rendered);
       }
       update(update: ViewUpdate) {
         if (update.docChanged || update.selectionSet || update.viewportChanged) {
-          this.decorations = buildDecorations(update.view, rendered);
+          this.decorations = markdownDecorations(update.view.state, update.view.visibleRanges, rendered);
         }
       }
     },
