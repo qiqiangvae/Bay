@@ -1477,7 +1477,7 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   background: var(--glass-chrome);
   backdrop-filter: var(--glass-blur-lg);
   -webkit-backdrop-filter: var(--glass-blur-lg);
-  box-shadow: inset -1px 0 0 var(--glass-spec), inset 0 1px 0 var(--glass-spec);
+  box-shadow: inset 0 1px 0 var(--glass-spec);
 }
 :root[data-skin="glass"] .main { background: transparent; }
 :root[data-skin="glass"] .wtoolbar {
@@ -1489,16 +1489,18 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 /* 缝里不能只留窗口那层材质板：它按壁纸取色，亮壁纸下会被提亮成一条灰白带。
    铺一层和侧栏/工具栏同一档的玻璃介质，缝才和 chrome 是一个面。 */
 :root[data-skin="glass"] .panes { gap: 8px; padding: 8px; background: var(--glass-chrome); }
+/* 高光只给窗口外沿（工具栏、侧栏顶边）和浮层卡；面板顶边、侧栏右缘是朝内的缝，
+   桌面压到深色时那 1px 白就成了区域之间的分割线。面板的立面靠 --pane-line 与投影交代。 */
 :root[data-skin="glass"] .pane {
   background: var(--glass-pane);
   border: 0.5px solid var(--pane-line);
   border-radius: 12px;
-  box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-spec);
+  box-shadow: var(--glass-shadow);
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
 }
-:root[data-skin="glass"] .pane.focused { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--glass-shadow), inset 0 1px 0 var(--glass-spec); }
-:root[data-skin="glass"] .panes[data-count="1"] .pane.focused { border-color: var(--pane-line); box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-spec); }
+:root[data-skin="glass"] .pane.focused { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--glass-shadow); }
+:root[data-skin="glass"] .panes[data-count="1"] .pane.focused { border-color: var(--pane-line); box-shadow: var(--glass-shadow); }
 :root[data-skin="glass"] .pane:not(.focused) .list { opacity: 0.92; }
 :root[data-skin="glass"] .pathbar,
 :root[data-skin="glass"] .sethead,
