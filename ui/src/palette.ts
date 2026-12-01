@@ -433,12 +433,14 @@ function render(): void {
   const pathMode = isPathQuery(raw);
   const needle = needleOf(raw);
 
-  const groups: { id: PaletteScope; name: string; rows: Row[] }[] = [];
-  if (view.scope === 'all' || view.scope === 'paths') {
-    groups.push({ id: 'paths', name: pathMode ? '路径补全' : '路径与文件', rows: pathRows() });
-  }
-  if (view.scope === 'all' || view.scope === 'settings') groups.push({ id: 'settings', name: '设置', rows: settingRows() });
-  if (view.scope === 'all' || view.scope === 'commands') groups.push({ id: 'commands', name: '命令', rows: commandRows() });
+  // 三档都算：计数只跟输入有关，档位是「看哪一档」不是「算哪一档」——
+  // 只算当前档的话，切到「路径与文件」后面那三档就全变 0，「全部」那个总数也跟着塌。
+  const all: { id: PaletteScope; name: string; rows: Row[] }[] = [
+    { id: 'paths', name: pathMode ? '路径补全' : '路径与文件', rows: pathRows() },
+    { id: 'settings', name: '设置', rows: settingRows() },
+    { id: 'commands', name: '命令', rows: commandRows() },
+  ];
+  const groups = view.scope === 'all' ? all : all.filter((group) => group.id === view.scope);
 
   const flat: Row[] = [];
   let html = '';
@@ -486,10 +488,10 @@ function render(): void {
     html += `<div class="palempty">${t('没有匹配「{q}」的东西。<br>路径打 <b>~</b> 或 <b>/</b> 开头可以逐段补全；<b>⇧Tab</b> 换类型。', { q: esc(raw) })}</div>`;
   }
 
-  const total = groups.reduce((sum, group) => sum + group.rows.filter((row) => row.kind !== 'recurse').length, 0);
+  const total = all.reduce((sum, group) => sum + group.rows.filter((row) => row.kind !== 'recurse').length, 0);
   scopeRow.innerHTML =
     SCOPES.map((id) => {
-      const group = groups.find((item) => item.id === id);
+      const group = all.find((item) => item.id === id);
       const count = id === 'all' ? total : group ? group.rows.filter((row) => row.kind !== 'recurse').length : 0;
       return `<button class="palscope${view.scope === id ? ' on' : ''}" role="tab" aria-selected="${view.scope === id}" data-scope="${id}">${t(SCOPE_LABEL[id])}<span class="n">${count}</span></button>`;
     }).join('') + (pathMode ? `<span class="sp">${t('Tab 补全 · ⇧Tab 换类型')}</span>` : '');
