@@ -1,5 +1,6 @@
 import { beforeEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ACCENT_PRESETS } from '../src/accent';
+import { setLocale } from '../src/i18n';
 import { TRANSLATE_RULES } from '../src/translate';
 
 // settings.ts 经 state.ts 触达 window/document（主题、保存定时器）；在导入前垫好最小 DOM。
@@ -146,6 +147,24 @@ describe('设置页 = 四组索引 + 单模块内容', () => {
 
     settings.setSettingsFilter('');
     expect(settings.settingsPaneHTML('p_settings')).toContain('<h2>外观</h2>');
+  });
+
+  it('搜索认另一种语言：中文界面搜 terminal、英文界面搜中文都能命中', () => {
+    settings.setSettingsFilter('terminal');
+    const zh = settings.settingsPaneHTML('p_settings');
+    expect(zh).toContain('setrows searchrows');
+    expect(zh).toContain('默认终端');
+
+    setLocale('en');
+    try {
+      settings.setSettingsFilter('终端');
+      const en = settings.settingsPaneHTML('p_settings');
+      expect(en).toContain('setrows searchrows');
+      expect(en).toContain('Default Terminal');
+    } finally {
+      setLocale('zh-Hans');
+      settings.setSettingsFilter('');
+    }
   });
 
   it('改过的行有标记，页头可一键恢复本页', () => {

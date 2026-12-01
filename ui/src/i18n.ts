@@ -43,6 +43,24 @@ export type Translation = string | [string, string];
 /** 同一个缺译键只报一次，免得每次重画都刷一屏。 */
 const missing = new Set<string>();
 
+/** 反向索引：英文文案 → 中文源文案，让搜索在英文界面下也能用中文命中。 */
+const reverse = new Map<string, string>();
+for (const [source, hit] of Object.entries(EN)) {
+  for (const text of typeof hit === 'string' ? [hit] : hit) {
+    if (!reverse.has(text)) reverse.set(text, source);
+  }
+}
+
+/**
+ * 搜索用文本：一段可见文案拼上它在另一种语言里的说法，
+ * 中文界面搜 `theme`、英文界面搜「主题」都能命中。只认中英两种。
+ */
+export function searchable(text: string): string {
+  const other = EN[text] ?? reverse.get(text);
+  if (other === undefined) return text;
+  return `${text} ${Array.isArray(other) ? other.join(' ') : other}`;
+}
+
 /** 源文案 → 当前语言文案，再填 `{name}` 占位符；没给的占位符原样留着。 */
 export function t(source: string, vars?: Record<string, string | number>): string {
   let text = source;
