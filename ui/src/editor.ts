@@ -121,7 +121,7 @@ function toolsInner(pageId: string, view: EditorViewState | undefined): string {
     : '';
   const format = usable && isJsonName(name) ? `<button class="pb-btn wide" data-pact="ed-format" title="格式化成 2 空格缩进">格式化</button>` : '';
   // 演示：Markdown 才给；与三态并列，但它是临时的窗口态，不写进 editorMode。
-  const demo = usable && isMarkdownName(name) ? `<button class="pb-btn wide" data-pact="ed-demo" title="演示模式 ⌘⇧P">${I.pencil}演示</button>` : '';
+  const demo = usable && isMarkdownName(name) ? `<button class="pb-btn wide" data-pact="ed-demo" title="演示模式 ⌘⇧P">演示</button>` : '';
   return `${save}${format}${seg}${demo}${paneChromeHTML(pageId)}<button class="pb-btn" data-pact="more" title="面板菜单">${I.more}</button>`;
 }
 
