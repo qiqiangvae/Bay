@@ -1,8 +1,7 @@
 import { ACTIONS, menuLabel, type ActionCtx, type ActionId } from './actions';
-import { FILE_ICON_LABEL, FILE_ICON_THEMES, SKIN_LABEL, SKINS, THEME_LABEL, THEME_MODES } from './appearance';
 import { isArchiveName } from './format';
 import { isDirEntry } from './list';
-import type { Entry, FileIconTheme, Page, Skin, SortKey, SpaceColor, ThemeMode } from './types';
+import type { Entry, Page, SortKey, SpaceColor, ThemeMode } from './types';
 import { LANG_LABEL, type TranslateLang } from './translate';
 import { COLOR_HEX, COLOR_NAME, PALETTE } from './workspace';
 
@@ -221,36 +220,6 @@ export function sortItems(page: Page): MenuNode[] {
   ];
 }
 
-/** 侧栏外观控件的下拉：主题、明暗、文件图标各一个子菜单，勾选当前档；和设置页同一份状态。 */
-export function appearanceMenu(skin: Skin, theme: ThemeMode, fileIcons: FileIconTheme): MenuNode[] {
-  return [
-    {
-      run: 'setSkin',
-      label: '主题',
-      sub: SKINS.map((value) => ({ run: 'setSkin', arg: value, label: SKIN_LABEL[value], check: skin === value })),
-    },
-    {
-      run: 'setThemeMode',
-      label: '明暗',
-      sub: THEME_MODES.map((value) => ({
-        run: 'setThemeMode',
-        arg: value,
-        label: THEME_LABEL[value],
-        check: theme === value,
-      })),
-    },
-    {
-      run: 'setFileIcons',
-      label: '文件图标',
-      sub: FILE_ICON_THEMES.map((value) => ({
-        run: 'setFileIcons',
-        arg: value,
-        label: FILE_ICON_LABEL[value],
-        check: fileIcons === value,
-      })),
-    },
-  ];
-}
 
 /** 配色子菜单：每项一枚色点 + 名称，当前项打勾；色值就是侧栏圆球那五色。 */
 function colorItems(color: SpaceColor): MenuNode[] {

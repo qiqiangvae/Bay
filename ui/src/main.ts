@@ -24,7 +24,6 @@ import { HEAD_H, isDirEntry, markFreshRows, rowKey, selectedEntries, visibleEntr
 import { boxBetween, boxesHit, pickSelection, type Box } from './marquee';
 import { branchDir, columnEntry } from './columns';
 import {
-  appearanceMenu as appearanceMenuNodes,
   commandNodes,
   paneMenu as paneMenuNodes,
   rowMenu as rowMenuNodes,
@@ -3302,17 +3301,6 @@ function openSortMenu(anchor: HTMLElement | null): void {
   showMenu(rect.left - 60, rect.bottom + 4, toEntries(sortItems(page), page.id), '排序方式');
 }
 
-/** 侧栏外观控件的下拉：主题、明暗、文件图标各一个子菜单，和设置页改的是同一份状态。 */
-function openAppearanceMenu(anchor: HTMLElement): void {
-  const rect = anchor.getBoundingClientRect();
-  showMenu(
-    rect.right - 170,
-    rect.bottom + 4,
-    toEntries(appearanceMenuNodes(store.skin, store.theme, store.fileIcons), w().focused),
-    '主题、明暗与文件图标',
-  );
-}
-
 /**
  * 设置页那条命令只是**新面板的默认值**：改它不动已经在跑的进程，也不改已有面板的绑定。
  */
@@ -5271,7 +5259,6 @@ function wireUiEvents(): void {
       const action = toolbarButton.dataset.wact ?? '';
       const targetId = toolbarButton.dataset.wtarget;
       if (action === 'transfer') transferMenuAt(toolbarButton);
-      else if (action === 'appearanceMenu') openAppearanceMenu(toolbarButton);
       // 主键复制到 tooltip 写明的那个默认目标，而不是再算一次 prevFocus。
       else if (action === 'copyTo' && targetId) transferTo(false, targetId);
       else if (action in ACTIONS) runAction(action as ActionId, w().focused, toolbarButton);
@@ -5290,6 +5277,8 @@ function wireUiEvents(): void {
         openSettings();
       } else if (action === 'sessions') {
         openSessionsPage();
+      } else if (action === 'help') {
+        openDocPage('help');
       } else if (action === 'chrome') {
         toggleChrome();
       }
