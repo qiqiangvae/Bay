@@ -145,13 +145,25 @@ $SENDPACK refs/heads/main:refs/heads/main refs/tags/v<version>:refs/tags/v<versi
 
 ## 5. Release：先写 notes 文件，再上传
 
+### 基准是上一个已发布 tag，不是提交日志
+
+notes 只回答「用户从上一版升上来能感知到什么」。开写前先确认上一个已发布 tag 是哪一版（`git tag --sort=-v:refname | head -2`、`gh release list -L 2`），逐条过 `git log <上一个 tag>..HEAD`，一条一条判：
+
+- **这条差异在上一版真的发出去过吗**：发出去过、这一版修好了，才算「修复」。同一开发周期里做出来又修掉的 bug，那版有问题的代码从没给用户装过，**不列修复**。
+- 同周期返工直接并进对应新特性的描述。例：0.1.15 把「前往路径 `⌘K`」换成 `⇧⇧`，路径补全在旧入口上修好的隐藏目录问题只写进 `⇧⇧` 那一条，不占一条修复。
+- 判据是 tag 里有没有那段代码，别凭印象：`git show <上一个 tag>:<文件> | grep <特征>`，查得到说明上一版就带着这个问题。
+- **变动**（改键位、去入口、改默认值）单独一节，老用户只有这里能看到破坏性提醒。
+- 对照的基准只能是已发布 tag；未发布的 main、上个提交、别人的分支都不算。
+
 notes 写进 `/tmp/`，不落在仓库里：
 
 ```bash
 cat > /tmp/release-notes-v<version>.md <<'EOF'
 ## Bay <version>
 
-### 新增 / 修复 / 安装
+与上一个发布版 **<上一版>** 相比，用户能感知到的差异如下。
+
+### 新增 / 变动 / 修复 / 安装
 - 一句话一条，写用户能感知的变化
 EOF
 ```
@@ -290,6 +302,7 @@ security find-identity -v -p codesigning
 - [ ] 通用包已打，`lipo` 双架构，sha256 已记
 - [ ] 包已签名：`codesign --verify --deep --strict` 通过，`codesign -d -r-` 是证书身份（不是 cdhash、不是 not signed）
 - [ ] 签名身份有变化时，Release notes 里写了「最后一次重新授权」的迁移说明
+- [ ] notes 以上一个已发布 tag 为基准，同周期返工不单列「修复」
 - [ ] annotated tag 指向本次提交（重发同版本时已 `-f` 移动）
 - [ ] main + tag 已 `send-pack`，`git fetch` 后无 ahead
 - [ ] Release 有资产，资产带 `digest`
