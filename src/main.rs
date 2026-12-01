@@ -21,11 +21,24 @@ use app::commands::{
 use app::state::AppState;
 use app::update::{update_download, update_install};
 use std::sync::atomic::{AtomicBool, Ordering};
-use tauri::menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder};
-use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
+use tauri::menu::{
+    CheckMenuItem, CheckMenuItemBuilder, MenuBuilder, MenuItem, MenuItemBuilder, MenuItemKind,
+    PredefinedMenuItem, SubmenuBuilder,
+};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent, Wry};
 
-/// 只保留必要的系统菜单：编辑菜单让输入框的复制粘贴可用；
-/// 不注册 ⌘W 等关闭类加速键，快捷键统一由前端处理。
+/// 普通菜单项：`app:` 前缀的 id 由 on_menu_event 原样转给前端执行。
+fn plain(app: &AppHandle, id: &str, text: &str) -> tauri::Result<MenuItem<Wry>> {
+    MenuItemBuilder::with_id(id, text).build(app)
+}
+
+/// 带勾选的菜单项：勾选态不在这里定死，由前端的 `sync_menu` 推回来。
+fn checkable(app: &AppHandle, id: &str, text: &str, on: bool) -> tauri::Result<CheckMenuItem<Wry>> {
+    CheckMenuItemBuilder::with_id(id, text).checked(on).build(app)
+}
+
+/// 文件 / 显示 / 帮助三个菜单只搬前端已有的动作入口，全部走 `app:` 前缀；
+/// 菜单项不注册加速键——⌘R、⌘⇧N 这类在编辑页里要留给正文，快捷键统一由前端处理。
 fn build_menu(app: &AppHandle) -> tauri::Result<()> {
     let about = PredefinedMenuItem::about(app, Some("关于 Bay"), None)?;
     let services = PredefinedMenuItem::services(app, None)?;
@@ -35,6 +48,9 @@ fn build_menu(app: &AppHandle) -> tauri::Result<()> {
     let quit = PredefinedMenuItem::quit(app, None)?;
     let app_menu = SubmenuBuilder::new(app, "Bay")
         .item(&about)
+        .separator()
+        .item(&plain(app, "app:check-update", "检查更新…")?)
+        .item(&plain(app, "app:changelog", "更新日志")?)
         .separator()
         .item(&services)
         .separator()
@@ -76,6 +92,52 @@ fn build_menu(app: &AppHandle) -> tauri::Result<()> {
         .item(&select_all)
         .build()?;
 
+    let file_menu = SubmenuBuilder::new(app, "文件")
+        .item(&plain(app, "app:new-folder", "新建文件夹")?)
+        .item(&plain(app, "app:new-group", "新建面板区")?)
+        .separator()
+        .item(&plain(app, "app:open", "打开")?)
+        .separator()
+        .item(&plain(app, "app:open-terminal", "在终端中打开")?)
+        .item(&plain(app, "app:open-editor", "在编辑器中打开")?)
+        .separator()
+        .item(&plain(app, "app:trash", "移到废纸篓")?)
+        .separator()
+        .item(&plain(app, "app:close-tab", "关闭标签")?)
+        .build()?;
+
+    // 勾选项的当前值只是首帧的占位：界面起来后前端会把真实状态推过来。
+    let sort_menu = SubmenuBuilder::new(app, "排序方式")
+        .item(&checkable(app, "app:sort-name", "名称", true)?)
+        .item(&checkable(app, "app:sort-mtime", "修改日期", false)?)
+        .item(&checkable(app, "app:sort-size", "大小", false)?)
+        .item(&checkable(app, "app:sort-kind", "种类", false)?)
+        .separator()
+        .item(&checkable(app, "app:sort-asc", "升序", true)?)
+        .item(&checkable(app, "app:sort-desc", "降序", false)?)
+        .build()?;
+    let view_menu = SubmenuBuilder::new(app, "显示")
+        .item(&checkable(app, "app:view-list", "列表", true)?)
+        .item(&checkable(app, "app:view-icons", "图标", false)?)
+        .item(&checkable(app, "app:view-columns", "分栏", false)?)
+        .separator()
+        .item(&sort_menu)
+        .separator()
+        .item(&plain(app, "app:refresh", "刷新")?)
+        .item(&checkable(app, "app:hidden", "显示隐藏文件", false)?)
+        .item(&plain(app, "app:inspector", "显示简介")?)
+        .separator()
+        .item(&plain(app, "app:split-row", "右侧分栏")?)
+        .item(&plain(app, "app:split-col", "下方分栏")?)
+        .item(&plain(app, "app:single", "单栏")?)
+        .separator()
+        .item(&checkable(app, "app:dark", "暗色外观", false)?)
+        .build()?;
+
+    let help_menu = SubmenuBuilder::new(app, "帮助")
+        .item(&plain(app, "app:help", "帮助与快捷键")?)
+        .build()?;
+
     let minimize = PredefinedMenuItem::minimize(app, None)?;
     let maximize = PredefinedMenuItem::maximize(app, None)?;
     let window_menu = SubmenuBuilder::new(app, "窗口")
@@ -84,10 +146,116 @@ fn build_menu(app: &AppHandle) -> tauri::Result<()> {
         .build()?;
 
     let menu = MenuBuilder::new(app)
-        .items(&[&app_menu, &edit_menu, &window_menu])
+        .items(&[
+            &app_menu,
+            &file_menu,
+            &edit_menu,
+            &view_menu,
+            &window_menu,
+            &help_menu,
+        ])
         .build()?;
     app.set_menu(menu)?;
     Ok(())
+}
+
+/// 前端把界面状态推回来：视图、排序键与方向、隐藏文件、暗色这五组勾选跟着走。
+#[derive(serde::Deserialize)]
+struct MenuFlags {
+    view: String,
+    sort: String,
+    dir: String,
+    hidden: bool,
+    dark: bool,
+}
+
+/// 菜单树里找 `app:` 开头的勾选项并落值：`Menu::get` 只看顶层，子菜单得自己递归。
+fn apply_checks(items: &[MenuItemKind<Wry>], marks: &[(&str, bool)]) {
+    for item in items {
+        match item {
+            MenuItemKind::Check(check) => {
+                if let Some((_, on)) = marks.iter().find(|(id, _)| check.id().as_ref() == *id) {
+                    let _ = check.set_checked(*on);
+                }
+            }
+            MenuItemKind::Submenu(submenu) => {
+                if let Ok(children) = submenu.items() {
+                    apply_checks(&children, marks);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// 界面状态 → 菜单项期望的勾选态：视图 / 排序键 / 排序方向各是一组单选，另外两个是开关。
+fn menu_marks(flags: &MenuFlags) -> [(&'static str, bool); 11] {
+    [
+        ("app:view-list", flags.view == "list"),
+        ("app:view-icons", flags.view == "icons"),
+        ("app:view-columns", flags.view == "columns"),
+        ("app:sort-name", flags.sort == "name"),
+        ("app:sort-mtime", flags.sort == "mtime"),
+        ("app:sort-size", flags.sort == "size"),
+        ("app:sort-kind", flags.sort == "kind"),
+        ("app:sort-asc", flags.dir == "asc"),
+        ("app:sort-desc", flags.dir == "desc"),
+        ("app:hidden", flags.hidden),
+        ("app:dark", flags.dark),
+    ]
+}
+
+#[tauri::command]
+fn sync_menu(app: AppHandle, flags: MenuFlags) {
+    let Some(menu) = app.menu() else { return };
+    let Ok(items) = menu.items() else { return };
+    apply_checks(&items, &menu_marks(&flags));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn flags(view: &str, sort: &str, dir: &str, hidden: bool, dark: bool) -> MenuFlags {
+        MenuFlags {
+            view: view.into(),
+            sort: sort.into(),
+            dir: dir.into(),
+            hidden,
+            dark,
+        }
+    }
+
+    fn checked(flags: &MenuFlags) -> Vec<&'static str> {
+        menu_marks(flags)
+            .iter()
+            .filter(|(_, on)| *on)
+            .map(|(id, _)| *id)
+            .collect()
+    }
+
+    #[test]
+    fn menu_marks_pick_one_per_group() {
+        assert_eq!(
+            checked(&flags("icons", "size", "desc", true, false)),
+            ["app:view-icons", "app:sort-size", "app:sort-desc", "app:hidden"]
+        );
+        assert_eq!(
+            checked(&flags("columns", "kind", "asc", false, true)),
+            ["app:view-columns", "app:sort-kind", "app:sort-asc", "app:dark"]
+        );
+    }
+
+    #[test]
+    fn menu_marks_never_check_two_views() {
+        for view in ["list", "icons", "columns"] {
+            let on = checked(&flags(view, "name", "asc", false, false));
+            assert!(
+                on.iter().filter(|id| id.starts_with("app:view-")).count() == 1,
+                "{view} 这一档应有且只有一个视图项打勾"
+            );
+        }
+    }
 }
 
 /// 编辑菜单的唯一入口：这段文字该交给系统（原生 copy:/cut:/paste:/undo:/selectAll:）就交回去，
@@ -172,7 +340,15 @@ fn main() {
             build_menu(app.handle())?;
             Ok(())
         })
-        .on_menu_event(|app, event| dispatch_edit(app, event.id().as_ref()))
+        .on_menu_event(|app, event| {
+            let id = event.id().as_ref();
+            // 文件 / 显示 / 帮助 / 更新这几项只是发现入口：动作在界面里，状态也在界面里，转过去执行。
+            if id.starts_with("app:") {
+                let _ = app.emit("menu:app", id);
+            } else {
+                dispatch_edit(app, id);
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             home_dir,
             volumes,
@@ -233,6 +409,7 @@ fn main() {
             agent_tool_reply,
             update_download,
             update_install,
+            sync_menu,
             quit_app
         ])
         .on_window_event(|window, event| match event {

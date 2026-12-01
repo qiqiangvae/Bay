@@ -165,6 +165,9 @@ export const ipc = {
   /** 挂载 dmg、替换「应用程序」里的 Bay，成功后本进程退出。 */
   updateInstall: (path: string, requestId: string) =>
     invoke<void>('update_install', { path, requestId }),
+  /** 系统菜单的勾选态：视图 / 排序键 / 方向 / 隐藏文件 / 暗色，状态一变推一次。 */
+  syncMenu: (flags: { view: string; sort: string; dir: string; hidden: boolean; dark: boolean }) =>
+    invoke<void>('sync_menu', { flags }),
   search: (path: string, query: string, showHidden: boolean, rules: string, requestId: string) =>
     invoke<void>('search', { path, query, showHidden, rules, requestId }),
   watch: (path: string) => invoke<void>('watch', { path }),
@@ -361,4 +364,7 @@ export const events = {
   /** 编辑菜单的加速键落在文件侧：edit:copy / edit:cut / edit:paste / edit:undo / edit:select-all。 */
   editAction: (cb: (id: string) => void): Promise<UnlistenFn> =>
     listen<string>('menu:edit', (e) => cb(e.payload)),
+  /** 系统菜单栏里 app: 开头的项：文件 / 显示 / 帮助 / 检查更新 / 更新日志。 */
+  appAction: (cb: (id: string) => void): Promise<UnlistenFn> =>
+    listen<string>('menu:app', (e) => cb(e.payload)),
 };
