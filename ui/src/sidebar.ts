@@ -1,4 +1,5 @@
 import { clearAttention, hasAttention } from './agent';
+import { docIcon } from './doc';
 import { abbrevPath, baseName, esc, fmtBytes, isWithin, pretty, samePath } from './format';
 import { darkIcon, darkLabel } from './actions';
 import { I, PLACE_ICON } from './icons';
@@ -20,6 +21,7 @@ function pageIcon(page: Page): string {
   if (page.kind === 'agent') return I.spark;
   if (page.kind === 'translation') return I.sheet;
   if (page.kind === 'editor') return I.doc;
+  if (page.kind === 'doc') return docIcon(page.doc ?? 'help');
   if (page.kind === 'welcome') return I.compass;
   if (page.origin === 'volume') return I.disk;
   const place = page.origin ? store.places.find((item) => samePath(item.path, page.pinPath)) : undefined;
@@ -333,7 +335,9 @@ export function renderStatus(running: RunningOp | null, handing: string | null =
             ? I.convo
             : page.kind === 'welcome'
               ? I.compass
-              : I.gear;
+              : page.kind === 'doc'
+                ? docIcon(page.doc ?? 'help')
+                : I.gear;
     el.innerHTML = `<span class="identity">${icon}${esc(shellPageName(page))}</span><span class="right">${right}</span>`;
     return;
   }

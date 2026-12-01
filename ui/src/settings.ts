@@ -1034,8 +1034,8 @@ function dataModule(): ModuleSpec {
           { kind: 'raw', title: '更新状态', html: updateRowHTML },
           {
             kind: 'link',
-            title: '快捷键与说明',
-            desc: '全部快捷键、区域划分与分栏规则。',
+            title: '帮助与快捷键',
+            desc: '全部快捷键、区域划分与分栏规则；在面板里打开，可以一直留着。',
             attrs: 'data-help="1"',
             arrow: false,
             value: () => '›',

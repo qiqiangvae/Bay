@@ -245,10 +245,10 @@ describe('面板菜单', () => {
 
   it('非目录页只留面板级动作（新建面板区不再要求目录页）', () => {
     const text = labels(paneMenu(ctx({ page: page({ kind: 'settings', path: '' }), open: true, panes: 2 })));
-    expect(text).toEqual(['新建面板区', '单栏', '—', '关闭标签', '—', '快捷键与说明']);
+    expect(text).toEqual(['新建面板区', '单栏', '—', '关闭标签', '—', '帮助与快捷键', '更新日志']);
     // Agent 页多一条「所有会话…」，其余与同一条规则一致：只留面板级动作，不出现目录类动作。
     const agentText = labels(paneMenu(ctx({ page: page({ kind: 'agent', path: '', hist: [] }), open: true, panes: 2 })));
-    expect(agentText).toEqual(['所有会话…', '新建面板区', '单栏', '—', '关闭标签', '—', '快捷键与说明']);
+    expect(agentText).toEqual(['所有会话…', '新建面板区', '单栏', '—', '关闭标签', '—', '帮助与快捷键', '更新日志']);
     expect(agentText).not.toContain('粘贴');
     const resultText = labels(paneMenu(ctx({ page: page({ kind: 'translation', path: '', hist: [] }), open: true, panes: 2 })));
     expect(resultText).not.toContain('显示方式');

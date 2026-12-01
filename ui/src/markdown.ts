@@ -1,7 +1,46 @@
+import { esc } from './format';
+
+/**
+ * Markdown 的字符串工具：表格扫描 + 行内标记。
+ *
+ * 这里只做「纯字符串进、HTML 出」：不碰 DOM、不碰 CodeMirror。编辑页的表格 widget
+ * （`mdtables.ts`）与正文渲染器（`md.ts`）因此共用同一份解析，不必各写一套正则。
+ *
+ * 链接落成什么由调用方给：编辑器里点不动，用 `span`；正文里要能点，用 `a`——而 `a`
+ * 只认 http(s) 与页内锚点，别的 scheme 降级成纯文本，免得模型输出带进来一个可点的 `javascript:`。
+ */
+
+export type LinkMode = 'a' | 'span';
+
+/** 正文里的链接只放行这两种；`#anchor` 是文档面板的目录跳转。 */
+const SAFE_HREF = /^(https?:\/\/[^\s"']+|#[^\s"']*)$/;
+
+function link(label: string, href: string, mode: LinkMode): string {
+  if (mode === 'span') return `<span class="cm-link">${label}</span>`;
+  if (!SAFE_HREF.test(href)) return label;
+  return `<a href="${href}" target="_blank" rel="noreferrer">${label}</a>`;
+}
+
+/**
+ * 行内标记：行内代码、粗体、斜体、链接。够用为止，不认识的语法原样留着。
+ * 行内代码先换成占位符再处理强调，这样 `` `**x**` `` 里的星号不会被当成粗体。
+ */
+export function mdInline(text: string, mode: LinkMode = 'span'): string {
+  return esc(text)
+    .replace(/`([^`]+)`/g, '\u0001$1\u0002')
+    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+    .replace(/__([^_]+)__/g, '<strong>$1</strong>')
+    .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>')
+    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_whole, label: string, href: string) => link(label, href, mode))
+    .replace(/\u0001([^\u0002]*)\u0002/g, '<code>$1</code>');
+}
+
+/* ============================== 表格 ============================== */
+
 /**
  * Markdown 里唯一需要「整块换成 HTML」的结构：GFM 表格。
  *
- * 其余的标题、强调、代码、链接、引用都在行内解决（`editor.ts` 的装饰），只有表格跨行——
+ * 其余的标题、强调、代码、链接都在行内解决（`editor.ts` 的装饰），只有表格跨行——
  * CodeMirror 里跨行替换必须由 StateField 出块级装饰，所以要自己算一次表格块。
  * 这里只留最小解析，口径跟原型一致：行首是 `|`，第二行是分隔行，之后连续的 `|` 行都算表体。
  */
@@ -11,6 +50,11 @@ export type MdTable = { start: number; end: number; rows: string[] };
 const ROW = /^\s*\|/;
 const DELIM = /^\s*\|[\s:|-]+\|?\s*$/;
 const FENCE = /^\s*(```|~~~)/;
+
+/** 这一行是不是一张表的表头：下一行得是分隔行。 */
+export function isTableStart(line: string, next: string): boolean {
+  return ROW.test(line) && DELIM.test(next);
+}
 
 /** 扫一遍全文找表格块；`start` 是表头所在行号，`end` 是表体后一行（左闭右开，0 基）。 */
 export function scanTables(lines: readonly string[]): MdTable[] {
@@ -23,29 +67,13 @@ export function scanTables(lines: readonly string[]): MdTable[] {
       for (i++; i < lines.length && !lines[i].trimStart().startsWith(mark); i++);
       continue;
     }
-    if (!ROW.test(lines[i]) || !DELIM.test(lines[i + 1] ?? '')) continue;
+    if (!isTableStart(lines[i], lines[i + 1] ?? '')) continue;
     let j = i;
     while (j < lines.length && ROW.test(lines[j])) j++;
     tables.push({ start: i, end: j, rows: lines.slice(i, j) });
     i = j - 1;
   }
   return tables;
-}
-
-const ESC: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;' };
-
-function esc(text: string): string {
-  return text.replace(/[&<>]/g, (ch) => ESC[ch]);
-}
-
-/** 单元格里的行内标记：粗体、斜体、行内代码、链接。跟原型同一套正则，够用为止。 */
-function inline(text: string): string {
-  return esc(text)
-    .replace(/`([^`]+)`/g, '\u0001$1\u0002')
-    .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
-    .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>')
-    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<span class="cm-link">$1</span>')
-    .replace(/\u0001([^\u0002]*)\u0002/g, '<code>$1</code>');
 }
 
 /**
@@ -75,8 +103,8 @@ export function cellRanges(line: string): { from: number; to: number }[] {
 }
 
 /** 单元格正文的 HTML：把 `\|` 还原成竖线再走行内标记。 */
-export function cellHTML(text: string): string {
-  return inline(text.replace(/\\\|/g, '|'));
+export function cellHTML(text: string, mode: LinkMode = 'span'): string {
+  return mdInline(text.replace(/\\\|/g, '|'), mode);
 }
 
 /** 单元格里敲进去的正文 → 写回源码的形态：折成一行、去两侧空白、裸竖线转义。 */
@@ -100,10 +128,10 @@ function cells(row: string): string[] {
 }
 
 /** 一张表格块的 HTML：第一行表头，分隔行丢掉，其余是表体。 */
-export function tableHTML(rows: readonly string[]): string {
+export function tableHTML(rows: readonly string[], mode: LinkMode = 'span'): string {
   const head = cells(rows[0] ?? '');
   const body = rows.slice(2).map(cells);
-  const th = head.map((cell) => `<th>${cellHTML(cell)}</th>`).join('');
-  const tr = body.map((row) => `<tr>${row.map((cell) => `<td>${cellHTML(cell)}</td>`).join('')}</tr>`).join('');
+  const th = head.map((cell) => `<th>${cellHTML(cell, mode)}</th>`).join('');
+  const tr = body.map((row) => `<tr>${row.map((cell) => `<td>${cellHTML(cell, mode)}</td>`).join('')}</tr>`).join('');
   return `<table><tr>${th}</tr>${tr}</table>`;
 }

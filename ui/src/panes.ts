@@ -18,6 +18,7 @@ import {
   visibleEntries,
 } from './list';
 import { columnDirs, columnsHTML, ensureColumns } from './columns';
+import { docPaneHTML } from './doc';
 import { settingsPaneHTML } from './settings';
 import { welcomePaneHTML } from './welcome';
 import { maximizedPane, paneChromeHTML } from './panehead';
@@ -118,6 +119,7 @@ function paneHTML(page: Page): string {
     return resultPaneHTML(page.id, sub?.title ?? page.title ?? '', sub?.path ?? '', paneChromeHTML(page.id));
   }
   if (page.kind === 'editor') return editorPaneHTML(page);
+  if (page.kind === 'doc') return docPaneHTML(page);
   const w = ws();
   const search = viewOf(page.id).search;
   if (search) {

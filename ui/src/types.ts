@@ -1,10 +1,12 @@
 /**
- * 页面有七种：目录页（浏览目录）、设置页（全局设置的视图）、会话页（所有 Agent 会话的总览）、
+ * 页面有八种：目录页（浏览目录）、设置页（全局设置的视图）、会话页（所有 Agent 会话的总览）、
  * Agent 页（对话）、结果页（agent 产出的一个结果）、编辑页（一个文本文件的编辑面板）、
- * 欢迎页（拿不到目录时的落地页，输入路径后原地换成目录页）。
- * 只有目录页有历史与选中；编辑页有路径但只有一段：它不导航；欢迎页没有路径。
+ * 文档页（帮助 / 更新日志，渲染 markdown）、欢迎页（拿不到目录时的落地页，输入路径后原地换成目录页）。
+ * 只有目录页有历史与选中；编辑页有路径但只有一段：它不导航；欢迎页与文档页没有路径。
  */
-export type PageKind = 'dir' | 'settings' | 'sessions' | 'agent' | 'translation' | 'editor' | 'welcome';
+export type PageKind = 'dir' | 'settings' | 'sessions' | 'agent' | 'translation' | 'editor' | 'doc' | 'welcome';
+/** 文档页渲染哪一份：帮助（构建期打进来的 md）或更新日志（GitHub Release 的说明）。 */
+export type DocId = 'help' | 'changelog';
 /** 新建面板区（＋ / ⌘T）装什么：五种模式。 */
 export type NewGroupMode = 'current' | 'home' | 'agent' | 'welcome' | 'path';
 /** 编辑页的三种形态：纯源码 / 渲染只读 / 渲染 + 光标行走露源码。Markdown 才有三态。 */
@@ -127,6 +129,8 @@ export type Page = {
   editorMode?: EditorMode;
   /** Agent 页绑定的启动命令：同一条命令的面板共用一个进程。空＝用设置里那条默认值。 */
   agent?: string;
+  /** 文档页渲染哪一份；只对 kind === 'doc' 有意义。 */
+  doc?: DocId;
 };
 
 /** 列表里可拖的三列宽度（px）；名称列总是吃掉剩余宽度。 */

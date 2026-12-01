@@ -1,6 +1,7 @@
 import { baseName } from './format';
 import * as L from './layout';
 import type {
+  DocId,
   EditorMode,
   GroupLayout,
   LayoutNode,
@@ -55,8 +56,8 @@ export function makePage(path: string, pinned = false, defaults: PageDefaults = 
   };
 }
 
-/** 非目录页（设置 / Agent / 结果 / 欢迎页）共用的空壳：没有路径与历史。 */
-function makeShellPage(kind: 'settings' | 'sessions' | 'agent' | 'translation' | 'welcome'): Page {
+/** 非目录页（设置 / Agent / 结果 / 文档 / 欢迎页）共用的空壳：没有路径与历史。 */
+function makeShellPage(kind: 'settings' | 'sessions' | 'agent' | 'translation' | 'welcome' | 'doc'): Page {
   return {
     id: uid('p'),
     kind,
@@ -90,6 +91,11 @@ export function makeResultPage(): Page {
   return makeShellPage('translation');
 }
 
+/** 文档页：帮助或更新日志，两块共用一个渲染器。 */
+export function makeDocPage(doc: DocId): Page {
+  return { ...makeShellPage('doc'), doc };
+}
+
 /** 欢迎页：什么目录都没定下来时的落地页，输入路径回车后这块面板换成目录页。 */
 export function makeWelcomePage(): Page {
   return makeShellPage('welcome');
@@ -115,15 +121,16 @@ export function isSettingsPage(page: Page | undefined): boolean {
   return page?.kind === 'settings';
 }
 
-/** 独占一个面板区的全局页：设置与会话。它们不和目录并排，也不参与分栏。 */
+/** 独占一个面板区的全局页：设置、会话、文档。它们不和目录并排，也不参与分栏。 */
 export function isSoloPage(page: Page | undefined): boolean {
-  return page?.kind === 'settings' || page?.kind === 'sessions';
+  return page?.kind === 'settings' || page?.kind === 'sessions' || page?.kind === 'doc';
 }
 
 /** 非目录页的侧栏名：设置直接用 kind，Agent / 结果带上各自的标题。 */
 export function shellPageName(page: Page): string {
   if (page.kind === 'settings') return '设置';
   if (page.kind === 'sessions') return '会话';
+  if (page.kind === 'doc') return page.doc === 'changelog' ? '更新日志' : '帮助';
   if (page.kind === 'welcome') return '欢迎';
   if (page.kind === 'agent') return `Agent: ${page.title || '新会话'}`;
   if (page.kind === 'translation') return `译文: ${page.title || '译文'}`;
@@ -827,8 +834,8 @@ export function openEditorPage(ws: Workspace, path: string, mode: EditorMode): {
  * 打开一块全局页（设置 / 会话）：每个工作区至多一个，且永远独占一个面板区——不在任何面板区里和目录并排。
  * 已打开（任一面板区）就切过去并聚焦；否则新建一个只有它的面板区，插在当前面板区之后并切过去。
  */
-function openSoloPage(ws: Workspace, kind: 'settings' | 'sessions', make: () => Page): { page: Page; created: boolean } {
-  let page = ws.pages.find((p) => p.kind === kind);
+function openSoloPage(ws: Workspace, match: (page: Page) => boolean, make: () => Page): { page: Page; created: boolean } {
+  let page = ws.pages.find(match);
   const created = !page;
   if (!page) {
     page = make();
@@ -848,19 +855,24 @@ function openSoloPage(ws: Workspace, kind: 'settings' | 'sessions', make: () => 
 }
 
 export function openSettings(ws: Workspace): { page: Page; created: boolean } {
-  return openSoloPage(ws, 'settings', makeSettingsPage);
+  return openSoloPage(ws, (page) => page.kind === 'settings', makeSettingsPage);
 }
 
 export function openSessions(ws: Workspace): { page: Page; created: boolean } {
-  return openSoloPage(ws, 'sessions', makeSessionsPage);
+  return openSoloPage(ws, (page) => page.kind === 'sessions', makeSessionsPage);
+}
+
+/** 帮助与更新日志各自至多一块，都独占一个面板区。 */
+export function openDoc(ws: Workspace, doc: DocId): { page: Page; created: boolean } {
+  return openSoloPage(ws, (page) => page.kind === 'doc' && page.doc === doc, () => makeDocPage(doc));
 }
 
 /**
  * 全局页永远独占一个面板区：旧 state 里它和目录并排在同一块的，读回来就拆成独立面板区，
  * 焦点原本在它上面就跟着它过去。
  */
-function separateSoloPage(ws: Workspace, kind: 'settings' | 'sessions'): void {
-  const page = ws.pages.find((p) => p.kind === kind);
+function separateSoloPage(ws: Workspace, match: (page: Page) => boolean): void {
+  const page = ws.pages.find(match);
   if (!page) return;
   const index = groupIndexOf(ws, page.id);
   if (index < 0) return;
@@ -888,8 +900,9 @@ export function ensureInvariants(ws: Workspace, fallbackPath: string): void {
   }
   const ids = new Set(ws.pages.map((p) => p.id));
   ws.groups = normalizeGroupList(ws.groups, ids, ws.pages[0].id);
-  separateSoloPage(ws, 'settings');
-  separateSoloPage(ws, 'sessions');
+  separateSoloPage(ws, (page) => page.kind === 'settings');
+  separateSoloPage(ws, (page) => page.kind === 'sessions');
+  separateSoloPage(ws, (page) => page.kind === 'doc');
   const shown = new Set(ws.groups.flatMap((group) => L.paneIds(group.node)));
   ws.pages = ws.pages.filter((p) => p.pinned || shown.has(p.id));
   ws.activeGroup = Math.max(0, Math.min(Math.trunc(ws.activeGroup) || 0, ws.groups.length - 1));

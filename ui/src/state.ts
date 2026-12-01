@@ -345,6 +345,8 @@ export const hooks = {
   settingsChanged: () => {},
   /** 分栏视图的祖先栏列表到货了：把画着栏链的目录面板重画一次。 */
   columnsChanged: () => {},
+  /** 某份文档的内容变了（查到新的 Release 说明）：显示着它的文档面板要重画正文。 */
+  docChanged: (_doc: string) => {},
 };
 
 /** 新开目录页采用的视图与排序。 */
@@ -517,7 +519,8 @@ function serializePage(page: Page) {
   // 非目录页（设置 / 会话 / Agent / 结果）没有路径与历史，只存身份；读回时按 kind 补齐。
   if (page.kind !== 'dir') {
     const agent = page.kind === 'agent' && page.agent ? { agent: page.agent } : {};
-    return { id: page.id, kind: page.kind, pinned: page.pinned, ...pin, ...pinName, ...agent };
+    const doc = page.kind === 'doc' ? { doc: page.doc ?? 'help' } : {};
+    return { id: page.id, kind: page.kind, pinned: page.pinned, ...pin, ...pinName, ...agent, ...doc };
   }
   return {
     id: page.id,
@@ -622,7 +625,7 @@ export function scheduleSave(): void {
 }
 
 /** 非目录页读回时的空壳：只有身份，没有路径与历史。 */
-function shellPage(id: string, kind: 'settings' | 'sessions' | 'agent' | 'translation' | 'welcome', pinned: boolean): Page {
+function shellPage(id: string, kind: 'settings' | 'sessions' | 'agent' | 'translation' | 'welcome' | 'doc', pinned: boolean): Page {
   return { id, kind, path: '', pinned, pinPath: '', pinName: undefined, hist: [], idx: 0, mode: 'list', sort: { key: 'name', dir: 1 } };
 }
 
@@ -641,6 +644,10 @@ function parsePage(raw: unknown, home: string): Page | null {
     return { ...shellPage(id, 'agent', pinned), agent: cleanCommand(value.agent) || undefined };
   }
   if (value.kind === 'translation') return shellPage(id, 'translation', pinned);
+  // 文档页只有两页，未知的一律当帮助。
+  if (value.kind === 'doc') {
+    return { ...shellPage(id, 'doc', pinned), doc: value.doc === 'changelog' ? 'changelog' : 'help' };
+  }
   // 编辑页：路径读不回来就当这个标签不存在——它没法退化成目录页。
   if (value.kind === 'editor') {
     const path = typeof value.path === 'string' ? expand(value.path, home) : '';
