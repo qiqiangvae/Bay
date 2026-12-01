@@ -95,6 +95,34 @@ describe('update', () => {
     expect(update.updateRowHTML()).toContain('sha256');
     vi.stubGlobal('fetch', realFetch);
   });
+  it('keeps the five newest notes, in order, skipping drafts', async () => {
+    const list = [
+      { tag_name: 'v9.0.0', draft: true, body: '## Bay 9.0.0', published_at: '2026-12-02T00:00:00Z' },
+      ...Array.from({ length: 7 }, (_, i) => ({
+        tag_name: `v0.2.${7 - i}`,
+        body: `## Bay 0.2.${7 - i}`,
+        published_at: '2026-12-01T03:04:05Z',
+        assets: [
+          {
+            name: `Bay_0.2.${7 - i}_universal.dmg`,
+            browser_download_url: `https://example.invalid/Bay_0.2.${7 - i}_universal.dmg`,
+            size: 1000,
+            digest: `sha256:${'a'.repeat(64)}`,
+          },
+        ],
+      })),
+    ];
+    stubRelease(list);
+    update.setInstalledVersion('0.2.7');
+    update.handleUpdateAction('check');
+    await vi.waitFor(() => expect(update.updateRowHTML()).toContain('已是最新'));
+    const notes = update.releaseNotes();
+    // 草稿不进来，最多留 5 版，新的在前
+    expect(notes.map((note) => note.version)).toEqual(['0.2.7', '0.2.6', '0.2.5', '0.2.4', '0.2.3']);
+    expect(notes[0].date).toBe('2026-12-01');
+    vi.stubGlobal('fetch', realFetch);
+  });
+
   it('newer release: shows it and starts downloading on its own', async () => {
     stubRelease({
         tag_name: 'v9.9.8',

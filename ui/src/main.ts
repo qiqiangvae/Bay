@@ -1857,7 +1857,7 @@ function onAppMenu(id: string): void {
     case 'app:changelog':
       openDocPage('changelog');
       // 这一页的正文就是 Release 说明；没查过就先查一次，空态只留给查失败。
-      if (!releaseNotes()) handleUpdateAction('check');
+      if (!releaseNotes().length) handleUpdateAction('check');
       return;
     case 'app:help':
       openDocPage('help');
@@ -6491,7 +6491,7 @@ async function boot(): Promise<void> {
   // 启动时手头还没有就先查一次（查不到就落那一页自己的空态，不影响别的页面）。
   if (justUpdated) {
     openDocPage('changelog');
-    if (!releaseNotes()) handleUpdateAction('check');
+    if (!releaseNotes().length) handleUpdateAction('check');
   }
   // 冷启动时 Finder 送来的那一批，在前端起来之前就排上了：启动收尾再取一次。
   void openFromOutside();

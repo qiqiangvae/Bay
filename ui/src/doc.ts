@@ -5,7 +5,7 @@ import { mdTOC, mdToHtml } from './md';
 import { paneChromeHTML } from './panehead';
 import { ws } from './state';
 import type { DocId, Page } from './types';
-import { installedVersion, releaseNotes, RELEASES_PAGE } from './update';
+import { installedVersion, releaseNotes, RELEASES_LIST, RELEASES_PAGE, type ReleaseNote } from './update';
 
 /**
  * 文档页：帮助与更新日志共用一块面板，正文都是 markdown，走 `md.ts` 那一份渲染。
@@ -30,7 +30,7 @@ export function docIcon(doc: DocId): string {
 function changelogEmptyHTML(): string {
   return (
     `<div class="dempty">` +
-    `<p>更新日志就是每一版 GitHub Release 的说明。查一次更新，这里就显示最新那一版。</p>` +
+    `<p>更新日志就是每一版 GitHub Release 的说明。查一次更新，这里显示最近几版。</p>` +
     `<p class="dmuted">当前版本 v${esc(installedVersion() || '未知')}。</p>` +
     `<div class="dacts">` +
     `<button class="linkbtn primary" data-updateact="check">检查更新</button>` +
@@ -39,20 +39,48 @@ function changelogEmptyHTML(): string {
   );
 }
 
+/**
+ * 一版更新日志的 HTML：头部自己排（版本 + 日期 + 最新标记），正文砍掉 GitHub 上那句
+ * `## Bay x.y.z`（跟卡片头重复），标题 id 加版本前缀，几版同名的「新增 / 修复」才不会撞。
+ */
+function versionCardHTML(note: ReleaseNote, latest: boolean): string {
+  const body = note.body.replace(/^\s*#{1,6}[^\n]*\n+/, '');
+  return (
+    `<article class="vcard" id="rel-${esc(note.version)}">` +
+    `<div class="vhead"><span>v${esc(note.version)}</span>` +
+    (note.date ? `<span class="vdate">${esc(note.date)}</span>` : '') +
+    (latest ? `<span class="vtag">最新</span>` : '') +
+    `</div>` +
+    `<div class="vbody">${mdToHtml(body, { anchor: true, idPrefix: `v${note.version}-` })}</div>` +
+    `</article>`
+  );
+}
+
 /** 正文 HTML：两份文档同一套骨架，差别只有内容来源。 */
 function docBody(doc: DocId): string {
   if (doc === 'changelog') {
     const notes = releaseNotes();
-    if (notes) {
-      const body = mdToHtml(notes.body, { anchor: true });
+    if (notes.length) {
       const foot =
-        `<div class="dfoot"><a href="${esc(RELEASES_PAGE)}">全部版本在 GitHub Releases</a>` +
-        `<span class="dmuted">查不到更新时这里显示的是上一次查到的那一版。</span></div>`;
-      return body + foot;
+        `<div class="dfoot"><a href="${esc(RELEASES_LIST)}">更早的版本在 GitHub Releases</a>` +
+        `<span class="dmuted">这里保留最近 ${notes.length} 版。当前版本 v${esc(installedVersion() || '未知')}。</span></div>`;
+      return notes.map((note, index) => versionCardHTML(note, index === 0)).join('') + foot;
     }
     return changelogEmptyHTML();
   }
   return mdToHtml(helpSource, { anchor: true });
+}
+
+/** 更新日志的目录按版本列，帮助的目录按 h2 列。 */
+function docNav(doc: DocId, html: string): string {
+  if (doc !== 'changelog') return navHTML(html);
+  const notes = releaseNotes();
+  if (!notes.length) return '';
+  return (
+    `<nav class="docnav" aria-label="目录">` +
+    notes.map((note) => `<a href="#rel-${esc(note.version)}"><span>v${esc(note.version)}</span></a>`).join('') +
+    `</nav>`
+  );
 }
 
 /** 目录：h2 一个条目。没有 h2 的文档（比如空的更新说明）就整块不画。 */
@@ -68,14 +96,14 @@ function navHTML(html: string): string {
 
 function docWrapHTML(doc: DocId): string {
   const html = docBody(doc);
-  return navHTML(html) + `<div class="setbody docbody"><div class="doc">${html}</div></div>`;
+  return docNav(doc, html) + `<div class="setbody docbody"><div class="doc">${html}</div></div>`;
 }
 
 /** 头部那一小段读数：更新日志带版本，帮助不带。 */
 function docMeta(doc: DocId): string {
   if (doc !== 'changelog') return '';
-  const notes = releaseNotes();
-  return notes ? `v${esc(notes.version)}` : '';
+  const latest = releaseNotes()[0];
+  return latest ? `v${esc(latest.version)}` : '';
 }
 
 export function docPaneHTML(page: Page): string {
