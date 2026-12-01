@@ -36,6 +36,7 @@ function ctx(over: Partial<ActionCtx> = {}): ActionCtx {
   inspector: false,
     panes: 1,
     open: true,
+    pinTaken: false,
     leadIsDir: true,
     leadIsText: false,
     search: false,
@@ -148,6 +149,20 @@ describe('动作可用性', () => {
     expect(enabled('renamePin', ctx())).toBe(false);
     expect(enabled('renamePin', ctx({ page: { ...page(), pinned: true, pinPath: '/Users/ada/Desktop' } }))).toBe(true);
     expect(enabled('renamePin', ctx({ page: page('list', 'settings') }))).toBe(false);
+  });
+
+  it('「将此路径固定」只认漂移中的普通固定标签', () => {
+    const drifted = { ...page(), pinned: true, pinPath: '/Users/ada/Desktop', path: '/Users/ada/Desktop/docs' };
+    expect(menuLabel('pinCurrent', ctx({ page: drifted }))).toBe('将此路径固定');
+    expect(enabled('pinCurrent', ctx({ page: drifted }))).toBe(true);
+    // 停在自己的固定路径：再固定是空操作。
+    expect(enabled('pinCurrent', ctx({ page: { ...drifted, path: '/Users/ada/Desktop' } }))).toBe(false);
+    // 该路径已被别的固定标签固定。
+    expect(enabled('pinCurrent', ctx({ page: drifted, pinTaken: true }))).toBe(false);
+    // 默认固定标签跟着开关 / 卷走。
+    expect(enabled('pinCurrent', ctx({ page: { ...drifted, origin: 'place' } }))).toBe(false);
+    // 临时标签走「固定到侧边栏」，不是这一项。
+    expect(enabled('pinCurrent', ctx())).toBe(false);
   });
 
   it('只有一个面板时没有「单栏」', () => {

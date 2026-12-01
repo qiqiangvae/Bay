@@ -92,6 +92,18 @@ describe('sidebar 标签列表', () => {
     expect(nav()).toContain('data-drop data-drop-trash="1"');
   });
 
+  it('固定行都带图钉（开 / 关一样），临时行没有', () => {
+    placeFixture();
+    const workspace = state.store.workspaces[0];
+    newCopyGroup(workspace);
+    sidebar.renderSidebar();
+
+    const { pin, temp } = zones();
+    const pinned = workspace.pages.filter((page) => page.pinned).length;
+    expect(pin.match(/class="pinmark"/g)).toHaveLength(pinned);
+    expect(temp).not.toContain('pinmark');
+  });
+
   it('没有固定标签的面板区按成块渲染：一块一组，拖动排序认的 data-group 就是区下标', () => {
     placeFixture();
     const workspace = state.store.workspaces[0];

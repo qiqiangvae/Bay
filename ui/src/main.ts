@@ -3335,6 +3335,7 @@ function menuContext(page: Page, over: Partial<MenuContext> = {}): MenuContext {
     search,
     clip: clipCount(store.clipboard, store.systemClip),
     open: isOpen(w(), page.id),
+    pinTaken: w().pages.some((other) => other.pinned && other.pinPath === page.path),
     // 撑满时只看得到一块：面板菜单里的「单栏」与「复制到」都按这个口径收掉。
     panes: maximizedPane() ? 1 : paneCount(w()),
     showHidden: store.showHidden,
@@ -3742,6 +3743,10 @@ function runMenu(run: MenuRun, arg: string | undefined, pageId: string): void {
       return;
     case 'renamePin':
       startPinRename(pageId);
+      return;
+    case 'pinCurrent':
+      // 漂移中的固定标签：按它此刻的目录另开一枚固定标签，走行菜单固定同一个入口。
+      if (pagePath) pinPath(pagePath);
       return;
     case 'openTab':
       openTab(pageId);
