@@ -804,6 +804,11 @@ export function launchDirOf(ws: Workspace, home: string): string {
   return home || '/';
 }
 
+/** 当前面板区里那块编辑页（没有就 undefined）：换文件之前先问它要不要补存。 */
+export function shownEditor(ws: Workspace): Page | null {
+  return shownInActiveGroup(ws, 'editor');
+}
+
 /**
  * 打开编辑页：当前面板区里已经有一块编辑页就换它里面的文件，没有就在右侧分一块。
  * 一个面板区最多一块编辑页——每开一个文件就多一块，一屏很快就全是编辑器。

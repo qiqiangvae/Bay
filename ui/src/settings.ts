@@ -25,6 +25,7 @@ import {
   CAT_FLAVORS,
   CONFLICT_POLICIES,
   DEMO_FONT_SIZES,
+  EDITOR_FONT_SIZES,
   EDITOR_MODES,
   FILE_ICON_LABEL,
   FILE_ICON_THEMES,
@@ -855,7 +856,7 @@ function editorModule(): ModuleSpec {
     name: '编辑器',
     icon: 'doc',
     blurb: '哪些文件双击就进编辑页，打开时落在哪一态。',
-    keys: ['editorMode', 'demoFontSize', 'doubleClickEdit', 'doubleClickPatterns'],
+    keys: ['editorMode', 'editorFontSize', 'editorWrap', 'demoFontSize', 'doubleClickEdit', 'doubleClickPatterns'],
     notes: [
       'Markdown 才有预览与实时，其他文本只有源码编辑。外部编辑器在「应用与操作」里选，和这里互不影响。' +
         '<details class="extmore"><summary>各类型包含哪些扩展名</summary><span class="extlist">' +
@@ -872,6 +873,22 @@ function editorModule(): ModuleSpec {
             title: '打开 Markdown 时的模式',
             desc: '新开编辑页的默认形态；之后在面板工具区切换只作用于那一块。',
             control: () => seg('editorMode', store.editorMode, EDITOR_MODES.map((mode) => [mode, EDITOR_MODE_LABEL[mode]])),
+          },
+          {
+            kind: 'row',
+            keys: ['editorFontSize'],
+            title: '正文字号',
+            desc: '源码与 Markdown 正文共用一个档位；等宽部分跟着小 1px。',
+            control: () =>
+              seg('editorFontSize', String(store.editorFontSize), EDITOR_FONT_SIZES.map((size) => [String(size), String(size)])) +
+              `<span class="val num">${store.editorFontSize}px</span>`,
+          },
+          {
+            kind: 'row',
+            keys: ['editorWrap'],
+            title: '长行自动折行',
+            desc: '关掉之后源码按原样横向滚动，适合改配置与代码。',
+            control: () => switchButton('editorWrap', store.editorWrap, '长行自动折行'),
           },
           {
             kind: 'col',
@@ -1465,6 +1482,7 @@ export function resetSettingsModule(id: string): string | null {
   applySizes();
   applyChrome();
   hooks.fileIconsChanged();
+  hooks.editorSettingsChanged();
   renderSidebar();
   showHiddenFiles(store.showHidden);
   scheduleSave();
@@ -1580,6 +1598,13 @@ export function applySetting(key: string, value: string): boolean {
       // 说明里的「当前 N px」也要跟着变。
       rebuild = true;
       break;
+    case 'editorFontSize': {
+      const size = Number(value);
+      if (EDITOR_FONT_SIZES.includes(size)) store.editorFontSize = size;
+      applySizes();
+      rebuild = true;
+      break;
+    }
     case 'demoFontSize': {
       const size = Number(value);
       if (DEMO_FONT_SIZES.includes(size)) store.demoFontSize = size;
@@ -1615,6 +1640,10 @@ export function toggleSetting(key: string): void {
     scheduleSave();
   } else if (key === 'updateAutoDownload') {
     store.updateAutoDownload = !store.updateAutoDownload;
+    scheduleSave();
+  } else if (key === 'editorWrap') {
+    store.editorWrap = !store.editorWrap;
+    hooks.editorSettingsChanged();
     scheduleSave();
   } else if (key === 'hideChrome') {
     store.hideChrome = !store.hideChrome;

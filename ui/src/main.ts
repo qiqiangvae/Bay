@@ -54,12 +54,15 @@ import {
   setPaneColWidth,
 } from './panes';
 import {
+  applyEditorSettings,
   defaultEditorMode,
+  editorFileChanged,
   editorHooks,
   editorStatus,
   editorViewState,
+  flushBeforeClose,
+  flushBeforeQuit,
   flushEditor,
-  flushEditors,
   formatJson,
   keepMine,
   loadEditor,
@@ -321,6 +324,7 @@ import {
   setFocus,
   shellPageName,
   setGroupRatio,
+  shownEditor,
   splitFocused as splitFocusedAction,
   splitToPath as splitToPathAction,
   toSinglePanel,
@@ -656,7 +660,10 @@ async function refreshVolumes(): Promise<void> {
 
 function onFsChanged(payload: FsChanged): void {
   // 变的是哪一级目录就丢掉那一栏的缓存：祖先栏是快照，不跟着外部改动自己更新。
-  for (const dir of payload.dirs) invalidateColumns(dir);
+  for (const dir of payload.dirs) {
+    invalidateColumns(dir);
+    editorFileChanged(dir);
+  }
   reloadMatching(payload.dirs);
   if (payload.dirs.some((dir) => samePath(dir, '/Volumes'))) void refreshVolumes();
 }
@@ -740,12 +747,18 @@ function jumpToHistory(page: Page, pageId: string): void {
 /**
  * 快捷搜索的「在当前面板打开」：目录页就地导航；设置 / 欢迎 / 会话这些页换成目录页
  * （它们本来就没有目录，留在原地也「前往」不了）。
+ * 焦点是编辑页时这一下等于把标签换掉——先补存，写不成就别换。
  */
-function openDirInFocus(path: string): void {
+async function openDirInFocus(path: string, force = false): Promise<void> {
   const page = currentPage();
   if (!page) return;
   if (page.kind === 'dir') {
     navigate(page.id, path);
+    return;
+  }
+  const failed = page.kind === 'editor' && !force ? await flushBeforeClose([page.id]) : [];
+  if (failed.length) {
+    askDiscard(failed, () => openDirInFocus(path, true));
     return;
   }
   replacePage(w(), page.id, makePage(path, false, pageDefaults()));
@@ -1060,7 +1073,13 @@ function splitToPathAt(path: string, dir: 'row' | 'col'): void {
 }
 
 /** 打开编辑页：当前面板区没有就右侧分一块，已有就换它里面的文件。 */
-function openEditorAt(path: string): void {
+async function openEditorAt(path: string, force = false): Promise<void> {
+  const current = shownEditor(w());
+  const failed = !force && current && current.path !== path ? await flushBeforeClose([current.id]) : [];
+  if (failed.length) {
+    askDiscard(failed, () => openEditorAt(path, true));
+    return;
+  }
   const { page, created } = openEditorPage(w(), path, defaultEditorMode(path));
   // 复用那一块时，里面可能还开着上一个文件；同一个文件就不重读——重读会把撤销栈和光标清掉。
   const before = created ? undefined : editorViewState(page)?.path;
@@ -1068,6 +1087,15 @@ function openEditorAt(path: string): void {
   if (created) return;
   if (before !== path) void loadEditor(page.id, path, true);
   else flushEditor(page.id);
+}
+
+/** 补存没写成：告诉用户是哪一份，并留一个「明确放弃」的出口（不然那枚标签就关不掉了）。 */
+function askDiscard(failed: readonly { path: string }[], run: () => void): void {
+  const names = failed.map((item) => baseName(item.path)).filter(Boolean).join('、');
+  toast(names ? `「${names}」还没存上，先处理存盘问题再关` : '还有文件没存上，先处理存盘问题再继续', {
+    label: '放弃修改',
+    run,
+  });
 }
 
 /** ⌘↵ / 菜单「用 Bay 编辑」：只认单选、只认文本类。 */
@@ -1263,7 +1291,12 @@ function stopOrphanedAgent(): void {
   }
 }
 
-function closeTab(pageId: string): void {
+async function closeTab(pageId: string, force = false): Promise<void> {
+  const failed = force ? [] : await flushBeforeClose([pageId]);
+  if (failed.length) {
+    askDiscard(failed, () => closeTab(pageId, true));
+    return;
+  }
   const closing = pageOf(pageId);
   const result = closePageAction(w(), pageId, store.home);
   if (!result) return;
@@ -1343,7 +1376,12 @@ function showAllPanes(): void {
   renderAll();
 }
 
-function toSinglePaneAction(): void {
+async function toSinglePaneAction(force = false): Promise<void> {
+  const failed = force ? [] : await flushBeforeClose(null);
+  if (failed.length) {
+    askDiscard(failed, () => toSinglePaneAction(true));
+    return;
+  }
   const pinnedBefore = displayedIds(w()).filter((id) => pageOf(id)?.pinned);
   if (!toSinglePanel(w())) return;
   for (const id of pinnedBefore) if (!isOpen(w(), id)) resetPageView(id);
@@ -1498,7 +1536,12 @@ function duplicateWorkspace(): void {
   toast(`已复制为「${copy.name}」`);
 }
 
-function deleteWorkspace(): void {
+async function deleteWorkspace(force = false): Promise<void> {
+  const failed = force ? [] : await flushBeforeClose(null);
+  if (failed.length) {
+    askDiscard(failed, () => deleteWorkspace(true));
+    return;
+  }
   if (store.workspaces.length <= 1) {
     toast('至少保留一个工作区');
     return;
@@ -6140,6 +6183,7 @@ async function boot(): Promise<void> {
   hooks.listingChanged = onListingChanged;
   hooks.columnsChanged = paintColumnPanes;
   hooks.fileIconsChanged = () => renderPanes();
+  hooks.editorSettingsChanged = () => applyEditorSettings();
   // 查完成更新：显示着更新日志的那块面板换正文；面板没开就什么都不发生。
   hooks.docChanged = (doc) => {
     for (const page of w().pages) if (page.kind === 'doc' && page.doc === doc) paintDoc(page.id, page.doc ?? 'help');
@@ -6276,7 +6320,13 @@ async function boot(): Promise<void> {
   await events.exitRequested(async () => {
     if (leaving) return;
     leaving = true;
-    await flushEditors();
+    const failed = await flushBeforeQuit();
+    leaving = false;
+    if (failed.length) {
+      // 退回编辑页，让冲突条留在眼前：退出不能替用户把没写成的正文丢掉。
+      toast(`${baseName(failed[0].path)} ${failed[0].conflict ? '在磁盘上已改动，没能存回去' : '存盘失败'}，修好再退出`);
+      return;
+    }
     await ipc.quitApp();
   });
   await events.openPaths(() => {

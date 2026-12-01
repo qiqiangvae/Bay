@@ -69,6 +69,10 @@ export const ROW_HEIGHT: Record<ListDensity, number> = { ultra: 20, compact: 24,
 export const LIST_FONT_SIZE: Record<ListTextSize, number> = { small: 12, normal: 12.5, large: 14 };
 /** 演示模式的五档正文字号（px）：设置页与演示浮条的 ± 共用这一份。 */
 export const DEMO_FONT_SIZES: number[] = [16, 18, 20, 22, 24];
+
+/** 编辑页正文字号：与「演示模式字号」分开——一个是日常改文件，一个是投屏讲稿。 */
+export const EDITOR_FONT_SIZES: number[] = [12, 13, 15, 17];
+export const EDITOR_FONT_DEFAULT = 13;
 export const DEMO_FONT_DEFAULT = 18;
 
 /** state.json 里的值只认这五档：坏值 / 旧版缺字段都落到最近的一档。 */
@@ -146,6 +150,8 @@ export type Store = {
   defaultSort: SortKey;
   /** 编辑页打开 Markdown 时默认落在哪一态；只影响新开的编辑页，面板里切过的不回写。 */
   editorMode: EditorMode;
+  editorFontSize: number;
+  editorWrap: boolean;
   /** 演示模式的正文字号（px）；设置页与演示里的 ⌘+ / ⌘− 共用。 */
   demoFontSize: number;
   /** 新建面板区装什么；拿不到目录（焦点不是目录页 / 自定义路径不可用）时落欢迎页。 */
@@ -239,6 +245,8 @@ export const PREF_DEFAULTS = {
   defaultMode: 'list',
   defaultSort: 'name',
   editorMode: 'edit',
+  editorFontSize: EDITOR_FONT_DEFAULT,
+  editorWrap: true,
   demoFontSize: DEMO_FONT_DEFAULT,
   newGroupMode: 'current',
   newGroupPath: '',
@@ -341,6 +349,8 @@ export const hooks = {
   inspectorChanged: () => {},
   /** 编辑页在状态栏那一行（类型 / 编码 / 行数 / 存盘状态）；侧栏不该为此依赖编辑器模块。 */
   editorLine: (_pageId: string): string => '',
+  /** 字号 / 软换行改了：开着的编辑页要就地重装那份扩展。 */
+  editorSettingsChanged: () => {},
   /** 设置项绕过 applySetting 改了值（字体选择器）：设置页要刷新「已改动」标记。 */
   settingsChanged: () => {},
   /** 分栏视图的祖先栏列表到货了：把画着栏链的目录面板重画一次。 */
@@ -470,6 +480,7 @@ export function applySizes(): void {
   root.setProperty('--list-fs', `${listFontSize()}px`);
   root.setProperty('--list-ff', listFontStack());
   root.setProperty('--demo-fs', `${store.demoFontSize}px`);
+  root.setProperty('--ed-fs', `${store.editorFontSize}px`);
 }
 
 /** 列表行高（px）；虚拟滚动与滚动定位都按它算。 */
@@ -557,6 +568,8 @@ export function serializeState() {
     defaultMode: store.defaultMode,
     defaultSort: store.defaultSort,
     editorMode: store.editorMode,
+    editorFontSize: store.editorFontSize,
+    editorWrap: store.editorWrap,
     demoFontSize: store.demoFontSize,
     newGroupMode: store.newGroupMode,
     newGroupPath: pretty(store.newGroupPath, store.home),
@@ -817,6 +830,11 @@ export function restoreState(raw: unknown): boolean {
   store.defaultMode = pick(VIEW_MODES, data.defaultMode, 'list');
   store.defaultSort = pick(SORT_KEYS, data.defaultSort, 'name');
   store.editorMode = pick(EDITOR_MODES, data.editorMode, 'edit');
+  store.editorFontSize = EDITOR_FONT_SIZES.includes(Number(data.editorFontSize))
+    ? Number(data.editorFontSize)
+    : EDITOR_FONT_DEFAULT;
+  // 老 state.json 没有这个字段：缺省是「开」，与默认值一致。
+  store.editorWrap = data.editorWrap !== false;
   store.demoFontSize = clampDemoFontSize(data.demoFontSize);
   store.newGroupMode = pick(NEW_GROUP_MODES, data.newGroupMode, 'current');
   store.newGroupPath = typeof data.newGroupPath === 'string' ? expand(data.newGroupPath, store.home) : '';

@@ -12,10 +12,16 @@ vi.stubGlobal('document', { documentElement: { dataset }, querySelectorAll: () =
 
 let textfile: typeof import('../src/textfile');
 let state: typeof import('../src/state');
+let policy: typeof import('../src/edpolicy');
+let mdimg: typeof import('../src/mdimg');
+let cmState: typeof import('@codemirror/state');
 
 beforeAll(async () => {
   textfile = await import('../src/textfile');
   state = await import('../src/state');
+  policy = await import('../src/edpolicy');
+  mdimg = await import('../src/mdimg');
+  cmState = await import('@codemirror/state');
   state.store.home = '/Users/test';
 });
 
@@ -61,5 +67,39 @@ describe('打开时的默认形态', () => {
   it('其余文本固定编辑态', () => {
     expect(textfile.defaultEditorMode('/Users/test/a.txt', 'preview')).toBe('edit');
     expect(textfile.defaultEditorMode('/Users/test/package.json', 'preview')).toBe('edit');
+  });
+
+  it('补存判读：写成与本来不用写的放人，冲突与失败都拦下', () => {
+    expect(policy.flushFailures([{ path: '/a.md', outcome: 'saved' }, { path: '/b.md', outcome: 'skipped' }])).toEqual([]);
+    expect(
+      policy.flushFailures([
+        { path: '/a.md', outcome: 'conflict' },
+        { path: '/b.md', outcome: 'failed' },
+      ]),
+    ).toEqual([
+      { path: '/a.md', conflict: true },
+      { path: '/b.md', conflict: false },
+    ]);
+  });
+
+  it('状态区的行:列跟光标走，有选区时报选中长度', () => {
+    const { EditorState } = cmState;
+    const caret = EditorState.create({ doc: 'aa\nbbbb\ncc', selection: { anchor: 5 } });
+    expect(policy.cursorText(caret)).toBe('2:3');
+    const ranged = EditorState.create({ doc: 'aa\nbbbb\ncc', selection: { anchor: 2, head: 6 } });
+    expect(policy.cursorText(ranged)).toBe('2:4 · 选中 4');
+  });
+
+  it('图片路径按所在目录展开，外链一律不取', () => {
+    expect(mdimg.resolveImagePath('pic.png', '/Users/test/notes')).toBe('/Users/test/notes/pic.png');
+    expect(mdimg.resolveImagePath('./pic.png', '/Users/test/notes/')).toBe('/Users/test/notes/pic.png');
+    expect(mdimg.resolveImagePath('../img/a.png', '/Users/test/notes')).toBe('/Users/test/img/a.png');
+    expect(mdimg.resolveImagePath('/abs/a.png', null)).toBe('/abs/a.png');
+    expect(mdimg.resolveImagePath('file:///Users/test/a.png', null)).toBe('/Users/test/a.png');
+    expect(mdimg.resolveImagePath('file:///Users/test/a%20b.png', null)).toBe('/Users/test/a b.png');
+    expect(mdimg.resolveImagePath('https://x.test/a.png', '/Users/test/notes')).toBeNull();
+    expect(mdimg.resolveImagePath('data:image/png;base64,AA', '/Users/test/notes')).toBeNull();
+    expect(mdimg.resolveImagePath('a.png', null)).toBeNull();
+    expect(mdimg.resolveImagePath('  ', '/Users/test/notes')).toBeNull();
   });
 });

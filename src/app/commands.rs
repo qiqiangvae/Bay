@@ -8,7 +8,7 @@ use crate::core::ops::{
     self, ConflictDecision, ConflictGate, OpCtx, OpEvent, OpFailure, OpRequest,
 };
 use crate::core::pathutil;
-use crate::core::{browse, measure, text};
+use crate::core::{browse, image, measure, text};
 use crate::platform::{appicon, apps, clipboard, dragout, preview, reveal, volumes};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -567,6 +567,14 @@ pub fn save_text(
 ) -> Result<i64, FsError> {
     pathutil::validate_path(&path)?;
     text::save(Path::new(&path), &text, &eol, bom, expect_mtime_ms)
+}
+
+/// 设置页的「数据与关于」：版本号与 state.json 位置。
+/// 编辑页里的图片：本地图片文件 → data URL。只读、只认图片扩展名、单张 8 MiB 上限。
+#[tauri::command]
+pub fn image_data(path: String) -> Result<image::ImageData, FsError> {
+    pathutil::validate_path(&path)?;
+    image::read_data_url(Path::new(&path))
 }
 
 /// 设置页的「数据与关于」：版本号与 state.json 位置。

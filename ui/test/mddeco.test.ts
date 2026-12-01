@@ -9,7 +9,7 @@ type Marker = { text: string; open: boolean };
 
 /** 只取「标记」那类装饰（收起的/露出的），行装饰不在这个测试的关注范围里。 */
 function markersOf(state: EditorState, rendered = false): Marker[] {
-  const set = markdownDecorations(state, [{ from: 0, to: state.doc.length }], rendered);
+  const set = markdownDecorations(state, [{ from: 0, to: state.doc.length }], rendered, '/tmp');
   const out: Marker[] = [];
   for (let iter = set.iter(); iter.value; iter.next()) {
     const cls = iter.value.spec.class as string | undefined;
@@ -86,5 +86,37 @@ describe('鼠标点一下露源码', () => {
     }).state;
     const moved = clicked.update({ selection: { anchor: pos('普通段落', 4) }, userEvent: 'select' }).state;
     expect(markersOf(moved).every((marker) => !marker.open)).toBe(true);
+  });
+});
+
+describe('图片与任务清单', () => {
+  const DOC2 = '![图](pic.png)\n\n- [ ] 待办\n- [x] 完成';
+
+  /** 换成 widget 的那些区间：图片与勾选框。 */
+  function widgetsOf(state: EditorState, rendered = false): string[] {
+    const set = markdownDecorations(state, [{ from: 0, to: state.doc.length }], rendered, '/tmp');
+    const out: string[] = [];
+    for (let iter = set.iter(); iter.value; iter.next()) {
+      if (iter.value.spec.widget) out.push(`${iter.from}-${iter.to}`);
+    }
+    return out;
+  }
+
+  const at = (cursor: number): EditorState =>
+    EditorState.create({
+      doc: DOC2,
+      selection: { anchor: cursor },
+      extensions: [markdown({ base: markdownLanguage }), pointerLineField],
+    });
+
+  it('预览态把整张图与两个勾选框都换成控件', () => {
+    expect(widgetsOf(at(0), true)).toEqual(['0-13', '17-20', '26-29']);
+  });
+
+  it('光标进哪一行，哪一行的控件就退回源码', () => {
+    // 光标在图片那一行：图片露源码，下面两个勾选框照旧是控件。
+    expect(widgetsOf(at(0))).toEqual(['17-20', '26-29']);
+    // 光标在第一个任务里：那个勾选框露源码，图片与另一个仍是控件。
+    expect(widgetsOf(at(22))).toEqual(['0-13', '26-29']);
   });
 });

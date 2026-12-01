@@ -339,35 +339,10 @@ fn render_png(path: &str, side: isize) -> String {
     }) else {
         return String::new();
     };
-    format!("data:image/png;base64,{}", base64(&png.to_vec()))
-}
-
-const B64: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-/// 标准 base64（带 `=` 补齐）。为这一处图标内联手写，不引依赖。
-fn base64(bytes: &[u8]) -> String {
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let b = [
-            chunk[0],
-            *chunk.get(1).unwrap_or(&0),
-            *chunk.get(2).unwrap_or(&0),
-        ];
-        let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
-        out.push(B64[(n >> 18) as usize & 63] as char);
-        out.push(B64[(n >> 12) as usize & 63] as char);
-        out.push(if chunk.len() > 1 {
-            B64[(n >> 6) as usize & 63] as char
-        } else {
-            '='
-        });
-        out.push(if chunk.len() > 2 {
-            B64[n as usize & 63] as char
-        } else {
-            '='
-        });
-    }
-    out
+    format!(
+        "data:image/png;base64,{}",
+        crate::core::base64::encode(&png.to_vec())
+    )
 }
 
 /// 先按名字排（`localizedStandardCompare`，与 Finder 同一套），再把默认应用提上来。
@@ -470,16 +445,6 @@ mod tests {
         fs::write(&file, b"x").unwrap();
         assert!(bundle_icon(&file.to_string_lossy(), 32).is_empty());
         let _ = fs::remove_file(&file);
-    }
-
-    #[test]
-    fn base64_pads_to_whole_quartets() {
-        assert_eq!(base64(b""), "");
-        assert_eq!(base64(b"f"), "Zg==");
-        assert_eq!(base64(b"fo"), "Zm8=");
-        assert_eq!(base64(b"foo"), "Zm9v");
-        assert_eq!(base64(b"foob"), "Zm9vYg==");
-        assert_eq!(base64(b"\xff\xfe\xfd"), "//79");
     }
 
     #[test]

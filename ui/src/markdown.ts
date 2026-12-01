@@ -22,7 +22,16 @@ function link(label: string, href: string, mode: LinkMode): string {
 }
 
 /**
- * 行内标记：行内代码、粗体、斜体、链接。够用为止，不认识的语法原样留着。
+ * 图片落成一枚说明：卡片与文档面板里不去读本地文件（那要走 IPC、还要处理相对路径），
+ * 编辑页的预览与实时是另一条路——那边由 CodeMirror 的 widget 真的把图画出来。
+ */
+function imageChip(alt: string, src: string): string {
+  const label = alt.trim() || src.split('/').filter(Boolean).pop() || '图片';
+  return `<span class="mdimg" title="${src}">${label}</span>`;
+}
+
+/**
+ * 行内标记：行内代码、粗体、斜体、图片、链接。够用为止，不认识的语法原样留着。
  * 行内代码先换成占位符再处理强调，这样 `` `**x**` `` 里的星号不会被当成粗体。
  */
 export function mdInline(text: string, mode: LinkMode = 'span'): string {
@@ -31,6 +40,8 @@ export function mdInline(text: string, mode: LinkMode = 'span'): string {
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/__([^_]+)__/g, '<strong>$1</strong>')
     .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>')
+    // 图片先收掉，否则它的方括号会被下面的链接规则吃掉一半。
+    .replace(/!\[([^\]]*)\]\(([^)\s]*)\)/g, (_whole, alt: string, src: string) => imageChip(alt, src))
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_whole, label: string, href: string) => link(label, href, mode))
     .replace(/\u0001([^\u0002]*)\u0002/g, '<code>$1</code>');
 }

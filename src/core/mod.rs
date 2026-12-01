@@ -1,6 +1,8 @@
 pub mod archive;
+pub mod base64;
 pub mod browse;
 pub mod error;
+pub mod image;
 pub mod measure;
 pub mod ops;
 pub mod pathutil;
