@@ -258,6 +258,20 @@ footer .fine{font-size:11.5px;color:var(--faint)}
 .pal-row .p{margin-left:auto;font-family:var(--mono);font-size:10.8px;color:var(--faint);white-space:nowrap}
 
 
+/* ================= 演示模式示意图 ================= */
+.dm{padding:0;gap:0;overflow:hidden;background:var(--surface-2)}
+.dm-bar{display:flex;align-items:center;gap:8px;padding:9px 13px;font-size:11px;color:var(--faint);border-bottom:1px solid var(--line)}
+.dm-bar .dot{width:6px;height:6px;border-radius:50%;background:var(--accent);flex:none}
+.dm-bar .tag{color:var(--accent-ink);font-weight:600}
+.dm-bar .v{margin-left:auto;font-family:var(--mono);font-size:10.5px}
+.dm-bar .x{margin-left:14px;font-size:10.5px}
+.dm-page{flex:1;display:flex;flex-direction:column;gap:10px;padding:24px 22px;background:var(--surface)}
+.dm-page b{font-size:20px;line-height:1.34;letter-spacing:-.024em;font-weight:640}
+.dm-page .ln{height:6px;border-radius:3px;background:var(--line);opacity:.62}
+.dm-page .ln.s{width:58%}
+.dm-page .ink{width:100%;height:52px;margin-top:2px}
+.dm-page .ink path{stroke:var(--accent)}
+
 /* ================= 取向：借来的操作理念 ================= */
 .lineage{display:flex;flex-direction:column}
 .lineage .row{display:grid;grid-template-columns:180px minmax(0,1fr);gap:8px 28px;padding:17px 0;border-top:1px solid var(--line-soft)}
@@ -491,7 +505,7 @@ footer .fine{font-size:11.5px;color:var(--faint)}
   <div class="wrap">
     <span class="num rv">04 — 编辑</span>
     <h2 class="h2 rv">改得动文件，<br>不用切到第二个 app。</h2>
-    <p class="sub rv">右键或 <span class="kbd">⌘↵</span> 就地打开编辑面板：Markdown 边写边看，JSON 一键格式化，YAML / TOML / ini 按语法上色。皮肤与明暗跟着走，不用为改两行字另开一个 app。要讲给人看，<span class="kbd">⌘⇧P</span> 进演示模式：铺满窗口、正文放大，光标换成笔，拖动还留墨迹。</p>
+    <p class="sub rv">右键或 <span class="kbd">⌘↵</span> 就地打开编辑面板：Markdown 边写边看，JSON 一键格式化，YAML / TOML / ini 按语法上色。皮肤与明暗跟着走，不用为改两行字另开一个 app。要讲给人看？<span class="kbd">⌘⇧P</span> 就够，面板当场变成一张幻灯片。</p>
 
     <div class="grid2 rv">
       <div class="feat">
@@ -516,6 +530,23 @@ footer .fine{font-size:11.5px;color:var(--faint)}
           <span class="b"><b>载入磁盘</b><b class="pri">保留我的</b></span>
         </div>
         <div class="edp-head"><span>Markdown · UTF-8 · LF · 6 行 · 未保存</span></div>
+      </div>
+    </div>
+
+    <div class="grid2 rv flip" style="margin-top:88px">
+      <div class="feat">
+        <h3>⌘⇧P，一块面板变成一张幻灯片</h3>
+        <p>只看这块 Markdown 面板：它临时铺满窗口、连带切到系统全屏，别的面板与侧栏都藏起来，正文换成演示字号。鼠标变成笔尖，划过去留下一道用强调色画的墨迹，一秒左右褪干净——讲的时候指哪儿画哪儿，不弄脏文件。</p>
+        <p>字号 <span class="kbd">⌘+</span> / <span class="kbd">⌘−</span> 临时调，会记住；<span class="kbd">Esc</span> 或浮条上的「退出」回来，分栏比例、滚动位置和进之前的编辑态都在原处——它只是一层视图，不写盘、不改文件。</p>
+      </div>
+      <div class="art dm" aria-hidden="true">
+        <div class="dm-bar"><span class="dot"></span><span class="tag">演示中</span><span class="v">A− 24 A+</span><span class="x">退出 Esc</span></div>
+        <div class="dm-page">
+          <b>把一个窗口<br>讲给别人看</b>
+          <span class="ln"></span>
+          <span class="ln s"></span>
+          <svg class="ink" viewBox="0 0 220 52" preserveAspectRatio="none"><path d="M6 38 C 34 6, 58 46, 92 24 S 150 4, 214 26" fill="none" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" opacity=".85"/></svg>
+        </div>
       </div>
     </div>
   </div>
