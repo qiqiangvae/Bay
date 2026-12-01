@@ -5865,6 +5865,12 @@ function wireUiEvents(): void {
 
   // 侧栏那颗搜索按钮（含悬停浮层里那条）：鼠标入口。键盘走 ⇧⇧（判定在 onKeyDown 顶上）。
   document.querySelectorAll<HTMLElement>('.sbsearch').forEach((el) => el.addEventListener('click', () => openPalette()));
+  // 欢迎页那个大输入框：拿到焦点就弹浮层——它自己不是搜索框，浮层才是。点它＝点搜索。
+  document.addEventListener('focusin', (event) => {
+    if (paletteOpen()) return;
+    const input = (event.target as HTMLElement).closest?.<HTMLInputElement>('[data-welcome-input]');
+    if (input) openPalette('all', input.value.trim());
+  });
   wirePalette({
     currentDir: () => {
       const page = currentPage();
