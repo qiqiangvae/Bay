@@ -295,8 +295,8 @@ export function wireMenus(): void {
   const host = root();
   if (!host) return;
 
-  // 菜单里的 mousedown 不再传给面板：点菜单项不应该换焦点。
-  host.addEventListener('mousedown', (event) => event.stopPropagation());
+  // 菜单里的按下不再传给面板：点菜单项不应该换焦点。用 pointerdown 与全应用一致。
+  host.addEventListener('pointerdown', (event) => event.stopPropagation());
 
   host.addEventListener('click', (event) => {
     const node = (event.target as HTMLElement).closest<HTMLElement>('.mi');
@@ -321,8 +321,10 @@ export function wireMenus(): void {
     else closeDeeper(level);
   });
 
+  // 收起菜单盯 pointerdown，不盯 mousedown：面板列表空白处按下会 preventDefault（起框选），
+  // 浏览器随后不再补发 mousedown，盯 mousedown 就收不到这次按下——菜单只能靠 Esc 关。
   document.addEventListener(
-    'mousedown',
+    'pointerdown',
     (event) => {
       if (!levels.length) return;
       const target = event.target as HTMLElement;
