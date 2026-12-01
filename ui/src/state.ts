@@ -214,6 +214,8 @@ export type Store = {
   views: Map<string, PageView>;
   /** 去过的目录（快捷搜索的 z 式记忆）：每次导航落一条，上限 VISITED_LIMIT。 */
   visited: VisitedDir[];
+  /** 上次启动时的版本：启动时跟当前版本比，变了就自动把更新日志开出来。空串＝首次安装。 */
+  lastVersion: string;
   /** 文件剪贴板；不持久化，退出即失效。 */
   clipboard: Clipboard | null;
   /** 系统剪贴板里现在有哪些文件（后台轮询推送）；不持久化。 */
@@ -313,6 +315,7 @@ export const store: Store = {
   places: [],
   views: new Map(),
   visited: [],
+  lastVersion: '',
   clipboard: null,
   systemClip: null,
 };
@@ -603,6 +606,7 @@ export function serializeState() {
     locVolumes: store.locVolumes,
     locTrash: store.locTrash,
     visited: store.visited.slice(0, VISITED_LIMIT),
+    lastVersion: store.lastVersion,
     workspaces: store.workspaces.map((w) => ({
       id: w.id,
       name: w.name,
@@ -853,6 +857,7 @@ export function restoreState(raw: unknown): boolean {
   store.conflict = pick(CONFLICT_POLICIES, data.conflict, 'ask');
   store.agentCommand = cleanCommand(data.agentCommand);
   store.visited = parseVisited(data.visited);
+  store.lastVersion = typeof data.lastVersion === 'string' ? data.lastVersion : '';
   store.translateLang = pick([...TRANSLATE_LANGS], data.translateLang, 'zh-Hans' as TranslateLang);
   store.translateQuickLangs = cleanQuickLangs(data.translateQuickLangs);
   // 默认开：字段缺失按开处理。

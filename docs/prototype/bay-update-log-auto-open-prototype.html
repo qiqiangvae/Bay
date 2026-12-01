@@ -1,0 +1,230 @@
+<!doctype html>
+<!--
+  更新后自动打开更新日志（PROTOTYPE）。
+
+  口径：启动时拿 app_info 的版本跟 state.json 里记的上一版比，不同就在 boot 收尾自动开更新日志页；
+  首次安装（没有记录）只记下版本、不打开；打开即按既有规则独占一块面板区并切焦点。
+  两种更新渠道（应用内安装 / brew）都只是「重启后版本变了」，判定不看渠道。
+
+  左窗＝平时启动（版本没变），右窗＝更新到 0.1.16 后第一次启动。
+-->
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 更新后自动打开更新日志（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%}
+:root{
+  --screen:#dfe3ec; --wall:#c9cfdb; --win-bg:#f6f6f7; --win-head:#ececee; --list:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09); --hover:rgba(0,0,0,.045);
+  --accent:#1f8f81; --accent-soft:rgba(31,143,129,.13); --chip:rgba(0,0,0,.055);
+  --doc:#fbfbfc; --ok:#2e9e5b; --shadow:0 22px 60px rgba(0,0,0,.42),0 0 0 .5px rgba(0,0,0,.3);
+}
+:root[data-theme="dark"]{
+  --screen:#1b1e24; --wall:#262a31; --win-bg:#242426; --win-head:#2c2c2e; --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1); --hover:rgba(255,255,255,.06);
+  --accent:#3fb6a8; --accent-soft:rgba(63,182,168,.18); --chip:rgba(255,255,255,.09);
+  --doc:#242427; --ok:#3ddc84; --shadow:0 22px 60px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+}
+body{
+  margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;overflow:auto;
+  background:
+    radial-gradient(1100px 640px at 8% 4%,#2f3d58 0%,transparent 58%),
+    radial-gradient(820px 540px at 94% 96%,#4b2c4e 0%,transparent 62%),
+    linear-gradient(155deg,#12161d,#20262f 55%,#171a20);
+  min-height:100%;display:flex;justify-content:center;padding:22px 16px 30px;
+}
+.g{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
+
+.stage{display:flex;flex-direction:column;gap:10px;width:100%;max-width:1180px}
+.bar{
+  display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  padding:8px 10px;border-radius:9px;background:rgba(255,255,255,.07);
+  box-shadow:inset 0 0 0 .5px rgba(255,255,255,.16);color:#e7e9ee;font-size:11.5px;
+}
+.bar .lbl{color:rgba(231,233,238,.6)}
+.seg{display:inline-flex;padding:2px;border-radius:7px;background:rgba(255,255,255,.09);gap:2px}
+.seg button{height:22px;padding:0 9px;border:0;border-radius:5px;background:transparent;color:#e7e9ee;font:inherit;font-size:11.5px;cursor:default}
+.seg button[aria-current="true"]{background:rgba(255,255,255,.9);color:#1d1d1f;font-weight:500}
+.bar .spacer{flex:1}
+
+.scenes{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.scene{display:flex;flex-direction:column;gap:6px}
+.scene .cap{font-size:11.5px;color:rgba(231,233,238,.78);display:flex;gap:8px;align-items:center}
+.scene .cap b{color:#fff}
+.scene .cap .pill{padding:1px 7px;border-radius:999px;background:rgba(255,255,255,.12);font-size:10.5px}
+.scene .cap .pill.new{background:var(--accent);color:#04231f;font-weight:600}
+
+.win{display:flex;flex-direction:column;height:330px;border-radius:10px;overflow:hidden;background:var(--win-bg);box-shadow:var(--shadow)}
+.titlebar{height:26px;flex:none;display:flex;align-items:center;gap:7px;padding:0 9px;background:var(--win-head);border-bottom:.5px solid var(--line)}
+.lights{display:flex;gap:6px}
+.lights i{width:10px;height:10px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.14)}
+.lights i:nth-child(1){background:#ff5f57}.lights i:nth-child(2){background:#febc2e}.lights i:nth-child(3){background:#28c840}
+.titlebar .tname{font-size:11px;font-weight:600;color:var(--dim)}
+.body{flex:1;min-height:0;display:flex}
+.rail{width:118px;flex:none;border-right:.5px solid var(--line);padding:6px;display:flex;flex-direction:column;gap:1px}
+.rail .r{height:22px;display:flex;align-items:center;gap:6px;padding:0 6px;border-radius:5px;font-size:11.5px;opacity:.85;white-space:nowrap;overflow:hidden}
+.rail .r.on{background:var(--chip);font-weight:600;opacity:1}
+.rail .r .g{width:12px;height:12px;color:var(--dim)}
+.rail .rh{margin:5px 6px 1px;font-size:9.5px;letter-spacing:.3px;color:var(--dim)}
+.panes{flex:1;min-width:0;display:flex;gap:5px;padding:5px;background:var(--win-bg)}
+.pane{flex:1;min-width:0;display:flex;flex-direction:column;border-radius:7px;overflow:hidden;background:var(--list);border:.5px solid var(--line)}
+.pane.focus{border-color:var(--accent);box-shadow:0 0 0 1.5px var(--accent-soft)}
+.pane-head{height:25px;flex:none;display:flex;align-items:center;gap:6px;padding:0 8px;border-bottom:.5px solid var(--line);font-size:11px;color:var(--dim);background:var(--win-bg);white-space:nowrap;overflow:hidden}
+.pane-head .g{width:12px;height:12px;color:var(--dim)}
+.pane-head .dot{margin-left:auto;display:flex;gap:2px}
+.pane-head .dot i{width:12px;height:12px;border-radius:3px;border:.5px solid var(--line)}
+.pane-body{flex:1;min-height:0;padding:4px 0;overflow:hidden}
+.row-item{height:23px;display:flex;align-items:center;gap:7px;padding:0 9px;font-size:11.5px;white-space:nowrap;overflow:hidden}
+.row-item .g{width:13px;height:13px;color:var(--dim)}
+.row-item.sel{background:var(--chip)}
+
+/* 更新日志面板：左索引 + 正文，与 doc 页同一套骨架 */
+.doc{display:flex;flex:1;min-height:0}
+.docnav{width:96px;flex:none;border-right:.5px solid var(--line);padding:6px 5px;display:flex;flex-direction:column;gap:1px;background:var(--win-bg)}
+.docnav a{height:20px;display:flex;align-items:center;padding:0 6px;border-radius:4px;font-size:10.5px;color:var(--dim);text-decoration:none;white-space:nowrap;overflow:hidden}
+.docnav a.on{background:var(--chip);color:var(--text);font-weight:600}
+.docbody{flex:1;min-width:0;padding:9px 11px;overflow:auto;background:var(--doc)}
+.docbody h2{font-size:12.5px;margin:0 0 5px}
+.docbody h2 span{color:var(--accent);font-weight:700;margin-right:5px}
+.docbody p{font-size:11px;line-height:1.6;color:var(--text);opacity:.86;margin:0 0 5px}
+.docbody ul{margin:0 0 6px;padding-left:15px}
+.docbody li{font-size:11px;line-height:1.6;opacity:.86;margin:1px 0}
+.docbody .tag{display:inline-block;font-size:9.5px;padding:0 5px;border-radius:4px;background:var(--chip);color:var(--dim);margin-left:4px}
+.docbody .foot{margin-top:6px;font-size:10px;color:var(--dim)}
+.status{height:20px;flex:none;display:flex;align-items:center;gap:8px;padding:0 9px;border-top:.5px solid var(--line);font-size:10px;color:var(--dim);background:var(--win-bg)}
+.status .r{margin-left:auto;display:flex;gap:8px}
+
+/* 说明区 */
+.notes{width:100%;padding:12px 14px;border-radius:9px;background:rgba(255,255,255,.07);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.16);color:#dfe2e8;font-size:11.5px;line-height:1.65}
+.notes b{color:#fff;font-weight:600}
+.notes ul{margin:6px 0 0;padding-left:18px}
+.notes li{margin:2px 0}
+.notes code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;background:rgba(255,255,255,.1);border-radius:4px;padding:1px 5px}
+@media (max-width:860px){.scenes{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="bar">
+    <span class="lbl">外观</span>
+    <div class="seg" id="themes">
+      <button data-theme-set="light" aria-current="true">浅色</button>
+      <button data-theme-set="dark">深色</button>
+    </div>
+    <span class="spacer"></span>
+    <span class="lbl">左：版本没变的普通启动　·　右：更新到 v0.1.16 后第一次启动</span>
+  </div>
+
+  <div class="scenes">
+    <!-- 平时启动 -->
+    <div class="scene">
+      <div class="cap"><b>普通启动</b><span class="pill">布局照旧</span><span>focus：目录面板</span></div>
+      <div class="win">
+        <div class="titlebar">
+          <span class="lights"><i></i><i></i><i></i></span>
+          <span class="tname">Bay</span>
+        </div>
+        <div class="body">
+          <div class="rail">
+            <span class="rh">工作区</span>
+            <div class="r on"><svg class="g" viewBox="0 0 16 16"><path d="M1.5 4.5h13v8a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z"/><path d="M1.5 4.5 3 2.5h4l1.5 2"/></svg>Bay 源码</div>
+            <div class="r"><svg class="g" viewBox="0 0 16 16"><path d="M8 14.5s5-3.2 5-7a5 5 0 0 0-10 0c0 3.8 5 7 5 7z"/><circle cx="8" cy="7.5" r="1.6"/></svg>桌面</div>
+            <span class="rh">固定</span>
+            <div class="r"><svg class="g" viewBox="0 0 16 16"><path d="M13 8.5v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h4"/><path d="m9 2.5 4.5 0 0 1 0 4.5"/><path d="M8 8 13.5 2.5"/></svg>下载</div>
+          </div>
+          <div class="panes">
+            <div class="pane focus">
+              <div class="pane-head"><svg class="g" viewBox="0 0 16 16"><path d="M1.5 4.5h13v8a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z"/><path d="M1.5 4.5 3 2.5h4l1.5 2"/></svg>~/Code/rust/Bay</div>
+              <div class="pane-body">
+                <div class="row-item"><svg class="g" viewBox="0 0 16 16"><path d="M1.5 4.5h13v8a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z"/><path d="M1.5 4.5 3 2.5h4l1.5 2"/></svg>src</div>
+                <div class="row-item"><svg class="g" viewBox="0 0 16 16"><path d="M1.5 4.5h13v8a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z"/><path d="M1.5 4.5 3 2.5h4l1.5 2"/></svg>ui</div>
+                <div class="row-item sel"><svg class="g" viewBox="0 0 16 16"><path d="M13.5 6.5v6a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h4"/><path d="m8.5 1.5 5 5h-4a1 1 0 0 1-1-1z"/></svg>README.md</div>
+                <div class="row-item"><svg class="g" viewBox="0 0 16 16"><path d="M13.5 6.5v6a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h4"/><path d="m8.5 1.5 5 5h-4a1 1 0 0 1-1-1z"/></svg>package.json</div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="status"><span>~/Code/rust/Bay · 4 项</span><span class="r"><span>1 面板区</span><span>可用 218.4 GB</span></span></div>
+      </div>
+    </div>
+
+    <!-- 更新后首启 -->
+    <div class="scene">
+      <div class="cap"><b>更新后首次启动</b><span class="pill new">自动打开</span><span>focus：更新日志</span></div>
+      <div class="win">
+        <div class="titlebar">
+          <span class="lights"><i></i><i></i><i></i></span>
+          <span class="tname">Bay</span>
+        </div>
+        <div class="body">
+          <div class="rail">
+            <span class="rh">工作区</span>
+            <div class="r on"><svg class="g" viewBox="0 0 16 16"><path d="M1.5 4.5h13v8a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z"/><path d="M1.5 4.5 3 2.5h4l1.5 2"/></svg>Bay 源码</div>
+            <div class="r"><svg class="g" viewBox="0 0 16 16"><path d="M8 14.5s5-3.2 5-7a5 5 0 0 0-10 0c0 3.8 5 7 5 7z"/><circle cx="8" cy="7.5" r="1.6"/></svg>桌面</div>
+            <div class="r"><svg class="g" viewBox="0 0 16 16"><path d="M13 8.5v4a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1h4"/><path d="m9 2.5 4.5 0 0 1 0 4.5"/><path d="M8 8 13.5 2.5"/></svg>下载</div>
+            <span class="rh">固定</span>
+            <div class="r on"><svg class="g" viewBox="0 0 16 16"><path d="M13.5 6.5v6a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h4"/><path d="m8.5 1.5 5 5h-4a1 1 0 0 1-1-1z"/></svg><span style="white-space:nowrap;overflow:hidden">更新日志 · v0.1.16</span></div>
+          </div>
+          <div class="panes">
+            <div class="pane">
+              <div class="pane-head"><svg class="g" viewBox="0 0 16 16"><path d="M1.5 4.5h13v8a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z"/><path d="M1.5 4.5 3 2.5h4l1.5 2"/></svg>~/Code/rust/Bay</div>
+              <div class="pane-body">
+                <div class="row-item"><svg class="g" viewBox="0 0 16 16"><path d="M1.5 4.5h13v8a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z"/><path d="M1.5 4.5 3 2.5h4l1.5 2"/></svg>src</div>
+                <div class="row-item"><svg class="g" viewBox="0 0 16 16"><path d="M1.5 4.5h13v8a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z"/><path d="M1.5 4.5 3 2.5h4l1.5 2"/></svg>ui</div>
+                <div class="row-item"><svg class="g" viewBox="0 0 16 16"><path d="M1.5 4.5h13v8a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1z"/><path d="M1.5 4.5 3 2.5h4l1.5 2"/></svg>docs</div>
+              </div>
+            </div>
+            <div class="pane focus">
+              <div class="pane-head"><svg class="g" viewBox="0 0 16 16"><path d="M13.5 6.5v6a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h4"/><path d="m8.5 1.5 5 5h-4a1 1 0 0 1-1-1z"/></svg>更新日志 <span style="color:var(--dim)">v0.1.16</span></div>
+              <div class="doc">
+                <nav class="docnav">
+                  <a class="on" href="#">更新内容</a>
+                  <a href="#">菜单栏</a>
+                  <a href="#">修复</a>
+                </nav>
+                <div class="docbody">
+                  <h2><span>v0.1.16</span>这次更新</h2>
+                  <ul>
+                    <li>菜单栏补上 文件 / 显示 / 帮助 三个菜单 <span class="tag">新</span></li>
+                    <li>Bay 菜单里可以直接看更新日志</li>
+                    <li>更新之后自动打开这一页，不用再去设置里找</li>
+                  </ul>
+                  <p>正文就是这一版 GitHub Release 的说明；启动时版本刚变，正文会先显示「正在查询」再填上。</p>
+                  <div class="foot">全部版本在 GitHub Releases</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <div class="status"><span>更新日志 · v0.1.16</span><span class="r"><span>2 面板区</span><span>可用 218.4 GB</span></span></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <b>这一版要确认的几件事</b>
+    <ul>
+      <li><b>怎么算「更新了」</b>：<code>state.json</code> 里记一个 <code>lastVersion</code>，启动时和 <code>app_info</code> 报的版本比；不同就开更新日志，然后把新版本记下。应用内安装、<code>brew upgrade</code>、手动换 dmg，三种渠道只看「重启后版本变了」，不分来源。</li>
+      <li><b>首次安装不开</b>：没有记录时只写下当前版本，不弹——新装用户没有「上次版本」可比，第一眼不该是更新日志。</li>
+      <li><b>打开即切焦点</b>：更新日志是文档页，按既有规则新增一块面板区并切过去（和点「Bay › 更新日志」完全一样）；不弹窗、不 toast，原工作区布局不动，把这一页关掉就回到原来的样子。</li>
+      <li><b>正文先查一次</b>：打开时手头还没有这一版的 Release 说明，就先查一次再渲染；查不到就落空态（「检查更新」+ 浏览器两个出口），不影响其它页。</li>
+      <li><b>重置设置不重复弹</b>：重置会清掉 <code>lastVersion</code>，下次启动按「首次安装」处理——只记录、不打开。</li>
+      <li><b>开发版不触发</b>：<code>pnpm tauri dev</code> 的版本号不变，不会每次启动都开。</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+document.getElementById('themes').addEventListener('click', (event) => {
+  const btn = event.target.closest('[data-theme-set]');
+  if (!btn) return;
+  document.documentElement.dataset.theme = btn.dataset.themeSet;
+  for (const b of document.getElementById('themes').children) b.setAttribute('aria-current', String(b === btn));
+});
+</script>
+</body>
+</html>
