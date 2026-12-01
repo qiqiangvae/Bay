@@ -190,6 +190,8 @@ import {
   setPermission,
   slashMatches,
   slashRowsHTML,
+  slashTable,
+  SLASH_ROWS,
   toggleTool,
   toggleTray,
   beginCard,
@@ -1374,6 +1376,7 @@ function stopOrphanedAgent(): void {
       connecting: false,
       name: '',
       config: [],
+      commands: [],
       authMethods: [],
       sessionError: null,
       error: '',
@@ -2579,10 +2582,12 @@ async function sendChat(pageId: string): Promise<void> {
         return;
       }
       text = buildPrompt(slash.args, store.translateLang);
-    } else {
+    } else if (!slashTable(pageId).some((item) => item.from === 'agent' && item.name === slash.name)) {
       toast(t('没有这个命令：/{name}', { name: slash.name }));
       return;
     }
+    // agent 自己报过的命令（skill 也在里面）不归 Bay 管：`/name 参数` 原样发过去，
+    // 它认得自己那份表，Bay 多解释一句反而会猜错。
   }
   if (!(await ensureAgent(page))) return;
   const refs = [...composer.refs];
@@ -3651,6 +3656,7 @@ function bindAgent(page: Page, command: string): void {
       connecting: false,
       name: '',
       config: [],
+      commands: [],
       authMethods: [],
       sessionError: null,
       error: '',
@@ -6097,13 +6103,15 @@ function onKeyDown(event: KeyboardEvent): void {
       }
     }
     // 命令表铺着的时候，方向键选项、Tab / ⏎ 补齐，Esc 收起来。
-    const slash = slashMatches(composer.value);
+    // 只在铺出来的那几行里转：压到看不见的行上，按了等于没反应。
+    const slash = slashMatches(composer.value, slashTable(pageId));
     if (slash.length) {
       const state = findOf(pageId);
-      const picked = Math.min(state.slash, slash.length - 1);
+      const shown = Math.min(slash.length, SLASH_ROWS);
+      const picked = Math.min(state.slash, shown - 1);
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
-        state.slash = (picked + (event.key === 'ArrowDown' ? 1 : -1) + slash.length) % slash.length;
+        state.slash = (picked + (event.key === 'ArrowDown' ? 1 : -1) + shown) % shown;
         paintSlash(pageId, composer.value);
         return;
       }
@@ -6475,8 +6483,9 @@ async function boot(): Promise<void> {
     setAgentRuntime(command, {
       connected: payload.connected,
       name: payload.name,
-      // 进程没了，agent 报上来的模型 / 推理强度也跟着作废。
+      // 进程没了，agent 报上来的模型 / 推理强度 / 命令表也跟着作废。
       config: payload.connected ? agentRuntimeOf(command).config : [],
+      commands: payload.connected ? agentRuntimeOf(command).commands : [],
       authMethods: payload.authMethods,
       sessionError: payload.sessionError,
       // 断连不等于「不可用」：只有真去连过、真失败了，才把原因留给设置页那一行。
@@ -6499,6 +6508,11 @@ async function boot(): Promise<void> {
     setAgentRuntime(payload.agent, { config: payload.config });
     renderPanes();
   }).catch(() => {});
+  // 斜杠命令表（skill 也在里面）：会话建好就报一次，之后变了再报。输入框里的那张表跟着它走。
+  await events.agentCommands((payload) => {
+    setAgentRuntime(payload.agent, { commands: payload.commands });
+    renderPanes();
+  }).catch(() => {});
   // 页面重载时事件已经过去了：向 Rust 要一次每个进程的当前状态与配置项。
   await ipc.agentStatus()
     .then((statuses) => {
@@ -6509,6 +6523,7 @@ async function boot(): Promise<void> {
           connected: status.connected,
           name: status.name,
           config: status.connected ? agentRuntimeOf(command).config : [],
+          commands: status.connected ? agentRuntimeOf(command).commands : [],
           authMethods: status.authMethods,
           sessionError: status.sessionError,
         });
@@ -6522,6 +6537,12 @@ async function boot(): Promise<void> {
           .agentConfig(command)
           .then((config) => {
             if (config.length) setAgentRuntime(command, { config });
+          })
+          .catch(() => {});
+        void ipc
+          .agentCommands(command)
+          .then((commands) => {
+            if (commands.length) setAgentRuntime(command, { commands });
           })
           .catch(() => {});
       }
