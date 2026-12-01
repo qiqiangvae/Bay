@@ -109,6 +109,18 @@ export function demoDropIfStale(): void {
 
 /* ============================== 键盘 ============================== */
 
+/**
+ * 演示里的字号键：⌘= / ⌘+ 放大一档，⌘− / ⌘_ 缩小一档；别的键给 null。
+ * 这里不能要求「没按 ⇧」：多数布局上 '+' 与 '_' 本身就是 ⇧ 打出来的（⌘+ 实为 ⌘⇧=），
+ * 加上这个条件等于把这两个键判死。
+ */
+export function demoFontDelta(event: KeyboardEvent): number | null {
+  if (!(event.metaKey || event.ctrlKey) || event.altKey) return null;
+  if (event.key === '+' || event.key === '=') return 1;
+  if (event.key === '-' || event.key === '_') return -1;
+  return null;
+}
+
 /** 演示态先吃掉 Esc 与 ⌘+ / ⌘−；返回 true 表示这个键已经处理，窗口级的其它快捷键不用再看。 */
 export function demoKeydown(event: KeyboardEvent): boolean {
   if (!demo) return false;
@@ -118,17 +130,11 @@ export function demoKeydown(event: KeyboardEvent): boolean {
     exitDemo();
     return true;
   }
-  if (meta && !event.altKey && !event.shiftKey && (event.key === '+' || event.key === '=')) {
-    event.preventDefault();
-    bumpFont(1);
-    return true;
-  }
-  if (meta && !event.altKey && !event.shiftKey && (event.key === '-' || event.key === '_')) {
-    event.preventDefault();
-    bumpFont(-1);
-    return true;
-  }
-  return false;
+  const delta = demoFontDelta(event);
+  if (delta === null) return false;
+  event.preventDefault();
+  bumpFont(delta);
+  return true;
 }
 
 /* ============================== 字号浮条 ============================== */

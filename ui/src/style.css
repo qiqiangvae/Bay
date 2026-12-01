@@ -1698,7 +1698,9 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 .win.demo .ed-host .cm-content,
 .win.demo .ed-host .cm-content * { cursor: inherit; }
 .win.demo .ed-host .cm-editor { font-size: var(--demo-fs, 18px); }
-.win.demo .ed-host .cm-scroller { line-height: 1.78; }
+/* 编辑态（.ed-host.mono）自己给 .cm-scroller 写了字号与等宽字体，而子元素字号永远压过
+   继承来的字号：不在这里中和掉，演示里 --demo-fs 只改到 .cm-editor 上，正文纹丝不动。 */
+.win.demo .ed-host .cm-scroller { line-height: 1.78; font-family: inherit; font-size: inherit; }
 .win.demo .ed-host .cm-content { max-width: 900px; margin: 0 auto; padding: 8vh 48px 40vh; user-select: none; }
 /* 标题 / 代码 / 表格全部按正文字号的比例走，不再各写死一套 px。 */
 .win.demo .cm-line.cm-h1 { font-size: 2.05em; font-weight: 650; line-height: 1.3; letter-spacing: -0.4px; padding-top: 0.55em; }
