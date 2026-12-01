@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
-// sidebar.ts 只往五个容器写 innerHTML，垫最小 DOM 即可断言渲染结果。
+// sidebar.ts 只往这几个容器写 innerHTML，垫最小 DOM 即可断言渲染结果。
 const nodes: Record<string, { innerHTML: string }> = {
   wsbar: { innerHTML: '' },
   sbnav: { innerHTML: '' },
@@ -8,6 +8,7 @@ const nodes: Record<string, { innerHTML: string }> = {
   wsswitch: { innerHTML: '' },
   wsdotsrow: { innerHTML: '' },
   wsdots: { innerHTML: '' },
+  sbpeekscroll: { innerHTML: '' },
 };
 vi.stubGlobal('window', {
   matchMedia: () => ({ matches: false, addEventListener() {} }),
@@ -430,6 +431,20 @@ describe('收起态图标轨', () => {
     const html = rail();
     expect(html).toMatch(/class="page-item rtile[^"]*drift"/);
     expect(html).toContain('data-sub="固定 ~/Projects → 现在 ~/Projects/site/2026-q4"');
+  });
+
+  it('悬停浮层吃同一份行：标签与新建入口都在，顺序与展开列表一致', () => {
+    placeFixture();
+    const workspace = state.store.workspaces[0];
+    splitFocused(workspace, 'row');
+    sidebar.renderSidebar();
+
+    const pagesIn = (html: string) => [...html.matchAll(/data-page="([^"]+)"/g)].map((m) => m[1]);
+    const peek = nodes.sbpeekscroll.innerHTML;
+    // 行要压在对应的图标块上，少一行、错一行都会串位，所以顺序必须与展开列表一模一样。
+    expect(pagesIn(peek)).toEqual(pagesIn(nav()));
+    expect(pagesIn(peek)).toEqual(pagesIn(rail()));
+    expect(peek).toContain('data-newgroup="1"');
   });
 });
 

@@ -495,13 +495,13 @@ function hydrateShownAgents(): void {
 
 /** `index.html` 里的固定文案：boot 写一次，切语言时由 `hooks.localeChanged` 重写。 */
 function paintStaticChrome(): void {
-  const search = document.getElementById('sbsearch');
-  if (search) {
+  // 侧栏那枚搜索方块与悬停浮层里那条长搜索框共用一套文案，切语言时一起重写。
+  document.querySelectorAll<HTMLElement>('.sbsearch').forEach((search) => {
     search.dataset.tip = t('搜索路径、文件、设置与命令 ⇧⇧');
     search.setAttribute('aria-label', t('搜索 ⇧⇧'));
     const label = search.querySelector('span');
     if (label) label.textContent = t('搜索');
-  }
+  });
   const drawer = document.getElementById('drawer');
   if (drawer) drawer.setAttribute('aria-label', t('简介'));
   const ihead = document.querySelector<HTMLElement>('.ihead');
@@ -5838,8 +5838,8 @@ function wireUiEvents(): void {
     box?.focus();
   });
 
-  // 侧栏那颗搜索按钮：鼠标入口。键盘走 ⇧⇧（判定在 onKeyDown 顶上）。
-  document.getElementById('sbsearch')?.addEventListener('click', () => openPalette());
+  // 侧栏那颗搜索按钮（含悬停浮层里那条）：鼠标入口。键盘走 ⇧⇧（判定在 onKeyDown 顶上）。
+  document.querySelectorAll<HTMLElement>('.sbsearch').forEach((el) => el.addEventListener('click', () => openPalette()));
   wirePalette({
     currentDir: () => {
       const page = currentPage();
@@ -5926,8 +5926,8 @@ function toggleChrome(): void {
   renderAll();
 }
 
-/** 收起态的悬停预览：指针停在图标上 320ms 把侧栏以浮层展开，移开收回；不动 store.rail。
- *  只认图标区（.sb-railwrap）：交通灯和收起按钮在它上面，伸向窗口控件时不该被浮层顶掉。 */
+/** 收起态的悬停预览：指针停在图标上 320ms 浮出一张只装标签行的卡，移开收回；不动 store.rail。
+ *  只认图标区（.sb-railwrap）：收起按钮和搜索框在它上面，伸向窗口控件时不该被浮层顶掉。 */
 function wireRailPeek(): void {
   const sidebar = document.querySelector<HTMLElement>('.sidebar');
   const rail = document.querySelector<HTMLElement>('.sb-railwrap');
@@ -5944,6 +5944,18 @@ function wireRailPeek(): void {
     timer = window.setTimeout(() => {
       // 拖标签排序时指针一直停在侧栏里，这时候别把轨换成浮层。
       if (document.body.classList.contains('tab-dragging')) return;
+      // 卡里的长搜索框要压在轨上那枚搜索方块的位置上（上内边量的是它的 y，别抄数）；
+      // 它的下边距 + 列表上内边跟图标轨同一套数字，于是下面的行落在图标块上，第一行只剩收起按钮。
+      // 轨滚过就把滚动位置带过去，行才对得上。
+      const peek = document.getElementById('sbpeek');
+      const list = document.getElementById('sbpeekscroll');
+      const railList = rail.querySelector<HTMLElement>('.sb-rail');
+      const search = document.getElementById('sbsearch');
+      if (peek && search) {
+        const top = search.getBoundingClientRect().top - sidebar.getBoundingClientRect().top;
+        peek.style.setProperty('--peek-top', `${Math.round(top)}px`);
+        if (list && railList) list.scrollTop = railList.scrollTop;
+      }
       win.classList.add('peek');
       hideTip();
     }, 320);
