@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 固定标签右键「将此路径固定」：另开一枚固定标签（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+body{
+  margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1200px 700px at 10% 6%,#2f3d58 0%,transparent 58%),
+    radial-gradient(900px 600px at 92% 94%,#4b2c4e 0%,transparent 62%),
+    linear-gradient(155deg,#12161d,#20262f 55%,#171a20);
+}
+/* ========== 令牌：抄 app 的 ui/src/style.css ========== */
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --sidebar:rgba(238,238,240,.74); --list:#ffffff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#0a6cff; --accent-sel:#0a6cff; --chip:rgba(0,0,0,.055);
+  --tint-blue:rgba(10,108,255,.10); --bar-blue:#0a6cff;
+  --tint-purple:rgba(191,90,242,.12); --bar-purple:#bf5af2;
+  --tint-orange:rgba(255,159,10,.14); --bar-orange:#ff9f0a;
+  --tint-green:rgba(48,209,88,.13); --bar-green:#30d158;
+  --tint-pink:rgba(255,55,95,.11); --bar-pink:#ff375f;
+  --shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4);
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --sidebar:rgba(38,38,40,.74); --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#0a84ff; --accent-sel:#0a6cff; --chip:rgba(255,255,255,.09);
+  --tint-blue:rgba(10,132,255,.20); --bar-blue:#0a84ff;
+  --tint-purple:rgba(191,90,242,.20); --bar-purple:#bf5af2;
+  --tint-orange:rgba(255,159,10,.20); --bar-orange:#ff9f0a;
+  --tint-green:rgba(48,209,88,.18); --bar-green:#30d158;
+  --tint-pink:rgba(255,55,95,.18); --bar-pink:#ff375f;
+  --shadow:0 30px 70px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+}
+.g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
+.shell{width:min(100%,1120px);margin:0 auto;display:flex;flex-direction:column;gap:14px;padding:18px 22px 34px}
+.top{display:flex;align-items:flex-end;gap:12px;color:#fff;flex-wrap:wrap}
+.top h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.2px}
+.top p{margin:3px 0 0;font-size:12px;line-height:1.65;color:rgba(255,255,255,.62);max-width:820px}
+.top .sp{margin-left:auto}
+.tbtn{height:26px;padding:0 10px;border:.5px solid rgba(255,255,255,.22);border-radius:7px;background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:12px;cursor:pointer}
+.tbtn:hover{background:rgba(255,255,255,.16)}
+.protoseg{display:flex;gap:1px;background:rgba(255,255,255,.12);border-radius:6px;padding:1px}
+.protoseg button{height:24px;padding:0 10px;border:0;border-radius:5px;background:transparent;color:#d6dae1;font:inherit;font-size:11.5px;cursor:pointer}
+.protoseg button.on{background:rgba(255,255,255,.92);color:#1d1d1f;font-weight:600}
+
+/* ========== 窗口 ========== */
+.stage{display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap}
+.winwrap{position:relative;flex:none}
+.win{width:720px;height:470px;display:flex;border-radius:11px;overflow:hidden;background:var(--bg);box-shadow:var(--shadow)}
+.sidebar{width:246px;flex:none;display:flex;flex-direction:column;min-width:0;background:var(--sidebar);backdrop-filter:blur(30px) saturate(170%);-webkit-backdrop-filter:blur(30px) saturate(170%);border-right:.5px solid var(--line)}
+.sb-top{flex:none;padding:0 10px 6px}
+.lights{height:40px;display:flex;align-items:center;gap:8px}
+.l{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
+.l.red{background:#ff5f57}.l.yellow{background:#febc2e}.l.green{background:#28c840}
+.app-name{margin-left:4px;font-size:12px;font-weight:600;letter-spacing:.2px;opacity:.7}
+.ws-title{display:flex;align-items:center;gap:8px;width:100%;height:28px;padding:0 6px;border:0;border-radius:6px;background:transparent;color:var(--text);font-size:13px;font-weight:600;text-align:left;cursor:default}
+.ws-dot{width:9px;height:9px;flex:none;border-radius:50%;background:#0a84ff;box-shadow:0 0 0 2px rgba(255,255,255,.28)}
+.ws-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sb-scroll{flex:1;overflow:auto;padding:0 8px 8px}
+.page-item{display:flex;align-items:center;gap:7px;height:27px;padding:0 8px;border-radius:6px;font-size:12.5px;color:var(--text);min-width:0;position:relative;cursor:default;user-select:none}
+.page-item:hover{background:var(--hover)}
+.page-item[data-gc=blue]{--tint:var(--tint-blue);--bar:var(--bar-blue)}
+.page-item[data-gc=purple]{--tint:var(--tint-purple);--bar:var(--bar-purple)}
+.page-item[data-gc=orange]{--tint:var(--tint-orange);--bar:var(--bar-orange)}
+.page-item[data-gc=green]{--tint:var(--tint-green);--bar:var(--bar-green)}
+.page-item[data-gc=pink]{--tint:var(--tint-pink);--bar:var(--bar-pink)}
+.page-item[data-gc]{background-color:var(--tint)}
+.page-item[data-gc]:hover{background-image:linear-gradient(var(--hover),var(--hover))}
+.page-item .g{flex:none;color:var(--dim)}
+.page-item .nm{flex:1;min-width:0;display:flex;align-items:center;gap:3px;overflow:hidden}
+.page-item .pn{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.page-item .nm.two .pn{max-width:46%}
+.page-item .psep{flex:none;color:var(--dim);opacity:.55;font-size:11.5px}
+.page-item .pa{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums}
+.page-item.focused::before{content:'';position:absolute;left:1px;top:50%;transform:translateY(-50%);width:3px;height:13px;border-radius:2px;background:var(--bar,var(--accent))}
+.pinmark{width:15px;height:15px;flex:none;display:grid;place-items:center;color:var(--dim);opacity:.5}
+.pinmark .g{width:13px;height:13px}
+.pageclose{width:15px;height:15px;flex:none;border:0;border-radius:4px;background:transparent;color:inherit;font-size:12px;line-height:1;padding:0;cursor:default;opacity:0;display:none}
+.page-item:hover .pageclose,.page-item.focused .pageclose{display:block;opacity:.8}
+.page-add{display:flex;align-items:center;gap:7px;width:100%;height:27px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--text);opacity:.8;font:inherit;font-size:12.5px;text-align:left;cursor:default}
+.page-add:hover{opacity:1;background:var(--hover)}
+.page-add .g{flex:none;color:var(--accent)}
+.page-add kbd{flex:none;margin-left:auto;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim);font:inherit;font-size:10px}
+/* 刚被「将此路径固定」加出来的那一行闪一下，指出它落在了固定标签段末尾 */
+@keyframes flashNew{0%,100%{box-shadow:inset 0 0 0 0 rgba(10,108,255,0)}22%{box-shadow:inset 0 0 0 1.5px var(--accent);background-color:rgba(10,108,255,.10)}}
+.page-item.flash{animation:flashNew 1.4s ease-out}
+
+/* —— 右侧内容区：只为给「固定标签漂移到哪」一个可见的落点 —— */
+.content{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--list)}
+.crumbbar{flex:none;display:flex;align-items:center;gap:6px;height:44px;padding:0 14px;border-bottom:.5px solid var(--line);color:var(--dim);font-size:12px}
+.crumbbar b{color:var(--text);font-weight:600}
+.crumbbar .hint{margin-left:auto;padding:2px 7px;border-radius:5px;background:var(--chip);font-size:11px}
+.lrow{display:flex;align-items:center;gap:9px;height:29px;margin:0 8px;padding:0 8px;border-radius:6px;color:var(--text);font-size:12.5px}
+.lrow .g{flex:none;color:var(--dim)}
+.lrow .sz{margin-left:auto;color:var(--dim);font-size:11.5px;font-variant-numeric:tabular-nums}
+.lrow.picked{background:rgba(10,108,255,.10)}
+.lrow.dis{opacity:.5}
+
+/* ========== 菜单：抄 app 的 ui/src/style.css ========== */
+.menu{position:absolute;z-index:40;min-width:206px;max-width:340px;padding:4px;border-radius:8px;background:var(--list);border:.5px solid var(--line);box-shadow:0 14px 34px rgba(0,0,0,.3);font-size:12.5px}
+.mi{display:flex;align-items:center;gap:7px;height:25px;padding:0 8px;border-radius:5px;color:var(--text);white-space:nowrap;cursor:default}
+.mi .lb{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.mi .ck{flex:none;width:10px;font-size:11px;text-align:center}
+.mi .hint{flex:none;margin-left:auto;padding-left:18px;color:var(--dim);font-size:11px}
+.mi:hover,.mi[data-focus]{background:var(--accent-sel);color:#fff}
+.mi[data-focus] .hint{color:rgba(255,255,255,.9)}
+.mi.new{color:var(--accent);font-weight:600}
+.mi.new:hover{color:#fff}
+.msep{height:1px;margin:4px 6px;background:var(--line)}
+
+/* ========== 说明 ========== */
+.caption{color:#fff;font-size:11.5px;line-height:1.7;margin-top:9px;max-width:560px}
+.caption b{font-weight:600}
+.caption code,.notes code{font:10.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;padding:0 4px;border-radius:3px;background:rgba(255,255,255,.1);color:rgba(255,255,255,.85)}
+.sect{display:flex;align-items:baseline;gap:10px;color:#fff;flex-wrap:wrap;margin-top:2px}
+.sect h2{margin:0;font-size:13px;font-weight:600}
+.sect p{margin:0;font-size:11.5px;color:rgba(255,255,255,.55)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(252px,1fr));gap:12px}
+.card{background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.09);border-radius:10px;padding:10px 10px 12px;color:#dfe4ec;min-width:0}
+.card .ch{display:flex;align-items:baseline;gap:8px;font-size:12px;font-weight:600;margin-bottom:8px}
+.card .ch span{margin-left:auto;font-size:10.5px;font-weight:400;color:rgba(255,255,255,.45)}
+.minisb{background:var(--sidebar);border:.5px solid var(--line);border-radius:8px;padding:5px 6px;color:var(--text)}
+.minisb .page-item{height:27px}
+.minimenu{margin-top:7px;padding:4px;border-radius:8px;background:var(--list);border:.5px solid var(--line);color:var(--text);font-size:12px;position:relative}
+.minimenu .mi{height:23px;font-size:12px}
+.card .why{margin-top:7px;font-size:11px;line-height:1.6;color:rgba(255,255,255,.55)}
+.card .why b{color:rgba(255,255,255,.85);font-weight:600}
+.notes{color:rgba(255,255,255,.55);font-size:11.5px;line-height:1.85;border-top:.5px solid rgba(255,255,255,.12);padding-top:12px}
+.notes b{color:rgba(255,255,255,.85);font-weight:600}
+.notes ul{margin:0;padding-left:18px}
+.notes li{margin:2px 0}
+</style>
+</head>
+<body data-variant="after">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-pin" viewBox="0 0 16 16"><path d="M5.6 2.6h4.8v1.9l-1 1v2.4l1.7 2.1H3.9l1.7-2.1V5.5l-1-1z"/><path d="M8 9.9v3.5"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 16 16"><path d="M4 2.6h5l3 3v7.8H4z"/><path d="M8.8 2.8v3h3"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 16 16"><path d="M4.9 11.6h6.6a2.3 2.3 0 0 0 .3-4.6 3.1 3.1 0 0 0-6-.8 2.4 2.4 0 0 0-.9 5.4Z"/></symbol>
+  <symbol id="i-home" viewBox="0 0 16 16"><path d="M2.6 7.6 8 2.8l5.4 4.8"/><path d="M4.2 7v6h7.6V7"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M13.20 6.97 14.96 7.25 14.96 8.75 13.20 9.03 12.41 10.94 13.45 12.39 12.39 13.45 10.94 12.41 9.03 13.20 8.75 14.96 7.25 14.96 6.97 13.20 5.06 12.41 3.61 13.45 2.55 12.39 3.59 10.94 2.80 9.03 1.04 8.75 1.04 7.25 2.80 6.97 3.59 5.06 2.55 3.61 3.61 2.55 5.06 3.59 6.97 2.80 7.25 1.04 8.75 1.04 9.03 2.80 10.94 3.59 12.39 2.55 13.45 3.61 12.41 5.06Z M10.6 8A2.6 2.6 0 1 0 5.4 8A2.6 2.6 0 1 0 10.6 8Z"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
+</defs></svg>
+
+<div class="shell">
+  <div class="top">
+    <div>
+      <h1>固定标签右键「将此路径固定」：另开一枚固定标签（PROTOTYPE）</h1>
+      <p>固定标签逛到别的目录后，右键多一项「将此路径固定」：<b>用当前路径新建一枚固定标签</b>，这枚标签自己的固定路径、固定名称、位置、历史全都不动。新标签按现有「固定到侧边栏」的口径落在固定标签段末尾、<b>关着</b>、不抢焦点。顺带把图钉口径统一：<b>固定行开 / 关都画图钉</b>（现在只有开着的画），新建的这枚关着也一眼看得出是固定标签。右键任意一行看它的菜单；点「将此路径固定」看结果，右侧说明会跟着变。</p>
+    </div>
+    <span class="sp"></span>
+    <div class="protoseg" id="variantSwitch" role="group" aria-label="对照">
+      <button data-variant="before">改造前</button>
+      <button data-variant="after" class="on">改造后</button>
+    </div>
+    <button class="tbtn" id="reset" hidden>重置</button>
+    <button class="tbtn" id="theme">切换亮/暗</button>
+  </div>
+
+  <div class="stage">
+    <div>
+      <div class="winwrap" id="winwrap">
+        <div class="win">
+          <aside class="sidebar">
+            <div class="sb-top">
+              <div class="lights"><i class="l red"></i><i class="l yellow"></i><i class="l green"></i><span class="app-name">Bay</span></div>
+              <button class="ws-title"><span class="ws-dot"></span><span class="ws-name">Aurora</span></button>
+            </div>
+            <div class="sb-scroll" id="rows"></div>
+          </aside>
+          <div class="content">
+            <div class="crumbbar" id="crumb"><b>~</b>/Code/Bay/docs/prototype<span class="hint" id="crumbhint">Projects 漂移中</span></div>
+            <div class="list" id="list"></div>
+          </div>
+        </div>
+        <div class="menu" id="menu" hidden></div>
+      </div>
+      <div class="caption" id="caption"></div>
+    </div>
+    <div class="notes" style="border-top:0;padding-top:2px;max-width:430px">
+      <b>行为口径</b>
+      <ul>
+        <li>右键的是<b>漂移中的固定标签</b>（侧栏两段文案 <code>Projects | ~/…/prototype</code>），动作作用于<b>它的当前路径</b>。</li>
+        <li>结果 = 新建一枚关着的固定标签：<code>pinPath = 当前路径</code>，名字取路径末段（这里是 <code>prototype</code>），落在固定标签段<b>末尾</b>，不打开、不切焦点。</li>
+        <li>当前这枚固定标签完全不动：固定路径还是 <code>~/Projects</code>，第二段照旧、关掉后仍复位回 <code>~/Projects</code>。</li>
+        <li>目标路径已被别的固定标签固定时不给这一项（<code>pinPath</code> 按固定路径去重，点了也是空操作）。</li>
+        <li>图钉口径一起改：固定行开 / 关都画（新建的这枚关着也有），临时行不画。切到「改造前」可以对照现在只有开着的固定行才画图钉的样子。</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="sect"><h2>「何时不出现」对照</h2><p>菜单里不放无效果项：三种情形都藏掉这一条，其余项照旧。</p></div>
+  <div class="cards" id="cards"></div>
+
+  <div class="notes">
+    <b>落点</b>
+    <ul>
+      <li><code>ui/src/actions.ts</code>：新动作 <code>pinCurrent</code>，文案「将此路径固定」，可用性 = 固定 + 目录页 + 非 <code>origin</code>（默认固定标签）+ <code>path !== pinPath</code> + 没有别的固定标签已固定该路径。</li>
+      <li><code>ui/src/menu.ts</code>：<code>tabMenu</code> 在「重命名」后加一行；其余场景（行 / 面板空白）不动。</li>
+      <li><code>ui/src/main.ts</code>：<code>runMenu</code> 里 <code>case 'pinCurrent'</code> → 复用 <code>workspace.ts</code> 的 <code>pinPath(w(), page.path, pageDefaults())</code>，再 <code>renderSidebar()</code> + <code>scheduleSave()</code>。</li>
+      <li>无数据模型改动、<code>state.json</code> 不变、<code>resetPinnedPage</code> / 默认标签同步都不动。</li>
+      <li>文档：<code>.scratch/pinned-tabs/spec.md</code> 4.1 补这一入口的完整口径；<code>GLOSSARY.md</code> 的「固定标签」条目同步一句。</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+const HOME = '/Users/me';
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const icon = (id) => '<span class="g"><svg class="g"><use href="#i-' + id + '"/></svg></span>';
+// 侧栏第二段的缩写口径：fold（~/…/docs/prototype）。
+const abbrev = (p) => p === HOME ? '~' : '~' + p.slice(HOME.length);
+const shortPath = (p) => {
+  const segs = abbrev(p).split('/');
+  if (segs.join('/').length <= 22) return segs.join('/');
+  const head = segs[0];
+  const tail = segs.slice(-2);
+  return head + '/…/' + tail.join('/');
+};
+
+// 照真实布局：固定标签段（pages 里的固定先后）→ 锚行带着本组临时标签 → 无固定标签的面板区 → ＋。
+const initialRows = () => [
+  { id: 'home', name: '主目录', icon: 'home', pinned: true, origin: 'place', pinPath: HOME, path: HOME, open: false, gc: '' },
+  { id: 'icloud', name: 'iCloud 云盘', icon: 'cloud', pinned: true, origin: 'place', pinPath: HOME + '/Library/Mobile Documents/com~apple~CloudDocs', path: HOME + '/Library/Mobile Documents/com~apple~CloudDocs', open: false, gc: '' },
+  { id: 'projects', name: 'Projects', icon: 'folder', pinned: true, pinPath: HOME + '/Projects', path: HOME + '/Code/Bay/docs/prototype', open: true, gc: 'blue' },
+  { id: 'tbay', name: 'Bay', icon: 'folder', tempOf: 'projects', path: HOME + '/Code/Bay', open: true, gc: 'blue' },
+  { id: 'tsettings', name: '设置', icon: 'gear', tempOf: 'projects', path: '', open: true, gc: 'blue' },
+  { id: 'archive', name: 'Archive', icon: 'folder', pinned: true, pinPath: HOME + '/Archive', path: HOME + '/Archive', open: false, gc: '' },
+];
+let rows = initialRows();
+let focused = 'projects';
+let state = 'idle'; // idle | pinned
+let flashId = '';
+
+const isDir = (r) => r.icon !== 'gear';
+
+/** 该行当前路径是否已被另一枚固定标签固定（pinPath 去重，点了也是空操作）。 */
+const pinnedElsewhere = (r) => rows.some((o) => o !== r && o.pinned && o.pinPath === r.path);
+
+function canPinCurrent(r) {
+  return document.body.dataset.variant === 'after' &&
+    r.pinned && isDir(r) && !r.origin && r.path !== r.pinPath && !pinnedElsewhere(r);
+}
+
+function rowHTML(r) {
+  const drift = r.pinned && isDir(r) && r.open && r.path !== r.pinPath;
+  const cls = 'page-item' + (r.id === focused ? ' focused' : '') + (r.id === flashId ? ' flash' : '');
+  const gc = r.gc ? ` data-gc="${r.gc}"` : '';
+  const name = r.pinned ? r.name : (r.name || (r.path.split('/').pop() || '~'));
+  const blocks = `<span class="pn">${esc(name)}</span>` +
+    (drift ? `<span class="psep">|</span><span class="pa">${esc(shortPath(r.path))}</span>` : '');
+  // 图钉：改造后固定行开 / 关都画（关着的固定行没有组色、没有 ×，靠它认）；改造前只在开着的行上画。
+  const after = document.body.dataset.variant === 'after';
+  const mark = r.pinned && (after || r.open) ? `<span class="pinmark" title="固定标签"><svg class="g"><use href="#i-pin"/></svg></span>` : '';
+  const close = r.open ? `<button class="pageclose" data-close="${r.id}" title="关闭标签 ⌘W">×</button>` : '';
+  const tip = r.pinned
+    ? `${name} — ${abbrev(r.pinPath)}${drift ? ' · 当前 ' + abbrev(r.path) : r.open ? '' : '（点击打开）'}`
+    : abbrev(r.path);
+  return `<div class="${cls}"${gc} data-id="${r.id}" title="${esc(tip)}">${icon(r.icon)}<span class="nm${drift ? ' two' : ''}">${blocks}</span>${mark}${close}</div>`;
+}
+
+function render() {
+  document.getElementById('rows').innerHTML = rows.map(rowHTML).join('') +
+    `<button class="page-add">${icon('plus')}<span>新建面板区</span><kbd>⌘T</kbd></button>`;
+  // 右侧内容区跟着「漂移中的那枚固定标签」走：点完「将此路径固定」它也不会变。
+  const here = rows.find((r) => r.id === 'projects');
+  document.getElementById('crumb').innerHTML = `<b>~</b>/Code/Bay/docs/prototype<span class="hint" id="crumbhint">${here.path !== here.pinPath ? 'Projects 漂移中' : 'Projects 停在固定路径'}</span>`;
+  const files = [
+    { name: 'bay-pin-current-path-prototype.html', icon: 'doc', size: '14 KB', picked: true },
+    { name: 'bay-pinned-tabs-prototype.html', icon: 'doc', size: '21 KB' },
+    { name: 'bay-tab-affordance-prototype.html', icon: 'doc', size: '11 KB' },
+    { name: 'README.md', icon: 'doc', size: '2 KB', dis: true },
+  ];
+  document.getElementById('list').innerHTML = files.map((f) =>
+    `<div class="lrow${f.picked ? ' picked' : ''}${f.dis ? ' dis' : ''}">${icon(f.icon)}<span>${esc(f.name)}</span><span class="sz">${f.size}</span></div>`).join('');
+  document.getElementById('reset').hidden = !state;
+  document.getElementById('caption').innerHTML = captionText();
+}
+
+function captionText() {
+  if (state === 'pinned') {
+    return '<b>刚点了「将此路径固定」</b>：侧栏固定标签段末尾多出一枚关着的 <code>prototype</code>（带图钉，没有组色、没有 ×）；' +
+      '原来的 <code>Projects</code> 仍是 <code>Projects | ~/…/docs/prototype</code>，固定路径还是 <code>~/Projects</code>，随时会复位回去。';
+  }
+  if (document.body.dataset.variant === 'before') {
+    return '<b>改造前的菜单</b>：固定标签被逛到别处后，只有「重命名 / 取消固定 / 关闭标签」，' +
+      '没有「把这个目录另存成一枚固定标签」的入口；要固定它只能取消固定再固定（换个身份、挪位置、丢重命名）。';
+  }
+  return '<b>右键 Projects 那一行</b>（漂移中的固定标签）：菜单比现在多一项「将此路径固定」，位置在「重命名」之后。' +
+    '点它 = 给当前路径另开一枚固定标签。改造前那套菜单在左上切过去对照。';
+}
+
+/* ---------- 菜单 ---------- */
+function menuItems(r) {
+  const out = [{ label: '打开' }, 'sep'];
+  if (r.pinned) {
+    out.push({ label: '重命名' });
+    if (canPinCurrent(r)) out.push({ label: '将此路径固定', act: 'pinCurrent', isNew: true });
+    if (r.origin !== 'volume') out.push({ label: '取消固定' });
+  } else {
+    out.push({ label: '固定到侧边栏' });
+  }
+  if (r.open) out.push({ label: '关闭标签' });
+  out.push('sep', { label: '在 Finder 中显示' }, { label: '在终端中打开' });
+  return out;
+}
+
+function openMenu(x, y, r) {
+  const menu = document.getElementById('menu');
+  const items = menuItems(r);
+  menu.innerHTML = items.map((it, i) => it === 'sep'
+    ? '<div class="msep"></div>'
+    : `<div class="mi${it.isNew ? ' new' : ''}" data-i="${i}"><span class="ck"></span><span class="lb">${esc(it.label)}</span></div>`).join('');
+  menu.hidden = false;
+  const wrap = document.getElementById('winwrap');
+  const box = wrap.getBoundingClientRect();
+  const mw = menu.getBoundingClientRect().width;
+  const mh = menu.getBoundingClientRect().height;
+  menu.style.left = Math.max(4, Math.min(x, box.width - mw - 4)) + 'px';
+  menu.style.top = Math.max(4, Math.min(y, box.height - mh - 4)) + 'px';
+  const menuRect = menu.getBoundingClientRect();
+  const first = menu.querySelector('.mi');
+  if (first) first.setAttribute('data-focus', '');
+  menu._row = r;
+  menu._items = items;
+  menu._anchor = { x: menuRect.left - box.left, y: menuRect.top - box.top };
+}
+
+function closeMenu() {
+  const menu = document.getElementById('menu');
+  menu.hidden = true;
+  menu.innerHTML = '';
+}
+
+function pinCurrent() {
+  const src = rows.find((r) => r.id === 'projects');
+  const name = src.path.split('/').pop();
+  const page = { id: 'pin-' + Date.now(), name, icon: 'folder', pinned: true, pinPath: src.path, path: src.path, open: false, gc: '' };
+  // 固定标签段末尾：在最后一个固定行之后插入（面板区里其余标签的顺序不受影响）。
+  let at = -1;
+  rows.forEach((r, i) => { if (r.pinned) at = i; });
+  rows.splice(at + 1, 0, page);
+  flashId = page.id;
+  state = 'pinned';
+  closeMenu();
+  render();
+  const row = document.querySelector(`.page-item[data-id="${page.id}"]`);
+  row?.scrollIntoView({ block: 'nearest' });
+  setTimeout(() => { flashId = ''; render(); }, 1600);
+}
+
+/* ---------- 对照卡片：三种藏掉这一条的情形 ---------- */
+const CASES = [
+  {
+    key: 'same',
+    rows: [
+      { name: 'Projects', icon: 'folder', pinned: true, pinPath: HOME + '/Projects', path: HOME + '/Projects', open: true, gc: 'blue', focused: true },
+    ],
+    why: '当前路径 <b>就是</b>它自己的固定路径（没有第二段文案）：点了是空操作。',
+  },
+  {
+    key: 'dup',
+    rows: [
+      { name: 'Code', icon: 'folder', pinned: true, pinPath: HOME + '/Code', path: HOME + '/Code', open: false, gc: '' },
+      { name: 'Projects', icon: 'folder', pinned: true, pinPath: HOME + '/Projects', path: HOME + '/Code', open: true, gc: 'blue', focused: true },
+    ],
+    why: '该路径<b>已被「Code」固定</b>：<code>pinPath</code> 按固定路径去重，再点也不会多出一枚。',
+  },
+  {
+    key: 'origin',
+    rows: [
+      { name: '下载', icon: 'folder', pinned: true, origin: 'place', pinPath: HOME + '/Downloads', path: HOME + '/Downloads/电影', open: true, gc: 'purple', focused: true },
+    ],
+    why: '<b>默认固定标签</b>（<code>origin</code>）：增删跟着设置开关 / 卷插拔走，不给它改固定路径；要固定子目录请用行右键。',
+  },
+];
+
+function miniMenuHTML(r) {
+  const out = [{ label: '打开' }, 'sep', { label: '重命名' }];
+  if (r.origin !== 'volume') out.push({ label: '取消固定' });
+  out.push({ label: '关闭标签' }, 'sep', { label: '在 Finder 中显示' }, { label: '在终端中打开' });
+  return '<div class="minimenu">' + out.map((it) => it === 'sep'
+    ? '<div class="msep"></div>'
+    : `<div class="mi"><span class="ck"></span><span class="lb">${esc(it.label)}</span></div>`).join('') + '</div>';
+}
+
+function miniRowHTML(r) {
+  const drift = r.pinned && r.path !== r.pinPath;
+  const gc = r.gc ? ` data-gc="${r.gc}"` : '';
+  const blocks = `<span class="pn">${esc(r.name)}</span>` +
+    (drift ? `<span class="psep">|</span><span class="pa">${esc(shortPath(r.path))}</span>` : '');
+  const mark = r.pinned ? `<span class="pinmark"><svg class="g"><use href="#i-pin"/></svg></span>` : '';
+  const close = r.open ? '<button class="pageclose" style="display:block;opacity:.8">×</button>' : '';
+  return `<div class="page-item${r.focused ? ' focused' : ''}"${gc} style="${r.focused ? '' : 'height:27px'}">${icon(r.icon)}<span class="nm${drift ? ' two' : ''}">${blocks}</span>${mark}${close}</div>`;
+}
+
+function renderCards() {
+  document.getElementById('cards').innerHTML = CASES.map((c) => {
+    const target = c.rows.find((r) => r.focused);
+    return '<div class="card">' +
+      '<div class="ch">' + (c.key === 'same' ? '停在固定路径' : c.key === 'dup' ? '路径已被固定' : '默认固定标签') +
+      '<span>' + (c.key === 'same' ? 'path === pinPath' : c.key === 'dup' ? 'pinPath 已存在' : 'origin 非空') + '</span></div>' +
+      '<div class="minisb">' + c.rows.map(miniRowHTML).join('') + '</div>' +
+      miniMenuHTML(target) +
+      '<div class="why">' + c.why + '</div>' +
+      '</div>';
+  }).join('');
+}
+
+/* ---------- 交互 ---------- */
+document.getElementById('rows').addEventListener('contextmenu', (e) => {
+  const row = e.target.closest('.page-item');
+  if (!row) return;
+  e.preventDefault();
+  const r = rows.find((x) => x.id === row.dataset.id);
+  if (!r) return;
+  const box = document.getElementById('winwrap').getBoundingClientRect();
+  openMenu(e.clientX - box.left + 6, e.clientY - box.top, r);
+});
+document.getElementById('rows').addEventListener('click', (e) => {
+  const close = e.target.closest('.pageclose');
+  if (close) { closeMenu(); return; }
+  closeMenu();
+  const row = e.target.closest('.page-item');
+  if (!row) return;
+  const r = rows.find((x) => x.id === row.dataset.id);
+  if (r && r.open) { focused = r.id; render(); }
+});
+document.getElementById('menu').addEventListener('click', (e) => {
+  const mi = e.target.closest('.mi');
+  const menu = document.getElementById('menu');
+  if (!mi || !menu._items) return;
+  const it = menu._items[Number(mi.dataset.i)];
+  if (it?.act === 'pinCurrent') { pinCurrent(); return; }
+  closeMenu();
+});
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#menu') && !e.target.closest('#rows')) closeMenu();
+});
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeMenu(); });
+
+document.getElementById('variantSwitch').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-variant]');
+  if (!btn) return;
+  document.body.dataset.variant = btn.dataset.variant;
+  for (const b of document.querySelectorAll('#variantSwitch button')) b.classList.toggle('on', b === btn);
+  rows = initialRows();
+  focused = 'projects';
+  state = 'idle';
+  closeMenu();
+  render();
+});
+document.getElementById('reset').addEventListener('click', () => {
+  rows = initialRows();
+  focused = 'projects';
+  state = 'idle';
+  closeMenu();
+  render();
+});
+document.getElementById('theme').addEventListener('click', () => {
+  const el = document.documentElement;
+  el.dataset.theme = el.dataset.theme === 'dark' ? 'light' : 'dark';
+});
+
+render();
+renderCards();
+</script>
+</body>
+</html>

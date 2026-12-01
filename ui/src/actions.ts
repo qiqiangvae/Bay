@@ -44,6 +44,7 @@ export type ActionId =
   | 'pinPage'
   | 'unpinPage'
   | 'renamePin'
+  | 'pinCurrent'
   | 'openTab'
   | 'closeTab'
   | 'single'
@@ -79,6 +80,8 @@ export type ActionCtx = {
   panes: number;
   /** 该页面是否在某个面板区里（标签菜单的「关闭标签」与固定项）。 */
   open: boolean;
+  /** 当前路径已经被某枚固定标签固定：固定按路径去重，再固定一次是空操作。 */
+  pinTaken: boolean;
   /** 右键点中的条目是目录（包与指向目录的符号链接也算）；面板与标签场景按页面本身算。 */
   leadIsDir: boolean;
   /** 右键点中的那条是不是文本类（扩展名白名单）；工具栏场景没有行，填 false。 */
@@ -268,6 +271,13 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   pinPage: { label: () => '固定到侧边栏', enabled: (c) => !c.page.pinned },
   unpinPage: { label: () => '取消固定', enabled: (c) => c.page.pinned },
   renamePin: { label: () => '重命名', enabled: (c) => c.page.pinned && c.page.kind === 'dir' },
+  // 漂移中的固定标签：当前路径另固定成一枚新标签，这枚自己的身份 / 名称 / 位置都不动。
+  // 默认固定标签（origin）跟着开关与卷走，不给它另存固定路径。
+  pinCurrent: {
+    label: () => '将此路径固定',
+    enabled: (c) =>
+      c.page.pinned && onDir(c) && !c.page.origin && c.page.path !== c.page.pinPath && !c.pinTaken,
+  },
   openTab: { label: (c) => (c.open ? '切换到这个标签' : '在新面板区打开'), enabled: always },
   closeTab: { label: () => '关闭标签', hint: '⌘W', enabled: (c) => c.open },
   single: { label: () => '单栏', enabled: (c) => c.panes > 1 },
