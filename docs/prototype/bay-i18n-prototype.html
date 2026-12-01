@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="zh-Hans" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 界面语言原型（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+body{
+  margin:0;min-height:100vh;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:radial-gradient(1100px 620px at 12% 4%,#31394a 0%,transparent 60%),radial-gradient(820px 560px at 92% 96%,#37313c 0%,transparent 64%),linear-gradient(158deg,#12141a,#1d2027 58%,#16181d);
+  display:flex;flex-direction:column;align-items:center;gap:10px;padding:14px;overflow-x:hidden;
+}
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --sidebar:rgba(238,238,240,.74); --list:#ffffff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --chip:rgba(0,0,0,.055); --seg-on:#fff; --switch-off:rgba(0,0,0,.14);
+  --accent:#1f8f81; --accent-sel:#17786c; --accent-soft:rgba(31,143,129,.13); --danger:#d70015;
+  --sb-w:220px; --pane-w:700px;
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --sidebar:rgba(38,38,40,.74); --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --chip:rgba(255,255,255,.09); --seg-on:rgba(255,255,255,.22); --switch-off:rgba(255,255,255,.18);
+  --accent:#3fb6a8; --accent-sel:#17786c; --accent-soft:rgba(63,182,168,.2); --danger:#ff6961;
+}
+.g{width:15px;height:15px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
+
+/* ---- 原型控制条 ---- */
+.proto{width:min(96vw,1000px);flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:#cbd1da;font-size:11.5px}
+.badge{padding:2px 7px;border-radius:4px;background:#f5c542;color:#231d00;font-weight:700;font-size:10px;letter-spacing:.6px}
+.proto .note{flex:1 1 240px;min-width:0;opacity:.62;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pgroup{display:flex;gap:1px;background:rgba(255,255,255,.12);border-radius:6px;padding:1px;flex:none}
+.pgroup button{height:22px;padding:0 9px;border:0;border-radius:5px;background:transparent;color:#d6dae1;font:inherit;font-size:11.5px;cursor:pointer}
+.pgroup button.on{background:rgba(255,255,255,.92);color:#1d1d1f}
+.plabel{flex:none;opacity:.72}
+.pbtn{height:22px;padding:0 9px;border:0;border-radius:5px;background:rgba(255,255,255,.12);color:#d6dae1;font:inherit;font-size:11.5px;cursor:pointer}
+.pbtn:hover{background:rgba(255,255,255,.2)}
+
+/* ---- 外壳 ---- */
+.win{width:calc(var(--sb-w) + var(--pane-w));max-width:100%;height:min(620px,78vh);display:flex;border-radius:11px;overflow:hidden;background:var(--bg);box-shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4)}
+.sidebar{width:var(--sb-w);flex:none;display:flex;flex-direction:column;min-width:0;background:var(--sidebar);backdrop-filter:blur(30px) saturate(170%);-webkit-backdrop-filter:blur(30px) saturate(170%);border-right:.5px solid var(--line)}
+.lights{height:40px;display:flex;align-items:center;gap:8px;padding-left:16px}
+.l{width:11px;height:11px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
+.l.red{background:#ff5f57}.l.yellow{background:#febc2e}.l.green{background:#28c840}
+.app-name{margin-left:6px;font-size:12px;font-weight:600;opacity:.7}
+.wsrow{display:flex;align-items:center;gap:6px;padding:0 10px 4px}
+.ws-title{flex:1;display:flex;align-items:center;gap:8px;height:28px;padding:0 6px;border-radius:6px;font-size:13px;font-weight:600}
+.ws-dot{width:9px;height:9px;flex:none;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px rgba(255,255,255,.28)}
+.sb-search{display:flex;align-items:center;gap:6px;height:26px;margin:0 10px 6px;padding:0 8px;border-radius:6px;background:var(--chip);color:var(--dim);font-size:12px}
+.sb-search .kbd{margin-left:auto;font-size:10px;opacity:.7}
+.sb-scroll{flex:1;overflow:hidden;padding:0 8px}
+.sec{display:flex;align-items:center;gap:6px;padding:10px 6px 3px;font-size:11px;font-weight:600;color:var(--dim)}
+.row-item{display:flex;align-items:center;gap:7px;height:26px;padding:0 8px;border-radius:6px;font-size:12.5px;min-width:0}
+.row-item .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row-item .g{flex:none;color:var(--dim)}
+.row-item.focused{background:var(--accent-soft);box-shadow:inset 2.5px 0 0 var(--accent);font-weight:500}
+.row-item.focused .g{color:var(--accent)}
+.pin{flex:none;opacity:.5;font-size:10px}
+.add-row{display:flex;align-items:center;gap:7px;height:26px;padding:0 8px;border-radius:6px;font-size:12.5px;color:var(--dim)}
+.sb-foot{flex:none;display:flex;align-items:center;gap:8px;padding:8px 12px;border-top:.5px solid var(--line);color:var(--dim)}
+.main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--list)}
+.toolbar{height:33px;flex:none;display:flex;align-items:center;gap:2px;padding:0 8px;border-bottom:.5px solid var(--line);background:var(--bg-head)}
+.tbtn{width:26px;height:24px;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--text);position:relative}
+.tbtn:hover{background:var(--hover)}
+.tbtn.dim{color:var(--dim)}
+.tsep{width:1px;height:16px;background:var(--line);margin:0 4px}
+.tspacer{flex:1}
+.panes{flex:1;min-height:0;display:flex;overflow:hidden}
+.pane{flex:1;min-width:0;display:flex;flex-direction:column}
+
+/* ---- 设置页 ---- */
+.sethead{height:33px;flex:none;display:flex;align-items:center;gap:8px;padding:0 8px 0 12px;border-bottom:.5px solid var(--line);background:var(--bg-head)}
+.sethead .ttl{display:flex;align-items:center;gap:7px;flex:1;font-size:12.5px;font-weight:600}
+.sethead .ttl .g{color:var(--dim)}
+.setfilter{display:flex;align-items:center;gap:5px;height:23px;width:150px;padding:0 8px;border-radius:6px;background:var(--chip);color:var(--dim);font-size:12px}
+.setclose{width:22px;height:22px;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);font-size:14px}
+.setbody{flex:1;overflow:auto;padding:4px 16px 18px}
+.grp{font-size:11px;font-weight:600;color:var(--dim);margin:16px 0 6px}
+.grp:first-child{margin-top:10px}
+.setrow{display:flex;align-items:center;gap:14px;padding:9px 10px;border-radius:7px}
+.setrow+.setrow{margin-top:2px}
+.setrow:hover{background:var(--hover)}
+.setrow.hl{background:var(--accent-soft);box-shadow:inset 2.5px 0 0 var(--accent)}
+.setrow .txt{flex:1;min-width:0}
+.setrow .ti{font-size:12.5px;font-weight:600}
+.setrow .de{font-size:11.5px;color:var(--dim);margin-top:2px;line-height:1.45}
+.seg{display:inline-flex;gap:1px;padding:1px;border-radius:6px;background:var(--chip);flex:none}
+.seg button{height:22px;padding:0 10px;border:0;border-radius:5px;background:transparent;color:var(--text);font:inherit;font-size:12px;cursor:pointer}
+.seg button.on{background:var(--seg-on);box-shadow:0 1px 2px rgba(0,0,0,.14);font-weight:600}
+.seg button.sys.on{background:var(--accent);color:#fff}
+.effline{margin:2px 0 0 20px;font-size:11px;color:var(--dim)}
+.sw{width:34px;height:20px;border-radius:10px;background:var(--switch-off);position:relative;flex:none}
+.sw::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.2)}
+.sw.on{background:var(--accent)}
+.sw.on::after{left:auto;right:2px}
+.status{height:22px;flex:none;display:flex;align-items:center;gap:10px;padding:0 10px;border-top:.5px solid var(--line);font-size:11px;color:var(--dim);background:var(--bg)}
+.status .right{margin-left:auto;font-variant-numeric:tabular-nums}
+
+/* ---- 右键菜单 / toast ---- */
+.menu{position:fixed;display:none;min-width:190px;padding:5px;border-radius:9px;background:rgba(250,250,251,.92);backdrop-filter:blur(24px);box-shadow:0 12px 40px rgba(0,0,0,.28),0 0 0 .5px rgba(0,0,0,.16);color:#1d1d1f;font-size:12.5px;z-index:9}
+html[data-theme=dark] .menu{background:rgba(44,44,46,.94);color:#e9e9ec;box-shadow:0 12px 40px rgba(0,0,0,.5),0 0 0 .5px rgba(255,255,255,.14)}
+.menu.on{display:block}
+.menu .mi{display:flex;align-items:center;gap:8px;height:24px;padding:0 8px;border-radius:5px}
+.menu .mi:hover{background:rgba(31,143,129,.14)}
+.menu .mi .kb{margin-left:auto;opacity:.5;font-size:11px}
+.menu .sep{height:1px;margin:4px 6px;background:rgba(0,0,0,.1)}
+html[data-theme=dark] .menu .sep{background:rgba(255,255,255,.12)}
+.toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%) translateY(8px);opacity:0;pointer-events:none;padding:7px 14px;border-radius:8px;background:rgba(30,30,32,.9);color:#fff;font-size:12px;transition:opacity .18s,transform .18s}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* ---- 说明 ---- */
+.notes{width:min(96vw,1000px);flex:none;display:grid;grid-template-columns:1fr 1fr;gap:10px;color:#c2c8d2;font-size:11.5px;line-height:1.6}
+.notes section{padding:10px 12px;border-radius:8px;background:rgba(255,255,255,.05)}
+.notes h4{margin:0 0 4px;font-size:11.5px;color:#e6e9ee}
+.notes code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;opacity:.85}
+</style>
+</head>
+<body>
+
+<div class="proto">
+  <span class="badge">PROTOTYPE</span>
+  <span class="note" data-k="proto.note"></span>
+  <span class="plabel" data-k="proto.systemLang"></span>
+  <div class="pgroup" id="langswitch">
+    <button data-lang="zh-Hans" class="on">简体中文</button>
+    <button data-lang="en">English</button>
+  </div>
+  <div class="pgroup" id="themeswitch">
+    <button data-theme-btn="light" class="on" data-k="proto.light"></button>
+    <button data-theme-btn="dark" data-k="proto.dark"></button>
+  </div>
+  <button class="pbtn" data-demo="ctx" data-k="proto.ctx"></button>
+  <button class="pbtn" data-demo="toast" data-k="proto.toast"></button>
+</div>
+
+<div class="win">
+  <aside class="sidebar">
+    <div class="lights"><span class="l red"></span><span class="l yellow"></span><span class="l green"></span><span class="app-name">Bay</span></div>
+    <div class="wsrow">
+      <div class="ws-title"><span class="ws-dot"></span><span data-k="ws.name"></span></div>
+    </div>
+    <div class="sb-search">
+      <svg class="g" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg>
+      <span data-k="search"></span><span class="kbd">⇧⇧</span>
+    </div>
+    <div class="sb-scroll">
+      <div class="sec" data-k="sidebar.locations"></div>
+      <div class="row-item"><svg class="g" viewBox="0 0 16 16"><path d="M2 5.2 8 2l6 3.2v7.2a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/></svg><span class="nm" data-k="loc.home"></span><span class="pin">📌</span></div>
+      <div class="row-item"><svg class="g" viewBox="0 0 16 16"><path d="M2 4.6a1 1 0 0 1 1-1h3l1.4 1.6H13a1 1 0 0 1 1 1v6.6a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/></svg><span class="nm" data-k="loc.downloads"></span><span class="pin">📌</span></div>
+      <div class="row-item"><svg class="g" viewBox="0 0 16 16"><path d="M2 4.6a1 1 0 0 1 1-1h3l1.4 1.6H13a1 1 0 0 1 1 1v6.6a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/></svg><span class="nm" data-k="loc.documents"></span><span class="pin">📌</span></div>
+      <div class="row-item"><svg class="g" viewBox="0 0 16 16"><path d="M5 2.6h6l1.4 1.4H13a1 1 0 0 1 1 1v8.4a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1h.6z"/></svg><span class="nm" data-k="loc.apps"></span><span class="pin">📌</span></div>
+      <div class="sec" data-k="sidebar.groups"></div>
+      <div class="row-item focused"><svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.6"/><path d="M8 2v1.4M8 12.6V14M2 8h1.4M12.6 8H14M3.8 3.8l1 1M11.2 11.2l1 1M12.2 3.8l-1 1M4.8 11.2l-1 1"/></svg><span class="nm" data-k="tab.settings"></span><span class="pin">1</span></div>
+      <div class="row-item"><svg class="g" viewBox="0 0 16 16"><path d="M2 4.6a1 1 0 0 1 1-1h3l1.4 1.6H13a1 1 0 0 1 1 1v6.6a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/></svg><span class="nm" data-k="tab.workspace"></span><span class="pin">1</span></div>
+      <div class="add-row"><span>＋</span><span data-k="sidebar.newGroup"></span><span class="kbd" style="margin-left:auto;opacity:.6;font-size:10px">⌘T</span></div>
+    </div>
+    <div class="sb-foot">
+      <svg class="g" viewBox="0 0 16 16"><path d="M1.9 3.9h9.7M1.9 8h6.8M1.9 12.1h9.7"/></svg>
+      <span style="flex:1"></span>
+      <svg class="g" viewBox="0 0 16 16"><path d="M8 2.4a5.6 5.6 0 1 0 5.6 5.6"/><path d="M8 5.6V8l1.8 1"/></svg>
+    </div>
+  </aside>
+
+  <section class="main">
+    <div class="toolbar">
+      <button class="tbtn" data-tip-k="act.copyPath"><svg class="g" viewBox="0 0 16 16"><rect x="5" y="5" width="8" height="8" rx="1.4"/><path d="M3 10.5V3.6A1.6 1.6 0 0 1 4.6 2h6.9"/></svg></button>
+      <button class="tbtn" data-tip-k="act.translate"><svg class="g" viewBox="0 0 16 16"><path d="M2.4 4h6"/><path d="M5.4 2.6v1.6c0 2.4-1.2 4.2-3 5.2"/><path d="M3.4 6.6c.8 1.3 2 2.2 3.4 2.6"/><path d="M9 13.4 11.6 6l2.6 7.4"/><path d="M9.9 11.2h3.4"/></svg></button>
+      <button class="tbtn dim" data-tip-k="act.inspector"><svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.8"/><path d="M8 7.2v4"/><circle cx="8" cy="4.9" r=".8" fill="currentColor" stroke="none"/></svg></button>
+      <span class="tsep"></span>
+      <button class="tbtn" data-tip-k="act.newFolder"><svg class="g" viewBox="0 0 16 16"><path d="M2 4.6a1 1 0 0 1 1-1h3l1.4 1.6H13a1 1 0 0 1 1 1v6.6a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/><path d="M8 7.2v4M6 9.2h4"/></svg></button>
+      <button class="tbtn" data-tip-k="act.rename"><svg class="g" viewBox="0 0 16 16"><path d="M3 12.9l3-.6 6.6-6.6a1.3 1.3 0 0 0 0-1.9l-.4-.4a1.3 1.3 0 0 0-1.9 0L3.7 9.9z"/></svg></button>
+      <button class="tbtn" data-tip-k="act.trash"><svg class="g" viewBox="0 0 16 16"><path d="M3 4.4h10M6.2 4.4V3a1 1 0 0 1 1-1h1.6a1 1 0 0 1 1 1v1.4M4.3 4.4l.6 8.2a1 1 0 0 0 1 .9h4.2a1 1 0 0 0 1-.9l.6-8.2"/></svg></button>
+      <span class="tsep"></span>
+      <button class="tbtn" data-tip-k="act.splitRow"><svg class="g" viewBox="0 0 16 16"><rect x="2.4" y="3" width="11.2" height="10" rx="1.4"/><path d="M2.4 9h11.2"/></svg></button>
+      <button class="tbtn" data-tip-k="act.splitCol"><svg class="g" viewBox="0 0 16 16"><rect x="2.4" y="3" width="11.2" height="10" rx="1.4"/><path d="M8 3v10"/></svg></button>
+      <span class="tsep"></span>
+      <button class="tbtn" data-tip-k="act.open"><svg class="g" viewBox="0 0 16 16"><path d="M9 3h4v4"/><path d="M13 3 7.4 8.6"/><path d="M12 9.6V12a1.4 1.4 0 0 1-1.4 1.4H4A1.4 1.4 0 0 1 2.6 12V5.4A1.4 1.4 0 0 1 4 4h2.4"/></svg></button>
+      <button class="tbtn" data-tip-k="act.hidden"><svg class="g" viewBox="0 0 16 16"><path d="M1.8 8s2.4-4.2 6.2-4.2S14.2 8 14.2 8s-2.4 4.2-6.2 4.2S1.8 8 1.8 8z"/><circle cx="8" cy="8" r="1.8"/></svg></button>
+      <span class="tspacer"></span>
+      <button class="tbtn dim" data-tip-k="act.more"><svg class="g" viewBox="0 0 16 16"><circle cx="3.6" cy="8" r="1" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1" fill="currentColor" stroke="none"/><circle cx="12.4" cy="8" r="1" fill="currentColor" stroke="none"/></svg></button>
+    </div>
+
+    <div class="panes">
+      <div class="pane">
+        <div class="sethead">
+          <div class="ttl"><svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.6"/><path d="M8 2v1.4M8 12.6V14M2 8h1.4M12.6 8H14M3.8 3.8l1 1M11.2 11.2l1 1M12.2 3.8l-1 1M4.8 11.2l-1 1"/></svg><span data-k="settings.title"></span></div>
+          <div class="setfilter"><svg class="g" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg><span data-k="settings.filter"></span></div>
+          <button class="setclose">×</button>
+        </div>
+        <div class="setbody">
+          <div class="grp" data-k="group.language"></div>
+          <div class="setrow hl">
+            <div class="txt">
+              <div class="ti" data-k="row.locale"></div>
+              <div class="de" data-k="row.locale.desc"></div>
+            </div>
+            <div class="seg" id="localeSeg">
+              <button class="sys on" data-locale="system" data-k="locale.system"></button>
+              <button data-locale="zh-Hans" data-k="locale.zh"></button>
+              <button data-locale="en" data-k="locale.en"></button>
+            </div>
+          </div>
+          <div class="effline" id="effline"></div>
+          <div class="grp" data-k="group.window"></div>
+          <div class="setrow">
+            <div class="txt"><div class="ti" data-k="row.chrome"></div><div class="de" data-k="row.chrome.desc"></div></div>
+            <div class="sw"></div>
+          </div>
+          <div class="setrow">
+            <div class="txt"><div class="ti" data-k="row.theme"></div><div class="de" data-k="row.theme.desc"></div></div>
+            <div class="seg">
+              <button class="on" data-k="theme.system"></button>
+              <button data-k="theme.light"></button>
+              <button data-k="theme.dark"></button>
+            </div>
+          </div>
+          <div class="grp" data-k="group.structure"></div>
+          <div class="setrow">
+            <div class="txt"><div class="ti" data-k="row.skin"></div><div class="de" data-k="row.skin.desc"></div></div>
+            <div class="seg"><button class="on" data-k="skin.native"></button><button data-k="skin.glass"></button><button data-k="skin.islands"></button></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="status">
+      <span data-k="status.selected"></span>
+      <span class="right">11.4 MB</span>
+    </div>
+  </section>
+</div>
+
+<div class="menu" id="ctx">
+  <div class="mi"><span data-k="ctx.open"></span><span class="kb">⌘O</span></div>
+  <div class="mi"><span data-k="ctx.openGroup"></span><span class="kb">⌘⇧O</span></div>
+  <div class="sep"></div>
+  <div class="mi"><span data-k="act.copyFiles"></span><span class="kb">⌘C</span></div>
+  <div class="mi"><span data-k="ctx.rename"></span><span class="kb">↵</span></div>
+  <div class="mi"><span data-k="act.trash"></span><span class="kb">⌘⌫</span></div>
+  <div class="sep"></div>
+  <div class="mi"><span data-k="act.inspector"></span><span class="kb">⌘I</span></div>
+  <div class="mi"><span data-k="act.translate"></span><span class="kb">›</span></div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<div class="notes">
+  <section>
+    <h4 data-k="notes.a.title"></h4>
+    <div data-k="notes.a.body"></div>
+  </section>
+  <section>
+    <h4 data-k="notes.b.title"></h4>
+    <div data-k="notes.b.body"></div>
+  </section>
+</div>
+
+<script>
+const D = {
+  'zh-Hans': {
+    'proto.note': '设置 › 外观 › 语言。上面切的是这台机器的「系统语言」，设置行里切的是应用偏好；两者不同时，界面跟偏好走。',
+    'proto.systemLang': '系统语言', 'proto.ctx': '右键菜单', 'proto.toast': 'Toast', 'proto.light': '亮色', 'proto.dark': '暗色',
+    'ws.name': '工作区 1', 'search': '搜索',
+    'sidebar.locations': '位置', 'sidebar.groups': '面板区', 'sidebar.newGroup': '新建面板区',
+    'loc.home': '主目录', 'loc.downloads': '下载', 'loc.documents': '文稿', 'loc.apps': '应用程序',
+    'tab.settings': '设置', 'tab.workspace': '工作区',
+    'act.copyPath': '复制路径', 'act.translate': '翻译', 'act.inspector': '简介',
+    'act.newFolder': '新建文件夹', 'act.rename': '重命名', 'act.trash': '移到废纸篓',
+    'act.splitRow': '向下分栏 ⌘⇧D', 'act.splitCol': '向右分栏 ⌘D', 'act.open': '打开', 'act.hidden': '显示隐藏文件',
+    'act.more': '更多', 'act.copyFiles': '复制',
+    'settings.title': '设置', 'settings.filter': '搜索设置',
+    'group.language': '语言', 'row.locale': '界面语言',
+    'row.locale.desc': '首次启动按 macOS 的语言；切换立刻生效，不用重启。',
+    'locale.system': '跟随系统', 'locale.zh': '简体中文', 'locale.en': 'English',
+    'locale.eff': '当前生效：{lang}',
+    'lang.name.zh': '简体中文', 'lang.name.en': 'English',
+    'group.window': '窗口', 'row.chrome': '隐藏工具栏与状态栏',
+    'row.chrome.desc': '收起顶栏与底栏，把高度还给列表；侧栏右下角的按钮随时切回。',
+    'group.structure': '结构与材质', 'row.theme': '明暗', 'theme.system': '跟随系统', 'theme.light': '亮色', 'theme.dark': '暗色',
+    'row.skin': '主题', 'row.skin.desc': '先挑窗口结构，明暗另选。',
+    'skin.native': '原生', 'skin.glass': '液态玻璃', 'skin.islands': 'Islands',
+    'status.selected': '已选 3 项',
+    'ctx.open': '打开', 'ctx.openGroup': '在新面板区打开', 'ctx.rename': '重命名',
+    'toast.copy': '已复制 1 个名称',
+    'notes.a.title': '这一版要做的',
+    'notes.a.body': '界面文案全部双语：侧栏、工具栏、列表与分栏、面板头、右键菜单、macOS 菜单栏、设置页九个模块、搜索浮层、编辑页、Agent 与会话、结果页、文档页、对话框 / toast / 悬浮提示 / 空态。<br>Rust 侧的错误与状态（文件操作、更新、Agent 连接）跟着界面语言走；帮助文档出英文版。',
+    'notes.b.title': '不翻的',
+    'notes.b.body': '文件名、目录名、卷名、应用名、Agent 输出与译文正文、更新日志正文；给 Agent 看的 MCP 工具描述与系统提示词；TCC 授权弹窗与系统文件面板（由 macOS 按系统语言决定）；README 与官网。'
+  },
+  en: {
+    'proto.note': 'Settings › Appearance › Language. The top switch is the machine\u2019s system language; the row is the app preference. When they differ, the interface follows the preference.',
+    'proto.systemLang': 'System language', 'proto.ctx': 'Context menu', 'proto.toast': 'Toast', 'proto.light': 'Light', 'proto.dark': 'Dark',
+    'ws.name': 'Workspace 1', 'search': 'Search',
+    'sidebar.locations': 'Locations', 'sidebar.groups': 'Pane Groups', 'sidebar.newGroup': 'New Pane Group',
+    'loc.home': 'Home', 'loc.downloads': 'Downloads', 'loc.documents': 'Documents', 'loc.apps': 'Applications',
+    'tab.settings': 'Settings', 'tab.workspace': 'Workspace',
+    'act.copyPath': 'Copy Path', 'act.translate': 'Translate', 'act.inspector': 'Inspector',
+    'act.newFolder': 'New Folder', 'act.rename': 'Rename', 'act.trash': 'Move to Trash',
+    'act.splitRow': 'Split Below ⌘⇧D', 'act.splitCol': 'Split Right ⌘D', 'act.open': 'Open', 'act.hidden': 'Show Hidden Files',
+    'act.more': 'More', 'act.copyFiles': 'Copy',
+    'settings.title': 'Settings', 'settings.filter': 'Search settings',
+    'group.language': 'Language', 'row.locale': 'Interface Language',
+    'row.locale.desc': 'Starts with macOS\u2019s language; switching applies immediately, no restart.',
+    'locale.system': 'System', 'locale.zh': '简体中文', 'locale.en': 'English',
+    'locale.eff': 'In effect: {lang}',
+    'lang.name.zh': 'Chinese (Simplified)', 'lang.name.en': 'English',
+    'group.window': 'Window', 'row.chrome': 'Hide Toolbar and Status Bar',
+    'row.chrome.desc': 'Collapse the top and bottom bars to give the height back to the list; the button at the sidebar\u2019s bottom right brings them back.',
+    'group.structure': 'Structure & Material', 'row.theme': 'Appearance', 'theme.system': 'System', 'theme.light': 'Light', 'theme.dark': 'Dark',
+    'row.skin': 'Theme', 'row.skin.desc': 'Pick the window structure first; light and dark are separate.',
+    'skin.native': 'Native', 'skin.glass': 'Liquid Glass', 'skin.islands': 'Islands',
+    'status.selected': '3 selected',
+    'ctx.open': 'Open', 'ctx.openGroup': 'Open in New Pane Group', 'ctx.rename': 'Rename',
+    'toast.copy': 'Copied 1 name',
+    'notes.a.title': 'In scope',
+    'notes.a.body': 'Every interface string, both languages: sidebar, toolbar, list and column views, pane headers, context menus, the macOS menu bar, all nine settings modules, the search palette, the editor shell, Agent and sessions, the result page, docs, dialogs / toasts / tooltips / empty states.<br>Rust-side errors and statuses (file operations, updates, agent connection) follow the interface language; the help document gets an English edition.',
+    'notes.b.title': 'Out of scope',
+    'notes.b.body': 'File names, folder names, volume names, app names, agent output and translation bodies, release notes; MCP tool descriptions and system prompts aimed at the agent; TCC permission prompts and system file panels (macOS localizes those by system language); README and the website.'
+  }
+};
+
+let systemLang = 'zh-Hans';   // 顶部开关 = 这台机器的系统语言
+let pref = 'system';          // 设置行里的偏好
+const langNow = () => (pref === 'system' ? systemLang : pref);
+const $ = (s) => document.querySelector(s);
+const $$ = (s) => Array.from(document.querySelectorAll(s));
+const fill = (s, vars) => s.replace(/\{(\w+)\}/g, (m, k) => (vars[k] === undefined ? m : String(vars[k])));
+
+function paint() {
+  const lang = langNow();
+  const d = D[lang];
+  for (const el of $$('[data-k]')) {
+    const key = el.dataset.k;
+    if (d[key] === undefined) continue;
+    // 只有说明块允许 <br>，其余一律纯文本。
+    if (key.startsWith('notes.')) el.innerHTML = d[key];
+    else el.textContent = d[key];
+  }
+  for (const el of $$('[data-tip-k]')) {
+    const value = d[el.dataset.tipK] || '';
+    el.dataset.tip = value;
+    el.setAttribute('aria-label', value);
+  }
+  document.documentElement.lang = lang;
+  for (const b of $$('#localeSeg button')) b.classList.toggle('on', b.dataset.locale === pref);
+  const eff = $('#effline');
+  const name = lang === 'en' ? d['lang.name.en'] : d['lang.name.zh'];
+  eff.textContent = fill(d['locale.eff'], { lang: name }) + (pref === 'system' ? `（${d['locale.system']}）` : '');
+  document.title = lang === 'zh-Hans' ? 'Bay · 界面语言原型（PROTOTYPE）' : 'Bay · Interface Language Prototype (PROTOTYPE)';
+}
+
+$$('#langswitch button').forEach((b) => b.addEventListener('click', () => {
+  systemLang = b.dataset.lang;
+  $$('#langswitch button').forEach((x) => x.classList.toggle('on', x === b));
+  paint();
+}));
+
+$$('#themeswitch button').forEach((b) => b.addEventListener('click', () => {
+  document.documentElement.dataset.theme = b.dataset.themeBtn;
+  $$('#themeswitch button').forEach((x) => x.classList.toggle('on', x === b));
+}));
+
+$('#localeSeg').addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  pref = b.dataset.locale;
+  paint();
+});
+
+const ctx = $('#ctx');
+let toastTimer;
+$$('[data-demo]').forEach((b) => b.addEventListener('click', () => {
+  if (b.dataset.demo === 'ctx') {
+    const r = b.getBoundingClientRect();
+    ctx.style.left = Math.min(r.left, window.innerWidth - 220) + 'px';
+    ctx.style.top = r.bottom + 6 + 'px';
+    ctx.classList.add('on');
+  } else {
+    const t = $('#toast');
+    t.textContent = D[langNow()]['toast.copy'];
+    t.classList.add('on');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('on'), 2000);
+  }
+}));
+document.addEventListener('pointerdown', (e) => {
+  if (!ctx.contains(e.target) && !e.target.closest('[data-demo="ctx"]')) ctx.classList.remove('on');
+});
+window.addEventListener('blur', () => ctx.classList.remove('on'));
+
+paint();
+</script>
+</body>
+</html>
