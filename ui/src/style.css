@@ -1532,9 +1532,11 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 .cm-line.cm-quote { border-left: 2.5px solid var(--line); color: var(--dim); padding-left: 10px; }
 .cm-line.cm-fence { background: var(--code-bg); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; padding-left: 10px; }
 .cm-line.cm-fence-mark { background: var(--code-bg); color: var(--dim); font-family: ui-monospace, Menlo, monospace; font-size: 10px; border-radius: 6px 6px 0 0; padding-left: 10px; }
-/* 表格：整段由 StateField 的块级装饰换成一张 HTML 表，不参与源码排版。 */
-.cm-md-table { position: relative; margin: 2px 0 10px; border: 0.5px solid var(--line); border-radius: 8px; }
-.cm-md-table-scroll { overflow-x: auto; }
+/* 表格：整段由 StateField 的块级装饰换成一张 HTML 表，不参与源码排版。
+   上下留白只能用 padding：块级 widget 的高度按 border-box 量，外边距不计入 CodeMirror 的
+   高度表，攒够半行之后点击就落到上面那一行（表越多偏得越多）。 */
+.cm-md-table { position: relative; padding: 2px 0 10px; }
+.cm-md-table-scroll { overflow-x: auto; border: 0.5px solid var(--line); border-radius: 8px; }
 /* 单元格能直接改：全局 user-select: none，这里按正文放开选中。 */
 .cm-md-table th, .cm-md-table td { user-select: text; }
 .cm-md-table th[contenteditable]:focus, .cm-md-table td[contenteditable]:focus { outline: 2px solid var(--accent-soft); outline-offset: -2px; }
