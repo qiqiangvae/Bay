@@ -302,7 +302,10 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .sb-railwrap { display: none; flex: 1; min-height: 0; position: relative; }
 .win.rail .sb-railwrap { display: block; }
 /* 节拍 32 = 28px 方块 + 4px 间距：悬停浮层的行（28 + 4）跟它同一套数字，所以两个列表对得齐。 */
-.sb-rail { position: absolute; inset: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; }
+.sb-rail { position: absolute; inset: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; scrollbar-width: none; }
+/* 轨只有 56px，居中排 28px 方块。全局那套 10px 占位滚动条一出现，内容区就只剩 46px，居中基准左移 5px，
+   整列图标与上面的搜索方块对不齐——所以这条轨不画滚动条。overflow 仍是 auto：不丢滚轮能力。 */
+.sb-rail::-webkit-scrollbar { display: none; }
 .win.rail .rtile { width: 28px; height: 28px; flex: none; display: grid; place-items: center; gap: 0; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: inherit; justify-content: center; }
 /* 图标 16 跟展开态的行同一个尺寸：两个列表来回切，图标不该忽然变大一圈 */
 .win.rail .rtile .g { width: 16px; height: 16px; }
