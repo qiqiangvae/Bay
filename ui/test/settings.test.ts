@@ -1,5 +1,6 @@
 import { beforeEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { ACCENT_PRESETS } from '../src/accent';
+import { DEMO_BG_LABEL, DEMO_BG_LABEL_DARK } from '../src/appearance';
 import { setLocale } from '../src/i18n';
 import { TRANSLATE_RULES } from '../src/translate';
 
@@ -457,6 +458,23 @@ describe('各模块内容', () => {
     expect(state.store.demoBg).toBe('mist');
     settings.applySetting('demoBg', 'paper');
     expect(state.store.demoBg).toBe('paper');
+  });
+
+  it('演示背景：亮暗两套四档名字不重样，按当前明暗各取一套', () => {
+    const light = Object.values(DEMO_BG_LABEL);
+    const dark = Object.values(DEMO_BG_LABEL_DARK);
+    expect(light).toHaveLength(4);
+    expect(dark).toHaveLength(4);
+    expect(light.filter((name) => dark.includes(name))).toEqual([]);
+    settings.setSettingsModule('editor');
+    state.store.theme = 'dark';
+    const darkHtml = settings.settingsPaneHTML('p_settings');
+    expect(darkHtml).toContain('title="夜墨"');
+    expect(darkHtml).not.toContain('title="纸白"');
+    state.store.theme = 'system';
+    const lightHtml = settings.settingsPaneHTML('p_settings');
+    expect(lightHtml).toContain('title="纸白"');
+    expect(lightHtml).not.toContain('title="夜墨"');
   });
 
   it('外部应用与冲突处理；未检测到时给提示', async () => {

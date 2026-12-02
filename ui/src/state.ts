@@ -45,7 +45,7 @@ import { isEditFamily, type EditFamily } from './textfile';
 import { displayedIds, ensureInvariants, isDirPage, makeWorkspace, normalizeGroupList, PALETTE, pageById, reconcilePlaceTabs } from './workspace';
 import type { PlaceTab } from './workspace';
 
-export { DEMO_BG_LABEL, DEMO_BGS, FILE_ICON_LABEL, FILE_ICON_THEMES, SKIN_LABEL, SKINS, THEME_LABEL, THEME_MODES } from './appearance';
+export { FILE_ICON_LABEL, FILE_ICON_THEMES, SKIN_LABEL, SKINS, THEME_LABEL, THEME_MODES } from './appearance';
 
 export const SORT_KEYS: SortKey[] = ['name', 'mtime', 'ctime', 'size', 'kind', 'ext'];
 /** 排序菜单与「默认排序」共用的文案；键与 SortKey 同名。 */

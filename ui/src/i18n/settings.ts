@@ -239,6 +239,11 @@ const en: Record<string, string | [string, string]> = {
     'Paper color when demo mode fills the window; the demo bar can change it for that session, and exiting returns to this one.',
   '暖米': 'Warm Sand',
   '雾蓝': 'Misty Blue',
+  // 暗色那四档：与亮色那四档不是同一批名字
+  '夜墨': 'Night Ink',
+  '暖褐': 'Warm Umber',
+  '深蓝': 'Deep Navy',
+  '炭灰': 'Charcoal',
 
   // 应用与操作
   '应用与操作': 'Apps & Actions',
