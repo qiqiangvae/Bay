@@ -39,7 +39,9 @@ Which mode a `.md` file opens in is set by **Settings › Editor › Mode when o
 
 Saving is explicit (**⌘S**). Switching modes, changing tabs and closing a pane each flush once, so a misclick does not lose text.
 
-**⌘⇧P** is presentation mode: the pane fills the window, the text grows, and the pointer becomes a pen. **⌘+** / **⌘−** adjust the size there and share the setting; **Background** on the bar picks a paper color for that session, and exiting returns to the configured one.
+All three modes take a pane-local text size: **⌘+** grows it, **⌘−** shrinks it (1 px per step, 9–28 px), and **⌘0** returns to the **Settings › Editor › Text Size** value. It affects only this pane; headings, inline code and tables scale with it, and the status bar shows the actual px once you depart from the setting. The pane menu carries the same three items.
+
+**⌘⇧P** is presentation mode: the pane fills the window, the text grows, and the pointer becomes a pen. **⌘+** / **⌘−** there adjust the presentation size (sharing the setting); **Background** on the bar picks a paper color for that session, and exiting returns to the configured one.
 
 ## Agent pane
 
