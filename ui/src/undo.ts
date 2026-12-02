@@ -39,6 +39,7 @@ export function buildUndo(op: OpRequest, created: string[]): UndoEntry | null {
       return path ? { label: t('已撤销重命名'), inverse: { kind: 'rename', path, newName: baseName(op.path) } } : null;
     }
     case 'mkdir':
+    case 'makeFile':
       return created.length ? { label: t('已撤销新建'), inverse: { kind: 'trash', paths: created } } : null;
     case 'compress':
       return created[0] ? { label: t('已撤销压缩'), inverse: { kind: 'trash', paths: [created[0]] } } : null;

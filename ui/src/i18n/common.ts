@@ -40,6 +40,7 @@ const en: Record<string, string | [string, string]> = {
   '面板': 'Pane',
   '标签': 'Tab',
   '新建文件夹': 'New Folder',
+  '新建文件': 'New File',
   '新建面板区': 'New Pane Group',
   '在终端中打开': 'Open in Terminal',
   '在编辑器中打开': 'Open in Editor',

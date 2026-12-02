@@ -23,6 +23,8 @@ There are three list views: list, icons, columns. Spacing and font size live in 
 - Type letters over the file list to jump to an item; a few letters in a row count as a prefix.
 - Right-click an archive for “Extract Here”; select a few items and right-click to “Compress into One Archive”.
 
+**⌘N** makes a new file, **⌘⇧N** a new folder: both land in the focused pane's directory, the name is editable right away, and **⌘Z** undoes it.
+
 Deletions always go to the Trash — **⌘⌫**. Reading items in the Trash needs “Full Disk Access” for Bay, otherwise the list stays empty; that is not the same as having deleted them.
 
 ## The three Markdown modes
@@ -71,7 +73,7 @@ An agent pane is bound to a launch command. In one turn it may answer with markd
 | **/** | Filter the current folder |
 | **⌘F** | Find in the current pane |
 | **⌥⌘F** | Find and replace in this file |
-| **⌘⇧N** | New folder |
+| **⌘N** / **⌘⇧N** | New file / new folder |
 | **⌘⇧C** | Copy path |
 | **⌘R** | Refresh the current list |
 | **F5** / **F6** | Copy / move to the other pane |

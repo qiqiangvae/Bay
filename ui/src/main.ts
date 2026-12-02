@@ -1893,6 +1893,7 @@ function onEditMenu(id: string): void {
 /** 文件 / 显示里依赖目录页的项：在别的页面上点，只提示一句——菜单不为页面类型动态增删。 */
 const APP_MENU_DIR_IDS = new Set([
   'app:new-folder',
+  'app:new-file',
   'app:open',
   'app:open-terminal',
   'app:open-editor',
@@ -1937,6 +1938,9 @@ function onAppMenu(id: string): void {
       return;
     case 'app:new-folder':
       runAction('newFolder', pageId);
+      return;
+    case 'app:new-file':
+      runAction('newFile', pageId);
       return;
     case 'app:new-group':
       runMenu('newGroup', undefined, pageId);
@@ -2112,6 +2116,17 @@ function blockedBySearch(pageId: string, what: string): boolean {
   return true;
 }
 
+/** 新建空文件：和新建文件夹同一条路——落点、唯一名、就地重命名都复用。 */
+function newFile(pageId: string): void {
+  const page = pageOf(pageId);
+  if (!isDirPage(page)) return;
+  if (blockedBySearch(pageId, '新建文件')) return;
+  const taken = new Set(viewOf(pageId).entries.map((entry) => entry.name));
+  const name = uniqueName(taken, `${t('未命名')}.txt`);
+  const op: OpRequest = { kind: 'makeFile', dir: page.path, name };
+  void startOp(op, { label: t('新建文件'), sources: [], destDir: page.path, renameAfter: true, op });
+}
+
 function newFolder(pageId: string): void {
   const page = pageOf(pageId);
   if (!isDirPage(page)) return;
@@ -2159,7 +2174,10 @@ function startRename(pageId: string, key: string): void {
   fitRename(input);
   input.addEventListener('input', () => fitRename(input));
   input.focus();
-  input.select();
+  // 文件只选主名、扩展名留着；目录没有扩展名这一说，整名全选。
+  const dot = entry.kind === 'dir' ? -1 : entry.name.lastIndexOf('.');
+  if (dot > 0) input.setSelectionRange(0, dot);
+  else input.select();
   let done = false;
   const finish = (save: boolean) => {
     if (done) return;
@@ -3227,8 +3245,8 @@ function translatableCount(page: Page): number {
   return translateTargets(page).length;
 }
 
-/** 搜索态不是某个目录的视图：这两项以面板目录为目标，键盘入口也在这里兜底。 */
-const SEARCH_BLOCKED_ACTIONS: ActionId[] = ['paste', 'newFolder'];
+/** 搜索态不是某个目录的视图：这几项以面板目录为目标，键盘入口也在这里兜底。 */
+const SEARCH_BLOCKED_ACTIONS: ActionId[] = ['paste', 'newFolder', 'newFile'];
 
 /** 设置页没有目录、条目与视图：这些动作即使被键盘触发也不做任何事。 */
 const DIR_ONLY_ACTIONS: ActionId[] = [
@@ -3237,6 +3255,7 @@ const DIR_ONLY_ACTIONS: ActionId[] = [
   'cutFiles',
   'paste',
   'newFolder',
+  'newFile',
   'rename',
   'trash',
   'copyTo',
@@ -3337,6 +3356,9 @@ function runAction(id: ActionId, pageId: string = w().focused, anchor?: HTMLElem
       return;
     case 'newFolder':
       newFolder(pageId);
+      return;
+    case 'newFile':
+      newFile(pageId);
       return;
     case 'rename':
       renameFirst(pageId);
@@ -3853,6 +3875,9 @@ function runMenu(run: MenuRun, arg: string | undefined, pageId: string): void {
       return;
     case 'newFolder':
       newFolder(pageId);
+      return;
+    case 'newFile':
+      newFile(pageId);
       return;
     case 'rename':
       renameFirst(pageId);
@@ -5749,7 +5774,10 @@ function wireUiEvents(): void {
     const emptyNew = target.closest<HTMLElement>('[data-empty-new]');
     if (emptyNew) {
       const pageId = paneIdOf(emptyNew.closest('.pane'));
-      if (pageId) newFolder(pageId);
+      if (pageId) {
+        if (emptyNew.dataset.emptyNew === 'file') newFile(pageId);
+        else newFolder(pageId);
+      }
       return;
     }
 
@@ -6198,6 +6226,7 @@ const PALETTE_COMMANDS: ActionId[] = [
   'splitRow',
   'splitCol',
   'newFolder',
+  'newFile',
   'rename',
   'trash',
   'copyPath',
@@ -6457,6 +6486,7 @@ function onKeyDown(event: KeyboardEvent): void {
     else if (event.shiftKey && key === 'a') openSessionsPage();
     else if (event.shiftKey && key === 'd') splitFocused('col');
     else if (event.shiftKey && key === 'n') newFolder(pageId);
+    else if (key === 'n') newFile(pageId);
     else if (event.shiftKey && key === 'c') runAction('copyPath', pageId);
     else if (event.shiftKey && event.code === 'Period') {
       showHiddenFiles(!store.showHidden);

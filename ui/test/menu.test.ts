@@ -195,8 +195,17 @@ describe('行菜单', () => {
     const text = labels(paneMenu(ctx({ search: true, clip: 2 })));
     expect(text).not.toContain('粘贴');
     expect(text).not.toContain('新建文件夹');
+    expect(text).not.toContain('新建文件');
     expect(text).toContain('显示方式');
     expect(text).toContain('在 Finder 中显示');
+  });
+
+  it('新建文件紧挨在新建文件夹上面，⌘N 与 ⌘⇧N 各挂一条', () => {
+    const nodes = paneMenu(ctx());
+    const text = labels(nodes);
+    expect(text.indexOf('新建文件')).toBe(text.indexOf('新建文件夹') - 1);
+    const item = nodes.find((node) => !('sep' in node) && node.label === '新建文件');
+    expect(item && !('sep' in item) && item.hint).toBe('⌘N');
   });
 
   it('菜单项带着绝对路径参数，执行方不用再拼目录', () => {

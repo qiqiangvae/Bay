@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 右键新建文件（PROTOTYPE）</title>
+<!-- 链当前样式：面板、列表、菜单、空态都吃 ui/src/style.css，看到的不是手抄的样式 -->
+<link rel="stylesheet" href="../../ui/src/style.css">
+<style>
+  /* 原型壳：把内容区放进一个固定尺寸的舞台上 */
+  html, body { height: auto; overflow: auto; background: #12161d; }
+  body {
+    margin: 0; padding: 18px 22px 46px;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+    background:
+      radial-gradient(1200px 700px at 10% 6%, #2f3d58 0%, transparent 58%),
+      radial-gradient(900px 600px at 92% 94%, #4b2c4e 0%, transparent 62%),
+      linear-gradient(155deg, #12161d, #20262f 55%, #171a20);
+  }
+  .page { width: min(100%, 1120px); margin: 0 auto; display: flex; flex-direction: column; gap: 15px; }
+  .top { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; color: #fff; }
+  .top h1 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: .2px; }
+  .top p { margin: 5px 0 0; font-size: 12px; line-height: 1.68; color: rgba(255, 255, 255, .62); max-width: 92ch; }
+  .top .sp { margin-left: auto; }
+  .bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .tl { font-size: 11.5px; color: rgba(255, 255, 255, .5); }
+  .tbtn { height: 26px; padding: 0 10px; border: .5px solid rgba(255, 255, 255, .22); border-radius: 7px; background: rgba(255, 255, 255, .08); color: #fff; font: inherit; font-size: 12px; cursor: pointer; }
+  .tbtn:hover { background: rgba(255, 255, 255, .16); }
+  .seg2 { display: flex; gap: 1px; padding: 1px; border-radius: 7px; background: rgba(255, 255, 255, .12); }
+  .seg2 button { height: 24px; padding: 0 11px; border: 0; border-radius: 6px; background: transparent; color: #d6dae1; font: inherit; font-size: 11.5px; cursor: pointer; }
+  .seg2 button.on { background: rgba(255, 255, 255, .92); color: #1d1d1f; font-weight: 600; }
+
+  .cap { display: block; margin: 2px 2px 7px; font-size: 11.5px; letter-spacing: .2px; color: rgba(255, 255, 255, .5); }
+  .cap b { color: rgba(255, 255, 255, .82); font-weight: 600; }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  @media (max-width: 900px) { .row2 { grid-template-columns: 1fr; } }
+
+  /* 内容区：只画工具栏 + 一块目录面板（侧栏省略，跟这次改动无关） */
+  .frame { position: relative; height: 342px; display: flex; flex-direction: column; border-radius: 10px; overflow: hidden; color: var(--text); background: var(--bg); box-shadow: 0 30px 70px rgba(0, 0, 0, .5), 0 0 0 .5px rgba(0, 0, 0, .4); }
+  .frame.short { height: 250px; }
+  .frame.menu { height: 424px; }
+  .wtoolbar { flex: none; height: 40px; display: flex; align-items: center; gap: 3px; padding: 0 12px; border-bottom: .5px solid var(--line); background: var(--bg); }
+  .wtoolbar .wsep { width: 1px; height: 18px; flex: none; margin: 0 7px; background: var(--line); }
+  .wtoolbar .wgap { flex: 1; }
+  .wt { width: 30px; height: 28px; flex: none; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--text); opacity: .9; padding: 0; }
+  .wt:hover { background: var(--hover); opacity: 1; }
+  .wt .g { width: 17px; height: 17px; }
+  .panes { flex: 1; min-height: 0; display: flex; padding: 6px; }
+  .pane { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--list); border: .5px solid var(--line); border-radius: 8px; overflow: hidden; }
+
+  .fic { width: 16px; height: 16px; flex: none; }
+  /* 新增项高亮：只在原型里，落地后的菜单没有这层底色与角标 */
+  .mi.new { background: var(--accent-soft); }
+  .pnew { margin-left: 8px; flex: none; height: 15px; padding: 0 5px; border-radius: 4px; background: var(--accent); color: #fff; font: 600 9.5px/15px -apple-system, "PingFang SC", sans-serif; letter-spacing: .3px; }
+  .mock-root { position: absolute; inset: 0; pointer-events: none; }
+  .menu.mock { position: absolute; z-index: 90; animation: none; pointer-events: auto; }
+  .emptywrap.two { flex-direction: column; }
+  .emptywrap .acts { display: flex; align-items: center; gap: 8px; }
+
+  .notes { margin: 0; padding: 14px 16px; border-radius: 10px; background: rgba(255, 255, 255, .05); color: rgba(255, 255, 255, .74); font-size: 12px; line-height: 1.75; }
+  .notes h2 { margin: 0 0 8px; font-size: 12px; font-weight: 600; color: #fff; letter-spacing: .2px; }
+  .notes ul { margin: 0; padding-left: 18px; }
+  .notes li { margin: 3px 0; }
+  .notes code, .notes kbd { font: inherit; font-size: 11.5px; padding: 1px 5px; border-radius: 4px; background: rgba(255, 255, 255, .1); color: #fff; }
+</style>
+</head>
+<body>
+<div class="page">
+  <div class="top">
+    <div>
+      <h1>Bay · 右键「新建文件」</h1>
+      <p>现在右键只能新建文件夹，没有任何建文件的入口。这张原型加一条 <b>新建文件 ⌘N</b>：落点是焦点面板的目录，建出来是一个空的 <code>未命名.txt</code>，自动选中并就地重命名（只选中主名，扩展名留着）。</p>
+    </div>
+    <div class="sp"></div>
+    <div class="bar">
+      <div class="seg2" id="theme">
+        <button data-t="light" class="on">浅色</button>
+        <button data-t="dark">深色</button>
+      </div>
+    </div>
+  </div>
+
+  <div>
+    <span class="cap">§1 <b>面板空白处右键</b>：新增的一条紧贴在「新建文件夹」上面，快捷键 ⌘N（⌘⇧N 仍是新建文件夹）。</span>
+    <div class="row2">
+      <div class="frame menu" data-mock="now" aria-label="现在的右键菜单"></div>
+      <div class="frame menu" data-mock="after" aria-label="加了新建文件之后的右键菜单"></div>
+    </div>
+  </div>
+
+  <div>
+    <span class="cap">§2 <b>空目录空态</b>：原来只有一枚「新建文件夹」，补一枚「新建文件」，两个快捷键并排挂在下面。</span>
+    <div class="row2">
+      <div class="frame short" data-mock="empty-now" aria-label="现在的空态"></div>
+      <div class="frame short" data-mock="empty-after" aria-label="补了新建文件之后的空态"></div>
+    </div>
+  </div>
+
+  <div>
+    <span class="cap">§3 <b>建完之后</b>：落点行被选中并直接进入就地重命名，框里是 <code>未命名.txt</code>，只选中 <code>未命名</code>——直接打字换成想要的名字，扩展名不丢。</span>
+    <div class="frame" data-mock="rename" aria-label="新建之后就地重命名"></div>
+  </div>
+
+  <div class="notes">
+    <h2>边界与决策</h2>
+    <ul>
+      <li><b>落点</b>：焦点面板的目录，和「新建文件夹」同一处判断——搜索态整项不出现（面板不是某个目录的视图，落点不明确），键盘入口兜底在同一条判断上。</li>
+      <li><b>默认名</b>：<code>未命名.txt</code>——按纯文本建，最不容易猜错类型；想写 markdown 就在重命名框里把扩展名改成 <code>.md</code>（主名已选中，扩展名默认留着）。</li>
+      <li><b>重名</b>：同目录已有同名时按现有的 <code>uniqueName</code> 退让，<code>未命名 2.txt</code>、<code>未命名 3.txt</code>。</li>
+      <li><b>撤销</b>：⌘Z 把新建的那一个移进废纸篓，和「新建文件夹」共用同一条反向指令。</li>
+      <li><b>其他入口跟着走</b>：窗口工具栏（文件夹＋旁边一枚文稿＋）、原生「文件」菜单、⌘K 命令面板，都读同一份动作表，一起出现。</li>
+      <li><b>顺手修一处</b>：就地重命名现在整名全选，改成文件只选主名（目录照旧全选）——不然新建文件后打字会把 <code>.md</code> 一起吃掉。</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+const I = {
+  chevL: '<svg class="g" viewBox="0 0 16 16"><path d="M10 3.4 5.2 8l4.8 4.6"/></svg>',
+  chevR: '<svg class="g" viewBox="0 0 16 16"><path d="M6 3.4 10.8 8 6 12.6"/></svg>',
+  folder: '<svg class="g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg>',
+  folderPlus: '<svg class="g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/><path d="M8 8.4v3.2M6.4 10h3.2"/></svg>',
+  // 拟新增：文稿 + 加号，和 folderPlus 同一套语法
+  filePlus: '<svg class="g" viewBox="0 0 16 16"><path d="M3.4 2.6h5.4l3.8 3.8v6.9a.7.7 0 0 1-.7.7H4.1a.7.7 0 0 1-.7-.7z"/><path d="M8.8 2.6v3.8h3.8"/><path d="M8 8.5v3.4M6.3 10.2h3.4"/></svg>',
+  doc: '<svg class="g" viewBox="0 0 16 16"><path d="M3.2 2.4h6.2l3.2 3.2v7.6H3.2z"/><path d="M9.4 2.4v3.2h3.2"/><path d="M5.2 9.4h3"/></svg>',
+  more: '<svg class="g" viewBox="0 0 16 16"><circle cx="3" cy="8" r="1.2" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.2" fill="currentColor" stroke="none"/><circle cx="13" cy="8" r="1.2" fill="currentColor" stroke="none"/></svg>',
+  sort: '<svg class="g" viewBox="0 0 16 16"><path d="M4 3v9.6M2.2 10.8 4 12.6l1.8-1.8"/><path d="M9 4h4.8M9 8h3.6M9 12h2.4"/></svg>',
+  grid: '<svg class="g" viewBox="0 0 16 16"><rect x="2.4" y="2.4" width="4.6" height="4.6" rx="1"/><rect x="9" y="2.4" width="4.6" height="4.6" rx="1"/><rect x="2.4" y="9" width="4.6" height="4.6" rx="1"/><rect x="9" y="9" width="4.6" height="4.6" rx="1"/></svg>',
+  pencil: '<svg class="g" viewBox="0 0 16 16"><path d="M11.2 2.6 13.4 4.8 5.8 12.4 2.8 13.2 3.6 10.2Z"/></svg>',
+  trash: '<svg class="g" viewBox="0 0 16 16"><path d="M3.2 4.6h9.6M6.2 4.6V3.2h3.6v1.4M4.4 4.6l.6 8.2a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.2"/></svg>',
+  copy: '<svg class="g" viewBox="0 0 16 16"><rect x="5.4" y="2.6" width="8" height="8" rx="1.4"/><path d="M10.6 13.4H3.6a1 1 0 0 1-1-1V5.4"/></svg>',
+  sheet: '<svg class="g" viewBox="0 0 16 16"><rect x="3" y="2.5" width="10" height="11" rx="1.6"/><path d="M5.4 6h5.2M5.4 8.4h5.2M5.4 10.8h3.2"/></svg>',
+};
+
+const ROWS = [
+  { name: 'notes', kind: '文件夹', dir: true, mtime: '2026-12-01 09:12', size: '—' },
+  { name: '归档', kind: '文件夹', dir: true, mtime: '2026-11-28 17:40', size: '—' },
+  { name: 'readme.md', kind: 'Markdown', mtime: '2026-12-02 08:03', size: '3 KB' },
+  { name: 'daily.md', kind: 'Markdown', mtime: '2026-12-01 22:15', size: '1.2 KB' },
+  { name: 'draft.txt', kind: '文本', mtime: '2026-11-30 14:02', size: '512 B' },
+  { name: 'shot.png', kind: 'PNG 图像', mtime: '2026-11-29 11:26', size: '184 KB' },
+];
+
+const crumb = (label, cur) =>
+  `<button class="crumb${cur ? ' cur' : ''}">${cur ? I.folder : ''}<span>${label}</span></button>`;
+
+function rowsHTML(rows, selName, renName) {
+  return rows
+    .map((r, i) => {
+      const sel = r.name === selName ? ' sel' : '';
+      const zebra = i % 2 === 1 ? ' zebra' : '';
+      const name = r.name === renName
+        ? `<input class="ren" value="未命名.txt" spellcheck="false">`
+        : `<span class="nm">${r.name}</span>`;
+      return `<div class="row${zebra}${sel}" style="top:calc(var(--row-h) * ${i})">
+        <div class="c-name">${r.dir ? I.folder : I.doc}${name}</div>
+        <div class="c-mtime">${r.mtime}</div>
+        <div class="c-size">${r.size}</div>
+        <div class="c-kind"><span class="kt">${r.kind}</span></div>
+      </div>`;
+    })
+    .join('');
+}
+
+function toolbar(withFile) {
+  return `<div class="wtoolbar">
+    <button class="wt" title="新建文件夹">${I.folderPlus}</button>
+    ${withFile ? `<button class="wt" title="新建文件">${I.filePlus}</button>` : ''}
+    <span class="wsep"></span>
+    <button class="wt" title="重命名">${I.pencil}</button>
+    <button class="wt" title="移到废纸篓">${I.trash}</button>
+    <button class="wt" title="复制路径">${I.copy}</button>
+    <span class="wgap"></span>
+    <button class="wt" title="刷新">${I.sort}</button>
+    <button class="wt" title="显示方式">${I.grid}</button>
+  </div>`;
+}
+
+function pane(dirPath, rows, selName, renName) {
+  return `<div class="pane focused">
+    <div class="pathbar">
+      <button class="navbtn" title="后退">${I.chevL}</button>
+      <button class="navbtn" title="前进" disabled>${I.chevR}</button>
+      <div class="crumbs">${dirPath.map((p, i) => crumb(p, i === dirPath.length - 1)).join('')}</div>
+      <button class="pb-btn" title="面板菜单">${I.more}</button>
+    </div>
+    <div class="list">
+      <div class="head">
+        <div class="sorted">名称</div><div>修改日期</div><div class="c-size">大小</div><div>种类</div>
+      </div>
+      <div class="rows">${rowsHTML(rows, selName, renName)}</div>
+    </div>
+  </div>`;
+}
+
+const mi = (label, hint, extra = '') =>
+  `<div class="mi" role="menuitem"><span class="lb">${label}</span>${hint ? `<span class="hint">${hint}</span>` : ''}${extra}</div>`;
+const sep = '<div class="msep" role="separator"></div>';
+
+function menuHTML(withFile) {
+  return `<div class="mock-root"><div class="menu mock" role="menu" style="left:120px;top:56px">
+    ${mi('粘贴', '⌘V')}
+    ${sep}
+    ${withFile ? mi('新建文件', '⌘N', '<span class="pnew">新增</span>').replace('class="mi"', 'class="mi new"') : ''}
+    ${mi('新建文件夹', '⌘⇧N')}
+    ${mi('新建面板区', '⌘T')}
+    ${sep}
+    ${mi('右侧分栏', '⌘D')}
+    ${mi('下方分栏', '⌘⇧D')}
+    ${sep}
+    ${mi('刷新', '⌘R')}
+    <div class="mi"><span class="lb">显示方式</span><span class="arrow">›</span></div>
+    <div class="mi"><span class="lb">排序方式</span><span class="arrow">›</span></div>
+    ${mi('过滤', '/')}
+    ${sep}
+    ${mi('简介', '⌘I')}
+    ${mi('在 Finder 中显示', '')}
+  </div></div>`;
+}
+
+function shell(withFile, rows, selName, renName, withMenu) {
+  return `${toolbar(withFile)}
+    <div class="panes">${pane(['项目', 'Bay'], rows, selName, renName)}</div>
+    ${withMenu ? menuHTML(withFile) : ''}`;
+}
+
+const empty = (withFile) => `<div class="emptywrap two">
+    <span class="bigico">${I.folder}</span>
+    <p>这个文件夹是空的</p>
+    <div class="acts">
+      <button class="pbtn primary">新建文件夹</button>
+      ${withFile ? '<button class="pbtn">新建文件</button>' : ''}
+    </div>
+    <span class="sc">${withFile ? '⌘⇧N　⌘N' : '⌘⇧N'}</span>
+  </div>`;
+
+document.querySelectorAll('[data-mock]').forEach((el) => {
+  const k = el.dataset.mock;
+  if (k === 'now') el.innerHTML = shell(false, ROWS, '', '', true);
+  if (k === 'after') el.innerHTML = shell(true, ROWS, '', '', true);
+  if (k === 'empty-now') el.innerHTML = shell(false, [], '', '', false).replace(
+    '<div class="rows"></div>', `<div class="rows"></div>${empty(false)}`);
+  if (k === 'empty-after') el.innerHTML = shell(true, [], '', '', false).replace(
+    '<div class="rows"></div>', `<div class="rows"></div>${empty(true)}`);
+  if (k === 'rename') {
+    const rows = [{ name: '未命名.txt', kind: '文本', mtime: '2026-12-02 10:00', size: '0 字节' }, ...ROWS];
+    el.innerHTML = shell(true, rows, '未命名.txt', '未命名.txt', false);
+  }
+});
+
+// §3 的选择态：真 input，只选中主名（app 里 pendingSelect 进来时 startRename 干的就是这件事）
+const ren = document.querySelector('[data-mock="rename"] .ren');
+if (ren) {
+  ren.focus({ preventScroll: true });
+  ren.setSelectionRange(0, 3);
+}
+
+document.getElementById('theme').addEventListener('click', (event) => {
+  const btn = event.target.closest('button');
+  if (!btn) return;
+  const theme = btn.dataset.t;
+  document.documentElement.dataset.theme = theme;
+  document.querySelectorAll('#theme button').forEach((b) => b.classList.toggle('on', b === btn));
+});
+</script>
+</body>
+</html>

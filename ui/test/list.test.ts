@@ -143,6 +143,16 @@ describe('剪切态', () => {
   });
 });
 
+describe('空目录空态', () => {
+  it('两枚按钮：新建文件夹与新建文件各带一个落点值', () => {
+    const html = emptyHTML(view());
+    expect(html).toContain('data-empty-new="folder"');
+    expect(html).toContain('data-empty-new="file"');
+    expect(html).toContain('⌘⇧N');
+    expect(html).toContain('⌘N');
+  });
+});
+
 describe('废纸篓的 TCC 授权态', () => {
   const denied = {
     code: 'permissionDenied' as const,

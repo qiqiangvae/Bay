@@ -334,7 +334,7 @@ fn validate_op(op: &OpRequest) -> Result<(), FsError> {
             }
         }
         OpRequest::Rename { path, .. } => pathutil::validate_path(path)?,
-        OpRequest::Mkdir { dir, .. } => pathutil::validate_path(dir)?,
+        OpRequest::Mkdir { dir, .. } | OpRequest::MakeFile { dir, .. } => pathutil::validate_path(dir)?,
         OpRequest::Trash { paths } => {
             for path in paths {
                 pathutil::validate_path(path)?;

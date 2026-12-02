@@ -15,6 +15,7 @@ export type ActionId =
   | 'translate'
   | 'inspector'
   | 'newFolder'
+  | 'newFile'
   | 'rename'
   | 'trash'
   | 'copyTo'
@@ -147,6 +148,12 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     label: () => t('新建文件夹'),
     hint: '⌘⇧N',
     icon: () => I.folderPlus,
+    enabled: (c) => onDir(c) && !c.search,
+  },
+  newFile: {
+    label: () => t('新建文件'),
+    hint: '⌘N',
+    icon: () => I.filePlus,
     enabled: (c) => onDir(c) && !c.search,
   },
   rename: {
@@ -400,7 +407,7 @@ export function toolbarHTML(c: ToolbarCtx): string {
   const insp = `<button class="wt" data-wact="inspector" aria-label="${esc(inspTitle)}" data-tip="${esc(inspTitle)}" aria-pressed="${c.inspector}">${I.info}</button>`;
 
   return [
-    button('newFolder'), button('rename'), button('trash'), button('copyPath'),
+    button('newFolder'), button('newFile'), button('rename'), button('trash'), button('copyPath'),
     '<span class="wsep"></span>',
     transfer,
     '<span class="wsep"></span>',

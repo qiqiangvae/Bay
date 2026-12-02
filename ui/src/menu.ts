@@ -275,7 +275,7 @@ export function paneMenu(c: MenuContext): MenuNode[] {
   const path = c.page.path;
   return groups(
     [item('paste', c)],
-    [item('newFolder', c), item('newGroup', c)],
+    [item('newFile', c), item('newFolder', c), item('newGroup', c)],
     [item('splitRow', c), item('splitCol', c), item('single', c)],
     [
       item('refresh', c),
