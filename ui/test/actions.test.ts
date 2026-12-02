@@ -231,6 +231,23 @@ describe('窗口工具栏', () => {
     expect(toolbarHTML(toolbarCtx({ page: page('list', 'settings') }))).toContain('设置页');
   });
 
+  it('非目录页的身份按页面种类取，不落到「设置页」兜底', () => {
+    const identity = (over: Partial<Page>) => {
+      const html = toolbarHTML(toolbarCtx({ page: { ...page(), ...over } }));
+      return /<span class="tb-ctx">(.+?)<\/span>/.exec(html)?.[1] ?? '';
+    };
+    // 编辑页认文件名，与状态区、侧栏标签同一个名字。
+    expect(identity({ kind: 'editor', path: '/Users/ada/notes.md' })).toContain('notes.md');
+    expect(identity({ kind: 'editor', path: '/Users/ada/notes.md' })).not.toContain('设置页');
+    // 文档页认是哪一份，会话页认自己。
+    expect(identity({ kind: 'doc', doc: 'help' })).toContain('帮助');
+    expect(identity({ kind: 'doc', doc: 'changelog' })).toContain('更新日志');
+    expect(identity({ kind: 'sessions' })).toContain('会话');
+    for (const kind of ['editor', 'doc', 'sessions'] as const) {
+      expect(identity({ kind })).not.toContain('设置页');
+    }
+  });
+
   it('目录页五组：文件、搬运、分栏、打开、显示；简介在显示组尾部，栏尾不再有窗口级按钮', () => {
     const html = toolbarHTML(toolbarCtx());
     expect(wacts(html)).toEqual(DIR_ORDER);

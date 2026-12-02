@@ -1,7 +1,6 @@
 import { clearAttention, hasAttention } from './agent';
-import { docIcon } from './doc';
 import { abbrevPath, baseName, esc, fmtBytes, isWithin, pretty, samePath } from './format';
-import { darkIcon, darkLabel } from './actions';
+import { darkIcon, darkLabel, pageIdentity } from './actions';
 import { I, PLACE_ICON } from './icons';
 import { t } from './i18n';
 import * as L from './layout';
@@ -15,15 +14,10 @@ export type RunningOp = { opId: string; label: string; done: number; total: numb
 /** 工作区少（≤ 这个数）时色点并进标题行、不占独立行；再多才排成一行跑马灯。 */
 const INLINE_DOTS_MAX = 4;
 
-/** 标签行图标：默认固定标签取自己那枚（快捷位置 / 硬盘），其余目录标签还是文件夹。 */
+/** 标签行图标：非目录页与工具栏、状态区共用一份身份；目录页取自己那枚（快捷位置 / 硬盘 / 文件夹）。 */
 function pageIcon(page: Page): string {
-  if (page.kind === 'settings') return I.gear;
-  if (page.kind === 'sessions') return I.convo;
-  if (page.kind === 'agent') return I.spark;
-  if (page.kind === 'translation') return I.sheet;
-  if (page.kind === 'editor') return I.doc;
-  if (page.kind === 'doc') return docIcon(page.doc ?? 'help');
-  if (page.kind === 'welcome') return I.compass;
+  const identity = pageIdentity(page);
+  if (identity) return identity.icon;
   if (page.origin === 'volume') return I.disk;
   const place = page.origin ? store.places.find((item) => samePath(item.path, page.pinPath)) : undefined;
   return (place && PLACE_ICON[place.key]) || I.folder;
@@ -338,26 +332,14 @@ export function renderStatus(running: RunningOp | null, handing: string | null =
         : t('单栏');
   if (page.kind === 'editor') {
     // 编辑页：类型、编码、行数、存盘状态；右侧仍是工作区与面板数。
-    el.innerHTML = `<span class="identity">${I.doc}${esc(shellPageName(page))}</span><span>${esc(hooks.editorLine(page.id))}</span>` +
+    el.innerHTML = `<span class="identity">${pageIcon(page)}${esc(shellPageName(page))}</span><span>${esc(hooks.editorLine(page.id))}</span>` +
       `<span class="right"><span>${esc(w.name)}</span><span>${paneText}</span></span>`;
     return;
   }
   if (page.kind !== 'dir') {
     // 非目录页没有路径、项数与容量，只留身份与工作区信息。
     const right = `<span>${esc(w.name)}</span><span>${paneText}</span>`;
-    const icon =
-      page.kind === 'agent'
-        ? I.spark
-        : page.kind === 'translation'
-          ? I.sheet
-          : page.kind === 'sessions'
-            ? I.convo
-            : page.kind === 'welcome'
-              ? I.compass
-              : page.kind === 'doc'
-                ? docIcon(page.doc ?? 'help')
-                : I.gear;
-    el.innerHTML = `<span class="identity">${icon}${esc(shellPageName(page))}</span><span class="right">${right}</span>`;
+    el.innerHTML = `<span class="identity">${pageIcon(page)}${esc(shellPageName(page))}</span><span class="right">${right}</span>`;
     return;
   }
   const view = viewOf(page.id);
