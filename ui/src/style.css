@@ -43,7 +43,7 @@ body {
   --accent-ink: #17786c;
   --sel-dim: rgba(0, 0, 0, 0.13);
   /* 侧栏宽度由 applySizes 写到 :root；三条列宽是没拖过的面板的默认值，拖过的面板自己写内联变量 */
-  --sb-w: 246px; --rail-w: 56px; --band-h: 40px; --status-h: 22px; --win-gap: 0px;
+  --sb-w: 246px; --rail-w: 64px; --band-h: 48px; --status-h: 22px; --win-gap: 0px;
   --c-mtime: 118px; --c-ctime: 118px; --c-size: 76px; --c-kind: 96px; --c-ext: 64px; --c-loc: 170px;
   /* 文件列表外观（行高 / 字号 / 字重 / 字体栈）：同样由 applySizes 写，默认值与 state.ts 对齐 */
   --row-h: 28px; --list-fs: 12.5px; --list-fw: 500;
@@ -167,13 +167,13 @@ body { transition: color 140ms var(--ease); }
 .sb-resizer:hover::after, .sb-resizer.on::after { background: var(--accent); }
 /* 拖宽度时关掉过渡，否则手柄会落后指针 120ms */
 .sidebar.resizing { transition: none; }
-.sb-top { flex: none; padding: 0 10px 6px; }
-.lights { height: 38px; display: flex; align-items: center; gap: 8px; /* 系统交通灯浮在内容之上，左侧留出灯位 */ padding-left: 74px; }
+.sb-top { flex: none; padding: 0 12px 8px; }
+.lights { height: var(--band-h); display: flex; align-items: center; gap: 8px; /* 系统交通灯浮在内容之上，左侧留出灯位 */ padding-left: 74px; }
 /* 收起按钮站在这一行右端，紧贴工具栏左缘：侧栏与顶栏同高，两枚控件于是落在同一条水平线上。 */
 .lights .sb-toggle { margin-left: auto; }
 .app-name { margin-left: 4px; font-size: 12px; font-weight: 600; letter-spacing: 0.2px; opacity: 0.7; }
 /* 工作区行：只剩工作区标题（收起按钮已经搬到「Bay 那一行」）。 */
-.wsrow { display: flex; align-items: center; gap: 6px; height: 28px; }
+.wsrow { display: flex; align-items: center; gap: 6px; height: 32px; }
 .wsrow > #wsbar { flex: 1; min-width: 0; display: flex; align-items: center; gap: 16px; }
 /* 工作区少（≤4）时色点不占独立行：缩成一排塞进标题行、名字左侧，放不下时横向滚（不显滚动条） */
 /* 高度必须兜住当前点那圈 19px 的环：容器只有 11px 时 overflow-y 会把它上下裁平 */
@@ -186,24 +186,27 @@ body { transition: color 140ms var(--ease); }
 .ws-dots-viewport { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; scroll-behavior: smooth; }
 .ws-dots-viewport::-webkit-scrollbar { display: none; }
 .ws-dots { display: flex; align-items: center; gap: 7px; margin: 0 auto; padding: 0 14px; }
-.sb-toggle { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--dim); cursor: default; padding: 0; }
+.sb-toggle { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--dim); cursor: default; padding: 0; }
 .sb-toggle:hover { background: var(--hover); color: var(--text); }
-.sb-toggle svg { width: 16px; height: 16px; display: block; }
-.ws-title { display: flex; align-items: center; justify-content: flex-start; gap: 8px; flex: 1; min-width: 0; height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font-size: 13px; font-weight: 600; cursor: default; }
+.sb-toggle svg { width: 18px; height: 18px; display: block; }
+.ws-title { display: flex; align-items: center; justify-content: flex-start; gap: 8px; flex: 1; min-width: 0; height: 32px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font-size: 14px; font-weight: 600; cursor: default; }
 .ws-title:hover { background: var(--hover); }
 .ws-name { flex: 0 1 auto; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-chev { flex: none; color: var(--dim); }
-.sb-scroll { flex: 1; overflow: auto; padding: 0 8px 8px; }
+.sb-scroll { flex: 1; overflow: auto; padding: 0 10px 10px; }
 /* 列表末尾的新建入口：一行标签样式的长按钮，右侧挂它的快捷键 */
-.page-add { display: flex; align-items: center; gap: 7px; width: 100%; height: 27px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); opacity: 0.8; font: inherit; font-size: 12.5px; text-align: left; cursor: default; }
+.page-add { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; margin-top: 8px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text); opacity: 0.8; font: inherit; font-size: 13px; text-align: left; cursor: default; }
 .page-add:hover { opacity: 1; background: var(--hover); }
 .page-add .g { flex: none; color: var(--accent); }
 .page-add .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.page-add kbd { flex: none; min-width: 0; padding: 0 4px; border-radius: 3px; border: 0.5px solid var(--line); color: var(--dim); font: inherit; font-size: 10px; }
+.page-add kbd { flex: none; min-width: 0; padding: 0 5px; border-radius: 4px; border: 0.5px solid var(--line); color: var(--dim); font: inherit; font-size: 11px; }
 /* 侧栏标签拖动排序：固定标签一行一枚（锚行连着同组标签算一条）、没有固定标签的面板区一组一块；
    拖动时原位留一块淡掉的占位 */
 .tabzone { position: relative; }
-.tabgroup + .tabgroup { margin-top: 2px; }
+/* 行内 2、组间 8、固定区与临时区 12：三层留白把「同一面板区 / 不同面板区 / 固定与否」分开。 */
+.tabzone + .tabzone { margin-top: 12px; }
+.tabgroup { display: flex; flex-direction: column; gap: 2px; }
+.tabgroup + .tabgroup { margin-top: 8px; }
 .page-item.tab-src, .tabgroup.tab-src .page-item { opacity: 0.32; }
 .page-item { transition: opacity var(--d1) var(--ease); }
 /* 落点线：2px 强调色，两端各收 2px，左端一枚小圆点。
@@ -229,7 +232,7 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .nav-item .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-item .sub { margin-left: auto; flex: none; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; color: var(--dim); }
 .nav-item .g { flex: none; color: var(--dim); }
-.page-item { display: flex; align-items: center; gap: 7px; height: 27px; padding: 0 8px; border-radius: 6px; font-size: 12.5px; color: var(--text); min-width: 0; position: relative; }
+.page-item { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: 8px; font-size: 13px; color: var(--text); min-width: 0; position: relative; }
 .page-item:hover { background: var(--hover); }
 /* 面板区颜色只落成行底色；选中再把底色升一档、左缘加一条组色边，不整行反白 */
 .page-item[data-gc="blue"], .rgroup[data-gc="blue"] { --tint: var(--tint-blue); --sel: var(--sel-blue); --bar: var(--bar-blue); }
@@ -248,8 +251,8 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .page-item .nm { flex: 1; min-width: 0; display: flex; align-items: center; gap: 3px; overflow: hidden; }
 .page-item .pn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .page-item .nm.two .pn { max-width: 46%; }
-.page-item .psep { flex: none; color: var(--dim); opacity: 0.55; font-size: 11.5px; }
-.page-item .pa { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-size: 12px; font-variant-numeric: tabular-nums; }
+.page-item .psep { flex: none; color: var(--dim); opacity: 0.55; font-size: 12px; }
+.page-item .pa { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-size: 12.5px; font-variant-numeric: tabular-nums; }
 .page-item .g { flex: none; color: var(--dim); }
 /* × 平时不画也不占位，只在悬浮这一行、或这一行是选中标签时出现 */
 /* × 压在行尾那个槽位上（⌘N / 固定针的位置），不占新宽度：悬停与选中只换不透明度，
@@ -267,19 +270,19 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
   .page-item:not(:has(.gkey)):hover .pinmark, .page-item:not(:has(.gkey)).focused .pinmark { opacity: 0; }
 }
 /* 面板区组号：每组第一行行尾，样式与「新建面板区 ⌘T」同款；编号永远贴右缘，× 出现时排在它左边 */
-.page-item .gkey { flex: none; min-width: 0; padding: 0 4px; border-radius: 3px; border: 0.5px solid var(--line); color: var(--dim); font: inherit; font-size: 10px; font-variant-numeric: tabular-nums; }
+.page-item .gkey { flex: none; min-width: 0; padding: 0 5px; border-radius: 4px; border: 0.5px solid var(--line); color: var(--dim); font: inherit; font-size: 11px; font-variant-numeric: tabular-nums; }
 /* 固定标记：只画在有组色的固定行上——关着的固定行没有组色，本来就能认 */
-.pinmark { width: 15px; height: 15px; flex: none; display: grid; place-items: center; color: var(--dim); opacity: 0.5; }
-.pinmark .g { width: 13px; height: 13px; }
+.pinmark { width: 16px; height: 16px; flex: none; display: grid; place-items: center; color: var(--dim); opacity: 0.5; }
+.pinmark .g { width: 14px; height: 14px; }
 /* 有新回复：Agent 回完了、那枚标签又不是你正看着的。行尾一枚强调色点，× 出现时它排在左边；
    切回这枚标签就灭（清在 sidebar.ts 的 renderSidebar）。 */
 .page-item .attn { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .hint { padding: 2px 8px 6px; font-size: 11px; line-height: 1.5; color: var(--dim); }
 /* 底部工作区条：工作区色点已经搬到上面（少时并进标题行、多时独占跑马灯行），
    这里只剩右端一撮窗口控件——主题快捷、外观下拉、收放上下栏、会话、设置（最右）。 */
-.ws-switch { flex: none; display: flex; align-items: center; padding: 9px 12px; border-top: 0.5px solid var(--line); }
+.ws-switch { flex: none; display: flex; align-items: center; padding: 10px 12px; border-top: 0.5px solid var(--line); }
 .ws-side { flex: 1 1 0; min-width: 20px; display: flex; align-items: center; }
-.gear-side { justify-content: flex-end; gap: 2px; }
+.gear-side { justify-content: flex-end; gap: 4px; }
 /* 右下角一撮窗口控件：主题快捷（主键 + 下拉）、收放上下栏、会话，设置收在最右 */
 .ws-tools { display: flex; align-items: center; flex: none; }
 /* 当前工作区的激活态：小球不动，外面一圈同色细环，中间的空隙是透明的（不拿底色去填，
@@ -289,10 +292,10 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .space-dot.on::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 1px solid var(--c); pointer-events: none; }
 /* 方块图标按钮必须自己清 padding：不清的话浏览器默认的 1px 6px 会把内容盒压到 8px，
    图标装不下，隐式轨道从内容盒左边起排，图标就偏按钮（也就是悬停底色）右侧 3px。
-   图标 17px 与窗口工具栏同一个尺寸：两处都是「窗口级动作」，大小不一看着像两套控件。 */
-.space-gear { width: 24px; height: 22px; flex: none; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--dim); font-size: 14px; line-height: 1; cursor: default; padding: 0; }
+   图标 18px 与窗口工具栏同一个尺寸：两处都是「窗口级动作」，大小不一看着像两套控件。 */
+.space-gear { width: 28px; height: 26px; flex: none; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--dim); font-size: 14px; line-height: 1; cursor: default; padding: 0; }
 .space-gear:hover { background: var(--hover); color: var(--text); }
-.space-gear .g { width: 17px; height: 17px; }
+.space-gear .g { width: 18px; height: 18px; }
 .space-gear.on { background: var(--accent-soft); color: var(--accent); }
 .space-gear[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
 
@@ -316,28 +319,28 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .win.rail .sb-resizer { display: none; }
 .win.rail .sb-top { padding: 0 6px; }
 .win.rail .app-name, .win.rail #wsbar, .win.rail .ws-name, .win.rail .ws-chev, .win.rail .goto, .win.rail .sb-scroll { display: none; }
-.win.rail .ws-switch { flex-direction: column; gap: 9px; padding: 10px 0; border-top: 0.5px solid var(--line); }
-.win.rail .gear-side { flex-direction: column; gap: 9px; }
+.win.rail .ws-switch { flex-direction: column; gap: 10px; padding: 12px 0; border-top: 0.5px solid var(--line); }
+.win.rail .gear-side { flex-direction: column; gap: 10px; }
 /* 上下栏一起藏时没有顶栏可放灯：这一组合退回 80px、灯回轨里，否则绿灯会压在面板上。 */
 .win.rail.nochrome { --rail-w: 80px; }
 .win.rail.nochrome .sidebar { margin-top: 0; padding-bottom: 0; }
 /* 收起 + 收上下栏：顶栏不在，展开按钮只能在轨里。灯仍画在这一行上，所以按钮换到灯下面一行，
-   位置与原来那行一致（38 是灯占掉的那一段）。 */
+   位置与原来那行一致（46 是灯占掉的那一段）。 */
 .win.rail.nochrome .lights { display: flex; flex-wrap: wrap; height: auto; padding-left: 0; }
-.win.rail.nochrome .lights .sb-toggle { flex: 0 0 100%; width: 100%; height: 28px; margin: 38px 0 0; }
+.win.rail.nochrome .lights .sb-toggle { flex: 0 0 100%; width: 100%; height: 28px; margin: 46px 0 0; }
 
 /* 图标轨：固定标签一枚一块（锚行带同组标签时套一圈组色底）→ 没有固定标签的面板区 → 轨尾一枚 ＋。
    块本身还是 .page-item，所以点击、右键标签菜单、组色底、选中态都走原来那套，只把行换成方块。 */
 .sb-railwrap { display: none; flex: 1; min-height: 0; position: relative; }
 .win.rail .sb-railwrap { display: block; }
-/* 节拍 32 = 28px 方块 + 4px 间距：悬停浮层的行（28 + 4）跟它同一套数字，所以两个列表对得齐。 */
-.sb-rail { position: absolute; inset: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 8px 0; scrollbar-width: none; }
-/* 轨只有 56px，居中排 28px 方块。全局那套 10px 占位滚动条一出现，内容区就只剩 46px，居中基准左移 5px，
+/* 节拍 38 = 32px 方块 + 6px 间距：悬停浮层的行（32 + 6）跟它同一套数字，所以两个列表对得齐。 */
+.sb-rail { position: absolute; inset: 0; overflow: auto; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 0; scrollbar-width: none; }
+/* 轨只有 64px，居中排 32px 方块。全局那套 10px 占位滚动条一出现，内容区就只剩 54px，居中基准左移 5px，
    整列图标与上面的搜索方块对不齐——所以这条轨不画滚动条。overflow 仍是 auto：不丢滚轮能力。 */
 .sb-rail::-webkit-scrollbar { display: none; }
-.win.rail .rtile { width: 28px; height: 28px; flex: none; display: grid; place-items: center; gap: 0; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: inherit; justify-content: center; }
-/* 图标 16 跟展开态的行同一个尺寸：两个列表来回切，图标不该忽然变大一圈 */
-.win.rail .rtile .g { width: 16px; height: 16px; }
+.win.rail .rtile { width: 32px; height: 32px; flex: none; display: grid; place-items: center; gap: 0; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: inherit; justify-content: center; }
+/* 图标 18 跟展开态的行同一个尺寸：两个列表来回切，图标不该忽然变大一圈 */
+.win.rail .rtile .g { width: 18px; height: 18px; }
 /* 在面板区里的标签带组色底（和展开态同一套语义，只是压在一枚方块上） */
 .win.rail .rtile[data-gc] { background-color: var(--tint); }
 /* 收起态只有图标一个线索：选中的整块吃满组色、图标反白（展开态那点淡底在这个尺度上看不出来） */
@@ -352,7 +355,7 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .win.rail .rtile.plus .g { color: var(--accent); }
 .win.rail .rtile.plus:hover { opacity: 1; }
 /* 组色块箍住组里的图块（外面只留 4px），不带上下内边——带了节拍就不整齐，浮层的行会对不上。 */
-.rgroup { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 36px; flex: none; padding: 0; border-radius: 10px; background: var(--tint); }
+.rgroup { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 40px; flex: none; padding: 0; border-radius: 10px; background: var(--tint); }
 .rgroup .page-item.rtile[data-gc] { background-color: transparent; }
 .rgroup .page-item.rtile[data-gc]:hover { background-image: linear-gradient(var(--hover), var(--hover)); }
 .rgroup .rtile.focused, .rgroup .rtile.focused[data-gc] { background-color: var(--bar, var(--accent)); }
@@ -366,7 +369,7 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
    指针底下的东西一帧都不动。卡宽度固定 236，长出来靠 clip 从左边把右边放出来——内容一帧都不重排。
    卡只在自己身上按 save，不动侧栏宽度，面板区的 x / 宽度一帧都不变。 */
 .sb-peek { display: none; position: absolute; left: 0; top: 0; bottom: 0; z-index: 2; width: 236px;
-  flex-direction: column; padding: 8px 10px 10px 6px; background: var(--sidebar);
+  flex-direction: column; padding: 10px 10px 10px 6px; background: var(--sidebar);
   border-right: 0.5px solid var(--line); border-radius: 11px; box-shadow: 24px 0 48px -16px rgba(0, 0, 0, 0.3);
   opacity: 0; pointer-events: none; clip-path: inset(-40px calc(100% - var(--rail-w)) -40px 0);
   transition: opacity var(--d1) var(--ease), clip-path 0.13s var(--ease); }
@@ -379,10 +382,10 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 /* 轨里的图标块被卡完全盖住，留着只会在玻璃皮肤下透底、把卡后面糊成一片；一起收掉 */
 .win.rail.peek .sb-rail { opacity: 0; transition: opacity 0.11s ease; }
 /* 卡里只有标签行：搜索在顶栏，收放按钮也在顶栏，所以这一层不再让位给任何控件 */
-.sb-peek-scroll { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
-/* 行 28 + 间距 4 与图标块的节拍对齐；展开态的行高 27，这里多 1px 换来与图块一一对齐 */
-.sb-peek-scroll .page-item, .sb-peek-scroll .page-add { height: 28px; }
-.sb-peek-scroll .tabzone, .sb-peek-scroll .tabgroup { display: flex; flex-direction: column; gap: 4px; }
+.sb-peek-scroll { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
+/* 行 32 + 间距 6 与图标块的节拍对齐；展开态的行高也是 32，两处同一套数字 */
+.sb-peek-scroll .page-item, .sb-peek-scroll .page-add { height: 32px; }
+.sb-peek-scroll .tabzone, .sb-peek-scroll .tabgroup { display: flex; flex-direction: column; gap: 6px; }
 .sb-peek-scroll .tabgroup + .tabgroup { margin-top: 0; }
 
 /* 悬浮气泡（data-tip，120ms）：窄轨图标贴右侧出名字与路径，撞到窗口右缘就往左翻；工具栏与状态栏控件贴下/上 */
@@ -398,34 +401,34 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .main { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--bg); container-type: inline-size; }
 /* 窗口工具栏：文件 → 搬运 → 分栏 → 打开 → 显示五组，作用对象是焦点面板及其选中项；
    显示组末尾是简介 ⓘ。窗口级的外观与收放上下栏在侧栏右下角那一撮。 */
-.wtoolbar { flex: none; height: var(--band-h); display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 0.5px solid var(--line); background: var(--bg); transition: background-color 140ms var(--ease), border-color 140ms var(--ease); }
+.wtoolbar { flex: none; height: var(--band-h); display: flex; align-items: center; gap: 12px; padding: 0 14px; border-bottom: 0.5px solid var(--line); background: var(--bg); transition: background-color 140ms var(--ease), border-color 140ms var(--ease); }
 /* 五组只靠留白分开，组身是一枚 0.5px 描边胶囊（白底上不填色，照 Finder 的做法）。
    玻璃与 Islands 在自己的块里换组身，组的位置和按钮顺序三套一致。 */
-.tg { display: flex; align-items: center; gap: 1px; flex: none; padding: 2px; border-radius: 999px; box-shadow: inset 0 0 0 0.5px var(--line); }
-.wt { width: 30px; height: 28px; flex: none; display: grid; place-items: center; border: 0; border-radius: 999px; background: transparent; color: var(--text); opacity: 0.9; cursor: default; padding: 0; }
+.tg { display: flex; align-items: center; gap: 2px; flex: none; padding: 4px; border-radius: 999px; box-shadow: inset 0 0 0 0.5px var(--line); }
+.wt { width: 32px; height: 34px; flex: none; display: grid; place-items: center; border: 0; border-radius: 999px; background: transparent; color: var(--text); opacity: 0.9; cursor: default; padding: 0; }
 .wt:hover:not(:disabled) { background: var(--hover); opacity: 1; }
 .wt:active:not(:disabled) { background: var(--chip); }
 .wt:disabled { opacity: 0.32; }
 .wt:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .wt[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
-.wt .g { width: 17px; height: 17px; }
-.wt.chev { display: flex; align-items: center; justify-content: center; gap: 1px; width: auto; padding: 0 4px; }
-.wt.chev .g:last-child { width: 10px; height: 10px; opacity: 0.65; }
+.wt .g { width: 19px; height: 19px; }
+.wt.chev { display: flex; align-items: center; justify-content: center; gap: 1px; width: auto; padding: 0 6px; }
+.wt.chev .g:last-child { width: 12px; height: 12px; opacity: 0.65; }
 /* 手动刷新的图标转起来：动效时长由 main.ts 管（至少 320ms），这里只管转 */
 #wtoolbar.reloading [data-wact="refresh"] { color: var(--accent); }
 #wtoolbar.reloading [data-wact="refresh"] .g { animation: rot 0.8s linear infinite; }
 .wtsplit { display: flex; align-items: center; gap: 1px; flex: none; }
-.tb-ctx { display: flex; align-items: center; gap: 6px; padding: 0 2px; font-size: 12px; color: var(--dim); }
-.tb-ctx .g { width: 14px; height: 14px; }
+.tb-ctx { display: flex; align-items: center; gap: 8px; padding: 0 2px; font-size: 13px; color: var(--dim); }
+.tb-ctx .g { width: 16px; height: 16px; }
 /* 内容区窄时收紧密度：28px 按钮 + 组内不收缝。 */
 @container (max-width: 700px) {
-  .wtoolbar { gap: 4px; padding: 0 6px; }
-  .tg { padding: 0; gap: 0; }
-  .wtoolbar .wt { width: 28px; height: 26px; }
-  .wtoolbar .wt .g { width: 16px; height: 16px; }
-  .wtoolbar .wt.chev { padding: 0 3px; }
+  .wtoolbar { gap: 6px; padding: 0 8px; }
+  .tg { padding: 2px; gap: 1px; }
+  .wtoolbar .wt { width: 30px; height: 32px; }
+  .wtoolbar .wt .g { width: 18px; height: 18px; }
+  .wtoolbar .wt.chev { padding: 0 5px; }
   .wtoolbar .seg.inbar { padding: 1px; }
-  .wtoolbar .seg.inbar button { width: 24px; height: 20px; border-radius: 999px; }
+  .wtoolbar .seg.inbar button { width: 28px; height: 24px; border-radius: 999px; }
 }
 
 /* ---------- 工具栏最左：收起态的展开按钮；最右：搜索 ----------
@@ -435,10 +438,10 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .tbrail { display: none; }
 .win.rail .tbrail { display: grid; }
 .tg.tail { margin-left: auto; }
-.wtoolbar .tbsearch { width: 200px; display: flex; align-items: center; gap: 6px; padding: 0 9px 0 7px; color: var(--dim); font-size: 12px; }
+.wtoolbar .tbsearch { width: 200px; display: flex; align-items: center; gap: 8px; padding: 0 10px 0 8px; color: var(--dim); font-size: 13px; }
 .wtoolbar .tbsearch:hover { color: var(--text); }
 .tbsearch .tx { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tbsearch kbd { flex: none; font: inherit; font-size: 10px; padding: 0 4px; border-radius: 3px; border: 0.5px solid var(--line); color: var(--dim); }
+.tbsearch kbd { flex: none; font: inherit; font-size: 11px; padding: 0 5px; border-radius: 4px; border: 0.5px solid var(--line); color: var(--dim); }
 
 /* ---------- 窄窗逐级让位 ----------
    工具栏自己当容器：量的是「这一条里真正能给按钮的宽度」——展开态跟着侧栏宽度变，
@@ -448,15 +451,23 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
    显示组的排序 / 隐藏文件 / 简介、以及视图分段，在面板菜单与快捷键里都有；文件组（新建 / 改名 / 删除）
    撑到最后，它是 720 最小窗宽下最还会直接点的那一组。 */
 .wtoolbar { container-type: inline-size; }
-@container (max-width: 940px) { .tg[data-g="split"] { display: none; } }
-@container (max-width: 880px) { .tg[data-g="move"] { display: none; } }
-@container (max-width: 820px) { .tg[data-g="open"] { display: none; } }
-@container (max-width: 700px) {
+@container (max-width: 990px) { .tg[data-g="split"] { display: none; } }
+@container (max-width: 920px) { .tg[data-g="move"] { display: none; } }
+@container (max-width: 840px) { .tg[data-g="open"] { display: none; } }
+@container (max-width: 720px) {
   .wtoolbar [data-wact="sort"], .wtoolbar [data-wact="hidden"], .wtoolbar [data-wact="inspector"] { display: none; }
 }
 /* 视图分段也收掉（显示方式在面板菜单里）：显示组只剩刷新 */
-@container (max-width: 560px) { .tg[data-g="view"] .seg.inbar { display: none; } }
-@container (max-width: 420px) { .tg[data-g="file"] { display: none; } }
+@container (max-width: 620px) { .tg[data-g="view"] .seg.inbar { display: none; } }
+@container (max-width: 480px) { .tg[data-g="file"] { display: none; } }
+/* 收起态工具栏多一枚展开按钮（32 + 组间 12 = 44），同一档要让位就得再提前 44px，
+   否则最靠右的搜索先被顶出带子。两条阶梯都按工具栏自己的内容宽度量，不是按窗口宽度。 */
+@container (max-width: 1034px) { .win.rail .tg[data-g="split"] { display: none; } }
+@container (max-width: 964px) { .win.rail .tg[data-g="move"] { display: none; } }
+@container (max-width: 884px) { .win.rail .tg[data-g="open"] { display: none; } }
+@container (max-width: 764px) { .win.rail [data-wact="sort"], .win.rail [data-wact="hidden"], .win.rail [data-wact="inspector"] { display: none; } }
+@container (max-width: 664px) { .win.rail .tg[data-g="view"] .seg.inbar { display: none; } }
+@container (max-width: 524px) { .win.rail .tg[data-g="file"] { display: none; } }
 /* 面板区铺满：面板不再是浮在 chrome 上的圆角卡片，顶边直接顶到工具栏下沿、左右贴到侧栏与窗口边缘，
    四角由窗口自身的圆角去裁。分栏之间那条 6px 的缝就是拖拽手柄（.grip），露的是 .panes 的底色。 */
 .panes { flex: 1; min-height: 0; display: flex; padding: 0; background: var(--bg); }
@@ -1172,7 +1183,9 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
    容器底 ≈ 与卡片同色、描边 ≈ 8.6% 黑、选中档 ≈ 7.5% 黑。 */
 .seg { display: flex; gap: 1px; flex: none; padding: 1px; border-radius: 7px; background: transparent; box-shadow: inset 0 0 0 0.5px var(--line); }
 /* 工具栏里的那一段按 macOS：整段是胶囊，选中的档也是一枚胶囊。设置页的分段仍是矩形段。 */
-.wtoolbar .seg { border-radius: 999px; }
+.wtoolbar .seg { padding: 2px; border-radius: 999px; }
+.wtoolbar .seg button { height: 26px; }
+.wtoolbar .seg .g { width: 17px; height: 17px; }
 .wtoolbar .seg button { border-radius: 999px; }
 .seg button { height: 24px; min-width: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 11.5px; cursor: default; }
 .seg button.on { background: var(--seg-fill); font-weight: 500; }
@@ -1580,7 +1593,7 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   --glass-pane: rgba(30, 30, 35, 0.24);
   --glass-chrome: rgba(38, 38, 44, 0.66);
 }
-:root[data-skin="glass"] { --band-h: 44px; }
+:root[data-skin="glass"] { --band-h: 52px; }
 :root[data-skin="glass"] .win { border-radius: 16px; background: transparent; }
 :root[data-skin="glass"] .sidebar {
   background: var(--glass-chrome);
@@ -1686,7 +1699,7 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 /* ---------- Islands ---------- */
 /* 每块区域是独立卡片，缝隙里铺窗口底色（不透桌面）；卡片本身不透明。 */
 :root[data-skin="islands"] {
-  --band-h: 44px; --win-gap: 8px;
+  --band-h: 52px; --win-gap: 8px;
   --plane: #e8e8ec;
   --island-card: #ffffff;
   --island-shadow: 0 1px 1px rgba(0, 0, 0, 0.06), 0 8px 22px -10px rgba(0, 0, 0, 0.22);
