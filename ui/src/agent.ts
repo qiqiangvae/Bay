@@ -1104,6 +1104,14 @@ export function slashTable(pageId: string): SlashCommand[] {
 }
 
 /**
+ * 这个 agent 报过命令表没。报过就只认表里的（打错了挡一下，别把猜的东西发出去）；
+ * 没报（DSH 的 ACP 一条都不报）就没法判断，`/名字` 原样发给它，认不认它自己说了算。
+ */
+export function agentReportsCommands(pageId: string): boolean {
+  return agentTable(pageId).length > 0;
+}
+
+/**
  * 发送时解析这一行：命令名 + 命令后面那段（`/translate 你好` → args 是「你好」）。
  * 名字放宽到「不含空白即可」：skill 名常带 `-` 或 `:`（`code-review`、`mcp:xxx`）。
  * 参数不在这里丢掉——`/translate` 的原文就在里面，没引用文件时全靠它。
@@ -1155,7 +1163,7 @@ export function slashRowsHTML(pageId: string, draft: string): string {
   const rest = matches.length - shipped.length;
   const more = rest > 0 ? `<div class="more">${t('还有 {n} 条 · 继续打字收窄', { n: rest })}</div>` : '';
   const none = agentConnected(pageId) && !agentTable(pageId).length
-    ? `<div class="none">${t('还没收到 agent 的命令表，先只有 Bay 自己的三条。')}</div>`
+    ? `<div class="none">${t('还没收到 agent 的命令表；打 /名字 也照样发给它。')}</div>`
     : '';
   return rows + more + none;
 }

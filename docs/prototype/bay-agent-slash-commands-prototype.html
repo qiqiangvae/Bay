@@ -146,7 +146,7 @@ body.proto {
         <h3>边界</h3>
         <ul>
           <li>agent 还没报命令（会话刚建好那几秒，或者它压根不报——DeepSeek Harness 的 ACP 现在一条都不报）或还没连上：<b>只有三条</b>，菜单底下说一句「还没收到 agent 的命令表」，不留空表；它报上来后这一行自己消失。</li>
-          <li>发送时：命中内置三条走 Bay 自己的动作；命中 agent 报的原样交给 agent（文本就带 <code>/name 参数</code>，它自己认）；都没命中照旧提示「没有这个命令」。</li>
+          <li>发送时：命中内置三条走 Bay 自己的动作；命中 agent 报的原样交给 agent（文本就带 <code>/name 参数</code>，它自己认）。<b>agent 报过命令表</b>而这个名字不在表里 → 提示「没有这个命令」，别把打错的发出去；<b>它压根没报</b>（DeepSeek Harness 的 ACP 就是这样）→ <code>/name 参数</code> 原样发过去，「认不认得」由它自己判断——实测 DSH 收到 <code>/code-review …</code> 会照做。</li>
           <li>描述用 agent 原文，<span class="ok">不翻译</span>——它们本来就是中文/英文混排的。</li>
           <li>不写进 <code>state.json</code>：命令表是每个进程现报的，重启后会话重建会再报一次。</li>
         </ul>
@@ -229,7 +229,7 @@ function menuHTML() {
   const list = matches(state.draft);
   if (!state.reported && !state.draft.slice(1).trim()) {
     const rows = list.map(rowHTML).join('');
-    return rows + '<div class="none">还没收到 agent 的命令表，先只有 Bay 自己的三条。</div>';
+    return rows + '<div class="none">还没收到 agent 的命令表；打 /名字 也照样发给它。</div>';
   }
   if (!list.length) return '';
   const shown = list.slice(0, CAP);
@@ -299,7 +299,7 @@ function applyScenario(name) {
     filter: '打 <b>/co</b>：前缀命中的排前面（code-review、coral-doc），后面才是名字里带 co 的。',
     chip: '选中（或打完整个名字按 ⏎）就成了胶囊：<b>/code-review</b> 是一整块，退格一次删掉，后面照常写参数。',
     none: 'agent 一条命令都没报（DeepSeek Harness 的 ACP 现在就是这样）：还是三条，底下直说要一句，别给一张空表。',
-    unknown: '发了 <b>/nosuch</b>：既不是内置、agent 也没报过 → 照旧提示「没有这个命令：/nosuch」，不把猜的东西发给 agent。',
+    unknown: '发了 <b>/nosuch</b>：不是内置、agent 报过的表里也没有 → 提示「没有这个命令：/nosuch」，不把打错的发出去。（换成没报表的 agent，这一条会原样发过去，交给它自己认。）',
   };
   document.getElementById('cap').innerHTML = caps[name];
   document.querySelectorAll('#scen button').forEach((b) => b.classList.toggle('on', b.dataset.s === name));

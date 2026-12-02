@@ -190,6 +190,7 @@ import {
   setPermission,
   hideSlashMenu,
   paintSlashMenu,
+  agentReportsCommands,
   slashMatches,
   slashTable,
   SLASH_ROWS,
@@ -2583,12 +2584,16 @@ async function sendChat(pageId: string): Promise<void> {
         return;
       }
       text = buildPrompt(slash.args, store.translateLang);
-    } else if (!slashTable(pageId).some((item) => item.from === 'agent' && item.name === slash.name)) {
+    } else if (
+      agentReportsCommands(pageId) &&
+      !slashTable(pageId).some((item) => item.from === 'agent' && item.name === slash.name)
+    ) {
       toast(t('没有这个命令：/{name}', { name: slash.name }));
       return;
     }
     // agent 自己报过的命令（skill 也在里面）不归 Bay 管：`/name 参数` 原样发过去，
-    // 它认得自己那份表，Bay 多解释一句反而会猜错。
+    // 它认得自己那份表，Bay 多解释一句反而会猜错。它压根不报（DSH 的 ACP）时也照发：
+    // 拦下来只会把「它其实能认的 /skill-name」挡在门外。
   }
   if (!(await ensureAgent(page))) return;
   const refs = [...composer.refs];

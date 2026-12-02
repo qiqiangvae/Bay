@@ -30,6 +30,7 @@ const {
   parseSlashCommand,
   dropCommand,
   takeCommand,
+  agentReportsCommands,
   slashMatches,
   slashRowsHTML,
   slashTable,
@@ -418,6 +419,19 @@ describe('查找与命令表', () => {
 
     setAgentRuntime('claude', { connected: true, commands: [] });
     expect(slashRowsHTML(page, '/')).toContain('还没收到 agent 的命令表');
+  });
+
+  it('报过命令表才拦下未知命令；一条没报时由 agent 自己认', () => {
+    const page = agentPage('claude');
+    // 报过：表外的名字发送时要拦（打错的别发出去）。
+    setAgentRuntime('claude', { connected: true, commands: AGENT_COMMANDS });
+    expect(agentReportsCommands(page)).toBe(true);
+    // 没报（DSH 的 ACP 就是这样）：不拦，`/名字` 原样发过去。
+    setAgentRuntime('claude', { connected: true, commands: [] });
+    expect(agentReportsCommands(page)).toBe(false);
+    // 没连上当然不算报过。
+    setAgentRuntime('claude', { connected: false });
+    expect(agentReportsCommands(page)).toBe(false);
   });
 });
 

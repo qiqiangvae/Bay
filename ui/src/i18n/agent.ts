@@ -104,7 +104,7 @@ const en: Record<string, string | [string, string]> = {
   '删除命令': 'Remove Command',
   '这条命令不用参数': 'This command takes no arguments',
   '还有 {n} 条 · 继续打字收窄': '{n} more · keep typing to narrow',
-  '还没收到 agent 的命令表，先只有 Bay 自己的三条。': 'The agent has not sent its command list yet — only Bay\u2019s three so far.',
+  '还没收到 agent 的命令表；打 /名字 也照样发给它。': 'The agent has not sent its command list yet; a /name you type still goes to it.',
   '留着空的就翻引用这批文件': 'Leave it empty to translate the referenced files',
   '要翻的文字；或把文件拖进来当引用': 'Text to translate, or drop a file in as a reference',
   '移除引用': 'Remove Reference',
