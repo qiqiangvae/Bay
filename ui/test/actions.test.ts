@@ -327,17 +327,34 @@ describe('窗口工具栏', () => {
     expect(on).toContain('data-tip="收起简介 ⌘I"');
   });
 
-  it('工具栏五组各成一枚 .tg 胶囊，禁用态落在按钮上', () => {
+  it('工具栏五组各成一枚 .tg 胶囊，最左是展开按钮、最右是搜索', () => {
     const html = toolbarHTML(toolbarCtx());
     // 分隔不再靠 1px 竖线：组身由 .tg 胶囊负责，组里只装自己的按钮。
     expect(html).not.toContain('wsep');
-    const groups = html.split('<div class="tg">').slice(1);
-    expect(groups).toHaveLength(5);
-    // 文件(5) / 搬运(2) / 分栏(2) / 打开(3) / 显示(4；显示方式在 .seg 里，不算 wact)。
-    expect(groups.map((g) => (g.match(/data-wact=/g) ?? []).length)).toEqual([5, 2, 2, 3, 4]);
+    // 收起态的展开按钮排在所有组之前（展开态靠 CSS 藏起它，DOM 里一直在）。
+    expect(html.startsWith('<button class="wt tbrail" data-act="rail"')).toBe(true);
+    const groups = html.split('<div class="tg').slice(1);
+    // 五组 + 末尾那枚搜索胶囊。
+    expect(groups).toHaveLength(6);
+    // 文件(5) / 搬运(2) / 分栏(2) / 打开(3) / 显示(4；显示方式在 .seg 里，不算 wact) / 搜索(0)。
+    expect(groups.map((g) => (g.match(/data-wact=/g) ?? []).length)).toEqual([5, 2, 2, 3, 4, 0]);
+    // 窄窗让位的钩子：整组按 data-g 退场，搜索不挂 data-g（它不让位）。
+    expect(groups.map((g) => (/data-g="([a-z]+)"/.exec(g) ?? [])[1])).toEqual(['file', 'move', 'split', 'open', 'view', undefined]);
+    // 搜索在最右：胶囊带 .tail（靠 margin-left:auto 贴右缘），点它走 data-act="search"。
+    expect(groups[5].startsWith(' tail">')).toBe(true);
+    expect(groups[5]).toContain('data-act="search"');
+    expect(groups[5]).toContain('<kbd>⇧⇧</kbd>');
     expect(html).toMatch(/data-wact="rename"[^>]*data-tip="重命名 ↵"[^>]*disabled/);
     // 气泡一律走 data-tip：留 title 会跟系统那一秒多的原生提示打架。
     expect(html).not.toContain(' title="');
+  });
+
+  it('非目录页也保留展开按钮与搜索', () => {
+    const html = toolbarHTML(toolbarCtx({ page: page('list', 'settings') }));
+    expect(html).toContain('class="tb-ctx"');
+    expect(html).toContain('data-act="rail"');
+    expect(html).toContain('data-act="search"');
+    expect(html).not.toContain('data-wact=');
   });
 });
 

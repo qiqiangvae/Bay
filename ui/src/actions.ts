@@ -343,13 +343,23 @@ export type ToolbarCtx = ActionCtx & {
 };
 
 /**
- * 窗口工具栏：按对象分五组——文件 → 搬运 → 分栏 → 打开 → 显示。组间不再画竖线，
- * 只靠留白分开：组身是一枚描边胶囊，三套皮肤位置与组内顺序一致，只有组身的样子跟着皮肤换。
+ * 窗口工具栏：按对象分五组——文件 → 搬运 → 分栏 → 打开 → 显示；最左是收起态的展开按钮，最右是搜索。
+ * 组间不再画竖线，只靠留白分开：组身是一枚描边胶囊，三套皮肤位置与组内顺序一致，只有组身的样子跟着皮肤换。
  * 搬运组和显示组都不是「一个动作一个按钮」（带目标菜单的控件、分段控件、开关），所以在这里单独拼，不 map 动作表。
  * 分组只按「作用于什么」：文件列表类动作（视图、排序、隐藏文件、简介）只在目录页出现。
  * 窗口级的外观控件在侧栏底部（设置齿轮那排），这里只管焦点面板；气泡一律走 data-tip（悬停 120ms 就出）。
+ * 窗口变窄时整组退场（CSS 的 container query，阈值在 style.css 里），这里只负责给每组挂 data-g 当钩子。
  */
 export function toolbarHTML(c: ToolbarCtx): string {
+  // 收起态顶栏最左那枚：那颗按钮原本在侧栏顶部，收起后侧栏只剩图标列，展开入口跟着顶栏走。
+  // 展开态它也在 DOM 里，只是 CSS 不显示——同一个开关两个落点，不靠 JS 换图标。
+  const railTip = t('展开侧栏 ⌘S');
+  const railButton = `<button class="wt tbrail" data-act="rail" aria-label="${esc(railTip)}" data-tip="${esc(railTip)}">${I.railToggle}</button>`;
+  // 搜索收到最右一格：跟五组一样套一枚胶囊，靠 margin-left:auto 贴住窗口右缘。
+  // 它不参与窄窗让位——藏的是组，搜索一直在（⇧⇧ 只是指路，按钮本身就是完整入口）。
+  const search = `<div class="tg tail"><button class="wt tbsearch" data-act="search" aria-label="${esc(
+    t('搜索 ⇧⇧'),
+  )}" data-tip="${esc(t('搜索路径、文件、设置与命令 ⇧⇧'))}">${I.search}<span class="tx">${esc(t('搜索'))}</span><kbd>⇧⇧</kbd></button></div>`;
   // 非目录页没有文件与视图：不铺一排灰按钮，只剩身份。
   // 隐藏文件与简介都属于文件列表（图标、列表本身或其中一条），没有列表就不出现——入口靠 ⌘⇧. / ⌘I 与设置页。
   if (c.page.kind !== 'dir') {
@@ -362,7 +372,7 @@ export function toolbarHTML(c: ToolbarCtx): string {
           : c.page.kind === 'welcome'
             ? t('欢迎页')
             : t('设置页');
-    return `<span class="tb-ctx">${icon}${label}</span>`;
+    return `${railButton}<span class="tb-ctx">${icon}${label}</span>${search}`;
   }
 
   const button = (id: ActionId) => {
@@ -408,13 +418,16 @@ export function toolbarHTML(c: ToolbarCtx): string {
   const insp = `<button class="wt" data-wact="inspector" aria-label="${esc(inspTitle)}" data-tip="${esc(inspTitle)}" aria-pressed="${c.inspector}">${I.info}</button>`;
 
   // 每组外面那层 .tg 就是胶囊：组内 1px 间距，组间 8px 留白；皮肤只用改 .tg 的样子。
-  const group = (...parts: string[]) => `<div class="tg">${parts.join('')}</div>`;
+  // data-g 是窄窗让位的钩子（style.css 的 container query 按这一组整组藏 / 整组留）。
+  const group = (name: string, ...parts: string[]) => `<div class="tg" data-g="${name}">${parts.join('')}</div>`;
 
   return [
-    group(button('newFolder'), button('newFile'), button('rename'), button('trash'), button('copyPath')),
-    group(transfer),
-    group(button('splitRow'), button('splitCol')),
-    group(button('openTerminal'), button('openEditor'), button('openAgent')),
-    group(button('refresh'), view, sort, hidden, insp),
+    railButton,
+    group('file', button('newFolder'), button('newFile'), button('rename'), button('trash'), button('copyPath')),
+    group('move', transfer),
+    group('split', button('splitRow'), button('splitCol')),
+    group('open', button('openTerminal'), button('openEditor'), button('openAgent')),
+    group('view', button('refresh'), view, sort, hidden, insp),
+    search,
   ].join('');
 }

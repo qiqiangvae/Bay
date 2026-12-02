@@ -17,7 +17,7 @@
         "title": "Bay",
         "width": 1280,
         "height": 820,
-        "minWidth": 860,
+        "minWidth": 720,
         "minHeight": 540,
         "titleBarStyle": "Overlay",
         "trafficLightPosition": {
