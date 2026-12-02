@@ -227,6 +227,9 @@ export const ipc = {
     invoke<number>('save_text', { path, text, eol, bom, expectMtimeMs }),
   /** 编辑页里的图片：本地图片文件 → data URL（单张 8 MiB 以内，只认图片扩展名）。 */
   imageData: (path: string) => invoke<{ dataUrl: string; bytes: number }>('image_data', { path }),
+  /** 编辑页贴图：剪贴板图片 → 同级的隐藏目录，返回相对 md 的路径（`.abc/图.png`）。 */
+  savePastedImage: (path: string, data: string, ext: string) =>
+    invoke<string>('save_pasted_image', { path, data, ext }),
   saveState: (state: unknown) => invoke<void>('save_state', { state }),
   loadState: () => invoke<unknown | null>('load_state'),
   /** 布局单独一份：每次导航都会变，跟设置在同一个文件里会互相拖累。 */

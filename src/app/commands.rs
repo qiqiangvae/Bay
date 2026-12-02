@@ -8,7 +8,7 @@ use crate::core::ops::{
     self, ConflictDecision, ConflictGate, OpCtx, OpEvent, OpFailure, OpRequest,
 };
 use crate::core::pathutil;
-use crate::core::{browse, image, measure, text};
+use crate::core::{base64, browse, image, measure, text};
 use crate::i18n::t;
 use crate::platform::{appicon, apps, clipboard, dragout, preview, reveal, volumes};
 use std::path::Path;
@@ -609,6 +609,16 @@ pub fn save_text(
 pub fn image_data(path: String) -> Result<image::ImageData, FsError> {
     pathutil::validate_path(&path)?;
     image::read_data_url(Path::new(&path))
+}
+
+/// 编辑页贴图：把剪贴板里的图片写进 `<md 所在目录>/.<文件名>/`，返回相对 md 的路径。
+/// 字节只在这一条路上从 WebView 过来（base64），目录名与文件名都由这里定，前端拼不了任意路径。
+#[tauri::command]
+pub fn save_pasted_image(path: String, data: String, ext: String) -> Result<String, FsError> {
+    pathutil::validate_path(&path)?;
+    let bytes = base64::decode(&data)
+        .ok_or_else(|| FsError::invalid(t("剪贴板图片的数据不是合法的 base64", &[])))?;
+    image::save_pasted(Path::new(&path), &ext, &bytes)
 }
 
 /// 设置页的「数据与关于」：版本号与数据目录。

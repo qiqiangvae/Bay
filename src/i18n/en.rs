@@ -44,6 +44,12 @@ pub const EN: &[(&str, &str)] = &[
     ("不是文件，读不了图片", "Not a file — can't read it as an image"),
     ("不是认得的图片类型（png / jpg / gif / webp / avif / bmp / ico / svg）", "Unrecognized image type (png / jpg / gif / webp / avif / bmp / ico / svg)"),
     ("图片 {size} 字节，超过 {limit} MiB 的显示上限", "Image is {size} bytes, over the {limit} MiB display limit"),
+    ("剪贴板里的图片格式收不了（只认 png / jpg / gif / webp）", "That clipboard image type can't be saved (only png / jpg / gif / webp)"),
+    ("剪贴板里的图片是空的", "The clipboard image is empty"),
+    ("图片 {size} 字节，超过 {limit} MiB 的粘贴上限", "Image is {size} bytes, over the {limit} MiB paste limit"),
+    ("要贴图的那个文件现在不在了", "The file you're pasting into is gone"),
+    ("文件名里没有可用于建图片目录的部分", "The file name has no part to build an image folder from"),
+    ("「{name}」被同名文件占着，图片目录建不了", "“{name}” is taken by a file, so the image folder can't be created"),
     // core/measure.rs · app/commands.rs
     ("没有要计算的路径", "No paths to measure"),
     ("路径不存在：{path}", "Path doesn't exist: {path}"),
@@ -55,6 +61,7 @@ pub const EN: &[(&str, &str)] = &[
     ("主线程不在：{err}", "Main thread unavailable: {err}"),
     ("写剪贴板没有返回", "Clipboard write returned nothing"),
     ("读剪贴板没有返回", "Clipboard read returned nothing"),
+    ("剪贴板图片的数据不是合法的 base64", "The clipboard image data isn't valid base64"),
     // app/update.rs
     ("下载文件名不合法：{name}", "Invalid download file name: {name}"),
     ("算不出 sha256：{path}", "Couldn't compute sha256: {path}"),

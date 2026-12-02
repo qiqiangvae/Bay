@@ -26,6 +26,7 @@ import { t } from './i18n';
 import { I } from './icons';
 import { ipc } from './ipc';
 import { markdownDecorations, pointerLineField } from './mddeco';
+import { bytesToBase64, imageRef, pastedImage, type PastedImage } from './mdpaste';
 import { tableField } from './mdtables';
 import { paneChromeHTML } from './panehead';
 import { store, toFsError, ws } from './state';
@@ -381,6 +382,52 @@ function modeExtension(doc: EditorDoc): Extension {
   return [lineNumbers(), highlightActiveLineGutter(), indentGuides(doc.path), editKeymap(doc)];
 }
 
+/**
+ * 贴图：剪贴板里只有一张图时，图落进同级的隐藏目录（`abc.md` → `.abc/`），正文插一行相对引用。
+ *
+ * 有文字就交回 CodeMirror 照旧贴文字——图只是附带的东西时，不该改掉用户明确要贴的字。
+ * markdown 才有这个约定：纯文本文件贴图不悄悄多出一个目录。
+ */
+function pasteImageExtension(doc: EditorDoc): Extension {
+  return EditorView.domEventHandlers({
+    paste: (event, view) => {
+      const data = event.clipboardData;
+      if (!data || view.state.readOnly) return false;
+      if ((data.getData('text/plain') ?? '').trim()) return false;
+      const image = pastedImage(data.items);
+      if (!image) return false;
+      event.preventDefault();
+      void insertPastedImage(doc, view, image);
+      return true;
+    },
+  });
+}
+
+async function insertPastedImage(doc: EditorDoc, view: EditorView, image: PastedImage): Promise<void> {
+  try {
+    const bytes = new Uint8Array(await image.file.arrayBuffer());
+    const rel = await ipc.savePastedImage(doc.path, bytesToBase64(bytes), image.ext);
+    // 等盘上写完这会儿，面板可能已经换文件 / 关掉了。
+    if (!view.dom.isConnected) return;
+    const { from, to } = view.state.selection.main;
+    const head = view.state.doc.lineAt(from);
+    const end = view.state.doc.lineAt(to);
+    // 前后都是半行文字时补空行，让图自己占一段；已经独占一行就不加。
+    const lead = view.state.sliceDoc(head.from, from).trim() ? '\n\n' : '';
+    const tail = view.state.sliceDoc(to, end.to).trim() ? '\n\n' : '';
+    const insert = `${lead}${imageRef(rel)}${tail}`;
+    view.dispatch({
+      changes: { from, to, insert },
+      selection: { anchor: from + insert.length },
+      userEvent: 'input.paste',
+      scrollIntoView: true,
+    });
+    view.focus();
+  } catch (error) {
+    toast(t('贴图失败：{msg}', { msg: toFsError(error).message }));
+  }
+}
+
 /* ============================== 代码高亮 ============================== */
 
 /**
@@ -449,6 +496,7 @@ function extensionsFor(doc: EditorDoc, pageId: string): Extension[] {
     // 参考线的列宽读的是 indentUnit 的默认值（2 空格），正好跟「格式化」的口径一致，不用再钉一遍。
     indentOnInput(),
     languageOf(baseName(doc.path)),
+    ...(isMarkdownName(baseName(doc.path)) ? [pasteImageExtension(doc)] : []),
     modeOf.of(modeExtension(doc)),
   ];
 }

@@ -17,9 +17,9 @@ use app::commands::{
     load_state, load_visited, load_workspaces, measure_sizes, op_cancel, op_resolve, open_apps,
     open_full_disk_access, open_path,
     open_url, open_with_app, places, preview_close, preview_file, quit_app, read_text, reset_state,
-    reveal_in_finder, save_state, save_text, save_visited, save_workspaces, search, set_app_icon,
-    set_editing_focus,
-    set_folder_handler, set_text_selection, take_open_paths, unwatch, volumes, watch, write_text,
+    reveal_in_finder, save_pasted_image, save_state, save_text, save_visited, save_workspaces, search,
+    set_app_icon, set_editing_focus, set_folder_handler, set_text_selection, take_open_paths, unwatch,
+    volumes, watch, write_text,
 };
 use app::menu_text;
 use app::state::AppState;
@@ -406,6 +406,7 @@ fn main() {
             read_text,
             save_text,
             image_data,
+            save_pasted_image,
             save_state,
             load_state,
             save_workspaces,

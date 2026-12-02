@@ -88,6 +88,7 @@ const en: Record<string, string | [string, string]> = {
   '这个文件在磁盘上被外部改动过': 'This file was changed on disk',
   '载入磁盘': 'Load from Disk',
   '存盘失败': 'Save failed',
+  '贴图失败：{msg}': 'Couldn’t paste the image: {msg}',
   '读取中': 'Reading',
   '太大，没有打开': 'Too large, not opened',
   '读不了': 'Can’t read',
