@@ -21,7 +21,7 @@ export type ThemeMode = 'system' | 'light' | 'dark';
 export type Skin = 'native' | 'glass' | 'islands';
 /** 液态玻璃的浓度档；只在 skin 是 glass 时有意义。 */
 export type GlassTier = 'regular' | 'clear';
-/** 演示模式的纸面颜色；每档的亮/暗两个色值在样式表的 --demo-bg-* 上。 */
+/** 演示模式的纸面档位：四档，亮暗两套各有一套底色与名字（色值在样式表的 --demo-bg-*，名字在 appearance.ts）。 */
 export type DemoBg = 'paper' | 'warm' | 'mist' | 'graphite';
 /** 应用图标：只改运行中的 Dock，Finder 里那一个是安装包自带的。 */
 export type AppIconStyle = 'bay' | 'blinds' | 'leaf' | 'cove';

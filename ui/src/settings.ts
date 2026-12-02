@@ -1,4 +1,5 @@
 import { ACCENT_PRESETS, cleanAccent, isPresetAccent } from './accent';
+import { demoBgLabel, DEMO_BGS } from './appearance';
 import { fontWarningText } from './fontpick';
 import { esc, expand, pretty } from './format';
 import { LOCALE_LABEL, LOCALE_PREFS, searchable, t, type LocalePref } from './i18n';
@@ -25,8 +26,6 @@ import {
   APP_ICON_STYLES,
   CAT_FLAVORS,
   CONFLICT_POLICIES,
-  DEMO_BG_LABEL,
-  DEMO_BGS,
   DEMO_FONT_SIZES,
   EDITOR_FONT_SIZES,
   EDITOR_MODES,
@@ -62,6 +61,7 @@ import {
   clampPaneDim,
   freezeSaves,
   hooks,
+  isDark,
   isListColumn,
   listFontSize,
   listFontWeight,
@@ -220,10 +220,10 @@ const accentPicker = (): string => {
   );
 };
 
-/** 演示纸面：几档纸色用色点挑；色值在样式表的 --demo-bg-* 上，亮暗两档各自由 --list 混出来。 */
+/** 演示纸面：几档纸色用色点挑；色值在样式表的 --demo-bg-* 上，名字按当前明暗各取一套。 */
 const demoBgPicker = (): string =>
   `<span class="swatchrow">${DEMO_BGS.map((bg) => {
-    const label = esc(t(DEMO_BG_LABEL[bg]));
+    const label = esc(t(demoBgLabel(bg, isDark())));
     return (
       `<button class="swatch${store.demoBg === bg ? ' on' : ''}" data-set="demoBg" data-value="${bg}"` +
       ` style="background: var(--demo-bg-${bg})" title="${label}" aria-label="${label}"` +

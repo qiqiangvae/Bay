@@ -24,11 +24,12 @@ body {
 }
 :root {
   --bg: #f6f6f7; --bg-head: #ececee; --sidebar: #eeeef0; --list: #ffffff;
-  /* 演示模式的纸面：几档纯色。从 --list 混一点色相转出来，亮暗两套自动跟着 --list 走，不用每档再各写一遍亮/暗值。 */
-  --demo-bg-paper: var(--list);
-  --demo-bg-warm: color-mix(in srgb, var(--list) 78%, #b98a3c);
-  --demo-bg-mist: color-mix(in srgb, var(--list) 82%, #3f6fa8);
-  --demo-bg-graphite: color-mix(in srgb, var(--list) 78%, #5a5a64);
+  /* 演示纸面：四档，亮暗两套各配一套底色与名字（名字在 appearance.ts）。
+     亮色这四档是 纸白 / 暖米 / 雾蓝 / 石墨。 */
+  --demo-bg-paper: #ffffff;
+  --demo-bg-warm: #f5ebd9;
+  --demo-bg-mist: #e8eff7;
+  --demo-bg-graphite: #e4e4e7;
   --text: #1d1d1f; --dim: #6e6e73; --line: rgba(0, 0, 0, 0.09);
   /* 编辑页的缩进参考线（editor.ts 的 indentGuides）：一整列竖线，活动块那档浓一点 */
   --guide: rgba(0, 0, 0, 0.13); --guide-active: rgba(0, 0, 0, 0.24);
@@ -70,6 +71,11 @@ body {
 @media (prefers-color-scheme: dark) {
   :root {
     --bg: #242426; --bg-head: #2c2c2e; --sidebar: #262628; --list: #1f1f21;
+    /* 暗色这四档：夜墨 / 暖褐 / 深蓝 / 炭灰。 */
+    --demo-bg-paper: #1f1f21;
+    --demo-bg-warm: #2b231b;
+    --demo-bg-mist: #18222e;
+    --demo-bg-graphite: #2e2e33;
     --row-alt: rgba(255, 255, 255, 0.045);
     --text: #e9e9ec; --dim: #9b9ba1; --line: rgba(255, 255, 255, 0.1);
     --guide: rgba(255, 255, 255, 0.16); --guide-active: rgba(255, 255, 255, 0.28);
@@ -88,6 +94,10 @@ body {
 /* 显式主题：与系统外观解耦，设置里的「主题」写 data-theme */
 :root[data-theme="light"] {
   --bg: #f6f6f7; --bg-head: #ececee; --sidebar: #eeeef0; --list: #ffffff;
+  --demo-bg-paper: #ffffff;
+  --demo-bg-warm: #f5ebd9;
+  --demo-bg-mist: #e8eff7;
+  --demo-bg-graphite: #e4e4e7;
   --text: #1d1d1f; --dim: #6e6e73; --line: rgba(0, 0, 0, 0.09);
   /* 编辑页的缩进参考线（editor.ts 的 indentGuides）：一整列竖线，活动块那档浓一点 */
   --guide: rgba(0, 0, 0, 0.13); --guide-active: rgba(0, 0, 0, 0.24);
@@ -105,6 +115,10 @@ body {
 }
 :root[data-theme="dark"] {
   --bg: #242426; --bg-head: #2c2c2e; --sidebar: #262628; --list: #1f1f21;
+  --demo-bg-paper: #1f1f21;
+  --demo-bg-warm: #2b231b;
+  --demo-bg-mist: #18222e;
+  --demo-bg-graphite: #2e2e33;
   --text: #e9e9ec; --dim: #9b9ba1; --line: rgba(255, 255, 255, 0.1);
   --guide: rgba(255, 255, 255, 0.16); --guide-active: rgba(255, 255, 255, 0.28);
   --hover: rgba(255, 255, 255, 0.06); --accent: #3fb6a8; --accent-sel: #17786c; --danger: #ff6961;

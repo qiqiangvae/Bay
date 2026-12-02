@@ -1,9 +1,9 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
-import { DEMO_BG_LABEL, DEMO_BGS } from './appearance';
+import { demoBgLabel, DEMO_BGS } from './appearance';
 import { setDemoLook } from './editor';
 import { t } from './i18n';
 import { showMenu, type MenuEntry } from './menus';
-import { applySizes, scheduleSave, stepDemoFontSize, store, ws } from './state';
+import { applySizes, isDark, scheduleSave, stepDemoFontSize, store, ws } from './state';
 import { isMarkdownName } from './textfile';
 import type { DemoBg } from './types';
 import { pageById } from './workspace';
@@ -182,7 +182,7 @@ function hideBar(): void {
 
 /* ============================== 纸面 ============================== */
 
-/** 纸色只挂在窗口上：样式表按 data-demobg 取 --demo-bg-*，亮暗两档由 CSS 跟着 --list 自己走。 */
+/** 纸色只挂在窗口上：样式表按 data-demobg 取 --demo-bg-*，两套底色由明暗各给一份。 */
 function paintBg(): void {
   const win = winEl();
   if (win) win.dataset.demobg = bgOverride ?? store.demoBg;
@@ -191,9 +191,10 @@ function paintBg(): void {
 /** 浮条上的「背景」：几档纸色挑一个；换的只影响这一次演示，「恢复默认」回设置页那一档。 */
 function openBgMenu(anchor: HTMLElement): void {
   showBar();
+  const dark = isDark();
   const rect = anchor.getBoundingClientRect();
   const items: MenuEntry[] = DEMO_BGS.map((bg) => ({
-    label: t(DEMO_BG_LABEL[bg]),
+    label: t(demoBgLabel(bg, dark)),
     // 色点借菜单里那一套小圆片（.mi .mic .swatch 读的是 --c）。
     icon: `<span class="swatch" style="--c: var(--demo-bg-${bg})"></span>`,
     check: (bgOverride ?? store.demoBg) === bg,
