@@ -57,6 +57,7 @@ import {
 import {
   applyEditorSettings,
   defaultEditorMode,
+  discardDraft,
   editorFileChanged,
   editorHooks,
   editorStatus,
@@ -65,12 +66,16 @@ import {
   flushBeforeQuit,
   flushEditor,
   formatJson,
+  insertReferences,
+  jumpToOutline,
   keepMine,
   loadEditor,
   pruneEditors,
   reloadEditor,
+  restoreDraft,
   save as saveEditor,
   setEditorMode,
+  toggleOutline,
 } from './editor';
 import { canEditText, opensInEditor } from './textfile';
 import { renderSidebar, renderStatus, type RunningOp } from './sidebar';
@@ -4103,6 +4108,22 @@ function editorAction(pageId: string, action: string, anchor: HTMLElement): void
     formatJson(pageId);
     return;
   }
+  if (action === 'ed-outline') {
+    toggleOutline(pageId);
+    return;
+  }
+  if (action === 'ed-outline-line') {
+    jumpToOutline(pageId, Number(anchor.dataset.line ?? 0));
+    return;
+  }
+  if (action === 'ed-draft-restore') {
+    restoreDraft(pageId);
+    return;
+  }
+  if (action === 'ed-draft-drop') {
+    discardDraft(pageId);
+    return;
+  }
   if (action === 'ed-reload') {
     reloadEditor(pageId);
     return;
@@ -4966,10 +4987,16 @@ function dismissGhost(): void {
   window.setTimeout(() => ghost.remove(), 200);
 }
 
-/** 指针下有没有落点；DOM 上只认带 `data-drop` 的元素。 */
+/** 指针下有没有落点：文件搬运只认带 `data-drop` 的元素，编辑页正文另有 `.ed-host` 这一处。 */
 function hitAt(x: number, y: number): { hit: DropHit | null; el: HTMLElement | null } {
-  const node = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('[data-drop]') ?? null;
-  if (!node) return { hit: null, el: null };
+  const under = document.elementFromPoint(x, y) as HTMLElement | null;
+  const node = under?.closest<HTMLElement>('[data-drop]') ?? null;
+  if (!node) {
+    // 编辑页正文：拖进来是插引用（与文件搬运不同的落点，不进 `data-drop` 那套）。
+    const host = under?.closest<HTMLElement>('.ed-host[data-edhost]') ?? null;
+    if (!host?.dataset.edhost) return { hit: null, el: null };
+    return { hit: { editor: host.dataset.edhost }, el: host };
+  }
   return {
     hit: {
       path: node.dataset.dropDir,
@@ -5113,6 +5140,10 @@ function autoScroll(x: number, y: number): void {
 }
 
 function dropInto(plan: DropPlan, drag: DragState): void {
+  if (plan.action === 'insert') {
+    insertReferences(plan.editorPane ?? w().focused, drag.paths);
+    return;
+  }
   if (plan.action === 'translate') {
     void translatePaths(drag.paths, plan.agentPane);
     return;
@@ -5247,6 +5278,10 @@ function wireFileDrop(): void {
       paintAgentDrop(null);
       const paths = event.paths.length ? event.paths : announced;
       if (!plan || !paths.length) return;
+      if (plan.action === 'insert') {
+        insertReferences(plan.editorPane ?? w().focused, paths);
+        return;
+      }
       if (plan.action === 'translate') {
         void translatePaths(paths, plan.agentPane);
         return;

@@ -102,11 +102,34 @@ const en: Record<string, string | [string, string]> = {
   '（BOM）': ' (BOM)',
   '{n} 行': ['{n} line', '{n} lines'],
 
-  /* markdown 渲染：图片说明、表格 */
+  /* markdown 渲染：图片说明、表格、front matter */
   '图片': 'Image',
   '图片：{name}': 'Image: {name}',
+  '尺寸与对齐写在 <img src width height align>': 'Size and alignment go in <img src width height align>',
   '改源码': 'Edit Source',
   '在这张表的源码里改结构': 'Edit the table structure in source',
+  '属性': 'Properties',
+  '这段 front matter 里没有键值行': 'No key/value lines in this front matter',
+  '本列对齐：{align}': 'Column align: {align}',
+  '左': 'Left',
+  '中': 'Center',
+  '右': 'Right',
+  '下方插入行': 'Insert Row Below',
+  '删除本行': 'Delete This Row',
+  '右侧插入列': 'Insert Column Right',
+  '删除本列': 'Delete This Column',
+
+  /* 编辑页：大纲、字数、草稿、链接 */
+  '大纲': 'Outline',
+  '这份文件里没有标题': 'No headings in this file',
+  '{n} 字': ['{n} character', '{n} characters'],
+  '有一份没保存的草稿': 'Unsaved draft found',
+  '恢复草稿': 'Restore Draft',
+  '丢弃': 'Discard',
+  '已恢复草稿，记得保存': 'Draft restored — remember to save',
+  '打开链接失败：{msg}': 'Couldn’t open the link: {msg}',
+  '预览态不插引用，切回编辑或实时再拖': 'Preview is read-only; switch to Edit or Live and drop again',
+  '插入 {n} 项引用': ['Insert {n} reference', 'Insert {n} references'],
 };
 
 export default en;
