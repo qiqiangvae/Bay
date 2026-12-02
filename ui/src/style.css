@@ -36,6 +36,8 @@ body {
   /* 强调色当文字用：浅底上要够读，所以是压暗过的那一档 */
   --accent-ink: #17786c;
   --sel-dim: rgba(0, 0, 0, 0.13);
+  /* 面板焦点环：中性灰。强调色只用来标「选中了什么」，不标「键盘在哪」。 */
+  --focus-ring: rgba(0, 0, 0, 0.32);
   /* 侧栏宽度由 applySizes 写到 :root；三条列宽是没拖过的面板的默认值，拖过的面板自己写内联变量 */
   --sb-w: 246px; --rail-w: 56px; --band-h: 40px; --status-h: 22px; --win-gap: 0px;
   --c-mtime: 118px; --c-ctime: 118px; --c-size: 76px; --c-kind: 96px; --c-ext: 64px; --c-loc: 170px;
@@ -67,7 +69,7 @@ body {
     --chip: rgba(255, 255, 255, 0.09); --ok: #3ddc84; --code-bg: rgba(255, 255, 255, 0.07);
     --syn-key: #63b6dd; --syn-str: #dda05a; --syn-num: #b78fe0; --syn-com: #85858c;
     --match-ink: #ffb056; --accent-ink: #3fb6a8;
-    --sel-dim: rgba(255, 255, 255, 0.16); --accent-soft: rgba(63, 182, 168, 0.2); --marq-halo: rgba(255, 255, 255, 0.3);
+    --sel-dim: rgba(255, 255, 255, 0.16); --accent-soft: rgba(63, 182, 168, 0.2); --marq-halo: rgba(255, 255, 255, 0.3); --focus-ring: rgba(255, 255, 255, 0.42);
     --tint-blue: rgba(10, 132, 255, 0.20); --sel-blue: rgba(10, 132, 255, 0.24); --tint-purple: rgba(191, 90, 242, 0.20); --sel-purple: rgba(191, 90, 242, 0.24);
     --tint-orange: rgba(255, 159, 10, 0.20); --sel-orange: rgba(255, 159, 10, 0.24); --tint-green: rgba(48, 209, 88, 0.18); --sel-green: rgba(48, 209, 88, 0.22);
     --tint-pink: rgba(255, 55, 95, 0.18); --sel-pink: rgba(255, 55, 95, 0.22);
@@ -88,7 +90,7 @@ body {
   --match-ink: #a35400;
   /* 强调色当文字用：浅底上要够读，所以是压暗过的那一档 */
   --accent-ink: #17786c;
-  --sel-dim: rgba(0, 0, 0, 0.13); --accent-soft: rgba(31, 143, 129, 0.13); --marq-halo: rgba(255, 255, 255, 0.6);
+  --sel-dim: rgba(0, 0, 0, 0.13); --accent-soft: rgba(31, 143, 129, 0.13); --marq-halo: rgba(255, 255, 255, 0.6); --focus-ring: rgba(0, 0, 0, 0.32);
   --seg-on: #fff; --switch-off: rgba(0, 0, 0, 0.14); --row-alt: rgba(0, 0, 0, 0.032);
 }
 :root[data-theme="dark"] {
@@ -386,8 +388,10 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .main { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--bg); container-type: inline-size; }
 /* 窗口工具栏：文件 → 搬运 → 分栏 → 打开 → 显示五组，作用对象是焦点面板及其选中项；
    显示组末尾是简介 ⓘ。窗口级的外观与收放上下栏在侧栏右下角那一撮。 */
-.wtoolbar { flex: none; height: var(--band-h); display: flex; align-items: center; gap: 3px; padding: 0 12px; border-bottom: 0.5px solid var(--line); background: var(--bg); transition: background-color 140ms var(--ease), border-color 140ms var(--ease); }
-.wtoolbar .wsep { width: 1px; height: 18px; flex: none; margin: 0 7px; background: var(--line); }
+.wtoolbar { flex: none; height: var(--band-h); display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 0.5px solid var(--line); background: var(--bg); transition: background-color 140ms var(--ease), border-color 140ms var(--ease); }
+/* 五组只靠留白分开，组身是一枚 0.5px 描边胶囊（白底上不填色，照 Finder 的做法）。
+   玻璃与 Islands 在自己的块里换组身，组的位置和按钮顺序三套一致。 */
+.tg { display: flex; align-items: center; gap: 1px; flex: none; padding: 2px; border-radius: 999px; box-shadow: inset 0 0 0 0.5px var(--line); }
 .wt { width: 30px; height: 28px; flex: none; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--text); opacity: 0.9; cursor: default; padding: 0; }
 .wt:hover:not(:disabled) { background: var(--hover); opacity: 1; }
 .wt:active:not(:disabled) { background: var(--chip); }
@@ -405,8 +409,10 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .tb-ctx .g { width: 14px; height: 14px; }
 /* 内容区窄时收紧密度，不藏控件：28px 按钮 + 2px 间距，860 最小窗宽下工具栏仍然全露。 */
 @container (max-width: 700px) {
-  .wtoolbar { gap: 2px; padding: 0 6px; }
-  .wtoolbar .wsep { margin: 0 3px; }
+  .wtoolbar { gap: 4px; padding: 0 6px; }
+  /* 窄档把胶囊的内边与组内缝收掉：五组比原来的四条竖线多占一截，
+     不收的话 860 最小窗宽（内容区 614px）刚好占满、零余量，侧栏一拖宽就裁按钮。 */
+  .tg { padding: 0; gap: 0; }
   .wtoolbar .wt { width: 28px; height: 26px; }
   .wtoolbar .wt .g { width: 16px; height: 16px; }
   .wtoolbar .wt.chev { padding: 0 3px; }
@@ -419,10 +425,11 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 /* 列宽变量必须在面板自己身上展开：--cols 若留在 :root，var(--c-mtime) 会在 :root 就替换掉，
    拖过列宽的面板写在自己内联的 --c-mtime 永远进不来。真正的 --cols 由 panes.ts 按列项拼好写进面板。 */
 .pane { --cols: minmax(170px, 1fr) var(--c-mtime) var(--c-size) var(--c-kind); }
-/* 焦点框视觉厚 1.5px：0.5px 边框换强调色 + 外侧 1px 实色强调色。不叠内描边——内描边画在
+/* 焦点框视觉厚 1.5px：0.5px 边框 + 外侧 1px，同一条中性灰。不叠内描边——内描边画在
    内容下面，表头、列表底色会把顶部那半条盖掉，几条半像素弧在圆角处还会叠成串珠。
-   不动 border-width，焦点在面板间切换时内容不会挪半像素。单面板不画框，见下一条。 */
-.pane.focused { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+   不动 border-width，焦点在面板间切换时内容不会挪半像素。单面板不画框，见下一条。
+   颜色用 --focus-ring 而不是 --accent：强调色只标「选中了什么」，焦点只说「键盘在哪」。 */
+.pane.focused { border-color: var(--focus-ring); box-shadow: 0 0 0 1px var(--focus-ring); }
 /* 只有一块面板时没有「哪一格接收操作」的问题，蓝框只会像输入框获得焦点。 */
 .panes[data-count="1"] .pane.focused { border-color: var(--line); box-shadow: none; }
 .pane:not(.focused) .pathbar { opacity: 0.62; }
@@ -1510,6 +1517,17 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   backdrop-filter: var(--glass-blur-lg);
   -webkit-backdrop-filter: var(--glass-blur-lg);
 }
+/* 玻璃上组身必须有底，而且要比 chrome 暗一档：chrome 本身是近白的材质，
+   白底上再铺白胶囊等于不存在（实测玻璃档胶囊完全消失）。所以亮色下压暗、暗色下提亮。 */
+:root[data-skin="glass"] .tg {
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.06);
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.10), inset 0 0.5px 0 rgba(255, 255, 255, 0.5);
+}
+:root[data-skin="glass"][data-theme="dark"] .tg {
+  background: rgba(255, 255, 255, 0.075);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.13), inset 0 0.5px 0 rgba(255, 255, 255, 0.2);
+}
 /* 缝里不能只留窗口那层材质板：它按壁纸取色，亮壁纸下会被提亮成一条灰白带。
    铺一层和侧栏/工具栏同一档的玻璃介质，缝才和 chrome 是一个面。 */
 :root[data-skin="glass"] .panes { gap: 8px; padding: 8px; background: var(--glass-chrome); }
@@ -1524,7 +1542,7 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
 }
-:root[data-skin="glass"] .pane.focused { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--glass-shadow); }
+:root[data-skin="glass"] .pane.focused { border-color: var(--focus-ring); box-shadow: 0 0 0 1px var(--focus-ring), var(--glass-shadow); }
 :root[data-skin="glass"] .panes[data-count="1"] .pane.focused { border-color: var(--pane-line); box-shadow: var(--glass-shadow); }
 :root[data-skin="glass"] .pane:not(.focused) .list { opacity: 0.92; }
 :root[data-skin="glass"] .pathbar,
@@ -1622,6 +1640,8 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   border-radius: 12px;
   box-shadow: var(--island-shadow);
 }
+/* 工具栏本身是圆角 12 的卡片，组身用同心圆角 6（= 12 − 上下留白 6），只描边不填色，免得套娃。 */
+:root[data-skin="islands"] .tg { border-radius: 6px; box-shadow: inset 0 0 0 0.5px var(--pane-line); }
 :root[data-skin="islands"] .panes { gap: 8px; padding: 0; background: transparent; }
 :root[data-skin="islands"] .pane {
   background: var(--island-card);
@@ -1629,7 +1649,7 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   border-radius: 12px;
   box-shadow: var(--island-shadow);
 }
-:root[data-skin="islands"] .pane.focused { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent), var(--island-shadow); }
+:root[data-skin="islands"] .pane.focused { border-color: var(--focus-ring); box-shadow: 0 0 0 1px var(--focus-ring), var(--island-shadow); }
 :root[data-skin="islands"] .status { background: transparent; border-top: 0; padding: 0 6px; }
 /* 岛式 / 玻璃里侧栏本身就是一张圆角卡片：浮层卡跟它同色、同圆角，才不是一块方角补丁 */
 :root[data-skin="islands"] .sb-peek { background: var(--island-card); border-radius: 12px; border-right: 0; }
