@@ -26,7 +26,14 @@ import { welcomePaneHTML } from './welcome';
 import { maximizedPane, paneChromeHTML } from './panehead';
 import { demoAfterRender, demoDropIfStale } from './demo';
 import { detachEditorViews, editorPaneHTML, paintEditor } from './editor';
-import { agentPaneHTML, agentRuntimeOf, isRunning, paintChat, resultPaneHTML } from './agent';
+import {
+  agentPaneHTML,
+  agentRuntimeOf,
+  isRunning,
+  paintChat,
+  paintSlashMenu,
+  resultPaneHTML,
+} from './agent';
 import { sessionsPaneHTML } from './sessions';
 import { agentPaneLabel } from './agentpresets';
 import { paintResult, shownSubmission } from './result';
@@ -212,6 +219,7 @@ export function renderPanes(): void {
     }
     if (page?.kind === 'agent') {
       paintChat(id);
+      paintSlashMenu(id);
       continue;
     }
     if (page?.kind === 'translation') {

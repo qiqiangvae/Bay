@@ -30,10 +30,10 @@ const {
   parseSlashCommand,
   dropCommand,
   takeCommand,
+  agentReportsCommands,
   slashMatches,
   slashRowsHTML,
   slashTable,
-  SLASH_ROWS,
   toggleTool,
   toggleTray,
   trayOf,
@@ -91,7 +91,7 @@ describe('输入框的草稿与引用', () => {
     expect(composerOf(PAGE).draft).toBe('总结这两页');
 
     clearComposer(PAGE);
-    expect(composerOf(PAGE)).toEqual({ draft: '', refs: [], command: '' });
+    expect(composerOf(PAGE)).toEqual({ draft: '', refs: [], command: '', slashOff: false });
   });
 });
 
@@ -405,7 +405,7 @@ describe('查找与命令表', () => {
     expect(slashMatches('/交接', table).map((command) => command.name)).toEqual(['handoff']);
   });
 
-  it('一百多条只铺九行，底下说还剩几条；agent 一条没报时也说出来', () => {
+  it('整张表都铺出来（靠浮层滚动，不截断）；agent 一条没报时也说出来', () => {
     const page = agentPage('claude');
     const many = Array.from({ length: 12 }, (_, index) => ({
       name: `skill-${index}`,
@@ -413,11 +413,25 @@ describe('查找与命令表', () => {
     }));
     setAgentRuntime('claude', { connected: true, commands: many });
     const rows = slashRowsHTML(page, '/');
-    expect(rows.match(/data-slash=/g)).toHaveLength(SLASH_ROWS);
-    expect(rows).toContain('还有 6 条');
+    // 12 条 + 内置 3 条：全画出来，↑/↓ 才能走到最后一行。
+    expect(rows.match(/data-slash=/g)).toHaveLength(15);
+    expect(rows).not.toContain('还有');
 
     setAgentRuntime('claude', { connected: true, commands: [] });
-    expect(slashRowsHTML(page, '/')).toContain('这个 agent 没报命令');
+    expect(slashRowsHTML(page, '/')).toContain('还没收到 agent 的命令表');
+  });
+
+  it('报过命令表才拦下未知命令；一条没报时由 agent 自己认', () => {
+    const page = agentPage('claude');
+    // 报过：表外的名字发送时要拦（打错的别发出去）。
+    setAgentRuntime('claude', { connected: true, commands: AGENT_COMMANDS });
+    expect(agentReportsCommands(page)).toBe(true);
+    // 没报（DSH 的 ACP 就是这样）：不拦，`/名字` 原样发过去。
+    setAgentRuntime('claude', { connected: true, commands: [] });
+    expect(agentReportsCommands(page)).toBe(false);
+    // 没连上当然不算报过。
+    setAgentRuntime('claude', { connected: false });
+    expect(agentReportsCommands(page)).toBe(false);
   });
 });
 

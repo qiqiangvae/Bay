@@ -491,21 +491,29 @@ export function findHits(pageId: string): number[] {
 }
 
 /** 输入框的草稿与「引用」的文件路径。存这儿是因为整块面板会被重画，DOM 里的字会没。 */
-export type ComposerState = { draft: string; refs: string[]; command: string };
+export type ComposerState = {
+  draft: string;
+  refs: string[];
+  command: string;
+  /** 命令表被 Esc 收起过：草稿还留着，敲下一个字再铺开，别让重画面板把它又弹出来。 */
+  slashOff: boolean;
+};
 
 const composers = new Map<string, ComposerState>();
 
 export function composerOf(pageId: string): ComposerState {
   let state = composers.get(pageId);
   if (!state) {
-    state = { draft: '', refs: [], command: '' };
+    state = { draft: '', refs: [], command: '', slashOff: false };
     composers.set(pageId, state);
   }
   return state;
 }
 
 export function setDraft(pageId: string, draft: string): void {
-  composerOf(pageId).draft = draft;
+  const state = composerOf(pageId);
+  state.draft = draft;
+  state.slashOff = false;
 }
 
 /** 拖到输入框上＝引用：只加路径，不触发任何动作，接着写指令。 */
@@ -1064,9 +1072,6 @@ export const SLASH_COMMANDS: { name: string; desc: string }[] = [
 /** 命令表的一行。`from` 决定发送时走哪条路：bay 自己干，agent 的原样交给它。 */
 export type SlashCommand = { name: string; desc: string; hint?: string; from: 'bay' | 'agent' };
 
-/** 菜单最多铺几行：agent 能报一百多条，多出来的靠继续打字收窄。 */
-export const SLASH_ROWS = 9;
-
 function bayTable(): SlashCommand[] {
   return SLASH_COMMANDS.map((command) => ({ name: command.name, desc: t(command.desc), from: 'bay' as const }));
 }
@@ -1093,6 +1098,14 @@ function agentTable(pageId: string): SlashCommand[] {
 /** 菜单与发送共用的那一份：内置三条在前，agent 报的按它给的顺序接在后面。 */
 export function slashTable(pageId: string): SlashCommand[] {
   return [...bayTable(), ...agentTable(pageId)];
+}
+
+/**
+ * 这个 agent 报过命令表没。报过就只认表里的（打错了挡一下，别把猜的东西发出去）；
+ * 没报（DSH 的 ACP 一条都不报）就没法判断，`/名字` 原样发给它，认不认它自己说了算。
+ */
+export function agentReportsCommands(pageId: string): boolean {
+  return agentTable(pageId).length > 0;
 }
 
 /**
@@ -1124,16 +1137,16 @@ export function slashMatches(draft: string, table: SlashCommand[] = bayTable()):
 
 /**
  * 命令表的行：跟着输入框走，选中项由 findOf(...).slash 决定。
- * 超出上限的一截不画，底下说还剩几条；agent 一条都没报（DSH 的 ACP 现在就是这样）时
+ * 整张表都画进那个能滚的浮层里（agent 能报一百多条），↑/↓ 走的是完整的表，
+ * 不用靠继续打字才够得着后面几行；agent 一条都没报（DSH 的 ACP 现在就是这样）时
  * 也把这件事说出来，别让人以为表坏了。
  */
 export function slashRowsHTML(pageId: string, draft: string): string {
   const table = slashTable(pageId);
   const matches = slashMatches(draft, table);
-  const shipped = matches.slice(0, SLASH_ROWS);
-  if (!shipped.length) return '';
-  const picked = Math.min(findOf(pageId).slash, shipped.length - 1);
-  const rows = shipped
+  if (!matches.length) return '';
+  const picked = Math.min(findOf(pageId).slash, matches.length - 1);
+  const rows = matches
     .map((command, index) => {
       const on = index === picked ? ' on' : '';
       const hint = command.hint ? `<span class="hint">${esc(command.hint)}</span>` : '';
@@ -1144,12 +1157,35 @@ export function slashRowsHTML(pageId: string, draft: string): string {
       );
     })
     .join('');
-  const rest = matches.length - shipped.length;
-  const more = rest > 0 ? `<div class="more">${t('还有 {n} 条 · 继续打字收窄', { n: rest })}</div>` : '';
   const none = agentConnected(pageId) && !agentTable(pageId).length
-    ? `<div class="none">${t('这个 agent 没报命令，只有 Bay 自己的三条。')}</div>`
+    ? `<div class="none">${t('还没收到 agent 的命令表；打 /名字 也照样发给它。')}</div>`
     : '';
-  return rows + more + none;
+  return rows + none;
+}
+
+/**
+ * 命令表是「草稿 + 这块面板那个 agent 报的命令」的函数：面板重画（连接状态、命令表变了）
+ * 之后照当前草稿重新铺一次，别让一张已经铺开的表被重画抹掉、也不让它停在旧内容上。
+ */
+export function paintSlashMenu(pageId: string): void {
+  const box = document.querySelector<HTMLElement>(`[data-slashfor="${pageId}"]`);
+  if (!box) return;
+  const state = composerOf(pageId);
+  const rows = state.slashOff ? '' : slashRowsHTML(pageId, state.draft);
+  box.innerHTML = rows;
+  box.hidden = !rows;
+  if (!rows) {
+    findOf(pageId).slash = 0;
+    return;
+  }
+  // 表能有一百多行：↑/↓ 走到浮层外面时把它滚进来，别让选中项跑没了。
+  box.querySelector<HTMLElement>('.row2.on')?.scrollIntoView({ block: 'nearest' });
+}
+
+/** Esc 收起命令表：草稿留着，敲下一个字再铺开。 */
+export function hideSlashMenu(pageId: string): void {
+  composerOf(pageId).slashOff = true;
+  paintSlashMenu(pageId);
 }
 
 /** 查找条：常驻在对话上方，⌘F 时才显形；命中数由 main 往里面写。 */

@@ -190,10 +190,11 @@ import {
   findOf,
   permissionOf,
   setPermission,
+  hideSlashMenu,
+  paintSlashMenu,
+  agentReportsCommands,
   slashMatches,
-  slashRowsHTML,
   slashTable,
-  SLASH_ROWS,
   toggleTool,
   toggleTray,
   beginCard,
@@ -2604,12 +2605,16 @@ async function sendChat(pageId: string): Promise<void> {
         return;
       }
       text = buildPrompt(slash.args, store.translateLang);
-    } else if (!slashTable(pageId).some((item) => item.from === 'agent' && item.name === slash.name)) {
+    } else if (
+      agentReportsCommands(pageId) &&
+      !slashTable(pageId).some((item) => item.from === 'agent' && item.name === slash.name)
+    ) {
       toast(t('没有这个命令：/{name}', { name: slash.name }));
       return;
     }
     // agent 自己报过的命令（skill 也在里面）不归 Bay 管：`/name 参数` 原样发过去，
-    // 它认得自己那份表，Bay 多解释一句反而会猜错。
+    // 它认得自己那份表，Bay 多解释一句反而会猜错。它压根不报（DSH 的 ACP）时也照发：
+    // 拦下来只会把「它其实能认的 /skill-name」挡在门外。
   }
   if (!(await ensureAgent(page))) return;
   const refs = [...composer.refs];
@@ -3033,16 +3038,6 @@ function stepFind(pageId: string, dir: number): void {
   for (const hit of chat.querySelectorAll('.hit')) hit.classList.remove('hit');
   target.classList.add('hit');
   target.scrollIntoView({ block: 'nearest' });
-}
-
-/** 命令表：输入框里打 `/xxx` 时铺在对话区底部，跟 agent 认识的命令同一份。 */
-function paintSlash(pageId: string, draft: string): void {
-  const box = document.querySelector<HTMLElement>(`[data-slashfor="${pageId}"]`);
-  if (!box) return;
-  const rows = slashRowsHTML(pageId, draft);
-  box.innerHTML = rows;
-  box.hidden = !rows;
-  if (!rows) findOf(pageId).slash = 0;
 }
 
 /** 把一条命令补进输入框（不直接发送：参数还得人自己填）。 */
@@ -6032,7 +6027,7 @@ function wireUiEvents(): void {
       const composer = composerOf(pageId);
       send.disabled = !(box.value.trim() || composer.refs.length || composer.command);
     }
-    paintSlash(pageId, box.value);
+    paintSlashMenu(pageId);
   });
 
   // 查找框：边打边找，命中数写在右边。
@@ -6306,16 +6301,15 @@ function onKeyDown(event: KeyboardEvent): void {
       }
     }
     // 命令表铺着的时候，方向键选项、Tab / ⏎ 补齐，Esc 收起来。
-    // 只在铺出来的那几行里转：压到看不见的行上，按了等于没反应。
+    // ↑/↓ 走的是整张表（连 agent 报的一百多条），浮层自己把选中项滚进视野。
     const slash = slashMatches(composer.value, slashTable(pageId));
     if (slash.length) {
       const state = findOf(pageId);
-      const shown = Math.min(slash.length, SLASH_ROWS);
-      const picked = Math.min(state.slash, shown - 1);
+      const picked = Math.min(state.slash, slash.length - 1);
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
-        state.slash = (picked + (event.key === 'ArrowDown' ? 1 : -1) + shown) % shown;
-        paintSlash(pageId, composer.value);
+        state.slash = (picked + (event.key === 'ArrowDown' ? 1 : -1) + slash.length) % slash.length;
+        paintSlashMenu(pageId);
         return;
       }
       const exact = composer.value === `/${slash[picked].name}`;
@@ -6326,7 +6320,7 @@ function onKeyDown(event: KeyboardEvent): void {
       }
       if (event.key === 'Escape') {
         event.preventDefault();
-        paintSlash(pageId, '');
+        hideSlashMenu(pageId);
         return;
       }
     }
