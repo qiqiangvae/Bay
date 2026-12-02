@@ -46,6 +46,7 @@ import {
   SORT_LABEL,
   DEFAULT_SEARCH_IGNORE,
   MAX_PROMPT_CHARS,
+  PANE_BARS,
   PANE_DIM_MAX,
   PANE_DIM_MIN,
   applyAppIcon,
@@ -87,6 +88,7 @@ import type {
   ListFontWeight,
   ListTextSize,
   NewGroupMode,
+  PaneBar,
   PinPathStyle,
   Skin,
   SortKey,
@@ -113,6 +115,8 @@ const PIN_PATH_LABEL: Record<PinPathStyle, string> = { fold: '中间折叠', ini
 const ICON_LABEL: Record<AppIconStyle, string> = { bay: '窗外海', blinds: '百叶窗', leaf: '月桂叶', cove: '括号湾' };
 const PALETTE_LABEL: Record<AppIconPalette, string> = { graphite: '石墨', paper: '纸白', peach: '蜜桃', mint: '薄荷', teal: '海玻璃' };
 const CAT_FLAVOR_LABEL: Record<CatFlavor, string> = { auto: '跟随主题', latte: 'Latte', frappe: 'Frappé', macchiato: 'Macchiato', mocha: 'Mocha' };
+/** 焦点指示条的两档文案：默认在下面。 */
+const PANE_BAR_LABEL: Record<PaneBar, string> = { bottom: '下方', top: '上方' };
 const DENSITY_LABEL: Record<ListDensity, string> = { ultra: '极致紧凑', compact: '紧凑', normal: '标准', comfy: '宽松' };
 const TEXT_SIZE_LABEL: Record<ListTextSize, string> = { small: '小', normal: '标准', large: '大' };
 const FONT_WEIGHT_LABEL: Record<ListFontWeight, string> = { fine: '细', regular: '常规', bold: '加粗' };
@@ -462,7 +466,7 @@ function appearanceModule(): ModuleSpec {
     name: t('外观'),
     icon: 'sun',
     blurb: t('窗口的样子：材质、明暗、强调色、面板焦点与图标。'),
-    keys: ['hideChrome', 'skin', 'glass', 'theme', 'accent', 'paneDim', 'icon', 'iconPalette', 'fileIcons', 'catFlavor', 'locale'],
+    keys: ['hideChrome', 'skin', 'glass', 'theme', 'accent', 'paneDim', 'paneBar', 'icon', 'iconPalette', 'fileIcons', 'catFlavor', 'locale'],
     groups: [
       {
         title: t('窗口'),
@@ -510,6 +514,18 @@ function appearanceModule(): ModuleSpec {
             title: t('非焦点面板压暗'),
             desc: t('分栏时，不是焦点的那一块整体压暗多少；0% 就不标焦点了。'),
             control: () => slider('paneDim', store.paneDim, PANE_DIM_MIN, PANE_DIM_MAX, 0.5, t('非焦点面板压暗')),
+          },
+          {
+            kind: 'row',
+            keys: ['paneBar'],
+            title: t('焦点指示条位置'),
+            desc: t('分栏时，焦点面板那条 2px 强调色画在上边缘还是下边缘。'),
+            control: () =>
+              seg(
+                'paneBar',
+                store.paneBar,
+                PANE_BARS.map((bar) => [bar, t(PANE_BAR_LABEL[bar])]),
+              ),
           },
         ],
       },
@@ -1640,6 +1656,10 @@ export function applySetting(key: string, value: string): boolean {
     // 非焦点面板的压暗：只换两个 CSS 变量，拖动时不能重画页面（会把滑块本身换掉）。
     case 'paneDim':
       store.paneDim = clampPaneDim(Number(value));
+      applySizes();
+      break;
+    case 'paneBar':
+      if (PANE_BARS.includes(value as PaneBar)) store.paneBar = value as PaneBar;
       applySizes();
       break;
     // 强调色只换三个 CSS 变量，不重画页面（空串＝回到内置海青）。

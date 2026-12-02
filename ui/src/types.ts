@@ -43,6 +43,8 @@ export type ListDensity = 'ultra' | 'compact' | 'normal' | 'comfy';
 export type ListTextSize = 'small' | 'normal' | 'large';
 /** 文件列表的字重：细 / 常规 / 加粗，对应 400 / 500 / 600；500 是常规。 */
 export type ListFontWeight = 'fine' | 'regular' | 'bold';
+/** 焦点指示条画在面板的上边缘还是下边缘；默认下方。 */
+export type PaneBar = 'bottom' | 'top';
 /** 外部应用：终端或编辑器，按 bundle id 记住选择。 */
 export type ExternalAppKind = 'terminal' | 'editor';
 export type ExternalApp = { id: string; name: string };

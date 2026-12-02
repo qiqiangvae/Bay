@@ -24,6 +24,7 @@ import type {
   Page,
   PageDefaults,
   PageView,
+  PaneBar,
   PinPathStyle,
   PlaceInfo,
   Skin,
@@ -75,6 +76,8 @@ export const PIN_PATH_STYLES: PinPathStyle[] = ['fold', 'initial', 'ellipsis'];
 export const LIST_DENSITIES: ListDensity[] = ['ultra', 'compact', 'normal', 'comfy'];
 export const LIST_TEXT_SIZES: ListTextSize[] = ['small', 'normal', 'large'];
 export const LIST_FONT_WEIGHTS: ListFontWeight[] = ['fine', 'regular', 'bold'];
+/** 焦点指示条的两档：设置里的顺序，默认在下面。 */
+export const PANE_BARS: PaneBar[] = ['bottom', 'top'];
 /** 新建面板区的五种模式：顺序即设置里的顺序。 */
 export const NEW_GROUP_MODES: NewGroupMode[] = ['current', 'home', 'agent', 'welcome', 'path'];
 /** 侧栏 ＋ 的悬停气泡只用短名，别把「主目录（Home）」这类长名拼进去。 */
@@ -219,6 +222,8 @@ export type Store = {
   listDensity: ListDensity;
   listTextSize: ListTextSize;
   listFontWeight: ListFontWeight;
+  /** 焦点面板底部那条 2px 强调色画在上面还是下面；默认下面。 */
+  paneBar: PaneBar;
   /** 列表列项的顺序（含关掉的列）；名称列固定在最左，不在此列。 */
   listColumnOrder: ListColumn[];
   /** 关掉的列：顺序还在上面那份里，重新打开时回到原处。 */
@@ -315,6 +320,7 @@ export const PREF_DEFAULTS = {
   listDensity: 'normal',
   listTextSize: 'normal',
   listFontWeight: 'regular',
+  paneBar: 'bottom',
   listColumnOrder: LIST_COLUMNS,
   listColumnHidden: ['ctime', 'ext'],
   fontFamily: '',
@@ -554,6 +560,7 @@ darkQuery?.addEventListener('change', () => {
  */
 export function applySizes(): void {
   const root = document.documentElement.style;
+  document.documentElement.dataset.paneBar = store.paneBar;
   root.setProperty('--sb-w', `${store.sidebarWidth}px`);
   root.setProperty('--row-h', `${rowHeight()}px`);
   root.setProperty('--list-fs', `${listFontSize()}px`);
@@ -671,6 +678,7 @@ export function serializeState() {
     listDensity: store.listDensity,
     listTextSize: store.listTextSize,
     listFontWeight: store.listFontWeight,
+    paneBar: store.paneBar,
     listColumnOrder: store.listColumnOrder,
     listColumnHidden: store.listColumnHidden,
     fontFamily: store.fontFamily,
@@ -976,6 +984,7 @@ export function restorePrefs(raw: unknown): boolean {
   store.listDensity = pick(LIST_DENSITIES, data.listDensity, 'normal');
   store.listTextSize = pick(LIST_TEXT_SIZES, data.listTextSize, 'normal');
   store.listFontWeight = pick(LIST_FONT_WEIGHTS, data.listFontWeight, 'regular');
+  store.paneBar = pick(PANE_BARS, data.paneBar, 'bottom');
   store.listColumnOrder = cleanColumnOrder(data.listColumnOrder);
   store.listColumnHidden = cleanColumnHidden(data.listColumnHidden);
   store.fontFamily = typeof data.fontFamily === 'string' ? cleanFontFamily(data.fontFamily) : '';

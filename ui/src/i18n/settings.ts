@@ -44,6 +44,11 @@ const en: Record<string, string | [string, string]> = {
   '强调色': 'Accent Color',
   '选中、开关与拖动落点都用它。': 'Used for selections, switches and drop targets.',
   '非焦点面板压暗': 'Dim Unfocused Panes',
+  '焦点指示条位置': 'Focus Bar Position',
+  '分栏时，焦点面板那条 2px 强调色画在上边缘还是下边缘。':
+    "Whether the focus pane's 2px accent bar sits on its top or bottom edge when split.",
+  '下方': 'Bottom',
+  '上方': 'Top',
   '分栏时，不是焦点的那一块整体压暗多少；0% 就不标焦点了。':
     'How much the pane without focus is dimmed when split. 0% stops marking focus at all.',
   '图标配色': 'Icon Color',
