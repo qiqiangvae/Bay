@@ -1,14 +1,14 @@
 <!doctype html>
 <!--
-  原型：Islands 皮肤里分栏两块面板之间的缝。
-  现在：面板是圆角卡片（12px 圆角、0.5px 描边、投影），但两块之间是 0——沿用 ADR-0004 给
-        原生 / 玻璃定的「面板铺满、彼此无缝」。于是两枚圆角相贴，缝里是两条描边叠成 1px，
-        顶边和底边各露一小块窗口底色。
-  方案：分栏缝给一档缝宽（候选 4 / 6 / 8），缝里铺窗口底色，那条 1px 的发丝线不再画；
-        拖拽命中区不变。
-  结论：2026-12-02 定 6px 并已落地（style.css 的 Islands 块）。本页按钮仍能复现落地前的 0 缝
-        与其它两档，留作设计对照。
-  样式直接吃 ../../ui/src/style.css（所以「现在」就是当前实现）；对照只在本页覆盖里，
+  原型：Islands 的缝（窗内边距 / 侧栏↔主区 / 工具栏↔面板区 / 面板↔面板）。
+  落地前：分栏两块面板之间是 0——沿用 ADR-0004 给原生 / 玻璃定的「面板铺满、彼此无缝」，
+        于是两枚 12px 圆角相贴，缝里是两条 0.5px 描边叠成 1px，顶边和底边各露一小块窗口底色；
+        窗口那三处缝则是 8。
+  决策：Islands 的缝只有一个来源 --win-gap = 6px，四处同一档；面板之间那条发丝线不再画
+        （有缝就不需要线，它会浮在缝正中），拖拽命中区不变。
+  落地：2026-12-02（style.css 的 Islands 块）。本页两个开关复现落地前后的样子：
+        窗口缝 8 / 6，分栏缝 0 / 4 / 6 / 8。
+  样式直接吃 ../../ui/src/style.css（所以默认就是当前实现）；对照只在本页覆盖里，
   不改 app 的样式表。图标取自 ui/src/icons.ts / fileicons.ts。
 -->
 <html lang="zh-CN" data-theme="light" data-skin="islands">
@@ -90,6 +90,9 @@
   html[data-skin="islands"] body.zero .split.h > .grip { width: 0; }
   html[data-skin="islands"] body.zero .split.v > .grip { height: 0; }
   html[data-skin="islands"] body.zero .split > .grip::after { display: block; }
+  /* 窗口那三处缝落地前是 8：这一段把旧样子还原出来，留作对照 */
+  html[data-skin="islands"] body.win8 .win { gap: 8px; padding: 8px; }
+  html[data-skin="islands"] body.win8 .main { gap: 8px; }
 
 </style>
 </head>
@@ -340,6 +343,11 @@
       <button data-s="glass">玻璃</button>
       <button data-s="islands" class="on">Islands</button>
     </div>
+    <span class="lbl">窗口缝</span>
+    <div class="sw" id="wins">
+      <button data-w="8">8（旧）</button>
+      <button data-w="6" class="on">6</button>
+    </div>
     <span class="lbl">分栏缝</span>
     <div class="sw variant">
       <button data-v="0">现在 0</button>
@@ -351,7 +359,7 @@
       <button data-t="light" class="on">亮</button>
       <button data-t="dark">暗</button>
     </div>
-    <span class="note">已落地 6px；0 复现落地前的样子，4 / 8 是对照</span>
+    <span class="note">四处缝同档 6px 已落地；8 与 0 复现落地前的样子</span>
   </div>
 
 <script>
@@ -360,6 +368,7 @@
   const sws = [...document.querySelectorAll('.sw.variant button')];
   const skins = [...document.querySelectorAll('#skins button')];
   const themes = [...document.querySelectorAll('#themes button')];
+  const wins = [...document.querySelectorAll('#wins button')];
   function variant(v) {
     document.body.classList.toggle('seam', v !== '0');
     document.body.classList.toggle('zero', v === '0');
@@ -372,6 +381,10 @@
     else delete document.documentElement.dataset.glass;
     skins.forEach((b) => b.classList.toggle('on', b.dataset.s === name));
   }
+  function winGap(v) {
+    document.body.classList.toggle('win8', v === '8');
+    wins.forEach((b) => b.classList.toggle('on', b.dataset.w === v));
+  }
   function theme(name) {
     document.documentElement.dataset.theme = name;
     themes.forEach((b) => b.classList.toggle('on', b.dataset.t === name));
@@ -379,6 +392,7 @@
   sws.forEach((b) => b.addEventListener('click', () => variant(b.dataset.v)));
   skins.forEach((b) => b.addEventListener('click', () => skin(b.dataset.s)));
   themes.forEach((b) => b.addEventListener('click', () => theme(b.dataset.t)));
+  wins.forEach((b) => b.addEventListener('click', () => winGap(b.dataset.w)));
   // 整窗缩放：1280×820 的窗口在多大的浏览器里都完整露出，底部对照条也留得下
   function fit() {
     const s = Math.min(1, (innerWidth - 32) / 1280, (innerHeight - 132) / 820);
@@ -389,9 +403,10 @@
   addEventListener('resize', fit);
   fit();
 
-  // 深链：?skin=islands&v=6&theme=dark
+  // 深链：?skin=islands&w=6&v=6&theme=dark
   const q = new URLSearchParams(location.search);
   skin(q.get('skin') || 'islands');
+  winGap(q.get('w') === '8' ? '8' : '6');
   variant(['0', '4', '6', '8'].includes(q.get('v')) ? q.get('v') : '6');
   theme(q.get('theme') || 'light');
 </script>
