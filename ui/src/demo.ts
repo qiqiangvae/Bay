@@ -1,7 +1,11 @@
 import { getCurrentWindow } from '@tauri-apps/api/window';
+import { DEMO_BG_LABEL, DEMO_BGS } from './appearance';
 import { setDemoLook } from './editor';
+import { t } from './i18n';
+import { showMenu, type MenuEntry } from './menus';
 import { applySizes, scheduleSave, stepDemoFontSize, store, ws } from './state';
 import { isMarkdownName } from './textfile';
+import type { DemoBg } from './types';
 import { pageById } from './workspace';
 
 /**
@@ -15,6 +19,8 @@ type Demo = { pageId: string };
 type Drag = { pointerId: number; y: number };
 
 let demo: Demo | null = null;
+/** 演示里临时换的纸色；null＝跟设置页那一档走，退出演示即清空。 */
+let bgOverride: DemoBg | null = null;
 let bar: HTMLElement | null = null;
 let canvas: HTMLCanvasElement | null = null;
 let listeners: AbortController | null = null;
@@ -34,6 +40,7 @@ export function enterDemo(pageId: string): void {
   if (!page || page.kind !== 'editor' || !isMarkdownName(page.path)) return;
   demo = { pageId };
   winEl()?.classList.add('demo');
+  paintBg();
   paneOf(pageId)?.classList.add('demo');
   markPath(pageId);
   setDemoLook(pageId, true);
@@ -54,12 +61,15 @@ export function enterDemo(pageId: string): void {
       '<button class="b" data-demo="minus" title="缩小字号 ⌘−" aria-label="缩小字号">A−</button>' +
       '<span class="v" data-demo="size"></span>' +
       '<button class="b" data-demo="plus" title="放大字号 ⌘+" aria-label="放大字号">A+</button>' +
+      '<button class="b wide" data-demo="bg" title="演示背景" aria-label="演示背景">背景</button>' +
       '<button class="exit" data-demo="exit">退出 <kbd>Esc</kbd></button>';
     bar.addEventListener('click', (event) => {
-      const act = (event.target as HTMLElement).closest<HTMLElement>('[data-demo]')?.dataset.demo;
+      const hit = (event.target as HTMLElement).closest<HTMLElement>('[data-demo]');
+      const act = hit?.dataset.demo;
       if (act === 'exit') exitDemo();
       else if (act === 'minus') bumpFont(-1);
       else if (act === 'plus') bumpFont(1);
+      else if (act === 'bg' && hit) openBgMenu(hit);
     });
     document.body.append(bar);
   }
@@ -77,10 +87,13 @@ export function exitDemo(): void {
   const active = demo;
   if (!active) return;
   demo = null;
+  bgOverride = null;
   drag = null;
   listeners?.abort();
   listeners = null;
-  winEl()?.classList.remove('demo', 'dragging');
+  const win = winEl();
+  win?.classList.remove('demo', 'dragging');
+  if (win) delete win.dataset.demobg;
   paneOf(active.pageId)?.classList.remove('demo');
   clearPath();
   setDemoLook(active.pageId, false);
@@ -165,6 +178,44 @@ function showBar(): void {
 function hideBar(): void {
   window.clearTimeout(barTimer);
   bar?.classList.remove('show');
+}
+
+/* ============================== 纸面 ============================== */
+
+/** 纸色只挂在窗口上：样式表按 data-demobg 取 --demo-bg-*，亮暗两档由 CSS 跟着 --list 自己走。 */
+function paintBg(): void {
+  const win = winEl();
+  if (win) win.dataset.demobg = bgOverride ?? store.demoBg;
+}
+
+/** 浮条上的「背景」：几档纸色挑一个；换的只影响这一次演示，「恢复默认」回设置页那一档。 */
+function openBgMenu(anchor: HTMLElement): void {
+  showBar();
+  const rect = anchor.getBoundingClientRect();
+  const items: MenuEntry[] = DEMO_BGS.map((bg) => ({
+    label: t(DEMO_BG_LABEL[bg]),
+    // 色点借菜单里那一套小圆片（.mi .mic .swatch 读的是 --c）。
+    icon: `<span class="swatch" style="--c: var(--demo-bg-${bg})"></span>`,
+    check: (bgOverride ?? store.demoBg) === bg,
+    act: () => {
+      bgOverride = bg === store.demoBg ? null : bg;
+      paintBg();
+    },
+  }));
+  if (bgOverride) {
+    items.push(
+      { sep: true },
+      {
+        label: t('恢复默认'),
+        act: () => {
+          bgOverride = null;
+          paintBg();
+        },
+      },
+    );
+  }
+  // 浮条贴在窗口下缘，菜单往上开：pushLevel 会把超出窗口的那一边夹回来。
+  showMenu(rect.left, rect.top - 6, items, t('演示背景'));
 }
 
 /* ============================== 笔迹 / 拖动 ============================== */

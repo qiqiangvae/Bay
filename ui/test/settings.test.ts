@@ -443,6 +443,22 @@ describe('各模块内容', () => {
     expect(state.store.editorMaximize).toBe(false);
   });
 
+  it('编辑器：演示背景可选，挑的档写进偏好', () => {
+    settings.setSettingsModule('editor');
+    const html = settings.settingsPaneHTML('p_settings');
+    for (const bg of ['paper', 'warm', 'mist', 'graphite']) {
+      expect(html).toContain(`data-set="demoBg" data-value="${bg}"`);
+    }
+    expect(settings.applySetting('demoBg', 'mist')).toBe(false);
+    expect(state.store.demoBg).toBe('mist');
+    expect(settings.settingsPaneHTML('p_settings')).toMatch(/class="swatch on"[^>]*data-value="mist"/);
+    // 不认识的档位不写进去。
+    settings.applySetting('demoBg', 'bogus');
+    expect(state.store.demoBg).toBe('mist');
+    settings.applySetting('demoBg', 'paper');
+    expect(state.store.demoBg).toBe('paper');
+  });
+
   it('外部应用与冲突处理；未检测到时给提示', async () => {
     settings.setSettingsModule('apps');
     const apps = await import('../src/apps');

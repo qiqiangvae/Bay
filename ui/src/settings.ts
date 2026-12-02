@@ -25,6 +25,8 @@ import {
   APP_ICON_STYLES,
   CAT_FLAVORS,
   CONFLICT_POLICIES,
+  DEMO_BG_LABEL,
+  DEMO_BGS,
   DEMO_FONT_SIZES,
   EDITOR_FONT_SIZES,
   EDITOR_MODES,
@@ -79,6 +81,7 @@ import type {
   AppInfo,
   CatFlavor,
   ConflictPolicy,
+  DemoBg,
   ExternalAppKind,
   EditorMode,
   FileIconTheme,
@@ -216,6 +219,17 @@ const accentPicker = (): string => {
     `<span class="swatchhex">${store.accent || t('内置')}</span></span>`
   );
 };
+
+/** 演示纸面：几档纸色用色点挑；色值在样式表的 --demo-bg-* 上，亮暗两档各自由 --list 混出来。 */
+const demoBgPicker = (): string =>
+  `<span class="swatchrow">${DEMO_BGS.map((bg) => {
+    const label = esc(t(DEMO_BG_LABEL[bg]));
+    return (
+      `<button class="swatch${store.demoBg === bg ? ' on' : ''}" data-set="demoBg" data-value="${bg}"` +
+      ` style="background: var(--demo-bg-${bg})" title="${label}" aria-label="${label}"` +
+      ` aria-pressed="${store.demoBg === bg}"></button>`
+    );
+  }).join('')}</span>`;
 
 /** 字体行：输入框可以手输，右边的箭头点名下拉；没装的族名照原样进 CSS，靠系统栈兜底。 */
 const fontRow = (): string => {
@@ -963,7 +977,7 @@ function editorModule(): ModuleSpec {
     name: t('编辑器'),
     icon: 'doc',
     blurb: t('哪些文件双击就进编辑页，打开时落在哪一态。'),
-    keys: ['editorMode', 'editorMaximize', 'editorFontSize', 'editorWrap', 'demoFontSize', 'doubleClickEdit', 'doubleClickPatterns'],
+    keys: ['editorMode', 'editorMaximize', 'editorFontSize', 'editorWrap', 'demoFontSize', 'demoBg', 'doubleClickEdit', 'doubleClickPatterns'],
     notes: [
       t('Markdown 才有预览与实时，其他文本只有源码编辑。外部编辑器在「应用与操作」里选，和这里互不影响。') +
         '<details class="extmore"><summary>' +
@@ -1048,6 +1062,13 @@ function editorModule(): ModuleSpec {
             control: () =>
               seg('demoFontSize', String(store.demoFontSize), DEMO_FONT_SIZES.map((size) => [String(size), String(size)])) +
               `<span class="val num">${store.demoFontSize}px</span>`,
+          },
+          {
+            kind: 'row',
+            keys: ['demoBg'],
+            title: t('演示背景'),
+            desc: t('演示铺满窗口时的纸面颜色；演示浮条里还能临时换，退出即回这一档。'),
+            control: () => demoBgPicker(),
           },
         ],
       },
@@ -1774,6 +1795,9 @@ export function applySetting(key: string, value: string): boolean {
       rebuild = true;
       break;
     }
+    case 'demoBg':
+      if (DEMO_BGS.includes(value as DemoBg)) store.demoBg = value as DemoBg;
+      break;
     default:
       return false;
   }

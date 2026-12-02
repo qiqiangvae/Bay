@@ -24,6 +24,11 @@ body {
 }
 :root {
   --bg: #f6f6f7; --bg-head: #ececee; --sidebar: #eeeef0; --list: #ffffff;
+  /* 演示模式的纸面：几档纯色。从 --list 混一点色相转出来，亮暗两套自动跟着 --list 走，不用每档再各写一遍亮/暗值。 */
+  --demo-bg-paper: var(--list);
+  --demo-bg-warm: color-mix(in srgb, var(--list) 78%, #b98a3c);
+  --demo-bg-mist: color-mix(in srgb, var(--list) 82%, #3f6fa8);
+  --demo-bg-graphite: color-mix(in srgb, var(--list) 78%, #5a5a64);
   --text: #1d1d1f; --dim: #6e6e73; --line: rgba(0, 0, 0, 0.09);
   /* 编辑页的缩进参考线（editor.ts 的 indentGuides）：一整列竖线，活动块那档浓一点 */
   --guide: rgba(0, 0, 0, 0.13); --guide-active: rgba(0, 0, 0, 0.24);
@@ -1912,6 +1917,15 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 /* 一块 Markdown 面板临时占满窗口，入口在工具区「演示」/ ⌘⇧P（demo.ts）。侧栏、顶栏、
    路径栏、状态栏与其它面板都让位；正文按 --demo-fs 放大，字号来自设置页与演示浮条。 */
 .win.demo { border-radius: 0; }
+/* 演示是一张铺满窗口的纸面：只分明暗，不跟皮肤走。玻璃的半透明与模糊、Islands 的卡片面和外框
+   都会让正文发虚或露边，所以窗口和面板一律压回不透明底色（--demo-bg 默认就是 --list，只随明暗换），
+   也不留边、不圆角。选择器带 :root[data-skin]，才压得过后面的皮肤块（applySkin 总会写 data-skin）。 */
+:root[data-skin] .win.demo { padding: 0; gap: 0; border-radius: 0; background: var(--demo-bg, var(--list)); }
+/* 纸色：设置页定的那一档，或浮条里临时换的那一档（demo.ts 写在窗口的 data-demobg 上）。 */
+.win.demo[data-demobg="paper"] { --demo-bg: var(--demo-bg-paper); }
+.win.demo[data-demobg="warm"] { --demo-bg: var(--demo-bg-warm); }
+.win.demo[data-demobg="mist"] { --demo-bg: var(--demo-bg-mist); }
+.win.demo[data-demobg="graphite"] { --demo-bg: var(--demo-bg-graphite); }
 .win.demo .sidebar,
 .win.demo .wtoolbar,
 .win.demo .status,
@@ -1927,7 +1941,14 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 .win.demo .cell.demo-path { flex: 1 1 100% !important; }
 .win.demo .pane:not(.demo) { display: none; }
 .win.demo .pane.demo,
-.win.demo .pane.demo.focused { border: 0; border-radius: 0; box-shadow: none; }
+.win.demo .pane.demo.focused {
+  background: var(--demo-bg, var(--list));
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+}
 /* 笔尖光标：26px、热点在笔尖，白色描边让深色正文上也看得清；按下拖动时笔尖换成强调色。 */
 .win.demo .ed-host { cursor: url("data:image/svg+xml,%3Csvg xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22 width%3D%2234%22 height%3D%2234%22 viewBox%3D%220 0 34 34%22%3E%3Cg transform%3D%22translate(4 4) rotate(45)%22%3E%3Cpath d%3D%22M0 0 L7.1 -3 L7.1 3 Z%22 fill%3D%22%231d1d1f%22 stroke%3D%22%23fff%22 stroke-width%3D%221.4%22 stroke-linejoin%3D%22round%22%2F%3E%3Crect x%3D%226.1%22 y%3D%22-3.5%22 width%3D%2216.5%22 height%3D%227%22 rx%3D%222.1%22 fill%3D%22%231d1d1f%22 stroke%3D%22%23fff%22 stroke-width%3D%221.4%22%2F%3E%3Crect x%3D%229.4%22 y%3D%22-2.9%22 width%3D%223.4%22 height%3D%225.8%22 fill%3D%22%232fa89a%22%2F%3E%3Cpath d%3D%22M1.6 0 L6.5 0%22 stroke%3D%22%23fff%22 stroke-width%3D%221.3%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") 4 4, default; }
 .win.demo.dragging .ed-host { cursor: url("data:image/svg+xml,%3Csvg xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22 width%3D%2234%22 height%3D%2234%22 viewBox%3D%220 0 34 34%22%3E%3Cg transform%3D%22translate(4 4) rotate(45)%22%3E%3Cpath d%3D%22M0 0 L7.1 -3 L7.1 3 Z%22 fill%3D%22%23c2410c%22 stroke%3D%22%23fff%22 stroke-width%3D%221.4%22 stroke-linejoin%3D%22round%22%2F%3E%3Crect x%3D%226.1%22 y%3D%22-3.5%22 width%3D%2216.5%22 height%3D%227%22 rx%3D%222.1%22 fill%3D%22%231d1d1f%22 stroke%3D%22%23fff%22 stroke-width%3D%221.4%22%2F%3E%3Crect x%3D%229.4%22 y%3D%22-2.9%22 width%3D%223.4%22 height%3D%225.8%22 fill%3D%22%232fa89a%22%2F%3E%3Cpath d%3D%22M1.6 0 L6.5 0%22 stroke%3D%22%23fff%22 stroke-width%3D%221.3%22%2F%3E%3C%2Fg%3E%3C%2Fsvg%3E") 4 4, default; }
@@ -1947,7 +1968,8 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 .win.demo .cm-line.cm-fence { font-size: 0.86em; line-height: 1.7; padding-left: 14px; }
 .win.demo .cm-line.cm-fence-mark { font-size: 0.7em; }
 .win.demo .cm-md-table table { font-size: 0.9em; }
-.win.demo .cm-md-table th { font-size: 0.82em; }
+/* 表头底色也钉在中性一档：--bg-head 是皮肤令牌（玻璃那套是透的、Islands 是卡片白）。 */
+.win.demo .cm-md-table th { background: var(--chip); font-size: 0.82em; }
 .win.demo .cm-md-table th, .win.demo .cm-md-table td { padding: 8px 12px; }
 /* 笔迹层：只画演示态的指针轨迹，不碰正文。 */
 .demo-trail { position: fixed; inset: 0; z-index: 50; width: 100%; height: 100%; pointer-events: none; }
@@ -1969,6 +1991,8 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 .demo-bar .tag { font-size: 10px; letter-spacing: 0.4px; color: rgba(255, 255, 255, 0.5); padding-right: 2px; }
 .demo-bar .b { width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 6px; background: rgba(255, 255, 255, 0.08); color: #fff; font: inherit; font-size: 12px; cursor: default; }
 .demo-bar .b:hover { background: rgba(255, 255, 255, 0.18); }
+/* 「背景」是一枚带字的按钮：A−/A+ 那两枚是 24px 方块，这里按文字撑宽 */
+.demo-bar .b.wide { width: auto; padding: 0 9px; font-size: 11.5px; letter-spacing: 0.2px; }
 .demo-bar .v { min-width: 42px; text-align: center; font: 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; color: #fff; }
 .demo-bar .exit { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border: 0; border-radius: 6px; background: rgba(255, 255, 255, 0.1); color: #fff; font: inherit; font-size: 11.5px; cursor: default; }
 .demo-bar .exit:hover { background: rgba(255, 255, 255, 0.2); }

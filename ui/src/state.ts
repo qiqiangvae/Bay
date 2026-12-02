@@ -14,6 +14,7 @@ import type {
   FileIconTheme,
   Entry,
   EditorMode,
+  DemoBg,
   FsError,
   GlassTier,
   ListColumn,
@@ -39,12 +40,12 @@ import type { SystemClip } from './clip';
 import { expand, pretty, samePath } from './format';
 import { TRANSLATE_LANGS, type TranslateLang } from './translate';
 import type { CompareLayout, ResultView } from './result';
-import { FILE_ICON_THEMES, SKINS, THEME_MODES } from './appearance';
+import { DEMO_BGS, FILE_ICON_THEMES, SKINS, THEME_MODES } from './appearance';
 import { isEditFamily, type EditFamily } from './textfile';
 import { displayedIds, ensureInvariants, isDirPage, makeWorkspace, normalizeGroupList, PALETTE, pageById, reconcilePlaceTabs } from './workspace';
 import type { PlaceTab } from './workspace';
 
-export { FILE_ICON_LABEL, FILE_ICON_THEMES, SKIN_LABEL, SKINS, THEME_LABEL, THEME_MODES } from './appearance';
+export { DEMO_BG_LABEL, DEMO_BGS, FILE_ICON_LABEL, FILE_ICON_THEMES, SKIN_LABEL, SKINS, THEME_LABEL, THEME_MODES } from './appearance';
 
 export const SORT_KEYS: SortKey[] = ['name', 'mtime', 'ctime', 'size', 'kind', 'ext'];
 /** 排序菜单与「默认排序」共用的文案；键与 SortKey 同名。 */
@@ -204,6 +205,8 @@ export type Store = {
   editorMaximize: boolean;
   /** 演示模式的正文字号（px）；设置页与演示里的 ⌘+ / ⌘− 共用。 */
   demoFontSize: number;
+  /** 演示模式铺满窗口的纸面颜色；设置页定默认，演示浮条里换的只影响那一次。 */
+  demoBg: DemoBg;
   /** 分栏时非焦点面板整体压暗的百分比（0–20）；暗色下按 PANE_DIM_DARK_RATIO 放大。 */
   paneDim: number;
   /** 新建面板区装什么；拿不到目录（焦点不是目录页 / 自定义路径不可用）时落欢迎页。 */
@@ -311,6 +314,7 @@ export const PREF_DEFAULTS = {
   editorWrap: true,
   editorMaximize: false,
   demoFontSize: DEMO_FONT_DEFAULT,
+  demoBg: 'paper',
   paneDim: PANE_DIM_DEFAULT,
   newGroupMode: 'current',
   newGroupPath: '',
@@ -667,6 +671,7 @@ export function serializeState() {
     editorWrap: store.editorWrap,
     editorMaximize: store.editorMaximize,
     demoFontSize: store.demoFontSize,
+    demoBg: store.demoBg,
     paneDim: store.paneDim,
     newGroupMode: store.newGroupMode,
     newGroupPath: pretty(store.newGroupPath, store.home),
@@ -970,6 +975,7 @@ export function restorePrefs(raw: unknown): boolean {
   // 同上：缺省是「关」，保持并排打开的老习惯。
   store.editorMaximize = data.editorMaximize === true;
   store.demoFontSize = clampDemoFontSize(data.demoFontSize);
+  store.demoBg = pick(DEMO_BGS, data.demoBg, 'paper');
   store.paneDim = clampPaneDim(data.paneDim);
   store.newGroupMode = pick(NEW_GROUP_MODES, data.newGroupMode, 'current');
   store.newGroupPath = typeof data.newGroupPath === 'string' ? expand(data.newGroupPath, store.home) : '';

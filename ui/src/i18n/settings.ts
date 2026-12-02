@@ -234,6 +234,11 @@ const en: Record<string, string | [string, string]> = {
   '演示模式字号': 'Demo Text Size',
   'Markdown 面板铺满窗口、放大正文时用；演示中 ⌘+ / ⌘− 也能调，两边共用这个值。': 'For a Markdown pane that fills the window with larger text; ⌘+ / ⌘− work in demo mode too and share this value.',
   '演示里正文的字号；标题、代码与表格按同一比例缩放。': 'Body text size in demo mode; headings, code and tables scale with it.',
+  '演示背景': 'Demo Background',
+  '演示铺满窗口时的纸面颜色；演示浮条里还能临时换，退出即回这一档。':
+    'Paper color when demo mode fills the window; the demo bar can change it for that session, and exiting returns to this one.',
+  '暖米': 'Warm Sand',
+  '雾蓝': 'Misty Blue',
 
   // 应用与操作
   '应用与操作': 'Apps & Actions',
