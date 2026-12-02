@@ -1740,6 +1740,13 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   border-radius: 12px;
   box-shadow: var(--island-shadow);
 }
+/* 这里的分栏是两张卡片，所以要有缝：6px（比窗口那档 --win-gap 的 8 紧一档），缝里就是窗口底色。
+   原生 / 玻璃的面板是铺满贴合的一整面，那条 1px 发丝线是它们的立面；这里有缝就不再画——
+   线会浮在缝正中，读起来是「缝里多了根线」。拖动时面板实时跟手，不需要指示线。
+   拖拽命中区还是 .grip::before 外扩 4px 的那 14px，手感不变。 */
+:root[data-skin="islands"] .split.h > .grip { width: 6px; }
+:root[data-skin="islands"] .split.v > .grip { height: 6px; }
+:root[data-skin="islands"] .split > .grip::after { display: none; }
 :root[data-skin="islands"] .status { background: transparent; border-top: 0; padding: 0 6px; }
 /* 岛式 / 玻璃里侧栏本身就是一张圆角卡片：浮层卡跟它同色、同圆角，才不是一块方角补丁 */
 :root[data-skin="islands"] .sb-peek { background: var(--island-card); border-radius: 12px; border-right: 0; }
