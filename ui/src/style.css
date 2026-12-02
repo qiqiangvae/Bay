@@ -1568,7 +1568,10 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 :root[data-skin="glass"] .seg button.on { background: rgba(0, 0, 0, 0.08); }
 :root[data-skin="glass"][data-theme="dark"] .seg { box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14); }
 :root[data-skin="glass"][data-theme="dark"] .seg button.on { background: rgba(255, 255, 255, 0.11); }
-/* 面板铺满、彼此无缝，.panes 的底色一点都不露了：不必再为「缝」铺一层 chrome 介质。 */
+/* 这层 chrome 介质不是给「缝」铺的：面板玻璃只有 27% 实，底色要垫在它下面。
+   去掉的话面板直接压在窗板（12%）上，设置页、文件列表会整片发灰、字压不住。
+   面板铺满之后它不再露边，只是垫背——所以和以前一样铺满整块。 */
+:root[data-skin="glass"] .panes { background: var(--glass-chrome); }
 /* 玻璃面板铺满之后就是窗板的下一层：只叠材质，不描边、不圆角、不投影——立面交给工具栏那条分隔线，
    四角交给窗口。窗内也一样不加高光：桌面压到深色时那 1px 白会成为区域之间的白线。 */
 :root[data-skin="glass"] .pane {
