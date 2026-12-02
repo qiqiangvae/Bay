@@ -187,6 +187,21 @@ describe('state.json', () => {
     expect(state.store.doubleClickPatterns).toBe('');
   });
 
+  it('打开编辑页时撑满面板区：读写与老存档兜底', () => {
+    const base = {
+      version: 1,
+      workspaces: [{ id: 'ws_max', name: '撑满', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ type: 'pane', page: 'p1' }], pages: [pages[0]] }],
+    };
+    expect(restore({ ...base, editorMaximize: true })).toBe(true);
+    expect(state.store.editorMaximize).toBe(true);
+    const saved = state.serializeState() as Record<string, unknown>;
+    expect(saved.editorMaximize).toBe(true);
+
+    // 老存档没有这个字段：按「关」，保持并排打开的老习惯。
+    expect(restore(base)).toBe(true);
+    expect(state.store.editorMaximize).toBe(false);
+  });
+
   it('新建面板区：模式与自定义路径读写、非法值兜底', () => {
     const base = {
       version: 1,

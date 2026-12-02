@@ -429,6 +429,18 @@ describe('各模块内容', () => {
     expect(html).toContain('data-editpats="1"');
     expect(html).toContain('<details class="extmore">');
     expect(html).toContain('Markdown');
+    expect(html).toContain('打开编辑页时撑满面板区');
+    expect(html).toContain('data-toggle="editorMaximize"');
+  });
+
+  it('编辑器：打开编辑页时撑满面板区可开关', () => {
+    settings.setSettingsModule('editor');
+    state.store.editorMaximize = false;
+    settings.toggleSetting('editorMaximize');
+    expect(state.store.editorMaximize).toBe(true);
+    expect(settings.settingsPaneHTML('p_settings')).toMatch(/class="switch on"[^>]*data-toggle="editorMaximize"/);
+    settings.toggleSetting('editorMaximize');
+    expect(state.store.editorMaximize).toBe(false);
   });
 
   it('外部应用与冲突处理；未检测到时给提示', async () => {

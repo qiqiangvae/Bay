@@ -207,6 +207,9 @@ const en: Record<string, string | [string, string]> = {
   '内置编辑器': 'Built-in Editor',
   '打开 Markdown 时的模式': 'Mode When Opening Markdown',
   '新开编辑页的默认形态；之后在面板工具区切换只作用于那一块。': 'The default for new editor panes; switching in a pane’s toolbar affects only that pane.',
+  '打开编辑页时撑满面板区': 'Fill Pane Group When Opening the Editor',
+  '打开文本文件进编辑页时，自动把它所在的面板区撑满，同区其它面板先藏起来；面板头点「恢复分栏」或「已隐藏 N 块」随时恢复。':
+    'Opening a text file in the editor fills its pane group and hides the other panes in it; restore them anytime with “Restore Split” or the “N hidden” chip in the pane header.',
   '正文字号': 'Body Text Size',
   '源码与 Markdown 正文共用一个档位；等宽部分跟着小 1px。': 'Source and Markdown body share one setting; monospace text is 1px smaller.',
   '长行自动折行': 'Wrap Long Lines',

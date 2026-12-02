@@ -8,7 +8,7 @@ import { activateGroup, makeWorkspace } from '../src/workspace';
 };
 
 const { store } = await import('../src/state');
-const { clearMaximize, maximizedPane, moveMaximize, paneChromeHTML, toggleMaximize } =
+const { clearMaximize, ensureMaximized, maximizedPane, moveMaximize, paneChromeHTML, toggleMaximize } =
   await import('../src/panehead');
 
 const pane = (page: string) => ({ type: 'pane', page }) as const;
@@ -54,6 +54,18 @@ describe('面板区撑满', () => {
     expect(maximizedPane()).toBe(b);
     // 已经是这一块了：不动
     expect(moveMaximize(b)).toBe(false);
+    expect(maximizedPane()).toBe(b);
+  });
+
+  it('打开编辑页时撑满：每次调用都保证在那块，不会把自己收回去', () => {
+    const [a, b] = store.workspaces[0].pages.map((page) => page.id);
+    ensureMaximized(a);
+    expect(maximizedPane()).toBe(a);
+    // 第二次打开同一个文件 / 另一条路再走一次：已经在撑满，就不再 toggle
+    ensureMaximized(a);
+    expect(maximizedPane()).toBe(a);
+    // 撑满着的时候打开另一块的编辑页：撑满跟过去
+    ensureMaximized(b);
     expect(maximizedPane()).toBe(b);
   });
 

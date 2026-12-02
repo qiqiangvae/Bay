@@ -184,6 +184,8 @@ export type Store = {
   editorMode: EditorMode;
   editorFontSize: number;
   editorWrap: boolean;
+  /** 打开编辑页时自动撑满所在面板区；只作用于打开动作，撑满本身仍是运行态、不落盘。 */
+  editorMaximize: boolean;
   /** 演示模式的正文字号（px）；设置页与演示里的 ⌘+ / ⌘− 共用。 */
   demoFontSize: number;
   /** 新建面板区装什么；拿不到目录（焦点不是目录页 / 自定义路径不可用）时落欢迎页。 */
@@ -287,6 +289,7 @@ export const PREF_DEFAULTS = {
   editorMode: 'edit',
   editorFontSize: EDITOR_FONT_DEFAULT,
   editorWrap: true,
+  editorMaximize: false,
   demoFontSize: DEMO_FONT_DEFAULT,
   newGroupMode: 'current',
   newGroupPath: '',
@@ -636,6 +639,7 @@ export function serializeState() {
     editorMode: store.editorMode,
     editorFontSize: store.editorFontSize,
     editorWrap: store.editorWrap,
+    editorMaximize: store.editorMaximize,
     demoFontSize: store.demoFontSize,
     newGroupMode: store.newGroupMode,
     newGroupPath: pretty(store.newGroupPath, store.home),
@@ -935,6 +939,8 @@ export function restorePrefs(raw: unknown): boolean {
     : EDITOR_FONT_DEFAULT;
   // 老 state.json 没有这个字段：缺省是「开」，与默认值一致。
   store.editorWrap = data.editorWrap !== false;
+  // 同上：缺省是「关」，保持并排打开的老习惯。
+  store.editorMaximize = data.editorMaximize === true;
   store.demoFontSize = clampDemoFontSize(data.demoFontSize);
   store.newGroupMode = pick(NEW_GROUP_MODES, data.newGroupMode, 'current');
   store.newGroupPath = typeof data.newGroupPath === 'string' ? expand(data.newGroupPath, store.home) : '';
