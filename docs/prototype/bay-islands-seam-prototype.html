@@ -4,9 +4,11 @@
   现在：面板是圆角卡片（12px 圆角、0.5px 描边、投影），但两块之间是 0——沿用 ADR-0004 给
         原生 / 玻璃定的「面板铺满、彼此无缝」。于是两枚圆角相贴，缝里是两条描边叠成 1px，
         顶边和底边各露一小块窗口底色。
-  方案：分栏缝 = var(--win-gap)（Islands 里是 8px），跟窗口其它三处缝（窗内边距、侧栏↔主区、
-        工具栏↔面板区）同档；缝里铺窗口底色，原本那条发丝线不再画。拖拽命中区不变。
-  样式直接吃 ../../ui/src/style.css（所以「现在」永远是当前实现）；方案只在本页 .seam 覆盖里，
+  方案：分栏缝给一档缝宽（候选 4 / 6 / 8），缝里铺窗口底色，那条 1px 的发丝线不再画；
+        拖拽命中区不变。
+  结论：2026-12-02 定 6px 并已落地（style.css 的 Islands 块）。本页按钮仍能复现落地前的 0 缝
+        与其它两档，留作设计对照。
+  样式直接吃 ../../ui/src/style.css（所以「现在」就是当前实现）；对照只在本页覆盖里，
   不改 app 的样式表。图标取自 ui/src/icons.ts / fileicons.ts。
 -->
 <html lang="zh-CN" data-theme="light" data-skin="islands">
@@ -77,16 +79,17 @@
   .demo .note { padding-right: 10px; color: rgba(255, 255, 255, .42); }
 
   /* ============================================================
-     方案：Islands 的分栏缝给一档缝宽，候选 4 / 6 / 8（默认 6）
+     对照：缝宽 4 / 6 / 8（6 已落地，见 style.css 的 Islands 块）
      ============================================================ */
-  /* 面板是卡片，卡片之间就得有缝：现在两块贴在一起，两枚 12px 圆角相交处能露出窗口底色。
-     缝里铺的就是窗口底色（.panes 在 Islands 下是透明的），所以拖拽时缝不会变色。
+  /* 面板是卡片，卡片之间就得有缝：落地前两块贴在一起，两枚 12px 圆角相交处会露出窗口底色。
+     缝里铺的就是窗口底色（.panes 在 Islands 下是透明的），所以拖拽时缝不变色。
      命中区仍由 .grip::before 的 ·4px 外扩提供，拖动手感不变。 */
   html[data-skin="islands"] body.seam .split.h > .grip { width: var(--seam); }
   html[data-skin="islands"] body.seam .split.v > .grip { height: var(--seam); }
-  /* 有缝了，那条 1px 发丝线就不再画：它会浮在缝正中，读起来是「缝里多了根线」 */
-  html[data-skin="islands"] body.seam .split > .grip::after { opacity: 0; }
-  /* 无边框的两枚圆角相贴时，卡片描边会叠成 1px；有缝之后各画各的 0.5px，不用再补。 */
+  /* 落地后 base 就是 6，这里把落地前的 0 缝连同那条发丝线还原出来，留作对照 */
+  html[data-skin="islands"] body.zero .split.h > .grip { width: 0; }
+  html[data-skin="islands"] body.zero .split.v > .grip { height: 0; }
+  html[data-skin="islands"] body.zero .split > .grip::after { display: block; }
 
 </style>
 </head>
@@ -348,7 +351,7 @@
       <button data-t="light" class="on">亮</button>
       <button data-t="dark">暗</button>
     </div>
-    <span class="note">窗口其它三处缝是 8；这里比它紧一档。深色下圆角相交处更看得出来</span>
+    <span class="note">已落地 6px；0 复现落地前的样子，4 / 8 是对照</span>
   </div>
 
 <script>
@@ -359,6 +362,7 @@
   const themes = [...document.querySelectorAll('#themes button')];
   function variant(v) {
     document.body.classList.toggle('seam', v !== '0');
+    document.body.classList.toggle('zero', v === '0');
     document.body.style.setProperty('--seam', `${v}px`);
     sws.forEach((b) => b.classList.toggle('on', b.dataset.v === v));
   }
