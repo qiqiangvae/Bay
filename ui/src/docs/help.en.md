@@ -77,7 +77,7 @@ Markdown-only (does not collide with the keys above):
 | **⌫** | Remove line-leading markup |
 | **Tab** / **⇧Tab** | Indent / outdent |
 
-**⌘I** belongs to the editor's “select parent syntax node” (outside the editor it still opens the Inspector), so italic moved to **⇧⌘I**; **⌘1–9** switches pane groups in the window, so headings moved to **⌘⌥1–6**. The pane menu item **Editor Shortcuts** is this same table.
+**⌘I** belongs to the editor's “select parent syntax node” (outside the editor it still opens the Inspector), so italic moved to **⇧⌘I**; **⌘1–9** switches pane groups in the window, so headings moved to **⌘⌥1–6**. The **?** button in the editor's bottom-right corner opens this same table.
 
 ## Agent pane
 

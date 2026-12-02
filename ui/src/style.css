@@ -1808,6 +1808,18 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 .ed-bar .seg button { height: 21px; min-width: 0; padding: 0 8px; font-size: 11.5px; }
 /* 正文与大纲并列：大纲是运行期的窄栏，收起时不占位。 */
 .ed-main { flex: 1; min-height: 0; display: flex; }
+/* 右下角常驻的「?」：不占工具区一个位置，开的就是快捷键速查那张表。
+   底不透明才压得住正文；默认压一档透明度，免得在阅读区抢眼。 */
+.ed-keys {
+  position: absolute; right: 14px; bottom: 13px; z-index: 3;
+  width: 26px; height: 26px; padding: 0; border-radius: 50%;
+  border: 0.5px solid var(--line); background: var(--list); color: var(--dim);
+  font: inherit; font-size: 13px; line-height: 1; cursor: default;
+  box-shadow: 0 1px 5px rgba(0, 0, 0, 0.14); opacity: 0.72;
+  transition: opacity var(--d1) var(--ease), background-color var(--d1) var(--ease), color var(--d1) var(--ease);
+}
+.ed-keys:hover { opacity: 1; background: var(--hover); color: var(--text); }
+.ed-keys:focus-visible { opacity: 1; outline: 2px solid var(--accent); outline-offset: 2px; }
 .ed-outline {
   flex: none; width: 186px; min-height: 0; overflow: auto; padding: 10px 6px 40px;
   border-left: 0.5px solid var(--line); background: var(--list);
@@ -2041,6 +2053,7 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 .win.demo .pane.demo .pathbar,
 .win.demo .pane.demo .ed-banner,
 .win.demo .pane.demo .ed-find,
+.win.demo .pane.demo .ed-keys,
 .win.demo .pane.demo .ed-outline { display: none; }
 .win.demo .panes { padding: 0; gap: 0; }
 /* 多面板时分栏用的是 .cell + .grip：只藏 .pane 会让空 cell 还占着位置，

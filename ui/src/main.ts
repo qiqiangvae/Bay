@@ -3871,12 +3871,6 @@ function runMenu(run: MenuRun, arg: string | undefined, pageId: string): void {
     case 'demoMode':
       toggleDemo(pageId);
       return;
-    case 'editorKeys': {
-      // 从面板菜单进来：贴着「更多」那枚按钮开，浮层自己处理外部点击与 Esc。
-      const anchor = document.querySelector<HTMLElement>(`.pane[data-pane="${CSS.escape(pageId)}"] [data-pact="more"]`);
-      if (anchor) showEditorKeys(anchor, isMarkdownName(pagePath));
-      return;
-    }
     case 'formatMarkdown':
       formatMarkdownDoc(pageId);
       return;
@@ -4131,6 +4125,11 @@ function editorAction(pageId: string, action: string, anchor: HTMLElement): void
     // 同一个入口按文件类型分派：JSON 重排缩进，Markdown 整理空白与表格。
     if (isJsonName(page.path)) formatJson(pageId);
     else formatMarkdownDoc(pageId);
+    return;
+  }
+  if (action === 'ed-keys') {
+    // 右下角那枚「?」：贴着它开，浮层自己往上翻、处理外部点击与 Esc。
+    showEditorKeys(anchor, isMarkdownName(page.path));
     return;
   }
   if (action === 'ed-outline') {

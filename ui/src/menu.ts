@@ -273,14 +273,12 @@ export function paneMenu(c: MenuContext): MenuNode[] {
       c.page.kind === 'editor'
         ? [item('zoomIn', c), item('zoomOut', c), item('zoomReset', c)].filter((node): node is MenuNode => !!node)
         : [];
-    // 编辑页多一条「快捷键…」：开一个小浮层就地速查，和帮助页同一份口径。
-    const keys = c.page.kind === 'editor' ? item('editorKeys', c) : null;
     return groups(
       [demo, ...sessions, item('newGroup', c), item('single', c)],
       format ? [format] : [],
       zoom,
       [item('closeTab', c)],
-      [keys, item('help', c), item('changelog', c)],
+      [item('help', c), item('changelog', c)],
     );
   }
   const path = c.page.path;

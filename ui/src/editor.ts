@@ -213,6 +213,7 @@ export function editorPaneHTML(page: Page): string {
         <div class="ed-host mono" data-edhost="${page.id}"></div>
         <nav class="ed-outline" aria-label="${t('大纲')}"${outlineOpen.has(page.id) ? '' : ' hidden'}></nav>
       </div>
+      <button class="ed-keys" data-pact="ed-keys" title="${t('编辑页快捷键')}" aria-label="${t('编辑页快捷键')}">?</button>
     </section>`;
 }
 

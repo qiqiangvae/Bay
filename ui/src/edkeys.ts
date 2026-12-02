@@ -1,7 +1,7 @@
 import { t } from './i18n';
 
 /**
- * 编辑页快捷键速查：面板菜单「编辑页快捷键」开的小浮层。
+ * 编辑页快捷键速查：右下角常驻的「?」开的小浮层（`editor.ts` 里那枚按钮）。
  *
  * 只列当前上下文能用的键：通用编辑、Markdown 专用、窗口回落。
  * 说明文档是 `docs/help.md` 的「编辑页里的键」，两处口径要一起改。
@@ -70,9 +70,11 @@ export function closeEditorKeys(restoreFocus = false): void {
   anchorEl = null;
 }
 
-/** 贴着锚点开；越出视口就夹回来。已经开着就先关（同一入口不会叠两层）。 */
+/** 贴着锚点开；越出视口就夹回来。同一个入口再点一次就收起（它是常驻按钮，不是菜单）。 */
 export function showEditorKeys(anchor: HTMLElement, markdown: boolean): void {
-  closeEditorKeys();
+  const same = pop !== null && anchorEl === anchor;
+  closeEditorKeys(same);
+  if (same) return;
   const el = document.createElement('div');
   el.className = 'keypop';
   el.setAttribute('role', 'dialog');
@@ -97,7 +99,9 @@ export function showEditorKeys(anchor: HTMLElement, markdown: boolean): void {
   el.focus();
 
   const onPointer = (event: PointerEvent): void => {
-    if (!el.contains(event.target as Node)) closeEditorKeys();
+    // 点开它那枚按钮交给 click 走开关：在 pointerdown 里先关一次会闪一下再重开。
+    if (event.target === anchorEl || el.contains(event.target as Node)) return;
+    closeEditorKeys();
   };
   const onKey = (event: KeyboardEvent): void => {
     if (event.key !== 'Escape') return;
