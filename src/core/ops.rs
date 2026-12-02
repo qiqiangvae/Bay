@@ -63,6 +63,8 @@ pub enum OpRequest {
     #[serde(rename_all = "camelCase")]
     Mkdir { dir: String, name: String },
     #[serde(rename_all = "camelCase")]
+    MakeFile { dir: String, name: String },
+    #[serde(rename_all = "camelCase")]
     Trash { paths: Vec<String> },
     #[serde(rename_all = "camelCase")]
     Compress { sources: Vec<String>, dest_dir: String },
@@ -513,6 +515,7 @@ pub fn execute(request: OpRequest, ctx: &OpCtx) -> Result<Vec<String>, OpFailure
         } => transfer(sources, dest_dir, policy, ctx, true),
         OpRequest::Rename { path, new_name } => no_partial(rename(&path, &new_name)),
         OpRequest::Mkdir { dir, name } => no_partial(mkdir(&dir, &name)),
+        OpRequest::MakeFile { dir, name } => no_partial(make_file(&dir, &name)),
         OpRequest::Trash { paths } => trash(&paths, ctx),
         OpRequest::Compress { sources, dest_dir } => {
             no_partial(crate::core::archive::compress(&sources, &dest_dir, ctx))
@@ -659,6 +662,25 @@ fn mkdir(dir: &str, name: &str) -> Result<Vec<String>, FsError> {
         ));
     }
     fs::create_dir(&target).map_err(|e| FsError::from_io(&e, target.to_str()))?;
+    Ok(vec![target.to_string_lossy().to_string()])
+}
+
+/// 新建空文件：`create_new` 保证不覆盖已有条目、也不跟着符号链接写出去，撞名字就报 Busy。
+fn make_file(dir: &str, name: &str) -> Result<Vec<String>, FsError> {
+    crate::core::pathutil::validate_name(name)?;
+    let target = Path::new(dir).join(name);
+    if fs::symlink_metadata(&target).is_ok() {
+        return Err(FsError::new(
+            ErrorCode::Busy,
+            t("「{name}」已存在", &[("name", name)]),
+            target.to_str(),
+        ));
+    }
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&target)
+        .map_err(|e| FsError::from_io(&e, target.to_str()))?;
     Ok(vec![target.to_string_lossy().to_string()])
 }
 
@@ -1088,6 +1110,33 @@ mod tests {
             })
             .unwrap_err();
         assert_eq!(err.code, ErrorCode::Busy);
+    }
+
+    #[test]
+    fn make_file_creates_empty_and_rejects_duplicates() {
+        let tmp = tempfile::tempdir().unwrap();
+        let h = Harness::new();
+        let created = h
+            .run(OpRequest::MakeFile {
+                dir: tmp.path().to_string_lossy().to_string(),
+                name: "未命名.txt".into(),
+            })
+            .unwrap();
+        let path = tmp.path().join("未命名.txt");
+        assert_eq!(created, vec![path.to_string_lossy().to_string()]);
+        assert_eq!(fs::read(&path).unwrap(), b"");
+        assert!(fs::symlink_metadata(&path).unwrap().is_file());
+        fs::write(&path, b"keep").unwrap();
+
+        let err = h
+            .run(OpRequest::MakeFile {
+                dir: tmp.path().to_string_lossy().to_string(),
+                name: "未命名.txt".into(),
+            })
+            .unwrap_err();
+        assert_eq!(err.code, ErrorCode::Busy);
+        // 撞名字不能把已有内容截断。
+        assert_eq!(fs::read_to_string(&path).unwrap(), "keep");
     }
 
     #[test]

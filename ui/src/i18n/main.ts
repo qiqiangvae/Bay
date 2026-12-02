@@ -67,6 +67,7 @@ const en: Record<string, string | [string, string]> = {
   '先按 Esc 退出搜索再{what}': 'Press Esc to leave Search first, then {what}',
   '做这个操作': 'that action',
   '未命名文件夹': 'untitled folder',
+  '未命名': 'untitled',
   '{label}中': '{label}…',
   '{label}已取消': '{label} cancelled',
   '{label}失败': '{label} failed',

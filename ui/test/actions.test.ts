@@ -78,6 +78,7 @@ describe('动作可用性', () => {
     // 以面板目录为目标的动作在搜索态不出现。
     expect(enabled('paste', ctx({ search: true, clip: 2 }))).toBe(false);
     expect(enabled('newFolder', ctx({ search: true }))).toBe(false);
+    expect(enabled('newFile', ctx({ search: true }))).toBe(false);
     expect(enabled('filter', ctx({ search: true }))).toBe(false);
     // 空选中：依赖选中项的动作都不可用。
     const empty = ctx({ search: true });
@@ -112,6 +113,7 @@ describe('动作可用性', () => {
     for (const id of [
       'copyPath',
       'newFolder',
+      'newFile',
       'rename',
       'trash',
       'copyTo',
@@ -206,7 +208,7 @@ function wacts(html: string): string[] {
 }
 
 const DIR_ORDER = [
-  'newFolder', 'rename', 'trash', 'copyPath',
+  'newFolder', 'newFile', 'rename', 'trash', 'copyPath',
   'copyTo', 'transfer',
   'splitRow', 'splitCol',
   'openTerminal', 'openEditor', 'openAgent',
@@ -247,7 +249,7 @@ describe('窗口工具栏', () => {
 
   it('渲染出来的按钮都有图标；只在菜单里的动作不需要图标', () => {
     for (const id of [
-      'newFolder', 'rename', 'trash', 'copyPath', 'copyTo', 'splitRow', 'splitCol',
+      'newFolder', 'newFile', 'rename', 'trash', 'copyPath', 'copyTo', 'splitRow', 'splitCol',
       'openTerminal', 'openEditor', 'openAgent', 'toggleDark', 'sort', 'hidden', 'refresh',
     ] as const) {
       expect(ACTIONS[id].icon).toBeTypeOf('function');

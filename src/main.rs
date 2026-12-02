@@ -99,6 +99,7 @@ fn build_menu(app: &AppHandle) -> tauri::Result<()> {
 
     let file_menu = SubmenuBuilder::new(app, tx.file)
         .item(&plain(app, "app:new-folder", tx.new_folder)?)
+        .item(&plain(app, "app:new-file", tx.new_file)?)
         .item(&plain(app, "app:new-group", tx.new_group)?)
         .separator()
         .item(&plain(app, "app:open", tx.open)?)

@@ -208,6 +208,7 @@ export type OpRequest =
   | { kind: 'move'; sources: string[]; destDir: string; policy: ConflictPolicy }
   | { kind: 'rename'; path: string; newName: string }
   | { kind: 'mkdir'; dir: string; name: string }
+  | { kind: 'makeFile'; dir: string; name: string }
   | { kind: 'trash'; paths: string[] }
   | { kind: 'compress'; sources: string[]; destDir: string }
   | { kind: 'extract'; archive: string };

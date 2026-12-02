@@ -41,11 +41,16 @@ describe('撤销：由操作反推反向指令', () => {
     });
   });
 
-  it('新建文件夹：移进废纸篓', () => {
-    const op: OpRequest = { kind: 'mkdir', dir: '/src', name: '未命名文件夹' };
-    expect(buildUndo(op, ['/src/未命名文件夹'])).toEqual({
+  it('新建文件夹 / 新建文件：移进废纸篓', () => {
+    const folder: OpRequest = { kind: 'mkdir', dir: '/src', name: '未命名文件夹' };
+    expect(buildUndo(folder, ['/src/未命名文件夹'])).toEqual({
       label: '已撤销新建',
       inverse: { kind: 'trash', paths: ['/src/未命名文件夹'] },
+    });
+    const file: OpRequest = { kind: 'makeFile', dir: '/src', name: '未命名.txt' };
+    expect(buildUndo(file, ['/src/未命名.txt'])).toEqual({
+      label: '已撤销新建',
+      inverse: { kind: 'trash', paths: ['/src/未命名.txt'] },
     });
   });
 

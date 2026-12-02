@@ -267,7 +267,10 @@ export function emptyHTML(view: PageView, tiles = false, trashPath?: string): st
   return `<div class="emptywrap">
       <span class="bigico">${I.folder}</span>
       <p>${t('这个文件夹是空的')}</p>
-      <button class="pbtn primary" data-empty-new="1">${t('新建文件夹')}</button>
-      <span class="sc">⌘⇧N</span>
+      <div class="acts">
+        <button class="pbtn primary" data-empty-new="folder">${t('新建文件夹')}</button>
+        <button class="pbtn" data-empty-new="file">${t('新建文件')}</button>
+      </div>
+      <span class="sc">⌘⇧N　⌘N</span>
     </div>`;
 }
