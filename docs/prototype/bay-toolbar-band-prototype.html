@@ -56,7 +56,7 @@ label.chk { display: flex; align-items: center; gap: 6px; font-size: 11.5px; col
 .ws-title { justify-content: flex-start; }
 
 /* ② 工具栏：最右一格是搜索（和五组一样套一枚胶囊），最左一格收起态时是展开按钮。 */
-.wtoolbar .tbsearch { width: auto; display: flex; align-items: center; gap: 6px; padding: 0 9px 0 7px;
+.wtoolbar .tbsearch { width: 200px; display: flex; align-items: center; gap: 6px; padding: 0 9px 0 7px;
   color: var(--dim); font-size: 12px; }
 .tbsearch:hover { color: var(--text); }
 .tbsearch .tx { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -78,14 +78,16 @@ label.chk { display: flex; align-items: center; gap: 6px; font-size: 11.5px; col
    阈值按实测宽度定（常规档六格合计 789，紧凑档更窄），每一档都留 ~80px 余量；
    以后增删按钮要照着重新量：拉一遍滑块就能看出哪一档开始挤。 */
 .wtoolbar { container-type: inline-size; }
-@container (max-width: 860px) { .tg[data-g="split"] { display: none; } }
-@container (max-width: 750px) { .tg[data-g="move"] { display: none; } }
-@container (max-width: 680px) { .tg[data-g="open"] { display: none; } }
-/* 显示组先瘦身而不是整组退场：排序 / 隐藏文件 / 简介都还有面板菜单与快捷键，
-   刷新与视图分段是窄窗里唯一还值得直接点的两样。 */
-@container (max-width: 580px) {
+@container (max-width: 940px) { .tg[data-g="split"] { display: none; } }
+@container (max-width: 880px) { .tg[data-g="move"] { display: none; } }
+@container (max-width: 820px) { .tg[data-g="open"] { display: none; } }
+/* 显示组先瘦身而不是整组退场：排序 / 隐藏文件 / 简介都还有面板菜单与快捷键。 */
+@container (max-width: 700px) {
   .wtoolbar [data-wact="sort"], .wtoolbar [data-wact="hidden"], .wtoolbar [data-wact="inspector"] { display: none; }
 }
+/* 再窄就把视图分段也收掉（显示方式在面板菜单里）：显示组只剩刷新，
+   文件组（新建 / 改名 / 删除）留到最后一档——那是窄窗里最还会直接点的。 */
+@container (max-width: 560px) { .tg[data-g="view"] .seg.inbar { display: none; } }
 @container (max-width: 420px) { .tg[data-g="file"] { display: none; } }
 
 .notes { margin-top: 16px; font-size: 12px; line-height: 1.75; color: rgba(255,255,255,.62); max-width: 900px; }
@@ -123,7 +125,7 @@ label.chk { display: flex; align-items: center; gap: 6px; font-size: 11.5px; col
         </div>
         <div class="wsrow">
           <div id="wsbar">
-            <div class="ws-inline" id="wsdots"></div>
+            <div class="ws-inline" id="wsdots"><button class="space-dot on" style="--c:#0a6cff;opacity:1"></button><button class="space-dot" style="--c:#bf5af2;opacity:.5"></button><button class="space-dot" style="--c:#ff9f0a;opacity:.38"></button></div>
             <button class="ws-title" data-act="wsmenu"><span class="ws-name">Aurora</span><span class="ws-chev"><svg class="g" viewBox="0 0 16 16"><path d="M3.6 6 8 10.4 12.4 6"/></svg></span></button>
           </div>
         </div>
@@ -163,10 +165,6 @@ label.chk { display: flex; align-items: center; gap: 6px; font-size: 11.5px; col
       </div></div>
 
       <div class="ws-switch">
-        <span class="ws-dots">
-          <button class="space-dot on" style="--c:#0a6cff"></button>
-          <button class="space-dot" style="--c:#bf5af2"></button>
-        </span>
         <span class="ws-side gear-side">
           <span class="ws-tools"><button class="space-gear"><svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M12.5 3.5l-1.1 1.1M4.6 11.4l-1.1 1.1"/></svg></button></span>
           <button class="space-gear"><svg class="g" viewBox="0 0 16 16"><rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M1.9 5.9h12.2M1.9 10.1h12.2"/></svg></button>
@@ -263,7 +261,7 @@ label.chk { display: flex; align-items: center; gap: 6px; font-size: 11.5px; col
 </div>
 
 <div class="notes">
-  <b>① 搜索进工具栏最右端</b>：它和五组一样套一枚胶囊，读起来是「第六组」，而不是漂在侧栏里的一条输入框。窗口变窄时它<b>不</b>瘦成图标——藏的是组，搜索一直是完整的那一枚（图标 + 搜索 + <code>⇧⇧</code>），所以任何宽度下点它的手感都一样。
+  <b>① 搜索进工具栏最右端</b>：它和五组一样套一枚胶囊，读起来是「第六组」，而不是漂在侧栏里的一条输入框。<b>200px 宽</b>（原来侧栏里那条是满宽 226，工具栏里宽 200 读起来还是「一条搜索框」而不是一枚按钮）；窗口变窄时它<b>不</b>瘦成图标——藏的是组，搜索一直是完整的那一枚（图标 + 搜索 + <code>⇧⇧</code>），所以任何宽度下点它的手感都一样。
   <ul>
     <li>侧栏顶部少一条 33px 的行，标签列表整体上移；搜索与「命令面板」从此只有一个位置，不再有「侧栏一条 + 收起态方块」两种形态。</li>
     <li>收起上下栏（<code>hideChrome</code>）时工具栏整条不在，搜索也一起让位——那条模式下本来就要把整条 chrome 让给内容，<code>⇧⇧</code> 仍然直接呼出命令面板。</li>
@@ -279,8 +277,8 @@ label.chk { display: flex; align-items: center; gap: 6px; font-size: 11.5px; col
 
   <b>③ 窄窗逐级让位</b>：量的是「工具栏这条里真正能给按钮的宽度」——工具栏自己当容器，展开态跟着侧栏宽度变、收起态还要扣掉让开交通灯的 78px，两种形态同一组阈值就都对得上。原来 860 是最小窗宽、工具栏刚好占满、零余量；现在按「这件事在窄窗里还剩多少意义」排序退场：最小窗宽从 <b>860 降到 720</b>（再往下工具栏还撑得住，但列表四列会在 720 以下横滚，那不是这次要动的）。
   <ul>
-    <li>工具栏可用宽 <b>≤860</b> 藏分栏（窗口都这么窄了还分什么栏） · <b>≤750</b> 藏搬运（只有一个面板区时它本来就是灰的） · <b>≤680</b> 藏打开（终端 / 编辑器 / Agent 在行菜单与 <code>⇧⇧</code> 里都有） · <b>≤580</b> 显示组瘦身（只留刷新 + 视图，排序 / 隐藏文件 / 简介进面板菜单与快捷键） · <b>≤420</b> 藏文件（新建 / 改名 / 删除在面板菜单、行菜单与快捷键里都有）。</li>
-    <li>顺序不是随便排的：越靠前退场的，是在小窗口里越没意义或在别处越容易找到的。文件组的 <b>新建 / 改名 / 删除</b> 撑到最后才退——它和刷新、视图是窄窗里真正还会直接点的；720 最小窗宽下正是「文件 + 刷新 + 视图 + 完整搜索」这一档。</li>
+    <li>工具栏可用宽 <b>≤940</b> 藏分栏（窗口都这么窄了还分什么栏） · <b>≤880</b> 藏搬运（只有一个面板区时它本来就是灰的） · <b>≤820</b> 藏打开（终端 / 编辑器 / Agent 在行菜单与 <code>⇧⇧</code> 里都有） · <b>≤700</b> 显示组瘦身（排序 / 隐藏文件 / 简介收进面板菜单与快捷键，只留刷新 + 视图） · <b>≤560</b> 视图分段也收掉（显示方式在面板菜单里，显示组只剩刷新） · <b>≤420</b> 藏文件（新建 / 改名 / 删除在面板菜单、行菜单与快捷键里都有）。</li>
+    <li>顺序不是随便排的：越靠前退场的，是在小窗口里越没意义或在别处越容易找到的。文件组的 <b>新建 / 改名 / 删除</b> 撑到最后才退——它是窄窗里最还会直接点的；720 最小窗宽下是「文件 + 刷新 + 完整搜索」这一档，视图分段从 <b>≤560</b> 起就收进了面板菜单。</li>
     <li>每一级都不是「裁掉一半」：整组一起退场，按钮不会压在边缘被切一半。</li>
   </ul>
 
@@ -325,8 +323,9 @@ function paint() {
     .filter((el) => el.dataset.g !== 'search' && el.getBoundingClientRect().width === 0)
     .map((el) => NAMES[el.dataset.g]);
   const slim = win.querySelector('[data-wact="sort"]').getBoundingClientRect().width === 0;
+  const noSeg = win.querySelector('.tg[data-g="view"] .seg').getBoundingClientRect().width === 0;
   hid.innerHTML = `现在藏起来的：<em>${gone.length ? gone.join(' · ') : '没有'}</em>` +
-    `　显示组：<em>${slim ? '只剩刷新 + 视图' : '完整'}</em>`;
+    `　显示组：<em>${noSeg ? '只剩刷新' : slim ? '只剩刷新 + 视图' : '完整'}</em>`;
 }
 
 document.getElementById('mode').addEventListener('click', (ev) => {
