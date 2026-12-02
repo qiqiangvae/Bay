@@ -458,6 +458,8 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
   pointer-events: none;
   background: var(--accent);
 }
+/* 位置是设置项（默认下面）：上面那一档贴着工具栏的分界线，仍然只标「键盘在哪」 */
+:root[data-pane-bar="top"] .split .pane.focused::after { top: 0; bottom: auto; }
 .split { display: flex; flex: 1; min-width: 0; min-height: 0; }
 .split.h { flex-direction: row; }
 .split.v { flex-direction: column; }
