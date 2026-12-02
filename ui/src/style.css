@@ -919,6 +919,10 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
    框必须跟指针 1:1 走，所以不给它任何过渡。 */
 .marq { position: absolute; left: 0; top: 0; pointer-events: none; border-radius: 3px; background: var(--accent-soft); border: 1px solid var(--accent); box-shadow: 0 0 0 1px var(--marq-halo); z-index: 1; }
 .row { position: absolute; left: 0; right: 0; display: grid; grid-template-columns: var(--cols); height: var(--row-h); align-items: center; padding-right: 10px; font-size: var(--list-fs); }
+/* 列宽总和超过面板宽度时列表横向滚。网格会溢出盒子，但盒子仍只有面板那么宽，
+   而表头底色、隔行底色、选中底色全画在盒子里——滚到右边那几列就掉到面板底色上，
+   一条带子断成两截。网格的 min-content 就是各列下限之和，直接拿它兜住盒子。 */
+.head, .list > .rows > .row { min-width: min-content; }
 .row > div { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; padding-left: 8px; }
 .row > .c-mtime, .row > .c-ctime, .row > .c-size { font-variant-numeric: tabular-nums; }
 /* 大小格右对齐：行看类，表头也看类——表头的列序由设置决定，不能再按第几格对。 */
