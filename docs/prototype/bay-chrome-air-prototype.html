@@ -13,27 +13,29 @@
 <style>
   *, *::before, *::after { box-sizing: border-box; }
   html, body { height: 100%; }
+  /* 整扇窗按视口等比缩放进画面里：窗口比 1280×820 小的时候也一眼看全，不用滚动。
+     scale 由脚本写，这里只摆居中。 */
   body {
     margin: 0;
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
     -webkit-font-smoothing: antialiased;
     color: var(--text);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: 18px;
-    flex-direction: column;
-    padding: 24px 0 18px;
+    display: grid;
+    place-items: center;
+    overflow: hidden;
     /* 桌面壁纸：只给玻璃一层可透的底，不参与界面本身 */
     background:
       radial-gradient(1200px 760px at 14% 6%, #e6ebf3, transparent 62%),
       radial-gradient(900px 620px at 86% 12%, #f1e9df, transparent 60%),
       linear-gradient(158deg, #f0f2f6, #e3e8ef 58%, #d7dee8);
   }
-  .win {
-    width: 1280px; height: 820px; flex: none; position: relative;
+  /* 外框按缩放后的尺寸占位，里面那扇窗仍是 1280×820 原尺寸、只被 transform 缩小：
+     这样内层布局一点不变，外层又能在任何视口里被 grid 居中、完整露出。 */
+  .frame {
+    flex: none; overflow: hidden; border-radius: 10px;
     box-shadow: 0 30px 80px rgba(24, 32, 44, .24), 0 2px 10px rgba(24, 32, 44, .10);
   }
+  .win { width: 1280px; height: 820px; position: relative; transform-origin: top left; }
   /* 原型里没有系统窗口：三枚交通灯自己画，位置与 app 的 .lights 左内边对得上 */
   .tl { position: absolute; left: 20px; top: 15px; display: flex; gap: 10px; z-index: 40; pointer-events: none; }
   .tl i { width: 12px; height: 12px; border-radius: 50%; }
@@ -47,15 +49,17 @@
   .mockdoc { flex: 1; min-width: 0; overflow: auto; padding: 16px 20px 40vh; }
   .mockdoc .doc { max-width: 760px; font-size: 13px; line-height: 1.72; }
 
-  /* 原型自己的对照条，不属于产品 */
+  /* 原型自己的对照条，不属于产品。钉在视口底部，窗口怎么缩都在。 */
   .demo {
-    color: rgba(255, 255, 255, .62);
+    position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); z-index: 90;
     display: flex; align-items: center; gap: 12px; padding: 6px 8px 6px 16px;
     border-radius: 999px; background: rgba(18, 20, 26, .62);
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12), 0 8px 24px rgba(18, 24, 34, .28);
     backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
     font-size: 12.5px; color: rgba(255, 255, 255, .62);
+    max-width: calc(100vw - 24px); white-space: nowrap;
   }
+  @media (max-width: 720px) { .demo .note { display: none; } }
   .demo .lbl { letter-spacing: .2px; }
   .demo .sw { display: flex; gap: 2px; padding: 2px; border-radius: 999px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16); }
   .demo .sw button, .demo .railbtn {
@@ -126,7 +130,7 @@
 </style>
 </head>
 <body>
-  <div class="win" id="win">
+  <div class="frame" id="frame"><div class="win" id="win">
     <span class="tl" aria-hidden="true"><i class="r"></i><i class="y"></i><i class="g"></i></span>
     <aside class="sidebar">
       <div class="sb-top">
@@ -363,7 +367,7 @@
         <span class="right"><span>默认</span><span>6 面板区 · 2 面板 · 可用 120 GB</span></span>
       </div>
     </section>
-  </div>
+  </div></div>
 
   <div class="demo">
     <span class="lbl">工具栏与侧栏</span>
@@ -377,6 +381,7 @@
 
 <script>
   const win = document.getElementById('win');
+  const frame = document.getElementById('frame');
   const railBtn = document.getElementById('railbtn');
   const sws = [...document.querySelectorAll('.sw button')];
   function variant(v) {
@@ -391,6 +396,16 @@
   sws.forEach((b) => b.addEventListener('click', () => variant(b.dataset.v)));
   railBtn.addEventListener('click', () => rail(!win.classList.contains('rail')));
   // 截图 / 深链用 ?v=air&rail=1
+  // 整窗缩放：1280×820 的窗口在多大的浏览器里都完整露出，底部对照条也留得下
+  function fit() {
+    const s = Math.min(1, (innerWidth - 32) / 1280, (innerHeight - 132) / 820);
+    frame.style.width = `${1280 * s}px`;
+    frame.style.height = `${820 * s}px`;
+    win.style.transform = `scale(${s})`;
+  }
+  addEventListener('resize', fit);
+  fit();
+
   const q = new URLSearchParams(location.search);
   variant(q.get('v') === 'air' ? 'air' : 'now');
   rail(q.get('rail') === '1');
