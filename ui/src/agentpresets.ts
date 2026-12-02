@@ -43,7 +43,7 @@ export const AGENT_PRESETS: AgentPreset[] = [
     id: 'claude',
     name: 'Claude Code',
     command: 'npx -y @agentclientprotocol/claude-agent-acp',
-    note: '要 Node 22 以上。登录只能在终端里做，Bay 没法替你在进程内完成。',
+    note: '要 Node 22 以上。本机装了够新的 claude CLI 就用它（适配器自带那份没签名时会被系统杀掉）；登录只能在终端里做，Bay 没法替你在进程内完成。',
     kind: 'npx',
     login: 'claude /login',
   },

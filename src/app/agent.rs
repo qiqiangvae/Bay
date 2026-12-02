@@ -403,6 +403,9 @@ pub async fn agent_start(
 
     // 探测要跑一次用户 shell，可能卡几秒，放阻塞池里；结果只用于给子进程设 PATH。
     let path = resolve_path(&state, false).await;
+    // 适配器自带的 Claude 二进制出过没签名就发布的版本（macOS 上直接被系统杀掉，见 ADR 式注释），
+    // 本机自己装的那份是签过的：够新就交给它，只有 Claude 系命令才试这一下。
+    let claude = claude_executable(&command, &path).await;
 
     let (startup_tx, mut startup_rx) = mpsc::unbounded_channel::<Result<(), String>>();
     let announced = Arc::new(AtomicBool::new(false));
@@ -424,12 +427,14 @@ pub async fn agent_start(
 
     // sh -c 让用户能写带管道、环境变量、子命令的启动命令；PATH 用探测来的那份，
     // 否则从 DMG / 访达 启动时 homebrew、fnm、nvm 这些目录都不在继承的 PATH 里。
-    let agent = AcpAgent::new(
-        AcpAgentConfig::new("sh")
-            .arg("-c")
-            .arg(&command)
-            .env("PATH", path),
-    )
+    let mut config = AcpAgentConfig::new("sh")
+        .arg("-c")
+        .arg(&command)
+        .env("PATH", path);
+    if let Some(claude) = &claude {
+        config = config.env("CLAUDE_CODE_EXECUTABLE", claude.as_str());
+    }
+    let agent = AcpAgent::new(config)
     // stderr 只留在服务自己的终端里没用：命令不存在、少依赖这些话都在它里面，界面上得看得见。
     .with_debug(move |line, direction| {
         if direction == LineDirection::Stderr {
@@ -1141,6 +1146,43 @@ fn probe_commands(path: &str, commands: &[String]) -> Vec<ProbeResult> {
         })
         .collect()
 }
+
+/// Claude Code 的 ACP 适配器（`@agentclientprotocol/claude-agent-acp`）自带一份 Claude 二进制。
+/// 有的版本发布出来的那份**根本没签名**，Apple 芯片上 spawn 直接 EBADMACHO（`Unknown system error -88`），
+/// 会话建不起来；本机自己装的那份（`claude`，官方签名）没这个问题。
+/// 所以 Claude 系命令起进程前先在本机 PATH 上找它：够新（≥ 2.1.328，适配器要从 stdin 收 MCP 与 settings）
+/// 就把 `CLAUDE_CODE_EXECUTABLE` 指过去，不够新或没有就照旧用适配器自带那份（老 CLI 反而会把会话挡在门外）。
+/// 用户自己在命令里写死了这个变量（或环境里已经导出）时不插手。
+async fn claude_executable(command: &str, path: &str) -> Option<String> {
+    if !command.to_ascii_lowercase().contains("claude") {
+        return None;
+    }
+    if std::env::var_os("CLAUDE_CODE_EXECUTABLE").is_some() || names_env(command, "CLAUDE_CODE_EXECUTABLE") {
+        return None;
+    }
+    let path = path.to_string();
+    tokio::task::spawn_blocking(move || run_shell(&path, CLAUDE_CLI_SCRIPT, &[]))
+        .await
+        .ok()
+        .flatten()
+        .map(|found| found.trim().to_string())
+        .filter(|found| !found.is_empty())
+}
+
+/// 命令里是否已经把某个环境变量写死了（`VAR=x npx …` 这种前缀赋值）。
+fn names_env(command: &str, name: &str) -> bool {
+    command
+        .split_whitespace()
+        .any(|word| word.split_once('=').is_some_and(|(key, _)| key == name))
+}
+
+/// 找本机那份 `claude` 并验版本：够新才打印路径，其余情况什么都不打印。
+const CLAUDE_CLI_SCRIPT: &str = r#"c=$(command -v claude 2>/dev/null) || exit 0
+[ -n "$c" ] && [ -x "$c" ] || exit 0
+v=$("$c" --version 2>/dev/null | awk '{print $1}')
+[ -n "$v" ] || exit 0
+awk -v v="$v" 'BEGIN { split(v, p, "."); exit !(p[1]+0 >= 2 && (p[2]+0 > 1 || (p[2]+0 == 1 && p[3]+0 >= 328))) }' || exit 0
+printf '%s' "$c""#;
 
 /// 在给定 PATH 下跑一小段脚本收 stdout；超时就杀掉，免得被用户自己的 rc 文件卡住。
 fn run_shell(path: &str, script: &str, args: &[&str]) -> Option<String> {
@@ -1988,6 +2030,53 @@ mod tests {
             "老存档没记 agent，按当前这条算"
         );
         assert!(archived_owned_by(None, "codex"));
+    }
+
+    /// 本机 `claude` 的取舍：够新才指过去，老版本与没有都退回适配器自带那份。
+    #[test]
+    fn claude_executable_only_for_new_enough_cli() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let dir = tempfile::tempdir().unwrap();
+        let bin = dir.path().join("claude");
+        let write = |version: &str| {
+            std::fs::write(
+                &bin,
+                format!("#!/bin/sh\nprintf '%s (Claude Code)\\n' '{version}'\n"),
+            )
+            .unwrap();
+            let mut perms = std::fs::metadata(&bin).unwrap().permissions();
+            perms.set_mode(0o755);
+            std::fs::set_permissions(&bin, perms).unwrap();
+        };
+        let path = format!("{}:/usr/bin:/bin", dir.path().display());
+        let find = || run_shell(&path, CLAUDE_CLI_SCRIPT, &[]).unwrap_or_default();
+
+        // 当前这份（2.1.333）够新：返回它的绝对路径。
+        write("2.1.333");
+        assert_eq!(find().trim(), bin.to_string_lossy());
+        // 差一点点就不够（阈值 2.1.328），交回适配器自带那份。
+        write("2.1.327");
+        assert_eq!(find().trim(), "");
+        // 更老的、以及压根没装，一样什么都不给。
+        write("1.0.180");
+        assert_eq!(find().trim(), "");
+        std::fs::remove_file(&bin).unwrap();
+        assert_eq!(find().trim(), "");
+    }
+
+    #[test]
+    fn names_env_only_when_command_pins_it() {
+        assert!(names_env(
+            "CLAUDE_CODE_EXECUTABLE=/opt/claude npx -y adapt",
+            "CLAUDE_CODE_EXECUTABLE"
+        ));
+        assert!(!names_env("npx -y @agentclientprotocol/claude-agent-acp", "CLAUDE_CODE_EXECUTABLE"));
+        assert!(!names_env("dsh acp", "CLAUDE_CODE_EXECUTABLE"));
+        assert!(!names_env(
+            "FOO=1 CLAUDE_CODE_EXECUTABLE_OLD=/x npx -y adapt",
+            "CLAUDE_CODE_EXECUTABLE"
+        ));
     }
 
     #[test]
