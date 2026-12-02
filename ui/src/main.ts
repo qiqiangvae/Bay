@@ -5950,6 +5950,11 @@ function wireUiEvents(): void {
       setWelcomeError(input.dataset.welcomeInput, '');
       return;
     }
+    // 设置里的滑块（如非焦点面板压暗）：拖动时即时生效，只换 CSS 变量、不重画页面。
+    if (input.dataset.range) {
+      applySetting(input.dataset.range, input.value);
+      return;
+    }
     // 强调色的取色器：拖动时即时生效，色点、色块与 hex 由设置页自己同步。
     if (input.dataset.accentpick) {
       applySetting('accent', input.value);

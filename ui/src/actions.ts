@@ -343,7 +343,8 @@ export type ToolbarCtx = ActionCtx & {
 };
 
 /**
- * 窗口工具栏：按对象分五组——文件 → 搬运 → 分栏 → 打开 → 显示，组间画竖线。
+ * 窗口工具栏：按对象分五组——文件 → 搬运 → 分栏 → 打开 → 显示。组间不再画竖线，
+ * 只靠留白分开：组身是一枚描边胶囊，三套皮肤位置与组内顺序一致，只有组身的样子跟着皮肤换。
  * 搬运组和显示组都不是「一个动作一个按钮」（带目标菜单的控件、分段控件、开关），所以在这里单独拼，不 map 动作表。
  * 分组只按「作用于什么」：文件列表类动作（视图、排序、隐藏文件、简介）只在目录页出现。
  * 窗口级的外观控件在侧栏底部（设置齿轮那排），这里只管焦点面板；气泡一律走 data-tip（悬停 120ms 就出）。
@@ -406,15 +407,14 @@ export function toolbarHTML(c: ToolbarCtx): string {
   const inspTitle = actionTitle('inspector', c);
   const insp = `<button class="wt" data-wact="inspector" aria-label="${esc(inspTitle)}" data-tip="${esc(inspTitle)}" aria-pressed="${c.inspector}">${I.info}</button>`;
 
+  // 每组外面那层 .tg 就是胶囊：组内 1px 间距，组间 8px 留白；皮肤只用改 .tg 的样子。
+  const group = (...parts: string[]) => `<div class="tg">${parts.join('')}</div>`;
+
   return [
-    button('newFolder'), button('newFile'), button('rename'), button('trash'), button('copyPath'),
-    '<span class="wsep"></span>',
-    transfer,
-    '<span class="wsep"></span>',
-    button('splitRow'), button('splitCol'),
-    '<span class="wsep"></span>',
-    button('openTerminal'), button('openEditor'), button('openAgent'),
-    '<span class="wsep"></span>',
-    button('refresh'), view, sort, hidden, insp,
+    group(button('newFolder'), button('newFile'), button('rename'), button('trash'), button('copyPath')),
+    group(transfer),
+    group(button('splitRow'), button('splitCol')),
+    group(button('openTerminal'), button('openEditor'), button('openAgent')),
+    group(button('refresh'), view, sort, hidden, insp),
   ].join('');
 }

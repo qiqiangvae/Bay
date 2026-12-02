@@ -247,6 +247,7 @@ describe('窗口工具栏', () => {
     expect(html).not.toContain('data-wact="appearanceMenu"');
   });
 
+
   it('渲染出来的按钮都有图标；只在菜单里的动作不需要图标', () => {
     for (const id of [
       'newFolder', 'newFile', 'rename', 'trash', 'copyPath', 'copyTo', 'splitRow', 'splitCol',
@@ -326,10 +327,14 @@ describe('窗口工具栏', () => {
     expect(on).toContain('data-tip="收起简介 ⌘I"');
   });
 
-  it('工具栏自带分组竖线，禁用态落在按钮上', () => {
+  it('工具栏五组各成一枚 .tg 胶囊，禁用态落在按钮上', () => {
     const html = toolbarHTML(toolbarCtx());
-    // 五组之间四条竖线（分隔符自身也算一段，所以是 5）。
-    expect(html.split('class="wsep"')).toHaveLength(5);
+    // 分隔不再靠 1px 竖线：组身由 .tg 胶囊负责，组里只装自己的按钮。
+    expect(html).not.toContain('wsep');
+    const groups = html.split('<div class="tg">').slice(1);
+    expect(groups).toHaveLength(5);
+    // 文件(5) / 搬运(2) / 分栏(2) / 打开(3) / 显示(4；显示方式在 .seg 里，不算 wact)。
+    expect(groups.map((g) => (g.match(/data-wact=/g) ?? []).length)).toEqual([5, 2, 2, 3, 4]);
     expect(html).toMatch(/data-wact="rename"[^>]*data-tip="重命名 ↵"[^>]*disabled/);
     // 气泡一律走 data-tip：留 title 会跟系统那一秒多的原生提示打架。
     expect(html).not.toContain(' title="');

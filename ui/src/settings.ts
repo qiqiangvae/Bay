@@ -46,6 +46,8 @@ import {
   SORT_LABEL,
   DEFAULT_SEARCH_IGNORE,
   MAX_PROMPT_CHARS,
+  PANE_DIM_MAX,
+  PANE_DIM_MIN,
   applyAppIcon,
   applyFileIcons,
   applySizes,
@@ -54,6 +56,7 @@ import {
   applyChrome,
   applyLocale,
   applyTheme,
+  clampPaneDim,
   freezeSaves,
   hooks,
   isListColumn,
@@ -155,6 +158,11 @@ const seg = (key: string, value: string, options: [string, string][]): string =>
         `<button data-set="${key}" data-value="${option}" aria-pressed="${value === option}" class="${value === option ? 'on' : ''}">${label}</button>`,
     )
     .join('')}</span>`;
+
+/** 连续的数值项（0–20 这类）：一行滑块 + 右侧读数。拖动时 main.ts 的 input 事件直接调 applySetting。 */
+const slider = (key: string, value: number, min: number, max: number, step: number, label: string): string =>
+  `<span class="range"><input type="range" data-range="${key}" min="${min}" max="${max}" step="${step}" value="${value}"` +
+  ` aria-label="${esc(label)}"><span class="val num" data-rangeval="${key}">${value}%</span></span>`;
 
 const switchButton = (key: string, on: boolean, label: string, disabled = false): string =>
   `<button class="switch${on ? ' on' : ''}" role="switch" aria-checked="${on}" aria-label="${esc(label)}"` +
@@ -453,8 +461,8 @@ function appearanceModule(): ModuleSpec {
     id: 'appearance',
     name: t('外观'),
     icon: 'sun',
-    blurb: t('窗口的样子：材质、明暗、强调色与图标。'),
-    keys: ['hideChrome', 'skin', 'glass', 'theme', 'accent', 'icon', 'iconPalette', 'fileIcons', 'catFlavor', 'locale'],
+    blurb: t('窗口的样子：材质、明暗、强调色、面板焦点与图标。'),
+    keys: ['hideChrome', 'skin', 'glass', 'theme', 'accent', 'paneDim', 'icon', 'iconPalette', 'fileIcons', 'catFlavor', 'locale'],
     groups: [
       {
         title: t('窗口'),
@@ -493,8 +501,15 @@ function appearanceModule(): ModuleSpec {
             keys: ['accent'],
             pinned: true,
             title: t('强调色'),
-            desc: t('选中、焦点边框与开关都用它。'),
+            desc: t('选中、开关与拖动落点都用它。'),
             control: () => accentPicker(),
+          },
+          {
+            kind: 'row',
+            keys: ['paneDim'],
+            title: t('非焦点面板压暗'),
+            desc: t('分栏时，不是焦点的那一块整体压暗多少；0% 就不标焦点了。'),
+            control: () => slider('paneDim', store.paneDim, PANE_DIM_MIN, PANE_DIM_MAX, 0.5, t('非焦点面板压暗')),
           },
         ],
       },
@@ -1537,6 +1552,13 @@ export function paintSettingsControls(): void {
     const hex = pick.querySelector<HTMLElement>('.swatchhex');
     if (hex) hex.textContent = store.accent || t('内置');
   });
+  document.querySelectorAll<HTMLInputElement>('.setbody [data-range]').forEach((input) => {
+    const key = input.dataset.range as PrefKey;
+    const value = Number(settingValue(key));
+    if (input.value !== String(value)) input.value = String(value);
+    const out = document.querySelector<HTMLElement>(`[data-rangeval="${key}"]`);
+    if (out) out.textContent = `${value}%`;
+  });
   document.querySelectorAll<HTMLButtonElement>('.setbody .switch').forEach((button) => {
     // Agent 行的开关是「用谁」，由 agent 运行态决定；别在这里按空 key 把它抹掉。
     const key = button.dataset.toggle;
@@ -1614,6 +1636,11 @@ export function applySetting(key: string, value: string): boolean {
       applyTheme();
       // 明暗换了，跟着主题走的 Catppuccin 风味要重画。
       if (applyFileIcons()) hooks.fileIconsChanged();
+      break;
+    // 非焦点面板的压暗：只换两个 CSS 变量，拖动时不能重画页面（会把滑块本身换掉）。
+    case 'paneDim':
+      store.paneDim = clampPaneDim(Number(value));
+      applySizes();
       break;
     // 强调色只换三个 CSS 变量，不重画页面（空串＝回到内置海青）。
     case 'accent':
