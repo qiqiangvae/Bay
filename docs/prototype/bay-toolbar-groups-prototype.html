@@ -253,15 +253,16 @@ html[data-skin=glass][data-theme=dark] .wt:hover{background:rgba(255,255,255,.14
 .wt .g{width:17px;height:17px}
 .wt.caret{display:flex;align-items:center;justify-content:center;gap:1px;width:auto;padding:0 4px}
 .wt.caret .g:last-child{width:10px;height:10px;opacity:.65}
-.seg{display:flex;gap:1px;flex:none;padding:2px;border-radius:7px;background:var(--chip)}
+/* 分段控件按 macOS 26 三色：容器只描边不填底、选中档一档灰、无凸起投影（截图实测）。 */
+.seg{display:flex;gap:1px;flex:none;padding:2px;border-radius:7px;background:transparent;box-shadow:inset 0 0 0 .5px var(--line)}
 .seg button{width:26px;height:22px;min-width:0;padding:0;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:var(--dim);font:inherit}
 .seg button .g{width:15px;height:15px}
-.seg button.on{background:var(--seg-on,#fff);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.16)}
-html[data-theme=dark]{--seg-on:rgba(255,255,255,.22)}
-html[data-skin=glass] .seg{background:rgba(255,255,255,.2)}
-html[data-skin=glass][data-theme=dark] .seg{background:rgba(255,255,255,.1)}
-html[data-skin=glass] .seg button.on{background:rgba(255,255,255,.86);color:#1d1d22}
-html[data-skin=glass][data-theme=dark] .seg button.on{background:rgba(255,255,255,.24);color:var(--text)}
+.seg button.on{background:var(--seg-fill,rgba(0,0,0,.075));color:var(--text)}
+html[data-theme=dark]{--seg-fill:rgba(255,255,255,.12)}
+html[data-skin=glass] .seg{box-shadow:inset 0 0 0 .5px rgba(0,0,0,.13)}
+html[data-skin=glass][data-theme=dark] .seg{box-shadow:inset 0 0 0 .5px rgba(255,255,255,.14)}
+html[data-skin=glass] .seg button.on{background:rgba(0,0,0,.08);color:var(--text)}
+html[data-skin=glass][data-theme=dark] .seg button.on{background:rgba(255,255,255,.11);color:var(--text)}
 
 .panes{flex:1;min-height:0;display:flex;gap:var(--gap-pane);padding:var(--pad-pane);background:var(--bg)}
 html[data-skin=glass] .panes{background:transparent}
