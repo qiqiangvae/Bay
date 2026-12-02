@@ -426,7 +426,8 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 /* 面板区铺满：面板不再是浮在 chrome 上的圆角卡片，顶边直接顶到工具栏下沿、左右贴到侧栏与窗口边缘，
    四角由窗口自身的圆角去裁。分栏之间那条 6px 的缝就是拖拽手柄（.grip），露的是 .panes 的底色。 */
 .panes { flex: 1; min-height: 0; display: flex; padding: 0; background: var(--bg); }
-.pane { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; container-type: inline-size; background: var(--list); overflow: hidden; }
+/* isolation 把面板内那层焦点蒙版（z-index 5）关在面板自己的栈里，拖拽手柄才画得在它上面。 */
+.pane { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; isolation: isolate; container-type: inline-size; background: var(--list); overflow: hidden; }
 /* 列宽变量必须在面板自己身上展开：--cols 若留在 :root，var(--c-mtime) 会在 :root 就替换掉，
    拖过列宽的面板写在自己内联的 --c-mtime 永远进不来。真正的 --cols 由 panes.ts 按列项拼好写进面板。 */
 .pane { --cols: minmax(170px, 1fr) var(--c-mtime) var(--c-size) var(--c-kind); }
@@ -442,18 +443,35 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
   pointer-events: none;
   background: var(--veil);
 }
+/* 焦点面板底部一条强调色：整面对比只说「哪块亮着」，压暗调到 0% 时就没有信号了；
+   这条线直接说「键盘在哪」，也盖不住内容（贴底边 2px）。单块面板不画——那只会像一条装饰线。 */
+.split .pane.focused::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  z-index: 6;
+  pointer-events: none;
+  background: var(--accent);
+}
 .split { display: flex; flex: 1; min-width: 0; min-height: 0; }
 .split.h { flex-direction: row; }
 .split.v { flex-direction: column; }
 /* 只管布局：格子本身不裁剪，面板自己的 overflow 管内容。 */
 .cell { display: flex; min-width: 0; min-height: 0; }
-/* 缝就是拖拽手柄：平时是 6px 的空白，悬停/拖动时才显出一道强调色。 */
-.split > .grip { flex: none; position: relative; background: transparent; }
-.split.h > .grip { width: 6px; cursor: col-resize; }
-.split.v > .grip { height: 6px; cursor: row-resize; }
-.split > .grip::after { content: ''; position: absolute; inset: 0; transition: background 0.12s; }
-.split.h > .grip::after { left: 2px; right: 2px; }
-.split.v > .grip::after { top: 2px; bottom: 2px; }
+/* 两块面板之间不留缝，拖拽手柄也不占位：它是一条视觉 0 宽、左右各让出 4px 命中区的暗缝。
+   平时什么都不画——分界靠「非焦点那块整体压一档」交代；拖到 / 悬停才亮一条 2px 强调色。 */
+.split > .grip { flex: none; position: relative; z-index: 2; background: transparent; }
+.split.h > .grip { width: 0; }
+.split.v > .grip { height: 0; }
+.split > .grip::before { content: ''; position: absolute; }
+.split.h > .grip::before { top: 0; bottom: 0; left: -4px; right: -4px; cursor: col-resize; }
+.split.v > .grip::before { left: 0; right: 0; top: -4px; bottom: -4px; cursor: row-resize; }
+.split > .grip::after { content: ''; position: absolute; transition: background 0.12s; }
+.split.h > .grip::after { top: 0; bottom: 0; left: -1px; width: 2px; }
+.split.v > .grip::after { left: 0; right: 0; top: -1px; height: 2px; }
 .split > .grip:hover::after, .split > .grip.on::after { background: var(--accent); }
 .pathbar { height: 33px; flex: none; display: flex; align-items: center; gap: 3px; padding: 0 8px; border-bottom: 0.5px solid var(--line); background: var(--bg-head); container: ph / inline-size; }
 /* Agent 页与结果页：都没有目录，所以没有面包屑、过滤框与列表 */
@@ -1092,6 +1110,8 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 /* 连续数值项：一条 4px 的轨道 + 白色圆点；轨道用 --chip，跟开关、分段控件同一个底。
    拖动手柄比轨道高，靠 -webkit 伪元素单独画（原生控件在外观上是系统的，和这套界面不搭）。 */
 .range { flex: none; display: inline-flex; align-items: center; gap: 9px; }
+/* 读数定宽（最宽是「20.5%」）：不定宽的话每变一位数字，轨道就被推一下，拖起来像在抖。 */
+.range .val { justify-content: flex-end; min-width: 40px; }
 .range input[type="range"] { -webkit-appearance: none; appearance: none; width: 132px; height: 4px; border-radius: 2px; background: var(--chip); outline: none; }
 .range input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.18), 0 1px 2px rgba(0, 0, 0, 0.22); }
 .range input[type="range"]:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
@@ -1548,9 +1568,7 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 :root[data-skin="glass"] .seg button.on { background: rgba(0, 0, 0, 0.08); }
 :root[data-skin="glass"][data-theme="dark"] .seg { box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14); }
 :root[data-skin="glass"][data-theme="dark"] .seg button.on { background: rgba(255, 255, 255, 0.11); }
-/* 面板区铺满后，.panes 的底色只剩分栏那条 6px 拖拽带露出来：它不能是窗口材质板（按壁纸取色，
-   亮壁纸下会提成一条灰白带），铺和 chrome 同一档的介质，拖拽带才跟侧栏/工具栏是一个面。 */
-:root[data-skin="glass"] .panes { background: var(--glass-chrome); }
+/* 面板铺满、彼此无缝，.panes 的底色一点都不露了：不必再为「缝」铺一层 chrome 介质。 */
 /* 玻璃面板铺满之后就是窗板的下一层：只叠材质，不描边、不圆角、不投影——立面交给工具栏那条分隔线，
    四角交给窗口。窗内也一样不加高光：桌面压到深色时那 1px 白会成为区域之间的白线。 */
 :root[data-skin="glass"] .pane {

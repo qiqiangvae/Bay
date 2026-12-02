@@ -178,7 +178,7 @@ function layoutHTML(node: LayoutNode): string {
     const page = pageById(ws(), node.page);
     return page ? paneHTML(page) : '';
   }
-  // 两块之间那条缝就是拖拽手柄（6px，悬停才显形）。
+  // 两块面板之间不留缝；拖拽手柄是一条不占位、浮在接缝上的命中区，悬停才显形。
   return `<div class="split ${node.dir === 'row' ? 'h' : 'v'}">
       <div class="cell" style="flex:${node.ratio}">${layoutHTML(node.a)}</div>
       <div class="grip" title="${esc(t('拖动调整比例'))}"></div>

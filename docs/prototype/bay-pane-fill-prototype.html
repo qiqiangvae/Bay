@@ -121,8 +121,14 @@ body[data-v=C] .panes{background:var(--chrome-bg)}
 .split{flex:1;min-width:0;min-height:0;display:flex}
 .split.h{flex-direction:row}
 .cell{flex:1;min-width:0;min-height:0;display:flex}
-.grip{flex:none;width:6px;position:relative;background:transparent;cursor:col-resize}
+/* 默认 6px 拖拽带；B 改成不占位——两块面板严丝合缝，拖拽靠一块浮在缝上的命中区 */
+.grip{flex:none;width:6px;position:relative;background:transparent}
+.grip::before{content:"";position:absolute;top:0;bottom:0;left:0;right:0;cursor:col-resize}
 .grip::after{content:"";position:absolute;left:2px;right:2px;top:0;bottom:0;transition:background .12s}
+body[data-v=B] .grip{width:0}
+body[data-v=B] .grip::before{left:-4px;right:-4px}
+body[data-v=B] .grip::after{left:-1px;right:auto;width:2px;background:transparent}
+body[data-v=B] .grip:hover::after{background:var(--accent)}
 .grip:hover::after{background:var(--accent)}
 /* B2：拖拽带涂成面板材质，只在中间画 0.5px 常显线 */
 body[data-v=B2] .grip{background:var(--pane-bg)}
@@ -141,6 +147,17 @@ body[data-v=B2] .pane.focused,
 body[data-v=C] .pane.focused{border-radius:0}
 /* C：内容面回到标准材质——不透明，不再叠模糊 */
 body[data-v=C] .pane{background:var(--list);backdrop-filter:none;-webkit-backdrop-filter:none}
+
+/* 底标：焦点面板底部一条颜色标识（只在整面对比下出现） */
+body[data-focus=surface][data-mark=bar] .pane.focused::after,
+body[data-focus=surface][data-mark=pill] .pane.focused::after,
+body[data-focus=surface][data-mark=dot] .pane.focused::after{
+  content:"";position:absolute;bottom:0;z-index:6;pointer-events:none;background:var(--accent);
+}
+body[data-focus=surface][data-mark=bar] .pane.focused::after{left:0;right:0;height:2px}
+body[data-focus=surface][data-mark=pill] .pane.focused::after{left:50%;width:28px;height:3px;bottom:4px;border-radius:2px;transform:translateX(-50%)}
+body[data-focus=surface][data-mark=dot] .pane.focused::after{left:10px;width:6px;height:6px;bottom:6px;border-radius:50%}
+body[data-focus=surface][data-count="1"] .pane.focused::after{display:none}
 
 /* 焦点标识：ring = 描边；surface = 整面对比（非焦点面压一档，无描边）；content = 只压内容 */
 body[data-focus=ring][data-v=A] .pane.focused{border-color:var(--focus-ring);box-shadow:0 0 0 1px var(--focus-ring),var(--pane-shadow)}
@@ -226,7 +243,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
 .legend .k{color:#8f98a8}
 </style>
 </head>
-<body data-v="C" data-skin="glass" data-theme="light" data-focus="surface" data-wall="gray" data-count="2">
+<body data-v="B" data-skin="glass" data-theme="light" data-focus="surface" data-mark="bar" data-wall="gray" data-count="2">
 
 <div class="shell">
   <div class="bar">
@@ -254,6 +271,12 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
     <div class="pseg" data-k="wall">
       <button data-val="gray">灰壁纸</button>
       <button data-val="color">彩壁纸</button>
+    </div>
+    <div class="pseg" data-k="mark">
+      <button data-val="none">底标：无</button>
+      <button data-val="bar">底标：通栏</button>
+      <button data-val="pill">底标：胶囊</button>
+      <button data-val="dot">底标：圆点</button>
     </div>
     <div class="pseg" data-k="count">
       <button data-val="2">两块面板</button>
@@ -383,7 +406,7 @@ input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;heigh
 </div>
 
 <script>
-const S = { v: 'A', skin: 'glass', theme: 'light', focus: 'surface', wall: 'gray', count: '2' };
+const S = { v: 'B', skin: 'glass', theme: 'light', focus: 'surface', mark: 'bar', wall: 'gray', count: '2' };
 const LEGEND = {
   A: '<b>A 现状</b>：面板是浮在面板区上的卡片——外圈 8px（原生 6px）的 chrome + 12px 圆角 + 投影。工具栏下沿与面板顶边之间隔着这条 8px 带子，一道贯穿整窗的横向缝。<span class="k">看顶边：工具栏 → 一条 chrome 带 → 圆角卡片顶边，共三层边界。</span>',
   B: '<b>B 铺满</b>：去掉外圈、圆角、边框、投影，面板顶边直接顶到工具栏下沿，四角交给窗口自身的圆角去裁。<span class="k">看顶边：只剩工具栏那条 0.5px 分隔线。分栏之间仍是 6px 的拖拽带（原来那块 chrome 底），悬停才显形。</span>',
@@ -396,6 +419,7 @@ function apply() {
   document.body.dataset.theme = S.theme;
   document.body.dataset.wall = S.wall;
   document.body.dataset.focus = S.focus;
+  document.body.dataset.mark = S.mark;
   document.body.dataset.count = S.count;
   document.querySelector('.panes').dataset.count = S.count;
   for (const seg of document.querySelectorAll('.pseg')) {
