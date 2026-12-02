@@ -1,9 +1,10 @@
-import { esc } from './format';
+import { docIcon, docTitle } from './doc';
+import { baseName, esc } from './format';
 import { t } from './i18n';
 import { I } from './icons';
 import { SORT_LABEL } from './state';
 import { isMarkdownName } from './textfile';
-import type { Page, ThemeMode } from './types';
+import type { Page, PageKind, ThemeMode } from './types';
 
 /**
  * 动作表：窗口工具栏与右键菜单共用的一份定义——动作长什么样（文案、快捷键、勾选）、什么时候可用。
@@ -343,6 +344,35 @@ export type ToolbarCtx = ActionCtx & {
 };
 
 /**
+ * 非目录页的身份：图标 + 页名，按页面种类取。窗口工具栏的身份标签、状态区与侧栏标签的图标共用这一份。
+ * 三处以前各写一遍 ternary，末尾都落一个「其余算设置页」——编辑页 / 文档页 / 会话页
+ * 就这么顶着设置页的齿轮。表按 PageKind 补齐，以后新加页面种类漏了 TypeScript 会报缺项。
+ * 页名说的是「这是哪种页」；状态区与侧栏标签改用 shellPageName（说的是「哪一份」）。
+ */
+const PAGE_IDENTITY: Record<
+  Exclude<PageKind, 'dir'>,
+  (page: Page) => { icon: string; label: string }
+> = {
+  settings: () => ({ icon: I.gear, label: t('设置页') }),
+  sessions: () => ({ icon: I.convo, label: t('会话') }),
+  doc: (page) => {
+    const doc = page.doc ?? 'help';
+    return { icon: docIcon(doc), label: docTitle(doc) };
+  },
+  agent: () => ({ icon: I.spark, label: 'Agent' }),
+  translation: () => ({ icon: I.sheet, label: t('结果') }),
+  // 编辑页认文件名：与侧栏标签、状态区同一个名字。
+  editor: (page) => ({ icon: I.doc, label: baseName(page.path) }),
+  welcome: () => ({ icon: I.compass, label: t('欢迎页') }),
+};
+
+/** 目录页没有身份（工具栏铺五组、状态区写路径、侧栏标签按固定路径取）：返回 null，由调用方自己分。 */
+export function pageIdentity(page: Page): { icon: string; label: string } | null {
+  if (page.kind === 'dir') return null;
+  return PAGE_IDENTITY[page.kind](page);
+}
+
+/**
  * 窗口工具栏：按对象分五组——文件 → 搬运 → 分栏 → 打开 → 显示；最左是收起态的展开按钮，最右是搜索。
  * 组间不再画竖线，只靠留白分开：组身是一枚描边胶囊，三套皮肤位置与组内顺序一致，只有组身的样子跟着皮肤换。
  * 搬运组和显示组都不是「一个动作一个按钮」（带目标菜单的控件、分段控件、开关），所以在这里单独拼，不 map 动作表。
@@ -363,17 +393,9 @@ export function toolbarHTML(c: ToolbarCtx): string {
   )}">${I.search}<span class="tx">${esc(t('搜索'))}</span><kbd>⇧⇧</kbd></button></div>`;
   // 非目录页没有文件与视图：不铺一排灰按钮，只剩身份。
   // 隐藏文件与简介都属于文件列表（图标、列表本身或其中一条），没有列表就不出现——入口靠 ⌘⇧. / ⌘I 与设置页。
-  if (c.page.kind !== 'dir') {
-    const icon = c.page.kind === 'agent' ? I.spark : c.page.kind === 'translation' ? I.sheet : c.page.kind === 'welcome' ? I.compass : I.gear;
-    const label =
-      c.page.kind === 'agent'
-        ? 'Agent'
-        : c.page.kind === 'translation'
-          ? t('结果')
-          : c.page.kind === 'welcome'
-            ? t('欢迎页')
-            : t('设置页');
-    return `${railButton}<span class="tb-ctx">${icon}${label}</span>${search}`;
+  const identity = pageIdentity(c.page);
+  if (identity) {
+    return `${railButton}<span class="tb-ctx">${identity.icon}${identity.label}</span>${search}`;
   }
 
   const button = (id: ActionId) => {
