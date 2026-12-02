@@ -77,13 +77,13 @@
   .demo .note { padding-right: 10px; color: rgba(255, 255, 255, .42); }
 
   /* ============================================================
-     方案：Islands 的分栏缝 = var(--win-gap)，与窗口其它三处缝同档
+     方案：Islands 的分栏缝给一档缝宽，候选 4 / 6 / 8（默认 6）
      ============================================================ */
   /* 面板是卡片，卡片之间就得有缝：现在两块贴在一起，两枚 12px 圆角相交处能露出窗口底色。
      缝里铺的就是窗口底色（.panes 在 Islands 下是透明的），所以拖拽时缝不会变色。
      命中区仍由 .grip::before 的 ·4px 外扩提供，拖动手感不变。 */
-  html[data-skin="islands"] body.seam .split.h > .grip { width: var(--win-gap); }
-  html[data-skin="islands"] body.seam .split.v > .grip { height: var(--win-gap); }
+  html[data-skin="islands"] body.seam .split.h > .grip { width: var(--seam); }
+  html[data-skin="islands"] body.seam .split.v > .grip { height: var(--seam); }
   /* 有缝了，那条 1px 发丝线就不再画：它会浮在缝正中，读起来是「缝里多了根线」 */
   html[data-skin="islands"] body.seam .split > .grip::after { opacity: 0; }
   /* 无边框的两枚圆角相贴时，卡片描边会叠成 1px；有缝之后各画各的 0.5px，不用再补。 */
@@ -339,14 +339,16 @@
     </div>
     <span class="lbl">分栏缝</span>
     <div class="sw variant">
-      <button data-v="now" class="on">现在 0</button>
-      <button data-v="seam">方案 8</button>
+      <button data-v="0">现在 0</button>
+      <button data-v="4">4</button>
+      <button data-v="6" class="on">6</button>
+      <button data-v="8">8</button>
     </div>
     <div class="sw" id="themes">
       <button data-t="light" class="on">亮</button>
       <button data-t="dark">暗</button>
     </div>
-    <span class="note">缝 = var(--win-gap)，与窗内边距 / 侧栏↔主区 / 工具栏↔面板区同档；深色下更看得出来</span>
+    <span class="note">窗口其它三处缝是 8；这里比它紧一档。深色下圆角相交处更看得出来</span>
   </div>
 
 <script>
@@ -356,8 +358,9 @@
   const skins = [...document.querySelectorAll('#skins button')];
   const themes = [...document.querySelectorAll('#themes button')];
   function variant(v) {
-    document.body.classList.toggle('seam', v === 'seam');
-    sws.forEach((b) => b.classList.toggle('on', b.dataset.v === (v === 'seam' ? 'seam' : 'now')));
+    document.body.classList.toggle('seam', v !== '0');
+    document.body.style.setProperty('--seam', `${v}px`);
+    sws.forEach((b) => b.classList.toggle('on', b.dataset.v === v));
   }
   function skin(name) {
     document.documentElement.dataset.skin = name;
@@ -382,10 +385,10 @@
   addEventListener('resize', fit);
   fit();
 
-  // 深链：?skin=islands&v=seam&theme=dark
+  // 深链：?skin=islands&v=6&theme=dark
   const q = new URLSearchParams(location.search);
   skin(q.get('skin') || 'islands');
-  variant(q.get('v') === 'seam' ? 'seam' : 'now');
+  variant(['0', '4', '6', '8'].includes(q.get('v')) ? q.get('v') : '6');
   theme(q.get('theme') || 'light');
 </script>
 </body>
