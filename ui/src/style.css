@@ -1523,17 +1523,17 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   backdrop-filter: var(--glass-blur-lg);
   -webkit-backdrop-filter: var(--glass-blur-lg);
 }
-/* 组身是胶囊（圆角=半高），与 macOS 工具栏的分组一致；只换底色不换形状。
-   底要比 chrome 暗一档：chrome 本身是近白的材质，白底上再铺白胶囊等于不存在
-   （实测玻璃档胶囊完全消失）。所以亮色下压暗、暗色下提亮。 */
+/* 组身是胶囊（圆角=半高），只换形状不换底色：按官方口径，容器的底≈与背景同色，
+   分组靠描边 + 留白，不靠填充。之前压 6% 黑（实测在材质上暗 5%），比官方的 0.8% 重太多，
+   组身会变成一块灰砖；现在只留 1.5% 做材质下的兜底，主要靠那圈描边。 */
 :root[data-skin="glass"] .tg {
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.06);
-  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.10), inset 0 0.5px 0 rgba(255, 255, 255, 0.5);
+  background: rgba(0, 0, 0, 0.015);
+  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.13);
 }
 :root[data-skin="glass"][data-theme="dark"] .tg {
-  background: rgba(255, 255, 255, 0.075);
-  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.13), inset 0 0.5px 0 rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.02);
+  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.15);
 }
 /* 玻璃里分段控件同样只描边不填底，选中档压一档暗；白胶囊在近白材质上会看不见。 */
 :root[data-skin="glass"] .seg { box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.13); }
