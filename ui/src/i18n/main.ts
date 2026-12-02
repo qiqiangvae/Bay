@@ -4,7 +4,6 @@
  */
 const en: Record<string, string | [string, string]> = {
   // —— index.html 里的固定文案（boot 写一次，切语言时由 paintStaticChrome 重写）
-  '搜索路径、文件、设置与命令 ⇧⇧': 'Search paths, files, settings and commands ⇧⇧',
   '搜索 ⇧⇧': 'Search ⇧⇧',
   '收起简介 Esc': 'Hide Inspector Esc',
   '搜索路径、文件、设置或命令': 'Search paths, files, settings or commands',

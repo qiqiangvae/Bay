@@ -357,9 +357,10 @@ export function toolbarHTML(c: ToolbarCtx): string {
   const railButton = `<button class="wt tbrail" data-act="rail" aria-label="${esc(railTip)}" data-tip="${esc(railTip)}">${I.railToggle}</button>`;
   // 搜索收到最右一格：跟五组一样套一枚胶囊，靠 margin-left:auto 贴住窗口右缘。
   // 它不参与窄窗让位——藏的是组，搜索一直在（⇧⇧ 只是指路，按钮本身就是完整入口）。
+  // 搜索不给气泡：图标 + 「搜索」+ ⇧⇧ 已经说清点了干什么、快捷键是什么，再浮一层字只是重复。
   const search = `<div class="tg tail"><button class="wt tbsearch" data-act="search" aria-label="${esc(
     t('搜索 ⇧⇧'),
-  )}" data-tip="${esc(t('搜索路径、文件、设置与命令 ⇧⇧'))}">${I.search}<span class="tx">${esc(t('搜索'))}</span><kbd>⇧⇧</kbd></button></div>`;
+  )}">${I.search}<span class="tx">${esc(t('搜索'))}</span><kbd>⇧⇧</kbd></button></div>`;
   // 非目录页没有文件与视图：不铺一排灰按钮，只剩身份。
   // 隐藏文件与简介都属于文件列表（图标、列表本身或其中一条），没有列表就不出现——入口靠 ⌘⇧. / ⌘I 与设置页。
   if (c.page.kind !== 'dir') {
