@@ -57,7 +57,7 @@ body {
   --tint-orange: rgba(255, 159, 10, 0.14); --sel-orange: rgba(255, 159, 10, 0.17); --bar-orange: #ff9f0a;
   --tint-green: rgba(48, 209, 88, 0.13); --sel-green: rgba(48, 209, 88, 0.16); --bar-green: #30d158;
   --tint-pink: rgba(255, 55, 95, 0.11); --sel-pink: rgba(255, 55, 95, 0.13); --bar-pink: #ff375f;
-  --seg-on: #fff; --switch-off: rgba(0, 0, 0, 0.14);
+  --seg-on: #fff; --seg-fill: rgba(0, 0, 0, 0.075); --switch-off: rgba(0, 0, 0, 0.14);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -73,7 +73,7 @@ body {
     --tint-blue: rgba(10, 132, 255, 0.20); --sel-blue: rgba(10, 132, 255, 0.24); --tint-purple: rgba(191, 90, 242, 0.20); --sel-purple: rgba(191, 90, 242, 0.24);
     --tint-orange: rgba(255, 159, 10, 0.20); --sel-orange: rgba(255, 159, 10, 0.24); --tint-green: rgba(48, 209, 88, 0.18); --sel-green: rgba(48, 209, 88, 0.22);
     --tint-pink: rgba(255, 55, 95, 0.18); --sel-pink: rgba(255, 55, 95, 0.22);
-    --seg-on: rgba(255, 255, 255, 0.22); --switch-off: rgba(255, 255, 255, 0.18);
+    --seg-on: rgba(255, 255, 255, 0.22); --seg-fill: rgba(255, 255, 255, 0.12); --switch-off: rgba(255, 255, 255, 0.18);
   }
 }
 /* 显式主题：与系统外观解耦，设置里的「主题」写 data-theme */
@@ -91,7 +91,7 @@ body {
   /* 强调色当文字用：浅底上要够读，所以是压暗过的那一档 */
   --accent-ink: #17786c;
   --sel-dim: rgba(0, 0, 0, 0.13); --accent-soft: rgba(31, 143, 129, 0.13); --marq-halo: rgba(255, 255, 255, 0.6); --focus-ring: rgba(0, 0, 0, 0.32);
-  --seg-on: #fff; --switch-off: rgba(0, 0, 0, 0.14); --row-alt: rgba(0, 0, 0, 0.032);
+  --seg-on: #fff; --seg-fill: rgba(0, 0, 0, 0.075); --switch-off: rgba(0, 0, 0, 0.14); --row-alt: rgba(0, 0, 0, 0.032);
 }
 :root[data-theme="dark"] {
   --bg: #242426; --bg-head: #2c2c2e; --sidebar: #262628; --list: #1f1f21;
@@ -104,7 +104,7 @@ body {
   --tint-blue: rgba(10, 132, 255, 0.20); --sel-blue: rgba(10, 132, 255, 0.24); --tint-purple: rgba(191, 90, 242, 0.20); --sel-purple: rgba(191, 90, 242, 0.24);
   --tint-orange: rgba(255, 159, 10, 0.20); --sel-orange: rgba(255, 159, 10, 0.24); --tint-green: rgba(48, 209, 88, 0.18); --sel-green: rgba(48, 209, 88, 0.22);
   --tint-pink: rgba(255, 55, 95, 0.18); --sel-pink: rgba(255, 55, 95, 0.22);
-  --seg-on: rgba(255, 255, 255, 0.22); --switch-off: rgba(255, 255, 255, 0.18);
+  --seg-on: rgba(255, 255, 255, 0.22); --seg-fill: rgba(255, 255, 255, 0.12); --switch-off: rgba(255, 255, 255, 0.18);
   --row-alt: rgba(255, 255, 255, 0.045);
 }
 /* ===== 换肤 / 换明暗的软着陆 =====
@@ -1093,12 +1093,15 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .setrow .dlbar { display: block; height: 3px; margin-top: 8px; border-radius: 2px; background: var(--chip); overflow: hidden; }
 .setrow .dlbar > i { display: block; height: 100%; border-radius: 2px; background: var(--accent); transition: width 0.18s linear; }
 /* 分段控件 */
-.seg { display: flex; gap: 1px; flex: none; padding: 1px; border-radius: 7px; background: var(--chip); }
+/* 分段控件按 macOS 26 的三色：容器只描一圈、不填底；选中档是容器上一档灰（不是白色），
+   也没有凸起投影。旧做法（灰底容器 + 白色凸起）方向是反的，按截图实测对齐：
+   容器底 ≈ 与卡片同色、描边 ≈ 8.6% 黑、选中档 ≈ 7.5% 黑。 */
+.seg { display: flex; gap: 1px; flex: none; padding: 1px; border-radius: 7px; background: transparent; box-shadow: inset 0 0 0 0.5px var(--line); }
 /* 工具栏里的那一段按 macOS：整段是胶囊，选中的档也是一枚胶囊。设置页的分段仍是矩形段。 */
 .wtoolbar .seg { border-radius: 999px; }
 .wtoolbar .seg button { border-radius: 999px; }
 .seg button { height: 24px; min-width: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 11.5px; cursor: default; }
-.seg button.on { background: var(--seg-on); font-weight: 500; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14); }
+.seg button.on { background: var(--seg-fill); font-weight: 500; }
 /* inbar 是纯图标段：图标本身 display:block，按钮不是 flex 时它贴在内容框左边（padding/宽度一改就歪），
    所以统一居中。工具栏的显示方式、结果面板的对照排布都走这条。 */
 .seg.inbar button { display: inline-flex; align-items: center; justify-content: center; }
@@ -1532,6 +1535,11 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   background: rgba(255, 255, 255, 0.075);
   box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.13), inset 0 0.5px 0 rgba(255, 255, 255, 0.2);
 }
+/* 玻璃里分段控件同样只描边不填底，选中档压一档暗；白胶囊在近白材质上会看不见。 */
+:root[data-skin="glass"] .seg { box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.13); }
+:root[data-skin="glass"] .seg button.on { background: rgba(0, 0, 0, 0.08); }
+:root[data-skin="glass"][data-theme="dark"] .seg { box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14); }
+:root[data-skin="glass"][data-theme="dark"] .seg button.on { background: rgba(255, 255, 255, 0.11); }
 /* 缝里不能只留窗口那层材质板：它按壁纸取色，亮壁纸下会被提亮成一条灰白带。
    铺一层和侧栏/工具栏同一档的玻璃介质，缝才和 chrome 是一个面。 */
 :root[data-skin="glass"] .panes { gap: 8px; padding: 8px; background: var(--glass-chrome); }
