@@ -74,12 +74,16 @@ describe('快捷搜索：记忆目录的排序', () => {
 describe('快捷搜索：⇧⇧ 判定', () => {
   const key = (repeat = false, isComposing = false) => ({ key: 'Shift', repeat, isComposing });
 
-  it('400ms 内连按两次才算', () => {
+  it('250ms 内连按两次才算', () => {
     const dbl = createDoubleShift();
     expect(dbl.key(key(), 0)).toBe(false);
     expect(dbl.key(key(), 180)).toBe(true);
     expect(dbl.key(key(), 900)).toBe(false);
     expect(dbl.key(key(), 1100)).toBe(true);
+    // 打大写字母连按两下 Shift 也常落在 300ms 上下，不能开浮层
+    const slow = createDoubleShift();
+    expect(slow.key(key(), 0)).toBe(false);
+    expect(slow.key(key(), 300)).toBe(false);
   });
 
   it('长按重复与输入法组合都不算', () => {

@@ -71,7 +71,7 @@ export const nextScope = (current: PaletteScope, step: number): PaletteScope =>
   SCOPES[(SCOPES.indexOf(current) + step + SCOPES.length) % SCOPES.length];
 
 /** ⇧⇧ 判定：忽略长按重复与输入法组合、两次之间没夹别的键、超过窗口就重算。 */
-export function createDoubleShift(windowMs = 400) {
+export function createDoubleShift(windowMs = 250) {
   // null 而不是 0：时间为 0 是合法时刻，别拿它当「还没按过」
   let last: number | null = null;
   return {
