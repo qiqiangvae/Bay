@@ -60,6 +60,7 @@ export type ActionId =
   | 'viewChoice'
   | 'sortChoice'
   | 'demoMode'
+  | 'formatMarkdown'
   | 'zoomIn'
   | 'zoomOut'
   | 'zoomReset';
@@ -312,6 +313,12 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   },
   help: { label: () => t('帮助与快捷键'), enabled: always },
   changelog: { label: () => t('更新日志'), enabled: always },
+  // Markdown 的格式化：工具区太挤，放在面板菜单里；预览态是只读的，不给。
+  formatMarkdown: {
+    label: () => t('格式化'),
+    menuLabel: () => t('格式化 Markdown'),
+    enabled: (c) => c.page.kind === 'editor' && isMarkdownName(c.page.path) && c.page.editorMode !== 'preview',
+  },
   // 面板内字号：编辑 / 预览 / 实时三态共用一个值，只改这一块面板（不写盘）。
   zoomIn: {
     label: () => t('加大字号'),

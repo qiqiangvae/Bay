@@ -39,6 +39,8 @@ Which mode a `.md` file opens in is set by **Settings › Editor › Mode when o
 
 Saving is explicit (**⌘S**). Switching modes, changing tabs and closing a pane each flush once, so a misclick does not lose text.
 
+**Format Markdown** in the pane menu tidies blank lines, trailing spaces, heading and list markers, and table columns — layout only, never content: code fences are left untouched, front matter is preserved, and a line like `#title` (which is body text, not a heading) is not rewritten. It saves when done, and **⌘Z** undoes it.
+
 All three modes take a pane-local text size: **⌘+** grows it, **⌘−** shrinks it (1 px per step, 9–28 px), and **⌘0** returns to the **Settings › Editor › Text Size** value. It affects only this pane; headings, inline code and tables scale with it, and the status bar shows the actual px once you depart from the setting. The pane menu carries the same three items.
 
 **⌘⇧P** is presentation mode: the pane fills the window, the text grows, and the pointer becomes a pen. **⌘+** / **⌘−** there adjust the presentation size (sharing the setting); **Background** on the bar picks a paper color for that session, and exiting returns to the configured one.

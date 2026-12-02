@@ -404,3 +404,29 @@ describe('行菜单里的翻译', () => {
     expect(labels(nodes)).not.toContain('翻译为');
   });
 });
+
+describe('编辑页面板菜单', () => {
+  const editorPage = (over: Partial<Page> = {}) =>
+    ctx({ page: page({ kind: 'editor', path: '/Users/ada/notes/a.md', editorMode: 'edit', ...over }) });
+
+  it('Markdown 编辑页给「格式化 Markdown」与三项字号', () => {
+    const list = paneMenu(editorPage());
+    const text = labels(list);
+    expect(text).toContain('格式化 Markdown');
+    expect(text).toContain('加大字号');
+    expect(text).toContain('减小字号');
+    expect(text).toContain('字号跟随设置');
+  });
+
+  it('预览态没有格式化（只读），但字号仍可调', () => {
+    const text = labels(paneMenu(editorPage({ editorMode: 'preview' })));
+    expect(text).not.toContain('格式化 Markdown');
+    expect(text).toContain('加大字号');
+  });
+
+  it('非 Markdown 编辑页没有格式化，字号照旧', () => {
+    const text = labels(paneMenu(editorPage({ path: '/Users/ada/notes/a.json' })));
+    expect(text).not.toContain('格式化 Markdown');
+    expect(text).toContain('加大字号');
+  });
+});

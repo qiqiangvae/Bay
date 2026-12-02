@@ -45,6 +45,7 @@ import { frontMatterField } from './mdfront';
 import { insertLink, setHeading, toggleInline } from './mdedit';
 import { forgetImages, isImageFile } from './mdimg';
 import { bytesToBase64, imageRef, markdownDest, pastedImage, type PastedImage } from './mdpaste';
+import { formatMarkdown } from './mdformat';
 import { charCount, outlineOf } from './mdoutline';
 import { tableField } from './mdtables';
 import { paneChromeHTML } from './panehead';
@@ -169,9 +170,16 @@ function toolsInner(pageId: string, view: EditorViewState | undefined): string {
   const seg = usable && isMarkdownName(name)
     ? `<span class="seg ed-seg">${modeButton('edit', t('编辑'))}${modeButton('preview', t('预览'))}${modeButton('live', t('实时'))}</span>`
     : '';
-  const format = usable && isJsonName(name)
-    ? `<button class="pb-btn wide" data-pact="ed-format" title="${t('格式化成 2 空格缩进')}">${t('格式化')}</button>`
-    : '';
+  // 格式化：JSON 重排缩进，Markdown 整理空白 / 列表标记 / 表格对齐。
+  // 预览态不出这枚键——它是只读态，按一下却把正文改了会让人意外。
+  // 两句分开写：i18n 的键是 t() 的字面量，三元会绕过英文表。
+  const formatTip = isJsonName(name)
+    ? t('格式化成 2 空格缩进')
+    : t('整理空行、行尾、列表标记与表格对齐');
+  const format =
+    usable && usable.mode !== 'preview' && (isJsonName(name) || isMarkdownName(name))
+      ? `<button class="pb-btn wide" data-pact="ed-format" title="${formatTip}">${t('格式化')}</button>`
+      : '';
   // 演示：Markdown 才给；与三态并列，但它是临时的窗口态，不写进 editorMode。
   const demo = usable && isMarkdownName(name)
     ? `<button class="pb-btn wide" data-pact="ed-demo" title="${t('演示模式 ⌘⇧P')}">${t('演示')}</button>`
@@ -1000,6 +1008,24 @@ export function resetEditorZoom(pageId: string): void {
   hostOf(pageId)?.style.removeProperty('--ed-fs');
   repaintStatus();
   toast(t('字号跟随设置：{n}px', { n: store.editorFontSize }));
+}
+
+/**
+ * Markdown 格式化：只做不改语义的整理（空白、列表标记、表格对齐），见 `mdformat.ts`。
+ * 与 JSON 那条一样，改完就落盘——格式化的结果本来就该在盘上，不是一份待确认的草稿。
+ */
+export function formatMarkdownDoc(pageId: string): void {
+  const doc = docs.get(pageId);
+  if (!doc?.view || doc.block) return;
+  const text = doc.state.doc.toString();
+  const next = formatMarkdown(text);
+  if (next === text) {
+    toast(t('已经是格式化过的样子'));
+    return;
+  }
+  doc.view.dispatch({ changes: { from: 0, to: doc.state.doc.length, insert: next }, userEvent: 'input.format' });
+  void save(pageId);
+  toast(t('格式化完成'));
 }
 
 /** JSON 格式化：解析得过才重排，解析不过一个字节都不动。 */
