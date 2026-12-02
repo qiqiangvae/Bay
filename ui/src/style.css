@@ -392,7 +392,7 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 /* 五组只靠留白分开，组身是一枚 0.5px 描边胶囊（白底上不填色，照 Finder 的做法）。
    玻璃与 Islands 在自己的块里换组身，组的位置和按钮顺序三套一致。 */
 .tg { display: flex; align-items: center; gap: 1px; flex: none; padding: 2px; border-radius: 999px; box-shadow: inset 0 0 0 0.5px var(--line); }
-.wt { width: 30px; height: 28px; flex: none; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--text); opacity: 0.9; cursor: default; padding: 0; }
+.wt { width: 30px; height: 28px; flex: none; display: grid; place-items: center; border: 0; border-radius: 999px; background: transparent; color: var(--text); opacity: 0.9; cursor: default; padding: 0; }
 .wt:hover:not(:disabled) { background: var(--hover); opacity: 1; }
 .wt:active:not(:disabled) { background: var(--chip); }
 .wt:disabled { opacity: 0.32; }
@@ -417,7 +417,7 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
   .wtoolbar .wt .g { width: 16px; height: 16px; }
   .wtoolbar .wt.chev { padding: 0 3px; }
   .wtoolbar .seg.inbar { padding: 1px; }
-  .wtoolbar .seg.inbar button { width: 24px; height: 20px; }
+  .wtoolbar .seg.inbar button { width: 24px; height: 20px; border-radius: 999px; }
 }
 /* 面板 = 圆角卡片，格间留缝；焦点那张用强调色边框，其余整体降一档亮度 */
 .panes { flex: 1; min-height: 0; display: flex; gap: 6px; padding: 6px; background: var(--bg); }
@@ -1094,6 +1094,9 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .setrow .dlbar > i { display: block; height: 100%; border-radius: 2px; background: var(--accent); transition: width 0.18s linear; }
 /* 分段控件 */
 .seg { display: flex; gap: 1px; flex: none; padding: 1px; border-radius: 7px; background: var(--chip); }
+/* 工具栏里的那一段按 macOS：整段是胶囊，选中的档也是一枚胶囊。设置页的分段仍是矩形段。 */
+.wtoolbar .seg { border-radius: 999px; }
+.wtoolbar .seg button { border-radius: 999px; }
 .seg button { height: 24px; min-width: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 11.5px; cursor: default; }
 .seg button.on { background: var(--seg-on); font-weight: 500; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14); }
 /* inbar 是纯图标段：图标本身 display:block，按钮不是 flex 时它贴在内容框左边（padding/宽度一改就歪），
@@ -1517,10 +1520,11 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   backdrop-filter: var(--glass-blur-lg);
   -webkit-backdrop-filter: var(--glass-blur-lg);
 }
-/* 玻璃上组身必须有底，而且要比 chrome 暗一档：chrome 本身是近白的材质，
-   白底上再铺白胶囊等于不存在（实测玻璃档胶囊完全消失）。所以亮色下压暗、暗色下提亮。 */
+/* 组身是胶囊（圆角=半高），与 macOS 工具栏的分组一致；只换底色不换形状。
+   底要比 chrome 暗一档：chrome 本身是近白的材质，白底上再铺白胶囊等于不存在
+   （实测玻璃档胶囊完全消失）。所以亮色下压暗、暗色下提亮。 */
 :root[data-skin="glass"] .tg {
-  border-radius: 10px;
+  border-radius: 999px;
   background: rgba(0, 0, 0, 0.06);
   box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.10), inset 0 0.5px 0 rgba(255, 255, 255, 0.5);
 }
@@ -1640,8 +1644,9 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   border-radius: 12px;
   box-shadow: var(--island-shadow);
 }
-/* 工具栏本身是圆角 12 的卡片，组身用同心圆角 6（= 12 − 上下留白 6），只描边不填色，免得套娃。 */
-:root[data-skin="islands"] .tg { border-radius: 6px; box-shadow: inset 0 0 0 0.5px var(--pane-line); }
+/* 工具栏本身是 12px 的卡片：组身仍是胶囊（内形通圆，跟外层的圆角卡片不构成"两层圆角套娃"），
+   只描边不填色——卡片本身就有面，再填一层会显脏。 */
+:root[data-skin="islands"] .tg { border-radius: 999px; box-shadow: inset 0 0 0 0.5px var(--pane-line); }
 :root[data-skin="islands"] .panes { gap: 8px; padding: 0; background: transparent; }
 :root[data-skin="islands"] .pane {
   background: var(--island-card);

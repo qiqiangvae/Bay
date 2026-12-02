@@ -233,13 +233,13 @@ html[data-skin=islands] .wtoolbar{height:44px;background:var(--surface);border:0
 html[data-tb=groups] .wtoolbar{gap:8px}
 html[data-tb=groups] .tg{padding:2px}
 html[data-tb=groups][data-skin=glass] .tg{
-  border-radius:10px;background:var(--capsule);
+  border-radius:99px;background:var(--capsule);
   box-shadow:inset 0 .5px 0 var(--spec),0 .5px 1px rgba(0,0,0,.05);
 }
 html[data-tb=groups][data-skin=native] .tg{border-radius:99px;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
 html[data-tb=groups][data-skin=native][data-theme=dark] .tg{box-shadow:inset 0 0 0 .5px rgba(255,255,255,.13)}
-/* Islands 的工具栏本身是圆角 12 的卡片：组用同心圆角 6，不套胶囊，避免内外两层圆角打架 */
-html[data-tb=groups][data-skin=islands] .tg{border-radius:6px;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.10)}
+/* Islands 的工具栏是 12px 卡片：组身仍是胶囊（内形通圆，不与外层圆角构成两层圆角） */
+html[data-tb=groups][data-skin=islands] .tg{border-radius:99px;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.10)}
 html[data-tb=groups][data-skin=islands][data-theme=dark] .tg{box-shadow:inset 0 0 0 .5px rgba(255,255,255,.11)}
 html[data-tb=band] .wtoolbar{gap:3px}
 html[data-tb=band] .tg + .tg::before{content:"";width:1px;height:18px;flex:none;margin:0 6px;background:var(--line)}
