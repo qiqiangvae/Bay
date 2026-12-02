@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Bay · 液态玻璃：层模型三版对照（PROTOTYPE）</title>
+<title>Bay · 液态玻璃：层模型与细节对照（PROTOTYPE）</title>
 <style>
 *,*::before,*::after{box-sizing:border-box}
 html,body{height:100%}
@@ -22,6 +22,8 @@ body{
   --pane-line:rgba(0,0,0,.16); --head-line:rgba(0,0,0,.14);
   --spec:rgba(255,255,255,.9); --rim:rgba(255,255,255,.34);
   --pane-shadow:0 20px 44px -20px rgba(0,0,0,.5);
+  /* 细节档（B+）：浮起胶囊的描边与淡底、中性焦点环 */
+  --pill-rim:rgba(0,0,0,.13); --pill-fill:rgba(0,0,0,.09); --focus-ring:rgba(0,0,0,.32);
 }
 body[data-theme=dark]{
   --list:#1f1f21; --bg-head:#2c2c2e; --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
@@ -30,6 +32,7 @@ body[data-theme=dark]{
   --pane-line:rgba(255,255,255,.18); --head-line:rgba(255,255,255,.16);
   --spec:rgba(255,255,255,.28);
   --pane-shadow:0 20px 44px -18px rgba(0,0,0,.66);
+  --pill-rim:rgba(255,255,255,.13); --pill-fill:rgba(255,255,255,.075); --focus-ring:rgba(255,255,255,.42);
 }
 body[data-r="12"]{--r-pane:12px}
 body[data-r="8"]{--r-pane:8px}
@@ -75,10 +78,20 @@ body[data-wall=color] .desk{
   border-right:.5px solid var(--line);
 }
 .sb-top{flex:none;padding:0 10px 4px}
-.lights{height:38px;display:flex;align-items:center;gap:8px;padding-left:64px}
+.winrow{height:38px;display:flex;align-items:center;gap:8px;margin-left:4px}
+.winctl{display:flex;align-items:center;gap:6px}
+.lights{display:flex;align-items:center;gap:8px}
 .l{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.14)}
 .l.red{background:#ff5f57}.l.yellow{background:#febc2e}.l.green{background:#28c840}
 .app-name{margin-left:2px;font-size:12px;font-weight:600;opacity:.62}
+.rail-toggle{display:none;width:18px;height:18px;flex:none;place-items:center;border:0;border-radius:4px;background:transparent;color:var(--dim);padding:0;cursor:default}
+.rail-toggle:hover{background:var(--hover);color:var(--text)}
+.rail-toggle .g{width:14px;height:14px}
+.ws-title .rail-toggle{display:grid;margin-left:auto}
+body[data-ctl=pill] .ws-title .rail-toggle{display:none}
+body[data-ctl=pill] .winctl .rail-toggle{display:grid}
+body[data-ctl=pill] .winctl{padding:5px 8px 5px 9px;border-radius:99px;background:var(--pill-fill);box-shadow:inset 0 0 0 .5px var(--pill-rim)}
+body[data-ctl=pill] .winrow{margin-left:2px}
 .ws-title{display:flex;align-items:center;gap:7px;width:100%;height:27px;padding:0 6px;border:0;border-radius:6px;background:transparent;color:var(--text);font:inherit;font-size:12.5px;font-weight:600;text-align:left;cursor:default}
 .ws-title:hover{background:var(--hover)}
 .ws-dot{width:9px;height:9px;flex:none;border-radius:50%;background:#0a6cff}
@@ -191,66 +204,66 @@ body[data-theme=dark] .seg b.on{background:rgba(255,255,255,.22)}
 /* ================================================================
    A · 现状：玻璃叠玻璃（系统材质 + chrome + 每块面板 + 表头）
    ================================================================ */
-body[data-v=A]{
+body[data-model=A]{
   --chrome:rgba(255,255,255,.79); --pane:rgba(255,255,255,.27);
   --plate:rgba(255,255,255,.12); --plate-blur:36px; --plate-sat:150%;
   --chrome-blur:blur(42px) saturate(180%); --pane-blur:blur(20px) saturate(150%);
 }
-body[data-v=A][data-theme=dark]{
+body[data-model=A][data-theme=dark]{
   --chrome:rgba(38,38,44,.74); --pane:rgba(30,30,35,.3); --plate:rgba(18,18,22,.22);
 }
-body[data-v=A][data-glass=clear]{
+body[data-model=A][data-glass=clear]{
   --chrome:rgba(255,255,255,.62); --pane:rgba(255,255,255,.22);
   --plate:rgba(255,255,255,.08); --plate-blur:30px; --pane-blur:blur(16px) saturate(170%);
 }
-body[data-v=A][data-glass=clear][data-theme=dark]{--chrome:rgba(38,38,44,.66);--pane:rgba(30,30,35,.24)}
-body[data-v=A] .sidebar,body[data-v=A] .wtoolbar,body[data-v=A] .status{
+body[data-model=A][data-glass=clear][data-theme=dark]{--chrome:rgba(38,38,44,.66);--pane:rgba(30,30,35,.24)}
+body[data-model=A] .sidebar,body[data-model=A] .wtoolbar,body[data-model=A] .status{
   background:var(--chrome);
   backdrop-filter:var(--chrome-blur);-webkit-backdrop-filter:var(--chrome-blur);
 }
-body[data-v=A] .panes{background:var(--chrome)}
-body[data-v=A] .pane{
+body[data-model=A] .panes{background:var(--chrome)}
+body[data-model=A] .pane{
   background:var(--pane);
   backdrop-filter:var(--pane-blur);-webkit-backdrop-filter:var(--pane-blur);
 }
-body[data-v=A] .head{
+body[data-model=A] .head{
   background:color-mix(in srgb,var(--pane) 40%,var(--list));
   backdrop-filter:var(--pane-blur);-webkit-backdrop-filter:var(--pane-blur);
 }
-body[data-v=A] .menu{
+body[data-model=A] .menu{
   background:var(--chrome);border:0;
   backdrop-filter:var(--chrome-blur);-webkit-backdrop-filter:var(--chrome-blur);
   box-shadow:0 22px 60px rgba(0,0,0,.42),inset 0 0 0 .5px var(--spec);
 }
 /* 玻璃面板不敢把非焦点内容压太淡，13px 文件名会糊 */
-body[data-v=A] .pane:not(.focused) .list{opacity:.92}
+body[data-model=A] .pane:not(.focused) .list{opacity:.92}
 
 /* ================================================================
    B · 玻璃只留在浮层：系统材质糊一次，chrome 只上色，内容回到不透明
    ================================================================ */
-body[data-v=B]{
-  --chrome:rgba(255,255,255,.55);
+body[data-model=B]{
+  --chrome:rgba(255,255,255,.55); --float:rgba(255,255,255,.8);
   --plate:rgba(255,255,255,.12); --plate-blur:36px; --plate-sat:150%;
   --floating-blur:blur(42px) saturate(180%);
   --pane-shadow:0 14px 34px -18px rgba(0,0,0,.38);
 }
-body[data-v=B][data-theme=dark]{
-  --chrome:rgba(38,38,44,.55); --plate:rgba(18,18,22,.22);
+body[data-model=B][data-theme=dark]{
+  --chrome:rgba(38,38,44,.55); --float:rgba(38,38,44,.78); --plate:rgba(18,18,22,.22);
   --pane-shadow:0 14px 34px -18px rgba(0,0,0,.6);
 }
-body[data-v=B][data-glass=clear]{
+body[data-model=B][data-glass=clear]{
   --chrome:rgba(255,255,255,.4); --plate:rgba(255,255,255,.08); --plate-blur:30px;
 }
-body[data-v=B][data-glass=clear][data-theme=dark]{--chrome:rgba(38,38,44,.42)}
+body[data-model=B][data-glass=clear][data-theme=dark]{--chrome:rgba(38,38,44,.42)}
 /* chrome 不再自己 blur：整窗那一层材质已经糊过了，再糊一遍等于把折射埋掉 */
-body[data-v=B] .sidebar,body[data-v=B] .wtoolbar,body[data-v=B] .status{background:var(--chrome)}
+body[data-model=B] .sidebar,body[data-model=B] .wtoolbar,body[data-model=B] .status{background:var(--chrome)}
 /* 缝里直接就是材质板——玻璃桌面与 Islands 那张实色底的区别就在这里 */
-body[data-v=B] .panes{background:transparent}
-body[data-v=B] .pane{background:var(--list)}
-body[data-v=B] .head{background:var(--bg-head)}
+body[data-model=B] .panes{background:transparent}
+body[data-model=B] .pane{background:var(--list)}
+body[data-model=B] .head{background:var(--bg-head)}
 /* 浮层压在内容上，自己那一层玻璃是唯一合理的第二层 */
-body[data-v=B] .menu{
-  background:var(--chrome);border:0;
+body[data-model=B] .menu{
+  background:var(--float);border:0;
   backdrop-filter:var(--floating-blur);-webkit-backdrop-filter:var(--floating-blur);
   box-shadow:0 22px 60px rgba(0,0,0,.42),inset 0 0 0 .5px var(--spec);
 }
@@ -258,26 +271,26 @@ body[data-v=B] .menu{
 /* ================================================================
    C · 内容薄透：同 B，但内容面留一成透气（standard material），不叠模糊
    ================================================================ */
-body[data-v=C]{
-  --chrome:rgba(255,255,255,.55);
+body[data-model=C]{
+  --chrome:rgba(255,255,255,.55); --float:rgba(255,255,255,.8);
   --plate:rgba(255,255,255,.12); --plate-blur:36px; --plate-sat:150%;
   --floating-blur:blur(42px) saturate(180%);
   --pane-shadow:0 14px 34px -18px rgba(0,0,0,.38);
 }
-body[data-v=C][data-theme=dark]{
-  --chrome:rgba(38,38,44,.55); --plate:rgba(18,18,22,.22);
+body[data-model=C][data-theme=dark]{
+  --chrome:rgba(38,38,44,.55); --float:rgba(38,38,44,.78); --plate:rgba(18,18,22,.22);
   --pane-shadow:0 14px 34px -18px rgba(0,0,0,.6);
 }
-body[data-v=C][data-glass=clear]{
+body[data-model=C][data-glass=clear]{
   --chrome:rgba(255,255,255,.4); --plate:rgba(255,255,255,.08); --plate-blur:30px;
 }
-body[data-v=C][data-glass=clear][data-theme=dark]{--chrome:rgba(38,38,44,.42)}
-body[data-v=C] .sidebar,body[data-v=C] .wtoolbar,body[data-v=C] .status{background:var(--chrome)}
-body[data-v=C] .panes{background:transparent}
-body[data-v=C] .pane{background:color-mix(in srgb,var(--list) 90%,transparent)}
-body[data-v=C] .head{background:var(--bg-head)}
-body[data-v=C] .menu{
-  background:var(--chrome);border:0;
+body[data-model=C][data-glass=clear][data-theme=dark]{--chrome:rgba(38,38,44,.42)}
+body[data-model=C] .sidebar,body[data-model=C] .wtoolbar,body[data-model=C] .status{background:var(--chrome)}
+body[data-model=C] .panes{background:transparent}
+body[data-model=C] .pane{background:color-mix(in srgb,var(--list) 90%,transparent)}
+body[data-model=C] .head{background:var(--bg-head)}
+body[data-model=C] .menu{
+  background:var(--float);border:0;
   backdrop-filter:var(--floating-blur);-webkit-backdrop-filter:var(--floating-blur);
   box-shadow:0 22px 60px rgba(0,0,0,.42),inset 0 0 0 .5px var(--spec);
 }
@@ -285,20 +298,41 @@ body[data-v=C] .menu{
 /* ================================================================
    I · Islands（参照）：卡片 + 实色平面，不透明
    ================================================================ */
-body[data-v=I]{--plane:#e8e8ec;--card:#fff;--card-shadow:0 1px 1px rgba(0,0,0,.06),0 8px 22px -10px rgba(0,0,0,.22);--pane-shadow:0 1px 1px rgba(0,0,0,.06),0 8px 22px -10px rgba(0,0,0,.22)}
-body[data-v=I][data-theme=dark]{--plane:#141417;--card:#242429;--card-shadow:0 1px 1px rgba(0,0,0,.4),0 10px 26px -12px rgba(0,0,0,.6);--pane-shadow:0 1px 1px rgba(0,0,0,.4),0 10px 26px -12px rgba(0,0,0,.6)}
-body[data-v=I] .win{background:var(--plane);padding:8px;gap:8px;width:min(1336px,100%);border-radius:14px}
-body[data-v=I] .win::before{display:none}
-body[data-v=I] .sidebar{background:var(--card);border-right:0;border-radius:12px;box-shadow:var(--card-shadow)}
-body[data-v=I] .main{gap:8px}
-body[data-v=I] .wtoolbar{background:var(--card);border-bottom:0;border-radius:12px;box-shadow:var(--card-shadow)}
-body[data-v=I] .panes{background:transparent;padding:0}
-body[data-v=I] .pane{background:var(--card)}
-body[data-v=I] .pane.focused{box-shadow:0 0 0 1px var(--accent),var(--card-shadow)}
-body[data-v=I] .head{background:color-mix(in srgb,#000 3%,var(--card))}
-body[data-v=I][data-theme=dark] .head{background:color-mix(in srgb,#fff 4%,var(--card))}
-body[data-v=I] .status{background:transparent;border-top:0;padding:0 6px}
-body[data-v=I] .menu{background:var(--card);border:0;box-shadow:0 24px 60px -18px rgba(0,0,0,.42),0 1px 1px rgba(0,0,0,.08)}
+body[data-model=I]{--plane:#e8e8ec;--card:#fff;--card-shadow:0 1px 1px rgba(0,0,0,.06),0 8px 22px -10px rgba(0,0,0,.22);--pane-shadow:0 1px 1px rgba(0,0,0,.06),0 8px 22px -10px rgba(0,0,0,.22)}
+body[data-model=I][data-theme=dark]{--plane:#141417;--card:#242429;--card-shadow:0 1px 1px rgba(0,0,0,.4),0 10px 26px -12px rgba(0,0,0,.6);--pane-shadow:0 1px 1px rgba(0,0,0,.4),0 10px 26px -12px rgba(0,0,0,.6)}
+body[data-model=I] .win{background:var(--plane);padding:8px;gap:8px;width:min(1336px,100%);border-radius:14px}
+body[data-model=I] .win::before{display:none}
+body[data-model=I] .sidebar{background:var(--card);border-right:0;border-radius:12px;box-shadow:var(--card-shadow)}
+body[data-model=I] .main{gap:8px}
+body[data-model=I] .wtoolbar{background:var(--card);border-bottom:0;border-radius:12px;box-shadow:var(--card-shadow)}
+body[data-model=I] .panes{background:transparent;padding:0}
+body[data-model=I] .pane{background:var(--card)}
+body[data-model=I] .pane.focused{box-shadow:0 0 0 1px var(--accent),var(--card-shadow)}
+body[data-model=I] .head{background:color-mix(in srgb,#000 3%,var(--card))}
+body[data-model=I][data-theme=dark] .head{background:color-mix(in srgb,#fff 4%,var(--card))}
+body[data-model=I] .status{background:transparent;border-top:0;padding:0 6px}
+body[data-model=I] .menu{background:var(--card);border:0;box-shadow:0 24px 60px -18px rgba(0,0,0,.42),0 1px 1px rgba(0,0,0,.08)}
+
+/* ================================================================
+   细节档（B+）：工具栏胶囊化 / 控件胶囊 / 中性焦点
+   三条各自独立，可以只开一条看它自己的贡献。
+   ================================================================ */
+
+/* 1) 工具栏：整条上色 + 竖分隔线 → 无底色，控件收成浮起胶囊组（0.5px 描边，圆角=半高） */
+body[data-tool=pill] .wtoolbar{background:transparent;border-bottom:0;gap:8px;padding:0 10px}
+body[data-tool=pill] .wsep{display:none}
+body[data-tool=pill] .tg{gap:1px;padding:2px;border-radius:99px;background:var(--pill-fill);box-shadow:inset 0 0 0 .5px var(--pill-rim)}
+body[data-tool=pill] .wt{width:26px;height:26px;border-radius:99px}
+body[data-tool=pill] .wtoolbar>.wt{border-radius:99px;background:var(--pill-fill);box-shadow:inset 0 0 0 .5px var(--pill-rim)}
+body[data-tool=pill] .seg{padding:2px;border-radius:99px;background:var(--pill-fill);box-shadow:inset 0 0 0 .5px var(--pill-rim)}
+body[data-tool=pill] .seg b{height:22px;border-radius:99px}
+
+/* 2) 交通灯 + 侧栏折叠收进一枚胶囊（折叠按钮从工作区行移到这一行，见图例） */
+/* 3) 焦点框由强调色改中性灰：强调色只用于"选中了什么"，不用于"键盘在哪" */
+body[data-focus=grey] .pane.focused{border-color:var(--focus-ring);box-shadow:0 0 0 1px var(--focus-ring),var(--pane-shadow)}
+body[data-focus=grey] .panes[data-count="1"] .pane.focused{border-color:var(--pane-line);box-shadow:var(--pane-shadow)}
+body[data-focus=grey] .pane:not(.focused) .pathbar{opacity:.5}
+body[data-focus=grey] .pane:not(.focused) .list{opacity:.8}
 
 /* ============ 原型壳（不属于产品 UI） ============ */
 .shell{flex:none;display:flex;flex-direction:column;gap:6px;padding:8px 12px 0;color:#e8e9ec}
@@ -310,7 +344,11 @@ body[data-v=I] .menu{background:var(--card);border:0;box-shadow:0 24px 60px -18p
 .pseg button{height:21px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:#d6d8de;font:inherit;font-size:11px;cursor:default}
 .pseg button.on{background:#e8e9ec;color:#15181e;font-weight:500}
 .pnote{color:#8f98a8;font-size:11px}
-.legend{margin:0;padding:8px 12px;border-radius:10px;background:rgba(18,20,26,.72);border:.5px solid rgba(255,255,255,.1);color:#c6cad2;font-size:11.5px;line-height:1.6}
+.ptoggles{display:none;gap:1px;padding:1px;border-radius:7px;background:rgba(255,255,255,.1)}
+.ptoggles.on{display:flex}
+.ptg{height:21px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:#d6d8de;font:inherit;font-size:11px;cursor:default}
+.ptg.on{background:#e8e9ec;color:#15181e;font-weight:500}
+.legend{margin:0;height:63px;overflow:auto;padding:8px 12px;border-radius:10px;background:rgba(18,20,26,.72);border:.5px solid rgba(255,255,255,.1);color:#c6cad2;font-size:11.5px;line-height:1.6}
 .legend b{color:#fff;font-weight:600}
 .legend .k{color:#8f98a8}
 .legend .diff{display:block;margin-top:3px;color:#8f98a8;font-size:11px}
@@ -321,10 +359,11 @@ body[data-v=I] .menu{background:var(--card);border:0;box-shadow:0 24px 60px -18p
 <div class="shell">
   <div class="bar">
     <span class="pbadge">PROTOTYPE</span>
-    <span class="ttl">液态玻璃 · 层模型三版</span>
+    <span class="ttl">液态玻璃 · 层模型 + 三处细节</span>
     <div class="pseg" data-k="v">
       <button data-val="A">A 现状</button>
       <button data-val="B">B 只留浮层</button>
+      <button data-val="P">B+ 加三处细节</button>
       <button data-val="C">C 内容薄透</button>
       <button data-val="I">Islands 参照</button>
     </div>
@@ -344,9 +383,14 @@ body[data-v=I] .menu{background:var(--card);border:0;box-shadow:0 24px 60px -18p
       <button data-val="regular">Regular</button>
       <button data-val="clear">Clear</button>
     </div>
+    <div class="ptoggles" id="ptoggles">
+      <button class="ptg" data-toggle="tool">工具栏胶囊</button>
+      <button class="ptg" data-toggle="ctl">控件胶囊</button>
+      <button class="ptg" data-toggle="focus">焦点中性灰</button>
+    </div>
     <span class="psp"></span>
-    <span class="pnote">1 / 2 / 3 / 4 切版 · D 切明暗</span>
-    <span class="pnote">系统那层材质用 CSS 近似，真机的折射与边缘高光由系统给</span>
+    <span class="pnote">1–5 切版 · D 切明暗</span>
+    <span class="pnote">细节开关只在 B+ 出现，可单独关掉看它自己的贡献</span>
   </div>
   <p class="legend" id="legend"></p>
 </div>
@@ -355,8 +399,16 @@ body[data-v=I] .menu{background:var(--card);border:0;box-shadow:0 24px 60px -18p
   <div class="win">
     <aside class="sidebar">
       <div class="sb-top">
-        <div class="lights"><i class="l red"></i><i class="l yellow"></i><i class="l green"></i><span class="app-name">Bay</span></div>
-        <div class="ws-title"><i class="ws-dot"></i><span class="ws-name">产品设计</span><svg class="g" viewBox="0 0 16 16" style="width:12px;height:12px"><path d="M4.6 6.4 8 9.8l3.4-3.4"/></svg></div>
+        <div class="winrow">
+          <div class="winctl">
+            <div class="lights"><i class="l red"></i><i class="l yellow"></i><i class="l green"></i></div>
+            <button class="rail-toggle" title="收起侧栏"><svg class="g" viewBox="0 0 16 16"><path d="M1.9 3.9h9.7M1.9 8h6.8M1.9 12.1h9.7"/><path d="M13.8 4.1 10.9 8l2.9 3.9"/></svg></button>
+          </div>
+          <span class="app-name">Bay</span>
+        </div>
+        <div class="ws-title"><i class="ws-dot"></i><span class="ws-name">产品设计</span><svg class="g" viewBox="0 0 16 16" style="width:12px;height:12px"><path d="M4.6 6.4 8 9.8l3.4-3.4"/></svg>
+          <button class="rail-toggle" title="收起侧栏"><svg class="g" viewBox="0 0 16 16"><path d="M1.9 3.9h9.7M1.9 8h6.8M1.9 12.1h9.7"/><path d="M13.8 4.1 10.9 8l2.9 3.9"/></svg></button>
+        </div>
         <div class="goto"><svg class="g" viewBox="0 0 16 16" style="width:13px;height:13px"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg><span>搜索路径、文件、设置</span><kbd>⇧</kbd></div>
       </div>
       <div class="sb-scroll">
@@ -495,13 +547,24 @@ body[data-v=I] .menu{background:var(--card);border:0;box-shadow:0 24px 60px -18p
 </div>
 
 <script>
-const S = { v: 'B', theme: 'light', wall: 'gray', r: '8', glass: 'regular' };
+const S = { v: 'P', theme: 'light', wall: 'gray', r: '8', glass: 'regular', tool: 'pill', ctl: 'pill', focus: 'grey' };
+// 每版对应的三处细节：只有 B+ 全开，其余都是原样
+const DETAIL = {
+  A: { tool: 'band', ctl: 'bare', focus: 'accent' },
+  B: { tool: 'band', ctl: 'bare', focus: 'accent' },
+  P: { tool: 'pill', ctl: 'pill', focus: 'grey' },
+  C: { tool: 'band', ctl: 'bare', focus: 'accent' },
+  I: { tool: 'band', ctl: 'bare', focus: 'accent' }
+};
+const TOGGLE = { tool: ['band', 'pill'], ctl: ['bare', 'pill'], focus: ['accent', 'grey'] };
 
 const LEGEND = {
   A: ['<b>A · 现状：内容也压在玻璃上（等于玻璃叠玻璃）</b><span class="k">　系统材质糊整窗 → CSS chrome 79% + blur42 → 每块面板 27% + blur20 → 表头再叠一层 blur 混到 71%。折射被三层模糊埋掉，表头必须加厚到挡住滚过去的行，未聚焦列表不敢压到 0.84。</span>',
       '对应 style.css：1503-1513（chrome blur）、1516（缝）、1520-1527（面板）、1537-1543（表头）。'],
   B: ['<b>B · 只留浮层：内容回到不透明</b><span class="k">　整窗材质糊一次就够，chrome 只上色、不再自己 blur；面板用现成的 --list 不透明底；缝里直接就是材质板（玻璃桌面）；只有菜单/抽屉这类压在内容上的浮层自己叠一层玻璃。</span>',
       '改动：chrome 三处删 backdrop-filter、只留 --glass-chrome 色调；.panes 背景 → transparent；.pane 背景 → var(--list) 并删 backdrop-filter；.head 背景 → var(--bg-head) 并删 backdrop-filter；面板圆角 12 → 8。菜单 / 抽屉 / 浮层卡的玻璃一行不动。'],
+  P: ['<b>B+ · 同 B，另加三处 Tahoe 细节</b><span class="k">　① 工具栏去掉整条底色与竖分隔线，控件收成浮起胶囊组（0.5px 描边、圆角=半高、组间只留白）；② 交通灯与侧栏折叠收进一枚胶囊；③ 焦点框改中性灰——强调色只标“选中了什么”，不标“键盘在哪”。三条可单独关掉。</span>',
+      '改动：actions.ts 的竖分隔线换成分组；.wtoolbar 去底色与下边线，组改 99px 圆角 + 0.5px 描边；折叠按钮移到交通灯那行；.pane.focused 的 --accent 换 --focus-ring。面板与缝隙不动，滚不到胶囊底下，不需要滚动边缘效果。'],
   C: ['<b>C · 内容薄透：用 standard material，不是 Liquid Glass</b><span class="k">　同 B，但内容面留一成透气（--list 90%），不叠第二层模糊。苹果对内容层允许的就到这一步：standard material 提供层次，玻璃语义只留给功能层。</span>',
       '改动：在 B 之上只多一条——.pane 背景 → color-mix(in srgb, var(--list) 90%, transparent)。'],
   I: ['<b>I · Islands（参照）</b><span class="k">　卡片 + 实色平面，全部不透明。改完 B/C 之后要注意：玻璃与 Islands 的差别会落在“缝里透不透桌面”，不再落在“面板透不透”。</span>',
@@ -512,6 +575,13 @@ function apply() {
   const b = document.body;
   b.dataset.v = S.v; b.dataset.theme = S.theme; b.dataset.wall = S.wall;
   b.dataset.r = S.r; b.dataset.glass = S.glass;
+  b.dataset.model = S.v === 'P' ? 'B' : S.v;   /* B+ = B 的层模型 + 三处细节 */
+  b.dataset.tool = S.tool; b.dataset.ctl = S.ctl; b.dataset.focus = S.focus;
+  document.getElementById('ptoggles').classList.toggle('on', S.v === 'P');
+  document.querySelectorAll('.ptg').forEach(btn => {
+    const key = btn.dataset.toggle;
+    btn.classList.toggle('on', S[key] === TOGGLE[key][1]);
+  });
   document.querySelectorAll('.pseg').forEach(seg => {
     const k = seg.dataset.k;
     seg.querySelectorAll('button').forEach(btn => {
@@ -521,7 +591,7 @@ function apply() {
   // A 只有自己的浓度；B/C/I 的 Regular·Clear 只作用于 chrome 与浮层
   document.getElementById('legend').innerHTML =
     LEGEND[S.v][0] + '<span class="diff">' + LEGEND[S.v][1] + '</span>';
-  document.title = `Bay · 液态玻璃层模型 · ${S.v}`;
+  document.title = `Bay · 液态玻璃层模型 · ${S.v} · ${S.tool}/${S.ctl}/${S.focus}`;
 }
 
 document.querySelectorAll('.pseg').forEach(seg => {
@@ -529,11 +599,21 @@ document.querySelectorAll('.pseg').forEach(seg => {
     const btn = e.target.closest('button');
     if (!btn) return;
     S[seg.dataset.k] = btn.dataset.val;
+    if (seg.dataset.k === 'v') Object.assign(S, DETAIL[S.v]);
     apply();
   });
 });
 
-const KEYS = { '1': ['v','A'], '2': ['v','B'], '3': ['v','C'], '4': ['v','I'] };
+const KEYS = { '1': ['v','A'], '2': ['v','B'], '3': ['v','P'], '4': ['v','C'], '5': ['v','I'] };
+
+// 三处细节各自开关：关掉就是 A/B 那套原样
+document.querySelectorAll('.ptg').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const k = btn.dataset.toggle;
+    S[k] = S[k] === TOGGLE[k][1] ? TOGGLE[k][0] : TOGGLE[k][1];
+    apply();
+  });
+});
 addEventListener('keydown', e => {
   if (e.key === 'd' || e.key === 'D') { S.theme = S.theme === 'light' ? 'dark' : 'light'; apply(); return; }
   const hit = KEYS[e.key];
@@ -543,6 +623,8 @@ addEventListener('keydown', e => {
 // 方便截图：?v=A&theme=dark&wall=color&r=12&glass=clear
 const p = new URLSearchParams(location.search);
 ['v','theme','wall','r','glass'].forEach(k => { if (p.get(k)) S[k] = p.get(k); });
+if (p.get('v')) Object.assign(S, DETAIL[S.v] || {});
+['tool','ctl','focus'].forEach(k => { if (p.get(k)) S[k] = p.get(k); });
 
 // ---- 补足行数：列表要能滚，滚上去的东西才看得出表头挡不挡得住 ----
 const ICON = {
