@@ -45,6 +45,40 @@ All three modes take a pane-local text size: **⌘+** grows it, **⌘−** shrin
 
 **⌘⇧P** is presentation mode: the pane fills the window, the text grows, and the pointer becomes a pen. **⌘+** / **⌘−** there adjust the presentation size (sharing the setting); **Background** on the bar picks a paper color for that session, and exiting returns to the configured one.
 
+## Keys inside the editor
+
+When the editor has focus, it gets the keys first: typing, undo, selection, find, multiple cursors and line operations. Window keys the editor does not claim stay available: **⌘S** save, **⌘W** close tab, **⌘\** toggle the sidebar, **⌘+** / **⌘−** / **⌘0** pane text size, **⌘⇧P** presentation, plus **⌘T** / **⌘N** / **⌘,** / **⌘1–9** and so on. Combos the editor does claim (**⌘D**, **⌘F**, **⌘I**, **⌘↑↓**, **⌘[ ]**, **⌘⌫**, **⌘Z**…) stay in the editor. Keys without ⌘ always belong to the editor; when the editor does not have focus, window shortcuts win.
+
+General editing (all text files):
+
+| Key | What it does |
+| --- | --- |
+| **⌘D** | Select the next match; press again to add a cursor |
+| **⇧⌘L** | Select all matches of the current word |
+| **⌘⌥↑** / **⌘⌥↓** | Add a cursor above / below |
+| **⌥↑** / **⌥↓** | Move the current line |
+| **⇧⌥↑** / **⇧⌥↓** | Duplicate the current line |
+| **⇧⌘K** | Delete the current line |
+| **⌃L** | Select the whole line |
+| **⌘F** / **⌥⌘F** | Find / replace in this file |
+| **⌘⌥G** | Go to a line |
+| **⇧⌘\** | Jump to the matching bracket |
+| **Alt + drag** | Rectangular selection (column editing) |
+
+Markdown-only (does not collide with the keys above):
+
+| Key | What it does |
+| --- | --- |
+| **⌘B** | Bold |
+| **⇧⌘I** | Italic |
+| **⌘K** | Insert a link |
+| **⌘⌥1–6** | Heading levels 1–6 |
+| **↵** | Continue a list item |
+| **⌫** | Remove line-leading markup |
+| **Tab** / **⇧Tab** | Indent / outdent |
+
+**⌘I** belongs to the editor's “select parent syntax node” (outside the editor it still opens the Inspector), so italic moved to **⇧⌘I**; **⌘1–9** switches pane groups in the window, so headings moved to **⌘⌥1–6**. The **?** button in the editor's bottom-right corner opens this same table.
+
 ## Agent pane
 
 An agent pane is bound to a launch command. In one turn it may answer with markdown, call tools that change files (progress shows in the card header), or ask for permission (granted from the card).
@@ -54,6 +88,8 @@ An agent pane is bound to a launch command. In one turn it may answer with markd
 - When the pane header says “Not connected”, click it to reconnect. Usually the command path is wrong, or you are not signed in.
 
 ## Shortcuts
+
+With focus inside the editor, see the split above first; the table below is the window side when the editor does not have focus.
 
 | Key | What it does |
 | --- | --- |

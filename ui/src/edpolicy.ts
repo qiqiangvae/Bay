@@ -36,24 +36,34 @@ export function zoomFont(current: number, delta: number): number {
 }
 
 /** 这一下按键的形状（KeyboardEvent 里用到的那几个字段）。 */
-export type KeyShape = { metaKey: boolean; ctrlKey: boolean; altKey: boolean; key: string; code: string };
+export type KeyShape = { metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; key: string; code: string };
 
 /**
- * 焦点在 `.cm-editor` 里时，窗口级还要接的键——其余一律还给编辑器（打字、⌘Z、⌘A、⌘F 都不该落到文件操作上）。
+ * 焦点在 `.cm-editor` 里时，窗口还能接的键——其余一律还给编辑器。
  *
- * 三类：关标签 `⌘W`、存盘 `⌘S`、收侧栏 `⌘\`；再加编辑页的面板字号 `⌘+` / `⌘-` / `⌘0`。
- * 字号必须在这里露头：预览态焦点不在编辑器里、天然能过，编辑与实时态焦点在 contentDOM，
- * 不放进来的话只有预览能缩放（这是实际踩过的坑，所以锁在单测里）。
+ * 这里是**窗口键白名单**，不是「CodeMirror 没处理就回落」：CM 的命令在边界会返回 false
+ * （文首按 `⌘↑`、空撤销栈按 `⌘Z`、没有同词时按 `⌘D`），拿 `defaultPrevented` 当判据
+ * 会让这些键漏到窗口，变成「上一级目录 / 撤销文件操作 / 右侧分栏」。
+ * 所以编辑器可能占用的键（`⌘D` / `⌘I` / `⌘F` / `⌘↑↓` / `⌘[ ]` / `⌘⌫` / `⌘Z` / `⌘A`
+ * / 多光标与格式化键）一律不在这张表里；表里只放窗口确实有的动作。
+ *
+ * `⌘⇧P` 演示不在这张表：它在 onKeyDown 的更前面单独处理。
  */
-export function editorWindowKey(event: KeyShape): boolean {
-  if (!(event.metaKey || event.ctrlKey)) return false;
+export function windowKeyInEditor(event: KeyShape): boolean {
+  if (!(event.metaKey || event.ctrlKey) || event.altKey) return false;
   const key = event.key.toLowerCase();
-  if (key === 'w' || key === 's' || event.code === 'Backslash') return true;
-  if (event.altKey) return false;
-  return (
-    key === '+' || key === '=' || key === '-' || key === '_' || key === '0' ||
-    event.code === 'NumpadAdd' || event.code === 'NumpadSubtract'
-  );
+  // 设置 `⌘,`、侧栏 `⌘\` 与缩放键不按 shift 分：macOS 上 ⌘+ 本来就是 ⇧⌘= 的结果。
+  if (event.code === 'Comma' || event.code === 'Backslash') return true;
+  if (key === '+' || key === '=' || key === '-' || key === '_' || key === '0') return true;
+  if (event.code === 'NumpadAdd' || event.code === 'NumpadSubtract') return true;
+  if (event.shiftKey) {
+    // 恢复标签 / 会话 / 下方分栏 / 复制路径 / 新建文件夹 / 显示隐藏文件。
+    if (event.code === 'Period') return true;
+    return key === 't' || key === 'a' || key === 'd' || key === 'c' || key === 'n';
+  }
+  // 工作区是 ⌃1–9，面板区是 ⌘1–9；两个都按不带 shift 的数字走。
+  if (/^[1-9]$/.test(key)) return true;
+  return key === 'w' || key === 's' || key === 't' || key === 'n' || key === 'e' || key === 'r';
 }
 
 /** 光标位置与选区长度：状态区那一行的一部分（`12:8 · 选中 40`）。 */
