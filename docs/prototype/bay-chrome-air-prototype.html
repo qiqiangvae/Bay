@@ -35,6 +35,8 @@
     flex: none; overflow: hidden; border-radius: 10px;
     box-shadow: 0 30px 80px rgba(24, 32, 44, .24), 0 2px 10px rgba(24, 32, 44, .10);
   }
+  html[data-skin="glass"] .frame { border-radius: 16px; }
+  html[data-skin="islands"] .frame { border-radius: 14px; }
   .win { width: 1280px; height: 820px; position: relative; transform-origin: top left; }
   /* 原型里没有系统窗口：三枚交通灯自己画，位置与 app 的 .lights 左内边对得上 */
   .tl { position: absolute; left: 20px; top: 15px; display: flex; gap: 10px; z-index: 40; pointer-events: none; }
@@ -75,7 +77,10 @@
      方案：胶囊保留（五组 + 搜索仍是胶囊），只放大一档、加气、收色
      ============================================================ */
   body.air .tl { top: 20px; }
+  /* 现在：原生 40 / 玻璃 44 / Islands 44（都是 app 现在的档）。
+     方案：每套各自 +8——原生 48、玻璃与 Islands 52，皮肤之间的相对差不动。 */
   body.air { --band-h: 52px; }
+  html[data-skin="native"] body.air { --band-h: 48px; }
   body.air .lights { height: 52px; }
   body.air .sb-toggle { width: 26px; height: 26px; border-radius: 6px; }
   body.air .sb-toggle svg { width: 18px; height: 18px; }
@@ -106,9 +111,9 @@
   body.air .space-gear { width: 28px; height: 26px; border-radius: 6px; }
   body.air .space-gear .g { width: 18px; height: 18px; }
 
-  body.air .wtoolbar { height: 52px; gap: 12px; padding: 0 14px; }
+  body.air .wtoolbar { gap: 12px; padding: 0 14px; }
   body.air .tg { padding: 4px; gap: 2px; }
-  body.air .wt { height: 34px; }
+  body.air .wt { width: 32px; height: 34px; }
   body.air .wt .g { width: 19px; height: 19px; }
   body.air .wt.chev { padding: 0 6px; }
   body.air .wt.chev .g:last-child { width: 12px; height: 12px; }
@@ -370,8 +375,14 @@
   </div></div>
 
   <div class="demo">
+    <span class="lbl">皮肤</span>
+    <div class="sw" id="skins">
+      <button data-s="native">原生</button>
+      <button data-s="glass" class="on">玻璃</button>
+      <button data-s="islands">Islands</button>
+    </div>
     <span class="lbl">工具栏与侧栏</span>
-    <div class="sw">
+    <div class="sw variant">
       <button data-v="now" class="on">现在</button>
       <button data-v="air">方案</button>
     </div>
@@ -383,7 +394,8 @@
   const win = document.getElementById('win');
   const frame = document.getElementById('frame');
   const railBtn = document.getElementById('railbtn');
-  const sws = [...document.querySelectorAll('.sw button')];
+  const sws = [...document.querySelectorAll('.sw.variant button')];
+  const skins = [...document.querySelectorAll('#skins button')];
   function variant(v) {
     document.body.classList.toggle('air', v === 'air');
     sws.forEach((b) => b.classList.toggle('on', b.dataset.v === (v === 'air' ? 'air' : 'now')));
@@ -393,7 +405,14 @@
     railBtn.classList.toggle('on', on);
     railBtn.textContent = on ? '展开侧栏' : '收起侧栏';
   }
+  function skin(name) {
+    document.documentElement.dataset.skin = name;
+    if (name === 'glass') document.documentElement.dataset.glass = 'clear';
+    else delete document.documentElement.dataset.glass;
+    skins.forEach((b) => b.classList.toggle('on', b.dataset.s === name));
+  }
   sws.forEach((b) => b.addEventListener('click', () => variant(b.dataset.v)));
+  skins.forEach((b) => b.addEventListener('click', () => skin(b.dataset.s)));
   railBtn.addEventListener('click', () => rail(!win.classList.contains('rail')));
   // 截图 / 深链用 ?v=air&rail=1
   // 整窗缩放：1280×820 的窗口在多大的浏览器里都完整露出，底部对照条也留得下
@@ -407,6 +426,7 @@
   fit();
 
   const q = new URLSearchParams(location.search);
+  skin(q.get('skin') || 'glass');
   variant(q.get('v') === 'air' ? 'air' : 'now');
   rail(q.get('rail') === '1');
   if (location.hash === '#air') variant('air');
