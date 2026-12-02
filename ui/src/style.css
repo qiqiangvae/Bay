@@ -59,6 +59,8 @@ body {
   /* 非焦点面板压多深：亮色按用户设的百分比，暗色按 3.6 倍（黑压黑看不出差，实测亮 5.5% ↔ 暗 20%）。
      两个都由 applySizes 从设置写进来；--veil 是它俩在当前明暗下的那一个。 */
   --pane-dim: 0.055; --pane-dim-dark: 0.198; --veil: rgba(0, 0, 0, var(--pane-dim));
+  /* 分栏之间那条 1px 发丝线的颜色：普通皮肤用 --line，玻璃另覆盖一档（材质自身有明暗，淡线压不住） */
+  --grip-line: var(--line);
 }
 @media (prefers-color-scheme: dark) {
   :root {
@@ -462,7 +464,8 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 /* 只管布局：格子本身不裁剪，面板自己的 overflow 管内容。 */
 .cell { display: flex; min-width: 0; min-height: 0; }
 /* 两块面板之间不留缝，拖拽手柄也不占位：它是一条视觉 0 宽、左右各让出 4px 命中区的暗缝。
-   平时什么都不画——分界靠「非焦点那块整体压一档」交代；拖到 / 悬停才亮一条 2px 强调色。 */
+   平时画一条 1px 的发丝线（和表头、路径栏用同一档 --line）——面板铺满又彼此贴合，
+   不给线的话三块并排读起来是一整块；悬停 / 拖动时换成 2px 强调色。 */
 .split > .grip { flex: none; position: relative; z-index: 2; background: transparent; }
 .split.h > .grip { width: 0; }
 .split.v > .grip { height: 0; }
@@ -470,9 +473,10 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .split.h > .grip::before { top: 0; bottom: 0; left: -4px; right: -4px; cursor: col-resize; }
 .split.v > .grip::before { left: 0; right: 0; top: -4px; bottom: -4px; cursor: row-resize; }
 .split > .grip::after { content: ''; position: absolute; transition: background 0.12s; }
-.split.h > .grip::after { top: 0; bottom: 0; left: -1px; width: 2px; }
-.split.v > .grip::after { left: 0; right: 0; top: -1px; height: 2px; }
-.split > .grip:hover::after, .split > .grip.on::after { background: var(--accent); }
+.split.h > .grip::after { top: 0; bottom: 0; left: -0.5px; width: 1px; background: var(--grip-line); }
+.split.v > .grip::after { left: 0; right: 0; top: -0.5px; height: 1px; background: var(--grip-line); }
+.split.h > .grip:hover::after, .split.h > .grip.on::after { left: -1px; width: 2px; background: var(--accent); }
+.split.v > .grip:hover::after, .split.v > .grip.on::after { top: -1px; height: 2px; background: var(--accent); }
 .pathbar { height: 33px; flex: none; display: flex; align-items: center; gap: 3px; padding: 0 8px; border-bottom: 0.5px solid var(--line); background: var(--bg-head); container: ph / inline-size; }
 /* Agent 页与结果页：都没有目录，所以没有面包屑、过滤框与列表 */
 .agent-head { display: flex; align-items: center; gap: 6px; color: var(--text); font-weight: 500; min-width: 0; }
@@ -1572,6 +1576,7 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
    去掉的话面板直接压在窗板（12%）上，设置页、文件列表会整片发灰、字压不住。
    面板铺满之后它不再露边，只是垫背——所以和以前一样铺满整块。 */
 :root[data-skin="glass"] .panes { background: var(--glass-chrome); }
+:root[data-skin="glass"] { --grip-line: var(--pane-line); }
 /* 玻璃面板铺满之后就是窗板的下一层：只叠材质，不描边、不圆角、不投影——立面交给工具栏那条分隔线，
    四角交给窗口。窗内也一样不加高光：桌面压到深色时那 1px 白会成为区域之间的白线。 */
 :root[data-skin="glass"] .pane {
