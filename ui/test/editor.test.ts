@@ -113,3 +113,65 @@ describe('打开时的默认形态', () => {
     expect(mdimg.imagePathOf('a.png', null)).toBeNull();
   });
 });
+
+describe('面板内字号', () => {
+  it('按 1px 步进，夹在上下限之间', async () => {
+    const edpolicy = await import('../src/edpolicy');
+    expect(edpolicy.zoomFont(13, 1)).toBe(14);
+    expect(edpolicy.zoomFont(13, -1)).toBe(12);
+    expect(edpolicy.zoomFont(edpolicy.EDITOR_FONT_MAX, 1)).toBe(edpolicy.EDITOR_FONT_MAX);
+    expect(edpolicy.zoomFont(edpolicy.EDITOR_FONT_MIN, -1)).toBe(edpolicy.EDITOR_FONT_MIN);
+  });
+
+  it('上下限之间连续加减不会越界', async () => {
+    const edpolicy = await import('../src/edpolicy');
+    let size = 13;
+    for (let i = 0; i < 40; i++) size = edpolicy.zoomFont(size, 1);
+    expect(size).toBe(edpolicy.EDITOR_FONT_MAX);
+    for (let i = 0; i < 40; i++) size = edpolicy.zoomFont(size, -1);
+    expect(size).toBe(edpolicy.EDITOR_FONT_MIN);
+  });
+});
+
+describe('编辑器里放行的窗口键', () => {
+  const key = (over: Partial<{ metaKey: boolean; ctrlKey: boolean; altKey: boolean; key: string; code: string }>) => ({
+    metaKey: false,
+    ctrlKey: false,
+    altKey: false,
+    key: '',
+    code: '',
+    ...over,
+  });
+
+  it('⌘W / ⌘S / ⌘\\ 照旧放行', async () => {
+    const { editorWindowKey } = await import('../src/edpolicy');
+    expect(editorWindowKey(key({ metaKey: true, key: 'w' }))).toBe(true);
+    expect(editorWindowKey(key({ metaKey: true, key: 's' }))).toBe(true);
+    expect(editorWindowKey(key({ metaKey: true, key: '\\', code: 'Backslash' }))).toBe(true);
+    // Windows 习惯的 Ctrl 也一样。
+    expect(editorWindowKey(key({ ctrlKey: true, key: 's' }))).toBe(true);
+  });
+
+  it('字号三键在编辑器里也放行（编辑 / 实时态就靠这条）', async () => {
+    const { editorWindowKey } = await import('../src/edpolicy');
+    expect(editorWindowKey(key({ metaKey: true, key: '=' }))).toBe(true);
+    expect(editorWindowKey(key({ metaKey: true, key: '+', code: 'Equal' }))).toBe(true);
+    expect(editorWindowKey(key({ metaKey: true, key: '-', code: 'Minus' }))).toBe(true);
+    expect(editorWindowKey(key({ metaKey: true, key: '_' }))).toBe(true);
+    expect(editorWindowKey(key({ metaKey: true, key: '0' }))).toBe(true);
+    expect(editorWindowKey(key({ metaKey: true, key: '+', code: 'NumpadAdd' }))).toBe(true);
+    expect(editorWindowKey(key({ metaKey: true, key: '-', code: 'NumpadSubtract' }))).toBe(true);
+  });
+
+  it('其余组合键还给编辑器', async () => {
+    const { editorWindowKey } = await import('../src/edpolicy');
+    expect(editorWindowKey(key({ metaKey: true, key: 'z' }))).toBe(false);
+    expect(editorWindowKey(key({ metaKey: true, key: 'a' }))).toBe(false);
+    expect(editorWindowKey(key({ metaKey: true, key: 'f' }))).toBe(false);
+    expect(editorWindowKey(key({ metaKey: true, key: 'b' }))).toBe(false);
+    expect(editorWindowKey(key({ key: 'Tab' }))).toBe(false);
+    // ⌥ 参与时不是这组键：⌘⌥[ 是折叠，归编辑器。
+    expect(editorWindowKey(key({ metaKey: true, altKey: true, key: '1' }))).toBe(false);
+    expect(editorWindowKey(key({ metaKey: true, altKey: true, code: 'NumpadAdd', key: '+' }))).toBe(false);
+  });
+});

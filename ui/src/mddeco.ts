@@ -2,7 +2,9 @@ import { StateField, type EditorState } from '@codemirror/state';
 import { Decoration, WidgetType, type DecorationSet } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
 import { t } from './i18n';
+import { destOf } from './markdown';
 import { imageDataUrl, imagePathOf, resolveImagePath } from './mdimg';
+import { frontMatterBlock } from './mdfront';
 
 /**
  * markdown 的标记怎么收：只判断「这颗标记要不要露」，其余一律收起来。
@@ -13,10 +15,10 @@ import { imageDataUrl, imagePathOf, resolveImagePath } from './mdimg';
  * 两种粒度：
  * - 行内标记（`**`、反引号、链接的括号、URL、代码围栏的语言名）只看自己那一小段：
  *   光标压住才露，压在正文里时整行照样是渲染过的样子；
- * - 行级标记（`#`、`>`、分隔线）看整行，否则改标题级别要对着看不见的 `#` 摸。
+ * - 行级标记（`#`、`>`、分隔线、front matter）看整行，否则改标题级别要对着看不见的 `#` 摸。
  *
- * 两处例外走整块 / 整行：图片（含指向本地图片文件的链接）与任务清单的勾选框——它们把一整段
- * 标记换成一个控件，控件里放不进光标，所以「光标在这一行」就露回源码，否则那一行改不动。
+ * 三处例外走整块 / 整行：图片（含指向本地图片文件的链接与 `<img>` 标签）、任务清单的勾选框、
+ * 列表的圆点——它们把一段标记换成一个控件，控件里放不进光标，所以「光标在这一行」就露回源码。
  */
 
 const HEADING_CLASS = ['cm-h1', 'cm-h2', 'cm-h3', 'cm-h4', 'cm-h5', 'cm-h6'];
@@ -40,23 +42,58 @@ export type VisibleRange = { from: number; to: number };
 
 type Entry = { from: number; to: number; deco: Decoration };
 
+/** 整行隐藏用：`<img width="50%">` 这类要按属性的写法算。 */
+type HtmlImage = { src: string; width: string; height: string; align: 'left' | 'center' | 'right' | null };
+
+/** `<img src=… width=… align=…>`：只认这一种标签，别的 HTML 原样留着。 */
+function htmlImage(raw: string): HtmlImage | null {
+  if (!/^<img\b/i.test(raw)) return null;
+  const attr = (name: string): string => {
+    const hit = new RegExp(`${name}=("[^"]*"|'[^']*'|[^\\s>]+)`, 'i').exec(raw);
+    return hit ? hit[1].replace(/^["']|["']$/g, '') : '';
+  };
+  const src = attr('src');
+  if (!src) return null;
+  const align = attr('align').toLowerCase();
+  return {
+    src,
+    width: attr('width'),
+    height: attr('height'),
+    align: align === 'left' || align === 'center' || align === 'right' ? align : null,
+  };
+}
+
 /** 图片换成真图：本地文件读成 data URL，读不到 / 不是本地文件就退成一枚说明。 */
 class ImageWidget extends WidgetType {
   constructor(
     readonly path: string | null,
     readonly alt: string,
     readonly raw: string,
+    readonly width = '',
+    readonly height = '',
+    readonly align: 'left' | 'center' | 'right' | null = null,
   ) {
     super();
   }
 
   override eq(other: ImageWidget): boolean {
-    return other.path === this.path && other.alt === this.alt && other.raw === this.raw;
+    return (
+      other.path === this.path &&
+      other.alt === this.alt &&
+      other.raw === this.raw &&
+      other.width === this.width &&
+      other.height === this.height &&
+      other.align === this.align
+    );
   }
 
   override toDOM(): HTMLElement {
     const box = document.createElement('span');
     box.className = 'cm-mdimg';
+    if (this.align) {
+      box.classList.add('aligned');
+      box.style.textAlign = this.align;
+    }
     // 外链（http / data）不替用户去取：一张笔记里的图不该带来网络请求。
     if (!this.path) {
       box.classList.add('broken');
@@ -65,6 +102,9 @@ class ImageWidget extends WidgetType {
     }
     const img = document.createElement('img');
     img.alt = this.alt;
+    if (this.width) img.style.width = /^\d+$/.test(this.width) ? `${this.width}px` : this.width;
+    if (this.height) img.style.height = /^\d+$/.test(this.height) ? `${this.height}px` : this.height;
+    if (this.height) img.style.maxHeight = this.height;
     void imageDataUrl(this.path).then((url) => {
       if (!url) {
         box.classList.add('broken');
@@ -72,6 +112,7 @@ class ImageWidget extends WidgetType {
         return;
       }
       img.src = url;
+      img.title = t('尺寸与对齐写在 <img src width height align>');
       box.classList.add('loaded');
       box.prepend(img);
     });
@@ -106,22 +147,54 @@ class TaskWidget extends WidgetType {
   }
 }
 
+/** 列表的圆点。`- [ ]` 这种任务行由勾选框当标记，圆点换成零宽的占位。 */
+class BulletWidget extends WidgetType {
+  constructor(readonly silent: boolean) {
+    super();
+  }
+
+  override eq(other: BulletWidget): boolean {
+    return other.silent === this.silent;
+  }
+
+  override toDOM(): HTMLElement {
+    const dot = document.createElement('span');
+    dot.className = this.silent ? 'cm-md-bullet silent' : 'cm-md-bullet';
+    dot.setAttribute('aria-hidden', 'true');
+    if (!this.silent) dot.textContent = '•';
+    return dot;
+  }
+
+  override ignoreEvent(): boolean {
+    return false;
+  }
+}
+
 /**
  * `![文字](地址 "标题")` 与 `[文字](地址)` 的拆法：`lead` 是文字的起点（`![` 之后是 2，`[` 之后是 1）。
- * 地址只取第一段——后面的 `"title"` 不参与。
+ * 地址交给 `destOf`：`(<带空格的路径>)` 与 `地址 "标题"` 都在那里处理。
  */
 function linkParts(raw: string, lead: number): { label: string; url: string } {
   const close = raw.lastIndexOf(']');
   const open = raw.lastIndexOf('](');
   const label = close > lead ? raw.slice(lead, close) : '';
   const body = open > 0 ? raw.slice(open + 2, raw.endsWith(')') ? raw.length - 1 : raw.length) : '';
-  return { label, url: body.split(/\s+/)[0] ?? '' };
+  return { label, url: destOf(body) };
+}
+
+/** 运行期解析用的引用式链接标签：`[文字][ref]` 尾段那个 `ref`。 */
+function refLabel(raw: string): string {
+  const at = raw.indexOf('][');
+  if (at >= 0) return raw.slice(at + 2, raw.endsWith(']') ? raw.length - 1 : raw.length).trim();
+  return raw.slice(1, raw.indexOf(']') >= 0 ? raw.indexOf(']') : raw.length).trim();
 }
 
 function fileName(path: string): string {
   const at = path.lastIndexOf('/');
   return at < 0 ? path : path.slice(at + 1);
 }
+
+
 
 export function markdownDecorations(
   state: EditorState,
@@ -131,6 +204,7 @@ export function markdownDecorations(
 ): DecorationSet {
   const entries: Entry[] = [];
   const doc = state.doc;
+  const front = frontMatterBlock(state);
 
   const cursorLines = new Set<number>();
   if (!rendered) for (const range of state.selection.ranges) cursorLines.add(doc.lineAt(range.head).number);
@@ -143,7 +217,7 @@ export function markdownDecorations(
     if (state.selection.ranges.some((range) => range.from <= to && range.to >= from)) return true;
     return pointerLine !== null && doc.lineAt(from).number === pointerLine;
   };
-  /** 整块控件（图片 / 勾选框）只在光标不在这一行时才换上去，否则那一行没法改。 */
+  /** 整块控件（图片 / 勾选框 / 圆点）只在光标不在这一行时才换上去，否则那一行没法改。 */
   const blockOpen = (from: number): boolean => {
     if (rendered) return false;
     const line = doc.lineAt(from).number;
@@ -154,8 +228,8 @@ export function markdownDecorations(
   const marker = (from: number, to: number, open: boolean): void => {
     if (to > from) entries.push({ from, to, deco: Decoration.mark({ class: open ? 'cm-mark-open' : 'cm-mark-hidden' }) });
   };
-  const mark = (from: number, to: number, cls: string): void => {
-    if (to > from) entries.push({ from, to, deco: Decoration.mark({ class: cls }) });
+  const mark = (from: number, to: number, cls: string, attrs?: Record<string, string>): void => {
+    if (to > from) entries.push({ from, to, deco: Decoration.mark({ class: cls, attributes: attrs }) });
   };
   const line = (pos: number, cls: string): void => {
     entries.push({ from: doc.lineAt(pos).from, to: doc.lineAt(pos).from, deco: Decoration.line({ class: cls }) });
@@ -169,8 +243,15 @@ export function markdownDecorations(
         const name = node.name;
         const from = node.from;
         const to = node.to;
+        // front matter 整块由 `frontMatterField` 换成属性卡：里面的节点一个都别装饰，否则
+        // `#`、`---` 会跟卡片争同一行。
+        if (front && from >= front.from && to <= front.to) return false;
         if (/^ATXHeading[1-6]$/.test(name)) {
           line(from, HEADING_CLASS[Number(name.slice(-1)) - 1]);
+          return true;
+        }
+        if (/^SetextHeading[12]$/.test(name)) {
+          line(from, HEADING_CLASS[name.endsWith('1') ? 0 : 1]);
           return true;
         }
         if (name === 'HeaderMark') {
@@ -184,6 +265,11 @@ export function markdownDecorations(
           const raw = doc.sliceString(from, to);
           if (!raw.startsWith('![')) return false;
           const { label: alt, url } = linkParts(raw, 2);
+          if (!url) {
+            // 引用式图片（`![alt][ref]`）：地址不在这一处，画不出图；留成链接样式，标签由 LinkLabel 收起。
+            mark(from, to, 'cm-link', { 'data-md-ref': refLabel(raw) });
+            return true;
+          }
           if (blockOpen(from)) {
             marker(from, to, true);
             return false;
@@ -192,6 +278,31 @@ export function markdownDecorations(
             from,
             to,
             deco: Decoration.replace({ widget: new ImageWidget(resolveImagePath(url, baseDir), alt, url) }),
+          });
+          return false;
+        }
+        if (name === 'HTMLBlock' || name === 'HTMLTag') {
+          // `<img src=…>` 是 markdown 里唯一能写尺寸与对齐的写法：认它，其余 HTML 原样留着。
+          const raw = doc.sliceString(from, to);
+          const image = htmlImage(raw);
+          if (!image) return name === 'HTMLBlock' ? false : undefined;
+          if (blockOpen(from)) {
+            marker(from, to, true);
+            return false;
+          }
+          entries.push({
+            from,
+            to,
+            deco: Decoration.replace({
+              widget: new ImageWidget(
+                resolveImagePath(image.src, baseDir),
+                '',
+                image.src,
+                image.width,
+                image.height,
+                image.align,
+              ),
+            }),
           });
           return false;
         }
@@ -207,6 +318,43 @@ export function markdownDecorations(
           });
           return false;
         }
+        if (name === 'ListMark') {
+          const raw = doc.sliceString(from, to);
+          // 有序列表保留数字（`1.` 是内容的一部分），只换成等比字形，不再当纯源码看。
+          if (/\d/.test(raw)) {
+            mark(from, to, 'cm-list-num');
+            return false;
+          }
+          // 圆点连同后面那个空格一起换成控件；任务行把圆点让给勾选框。
+          const next = to < doc.length ? doc.sliceString(to, to + 1) : '';
+          const task = /^ ?\[[ xX]\]/.test(doc.sliceString(to, Math.min(doc.length, to + 4)));
+          if (markOpen(from, to)) {
+            marker(from, to, true);
+            return false;
+          }
+          entries.push({
+            from,
+            to: next === ' ' ? to + 1 : to,
+            deco: Decoration.replace({ widget: new BulletWidget(task) }),
+          });
+          return false;
+        }
+        if (name === 'LinkReference') {
+          // 定义行（`[ref]: 地址`）不是正文：整行收起，光标在这一行或点一下才露源码。
+          if (lineOpen(from)) return false;
+          marker(from, to, false);
+          return false;
+        }
+        if (name === 'LinkLabel') {
+          // `[文字][ref]` 的引用段、`[ref]:` 的标签：收起，只留可读的那段文字。
+          marker(from, to, markOpen(from, to));
+          return false;
+        }
+        if (name === 'LinkTitle') {
+          // `[文字](地址 "标题")` 的标题：预览里不该把 `"标题"` 漏在正文里。
+          marker(from, to, markOpen(from, to));
+          return false;
+        }
         if (name === 'EmphasisMark' || name === 'StrikethroughMark' || name === 'CodeMark' || name === 'LinkMark') {
           marker(from, to, markOpen(from, to));
           return true;
@@ -215,11 +363,22 @@ export function markdownDecorations(
         if (name === 'StrongEmphasis') return mark(from, to, 'cm-strong');
         if (name === 'Emphasis') return mark(from, to, 'cm-em');
         if (name === 'Strikethrough') return mark(from, to, 'cm-strike');
+        if (name === 'Autolink') {
+          // `<https://…>`：整段是可点的链接，尖括号照旧收起。
+          mark(from, to, 'cm-link', { 'data-md-href': destOf(doc.sliceString(from, to)) });
+          return true;
+        }
         if (name === 'Link') {
-          const { label, url } = linkParts(doc.sliceString(from, to), 1);
+          const raw = doc.sliceString(from, to);
+          const { label, url } = linkParts(raw, 1);
           // 指向本地图片文件的链接跟 `![]()` 一样画成图：漏写 `!` 的文档不该只剩一行文字。
           const image = imagePathOf(url, baseDir);
-          if (image === null) return mark(from, to, 'cm-link');
+          if (image === null) {
+            // 引用式链接（`[文字][ref]`）当场没有地址，交给点击时再查定义；地址在 `data-md-href`。
+            if (url) mark(from, to, 'cm-link', { 'data-md-href': url });
+            else mark(from, to, 'cm-link', { 'data-md-ref': refLabel(raw) || label });
+            return true;
+          }
           if (blockOpen(from)) {
             marker(from, to, true);
             return false;
@@ -232,6 +391,9 @@ export function markdownDecorations(
           return false;
         }
         if (name === 'URL') {
+          // 行内链接里的地址与标题要收起；自动链接里它就是可见的文字，不能藏。
+          const parent = node.node.parent?.name;
+          if (parent === 'Autolink') return mark(from, to, 'cm-link');
           marker(from, to, markOpen(from, to));
           return true;
         }

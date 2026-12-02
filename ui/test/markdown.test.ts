@@ -75,3 +75,65 @@ describe('cellText', () => {
     expect(cellText('a \\| b')).toBe('a \\| b');
   });
 });
+
+/* ============================== 表格对齐与结构 ============================== */
+
+import {
+  columnAligns,
+  cycleAlign,
+  deleteColumn,
+  deleteRow,
+  frontMatterRange,
+  insertColumn,
+  insertRow,
+} from '../src/markdown';
+
+const TABLE = ['| 名称 | 值 |', '| :--- | ---: |', '| a | 1 |'];
+
+describe('表格对齐', () => {
+  it('分隔行的冒号决定每列对齐', () => {
+    expect(columnAligns(TABLE)).toEqual(['left', 'right']);
+    expect(columnAligns(['| a | b | c |', '| :---: | --- | ---: |'])).toEqual(['center', 'left', 'right']);
+  });
+
+  it('HTML 只给非默认对齐写样式', () => {
+    expect(tableHTML(TABLE)).toContain('<td style="text-align:right">1</td>');
+    expect(tableHTML(TABLE)).toContain('<td>a</td>');
+  });
+
+  it('对齐按三档循环', () => {
+    expect(cycleAlign(TABLE, 0)[1]).toBe('| :---: | ---: |');
+    expect(cycleAlign(cycleAlign(TABLE, 0), 0)[1]).toBe('| ---: | ---: |');
+    expect(cycleAlign(cycleAlign(cycleAlign(TABLE, 0), 0), 0)[1]).toBe('| --- | ---: |');
+  });
+});
+
+describe('表格结构', () => {
+  it('加一行空行在指定行之后', () => {
+    expect(insertRow(TABLE, 2)).toEqual([...TABLE, '|  |  |']);
+  });
+
+  it('删行只删表体，表头与分隔行留着', () => {
+    expect(deleteRow(TABLE, 2)).toEqual(TABLE.slice(0, 2));
+    expect(deleteRow(TABLE, 1)).toEqual(TABLE);
+  });
+
+  it('加列时表体留空、分隔行补对齐占位', () => {
+    expect(insertColumn(TABLE, 0)).toEqual(['| 名称 |  | 值 |', '| :--- | --- | ---: |', '| a |  | 1 |']);
+  });
+
+  it('删列时只剩一列就不动', () => {
+    expect(deleteColumn(TABLE, 0)).toEqual(['| 值 |', '| ---: |', '| 1 |']);
+    const one = ['| a |', '| --- |', '| 1 |'];
+    expect(deleteColumn(one, 0)).toEqual(one);
+  });
+});
+
+describe('front matter', () => {
+  it('只认第一行开头、有 key: 的那一段', () => {
+    expect(frontMatterRange(['---', 'title: 一', '---', '', '# 标题'])).toEqual({ start: 0, end: 2 });
+    expect(frontMatterRange(['', '---', 'title: 一', '---'])).toBeNull();
+    expect(frontMatterRange(['---', '正文', '---'])).toBeNull();
+    expect(frontMatterRange(['---', 'title: 一'])).toBeNull();
+  });
+});

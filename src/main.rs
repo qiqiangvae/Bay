@@ -12,19 +12,19 @@ use app::agent::{
 };
 use app::commands::{
     app_info, backup_state, bundle_icons, cancel, choose_app, clipboard_read, clipboard_write,
-    drag_out, external_apps, folder_handler, font_families, fs_op, home_dir, image_data, is_dir,
-    list_dir,
-    load_state, load_visited, load_workspaces, measure_sizes, op_cancel, op_resolve, open_apps,
-    open_full_disk_access, open_path,
-    open_url, open_with_app, places, preview_close, preview_file, quit_app, read_text, reset_state,
-    reveal_in_finder, save_pasted_image, save_state, save_text, save_visited, save_workspaces, search,
-    set_app_icon, set_editing_focus, set_folder_handler, set_text_selection, take_open_paths, unwatch,
-    volumes, watch, write_text,
+    draft_clear, draft_read, draft_write, drag_out, external_apps, folder_handler, font_families,
+    fs_op, home_dir, image_data, is_dir, list_dir, load_state, load_visited, load_workspaces,
+    measure_sizes, op_cancel, op_resolve, open_apps, open_full_disk_access, open_path, open_url,
+    open_with_app, places, preview_close, preview_file, quit_app, read_text, reset_state,
+    reveal_in_finder, save_pasted_image, save_state, save_text, save_visited, save_workspaces,
+    search, set_app_icon, set_editing_focus, set_folder_handler, set_text_selection,
+    take_open_paths, unwatch, volumes, watch, write_text,
 };
 use app::menu_text;
 use app::state::AppState;
 use app::update::{update_download, update_install};
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 use tauri::menu::{
     CheckMenuItem, CheckMenuItemBuilder, MenuBuilder, MenuItem, MenuItemBuilder, MenuItemKind,
     PredefinedMenuItem, SubmenuBuilder,
@@ -339,6 +339,9 @@ fn main() {
     tauri::Builder::default()
         .setup(|app| {
             app.manage(AppState::new(app.handle().clone()));
+            // 崩溃草稿只在最近一周内有恢复价值，启动时顺手清一次；清不掉也不影响启动。
+            let drafts = app.state::<AppState>().data_dir().join("drafts");
+            crate::core::draft::prune(&drafts, Duration::from_secs(7 * 24 * 3600));
             app.manage(QuitAsked::default());
             app.manage(AgentState::default());
             app.manage(app::mcp::McpState::default());
@@ -405,6 +408,9 @@ fn main() {
             write_text,
             read_text,
             save_text,
+            draft_write,
+            draft_read,
+            draft_clear,
             image_data,
             save_pasted_image,
             save_state,

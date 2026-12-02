@@ -1,4 +1,4 @@
-import { Compartment, EditorState, Prec, type Extension } from '@codemirror/state';
+import { Compartment, EditorState, Prec, type Extension, type TransactionSpec } from '@codemirror/state';
 import {
   EditorView,
   ViewPlugin,
@@ -9,29 +9,50 @@ import {
   type DecorationSet,
   type ViewUpdate,
 } from '@codemirror/view';
-import { HighlightStyle, StreamLanguage, indentOnInput, syntaxHighlighting } from '@codemirror/language';
+import {
+  HighlightStyle,
+  StreamLanguage,
+  foldGutter,
+  foldKeymap,
+  foldService,
+  indentOnInput,
+  syntaxHighlighting,
+  type Language,
+} from '@codemirror/language';
 import { deleteMarkupBackward, insertNewlineContinueMarkup, markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { indentationMarkers } from '@replit/codemirror-indentation-markers';
 import { json } from '@codemirror/lang-json';
 import { yaml } from '@codemirror/lang-yaml';
 import { properties as propertiesMode } from '@codemirror/legacy-modes/mode/properties';
 import { toml as tomlMode } from '@codemirror/legacy-modes/mode/toml';
+import { javascript, typescript } from '@codemirror/legacy-modes/mode/javascript';
+import { python } from '@codemirror/legacy-modes/mode/python';
+import { shell } from '@codemirror/legacy-modes/mode/shell';
+import { css as cssMode, sCSS as scssMode, less as lessMode } from '@codemirror/legacy-modes/mode/css';
+import { c as cMode, cpp as cppMode, java as javaMode } from '@codemirror/legacy-modes/mode/clike';
+import { html as htmlMode, xml as xmlMode } from '@codemirror/legacy-modes/mode/xml';
 import { tags } from '@lezer/highlight';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import { findBar, findHooks, openFind } from './edsearch';
-import { cursorText, flushFailures, type FlushFailure, type SaveOutcome } from './edpolicy';
-import { baseName, esc, pretty } from './format';
+import { cursorText, flushFailures, zoomFont, type FlushFailure, type SaveOutcome } from './edpolicy';
+import { baseName, esc, fmtDate, pretty, relativeTo } from './format';
 import { t } from './i18n';
 import { I } from './icons';
 import { ipc } from './ipc';
 import { markdownDecorations, pointerLineField } from './mddeco';
-import { bytesToBase64, imageRef, pastedImage, type PastedImage } from './mdpaste';
+import { frontMatterField } from './mdfront';
+import { insertLink, setHeading, toggleInline } from './mdedit';
+import { forgetImages, isImageFile } from './mdimg';
+import { bytesToBase64, imageRef, markdownDest, pastedImage, type PastedImage } from './mdpaste';
+import { formatMarkdown } from './mdformat';
+import { charCount, outlineOf } from './mdoutline';
 import { tableField } from './mdtables';
 import { paneChromeHTML } from './panehead';
 import { store, toFsError, ws } from './state';
 import { defaultEditorMode as modeFor, HIGHLIGHT_LABEL, highlightKind, isJsonName, isMarkdownName, type HighlightKind } from './textfile';
 import type { EditorMode, Page, TextFile } from './types';
+import { destOf } from './markdown';
 import { pageById, shellPageName } from './workspace';
 
 /**
@@ -68,11 +89,21 @@ type EditorDoc = {
   loading: boolean;
   /** 重建面板 DOM 前这块编辑器有没有焦点，回来时按它还原。 */
   wasFocused: boolean;
+  /** 盘上有一份没落盘的草稿（上次崩溃 / 强退留下的）：等用户决定恢复还是丢弃。 */
+  draft?: { text: string; atMs: number };
+  /** 这块面板临时调过的字号；没有就跟设置页那档走。三态共用同一个值。 */
+  fs?: number;
 };
 
 const docs = new Map<string, EditorDoc>();
 const modeOf = new Compartment();
 const wrapOf = new Compartment();
+/** 草稿写盘防抖：打字时不要每次都落盘。 */
+const draftTimers = new Map<string, number>();
+/** 大纲栏是运行期的面板态，不写布局文件；重开面板回到收起。 */
+const outlineOpen = new Set<string>();
+/** 大纲重算防抖：打字时 300ms 内只算最后一次。 */
+const outlineTimers = new Map<string, number>();
 
 /** 打开这个文件时该落在哪一态：Markdown 用设置页的默认值，其余文本固定编辑。 */
 export function defaultEditorMode(path: string): EditorMode {
@@ -89,6 +120,8 @@ export type EditorViewState = {
   error?: string;
   /** 正文与上次落盘不同。工具区的保存键只在这个状态下可用。 */
   dirty: boolean;
+  /** 有没有待决定的草稿。 */
+  draft: boolean;
 };
 
 /** 正文与上次落盘不同 = 有没存的内容；还在读、读不进来的都不算。 */
@@ -97,7 +130,16 @@ function dirtyOf(doc: EditorDoc): boolean {
 }
 
 function viewStateOf(doc: EditorDoc): EditorViewState {
-  return { path: doc.path, mode: doc.mode, loading: doc.loading, block: doc.block, save: doc.save, error: doc.error, dirty: dirtyOf(doc) };
+  return {
+    path: doc.path,
+    mode: doc.mode,
+    loading: doc.loading,
+    block: doc.block,
+    save: doc.save,
+    error: doc.error,
+    dirty: dirtyOf(doc),
+    draft: !!doc.draft,
+  };
 }
 
 export function editorViewState(page: Page): EditorViewState | undefined {
@@ -128,14 +170,25 @@ function toolsInner(pageId: string, view: EditorViewState | undefined): string {
   const seg = usable && isMarkdownName(name)
     ? `<span class="seg ed-seg">${modeButton('edit', t('编辑'))}${modeButton('preview', t('预览'))}${modeButton('live', t('实时'))}</span>`
     : '';
-  const format = usable && isJsonName(name)
-    ? `<button class="pb-btn wide" data-pact="ed-format" title="${t('格式化成 2 空格缩进')}">${t('格式化')}</button>`
-    : '';
+  // 格式化：JSON 重排缩进，Markdown 整理空白 / 列表标记 / 表格对齐。
+  // 预览态不出这枚键——它是只读态，按一下却把正文改了会让人意外。
+  // 两句分开写：i18n 的键是 t() 的字面量，三元会绕过英文表。
+  const formatTip = isJsonName(name)
+    ? t('格式化成 2 空格缩进')
+    : t('整理空行、行尾、列表标记与表格对齐');
+  const format =
+    usable && usable.mode !== 'preview' && (isJsonName(name) || isMarkdownName(name))
+      ? `<button class="pb-btn wide" data-pact="ed-format" title="${formatTip}">${t('格式化')}</button>`
+      : '';
   // 演示：Markdown 才给；与三态并列，但它是临时的窗口态，不写进 editorMode。
   const demo = usable && isMarkdownName(name)
     ? `<button class="pb-btn wide" data-pact="ed-demo" title="${t('演示模式 ⌘⇧P')}">${t('演示')}</button>`
     : '';
-  return `${save}${format}${seg}${demo}${paneChromeHTML(pageId)}<button class="pb-btn" data-pact="more" title="${t('面板菜单')}">${I.more}</button>`;
+  // 大纲：同一条窄栏上的开关，收起 / 展开不改文件、也不写盘。
+  const outline = usable && isMarkdownName(name)
+    ? `<button class="pb-btn wide${outlineOpen.has(pageId) ? ' on' : ''}" data-pact="ed-outline"${outlineOpen.has(pageId) ? ' aria-pressed="true"' : ''} title="${t('大纲')}">${t('大纲')}</button>`
+    : '';
+  return `${save}${format}${seg}${outline}${demo}${paneChromeHTML(pageId)}<button class="pb-btn" data-pact="more" title="${t('面板菜单')}">${I.more}</button>`;
 }
 
 /** 面板骨架。内容由 paintEditor 往 `.ed-host` 里挂 CodeMirror。 */
@@ -148,7 +201,10 @@ export function editorPaneHTML(page: Page): string {
         <span class="ed-tools">${toolsInner(page.id, doc ? viewStateOf(doc) : undefined)}</span>
       </div>
       <div class="ed-banner" hidden></div>
-      <div class="ed-host mono" data-edhost="${page.id}"></div>
+      <div class="ed-main">
+        <div class="ed-host mono" data-edhost="${page.id}"></div>
+        <nav class="ed-outline" aria-label="${t('大纲')}"${outlineOpen.has(page.id) ? '' : ' hidden'}></nav>
+      </div>
     </section>`;
 }
 
@@ -209,11 +265,66 @@ export function paintEditor(pageId: string): void {
   }
   host.classList.toggle('mono', doc.mode === 'edit');
   host.classList.toggle('readonly', doc.mode === 'preview');
+  // 面板字号写成局部变量：三态都读 --ed-fs（编辑态的等宽字号是它的 -1px），
+  // 所以编辑 / 预览 / 实时一起加减，不用各写一套。
+  if (doc.fs) host.style.setProperty('--ed-fs', `${doc.fs}px`);
+  else host.style.removeProperty('--ed-fs');
   paintBanner(pageId);
+  if (outlineOpen.has(pageId)) paintOutline(pageId);
   if (doc.wasFocused) {
     doc.wasFocused = false;
     doc.view.focus();
   }
+}
+
+/** 大纲：把当前正文的标题列进右侧那条窄栏，点一下把光标挪到那一行。 */
+function paintOutline(pageId: string): void {
+  const pane = document.querySelector<HTMLElement>(`.pane[data-pane="${pageId}"]`);
+  const nav = pane?.querySelector<HTMLElement>('.ed-outline');
+  const doc = docs.get(pageId);
+  if (!nav) return;
+  nav.hidden = !outlineOpen.has(pageId);
+  if (!outlineOpen.has(pageId) || !doc || doc.loading || doc.block) return;
+  const items = outlineOf(doc.state.doc.toString());
+  if (!items.length) {
+    nav.innerHTML = `<div class="ed-ol-empty">${t('这份文件里没有标题')}</div>`;
+    return;
+  }
+  nav.innerHTML = items
+    .map(
+      (item) =>
+        `<button class="ed-oi l${item.level}" data-pact="ed-outline-line" data-line="${item.line + 1}" title="${esc(item.text)}">${esc(item.text)}</button>`,
+    )
+    .join('');
+}
+
+/** 打字时大纲跟着正文变，但不每敲一个字就重算一遍。 */
+function scheduleOutline(pageId: string): void {
+  if (!outlineOpen.has(pageId)) return;
+  const running = outlineTimers.get(pageId);
+  if (running) window.clearTimeout(running);
+  outlineTimers.set(pageId, window.setTimeout(() => {
+    outlineTimers.delete(pageId);
+    paintOutline(pageId);
+  }, 300));
+}
+
+/** 大纲栏的开关：运行期状态，不写布局文件。 */
+export function toggleOutline(pageId: string): void {
+  if (outlineOpen.has(pageId)) outlineOpen.delete(pageId);
+  else outlineOpen.add(pageId);
+  paintTools(pageId);
+  paintOutline(pageId);
+}
+
+/** 点大纲里的一条：光标挪到那一行并滚出来。 */
+export function jumpToOutline(pageId: string, line: number): void {
+  const doc = docs.get(pageId);
+  if (!doc?.view) return;
+  const target = Math.min(Math.max(1, line), doc.state.doc.lines);
+  const pos = doc.state.doc.line(target).from;
+  doc.view.dispatch({ selection: { anchor: pos }, scrollIntoView: true });
+  doc.view.focus();
 }
 
 /** 换文件 / 重新读盘：重建 EditorState（撤销栈从头开始，别把另一个文件的历史带过来）。 */
@@ -242,6 +353,8 @@ export async function loadEditor(pageId: string, path: string, force = false): P
     wasFocused: false,
   };
   docs.set(pageId, doc);
+  // 换文件就把上一个文件的图片缓存丢掉：data URL 很占内存，跟着页面走没有意义。
+  forgetImages();
   paintEditor(pageId);
   repaintStatus();
 
@@ -261,6 +374,11 @@ export async function loadEditor(pageId: string, path: string, force = false): P
     repaintStatus();
     return;
   }
+  // 上次崩溃 / 强退留下的草稿：盘上这份与草稿不同才提出来问，一样就顺手清掉。
+  const draft = await ipc.draftRead(path).catch(() => null);
+  if (docs.get(pageId) !== doc) return;
+  if (draft && draft.text !== file.text) doc.draft = draft;
+  else if (draft) void ipc.draftClear(path).catch(() => {});
   doc.saved = file.text;
   doc.eol = file.eol;
   doc.bom = file.bom;
@@ -327,17 +445,33 @@ function dirOf(path: string): string {
  * 编辑态要吃的那几个键：Tab 缩进（不吞 Tab 就没法缩列表 / 代码），
  * markdown 里再加回车续列表与退格删标记。`Prec.high` 是为了压过 defaultKeymap 的 Enter。
  */
+/** 把格式命令算出来的 TransactionSpec 包成一条键位命令；不算就不改正文，按键交回 CodeMirror。 */
+function editCommand(make: (state: EditorState) => TransactionSpec | null) {
+  return (view: EditorView): boolean => {
+    const spec = make(view.state);
+    if (!spec) return false;
+    view.dispatch(spec);
+    return true;
+  };
+}
+
 function editKeymap(doc: EditorDoc): Extension {
-  const bindings = [
-    indentWithTab,
-    ...(isMarkdownName(doc.path)
-      ? [
-          { key: 'Enter', run: insertNewlineContinueMarkup },
-          { key: 'Backspace', run: deleteMarkupBackward },
-        ]
-      : []),
-  ];
-  return Prec.high(keymap.of(bindings));
+  const bulk = isMarkdownName(doc.path)
+    ? [
+        { key: 'Enter', run: insertNewlineContinueMarkup },
+        { key: 'Backspace', run: deleteMarkupBackward },
+        { key: 'Mod-b', run: editCommand((state) => toggleInline(state, '**')) },
+        { key: 'Mod-i', run: editCommand((state) => toggleInline(state, '*')) },
+        { key: 'Mod-k', run: editCommand(insertLink) },
+      ]
+    : [];
+  const headings = isMarkdownName(doc.path)
+    ? Array.from({ length: 6 }, (_, index) => ({
+        key: `Mod-${index + 1}`,
+        run: editCommand((state) => setHeading(state, index + 1)),
+      }))
+    : [];
+  return Prec.high(keymap.of([indentWithTab, ...bulk, ...headings]));
 }
 
 /** 只读形态（预览 / 演示）：标记全藏，可读不可改。 */
@@ -347,6 +481,7 @@ function readingExtension(doc: EditorDoc): Extension {
     EditorView.editable.of(false),
     decorationPlugin(true, dirOf(doc.path)),
     tableField(true),
+    frontMatterField(true),
   ];
 }
 
@@ -377,9 +512,18 @@ function indentGuides(name: string): Extension {
 function modeExtension(doc: EditorDoc): Extension {
   if (doc.mode === 'preview') return readingExtension(doc);
   if (doc.mode === 'live' && isMarkdownName(doc.path)) {
-    return [decorationPlugin(false, dirOf(doc.path)), tableField(false), editKeymap(doc)];
+    return [decorationPlugin(false, dirOf(doc.path)), tableField(false), frontMatterField(false), editKeymap(doc)];
   }
-  return [lineNumbers(), highlightActiveLineGutter(), indentGuides(doc.path), editKeymap(doc)];
+  return [
+    lineNumbers(),
+    highlightActiveLineGutter(),
+    indentGuides(doc.path),
+    foldGutter(),
+    keymap.of(foldKeymap),
+    // 标题按节折叠；围栏 / 引用 / 表格由语言包自带的 foldNodeProp 管。
+    HEADING_FOLD,
+    editKeymap(doc),
+  ];
 }
 
 /**
@@ -403,26 +547,69 @@ function pasteImageExtension(doc: EditorDoc): Extension {
   });
 }
 
+/**
+ * 正文里插一段：前后都是半行文字时补空行让它独占一段；已经空着就不加。
+ * 贴图与拖引用共用这一份，插入位置都是当前选区（有选区就替换）。
+ */
+function insertMarkdownBlock(view: EditorView, text: string, userEvent = 'input.paste'): void {
+  const { from, to } = view.state.selection.main;
+  const head = view.state.doc.lineAt(from);
+  const end = view.state.doc.lineAt(to);
+  const lead = view.state.sliceDoc(head.from, from).trim() ? '\n\n' : '';
+  const tail = view.state.sliceDoc(to, end.to).trim() ? '\n\n' : '';
+  const insert = `${lead}${text}${tail}`;
+  view.dispatch({
+    changes: { from, to, insert },
+    selection: { anchor: from + insert.length },
+    userEvent,
+    scrollIntoView: true,
+  });
+  view.focus();
+}
+
+/**
+ * 拖进编辑页的文件：按相对本文件的路径写成引用——图片是 `![]()`，别的文件是 `[]()`。
+ * 不复制文件（与粘贴不同）：拖进来的是用户放着的原件，正文只记它在哪。
+ */
+export function insertReferences(pageId: string, paths: readonly string[]): void {
+  const doc = docs.get(pageId);
+  if (!doc?.view || doc.loading || doc.block) return;
+  if (doc.state.readOnly) {
+    toast(t('预览态不插引用，切回编辑或实时再拖'));
+    return;
+  }
+  void addReferences(pageId, doc, paths);
+}
+
+async function addReferences(pageId: string, doc: EditorDoc, paths: readonly string[]): Promise<void> {
+  // 拖进来的目录不写引用（目录不是可引用的一份文件）；这一问顺带把不存在的条目过滤掉。
+  const isDir = await Promise.all(paths.map((path) => ipc.isDir(path).catch(() => false)));
+  const current = docs.get(pageId);
+  // 这一问的工夫里换了文件 / 关掉了面板就到此为止。
+  const view = current === doc ? doc.view : null;
+  if (!view || !view.dom.isConnected) return;
+  const dir = dirOf(doc.path);
+  const lines = paths
+    .filter((path, index) => !isDir[index] && path && path !== doc.path)
+    .map((path) => {
+      const dest = markdownDest(relativeTo(dir, path));
+      return isImageFile(path) ? `![](${dest})` : `[${baseName(path)}](${dest})`;
+    });
+  if (!lines.length) return;
+  insertMarkdownBlock(view, lines.join('\n'), 'input.insert');
+  // 拖进来的图要按盘上的样子画；内存里可能还留着一份旧的。
+  forgetImages();
+}
+
 async function insertPastedImage(doc: EditorDoc, view: EditorView, image: PastedImage): Promise<void> {
   try {
     const bytes = new Uint8Array(await image.file.arrayBuffer());
     const rel = await ipc.savePastedImage(doc.path, bytesToBase64(bytes), image.ext);
     // 等盘上写完这会儿，面板可能已经换文件 / 关掉了。
     if (!view.dom.isConnected) return;
-    const { from, to } = view.state.selection.main;
-    const head = view.state.doc.lineAt(from);
-    const end = view.state.doc.lineAt(to);
-    // 前后都是半行文字时补空行，让图自己占一段；已经独占一行就不加。
-    const lead = view.state.sliceDoc(head.from, from).trim() ? '\n\n' : '';
-    const tail = view.state.sliceDoc(to, end.to).trim() ? '\n\n' : '';
-    const insert = `${lead}${imageRef(rel)}${tail}`;
-    view.dispatch({
-      changes: { from, to, insert },
-      selection: { anchor: from + insert.length },
-      userEvent: 'input.paste',
-      scrollIntoView: true,
-    });
-    view.focus();
+    insertMarkdownBlock(view, imageRef(rel));
+    // 新落盘的图要按盘上的样子画：同路径的缓存可能是更新前读到的那份。
+    forgetImages();
   } catch (error) {
     toast(t('贴图失败：{msg}', { msg: toFsError(error).message }));
   }
@@ -438,17 +625,71 @@ async function insertPastedImage(doc: EditorDoc, view: EditorView, image: Pasted
 const DATA_HIGHLIGHT = HighlightStyle.define([
   { tag: [tags.propertyName, tags.definition(tags.propertyName), tags.definition(tags.variableName)], color: 'var(--syn-key)' },
   { tag: [tags.string, tags.special(tags.string), tags.attributeValue], color: 'var(--syn-str)' },
-  { tag: [tags.number, tags.bool, tags.null, tags.atom], color: 'var(--syn-num)' },
+  { tag: [tags.number, tags.bool, tags.null], color: 'var(--syn-num)' },
   { tag: [tags.comment, tags.lineComment], color: 'var(--syn-com)', fontStyle: 'italic' },
   { tag: tags.heading, color: 'var(--syn-key)', fontWeight: '600' },
+  // 以下几类只在代码围栏里命中：给围栏内的代码一点颜色，不至于整段一色。
+  { tag: [tags.keyword, tags.modifier, tags.controlKeyword, tags.definitionKeyword], color: 'var(--syn-key)' },
+  { tag: [tags.operator, tags.punctuation, tags.bracket], color: 'var(--syn-com)' },
+  { tag: [tags.typeName, tags.className, tags.namespace], color: 'var(--syn-key)' },
+  // markdown 源码的标记在编辑态只做淡化（实时 / 预览态另有装饰管），链接正文与地址各自上色。
+  { tag: tags.processingInstruction, color: 'var(--syn-com)' },
+  { tag: tags.url, color: 'var(--syn-str)' },
+  { tag: tags.monospace, color: 'var(--syn-str)', class: 'cm-md-src-code' },
+  { tag: tags.link, color: 'var(--accent)' },
 ]);
 
 /** properties 模式把值标成 `quote`，CM6 的 legacy 名映射表里没有这一项，不补就整段不着色。 */
 const PROPERTIES = StreamLanguage.define({ ...propertiesMode, tokenTable: { quote: tags.string } });
 
+/** 围栏里写什么语言就按什么上色：只挑笔记里最常见的几类，仍不是 IDE。 */
+const CODE_LANGS: Record<string, Language> = {
+  json: json().language,
+  yaml: yaml().language,
+  yml: yaml().language,
+  toml: StreamLanguage.define(tomlMode),
+  ini: PROPERTIES,
+  conf: PROPERTIES,
+  cfg: PROPERTIES,
+  properties: PROPERTIES,
+  js: StreamLanguage.define(javascript),
+  javascript: StreamLanguage.define(javascript),
+  jsx: StreamLanguage.define(javascript),
+  mjs: StreamLanguage.define(javascript),
+  cjs: StreamLanguage.define(javascript),
+  node: StreamLanguage.define(javascript),
+  ts: StreamLanguage.define(typescript),
+  typescript: StreamLanguage.define(typescript),
+  tsx: StreamLanguage.define(typescript),
+  py: StreamLanguage.define(python),
+  python: StreamLanguage.define(python),
+  sh: StreamLanguage.define(shell),
+  bash: StreamLanguage.define(shell),
+  zsh: StreamLanguage.define(shell),
+  shell: StreamLanguage.define(shell),
+  console: StreamLanguage.define(shell),
+  css: StreamLanguage.define(cssMode),
+  scss: StreamLanguage.define(scssMode),
+  less: StreamLanguage.define(lessMode),
+  html: StreamLanguage.define(htmlMode),
+  xml: StreamLanguage.define(xmlMode),
+  c: StreamLanguage.define(cMode),
+  h: StreamLanguage.define(cMode),
+  cpp: StreamLanguage.define(cppMode),
+  'c++': StreamLanguage.define(cppMode),
+  cc: StreamLanguage.define(cppMode),
+  hpp: StreamLanguage.define(cppMode),
+  java: StreamLanguage.define(javaMode),
+};
+
+/** ` ```js ` 的语言名 → 语言；认不出就当纯文本（不报错，不猜）。 */
+function codeLanguage(info: string): Language | null {
+  return CODE_LANGS[info.trim().toLowerCase()] ?? null;
+}
+
 /** 每种语法一份扩展，只建一次：颜色与形态无关，状态栏重画也不该再新建。 */
 const HIGHLIGHT_EXT: Record<HighlightKind, Extension> = {
-  md: markdown({ base: markdownLanguage }),
+  md: markdown({ base: markdownLanguage, codeLanguages: codeLanguage }),
   json: json(),
   yaml: yaml(),
   toml: StreamLanguage.define(tomlMode),
@@ -464,6 +705,65 @@ function wrapExtension(): Extension {
   return store.editorWrap ? EditorView.lineWrapping : [];
 }
 
+/* ============================== 链接与折叠 ============================== */
+
+/** 引用式链接的地址：点击时现扫一遍定义行（`[ref]: 地址`），不用为它预扫整篇。 */
+function refUrl(view: EditorView, label: string): string {
+  const escaped = label.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const pattern = new RegExp(`^ {0,3}\\[${escaped}\\]:[ \\t]*(<[^>]*>|[^\\s]+)`);
+  const doc = view.state.doc;
+  for (let n = 1; n <= doc.lines; n++) {
+    const hit = pattern.exec(doc.line(n).text);
+    if (hit) return destOf(hit[1]);
+  }
+  return '';
+}
+
+/**
+ * 点链接：实时态要按住 ⌘（单击留给放光标），预览态整页只读，直接点就开。
+ * 只放行 http(s) / mailto —— 与正文渲染器同一口径，别的 scheme 当普通文字。
+ */
+function linkExtension(): Extension {
+  return EditorView.domEventHandlers({
+    mousedown: (event, view) => {
+      const holder = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-md-href], [data-md-ref]');
+      if (!holder) return false;
+      if (!view.state.readOnly && !event.metaKey && !event.ctrlKey) return false;
+      const url = holder.dataset.mdHref || refUrl(view, holder.dataset.mdRef ?? '');
+      if (!url || !/^(https?:|mailto:)/i.test(url)) return false;
+      event.preventDefault();
+      void ipc.openUrl(url).catch((error) => toast(t('打开链接失败：{msg}', { msg: toFsError(error).message })));
+      return true;
+    },
+  });
+}
+
+/** 标题折叠：折到下一个同级或更高级标题为止；围栏 / 引用 / 表格由语言包自带的 foldNodeProp 管。 */
+const HEADING_FOLD = foldService.of((state, lineStart, lineEnd) => {
+  const doc = state.doc;
+  const line = doc.lineAt(lineStart);
+  const atx = /^ {0,3}(#{1,6})[ \t]+/.exec(line.text);
+  let level = atx ? atx[1].length : 0;
+  if (!level && line.text.trim() && line.number < doc.lines && /^ {0,3}(=+|-+)[ \t]*$/.test(doc.line(line.number + 1).text)) {
+    level = doc.line(line.number + 1).text.trim()[0] === '=' ? 1 : 2;
+  }
+  if (!level) return null;
+  // 只往前看 300 行：再长的节不折，免得每次算折叠都扫到文末。
+  const limit = Math.min(doc.lines, line.number + 300);
+  let fence = false;
+  for (let n = line.number + 1; n <= limit; n++) {
+    const text = doc.line(n).text;
+    if (/^ {0,3}(```|~~~)/.test(text)) fence = !fence;
+    if (fence) continue;
+    const hit = /^ {0,3}(#{1,6})[ \t]+/.exec(text);
+    if (hit && hit[1].length <= level) {
+      const to = doc.line(n).from - 1;
+      return to > lineEnd ? { from: lineEnd, to } : null;
+    }
+  }
+  return null;
+});
+
 function extensionsFor(doc: EditorDoc, pageId: string): Extension[] {
   return [
     history(),
@@ -477,7 +777,12 @@ function extensionsFor(doc: EditorDoc, pageId: string): Extension[] {
       // 光标移动也要跟：状态区的「行:列」读的就是这份坐标。
       if (!update.docChanged && !update.selectionSet) return;
       doc.state = update.state;
-      if (update.docChanged) paintSaveButton(pageId);
+      if (update.docChanged) {
+        paintSaveButton(pageId);
+        // 草稿与大纲都跟着正文变，但都不必每个字算一次。
+        scheduleDraft(pageId);
+        scheduleOutline(pageId);
+      }
       repaintStatus();
     }),
     // 文件里的 ⌘F 是「在这个文件里找」，不是过滤面板的列表；⌥⌘F 连替换行一起展开。
@@ -496,6 +801,7 @@ function extensionsFor(doc: EditorDoc, pageId: string): Extension[] {
     // 参考线的列宽读的是 indentUnit 的默认值（2 空格），正好跟「格式化」的口径一致，不用再钉一遍。
     indentOnInput(),
     languageOf(baseName(doc.path)),
+    linkExtension(),
     ...(isMarkdownName(baseName(doc.path)) ? [pasteImageExtension(doc)] : []),
     modeOf.of(modeExtension(doc)),
   ];
@@ -508,7 +814,15 @@ export async function save(pageId: string, force = false): Promise<SaveOutcome> 
   const doc = docs.get(pageId);
   if (!doc || doc.block) return 'skipped';
   const text = doc.state.doc.toString();
-  if (!force && text === doc.saved) return 'skipped';
+  if (!force && text === doc.saved) {
+    // 正文已经回到落盘那份：盘上留着的草稿就是多余的。
+    if (doc.draft) {
+      doc.draft = undefined;
+      void ipc.draftClear(doc.path).catch(() => {});
+      paintBanner(pageId);
+    }
+    return 'skipped';
+  }
   doc.save = 'saving';
   paintBanner(pageId);
   try {
@@ -517,6 +831,10 @@ export async function save(pageId: string, force = false): Promise<SaveOutcome> 
     doc.save = 'saved';
     doc.error = undefined;
     doc.ext = false;
+    // 落盘成功 = 草稿没用了：防抖里攒着的那次也一并停掉。
+    stopDraft(pageId);
+    doc.draft = undefined;
+    void ipc.draftClear(doc.path).catch(() => {});
   } catch (error) {
     const err = toFsError(error);
     doc.save = 'failed';
@@ -541,6 +859,11 @@ export function destroyEditor(pageId: string): void {
   const doc = docs.get(pageId);
   if (!doc) return;
   flushEditor(pageId);
+  stopDraft(pageId);
+  const outline = outlineTimers.get(pageId);
+  if (outline) window.clearTimeout(outline);
+  outlineTimers.delete(pageId);
+  outlineOpen.delete(pageId);
   releaseWatch(doc.path);
   doc.view?.destroy();
   docs.delete(pageId);
@@ -563,6 +886,61 @@ export async function flushBeforeClose(pageIds: readonly string[] | null): Promi
 
 export function flushBeforeQuit(): Promise<FlushFailure[]> {
   return flushBeforeClose(null);
+}
+
+/* ============================== 草稿 ============================== */
+
+/**
+ * 崩溃草稿：正文改动 800ms 后把当前正文写一份到应用支持目录。
+ * 它不是存盘——`⌘S` / 关面板仍是唯一的正式写法；这一份只为「进程被强杀 / 断电」留条后路。
+ */
+function scheduleDraft(pageId: string): void {
+  const running = draftTimers.get(pageId);
+  if (running) window.clearTimeout(running);
+  draftTimers.set(
+    pageId,
+    window.setTimeout(() => {
+      draftTimers.delete(pageId);
+      const doc = docs.get(pageId);
+      if (!doc || doc.block || doc.loading) return;
+      const text = doc.state.doc.toString();
+      if (text === doc.saved) return;
+      void ipc.draftWrite(doc.path, text).catch(() => {});
+    }, 800),
+  );
+}
+
+/** 关面板 / 存盘成功 / 换文件时停掉还没落的那一次。 */
+function stopDraft(pageId: string): void {
+  const running = draftTimers.get(pageId);
+  if (running) window.clearTimeout(running);
+  draftTimers.delete(pageId);
+}
+
+/** 恢复草稿：换进文档、变回「未保存」；盘上那份留到下一次保存成功再清。 */
+export function restoreDraft(pageId: string): void {
+  const doc = docs.get(pageId);
+  if (!doc?.view || !doc.draft) return;
+  const draft = doc.draft;
+  doc.draft = undefined;
+  doc.view.dispatch({
+    changes: { from: 0, to: doc.state.doc.length, insert: draft.text },
+    userEvent: 'input.draft',
+  });
+  paintBanner(pageId);
+  paintSaveButton(pageId);
+  repaintStatus();
+  toast(t('已恢复草稿，记得保存'));
+}
+
+/** 丢弃草稿：删掉盘上那份，正文保持打开时读到的内容。 */
+export function discardDraft(pageId: string): void {
+  const doc = docs.get(pageId);
+  if (!doc?.draft) return;
+  doc.draft = undefined;
+  void ipc.draftClear(doc.path).catch(() => {});
+  paintBanner(pageId);
+  repaintStatus();
 }
 
 /* ============================== 操作 ============================== */
@@ -591,6 +969,63 @@ export function setEditorMode(pageId: string, mode: EditorMode): void {
   host?.classList.toggle('readonly', mode === 'preview');
   paintTools(pageId);
   repaintStatus();
+}
+
+/** 当前这块面板的字号：调过就用调过的，没调过就是设置页那档。 */
+export function editorFontSizeOf(pageId: string): number {
+  return docs.get(pageId)?.fs ?? store.editorFontSize;
+}
+
+/**
+ * 面板内字号加减：只影响这一块编辑页，活在这趟运行里。设置页那档仍是打开时的默认值。
+ * 实时 / 预览 / 编辑三态共用同一个值——差别只在编辑态按等宽口径小 1px。
+ */
+export function zoomEditor(pageId: string, delta: number): void {
+  const doc = docs.get(pageId);
+  if (!doc || doc.block) return;
+  const next = zoomFont(editorFontSizeOf(pageId), delta);
+  if (next === editorFontSizeOf(pageId)) {
+    // 两句分开写：i18n 的键是 t() 的字面量，三元会绕过英文表。
+    toast(delta > 0 ? t('已经是最大字号 {n}px', { n: next }) : t('已经是最小字号 {n}px', { n: next }));
+    return;
+  }
+  doc.fs = next;
+  const host = hostOf(pageId);
+  if (host) host.style.setProperty('--ed-fs', `${next}px`);
+  repaintStatus();
+  toast(t('字号 {n}px', { n: next }));
+}
+
+/** 复位到设置页那档：去掉这块面板的临时字号。 */
+export function resetEditorZoom(pageId: string): void {
+  const doc = docs.get(pageId);
+  if (!doc) return;
+  if (doc.fs === undefined) {
+    toast(t('字号就是设置里那档'));
+    return;
+  }
+  doc.fs = undefined;
+  hostOf(pageId)?.style.removeProperty('--ed-fs');
+  repaintStatus();
+  toast(t('字号跟随设置：{n}px', { n: store.editorFontSize }));
+}
+
+/**
+ * Markdown 格式化：只做不改语义的整理（空白、列表标记、表格对齐），见 `mdformat.ts`。
+ * 与 JSON 那条一样，改完就落盘——格式化的结果本来就该在盘上，不是一份待确认的草稿。
+ */
+export function formatMarkdownDoc(pageId: string): void {
+  const doc = docs.get(pageId);
+  if (!doc?.view || doc.block) return;
+  const text = doc.state.doc.toString();
+  const next = formatMarkdown(text);
+  if (next === text) {
+    toast(t('已经是格式化过的样子'));
+    return;
+  }
+  doc.view.dispatch({ changes: { from: 0, to: doc.state.doc.length, insert: next }, userEvent: 'input.format' });
+  void save(pageId);
+  toast(t('格式化完成'));
 }
 
 /** JSON 格式化：解析得过才重排，解析不过一个字节都不动。 */
@@ -628,6 +1063,8 @@ export function reloadEditor(pageId: string): void {
   doc.ext = false;
   doc.save = 'idle';
   doc.error = undefined;
+  // 重读一次 = 盘上的图也可能换了，缓存一律作废。
+  forgetImages();
   void loadEditor(pageId, doc.path, true);
 }
 
@@ -657,11 +1094,17 @@ function paintBanner(pageId: string): void {
   const banner = pane.querySelector<HTMLElement>('.ed-banner');
   if (!banner) return;
   const failed = doc.save === 'failed' && !!doc.error;
+  // 草稿先问：它比「磁盘被外部改动」更值得处理，恢复完再按外部改动的情况排。
+  const draft = !failed && !!doc.draft;
   // 冲突（存盘被 mtime 挡下）与「开着时磁盘变了」是同一件事的两种时机，用同一条横幅。
-  const moved = !failed && (doc.ext || (doc.save === 'failed' && doc.error === ''));
-  banner.hidden = !failed && !moved;
-  banner.classList.toggle('warn', moved);
-  if (moved) {
+  const moved = !failed && !draft && (doc.ext || (doc.save === 'failed' && doc.error === ''));
+  banner.hidden = !failed && !draft && !moved;
+  banner.classList.toggle('warn', moved || draft);
+  if (draft) {
+    banner.innerHTML =
+      `<span class="i">${I.info}</span><span class="b"><b>${t('有一份没保存的草稿')}</b><span>${esc(fmtDate(doc.draft?.atMs ?? 0))} · ${esc(pretty(doc.path, store.home))}</span></span>` +
+      `<span class="acts"><button class="pri" data-pact="ed-draft-restore">${t('恢复草稿')}</button><button data-pact="ed-draft-drop">${t('丢弃')}</button></span>`;
+  } else if (moved) {
     const keep = dirtyOf(doc) ? `<button class="pri" data-pact="ed-keep">${t('保留我的')}</button>` : '';
     banner.innerHTML =
       `<span class="i">${I.info}</span><span class="b"><b>${t('这个文件在磁盘上被外部改动过')}</b><span>${esc(pretty(doc.path, store.home))}</span></span>` +
@@ -695,12 +1138,16 @@ function releaseWatch(path: string): void {
  * 不自动重读：光标与滚动正在这儿，替用户换掉正文比留着旧内容更烦人；给一条横幅让他决定。
  */
 export function editorFileChanged(path: string): void {
+  let touched = false;
   for (const [pageId, doc] of docs) {
     if (doc.path !== path || doc.loading || doc.block) continue;
     doc.ext = true;
+    touched = true;
     paintBanner(pageId);
     repaintStatus();
   }
+  // 同一目录里被编辑的常常是图：外部改动一到就把缓存作废，别拿几天前的字节继续画。
+  if (touched) forgetImages();
 }
 
 /** 状态栏那一行：类型、编码、行数、光标位置、存盘状态。 */
@@ -724,7 +1171,10 @@ export function editorStatus(page: Page): string {
             ? t('磁盘上已变')
             : t('已保存');
   const lines = t('{n} 行', { n: doc.state.doc.lines });
-  return `${label} · UTF-8${doc.bom ? t('（BOM）') : ''} · ${eol} · ${lines} · ${cursorText(doc.state)} · ${saved}`;
+  const chars = t('{n} 字', { n: charCount(doc.state.doc.toString()) });
+  // 面板内调过字号才写出来：它跟设置页那档不同，得让人知道为什么这块看着不一样。
+  const size = doc.fs === undefined ? '' : ` · ${editorFontSizeOf(page.id)}px`;
+  return `${label} · UTF-8${doc.bom ? t('（BOM）') : ''} · ${eol} · ${lines} · ${chars}${size} · ${cursorText(doc.state)} · ${saved}`;
 }
 
 /* ============================== 与 main 的接线 ============================== */

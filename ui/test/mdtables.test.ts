@@ -51,3 +51,30 @@ describe('tableField', () => {
     expect(blocks(state)).toEqual([]);
   });
 });
+
+describe('表格跟着正文改动走', () => {
+  it('在表格前面插入一行，装饰整体后移且表格还在', () => {
+    let state = EditorState.create({ doc: DOC, extensions: [tableField(true)] });
+    const before = blocks(state)[0];
+    const insert = '开头一行\n';
+    state = state.update({ changes: { from: 0, insert } }).state;
+    const after = blocks(state)[0];
+    expect(after).toEqual({ from: before.from + insert.length, to: before.to + insert.length, block: true });
+  });
+
+  it('新的管道行带出一张新表（改动里有 `|` 就重扫）', () => {
+    let state = EditorState.create({ doc: '普通段落\n', extensions: [tableField(true)] });
+    expect(blocks(state)).toEqual([]);
+    state = state.update({ changes: { from: state.doc.length, insert: '\n| a | b |\n| --- | --- |\n| 1 | 2 |' } }).state;
+    expect(blocks(state)).toHaveLength(1);
+  });
+
+  it('front matter 里的管道行不算表', () => {
+    const doc = '---\ntitle: 一\nlist: |\n---\n\n正文';
+    let state = EditorState.create({ doc, extensions: [tableField(true)] });
+    expect(blocks(state)).toEqual([]);
+    // 在 front matter 后面补一张真表才该出现。
+    state = state.update({ changes: { from: doc.length, insert: '\n| a | b |\n| --- | --- |' } }).state;
+    expect(blocks(state)).toHaveLength(1);
+  });
+});

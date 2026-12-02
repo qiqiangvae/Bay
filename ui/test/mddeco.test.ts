@@ -110,14 +110,15 @@ describe('图片与任务清单', () => {
     });
 
   it('预览态把整张图与两个勾选框都换成控件', () => {
-    expect(widgetsOf(at(0), true)).toEqual(['0-13', '17-20', '26-29']);
+    // `- ` 换成零宽占位（任务行的圆点让给勾选框），所以每行多一段控件。
+    expect(widgetsOf(at(0), true)).toEqual(['0-13', '15-17', '17-20', '24-26', '26-29']);
   });
 
   it('光标进哪一行，哪一行的控件就退回源码', () => {
     // 光标在图片那一行：图片露源码，下面两个勾选框照旧是控件。
-    expect(widgetsOf(at(0))).toEqual(['17-20', '26-29']);
+    expect(widgetsOf(at(0))).toEqual(['15-17', '17-20', '24-26', '26-29']);
     // 光标在第一个任务里：那个勾选框露源码，图片与另一个仍是控件。
-    expect(widgetsOf(at(22))).toEqual(['0-13', '26-29']);
+    expect(widgetsOf(at(22))).toEqual(['0-13', '15-17', '24-26', '26-29']);
   });
 });
 
@@ -147,5 +148,95 @@ describe('指向本地图片的链接', () => {
 
   it('光标压在这一行时退回源码', () => {
     expect(widgetsOf(at(2))).toEqual([]);
+  });
+});
+
+/* ============================== 列表、setext、链接、图片标签 ============================== */
+
+type Deco = { from: number; to: number; text: string; cls?: string; attrs?: Record<string, string>; widget: boolean };
+
+function allDecos(state: EditorState, rendered = false): Deco[] {
+  const set = markdownDecorations(state, [{ from: 0, to: state.doc.length }], rendered, '/tmp');
+  const out: Deco[] = [];
+  for (let iter = set.iter(); iter.value; iter.next()) {
+    out.push({
+      from: iter.from,
+      to: iter.to,
+      text: state.sliceDoc(iter.from, iter.to),
+      cls: iter.value.spec.class as string | undefined,
+      attrs: iter.value.spec.attributes as Record<string, string> | undefined,
+      widget: !!iter.value.spec.widget,
+    });
+  }
+  return out;
+}
+
+const stateWith = (doc: string, cursor = 0): EditorState =>
+  EditorState.create({ doc, selection: { anchor: cursor }, extensions: [markdown({ base: markdownLanguage }), pointerLineField] });
+
+describe('列表标记', () => {
+  it('无序列表的圆点连同后面的空格换成控件，预览态不再露出 `-`', () => {
+    const doc = '- 一\n- 二';
+    const list = allDecos(stateWith(doc), true);
+    const widgets = list.filter((deco) => deco.widget);
+    expect(widgets.map((deco) => deco.text)).toEqual(['- ', '- ']);
+  });
+
+  it('有序列表保留数字，只换成正文字形', () => {
+    const list = allDecos(stateWith('1. 一\n2. 二'), true);
+    expect(list.filter((deco) => deco.widget)).toEqual([]);
+    expect(list.filter((deco) => deco.cls === 'cm-list-num').map((deco) => deco.text)).toEqual(['1.', '2.']);
+  });
+
+  it('实时态光标压住圆点的字符时退回源码', () => {
+    const state = stateWith('- 一', 1);
+    expect(allDecos(state).filter((deco) => deco.widget)).toEqual([]);
+  });
+});
+
+describe('setext 标题与 front matter', () => {
+  it('下划线写法的标题也按标题放大', () => {
+    const list = allDecos(stateWith('标题\n===\n\n正文'), true);
+    expect(list.filter((deco) => deco.cls === 'cm-h1')).toHaveLength(1);
+  });
+
+  it('front matter 整段不装饰：`---` 不再变成分隔线或 setext', () => {
+    const doc = '---\ntitle: hi\n---\n\n# 标题';
+    const frontEnd = doc.indexOf('\n# ');
+    const inside = allDecos(stateWith(doc), true).filter((deco) => deco.from < frontEnd);
+    expect(inside).toEqual([]);
+  });
+});
+
+describe('链接的几处收尾', () => {
+  it('`"标题"` 不再漏在正文里', () => {
+    const list = allDecos(stateWith('[文字](https://a.com "标题")'), true);
+    expect(list.filter((deco) => deco.cls === 'cm-mark-hidden').map((deco) => deco.text)).toContain('"标题"');
+  });
+
+  it('引用式链接收起 `[ref]`，并留一个待解析的标签', () => {
+    const doc = '[文字][ref]\n\n[ref]: https://a.com';
+    const list = allDecos(stateWith(doc), true);
+    const link = list.find((deco) => deco.cls === 'cm-link' && deco.attrs?.['data-md-ref']);
+    expect(link?.attrs?.['data-md-ref']).toBe('ref');
+    expect(list.filter((deco) => deco.cls === 'cm-mark-hidden').map((deco) => deco.text)).toContain('[ref]');
+  });
+
+  it('自动链接的地址是可见文字，并带可点的地址', () => {
+    const list = allDecos(stateWith('<https://x.test>'), true);
+    const url = list.find((deco) => deco.cls === 'cm-link');
+    expect(url?.text).toBe('<https://x.test>');
+    expect(url?.attrs?.['data-md-href']).toBe('https://x.test');
+    // 尖括号收起，地址本身不藏。
+    expect(list.filter((deco) => deco.cls === 'cm-mark-hidden').map((deco) => deco.text)).toEqual(['<', '>']);
+  });
+});
+
+describe('`<img>` 标签', () => {
+  it('预览态换成图片控件，光标在这一行时退回源码', () => {
+    const doc = '<img src="pic.png" width="200" align="center">';
+    const preview = allDecos(stateWith(doc), true);
+    expect(preview.filter((deco) => deco.widget)).toHaveLength(1);
+    expect(allDecos(stateWith(doc, 3)).filter((deco) => deco.widget)).toHaveLength(0);
   });
 });

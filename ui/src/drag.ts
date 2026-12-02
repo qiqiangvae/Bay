@@ -17,6 +17,8 @@ export type DropHit = {
   ref?: boolean;
   /** 落了这个落点的是哪块 Agent 面板。 */
   agentPane?: string;
+  /** 编辑页正文：往里拖是插一段引用，不搬文件。值是这个页面 id。 */
+  editor?: string;
 };
 
 export type DropSource = {
@@ -26,12 +28,20 @@ export type DropSource = {
   paths: string[];
 };
 
-export type DropPlan = { action: 'move' | 'copy' | 'trash' | 'translate' | 'reference'; destDir: string; agentPane?: string };
+export type DropPlan = {
+  action: 'move' | 'copy' | 'trash' | 'translate' | 'reference' | 'insert';
+  destDir: string;
+  agentPane?: string;
+  /** 插引用落到哪块编辑页。 */
+  editorPane?: string;
+};
 
 /** 页内拖动：默认移动、按住 ⌥ 复制。 */
 export function resolveDrop(hit: DropHit | null, source: DropSource, altKey: boolean): DropPlan | null {
   if (!hit) return null;
   if (hit.trash) return { action: 'trash', destDir: '' };
+  // 编辑页正文：插一段引用，文件不动。
+  if (hit.editor) return { action: 'insert', destDir: '', editorPane: hit.editor };
   // 能力落点：文件不搬，交给 agent 做那件事；输入框上只是引用，等下文。
   if (hit.agent) return { action: 'translate', destDir: '', agentPane: hit.agentPane };
   if (hit.ref) return { action: 'reference', destDir: '', agentPane: hit.agentPane };
@@ -49,6 +59,7 @@ export function resolveDrop(hit: DropHit | null, source: DropSource, altKey: boo
 export function resolveOsDrop(hit: DropHit | null): DropPlan | null {
   if (!hit) return null;
   if (hit.trash) return { action: 'trash', destDir: '' };
+  if (hit.editor) return { action: 'insert', destDir: '', editorPane: hit.editor };
   if (hit.agent) return { action: 'translate', destDir: '', agentPane: hit.agentPane };
   if (hit.ref) return { action: 'reference', destDir: '', agentPane: hit.agentPane };
   return hit.path ? { action: 'copy', destDir: hit.path } : null;
@@ -57,6 +68,7 @@ export function resolveOsDrop(hit: DropHit | null): DropPlan | null {
 /** 幽灵上的一句话：落点已知时用实际动作，未知时用修饰键的默认动作。 */
 export function dropLabel(plan: DropPlan | null, count: number, altKey: boolean): string {
   if (plan?.action === 'trash') return t('移到废纸篓');
+  if (plan?.action === 'insert') return t('插入 {n} 项引用', { n: count });
   if (plan?.action === 'translate') return t('交给 agent 翻译 {n} 项', { n: count });
   if (plan?.action === 'reference') return t('引用 {n} 项', { n: count });
   const copying = plan ? plan.action === 'copy' : altKey;

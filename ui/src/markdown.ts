@@ -23,6 +23,16 @@ function link(label: string, href: string, mode: LinkMode): string {
 }
 
 /**
+ * 链接地址的样子：`(<地址>)` 是 markdown 里「地址带空格」的写法（`![](<./我的 图.png>)`），
+ * 这里剥掉尖括号；其余按第一个空白前那段算，后面的 `"title"` 不参与。
+ */
+export function destOf(raw: string): string {
+  const body = raw.trim();
+  if (body.startsWith('<') && body.endsWith('>')) return body.slice(1, -1);
+  return body.split(/\s+/)[0] ?? '';
+}
+
+/**
  * 图片落成一枚说明：卡片与文档面板里不去读本地文件（那要走 IPC、还要处理相对路径），
  * 编辑页的预览与实时是另一条路——那边由 CodeMirror 的 widget 真的把图画出来。
  */
@@ -41,9 +51,9 @@ export function mdInline(text: string, mode: LinkMode = 'span'): string {
     .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
     .replace(/__([^_]+)__/g, '<strong>$1</strong>')
     .replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>')
-    // 图片先收掉，否则它的方括号会被下面的链接规则吃掉一半。
-    .replace(/!\[([^\]]*)\]\(([^)\s]*)\)/g, (_whole, alt: string, src: string) => imageChip(alt, src))
-    .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_whole, label: string, href: string) => link(label, href, mode))
+    // 图片先收掉，否则它的方括号会被下面的链接规则吃掉一半。地址可以是 `<带 空格 的路径>`。
+    .replace(/!\[([^\]]*)\]\((<[^>]*>|[^)\s]+)\)/g, (_whole, alt: string, src: string) => imageChip(alt, destOf(src)))
+    .replace(/\[([^\]]+)\]\((<[^>]*>|[^)\s]+)\)/g, (_whole, label: string, href: string) => link(label, destOf(href), mode))
     .replace(/\u0001([^\u0002]*)\u0002/g, '<code>$1</code>');
 }
 
@@ -142,8 +152,105 @@ function cells(row: string): string[] {
 /** 一张表格块的 HTML：第一行表头，分隔行丢掉，其余是表体。 */
 export function tableHTML(rows: readonly string[], mode: LinkMode = 'span'): string {
   const head = cells(rows[0] ?? '');
+  const aligns = columnAligns(rows);
   const body = rows.slice(2).map(cells);
-  const th = head.map((cell) => `<th>${cellHTML(cell, mode)}</th>`).join('');
-  const tr = body.map((row) => `<tr>${row.map((cell) => `<td>${cellHTML(cell, mode)}</td>`).join('')}</tr>`).join('');
+  const align = (index: number): string => (aligns[index] === 'left' ? '' : ` style="text-align:${aligns[index]}"`);
+  const th = head.map((cell, index) => `<th${align(index)}>${cellHTML(cell, mode)}</th>`).join('');
+  const tr = body
+    .map((row) => `<tr>${row.map((cell, index) => `<td${align(index)}>${cellHTML(cell, mode)}</td>`).join('')}</tr>`)
+    .join('');
   return `<table><tr>${th}</tr>${tr}</table>`;
+}
+
+/* ============================== 表格的结构 ============================== */
+
+export type TableAlign = 'left' | 'center' | 'right';
+
+/** 分隔行里每一列的对齐：`:---:` 居中、`---:` 右、其余左（GFM 只认这三种）。 */
+export function columnAligns(rows: readonly string[]): TableAlign[] {
+  return cells(rows[1] ?? '').map((cell) => {
+    const left = cell.startsWith(':');
+    const right = cell.endsWith(':');
+    return left && right ? 'center' : right ? 'right' : 'left';
+  });
+}
+
+/** 一组单元格写回一行源码：两侧留管道、空单元格留空。 */
+function rowText(cells: readonly string[]): string {
+  return `| ${cells.join(' | ')} |`;
+}
+
+/** 加一列（插在 `after` 之后，0 基）；分隔行补 `---`，其余补空。 */
+export function insertColumn(rows: readonly string[], after: number): string[] {
+  const head = cells(rows[0] ?? '');
+  if (after < 0 || after >= head.length) return [...rows];
+  return rows.map((row, index) => {
+    const list = cells(row);
+    list.splice(after + 1, 0, index === 1 ? '---' : '');
+    return rowText(list);
+  });
+}
+
+/** 删一列；只剩一列时不动——GFM 没有 0 列的表。 */
+export function deleteColumn(rows: readonly string[], index: number): string[] {
+  const head = cells(rows[0] ?? '');
+  if (head.length <= 1 || index < 0 || index >= head.length) return [...rows];
+  return rows.map((row) => {
+    const list = cells(row);
+    list.splice(index, 1);
+    return rowText(list);
+  });
+}
+
+/** 在 `after` 这一行之后加一行空行（调用方保证 after >= 1 且落在表内）。 */
+export function insertRow(rows: readonly string[], after: number): string[] {
+  const cols = cells(rows[0] ?? '').length;
+  const next = [...rows];
+  next.splice(after + 1, 0, rowText(Array.from({ length: cols }, () => '')));
+  return next;
+}
+
+/** 删一行；表头与分隔行不给删。 */
+export function deleteRow(rows: readonly string[], index: number): string[] {
+  if (index < 2 || index >= rows.length) return [...rows];
+  return rows.filter((_, at) => at !== index);
+}
+
+/** 本列对齐切一档：左 → 中 → 右 → 左。 */
+export function cycleAlign(rows: readonly string[], index: number): string[] {
+  const aligns = columnAligns(rows);
+  if (index < 0 || index >= aligns.length) return [...rows];
+  const next: Record<TableAlign, string> = {
+    left: ':---:',
+    center: '---:',
+    right: '---',
+  };
+  const delimiter = cells(rows[1] ?? '');
+  delimiter[index] = next[aligns[index]];
+  return rows.map((row, at) => (at === 1 ? rowText(delimiter) : row));
+}
+
+/* ============================== Front matter ============================== */
+
+/** front matter 在文件里的行区间（0 基，两端都含）。 */
+export type FrontMatter = { start: number; end: number };
+
+/** `key: value` 那一行的样子：不要求值非空（`title:` 也合法）。 */
+const FRONT_KEY = /^[^\s#][^:]*:\s?.*$/;
+
+/**
+ * YAML front matter 的判据：**第一行**是 `---`，之后 60 行内有一条 `---` / `...` 收尾，
+ * 中间至少有一行 `key:`。只认开头——正文中间的 `---` 是分隔线，不是 front matter。
+ */
+export function frontMatterRange(lines: readonly string[]): FrontMatter | null {
+  if (lines.length < 3 || lines[0].trim() !== '---') return null;
+  const limit = Math.min(lines.length, 60);
+  for (let i = 1; i < limit; i++) {
+    const line = lines[i].trim();
+    if (line === '---' || line === '...') {
+      const body = lines.slice(1, i).filter((row) => FRONT_KEY.test(row.trim()));
+      return body.length ? { start: 0, end: i } : null;
+    }
+  }
+  return null;
 }

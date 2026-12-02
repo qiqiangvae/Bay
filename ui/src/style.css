@@ -1769,9 +1769,37 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 /* 一个文件一块面板：工具区按类型出东西（Markdown 三态 / JSON 格式化），正文交给 CodeMirror。 */
 .ed-bar { gap: 6px; }
 .ed-tools { margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none; }
+.ed-tools .pb-btn.on { background: var(--seg-fill); color: var(--text); }
 .ed-bar .seg { padding: 1px; }
 .ed-bar .seg button { height: 21px; min-width: 0; padding: 0 8px; font-size: 11.5px; }
-.ed-host { flex: 1; min-height: 0; display: flex; overflow: hidden; position: relative; }
+/* 正文与大纲并列：大纲是运行期的窄栏，收起时不占位。 */
+.ed-main { flex: 1; min-height: 0; display: flex; }
+.ed-outline {
+  flex: none; width: 186px; min-height: 0; overflow: auto; padding: 10px 6px 40px;
+  border-left: 0.5px solid var(--line); background: var(--list);
+}
+.ed-outline[hidden] { display: none; }
+.ed-outline .ed-oi {
+  display: block; width: 100%; text-align: left; padding: 3px 8px; margin: 0 0 1px;
+  border: 0; border-radius: 5px; background: none; color: var(--dim);
+  font: inherit; font-size: 11.5px; line-height: 1.5; cursor: default;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.ed-outline .ed-oi:hover { background: var(--hover); color: var(--text); }
+.ed-outline .ed-oi:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: -2px; }
+.ed-outline .ed-oi.l1 { color: var(--text); font-weight: 600; }
+.ed-outline .ed-oi.l2 { font-weight: 500; }
+.ed-outline .ed-oi.l3,
+.ed-outline .ed-oi.l4 { padding-left: 18px; }
+.ed-outline .ed-oi.l5,
+.ed-outline .ed-oi.l6 { padding-left: 26px; opacity: 0.86; }
+.ed-outline .ed-ol-empty { padding: 6px 8px; color: var(--dim); font-size: 11.5px; }
+@container (max-width: 520px) {
+  .ed-outline { display: none; }
+}
+.ed-host { flex: 1; min-width: 0; min-height: 0; display: flex; overflow: hidden; position: relative; }
+/* 拖文件压在正文上：整块正文框一圈，别让它看起来没落点。 */
+.ed-host.drop-hot { box-shadow: inset 0 0 0 2px var(--accent-soft); }
 .ed-host .cm-editor { flex: 1; min-width: 0; height: 100%; font-family: var(--list-ff); font-size: var(--ed-fs, 13px); color: var(--text); }
 .ed-host .cm-editor.cm-focused { outline: none; }
 .ed-host .cm-scroller { font-family: inherit; line-height: 1.72; overflow: auto; }
@@ -1798,6 +1826,22 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 .ed-host .cm-mdimg { display: inline-block; vertical-align: bottom; max-width: 100%; }
 .ed-host .cm-mdimg img { display: block; max-width: 100%; max-height: 380px; border-radius: 8px; border: 0.5px solid var(--line); }
 .ed-host .cm-mdimg.broken { padding: 1px 7px; border-radius: 6px; background: var(--code-bg); color: var(--dim); font-size: calc(var(--ed-fs, 13px) - 1.5px); }
+/* `<img align=…>`：整块占满一行，按 align 对齐；图片本身还留在正常行内布局里。 */
+.ed-host .cm-mdimg.aligned { display: block; width: 100%; }
+.ed-host .cm-mdimg.aligned img { display: inline-block; }
+/* front matter：读成一枚属性卡，跟表格同一套视觉；实时态点它回源码改。 */
+.ed-host .cm-md-front {
+  margin: 2px 0 10px; padding: 8px 12px 9px; border: 0.5px solid var(--line); border-radius: 8px;
+  background: var(--bg-head); font-size: calc(var(--ed-fs, 13px) - 1.5px); line-height: 1.65;
+}
+.ed-host .cm-md-front .hd {
+  font-size: 10px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
+  color: var(--dim); margin-bottom: 5px;
+}
+.ed-host .cm-md-front .row { display: flex; gap: 10px; align-items: baseline; }
+.ed-host .cm-md-front .k { flex: none; min-width: 74px; color: var(--dim); }
+.ed-host .cm-md-front .v { color: var(--text); word-break: break-word; }
+.ed-host .cm-md-front .nil { color: var(--dim); font-style: normal; }
 
 /* 任务清单：源码里的 `[ ]` 换成方框（只读，改状态还是回源码改）；光标进这一行就露回源码。 */
 .ed-host .cm-task {
@@ -1897,18 +1941,30 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 .cm-mark-open { color: var(--dim); }
 
 /* markdown 的渲染：藏起来的是标记，留下的是样式。 */
-.cm-line.cm-h1 { font-size: 21px; font-weight: 650; line-height: 1.4; letter-spacing: -0.2px; padding-top: 6px; }
-.cm-line.cm-h2 { font-size: 17px; font-weight: 650; line-height: 1.45; padding-top: 4px; }
-.cm-line.cm-h3 { font-size: 15px; font-weight: 650; line-height: 1.5; padding-top: 3px; }
+/* 这里的字号一律相对 --ed-fs：面板内加减字号时，标题、行内代码、围栏、表格要一起走，
+   写死 px 会让加大字号变成「正文变大、标题不变」。
+   比例取自 13px 那档的观感：21 / 17 / 15px → 1.615 / 1.31 / 1.154em。 */
+.cm-line.cm-h1 { font-size: 1.615em; font-weight: 650; line-height: 1.4; letter-spacing: -0.2px; padding-top: 0.46em; }
+.cm-line.cm-h2 { font-size: 1.31em; font-weight: 650; line-height: 1.45; padding-top: 0.3em; }
+.cm-line.cm-h3 { font-size: 1.154em; font-weight: 650; line-height: 1.5; padding-top: 0.23em; }
 .cm-line.cm-h4, .cm-line.cm-h5, .cm-line.cm-h6 { font-weight: 650; }
 .cm-strong { font-weight: 650; }
 .cm-em { font-style: italic; }
 .cm-strike { text-decoration: line-through; color: var(--dim); }
-.cm-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; background: var(--code-bg); border-radius: 4px; padding: 1px 3px; }
+.cm-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: calc(var(--ed-fs, 13px) - 1px); background: var(--code-bg); border-radius: 4px; padding: 1px 3px; }
 .cm-link { color: var(--accent); text-decoration: underline; text-decoration-color: var(--accent-soft); text-underline-offset: 2px; }
 .cm-line.cm-quote { border-left: 2.5px solid var(--line); color: var(--dim); padding-left: 10px; }
-.cm-line.cm-fence { background: var(--code-bg); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; padding-left: 10px; }
-.cm-line.cm-fence-mark { background: var(--code-bg); color: var(--dim); font-family: ui-monospace, Menlo, monospace; font-size: 10px; border-radius: 6px 6px 0 0; padding-left: 10px; }
+.cm-line.cm-fence { background: var(--code-bg); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: calc(var(--ed-fs, 13px) - 1px); padding-left: 10px; }
+.cm-line.cm-fence-mark { background: var(--code-bg); color: var(--dim); font-family: ui-monospace, Menlo, monospace; font-size: calc(var(--ed-fs, 13px) - 3px); border-radius: 6px 6px 0 0; padding-left: 10px; }
+/* 分隔线：字符被收起来时用一条细线画出来（`.cm-rule` 以前根本没有样式，`---` 等于消失）。 */
+.cm-line.cm-rule { position: relative; }
+.cm-line.cm-rule::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 0.5px solid var(--line); }
+/* 列表圆点：`- ` 换成控件，宽度自己留着，看起来才像排版。 */
+.cm-md-bullet { display: inline-block; min-width: 1em; color: var(--dim); }
+.cm-md-bullet.silent { min-width: 0; }
+.cm-list-num { color: var(--dim); font-variant-numeric: tabular-nums; font-weight: 600; }
+/* 编辑态里 markdown 源码的行内代码：只上色、不改字号（源码仍要能改）。 */
+.cm-md-src-code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--code-bg); border-radius: 3px; }
 /* 表格：整段由 StateField 的块级装饰换成一张 HTML 表，不参与源码排版。
    上下留白只能用 padding：块级 widget 的高度按 border-box 量，外边距不计入 CodeMirror 的
    高度表，攒够半行之后点击就落到上面那一行（表越多偏得越多）。 */
@@ -1918,13 +1974,13 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 .cm-md-table th, .cm-md-table td { user-select: text; }
 .cm-md-table th[contenteditable]:focus, .cm-md-table td[contenteditable]:focus { outline: 2px solid var(--accent-soft); outline-offset: -2px; }
 /* 「改源码」只在这张表悬停时浮出来：单元格改不了结构，结构回源码改。 */
-.cm-md-table-src { position: absolute; top: -15px; right: 6px; padding: 1px 7px; border: 0.5px solid var(--line); border-radius: 5px; background: var(--list); color: var(--dim); font: inherit; font-size: 10.5px; cursor: default; opacity: 0; transition: opacity var(--d1) var(--ease); }
+.cm-md-table-src { position: absolute; top: -15px; right: 6px; padding: 1px 7px; border: 0.5px solid var(--line); border-radius: 5px; background: var(--list); color: var(--dim); font: inherit; font-size: calc(var(--ed-fs, 13px) - 2.5px); cursor: default; opacity: 0; transition: opacity var(--d1) var(--ease); }
 .cm-md-table:hover .cm-md-table-src, .cm-md-table-src:focus-visible { opacity: 1; }
-.cm-md-table table { border-collapse: collapse; width: 100%; font-size: 12.5px; }
+.cm-md-table table { border-collapse: collapse; width: 100%; font-size: calc(var(--ed-fs, 13px) - 0.5px); }
 .cm-md-table th, .cm-md-table td { text-align: left; padding: 6px 10px; border-bottom: 0.5px solid var(--line); }
-.cm-md-table th { font-weight: 600; background: var(--bg-head); font-size: 11.5px; color: var(--dim); }
+.cm-md-table th { font-weight: 600; background: var(--bg-head); font-size: calc(var(--ed-fs, 13px) - 1.5px); color: var(--dim); }
 .cm-md-table tr:last-child td { border-bottom: 0; }
-.cm-md-table code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; background: var(--code-bg); border-radius: 4px; padding: 1px 3px; }
+.cm-md-table code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: calc(var(--ed-fs, 13px) - 1.5px); background: var(--code-bg); border-radius: 4px; padding: 1px 3px; }
 
 
 /* ============================== 演示模式 ============================== */
@@ -1946,7 +2002,8 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 .win.demo .drawer,
 .win.demo .pane.demo .pathbar,
 .win.demo .pane.demo .ed-banner,
-.win.demo .pane.demo .ed-find { display: none; }
+.win.demo .pane.demo .ed-find,
+.win.demo .pane.demo .ed-outline { display: none; }
 .win.demo .panes { padding: 0; gap: 0; }
 /* 多面板时分栏用的是 .cell + .grip：只藏 .pane 会让空 cell 还占着位置，
    所以把演示面板那条祖先链标成 .demo-path，别的 cell 与拖拽缝一起收掉。 */
@@ -1982,6 +2039,10 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 .win.demo .cm-line.cm-fence { font-size: 0.86em; line-height: 1.7; padding-left: 14px; }
 .win.demo .cm-line.cm-fence-mark { font-size: 0.7em; }
 .win.demo .cm-md-table table { font-size: 0.9em; }
+/* 下面两处正文域内用的是 calc(--ed-fs)：演示的正文字号在 --demo-fs 上，这里补成相对字号，
+   否则演示里属性卡与表格内代码会比正文小两号。 */
+.win.demo .ed-host .cm-md-front { font-size: 0.92em; }
+.win.demo .cm-md-table code { font-size: 0.92em; }
 /* 表头底色也钉在中性一档：--bg-head 是皮肤令牌（玻璃那套是透的、Islands 是卡片白）。 */
 .win.demo .cm-md-table th { background: var(--chip); font-size: 0.82em; }
 .win.demo .cm-md-table th, .win.demo .cm-md-table td { padding: 8px 12px; }
