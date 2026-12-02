@@ -105,6 +105,19 @@ export function clampDemoFontSize(size: unknown): number {
   return DEMO_FONT_SIZES.reduce((best, size) => (Math.abs(size - value) < Math.abs(best - value) ? size : best), DEMO_FONT_DEFAULT);
 }
 
+/** 分栏时非焦点面板压暗多少（百分比）：默认 5.5%，范围 0–20。 */
+export const PANE_DIM_DEFAULT = 5.5;
+export const PANE_DIM_MIN = 0;
+export const PANE_DIM_MAX = 20;
+/** 暗色下要压得更狠才看得出差：同一档观感实测是亮色的 3.6 倍 alpha（亮 5.5% ↔ 暗 20%）。 */
+export const PANE_DIM_DARK_RATIO = 3.6;
+
+/** state.json 里的非焦点压暗：坏值落默认，越界夹回 0–20。 */
+export function clampPaneDim(value: unknown): number {
+  if (typeof value !== 'number' || !Number.isFinite(value)) return PANE_DIM_DEFAULT;
+  return Math.min(PANE_DIM_MAX, Math.max(PANE_DIM_MIN, value));
+}
+
 /** 演示里 ⌘+ / ⌘−：沿五档走一格，到头就停。 */
 export function stepDemoFontSize(size: number, delta: number): number {
   const at = DEMO_FONT_SIZES.indexOf(size);
@@ -188,6 +201,8 @@ export type Store = {
   editorMaximize: boolean;
   /** 演示模式的正文字号（px）；设置页与演示里的 ⌘+ / ⌘− 共用。 */
   demoFontSize: number;
+  /** 分栏时非焦点面板整体压暗的百分比（0–20）；暗色下按 PANE_DIM_DARK_RATIO 放大。 */
+  paneDim: number;
   /** 新建面板区装什么；拿不到目录（焦点不是目录页 / 自定义路径不可用）时落欢迎页。 */
   newGroupMode: NewGroupMode;
   /** 「自定义路径」模式用的目录；空串＝打开欢迎页。 */
@@ -291,6 +306,7 @@ export const PREF_DEFAULTS = {
   editorWrap: true,
   editorMaximize: false,
   demoFontSize: DEMO_FONT_DEFAULT,
+  paneDim: PANE_DIM_DEFAULT,
   newGroupMode: 'current',
   newGroupPath: '',
   doubleClickEdit: [],
@@ -544,6 +560,9 @@ export function applySizes(): void {
   root.setProperty('--list-fw', `${listFontWeight()}`);
   root.setProperty('--list-ff', listFontStack());
   root.setProperty('--demo-fs', `${store.demoFontSize}px`);
+  // 非焦点面板压一档：亮色直接用百分比，暗色乘一个系数（同样观感要更大的 alpha）。
+  root.setProperty('--pane-dim', (store.paneDim / 100).toFixed(3));
+  root.setProperty('--pane-dim-dark', ((store.paneDim / 100) * PANE_DIM_DARK_RATIO).toFixed(3));
   root.setProperty('--ed-fs', `${store.editorFontSize}px`);
 }
 
@@ -641,6 +660,7 @@ export function serializeState() {
     editorWrap: store.editorWrap,
     editorMaximize: store.editorMaximize,
     demoFontSize: store.demoFontSize,
+    paneDim: store.paneDim,
     newGroupMode: store.newGroupMode,
     newGroupPath: pretty(store.newGroupPath, store.home),
     doubleClickEdit: store.doubleClickEdit,
@@ -942,6 +962,7 @@ export function restorePrefs(raw: unknown): boolean {
   // 同上：缺省是「关」，保持并排打开的老习惯。
   store.editorMaximize = data.editorMaximize === true;
   store.demoFontSize = clampDemoFontSize(data.demoFontSize);
+  store.paneDim = clampPaneDim(data.paneDim);
   store.newGroupMode = pick(NEW_GROUP_MODES, data.newGroupMode, 'current');
   store.newGroupPath = typeof data.newGroupPath === 'string' ? expand(data.newGroupPath, store.home) : '';
   if (!store.newGroupPath.startsWith('/')) store.newGroupPath = '';

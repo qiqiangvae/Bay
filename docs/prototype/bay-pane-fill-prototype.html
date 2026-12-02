@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 面板区是否铺满（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;display:flex;flex-direction:column;font-size:13px;color:var(--text);overflow:hidden;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  -webkit-font-smoothing:antialiased;
+}
+
+/* ============ 令牌：与 app/ui/src/style.css 同源 ============ */
+body{
+  --bg:#f6f6f7; --sidebar:#eeeef0; --list:#fff; --bg-head:#ececee;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09); --head-line:rgba(0,0,0,.14);
+  --hover:rgba(0,0,0,.045); --chip:rgba(0,0,0,.055); --row-alt:rgba(0,0,0,.032);
+  --accent:#1f8f81; --accent-sel:#17786c; --sel-dim:rgba(0,0,0,.13);
+  --seg-fill:rgba(0,0,0,.075); --focus-ring:rgba(0,0,0,.32); --veil:rgba(0,0,0,.055);
+  --band:40px; --win-r:10px; --pane-r:8px; --pad:6px;
+  --chrome-bg:var(--bg); --pane-bg:var(--list); --pane-line:var(--line); --pane-shadow:none;
+  --head-bg:var(--bg-head); --pill-rim:var(--line); --pill-fill:transparent;
+  --plate:transparent; --blur-lg:none; --blur:none;
+}
+body[data-theme=dark]{
+  --bg:#242426; --sidebar:#262628; --list:#1f1f21; --bg-head:#2c2c2e;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1); --head-line:rgba(255,255,255,.16);
+  --hover:rgba(255,255,255,.06); --chip:rgba(255,255,255,.09); --row-alt:rgba(255,255,255,.045);
+  --accent:#3fb6a8; --accent-sel:#17786c; --sel-dim:rgba(255,255,255,.16);
+  --seg-fill:rgba(255,255,255,.12); --focus-ring:rgba(255,255,255,.42); --veil:rgba(0,0,0,.2);
+}
+/* 玻璃：chrome 79% / 面板 27%，两层都带模糊 */
+body[data-skin=glass]{
+  --band:44px; --win-r:16px; --pane-r:12px; --pad:8px;
+  --chrome-bg:rgba(255,255,255,.79); --pane-bg:rgba(255,255,255,.27);
+  --pane-line:rgba(0,0,0,.16); --pane-shadow:0 20px 44px -20px rgba(0,0,0,.5);
+  --head-bg:color-mix(in srgb,var(--pane-bg) 40%,var(--list));
+  --pill-rim:rgba(0,0,0,.13); --pill-fill:rgba(0,0,0,.015);
+  --plate:rgba(255,255,255,.12); --blur-lg:blur(42px) saturate(180%); --blur:blur(20px) saturate(150%);
+}
+body[data-skin=glass][data-theme=dark]{
+  --chrome-bg:rgba(38,38,44,.74); --pane-bg:rgba(30,30,35,.3);
+  --pane-line:rgba(255,255,255,.18); --pane-shadow:0 20px 44px -18px rgba(0,0,0,.66);
+  --head-bg:color-mix(in srgb,var(--pane-bg) 40%,var(--list));
+  --pill-rim:rgba(255,255,255,.15); --pill-fill:rgba(255,255,255,.02);
+  --plate:rgba(18,18,22,.22);
+}
+
+
+/* ============ 壁纸：玻璃要在这上面透出来 ============ */
+.desk{flex:1;min-height:0;display:grid;place-items:center;padding:14px 18px 18px;
+  background:radial-gradient(1100px 640px at 30% 6%,#f2f2f4 0%,transparent 60%),linear-gradient(168deg,#ececee 0%,#e3e3e6 52%,#d9d9dd 100%)}
+body[data-theme=dark] .desk{background:radial-gradient(1100px 640px at 30% 6%,#2c2d31 0%,transparent 60%),linear-gradient(168deg,#232427 0%,#1a1b1e 52%,#141517 100%)}
+body[data-wall=color] .desk{background:
+  radial-gradient(circle at 20% 24%,rgba(255,208,138,.55),transparent 30%),
+  radial-gradient(circle at 90% 58%,rgba(116,186,255,.42),transparent 30%),
+  radial-gradient(900px 620px at 16% 10%,#6d7f9e 0%,transparent 58%),
+  radial-gradient(760px 520px at 86% 18%,#a87b8c 0%,transparent 56%),
+  radial-gradient(980px 700px at 62% 96%,#3d6b5f 0%,transparent 62%),
+  linear-gradient(158deg,#1b2230,#2a3140 52%,#151a23)}
+
+/* ============ 窗口 ============ */
+.win{position:relative;display:flex;width:min(1240px,100%);height:min(720px,100%);overflow:hidden;
+  border-radius:var(--win-r);box-shadow:0 30px 80px -24px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.16)}
+.win::before{content:"";position:absolute;inset:0;z-index:0;border-radius:inherit;background:var(--plate);
+  backdrop-filter:blur(36px) saturate(150%);-webkit-backdrop-filter:blur(36px) saturate(150%)}
+.win>.sidebar,.win>.main{position:relative;z-index:1}
+
+/* ============ 侧栏 ============ */
+.sidebar{width:236px;flex:none;display:flex;flex-direction:column;min-width:0;background:var(--sidebar);
+  border-right:.5px solid var(--line);backdrop-filter:var(--blur-lg);-webkit-backdrop-filter:var(--blur-lg)}
+body[data-skin=glass] .sidebar{background:var(--chrome-bg)}
+.sb-top{flex:none;padding:10px 10px 6px}
+.lights{display:flex;gap:8px;align-items:center;height:14px}
+.lights i{width:12px;height:12px;border-radius:50%;display:block}
+.lights .red{background:#ff5f57}.lights .yellow{background:#febc2e}.lights .green{background:#28c840}
+.app-name{margin-left:4px;font-size:12.5px;font-weight:600;color:var(--dim)}
+.ws-title{display:flex;align-items:center;gap:7px;height:26px;margin-top:6px;padding:0 6px;border-radius:6px;font-size:12.5px;font-weight:600}
+.ws-title:hover{background:var(--hover)}
+.ws-dot{width:9px;height:9px;border-radius:50%;background:#0a6cff;flex:none}
+.goto{display:flex;align-items:center;gap:7px;height:28px;margin-top:6px;padding:0 8px;border-radius:7px;
+  background:var(--chip);color:var(--dim);font-size:12px}
+.goto kbd{margin-left:auto;font:inherit;font-size:10px;padding:0 4px;border-radius:3px;border:.5px solid var(--line)}
+.sb-scroll{flex:1;overflow:auto;padding:0 8px 8px}
+.sec{padding:10px 6px 3px;font-size:11px;font-weight:600;color:var(--dim)}
+.ni{display:flex;align-items:center;gap:7px;height:26px;padding:0 8px;border-radius:6px;font-size:12.5px;min-width:0}
+.ni:hover{background:var(--hover)}
+.ni .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ni .sub{flex:none;font-size:10.5px;color:var(--dim)}
+.ni.on{background:var(--sel-dim);font-weight:500}
+
+/* ============ 主区 ============ */
+.main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg)}
+body[data-skin=glass] .main{background:transparent}
+.wtoolbar{flex:none;height:var(--band);display:flex;align-items:center;gap:3px;padding:0 12px;
+  border-bottom:.5px solid var(--line);background:var(--bg);backdrop-filter:var(--blur-lg);-webkit-backdrop-filter:var(--blur-lg)}
+body[data-skin=glass] .wtoolbar{background:var(--chrome-bg)}
+.tg{display:flex;align-items:center;gap:2px;flex:none;padding:2px;border-radius:999px;
+  background:var(--pill-fill);box-shadow:inset 0 0 0 .5px var(--pill-rim)}
+.wt{width:30px;height:28px;flex:none;display:grid;place-items:center;border:0;border-radius:999px;background:transparent;color:var(--text);opacity:.9;padding:0;cursor:default}
+.wt:hover{background:var(--hover);opacity:1}
+.wt .g{width:17px;height:17px}
+.spacer{flex:1}
+.seg{display:flex;gap:1px;flex:none;padding:2px;border-radius:999px;box-shadow:inset 0 0 0 .5px var(--pill-rim)}
+.seg b{width:26px;height:24px;display:grid;place-items:center;border-radius:999px;color:var(--dim);font-weight:400}
+.seg b.on{background:var(--seg-fill);color:var(--text)}
+.g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round;display:block;flex:none}
+
+/* ============ 面板区：四种几何 ============ */
+.panes{flex:1;min-height:0;display:flex;gap:0;padding:var(--pad);background:var(--bg);min-width:0}
+body[data-skin=glass] .panes{background:var(--chrome-bg)}
+body[data-v=B] .panes,
+body[data-v=B2] .panes,
+body[data-v=C] .panes{--pad:0}
+/* C：面板换成标准材质（不透明），玻璃只剩 chrome —— 内容面不再有 backdrop-filter */
+body[data-v=C] .panes{background:var(--chrome-bg)}
+
+.split{flex:1;min-width:0;min-height:0;display:flex}
+.split.h{flex-direction:row}
+.cell{flex:1;min-width:0;min-height:0;display:flex}
+.grip{flex:none;width:6px;position:relative;background:transparent;cursor:col-resize}
+.grip::after{content:"";position:absolute;left:2px;right:2px;top:0;bottom:0;transition:background .12s}
+.grip:hover::after{background:var(--accent)}
+/* B2：拖拽带涂成面板材质，只在中间画 0.5px 常显线 */
+body[data-v=B2] .grip{background:var(--pane-bg)}
+body[data-v=B2] .grip::after{left:3px;right:auto;width:1px;background:var(--line)}
+body[data-v=B2] .grip:hover::after{background:var(--accent)}
+
+.pane{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;position:relative;overflow:hidden;
+  background:var(--pane-bg);border:.5px solid var(--pane-line);border-radius:var(--pane-r);
+  box-shadow:var(--pane-shadow);backdrop-filter:var(--blur);-webkit-backdrop-filter:var(--blur)}
+/* 铺满：无外圈、无圆角（四角由窗口自身 16/10px 裁）、无边框、无投影 */
+body[data-v=B] .pane,
+body[data-v=B2] .pane,
+body[data-v=C] .pane{border-radius:0;border:0;box-shadow:none}
+body[data-v=B] .pane.focused,
+body[data-v=B2] .pane.focused,
+body[data-v=C] .pane.focused{border-radius:0}
+/* C：内容面回到标准材质——不透明，不再叠模糊 */
+body[data-v=C] .pane{background:var(--list);backdrop-filter:none;-webkit-backdrop-filter:none}
+
+/* 焦点标识：ring = 描边；surface = 整面对比（非焦点面压一档，无描边）；content = 只压内容 */
+body[data-focus=ring][data-v=A] .pane.focused{border-color:var(--focus-ring);box-shadow:0 0 0 1px var(--focus-ring),var(--pane-shadow)}
+body[data-focus=ring][data-v=B] .pane.focused::after,
+body[data-focus=ring][data-v=B2] .pane.focused::after,
+body[data-focus=ring][data-v=C] .pane.focused::after{
+  content:"";position:absolute;inset:0;z-index:6;pointer-events:none;box-shadow:inset 0 0 0 1.5px var(--focus-ring);
+}
+/* 整面对比：非焦点那块整体压一档（连字一起压），没有边框 */
+body[data-focus=surface] .pane:not(.focused)::before{
+  content:"";position:absolute;inset:0;z-index:5;pointer-events:none;background:var(--veil);
+}
+body[data-focus=surface] .pane:not(.focused) .pathbar,
+body[data-focus=surface] .pane:not(.focused) .list{opacity:1}
+/* 只压内容：底色不动，只有字与图标淡一档 */
+body[data-focus=content] .pane:not(.focused) .pathbar{opacity:.5}
+body[data-focus=content] .pane:not(.focused) .list{opacity:.8}
+body[data-count="1"] .pane.focused{border-color:var(--pane-line);box-shadow:var(--pane-shadow)}
+body[data-count="1"] .pane.focused::after{display:none}
+.pane:not(.focused) .pathbar{opacity:.62}
+.pane:not(.focused) .list{opacity:.84}
+
+.pathbar{height:32px;flex:none;display:flex;align-items:center;gap:3px;padding:0 8px;border-bottom:.5px solid var(--line)}
+.nvb{width:21px;height:21px;flex:none;display:grid;place-items:center;border-radius:4px;color:var(--dim)}
+.nvb:hover{background:var(--hover);color:var(--text)}
+.crumbs{display:flex;align-items:center;gap:1px;overflow:hidden;min-width:0;margin-left:2px}
+.crumb{display:inline-flex;align-items:center;gap:4px;height:20px;padding:0 4px;border-radius:4px;color:var(--dim);font-size:12px;white-space:nowrap}
+.crumb.cur{color:var(--text);font-weight:500}
+.crumbs .sep2{color:var(--dim);opacity:.5;font-size:11px}
+.pb-tail{margin-left:auto;display:flex;align-items:center;gap:1px;flex:none}
+.pb-btn{width:24px;height:22px;display:grid;place-items:center;border-radius:5px;color:var(--dim)}
+
+.list{flex:1;min-height:0;overflow:auto;position:relative}
+.head{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:minmax(140px,1fr) 118px 76px 88px;height:24px;align-items:center;
+  padding-right:10px;font-size:11.5px;color:var(--dim);border-bottom:1px solid var(--head-line);background:var(--head-bg)}
+body[data-v=B] .head,
+body[data-v=B2] .head{background:var(--head-bg)}
+/* C：表头跟着内容面走实色，不再靠 87% 混色 + 自己一层模糊去挡滚动内容 */
+body[data-v=C] .head{background:var(--bg-head);backdrop-filter:none;-webkit-backdrop-filter:none}
+.head>span{padding-left:8px;overflow:hidden;white-space:nowrap}
+.head>span:nth-child(3){text-align:right;padding-right:4px}
+.row{position:relative;display:grid;grid-template-columns:minmax(140px,1fr) 118px 76px 88px;height:28px;align-items:center;padding-right:10px;font-size:12.5px}
+.row>span{padding-left:8px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.row .c-date,.row .c-size{font-variant-numeric:tabular-nums}
+.row .c-size{text-align:right;padding-right:4px;color:var(--dim)}
+.row .c-name{display:flex;align-items:center;gap:6px;padding-left:6px}
+.row:nth-child(even){background:var(--row-alt)}
+.row:hover{background:var(--hover)}
+.row.sel{background:var(--accent-sel);color:#fff}
+.row.sel .c-size,.row.sel .c-kind{color:rgba(255,255,255,.9)}
+.pane:not(.focused) .row.sel{background:var(--sel-dim);color:var(--text)}
+.fi{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round}
+.fi.dir{color:#3f93d6}.fi.img{color:#b268c9}.fi.md{color:#6e7d8c}.fi.code{color:#4b9a67}.fi.doc{color:#d9584c}
+.row.sel .fi{color:#fff}
+
+.status{height:22px;flex:none;display:flex;align-items:center;gap:10px;padding:0 10px;border-top:.5px solid var(--line);font-size:11px;color:var(--dim);background:var(--bg)}
+body[data-skin=glass] .status{background:var(--chrome-bg);border-top:0}
+.status .p{color:var(--text);opacity:.7;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.status .r{margin-left:auto}
+
+/* 设置里的那一行（滑块）：照 app 的 .setrow 比例，拖动即时改 --veil */
+.setmock{display:flex;align-items:center;gap:14px;margin-top:6px;padding:9px 14px;border-radius:10px;
+  background:rgba(18,20,26,.72);border:.5px solid rgba(255,255,255,.1);color:#c6cad2;font-size:11.5px}
+.setmock .lbl{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.setmock .lbl b{color:#fff;font-weight:600;font-size:12px}
+.setmock .ctl{flex:none;display:flex;align-items:center;gap:8px}
+.setmock .val{min-width:38px;text-align:right;font-variant-numeric:tabular-nums;color:#e8e9ec}
+input[type=range]{-webkit-appearance:none;appearance:none;width:132px;height:4px;border-radius:2px;background:rgba(255,255,255,.22);outline:none}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:14px;height:14px;border-radius:50%;background:#fff;box-shadow:0 0 0 .5px rgba(0,0,0,.2),0 1px 2px rgba(0,0,0,.25)}
+
+/* ============ 原型壳 ============ */
+.shell{flex:none;display:flex;flex-direction:column;gap:6px;padding:8px 12px 0;color:#e8e9ec}
+.bar{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:6px 10px;border-radius:10px;background:rgba(18,20,26,.82);border:.5px solid rgba(255,255,255,.12);font-size:11.5px}
+.pbadge{font-size:9.5px;font-weight:700;letter-spacing:.9px;padding:2px 6px;border-radius:4px;background:#e8e9ec;color:#15181e}
+.ttl{font-weight:600;margin-right:6px}
+.psp{flex:1;min-width:10px}
+.pseg{display:flex;gap:1px;padding:1px;border-radius:7px;background:rgba(255,255,255,.1)}
+.pseg button{height:21px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:#d6d8de;font:inherit;font-size:11px;cursor:default}
+.pseg button.on{background:#e8e9ec;color:#15181e;font-weight:500}
+.pnote{color:#8f98a8;font-size:11px}
+.legend{margin:0;height:64px;overflow:auto;padding:8px 12px;border-radius:10px;background:rgba(18,20,26,.72);border:.5px solid rgba(255,255,255,.1);color:#c6cad2;font-size:11.5px;line-height:1.6}
+.legend b{color:#fff;font-weight:600}
+.legend .k{color:#8f98a8}
+</style>
+</head>
+<body data-v="C" data-skin="glass" data-theme="light" data-focus="surface" data-wall="gray" data-count="2">
+
+<div class="shell">
+  <div class="bar">
+    <span class="pbadge">PROTOTYPE</span>
+    <span class="ttl">面板区是否铺满</span>
+    <div class="pseg" data-k="v">
+      <button data-val="A">A 现状（卡片）</button>
+      <button data-val="B">B 铺满</button>
+      <button data-val="B2">B2 铺满＋细线</button>
+      <button data-val="C">C 铺满＋内容不透明</button>
+    </div>
+    <div class="pseg" data-k="skin">
+      <button data-val="glass">玻璃</button>
+      <button data-val="native">原生</button>
+    </div>
+    <div class="pseg" data-k="theme">
+      <button data-val="light">亮</button>
+      <button data-val="dark">暗</button>
+    </div>
+    <div class="pseg" data-k="focus">
+      <button data-val="ring">焦点：描边</button>
+      <button data-val="surface">焦点：整面对比</button>
+      <button data-val="content">焦点：只压内容</button>
+    </div>
+    <div class="pseg" data-k="wall">
+      <button data-val="gray">灰壁纸</button>
+      <button data-val="color">彩壁纸</button>
+    </div>
+    <div class="pseg" data-k="count">
+      <button data-val="2">两块面板</button>
+      <button data-val="1">一块面板</button>
+    </div>
+    <span class="psp"></span>
+    <span class="pnote">1–3 切版 · W 切明暗</span>
+  </div>
+  <p class="legend" id="legend"></p>
+  <div class="setmock">
+    <span class="lbl"><b>非焦点面板压暗</b><span>分栏时，非焦点的那块整体压暗多少；拖动即时生效。</span></span>
+    <span class="ctl"><input type="range" min="0" max="20" step="0.5" value="5.5" id="dim"><span class="val" id="dimval">5.5%</span></span>
+  </div>
+</div>
+
+<div class="desk">
+<div class="win">
+  <aside class="sidebar">
+    <div class="sb-top">
+      <div class="lights"><i class="red"></i><i class="yellow"></i><i class="green"></i><span class="app-name">Bay</span></div>
+      <div class="ws-title"><i class="ws-dot"></i><span>产品设计</span></div>
+      <div class="goto"><svg class="g" viewBox="0 0 16 16" style="width:13px;height:13px"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg><span>搜索</span><kbd>⇧⇧</kbd></div>
+    </div>
+    <div class="sb-scroll">
+      <div class="sec">固定</div>
+      <div class="ni"><svg class="g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg><span class="nm">设计规范</span></div>
+      <div class="ni"><svg class="g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg><span class="nm">界面稿</span></div>
+      <div class="ni on"><svg class="g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg><span class="nm">素材库</span></div>
+      <div class="ni"><svg class="g" viewBox="0 0 16 16"><path d="M4 2.4h5l3 3v8.2H4z"/><path d="M9 2.4v3.2h3"/></svg><span class="nm">规范文档</span></div>
+      <div class="sec">临时</div>
+      <div class="ni"><svg class="g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg><span class="nm">Downloads</span><span class="sub">12</span></div>
+      <div class="ni"><svg class="g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg><span class="nm">Desktop</span></div>
+      <div class="ni"><svg class="g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg><span class="nm">WorkDoc</span></div>
+    </div>
+  </aside>
+
+  <div class="main">
+    <div class="wtoolbar">
+      <div class="tg">
+        <button class="wt"><svg class="g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/><path d="M8 8.4v3.2M6.4 10h3.2"/></svg></button>
+        <button class="wt"><svg class="g" viewBox="0 0 16 16"><path d="M11.2 2.6 13.4 4.8 5.8 12.4 2.8 13.2 3.6 10.2Z"/></svg></button>
+        <button class="wt"><svg class="g" viewBox="0 0 16 16"><path d="M3.2 4.6h9.6M6.2 4.6V3.2h3.6v1.4M4.4 4.6l.6 8.2a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.2"/></svg></button>
+        <button class="wt"><svg class="g" viewBox="0 0 16 16"><rect x="5.2" y="5.2" width="8.4" height="8.4" rx="1.6"/><path d="M10.8 5.2V3.6A1.6 1.6 0 0 0 9.2 2H3.6A1.6 1.6 0 0 0 2 3.6v5.6A1.6 1.6 0 0 0 3.6 10.8h1.6"/></svg></button>
+        <button class="wt"><svg class="g" viewBox="0 0 16 16"><path d="M6 2.6h4.8M9.2 2.6v4L12 10.6a1.4 1.4 0 0 1-1.2 2.1H5.2A1.4 1.4 0 0 1 4 10.6L6.8 6.6Z"/></svg></button>
+      </div>
+      <div class="tg">
+        <button class="wt"><svg class="g" viewBox="0 0 16 16"><path d="M2.2 8h11.6"/><path d="M9.4 3.8 13.8 8l-4.4 4.2"/></svg></button>
+        <button class="wt"><svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 7.4v4M8 5.2v.6"/></svg></button>
+      </div>
+      <div class="tg">
+        <button class="wt"><svg class="g" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.6"/><path d="M8 3v10"/></svg></button>
+        <button class="wt"><svg class="g" viewBox="0 0 16 16"><rect x="3" y="2" width="10" height="12" rx="1.6"/><path d="M3 8h10"/></svg></button>
+      </div>
+      <div class="tg">
+        <button class="wt"><svg class="g" viewBox="0 0 16 16"><rect x="2" y="3.2" width="12" height="9.6" rx="1.6"/><path d="M5 6.6 7 8.4l-2 1.8M8.4 10.4h3"/></svg></button>
+        <button class="wt"><svg class="g" viewBox="0 0 16 16"><path d="M6 5 3 8l3 3M10 5l3 3-3 3"/></svg></button>
+        <button class="wt"><svg class="g" viewBox="0 0 16 16"><path d="M8 2.6 9.6 6.4 13.4 8 9.6 9.6 8 13.4 6.4 9.6 2.6 8 6.4 6.4Z"/></svg></button>
+      </div>
+      <div class="tg">
+        <button class="wt"><svg class="g" viewBox="0 0 16 16"><path d="M13.2 8a5.2 5.2 0 1 1-1.6-3.7"/><path d="M13.6 2.6v3.2h-3.2"/></svg></button>
+        <div class="seg"><b class="on"><svg class="g" viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h10"/></svg></b><b><svg class="g" viewBox="0 0 16 16"><rect x="2.4" y="2.4" width="4.6" height="4.6" rx="1"/><rect x="9" y="2.4" width="4.6" height="4.6" rx="1"/><rect x="2.4" y="9" width="4.6" height="4.6" rx="1"/><rect x="9" y="9" width="4.6" height="4.6" rx="1"/></svg></b><b><svg class="g" viewBox="0 0 16 16"><rect x="2" y="3" width="3.6" height="10" rx="1"/><rect x="6.4" y="3" width="3.6" height="10" rx="1"/><rect x="10.8" y="3" width="3.2" height="10" rx="1"/></svg></b></div>
+        <button class="wt"><svg class="g" viewBox="0 0 16 16"><path d="M4 3v9.6M2.2 10.8 4 12.6l1.8-1.8"/><path d="M9 4h4.8M9 8h3.6M9 12h2.4"/></svg></button>
+        <button class="wt"><svg class="g" viewBox="0 0 16 16"><path d="M1.6 8S4 3.8 8 3.8 14.4 8 14.4 8 12 12.2 8 12.2 1.6 8 1.6 8Z"/><circle cx="8" cy="8" r="2"/></svg></button>
+      </div>
+    </div>
+
+    <div class="panes">
+      <div class="split h">
+        <div class="cell">
+          <section class="pane focused">
+            <div class="pathbar">
+              <span class="nvb"><svg class="g" viewBox="0 0 16 16"><path d="M10 3.4 5.2 8l4.8 4.6"/></svg></span>
+              <span class="nvb" style="opacity:.45"><svg class="g" viewBox="0 0 16 16"><path d="M6 3.4 10.8 8 6 12.6"/></svg></span>
+              <span class="crumbs"><span class="crumb">qiqiang</span><span class="sep2">›</span><span class="crumb cur">素材库</span></span>
+              <span class="pb-tail">
+                <span class="pb-btn"><svg class="g" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg></span>
+                <span class="pb-btn"><svg class="g" viewBox="0 0 16 16"><path d="M3.8 3.8 12.2 12.2M12.2 3.8 3.8 12.2"/></svg></span>
+              </span>
+            </div>
+            <div class="list">
+              <div class="head"><span>名称</span><span>修改日期</span><span>大小</span><span>种类</span></div>
+              <div class="rows">
+                <div class="row"><span class="c-name"><svg class="fi dir" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg>品牌视觉</span><span class="c-date">2026/11/30 20:14</span><span class="c-size">—</span><span class="c-kind">文件夹</span></div>
+                <div class="row sel"><span class="c-name"><svg class="fi dir" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg>界面稿 · v2</span><span class="c-date">昨天 16:02</span><span class="c-size">—</span><span class="c-kind">文件夹</span></div>
+                <div class="row"><span class="c-name"><svg class="fi img" viewBox="0 0 16 16"><rect x="2.2" y="3.4" width="11.6" height="9.2" rx="1.6"/><circle cx="6" cy="7" r="1.1"/><path d="M3.2 12 7 8.4l2.2 2 2-1.6 2.2 2"/></svg>窗口-明色@2x.png</span><span class="c-date">昨天 15:41</span><span class="c-size">3.2 MB</span><span class="c-kind">PNG 图像</span></div>
+                <div class="row"><span class="c-name"><svg class="fi img" viewBox="0 0 16 16"><rect x="2.2" y="3.4" width="11.6" height="9.2" rx="1.6"/><circle cx="6" cy="7" r="1.1"/><path d="M3.2 12 7 8.4l2.2 2 2-1.6 2.2 2"/></svg>窗口-暗色@2x.png</span><span class="c-date">昨天 15:41</span><span class="c-size">2.8 MB</span><span class="c-kind">PNG 图像</span></div>
+                <div class="row"><span class="c-name"><svg class="fi md" viewBox="0 0 16 16"><rect x="2.4" y="3.4" width="11.2" height="9.2" rx="1.4"/><path d="M4.6 10V6.4M4.6 6.4 6.2 8.6 7.8 6.4V10"/></svg>玻璃层模型.md</span><span class="c-date">2026/11/28 10:07</span><span class="c-size">12 KB</span><span class="c-kind">Markdown</span></div>
+                <div class="row"><span class="c-name"><svg class="fi code" viewBox="0 0 16 16"><path d="M6 5 3 8l3 3M10 5l3 3-3 3"/></svg>tokens.json</span><span class="c-date">2026/11/27 19:22</span><span class="c-size">4 KB</span><span class="c-kind">JSON</span></div>
+                <div class="row"><span class="c-name"><svg class="fi dir" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg>图标导出</span><span class="c-date">2026/11/26 14:03</span><span class="c-size">—</span><span class="c-kind">文件夹</span></div>
+                <div class="row"><span class="c-name"><svg class="fi doc" viewBox="0 0 16 16"><path d="M4 2.4h5l3 3v8.2H4z"/><path d="M9 2.4v3.2h3"/></svg>视觉走查记录.docx</span><span class="c-date">2026/11/24 11:30</span><span class="c-size">48 KB</span><span class="c-kind">Word 文稿</span></div>
+              </div>
+            </div>
+          </section>
+        </div>
+        <div class="grip" title="拖动调整比例"></div>
+        <div class="cell">
+          <section class="pane">
+            <div class="pathbar">
+              <span class="nvb"><svg class="g" viewBox="0 0 16 16"><path d="M10 3.4 5.2 8l4.8 4.6"/></svg></span>
+              <span class="nvb" style="opacity:.45"><svg class="g" viewBox="0 0 16 16"><path d="M6 3.4 10.8 8 6 12.6"/></svg></span>
+              <span class="crumbs"><span class="crumb cur">qiqiang</span></span>
+              <span class="pb-tail">
+                <span class="pb-btn"><svg class="g" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg></span>
+              </span>
+            </div>
+            <div class="list">
+              <div class="head"><span>名称</span><span>修改日期</span><span>大小</span><span>种类</span></div>
+              <div class="rows">
+                <div class="row"><span class="c-name"><svg class="fi dir" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg>Desktop</span><span class="c-date">昨天 19:41</span><span class="c-size">—</span><span class="c-kind">文件夹</span></div>
+                <div class="row"><span class="c-name"><svg class="fi dir" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg>Documents</span><span class="c-date">2026/11/27 10:12</span><span class="c-size">—</span><span class="c-kind">文件夹</span></div>
+                <div class="row"><span class="c-name"><svg class="fi dir" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg>Downloads</span><span class="c-date">昨天 19:47</span><span class="c-size">—</span><span class="c-kind">文件夹</span></div>
+                <div class="row"><span class="c-name"><svg class="fi dir" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg>Pictures</span><span class="c-date">2026/5/22 13:30</span><span class="c-size">—</span><span class="c-kind">文件夹</span></div>
+                <div class="row"><span class="c-name"><svg class="fi dir" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg>WorkDoc</span><span class="c-date">2026/11/27 11:03</span><span class="c-size">—</span><span class="c-kind">文件夹</span></div>
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </div>
+
+    <div class="status">
+      <span class="p">~/素材库</span><span>14 项</span><span>可用 128.4 GB</span>
+      <span class="r">1 项已选</span>
+    </div>
+  </div>
+</div>
+</div>
+
+<script>
+const S = { v: 'A', skin: 'glass', theme: 'light', focus: 'surface', wall: 'gray', count: '2' };
+const LEGEND = {
+  A: '<b>A 现状</b>：面板是浮在面板区上的卡片——外圈 8px（原生 6px）的 chrome + 12px 圆角 + 投影。工具栏下沿与面板顶边之间隔着这条 8px 带子，一道贯穿整窗的横向缝。<span class="k">看顶边：工具栏 → 一条 chrome 带 → 圆角卡片顶边，共三层边界。</span>',
+  B: '<b>B 铺满</b>：去掉外圈、圆角、边框、投影，面板顶边直接顶到工具栏下沿，四角交给窗口自身的圆角去裁。<span class="k">看顶边：只剩工具栏那条 0.5px 分隔线。分栏之间仍是 6px 的拖拽带（原来那块 chrome 底），悬停才显形。</span>',
+  B2: '<b>B2 铺满 + 细线</b>：同 B，但拖拽带涂成面板材质，中间画一条 0.5px 常显分隔线——分栏读起来是「一块面被切开」，不是「两张卡」。<span class="k">代价：拖拽带不再露出 chrome 底，悬停高亮条要压在线上。</span>',
+  C: '<b>C 铺满 + 内容不透明</b>：几何同 B，但内容面回到标准材质——面板不透明、不再叠 backdrop-filter，表头也不再靠「87% 混色 + 自己一层模糊」挡滚动内容。<span class="k">玻璃只剩 chrome（侧栏 / 工具栏 / 状态栏）与浮层。代价：文件列表不再透桌面，玻璃的辨识度从「列表本身」移到「chrome + 窗板」。</span>'
+};
+function apply() {
+  document.body.dataset.v = S.v;
+  document.body.dataset.skin = S.skin;
+  document.body.dataset.theme = S.theme;
+  document.body.dataset.wall = S.wall;
+  document.body.dataset.focus = S.focus;
+  document.body.dataset.count = S.count;
+  document.querySelector('.panes').dataset.count = S.count;
+  for (const seg of document.querySelectorAll('.pseg')) {
+    for (const b of seg.querySelectorAll('button')) b.classList.toggle('on', S[seg.dataset.k] === b.dataset.val);
+  }
+  document.getElementById('legend').innerHTML = LEGEND[S.v];
+  document.querySelector('.cell:last-child').style.display = S.count === '1' ? 'none' : 'flex';
+  document.querySelector('.grip').style.display = S.count === '1' ? 'none' : 'block';
+}
+for (const seg of document.querySelectorAll('.pseg')) {
+  seg.addEventListener('click', (e) => {
+    const b = e.target.closest('button'); if (!b) return;
+    S[seg.dataset.k] = b.dataset.val; apply();
+  });
+}
+addEventListener('keydown', (e) => {
+  const k = e.key.toLowerCase();
+  if (k === '1') { S.v = 'A'; apply(); }
+  if (k === '2') { S.v = 'B'; apply(); }
+  if (k === '3') { S.v = 'B2'; apply(); }
+  if (k === '4') { S.v = 'C'; apply(); }
+  if (k === 'w') { S.theme = S.theme === 'light' ? 'dark' : 'light'; apply(); }
+});
+const dimEl = document.getElementById('dim');
+const dimVal = document.getElementById('dimval');
+function applyDim() {
+  const v = Number(dimEl.value) || 0;
+  dimVal.textContent = v.toFixed(1).replace(/\.0$/, '') + '%';
+  // 暗色下同样的观感要更大的 alpha：实测亮 5.5% ↔ 暗 20%，取 3.6 倍
+  const a = (v / 100) * (S.theme === 'dark' ? 3.6 : 1);
+  document.body.style.setProperty('--veil', 'rgba(0,0,0,' + a.toFixed(3) + ')');
+}
+dimEl.addEventListener('input', applyDim);
+const _apply = apply;
+apply = function () { _apply(); applyDim(); };
+apply();
+</script>
+</body>
+</html>
