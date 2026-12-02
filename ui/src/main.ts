@@ -81,6 +81,7 @@ import {
 } from './editor';
 import { canEditText, opensInEditor } from './textfile';
 import { renderSidebar, renderStatus, type RunningOp } from './sidebar';
+import { editorWindowKey } from './edpolicy';
 import { handleUpdateAction, isFreshUpdate, onUpdateEnd, onUpdateProgress, releaseNotes } from './update';
 import { setWelcomeError, welcomeTarget } from './welcome';
 import {
@@ -6305,10 +6306,7 @@ function onKeyDown(event: KeyboardEvent): void {
     return;
   }
   // 光标在编辑页里：窗口级的 ⌘W（关标签）、⌘S（存盘）与 ⌘\（收侧栏）归 Bay，剩下的键（打字、⌘Z、⌘A、⌘F）都是编辑器的。
-  if (target.closest?.('.cm-editor')) {
-    const key = event.key.toLowerCase();
-    if (!((event.metaKey || event.ctrlKey) && (key === 'w' || key === 's' || event.code === 'Backslash'))) return;
-  }
+  if (target.closest?.('.cm-editor') && !editorWindowKey(event)) return;
   // Agent 输入框：⏎ 发送、⇧⏎ 换行，其余按键都留给输入框自己。
   const composer = target.closest?.('[data-composer]') as HTMLTextAreaElement | null;
   if (composer) {
