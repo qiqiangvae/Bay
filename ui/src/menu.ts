@@ -266,8 +266,14 @@ export function paneMenu(c: MenuContext): MenuNode[] {
       c.page.kind === 'agent' ? [{ run: 'sessionsList', label: t('所有会话…'), hint: '⌘⇧A' }] : [];
     // 编辑页（Markdown）多一条「演示模式…」：工具区那枚按钮的菜单版。
     const demo = c.page.kind === 'editor' ? item('demoMode', c) : null;
+    // 字号三项对整块编辑面板（三态都算），单独一组。
+    const zoom =
+      c.page.kind === 'editor'
+        ? [item('zoomIn', c), item('zoomOut', c), item('zoomReset', c)].filter((node): node is MenuNode => !!node)
+        : [];
     return groups(
       [demo, ...sessions, item('newGroup', c), item('single', c)],
+      zoom,
       [item('closeTab', c)],
       [item('help', c), item('changelog', c)],
     );

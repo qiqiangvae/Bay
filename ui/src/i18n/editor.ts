@@ -130,6 +130,16 @@ const en: Record<string, string | [string, string]> = {
   '打开链接失败：{msg}': 'Couldn’t open the link: {msg}',
   '预览态不插引用，切回编辑或实时再拖': 'Preview is read-only; switch to Edit or Live and drop again',
   '插入 {n} 项引用': ['Insert {n} reference', 'Insert {n} references'],
+
+  /* 编辑页：面板内字号 */
+  '加大字号': 'Larger Text',
+  '减小字号': 'Smaller Text',
+  '字号跟随设置': 'Use Settings Size',
+  '字号 {n}px': 'Text {n}px',
+  '字号就是设置里那档': 'Already using the size from Settings',
+  '字号跟随设置：{n}px': 'Text follows Settings: {n}px',
+  '已经是最大字号 {n}px': 'Already at the largest size, {n}px',
+  '已经是最小字号 {n}px': 'Already at the smallest size, {n}px',
 };
 
 export default en;

@@ -72,10 +72,12 @@ import {
   loadEditor,
   pruneEditors,
   reloadEditor,
+  resetEditorZoom,
   restoreDraft,
   save as saveEditor,
   setEditorMode,
   toggleOutline,
+  zoomEditor,
 } from './editor';
 import { canEditText, opensInEditor } from './textfile';
 import { renderSidebar, renderStatus, type RunningOp } from './sidebar';
@@ -6534,7 +6536,15 @@ function onKeyDown(event: KeyboardEvent): void {
       if (pageOf(pageId)?.kind === 'agent') reconnectAgent(pageId);
       else runAction('refresh', pageId);
     } else if (key === 'd') splitFocused('row');
-    else if (/^[1-9]$/.test(key)) switchGroup(Number(key) - 1);
+    // 编辑页的字号加减：三态都算，所以放在窗口级（预览态焦点常常不在编辑器里）。
+    // '=' 是 macOS 上 ⌘= 的本键，'+' 是它按 ⇧ 的结果；小键盘另有一条 code。
+    else if (pageOf(pageId)?.kind === 'editor' && (key === '+' || key === '=' || event.code === 'NumpadAdd')) {
+      zoomEditor(pageId, 1);
+    } else if (pageOf(pageId)?.kind === 'editor' && (key === '-' || key === '_' || event.code === 'NumpadSubtract')) {
+      zoomEditor(pageId, -1);
+    } else if (pageOf(pageId)?.kind === 'editor' && key === '0') {
+      resetEditorZoom(pageId);
+    } else if (/^[1-9]$/.test(key)) switchGroup(Number(key) - 1);
     else if (key === 'w') closeTab(pageId);
     else if (key === '[') {
       // 结果面板里 ⌘[ / ⌘] 是翻历史竖条，不是前进后退。

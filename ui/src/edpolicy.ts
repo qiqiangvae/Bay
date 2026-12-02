@@ -23,6 +23,18 @@ export function flushFailures(
     .map((item) => ({ path: item.path, conflict: item.outcome === 'conflict' }));
 }
 
+/** 面板内字号的可调范围：比设置页那四档更宽，但不至于小到看不清、大到一屏两行。 */
+export const EDITOR_FONT_MIN = 9;
+export const EDITOR_FONT_MAX = 28;
+
+/**
+ * 面板内字号加减：按 1px 步进，夹在上下限之间。
+ * 只是这一块面板的视图态——设置页那档是打开时的默认值，这儿调的不写盘。
+ */
+export function zoomFont(current: number, delta: number): number {
+  return Math.min(EDITOR_FONT_MAX, Math.max(EDITOR_FONT_MIN, Math.round(current) + delta));
+}
+
 /** 光标位置与选区长度：状态区那一行的一部分（`12:8 · 选中 40`）。 */
 export function cursorText(state: EditorState): string {
   const main = state.selection.main;

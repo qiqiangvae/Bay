@@ -59,7 +59,10 @@ export type ActionId =
   | 'changelog'
   | 'viewChoice'
   | 'sortChoice'
-  | 'demoMode';
+  | 'demoMode'
+  | 'zoomIn'
+  | 'zoomOut'
+  | 'zoomReset';
 
 /** 可用性只看这几个事实，全部由 main.ts 从当前状态里算出来传进来。设置页没有目录与条目，目录类动作一律不可用。 */
 export type ActionCtx = {
@@ -309,6 +312,25 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   },
   help: { label: () => t('帮助与快捷键'), enabled: always },
   changelog: { label: () => t('更新日志'), enabled: always },
+  // 面板内字号：编辑 / 预览 / 实时三态共用一个值，只改这一块面板（不写盘）。
+  zoomIn: {
+    label: () => t('加大字号'),
+    menuLabel: () => t('加大字号'),
+    hint: '⌘+',
+    enabled: (c) => c.page.kind === 'editor',
+  },
+  zoomOut: {
+    label: () => t('减小字号'),
+    menuLabel: () => t('减小字号'),
+    hint: '⌘-',
+    enabled: (c) => c.page.kind === 'editor',
+  },
+  zoomReset: {
+    label: () => t('字号跟随设置'),
+    menuLabel: () => t('字号跟随设置'),
+    hint: '⌘0',
+    enabled: (c) => c.page.kind === 'editor',
+  },
   // 演示只对 Markdown 编辑页有意义：铺满 + 放大 + 笔，见 demo.ts。
   demoMode: {
     label: () => t('演示模式'),

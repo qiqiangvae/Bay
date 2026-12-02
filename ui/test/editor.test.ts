@@ -113,3 +113,22 @@ describe('打开时的默认形态', () => {
     expect(mdimg.imagePathOf('a.png', null)).toBeNull();
   });
 });
+
+describe('面板内字号', () => {
+  it('按 1px 步进，夹在上下限之间', async () => {
+    const edpolicy = await import('../src/edpolicy');
+    expect(edpolicy.zoomFont(13, 1)).toBe(14);
+    expect(edpolicy.zoomFont(13, -1)).toBe(12);
+    expect(edpolicy.zoomFont(edpolicy.EDITOR_FONT_MAX, 1)).toBe(edpolicy.EDITOR_FONT_MAX);
+    expect(edpolicy.zoomFont(edpolicy.EDITOR_FONT_MIN, -1)).toBe(edpolicy.EDITOR_FONT_MIN);
+  });
+
+  it('上下限之间连续加减不会越界', async () => {
+    const edpolicy = await import('../src/edpolicy');
+    let size = 13;
+    for (let i = 0; i < 40; i++) size = edpolicy.zoomFont(size, 1);
+    expect(size).toBe(edpolicy.EDITOR_FONT_MAX);
+    for (let i = 0; i < 40; i++) size = edpolicy.zoomFont(size, -1);
+    expect(size).toBe(edpolicy.EDITOR_FONT_MIN);
+  });
+});

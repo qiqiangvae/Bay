@@ -35,7 +35,7 @@ import { tags } from '@lezer/highlight';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import { findBar, findHooks, openFind } from './edsearch';
-import { cursorText, flushFailures, type FlushFailure, type SaveOutcome } from './edpolicy';
+import { cursorText, flushFailures, zoomFont, type FlushFailure, type SaveOutcome } from './edpolicy';
 import { baseName, esc, fmtDate, pretty, relativeTo } from './format';
 import { t } from './i18n';
 import { I } from './icons';
@@ -90,6 +90,8 @@ type EditorDoc = {
   wasFocused: boolean;
   /** 盘上有一份没落盘的草稿（上次崩溃 / 强退留下的）：等用户决定恢复还是丢弃。 */
   draft?: { text: string; atMs: number };
+  /** 这块面板临时调过的字号；没有就跟设置页那档走。三态共用同一个值。 */
+  fs?: number;
 };
 
 const docs = new Map<string, EditorDoc>();
@@ -255,6 +257,10 @@ export function paintEditor(pageId: string): void {
   }
   host.classList.toggle('mono', doc.mode === 'edit');
   host.classList.toggle('readonly', doc.mode === 'preview');
+  // 面板字号写成局部变量：三态都读 --ed-fs（编辑态的等宽字号是它的 -1px），
+  // 所以编辑 / 预览 / 实时一起加减，不用各写一套。
+  if (doc.fs) host.style.setProperty('--ed-fs', `${doc.fs}px`);
+  else host.style.removeProperty('--ed-fs');
   paintBanner(pageId);
   if (outlineOpen.has(pageId)) paintOutline(pageId);
   if (doc.wasFocused) {
@@ -957,6 +963,45 @@ export function setEditorMode(pageId: string, mode: EditorMode): void {
   repaintStatus();
 }
 
+/** 当前这块面板的字号：调过就用调过的，没调过就是设置页那档。 */
+export function editorFontSizeOf(pageId: string): number {
+  return docs.get(pageId)?.fs ?? store.editorFontSize;
+}
+
+/**
+ * 面板内字号加减：只影响这一块编辑页，活在这趟运行里。设置页那档仍是打开时的默认值。
+ * 实时 / 预览 / 编辑三态共用同一个值——差别只在编辑态按等宽口径小 1px。
+ */
+export function zoomEditor(pageId: string, delta: number): void {
+  const doc = docs.get(pageId);
+  if (!doc || doc.block) return;
+  const next = zoomFont(editorFontSizeOf(pageId), delta);
+  if (next === editorFontSizeOf(pageId)) {
+    // 两句分开写：i18n 的键是 t() 的字面量，三元会绕过英文表。
+    toast(delta > 0 ? t('已经是最大字号 {n}px', { n: next }) : t('已经是最小字号 {n}px', { n: next }));
+    return;
+  }
+  doc.fs = next;
+  const host = hostOf(pageId);
+  if (host) host.style.setProperty('--ed-fs', `${next}px`);
+  repaintStatus();
+  toast(t('字号 {n}px', { n: next }));
+}
+
+/** 复位到设置页那档：去掉这块面板的临时字号。 */
+export function resetEditorZoom(pageId: string): void {
+  const doc = docs.get(pageId);
+  if (!doc) return;
+  if (doc.fs === undefined) {
+    toast(t('字号就是设置里那档'));
+    return;
+  }
+  doc.fs = undefined;
+  hostOf(pageId)?.style.removeProperty('--ed-fs');
+  repaintStatus();
+  toast(t('字号跟随设置：{n}px', { n: store.editorFontSize }));
+}
+
 /** JSON 格式化：解析得过才重排，解析不过一个字节都不动。 */
 export function formatJson(pageId: string): void {
   const doc = docs.get(pageId);
@@ -1101,7 +1146,9 @@ export function editorStatus(page: Page): string {
             : t('已保存');
   const lines = t('{n} 行', { n: doc.state.doc.lines });
   const chars = t('{n} 字', { n: charCount(doc.state.doc.toString()) });
-  return `${label} · UTF-8${doc.bom ? t('（BOM）') : ''} · ${eol} · ${lines} · ${chars} · ${cursorText(doc.state)} · ${saved}`;
+  // 面板内调过字号才写出来：它跟设置页那档不同，得让人知道为什么这块看着不一样。
+  const size = doc.fs === undefined ? '' : ` · ${editorFontSizeOf(page.id)}px`;
+  return `${label} · UTF-8${doc.bom ? t('（BOM）') : ''} · ${eol} · ${lines} · ${chars}${size} · ${cursorText(doc.state)} · ${saved}`;
 }
 
 /* ============================== 与 main 的接线 ============================== */
