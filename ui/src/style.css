@@ -118,7 +118,7 @@ body {
    这里只负责把颜色与圆角在 140ms 里送过去，别让整窗硬切。
    放最前面：组件自己的 transition（抽屉、气泡、侧栏…）写在后面，会覆盖这一条。 */
 .win, .panes, .pane, .pathbar, .head, .status, .setnav, .sethead, .docnav,
-.sbar, .result-bar, .result-label, .trcard, .perm, .tool, .tray, .setrows, .menu, .card, .sbsearch {
+.sbar, .result-bar, .result-label, .trcard, .perm, .tool, .tray, .setrows, .menu, .card, .tbsearch {
   transition-property: background-color, background-image, border-color, border-radius;
   transition-duration: 140ms;
   transition-timing-function: var(--ease);
@@ -150,8 +150,10 @@ body { transition: color 140ms var(--ease); }
 .sidebar.resizing { transition: none; }
 .sb-top { flex: none; padding: 0 10px 6px; }
 .lights { height: 38px; display: flex; align-items: center; gap: 8px; /* 系统交通灯浮在内容之上，左侧留出灯位 */ padding-left: 74px; }
+/* 收起按钮站在这一行右端，紧贴工具栏左缘：侧栏与顶栏同高，两枚控件于是落在同一条水平线上。 */
+.lights .sb-toggle { margin-left: auto; }
 .app-name { margin-left: 4px; font-size: 12px; font-weight: 600; letter-spacing: 0.2px; opacity: 0.7; }
-/* 工作区行：标题 + 收起按钮。行高两态都留着，收起时按钮只是换成镜像图标，位置不动。 */
+/* 工作区行：只剩工作区标题（收起按钮已经搬到「Bay 那一行」）。 */
 .wsrow { display: flex; align-items: center; gap: 6px; height: 28px; }
 .wsrow > #wsbar { flex: 1; min-width: 0; display: flex; align-items: center; gap: 16px; }
 /* 工作区少（≤4）时色点不占独立行：缩成一排塞进标题行、名字左侧，放不下时横向滚（不显滚动条） */
@@ -168,14 +170,10 @@ body { transition: color 140ms var(--ease); }
 .sb-toggle { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--dim); cursor: default; padding: 0; }
 .sb-toggle:hover { background: var(--hover); color: var(--text); }
 .sb-toggle svg { width: 16px; height: 16px; display: block; }
-.ws-title { display: flex; align-items: center; justify-content: flex-end; gap: 8px; flex: 1; min-width: 0; height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font-size: 13px; font-weight: 600; cursor: default; }
+.ws-title { display: flex; align-items: center; justify-content: flex-start; gap: 8px; flex: 1; min-width: 0; height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font-size: 13px; font-weight: 600; cursor: default; }
 .ws-title:hover { background: var(--hover); }
 .ws-name { flex: 0 1 auto; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ws-chev { flex: none; color: var(--dim); }
-.sbsearch { display: flex; align-items: center; gap: 6px; width: 100%; height: 27px; margin: 7px 0 2px; padding: 0 8px; border: 0; border-radius: 6px; background: var(--chip); color: var(--dim); font: inherit; font-size: 12px; text-align: left; cursor: default; }
-.sbsearch:hover { background: var(--hover); color: var(--text); }
-.sbsearch span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.sbsearch kbd { flex: none; font: inherit; font-size: 10px; padding: 0 4px; border-radius: 3px; border: 0.5px solid var(--line); color: var(--dim); }
 .sb-scroll { flex: 1; overflow: auto; padding: 0 8px 8px; }
 /* 列表末尾的新建入口：一行标签样式的长按钮，右侧挂它的快捷键 */
 .page-add { display: flex; align-items: center; gap: 7px; width: 100%; height: 27px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); opacity: 0.8; font: inherit; font-size: 12.5px; text-align: left; cursor: default; }
@@ -291,26 +289,23 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
   /* 系统交通灯在窗口左缘 20–72，带子的左缘本身已经落在窗口内边里，所以内边跟着缩一圈 */
   padding-left: calc(78px - var(--win-gap));
 }
-/* 收起态：工作区标题藏起来，这一行只剩那枚按钮；带上没有灯位了，往上留 4px 就贴住顶栏。
-   第一行只管收起 / 展开，搜索自己占下面一行——两枚挤一行太局促，也让浮层的第一行能空出来。 */
-.win.rail .wsrow { height: 28px; margin-top: 4px; justify-content: center; }
-.win.rail .sb-toggle svg { transform: scaleX(-1); }
+/* 收起态：头部整块让位（收起按钮搬到顶栏最左、搜索在顶栏最右），图标列直接从顶栏下沿开始。
+   收放与搜索都不在这一列里了，再留那两行只会把图标往下推。 */
+.win.rail .wsrow, .win.rail .ws-dotsbar { display: none; }
+/* 同一个开关两个落点：侧栏顶部那枚收起、顶栏最左那枚展开，图标都由原方向镜像过来 */
+.win.rail .sb-toggle svg, .win.rail .tbrail svg { transform: scaleX(-1); }
 .win.rail .sb-resizer { display: none; }
 .win.rail .sb-top { padding: 0 6px; }
-/* 搜索收成轨上的一枚 28px 图标方块（与图块同格、同圆角），文字与快捷键都不留 */
-.win.rail .sbsearch { width: 28px; height: 28px; flex: none; margin: 6px auto 4px; padding: 0; justify-content: center; border-radius: 8px; }
-.win.rail .sbsearch span, .win.rail .sbsearch kbd { display: none; }
-.win.rail .sbsearch .g { width: 16px; height: 16px; }
 .win.rail .app-name, .win.rail #wsbar, .win.rail .ws-name, .win.rail .ws-chev, .win.rail .goto, .win.rail .sb-scroll { display: none; }
 .win.rail .ws-switch { flex-direction: column; gap: 9px; padding: 10px 0; border-top: 0.5px solid var(--line); }
 .win.rail .gear-side { flex-direction: column; gap: 9px; }
-/* 收起态不画工作区色点（标题行整条藏起来）：切工作区用 Ctrl+1–9。 */
-.win.rail .ws-dotsbar { display: none; }
 /* 上下栏一起藏时没有顶栏可放灯：这一组合退回 80px、灯回轨里，否则绿灯会压在面板上。 */
 .win.rail.nochrome { --rail-w: 80px; }
 .win.rail.nochrome .sidebar { margin-top: 0; padding-bottom: 0; }
-.win.rail.nochrome .lights { display: flex; padding-left: 0; }
-.win.rail.nochrome .wsrow { margin-top: 0; }
+/* 收起 + 收上下栏：顶栏不在，展开按钮只能在轨里。灯仍画在这一行上，所以按钮换到灯下面一行，
+   位置与原来那行一致（38 是灯占掉的那一段）。 */
+.win.rail.nochrome .lights { display: flex; flex-wrap: wrap; height: auto; padding-left: 0; }
+.win.rail.nochrome .lights .sb-toggle { flex: 0 0 100%; width: 100%; height: 28px; margin: 38px 0 0; }
 
 /* 图标轨：固定标签一枚一块（锚行带同组标签时套一圈组色底）→ 没有固定标签的面板区 → 轨尾一枚 ＋。
    块本身还是 .page-item，所以点击、右键标签菜单、组色底、选中态都走原来那套，只把行换成方块。 */
@@ -352,7 +347,7 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
    指针底下的东西一帧都不动。卡宽度固定 236，长出来靠 clip 从左边把右边放出来——内容一帧都不重排。
    卡只在自己身上按 save，不动侧栏宽度，面板区的 x / 宽度一帧都不变。 */
 .sb-peek { display: none; position: absolute; left: 0; top: 0; bottom: 0; z-index: 2; width: 236px;
-  flex-direction: column; padding: var(--peek-top, 78px) 10px 10px 6px; background: var(--sidebar);
+  flex-direction: column; padding: 8px 10px 10px 6px; background: var(--sidebar);
   border-right: 0.5px solid var(--line); border-radius: 11px; box-shadow: 24px 0 48px -16px rgba(0, 0, 0, 0.3);
   opacity: 0; pointer-events: none; clip-path: inset(-40px calc(100% - var(--rail-w)) -40px 0);
   transition: opacity var(--d1) var(--ease), clip-path 0.13s var(--ease); }
@@ -364,18 +359,8 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .win.rail.peek .sb-peek { opacity: 1; pointer-events: auto; clip-path: inset(-40px -60px -40px 0); }
 /* 轨里的图标块被卡完全盖住，留着只会在玻璃皮肤下透底、把卡后面糊成一片；一起收掉 */
 .win.rail.peek .sb-rail { opacity: 0; transition: opacity 0.11s ease; }
-/* 浮层里给的是真搜索入口，不是轨上那枚方块：文字与 ⇧⇧ 都回来；它与下面的行都不进第一行，
-   第一行仍然只有那枚收起按钮 */
-.win.rail.peek .sb-peek .sbsearch { width: auto; height: 28px; flex: none; margin: 0 0 4px; padding: 0 8px; border-radius: 6px; justify-content: flex-start; }
-.win.rail.peek .sb-peek .sbsearch span, .win.rail.peek .sb-peek .sbsearch kbd { display: block; }
-.win.rail.peek .sb-peek .sbsearch .g { width: 16px; height: 16px; }
-/* 收起按钮在卡上面（它的位置一帧不动，指针不会突然踩空）；同层的搜索方块必须藏掉——
-   它跟卡里那条长搜索框同一个 y，留着就是两个放大镜压在一起。头部整层不再吃指针，
-   否则那 56px 宽的透明头部会挡住卡左上角的搜索框 */
-.win.rail.peek .sb-top { position: relative; z-index: 3; pointer-events: none; }
-.win.rail.peek .sb-top .sb-toggle { pointer-events: auto; }
-.win.rail.peek .sb-top .sbsearch { visibility: hidden; }
-.sb-peek-scroll { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 4px; padding-top: 8px; }
+/* 卡里只有标签行：搜索在顶栏，收放按钮也在顶栏，所以这一层不再让位给任何控件 */
+.sb-peek-scroll { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
 /* 行 28 + 间距 4 与图标块的节拍对齐；展开态的行高 27，这里多 1px 换来与图块一一对齐 */
 .sb-peek-scroll .page-item, .sb-peek-scroll .page-add { height: 28px; }
 .sb-peek-scroll .tabzone, .sb-peek-scroll .tabgroup { display: flex; flex-direction: column; gap: 4px; }
@@ -413,11 +398,9 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .wtsplit { display: flex; align-items: center; gap: 1px; flex: none; }
 .tb-ctx { display: flex; align-items: center; gap: 6px; padding: 0 2px; font-size: 12px; color: var(--dim); }
 .tb-ctx .g { width: 14px; height: 14px; }
-/* 内容区窄时收紧密度，不藏控件：28px 按钮 + 2px 间距，860 最小窗宽下工具栏仍然全露。 */
+/* 内容区窄时收紧密度：28px 按钮 + 组内不收缝。 */
 @container (max-width: 700px) {
   .wtoolbar { gap: 4px; padding: 0 6px; }
-  /* 窄档把胶囊的内边与组内缝收掉：五组比原来的四条竖线多占一截，
-     不收的话 860 最小窗宽（内容区 614px）刚好占满、零余量，侧栏一拖宽就裁按钮。 */
   .tg { padding: 0; gap: 0; }
   .wtoolbar .wt { width: 28px; height: 26px; }
   .wtoolbar .wt .g { width: 16px; height: 16px; }
@@ -425,6 +408,36 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
   .wtoolbar .seg.inbar { padding: 1px; }
   .wtoolbar .seg.inbar button { width: 24px; height: 20px; border-radius: 999px; }
 }
+
+/* ---------- 工具栏最左：收起态的展开按钮；最右：搜索 ----------
+   展开态这一格在 DOM 里但不显示——同一个开关两个落点，CSS 按状态各露一个，不靠 JS 换图标。
+   搜索和五组一样套一枚胶囊（下面 .tg.tail 推它靠右），窄窗里它不参与让位：
+   藏的是组，搜索一直是完整的那一枚。 */
+.tbrail { display: none; }
+.win.rail .tbrail { display: grid; }
+.tg.tail { margin-left: auto; }
+.wtoolbar .tbsearch { width: 200px; display: flex; align-items: center; gap: 6px; padding: 0 9px 0 7px; color: var(--dim); font-size: 12px; }
+.wtoolbar .tbsearch:hover { color: var(--text); }
+.tbsearch .tx { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tbsearch kbd { flex: none; font: inherit; font-size: 10px; padding: 0 4px; border-radius: 3px; border: 0.5px solid var(--line); color: var(--dim); }
+
+/* ---------- 窄窗逐级让位 ----------
+   工具栏自己当容器：量的是「这一条里真正能给按钮的宽度」——展开态跟着侧栏宽度变，
+   收起态还要让开交通灯的 78px，两种形态用同一组阈值就都对得上（不再需要按形态写两套数）。
+   阈值按实测宽度定（常规档六格合计 882px），每档留 ~30px 以上余量；增删按钮或改搜索宽度要重新量。
+   顺序按「在小窗口里还剩多少意义 / 在别处多容易找到」：分栏 → 搬运 → 打开 → 显示组瘦身 → 视图分段 → 文件。
+   显示组的排序 / 隐藏文件 / 简介、以及视图分段，在面板菜单与快捷键里都有；文件组（新建 / 改名 / 删除）
+   撑到最后，它是 720 最小窗宽下最还会直接点的那一组。 */
+.wtoolbar { container-type: inline-size; }
+@container (max-width: 940px) { .tg[data-g="split"] { display: none; } }
+@container (max-width: 880px) { .tg[data-g="move"] { display: none; } }
+@container (max-width: 820px) { .tg[data-g="open"] { display: none; } }
+@container (max-width: 700px) {
+  .wtoolbar [data-wact="sort"], .wtoolbar [data-wact="hidden"], .wtoolbar [data-wact="inspector"] { display: none; }
+}
+/* 视图分段也收掉（显示方式在面板菜单里）：显示组只剩刷新 */
+@container (max-width: 560px) { .tg[data-g="view"] .seg.inbar { display: none; } }
+@container (max-width: 420px) { .tg[data-g="file"] { display: none; } }
 /* 面板区铺满：面板不再是浮在 chrome 上的圆角卡片，顶边直接顶到工具栏下沿、左右贴到侧栏与窗口边缘，
    四角由窗口自身的圆角去裁。分栏之间那条 6px 的缝就是拖拽手柄（.grip），露的是 .panes 的底色。 */
 .panes { flex: 1; min-height: 0; display: flex; padding: 0; background: var(--bg); }

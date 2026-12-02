@@ -66,6 +66,9 @@ export const I = {
   auto: G('<circle cx="8" cy="8" r="5.2"/><path d="M8 2.8a5.2 5.2 0 0 0 0 10.4Z" fill="currentColor" stroke="none"/>'),
   // 设置页的「侧栏与标签」模块：一块面板，左边一列行
   sidebar: G('<rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M6.4 3.1v9.8"/><path d="M3.4 6.2h1M3.4 8.2h1M3.4 10.2h1"/>'),
+  // 收起态顶栏左端那枚：与 index.html 里侧栏顶部那一枚同一份路径（那里是静态标记，抄不了这里），
+  // 收起态由 CSS 镜像过来当「展开」用。
+  railToggle: G('<path d="M1.9 3.9h9.7"/><path d="M1.9 8h6.8"/><path d="M1.9 12.1h9.7"/><path d="M13.8 4.1 10.9 8l2.9 3.9"/>'),
   /** 上下两条横栏：收起工具栏与状态栏。 */
   frame: G('<rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M1.9 5.9h12.2M1.9 10.1h12.2"/>'),
   moon: G('<path d="M13.2 10.1A5.6 5.6 0 0 1 5.9 2.8a5.6 5.6 0 1 0 7.3 7.3Z"/>'),
