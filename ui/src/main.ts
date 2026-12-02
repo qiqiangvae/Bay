@@ -193,7 +193,6 @@ import {
   agentReportsCommands,
   slashMatches,
   slashTable,
-  SLASH_ROWS,
   toggleTool,
   toggleTray,
   beginCard,
@@ -6105,15 +6104,14 @@ function onKeyDown(event: KeyboardEvent): void {
       }
     }
     // 命令表铺着的时候，方向键选项、Tab / ⏎ 补齐，Esc 收起来。
-    // 只在铺出来的那几行里转：压到看不见的行上，按了等于没反应。
+    // ↑/↓ 走的是整张表（连 agent 报的一百多条），浮层自己把选中项滚进视野。
     const slash = slashMatches(composer.value, slashTable(pageId));
     if (slash.length) {
       const state = findOf(pageId);
-      const shown = Math.min(slash.length, SLASH_ROWS);
-      const picked = Math.min(state.slash, shown - 1);
+      const picked = Math.min(state.slash, slash.length - 1);
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault();
-        state.slash = (picked + (event.key === 'ArrowDown' ? 1 : -1) + shown) % shown;
+        state.slash = (picked + (event.key === 'ArrowDown' ? 1 : -1) + slash.length) % slash.length;
         paintSlashMenu(pageId);
         return;
       }

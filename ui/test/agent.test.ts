@@ -34,7 +34,6 @@ const {
   slashMatches,
   slashRowsHTML,
   slashTable,
-  SLASH_ROWS,
   toggleTool,
   toggleTray,
   trayOf,
@@ -406,7 +405,7 @@ describe('查找与命令表', () => {
     expect(slashMatches('/交接', table).map((command) => command.name)).toEqual(['handoff']);
   });
 
-  it('一百多条只铺九行，底下说还剩几条；agent 一条没报时也说出来', () => {
+  it('整张表都铺出来（靠浮层滚动，不截断）；agent 一条没报时也说出来', () => {
     const page = agentPage('claude');
     const many = Array.from({ length: 12 }, (_, index) => ({
       name: `skill-${index}`,
@@ -414,8 +413,9 @@ describe('查找与命令表', () => {
     }));
     setAgentRuntime('claude', { connected: true, commands: many });
     const rows = slashRowsHTML(page, '/');
-    expect(rows.match(/data-slash=/g)).toHaveLength(SLASH_ROWS);
-    expect(rows).toContain('还有 6 条');
+    // 12 条 + 内置 3 条：全画出来，↑/↓ 才能走到最后一行。
+    expect(rows.match(/data-slash=/g)).toHaveLength(15);
+    expect(rows).not.toContain('还有');
 
     setAgentRuntime('claude', { connected: true, commands: [] });
     expect(slashRowsHTML(page, '/')).toContain('还没收到 agent 的命令表');

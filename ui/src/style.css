@@ -819,7 +819,6 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .slash .row2 .hint { flex: none; max-width: 34%; color: var(--dim); opacity: 0.85; font: 10.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; }
 /* 行尾那一枚：Bay 自己的命令标出来，别和 agent 报的混在一起看。 */
 .slash .row2 .from { flex: none; margin-left: auto; padding-left: 8px; font-size: 10px; color: var(--dim); opacity: 0.7; letter-spacing: 0.2px; }
-.slash .more { flex: none; padding: 5px 8px 3px; margin-top: 2px; border-top: 0.5px solid var(--line); font-size: 10.5px; color: var(--dim); }
 .slash .none { flex: none; padding: 6px 8px; font-size: 11px; color: var(--dim); }
 
 /* 未连接时这句话就是重连入口：按钮化，别让它看着像不可点的状态字 */

@@ -41,7 +41,7 @@ body.proto {
 .frame .pane { flex: 1; }
 .duo { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; }
 
-/* ============ 新东西（已经在 style.css 里：命令表的上限高度、滚动、`.more` / `.none` / `.hint` / `.from`） ============ */
+/* ============ 新东西（已经在 style.css 里：命令表的上限高度、滚动、`.none` / `.hint` / `.from`） ============ */
 /* app 里胶囊是「不渲染」，原型里用 hidden，得压过 .ref 的 display */
 #chip[hidden] { display: none; }
 /* 未命中任何命令的 toast */
@@ -138,7 +138,7 @@ body.proto {
         <ul>
           <li>三条内置的在最前（<code>translate</code> / <code>lang</code> / <code>clear</code> 是 Bay 自己的动作，不是 agent 的），后面接 agent 报的，按名字排序。</li>
           <li>匹配顺序：名字前缀 → 名字里含这段 → 描述里含这段。<code>/co</code> 先给 <code>code-review</code>、<code>coral-doc</code>，<code>/翻译</code> 也能靠描述命中。</li>
-          <li><b>最多 9 行</b>，再多就滚动，底部一行写「还有 N 条 · 继续打字收窄」——132 条不至于铺满一屏。</li>
+          <li><b>整张表都铺进一个能滚的浮层</b>（最高 300px），↑/↓ 走的是完整的表、不用继续打字才够得着后面几行，选中项滚出视野时浮层自己跟过去——132 条不至于铺满一屏，也不会只看得见前九行。</li>
           <li>名字里有 <code>-</code>、<code>:</code>（<code>code-review</code>、<code>mcp:xxx</code>）也算一条，所以解析那条正则要放宽：现在是 <code>\w+</code>，<span class="x">连 <code>/code-review</code> 都提不成胶囊</span>。</li>
         </ul>
       </div>
@@ -199,7 +199,6 @@ const AGENT = [
   { name: 'mcp:linear.new_ticket', desc: '在 Linear 建一条工单（MCP prompt）' },
 ];
 
-const CAP = 9;
 const state = { scenario: 'all', draft: '', chip: '', picked: 0, reported: true, toastTimer: 0 };
 
 /** agent 报的命令 + 内置三条；内置在前。 */
@@ -232,9 +231,7 @@ function menuHTML() {
     return rows + '<div class="none">还没收到 agent 的命令表；打 /名字 也照样发给它。</div>';
   }
   if (!list.length) return '';
-  const shown = list.slice(0, CAP);
-  const more = list.length > CAP ? '<div class="more">还有 ' + (list.length - CAP) + ' 条 · 继续打字收窄</div>' : '';
-  return shown.map(rowHTML).join('') + more;
+  return list.map(rowHTML).join('');
 }
 
 function rowHTML(c, i) {
@@ -284,6 +281,11 @@ function render() {
 
 function paint() { render(); }
 
+/** 选中项滚进视野：整张表比浮层高，↑/↓ 走到底部时浮层跟着滚。 */
+function scrollPicked() {
+  document.getElementById('slash').querySelector('.row2.on')?.scrollIntoView({ block: 'nearest' });
+}
+
 function applyScenario(name) {
   state.scenario = name;
   state.chip = '';
@@ -295,7 +297,7 @@ function applyScenario(name) {
   else if (name === 'none') state.draft = '/';
   else if (name === 'unknown') state.draft = '/nosuch';
   const caps = {
-    all: '打一个 <b>/</b>：三条内置在前，后面是 agent 报的命令与 skill；一百多条也只铺 9 行，滚轮往下还有。',
+    all: '打一个 <b>/</b>：三条内置在前，后面是 agent 报的命令与 skill；一百多条整张表都在这个能滚的浮层里，↑/↓ 一路走下去。',
     filter: '打 <b>/co</b>：前缀命中的排前面（code-review、coral-doc），后面才是名字里带 co 的。',
     chip: '选中（或打完整个名字按 ⏎）就成了胶囊：<b>/code-review</b> 是一整块，退格一次删掉，后面照常写参数。',
     none: 'agent 一条命令都没报（DeepSeek Harness 的 ACP 现在就是这样）：还是三条，底下直说要一句，别给一张空表。',
@@ -326,9 +328,9 @@ document.getElementById('box').addEventListener('keydown', (e) => {
   if (list.length) {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
-      const n = Math.min(list.length, CAP);
-      state.picked = (Math.min(state.picked, n - 1) + (e.key === 'ArrowDown' ? 1 : -1) + n) % n;
+      state.picked = (Math.min(state.picked, list.length - 1) + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length;
       paint();
+      scrollPicked();
       return;
     }
     if (e.key === 'Enter' && !state.draft.includes(' ')) {
