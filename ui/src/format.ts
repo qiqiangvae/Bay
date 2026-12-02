@@ -113,3 +113,16 @@ export function abbrevPath(path: string, home: string, style: PinPathStyle): str
   const middle = style === 'initial' ? segments.slice(1, -2).map((segment) => segment.slice(0, 1)) : ['…'];
   return [head, ...middle, ...tail].join('/');
 }
+
+/**
+ * `baseDir` 下的 `path` 的相对路径（`../assets/a.png` 这种形状）：拖动文件进编辑页时
+ * 正文要引用的是相对本文件的位置，绝对路径换台机器就断。
+ */
+export function relativeTo(baseDir: string, path: string): string {
+  const from = baseDir.replace(/\/+$/, '').split('/').filter(Boolean);
+  const to = path.replace(/\/+$/, '').split('/').filter(Boolean);
+  let same = 0;
+  while (same < from.length && same < to.length && pathKey(from[same]) === pathKey(to[same])) same++;
+  const up = from.slice(same).map(() => '..');
+  return [...up, ...to.slice(same)].join('/') || '.';
+}

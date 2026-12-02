@@ -57,6 +57,7 @@ import {
 import {
   applyEditorSettings,
   defaultEditorMode,
+  discardDraft,
   editorFileChanged,
   editorHooks,
   editorStatus,
@@ -65,15 +66,23 @@ import {
   flushBeforeQuit,
   flushEditor,
   formatJson,
+  formatMarkdownDoc,
+  insertReferences,
+  jumpToOutline,
   keepMine,
   loadEditor,
   pruneEditors,
   reloadEditor,
+  resetEditorZoom,
+  restoreDraft,
   save as saveEditor,
   setEditorMode,
+  toggleOutline,
+  zoomEditor,
 } from './editor';
-import { canEditText, opensInEditor } from './textfile';
+import { canEditText, isJsonName, opensInEditor } from './textfile';
 import { renderSidebar, renderStatus, type RunningOp } from './sidebar';
+import { editorWindowKey } from './edpolicy';
 import { handleUpdateAction, isFreshUpdate, onUpdateEnd, onUpdateProgress, releaseNotes } from './update';
 import { setWelcomeError, welcomeTarget } from './welcome';
 import {
@@ -3861,6 +3870,18 @@ function runMenu(run: MenuRun, arg: string | undefined, pageId: string): void {
     case 'demoMode':
       toggleDemo(pageId);
       return;
+    case 'formatMarkdown':
+      formatMarkdownDoc(pageId);
+      return;
+    case 'zoomIn':
+      zoomEditor(pageId, 1);
+      return;
+    case 'zoomOut':
+      zoomEditor(pageId, -1);
+      return;
+    case 'zoomReset':
+      resetEditorZoom(pageId);
+      return;
     case 'newFolder':
       newFolder(pageId);
       return;
@@ -4100,7 +4121,25 @@ function editorAction(pageId: string, action: string, anchor: HTMLElement): void
     return;
   }
   if (action === 'ed-format') {
-    formatJson(pageId);
+    // 同一个入口按文件类型分派：JSON 重排缩进，Markdown 整理空白与表格。
+    if (isJsonName(page.path)) formatJson(pageId);
+    else formatMarkdownDoc(pageId);
+    return;
+  }
+  if (action === 'ed-outline') {
+    toggleOutline(pageId);
+    return;
+  }
+  if (action === 'ed-outline-line') {
+    jumpToOutline(pageId, Number(anchor.dataset.line ?? 0));
+    return;
+  }
+  if (action === 'ed-draft-restore') {
+    restoreDraft(pageId);
+    return;
+  }
+  if (action === 'ed-draft-drop') {
+    discardDraft(pageId);
     return;
   }
   if (action === 'ed-reload') {
@@ -4966,10 +5005,16 @@ function dismissGhost(): void {
   window.setTimeout(() => ghost.remove(), 200);
 }
 
-/** 指针下有没有落点；DOM 上只认带 `data-drop` 的元素。 */
+/** 指针下有没有落点：文件搬运只认带 `data-drop` 的元素，编辑页正文另有 `.ed-host` 这一处。 */
 function hitAt(x: number, y: number): { hit: DropHit | null; el: HTMLElement | null } {
-  const node = (document.elementFromPoint(x, y) as HTMLElement | null)?.closest<HTMLElement>('[data-drop]') ?? null;
-  if (!node) return { hit: null, el: null };
+  const under = document.elementFromPoint(x, y) as HTMLElement | null;
+  const node = under?.closest<HTMLElement>('[data-drop]') ?? null;
+  if (!node) {
+    // 编辑页正文：拖进来是插引用（与文件搬运不同的落点，不进 `data-drop` 那套）。
+    const host = under?.closest<HTMLElement>('.ed-host[data-edhost]') ?? null;
+    if (!host?.dataset.edhost) return { hit: null, el: null };
+    return { hit: { editor: host.dataset.edhost }, el: host };
+  }
   return {
     hit: {
       path: node.dataset.dropDir,
@@ -5113,6 +5158,10 @@ function autoScroll(x: number, y: number): void {
 }
 
 function dropInto(plan: DropPlan, drag: DragState): void {
+  if (plan.action === 'insert') {
+    insertReferences(plan.editorPane ?? w().focused, drag.paths);
+    return;
+  }
   if (plan.action === 'translate') {
     void translatePaths(drag.paths, plan.agentPane);
     return;
@@ -5247,6 +5296,10 @@ function wireFileDrop(): void {
       paintAgentDrop(null);
       const paths = event.paths.length ? event.paths : announced;
       if (!plan || !paths.length) return;
+      if (plan.action === 'insert') {
+        insertReferences(plan.editorPane ?? w().focused, paths);
+        return;
+      }
       if (plan.action === 'translate') {
         void translatePaths(paths, plan.agentPane);
         return;
@@ -6268,10 +6321,7 @@ function onKeyDown(event: KeyboardEvent): void {
     return;
   }
   // 光标在编辑页里：窗口级的 ⌘W（关标签）、⌘S（存盘）与 ⌘\（收侧栏）归 Bay，剩下的键（打字、⌘Z、⌘A、⌘F）都是编辑器的。
-  if (target.closest?.('.cm-editor')) {
-    const key = event.key.toLowerCase();
-    if (!((event.metaKey || event.ctrlKey) && (key === 'w' || key === 's' || event.code === 'Backslash'))) return;
-  }
+  if (target.closest?.('.cm-editor') && !editorWindowKey(event)) return;
   // Agent 输入框：⏎ 发送、⇧⏎ 换行，其余按键都留给输入框自己。
   const composer = target.closest?.('[data-composer]') as HTMLTextAreaElement | null;
   if (composer) {
@@ -6499,7 +6549,15 @@ function onKeyDown(event: KeyboardEvent): void {
       if (pageOf(pageId)?.kind === 'agent') reconnectAgent(pageId);
       else runAction('refresh', pageId);
     } else if (key === 'd') splitFocused('row');
-    else if (/^[1-9]$/.test(key)) switchGroup(Number(key) - 1);
+    // 编辑页的字号加减：三态都算，所以放在窗口级（预览态焦点常常不在编辑器里）。
+    // '=' 是 macOS 上 ⌘= 的本键，'+' 是它按 ⇧ 的结果；小键盘另有一条 code。
+    else if (pageOf(pageId)?.kind === 'editor' && (key === '+' || key === '=' || event.code === 'NumpadAdd')) {
+      zoomEditor(pageId, 1);
+    } else if (pageOf(pageId)?.kind === 'editor' && (key === '-' || key === '_' || event.code === 'NumpadSubtract')) {
+      zoomEditor(pageId, -1);
+    } else if (pageOf(pageId)?.kind === 'editor' && key === '0') {
+      resetEditorZoom(pageId);
+    } else if (/^[1-9]$/.test(key)) switchGroup(Number(key) - 1);
     else if (key === 'w') closeTab(pageId);
     else if (key === '[') {
       // 结果面板里 ⌘[ / ⌘] 是翻历史竖条，不是前进后退。

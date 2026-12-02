@@ -47,3 +47,12 @@ export function bytesToBase64(bytes: Uint8Array): string {
 export function imageRef(rel: string): string {
   return `![](./${rel})`;
 }
+
+/**
+ * 正文里的地址：带空格 / 括号时按 markdown 的写法包成 `<…>`，否则原样。
+ * 拖进来的文件保留原名，`我的 图.png` 这种不这么写就会在地址中间被切断。
+ */
+export function markdownDest(rel: string): string {
+  const text = rel.startsWith('.') ? rel : `./${rel}`;
+  return /[\s()<>]/.test(text) ? `<${text}>` : text;
+}

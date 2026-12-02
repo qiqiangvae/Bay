@@ -211,8 +211,9 @@ class FindPanel implements Panel {
     if (live === this) live = null;
   }
 
-  /** 展开 / 收起替换行；`aria-expanded` 给读屏，三角形靠 CSS 跟着它转。 */
+  /** 展开 / 收起替换行；`aria-expanded` 给读屏，三角形靠 CSS 跟着它转。只读态不给开。 */
   showReplace(open: boolean): void {
+    if (open && this.view.state.readOnly) return;
     this.row2.hidden = !open;
     this.chev.setAttribute('aria-expanded', String(open));
     if (open) {
@@ -262,8 +263,9 @@ class FindPanel implements Panel {
 
   private replaceEverything(): void {
     if (!this.total) return;
+    // 只读态（预览）里 replaceAll 会被 CodeMirror 直接拒掉；别在这儿报「已替换」骗人。
     const replaced = this.total;
-    replaceAll(this.view);
+    if (!replaceAll(this.view)) return;
     findHooks.toast(t('已替换 {n} 处', { n: replaced }));
   }
 
@@ -296,7 +298,9 @@ class FindPanel implements Panel {
     else if (!scan.total) this.count.textContent = t('无匹配');
     else this.count.innerHTML = `<b>${scan.current}</b>/${scan.total}${scan.capped ? '+' : ''}`;
     const dead = !scan.total;
-    for (const btn of [...this.steps, ...this.replaces]) btn.disabled = dead;
+    // 替换按钮在只读态（预览）一律灰掉：开不了替换行，即便开了也不该能点。
+    for (const btn of this.steps) btn.disabled = dead;
+    for (const btn of this.replaces) btn.disabled = dead || state.readOnly;
   }
 }
 
@@ -308,7 +312,7 @@ class FindPanel implements Panel {
  */
 export function openFind(view: EditorView, replace = false): void {
   openSearchPanel(view);
-  if (replace && live) live.showReplace(true);
+  if (replace && live && !view.state.readOnly) live.showReplace(true);
 }
 
 /** 读屏与朗读用的中文文案：CodeMirror 自己播报「第几处」「已替换 N 处」「跳到第几行」都走这里。英文界面直接用 CodeMirror 自带的英文。 */

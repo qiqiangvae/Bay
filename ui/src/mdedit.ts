@@ -1,0 +1,109 @@
+import type { EditorState, TransactionSpec } from '@codemirror/state';
+
+/**
+ * Markdown 的格式化命令：只算「该死哪一段、换成什么」，不碰视图。
+ *
+ * 命令层（editor.ts 的键位）拿返回的 `TransactionSpec` 直接 dispatch；返回 null 表示这一下不改正文，
+ * 按键交回 CodeMirror。这样纯逻辑能单测，也不用为每条命令抄一遍游标换算。
+ */
+
+/** 行内标记的两颗：选中就裹上，已经裹着就拆掉；光标空着就插一对、光标停在中间。 */
+export function toggleInline(state: EditorState, mark: string): TransactionSpec | null {
+  const { from, to } = state.selection.main;
+  const selected = state.sliceDoc(from, to);
+
+  // 选区里连标记一起选中（双击选中的常见结果）：直接拆。
+  if (selected.length >= mark.length * 2 && selected.startsWith(mark) && selected.endsWith(mark)) {
+    return {
+      changes: [
+        { from, to: from + mark.length, insert: '' },
+        { from: to - mark.length, to, insert: '' },
+      ],
+      selection: { anchor: from, head: to - mark.length * 2 },
+      userEvent: 'input.wrap',
+    };
+  }
+
+  // 选区两侧就是标记（`**|文字|**` 这种）：拆掉两颗，选中正文。
+  const outer = state.sliceDoc(Math.max(0, from - mark.length), from) === mark &&
+    state.sliceDoc(to, Math.min(state.doc.length, to + mark.length)) === mark;
+  if (outer) {
+    return {
+      changes: [
+        { from: from - mark.length, to: from, insert: '' },
+        { from: to, to: to + mark.length, insert: '' },
+      ],
+      selection: { anchor: from - mark.length, head: to - mark.length },
+      userEvent: 'input.wrap',
+    };
+  }
+
+  if (from === to) {
+    return {
+      changes: { from, insert: mark + mark },
+      selection: { anchor: from + mark.length },
+      userEvent: 'input.wrap',
+    };
+  }
+  return {
+    changes: { from, to, insert: `${mark}${selected}${mark}` },
+    selection: { anchor: from + mark.length, head: to + mark.length },
+    userEvent: 'input.wrap',
+  };
+}
+
+/**
+ * 把光标所在行设成第 `level` 级标题；已经是这一级就去掉（回车空行也能设）。
+ * 只认行首 3 个空格以内的 `#`，与 markdown 自己的判据一致。
+ */
+export function setHeading(state: EditorState, level: number): TransactionSpec | null {
+  const { from } = state.selection.main;
+  const line = state.doc.lineAt(from);
+  const hit = /^ {0,3}(#{1,6})[ \t]+/.exec(line.text);
+  if (hit && hit[1].length === level) {
+    return {
+      changes: { from: line.from, to: line.from + hit[0].length, insert: '' },
+      userEvent: 'input.heading',
+    };
+  }
+  const prefix = `${'#'.repeat(level)} `;
+  if (hit) {
+    // 光标原来压在这串 `#` 里就跟着落到新前缀之后；在正文里就按长短差平移。
+    const afterPrefix = line.from + hit[0].length;
+    const pos = from <= afterPrefix ? line.from + prefix.length : from + prefix.length - hit[0].length;
+    return {
+      changes: { from: line.from, to: afterPrefix, insert: prefix },
+      selection: { anchor: Math.max(line.from, pos) },
+      userEvent: 'input.heading',
+    };
+  }
+  return {
+    changes: { from: line.from, insert: prefix },
+    selection: { anchor: from + prefix.length },
+    userEvent: 'input.heading',
+  };
+}
+
+/** 选中文字变成 `[文字](地址)`，并把 `url` 占位符选中，直接打字就能替换；没选中就插空的。 */
+export function insertLink(state: EditorState): TransactionSpec | null {
+  const { from, to } = state.selection.main;
+  const label = state.sliceDoc(from, to);
+  const text = `[${label}](url)`;
+  const start = from + 1 + label.length + 2;
+  return {
+    changes: { from, to, insert: text },
+    selection: { anchor: start, head: start + 3 },
+    userEvent: 'input.link',
+  };
+}
+
+/** 在光标处插一个图片占位：`![](url)`，`url` 选中。 */
+export function insertImage(state: EditorState): TransactionSpec | null {
+  const { from } = state.selection.main;
+  const text = '![](url)';
+  return {
+    changes: { from, insert: text },
+    selection: { anchor: from + 4, head: from + 7 },
+    userEvent: 'input.image',
+  };
+}

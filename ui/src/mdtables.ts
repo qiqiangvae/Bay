@@ -1,7 +1,21 @@
-import { EditorState, StateField, type Range } from '@codemirror/state';
+import { EditorState, StateField, type ChangeSet, type Range } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view';
 import { t } from './i18n';
-import { cellHTML, cellRanges, cellText, scanTables } from './markdown';
+import { showMenu } from './menus';
+import {
+  cellHTML,
+  cellRanges,
+  cellText,
+  cycleAlign,
+  columnAligns,
+  deleteColumn,
+  deleteRow,
+  frontMatterRange,
+  insertColumn,
+  insertRow,
+  scanTables,
+  type TableAlign,
+} from './markdown';
 
 /**
  * Markdown 表格：整段换成一张 HTML 表。
@@ -11,7 +25,11 @@ import { cellHTML, cellRanges, cellText, scanTables } from './markdown';
  * 所以这一块单开一个字段；实时态光标进表就撤掉装饰露源码，预览态一律渲染。
  *
  * 实时态里单元格可以原地改：进格时显示源码，离开时把这一格写回文档——只动这一格的区间，
- * 所以撤销粒度是一格一步，别处的光标与滚动也不受影响。加行、删行这类结构改动走「改源码」。
+ * 所以撤销粒度是一格一步，别处的光标与滚动也不受影响。加行、删行、加列、删列与改列对齐走单元格右键
+ * （改的还是源码，但不用再跳出去手改）。
+ *
+ * 重扫只在必要时做：改动碰到表格附近（上下 3 行）或新打的字里有 `|` 才全文重扫，其余改动
+ * 只把表格的位置跟着事务映射、按当前行重算单元格——大文档在实时态里打字不再每次都拆全文。
  */
 
 type Cell = { from: number; to: number; raw: string; html: string };
@@ -21,6 +39,9 @@ type Table = {
   to: number;
   firstLine: number;
   lastLine: number;
+  /** 表格原来的源码行：结构操作（加删行列、改对齐）直接在这上面改。 */
+  rows: string[];
+  aligns: TableAlign[];
   head: Cell[];
   body: Cell[][];
   /** 内容指纹：没变就不重建 widget，免得每敲一个字都重画整张表。 */
@@ -35,23 +56,65 @@ const cellsOf = (state: EditorState, lineNo: number): Cell[] => {
   });
 };
 
+/** 一张表按它现在的行位置重建（单元格位置、对齐、指纹都跟着当前文档走）。 */
+function buildTable(state: EditorState, from: number, firstLine: number, lastLine: number): Table {
+  const rows = state.doc.sliceString(from, state.doc.line(lastLine).to).split('\n');
+  const head = cellsOf(state, firstLine);
+  const body: Cell[][] = [];
+  for (let n = firstLine + 2; n <= lastLine; n++) body.push(cellsOf(state, n));
+  const aligns = columnAligns(rows);
+  const sig = `${from}:${lastLine}:${rows.join('\u0001')}`;
+  return {
+    from,
+    to: state.doc.line(lastLine).to,
+    firstLine,
+    lastLine,
+    rows,
+    aligns,
+    head,
+    body,
+    sig,
+  };
+}
+
+/** 全文找表：front matter 里不会真有表，先把那几行抹掉再扫（行号不动）。 */
 function tablesOf(state: EditorState): Table[] {
-  // ponytail: 每次改动都全文扫一遍；2MB 上限下是几毫秒，真嫌慢再改成按改动范围局部重扫。
   const lines = state.doc.toString().split('\n');
-  return scanTables(lines).map((table) => {
-    const head = cellsOf(state, table.start + 1);
-    const body: Cell[][] = [];
-    for (let n = table.start + 3; n <= table.end; n++) body.push(cellsOf(state, n));
-    const sig = [head, ...body].map((row) => row.map((cell) => `${cell.from}:${cell.to}:${cell.raw}`).join('\u0001')).join('\u0002');
-    return {
-      from: state.doc.line(table.start + 1).from,
-      to: state.doc.line(table.end).to,
-      firstLine: table.start + 1,
-      lastLine: table.end,
-      head,
-      body,
-      sig,
-    };
+  const front = frontMatterRange(lines);
+  if (front) for (let i = front.start; i <= front.end; i++) lines[i] = '';
+  return scanTables(lines).map((table) => buildTable(state, state.doc.line(table.start + 1).from, table.start + 1, table.end));
+}
+
+/** 这条改动值不值得全文重扫：碰了已有表格的上下 3 行，或新打进来的字里有 `|`（可能刚起了张表）。 */
+function needRescan(tr: { startState: EditorState; changes: ChangeSet }, tables: Table[]): boolean {
+  const old = tr.startState.doc;
+  let pipe = false;
+  tr.changes.iterChanges((_fromA, _toA, _fromB, _toB, inserted) => {
+    if (inserted.toString().includes('|')) pipe = true;
+  });
+  if (pipe) return true;
+  if (!tables.length) return false;
+  let near = false;
+  tr.changes.iterChangedRanges((from, to) => {
+    for (const table of tables) {
+      const start = old.line(Math.max(1, table.firstLine - 3)).from;
+      const end = old.line(Math.min(old.lines, table.lastLine + 3)).to;
+      if (from <= end && to >= start) {
+        near = true;
+        return;
+      }
+    }
+  });
+  return near;
+}
+
+/** 改动离表格很远：位置跟着事务映射，单元格按当前行重算（不用全文拆行再扫）。 */
+function relocate(tables: Table[], state: EditorState, changes: ChangeSet): Table[] {
+  return tables.map((table) => {
+    const from = changes.mapPos(table.from, 1);
+    const firstLine = state.doc.lineAt(from).number;
+    const lastLine = firstLine + (table.lastLine - table.firstLine);
+    return buildTable(state, from, firstLine, lastLine);
   });
 }
 
@@ -62,6 +125,21 @@ function commit(view: EditorView, cell: Cell, typed: string): boolean {
   view.dispatch({ changes: { from: cell.from, to: cell.to, insert: next }, userEvent: 'input' });
   return true;
 }
+
+/** 结构操作：按当前文档里那几行重算，再整块换掉；光标留在原处（在表外，所以保持渲染态）。 */
+function applyRows(view: EditorView, table: Table, change: (rows: string[]) => string[]): void {
+  // 行号比绝对位置稳：单元格提交不会增删行，所以菜单点下去时用旧 widget 的行号也还准。
+  const first = Math.max(1, Math.min(table.firstLine, view.state.doc.lines));
+  const last = Math.max(first, Math.min(table.lastLine, view.state.doc.lines));
+  const from = view.state.doc.line(first).from;
+  const to = view.state.doc.line(last).to;
+  const rows = view.state.doc.sliceString(from, to).split('\n');
+  const next = change(rows);
+  if (next.join('\n') === rows.join('\n')) return;
+  view.dispatch({ changes: { from, to, insert: next.join('\n') }, userEvent: 'input.table' });
+}
+
+const ALIGN_LABEL: Record<TableAlign, string> = { left: '左', center: '中', right: '右' };
 
 class TableWidget extends WidgetType {
   constructor(
@@ -75,16 +153,25 @@ class TableWidget extends WidgetType {
     return other.table.sig === this.table.sig && other.table.from === this.table.from && other.live === this.live;
   }
 
-  /** 一格：进格显示源码，离开写回；回车提交，Esc 放弃。 */
-  private cell(view: EditorView, cell: Cell, tag: 'th' | 'td'): HTMLElement {
+  /** 一格：进格显示源码，离开写回；回车提交，Esc 放弃。`row` 是这一行在 `table.rows` 里的下标。 */
+  private cell(view: EditorView, cell: Cell, tag: 'th' | 'td', row: number, col: number): HTMLElement {
     const el = document.createElement(tag);
     el.innerHTML = cell.html;
+    const align = this.table.aligns[col];
+    if (align && align !== 'left') el.style.textAlign = align;
     if (!this.live) return el;
     el.contentEditable = 'true';
     el.spellcheck = false;
     // 单元格自己吃事件，别让 CodeMirror 把点击当成「点正文」而挪走光标。
     el.addEventListener('mousedown', (event) => event.stopPropagation());
     el.addEventListener('input', (event) => event.stopPropagation());
+    el.addEventListener('contextmenu', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      // 先把这一格写回去：菜单里的结构操作读的是文档，不该把没提交的那次编辑丢掉。
+      el.blur();
+      this.showStructure(view, row, col, event.clientX, event.clientY);
+    });
     el.addEventListener('focus', () => {
       el.textContent = cell.raw;
     });
@@ -105,28 +192,55 @@ class TableWidget extends WidgetType {
     return el;
   }
 
+  /**
+   * 右键菜单：本列对齐、加删行列。位置用指针坐标，菜单自己会翻边。
+   * 表头 / 分隔行（`row` 0、1）不提供删行；表头右键的「下方插入行」落在第一行表体之前。
+   */
+  private showStructure(view: EditorView, row: number, col: number, x: number, y: number): void {
+    const align = this.table.aligns[col] ?? 'left';
+    const body = row >= 2;
+    const after = Math.max(row, 1);
+    const items = [
+      {
+        label: t('本列对齐：{align}', { align: t(ALIGN_LABEL[align]) }),
+        act: () => applyRows(view, this.table, (rows) => cycleAlign(rows, col)),
+      },
+      { sep: true as const },
+      { label: t('下方插入行'), act: () => applyRows(view, this.table, (rows) => insertRow(rows, after)) },
+      ...(body
+        ? [{ label: t('删除本行'), act: () => applyRows(view, this.table, (rows) => deleteRow(rows, row)) }]
+        : []),
+      { sep: true as const },
+      { label: t('右侧插入列'), act: () => applyRows(view, this.table, (rows) => insertColumn(rows, col)) },
+      ...(this.table.head.length > 1
+        ? [{ label: t('删除本列'), act: () => applyRows(view, this.table, (rows) => deleteColumn(rows, col)) }]
+        : []),
+    ];
+    showMenu(x, y, items);
+  }
+
   override toDOM(view: EditorView): HTMLElement {
     const host = document.createElement('div');
     host.className = 'cm-md-table';
     const table = document.createElement('table');
     const head = document.createElement('thead');
     const headRow = document.createElement('tr');
-    for (const cell of this.table.head) headRow.append(this.cell(view, cell, 'th'));
+    this.table.head.forEach((cell, col) => headRow.append(this.cell(view, cell, 'th', 0, col)));
     head.append(headRow);
     table.append(head);
     const body = document.createElement('tbody');
-    for (const row of this.table.body) {
+    this.table.body.forEach((row, index) => {
       const tr = document.createElement('tr');
-      for (const cell of row) tr.append(this.cell(view, cell, 'td'));
+      row.forEach((cell, col) => tr.append(this.cell(view, cell, 'td', index + 2, col)));
       body.append(tr);
-    }
+    });
     table.append(body);
     const scroll = document.createElement('div');
     scroll.className = 'cm-md-table-scroll';
     scroll.append(table);
     host.append(scroll);
     if (this.live) {
-      // 单元格只能改字：加行、删行、加列还是回源码改。
+      // 结构改动在单元格右键里；这颗按钮留着回源码改（粘贴整张表、改列宽这类）。
       const src = document.createElement('button');
       src.type = 'button';
       src.className = 'cm-md-table-src';
@@ -169,7 +283,10 @@ export function tableField(rendered: boolean) {
   return StateField.define<TableState>({
     create: (state) => build(state, tablesOf(state)),
     update: (value, tr) => {
-      if (tr.docChanged) return build(tr.state, tablesOf(tr.state));
+      if (tr.docChanged) {
+        const tables = needRescan(tr, value.tables) ? tablesOf(tr.state) : relocate(value.tables, tr.state, tr.changes);
+        return build(tr.state, tables);
+      }
       // 换光标位置只重算「哪几张表要露源码」，不重扫全文。
       if (tr.selection) return { tables: value.tables, deco: tableDecorations(tr.state, value.tables, rendered) };
       return value;

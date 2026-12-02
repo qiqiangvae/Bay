@@ -8,10 +8,10 @@ use crate::core::ops::{
     self, ConflictDecision, ConflictGate, OpCtx, OpEvent, OpFailure, OpRequest,
 };
 use crate::core::pathutil;
-use crate::core::{base64, browse, image, measure, text};
+use crate::core::{base64, browse, draft, image, measure, text};
 use crate::i18n::t;
 use crate::platform::{appicon, apps, clipboard, dragout, preview, reveal, volumes};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, State};
@@ -602,6 +602,31 @@ pub fn save_text(
 ) -> Result<i64, FsError> {
     pathutil::validate_path(&path)?;
     text::save(Path::new(&path), &text, &eol, bom, expect_mtime_ms)
+}
+
+/// 编辑页的崩溃草稿：正文改动时（前端已防抖）落到数据目录的 `drafts/` 下。
+/// 写失败只可能是数据目录不可写，草稿丢了不影响正常保存，所以错误直接回给前端由它忽略。
+#[tauri::command]
+pub fn draft_write(app: State<'_, AppState>, path: String, text: String) -> Result<(), FsError> {
+    pathutil::validate_path(&path)?;
+    draft::write(&drafts_dir(&app), &path, &text)
+}
+
+/// 打开文件时问一次：`None` 就是没有草稿，不该打断打开流程。
+#[tauri::command]
+pub fn draft_read(app: State<'_, AppState>, path: String) -> Result<Option<draft::Draft>, FsError> {
+    pathutil::validate_path(&path)?;
+    Ok(draft::read(&drafts_dir(&app), &path))
+}
+
+#[tauri::command]
+pub fn draft_clear(app: State<'_, AppState>, path: String) -> Result<(), FsError> {
+    pathutil::validate_path(&path)?;
+    draft::clear(&drafts_dir(&app), &path)
+}
+
+fn drafts_dir(app: &AppState) -> PathBuf {
+    app.data_dir().join("drafts")
 }
 
 /// 编辑页里的图片：本地图片文件 → data URL。只读、只认图片扩展名、单张 8 MiB 上限。

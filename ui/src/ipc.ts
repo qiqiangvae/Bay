@@ -230,6 +230,11 @@ export const ipc = {
   /** 编辑页贴图：剪贴板图片 → 同级的隐藏目录，返回相对 md 的路径（`.abc/图.png`）。 */
   savePastedImage: (path: string, data: string, ext: string) =>
     invoke<string>('save_pasted_image', { path, data, ext }),
+  /** 崩溃草稿：正文防抖写一份到应用支持目录，重启后还有得救。 */
+  draftWrite: (path: string, text: string) => invoke<void>('draft_write', { path, text }),
+  /** 打开文件时问一次有没有草稿；没有 / 读不出来回 null。 */
+  draftRead: (path: string) => invoke<{ text: string; atMs: number } | null>('draft_read', { path }),
+  draftClear: (path: string) => invoke<void>('draft_clear', { path }),
   saveState: (state: unknown) => invoke<void>('save_state', { state }),
   loadState: () => invoke<unknown | null>('load_state'),
   /** 布局单独一份：每次导航都会变，跟设置在同一个文件里会互相拖累。 */
