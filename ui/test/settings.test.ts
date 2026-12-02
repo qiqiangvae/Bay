@@ -89,7 +89,7 @@ describe('设置页 = 四组索引 + 单模块内容', () => {
     expect(html).toContain('<div class="setinner" data-mod="appearance">');
     expect(html).not.toContain('<div class="setinner" data-mod="search">');
     expect(html).toContain('<h2>外观</h2>');
-    expect(html).toContain('窗口的样子：材质、明暗、强调色与图标。');
+    expect(html).toContain('窗口的样子：材质、明暗、强调色、面板焦点与图标。');
     // 搜索框在索引顶部与页头各一份；窄面板由 CSS 决定显示哪一个。
     expect(html.match(/data-setfilter="1"/g)?.length).toBe(2);
     expect(html).toContain('class="navsearch"');
