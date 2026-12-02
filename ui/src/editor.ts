@@ -49,6 +49,8 @@ import { t } from './i18n';
 import { I } from './icons';
 import { ipc } from './ipc';
 import { markdownDecorations, pointerLineField } from './mddeco';
+import { cjkEmphasis } from './mdcjk';
+import { holdExtension, holdField, isHeld } from './edhold';
 import { frontMatterField } from './mdfront';
 import { insertLink, setHeading, toggleInline } from './mdedit';
 import { forgetImages, isImageFile } from './mdimg';
@@ -431,13 +433,21 @@ function decorationPlugin(rendered: boolean, baseDir: string) {
   return ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
+      /** 上一帧是不是在等（组字中 / 指针按着）：等完了要补一次重建。 */
+      private held: boolean;
       constructor(view: EditorView) {
         this.decorations = markdownDecorations(view.state, view.visibleRanges, rendered, baseDir);
+        this.held = isHeld(view.state.field(holdField, false));
       }
       update(update: ViewUpdate) {
-        if (update.docChanged || update.selectionSet || update.viewportChanged) {
+        const held = isHeld(update.state.field(holdField, false));
+        if (held) {
+          // 冻结：只把旧装饰跟着文档挪位置，不重算、不碰 DOM。
+          if (update.docChanged) this.decorations = this.decorations.map(update.changes);
+        } else if (this.held || update.docChanged || update.selectionSet || update.viewportChanged) {
           this.decorations = markdownDecorations(update.view.state, update.view.visibleRanges, rendered, baseDir);
         }
+        this.held = held;
       }
     },
     { decorations: (plugin) => plugin.decorations },
@@ -531,6 +541,7 @@ function modeExtension(doc: EditorDoc): Extension {
   if (doc.mode === 'live' && isMarkdownName(doc.path)) {
     return [
       decorationPlugin(false, dirOf(doc.path)),
+      holdExtension(),
       tableField(false),
       frontMatterField(false),
       placeholder(t('开始输入…')),
@@ -713,7 +724,7 @@ function codeLanguage(info: string): Language | null {
 
 /** 每种语法一份扩展，只建一次：颜色与形态无关，状态栏重画也不该再新建。 */
 const HIGHLIGHT_EXT: Record<HighlightKind, Extension> = {
-  md: markdown({ base: markdownLanguage, codeLanguages: codeLanguage }),
+  md: markdown({ base: markdownLanguage, codeLanguages: codeLanguage, extensions: [cjkEmphasis] }),
   json: json(),
   yaml: yaml(),
   toml: StreamLanguage.define(tomlMode),
