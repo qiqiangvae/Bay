@@ -932,7 +932,7 @@ function editorModule(): ModuleSpec {
     name: t('编辑器'),
     icon: 'doc',
     blurb: t('哪些文件双击就进编辑页，打开时落在哪一态。'),
-    keys: ['editorMode', 'editorFontSize', 'editorWrap', 'demoFontSize', 'doubleClickEdit', 'doubleClickPatterns'],
+    keys: ['editorMode', 'editorMaximize', 'editorFontSize', 'editorWrap', 'demoFontSize', 'doubleClickEdit', 'doubleClickPatterns'],
     notes: [
       t('Markdown 才有预览与实时，其他文本只有源码编辑。外部编辑器在「应用与操作」里选，和这里互不影响。') +
         '<details class="extmore"><summary>' +
@@ -952,6 +952,15 @@ function editorModule(): ModuleSpec {
             desc: t('新开编辑页的默认形态；之后在面板工具区切换只作用于那一块。'),
             control: () =>
               seg('editorMode', store.editorMode, EDITOR_MODES.map((mode) => [mode, t(EDITOR_MODE_LABEL[mode])])),
+          },
+          {
+            kind: 'row',
+            keys: ['editorMaximize'],
+            title: t('打开编辑页时撑满面板区'),
+            desc: t(
+              '打开文本文件进编辑页时，自动把它所在的面板区撑满，同区其它面板先藏起来；面板头点「恢复分栏」或「已隐藏 N 块」随时恢复。',
+            ),
+            control: () => switchButton('editorMaximize', store.editorMaximize, t('打开编辑页时撑满面板区')),
           },
           {
             kind: 'row',
@@ -1750,6 +1759,9 @@ export function toggleSetting(key: string): void {
   } else if (key === 'editorWrap') {
     store.editorWrap = !store.editorWrap;
     hooks.editorSettingsChanged();
+    scheduleSave();
+  } else if (key === 'editorMaximize') {
+    store.editorMaximize = !store.editorMaximize;
     scheduleSave();
   } else if (key === 'hideChrome') {
     store.hideChrome = !store.hideChrome;

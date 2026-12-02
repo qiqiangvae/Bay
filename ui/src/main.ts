@@ -40,7 +40,7 @@ import {
 import { closeMenu, menuOpen, showMenu, wireMenus, type MenuEntry } from './menus';
 import { paintDoc } from './doc';
 import { demoKeydown, toggleDemo } from './demo';
-import { clearMaximize, maximizedPane, moveMaximize, toggleMaximize } from './panehead';
+import { clearMaximize, ensureMaximized, maximizedPane, moveMaximize, toggleMaximize } from './panehead';
 import {
   markBusy,
   paintClipboard,
@@ -1179,6 +1179,8 @@ async function openEditorAt(path: string, force = false): Promise<void> {
     return;
   }
   const { page, created } = openEditorPage(w(), path, defaultEditorMode(path));
+  // 设置开着就撑满：每次打开都算——同区已开着时换文件复用那一块，也算一次打开。
+  if (store.editorMaximize) ensureMaximized(page.id);
   // 复用那一块时，里面可能还开着上一个文件；同一个文件就不重读——重读会把撤销栈和光标清掉。
   const before = created ? undefined : editorViewState(page)?.path;
   renderAll();

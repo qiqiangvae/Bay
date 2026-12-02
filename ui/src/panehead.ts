@@ -41,6 +41,15 @@ export function clearMaximize(): void {
   maximized = null;
 }
 
+/**
+ * 打开编辑页时按设置撑满：已经在撑满的那块直接返回——toggleMaximize 会把同一块又收回去。
+ * 只有一块面板的面板区没有可撑满的东西，也不记状态。
+ */
+export function ensureMaximized(pageId: string): void {
+  if (maximizedPane() === pageId || displayedIds(ws()).length <= 1) return;
+  toggleMaximize(pageId);
+}
+
 /** 撑满的那块换成另一块（点了同区另一枚标签）；返回是否换了。 */
 export function moveMaximize(pageId: string): boolean {
   if (!maximizedPane() || maximizedPane() === pageId) return false;
