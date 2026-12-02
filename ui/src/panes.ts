@@ -38,6 +38,7 @@ import { sessionsPaneHTML } from './sessions';
 import { agentPaneLabel } from './agentpresets';
 import { paintResult, shownSubmission } from './result';
 import { clipCount } from './clip';
+import { closeEditorKeys } from './edkeys';
 import { COL_WIDTH, LOC_WIDTH, cutPaths, isDark, pageAgent, rowHeight, store, viewOf, ws } from './state';
 import type { ColWidths, Entry, LayoutNode, Page } from './types';
 import { curGroup, displayedIds, isDirPage, isOpen, pageById, paneCount } from './workspace';
@@ -190,6 +191,8 @@ function layoutHTML(node: LayoutNode): string {
 export function renderPanes(): void {
   const container = document.getElementById('panes');
   if (!container) return;
+  // 面板结构变了，快捷键浮层的内容可能已经过期（换文件 / 换标签 / 关面板）。
+  closeEditorKeys();
   // 演示态绑在那一块面板上：焦点换走 / 标签关掉就结束；重建 DOM 之后再把铺满标记补回去。
   demoDropIfStale();
   const w = ws();

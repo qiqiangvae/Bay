@@ -80,9 +80,10 @@ import {
   toggleOutline,
   zoomEditor,
 } from './editor';
-import { canEditText, isJsonName, opensInEditor } from './textfile';
+import { canEditText, isJsonName, isMarkdownName, opensInEditor } from './textfile';
 import { renderSidebar, renderStatus, type RunningOp } from './sidebar';
-import { editorWindowKey } from './edpolicy';
+import { showEditorKeys } from './edkeys';
+import { windowKeyInEditor } from './edpolicy';
 import { handleUpdateAction, isFreshUpdate, onUpdateEnd, onUpdateProgress, releaseNotes } from './update';
 import { setWelcomeError, welcomeTarget } from './welcome';
 import {
@@ -3870,6 +3871,12 @@ function runMenu(run: MenuRun, arg: string | undefined, pageId: string): void {
     case 'demoMode':
       toggleDemo(pageId);
       return;
+    case 'editorKeys': {
+      // 从面板菜单进来：贴着「更多」那枚按钮开，浮层自己处理外部点击与 Esc。
+      const anchor = document.querySelector<HTMLElement>(`.pane[data-pane="${CSS.escape(pageId)}"] [data-pact="more"]`);
+      if (anchor) showEditorKeys(anchor, isMarkdownName(pagePath));
+      return;
+    }
     case 'formatMarkdown':
       formatMarkdownDoc(pageId);
       return;
@@ -6320,8 +6327,9 @@ function onKeyDown(event: KeyboardEvent): void {
     toggleDemo(w().focused);
     return;
   }
-  // 光标在编辑页里：窗口级的 ⌘W（关标签）、⌘S（存盘）与 ⌘\（收侧栏）归 Bay，剩下的键（打字、⌘Z、⌘A、⌘F）都是编辑器的。
-  if (target.closest?.('.cm-editor') && !editorWindowKey(event)) return;
+  // 光标在编辑器里：编辑器优先。窗口只接自己确实有、而编辑器不占的键（白名单见 edpolicy.ts）；
+  // 其余一律还给编辑器——打字、⏎、Space、方向键、Esc、F5/F6，以及 ⌘D / ⌘I / ⌘F / ⌘↑↓ / ⌘[ ] / ⌘⌫ / ⌘Z / ⌘A。
+  if (target.closest?.('.cm-editor') && !windowKeyInEditor(event)) return;
   // Agent 输入框：⏎ 发送、⇧⏎ 换行，其余按键都留给输入框自己。
   const composer = target.closest?.('[data-composer]') as HTMLTextAreaElement | null;
   if (composer) {

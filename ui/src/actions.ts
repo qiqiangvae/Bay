@@ -63,7 +63,8 @@ export type ActionId =
   | 'formatMarkdown'
   | 'zoomIn'
   | 'zoomOut'
-  | 'zoomReset';
+  | 'zoomReset'
+  | 'editorKeys';
 
 /** 可用性只看这几个事实，全部由 main.ts 从当前状态里算出来传进来。设置页没有目录与条目，目录类动作一律不可用。 */
 export type ActionCtx = {
@@ -336,6 +337,12 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     label: () => t('字号跟随设置'),
     menuLabel: () => t('字号跟随设置'),
     hint: '⌘0',
+    enabled: (c) => c.page.kind === 'editor',
+  },
+  // 编辑页快捷键速查：面板菜单里开一个小浮层，见 edkeys.ts。
+  editorKeys: {
+    label: () => t('快捷键'),
+    menuLabel: () => t('编辑页快捷键'),
     enabled: (c) => c.page.kind === 'editor',
   },
   // 演示只对 Markdown 编辑页有意义：铺满 + 放大 + 笔，见 demo.ts。

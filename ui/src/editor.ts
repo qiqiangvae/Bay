@@ -2,16 +2,23 @@ import { Compartment, EditorState, Prec, type Extension, type TransactionSpec } 
 import {
   EditorView,
   ViewPlugin,
+  crosshairCursor,
   drawSelection,
   highlightActiveLineGutter,
+  highlightTrailingWhitespace,
+  highlightWhitespace,
   keymap,
   lineNumbers,
+  placeholder,
+  rectangularSelection,
+  scrollPastEnd,
   type DecorationSet,
   type ViewUpdate,
 } from '@codemirror/view';
 import {
   HighlightStyle,
   StreamLanguage,
+  bracketMatching,
   foldGutter,
   foldKeymap,
   foldService,
@@ -19,6 +26,7 @@ import {
   syntaxHighlighting,
   type Language,
 } from '@codemirror/language';
+import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 import { deleteMarkupBackward, insertNewlineContinueMarkup, markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { indentationMarkers } from '@replit/codemirror-indentation-markers';
 import { json } from '@codemirror/lang-json';
@@ -461,13 +469,15 @@ function editKeymap(doc: EditorDoc): Extension {
         { key: 'Enter', run: insertNewlineContinueMarkup },
         { key: 'Backspace', run: deleteMarkupBackward },
         { key: 'Mod-b', run: editCommand((state) => toggleInline(state, '**')) },
-        { key: 'Mod-i', run: editCommand((state) => toggleInline(state, '*')) },
+        // ⌘I 是通用编辑器的「选父语法节点」，斜体让到 ⇧⌘I。
+        { key: 'Shift-Mod-i', run: editCommand((state) => toggleInline(state, '*')) },
         { key: 'Mod-k', run: editCommand(insertLink) },
       ]
     : [];
+  // ⌘1–9 在窗口里是切面板区，标题用 ⌘⌥1–6，别把数字占掉。
   const headings = isMarkdownName(doc.path)
     ? Array.from({ length: 6 }, (_, index) => ({
-        key: `Mod-${index + 1}`,
+        key: `Mod-Alt-${index + 1}`,
         run: editCommand((state) => setHeading(state, index + 1)),
       }))
     : [];
@@ -508,11 +518,23 @@ function indentGuides(name: string): Extension {
   });
 }
 
+/** 缩进敏感文件把空格 / Tab 也标出来；md 只标行尾空白，正文里满屏的点太吵。 */
+function whitespaceMarks(name: string): Extension[] {
+  const kind = highlightKind(name);
+  return kind === 'json' || kind === 'yaml' || kind === 'toml' || kind === 'config' ? [highlightWhitespace()] : [];
+}
+
 /** 形态相关的扩展：可编辑性、装饰、行号、编辑键位。换形态只 reconfigure 这一份。 */
 function modeExtension(doc: EditorDoc): Extension {
   if (doc.mode === 'preview') return readingExtension(doc);
   if (doc.mode === 'live' && isMarkdownName(doc.path)) {
-    return [decorationPlugin(false, dirOf(doc.path)), tableField(false), frontMatterField(false), editKeymap(doc)];
+    return [
+      decorationPlugin(false, dirOf(doc.path)),
+      tableField(false),
+      frontMatterField(false),
+      placeholder(t('开始输入…')),
+      editKeymap(doc),
+    ];
   }
   return [
     lineNumbers(),
@@ -522,6 +544,7 @@ function modeExtension(doc: EditorDoc): Extension {
     keymap.of(foldKeymap),
     // 标题按节折叠；围栏 / 引用 / 表格由语言包自带的 foldNodeProp 管。
     HEADING_FOLD,
+    placeholder(t('开始输入…')),
     editKeymap(doc),
   ];
 }
@@ -768,11 +791,20 @@ function extensionsFor(doc: EditorDoc, pageId: string): Extension[] {
   return [
     history(),
     drawSelection(),
+    // 通用编辑器那几样：矩形选择、括号配对、行尾空白、滚过文末、自动闭合括号。
+    // 都已装在依赖里，只是一直没接线；差异只在视觉，代码里没有新的选择 / 撤销逻辑。
+    rectangularSelection(),
+    crosshairCursor(),
+    bracketMatching(),
+    highlightTrailingWhitespace(),
+    scrollPastEnd(),
+    closeBrackets(),
+    ...whitespaceMarks(doc.path),
     pointerLineField,
     highlightSelectionMatches(),
     syntaxHighlighting(DATA_HIGHLIGHT),
     wrapOf.of(wrapExtension()),
-    keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap]),
+    keymap.of([...defaultKeymap, ...historyKeymap, ...searchKeymap, ...closeBracketsKeymap]),
     EditorView.updateListener.of((update) => {
       // 光标移动也要跟：状态区的「行:列」读的就是这份坐标。
       if (!update.docChanged && !update.selectionSet) return;

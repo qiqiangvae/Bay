@@ -133,45 +133,77 @@ describe('面板内字号', () => {
   });
 });
 
-describe('编辑器里放行的窗口键', () => {
-  const key = (over: Partial<{ metaKey: boolean; ctrlKey: boolean; altKey: boolean; key: string; code: string }>) => ({
+
+
+describe('编辑器里的窗口键白名单', () => {
+  const key = (
+    over: Partial<{ metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean; key: string; code: string }>,
+  ) => ({
     metaKey: false,
     ctrlKey: false,
     altKey: false,
+    shiftKey: false,
     key: '',
     code: '',
     ...over,
   });
 
-  it('⌘W / ⌘S / ⌘\\ 照旧放行', async () => {
-    const { editorWindowKey } = await import('../src/edpolicy');
-    expect(editorWindowKey(key({ metaKey: true, key: 'w' }))).toBe(true);
-    expect(editorWindowKey(key({ metaKey: true, key: 's' }))).toBe(true);
-    expect(editorWindowKey(key({ metaKey: true, key: '\\', code: 'Backslash' }))).toBe(true);
-    // Windows 习惯的 Ctrl 也一样。
-    expect(editorWindowKey(key({ ctrlKey: true, key: 's' }))).toBe(true);
+  it('窗口确实有、编辑器不占的键放行', () => {
+    expect(policy.windowKeyInEditor(key({ metaKey: true, key: 's' }))).toBe(true);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, key: 'w' }))).toBe(true);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, key: '\\', code: 'Backslash' }))).toBe(true);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, key: ',', code: 'Comma' }))).toBe(true);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, key: 't' }))).toBe(true);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, key: 'n' }))).toBe(true);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, key: 'e' }))).toBe(true);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, key: 'r' }))).toBe(true);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, key: '1' }))).toBe(true);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, key: '9' }))).toBe(true);
+    expect(policy.windowKeyInEditor(key({ ctrlKey: true, key: '1' }))).toBe(true);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, key: '+', code: 'Equal' }))).toBe(true);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, key: '-', code: 'Minus' }))).toBe(true);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, key: '0' }))).toBe(true);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, code: 'NumpadAdd', key: '+' }))).toBe(true);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, code: 'NumpadSubtract', key: '-' }))).toBe(true);
   });
 
-  it('字号三键在编辑器里也放行（编辑 / 实时态就靠这条）', async () => {
-    const { editorWindowKey } = await import('../src/edpolicy');
-    expect(editorWindowKey(key({ metaKey: true, key: '=' }))).toBe(true);
-    expect(editorWindowKey(key({ metaKey: true, key: '+', code: 'Equal' }))).toBe(true);
-    expect(editorWindowKey(key({ metaKey: true, key: '-', code: 'Minus' }))).toBe(true);
-    expect(editorWindowKey(key({ metaKey: true, key: '_' }))).toBe(true);
-    expect(editorWindowKey(key({ metaKey: true, key: '0' }))).toBe(true);
-    expect(editorWindowKey(key({ metaKey: true, key: '+', code: 'NumpadAdd' }))).toBe(true);
-    expect(editorWindowKey(key({ metaKey: true, key: '-', code: 'NumpadSubtract' }))).toBe(true);
+  it('shift 那几组窗口键也放行', () => {
+    expect(policy.windowKeyInEditor(key({ metaKey: true, shiftKey: true, key: 't' }))).toBe(true);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, shiftKey: true, key: 'a' }))).toBe(true);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, shiftKey: true, key: 'd' }))).toBe(true);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, shiftKey: true, key: 'c' }))).toBe(true);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, shiftKey: true, key: 'n' }))).toBe(true);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, shiftKey: true, key: '.', code: 'Period' }))).toBe(true);
   });
 
-  it('其余组合键还给编辑器', async () => {
-    const { editorWindowKey } = await import('../src/edpolicy');
-    expect(editorWindowKey(key({ metaKey: true, key: 'z' }))).toBe(false);
-    expect(editorWindowKey(key({ metaKey: true, key: 'a' }))).toBe(false);
-    expect(editorWindowKey(key({ metaKey: true, key: 'f' }))).toBe(false);
-    expect(editorWindowKey(key({ metaKey: true, key: 'b' }))).toBe(false);
-    expect(editorWindowKey(key({ key: 'Tab' }))).toBe(false);
-    // ⌥ 参与时不是这组键：⌘⌥[ 是折叠，归编辑器。
-    expect(editorWindowKey(key({ metaKey: true, altKey: true, key: '1' }))).toBe(false);
-    expect(editorWindowKey(key({ metaKey: true, altKey: true, code: 'NumpadAdd', key: '+' }))).toBe(false);
+  it('编辑器可能占用的键不给窗口', () => {
+    // 这些键的命令在边界会返回 false；不能靠 defaultPrevented 判，否则会漏到窗口。
+    expect(policy.windowKeyInEditor(key({ metaKey: true, key: 'd' }))).toBe(false);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, key: 'i' }))).toBe(false);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, key: 'f' }))).toBe(false);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, key: 'a' }))).toBe(false);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, key: 'z' }))).toBe(false);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, shiftKey: true, key: 'z' }))).toBe(false);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, key: '[', code: 'BracketLeft' }))).toBe(false);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, key: ']', code: 'BracketRight' }))).toBe(false);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, key: 'ArrowUp' }))).toBe(false);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, key: 'ArrowDown' }))).toBe(false);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, key: 'Backspace' }))).toBe(false);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, altKey: true, key: 'ArrowUp' }))).toBe(false);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, altKey: true, key: '1' }))).toBe(false);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, key: 'b' }))).toBe(false);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, shiftKey: true, key: 'i' }))).toBe(false);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, key: 'k' }))).toBe(false);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, shiftKey: true, key: 'l' }))).toBe(false);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, key: '/', code: 'Slash' }))).toBe(false);
+    expect(policy.windowKeyInEditor(key({ metaKey: true, altKey: true, key: 'g' }))).toBe(false);
+  });
+
+  it('不带修饰键的键不归窗口', () => {
+    expect(policy.windowKeyInEditor(key({ key: 'Tab' }))).toBe(false);
+    expect(policy.windowKeyInEditor(key({ key: 'Space' }))).toBe(false);
+    expect(policy.windowKeyInEditor(key({ key: 'Enter' }))).toBe(false);
+    expect(policy.windowKeyInEditor(key({ key: 'F5' }))).toBe(false);
+    expect(policy.windowKeyInEditor(key({ altKey: true, key: 'ArrowUp' }))).toBe(false);
   });
 });
