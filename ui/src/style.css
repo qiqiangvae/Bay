@@ -1640,17 +1640,49 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   backdrop-filter: var(--glass-blur-lg);
   -webkit-backdrop-filter: var(--glass-blur-lg);
 }
-/* 组身是胶囊（圆角=半高），只换形状不换底色：按官方口径，容器的底≈与背景同色，
-   分组靠描边 + 留白，不靠填充。之前压 6% 黑（实测在材质上暗 5%），比官方的 0.8% 重太多，
-   组身会变成一块灰砖；现在只留 1.5% 做材质下的兜底，主要靠那圈描边。 */
+/* 组身是胶囊（圆角=半高）。玻璃里的组身不是「描一圈框的空格子」，而是压在 chrome 上的一片薄玻璃：
+   一层浅白面色（亮 42% / 暗 6% 白），顶缘 0.5pt 高光、底缘 0.5pt 暗边给出厚度，外面一圈暗描边收形，
+   再加一层近影一层落影让它浮起来。口径来自系统自带的工具控件：按钮常态就有一层可与背景分辨的面
+   （Finder 实测：填充比工具栏背景暗 6%，上下各一道 0.5pt 暗边），不是等悬停才出现。
+   这两条 0.5pt 是「可点控件自己的边」，不是 ADR-0004 里禁掉的那种区域分界高光。 */
 :root[data-skin="glass"] .tg {
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.015);
-  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.13);
+  background: rgba(255, 255, 255, 0.42);
+  box-shadow:
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.95),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.5),
+    inset 0 -0.5px 0 rgba(0, 0, 0, 0.05),
+    0 0 0 0.5px rgba(0, 0, 0, 0.12),
+    0 1px 2px -1px rgba(0, 0, 0, 0.14),
+    0 3px 8px -4px rgba(0, 0, 0, 0.22);
 }
 :root[data-skin="glass"][data-theme="dark"] .tg {
-  background: rgba(255, 255, 255, 0.02);
-  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow:
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.2),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.09),
+    inset 0 -0.5px 0 rgba(0, 0, 0, 0.25),
+    0 0 0 0.5px rgba(0, 0, 0, 0.5),
+    0 1px 2px rgba(0, 0, 0, 0.3),
+    0 4px 10px -5px rgba(0, 0, 0, 0.45);
+}
+/* 组身有面之后，悬停 / 按下也得跟着换方向：玻璃上的反馈是加光，不是把面压黑
+   （基线那套 --hover / --chip 是给不透明表面的，压在玻璃上只会让那片白变脏）。
+   悬停再压一层更亮的白；按下换成浅内阴影——按下去的是这一片玻璃，不是它的颜色。 */
+:root[data-skin="glass"] .wt:hover:not(:disabled) { background: rgba(255, 255, 255, 0.6); }
+:root[data-skin="glass"] .wt:active:not(:disabled) {
+  background: rgba(0, 0, 0, 0.06);
+  box-shadow: inset 0 1px 2px -0.5px rgba(0, 0, 0, 0.14);
+}
+:root[data-skin="glass"][data-theme="dark"] .wt:hover:not(:disabled) { background: rgba(255, 255, 255, 0.15); }
+:root[data-skin="glass"][data-theme="dark"] .wt:active:not(:disabled) {
+  background: rgba(0, 0, 0, 0.18);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+/* 选中的键（aria-pressed）在玻璃里是强调色：上面那条悬停白会把它盖掉，所以单独保回来。 */
+:root[data-skin="glass"] .wt[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 0.5px var(--accent);
 }
 /* 玻璃里分段控件同样只描边不填底，选中档压一档暗；白胶囊在近白材质上会看不见。 */
 :root[data-skin="glass"] .seg { box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.13); }
