@@ -264,6 +264,17 @@ describe('面板菜单', () => {
     const resultText = labels(paneMenu(ctx({ page: page({ kind: 'translation', path: '', hist: [] }), open: true, panes: 2 })));
     expect(resultText).not.toContain('显示方式');
   });
+
+  it('编辑页的格式化为 Markdown 与 JSON 各叫各的名字，预览态与纯文本不给', () => {
+    const editor = (path: string, editorMode: Page['editorMode'] = 'edit') =>
+      labels(paneMenu(ctx({ page: page({ kind: 'editor', path, editorMode }), open: true })));
+    expect(editor('/Users/ada/notes.md')).toContain('格式化 Markdown');
+    expect(editor('/Users/ada/a.json')).toContain('格式化 JSON');
+    expect(editor('/Users/ada/a.json')).not.toContain('格式化 Markdown');
+    // 预览态是只读的；纯文本没有格式化。
+    expect(editor('/Users/ada/notes.md', 'preview')).not.toContain('格式化 Markdown');
+    expect(editor('/Users/ada/a.txt')).not.toContain('格式化');
+  });
 });
 
 describe('工具栏搬运下拉', () => {

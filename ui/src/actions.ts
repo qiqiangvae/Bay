@@ -3,7 +3,7 @@ import { baseName, esc } from './format';
 import { t } from './i18n';
 import { I } from './icons';
 import { SORT_LABEL } from './state';
-import { isJsonName, isMarkdownName } from './textfile';
+import { isFormattable, isJsonName, isMarkdownName } from './textfile';
 import type { EditorMode, Page, PageKind, ThemeMode } from './types';
 
 /**
@@ -60,7 +60,7 @@ export type ActionId =
   | 'viewChoice'
   | 'sortChoice'
   | 'demoMode'
-  | 'formatMarkdown'
+  | 'formatDoc'
   | 'zoomIn'
   | 'zoomOut'
   | 'zoomReset';
@@ -313,11 +313,12 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   },
   help: { label: () => t('帮助与快捷键'), enabled: always },
   changelog: { label: () => t('更新日志'), enabled: always },
-  // Markdown 的格式化：工具区太挤，放在面板菜单里；预览态是只读的，不给。
-  formatMarkdown: {
+  // 格式化：Markdown 整理空白与表格，JSON 重排缩进；工具区那枚键两者都有，菜单里按类型叫名字。
+  // 预览态是只读的，不给。
+  formatDoc: {
     label: () => t('格式化'),
-    menuLabel: () => t('格式化 Markdown'),
-    enabled: (c) => c.page.kind === 'editor' && isMarkdownName(c.page.path) && c.page.editorMode !== 'preview',
+    menuLabel: (c) => (isJsonName(c.page.path) ? t('格式化 JSON') : t('格式化 Markdown')),
+    enabled: (c) => c.page.kind === 'editor' && isFormattable(c.page.path) && c.page.editorMode !== 'preview',
   },
   // 面板内字号：编辑 / 预览 / 实时三态共用一个值，只改这一块面板（不写盘）。
   zoomIn: {
@@ -423,7 +424,7 @@ function editorToolsHTML(c: ToolbarCtx): string {
   const save = `<button class="wt text" data-wact="ed-save" aria-label="${esc(t('保存'))}" data-tip="${esc(t('保存 ⌘S'))}"${ed.dirty ? '' : ' disabled'}>${esc(t('保存'))}</button>`;
   // 预览态禁用而不隐藏：键在不在会左右后面的键位置，切模式时整条工具栏就抖。
   const formatTip = json ? t('格式化成 2 空格缩进') : t('整理空行、行尾、列表标记与表格对齐');
-  const format = json || md
+  const format = isFormattable(name)
     ? `<button class="wt text" data-g="ed-format" data-wact="ed-format" aria-label="${esc(formatTip)}" data-tip="${esc(formatTip)}"${ed.mode === 'preview' ? ' disabled' : ''}>${esc(t('格式化'))}</button>`
     : '';
   const modeButton = (mode: EditorMode, label: string): string =>

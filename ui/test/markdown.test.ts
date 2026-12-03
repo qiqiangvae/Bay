@@ -28,6 +28,11 @@ describe('scanTables', () => {
     const table = scanTables(['| a |', '| - |', '| 1 |', '收尾'])[0];
     expect([table.start, table.end]).toEqual([0, 3]);
   });
+
+  it('缩进 0–3 格的表认得（列表项里的表）；4 空格是缩进代码块，不认', () => {
+    expect(scanTables(['  | a | b |', '  | --- | --- |'])).toHaveLength(1);
+    expect(scanTables(['    | a | b |', '    | --- | --- |'])).toEqual([]);
+  });
 });
 
 describe('tableHTML', () => {
@@ -62,6 +67,11 @@ describe('cellRanges', () => {
 
   it('中间的空单元格留着', () => {
     expect(cellRanges('| a |  | c |')).toHaveLength(3);
+  });
+
+  it('行首缩进不是单元格（列表项里的表不会多出一列）', () => {
+    const cells = (line: string) => cellRanges(line).map(({ from, to }) => line.slice(from, to));
+    expect(cells('  | 名称 | 值 |')).toEqual(cells('| 名称 | 值 |'));
   });
 });
 

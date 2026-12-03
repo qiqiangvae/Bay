@@ -66,8 +66,7 @@ import {
   flushBeforeClose,
   flushBeforeQuit,
   flushEditor,
-  formatJson,
-  formatMarkdownDoc,
+  formatDocument,
   insertReferences,
   jumpToOutline,
   keepMine,
@@ -81,7 +80,7 @@ import {
   toggleOutline,
   zoomEditor,
 } from './editor';
-import { canEditText, isJsonName, isMarkdownName, opensInEditor } from './textfile';
+import { canEditText, isMarkdownName, opensInEditor } from './textfile';
 import { renderSidebar, renderStatus, type RunningOp } from './sidebar';
 import { showEditorKeys } from './edkeys';
 import { windowKeyInEditor } from './edpolicy';
@@ -3872,8 +3871,8 @@ function runMenu(run: MenuRun, arg: string | undefined, pageId: string): void {
     case 'demoMode':
       toggleDemo(pageId);
       return;
-    case 'formatMarkdown':
-      formatMarkdownDoc(pageId);
+    case 'formatDoc':
+      formatDocument(pageId, pagePath);
       return;
     case 'zoomIn':
       zoomEditor(pageId, 1);
@@ -4123,9 +4122,7 @@ function editorAction(pageId: string, action: string, anchor: HTMLElement): void
     return;
   }
   if (action === 'ed-format') {
-    // 同一个入口按文件类型分派：JSON 重排缩进，Markdown 整理空白与表格。
-    if (isJsonName(page.path)) formatJson(pageId);
-    else formatMarkdownDoc(pageId);
+    formatDocument(pageId, page.path);
     return;
   }
   if (action === 'ed-keys') {

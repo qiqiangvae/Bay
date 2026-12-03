@@ -72,6 +72,7 @@ const en: Record<string, string | [string, string]> = {
   '格式化成 2 空格缩进': 'Format with 2-space indent',
   '整理空行、行尾、列表标记与表格对齐': 'Tidy blank lines, trailing spaces, list markers, and align tables',
   '格式化 Markdown': 'Format Markdown',
+  '格式化 JSON': 'Format JSON',
   '演示': 'Presentation',
   '演示模式 ⌘⇧P': 'Presentation Mode ⌘⇧P',
   '正在读 {name}…': 'Reading {name}…',

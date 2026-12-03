@@ -33,6 +33,11 @@ export function isJsonName(name: string): boolean {
   return name.toLowerCase().endsWith('.json');
 }
 
+/** 有没有「格式化」这条：Markdown 整理空白与表格，JSON 重排缩进。工具栏与面板菜单都问这一处。 */
+export function isFormattable(name: string): boolean {
+  return isMarkdownName(name) || isJsonName(name);
+}
+
 /** 页面默认态：Markdown 用传进来的那档（设置页的默认值），其余文本固定「编辑」。 */
 export function defaultEditorMode(path: string, markdownMode: EditorMode): EditorMode {
   return isMarkdownName(path) ? markdownMode : 'edit';

@@ -69,7 +69,8 @@ export function mdInline(text: string, mode: LinkMode = 'span'): string {
 
 export type MdTable = { start: number; end: number; rows: string[] };
 
-const ROW = /^\s*\|/;
+/** 行首最多 3 格缩进加 `|`：4 空格在 markdown 里是缩进代码块，不是表。 */
+const ROW = /^ {0,3}\|/;
 const DELIM = /^\s*\|[\s:|-]+\|?\s*$/;
 const FENCE = /^\s*(```|~~~)/;
 
@@ -118,8 +119,8 @@ export function cellRanges(line: string): { from: number; to: number }[] {
     while (to > from && /\s/.test(line[to - 1])) to--;
     spans.push({ from, to });
   }
-  // 首尾那两段在管道外面，不是单元格。
-  if (line[0] === '|') spans.shift();
+  // 首尾那两段在管道外面（行首的缩进也算在外面），不是单元格。
+  if (line[line.length - line.trimStart().length] === '|') spans.shift();
   if (line.trimEnd().endsWith('|')) spans.pop();
   return spans;
 }

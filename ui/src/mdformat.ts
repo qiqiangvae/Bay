@@ -128,6 +128,8 @@ function cellsOfRow(row: string): string[] {
  */
 export function formatTable(rows: readonly string[]): string[] {
   if (rows.length < 2) return [...rows];
+  // 表可以缩进在列表项里（GFM 允许 0–3 格）：重排时把表头那段缩进带上，别把表挪出列表项。
+  const indent = /^ */.exec(rows[0])?.[0] ?? '';
   const head = cellsOfRow(rows[0]);
   const bodyRows = rows.slice(2).map(cellsOfRow);
   if (bodyRows.some((row) => row.length !== head.length) || !head.length) return [...rows];
@@ -141,7 +143,7 @@ export function formatTable(rows: readonly string[]): string[] {
   });
 
   const render = (cells: readonly string[]): string =>
-    `| ${cells.map((cell, index) => pad(cell, widths[index], aligns[index] ?? 'left')).join(' | ')} |`;
+    `${indent}| ${cells.map((cell, index) => pad(cell, widths[index], aligns[index] ?? 'left')).join(' | ')} |`;
 
   // 分隔行按对齐重写：`---` / `:---` / `:---:` / `---:`，总宽度跟列宽对齐（每列至少 3 个横线）。
   const delimiter = aligns.map((align, index) => {
@@ -151,7 +153,7 @@ export function formatTable(rows: readonly string[]): string[] {
     if (align === 'right') return `${'-'.repeat(span)}:`;
     return '-'.repeat(span);
   });
-  const divider = `| ${delimiter.join(' | ')} |`;
+  const divider = `${indent}| ${delimiter.join(' | ')} |`;
 
   return [render(head), divider, ...bodyRows.map(render)];
 }
