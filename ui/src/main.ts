@@ -5365,14 +5365,20 @@ function wireUiEvents(): void {
   wireMarquee();
   wireTabDrag();
   wireColumnDrag();
-  document.addEventListener('mousedown', (event) => {
-    const target = event.target as HTMLElement;
-    const pane = target.closest<HTMLElement>('.pane');
-    const pageId = pane?.dataset.pane;
-    if (pageId) setPaneFocus(pageId);
-    // 点过滤 icon 不抢框里的焦点：否则 mousedown 先失焦收回，同一下的 click 就变成「重新展开」，再点也收不起来。
-    if (target.closest('[data-fopen]')) event.preventDefault();
-  });
+  // 捕获阶段：表格单元格会吞掉自己身上的 mousedown（实时态靠它挡住 CodeMirror 挪光标），
+  // 冒泡阶段收不到，点表格就切不了面板焦点。
+  document.addEventListener(
+    'mousedown',
+    (event) => {
+      const target = event.target as HTMLElement;
+      const pane = target.closest<HTMLElement>('.pane');
+      const pageId = pane?.dataset.pane;
+      if (pageId) setPaneFocus(pageId);
+      // 点过滤 icon 不抢框里的焦点：否则 mousedown 先失焦收回，同一下的 click 就变成「重新展开」，再点也收不起来。
+      if (target.closest('[data-fopen]')) event.preventDefault();
+    },
+    true,
+  );
 
   document.addEventListener('click', (event) => {
     const target = event.target as HTMLElement;
