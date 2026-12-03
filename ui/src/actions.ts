@@ -412,8 +412,8 @@ const toolbarGroup = (name: string, ...parts: string[]): string =>
 
 /**
  * 编辑页在工具栏上的两组：改内容（保存 / 格式化）→ 怎么看（编辑 / 预览 / 实时、大纲、演示）。
- * 只在读得进来时出现（`c.editorTools` 由调用方按加载态给）；文字键写汉字——保存 / 格式化 / 大纲 / 演示
- * 本来就没有图标，硬造四枚只会更难点认。data-g 是窄窗退场的钩子，路径见 style.css。
+ * 只在读得进来时出现（`c.editorTools` 由调用方按加载态给）；每一项都是一枚图标键，与目录页同一套形态，
+ * 名字与快捷键走 aria-label / data-tip（悬停 120ms 出）。data-g 是窄窗退场的钩子，路径见 style.css。
  */
 function editorToolsHTML(c: ToolbarCtx): string {
   const ed = c.editorTools;
@@ -421,21 +421,21 @@ function editorToolsHTML(c: ToolbarCtx): string {
   const name = baseName(c.page.path);
   const md = isMarkdownName(name);
   const json = isJsonName(name);
-  const save = `<button class="wt text" data-wact="ed-save" aria-label="${esc(t('保存'))}" data-tip="${esc(t('保存 ⌘S'))}"${ed.dirty ? '' : ' disabled'}>${esc(t('保存'))}</button>`;
+  const save = `<button class="wt" data-wact="ed-save" aria-label="${esc(t('保存'))}" data-tip="${esc(t('保存 ⌘S'))}"${ed.dirty ? '' : ' disabled'}>${I.save}</button>`;
   // 预览态禁用而不隐藏：键在不在会左右后面的键位置，切模式时整条工具栏就抖。
   const formatTip = json ? t('格式化成 2 空格缩进') : t('整理空行、行尾、列表标记与表格对齐');
   const format = isFormattable(name)
-    ? `<button class="wt text" data-g="ed-format" data-wact="ed-format" aria-label="${esc(formatTip)}" data-tip="${esc(formatTip)}"${ed.mode === 'preview' ? ' disabled' : ''}>${esc(t('格式化'))}</button>`
+    ? `<button class="wt" data-g="ed-format" data-wact="ed-format" aria-label="${esc(formatTip)}" data-tip="${esc(formatTip)}"${ed.mode === 'preview' ? ' disabled' : ''}>${I.wrap}</button>`
     : '';
-  const modeButton = (mode: EditorMode, label: string): string =>
-    `<button data-wact="ed-mode" data-mode="${mode}"${ed.mode === mode ? ' class="on"' : ''} aria-label="${esc(label)}" data-tip="${esc(label)}" aria-pressed="${ed.mode === mode}">${esc(label)}</button>`;
+  const modeButton = (mode: EditorMode, icon: string, label: string): string =>
+    `<button data-wact="ed-mode" data-mode="${mode}"${ed.mode === mode ? ' class="on"' : ''} aria-label="${esc(label)}" data-tip="${esc(label)}" aria-pressed="${ed.mode === mode}">${icon}</button>`;
   // 三态 / 大纲 / 演示都只对 Markdown 有意义：JSON 与纯文本只有上面的保存与格式化。
   const view = md
     ? toolbarGroup(
         'ed-view',
-        `<div class="seg" role="group" aria-label="${esc(t('编辑方式'))}">${modeButton('edit', t('编辑'))}${modeButton('preview', t('预览'))}${modeButton('live', t('实时'))}</div>`,
-        `<button class="wt text" data-g="ed-extra" data-wact="ed-outline" aria-label="${esc(t('大纲'))}" data-tip="${esc(t('大纲'))}" aria-pressed="${ed.outline}">${esc(t('大纲'))}</button>`,
-        `<button class="wt text" data-g="ed-extra" data-wact="ed-demo" aria-label="${esc(t('演示'))}" data-tip="${esc(t('演示模式 ⌘⇧P'))}">${esc(t('演示'))}</button>`,
+        `<div class="seg inbar" role="group" aria-label="${esc(t('编辑方式'))}">${modeButton('edit', I.pencil, t('编辑'))}${modeButton('preview', I.eye, t('预览'))}${modeButton('live', I.bolt, t('实时'))}</div>`,
+        `<button class="wt" data-g="ed-extra" data-wact="ed-outline" aria-label="${esc(t('大纲'))}" data-tip="${esc(t('大纲'))}" aria-pressed="${ed.outline}">${I.outline}</button>`,
+        `<button class="wt" data-g="ed-extra" data-wact="ed-demo" aria-label="${esc(t('演示'))}" data-tip="${esc(t('演示模式 ⌘⇧P'))}">${I.present}</button>`,
       )
     : '';
   return toolbarGroup('ed-file', save, format) + view;
@@ -458,7 +458,7 @@ function panelToolsHTML(c: ToolbarCtx): string {
     const exportTip = t('导出当前这一份（⌘S）');
     return toolbarGroup(
       'result',
-      `<button class="wt text" data-wact="result-export" aria-label="${esc(exportTip)}" data-tip="${esc(exportTip)}">${I.down}${esc(t('导出…'))}</button>`,
+      `<button class="wt" data-wact="result-export" aria-label="${esc(exportTip)}" data-tip="${esc(exportTip)}">${I.down}</button>`,
       `<button class="wt" data-wact="result-copy" aria-label="${esc(t('复制全文'))}" data-tip="${esc(t('复制全文'))}">${I.copy}</button>`,
       `<button class="wt" data-wact="result-reveal" aria-label="${esc(t('在 Finder 中显示源文件'))}" data-tip="${esc(t('在 Finder 中显示源文件'))}">${I.folder}</button>`,
     );
@@ -466,7 +466,7 @@ function panelToolsHTML(c: ToolbarCtx): string {
   if (c.page.kind === 'sessions') {
     return toolbarGroup(
       'sessions',
-      `<button class="wt text" data-wact="sessnew" aria-label="${esc(t('新会话'))}" data-tip="${esc(t('新会话'))}">${I.plus}${esc(t('新会话'))}</button>`,
+      `<button class="wt" data-wact="sessnew" aria-label="${esc(t('新会话'))}" data-tip="${esc(t('新会话'))}">${I.plus}</button>`,
     );
   }
   return '';
