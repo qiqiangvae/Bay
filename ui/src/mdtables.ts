@@ -1,4 +1,4 @@
-import { EditorState, StateField, type ChangeSet, type Range } from '@codemirror/state';
+import { EditorState, StateField, type ChangeSet, type Range, type TransactionSpec } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view';
 import { t } from './i18n';
 import { showMenu } from './menus';
@@ -126,8 +126,11 @@ function commit(view: EditorView, cell: Cell, typed: string): boolean {
   return true;
 }
 
+/** 结构操作只读文档、只派发事务：真视图和测试里的假视图都能用。 */
+type TableHost = { state: EditorState; dispatch: (spec: TransactionSpec) => void };
+
 /** 结构操作：按当前文档里那几行重算，再整块换掉；光标留在原处（在表外，所以保持渲染态）。 */
-function applyRows(view: EditorView, table: Table, change: (rows: string[]) => string[]): void {
+function applyRows(view: TableHost, table: Table, change: (rows: string[]) => string[]): void {
   // 行号比绝对位置稳：单元格提交不会增删行，所以菜单点下去时用旧 widget 的行号也还准。
   const first = Math.max(1, Math.min(table.firstLine, view.state.doc.lines));
   const last = Math.max(first, Math.min(table.lastLine, view.state.doc.lines));
@@ -137,6 +140,18 @@ function applyRows(view: EditorView, table: Table, change: (rows: string[]) => s
   const next = change(rows);
   if (next.join('\n') === rows.join('\n')) return;
   view.dispatch({ changes: { from, to, insert: next.join('\n') }, userEvent: 'input.table' });
+}
+
+/**
+ * ⌘↵：光标所在行在表里就在它下面补一行空行，不在表里就不接管（别的键位照常）。
+ * 表头 / 分隔行落在第一行表体之前，与右键「下方插入行」同一个落点。
+ */
+export function insertRowBelow(view: TableHost): boolean {
+  const line = view.state.doc.lineAt(view.state.selection.main.head).number;
+  const table = tablesOf(view.state).find((one) => line >= one.firstLine && line <= one.lastLine);
+  if (!table) return false;
+  applyRows(view, table, (rows) => insertRow(rows, Math.max(line - table.firstLine, 1)));
+  return true;
 }
 
 const ALIGN_LABEL: Record<TableAlign, string> = { left: '左', center: '中', right: '右' };
@@ -176,7 +191,12 @@ class TableWidget extends WidgetType {
       el.textContent = cell.raw;
     });
     el.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') {
+      if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+        // ⌘↵：先提交这一格，再按所在行补一行——实时态光标进不了源码，这里是它的落点。
+        event.preventDefault();
+        el.blur();
+        applyRows(view, this.table, (rows) => insertRow(rows, Math.max(row, 1)));
+      } else if (event.key === 'Enter') {
         event.preventDefault();
         el.blur();
       } else if (event.key === 'Escape') {
@@ -194,7 +214,8 @@ class TableWidget extends WidgetType {
 
   /**
    * 右键菜单：本列对齐、加删行列。位置用指针坐标，菜单自己会翻边。
-   * 表头 / 分隔行（`row` 0、1）不提供删行；表头右键的「下方插入行」落在第一行表体之前。
+   * 表头 / 分隔行（`row` 0、1）不提供删行，也无处「上方插入行」；表头的「下方插入行」落在第一行表体之前。
+   * 四个插入项都带个数框：移到那一行直接敲数字回车就是插那么多，不敲就是 1。
    */
   private showStructure(view: EditorView, row: number, col: number, x: number, y: number): void {
     const align = this.table.aligns[col] ?? 'left';
@@ -206,12 +227,22 @@ class TableWidget extends WidgetType {
         act: () => applyRows(view, this.table, (rows) => cycleAlign(rows, col)),
       },
       { sep: true as const },
-      { label: t('下方插入行'), act: () => applyRows(view, this.table, (rows) => insertRow(rows, after)) },
+      ...(body
+        ? [
+            {
+              label: t('上方插入行'),
+              count: 1,
+              act: (n?: number) => applyRows(view, this.table, (rows) => insertRow(rows, row - 1, n)),
+            },
+          ]
+        : []),
+      { label: t('下方插入行'), count: 1, act: (n?: number) => applyRows(view, this.table, (rows) => insertRow(rows, after, n)) },
       ...(body
         ? [{ label: t('删除本行'), act: () => applyRows(view, this.table, (rows) => deleteRow(rows, row)) }]
         : []),
       { sep: true as const },
-      { label: t('右侧插入列'), act: () => applyRows(view, this.table, (rows) => insertColumn(rows, col)) },
+      { label: t('左侧插入列'), count: 1, act: (n?: number) => applyRows(view, this.table, (rows) => insertColumn(rows, col - 1, n)) },
+      { label: t('右侧插入列'), count: 1, act: (n?: number) => applyRows(view, this.table, (rows) => insertColumn(rows, col, n)) },
       ...(this.table.head.length > 1
         ? [{ label: t('删除本列'), act: () => applyRows(view, this.table, (rows) => deleteColumn(rows, col)) }]
         : []),

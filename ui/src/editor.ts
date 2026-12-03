@@ -58,7 +58,7 @@ import { forgetImages, isImageFile } from './mdimg';
 import { bytesToBase64, imageRef, markdownDest, pastedImage, type PastedImage } from './mdpaste';
 import { formatMarkdown } from './mdformat';
 import { charCount, outlineOf } from './mdoutline';
-import { tableField } from './mdtables';
+import { insertRowBelow, tableField } from './mdtables';
 import { paneChromeHTML } from './panehead';
 import { store, toFsError, ws } from './state';
 import { defaultEditorMode as modeFor, HIGHLIGHT_LABEL, highlightKind, isJsonName, isMarkdownName, type HighlightKind } from './textfile';
@@ -489,6 +489,8 @@ function editKeymap(doc: EditorDoc): Extension {
           },
         },
         { key: 'Backspace', run: deleteMarkupBackward },
+        // 光标在表里就补一行空行；不在表里让给别人（⌘↵ 本来没有别的归属）。
+        { key: 'Mod-Enter', run: insertRowBelow },
         { key: 'Mod-b', run: editCommand((state) => toggleInline(state, '**')) },
         // ⌘I 是通用编辑器的「选父语法节点」，斜体让到 ⇧⌘I。
         { key: 'Shift-Mod-i', run: editCommand((state) => toggleInline(state, '*')) },

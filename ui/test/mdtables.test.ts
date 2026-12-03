@@ -1,7 +1,7 @@
-import { EditorState, type Text } from '@codemirror/state';
+import { EditorState, type Text, type TransactionSpec } from '@codemirror/state';
 import { EditorView, type DecorationSet } from '@codemirror/view';
 import { describe, expect, it } from 'vitest';
-import { tableField } from '../src/mdtables';
+import { insertRowBelow, tableField } from '../src/mdtables';
 
 const DOC = ['# 标题', '', '| 事件 | 做法 |', '| --- | --- |', '| 停 800ms | 存盘 |', '', '尾巴'].join('\n');
 
@@ -76,5 +76,37 @@ describe('表格跟着正文改动走', () => {
     // 在 front matter 后面补一张真表才该出现。
     state = state.update({ changes: { from: doc.length, insert: '\n| a | b |\n| --- | --- |' } }).state;
     expect(blocks(state)).toHaveLength(1);
+  });
+});
+
+describe('⌘↵ 补一行', () => {
+  // 结构命令只读文档、只派发事务，所以喂一个假视图就够，不必起真的 EditorView。
+  const host = (doc: string, line: number) => {
+    const fake = {
+      state: EditorState.create({ doc, selection: { anchor: EditorState.create({ doc }).doc.line(line).from + 1 } }),
+      dispatch: (spec: TransactionSpec) => {
+        fake.state = fake.state.update(spec).state;
+      },
+    };
+    return fake;
+  };
+  const lines = (state: EditorState) => state.doc.toString().split('\n');
+
+  it('光标在表体行：补在它下面', () => {
+    const fake = host(DOC, 5);
+    expect(insertRowBelow(fake)).toBe(true);
+    expect(lines(fake.state)).toEqual(['# 标题', '', '| 事件 | 做法 |', '| --- | --- |', '| 停 800ms | 存盘 |', '|  |  |', '', '尾巴']);
+  });
+
+  it('光标在表头：补在第一行表体之前', () => {
+    const fake = host(DOC, 3);
+    expect(insertRowBelow(fake)).toBe(true);
+    expect(lines(fake.state)).toEqual(['# 标题', '', '| 事件 | 做法 |', '| --- | --- |', '|  |  |', '| 停 800ms | 存盘 |', '', '尾巴']);
+  });
+
+  it('不在表里就不接管，文档不动', () => {
+    const fake = host(DOC, 1);
+    expect(insertRowBelow(fake)).toBe(false);
+    expect(fake.state.doc.toString()).toBe(DOC);
   });
 });

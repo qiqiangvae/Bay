@@ -180,13 +180,14 @@ function rowText(cells: readonly string[]): string {
   return `| ${cells.join(' | ')} |`;
 }
 
-/** 加一列（插在 `after` 之后，0 基）；分隔行补 `---`，其余补空。 */
-export function insertColumn(rows: readonly string[], after: number): string[] {
+/** 加一列（插在 `after` 之后，0 基；`-1` 是插到最前）；分隔行补 `---`，其余补空。 */
+export function insertColumn(rows: readonly string[], after: number, count = 1): string[] {
   const head = cells(rows[0] ?? '');
-  if (after < 0 || after >= head.length) return [...rows];
+  if (after < -1 || after >= head.length) return [...rows];
+  const blanks = Math.max(1, Math.trunc(count));
   return rows.map((row, index) => {
     const list = cells(row);
-    list.splice(after + 1, 0, index === 1 ? '---' : '');
+    list.splice(after + 1, 0, ...Array.from({ length: blanks }, () => (index === 1 ? '---' : '')));
     return rowText(list);
   });
 }
@@ -202,11 +203,12 @@ export function deleteColumn(rows: readonly string[], index: number): string[] {
   });
 }
 
-/** 在 `after` 这一行之后加一行空行（调用方保证 after >= 1 且落在表内）。 */
-export function insertRow(rows: readonly string[], after: number): string[] {
+/** 在 `after` 这一行之后加 `count` 行空行（调用方保证 after >= 1 且落在表内）。 */
+export function insertRow(rows: readonly string[], after: number, count = 1): string[] {
   const cols = cells(rows[0] ?? '').length;
   const next = [...rows];
-  next.splice(after + 1, 0, rowText(Array.from({ length: cols }, () => '')));
+  const blanks = Array.from({ length: Math.max(1, Math.trunc(count)) }, () => rowText(Array.from({ length: cols }, () => '')));
+  next.splice(after + 1, 0, ...blanks);
   return next;
 }
 

@@ -113,6 +113,22 @@ describe('表格结构', () => {
     expect(insertRow(TABLE, 2)).toEqual([...TABLE, '|  |  |']);
   });
 
+  it('一次加几行 / 几列', () => {
+    expect(insertRow(TABLE, 1, 3)).toEqual([
+      '| 名称 | 值 |',
+      '| :--- | ---: |',
+      '|  |  |',
+      '|  |  |',
+      '|  |  |',
+      '| a | 1 |',
+    ]);
+    expect(insertColumn(TABLE, 0, 2)).toEqual(['| 名称 |  |  | 值 |', '| :--- | --- | --- | ---: |', '| a |  |  | 1 |']);
+  });
+
+  it('左侧插入列用 -1 落在最前，分隔行补 ---', () => {
+    expect(insertColumn(TABLE, -1)).toEqual(['|  | 名称 | 值 |', '| --- | :--- | ---: |', '|  | a | 1 |']);
+  });
+
   it('删行只删表体，表头与分隔行留着', () => {
     expect(deleteRow(TABLE, 2)).toEqual(TABLE.slice(0, 2));
     expect(deleteRow(TABLE, 1)).toEqual(TABLE);

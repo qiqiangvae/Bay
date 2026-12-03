@@ -1400,6 +1400,9 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .mi .ck { flex: none; width: 10px; font-size: 11px; text-align: center; }
 .mi .hint { flex: none; margin-left: auto; padding-left: 18px; max-width: 150px; overflow: hidden; text-overflow: ellipsis; color: var(--dim); font-size: 11px; }
 .mi .arrow { flex: none; padding-left: 1px; color: var(--dim); font-size: 11px; }
+/* 菜单里的个数框：焦点落在这一行时它就在手上，敲数字覆盖掉初值，回车确认。 */
+.mi .mi-num { flex: none; width: 34px; height: 19px; margin-left: auto; padding: 0 4px; text-align: right; border: 0.5px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--text); font: inherit; font-size: 11px; font-variant-numeric: tabular-nums; outline: none; cursor: text; }
+.mi[data-focus] .mi-num { border-color: rgba(255, 255, 255, 0.42); background: rgba(255, 255, 255, 0.16); color: #fff; }
 .mi .mic { flex: none; display: flex; align-items: center; justify-content: center; width: 16px; height: 16px; }
 .mi .mic img { width: 16px; height: 16px; border-radius: 4px; display: block; }
 /* 配色子菜单的色点：11px 圆点，浅色底上压一圈极淡的描边。 */
@@ -2043,7 +2046,9 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 .cm-md-table-src { position: absolute; top: -15px; right: 6px; padding: 1px 7px; border: 0.5px solid var(--line); border-radius: 5px; background: var(--list); color: var(--dim); font: inherit; font-size: calc(var(--ed-fs, 13px) - 2.5px); cursor: default; opacity: 0; transition: opacity var(--d1) var(--ease); }
 .cm-md-table:hover .cm-md-table-src, .cm-md-table-src:focus-visible { opacity: 1; }
 .cm-md-table table { border-collapse: collapse; width: 100%; font-size: calc(var(--ed-fs, 13px) - 0.5px); }
-.cm-md-table th, .cm-md-table td { text-align: left; padding: 6px 10px; border-bottom: 0.5px solid var(--line); }
+.cm-md-table th, .cm-md-table td { text-align: left; padding: 6px 10px; border-bottom: 0.5px solid var(--line); border-right: 0.5px solid var(--line); }
+/* 网格只到单元格之间：最后一列不带竖线，否则和外框那条 0.5px 叠成 1px。 */
+.cm-md-table th:last-child, .cm-md-table td:last-child { border-right: 0; }
 .cm-md-table th { font-weight: 600; background: var(--bg-head); font-size: calc(var(--ed-fs, 13px) - 1.5px); color: var(--dim); }
 .cm-md-table tr:last-child td { border-bottom: 0; }
 .cm-md-table code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: calc(var(--ed-fs, 13px) - 1.5px); background: var(--code-bg); border-radius: 4px; padding: 1px 3px; }
