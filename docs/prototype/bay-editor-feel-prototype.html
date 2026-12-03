@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 编辑页手感打磨（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{min-height:100%}
+body{
+  margin:0;padding:18px 22px 40px;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:#fff;-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1200px 700px at 8% 4%,#26332d 0%,transparent 58%),
+    radial-gradient(900px 600px at 94% 96%,#222c33 0%,transparent 62%),
+    linear-gradient(155deg,#101418,#1b2126 55%,#14181c);
+}
+/* 令牌抄 ui/src/style.css */
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --list:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#1f8f81; --danger:#d70015;
+  --chip:rgba(0,0,0,.055); --accent-soft:rgba(31,143,129,.13);
+  --seg-fill:rgba(0,0,0,.075);
+  --code-bg:rgba(0,0,0,.045); --syn-mark:rgba(0,0,0,.34); --syn-link:#0b6a92;
+  --ok:#1c7a45; --shadow:0 24px 60px rgba(0,0,0,.42),0 0 0 .5px rgba(0,0,0,.28);
+  --ease:cubic-bezier(.2,.9,.3,1); --d1:110ms; --d2:160ms;
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#3fb6a8; --danger:#ff6961;
+  --chip:rgba(255,255,255,.09); --accent-soft:rgba(63,182,168,.2);
+  --seg-fill:rgba(255,255,255,.12);
+  --code-bg:rgba(255,255,255,.07); --syn-mark:rgba(255,255,255,.34); --syn-link:#63b6dd;
+  --ok:#5fce93; --shadow:0 30px 70px rgba(0,0,0,.6),0 0 0 .5px rgba(255,255,255,.14);
+}
+h1{color:#fff;font-size:15px;font-weight:600;margin:0 0 4px}
+.sub{color:rgba(255,255,255,.62);font-size:12px;margin:0 0 16px;line-height:1.75;max-width:78ch}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 16px}
+.tb{border:0.5px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#fff;
+  font:inherit;font-size:11.5px;padding:4px 10px;border-radius:6px;cursor:pointer}
+.tb:hover{background:rgba(255,255,255,.16)}
+.tb[aria-pressed=true]{background:rgba(63,182,168,.26);border-color:rgba(63,182,168,.5)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(420px,1fr));gap:16px;align-items:start}
+.card{background:var(--bg);border-radius:12px;box-shadow:var(--shadow);overflow:hidden;display:flex;flex-direction:column;min-height:0}
+.card>h2{margin:0;padding:9px 12px;font-size:11.5px;font-weight:600;color:var(--dim);
+  background:var(--bg-head);border-bottom:0.5px solid var(--line);display:flex;align-items:center;gap:8px}
+.card>h2 .tag{font-size:10.5px;font-weight:400;color:var(--dim);background:var(--chip);border-radius:5px;padding:1px 6px}
+.card>h2 .tag.accent{color:var(--accent);background:var(--accent-soft)}
+.hint{color:rgba(255,255,255,.5);font-size:11.5px;margin:6px 2px 0;line-height:1.7}
+
+/* ---- 面板骨架 ---- */
+.pane{display:flex;flex-direction:column;min-height:0;background:var(--bg)}
+.pbar{display:flex;align-items:center;gap:6px;padding:0 10px;height:36px;border-bottom:0.5px solid var(--line);background:var(--bg-head)}
+.crumb{color:var(--dim);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crumb.cur{color:var(--text)}
+.sep{color:var(--dim);opacity:.5}
+.tools{margin-left:auto;display:flex;align-items:center;gap:5px;flex:none}
+.pb{height:24px;padding:0 8px;border:0.5px solid var(--line);background:var(--list);color:var(--text);
+  font:inherit;font-size:11px;border-radius:5px;cursor:default}
+.pb:disabled{color:var(--dim);opacity:.5}
+.pb.pri{background:var(--accent);border-color:transparent;color:#fff}
+/* 分段：外圈 0.5px 描边、内 1px 内距 → 选中档的圆角 = 7 - 1 = 6 */
+.seg{display:flex;gap:1px;flex:none;padding:1px;border-radius:7px;background:transparent;box-shadow:inset 0 0 0 .5px var(--line)}
+.seg button{position:relative;height:24px;min-width:32px;padding:0 10px;border:0;border-radius:6px;background:transparent;color:var(--text);font:inherit;font-size:11.5px;cursor:default}
+.seg button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.seg button.on{background:var(--seg-fill);font-weight:500}
+/* 签名细节：当前那一档贴底一道 1.5px 强调色，只有它在说话 */
+.seg button.on::after{content:"";position:absolute;left:6px;right:6px;bottom:1px;height:1.5px;border-radius:1px;background:var(--accent)}
+
+/* ---- 正文（按实时态的渲染口径）---- */
+.body{flex:1;padding:16px 24px 40px;overflow:auto}
+.md{max-width:760px;font-size:13px;line-height:1.75;color:var(--text)}
+.md h1{font-size:21px;line-height:1.4;font-weight:650;letter-spacing:-.2px;margin:0 0 8px;padding-top:6px;color:var(--text)}
+.md h2{font-size:17px;line-height:1.45;font-weight:650;margin:18px 0 6px;color:var(--text)}
+.md p{margin:0 0 10px}
+.md strong{font-weight:650}
+.md .code{background:var(--code-bg);border-radius:4px;padding:1px 5px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+.md .link{color:var(--syn-link);text-decoration:none;border-bottom:0.5px solid color-mix(in srgb,var(--syn-link) 40%,transparent)}
+.md ul{margin:0 0 10px;padding-left:22px}
+.md li{margin:2px 0}
+.md li.task{list-style:none;position:relative;padding-left:2px}
+.md li.task .box{position:absolute;left:-20px;top:5px;width:13px;height:13px;border-radius:3.5px;border:0.5px solid var(--line);background:var(--list)}
+.md li.task .box.done::after{content:"";position:absolute;left:3px;top:-1px;width:6px;height:10px;border-right:1.5px solid var(--dim);border-bottom:1.5px solid var(--dim);transform:rotate(42deg);opacity:.9}
+.md .quote{border-left:2.5px solid var(--line);color:var(--dim);padding:2px 0 2px 10px;margin:0 0 12px}
+/* 表格按实时态的块级渲染：整块一张 HTML 表，不露管道符 */
+.md table{border-collapse:collapse;width:100%;margin:6px 0 14px;font-size:12.5px}
+.md th,.md td{border:0.5px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+.md th{background:var(--bg-head);font-weight:600;color:var(--dim);font-size:11.5px}
+.md td.num{text-align:right;font-variant-numeric:tabular-nums}
+/* 源码态的标记：颜色淡，不改字宽（能看见自己选了什么） */
+.mk{color:var(--syn-mark);font-weight:400;font-family:ui-monospace,Menlo,monospace;font-size:12px}
+
+/* ---- 右下角「?」 ---- */
+.help{position:absolute;right:16px;bottom:16px;width:24px;height:24px;display:grid;place-items:center;
+  border:0.5px solid var(--line);border-radius:50%;background:var(--bg);color:var(--dim);font-size:11.5px;line-height:1;
+  box-shadow:0 2px 6px rgba(0,0,0,.06)}
+.help:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.host{position:relative;display:flex;flex:1;min-height:0}
+
+/* ---- 应用底栏（全应用那一条 22px 状态行）---- */
+.sline{display:flex;align-items:center;gap:8px;height:22px;padding:0 10px;background:var(--bg-head);border-top:0.5px solid var(--line);
+  color:var(--dim);font-size:11px;white-space:nowrap;overflow:hidden}
+.sline .identity{color:var(--text);font-weight:500;display:flex;align-items:center;gap:5px;flex:none}
+.sline .right{margin-left:auto;display:flex;gap:10px;opacity:.8;flex:none}
+.sline .n{font-variant-numeric:tabular-nums}
+.sline .dot{width:5px;height:5px;border-radius:50%;background:var(--dim);flex:none}
+.sline .dot.dirty{background:var(--accent)}
+.sline .dot.ok{background:var(--ok)}
+.sline .st{font-weight:500}
+.sline .st.dirty{color:var(--accent)}
+.sline .st.ok{color:var(--ok)}
+.sline .parts{display:flex;align-items:center;gap:6px;min-width:0;overflow:hidden}
+
+.note{border-top:0.5px solid var(--line);padding:10px 12px;background:var(--bg-head);color:var(--dim);font-size:11.5px;line-height:1.7}
+.note b{color:var(--text);font-weight:600}
+.note .row{display:flex;gap:8px}
+.note .n{flex:none;width:16px;height:16px;border-radius:8px;background:var(--chip);color:var(--text);font-size:10.5px;display:grid;place-items:center;margin-top:2px}
+
+/* 改前：选中档只有底色、正文内边距更挤、状态数字不对齐、帮助键是裸文字 */
+.before .seg button.on::after{display:none}
+.before .sline .n{font-variant-numeric:normal}
+.before .sline .dot{display:none}
+.before .sline .st.dirty{color:var(--dim);font-weight:400}
+.before .help{border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--text);font-size:12px;font-weight:600}
+.before .body{padding:12px 16px 40px}
+.before .tools{gap:5px}
+
+[data-measure] .tools{outline:1px dashed rgba(255,159,10,.55);outline-offset:3px}
+[data-measure] .seg button.on{outline:1px dashed rgba(255,159,10,.8);outline-offset:-2px}
+[data-measure] .sline{outline:1px dashed rgba(255,159,10,.55)}
+[data-measure] .body{outline:1px dashed rgba(255,159,10,.35);outline-offset:-1px}
+
+@media (max-width:920px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<h1>Bay · 编辑页手感打磨（PROTOTYPE）</h1>
+<p class="sub">
+  一轮只动编辑页的「周边」——三段切换、工具区、状态行、帮助键、正文内边距，不改三态本身、不改布局、不给正文加装饰。
+  左边是现在，右边是改过之后。下面两条控件各看一遍：明暗两套都要成立，「测量」会把这次真正动过的地方框出来。
+</p>
+<div class="bar">
+  <button class="tb" id="theme">切到暗色</button>
+  <button class="tb" id="measure" aria-pressed="false">显示测量</button>
+  <button class="tb" id="solo" aria-pressed="false">只看改后</button>
+</div>
+
+<div class="grid" id="grid">
+  <!-- ============ 改前 ============ -->
+  <div class="card before">
+    <h2>改前 <span class="tag">当前 main</span></h2>
+    <div class="pane">
+      <div class="pbar">
+        <span class="crumb">~/笔记</span><span class="sep">›</span><span class="crumb cur">周报.md</span>
+        <div class="tools">
+          <button class="pb">保存</button>
+          <span class="seg"><button>编辑</button><button>预览</button><button class="on">实时</button></span>
+          <button class="pb">大纲</button>
+          <button class="pb">演示</button>
+        </div>
+      </div>
+      <div class="host">
+        <div class="body">
+          <div class="md">
+            <h1>第 48 周：搜索剪枝收尾</h1>
+            <p>这周把搜索的过滤规则收干净了：默认跳过 <span class="code">node_modules</span> 一类的依赖目录，规则可以在设置里改，<strong>不认识的目录一律不猜</strong>。</p>
+            <h2>本周做完的</h2>
+            <ul>
+              <li class="task"><span class="box done"></span>忽略引擎换成 ripgrep 那套，<span class="code">.bayignore</span> 再叠一层</li>
+              <li class="task"><span class="box"></span>搜索浮层的连按窗口从 400ms 收到 250ms</li>
+              <li class="task"><span class="box"></span>补一页 <span class="link">过滤规则的说明</span></li>
+            </ul>
+            <div class="quote">剪枝不是少搜，是先知道哪些地方根本不用去。</div>
+            <table>
+              <thead><tr><th>面板区</th><th>面板</th><th>搜索耗时</th></tr></thead>
+              <tbody>
+                <tr><td>左</td><td>3</td><td class="num">412 ms</td></tr>
+                <tr><td>中</td><td>1</td><td class="num">96 ms</td></tr>
+                <tr><td>右</td><td>2</td><td class="num">1 204 ms</td></tr>
+              </tbody>
+            </table>
+            <p>光标停在下面这一行，这一行露源码：<span class="mk">**</span>收尾那颗星<span class="mk">**</span>后面直接接汉字也算加粗<span class="mk">。</span></p>
+          </div>
+        </div>
+        <button class="help">?</button>
+      </div>
+      <div class="sline">
+        <span class="identity">▤ 周报.md</span>
+        <span class="parts"><span>Markdown</span><span>·</span><span>UTF-8</span><span>·</span><span>LF</span><span>·</span><span>128 行</span><span>·</span><span>2 043 字</span><span>·</span><span>12:36</span><span>·</span><span class="st dirty">未保存</span></span>
+        <span class="right"><span>工作</span><span>3 面板</span></span>
+      </div>
+    </div>
+    <div class="note">
+      <div class="row"><span class="n">1</span><span>三段切换里「实时」只有一层 7.5% 的底色，跟旁边两档差得太少，扫一眼分不出现在是哪一态。</span></div>
+      <div class="row"><span class="n">2</span><span>行数、字数、光标位置用的是等比数字，光标一动数字宽度就变，整条状态行跟着抖。</span></div>
+      <div class="row"><span class="n">3</span><span>「未保存」和「已保存」长得一样，状态得靠读字。</span></div>
+      <div class="row"><span class="n">4</span><span>右下角那枚「?」是一颗裸文字，压在正文上没有边界，看着像内容的一部分。</span></div>
+      <div class="row"><span class="n">5</span><span>正文内边距 12 / 16，工具区 5px 步进——都不在 4 的刻度上。</span></div>
+    </div>
+  </div>
+
+  <!-- ============ 改后 ============ -->
+  <div class="card after">
+    <h2>改后 <span class="tag accent">建议</span></h2>
+    <div class="pane">
+      <div class="pbar">
+        <span class="crumb">~/笔记</span><span class="sep">›</span><span class="crumb cur">周报.md</span>
+        <div class="tools">
+          <button class="pb">保存</button>
+          <span class="seg"><button>编辑</button><button>预览</button><button class="on">实时</button></span>
+          <button class="pb">大纲</button>
+          <button class="pb">演示</button>
+        </div>
+      </div>
+      <div class="host">
+        <div class="body">
+          <div class="md">
+            <h1>第 48 周：搜索剪枝收尾</h1>
+            <p>这周把搜索的过滤规则收干净了：默认跳过 <span class="code">node_modules</span> 一类的依赖目录，规则可以在设置里改，<strong>不认识的目录一律不猜</strong>。</p>
+            <h2>本周做完的</h2>
+            <ul>
+              <li class="task"><span class="box done"></span>忽略引擎换成 ripgrep 那套，<span class="code">.bayignore</span> 再叠一层</li>
+              <li class="task"><span class="box"></span>搜索浮层的连按窗口从 400ms 收到 250ms</li>
+              <li class="task"><span class="box"></span>补一页 <span class="link">过滤规则的说明</span></li>
+            </ul>
+            <div class="quote">剪枝不是少搜，是先知道哪些地方根本不用去。</div>
+            <table>
+              <thead><tr><th>面板区</th><th>面板</th><th>搜索耗时</th></tr></thead>
+              <tbody>
+                <tr><td>左</td><td>3</td><td class="num">412 ms</td></tr>
+                <tr><td>中</td><td>1</td><td class="num">96 ms</td></tr>
+                <tr><td>右</td><td>2</td><td class="num">1 204 ms</td></tr>
+              </tbody>
+            </table>
+            <p>光标停在下面这一行，这一行露源码：<span class="mk">**</span>收尾那颗星<span class="mk">**</span>后面直接接汉字也算加粗<span class="mk">。</span></p>
+          </div>
+        </div>
+        <button class="help">?</button>
+      </div>
+      <div class="sline">
+        <span class="identity">▤ 周报.md</span>
+        <span class="parts"><span>Markdown</span><span>·</span><span>UTF-8</span><span>·</span><span>LF</span><span>·</span><span class="n">128</span> 行<span>·</span><span class="n">2 043</span> 字<span>·</span><span class="n">12:36</span><span>·</span><span class="st dirty"><span class="dot dirty"></span>未保存</span></span>
+        <span class="right"><span>工作</span><span>3 面板</span></span>
+      </div>
+    </div>
+    <div class="note">
+      <div class="row"><span class="n">1</span><span><b>当前态贴底一道 1.5px 强调色</b>（左右各留 6）。底色照旧在，只是多一个「现在在这」的记号；不新增按钮、不换控件形态。</span></div>
+      <div class="row"><span class="n">2</span><span><b>状态行数字等宽</b>（<span class="mk">font-variant-numeric: tabular-nums</span>），并用 5px 状态点区分已保存 / 未保存，颜色取自现有 <span class="mk">--ok</span> / <span class="mk">--accent</span>。</span></div>
+      <div class="row"><span class="n">3</span><span><b>帮助键收成一枚 24px 圆形发丝边</b>，悬停 / 聚焦才亮强调色，不再直接压在正文上。</span></div>
+      <div class="row"><span class="n">4</span><span><b>间距回到 4 的刻度</b>：正文内边距 16 / 24，工具区步进 4 与 6 两档，分段内距 1、圆角 7 → 6（嵌套半径对得上）。</span></div>
+      <div class="row"><span class="n">5</span><span><b>标记收放不做动画</b>：现在 CSS 对 <span class="mk">font-size</span> 做了 160ms 过渡，光标每挪一行都会触发一次换行重排；这一条改了看不见，但打字不再抖（原型里看不出差别，所以写在这里）。</span></div>
+    </div>
+  </div>
+</div>
+
+<h1 style="margin-top:26px">口径</h1>
+<p class="sub" style="max-width:none">
+  <b style="color:#fff">方向</b>：安静、准确、手上不飘；世界是纸与墨，叠在 Finder 的毛玻璃上；正文本身就是亮点，周围不抢色；
+  签名是「当前态那道细底线」。<br>
+  <b style="color:#fff">不动</b>：三态与标记露出的逻辑、面板 / 标签结构、键位归属、显式存盘与冲突条、Rust 侧命令。<br>
+  <b style="color:#fff">待拍板</b>：① 底线用强调色还是只用一道深一档的中性色（强调色更明确，但在「实时」这种非操作态上用色，要接受它一直亮着）；
+  ② 状态行加状态点会不会让本来只有一行字的底栏变吵；③ 帮助键要不要连同位置（右下角 16px）一起动。
+</p>
+<script>
+const root = document.documentElement;
+document.getElementById('theme').addEventListener('click', (e) => {
+  const dark = root.dataset.theme !== 'dark';
+  root.dataset.theme = dark ? 'dark' : 'light';
+  e.currentTarget.textContent = dark ? '切到亮色' : '切到暗色';
+});
+document.getElementById('measure').addEventListener('click', (e) => {
+  const on = document.body.hasAttribute('data-measure');
+  document.body.toggleAttribute('data-measure', !on);
+  e.currentTarget.setAttribute('aria-pressed', String(!on));
+});
+document.getElementById('solo').addEventListener('click', (e) => {
+  const solo = !e.currentTarget.matches('[aria-pressed=true]');
+  e.currentTarget.setAttribute('aria-pressed', String(solo));
+  document.querySelector('.before').style.display = solo ? 'none' : '';
+});
+</script>
+</body>
+</html>
