@@ -48,6 +48,15 @@ describe('formatMarkdown 的整理', () => {
     expect(formatMarkdown('   \n\n')).toBe('');
   });
 
+  it('列表项里的表原地对齐，4 空格缩进的管道块一个字节都不动', () => {
+    // 表在列表项里（2 格缩进）：对齐后仍在列表项里，列数还是两列。
+    const inList = '- 项\n  | a | b |\n  | --- | --- |\n  | 1 | 2 |\n';
+    expect(formatMarkdown(inList)).toBe('- 项\n  | a   | b   |\n  | --- | --- |\n  | 1   | 2   |\n');
+    // 4 空格在 markdown 里是缩进代码块：不当表，也就不会被抹掉缩进、多出一列。
+    const code = '    | a | b |\n    | --- | --- |\n    | 1 | 2 |\n';
+    expect(formatMarkdown(code)).toBe(code);
+  });
+
   it('幂等：整理过的再做一次不变', () => {
     const once = formatMarkdown('* 一  \n\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n');
     expect(isFormatted(once)).toBe(true);
@@ -90,6 +99,14 @@ describe('formatTable', () => {
 
   it('只有一行（缺分隔行）不算表', () => {
     expect(formatTable(['| a | b |'])).toEqual(['| a | b |']);
+  });
+
+  it('缩进在列表项里的表：缩进留着，列数不丢', () => {
+    expect(formatTable(['  | 名 | v |', '  | --- | --- |', '  | 中文 | 1 |'])).toEqual([
+      '  | 名   | v   |',
+      '  | ---- | --- |',
+      '  | 中文 | 1   |',
+    ]);
   });
 });
 

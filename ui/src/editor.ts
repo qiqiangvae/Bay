@@ -57,11 +57,12 @@ import { continueFence, insertLink, setHeading, toggleInline } from './mdedit';
 import { forgetImages, isImageFile } from './mdimg';
 import { bytesToBase64, imageRef, markdownDest, pastedImage, type PastedImage } from './mdpaste';
 import { formatMarkdown } from './mdformat';
+import { formatJsonText } from './jsonformat';
 import { charCount, outlineOf } from './mdoutline';
 import { insertRowBelow, tableField } from './mdtables';
 import { paneChromeHTML } from './panehead';
 import { store, toFsError, ws } from './state';
-import { defaultEditorMode as modeFor, HIGHLIGHT_LABEL, highlightKind, isMarkdownName, type HighlightKind } from './textfile';
+import { defaultEditorMode as modeFor, HIGHLIGHT_LABEL, highlightKind, isJsonName, isMarkdownName, type HighlightKind } from './textfile';
 import type { EditorMode, Page, TextFile } from './types';
 import { destOf } from './markdown';
 import { pageById, shellPageName } from './workspace';
@@ -1032,6 +1033,27 @@ export function resetEditorZoom(pageId: string): void {
 }
 
 /**
+ * 整篇替换之后把光标放回原来的行号与列号。格式化会重排表格与缩进，逐字符映射反而会跑偏，
+ * 行号 + 列号已经够用（ponytail: 不做字符级映射，够不到时才值得加 diff 级还原）。
+ */
+function cursorAfter(oldText: string, next: string, pos: number): { anchor: number } {
+  const head = oldText.slice(0, pos);
+  const line = head.split('\n').length;
+  const col = pos - head.lastIndexOf('\n') - 1;
+  const lines = next.split('\n');
+  const at = Math.min(line, lines.length);
+  const text = lines[at - 1] ?? '';
+  const offset = lines.slice(0, at - 1).reduce((n, one) => n + one.length + 1, 0);
+  return { anchor: offset + Math.min(col, text.length) };
+}
+
+/** 同一个入口按文件类型分派：JSON 重排缩进，Markdown 整理空白与表格。工具栏与面板菜单共用。 */
+export function formatDocument(pageId: string, path: string): void {
+  if (isJsonName(path)) formatJson(pageId);
+  else formatMarkdownDoc(pageId);
+}
+
+/**
  * Markdown 格式化：只做不改语义的整理（空白、列表标记、表格对齐），见 `mdformat.ts`。
  * 与 JSON 那条一样，改完就落盘——格式化的结果本来就该在盘上，不是一份待确认的草稿。
  */
@@ -1044,31 +1066,44 @@ export function formatMarkdownDoc(pageId: string): void {
     toast(t('已经是格式化过的样子'));
     return;
   }
-  doc.view.dispatch({ changes: { from: 0, to: doc.state.doc.length, insert: next }, userEvent: 'input.format' });
+  doc.view.dispatch({
+    changes: { from: 0, to: doc.state.doc.length, insert: next },
+    selection: cursorAfter(text, next, doc.state.selection.main.head),
+    userEvent: 'input.format',
+    scrollIntoView: true,
+  });
   void save(pageId);
   toast(t('格式化完成'));
 }
 
-/** JSON 格式化：解析得过才重排，解析不过一个字节都不动。 */
+/**
+ * JSON 格式化：`JSON.parse` 只用来判合法，重排走 `formatJsonText`——不重新序列化，
+ * 大整数、`1.0`、`1e400`、重复键都原样留着。
+ */
 export function formatJson(pageId: string): void {
   const doc = docs.get(pageId);
   if (!doc || doc.block) return;
   const text = doc.state.doc.toString();
-  let formatted: string;
   try {
-    formatted = `${JSON.stringify(JSON.parse(text), null, 2)}\n`;
+    JSON.parse(text);
   } catch (error) {
     // 解析失败只说事实，不写盘。
     const message = error instanceof Error ? error.message : String(error);
     toast(t('不是合法 JSON，文件没动：{msg}', { msg: message.replace(/^JSON\.parse: /, '').slice(0, 80) }));
     return;
   }
+  const formatted = formatJsonText(text);
   if (formatted === text) {
     toast(t('已经是格式化过的样子'));
     return;
   }
-  doc.view?.dispatch({ changes: { from: 0, to: doc.state.doc.length, insert: formatted } });
-  doc.state = (doc.view?.state ?? doc.state);
+  doc.view?.dispatch({
+    changes: { from: 0, to: doc.state.doc.length, insert: formatted },
+    selection: cursorAfter(text, formatted, doc.state.selection.main.head),
+    userEvent: 'input.format',
+    scrollIntoView: true,
+  });
+  doc.state = doc.view?.state ?? doc.state;
   void save(pageId);
   toast(t('格式化完成'));
 }
