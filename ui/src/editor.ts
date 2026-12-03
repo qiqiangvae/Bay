@@ -557,6 +557,7 @@ function modeExtension(doc: EditorDoc): Extension {
     return [
       decorationPlugin(false, dirOf(doc.path)),
       holdExtension(),
+      cjkDoubleClick(),
       tableField(false),
       frontMatterField(false),
       placeholder(t('开始输入…')),
@@ -573,6 +574,7 @@ function modeExtension(doc: EditorDoc): Extension {
     HEADING_FOLD,
     placeholder(t('开始输入…')),
     editKeymap(doc),
+    cjkDoubleClick(),
   ];
 }
 
@@ -861,7 +863,7 @@ function extensionsFor(doc: EditorDoc, pageId: string): Extension[] {
     indentOnInput(),
     languageOf(baseName(doc.path)),
     linkExtension(),
-    ...(isMarkdownName(baseName(doc.path)) ? [pasteImageExtension(doc), cjkDoubleClick()] : []),
+    ...(isMarkdownName(baseName(doc.path)) ? [pasteImageExtension(doc)] : []),
     modeOf.of(modeExtension(doc)),
   ];
 }
