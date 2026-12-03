@@ -476,18 +476,18 @@ function editCommand(make: (state: EditorState) => TransactionSpec | null) {
 }
 
 function editKeymap(doc: EditorDoc): Extension {
-  // markdown 里回车先看是不是刚敲完开头围栏：是就补一条收尾，否则照常续列表 / 换行。
-  const enter = isMarkdownName(doc.path)
-    ? (view: EditorView): boolean => {
-        const spec = continueFence(view.state);
-        if (!spec) return insertNewlineContinueMarkup(view);
-        view.dispatch(spec);
-        return true;
-      }
-    : null;
   const bulk = isMarkdownName(doc.path)
     ? [
-        { key: 'Enter', run: enter ?? insertNewlineContinueMarkup },
+        {
+          key: 'Enter',
+          run: (view: EditorView): boolean => {
+            // 先看是不是刚敲完开头围栏：是就补一条收尾，否则照常续列表 / 换行。
+            const spec = continueFence(view.state);
+            if (!spec) return insertNewlineContinueMarkup(view);
+            view.dispatch(spec);
+            return true;
+          },
+        },
         { key: 'Backspace', run: deleteMarkupBackward },
         { key: 'Mod-b', run: editCommand((state) => toggleInline(state, '**')) },
         // ⌘I 是通用编辑器的「选父语法节点」，斜体让到 ⇧⌘I。

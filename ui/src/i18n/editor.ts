@@ -102,6 +102,7 @@ const en: Record<string, string | [string, string]> = {
   '编辑页快捷键': 'Editor Shortcuts',
   '通用编辑': 'General Editing',
   '选下一个相同词': 'Next Match',
+  '围栏回车补收尾': 'Close fence on Enter',
   '加光标到上 / 下一行': 'Cursor Above / Below',
   '移动当前行': 'Move Line',
   '删除当前行': 'Delete Line',

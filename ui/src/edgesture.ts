@@ -170,13 +170,8 @@ export function cjkDoubleClick(): Extension {
         return EditorSelection.single(line.from + word!.to, atWord ? atWord.from : at);
       },
       update(update) {
-        if (update.docChanged) {
-          word = word && {
-            from: update.changes.mapPos(line.from + word.from, 1) - line.from,
-            to: update.changes.mapPos(line.from + word.to, -1) - line.from,
-          };
-        }
-        return true;
+        // 拖选途中文档变了就收手：这时按旧行号换算选区只会错位，交回 CodeMirror 更稳。
+        return !update.docChanged;
       },
     };
   });
