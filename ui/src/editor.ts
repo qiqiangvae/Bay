@@ -60,7 +60,7 @@ import { formatMarkdown } from './mdformat';
 import { formatJsonText } from './jsonformat';
 import { charCount, outlineOf } from './mdoutline';
 import { insertRowBelow, tableField } from './mdtables';
-import { paneChromeHTML } from './panehead';
+import { paneChromeHTML, paneGripHTML } from './panehead';
 import { store, toFsError, ws } from './state';
 import { defaultEditorMode as modeFor, HIGHLIGHT_LABEL, highlightKind, isJsonName, isMarkdownName, type HighlightKind } from './textfile';
 import type { EditorMode, Page, TextFile } from './types';
@@ -180,6 +180,7 @@ export function editorPaneHTML(page: Page): string {
   return `<section class="pane editor${focused}" data-pane="${page.id}">
       <div class="pathbar ed-bar">
         <div class="crumbs">${crumbHTML(page.path)}</div>
+        ${paneGripHTML()}
         <span class="ed-tools">${toolsInner(page.id)}</span>
       </div>
       <div class="ed-banner" hidden></div>

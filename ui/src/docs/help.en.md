@@ -8,7 +8,7 @@ The left column holds workspaces and tabs. **⇧⇧** is the global entry — pa
 
 Three things to remember first:
 
-- Panes can be split, maximized, and dragged into another pane group; closed tabs come back from **⌘⇧T**.
+- Panes can be split and maximized; drag a pane by the empty part of its header (right of the breadcrumbs) onto another pane to swap them (center) or dock beside it (edges). Closed tabs come back from **⌘⇧T**.
 - Right-click a tab and choose “Pin to Sidebar” to keep a directory around.
 - Close the window and open it again: workspaces, tabs, split ratios and scroll positions are all still there.
 

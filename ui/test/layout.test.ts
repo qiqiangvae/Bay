@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MIN_RATIO, balance, leafCount, normalizeGroups, paneIds, remap, removePane, setRatio, splitAt } from '../src/layout';
+import { MIN_RATIO, balance, dockPane, layoutMoved, leafCount, normalizeGroups, paneIds, remap, removePane, setRatio, splitAt, swapPages } from '../src/layout';
 import type { LayoutNode } from '../src/types';
 
 const pane = (id: string): LayoutNode => ({ type: 'pane', page: id });
@@ -110,5 +110,31 @@ describe('normalizeGroups', () => {
       'a',
     );
     expect(groups).toEqual([{ type: 'pane', page: 'a' }]);
+  });
+
+  // 面板头拖动：中间互换、四边停靠、原地不算落点。
+  it('swaps content and keeps the ratio in each slot', () => {
+    const tree: LayoutNode = { type: 'split', dir: 'row', ratio: 0.3, a: pane('a'), b: pane('b') };
+    expect(swapPages(tree, 'a', 'b')).toEqual({ type: 'split', dir: 'row', ratio: 0.3, a: pane('b'), b: pane('a') });
+  });
+
+  it('docks on the named side and rebalances by leaf count', () => {
+    const tree = split(split(pane('a'), pane('b')), pane('c'));
+    const left = dockPane(tree, 'c', 'b', 'left');
+    expect(paneIds(left as LayoutNode)).toEqual(['a', 'c', 'b']);
+    const top = dockPane(tree, 'a', 'c', 'top') as Extract<LayoutNode, { type: 'split' }>;
+    expect(paneIds(top)).toEqual(['b', 'a', 'c']);
+    // 三块按叶子数均分，而不是把某条缝留成 0.5 / 0.5。
+    expect(Math.abs(leafCount(top.a) / leafCount(top) - 1 / 3)).toBeLessThan(0.001);
+  });
+
+  it('refuses drops that move nothing', () => {
+    const tree = split(pane('a'), pane('b'));
+    expect(dockPane(tree, 'a', 'a', 'center')).toBeNull();
+    // 两块是邻居：摘出来再停靠回原侧，几何与顺序都没变。
+    const same = dockPane(tree, 'a', 'b', 'left') as LayoutNode;
+    expect(paneIds(same)).toEqual(['a', 'b']);
+    expect(layoutMoved(tree, same)).toBe(false);
+    expect(layoutMoved(tree, dockPane(tree, 'a', 'b', 'right') as LayoutNode)).toBe(true);
   });
 });

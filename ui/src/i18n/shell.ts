@@ -133,6 +133,13 @@ const en: Record<string, string | [string, string]> = {
   '已隐藏 {n} 块': '{n} hidden',
   '已隐藏 {n} 块面板：{names}——点一下显示全部': ['Hidden pane ({n}): {names} — click to show all', 'Hidden panes ({n}): {names} — click to show all'],
   '显示全部': 'Show All',
+  // 面板头拖动：抓手与落点
+  '拖动面板': 'Drag pane',
+  '互换': 'Swap',
+  '靠左': 'Left',
+  '靠右': 'Right',
+  '靠上': 'Top',
+  '靠下': 'Bottom',
 };
 
 export default en;
