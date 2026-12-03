@@ -42,19 +42,18 @@ function changelogEmptyHTML(): string {
 }
 
 /**
- * 一版更新日志的 HTML：头部自己排（版本 + 日期 + 最新标记），正文砍掉 GitHub 上那句
- * `## Bay x.y.z`（跟卡片头重复），标题 id 加版本前缀，几版同名的「新增 / 修复」才不会撞。
+ * 一版更新日志的 HTML：版本自己排成 h2（跟帮助的章节同级），正文砍掉 GitHub 上那句
+ * `## Bay x.y.z`（跟标题重复），版内「新增 / 修复」本来就是 h3，层级刚好落在版本下面；
+ * 标题 id 加版本前缀，几版同名的「新增 / 修复」才不会撞。
  */
-function versionCardHTML(note: ReleaseNote, latest: boolean): string {
+function versionSectionHTML(note: ReleaseNote, latest: boolean): string {
   const body = note.body.replace(/^\s*#{1,6}[^\n]*\n+/, '');
   return (
-    `<article class="vcard" id="rel-${esc(note.version)}">` +
-    `<div class="vhead"><span>v${esc(note.version)}</span>` +
+    `<h2 id="rel-${esc(note.version)}">v${esc(note.version)}` +
     (note.date ? `<span class="vdate">${esc(note.date)}</span>` : '') +
     (latest ? `<span class="vtag">${t('最新')}</span>` : '') +
-    `</div>` +
-    `<div class="vbody">${mdToHtml(body, { anchor: true, idPrefix: `v${note.version}-` })}</div>` +
-    `</article>`
+    `</h2>` +
+    mdToHtml(body, { anchor: true, idPrefix: `v${note.version}-` })
   );
 }
 
@@ -66,7 +65,7 @@ function docBody(doc: DocId): string {
       const foot =
         `<div class="dfoot"><a href="${esc(RELEASES_LIST)}">${t('更早的版本在 GitHub Releases')}</a>` +
         `<span class="dmuted">${t('这里保留最近 {n} 版。当前版本 v{version}。', { n: notes.length, version: esc(installedVersion() || t('未知')) })}</span></div>`;
-      return notes.map((note, index) => versionCardHTML(note, index === 0)).join('') + foot;
+      return notes.map((note, index) => versionSectionHTML(note, index === 0)).join('') + foot;
     }
     return changelogEmptyHTML();
   }

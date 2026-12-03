@@ -201,7 +201,9 @@ body { transition: color 140ms var(--ease); }
 .ws-dots-viewport { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; scroll-behavior: smooth; }
 .ws-dots-viewport::-webkit-scrollbar { display: none; }
 .ws-dots { display: flex; align-items: center; gap: 7px; margin: 0 auto; padding: 0 14px; }
-.sb-toggle { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--dim); cursor: default; padding: 0; }
+/* 与底栏那撮窗口控件同宽（.space-gear 28×26 / 圆角 5）：两处都是「窗口级动作」的图标键，
+   一个 26 一个 28 并排时不齐，箭头图标本身还都是 18。 */
+.sb-toggle { flex: none; width: 28px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--dim); cursor: default; padding: 0; }
 .sb-toggle:hover { background: var(--hover); color: var(--text); }
 .sb-toggle svg { width: 18px; height: 18px; display: block; }
 .ws-title { display: flex; align-items: center; justify-content: flex-start; gap: 8px; flex: 1; min-width: 0; height: 32px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font-size: 14px; font-weight: 600; cursor: default; }
@@ -242,11 +244,6 @@ body { transition: color 140ms var(--ease); }
 .tab-ghost.blocked { opacity: 0.55; filter: saturate(0.4); box-shadow: 0 0 0 1.5px rgba(215, 0, 21, 0.7), 0 10px 22px rgba(0, 0, 0, 0.2); }
 .tab-ghost.blocked::after { content: "不能跨区"; position: absolute; left: 6px; top: 50%; transform: translateY(-50%); height: 16px; padding: 0 5px; border-radius: 4px; font-size: 10px; line-height: 16px; color: #fff; background: rgba(215, 0, 21, 0.95); }
 body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
-.nav-item { display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 8px; border-radius: 6px; font-size: 12.5px; color: var(--text); min-width: 0; }
-.nav-item:hover { background: var(--hover); }
-.nav-item .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nav-item .sub { margin-left: auto; flex: none; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; color: var(--dim); }
-.nav-item .g { flex: none; color: var(--dim); }
 .page-item { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: 8px; font-size: 13px; color: var(--text); min-width: 0; position: relative; }
 .page-item:hover { background: var(--hover); }
 /* 面板区颜色只落成行底色；选中再把底色升一档、左缘加一条组色边，不整行反白 */
@@ -699,14 +696,9 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .dacts a:hover, .dfoot a:hover { text-decoration: underline; }
 .dmuted { color: var(--dim); font-size: 11.5px; }
 .dfoot { display: flex; flex-direction: column; gap: 4px; margin-top: 28px; padding-top: 12px; border-top: 0.5px solid var(--line); }
-/* 更新日志：一版一张卡，版本头自己排（正文里那句 `## Bay x.y.z` 已经砍掉）。 */
-.vcard { max-width: 640px; padding: 12px 15px 4px; border: 0.5px solid var(--line); border-radius: 10px; background: var(--list); }
-.vcard + .vcard { margin-top: 12px; }
-.vcard .vhead { display: flex; align-items: baseline; gap: 8px; font-size: 14px; font-weight: 600; letter-spacing: 0.2px; }
-.vcard .vdate { color: var(--dim); font-size: 11px; font-weight: 400; }
-.vcard .vtag { padding: 1px 6px; border-radius: 5px; background: var(--accent-soft); color: var(--accent); font-size: 10px; font-weight: 600; letter-spacing: 0.2px; }
-.vcard .vbody > :first-child { margin-top: 8px; }
-.vcard .vbody > :last-child { margin-bottom: 8px; }
+/* 更新日志：版本就是 h2，跟帮助的章节同一套排版；日期与「最新」跟在标题后面，不再单独包卡片。 */
+.doc h2 .vdate { color: var(--dim); font-size: 11.5px; font-weight: 400; margin-left: 8px; }
+.doc h2 .vtag { display: inline-block; margin-left: 8px; padding: 1px 6px; border-radius: 5px; background: var(--accent-soft); color: var(--accent); font-size: 10px; font-weight: 600; letter-spacing: 0.2px; vertical-align: 2px; }
 
 /* ===== 对话流 ===== */
 .chatline { max-width: 92%; padding: 7px 10px; border-radius: 9px; font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; word-break: break-word; }
@@ -1655,17 +1647,49 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   backdrop-filter: var(--glass-blur-lg);
   -webkit-backdrop-filter: var(--glass-blur-lg);
 }
-/* 组身是胶囊（圆角=半高），只换形状不换底色：按官方口径，容器的底≈与背景同色，
-   分组靠描边 + 留白，不靠填充。之前压 6% 黑（实测在材质上暗 5%），比官方的 0.8% 重太多，
-   组身会变成一块灰砖；现在只留 1.5% 做材质下的兜底，主要靠那圈描边。 */
+/* 组身是胶囊（圆角=半高）。玻璃里的组身不是「描一圈框的空格子」，而是压在 chrome 上的一片薄玻璃：
+   一层浅白面色（亮 42% / 暗 6% 白），顶缘 0.5pt 高光、底缘 0.5pt 暗边给出厚度，外面一圈暗描边收形，
+   再加一层近影一层落影让它浮起来。口径来自系统自带的工具控件：按钮常态就有一层可与背景分辨的面
+   （Finder 实测：填充比工具栏背景暗 6%，上下各一道 0.5pt 暗边），不是等悬停才出现。
+   这两条 0.5pt 是「可点控件自己的边」，不是 ADR-0004 里禁掉的那种区域分界高光。 */
 :root[data-skin="glass"] .tg {
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.015);
-  box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.13);
+  background: rgba(255, 255, 255, 0.42);
+  box-shadow:
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.95),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.5),
+    inset 0 -0.5px 0 rgba(0, 0, 0, 0.05),
+    0 0 0 0.5px rgba(0, 0, 0, 0.12),
+    0 1px 2px -1px rgba(0, 0, 0, 0.14),
+    0 3px 8px -4px rgba(0, 0, 0, 0.22);
 }
 :root[data-skin="glass"][data-theme="dark"] .tg {
-  background: rgba(255, 255, 255, 0.02);
-  box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.06);
+  box-shadow:
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.2),
+    inset 0 0 0 0.5px rgba(255, 255, 255, 0.09),
+    inset 0 -0.5px 0 rgba(0, 0, 0, 0.25),
+    0 0 0 0.5px rgba(0, 0, 0, 0.5),
+    0 1px 2px rgba(0, 0, 0, 0.3),
+    0 4px 10px -5px rgba(0, 0, 0, 0.45);
+}
+/* 组身有面之后，悬停 / 按下也得跟着换方向：玻璃上的反馈是加光，不是把面压黑
+   （基线那套 --hover / --chip 是给不透明表面的，压在玻璃上只会让那片白变脏）。
+   悬停再压一层更亮的白；按下换成浅内阴影——按下去的是这一片玻璃，不是它的颜色。 */
+:root[data-skin="glass"] .wt:hover:not(:disabled) { background: rgba(255, 255, 255, 0.6); }
+:root[data-skin="glass"] .wt:active:not(:disabled) {
+  background: rgba(0, 0, 0, 0.06);
+  box-shadow: inset 0 1px 2px -0.5px rgba(0, 0, 0, 0.14);
+}
+:root[data-skin="glass"][data-theme="dark"] .wt:hover:not(:disabled) { background: rgba(255, 255, 255, 0.15); }
+:root[data-skin="glass"][data-theme="dark"] .wt:active:not(:disabled) {
+  background: rgba(0, 0, 0, 0.18);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+/* 选中的键（aria-pressed）在玻璃里是强调色：上面那条悬停白会把它盖掉，所以单独保回来。 */
+:root[data-skin="glass"] .wt[aria-pressed="true"]:hover:not(:disabled) {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 0.5px var(--accent);
 }
 /* 玻璃里分段控件同样只描边不填底，选中档压一档暗；白胶囊在近白材质上会看不见。 */
 :root[data-skin="glass"] .seg { box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.13); }

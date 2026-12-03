@@ -1,0 +1,286 @@
+<!doctype html>
+<!--
+  帮助 / 更新日志统一视觉：去掉卡片（PROTOTYPE）。
+
+  口径：两页共用同一套正文排版（.doc 里的 h2 / h3 / 列表 / 表格）。更新日志不再给每一版
+  套边框 + 底色的卡片，版本直接当 h2 段落排，日期与「最新」跟在标题后面；Release notes
+  里的「新增 / 修复」本来就是 h3，层级正好落在版本下面。左栏索引、页脚、空态都沿用现有的那套。
+
+  切换按钮里的「现状」只用来对照：每版一张带边框的卡片。
+-->
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 帮助与更新日志统一视觉（PROTOTYPE）</title>
+<link rel="stylesheet" href="../../ui/src/style.css">
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:auto;overflow:auto}
+body{
+  margin:0;padding:16px 20px 30px;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:#e9e9ec;
+  background:radial-gradient(1100px 640px at 12% 4%,#31394a 0%,transparent 60%),radial-gradient(820px 560px at 92% 96%,#37313c 0%,transparent 64%),linear-gradient(158deg,#12141a,#1d2027 58%,#16181d);
+}
+.note{margin:0 0 14px;padding:12px 14px;border-radius:10px;background:rgba(255,255,255,.06);font-size:12px;line-height:1.75;color:#cfd2da}
+.note b{color:#fff;font-weight:600}
+.note code{font:11.5px ui-monospace,SFMono-Regular,Menlo,monospace;padding:1px 5px;border-radius:4px;background:rgba(255,255,255,.1)}
+.tools{display:flex;gap:8px;margin:0 0 12px}
+.tools button{height:24px;padding:0 10px;border-radius:7px;border:.5px solid rgba(255,255,255,.18);
+  background:rgba(255,255,255,.06);color:rgba(255,255,255,.8);font:inherit;font-size:11.5px;cursor:pointer}
+.tools button:hover{background:rgba(255,255,255,.14);color:#fff}
+.stage{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+@media (max-width:1180px){.stage{grid-template-columns:1fr}}
+.win{display:flex;flex-direction:column}
+.cap{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:0 0 8px 2px;font-size:11.5px;color:#9aa0ad}
+.cap b{color:#fff;font-weight:600}
+.cap .seg{display:flex;gap:1px;padding:1px;border-radius:7px;background:rgba(255,255,255,.08);margin-left:auto}
+.cap .seg button{height:22px;padding:0 9px;border:0;border-radius:6px;background:transparent;color:#cfd2da;font:inherit;font-size:11px;cursor:pointer}
+.cap .seg button.on{background:#fff;color:#12161d;font-weight:600}
+.frame{display:flex;height:760px;overflow:hidden;border-radius:11px;
+  background:var(--bg);color:var(--text);box-shadow:0 26px 70px rgba(0,0,0,.55),0 0 0 .5px rgba(0,0,0,.45)}
+.pane.docpage{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--list)}
+
+/* ===== 提案：更新日志去掉卡片，版本 = h2，版内小标题 = h3 ===== */
+.listonly > h2:first-child{margin-top:0}
+.doc h2 .vdate{color:var(--dim);font-size:11.5px;font-weight:400;margin-left:8px}
+.doc h2 .vtag{display:inline-block;margin-left:8px;padding:1px 6px;border-radius:5px;background:var(--accent-soft);
+  color:var(--accent);font-size:10px;font-weight:600;letter-spacing:.2px;vertical-align:2px}
+
+/* 旧卡片模式只在原型里给切换按钮看：把当前线上那套卡片样式留在这里，不依赖 style.css */
+.cardonly .vcard{max-width:640px;padding:12px 15px 4px;border:.5px solid var(--line);border-radius:10px;background:var(--list)}
+.cardonly .vcard + .vcard{margin-top:12px}
+.cardonly .vcard .vhead{display:flex;align-items:baseline;gap:8px;font-size:14px;font-weight:600;letter-spacing:.2px}
+.cardonly .vcard .vdate{color:var(--dim);font-size:11px;font-weight:400}
+.cardonly .vcard .vtag{padding:1px 6px;border-radius:5px;background:var(--accent-soft);color:var(--accent);font-size:10px;font-weight:600;letter-spacing:.2px}
+[data-view="list"] .cardonly{display:none}
+[data-view="card"] .listonly{display:none}
+</style>
+</head>
+<body data-view="list">
+
+<p class="note">
+  <b>改什么</b>：更新日志每版外面那圈边框与底色去掉，版本当成与帮助同级的 <code>h2</code> 段落，
+  日期和「最新」跟在标题后面；Release notes 里的「新增 / 修复」本来就是 <code>h3</code>，层级正好。左栏索引、页脚、空态不动。
+  <br><b>为什么</b>：两页本来就是同一块文档面板、同一个正文渲染器，帮助的章节怎么排，更新日志就怎么排，视觉上不必再分两套。
+</p>
+
+<div class="tools"><button id="theme">切到暗色</button></div>
+
+<div class="stage">
+
+  <!-- ============ 帮助（现状即最终） ============ -->
+  <div class="win">
+    <div class="cap"><b>帮助</b> · 现状，与本提案同一套排版</div>
+    <div class="frame">
+      <section class="pane docpage">
+        <div class="sethead">
+          <span class="ttl"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.4"/><path d="M6.35 6.4a1.7 1.7 0 0 1 3.3.5c0 1.2-1.65 1.35-1.65 2.3"/><circle cx="8" cy="11.4" r=".7" fill="currentColor" stroke="none"/></svg>帮助</span>
+          <span class="ver"></span>
+          <span class="sp"></span>
+        </div>
+        <div class="docwrap">
+          <nav class="docnav" aria-label="目录">
+            <a href="#h-start"><span>起步</span></a>
+            <a href="#h-files"><span>文件与目录</span></a>
+            <a href="#h-md"><span>Markdown 的三态</span></a>
+            <a href="#h-keys"><span>编辑页里的键</span></a>
+          </nav>
+          <div class="setbody docbody">
+            <div class="doc">
+
+              <h2 id="h-start">起步</h2>
+              <p>第一次打开落在一块空的面板上：输一个路径回车，这块面板就变成那个目录。</p>
+              <p>左栏是工作区与标签。<b>⇧⇧</b> 是全局入口——路径、文件、设置、命令都在里面搜。窗口命令栏右端是能力区，翻译与 Agent 都从这里开。</p>
+              <ul>
+                <li>面板可以分栏、可以撑满、可以拖到另一个面板区；关掉的标签在 <b>⌘⇧T</b> 里回来。</li>
+                <li>标签右键「固定到侧边栏」，常用目录就一直留在上面。</li>
+                <li>窗口关掉再打开，工作区、标签、分栏比例与滚动位置都还在。</li>
+              </ul>
+
+              <h2 id="h-files">文件与目录</h2>
+              <p>列表有三种视图：列表、图标、分栏。间距与字号在<b>设置 › 外观 › 列表</b>里调。</p>
+              <ul>
+                <li>把条目拖到另一块面板＝搬过去，按住 <b>⌥</b> 是复制。
+                  <ul>
+                    <li>拖到侧栏的标签上也是同一件事；跨卷时走「先拷后删」。</li>
+                    <li>拖到 Dock 或别的应用＝交给系统，等同在 Finder 里拖。</li>
+                  </ul>
+                </li>
+                <li><b>F5</b> 复制到另一栏、<b>F6</b> 移动到另一栏，不经过剪贴板。</li>
+              </ul>
+
+              <h2 id="h-md">Markdown 的三态</h2>
+              <p>打开 <code>.md</code> 时落在哪一态由 <b>设置 › 编辑 › 打开 Markdown 时的模式</b> 决定，面板工具区随时能换：</p>
+              <table>
+                <thead><tr><th>形态</th><th>能干什么</th></tr></thead>
+                <tbody>
+                  <tr><td>编辑</td><td>纯源码加行号，不做任何渲染</td></tr>
+                  <tr><td>预览</td><td>只读；标记全藏起来，表格换成真表</td></tr>
+                  <tr><td>实时</td><td>一边渲染一边写：光标压住的那一小段把标记露出来，表格能原地改单元格</td></tr>
+                </tbody>
+              </table>
+              <p>存盘是显式的（<b>⌘S</b>）。换形态、切标签、关面板各补存一次，所以不会因为手滑关掉就丢字。</p>
+
+              <h2 id="h-keys">编辑页里的键</h2>
+              <p>焦点在编辑器里时，键先归编辑器：打字、撤销、选区、查找、多光标与行操作都在这一侧。窗口自己有的键照常可用——存盘 <b>⌘S</b>、关标签 <b>⌘W</b>。</p>
+
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <!-- ============ 更新日志 ============ -->
+  <div class="win">
+    <div class="cap">
+      <b>更新日志</b>
+      <div class="seg">
+        <button data-view-btn="list" class="on">提案 · 无卡片</button>
+        <button data-view-btn="card">现状 · 卡片</button>
+      </div>
+    </div>
+    <div class="frame">
+      <section class="pane docpage">
+        <div class="sethead">
+          <span class="ttl"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 2.4h6.2l3.2 3.2v7.6H3.2z"/><path d="M9.4 2.4v3.2h3.2"/><path d="M5.2 9.4h3"/></svg>更新日志</span>
+          <span class="ver">v0.1.16</span>
+          <span class="sp"></span>
+        </div>
+        <div class="docwrap">
+          <nav class="docnav" aria-label="目录">
+            <a href="#rel-0.1.16"><span>v0.1.16</span></a>
+            <a href="#rel-0.1.15"><span>v0.1.15</span></a>
+            <a href="#rel-0.1.14"><span>v0.1.14</span></a>
+            <a href="#rel-0.1.13"><span>v0.1.13</span></a>
+            <a href="#rel-0.1.12"><span>v0.1.12</span></a>
+          </nav>
+          <div class="setbody docbody">
+            <div class="doc">
+
+              <!-- 提案：无卡片，版本 = h2，正文 = h3 -->
+              <div class="listonly">
+                <h2 id="rel-0.1.16">v0.1.16 <span class="vdate">2026-12-01</span><span class="vtag">最新</span></h2>
+                <h3>新增</h3>
+                <ul>
+                  <li><b>编辑页会看内容了</b>：本地图片直接画成图，任务清单变成能勾的方框；状态区常驻「行:列」，设置 › 编辑器 新增长行折行与正文字号。</li>
+                  <li><b>编辑键位</b>：<code>Tab</code> / <code>⇧Tab</code> 缩进；Markdown 里回车按上一行续列表。</li>
+                  <li><b>菜单栏补齐</b>：文件 / 显示 / 帮助都能用了；Bay 菜单里有「检查更新」与「更新日志」。</li>
+                </ul>
+                <h3>修复</h3>
+                <ul>
+                  <li><b>编辑页可能丢字</b>：磁盘被外部改过或存盘失败时，关标签、换文件、退出都会先补存。</li>
+                  <li><b>演示模式调不了字号</b>：<code>⌘+</code> 现在都能调。</li>
+                </ul>
+
+                <h2 id="rel-0.1.15">v0.1.15 <span class="vdate">2026-12-01</span></h2>
+                <h3>新增</h3>
+                <ul>
+                  <li><b>双击 ⇧ 一个浮层</b>：一个框搜路径、当前目录的文件、设置项、命令。</li>
+                  <li><b>Markdown 演示模式</b>：<code>⌘⇧P</code> 铺满窗口并进系统全屏。</li>
+                </ul>
+                <h3>变动</h3>
+                <ul>
+                  <li>侧栏那颗「前往路径 <code>⌘K</code>」输入框取消，<b><code>⌘K</code> 不再可用</b>。</li>
+                </ul>
+
+                <h2 id="rel-0.1.14">v0.1.14 <span class="vdate">2026-11-30</span></h2>
+                <h3>新增</h3>
+                <ul>
+                  <li><b>空白处拉框框选</b>：列表与图标视图里从空白处拖出一个框，框里的条目即选中。</li>
+                  <li><b>行间距「极致紧凑」</b>；对照排布可切左右 / 上下。</li>
+                </ul>
+                <h3>修复</h3>
+                <ul>
+                  <li>对照排布里的图标在按钮中偏左。</li>
+                </ul>
+
+                <h2 id="rel-0.1.13">v0.1.13 <span class="vdate">2026-11-30</span></h2>
+                <h3>新增</h3>
+                <ul>
+                  <li><b>分栏视图</b>：一层目录一栏，从左往右铺，当前目录永远在最右。</li>
+                </ul>
+
+                <h2 id="rel-0.1.12">v0.1.12 <span class="vdate">2026-11-30</span></h2>
+                <h3>新增</h3>
+                <ul>
+                  <li><b>Agent 回完了会告诉你</b>：相关面板不在眼前时，侧栏标签上压一个强调色圆点。</li>
+                </ul>
+                <h3>修复</h3>
+                <ul>
+                  <li>面板头在宽窗口里不再丢按钮；面包屑不再挤成两行。</li>
+                </ul>
+              </div>
+
+              <!-- 现状：卡片，用来对照 -->
+              <div class="cardonly">
+                <article class="vcard" id="card-0.1.16">
+                  <div class="vhead">v0.1.16<span class="vdate">2026-12-01</span><span class="vtag">最新</span></div>
+                  <h3>新增</h3>
+                  <ul>
+                    <li><b>编辑页会看内容了</b>：本地图片直接画成图，任务清单变成能勾的方框。</li>
+                    <li><b>编辑键位</b>：<code>Tab</code> / <code>⇧Tab</code> 缩进。</li>
+                  </ul>
+                  <h3>修复</h3>
+                  <ul>
+                    <li><b>编辑页可能丢字</b>：关标签、换文件、退出都会先补存。</li>
+                  </ul>
+                </article>
+                <article class="vcard" id="card-0.1.15">
+                  <div class="vhead">v0.1.15<span class="vdate">2026-12-01</span></div>
+                  <h3>新增</h3>
+                  <ul>
+                    <li><b>双击 ⇧ 一个浮层</b>：一个框搜路径、当前目录的文件、设置项、命令。</li>
+                  </ul>
+                </article>
+                <article class="vcard" id="card-0.1.14">
+                  <div class="vhead">v0.1.14<span class="vdate">2026-11-30</span></div>
+                  <h3>新增</h3>
+                  <ul>
+                    <li><b>空白处拉框框选</b>：从空白处拖出一个框，框里的条目即选中。</li>
+                  </ul>
+                </article>
+              </div>
+
+              <div class="dfoot">
+                <a href="https://github.com/qiqiangvae/Bay/releases">更早的版本在 GitHub Releases →</a>
+                <span class="dmuted">这里保留最近 5 版。当前版本 v0.1.16。</span>
+              </div>
+
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+</div>
+
+<script>
+// 明暗两套：只翻 <html data-theme>，窗口与正文都吃 style.css 的同一组令牌。
+const root = document.documentElement;
+document.getElementById('theme').onclick = (event) => {
+  const dark = root.dataset.theme === 'dark';
+  root.dataset.theme = dark ? 'light' : 'dark';
+  event.target.textContent = dark ? '切到暗色' : '切到亮色';
+};
+// 更新日志在「提案 / 现状」之间切，只换面板里的那两块，外壳与索引不动。
+document.querySelectorAll('[data-view-btn]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.body.dataset.view = btn.dataset.viewBtn;
+    document.querySelectorAll('[data-view-btn]').forEach((x) => x.classList.toggle('on', x === btn));
+  });
+});
+// 目录点选：只切高亮并对齐锚点，跟真实页面的锚点跳转一致。
+document.querySelectorAll('.docnav a').forEach((a) => {
+  a.addEventListener('click', (e) => {
+    e.preventDefault();
+    a.closest('.docnav').querySelectorAll('a').forEach((x) => x.classList.toggle('on', x === a));
+    document.querySelector(a.getAttribute('href'))?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  });
+});
+</script>
+</body>
+</html>
