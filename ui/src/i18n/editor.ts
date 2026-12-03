@@ -102,6 +102,8 @@ const en: Record<string, string | [string, string]> = {
   '编辑页快捷键': 'Editor Shortcuts',
   '通用编辑': 'General Editing',
   '选下一个相同词': 'Next Match',
+  '围栏回车补收尾': 'Close fence on Enter',
+  '表格下方插行': 'Insert Table Row Below',
   '加光标到上 / 下一行': 'Cursor Above / Below',
   '移动当前行': 'Move Line',
   '删除当前行': 'Delete Line',
@@ -138,7 +140,9 @@ const en: Record<string, string | [string, string]> = {
   '中': 'Center',
   '右': 'Right',
   '下方插入行': 'Insert Row Below',
+  '上方插入行': 'Insert Row Above',
   '删除本行': 'Delete This Row',
+  '左侧插入列': 'Insert Column Left',
   '右侧插入列': 'Insert Column Right',
   '删除本列': 'Delete This Column',
 

@@ -20,7 +20,10 @@ export type MenuEntry =
       sub?: MenuEntry[];
       /** 子菜单内容现取：先推一行加载态，`fill` 拿到后原地替换，不闪整块菜单。 */
       lazy?: (fill: (items: MenuEntry[]) => void) => void;
-      act?: () => void;
+      /** 行尾带一个数量框（初值就是它）：插几行、隔几个这类可以一次说清的次数。 */
+      count?: number;
+      /** 带数量框的项收到框里的数，其余项收到 undefined。 */
+      act?: (count?: number) => void;
     }
   | { sep: true };
 
@@ -51,6 +54,7 @@ function itemHTML(item: MenuEntry, index: number): string {
   const check = item.check === undefined ? '' : `<span class="ck">${item.check ? '✓' : ''}</span>`;
   const icon = item.icon ? `<span class="mic">${item.icon}</span>` : '';
   const hint = item.hint ? `<span class="hint">${esc(item.hint)}</span>` : '';
+  const count = item.count === undefined ? '' : `<input class="mi-num" inputmode="numeric" value="${item.count}" aria-label="${esc(item.label)}">`;
   const branch = Boolean(item.sub || item.lazy);
   const arrow = branch ? '<span class="arrow">›</span>' : '';
   const role = item.check === undefined ? 'menuitem' : 'menuitemradio';
@@ -60,17 +64,39 @@ function itemHTML(item: MenuEntry, index: number): string {
   const cls = item.disabled || item.loading ? 'mi dis' : 'mi';
   return `<div class="${cls}" role="${role}" tabindex="-1" data-i="${index}"${checked}${popup}${disabled}>${check}${icon}<span class="lb">${esc(
     item.label,
-  )}</span>${hint}${arrow}</div>`;
+  )}</span>${hint}${count}${arrow}</div>`;
+}
+
+/** 这一项的个数框（没有就是 null）。 */
+function countField(level: Level, index: number): HTMLInputElement | null {
+  return level.el.querySelector<HTMLInputElement>(`.mi[data-i="${index}"] input.mi-num`);
+}
+
+/**
+ * 有一行带个数框：键盘焦点跟到那一行并全选，走开就把框放手——不然接着敲的数字会落进上一行。
+ * 鼠标悬停也走这里，所以「移到那一行直接敲数字」不用先点一下。
+ */
+function syncCount(level: Level): void {
+  level.el.querySelectorAll<HTMLInputElement>('input.mi-num').forEach((node) => {
+    const at = Number(node.closest<HTMLElement>('.mi')?.dataset.i);
+    if (at !== level.focus) node.blur();
+  });
+  const field = level.focus < 0 ? null : countField(level, level.focus);
+  if (field && document.activeElement !== field) {
+    field.focus();
+    field.select();
+  }
 }
 
 function focusIndex(level: Level, index: number): void {
   level.el.querySelectorAll('.mi').forEach((node) => node.removeAttribute('data-focus'));
   level.focus = index;
-  if (index < 0) return;
-  const node = level.el.querySelector<HTMLElement>(`.mi[data-i="${index}"]`);
-  if (!node) return;
-  node.setAttribute('data-focus', '');
-  node.scrollIntoView({ block: 'nearest' });
+  const node = index < 0 ? null : level.el.querySelector<HTMLElement>(`.mi[data-i="${index}"]`);
+  if (node) {
+    node.setAttribute('data-focus', '');
+    node.scrollIntoView({ block: 'nearest' });
+  }
+  syncCount(level);
 }
 
 /** 收起某一级之后的所有子菜单。 */
@@ -162,6 +188,14 @@ function openSub(level: Level, index: number): void {
   });
 }
 
+/** 个数框里的数：空着、写了 0 或写了不算数的，都按 1 办。 */
+function countIn(level: Level, index: number): number | undefined {
+  const field = countField(level, index);
+  if (!field) return undefined;
+  const n = Number.parseInt(field.value, 10);
+  return Number.isFinite(n) && n > 0 ? Math.min(n, 999) : 1;
+}
+
 function activate(level: Level, index: number): void {
   const item = level.items[index];
   if (!item || !usable(item)) return;
@@ -169,8 +203,9 @@ function activate(level: Level, index: number): void {
     openSub(level, index);
     return;
   }
+  const count = countIn(level, index);
   closeMenu();
-  item.act?.();
+  item.act?.(count);
 }
 
 function moveFocus(level: Level, step: number): void {
@@ -208,6 +243,20 @@ function onKey(event: KeyboardEvent): void {
     event.preventDefault();
     event.stopPropagation();
   };
+  // 个数框里：回车确认、上下换行、Esc 收起；数字与退格归输入框自己，别的键别抢。
+  if ((event.target as HTMLElement | null)?.closest?.('input.mi-num')) {
+    if (event.key === 'Enter') {
+      swallow();
+      activate(level, level.focus);
+    } else if (event.key === 'Escape' || event.key === 'Tab') {
+      swallow();
+      closeMenu();
+    } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+      swallow();
+      moveFocus(level, event.key === 'ArrowDown' ? 1 : -1);
+    }
+    return;
+  }
   switch (event.key) {
     case 'Escape':
     case 'Tab':
@@ -298,6 +347,14 @@ export function wireMenus(): void {
 
   // 菜单里的按下不再传给面板：点菜单项不应该换焦点。用 pointerdown 与全应用一致。
   host.addEventListener('pointerdown', (event) => event.stopPropagation());
+
+  // 个数框只收数字，最多三位；清空就当 1。
+  host.addEventListener('input', (event) => {
+    const node = event.target as HTMLInputElement;
+    if (!node.classList?.contains('mi-num')) return;
+    const digits = node.value.replace(/\D/g, '').slice(0, 3);
+    if (digits !== node.value) node.value = digits;
+  });
 
   host.addEventListener('click', (event) => {
     const node = (event.target as HTMLElement).closest<HTMLElement>('.mi');

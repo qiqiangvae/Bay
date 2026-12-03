@@ -49,13 +49,16 @@ import { t } from './i18n';
 import { I } from './icons';
 import { ipc } from './ipc';
 import { markdownDecorations, pointerLineField } from './mddeco';
+import { cjkEmphasis } from './mdcjk';
+import { holdExtension, holdField, isHeld } from './edhold';
+import { cjkDoubleClick, lineEnd, lineStart, selectToLineEnd, selectToLineStart } from './edgesture';
 import { frontMatterField } from './mdfront';
-import { insertLink, setHeading, toggleInline } from './mdedit';
+import { continueFence, insertLink, setHeading, toggleInline } from './mdedit';
 import { forgetImages, isImageFile } from './mdimg';
 import { bytesToBase64, imageRef, markdownDest, pastedImage, type PastedImage } from './mdpaste';
 import { formatMarkdown } from './mdformat';
 import { charCount, outlineOf } from './mdoutline';
-import { tableField } from './mdtables';
+import { insertRowBelow, tableField } from './mdtables';
 import { paneChromeHTML } from './panehead';
 import { store, toFsError, ws } from './state';
 import { defaultEditorMode as modeFor, HIGHLIGHT_LABEL, highlightKind, isJsonName, isMarkdownName, type HighlightKind } from './textfile';
@@ -431,13 +434,21 @@ function decorationPlugin(rendered: boolean, baseDir: string) {
   return ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
+      /** 上一帧是不是在等（组字中 / 指针按着）：等完了要补一次重建。 */
+      private held: boolean;
       constructor(view: EditorView) {
         this.decorations = markdownDecorations(view.state, view.visibleRanges, rendered, baseDir);
+        this.held = isHeld(view.state.field(holdField, false));
       }
       update(update: ViewUpdate) {
-        if (update.docChanged || update.selectionSet || update.viewportChanged) {
+        const held = isHeld(update.state.field(holdField, false));
+        if (held) {
+          // 冻结：只把旧装饰跟着文档挪位置，不重算、不碰 DOM。
+          if (update.docChanged) this.decorations = this.decorations.map(update.changes);
+        } else if (this.held || update.docChanged || update.selectionSet || update.viewportChanged) {
           this.decorations = markdownDecorations(update.view.state, update.view.visibleRanges, rendered, baseDir);
         }
+        this.held = held;
       }
     },
     { decorations: (plugin) => plugin.decorations },
@@ -467,8 +478,19 @@ function editCommand(make: (state: EditorState) => TransactionSpec | null) {
 function editKeymap(doc: EditorDoc): Extension {
   const bulk = isMarkdownName(doc.path)
     ? [
-        { key: 'Enter', run: insertNewlineContinueMarkup },
+        {
+          key: 'Enter',
+          run: (view: EditorView): boolean => {
+            // 先看是不是刚敲完开头围栏：是就补一条收尾，否则照常续列表 / 换行。
+            const spec = continueFence(view.state);
+            if (!spec) return insertNewlineContinueMarkup(view);
+            view.dispatch(spec);
+            return true;
+          },
+        },
         { key: 'Backspace', run: deleteMarkupBackward },
+        // 光标在表里就补一行空行；不在表里让给别人（⌘↵ 本来没有别的归属）。
+        { key: 'Mod-Enter', run: insertRowBelow },
         { key: 'Mod-b', run: editCommand((state) => toggleInline(state, '**')) },
         // ⌘I 是通用编辑器的「选父语法节点」，斜体让到 ⇧⌘I。
         { key: 'Shift-Mod-i', run: editCommand((state) => toggleInline(state, '*')) },
@@ -482,7 +504,12 @@ function editKeymap(doc: EditorDoc): Extension {
         run: editCommand((state) => setHeading(state, index + 1)),
       }))
     : [];
-  return Prec.high(keymap.of([indentWithTab, ...bulk, ...headings]));
+  // Home / End 压过 defaultKeymap 的同名键：实时态行被撑高之后，它算出来的行边界可能落到邻行。
+  const bounds = [
+    { key: 'Home', run: lineStart, shift: selectToLineStart, preventDefault: true },
+    { key: 'End', run: lineEnd, shift: selectToLineEnd, preventDefault: true },
+  ];
+  return Prec.high(keymap.of([indentWithTab, ...bulk, ...headings, ...bounds]));
 }
 
 /** 只读形态（预览 / 演示）：标记全藏，可读不可改。 */
@@ -531,6 +558,8 @@ function modeExtension(doc: EditorDoc): Extension {
   if (doc.mode === 'live' && isMarkdownName(doc.path)) {
     return [
       decorationPlugin(false, dirOf(doc.path)),
+      holdExtension(),
+      cjkDoubleClick(),
       tableField(false),
       frontMatterField(false),
       placeholder(t('开始输入…')),
@@ -547,6 +576,7 @@ function modeExtension(doc: EditorDoc): Extension {
     HEADING_FOLD,
     placeholder(t('开始输入…')),
     editKeymap(doc),
+    cjkDoubleClick(),
   ];
 }
 
@@ -713,7 +743,7 @@ function codeLanguage(info: string): Language | null {
 
 /** 每种语法一份扩展，只建一次：颜色与形态无关，状态栏重画也不该再新建。 */
 const HIGHLIGHT_EXT: Record<HighlightKind, Extension> = {
-  md: markdown({ base: markdownLanguage, codeLanguages: codeLanguage }),
+  md: markdown({ base: markdownLanguage, codeLanguages: codeLanguage, extensions: [cjkEmphasis] }),
   json: json(),
   yaml: yaml(),
   toml: StreamLanguage.define(tomlMode),
@@ -1181,6 +1211,15 @@ export function editorFileChanged(path: string): void {
   }
   // 同一目录里被编辑的常常是图：外部改动一到就把缓存作废，别拿几天前的字节继续画。
   if (touched) forgetImages();
+}
+
+/** 这一块编辑页的存盘状态，给底栏那枚状态点用；文字仍由 `editorStatus` 拼。 */
+export function editorTone(page: Page): 'ok' | 'dirty' | 'bad' | '' {
+  const doc = docs.get(page.id);
+  if (!doc || doc.loading || doc.block) return '';
+  if (doc.save === 'failed' || doc.ext) return 'bad';
+  if (doc.save === 'saving' || dirtyOf(doc)) return 'dirty';
+  return 'ok';
 }
 
 /** 状态栏那一行：类型、编码、行数、光标位置、存盘状态。 */

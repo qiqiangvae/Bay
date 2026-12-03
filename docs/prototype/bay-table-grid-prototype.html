@@ -1,0 +1,369 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 表格网格线与插入行列（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{min-height:100%}
+body{
+  margin:0;padding:18px 22px 40px;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:#fff;-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1200px 700px at 8% 4%,#26332d 0%,transparent 58%),
+    radial-gradient(900px 600px at 94% 96%,#222c33 0%,transparent 62%),
+    linear-gradient(155deg,#101418,#1b2126 55%,#14181c);
+}
+/* 令牌抄 ui/src/style.css */
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --list:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#1f8f81; --accent-sel:#17786c; --danger:#d70015;
+  --chip:rgba(0,0,0,.055); --accent-soft:rgba(31,143,129,.13);
+  --seg-fill:rgba(0,0,0,.075);
+  --code-bg:rgba(0,0,0,.045); --shadow:0 24px 60px rgba(0,0,0,.42),0 0 0 .5px rgba(0,0,0,.28);
+  --ease:cubic-bezier(.2,.9,.3,1); --d1:110ms; --d2:160ms;
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#3fb6a8; --accent-sel:#17786c; --danger:#ff6961;
+  --chip:rgba(255,255,255,.09); --accent-soft:rgba(63,182,168,.2);
+  --seg-fill:rgba(255,255,255,.12);
+  --code-bg:rgba(255,255,255,.07); --shadow:0 30px 70px rgba(0,0,0,.6),0 0 0 .5px rgba(255,255,255,.14);
+}
+h1{color:#fff;font-size:15px;font-weight:600;margin:0 0 4px}
+.sub{color:rgba(255,255,255,.62);font-size:12px;margin:0 0 16px;line-height:1.75;max-width:84ch}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 16px}
+.tb{border:0.5px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#fff;
+  font:inherit;font-size:11.5px;padding:4px 10px;border-radius:6px;cursor:pointer}
+.tb:hover{background:rgba(255,255,255,.16)}
+.tb[aria-pressed=true]{background:rgba(63,182,168,.26);border-color:rgba(63,182,168,.5)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(430px,1fr));gap:16px;align-items:start}
+.grid.solo{grid-template-columns:minmax(0,1fr)}
+.grid.solo .before{display:none}
+.card{background:var(--bg);border-radius:12px;box-shadow:var(--shadow);overflow:hidden;display:flex;flex-direction:column;min-height:0}
+.card>h2{margin:0;padding:9px 12px;font-size:11.5px;font-weight:600;color:var(--dim);
+  background:var(--bg-head);border-bottom:0.5px solid var(--line);display:flex;align-items:center;gap:8px}
+.card>h2 .tag{font-size:10.5px;font-weight:400;color:var(--dim);background:var(--chip);border-radius:5px;padding:1px 6px}
+.card>h2 .tag.accent{color:var(--accent);background:var(--accent-soft)}
+
+/* ---- 面板骨架（只留标题栏 + 正文） ---- */
+.pane{display:flex;flex-direction:column;min-height:0;background:var(--bg)}
+.pbar{display:flex;align-items:center;gap:6px;padding:0 10px;height:36px;border-bottom:0.5px solid var(--line);background:var(--bg-head)}
+.crumb{color:var(--dim);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crumb.cur{color:var(--text)}
+.sep{color:var(--dim);opacity:.5}
+.tools{margin-left:auto;display:flex;align-items:center;gap:6px;flex:none}
+.pb{height:24px;padding:0 8px;border:0.5px solid var(--line);background:var(--list);color:var(--text);
+  font:inherit;font-size:11px;border-radius:5px;cursor:default}
+.seg{display:flex;gap:1px;flex:none;padding:1px;border-radius:7px;box-shadow:inset 0 0 0 .5px var(--line)}
+.seg button{position:relative;height:21px;min-width:0;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--text);font:inherit;font-size:11.5px;cursor:default}
+.seg button.on{background:var(--seg-fill);font-weight:500}
+.seg button.on::after{content:"";position:absolute;left:6px;right:6px;bottom:1px;height:1.5px;border-radius:1px;background:var(--accent)}
+.body{flex:1;padding:16px 24px 26px;overflow:auto}
+.md{max-width:760px;font-size:13px;line-height:1.75;color:var(--text)}
+.md h2{font-size:14px;font-weight:650;margin:0 0 8px;color:var(--text)}
+.md p{margin:0 0 10px}
+
+/* ---- 表格：现在（只有横线 + 外框） ---- */
+.tbl{border:0.5px solid var(--line);border-radius:8px;overflow:hidden;margin:6px 0 12px}
+.tbl table{border-collapse:collapse;width:100%;font-size:12.5px}
+.tbl th,.tbl td{border-bottom:0.5px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+.tbl tr:last-child td{border-bottom:0}
+.tbl th{background:var(--bg-head);font-weight:600;color:var(--dim);font-size:11.5px}
+.tbl td.num{text-align:right;font-variant-numeric:tabular-nums}
+/* ---- 表格：改后（补竖线成网格） ---- */
+.after .tbl th,.after .tbl td{border-right:0.5px solid var(--line)}
+.after .tbl th:last-child,.after .tbl td:last-child{border-right:0}
+.tbl th:empty,.tbl td:empty{height:27px}
+.tbl th:empty::after,.tbl td:empty::after{content:"";display:block;height:1em}
+.tip{color:var(--dim);font-size:11.5px;line-height:1.7;margin:2px 0 0}
+
+/* ---- 右键菜单（抄 ui/src/style.css 的 .menu/.mi/.msep） ---- */
+.menu{position:fixed;z-index:90;min-width:206px;max-width:340px;max-height:calc(100vh - 12px);overflow:auto;
+  padding:4px;border-radius:8px;background:var(--list);border:0.5px solid var(--line);
+  box-shadow:0 14px 34px rgba(0,0,0,.3);animation:menuIn var(--d1) var(--ease)}
+@keyframes menuIn{from{opacity:0;transform:translateY(-2px) scale(.99)}to{opacity:1;transform:none}}
+.mi{display:flex;align-items:center;gap:7px;height:25px;padding:0 8px;border-radius:5px;font-size:12.5px;color:var(--text);white-space:nowrap;cursor:default}
+.mi .lb{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.mi .arrow{flex:none;padding-left:1px;color:var(--dim);font-size:11px}
+/* 插入项的个数框：悬停那一行就直接是选中态，敲数字覆盖掉，回车确认。 */
+.mi input.num{flex:none;width:34px;height:19px;margin-left:auto;padding:0 4px;text-align:right;
+  border:0.5px solid var(--line);border-radius:4px;background:var(--bg);color:var(--text);
+  font:inherit;font-size:11px;font-variant-numeric:tabular-nums;outline:none;cursor:text}
+.mi input.num:focus,.mi:hover input.num{border-color:rgba(255,255,255,.42);background:rgba(255,255,255,.16);color:#fff}
+.mi:hover,.mi[data-open]{background:var(--accent-sel);color:#fff}
+.mi:hover .arrow,.mi[data-open] .arrow{color:rgba(255,255,255,.9)}
+.msep{height:0.5px;margin:4px 6px;background:var(--line)}
+
+.note{border-top:0.5px solid var(--line);padding:10px 12px;background:var(--bg-head);color:var(--dim);font-size:11.5px;line-height:1.75}
+.note b{color:var(--text);font-weight:600}
+.note .row{display:flex;gap:8px}
+.note .n{flex:none;width:16px;height:16px;border-radius:8px;background:var(--chip);color:var(--text);font-size:10.5px;display:grid;place-items:center;margin-top:2px}
+.wrapnote{color:rgba(255,255,255,.55);font-size:11.5px;line-height:1.75;margin:14px 2px 0;max-width:96ch}
+.wrapnote b{color:#fff;font-weight:600}
+@media (max-width:940px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<h1>Bay · 表格网格线与插入行列（PROTOTYPE）</h1>
+<p class="sub">
+  只动实时 / 预览态里那张渲染出来的表：<b>补竖线成网格</b>（横线与外框都不变），右键菜单<b>按方位补齐</b>（上、下插行，左、右插列），
+  并把插行插列做成<b>可一次插多行多列</b>。左边是现在，右边是改后——随便点一格看菜单：<b>悬停到某个插入项，直接敲数字回车</b>就是插那么多行（不敲就是 1）。
+</p>
+<div class="bar">
+  <button class="tb" id="theme">切到暗色</button>
+  <button class="tb" id="solo" aria-pressed="false">只看改后</button>
+  <button class="tb" id="hmenu">看表头那格的菜单（改后）</button>
+  <button class="tb" id="reset">还原表</button>
+</div>
+
+<div class="grid" id="grid">
+  <!-- ============ 改前 ============ -->
+  <div class="card before" data-state="before">
+    <h2>改前 <span class="tag">当前实现</span></h2>
+    <div class="pane">
+      <div class="pbar">
+        <span class="crumb">~/笔记</span><span class="sep">›</span><span class="crumb cur">迁移计划.md</span>
+        <div class="tools">
+          <button class="pb">保存</button>
+          <span class="seg"><button>编辑</button><button>预览</button><button class="on">实时</button></span>
+          <button class="pb">大纲</button>
+        </div>
+      </div>
+      <div class="body">
+        <div class="md">
+          <h2>迁移三步</h2>
+          <div class="tbl">
+            <table>
+              <thead><tr><th>阶段</th><th>负责人</th><th>结论</th><th>耗时</th></tr></thead>
+              <tbody>
+                <tr><td>取值</td><td>林</td><td>去掉重复的那条边</td><td class="num">2h</td></tr>
+                <tr><td>渲染</td><td>陶</td><td>只补竖线，横线不动</td><td class="num">3h</td></tr>
+                <tr><td>收口</td><td>我</td><td>暗色下再核一遍对比度</td><td class="num">1h</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="tip">竖线只有一条外框，列与列之间靠留白分——五列以上就找不着行了。</p>
+        </div>
+      </div>
+      <div class="note"><div class="row"><span class="n">1</span><div>右键只有「下方插入行」「右侧插入列」，插多行得点很多次；想在表头上方或最左边加一列，只能回源码。</div></div></div>
+    </div>
+  </div>
+
+  <!-- ============ 改后 ============ -->
+  <div class="card after" data-state="after">
+    <h2>改后 <span class="tag accent">本轮改法</span></h2>
+    <div class="pane">
+      <div class="pbar">
+        <span class="crumb">~/笔记</span><span class="sep">›</span><span class="crumb cur">迁移计划.md</span>
+        <div class="tools">
+          <button class="pb">保存</button>
+          <span class="seg"><button>编辑</button><button>预览</button><button class="on">实时</button></span>
+          <button class="pb">大纲</button>
+        </div>
+      </div>
+      <div class="body">
+        <div class="md">
+          <h2>迁移三步</h2>
+          <div class="tbl">
+            <table>
+              <thead><tr><th>阶段</th><th>负责人</th><th>结论</th><th>耗时</th></tr></thead>
+              <tbody>
+                <tr><td>取值</td><td>林</td><td>去掉重复的那条边</td><td class="num">2h</td></tr>
+                <tr><td>渲染</td><td>陶</td><td>只补竖线，横线不动</td><td class="num">3h</td></tr>
+                <tr><td>收口</td><td>我</td><td>暗色下再核一遍对比度</td><td class="num">1h</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="tip">竖线仍是 0.5px、仍是 <span style="font-family:ui-monospace,Menlo,monospace">--line</span>：2x 屏上正好一个物理像素，暗色下不刺眼。</p>
+        </div>
+      </div>
+      <div class="note">
+        <div class="row"><span class="n">1</span><div>菜单按方位排：<b>上插行 / 下插行 / 删行</b>，再<b>左插列 / 右插列 / 删列</b>；表头那格没有「上方插入行」。</div></div>
+        <div class="row" style="margin-top:6px"><span class="n">2</span><div>四个插入项右边各是一个<b>个数框</b>（默认 1）：悬停到那一行，键盘就已经在框里，<b>直接敲数字、回车</b>就插那么多；不敲数字点一下就是插 1 个。</div></div>
+        <div class="row" style="margin-top:6px"><span class="n">3</span><div><b>⌘↵</b> 也是「在下面补一行」：源码态光标在表里，或正在改表格里的某一格，都算。</div></div>
+        <div class="row" style="margin-top:6px"><span class="n">4</span><div>一次插入是一整块改动，⌘Z 一步撤回；撤销粒度按格记的原地改不受影响。</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<p class="wrapnote">
+  <b>口径：</b>竖线只加在单元格之间（最后一列不加，否则与外框重叠成 1px）；横线与外框、圆角、表头底色都不动，暗色令牌自带。<br>
+  <b>没做的：</b>右侧面板 / Agent 卡片里那种只读渲染的表格（<span style="font-family:ui-monospace,Menlo,monospace">.a-table</span>）默认不动，要一起加是同一处 CSS 的两行；列宽拖拽、单元格内换行也不在这轮。
+</p>
+
+<script>
+let levels = [];
+
+function closeFrom(depth) {
+  while (levels.length > depth) levels.pop().el.remove();
+}
+function closeAll() {
+  closeFrom(0);
+  document.querySelectorAll('.mi[data-open]').forEach((n) => n.removeAttribute('data-open'));
+}
+
+function addRows(tbl, at, n) {
+  const body = tbl.tBodies[0];
+  const cols = tbl.rows[0].cells.length;
+  const ref = at >= 1 && at < tbl.rows.length ? tbl.rows[at] : null;
+  for (let i = 0; i < n; i++) {
+    const tr = document.createElement('tr');
+    for (let c = 0; c < cols; c++) tr.append(document.createElement('td'));
+    if (ref) body.insertBefore(tr, ref);
+    else body.append(tr);
+  }
+}
+function addCols(tbl, at, n) {
+  [...tbl.rows].forEach((row, index) => {
+    for (let i = 0; i < n; i++) {
+      const cell = document.createElement(index === 0 ? 'th' : 'td');
+      row.insertBefore(cell, row.cells[at] ?? null);
+    }
+  });
+}
+function delRow(tbl, at) {
+  tbl.rows[at]?.remove();
+}
+function delCol(tbl, col) {
+  [...tbl.rows].forEach((row) => row.cells[col]?.remove());
+}
+
+function itemsFor(card, tbl, row, col) {
+  const after = card.dataset.state === 'after';
+  const isHead = row === 0;
+  const cols = tbl.rows[0].cells.length;
+  // 改后：插入项带个数框；改前：点一下就是 1 个，没有框。
+  const num = (label, act) => (after ? { label, count: 1, act } : { label, act });
+  const items = [{ label: '本列对齐：左', act: () => {} }, { sep: true }];
+  if (after && !isHead) items.push(num('上方插入行', (n) => addRows(tbl, row, n)));
+  const below = isHead ? 1 : row + 1;
+  items.push(num('下方插入行', (n) => addRows(tbl, below, n)));
+  if (!isHead) items.push({ label: '删除本行', act: () => delRow(tbl, row) });
+  items.push({ sep: true });
+  if (after) items.push(num('左侧插入列', (n) => addCols(tbl, col, n)));
+  items.push(num('右侧插入列', (n) => addCols(tbl, col + 1, n)));
+  if (cols > 1) items.push({ label: '删除本列', act: () => delCol(tbl, col) });
+  return items;
+}
+
+function countOf(input) {
+  const n = Number.parseInt(input?.value ?? '1', 10);
+  return Number.isFinite(n) && n > 0 ? Math.min(n, 999) : 1;
+}
+
+function build(items, x, y, depth) {
+  const el = document.createElement('div');
+  el.className = 'menu';
+  el.innerHTML = items.map((item, index) => {
+    if (item.sep) return '<div class="msep"></div>';
+    const field = item.count ? `<input class="num" inputmode="numeric" value="${item.count}" aria-label="${item.label}">` : '';
+    return `<div class="mi" data-i="${index}"><span class="lb">${item.label}</span>${field}</div>`;
+  }).join('');
+  el.style.visibility = 'hidden';
+  el.style.left = '0px';
+  el.style.top = '0px';
+  document.body.append(el);
+  const box = el.getBoundingClientRect();
+  const gap = 6;
+  let left = x;
+  let top = y;
+  if (left + box.width > innerWidth - gap) left = Math.max(gap, x - box.width);
+  if (top + box.height > innerHeight - gap) top = Math.max(gap, innerHeight - gap - box.height);
+  el.style.left = `${left}px`;
+  el.style.top = `${top}px`;
+  el.style.visibility = '';
+  levels.push({ el, depth });
+  el.querySelectorAll('.mi').forEach((node) => {
+    const item = items[Number(node.dataset.i)];
+    const input = node.querySelector('input');
+    node.addEventListener('mouseenter', () => {
+      closeFrom(depth + 1);
+      // 悬停即把焦点交给个数框并全选：接着敲的数字就是替换掉默认的 1。
+      input?.focus();
+      input?.select();
+    });
+    node.addEventListener('click', (event) => {
+      if (event.target === input) return;
+      closeAll();
+      item.act?.(countOf(input));
+    });
+    if (!input) return;
+    input.addEventListener('input', () => {
+      input.value = input.value.replace(/\D/g, '').slice(0, 3);
+    });
+    input.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        const n = countOf(input);
+        closeAll();
+        item.act?.(n);
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        closeAll();
+      } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
+        event.preventDefault();
+      }
+    });
+  });
+  return el;
+}
+
+function openAt(card, tbl, row, col, x, y) {
+  closeAll();
+  build(itemsFor(card, tbl, row, col), x, y, 0);
+}
+
+document.querySelectorAll('.card').forEach((card) => {
+  const tbl = card.querySelector('table');
+  tbl.addEventListener('contextmenu', (event) => event.preventDefault());
+  // 左键也当右键用：原型里只为看菜单。
+  tbl.addEventListener('click', (event) => {
+    const cell = event.target.closest('th,td');
+    if (!cell) return;
+    const row = cell.parentElement.rowIndex;
+    openAt(card, tbl, row, cell.cellIndex, event.clientX, event.clientY);
+  });
+  tbl.addEventListener('mouseup', (event) => {
+    if (event.button !== 2) return;
+    const cell = event.target.closest('th,td');
+    if (!cell) return;
+    openAt(card, tbl, cell.parentElement.rowIndex, cell.cellIndex, event.clientX, event.clientY);
+  });
+});
+
+document.addEventListener('mousedown', (event) => {
+  if (!event.target.closest('.menu')) closeAll();
+});
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') closeAll();
+});
+
+document.getElementById('theme').addEventListener('click', (event) => {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  document.documentElement.dataset.theme = dark ? 'light' : 'dark';
+  event.target.textContent = dark ? '切到暗色' : '切到亮色';
+});
+document.getElementById('solo').addEventListener('click', (event) => {
+  const on = event.target.getAttribute('aria-pressed') === 'true';
+  event.target.setAttribute('aria-pressed', String(!on));
+  document.getElementById('grid').classList.toggle('solo', !on);
+});
+document.getElementById('hmenu').addEventListener('click', () => {
+  const card = document.querySelector('.card.after');
+  const head = card.querySelector('thead th');
+  const rect = head.getBoundingClientRect();
+  openAt(card, card.querySelector('table'), 0, 0, rect.left + 40, rect.bottom + 2);
+});
+document.getElementById('reset').addEventListener('click', () => {
+  closeAll();
+  location.reload();
+});
+</script>
+</body>
+</html>

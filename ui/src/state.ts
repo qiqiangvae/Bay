@@ -425,6 +425,8 @@ export const hooks = {
   inspectorChanged: () => {},
   /** 编辑页在状态栏那一行（类型 / 编码 / 行数 / 存盘状态）；侧栏不该为此依赖编辑器模块。 */
   editorLine: (_pageId: string): string => '',
+  /** 编辑页的存盘状态（ok / dirty / bad）：底栏那枚状态点读它，空串表示不画点。 */
+  editorTone: (_pageId: string): string => '',
   /** 字号 / 软换行改了：开着的编辑页要就地重装那份扩展。 */
   editorSettingsChanged: () => {},
   /** 设置项绕过 applySetting 改了值（字体选择器）：设置页要刷新「已改动」标记。 */
