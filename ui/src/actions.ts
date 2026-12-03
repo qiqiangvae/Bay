@@ -421,10 +421,10 @@ function editorToolsHTML(c: ToolbarCtx): string {
   const md = isMarkdownName(name);
   const json = isJsonName(name);
   const save = `<button class="wt text" data-wact="ed-save" aria-label="${esc(t('保存'))}" data-tip="${esc(t('保存 ⌘S'))}"${ed.dirty ? '' : ' disabled'}>${esc(t('保存'))}</button>`;
-  // 预览态是只读的，不摆格式化；Markdown 与 JSON 才有可整理的东西。
+  // 预览态禁用而不隐藏：键在不在会左右后面的键位置，切模式时整条工具栏就抖。
   const formatTip = json ? t('格式化成 2 空格缩进') : t('整理空行、行尾、列表标记与表格对齐');
-  const format = ed.mode !== 'preview' && (json || md)
-    ? `<button class="wt text" data-g="ed-format" data-wact="ed-format" aria-label="${esc(formatTip)}" data-tip="${esc(formatTip)}">${esc(t('格式化'))}</button>`
+  const format = json || md
+    ? `<button class="wt text" data-g="ed-format" data-wact="ed-format" aria-label="${esc(formatTip)}" data-tip="${esc(formatTip)}"${ed.mode === 'preview' ? ' disabled' : ''}>${esc(t('格式化'))}</button>`
     : '';
   const modeButton = (mode: EditorMode, label: string): string =>
     `<button data-wact="ed-mode" data-mode="${mode}"${ed.mode === mode ? ' class="on"' : ''} aria-label="${esc(label)}" data-tip="${esc(label)}" aria-pressed="${ed.mode === mode}">${esc(label)}</button>`;
