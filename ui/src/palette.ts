@@ -48,9 +48,8 @@ export type PaletteHost = {
   navigateTo: (path: string) => void;
   splitTo: (path: string) => void;
   newGroupAt: (path: string) => void;
-  openFile: (path: string) => void;
-  /** 文件落到另一个位置：在那里打开它所在目录并选中它。 */
-  revealFile: (path: string, where: 'split' | 'group') => void;
+  /** 文件只定位：进它所在目录并选中它，不打开。 */
+  revealFile: (path: string, where: 'current' | 'split' | 'group') => void;
   openSetting: (module: string, title: string) => void;
   commands: () => PaletteCommand[];
   runCommand: (id: ActionId) => void;
@@ -671,8 +670,7 @@ function run(row: Row, where: 'current' | 'split' | 'group'): void {
     else host.navigateTo(row.path);
     return;
   }
-  // 文件：就地＝按默认规则打开；换位置＝在那个位置的目录里打开并选中它
+  // 文件：只定位——进它所在目录并选中它，开不开由列表里的人决定
   closePalette();
-  if (where === 'current') host.openFile(row.path);
-  else host.revealFile(row.path, where);
+  host.revealFile(row.path, where);
 }

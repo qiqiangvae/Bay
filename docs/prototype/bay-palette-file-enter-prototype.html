@@ -1,0 +1,926 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 快捷搜索：目录回车进入、文件回车只定位（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{min-height:100%}
+body{
+  margin:0;padding:18px 22px 30px;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1200px 700px at 8% 4%,#2b3a33 0%,transparent 58%),
+    radial-gradient(900px 600px at 94% 96%,#243038 0%,transparent 62%),
+    linear-gradient(155deg,#12161a,#1d2429 55%,#151a1e);
+}
+/* 令牌抄 ui/src/style.css（亮/暗各一套，值与当前 app 一致） */
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --sidebar:rgba(238,238,240,.76); --list:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#1f8f81; --accent-sel:#17786c; --danger:#d70015;
+  --chip:rgba(0,0,0,.055); --accent-soft:rgba(31,143,129,.13); --seg-on:#fff;
+  --shadow:0 30px 70px rgba(0,0,0,.45),0 0 0 .5px rgba(0,0,0,.35);
+  --sheet:rgba(250,250,251,.86); --sheet-line:rgba(0,0,0,.1); --mark:rgba(31,143,129,.2);
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --sidebar:rgba(38,38,40,.76); --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#3fb6a8; --accent-sel:#17786c; --danger:#ff6961;
+  --chip:rgba(255,255,255,.09); --accent-soft:rgba(63,182,168,.2); --seg-on:rgba(255,255,255,.22);
+  --shadow:0 30px 70px rgba(0,0,0,.6),0 0 0 .5px rgba(255,255,255,.14);
+  --sheet:rgba(44,44,46,.9); --sheet-line:rgba(255,255,255,.12); --mark:rgba(63,182,168,.26);
+}
+
+/* ====== 页面外壳（原型专用，不属于 app） ====== */
+.shell{width:min(100%,1320px);margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.top{display:flex;align-items:flex-end;gap:12px;color:#fff;flex-wrap:wrap}
+.top>div:first-child{flex:1 1 auto;min-width:0}
+.topctl{display:flex;align-items:center;gap:8px;margin-left:auto;flex-wrap:wrap;justify-content:flex-end}
+.top h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.2px}
+.top p{margin:4px 0 0;font-size:12px;line-height:1.7;color:rgba(255,255,255,.62);max-width:92ch}
+.top .sp{margin-left:auto}
+.tbtn{height:26px;padding:0 10px;border:.5px solid rgba(255,255,255,.22);border-radius:7px;background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:12px;cursor:pointer}
+.tbtn:hover{background:rgba(255,255,255,.16)}
+.tbtn.on{background:rgba(63,182,168,.28);border-color:rgba(120,220,205,.7)}
+.keys{display:flex;gap:14px;flex-wrap:wrap;color:rgba(255,255,255,.55);font-size:11.5px;align-items:center}
+.keys b{font-weight:600;color:rgba(255,255,255,.85)}
+.keys kbd,.card kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;border-radius:4px;background:rgba(255,255,255,.1);border:.5px solid rgba(255,255,255,.16);color:#fff}
+/* 双击 ⇧ 的实时指示：第二次按下时的间隔写在这里，原型里能看见判定过程 */
+.dbl{display:flex;align-items:center;gap:7px;font-size:11.5px;color:rgba(255,255,255,.5)}
+.dbl b{font:600 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:rgba(255,255,255,.85);min-width:52px;text-align:right}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media (max-width:960px){.grid{grid-template-columns:1fr}}
+.card{background:rgba(255,255,255,.055);border:.5px solid rgba(255,255,255,.12);border-radius:11px;padding:13px 15px;color:rgba(255,255,255,.78)}
+.card h2{margin:0 0 9px;font-size:12px;font-weight:600;color:#fff;letter-spacing:.2px}
+.card table{width:100%;border-collapse:collapse;font-size:11.8px;line-height:1.62}
+.card th,.card td{text-align:left;vertical-align:top;padding:4px 0;border-top:.5px solid rgba(255,255,255,.1)}
+.card th{color:rgba(255,255,255,.45);font-weight:500;white-space:nowrap;padding-right:10px}
+.card td b{color:#fff;font-weight:600}
+.card ul{margin:0;padding-left:16px;font-size:11.8px;line-height:1.72}
+.card code{font:11.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:rgba(255,255,255,.09);border-radius:4px;padding:1px 4px}
+
+/* ====== 窗口 mock（形制照 app：侧栏 + 面板区） ====== */
+.win{position:relative;display:flex;height:540px;border-radius:11px;overflow:hidden;background:var(--bg);box-shadow:var(--shadow)}
+.sidebar{width:196px;flex:none;background:var(--sidebar);backdrop-filter:blur(30px) saturate(170%);border-right:.5px solid var(--line);display:flex;flex-direction:column;min-width:0}
+.sb-top{flex:none;padding:0 10px 6px}
+.lights{height:38px;display:flex;align-items:center;gap:8px;padding-left:14px}
+.l{width:11px;height:11px;border-radius:50%}
+.l.r{background:#ff5f57}.l.y{background:#febc2e}.l.g{background:#28c840}
+.app-name{margin-left:4px;font-size:12px;font-weight:600;letter-spacing:.2px;opacity:.7}
+/* 侧栏第一行：原来那颗 ⌘K 输入框的位置，换成打开浮层的按钮 */
+.sbfind{display:flex;align-items:center;gap:6px;width:100%;height:27px;margin:5px 0 2px;padding:0 8px;border:.5px solid transparent;border-radius:6px;background:var(--chip);color:var(--dim);font:inherit;font-size:12px;cursor:default}
+.sbfind .g{flex:none;color:var(--dim)}
+.sbfind span{flex:1;text-align:left;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sbfind kbd{flex:none;font:inherit;font-size:10px;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim)}
+.sbfind.on{box-shadow:0 0 0 1px var(--accent)}
+/* 对比用：现状那颗输入框 */
+.goto{display:none;align-items:center;gap:6px;height:27px;margin:5px 0 2px;padding:0 8px;border-radius:6px;background:var(--chip);color:var(--dim)}
+.goto input{flex:1;min-width:0;border:0;background:transparent;color:var(--text);font:inherit;font-size:12px;outline:none}
+.goto kbd{font:inherit;font-size:10px;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim)}
+body[data-view=old] .sbfind{display:none}
+body[data-view=old] .goto{display:flex}
+.sblist{flex:1;overflow:auto;padding:4px 10px 10px;min-height:0}
+.sbcap{font-size:10.5px;color:var(--dim);padding:9px 7px 4px;letter-spacing:.35px}
+.sbtab{display:flex;align-items:center;gap:7px;height:27px;padding:0 8px;border-radius:6px;color:var(--text);font-size:12.5px}
+.sbtab>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.sbtab.on{background:var(--accent-soft)}
+.sbtab .g{flex:none;color:var(--dim)}
+.sbtab.on .g{color:var(--accent)}
+
+.main{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
+.wtoolbar{height:34px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:.5px solid var(--line);font-size:11.5px;color:var(--dim)}
+.wtoolbar .path{color:var(--text);font-weight:500}
+.wbody{flex:1;min-height:0;display:flex;padding:8px;gap:8px}
+.pane{display:flex;flex-direction:column;min-width:0;flex:1;background:var(--list);border:.5px solid var(--line);border-radius:9px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.pane.focus{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent),0 1px 3px rgba(0,0,0,.12)}
+.phead{height:30px;flex:none;display:flex;align-items:center;gap:5px;padding:0 9px;border-bottom:.5px solid var(--line);font-size:12px;min-width:0}
+.phead .path{color:var(--text);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px}
+.phead .r{margin-left:auto;font-size:10.5px;color:var(--dim);white-space:nowrap;flex:none}
+.pbody{flex:1;min-height:0;overflow:auto;padding:3px 5px 8px}
+.rowi{display:flex;align-items:center;gap:7px;height:24px;padding:0 7px;border-radius:5px;font-size:12.3px;color:var(--text)}
+.rowi .g{flex:none;color:var(--dim)}
+.rowi .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rowi.sel{background:var(--accent-soft)}
+.rowi.sel .nm{font-weight:500}
+.status{height:22px;flex:none;display:flex;align-items:center;gap:12px;padding:0 12px;border-top:.5px solid var(--line);font-size:11px;color:var(--dim);background:var(--bg)}
+.status .r{margin-left:auto;display:flex;gap:12px}
+
+/* ====== 浮层：遮罩 + 搜索面板 ====== */
+.palwrap{position:absolute;inset:0;display:none;align-items:flex-start;justify-content:center;padding-top:56px;background:rgba(0,0,0,.22);backdrop-filter:blur(2px);z-index:20}
+.palwrap.on{display:flex}
+.pal{width:min(660px,calc(100% - 48px));max-height:calc(100% - 110px);display:flex;flex-direction:column;border-radius:12px;overflow:hidden;background:var(--sheet);backdrop-filter:blur(40px) saturate(180%);box-shadow:var(--shadow),0 0 0 .5px var(--sheet-line)}
+.palq{flex:none;display:flex;align-items:center;gap:9px;height:44px;padding:0 14px}
+.palq .g{flex:none;color:var(--dim)}
+.palq input{flex:1;min-width:0;border:0;background:transparent;color:var(--text);font:inherit;font-size:15px;outline:none;user-select:text}
+.palq input::placeholder{color:var(--dim)}
+.palq kbd{flex:none;font:10px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;border-radius:4px;border:.5px solid var(--line);color:var(--dim)}
+/* scope 页签：浮层顶上那一排类型，第一个是「全部」 */
+.scopes{flex:none;display:flex;align-items:center;gap:2px;padding:0 10px 8px;border-bottom:.5px solid var(--line)}
+.scope{display:flex;align-items:center;gap:5px;height:23px;padding:0 9px;border:0;border-radius:6px;background:transparent;color:var(--dim);font:inherit;font-size:11.5px;cursor:default}
+.scope:hover{background:var(--hover)}
+.scope.on{background:var(--seg-on);color:var(--text);font-weight:500;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.scope .n{font:10.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim)}
+.scope.on .n{color:var(--accent)}
+.scopes .sp{margin-left:auto;font-size:10.5px;color:var(--dim);padding-right:2px}
+.pallist{flex:1;min-height:0;overflow:auto;padding:5px 6px 7px}
+.grp{display:flex;align-items:center;gap:6px;padding:7px 9px 3px;font-size:10.5px;color:var(--dim);letter-spacing:.35px}
+.grp .c{font:10px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim);opacity:.8}
+.grp .sp{margin-left:auto;letter-spacing:0}
+.hr{height:.5px;background:var(--line);margin:5px 9px}
+.it{display:flex;align-items:center;gap:8px;min-height:29px;padding:2px 9px;border-radius:6px;color:var(--text);font-size:12.5px}
+.it .g{flex:none;color:var(--dim);display:flex}
+.it.on{background:var(--accent-soft)}
+.it.on .g{color:var(--accent)}
+.it .nm{flex:none;max-width:44%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.it .sub{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim);font:11.5px ui-monospace,SFMono-Regular,Menlo,monospace}
+.it .meta{margin-left:auto;flex:none;display:flex;align-items:center;gap:6px;color:var(--dim);font-size:10.5px;white-space:nowrap}
+.it .meta .hits{font:10.5px ui-monospace,SFMono-Regular,Menlo,monospace;opacity:.85}
+/* 选中行右侧那三颗：↵ 就地 / ⌘↵ 隔壁分栏 / ⇧↵ 新面板区 */
+.it .acts{display:none;flex:none;align-items:center;gap:5px;margin-left:8px}
+.it.on .acts{display:flex}
+.it.on .meta{display:none}
+.act{display:flex;align-items:center;gap:3px;font-size:10px;color:var(--dim);white-space:nowrap}
+.act kbd{font:9.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:2px 4px;border-radius:3px;background:var(--chip);color:var(--text)}
+.it mark{background:var(--mark);color:inherit;border-radius:2px;padding:0 1px}
+/* 列表末尾那行「在子目录中搜索」：与目录页空态里同一个说法 */
+.deep{display:flex;align-items:center;gap:8px;min-height:29px;padding:2px 9px;border-radius:6px;font-size:12.3px;color:var(--dim)}
+.deep.on{background:var(--accent-soft);color:var(--text)}
+.deep kbd{font:9.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:2px 4px;border-radius:3px;background:var(--chip);color:var(--text)}
+.deep .sp{margin-left:auto;font-size:10.5px}
+.deep .spin{width:9px;height:9px;border-radius:50%;border:1.5px solid var(--dim);border-top-color:transparent;animation:spin .7s linear infinite;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.palfoot{flex:none;display:flex;align-items:center;gap:13px;padding:6px 14px;border-top:.5px solid var(--line);font-size:10.5px;color:var(--dim);background:var(--chip)}
+.palfoot b{font:9.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:2px 4px;border-radius:3px;border:.5px solid var(--line);color:var(--text);font-weight:500;margin-right:3px}
+.palfoot .sp{margin-left:auto}
+.empty{padding:16px 12px;color:var(--dim);font-size:12px;line-height:1.8}
+
+/* toast */
+.toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,10px);padding:7px 13px;border-radius:8px;background:rgba(28,28,30,.92);color:#fff;font-size:12px;opacity:0;pointer-events:none;transition:opacity .16s,transform .16s;z-index:60;max-width:78ch}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+</style>
+</head>
+<body data-view="new">
+<div class="shell">
+  <div class="top">
+    <div>
+      <h1>Bay · 快捷搜索：目录回车进入、文件回车只定位（PROTOTYPE）</h1>
+      <p>本轮只改一件事：<b>浮层里对「文件」按 ↵ 不再打开它</b>，而是回到它所在的目录并选中它（定位）；<b>目录的 ↵ 行为不变</b>，仍是进那个目录。⌘↵ / ⇧↵ 落到别的面板时也是定位，这样四个入口对文件的态度一致：浮层只负责把人送到文件跟前，开不开由列表里那双眼睛决定。下面这个浮层可以直接按 <b>⇧⇧</b>（或点侧栏搜索框）打开，用 ↑↓ 选一条文件按 ↵ 试。</p>
+    </div>
+    <div class="topctl">
+      <div class="dbl"><span>双击 ⇧</span><b id="dblgap">—</b></div>
+      <button class="tbtn" id="demo">演示：z 式</button>
+      <button class="tbtn" id="demopath">演示：补全</button>
+      <button class="tbtn" id="cmp">对比：现在的样子</button>
+      <button class="tbtn" id="theme">切到暗色</button>
+    </div>
+  </div>
+
+  <div class="win" id="win">
+    <aside class="sidebar">
+      <div class="sb-top">
+        <div class="lights"><span class="l r"></span><span class="l y"></span><span class="l g"></span><span class="app-name">Bay</span></div>
+        <div class="sbfind" id="sbfind">
+          <svg class="g" width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg>
+          <span>搜索</span><kbd>⇧⇧</kbd>
+        </div>
+        <label class="goto"><input id="gotoold" placeholder="前往路径…" autocomplete="off" spellcheck="false"><kbd>⌘K</kbd></label>
+      </div>
+      <div class="sblist" id="sblist"></div>
+    </aside>
+
+    <section class="main">
+      <div class="wtoolbar"><span id="wtpath" class="path"></span><span id="wtinfo"></span></div>
+      <div class="wbody" id="panes"></div>
+      <div class="status"><span id="st1">就绪</span><span class="r"><span>11.3 MB</span><span id="st2">1 块面板</span></span></div>
+
+      <div class="palwrap" id="palwrap">
+        <div class="pal" role="dialog" aria-label="搜索">
+          <div class="palq">
+            <svg class="g" width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg>
+            <input id="q" placeholder="输入路径、文件名、设置项或命令" autocomplete="off" spellcheck="false" aria-label="搜索">
+            <kbd>Esc</kbd>
+          </div>
+          <div class="scopes" id="scopes"></div>
+          <div class="pallist" id="list"></div>
+          <div class="palfoot">
+            <span><b>↑↓</b>选择</span><span><b>Tab</b>补全</span><span><b>⇧Tab</b>换类型</span><span><b>↵</b>目录进入 / 文件定位</span><span><b>⌘↵</b>隔壁分栏</span><span><b>⇧↵</b>新面板区</span>
+            <span class="sp" id="fcount"></span>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>这次改什么（现状 → 改后）</h2>
+      <table>
+        <tr><th>目录行 ↵</th><td><b>不动</b>：在当前面板进入该目录</td></tr>
+        <tr><th>文件行 ↵</th><td>现在＝<b>打开</b>（放行的类型进编辑页，其余交给系统默认应用，前台会跳到别的 app）<br>改后＝<b>只定位</b>：当前面板进入它所在目录并选中它，<b>不打开、不拉起任何 app</b></td></tr>
+        <tr><th>文件行 ⌘↵ / ⇧↵</th><td>仍是「隔壁分栏 / 新面板区」，落点＝它所在目录并选中它（与改后的 ↵ 只是面板位置不同）</td></tr>
+        <tr><th>子目录搜索结果</th><td>与文件行同一套：↵ 定位到那一条，不再直接打开</td></tr>
+        <tr><th>打开文件的路</th><td>只剩列表里那一处（双击 / 右键「打开」），浮层不再是第二个入口</td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <h2>键位与输入</h2>
+      <table>
+        <tr><th>⇧⇧</th><td>打开浮层（只开不关，关走 <code>Esc</code>）。两次 <code>keydown</code> 间隔 ≤250ms、忽略 <code>event.repeat</code>、中间夹任何非 Shift 键就清零</td></tr>
+        <tr><th>Tab</th><td><b>补全</b>：把选中的候选填进输入框，目录补到结尾斜杠（<code>~/Cod</code> → <code>~/Code/</code>），接着能继续往下打</td></tr>
+        <tr><th>⇧Tab</th><td>在「全部 · 路径与文件 · 设置 · 命令」之间换一档（Tab 让给补全，两个键不抢同一个动作）</td></tr>
+        <tr><th>~ / 开头</th><td>输入以 <b>~</b> 或 <b>/</b> 开头＝明确在打路径：列表换成该目录的直接子项做前缀补全，不掺记忆目录、不出递归行</td></tr>
+        <tr><th>↑ ↓</th><td>选，跨分组连续走；<b>↵</b> 对目录＝进入、对文件＝只定位（不打开）</td></tr>
+        <tr><th>⌘↵ / ⇧↵</th><td>换位置做同一件事：<b>隔壁分栏</b> / <b>新面板区</b>。目录落到那个目录，文件落到它所在目录并选中它</td></tr>
+        <tr><th>Esc</th><td>关浮层（不清记忆目录、不动面板）</td></tr>
+      </table>
+    </div>
+    <div class="card">
+      <h2>性能：敲字不递归</h2>
+      <ul>
+        <li><b>零 IO 层</b>：记忆目录（内存里匹配）+ 当前目录的直接子项（<code>viewOf().entries</code> 本来就有缓存，不 stat、不遍历）。</li>
+        <li><b>路径补全</b>：以 <b>~</b> 或 <b>/</b> 开头时列表换成「所在目录的直接子项」，一次 <code>list_dir</code> 就够，逐段往下就是这个目录树，永远不递归。</li>
+        <li><b>递归只在明确动作后</b>：列表末尾那行「在子目录中搜索」被按下才起 <code>search_entries</code>，根＝焦点面板的当前目录；结果按 <code>search:chunk</code> 流式追加。</li>
+        <li><b>改字即取消</b>：每次输入换 <code>requestId</code>，旧遍历在 <code>filter_entry</code> 里被剪断，退回零 IO 层。</li>
+        <li>没有 debounce 定时器——判断权在人手里，不在计时器手里。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h2>已知代价 / 要一起定的细节</h2>
+      <ul>
+        <li><b>浮层里不再能一键开文件</b>：↵ 只把人送到文件跟前（选中它），开不开交给列表里的双击 / 右键「打开」。换来的是搜索这一步不会把前台跳去别的 app。</li>
+        <li>输入法单击 Shift 切中英，<b>连按两次会闪两次提示</b>（一来一回净效果不变，但浮层会跟着开）。原型里能真实按两下试。</li>
+        <li>记忆目录上限 <b>500 条</b>，排序＝命中次数 + 最近访问时间衰减；每次 <code>navigate</code> 落一条。</li>
+        <li>中文输入法候选框打开时的 ⇧ 要不要屏蔽（<code>isComposing</code>）——待定，倾向屏蔽。</li>
+        <li>设置页 / 欢迎页 / 会话页 / Agent 页没有当前目录：这些页面上「路径与文件」组只出目录项，不出文件项，也不出递归行。</li>
+        <li>路径模式只认当前这一层的直接子项（不做全盘名匹配，也不展开 <code>~</code> 之外的环境变量）；<b>~</b> 一律按主目录展开，与目录页 <code>⌘K</code> 的旧行为一致。</li>
+        <li>中文输入法打出的全角 <b>～</b> 当 <b>~</b> 用（进框就换成半角）；全角 <b>／</b> 暂不映射。</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================== 演示数据 ============================== */
+const HOME = '/Users/qiqiang';
+const BASE = '~/Code/rust/Bay';
+
+/** 记忆目录：hits 是访问次数，when 只用来演示排序。 */
+const RECENTS = [
+  { path: '~/Code/rust/Bay', hits: 128, when: '3 分钟前' },
+  { path: '~/Code/rust/mud-data', hits: 64, when: '2 天前' },
+  { path: '~/Downloads', hits: 41, when: '今天 09:12' },
+  { path: '~/Work/2026Q4/reports', hits: 35, when: '今天 08:40' },
+  { path: '~/Pictures/截图', hits: 22, when: '3 天前' },
+  { path: '~/Documents/发票', hits: 12, when: '昨天' },
+  { path: '/Applications', hits: 9, when: '上周' },
+  { path: '~/Work/2026Q3/reports', hits: 8, when: '8 月' },
+  { path: '~/Code/rust/Bay/docs/prototype', hits: 7, when: '昨天' },
+];
+
+const DIRS = ['src', 'ui', 'docs', 'site', 'icons', 'scripts', 'capabilities', 'gen', 'target'];
+const FILES = ['README.md', 'Cargo.toml', 'Cargo.lock', 'AGENTS.md', 'GLOSSARY.md', 'package.json', 'tauri.conf.json', 'LICENSE'];
+
+const SETTINGS = [
+  { mod: '外观', item: '主题' }, { mod: '外观', item: '强调色' }, { mod: '外观', item: '应用图标' },
+  { mod: '文件列表', item: '行高' }, { mod: '文件列表', item: '图标大小' }, { mod: '文件列表', item: '排序' },
+  { mod: '侧栏与标签', item: '固定标签' }, { mod: '侧栏与标签', item: '侧栏宽度' },
+  { mod: '搜索', item: '过滤规则' }, { mod: '搜索', item: '跳过依赖目录' },
+  { mod: '编辑器', item: '字体' }, { mod: '编辑器', item: '软换行' },
+  { mod: 'Agent', item: '默认命令' }, { mod: '翻译与结果', item: '译文语言' }, { mod: '数据与关于', item: '重置所有设置' },
+];
+
+const COMMANDS = [
+  { name: '右侧分栏', key: '⌘D' }, { name: '下方分栏', key: '⌘⇧D' }, { name: '新建文件夹', key: '⌘⇧N' },
+  { name: '复制路径', key: '⌘⇧C' }, { name: '刷新当前列表', key: '⌘R' }, { name: '显示隐藏文件', key: '⌘⇧.' },
+  { name: '收起侧栏', key: '⌘S' }, { name: '用 Bay 编辑', key: '⌘↵' }, { name: '在 Finder 中显示', key: '' },
+  { name: '打开终端', key: '' },
+];
+
+/** 递归层：只有按了「在子目录中搜索」才用得上。 */
+const DEEP = [
+  'ui/src/main.ts', 'ui/src/settings.ts', 'ui/src/style.css', 'src/core/browse.rs', 'src/app/commands.rs',
+  'docs/architecture.md', 'docs/mcp.md', 'docs/prototype/bay-search-ops-prototype.html', 'site/index.html',
+  'ui/test/state.test.ts', '.scratch/search-everywhere/spec.md',
+];
+
+/* ============================== 状态 ============================== */
+const state = {
+  open: false,
+  scope: 'all',            // all | paths | settings | commands
+  query: '',
+  sel: 0,
+  panes: [{ path: BASE, sel: null }],
+  focus: 0,                // 焦点落在第几块面板：分栏之后是新切出来的那块
+  groups: 0,               // 「新面板区」演示出来的块数
+  deep: null,              // { query, running, items }
+};
+
+const SCOPES = [
+  { id: 'all', name: '全部' },
+  { id: 'paths', name: '路径与文件' },
+  { id: 'settings', name: '设置' },
+  { id: 'commands', name: '命令' },
+];
+
+/* ============================== 匹配 ============================== */
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+
+/** 子串高亮：路径与文件用不到，设置 / 命令这类短名字用它。 */
+function hlSub(text, needle) {
+  if (!needle) return esc(text);
+  const hay = text.toLowerCase();
+  const n = needle.toLowerCase();
+  let out = '', at = 0, hit = hay.indexOf(n);
+  while (hit >= 0) {
+    out += esc(text.slice(at, hit)) + '<mark>' + esc(text.slice(hit, hit + n.length)) + '</mark>';
+    at = hit + n.length;
+    hit = hay.indexOf(n, at);
+  }
+  return out + esc(text.slice(at));
+}
+
+/** 子序列高亮：路径像 z 一样按字符挑，命中位置逐字标出来。 */
+function hlSeq(text, needle) {
+  if (!needle) return esc(text);
+  const hay = text.toLowerCase();
+  const marks = new Set();
+  let hi = 0;
+  for (const ch of needle.toLowerCase()) {
+    const at = hay.indexOf(ch, hi);
+    if (at < 0) return esc(text);
+    marks.add(at);
+    hi = at + 1;
+  }
+  let out = '', run = false;
+  for (let i = 0; i < text.length; i += 1) {
+    const on = marks.has(i);
+    if (on) out += (run ? '' : '<mark>') + esc(text[i]);
+    else out += (run ? '</mark>' : '') + esc(text[i]);
+    run = on;
+  }
+  return out + (run ? '</mark>' : '');
+}
+
+/** 子序列命中打分：连续命中加分，跳过的字符扣分，返回 -1 表示不命中。 */
+function seqScore(needle, text) {
+  const hay = text.toLowerCase();
+  let hi = 0, score = 0, run = 0, prev = -2;
+  for (const ch of needle.toLowerCase()) {
+    const at = hay.indexOf(ch, hi);
+    if (at < 0) return -1;
+    run = at === prev + 1 ? run + 1 : 0;
+    score += 1 + run * 2 - Math.min(at - hi, 24) * 0.25;
+    prev = at;
+    hi = at + 1;
+  }
+  return score;
+}
+
+const baseName = (path) => path.slice(path.lastIndexOf('/') + 1) || path;
+
+/* 演示用的假文件树：路径模式（输入以 ~ 或 / 开头）按它做 Tab 补全。
+   真实现里这里是 list_dir 的返回，不需要全盘树。 */
+const FS = {
+  '~/': ['Code', 'Documents', 'Downloads', 'Pictures', 'Work'],
+  '~/Code': ['rust'],
+  '~/Code/rust': ['Bay', 'mud-data'],
+  '~/Code/rust/Bay': [...DIRS, ...FILES],
+  '~/Code/rust/Bay/docs': ['adr', 'prototype', 'architecture.md', 'mcp.md'],
+  '~/Code/rust/Bay/docs/adr': ['0022-dataset-single-modality.md'],
+  '~/Code/rust/Bay/docs/prototype': ['bay-search-ops-prototype.html', 'bay-search-everywhere-prototype.html'],
+  '~/Code/rust/Bay/src': ['app', 'core', 'platform', 'main.rs'],
+  '~/Code/rust/Bay/ui': ['src', 'dist', 'index.html'],
+  '~/Code/rust/mud-data': ['crates', 'Cargo.toml', 'README.md'],
+  '~/Downloads': ['Bay_0.1.14_universal.dmg', 'invoice.pdf'],
+  '~/Documents': ['发票'],
+  '~/Documents/发票': ['2026-10.pdf'],
+  '~/Pictures': ['截图'],
+  '~/Pictures/截图': ['Screenshot 2026-11-30 at 12.38.37.png'],
+  '~/Work': ['2026Q3', '2026Q4'],
+  '~/Work/2026Q3': ['reports'],
+  '~/Work/2026Q3/reports': ['q3-report.md'],
+  '~/Work/2026Q4': ['reports'],
+  '~/Work/2026Q4/reports': ['quarterly-report.md', 'fallback.md'],
+  '/': ['Applications'],
+  '/Applications': ['Bay.app', 'Safari.app'],
+};
+
+/** 中文输入法打出来的全角波浪线当半角用；替换等长，光标不用跟着挪。 */
+const normalizeInput = (raw) => raw.replace(/～/g, '~');
+
+/** 输入以 ~ 或 / 开头＝用户在明确指定路径，这时列表换成补全候选。 */
+const isPathMode = (raw) => raw.startsWith('~') || raw.startsWith('/');
+
+/** 拆成「所在目录 + 正在打的这一段」；结尾斜杠保留在目录里。 */
+function splitPath(raw) {
+  if (raw === '~') return { dir: '~/', leaf: '' };
+  const at = raw.lastIndexOf('/');
+  if (at < 0) return null;
+  return { dir: raw.slice(0, at + 1), leaf: raw.slice(at + 1) };
+}
+
+/** 某个目录的直接子项；键里不带结尾斜杠。 */
+function childrenOf(dir) {
+  // '~/' 与 '/' 本身就是键，别把结尾斜杠去掉（去掉就成了 '~'）
+  const key = dir === '/' || dir === '~/' ? dir : dir.replace(/\/+$/, '');
+  return (FS[key] ?? []).map((name) => {
+    const path = key.endsWith('/') ? `${key}${name}` : `${key}/${name}`;
+    return { name, path, dir: Object.prototype.hasOwnProperty.call(FS, path) };
+  });
+}
+
+/* ============================== 候选：路径与文件 ============================== */
+/** 记忆目录：z 式（子序列匹配整条路径）+ 命中次数加权；空输入时按次数排。 */
+function matchDirs(q) {
+  const rows = q
+    ? RECENTS.map((item) => ({ item, score: seqScore(q, item.path) })).filter((row) => row.score >= 0)
+    : RECENTS.map((item) => ({ item, score: 0 }));
+  rows.sort((a, b) => b.score + Math.log2(b.item.hits) - (a.score + Math.log2(a.item.hits)));
+  return rows.slice(0, q ? 5 : 6).map(({ item }) => ({
+    kind: 'dir', path: item.path, name: baseName(item.path), meta: item.hits, when: item.when,
+    complete: `${item.path}/`,
+  }));
+}
+
+/** 路径模式候选：所在目录的直接子项，前缀匹配，目录优先；每一项都带 Tab 补全后的值。 */
+function matchCompletions(raw) {
+  const parsed = splitPath(raw);
+  if (!parsed) return [];
+  const needle = parsed.leaf.toLowerCase();
+  return childrenOf(parsed.dir)
+    .filter((kid) => kid.name.toLowerCase().startsWith(needle))
+    .sort((a, b) => (b.dir - a.dir) || a.name.localeCompare(b.name))
+    .map((kid) => ({
+      kind: kid.dir ? 'dir' : 'file', name: kid.name, path: kid.path, dir: parsed.dir, isDir: kid.dir,
+      sub: parsed.dir === '/' ? '/' : parsed.dir,
+      complete: kid.dir ? `${kid.path}/` : kid.path,
+    }));
+}
+
+/** 当前目录的直接子项：零 IO 层，名字子串匹配。 */
+function matchFiles(q) {
+  const all = [...DIRS.map((name) => ({ name, dir: true })), ...FILES.map((name) => ({ name, dir: false }))];
+  const hit = q ? all.filter((item) => item.name.toLowerCase().includes(q.toLowerCase())) : all;
+  return hit.slice(0, q ? 6 : 5).map((item) => ({
+    kind: 'file', name: item.name, path: `${BASE}/${item.name}`, dir: BASE, isDir: item.dir,
+    complete: `${BASE}/${item.name}`,
+  }));
+}
+
+/** 递归层候选：只有按了那行才走这里（演示里用同步匹配代替流式 chunk）。 */
+function matchDeep(q) {
+  if (!q) return [];
+  return DEEP.filter((rel) => rel.toLowerCase().includes(q.toLowerCase())).map((rel) => ({
+    kind: 'deep', name: baseName(rel), path: `${BASE}/${rel}`, rel, dir: BASE,
+  }));
+}
+
+function matchSettings(q) {
+  const rows = SETTINGS.map((item) => ({ item, text: `${item.mod} › ${item.item}` }));
+  return rows.filter((row) => !q || row.text.toLowerCase().includes(q.toLowerCase())).map(({ item }) => ({
+    kind: 'setting', mod: item.mod, item: item.item,
+  }));
+}
+
+function matchCommands(q) {
+  return COMMANDS.filter((item) => !q || item.name.toLowerCase().includes(q.toLowerCase()))
+    .map((item) => ({ kind: 'command', name: item.name, key: item.key }));
+}
+
+/** 组装可见分组；「全部」按 路径与文件 → 设置 → 命令 的顺序混排，单档只出一组。 */
+function buildGroups() {
+  const q = state.query.trim();
+  const want = (id) => state.scope === 'all' || state.scope === id;
+  const out = [];
+  if (want('paths')) {
+    if (isPathMode(q)) {
+      // 用户已经在打路径：只补全这条路径，不掺记忆目录、也不出递归
+      out.push({ id: 'paths', name: '路径补全', dirs: matchCompletions(q), files: [], deep: [], pathMode: true });
+    } else {
+      const deep = state.deep && state.deep.query === q ? state.deep.items : [];
+      out.push({ id: 'paths', name: '路径与文件', dirs: matchDirs(q), files: matchFiles(q), deep });
+    }
+  }
+  if (want('settings')) out.push({ id: 'settings', name: '设置', settings: matchSettings(q) });
+  if (want('commands')) out.push({ id: 'commands', name: '命令', commands: matchCommands(q) });
+  return out;
+}
+
+/* ============================== 画浮层 ============================== */
+const qEl = document.getElementById('q');
+const listEl = document.getElementById('list');
+const scopesEl = document.getElementById('scopes');
+const palwrap = document.getElementById('palwrap');
+
+/** scope 页签后面挂各自的命中数；没有命中就标 0。路径与文件的数目只算条目（不含递归那行）。 */
+function paintScopes(groups) {
+  const q = state.query.trim();
+  const pathMode = isPathMode(q);
+  const canDeep = q && !pathMode && canRecurse() ? 1 : 0;
+  const count = (id) => {
+    const g = groups.find((item) => item.id === id);
+    if (!g) return 0;
+    if (id === 'paths') return g.dirs.length + g.files.length + (g.deep?.length ?? 0);
+    if (id === 'settings') return g.settings.length;
+    return g.commands.length;
+  };
+  const all = groups.reduce((sum, g) => sum + (g.id === 'paths'
+    ? g.dirs.length + g.files.length + (g.deep?.length ?? 0)
+    : g.id === 'settings' ? g.settings.length : g.commands.length), 0);
+  scopesEl.innerHTML = SCOPES.map((scope) => (
+    `<button class="scope${scope.id === state.scope ? ' on' : ''}" data-scope="${scope.id}">` +
+    `${scope.name}<span class="n">${scope.id === 'all' ? all : count(scope.id)}</span></button>`
+  )).join('') +
+    (pathMode ? '<span class="sp">Tab 补全 · ⇧Tab 换类型</span>'
+      : canDeep ? '<span class="sp">⌘↵ 在子目录中搜索</span>' : '');
+}
+
+const ICON = {
+  dir: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M1.9 4.6h4.3l1.3 1.6h6.6v6.2a1 1 0 0 1-1 1H2.9a1 1 0 0 1-1-1z"/></svg>',
+  file: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M9 1.9H4.4a1 1 0 0 0-1 1v10.2a1 1 0 0 0 1 1h7.2a1 1 0 0 0 1-1V5.4z"/><path d="M9 1.9v3.5h3.6"/></svg>',
+  setting: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="8" cy="8" r="2.2"/><path d="M8 1.7v1.6M8 12.7v1.6M1.7 8h1.6M12.7 8h1.6M3.6 3.6l1.1 1.1M11.3 11.3l1.1 1.1M12.4 3.6l-1.1 1.1M4.7 11.3l-1.1 1.1"/></svg>',
+  command: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M6 4.2a1.6 1.6 0 1 0-1.6 1.6H11a1.6 1.6 0 1 0-1.6-1.6v7.6A1.6 1.6 0 1 0 11 10.2H4.4A1.6 1.6 0 1 0 6 11.8z"/></svg>',
+  search: '<svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg>',
+};
+
+/** 只有目录页才有「当前目录」，也才谈得上递归。演示里当前面板始终是目录页。 */
+const canRecurse = () => true;
+
+function rowHTML(row, index, on, q) {
+  if (row.kind === 'dir') {
+    const sub = row.sub ?? row.path.slice(0, row.path.length - row.name.length);
+    const meta = row.meta == null
+      ? ''
+      : `<span class="meta"><span class="hits">${row.meta} 次</span><span>${esc(row.when)}</span></span>`;
+    return `<div class="it${on ? ' on' : ''}" data-i="${index}">${ICON.dir}<span class="nm">${hlSeq(row.name, q)}</span>` +
+      `<span class="sub">${hlSeq(sub, q)}</span>` + meta + actsHTML('dir') + '</div>';
+  }
+  if (row.kind === 'file' || row.kind === 'deep') {
+    const where = row.kind === 'deep'
+      ? `…/${row.rel.slice(0, row.rel.length - row.name.length)}`
+      : row.sub ?? '当前目录';
+    return `<div class="it${on ? ' on' : ''}" data-i="${index}">${row.isDir ? ICON.dir : ICON.file}` +
+      `<span class="nm">${hlSub(row.name, q)}</span><span class="sub">${esc(where)}</span>` +
+      `<span class="meta">${row.kind === 'deep' ? '<span>子目录</span>' : ''}</span>` +
+      actsHTML('file') + '</div>';
+  }
+  if (row.kind === 'setting') {
+    return `<div class="it${on ? ' on' : ''}" data-i="${index}">${ICON.setting}` +
+      `<span class="nm">${hlSub(row.item, q)}</span><span class="sub">${hlSub(row.mod, q)}</span>` +
+      `<span class="meta"></span>${actsHTML('setting')}</div>`;
+  }
+  return `<div class="it${on ? ' on' : ''}" data-i="${index}">${ICON.command}` +
+    `<span class="nm">${hlSub(row.name, q)}</span>` +
+    `<span class="meta">${row.key ? `<span class="hits">${esc(row.key)}</span>` : ''}</span>` +
+    `${actsHTML('command')}</div>`;
+}
+
+/** 选中行右侧那三颗提示：目录/文件三颗，设置与命令只一颗。 */
+function actsHTML(kind) {
+  if (kind === 'setting' || kind === 'command') return '<span class="acts"><span class="act"><kbd>↵</kbd>打开</span></span>';
+  // 目录回车＝进入；文件回车＝只定位（改后不再打开）
+  const lead = kind === 'dir' ? '进入' : '定位';
+  return '<span class="acts">' +
+    `<span class="act"><kbd>↵</kbd>${lead}</span>` +
+    '<span class="act"><kbd>⌘↵</kbd>分栏</span>' +
+    '<span class="act"><kbd>⇧↵</kbd>新面板区</span></span>';
+}
+
+/** 浮层当前可选的条目（不含分组标题与递归行），键盘就按这个序列走。 */
+let flat = [];
+
+function renderList() {
+  const groups = buildGroups();
+  const q = state.query.trim();
+  paintScopes(groups);
+  flat = [];
+  let html = '';
+
+  for (const group of groups) {
+    if (group.id === 'paths') {
+      const total = group.dirs.length + group.files.length + group.deep.length;
+      if (!total && !canRecurse()) continue;
+      html += `<div class="grp">${group.name}<span class="c">${total}</span>` +
+        `<span class="sp">${group.pathMode ? `${esc(splitPath(q)?.dir ?? '')} 的直接子项` : q ? '' : '记忆目录按访问次数排序'}</span></div>`;
+      // 一个都没命中时先说清「没有匹配」，递归那行跟在下面当唯一可做的事
+      if (!total && q) {
+        html += group.pathMode
+          ? `<div class="empty">「${esc(q)}」下没有以「${esc(splitPath(q)?.leaf ?? '')}」开头的子项。</div>`
+          : `<div class="empty">没有匹配「${esc(q)}」的目录或文件；` +
+            `改个词，或按下面那行去子目录里找。</div>`;
+      }
+      for (const row of group.dirs) { html += rowHTML(row, flat.length, state.sel === flat.length, q); flat.push(row); }
+      for (const row of group.files) { html += rowHTML(row, flat.length, state.sel === flat.length, q); flat.push(row); }
+      for (const row of group.deep) { html += rowHTML(row, flat.length, state.sel === flat.length, q); flat.push(row); }
+      // 递归行：只在有输入时出现；跑过一次之后就换成一行结果回执（不可选，改字即退回）
+      if (canRecurse() && q && !group.pathMode) {
+        const r = state.deep && state.deep.query === q ? state.deep : null;
+        if (r?.running) {
+          html += `<div class="deep on"><span class="spin"></span><span>正在 ${esc(BASE)} 下搜索…</span>` +
+            `<span class="sp">改一个字就取消</span></div>`;
+        } else if (r) {
+          html += `<div class="deep"><span class="g">${ICON.search}</span>` +
+            `<span>已在子目录中搜过「${esc(q)}」，命中 ${r.items.length}</span>` +
+            `<span class="sp">命中已并进上面</span></div>`;
+        } else {
+          const on = state.sel === flat.length;
+          html += `<div class="deep${on ? ' on' : ''}" data-recurse="1"><span class="g">${ICON.search}</span>` +
+            `<span>在子目录中搜索「${esc(q)}」</span><kbd>⌘↵</kbd>` +
+            `<span class="sp">根＝焦点面板 ${esc(BASE)}</span></div>`;
+          flat.push({ kind: 'recurse' });
+        }
+      }
+      if (groups.length > 1) html += '<div class="hr"></div>';
+    }
+
+    if (group.id === 'settings') {
+      if (group.settings.length) {
+        html += `<div class="grp">${group.name}<span class="c">${group.settings.length}</span><span class="sp">跳到设置页那一行</span></div>`;
+        for (const row of group.settings) { html += rowHTML(row, flat.length, state.sel === flat.length, q); flat.push(row); }
+        if (groups.length > 1) html += '<div class="hr"></div>';
+      } else if (state.scope === 'settings') {
+        html += `<div class="empty">没有匹配「${esc(q)}」的设置项。</div>`;
+      }
+    }
+
+    if (group.id === 'commands') {
+      if (group.commands.length) {
+        html += `<div class="grp">${group.name}<span class="c">${group.commands.length}</span><span class="sp">动作表里的同一条</span></div>`;
+        for (const row of group.commands) { html += rowHTML(row, flat.length, state.sel === flat.length, q); flat.push(row); }
+      } else if (state.scope === 'commands') {
+        html += `<div class="empty">没有匹配「${esc(q)}」的命令。</div>`;
+      }
+    }
+  }
+
+  state.sel = Math.max(0, Math.min(state.sel, flat.length - 1));
+  listEl.innerHTML = html;
+  // 页脚只数结果条目：递归那行是动作，不是结果
+  const results = flat.filter((row) => row.kind !== 'recurse').length;
+  document.getElementById('fcount').textContent = results ? `${results} 项` : '';
+  const on = listEl.querySelector('.it.on, .deep.on');
+  if (on && on.scrollIntoView) on.scrollIntoView({ block: 'nearest' });
+}
+
+/* ============================== 执行 ============================== */
+function toast(text) {
+  const el = document.getElementById('toast');
+  el.textContent = text;
+  el.classList.add('on');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(() => el.classList.remove('on'), 2600);
+}
+
+/** row 要落到哪个位置：current＝当前面板，split＝隔壁分栏，group＝新面板区。 */
+function exec(row, where = 'current') {
+  if (!row || row.kind === 'recurse') { recurse(); return; }
+  if (row.kind === 'setting') { toast(`跳到 设置 › ${row.mod} › ${row.item}`); close(); return; }
+  if (row.kind === 'command') { toast(`执行「${row.name}」`); close(); return; }
+
+  // 文件与目录共用一个位置规则：目录→进那个目录；文件→进它所在目录并选中它（定位，不打开）
+  const targetDir = row.kind === 'dir' ? row.path : row.dir;
+  const pickName = row.kind === 'dir' ? null : row.name;
+  const what = row.kind === 'dir' ? '' : `并选中「${row.name}」`;
+
+  if (where === 'split') {
+    state.panes[1] = { path: targetDir, sel: pickName };
+    state.focus = 1;
+    toast(`右侧分栏定位到 ${targetDir}${what}`);
+  } else if (where === 'group') {
+    // 新面板区：侧栏多一块，眼前换成那一块（和 ⌘T 一样，当前组只剩这一块面板）
+    state.groups = 1;
+    state.panes = [{ path: targetDir, sel: pickName }];
+    state.focus = 0;
+    toast(`新面板区定位到 ${targetDir}${what}`);
+  } else {
+    state.panes[0] = { path: targetDir, sel: pickName };
+    state.focus = 0;
+    toast(`${row.kind === 'dir' ? '在当前面板进入' : '在当前面板定位到'} ${targetDir}${what}`);
+  }
+  renderWindow();
+  close();
+}
+
+/** 递归：只有这一条路会去碰文件系统遍历。 */
+function recurse() {
+  const q = state.query.trim();
+  if (!q) { toast('先输入一点东西，再在子目录里搜'); return; }
+  state.deep = { query: q, running: true, items: [] };
+  renderList();
+  // 演示用 500ms 代 替真实流式 chunk；真实实现里这里是 search:chunk 往同一组追加
+  setTimeout(() => {
+    if (!state.deep || state.deep.query !== q) return;
+    state.deep = { query: q, running: false, items: matchDeep(q) };
+    renderList();
+  }, 520);
+}
+
+/** ⇧Tab：在「全部 · 路径与文件 · 设置 · 命令」之间换一档。 */
+function cycleScope(step) {
+  const ids = SCOPES.map((scope) => scope.id);
+  state.scope = ids[(ids.indexOf(state.scope) + step + ids.length) % ids.length];
+  state.sel = 0;
+  renderList();
+}
+
+/** Tab：把选中的候选补进输入框。目录补到结尾斜杠，接着还能继续往下打。 */
+function completeSelected() {
+  const row = flat[state.sel];
+  if (!row || row.kind === 'recurse' || row.kind === 'setting' || row.kind === 'command') return;
+  const target = row.complete ?? (row.kind === 'dir' ? `${row.path}/` : row.path);
+  state.query = target;
+  qEl.value = target;
+  state.deep = null;
+  state.sel = 0;
+  renderList();
+}
+
+/* ============================== 开 / 关 ============================== */
+function openPalette(scope) {
+  state.open = true;
+  if (scope) state.scope = scope;
+  palwrap.classList.add('on');
+  document.getElementById('sbfind').classList.add('on');
+  qEl.focus();
+  qEl.select();
+  renderList();
+}
+
+function close() {
+  state.open = false;
+  palwrap.classList.remove('on');
+  document.getElementById('sbfind').classList.remove('on');
+}
+
+/* ============================== 窗口 mock ============================== */
+const sblist = document.getElementById('sblist');
+const panesEl = document.getElementById('panes');
+
+function renderWindow() {
+  // 侧栏：面板区 → 标签。新面板区那一下第二块多出来，眼前换成它（与 ⌘T 一致）
+  const sidebarGroups = state.groups
+    ? [{ tabs: [{ path: BASE, on: false }] }, { tabs: state.panes.map((pane) => ({ path: pane.path, on: true })) }]
+    : [{ tabs: state.panes.map((pane) => ({ path: pane.path, on: true })) }];
+  sblist.innerHTML = sidebarGroups.map((group, i) => (
+    `<div class="sbcap">面板区 ${i + 1}</div>` +
+    group.tabs.map((tab) => (
+      `<div class="sbtab${tab.on ? ' on' : ''}">${ICON.dir}<span>${esc(baseName(tab.path))}</span></div>`
+    )).join('')
+  )).join('') + `<div class="sbcap">工作区</div><div class="sbtab"><span>个人</span></div>`;
+
+  const panes = state.panes;
+  panesEl.innerHTML = panes.map((pane, i) => {
+    const same = pane.path === BASE;
+    const entries = same
+      ? [...DIRS.map((name) => ({ name, dir: true })), ...FILES.map((name) => ({ name, dir: false }))]
+      : [{ name: 'index.md', dir: false }, { name: '2026-Q4.xlsx', dir: false }, { name: 'notes', dir: true }, { name: 'archive', dir: true }];
+    return `<div class="pane${i === state.focus ? ' focus' : ''}">
+      <div class="phead"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4"><path d="M1.9 4.6h4.3l1.3 1.6h6.6v6.2a1 1 0 0 1-1 1H2.9a1 1 0 0 1-1-1z"/></svg>` +
+      `<span class="path">${esc(pane.path)}</span><span class="r">${entries.length} 项</span></div>
+      <div class="pbody">${entries.slice(0, 14).map((entry) => (
+        `<div class="rowi${pane.sel === entry.name ? ' sel' : ''}">${entry.dir ? ICON.dir : ICON.file}<span class="nm">${esc(entry.name)}</span></div>`
+      )).join('')}</div></div>`;
+  }).join('');
+
+  document.getElementById('wtpath').textContent = state.panes[0].path;
+  document.getElementById('wtinfo').textContent = state.groups ? '新面板区（演示）' : '';
+  document.getElementById('st1').textContent = state.panes[0].sel ? `已选中 ${state.panes[0].sel}` : '就绪';
+  document.getElementById('st2').textContent = `${panes.length} 块面板${state.groups ? ' · 2 个面板区' : ''}`;
+}
+
+/* ============================== 交互 ============================== */
+// 双击 ⇧：真按两下试。间隔 ≤250ms 触发；按住不重复触发；中间夹别的键就清零。
+let lastShift = 0;
+document.addEventListener('keydown', (event) => {
+  const gapEl = document.getElementById('dblgap');
+  if (event.key !== 'Shift') {
+    if (lastShift && !event.metaKey && !event.ctrlKey) { lastShift = 0; gapEl.textContent = '—'; }
+    return;
+  }
+  if (event.repeat) return; // 按住 Shift 的重复事件不算
+  const now = performance.now();
+  const gap = now - lastShift;
+  if (lastShift && gap <= 250) {
+    lastShift = 0;
+    gapEl.textContent = `${Math.round(gap)}ms ✓`;
+    openPalette();
+    return;
+  }
+  lastShift = now;
+  gapEl.textContent = '第一次…';
+});
+
+// 浮层里的键位：↑↓ 选、Tab 换档、↵ / ⌘↵ / ⇧↵、Esc
+qEl.addEventListener('input', () => {
+  const normalized = normalizeInput(qEl.value);
+  if (normalized !== qEl.value) {
+    const at = qEl.selectionStart ?? normalized.length;
+    qEl.value = normalized;
+    qEl.setSelectionRange(at, at);
+  }
+  state.query = normalized;
+  state.sel = 0;
+  // 改字即取消递归：不等定时器，状态先作废
+  if (state.deep && state.deep.query !== qEl.value.trim()) state.deep = null;
+  renderList();
+});
+
+qEl.addEventListener('keydown', (event) => {
+  const meta = event.metaKey || event.ctrlKey;
+  if (event.key === 'Escape') { event.preventDefault(); close(); return; }
+  // Tab 让给补全；换类型交给 ⇧Tab，两个键不再抢同一个动作
+  if (event.key === 'Tab') {
+    event.preventDefault();
+    if (event.shiftKey) cycleScope(1);
+    else completeSelected();
+    return;
+  }
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    if (!flat.length) return;
+    state.sel = (state.sel + (event.key === 'ArrowDown' ? 1 : -1) + flat.length) % flat.length;
+    renderList();
+    return;
+  }
+  if (event.key === 'Enter') {
+    event.preventDefault();
+    const row = flat[state.sel];
+    if (!row) return;
+    if (row.kind === 'recurse' || meta) {
+      // ⌘↵ 在递归行上也是「去递归」，在普通条目上才是「隔壁分栏」
+      if (row.kind === 'recurse') recurse();
+      else exec(row, 'split');
+      return;
+    }
+    exec(row, event.shiftKey ? 'group' : 'current');
+  }
+});
+
+// 点 scope 页签、点条目、点递归行
+scopesEl.addEventListener('click', (event) => {
+  const button = event.target.closest('[data-scope]');
+  if (!button) return;
+  state.scope = button.dataset.scope;
+  state.sel = 0;
+  qEl.focus();
+  renderList();
+});
+
+listEl.addEventListener('click', (event) => {
+  const deepRow = event.target.closest('[data-recurse]');
+  if (deepRow) { recurse(); return; }
+  const item = event.target.closest('.it');
+  if (!item) return;
+  const row = flat[Number(item.dataset.i)];
+  if (!row) return;
+  exec(row, event.shiftKey ? 'group' : event.metaKey || event.ctrlKey ? 'split' : 'current');
+});
+
+document.getElementById('sbfind').addEventListener('click', () => openPalette());
+palwrap.addEventListener('click', (event) => { if (event.target === palwrap) close(); });
+
+document.getElementById('demo').addEventListener('click', () => {
+  state.scope = 'all';
+  state.query = 'crbay';
+  qEl.value = 'crbay';
+  state.sel = 0;
+  state.deep = null;
+  openPalette();
+  renderList();
+});
+
+document.getElementById('demopath').addEventListener('click', () => {
+  state.scope = 'all';
+  state.query = '~/Cod';
+  qEl.value = '~/Cod';
+  state.sel = 0;
+  state.deep = null;
+  openPalette();
+  renderList();
+});
+
+document.getElementById('cmp').addEventListener('click', (event) => {
+  const old = document.body.dataset.view !== 'old';
+  document.body.dataset.view = old ? 'old' : 'new';
+  event.currentTarget.textContent = old ? '对比：改后的样子' : '对比：现在的样子';
+  event.currentTarget.classList.toggle('on', old);
+  if (old) close();
+});
+
+document.getElementById('theme').addEventListener('click', (event) => {
+  const dark = document.documentElement.dataset.theme !== 'dark';
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  event.currentTarget.textContent = dark ? '切到亮色' : '切到暗色';
+});
+
+/* 首屏：窗口先画出来，浮层关着——打开方式交给按两下 ⇧ 或顶上那颗按钮 */
+renderWindow();
+renderList();
+</script>
+</body>
+</html>

@@ -698,7 +698,7 @@ function onListingChanged(pageId: string): void {
   const want = pendingPick.get(pageId);
   if (want && view.loaded && !view.search) {
     pendingPick.delete(pageId);
-    selectEntry(pageId, want, {});
+    pickEntry(pageId, want);
   }
   if (view.search) {
     // 搜索也是流式的：批次只重画可见行，收尾那一次才整块重画。
@@ -868,8 +868,35 @@ async function openDirInFocus(path: string, force = false): Promise<void> {
   scheduleSave();
 }
 
-/** 已经切走的那块面板，列表到货后补一次选中：文件落到分栏 / 新面板区时要「打开并选中它」。 */
+/** 已经切走的那块面板，列表到货后补一次选中：文件落到别处、或浮层里只定位时要「选中它」。 */
 const pendingPick = new Map<string, string>();
+
+/** 快捷搜索对文件按 ↵：只定位——进它所在目录并选中它，不打开。 */
+async function revealFileInFocus(path: string): Promise<void> {
+  const dir = parentOf(path);
+  const name = baseName(path);
+  await openDirInFocus(dir);
+  const page = currentPage();
+  if (!page || page.kind !== 'dir' || !samePath(page.path, dir)) return;
+  // 面板还停在搜索态时行身份是路径，按名字选不上：先退回目录列表再定位。
+  if (viewOf(page.id).search) leaveSearch(page.id);
+  // 列表还在读：挂着，等 onListingChanged 到货后补选中。
+  if (!viewOf(page.id).loaded) {
+    pendingPick.set(page.id, name);
+    return;
+  }
+  pickEntry(page.id, name);
+}
+
+/** 选中一条并把它滚进视野：定位之后那一条得看得见。 */
+function pickEntry(pageId: string, name: string): void {
+  const page = pageOf(pageId);
+  if (!page) return;
+  const view = viewOf(pageId);
+  selectEntry(pageId, name, {});
+  const at = visibleEntries(page, view).findIndex((entry) => rowKey(view, entry) === name);
+  if (at >= 0) revealIndex(pageId, at);
+}
 
 /** 快捷搜索把文件送到另一个位置：那个位置的目录里打开，列表到货后选中它。 */
 function revealFileAt(path: string, where: 'split' | 'group'): void {
@@ -6134,8 +6161,10 @@ function wireUiEvents(): void {
       splitToPathAt(path, 'row');
     },
     newGroupAt: openInNewGroupAt,
-    openFile: openFileAt,
-    revealFile: revealFileAt,
+    revealFile: (path, where) => {
+      if (where === 'current') void revealFileInFocus(path);
+      else revealFileAt(path, where);
+    },
     openSetting: (mod, title) => {
       openSettings();
       revealSetting(mod, title);
@@ -6277,13 +6306,6 @@ const PALETTE_COMMANDS: ActionId[] = [
   'help',
   'changelog',
 ];
-
-/** 快捷搜索里敲开一个文件：与双击同一条规则（设置放行的进编辑页，其余交系统）。 */
-function openFileAt(path: string): void {
-  const name = baseName(path);
-  if (opensInEditor(name, store.doubleClickEdit, store.doubleClickPatterns)) openEditorAt(path);
-  else void ipc.openPath(path).catch((error) => toast(toFsError(error).message));
-}
 
 /** ⇧⇧ 的判定状态：整个窗口一份。 */
 const doubleShift = createDoubleShift();
