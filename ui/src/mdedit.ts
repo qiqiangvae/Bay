@@ -107,3 +107,54 @@ export function insertImage(state: EditorState): TransactionSpec | null {
     userEvent: 'input.image',
   };
 }
+
+/**
+ * 敲完开头那行围栏按回车，自动补一个空行和收尾行：光标落在空行里，直接开始写。
+ *
+ * 只在「这一行是开头、而全文里还没有它对应的收尾」时补——已经有一段代码在写、或者下面
+ * 已经有收尾行，回车就照常换行，不替你改结构。缩进跟着开口行，收尾用同样的标记。
+ */
+export function continueFence(state: EditorState): TransactionSpec | null {
+  const { from, to } = state.selection.main;
+  if (from !== to) return null;
+  const line = state.doc.lineAt(from);
+  if (from !== line.to) return null;
+
+  const open = /^(\s{0,3})(`{3,}|~{3,})(.*)$/.exec(line.text);
+  if (!open) return null;
+  const marker = open[2];
+  const char = marker[0];
+
+  // 这一行之前有没有一段还没收尾的围栏：有的话这就是正文，回车照常。
+  let inside = false;
+  let fenceChar: string | null = null;
+  let fenceLen = 0;
+  for (let n = 1; n < line.number; n++) {
+    const text = state.doc.line(n).text;
+    const hit = /^\s{0,3}(`{3,}|~{3,})(.*)$/.exec(text);
+    if (!hit) continue;
+    if (!inside) {
+      inside = true;
+      fenceChar = hit[1][0];
+      fenceLen = hit[1].length;
+    } else if (hit[1][0] === fenceChar && hit[1].length >= fenceLen && !hit[2].trim()) {
+      inside = false;
+      fenceChar = null;
+      fenceLen = 0;
+    }
+  }
+  if (inside) return null;
+
+  // 后面已经有收尾行：这一行只是既有代码块的开口，不该再补一条。
+  for (let n = line.number + 1; n <= state.doc.lines; n++) {
+    const text = state.doc.line(n).text;
+    const hit = /^\s{0,3}(`{3,}|~{3,})\s*$/.exec(text);
+    if (hit && hit[1][0] === char && hit[1].length >= marker.length) return null;
+  }
+
+  return {
+    changes: { from: line.to, insert: `\n\n${open[1]}${marker}` },
+    selection: { anchor: line.to + 1 },
+    userEvent: 'input',
+  };
+}

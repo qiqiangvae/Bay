@@ -60,6 +60,28 @@ describe('markdown 标记的露出粒度', () => {
   });
 });
 
+describe('带选区时露多少', () => {
+  /** 选区从段落行开头拖到引用行：只有光标（拖动的那一端）所在行露标记。 */
+  const selected = (head: number): EditorState =>
+    EditorState.create({
+      doc: DOC,
+      selection: { anchor: pos('普通段落', 0), head },
+      extensions: [markdown({ base: markdownLanguage }), pointerLineField],
+    });
+
+  it('拖选跨两行：光标在引用行，只有引用行的标记露，段落行保持渲染', () => {
+    const list = markersOf(selected(pos('引用一行', 2)));
+    const open = list.filter((marker) => marker.open).map((marker) => marker.text);
+    expect(open).toEqual(['>']);
+  });
+
+  it('拖到行首方向也一样：光标在段落行，段落行的标记全露，引用行不露', () => {
+    const list = markersOf(selected(pos('普通段落', 1)));
+    const open = list.filter((marker) => marker.open).map((marker) => marker.text);
+    expect(open).toEqual(['**', '**', '*', '*', '`', '`']);
+  });
+});
+
 describe('鼠标点一下露源码', () => {
   it('点进段落：这一行的行内标记全露，包括没被光标压住的那几颗', () => {
     const clicked = stateAt(0).update({

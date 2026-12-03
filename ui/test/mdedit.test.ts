@@ -1,6 +1,6 @@
 import { EditorState } from '@codemirror/state';
 import { describe, expect, it } from 'vitest';
-import { insertImage, insertLink, setHeading, toggleInline } from '../src/mdedit';
+import { continueFence, insertImage, insertLink, setHeading, toggleInline } from '../src/mdedit';
 
 function at(doc: string, from: number, to = from): EditorState {
   return EditorState.create({ doc, selection: { anchor: from, head: to } });
@@ -66,5 +66,39 @@ describe('链接与图片占位', () => {
     const state = next(at('', 0), insertImage(at('', 0)));
     expect(state.doc.toString()).toBe('![](url)');
     expect(state.sliceDoc(state.selection.main.from, state.selection.main.to)).toBe('url');
+  });
+});
+
+describe('围栏补全', () => {
+  it('敲完开头那行按回车：补空行与收尾行，光标落在空行', () => {
+    const state = EditorState.create({ doc: '```js', selection: { anchor: 5 } });
+    const after = state.update(continueFence(state)!).state;
+    expect(after.doc.toString()).toBe('```js\n\n```');
+    expect(after.doc.lineAt(after.selection.main.head).text).toBe('');
+  });
+
+  it('缩进跟着开口行', () => {
+    const state = EditorState.create({ doc: '  ~~~', selection: { anchor: 5 } });
+    const after = state.update(continueFence(state)!).state;
+    expect(after.doc.toString()).toBe('  ~~~\n\n  ~~~');
+  });
+
+  it('已经在围栏里、下面已有收尾：回车照常换行', () => {
+    const doc = '```js\ncode\n```';
+    const state = EditorState.create({ doc, selection: { anchor: doc.indexOf('code') } });
+    expect(continueFence(state)).toBeNull();
+  });
+
+  it('编辑既有代码块的开口行：不重复补一条收尾', () => {
+    const doc = '```js\ncode\n```';
+    const state = EditorState.create({ doc, selection: { anchor: 5 } });
+    expect(continueFence(state)).toBeNull();
+  });
+
+  it('不是围栏行、或光标不在行尾，一律不接管', () => {
+    const plain = EditorState.create({ doc: '普通一行', selection: { anchor: 4 } });
+    expect(continueFence(plain)).toBeNull();
+    const mid = EditorState.create({ doc: '```js', selection: { anchor: 2 } });
+    expect(continueFence(mid)).toBeNull();
   });
 });

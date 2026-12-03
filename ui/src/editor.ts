@@ -51,8 +51,9 @@ import { ipc } from './ipc';
 import { markdownDecorations, pointerLineField } from './mddeco';
 import { cjkEmphasis } from './mdcjk';
 import { holdExtension, holdField, isHeld } from './edhold';
+import { cjkDoubleClick, lineEnd, lineStart, selectToLineEnd, selectToLineStart } from './edgesture';
 import { frontMatterField } from './mdfront';
-import { insertLink, setHeading, toggleInline } from './mdedit';
+import { continueFence, insertLink, setHeading, toggleInline } from './mdedit';
 import { forgetImages, isImageFile } from './mdimg';
 import { bytesToBase64, imageRef, markdownDest, pastedImage, type PastedImage } from './mdpaste';
 import { formatMarkdown } from './mdformat';
@@ -475,9 +476,18 @@ function editCommand(make: (state: EditorState) => TransactionSpec | null) {
 }
 
 function editKeymap(doc: EditorDoc): Extension {
+  // markdown 里回车先看是不是刚敲完开头围栏：是就补一条收尾，否则照常续列表 / 换行。
+  const enter = isMarkdownName(doc.path)
+    ? (view: EditorView): boolean => {
+        const spec = continueFence(view.state);
+        if (!spec) return insertNewlineContinueMarkup(view);
+        view.dispatch(spec);
+        return true;
+      }
+    : null;
   const bulk = isMarkdownName(doc.path)
     ? [
-        { key: 'Enter', run: insertNewlineContinueMarkup },
+        { key: 'Enter', run: enter ?? insertNewlineContinueMarkup },
         { key: 'Backspace', run: deleteMarkupBackward },
         { key: 'Mod-b', run: editCommand((state) => toggleInline(state, '**')) },
         // ⌘I 是通用编辑器的「选父语法节点」，斜体让到 ⇧⌘I。
@@ -492,7 +502,12 @@ function editKeymap(doc: EditorDoc): Extension {
         run: editCommand((state) => setHeading(state, index + 1)),
       }))
     : [];
-  return Prec.high(keymap.of([indentWithTab, ...bulk, ...headings]));
+  // Home / End 压过 defaultKeymap 的同名键：实时态行被撑高之后，它算出来的行边界可能落到邻行。
+  const bounds = [
+    { key: 'Home', run: lineStart, shift: selectToLineStart, preventDefault: true },
+    { key: 'End', run: lineEnd, shift: selectToLineEnd, preventDefault: true },
+  ];
+  return Prec.high(keymap.of([indentWithTab, ...bulk, ...headings, ...bounds]));
 }
 
 /** 只读形态（预览 / 演示）：标记全藏，可读不可改。 */
@@ -846,7 +861,7 @@ function extensionsFor(doc: EditorDoc, pageId: string): Extension[] {
     indentOnInput(),
     languageOf(baseName(doc.path)),
     linkExtension(),
-    ...(isMarkdownName(baseName(doc.path)) ? [pasteImageExtension(doc)] : []),
+    ...(isMarkdownName(baseName(doc.path)) ? [pasteImageExtension(doc), cjkDoubleClick()] : []),
     modeOf.of(modeExtension(doc)),
   ];
 }

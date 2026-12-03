@@ -206,16 +206,20 @@ export function markdownDecorations(
   const doc = state.doc;
   const front = frontMatterBlock(state);
 
+  // 只看「光标在哪一行」（多光标各算各的），不看选区跨了几行：拖选经过的三段里，
+  // 只有光标那一行露标记，其余照旧是渲染过的样子——否则拉一次选，整篇都翻成源码。
   const cursorLines = new Set<number>();
   if (!rendered) for (const range of state.selection.ranges) cursorLines.add(doc.lineAt(range.head).number);
+  const selecting = state.selection.ranges.some((range) => !range.empty);
   const pointerLine = state.field(pointerLineField, false) ?? null;
-  /** 行级标记：光标（或选区端点）在这一行就露。 */
+  /** 行级标记：光标在这一行就露。 */
   const lineOpen = (pos: number): boolean => !rendered && cursorLines.has(doc.lineAt(pos).number);
-  /** 行内标记：选区与这一小段有交集就露；鼠标刚点下的那一行整行都露。 */
+  /** 行内标记：光标压住哪颗露哪颗；有选区时退成「光标那一行整行露」；鼠标刚点下的那一行也整行露。 */
   const markOpen = (from: number, to: number): boolean => {
     if (rendered) return false;
-    if (state.selection.ranges.some((range) => range.from <= to && range.to >= from)) return true;
-    return pointerLine !== null && doc.lineAt(from).number === pointerLine;
+    if (pointerLine !== null && doc.lineAt(from).number === pointerLine) return true;
+    if (selecting) return cursorLines.has(doc.lineAt(from).number);
+    return state.selection.ranges.some((range) => range.head >= from && range.head <= to);
   };
   /** 整块控件（图片 / 勾选框 / 圆点）只在光标不在这一行时才换上去，否则那一行没法改。 */
   const blockOpen = (from: number): boolean => {
