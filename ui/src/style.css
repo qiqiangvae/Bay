@@ -409,10 +409,6 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .wt:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .wt[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
 .wt .g { width: 19px; height: 19px; }
-/* 文字型工具键（保存 / 格式化 / 大纲 / 演示 / 导出… / 新会话）：宽度由文案定。
-   编辑页与结果页的几个动作没有现成图标，写汉字比硬造一枚更好认。 */
-.wtoolbar .wt.text { width: auto; display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; font-size: 12px; white-space: nowrap; }
-.wtoolbar .wt.text .g { width: 15px; height: 15px; }
 .wt.chev { display: flex; align-items: center; justify-content: center; gap: 1px; width: auto; padding: 0 6px; }
 .wt.chev .g:last-child { width: 12px; height: 12px; opacity: 0.65; }
 /* 手动刷新的图标转起来：动效时长由 main.ts 管（至少 320ms），这里只管转 */
@@ -459,15 +455,15 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 @container (max-width: 892px) { .tg[data-g="open"] { display: none; } }
 @container (max-width: 772px) {
   .wtoolbar [data-wact="sort"], .wtoolbar [data-wact="hidden"], .wtoolbar [data-wact="inspector"] { display: none; }
-  /* 编辑页的演示与大纲在这一档让位：面板菜单与 ⌘⇧P 都还在。 */
-  .wtoolbar .wt[data-g="ed-extra"] { display: none; }
 }
 /* 视图分段也收掉（显示方式在面板菜单里）：显示组只剩刷新 */
 @container (max-width: 672px) {
   .tg[data-g="view"] .seg.inbar { display: none; }
-  /* 编辑页第二个让位的是格式化：保存与三态先留着。 */
-  .wtoolbar .wt[data-g="ed-format"] { display: none; }
 }
+/* 编辑页整条只有七枚图标键，跟目录页不在一个量级，所以自己一档：
+   紧凑档（容器 ≤700，键收到 30、组内收缝）下全摆开要 584 的内容宽，去掉大纲·演示要 522——按实测值各留 4px 余量。 */
+@container (max-width: 588px) { .wtoolbar .wt[data-g="ed-extra"] { display: none; } }
+@container (max-width: 526px) { .wtoolbar .wt[data-g="ed-format"] { display: none; } }
 @container (max-width: 572px) {
   /* 再窄就不要身份名了：文件名 / 页名在面板头与状态区仍然读得到。 */
   .wtoolbar .tb-ctx { display: none; }
@@ -481,6 +477,9 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 @container (max-width: 816px) { .win.rail [data-wact="sort"], .win.rail [data-wact="hidden"], .win.rail [data-wact="inspector"] { display: none; } }
 @container (max-width: 716px) { .win.rail .tg[data-g="view"] .seg.inbar { display: none; } }
 @container (max-width: 576px) { .win.rail .tg[data-g="file"] { display: none; } }
+/* 编辑页那两枚在收起态同样顺延 44。 */
+@container (max-width: 632px) { .win.rail .wt[data-g="ed-extra"] { display: none; } }
+@container (max-width: 570px) { .win.rail .wt[data-g="ed-format"] { display: none; } }
 /* 面板区铺满：面板不再是浮在 chrome 上的圆角卡片，顶边直接顶到工具栏下沿、左右贴到侧栏与窗口边缘，
    四角由窗口自身的圆角去裁。分栏之间那条 6px 的缝就是拖拽手柄（.grip），露的是 .panes 的底色。 */
 .panes { flex: 1; min-height: 0; display: flex; padding: 0; background: var(--bg); }
