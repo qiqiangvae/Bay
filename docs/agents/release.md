@@ -232,7 +232,7 @@ git send-pack git@github.com:qiqiangvae/homebrew-bay.git refs/heads/main:refs/he
 | 说明页 | `html_url` | — |
 | 手动升级 | cask 的 `version` / `sha256` | 第 6 节那两行 |
 
-应用内「更新日志」读的是**最近 5 版**：一次 `GET /releases?per_page=5`（与只查最新同为 1 次请求），跳过草稿与预发布，一版一张卡，更早的引去 Releases 页。它只读、不参与「要不要更新」的判断——那个判断只看第一条。所以每次发版的 Release 正文就是用户会在应用里读到的那一版 changelog（口径见第 5 节）。
+应用内「更新日志」读的是**最近 5 版**：一次 `GET /releases?per_page=5`（与只查最新同为 1 次请求），跳过草稿与预发布，一版一段（版本当 h2，notes 里的「新增 / 修复 / 安装」是 h3），更早的引去 Releases 页。它只读、不参与「要不要更新」的判断——那个判断只看第一条。所以每次发版的 Release 正文就是用户会在应用里读到的那一版 changelog（口径见第 5 节）。
 
 应用内的两条路：
 
