@@ -1669,6 +1669,12 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
 }
+/* 大纲浮在面板玻璃上：--list 在玻璃里是实色，会压出一块白砖；沿用面板那层材质与模糊。 */
+:root[data-skin="glass"] .ed-outline {
+  background: var(--glass-pane);
+  backdrop-filter: var(--glass-blur);
+  -webkit-backdrop-filter: var(--glass-blur);
+}
 :root[data-skin="glass"] .pathbar,
 :root[data-skin="glass"] .sethead,
 :root[data-skin="glass"] .sbar { background: transparent; }
@@ -1841,8 +1847,8 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
    只在编辑页那三段用：工具栏的胶囊分段是导航控件，不该常驻一条彩线。 */
 .ed-bar .seg button.on::after { content: ''; position: absolute; left: 6px; right: 6px; bottom: 1px; height: 1.5px; border-radius: 1px; background: var(--accent); }
 .ed-bar .seg button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-/* 正文与大纲并列：大纲是运行期的窄栏，收起时不占位。 */
-.ed-main { flex: 1; min-height: 0; display: flex; }
+/* 正文全宽，大纲浮在它右侧：运行期的窄条，收起时不占位，开着也不改正文宽度。 */
+.ed-main { position: relative; flex: 1; min-height: 0; display: flex; }
 /* 右下角常驻的「?」：不占工具区一个位置，开的就是快捷键速查那张表。
    底不透明才压得住正文；默认压一档透明度，免得在阅读区抢眼。 */
 .ed-keys {
@@ -1854,9 +1860,15 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 }
 .ed-keys:hover { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 34%, transparent); color: var(--accent); }
 .ed-keys:focus-visible { opacity: 1; outline: 2px solid var(--accent); outline-offset: 2px; }
+/* 悬浮：底边停 46px，给右下角的「?」让位；宽度跟面板走，宽面板落在正文右侧的空白里。 */
 .ed-outline {
-  flex: none; width: 186px; min-height: 0; overflow: auto; padding: 10px 6px 40px;
-  border-left: 0.5px solid var(--line); background: var(--list);
+  position: absolute; z-index: 2; right: 10px; top: 10px; bottom: 46px;
+  width: clamp(170px, 30%, 208px); padding: 8px 6px 10px; overflow: auto;
+  border: 0.5px solid var(--line); border-radius: 10px;
+  background: color-mix(in srgb, var(--list) 84%, transparent);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.16), 0 1px 3px rgba(0, 0, 0, 0.07);
 }
 .ed-outline[hidden] { display: none; }
 .ed-outline .ed-oi {
@@ -1876,6 +1888,16 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 .ed-outline .ed-ol-empty { padding: 6px 8px; color: var(--dim); font-size: 11.5px; }
 @container (max-width: 520px) {
   .ed-outline { display: none; }
+}
+/* 正文右边界是 min(面板宽, 760)，浮层左边界是 面板宽 - 218：两条线在 978px 才不相交，
+   所以 ≤980 的面板都没有空白可落，正文让出浮层那块内边距，不然字压在浮层底下。
+   只在开着的时候让（.ol-open 由 paintOutline 同步），收起后正文立刻回到全宽。 */
+@container (max-width: 980px) {
+  .ed-main.ol-open .ed-host .cm-content { padding-right: 224px; }
+}
+/* ≤520 上面已经把浮层整个收掉了，正文也别再让那块内边距。 */
+@container (max-width: 520px) {
+  .ed-main.ol-open .ed-host .cm-content { padding-right: 24px; }
 }
 .ed-host { flex: 1; min-width: 0; min-height: 0; display: flex; overflow: hidden; position: relative; }
 /* 拖文件压在正文上：整块正文框一圈，别让它看起来没落点。 */
@@ -2092,6 +2114,8 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 .win.demo .pane.demo .ed-find,
 .win.demo .pane.demo .ed-keys,
 .win.demo .pane.demo .ed-outline { display: none; }
+/* 演示时大纲被藏了，正文不能再给浮层让位；分屏演示会命中 ≤980 那条容器查询。 */
+.win.demo .pane.demo .ed-main.ol-open .ed-host .cm-content { padding-right: 48px; }
 .win.demo .panes { padding: 0; gap: 0; }
 /* 多面板时分栏用的是 .cell + .grip：只藏 .pane 会让空 cell 还占着位置，
    所以把演示面板那条祖先链标成 .demo-path，别的 cell 与拖拽缝一起收掉。 */
