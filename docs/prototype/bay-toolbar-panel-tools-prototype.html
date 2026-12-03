@@ -76,6 +76,7 @@ body{
 .main{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg);container-type:inline-size}
 .wtoolbar{flex:none;height:40px;display:flex;align-items:center;gap:12px;padding:0 14px;border-bottom:.5px solid var(--line);min-width:0}
 .wtoolbar .wgap{flex:1;min-width:0}
+.tb-right{margin-left:auto;display:flex;align-items:center;gap:12px;flex:none}
 .wt{width:30px;height:28px;flex:none;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:var(--text);opacity:.9;padding:0;font:inherit;cursor:pointer}
 .wt:hover{background:var(--hover);opacity:1}
 .wt .g{width:17px;height:17px}
@@ -205,8 +206,8 @@ body{
   <header class="top">
     <span class="badge">PROTOTYPE</span>
     <div>
-      <h1>工具栏的工具跟着焦点面板走：全局只有搜索与侧栏，其余都是面板专属</h1>
-      <p>今天工具栏只在目录页铺开五个工具组，切到编辑 / Agent / 结果 / 会话页就只剩「身份 + 搜索」；而这些页的功能键全挤在面板头上（编辑页一条头里塞了保存、格式化、三态、大纲、演示、撑满、关闭、⋯）。下面把「焦点页 × 现状/提案」摆在一起：提案把工具栏分成<b>全局工具</b>（最左收放、最右搜索，永远在）与<b>焦点面板的工具组</b>（中间，随焦点整组换），面板头只留「撑满 / 关闭 / ⋯」。</p>
+      <h1>工具栏的工具跟着焦点面板走：全局只有搜索、侧栏与打开 Agent，其余都是面板专属</h1>
+      <p>今天工具栏只在目录页铺开五个工具组，切到编辑 / Agent / 结果 / 会话页就只剩「身份 + 搜索」；而这些页的功能键全挤在面板头上（编辑页一条头里塞了保存、格式化、三态、大纲、演示、撑满、关闭、⋯）。下面把「焦点页 × 现状/提案」摆在一起：提案把工具栏分成<b>全局工具</b>（最左收放、最右搜索与打开 Agent，永远在）与<b>焦点面板的工具组</b>（中间，随焦点整组换），面板头只留「撑满 / 关闭 / ⋯」。</p>
     </div>
   </header>
 
@@ -261,8 +262,17 @@ body{
       <h3>划分口径</h3>
       <ul>
         <li><b>全局</b>：搜索（最右固定 200px，永不参与让位）、侧栏收放（收起态最左一枚）。它们与焦点面板无关</li>
-        <li><b>面板专属</b>：中间整段随焦点页换——目录页五组；编辑页「保存 / 格式化 / 编辑·预览·实时 / 大纲 / 演示」；Agent「刷新对话」；结果「导出 / 复制全文 / 在 Finder 中显示」；会话「新会话」</li>
+        <li><b>面板专属</b>：中间整段随焦点页换——目录页五组（「打开」组只剩终端 / 编辑器）；编辑页「保存 / 格式化 / 编辑·预览·实时 / 大纲 / 演示」；Agent「刷新对话」；结果「导出 / 复制全文 / 在 Finder 中显示」；会话「新会话」</li>
         <li>设置、文档、欢迎页没有专属动作：只留身份与全局</li>
+      </ul>
+    </div>
+    <div class="note">
+      <h3>打开 Agent 为什么算全局</h3>
+      <ul>
+        <li>它不依赖目录，也不看选中项：任何焦点页都能开一块 Agent 面板，或把已有的那块叫到眼前</li>
+        <li>原来挤在目录页「打开」组里，非目录页反而没有入口；移到搜索左边后，切到编辑 / Agent / 结果页都还在</li>
+        <li>目录页「打开」组只剩终端与编辑器——这两个要拿焦点面板的当前目录 / 选中项，仍是面板专属</li>
+        <li>它和搜索一起常驻：≤840 退的是「打开」组里的终端 / 编辑器，不是这枚</li>
       </ul>
     </div>
     <div class="note">
@@ -286,7 +296,7 @@ body{
       <h3>窄窗怎么让</h3>
       <ul>
         <li>同一个容器查询口径：<code>≤720</code> 收「大纲 / 演示」→ <code>≤620</code> 收「格式化」→ <code>≤520</code> 收文件名标签，只剩保存与三态</li>
-        <li>搜索不参与让位；身份名过长时省略号截断</li>
+        <li>搜索与打开 Agent 不参与让位；身份名过长时省略号截断</li>
         <li>结果页 <code>≤560</code> 收「Finder」、<code>≤480</code> 导出收成图标；会话页窄窗收文案只留图标</li>
         <li>720 最小窗宽下编辑页仍点得到「保存 + 三态 + 搜索」</li>
       </ul>
@@ -375,7 +385,9 @@ const IDENTITY = {
   doc: [I.help, '帮助'],
 };
 
-const search = `<div class="tg tail"><button class="wt tbsearch" title="搜索 ⇧⇧">${I.search}<span>搜索</span><kbd>⇧⇧</kbd></button></div>`;
+const search = `<div class="tg"><button class="wt tbsearch" title="搜索 ⇧⇧">${I.search}<span>搜索</span><kbd>⇧⇧</kbd></button></div>`;
+// 全局·右：打开 Agent + 搜索。Agent 不依赖目录与选中项，任何焦点页都能开/聚焦它，所以不按面板分组。
+const agentTool = `<div class="tg" data-g="agent-global"><button class="wt" data-act="openAgent" title="打开 Agent 面板">${I.spark}</button></div>`;
 const identity = (page) => {
   const [icon, label] = IDENTITY[page] || [I.folder, '桌面'];
   return `<span class="tb-ctx">${icon}<span class="nm">${esc(label)}</span></span>`;
@@ -398,7 +410,7 @@ function dirGroups(marks) {
     `<div class="tg" data-g="file">${btn('newFolder', I.folderPlus, '新建文件夹')}${btn('newFile', I.filePlus, '新建文件')}${btn('rename', I.pencil, '重命名')}${btn('trash', I.trash, '移到废纸篓')}${btn('copyPath', I.copy, '复制路径')}</div>`,
     `<div class="tg" data-g="move">${transfer}</div>`,
     `<div class="tg" data-g="split">${btn('splitRow', I.splitR, '右侧分栏')}${btn('splitCol', I.splitD, '下方分栏')}</div>`,
-    `<div class="tg" data-g="open">${btn('openTerminal', I.terminal, '在终端中打开')}${btn('openEditor', I.editor, '在编辑器中打开')}${btn('openAgent', I.spark, '打开 Agent 面板')}</div>`,
+    `<div class="tg" data-g="open">${btn('openTerminal', I.terminal, '在终端中打开')}${btn('openEditor', I.editor, '在编辑器中打开')}${S.ver === 'now' ? btn('openAgent', I.spark, '打开 Agent 面板') : ''}</div>`,
     `<div class="tg" data-g="view">${btn('refresh', I.rotate, '刷新')}${view}${sort}${hidden}${insp}</div>`,
   ].join('');
 }
@@ -435,11 +447,10 @@ function toolbar() {
   return [
     // 全局·左：书签式收放只在收起态出现，原型里侧栏是展开的，所以不画
     S.page === 'dir' ? '' : identity(S.page),
-    // 面板专属：随焦点页整组换
-    S.ver === 'new' ? panelTools(S.page) : '',
-    '<span class="wgap"></span>',
-    // 全局·右：搜索永远在
-    search,
+    // 目录页五组在两版里都在（要对比的是 Agent 的位置）；非目录页的专属组只属于提案。
+    S.page === 'dir' ? dirGroups() : S.ver === 'new' ? panelTools(S.page) : '',
+    // 全局·右：打开 Agent 紧挨在搜索左边（现状里它还留在目录页「打开」组里）
+    `<div class="tb-right">${S.ver === 'new' ? agentTool : ''}${search}</div>`,
   ].join('');
 }
 
@@ -605,27 +616,27 @@ function apply() {
   if (S.page === 'dir') {
     cap.innerHTML = S.ver === 'now'
       ? '<b>现状</b>：目录页五组都在工具栏上，面板头只有导航与撑满/关闭/⋯。'
-      : '<b>提案</b>：目录页不变——五组本来就是「焦点面板的专属工具」，全局的搜索仍在最右。';
+      : '<b>提案</b>：目录页五组不变，只是「打开 Agent」搬到了搜索左边——它是全局工具，不再藏在目录页的「打开」组里。';
   } else if (S.page === 'editor') {
     cap.innerHTML = S.ver === 'now'
       ? '<b>现状</b>：工具栏只有「notes.md + 搜索」；保存 / 格式化 / 三态 / 大纲 / 演示 全挤在 34px 的面板头里。'
-      : `<b>提案</b>：这五个动作整组搬到工具栏，面板头只剩撑满/关闭/⋯。${S.narrow ? '窄窗下按 720 / 620 / 520 三级依次收起「大纲·演示」「格式化」「文件名标签」，保存与三态仍在。' : '点「窄窗」看让位顺序。'}`;
+      : `<b>提案</b>：这五个动作整组搬到工具栏，面板头只剩撑满/关闭/⋯；右侧是全局的打开 Agent 与搜索。${S.narrow ? '窄窗下按 720 / 620 / 520 三级依次收起「大纲·演示」「格式化」「文件名标签」，保存、三态、Agent 与搜索仍在。' : '点「窄窗」看让位顺序。'}`;
   } else if (S.page === 'agent') {
     cap.innerHTML = S.ver === 'now'
       ? '<b>现状</b>：工具栏只有「Agent + 搜索」；刷新对话在面板头，和选择器、连接状态挤在一行。'
-      : '<b>提案</b>：刷新对话上工具栏；Agent 选择器与连接状态留在面板头——它们是身份，不是动作。';
+      : '<b>提案</b>：刷新对话上工具栏；Agent 选择器与连接状态留在面板头——它们是身份，不是动作。右侧的打开 Agent 与搜索是全局入口。';
   } else if (S.page === 'result') {
     cap.innerHTML = S.ver === 'now'
       ? '<b>现状</b>：工具栏只有「结果 + 搜索」；导出 / 复制全文 / 在 Finder 中显示在面板头。'
-      : '<b>提案</b>：三个结果动作上工具栏；面板头只留标题身份与撑满/关闭/⋯。';
+      : '<b>提案</b>：三个结果动作上工具栏；面板头只留标题身份与撑满/关闭/⋯。右侧的打开 Agent 与搜索是全局入口。';
   } else if (S.page === 'sessions') {
     cap.innerHTML = S.ver === 'now'
       ? '<b>现状</b>：工具栏只有「会话 + 搜索」；新会话在面板头。'
-      : '<b>提案</b>：新会话上工具栏；面板头只剩统计与撑满/关闭（会话页目前没有 ⋯，本次不加）。';
+      : '<b>提案</b>：新会话上工具栏；面板头只剩统计与撑满/关闭（会话页目前没有 ⋯，本次不加）。右侧的打开 Agent 与搜索是全局入口。';
   } else if (S.page === 'settings') {
-    cap.innerHTML = '<b>这一页没有面板专属动作</b>：只留身份与全局。设置内搜索是「在页里找」的输入框，属于面板本身，不搬。';
+    cap.innerHTML = '<b>这一页没有面板专属动作</b>：只留身份与全局（右侧的打开 Agent 与搜索）。设置内搜索是「在页里找」的输入框，属于面板本身，不搬。';
   } else {
-    cap.innerHTML = '<b>这一页没有面板专属动作</b>：只留身份与全局。文档页的撑满/关闭仍在面板头。';
+    cap.innerHTML = '<b>这一页没有面板专属动作</b>：只留身份与全局（右侧的打开 Agent 与搜索）。文档页的撑满/关闭仍在面板头。';
   }
   cap.innerHTML = `${where} · ${cap.innerHTML}`;
 }

@@ -472,8 +472,8 @@ function panelToolsHTML(c: ToolbarCtx): string {
 }
 
 /**
- * 窗口工具栏分两段：**全局**（收起态最左的收放、最右的搜索）与**焦点面板的工具**（中间整段，换焦点就换组）。
- * 目录页铺五组——文件 → 搬运 → 分栏 → 打开 → 显示；非目录页铺这一页自己的动作（编辑 / Agent / 结果 / 会话），
+ * 窗口工具栏分两段：**全局**（收起态最左的收放、最右紧挨搜索的打开 Agent）与**焦点面板的工具**（中间整段，换焦点就换组）。
+ * 目录页铺五组——文件 → 搬运 → 分栏 → 打开（终端 / 编辑器）→ 显示；非目录页铺这一页自己的动作（编辑 / Agent / 结果 / 会话），
  * 没有专属动作的页面（设置 / 文档 / 欢迎）只剩身份。
  * 组间不再画竖线，只靠留白分开：组身是一枚描边胶囊，三套皮肤位置与组内顺序一致，只有组身的样子跟着皮肤换。
  * 搬运组和显示组都不是「一个动作一个按钮」（带目标菜单的控件、分段控件、开关），所以在这里单独拼，不 map 动作表。
@@ -488,13 +488,18 @@ export function toolbarHTML(c: ToolbarCtx): string {
   // 搜索收到最右一格：跟各组装一样套一枚胶囊，靠 margin-left:auto 贴住窗口右缘。
   // 它不参与窄窗让位——藏的是组，搜索一直在（⇧⇧ 只是指路，按钮本身就是完整入口）。
   // 搜索不给气泡：图标 + 「搜索」+ ⇧⇧ 已经说清点了干什么、快捷键是什么，再浮一层字只是重复。
-  const search = `<div class="tg tail"><button class="wt tbsearch" data-act="search" aria-label="${esc(
+  const search = `<div class="tg"><button class="wt tbsearch" data-act="search" aria-label="${esc(
     t('搜索 ⇧⇧'),
   )}">${I.search}<span class="tx">${esc(t('搜索'))}</span><kbd>⇧⇧</kbd></button></div>`;
-  // 非目录页：身份 + 这一页自己的工具组。设置 / 文档 / 欢迎没有专属动作，就只剩身份与搜索。
+  // 打开 Agent 是窗口级入口：开一块 Agent 面板或聚焦已有的那块，不看目录与选中项，所以放在搜索左边常驻。
+  // 目录页「打开」组里的终端 / 编辑器要拿焦点面板的当前目录 / 选中项，仍是面板专属。
+  const agentTip = t('打开 Agent 面板');
+  const agentButton = `<div class="tg"><button class="wt" data-wact="openAgent" aria-label="${esc(agentTip)}" data-tip="${esc(agentTip)}">${I.spark}</button></div>`;
+  const rightCluster = `<div class="tb-right">${agentButton}${search}</div>`;
+  // 非目录页：身份 + 这一页自己的工具组 + 全局的打开 Agent / 搜索。设置 / 文档 / 欢迎没有专属动作，只剩身份与全局。
   const identity = pageIdentity(c.page);
   if (identity) {
-    return `${railButton}<span class="tb-ctx">${identity.icon}<span class="nm">${esc(identity.label)}</span></span>${panelToolsHTML(c)}${search}`;
+    return `${railButton}<span class="tb-ctx">${identity.icon}<span class="nm">${esc(identity.label)}</span></span>${panelToolsHTML(c)}${rightCluster}`;
   }
 
   const button = (id: ActionId) => {
@@ -544,8 +549,8 @@ export function toolbarHTML(c: ToolbarCtx): string {
     toolbarGroup('file', button('newFolder'), button('newFile'), button('rename'), button('trash'), button('copyPath')),
     toolbarGroup('move', transfer),
     toolbarGroup('split', button('splitRow'), button('splitCol')),
-    toolbarGroup('open', button('openTerminal'), button('openEditor'), button('openAgent')),
+    toolbarGroup('open', button('openTerminal'), button('openEditor')),
     toolbarGroup('view', button('refresh'), view, sort, hidden, insp),
-    search,
+    rightCluster,
   ].join('');
 }
