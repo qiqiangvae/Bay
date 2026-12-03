@@ -332,7 +332,10 @@ export function renderStatus(running: RunningOp | null, handing: string | null =
         : t('单栏');
   if (page.kind === 'editor') {
     // 编辑页：类型、编码、行数、存盘状态；右侧仍是工作区与面板数。
-    el.innerHTML = `<span class="identity">${pageIcon(page)}${esc(shellPageName(page))}</span><span>${esc(hooks.editorLine(page.id))}</span>` +
+    const tone = hooks.editorTone(page.id);
+    el.innerHTML =
+      `<span class="identity">${pageIcon(page)}${esc(shellPageName(page))}</span>` +
+      `<span class="ed-line"${tone ? ` data-tone="${tone}"` : ''}>${esc(hooks.editorLine(page.id))}</span>` +
       `<span class="right"><span>${esc(w.name)}</span><span>${paneText}</span></span>`;
     return;
   }

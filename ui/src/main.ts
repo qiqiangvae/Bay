@@ -61,6 +61,7 @@ import {
   editorFileChanged,
   editorHooks,
   editorStatus,
+  editorTone,
   editorViewState,
   flushBeforeClose,
   flushBeforeQuit,
@@ -6683,6 +6684,10 @@ async function boot(): Promise<void> {
   hooks.editorLine = (pageId) => {
     const page = pageOf(pageId);
     return page && page.kind === 'editor' ? editorStatus(page) : '';
+  };
+  hooks.editorTone = (pageId) => {
+    const page = pageOf(pageId);
+    return page && page.kind === 'editor' ? editorTone(page) : '';
   };
   editorHooks.repaint = renderStatusBar;
   editorHooks.toast = toast;

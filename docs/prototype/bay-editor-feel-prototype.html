@@ -57,14 +57,14 @@ h1{color:#fff;font-size:15px;font-weight:600;margin:0 0 4px}
 .crumb{color:var(--dim);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .crumb.cur{color:var(--text)}
 .sep{color:var(--dim);opacity:.5}
-.tools{margin-left:auto;display:flex;align-items:center;gap:5px;flex:none}
+.tools{margin-left:auto;display:flex;align-items:center;gap:6px;flex:none}
 .pb{height:24px;padding:0 8px;border:0.5px solid var(--line);background:var(--list);color:var(--text);
   font:inherit;font-size:11px;border-radius:5px;cursor:default}
 .pb:disabled{color:var(--dim);opacity:.5}
 .pb.pri{background:var(--accent);border-color:transparent;color:#fff}
 /* 分段：外圈 0.5px 描边、内 1px 内距 → 选中档的圆角 = 7 - 1 = 6 */
 .seg{display:flex;gap:1px;flex:none;padding:1px;border-radius:7px;background:transparent;box-shadow:inset 0 0 0 .5px var(--line)}
-.seg button{position:relative;height:24px;min-width:32px;padding:0 10px;border:0;border-radius:6px;background:transparent;color:var(--text);font:inherit;font-size:11.5px;cursor:default}
+.seg button{position:relative;height:21px;min-width:0;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--text);font:inherit;font-size:11.5px;cursor:default}
 .seg button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .seg button.on{background:var(--seg-fill);font-weight:500}
 /* 签名细节：当前那一档贴底一道 1.5px 强调色，只有它在说话 */
@@ -95,8 +95,9 @@ h1{color:#fff;font-size:15px;font-weight:600;margin:0 0 4px}
 
 /* ---- 右下角「?」 ---- */
 .help{position:absolute;right:16px;bottom:16px;width:24px;height:24px;display:grid;place-items:center;
-  border:0.5px solid var(--line);border-radius:50%;background:var(--bg);color:var(--dim);font-size:11.5px;line-height:1;
-  box-shadow:0 2px 6px rgba(0,0,0,.06)}
+  border:0.5px solid var(--line);border-radius:50%;background:var(--list);color:var(--dim);font-size:11.5px;line-height:1;
+  transition:color var(--d1) var(--ease),background-color var(--d1) var(--ease),border-color var(--d1) var(--ease)}
+.help:hover,.before .help:hover{border-color:color-mix(in srgb,var(--accent) 34%,transparent);color:var(--accent);background:var(--accent-soft)}
 .help:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .host{position:relative;display:flex;flex:1;min-height:0}
 
@@ -124,9 +125,11 @@ h1{color:#fff;font-size:15px;font-weight:600;margin:0 0 4px}
 .before .sline .n{font-variant-numeric:normal}
 .before .sline .dot{display:none}
 .before .sline .st.dirty{color:var(--dim);font-weight:400}
-.before .help{border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--text);font-size:12px;font-weight:600}
+.before .help{width:26px;height:26px;right:14px;bottom:13px;font-size:13px;opacity:.72;
+  border:0.5px solid var(--line);border-radius:50%;background:var(--list);color:var(--dim);
+  box-shadow:0 1px 5px rgba(0,0,0,.14)}
 .before .body{padding:12px 16px 40px}
-.before .tools{gap:5px}
+.before .tools{gap:6px}
 
 [data-measure] .tools{outline:1px dashed rgba(255,159,10,.55);outline-offset:3px}
 [data-measure] .seg button.on{outline:1px dashed rgba(255,159,10,.8);outline-offset:-2px}
@@ -198,7 +201,7 @@ h1{color:#fff;font-size:15px;font-weight:600;margin:0 0 4px}
       <div class="row"><span class="n">2</span><span>行数、字数、光标位置用的是等比数字，光标一动数字宽度就变，整条状态行跟着抖。</span></div>
       <div class="row"><span class="n">3</span><span>「未保存」和「已保存」长得一样，状态得靠读字。</span></div>
       <div class="row"><span class="n">4</span><span>右下角那枚「?」是一颗裸文字，压在正文上没有边界，看着像内容的一部分。</span></div>
-      <div class="row"><span class="n">5</span><span>正文内边距 12 / 16，工具区 5px 步进——都不在 4 的刻度上。</span></div>
+      <div class="row"><span class="n">5</span><span>正文内边距 12 / 16，不在 4 的刻度上；右下角「?」是 26px 圆 + 阴影 + 压一档透明度，压着正文时也带着阴影。</span></div>
     </div>
   </div>
 
@@ -249,8 +252,8 @@ h1{color:#fff;font-size:15px;font-weight:600;margin:0 0 4px}
     <div class="note">
       <div class="row"><span class="n">1</span><span><b>当前态贴底一道 1.5px 强调色</b>（左右各留 6）。底色照旧在，只是多一个「现在在这」的记号；不新增按钮、不换控件形态。</span></div>
       <div class="row"><span class="n">2</span><span><b>状态行数字等宽</b>（<span class="mk">font-variant-numeric: tabular-nums</span>），并用 5px 状态点区分已保存 / 未保存，颜色取自现有 <span class="mk">--ok</span> / <span class="mk">--accent</span>。</span></div>
-      <div class="row"><span class="n">3</span><span><b>帮助键收成一枚 24px 圆形发丝边</b>，悬停 / 聚焦才亮强调色，不再直接压在正文上。</span></div>
-      <div class="row"><span class="n">4</span><span><b>间距回到 4 的刻度</b>：正文内边距 16 / 24，工具区步进 4 与 6 两档，分段内距 1、圆角 7 → 6（嵌套半径对得上）。</span></div>
+      <div class="row"><span class="n">3</span><span><b>帮助键 26 → 24px、离边 14/13 → 16/16</b>，去掉阴影、不再压透明；悬停 / 聚焦才亮强调色。原来那颗压着正文又在暗处，看着像正文的一部分。</span></div>
+      <div class="row"><span class="n">4</span><span><b>间距回到 4 的刻度</b>：正文内边距 16 / 24；分段内距 1、圆角 7 → 选中档 6（嵌套半径对得上）；工具区那 6 不动。</span></div>
       <div class="row"><span class="n">5</span><span><b>标记收放不做动画</b>：现在 CSS 对 <span class="mk">font-size</span> 做了 160ms 过渡，光标每挪一行都会触发一次换行重排；这一条改了看不见，但打字不再抖（原型里看不出差别，所以写在这里）。</span></div>
     </div>
   </div>

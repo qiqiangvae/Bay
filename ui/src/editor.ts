@@ -1209,6 +1209,15 @@ export function editorFileChanged(path: string): void {
   if (touched) forgetImages();
 }
 
+/** 这一块编辑页的存盘状态，给底栏那枚状态点用；文字仍由 `editorStatus` 拼。 */
+export function editorTone(page: Page): 'ok' | 'dirty' | 'bad' | '' {
+  const doc = docs.get(page.id);
+  if (!doc || doc.loading || doc.block) return '';
+  if (doc.save === 'failed' || doc.ext) return 'bad';
+  if (doc.save === 'saving' || dirtyOf(doc)) return 'dirty';
+  return 'ok';
+}
+
 /** 状态栏那一行：类型、编码、行数、光标位置、存盘状态。 */
 export function editorStatus(page: Page): string {
   const doc = docs.get(page.id);
