@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · Markdown 大纲改右侧悬浮（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{min-height:100%}
+body{
+  margin:0;padding:18px 22px 40px;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:#fff;-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1200px 700px at 8% 4%,#26332d 0%,transparent 58%),
+    radial-gradient(900px 600px at 94% 96%,#222c33 0%,transparent 62%),
+    linear-gradient(155deg,#101418,#1b2126 55%,#14181c);
+}
+/* 令牌抄 ui/src/style.css */
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --list:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#1f8f81; --danger:#d70015;
+  --chip:rgba(0,0,0,.055); --accent-soft:rgba(31,143,129,.13);
+  --seg-fill:rgba(0,0,0,.075);
+  --code-bg:rgba(0,0,0,.045); --syn-mark:rgba(0,0,0,.34); --syn-link:#0b6a92;
+  --ok:#1c7a45; --shadow:0 24px 60px rgba(0,0,0,.42),0 0 0 .5px rgba(0,0,0,.28);
+  --glass-pane:rgba(255,255,255,.27); --glass-blur:blur(20px) saturate(150%);
+  --ease:cubic-bezier(.2,.9,.3,1); --d1:110ms; --d2:160ms;
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#3fb6a8; --danger:#ff6961;
+  --chip:rgba(255,255,255,.09); --accent-soft:rgba(63,182,168,.2);
+  --seg-fill:rgba(255,255,255,.12);
+  --code-bg:rgba(255,255,255,.07); --syn-mark:rgba(255,255,255,.34); --syn-link:#63b6dd;
+  --ok:#5fce93; --shadow:0 30px 70px rgba(0,0,0,.6),0 0 0 .5px rgba(255,255,255,.14);
+  --glass-pane:rgba(30,30,35,.3); --glass-blur:blur(20px) saturate(150%);
+}
+h1{color:#fff;font-size:15px;font-weight:600;margin:0 0 4px}
+.sub{color:rgba(255,255,255,.62);font-size:12px;margin:0 0 16px;line-height:1.75;max-width:84ch}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 16px}
+.tb{border:0.5px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#fff;
+  font:inherit;font-size:11.5px;padding:4px 10px;border-radius:6px;cursor:pointer}
+.tb:hover{background:rgba(255,255,255,.16)}
+.tb[aria-pressed=true]{background:rgba(63,182,168,.26);border-color:rgba(63,182,168,.5)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(560px,1fr));gap:16px;align-items:start}
+.card{background:var(--bg);border-radius:12px;box-shadow:var(--shadow);overflow:hidden;display:flex;flex-direction:column;min-height:0}
+.card>h2{margin:0;padding:9px 12px;font-size:11.5px;font-weight:600;color:var(--dim);
+  background:var(--bg-head);border-bottom:0.5px solid var(--line);display:flex;align-items:center;gap:8px}
+.card>h2 .tag{font-size:10.5px;font-weight:400;color:var(--dim);background:var(--chip);border-radius:5px;padding:1px 6px}
+.card>h2 .tag.accent{color:var(--accent);background:var(--accent-soft)}
+.card>h2 .hint{margin-left:auto;font-weight:400;font-size:10.5px;color:var(--dim);opacity:.8}
+.wide{grid-column:1/-1}
+.mid{grid-column:1/-1}
+.mid .pane{width:100%;max-width:620px;margin:0 auto}
+/* 中窄面板：正文给浮层让出内边距（只碰这一张卡，不影响宽面板） */
+.mid.allow-rail .body{padding-right:224px}
+.midbar{display:flex;gap:8px;margin:0 0 8px}
+@media (max-width:1180px){.grid{grid-template-columns:1fr}.mid .pane{max-width:none}}
+
+/* ---- 面板骨架 ---- */
+.pane{display:flex;flex-direction:column;height:420px;background:var(--bg);position:relative;container-type:inline-size}
+.pbar{display:flex;align-items:center;gap:6px;padding:0 10px;height:36px;border-bottom:0.5px solid var(--line);background:var(--bg-head);flex:none}
+.crumb{color:var(--dim);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crumb.cur{color:var(--text)}
+.sep{color:var(--dim);opacity:.5}
+.tools{margin-left:auto;display:flex;align-items:center;gap:6px;flex:none}
+.pb{height:24px;padding:0 8px;border:0.5px solid var(--line);background:var(--list);color:var(--text);
+  font:inherit;font-size:11px;border-radius:5px;cursor:default}
+.pb.on{background:var(--seg-fill);font-weight:500}
+.seg{display:flex;gap:1px;flex:none;padding:1px;border-radius:7px;background:transparent;box-shadow:inset 0 0 0 .5px var(--line)}
+.seg button{position:relative;height:21px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--text);font:inherit;font-size:11.5px;cursor:default}
+.seg button.on{background:var(--seg-fill);font-weight:500}
+.seg button.on::after{content:"";position:absolute;left:6px;right:6px;bottom:1px;height:1.5px;border-radius:1px;background:var(--accent)}
+.host{position:relative;flex:1;min-height:0;display:flex}
+
+/* ---- 正文 ---- */
+.body{flex:1;min-width:0;padding:16px 24px 40px;overflow:auto}
+.md{max-width:760px;font-size:13px;line-height:1.75;color:var(--text)}
+.md h1{font-size:21px;line-height:1.4;font-weight:650;letter-spacing:-.2px;margin:0 0 8px;padding-top:6px;color:var(--text)}
+.md h2{font-size:17px;line-height:1.45;font-weight:650;margin:18px 0 6px;color:var(--text)}
+.md h3{font-size:14.5px;line-height:1.5;font-weight:650;margin:14px 0 5px;color:var(--text)}
+.md h4{font-size:13px;line-height:1.5;font-weight:600;margin:12px 0 4px;color:var(--text)}
+.md p{margin:0 0 10px}
+.md strong{font-weight:650}
+.md .code{background:var(--code-bg);border-radius:4px;padding:1px 5px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+.md .link{color:var(--syn-link);text-decoration:none;border-bottom:0.5px solid color-mix(in srgb,var(--syn-link) 40%,transparent)}
+.md ul{margin:0 0 10px;padding-left:22px}
+.md li{margin:2px 0}
+.md .quote{border-left:2.5px solid var(--line);color:var(--dim);padding:2px 0 2px 10px;margin:0 0 12px}
+.md table{border-collapse:collapse;width:100%;margin:6px 0 14px;font-size:12.5px}
+.md th,.md td{border:0.5px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+.md th{background:var(--bg-head);font-weight:600;color:var(--dim);font-size:11.5px}
+.md td.num{text-align:right;font-variant-numeric:tabular-nums}
+
+/* ========== 改前：正文与大纲并列，大纲占 186px ========== */
+.rail{
+  flex:none;width:186px;min-height:0;overflow:auto;padding:10px 6px 40px;
+  border-left:0.5px solid var(--line);background:var(--list);
+}
+.rail[hidden]{display:none}
+
+/* ========== 改后：悬浮在正文右侧 ========== */
+.float{
+  position:absolute;z-index:2;right:10px;top:10px;bottom:46px;
+  width:clamp(170px,30%,208px);padding:8px 6px 10px;
+  border-radius:10px;border:0.5px solid var(--line);
+  background:color-mix(in srgb,var(--list) 84%,transparent);
+  -webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);
+  box-shadow:0 12px 30px rgba(0,0,0,.16),0 1px 3px rgba(0,0,0,.07);
+  overflow:auto;display:flex;flex-direction:column;
+}
+.float[hidden]{display:none}
+@container (max-width:520px){ .float{display:none} }
+
+/* 条目：级联与现状一致，只是容器换了位置 */
+.oi{
+  display:block;flex:none;width:100%;text-align:left;padding:3px 8px;margin:0 0 1px;
+  border:0;border-radius:5px;background:none;color:var(--dim);
+  font:inherit;font-size:11.5px;line-height:1.5;cursor:default;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.oi:hover{background:var(--hover);color:var(--text)}
+.oi.l1{color:var(--text);font-weight:600}
+.oi.l2{font-weight:500}
+.oi.l3,.oi.l4{padding-left:18px}
+.oi.l5,.oi.l6{padding-left:26px;opacity:.86}
+.ol-empty{padding:6px 8px;color:var(--dim);font-size:11.5px}
+
+/* ---- 右下角「?」 ---- */
+.help{position:absolute;right:16px;bottom:16px;width:24px;height:24px;display:grid;place-items:center;
+  border:0.5px solid var(--line);border-radius:50%;background:var(--list);color:var(--dim);font-size:11.5px;line-height:1;
+  cursor:default;transition:color var(--d1) var(--ease),background-color var(--d1) var(--ease),border-color var(--d1) var(--ease)}
+.help:hover{border-color:color-mix(in srgb,var(--accent) 34%,transparent);color:var(--accent);background:var(--accent-soft)}
+
+/* ---- 应用底栏 ---- */
+.sline{display:flex;align-items:center;gap:8px;height:22px;padding:0 10px;background:var(--bg-head);border-top:0.5px solid var(--line);
+  color:var(--dim);font-size:11px;white-space:nowrap;overflow:hidden;flex:none}
+.sline .identity{color:var(--text);font-weight:500;flex:none}
+.sline .right{margin-left:auto;display:flex;gap:10px;opacity:.8;flex:none}
+.sline .n{font-variant-numeric:tabular-nums}
+.sline .st.dirty{color:var(--accent)}
+
+.note{border-top:0.5px solid var(--line);padding:10px 12px;background:var(--bg-head);color:var(--dim);font-size:11.5px;line-height:1.7}
+.note b{color:var(--text);font-weight:600}
+.note .row{display:flex;gap:8px}
+.note .n{flex:none;width:16px;height:16px;border-radius:8px;background:var(--chip);color:var(--text);font-size:10.5px;display:grid;place-items:center;margin-top:2px}
+
+/* 测量：把这次真正动过的区域框出来 */
+[data-measure] .float{outline:1px dashed rgba(255,159,10,.8);outline-offset:-2px}
+[data-measure] .rail{outline:1px dashed rgba(255,159,10,.55);outline-offset:-2px}
+[data-measure] .body{outline:1px dashed rgba(255,159,10,.35);outline-offset:-1px}
+.mk{color:var(--syn-mark);font-family:ui-monospace,Menlo,monospace;font-size:11px}
+
+.caption{color:rgba(255,255,255,.5);font-size:11.5px;margin:6px 2px 0;line-height:1.7}
+</style>
+</head>
+<body>
+<h1>Bay · Markdown 大纲：右侧悬浮</h1>
+<p class="sub">
+  一轮只动大纲的落位：从「跟正文并排、占掉 186px 的窄栏」改成「浮在正文右侧的一张小卡」。正文回到全宽；
+  开关（工具栏「大纲」键）、300ms 防抖、点条跳行、条目按 # 级缩进、演示态隐藏——这些全部不动。
+</p>
+<div class="bar">
+  <button class="tb" id="theme">切到暗色</button>
+  <button class="tb" id="scroll">正文滚到中段</button>
+  <button class="tb" id="measure" aria-pressed="false">显示测量</button>
+  <button class="tb" id="solo" aria-pressed="false">只看改后</button>
+</div>
+
+<div class="grid" id="grid"></div>
+
+<h1 style="margin-top:26px">实现口径</h1>
+<p class="sub" style="max-width:none">
+  <b style="color:#fff">结构不动</b>：`editor.ts` 的 `.ed-main &gt; .ed-host + nav.ed-outline` 保持原样，开关 / 重算 / 跳转 / 容器查询都按旧代码走，只换 CSS 的定位方式。<br>
+  <b style="color:#fff">CSS 三处</b>：① `.ed-main` 加 `position: relative`；② `.ed-outline` 从 flex 子项改成 `position:absolute; right:10px; top:10px; bottom:46px; width:clamp(170px,30%,208px)`，
+  加圆角 10 / 0.5px 描边 / 阴影 / `color-mix(in srgb, var(--list) 84%, transparent)` 底 + `backdrop-filter`；③ 删掉旧的 `border-left`、`flex:none`、`width:186px`、`background:var(--list)`。<br>
+  <b style="color:#fff">玻璃主题</b>：`:root[data-skin="glass"] .ed-outline` 的底换成 `--glass-pane`、模糊换成 `--glass-blur`——它本来就浮在面板玻璃之上，不换会是一块实色砖。<br>
+  <b style="color:#fff">不改</b>：不加大纲跟随正文高亮、不加点击外部收起、不做出现/收起动画、不改 `≤520` 的隐藏与演示态隐藏、不改条目字号与缩进。
+</p>
+<p class="sub" style="max-width:none;color:rgba(255,255,255,.42)">
+  <b style="color:#fff">待拍板</b>：① 底边给右下角「?」让 46px（这一版让）还是让浮层压到「?」下面；② 宽度取 `clamp(170px,30%,208px)` 自适应，还是固定 186px（现状宽度）；③ 要不要在浮层顶上加一行「大纲」小标题；④ 要不要 90ms 淡入；
+  ⑤ <b>中窄面板（约 &lt;900px）浮层会压住正文右端</b>：中窄那张卡的「正文让位」开关就是路 A（`@container` 给 `.cm-content` 加 `padding-right`，等于窄面板时仍让出那块宽度）；路 B 是窄面板保持现在的并列窄栏，宽面板才悬浮。二选一。
+</p>
+
+<script>
+const TOC = [
+  ['l1','第 48 周：搜索剪枝收尾'],
+  ['l2','本周做完的'],
+  ['l3','忽略引擎'],
+  ['l3','搜索浮层'],
+  ['l3','文档'],
+  ['l2','下周计划'],
+  ['l3','面板分栏'],
+  ['l3','大纲落位'],
+  ['l4','为什么悬浮'],
+  ['l2','数据'],
+  ['l3','搜索耗时'],
+  ['l2','附录'],
+];
+const LONG = [
+  ['l1','搜索剪枝收尾'],
+  ['l2','一、搜索'],
+  ['l3','忽略引擎'],
+  ['l4','ripgrep 与 .bayignore'],
+  ['l4','目录白名单'],
+  ['l3','连按窗口'],
+  ['l3','结果排序'],
+  ['l2','二、面板'],
+  ['l3','分栏'],
+  ['l4','列宽'],
+  ['l4','拖拽缝'],
+  ['l3','撑满'],
+  ['l2','三、编辑'],
+  ['l3','三态'],
+  ['l3','大纲'],
+  ['l4','落位'],
+  ['l2','四、数据'],
+  ['l3','搜索耗时'],
+  ['l3','面板数量'],
+  ['l2','五、附录'],
+  ['l3','改动清单'],
+];
+const oi = (list) => list.map(([c, t]) => `<button class="oi ${c}">${t}</button>`).join('');
+
+const MD = `
+  <h1>第 48 周：搜索剪枝收尾</h1>
+  <p>这周把搜索的过滤规则收干净了：默认跳过 <span class="code">node_modules</span> 一类的依赖目录，规则可以在设置里改，
+  <strong>不认识的目录一律不猜</strong>。顺手把大纲挪到正文右边浮着，正文回到全宽。</p>
+  <h2>本周做完的</h2>
+  <h3>忽略引擎</h3>
+  <p>换成 ripgrep 那套之后，<span class="code">.bayignore</span> 再叠一层就够，三个平台同一份口径。目录白名单没有做成规则语言，
+  只认显式的 <span class="code">!</span> 前缀。</p>
+  <h3>搜索浮层</h3>
+  <p>连按窗口从 400ms 收到 250ms，手速快的时候不再吞掉第二次 ⌘F。</p>
+  <h3>文档</h3>
+  <p>补了一页过滤规则的说明，顺带把这半年攒的边界写进去了。</p>
+  <h2>下周计划</h2>
+  <h3>面板分栏</h3>
+  <p>列宽记忆还差一点：换屏之后百分比算出来会跟窗口对不上，下周收掉。</p>
+  <h3>大纲落位</h3>
+  <p>改成悬浮之后，正文宽度跟大纲开关无关了；窄面板下浮层会压住右边一小条，所以透明度要够、不能被误认为正文。</p>
+  <h4>为什么悬浮</h4>
+  <p>并列那版在 800px 以下的面板里，正文只剩 600px，读长段落很吃力；大纲本身只在跳转时用一下，一直占着宽度不划算。</p>
+  <h2>数据</h2>
+  <h3>搜索耗时</h3>
+  <table>
+    <thead><tr><th>面板区</th><th>面板</th><th>搜索耗时</th></tr></thead>
+    <tbody>
+      <tr><td>左</td><td>3</td><td class="num">412 ms</td></tr>
+      <tr><td>中</td><td>1</td><td class="num">96 ms</td></tr>
+      <tr><td>右</td><td>2</td><td class="num">1 204 ms</td></tr>
+    </tbody>
+  </table>
+  <div class="quote">剪枝不是少搜，是先知道哪些地方根本不用去。</div>
+  <h2>附录</h2>
+  <p>大纲只认 ATX 与 setext 两种标题，代码围栏里的 # 是注释，front matter 里的 key: 也不是标题。这条口径没变。</p>
+  <p>点条目跳行、跳完把焦点还给正文。悬停只改底色，不做选中态——当前读到哪一节，大纲不假装知道。</p>
+  <p style="color:var(--dim)">（往下还有一段，用来演示正文滚动时浮层停着不动。）</p>
+  <p>正文滚动是编辑器自己的事，浮层属于面板，不跟着滚。</p>
+  <p>再补两段，让 420px 高的卡片能滚起来，才好看出浮层到底是不是浮着的。</p>
+  <p>第三段：如果你把窗口拖窄，浮层会落到 <span class="code">clamp</span> 的下限 170px，正文从它底下穿过去。</p>
+  <p>最后一段。</p>
+`;
+
+function card(id, title, tag, list, kind, hint) {
+  const isBefore = kind === 'before';
+  const rail = isBefore
+    ? `<nav class="rail">${oi(list)}</nav>`
+    : `<nav class="float">${oi(list)}</nav>`;
+  return `<div class="card ${id}${kind === 'wide' ? ' wide' : ''}${kind === 'mid' ? ' mid' : ''}">
+    <h2>${title} <span class="tag${tag === '建议' ? ' accent' : ''}">${tag}</span>${hint ? `<span class="hint">${hint}</span>` : ''}</h2>
+    <div class="pane">
+      <div class="pbar">
+        <span class="crumb">~/笔记</span><span class="sep">›</span><span class="crumb cur">周报.md</span>
+        <div class="tools">
+          <button class="pb">保存</button>
+          <span class="seg"><button>编辑</button><button>预览</button><button class="on">实时</button></span>
+          <button class="pb ol${isBefore || kind === 'float' || kind === 'wide' || kind === 'mid' || kind === 'long' ? ' on' : ''}">大纲</button>
+          <button class="pb">演示</button>
+        </div>
+      </div>
+      <div class="host">
+        <div class="body"><div class="md">${MD}</div></div>
+        ${rail}
+        <button class="help">?</button>
+      </div>
+      <div class="sline">
+        <span class="identity">▤ 周报.md</span>
+        <span>Markdown · UTF-8 · LF · <span class="n">128</span> 行 · <span class="n">2 043</span> 字 · 12:36 · <span class="st dirty">未保存</span></span>
+        <span class="right"><span>工作</span><span>3 面板</span></span>
+      </div>
+    </div>
+    <div class="note">
+      ${
+        isBefore
+          ? `<div class="row"><span class="n">1</span><span>大纲是一条 <b>186px 的窄栏</b>，跟正文并排；开或不开都改变正文宽度。</span></div>
+             <div class="row"><span class="n">2</span><span>面板 988px 时正文还有 800px 可用；面板落到 700px 时正文只剩 500px，长句直接换行成柱状。</span></div>
+             <div class="row"><span class="n">3</span><span>窄栏自带一条 <b>0.5px 左描边</b> + 实底，跟正文是一块板，看着像「两栏文档」；其实大纲是工具，不是内容。</span></div>
+             <div class="row"><span class="n">4</span><span>右下角「?」压在窄栏底部，跟条目抢地方。</span></div>`
+          : `<div class="row"><span class="n">1</span><span>大纲变成 <b>右侧悬浮的一张 10px 圆角小卡</b>，<span class="mk">right:10px / top:10px / bottom:46px</span>，宽 <span class="mk">clamp(170px,30%,208px)</span>。</span></div>
+             <div class="row"><span class="n">2</span><span><b>正文回到全宽</b>：开关大纲不再让正文变窄/变宽，段落宽度稳定，读长文时不跳。</span></div>
+             <div class="row"><span class="n">3</span><span>底是 <span class="mk">list 84% + backdrop blur</span>：压住正文那一点时仍能看出后面有字，不至于让人以为正文缺了一块；条目只有悬停变色，不做选中态。</span></div>
+             <div class="row"><span class="n">4</span><span>底边留 46px，<b>给右下角「?」让位</b>；浮层内容多了自己滚，不撑高卡片。</span></div>`
+      }
+    </div>
+  </div>`;
+}
+
+const grid = document.getElementById('grid');
+grid.innerHTML = [
+  card('before', '改前', '当前 main', TOC, 'before'),
+  card('after', '改后 · 悬浮', '建议', TOC, 'float'),
+  card('after-wide', '改后 · 宽面板', '建议', TOC, 'wide', '约 988px：浮层落在正文右侧的空白里，一个字都不压'),
+  card('after-mid', '改后 · 中窄面板', '建议', TOC, 'mid', '约 620px：默认让位；点下面开关看「压字」对比'),
+  card('after-long', '改后 · 长列表', '建议', LONG, 'long', '条目多于面板高：浮层自己滚，底边仍给「?」让位'),
+].join('');
+
+/* ---- 中窄面板：默认让位，卡内可切到「压字」对照 ---- */
+const midCard = document.querySelector('.card.after-mid');
+midCard.classList.add('allow-rail');
+const midBtn = document.createElement('button');
+midBtn.className = 'pb';
+midBtn.textContent = '正文让位：开';
+midBtn.setAttribute('aria-pressed', 'true');
+midBtn.addEventListener('click', () => {
+  const on = !midCard.classList.contains('allow-rail');
+  midCard.classList.toggle('allow-rail', on);
+  midBtn.textContent = on ? '正文让位：开' : '正文让位：关（压字）';
+  midBtn.setAttribute('aria-pressed', String(on));
+});
+const midBar = document.createElement('div');
+midBar.className = 'midbar';
+midBar.appendChild(midBtn);
+midCard.querySelector('.note').prepend(midBar);
+
+/* ---- 主题 ---- */
+const root = document.documentElement;
+document.getElementById('theme').addEventListener('click', (e) => {
+  const dark = root.dataset.theme !== 'dark';
+  root.dataset.theme = dark ? 'dark' : 'light';
+  e.currentTarget.textContent = dark ? '切到亮色' : '切到暗色';
+});
+/* ---- 测量 ---- */
+document.getElementById('measure').addEventListener('click', (e) => {
+  const on = document.body.hasAttribute('data-measure');
+  document.body.toggleAttribute('data-measure', !on);
+  e.currentTarget.setAttribute('aria-pressed', String(!on));
+});
+/* ---- 只看改后 / 显示改前 ---- */
+document.getElementById('solo').addEventListener('click', (e) => {
+  const on = !e.currentTarget.matches('[aria-pressed=true]');
+  document.querySelectorAll('.card.before').forEach((c) => { c.style.display = on ? 'none' : 'flex'; });
+  e.currentTarget.setAttribute('aria-pressed', String(on));
+});
+/* ---- 大纲开关：每张卡工具栏的「大纲」键 ---- */
+document.querySelectorAll('.pane').forEach((pane) => {
+  const btn = pane.querySelector('.pb.ol');
+  const panel = pane.querySelector('.rail, .float');
+  if (!btn || !panel) return;
+  btn.addEventListener('click', () => {
+    const open = panel.hasAttribute('hidden');
+    if (open) panel.removeAttribute('hidden'); else panel.setAttribute('hidden', '');
+    btn.classList.toggle('on', open);
+  });
+});
+/* ---- 正文滚到中段：看浮层是否跟着滚 ---- */
+let mid = false;
+document.getElementById('scroll').addEventListener('click', (e) => {
+  mid = !mid;
+  document.querySelectorAll('.body').forEach((b) => { b.scrollTop = mid ? b.scrollHeight * 0.5 : 0; });
+  e.currentTarget.textContent = mid ? '正文回到顶部' : '正文滚到中段';
+});
+</script>
+</body>
+</html>

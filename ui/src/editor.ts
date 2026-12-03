@@ -182,7 +182,7 @@ export function editorPaneHTML(page: Page): string {
         <span class="ed-tools">${toolsInner(page.id)}</span>
       </div>
       <div class="ed-banner" hidden></div>
-      <div class="ed-main">
+      <div class="ed-main${outlineOpen.has(page.id) ? ' ol-open' : ''}">
         <div class="ed-host mono" data-edhost="${page.id}"></div>
         <nav class="ed-outline" aria-label="${t('大纲')}"${outlineOpen.has(page.id) ? '' : ' hidden'}></nav>
       </div>
@@ -244,13 +244,15 @@ export function paintEditor(pageId: string): void {
   }
 }
 
-/** 大纲：把当前正文的标题列进右侧那条窄栏，点一下把光标挪到那一行。 */
+/** 大纲：把当前正文的标题列进右侧浮着的那条窄卡，点一下把光标挪到那一行。 */
 function paintOutline(pageId: string): void {
   const pane = document.querySelector<HTMLElement>(`.pane[data-pane="${pageId}"]`);
   const nav = pane?.querySelector<HTMLElement>('.ed-outline');
   const doc = docs.get(pageId);
   if (!nav) return;
   nav.hidden = !outlineOpen.has(pageId);
+  // 窄面板（≤980）正文要给浮层让出内边距：状态挂在 .ed-main 上，收起后立刻收回。
+  nav.parentElement?.classList.toggle('ol-open', !nav.hidden);
   if (!outlineOpen.has(pageId) || !doc || doc.loading || doc.block) return;
   const items = outlineOf(doc.state.doc.toString());
   if (!items.length) {
