@@ -199,29 +199,30 @@ describe('菜单文案', () => {
 });
 
 function toolbarCtx(over: Partial<ToolbarCtx> = {}): ToolbarCtx {
-  return { ...ctx(), targets: [], defaultTarget: null, ...over };
+  return { ...ctx(), targets: [], defaultTarget: null, agentEmpty: false, ...over };
 }
 
 /** 工具栏上 data-wact 的顺序，就是眼睛看到的顺序。 */
 function wacts(html: string): string[] {
-  return [...html.matchAll(/data-wact="([A-Za-z]+)"/g)].map((match) => match[1]);
+  return [...html.matchAll(/data-wact="([A-Za-z-]+)"/g)].map((match) => match[1]);
 }
 
+// 目录页的五组 + 右端全局的「打开 Agent」；搜索不挂 data-wact。
 const DIR_ORDER = [
   'newFolder', 'newFile', 'rename', 'trash', 'copyPath',
   'copyTo', 'transfer',
   'splitRow', 'splitCol',
-  'openTerminal', 'openEditor', 'openAgent',
+  'openTerminal', 'openEditor',
   'refresh', 'sort', 'hidden', 'inspector',
+  'openAgent',
 ];
 
 describe('窗口工具栏', () => {
-  it('非目录页只剩身份：没有列表就没有列表类动作', () => {
-    for (const kind of ['settings', 'agent', 'translation'] as const) {
+  it('设置 / 文档 / 欢迎页没有专属动作：只剩身份与全局的打开 Agent', () => {
+    for (const kind of ['settings', 'doc', 'welcome'] as const) {
       const html = toolbarHTML(toolbarCtx({ page: page('list', kind) }));
-      // 外观（明暗 / 主题）与收放上下栏都在侧栏右下角，工具栏上不再有窗口级按钮。
-      expect(wacts(html)).toEqual([]);
-      // 隐藏文件与简介也撤掉：入口是 ⌘⇧. / ⌘I 与设置页「浏览」分组里的开关。
+      // 全局只剩「打开 Agent」；文件类动作一个都不出现。
+      expect(wacts(html)).toEqual(['openAgent']);
       expect(html).not.toContain('data-wact="hidden"');
       expect(html).not.toContain('data-wact="inspector"');
       expect(html).not.toContain('新建文件夹');
@@ -229,6 +230,46 @@ describe('窗口工具栏', () => {
     expect(toolbarHTML(toolbarCtx({ page: page('list', 'agent') }))).toContain('Agent');
     expect(toolbarHTML(toolbarCtx({ page: page('list', 'translation') }))).toContain('结果');
     expect(toolbarHTML(toolbarCtx({ page: page('list', 'settings') }))).toContain('设置页');
+  });
+
+  it('非目录页按焦点给这一页自己的工具组：Agent / 结果 / 会话', () => {
+    // Agent：刷新对话；对话里一条都没有时灰着（与原来面板头的判断同源）。
+    const agent = toolbarHTML(toolbarCtx({ page: page('list', 'agent'), agentEmpty: true }));
+    expect(wacts(agent)).toEqual(['agentnew', 'openAgent']);
+    expect(agent).toMatch(/data-wact="agentnew"[^>]*disabled/);
+    expect(toolbarHTML(toolbarCtx({ page: page('list', 'agent') }))).not.toMatch(/data-wact="agentnew"[^>]*disabled/);
+    // 结果：导出 / 复制全文 / 在 Finder 中显示。
+    expect(wacts(toolbarHTML(toolbarCtx({ page: page('list', 'translation') })))).toEqual([
+      'result-export',
+      'result-copy',
+      'result-reveal',
+      'openAgent',
+    ]);
+    // 会话：新会话。
+    expect(wacts(toolbarHTML(toolbarCtx({ page: page('list', 'sessions') })))).toEqual(['sessnew', 'openAgent']);
+  });
+
+  it('编辑页的工具组按文件类型与状态给键：读不进来就不摆', () => {
+    const editorPage = (path: string) => ({ ...page('list', 'editor'), path });
+    const tools = { mode: 'edit' as const, dirty: true, outline: false };
+    const md = toolbarHTML(toolbarCtx({ page: editorPage('/Users/ada/notes.md'), editorTools: tools }));
+    // 保存 / 格式化 | 三态 ×3 / 大纲 / 演示，最后是全局的打开 Agent。
+    expect(wacts(md)).toEqual([
+      'ed-save', 'ed-format', 'ed-mode', 'ed-mode', 'ed-mode', 'ed-outline', 'ed-demo', 'openAgent',
+    ]);
+    expect(md).not.toMatch(/data-wact="ed-save"[^>]*disabled/);
+    // 正文没改动：保存灰着。
+    const saved = toolbarHTML(toolbarCtx({ page: editorPage('/Users/ada/notes.md'), editorTools: { ...tools, dirty: false } }));
+    expect(saved).toMatch(/data-wact="ed-save"[^>]*disabled/);
+    // 预览态是只读的：没有格式化；大纲按下态跟着状态走。
+    const preview = toolbarHTML(toolbarCtx({ page: editorPage('/Users/ada/notes.md'), editorTools: { ...tools, mode: 'preview', outline: true } }));
+    expect(preview).not.toContain('data-wact="ed-format"');
+    expect(preview).toMatch(/data-wact="ed-outline"[^>]*aria-pressed="true"/);
+    // 纯文本只有保存；JSON 有格式化，但没有三态 / 大纲 / 演示。
+    expect(wacts(toolbarHTML(toolbarCtx({ page: editorPage('/Users/ada/a.txt'), editorTools: tools })))).toEqual(['ed-save', 'openAgent']);
+    expect(wacts(toolbarHTML(toolbarCtx({ page: editorPage('/Users/ada/a.json'), editorTools: tools })))).toEqual(['ed-save', 'ed-format', 'openAgent']);
+    // 还在读 / 读不进来：只有全局那一枚。
+    expect(wacts(toolbarHTML(toolbarCtx({ page: editorPage('/Users/ada/notes.md') })))).toEqual(['openAgent']);
   });
 
   it('非目录页的身份按页面种类取，不落到「设置页」兜底', () => {
@@ -255,9 +296,10 @@ describe('窗口工具栏', () => {
       if (id === 'transfer') continue;
       expect(Object.keys(ACTIONS)).toContain(id);
     }
-    // 刷新在显示组最前，简介在最后：刷新 → 视图 → 排序 → 隐藏文件 → 简介。
+    // 刷新在显示组最前，简介在最后：刷新 → 视图 → 排序 → 隐藏文件 → 简介；打开 Agent 在右端全局簇里。
     const ids = wacts(html);
     expect(ids.indexOf('inspector')).toBe(ids.indexOf('hidden') + 1);
+    expect(ids.at(-1)).toBe('openAgent');
     // ⋯ 与外观都从栏尾撤了：过滤走 / 与列表头，明暗走侧栏底部。
     expect(html).not.toContain('data-wact="more"');
     expect(html).not.toContain('data-wact="toggleDark"');
@@ -344,34 +386,35 @@ describe('窗口工具栏', () => {
     expect(on).toContain('data-tip="收起简介 ⌘I"');
   });
 
-  it('工具栏五组各成一枚 .tg 胶囊，最左是展开按钮、最右是搜索', () => {
+  it('工具栏五组 + 右端全局簇各成一枚 .tg 胶囊，最左是展开按钮、最右是搜索', () => {
     const html = toolbarHTML(toolbarCtx());
     // 分隔不再靠 1px 竖线：组身由 .tg 胶囊负责，组里只装自己的按钮。
     expect(html).not.toContain('wsep');
     // 收起态的展开按钮排在所有组之前（展开态靠 CSS 藏起它，DOM 里一直在）。
     expect(html.startsWith('<button class="wt tbrail" data-act="rail"')).toBe(true);
     const groups = html.split('<div class="tg').slice(1);
-    // 五组 + 末尾那枚搜索胶囊。
-    expect(groups).toHaveLength(6);
-    // 文件(5) / 搬运(2) / 分栏(2) / 打开(3) / 显示(4；显示方式在 .seg 里，不算 wact) / 搜索(0)。
-    expect(groups.map((g) => (g.match(/data-wact=/g) ?? []).length)).toEqual([5, 2, 2, 3, 4, 0]);
-    // 窄窗让位的钩子：整组按 data-g 退场，搜索不挂 data-g（它不让位）。
-    expect(groups.map((g) => (/data-g="([a-z]+)"/.exec(g) ?? [])[1])).toEqual(['file', 'move', 'split', 'open', 'view', undefined]);
-    // 搜索在最右：胶囊带 .tail（靠 margin-left:auto 贴右缘），点它走 data-act="search"。
-    expect(groups[5].startsWith(' tail">')).toBe(true);
-    expect(groups[5]).toContain('data-act="search"');
-    expect(groups[5]).toContain('<kbd>⇧⇧</kbd>');
+    // 五组 + 打开 Agent + 末尾那枚搜索胶囊。
+    expect(groups).toHaveLength(7);
+    // 文件(5) / 搬运(2) / 分栏(2) / 打开(2：终端、编辑器) / 显示(4；显示方式在 .seg 里，不算 wact) / Agent(1) / 搜索(0)。
+    expect(groups.map((g) => (g.match(/data-wact=/g) ?? []).length)).toEqual([5, 2, 2, 2, 4, 1, 0]);
+    // 窄窗让位的钩子：整组按 data-g 退场；右端 Agent 与搜索不挂 data-g（它们不让位）。
+    expect(groups.map((g) => (/data-g="([a-z]+)"/.exec(g) ?? [])[1])).toEqual(['file', 'move', 'split', 'open', 'view', undefined, undefined]);
+    // 最右一簇是「打开 Agent + 搜索」：靠 .tb-right 的 margin-left:auto 贴右缘，Agent 在搜索左边。
+    expect(html).toContain('<div class="tb-right">');
+    expect(groups[5]).toContain('data-wact="openAgent"');
+    expect(groups[6]).toContain('data-act="search"');
+    expect(groups[6]).toContain('<kbd>⇧⇧</kbd>');
     expect(html).toMatch(/data-wact="rename"[^>]*data-tip="重命名 ↵"[^>]*disabled/);
     // 气泡一律走 data-tip：留 title 会跟系统那一秒多的原生提示打架。
     expect(html).not.toContain(' title="');
   });
 
-  it('非目录页也保留展开按钮与搜索', () => {
+  it('非目录页也保留展开按钮、打开 Agent 与搜索', () => {
     const html = toolbarHTML(toolbarCtx({ page: page('list', 'settings') }));
     expect(html).toContain('class="tb-ctx"');
     expect(html).toContain('data-act="rail"');
     expect(html).toContain('data-act="search"');
-    expect(html).not.toContain('data-wact=');
+    expect(wacts(html)).toEqual(['openAgent']);
   });
 });
 

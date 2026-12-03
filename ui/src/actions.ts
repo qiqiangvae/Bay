@@ -3,8 +3,8 @@ import { baseName, esc } from './format';
 import { t } from './i18n';
 import { I } from './icons';
 import { SORT_LABEL } from './state';
-import { isMarkdownName } from './textfile';
-import type { Page, PageKind, ThemeMode } from './types';
+import { isJsonName, isMarkdownName } from './textfile';
+import type { EditorMode, Page, PageKind, ThemeMode } from './types';
 
 /**
  * 动作表：窗口工具栏与右键菜单共用的一份定义——动作长什么样（文案、快捷键、勾选）、什么时候可用。
@@ -370,6 +370,10 @@ export type ToolbarCtx = ActionCtx & {
   targets: { pageId: string; label: string }[];
   /** 复制键的默认目标；不在 targets 里时退到第一个。 */
   defaultTarget: string | null;
+  /** 焦点面板是 Agent 页、对话里还什么都没有：刷新按钮按它置灰（与原来面板头上的判断同源）。 */
+  agentEmpty: boolean;
+  /** 焦点面板是编辑页且读得进来：工具栏给这一页配的编辑工具；还在读 / 读不进来时没有这一组。 */
+  editorTools?: { mode: EditorMode; dirty: boolean; outline: boolean };
 };
 
 /**
@@ -401,11 +405,78 @@ export function pageIdentity(page: Page): { icon: string; label: string } | null
   return PAGE_IDENTITY[page.kind](page);
 }
 
+/** 每组外面那层 .tg 就是胶囊：组内 2px 间距，组间 12px 留白；皮肤只用改 .tg 的样子。 */
+const toolbarGroup = (name: string, ...parts: string[]): string =>
+  `<div class="tg" data-g="${name}">${parts.join('')}</div>`;
+
 /**
- * 窗口工具栏：按对象分五组——文件 → 搬运 → 分栏 → 打开 → 显示；最左是收起态的展开按钮，最右是搜索。
+ * 编辑页在工具栏上的两组：改内容（保存 / 格式化）→ 怎么看（编辑 / 预览 / 实时、大纲、演示）。
+ * 只在读得进来时出现（`c.editorTools` 由调用方按加载态给）；文字键写汉字——保存 / 格式化 / 大纲 / 演示
+ * 本来就没有图标，硬造四枚只会更难点认。data-g 是窄窗退场的钩子，路径见 style.css。
+ */
+function editorToolsHTML(c: ToolbarCtx): string {
+  const ed = c.editorTools;
+  if (!ed) return '';
+  const name = baseName(c.page.path);
+  const md = isMarkdownName(name);
+  const json = isJsonName(name);
+  const save = `<button class="wt text" data-wact="ed-save" aria-label="${esc(t('保存'))}" data-tip="${esc(t('保存 ⌘S'))}"${ed.dirty ? '' : ' disabled'}>${esc(t('保存'))}</button>`;
+  // 预览态是只读的，不摆格式化；Markdown 与 JSON 才有可整理的东西。
+  const formatTip = json ? t('格式化成 2 空格缩进') : t('整理空行、行尾、列表标记与表格对齐');
+  const format = ed.mode !== 'preview' && (json || md)
+    ? `<button class="wt text" data-g="ed-format" data-wact="ed-format" aria-label="${esc(formatTip)}" data-tip="${esc(formatTip)}">${esc(t('格式化'))}</button>`
+    : '';
+  const modeButton = (mode: EditorMode, label: string): string =>
+    `<button data-wact="ed-mode" data-mode="${mode}"${ed.mode === mode ? ' class="on"' : ''} aria-label="${esc(label)}" data-tip="${esc(label)}" aria-pressed="${ed.mode === mode}">${esc(label)}</button>`;
+  // 三态 / 大纲 / 演示都只对 Markdown 有意义：JSON 与纯文本只有上面的保存与格式化。
+  const view = md
+    ? toolbarGroup(
+        'ed-view',
+        `<div class="seg" role="group" aria-label="${esc(t('编辑方式'))}">${modeButton('edit', t('编辑'))}${modeButton('preview', t('预览'))}${modeButton('live', t('实时'))}</div>`,
+        `<button class="wt text" data-g="ed-extra" data-wact="ed-outline" aria-label="${esc(t('大纲'))}" data-tip="${esc(t('大纲'))}" aria-pressed="${ed.outline}">${esc(t('大纲'))}</button>`,
+        `<button class="wt text" data-g="ed-extra" data-wact="ed-demo" aria-label="${esc(t('演示'))}" data-tip="${esc(t('演示模式 ⌘⇧P'))}">${esc(t('演示'))}</button>`,
+      )
+    : '';
+  return toolbarGroup('ed-file', save, format) + view;
+}
+
+/**
+ * 焦点面板自己的那组工具：作用对象是这块面板里的东西，换焦点就整组换。
+ * 目录页的五组在 toolbarHTML 里拼（它们共用动作表），这里只有非目录页的几种专属动作。
+ */
+function panelToolsHTML(c: ToolbarCtx): string {
+  if (c.page.kind === 'editor') return editorToolsHTML(c);
+  if (c.page.kind === 'agent') {
+    const tip = t('刷新对话 · 清空记录并开新会话');
+    return toolbarGroup(
+      'agent',
+      `<button class="wt" data-wact="agentnew" aria-label="${esc(tip)}" data-tip="${esc(tip)}"${c.agentEmpty ? ' disabled' : ''}>${I.rotate}</button>`,
+    );
+  }
+  if (c.page.kind === 'translation') {
+    const exportTip = t('导出当前这一份（⌘S）');
+    return toolbarGroup(
+      'result',
+      `<button class="wt text" data-wact="result-export" aria-label="${esc(exportTip)}" data-tip="${esc(exportTip)}">${I.down}${esc(t('导出…'))}</button>`,
+      `<button class="wt" data-wact="result-copy" aria-label="${esc(t('复制全文'))}" data-tip="${esc(t('复制全文'))}">${I.copy}</button>`,
+      `<button class="wt" data-wact="result-reveal" aria-label="${esc(t('在 Finder 中显示源文件'))}" data-tip="${esc(t('在 Finder 中显示源文件'))}">${I.folder}</button>`,
+    );
+  }
+  if (c.page.kind === 'sessions') {
+    return toolbarGroup(
+      'sessions',
+      `<button class="wt text" data-wact="sessnew" aria-label="${esc(t('新会话'))}" data-tip="${esc(t('新会话'))}">${I.plus}${esc(t('新会话'))}</button>`,
+    );
+  }
+  return '';
+}
+
+/**
+ * 窗口工具栏分两段：**全局**（收起态最左的收放、最右紧挨搜索的打开 Agent）与**焦点面板的工具**（中间整段，换焦点就换组）。
+ * 目录页铺五组——文件 → 搬运 → 分栏 → 打开（终端 / 编辑器）→ 显示；非目录页铺这一页自己的动作（编辑 / Agent / 结果 / 会话），
+ * 没有专属动作的页面（设置 / 文档 / 欢迎）只剩身份。
  * 组间不再画竖线，只靠留白分开：组身是一枚描边胶囊，三套皮肤位置与组内顺序一致，只有组身的样子跟着皮肤换。
  * 搬运组和显示组都不是「一个动作一个按钮」（带目标菜单的控件、分段控件、开关），所以在这里单独拼，不 map 动作表。
- * 分组只按「作用于什么」：文件列表类动作（视图、排序、隐藏文件、简介）只在目录页出现。
  * 窗口级的外观控件在侧栏底部（设置齿轮那排），这里只管焦点面板；气泡一律走 data-tip（悬停 120ms 就出）。
  * 窗口变窄时整组退场（CSS 的 container query，阈值在 style.css 里），这里只负责给每组挂 data-g 当钩子。
  */
@@ -414,17 +485,21 @@ export function toolbarHTML(c: ToolbarCtx): string {
   // 展开态它也在 DOM 里，只是 CSS 不显示——同一个开关两个落点，不靠 JS 换图标。
   const railTip = t('展开侧栏 ⌘S');
   const railButton = `<button class="wt tbrail" data-act="rail" aria-label="${esc(railTip)}" data-tip="${esc(railTip)}">${I.railToggle}</button>`;
-  // 搜索收到最右一格：跟五组一样套一枚胶囊，靠 margin-left:auto 贴住窗口右缘。
+  // 搜索收到最右一格：跟各组装一样套一枚胶囊，靠 margin-left:auto 贴住窗口右缘。
   // 它不参与窄窗让位——藏的是组，搜索一直在（⇧⇧ 只是指路，按钮本身就是完整入口）。
   // 搜索不给气泡：图标 + 「搜索」+ ⇧⇧ 已经说清点了干什么、快捷键是什么，再浮一层字只是重复。
-  const search = `<div class="tg tail"><button class="wt tbsearch" data-act="search" aria-label="${esc(
+  const search = `<div class="tg"><button class="wt tbsearch" data-act="search" aria-label="${esc(
     t('搜索 ⇧⇧'),
   )}">${I.search}<span class="tx">${esc(t('搜索'))}</span><kbd>⇧⇧</kbd></button></div>`;
-  // 非目录页没有文件与视图：不铺一排灰按钮，只剩身份。
-  // 隐藏文件与简介都属于文件列表（图标、列表本身或其中一条），没有列表就不出现——入口靠 ⌘⇧. / ⌘I 与设置页。
+  // 打开 Agent 是窗口级入口：开一块 Agent 面板或聚焦已有的那块，不看目录与选中项，所以放在搜索左边常驻。
+  // 目录页「打开」组里的终端 / 编辑器要拿焦点面板的当前目录 / 选中项，仍是面板专属。
+  const agentTip = t('打开 Agent 面板');
+  const agentButton = `<div class="tg"><button class="wt" data-wact="openAgent" aria-label="${esc(agentTip)}" data-tip="${esc(agentTip)}">${I.spark}</button></div>`;
+  const rightCluster = `<div class="tb-right">${agentButton}${search}</div>`;
+  // 非目录页：身份 + 这一页自己的工具组 + 全局的打开 Agent / 搜索。设置 / 文档 / 欢迎没有专属动作，只剩身份与全局。
   const identity = pageIdentity(c.page);
   if (identity) {
-    return `${railButton}<span class="tb-ctx">${identity.icon}${identity.label}</span>${search}`;
+    return `${railButton}<span class="tb-ctx">${identity.icon}<span class="nm">${esc(identity.label)}</span></span>${panelToolsHTML(c)}${rightCluster}`;
   }
 
   const button = (id: ActionId) => {
@@ -469,17 +544,13 @@ export function toolbarHTML(c: ToolbarCtx): string {
   const inspTitle = actionTitle('inspector', c);
   const insp = `<button class="wt" data-wact="inspector" aria-label="${esc(inspTitle)}" data-tip="${esc(inspTitle)}" aria-pressed="${c.inspector}">${I.info}</button>`;
 
-  // 每组外面那层 .tg 就是胶囊：组内 1px 间距，组间 8px 留白；皮肤只用改 .tg 的样子。
-  // data-g 是窄窗让位的钩子（style.css 的 container query 按这一组整组藏 / 整组留）。
-  const group = (name: string, ...parts: string[]) => `<div class="tg" data-g="${name}">${parts.join('')}</div>`;
-
   return [
     railButton,
-    group('file', button('newFolder'), button('newFile'), button('rename'), button('trash'), button('copyPath')),
-    group('move', transfer),
-    group('split', button('splitRow'), button('splitCol')),
-    group('open', button('openTerminal'), button('openEditor'), button('openAgent')),
-    group('view', button('refresh'), view, sort, hidden, insp),
-    search,
+    toolbarGroup('file', button('newFolder'), button('newFile'), button('rename'), button('trash'), button('copyPath')),
+    toolbarGroup('move', transfer),
+    toolbarGroup('split', button('splitRow'), button('splitCol')),
+    toolbarGroup('open', button('openTerminal'), button('openEditor')),
+    toolbarGroup('view', button('refresh'), view, sort, hidden, insp),
+    rightCluster,
   ].join('');
 }

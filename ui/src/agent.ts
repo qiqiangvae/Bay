@@ -1314,9 +1314,9 @@ function composerHTML(pageId: string, state: PaneStatus, running: boolean): stri
 }
 
 /**
- * Agent 面板：一条工具区（agent 选择器 + 状态 + 刷新对话 + 面板菜单）、对话区、输入框。
- * `configured` 是「设过默认 agent 没」，与连没连上无关——没配才给那张选择表，
- * 配了没连上只是头部那句「未连接 · 重新连接」。会话配置项由 agent 报上来才出现。
+ * Agent 面板：一条工具区（agent 选择器 + 连接状态 + 面板菜单）、对话区、输入框。
+ * 刷新对话在窗口工具栏上（它是这一页的动作，不是面板头的身份）；`configured` 是「设过默认 agent 没」，
+ * 与连没连上无关——没配才给那张选择表，配了没连上只是头部那句「未连接 · 重新连接」。
  */
 export function agentPaneHTML(
   pageId: string,
@@ -1331,7 +1331,6 @@ export function agentPaneHTML(
       <div class="pathbar">
         <span class="agent-head">${I.spark}<button class="agent-pick" data-agentmenu="1" aria-haspopup="menu" title="${t('选择 agent')}"><span>${esc(label)}</span>${I.chevD}</button></span>
         ${statusHTML(state)}
-        <button class="pb-btn" data-agentnew="1" title="${t('刷新对话 · 清空记录并开新会话')}"${empty ? ' disabled' : ''}>${I.rotate}</button>
         ${chrome}
         <button class="pb-btn" data-pact="more" title="${t('面板菜单')}">${I.more}</button>
       </div>
@@ -1348,15 +1347,12 @@ export function agentPaneHTML(
     </section>`;
 }
 
-/** 结果面板：身份在头部（标题 chip + 三个动作），正文与历史竖条由 result.ts 画。 */
+/** 结果面板：头部只剩身份（标题 chip）与撑满 / 关闭 / ⋯；导出、复制、Finder 在窗口工具栏上。 */
 export function resultPaneHTML(pageId: string, title: string, path: string, chrome: string): string {
   return `<section class="pane result" data-pane="${pageId}">
       <div class="pathbar result-head">
         <span class="fchip" title="${esc(path)}">${I.sheet}<span>${esc(title || t('结果'))}</span></span>
         <span class="result-actions">
-          <button class="pb-btn wide" data-resultact="export" title="${t('导出当前这一份（⌘S）')}">${I.down}${t('导出…')}</button>
-          <button class="pb-btn" data-resultact="copy" title="${t('复制全文')}">${I.copy}</button>
-          <button class="pb-btn" data-resultact="reveal" title="${t('在 Finder 中显示源文件')}">${I.folder}</button>
           ${chrome}
           <button class="pb-btn" data-pact="more" title="${t('面板菜单')}">${I.more}</button>
         </span>
