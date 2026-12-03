@@ -288,7 +288,7 @@ body{
       <h3>编辑专组为什么这么排</h3>
       <ul>
         <li><code>[保存][格式化]</code> 改的是文件内容；<code>[编辑|预览|实时][大纲][演示]</code> 改的是怎么看</li>
-        <li>只在有意义的文件出现：非 Markdown 没有三态/大纲/演示；预览态不出格式化；保存没改动时是灰的</li>
+        <li>只在有意义的文件出现：非 Markdown 没有三态/大纲/演示；预览态格式化灰着不收起（切模式时位置不跳）；保存没改动时也是灰的</li>
         <li>按钮文案保持文字（保存 / 格式化 / 大纲 / 演示），不硬造图标——编辑页本来就靠文字读状态</li>
       </ul>
     </div>
@@ -418,8 +418,8 @@ function dirGroups(marks) {
 /* 编辑页专组：保存 / 格式化 | 三态 / 大纲 / 演示 */
 function editorTools() {
   const save = `<button class="wt text" data-act="ed-save"${S.dirty ? '' : ' disabled'} title="保存 ⌘S">保存</button>`;
-  // 预览态没有格式化（只读）；这里只在编辑/实时态出现
-  const format = S.mode === 'preview' ? '' : `<button class="wt text" data-g="ed-format" data-act="ed-format" title="整理空行、行尾、列表标记与表格对齐">格式化</button>`;
+  // 预览态禁用而不是收起：键在不在会左右后面键的位置，切模式时整条工具栏抖
+  const format = `<button class="wt text" data-g="ed-format" data-act="ed-format"${S.mode === 'preview' ? ' disabled' : ''} title="整理空行、行尾、列表标记与表格对齐">格式化</button>`;
   const mode = `<div class="seg" role="group" aria-label="编辑方式">
     <button data-mode="edit" class="${S.mode === 'edit' ? 'on' : ''}">编辑</button>
     <button data-mode="preview" class="${S.mode === 'preview' ? 'on' : ''}">预览</button>

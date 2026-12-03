@@ -261,9 +261,10 @@ describe('窗口工具栏', () => {
     // 正文没改动：保存灰着。
     const saved = toolbarHTML(toolbarCtx({ page: editorPage('/Users/ada/notes.md'), editorTools: { ...tools, dirty: false } }));
     expect(saved).toMatch(/data-wact="ed-save"[^>]*disabled/);
-    // 预览态是只读的：没有格式化；大纲按下态跟着状态走。
+    // 预览态是只读的：格式化还在原位，只是灰着（藏起来会让后面的键挪位、整条工具栏抖）。
     const preview = toolbarHTML(toolbarCtx({ page: editorPage('/Users/ada/notes.md'), editorTools: { ...tools, mode: 'preview', outline: true } }));
-    expect(preview).not.toContain('data-wact="ed-format"');
+    expect(wacts(preview)).toEqual(wacts(md));
+    expect(preview).toMatch(/data-wact="ed-format"[^>]*disabled/);
     expect(preview).toMatch(/data-wact="ed-outline"[^>]*aria-pressed="true"/);
     // 纯文本只有保存；JSON 有格式化，但没有三态 / 大纲 / 演示。
     expect(wacts(toolbarHTML(toolbarCtx({ page: editorPage('/Users/ada/a.txt'), editorTools: tools })))).toEqual(['ed-save', 'openAgent']);
