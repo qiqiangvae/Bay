@@ -186,7 +186,9 @@ body { transition: color 140ms var(--ease); }
 .ws-dots-viewport { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; scroll-behavior: smooth; }
 .ws-dots-viewport::-webkit-scrollbar { display: none; }
 .ws-dots { display: flex; align-items: center; gap: 7px; margin: 0 auto; padding: 0 14px; }
-.sb-toggle { flex: none; width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--dim); cursor: default; padding: 0; }
+/* 与底栏那撮窗口控件同宽（.space-gear 28×26 / 圆角 5）：两处都是「窗口级动作」的图标键，
+   一个 26 一个 28 并排时不齐，箭头图标本身还都是 18。 */
+.sb-toggle { flex: none; width: 28px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--dim); cursor: default; padding: 0; }
 .sb-toggle:hover { background: var(--hover); color: var(--text); }
 .sb-toggle svg { width: 18px; height: 18px; display: block; }
 .ws-title { display: flex; align-items: center; justify-content: flex-start; gap: 8px; flex: 1; min-width: 0; height: 32px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font-size: 14px; font-weight: 600; cursor: default; }
@@ -227,11 +229,6 @@ body { transition: color 140ms var(--ease); }
 .tab-ghost.blocked { opacity: 0.55; filter: saturate(0.4); box-shadow: 0 0 0 1.5px rgba(215, 0, 21, 0.7), 0 10px 22px rgba(0, 0, 0, 0.2); }
 .tab-ghost.blocked::after { content: "不能跨区"; position: absolute; left: 6px; top: 50%; transform: translateY(-50%); height: 16px; padding: 0 5px; border-radius: 4px; font-size: 10px; line-height: 16px; color: #fff; background: rgba(215, 0, 21, 0.95); }
 body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
-.nav-item { display: flex; align-items: center; gap: 7px; height: 26px; padding: 0 8px; border-radius: 6px; font-size: 12.5px; color: var(--text); min-width: 0; }
-.nav-item:hover { background: var(--hover); }
-.nav-item .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.nav-item .sub { margin-left: auto; flex: none; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; color: var(--dim); }
-.nav-item .g { flex: none; color: var(--dim); }
 .page-item { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: 8px; font-size: 13px; color: var(--text); min-width: 0; position: relative; }
 .page-item:hover { background: var(--hover); }
 /* 面板区颜色只落成行底色；选中再把底色升一档、左缘加一条组色边，不整行反白 */
