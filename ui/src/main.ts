@@ -5661,13 +5661,6 @@ function wireUiEvents(): void {
       reconnectAgent(paneId);
       return;
     }
-    const agentNew = target.closest('[data-agentnew]');
-    if (agentNew) {
-      const pageId = paneIdOf(agentNew);
-      if (pageId) void refreshConversation(pageId);
-      return;
-    }
-
     const cardOpen = target.closest<HTMLElement>('[data-cardopen]');
     if (cardOpen) {
       // `⌥` 打开到新面板区：并排比两份成品时用。
@@ -5762,25 +5755,23 @@ function wireUiEvents(): void {
       }
       return;
     }
-    const resultAct = target.closest<HTMLElement>('[data-resultact]');
-    if (resultAct) {
-      const pane = resultAct.closest<HTMLElement>('.pane[data-pane]');
-      const pageId = pane?.dataset.pane ?? '';
-      const act = resultAct.dataset.resultact;
-      if (act === 'copy') copyResultAll(pageId);
-      else if (act === 'export') void exportResult(pageId);
-      else if (act === 'reveal') revealResult(pageId);
-      return;
-    }
-
     const toolbarButton = target.closest<HTMLElement>('[data-wact]');
     if (toolbarButton) {
       const action = toolbarButton.dataset.wact ?? '';
       const targetId = toolbarButton.dataset.wtarget;
+      // 工具栏在面板外面，拿不到 .pane：面板专属键的作用对象永远是焦点面板。
+      const pageId = w().focused;
       if (action === 'transfer') transferMenuAt(toolbarButton);
       // 主键复制到 tooltip 写明的那个默认目标，而不是再算一次 prevFocus。
       else if (action === 'copyTo' && targetId) transferTo(false, targetId);
-      else if (action in ACTIONS) runAction(action as ActionId, w().focused, toolbarButton);
+      // 编辑 / Agent / 结果 / 会话页的专属键：动作实现还在各自的面板模块里，这里只转交。
+      else if (action.startsWith('ed-')) editorAction(pageId, action, toolbarButton);
+      else if (action === 'agentnew') void refreshConversation(pageId);
+      else if (action === 'result-export') void exportResult(pageId);
+      else if (action === 'result-copy') copyResultAll(pageId);
+      else if (action === 'result-reveal') revealResult(pageId);
+      else if (action === 'sessnew') openNewSession();
+      else if (action in ACTIONS) runAction(action as ActionId, pageId, toolbarButton);
       return;
     }
 

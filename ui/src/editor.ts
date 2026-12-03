@@ -61,7 +61,7 @@ import { charCount, outlineOf } from './mdoutline';
 import { insertRowBelow, tableField } from './mdtables';
 import { paneChromeHTML } from './panehead';
 import { store, toFsError, ws } from './state';
-import { defaultEditorMode as modeFor, HIGHLIGHT_LABEL, highlightKind, isJsonName, isMarkdownName, type HighlightKind } from './textfile';
+import { defaultEditorMode as modeFor, HIGHLIGHT_LABEL, highlightKind, isMarkdownName, type HighlightKind } from './textfile';
 import type { EditorMode, Page, TextFile } from './types';
 import { destOf } from './markdown';
 import { pageById, shellPageName } from './workspace';
@@ -168,48 +168,18 @@ function crumbHTML(path: string): string {
   return `<span class="crumb">${esc(dir === '/' ? '/' : dir)}</span><span class="sep">›</span><span class="crumb cur">${esc(tail)}</span>`;
 }
 
-/** 工具区的内容：保存、Markdown 三段、JSON 一个格式化按钮，其余什么都没有。 */
-function toolsInner(pageId: string, view: EditorViewState | undefined): string {
-  // 读不进来 / 还在读的时候没有可用的工具：给按钮只会点了没反应。撑满与关闭不看文件状态，始终在。
-  const usable = view && !view.loading && !view.block ? view : undefined;
-  const name = usable ? baseName(usable.path) : '';
-  const save = usable
-    ? `<button class="pb-btn wide" data-pact="ed-save" title="${t('保存 ⌘S')}"${usable.dirty ? '' : ' disabled'}>${t('保存')}</button>`
-    : '';
-  const modeButton = (mode: EditorMode, label: string): string =>
-    `<button data-pact="ed-mode" data-mode="${mode}" class="${usable?.mode === mode ? 'on' : ''}">${label}</button>`;
-  const seg = usable && isMarkdownName(name)
-    ? `<span class="seg ed-seg">${modeButton('edit', t('编辑'))}${modeButton('preview', t('预览'))}${modeButton('live', t('实时'))}</span>`
-    : '';
-  // 格式化：JSON 重排缩进，Markdown 整理空白 / 列表标记 / 表格对齐。
-  // 预览态不出这枚键——它是只读态，按一下却把正文改了会让人意外。
-  // 两句分开写：i18n 的键是 t() 的字面量，三元会绕过英文表。
-  const formatTip = isJsonName(name)
-    ? t('格式化成 2 空格缩进')
-    : t('整理空行、行尾、列表标记与表格对齐');
-  const format =
-    usable && usable.mode !== 'preview' && (isJsonName(name) || isMarkdownName(name))
-      ? `<button class="pb-btn wide" data-pact="ed-format" title="${formatTip}">${t('格式化')}</button>`
-      : '';
-  // 演示：Markdown 才给；与三态并列，但它是临时的窗口态，不写进 editorMode。
-  const demo = usable && isMarkdownName(name)
-    ? `<button class="pb-btn wide" data-pact="ed-demo" title="${t('演示模式 ⌘⇧P')}">${t('演示')}</button>`
-    : '';
-  // 大纲：同一条窄栏上的开关，收起 / 展开不改文件、也不写盘。
-  const outline = usable && isMarkdownName(name)
-    ? `<button class="pb-btn wide${outlineOpen.has(pageId) ? ' on' : ''}" data-pact="ed-outline"${outlineOpen.has(pageId) ? ' aria-pressed="true"' : ''} title="${t('大纲')}">${t('大纲')}</button>`
-    : '';
-  return `${save}${format}${seg}${outline}${demo}${paneChromeHTML(pageId)}<button class="pb-btn" data-pact="more" title="${t('面板菜单')}">${I.more}</button>`;
+/** 面板头右端只剩撑满 / 关闭 / ⋯：保存、三态、大纲、演示都在窗口工具栏上（见 actions.ts 的编辑组）。 */
+function toolsInner(pageId: string): string {
+  return `${paneChromeHTML(pageId)}<button class="pb-btn" data-pact="more" title="${t('面板菜单')}">${I.more}</button>`;
 }
 
 /** 面板骨架。内容由 paintEditor 往 `.ed-host` 里挂 CodeMirror。 */
 export function editorPaneHTML(page: Page): string {
-  const doc = docs.get(page.id);
   const focused = ws().focused === page.id ? ' focused' : '';
   return `<section class="pane editor${focused}" data-pane="${page.id}">
       <div class="pathbar ed-bar">
         <div class="crumbs">${crumbHTML(page.path)}</div>
-        <span class="ed-tools">${toolsInner(page.id, doc ? viewStateOf(doc) : undefined)}</span>
+        <span class="ed-tools">${toolsInner(page.id)}</span>
       </div>
       <div class="ed-banner" hidden></div>
       <div class="ed-main">
@@ -224,21 +194,6 @@ export function editorPaneHTML(page: Page): string {
 
 function hostOf(pageId: string): HTMLElement | null {
   return document.querySelector<HTMLElement>(`[data-edhost="${pageId}"]`);
-}
-
-/** 工具区按文件类型出东西：换文件之后要重画这一小块，别整块重建（会连带 CodeMirror）。 */
-function paintTools(pageId: string): void {
-  const host = document.querySelector<HTMLElement>(`.pane[data-pane="${pageId}"] .ed-tools`);
-  const doc = docs.get(pageId);
-  if (!host) return;
-  host.innerHTML = toolsInner(pageId, doc ? viewStateOf(doc) : undefined);
-}
-
-/** 保存键只有「有没存的内容」时才可用。改一个字调一次，不整块重画工具区。 */
-function paintSaveButton(pageId: string): void {
-  const doc = docs.get(pageId);
-  const button = document.querySelector<HTMLButtonElement>(`.pane[data-pane="${pageId}"] [data-pact="ed-save"]`);
-  if (doc && button) button.disabled = !dirtyOf(doc);
 }
 
 /** 面板 DOM 要整体重建之前调用：把视图从旧宿主上摘下来，免得跟旧 DOM 一起丢掉。 */
@@ -325,8 +280,14 @@ function scheduleOutline(pageId: string): void {
 export function toggleOutline(pageId: string): void {
   if (outlineOpen.has(pageId)) outlineOpen.delete(pageId);
   else outlineOpen.add(pageId);
-  paintTools(pageId);
   paintOutline(pageId);
+  // 大纲键在窗口工具栏上，按下态跟着这一下变（面板头只剩撑满 / 关闭 / ⋯）。
+  repaintStatus();
+}
+
+/** 大纲栏现在是展开的还是收起的：窗口工具栏按它画按下态。 */
+export function editorOutlineOpen(pageId: string): boolean {
+  return outlineOpen.has(pageId);
 }
 
 /** 点大纲里的一条：光标挪到那一行并滚出来。 */
@@ -399,7 +360,6 @@ export async function loadEditor(pageId: string, path: string, force = false): P
   // 盯着这个文件本身：外部改动要在面板里说出来，而不是等到按保存时撞上冲突。
   retainWatch(doc.path);
   doc.state = EditorState.create({ doc: file.text, extensions: extensionsFor(doc, pageId) });
-  paintTools(pageId);
   paintEditor(pageId);
   repaintStatus();
 }
@@ -841,7 +801,6 @@ function extensionsFor(doc: EditorDoc, pageId: string): Extension[] {
       if (!update.docChanged && !update.selectionSet) return;
       doc.state = update.state;
       if (update.docChanged) {
-        paintSaveButton(pageId);
         // 草稿与大纲都跟着正文变，但都不必每个字算一次。
         scheduleDraft(pageId);
         scheduleOutline(pageId);
@@ -904,7 +863,6 @@ export async function save(pageId: string, force = false): Promise<SaveOutcome> 
     doc.error = err.code === 'conflict' ? '' : err.message;
   }
   paintBanner(pageId);
-  paintSaveButton(pageId);
   repaintStatus();
   if (doc.save === 'saved') return 'saved';
   return doc.error === '' ? 'conflict' : 'failed';
@@ -991,7 +949,6 @@ export function restoreDraft(pageId: string): void {
     userEvent: 'input.draft',
   });
   paintBanner(pageId);
-  paintSaveButton(pageId);
   repaintStatus();
   toast(t('已恢复草稿，记得保存'));
 }
@@ -1030,7 +987,6 @@ export function setEditorMode(pageId: string, mode: EditorMode): void {
   const host = hostOf(pageId);
   host?.classList.toggle('mono', mode === 'edit');
   host?.classList.toggle('readonly', mode === 'preview');
-  paintTools(pageId);
   repaintStatus();
 }
 

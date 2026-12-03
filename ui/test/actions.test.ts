@@ -199,12 +199,12 @@ describe('菜单文案', () => {
 });
 
 function toolbarCtx(over: Partial<ToolbarCtx> = {}): ToolbarCtx {
-  return { ...ctx(), targets: [], defaultTarget: null, ...over };
+  return { ...ctx(), targets: [], defaultTarget: null, agentEmpty: false, ...over };
 }
 
 /** 工具栏上 data-wact 的顺序，就是眼睛看到的顺序。 */
 function wacts(html: string): string[] {
-  return [...html.matchAll(/data-wact="([A-Za-z]+)"/g)].map((match) => match[1]);
+  return [...html.matchAll(/data-wact="([A-Za-z-]+)"/g)].map((match) => match[1]);
 }
 
 const DIR_ORDER = [
@@ -216,12 +216,11 @@ const DIR_ORDER = [
 ];
 
 describe('窗口工具栏', () => {
-  it('非目录页只剩身份：没有列表就没有列表类动作', () => {
-    for (const kind of ['settings', 'agent', 'translation'] as const) {
+  it('设置 / 文档 / 欢迎页没有专属动作：只剩身份与全局', () => {
+    for (const kind of ['settings', 'doc', 'welcome'] as const) {
       const html = toolbarHTML(toolbarCtx({ page: page('list', kind) }));
-      // 外观（明暗 / 主题）与收放上下栏都在侧栏右下角，工具栏上不再有窗口级按钮。
       expect(wacts(html)).toEqual([]);
-      // 隐藏文件与简介也撤掉：入口是 ⌘⇧. / ⌘I 与设置页「浏览」分组里的开关。
+      // 没有列表页：文件类动作一个都不出现。
       expect(html).not.toContain('data-wact="hidden"');
       expect(html).not.toContain('data-wact="inspector"');
       expect(html).not.toContain('新建文件夹');
@@ -229,6 +228,43 @@ describe('窗口工具栏', () => {
     expect(toolbarHTML(toolbarCtx({ page: page('list', 'agent') }))).toContain('Agent');
     expect(toolbarHTML(toolbarCtx({ page: page('list', 'translation') }))).toContain('结果');
     expect(toolbarHTML(toolbarCtx({ page: page('list', 'settings') }))).toContain('设置页');
+  });
+
+  it('非目录页按焦点给这一页自己的工具组：Agent / 结果 / 会话', () => {
+    // Agent：刷新对话；对话里一条都没有时灰着（与原来面板头的判断同源）。
+    const agent = toolbarHTML(toolbarCtx({ page: page('list', 'agent'), agentEmpty: true }));
+    expect(wacts(agent)).toEqual(['agentnew']);
+    expect(agent).toMatch(/data-wact="agentnew"[^>]*disabled/);
+    expect(toolbarHTML(toolbarCtx({ page: page('list', 'agent') }))).not.toMatch(/data-wact="agentnew"[^>]*disabled/);
+    // 结果：导出 / 复制全文 / 在 Finder 中显示。
+    expect(wacts(toolbarHTML(toolbarCtx({ page: page('list', 'translation') })))).toEqual([
+      'result-export',
+      'result-copy',
+      'result-reveal',
+    ]);
+    // 会话：新会话。
+    expect(wacts(toolbarHTML(toolbarCtx({ page: page('list', 'sessions') })))).toEqual(['sessnew']);
+  });
+
+  it('编辑页的工具组按文件类型与状态给键：读不进来就不摆', () => {
+    const editorPage = (path: string) => ({ ...page('list', 'editor'), path });
+    const tools = { mode: 'edit' as const, dirty: true, outline: false };
+    const md = toolbarHTML(toolbarCtx({ page: editorPage('/Users/ada/notes.md'), editorTools: tools }));
+    // 保存 / 格式化 | 三态 ×3 / 大纲 / 演示。
+    expect(wacts(md)).toEqual(['ed-save', 'ed-format', 'ed-mode', 'ed-mode', 'ed-mode', 'ed-outline', 'ed-demo']);
+    expect(md).not.toMatch(/data-wact="ed-save"[^>]*disabled/);
+    // 正文没改动：保存灰着。
+    const saved = toolbarHTML(toolbarCtx({ page: editorPage('/Users/ada/notes.md'), editorTools: { ...tools, dirty: false } }));
+    expect(saved).toMatch(/data-wact="ed-save"[^>]*disabled/);
+    // 预览态是只读的：没有格式化；大纲按下态跟着状态走。
+    const preview = toolbarHTML(toolbarCtx({ page: editorPage('/Users/ada/notes.md'), editorTools: { ...tools, mode: 'preview', outline: true } }));
+    expect(preview).not.toContain('data-wact="ed-format"');
+    expect(preview).toMatch(/data-wact="ed-outline"[^>]*aria-pressed="true"/);
+    // 纯文本只有保存；JSON 有格式化，但没有三态 / 大纲 / 演示。
+    expect(wacts(toolbarHTML(toolbarCtx({ page: editorPage('/Users/ada/a.txt'), editorTools: tools })))).toEqual(['ed-save']);
+    expect(wacts(toolbarHTML(toolbarCtx({ page: editorPage('/Users/ada/a.json'), editorTools: tools })))).toEqual(['ed-save', 'ed-format']);
+    // 还在读 / 读不进来：没有这一组。
+    expect(wacts(toolbarHTML(toolbarCtx({ page: editorPage('/Users/ada/notes.md') })))).toEqual([]);
   });
 
   it('非目录页的身份按页面种类取，不落到「设置页」兜底', () => {

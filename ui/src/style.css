@@ -412,14 +412,19 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .wt:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .wt[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
 .wt .g { width: 19px; height: 19px; }
+/* 文字型工具键（保存 / 格式化 / 大纲 / 演示 / 导出… / 新会话）：宽度由文案定。
+   编辑页与结果页的几个动作没有现成图标，写汉字比硬造一枚更好认。 */
+.wtoolbar .wt.text { width: auto; display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; font-size: 12px; white-space: nowrap; }
+.wtoolbar .wt.text .g { width: 15px; height: 15px; }
 .wt.chev { display: flex; align-items: center; justify-content: center; gap: 1px; width: auto; padding: 0 6px; }
 .wt.chev .g:last-child { width: 12px; height: 12px; opacity: 0.65; }
 /* 手动刷新的图标转起来：动效时长由 main.ts 管（至少 320ms），这里只管转 */
 #wtoolbar.reloading [data-wact="refresh"] { color: var(--accent); }
 #wtoolbar.reloading [data-wact="refresh"] .g { animation: rot 0.8s linear infinite; }
 .wtsplit { display: flex; align-items: center; gap: 1px; flex: none; }
-.tb-ctx { display: flex; align-items: center; gap: 8px; padding: 0 2px; font-size: 13px; color: var(--dim); }
-.tb-ctx .g { width: 16px; height: 16px; }
+.tb-ctx { display: flex; align-items: center; gap: 8px; padding: 0 2px; font-size: 13px; color: var(--dim); min-width: 0; max-width: 240px; }
+.tb-ctx .g { width: 16px; height: 16px; flex: none; }
+.tb-ctx .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 内容区窄时收紧密度：28px 按钮 + 组内不收缝。 */
 @container (max-width: 700px) {
   .wtoolbar { gap: 6px; padding: 0 8px; }
@@ -456,9 +461,19 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 @container (max-width: 840px) { .tg[data-g="open"] { display: none; } }
 @container (max-width: 720px) {
   .wtoolbar [data-wact="sort"], .wtoolbar [data-wact="hidden"], .wtoolbar [data-wact="inspector"] { display: none; }
+  /* 编辑页的演示与大纲在这一档让位：面板菜单与 ⌘⇧P 都还在。 */
+  .wtoolbar .wt[data-g="ed-extra"] { display: none; }
 }
 /* 视图分段也收掉（显示方式在面板菜单里）：显示组只剩刷新 */
-@container (max-width: 620px) { .tg[data-g="view"] .seg.inbar { display: none; } }
+@container (max-width: 620px) {
+  .tg[data-g="view"] .seg.inbar { display: none; }
+  /* 编辑页第二个让位的是格式化：保存与三态先留着。 */
+  .wtoolbar .wt[data-g="ed-format"] { display: none; }
+}
+@container (max-width: 520px) {
+  /* 再窄就不要身份名了：文件名 / 页名在面板头与状态区仍然读得到。 */
+  .wtoolbar .tb-ctx { display: none; }
+}
 @container (max-width: 480px) { .tg[data-g="file"] { display: none; } }
 /* 收起态工具栏多一枚展开按钮（32 + 组间 12 = 44），同一档要让位就得再提前 44px，
    否则最靠右的搜索先被顶出带子。两条阶梯都按工具栏自己的内容宽度量，不是按窗口宽度。 */

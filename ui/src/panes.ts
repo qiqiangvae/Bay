@@ -25,10 +25,11 @@ import { settingsPaneHTML } from './settings';
 import { welcomePaneHTML } from './welcome';
 import { maximizedPane, paneChromeHTML } from './panehead';
 import { demoAfterRender, demoDropIfStale } from './demo';
-import { detachEditorViews, editorPaneHTML, paintEditor } from './editor';
+import { detachEditorViews, editorOutlineOpen, editorPaneHTML, editorViewState, paintEditor } from './editor';
 import {
   agentPaneHTML,
   agentRuntimeOf,
+  conversationOf,
   isRunning,
   paintChat,
   paintSlashMenu,
@@ -492,6 +493,11 @@ export function paintToolbar(
   const view = viewOf(page.id);
   const search = Boolean(view.search);
   const picked = search ? selectedEntries(page, view) : [];
+  // 编辑页的工具组只在读得进来时给：读不进来 / 还在读时摆一排点了没反应的键，不如不摆。
+  const editorView = page.kind === 'editor' ? editorViewState(page) : undefined;
+  const editorTools = editorView && !editorView.loading && !editorView.block
+    ? { mode: editorView.mode, dirty: editorView.dirty, outline: editorOutlineOpen(page.id) }
+    : undefined;
   el.innerHTML = toolbarHTML({
     page,
     // 搜索态按结果行换算选中（行身份是路径）；目录态直接用选中集。
@@ -516,5 +522,8 @@ export function paintToolbar(
     translatable: 0,
     targets,
     defaultTarget,
+    // Agent 页的刷新键跟原来面板头一样：对话里一条都没有时灰着。
+    agentEmpty: page.kind === 'agent' ? conversationOf(page.id).items.length === 0 : false,
+    editorTools,
   });
 }

@@ -67,6 +67,7 @@ const en: Record<string, string | [string, string]> = {
   '编辑': 'Edit',
   '预览': 'Preview',
   '实时': 'Live',
+  '编辑方式': 'Edit Mode',
   '格式化': 'Format',
   '格式化成 2 空格缩进': 'Format with 2-space indent',
   '整理空行、行尾、列表标记与表格对齐': 'Tidy blank lines, trailing spaces, list markers, and align tables',

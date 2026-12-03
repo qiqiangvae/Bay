@@ -103,9 +103,9 @@ describe('会话页的行', () => {
     // agent 名是一列：读这块面板绑的命令，没绑定才退回默认值。
     expect(body).toContain('class="sagent"');
     expect(body).toContain('Claude Code');
-    // 页头主操作是 26px 的实体按钮，不是小工具控件（.linkbtn）
-    expect(html).toContain('class="snew" data-sessnew="1"');
-    expect(html).not.toContain('linkbtn primary');
+    // 新会话搬到窗口工具栏：面板头只剩统计与撑满 / 关闭，不再放大按钮。
+    expect(html).not.toContain('data-sessnew');
+    expect(html).toContain('data-pact="close"');
   });
 
   it('还没写过消息的会话叫「新会话」，空态只在一条都没有时出现', () => {

@@ -521,12 +521,12 @@ describe('命令胶囊', () => {
 describe('刷新对话按钮', () => {
   beforeEach(() => forgetConversation(PAGE));
 
-  it('挂在面板头，没内容时灰着', () => {
-    const button = /<button[^>]*data-agentnew="1"[^>]*>/;
-    expect(agentPaneHTML(PAGE, 'Codex', true, 'live', false, '').match(button)?.[0]).toContain('disabled');
-
+  it('在窗口工具栏上，面板头不再放这一枚', () => {
+    expect(agentPaneHTML(PAGE, 'Codex', true, 'live', false, '')).not.toContain('data-agentnew');
+    // 置灰的判断还是同一份对话：工具栏从 conversationOf 读「有没有内容」。
+    expect(conversationOf(PAGE).items).toHaveLength(0);
     addUserLine(PAGE, '翻译这个文件');
-    expect(agentPaneHTML(PAGE, 'Codex', true, 'live', false, '').match(button)?.[0]).not.toContain('disabled');
+    expect(conversationOf(PAGE).items.length).toBeGreaterThan(0);
   });
 });
 

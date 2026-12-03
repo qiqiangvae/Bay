@@ -145,11 +145,11 @@ function summaryHTML(pages: Page[]): string {
 }
 
 function headHTML(pageId: string, pages: Page[]): string {
+  // 新会话在窗口工具栏上（焦点是这一页时出现）；面板头只留统计与撑满 / 关闭。
   return `<div class="sethead">
         <span class="ttl">${I.convo}${t('会话')}</span>
         <span class="ssum">${esc(summaryHTML(pages))}</span>
         <span class="sp"></span>
-        <button class="snew" data-sessnew="1">${I.plus}${t('新会话')}</button>
         ${paneChromeHTML(pageId)}
       </div>`;
 }
