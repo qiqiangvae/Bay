@@ -1,6 +1,7 @@
 import { baseName } from './format';
 import { t } from './i18n';
 import * as L from './layout';
+import type { PaneDrop } from './layout';
 import type {
   DocId,
   EditorMode,
@@ -374,6 +375,21 @@ export function splitToPath(
   ws.prevFocus = ws.focused;
   ws.focused = page.id;
   return page;
+}
+
+/**
+ * 面板头拖动的落地：把 `page` 互换 / 停靠到 `target`。只改当前面板区这棵树；
+ * 树不变或算出来几何没动都返回 false（那种落点在拖动时就已经不算落点了）。
+ */
+export function movePaneInGroup(ws: Workspace, page: string, target: string, drop: PaneDrop): boolean {
+  const group = ws.groups[ws.activeGroup];
+  const ids = L.paneIds(group.node);
+  if (!ids.includes(page) || !ids.includes(target)) return false;
+  const next = L.dockPane(group.node, page, target, drop);
+  if (!next || !L.layoutMoved(group.node, next)) return false;
+  group.node = next;
+  ws.focused = page;
+  return true;
 }
 
 /** 目录行右键「在新面板区中打开」：新建一个只有该目录的面板区，插在当前面板区之后并切过去。 */

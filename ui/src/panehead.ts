@@ -57,6 +57,15 @@ export function moveMaximize(pageId: string): boolean {
   return true;
 }
 
+/**
+ * 面板头里那条抓手：拖动整块面板（互换 / 停靠，见 main 的 wirePaneDrag）。
+ * 宽面板吃掉全部空余，窄面板硬扛 24px——挤掉的顺序是面包屑 → 右端按钮，抓手永远在，
+ * 所以任何宽度下都拖得动（不加可见把手：那要再占 22px，正是窄面板缺的）。
+ */
+export function paneGripHTML(): string {
+  return `<span class="hfill" data-pane-grip="1" title="${esc(t('拖动面板'))}"></span>`;
+}
+
 /** tooltip 里点名「谁被藏了」，只取最短的识别信息。 */
 function shortName(page: Page): string {
   if (page.kind === 'dir' || page.kind === 'editor') return baseName(page.path);

@@ -23,7 +23,7 @@ import { columnDirs, columnsHTML, ensureColumns } from './columns';
 import { docPaneHTML } from './doc';
 import { settingsPaneHTML } from './settings';
 import { welcomePaneHTML } from './welcome';
-import { maximizedPane, paneChromeHTML } from './panehead';
+import { maximizedPane, paneChromeHTML, paneGripHTML } from './panehead';
 import { demoAfterRender, demoDropIfStale } from './demo';
 import { detachEditorViews, editorOutlineOpen, editorPaneHTML, editorViewState, paintEditor } from './editor';
 import {
@@ -164,6 +164,7 @@ function paneHTML(page: Page): string {
         <button class="navbtn" data-pact="back" title="${esc(t('后退 ⌘['))}" ${page.idx === 0 ? 'disabled' : ''}>${I.chevL}</button>
         <button class="navbtn" data-pact="fwd" title="${esc(t('前进 ⌘]'))}" ${page.idx >= page.hist.length - 1 ? 'disabled' : ''}>${I.chevR}</button>
         <div class="crumbs">${crumbHTML(page.path)}</div>
+        ${paneGripHTML()}
         ${filterBoxHTML(page.id, viewOf(page.id).query)}
         ${paneChromeHTML(page.id)}
         <button class="pb-btn" data-pact="more" title="${esc(t('面板菜单'))}">${I.more}</button>

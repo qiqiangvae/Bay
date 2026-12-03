@@ -6,7 +6,7 @@ import { setAppIconsListener } from './appicons';
 import { askConflict, resetConfirmVisible, showResetConfirm, toast, wireToast } from './dialogs';
 import { dropLabel, outsideWindow, resolveDrop, resolveOsDrop, type DropHit, type DropPlan } from './drag';
 import { clipCount, effectiveClip, pastePlan } from './clip';
-import { baseName, isWithin, joinPath, parentOf, pretty, samePath } from './format';
+import { baseName, esc, isWithin, joinPath, parentOf, pretty, samePath } from './format';
 import { wireFontPicker } from './fontpick';
 import {
   events,
@@ -21,6 +21,8 @@ import {
   type FsChanged,
 } from './ipc';
 import { t } from './i18n';
+import * as L from './layout';
+import type { PaneDrop } from './layout';
 import { HEAD_H, isDirEntry, listedColumns, markFreshRows, rowKey, selectedEntries, visibleEntries } from './list';
 import { boxBetween, boxesHit, pickSelection, type Box } from './marquee';
 import { branchDir, columnEntry } from './columns';
@@ -307,6 +309,7 @@ import {
   activateGroup,
   clonePage,
   closePage as closePageAction,
+  curGroup,
   displayedIds,
   duplicateWorkspace as duplicateWorkspaceAction,
   ensureInvariants,
@@ -321,6 +324,7 @@ import {
   makeWelcomePage,
   makeWorkspace,
   moveGroupTo,
+  movePaneInGroup,
   movePinnedTo,
   newGroup as newGroupAction,
   openPathInNewGroup as openPathInNewGroupAction,
@@ -4246,6 +4250,181 @@ function wireGripDrag(): void {
   });
 }
 
+/* ========================= 面板头拖动 ========================= */
+
+/**
+ * 面板头那条抓手：把整块面板搬到同面板区的另一块上——中间互换，四边停靠到那一侧。
+ * 落点只在指针底下那块面板里算：自己的面板、算出来几何没动的落点都不亮预览（不算落点）；
+ * 松在面板区外、Esc、pointercancel 都是取消。拖动期间落点预览半块，松手才改树并写盘。
+ */
+function wirePaneDrag(): void {
+  type Zone = PaneDrop;
+  type PaneDrag = { page: string; src: HTMLElement; ghost: HTMLElement; box: HTMLElement | null; zone: Zone | null; target: string | null };
+
+  let press: { page: string; el: HTMLElement; x: number; y: number } | null = null;
+  let drag: PaneDrag | null = null;
+
+  const ZONE_LABEL: Record<Zone, string> = {
+    center: t('互换'),
+    left: t('靠左'),
+    right: t('靠右'),
+    top: t('靠上'),
+    bottom: t('靠下'),
+  };
+
+  /** 指针落在这块面板的哪一格：正中 50%×50% 互换，其余归最近的那条边。 */
+  const zoneOf = (el: HTMLElement, x: number, y: number): Zone => {
+    const r = el.getBoundingClientRect();
+    const cx = x - r.left;
+    const cy = y - r.top;
+    if (Math.abs(cx - r.width / 2) < r.width * 0.25 && Math.abs(cy - r.height / 2) < r.height * 0.25) return 'center';
+    return [
+      ['left', cx],
+      ['right', r.width - cx],
+      ['top', cy],
+      ['bottom', r.height - cy],
+    ].sort((a, b) => (a[1] as number) - (b[1] as number))[0][0] as Zone;
+  };
+
+  /** 这一拖能落到哪块面板：不是自己那块、算出来真挪了东西才算。 */
+  const dropAt = (x: number, y: number): { el: HTMLElement; zone: Zone } | null => {
+    if (!drag) return null;
+    const hit = document.elementFromPoint(x, y)?.closest<HTMLElement>('.pane');
+    if (!hit || hit === drag.src || !hit.dataset.pane) return null;
+    // 指针落在落点预览上时 elementFromPoint 拿到的是预览本身，认回它所在的那块面板。
+    const target = hit.dataset.pane;
+    const zone = zoneOf(hit, x, y) as Zone;
+    const node = curGroup(w());
+    const next = L.dockPane(node, drag.page, target, zone);
+    if (!next || !L.layoutMoved(node, next)) return null;
+    return { el: hit, zone };
+  };
+
+  const clearPreview = (): void => {
+    drag?.box?.remove();
+    if (drag) {
+      drag.box = null;
+      drag.zone = null;
+      drag.target = null;
+    }
+  };
+
+  const setPreview = (el: HTMLElement, zone: Zone): void => {
+    if (!drag || (drag.box && drag.zone === zone && drag.box.parentElement === el)) return;
+    clearPreview();
+    const box = document.createElement('div');
+    box.className = `dz ${zone}`;
+    box.innerHTML = `<span>${esc(ZONE_LABEL[zone])}</span>`;
+    el.append(box);
+    drag.box = box;
+    drag.zone = zone;
+    // 先就位再淡入：opacity 过渡在 --d1 里，不从 0 起步会闪一下。
+    requestAnimationFrame(() => box.classList.add('on'));
+  };
+
+  const placeGhost = (x: number, y: number): void => {
+    if (!drag) return;
+    drag.ghost.style.transform = `translate(${x + 14}px, ${y + 12}px)`;
+  };
+
+  const track = (event: PointerEvent): void => {
+    placeGhost(event.clientX, event.clientY);
+    const hit = dropAt(event.clientX, event.clientY);
+    if (!hit) {
+      clearPreview();
+      drag?.ghost.classList.add('blocked');
+      return;
+    }
+    drag?.ghost.classList.remove('blocked');
+    setPreview(hit.el, hit.zone);
+    if (drag) drag.target = hit.el.dataset.pane ?? null;
+  };
+
+  const begin = (event: PointerEvent): void => {
+    if (!press) return;
+    const page = pageOf(press.page);
+    // 胶囊上的名字跟侧栏同一套：固定标签用固定名，目录页用末段，全局页用壳名。
+    const name = page ? (page.pinned ? page.pinName || baseName(page.pinPath) : shellPageName(page)) : '';
+    const ghost = document.createElement('div');
+    ghost.className = 'pghost';
+    ghost.innerHTML = `<span class="pg-n">${esc(name)}</span>`;
+    document.body.append(ghost);
+    document.documentElement.classList.add('pane-dragging');
+    press.el.classList.add('pane-src');
+    drag = { page: press.page, src: press.el, ghost, box: null, zone: null, target: null };
+    placeGhost(event.clientX, event.clientY);
+    requestAnimationFrame(() => ghost.classList.add('on'));
+  };
+
+  const finish = (): void => {
+    window.removeEventListener('pointermove', onMove);
+    window.removeEventListener('pointerup', onUp);
+    window.removeEventListener('pointercancel', onCancel);
+    window.removeEventListener('keydown', onKey);
+    document.documentElement.classList.remove('pane-dragging');
+    drag?.ghost.remove();
+    drag?.src.classList.remove('pane-src');
+    clearPreview();
+    drag = null;
+    press = null;
+  };
+
+  function onMove(event: PointerEvent): void {
+    if (!press) return;
+    if (!drag) {
+      if (Math.hypot(event.clientX - press.x, event.clientY - press.y) < 4) return;
+      begin(event);
+    }
+    track(event);
+  }
+
+  function onUp(): void {
+    const page = drag?.page;
+    const target = drag?.target;
+    const zone = drag?.zone;
+    finish();
+    if (!page || !target || !zone) return;
+    if (movePaneInGroup(w(), page, target, zone)) {
+      renderPanes();
+      renderSidebar();
+      scheduleSave();
+    }
+  }
+
+  function onCancel(): void {
+    finish();
+  }
+
+  function onKey(event: KeyboardEvent): void {
+    if (event.key !== 'Escape' || !drag) return;
+    event.preventDefault();
+    finish();
+  }
+
+  const gripOf = (target: HTMLElement): HTMLElement | null =>
+    target.closest<HTMLElement>('[data-pane-grip]')?.closest<HTMLElement>('.pane') ?? null;
+
+  document.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0 || event.ctrlKey) return;
+    const target = event.target as HTMLElement;
+    if (!target.closest) return;
+    const el = gripOf(target);
+    if (!el) return;
+    const page = el.dataset.pane;
+    // 面板区里只剩这一块：没有可落的地方，别给抓手，也别起手。
+    if (!page || displayedIds(w()).length < 2) return;
+    event.preventDefault();
+    closeMenu();
+    setPaneFocus(page);
+    press = { page, el, x: event.clientX, y: event.clientY };
+    // 松手落在真正按下之后再算「结束」：目标面板里的按钮吃掉 pointerup 也不会让拖动卡住。
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+    window.addEventListener('pointercancel', onCancel);
+    window.addEventListener('keydown', onKey);
+  });
+}
+
 /** 侧栏右缘拖宽：拖动只改 CSS 变量，松手才写盘。 */
 function wireSidebarResize(): void {
   const handle = document.querySelector<HTMLElement>('.sb-resizer');
@@ -5360,6 +5539,7 @@ function wireUiEvents(): void {
 
   wireDrag();
   wireGripDrag();
+  wirePaneDrag();
   wireSidebarResize();
   wireColumnResize();
   wireMarquee();

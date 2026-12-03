@@ -71,6 +71,87 @@ export function removePane(node: LayoutNode, target: string): { node: LayoutNode
   return { node, next: null };
 }
 
+/**
+ * 互换两页的内容：结构、比例、滚动都不用碰（滚动与选中按 page id 存着，
+ * 换内容时它们跟着页走，正是「这块面板到那边去了」的意思）。
+ */
+export function swapPages(node: LayoutNode, x: string, y: string): LayoutNode {
+  if (node.type === 'pane') return { type: 'pane', page: node.page === x ? y : node.page === y ? x : node.page };
+  return { ...node, a: swapPages(node.a, x, y), b: swapPages(node.b, x, y) };
+}
+
+/** 面板头拖动的落点：中间是互换，四边是停靠到目标那一侧。 */
+export type PaneDrop = 'center' | 'left' | 'right' | 'top' | 'bottom';
+
+const SIDE_DIR: Record<Exclude<PaneDrop, 'center'>, { dir: 'row' | 'col'; before: boolean }> = {
+  left: { dir: 'row', before: true },
+  right: { dir: 'row', before: false },
+  top: { dir: 'col', before: true },
+  bottom: { dir: 'col', before: false },
+};
+
+/**
+ * 把 `page` 停靠到 `target` 的那一侧：先摘出来，再拆开目标那块插进去。
+ * 摘出来之后目标可能只剩一块（原来它俩是邻居），这时插不插都是换位，所以照常算、交给调用方判「没动」。
+ * 树不合法（源不在树里）时返回 null。
+ */
+export function dockPane(node: LayoutNode, page: string, target: string, drop: PaneDrop): LayoutNode | null {
+  if (drop === 'center') return page === target ? null : swapPages(node, page, target);
+  const rest = removePane(node, page).node;
+  if (!rest || page === target) return null;
+  const side = SIDE_DIR[drop];
+  const at = (sub: LayoutNode): LayoutNode => {
+    if (sub.type === 'pane') {
+      if (sub.page !== target) return sub;
+      const leaf: LayoutNode = { type: 'pane', page };
+      return { type: 'split', dir: side.dir, ratio: 0.5, a: side.before ? leaf : sub, b: side.before ? sub : leaf };
+    }
+    return { ...sub, a: at(sub.a), b: at(sub.b) };
+  };
+  return balance(at(rest));
+}
+
+/**
+ * 一个落点到底改没改东西：换了内容、或者每块面板的位置 / 大小有变化才算。
+ * 拿来挡「原地放回」——几何一样的那种落点不该亮预览，也不该吃掉一次点击。
+ */
+export function layoutMoved(before: LayoutNode, after: LayoutNode): boolean {
+  const a = paneGeometry(before);
+  const b = paneGeometry(after);
+  if (a.size !== b.size) return true;
+  for (const [page, box] of a) {
+    const other = b.get(page);
+    if (!other) return true;
+    if (
+      Math.abs(other.x - box.x) > 0.001 ||
+      Math.abs(other.y - box.y) > 0.001 ||
+      Math.abs(other.w - box.w) > 0.001 ||
+      Math.abs(other.h - box.h) > 0.001
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+type Box = { x: number; y: number; w: number; h: number };
+
+function paneGeometry(node: LayoutNode, box: Box = { x: 0, y: 0, w: 1, h: 1 }, out = new Map<string, Box>()): Map<string, Box> {
+  if (node.type === 'pane') {
+    out.set(node.page, box);
+    return out;
+  }
+  const r = node.ratio;
+  if (node.dir === 'row') {
+    paneGeometry(node.a, { ...box, w: box.w * r }, out);
+    paneGeometry(node.b, { ...box, x: box.x + box.w * r, w: box.w * (1 - r) }, out);
+  } else {
+    paneGeometry(node.a, { ...box, h: box.h * r }, out);
+    paneGeometry(node.b, { ...box, y: box.y + box.h * r, h: box.h * (1 - r) }, out);
+  }
+  return out;
+}
+
 export function remap(node: LayoutNode, map: Record<string, string>): LayoutNode {
   if (node.type === 'pane') return { type: 'pane', page: map[node.page] ?? node.page };
   return { ...node, a: remap(node.a, map), b: remap(node.b, map) };

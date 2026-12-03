@@ -10,6 +10,7 @@ import {
 import { t } from './i18n';
 import { ipc, type AgentCommand, type AgentConfigOption } from './ipc';
 import { mdToHtml } from './md';
+import { paneGripHTML } from './panehead';
 import { submissionOfRequest } from './result';
 import { pageAgent, store } from './state';
 import { pageById } from './workspace';
@@ -1330,6 +1331,7 @@ export function agentPaneHTML(
   return `<section class="pane agent" data-pane="${pageId}">
       <div class="pathbar">
         <span class="agent-head">${I.spark}<button class="agent-pick" data-agentmenu="1" aria-haspopup="menu" title="${t('选择 agent')}"><span>${esc(label)}</span>${I.chevD}</button></span>
+        ${paneGripHTML()}
         ${statusHTML(state)}
         ${chrome}
         <button class="pb-btn" data-pact="more" title="${t('面板菜单')}">${I.more}</button>
@@ -1352,6 +1354,7 @@ export function resultPaneHTML(pageId: string, title: string, path: string, chro
   return `<section class="pane result" data-pane="${pageId}">
       <div class="pathbar result-head">
         <span class="fchip" title="${esc(path)}">${I.sheet}<span>${esc(title || t('结果'))}</span></span>
+        ${paneGripHTML()}
         <span class="result-actions">
           ${chrome}
           <button class="pb-btn" data-pact="more" title="${t('面板菜单')}">${I.more}</button>
