@@ -6,8 +6,8 @@ use tauri::{AppHandle, Emitter, Manager, Url};
 /// `application:openURLs:` 比 `setup` 还早到，那一刻 `AppState` 还没建好。
 static PENDING: LazyLock<Mutex<Vec<String>>> = LazyLock::new(|| Mutex::new(Vec::new()));
 
-/// 外部打开请求：Finder「打开方式」、把目录拖到 Dock 图标、`open -a Bay <目录>` 走
-/// `application:openURLs:`（即 `RunEvent::Opened`），`Bay <目录>` 走 argv。
+/// 外部打开请求：Finder「打开方式」、把目录 / 文件拖到 Dock 图标、`open -a Bay <路径>` 走
+/// `application:openURLs:`（即 `RunEvent::Opened`），`Bay <路径>` 走 argv。
 ///
 /// 冷启动时前端还没起来，那一批不能指望事件送到，所以先排队：前端 boot 完取一次，
 /// 之后每收到一条 `app:open-paths` 再取。

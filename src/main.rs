@@ -499,7 +499,7 @@ fn main() {
                 crate::core::log::info("app.exit", "退出", &[]);
                 app::agent::shutdown(app);
             }
-            // Finder「打开方式」/ 拖到 Dock 图标 / `open -a Bay <目录>`：交给前端各开一块新面板区。
+            // Finder「打开方式」/ 拖到 Dock 图标 / `open -a Bay <路径>`：交给前端按路径落位。
             RunEvent::Opened { urls } => {
                 app::open_request::stash(app, app::open_request::paths_from_urls(&urls))
             }

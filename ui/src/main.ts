@@ -1293,14 +1293,22 @@ function openInNewGroupAt(path: string): void {
 }
 
 /**
- * 外部打开（Finder「打开方式」、拖到 Dock 图标、`open -a Bay <目录>`、命令行 `Bay <目录>`）：
- * 一个路径一块新面板区，和右键「在新面板区中打开」同一条路；文件落到它所在的目录。
+ * 外部打开（Finder「打开方式」、拖到 Dock 图标、`open -a Bay <路径>`、命令行 `Bay <路径>`）：
+ * 一个路径一块新面板区，和右键「在新面板区中打开」同一条路。目录就开那块目录；
+ * 能编辑的文本（Markdown 等，判据与「用 Bay 编辑」同一处）直接进编辑页，其余文件落到它所在的目录。
  */
 async function openFromOutside(): Promise<void> {
   const paths = await ipc.openPaths().catch(() => []);
   for (const path of paths) {
-    const dir = (await ipc.isDir(path).catch(() => false)) ? path : parentOf(path);
-    openInNewGroupAt(dir);
+    if (await ipc.isDir(path).catch(() => false)) {
+      openInNewGroupAt(path);
+      continue;
+    }
+    if (canEditText(baseName(path), store.doubleClickEdit, store.doubleClickPatterns)) {
+      await openEditorAt(path);
+      continue;
+    }
+    openInNewGroupAt(parentOf(path));
   }
 }
 
