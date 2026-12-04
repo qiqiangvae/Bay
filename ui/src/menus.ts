@@ -142,6 +142,10 @@ function pushLevel(
   if (top < gap) top = gap;
   el.style.left = `${left}px`;
   el.style.top = `${top}px`;
+  // 入场缩放的锚点：光标落在这张菜单里的位置（贴着窗口哪一侧开，就从哪一角长出来）。
+  // 翻过位置之后 x / y 可能在菜单外面，夹进盒子里。
+  el.style.setProperty('--ox', `${Math.max(0, Math.min(box.width, x - left))}px`);
+  el.style.setProperty('--oy', `${Math.max(0, Math.min(box.height, y - top))}px`);
   el.style.visibility = '';
 
   const level: Level = { el, items, focus: -1 };
@@ -320,7 +324,7 @@ function levelOf(node: HTMLElement): Level | null {
 export function showMenu(x: number, y: number, items: MenuEntry[], label?: string): void {
   // 气泡（z 95）比菜单（z 90）高：悬停在按钮上直接点开菜单时，先把气泡收掉。
   hideTip();
-  closeMenu();
+  clearNow();
   if (!items.length) return;
   const host = root();
   if (!host) return;
@@ -328,13 +332,31 @@ export function showMenu(x: number, y: number, items: MenuEntry[], label?: strin
   pushLevel(items, x, y, label);
 }
 
+/** 收盘比开盘快一档：DOM 收 110ms 再拆（.menu.closing 里那组 transition 的时长）。 */
+const CLOSE_MS = 110;
+let closeTimer: number | undefined;
+
+/** 立刻拆干净：换一张新菜单时用，别让上一张在淡出里跟新的叠在一起。 */
+function clearNow(): void {
+  const host = root();
+  if (!host) return;
+  window.clearTimeout(closeTimer);
+  host.innerHTML = '';
+  host.classList.remove('on');
+  levels = [];
+}
+
 export function closeMenu(): void {
   const host = root();
-  if (host) {
+  if (!host || !levels.length) return;
+  // 层级先清空：键盘与点击立刻回到面板，正在淡出的这层不吃事件（.closing 里 pointer-events: none）。
+  for (const level of levels) level.el.classList.add('closing');
+  levels = [];
+  window.clearTimeout(closeTimer);
+  closeTimer = window.setTimeout(() => {
     host.innerHTML = '';
     host.classList.remove('on');
-  }
-  levels = [];
+  }, CLOSE_MS);
 }
 
 export function menuOpen(): boolean {

@@ -95,9 +95,12 @@ export function askConflict(info: { sourceName: string; destDir: string; isDir: 
     };
     const cleanup = () => {
       overlay.classList.remove('on');
-      overlay.innerHTML = '';
       overlay.removeEventListener('click', onClick);
       document.removeEventListener('keydown', onKey, true);
+      // 卡片收 110ms 再拆 DOM，出场才有收势；这期间又弹了下一个冲突就留给它，别把新卡片清掉。
+      window.setTimeout(() => {
+        if (!overlay.classList.contains('on')) overlay.innerHTML = '';
+      }, 120);
     };
     overlay.addEventListener('click', onClick);
     document.addEventListener('keydown', onKey, true);
