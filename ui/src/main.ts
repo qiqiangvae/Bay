@@ -3554,7 +3554,8 @@ function menuContext(page: Page, over: Partial<MenuContext> = {}): MenuContext {
     search,
     clip: clipCount(store.clipboard, store.systemClip),
     open: isOpen(w(), page.id),
-    pinTaken: w().pages.some((other) => other.pinned && other.pinPath === page.path),
+    // 行菜单问的是右键那一条的路径；面板 / 标签 / 快速命令没有行，问当前路径。
+    pinTaken: w().pages.some((other) => other.pinned && other.pinPath === (over.lead?.path ?? page.path)),
     leadPath: over.lead?.path,
     // 撑满时只看得到一块：面板菜单里的「单栏」与「复制到」都按这个口径收掉。
     panes: maximizedPane() ? 1 : paneCount(w()),
@@ -3959,9 +3960,13 @@ function runMenu(run: MenuRun, arg: string | undefined, pageId: string): void {
     case 'pinPage':
       pinTab(pageId);
       return;
-    case 'pinLead':
-      if (arg) pinPath(arg, true);
+    case 'pinLead': {
+      if (!arg) return;
+      // 右键那一条可能是文件夹：按它自己的种类固定，与菜单可用性同一个判据；行被外部改掉就按文件处理。
+      const lead = page ? visibleEntries(page, viewOf(pageId)).find((entry) => entry.path === arg) : undefined;
+      pinPath(arg, !lead || !isDirEntry(lead));
       return;
+    }
     case 'unpinPage':
       unpinTab(pageId);
       return;

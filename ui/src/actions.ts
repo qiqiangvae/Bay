@@ -98,8 +98,6 @@ export type ActionCtx = {
   /** 右键点中的那条叫什么、是不是压缩包；工具栏场景没有行，不填。 */
   leadName?: string;
   leadIsArchive?: boolean;
-  /** 右键那一条的绝对路径：动作参数已经带了它，可用性判断（去重）也要。 */
-  leadPath?: string;
   /** 这块面板在搜索态：行是结果条目（身份是完整路径），个别动作因此不同。 */
   search: boolean;
   /** 「能力 · 翻译」开着没有。 */
