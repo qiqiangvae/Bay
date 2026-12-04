@@ -295,13 +295,13 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   },
   pinPath: { label: () => t('固定到侧边栏'), enabled: (c) => onDir(c) && oneSelected(c) && c.leadIsDir },
   pinPage: { label: () => t('固定到侧边栏'), enabled: (c) => !c.page.pinned },
-  // 行菜单固定的是右键那一条：文件夹走目录页，文本文件走文件页；面板自己的固定路径就是它时不重复给。
+  // 行菜单固定的是右键那一条：文件夹固定成目录页，文本文件固定成它自己的编辑器；路径已被固定过就不重复给。
   pinLead: {
     label: () => t('固定到侧边栏'),
-    enabled: (c) => oneSelected(c) && (c.leadIsDir || c.leadIsText) && !(c.page.pinned && c.page.pinPath === c.leadPath),
+    enabled: (c) => oneSelected(c) && (c.leadIsDir || c.leadIsText) && !c.pinTaken,
   },
   unpinPage: { label: () => t('取消固定'), enabled: (c) => c.page.pinned },
-  renamePin: { label: () => t('重命名'), enabled: (c) => c.page.pinned && (c.page.kind === 'dir' || c.page.kind === 'file') },
+  renamePin: { label: () => t('重命名'), enabled: (c) => c.page.pinned && (c.page.kind === 'dir' || c.page.kind === 'editor') },
   // 漂移中的固定标签：当前路径另固定成一枚新标签，这枚自己的身份 / 名称 / 位置都不动。
   // 默认固定标签也一样能用——新建出来的标签不带 origin，不参与默认标签的开关 / 卷同步。
   pinCurrent: {
@@ -401,9 +401,8 @@ const PAGE_IDENTITY: Record<
   doc: () => ({ icon: docIcon('help'), label: t('帮助') }),
   agent: () => ({ icon: I.spark, label: 'Agent' }),
   translation: () => ({ icon: I.sheet, label: t('结果') }),
-  // 编辑页与固定文件认文件名：与侧栏标签、状态区同一个名字。
+  // 编辑页认文件名：与侧栏标签、状态区同一个名字。
   editor: (page) => ({ icon: I.doc, label: baseName(page.path) }),
-  file: (page) => ({ icon: I.doc, label: baseName(page.path) }),
   welcome: () => ({ icon: I.compass, label: t('欢迎页') }),
 };
 

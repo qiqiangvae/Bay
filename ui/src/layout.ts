@@ -11,6 +11,12 @@ export function paneIds(node: LayoutNode | null | undefined, out: string[] = [])
   return out;
 }
 
+/** 把布局树里的某一枚叶子换成另一个页面（不在树里就原样返回）。 */
+export function replaceLeaf(node: LayoutNode, from: string, to: string): LayoutNode {
+  if (node.type === 'pane') return node.page === from ? { type: 'pane', page: to } : node;
+  return { ...node, a: replaceLeaf(node.a, from, to), b: replaceLeaf(node.b, from, to) };
+}
+
 export function leafCount(node: LayoutNode): number {
   return node.type === 'pane' ? 1 : leafCount(node.a) + leafCount(node.b);
 }

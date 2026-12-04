@@ -16,18 +16,28 @@ export type RunningOp = { opId: string; label: string; done: number; total: numb
 const INLINE_DOTS_MAX = 4;
 
 /** 标签行图标：非目录页与工具栏、状态区共用一份身份；目录页取自己那枚（快捷位置 / 硬盘 / 文件夹）；
- *  固定文件按扩展名取那份文件图标，和列表里是同一枚。 */
+ *  固定住的编辑页按扩展名取那份文件图标，和列表里是同一枚。 */
 function pageIcon(page: Page): string {
   const identity = pageIdentity(page);
-  if (identity) return identity.icon;
-  if (page.kind === 'file') return fileIcon({ name: baseName(page.path), path: page.path, kind: 'file', size: 0, mtimeMs: 0, bornMs: 0 });
+  if (identity) return page.pinned ? pinnedFileIcon(page) : identity.icon;
   if (page.origin === 'volume') return I.disk;
   const place = page.origin ? store.places.find((item) => samePath(item.path, page.pinPath)) : undefined;
   return (place && PLACE_ICON[place.key]) || I.folder;
 }
 
+/** 固定住的编辑页：图标换成那条文件的文件图标（与列表同一枚；主题图标里没有名字，路径只用来认种类）。 */
+function pinnedFileIcon(page: Page): string {
+  return fileIcon({ name: baseName(page.path), path: page.path, kind: 'file', size: 0, mtimeMs: 0, bornMs: 0 });
+}
+
+/** 这一页是「固定住的文件」：固定的编辑页，侧栏按固定行排、名字取文件名。 */
+function isPinnedFile(page: Page): boolean {
+  return page.pinned && page.kind === 'editor';
+}
+
 /** 固定标签的行名：优先固定名称，其次位置 / 卷的系统显示名，最后才是路径末段。 */
 function pageName(page: Page): string {
+  if (isPinnedFile(page)) return page.pinName || baseName(page.pinPath);
   if (page.kind !== 'dir') return shellPageName(page);
   if (!page.pinned) return baseName(page.path);
   if (page.pinName) return page.pinName;
@@ -60,18 +70,19 @@ function pageItemHTML(page: Page, key: string): string {
   const color = open ? groupColor(w, page.id) : null;
   // × 只在悬浮这一行或这一行是选中标签时出现（见 style.css 的 .pageclose）。
   const close = open ? `<button class="pageclose" data-closepage="${page.id}" title="${esc(t('关闭标签 ⌘W'))}">×</button>` : '';
-  // 非目录页（设置 / Agent / 结果）没有路径，不参与漂移与拖放；固定文件也没有目录，不进这一套。
-  const nonDir = page.kind !== 'dir';
+  // 非目录页（设置 / Agent / 结果）没有路径，不参与漂移与拖放；固定住的文件也没有目录，不进这一套。
+  const file = isPinnedFile(page);
+  const nonDir = page.kind !== 'dir' && !file;
   const icon = pageIcon(page);
   // 固定标签的名字来自固定名称（缺省是位置 / 卷的显示名），不跟着当前路径漂。
-  const name = pageName(page);
+  // 正在改名的这一枚按输入框里的原文写：重画不能把半截名字闪回旧名（提交时才落盘）。
+  const editing = page.pinned ? hooks.pinRename?.(page.id) : undefined;
+  const name = editing ?? pageName(page);
   // 第二块只在「在面板区里且当前路径 ≠ 固定路径」时出现。
-  const drift = page.pinned && !nonDir && open && page.path !== page.pinPath;
+  const drift = page.pinned && !nonDir && !file && open && page.path !== page.pinPath;
   const pinShown = pretty(page.pinPath, store.home);
-  const tip = page.kind === 'file'
-    ? page.pinned
-      ? t('{name} — {path}', { name, path: pretty(page.pinPath, store.home) }) + (open ? '' : t('（点击打开）'))
-      : pretty(page.path, store.home)
+  const tip = file
+    ? t('{name} — {path}', { name, path: pinShown }) + (open ? '' : t('（点击打开）'))
     : nonDir
     ? t('{name}（没有目录）', { name: shellPageName(page) })
     : page.pinned
@@ -88,13 +99,18 @@ function pageItemHTML(page: Page, key: string): string {
     ? store.pinHideDriftName
       ? pathPart
       : `<span class="pn">${esc(name)}</span><span class="psep">|</span>${pathPart}`
-    : `<span class="pn">${esc(name)}</span>`;
+    : `<span class="pn">${editing !== undefined ? '<input class="ren" data-renpin="' + esc(page.id) + '" value="' + esc(editing) + '" spellcheck="false">' : esc(name)}</span>`;
   const trash = isTrashPage(page);
   const cls = `page-item${focused ? ' focused' : ''}${trash ? ' is-trash' : ''}`;
   const gc = color ? ` data-gc="${color}"` : '';
   // 打开着的目录标签是拖放落点：搬进它此刻的目录。关掉的固定标签没有面板，不是落点；
   // 废纸篓标签例外，关着也收拖放。
-  const drop = trash ? ' data-drop data-drop-trash="1"' : open && !nonDir ? ` data-drop data-drop-dir="${esc(page.path)}"` : '';
+  // 固定住的文件打开时就是一块编辑器：拖文件进去是插引用，不走「搬进某个目录」。
+  const drop = trash
+    ? ' data-drop data-drop-trash="1"'
+    : open && page.kind === 'dir'
+      ? ` data-drop data-drop-dir="${esc(page.path)}"`
+      : '';
   // 固定标记：固定标签都画，开 / 关都画——单列里固定行与临时行只看这一枚；关着的固定行没有
   // 组色、没有 ×，少了它就只剩「名字」，和临时行只差一个底色。
   const mark = page.pinned ? `<span class="pinmark" title="${esc(t('固定标签'))}">${I.pin}</span>` : '';
@@ -109,7 +125,7 @@ function pageItemHTML(page: Page, key: string): string {
 /** 窄轨图标的悬浮气泡文案：名字 + 一行路径；关掉的固定标签说一句怎么点开，漂走的说清固定在哪。 */
 function railLabel(page: Page, open: boolean): { title: string; sub: string } {
   const title = pageName(page);
-  if (page.kind === 'file') return { title, sub: pretty(page.pinned ? page.pinPath : page.path, store.home) };
+  if (isPinnedFile(page)) return { title, sub: pretty(page.pinPath, store.home) };
   if (page.kind !== 'dir') return { title, sub: '' };
   if (!page.pinned) return { title, sub: pretty(page.path, store.home) };
   const pin = pretty(page.pinPath, store.home);

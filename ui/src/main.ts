@@ -40,7 +40,7 @@ import {
   type MenuRun,
   type MenuTarget,
 } from './menu';
-import { closeMenu, menuOpen, showMenu, wireMenus, type MenuEntry } from './menus';
+import { closeMenu, menuOpen, menuSwallows, showMenu, wireMenus, type MenuEntry } from './menus';
 import { paintDoc, switchDoc } from './doc';
 import { demoKeydown, toggleDemo } from './demo';
 import { clearMaximize, ensureMaximized, maximizedPane, moveMaximize, toggleMaximize } from './panehead';
@@ -310,6 +310,7 @@ import {
   clonePage,
   closePage as closePageAction,
   curGroup,
+  detachPins,
   displayedIds,
   duplicateWorkspace as duplicateWorkspaceAction,
   ensureInvariants,
@@ -320,7 +321,6 @@ import {
   isOpen,
   isSoloPage,
   makeAgentPage,
-  makeEditorPage,
   makePage,
   makeWelcomePage,
   makeWorkspace,
@@ -383,7 +383,6 @@ const PANE_KIND_LABEL: Record<PageKind, string> = {
   translation: '结果面板',
   welcome: '欢迎面板',
   editor: '编辑面板',
-  file: '文件面板',
   doc: '文档面板',
 };
 
@@ -396,6 +395,7 @@ function paneKindLabel(page: Page): string {
 function w(): Workspace {
   return ws();
 }
+
 
 function pageOf(pageId: string): Page | undefined {
   return pageById(w(), pageId);
@@ -562,6 +562,9 @@ function paintStaticChrome(): void {
     if (go) go.textContent = t('重置');
   }
 }
+
+/** 正在就地改名的那枚标签（输入框 + 当前输入）；侧栏重画时按它把输入框放回去。 */
+let renaming: { pageId: string; value: string } | null = null;
 
 function renderAll(): void {
   noteActiveGroup();
@@ -1235,24 +1238,24 @@ function splitToPathAt(path: string, dir: 'row' | 'col'): void {
 }
 
 /**
- * 打开编辑页：当前面板区没有就右侧分一块，已有就换它里面的文件。
- * 当前面板区只摆着一个固定文件页时，那块就是留着装它的位置：就地换成编辑页，别拆了它另分一块。
+ * 打开编辑页：换那块临时编辑器的文件（它在别的面板区就挪过来），或者新分一块。
+ * 固定住的编辑器是另一枚标签，永远不动它——往里面塞别的文件等于偷偷取消它的固定；
+ * 焦点被固定编辑器占着又必须开新文件时（它只开自己那个文件、不让位），换成目录页再去开。
  */
 async function openEditorAt(path: string, force = false): Promise<void> {
   const current = shownEditor(w());
-  const failed = !force && current && current.path !== path ? await flushBeforeClose([current.id]) : [];
+  const failed = !force && current && !current.pinned && current.path !== path ? await flushBeforeClose([current.id]) : [];
   if (failed.length) {
     askDiscard(failed, () => openEditorAt(path, true));
     return;
   }
-  const focused = focusedPage(w());
-  if (focused?.kind === 'file' && displayedIds(w()).length === 1 && !shownEditor(w())) {
-    replacePage(w(), focused.id, makeEditorPage(path, defaultEditorMode(path)));
-    if (store.editorMaximize) ensureMaximized(w().focused);
-    renderAll();
-    return;
+  const opened = openEditorPage(w(), path, defaultEditorMode(path));
+  // 焦点被固定编辑页占着：它不让位，这块面板换成文件所在的目录，文件落到另一块（或新分的那块）编辑器里。
+  if (opened.blocked) {
+    const focused = focusedPage(w());
+    if (focused) replacePage(w(), focused.id, makePage(parentOf(path), false, pageDefaults()));
   }
-  const { page, created } = openEditorPage(w(), path, defaultEditorMode(path));
+  const { page, created } = opened.blocked ? openEditorPage(w(), path, defaultEditorMode(path)) : opened;
   // 设置开着就撑满：每次打开都算——同区已开着时换文件复用那一块，也算一次打开。
   if (store.editorMaximize) ensureMaximized(page.id);
   // 复用那一块时，里面可能还开着上一个文件；同一个文件就不重读——重读会把撤销栈和光标清掉。
@@ -1360,38 +1363,13 @@ async function newGroup(): Promise<void> {
   // 别替人聚焦欢迎页的输入框：那个框一拿到焦点就转交 ⇧⇧ 浮层，自动聚焦就等于「新建即弹搜索」。
 }
 
-/** 侧栏里的固定文件：点它 = 在编辑面板里打开这个文件；没面板的先给它一块（别区切过来 / 新建面板区）。 */
-function openPinnedFile(page: Page): void {
-  if (!isOpen(w(), page.id)) {
-    if (!reviveFilePage(page)) openTab(page.id);
-  } else {
-    openTab(page.id);
-  }
-  void openEditorAt(page.path);
-}
-
 /**
- * 固定文件页只剩「侧栏那一枚」而没有面板了（关掉之后）：它和目录页不一样——目录页关掉后点开还是那份目录，
- * 文件页关掉后点开是编辑面板，所以这枚页就地换成一块编辑页再去开那个文件，别留一块空壳。
- * 工作区里已经有一块编辑面板时（打开时本来就复用它），这枚页直接丢掉。返回是否自己处理了面板。
+ * 点侧栏标签：同区只切焦点，别区整块切过去，关掉的固定标签给它新建一个只有它的面板区。
+ * 固定编辑页也一样——它就是一页编辑器，关掉再点回来装的还是固定时那个文件（pinPath）。
  */
-function reviveFilePage(page: Page): boolean {
-  if (w().pages.some((other) => other.kind === 'editor')) {
-    w().pages = w().pages.filter((other) => other.id !== page.id);
-    return false;
-  }
-  replacePage(w(), page.id, makeEditorPage(page.path, page.editorMode ?? defaultEditorMode(page.path)));
-  return true;
-}
-
-/** 点侧栏标签：同区只切焦点，别区整块切过去，已关闭的标签给它新建一个面板区。固定文件另走 openPinnedFile。 */
 function openTab(pageId: string): void {
   const page = pageOf(pageId);
   if (!page) return;
-  if (page.kind === 'file' && !isOpen(w(), page.id)) {
-    openPinnedFile(page);
-    return;
-  }
   const action = openTabAction(w(), pageId);
   if (!action) return;
   if (action === 'focus') {
@@ -1564,6 +1542,14 @@ async function toSinglePaneAction(force = false): Promise<void> {
   renderAll();
 }
 
+// 侧栏重画之后把改名输入框放回去：renderSidebar 每次整块换 innerHTML，输入框与它的监听都跟着旧节点走。
+// 监听在 main() 里挂：模块顶层只取一次 #sbnav，启动顺序一变就绑不上。
+function watchSidebarRename(): void {
+  const nav = document.getElementById('sbnav');
+  if (!nav) return;
+  new MutationObserver(() => restorePinRename(nav)).observe(nav, { childList: true });
+}
+
 function pinTab(pageId: string): void {
   const page = pageOf(pageId);
   if (!page || page.pinned) return;
@@ -1608,13 +1594,13 @@ function togglePlaceTab(key: PlaceFlag): void {
  */
 function pinPath(path: string, isFile = false, quiet = false): void {
   if (!path) return;
-  const file = isFile && canEditText(baseName(path), store.doubleClickEdit, store.doubleClickPatterns);
+  const text = isFile && canEditText(baseName(path), store.doubleClickEdit, store.doubleClickPatterns);
   // 整批拖进来的文件夹一条都不是文件：不刷屏，固定完自然看得见。
-  if (isFile && !file && !quiet) {
+  if (isFile && !text && !quiet) {
     toast(t('只固定文本类文件：「{name}」交给系统默认应用打开', { name: baseName(path) }));
     return;
   }
-  pinPathAction(w(), path, pageDefaults(), file ? defaultEditorMode(path) : undefined);
+  pinPathAction(w(), path, pageDefaults(), text ? defaultEditorMode(path) : undefined);
   renderSidebar();
   scheduleSave();
 }
@@ -1622,7 +1608,7 @@ function pinPath(path: string, isFile = false, quiet = false): void {
 /** 右键固定标签 →「重命名」：就地输入；清空回默认名（固定路径末段），不改固定路径。 */
 function startPinRename(pageId: string): void {
   const page = pageOf(pageId);
-  if (!page || !page.pinned || (page.kind !== 'dir' && page.kind !== 'file')) return;
+  if (!page || !page.pinned || (page.kind !== 'dir' && page.kind !== 'editor')) return;
   // 行内输入要看得见：收起态先展开侧栏（窄轨里只有图标，没有行可改）。
   if (store.rail) {
     store.rail = false;
@@ -1631,38 +1617,69 @@ function startPinRename(pageId: string): void {
   const row = document.querySelector<HTMLElement>(`.page-item[data-page="${CSS.escape(pageId)}"]`);
   const nm = row?.querySelector<HTMLElement>('.nm');
   if (!nm) return;
-  const input = document.createElement('input');
-  input.className = 'ren';
-  input.value = page.pinName ?? baseName(page.pinPath);
-  input.spellcheck = false;
-  nm.innerHTML = '';
-  nm.appendChild(input);
-  input.focus();
-  input.select();
-  let done = false;
-  const finish = (save: boolean) => {
-    if (done) return;
-    done = true;
-    if (save) {
-      const value = input.value.trim();
-      page.pinName = value && value !== baseName(page.pinPath) ? value : undefined;
-      scheduleSave();
+  // 正在改名的那一枚记在模块级：侧栏整块重画时按它把输入框画回去（hooks.pinRename），
+  // 所以这儿只要写下状态再重画一次，输入框和它的监听都由 restorePinRename 统一挂。
+  renaming = { pageId, value: page.pinName ?? baseName(page.pinPath) };
+  renderSidebar();
+  const input = document.querySelector<HTMLInputElement>(`input.ren[data-renpin="${CSS.escape(pageId)}"]`);
+  input?.focus();
+  input?.select();
+}
+
+/**
+ * 侧栏重画之后把改名输入框放回去（nav 与窄轨浮层各一份，焦点跟着原来那份走）。
+ * 原输入框被这次重画换了 DOM，原来挂的 Enter / Esc / blur 都在旧节点上，这里重新挂一遍。
+ */
+function restorePinRename(nav: HTMLElement): void {
+  if (!renaming) return;
+  const page = pageOf(renaming.pageId);
+  // 标签没了 / 不再固定了：改名随它结束，不带未存的改动。
+  if (!page || !page.pinned) {
+    renaming = null;
+    return;
+  }
+  for (const host of [nav, document.getElementById('sbpeekscroll')]) {
+    const nm = host?.querySelector<HTMLElement>(`.page-item[data-page="${CSS.escape(page.id)}"] .nm`);
+    if (!nm || nm.querySelector('input.ren')) continue;
+    const hadFocus = document.activeElement instanceof HTMLInputElement && document.activeElement.dataset.renpin === page.id;
+    const input = document.createElement('input');
+    input.className = 'ren';
+    input.dataset.renpin = page.id;
+    input.value = renaming.value;
+    input.spellcheck = false;
+    nm.innerHTML = '';
+    nm.appendChild(input);
+    input.addEventListener('input', () => {
+      if (renaming) renaming.value = input.value;
+    });
+    input.addEventListener('keydown', (event) => {
+      event.stopPropagation();
+      if (event.key === 'Enter') {
+        event.preventDefault();
+        commitPinRename(page, input.value);
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        renaming = null;
+        renderSidebar();
+      }
+    });
+    input.addEventListener('click', (event) => event.stopPropagation());
+    input.addEventListener('blur', () => commitPinRename(page, input.value));
+    if (hadFocus) {
+      input.focus();
+      input.select();
     }
-    renderSidebar();
-  };
-  input.addEventListener('keydown', (event) => {
-    event.stopPropagation();
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      finish(true);
-    } else if (event.key === 'Escape') {
-      event.preventDefault();
-      finish(false);
-    }
-  });
-  // 侧栏行的 click 会切标签；点输入框时别让它冒到 document 上把输入框重绘掉。
-  input.addEventListener('click', (event) => event.stopPropagation());
-  input.addEventListener('blur', () => finish(true));
+  }
+}
+
+/** 改名收尾：存名字（清空回默认）并重画；`renaming` 先清空，重画才不会又把它放回去。 */
+function commitPinRename(page: Page, raw: string): void {
+  if (!renaming) return;
+  renaming = null;
+  const value = raw.trim();
+  page.pinName = value && value !== baseName(page.pinPath) ? value : undefined;
+  scheduleSave();
+  renderSidebar();
 }
 
 function revealPath(path: string): void {
@@ -1674,6 +1691,8 @@ function revealPath(path: string): void {
 function switchWorkspace(index: number): void {
   if (index === store.wsIndex || !store.workspaces[index]) return;
   store.wsIndex = index;
+  // 上回留下的借位面板收掉：一个标签一块面板（换回这个工作区也一起清）。
+  for (const workspace of store.workspaces) for (const page of detachPins(workspace)) resetPageView(page.id);
   renderAll();
 }
 
@@ -1683,6 +1702,7 @@ function switchGroup(ordinal: number): void {
   const index = groupOrder(workspace)[ordinal];
   if (index === undefined || index === workspace.activeGroup) return;
   activateGroup(workspace, index);
+  for (const page of detachPins(workspace)) resetPageView(page.id);
   renderAll();
 }
 
@@ -1692,6 +1712,7 @@ function toggleRecentGroup(): void {
   const index = recentGroupIndex(workspace, recentGroups);
   if (index === null) return;
   activateGroup(workspace, index);
+  for (const page of detachPins(workspace)) resetPageView(page.id);
   renderAll();
 }
 
@@ -5283,9 +5304,11 @@ function dismissGhost(): void {
 /** 指针下有没有落点：侧栏先认（拖上去是固定），文件搬运认带 `data-drop` 的元素，编辑页正文另有 `.ed-host` 这一处。 */
 function hitAt(x: number, y: number): { hit: DropHit | null; el: HTMLElement | null } {
   const under = document.elementFromPoint(x, y) as HTMLElement | null;
-  // 侧栏（标签行、窄轨、工作区标题）整块是「固定」落点：搬文件那条路认 data-drop，这里先认侧栏。
+  // 侧栏整块是「固定」落点：搬文件那条路认 data-drop，这里先认侧栏。
+  // 但落在某一行标签自己身上时，那一行还是原来的落点（目录标签收「搬进它的目录」，废纸篓收删除）——
+  // 否则往侧栏拖文件再也不会搬进目录了。
   const pin = under?.closest<HTMLElement>('[data-drop-pin]') ?? null;
-  if (pin) return { hit: { pin: true }, el: pin };
+  if (pin && !under?.closest('.page-item[data-page]')) return { hit: { pin: true }, el: pin };
   const node = under?.closest<HTMLElement>('[data-drop]') ?? null;
   if (!node) {
     // 编辑页正文：拖进来是插引用（与文件搬运不同的落点，不进 `data-drop` 那套）。
@@ -6266,6 +6289,12 @@ function wireUiEvents(): void {
   // 右键全窗口接管：每个区域有自己的场景，没有专属菜单的区域只吞掉系统菜单。
   document.addEventListener('contextmenu', (event) => {
     const target = event.target as HTMLElement;
+    // 菜单开着：窗口里其它地方右键也只收起菜单，不另开一张。
+    if (menuSwallows(target)) {
+      event.preventDefault();
+      closeMenu();
+      return;
+    }
     if (!target.closest) return;
     if (target.closest('input, textarea')) return;
     event.preventDefault();
@@ -6972,6 +7001,8 @@ async function boot(): Promise<void> {
   applyLocale();
   // 对话存档不在这儿拉：哪块 Agent 面板真显示出来，renderAll 才去读它那一份。
   startAgentIdleTimer();
+  hooks.pinRename = (pageId) => (renaming?.pageId === pageId ? renaming.value : undefined);
+  watchSidebarRename();
   hooks.editorLine = (pageId) => {
     const page = pageOf(pageId);
     return page && page.kind === 'editor' ? editorStatus(page) : '';

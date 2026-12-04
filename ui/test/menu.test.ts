@@ -313,6 +313,19 @@ describe('标签菜单', () => {
     expect(text).not.toContain('固定到侧边栏');
   });
 
+  it('固定住的编辑页同样有重命名与取消固定（它就是一块编辑器）', () => {
+    const file = page({ kind: 'editor', pinned: true, path: '/Users/ada/todo.md', pinPath: '/Users/ada/todo.md' });
+    const text = labels(tabMenu(ctx({ page: file })));
+    expect(text).toContain('重命名');
+    expect(text).toContain('取消固定');
+    expect(text).toContain('关闭标签');
+  });
+
+  it('行菜单：路径已被固定过时不再给固定项', () => {
+    const text = labels(rowMenu(ctx({ lead: entry('a.txt'), pinTaken: true })));
+    expect(text).not.toContain('固定到侧边栏');
+  });
+
   it('临时标签没有重命名固定标签的入口', () => {
     expect(labels(tabMenu(ctx({ open: true })))).not.toContain('重命名');
   });

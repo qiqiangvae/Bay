@@ -332,6 +332,12 @@ export function showMenu(x: number, y: number, items: MenuEntry[], label?: strin
   pushLevel(items, x, y, label);
 }
 
+/** 菜单正开着、指针下的东西又不在菜单里：菜单开着时整个窗口都归它，这一下只该把菜单收掉。 */
+export function menuSwallows(target: EventTarget | null): boolean {
+  if (!levels.length) return false;
+  return !(target as HTMLElement | null)?.closest?.('.menu');
+}
+
 /** 收盘比开盘快一档：DOM 收 110ms 再拆（.menu.closing 里那组 transition 的时长）。 */
 const CLOSE_MS = 110;
 let closeTimer: number | undefined;
@@ -367,8 +373,11 @@ export function wireMenus(): void {
   const host = root();
   if (!host) return;
 
-  // 菜单里的按下不再传给面板：点菜单项不应该换焦点。用 pointerdown 与全应用一致。
+  // 菜单里的一下只归菜单：点菜单项不该换焦点，点别处只把菜单收掉。
+  // 开着的时候 .menuroot 铺满窗口（点别处不乱点），这些事件到这里就被截住，不会落到面板与侧栏上。
   host.addEventListener('pointerdown', (event) => event.stopPropagation());
+  host.addEventListener('click', (event) => event.stopPropagation());
+  host.addEventListener('contextmenu', (event) => event.stopPropagation());
 
   // 个数框只收数字，最多三位；清空就当 1。
   host.addEventListener('input', (event) => {

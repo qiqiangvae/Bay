@@ -440,6 +440,8 @@ export const hooks = {
   docChanged: (_doc: string) => {},
   /** 界面语言换了：静态 HTML 的文案、原生菜单勾选缓存要跟着重来。 */
   localeChanged: () => {},
+  /** 这枚固定标签正在就地改名：返回输入框里的原文，不在改名时返回 undefined（侧栏据此把输入框画回去）。 */
+  pinRename: (_pageId: string): string | undefined => undefined,
 };
 
 /** 新开目录页采用的视图与排序。 */
@@ -628,14 +630,14 @@ function serializePage(page: Page) {
   const pinName = page.pinName ? { pinName: page.pinName } : {};
   const origin = page.origin ? { origin: page.origin } : {};
   // 编辑页只有一个身份：改的是哪个文件、现在是什么态。它没有历史，也不导航。
-  // 固定文件页同构，只是多一块固定（pinned / pinPath / pinName），读回来还是同一枚侧栏标签。
-  if (page.kind === 'editor' || page.kind === 'file') {
+  // 被固定的编辑页多一块固定（pinned / pinPath / pinName），读回来还是同一枚侧栏标签。
+  if (page.kind === 'editor') {
     return {
       id: page.id,
-      kind: page.kind,
+      kind: 'editor',
       path: pretty(page.path, store.home),
       editorMode: page.editorMode ?? 'edit',
-      ...(page.kind === 'file' ? { pinned: page.pinned, ...pin, ...pinName } : {}),
+      ...(page.pinned ? { pinned: true, ...pin, ...pinName } : {}),
     };
   }
   // 非目录页（设置 / 会话 / Agent / 结果）没有路径与历史，只存身份；读回时按 kind 补齐。
@@ -809,22 +811,20 @@ function parsePage(raw: unknown, home: string): Page | null {
   if (value.kind === 'doc') {
     return { ...shellPage(id, 'doc', pinned), doc: value.doc === 'changelog' ? 'changelog' : 'help' };
   }
-  // 编辑页 / 文件页：路径读不回来就当这个标签不存在——它没法退化成目录页。
-  if (value.kind === 'editor' || value.kind === 'file') {
+  // 编辑页：路径读不回来就当这个标签不存在——它没法退化成目录页。
+  // 固定的那些连同固定路径与固定名称一起读回；固定路径缺了按它打开的文件补（同目录页的旧数据）。
+  if (value.kind === 'editor') {
     const path = typeof value.path === 'string' ? expand(value.path, home) : '';
     if (!path.startsWith('/')) return null;
     const mode = EDITOR_MODES.includes(value.editorMode as EditorMode) ? (value.editorMode as EditorMode) : 'edit';
-    if (value.kind === 'editor') return { ...shellPage(id, 'settings', false), kind: 'editor', path, editorMode: mode };
-    // 固定文件：固定路径缺了就按它自己的路径补（同目录页的旧数据）；固定名称照目录页那样只认非空串。
-    const raw = typeof value.pinPath === 'string' ? expand(value.pinPath, home) : '';
+    const page = { ...shellPage(id, 'settings', false), kind: 'editor' as const, path, editorMode: mode };
+    if (!pinned) return page;
+    const rawPin = typeof value.pinPath === 'string' ? expand(value.pinPath, home) : '';
     return {
-      ...shellPage(id, 'settings', false),
-      kind: 'file',
-      path,
-      editorMode: mode,
-      pinned,
-      pinPath: pinned ? (raw.startsWith('/') ? raw : path) : '',
-      pinName: pinned && typeof value.pinName === 'string' && value.pinName.trim() ? value.pinName.trim() : undefined,
+      ...page,
+      pinned: true,
+      pinPath: rawPin.startsWith('/') ? rawPin : path,
+      pinName: typeof value.pinName === 'string' && value.pinName.trim() ? value.pinName.trim() : undefined,
     };
   }
   const path = typeof value.path === 'string' ? expand(value.path, home) : '';

@@ -687,7 +687,7 @@ describe('演示字号', () => {
     expect(state.stepDemoFontSize(19, 1)).toBe(18);
   });
 
-  it('固定文件读回还是那一枚：固定路径与固定名称都在', () => {
+  it('固定住的编辑页读回还是那一枚：固定路径与固定名称都在', () => {
     restore({
       version: 1,
       workspaces: [
@@ -700,18 +700,18 @@ describe('演示字号', () => {
           groups: [{ type: 'pane', page: 'p1' }],
           pages: [
             { ...pages[0] },
-            { id: 'f1', kind: 'file', path: '~/notes/todo.md', pinned: true, pinPath: '~/notes/todo.md', pinName: '待办', editorMode: 'live' },
+            { id: 'f1', kind: 'editor', path: '~/notes/todo.md', pinned: true, pinPath: '~/notes/todo.md', pinName: '待办', editorMode: 'live' },
           ],
         },
       ],
     });
     const saved = state.serializeWorkspaces() as { workspaces: { pages: Record<string, unknown>[] }[] };
     const raw = saved.workspaces[0].pages.find((page) => page.id === 'f1')!;
-    expect(raw.kind).toBe('file');
+    expect(raw.kind).toBe('editor');
     expect(raw.pinned).toBe(true);
     expect(raw.pinPath).toBe('~/notes/todo.md');
     expect(raw).not.toHaveProperty('hist');
-    // 再读回一次：关着的固定文件还在侧栏，路径按 home 展开。
+    // 再读回一次：关着的固定编辑页还在侧栏，路径按 home 展开。
     state.restoreWorkspaces({ version: 1, activeWorkspaceId: 'ws_file', workspaces: saved.workspaces.map((ws) => ({ ...ws, groups: [{ type: 'pane', page: 'p1' }] })) });
     const page = state.store.workspaces[0].pages.find((p) => p.id === 'f1') as Page;
     expect(page.pinned).toBe(true);

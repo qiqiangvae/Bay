@@ -58,8 +58,8 @@ export function makePage(path: string, pinned = false, defaults: PageDefaults = 
   };
 }
 
-/** 非目录页（设置 / Agent / 结果 / 文档 / 欢迎页 / 固定文件）共用的空壳：没有路径与历史。 */
-function makeShellPage(kind: 'settings' | 'sessions' | 'agent' | 'translation' | 'welcome' | 'doc' | 'file'): Page {
+/** 非目录页（设置 / Agent / 结果 / 文档 / 欢迎页）共用的空壳：没有路径与历史。 */
+function makeShellPage(kind: 'settings' | 'sessions' | 'agent' | 'translation' | 'welcome' | 'doc'): Page {
   return {
     id: uid('p'),
     kind,
@@ -103,23 +103,14 @@ export function makeWelcomePage(): Page {
   return makeShellPage('welcome');
 }
 
-/** 编辑页：有路径、有当前态，但没有历史与选中——它不导航，也不参与文件操作。 */
-export function makeEditorPage(path: string, mode: EditorMode): Page {
+/**
+ * 编辑页：有路径、有当前态，但没有历史与选中——它不导航，也不参与文件操作。
+ * `pinned` 是「把这块编辑器固定住」：pinPath = 固定时打开的那个文件，关掉再点回来还是它。
+ */
+export function makeEditorPage(path: string, mode: EditorMode, pinned = false): Page {
   return {
     ...makeShellPage('settings'),
     kind: 'editor',
-    path,
-    editorMode: mode,
-  };
-}
-
-/**
- * 文件页：侧栏里固定的那一个文本文件，面板里就是它的编辑面板。没有历史——它不导航，只跟着路径走。
- * 固定逻辑与目录页共用（pinned / pinPath / pinName），所以 `pinPath` 就是「该打开哪个文件」。
- */
-export function makeFilePage(path: string, pinned = false, mode: EditorMode = 'edit'): Page {
-  return {
-    ...makeShellPage('file'),
     path,
     pinned,
     pinPath: pinned ? path : '',
@@ -450,11 +441,38 @@ export function replacePage(ws: Workspace, oldId: string, next: Page): void {
 }
 
 /**
+ * 会自己往外分面板的页：打开一个文件 / 一份结果是在旁边分一块，目录也能被 `bay_open` 摆出来。
+ * 这类标签一块面板就够——多出来的那几块是别人借位留下的，见 detachPins。
+ */
+function splitsOwnPanes(page: Page): boolean {
+  return page.kind === 'dir' || page.kind === 'editor' || page.kind === 'translation';
+}
+
+/** 摘掉一枚标签的那块面板（不在任何面板区就什么都不做）：空出来的面板区整块收掉，复位交给调用方。 */
+function takePane(ws: Workspace, pageId: string): void {
+  const index = groupIndexOf(ws, pageId);
+  if (index < 0) return;
+  const { node } = L.removePane(ws.groups[index].node, pageId);
+  if (node) {
+    ws.groups[index].node = L.balance(node);
+    return;
+  }
+  ws.groups.splice(index, 1);
+  if (index < ws.activeGroup) ws.activeGroup -= 1;
+  else if (index === ws.activeGroup) ws.activeGroup = Math.max(0, index - 1);
+}
+
+/**
  * 点侧栏标签：在当前面板区 = 只切焦点；在别的面板区 = 整块切过去；
  * 已关闭的标签（只剩固定标签会这样）= 新建一个只有它的面板区。
+ * 固定标签多出来的面板在切区 / 切工作区时收掉（见 detachPins）。
  */
 export function openTab(ws: Workspace, pageId: string): 'focus' | 'switch' | 'open' | null {
-  if (!pageById(ws, pageId)) return null;
+  const page = pageById(ws, pageId);
+  if (!page) return null;
+  // 已经显示着就只切焦点：同一块面板再点一次不能变成「分出一块」。
+  if (ws.focused === pageId) return 'focus';
+  if (splitsOwnPanes(page)) detachPins(ws);
   const index = groupIndexOf(ws, pageId);
   if (index === ws.activeGroup) {
     setFocus(ws, pageId);
@@ -467,6 +485,32 @@ export function openTab(ws: Workspace, pageId: string): 'focus' | 'switch' | 'op
   ws.groups.splice(ws.activeGroup + 1, 0, { color: nextGroupColor(ws), node: { type: 'pane', page: pageId } });
   activateGroup(ws, ws.activeGroup + 1, pageId);
   return 'open';
+}
+
+/**
+ * 一个原子：一个标签一块面板。固定标签被换去开别的（拖到别区、`bay_open` 分栏、结果页顶进来）之后，
+ * 同一枚标签会占着好几块面板；切区 / 切工作区 / 从高速路回来时把多出来的那几块收掉。
+ * 返回被摘下来的那些固定标签（它们的页面已经复位到固定路径，视图缓存由调用方一起清）。
+ */
+export function detachPins(ws: Workspace): Page[] {
+  const detached: Page[] = [];
+  for (const page of ws.pages) {
+    if (!page.pinned || !splitsOwnPanes(page)) continue;
+    if (ws.groups.filter((group) => L.paneIds(group.node).includes(page.id)).length < 2) continue;
+    takePane(ws, page.id);
+    resetPinnedPage(page);
+    detached.push(page);
+  }
+  return detached;
+}
+
+/** 面板区一个不剩：按侧栏顺序重开下一枚固定标签，都没有就打开 home。 */
+function reopenAfterClose(ws: Workspace, removed: Page, tail: Page[], homePath: string): CloseResult {
+  const nextPinned = tail.find((p) => p.pinned);
+  const fallback = nextPinned ?? homePage(ws, homePath);
+  ws.groups = [{ color: PALETTE[0], node: { type: 'pane', page: fallback.id } }];
+  activateGroup(ws, 0);
+  return { removedPage: removed, deletedPage: !removed.pinned, removedGroup: true, reopened: fallback, homeOpened: !nextPinned };
 }
 
 export type CloseResult = {
@@ -483,10 +527,10 @@ export type CloseResult = {
 
 /**
  * 固定标签失去它的面板就复位到固定路径：历史清成一项，视图缓存由调用方（main.ts）一起清。
- * 固定文件没有历史，复位就是「下次点开还是这个文件」——路径本来也没漂过。
+ * 固定的编辑页一起复位到它固定时打开的那个文件（pinPath），下次点开还是它。
  */
 function resetPinnedPage(page: Page): void {
-  if (page.kind !== 'dir' && page.kind !== 'file') return;
+  if (page.kind !== 'dir' && page.kind !== 'editor') return;
   page.path = page.pinPath;
   page.hist = [page.pinPath];
   page.idx = 0;
@@ -518,32 +562,20 @@ export function closePage(ws: Workspace, pageId: string, homePath: string): Clos
   const inActive = index === ws.activeGroup;
   const wasFocused = ws.focused === pageId;
   const { node, next } = L.removePane(ws.groups[index].node, pageId);
-
-  if (node) {
-    ws.groups[index].node = L.balance(node);
-    if (wasFocused) activateGroup(ws, index, next ?? undefined);
-    if (page.pinned) {
-      resetPinnedPage(page);
-      return { removedPage: page, deletedPage: false, removedGroup: false };
-    }
-    ws.pages = ws.pages.filter((p) => p.id !== pageId);
-    return { removedPage: page, deletedPage: true, removedGroup: false };
-  }
-
-  ws.groups.splice(index, 1);
   if (page.pinned) resetPinnedPage(page);
   else ws.pages = ws.pages.filter((p) => p.id !== pageId);
-  if (ws.groups.length) {
+  // 焦点先还给同区相邻那块面板；面板区空了就整块消失，当前区往后顺延一块——
+  // 除非它就是当前区又不在最前（关掉当前区回到它前面那块更顺），或者一块不剩（重开下一枚固定标签）。
+  const keep = wasFocused && node ? (next ?? '') : '';
+  if (node) ws.groups[index].node = L.balance(node);
+  else {
+    ws.groups.splice(index, 1);
+    if (!ws.groups.length) return reopenAfterClose(ws, page, tail, homePath);
     if (inActive) activateGroup(ws, Math.max(0, index - 1));
     else if (index < ws.activeGroup) ws.activeGroup -= 1;
-    return { removedPage: page, deletedPage: !page.pinned, removedGroup: true };
   }
-
-  const nextPinned = tail.find((p) => p.pinned);
-  const fallback = nextPinned ?? homePage(ws, homePath);
-  ws.groups = [{ color: PALETTE[0], node: { type: 'pane', page: fallback.id } }];
-  activateGroup(ws, 0);
-  return { removedPage: page, deletedPage: !page.pinned, removedGroup: true, reopened: fallback, homeOpened: !nextPinned };
+  if (keep) setFocus(ws, keep);
+  return { removedPage: page, deletedPage: !page.pinned, removedGroup: !node };
 }
 
 /** 「单栏」：只收敛当前面板区，其它面板区不动；被收掉的固定标签同样复位。 */
@@ -653,14 +685,14 @@ export function unpinPage(ws: Workspace, pageId: string): boolean {
 
 /**
  * 右键 / 拖进侧栏的「固定到侧边栏」：按固定路径去重，其次复用已打开的同路径临时标签，
- * 最后才新建一个未显示的固定标签。目录与文件同一套：`file` 决定新建的是哪种页。
+ * 最后才新建一个未显示的固定标签。目录与文件同一套：`editor` 决定新建的是目录页还是编辑页。
  * 「路过」不算命中——某个固定标签只是此刻逛到了这个目录，不改变它自己的固定路径。
  */
 export function pinPath(
   ws: Workspace,
   path: string,
   defaults: PageDefaults = DEFAULT_PAGE,
-  file?: EditorMode,
+  editor?: EditorMode,
 ): void {
   if (ws.pages.some((page) => page.pinned && page.pinPath === path)) return;
   const openTemp = ws.pages.find((page) => !page.pinned && page.path === path && isOpen(ws, page.id));
@@ -670,7 +702,7 @@ export function pinPath(
     openTemp.pinName = undefined;
     return;
   }
-  ws.pages.push(file ? makeFilePage(path, true, file) : makePage(path, true, defaults));
+  ws.pages.push(editor ? makeEditorPage(path, editor, true) : makePage(path, true, defaults));
 }
 
 export function duplicateWorkspace(ws: Workspace): Workspace {
@@ -684,8 +716,8 @@ export function duplicateWorkspace(ws: Workspace): Workspace {
             ? makeResultPage()
             : page.kind === 'welcome'
               ? makeWelcomePage()
-              : page.kind === 'editor' || page.kind === 'file'
-                ? makeFilePage(page.path, page.pinned, page.editorMode ?? 'edit')
+              : page.kind === 'editor'
+                ? makeEditorPage(page.path, page.editorMode ?? 'edit')
                 : makePage(page.path, page.pinned);
     copy.pinned = page.pinned;
     copy.pinPath = page.pinPath;
@@ -852,16 +884,42 @@ export function shownEditor(ws: Workspace): Page | null {
 }
 
 /**
- * 打开编辑页：当前面板区里已经有一块编辑页就换它里面的文件，没有就在右侧分一块。
- * 一个面板区最多一块编辑页——每开一个文件就多一块，一屏很快就全是编辑器。
+ * 打开编辑页：换工作区里那一块临时编辑器的文件；没有就在当前面板区右侧分一块。
+ * - 临时编辑器只换文件，不碰固定住的那块（它是另一枚标签，只开它自己那个文件）；
+ * - 临时编辑器**不在当前面板区**（在别的区开着）：把它挪进当前区、接替焦点面板那块——一个文件只占一块面板，
+ *   不为了它把当前面板区再拆一次；
+ * - 它已被当前面板区里的固定编辑器（只开自己那个文件、永远不让位）挡着：`blocked` 交回调用方处理。
  */
-export function openEditorPage(ws: Workspace, path: string, mode: EditorMode): { page: Page; created: boolean } {
-  const shown = shownInActiveGroup(ws, 'editor');
-  if (shown) {
-    shown.path = path;
-    shown.editorMode = mode;
-    setFocus(ws, shown.id);
-    return { page: shown, created: false };
+export function openEditorPage(
+  ws: Workspace,
+  path: string,
+  mode: EditorMode,
+  options: { fresh?: boolean } = {},
+): { page: Page; created: boolean; blocked?: boolean } {
+  const temp = options.fresh ? undefined : ws.pages.find((page) => page.kind === 'editor' && !page.pinned);
+  // 临时编辑器已经不占面板了（那块被借去装了别的页，见 detachPins）：新起一块，别把人家的面板换掉。
+  if (temp && groupIndexOf(ws, temp.id) < 0) return openEditorPage(ws, path, mode, { fresh: true });
+  if (temp) {
+    const group = groupIndexOf(ws, temp.id);
+    // 当前面板区里那块编辑页被固定住了：它是另一枚标签，不动作、不换焦点。
+    if (group !== ws.activeGroup && focusedPage(ws)?.pinned) return { page: temp, created: false, blocked: true };
+    temp.path = path;
+    temp.editorMode = mode;
+    if (group === ws.activeGroup) {
+      setFocus(ws, temp.id);
+      return { page: temp, created: false };
+    }
+    {
+      // 在别的面板区里：摘掉那块面板（空了就整块收掉），让它接替当前焦点那块叶子。
+      const { node } = L.removePane(ws.groups[group].node, temp.id);
+      if (node) ws.groups[group].node = L.balance(node);
+      else ws.groups.splice(group, 1);
+      const active = ws.groups[ws.activeGroup];
+      const host = active && L.paneIds(active.node).includes(ws.focused) ? ws.focused : active ? L.paneIds(active.node)[0] : '';
+      if (host) active.node = L.replaceLeaf(active.node, host, temp.id);
+      activateGroup(ws, ws.activeGroup, temp.id);
+      return { page: temp, created: false };
+    }
   }
   const page = makeEditorPage(path, mode);
   ws.pages.push(page);
@@ -953,7 +1011,7 @@ function separateSoloPage(ws: Workspace, match: (page: Page) => boolean): void {
 export function ensureInvariants(ws: Workspace, fallbackPath: string): void {
   if (!ws.pages.length) ws.pages.push(makePage(fallbackPath));
   for (const page of ws.pages) {
-    if (page.pinned && page.kind === 'dir' && !page.pinPath) page.pinPath = page.path;
+    if (page.pinned && (page.kind === 'dir' || page.kind === 'editor') && !page.pinPath) page.pinPath = page.path;
     if (!page.pinned && (page.pinPath || page.pinName)) {
       page.pinPath = '';
       page.pinName = undefined;
@@ -966,6 +1024,15 @@ export function ensureInvariants(ws: Workspace, fallbackPath: string): void {
   separateSoloPage(ws, (page) => page.kind === 'doc');
   const shown = new Set(ws.groups.flatMap((group) => L.paneIds(group.node)));
   ws.pages = ws.pages.filter((p) => p.pinned || shown.has(p.id));
+  // 工作区里已经没有临时编辑器，却有固定编辑页被关掉了：它点开时没有着落（见 openEditorPage），
+  // 在读回布局时先补一块面板，装的还是固定时那个文件——和点侧栏里那枚标签一模一样。
+  if (!ws.pages.some((p) => p.kind === 'editor' && !p.pinned)) {
+    const orphan = ws.pages.find((p) => p.kind === 'editor' && p.pinned && p.pinPath && !shown.has(p.id));
+    if (orphan) {
+      ws.groups.splice(ws.activeGroup + 1, 0, { color: nextGroupColor(ws), node: { type: 'pane', page: orphan.id } });
+      activateGroup(ws, ws.activeGroup + 1, orphan.id);
+    }
+  }
   ws.activeGroup = Math.max(0, Math.min(Math.trunc(ws.activeGroup) || 0, ws.groups.length - 1));
   const displayed = displayedIds(ws);
   if (!displayed.includes(ws.focused)) ws.focused = displayed[0];

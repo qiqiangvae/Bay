@@ -35,6 +35,12 @@ let newGroup: typeof import('../src/workspace').newGroup;
 let pinPage: typeof import('../src/workspace').pinPage;
 
 const nav = () => nodes.sbnav.innerHTML;
+/** 一枚固定住的编辑页：侧栏按固定行排，名字取固定路径的末段。 */
+function pinnedEditor(ws: Parameters<typeof pinPage>[0], path: string): string {
+  const page = { ...ws.pages[0], id: 'e_probe', kind: 'editor' as const, path, pinned: true, pinPath: path, pinName: undefined };
+  ws.pages.push(page);
+  return page.id;
+}
 /** 造第二个面板区：复制焦点页（＝「从当前路径」模式的产物）。 */
 const newCopyGroup = (ws: Parameters<typeof newGroup>[0]) => newGroup(ws, clonePage(focusedPage(ws)!));
 
@@ -552,5 +558,35 @@ describe('状态栏里的操作进度', () => {
   it('还在数成员的时候说「扫描中」', () => {
     const html = sidebar.opStatusHTML({ opId: 'op', label: '解压', done: 0, total: 0, scanning: true });
     expect(html).toContain('扫描中');
+  });
+});
+
+describe('侧栏里的固定文件（固定住的编辑页）', () => {
+  it('关着也占一行：文件图标 + 文件名 + 图钉，名字不靠点开猜', () => {
+    state.store.workspaces = [state.defaultWorkspaces()[0]];
+    const ws = state.store.workspaces[0];
+    state.store.wsIndex = 0;
+    const id = pinnedEditor(ws, '/Users/test/notes/todo.md');
+    sidebar.renderSidebar();
+    const html = nav();
+    expect(html).toContain(`data-page="${id}"`);
+    expect(html).toContain('todo.md');
+    // 固定行都带图钉
+    expect(html).toContain('pinmark');
+    // 没有「名称 | 路径」第二块：编辑页没有当前目录
+    expect(html).not.toContain('class="pa"');
+  });
+
+  it('正在改名的那一枚把输入框画回去（原文优先于已存的名字）', () => {
+    state.store.workspaces = [state.defaultWorkspaces()[0]];
+    const ws = state.store.workspaces[0];
+    state.store.wsIndex = 0;
+    const id = pinnedEditor(ws, '/Users/test/notes/todo.md');
+    state.hooks.pinRename = (pageId: string) => (pageId === id ? '半截名字' : undefined);
+    sidebar.renderSidebar();
+    const html = nav();
+    expect(html).toContain(`data-renpin="${id}"`);
+    expect(html).toContain('value="半截名字"');
+    state.hooks.pinRename = () => undefined;
   });
 });

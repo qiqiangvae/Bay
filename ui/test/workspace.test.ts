@@ -5,13 +5,13 @@ import {
   activateGroup,
   clonePage,
   closePage,
+  detachPins,
   curGroup,
   displayedIds,
   duplicateWorkspace,
   ensureInvariants,
   focusedPage,
   makeEditorPage,
-  makeFilePage,
   groupIndexOf,
   groupOrder,
   isDirPage,
@@ -30,6 +30,7 @@ import {
   newGroup,
   openAgent,
   openDirPage,
+  openEditorPage,
   openResultPage,
   openDoc,
   openPathInNewGroup,
@@ -929,13 +930,14 @@ describe('欢迎页', () => {
   });
 });
 
-describe('固定文件', () => {
-  it('固定一个文件：新增一枚关着的文件页，固定路径就是那个文件', () => {
+describe('固定文件（固定住的编辑页）', () => {
+  it('固定一个文件：新增一枚关着的编辑页，固定路径就是那个文件', () => {
     const ws = homeOnly();
     pinPath(ws, '/Users/test/home/a.md', undefined, 'edit');
-    const page = ws.pages.find((p) => p.kind === 'file');
+    const page = ws.pages.find((p) => p.kind === 'editor');
     expect(page).toBeDefined();
     expect(page!.pinned).toBe(true);
+    expect(page!.path).toBe('/Users/test/home/a.md');
     expect(page!.pinPath).toBe('/Users/test/home/a.md');
     // 关着的标签没有面板，但留在侧栏。
     expect(isOpen(ws, page!.id)).toBe(false);
@@ -950,7 +952,7 @@ describe('固定文件', () => {
     expect(ws.pages.some((p) => p.kind === 'dir' && p.pinPath === HOME)).toBe(true);
   });
 
-  it('已打开的同路径临时编辑页就地变成固定文件，不再多开一枚', () => {
+  it('已打开的同路径临时编辑页就地变成固定，不再多开一枚', () => {
     const ws = homeOnly();
     const editor = makeEditorPage('/Users/test/home/a.md', 'edit');
     ws.pages.push(editor);
@@ -962,22 +964,95 @@ describe('固定文件', () => {
     expect(editor.pinPath).toBe('/Users/test/home/a.md');
   });
 
-  it('固定文件关掉 = 摘面板留标签；取消固定才整页拿走', () => {
+  it('关掉固定文件 = 摘面板留标签，关掉就复位回它固定的那个文件', () => {
     const ws = homeOnly();
-    const file = makeFilePage('/Users/test/home/a.md', true, 'edit');
-    ws.pages.push(file);
-    const group = ws.groups[0];
-    group.node = splitAt(group.node, ws.pages[0].id, 'row', file.id);
-    const closed = closePage(ws, file.id, HOME)!;
+    pinPath(ws, '/Users/test/home/a.md', undefined, 'edit');
+    const page = ws.pages.find((p) => p.kind === 'editor')!;
+    // 给它一块面板（守卫的常态）。
+    ws.groups[0].node = splitAt(ws.groups[0].node, ws.pages[0].id, 'row', page.id);
+    expect(isOpen(ws, page.id)).toBe(true);
+    const closed = closePage(ws, page.id, HOME)!;
     expect(closed.deletedPage).toBe(false);
-    expect(ws.pages.some((p) => p.id === file.id)).toBe(true);
-    expect(file.path).toBe(file.pinPath);
-    // 关着的固定文件：点侧栏就是新建一个只有它的面板区。
-    expect(openTab(ws, file.id)).toBe('open');
+    expect(ws.pages.some((p) => p.id === page.id)).toBe(true);
+    expect(page.path).toBe(page.pinPath);
+    // 关着的固定编辑页：点侧栏就是新建一个只有它的面板区。
+    expect(openTab(ws, page.id)).toBe('open');
     // 开着的时候取消固定：留面板，只丢身份。
-    expect(unpinPage(ws, file.id)).toBe(false);
-    expect(ws.pages.some((p) => p.id === file.id)).toBe(true);
-    expect(file.pinned).toBe(false);
-    expect(file.pinPath).toBe('');
+    expect(unpinPage(ws, page.id)).toBe(false);
+    expect(page.pinned).toBe(false);
+    expect(page.pinPath).toBe('');
+  });
+
+  it('临时编辑器只换文件；固定住的那块不动，没有临时编辑器时才另起一块', () => {
+    const ws = homeOnly();
+    pinPath(ws, '/Users/test/home/a.md', undefined, 'edit');
+    const pinned = ws.pages.find((p) => p.kind === 'editor')!;
+    ws.groups[0].node = splitAt(ws.groups[0].node, ws.pages[0].id, 'row', pinned.id);
+    // 固定那块不动：没有临时编辑器时另起一块装新文件，焦点给新那块。
+    const blocked = openEditorPage(ws, '/Users/test/home/b.md', 'edit');
+    expect(blocked.created).toBe(true);
+    expect(blocked.page.id).not.toBe(pinned.id);
+    expect(ws.focused).toBe(blocked.page.id);
+    expect(pinned.path).toBe('/Users/test/home/a.md');
+    // 从此换文件都在这块临时编辑器里，固定那块不再被碰。
+    const againBlocked = openEditorPage(ws, '/Users/test/home/c.md', 'edit');
+    expect(againBlocked.page.id).toBe(blocked.page.id);
+    expect(pinned.pinPath).toBe('/Users/test/home/a.md');
+  });
+});
+
+describe('一个原子：一个标签一块面板', () => {
+  function pinnedEditor(ws: Workspace) {
+    pinPath(ws, '/Users/test/home/a.md', undefined, 'edit');
+    const page = ws.pages.find((p) => p.kind === 'editor')!;
+    ws.groups[0].node = splitAt(ws.groups[0].node, ws.pages[0].id, 'row', page.id);
+    return page;
+  }
+
+  it('点已显示的那枚标签不再分一块出来', () => {
+    const ws = homeOnly();
+    const home = ws.pages[0].id;
+    const copy = splitFocused(ws, 'row')!.id;
+    activateGroup(ws, 0, copy);
+    expect(paneCount(ws)).toBe(2);
+    expect(openTab(ws, copy)).toBe('focus');
+    expect(paneCount(ws)).toBe(2);
+    expect(ws.focused).toBe(copy);
+    expect(home).not.toBe(copy);
+  });
+
+  it('同一枚固定标签占到两块面板时，切区顺手收掉多出来的那块', () => {
+    const ws = homeOnly();
+    const page = pinnedEditor(ws);
+    // 借位：固定编辑页被换去开别的文件之后，别处那块面板也是它。
+    ws.groups.push({ color: 'green', node: { type: 'pane', page: page.id } });
+    activateGroup(ws, 0, ws.pages[0].id);
+    page.path = '/Users/test/home/other.md';
+    const detached = detachPins(ws);
+    expect(detached).toHaveLength(1);
+    expect(ws.groups.filter((g) => paneIds(g.node).includes(page.id))).toHaveLength(1);
+    expect(page.path).toBe(page.pinPath);
+  });
+
+  it('临时编辑器被借位占着时另起一块，不往别人的面板里塞文件', () => {
+    const ws = homeOnly();
+    const temp = openEditorPage(ws, '/Users/test/home/x.md', 'edit').page;
+    // 临时编辑器那块面板被别的页借去了（它还在 pages 里，但不再占着面板）。
+    const owner = ws.pages.find((p) => p.id !== temp.id)!;
+    ws.groups[0].node = { type: 'pane', page: owner.id };
+    const opened = openEditorPage(ws, '/Users/test/home/y.md', 'edit');
+    expect(opened.page.id).not.toBe(temp.id);
+    expect(opened.page.path).toBe('/Users/test/home/y.md');
+    expect(paneIds(curGroup(ws))).toContain(opened.page.id);
+  });
+
+  it('读回布局时：固定编辑页关着、又没有临时编辑器，就给它补一块面板装它自己', () => {
+    const ws = homeOnly();
+    pinPath(ws, '/Users/test/home/a.md', undefined, 'edit');
+    const page = ws.pages.find((p) => p.kind === 'editor')!;
+    // 关掉它（收起面板，标签留在侧栏），再把布局过一遍。
+    ensureInvariants(ws, HOME);
+    expect(isOpen(ws, page.id)).toBe(true);
+    expect(page.path).toBe('/Users/test/home/a.md');
   });
 });
