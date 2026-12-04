@@ -1,0 +1,325 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 关着的固定标签与上一块贴太近（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+body{
+  margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1200px 700px at 10% 6%,#2f3d58 0%,transparent 58%),
+    radial-gradient(900px 600px at 92% 94%,#4b2c4e 0%,transparent 62%),
+    linear-gradient(155deg,#12161d,#20262f 55%,#171a20);
+}
+/* ========== 令牌：抄 app 的 ui/src/style.css ========== */
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --sidebar:#eeeef0; --list:#ffffff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#1f8f81; --chip:rgba(0,0,0,.055);
+  --tint-blue:rgba(10,108,255,.10); --sel-blue:rgba(10,108,255,.12); --bar-blue:#0a6cff;
+  --tint-purple:rgba(191,90,242,.12); --sel-purple:rgba(191,90,242,.14); --bar-purple:#bf5af2;
+  --tint-orange:rgba(255,159,10,.14); --sel-orange:rgba(255,159,10,.17); --bar-orange:#ff9f0a;
+  --tint-green:rgba(48,209,88,.13); --sel-green:rgba(48,209,88,.16); --bar-green:#30d158;
+  --tint-pink:rgba(255,55,95,.11); --sel-pink:rgba(255,55,95,.13); --bar-pink:#ff375f;
+  --shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4);
+  --ease:cubic-bezier(.2,.9,.3,1); --d1:110ms; --d2:160ms;
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --sidebar:rgba(38,38,40,.74); --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#3fb6a8; --chip:rgba(255,255,255,.09);
+  --tint-blue:rgba(10,132,255,.20); --sel-blue:rgba(10,132,255,.24); --bar-blue:#0a84ff;
+  --tint-purple:rgba(191,90,242,.20); --sel-purple:rgba(191,90,242,.24); --bar-purple:#bf5af2;
+  --tint-orange:rgba(255,159,10,.20); --sel-orange:rgba(255,159,10,.24); --bar-orange:#ff9f0a;
+  --tint-green:rgba(48,209,88,.18); --sel-green:rgba(48,209,88,.22); --bar-green:#30d158;
+  --tint-pink:rgba(255,55,95,.18); --sel-pink:rgba(255,55,95,.22); --bar-pink:#ff375f;
+  --shadow:0 30px 70px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+}
+.g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
+.shell{width:min(100%,1000px);margin:0 auto;display:flex;flex-direction:column;gap:14px;padding:18px 22px 34px}
+.top{display:flex;align-items:flex-end;gap:12px;color:#fff;flex-wrap:wrap}
+.top h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.2px}
+.top p{margin:3px 0 0;font-size:12px;line-height:1.65;color:rgba(255,255,255,.62);max-width:820px}
+.top .sp{margin-left:auto}
+.tbtn{height:26px;padding:0 10px;border:.5px solid rgba(255,255,255,.22);border-radius:7px;background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:12px;cursor:pointer}
+.tbtn:hover{background:rgba(255,255,255,.16)}
+.ctl{display:flex;align-items:center;gap:10px;color:#fff;font-size:11.5px;flex-wrap:wrap}
+.ctl .lbl{color:rgba(255,255,255,.5)}
+
+/* ========== 侧栏：抄 app 的 ui/src/style.css（行 234–340） ========== */
+.stage{display:flex;gap:86px;align-items:flex-start;flex-wrap:wrap}
+.col{display:flex;flex-direction:column;gap:10px;min-width:0;position:relative}
+.win{width:246px;flex:none;display:flex;border-radius:11px;overflow:hidden;background:var(--bg);box-shadow:var(--shadow);height:300px}
+.sidebar{width:100%;display:flex;flex-direction:column;min-width:0;background:var(--sidebar);backdrop-filter:blur(30px) saturate(170%);-webkit-backdrop-filter:blur(30px) saturate(170%)}
+.sb-top{flex:none;padding:0 12px 8px}
+.lights{height:46px;display:flex;align-items:center;gap:8px;padding-left:74px;position:relative}
+.l{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12);flex:none}
+.l.red{background:#ff5f57}.l.yellow{background:#febc2e}.l.green{background:#28c840}
+.app-name{margin-left:4px;font-size:12px;font-weight:600;letter-spacing:.2px;opacity:.7}
+.wsrow{display:flex;align-items:center;gap:6px;height:32px}
+#wsbar{flex:1;min-width:0;display:flex;align-items:center;gap:16px}
+.ws-inline{flex:0 1 auto;min-width:0;height:22px;display:flex;align-items:center;gap:6px;padding:0 6px}
+.space-dot{position:relative;width:11px;height:11px;flex:none;padding:0;border:0;border-radius:50%;background:var(--c);opacity:.5}
+.space-dot.on{opacity:1}
+.space-dot.on::after{content:'';position:absolute;inset:-4px;border-radius:50%;border:1px solid var(--c)}
+.ws-title{display:flex;align-items:center;justify-content:flex-start;gap:8px;flex:1;min-width:0;height:32px;padding:0 8px;border:0;border-radius:8px;background:transparent;color:var(--text);font-size:14px;font-weight:600;text-align:left}
+.ws-title:hover{background:var(--hover)}
+.ws-name{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-chev{flex:none;margin-left:auto;color:var(--dim)}
+/* 侧栏滚动区就是 app 里那个 #sbnav（.sb-scroll） */
+.sb-scroll{flex:1;overflow:auto;padding:0 10px 10px;position:relative}
+.tabzone{position:relative}
+/* 现状：只有「组块挨着组块」有 8px；单独一行的关着的固定标签是 tabzone 的直接子元素，跟谁都不隔 */
+.col.before .tabgroup + .tabgroup{margin-top:8px}
+.col.after .tabzone > * + *:not(.tab-line){margin-top:8px}
+.tabgroup{display:flex;flex-direction:column;gap:2px}
+.tabzone + .tabzone{margin-top:12px}
+.page-item{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border-radius:8px;font-size:13px;color:var(--text);min-width:0;position:relative;cursor:default;user-select:none}
+.page-item:hover{background:var(--hover)}
+.page-item[data-gc=blue]{--tint:var(--tint-blue);--sel:var(--sel-blue);--bar:var(--bar-blue)}
+.page-item[data-gc=purple]{--tint:var(--tint-purple);--sel:var(--sel-purple);--bar:var(--bar-purple)}
+.page-item[data-gc=orange]{--tint:var(--tint-orange);--sel:var(--sel-orange);--bar:var(--bar-orange)}
+.page-item[data-gc]{background-color:var(--tint)}
+.page-item[data-gc]:hover{background-image:linear-gradient(var(--hover),var(--hover))}
+.page-item.focused[data-gc]{background-image:linear-gradient(var(--sel),var(--sel))}
+.page-item.focused{box-shadow:inset 2.5px 0 0 var(--bar,var(--accent))}
+.page-item.focused .g{color:var(--bar,var(--accent))}
+.page-item .g{flex:none;color:var(--dim)}
+.page-item .nm{flex:1;min-width:0;display:flex;align-items:center;gap:3px;overflow:hidden}
+.page-item .pn{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.pinmark{width:16px;height:16px;flex:none;display:grid;place-items:center;color:var(--dim);opacity:.5}
+.pinmark .g{width:14px;height:14px}
+.pageclose{position:absolute;right:8px;top:50%;transform:translateY(-50%);display:grid;place-items:center;width:15px;height:15px;border:0;border-radius:4px;background:transparent;color:inherit;font-size:12px;line-height:1;opacity:0;padding:0}
+.page-item:hover .pageclose,.page-item.focused .pageclose{opacity:.65}
+.page-item .gkey{flex:none;min-width:0;padding:0 5px;border-radius:4px;border:.5px solid var(--line);color:var(--dim);font:inherit;font-size:11px;font-variant-numeric:tabular-nums;pointer-events:none}
+.page-item:hover .gkey,.page-item.focused .gkey{opacity:0}
+.page-add{display:flex;align-items:center;gap:8px;width:100%;height:32px;margin-top:8px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:var(--text);opacity:.8;font:inherit;font-size:13px;text-align:left;cursor:default}
+.page-add:hover{opacity:1;background:var(--hover)}
+.page-add .g{flex:none;color:var(--accent)}
+.page-add .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.page-add kbd{flex:none;min-width:0;padding:0 5px;border-radius:4px;border:.5px solid var(--line);color:var(--dim);font:inherit;font-size:11px}
+
+/* ========== 原型自己的量具与说明 ========== */
+.ruler{position:absolute;right:-74px;width:68px;border-right:1.5px solid var(--c,var(--accent));pointer-events:none}
+.ruler::before,.ruler::after{content:'';position:absolute;right:0;width:9px;height:1.5px;background:var(--c,var(--accent))}
+.ruler::before{top:0}
+.ruler::after{bottom:0}
+.ruler span{position:absolute;right:13px;top:50%;transform:translateY(-50%);color:var(--c,var(--accent));font-size:11px;font-weight:600;white-space:nowrap}
+.caption{color:#fff;font-size:11.5px;line-height:1.75;max-width:246px}
+.caption b{font-weight:600}
+.caption .tag{display:inline-block;margin-bottom:5px;padding:1px 6px;border-radius:4px;background:rgba(255,255,255,.12);font-size:10.5px;letter-spacing:.3px}
+.caption code,.notes code{font:10.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;padding:0 4px;border-radius:3px;background:rgba(255,255,255,.09);color:rgba(255,255,255,.82)}
+.caption .state{display:block;margin-top:6px;color:rgba(255,255,255,.55)}
+.caption .num{font-size:20px;font-weight:600;letter-spacing:.3px;line-height:1.2}
+.caption .num.bad{color:#ff9f0a}
+.caption .num.ok{color:#30d158}
+.notes{color:rgba(255,255,255,.55);font-size:11.5px;line-height:1.85;border-top:.5px solid rgba(255,255,255,.12);padding-top:12px}
+.notes b{color:rgba(255,255,255,.85);font-weight:600}
+.notes h3{margin:0 0 6px;font-size:12px;color:rgba(255,255,255,.85)}
+.notes ul{margin:0;padding-left:18px}
+.notes li{margin:2px 0}
+.cols2{display:grid;grid-template-columns:1fr 1fr;gap:28px;max-width:900px}
+</style>
+</head>
+<body data-theme="dark">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-pin" viewBox="0 0 16 16"><path d="M5.6 2.6h4.8v1.9l-1 1v2.4l1.7 2.1H3.9l1.7-2.1V5.5l-1-1z"/><path d="M8 9.9v3.5"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></symbol>
+  <symbol id="i-home" viewBox="0 0 16 16"><path d="M2.6 7.6 8 2.8l5.4 4.8"/><path d="M4.2 7v6h7.6V7"/></symbol>
+  <symbol id="i-chevD" viewBox="0 0 16 16"><path d="M3.6 6 8 10.4 12.4 6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
+</defs></svg>
+
+<div class="shell">
+  <div class="top">
+    <div>
+      <h1>关着的固定标签与上一块贴太近（PROTOTYPE）</h1>
+      <p>同一份 DOM、同一批行：<b>左眼看现状，右眼看改法</b>。差别只有一条 CSS——行与行的 8px 现在挂在「组块挨着组块」上，所以<b>单独一行、还没打开的固定标签</b>（Downloads）成了 <code>.tabzone</code> 的直接子元素，跟上面那块之间 0px；一旦点开，它变成自己的组块、拿到 8px，整行往下跳一格，下面的「新建面板区」跟着跳。右边把 8px 挂到 <code>.tabzone &gt; * + *:not(.tab-line)</code>，谁挨着谁都一样，开关标签不再动位置。点 Downloads 那一行或下面的按钮都能开 / 关。</p>
+    </div>
+    <span class="sp"></span>
+    <button class="tbtn" id="theme">切换亮/暗</button>
+  </div>
+
+  <div class="ctl">
+    <button class="tbtn" id="toggle">打开 / 关闭 Downloads</button>
+    <span class="lbl">读数：两行之间实际量到的间距，以及这一行相对上一次渲染移动了多少</span>
+  </div>
+
+  <div class="stage">
+    <div class="col before">
+      <div class="win">
+        <aside class="sidebar">
+          <div class="sb-top">
+            <div class="lights"><i class="l red"></i><i class="l yellow"></i><i class="l green"></i></div>
+            <div class="wsrow"><div id="wsbar"></div></div>
+          </div>
+          <div class="sb-scroll"></div>
+        </aside>
+      </div>
+      <div class="caption"></div>
+    </div>
+
+    <div class="col after">
+      <div class="win">
+        <aside class="sidebar">
+          <div class="sb-top">
+            <div class="lights"><i class="l red"></i><i class="l yellow"></i><i class="l green"></i></div>
+            <div class="wsrow"><div id="wsbar"></div></div>
+          </div>
+          <div class="sb-scroll"></div>
+        </aside>
+      </div>
+      <div class="caption"></div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <div class="cols2">
+      <div>
+        <h3>为什么跳的是「打开 / 关闭」这一下</h3>
+        <ul>
+          <li>点一枚关着的固定标签 → <code>openTab</code> 在活动区后面新建一个只有它的面板区，<b>行序不变</b>，所以位置不动、只换底色——但 <code>renderSidebar</code> 把这行从「<code>.tabzone</code> 的裸子元素」改成了「<code>.tabgroup</code> 的独子」，8px 的间距规则就从「不命中」变成「命中」。</li>
+          <li>同理关掉它（⌘W / ×）时再跳回去一次：0px ↔ 8px，一来一回两下。</li>
+          <li>两枚关着的固定标签挨在一起时，现状是 0px；改法是 8px，读起来仍是「两枚各自独立的入口」。</li>
+        </ul>
+      </div>
+      <div>
+        <h3>改法</h3>
+        <ul>
+          <li><code>style.css</code>：<code>.tabgroup + .tabgroup { margin-top: 8px }</code> → <code>.tabzone &gt; * + *:not(.tab-line) { margin-top: 8px }</code>。间距从「哪种壳挨着哪种壳」变成「这一块跟上一块之间」，与开没开无关。</li>
+          <li>拖拽落点线（<code>.tab-line</code>）是塞在 <code>.tabzone</code> 里的绝对定位辅助元素，用 <code>:not()</code> 排掉，否则那条线会跟着吃 8px 往下错。</li>
+          <li>窄轨浮层（<code>.sb-peek-scroll</code>）自己也有一套 6px 间距，原来那条 <code>.tabgroup + .tabgroup { margin-top: 0 }</code> 跟着换成 <code>.sb-peek-scroll .tabzone &gt; * { margin-top: 0 }</code>，否则浮层里会多出 8px。</li>
+          <li>不动 JS、不动 DOM、不动拖拽（拖拽拿 <code>.tabgroup</code> / <code>.tabzone</code> 当单位，与 margin 无关）。</li>
+        </ul>
+      </div>
+    </div>
+    <div style="margin-top:14px"><b>落点</b>：<code>ui/src/style.css</code>（2 条规则）；<code>docs/prototype/bay-tab-block-gap-prototype.html</code> 本身。</div>
+  </div>
+</div>
+
+<script>
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/* 三枚都是固定标签：qiqiang 与 WorkDoc 开着（各自一块面板区），Downloads 关着。 */
+const PAGES = [
+  { id: 'qiqiang', name: 'qiqiang', icon: 'home', color: 'blue' },
+  { id: 'workdoc', name: 'WorkDoc', icon: 'folder', color: 'purple' },
+  { id: 'downloads', name: 'Downloads', icon: 'folder', color: 'orange' },
+];
+const KEY = { qiqiang: '⌘1', workdoc: '⌘2', downloads: '⌘3' };
+
+let downloadsOpen = false;
+let focus = 'workdoc';
+
+function rowHTML(page, { open, focused }) {
+  const gc = open ? ` data-gc="${page.color}"` : '';
+  const mark = '<span class="pinmark" title="固定标签"><svg class="g"><use href="#i-pin"/></svg></span>';
+  const close = open ? `<button class="pageclose" title="关闭标签 ⌘W">×</button>` : '';
+  const key = open ? `<kbd class="gkey">${KEY[page.id]}</kbd>` : '';
+  return `<div class="page-item${focused ? ' focused' : ''}"${gc} data-id="${page.id}">
+    <span class="g"><svg class="g"><use href="#i-${page.icon}"/></svg></span>
+    <span class="nm"><span class="pn">${esc(page.name)}</span></span>${mark}${close}${key}
+  </div>`;
+}
+
+/* 与 renderSidebar 同一套结构：每块面板区一个 .tabgroup（锚行 + 同组其余行；这里每组只有一行），
+   关着的固定标签是 .tabzone 的裸子元素。 */
+function listHTML() {
+  const rows = PAGES.map((page) => {
+    const open = page.id !== 'downloads' || downloadsOpen;
+    const row = rowHTML(page, { open, focused: open && focus === page.id });
+    return open ? `<div class="tabgroup" data-group="${page.id}">${row}</div>` : row;
+  }).join('');
+  return `<div class="tabzone" data-zone="pin">${rows}</div><div class="tabzone" data-zone="temp"></div>
+    <button class="page-add"><svg class="g"><use href="#i-plus"/></svg><span class="nm">新建面板区</span><kbd>⌘T</kbd></button>`;
+}
+
+function wsbarHTML() {
+  const dots = ['#a855f7', '#3b82f6', '#a855f7'];
+  return `<div class="ws-inline">` +
+    dots.map((c, i) => `<button class="space-dot${i === 2 ? ' on' : ''}" style="--c:${c};opacity:${i === 2 ? 1 : .4}"></button>`).join('') +
+    `</div><button class="ws-title"><span class="ws-name">工作区 3</span><span class="ws-chev"><svg class="g"><use href="#i-chevD"/></svg></span></button>`;
+}
+
+function render() {
+  for (const col of document.querySelectorAll('.col')) {
+    const scroll = col.querySelector('.sb-scroll');
+    const prev = scroll.querySelector('.page-item[data-id="downloads"]');
+    const prevTop = prev ? prev.getBoundingClientRect().top : null;
+    col.querySelector('#wsbar').innerHTML = wsbarHTML();
+    scroll.innerHTML = listHTML();
+    measure(col, scroll, prevTop);
+  }
+  captions();
+}
+
+/* 量具：右侧括号量 WorkDoc 底边到 Downloads 顶边（= 点开这一下要跳的那一格），
+   底下的数字量 Downloads 这一行比上一帧移动了多少。 */
+function measure(col, scroll, prevTop) {
+  const rowOf = (id) => scroll.querySelector(`.page-item[data-id="${id}"]`);
+  const above = rowOf('workdoc').getBoundingClientRect();
+  const below = rowOf('downloads').getBoundingClientRect();
+  const gap = Math.round(below.top - above.bottom);
+  const colRect = col.getBoundingClientRect();
+  let ruler = col.querySelector('.ruler');
+  if (!ruler) {
+    ruler = document.createElement('div');
+    ruler.className = 'ruler';
+    ruler.innerHTML = '<span></span>';
+    col.append(ruler);
+  }
+  ruler.style.top = `${above.bottom - colRect.top}px`;
+  ruler.style.height = `${Math.max(gap, 2)}px`;
+  ruler.style.setProperty('--c', gap === 0 ? '#ff9f0a' : '#30d158');
+  ruler.querySelector('span').textContent = gap === 0 ? '贴住' : `间距 ${gap}px`;
+  col.dataset.gap = String(gap);
+  col.dataset.moved = prevTop === null ? '' : String(Math.round(below.top - prevTop));
+}
+
+function movedHTML(col) {
+  const m = col.dataset.moved;
+  if (m === '') return '<span class="num">—</span><br>首帧，还没有上一帧可比';
+  const n = Number(m);
+  if (n === 0) return '<span class="num ok">0px</span><br>这一行没动';
+  return `<span class="num bad">${n > 0 ? '+' : ''}${n}px</span><br>这一行${n > 0 ? '往下' : '往上'}跳了一格，下面的行一起跟着`;
+}
+
+function captions() {
+  const before = document.querySelector('.col.before');
+  const after = document.querySelector('.col.after');
+  before.querySelector('.caption').innerHTML =
+    `<span class="tag">现状</span>` +
+    (downloadsOpen
+      ? '<b>Downloads 开着：这 8px 是刚跳上来的</b>'
+      : '<b>Downloads 关着：跟上面那块贴住（0px）</b>') +
+    `<span class="state">${movedHTML(before)}</span>` +
+    `<span class="state">${downloadsOpen ? '点 × 关掉：跳回 0px，又掉一格。' : '点开它 → 这行变成自己的组块、拿到 8px，往下跳。'}</span>`;
+  after.querySelector('.caption').innerHTML =
+    '<span class="tag">改法</span><b>8px 挂在「这一块跟上一块」上，与开没开无关</b>' +
+    `<span class="state">${movedHTML(after)}</span>` +
+    `<span class="state">${downloadsOpen ? '现在是开着的。点 × 关掉，位置也不动。' : '点开它：只有底色和 × 变，位置一格都不动。'}</span>`;
+}
+
+function toggleDownloads() {
+  downloadsOpen = !downloadsOpen;
+  focus = downloadsOpen ? 'downloads' : 'workdoc';
+  render();
+}
+
+document.querySelector('.stage').addEventListener('click', (e) => {
+  if (e.target.closest('.page-item[data-id="downloads"]')) toggleDownloads();
+});
+document.getElementById('toggle').addEventListener('click', toggleDownloads);
+document.getElementById('theme').addEventListener('click', () => {
+  const el = document.documentElement;
+  el.dataset.theme = el.dataset.theme === 'dark' ? 'light' : 'dark';
+});
+
+render();
+</script>
+</body>
+</html>

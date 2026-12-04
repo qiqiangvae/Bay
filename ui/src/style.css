@@ -239,10 +239,13 @@ body { transition: color 140ms var(--ease); }
 /* 侧栏标签拖动排序：固定标签一行一枚（锚行连着同组标签算一条）、没有固定标签的面板区一组一块；
    拖动时原位留一块淡掉的占位 */
 .tabzone { position: relative; }
-/* 行内 2、组间 8、固定区与临时区 12：三层留白把「同一面板区 / 不同面板区 / 固定与否」分开。 */
+/* 行内 2、组间 8、固定区与临时区 12：三层留白把「同一面板区 / 不同面板区 / 固定与否」分开。
+   这 8px 挂在「这一块跟上一块」上，不挂在「哪种壳挨着哪种壳」上：关着的固定标签是 .tabzone 的裸子元素
+   （没组色、没 ×），按 .tabgroup + .tabgroup 写它就与上一块贴住 0px，点开变成组块才拿到间距，整行跳一格。
+   拖拽的落点线是绝对定位的辅助元素，不能跟着吃这段间距。 */
 .tabzone + .tabzone { margin-top: 12px; }
 .tabgroup { display: flex; flex-direction: column; gap: 2px; }
-.tabgroup + .tabgroup { margin-top: 8px; }
+.tabzone > * + *:not(.tab-line) { margin-top: 8px; }
 .page-item.tab-src, .tabgroup.tab-src .page-item { opacity: 0.32; }
 .page-item { transition: opacity var(--d1) var(--ease); }
 /* 落点线：2px 强调色，两端各收 2px，左端一枚小圆点。
@@ -446,7 +449,7 @@ html.pane-dragging, html.pane-dragging * { cursor: grabbing; }
 /* 行 32 + 间距 6 与图标块的节拍对齐；展开态的行高也是 32，两处同一套数字 */
 .sb-peek-scroll .page-item, .sb-peek-scroll .page-add { height: 32px; }
 .sb-peek-scroll .tabzone, .sb-peek-scroll .tabgroup { display: flex; flex-direction: column; gap: 6px; }
-.sb-peek-scroll .tabgroup + .tabgroup { margin-top: 0; }
+.sb-peek-scroll .tabzone > * { margin-top: 0; }
 
 /* 悬浮气泡（data-tip，120ms）：窄轨图标贴右侧出名字与路径，撞到窗口右缘就往左翻；工具栏与状态栏控件贴下/上 */
 /* 悬停气泡：和菜单同一套面。深色药丸在亮色窗里是唯一一块不透明黑，比它提示的那个按钮还抢眼。
