@@ -227,7 +227,8 @@ body { transition: color 140ms var(--ease); }
 .ws-title { display: flex; align-items: center; justify-content: flex-start; gap: 8px; flex: 1; min-width: 0; height: 32px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font-size: 14px; font-weight: 600; cursor: default; }
 .ws-title:hover { background: var(--hover); }
 .ws-name { flex: 0 1 auto; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ws-chev { flex: none; color: var(--dim); }
+/* ▾ 顶到标题行最右：名字多长都不跟着名字走，整行仍是同一个工作区菜单按钮 */
+.ws-chev { flex: none; margin-left: auto; color: var(--dim); }
 .sb-scroll { flex: 1; overflow: auto; padding: 0 10px 10px; }
 /* 列表末尾的新建入口：一行标签样式的长按钮，右侧挂它的快捷键 */
 .page-add { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; margin-top: 8px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text); opacity: 0.8; font: inherit; font-size: 13px; text-align: left; cursor: default; }
