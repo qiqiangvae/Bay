@@ -525,7 +525,7 @@ function modeExtension(doc: EditorDoc): Extension {
       holdExtension(),
       cjkDoubleClick(),
       tableField(false),
-      frontMatterField(false),
+      frontMatterField(false, true),
       placeholder(t('开始输入…')),
       editKeymap(doc),
     ];
@@ -795,7 +795,10 @@ function extensionsFor(doc: EditorDoc, pageId: string): Extension[] {
     scrollPastEnd(),
     closeBrackets(),
     ...whitespaceMarks(doc.path),
-    pointerLineField,
+    // 只在实时态用：它让鼠标点下的那一行整行露源码。预览态没这套装饰，留着它只会把
+    // 「点一下正文」误判成一次选中——采集阶段 preventDefault 之后浏览器不给预览态派 click，
+    // 链接点不动。
+    doc.mode === 'live' ? pointerLineField : [],
     highlightSelectionMatches(),
     syntaxHighlighting(DATA_HIGHLIGHT),
     wrapOf.of(wrapExtension()),

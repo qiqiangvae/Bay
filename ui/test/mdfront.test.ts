@@ -16,8 +16,8 @@ function blocks(state: EditorState): { from: number; to: number; block: boolean 
   return out;
 }
 
-const stateAt = (cursor: number, rendered: boolean): EditorState =>
-  EditorState.create({ doc: DOC, selection: { anchor: cursor }, extensions: [frontMatterField(rendered)] });
+const stateAt = (cursor: number, rendered: boolean, slack = false): EditorState =>
+  EditorState.create({ doc: DOC, selection: { anchor: cursor }, extensions: [frontMatterField(rendered, slack)] });
 
 describe('frontMatterField', () => {
   it('预览态整块换成一张卡片（含四个 `---` 行与中间两行）', () => {
@@ -31,6 +31,11 @@ describe('frontMatterField', () => {
 
   it('实时态光标挪到正文里就把卡片换回来', () => {
     expect(blocks(stateAt(DOC.length, false))).toHaveLength(1);
+  });
+
+  it('实时态：点卡片时被吸到卡片下一行（空行）的光标也算在里面，不翻成源码', () => {
+    expect(blocks(stateAt(DOC.indexOf('\n\n') + 1, false, true))).toEqual([]);
+    expect(blocks(stateAt(DOC.indexOf('\n\n') + 2, false, true))).toHaveLength(1);
   });
 
   it('没有 front matter 的文件不装饰', () => {
