@@ -234,6 +234,8 @@ export type Store = {
   fontFamily: string;
   /** 固定标签第二块（当前路径）的缩写方式。 */
   pinPathStyle: PinPathStyle;
+  /** 固定标签漂走后隐去固定名称：漂移行只留当前路径，不排「名称 | 路径」。 */
+  pinHideDriftName: boolean;
   conflict: ConflictPolicy;
   /** Agent 的启动命令；空串＝未配置。从 DMG / 访达启动时 PATH 里没有 nvm / homebrew，所以可以填绝对路径。 */
   agentCommand: string;
@@ -329,6 +331,7 @@ export const PREF_DEFAULTS = {
   listColumnHidden: ['ctime', 'ext'],
   fontFamily: '',
   pinPathStyle: 'fold',
+  pinHideDriftName: false,
   conflict: 'ask',
   agentCommand: '',
   translateLang: 'zh-Hans',
@@ -690,6 +693,7 @@ export function serializeState() {
     listColumnHidden: store.listColumnHidden,
     fontFamily: store.fontFamily,
     pinPathStyle: store.pinPathStyle,
+    pinHideDriftName: store.pinHideDriftName,
     conflict: store.conflict,
     agentCommand: store.agentCommand,
     translateLang: store.translateLang,
@@ -997,6 +1001,7 @@ export function restorePrefs(raw: unknown): boolean {
   store.listColumnHidden = cleanColumnHidden(data.listColumnHidden);
   store.fontFamily = typeof data.fontFamily === 'string' ? cleanFontFamily(data.fontFamily) : '';
   store.pinPathStyle = pick(PIN_PATH_STYLES, data.pinPathStyle, 'fold');
+  store.pinHideDriftName = data.pinHideDriftName === true;
   store.conflict = pick(CONFLICT_POLICIES, data.conflict, 'ask');
   store.agentCommand = cleanCommand(data.agentCommand);
   store.visited = parseVisited(data.visited);

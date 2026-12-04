@@ -341,6 +341,7 @@ describe('各模块内容', () => {
     const html = settings.settingsPaneHTML('p_settings');
     expect(html).toContain('data-toggle="railStart"');
     expect(html).toContain('data-set="pinPathStyle"');
+    expect(html).toContain('data-toggle="pinHideDriftName"');
     for (const key of ['locCloud', 'locHome', 'locApps', 'locNetwork', 'locVolumes', 'locTrash']) {
       expect(html).toContain(`data-toggle="${key}"`);
     }

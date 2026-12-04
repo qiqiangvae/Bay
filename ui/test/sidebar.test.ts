@@ -363,6 +363,29 @@ describe('侧栏固定标签文案', () => {
     expect(homeRow.slice(0, homeRow.indexOf('</div>'))).not.toContain('class="psep');
   });
 
+  it('打开「漂走后隐去固定名称」：漂移行只剩当前路径，固定名称与竖线都不画', () => {
+    const w = makeWorkspace('测试', 'blue', ['/Users/test', '/Users/test/Projects']);
+    state.store.workspaces = [w];
+    state.store.wsIndex = 0;
+    state.store.pinHideDriftName = true;
+    const projects = w.pages[1];
+    projects.pinName = '工作';
+    openTab(w, projects.id);
+    projects.path = '/Users/test/Projects/merchant-site/2026-q4/design';
+    sidebar.renderSidebar();
+    const html = nav();
+    const row = html.slice(html.indexOf(`data-page="${projects.id}"`));
+    const projectRow = row.slice(0, row.indexOf('</div>'));
+    expect(projectRow).not.toContain('class="pn"');
+    expect(projectRow).not.toContain('class="psep');
+    expect(projectRow).toContain('class="pa">~/…/2026-q4/design');
+    // 提示里照旧写全固定名称与固定路径。
+    expect(projectRow).toContain('工作 — ~/Projects');
+    // 停在固定路径的行照常显示名字。
+    const homeRow = html.slice(html.indexOf(`data-page="${w.pages[0].id}"`));
+    expect(homeRow.slice(0, homeRow.indexOf('</div>'))).toContain('class="pn"');
+  });
+
   it('关闭的固定标签不上色、没有关闭按钮，只剩固定名称', () => {
     const w = makeWorkspace('测试', 'blue', ['/Users/test', '/Users/test/Projects']);
     state.store.workspaces = [w];

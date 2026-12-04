@@ -102,6 +102,8 @@ const en: Record<string, string | [string, string]> = {
   '启动时只留一条窄轨；⌘S 随时展开。': 'Starts as a narrow rail; expand anytime with ⌘S.',
   '固定标签的路径': 'Pinned Tab Path',
   '固定标签第二行怎么显示长路径。': 'How the long path on a pinned tab’s second line is shown.',
+  '漂走后隐去固定名称': 'Hide the Pinned Name When Drifted',
+  '固定标签逛到别的目录时只显示当前路径，不再排「固定名称 | 路径」。': 'A pinned tab that wanders to another folder shows only the current path instead of “Pinned Name | Path”.',
   '中间折叠': 'Fold in Middle',
   '逐段首字母': 'Initials per Segment',
   '末尾省略': 'Ellipsis at End',
