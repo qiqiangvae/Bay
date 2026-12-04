@@ -64,6 +64,18 @@ body {
   --row-h: 28px; --list-fs: 12.5px; --list-fw: 500;
   /* 全应用只用这一条缓动、两档时长：反馈（悬停 / 按压 / 淡入淡出）用 --d1，进出与落位用 --d2。 */
   --ease: cubic-bezier(0.2, 0.9, 0.3, 1); --d1: 110ms; --d2: 160ms;
+  /* 浮层（菜单 / 气泡 / ⇧⇧ / 抽屉 / 模态卡 / toast）共用一套：面 + 发丝边 + 三档影。
+     影分两层——贴边影把那片面从底下托住，环境影交代浮多高；按「浮多高」取档，不按元素逐个调。
+     三套皮肤只换面（--float）、边（--rim）和顶上那道光（--lit），影不动。 */
+  --float: #ffffff;
+  --rim: rgba(0, 0, 0, 0.10);
+  --lit: inset 0 0.5px 0 rgba(255, 255, 255, 0);
+  --scrim: rgba(0, 0, 0, 0.38);
+  --sh-pop: 0 1px 2px -1px rgba(0, 0, 0, 0.18), 0 9px 22px -8px rgba(0, 0, 0, 0.26);
+  --sh-sheet: 0 2px 6px -2px rgba(0, 0, 0, 0.18), 0 18px 44px -16px rgba(0, 0, 0, 0.32);
+  --sh-modal: 0 3px 9px -3px rgba(0, 0, 0, 0.18), 0 30px 68px -28px rgba(0, 0, 0, 0.44);
+  --sh-tip: 0 1px 2px -1px rgba(0, 0, 0, 0.18), 0 6px 16px -6px rgba(0, 0, 0, 0.24);
+  --sh-toast: 0 2px 6px -2px rgba(0, 0, 0, 0.18), 0 12px 30px -10px rgba(0, 0, 0, 0.26);
   --list-ff: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
   /* 行间区分：偶数行（索引 1、3…）的浅底色 */
   --row-alt: rgba(0, 0, 0, 0.032);
@@ -104,6 +116,17 @@ body {
     --tint-pink: rgba(255, 55, 95, 0.18); --sel-pink: rgba(255, 55, 95, 0.22);
     --seg-on: rgba(255, 255, 255, 0.22); --seg-fill: rgba(255, 255, 255, 0.12); --switch-off: rgba(255, 255, 255, 0.18);
     --veil: rgba(0, 0, 0, var(--pane-dim-dark));
+    /* 暗色下浮层要浮起来，先得比它底下的页面亮一档（页身 #242426，浮层 #2c2c2e）：
+       黑影在这层底子上留不下痕迹，面往上提一档、再加一道浅发丝边，高度才立得住。 */
+    --float: #2c2c2e;
+    --rim: rgba(255, 255, 255, 0.13);
+    --lit: inset 0 0.5px 0 rgba(255, 255, 255, 0.06);
+    --scrim: rgba(0, 0, 0, 0.52);
+    --sh-pop: 0 1px 2px -1px rgba(0, 0, 0, 0.5), 0 8px 20px -8px rgba(0, 0, 0, 0.5);
+    --sh-sheet: 0 2px 6px -2px rgba(0, 0, 0, 0.5), 0 18px 44px -16px rgba(0, 0, 0, 0.55);
+    --sh-modal: 0 3px 9px -3px rgba(0, 0, 0, 0.55), 0 30px 68px -28px rgba(0, 0, 0, 0.6);
+    --sh-tip: 0 1px 2px -1px rgba(0, 0, 0, 0.55), 0 6px 16px -6px rgba(0, 0, 0, 0.5);
+    --sh-toast: 0 2px 6px -2px rgba(0, 0, 0, 0.5), 0 12px 30px -10px rgba(0, 0, 0, 0.5);
   }
 }
 /* 显式主题：与系统外观解耦，设置里的「主题」写 data-theme */
@@ -146,6 +169,16 @@ body {
   --seg-on: rgba(255, 255, 255, 0.22); --seg-fill: rgba(255, 255, 255, 0.12); --switch-off: rgba(255, 255, 255, 0.18);
   --row-alt: rgba(255, 255, 255, 0.045);
   --veil: rgba(0, 0, 0, var(--pane-dim-dark));
+  /* 浮层在暗色下往上提一档（理由见上面的媒体查询块） */
+  --float: #2c2c2e;
+  --rim: rgba(255, 255, 255, 0.13);
+  --lit: inset 0 0.5px 0 rgba(255, 255, 255, 0.06);
+  --scrim: rgba(0, 0, 0, 0.52);
+  --sh-pop: 0 1px 2px -1px rgba(0, 0, 0, 0.5), 0 8px 20px -8px rgba(0, 0, 0, 0.5);
+  --sh-sheet: 0 2px 6px -2px rgba(0, 0, 0, 0.5), 0 18px 44px -16px rgba(0, 0, 0, 0.55);
+  --sh-modal: 0 3px 9px -3px rgba(0, 0, 0, 0.55), 0 30px 68px -28px rgba(0, 0, 0, 0.6);
+  --sh-tip: 0 1px 2px -1px rgba(0, 0, 0, 0.55), 0 6px 16px -6px rgba(0, 0, 0, 0.5);
+  --sh-toast: 0 2px 6px -2px rgba(0, 0, 0, 0.5), 0 12px 30px -10px rgba(0, 0, 0, 0.5);
 }
 /* ===== 换肤 / 换明暗的软着陆 =====
    主题是翻一次 data-theme / data-skin 全量改写令牌的，窗口材质那层由系统换（补不了）。
@@ -209,7 +242,8 @@ body { transition: color 140ms var(--ease); }
 .ws-title { display: flex; align-items: center; justify-content: flex-start; gap: 8px; flex: 1; min-width: 0; height: 32px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font-size: 14px; font-weight: 600; cursor: default; }
 .ws-title:hover { background: var(--hover); }
 .ws-name { flex: 0 1 auto; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ws-chev { flex: none; color: var(--dim); }
+/* ▾ 顶到标题行最右：名字多长都不跟着名字走，整行仍是同一个工作区菜单按钮 */
+.ws-chev { flex: none; margin-left: auto; color: var(--dim); }
 .sb-scroll { flex: 1; overflow: auto; padding: 0 10px 10px; }
 /* 列表末尾的新建入口：一行标签样式的长按钮，右侧挂它的快捷键 */
 .page-add { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; margin-top: 8px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text); opacity: 0.8; font: inherit; font-size: 13px; text-align: left; cursor: default; }
@@ -244,6 +278,34 @@ body { transition: color 140ms var(--ease); }
 .tab-ghost.blocked { opacity: 0.55; filter: saturate(0.4); box-shadow: 0 0 0 1.5px rgba(215, 0, 21, 0.7), 0 10px 22px rgba(0, 0, 0, 0.2); }
 .tab-ghost.blocked::after { content: "不能跨区"; position: absolute; left: 6px; top: 50%; transform: translateY(-50%); height: 16px; padding: 0 5px; border-radius: 4px; font-size: 10px; line-height: 16px; color: #fff; background: rgba(215, 0, 21, 0.95); }
 body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
+/* 面板头拖动：来源淡到与侧栏标签源同一档；落点预览先给那半块，松手才真改树。 */
+html.pane-dragging, html.pane-dragging * { cursor: grabbing; }
+.pane.pane-src { opacity: 0.32; }
+.pghost {
+  position: fixed; left: 0; top: 0; z-index: 60; pointer-events: none;
+  display: flex; align-items: center; gap: 7px; height: 26px; max-width: 260px; padding: 0 10px;
+  border-radius: 8px; background: var(--bg); color: var(--text); font-size: 12.5px;
+  box-shadow: 0 12px 28px rgba(0, 0, 0, 0.22), 0 2px 6px rgba(0, 0, 0, 0.1), 0 0 0 0.5px rgba(0, 0, 0, 0.14);
+  opacity: 0; transform-origin: top left; transition: opacity var(--d1) var(--ease), filter var(--d1) var(--ease);
+}
+.pghost.on { opacity: 1; }
+.pghost.blocked { filter: saturate(0.15); opacity: 0.55; }
+.pghost .pg-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dz {
+  position: absolute; z-index: 4; border-radius: 7px; pointer-events: none;
+  background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent);
+  display: grid; place-items: center; opacity: 0; transition: opacity var(--d1) var(--ease);
+}
+.dz.on { opacity: 1; }
+.dz span {
+  height: 19px; padding: 0 7px; border-radius: 5px; font-size: 11px; font-weight: 500; line-height: 19px;
+  color: var(--accent); background: var(--bg); box-shadow: inset 0 0 0 0.5px var(--accent-soft);
+}
+.dz.center { inset: 5px; }
+.dz.left { left: 5px; top: 5px; bottom: 5px; width: calc(50% - 8px); }
+.dz.right { right: 5px; top: 5px; bottom: 5px; width: calc(50% - 8px); }
+.dz.top { top: 5px; left: 5px; right: 5px; height: calc(50% - 8px); }
+.dz.bottom { bottom: 5px; left: 5px; right: 5px; height: calc(50% - 8px); }
 .page-item { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: 8px; font-size: 13px; color: var(--text); min-width: 0; position: relative; }
 .page-item:hover { background: var(--hover); }
 /* 面板区颜色只落成行底色；选中再把底色升一档、左缘加一条组色边，不整行反白 */
@@ -281,8 +343,9 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
   .page-item:not(:has(.gkey)) .pinmark { transition: opacity var(--d1) var(--ease); }
   .page-item:not(:has(.gkey)):hover .pinmark, .page-item:not(:has(.gkey)).focused .pinmark { opacity: 0; }
 }
-/* 面板区组号：每组第一行行尾，样式与「新建面板区 ⌘T」同款；编号永远贴右缘，× 出现时排在它左边 */
-.page-item .gkey { flex: none; min-width: 0; padding: 0 5px; border-radius: 4px; border: 0.5px solid var(--line); color: var(--dim); font: inherit; font-size: 11px; font-variant-numeric: tabular-nums; }
+/* 面板区组号：每组第一行行尾，样式与「新建面板区 ⌘T」同款；编号永远贴右缘，× 出现时排在它左边。
+   它只是提示，不接点击：排在 × 后面的一枚会把 × 的命中区整块盖掉（不是不吃点击的装饰）。 */
+.page-item .gkey { flex: none; min-width: 0; padding: 0 5px; border-radius: 4px; border: 0.5px solid var(--line); color: var(--dim); font: inherit; font-size: 11px; font-variant-numeric: tabular-nums; pointer-events: none; }
 /* 固定标记：只画在有组色的固定行上——关着的固定行没有组色，本来就能认 */
 .pinmark { width: 16px; height: 16px; flex: none; display: grid; place-items: center; color: var(--dim); opacity: 0.5; }
 .pinmark .g { width: 14px; height: 14px; }
@@ -401,12 +464,14 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .sb-peek-scroll .tabgroup + .tabgroup { margin-top: 0; }
 
 /* 悬浮气泡（data-tip，120ms）：窄轨图标贴右侧出名字与路径，撞到窗口右缘就往左翻；工具栏与状态栏控件贴下/上 */
-.rtip { position: fixed; z-index: 95; max-width: 280px; padding: 5px 9px; border-radius: 6px; background: rgba(32, 32, 34, 0.93); color: #fff; font-size: 11.5px; line-height: 1.4; box-shadow: 0 8px 22px rgba(0, 0, 0, 0.3); pointer-events: none; opacity: 0; transform: translate(var(--tx, 0px), var(--ty, -50%)) scale(0.985); transition: opacity 0.09s ease, transform 0.09s ease; }
+/* 悬停气泡：和菜单同一套面。深色药丸在亮色窗里是唯一一块不透明黑，比它提示的那个按钮还抢眼。
+   入场从按钮那一侧长出（.below 从上缘、.above 从下缘），不是原地放大。 */
+.rtip { position: fixed; z-index: 95; max-width: 280px; padding: 5px 9px; border-radius: 7px; background: var(--float); color: var(--text); font-size: 11.5px; line-height: 1.4; box-shadow: var(--sh-tip), 0 0 0 0.5px var(--rim), var(--lit); pointer-events: none; opacity: 0; transform: translate(var(--tx, 0px), var(--ty, -50%)) scale(0.985); transform-origin: 50% 0; transition: opacity 0.09s var(--ease), transform 0.09s var(--ease); }
 .rtip.on { opacity: 1; transform: translate(var(--tx, 0px), var(--ty, -50%)) scale(1); }
 .rtip.below { --tx: -50%; --ty: 0px; }
-.rtip.above { --tx: -50%; --ty: -100%; }
+.rtip.above { --tx: -50%; --ty: -100%; transform-origin: 50% 100%; }
 .rtip .rt { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rtip .rs { display: block; margin-top: 1px; color: rgba(255, 255, 255, 0.6); font-size: 10.5px; }
+.rtip .rs { display: block; margin-top: 1px; color: var(--dim); font-size: 10.5px; }
 .rtip .rs[hidden] { display: none; }
 
 /* ========== 主区域 ========== */
@@ -424,10 +489,6 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 .wt:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .wt[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
 .wt .g { width: 19px; height: 19px; }
-/* 文字型工具键（保存 / 格式化 / 大纲 / 演示 / 导出… / 新会话）：宽度由文案定。
-   编辑页与结果页的几个动作没有现成图标，写汉字比硬造一枚更好认。 */
-.wtoolbar .wt.text { width: auto; display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; font-size: 12px; white-space: nowrap; }
-.wtoolbar .wt.text .g { width: 15px; height: 15px; }
 .wt.chev { display: flex; align-items: center; justify-content: center; gap: 1px; width: auto; padding: 0 6px; }
 .wt.chev .g:last-child { width: 12px; height: 12px; opacity: 0.65; }
 /* 手动刷新的图标转起来：动效时长由 main.ts 管（至少 320ms），这里只管转 */
@@ -474,15 +535,15 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 @container (max-width: 892px) { .tg[data-g="open"] { display: none; } }
 @container (max-width: 772px) {
   .wtoolbar [data-wact="sort"], .wtoolbar [data-wact="hidden"], .wtoolbar [data-wact="inspector"] { display: none; }
-  /* 编辑页的演示与大纲在这一档让位：面板菜单与 ⌘⇧P 都还在。 */
-  .wtoolbar .wt[data-g="ed-extra"] { display: none; }
 }
 /* 视图分段也收掉（显示方式在面板菜单里）：显示组只剩刷新 */
 @container (max-width: 672px) {
   .tg[data-g="view"] .seg.inbar { display: none; }
-  /* 编辑页第二个让位的是格式化：保存与三态先留着。 */
-  .wtoolbar .wt[data-g="ed-format"] { display: none; }
 }
+/* 编辑页整条只有七枚图标键，跟目录页不在一个量级，所以自己一档：
+   紧凑档（容器 ≤700，键收到 30、组内收缝）下全摆开要 584 的内容宽，去掉大纲·演示要 522——按实测值各留 4px 余量。 */
+@container (max-width: 588px) { .wtoolbar .wt[data-g="ed-extra"] { display: none; } }
+@container (max-width: 526px) { .wtoolbar .wt[data-g="ed-format"] { display: none; } }
 @container (max-width: 572px) {
   /* 再窄就不要身份名了：文件名 / 页名在面板头与状态区仍然读得到。 */
   .wtoolbar .tb-ctx { display: none; }
@@ -496,6 +557,9 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 @container (max-width: 816px) { .win.rail [data-wact="sort"], .win.rail [data-wact="hidden"], .win.rail [data-wact="inspector"] { display: none; } }
 @container (max-width: 716px) { .win.rail .tg[data-g="view"] .seg.inbar { display: none; } }
 @container (max-width: 576px) { .win.rail .tg[data-g="file"] { display: none; } }
+/* 编辑页那两枚在收起态同样顺延 44。 */
+@container (max-width: 632px) { .win.rail .wt[data-g="ed-extra"] { display: none; } }
+@container (max-width: 570px) { .win.rail .wt[data-g="ed-format"] { display: none; } }
 /* 面板区铺满：面板不再是浮在 chrome 上的圆角卡片，顶边直接顶到工具栏下沿、左右贴到侧栏与窗口边缘，
    四角由窗口自身的圆角去裁。分栏之间那条 6px 的缝就是拖拽手柄（.grip），露的是 .panes 的底色。 */
 .panes { flex: 1; min-height: 0; display: flex; padding: 0; background: var(--bg); }
@@ -504,6 +568,14 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 /* 列宽变量必须在面板自己身上展开：--cols 若留在 :root，var(--c-mtime) 会在 :root 就替换掉，
    拖过列宽的面板写在自己内联的 --c-mtime 永远进不来。真正的 --cols 由 panes.ts 按列项拼好写进面板。 */
 .pane { --cols: minmax(170px, 1fr) var(--c-mtime) var(--c-size) var(--c-kind); }
+/* 面板里藏了它自己的宽度：窄到三条列加起来都装不下时自己收列（先收大小、再收修改日期），
+   否则表头和行会横向溢出，再把右边多出来的那一截裁掉。设置里改过的列宽照旧生效。 */
+@container (max-width: 360px) {
+  .head, .rows { --cols: minmax(110px, 1fr) var(--c-mtime); }
+}
+@container (max-width: 250px) {
+  .head, .rows { --cols: minmax(80px, 1fr); }
+}
 /* 焦点不再画线，改成一整面的亮度差：非焦点那块整体压一档（连字一起压），焦点那块是基准。
    压一档比压内容稳——只淡字的话，空列表、设置页这种没几行字的板块几乎看不出焦点在哪；
    也比描边稳——0.5px 的发丝线在 2x 下要跟相邻那块共用一条边，看着像「多出来一根线」。
@@ -655,6 +727,12 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 /* 面板类名不能叫 doc：正文容器就是 .doc（max-width 640），同名会把整块面板也卡到 640 宽。 */
 .pane.docpage .setbody { padding: 14px 26px 40px; container: none; }
 .docnav { width: 148px; flex: none; min-height: 0; padding: 10px 9px 12px; overflow: auto; background: var(--bg); border-right: 0.5px solid var(--line); }
+/* 换篇的分段控件：占索引第一行，换篇时它不挪，下面那撮目录条目跟着换。 */
+.doccut { display: flex; gap: 1px; padding: 1px; margin: 0 0 8px; border-radius: 7px; background: var(--chip); }
+.doccut button { flex: 1; min-width: 0; height: 22px; padding: 0 4px; border: 0; border-radius: 6px; background: transparent; color: var(--dim); font: inherit; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.doccut button:hover { color: var(--text); }
+.doccut button.on { background: var(--bg); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
+.doccut button:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 .docnav a { display: flex; align-items: center; height: 26px; padding: 0 8px; border-radius: 6px; color: var(--text); font-size: 11.5px; text-decoration: none; }
 .docnav a span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .docnav a:hover { background: var(--hover); }
@@ -909,7 +987,7 @@ body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 
 /* ===== 命令表：输入框里打 `/` 时铺在对话区底部 ===== */
 /* 显隐走 visibility + opacity，不用 display：这张表是随打字重画的，display 一切换就会闪。 */
-.slash { position: absolute; left: 12px; right: 12px; bottom: 8px; z-index: 6; display: flex; flex-direction: column; gap: 1px; padding: 5px; border: 0.5px solid var(--line); border-radius: 10px; background: var(--list); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.3); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--d1) var(--ease), visibility var(--d1); }
+.slash { position: absolute; left: 12px; right: 12px; bottom: 8px; z-index: 6; display: flex; flex-direction: column; gap: 1px; padding: 5px; border-radius: 10px; background: var(--float); box-shadow: var(--sh-pop), 0 0 0 0.5px var(--rim), var(--lit); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--d1) var(--ease), visibility var(--d1); }
 .slash:not([hidden]) { opacity: 1; visibility: visible; pointer-events: auto; }
 .slash .row2 { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 12px; text-align: left; cursor: default; }
 .slash .row2 code { flex: none; color: var(--accent-sel); font: 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; }
@@ -933,6 +1011,9 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .navbtn:hover { background: var(--hover); color: var(--text); }
 .navbtn:disabled { opacity: 0.28; }
 .crumbs { display: flex; align-items: center; gap: 1px; overflow: hidden; min-width: 0; }
+/* 面板头那条抓手：宽面板吃掉全部空余，窄面板硬扛 24px（挤掉的是面包屑与右端按钮，不是它），
+   所以任何宽度下面板都拖得动。不加可见把手——22px 正好是窄面板最缺的那段。 */
+.hfill { flex: 1 1 auto; min-width: 24px; align-self: stretch; min-height: 10px; cursor: grab; }
 .crumb { display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; color: var(--dim); font-size: 12px; white-space: nowrap; overflow: hidden; max-width: 220px; cursor: default; }
 .crumb:hover { background: var(--hover); color: var(--text); }
 .crumb.cur { color: var(--text); font-weight: 500; }
@@ -1097,6 +1178,11 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .status .opbar.indet i { width: 34%; animation: op-slide 1.15s ease-in-out infinite; }
 @keyframes op-slide { from { transform: translateX(-110%); } to { transform: translateX(310%); } }
 @media (prefers-reduced-motion: reduce) { .spin, .status .opbar.indet i { animation: none; } .status .opbar.indet i { width: 100%; opacity: 0.45; } }
+/* 浮层的入场位移 / 缩放与出场收势在减弱动态时全部去掉，只剩极短的一次淡入淡出。 */
+@media (prefers-reduced-motion: reduce) {
+  .overlay, .palette, .pal, .card, .menu, .keypop, .drawer, .toast, .rtip, .fontpop { animation: none !important; }
+  .overlay, .palette, .pal, .card, .menu, .keypop, .drawer, .toast, .rtip, .slash { transition-duration: 1ms !important; }
+}
 .status .opcancel { border: 0; background: transparent; color: var(--dim); font-size: 11px; padding: 0 2px; cursor: default; }
 .status .opcancel:hover { color: var(--text); }
 /* 收起上下栏：两栏一起让位，面板区吃满窗口 */
@@ -1229,7 +1315,7 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .fontcaret:hover { background: var(--hover); color: var(--text); }
 .fontwarn { font-size: 10.5px; color: #b25f00; }
 :root[data-theme="dark"] .fontwarn { color: #ffb340; }
-.fontpop { position: fixed; z-index: 96; display: flex; flex-direction: column; max-height: 302px; min-width: 0; padding: 4px; border-radius: 8px; background: var(--list); border: 0.5px solid var(--line); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.3); }
+.fontpop { position: fixed; z-index: 96; display: flex; flex-direction: column; max-height: 302px; min-width: 0; padding: 4px; border-radius: 8px; background: var(--float); box-shadow: var(--sh-pop), 0 0 0 0.5px var(--rim), var(--lit); animation: menuIn var(--d2) var(--ease); transform-origin: 50% 0; }
 .fontpop[hidden] { display: none; }
 .fsearch { display: flex; align-items: center; gap: 5px; height: 26px; margin: 2px 2px 4px; padding: 0 8px; border-radius: 6px; background: var(--chip); color: var(--dim); }
 .fsearch:focus-within { box-shadow: 0 0 0 1px var(--accent); }
@@ -1415,9 +1501,14 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 /* ========== 浮层 ========== */
 .menuroot { position: fixed; inset: 0; z-index: 90; display: none; pointer-events: none; }
 .menuroot.on { display: block; }
-/* 菜单是每次现建的，所以入场用 animation（没有「上一帧」可过渡）；子菜单跟着同一套，不用另写。 */
-.menu { position: absolute; pointer-events: auto; min-width: 206px; max-width: 340px; max-height: calc(100vh - 12px); overflow: auto; padding: 4px; border-radius: 8px; background: var(--list); border: 0.5px solid var(--line); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.3); animation: menuIn var(--d1) var(--ease); }
-@keyframes menuIn { from { opacity: 0; transform: translateY(-4px) scale(0.985); } }
+/* 菜单是每次现建的，所以入场用 animation（没有「上一帧」可过渡）；子菜单跟着同一套，不用另写。
+   入场不带 fill-mode：带了动画结束后仍在生效，出场那一下的 transition 就转不动。
+   方向靠 --ox / --oy：原点是光标落在这张菜单里的位置（menus.ts 写），贴着窗口上缘就从上边长、
+   贴着下缘翻上去就从下边长、子菜单往左翻就从右缘长——不再一律「从上方掉下来」。 */
+.menu { position: absolute; pointer-events: auto; min-width: 206px; max-width: 340px; max-height: calc(100vh - 12px); overflow: auto; padding: 4px; border-radius: 8px; background: var(--float); box-shadow: var(--sh-pop), 0 0 0 0.5px var(--rim), var(--lit); animation: menuIn var(--d2) var(--ease); transform-origin: var(--ox, 50%) var(--oy, 0); }
+/* 收盘：先收起焦点与层级（menus.ts 立刻把 levels 清空），这一层只负责收 110ms 再拆 DOM。 */
+.menu.closing { animation: none; opacity: 0; transform: scale(0.97); transition: opacity var(--d1) var(--ease), transform var(--d1) var(--ease); pointer-events: none; }
+@keyframes menuIn { from { opacity: 0; transform: scale(0.965); } }
 .mi { display: flex; align-items: center; gap: 7px; height: 25px; padding: 0 8px; border-radius: 5px; font-size: 12.5px; color: var(--text); white-space: nowrap; cursor: default; }
 .mi .lb { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .mi .ck { flex: none; width: 10px; font-size: 11px; text-align: center; }
@@ -1435,8 +1526,9 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .mi.dis { opacity: 0.35; }
 .mi.dis[data-focus] { background: transparent; color: var(--text); }
 .msep { height: 0.5px; margin: 4px 6px; background: var(--line); }
-/* 编辑页快捷键速查：跟着菜单的观感走，浮在面板上，不占布局。 */
-.keypop { position: fixed; z-index: 91; width: 318px; border-radius: 10px; background: var(--list); border: 0.5px solid var(--line); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.3); overflow: hidden; animation: menuIn var(--d1) var(--ease); }
+/* 编辑页快捷键速查：跟着菜单的观感走，浮在面板上，不占布局。开在右下角那枚「?」上面，所以从右下角长。 */
+.keypop { position: fixed; z-index: 91; width: 318px; border-radius: 10px; background: var(--float); box-shadow: var(--sh-pop), 0 0 0 0.5px var(--rim), var(--lit); overflow: hidden; animation: menuIn var(--d2) var(--ease); transform-origin: 100% 100%; }
+.keypop.closing { animation: none; opacity: 0; transform: scale(0.97); transition: opacity var(--d1) var(--ease), transform var(--d1) var(--ease); }
 .keypop .kph { display: flex; align-items: center; padding: 8px 12px; font-size: 11px; font-weight: 600; color: var(--dim); background: var(--bg-head); border-bottom: 0.5px solid var(--line); }
 .keypop .kpr { margin-left: auto; font-weight: 400; font-size: 10.5px; color: var(--dim); }
 .keypop .kb { max-height: min(520px, calc(100vh - 120px)); overflow: auto; padding: 3px 0 6px; }
@@ -1446,19 +1538,24 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .keypop .kr kbd { flex: none; margin-left: 12px; background: var(--chip); color: var(--dim); }
 .keypop .kpf { padding: 7px 12px; border-top: 0.5px solid var(--line); color: var(--dim); font-size: 10.5px; line-height: 1.5; }
 .keypop:focus { outline: none; }
-.toast { position: fixed; left: 50%; bottom: 44px; transform: translateX(-50%) translateY(6px); display: flex; align-items: center; gap: 10px; padding: 7px 14px; border-radius: 8px; background: rgba(28, 28, 30, 0.94); color: #fff; font-size: 12px; opacity: 0; transition: opacity 0.18s var(--ease), transform 0.18s var(--ease); pointer-events: none; z-index: 95; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); max-width: 70vw; }
-.toast.on { opacity: 1; transform: translateX(-50%) translateY(0); }
+/* toast 也是一层浮层：跟菜单同一套面、发丝边和影。原来是块不透明黑药丸，在亮色窗里是唯一一块
+   深色，比要传达的那条消息本身还抢眼；撤销键从「白色半透明块」换成强调色的淡底。 */
+.toast { position: fixed; left: 50%; bottom: 44px; transform: translateX(-50%) translateY(6px); display: flex; align-items: center; gap: 10px; padding: 6px 12px; border-radius: 8px; background: var(--float); color: var(--text); font-size: 12px; opacity: 0; transition: opacity var(--d1) var(--ease), transform var(--d1) var(--ease); pointer-events: none; z-index: 95; box-shadow: var(--sh-toast), 0 0 0 0.5px var(--rim), var(--lit); max-width: 70vw; }
+.toast.on { opacity: 1; transform: translateX(-50%) translateY(0); transition: opacity var(--d2) var(--ease), transform var(--d2) var(--ease); }
 .toast-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.toast-act { pointer-events: auto; border: 0; border-radius: 5px; padding: 2px 8px; background: rgba(255, 255, 255, 0.18); color: #fff; font: inherit; font-size: 11.5px; cursor: pointer; }
-.toast-act:hover { background: rgba(255, 255, 255, 0.3); }
+.toast-act { pointer-events: auto; border: 0; border-radius: 6px; height: 22px; padding: 0 9px; background: var(--accent-soft); color: var(--accent-ink); font: inherit; font-size: 11.5px; cursor: pointer; }
+.toast-act:hover { filter: brightness(0.95); }
 .toast-act[hidden] { display: none; }
 /* 弹窗：遮罩淡入 + 卡片浮起。用 visibility 而不是 display：display 一起家的浮层在这台机器的
-   WebKit 上偶发不重绘（⇧⇧ 那条注释记的是同一件事），常驻渲染树就没这个问题。 */
-.overlay { position: fixed; inset: 0; z-index: 80; display: grid; visibility: hidden; opacity: 0; place-items: center; background: rgba(0, 0, 0, 0.45); transition: opacity 0.14s var(--ease), visibility 0.14s; }
-.overlay.on { visibility: visible; opacity: 1; }
-.overlay.on .card { animation: cardIn 0.14s var(--ease); }
-@keyframes cardIn { from { opacity: 0; transform: scale(0.98); } }
-.card { width: min(90vw, 560px); padding: 20px 22px; border-radius: 12px; background: var(--list); color: var(--text); box-shadow: 0 30px 70px rgba(0, 0, 0, 0.45); }
+   WebKit 上偶发不重绘（⇧⇧ 那条注释记的是同一件事），常驻渲染树就没这个问题。
+   遮罩从 45% 收到 38%（暗 52%）：45% 之下的卡片与页面之间没有「空气」，贴边影和发丝边全被压没了。 */
+.overlay { position: fixed; inset: 0; z-index: 80; display: grid; visibility: hidden; opacity: 0; place-items: center; background: var(--scrim); transition: opacity var(--d1) var(--ease), visibility var(--d1); }
+.overlay.on { visibility: visible; opacity: 1; transition: opacity var(--d2) var(--ease), visibility var(--d2); }
+.overlay.on .card { animation: cardIn var(--d2) var(--ease); }
+/* 出场反过来收一点：卡片比遮罩先收（--d1），关比开快。 */
+.overlay:not(.on) .card { transform: scale(0.985) translateY(1px); }
+@keyframes cardIn { from { opacity: 0; transform: scale(0.965) translateY(6px); } }
+.card { width: min(90vw, 560px); padding: 20px 22px; border-radius: 12px; background: var(--float); color: var(--text); box-shadow: var(--sh-modal), 0 0 0 0.5px var(--rim), var(--lit); transform-origin: 50% 45%; transition: transform var(--d1) var(--ease); }
 .card h2 { margin: 0 0 14px; font-size: 14px; font-weight: 600; }
 kbd { min-width: 34px; padding: 1px 6px; border-radius: 4px; background: var(--chip); border: 0.5px solid var(--line); font: inherit; font-size: 11.5px; text-align: center; }
 .fine { margin: 16px 0 0; font-size: 11.5px; line-height: 1.6; color: var(--dim); }
@@ -1549,15 +1646,17 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 
 
 /* ====== 简介抽屉：浮在面板区右上角的瞬态卡片，不占布局 ====== */
+/* 从右缘那一侧滑出来（transform-origin 在右上），所以它跟窗口边缘是一体的，不是凭空显影。
+   出场比入场快一档：base 那组 transition 是「收」，.on 里那组才是「开」。 */
 .drawer {
   position: absolute; top: 52px; right: 12px; width: 336px; max-width: calc(100% - 24px);
   max-height: calc(100% - 90px); z-index: 7; display: flex; flex-direction: column; min-height: 0;
-  background: var(--list); border: 0.5px solid var(--line); border-radius: 11px;
-  box-shadow: 0 22px 54px rgba(0, 0, 0, 0.3), 0 2px 8px rgba(0, 0, 0, 0.14);
-  opacity: 0; transform: translateX(10px) translateY(-2px); pointer-events: none;
-  transition: opacity 0.15s ease, transform 0.18s cubic-bezier(0.2, 0.9, 0.3, 1);
+  background: var(--float); border-radius: 11px;
+  box-shadow: var(--sh-sheet), 0 0 0 0.5px var(--rim), var(--lit);
+  opacity: 0; transform: translateX(10px) translateY(-2px); pointer-events: none; transform-origin: 100% 0;
+  transition: opacity var(--d1) var(--ease), transform var(--d1) var(--ease);
 }
-.drawer.on { opacity: 1; transform: none; pointer-events: auto; }
+.drawer.on { opacity: 1; transform: none; pointer-events: auto; transition: opacity var(--d2) var(--ease), transform var(--d2) var(--ease); }
 /* 拖动时让出落点：抽屉盖住的那块面板仍然是落点。 */
 .drawer.peek { opacity: 0.25; pointer-events: none; }
 .drawer .ihead { height: 30px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 12px; border-bottom: 0.5px solid var(--line); color: var(--dim); font-size: 11.5px; }
@@ -1647,35 +1746,74 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   backdrop-filter: var(--glass-blur-lg);
   -webkit-backdrop-filter: var(--glass-blur-lg);
 }
-/* 组身是胶囊（圆角=半高）。玻璃里的组身不是「描一圈框的空格子」，而是压在 chrome 上的一片薄玻璃：
-   一层浅白面色（亮 42% / 暗 6% 白），顶缘 0.5pt 高光、底缘 0.5pt 暗边给出厚度，外面一圈暗描边收形，
-   再加一层近影一层落影让它浮起来。口径来自系统自带的工具控件：按钮常态就有一层可与背景分辨的面
-   （Finder 实测：填充比工具栏背景暗 6%，上下各一道 0.5pt 暗边），不是等悬停才出现。
-   这两条 0.5pt 是「可点控件自己的边」，不是 ADR-0004 里禁掉的那种区域分界高光。 */
+/* 组身是胶囊（圆角=半高）。玻璃里的组身不是「描一圈框的空格子」，而是压在 chrome 上的一片玻璃：
+   一层明度渐变的面（顶亮底透，亮 62% → 22% 白 / 暗 15% → 3% 白）、一圈内收的边料给出厚度、
+   一道从左上传到中右的镜面反光，外面再加近影与落影让它浮起来。纯色面 + 均匀的边在任何材质上都读成塑料；
+   玻璃的光影全在这三处，其中渐变与镜面各是一样独立的东西，缺一样就退回「磨砂片」。
+   口径仍来自系统自带的工具控件：按钮常态就有一层可与背景分辨的面，边是「可点控件自己的边」，
+   不是 ADR-0004 里禁掉的区域分界高光。悬停 / 按下的方向见下一条。 */
 :root[data-skin="glass"] .tg {
+  position: relative;
+  isolation: isolate;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.42);
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.3) 52%, rgba(255, 255, 255, 0.22));
   box-shadow:
-    inset 0 0.5px 0 rgba(255, 255, 255, 0.95),
-    inset 0 0 0 0.5px rgba(255, 255, 255, 0.5),
-    inset 0 -0.5px 0 rgba(0, 0, 0, 0.05),
     0 0 0 0.5px rgba(0, 0, 0, 0.12),
     0 1px 2px -1px rgba(0, 0, 0, 0.14),
     0 3px 8px -4px rgba(0, 0, 0, 0.22);
 }
-:root[data-skin="glass"][data-theme="dark"] .tg {
-  background: rgba(255, 255, 255, 0.06);
+/* 边料：左上亮、右下薄，一圈内侧暗边收形；镜面是一条 286° 的斜光，盖在渐变上、按钮下。
+   两个伪元素都不吃点击；inset 阴影跟着 border-radius 走，胶囊形状自然就是对的。 */
+:root[data-skin="glass"] .tg::before,
+:root[data-skin="glass"] .tg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+}
+:root[data-skin="glass"] .tg::before {
   box-shadow:
-    inset 0 0.5px 0 rgba(255, 255, 255, 0.2),
-    inset 0 0 0 0.5px rgba(255, 255, 255, 0.09),
-    inset 0 -0.5px 0 rgba(0, 0, 0, 0.25),
+    inset 1px 1px 0 0 rgba(255, 255, 255, 0.95),
+    inset -1px -1px 0 0 rgba(255, 255, 255, 0.45),
+    inset 0 0 0 1px rgba(128, 138, 152, 0.12);
+}
+:root[data-skin="glass"] .tg::after {
+  background:
+    linear-gradient(286deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.28) 16%, rgba(255, 255, 255, 0) 34%),
+    radial-gradient(42px 20px at 14% 4%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 70%);
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.95);
+}
+:root[data-skin="glass"][data-theme="dark"] .tg {
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.055) 52%, rgba(255, 255, 255, 0.03));
+  box-shadow:
     0 0 0 0.5px rgba(0, 0, 0, 0.5),
     0 1px 2px rgba(0, 0, 0, 0.3),
     0 4px 10px -5px rgba(0, 0, 0, 0.45);
 }
+/* 暗色不追「左上亮 / 右下暗」：暗底上的亮边在四周围一圈会读成发光的框，这里退回均匀的薄边。 */
+:root[data-skin="glass"][data-theme="dark"] .tg::before {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+    inset 0 0 0 1.5px rgba(0, 0, 0, 0.25);
+}
+:root[data-skin="glass"][data-theme="dark"] .tg::after {
+  background:
+    linear-gradient(286deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.1) 16%, rgba(255, 255, 255, 0) 34%),
+    radial-gradient(42px 20px at 14% 4%, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 70%);
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.22);
+}
 /* 组身有面之后，悬停 / 按下也得跟着换方向：玻璃上的反馈是加光，不是把面压黑
    （基线那套 --hover / --chip 是给不透明表面的，压在玻璃上只会让那片白变脏）。
    悬停再压一层更亮的白；按下换成浅内阴影——按下去的是这一片玻璃，不是它的颜色。 */
+/* 组身两个伪元素垫在 z-index:0 上：按钮与里面的分段控件要抬到 1，图标和命中区才在镜面之上。 */
+:root[data-skin="glass"] .tg > .wt,
+:root[data-skin="glass"] .tg > .wtsplit,
+:root[data-skin="glass"] .tg > .seg {
+  position: relative;
+  z-index: 1;
+}
 :root[data-skin="glass"] .wt:hover:not(:disabled) { background: rgba(255, 255, 255, 0.6); }
 :root[data-skin="glass"] .wt:active:not(:disabled) {
   background: rgba(0, 0, 0, 0.06);
@@ -1691,7 +1829,8 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   background: var(--accent-soft);
   box-shadow: inset 0 0 0 0.5px var(--accent);
 }
-/* 玻璃里分段控件同样只描边不填底，选中档压一档暗；白胶囊在近白材质上会看不见。 */
+/* 玻璃里分段控件同样只描边不填底，选中档压一档暗；白胶囊在近白材质上会看不见。
+   分段控件不上玻璃（只这层骨架与外层组身的镜面对不上，见 ADR-0004：玻璃只给组身）。 */
 :root[data-skin="glass"] .seg { box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.13); }
 :root[data-skin="glass"] .seg button.on { background: rgba(0, 0, 0, 0.08); }
 :root[data-skin="glass"][data-theme="dark"] .seg { box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14); }
@@ -1763,6 +1902,9 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
 }
+/* 浮层在玻璃里换的是「面」和「边」：面是那层 chrome，边是内圈那道高光（--rim 让位给 --lit），
+   影仍旧用四档那套。圆角沿用原来「玻璃里浮层统一 12」的做法，这一轮不动圆角。 */
+:root[data-skin="glass"] { --float: var(--glass-chrome); --rim: transparent; --lit: inset 0 0 0 0.5px var(--glass-spec); }
 :root[data-skin="glass"] .menu,
 :root[data-skin="glass"] .keypop,
 :root[data-skin="glass"] .slash,
@@ -1771,9 +1913,19 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   background: var(--glass-chrome);
   border: 0;
   border-radius: 12px;
+}
+/* ⇧⇧ 面板、toast、悬停气泡原来漏在这套材质之外，是压在玻璃上的实色白板；跟着上同一层介质。 */
+:root[data-skin="glass"] .menu,
+:root[data-skin="glass"] .keypop,
+:root[data-skin="glass"] .slash,
+:root[data-skin="glass"] .card,
+:root[data-skin="glass"] .drawer,
+:root[data-skin="glass"] .pal,
+:root[data-skin="glass"] .toast,
+:root[data-skin="glass"] .rtip,
+:root[data-skin="glass"] .fontpop {
   backdrop-filter: var(--glass-blur-lg);
   -webkit-backdrop-filter: var(--glass-blur-lg);
-  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.42), inset 0 0 0 0.5px var(--glass-spec);
 }
 
 /* ---------- Islands ---------- */
@@ -1858,14 +2010,8 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 :root[data-skin="islands"] .rows.tiles { background: transparent; }
 :root[data-skin="islands"] .setnav { background: transparent; }
 :root[data-skin="islands"] .setrows { background: var(--plane); border: 0.5px solid var(--pane-line); }
-:root[data-skin="islands"] .menu,
-:root[data-skin="islands"] .keypop,
-:root[data-skin="islands"] .card,
-:root[data-skin="islands"] .drawer {
-  background: var(--island-card);
-  border: 0;
-  box-shadow: 0 24px 60px -18px rgba(0, 0, 0, 0.42), 0 1px 1px rgba(0, 0, 0, 0.08);
-}
+/* 岛式里浮层就是一张岛卡：面和边取岛卡自己的那套，影走同一套四档。 */
+:root[data-skin="islands"] { --float: var(--island-card); --rim: var(--pane-line); }
 
 /* ============================== 编辑页 ============================== */
 /* 编辑页的状态行：数字等宽（行数 / 字数 / 行列跟着光标变，位数一变整条底栏会跳），
@@ -2337,12 +2483,15 @@ html[data-theme="dark"] .ed-card .art { background: linear-gradient(165deg, #3a3
 /* ========== 快捷搜索浮层（⇧⇧） ========== */
 /* 显隐用 visibility 而不是 display：这台机器的 WebKit 里，display:none 起家的定位浮层
    从隐藏切到显示时不会重绘（点了按钮能开、快捷键打开就空屏）。元素常驻渲染树就没这个问题。 */
-.palette { position: fixed; inset: 0; z-index: 90; display: block; padding-top: 8vh; background: rgba(0, 0, 0, 0.22); visibility: hidden; opacity: 0; transition: opacity 0.13s var(--ease), visibility 0s 0.13s; }
-.palette.on { visibility: visible; opacity: 1; transition: opacity 0.13s var(--ease), visibility 0s; }
-/* 面板是被 CSS 拿住的常驻元素，所以入场挂在 .on 上（每次打开重新跑一遍）。 */
-.palette.on .pal { animation: palIn 0.13s var(--ease); }
-@keyframes palIn { from { opacity: 0; transform: translateY(-6px) scale(0.99); } }
-.pal { width: min(660px, calc(100vw - 56px)); margin: 0 auto; max-height: min(70vh, 620px); display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; background: var(--list); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.42), 0 0 0 0.5px var(--line); }
+.palette { position: fixed; inset: 0; z-index: 90; display: block; padding-top: 8vh; background: rgba(0, 0, 0, 0.22); visibility: hidden; opacity: 0; transition: opacity var(--d1) var(--ease), visibility 0s var(--d1); }
+.palette.on { visibility: visible; opacity: 1; transition: opacity var(--d2) var(--ease), visibility 0s; }
+/* 面板是被 CSS 拿住的常驻元素，所以入场挂在 .on 上（每次打开重新跑一遍）。
+   .pal 自己不带 fill-mode，动画结束后不再占着 transform，出场那一下才收得动。 */
+.palette.on .pal { animation: palIn var(--d2) var(--ease); }
+@keyframes palIn { from { opacity: 0; transform: translateY(-8px) scale(0.988); } }
+.pal { width: min(660px, calc(100vw - 56px)); margin: 0 auto; max-height: min(70vh, 620px); display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; background: var(--float); box-shadow: var(--sh-sheet), 0 0 0 0.5px var(--rim), var(--lit); transform-origin: 50% 0; transition: transform var(--d1) var(--ease), opacity var(--d1) var(--ease); }
+/* 出场：面板跟着遮罩一起往上收一点，不是原地淡掉。 */
+.palette:not(.on) .pal { transform: translateY(-4px) scale(0.992); }
 .palq { flex: none; display: flex; align-items: center; gap: 9px; height: 44px; padding: 0 14px; border-bottom: 0.5px solid var(--line); color: var(--dim); }
 .palq .g { flex: none; }
 .palinput { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 15px; outline: none; user-select: text; }
