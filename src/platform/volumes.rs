@@ -28,6 +28,11 @@ fn statfs_of(path: &str) -> Option<libc::statfs> {
     let c_path = std::ffi::CString::new(path).ok()?;
     let mut st: libc::statfs = unsafe { std::mem::zeroed() };
     if unsafe { libc::statfs(c_path.as_ptr(), &mut st) } != 0 {
+        crate::core::log::warn(
+            "volumes.mount",
+            "statfs 失败",
+            &[("path", &crate::core::log::redact_path(path))],
+        );
         return None;
     }
     Some(st)
@@ -87,6 +92,7 @@ pub fn mounted_volumes() -> Vec<VolumeInfo> {
             });
         }
     }
+    crate::core::log::info("volumes.mount", "已挂载卷", &[("count", &out.len().to_string())]);
     out
 }
 
@@ -104,7 +110,7 @@ pub fn places(home: &str) -> Vec<PlaceInfo> {
         ("network", t("网络", &[]), "/Network".to_string()),
         ("trash", t("废纸篓", &[]), format!("{home}/.Trash")),
     ];
-    candidates
+    let places: Vec<PlaceInfo> = candidates
         .into_iter()
         .filter(|(_, _, path)| Path::new(path).is_dir())
         .map(|(key, name, path)| PlaceInfo {
@@ -112,7 +118,9 @@ pub fn places(home: &str) -> Vec<PlaceInfo> {
             name,
             path,
         })
-        .collect()
+        .collect();
+    crate::core::log::info("places.build", "快捷位置", &[("count", &places.len().to_string())]);
+    places
 }
 
 /// 卷的显示名（如「Macintosh HD」），取不到就直接用挂载点。

@@ -998,6 +998,15 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 - **翻什么**：界面全部固定文案、Rust 的面向用户错误与状态、macOS 菜单栏、帮助文档（`help.en.md`，文档页按当前语言取一份）。**不翻**：文件名 / 卷名 / 应用显示名 / Agent 输出 / 译文正文 / 更新日志正文、给 Agent 的 MCP 工具描述与系统提示词、演示模式的虚构数据、TCC 授权说明与系统 Open/Save 面板（由 macOS 按系统语言决定）。
 - **兜底**：`ui/test/i18n.test.ts` 扫 `ui/src` 里每个 `t('…')` 字面量查英文表，另查分片之间没有重复键、译文与源文案的占位符一一对应；`src/i18n.rs` 的 `english_table_covers_every_source_string` 用同一口径扫 Rust 源码。缺译时回退中文，开发期 `console.warn` 一次。
 
+### 9.20 诊断日志
+
+- **位置与轮转**：`~/Library/Application Support/Bay/logs/bay.log`，单文件超过 1 MB 改名成 `bay.log.1`（只留一份）。设置页「数据位置」能到这一层；只存本机，不上传、不联网，用户可以直接看、直接删。
+- **格式**：`2026-12-04 12:03:11.234 inf app.boot 启动 version=0.1.20 os=27.0.1 data=~/Library/Application_Support/***`。一行一条，tag 用 `模块.动作`（`open.path`、`op.done`、`agent.turn`），字段 `key=value` 不带空格（值里的空格换 `_`）。级别三档：`inf` 用来确认「这一步发生过」，`wrn` 是降级与可恢复失败，`err` 是用户能感知到的失败。
+- **实现**：`src/core/log.rs` 无锁追加（每行一次 open / append / close）、写失败静默、单行 8 KB 截断；`init` 时装 panic hook，崩一条带 `file:line` 的 `app.panic`。前端经 `app_log` 命令写同一条日志（`ui/src/log.ts`），只传事件、类型、错误码与计数，日志本身失败不重试、不提示。
+- **脱敏**：路径统一走 `redact_path`——家目录缩成 `~`、只留最后两层目录、文件名只留扩展名（`~/…/2026/***.png`），外置卷保留卷名；URL 只留 `scheme://host/path`；整行后再兜底把 `$HOME` 换成 `~`。**永不写**：文件内容、剪贴板内容、Agent 的 prompt / 回复 / 思考、翻译原文与译文、MCP 请求体、完整命令行、环境变量值、凭据（stderr 行含 `token` / `secret` / `password` 等关键词时整行省略）、IP 与主机名。
+- **埋点纪律**：只埋「用户反馈问题时要靠它定位」的点——启动与生命周期、打开与外部应用、目录 / 搜索 / 监听、文件操作、持久化、Agent / MCP / 翻译、更新、外观系统，加前端三条（`ui.open.dblclick`、`ui.open.path.fail`、`ui.error`）。打开链路的三段是排查「双击没反应」的关键：有 `ui.open.dblclick` 没有 `open.path.call`＝IPC 没到后端；有 `call` 没有 `ok` / `fail`＝`NSWorkspace` 没回；两条都没有＝事件层。全量清单（80 个点、每点的位置与字段）在 `.scratch/diagnostics-log/spec.md`。
+- **限流**：按「事件」记不按「条」记——目录监听回调与进度类同一条 10 秒内只记一次，否则拖拽与大目录操作会把日志刷满。
+
 ## 10. 交互与快捷键
 
 
@@ -1121,9 +1130,9 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 
 ## 16. 测试策略
 
-`cargo test` **131 项**、`pnpm test` **554 项**（41 个文件），全部是单测，没有集成测试与端到端。
+`cargo test` **146 项**、`pnpm test` **690 项**（51 个文件），全部是单测，没有集成测试与端到端。
 
-- **Rust**：`pathutil`（NFC / 大小写 / 父子 / 命名 / 冲突命名）、`browse`（隐藏过滤、包与扩展名、错误码映射；搜索剪枝与跳过计数、`!` 例外、`.bayignore`）、`ops`（目录树复制、移动、跳过 / 覆盖、进子树拒绝、重命名与大小写重命名、mkdir、新建空文件、取消、移动合并目录、跳过留在源、分块复制两处取消、失败时带出已落盘条目、同文件判定）、`volumes`、`watch`、`fonts`、`apps`、`measure`、`archive`（后缀识别、越界成员、剥目录判断、用 ditto / bsdtar 在临时目录里真压真解一遍）、`agent`（流式 kind 映射、stopReason 线名、agent 报的命令表落成前端那份、本机 claude CLI 的版本门槛）、`text`（LF / CRLF+BOM 往返、落单 `\r`、二进制与超大拒绝、mtime 冲突与强制覆盖、目录与缺失文件）、`base64`（补齐 quartet、解码往返与非法输入拒绝）、`image`（扩展名认类型、小图往返成 data URL、非图片与目录拒绝、缺失文件回 `notFound`；粘贴落盘的隐藏目录、同秒顺延、占位文件与未知类型拒绝）、`commands`（三份持久化文件的原子写与备份、panic 回 `OpDone` 且不毒化锁、毒化锁后仍能跑完操作）、`open_request`（file URL → 路径、argv 只留存在的非开关参数、队列去重与取空）。
+- **Rust**：`pathutil`（NFC / 大小写 / 父子 / 命名 / 冲突命名）、`browse`（隐藏过滤、包与扩展名、错误码映射；搜索剪枝与跳过计数、`!` 例外、`.bayignore`）、`ops`（目录树复制、移动、跳过 / 覆盖、进子树拒绝、重命名与大小写重命名、mkdir、新建空文件、取消、移动合并目录、跳过留在源、分块复制两处取消、失败时带出已落盘条目、同文件判定）、`volumes`、`watch`、`fonts`、`apps`、`measure`、`archive`（后缀识别、越界成员、剥目录判断、用 ditto / bsdtar 在临时目录里真压真解一遍）、`agent`（流式 kind 映射、stopReason 线名、agent 报的命令表落成前端那份、本机 claude CLI 的版本门槛）、`text`（LF / CRLF+BOM 往返、落单 `\r`、二进制与超大拒绝、mtime 冲突与强制覆盖、目录与缺失文件）、`base64`（补齐 quartet、解码往返与非法输入拒绝）、`image`（扩展名认类型、小图往返成 data URL、非图片与目录拒绝、缺失文件回 `notFound`；粘贴落盘的隐藏目录、同秒顺延、占位文件与未知类型拒绝）、`commands`（三份持久化文件的原子写与备份、panic 回 `OpDone` 且不毒化锁、毒化锁后仍能跑完操作）、`log`（路径脱敏的层级 / 扩展名 / 家目录规则、字段值不带空格、超过 1 MB 轮转）、`open_request`（file URL → 路径、argv 只留存在的非开关参数、队列去重与取空）。
 - **前端**：纯函数与表（`layout` / `workspace` / `actions` / `menu` / `settings` / `sidebar` / `state` / `panes` / `columns` / `fileicons` / `undo` / `list` / `drag` / `clip` / `size` / `accent` / `apps` / `format` / `inspector` / `agent` / `agentpresets` / `translate` / `result` / `textfile` / `markdown` / `mdtables` / `edpolicy` / `mdimg`（路径展开与「链接当图」判定）/ `mdpaste`（剪贴板取图、base64、引用格式） / `editor` 的纯逻辑 / `mddeco` 的控件换装 / `md` 的任务清单与图片说明），覆盖面板树不变量、动作可用性与场景顺序、`state.json` 读回与降级、撤销反推、拖放落点、换目录先取消上一条请求、observer 重绑、按在场页面清理会话与结果。
 - **没有自动测试的地方**（靠手测或读码）：`main.ts` 的交互编排（`runAction` / `runMenu` / 操作队列 / 撤销接线）、`ipc.ts` 的名字对齐（`tsc` 只兜类型不兜名字）、`platform/*` 的 AppKit 调用、系统剪贴板的读写（会碰真实剪贴板，不放进自动测试）、真实的 ACP 会话与掉线网络卷。改这些地方时按 §9 的流程逐条手测。
 
@@ -1198,6 +1207,8 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 - **对照配对只认 `blocks`**：一段 `dst` 配它自己的 `src`，导出不从正文按空行重切；某段没 `src` 就那一段只出译文——宁可少配对一组，也不按位置硬凑。段是追加单位（一次调用交一批、同一轮累加成一份），不是排版单位。
 
 ## 修订记录
+
+- 2026-12-04：诊断日志落本机 `logs/bay.log`——1 MB 轮转、路径与凭据脱敏、panic 也记一条；前后端约 80 个埋点覆盖启动 / 打开 / 文件操作 / Agent / 更新，前端补 `ui.open.dblclick` 这类能分辨「事件层还是 IPC 层」的日志；不加新 UI 入口，复用设置页「数据位置」。
 
 - 2026-12-03：格式化改成不改内容——JSON 不再 `parse → stringify`，改走 `ui/src/jsonformat.ts` 保字面量重排（大整数 / `1.0` / `1e400` / 重复键原样）；Markdown 表只认 0–3 格缩进、列表项里的表原地对齐（不再多出一列、不再被抹掉缩进），4 空格缩进的管道块不动；格式化后光标按行列还原，面板菜单里 JSON 也有「格式化 JSON」，工具栏与菜单共用 `formatDocument` 分派。
 

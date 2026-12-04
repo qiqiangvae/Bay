@@ -138,6 +138,14 @@ pub fn open(bundle_id: &str, path: &str) -> Result<(), FsError> {
         return Ok(());
     }
     let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    crate::core::log::warn(
+        "open.with_app",
+        "open -b 失败",
+        &[
+            ("bundle", bundle_id),
+            ("stderr", &stderr.chars().take(200).collect::<String>()),
+        ],
+    );
     Err(FsError::invalid(if stderr.is_empty() {
         t("打不开这个目录：{path}", &[("path", path)])
     } else {

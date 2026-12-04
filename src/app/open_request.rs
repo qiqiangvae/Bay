@@ -12,16 +12,24 @@ static PENDING: LazyLock<Mutex<Vec<String>>> = LazyLock::new(|| Mutex::new(Vec::
 /// 冷启动时前端还没起来，那一批不能指望事件送到，所以先排队：前端 boot 完取一次，
 /// 之后每收到一条 `app:open-paths` 再取。
 pub fn stash(app: &AppHandle, paths: Vec<String>) {
+    let incoming = paths.len();
     let added = push_unique(&mut PENDING.lock().unwrap(), paths);
     if !added {
         return;
     }
+    crate::core::log::info(
+        "app.open_request",
+        "外部打开请求入队",
+        &[("in", &incoming.to_string())],
+    );
     // 用户是在 Finder 里点的：把窗口提到眼前，别让新面板区开在后台。
     // 冷启动那一刻窗口可能还没建好，取不到就算了——应用本来就正在启动。
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
+    } else {
+        crate::core::log::info("app.open_request", "窗口还没建好，先排队", &[]);
     }
     let _ = app.emit("app:open-paths", ());
 }
@@ -45,18 +53,37 @@ fn push_unique(pending: &mut Vec<String>, paths: Vec<String>) -> bool {
 
 /// 只认 `file://`：系统送来的也可能有别的协议（声明里没有，纯防御）。
 pub fn paths_from_urls(urls: &[Url]) -> Vec<String> {
-    urls.iter()
+    let total = urls.len();
+    let paths: Vec<String> = urls
+        .iter()
         .filter(|url| url.scheme() == "file")
         .filter_map(|url| url.to_file_path().ok())
         .map(|path| path.to_string_lossy().into_owned())
-        .collect()
+        .collect();
+    if paths.len() < total {
+        crate::core::log::warn(
+            "app.open_request.drop",
+            "有 URL 不是 file:// 或解析不出来",
+            &[("dropped", &(total - paths.len()).to_string())],
+        );
+    }
+    paths
 }
 
 /// argv 里确实存在的路径；`-psn_…` 这类系统参数与 `--mcp-server` 之类的开关都跳过。
 pub fn cli_paths(args: impl Iterator<Item = String>) -> Vec<String> {
-    args.filter(|arg| !arg.starts_with('-'))
+    let paths: Vec<String> = args
+        .filter(|arg| !arg.starts_with('-'))
         .filter(|arg| Path::new(arg).exists())
-        .collect()
+        .collect();
+    if !paths.is_empty() {
+        crate::core::log::info(
+            "app.open_request",
+            "命令行带来路径",
+            &[("count", &paths.len().to_string())],
+        );
+    }
+    paths
 }
 
 #[cfg(test)]

@@ -7,14 +7,16 @@ use objc2_app_kit::NSFontManager;
 /// 结果缓存在 `AppState` 里；启动之后再装的字体要重启才会出现。
 pub fn families() -> Vec<String> {
     let Some(mtm) = MainThreadMarker::new() else {
-        eprintln!("bay: 字体探测没在主线程上跑，字体设置只能用系统默认");
+        crate::core::log::warn("fonts.probe", "字体探测没在主线程上跑", &[]);
         return Vec::new();
     };
     let manager = NSFontManager::sharedFontManager(mtm);
     let names = manager.availableFontFamilies().to_vec();
     let out = normalize(names.into_iter().map(|name| name.to_string()));
     if out.is_empty() {
-        eprintln!("bay: 没探测到系统字体（NSFontManager 不在主线程？），字体设置只能用系统默认");
+        crate::core::log::warn("fonts.probe", "没探测到系统字体", &[]);
+    } else {
+        crate::core::log::info("fonts.probe", "字体族", &[("count", &out.len().to_string())]);
     }
     out
 }

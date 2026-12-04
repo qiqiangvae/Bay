@@ -176,13 +176,23 @@ pub fn read_entries(
         ));
     }
     let rd = fs::read_dir(dir_path).map_err(|e| FsError::from_io(&e, Some(dir)))?;
+    let started = std::time::Instant::now();
     let mut total = 0usize;
+    let mut skipped = 0usize;
     let mut batch: Vec<Entry> = Vec::with_capacity(256);
     for item in rd {
         if cancel.load(std::sync::atomic::Ordering::Acquire) {
+            crate::core::log::warn(
+                "dir.read",
+                "取消",
+                &[("path", &crate::core::log::redact_path(dir)), ("read", &total.to_string())],
+            );
             return Err(FsError::cancelled());
         }
-        let Ok(item) = item else { continue };
+        let Ok(item) = item else {
+            skipped += 1;
+            continue;
+        };
         if let Some(entry) = build_entry(&item.path(), show_hidden) {
             total += 1;
             batch.push(entry);
@@ -195,6 +205,16 @@ pub fn read_entries(
     if !batch.is_empty() {
         on_chunk(batch);
     }
+    crate::core::log::info(
+        "dir.read",
+        "已列出",
+        &[
+            ("path", &crate::core::log::redact_path(dir)),
+            ("total", &total.to_string()),
+            ("skipped", &skipped.to_string()),
+            ("ms", &started.elapsed().as_millis().to_string()),
+        ],
+    );
     Ok(total)
 }
 

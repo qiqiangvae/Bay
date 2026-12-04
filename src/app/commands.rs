@@ -4,6 +4,7 @@ use crate::app::events::{
 };
 use crate::app::state::{AppState, OpHandle};
 use crate::core::error::{ErrorCode, FsError};
+use crate::core::log;
 use crate::core::ops::{
     self, ConflictDecision, ConflictGate, OpCtx, OpEvent, OpFailure, OpRequest,
 };
@@ -28,13 +29,55 @@ fn require_existing(path: &str) -> Result<(), FsError> {
     Ok(())
 }
 
+/// 失败只记错误码与脱敏路径：`FsError.message` 里可能带完整路径，文件名不进日志。
+fn log_err(tag: &str, err: &FsError) {
+    log::error(
+        tag,
+        "失败",
+        &[
+            ("code", &format!("{:?}", err.code)),
+            (
+                "path",
+                &err.path.as_deref().map(log::redact_path).unwrap_or_default(),
+            ),
+        ],
+    );
+}
+
+/// 前端写一条诊断日志：只转写，不做别的。参数与 `core::log` 三个级别一一对应。
+#[tauri::command]
+pub fn app_log(level: String, tag: String, msg: String, fields: Option<Vec<(String, String)>>) {
+    let pairs: Vec<(&str, &str)> = fields
+        .as_deref()
+        .unwrap_or_default()
+        .iter()
+        .map(|(key, value)| (key.as_str(), value.as_str()))
+        .collect();
+    match level.as_str() {
+        "wrn" => log::warn(&tag, &msg, &pairs),
+        "err" => log::error(&tag, &msg, &pairs),
+        _ => log::info(&tag, &msg, &pairs),
+    }
+}
+
 /// 拖出到 Finder：页内拖动越出窗口后由系统接管。
 /// 交出去之后没有回调可给——会话结束与源目录的实际变化各走 `drag:end` 与目录监听。
 #[tauri::command]
 pub fn drag_out(app: AppHandle, paths: Vec<String>, copy: bool) -> Result<(), FsError> {
     for path in &paths {
-        require_existing(path)?;
+        if let Err(err) = require_existing(path) {
+            log_err("dragout.start", &err);
+            return Err(err);
+        }
     }
+    log::info(
+        "dragout.start",
+        "交给系统",
+        &[
+            ("count", &paths.len().to_string()),
+            ("mode", if copy { "copy" } else { "move" }),
+        ],
+    );
     dragout::start(&app, paths, copy);
     Ok(())
 }
@@ -99,11 +142,14 @@ pub fn list_dir(
                 total,
                 error: None,
             },
-            Err(err) => DirEnd {
-                request_id: request_id.clone(),
-                total: 0,
-                error: Some(err),
-            },
+            Err(err) => {
+                log_err("dir.read", &err);
+                DirEnd {
+                    request_id: request_id.clone(),
+                    total: 0,
+                    error: Some(err),
+                }
+            }
         };
         let _ = app.emit("dir:end", end);
         listings.lock().unwrap().remove(&request_id);
@@ -140,6 +186,8 @@ pub fn search(
     std::thread::spawn(move || {
         let emitter = app.clone();
         let chunk_id = request_id.clone();
+        let root = log::redact_path(&path);
+        let started = std::time::Instant::now();
         let result =
             browse::search_entries(&path, &query, show_hidden, &rules, cancel, |entries| {
                 let _ = emitter.emit(
@@ -151,20 +199,36 @@ pub fn search(
                 );
             });
         let end = match result {
-            Ok(report) => SearchEnd {
-                request_id: request_id.clone(),
-                total: report.total,
-                skipped: report.skipped,
-                skipped_count: report.skipped_count,
-                error: None,
-            },
-            Err(err) => SearchEnd {
-                request_id: request_id.clone(),
-                total: 0,
-                skipped: Vec::new(),
-                skipped_count: 0,
-                error: Some(err),
-            },
+            Ok(report) => {
+                log::info(
+                    "search.run",
+                    "完成",
+                    &[
+                        ("root", &root),
+                        ("len", &query.chars().count().to_string()),
+                        ("total", &report.total.to_string()),
+                        ("skipped", &report.skipped_count.to_string()),
+                        ("ms", &started.elapsed().as_millis().to_string()),
+                    ],
+                );
+                SearchEnd {
+                    request_id: request_id.clone(),
+                    total: report.total,
+                    skipped: report.skipped,
+                    skipped_count: report.skipped_count,
+                    error: None,
+                }
+            }
+            Err(err) => {
+                log_err("search.run", &err);
+                SearchEnd {
+                    request_id: request_id.clone(),
+                    total: 0,
+                    skipped: Vec::new(),
+                    skipped_count: 0,
+                    error: Some(err),
+                }
+            }
         };
         let _ = app.emit("search:end", end);
         listings.lock().unwrap().remove(&request_id);
@@ -192,6 +256,7 @@ pub fn measure_sizes(
     std::thread::spawn(move || {
         let emitter = app.clone();
         let progress_id = request_id.clone();
+        let started = std::time::Instant::now();
         let result = measure::measure(&paths, cancel, |report| {
             let _ = emitter.emit(
                 "measure:progress",
@@ -204,20 +269,36 @@ pub fn measure_sizes(
             );
         });
         let end = match result {
-            Ok(report) => MeasureEnd {
-                request_id: request_id.clone(),
-                bytes: report.bytes,
-                files: report.files,
-                dirs: report.dirs,
-                cancelled: report.cancelled,
-            },
-            Err(_) => MeasureEnd {
-                request_id: request_id.clone(),
-                bytes: 0,
-                files: 0,
-                dirs: 0,
-                cancelled: true,
-            },
+            Ok(report) => {
+                log::info(
+                    "measure.run",
+                    "完成",
+                    &[
+                        ("bytes", &report.bytes.to_string()),
+                        ("files", &report.files.to_string()),
+                        ("dirs", &report.dirs.to_string()),
+                        ("cancelled", if report.cancelled { "1" } else { "0" }),
+                        ("ms", &started.elapsed().as_millis().to_string()),
+                    ],
+                );
+                MeasureEnd {
+                    request_id: request_id.clone(),
+                    bytes: report.bytes,
+                    files: report.files,
+                    dirs: report.dirs,
+                    cancelled: report.cancelled,
+                }
+            }
+            Err(err) => {
+                log_err("measure.run", &err);
+                MeasureEnd {
+                    request_id: request_id.clone(),
+                    bytes: 0,
+                    files: 0,
+                    dirs: 0,
+                    cancelled: true,
+                }
+            }
         };
         let _ = app.emit("measure:end", end);
         listings.lock().unwrap().remove(&request_id);
@@ -229,12 +310,28 @@ pub fn measure_sizes(
 pub fn watch(state: State<'_, AppState>, path: String) -> Result<(), FsError> {
     pathutil::validate_path(&path)?;
     state.watcher.watch(&path);
+    log::info(
+        "watch.sub",
+        "订阅",
+        &[
+            ("path", &log::redact_path(&path)),
+            ("count", &state.watcher.count().to_string()),
+        ],
+    );
     Ok(())
 }
 
 #[tauri::command]
 pub fn unwatch(state: State<'_, AppState>, path: String) {
     state.watcher.unwatch(&path);
+    log::info(
+        "watch.unsub",
+        "退订",
+        &[
+            ("path", &log::redact_path(&path)),
+            ("count", &state.watcher.count().to_string()),
+        ],
+    );
 }
 
 fn emit_op_event(app: &AppHandle, event: OpEvent) {
@@ -243,6 +340,7 @@ fn emit_op_event(app: &AppHandle, event: OpEvent) {
             let _ = app.emit("op:progress", progress);
         }
         OpEvent::Conflict(conflict) => {
+            log::info("op.conflict", "等用户选冲突处理", &[]);
             let _ = app.emit("op:conflict", conflict);
         }
     }
@@ -270,6 +368,13 @@ pub fn fs_op(
     let op_lock = Arc::clone(&state.op_lock);
     let task_id = op_id.clone();
     let sink_app = app.clone();
+    let kind = op_kind(&op);
+    let target = op_target(&op);
+    log::info(
+        "op.start",
+        "开始",
+        &[("op", kind), ("target", &log::redact_path(&target))],
+    );
     std::thread::spawn(move || {
         let ctx = OpCtx {
             op_id: task_id.clone(),
@@ -277,7 +382,33 @@ pub fn fs_op(
             gate,
             sink: Arc::new(move |event| emit_op_event(&sink_app, event)),
         };
+        let started = std::time::Instant::now();
         let done = run_serial(&op_lock, &task_id, || ops::execute(op, &ctx));
+        match &done.error {
+            None => log::info(
+                "op.done",
+                "完成",
+                &[
+                    ("op", kind),
+                    ("created", &done.created.len().to_string()),
+                    ("ms", &started.elapsed().as_millis().to_string()),
+                ],
+            ),
+            Some(err) if err.code == ErrorCode::Cancelled => log::warn(
+                "op.cancel",
+                "已取消",
+                &[("op", kind), ("ms", &started.elapsed().as_millis().to_string())],
+            ),
+            Some(err) => log::error(
+                "op.fail",
+                "失败",
+                &[
+                    ("op", kind),
+                    ("code", &format!("{:?}", err.code)),
+                    ("created", &done.created.len().to_string()),
+                ],
+            ),
+        }
         let _ = app.emit("op:done", done);
         ops_map
             .lock()
@@ -286,6 +417,32 @@ pub fn fs_op(
     });
 
     Ok(serde_json::json!({ "opId": op_id }))
+}
+
+/// 操作类型与落点：日志里只要这两个，不带具体文件名。
+fn op_kind(op: &OpRequest) -> &'static str {
+    match op {
+        OpRequest::Copy { .. } => "copy",
+        OpRequest::Move { .. } => "move",
+        OpRequest::Rename { .. } => "rename",
+        OpRequest::Mkdir { .. } => "mkdir",
+        OpRequest::MakeFile { .. } => "make_file",
+        OpRequest::Trash { .. } => "trash",
+        OpRequest::Compress { .. } => "compress",
+        OpRequest::Extract { .. } => "extract",
+    }
+}
+
+fn op_target(op: &OpRequest) -> String {
+    match op {
+        OpRequest::Copy { dest_dir, .. }
+        | OpRequest::Move { dest_dir, .. }
+        | OpRequest::Compress { dest_dir, .. } => dest_dir.clone(),
+        OpRequest::Rename { path, .. } => path.clone(),
+        OpRequest::Mkdir { dir, .. } | OpRequest::MakeFile { dir, .. } => dir.clone(),
+        OpRequest::Trash { paths } => paths.first().cloned().unwrap_or_default(),
+        OpRequest::Extract { archive } => archive.clone(),
+    }
 }
 
 /// 串行执行一次文件操作，panic 收在这里：不管哪种结局都要回一条 `OpDone` 并把锁还回去。
@@ -356,6 +513,9 @@ pub fn op_cancel(state: State<'_, AppState>, op_id: String) {
     if let Some(handle) = state.ops.lock().unwrap().get(&op_id) {
         handle.cancel.store(true, Ordering::Release);
         handle.gate.cancel();
+        log::warn("op.cancel", "用户取消", &[("opId", &op_id)]);
+    } else {
+        log::warn("op.cancel", "没有这个在跑的操作", &[("opId", &op_id)]);
     }
 }
 
@@ -366,6 +526,14 @@ pub fn op_resolve(
     decision: ConflictDecision,
     apply_to_all: bool,
 ) -> bool {
+    log::info(
+        "op.resolve",
+        "冲突决策",
+        &[
+            ("decision", &format!("{decision:?}")),
+            ("all", if apply_to_all { "1" } else { "0" }),
+        ],
+    );
     match state.ops.lock().unwrap().get(&op_id) {
         Some(handle) => handle.gate.resolve(decision, apply_to_all),
         None => false,
@@ -386,47 +554,122 @@ pub fn set_text_selection(state: State<'_, AppState>, selected: bool) {
 
 #[tauri::command]
 pub fn open_path(path: String) -> Result<(), FsError> {
-    require_existing(&path)?;
-    reveal::open_path(&path)
+    let ext = Path::new(&path)
+        .extension()
+        .and_then(|value| value.to_str())
+        .unwrap_or("");
+    log::info(
+        "open.path.call",
+        "请求",
+        &[("path", &log::redact_path(&path)), ("ext", ext)],
+    );
+    if let Err(err) = require_existing(&path) {
+        log_err("open.path.fail", &err);
+        return Err(err);
+    }
+    let result = reveal::open_path(&path);
+    match &result {
+        Ok(()) => log::info("open.path.ok", "已交给系统", &[("ext", ext)]),
+        Err(err) => log_err("open.path.fail", err),
+    }
+    result
 }
 
 #[tauri::command]
 pub fn open_url(url: String) -> Result<(), FsError> {
-    reveal::open_url(&url)
+    log::info("open.url", "请求", &[("url", &log::redact_url(&url))]);
+    let result = reveal::open_url(&url);
+    if let Err(err) = &result {
+        log_err("open.url", err);
+    }
+    result
 }
 
 #[tauri::command]
 pub fn reveal_in_finder(path: String) -> Result<(), FsError> {
-    require_existing(&path)?;
-    reveal::reveal_in_finder(&path)
+    if let Err(err) = require_existing(&path) {
+        log_err("reveal.finder", &err);
+        return Err(err);
+    }
+    let result = reveal::reveal_in_finder(&path);
+    match &result {
+        Ok(()) => log::info("reveal.finder", "已在 Finder 中显示", &[("path", &log::redact_path(&path))]),
+        Err(err) => log_err("reveal.finder", err),
+    }
+    result
 }
 
 /// 打开「完全磁盘访问权限」设置页：废纸篓没有 TCC 授权时，页面上的入口走这里。
 #[tauri::command]
 pub fn open_full_disk_access() -> Result<(), FsError> {
-    reveal::open_full_disk_access()
+    let result = reveal::open_full_disk_access();
+    match &result {
+        Ok(()) => log::info("reveal.full_disk_access", "已打开设置页", &[]),
+        Err(err) => log_err("reveal.full_disk_access", err),
+    }
+    result
 }
 
 /// 已安装的候选应用；设置里换过「其他应用」时把那个 bundle id 也带进列表。
 #[tauri::command]
 pub fn external_apps(terminal: Option<String>, editor: Option<String>) -> apps::ExternalAppList {
-    apps::list(terminal.as_deref(), editor.as_deref())
+    let list = apps::list(terminal.as_deref(), editor.as_deref());
+    log::info(
+        "apps.external_list",
+        "候选清单",
+        &[
+            ("terminals", &list.terminals.len().to_string()),
+            ("editors", &list.editors.len().to_string()),
+        ],
+    );
+    list
 }
 
 /// 用指定 bundle id 的应用打开目录。
 #[tauri::command]
 pub fn open_with_app(bundle: String, path: String) -> Result<(), FsError> {
-    require_existing(&path)?;
-    apps::open(&bundle, &path)
+    if let Err(err) = require_existing(&path) {
+        log_err("open.with_app", &err);
+        return Err(err);
+    }
+    let result = apps::open(&bundle, &path);
+    match &result {
+        Ok(()) => log::info(
+            "open.with_app",
+            "已交给应用",
+            &[("bundle", &bundle), ("path", &log::redact_path(&path))],
+        ),
+        Err(err) => log_err("open.with_app", err),
+    }
+    result
 }
 
 /// 「打开方式」的候选：能打开这个条目的应用，默认应用在前，图标是 32px PNG 的 data URL。
 /// 每个候选应用都要离屏光栅化一次 32px 图标：同样挪出主线程。
 #[tauri::command]
 pub async fn open_apps(path: String) -> Vec<apps::OpenTarget> {
-    tauri::async_runtime::spawn_blocking(move || apps::for_path(&path))
-        .await
-        .unwrap_or_default()
+    tauri::async_runtime::spawn_blocking(move || {
+        let started = std::time::Instant::now();
+        let targets = apps::for_path(&path);
+        let default = targets
+            .iter()
+            .find(|target| target.default)
+            .map(|target| target.bundle.as_str())
+            .unwrap_or("");
+        log::info(
+            "apps.for_path",
+            "候选",
+            &[
+                ("path", &log::redact_path(&path)),
+                ("count", &targets.len().to_string()),
+                ("default", default),
+                ("ms", &started.elapsed().as_millis().to_string()),
+            ],
+        );
+        targets
+    })
+    .await
+    .unwrap_or_default()
 }
 
 /// 列表里的包（`.app` 等）要的系统图标：一次一批，全部离屏光栅化所以挪出主线程。
@@ -435,14 +678,26 @@ pub async fn open_apps(path: String) -> Vec<apps::OpenTarget> {
 pub async fn bundle_icons(paths: Vec<String>, px: u32) -> Vec<apps::BundleIcon> {
     let px = px.clamp(16, 128);
     tauri::async_runtime::spawn_blocking(move || {
-        paths
+        let count = paths.len();
+        let icons: Vec<apps::BundleIcon> = paths
             .into_iter()
             .take(apps::BUNDLE_ICON_BATCH)
             .map(|path| apps::BundleIcon {
                 icon: apps::bundle_icon(&path, px),
                 path,
             })
-            .collect()
+            .collect();
+        let hit = icons.iter().filter(|icon| !icon.icon.is_empty()).count();
+        log::info(
+            "apps.bundle_icon",
+            "批量取图标",
+            &[
+                ("count", &count.to_string()),
+                ("hit", &hit.to_string()),
+                ("px", &px.to_string()),
+            ],
+        );
+        icons
     })
     .await
     .unwrap_or_default()
@@ -451,32 +706,57 @@ pub async fn bundle_icons(paths: Vec<String>, px: u32) -> Vec<apps::BundleIcon> 
 /// 系统应用选择面板：取消时返回 null。
 #[tauri::command]
 pub fn choose_app(app: AppHandle) -> Result<Option<apps::ExternalApp>, FsError> {
-    apps::choose(&app)
+    let result = apps::choose(&app);
+    match &result {
+        Ok(Some(chosen)) => log::info("apps.choose", "已选", &[("bundle", &chosen.id)]),
+        Ok(None) => log::info("apps.choose", "用户取消", &[]),
+        Err(err) => log_err("apps.choose", err),
+    }
+    result
 }
 
 /// 空格预览：调系统 Quick Look 面板，同一时刻只留一个。
 #[tauri::command]
 pub fn preview_file(app: State<'_, AppState>, path: String) -> Result<(), FsError> {
-    require_existing(&path)?;
-    preview::show(&app, &path)
+    if let Err(err) = require_existing(&path) {
+        log_err("preview.show", &err);
+        return Err(err);
+    }
+    let result = preview::show(&app, &path);
+    match &result {
+        Ok(()) => log::info("preview.show", "已打开", &[("path", &log::redact_path(&path))]),
+        Err(err) => log_err("preview.show", err),
+    }
+    result
 }
 
 #[tauri::command]
 pub fn preview_close(app: State<'_, AppState>) -> Result<(), FsError> {
     preview::close(&app);
+    log::info("preview.close", "已关闭", &[]);
     Ok(())
 }
 
 /// 切运行时的 Dock 图标（形状 × 配色）。Finder 里显示的是安装包自带的 icns，这里改不到。
 #[tauri::command]
 pub fn set_app_icon(app: AppHandle, shape: String, palette: String) -> Result<(), FsError> {
-    app.run_on_main_thread(move || appicon::set_icon(&shape, &palette))
-        .map_err(|err| FsError::invalid(t("设置应用图标失败：{err}", &[("err", &err.to_string())])))
+    let tag = shape.clone();
+    let palette_name = palette.clone();
+    app.run_on_main_thread(move || {
+        appicon::set_icon(&tag, &palette_name);
+        log::info(
+            "appicon.set",
+            "切换图标",
+            &[("shape", &tag), ("palette", &palette_name)],
+        );
+    })
+    .map_err(|err| FsError::invalid(t("设置应用图标失败：{err}", &[("err", &err.to_string())])))
 }
 
 /// 前端把没存的正文补存完了，正式退出（第二次退出请求在 `main.rs` 里直接放行）。
 #[tauri::command]
 pub fn quit_app(app: AppHandle) {
+    log::info("app.exit", "前端补存完，退出", &[]);
     app.exit(0);
 }
 
@@ -499,16 +779,30 @@ fn read_json(file: &Path) -> Option<serde_json::Value> {
     match serde_json::from_slice::<serde_json::Value>(&raw) {
         Ok(value) => Some(value),
         Err(err) => {
-            eprintln!("bay: {} 解析失败（{err}），已备份为 .json.bak", file.display());
+            log::warn(
+                "state.load",
+                "解析失败，已备份为 .json.bak",
+                &[("file", &log::redact_path(&file.to_string_lossy())), ("err", &err.to_string())],
+            );
             let _ = std::fs::rename(file, file.with_extension("json.bak"));
             None
         }
     }
 }
 
+/// 写一份状态文件并记日志；失败只记错误码。
+fn save_doc(tag: &str, file: &Path, value: &serde_json::Value) -> Result<(), FsError> {
+    let result = write_json(file, value);
+    match &result {
+        Ok(()) => log::info(tag, "已写回", &[]),
+        Err(err) => log_err(tag, err),
+    }
+    result
+}
+
 #[tauri::command]
 pub fn save_state(app: State<'_, AppState>, state: serde_json::Value) -> Result<(), FsError> {
-    write_json(&app.state_file(), &state)
+    save_doc("state.save", &app.state_file(), &state)
 }
 
 #[tauri::command]
@@ -519,7 +813,7 @@ pub fn load_state(app: State<'_, AppState>) -> Option<serde_json::Value> {
 /// 布局单独一份：设置是用户改的，布局是操作留下的，重置设置不该把它一起清掉。
 #[tauri::command]
 pub fn save_workspaces(app: State<'_, AppState>, data: serde_json::Value) -> Result<(), FsError> {
-    write_json(&app.workspaces_file(), &data)
+    save_doc("workspaces.save", &app.workspaces_file(), &data)
 }
 
 #[tauri::command]
@@ -530,7 +824,7 @@ pub fn load_workspaces(app: State<'_, AppState>) -> Option<serde_json::Value> {
 /// 记忆目录单独一份：它自动累积、也可随时丢弃，不该跟设置绑在一起。
 #[tauri::command]
 pub fn save_visited(app: State<'_, AppState>, data: serde_json::Value) -> Result<(), FsError> {
-    write_json(&app.visited_file(), &data)
+    save_doc("visited.save", &app.visited_file(), &data)
 }
 
 #[tauri::command]
@@ -547,7 +841,12 @@ pub fn backup_state(app: State<'_, AppState>, target: String) -> Result<(), FsEr
         "visited" => app.visited_file(),
         _ => app.state_file(),
     };
-    backup_file(&file)
+    let result = backup_file(&file);
+    match &result {
+        Ok(()) => log::info("state.backup", "已备份", &[("target", &target)]),
+        Err(err) => log_err("state.backup", err),
+    }
+    result
 }
 
 fn backup_file(file: &Path) -> Result<(), FsError> {
@@ -580,14 +879,29 @@ pub fn write_text(path: String, contents: String) -> Result<(), FsError> {
             target.to_str(),
         ));
     }
-    std::fs::write(target, contents).map_err(|e| FsError::from_io(&e, target.to_str()))
+    let bytes = contents.len();
+    let result = std::fs::write(target, contents).map_err(|e| FsError::from_io(&e, target.to_str()));
+    match &result {
+        Ok(()) => log::info("text.write", "已导出", &[("bytes", &bytes.to_string())]),
+        Err(err) => log_err("text.write", err),
+    }
+    result
 }
 
 /// 编辑面板：读入文本，同时带回换行与 BOM 的形状，写回时据此还原。
 #[tauri::command]
 pub fn read_text(path: String) -> Result<text::TextFile, FsError> {
     pathutil::validate_path(&path)?;
-    text::read(Path::new(&path))
+    let result = text::read(Path::new(&path));
+    match &result {
+        Ok(file) => log::info(
+            "text.read",
+            "读入",
+            &[("bytes", &file.size.to_string()), ("eol", &file.eol)],
+        ),
+        Err(err) => log_err("text.read", err),
+    }
+    result
 }
 
 /// 编辑面板：写回文本，返回新的 mtime。`expect_mtime_ms` 与磁盘当前 mtime 不符时拒绝，
@@ -601,7 +915,16 @@ pub fn save_text(
     expect_mtime_ms: Option<i64>,
 ) -> Result<i64, FsError> {
     pathutil::validate_path(&path)?;
-    text::save(Path::new(&path), &text, &eol, bom, expect_mtime_ms)
+    let result = text::save(Path::new(&path), &text, &eol, bom, expect_mtime_ms);
+    match &result {
+        Ok(_) => log::info(
+            "text.save",
+            "已写回",
+            &[("chars", &text.chars().count().to_string()), ("eol", &eol)],
+        ),
+        Err(err) => log_err("text.save", err),
+    }
+    result
 }
 
 /// 编辑页的崩溃草稿：正文改动时（前端已防抖）落到数据目录的 `drafts/` 下。
@@ -609,19 +932,33 @@ pub fn save_text(
 #[tauri::command]
 pub fn draft_write(app: State<'_, AppState>, path: String, text: String) -> Result<(), FsError> {
     pathutil::validate_path(&path)?;
-    draft::write(&drafts_dir(&app), &path, &text)
+    let result = draft::write(&drafts_dir(&app), &path, &text);
+    match &result {
+        Ok(()) => log::info(
+            "draft.write",
+            "草稿已落盘",
+            &[("chars", &text.chars().count().to_string())],
+        ),
+        Err(err) => log_err("draft.write", err),
+    }
+    result
 }
 
 /// 打开文件时问一次：`None` 就是没有草稿，不该打断打开流程。
 #[tauri::command]
 pub fn draft_read(app: State<'_, AppState>, path: String) -> Result<Option<draft::Draft>, FsError> {
     pathutil::validate_path(&path)?;
-    Ok(draft::read(&drafts_dir(&app), &path))
+    let draft = draft::read(&drafts_dir(&app), &path);
+    if draft.is_some() {
+        log::info("draft.read", "有草稿", &[]);
+    }
+    Ok(draft)
 }
 
 #[tauri::command]
 pub fn draft_clear(app: State<'_, AppState>, path: String) -> Result<(), FsError> {
     pathutil::validate_path(&path)?;
+    log::info("draft.clear", "清草稿", &[]);
     draft::clear(&drafts_dir(&app), &path)
 }
 
@@ -633,7 +970,12 @@ fn drafts_dir(app: &AppState) -> PathBuf {
 #[tauri::command]
 pub fn image_data(path: String) -> Result<image::ImageData, FsError> {
     pathutil::validate_path(&path)?;
-    image::read_data_url(Path::new(&path))
+    let result = image::read_data_url(Path::new(&path));
+    match &result {
+        Ok(data) => log::info("image.read", "读入", &[("bytes", &data.bytes.to_string())]),
+        Err(err) => log_err("image.read", err),
+    }
+    result
 }
 
 /// 编辑页贴图：把剪贴板里的图片写进 `<md 所在目录>/.<文件名>/`，返回相对 md 的路径。
@@ -643,7 +985,16 @@ pub fn save_pasted_image(path: String, data: String, ext: String) -> Result<Stri
     pathutil::validate_path(&path)?;
     let bytes = base64::decode(&data)
         .ok_or_else(|| FsError::invalid(t("剪贴板图片的数据不是合法的 base64", &[])))?;
-    image::save_pasted(Path::new(&path), &ext, &bytes)
+    let result = image::save_pasted(Path::new(&path), &ext, &bytes);
+    match &result {
+        Ok(relative) => log::info(
+            "image.paste_save",
+            "已写入",
+            &[("bytes", &bytes.len().to_string()), ("ext", &ext), ("as", &log::redact_path(relative))],
+        ),
+        Err(err) => log_err("image.paste_save", err),
+    }
+    result
 }
 
 /// 设置页的「数据与关于」：版本号与数据目录。
@@ -658,13 +1009,19 @@ pub fn app_info(app: State<'_, AppState>) -> serde_json::Value {
 #[tauri::command]
 pub fn reset_state(app: State<'_, AppState>) -> Result<(), FsError> {
     let file = app.state_file();
+    let mut removed = 0;
     for target in [file.clone(), file.with_extension("json.bak")] {
         match std::fs::remove_file(&target) {
-            Ok(()) => {}
+            Ok(()) => removed += 1,
             Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
-            Err(err) => return Err(FsError::from_io(&err, target.to_str())),
+            Err(err) => {
+                let error = FsError::from_io(&err, target.to_str());
+                log_err("state.reset", &error);
+                return Err(error);
+            }
         }
     }
+    log::info("state.reset", "已重置设置", &[("removed", &removed.to_string())]);
     Ok(())
 }
 
@@ -705,7 +1062,12 @@ pub fn set_folder_handler(app: AppHandle, replace: bool) -> Result<(), FsError> 
     } else {
         crate::platform::finder::FINDER.to_string()
     };
-    crate::platform::finder::set_folder_default(&bundle)
+    let result = crate::platform::finder::set_folder_default(&bundle);
+    match &result {
+        Ok(()) => log::info("folder_handler.set", "已写入", &[("bundle", &bundle), ("replace", if replace { "1" } else { "0" })]),
+        Err(err) => log_err("folder_handler.set", err),
+    }
+    result
 }
 
 #[cfg(test)]
@@ -809,6 +1171,14 @@ pub async fn clipboard_write(
     let change_count = rx
         .await
         .map_err(|_| FsError::new(ErrorCode::Io, t("写剪贴板没有返回", &[]), None))??;
+    log::info(
+        "clipboard.write",
+        "已写",
+        &[
+            ("count", &snapshot_paths.len().to_string()),
+            ("change", &change_count.to_string()),
+        ],
+    );
     Ok(ClipboardSnapshot {
         change_count,
         paths: snapshot_paths,
@@ -826,6 +1196,16 @@ pub async fn clipboard_read(app: AppHandle) -> Result<ClipboardSnapshot, FsError
     let (change_count, paths) = rx
         .await
         .map_err(|_| FsError::new(ErrorCode::Io, t("读剪贴板没有返回", &[]), None))?;
+    if !paths.is_empty() {
+        log::info(
+            "clipboard.read",
+            "有文件",
+            &[
+                ("count", &paths.len().to_string()),
+                ("change", &change_count.to_string()),
+            ],
+        );
+    }
     Ok(ClipboardSnapshot {
         change_count,
         paths,

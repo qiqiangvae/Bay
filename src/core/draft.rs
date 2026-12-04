@@ -69,10 +69,11 @@ pub fn clear(dir: &Path, target: &str) -> Result<(), FsError> {
 }
 
 /// 启动时清一次：超过时限的草稿没有恢复价值，写一半崩掉留下的 `.tmp` 也一并清掉。
-pub fn prune(dir: &Path, max_age: Duration) {
+pub fn prune(dir: &Path, max_age: Duration) -> usize {
     let Ok(entries) = fs::read_dir(dir) else {
-        return;
+        return 0;
     };
+    let mut removed = 0usize;
     for entry in entries.flatten() {
         let file_name = entry.file_name();
         let Some(name) = file_name.to_str() else {
@@ -87,10 +88,11 @@ pub fn prune(dir: &Path, max_age: Duration) {
             .ok()
             .and_then(|at| at.elapsed().ok())
             .is_some_and(|age| age > max_age);
-        if stale {
-            let _ = fs::remove_file(entry.path());
+        if stale && fs::remove_file(entry.path()).is_ok() {
+            removed += 1;
         }
     }
+    removed
 }
 
 fn slot_path(dir: &Path, target: &str) -> PathBuf {

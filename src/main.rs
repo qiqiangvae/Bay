@@ -11,14 +11,14 @@ use app::agent::{
     agent_prompt, agent_start, agent_status, agent_stop, agent_tool_reply, AgentState,
 };
 use app::commands::{
-    app_info, backup_state, bundle_icons, cancel, choose_app, clipboard_read, clipboard_write,
-    draft_clear, draft_read, draft_write, drag_out, external_apps, folder_handler, font_families,
-    fs_op, home_dir, image_data, is_dir, list_dir, load_state, load_visited, load_workspaces,
-    measure_sizes, op_cancel, op_resolve, open_apps, open_full_disk_access, open_path, open_url,
-    open_with_app, places, preview_close, preview_file, quit_app, read_text, reset_state,
-    reveal_in_finder, save_pasted_image, save_state, save_text, save_visited, save_workspaces,
-    search, set_app_icon, set_editing_focus, set_folder_handler, set_text_selection,
-    take_open_paths, unwatch, volumes, watch, write_text,
+    app_info, app_log, backup_state, bundle_icons, cancel, choose_app, clipboard_read,
+    clipboard_write, draft_clear, draft_read, draft_write, drag_out, external_apps, folder_handler,
+    font_families, fs_op, home_dir, image_data, is_dir, list_dir, load_state, load_visited,
+    load_workspaces, measure_sizes, op_cancel, op_resolve, open_apps, open_full_disk_access,
+    open_path, open_url, open_with_app, places, preview_close, preview_file, quit_app, read_text,
+    reset_state, reveal_in_finder, save_pasted_image, save_state, save_text, save_visited,
+    save_workspaces, search, set_app_icon, set_editing_focus, set_folder_handler,
+    set_text_selection, take_open_paths, unwatch, volumes, watch, write_text,
 };
 use app::menu_text;
 use app::state::AppState;
@@ -320,6 +320,7 @@ fn busy(app: &AppHandle) -> bool {
 }
 
 fn block_close(app: &AppHandle) {
+    crate::core::log::warn("app.close_blocked", "有操作在跑，关窗 / 退出被拦", &[]);
     let _ = app.emit("app:close-blocked", ());
 }
 
@@ -338,10 +339,28 @@ fn main() {
     }
     tauri::Builder::default()
         .setup(|app| {
-            app.manage(AppState::new(app.handle().clone()));
+            let state = AppState::new(app.handle().clone());
+            let data_dir = state.data_dir();
+            crate::core::log::init(&data_dir);
+            let os = crate::core::log::os_version();
+            let lang = platform::locale::preferred_language();
+            let data = crate::core::log::redact_path(&data_dir.to_string_lossy());
+            crate::core::log::info(
+                "app.boot",
+                "启动",
+                &[
+                    ("version", env!("CARGO_PKG_VERSION")),
+                    ("os", &os),
+                    ("arch", std::env::consts::ARCH),
+                    ("lang", &lang),
+                    ("data", &data),
+                ],
+            );
+            app.manage(state);
             // 崩溃草稿只在最近一周内有恢复价值，启动时顺手清一次；清不掉也不影响启动。
             let drafts = app.state::<AppState>().data_dir().join("drafts");
-            crate::core::draft::prune(&drafts, Duration::from_secs(7 * 24 * 3600));
+            let pruned = crate::core::draft::prune(&drafts, Duration::from_secs(7 * 24 * 3600));
+            crate::core::log::info("app.boot.data", "清理过期草稿", &[("removed", &pruned.to_string())]);
             app.manage(QuitAsked::default());
             app.manage(AgentState::default());
             app.manage(app::mcp::McpState::default());
@@ -359,7 +378,10 @@ fn main() {
                     app::open_request::stash(&reveal_handle, paths);
                 }
             });
-            build_menu(app.handle())?;
+            build_menu(app.handle()).inspect_err(|err| {
+                crate::core::log::error("app.boot.menu", "菜单构建失败", &[("err", &err.to_string())]);
+            })?;
+            crate::core::log::info("app.boot.subsys", "子系统已启动", &[]);
             Ok(())
         })
         .on_menu_event(|app, event| {
@@ -421,6 +443,7 @@ fn main() {
             load_visited,
             backup_state,
             app_info,
+            app_log,
             reset_state,
             set_app_icon,
             agent_status,
@@ -472,7 +495,10 @@ fn main() {
                     let _ = app.emit("app:exit-requested", ());
                 }
             }
-            RunEvent::Exit => app::agent::shutdown(app),
+            RunEvent::Exit => {
+                crate::core::log::info("app.exit", "退出", &[]);
+                app::agent::shutdown(app);
+            }
             // Finder「打开方式」/ 拖到 Dock 图标 / `open -a Bay <目录>`：交给前端各开一块新面板区。
             RunEvent::Opened { urls } => {
                 app::open_request::stash(app, app::open_request::paths_from_urls(&urls))

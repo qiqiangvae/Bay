@@ -583,6 +583,11 @@ fn transfer(
             .map_err(|error| fail(error, Vec::new()))?;
     }
     runner.progress(ProgressPhase::Scan);
+    crate::core::log::info(
+        "op.phase",
+        "扫描完成，开始执行",
+        &[("total", &runner.total.to_string()), ("op", if moving { "move" } else { "copy" })],
+    );
 
     let dest_root = Path::new(&dest_dir);
     for src in &sources {

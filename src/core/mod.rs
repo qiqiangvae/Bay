@@ -4,6 +4,7 @@ pub mod browse;
 pub mod draft;
 pub mod error;
 pub mod image;
+pub mod log;
 pub mod measure;
 pub mod ops;
 pub mod pathutil;
