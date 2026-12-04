@@ -294,8 +294,9 @@ html.pane-dragging, html.pane-dragging * { cursor: grabbing; }
   .page-item:not(:has(.gkey)) .pinmark { transition: opacity var(--d1) var(--ease); }
   .page-item:not(:has(.gkey)):hover .pinmark, .page-item:not(:has(.gkey)).focused .pinmark { opacity: 0; }
 }
-/* 面板区组号：每组第一行行尾，样式与「新建面板区 ⌘T」同款；编号永远贴右缘，× 出现时排在它左边 */
-.page-item .gkey { flex: none; min-width: 0; padding: 0 5px; border-radius: 4px; border: 0.5px solid var(--line); color: var(--dim); font: inherit; font-size: 11px; font-variant-numeric: tabular-nums; }
+/* 面板区组号：每组第一行行尾，样式与「新建面板区 ⌘T」同款；编号永远贴右缘，× 出现时排在它左边。
+   它只是提示，不接点击：排在 × 后面的一枚会把 × 的命中区整块盖掉（不是不吃点击的装饰）。 */
+.page-item .gkey { flex: none; min-width: 0; padding: 0 5px; border-radius: 4px; border: 0.5px solid var(--line); color: var(--dim); font: inherit; font-size: 11px; font-variant-numeric: tabular-nums; pointer-events: none; }
 /* 固定标记：只画在有组色的固定行上——关着的固定行没有组色，本来就能认 */
 .pinmark { width: 16px; height: 16px; flex: none; display: grid; place-items: center; color: var(--dim); opacity: 0.5; }
 .pinmark .g { width: 14px; height: 14px; }
