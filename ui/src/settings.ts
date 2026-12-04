@@ -709,7 +709,7 @@ function sidebarModule(): ModuleSpec {
     name: t('侧栏与标签'),
     icon: 'sidebar',
     blurb: t('侧栏里有哪些标签，新建面板区装什么。'),
-    keys: ['railStart', 'pinPathStyle', 'newGroupMode', 'newGroupPath', 'locCloud', 'locHome', 'locApps', 'locNetwork', 'locVolumes', 'locTrash'],
+    keys: ['railStart', 'pinPathStyle', 'pinHideDriftName', 'newGroupMode', 'newGroupPath', 'locCloud', 'locHome', 'locApps', 'locNetwork', 'locVolumes', 'locTrash'],
     groups: [
       {
         title: t('侧栏'),
@@ -728,6 +728,13 @@ function sidebarModule(): ModuleSpec {
             desc: t('固定标签第二行怎么显示长路径。'),
             control: () =>
               seg('pinPathStyle', store.pinPathStyle, PIN_PATH_STYLES.map((style) => [style, t(PIN_PATH_LABEL[style])])),
+          },
+          {
+            kind: 'row',
+            keys: ['pinHideDriftName'],
+            title: t('漂走后隐去固定名称'),
+            desc: t('固定标签逛到别的目录时只显示当前路径，不再排「固定名称 | 路径」。'),
+            control: () => switchButton('pinHideDriftName', store.pinHideDriftName, t('漂走后隐去固定名称')),
           },
         ],
       },
@@ -1740,6 +1747,10 @@ export function applySetting(key: string, value: string): boolean {
       break;
     case 'pinPathStyle':
       if (PIN_PATH_STYLES.includes(value as PinPathStyle)) store.pinPathStyle = value as PinPathStyle;
+      renderSidebar();
+      break;
+    case 'pinHideDriftName':
+      store.pinHideDriftName = value === 'true';
       renderSidebar();
       break;
     case 'railStart':

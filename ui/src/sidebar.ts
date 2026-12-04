@@ -75,11 +75,13 @@ function pageItemHTML(page: Page, key: string): string {
             ? ''
             : t('（点击打开）'))
       : pretty(page.path, store.home);
-  const blocks =
-    `<span class="pn">${esc(name)}</span>` +
-    (drift
-      ? `<span class="psep">|</span><span class="pa">${esc(abbrevPath(page.path, store.home, store.pinPathStyle))}</span>`
-      : '');
+  // 漂移行按设置可以只留当前路径：固定名称这时只是从前的标题，占掉的宽度不如给路径。
+  const pathPart = `<span class="pa">${esc(abbrevPath(page.path, store.home, store.pinPathStyle))}</span>`;
+  const blocks = drift
+    ? store.pinHideDriftName
+      ? pathPart
+      : `<span class="pn">${esc(name)}</span><span class="psep">|</span>${pathPart}`
+    : `<span class="pn">${esc(name)}</span>`;
   const trash = isTrashPage(page);
   const cls = `page-item${focused ? ' focused' : ''}${trash ? ' is-trash' : ''}`;
   const gc = color ? ` data-gc="${color}"` : '';

@@ -490,6 +490,11 @@ describe('固定标签的持久化', () => {
     expect(saved.pinPathStyle).toBe('initial');
     expect(restore({ ...base, pinPathStyle: 'nope' })).toBe(true);
     expect(state.store.pinPathStyle).toBe('fold');
+    // 缺字段＝关；写 true 才算开。
+    expect(state.store.pinHideDriftName).toBe(false);
+    expect(restore({ ...base, pinHideDriftName: true })).toBe(true);
+    expect(state.store.pinHideDriftName).toBe(true);
+    expect((state.serializeState() as Record<string, unknown>).pinHideDriftName).toBe(true);
   });
 
   it('restores list appearance with defaults and clamps', () => {
