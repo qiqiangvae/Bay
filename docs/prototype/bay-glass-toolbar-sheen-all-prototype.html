@@ -1,0 +1,381 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-wall="gray">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 液态玻璃工具栏的光影 · 所有按钮（PROTOTYPE）</title>
+<style>
+/* 原型目的：把光影覆盖到的每一种按钮都摆出来看效果——目录页五组、编辑页两组、Agent / 结果 / 会话两组、
+   右端打开 Agent 与搜索。组身统一是 .tg 胶囊；分段控件（.seg inbar）分两种画法对照：
+   E1 = 分段控件自己的圆角小胶囊也上玻璃（嵌套圆角：外半径 16，内半径 10）；
+   E2 = 分段控件仍只描边 + 选中档压暗（上一版的做法），玻璃只在外层组身上。
+   「没覆盖」那一行是侧栏、状态栏、菜单浮层，它们不在这套光影里，只作对照。 */
+
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{
+  font:13px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  -webkit-font-smoothing:antialiased;color:#1d1d1f;background:#e8e8ec;
+  padding:0 0 40px;
+}
+html[data-theme=dark] body{color:#e9e9ec;background:#141417}
+
+body{--wall:radial-gradient(1200px 700px at 32% 8%,#f4f4f6 0%,transparent 60%),linear-gradient(168deg,#ececee 0%,#e3e3e6 52%,#d9d9dd 100%)}
+html[data-wall=color] body{--wall:
+  radial-gradient(circle at 20% 24%,rgba(255,208,138,.55),transparent 30%),
+  radial-gradient(circle at 90% 58%,rgba(116,186,255,.42),transparent 30%),
+  radial-gradient(900px 620px at 16% 10%,#6d7f9e 0%,transparent 58%),
+  radial-gradient(760px 520px at 86% 18%,#a87b8c 0%,transparent 56%),
+  radial-gradient(980px 700px at 62% 96%,#3d6b5f 0%,transparent 62%),
+  linear-gradient(158deg,#1b2230,#2a3140 52%,#151a23)}
+html[data-wall=black] body{--wall:radial-gradient(900px 500px at 50% 0%,#1d1d20,transparent 70%),#000}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--wall)}
+
+/* ============ 玻璃令牌：与 ui/src/style.css 玻璃块同值；chrome 压到 .5 只为让光影看得见 ============ */
+html[data-theme=light]{
+  --glass-pane:rgba(255,255,255,.27);--glass-chrome:rgba(255,255,255,.5);
+  --line:rgba(0,0,0,.09);--text:#1d1d1f;--dim:#6e6e73;
+  --accent:#1f8f81;--accent-soft:rgba(31,143,129,.13);
+  --ease:cubic-bezier(.32,.72,0,1);--eyebrow:#6e6e73;
+  --face:rgba(255,255,255,.42);
+  --hi:rgba(255,255,255,.95);--in:rgba(255,255,255,.5);--lo:rgba(0,0,0,.05);--rim:rgba(0,0,0,.12);
+  --s1:0 1px 2px -1px rgba(0,0,0,.14);--s2:0 3px 8px -4px rgba(0,0,0,.22);
+  --face-img:linear-gradient(to bottom,rgba(255,255,255,.62),rgba(255,255,255,.3) 52%,rgba(255,255,255,.22));
+  --edge:inset 1px 1px 0 0 rgba(255,255,255,.95),inset -1px -1px 0 0 rgba(255,255,255,.45);
+  --edge-in:inset 0 0 0 1px rgba(128,138,152,.12);
+  --sheen:linear-gradient(286deg,rgba(255,255,255,.95) 0%,rgba(255,255,255,.28) 16%,rgba(255,255,255,0) 34%),radial-gradient(42px 20px at 14% 4%,rgba(255,255,255,.95),rgba(255,255,255,0) 70%);
+  --sheen-o:.9;
+  --wt-hover:rgba(255,255,255,.6);--wt-press:rgba(0,0,0,.06);
+  --wt-press-in:inset 0 1px 2px -0.5px rgba(0,0,0,.14);
+  --seg-face:rgba(255,255,255,.3);--seg-sheen:linear-gradient(286deg,rgba(255,255,255,.8) 0%,rgba(255,255,255,.2) 20%,rgba(255,255,255,0) 40%);
+  --seg-on:rgba(0,0,0,.08);
+}
+html[data-theme=dark]{
+  --glass-pane:rgba(30,30,35,.3);--glass-chrome:rgba(38,38,44,.5);
+  --line:rgba(255,255,255,.10);--text:#e9e9ec;--dim:#9b9ba1;
+  --accent:#3fb6a8;--accent-soft:rgba(63,182,168,.2);--eyebrow:#9b9ba1;
+  --face:rgba(255,255,255,.06);
+  --hi:rgba(255,255,255,.2);--in:rgba(255,255,255,.09);--lo:rgba(0,0,0,.25);--rim:rgba(0,0,0,.5);
+  --s1:0 1px 2px rgba(0,0,0,.3);--s2:0 4px 10px -5px rgba(0,0,0,.45);
+  --face-img:linear-gradient(to bottom,rgba(255,255,255,.15),rgba(255,255,255,.055) 52%,rgba(255,255,255,.03));
+  --edge:inset 0 0 0 1px rgba(255,255,255,.16);
+  --edge-in:inset 0 0 0 1.5px rgba(0,0,0,.25);
+  --sheen:linear-gradient(286deg,rgba(255,255,255,.34) 0%,rgba(255,255,255,.1) 16%,rgba(255,255,255,0) 34%),radial-gradient(42px 20px at 14% 4%,rgba(255,255,255,.3),rgba(255,255,255,0) 70%);
+  --sheen-o:.9;
+  --wt-hover:rgba(255,255,255,.15);--wt-press:rgba(0,0,0,.18);
+  --wt-press-in:inset 0 1px 2px rgba(0,0,0,.35);
+  --seg-face:rgba(255,255,255,.05);--seg-sheen:linear-gradient(286deg,rgba(255,255,255,.26) 0%,rgba(255,255,255,.08) 20%,rgba(255,255,255,0) 40%);
+  --seg-on:rgba(255,255,255,.11);
+}
+
+/* ============ 图标与按钮 ============ */
+.g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round;display:block}
+.wt{width:32px;height:34px;flex:none;display:grid;place-items:center;border:0;border-radius:999px;
+  background:transparent;color:var(--text);opacity:.9;cursor:default;padding:0;position:relative;
+  transition:background-color 90ms var(--ease),box-shadow 90ms var(--ease);}
+.wt:hover:not(:disabled){background:var(--wt-hover);opacity:1}
+.wt:active:not(:disabled){background:var(--wt-press);box-shadow:var(--wt-press-in)}
+.wt[aria-pressed=true]{background:var(--accent-soft);color:var(--accent)}
+.wt:disabled{opacity:.32}
+.wt.is-hover{background:var(--wt-hover);opacity:1}
+.wt.is-press{background:var(--wt-press);box-shadow:var(--wt-press-in)}
+.wt .g{width:19px;height:19px;position:relative;z-index:1}
+.wt.chev{display:flex;align-items:center;justify-content:center;gap:1px;width:auto;padding:0 6px}
+.wt.chev .g:last-child{width:12px;height:12px;opacity:.65}
+
+/* ============ 组身：一行 .tg ============ */
+.tg{position:relative;isolation:isolate;display:flex;align-items:center;gap:2px;flex:none;padding:4px;border-radius:999px;
+  background-color:var(--face);background-image:var(--face-img);
+  box-shadow:var(--hi),var(--in),var(--lo),0 0 0 .5px var(--rim),var(--s1),var(--s2);
+  box-shadow:0 0 0 0 transparent;
+}
+/* 上一版：单色面 + 顶缘高光 + 底缘暗边 + 外描边 + 两层影（.m-a），给对照用 */
+.tg.m-a{background-image:none;box-shadow:var(--hi),var(--in),var(--lo),0 0 0 .5px var(--rim),var(--s1),var(--s2)}
+.tg.m-a::before,.tg.m-a::after{display:none}
+/* 本次：渐变面 + 边料 + 斜光。基础那条 box-shadow 的「边」全交给伪元素。 */
+.tg::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
+  box-shadow:var(--edge),var(--edge-in)}
+.tg::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
+  background-image:var(--sheen);opacity:var(--sheen-o);box-shadow:inset 0 .5px 0 rgba(255,255,255,.95)}
+html[data-theme=dark] .tg::after{box-shadow:inset 0 .5px 0 rgba(255,255,255,.22)}
+.tg{margin:0}
+.wtsplit{display:flex;align-items:center;gap:1px;flex:none;position:relative;z-index:1}
+.tb-right{margin-left:auto;display:flex;align-items:center;gap:12px;flex:none}
+.wt.tbsearch{width:200px;display:flex;align-items:center;gap:8px;padding:0 10px 0 8px;color:var(--dim);font-size:13px}
+.wt.tbsearch:hover{color:var(--text)}
+.tbsearch .tx{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tbsearch kbd{flex:none;font:inherit;font-size:11px;padding:0 5px;border-radius:4px;border:.5px solid var(--line);color:var(--dim)}
+
+/* 分段控件：两种画法共用骨架，E 只改面与边 */
+.seg{display:flex;gap:1px;flex:none;padding:2px;border-radius:999px;position:relative;z-index:1}
+.seg button{width:30px;height:26px;display:grid;place-items:center;border:0;border-radius:999px;background:transparent;color:var(--text);opacity:.88;cursor:default;padding:0;position:relative}
+.seg button .g{width:17px;height:17px}
+.seg button[aria-pressed=true]{opacity:1;background:var(--seg-on)}
+.seg .txt{width:auto;padding:0 9px;font:inherit;font-size:11.5px}
+/* E2 / 上一版：只描边 + 选中档压暗 */
+.seg.flat{box-shadow:inset 0 0 0 .5px var(--line)}
+/* E1：分段控件自己的小胶囊也上玻璃；外胶囊 padding 4 + 内胶囊 padding 2 = 6，
+   外层胶囊半高 21、内胶囊半高 15，同心（21 − 6 = 15）。 */
+.seg.glass{background-color:var(--seg-face);background-image:var(--face-img);
+  box-shadow:var(--edge),var(--edge-in);
+  isolation:isolate}
+.seg.glass::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
+  background-image:var(--seg-sheen)}
+.seg.glass button{opacity:.82}
+.seg.glass button[aria-pressed=true]{opacity:1;background:var(--seg-on);box-shadow:inset 0 .5px 0 rgba(255,255,255,.55),inset 0 0 0 .5px rgba(128,138,152,.14)}
+
+/* ============ 窗口 ============ */
+.win{position:relative;width:1160px;max-width:100%;height:128px;flex:none;
+  border-radius:12px;overflow:hidden;color:var(--text);
+  box-shadow:0 16px 40px -18px rgba(0,0,0,.45),0 0 0 .5px rgba(0,0,0,.14);}
+.win::before{content:"";position:absolute;inset:0;z-index:0;background:var(--glass-chrome);
+  -webkit-backdrop-filter:blur(42px) saturate(180%);backdrop-filter:blur(42px) saturate(180%);}
+.wtoolbar{position:relative;z-index:1;height:52px;display:flex;align-items:center;gap:12px;padding:0 14px;border-bottom:.5px solid var(--line);}
+.wtoolbar.grouped{gap:0}
+.wtoolbar.grouped .tg{margin-right:12px}
+.panes{position:relative;z-index:1;height:76px;display:flex;background:var(--glass-chrome)}
+.pane{flex:1;min-width:0;background:var(--glass-pane);-webkit-backdrop-filter:blur(20px) saturate(150%);backdrop-filter:blur(20px) saturate(150%)}
+.lights{display:flex;align-items:center;gap:8px;flex:none;margin:0 6px 0 0}
+.lights i{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
+.lights .red{background:#ff5f57}.lights .yellow{background:#febc2e}.lights .green{background:#28c840}
+.ctx{display:flex;align-items:center;gap:8px;padding:0 2px;font-size:13px;color:var(--dim);min-width:0;max-width:240px;position:relative;z-index:1}
+.ctx .g{width:16px;height:16px;flex:none}
+.ctx .nm{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* 浮层对照（不在光影覆盖内）：菜单 / 状态栏 */
+.menu{border-radius:12px;padding:5px;min-width:190px;background:var(--glass-chrome);
+  -webkit-backdrop-filter:blur(42px) saturate(180%);backdrop-filter:blur(42px) saturate(180%);
+  box-shadow:0 22px 60px rgba(0,0,0,.42),inset 0 0 0 .5px rgba(255,255,255,.9);font-size:12.5px;color:var(--text)}
+.menu .m{height:26px;display:flex;align-items:center;padding:0 10px;border-radius:6px}
+.menu .m.sel{background:var(--accent-soft);color:var(--accent)}
+.status{height:26px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;font-size:11.5px;color:var(--dim);
+  background:var(--glass-chrome);border-top:.5px solid var(--line)}
+
+/* ============ 页面骨架 ============ */
+header.top{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 14px;padding:22px 32px 16px;color:var(--text)}
+header.top h1{margin:0;font-size:15px;font-weight:600;letter-spacing:-.01em}
+header.top p{margin:0;font-size:12px;color:var(--eyebrow);max-width:860px}
+.ctrls{margin-left:auto;display:flex;align-items:center;gap:10px;flex:none}
+.ctl{display:flex;align-items:center;gap:4px}
+.ctl span{font-size:11px;color:var(--eyebrow)}
+.btnrow{display:flex;gap:1px;padding:2px;border-radius:8px;background:rgba(0,0,0,.06)}
+html[data-theme=dark] .btnrow{background:rgba(255,255,255,.08)}
+.btnrow button{height:24px;padding:0 9px;border:0;border-radius:6px;background:transparent;color:var(--eyebrow);font:inherit;font-size:11.5px;cursor:default}
+.btnrow button[aria-pressed=true]{background:var(--glass-chrome);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.14)}
+html[data-theme=dark] .btnrow button[aria-pressed=true]{background:rgba(255,255,255,.16);box-shadow:none}
+
+main{display:flex;flex-direction:column;gap:22px;padding:0 32px}
+.row{display:flex;flex-direction:column;gap:7px}
+.rowcap{display:flex;align-items:baseline;gap:8px;font-size:11.5px;color:var(--eyebrow)}
+.rowcap b{font-size:12px;font-weight:600;color:var(--text)}
+
+/* 细看：去掉窗口 chrome 的背景噪声，把一组直接放在「磨砂板」上看 */
+.detail{padding:0 32px;display:flex;flex-direction:column;gap:10px}
+.detail h2{margin:6px 0 0;font-size:12px;font-weight:600;color:var(--text)}
+.detail p{margin:0;font-size:11.5px;color:var(--eyebrow)}
+.tray{border-radius:12px;padding:10px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:12px;
+  background:var(--glass-chrome);-webkit-backdrop-filter:blur(42px) saturate(180%);backdrop-filter:blur(42px) saturate(180%);
+  box-shadow:0 0 0 .5px rgba(0,0,0,.12)}
+html[data-theme=dark] .tray{box-shadow:0 0 0 .5px rgba(0,0,0,.5)}
+.tray .lab{font-size:10.5px;color:var(--eyebrow);width:100%}
+/* 放大细看 */
+.zbox{zoom:2.4;display:flex;align-items:center;padding:2px 0}
+
+.chips{display:flex;flex-wrap:wrap;gap:10px 22px;padding:14px 32px 0;font-size:11.5px;color:var(--eyebrow)}
+.chips b{color:var(--text);font-weight:600}
+.hide-ref .ref{display:none}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <h1>液态玻璃工具栏：所有按钮的光影效果</h1>
+  <p>光影只加在组身（.tg 胶囊）上，按钮本身仍是透明 + 悬停提亮 / 按下内凹。每个窗口给一对：上一版（单色面）与本次（渐变面 + 边料 + 斜光）。分段控件给了两种画法：E1 自己的小胶囊也上玻璃，E2 仍只描边 + 选中档压暗。</p>
+  <div class="ctrls">
+    <div class="ctl"><span>明暗</span><div class="btnrow" data-k="theme">
+      <button data-set="theme:light" aria-pressed="true">亮</button>
+      <button data-set="theme:dark" aria-pressed="false">暗</button>
+    </div></div>
+    <div class="ctl"><span>壁纸</span><div class="btnrow" data-k="wall">
+      <button data-set="wall:gray" aria-pressed="true">浅灰</button>
+      <button data-set="wall:color" aria-pressed="false">彩色</button>
+      <button data-set="wall:black" aria-pressed="false">黑</button>
+    </div></div>
+  </div>
+</header>
+
+<main>
+
+<!-- ===== 目录页五组：上一版 / 本次 ===== -->
+<section class="row ref">
+  <div class="rowcap"><b>按钮本体 · 上一版 / 本次都不变</b><span>光影只加在组身上；按钮本身仍是透明，悬停提亮、按下内凹、开关按下给强调色。下面这行只作对照</span></div>
+  <div class="win m-a"><div class="wtoolbar"><div class="tg m-a" id="state-row"></div></div></div>
+</section>
+
+<section class="row">
+  <div class="rowcap"><b>目录页 · 本次</b><span>五组：文件（5）+ 搬运（split + chev）+ 分栏（2）+ 打开（2）+ 显示（刷新 / 分段 / 排序 / 隐藏 / 简介），右端打开 Agent + 搜索</span></div>
+  <div class="win"><div class="wtoolbar" id="dir-b"></div><div class="panes"><div class="pane"></div><div class="pane"></div></div></div>
+</section>
+
+<!-- ===== 编辑页两组 ===== -->
+<section class="row">
+  <div class="rowcap"><b>编辑页 · 本次</b><span>改内容（保存 / 格式化，保存禁用态）+ 怎么看（编辑 / 预览 / 实时三段 + 大纲 + 演示）</span></div>
+  <div class="win"><div class="wtoolbar grouped" id="ed-b"></div><div class="panes"><div class="pane"></div><div class="pane"></div></div></div>
+</section>
+
+<!-- ===== 非目录页：身份 + 专属组 ===== -->
+<section class="row">
+  <div class="rowcap"><b>Agent / 结果 / 会话 · 本次</b><span>身份（页名）+ 这一页自己的工具组 + 右端全局；三扇窗并排，每组都套一致的光影</span></div>
+  <div style="display:flex;gap:16px">
+    <div class="win" style="width:calc((100% - 32px)/3);height:104px"><div class="wtoolbar grouped" id="ag-b"></div></div>
+    <div class="win" style="width:calc((100% - 32px)/3);height:104px"><div class="wtoolbar grouped" id="rs-b"></div></div>
+    <div class="win" style="width:calc((100% - 32px)/3);height:104px"><div class="wtoolbar grouped" id="ss-b"></div></div>
+  </div>
+</section>
+
+<!-- ===== 分段控件两种画法 ===== -->
+<section class="row">
+  <div class="rowcap"><b>分段控件 · E1 也上玻璃 / E2 仍只描边</b><span>同一扇窗，只看显示组的那个三段控件（E2 在两扇窗里其实是同一套，这里并排是方便比差异）</span></div>
+  <div class="win"><div class="wtoolbar" id="dir-e1"></div></div>
+  <div class="win" style="height:52px"><div class="wtoolbar" id="dir-e2"></div></div>
+</section>
+
+<!-- ===== 没覆盖的对照 ===== -->
+<section class="row ref">
+  <div class="rowcap"><b>没覆盖 · 对照</b><span>侧栏 / 状态栏 / 菜单浮层不在这套光影里：它们是另一类介质（整面、浮层），加镜面会在窗里拉出一条横亮带</span></div>
+  <div class="win" style="width:520px;height:220px;padding:16px;display:flex;gap:16px">
+    <div style="flex:1;display:flex;flex-direction:column;gap:10px">
+      <div class="menu"><div class="m sel">可用命令</div><div class="m">打开目录</div><div class="m">打开终端</div></div>
+      <div style="margin-top:auto"><div class="status">12 项 · 384 KB</div></div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<section class="detail">
+  <h2>细看：去掉 chrome 背景，直接放在磨砂板上</h2>
+  <p>每个胶囊单独摆一行；长胶囊（搜索）跟图标组共用同一条斜光，看扫过的距离会不会拉得太长。最下一行是 2.4× 放大。</p>
+  <div class="tray" id="tray"></div>
+  <div class="tray" id="zoom"></div>
+</section>
+
+<div class="chips">
+  <span><b>覆盖</b></span>
+  <span>目录页五组</span><span>编辑页两组</span><span>Agent / 结果 / 会话</span><span>打开 Agent</span><span>搜索</span>
+  <span><b>不覆盖</b></span>
+  <span>组里的按钮本体</span><span>侧栏 / 状态栏 / 菜单</span><span>原生 / Islands 皮肤</span>
+</div>
+
+<script>
+/* ——— 图标：与 ui/src/icons.ts 同一条路径 ——— */
+const G = (p) => `<svg class="g" viewBox="0 0 16 16" aria-hidden="true">${p}</svg>`;
+const I = {
+  filePlus: G('<path d="M3.4 2.6h5.4l3.8 3.8v6.9a.7.7 0 0 1-.7.7H4.1a.7.7 0 0 1-.7-.7z"/><path d="M8.8 2.6v3.8h3.8"/><path d="M8 8.5v3.4M6.3 10.2h3.4"/>'),
+  folderPlus: G('<path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/><path d="M8 8.4v3.2M6.4 10h3.2"/>'),
+  pencil: G('<path d="M11.2 2.6 13.4 4.8 5.8 12.4 2.8 13.2 3.6 10.2Z"/>'),
+  trash: G('<path d="M3.2 4.6h9.6M6.2 4.6V3.2h3.6v1.4M4.4 4.6l.6 8.2a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.2"/>'),
+  copy: G('<rect x="5.4" y="2.6" width="8" height="8" rx="1.4"/><path d="M10.6 13.4H3.6a1 1 0 0 1-1-1V5.4"/>'),
+  transfer: G('<path d="M1.8 8h5.6M5.2 5.7 7.5 8l-2.3 2.3"/><rect x="9" y="3.2" width="5.2" height="9.6" rx="1.4"/>'),
+  chevD: G('<path d="M3.6 6 8 10.4 12.4 6"/>'),
+  splitR: G('<rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M8 3.1v9.8"/><path d="M11.05 6.8v2.4M9.85 8h2.4"/>'),
+  splitD: G('<rect x="3.1" y="1.9" width="9.8" height="12.2" rx="1.7"/><path d="M3.1 8h9.8"/><path d="M6.8 11.05h2.4M8 9.85v2.4"/>'),
+  terminal: G('<rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.9"/><path d="M4.6 6.2 6.6 8l-2 1.8M8.6 10h2.8"/>'),
+  editor: G('<rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.9"/><path d="M6.4 6.2 4.6 8l1.8 1.8M9.6 6.2 11.4 8l-1.8 1.8"/>'),
+  rotate: G('<path d="M13 8a5 5 0 1 1-1.6-3.7"/><path d="M13 2.8v2.6h-2.6"/>'),
+  grid: G('<rect x="2.4" y="2.4" width="4.6" height="4.6" rx="1"/><rect x="9" y="2.4" width="4.6" height="4.6" rx="1"/><rect x="2.4" y="9" width="4.6" height="4.6" rx="1"/><rect x="9" y="9" width="4.6" height="4.6" rx="1"/>'),
+  list: G('<path d="M3 4h10M3 8h10M3 12h10"/>'),
+  columns: G('<rect x="1.9" y="3.1" width="3.4" height="9.8" rx="1"/><rect x="6.3" y="3.1" width="3.4" height="9.8" rx="1"/><rect x="10.7" y="3.1" width="3.4" height="9.8" rx="1"/>'),
+  sort: G('<path d="M4 3v9.6M2.2 10.8 4 12.6l1.8-1.8"/><path d="M9 4h4.8M9 8h3.6M9 12h2.4"/>'),
+  eye: G('<path d="M1.6 8S4 3.8 8 3.8 14.4 8 14.4 8 12 12.2 8 12.2 1.6 8 1.6 8Z"/><circle cx="8" cy="8" r="2"/>'),
+  info: G('<circle cx="8" cy="8" r="5.4"/><circle cx="8" cy="5.4" r=".75" fill="currentColor" stroke="none"/><path d="M8 7.4v3.6"/>'),
+  search: G('<circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/>'),
+  spark: G('<path d="M8 2.4 9.35 6.65 13.6 8 9.35 9.35 8 13.6 6.65 9.35 2.4 8 6.65 6.65Z"/>'),
+  save: G('<path d="M3.2 2.6h6.6l2.6 2.6v8.2H3.2z"/><path d="M5.6 2.6v3.4h3.6V2.6"/><path d="M5.4 9.4h5.2v3.8H5.4z"/>'),
+  wrap: G('<path d="M2.6 3.6h10.8"/><path d="M2.6 7.8h6.2a2.4 2.4 0 0 1 0 4.8H6.2"/><path d="M7.8 11 6.2 12.6 7.8 14.2"/>'),
+  bolt: G('<path d="M9.4 1.9 4.6 8.6h3.2L6.6 14.1 11.4 7.4H8.2Z"/>'),
+  outline: G('<path d="M3 4h9.2M5.6 8h6.6M8.2 12h4"/>'),
+  present: G('<rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M6.7 6.1 10.1 8 6.7 9.9Z"/>'),
+  down: G('<path d="M8 2.6v6.8M5.2 6.8 8 9.6l2.8-2.8"/><path d="M2.8 11.4v1.2a1.2 1.2 0 0 0 1.2 1.2h8a1.2 1.2 0 0 0 1.2-1.2v-1.2"/>'),
+  folder: G('<path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/>'),
+  plus: G('<path d="M8 3.4v9.2M3.4 8h9.2"/>'),
+  doc: G('<path d="M3.4 2.6h5.4l3.8 3.8v6.9a.7.7 0 0 1-.7.7H4.1a.7.7 0 0 1-.7-.7z"/><path d="M8.8 2.6v3.8h3.8"/>'),
+};
+const wt = (icon, o = {}) =>
+  `<button class="wt" aria-label="${o.label || ''}"${o.press ? ' aria-pressed="true"' : ''}${o.dis ? ' disabled' : ''}${o.chev ? ' style="width:auto;padding:0 6px;display:flex;align-items:center;gap:1px"' : ''}>${icon}</button>`;
+const seg = (mode, on, buttons) =>
+  `<div class="seg inbar ${mode}">${buttons.map((b, i) =>
+    `<button aria-pressed="${i === on}" class="${i === on ? 'on' : ''}"${b.txt ? ' class="txt"' : ''}>${b.icon}</button>`).join('')}</div>`;
+
+const viewSeg = (mode, on) => seg(mode, on, [{ icon: I.list }, { icon: I.grid }, { icon: I.columns }]);
+
+/* 编辑 / 预览 / 实时：按钮带文字时更宽（编辑页那组是图标，目录页这组是图标） */
+const editSeg = (mode, on) => seg(mode, on, [{ icon: I.pencil }, { icon: I.eye }, { icon: I.bolt }]);
+
+const search = `<div class="tg"><button class="wt tbsearch" aria-label="搜索">${I.search}<span class="tx">搜索</span><kbd>⇧⇧</kbd></button></div>`;
+const agentBtn = `<div class="tg"><button class="wt" aria-label="打开 Agent 面板">${I.spark}</button></div>`;
+
+function dirToolbar(mode) {
+  return `
+    <div class="tg">${wt(I.filePlus)}${wt(I.folderPlus)}${wt(I.pencil)}${wt(I.trash)}${wt(I.copy)}</div>
+    <div class="tg"><span class="wtsplit">${wt(I.transfer)}<button class="wt chev">${I.chevD}</button></span></div>
+    <div class="tg">${wt(I.splitR)}${wt(I.splitD)}</div>
+    <div class="tg">${wt(I.terminal)}${wt(I.editor)}</div>
+    <div class="tg">${wt(I.rotate)}${viewSeg(mode, 0)}<button class="wt chev">${I.sort}${I.chevD}</button>${wt(I.eye)}${wt(I.info)}</div>
+    <div class="tb-right">${agentBtn}${search}</div>`;
+}
+const dirOf = dirToolbar;
+
+document.getElementById('state-row').innerHTML = `<button class="wt">${I.splitR}</button><button class="wt is-hover">${I.splitR}</button><button class="wt is-press">${I.splitR}</button><button class="wt" aria-pressed="true">${I.eye}</button><button class="wt" disabled>${I.trash}</button>`;
+document.getElementById('dir-b').innerHTML = dirOf('glass');
+document.getElementById('dir-e1').innerHTML = dirOf('glass');
+document.getElementById('dir-e2').innerHTML = dirOf('flat');
+
+document.getElementById('ed-b').innerHTML = `
+  <div class="tg"><button class="wt" disabled>${I.save}</button>${wt(I.wrap)}</div>
+  <div class="tg">${editSeg('glass', 2)}${wt(I.outline, { press: true })}${wt(I.present)}</div>
+  <div class="tb-right">${agentBtn}${search}</div>`;
+
+document.getElementById('ag-b').innerHTML = `
+  <span class="ctx">${I.spark}<span class="nm">Agent</span></span>
+  <div class="tg">${wt(I.rotate)}</div>
+  <div class="tb-right">${agentBtn}${search}</div>`;
+document.getElementById('rs-b').innerHTML = `
+  <span class="ctx">${I.folder}<span class="nm">结果</span></span>
+  <div class="tg">${wt(I.down)}${wt(I.copy)}${wt(I.folder)}</div>
+  <div class="tb-right">${agentBtn}${search}</div>`;
+document.getElementById('ss-b').innerHTML = `
+  <span class="ctx">${I.doc}<span class="nm">会话</span></span>
+  <div class="tg">${wt(I.plus)}</div>
+  <div class="tb-right">${agentBtn}${search}</div>`;
+
+/* 细看：每个胶囊单独摆一行，左边标出身份 */
+const items = [
+  ['文件组 · 5 枚', `<div class="tg">${wt(I.filePlus)}${wt(I.folderPlus)}${wt(I.pencil)}${wt(I.trash)}${wt(I.copy)}</div>`],
+  ['搬运组 · 主键 + 下拉', `<div class="tg"><span class="wtsplit">${wt(I.transfer)}<button class="wt chev">${I.transfer}${I.chevD}</button></span></div>`],
+  ['分栏组 · 2 枚', `<div class="tg">${wt(I.splitR)}${wt(I.splitD)}</div>`],
+  ['显示组 · 刷新 + 分段 + 排序 + 隐藏 + 简介', `<div class="tg">${wt(I.rotate)}${viewSeg('glass', 0)}<button class="wt chev">${I.sort}${I.chevD}</button>${wt(I.eye)}${wt(I.info)}</div>`],
+  ['打开 Agent · 单键', `<div class="tg">${wt(I.spark)}</div>`],
+  ['搜索 · 200px 长胶囊', `<div class="tg" style="width:216px"><button class="wt tbsearch">${I.search}<span class="tx">搜索</span><kbd>⇧⇧</kbd></button></div>`],
+];
+document.getElementById('tray').innerHTML = items.map(([l, h]) => `<div style="display:flex;align-items:center;gap:14px"><span class="lab" style="width:200px">${l}</span>${h}</div>`).join('');
+
+document.getElementById('zoom').innerHTML = `
+  <div class="lab">放大 2.4× · 短胶囊（分栏组） / 长胶囊（搜索） / 分段控件 E1 / 分段控件 E2</div>
+  <div class="zbox"><div class="tg">${wt(I.splitR)}${wt(I.splitD)}</div></div>
+  <div class="zbox"><div class="tg" style="width:216px"><button class="wt tbsearch">${I.search}<span class="tx">搜索</span><kbd>⇧⇧</kbd></button></div></div>
+  <div class="zbox">${viewSeg('glass', 0)}</div>
+  <div class="zbox">${viewSeg('flat', 0)}</div>`;
+
+for (const row of document.querySelectorAll('[data-k]')) {
+  row.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-set]');
+    if (!b) return;
+    const [k, v] = b.dataset.set.split(':');
+    document.documentElement.dataset[k] = v;
+    for (const s of row.querySelectorAll('button')) s.setAttribute('aria-pressed', String(s === b));
+  });
+}
+</script>
+</body>
+</html>
