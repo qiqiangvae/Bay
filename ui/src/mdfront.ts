@@ -90,16 +90,16 @@ class FrontWidget extends WidgetType {
   }
 }
 
-function selectionInside(state: EditorState, front: Front): boolean {
-  return state.selection.ranges.some((range) => {
-    const line = state.doc.lineAt(range.head).number;
-    return line <= front.endLine;
-  });
+function selectionInside(state: EditorState, front: Front, slack: boolean): boolean {
+  // 卡片整块换成 17px 行盒后，浏览器跟光标位置对不上：点在图上的光标可能被吸到前一行末尾，
+  // 或者卡片下一行——所以 `slack` 把卡片前后各一行也算作「在里面」，点了就一直是源码。
+  const last = Math.min(state.doc.lines, front.endLine + (slack ? 1 : 0));
+  return state.selection.ranges.some((range) => state.doc.lineAt(range.head).number <= last);
 }
 
-function decorations(state: EditorState, front: Front | null, rendered: boolean): DecorationSet {
+function decorations(state: EditorState, front: Front | null, rendered: boolean, slack: boolean): DecorationSet {
   const decos: Range<Decoration>[] = [];
-  if (front && (rendered || !selectionInside(state, front))) {
+  if (front && (rendered || !selectionInside(state, front, slack))) {
     decos.push(
       Decoration.replace({ block: true, widget: new FrontWidget(front.rows) }).range(front.from, front.to),
     );
@@ -109,15 +109,19 @@ function decorations(state: EditorState, front: Front | null, rendered: boolean)
 
 type FrontState = { front: Front | null; deco: DecorationSet };
 
-export function frontMatterField(rendered: boolean) {
+/** `slack`：整块 17px 行盒会吸附光标，前后两行上的光标也算「在里面」。 */
+export function frontMatterField(rendered: boolean, slack = false) {
   return StateField.define<FrontState>({
-    create: (state) => ({ front: frontOf(state), deco: decorations(state, frontOf(state), rendered) }),
+    create: (state) => {
+      const front = frontOf(state);
+      return { front, deco: decorations(state, front, rendered, slack) };
+    },
     update: (value, tr) => {
       if (tr.docChanged) {
         const front = frontOf(tr.state);
-        return { front, deco: decorations(tr.state, front, rendered) };
+        return { front, deco: decorations(tr.state, front, rendered, slack) };
       }
-      if (tr.selection) return { front: value.front, deco: decorations(tr.state, value.front, rendered) };
+      if (tr.selection) return { front: value.front, deco: decorations(tr.state, value.front, rendered, slack) };
       return value;
     },
     provide: (field) => EditorView.decorations.from(field, (value) => value.deco),
