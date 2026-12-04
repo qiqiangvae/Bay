@@ -579,6 +579,14 @@ describe('各模块内容', () => {
     expect(state.store.updateAutoDownload).toBe(true);
   });
 
+  it('「漂走后隐去固定名称」是布尔开关：点一下取反', () => {
+    state.store.pinHideDriftName = false;
+    settings.toggleSetting('pinHideDriftName');
+    expect(state.store.pinHideDriftName).toBe(true);
+    settings.toggleSetting('pinHideDriftName');
+    expect(state.store.pinHideDriftName).toBe(false);
+  });
+
   it('未知设置键不改变状态', () => {
     expect(settings.applySetting('nope', '1')).toBe(false);
   });

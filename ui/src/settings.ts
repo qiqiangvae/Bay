@@ -1749,10 +1749,6 @@ export function applySetting(key: string, value: string): boolean {
       if (PIN_PATH_STYLES.includes(value as PinPathStyle)) store.pinPathStyle = value as PinPathStyle;
       renderSidebar();
       break;
-    case 'pinHideDriftName':
-      store.pinHideDriftName = value === 'true';
-      renderSidebar();
-      break;
     case 'railStart':
       store.railStart = value === 'true';
       break;
@@ -1822,6 +1818,10 @@ export function toggleSetting(key: string): void {
     showHiddenFiles(!store.showHidden);
   } else if (key === 'railStart') {
     store.railStart = !store.railStart;
+    scheduleSave();
+  } else if (key === 'pinHideDriftName') {
+    store.pinHideDriftName = !store.pinHideDriftName;
+    renderSidebar();
     scheduleSave();
   } else if (key === 'skipSearchNoise') {
     store.skipSearchNoise = !store.skipSearchNoise;
