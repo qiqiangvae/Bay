@@ -675,6 +675,12 @@ html.pane-dragging, html.pane-dragging * { cursor: grabbing; }
 /* 面板类名不能叫 doc：正文容器就是 .doc（max-width 640），同名会把整块面板也卡到 640 宽。 */
 .pane.docpage .setbody { padding: 14px 26px 40px; container: none; }
 .docnav { width: 148px; flex: none; min-height: 0; padding: 10px 9px 12px; overflow: auto; background: var(--bg); border-right: 0.5px solid var(--line); }
+/* 换篇的分段控件：占索引第一行，换篇时它不挪，下面那撮目录条目跟着换。 */
+.doccut { display: flex; gap: 1px; padding: 1px; margin: 0 0 8px; border-radius: 7px; background: var(--chip); }
+.doccut button { flex: 1; min-width: 0; height: 22px; padding: 0 4px; border: 0; border-radius: 6px; background: transparent; color: var(--dim); font: inherit; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+.doccut button:hover { color: var(--text); }
+.doccut button.on { background: var(--bg); color: var(--text); font-weight: 600; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12); }
+.doccut button:focus-visible { outline: 2px solid var(--accent); outline-offset: -1px; }
 .docnav a { display: flex; align-items: center; height: 26px; padding: 0 8px; border-radius: 6px; color: var(--text); font-size: 11.5px; text-decoration: none; }
 .docnav a span { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .docnav a:hover { background: var(--hover); }

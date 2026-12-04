@@ -188,6 +188,7 @@ const en: Record<string, string | [string, string]> = {
   '更早的版本在 GitHub Releases': 'Older versions on GitHub Releases',
   '这里保留最近 {n} 版。当前版本 v{version}。': ['Keeps the latest {n} release. Current version v{version}.', 'Keeps the latest {n} releases. Current version v{version}.'],
   '目录': 'Contents',
+  '文档': 'Docs',
 };
 
 export default en;

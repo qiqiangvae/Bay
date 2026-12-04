@@ -137,7 +137,7 @@ export type Page = {
   editorMode?: EditorMode;
   /** Agent 页绑定的启动命令：同一条命令的面板共用一个进程。空＝用设置里那条默认值。 */
   agent?: string;
-  /** 文档页渲染哪一份；只对 kind === 'doc' 有意义。 */
+  /** 文档页现在停在哪一篇（帮助 / 更新日志，同一页的两篇）；只对 kind === 'doc' 有意义。 */
   doc?: DocId;
 };
 

@@ -132,7 +132,8 @@ export function isSoloPage(page: Page | undefined): boolean {
 export function shellPageName(page: Page): string {
   if (page.kind === 'settings') return t('设置');
   if (page.kind === 'sessions') return t('会话');
-  if (page.kind === 'doc') return page.doc === 'changelog' ? t('更新日志') : t('帮助');
+  // 帮助与更新日志是同一页：标签名不跟着停在哪一篇变，否则侧栏标签会自己改名。
+  if (page.kind === 'doc') return t('帮助');
   if (page.kind === 'welcome') return t('欢迎');
   if (page.kind === 'agent') return `Agent: ${page.title || t('新会话')}`;
   if (page.kind === 'translation') return t('译文: {name}', { name: page.title || t('译文') });
@@ -884,9 +885,23 @@ export function openSessions(ws: Workspace): { page: Page; created: boolean } {
   return openSoloPage(ws, (page) => page.kind === 'sessions', makeSessionsPage);
 }
 
-/** 帮助与更新日志各自至多一块，都独占一个面板区。 */
+/**
+ * 帮助与更新日志是同一页的两篇：页至多一块（独占一个面板区），`doc` 只是「开出来落在哪一篇」。
+ * 所以再开另一篇不是再开一块，而是把这一页换到那一篇——索引顶上的分段控件看的就是它。
+ */
 export function openDoc(ws: Workspace, doc: DocId): { page: Page; created: boolean } {
-  return openSoloPage(ws, (page) => page.kind === 'doc' && page.doc === doc, () => makeDocPage(doc));
+  let created = false;
+  const page = openSoloPage(
+    ws,
+    (p) => p.kind === 'doc',
+    () => {
+      created = true;
+      return makeDocPage(doc);
+    },
+  ).page;
+  // 已经开着的那一页：只是换到另一篇。新建的那一页建出来就是这一篇，这里不写。
+  if (!created) page.doc = doc;
+  return { page, created };
 }
 
 /**
