@@ -1677,35 +1677,74 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   backdrop-filter: var(--glass-blur-lg);
   -webkit-backdrop-filter: var(--glass-blur-lg);
 }
-/* 组身是胶囊（圆角=半高）。玻璃里的组身不是「描一圈框的空格子」，而是压在 chrome 上的一片薄玻璃：
-   一层浅白面色（亮 42% / 暗 6% 白），顶缘 0.5pt 高光、底缘 0.5pt 暗边给出厚度，外面一圈暗描边收形，
-   再加一层近影一层落影让它浮起来。口径来自系统自带的工具控件：按钮常态就有一层可与背景分辨的面
-   （Finder 实测：填充比工具栏背景暗 6%，上下各一道 0.5pt 暗边），不是等悬停才出现。
-   这两条 0.5pt 是「可点控件自己的边」，不是 ADR-0004 里禁掉的那种区域分界高光。 */
+/* 组身是胶囊（圆角=半高）。玻璃里的组身不是「描一圈框的空格子」，而是压在 chrome 上的一片玻璃：
+   一层明度渐变的面（顶亮底透，亮 62% → 22% 白 / 暗 15% → 3% 白）、一圈内收的边料给出厚度、
+   一道从左上传到中右的镜面反光，外面再加近影与落影让它浮起来。纯色面 + 均匀的边在任何材质上都读成塑料；
+   玻璃的光影全在这三处，其中渐变与镜面各是一样独立的东西，缺一样就退回「磨砂片」。
+   口径仍来自系统自带的工具控件：按钮常态就有一层可与背景分辨的面，边是「可点控件自己的边」，
+   不是 ADR-0004 里禁掉的区域分界高光。悬停 / 按下的方向见下一条。 */
 :root[data-skin="glass"] .tg {
+  position: relative;
+  isolation: isolate;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.42);
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.3) 52%, rgba(255, 255, 255, 0.22));
   box-shadow:
-    inset 0 0.5px 0 rgba(255, 255, 255, 0.95),
-    inset 0 0 0 0.5px rgba(255, 255, 255, 0.5),
-    inset 0 -0.5px 0 rgba(0, 0, 0, 0.05),
     0 0 0 0.5px rgba(0, 0, 0, 0.12),
     0 1px 2px -1px rgba(0, 0, 0, 0.14),
     0 3px 8px -4px rgba(0, 0, 0, 0.22);
 }
-:root[data-skin="glass"][data-theme="dark"] .tg {
-  background: rgba(255, 255, 255, 0.06);
+/* 边料：左上亮、右下薄，一圈内侧暗边收形；镜面是一条 286° 的斜光，盖在渐变上、按钮下。
+   两个伪元素都不吃点击；inset 阴影跟着 border-radius 走，胶囊形状自然就是对的。 */
+:root[data-skin="glass"] .tg::before,
+:root[data-skin="glass"] .tg::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  z-index: 0;
+}
+:root[data-skin="glass"] .tg::before {
   box-shadow:
-    inset 0 0.5px 0 rgba(255, 255, 255, 0.2),
-    inset 0 0 0 0.5px rgba(255, 255, 255, 0.09),
-    inset 0 -0.5px 0 rgba(0, 0, 0, 0.25),
+    inset 1px 1px 0 0 rgba(255, 255, 255, 0.95),
+    inset -1px -1px 0 0 rgba(255, 255, 255, 0.45),
+    inset 0 0 0 1px rgba(128, 138, 152, 0.12);
+}
+:root[data-skin="glass"] .tg::after {
+  background:
+    linear-gradient(286deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.28) 16%, rgba(255, 255, 255, 0) 34%),
+    radial-gradient(42px 20px at 14% 4%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 70%);
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.95);
+}
+:root[data-skin="glass"][data-theme="dark"] .tg {
+  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.055) 52%, rgba(255, 255, 255, 0.03));
+  box-shadow:
     0 0 0 0.5px rgba(0, 0, 0, 0.5),
     0 1px 2px rgba(0, 0, 0, 0.3),
     0 4px 10px -5px rgba(0, 0, 0, 0.45);
 }
+/* 暗色不追「左上亮 / 右下暗」：暗底上的亮边在四周围一圈会读成发光的框，这里退回均匀的薄边。 */
+:root[data-skin="glass"][data-theme="dark"] .tg::before {
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+    inset 0 0 0 1.5px rgba(0, 0, 0, 0.25);
+}
+:root[data-skin="glass"][data-theme="dark"] .tg::after {
+  background:
+    linear-gradient(286deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.1) 16%, rgba(255, 255, 255, 0) 34%),
+    radial-gradient(42px 20px at 14% 4%, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 70%);
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.22);
+}
 /* 组身有面之后，悬停 / 按下也得跟着换方向：玻璃上的反馈是加光，不是把面压黑
    （基线那套 --hover / --chip 是给不透明表面的，压在玻璃上只会让那片白变脏）。
    悬停再压一层更亮的白；按下换成浅内阴影——按下去的是这一片玻璃，不是它的颜色。 */
+/* 组身两个伪元素垫在 z-index:0 上：按钮与里面的分段控件要抬到 1，图标和命中区才在镜面之上。 */
+:root[data-skin="glass"] .tg > .wt,
+:root[data-skin="glass"] .tg > .wtsplit,
+:root[data-skin="glass"] .tg > .seg {
+  position: relative;
+  z-index: 1;
+}
 :root[data-skin="glass"] .wt:hover:not(:disabled) { background: rgba(255, 255, 255, 0.6); }
 :root[data-skin="glass"] .wt:active:not(:disabled) {
   background: rgba(0, 0, 0, 0.06);
@@ -1721,7 +1760,8 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   background: var(--accent-soft);
   box-shadow: inset 0 0 0 0.5px var(--accent);
 }
-/* 玻璃里分段控件同样只描边不填底，选中档压一档暗；白胶囊在近白材质上会看不见。 */
+/* 玻璃里分段控件同样只描边不填底，选中档压一档暗；白胶囊在近白材质上会看不见。
+   分段控件不上玻璃（只这层骨架与外层组身的镜面对不上，见 ADR-0004：玻璃只给组身）。 */
 :root[data-skin="glass"] .seg { box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.13); }
 :root[data-skin="glass"] .seg button.on { background: rgba(0, 0, 0, 0.08); }
 :root[data-skin="glass"][data-theme="dark"] .seg { box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14); }

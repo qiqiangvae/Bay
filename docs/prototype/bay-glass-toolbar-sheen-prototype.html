@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-wall="gray">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 液态玻璃工具栏的光影（PROTOTYPE）</title>
+<style>
+/* 原型目的：玻璃工具栏的组身已经有面、有顶缘高光、有底缘暗边、有落影（上一版），
+   但整体读起来还是一块「磨砂塑料」——因为玻璃的光影有三样它没有：
+   1) 明度渐变：顶亮底透，光从上方来；纯色面在任何东西上都像塑料。
+   2) 折射边缘：玻璃有厚度，四周一圈比中间更亮、更饱和，中间透。不叠模糊，只画一圈按圆角内收的亮边
+      （胶囊内再做一层椭圆状的边），读起来就是「磨圆了的厚玻璃边」。
+   3) 镜面反光：一条斜的高光带，压在组身的左上到中右，盖在渐变之上、图标之下。
+   胶水：三个伪元素 + 组身自己的 ::after 描边，全部 pointer-events:none。
+   这一版只给工具栏各组身；侧栏、状态栏、面板玻璃不动（见文末「没做什么」）。 */
+
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{
+  font:13px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  -webkit-font-smoothing:antialiased;color:#1d1d1f;background:#e8e8ec;
+  padding:0 0 40px;
+}
+html[data-theme=dark] body{color:#e9e9ec;background:#141417}
+
+/* ============ 壁纸：玻璃要在这上面透出来 ============ */
+body{--wall:radial-gradient(1200px 700px at 32% 8%,#f4f4f6 0%,transparent 60%),linear-gradient(168deg,#ececee 0%,#e3e3e6 52%,#d9d9dd 100%)}
+html[data-wall=color] body{--wall:
+  radial-gradient(circle at 20% 24%,rgba(255,208,138,.55),transparent 30%),
+  radial-gradient(circle at 90% 58%,rgba(116,186,255,.42),transparent 30%),
+  radial-gradient(900px 620px at 16% 10%,#6d7f9e 0%,transparent 58%),
+  radial-gradient(760px 520px at 86% 18%,#a87b8c 0%,transparent 56%),
+  radial-gradient(980px 700px at 62% 96%,#3d6b5f 0%,transparent 62%),
+  linear-gradient(158deg,#1b2230,#2a3140 52%,#151a23)}
+html[data-wall=black] body{--wall:radial-gradient(900px 500px at 50% 0%,#1d1d20,transparent 70%),#000}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:var(--wall)}
+
+/* ============ 玻璃令牌：与 ui/src/style.css 玻璃块同值 ============ */
+html[data-theme=light]{
+  --glass-pane:rgba(255,255,255,.27);--glass-chrome:rgba(255,255,255,.5);  /* 演示用：压低才看得见组身的光影，真机是 .79 */
+  --line:rgba(0,0,0,.09);--text:#1d1d1f;--dim:#6e6e73;
+  --hover:rgba(0,0,0,.045);--chip:rgba(0,0,0,.055);
+  --accent:#1f8f81;--accent-soft:rgba(31,143,129,.13);
+  --ease:cubic-bezier(.32,.72,0,1);--eyebrow:#6e6e73;
+  /* 组身：上一版的单色面 */
+  --face:rgba(255,255,255,.42);--face-img:none;
+  --hi:rgba(255,255,255,.95);--in:rgba(255,255,255,.5);--lo:rgba(0,0,0,.05);--rim:rgba(0,0,0,.12);
+  --s1:0 1px 2px -1px rgba(0,0,0,.14);--s2:0 3px 8px -4px rgba(0,0,0,.22);
+  /* 本次：明度渐变（同一色相，只是中间变透）+ 边料 + 镜面 */
+  --face-img:linear-gradient(to bottom,rgba(255,255,255,.62),rgba(255,255,255,.3) 52%,rgba(255,255,255,.22) 100%);
+  --edge:inset 1px 1px 0 0 rgba(255,255,255,.95),inset -1px -1px 0 0 rgba(255,255,255,.45);
+  --edge-in:inset 0 0 0 1px rgba(128,138,152,.12);
+  --sheen:linear-gradient(286deg,rgba(255,255,255,.95) 0%,rgba(255,255,255,.28) 16%,rgba(255,255,255,0) 34%),radial-gradient(42px 20px at 14% 4%,rgba(255,255,255,.95),rgba(255,255,255,0) 70%);
+  --sheen-o:.9;
+  --wt-hover:rgba(255,255,255,.6);--wt-press:rgba(0,0,0,.06);
+  --wt-press-in:inset 0 1px 2px -0.5px rgba(0,0,0,.14);
+}
+html[data-theme=dark]{
+  --glass-pane:rgba(30,30,35,.3);--glass-chrome:rgba(38,38,44,.5);  /* 演示用，真机 .74 */
+  --line:rgba(255,255,255,.10);--text:#e9e9ec;--dim:#9b9ba1;
+  --hover:rgba(255,255,255,.06);--chip:rgba(255,255,255,.09);
+  --accent:#3fb6a8;--accent-soft:rgba(63,182,168,.2);--eyebrow:#9b9ba1;
+  --face:rgba(255,255,255,.06);--face-img:none;
+  --hi:rgba(255,255,255,.2);--in:rgba(255,255,255,.09);--lo:rgba(0,0,0,.25);--rim:rgba(0,0,0,.5);
+  --s1:0 1px 2px rgba(0,0,0,.3);--s2:0 4px 10px -5px rgba(0,0,0,.45);
+  --face-img:linear-gradient(to bottom,rgba(255,255,255,.15),rgba(255,255,255,.055) 52%,rgba(255,255,255,.03));
+  /* 暗色不追左上亮 / 右下暗：暗底上的亮边在四周围一圈会读成「发光的框」，这里退回均匀的薄边。 */
+  --edge:inset 0 0 0 1px rgba(255,255,255,.16);
+  --edge-in:inset 0 0 0 1.5px rgba(0,0,0,.25);
+  --sheen:linear-gradient(286deg,rgba(255,255,255,.34) 0%,rgba(255,255,255,.1) 16%,rgba(255,255,255,0) 34%),radial-gradient(42px 20px at 14% 4%,rgba(255,255,255,.3),rgba(255,255,255,0) 70%);
+  --sheen-o:.9;
+  --wt-hover:rgba(255,255,255,.15);--wt-press:rgba(0,0,0,.18);
+  --wt-press-in:inset 0 1px 2px rgba(0,0,0,.35);
+}
+
+/* ============ 工具条骨架：与 app 同尺寸 ============ */
+.wt{width:32px;height:34px;flex:none;display:grid;place-items:center;border:0;border-radius:999px;
+  background:transparent;color:var(--text);opacity:.9;cursor:default;padding:0;position:relative;
+  transition:background-color 90ms var(--ease),box-shadow 90ms var(--ease);}
+.wt:hover:not(:disabled){background:var(--wt-hover);opacity:1}
+.wt:active:not(:disabled){background:var(--wt-press);box-shadow:var(--wt-press-in)}
+.wt[aria-pressed=true]{background:var(--accent-soft);color:var(--accent)}
+.wt.is-hover{background:var(--wt-hover);opacity:1}
+.wt.is-press{background:var(--wt-press);box-shadow:var(--wt-press-in)}
+.wt .g{width:19px;height:19px;position:relative;z-index:1}
+.wt.text{width:auto;display:inline-flex;align-items:center;gap:5px;padding:0 9px;font:inherit;font-size:12px;white-space:nowrap}
+.wt.text .g{width:15px;height:15px}
+.wt.chev{display:flex;align-items:center;justify-content:center;gap:1px;width:auto;padding:0 6px}
+.wt.chev .g:last-child{width:12px;height:12px;opacity:.65}
+.g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round;display:block}
+
+/* ============ 组身 ============ */
+.tg{position:relative;isolation:isolate;display:flex;align-items:center;gap:2px;flex:none;padding:4px;border-radius:999px;
+  background-color:var(--face);background-image:var(--face-img);
+  box-shadow:var(--tg-hi),var(--tg-in),var(--tg-lo),0 0 0 .5px var(--rim),var(--s1),var(--s2);}
+.wtsplit{display:flex;align-items:center;gap:1px;flex:none;position:relative;z-index:1}
+.tb-right{margin-left:auto;display:flex;align-items:center;gap:12px;flex:none}
+.tbsearch{width:200px;display:flex;align-items:center;gap:8px;padding:0 10px 0 8px;color:var(--dim);font-size:13px}
+.tbsearch:hover{color:var(--text)}
+.tbsearch .tx{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tbsearch kbd{flex:none;font:inherit;font-size:11px;padding:0 5px;border-radius:4px;border:.5px solid var(--line);color:var(--dim)}
+.seg{display:flex;gap:1px;flex:none;padding:2px;border-radius:999px;box-shadow:inset 0 0 0 .5px var(--line);position:relative;z-index:1}
+.seg button{width:30px;height:26px;display:grid;place-items:center;border:0;border-radius:999px;background:transparent;color:var(--text);opacity:.88;cursor:default;padding:0}
+.seg button .g{width:17px;height:17px}
+.seg button[aria-pressed=true]{opacity:1;background:var(--seg-on,rgba(0,0,0,.08))}
+html[data-theme=dark] .seg button[aria-pressed=true]{background:rgba(255,255,255,.11)}
+
+/* A 上一版：单色面 + 顶缘高光 + 底缘暗边（.tg 基础那条 box-shadow 就是它），不加伪元素。 */
+/* C 补光影：把基础那条三条边换成透明，改由伪元素给边料与镜面。 */
+.m-c{ --tg-hi:transparent;--tg-in:transparent;--tg-lo:transparent; }
+/* ① 边料：一圈按圆角内收的亮边（玻璃的厚度），叠一道内侧暗边收形。
+   左上亮、右下暗，方向跟顶缘高光一致；用的是 inset 阴影，会严格跟着 border-radius 走。 */
+.m-c::before{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
+  box-shadow:var(--edge),var(--edge-in);
+}
+/* ② 镜面：一条从左上扫到中右的斜光带，盖在渐变之上、按钮之下。
+   顶缘再补一道 0.5pt 更亮的线（上一版 .tg 自己的那条），玻璃最上边那一道是全场最亮的。 */
+.m-c::after{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:0;
+  background-image:var(--sheen);opacity:var(--sheen-o);
+  box-shadow:inset 0 .5px 0 rgba(255,255,255,.95);
+}
+html[data-theme=dark] .m-c::after{box-shadow:inset 0 .5px 0 rgba(255,255,255,.22)}
+
+/* ============ 窗口 ============ */
+.win{position:relative;width:1160px;max-width:100%;height:128px;flex:none;
+  border-radius:12px;overflow:hidden;color:var(--text);
+  box-shadow:0 16px 40px -18px rgba(0,0,0,.45),0 0 0 .5px rgba(0,0,0,.14);}
+.win::before{content:"";position:absolute;inset:0;z-index:0;background:var(--glass-chrome);
+  -webkit-backdrop-filter:blur(42px) saturate(180%);backdrop-filter:blur(42px) saturate(180%);}
+.wtoolbar{position:relative;z-index:1;height:52px;display:flex;align-items:center;gap:12px;padding:0 14px;border-bottom:.5px solid var(--line);}
+.panes{position:relative;z-index:1;height:76px;display:flex;background:var(--glass-chrome)}
+.pane{flex:1;min-width:0;background:var(--glass-pane);-webkit-backdrop-filter:blur(20px) saturate(150%);backdrop-filter:blur(20px) saturate(150%)}
+.lights{display:flex;align-items:center;gap:8px;flex:none;margin:0 6px 0 0}
+.lights i{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
+.lights .red{background:#ff5f57}.lights .yellow{background:#febc2e}.lights .green{background:#28c840}
+
+/* ============ 页面骨架 ============ */
+header.top{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 14px;padding:22px 32px 16px;color:var(--text)}
+header.top h1{margin:0;font-size:15px;font-weight:600;letter-spacing:-.01em}
+header.top p{margin:0;font-size:12px;color:var(--eyebrow);max-width:820px}
+.ctrls{margin-left:auto;display:flex;align-items:center;gap:10px;flex:none}
+.ctl{display:flex;align-items:center;gap:4px}
+.ctl span{font-size:11px;color:var(--eyebrow)}
+.btnrow{display:flex;gap:1px;padding:2px;border-radius:8px;background:rgba(0,0,0,.06)}
+html[data-theme=dark] .btnrow{background:rgba(255,255,255,.08)}
+.btnrow button{height:24px;padding:0 9px;border:0;border-radius:6px;background:transparent;color:var(--eyebrow);font:inherit;font-size:11.5px;cursor:default}
+.btnrow button[aria-pressed=true]{background:var(--glass-chrome);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.14)}
+html[data-theme=dark] .btnrow button[aria-pressed=true]{background:rgba(255,255,255,.16);box-shadow:none}
+
+main{display:flex;flex-direction:column;gap:20px;padding:0 32px}
+.row{display:flex;flex-direction:column;gap:7px}
+.rowcap{display:flex;align-items:baseline;gap:8px;font-size:11.5px;color:var(--eyebrow)}
+.rowcap b{font-size:12px;font-weight:600;color:var(--text)}
+
+.zooms{padding:14px 32px 0}
+.zooms h2{margin:0 0 3px;font-size:12px;font-weight:600;color:var(--text)}
+.zooms p{margin:0 0 12px;font-size:11.5px;color:var(--eyebrow)}
+.zgrid{display:flex;gap:16px}
+.zcol{flex:1;min-width:0;border-radius:12px;padding:14px 16px 10px;background:var(--glass-chrome);
+  -webkit-backdrop-filter:blur(42px) saturate(180%);backdrop-filter:blur(42px) saturate(180%);
+  box-shadow:0 0 0 .5px rgba(0,0,0,.12)}
+html[data-theme=dark] .zcol{box-shadow:0 0 0 .5px rgba(0,0,0,.5)}
+.zcol h3{margin:0 0 10px;font-size:11.5px;font-weight:600;color:var(--text)}
+.zrow{display:flex;flex-direction:column;gap:4px;height:150px}
+.zlab{font-size:10.5px;color:var(--eyebrow)}
+.zbox{zoom:2.6;height:46px;display:flex;align-items:center;padding-left:2px}
+.chips{display:flex;flex-wrap:wrap;gap:10px 22px;padding:14px 32px 0;font-size:11.5px;color:var(--eyebrow)}
+.chips b{color:var(--text);font-weight:600}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <h1>液态玻璃工具栏：补上光影</h1>
+  <p>上一版给了组身「面 + 顶缘高光 + 底缘暗边 + 落影」，立体感有了，但面是纯色、边是均匀的，读起来像磨砂塑料。这一版补三样玻璃的光影：明度渐变（顶亮底透）、折射边料（一圈按圆角内收的亮边）、斜向镜面反光；只用伪元素叠，不叠第二层 backdrop-filter。</p>
+  <div class="ctrls">
+    <div class="ctl"><span>明暗</span><div class="btnrow" data-k="theme">
+      <button data-set="theme:light" aria-pressed="true">亮</button>
+      <button data-set="theme:dark" aria-pressed="false">暗</button>
+    </div></div>
+    <div class="ctl"><span>壁纸</span><div class="btnrow" data-k="wall">
+      <button data-set="wall:gray" aria-pressed="true">浅灰</button>
+      <button data-set="wall:color" aria-pressed="false">彩色</button>
+      <button data-set="wall:black" aria-pressed="false">黑</button>
+    </div></div>
+  </div>
+</header>
+
+<main>
+  <section class="row">
+    <div class="rowcap"><b>A 上一版</b><span>单色面 42% 白 + 顶缘 0.5pt 高光 + 底缘 0.5pt 暗边 + 一圈暗描边 + 近影 / 落影</span></div>
+    <div class="win m-a">
+      <div class="wtoolbar">
+        <div class="lights"><i class="red"></i><i class="yellow"></i><i class="green"></i></div>
+        <div class="tg"><button class="wt" aria-label="新建文件"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 2.6h4.9L11 5.5v7.9H3.2Z"/><path d="M8.1 2.6v2.9H11"/><path d="M6 9.4h3.4M7.7 7.7v3.4"/></svg></button><button class="wt" aria-label="新建文件夹"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/><path d="M8 8.4v3.2M6.4 10h3.2"/></svg></button><button class="wt" aria-label="重命名"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.2 2.6 13.4 4.8 5.8 12.4 2.8 13.2 3.6 10.2Z"/></svg></button></div>
+        <div class="tg"><span class="wtsplit"><button class="wt" aria-label="复制到另一个面板"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.8 8h5.6M5.2 5.7 7.5 8l-2.3 2.3"/><rect x="9" y="3.2" width="5.2" height="9.6" rx="1.4"/></svg></button><button class="wt chev" aria-label="选择目标"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.6 6 8 10.4 12.4 6"/></svg></button></span></div>
+        <div class="tg"><button class="wt" aria-label="右侧分栏"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M8 3.1v9.8"/><path d="M11.05 6.8v2.4M9.85 8h2.4"/></svg></button><button class="wt" aria-label="下方分栏"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.1" y="1.9" width="9.8" height="12.2" rx="1.7"/><path d="M3.1 8h9.8"/><path d="M6.8 11.05h2.4M8 9.85v2.4"/></svg></button></div>
+        <div class="tg"><button class="wt" aria-label="在终端中打开"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.9"/><path d="M4.6 6.2 6.6 8l-2 1.8M8.6 10h2.8"/></svg></button><button class="wt" aria-label="在编辑器中打开"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.2 2.6 13.4 4.8 5.8 12.4 2.8 13.2 3.6 10.2Z"/></svg></button></div>
+        <div class="tg"><div class="seg"><button aria-label="图标视图"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.4" y="2.4" width="4.6" height="4.6" rx="1"/><rect x="9" y="2.4" width="4.6" height="4.6" rx="1"/><rect x="2.4" y="9" width="4.6" height="4.6" rx="1"/><rect x="9" y="9" width="4.6" height="4.6" rx="1"/></svg></button><button aria-label="列表视图" aria-pressed="true"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h10M3 8h10M3 12h10"/></svg></button><button aria-label="分栏视图"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.9" y="3.1" width="3.4" height="9.8" rx="1"/><rect x="6.3" y="3.1" width="3.4" height="9.8" rx="1"/><rect x="10.7" y="3.1" width="3.4" height="9.8" rx="1"/></svg></button></div><button class="wt" aria-label="排序"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 3v9.6M2.2 10.8 4 12.6l1.8-1.8"/><path d="M9 4h4.8M9 8h3.6M9 12h2.4"/></svg></button><button class="wt" aria-label="显示隐藏文件"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 8S4 3.8 8 3.8 14.4 8 14.4 8 12 12.2 8 12.2 1.6 8 1.6 8Z"/><circle cx="8" cy="8" r="2"/></svg></button><button class="wt" aria-label="简介"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.4"/><circle cx="8" cy="5.4" r=".75" fill="currentColor" stroke="none"/><path d="M8 7.4v3.6"/></svg></button></div>
+        <div class="tb-right">
+          <div class="tg"><button class="wt" aria-label="打开 Agent 面板"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.4 9.35 6.65 13.6 8 9.35 9.35 8 13.6 6.65 9.35 2.4 8 6.65 6.65Z"/></svg></button></div>
+          <div class="tg"><button class="wt tbsearch"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg><span class="tx">搜索</span><kbd>⇧⇧</kbd></button></div>
+        </div>
+      </div>
+      <div class="panes"><div class="pane"></div><div class="pane"></div></div>
+    </div>
+  </section>
+
+  <section class="row">
+    <div class="rowcap"><b>C 补光影</b><span>渐变面（顶 62% → 底 22% 白）+ 左上亮 / 右下薄的 1px 内收亮边 + 一圈 1px 内侧暗边 + 左上角一抹高光拖成一道斜光（286°）+ 顶缘 0.5pt 提亮</span></div>
+    <div class="win m-c">
+      <div class="wtoolbar">
+        <div class="lights"><i class="red"></i><i class="yellow"></i><i class="green"></i></div>
+        <div class="tg"><button class="wt" aria-label="新建文件"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 2.6h4.9L11 5.5v7.9H3.2Z"/><path d="M8.1 2.6v2.9H11"/><path d="M6 9.4h3.4M7.7 7.7v3.4"/></svg></button><button class="wt" aria-label="新建文件夹"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/><path d="M8 8.4v3.2M6.4 10h3.2"/></svg></button><button class="wt" aria-label="重命名"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.2 2.6 13.4 4.8 5.8 12.4 2.8 13.2 3.6 10.2Z"/></svg></button></div>
+        <div class="tg"><span class="wtsplit"><button class="wt" aria-label="复制到另一个面板"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.8 8h5.6M5.2 5.7 7.5 8l-2.3 2.3"/><rect x="9" y="3.2" width="5.2" height="9.6" rx="1.4"/></svg></button><button class="wt chev" aria-label="选择目标"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.6 6 8 10.4 12.4 6"/></svg></button></span></div>
+        <div class="tg"><button class="wt" aria-label="右侧分栏"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M8 3.1v9.8"/><path d="M11.05 6.8v2.4M9.85 8h2.4"/></svg></button><button class="wt" aria-label="下方分栏"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><rect x="3.1" y="1.9" width="9.8" height="12.2" rx="1.7"/><path d="M3.1 8h9.8"/><path d="M6.8 11.05h2.4M8 9.85v2.4"/></svg></button></div>
+        <div class="tg"><button class="wt" aria-label="在终端中打开"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.9"/><path d="M4.6 6.2 6.6 8l-2 1.8M8.6 10h2.8"/></svg></button><button class="wt" aria-label="在编辑器中打开"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M11.2 2.6 13.4 4.8 5.8 12.4 2.8 13.2 3.6 10.2Z"/></svg></button></div>
+        <div class="tg"><div class="seg"><button aria-label="图标视图"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.4" y="2.4" width="4.6" height="4.6" rx="1"/><rect x="9" y="2.4" width="4.6" height="4.6" rx="1"/><rect x="2.4" y="9" width="4.6" height="4.6" rx="1"/><rect x="9" y="9" width="4.6" height="4.6" rx="1"/></svg></button><button aria-label="列表视图" aria-pressed="true"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 4h10M3 8h10M3 12h10"/></svg></button><button aria-label="分栏视图"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><rect x="1.9" y="3.1" width="3.4" height="9.8" rx="1"/><rect x="6.3" y="3.1" width="3.4" height="9.8" rx="1"/><rect x="10.7" y="3.1" width="3.4" height="9.8" rx="1"/></svg></button></div><button class="wt" aria-label="排序"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M4 3v9.6M2.2 10.8 4 12.6l1.8-1.8"/><path d="M9 4h4.8M9 8h3.6M9 12h2.4"/></svg></button><button class="wt" aria-label="显示隐藏文件"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 8S4 3.8 8 3.8 14.4 8 14.4 8 12 12.2 8 12.2 1.6 8 1.6 8Z"/><circle cx="8" cy="8" r="2"/></svg></button><button class="wt" aria-label="简介"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.4"/><circle cx="8" cy="5.4" r=".75" fill="currentColor" stroke="none"/><path d="M8 7.4v3.6"/></svg></button></div>
+        <div class="tb-right">
+          <div class="tg"><button class="wt" aria-label="打开 Agent 面板"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.4 9.35 6.65 13.6 8 9.35 9.35 8 13.6 6.65 9.35 2.4 8 6.65 6.65Z"/></svg></button></div>
+          <div class="tg"><button class="wt tbsearch"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg><span class="tx">搜索</span><kbd>⇧⇧</kbd></button></div>
+        </div>
+      </div>
+      <div class="panes"><div class="pane"></div><div class="pane"></div></div>
+    </div>
+  </section>
+</main>
+
+<section class="zooms">
+  <h2>放大 2.6× · 常态 / 悬停 / 按下</h2>
+  <p>光影只在形态上：顶亮、下透、四周有厚度、斜着扫过一道光。悬停与按下沿用上一版（提亮 / 内凹），这次不动。</p>
+  <div class="zgrid">
+    <div class="zcol m-a">
+      <h3>A 上一版</h3>
+      <div class="zrow"><span class="zlab">常态</span><div class="zbox"><div class="tg"><button class="wt"><svg class="g" viewBox="0 0 16 16"><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.9"/><path d="M4.6 6.2 6.6 8l-2 1.8M8.6 10h2.8"/></svg></button><button class="wt"><svg class="g" viewBox="0 0 16 16"><path d="M11.2 2.6 13.4 4.8 5.8 12.4 2.8 13.2 3.6 10.2Z"/></svg></button></div></div></div>
+      <div class="zrow"><span class="zlab">悬停</span><div class="zbox"><div class="tg"><button class="wt is-hover"><svg class="g" viewBox="0 0 16 16"><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.9"/><path d="M4.6 6.2 6.6 8l-2 1.8M8.6 10h2.8"/></svg></button><button class="wt"><svg class="g" viewBox="0 0 16 16"><path d="M11.2 2.6 13.4 4.8 5.8 12.4 2.8 13.2 3.6 10.2Z"/></svg></button></div></div></div>
+      <div class="zrow"><span class="zlab">按下</span><div class="zbox"><div class="tg"><button class="wt is-press"><svg class="g" viewBox="0 0 16 16"><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.9"/><path d="M4.6 6.2 6.6 8l-2 1.8M8.6 10h2.8"/></svg></button><button class="wt"><svg class="g" viewBox="0 0 16 16"><path d="M11.2 2.6 13.4 4.8 5.8 12.4 2.8 13.2 3.6 10.2Z"/></svg></button></div></div></div>
+    </div>
+    <div class="zcol m-c">
+      <h3>C 补光影</h3>
+      <div class="zrow"><span class="zlab">常态</span><div class="zbox"><div class="tg"><button class="wt"><svg class="g" viewBox="0 0 16 16"><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.9"/><path d="M4.6 6.2 6.6 8l-2 1.8M8.6 10h2.8"/></svg></button><button class="wt"><svg class="g" viewBox="0 0 16 16"><path d="M11.2 2.6 13.4 4.8 5.8 12.4 2.8 13.2 3.6 10.2Z"/></svg></button></div></div></div>
+      <div class="zrow"><span class="zlab">悬停</span><div class="zbox"><div class="tg"><button class="wt is-hover"><svg class="g" viewBox="0 0 16 16"><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.9"/><path d="M4.6 6.2 6.6 8l-2 1.8M8.6 10h2.8"/></svg></button><button class="wt"><svg class="g" viewBox="0 0 16 16"><path d="M11.2 2.6 13.4 4.8 5.8 12.4 2.8 13.2 3.6 10.2Z"/></svg></button></div></div></div>
+      <div class="zrow"><span class="zlab">按下</span><div class="zbox"><div class="tg"><button class="wt is-press"><svg class="g" viewBox="0 0 16 16"><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.9"/><path d="M4.6 6.2 6.6 8l-2 1.8M8.6 10h2.8"/></svg></button><button class="wt"><svg class="g" viewBox="0 0 16 16"><path d="M11.2 2.6 13.4 4.8 5.8 12.4 2.8 13.2 3.6 10.2Z"/></svg></button></div></div></div>
+    </div>
+  </div>
+</section>
+
+<div class="chips">
+  <span><b>没做什么</b></span>
+  <span>侧栏 / 状态栏 / 面板玻璃不动（它们是一整面，加镜面会在窗里拉出一条亮带）</span>
+  <span>不加第二层 backdrop-filter</span>
+  <span>不加色相渐变、不加彩色阴影</span>
+  <span>悬停 / 按下不变</span>
+</div>
+
+<script>
+for (const row of document.querySelectorAll('[data-k]')) {
+  row.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-set]');
+    if (!b) return;
+    const [k, v] = b.dataset.set.split(':');
+    document.documentElement.dataset[k] = v;
+    for (const s of row.querySelectorAll('button')) s.setAttribute('aria-pressed', String(s === b));
+  });
+}
+</script>
+</body>
+</html>
