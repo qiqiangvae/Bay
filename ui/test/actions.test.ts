@@ -281,9 +281,9 @@ describe('窗口工具栏', () => {
     // 编辑页认文件名，与状态区、侧栏标签同一个名字。
     expect(identity({ kind: 'editor', path: '/Users/ada/notes.md' })).toContain('notes.md');
     expect(identity({ kind: 'editor', path: '/Users/ada/notes.md' })).not.toContain('设置页');
-    // 文档页认是哪一份，会话页认自己。
+    // 文档页按页认（帮助与更新日志是一页的两篇，名字不跟着当前那一篇变），会话页认自己。
     expect(identity({ kind: 'doc', doc: 'help' })).toContain('帮助');
-    expect(identity({ kind: 'doc', doc: 'changelog' })).toContain('更新日志');
+    expect(identity({ kind: 'doc', doc: 'changelog' })).toContain('帮助');
     expect(identity({ kind: 'sessions' })).toContain('会话');
     for (const kind of ['editor', 'doc', 'sessions'] as const) {
       expect(identity({ kind })).not.toContain('设置页');

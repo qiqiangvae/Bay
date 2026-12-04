@@ -283,20 +283,21 @@ describe('工作区与设置页', () => {
     expect(ws.pages.filter((p) => p.kind === 'settings')).toHaveLength(1);
   });
 
-  it('帮助与更新日志各占一块面板区，同一份文档不会开第二块', () => {
+  it('帮助与更新日志是同一页的两篇：至多一块，换篇不开第二块', () => {
     const ws = homeOnly();
     const help = openDoc(ws, 'help');
     expect(help.created).toBe(true);
     expect(help.page.kind).toBe('doc');
     expect(help.page.doc).toBe('help');
     expect(isSoloPage(help.page)).toBe(true);
-    // 两块文档各占一个面板区：分开开、各找各的。
+    // 没开过：再开另一篇是换到那一篇，不是再开一块。
     const changelog = openDoc(ws, 'changelog');
-    expect(changelog.created).toBe(true);
-    expect(ws.groups).toHaveLength(3);
-    expect(openDoc(ws, 'help').page.id).toBe(help.page.id);
-    expect(openDoc(ws, 'changelog').page.id).toBe(changelog.page.id);
-    expect(ws.pages.filter((p) => p.kind === 'doc')).toHaveLength(2);
+    expect(changelog.created).toBe(false);
+    expect(changelog.page.id).toBe(help.page.id);
+    expect(changelog.page.doc).toBe('changelog');
+    expect(openDoc(ws, 'help').page.doc).toBe('help');
+    expect(ws.groups).toHaveLength(2);
+    expect(ws.pages.filter((p) => p.kind === 'doc')).toHaveLength(1);
   });
 
   it('closes the settings panel area and lands back on the previous one', () => {

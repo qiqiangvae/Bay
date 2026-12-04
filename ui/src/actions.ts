@@ -1,4 +1,4 @@
-import { docIcon, docTitle } from './doc';
+import { docIcon } from './doc';
 import { baseName, esc } from './format';
 import { t } from './i18n';
 import { I } from './icons';
@@ -389,10 +389,8 @@ const PAGE_IDENTITY: Record<
 > = {
   settings: () => ({ icon: I.gear, label: t('设置页') }),
   sessions: () => ({ icon: I.convo, label: t('会话') }),
-  doc: (page) => {
-    const doc = page.doc ?? 'help';
-    return { icon: docIcon(doc), label: docTitle(doc) };
-  },
+  // 帮助与更新日志是一页的两篇：身份按页认（不跟着当前停在哪一篇变），图标取帮助那枚。
+  doc: () => ({ icon: docIcon('help'), label: t('帮助') }),
   agent: () => ({ icon: I.spark, label: 'Agent' }),
   translation: () => ({ icon: I.sheet, label: t('结果') }),
   // 编辑页认文件名：与侧栏标签、状态区同一个名字。

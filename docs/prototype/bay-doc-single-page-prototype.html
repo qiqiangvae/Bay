@@ -1,0 +1,242 @@
+<!doctype html>
+<!--
+  帮助与更新日志收成一页（PROTOTYPE）。
+
+  口径：`Page.doc` 只决定「开出来落在哪一篇」。窗口里始终只有一页文档，索引顶部一条分段控件
+  在「帮助 / 更新日志」之间换正文；面板头（图标 + 标题 + 版本读数）跟着换，面板本身不重建。
+  底栏问号、⌘⇧/ 菜单、欢迎页「全部 ›」都进同一页——从更新日志那篇按问号，落在帮助那篇。
+
+  原型里的三块：「一个 doc 页」看切换本身；「入口」看三个入口落到同一页；「并排两个标签」是
+  现在线上会发生的事，只用来对照，不在提案里。
+-->
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 帮助与更新日志收成一页（PROTOTYPE）</title>
+<link rel="stylesheet" href="../../ui/src/style.css">
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:auto;overflow:auto}
+body{
+  margin:0;padding:16px 20px 30px;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:#e9e9ec;
+  background:radial-gradient(1100px 640px at 12% 4%,#31394a 0%,transparent 60%),radial-gradient(820px 560px at 92% 96%,#37313c 0%,transparent 64%),linear-gradient(158deg,#12141a,#1d2027 58%,#16181d);
+}
+.note{margin:0 0 14px;padding:12px 14px;border-radius:10px;background:rgba(255,255,255,.06);font-size:12px;line-height:1.75;color:#cfd2da}
+.note b{color:#fff;font-weight:600}
+.note code{font:11.5px ui-monospace,SFMono-Regular,Menlo,monospace;padding:1px 5px;border-radius:4px;background:rgba(255,255,255,.1)}
+.tools{display:flex;gap:8px;margin:0 0 12px}
+.tools button{height:24px;padding:0 10px;border-radius:7px;border:.5px solid rgba(255,255,255,.18);
+  background:rgba(255,255,255,.06);color:rgba(255,255,255,.8);font:inherit;font-size:11.5px;cursor:pointer}
+.tools button:hover{background:rgba(255,255,255,.14);color:#fff}
+.stage{display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:start}
+@media (max-width:1180px){.stage{grid-template-columns:1fr}}
+.cap{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:0 0 8px 2px;font-size:11.5px;color:#9aa0ad}
+.cap b{color:#fff;font-weight:600}
+.frame{display:flex;flex-direction:column;height:700px;overflow:hidden;border-radius:11px;
+  background:var(--bg);color:var(--text);box-shadow:0 26px 70px rgba(0,0,0,.55),0 0 0 .5px rgba(0,0,0,.45)}
+.pane.docpage{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--list)}
+
+/* ===== 提案：索引顶部的分段控件 ===== */
+.docnav{display:flex;flex-direction:column;gap:2px}
+.docnav .doccut{display:flex;gap:1px;padding:1px;margin:0 0 8px;border-radius:7px;background:var(--chip)}
+.docnav .doccut button{flex:1;height:22px;padding:0 4px;border:0;border-radius:6px;background:transparent;
+  color:var(--dim);font:inherit;font-size:11px;cursor:pointer;white-space:nowrap}
+.docnav .doccut button:hover{color:var(--text)}
+.docnav .doccut button.on{background:var(--list);color:var(--text);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.docnav .doccut button:focus-visible{outline:2px solid var(--accent);outline-offset:-1px}
+.docnav .doccut + a{margin-top:0}
+
+/* ===== 入口那两块：底栏一撮按钮 + 菜单一行 ===== */
+.entry{display:flex;flex-direction:column;gap:12px}
+.entry .row{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:rgba(255,255,255,.05)}
+.entry .lbl{font-size:11.5px;color:#9aa0ad;min-width:78px}
+.qbtn{width:26px;height:24px;border-radius:7px;border:.5px solid rgba(255,255,255,.18);background:rgba(255,255,255,.08);
+  color:#dfe2e9;display:grid;place-items:center;cursor:pointer;padding:0}
+.qbtn:hover{background:rgba(255,255,255,.16);color:#fff}
+.qbtn svg{width:15px;height:15px}
+.mrow{display:flex;align-items:center;gap:8px;height:26px;padding:0 9px;border-radius:6px;background:rgba(255,255,255,.1);cursor:pointer;font-size:12px}
+.mrow:hover{background:rgba(255,255,255,.16)}
+.mrow .sc{margin-left:auto;font-size:11px;color:#9aa0ad}
+.why{font-size:11.5px;line-height:1.7;color:#9aa0ad}
+.why b{color:#dfe2e9;font-weight:600}
+
+/* 对照：并排两个标签（现状） */
+.twotabs{display:flex;gap:2px;padding:0 8px;height:100%;flex-direction:column;justify-content:flex-start}
+</style>
+</head>
+<body>
+
+<p class="note">
+  <b>改什么</b>：帮助与更新日志收成一页文档。索引顶部一条 <code>帮助 | 更新日志</code> 分段控件换正文，
+  面板头（图标 / 标题 / 版本读数）跟着换，面板本身不重建、滚动不重置。窗口里永远只有一份文档。
+  <br><b>为什么</b>：两篇本来就是同一块面板、同一个渲染器（ADR-0013），只是内容来源不同；并排成两个标签时，
+  用户看到的是「两份帮助」，还要自己判断该点哪个——问号进帮助、菜单进更新日志，其实是同一个东西的两个入口。
+  <br><b>入口</b>：底栏问号、<code>⌘⇧/</code> 与菜单「帮助与快捷键」落在帮助；菜单「更新日志」与更新提示落在更新日志。
+  已经在页上时只换那一篇，不会再开第二个标签。
+</p>
+
+<div class="tools"><button id="theme">切到暗色</button></div>
+
+<div class="stage">
+
+  <!-- ============ 提案：一个 doc 页 ============ -->
+  <div>
+    <div class="cap"><b>提案 · 一页，两篇可切换</b></div>
+    <div class="frame">
+      <section class="pane docpage" id="main">
+        <div class="sethead">
+          <span class="ttl" id="main-title"></span>
+          <span class="ver" id="main-ver"></span>
+          <span class="sp"></span>
+        </div>
+        <div class="docwrap">
+          <nav class="docnav" aria-label="目录" id="main-nav">
+            <div class="doccut" role="tablist">
+              <button data-doc="help" role="tab">帮助</button>
+              <button data-doc="changelog" role="tab">更新日志</button>
+            </div>
+            <div id="main-nav-items"></div>
+          </nav>
+          <div class="setbody docbody">
+            <div class="doc" id="main-body"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <p class="why" style="margin-top:10px">
+      滚到某一段再切换，两边各自留在自己的位置上（索引与正文的滚动都按篇记）。<br>
+      分段控件占的是索引第一行：换篇时它不挪，索引条目与正文一起换。
+    </p>
+  </div>
+
+  <!-- ============ 入口 ============ -->
+  <div class="cap" style="grid-column:1/-1;margin-top:6px"><b>三个入口落到同一页</b></div>
+  <div class="entry">
+    <div class="row"><span class="lbl">底栏问号</span>
+      <button class="qbtn" data-open="help" title="帮助">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M6.35 6.4a1.7 1.7 0 0 1 3.3.5c0 1.2-1.65 1.35-1.65 2.3" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="8" cy="11.4" r=".7" fill="currentColor"/></svg>
+      </button>
+      <span class="lbl" style="min-width:0">→ 帮助那篇</span>
+    </div>
+    <div class="row" style="flex-direction:column;align-items:stretch;gap:4px">
+      <span class="lbl" style="min-width:0">面板菜单 / 应用菜单</span>
+      <div class="mrow" data-open="help">帮助与快捷键<span class="sc">⌘⇧/</span></div>
+      <div class="mrow" data-open="changelog">更新日志</div>
+    </div>
+    <p class="why">
+      点上面的入口看左边那页怎么变。已经在该页上时只换篇；不在时把页开到当前面板区下面一块，
+      跟设置、会话一样的走法。<br>
+      <b>不再有</b>「更新日志开着、再点问号又多一个帮助标签」这件事。
+    </p>
+  </div>
+
+  <!-- ============ 对照：现状 ============ -->
+  <div class="cap" style="grid-column:1/-1;margin-top:6px"><b>对照 · 现状两个标签</b></div>
+  <div>
+    <div class="cap">先点问号、再点菜单「更新日志」，现在是这个样子</div>
+    <div class="frame" style="height:150px;background:var(--list);padding:8px">
+      <div class="twotabs">
+        <div class="mrow" style="background:transparent;cursor:default">? 帮助</div>
+        <div class="mrow" style="background:transparent;cursor:default">▤ 更新日志</div>
+      </div>
+    </div>
+    <p class="why" style="margin-top:10px">两份文档各占一块面板区，两份都独占——明明是一个东西，却像两件事。</p>
+  </div>
+
+</div>
+
+<script>
+const root = document.documentElement;
+document.getElementById('theme').onclick = (event) => {
+  const dark = root.dataset.theme === 'dark';
+  root.dataset.theme = dark ? 'light' : 'dark';
+  event.target.textContent = dark ? '切到暗色' : '切到亮色';
+};
+
+const I = {
+  help: '<svg class="g" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="5.4" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M6.35 6.4a1.7 1.7 0 0 1 3.3.5c0 1.2-1.65 1.35-1.65 2.3" fill="none" stroke="currentColor" stroke-width="1.3"/><circle cx="8" cy="11.4" r=".7" fill="currentColor"/></svg>',
+  doc: '<svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 2.4h6.2l3.2 3.2v7.6H3.2z" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M9.4 2.4v3.2h3.2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M5.2 9.4h3" stroke="currentColor" stroke-width="1.3"/></svg>',
+};
+
+// 正文与索引：真实页面里正文来自 docs/help.md 与 Release notes，这里各取一小截够看层级。
+const DOCS = {
+  help: {
+    title: '帮助',
+    ver: '',
+    body: `
+      <h2 id="h-start">起步</h2>
+      <p>第一次打开落在一块空的面板上：输一个路径回车，这块面板就变成那个目录。</p>
+      <p>左栏是工作区与标签。<b>⇧⇧</b> 是全局入口——路径、文件、设置、命令都在里面搜。窗口命令栏右端是能力区，翻译与 Agent 都从这里开。</p>
+      <ul><li>面板可以分栏、可以撑满；关掉的标签在 <b>⌘⇧T</b> 里回来。</li><li>标签右键「固定到侧边栏」，常用目录就一直留在上面。</li></ul>
+      <h2 id="h-files">文件与目录</h2>
+      <p>列表有三种视图：列表、图标、分栏。间距与字号在<b>设置 › 外观 › 列表</b>里调。</p>
+      <ul><li>把条目拖到另一块面板＝搬过去，按住 <b>⌥</b> 是复制。<ul><li>拖到侧栏的标签上也是同一件事。</li></ul></li><li><b>F5</b> 复制到另一栏、<b>F6</b> 移动到另一栏。</li></ul>
+      <h2 id="h-md">Markdown 的三态</h2>
+      <p>打开 <code>.md</code> 时落在哪一态由 <b>设置 › 编辑</b> 决定，面板工具区随时能换。</p>
+      <h2 id="h-keys">编辑页里的键</h2>
+      <p>焦点在编辑器里时，键先归编辑器：打字、撤销、选区、查找、多光标与行操作都在这一侧。</p>
+      <h2 id="h-疑难">疑难</h2>
+      <p>更新日志在同一个面板的「更新日志」那一篇里——点索引顶上那个分段控件就过去。</p>`,
+  },
+  changelog: {
+    title: '更新日志',
+    ver: 'v0.1.16',
+    body: `
+      <h2 id="rel-0.1.16">v0.1.16 <span class="vdate">2026-12-01</span><span class="vtag">最新</span></h2>
+      <h3>新增</h3><ul><li><b>编辑页会看内容了</b>：本地图片直接画成图，任务清单变成能勾的方框。</li><li><b>菜单栏补齐</b>：文件 / 显示 / 帮助都能用了。</li></ul>
+      <h3>修复</h3><ul><li><b>编辑页可能丢字</b>：关标签、换文件、退出都会先补存。</li></ul>
+      <h2 id="rel-0.1.15">v0.1.15 <span class="vdate">2026-12-01</span></h2>
+      <h3>新增</h3><ul><li><b>双击 ⇧ 一个浮层</b>：一个框搜路径、文件、设置项、命令。</li></ul>
+      <h2 id="rel-0.1.14">v0.1.14 <span class="vdate">2026-11-30</span></h2>
+      <h3>变动</h3><ul><li>侧栏那颗「前往路径 <code>⌘K</code>」输入框取消。</li></ul>
+      <div class="dfoot"><a href="https://github.com/qiqiangvae/Bay/releases">更早的版本在 GitHub Releases →</a><span class="dmuted">这里保留最近 3 版。当前版本 v0.1.16。</span></div>`,
+  },
+};
+
+const title = document.getElementById('main-title');
+const ver = document.getElementById('main-ver');
+const body = document.getElementById('main-body');
+const navItems = document.getElementById('main-nav-items');
+const setbody = document.querySelector('#main .setbody');
+
+// 每篇自己的滚动位置：切过去再切回来还在原处，跟真实页面每个标签各记一份一个意思。
+const scrolls = { help: 0, changelog: 0 };
+let current = 'help';
+
+function render(doc) {
+  if (!DOCS[doc]) return;
+  scrolls[current] = setbody.scrollTop;
+  current = doc;
+  const d = DOCS[doc];
+  title.innerHTML = (doc === 'help' ? I.help : I.doc) + d.title;
+  ver.textContent = d.ver;
+  body.innerHTML = d.body;
+  navItems.innerHTML = [...body.querySelectorAll('h2')]
+    .map((h) => `<a href="#${h.id}"><span>${h.textContent.split(' ')[0]}</span></a>`)
+    .join('');
+  document.querySelectorAll('#main .doccut button').forEach((b) => {
+    b.classList.toggle('on', b.dataset.doc === doc);
+    b.setAttribute('aria-selected', b.dataset.doc === doc);
+  });
+  setbody.scrollTop = scrolls[doc] || 0;
+}
+
+document.querySelectorAll('#main .doccut button').forEach((b) => b.addEventListener('click', () => render(b.dataset.doc)));
+document.querySelectorAll('[data-open]').forEach((el) => el.addEventListener('click', () => render(el.dataset.open)));
+// 索引条目：只高亮并对齐锚点，跟真实页面的锚点跳转一致。
+navItems.addEventListener('click', (e) => {
+  const a = e.target.closest('a');
+  if (!a) return;
+  e.preventDefault();
+  navItems.querySelectorAll('a').forEach((x) => x.classList.toggle('on', x === a));
+  document.querySelector(a.getAttribute('href'))?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+});
+
+render('help');
+</script>
+</body>
+</html>

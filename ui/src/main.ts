@@ -40,7 +40,7 @@ import {
   type MenuTarget,
 } from './menu';
 import { closeMenu, menuOpen, showMenu, wireMenus, type MenuEntry } from './menus';
-import { paintDoc } from './doc';
+import { paintDoc, switchDoc } from './doc';
 import { demoKeydown, toggleDemo } from './demo';
 import { clearMaximize, ensureMaximized, maximizedPane, moveMaximize, toggleMaximize } from './panehead';
 import {
@@ -6088,6 +6088,16 @@ function wireUiEvents(): void {
       }
       return;
     }
+    // 文档页索引顶上的分段控件：帮助 / 更新日志换篇。
+    const docPage = target.closest<HTMLElement>('.doccut button[data-doc]');
+    if (docPage) {
+      const pageId = paneIdOf(docPage);
+      if (pageId) {
+        switchDoc(pageId, docPage.dataset.doc as DocId);
+        scheduleSave();
+      }
+      return;
+    }
     const paneAction = target.closest<HTMLElement>('[data-pact]');
     if (paneAction) {
       const pageId = paneIdOf(paneAction);
@@ -6917,7 +6927,7 @@ async function boot(): Promise<void> {
   hooks.editorSettingsChanged = () => applyEditorSettings();
   // 查完成更新：显示着更新日志的那块面板换正文；面板没开就什么都不发生。
   hooks.docChanged = (doc) => {
-    for (const page of w().pages) if (page.kind === 'doc' && page.doc === doc) paintDoc(page.id, page.doc ?? 'help');
+    for (const page of w().pages) if (page.kind === 'doc' && page.doc === doc) paintDoc(page.id, doc as DocId);
   };
   hooks.settingsChanged = paintSettingsControls;
   // 包（.app 等）的系统图标是后到的：到一批只重画行与简介，行里原地换上真图标。
