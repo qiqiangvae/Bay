@@ -36,7 +36,6 @@ const en: Record<string, string | [string, string]> = {
   '目录不能在编辑面板里打开': 'Folders cannot be opened in the Editor',
   '「{name}」不是文本文件，⌘↵ 只开能编辑的': '“{name}” is not a text file — ⌘↵ only opens editable files',
   '自定义路径不可用，打开欢迎页': 'Custom path unavailable — opened the Welcome page',
-  '先输入一个路径，或直接在侧栏点一个标签': 'Type a path, or pick a Tab in the Sidebar',
 
   // —— 工作区
   '已复制为「{name}」': 'Duplicated as “{name}”',

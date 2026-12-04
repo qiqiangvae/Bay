@@ -1464,7 +1464,6 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .wpath input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; outline: none; user-select: text; }
 .wpath input::placeholder { color: var(--dim); }
 .wpath kbd { flex: none; padding: 1px 6px; border-radius: 5px; border: 0.5px solid var(--line); background: var(--chip); color: var(--dim); font: inherit; font-size: 10.5px; line-height: 15px; }
-.werr { min-height: 17px; margin: 7px 2px 0; font-size: 11.5px; line-height: 1.45; color: var(--danger); }
 .wsec { margin-top: 22px; padding-top: 15px; border-top: 0.5px solid var(--line); }
 .wh { display: flex; align-items: center; gap: 8px; margin: 0 0 9px; font-size: 11px; font-weight: 600; color: var(--dim); letter-spacing: 0.2px; }
 .wmore { margin-left: auto; height: 20px; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; color: var(--dim); font: inherit; font-size: 11px; cursor: default; }

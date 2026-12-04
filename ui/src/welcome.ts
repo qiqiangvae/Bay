@@ -1,12 +1,12 @@
-import { esc, expand } from './format';
+import { esc } from './format';
 import { t } from './i18n';
 import { I } from './icons';
 import { ws } from './state';
 
 /**
  * 欢迎页：没有路径的落地页——新建面板区拿不到目录（焦点不是目录页、自定义路径不可用）时就落在这里。
- * 一个大的路径输入框 + 八条高频快捷键 + 三条小贴士；输入路径回车后这块面板换成目录页（由 main 换页）。
- * 不是已存在目录的输入不在这里报错，转交 ⇧⇧ 浮层带着那段字去搜——候选只有浮层那一份。
+ * 一块大的搜索入口 + 八条高频快捷键 + 三条小贴士。那块输入框只是 ⇧⇧ 浮层的入口：一拿到焦点就把
+ * 活交给浮层（点它＝点搜索），路径在浮层里补全，选中目录后由 main 把这块面板换成目录页。
  * 它不与别的面板共存：面板区里出现第二块面板时由 workspace 的 splitIntoGroup 让它先关掉。
  */
 
@@ -41,7 +41,6 @@ export function welcomePaneHTML(pageId: string): string {
         <h1>${t('从一个目录开始')}</h1>
         <p class="wlead">${t('输入路径回车打开；也可以直接在侧栏挑一个标签。')}</p>
         <div class="wpath">${I.locate}<input data-welcome-input="${pageId}" placeholder="${t('例如 ~/Documents 或 /Applications')}" aria-label="${t('要打开的目录')}" autocomplete="off" spellcheck="false"><kbd>↵</kbd></div>
-        <p class="werr" data-welcome-error="${pageId}" role="status"></p>
         <div class="wsec">
           <div class="wh"><span>${t('快捷键')}</span><button class="wmore" data-help="1">${t('全部 ›')}</button></div>
           <div class="wkeys">${keys}</div>
@@ -57,20 +56,4 @@ export function welcomePaneHTML(pageId: string): string {
       </div>
     </div>
   </section>`;
-}
-
-/** 输入路径的回执：不合法时只改这一行，不重建面板——打了一半的路径不能丢。 */
-export function setWelcomeError(pageId: string, message: string): void {
-  const line = document.querySelector<HTMLElement>(`[data-welcome-error="${CSS.escape(pageId)}"]`);
-  if (line) line.textContent = message;
-}
-
-/**
- * 回车之后往哪走：像路径的字（`~` 或 `/` 开头）返回规范化后的绝对路径，存不存在由调用方问磁盘；
- * 其余返回 null——那不是路径，是搜索词，交给 ⇧⇧。
- */
-export function welcomeTarget(raw: string, home: string): string | null {
-  const target = expand(raw, home);
-  if (!target.startsWith('/')) return null;
-  return target.replace(/\/+$/, '') || '/';
 }
