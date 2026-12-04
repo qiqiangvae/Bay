@@ -1346,12 +1346,7 @@ async function newGroup(): Promise<void> {
   newGroupAction(w(), page);
   renderAll();
   if (note) toast(note);
-  if (page.kind === 'welcome') focusWelcome(page.id);
-}
-
-/** 欢迎页的输入框：拿到焦点才是「可以打字了」的样子（新开欢迎页时替人点进去）。 */
-function focusWelcome(pageId: string): void {
-  document.querySelector<HTMLInputElement>(`[data-welcome-input="${CSS.escape(pageId)}"]`)?.focus();
+  // 别替人聚焦欢迎页的输入框：那个框一拿到焦点就转交 ⇧⇧ 浮层，自动聚焦就等于「新建即弹搜索」。
 }
 
 /**
