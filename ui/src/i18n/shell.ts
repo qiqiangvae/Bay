@@ -98,6 +98,8 @@ const en: Record<string, string | [string, string]> = {
   '将此路径固定': 'Pin This Path',
   '固定到侧边栏': 'Pin to Sidebar',
   '取消固定': 'Unpin',
+  '固定 {n} 项到侧边栏': ['Pin {n} item to Sidebar', 'Pin {n} items to Sidebar'],
+  '只固定文本类文件：「{name}」交给系统默认应用打开': 'Only text files can be pinned: “{name}” opens with the system default app',
   '重命名工作区': 'Rename Workspace',
   '复制工作区': 'Duplicate Workspace',
   '新建工作区': 'New Workspace',

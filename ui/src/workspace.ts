@@ -58,8 +58,8 @@ export function makePage(path: string, pinned = false, defaults: PageDefaults = 
   };
 }
 
-/** 非目录页（设置 / Agent / 结果 / 文档 / 欢迎页）共用的空壳：没有路径与历史。 */
-function makeShellPage(kind: 'settings' | 'sessions' | 'agent' | 'translation' | 'welcome' | 'doc'): Page {
+/** 非目录页（设置 / Agent / 结果 / 文档 / 欢迎页 / 固定文件）共用的空壳：没有路径与历史。 */
+function makeShellPage(kind: 'settings' | 'sessions' | 'agent' | 'translation' | 'welcome' | 'doc' | 'file'): Page {
   return {
     id: uid('p'),
     kind,
@@ -109,6 +109,20 @@ export function makeEditorPage(path: string, mode: EditorMode): Page {
     ...makeShellPage('settings'),
     kind: 'editor',
     path,
+    editorMode: mode,
+  };
+}
+
+/**
+ * 文件页：侧栏里固定的那一个文本文件，面板里就是它的编辑面板。没有历史——它不导航，只跟着路径走。
+ * 固定逻辑与目录页共用（pinned / pinPath / pinName），所以 `pinPath` 就是「该打开哪个文件」。
+ */
+export function makeFilePage(path: string, pinned = false, mode: EditorMode = 'edit'): Page {
+  return {
+    ...makeShellPage('file'),
+    path,
+    pinned,
+    pinPath: pinned ? path : '',
     editorMode: mode,
   };
 }
@@ -467,9 +481,12 @@ export type CloseResult = {
   homeOpened?: boolean;
 };
 
-/** 固定标签失去它的面板就复位到固定路径：历史清成一项，视图缓存由调用方（main.ts）一起清。 */
+/**
+ * 固定标签失去它的面板就复位到固定路径：历史清成一项，视图缓存由调用方（main.ts）一起清。
+ * 固定文件没有历史，复位就是「下次点开还是这个文件」——路径本来也没漂过。
+ */
 function resetPinnedPage(page: Page): void {
-  if (page.kind !== 'dir') return;
+  if (page.kind !== 'dir' && page.kind !== 'file') return;
   page.path = page.pinPath;
   page.hist = [page.pinPath];
   page.idx = 0;
@@ -612,6 +629,7 @@ export function reconcilePlaceTabs(
   return changed;
 }
 
+/** 把一枚目录 / 文件页固定：固定路径 = 它此刻的路径，固定名称回默认。 */
 export function pinPage(ws: Workspace, pageId: string): void {
   const page = pageById(ws, pageId);
   if (!page) return;
@@ -634,10 +652,16 @@ export function unpinPage(ws: Workspace, pageId: string): boolean {
 }
 
 /**
- * 右键「固定到侧边栏」：按固定路径去重，其次复用已打开的临时标签，最后才新建一个未显示的固定标签。
+ * 右键 / 拖进侧栏的「固定到侧边栏」：按固定路径去重，其次复用已打开的同路径临时标签，
+ * 最后才新建一个未显示的固定标签。目录与文件同一套：`file` 决定新建的是哪种页。
  * 「路过」不算命中——某个固定标签只是此刻逛到了这个目录，不改变它自己的固定路径。
  */
-export function pinPath(ws: Workspace, path: string, defaults: PageDefaults = DEFAULT_PAGE): void {
+export function pinPath(
+  ws: Workspace,
+  path: string,
+  defaults: PageDefaults = DEFAULT_PAGE,
+  file?: EditorMode,
+): void {
   if (ws.pages.some((page) => page.pinned && page.pinPath === path)) return;
   const openTemp = ws.pages.find((page) => !page.pinned && page.path === path && isOpen(ws, page.id));
   if (openTemp) {
@@ -646,7 +670,7 @@ export function pinPath(ws: Workspace, path: string, defaults: PageDefaults = DE
     openTemp.pinName = undefined;
     return;
   }
-  ws.pages.push(makePage(path, true, defaults));
+  ws.pages.push(file ? makeFilePage(path, true, file) : makePage(path, true, defaults));
 }
 
 export function duplicateWorkspace(ws: Workspace): Workspace {
@@ -660,8 +684,8 @@ export function duplicateWorkspace(ws: Workspace): Workspace {
             ? makeResultPage()
             : page.kind === 'welcome'
               ? makeWelcomePage()
-              : page.kind === 'editor'
-                ? makeEditorPage(page.path, page.editorMode ?? 'edit')
+              : page.kind === 'editor' || page.kind === 'file'
+                ? makeFilePage(page.path, page.pinned, page.editorMode ?? 'edit')
                 : makePage(page.path, page.pinned);
     copy.pinned = page.pinned;
     copy.pinPath = page.pinPath;

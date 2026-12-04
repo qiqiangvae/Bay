@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 固定文件 原型</title>
+<style>
+  :root {
+    --bg: #ffffff; --rail: #f4f4f6; --line: #e3e3e7; --text: #1c1c1e; --dim: #8b8b91;
+    --sel: rgba(10,132,255,.12); --accent: #0a84ff; --pop: #ffffff; --popline: #dcdce1;
+    --blue: #0a84ff; --green: #30d158;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#1e1e20; --rail:#262629; --line:#3a3a3f; --text:#ececef; --dim:#8e8e96;
+      --sel: rgba(10,132,255,.22); --pop:#2b2b2f; --popline:#44444a; }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 28px; background: #d9d9dd; color: var(--text);
+    font: 13px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+  }
+  @media (prefers-color-scheme: dark) { body { background: #141416; } }
+  h1 { font-size: 15px; margin: 0 0 4px; }
+  .lede { color: var(--dim); font-size: 12px; margin: 0 0 22px; }
+  .win {
+    width: 100%; max-width: 960px; margin: 0 auto; background: var(--bg); border-radius: 12px;
+    box-shadow: 0 18px 48px rgba(0,0,0,.22); overflow: hidden; border: 1px solid var(--line);
+  }
+  .bar { height: 34px; display: flex; align-items: center; gap: 6px; padding: 0 12px; background: var(--rail); border-bottom: 1px solid var(--line); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: #d0d0d5; }
+  .body { display: grid; grid-template-columns: 236px 1fr; min-height: 420px; }
+  .side { background: var(--rail); border-right: 1px solid var(--line); padding: 10px 8px; }
+  .ws { display: flex; align-items: center; gap: 7px; padding: 4px 6px 10px; font-weight: 600; }
+  .wsdot { width: 9px; height: 9px; border-radius: 50%; background: var(--blue); }
+  .wsname { font-size: 12.5px; }
+  .chev { margin-left: auto; color: var(--dim); font-size: 10px; }
+  .row {
+    display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 6px; border-radius: 6px;
+    font-size: 12.5px; cursor: pointer; position: relative; user-select: none;
+  }
+  .row:hover { background: rgba(127,127,132,.12); }
+  .row.on { background: var(--sel); }
+  .row .ic { width: 15px; height: 15px; flex: none; display: grid; place-items: center; color: var(--dim); }
+  .row .ic svg { width: 15px; height: 15px; }
+  .row .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .row .drift { display: block; color: var(--dim); font-size: 10.5px; line-height: 1.15; overflow: hidden; text-overflow: ellipsis; }
+  .row.two { height: 34px; }
+  .row .x { color: var(--dim); opacity: 0; font-size: 13px; padding: 0 2px; }
+  .row:hover .x, .row.on .x { opacity: 1; }
+  .pinmark { width: 13px; height: 13px; color: var(--dim); flex: none; }
+  .kbd { font-size: 10.5px; color: var(--dim); background: rgba(127,127,132,.14); border-radius: 4px; padding: 0 4px; }
+  .seg { margin: 12px 6px 4px; font-size: 10.5px; color: var(--dim); letter-spacing: .02em; }
+  .main { padding: 14px 16px; position: relative; }
+  .crumb { font-size: 12px; color: var(--dim); margin-bottom: 10px; }
+  .crumb b { color: var(--text); font-weight: 600; }
+  .list { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .lrow { display: flex; align-items: center; gap: 9px; padding: 7px 10px; font-size: 12.5px; border-bottom: 1px solid var(--line); }
+  .lrow:last-child { border-bottom: 0; }
+  .lrow .ic { color: var(--dim); }
+  .lrow.pick { background: var(--sel); }
+  .callout { margin: 16px 0 0; padding: 10px 12px; border-left: 3px solid var(--blue); background: rgba(10,132,255,.07); font-size: 12px; border-radius: 0 6px 6px 0; }
+  .callout b { font-weight: 600; }
+  ul.notes { max-width: 960px; margin: 18px auto 0; padding: 0 0 0 18px; font-size: 12px; color: #444; }
+  @media (prefers-color-scheme: dark) { ul.notes { color: #b9b9c0; } }
+  ul.notes li { margin: 3px 0; }
+  code { font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; background: rgba(127,127,132,.16); padding: 1px 4px; border-radius: 4px; }
+
+  /* ---------- 原型画出来的那几块菜单 ---------- */
+  .layer { position: relative; }
+  .pop {
+    position: absolute; min-width: 210px; background: var(--pop); border: 1px solid var(--popline);
+    border-radius: 9px; padding: 5px; box-shadow: 0 12px 34px rgba(0,0,0,.24); font-size: 12.5px;
+  }
+  .pop .mi { padding: 5px 9px; border-radius: 5px; display: flex; align-items: center; gap: 8px; }
+  .pop .mi.hl { background: var(--accent); color: #fff; }
+  .pop .sep { height: 1px; background: var(--popline); margin: 4px 6px; }
+  .pop .mi .r { margin-left: auto; color: var(--dim); font-size: 10.5px; }
+  .pop .mi.hl .r { color: rgba(255,255,255,.8); }
+  .pop .head { padding: 4px 9px 6px; color: var(--dim); font-size: 10.5px; }
+  .fish { width: 100%; max-width: 960px; margin: 8px auto 0; color: #555; font-size: 11.5px; }
+  @media (prefers-color-scheme: dark) { .fish { color: #9d9da6; } }
+  .panes { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .cap { font-size: 11px; color: #555; margin: 6px 0 0; text-align: center; }
+  @media (prefers-color-scheme: dark) { .cap { color: #9d9da6; } }
+  .editorwrap { border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .edhead { display: flex; align-items: center; gap: 8px; padding: 7px 10px; background: var(--rail); border-bottom: 1px solid var(--line); font-size: 12px; }
+  .edhead .nm { font-weight: 600; }
+  .edbody { padding: 10px 12px; font: 12px/1.7 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); background: var(--bg); min-height: 120px; }
+  .edbody .ln { color: var(--dim); display: inline-block; width: 18px; text-align: right; margin-right: 10px; }
+</style>
+</head>
+<body>
+<h1>Bay · 新增「固定文件」</h1>
+<p class="lede">固定逻辑照抄固定文件夹：右键「固定到侧边栏」（或直接拖进侧栏）→ 侧栏多一枚带图钉的标签 → 点它 = 在编辑面板里打开这个文件；关掉只是取消活跃，再点还是这个文件；「取消固定」才摘掉。只有文本类能固定。原型只画状态，不接真实文件。</p>
+
+<div class="panes">
+  <!-- 左：目录里右键一个文件 -->
+  <div>
+    <div class="win">
+      <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+      <div class="body">
+        <div class="side">
+          <div class="ws"><span class="wsdot"></span><span class="wsname">工作</span><span class="chev">▾</span></div>
+          <div class="row"><span class="ic">📁</span><span class="nm">主目录</span><span class="x">×</span></div>
+          <div class="row on"><span class="ic">📁</span><span class="nm">Bay</span><span class="kbd">⌘1</span><span class="x">×</span></div>
+          <div class="seg">固定文件</div>
+          <div class="row"><span class="ic">Ⓜ</span><span class="nm">README.md</span><span class="pinmark">📌</span><span class="x">×</span></div>
+          <div class="row"><span class="ic">Ⓣ</span><span class="nm">TODO.txt</span><span class="pinmark">📌</span><span class="x">×</span></div>
+        </div>
+        <div class="main layer">
+          <div class="crumb"><b>Bay</b> / docs</div>
+          <div class="list">
+            <div class="lrow"><span class="ic">📁</span>agents</div>
+            <div class="lrow pick"><span class="ic">Ⓜ</span>help.md</div>
+            <div class="lrow"><span class="ic">Ⓣ</span>notes.txt</div>
+          </div>
+          <div class="callout"><b>行右键</b>里多出一项「固定到侧边栏」，位置就在「用 Bay 编辑」旁边——</div>
+          <div class="pop" style="left:250px; top:214px;">
+            <div class="mi">打开</div>
+            <div class="mi">用 Bay 编辑 <span class="r">⌘↵</span></div>
+            <div class="mi hl">固定到侧边栏</div>
+            <div class="sep"></div>
+            <div class="mi">重命名</div>
+            <div class="mi">复制名称</div>
+            <div class="mi">在 Finder 中显示</div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <p class="cap">① 目录里右键一个文件：多一项「固定到侧边栏」</p>
+  </div>
+
+  <!-- 右：侧栏里的固定文件，点开是编辑面板 -->
+  <div>
+    <div class="win">
+      <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+      <div class="body">
+        <div class="side">
+          <div class="ws"><span class="wsdot"></span><span class="wsname">工作</span><span class="chev">▾</span></div>
+          <div class="row"><span class="ic">📁</span><span class="nm">主目录</span><span class="x">×</span></div>
+          <div class="row"><span class="ic">📁</span><span class="nm">Bay</span><span class="kbd">⌘1</span><span class="x">×</span></div>
+          <div class="seg">固定文件</div>
+          <div class="row on"><span class="ic">Ⓜ</span><span class="nm">README.md</span><span class="pinmark">📌</span><span class="x">×</span></div>
+          <div class="row"><span class="ic">Ⓣ</span><span class="nm">TODO.txt</span><span class="pinmark">📌</span><span class="x">×</span></div>
+        </div>
+        <div class="main">
+          <div class="crumb"><b>README.md</b></div>
+          <div class="editorwrap">
+            <div class="edhead"><span class="nm">README.md</span><span class="kbd">编辑</span><span class="r" style="margin-left:auto;color:var(--dim)">已保存</span></div>
+            <div class="edbody"><span class="ln">1</span># Bay<br><span class="ln">2</span><br><span class="ln">3</span>一个窗口里管本地文件，也能让 agent 动手。</div>
+          </div>
+          <div class="callout"><b>点侧栏的固定文件</b>＝用编辑面板打开它（判据与 ⌘↵ 同一处：文本类才固定）。</div>
+        </div>
+      </div>
+    </div>
+    <p class="cap">② 侧栏里带图钉的固定文件，点开即编辑</p>
+  </div>
+</div>
+
+<div class="layer" style="max-width:960px;margin:22px auto 0;">
+  <div class="win" style="max-width:none;">
+    <div class="bar"><span class="dot"></span><span class="dot"></span><span class="dot"></span></div>
+    <div class="body" style="grid-template-columns:236px 1fr;">
+      <div class="side">
+        <div class="ws"><span class="wsdot"></span><span class="wsname">工作</span><span class="chev">▾</span></div>
+        <div class="row"><span class="ic">📁</span><span class="nm">主目录</span><span class="x">×</span></div>
+        <div class="row"><span class="ic">📁</span><span class="nm">Bay</span><span class="kbd">⌘1</span><span class="x">×</span></div>
+        <div class="seg">固定文件</div>
+        <div class="row on"><span class="ic">Ⓜ</span><span class="nm">README.md</span><span class="pinmark">📌</span><span class="x">×</span></div>
+        <div class="row"><span class="ic">Ⓣ</span><span class="nm">TODO.txt</span><span class="pinmark">📌</span><span class="x">×</span></div>
+      </div>
+      <div class="main" style="min-height:250px;">
+        <div class="crumb"><b>README.md</b></div>
+        <div class="list">
+          <div class="lrow pick"><span class="ic">📄</span>README.md</div>
+        </div>
+        <div class="callout">面板 ⋯ 菜单里同样有「取消固定」，和目录标签完全一致。</div>
+        <div class="pop" style="left:300px; top:44px;">
+          <div class="mi">切换到这个标签</div>
+          <div class="sep"></div>
+          <div class="mi">重命名 <span class="r">固定名称</span></div>
+          <div class="mi hl">取消固定</div>
+          <div class="mi">关闭标签 <span class="r">⌘W</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <p class="cap">③ 标签右键：重命名 / 取消固定 / 关闭标签——和目录固定标签同一套项</p>
+</div>
+
+<ul class="notes">
+  <li>固定按<b>完整路径</b>去重：同一个文件固定两次只有一枚标签；目录与文件不互相顶掉。</li>
+  <li>侧栏顺序仍是一条：固定标签按固定先后排，文件行和目录行一样可以拖动改顺序、一起参与 <code>⌘N</code> 组号。</li>
+  <li>已打开的临时编辑面板被固定时，<b>就地</b>变成固定标签，不再多开一块。</li>
+  <li>关掉（×）固定文件 = 只是不再活跃：从面板区里摘掉、标签留在侧栏；再点它还是打开这个文件（面板区只剩它这一块时<b>就地</b>换成编辑面板，不另分栏）。</li>
+  <li><b>拖进侧栏</b>也能固定：侧栏整块是落点，拖影写「固定 N 项到侧边栏」。文件夹可整批拖，文件只钉拖起来那一条。</li>
+  <li>只让<b>文本类</b>可以固定（判据同「用 Bay 编辑」的扩展名白名单），二进制文件菜单里没有这一项、拖进去只弹一句提示。</li>
+  <li>不新增设置项；侧栏宽度 / 路径缩写沿用现有「侧栏与标签」那几条。</li>
+</ul>
+</body>
+</html>

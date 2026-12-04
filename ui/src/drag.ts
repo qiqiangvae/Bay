@@ -19,6 +19,8 @@ export type DropHit = {
   agentPane?: string;
   /** 编辑页正文：往里拖是插一段引用，不搬文件。值是这个页面 id。 */
   editor?: string;
+  /** 侧栏：落在这里是「固定」，不搬文件。 */
+  pin?: boolean;
 };
 
 export type DropSource = {
@@ -29,7 +31,7 @@ export type DropSource = {
 };
 
 export type DropPlan = {
-  action: 'move' | 'copy' | 'trash' | 'translate' | 'reference' | 'insert';
+  action: 'move' | 'copy' | 'trash' | 'translate' | 'reference' | 'insert' | 'pin';
   destDir: string;
   agentPane?: string;
   /** 插引用落到哪块编辑页。 */
@@ -40,6 +42,7 @@ export type DropPlan = {
 export function resolveDrop(hit: DropHit | null, source: DropSource, altKey: boolean): DropPlan | null {
   if (!hit) return null;
   if (hit.trash) return { action: 'trash', destDir: '' };
+  if (hit.pin) return { action: 'pin', destDir: '' };
   // 编辑页正文：插一段引用，文件不动。
   if (hit.editor) return { action: 'insert', destDir: '', editorPane: hit.editor };
   // 能力落点：文件不搬，交给 agent 做那件事；输入框上只是引用，等下文。
@@ -59,6 +62,7 @@ export function resolveDrop(hit: DropHit | null, source: DropSource, altKey: boo
 export function resolveOsDrop(hit: DropHit | null): DropPlan | null {
   if (!hit) return null;
   if (hit.trash) return { action: 'trash', destDir: '' };
+  if (hit.pin) return { action: 'pin', destDir: '' };
   if (hit.editor) return { action: 'insert', destDir: '', editorPane: hit.editor };
   if (hit.agent) return { action: 'translate', destDir: '', agentPane: hit.agentPane };
   if (hit.ref) return { action: 'reference', destDir: '', agentPane: hit.agentPane };
@@ -71,6 +75,7 @@ export function dropLabel(plan: DropPlan | null, count: number, altKey: boolean)
   if (plan?.action === 'insert') return t('插入 {n} 项引用', { n: count });
   if (plan?.action === 'translate') return t('交给 agent 翻译 {n} 项', { n: count });
   if (plan?.action === 'reference') return t('引用 {n} 项', { n: count });
+  if (plan?.action === 'pin') return t('固定 {n} 项到侧边栏', { n: count });
   const copying = plan ? plan.action === 'copy' : altKey;
   return copying ? t('复制 {n} 项', { n: count }) : t('移动 {n} 项', { n: count });
 }

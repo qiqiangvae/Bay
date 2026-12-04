@@ -687,6 +687,39 @@ describe('演示字号', () => {
     expect(state.stepDemoFontSize(19, 1)).toBe(18);
   });
 
+  it('固定文件读回还是那一枚：固定路径与固定名称都在', () => {
+    restore({
+      version: 1,
+      workspaces: [
+        {
+          id: 'ws_file',
+          name: '文件',
+          color: 'blue',
+          focused: 'p1',
+          prevFocus: 'p1',
+          groups: [{ type: 'pane', page: 'p1' }],
+          pages: [
+            { ...pages[0] },
+            { id: 'f1', kind: 'file', path: '~/notes/todo.md', pinned: true, pinPath: '~/notes/todo.md', pinName: '待办', editorMode: 'live' },
+          ],
+        },
+      ],
+    });
+    const saved = state.serializeWorkspaces() as { workspaces: { pages: Record<string, unknown>[] }[] };
+    const raw = saved.workspaces[0].pages.find((page) => page.id === 'f1')!;
+    expect(raw.kind).toBe('file');
+    expect(raw.pinned).toBe(true);
+    expect(raw.pinPath).toBe('~/notes/todo.md');
+    expect(raw).not.toHaveProperty('hist');
+    // 再读回一次：关着的固定文件还在侧栏，路径按 home 展开。
+    state.restoreWorkspaces({ version: 1, activeWorkspaceId: 'ws_file', workspaces: saved.workspaces.map((ws) => ({ ...ws, groups: [{ type: 'pane', page: 'p1' }] })) });
+    const page = state.store.workspaces[0].pages.find((p) => p.id === 'f1') as Page;
+    expect(page.pinned).toBe(true);
+    expect(page.pinPath).toBe('/Users/test/notes/todo.md');
+    expect(page.pinName).toBe('待办');
+    expect(page.editorMode).toBe('live');
+  });
+
   it('三份文件各管一段：偏好那份不再带布局与访问记录', () => {
     restore({
       version: 1,

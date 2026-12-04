@@ -11,6 +11,12 @@ describe('页内拖动', () => {
     });
   });
 
+  it('拖到侧栏是固定：不搬文件，⌥ 也不影响', () => {
+    expect(resolveDrop({ pin: true }, source, false)?.action).toBe('pin');
+    expect(resolveDrop({ pin: true }, source, true)?.action).toBe('pin');
+    expect(resolveOsDrop({ pin: true })?.action).toBe('pin');
+  });
+
   it('按住 ⌥ 变复制', () => {
     expect(resolveDrop({ path: '/Users/ada/文稿', paneId: 'p2' }, source, true)?.action).toBe('copy');
   });

@@ -100,11 +100,13 @@ describe('行菜单', () => {
     expect(text[text.length - 2]).toBe('—');
   });
 
-  it('文件行没有分栏打开、固定与终端，目录行才有', () => {
+  it('文件行没有分栏打开与终端；文本类可以固定，二进制不行', () => {
     const fileText = labels(rowMenu(ctx({ lead: entry('a.txt') })));
     expect(fileText).not.toContain('在新面板区中打开');
     expect(fileText).not.toContain('在右侧分栏中打开');
-    expect(fileText).not.toContain('固定到侧边栏');
+    // 固定文件与固定文件夹同一个入口：只有文本类能被固定（写进的是编辑面板）。
+    expect(fileText).toContain('固定到侧边栏');
+    expect(labels(rowMenu(ctx({ lead: entry('a.zip') })))).not.toContain('固定到侧边栏');
     expect(fileText).not.toContain('在终端中打开');
     expect(fileText).toContain('打开');
     const dirText = labels(rowMenu(ctx({ lead: entry('src', 'dir') })));

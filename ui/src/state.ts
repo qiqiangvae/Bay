@@ -628,8 +628,15 @@ function serializePage(page: Page) {
   const pinName = page.pinName ? { pinName: page.pinName } : {};
   const origin = page.origin ? { origin: page.origin } : {};
   // 编辑页只有一个身份：改的是哪个文件、现在是什么态。它没有历史，也不导航。
-  if (page.kind === 'editor') {
-    return { id: page.id, kind: 'editor', path: pretty(page.path, store.home), editorMode: page.editorMode ?? 'edit' };
+  // 固定文件页同构，只是多一块固定（pinned / pinPath / pinName），读回来还是同一枚侧栏标签。
+  if (page.kind === 'editor' || page.kind === 'file') {
+    return {
+      id: page.id,
+      kind: page.kind,
+      path: pretty(page.path, store.home),
+      editorMode: page.editorMode ?? 'edit',
+      ...(page.kind === 'file' ? { pinned: page.pinned, ...pin, ...pinName } : {}),
+    };
   }
   // 非目录页（设置 / 会话 / Agent / 结果）没有路径与历史，只存身份；读回时按 kind 补齐。
   if (page.kind !== 'dir') {
@@ -802,15 +809,22 @@ function parsePage(raw: unknown, home: string): Page | null {
   if (value.kind === 'doc') {
     return { ...shellPage(id, 'doc', pinned), doc: value.doc === 'changelog' ? 'changelog' : 'help' };
   }
-  // 编辑页：路径读不回来就当这个标签不存在——它没法退化成目录页。
-  if (value.kind === 'editor') {
+  // 编辑页 / 文件页：路径读不回来就当这个标签不存在——它没法退化成目录页。
+  if (value.kind === 'editor' || value.kind === 'file') {
     const path = typeof value.path === 'string' ? expand(value.path, home) : '';
     if (!path.startsWith('/')) return null;
+    const mode = EDITOR_MODES.includes(value.editorMode as EditorMode) ? (value.editorMode as EditorMode) : 'edit';
+    if (value.kind === 'editor') return { ...shellPage(id, 'settings', false), kind: 'editor', path, editorMode: mode };
+    // 固定文件：固定路径缺了就按它自己的路径补（同目录页的旧数据）；固定名称照目录页那样只认非空串。
+    const raw = typeof value.pinPath === 'string' ? expand(value.pinPath, home) : '';
     return {
       ...shellPage(id, 'settings', false),
-      kind: 'editor',
+      kind: 'file',
       path,
-      editorMode: EDITOR_MODES.includes(value.editorMode as EditorMode) ? (value.editorMode as EditorMode) : 'edit',
+      editorMode: mode,
+      pinned,
+      pinPath: pinned ? (raw.startsWith('/') ? raw : path) : '',
+      pinName: pinned && typeof value.pinName === 'string' && value.pinName.trim() ? value.pinName.trim() : undefined,
     };
   }
   const path = typeof value.path === 'string' ? expand(value.path, home) : '';

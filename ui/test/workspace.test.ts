@@ -10,6 +10,8 @@ import {
   duplicateWorkspace,
   ensureInvariants,
   focusedPage,
+  makeEditorPage,
+  makeFilePage,
   groupIndexOf,
   groupOrder,
   isDirPage,
@@ -924,5 +926,58 @@ describe('欢迎页', () => {
     expect(page).toBeDefined();
     expect(page!.id).not.toBe(welcome.id);
     expect(paneIds(copy.groups[1].node)).toEqual([page!.id]);
+  });
+});
+
+describe('固定文件', () => {
+  it('固定一个文件：新增一枚关着的文件页，固定路径就是那个文件', () => {
+    const ws = homeOnly();
+    pinPath(ws, '/Users/test/home/a.md', undefined, 'edit');
+    const page = ws.pages.find((p) => p.kind === 'file');
+    expect(page).toBeDefined();
+    expect(page!.pinned).toBe(true);
+    expect(page!.pinPath).toBe('/Users/test/home/a.md');
+    // 关着的标签没有面板，但留在侧栏。
+    expect(isOpen(ws, page!.id)).toBe(false);
+  });
+
+  it('按固定路径去重：同一条再固定一次不新增，目录与文件不互相顶掉', () => {
+    const ws = homeOnly();
+    pinPath(ws, '/Users/test/home/a.md', undefined, 'edit');
+    pinPath(ws, '/Users/test/home/a.md', undefined, 'edit');
+    pinPath(ws, HOME);
+    expect(ws.pages.filter((p) => p.pinned && p.pinPath === '/Users/test/home/a.md')).toHaveLength(1);
+    expect(ws.pages.some((p) => p.kind === 'dir' && p.pinPath === HOME)).toBe(true);
+  });
+
+  it('已打开的同路径临时编辑页就地变成固定文件，不再多开一枚', () => {
+    const ws = homeOnly();
+    const editor = makeEditorPage('/Users/test/home/a.md', 'edit');
+    ws.pages.push(editor);
+    const group = ws.groups[0];
+    group.node = splitAt(group.node, ws.pages[0].id, 'row', editor.id);
+    pinPath(ws, '/Users/test/home/a.md', undefined, 'edit');
+    expect(ws.pages.filter((p) => p.path === '/Users/test/home/a.md')).toHaveLength(1);
+    expect(editor.pinned).toBe(true);
+    expect(editor.pinPath).toBe('/Users/test/home/a.md');
+  });
+
+  it('固定文件关掉 = 摘面板留标签；取消固定才整页拿走', () => {
+    const ws = homeOnly();
+    const file = makeFilePage('/Users/test/home/a.md', true, 'edit');
+    ws.pages.push(file);
+    const group = ws.groups[0];
+    group.node = splitAt(group.node, ws.pages[0].id, 'row', file.id);
+    const closed = closePage(ws, file.id, HOME)!;
+    expect(closed.deletedPage).toBe(false);
+    expect(ws.pages.some((p) => p.id === file.id)).toBe(true);
+    expect(file.path).toBe(file.pinPath);
+    // 关着的固定文件：点侧栏就是新建一个只有它的面板区。
+    expect(openTab(ws, file.id)).toBe('open');
+    // 开着的时候取消固定：留面板，只丢身份。
+    expect(unpinPage(ws, file.id)).toBe(false);
+    expect(ws.pages.some((p) => p.id === file.id)).toBe(true);
+    expect(file.pinned).toBe(false);
+    expect(file.pinPath).toBe('');
   });
 });

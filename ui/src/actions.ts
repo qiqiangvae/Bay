@@ -46,6 +46,7 @@ export type ActionId =
   | 'copyName'
   | 'pinPath'
   | 'pinPage'
+  | 'pinLead'
   | 'unpinPage'
   | 'renamePin'
   | 'pinCurrent'
@@ -97,6 +98,8 @@ export type ActionCtx = {
   /** 右键点中的那条叫什么、是不是压缩包；工具栏场景没有行，不填。 */
   leadName?: string;
   leadIsArchive?: boolean;
+  /** 右键那一条的绝对路径：动作参数已经带了它，可用性判断（去重）也要。 */
+  leadPath?: string;
   /** 这块面板在搜索态：行是结果条目（身份是完整路径），个别动作因此不同。 */
   search: boolean;
   /** 「能力 · 翻译」开着没有。 */
@@ -292,8 +295,13 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   },
   pinPath: { label: () => t('固定到侧边栏'), enabled: (c) => onDir(c) && oneSelected(c) && c.leadIsDir },
   pinPage: { label: () => t('固定到侧边栏'), enabled: (c) => !c.page.pinned },
+  // 行菜单固定的是右键那一条：文件夹走目录页，文本文件走文件页；面板自己的固定路径就是它时不重复给。
+  pinLead: {
+    label: () => t('固定到侧边栏'),
+    enabled: (c) => oneSelected(c) && (c.leadIsDir || c.leadIsText) && !(c.page.pinned && c.page.pinPath === c.leadPath),
+  },
   unpinPage: { label: () => t('取消固定'), enabled: (c) => c.page.pinned },
-  renamePin: { label: () => t('重命名'), enabled: (c) => c.page.pinned && c.page.kind === 'dir' },
+  renamePin: { label: () => t('重命名'), enabled: (c) => c.page.pinned && (c.page.kind === 'dir' || c.page.kind === 'file') },
   // 漂移中的固定标签：当前路径另固定成一枚新标签，这枚自己的身份 / 名称 / 位置都不动。
   // 默认固定标签也一样能用——新建出来的标签不带 origin，不参与默认标签的开关 / 卷同步。
   pinCurrent: {
@@ -393,8 +401,9 @@ const PAGE_IDENTITY: Record<
   doc: () => ({ icon: docIcon('help'), label: t('帮助') }),
   agent: () => ({ icon: I.spark, label: 'Agent' }),
   translation: () => ({ icon: I.sheet, label: t('结果') }),
-  // 编辑页认文件名：与侧栏标签、状态区同一个名字。
+  // 编辑页与固定文件认文件名：与侧栏标签、状态区同一个名字。
   editor: (page) => ({ icon: I.doc, label: baseName(page.path) }),
+  file: (page) => ({ icon: I.doc, label: baseName(page.path) }),
   welcome: () => ({ icon: I.compass, label: t('欢迎页') }),
 };
 

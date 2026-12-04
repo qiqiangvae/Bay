@@ -7,7 +7,8 @@
   </head>
   <body>
     <div class="win" id="win">
-      <aside class="sidebar">
+      <!-- 侧栏整块是「固定」落点：从列表或 Finder 拖文件 / 文件夹上来就钉进侧栏（见 drag.ts 的 pin 落点）。 -->
+      <aside class="sidebar" data-drop-pin="1">
         <div class="sb-top">
           <div class="lights" data-tauri-drag-region="deep">
             <span class="app-name">Bay</span>

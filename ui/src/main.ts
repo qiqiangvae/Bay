@@ -321,6 +321,7 @@ import {
   isOpen,
   isSoloPage,
   makeAgentPage,
+  makeEditorPage,
   makePage,
   makeWelcomePage,
   makeWorkspace,
@@ -383,6 +384,7 @@ const PANE_KIND_LABEL: Record<PageKind, string> = {
   translation: '结果面板',
   welcome: '欢迎面板',
   editor: '编辑面板',
+  file: '文件面板',
   doc: '文档面板',
 };
 
@@ -1233,12 +1235,22 @@ function splitToPathAt(path: string, dir: 'row' | 'col'): void {
   renderAll();
 }
 
-/** 打开编辑页：当前面板区没有就右侧分一块，已有就换它里面的文件。 */
+/**
+ * 打开编辑页：当前面板区没有就右侧分一块，已有就换它里面的文件。
+ * 当前面板区只摆着一个固定文件页时，那块就是留着装它的位置：就地换成编辑页，别拆了它另分一块。
+ */
 async function openEditorAt(path: string, force = false): Promise<void> {
   const current = shownEditor(w());
   const failed = !force && current && current.path !== path ? await flushBeforeClose([current.id]) : [];
   if (failed.length) {
     askDiscard(failed, () => openEditorAt(path, true));
+    return;
+  }
+  const focused = focusedPage(w());
+  if (focused?.kind === 'file' && displayedIds(w()).length === 1 && !shownEditor(w())) {
+    replacePage(w(), focused.id, makeEditorPage(path, defaultEditorMode(path)));
+    if (store.editorMaximize) ensureMaximized(w().focused);
+    renderAll();
     return;
   }
   const { page, created } = openEditorPage(w(), path, defaultEditorMode(path));
@@ -1382,10 +1394,38 @@ async function openPathFromWelcome(pageId: string): Promise<void> {
   openPalette('all', raw);
 }
 
-/** 点侧栏标签：同区只切焦点，别区整块切过去，已关闭的标签给它新建一个面板区。 */
+/** 侧栏里的固定文件：点它 = 在编辑面板里打开这个文件；没面板的先给它一块（别区切过来 / 新建面板区）。 */
+function openPinnedFile(page: Page): void {
+  if (!isOpen(w(), page.id)) {
+    if (!reviveFilePage(page)) openTab(page.id);
+  } else {
+    openTab(page.id);
+  }
+  void openEditorAt(page.path);
+}
+
+/**
+ * 固定文件页只剩「侧栏那一枚」而没有面板了（关掉之后）：它和目录页不一样——目录页关掉后点开还是那份目录，
+ * 文件页关掉后点开是编辑面板，所以这枚页就地换成一块编辑页再去开那个文件，别留一块空壳。
+ * 工作区里已经有一块编辑面板时（打开时本来就复用它），这枚页直接丢掉。返回是否自己处理了面板。
+ */
+function reviveFilePage(page: Page): boolean {
+  if (w().pages.some((other) => other.kind === 'editor')) {
+    w().pages = w().pages.filter((other) => other.id !== page.id);
+    return false;
+  }
+  replacePage(w(), page.id, makeEditorPage(page.path, page.editorMode ?? defaultEditorMode(page.path)));
+  return true;
+}
+
+/** 点侧栏标签：同区只切焦点，别区整块切过去，已关闭的标签给它新建一个面板区。固定文件另走 openPinnedFile。 */
 function openTab(pageId: string): void {
   const page = pageOf(pageId);
   if (!page) return;
+  if (page.kind === 'file' && !isOpen(w(), page.id)) {
+    openPinnedFile(page);
+    return;
+  }
   const action = openTabAction(w(), pageId);
   if (!action) return;
   if (action === 'focus') {
@@ -1596,8 +1636,19 @@ function togglePlaceTab(key: PlaceFlag): void {
   renderAll();
 }
 
-function pinPath(path: string): void {
-  pinPathAction(w(), path, pageDefaults());
+/**
+ * 「固定到侧边栏」：文件夹与文件同一套去重与复用，只是文件先问一句它是不是文本——
+ * 文件页就是编辑面板，能把二进制塞进去才有鬼。文本类按默认编辑态建。
+ */
+function pinPath(path: string, isFile = false, quiet = false): void {
+  if (!path) return;
+  const file = isFile && canEditText(baseName(path), store.doubleClickEdit, store.doubleClickPatterns);
+  // 整批拖进来的文件夹一条都不是文件：不刷屏，固定完自然看得见。
+  if (isFile && !file && !quiet) {
+    toast(t('只固定文本类文件：「{name}」交给系统默认应用打开', { name: baseName(path) }));
+    return;
+  }
+  pinPathAction(w(), path, pageDefaults(), file ? defaultEditorMode(path) : undefined);
   renderSidebar();
   scheduleSave();
 }
@@ -1605,7 +1656,7 @@ function pinPath(path: string): void {
 /** 右键固定标签 →「重命名」：就地输入；清空回默认名（固定路径末段），不改固定路径。 */
 function startPinRename(pageId: string): void {
   const page = pageOf(pageId);
-  if (!page || !page.pinned || page.kind !== 'dir') return;
+  if (!page || !page.pinned || (page.kind !== 'dir' && page.kind !== 'file')) return;
   // 行内输入要看得见：收起态先展开侧栏（窄轨里只有图标，没有行可改）。
   if (store.rail) {
     store.rail = false;
@@ -3517,6 +3568,7 @@ function menuContext(page: Page, over: Partial<MenuContext> = {}): MenuContext {
     clip: clipCount(store.clipboard, store.systemClip),
     open: isOpen(w(), page.id),
     pinTaken: w().pages.some((other) => other.pinned && other.pinPath === page.path),
+    leadPath: over.lead?.path,
     // 撑满时只看得到一块：面板菜单里的「单栏」与「复制到」都按这个口径收掉。
     panes: maximizedPane() ? 1 : paneCount(w()),
     showHidden: store.showHidden,
@@ -3919,6 +3971,9 @@ function runMenu(run: MenuRun, arg: string | undefined, pageId: string): void {
       return;
     case 'pinPage':
       pinTab(pageId);
+      return;
+    case 'pinLead':
+      if (arg) pinPath(arg, true);
       return;
     case 'unpinPage':
       unpinTab(pageId);
@@ -5212,7 +5267,7 @@ function wireColumnDrag(): void {
 
 /* ============================== 拖放 ============================== */
 
-type DragState = { pageId: string; dir: string; names: string[]; paths: string[] };
+type DragState = { pageId: string; dir: string; names: string[]; paths: string[]; isDir: boolean };
 
 let press: { pageId: string; name: string; x: number; y: number } | null = null;
 let dragging: DragState | null = null;
@@ -5259,9 +5314,12 @@ function dismissGhost(): void {
   window.setTimeout(() => ghost.remove(), 200);
 }
 
-/** 指针下有没有落点：文件搬运只认带 `data-drop` 的元素，编辑页正文另有 `.ed-host` 这一处。 */
+/** 指针下有没有落点：侧栏先认（拖上去是固定），文件搬运认带 `data-drop` 的元素，编辑页正文另有 `.ed-host` 这一处。 */
 function hitAt(x: number, y: number): { hit: DropHit | null; el: HTMLElement | null } {
   const under = document.elementFromPoint(x, y) as HTMLElement | null;
+  // 侧栏（标签行、窄轨、工作区标题）整块是「固定」落点：搬文件那条路认 data-drop，这里先认侧栏。
+  const pin = under?.closest<HTMLElement>('[data-drop-pin]') ?? null;
+  if (pin) return { hit: { pin: true }, el: pin };
   const node = under?.closest<HTMLElement>('[data-drop]') ?? null;
   if (!node) {
     // 编辑页正文：拖进来是插引用（与文件搬运不同的落点，不进 `data-drop` 那套）。
@@ -5344,7 +5402,11 @@ function startDrag(pageId: string, name: string, x: number, y: number): void {
     renderStatusBar();
   }
   // 源目录仍是面板的目录（搜索态就是搜索根）：同一目录不算落点这条判断不变。
-  dragging = { pageId, dir: page.path, names, paths: selectionPaths(pageId) };
+  // isDir 只给侧栏固定用：拖进侧栏的是文件夹还是文件，决定固定成目录页还是文件页。
+  const paths = selectionPaths(pageId);
+  const lead = findEntry(pageId, name);
+  const isDir = names.length === 1 && !!lead && (lead.kind === 'dir' || (lead.kind === 'symlink' && !!lead.targetIsDir));
+  dragging = { pageId, dir: page.path, names, paths, isDir };
   // 抽屉盖住的那块面板仍然是落点：拖动期间它退到 pointer-events: none。
   peekInspector(true);
   // 按下之后的头几像素 WebKit 可能已经起了个文字选区：锁住页面并清掉它。
@@ -5412,6 +5474,11 @@ function autoScroll(x: number, y: number): void {
 }
 
 function dropInto(plan: DropPlan, drag: DragState): void {
+  if (plan.action === 'pin') {
+    // 文件夹整批固定；文件一次只钉拖起来那一条，其余的留在列表里不动。
+    pinDropped(drag.paths, drag.isDir);
+    return;
+  }
   if (plan.action === 'insert') {
     insertReferences(plan.editorPane ?? w().focused, drag.paths);
     return;
@@ -5518,6 +5585,26 @@ function wireDrag(): void {
   }, true);
 }
 
+/**
+ * 拖进侧栏的条目：文件夹整批固定；文件只钉拖起来那一条（没有「第几条」可认，多选文件就只认第一个）。
+ * 外部拖入的文件夹是文件得回头问后端——拖入侵是先拿路径再看内容。
+ */
+function pinDropped(paths: string[], isDir?: boolean): void {
+  if (isDir) {
+    for (const path of paths) pinPath(path, false, paths.length > 1);
+    return;
+  }
+  const first = paths[0];
+  if (isDir === false) {
+    pinPath(first, true);
+    return;
+  }
+  void ipc
+    .isDir(first)
+    .catch(() => false)
+    .then((dir) => pinPath(first, !dir));
+}
+
 /** 从 Finder 拖入：走 Tauri 的原生事件，永远是复制。 */
 function wireFileDrop(): void {
   let announced: string[] = [];
@@ -5550,6 +5637,10 @@ function wireFileDrop(): void {
       paintAgentDrop(null);
       const paths = event.paths.length ? event.paths : announced;
       if (!plan || !paths.length) return;
+      if (plan.action === 'pin') {
+        pinDropped(paths);
+        return;
+      }
       if (plan.action === 'insert') {
         insertReferences(plan.editorPane ?? w().focused, paths);
         return;

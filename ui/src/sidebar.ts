@@ -1,6 +1,7 @@
 import { clearAttention, hasAttention } from './agent';
 import { abbrevPath, baseName, esc, fmtBytes, isWithin, pretty, samePath } from './format';
 import { darkIcon, darkLabel, pageIdentity } from './actions';
+import { fileIcon } from './fileicons';
 import { I, PLACE_ICON } from './icons';
 import { t } from './i18n';
 import * as L from './layout';
@@ -14,10 +15,12 @@ export type RunningOp = { opId: string; label: string; done: number; total: numb
 /** 工作区少（≤ 这个数）时色点并进标题行、不占独立行；再多才排成一行跑马灯。 */
 const INLINE_DOTS_MAX = 4;
 
-/** 标签行图标：非目录页与工具栏、状态区共用一份身份；目录页取自己那枚（快捷位置 / 硬盘 / 文件夹）。 */
+/** 标签行图标：非目录页与工具栏、状态区共用一份身份；目录页取自己那枚（快捷位置 / 硬盘 / 文件夹）；
+ *  固定文件按扩展名取那份文件图标，和列表里是同一枚。 */
 function pageIcon(page: Page): string {
   const identity = pageIdentity(page);
   if (identity) return identity.icon;
+  if (page.kind === 'file') return fileIcon({ name: baseName(page.path), path: page.path, kind: 'file', size: 0, mtimeMs: 0, bornMs: 0 });
   if (page.origin === 'volume') return I.disk;
   const place = page.origin ? store.places.find((item) => samePath(item.path, page.pinPath)) : undefined;
   return (place && PLACE_ICON[place.key]) || I.folder;
@@ -57,7 +60,7 @@ function pageItemHTML(page: Page, key: string): string {
   const color = open ? groupColor(w, page.id) : null;
   // × 只在悬浮这一行或这一行是选中标签时出现（见 style.css 的 .pageclose）。
   const close = open ? `<button class="pageclose" data-closepage="${page.id}" title="${esc(t('关闭标签 ⌘W'))}">×</button>` : '';
-  // 非目录页（设置 / Agent / 结果）没有路径，不参与漂移与拖放。
+  // 非目录页（设置 / Agent / 结果）没有路径，不参与漂移与拖放；固定文件也没有目录，不进这一套。
   const nonDir = page.kind !== 'dir';
   const icon = pageIcon(page);
   // 固定标签的名字来自固定名称（缺省是位置 / 卷的显示名），不跟着当前路径漂。
@@ -65,7 +68,11 @@ function pageItemHTML(page: Page, key: string): string {
   // 第二块只在「在面板区里且当前路径 ≠ 固定路径」时出现。
   const drift = page.pinned && !nonDir && open && page.path !== page.pinPath;
   const pinShown = pretty(page.pinPath, store.home);
-  const tip = nonDir
+  const tip = page.kind === 'file'
+    ? page.pinned
+      ? t('{name} — {path}', { name, path: pretty(page.pinPath, store.home) }) + (open ? '' : t('（点击打开）'))
+      : pretty(page.path, store.home)
+    : nonDir
     ? t('{name}（没有目录）', { name: shellPageName(page) })
     : page.pinned
       ? t('{name} — {path}', { name, path: pinShown }) +
@@ -102,6 +109,7 @@ function pageItemHTML(page: Page, key: string): string {
 /** 窄轨图标的悬浮气泡文案：名字 + 一行路径；关掉的固定标签说一句怎么点开，漂走的说清固定在哪。 */
 function railLabel(page: Page, open: boolean): { title: string; sub: string } {
   const title = pageName(page);
+  if (page.kind === 'file') return { title, sub: pretty(page.pinned ? page.pinPath : page.path, store.home) };
   if (page.kind !== 'dir') return { title, sub: '' };
   if (!page.pinned) return { title, sub: pretty(page.path, store.home) };
   const pin = pretty(page.pinPath, store.home);

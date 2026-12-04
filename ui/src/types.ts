@@ -1,10 +1,11 @@
 /**
- * 页面有八种：目录页（浏览目录）、设置页（全局设置的视图）、会话页（所有 Agent 会话的总览）、
+ * 页面有九种：目录页（浏览目录）、设置页（全局设置的视图）、会话页（所有 Agent 会话的总览）、
  * Agent 页（对话）、结果页（agent 产出的一个结果）、编辑页（一个文本文件的编辑面板）、
+ * 文件页（侧栏里固定的那个文件，打开方式就是编辑页）、
  * 文档页（帮助 / 更新日志，渲染 markdown）、欢迎页（拿不到目录时的落地页，输入路径后原地换成目录页）。
- * 只有目录页有历史与选中；编辑页有路径但只有一段：它不导航；欢迎页与文档页没有路径。
+ * 只有目录页有历史与选中；编辑页与文件页有路径但只有一段：它们不导航；欢迎页与文档页没有路径。
  */
-export type PageKind = 'dir' | 'settings' | 'sessions' | 'agent' | 'translation' | 'editor' | 'doc' | 'welcome';
+export type PageKind = 'dir' | 'settings' | 'sessions' | 'agent' | 'translation' | 'editor' | 'file' | 'doc' | 'welcome';
 /** 文档页渲染哪一份：帮助（构建期打进来的 md）或更新日志（GitHub Release 的说明）。 */
 export type DocId = 'help' | 'changelog';
 /** 新建面板区（＋ / ⌘T）装什么：五种模式。 */
@@ -118,7 +119,7 @@ export type Page = {
   kind: PageKind;
   path: string;
   pinned: boolean;
-  /** 固定路径：固定那一刻的目录，是固定标签的身份。未固定时为空串。 */
+  /** 固定路径：固定那一刻的目录 / 文件，是固定标签的身份。未固定时为空串。 */
   pinPath: string;
   /** 固定名称：侧栏上的自定义名字；缺省时显示 pinPath 的末段。 */
   pinName?: string;
@@ -133,7 +134,7 @@ export type Page = {
   idx: number;
   mode: ViewMode;
   sort: { key: SortKey; dir: 1 | -1 };
-  /** 编辑页当前的三种形态；只对 kind === 'editor' 有意义，其余页面不读。 */
+  /** 编辑页当前的三种形态；kind 是 editor / file 时才有意义，其余页面不读。 */
   editorMode?: EditorMode;
   /** Agent 页绑定的启动命令：同一条命令的面板共用一个进程。空＝用设置里那条默认值。 */
   agent?: string;

@@ -37,6 +37,8 @@ export type MenuContext = {
   theme: ThemeMode;
   /** 行菜单：右键点中的条目；面板/标签场景没有。 */
   lead?: Entry;
+  /** 右键那一条的绝对路径（文件夹与文件的固定都按它去重）。 */
+  leadPath?: string;
   /** 行菜单：这条算不算「能进 Bay 编辑」——文本类白名单，加上设置放行的类型族 / 通配。 */
   leadEdits: boolean;
   /** 这块面板在搜索态：行是结果条目（身份是完整路径）。 */
@@ -252,7 +254,7 @@ export function rowMenu(c: MenuContext): MenuNode[] {
     [item('compress', c, { arg: path }), item('extract', c, { arg: path })],
     [item('rename', c), item('copyName', c), item('copyPath', c), item('inspector', c)],
     [item('translate', c), translateToSub(c)],
-    [item('pinPath', c, { arg: path }), item('reveal', c, { arg: path }), item('terminal', c, { arg: path })],
+    [item('pinLead', c, { arg: path }), item('reveal', c, { arg: path }), item('terminal', c, { arg: path })],
     [item('trash', c)],
   );
 }
