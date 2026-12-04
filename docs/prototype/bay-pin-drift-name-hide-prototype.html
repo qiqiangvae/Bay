@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 固定标签漂走后隐去固定名称（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+body{
+  margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1200px 700px at 10% 6%,#2f3d58 0%,transparent 58%),
+    radial-gradient(900px 600px at 92% 94%,#4b2c4e 0%,transparent 62%),
+    linear-gradient(155deg,#12161d,#20262f 55%,#171a20);
+}
+/* ========== 令牌：抄 app 的 ui/src/style.css ========== */
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --sidebar:rgba(238,238,240,.74); --list:#ffffff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#0a6cff; --accent-sel:#0a6cff; --chip:rgba(0,0,0,.055);
+  --tint-blue:rgba(10,108,255,.10); --bar-blue:#0a6cff;
+  --tint-purple:rgba(191,90,242,.12); --bar-purple:#bf5af2;
+  --tint-orange:rgba(255,159,10,.14); --bar-orange:#ff9f0a;
+  --tint-green:rgba(48,209,88,.13); --bar-green:#30d158;
+  --tint-pink:rgba(255,55,95,.11); --bar-pink:#ff375f;
+  --shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4);
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --sidebar:rgba(38,38,40,.74); --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#0a84ff; --accent-sel:#0a6cff; --chip:rgba(255,255,255,.09);
+  --tint-blue:rgba(10,132,255,.20); --bar-blue:#0a84ff;
+  --tint-purple:rgba(191,90,242,.20); --bar-purple:#bf5af2;
+  --tint-orange:rgba(255,159,10,.20); --bar-orange:#ff9f0a;
+  --tint-green:rgba(48,209,88,.18); --bar-green:#30d158;
+  --tint-pink:rgba(255,55,95,.18); --bar-pink:#ff375f;
+  --shadow:0 30px 70px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+}
+.g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
+.shell{width:min(100%,1120px);margin:0 auto;display:flex;flex-direction:column;gap:14px;padding:18px 22px 34px}
+.top{display:flex;align-items:flex-end;gap:12px;color:#fff;flex-wrap:wrap}
+.top h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.2px}
+.top p{margin:3px 0 0;font-size:12px;line-height:1.65;color:rgba(255,255,255,.62);max-width:860px}
+.top .sp{margin-left:auto}
+.tbtn{height:26px;padding:0 10px;border:.5px solid rgba(255,255,255,.22);border-radius:7px;background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:12px;cursor:pointer}
+.tbtn:hover{background:rgba(255,255,255,.16)}
+.protoseg{display:flex;gap:1px;background:rgba(255,255,255,.12);border-radius:6px;padding:1px}
+.protoseg button{height:24px;padding:0 10px;border:0;border-radius:5px;background:transparent;color:#d6dae1;font:inherit;font-size:11.5px;cursor:pointer}
+.protoseg button.on{background:rgba(255,255,255,.92);color:#1d1d1f;font-weight:600}
+
+/* ========== 窗口 ========== */
+.stage{display:flex;gap:24px;align-items:flex-start;flex-wrap:wrap}
+.winwrap{position:relative;flex:none}
+.win{width:560px;height:300px;display:flex;border-radius:11px;overflow:hidden;background:var(--bg);box-shadow:var(--shadow)}
+.sidebar{width:246px;flex:none;display:flex;flex-direction:column;min-width:0;background:var(--sidebar);backdrop-filter:blur(30px) saturate(170%);-webkit-backdrop-filter:blur(30px) saturate(170%);border-right:.5px solid var(--line)}
+.sb-top{flex:none;padding:0 10px 6px}
+.lights{height:40px;display:flex;align-items:center;gap:8px}
+.l{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
+.l.red{background:#ff5f57}.l.yellow{background:#febc2e}.l.green{background:#28c840}
+.app-name{margin-left:4px;font-size:12px;font-weight:600;letter-spacing:.2px;opacity:.7}
+.ws-title{display:flex;align-items:center;gap:8px;width:100%;height:28px;padding:0 6px;border:0;border-radius:6px;background:transparent;color:var(--text);font-size:13px;font-weight:600;text-align:left;cursor:default}
+.ws-dot{width:9px;height:9px;flex:none;border-radius:50%;background:#0a84ff;box-shadow:0 0 0 2px rgba(255,255,255,.28)}
+.sb-scroll{flex:1;overflow:auto;padding:0 8px 8px}
+/* 标签行：抄 app 的 .page-item */
+.page-item{display:flex;align-items:center;gap:7px;height:27px;padding:0 8px;border-radius:6px;font-size:12.5px;color:var(--text);min-width:0;position:relative;cursor:default;user-select:none}
+.page-item:hover{background:var(--hover)}
+.page-item[data-gc=blue]{--tint:var(--tint-blue);--bar:var(--bar-blue)}
+.page-item[data-gc=purple]{--tint:var(--tint-purple);--bar:var(--bar-purple)}
+.page-item[data-gc=orange]{--tint:var(--tint-orange);--bar:var(--bar-orange)}
+.page-item[data-gc=green]{--tint:var(--tint-green);--bar:var(--bar-green)}
+.page-item[data-gc=pink]{--tint:var(--tint-pink);--bar:var(--bar-pink)}
+.page-item[data-gc]{background-color:var(--tint)}
+.page-item[data-gc]:hover{background-image:linear-gradient(var(--hover),var(--hover))}
+.page-item .g{flex:none;color:var(--dim)}
+.page-item .nm{flex:1;min-width:0;display:flex;align-items:center;gap:3px;overflow:hidden}
+.page-item .pn{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.page-item .nm.two .pn{max-width:46%}
+.page-item .psep{flex:none;color:var(--dim);opacity:.55;font-size:11.5px}
+.page-item .pa{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim);font-size:12px;font-variant-numeric:tabular-nums}
+.page-item.focused::before{content:'';position:absolute;left:1px;top:50%;transform:translateY(-50%);width:3px;height:13px;border-radius:2px;background:var(--bar,var(--accent))}
+.pinmark{width:15px;height:15px;flex:none;display:grid;place-items:center;color:var(--dim);opacity:.5}
+.pinmark .g{width:13px;height:13px}
+.pageclose{width:15px;height:15px;flex:none;border:0;border-radius:4px;background:transparent;color:inherit;font-size:12px;line-height:1;padding:0;cursor:default;opacity:0;display:none}
+.page-item:hover .pageclose,.page-item.focused .pageclose{display:block;opacity:.8}
+
+/* —— 右侧内容区：只是给「漂到哪儿了」一个可见落点 —— */
+.content{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--list)}
+.crumbbar{flex:none;display:flex;align-items:center;gap:6px;height:44px;padding:0 14px;border-bottom:.5px solid var(--line);color:var(--dim);font-size:12px;min-width:0}
+.crumbbar b{color:var(--text);font-weight:600}
+.crumbbar .hint{flex:none;margin-left:auto;padding:2px 7px;border-radius:5px;background:var(--chip);font-size:11px}
+.lrow{display:flex;align-items:center;gap:9px;height:29px;margin:0 8px;padding:0 8px;border-radius:6px;color:var(--text);font-size:12.5px}
+.lrow .g{flex:none;color:var(--dim)}
+.lrow .sz{margin-left:auto;color:var(--dim);font-size:11.5px;font-variant-numeric:tabular-nums}
+.lrow.picked{background:rgba(10,108,255,.10)}
+
+/* ========== 设置页片段 ========== */
+.setrow{display:flex;align-items:center;gap:14px;padding:10px 14px;border-radius:8px;background:var(--list);border:.5px solid var(--line);color:var(--text)}
+.setrow+.setrow{margin-top:8px}
+.setrow .txt{flex:1;min-width:0}
+.setrow .tt{font-size:12.5px;font-weight:600}
+.setrow .dd{margin-top:2px;font-size:11.5px;line-height:1.55;color:var(--dim)}
+.switch{position:relative;width:36px;height:21px;flex:none;border:0;border-radius:11px;background:rgba(120,120,128,.3);cursor:pointer;padding:0;transition:background .15s}
+.switch::after{content:'';position:absolute;top:1.5px;left:1.5px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.25);transition:transform .15s}
+.switch.on{background:var(--accent)}
+.switch.on::after{transform:translateX(15px)}
+
+/* ========== 说明 ========== */
+.caption{color:#fff;font-size:11.5px;line-height:1.7;margin-top:9px;max-width:560px}
+.caption b{font-weight:600}
+.caption code,.notes code{font:10.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;padding:0 4px;border-radius:3px;background:rgba(255,255,255,.1);color:rgba(255,255,255,.85)}
+.sect{display:flex;align-items:baseline;gap:10px;color:#fff;flex-wrap:wrap;margin-top:2px}
+.sect h2{margin:0;font-size:13px;font-weight:600}
+.sect p{margin:0;font-size:11.5px;color:rgba(255,255,255,.55)}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(252px,1fr));gap:12px}
+.card{background:rgba(255,255,255,.045);border:1px solid rgba(255,255,255,.09);border-radius:10px;padding:10px 10px 12px;color:#dfe4ec;min-width:0}
+.card .ch{display:flex;align-items:baseline;gap:8px;font-size:12px;font-weight:600;margin-bottom:8px}
+.card .ch span{margin-left:auto;font-size:10.5px;font-weight:400;color:rgba(255,255,255,.45)}
+.minisb{background:var(--sidebar);border:.5px solid var(--line);border-radius:8px;padding:5px 6px;color:var(--text)}
+.minisb .page-item{height:27px}
+.card .why{margin-top:7px;font-size:11px;line-height:1.6;color:rgba(255,255,255,.55)}
+.card .why b{color:rgba(255,255,255,.85);font-weight:600}
+.notes{color:rgba(255,255,255,.55);font-size:11.5px;line-height:1.85;border-top:.5px solid rgba(255,255,255,.12);padding-top:12px}
+.notes b{color:rgba(255,255,255,.85);font-weight:600}
+.notes ul{margin:0;padding-left:18px}
+.notes li{margin:2px 0}
+</style>
+</head>
+<body data-variant="before">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-pin" viewBox="0 0 16 16"><path d="M5.6 2.6h4.8v1.9l-1 1v2.4l1.7 2.1H3.9l1.7-2.1V5.5l-1-1z"/><path d="M8 9.9v3.5"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 16 16"><path d="M4 2.6h5l3 3v7.8H4z"/><path d="M8.8 2.8v3h3"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 16 16"><path d="M4.9 11.6h6.6a2.3 2.3 0 0 0 .3-4.6 3.1 3.1 0 0 0-6-.8 2.4 2.4 0 0 0-.9 5.4Z"/></symbol>
+  <symbol id="i-home" viewBox="0 0 16 16"><path d="M2.6 7.6 8 2.8l5.4 4.8"/><path d="M4.2 7v6h7.6V7"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M13.20 6.97 14.96 7.25 14.96 8.75 13.20 9.03 12.41 10.94 13.45 12.39 12.39 13.45 10.94 12.41 9.03 13.20 8.75 14.96 7.25 14.96 6.97 13.20 5.06 12.41 3.61 13.45 2.55 12.39 3.59 10.94 2.80 9.03 1.04 8.75 1.04 7.25 2.80 6.97 3.59 5.06 2.55 3.61 3.61 2.55 5.06 3.59 6.97 2.80 7.25 1.04 8.75 1.04 9.03 2.80 10.94 3.59 12.39 2.55 13.45 3.61 12.41 5.06Z M10.6 8A2.6 2.6 0 1 0 5.4 8A2.6 2.6 0 1 0 10.6 8Z"/></symbol>
+</defs></svg>
+
+<div class="shell">
+  <div class="top">
+    <div>
+      <h1>固定标签漂走后隐去固定名称（PROTOTYPE）</h1>
+      <p>固定标签逛到别的目录后，侧栏那行现在是 <b>固定名称 | 当前路径</b>（截图里 <code>安全治理 | ~/WorkDoc/安全治…</code>）。固定名称这时只是从前的标题，长度还占掉一半左右的位置。<b>新增一个设置开关</b>（设置 › 侧栏与标签 ›「漂走后隐去固定名称」，默认关）：打开后漂移行只显示当前路径，把整行宽度让给真正在看的目录。切「改造前 / 改造后」看两种口径；下面的设置片段就是新增的那一行。</p>
+    </div>
+    <span class="sp"></span>
+    <div class="protoseg" id="variantSwitch" role="group" aria-label="对照">
+      <button data-variant="before" class="on">改造前</button>
+      <button data-variant="after">改造后</button>
+    </div>
+    <button class="tbtn" id="theme">切换亮/暗</button>
+  </div>
+
+  <div class="stage">
+    <div>
+      <div class="winwrap">
+        <div class="win">
+          <aside class="sidebar">
+            <div class="sb-top">
+              <div class="lights"><i class="l red"></i><i class="l yellow"></i><i class="l green"></i><span class="app-name">Bay</span></div>
+              <button class="ws-title"><span class="ws-dot"></span>安全治理</button>
+            </div>
+            <div class="sb-scroll" id="rows"></div>
+          </aside>
+          <div class="content">
+            <div class="crumbbar" id="crumb"></div>
+            <div id="list"></div>
+          </div>
+        </div>
+      </div>
+      <div class="caption" id="caption"></div>
+    </div>
+    <div style="max-width:430px">
+      <div class="sect" style="margin-bottom:8px"><h2>设置 › 侧栏与标签</h2><p>新增一行，紧跟「固定标签的路径」</p></div>
+      <div class="setrow">
+        <div class="txt"><div class="tt">固定标签的路径</div><div class="dd">固定标签第二行怎么显示长路径。</div></div>
+        <div class="protoseg" style="background:rgba(120,120,128,.18)"><button class="on" style="cursor:default">中间折叠</button><button style="cursor:default">逐段首字母</button><button style="cursor:default">末尾省略</button></div>
+      </div>
+      <div class="setrow">
+        <div class="txt"><div class="tt">漂走后隐去固定名称</div><div class="dd">固定标签逛到别的目录时只显示当前路径，不再排「固定名称 | 路径」。</div></div>
+        <button class="switch" id="sw" role="switch" aria-checked="false" aria-label="漂走后隐去固定名称"></button>
+      </div>
+      <div class="notes" style="border-top:0;padding-top:10px">
+        <ul>
+          <li>开关只管<b>侧栏标签行</b>；窄轨气泡、工具提示、右键「重命名」里的名字照旧。</li>
+          <li>行上的图钉还在，看不清名字时仍能认出是固定标签；气泡 / 提示里写全「固定在哪 → 现在在哪」。</li>
+          <li>关掉开关＝现在的样子，老用户不受影响。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="sect"><h2>对照</h2><p>开关打开后，几种漂移行长什么样</p></div>
+  <div class="cards" id="cards"></div>
+
+  <div class="notes">
+    <b>行为口径</b>
+    <ul>
+      <li>只作用于<b>打开着、且当前路径 ≠ 固定路径</b>的固定标签行（就是原来画第二块的那种行）；停在自己固定路径的固定行、临时行、非目录页都不变。</li>
+      <li>开关打开后：<b>不画</b>固定名称，也<b>不画</b>竖线分隔符，整行只剩当前路径；当前路径的缩写仍按「固定标签的路径」（中间折叠 / 逐段首字母 / 末尾省略）走，行更宽，缩写阈值不变。</li>
+      <li>关掉的固定标签不可能漂移（关闭即复位到固定路径），所以不受影响。</li>
+      <li>图钉保留；提示与窄轨气泡照旧写「固定名称 — 固定路径 · 当前 路径」，隐藏的是行上的字，不是信息。</li>
+    </ul>
+    <b>落点</b>
+    <ul>
+      <li><code>ui/src/types.ts</code> / <code>ui/src/state.ts</code>：新字段 <code>pinHideDriftName: boolean</code>，默认 <code>false</code>（缺字段＝关），进 <code>state.json</code> 的 save / restore。</li>
+      <li><code>ui/src/settings.ts</code>：侧栏模块「侧栏」分组里加一行开关 <code>pinHideDriftName</code>，改完 <code>renderSidebar()</code>；文案进 <code>ui/src/i18n/settings.ts</code>。</li>
+      <li><code>ui/src/sidebar.ts</code>：<code>pageItemHTML</code> 里 <code>drift &amp;&amp; store.pinHideDriftName</code> 时省掉 <code>.pn</code> 与 <code>.psep</code>，只留 <code>.pa</code>；改 <code>sidebar.ts:78-82</code> 那一处。</li>
+      <li>无数据模型 / 工作区文件改动；<code>GLOSSARY.md</code> 的「固定标签」条目补一句这个开关。</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+const HOME = '/Users/me';
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const icon = (id) => `<span class="g"><svg class="g"><use href="#i-${id}"/></svg></span>`;
+const abbrev = (p) => p === HOME ? '~' : '~' + p.slice(HOME.length);
+const shortPath = (p) => {
+  const segs = abbrev(p).split('/');
+  if (segs.join('/').length <= 22) return segs.join('/');
+  if (segs.length <= 3) return segs.join('/');
+  return [segs[0], '…', ...segs.slice(-2)].join('/');
+};
+
+// 照着截图那一行：固定名字「安全治理」，固定路径 ~/WorkDoc/安全治理，逛到 ~/WorkDoc/安全治理/2026/方案
+const ROWS = [
+  { id: 'home', name: '主目录', icon: 'home', pinned: true, pinPath: HOME, path: HOME, open: false, gc: '' },
+  { id: 'sec', name: '安全治理', icon: 'folder', pinned: true, pinPath: HOME + '/WorkDoc/安全治理', path: HOME + '/WorkDoc/安全治理/2026/方案', open: true, gc: 'blue', focused: true },
+  { id: 'docs', name: '文档', icon: 'folder', pinned: false, path: HOME + '/Docs', open: true, gc: 'blue' },
+  { id: 'settings', name: '设置', icon: 'gear', pinned: false, path: '', open: true, gc: 'blue' },
+  { id: 'apps', name: '应用程序', icon: 'folder', pinned: true, pinPath: '/Applications', path: '/Applications', open: false, gc: '' },
+];
+
+const hideDriftName = () => document.body.dataset.variant === 'after';
+
+function rowHTML(r) {
+  const isDir = r.icon !== 'gear';
+  const drift = r.pinned && isDir && r.open && r.path !== r.pinPath;
+  const hide = drift && hideDriftName();
+  const name = r.pinned ? r.name : (r.path.split('/').pop() || '~');
+  const blocks = hide
+    ? `<span class="pa">${esc(shortPath(r.path))}</span>`
+    : `<span class="pn">${esc(name)}</span>` +
+      (drift ? `<span class="psep">|</span><span class="pa">${esc(shortPath(r.path))}</span>` : '');
+  const mark = r.pinned ? `<span class="pinmark" title="固定标签"><svg class="g"><use href="#i-pin"/></svg></span>` : '';
+  const close = r.open ? '<button class="pageclose" title="关闭标签 ⌘W">×</button>' : '';
+  const tip = r.pinned
+    ? `${name} — ${abbrev(r.pinPath)}${drift ? ' · 当前 ' + abbrev(r.path) : r.open ? '' : '（点击打开）'}`
+    : abbrev(r.path);
+  const gc = r.gc ? ` data-gc="${r.gc}"` : '';
+  return `<div class="page-item${r.focused ? ' focused' : ''}"${gc} title="${esc(tip)}">${icon(r.icon)}<span class="nm${drift && !hide ? ' two' : ''}">${blocks}</span>${mark}${close}</div>`;
+}
+
+function render() {
+  document.getElementById('rows').innerHTML = ROWS.map(rowHTML).join('');
+  document.getElementById('crumb').innerHTML =
+    `<b>~</b>/WorkDoc/安全治理/2026/方案<span class="hint">安全治理 漂移中</span>`;
+  document.getElementById('list').innerHTML = [
+    { name: 'Q3 安全治理专项.md', size: '24 KB', picked: true },
+    { name: '权限矩阵.xlsx', size: '96 KB' },
+    { name: '评审记录', size: '—' },
+  ].map((f) => `<div class="lrow${f.picked ? ' picked' : ''}">${icon(f.name.endsWith('/') || f.size === '—' ? 'folder' : 'doc')}<span>${esc(f.name)}</span><span class="sz">${f.size}</span></div>`).join('');
+  document.getElementById('caption').innerHTML = hideDriftName()
+    ? '<b>改造后（开关打开）</b>：侧栏那一行只剩 <code>~/…/安全治理/方案</code>，固定名称「安全治理」不再占位；图钉还在，鼠标悬停仍能看到「安全治理 — ~/WorkDoc/安全治理 · 当前 …」。'
+    : '<b>改造前（开关关闭）</b>：<code>安全治理 | ~/WorkDoc/安全治…</code>——固定名称吃掉约一半宽度，真正在看的目录被挤到几段就省成 …。';
+  document.getElementById('sw').classList.toggle('on', hideDriftName());
+  document.getElementById('sw').setAttribute('aria-checked', String(hideDriftName()));
+  renderCards();
+}
+
+const CASES = [
+  {
+    title: '停在固定路径', tag: '不受影响',
+    rows: [{ name: '安全治理', icon: 'folder', pinned: true, pinPath: HOME + '/WorkDoc/安全治理', path: HOME + '/WorkDoc/安全治理', open: true, gc: 'blue', focused: true }],
+    why: '没有漂移：<b>名字照常显示</b>，开关只管「名字后还有一串路径」那种行。',
+  },
+  {
+    title: '漂到很浅的目录', tag: '只留路径',
+    rows: [{ name: '安全治理', icon: 'folder', pinned: true, pinPath: HOME + '/WorkDoc/安全治理', path: HOME + '/WorkDoc', open: true, gc: 'blue', focused: true }],
+    why: '开关打开后只剩 <code>~/WorkDoc</code>：短路径本来就够显示，藏掉名字纯粹多出一截空位。',
+  },
+  {
+    title: '漂到很深的目录', tag: '省出一段',
+    rows: [{ name: '安全治理', icon: 'folder', pinned: true, pinPath: HOME + '/WorkDoc/安全治理', path: HOME + '/WorkDoc/安全治理/2026/Q3/评审材料/终稿', open: true, gc: 'blue', focused: true }],
+    why: '名字让出的宽度直接给路径，缩写（中间折叠）少塌一段；路径末两段一样保留。',
+  },
+  {
+    title: '临时标签', tag: '不受影响',
+    rows: [{ name: '文档', icon: 'folder', pinned: false, path: HOME + '/Docs', open: true, gc: 'blue', focused: true }],
+    why: '临时标签本来就只显示路径末段，开关管不到。',
+  },
+];
+
+function miniRowHTML(r) {
+  const drift = r.pinned && r.path !== r.pinPath;
+  const hide = drift && hideDriftName();
+  const name = r.pinned ? r.name : (r.path.split('/').pop() || '~');
+  const blocks = hide
+    ? `<span class="pa">${esc(shortPath(r.path))}</span>`
+    : `<span class="pn">${esc(name)}</span>` + (drift ? `<span class="psep">|</span><span class="pa">${esc(shortPath(r.path))}</span>` : '');
+  const mark = r.pinned ? `<span class="pinmark"><svg class="g"><use href="#i-pin"/></svg></span>` : '';
+  const close = r.open ? '<button class="pageclose" style="display:block;opacity:.8">×</button>' : '';
+  const gc = r.gc ? ` data-gc="${r.gc}"` : '';
+  return `<div class="page-item${r.focused ? ' focused' : ''}"${gc}>${icon(r.icon)}<span class="nm${drift && !hide ? ' two' : ''}">${blocks}</span>${mark}${close}</div>`;
+}
+
+function renderCards() {
+  document.getElementById('cards').innerHTML = CASES.map((c) => `<div class="card">
+    <div class="ch">${c.title}<span>${c.tag}</span></div>
+    <div class="minisb">${c.rows.map(miniRowHTML).join('')}</div>
+    <div class="why">${c.why}</div></div>`).join('');
+}
+
+document.getElementById('variantSwitch').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-variant]');
+  if (!btn) return;
+  document.body.dataset.variant = btn.dataset.variant;
+  for (const b of document.querySelectorAll('#variantSwitch button')) b.classList.toggle('on', b === btn);
+  render();
+});
+document.getElementById('sw').addEventListener('click', () => {
+  const to = document.body.dataset.variant === 'after' ? 'before' : 'after';
+  for (const b of document.querySelectorAll('#variantSwitch button')) b.classList.toggle('on', b.dataset.variant === to);
+  document.body.dataset.variant = to;
+  render();
+});
+document.getElementById('theme').addEventListener('click', () => {
+  const el = document.documentElement;
+  el.dataset.theme = el.dataset.theme === 'dark' ? 'light' : 'dark';
+});
+
+render();
+</script>
+</body>
+</html>
