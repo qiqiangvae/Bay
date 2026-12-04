@@ -88,7 +88,6 @@ import { renderSidebar, renderStatus, type RunningOp } from './sidebar';
 import { showEditorKeys } from './edkeys';
 import { windowKeyInEditor } from './edpolicy';
 import { handleUpdateAction, isFreshUpdate, onUpdateEnd, onUpdateProgress, releaseNotes } from './update';
-import { setWelcomeError, welcomeTarget } from './welcome';
 import {
   closeInspector,
   drawerClick,
@@ -1347,34 +1346,6 @@ async function newGroup(): Promise<void> {
   renderAll();
   if (note) toast(note);
   // 别替人聚焦欢迎页的输入框：那个框一拿到焦点就转交 ⇧⇧ 浮层，自动聚焦就等于「新建即弹搜索」。
-}
-
-/**
- * 欢迎页里回车：是这个目录就换页，其余交给 ⇧⇧ 浮层带着这段字去搜。
- * 页面里不另造一套候选——只记得名字、打半截路径、想找设置或命令，都走浮层那一份。
- */
-async function openPathFromWelcome(pageId: string): Promise<void> {
-  const page = pageOf(pageId);
-  const input = document.querySelector<HTMLInputElement>(`[data-welcome-input="${CSS.escape(pageId)}"]`);
-  if (!page || page.kind !== 'welcome' || !input) return;
-  const raw = input.value.trim();
-  if (!raw) {
-    setWelcomeError(pageId, t('先输入一个路径，或直接在侧栏点一个标签'));
-    return;
-  }
-  // 不是路径的字不碰磁盘：它就是拿来搜的
-  const path = welcomeTarget(raw, store.home);
-  if (path && (await ipc.isDir(path).catch(() => false))) {
-    // 查存在性是异步的：回来时这块面板可能已经不在了。
-    const still = pageOf(pageId);
-    if (!still || still.kind !== 'welcome') return;
-    replacePage(w(), pageId, makePage(path, false, pageDefaults()));
-    renderAll();
-    scheduleSave();
-    return;
-  }
-  setWelcomeError(pageId, '');
-  openPalette('all', raw);
 }
 
 /** 点侧栏标签：同区只切焦点，别区整块切过去，已关闭的标签给它新建一个面板区。 */
@@ -6258,11 +6229,6 @@ function wireUiEvents(): void {
 
   document.addEventListener('input', (event) => {
     const input = event.target as HTMLInputElement;
-    // 欢迎页的路径输入：一打字就把上一轮的错误行擦掉，只改这一行、不重绘。
-    if (input.dataset.welcomeInput) {
-      setWelcomeError(input.dataset.welcomeInput, '');
-      return;
-    }
     // 设置里的滑块（如非焦点面板压暗）：拖动时即时生效，只换 CSS 变量、不重画页面。
     if (input.dataset.range) {
       applySetting(input.dataset.range, input.value);
@@ -6638,31 +6604,6 @@ function onKeyDown(event: KeyboardEvent): void {
       const command = host ? pageAgent(host) : store.agentCommand;
       if (isRunning(command)) void stopTurn(command);
       else composer.blur();
-    }
-    return;
-  }
-  // 欢迎页的大输入框：⏎ 打开路径；窗口级 ⌘T / ⌘W 也归它——它常驻焦点，
-  // 否则页面上写着的快捷键就是摆设。其余 ⌘ 键（⌘A / ⌘C / ⌘V 等）仍留给输入框。
-  const welcomeInput = target.closest?.('[data-welcome-input]') as HTMLInputElement | null;
-  if (welcomeInput) {
-    const pageId = welcomeInput.dataset.welcomeInput ?? '';
-    if (event.key === 'Enter') {
-      event.preventDefault();
-      void openPathFromWelcome(pageId);
-      return;
-    }
-    if ((event.metaKey || event.ctrlKey) && !event.shiftKey) {
-      const key = event.key.toLowerCase();
-      if (key === 't') {
-        event.preventDefault();
-        void newGroup();
-        return;
-      }
-      if (key === 'w') {
-        event.preventDefault();
-        closeTab(pageId);
-        return;
-      }
     }
     return;
   }
