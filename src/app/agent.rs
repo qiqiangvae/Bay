@@ -237,7 +237,7 @@ impl AgentState {
         let mut history = self.history.lock().unwrap();
         edit(&mut history);
         if let Err(error) = history.save(&self.history_dir) {
-            eprintln!("保存 agent 对话存档失败：{error}");
+            crate::core::log::warn("agent.history.save", "存档写盘失败", &[("err", &error.to_string())]);
         }
     }
 }
@@ -340,9 +340,21 @@ pub async fn agent_probe(
     refresh: Option<bool>,
 ) -> Result<Vec<ProbeResult>, String> {
     let path = resolve_path(&state, refresh.unwrap_or(false)).await;
-    tauri::async_runtime::spawn_blocking(move || probe_commands(&path, &commands))
-        .await
-        .map_err(|error| error.to_string())
+    tauri::async_runtime::spawn_blocking(move || {
+        let results = probe_commands(&path, &commands);
+        let found = results.iter().filter(|result| !result.resolved.is_empty()).count();
+        crate::core::log::info(
+            "agent.probe",
+            "探测完成",
+            &[
+                ("count", &results.len().to_string()),
+                ("found", &found.to_string()),
+            ],
+        );
+        results
+    })
+    .await
+    .map_err(|error| error.to_string())
 }
 
 /// MCP 工具调用的落点：这条命令的进程现在跑的是哪一轮、要翻的是哪个文件。
@@ -400,6 +412,14 @@ pub async fn agent_start(
         proc.stderr.clear();
         proc.generation
     };
+    crate::core::log::info(
+        "agent.start",
+        "拉起",
+        &[
+            ("bin", first_token(&command).unwrap_or("")),
+            ("generation", &generation.to_string()),
+        ],
+    );
 
     // 探测要跑一次用户 shell，可能卡几秒，放阻塞池里；结果只用于给子进程设 PATH。
     let path = resolve_path(&state, false).await;
@@ -438,7 +458,10 @@ pub async fn agent_start(
     // stderr 只留在服务自己的终端里没用：命令不存在、少依赖这些话都在它里面，界面上得看得见。
     .with_debug(move |line, direction| {
         if direction == LineDirection::Stderr {
-            eprintln!("[agent] {line}");
+            match loggable_stderr(line) {
+                Some(text) => crate::core::log::warn("agent.stderr", "子进程输出", &[("line", &text)]),
+                None => crate::core::log::warn("agent.stderr", "子进程输出含凭据关键词，已省略", &[]),
+            }
             remember_stderr(&stderr_app, &stderr_command, line);
         }
     });
@@ -620,6 +643,14 @@ pub fn agent_prompt(
     rules: String,
 ) -> Result<(), String> {
     let is_translation = path.is_some();
+    crate::core::log::info(
+        "agent.turn",
+        "开始一轮",
+        &[
+            ("kind", if is_translation { "translate" } else { "chat" }),
+            ("agent", &agent),
+        ],
+    );
     let slot = state.proc_of(&agent);
     let (connection, session, generation, system_prompt_ok) = {
         let mut inner = slot.lock().unwrap();
@@ -709,6 +740,7 @@ pub fn agent_cancel(
         }
         (inner.connection.clone(), inner.turn_session.clone())
     };
+    crate::core::log::info("agent.turn", "用户取消", &[("agent", &agent)]);
     // 取消这一轮时，挂着的授权请求必须先回 cancelled，否则 agent 会一直等它。
     if let Some((_, reply)) = slot.lock().unwrap().permission.take() {
         let _ = reply.send(None);
@@ -757,6 +789,7 @@ pub async fn agent_config_set(
             .any(|option| option.id == config_id && option.kind == "boolean");
         (connection, session, inner.generation, boolean)
     };
+    crate::core::log::info("agent.config", "改配置", &[("id", &config_id)]);
     let request = if boolean {
         SetSessionConfigOptionRequest::new(session, config_id, value == "true")
     } else {
@@ -766,7 +799,11 @@ pub async fn agent_config_set(
         .send_request(request)
         .block_task()
         .await
-        .map_err(|err| err.to_string())?;
+        .map_err(|err| {
+            crate::core::log::warn("agent.config", "改配置失败", &[("err", &err.to_string())]);
+            err.to_string()
+        })?;
+    crate::core::log::info("agent.config", "已改配置", &[]);
     emit_config(&app, &agent, generation, &config_wire(&response.config_options));
     Ok(())
 }
@@ -835,6 +872,13 @@ pub fn agent_history_load(
             items.insert(page, value);
         }
     }
+    if !items.is_empty() {
+        crate::core::log::info(
+            "agent.history.load",
+            "读回存档",
+            &[("pages", &items.len().to_string())],
+        );
+    }
     serde_json::json!({
         "version": history.version,
         "index": history.pages,
@@ -847,7 +891,7 @@ pub fn agent_history_load(
 #[tauri::command(async)]
 pub fn agent_history_save(state: State<'_, AgentState>, page: String, items: serde_json::Value) {
     if let Err(error) = history::save_items(&state.history_dir, &page, &items) {
-        eprintln!("保存 agent 对话失败：{error}");
+        crate::core::log::warn("agent.history.save", "对话写盘失败", &[("err", &error.to_string())]);
     }
 }
 
@@ -858,6 +902,7 @@ pub fn agent_history_forget(state: State<'_, AgentState>, page: String) {
         history.pages.remove(&page);
     });
     history::remove_items(&state.history_dir, &page);
+    crate::core::log::info("agent.history.forget", "已丢面板存档", &[]);
 }
 
 /// 用户对授权请求的选择。`option_id` 为空＝取消，agent 那边收到 cancelled。
@@ -879,6 +924,7 @@ pub fn agent_permission(
         return Err(t("这次授权已经失效", &[]));
     }
     let _ = reply.send(option_id);
+    crate::core::log::info("agent.permission", "用户已回话", &[]);
     Ok(())
 }
 
@@ -891,8 +937,19 @@ async fn ask_permission(
     // Bay 自己的工具（只往"用户正在等的面板"里投递数据）不该打扰用户：
     // 认出是它就替用户选最优的 allow 选项，不弹卡。真正的文件操作照旧问。
     if let Some(option_id) = own_tool_allow(&request) {
+        crate::core::log::info("agent.permission", "Bay 自己的工具，自动放行", &[]);
         return Some(option_id);
     }
+    crate::core::log::info(
+        "agent.permission",
+        "请求授权",
+        &[
+            ("agent", agent),
+            ("kind", &permission_kind_text(
+                request.options.first().map(|option| option.kind).unwrap_or(PermissionOptionKind::RejectOnce),
+            )),
+        ],
+    );
     let (payload, reply) = {
         let state = app.state::<AgentState>();
         let slot = state.proc_of(agent);
@@ -991,12 +1048,17 @@ fn permission_kind_text(kind: PermissionOptionKind) -> String {
 /// 关窗 / 退出时同步收尸：只 abort 的话，任务来不及被丢弃，Drop 里的进程组 SIGKILL 就不会执行。
 pub fn shutdown(app: &AppHandle) {
     let state = app.state::<AgentState>();
+    let mut stopped = 0usize;
     for (_, slot) in state.proc_slots() {
         let handle = slot.lock().unwrap().reset();
         if let Some(handle) = handle {
             handle.abort();
             let _ = tauri::async_runtime::block_on(handle);
+            stopped += 1;
         }
+    }
+    if stopped > 0 {
+        crate::core::log::info("agent.disconnect", "退出时收掉 agent 进程", &[("count", &stopped.to_string())]);
     }
 }
 
@@ -1009,6 +1071,11 @@ async fn kill_proc(app: &AppHandle, command: &str) {
     if let Some(handle) = handle {
         handle.abort();
         let _ = handle.await;
+        crate::core::log::info(
+            "agent.disconnect",
+            "收掉进程",
+            &[("bin", first_token(command).unwrap_or(""))],
+        );
     }
     emit_status(app, command, false, String::new(), String::new());
 }
@@ -1084,6 +1151,10 @@ async fn resolve_path(state: &State<'_, AgentState>, refresh: bool) -> String {
         .await
         .ok()
         .flatten();
+    match &probed {
+        Some(_) => crate::core::log::info("agent.path", "PATH 探测成功", &[]),
+        None => crate::core::log::warn("agent.path", "PATH 探测失败，回退默认 PATH", &[]),
+    }
     let path = probed.unwrap_or_else(fallback_path);
     *state.path.lock().unwrap() = Some(path.clone());
     path
@@ -1217,6 +1288,24 @@ fn run_shell(path: &str, script: &str, args: &[&str]) -> Option<String> {
 }
 
 /// 子进程 stderr 只留最后几行：`sh: dsh: command not found` 这种话是唯一说得清「为什么起不来」的证据。
+/// 子进程 stderr 能不能进日志：含凭据关键词的行一律不写（登录命令里可能带 token）。
+fn loggable_stderr(line: &str) -> Option<String> {
+    const SENSITIVE: &[&str] = &[
+        "api_key",
+        "apikey",
+        "api-key",
+        "token",
+        "secret",
+        "password",
+        "bearer",
+    ];
+    let lower = line.to_ascii_lowercase();
+    if SENSITIVE.iter().any(|key| lower.contains(key)) {
+        return None;
+    }
+    Some(line.trim().chars().take(240).collect())
+}
+
 fn remember_stderr(app: &AppHandle, agent: &str, line: &str) {
     const KEEP: usize = 4;
     let line = line.trim();
@@ -1256,6 +1345,11 @@ fn note_session_error(app: &AppHandle, agent: &str, generation: u64, message: St
         if inner.generation != generation {
             return;
         }
+        crate::core::log::warn(
+            "agent.session",
+            "会话建立失败",
+            &[("err", &message.chars().take(200).collect::<String>())],
+        );
         inner.session_error = Some(message);
         inner.name.clone()
     };
@@ -1288,6 +1382,15 @@ fn publish_connected(
     inner.auth_methods = auth_methods;
     inner.session_error = None;
     drop(inner);
+    crate::core::log::info(
+        "agent.handshake",
+        "握手成功",
+        &[
+            ("name", name),
+            ("system_prompt", if system_prompt_ok { "1" } else { "0" }),
+            ("load_session", if load_session_ok { "1" } else { "0" }),
+        ],
+    );
     emit_status(app, agent, true, name.to_string(), String::new());
     true
 }
@@ -1735,6 +1838,18 @@ fn finish_round(
         inner.permission = None;
         (inner.connected, inner.name.clone())
     };
+    match &outcome {
+        Outcome::Done(stop_reason) => crate::core::log::info(
+            "agent.turn",
+            "一轮结束",
+            &[("stop", stop_reason)],
+        ),
+        Outcome::Error(message) => crate::core::log::warn(
+            "agent.turn",
+            "一轮失败",
+            &[("err", &message.chars().take(200).collect::<String>())],
+        ),
+    }
     match outcome {
         Outcome::Done(stop_reason) => {
             emit_update(app, agent, request_id, "done", String::new(), stop_reason, None)

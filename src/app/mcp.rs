@@ -418,11 +418,16 @@ pub fn listen(app: tauri::AppHandle) {
         let listener = match UnixListener::bind(&path) {
             Ok(listener) => listener,
             Err(err) => {
-                eprintln!("bay: MCP 监听失败（{:?}）：{err}", path);
+                crate::core::log::error(
+                    "mcp.listen",
+                    "MCP 监听失败",
+                    &[("path", &crate::core::log::redact_path(&path.to_string_lossy())), ("err", &err.to_string())],
+                );
                 return;
             }
         };
         let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
+        crate::core::log::info("mcp.listen", "MCP 已监听", &[]);
         for incoming in listener.incoming() {
             let Ok(stream) = incoming else { continue };
             let app = app.clone();
@@ -441,8 +446,24 @@ fn serve_bridge(app: tauri::AppHandle, stream: UnixStream) {
         return;
     }
     let reply = match serde_json::from_str::<BridgeCall>(&line) {
-        Ok(call) => dispatch(&app, call),
-        Err(err) => json!({ "ok": false, "error": format!("参数读不懂：{err}") }),
+        Ok(call) => {
+            let tool = call.tool.clone();
+            let result = dispatch(&app, call);
+            let ok = result
+                .get("ok")
+                .and_then(serde_json::Value::as_bool)
+                .unwrap_or(false);
+            crate::core::log::info(
+                "mcp.bridge",
+                "工具调用",
+                &[("tool", &tool), ("ok", if ok { "1" } else { "0" })],
+            );
+            result
+        }
+        Err(err) => {
+            crate::core::log::warn("mcp.tool", "调用参数读不懂", &[("err", &err.to_string())]);
+            json!({ "ok": false, "error": format!("参数读不懂：{err}") })
+        }
     };
     let mut sink = stream;
     let _ = writeln!(sink, "{reply}");

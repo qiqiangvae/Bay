@@ -38,7 +38,7 @@ impl Watcher {
                     stream = create_stream(dirs, snapshot, Arc::clone(&emit));
                     if let Some(active) = stream.as_mut() {
                         if !start_stream(active) {
-                            eprintln!("bay: FSEventStreamStart 失败，目录监听不可用");
+                            crate::core::log::warn("watch.rebuild", "FSEventStreamStart 失败，目录监听不可用", &[]);
                         }
                     }
                 }
@@ -66,6 +66,11 @@ impl Watcher {
             let _ = self.tx.send(snapshot);
         }
     }
+
+    /// 当前订阅的目录数：只给诊断日志用。
+    pub fn count(&self) -> usize {
+        self.paths.lock().map(|paths| paths.len()).unwrap_or(0)
+    }
 }
 
 fn create_stream(
@@ -90,6 +95,16 @@ fn create_stream(
             }
         }
         if !hit.is_empty() {
+            // 每条事件都写会刷屏：同一条日志 10 秒内只记一次，够说明监听活着。
+            static LAST: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            if now >= LAST.load(std::sync::atomic::Ordering::Relaxed) + 10 {
+                LAST.store(now, std::sync::atomic::Ordering::Relaxed);
+                crate::core::log::info("watch.change", "收到目录变化", &[("dirs", &hit.len().to_string())]);
+            }
             emit(hit.into_iter().collect());
         }
     });

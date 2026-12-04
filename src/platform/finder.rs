@@ -5,7 +5,6 @@ use objc2::runtime::{AnyClass, NSObject};
 use objc2::{define_class, msg_send, sel, AnyThread};
 use objc2_app_kit::NSWorkspace;
 use objc2_foundation::{NSAppleEventDescriptor, NSBundle, NSString, NSURL, NSObjectProtocol};
-use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::OnceLock;
 
@@ -55,24 +54,6 @@ static INSTALLED: AtomicBool = AtomicBool::new(false);
 /// 收到「在访达中显示」后往哪儿交（主线程回调）。
 static CALLBACK: OnceLock<Box<dyn Fn(Vec<String>) + Send + Sync>> = OnceLock::new();
 
-/// 日志文件：`~/Library/Application Support/Bay/external-open.log`。
-/// 现阶段先留着：换到真实 handler 前要靠它确认系统送来的事件长什么样。
-fn log(line: &str) {
-    use std::io::Write;
-    let home = std::env::var("HOME").unwrap_or_default();
-    let path = PathBuf::from(home).join("Library/Application Support/Bay/external-open.log");
-    if let Some(dir) = path.parent() {
-        let _ = std::fs::create_dir_all(dir);
-    }
-    if let Ok(mut file) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
-        let now = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_secs())
-            .unwrap_or(0);
-        let _ = writeln!(file, "{now} {line}");
-    }
-}
-
 define_class!(
     #[unsafe(super(NSObject))]
     #[name = "BayRevealHandler"]
@@ -85,7 +66,21 @@ define_class!(
         #[unsafe(method(handleEvent:withReplyEvent:))]
         fn handle(&self, event: &NSAppleEventDescriptor, _reply: &NSAppleEventDescriptor) {
             let paths = reveal_paths(event);
-            log(&format!("event {} direct:{} -> {paths:?}", event_ids(event), describe_direct(event)));
+            crate::core::log::info(
+                "finder.reveal_watch",
+                "收到 reveal 事件",
+                &[
+                    ("ids", &event_ids(event)),
+                    ("count", &paths.len().to_string()),
+                    (
+                        "first",
+                        &paths
+                            .first()
+                            .map(|path| crate::core::log::redact_path(path))
+                            .unwrap_or_default(),
+                    ),
+                ],
+            );
             if let Some(callback) = CALLBACK.get() {
                 callback(paths);
             }
@@ -107,6 +102,7 @@ pub fn watch_reveals(callback: impl Fn(Vec<String>) + Send + Sync + 'static) {
         return;
     }
     let Some(class) = AnyClass::get(c"NSAppleEventManager") else {
+        crate::core::log::warn("finder.reveal_watch", "找不到 NSAppleEventManager", &[]);
         return;
     };
     let manager: Retained<NSObject> = unsafe { msg_send![class, sharedAppleEventManager] };
@@ -126,7 +122,11 @@ pub fn watch_reveals(callback: impl Fn(Vec<String>) + Send + Sync + 'static) {
     // NSAppleEventManager 不持有 handler：留一份到进程结束。
     std::mem::forget(handler);
     let _ = CALLBACK.set(Box::new(callback));
-    log(&format!("handler installed; folder default = {:?}", folder_default()));
+    crate::core::log::info(
+        "finder.reveal_watch",
+        "reveal handler 已装",
+        &[("folder_default", &folder_default().unwrap_or_default())],
+    );
 }
 
 fn reveal_paths(event: &NSAppleEventDescriptor) -> Vec<String> {
@@ -186,16 +186,3 @@ fn event_ids(event: &NSAppleEventDescriptor) -> String {
     format!("{class:08x}/{id:08x}")
 }
 
-/// 诊断用：direct object 的四个字符类型与条目数，确认系统到底送的是列表还是单个。
-fn describe_direct(event: &NSAppleEventDescriptor) -> String {
-    let Some(direct) = (unsafe {
-        let desc: Option<Retained<NSAppleEventDescriptor>> =
-            msg_send![event, paramDescriptorForKeyword: KEY_DIRECT_OBJECT];
-        desc
-    }) else {
-        return "none".to_string();
-    };
-    let kind: u32 = unsafe { msg_send![&*direct, descriptorType] };
-    let count = direct.numberOfItems();
-    format!("{kind:08x}×{count}")
-}

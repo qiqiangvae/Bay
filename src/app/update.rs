@@ -159,6 +159,11 @@ fn fetch(
         remove_quiet(&part);
         remove_quiet(&errlog);
         let code = status.code().unwrap_or(-1).to_string();
+        crate::core::log::warn(
+            "update.download",
+            "curl 失败",
+            &[("exit", &code), ("tail", &tail.chars().take(160).collect::<String>())],
+        );
         let message = if tail.is_empty() {
             t("下载失败（curl 退出 {code}）", &[("code", &code)])
         } else {
@@ -171,6 +176,7 @@ fn fetch(
     if !got.eq_ignore_ascii_case(sha256) {
         remove_quiet(&part);
         remove_quiet(&errlog);
+        crate::core::log::error("update.download", "sha256 不匹配", &[]);
         return Err(FsError::new(
             ErrorCode::Io,
             t(
@@ -229,6 +235,11 @@ fn install(dmg: &str) -> Result<(), FsError> {
         .map_err(|err| FsError::from_io(&err, None))?;
     if !attach.status.success() {
         let _ = fs::remove_dir_all(&mount);
+        crate::core::log::error(
+            "update.install",
+            "挂载 dmg 失败",
+            &[("stderr", &String::from_utf8_lossy(&attach.stderr).trim().chars().take(160).collect::<String>())],
+        );
         return Err(FsError::new(
             ErrorCode::Io,
             t("挂载 dmg 失败：{err}", &[("err", String::from_utf8_lossy(&attach.stderr).trim())]),
@@ -262,6 +273,7 @@ fn install(dmg: &str) -> Result<(), FsError> {
     result?;
 
     relaunch(&target).map_err(|err| FsError::from_io(&err, target.to_str()))?;
+    crate::core::log::info("update.install", "已交给新版进程", &[]);
     Ok(())
 }
 
@@ -300,6 +312,11 @@ pub fn update_download(
     let name = safe_file_name(&name)?;
     let dest = download_path(&state.home, &name);
     let cancel = Arc::new(AtomicBool::new(false));
+    crate::core::log::info(
+        "update.download",
+        "开始下载",
+        &[("name", &name), ("total", &total.to_string())],
+    );
     state
         .listings
         .lock()
@@ -308,6 +325,18 @@ pub fn update_download(
     let listings = Arc::clone(&state.listings);
     thread::spawn(move || {
         let result = fetch(&app, &request_id, &dest, &url, &sha256, total, &cancel);
+        match &result {
+            Ok(path) => crate::core::log::info(
+                "update.download",
+                "完成",
+                &[("path", &crate::core::log::redact_path(path))],
+            ),
+            Err(error) => crate::core::log::error(
+                "update.download",
+                "失败",
+                &[("code", &format!("{:?}", error.code))],
+            ),
+        }
         let end = match result {
             Ok(path) => UpdateEnd {
                 request_id: request_id.clone(),
@@ -339,8 +368,17 @@ pub fn update_install(app: AppHandle, path: String, request_id: String) -> Resul
         ));
     }
     thread::spawn(move || {
+        crate::core::log::info("update.install", "开始安装", &[]);
         let result = install(&path);
         let ok = result.is_ok();
+        match &result {
+            Ok(()) => crate::core::log::info("update.install", "安装完成，准备重启", &[]),
+            Err(error) => crate::core::log::error(
+                "update.install",
+                "安装失败",
+                &[("code", &format!("{:?}", error.code))],
+            ),
+        }
         let end = match result {
             Ok(()) => UpdateEnd {
                 request_id: request_id.clone(),

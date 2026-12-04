@@ -184,6 +184,9 @@ export const ipc = {
   opResolve: (opId: string, decision: ConflictDecision, applyToAll: boolean) =>
     invoke<boolean>('op_resolve', { opId, decision, applyToAll }),
   openPath: (path: string) => invoke<void>('open_path', { path }),
+  /** 写一条诊断日志：只落本机 `logs/bay.log`，前端不重试、不提示。 */
+  appLog: (level: 'inf' | 'wrn' | 'err', tag: string, msg: string, fields: [string, string][]) =>
+    invoke<void>('app_log', { level, tag, msg, fields }),
   /** 打开外部 https 网址（更新说明）：`open_path` 只收存在的路径，不走这条。 */
   openUrl: (url: string) => invoke<void>('open_url', { url }),
   reveal: (path: string) => invoke<void>('reveal_in_finder', { path }),

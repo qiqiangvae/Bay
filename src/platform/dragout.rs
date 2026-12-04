@@ -31,6 +31,7 @@ pub fn start(app: &AppHandle, paths: Vec<String>, copy: bool) {
     let handle = app.clone();
     let _ = app.run_on_main_thread(move || {
         if start_session(&handle, files, &first, copy).is_err() {
+            crate::core::log::warn("dragout.start", "系统拖放会话没起来", &[]);
             // 会话没起来（拿不到窗口 / 画不出图标）：立刻收尾，别让前端一直停在「系统接管」。
             let _ = handle.emit("drag:end", ());
         }

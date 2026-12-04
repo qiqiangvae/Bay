@@ -129,8 +129,21 @@ fn run_compress(sources: &[String], dirs: &[bool], zip: &Path, ctx: &OpCtx) -> R
     };
     let end = run_tool(&mut cmd, ctx, Watch::Written(zip))?;
     if end.ok {
+        crate::core::log::info(
+            "archive.compress",
+            "完成",
+            &[
+                ("tool", if sources.len() == 1 { "ditto" } else { "bsdtar" }),
+                ("sources", &sources.len().to_string()),
+            ],
+        );
         Ok(())
     } else {
+        crate::core::log::warn(
+            "archive.compress",
+            "失败",
+            &[("stderr", &stderr_tail(&end.stderr))],
+        );
         Err(tool_error(&t("压缩失败", &[]), zip, &end.stderr))
     }
 }
@@ -185,10 +198,29 @@ fn run_extract(archive: &str, dest: &Path, strip: bool, total: u64, ctx: &OpCtx,
     }
     let end = run_tool(&mut cmd, ctx, Watch::Members { total: total.max(1), target })?;
     if end.ok {
+        crate::core::log::info(
+            "archive.extract",
+            "完成",
+            &[("members", &total.to_string()), ("strip", if strip { "1" } else { "0" })],
+        );
         Ok(())
     } else {
+        crate::core::log::warn("archive.extract", "失败", &[("stderr", &stderr_tail(&end.stderr))]);
         Err(tool_error(&t("解压失败", &[]), Path::new(archive), &end.stderr))
     }
+}
+
+/// 子进程 stderr 的日志尾巴：最后一行、200 字以内。
+fn stderr_tail(stderr: &str) -> String {
+    stderr
+        .lines()
+        .rev()
+        .find(|line| !line.trim().is_empty())
+        .unwrap_or("")
+        .trim()
+        .chars()
+        .take(200)
+        .collect()
 }
 
 /// `bsdtar -tf` 的结果：成员总数、是否需要剥掉唯一的顶层目录、单成员包的那个成员名。

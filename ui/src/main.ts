@@ -21,6 +21,7 @@ import {
   type FsChanged,
 } from './ipc';
 import { t } from './i18n';
+import * as log from './log';
 import * as L from './layout';
 import type { PaneDrop } from './layout';
 import { HEAD_H, isDirEntry, listedColumns, markFreshRows, rowKey, selectedEntries, visibleEntries } from './list';
@@ -357,6 +358,23 @@ import {
 } from './workspace';
 
 /** 面板菜单的可访问名：非目录页按 kind 说人话。 */
+/** 未捕获的异常与 Promise 拒绝：只进日志，界面行为不变。 */
+window.addEventListener('error', (event) => {
+  log.error('ui.error', '未捕获异常', [
+    ['kind', 'error'],
+    ['msg', log.redact(event.message)],
+    ['at', event.filename ? `${baseName(event.filename)}:${event.lineno}` : ''],
+  ]);
+});
+
+window.addEventListener('unhandledrejection', (event) => {
+  const reason = event.reason;
+  log.error('ui.error', '未处理的 Promise 拒绝', [
+    ['kind', 'rejection'],
+    ['msg', log.redact(reason instanceof Error ? `${reason.name}: ${reason.message}` : String(reason))],
+  ]);
+});
+
 const PANE_KIND_LABEL: Record<PageKind, string> = {
   dir: '面板',
   settings: '设置面板',
@@ -962,6 +980,12 @@ function findEntry(pageId: string, key: string): Entry | undefined {
   return visibleEntries(page, view).find((entry) => rowKey(view, entry) === key);
 }
 
+/** 扩展名（小写、不含点）；没有就是空串。日志里只记类型，不记文件名。 */
+function fileExt(name: string): string {
+  const at = name.lastIndexOf('.');
+  return at > 0 ? name.slice(at + 1).toLowerCase() : '';
+}
+
 function openEntry(pageId: string, name: string): void {
   const page = pageOf(pageId);
   const entry = findEntry(pageId, name);
@@ -984,7 +1008,11 @@ function openEntry(pageId: string, name: string): void {
     openEditorAt(entry.path);
     return;
   }
-  void ipc.openPath(entry.path).catch((error) => toast(toFsError(error).message));
+  void ipc.openPath(entry.path).catch((error) => {
+    const failure = toFsError(error);
+    log.error('ui.open.path.fail', '打开失败', [['code', failure.code], ['ext', fileExt(entry.name)]]);
+    toast(failure.message);
+  });
 }
 
 /**
@@ -2299,6 +2327,10 @@ function onOpDone(done: OpDone): void {
 
 function finishOp(done: OpDone, meta: OpMeta): void {
   if (!done.ok) {
+    log.warn('ui.op.fail', '文件操作失败', [
+      ['op', meta.op.kind],
+      ['code', done.error?.code ?? 'cancelled'],
+    ]);
     // 半途失败或取消时，已经落盘或已经搬走的那部分也要刷出来：监听是 IgnoreSelf，不会自己来。
     for (const source of meta.sources) reloadByPath(parentOf(source));
     for (const created of done.created) reloadByPath(parentOf(created));
@@ -4186,7 +4218,11 @@ function editorAction(pageId: string, action: string, anchor: HTMLElement): void
     return;
   }
   if (action === 'ed-external') {
-    void ipc.openPath(page.path).catch((error) => toast(toFsError(error).message));
+    void ipc.openPath(page.path).catch((error) => {
+      const failure = toFsError(error);
+      log.error('ui.open.path.fail', '打开失败', [['code', failure.code], ['from', 'editor-head']]);
+      toast(failure.message);
+    });
     return;
   }
   if (action === 'ed-preview') {
@@ -6149,6 +6185,14 @@ function wireUiEvents(): void {
       // 分栏左栏的项在第一次点击时就把路径换掉了，双击不该再去开已经不在的这一项。
       const page = pageId ? pageOf(pageId) : undefined;
       if (pageId && page && (!row.dataset.colDir || samePath(row.dataset.colDir, page.path))) {
+        // 这一条是排查「双击没反应」的第一现场：有它、后端没有 open.path.call，说明 IPC 没到。
+        const entry = findEntry(pageId, row.dataset.name);
+        log.info('ui.open.dblclick', '双击条目', [
+          ['kind', entry?.kind ?? ''],
+          ['ext', entry ? fileExt(entry.name) : ''],
+          ['editor', String(entry ? opensInEditor(entry.name, store.doubleClickEdit, store.doubleClickPatterns) : false)],
+          ['view', pageOf(pageId)?.mode ?? ''],
+        ]);
         openEntry(pageId, row.dataset.name);
       }
     }
@@ -6851,12 +6895,14 @@ function onKeyDown(event: KeyboardEvent): void {
 /* ============================== 启动 ============================== */
 
 async function boot(): Promise<void> {
+  const started = performance.now();
   // 换语言只要重写静态 HTML 的文案并清掉菜单勾选缓存：动态部分由调用方的 renderAll 重画。
   hooks.localeChanged = () => {
     paintStaticChrome();
     menuFlagsSent = '';
   };
   store.home = await ipc.homeDir();
+  log.setHome(store.home);
   // 系统首选语言也在这里取一次：`locale` 是 system 时按它解析界面语言。
   store.systemLang = await ipc.systemLanguage().catch(() => '');
   store.volumes = await ipc.volumes().catch(() => []);
@@ -6867,6 +6913,7 @@ async function boot(): Promise<void> {
   const legacy = saved && typeof saved === 'object' ? (saved as Record<string, unknown>) : null;
   const restoredPrefs = saved ? restorePrefs(saved) : false;
   if (saved && !restoredPrefs) {
+    log.warn('state.restore.degrade', '设置读不回来，已备份', [['part', 'prefs']]);
     // 读不回来的那份先留一份：接着用默认值启动，写回时会把原文件整个盖掉。
     await ipc.backupState('state').catch(() => {});
   }
@@ -6874,7 +6921,10 @@ async function boot(): Promise<void> {
   const savedLayout = await ipc.loadWorkspaces().catch(() => null);
   const layout = savedLayout ?? (legacy && Array.isArray(legacy.workspaces) ? legacy : null);
   const restoredLayout = layout ? restoreWorkspaces(layout) : false;
-  if (layout && layout === savedLayout && !restoredLayout) await ipc.backupState('workspaces').catch(() => {});
+  if (layout && layout === savedLayout && !restoredLayout) {
+    log.warn('state.restore.degrade', '布局读不回来，已备份', [['part', 'layout']]);
+    await ipc.backupState('workspaces').catch(() => {});
+  }
   const savedVisited = await ipc.loadVisited().catch(() => null);
   const visited = savedVisited ?? (legacy && Array.isArray(legacy.visited) ? legacy : null);
   if (visited) restoreVisited(visited);
@@ -7103,9 +7153,15 @@ async function boot(): Promise<void> {
   }
   // 冷启动时 Finder 送来的那一批，在前端起来之前就排上了：启动收尾再取一次。
   void openFromOutside();
+  log.info('ui.boot', '启动完成', [
+    ['pages', String(store.workspaces.reduce((n, w) => n + w.pages.length, 0))],
+    ['groups', String(store.workspaces.reduce((n, w) => n + w.groups.length, 0))],
+    ['ms', String(Math.round(performance.now() - started))],
+  ]);
 }
 
 void boot().catch((error) => {
   console.error(error);
+  log.error('ui.boot.fail', '启动失败', [['msg', log.redact(String(error))]]);
   toast(t('启动失败：{error}', { error: String(error) }));
 });
