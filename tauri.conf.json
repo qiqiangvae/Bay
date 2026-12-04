@@ -59,6 +59,13 @@
         "contentTypes": ["public.folder", "public.directory"],
         "role": "Viewer",
         "rank": "Alternate"
+      },
+      {
+        "ext": ["md", "markdown", "mdown", "mkd", "mdx"],
+        "name": "Markdown",
+        "contentTypes": ["net.daringfireball.markdown"],
+        "role": "Editor",
+        "rank": "Alternate"
       }
     ],
     "macOS": {
