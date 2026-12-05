@@ -173,6 +173,7 @@ import {
   startSearch,
   store,
   syncPlaceTabs,
+  syncReduceTransparency,
   toFsError,
   VIEW_MODES,
   viewOf,
@@ -7023,6 +7024,9 @@ async function boot(): Promise<void> {
   applyTheme();
   syncResultDefaults();
   applySkin();
+  // 玻璃的「减少透明度」跟着系统设置走：启动问一次，之后每次切回窗口再问一次。
+  void syncReduceTransparency();
+  window.addEventListener('focus', () => void syncReduceTransparency());
   applyAppIcon();
   applyFileIcons();
   const info = await ipc.appInfo().catch(() => null);

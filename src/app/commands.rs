@@ -11,7 +11,7 @@ use crate::core::ops::{
 use crate::core::pathutil;
 use crate::core::{base64, browse, draft, image, measure, text};
 use crate::i18n::t;
-use crate::platform::{appicon, apps, clipboard, dragout, preview, reveal, volumes};
+use crate::platform::{accessibility, appicon, apps, clipboard, dragout, preview, reveal, volumes};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -99,6 +99,12 @@ pub async fn volumes() -> Vec<volumes::VolumeInfo> {
 #[tauri::command]
 pub fn font_families(app: State<'_, AppState>) -> Vec<String> {
     app.fonts.clone()
+}
+
+/// 系统设置里的「减少透明度」：玻璃主题据此退回不透明实色。
+#[tauri::command]
+pub fn reduce_transparency() -> bool {
+    accessibility::reduce_transparency()
 }
 
 /// 「位置」区的快捷位置：只返回磁盘上确实存在的路径。
