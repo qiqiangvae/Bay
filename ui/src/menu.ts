@@ -249,7 +249,7 @@ export function rowMenu(c: MenuContext): MenuNode[] {
       item('openSplitRow', c, { arg: path }),
       item('openSplitCol', c, { arg: path }),
     ],
-    [item('copyFiles', c), item('cutFiles', c)],
+    [item('copyFiles', c), item('cutFiles', c), item('stageFiles', c)],
     transferNodes(c),
     [item('compress', c, { arg: path }), item('extract', c, { arg: path })],
     [item('rename', c), item('copyName', c), item('copyPath', c), item('inspector', c)],

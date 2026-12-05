@@ -373,6 +373,44 @@ html.pane-dragging, html.pane-dragging * { cursor: grabbing; }
 .space-gear.on { background: var(--accent-soft); color: var(--accent); }
 .space-gear[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
 
+/* 暂存区：侧栏底部一行入口；卡片从入口往上浮，只盖标签列表、不压面板。
+   入口行本身是落点（data-drop-stage），拖文件上来就是「存起来」，不是「固定」。 */
+.sb-stage { flex: none; padding: 5px 10px 7px; border-top: 0.5px solid var(--line); }
+.win.rail .sb-stage { display: none; }
+.stage-entry { display: flex; align-items: center; gap: 6px; width: 100%; height: 26px; padding: 0 4px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 11.5px; text-align: left; cursor: default; }
+.stage-entry:hover { background: var(--hover); }
+.stage-label { flex: none; font-weight: 600; letter-spacing: 0.3px; color: var(--dim); }
+.stage-n { flex: none; color: var(--dim); font-variant-numeric: tabular-nums; }
+.stage-hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); opacity: 0.75; font-size: 11px; }
+.stage-chev { margin-left: auto; flex: none; display: grid; place-items: center; color: var(--dim); }
+.stage-chev .g { width: 13px; height: 13px; transition: transform var(--d2) var(--ease); transform: rotate(180deg); }
+.stage-entry[aria-expanded="true"] .stage-chev .g { transform: none; }
+.stage-entry.drop-hot { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+.stage-shelf.drop-hot { border-color: var(--accent); box-shadow: 0 0 0 1.5px var(--accent), var(--sh-sheet); }
+.stage-shelf { display: none; position: absolute; left: 7px; right: 7px; bottom: 84px; z-index: 12; max-height: 56%; flex-direction: column; background: var(--float); border: 0.5px solid var(--rim); border-radius: 12px; box-shadow: var(--sh-sheet); overflow: hidden; }
+.stage-entry[aria-expanded="true"] + .stage-shelf { display: flex; }
+.stage-shelf-head { flex: none; display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 8px 0 12px; border-bottom: 0.5px solid var(--line); }
+.stage-acts { margin-left: auto; display: flex; align-items: center; gap: 1px; }
+.stage-act { width: 22px; height: 22px; flex: none; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--dim); cursor: default; padding: 0; }
+.stage-act:hover { background: var(--hover); color: var(--text); }
+.stage-act .g { width: 14px; height: 14px; }
+.stage-shelf-body { min-height: 0; overflow: auto; padding: 5px; display: flex; flex-direction: column; gap: 3px; }
+.stage-empty { display: grid; place-items: center; height: 72px; border: 1px dashed var(--line); border-radius: 8px; color: var(--dim); font-size: 11.5px; }
+.stage-row { position: relative; flex: none; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px; border-radius: 7px; }
+.stage-row:hover { background: var(--hover); }
+.stage-ic { flex: none; display: grid; place-items: center; }
+.stage-ic .ficon { width: 16px; height: 16px; }
+.stage-meta { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.stage-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 500; }
+.stage-dir { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-size: 10.5px; }
+.stage-x { position: absolute; right: 3px; top: 3px; width: 16px; height: 16px; display: grid; place-items: center; border: 0; border-radius: 4px; background: var(--float); color: var(--dim); font-size: 11px; line-height: 1; cursor: default; padding: 0; opacity: 0; pointer-events: none; }
+.stage-row:hover .stage-x { opacity: 0.85; pointer-events: auto; }
+.stage-x:hover { opacity: 1; background: var(--chip); color: var(--text); }
+.stage-row.dragging { opacity: 0.45; }
+.stage-foot { flex: none; padding: 0 12px 8px; color: var(--dim); font-size: 10.5px; opacity: 0.8; }
+@keyframes stage-flash { 0% { box-shadow: inset 0 0 0 999px var(--accent-soft); } 100% { box-shadow: inset 0 0 0 999px transparent; } }
+.stage-row.flash { animation: stage-flash 0.8s ease-out; }
+
 /* 收起成窄轨：三枚交通灯不再归侧栏——收起时工具栏反着长到窗口左缘，灯落在那条带里，
    侧栏从带下面才开始，所以轨道宽度不再被灯的 72px 卡住，56px 就够（28px 图标块 + 左右各 14）。 */
 /* 岛式 / 玻璃皮肤里每块区域是一张卡片，卡与卡之间是窗口那圈间距，所以轨道下移时也留这一道缝 */

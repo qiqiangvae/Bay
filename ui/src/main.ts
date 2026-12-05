@@ -84,7 +84,7 @@ import {
   zoomEditor,
 } from './editor';
 import { canEditText, isMarkdownName, opensInEditor } from './textfile';
-import { renderSidebar, renderStatus, type RunningOp } from './sidebar';
+import { renderSidebar, renderStage, renderStatus, type RunningOp } from './sidebar';
 import { showEditorKeys } from './edkeys';
 import { windowKeyInEditor } from './edpolicy';
 import { handleUpdateAction, isFreshUpdate, onUpdateEnd, onUpdateProgress, releaseNotes } from './update';
@@ -170,8 +170,11 @@ import {
   scheduleSave,
   seedColumnListing,
   showHiddenFiles,
+  stageAdd,
+  stageRemove,
   startSearch,
   store,
+  type StagedRef,
   syncPlaceTabs,
   syncReduceTransparency,
   toFsError,
@@ -1805,6 +1808,8 @@ type OpMeta = {
   op: OpRequest;
   /** 剪切粘贴成功之后清空剪贴板。 */
   clearsClipboard?: boolean;
+  /** 从暂存区搬出去的那些：成功之后从暂存区里拿掉。 */
+  clearsStaged?: string[];
   /** 撤销本身：不再入栈，完成提示也不加「完成」两个字。 */
   noUndo?: boolean;
 };
@@ -1970,6 +1975,80 @@ async function pasteInto(): Promise<void> {
     destDir: page.path,
     op,
     clearsClipboard: plan.clearsPasteboard,
+  });
+}
+
+/* ============================== 暂存区 ============================== */
+
+/** 入口行：点一下开 / 关卡片。空的时候不开——拖到入口行照样能存。 */
+function toggleStage(): void {
+  if (!store.staged.length) return;
+  store.stageOpen = !store.stageOpen;
+  renderStage();
+}
+
+/**
+ * 存一批进暂存区：只记路径引用，不动文件。同路径不重复；
+ * 「是不是目录」问一次后端，只为把图标挑对。
+ */
+async function stagePaths(paths: string[]): Promise<void> {
+  const known = new Set(store.staged.map((item) => item.path));
+  const fresh = [...new Set(paths)].filter((path) => !known.has(path));
+  if (!fresh.length) {
+    toast(t('已经在暂存区了'));
+    return;
+  }
+  const refs = await Promise.all(
+    fresh.map(async (path): Promise<StagedRef> => ({ path, dir: await ipc.isDir(path).catch(() => false) })),
+  );
+  // 等回包这段时间里可能又存过同一批：按最新列表再去一次重。
+  const now = new Set(store.staged.map((item) => item.path));
+  const add = refs.filter((item) => !now.has(item.path));
+  if (!add.length) {
+    toast(t('已经在暂存区了'));
+    return;
+  }
+  const first = !store.staged.length;
+  store.staged = stageAdd(store.staged, add).list;
+  if (first) store.stageOpen = true;
+  renderStage();
+  toast(t('已存储 {n} 项到暂存区', { n: add.length }));
+}
+
+/** 行菜单「存储到暂存区」：焦点面板的选中项（搜索态下行身份是路径，`selectedEntries` 已经算好）。 */
+function stageSelection(pageId: string): void {
+  const page = pageOf(pageId);
+  if (!page || page.kind !== 'dir') return;
+  const entries = selectedEntries(page, viewOf(pageId));
+  if (entries.length) void stagePaths(entries.map((entry) => entry.path));
+}
+
+/** 从暂存区拿掉几条（不删磁盘上的文件）。 */
+function unstagePaths(paths: string[]): void {
+  store.staged = stageRemove(store.staged, paths);
+  if (!store.staged.length) store.stageOpen = false;
+  renderStage();
+}
+
+/** 卡片头部两枚按钮：整批复制 / 移动到焦点面板的目录。 */
+function stageOut(mode: 'copy' | 'move', paths: string[]): void {
+  const page = currentPage();
+  if (!page || page.kind !== 'dir') {
+    toast(t('这块面板没有目录'));
+    return;
+  }
+  if (!paths.length) return;
+  if (mode === 'move' && paths.every((path) => samePath(parentOf(path), page.path))) {
+    toast(t('已经在当前目录'));
+    return;
+  }
+  const op: OpRequest = { kind: mode, sources: paths, destDir: page.path, policy: store.conflict };
+  void startOp(op, {
+    label: mode === 'move' ? t('移动') : t('复制'),
+    sources: paths,
+    destDir: page.path,
+    op,
+    clearsStaged: mode === 'move' ? paths : undefined,
   });
 }
 
@@ -2405,6 +2484,7 @@ function finishOp(done: OpDone, meta: OpMeta): void {
   // 搜索态的行是结果条目：改名只改这一行的名字与路径，不重跑搜索（撤销的重命名同样走这里）。
   if (meta.op.kind === 'rename') renameInSearch(meta.op.path, meta.op.newName);
   if (meta.clearsClipboard) clearSystemClipboard();
+  if (meta.clearsStaged?.length) unstagePaths(meta.clearsStaged);
   // 只有这一步真的压进了反向指令才给 toast 上的「撤销」按钮，否则它会去撤更早的操作。
   const before = undoStack;
   if (!meta.noUndo) undoStack = pushUndo(undoStack, buildUndo(meta.op, done.created));
@@ -3361,6 +3441,7 @@ const DIR_ONLY_ACTIONS: ActionId[] = [
   'copyPath',
   'copyFiles',
   'cutFiles',
+  'stageFiles',
   'paste',
   'newFolder',
   'newFile',
@@ -3458,6 +3539,9 @@ function runAction(id: ActionId, pageId: string = w().focused, anchor?: HTMLElem
       return;
     case 'cutFiles':
       copySelection('cut');
+      return;
+    case 'stageFiles':
+      stageSelection(pageId);
       return;
     case 'paste':
       void pasteInto();
@@ -3948,6 +4032,9 @@ function runMenu(run: MenuRun, arg: string | undefined, pageId: string): void {
       return;
     case 'cutFiles':
       copySelection('cut');
+      return;
+    case 'stageFiles':
+      stageSelection(pageId);
       return;
     case 'paste':
       void pasteInto();
@@ -5260,9 +5347,9 @@ function wireColumnDrag(): void {
 
 /* ============================== 拖放 ============================== */
 
-type DragState = { pageId: string; dir: string; names: string[]; paths: string[]; isDir: boolean };
+type DragState = { pageId: string; dir: string; names: string[]; paths: string[]; isDir: boolean; fromStage?: boolean };
 
-let press: { pageId: string; name: string; x: number; y: number } | null = null;
+let press: { pageId: string; name: string; stage?: string; x: number; y: number } | null = null;
 let dragging: DragState | null = null;
 let dragGhost: HTMLElement | null = null;
 let dropHover: HTMLElement | null = null;
@@ -5310,6 +5397,10 @@ function dismissGhost(): void {
 /** 指针下有没有落点：侧栏先认（拖上去是固定），文件搬运认带 `data-drop` 的元素，编辑页正文另有 `.ed-host` 这一处。 */
 function hitAt(x: number, y: number): { hit: DropHit | null; el: HTMLElement | null } {
   const under = document.elementFromPoint(x, y) as HTMLElement | null;
+  // 暂存区在侧栏里，但落点语义是「存起来」：比侧栏整块的「固定」先认。
+  // 高亮落在指针底下那一块（入口行或卡片），别只框住入口、卡片却不亮。
+  const stage = under?.closest<HTMLElement>('[data-drop-stage]') ?? null;
+  if (stage) return { hit: { stage: true }, el: under?.closest<HTMLElement>('.stage-entry, .stage-shelf') ?? stage };
   // 侧栏整块是「固定」落点：搬文件那条路认 data-drop，这里先认侧栏。
   // 但落在某一行标签自己身上时，那一行还是原来的落点（目录标签收「搬进它的目录」，废纸篓收删除）——
   // 否则往侧栏拖文件再也不会搬进目录了。
@@ -5368,7 +5459,11 @@ function updateHover(x: number, y: number): DropPlan | null {
   if (!dragging) return null;
   paintAgentDrop(x, y);
   const { hit, el } = hitAt(x, y);
-  const plan = resolveDrop(hit, { paneId: dragging.pageId, dir: dragging.dir, paths: dragging.paths }, altHeld);
+  const plan = resolveDrop(
+    hit,
+    { paneId: dragging.pageId, dir: dragging.dir, paths: dragging.paths, staging: dragging.fromStage },
+    altHeld,
+  );
   setDropHover(plan ? el : null);
   const ghost = dragGhost;
   if (ghost) {
@@ -5419,6 +5514,27 @@ function startDrag(pageId: string, name: string, x: number, y: number): void {
   requestAnimationFrame(() => dragGhost?.classList.add('on'));
 }
 
+/**
+ * 从暂存区卡片里拖出：暂存条目没有源面板（可能来自不同目录），
+ * 所以只带路径出去，落点判断按「暂存的这一批」算。
+ */
+function startStageDrag(path: string, x: number, y: number): void {
+  const ref = store.staged.find((item) => item.path === path);
+  if (!ref) return;
+  dragging = { pageId: '', dir: '', names: [baseName(path)], paths: [path], isDir: ref.dir, fromStage: true };
+  peekInspector(true);
+  // 按下之后的头几像素 WebKit 可能已经起了个文字选区：锁住页面并清掉它。
+  document.documentElement.classList.add('drag-lock');
+  window.getSelection()?.removeAllRanges();
+  const row = [...document.querySelectorAll<HTMLElement>('.stage-row')].find((el) => el.dataset.stagePath === path);
+  row?.classList.add('dragging');
+  dragGhost = buildGhost(true, row?.querySelector<HTMLElement>('.stage-ic')?.innerHTML ?? '');
+  const label = dragGhost.querySelector('.tx');
+  if (label) label.textContent = dropLabel(null, 1, altHeld);
+  moveGhost(x, y);
+  requestAnimationFrame(() => dragGhost?.classList.add('on'));
+}
+
 function endDrag(): void {
   paintAgentDrop(null);
   peekInspector(false);
@@ -5439,7 +5555,7 @@ function handOffDrag(): void {
   if (!drag || handOff) return;
   // 搜索结果的真实父目录可能不是面板目录：交出去之后两边都要重列。
   handOff = {
-    dirs: [...new Set([drag.dir, ...drag.paths.map(parentOf)])],
+    dirs: [...new Set([drag.dir, ...drag.paths.map(parentOf)].filter(Boolean))],
     label: t('交给系统 · {action} {n} 项', { action: altHeld ? t('复制') : t('移动'), n: drag.names.length }),
   };
   setDropHover(null);
@@ -5469,6 +5585,11 @@ function autoScroll(x: number, y: number): void {
 }
 
 function dropInto(plan: DropPlan, drag: DragState): void {
+  if (plan.action === 'stage') {
+    // 只记路径：攒的时候不动文件，出栈才走真的复制 / 移动。
+    void stagePaths(drag.paths);
+    return;
+  }
   if (plan.action === 'pin') {
     // 文件夹整批固定；文件一次只钉拖起来那一条，其余的留在列表里不动。
     pinDropped(drag.paths, drag.isDir);
@@ -5488,12 +5609,18 @@ function dropInto(plan: DropPlan, drag: DragState): void {
   }
   if (plan.action === 'trash') {
     const op: OpRequest = { kind: 'trash', paths: drag.paths };
-    void startOp(op, { label: t('移到废纸篓'), sources: drag.paths, op });
+    void startOp(op, { label: t('移到废纸篓'), sources: drag.paths, op, clearsStaged: drag.fromStage ? drag.paths : undefined });
     return;
   }
   const moving = plan.action === 'move';
   const op: OpRequest = { kind: moving ? 'move' : 'copy', sources: drag.paths, destDir: plan.destDir, policy: store.conflict };
-  void startOp(op, { label: moving ? t('移动') : t('复制'), sources: drag.paths, destDir: plan.destDir, op });
+  void startOp(op, {
+    label: moving ? t('移动') : t('复制'),
+    sources: drag.paths,
+    destDir: plan.destDir,
+    op,
+    clearsStaged: drag.fromStage && moving ? drag.paths : undefined,
+  });
 }
 
 function wireDrag(): void {
@@ -5501,6 +5628,13 @@ function wireDrag(): void {
     if (event.button !== 0) return;
     const target = event.target as HTMLElement;
     if (target.closest('input, textarea')) return;
+    // 暂存区里的那条：拖出去按页内拖动同一套（默认移动、按住 ⌥ 复制）。
+    const staged = target.closest<HTMLElement>('.stage-shelf [data-stage-path]');
+    if (staged?.dataset.stagePath && !target.closest('[data-stageremove]')) {
+      press = { pageId: '', name: '', stage: staged.dataset.stagePath, x: event.clientX, y: event.clientY };
+      altHeld = event.altKey;
+      return;
+    }
     const row = target.closest<HTMLElement>('.pane [data-name]');
     const pageId = paneIdOf(row);
     if (!row || !pageId) return;
@@ -5517,7 +5651,8 @@ function wireDrag(): void {
   document.addEventListener('pointermove', (event) => {
     altHeld = event.altKey;
     if (!dragging && press && Math.hypot(event.clientX - press.x, event.clientY - press.y) > 4) {
-      startDrag(press.pageId, press.name, event.clientX, event.clientY);
+      if (press.stage) startStageDrag(press.stage, event.clientX, event.clientY);
+      else startDrag(press.pageId, press.name, event.clientX, event.clientY);
     }
     if (!dragging) return;
     if (handOff) {
@@ -5632,6 +5767,10 @@ function wireFileDrop(): void {
       paintAgentDrop(null);
       const paths = event.paths.length ? event.paths : announced;
       if (!plan || !paths.length) return;
+      if (plan.action === 'stage') {
+        void stagePaths(paths);
+        return;
+      }
       if (plan.action === 'pin') {
         pinDropped(paths);
         return;
@@ -5692,6 +5831,33 @@ function wireUiEvents(): void {
 
   document.addEventListener('click', (event) => {
     const target = event.target as HTMLElement;
+
+    // 暂存区：入口行开 / 关卡片，卡片里的单删与批量按钮。
+    if (target.closest('[data-stagetoggle]')) {
+      toggleStage();
+      return;
+    }
+    const stageRemoveBtn = target.closest<HTMLElement>('[data-stageremove]');
+    if (stageRemoveBtn) {
+      unstagePaths([stageRemoveBtn.dataset.stageremove ?? '']);
+      return;
+    }
+    const stageAct = target.closest<HTMLElement>('[data-stageact]');
+    if (stageAct) {
+      const act = stageAct.dataset.stageact;
+      if (act === 'close') {
+        store.stageOpen = false;
+        renderStage();
+      } else if (act === 'clear') {
+        store.staged = [];
+        store.stageOpen = false;
+        renderStage();
+      } else if (act === 'copy' || act === 'move') {
+        stageOut(act, store.staged.map((item) => item.path));
+      }
+      return;
+    }
+
     const agentMenuBtn = target.closest<HTMLElement>('[data-agentmenu]');
     if (agentMenuBtn) {
       agentMenuAt(agentMenuBtn);

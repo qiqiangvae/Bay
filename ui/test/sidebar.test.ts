@@ -9,6 +9,7 @@ const nodes: Record<string, { innerHTML: string }> = {
   wsdotsrow: { innerHTML: '' },
   wsdots: { innerHTML: '' },
   sbpeekscroll: { innerHTML: '' },
+  stage: { innerHTML: '' },
 };
 vi.stubGlobal('window', {
   matchMedia: () => ({ matches: false, addEventListener() {} }),
@@ -588,5 +589,38 @@ describe('侧栏里的固定文件（固定住的编辑页）', () => {
     expect(html).toContain(`data-renpin="${id}"`);
     expect(html).toContain('value="半截名字"');
     state.hooks.pinRename = () => undefined;
+  });
+});
+
+describe('暂存区', () => {
+  it('空的时候只有一行入口与提示，不画列表', () => {
+    state.store.staged = [];
+    state.store.stageOpen = false;
+    sidebar.renderStage();
+    const html = nodes.stage.innerHTML;
+    expect(html).toContain('data-stagetoggle');
+    expect(html).toContain('拖文件到这里');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).not.toContain('data-stage-path');
+  });
+
+  it('有条目又展开时：条数、每条路径、三枚批量按钮与拖出说明', () => {
+    state.store.staged = [
+      { path: '/Users/test/报告.html', dir: false },
+      { path: '/Users/test/素材', dir: true },
+    ];
+    state.store.stageOpen = true;
+    sidebar.renderStage();
+    const html = nodes.stage.innerHTML;
+    expect(html).toContain('aria-expanded="true"');
+    expect(html).toContain('data-stage-path="/Users/test/报告.html"');
+    expect(html).toContain('data-stage-path="/Users/test/素材"');
+    expect(html).toContain('data-stageact="copy"');
+    expect(html).toContain('data-stageact="move"');
+    expect(html).toContain('data-stageact="clear"');
+    expect(html).toContain('拖出＝移动');
+    // 收尾：别把暂存区留给后面的用例
+    state.store.staged = [];
+    state.store.stageOpen = false;
   });
 });

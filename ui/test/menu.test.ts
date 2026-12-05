@@ -86,6 +86,12 @@ function submenu(nodes: MenuNode[], label: string): MenuNode[] {
 }
 
 describe('行菜单', () => {
+  it('选中项能整批存进暂存区；非目录页不给', () => {
+    expect(labels(rowMenu(ctx({ lead: entry('a.txt') })))).toContain('存储到暂存区');
+    expect(labels(rowMenu(ctx({ lead: entry('a.txt'), sel: 3 })))).toContain('存储 3 项到暂存区');
+    expect(labels(rowMenu(ctx({ lead: entry('a.txt'), page: page({ kind: 'settings' }) })))).not.toContain('存储到暂存区');
+  });
+
   it('只有一个面板时没有复制/移动，末组是废纸篓', () => {
     const text = labels(rowMenu(ctx({ lead: entry('a.txt') })));
     expect(text[0]).toBe('打开');

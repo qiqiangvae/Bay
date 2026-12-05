@@ -420,6 +420,37 @@ describe('state.json', () => {
 });
 
 
+describe('暂存区', () => {
+  it('加：同路径只留一条，顺序按添加先后', () => {
+    const first = state.stageAdd([], [
+      { path: '/a', dir: false },
+      { path: '/b', dir: true },
+    ]);
+    expect(first.list).toEqual([
+      { path: '/a', dir: false },
+      { path: '/b', dir: true },
+    ]);
+    const again = state.stageAdd(first.list, [
+      { path: '/a', dir: false },
+      { path: '/c', dir: false },
+    ]);
+    expect(again.list.map((item) => item.path)).toEqual(['/a', '/b', '/c']);
+    expect(again.added).toEqual([{ path: '/c', dir: false }]);
+    // 一条都没进去就返回原数组：调用方据此知道不用重画。
+    expect(state.stageAdd(first.list, [{ path: '/a', dir: false }]).list).toBe(first.list);
+  });
+
+  it('删：不存在的忽略；空清单原样返回', () => {
+    const list = [
+      { path: '/a', dir: false },
+      { path: '/b', dir: true },
+    ];
+    expect(state.stageRemove(list, ['/b', '/zzz'])).toEqual([{ path: '/a', dir: false }]);
+    expect(state.stageRemove(list, [])).toBe(list);
+    expect(state.stageRemove(list, ['/a', '/b'])).toEqual([]);
+  });
+});
+
 describe('固定标签的持久化', () => {
   it('keeps fixed path and name, and drops them on temp pages', () => {
     const ok = restore({

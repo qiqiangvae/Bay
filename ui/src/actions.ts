@@ -37,6 +37,7 @@ export type ActionId =
   | 'editText'
   | 'copyFiles'
   | 'cutFiles'
+  | 'stageFiles'
   | 'paste'
   | 'compress'
   | 'extract'
@@ -276,6 +277,12 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     label: () => t('剪切'),
     menuLabel: (c) => plural(c.sel, t('剪切'), t('剪切 {n} 项', { n: c.sel })),
     hint: '⌘X',
+    enabled: (c) => onDir(c) && c.sel > 0,
+  },
+  // 暂存区：只记路径，不搬文件；不做快捷键，入口是右键菜单与拖进去。
+  stageFiles: {
+    label: () => t('存储到暂存区'),
+    menuLabel: (c) => plural(c.sel, t('存储到暂存区'), t('存储 {n} 项到暂存区', { n: c.sel })),
     enabled: (c) => onDir(c) && c.sel > 0,
   },
   // 搜索态不是某个目录的视图：粘贴与新建的落点目录不明确，两项都不出现。

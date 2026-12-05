@@ -284,7 +284,14 @@ export type Store = {
   clipboard: Clipboard | null;
   /** 系统剪贴板里现在有哪些文件（后台轮询推送）；不持久化。 */
   systemClip: SystemClip;
+  /** 暂存区：只记路径引用（外加画图标用的目录标记）；不持久化，退出即空。 */
+  staged: StagedRef[];
+  /** 暂存区的浮层卡片展开着没有；运行期状态，不持久化。 */
+  stageOpen: boolean;
 };
+
+/** 暂存区里的一条：路径，加上「是不是目录」——只用来挑图标，不参与任何文件操作。 */
+export type StagedRef = { path: string; dir: boolean };
 
 /** 记忆目录：hits 是去过几次，at 是最近一次（毫秒）。 */
 export type VisitedDir = { path: string; hits: number; at: number };
@@ -394,7 +401,27 @@ export const store: Store = {
   lastVersion: '',
   clipboard: null,
   systemClip: null,
+  staged: [],
+  stageOpen: false,
 };
+
+/** 加进暂存区：同路径只留第一条，顺序按添加先后；返回新列表与真正加进去的那些。 */
+export function stageAdd(list: StagedRef[], add: StagedRef[]): { list: StagedRef[]; added: StagedRef[] } {
+  const seen = new Set(list.map((item) => item.path));
+  const added: StagedRef[] = [];
+  for (const item of add) {
+    if (seen.has(item.path)) continue;
+    seen.add(item.path);
+    added.push(item);
+  }
+  return { list: added.length ? [...list, ...added] : list, added };
+}
+
+/** 从暂存区删掉这些路径；不在列表里的直接忽略。 */
+export function stageRemove(list: StagedRef[], paths: string[]): StagedRef[] {
+  const drop = new Set(paths);
+  return drop.size ? list.filter((item) => !drop.has(item.path)) : list;
+}
 
 /**
  * 记一次访问：同一目录只留一条，次数 +1、时间刷新；满了就按「次数 × 新近」丢掉尾部。

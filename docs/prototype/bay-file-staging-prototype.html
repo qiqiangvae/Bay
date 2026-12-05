@@ -1,0 +1,915 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 文件暂存区（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{min-height:100%}
+body{
+  margin:0;padding:18px 22px 30px;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1200px 700px at 10% 6%,#2f3d58 0%,transparent 58%),
+    radial-gradient(900px 600px at 92% 94%,#4b2c4e 0%,transparent 62%),
+    linear-gradient(155deg,#12161d,#20262f 55%,#171a20);
+}
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --sidebar:#eeeef0; --list:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#1f8f81; --accent-sel:#17786c; --danger:#d70015;
+  --chip:rgba(0,0,0,.055); --accent-soft:rgba(31,143,129,.13);
+  --tint-blue:rgba(10,108,255,.10);
+  --float:#fff; --rim:rgba(0,0,0,.10);
+  --sh-pop:0 1px 2px -1px rgba(0,0,0,.18),0 9px 22px -8px rgba(0,0,0,.26);
+  --sh-toast:0 2px 6px -2px rgba(0,0,0,.18),0 12px 30px -10px rgba(0,0,0,.26);
+  --ease:cubic-bezier(.2,.9,.3,1); --d1:110ms; --d2:160ms;
+  --shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4);
+  --cols:minmax(0,1fr) 106px 76px;
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --sidebar:#262628; --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#3fb6a8; --accent-sel:#17786c; --danger:#ff6961;
+  --chip:rgba(255,255,255,.09); --accent-soft:rgba(63,182,168,.2);
+  --tint-blue:rgba(10,132,255,.20);
+  --float:#2c2c2e; --rim:rgba(255,255,255,.13);
+  --sh-pop:0 1px 2px -1px rgba(0,0,0,.5),0 8px 20px -8px rgba(0,0,0,.5);
+  --sh-toast:0 2px 6px -2px rgba(0,0,0,.5),0 12px 30px -10px rgba(0,0,0,.5);
+  --shadow:0 30px 70px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+}
+.shell{width:min(100%,1240px);margin:0 auto;display:flex;flex-direction:column;gap:13px}
+.top{display:flex;align-items:flex-end;gap:12px;color:#fff;flex-wrap:wrap}
+.top h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.2px}
+.top p{margin:0;font-size:12px;line-height:1.65;color:rgba(255,255,255,.62);max-width:760px}
+.top .sp{margin-left:auto}
+.tbtn{height:26px;padding:0 10px;border:.5px solid rgba(255,255,255,.22);border-radius:7px;background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:12px;cursor:pointer}
+.tbtn:hover{background:rgba(255,255,255,.16)}
+.tbtn.on{background:#fff;color:#12161d;border-color:#fff;font-weight:600}
+.ctl{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.ctl .lab{font-size:11px;color:rgba(255,255,255,.45);letter-spacing:.5px;margin:0 2px 0 8px}
+.ctl .lab:first-child{margin-left:0}
+.keys{display:flex;gap:10px;flex-wrap:wrap;color:rgba(255,255,255,.55);font-size:11.5px;align-items:center}
+kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;border-radius:4px;background:rgba(255,255,255,.1);border:.5px solid rgba(255,255,255,.16);color:#fff}
+.g{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+
+/* ====== 窗口 ====== */
+.win{display:flex;flex-direction:column;height:640px;border-radius:11px;overflow:hidden;background:var(--bg);box-shadow:var(--shadow);position:relative}
+.wtb{height:38px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:.5px solid var(--line);color:var(--dim);font-size:12px;background:var(--bg-z,transparent)}
+.wtb .lights{display:flex;gap:7px;margin-right:6px}
+.l{width:11px;height:11px;border-radius:50%}
+.l.r{background:#ff5f57}.l.y{background:#febc2e}.l.g{background:#28c840}
+.wtb .wname{color:var(--text)}
+.wtb .sep{width:.5px;height:15px;background:var(--line)}
+.body{flex:1;min-height:0;display:flex}
+
+/* ====== 侧栏 ====== */
+.sidebar{width:246px;flex:none;display:flex;flex-direction:column;background:var(--sidebar);border-right:.5px solid var(--line);min-width:0;position:relative}
+.sb-top{flex:none;padding:0 12px 8px}
+.lights2{height:48px;display:flex;align-items:center;gap:8px;padding-left:2px}
+.app-name{margin-left:4px;font-size:12px;font-weight:600;letter-spacing:.2px;opacity:.7}
+.sb-toggle{margin-left:auto;width:28px;height:26px;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);cursor:default;padding:0}
+.sb-toggle:hover{background:var(--hover);color:var(--text)}
+.wsrow{display:flex;align-items:center;gap:6px;height:32px}
+.ws-title{display:flex;align-items:center;gap:8px;flex:1;min-width:0;height:32px;padding:0 8px;border:0;border-radius:8px;background:transparent;color:var(--text);font-size:14px;font-weight:600;cursor:default}
+.ws-title:hover{background:var(--hover)}
+.ws-name{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-chev{margin-left:auto;color:var(--dim)}
+.sbsearch{margin:2px 0 8px;height:26px;width:100%;display:flex;align-items:center;gap:6px;padding:0 8px;border:0;border-radius:6px;background:var(--chip);color:var(--dim);font:inherit;font-size:12px;cursor:default}
+.sbsearch kbd{margin-left:auto;color:var(--dim);background:transparent;border-color:transparent}
+.sb-scroll{flex:1;min-height:0;overflow:auto;padding:0 10px 10px}
+.tabzone{display:flex;flex-direction:column;gap:2px}
+.tabzone+.tabzone{margin-top:12px}
+.page-item{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border-radius:8px;font-size:13px;min-width:0;position:relative;cursor:default}
+.page-item:hover{background:var(--hover)}
+.page-item .pin{margin-left:auto;color:var(--dim);opacity:.5}
+.page-item.focused{background-image:linear-gradient(var(--accent-soft),var(--accent-soft));box-shadow:inset 2.5px 0 0 var(--accent)}
+.page-item.focused .pg{color:var(--accent)}
+.page-item .nm{flex:1;min-width:0;display:flex;align-items:center;gap:3px;overflow:hidden}
+.page-item .pn{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.page-item .g{color:var(--dim)}
+.page-add{display:flex;align-items:center;gap:8px;width:100%;height:32px;margin-top:8px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:var(--text);opacity:.8;font:inherit;font-size:13px;text-align:left;cursor:default}
+.page-add:hover{opacity:1;background:var(--hover)}
+.page-add .g{color:var(--accent)}
+.page-add kbd{margin-left:auto;color:var(--dim);border:.5px solid var(--line);background:transparent;font-size:11px}
+
+/* ====== 暂存区 ====== */
+.sb-stage{flex:none;border-top:.5px solid var(--line);padding:5px 10px 7px;position:relative;transition:background-color var(--d1) var(--ease),box-shadow var(--d1) var(--ease)}
+.sb-stage.over{background:var(--accent-soft);box-shadow:inset 0 0 0 1.5px var(--accent);border-radius:8px}
+.sb-stage.over .stage-head,.sb-stage.over .stage-body{opacity:.3}
+.sb-stage.over .stage-hint{visibility:hidden}
+.sb-stage.over::after{content:"放入暂存区";position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);font-size:11px;font-weight:600;color:var(--accent);background:var(--bg);padding:2px 8px;border-radius:5px;box-shadow:inset 0 0 0 .5px var(--accent-soft);pointer-events:none}
+.stage-head{display:flex;align-items:center;gap:6px;height:26px;padding:0 4px;border-radius:6px;cursor:default}
+.stage-head:hover{background:var(--hover)}
+.stage-title{font-size:11.5px;font-weight:600;letter-spacing:.3px;color:var(--dim)}
+.stage-count{font-size:11px;color:var(--dim);font-variant-numeric:tabular-nums}
+.stage-hint{font-size:11px;color:var(--dim);opacity:.75;margin-left:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.stage-acts{margin-left:auto;display:flex;align-items:center;gap:1px}
+.stage-btn{width:22px;height:22px;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);cursor:default;padding:0;opacity:.75}
+.stage-btn:hover{background:var(--chip);color:var(--text);opacity:1}
+.stage-btn .g{width:14px;height:14px}
+.stage-btn:disabled{opacity:.3}
+.stage-chev .g{width:13px;height:13px;transition:transform var(--d2) var(--ease)}
+.sb-stage.closed .stage-chev .g{transform:rotate(-90deg)}
+.stage-body{margin-top:2px;max-height:170px;overflow:auto}
+.sb-stage.closed .stage-body,.sb-stage.closed .stage-hint{display:none}
+.stage-row{display:flex;align-items:center;gap:7px;height:28px;padding:0 4px 0 6px;border-radius:6px;font-size:12.5px;cursor:default;position:relative}
+.stage-row:hover{background:var(--hover)}
+.stage-row.dragging{opacity:.45}
+.stage-row .g{width:15px;height:15px;color:var(--dim)}
+.stage-row .sn{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.stage-row .sp{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim);font-size:11px;opacity:.8}
+.stage-x{position:absolute;right:3px;top:50%;transform:translateY(-50%);width:18px;height:18px;display:grid;place-items:center;border:0;border-radius:4px;background:transparent;color:var(--dim);font-size:12px;line-height:1;cursor:default;opacity:0;pointer-events:none;transition:opacity var(--d1) var(--ease)}
+.stage-row:hover .stage-x{opacity:.7;pointer-events:auto}
+.stage-x:hover{opacity:1;background:var(--chip);color:var(--text)}
+.stage-row .sn,.stage-row .sp{padding-right:2px}
+.stage-row:hover .sp{opacity:0}
+@keyframes flash-row{0%{box-shadow:inset 0 0 0 999px var(--accent-soft)}100%{box-shadow:inset 0 0 0 999px transparent}}
+.stage-row.flash{animation:flash-row .8s ease-out}
+.stage-empty{padding:7px 6px 4px;font-size:11.5px;color:var(--dim);opacity:.75}
+.stage-empty b{font-weight:600;opacity:.95}
+
+/* ====== 浮层形态 ====== */
+.win.float .sb-stage .stage-body,
+.win.float .sb-stage .stage-acts { display: none; }
+.stage-pop { display: none; margin-left: auto; width: 22px; height: 22px; place-items: center; color: var(--dim) }
+.win.float .stage-pop { display: grid; }
+.stage-pop .g { width: 14px; height: 14px; transition: transform var(--d2) var(--ease) }
+.win.float .sb-stage.open .stage-pop .g { transform: rotate(180deg) }
+.win.float .sb-stage.open .stage-head { background: var(--accent-soft) }
+.shelf { position: absolute; left: 7px; right: 7px; bottom: 88px; z-index: 14; max-height: 56%; display: none; flex-direction: column;
+  background: var(--float); border: .5px solid var(--rim); border-radius: 12px; overflow: hidden;
+  box-shadow: 0 2px 6px -2px rgba(0,0,0,.2), 0 24px 60px -20px rgba(0,0,0,.35);
+  animation: shelfIn var(--d2) var(--ease) }
+@keyframes shelfIn { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
+.shelf.on { display: flex }
+.shelf-head { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 8px 0 12px; border-bottom: .5px solid var(--line) }
+.shelf-head .stage-title { font-size: 12px }
+.shelf-acts { margin-left: auto; display: flex; gap: 1px }
+.shelf-body { display: flex; flex-direction: column; gap: 3px; padding: 5px; min-height: 0; overflow: auto }
+.shelf-empty { grid-column: 1 / -1; display: grid; place-items: center; height: 72px; border: 1px dashed var(--line); border-radius: 8px; color: var(--dim); font-size: 11.5px }
+.shelf-chip { position: relative; flex: none; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px; border-radius: 7px; background: var(--hover); min-width: 0; cursor: default }
+.shelf-chip:hover { background: var(--chip) }
+.shelf-chip .ic { width: 16px; height: 16px; flex: none; color: var(--dim) }
+.shelf-chip .meta { min-width: 0; display: flex; flex-direction: column; gap: 1px }
+.shelf-chip .sn { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12.5px; font-weight: 500 }
+.shelf-chip .sp { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; color: var(--dim) }
+.shelf-chip .cx { position: absolute; right: 3px; top: 3px; width: 16px; height: 16px; display: grid; place-items: center; border: 0; border-radius: 4px; background: var(--float); color: var(--dim); font-size: 11px; line-height: 1; cursor: default; opacity: 0; pointer-events: none }
+.shelf-chip:hover .cx { opacity: .85; pointer-events: auto }
+.shelf-chip .cx:hover { opacity: 1; background: var(--chip); color: var(--text) }
+.shelf-chip.dragging { opacity: .4 }
+.shelf-chip.flash { animation: flash-row .8s ease-out }
+.shelf-foot { padding: 0 12px 8px; font-size: 10.5px; color: var(--dim); opacity: .8 }
+
+/* ====== 底栏 ====== */
+.ws-switch{flex:none;display:flex;align-items:center;padding:10px 12px;border-top:.5px solid var(--line)}
+.ws-side{flex:1 1 0;min-width:20px;display:flex;align-items:center}
+.gear-side{justify-content:flex-end;gap:4px}
+.space-gear{width:28px;height:26px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);cursor:default;padding:0}
+.space-gear:hover{background:var(--hover);color:var(--text)}
+.space-gear .g{width:18px;height:18px}
+
+/* ====== 主区 ====== */
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.wtoolbar{height:38px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:.5px solid var(--line);color:var(--dim);font-size:12px}
+.wtoolbar .sep{width:.5px;height:15px;background:var(--line)}
+.wtoolbar .gbtn{width:26px;height:26px;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);cursor:default}
+.wtoolbar .gbtn:hover{background:var(--hover);color:var(--text)}
+.wtoolbar .note{margin-left:auto;font-size:11px;color:var(--dim);opacity:.8}
+.panes{flex:1;min-height:0;display:flex;gap:8px;padding:8px}
+.pane{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--list);border:.5px solid var(--line);border-radius:9px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.06);transition:box-shadow var(--d1) var(--ease),opacity var(--d1) var(--ease)}
+.pane.focus{box-shadow:0 0 0 2px var(--accent),0 1px 3px rgba(0,0,0,.12)}
+.pane.over{box-shadow:0 0 0 2px var(--accent),inset 0 0 0 999px var(--accent-soft)}
+.phead{height:30px;flex:none;display:flex;align-items:center;gap:6px;padding:0 9px;border-bottom:.5px solid var(--line);font-size:12px;color:var(--dim)}
+.phead .path{color:var(--text);font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.phead .r{margin-left:auto;opacity:.7}
+.thead{height:23px;flex:none;display:grid;grid-template-columns:var(--cols);align-items:center;background:var(--bg-head);border-bottom:.5px solid var(--line);color:var(--dim);font-size:11px}
+.thead>div{padding-left:8px}
+.thead>div:last-child{text-align:right;padding-right:8px}
+.rows{flex:1;min-height:0;overflow:auto}
+.row{display:grid;grid-template-columns:var(--cols);height:28px;align-items:center;font-size:12.5px;cursor:default;user-select:none}
+.row>div{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-left:8px;display:flex;align-items:center;gap:6px}
+.row .c-size{justify-content:flex-end;text-align:right;padding-right:8px;font-variant-numeric:tabular-nums;color:var(--dim)}
+.row .c-date{justify-content:flex-end;text-align:right;padding-right:8px;color:var(--dim);font-variant-numeric:tabular-nums;font-size:12px}
+.row:hover{background:var(--hover)}
+.row.sel,.row.sel:hover{background:var(--accent-sel);color:#fff}
+.row.sel .c-size,.row.sel .c-date{color:rgba(255,255,255,.85)}
+.row .ico{width:15px;height:15px;flex:none;color:var(--dim)}
+.row.sel .ico{color:#fff}
+.row.dragging{opacity:.4}
+.status{height:22px;flex:none;display:flex;align-items:center;gap:14px;padding:0 12px;border-top:.5px solid var(--line);font-size:11px;color:var(--dim);background:var(--bg)}
+.status .right{margin-left:auto;display:flex;gap:12px}
+
+/* ====== 菜单 ====== */
+.menu{position:fixed;z-index:30;min-width:242px;padding:5px;border-radius:9px;background:var(--float);color:var(--text);border:.5px solid var(--rim);box-shadow:var(--sh-pop);font-size:12.5px;display:none}
+.menu.on{display:block}
+.menu .mi{display:flex;align-items:center;gap:9px;height:25px;padding:0 8px;border-radius:5px;white-space:nowrap;cursor:default}
+.menu .mi:hover{background:var(--hover)}
+.menu .mi .hk{margin-left:auto;color:var(--dim);font-size:11px;padding-left:18px}
+.menu .mi.new{background:var(--accent-soft)}
+.menu .mi.new .g{color:var(--accent)}
+.menu .mi .badge{font-size:9.5px;font-weight:600;color:#fff;background:var(--accent);border-radius:4px;padding:1px 4px;margin-left:2px}
+.menu .mi.danger{color:var(--danger)}
+.menu .sep{height:.5px;background:var(--line);margin:4px 6px}
+.menu .mi .g{width:14px;height:14px;color:var(--dim)}
+
+/* ====== toast ====== */
+.toast{position:fixed;left:50%;bottom:26px;transform:translate(-50%,14px);display:flex;align-items:center;gap:12px;padding:9px 14px;border-radius:10px;background:rgba(28,28,30,.94);color:#fff;font-size:12.5px;box-shadow:var(--sh-toast);opacity:0;pointer-events:none;transition:opacity .16s,transform .16s;z-index:40}
+.toast.on{opacity:1;transform:translate(-50%,0)}
+.toast kbd{background:rgba(255,255,255,.16);border-color:transparent;color:#fff}
+
+/* ====== 说明区 ====== */
+.grid{display:grid;grid-template-columns:1.06fr .94fr;gap:14px;align-items:start}
+@media(max-width:980px){.grid{grid-template-columns:1fr}}
+.card{background:rgba(255,255,255,.055);border:.5px solid rgba(255,255,255,.13);border-radius:10px;padding:13px 15px;color:rgba(255,255,255,.72)}
+.card h2{margin:0 0 9px;font-size:12.5px;font-weight:600;color:#fff}
+.card h3{margin:12px 0 5px;font-size:11.5px;font-weight:600;color:rgba(255,255,255,.9)}
+.card p{margin:0 0 8px;font-size:11.5px;line-height:1.8}
+.card table{width:100%;border-collapse:collapse;font-size:11.5px}
+.card th{text-align:left;font-weight:600;color:rgba(255,255,255,.55);font-size:11px;padding:0 0 6px}
+.card td{padding:5px 0;border-top:.5px solid rgba(255,255,255,.09);vertical-align:top;line-height:1.65}
+.card td:first-child{color:rgba(255,255,255,.9);white-space:nowrap;padding-right:12px}
+.card code{font:10.5px/1.7 ui-monospace,SFMono-Regular,Menlo,monospace;padding:1px 4px;border-radius:3px;background:rgba(255,255,255,.1);color:rgba(255,255,255,.85)}
+.card ul{margin:0;padding-left:16px;font-size:11.5px;line-height:1.85}
+.card li::marker{color:rgba(255,255,255,.35)}
+.card li b{color:rgba(255,255,255,.92);font-weight:600}
+.card .q{color:#ffd479}
+.card .ok{color:#7fe0b0}
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <div class="top">
+    <h1>Bay · 文件暂存区</h1>
+    <p>跨多个目录把文件攒成一批，最后一起搬走。暂存区只记路径引用，攒的时候不动任何文件；只在本次运行里活着，所有工作区共用这一份。两种形态可切：贴在侧栏底部，或在侧栏里浮起一张卡片。</p>
+    <span class="sp"></span>
+    <div class="ctl">
+      <span class="lab">主题</span>
+      <button class="tbtn on" id="thLight">亮色</button>
+      <button class="tbtn" id="thDark">暗色</button>
+      <span class="lab">状态</span>
+      <button class="tbtn" data-state="empty">空</button>
+      <button class="tbtn on" data-state="three">3 项</button>
+      <button class="tbtn" data-state="many">8 项（滚动）</button>
+      <button class="tbtn" data-state="closed">收起</button>
+      <span class="lab">形态</span>
+      <button class="tbtn on" data-form="dock">侧栏内</button>
+      <button class="tbtn" data-form="shelf">浮层</button>
+    </div>
+  </div>
+
+  <div class="win" id="win">
+    <div class="wtb">
+      <div class="lights"><i class="l r"></i><i class="l y"></i><i class="l g"></i></div>
+      <span class="wname">Bay</span>
+      <span class="sep"></span>
+      <span id="wtbInfo">工作区「Bay」· 2 面板</span>
+      <span class="note"></span>
+    </div>
+    <div class="body">
+
+      <aside class="sidebar">
+        <div class="sb-top">
+          <div class="lights2"><span class="app-name">Bay</span><button class="sb-toggle" data-tip="收起侧栏 ⌘S" aria-label="收起侧栏"><svg class="g" viewBox="0 0 16 16"><path d="M1.9 3.9h9.7"/><path d="M1.9 8h6.8"/><path d="M1.9 12.1h9.7"/><path d="M13.8 4.1 10.9 8l2.9 3.9"/></svg></button></div>
+          <div class="wsrow">
+            <button class="ws-title">
+              <span class="ws-name">Bay</span>
+              <span class="ws-chev"><svg class="g" viewBox="0 0 16 16"><path d="M3.6 6 8 10.4 12.4 6"/></svg></span>
+            </button>
+          </div>
+          <button class="sbsearch"><svg class="g" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg><span>搜索</span><kbd>⇧⇧</kbd></button>
+        </div>
+
+        <div class="sb-scroll" id="sbnav">
+          <div class="tabzone">
+            <div class="page-item"><svg class="g" viewBox="0 0 16 16"><path d="M4.9 11.6h6.6a2.3 2.3 0 0 0 .3-4.6 3.1 3.1 0 0 0-6-.8 2.4 2.4 0 0 0-.9 5.4Z"/></svg><span class="nm"><span class="pn">iCloud 云盘</span></span><span class="pin"><svg class="g" viewBox="0 0 16 16"><path d="M5.6 2.6h4.8v1.9l-1 1v2.4l1.7 2.1H3.9l1.7-2.1V5.5l-1-1z"/><path d="M8 9.9v3.5"/></svg></span></div>
+            <div class="page-item"><svg class="g" viewBox="0 0 16 16"><path d="M2.6 7.6 8 2.8l5.4 4.8"/><path d="M4.2 7v6h7.6V7"/></svg><span class="nm"><span class="pn">主目录</span></span><span class="pin"><svg class="g" viewBox="0 0 16 16"><path d="M5.6 2.6h4.8v1.9l-1 1v2.4l1.7 2.1H3.9l1.7-2.1V5.5l-1-1z"/><path d="M8 9.9v3.5"/></svg></span></div>
+            <div class="page-item"><svg class="g" viewBox="0 0 16 16"><rect x="2" y="4.2" width="12" height="7.6" rx="1.8"/><circle cx="11.2" cy="8" r="1"/></svg><span class="nm"><span class="pn">硬盘与卷</span></span><span class="pin"><svg class="g" viewBox="0 0 16 16"><path d="M5.6 2.6h4.8v1.9l-1 1v2.4l1.7 2.1H3.9l1.7-2.1V5.5l-1-1z"/><path d="M8 9.9v3.5"/></svg></span></div>
+          </div>
+          <div class="tabzone">
+            <div class="page-item focused"><svg class="g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg><span class="nm"><span class="pn">项目/bay</span></span></div>
+            <div class="page-item"><svg class="g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg><span class="nm"><span class="pn">归档</span></span></div>
+          </div>
+          <button class="page-add"><svg class="g" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg><span class="nm">新建面板区</span><kbd>⌘T</kbd></button>
+        </div>
+
+        <!-- ===== 暂存区 ===== -->
+        <div class="sb-stage" id="stage">
+          <div class="stage-head" id="stageHead">
+            <span class="stage-title">暂存区</span>
+            <span class="stage-count" id="stageCount"></span>
+            <span class="stage-hint" id="stageHint">拖文件到这里</span>
+            <span class="stage-pop" id="stagePop" aria-hidden="true"><svg class="g" viewBox="0 0 16 16"><path d="M3.6 10 8 5.6 12.4 10"/></svg></span>
+            <span class="stage-acts" id="stageActs">
+              <button class="stage-btn" data-stage-act="copy" title="复制全部到当前面板" aria-label="复制全部到当前面板"><svg class="g" viewBox="0 0 16 16"><rect x="5.4" y="2.6" width="8" height="8" rx="1.4"/><path d="M10.6 13.4H3.6a1 1 0 0 1-1-1V5.4"/></svg></button>
+              <button class="stage-btn" data-stage-act="move" title="移动全部到当前面板" aria-label="移动全部到当前面板"><svg class="g" viewBox="0 0 16 16"><path d="M1.8 8h5.6M5.2 5.7 7.5 8l-2.3 2.3"/><rect x="9" y="3.2" width="5.2" height="9.6" rx="1.4"/></svg></button>
+              <button class="stage-btn stage-chev" data-stage-act="toggle" title="收起暂存区" aria-label="收起暂存区"><svg class="g" viewBox="0 0 16 16"><path d="M3.6 6 8 10.4 12.4 6"/></svg></button>
+            </span>
+          </div>
+          <div class="stage-body" id="stageBody"></div>
+        </div>
+
+        <div class="ws-switch">
+          <span class="ws-side gear-side">
+            <button class="space-gear" title="切换到暗色"><svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M12.5 3.5l-1.1 1.1M4.6 11.4l-1.1 1.1"/></svg></button>
+            <button class="space-gear" title="隐藏工具栏与状态栏"><svg class="g" viewBox="0 0 16 16"><rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M1.9 5.9h12.2M1.9 10.1h12.2"/></svg></button>
+            <button class="space-gear" title="会话 ⌘⇧A"><svg class="g" viewBox="0 0 16 16"><path d="M3.4 3.2h9.2a1.5 1.5 0 0 1 1.5 1.5v4.6a1.5 1.5 0 0 1-1.5 1.5H7.9L4.7 13.2v-2.4H3.4a1.5 1.5 0 0 1-1.5-1.5V4.7a1.5 1.5 0 0 1 1.5-1.5Z"/><path d="M4.9 5.9h6.2M4.9 8.1h4"/></svg></button>
+            <button class="space-gear" title="帮助"><svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.4"/><path d="M6.35 6.4a1.7 1.7 0 0 1 3.3.5c0 1.2-1.65 1.35-1.65 2.3"/><circle cx="8" cy="11.4" r=".7" fill="currentColor" stroke="none"/></svg></button>
+            <button class="space-gear" title="设置 ⌘,"><svg class="g" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M13.20 6.97 14.96 7.25 14.96 8.75 13.20 9.03 12.41 10.94 13.45 12.39 12.39 13.45 10.94 12.41 9.03 13.20 8.75 14.96 7.25 14.96 6.97 13.20 5.06 12.41 3.61 13.45 2.55 12.39 3.59 10.94 2.80 9.03 1.04 8.75 1.04 7.25 2.80 6.97 3.59 5.06 2.55 3.61 3.61 2.55 5.06 3.59 6.97 2.80 7.25 1.04 8.75 1.04 9.03 2.80 10.94 3.59 12.39 2.55 13.45 3.61 12.41 5.06Z M10.6 8A2.6 2.6 0 1 0 5.4 8A2.6 2.6 0 1 0 10.6 8Z"/></svg></button>
+          </span>
+        </div>
+
+      <!-- ===== 浮层形态：从侧栏右缘弹出来的卡片 ===== -->
+      <div class="shelf" id="shelf">
+        <div class="shelf-head">
+          <span class="stage-title">暂存区</span>
+          <span class="stage-count" id="shelfCount"></span>
+          <span class="shelf-acts">
+            <button class="stage-btn" data-shelf-act="copy" title="复制全部到当前面板" aria-label="复制全部到当前面板"><svg class="g" viewBox="0 0 16 16"><rect x="5.4" y="2.6" width="8" height="8" rx="1.4"/><path d="M10.6 13.4H3.6a1 1 0 0 1-1-1V5.4"/></svg></button>
+            <button class="stage-btn" data-shelf-act="move" title="移动全部到当前面板" aria-label="移动全部到当前面板"><svg class="g" viewBox="0 0 16 16"><path d="M1.8 8h5.6M5.2 5.7 7.5 8l-2.3 2.3"/><rect x="9" y="3.2" width="5.2" height="9.6" rx="1.4"/></svg></button>
+            <button class="stage-btn" data-shelf-act="close" title="收起浮层" aria-label="收起浮层"><svg class="g" viewBox="0 0 16 16"><path d="M4.9 4.9 11.1 11.1M11.1 4.9 4.9 11.1"/></svg></button>
+          </span>
+        </div>
+        <div class="shelf-body" id="shelfBody"></div>
+        <div class="shelf-foot" id="shelfFoot">拖出＝移动，按住 ⌥＝复制</div>
+      </div>
+      </aside>
+
+      <section class="main">
+        <div class="wtoolbar">
+          <button class="gbtn" title="后退"><svg class="g" viewBox="0 0 16 16"><path d="M10 3.4 5.2 8l4.8 4.6"/></svg></button>
+          <button class="gbtn" title="前进"><svg class="g" viewBox="0 0 16 16"><path d="M6 3.4 10.8 8 6 12.6"/></svg></button>
+          <button class="gbtn" title="刷新"><svg class="g" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.6-3.7"/><path d="M13 2.8v2.6h-2.6"/></svg></button>
+          <span class="sep"></span>
+          <button class="gbtn" title="右侧分栏 ⌘D"><svg class="g" viewBox="0 0 16 16"><rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M8 3.1v9.8"/><path d="M11.05 6.8v2.4M9.85 8h2.4"/></svg></button>
+          <button class="gbtn" title="下方分栏 ⌘⇧D"><svg class="g" viewBox="0 0 16 16"><rect x="3.1" y="1.9" width="9.8" height="12.2" rx="1.7"/><path d="M3.1 8h9.8"/><path d="M6.8 11.05h2.4M8 9.85v2.4"/></svg></button>
+          <span class="note">原型：拖行到暂存区 / 从暂存区拖到面板 / 右键看菜单</span>
+        </div>
+
+        <div class="panes" id="panes">
+          <div class="pane focus" data-pane="a">
+            <div class="phead"><span class="path">~/项目/bay</span><span class="r">4 项</span></div>
+            <div class="thead"><div>名称</div><div>大小</div><div>修改</div></div>
+            <div class="rows" id="rowsA"></div>
+          </div>
+          <div class="pane" data-pane="b">
+            <div class="phead"><span class="path">~/归档</span><span class="r">3 项</span></div>
+            <div class="thead"><div>名称</div><div>大小</div><div>修改</div></div>
+            <div class="rows" id="rowsB"></div>
+          </div>
+        </div>
+
+        <div class="status">
+          <span class="identity">~/项目/bay</span>
+          <span id="stStatus">4 项</span>
+          <span class="right"><span>Bay</span><span>2 面板 · 暂存 3 项</span></span>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>已经定下的</h2>
+      <table>
+        <tr><th>问题</th><th>结论</th></tr>
+        <tr><td>暂存的是什么</td><td>只记绝对路径。<b>攒的时候不动文件</b>：不复制、不移动、不 stat；出栈交给现有 <code>fs_op</code> 才真正执行，校验、进度、冲突策略、撤销都还是那一套。</td></tr>
+        <tr><td>怎么存</td><td>拖进来，或右键行菜单「存储到暂存区」（选中的整批一起）。不做快捷键。</td></tr>
+        <tr><td>与剪贴板的关系</td><td>完全独立。不写系统剪贴板，<code>⌘C / ⌘X / ⌘V</code> 与剪切态淡出都不受影响。剪贴板带「剪切」意图、一次一份；暂存区没有意图，出栈时才选复制还是移动，可累积多批。</td></tr>
+        <tr><td>生命周期</td><td>只活在本次运行，重启即空，不写 <code>state.json</code>。</td></tr>
+        <tr><td>范围</td><td>所有工作区共用一份（存在 App 级 store 里，不在 workspace 里）。</td></tr>
+      </table>
+      <h3>怎么用</h3>
+      <ul>
+        <li><b>存入</b>：从任意面板（或 Finder）拖到暂存区；右键选中项 →「存储到暂存区」。同路径不重复加，重复时闪一下已经在的那条。</li>
+        <li><b>取走</b>：拖到任意面板 —— 页内拖动的老规矩，默认<b>移动</b>、按住 <kbd>⌥</kbd> 复制；头部两枚按钮把全部<b>复制 / 移动</b>到焦点面板；拖到 Finder 是复制。</li>
+        <li><b>管理</b>：每条右侧 × 单删（不删文件）；右键清空、全部复制 / 移动到当前面板；侧栏内形态可 ⌄ 收起，浮层形态点 ✕ 收卡（<kbd>Esc</kbd> 也行）。</li>
+      </ul>
+      <h3>两种形态（都收在侧栏里）</h3>
+      <table>
+        <tr><th></th><th>侧栏内</th><th>浮层</th></tr>
+        <tr><td>列表在哪</td><td>标签列表下方，跟底栏之间</td><td>侧栏只留一行入口，卡片从入口往上浮起、盖住底下几行标签</td></tr>
+        <tr><td>挡面板吗</td><td>不挡</td><td>不挡（卡片不出侧栏）</td></tr>
+        <tr><td>标签列表</td><td>列表变长变短，它跟着让位</td><td>高度不变，只在卡片打开时被盖住</td></tr>
+        <tr><td>放得下</td><td>最多约 6 行，超出滚动</td><td>限高 56% 侧栏，超出滚动；每个条目两行（名字＋父目录），更松</td></tr>
+        <tr><td>操作成本</td><td>零：一直在</td><td>多一步打开（拖东西靠近入口会自动弹开）</td></tr>
+      </table>
+      <p>按你说的，浮层已经收进侧栏了：不压面板，只盖住标签列表底下几行。两者现在差别只剩「标签列表会不会跟着让位」和「要不要多点一下」，所以我倾向<b>浮层</b>——视觉上是一张浮起的面，标签列表也不跟着抖。真要零操作就切「侧栏内」，两套代码是同一份数据。</p>
+    </div>
+
+    <div class="card">
+      <h2>边界与待确认</h2>
+      <h3>边界</h3>
+      <ul>
+        <li>只存路径，不 stat：文件在别处被改名 / 删除后，出栈时照旧交给现有 <code>fs_op</code>，失败按现有语义整批中止并 toast，从暂存区移除即可。</li>
+        <li>窄轨（侧栏收成图标）时两种形态都整块隐藏——那一档连标签文字都没有，回来的方式是展开侧栏。</li>
+        <li>v1 不做多组 / 命名、不做暂存区内的多选：拖出一条就是那一条，批量走头部两枚按钮。</li>
+        <li>侧栏空白原本是「拖上来固定」的落点；命中暂存区这一块时按暂存处理，其余位置不变。</li>
+        <li>浮层卡片收在侧栏里，宽度跟着侧栏走，不越到面板上。</li>
+        <li>浮层开着时点面板、切标签都不自动收（只有清空、✕、<kbd>Esc</kbd> 才收）——不然点一下面板准备粘贴，卡就没了。</li>
+      </ul>
+      <h3 class="q">要你点头的三件事</h3>
+      <ul>
+        <li class="q">形态：<b>侧栏内</b>还是<b>浮层</b>？（顶部「形态」按一下就能来回切）</li>
+        <li class="q">拖出默认<b>移动</b>（跟页内拖动一致）、<kbd>⌥</kbd> 复制，还是反过来默认复制？</li>
+        <li class="q">头部两枚按钮作用于<b>全部</b>（v1 不做暂存区内多选），够用吗？</li>
+      </ul>
+      <p class="ok">原型交互是真的：行可以拖进拖出、右键菜单可用、按钮会发 toast；拖进 Finder 这一侧没法在网页里演。</p>
+    </div>
+  </div>
+<div class="menu" id="menu"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+const $ = (sel, root = document) => root.querySelector(sel);
+const svg = (paths, extra = '') => `<svg class="g" viewBox="0 0 16 16" ${extra}>${paths}</svg>`;
+const ICON = {
+  folder: svg('<path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/>'),
+  doc: svg('<path d="M3.2 2.4h6.2l3.2 3.2v7.6H3.2z"/><path d="M9.4 2.4v3.2h3.2"/><path d="M5.2 9.4h3"/>'),
+  file: svg('<path d="M3.4 2.6h5.4l3.8 3.8v6.9a.7.7 0 0 1-.7.7H4.1a.7.7 0 0 1-.7-.7z"/><path d="M8.8 2.6v3.8h3.8"/>'),
+  copy: svg('<rect x="5.4" y="2.6" width="8" height="8" rx="1.4"/><path d="M10.6 13.4H3.6a1 1 0 0 1-1-1V5.4"/>'),
+  move: svg('<path d="M1.8 8h5.6M5.2 5.7 7.5 8l-2.3 2.3"/><rect x="9" y="3.2" width="5.2" height="9.6" rx="1.4"/>'),
+  open: svg('<path d="M7 2.6 2.6 7l4.4 4.4"/><path d="M2.6 7h10.8"/>'),
+  edit: svg('<path d="M11.2 2.6 13.4 4.8 5.8 12.4 2.8 13.2 3.6 10.2Z"/>'),
+  menu: svg('<rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M8 3.1v9.8"/>'),
+  rename: svg('<path d="M11.2 2.6 13.4 4.8 5.8 12.4 2.8 13.2 3.6 10.2Z"/>'),
+  pin: svg('<path d="M5.6 2.6h4.8v1.9l-1 1v2.4l1.7 2.1H3.9l1.7-2.1V5.5l-1-1z"/><path d="M8 9.9v3.5"/>'),
+  trash: svg('<path d="M3.2 4.6h9.6M6.2 4.6V3.2h3.6v1.4M4.4 4.6l.6 8.2a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.2"/>'),
+  reveal: svg('<circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/>'),
+  terminal: svg('<rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.9"/><path d="M4.6 6.2 6.6 8l-2 1.8M8.6 10h2.8"/>'),
+};
+
+/** 两个演示面板；路径按主目录 ~ 写。 */
+const panes = {
+  a: { dir: '~/项目/bay', rows: [
+    { name: '报告.html', kind: 'file', size: '12 KB', date: '今天 10:24' },
+    { name: '素材', kind: 'folder', size: '—', date: '昨天 18:02' },
+    { name: 'spec.md', kind: 'doc', size: '4 KB', date: '今天 09:10' },
+    { name: '截图 2026-12-05.png', kind: 'file', size: '220 KB', date: '今天 08:41' },
+  ]},
+  b: { dir: '~/归档', rows: [
+    { name: '2025-11', kind: 'folder', size: '—', date: '11月 28 日' },
+    { name: '旧报告.md', kind: 'doc', size: '8 KB', date: '11月 20 日' },
+    { name: '日志.txt', kind: 'file', size: '36 KB', date: '11月 18 日' },
+  ]},
+};
+const seeded = [
+  { path: '~/项目/bay/报告.html', name: '报告.html', kind: 'file', size: '12 KB', date: '今天 10:24' },
+  { path: '~/项目/bay/素材', name: '素材', kind: 'folder', size: '—', date: '昨天 18:02' },
+  { path: '~/归档/旧报告.md', name: '旧报告.md', kind: 'doc', size: '8 KB', date: '11月 20 日' },
+];
+const manySeeded = seeded.concat([
+  { path: '~/项目/bay/spec.md', name: 'spec.md', kind: 'doc', size: '4 KB', date: '今天 09:10' },
+  { path: '~/项目/bay/截图 2026-12-05.png', name: '截图 2026-12-05.png', kind: 'file', size: '220 KB', date: '今天 08:41' },
+  { path: '~/归档/日志.txt', name: '日志.txt', kind: 'file', size: '36 KB', date: '11月 18 日' },
+  { path: '~/归档/2025-11', name: '2025-11', kind: 'folder', size: '—', date: '11月 28 日' },
+  { path: '~/项目/bay/草稿.txt', name: '草稿.txt', kind: 'file', size: '2 KB', date: '今天 07:15' },
+]);
+
+const state = { staged: seeded.slice(), focus: 'a', closed: false, form: 'dock', shelfOpen: false, sel: { a: new Set(), b: new Set() }, lastClick: {} };
+const dirOf = (path) => { const at = path.lastIndexOf('/'); return at > 0 ? path.slice(0, at) : '~/'; };
+const shortDir = (dir) => dir.split('/').filter(Boolean).pop() || '~';
+const paneDir = (id) => panes[id].dir;
+const pathOf = (paneId, name) => `${paneDir(paneId)}/${name}`;
+const selectedRows = (paneId) => [...state.sel[paneId]];
+
+/* ---------- 面板 ---------- */
+function renderPanes() {
+  for (const id of ['a', 'b']) {
+    const host = $('#rows' + id.toUpperCase());
+    host.innerHTML = panes[id].rows.map((row) => {
+      const sel = state.sel[id].has(row.name) ? ' sel' : '';
+      return `<div class="row${sel}" data-pane="${id}" data-name="${row.name}" draggable="true">
+        <div class="c-name">${ICON[row.kind] || ICON.file}<span class="nm">${row.name}</span></div>
+        <div class="c-size">${row.size}</div><div class="c-date">${row.date}</div>
+      </div>`;
+    }).join('');
+    const head = host.parentElement.querySelector('.phead .r');
+    head.textContent = `${panes[id].rows.length} 项`;
+    host.parentElement.classList.toggle('focus', state.focus === id);
+  }
+  updateStatus();
+}
+
+function updateStatus() {
+  const w = $('#win');
+  const selCount = state.sel[state.focus]?.size || 0;
+  const total = panes[state.focus].rows.length;
+  const path = panes[state.focus].dir;
+  $('.status .identity').textContent = path;
+  $('#stStatus').textContent = `${total} 项${selCount ? ` · 已选 ${selCount} 项` : ''}`;
+  $('.status .right').innerHTML = `<span>Bay</span><span>2 面板 · 暂存 ${state.staged.length} 项</span>`;
+  $('#wtbInfo').textContent = `工作区「Bay」· ${state.staged.length ? `暂存 ${state.staged.length} 项` : '2 面板'}`;
+}
+
+/* ---------- 暂存区（侧栏内 / 浮层两种形态共用同一份 staged） ---------- */
+function renderStage(flashPath) {
+  const stage = $('#stage');
+  const float = state.form === 'shelf';
+  const has = state.staged.length > 0;
+  $('#win').classList.toggle('float', float);
+  stage.classList.toggle('closed', !float && state.closed);
+  stage.classList.toggle('open', float && state.shelfOpen);
+  $('#stageHead').title = float ? (state.shelfOpen ? '收起暂存区浮层' : '展开暂存区浮层') : '';
+  $('#stageCount').textContent = has ? String(state.staged.length) : '';
+  $('#stageHint').textContent = has ? '' : '拖文件到这里';
+  for (const act of ['copy', 'move', 'toggle']) $('#stageActs [data-stage-act=' + act + ']').hidden = !has || float;
+  const body = $('#stageBody');
+  body.hidden = float || !has;
+  body.innerHTML = float || !has ? '' : state.staged.map((item) => `
+    <div class="stage-row${item.path === flashPath ? ' flash' : ''}" data-stage-path="${item.path}" draggable="true" title="${item.path}">
+      ${ICON[item.kind] || ICON.file}
+      <span class="sn">${item.name}</span><span class="sp">${shortDir(dirOf(item.path))}</span>
+      <button class="stage-x" data-stage-remove="${item.path}" title="从暂存区移除（不删文件）">×</button>
+    </div>`).join('');
+  renderShelf(flashPath);
+  updateStatus();
+}
+
+/** 浮层卡片：只在「浮层」形态、且展开时上屏。 */
+function renderShelf(flashPath) {
+  const on = state.form === 'shelf' && state.shelfOpen;
+  $('#shelf').classList.toggle('on', on);
+  if (!on) return;
+  const has = state.staged.length > 0;
+  $('#shelfCount').textContent = has ? String(state.staged.length) : '';
+  $('#shelf [data-shelf-act=copy]').hidden = !has;
+  $('#shelf [data-shelf-act=move]').hidden = !has;
+  $('#shelfFoot').hidden = !has;
+  $('#shelfBody').innerHTML = has
+    ? state.staged.map((item) => `
+    <div class="shelf-chip${item.path === flashPath ? ' flash' : ''}" data-stage-path="${item.path}" draggable="true" title="${item.path}">
+      <span class="ic">${ICON[item.kind] || ICON.file}</span>
+      <span class="meta"><span class="sn">${item.name}</span><span class="sp">${shortDir(dirOf(item.path))}</span></span>
+      <button class="cx" data-stage-remove="${item.path}" title="从暂存区移除（不删文件）">×</button>
+    </div>`).join('')
+    : '<div class="shelf-empty">拖文件到这里</div>';
+}
+
+/* ---------- 加 / 移 ---------- */
+function addToStage(paths) {
+  let flash;
+  for (const path of paths) {
+    if (!path) continue;
+    const have = state.staged.find((item) => item.path === path);
+    if (have) { flash = path; continue; }
+    const name = path.split('/').pop();
+    const known = Object.entries(panes).flatMap(([id, pane]) => pane.rows.map((row) => ({ ...row, pane: id }))).find((row) => pathOf(row.pane, row.name) === path);
+    state.staged.push({ path, name, kind: known?.kind || (name.includes('.') ? 'file' : 'folder'), size: known?.size || '—', date: known?.date || '' });
+  }
+  renderStage(flash);
+  if (flash) toast('已经在暂存区了');
+}
+function removeFromStage(path) {
+  state.staged = state.staged.filter((item) => item.path !== path);
+  if (!state.staged.length) state.shelfOpen = false;
+  renderStage();
+}
+function clearStage() {
+  state.staged = [];
+  state.shelfOpen = false;
+  renderStage();
+  toast('暂存区已清空');
+}
+
+/* ---------- 出栈 ---------- */
+function stageInto(paneId, mode, items) {
+  const list = items && items.length ? items : state.staged.slice();
+  if (!list.length) return;
+  const dest = panes[paneId];
+  let n = 0;
+  for (const item of list) {
+    let name = item.name;
+    if (dest.rows.some((row) => row.name === name)) {
+      const dot = name.lastIndexOf('.');
+      const base = dot > 0 ? name.slice(0, dot) : name;
+      const ext = dot > 0 ? name.slice(dot) : '';
+      let k = 2;
+      while (dest.rows.some((row) => row.name === `${base} ${k}${ext}`)) k++;
+      name = `${base} ${k}${ext}`;
+    }
+    dest.rows.push({ name, kind: item.kind, size: item.size || '—', date: '刚刚' });
+    n++;
+  }
+  if (mode === 'move') state.staged = state.staged.filter((item) => !list.some((picked) => picked.path === item.path));
+  if (!state.staged.length) state.shelfOpen = false;
+  // 拖到目标面板的行：按名字选中，跟 app 里「搬过去就选中新行」一致
+  state.sel[paneId] = new Set();
+  state.focus = paneId;
+  renderPanes();
+  renderStage();
+  toast(`${mode === 'move' ? '移动' : '复制'} ${n} 项到 ${dest.dir}`);
+}
+
+/* ---------- toast ---------- */
+let toastTimer;
+function toast(text) {
+  const el = $('#toast');
+  el.innerHTML = `<span>${text}</span>`;
+  el.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('on'), 1900);
+}
+
+/* ---------- 选择 ---------- */
+function clickRow(paneId, name, event) {
+  const sel = state.sel[paneId];
+  const list = panes[paneId].rows.map((row) => row.name);
+  if (event.shiftKey && state.lastClick[paneId]) {
+    const from = list.indexOf(state.lastClick[paneId]);
+    const to = list.indexOf(name);
+    sel.clear();
+    for (let i = Math.min(from, to); i <= Math.max(from, to); i++) sel.add(list[i]);
+  } else if (event.metaKey || event.ctrlKey) {
+    sel.has(name) ? sel.delete(name) : sel.add(name);
+    state.lastClick[paneId] = name;
+  } else {
+    sel.clear(); sel.add(name);
+    state.lastClick[paneId] = name;
+  }
+  state.focus = paneId;
+  renderPanes();
+  renderStage();
+}
+
+/* ---------- 菜单 ---------- */
+const menu = $('#menu');
+function closeMenu() { menu.classList.remove('on'); }
+function openMenu(x, y, items) {
+  menu.innerHTML = items.map((item) => {
+    if (item.sep) return '<div class="sep"></div>';
+    return `<div class="mi${item.new ? ' new' : ''}${item.danger ? ' danger' : ''}" data-mi="${item.id}">
+      ${item.icon || '<span style="width:14px"></span>'}
+      <span>${item.label}</span>${item.badge ? `<span class="badge">${item.badge}</span>` : ''}
+      ${item.hk ? `<span class="hk">${item.hk}</span>` : ''}
+    </div>`;
+  }).join('');
+  menu.classList.add('on');
+  const w = menu.offsetWidth, h = menu.offsetHeight;
+  menu.style.left = Math.min(x, innerWidth - w - 10) + 'px';
+  menu.style.top = Math.min(y, innerHeight - h - 10) + 'px';
+  menu.dataset.ids = JSON.stringify(items.map((item) => item.id || ''));
+  menu.onclick = (event) => {
+    const hit = event.target.closest('[data-mi]');
+    if (!hit) return;
+    const id = hit.dataset.mi;
+    const fn = menuActions[id];
+    closeMenu();
+    fn?.();
+  };
+}
+const menuActions = {};
+
+function rowMenu(paneId, name) {
+  const sel = selectedRows(paneId);
+  const paths = (sel.length && sel.includes(name) ? sel : [name]).map((n) => pathOf(paneId, n));
+  const selLabel = paths.length > 1 ? `${paths.length} 项` : name;
+  menuActions.stage = () => addToStage(paths);
+  menuActions.open = () => toast(`打开 ${selLabel}`);
+  menuActions.edit = () => toast(`在编辑器中打开 ${selLabel}`);
+  menuActions.openWith = () => toast('（原型）选应用打开');
+  menuActions.copy = () => toast(`复制 ${paths.length} 项`);
+  menuActions.cut = () => toast(`剪切 ${paths.length} 项`);
+  menuActions.f5 = () => toast('复制到另一个面板');
+  menuActions.f6 = () => toast('移动到另一个面板');
+  menuActions.rename = () => toast('（原型）重命名');
+  menuActions.reveal = () => toast('（原型）在 Finder 中显示');
+  menuActions.terminal = () => toast('（原型）在终端中打开');
+  menuActions.trash = () => toast('（原型）移到废纸篓');
+  openMenu(eventX, eventY, [
+    { id: 'open', label: '打开', icon: ICON.open, hk: '⌘↓' },
+    { id: 'edit', label: '在编辑器中打开', icon: ICON.edit },
+    { id: 'openWith', label: '打开方式', icon: ICON.menu },
+    { sep: true },
+    { id: 'copy', label: paths.length > 1 ? `复制 ${paths.length} 项` : '复制', icon: ICON.copy, hk: '⌘C' },
+    { id: 'cut', label: paths.length > 1 ? `剪切 ${paths.length} 项` : '剪切', icon: ICON.move, hk: '⌘X' },
+    { id: 'stage', label: `存储到暂存区${paths.length > 1 ? `（${paths.length} 项）` : ''}`, icon: ICON.pin, new: true },
+    { sep: true },
+    { id: 'f5', label: '复制到另一个面板', icon: ICON.copy, hk: 'F5' },
+    { id: 'f6', label: '移动到另一个面板', icon: ICON.move, hk: 'F6' },
+    { sep: true },
+    { id: 'rename', label: '重命名', icon: ICON.rename, hk: '↵' },
+    { id: 'reveal', label: '在 Finder 中显示', icon: ICON.reveal },
+    { id: 'terminal', label: '在终端中打开', icon: ICON.terminal },
+    { sep: true },
+    { id: 'trash', label: `移到废纸篓${paths.length > 1 ? `（${paths.length} 项）` : ''}`, icon: ICON.trash, hk: '⌘⌫', danger: true },
+  ]);
+}
+
+function stageMenu(path) {
+  const item = state.staged.find((row) => row.path === path);
+  menuActions.scopy = () => stageInto(state.focus, 'copy', [item]);
+  menuActions.smove = () => stageInto(state.focus, 'move', [item]);
+  menuActions.sremove = () => removeFromStage(path);
+  openMenu(eventX, eventY, [
+    { id: 'scopy', label: '复制到当前面板', icon: ICON.copy },
+    { id: 'smove', label: '移动到当前面板', icon: ICON.move },
+    { sep: true },
+    { id: 'sremove', label: '从暂存区移除', icon: ICON.trash, danger: true },
+  ]);
+}
+
+function stageEmptyMenu() {
+  menuActions.scopyAll = () => stageInto(state.focus, 'copy');
+  menuActions.smoveAll = () => stageInto(state.focus, 'move');
+  menuActions.sclear = () => clearStage();
+  openMenu(eventX, eventY, [
+    { id: 'scopyAll', label: '全部复制到当前面板', icon: ICON.copy },
+    { id: 'smoveAll', label: '全部移动到当前面板', icon: ICON.move },
+    { sep: true },
+    { id: 'sclear', label: '清空暂存区', icon: ICON.trash, danger: true },
+  ]);
+}
+
+/* ---------- 事件 ---------- */
+let eventX = 0, eventY = 0;
+document.addEventListener('contextmenu', (event) => {
+  const row = event.target.closest('.row');
+  const staged = event.target.closest('.stage-row, .shelf-chip');
+  const stage = event.target.closest('.sb-stage, .shelf');
+  if (!row && !staged && !stage) return;
+  event.preventDefault();
+  eventX = event.clientX; eventY = event.clientY;
+  if (row) rowMenu(row.dataset.pane, row.dataset.name);
+  else if (staged) stageMenu(staged.dataset.stagePath);
+  else stageEmptyMenu();
+});
+document.addEventListener('mousedown', (event) => {
+  if (!event.target.closest('.menu')) closeMenu();
+});
+
+/* 面板：点选 / 拖出 / 降为落点 */
+document.addEventListener('click', (event) => {
+  const row = event.target.closest('.row');
+  if (row) { clickRow(row.dataset.pane, row.dataset.name, event); return; }
+  const pane = event.target.closest('.pane');
+  if (pane) { state.focus = pane.dataset.pane; renderPanes(); renderStage(); }
+});
+document.addEventListener('dragstart', (event) => {
+  const row = event.target.closest('.row');
+  const staged = event.target.closest('.stage-row, .shelf-chip');
+  const dt = event.dataTransfer;
+  dt.effectAllowed = 'copyMove';
+  if (row) {
+    const paneId = row.dataset.pane, name = row.dataset.name;
+    const sel = state.sel[paneId].has(name) ? selectedRows(paneId) : [name];
+    dt.setData('text/plain', 'entry:' + sel.map((n) => pathOf(paneId, n)).join('\n'));
+    row.classList.add('dragging');
+  } else if (staged) {
+    dt.setData('text/plain', 'stage:' + staged.dataset.stagePath);
+    staged.classList.add('dragging');
+  }
+});
+document.addEventListener('dragend', (event) => {
+  event.target.closest('.row, .stage-row, .shelf-chip')?.classList.remove('dragging');
+  $('#stage').classList.remove('over');
+  document.querySelectorAll('.pane.over').forEach((pane) => pane.classList.remove('over'));
+});
+const readDrop = (event) => {
+  const text = event.dataTransfer.getData('text/plain') || '';
+  if (text.startsWith('stage:')) return { from: 'stage', paths: [text.slice(6)] };
+  if (text.startsWith('entry:')) {
+    const paths = text.slice(6).split('\n').filter(Boolean);
+    const pane = Object.keys(panes).find((id) => paths[0].startsWith(paneDir(id)));
+    return { from: 'entry', paths, pane };
+  }
+  return { from: 'os', paths: [] };
+};
+
+/* 暂存区落点：只在「往里加」时亮 */
+$('#stage').addEventListener('dragover', (event) => {
+  event.preventDefault();
+  const data = event.dataTransfer && event.dataTransfer.types.includes('text/plain');
+  if (!data) return;
+  event.dataTransfer.dropEffect = 'copy';
+  $('#stage').classList.add('over');
+  // 浮层形态：拖着东西靠近入口就把卡片弹开，让列表露出来
+  if (state.form === 'shelf' && !state.shelfOpen) {
+    state.shelfOpen = true;
+    renderStage();
+  }
+});
+$('#stage').addEventListener('dragleave', (event) => {
+  if (!event.relatedTarget || !$('#stage').contains(event.relatedTarget)) $('#stage').classList.remove('over');
+});
+$('#stage').addEventListener('drop', (event) => {
+  event.preventDefault();
+  $('#stage').classList.remove('over');
+  const data = readDrop(event);
+  if (data.from === 'stage') return;
+  if (data.from === 'entry') return addToStage(data.paths);
+  addToStage(['~/下载/原型外拖入的文件.pdf']);
+});
+
+/* 浮层形态：侧栏入口点开 / 收起，卡片收卡、单删、按钮 */
+$('#stageHead').addEventListener('click', () => {
+  if (state.form !== 'shelf') return;
+  state.shelfOpen = !state.shelfOpen;
+  renderStage();
+});
+$('#shelf').addEventListener('click', (event) => {
+  const act = event.target.closest('[data-shelf-act]');
+  if (act) {
+    const a = act.dataset.shelfAct;
+    if (a === 'close') { state.shelfOpen = false; renderStage(); return; }
+    if (state.staged.length) stageInto(state.focus, a === 'copy' ? 'copy' : 'move');
+    return;
+  }
+  const x = event.target.closest('[data-stage-remove]');
+  if (x) { event.stopPropagation(); removeFromStage(x.dataset.stageRemove); }
+});
+$('#shelf').addEventListener('dragover', (event) => {
+  event.preventDefault();
+  if (event.dataTransfer) event.dataTransfer.dropEffect = 'copy';
+});
+$('#shelf').addEventListener('drop', (event) => {
+  event.preventDefault();
+  const data = readDrop(event);
+  if (data.from === 'entry') addToStage(data.paths);
+  else if (data.from === 'os') addToStage(['~/下载/原型外拖入的文件.pdf']);
+});
+
+/* 面板落点：从暂存区拖出来 */
+for (const pane of document.querySelectorAll('.pane')) {
+  pane.addEventListener('dragover', (event) => {
+    const data = event.dataTransfer;
+    if (!data.types.includes('text/plain')) return;
+    event.preventDefault();
+    data.dropEffect = event.altKey ? 'copy' : 'move';
+    pane.classList.add('over');
+  });
+  pane.addEventListener('dragleave', (event) => {
+    if (!event.relatedTarget || !pane.contains(event.relatedTarget)) pane.classList.remove('over');
+  });
+  pane.addEventListener('drop', (event) => {
+    event.preventDefault();
+    pane.classList.remove('over');
+    const data = readDrop(event);
+    const paneId = pane.dataset.pane;
+    if (data.from === 'entry') { toast('（原型）面板之间搬运请用 F5 / F6'); return; }
+    if (data.from !== 'stage') return;
+    const item = state.staged.find((row) => row.path === data.paths[0]);
+    if (item) stageInto(paneId, event.altKey ? 'copy' : 'move', [item]);
+  });
+}
+
+/* 头部按钮 */
+$('#stageActs').addEventListener('click', (event) => {
+  const btn = event.target.closest('[data-stage-act]');
+  if (!btn) return;
+  const act = btn.dataset.stageAct;
+  if (act === 'toggle') { state.closed = !state.closed; renderStage(); return; }
+  if (!state.staged.length) return;
+  stageInto(state.focus, act === 'copy' ? 'copy' : 'move');
+});
+/* 行尾 × */
+$('#stageBody').addEventListener('click', (event) => {
+  const x = event.target.closest('[data-stage-remove]');
+  if (x) { event.stopPropagation(); removeFromStage(x.dataset.stageRemove); }
+});
+
+/* Esc：先收菜单，再收浮层 */
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  if (menu.classList.contains('on')) { closeMenu(); return; }
+  if (state.shelfOpen) { state.shelfOpen = false; renderStage(); }
+});
+
+/* 顶部控件 */
+function setTheme(dark) {
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  $('#thLight').classList.toggle('on', !dark);
+  $('#thDark').classList.toggle('on', dark);
+}
+$('#thLight').onclick = () => setTheme(false);
+$('#thDark').onclick = () => setTheme(true);
+const states = { empty: [], three: seeded.slice(), many: manySeeded.slice(), closed: seeded.slice() };
+for (const btn of document.querySelectorAll('[data-state]')) {
+  btn.onclick = () => {
+    const kind = btn.dataset.state;
+    state.staged = states[kind].slice();
+    state.closed = kind === 'closed';
+    state.shelfOpen = state.form === 'shelf' && state.staged.length > 0;
+    state.sel = { a: new Set(), b: new Set() };
+    document.querySelectorAll('[data-state]').forEach((b) => b.classList.toggle('on', b === btn));
+    renderPanes(); renderStage();
+  };
+}
+for (const btn of document.querySelectorAll('[data-form]')) {
+  btn.onclick = () => {
+    state.form = btn.dataset.form;
+    state.shelfOpen = state.form === 'shelf' && state.staged.length > 0;
+    document.querySelectorAll('[data-form]').forEach((b) => b.classList.toggle('on', b === btn));
+    renderStage();
+  };
+}
+
+renderPanes();
+renderStage();
+</script>
+</body>
+</html>
