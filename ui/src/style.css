@@ -567,14 +567,8 @@ html.pane-dragging, html.pane-dragging * { cursor: grabbing; }
 /* 列宽变量必须在面板自己身上展开：--cols 若留在 :root，var(--c-mtime) 会在 :root 就替换掉，
    拖过列宽的面板写在自己内联的 --c-mtime 永远进不来。真正的 --cols 由 panes.ts 按列项拼好写进面板。 */
 .pane { --cols: minmax(170px, 1fr) var(--c-mtime) var(--c-size) var(--c-kind); }
-/* 面板里藏了它自己的宽度：窄到三条列加起来都装不下时自己收列（先收大小、再收修改日期），
-   否则表头和行会横向溢出，再把右边多出来的那一截裁掉。设置里改过的列宽照旧生效。 */
-@container (max-width: 360px) {
-  .head, .rows { --cols: minmax(110px, 1fr) var(--c-mtime); }
-}
-@container (max-width: 250px) {
-  .head, .rows { --cols: minmax(80px, 1fr); }
-}
+/* 窄面板不收列：列放不下时列表横向滚（表头与行一起滚，盒子撑到列宽总和），
+   名称列 170px 保底。收列只改轨道不藏格子，多出来的那几格会换行落到第二行——挤在一起。 */
 /* 焦点不再画线，改成一整面的亮度差：非焦点那块整体压一档（连字一起压），焦点那块是基准。
    压一档比压内容稳——只淡字的话，空列表、设置页这种没几行字的板块几乎看不出焦点在哪；
    也比描边稳——0.5px 的发丝线在 2x 下要跟相邻那块共用一条边，看着像「多出来一根线」。
