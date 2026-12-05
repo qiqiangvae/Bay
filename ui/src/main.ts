@@ -4,7 +4,7 @@ import { ACTIONS, type ActionId } from './actions';
 import { activeApp, externalApps, loadExternalApps, openTarget } from './apps';
 import { setAppIconsListener } from './appicons';
 import { askConflict, resetConfirmVisible, showResetConfirm, toast, wireToast } from './dialogs';
-import { dropLabel, outsideWindow, resolveDrop, resolveOsDrop, type DropHit, type DropPlan } from './drag';
+import { dropLabel, inStageGuide, outsideWindow, resolveDrop, resolveOsDrop, type DropHit, type DropPlan } from './drag';
 import { clipCount, effectiveClip, pastePlan } from './clip';
 import { baseName, esc, isWithin, joinPath, parentOf, pretty, samePath } from './format';
 import { wireFontPicker } from './fontpick';
@@ -5355,6 +5355,8 @@ let dragGhost: HTMLElement | null = null;
 let dropHover: HTMLElement | null = null;
 let suppressClick = false;
 let altHeld = false;
+/** 卡片是「拖到侧栏下方」自动弹开的：指针离开暂存区就收回去，标签行重新露出来。 */
+let stageAuto = false;
 /** 已经交给系统的那一拖：指针归系统，本应用只等 `drag:end` 收摊。 */
 let handOff: { dirs: string[]; label: string } | null = null;
 
@@ -5427,6 +5429,42 @@ function hitAt(x: number, y: number): { hit: DropHit | null; el: HTMLElement | n
 }
 
 /**
+ * 拖到侧栏下方那一带就把卡片弹出来当落点——不必瞄准入口那一行。
+ * 标签行有自己的落点（搬进它所在目录），仍让它们优先。
+ */
+function guideStage(x: number, y: number, hit: DropHit | null, el: HTMLElement | null): boolean {
+  if (hit?.stage || el?.closest('.page-item[data-page]')) return false;
+  const stage = document.getElementById('stage');
+  const side = document.querySelector<HTMLElement>('.sidebar');
+  if (!stage || !side) return false;
+  if (!inStageGuide(x, y, side.getBoundingClientRect(), stage.getBoundingClientRect())) return false;
+  if (!store.stageOpen) {
+    store.stageOpen = true;
+    stageAuto = true;
+    renderStage();
+  }
+  return true;
+}
+
+/** 指针是不是正压在暂存区（入口行或卡片）上。卡片没展开时高度是 0，天然不算。 */
+function overStage(x: number, y: number): boolean {
+  return ['.stage-shelf', '.stage-entry'].some((selector) => {
+    const node = document.querySelector<HTMLElement>(selector);
+    if (!node) return false;
+    const rect = node.getBoundingClientRect();
+    return rect.height > 0 && x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom;
+  });
+}
+
+/** 自动弹开的卡片在指针离开暂存区之后收回去，底下的标签行重新能当落点。 */
+function settleStage(x: number, y: number): void {
+  if (!stageAuto || !store.stageOpen || overStage(x, y)) return;
+  store.stageOpen = false;
+  stageAuto = false;
+  renderStage();
+}
+
+/**
  * 拖到 Agent 面板上时把落点选择器露出来（翻译 / OCR），离开就收。
  * `x` 为 null 表示这一拖结束了。
  */
@@ -5458,7 +5496,14 @@ function moveGhost(x: number, y: number): void {
 function updateHover(x: number, y: number): DropPlan | null {
   if (!dragging) return null;
   paintAgentDrop(x, y);
-  const { hit, el } = hitAt(x, y);
+  let { hit, el } = hitAt(x, y);
+  if (guideStage(x, y, hit, el)) {
+    hit = { stage: true };
+    el = document.querySelector<HTMLElement>('.stage-shelf') ?? document.getElementById('stage');
+  } else {
+    settleStage(x, y);
+    if (!store.stageOpen) ({ hit, el } = hitAt(x, y));
+  }
   const plan = resolveDrop(
     hit,
     { paneId: dragging.pageId, dir: dragging.dir, paths: dragging.paths, staging: dragging.fromStage },
@@ -5536,6 +5581,7 @@ function startStageDrag(path: string, x: number, y: number): void {
 }
 
 function endDrag(): void {
+  stageAuto = false;
   paintAgentDrop(null);
   peekInspector(false);
   document.documentElement.classList.remove('drag-lock');
@@ -5750,6 +5796,11 @@ function wireFileDrop(): void {
         osDrag = false;
         setDropHover(null);
         paintAgentDrop(null);
+        if (stageAuto) {
+          store.stageOpen = false;
+          stageAuto = false;
+          renderStage();
+        }
         return;
       }
       if (event.type === 'enter') {
@@ -5758,7 +5809,14 @@ function wireFileDrop(): void {
       }
       if (!osDrag) return;
       paintAgentDrop(event.x, event.y);
-      const { hit, el } = hitAt(event.x, event.y);
+      let { hit, el } = hitAt(event.x, event.y);
+      if (guideStage(event.x, event.y, hit, el)) {
+        hit = { stage: true };
+        el = document.querySelector<HTMLElement>('.stage-shelf') ?? document.getElementById('stage');
+      } else {
+        settleStage(event.x, event.y);
+        if (!store.stageOpen) ({ hit, el } = hitAt(event.x, event.y));
+      }
       const plan = resolveOsDrop(hit);
       setDropHover(plan ? el : null);
       if (event.type !== 'drop') return;
@@ -5767,6 +5825,7 @@ function wireFileDrop(): void {
       paintAgentDrop(null);
       const paths = event.paths.length ? event.paths : announced;
       if (!plan || !paths.length) return;
+      stageAuto = false;
       if (plan.action === 'stage') {
         void stagePaths(paths);
         return;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dropLabel, outsideWindow, resolveDrop, resolveOsDrop } from '../src/drag';
+import { dropLabel, inStageGuide, outsideWindow, resolveDrop, resolveOsDrop } from '../src/drag';
 
 const source = { paneId: 'p1', dir: '/Users/ada/下载', paths: ['/Users/ada/下载/a.txt'] };
 
@@ -64,6 +64,28 @@ describe('暂存区', () => {
     });
     expect(resolveDrop({ path: '/Users/ada/下载', paneId: 'p1' }, staged, false)).toBeNull();
     expect(resolveDrop({ path: '/Users/ada/下载', paneId: 'p1' }, staged, true)?.action).toBe('copy');
+  });
+});
+
+describe('暂存引导带', () => {
+  const side = { left: 0, right: 246, height: 700 };
+  // 入口行那一块：高 38（5 + 26 + 7），贴侧栏底。
+  const block = { top: 600, bottom: 638, height: 38 };
+
+  it('入口行往上四成侧栏高都在带内，最多 240px', () => {
+    expect(inStageGuide(100, 610, side, block)).toBe(true);
+    expect(inStageGuide(100, 600 - 240, side, block)).toBe(true);
+    expect(inStageGuide(100, 600 - 241, side, block)).toBe(false);
+    const short = { left: 0, right: 246, height: 400 };
+    expect(inStageGuide(100, 600 - 160, short, block)).toBe(true);
+    expect(inStageGuide(100, 600 - 161, short, block)).toBe(false);
+  });
+
+  it('横向出侧栏、窄轨（块高 0）、入口行下方都不算', () => {
+    expect(inStageGuide(-1, 610, side, block)).toBe(false);
+    expect(inStageGuide(247, 610, side, block)).toBe(false);
+    expect(inStageGuide(100, 610, side, { top: 0, bottom: 0, height: 0 })).toBe(false);
+    expect(inStageGuide(100, 639, side, block)).toBe(false);
   });
 });
 

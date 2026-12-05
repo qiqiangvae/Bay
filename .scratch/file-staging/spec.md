@@ -15,10 +15,11 @@
 
 - **数据**：`store.staged: StagedRef[]`，`StagedRef = { path, dir }`；`dir` 只用来挑图标，不参与任何文件操作。`store.stageOpen` 是卡片展开态。
 - **去重**：同路径只留第一次加入的那条；顺序按添加先后。
-- **存入**：从面板或 Finder 拖到这一块（`DropHit.stage`），或右键「存储到暂存区」存整批选中项。重复时提示「已经在暂存区了」；第一次存进来把卡片弹开。
+- **存入**：从面板或 Finder 拖到这一块（`DropHit.stage`），或右键「存储到暂存区」存整批选中项。拖进**侧栏下方那条引导带**（入口行往上约四成侧栏高、最多 240px）也算：卡片自动弹出来当落点，不必瞄准入口那一行；标签行仍优先（它们自己的落点是搬进那个目录）。指针离开暂存区后自动收卡，底下的标签行重新能当落点。重复时提示「已经在暂存区了」；第一次存进来把卡片弹开。
 - **取走**：从卡片拖到任一面板＝页内拖动同一套（默认移动、按住 `⌥` 复制）；卡片头部两枚键把全部复制 / 移动到焦点面板目录；拖出窗口交给系统（落在 Finder 是移动 / `⌥` 复制）。
 - **清账**：移动与移入废纸篓在 `op:done` 成功后才从暂存区拿掉；复制保留。失败按现有语义整批中止并 toast。
-- **与剪贴板无关**：不写系统剪贴板、不读 `pbCount`；`⌘C` / `⌘X` / `⌘V` 完全不碰它。剪贴板带剪切意图且一次一份，暂存区没有意图、可累积多批。
+- **与剪贴板无关**：不写系统剪贴板、不读 `pbCount`；`⌘C` / `⌘X` / `⌘V` 完全不碰它。剪贴板带剪切意图且一次一份，暂存区没有意图、可累积多批，出栈时才选复制还是移动。
+- **引导带**：拖进来时不用瞄准入口那一行——指针进到侧栏下方那一带，卡片自己弹起来当落点（页内拖动与 Finder 拖入同一套，`inStageGuide` 算几何）。它只是「这一拖临时弹开」的状态：指针离开暂存区就收回，标签行重新露出来当落点。
 - **拖到侧栏别处不固定**：暂存条目是临时的，固定是另一件事。
 
 ## 形态
@@ -44,7 +45,7 @@
 | `ui/src/sidebar.ts` | `renderStage`（入口 + 卡片），`renderSidebar` 末尾调用 |
 | `ui/src/style.css` | `.sb-stage` / `.stage-entry` / `.stage-shelf` / 条目与按钮 / `drop-hot` |
 | `ui/index.html` | 侧栏里 `.sb-stage` 宿主（`data-drop-stage`） |
-| `ui/src/drag.ts` | stage 落点、`staging` 源、幽灵文案 |
+| `ui/src/drag.ts` | stage 落点、`staging` 源、幽灵文案、引导带几何 `inStageGuide` |
 | `ui/src/actions.ts` / `menu.ts` | `stageFiles` 动作与行菜单那一项 |
 | `ui/src/main.ts` | `stagePaths` / `stageSelection` / `stageOut` / `unstagePaths` / `toggleStage`、卡片行拖出 `startStageDrag`、点击接线、`op:done` 清账 |
 | `ui/src/i18n/shell.ts` | 英文译文（入口、卡片、菜单、toast、幽灵文案） |
