@@ -479,6 +479,8 @@ export function paintPathbar(pageId: string): void {
   }
 }
 
+let lastToolbarHTML = '';
+
 /**
  * 窗口工具栏：位置固定在内容区顶部，作用对象是焦点面板及其选中项。
  * 可用性依赖焦点与选中项，所以和状态区一起在每次选择/焦点变化后重画。
@@ -488,6 +490,8 @@ export function paintToolbar(
   defaultTarget: string | null = null,
 ): void {
   const el = document.getElementById('wtoolbar');
+  // 内容没变就别重写：整块 innerHTML 一换，悬停在那几枚键上的气泡就没了宿主，
+  // 一次无关的状态写回（选中、存盘、目录刷新）都会把气泡打成闪一下。
   const w = ws();
   const page = pageById(w, w.focused);
   if (!el || !page) return;
@@ -499,7 +503,7 @@ export function paintToolbar(
   const editorTools = editorView && !editorView.loading && !editorView.block
     ? { mode: editorView.mode, dirty: editorView.dirty, outline: editorOutlineOpen(page.id) }
     : undefined;
-  el.innerHTML = toolbarHTML({
+  const html = toolbarHTML({
     page,
     // 搜索态按结果行换算选中（行身份是路径）；目录态直接用选中集。
     sel: search ? picked.length : view.sel.size,
@@ -527,4 +531,7 @@ export function paintToolbar(
     agentEmpty: page.kind === 'agent' ? conversationOf(page.id).items.length === 0 : false,
     editorTools,
   });
+  if (html === lastToolbarHTML && el.childElementCount > 0) return;
+  lastToolbarHTML = html;
+  el.innerHTML = html;
 }

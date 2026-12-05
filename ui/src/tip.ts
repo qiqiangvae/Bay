@@ -5,6 +5,8 @@
  */
 const TIP_DELAY = 120;
 let timer = 0;
+/** 气泡此刻指着的控件：重画之后靠它判断是「宿主还在」还是「宿主没了」。 */
+let shownHost: HTMLElement | null = null;
 
 export function showTip(host: HTMLElement): void {
   window.clearTimeout(timer);
@@ -14,6 +16,7 @@ export function showTip(host: HTMLElement): void {
     const title = tip.querySelector<HTMLElement>('.rt');
     const sub = tip.querySelector<HTMLElement>('.rs');
     if (!title || !sub) return;
+    shownHost = host;
     title.textContent = host.dataset.tip ?? '';
     sub.textContent = host.dataset.sub ?? '';
     sub.hidden = !host.dataset.sub;
@@ -37,8 +40,18 @@ export function showTip(host: HTMLElement): void {
   }, TIP_DELAY);
 }
 
+/**
+ * 重画之后调用：宿主还在就别收——重画的往往是别处（状态区、侧栏、目录行），气泡还指着同一个控件，
+ * 一收一放就是「闪一下」。宿主真被重画掉时才收（元素没了不会有 mouseout）。
+ */
+export function hideTipIfStale(): void {
+  if (shownHost?.isConnected) return;
+  hideTip();
+}
+
 /** 宿主被重画掉时调用：元素没了不会有 mouseout，气泡得自己收。 */
 export function hideTip(): void {
+  shownHost = null;
   window.clearTimeout(timer);
   document.getElementById('rtip')?.classList.remove('on');
 }
