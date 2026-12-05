@@ -63,7 +63,8 @@ import { insertRowBelow, tableField } from './mdtables';
 import { paneChromeHTML, paneGripHTML } from './panehead';
 import { store, toFsError, ws } from './state';
 import { defaultEditorMode as modeFor, HIGHLIGHT_LABEL, highlightKind, isJsonName, isMarkdownName, type HighlightKind } from './textfile';
-import type { EditorMode, Page, TextFile } from './types';
+import type { EditorMode, Page, ScratchType, TextFile } from './types';
+import { loadScratch, saveScratch, scratchLabel, scratchMarkdown, scratchVirtualPath } from './scratch';
 import { destOf } from './markdown';
 import { pageById, shellPageName } from './workspace';
 
@@ -105,6 +106,10 @@ type EditorDoc = {
   draft?: { text: string; atMs: number };
   /** 这块面板临时调过的字号；没有就跟设置页那档走。三态共用同一个值。 */
   fs?: number;
+  /** 便签：正文与类型来自数据目录的 scratch store，不读盘、不写盘、不监听外部改动。 */
+  scratch?: boolean;
+  /** 便签的类型；`path` 是它的虚拟文件名（`便签.md`），只用来判语言与扩展名。 */
+  type?: ScratchType;
 };
 
 const docs = new Map<string, EditorDoc>();
@@ -174,12 +179,18 @@ function toolsInner(pageId: string): string {
   return `${paneChromeHTML(pageId)}<button class="pb-btn" data-pact="more" title="${t('面板菜单')}">${I.more}</button>`;
 }
 
+/** 便签的面板头没有路径：身份是「便签」，紧跟一枚类型按钮（点开换类型）。 */
+function scratchCrumbHTML(page: Page): string {
+  return `<span class="ed-scratch">${t('便签')}</span><button class="ed-type" data-pact="scratch-type" title="${esc(t('换便签类型'))}" aria-haspopup="menu">${esc(scratchLabel(page.scratchType ?? 'md'))}${I.chevD}</button>`;
+}
+
 /** 面板骨架。内容由 paintEditor 往 `.ed-host` 里挂 CodeMirror。 */
 export function editorPaneHTML(page: Page): string {
   const focused = ws().focused === page.id ? ' focused' : '';
-  return `<section class="pane editor${focused}" data-pane="${page.id}">
+  const scratch = page.kind === 'scratch';
+  return `<section class="pane editor${scratch ? ' scratch' : ''}${focused}" data-pane="${page.id}">
       <div class="pathbar ed-bar">
-        <div class="crumbs">${crumbHTML(page.path)}</div>
+        <div class="crumbs">${scratch ? scratchCrumbHTML(page) : crumbHTML(page.path)}</div>
         ${paneGripHTML()}
         <span class="ed-tools">${toolsInner(page.id)}</span>
       </div>
@@ -216,11 +227,13 @@ export function paintEditor(pageId: string): void {
   if (!page || !host) return;
   const doc = docs.get(pageId);
   if (!doc) {
-    void loadEditor(pageId, page.path);
+    if (page.kind === 'scratch') void loadScratchDoc(pageId);
+    else void loadEditor(pageId, page.path);
     return;
   }
   if (doc.loading || doc.block) {
-    host.innerHTML = blockHTML(doc);
+    // 便签没有文件可读：别闪一句「正在读 便签.md…」，空着这一帧就行。
+    host.innerHTML = doc.loading && doc.scratch ? '' : blockHTML(doc);
     paintBanner(pageId);
     return;
   }
@@ -292,6 +305,11 @@ export function toggleOutline(pageId: string): void {
 /** 大纲栏现在是展开的还是收起的：窗口工具栏按它画按下态。 */
 export function editorOutlineOpen(pageId: string): boolean {
   return outlineOpen.has(pageId);
+}
+
+/** 便签开出来 (或切回来) 后把光标放进正文：下一个动作就是 ⌘V。 */
+export function focusEditor(pageId: string): void {
+  docs.get(pageId)?.view?.focus();
 }
 
 /** 点大纲里的一条：光标挪到那一行并滚出来。 */
@@ -368,6 +386,108 @@ export async function loadEditor(pageId: string, path: string, force = false): P
   repaintStatus();
 }
 
+/**
+ * 便签：没有文件可读，正文与类型来自数据目录的 store。虚拟文件名（`便签.md`）只用来判语言与三态；
+ * 不 watch、不落崩溃草稿——自动保存本身就是 store 的写入。
+ */
+export async function loadScratchDoc(pageId: string, force = false): Promise<void> {
+  const page = pageById(ws(), pageId);
+  if (!page || page.kind !== 'scratch') return;
+  const type = page.scratchType ?? 'md';
+  const path = scratchVirtualPath(type);
+  const existing = docs.get(pageId);
+  if (existing && !force && existing.scratch && existing.type === type && !existing.block) return;
+  if (existing) {
+    existing.view?.destroy();
+    docs.delete(pageId);
+  }
+  const mode = scratchMarkdown(type) ? (page.editorMode ?? 'edit') : 'edit';
+  const doc: EditorDoc = {
+    path,
+    state: EditorState.create({ doc: '', extensions: [] }),
+    view: null,
+    mode,
+    eol: 'lf',
+    bom: false,
+    mtime: 0,
+    saved: '',
+    save: 'idle',
+    ext: false,
+    loading: true,
+    wasFocused: false,
+    scratch: true,
+    type,
+  };
+  docs.set(pageId, doc);
+  forgetImages();
+  paintEditor(pageId);
+  repaintStatus();
+  const paper = await loadScratch();
+  if (docs.get(pageId) !== doc) return;
+  const text = paper.text;
+  doc.saved = text;
+  doc.loading = false;
+  doc.state = EditorState.create({ doc: text, extensions: extensionsFor(doc, pageId) });
+  paintEditor(pageId);
+  repaintStatus();
+  // 便签开出来就是给人立刻 ⌘V 的：正文还在读的时候焦点落不进来，读完补一次。
+  if (ws().focused === pageId) doc.view?.focus();
+}
+
+/** 换类型：语言、装饰与键位都跟着扩展名走，重建 EditorState；正文、选区与滚动带过去。 */
+export function setScratchType(pageId: string, type: ScratchType): void {
+  const doc = docs.get(pageId);
+  const page = pageById(ws(), pageId);
+  if (!doc || !doc.scratch || !page || page.kind !== 'scratch' || page.scratchType === type) return;
+  page.scratchType = type;
+  if (!scratchMarkdown(type)) page.editorMode = 'edit';
+  doc.type = type;
+  doc.path = scratchVirtualPath(type);
+  doc.mode = page.editorMode ?? 'edit';
+  const text = doc.state.doc.toString();
+  const selection = doc.state.selection;
+  const scroll = doc.view?.scrollDOM.scrollTop ?? 0;
+  doc.state = EditorState.create({ doc: text, selection, extensions: extensionsFor(doc, pageId) });
+  doc.saved = text;
+  paintEditor(pageId);
+  if (doc.view) doc.view.scrollDOM.scrollTop = scroll;
+  repaintStatus();
+  void saveScratch({ text, type });
+}
+
+/** 把便签正文整段换成 text（存成文件后清空 / 「换一张」的撤销都走这里）。 */
+export function writeScratch(pageId: string, text: string): void {
+  const doc = docs.get(pageId);
+  const page = pageById(ws(), pageId);
+  if (!doc?.view || !doc.scratch || !page || page.kind !== 'scratch') return;
+  doc.view.dispatch({
+    changes: { from: 0, to: doc.state.doc.length, insert: text },
+    userEvent: 'input.scratch',
+  });
+  doc.saved = text;
+  doc.save = 'saved';
+  doc.draft = undefined;
+  stopDraft(pageId);
+  paintBanner(pageId);
+  repaintStatus();
+  void saveScratch({ text, type: page.scratchType ?? 'md' });
+}
+
+/** 存成文件之后纸清空：正文与 store 一起归零，类型与形态留着。 */
+export function clearScratch(pageId: string): void {
+  writeScratch(pageId, '');
+}
+
+/** 便签现在这段正文（存为文件、换一张都要它）。 */
+export function editorText(pageId: string): string {
+  return docs.get(pageId)?.state.doc.toString() ?? '';
+}
+
+/** 这张便签现在是什么类型（给 main 的格式化 / 快捷键判据用）。 */
+export function scratchTypeOf(page: Page): ScratchType {
+  return page.scratchType ?? 'md';
+}
+
 function blockHTML(doc: EditorDoc): string {
   if (doc.loading) return `<div class="ed-center"><span class="ed-note">${t('正在读 {name}…', { name: esc(baseName(doc.path)) })}</span></div>`;
   const block = doc.block;
@@ -394,7 +514,7 @@ function blockHTML(doc: EditorDoc): string {
 
 /* ============================== CodeMirror 扩展 ============================== */
 
-function decorationPlugin(rendered: boolean, baseDir: string) {
+function decorationPlugin(rendered: boolean, baseDir: string | null) {
   return ViewPlugin.fromClass(
     class {
       decorations: DecorationSet;
@@ -419,7 +539,11 @@ function decorationPlugin(rendered: boolean, baseDir: string) {
   );
 }
 
-/** 图片里的相对路径按「文件所在目录」展开。 */
+/** 图片里的相对路径按「文件所在目录」展开；便签没有目录，返回 null（本地图片不渲染）。 */
+function docBaseDir(doc: EditorDoc): string | null {
+  return doc.scratch ? null : dirOf(doc.path);
+}
+
 function dirOf(path: string): string {
   const at = path.lastIndexOf('/');
   return at <= 0 ? '/' : path.slice(0, at);
@@ -481,7 +605,7 @@ function readingExtension(doc: EditorDoc): Extension {
   return [
     EditorState.readOnly.of(true),
     EditorView.editable.of(false),
-    decorationPlugin(true, dirOf(doc.path)),
+    decorationPlugin(true, docBaseDir(doc)),
     tableField(true),
     frontMatterField(true),
   ];
@@ -521,7 +645,7 @@ function modeExtension(doc: EditorDoc): Extension {
   if (doc.mode === 'preview') return readingExtension(doc);
   if (doc.mode === 'live' && isMarkdownName(doc.path)) {
     return [
-      decorationPlugin(false, dirOf(doc.path)),
+      decorationPlugin(false, docBaseDir(doc)),
       holdExtension(),
       cjkDoubleClick(),
       tableField(false),
@@ -542,6 +666,21 @@ function modeExtension(doc: EditorDoc): Extension {
     editKeymap(doc),
     cjkDoubleClick(),
   ];
+}
+
+/** 便签没有落点：只贴图片时拦下来，说清楚先存成文件；有文字照旧交给 CodeMirror。 */
+function scratchPasteGuard(): Extension {
+  return EditorView.domEventHandlers({
+    paste: (event) => {
+      const data = event.clipboardData;
+      if (!data) return false;
+      if ((data.getData('text/plain') ?? '').trim()) return false;
+      if (!pastedImage(data.items)) return false;
+      event.preventDefault();
+      toast(t('便签不存图片，先存成文件再插图'));
+      return true;
+    },
+  });
 }
 
 /**
@@ -592,6 +731,10 @@ function insertMarkdownBlock(view: EditorView, text: string, userEvent = 'input.
 export function insertReferences(pageId: string, paths: readonly string[]): void {
   const doc = docs.get(pageId);
   if (!doc?.view || doc.loading || doc.block) return;
+  if (doc.scratch) {
+    toast(t('便签里不插文件引用，先存成文件'));
+    return;
+  }
   if (doc.state.readOnly) {
     toast(t('预览态不插引用，切回编辑或实时再拖'));
     return;
@@ -831,7 +974,8 @@ function extensionsFor(doc: EditorDoc, pageId: string): Extension[] {
     indentOnInput(),
     languageOf(baseName(doc.path)),
     linkExtension(),
-    ...(isMarkdownName(baseName(doc.path)) ? [pasteImageExtension(doc)] : []),
+    ...(isMarkdownName(baseName(doc.path)) && !doc.scratch ? [pasteImageExtension(doc)] : []),
+    ...(doc.scratch && isMarkdownName(baseName(doc.path)) ? [scratchPasteGuard()] : []),
     modeOf.of(modeExtension(doc)),
   ];
 }
@@ -854,6 +998,23 @@ export async function save(pageId: string, force = false): Promise<SaveOutcome> 
   }
   doc.save = 'saving';
   paintBanner(pageId);
+  if (doc.scratch) {
+    const page = pageById(ws(), pageId);
+    const type = page?.scratchType ?? doc.type ?? 'md';
+    try {
+      await saveScratch({ text, type });
+      doc.saved = text;
+      doc.save = 'saved';
+      doc.error = undefined;
+      stopDraft(pageId);
+    } catch (error) {
+      doc.save = 'failed';
+      doc.error = toFsError(error).message;
+    }
+    paintBanner(pageId);
+    repaintStatus();
+    return doc.save === 'saved' ? 'saved' : 'failed';
+  }
   try {
     doc.mtime = await ipc.saveText(doc.path, text, doc.eol, doc.bom, force ? null : doc.mtime);
     doc.saved = text;
@@ -892,7 +1053,7 @@ export function destroyEditor(pageId: string): void {
   if (outline) window.clearTimeout(outline);
   outlineTimers.delete(pageId);
   outlineOpen.delete(pageId);
-  releaseWatch(doc.path);
+  if (!doc.scratch) releaseWatch(doc.path);
   doc.view?.destroy();
   docs.delete(pageId);
 }
@@ -933,6 +1094,10 @@ function scheduleDraft(pageId: string): void {
       if (!doc || doc.block || doc.loading) return;
       const text = doc.state.doc.toString();
       if (text === doc.saved) return;
+      if (doc.scratch) {
+        void save(pageId);
+        return;
+      }
       void ipc.draftWrite(doc.path, text).catch(() => {});
     }, 800),
   );
@@ -1170,7 +1335,7 @@ function paintBanner(pageId: string): void {
       `<span class="i">${I.info}</span><span class="b"><b>${t('这个文件在磁盘上被外部改动过')}</b><span>${esc(pretty(doc.path, store.home))}</span></span>` +
       `<span class="acts"><button data-pact="ed-reload">${t('载入磁盘')}</button>${keep}</span>`;
   } else if (failed) {
-    banner.innerHTML = `<span class="i">${I.info}</span><span class="b"><b>${t('存盘失败')}</b><span>${esc(doc.error ?? '')}</span></span>`;
+    banner.innerHTML = `<span class="i">${I.info}</span><span class="b"><b>${t(doc.scratch ? '自动保存失败' : '存盘失败')}</b><span>${esc(doc.error ?? '')}</span></span>`;
   }
 }
 
@@ -1223,6 +1388,21 @@ export function editorTone(page: Page): 'ok' | 'dirty' | 'bad' | '' {
 export function editorStatus(page: Page): string {
   const doc = docs.get(page.id);
   if (!doc) return shellPageName(page);
+  // 便签：没有编码 / 换行 / 存盘那些文件口径，只报类型、行数字数与自动保存状态。
+  if (doc.scratch) {
+    if (doc.loading) return `${t('便签')} · ${t('读取中')}`;
+    if (doc.block) return `${t('便签')} · ${t('读不了')}`;
+    const label = scratchLabel(doc.type ?? 'md');
+    const saved =
+      doc.save === 'saving'
+        ? t('自动保存中…')
+        : doc.save === 'failed'
+          ? t('自动保存失败')
+          : t('已自动保存');
+    const lines = t('{n} 行', { n: doc.state.doc.lines });
+    const chars = t('{n} 字', { n: charCount(doc.state.doc.toString()) });
+    return `${label} · ${lines} · ${chars} · ${cursorText(doc.state)} · ${saved}`;
+  }
   if (doc.loading) return `${baseName(doc.path)} · ${t('读取中')}`;
   if (doc.block) return `${baseName(doc.path)} · ${t(doc.block.kind === 'tooLarge' ? '太大，没有打开' : '读不了')}`;
   const name = baseName(doc.path);

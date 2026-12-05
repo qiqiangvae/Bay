@@ -49,6 +49,8 @@ export const I = {
   /** 编辑页：一页纸后面压着一支笔。 */
   doc: G('<path d="M3.2 2.4h6.2l3.2 3.2v7.6H3.2z"/><path d="M9.4 2.4v3.2h3.2"/><path d="M5.2 9.4h3"/>'),
   sheet: G('<rect x="3" y="2.5" width="10" height="11" rx="1.6"/><path d="M5.4 6h5.2M5.4 8.4h5.2M5.4 10.8h3.2"/>'),
+  /** 便签：一张折角的便条，与编辑页的「纸 + 笔」区分开。 */
+  sticky: G('<path d="M3.2 2.6h9.6v6.6l-2.9 2.6H3.2z"/><path d="M12.8 9.2H9.9v3"/>'),
   /** 会话：带两行字的对话框，与 Agent 的星芒分开。 */
   convo: G('<path d="M3.4 3.2h9.2a1.5 1.5 0 0 1 1.5 1.5v4.6a1.5 1.5 0 0 1-1.5 1.5H7.9L4.7 13.2v-2.4H3.4a1.5 1.5 0 0 1-1.5-1.5V4.7a1.5 1.5 0 0 1 1.5-1.5Z"/><path d="M4.9 5.9h6.2M4.9 8.1h4"/>'),
   info: G('<circle cx="8" cy="8" r="5.4"/><circle cx="8" cy="5.4" r=".75" fill="currentColor" stroke="none"/><path d="M8 7.4v3.6"/>'),

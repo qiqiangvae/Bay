@@ -6,7 +6,7 @@ import { setAppIconsListener } from './appicons';
 import { askConflict, resetConfirmVisible, showResetConfirm, toast, wireToast } from './dialogs';
 import { dropLabel, outsideWindow, resolveDrop, resolveOsDrop, type DropHit, type DropPlan } from './drag';
 import { clipCount, effectiveClip, pastePlan } from './clip';
-import { baseName, esc, isWithin, joinPath, parentOf, pretty, samePath } from './format';
+import { baseName, esc, expand, isWithin, joinPath, parentOf, pretty, samePath } from './format';
 import { wireFontPicker } from './fontpick';
 import {
   events,
@@ -59,13 +59,16 @@ import {
 } from './panes';
 import {
   applyEditorSettings,
+  clearScratch,
   defaultEditorMode,
   discardDraft,
   editorFileChanged,
   editorHooks,
   editorStatus,
   editorTone,
+  editorText,
   editorViewState,
+  focusEditor,
   flushBeforeClose,
   flushBeforeQuit,
   flushEditor,
@@ -79,10 +82,24 @@ import {
   resetEditorZoom,
   restoreDraft,
   save as saveEditor,
+  scratchTypeOf,
   setEditorMode,
+  setScratchType,
   toggleOutline,
+  writeScratch,
   zoomEditor,
 } from './editor';
+import {
+  isScratchType,
+  loadScratch,
+  scratchDefaultName,
+  scratchLabel,
+  scratchMarkdown,
+  scratchMeta,
+  scratchVirtualPath,
+  SCRATCH_DEFAULT_TYPE,
+  SCRATCH_TYPES,
+} from './scratch';
 import { canEditText, isMarkdownName, opensInEditor } from './textfile';
 import { renderSidebar, renderStatus, type RunningOp } from './sidebar';
 import { showEditorKeys } from './edkeys';
@@ -339,6 +356,7 @@ import {
   openAgent,
   openDirPage,
   openEditorPage,
+  openScratch,
   openResultPage,
   pageById,
   paneCount,
@@ -385,6 +403,7 @@ const PANE_KIND_LABEL: Record<PageKind, string> = {
   welcome: '欢迎面板',
   editor: '编辑面板',
   doc: '文档面板',
+  scratch: '便签面板',
 };
 
 function paneKindLabel(page: Page): string {
@@ -885,7 +904,7 @@ async function openDirInFocus(path: string, force = false): Promise<void> {
     navigate(page.id, path);
     return;
   }
-  const failed = page.kind === 'editor' && !force ? await flushBeforeClose([page.id]) : [];
+  const failed = (page.kind === 'editor' || page.kind === 'scratch') && !force ? await flushBeforeClose([page.id]) : [];
   if (failed.length) {
     askDiscard(failed, () => openDirInFocus(path, true));
     return;
@@ -1402,8 +1421,199 @@ function openDocPage(doc: DocId): void {
   renderAll();
 }
 
+/* ============================== 便签 ============================== */
+
+let openingScratch = false;
+
+/**
+ * ⌥⌘N：全应用一张便签。别的作区开着就切过去（和点侧栏标签同一条路）；
+ * 没有就在当前面板区开一块——焦点是目录页时右侧分一条，其余页再分一块（与打开编辑页同一条路）。
+ */
+async function openScratchPage(): Promise<void> {
+  if (openingScratch) return;
+  openingScratch = true;
+  closeScratchSave();
+  try {
+    for (const [index, workspace] of store.workspaces.entries()) {
+      const page = workspace.pages.find((item) => item.kind === 'scratch');
+      if (!page) continue;
+      if (index !== store.wsIndex) switchWorkspace(index);
+      const opened = openScratch(w(), page.scratchType ?? 'md', page.editorMode ?? 'edit');
+      renderAll();
+      focusEditor(opened.page.id);
+      return;
+    }
+    const paper = await loadScratch();
+    const type = isScratchType(paper.type) ? paper.type : SCRATCH_DEFAULT_TYPE;
+    const opened = openScratch(w(), type, 'edit');
+    renderAll();
+    focusEditor(opened.page.id);
+  } finally {
+    openingScratch = false;
+  }
+}
+
+let scratchSaveEl: HTMLElement | null = null;
+let scratchSaveOutside: ((event: MouseEvent) => void) | null = null;
+let lastScratchDir = '';
+
+/** 默认位置：便签旁边那块目录（优先上一次的焦点目录）→ 同组第一个目录 → 上次存过的位置 → 主目录。 */
+function scratchSaveDir(workspace: Workspace): string {
+  const prev = pageById(workspace, workspace.prevFocus);
+  if (prev?.kind === 'dir') return prev.path;
+  for (const page of workspace.pages) {
+    if (page.kind === 'dir' && groupIndexOf(workspace, page.id) === workspace.activeGroup) return page.path;
+  }
+  return lastScratchDir || store.home;
+}
+
+function closeScratchSave(): void {
+  if (scratchSaveOutside) {
+    document.removeEventListener('mousedown', scratchSaveOutside, true);
+    scratchSaveOutside = null;
+  }
+  scratchSaveEl?.remove();
+  scratchSaveEl = null;
+}
+
+function scratchSaveError(message: string): void {
+  const err = scratchSaveEl?.querySelector<HTMLElement>('[data-sc-err]');
+  if (!err) return;
+  err.textContent = message;
+  err.hidden = false;
+}
+
+/** 便签存为文件：名字与位置都先给默认值、都让人确认——跟新建文件同一套习惯。 */
+function openScratchSave(): void {
+  const page = currentPage();
+  if (!page || page.kind !== 'scratch') return;
+  const text = editorText(page.id);
+  if (!text.trim()) {
+    toast(t('便签是空的，先粘贴点东西'));
+    return;
+  }
+  closeScratchSave();
+  const type = scratchTypeOf(page);
+  const el = document.createElement('section');
+  el.className = 'sc-save';
+  el.setAttribute('role', 'dialog');
+  el.setAttribute('aria-label', t('存为文件'));
+  el.innerHTML = `
+    <h3>${esc(t('存为文件'))}</h3>
+    <label><span>${esc(t('文件名'))}</span><input data-sc-name autocomplete="off" spellcheck="false"></label>
+    <label><span>${esc(t('位置'))}</span><input data-sc-dir autocomplete="off" spellcheck="false"></label>
+    <p class="sc-hint">${esc(t('默认落在便签旁边那块目录；扩展名跟类型走。名字和位置都确认了才写，存好后这张纸清空。'))}</p>
+    <p class="sc-err" data-sc-err hidden></p>
+    <div class="sc-acts"><button type="button" data-sc-cancel>${esc(t('取消'))}</button><button type="button" class="pri" data-sc-ok>${esc(t('存为文件'))}</button></div>`;
+  document.body.appendChild(el);
+  scratchSaveEl = el;
+  const name = el.querySelector<HTMLInputElement>('[data-sc-name]')!;
+  const dir = el.querySelector<HTMLInputElement>('[data-sc-dir]')!;
+  name.value = scratchDefaultName(text, type);
+  dir.value = pretty(scratchSaveDir(w()), store.home);
+  const pane = document.querySelector<HTMLElement>(`.pane[data-pane="${page.id}"]`);
+  const rect = pane?.getBoundingClientRect();
+  const width = 304;
+  el.style.width = `${width}px`;
+  el.style.left = `${Math.max(12, Math.min(window.innerWidth - width - 12, (rect?.right ?? window.innerWidth) - width - 14))}px`;
+  el.style.top = `${Math.max(12, (rect?.top ?? 0) + 46)}px`;
+  name.focus();
+  name.select();
+  el.querySelector('[data-sc-cancel]')?.addEventListener('click', () => closeScratchSave());
+  el.querySelector('[data-sc-ok]')?.addEventListener('click', () => void submitScratchSave());
+  el.addEventListener('keydown', (event) => {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      void submitScratchSave();
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      closeScratchSave();
+    }
+  });
+  scratchSaveOutside = (event: MouseEvent): void => {
+    if (scratchSaveEl && !scratchSaveEl.contains(event.target as Node)) closeScratchSave();
+  };
+  document.addEventListener('mousedown', scratchSaveOutside, true);
+}
+
+async function submitScratchSave(): Promise<void> {
+  const page = currentPage();
+  const el = scratchSaveEl;
+  if (!page || page.kind !== 'scratch' || !el) return;
+  const name = el.querySelector<HTMLInputElement>('[data-sc-name]')?.value.trim() ?? '';
+  const rawDir = el.querySelector<HTMLInputElement>('[data-sc-dir]')?.value.trim() ?? '';
+  if (!name) return scratchSaveError(t('给文件起个名字'));
+  if (name.includes('/')) return scratchSaveError(t('文件名里不能有 /'));
+  const dir = expand(rawDir, store.home);
+  if (!dir.startsWith('/')) return scratchSaveError(t('位置要写绝对路径'));
+  if (!(await ipc.isDir(dir).catch(() => false))) return scratchSaveError(t('目标目录不存在'));
+  const target = `${dir.replace(/\/+$/, '')}/${name}`;
+  try {
+    await ipc.writeText(target, editorText(page.id));
+  } catch (error) {
+    const failure = toFsError(error);
+    scratchSaveError(failure.code === 'busy' ? t('同名文件已存在，换个名字') : failure.message);
+    return;
+  }
+  lastScratchDir = dir;
+  clearScratch(page.id);
+  closeScratchSave();
+  renderAll();
+  focusEditor(page.id);
+  toast(t('已存为 {path}', { path: pretty(target, store.home) }), {
+    label: t('在 Finder 中显示'),
+    run: () => void ipc.reveal(target).catch(() => {}),
+  });
+}
+
+/** 换一张：清空但要给一条退路（正文已经存进 store 了，撤销再写回去）。 */
+function freshScratch(pageId: string): void {
+  const page = pageOf(pageId);
+  if (!page || page.kind !== 'scratch') return;
+  const back = editorText(pageId);
+  if (!back.trim()) {
+    toast(t('已经是新的一张了'));
+    return;
+  }
+  clearScratch(pageId);
+  renderAll();
+  focusEditor(pageId);
+  toast(t('已换一张新便签'), {
+    label: t('撤销'),
+    run: () => {
+      writeScratch(pageId, back);
+      renderAll();
+      focusEditor(pageId);
+    },
+  });
+}
+
+/** 类型菜单：当前项打勾，换完正文不动，只换高亮 / 可用动作 / 存盘扩展名。 */
+function openScratchTypeMenu(anchor: HTMLElement, page: Page): void {
+  const rect = anchor.getBoundingClientRect();
+  const current = page.scratchType ?? 'md';
+  const entries: MenuEntry[] = SCRATCH_TYPES.map((meta) => ({
+    label: scratchLabel(meta.id),
+    hint: `.${meta.ext}`,
+    check: meta.id === current,
+    act: () => {
+      setScratchType(page.id, meta.id);
+      renderAll();
+      focusEditor(page.id);
+      toast(
+        t('类型：{name} · 存为文件时用 .{ext}', {
+          name: scratchLabel(meta.id),
+          ext: scratchMeta(meta.id).ext,
+        }),
+      );
+    },
+  }));
+  showMenu(rect.left - 10, rect.bottom + 5, entries, t('换便签类型'));
+}
+
 /** 结构性改动（关标签、关面板区、删工作区）之后清一次：页面没了，它的目录缓存、对话与结果一起走。 */
 function prunePages(): void {
+  closeScratchSave();
   pruneViews();
   const alive = alivePageIds();
   // 会话页那一行可能在别处被关掉了：等着确认删除的 id 不存在了就别再挂着。
@@ -3990,8 +4200,15 @@ function runMenu(run: MenuRun, arg: string | undefined, pageId: string): void {
     case 'demoMode':
       toggleDemo(pageId);
       return;
+    case 'scratchSave':
+      openScratchSave();
+      return;
+    case 'scratchFresh':
+      freshScratch(pageId);
+      return;
     case 'formatDoc':
-      formatDocument(pageId, pagePath);
+      if (page?.kind === 'scratch') formatDocument(pageId, scratchVirtualPath(scratchTypeOf(page)));
+      else formatDocument(pageId, pagePath);
       return;
     case 'zoomIn':
       zoomEditor(pageId, 1);
@@ -4208,7 +4425,7 @@ function paneIdOf(element: Element | null): string | null {
 }
 
 function pathAction(pageId: string, action: string, anchor: HTMLElement): void {
-  if (action.startsWith('ed-')) {
+  if (action.startsWith('ed-') || action.startsWith('scratch-')) {
     editorAction(pageId, action, anchor);
     return;
   }
@@ -4223,30 +4440,44 @@ function pathAction(pageId: string, action: string, anchor: HTMLElement): void {
   }
 }
 
-/** 编辑页工具区那几个按钮。 */
+/** 编辑页 / 便签工具区那几个按钮。 */
 function editorAction(pageId: string, action: string, anchor: HTMLElement): void {
   const page = pageOf(pageId);
-  if (!page || page.kind !== 'editor') return;
+  if (!page || (page.kind !== 'editor' && page.kind !== 'scratch')) return;
+  const scratch = page.kind === 'scratch';
+  if (action === 'scratch-type') {
+    openScratchTypeMenu(anchor, page);
+    return;
+  }
+  if (action === 'scratch-save') {
+    openScratchSave();
+    return;
+  }
+  if (action === 'scratch-fresh') {
+    freshScratch(pageId);
+    return;
+  }
   if (action === 'ed-mode') {
     const mode = anchor.dataset.mode;
     if (mode === 'edit' || mode === 'preview' || mode === 'live') setEditorMode(pageId, mode);
     return;
   }
   if (action === 'ed-demo') {
-    toggleDemo(pageId);
+    if (!scratch) toggleDemo(pageId);
     return;
   }
   if (action === 'ed-save') {
-    void saveEditor(pageId);
+    if (scratch) openScratchSave();
+    else void saveEditor(pageId);
     return;
   }
   if (action === 'ed-format') {
-    formatDocument(pageId, page.path);
+    formatDocument(pageId, scratch ? scratchVirtualPath(scratchTypeOf(page)) : page.path);
     return;
   }
   if (action === 'ed-keys') {
     // 右下角那枚「?」：贴着它开，浮层自己往上翻、处理外部点击与 Esc。
-    showEditorKeys(anchor, isMarkdownName(page.path));
+    showEditorKeys(anchor, scratch ? scratchMarkdown(scratchTypeOf(page)) : isMarkdownName(page.path));
     return;
   }
   if (action === 'ed-outline') {
@@ -4257,6 +4488,8 @@ function editorAction(pageId: string, action: string, anchor: HTMLElement): void
     jumpToOutline(pageId, Number(anchor.dataset.line ?? 0));
     return;
   }
+  // 其余 ed- 动作（补存草稿 / 载入磁盘 / 冲突 / 外部打开）只对文件编辑页有意义。
+  if (scratch) return;
   if (action === 'ed-draft-restore') {
     restoreDraft(pageId);
     return;
@@ -6105,7 +6338,8 @@ function wireUiEvents(): void {
       // 主键复制到 tooltip 写明的那个默认目标，而不是再算一次 prevFocus。
       else if (action === 'copyTo' && targetId) transferTo(false, targetId);
       // 编辑 / Agent / 结果 / 会话页的专属键：动作实现还在各自的面板模块里，这里只转交。
-      else if (action.startsWith('ed-')) editorAction(pageId, action, toolbarButton);
+      else if (action.startsWith('ed-') || action.startsWith('scratch-')) editorAction(pageId, action, toolbarButton);
+      else if (action === 'openScratch') void openScratchPage();
       else if (action === 'agentnew') void refreshConversation(pageId);
       else if (action === 'result-export') void exportResult(pageId);
       else if (action === 'result-copy') copyResultAll(pageId);
@@ -6846,6 +7080,7 @@ function onKeyDown(event: KeyboardEvent): void {
   if (meta) {
     const key = event.key.toLowerCase();
     if (event.code === 'Comma') openSettings();
+    else if (event.altKey && !event.shiftKey && key === 'n') void openScratchPage();
     else if (event.shiftKey && key === 'a') openSessionsPage();
     else if (event.shiftKey && key === 'd') splitFocused('col');
     else if (event.shiftKey && key === 'n') newFolder(pageId);
@@ -6859,6 +7094,7 @@ function onKeyDown(event: KeyboardEvent): void {
     // 焦点面板是编辑页时 ⌘S 是存盘；别的页面仍是收起 / 展开侧栏，⌘\ 到处都能收。
     else if (key === 's') {
       if (pageOf(pageId)?.kind === 'editor') void saveEditor(pageId);
+      else if (pageOf(pageId)?.kind === 'scratch') openScratchSave();
       else toggleRail();
     }
     else if (event.code === 'Backslash') toggleRail();
@@ -6879,11 +7115,11 @@ function onKeyDown(event: KeyboardEvent): void {
     } else if (key === 'd') splitFocused('row');
     // 编辑页的字号加减：三态都算，所以放在窗口级（预览态焦点常常不在编辑器里）。
     // '=' 是 macOS 上 ⌘= 的本键，'+' 是它按 ⇧ 的结果；小键盘另有一条 code。
-    else if (pageOf(pageId)?.kind === 'editor' && (key === '+' || key === '=' || event.code === 'NumpadAdd')) {
+    else if ((pageOf(pageId)?.kind === 'editor' || pageOf(pageId)?.kind === 'scratch') && (key === '+' || key === '=' || event.code === 'NumpadAdd')) {
       zoomEditor(pageId, 1);
-    } else if (pageOf(pageId)?.kind === 'editor' && (key === '-' || key === '_' || event.code === 'NumpadSubtract')) {
+    } else if ((pageOf(pageId)?.kind === 'editor' || pageOf(pageId)?.kind === 'scratch') && (key === '-' || key === '_' || event.code === 'NumpadSubtract')) {
       zoomEditor(pageId, -1);
-    } else if (pageOf(pageId)?.kind === 'editor' && key === '0') {
+    } else if ((pageOf(pageId)?.kind === 'editor' || pageOf(pageId)?.kind === 'scratch') && key === '0') {
       resetEditorZoom(pageId);
     } else if (/^[1-9]$/.test(key)) switchGroup(Number(key) - 1);
     else if (key === 'w') closeTab(pageId);
@@ -7011,11 +7247,11 @@ async function boot(): Promise<void> {
   watchSidebarRename();
   hooks.editorLine = (pageId) => {
     const page = pageOf(pageId);
-    return page && page.kind === 'editor' ? editorStatus(page) : '';
+    return page && (page.kind === 'editor' || page.kind === 'scratch') ? editorStatus(page) : '';
   };
   hooks.editorTone = (pageId) => {
     const page = pageOf(pageId);
-    return page && page.kind === 'editor' ? editorTone(page) : '';
+    return page && (page.kind === 'editor' || page.kind === 'scratch') ? editorTone(page) : '';
   };
   editorHooks.repaint = renderStatusBar;
   editorHooks.toast = toast;

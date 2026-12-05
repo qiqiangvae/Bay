@@ -1,0 +1,1097 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 便签（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{min-height:100%}
+body{
+  margin:0;padding:18px 22px 30px;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1200px 700px at 10% 6%,#333f2e 0%,transparent 58%),
+    radial-gradient(900px 600px at 92% 94%,#3b2f24 0%,transparent 62%),
+    linear-gradient(155deg,#12161a,#232a24 55%,#171a1c);
+}
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --sidebar:#eeeef0; --list:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#1f8f81; --accent-sel:#17786c;
+  --danger:#d70015; --chip:rgba(0,0,0,.055); --accent-soft:rgba(31,143,129,.13);
+  --group-soft:rgba(10,108,255,.09); --group-strong:rgba(10,108,255,.20);
+  --paper:#fffdf7; --paper-line:rgba(180,140,60,.30);
+  --sticky:#a87b16; --sticky-bg:rgba(214,164,45,.14);
+  --float:#fff; --rim:rgba(0,0,0,.10);
+  --sh-pop:0 1px 2px -1px rgba(0,0,0,.18),0 9px 22px -8px rgba(0,0,0,.26);
+  --sh-toast:0 2px 6px -2px rgba(0,0,0,.18),0 12px 30px -10px rgba(0,0,0,.26);
+  --cols:minmax(0,1fr) 92px 96px;
+  --shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4);
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --sidebar:#262628; --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#3fb6a8; --accent-sel:#17786c;
+  --danger:#ff6961; --chip:rgba(255,255,255,.09); --accent-soft:rgba(63,182,168,.2);
+  --group-soft:rgba(10,132,255,.12); --group-strong:rgba(10,132,255,.26);
+  --paper:#262622; --paper-line:rgba(214,164,45,.26);
+  --sticky:#e0b866; --sticky-bg:rgba(224,184,102,.16);
+  --float:#2c2c2e; --rim:rgba(255,255,255,.13);
+  --sh-pop:0 1px 2px -1px rgba(0,0,0,.5),0 8px 20px -8px rgba(0,0,0,.5);
+  --sh-toast:0 2px 6px -2px rgba(0,0,0,.5),0 12px 30px -10px rgba(0,0,0,.5);
+  --shadow:0 30px 70px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+}
+.shell{width:min(100%,1180px);margin:0 auto;display:flex;flex-direction:column;gap:13px}
+.top{display:flex;align-items:flex-end;gap:12px;color:#fff;flex-wrap:wrap}
+.ttl{display:flex;flex-direction:column;gap:4px;max-width:790px}
+.top h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.2px}
+.top p{margin:0;font-size:12px;line-height:1.7;color:rgba(255,255,255,.62)}
+.top .sp{margin-left:auto}
+.tbtn{height:26px;padding:0 10px;border:.5px solid rgba(255,255,255,.22);border-radius:7px;background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
+.tbtn:hover{background:rgba(255,255,255,.16)}
+.tbtn.on{background:#fff;color:#12161d;border-color:#fff;font-weight:600}
+.ctl{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.ctl .lab{font-size:11px;color:rgba(255,255,255,.45);letter-spacing:.5px;margin:0 2px 0 8px}
+.ctl .lab:first-child{margin-left:0}
+.keys{display:flex;gap:12px;flex-wrap:wrap;color:rgba(255,255,255,.55);font-size:11.5px;align-items:center}
+kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;border-radius:4px;background:rgba(255,255,255,.1);border:.5px solid rgba(255,255,255,.16);color:#fff}
+.g{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+
+/* ====== 窗口 ====== */
+.win{display:flex;flex-direction:column;height:612px;border-radius:11px;overflow:hidden;background:var(--bg);box-shadow:var(--shadow);position:relative}
+.wtb{height:38px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:.5px solid var(--line);color:var(--dim);font-size:12px}
+.wtb .lights{display:flex;gap:7px;margin-right:6px}
+.l{width:11px;height:11px;border-radius:50%}
+.l.r{background:#ff5f57}.l.y{background:#febc2e}.l.g{background:#28c840}
+.wtb .wname{color:var(--text)}
+.wtb .sep{width:.5px;height:15px;background:var(--line)}
+.wtb .note{color:rgba(0,0,0,.32);font-size:11px}
+html[data-theme=dark] .wtb .note{color:rgba(255,255,255,.32)}
+.body{flex:1;min-height:0;display:flex}
+
+/* ====== 侧栏 ====== */
+.sidebar{width:246px;flex:none;display:flex;flex-direction:column;background:var(--sidebar);border-right:.5px solid var(--line);min-width:0}
+.sb-top{padding:10px 10px 8px;display:flex;flex-direction:column;gap:7px}
+.lights2{display:flex;align-items:center;height:20px}
+.lights2 .app-name{font-size:12.5px;font-weight:600;color:var(--text)}
+.sb-toggle{margin-left:auto;width:22px;height:22px;border:0;background:transparent;color:var(--dim);border-radius:5px;display:grid;place-items:center;cursor:pointer}
+.sb-toggle:hover{background:var(--hover)}
+.ws-title{display:flex;align-items:center;gap:6px;width:100%;height:26px;padding:0 6px;border:0;background:transparent;border-radius:6px;color:var(--text);font:inherit;font-size:12px;cursor:pointer}
+.ws-title:hover{background:var(--hover)}
+.ws-title .dot{width:8px;height:8px;border-radius:50%;background:#0a6cff}
+.ws-title .chev{margin-left:auto;color:var(--dim);display:grid;place-items:center}
+.sbsearch{display:flex;align-items:center;gap:6px;height:26px;padding:0 8px;border:.5px solid var(--line);background:var(--list);border-radius:6px;color:var(--dim);font:inherit;font-size:11.5px;cursor:pointer}
+.sbsearch kbd{margin-left:auto;font-size:10px;color:var(--dim);background:var(--chip);border-color:transparent}
+.sb-scroll{flex:1;min-height:0;overflow:auto;padding:2px 8px 8px}
+.tabzone{display:flex;flex-direction:column;gap:1px;padding:3px 0}
+.page-item{display:flex;align-items:center;gap:7px;height:27px;padding:0 8px;border-radius:6px;color:var(--text);font-size:12.5px;cursor:pointer;position:relative;border:0;background:transparent;width:100%;text-align:left}
+.page-item:hover{background:var(--hover)}
+.page-item .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;min-width:0}
+.page-item .pin{color:var(--dim);opacity:.75;display:grid;place-items:center}
+.page-item.group{background:var(--group-soft)}
+.page-item.group.sel{background:var(--group-strong);box-shadow:inset 2.5px 0 0 #0a6cff}
+.page-item .gcolor{position:absolute;left:0;top:6px;bottom:6px;width:2.5px;border-radius:2px;background:#0a6cff;opacity:0}
+.page-item.group.sel .gcolor{opacity:1}
+.page-add{display:flex;align-items:center;gap:7px;width:100%;height:27px;margin-top:4px;padding:0 8px;border:0;background:transparent;border-radius:6px;color:var(--dim);font:inherit;font-size:12px;cursor:pointer}
+.page-add:hover{background:var(--hover);color:var(--text)}
+.page-add kbd{margin-left:auto;font-size:10px;color:var(--dim);background:var(--chip);border-color:transparent}
+.ws-switch{flex:none;display:flex;align-items:center;justify-content:flex-start;gap:4px;padding:7px 10px;border-top:.5px solid var(--line)}
+.space-gear{width:24px;height:24px;border:0;background:transparent;color:var(--dim);border-radius:5px;display:grid;place-items:center;cursor:pointer}
+.space-gear:hover{background:var(--hover);color:var(--text)}
+
+/* ====== 主区 ====== */
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.wtoolbar{height:44px;flex:none;display:flex;align-items:center;gap:6px;padding:0 10px;border-bottom:.5px solid var(--line);min-width:0}
+.gbtn{width:28px;height:28px;flex:none;border:0;background:transparent;color:var(--dim);border-radius:6px;display:grid;place-items:center;cursor:pointer}
+.gbtn:hover{background:var(--hover);color:var(--text)}
+.gbtn:disabled{opacity:.4;cursor:default}
+.sep{width:.5px;height:16px;background:var(--line);flex:none}
+.tb-act{height:26px;flex:none;display:inline-flex;align-items:center;gap:5px;padding:0 8px;border:.5px solid var(--line);background:var(--list);border-radius:6px;color:var(--text);font:inherit;font-size:11.5px;cursor:pointer;white-space:nowrap}
+.tb-act:hover{background:var(--hover)}
+.tb-act.pri{border-color:var(--accent);color:var(--accent);font-weight:600}
+.tb-act.pri:hover{background:var(--accent-soft)}
+.tb-act kbd{font-size:10px;color:var(--dim);background:var(--chip);border-color:transparent;padding:2px 4px}
+.tb-note{margin-left:4px;font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wtoolbar .spacer{flex:1}
+.tb-id{font-size:12px;color:var(--text);max-width:170px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tb-search{height:26px;flex:none;display:inline-flex;align-items:center;gap:5px;padding:0 9px;border:.5px solid var(--line);background:var(--list);border-radius:6px;color:var(--dim);font:inherit;font-size:11.5px;cursor:pointer}
+
+.panes{flex:1;min-height:0;display:flex;gap:8px;padding:8px}
+.pane{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--list);border-radius:9px;box-shadow:0 0 0 .5px var(--line);overflow:hidden}
+.phead{height:32px;flex:none;display:flex;align-items:center;gap:7px;padding:0 6px 0 11px;border-bottom:.5px solid var(--line);background:var(--bg-head);font-size:11.5px;color:var(--dim)}
+.phead .ptitle{color:var(--text);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.phead .r{margin-left:auto;display:flex;align-items:center;gap:2px;flex:none}
+.pb{width:24px;height:24px;border:0;background:transparent;color:var(--dim);border-radius:5px;display:grid;place-items:center;cursor:pointer}
+.pb:hover{background:var(--hover);color:var(--text)}
+.chip{display:inline-flex;align-items:center;gap:4px;height:17px;padding:0 6px;border-radius:9px;background:var(--chip);color:var(--dim);font-size:10.5px;white-space:nowrap}
+.chip.sticky{background:var(--sticky-bg);color:var(--sticky)}
+
+/* 目录列表 */
+.thead{display:grid;grid-template-columns:var(--cols);align-items:center;height:24px;flex:none;padding:0 11px;border-bottom:.5px solid var(--line);color:var(--dim);font-size:10.5px;letter-spacing:.2px}
+.thead>div:nth-child(n+2){text-align:right}
+.rows{flex:1;min-height:0;overflow:auto;padding:3px 0 6px}
+.row{display:grid;grid-template-columns:var(--cols);align-items:center;height:27px;padding:0 11px;font-size:12.5px;color:var(--text);cursor:default;position:relative}
+.row:hover{background:var(--hover)}
+.row .nm{display:flex;align-items:center;gap:7px;overflow:hidden}
+.row .nm span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .meta{text-align:right;color:var(--dim);font-size:11px;font-variant-numeric:tabular-nums}
+.row .fileicon{color:var(--dim);flex:none;display:grid;place-items:center}
+.row .fileicon.dir{color:#0a6cff}
+.row.fresh{background:var(--accent-soft);animation:flash 1.4s ease-out}
+@keyframes flash{0%{background:var(--group-strong)}100%{background:var(--accent-soft)}}
+.row .tagnew{margin-left:6px;font-size:9.5px;padding:1px 4px;border-radius:3px;background:var(--accent);color:#fff;flex:none}
+
+/* 便签正文 */
+.pane.scratch .phead{background:var(--bg-head)}
+.chip.type{border:0;cursor:pointer;height:19px;padding:0 3px 0 7px;gap:3px;color:var(--text);background:var(--chip);font:inherit;font-size:10.5px}
+.chip.type:hover{background:rgba(0,0,0,.1)}
+html[data-theme=dark] .chip.type:hover{background:rgba(255,255,255,.15)}
+.chip.type .caret{display:grid;place-items:center;color:var(--dim)}
+.sc-body{flex:1;min-height:0;display:flex;position:relative;background:linear-gradient(180deg,var(--paper),var(--list) 46px)}
+.sc-body::before{content:"";position:absolute;left:0;right:0;top:0;height:2px;background:var(--sticky-bg);z-index:3}
+.sc-edit{flex:1;min-width:0;position:relative}
+#ta{position:absolute;inset:0;width:100%;height:100%;margin:0;padding:14px 18px 34px;border:0;outline:none;resize:none;background:transparent;color:var(--text);font:12.5px/1.72 ui-monospace,SFMono-Regular,Menlo,monospace;tab-size:4}
+.sc-render{flex:1.05;min-width:0;overflow:auto;padding:16px 20px 40px;display:none;border-left:.5px solid var(--line);font-size:13px;line-height:1.8;color:var(--text)}
+.sc-body.mode-preview .sc-edit{display:none}
+.sc-body.mode-preview .sc-render{display:block;border-left:0}
+.sc-body.mode-live .sc-render{display:block}
+.sc-outline{flex:none;width:178px;overflow:auto;padding:12px 8px;border-left:.5px solid var(--line);display:none}
+.sc-body.show-ol .sc-outline{display:block}
+.sc-ol-t{font-size:10.5px;color:var(--dim);padding:0 8px 6px;letter-spacing:.3px}
+.sc-outline button{display:block;width:100%;text-align:left;border:0;background:transparent;color:var(--dim);font:inherit;font-size:11.5px;line-height:1.5;padding:3px 8px;border-radius:5px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sc-outline button:hover{background:var(--hover);color:var(--text)}
+.sc-outline button.l2{padding-left:16px}
+.sc-outline button.l3{padding-left:24px}
+.sc-outline button.l4{padding-left:32px}
+.sc-outline button.l5{padding-left:40px}
+.sc-outline button.l6{padding-left:48px}
+.sc-render h1{font-size:19px;margin:0 0 10px}
+.sc-render h2{font-size:16px;margin:16px 0 8px}
+.sc-render h3{font-size:14px;margin:14px 0 7px}
+.sc-render h4,.sc-render h5,.sc-render h6{font-size:13px;margin:12px 0 6px}
+.sc-render p{margin:0 0 9px}
+.sc-render ul,.sc-render ol{margin:0 0 9px;padding-left:20px}
+.sc-render li{margin:2px 0}
+.sc-render code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;background:var(--chip);padding:1px 4px;border-radius:3px}
+.sc-render pre{background:var(--chip);padding:9px 11px;border-radius:6px;overflow:auto;margin:0 0 10px}
+.sc-render pre code{background:transparent;padding:0}
+.sc-render blockquote{margin:0 0 10px;padding-left:11px;border-left:2.5px solid var(--line);color:var(--dim)}
+.sc-render hr{border:0;border-top:.5px solid var(--line);margin:12px 0}
+.sc-render a{color:var(--accent);text-decoration:none}
+.sc-render strong{font-weight:600}
+.empty{position:absolute;inset:0;z-index:2;display:grid;place-items:center;pointer-events:none;padding:16px}
+.empty-card{display:flex;flex-direction:column;align-items:center;gap:7px;text-align:center;max-width:360px}
+.sticky-big{width:46px;height:46px;border-radius:11px;display:grid;place-items:center;background:var(--sticky-bg);color:var(--sticky)}
+.sticky-big .g{width:24px;height:24px}
+.empty-title{font-size:13px;font-weight:600;color:var(--text)}
+.empty-sub{font-size:11.5px;line-height:1.7;color:var(--dim)}
+.empty-sub kbd,.empty kbd{font-size:10px;color:var(--dim);background:var(--chip);border-color:transparent;padding:2px 5px}
+.empty-chips{display:flex;gap:7px;margin-top:2px;font-size:10.5px;color:var(--dim);align-items:center}
+.empty-chips kbd{font-size:10px;color:var(--dim);background:var(--chip);border-color:transparent;padding:2px 5px}
+.sc-body.has-text .empty{display:none}
+/* 工具栏里的三态与类型相关按钮 */
+.seg-tb{display:inline-flex;padding:1px;border-radius:6px;background:var(--chip);gap:1px;flex:none}
+.seg-tb button{border:0;background:transparent;color:var(--dim);font:inherit;font-size:11px;padding:3px 8px;border-radius:5px;cursor:pointer;white-space:nowrap}
+.seg-tb button.on{background:var(--list);color:var(--text);box-shadow:0 0 0 .5px var(--line)}
+.tb-act:disabled{opacity:.4;cursor:default}
+.tb-act:disabled:hover{background:var(--list)}
+.tb-act.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent)}
+
+/* 状态区 */
+.status{height:22px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px;border-top:.5px solid var(--line);color:var(--dim);font-size:10.5px;overflow:hidden;white-space:nowrap}
+.status .idn{color:var(--text)}
+.status .spacer{flex:1}
+.status .dot{opacity:.4}
+
+/* 浮层：存为文件 */
+.pop{position:absolute;right:14px;top:50px;z-index:30;width:304px;background:var(--float);border-radius:9px;box-shadow:var(--sh-pop),0 0 0 .5px var(--rim);padding:12px 13px 11px}
+.pop-title{font-size:12px;font-weight:600;color:var(--text);margin:0 0 9px}
+.fl{display:block;margin:0 0 8px}
+.fl .lab{display:block;font-size:10.5px;color:var(--dim);margin:0 0 3px}
+.fl input{width:100%;height:27px;padding:0 8px;border:.5px solid var(--line);border-radius:6px;background:var(--list);color:var(--text);font:12px/1 ui-monospace,SFMono-Regular,Menlo,monospace;outline:none}
+.fl input:focus{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.pop-hint{font-size:10.5px;color:var(--dim);line-height:1.6;margin:1px 0 9px}
+.pop-err{font-size:10.5px;color:var(--danger);line-height:1.6;margin:-3px 0 8px}
+.pop-acts{display:flex;justify-content:flex-end;gap:7px}
+.btn{height:25px;padding:0 11px;border:.5px solid var(--line);border-radius:6px;background:var(--list);color:var(--text);font:inherit;font-size:11.5px;cursor:pointer}
+.btn:hover{background:var(--hover)}
+.btn.pri{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.btn.pri:hover{background:var(--accent-sel)}
+
+/* 浮层：菜单 */
+.menu{position:absolute;z-index:31;min-width:208px;background:var(--float);border-radius:8px;box-shadow:var(--sh-pop),0 0 0 .5px var(--rim);padding:4px}
+.menu button{display:flex;align-items:center;gap:8px;width:100%;height:28px;padding:0 8px;border:0;background:transparent;border-radius:5px;color:var(--text);font:inherit;font-size:12px;cursor:pointer;text-align:left}
+.menu button:hover{background:var(--hover)}
+.menu button .k{margin-left:auto;font-size:10.5px;color:var(--dim)}
+.menu .tag{margin-left:auto;font-size:9.5px;padding:1px 5px;border-radius:3px;background:var(--chip);color:var(--dim)}
+.menu button.on{background:var(--accent-soft);color:var(--accent)}
+.menu button .ck{margin-left:auto;color:var(--accent);font-size:11px;font-weight:700;visibility:hidden}
+.menu button.on .ck{visibility:visible}
+.menu .sep2{height:.5px;background:var(--line);margin:4px 6px}
+
+/* toast */
+.toast{position:absolute;left:50%;bottom:40px;transform:translate(-50%,8px);z-index:40;display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:8px;background:var(--float);box-shadow:var(--sh-toast),0 0 0 .5px var(--rim);color:var(--text);font-size:12px;opacity:0;pointer-events:none;transition:opacity .16s,transform .16s;max-width:min(78%,560px)}
+.toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.toast button{border:0;background:transparent;color:var(--accent);font:inherit;font-size:12px;font-weight:600;cursor:pointer;padding:0;white-space:nowrap}
+
+/* ====== 说明卡 ====== */
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(430px,1fr));gap:14px;align-items:start}
+.card{background:rgba(255,255,255,.055);border:.5px solid rgba(255,255,255,.1);border-radius:10px;padding:14px 16px;color:rgba(255,255,255,.78)}
+.card h2{margin:0 0 9px;font-size:12px;font-weight:600;color:#fff;letter-spacing:.2px}
+.card h3{margin:12px 0 6px;font-size:11.5px;font-weight:600;color:rgba(255,255,255,.9)}
+.card table{width:100%;border-collapse:collapse;font-size:11.5px}
+.card th{text-align:left;font-weight:600;color:rgba(255,255,255,.5);font-size:10.5px;padding:0 0 6px}
+.card td{padding:5px 0;border-top:.5px solid rgba(255,255,255,.09);vertical-align:top;line-height:1.65}
+.card td:first-child{color:rgba(255,255,255,.92);white-space:nowrap;padding-right:12px;width:86px}
+.card code{font:10.5px/1.7 ui-monospace,SFMono-Regular,Menlo,monospace;padding:1px 4px;border-radius:3px;background:rgba(255,255,255,.1);color:rgba(255,255,255,.85)}
+.card ul{margin:0;padding-left:16px;font-size:11.5px;line-height:1.85}
+.card li::marker{color:rgba(255,255,255,.35)}
+.card li b{color:rgba(255,255,255,.92);font-weight:600}
+.card .q{color:#ffd479}
+.card .ok{color:#7fe0b0;font-size:11.5px;line-height:1.8;margin:10px 0 0}
+.card .alt{color:rgba(255,255,255,.6);font-size:11px;line-height:1.75;margin:6px 0 0}
+</style>
+</head>
+<body>
+<div class="shell">
+
+  <div class="top">
+    <div class="ttl">
+      <h1>Bay · 便签</h1>
+      <p>一张随手可用的纸：<kbd>⌥⌘N</kbd> 打开 → <kbd>⌘V</kbd> 直接贴 → 输入即自动保存，关标签、重启都在。素材复用的是编辑页那一套：右上角换类型，Markdown 能三态预览、能格式化、能看大纲，JSON 能格式化。觉得值得留就 <kbd>⌘S</kbd> 存成文件，纸随即清空，下一段接着贴。</p>
+    </div>
+    <span class="sp"></span>
+    <div class="ctl">
+      <span class="lab">主题</span>
+      <button class="tbtn on" id="thLight">亮色</button>
+      <button class="tbtn" id="thDark">暗色</button>
+      <span class="lab">状态</span>
+      <button class="tbtn on" data-state="empty">空纸</button>
+      <button class="tbtn" data-state="text">Markdown</button>
+      <button class="tbtn" data-state="json">JSON</button>
+      <button class="tbtn" data-state="saved">刚存完</button>
+      <button class="tbtn" id="reopenBtn">⌥⌘N 打开</button>
+    </div>
+  </div>
+
+  <div class="win" id="win">
+    <div class="wtb">
+      <div class="lights"><i class="l r"></i><i class="l y"></i><i class="l g"></i></div>
+      <span class="wname">Bay</span>
+      <span class="sep"></span>
+      <span id="wtbInfo">工作区「Bay」· 2 面板</span>
+      <span class="note">原型：可以真的粘贴、按 ⌘S</span>
+    </div>
+    <div class="body">
+
+      <aside class="sidebar">
+        <div class="sb-top">
+          <div class="lights2">
+            <span class="app-name">Bay</span>
+            <button class="sb-toggle" title="收起侧栏 ⌘S" aria-label="收起侧栏"><svg class="g" viewBox="0 0 16 16"><path d="M1.9 3.9h9.7"/><path d="M1.9 8h6.8"/><path d="M1.9 12.1h9.7"/><path d="M13.8 4.1 10.9 8l2.9 3.9"/></svg></button>
+          </div>
+          <button class="ws-title">
+            <span class="dot"></span>
+            <span class="ws-name">Bay</span>
+            <span class="chev"><svg class="g" viewBox="0 0 16 16"><path d="M3.6 6 8 10.4 12.4 6"/></svg></span>
+          </button>
+          <button class="sbsearch"><svg class="g" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg><span>搜索</span><kbd>⇧⇧</kbd></button>
+        </div>
+
+        <div class="sb-scroll">
+          <div class="tabzone">
+            <div class="page-item"><svg class="g" viewBox="0 0 16 16"><path d="M4.9 11.6h6.6a2.3 2.3 0 0 0 .3-4.6 3.1 3.1 0 0 0-6-.8 2.4 2.4 0 0 0-.9 5.4Z"/></svg><span class="nm"><span>iCloud 云盘</span></span><span class="pin"><svg class="g" viewBox="0 0 16 16"><path d="M5.6 2.6h4.8v1.9l-1 1v2.4l1.7 2.1H3.9l1.7-2.1V5.5l-1-1z"/><path d="M8 9.9v3.5"/></svg></span></div>
+            <div class="page-item"><svg class="g" viewBox="0 0 16 16"><path d="M2.6 7.6 8 2.8l5.4 4.8"/><path d="M4.2 7v6h7.6V7"/></svg><span class="nm"><span>主目录</span></span><span class="pin"><svg class="g" viewBox="0 0 16 16"><path d="M5.6 2.6h4.8v1.9l-1 1v2.4l1.7 2.1H3.9l1.7-2.1V5.5l-1-1z"/><path d="M8 9.9v3.5"/></svg></span></div>
+            <div class="page-item"><svg class="g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg><span class="nm"><span>应用程序</span></span><span class="pin"><svg class="g" viewBox="0 0 16 16"><path d="M5.6 2.6h4.8v1.9l-1 1v2.4l1.7 2.1H3.9l1.7-2.1V5.5l-1-1z"/><path d="M8 9.9v3.5"/></svg></span></div>
+          </div>
+          <div class="tabzone">
+            <button class="page-item group" id="sbDir">
+              <span class="gcolor"></span>
+              <svg class="g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg>
+              <span class="nm"><span>项目/bay</span></span>
+            </button>
+            <button class="page-item group" id="sbScratch">
+              <span class="gcolor"></span>
+              <svg class="g" viewBox="0 0 16 16"><path d="M3.4 3.4h9.2v6.4l-3.1 2.8H3.4Z"/><path d="M12.6 9.8H9.5v2.8"/></svg>
+              <span class="nm"><span>便签</span></span>
+              <span class="pin" style="opacity:.55"><svg class="g" viewBox="0 0 16 16"><path d="M8 2.2v7.4M8 9.6 5.4 7M8 9.6 10.6 7"/><path d="M3.2 12.4h9.6"/></svg></span>
+            </button>
+          </div>
+          <button class="page-add"><svg class="g" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg><span>新建面板区</span><kbd>⌘T</kbd></button>
+        </div>
+
+        <div class="ws-switch">
+          <button class="space-gear" title="切换到暗色"><svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M12.5 3.5l-1.1 1.1M4.6 11.4l-1.1 1.1"/></svg></button>
+          <button class="space-gear" title="隐藏工具栏与状态栏"><svg class="g" viewBox="0 0 16 16"><rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M1.9 5.9h12.2M1.9 10.1h12.2"/></svg></button>
+          <button class="space-gear" title="会话 ⌘⇧A"><svg class="g" viewBox="0 0 16 16"><path d="M3.4 3.2h9.2a1.5 1.5 0 0 1 1.5 1.5v4.6a1.5 1.5 0 0 1-1.5 1.5H7.9L4.7 13.2v-2.4H3.4a1.5 1.5 0 0 1-1.5-1.5V4.7a1.5 1.5 0 0 1 1.5-1.5Z"/><path d="M4.9 5.9h6.2M4.9 8.1h4"/></svg></button>
+          <button class="space-gear" title="帮助"><svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.4"/><path d="M6.35 6.4a1.7 1.7 0 0 1 3.3.5c0 1.2-1.65 1.35-1.65 2.3"/><circle cx="8" cy="11.4" r=".7" fill="currentColor" stroke="none"/></svg></button>
+          <button class="space-gear" title="设置 ⌘,"><svg class="g" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M13.20 6.97 14.96 7.25 14.96 8.75 13.20 9.03 12.41 10.94 13.45 12.39 12.39 13.45 10.94 12.41 9.03 13.20 8.75 14.96 7.25 14.96 6.97 13.20 5.06 12.41 3.61 13.45 2.55 12.39 3.59 10.94 2.80 9.03 1.04 8.75 1.04 7.25 2.80 6.97 3.59 5.06 2.55 3.61 3.61 2.55 5.06 3.59 6.97 2.80 7.25 1.04 8.75 1.04 9.03 2.80 10.94 3.59 12.39 2.55 13.45 3.61 12.41 5.06Z M10.6 8A2.6 2.6 0 1 0 5.4 8A2.6 2.6 0 1 0 10.6 8Z"/></svg></button>
+        </div>
+      </aside>
+
+      <section class="main">
+        <div class="wtoolbar">
+          <span id="tbDirGroup" style="display:flex;gap:5px;align-items:center">
+            <button class="gbtn" title="后退" disabled><svg class="g" viewBox="0 0 16 16"><path d="M10 3.4 5.2 8l4.8 4.6"/></svg></button>
+            <button class="gbtn" title="前进" disabled><svg class="g" viewBox="0 0 16 16"><path d="M6 3.4 10.8 8 6 12.6"/></svg></button>
+            <button class="gbtn" title="刷新"><svg class="g" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.6-3.7"/><path d="M13 2.8v2.6h-2.6"/></svg></button>
+            <span class="sep"></span>
+            <button class="gbtn" title="右侧分栏 ⌘D"><svg class="g" viewBox="0 0 16 16"><rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M8 3.1v9.8"/><path d="M11.05 6.8v2.4M9.85 8h2.4"/></svg></button>
+            <button class="gbtn" title="下方分栏 ⌘⇧D"><svg class="g" viewBox="0 0 16 16"><rect x="3.1" y="1.9" width="9.8" height="12.2" rx="1.7"/><path d="M3.1 8h9.8"/><path d="M6.8 11.05h2.4M8 9.85v2.4"/></svg></button>
+          </span>
+          <span id="tbScratchActs" style="display:flex;gap:5px;align-items:center" hidden>
+            <button class="tb-act pri" id="tbSave"><svg class="g" viewBox="0 0 16 16"><path d="M8 2.6v7.2M8 9.8 5.1 6.9M8 9.8l2.9-2.9"/><path d="M3.2 12.2h9.6"/></svg>存为文件<kbd>⌘S</kbd></button>
+            <button class="tb-act" id="tbFresh"><svg class="g" viewBox="0 0 16 16"><path d="M3.4 3.4h9.2v6.4l-3.1 2.8H3.4Z"/><path d="M12.6 9.8H9.5v2.8"/></svg>换一张</button>
+            <span class="sep"></span>
+            <button class="tb-act" id="tbFormat" title="格式化">格式化</button>
+            <span class="seg-tb" id="tbModes" hidden>
+              <button data-mode="edit" class="on">编辑</button>
+              <button data-mode="preview">预览</button>
+              <button data-mode="live">实时</button>
+            </span>
+            <button class="tb-act" id="tbOutline" title="大纲">大纲</button>
+          </span>
+          <span class="tb-note" id="tbNote">自动保存 · 关标签也不丢</span>
+          <span class="spacer"></span>
+          <span class="tb-id" id="tbId">便签</span>
+          <button class="tb-act"><svg class="g" viewBox="0 0 16 16"><path d="M3.2 4.4h9.6v6.4l-2.9 2.4H3.2Z"/><path d="M10.2 4.4v2.2h2.6"/></svg>打开 Agent</button>
+          <button class="tb-search"><svg class="g" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg>搜索<kbd>⇧⇧</kbd></button>
+        </div>
+
+        <div class="panes" id="panes">
+          <div class="pane" id="dirPane">
+            <div class="phead">
+              <span class="ptitle">~/项目/bay</span>
+              <span class="r">
+                <button class="pb" title="撑满">⤢</button>
+                <button class="pb" title="关闭">×</button>
+                <button class="pb" title="面板菜单">⋯</button>
+              </span>
+            </div>
+            <div class="thead"><div>名称</div><div>大小</div><div>修改时间</div></div>
+            <div class="rows" id="rows"></div>
+          </div>
+
+          <div class="pane scratch" id="scratchPane">
+            <div class="phead">
+              <span class="ptitle">便签</span>
+              <button class="chip type" id="typeChip" title="换类型">Markdown<span class="caret">⌄</span></button>
+              <span class="r">
+                <button class="pb" title="撑满">⤢</button>
+                <button class="pb" title="关闭标签 ⌘W" id="closeScratch">×</button>
+                <button class="pb" title="面板菜单" id="scratchMore">⋯</button>
+              </span>
+            </div>
+            <div class="sc-body" id="scBody">
+              <div class="sc-edit"><textarea id="ta" spellcheck="false" placeholder=""></textarea></div>
+              <div class="sc-render" id="scRender"></div>
+              <nav class="sc-outline" id="scOutline" aria-label="大纲"></nav>
+              <div class="empty" id="empty">
+                <div class="empty-card">
+                  <div class="sticky-big"><svg class="g" viewBox="0 0 16 16"><path d="M2.6 2.6h10.8v7.6l-3.6 3.2H2.6Z"/><path d="M13.4 10.2H9.8v3.2"/><path d="M5.2 6.1h5.6M5.2 8.4h4"/></svg></div>
+                  <div class="empty-title">直接粘贴</div>
+                  <div class="empty-sub"><kbd>⌘V</kbd> 贴进来就自动保存；右上角换类型，Markdown 能预览、能格式化。</div>
+                  <div class="empty-chips"><kbd>⌘S</kbd> 存为文件后清空 · <kbd>⋯</kbd> 换一张</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="status">
+          <span class="idn" id="stLeft">便签 · 0 字</span>
+          <span class="spacer"></span>
+          <span id="stSaved">空纸 · 不用存</span>
+          <span class="dot" id="stDot">·</span>
+          <span id="stPanels">Bay · 2 面板</span>
+        </div>
+      </section>
+    </div>
+
+    <!-- 存为文件 -->
+    <div class="pop" id="savePop" hidden>
+      <div class="pop-title">存为文件</div>
+      <label class="fl"><span class="lab">文件名</span><input id="popName" autocomplete="off"></label>
+      <label class="fl"><span class="lab">位置</span><input id="popLoc" autocomplete="off"></label>
+      <div class="pop-hint">默认落在便签旁边那块目录；扩展名跟类型走。文件名和位置都确认了才写，存好后这张纸清空。</div>
+      <div class="pop-err" id="popErr" hidden></div>
+      <div class="pop-acts">
+        <button class="btn" data-pop="cancel">取消</button>
+        <button class="btn pri" data-pop="ok">存为文件</button>
+      </div>
+    </div>
+
+    <!-- 类型菜单 -->
+    <div class="menu" id="typeMenu" hidden>
+      <button data-type="md">Markdown<span class="k">.md</span><span class="ck">✓</span></button>
+      <button data-type="json">JSON<span class="k">.json</span><span class="ck">✓</span></button>
+      <button data-type="yaml">YAML<span class="k">.yaml</span><span class="ck">✓</span></button>
+      <button data-type="toml">TOML<span class="k">.toml</span><span class="ck">✓</span></button>
+      <button data-type="config">配置<span class="k">.ini</span><span class="ck">✓</span></button>
+      <button data-type="text">纯文本<span class="k">.txt</span><span class="ck">✓</span></button>
+    </div>
+
+    <!-- 面板菜单 -->
+    <div class="menu" id="moreMenu" hidden>
+      <button data-act="paste"><svg class="g" viewBox="0 0 16 16"><rect x="3.4" y="2.6" width="9.2" height="11" rx="1.4"/><path d="M6.2 2.6h3.6v1.6H6.2z"/><path d="M5.9 7h4.2M5.9 9.4h4.2"/></svg>粘贴剪贴板内容<span class="k">⌘V</span></button>
+      <button data-act="fresh"><svg class="g" viewBox="0 0 16 16"><path d="M3.4 3.4h9.2v6.4l-3.1 2.8H3.4Z"/><path d="M12.6 9.8H9.5v2.8"/></svg>换一张新便签<span class="k">清空</span></button>
+      <button data-act="quick"><svg class="g" viewBox="0 0 16 16"><path d="M4 3.2v9.6M8 3.2v9.6M12 3.2v9.6"/></svg>粘贴为便签<span class="tag">待定</span></button>
+      <div class="sep2"></div>
+      <button data-act="close"><svg class="g" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8"/></svg>关闭便签<span class="k">⌘W</span></button>
+    </div>
+
+    <div class="toast" id="toast"><span id="toastMsg"></span><button id="toastAct" hidden></button></div>
+  </div>
+
+  <div class="keys">
+    <span><kbd>⌥⌘N</kbd> 打开便签</span>
+    <span><kbd>⌘V</kbd> 贴进来</span>
+    <span>右上角换类型</span>
+    <span><kbd>⌘B</kbd> 加粗（Markdown）</span>
+    <span><kbd>⌘S</kbd> 存为文件</span>
+    <span><kbd>⋯</kbd> 换一张</span>
+    <span>原型可真实输入、粘贴、切类型与预览</span>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>决定（原型按这个做）</h2>
+      <table>
+        <tr><th>问题</th><th>结论</th></tr>
+        <tr><td>形态</td><td>面板里的一页（页面类型 <code>scratch</code>），<b>复用编辑页的正文与语法管线</b>——CodeMirror、三态、格式化、大纲、查找替换、字号都是同一套；只把「存盘」换成「自动保存 + 存为文件」。跟目录页并排、分栏、撑满都行。</td></tr>
+        <tr><td>类型</td><td>便签带一个类型：Markdown / JSON / YAML / TOML / 配置 / 纯文本。类型不是文件名的一部分，换它不动正文，只换高亮、能用的动作与存盘扩展名。</td></tr>
+        <tr><td>能力</td><td>跟编辑页同一张表：Markdown 有三态 / 大纲 / 格式化；JSON 有格式化；YAML、TOML、配置只有上色；纯文本什么都没有。</td></tr>
+        <tr><td>一张纸</td><td><b>全应用一张</b>，不按工作区分身：纸开在哪个工作区就存在哪个工作区的布局里，在别的工作区按 <kbd>⌥⌘N</kbd> 会切过去（和点侧栏标签同一条路）。<kbd>⌘D</kbd> / <kbd>⌘⇧D</kbd> 拒绝复制它。</td></tr>
+        <tr><td>存盘</td><td>正文 + 类型 + 当前形态自动存进应用数据目录（输入后 800ms 防抖 + 关标签 / 退出各补一次），关标签、重启都在。这<b>不是</b>存文件。</td></tr>
+        <tr><td>存为文件</td><td><kbd>⌘S</kbd> 弹一张小卡，<b>名字与路径都确认</b>：名字取第一行（整段选中，接着打字就是改名）、路径取便签旁边那块目录，两样都看得见、能改，确认了才写——跟新建文件先给默认值再确认是同一套习惯。写入后纸清空、形态回编辑，类型留着给下一段。</td></tr>
+        <tr><td>换一张</td><td><kbd>⋯</kbd> 菜单「换一张新便签」清空正文，toast 带「撤销」；存为文件后的清空不需要撤销。类型保留。</td></tr>
+        <tr><td>在侧栏</td><td>它就是一枚普通的临时标签，名字固定「便签」，不随内容或类型变；不能固定、不能被 Agent 读写。</td></tr>
+        <tr><td>不做</td><td>多张纸、图片、拖到 Finder、把正文丢给 Agent、演示模式；也不为「代码」另装 parser（编辑页本来就只上色这 5 类）。</td></tr>
+      </table>
+    </div>
+
+    <div class="card">
+      <h2>边界与细节</h2>
+      <ul>
+        <li><b>类型跟着正文走</b>：切类型不清空、不重读；存进数据目录后重启还在。新装默认 Markdown，之后记住上次用的类型。</li>
+        <li><b>2 MB 上限</b>（跟编辑页同一把尺）。超了状态区写「太大，不会自动保存」，不静默丢、也不假装存了。</li>
+        <li><b>图片</b>：便签没有落点，Markdown 里的本地图片不渲染；往便签里贴图提示「存成文件后就能插图」，不偷偷写到数据目录。</li>
+        <li><b>不参与文件操作</b>：复制 / 移动 / 删除 / 简介 / 搜索 / 拖放都认不出这张纸；空纸按 <kbd>⌘S</kbd> 只 toast 一句「便签是空的」。</li>
+        <li><b>同名不覆盖</b>：小卡里内联报错；预填名字先查一次，撞了就换「便签 2026-12-05 1933」。</li>
+        <li><b>位置默认</b>取便签旁边那块目录；没有就用上一次存过的位置，再没有就主目录。</li>
+        <li><b>全应用一张的代价</b>：换到别的工作区看不到另一张纸——纸一直跟着它开着的那块面板区。按 <kbd>⌥⌘N</kbd> 会先切回它在的工作区再聚焦它，跟点侧栏标签同一条路。</li>
+        <li><b>位置怎么填</b>：小卡里是一个路径输入框（支持 <code>~</code>），预填便签旁边那块目录；项目没引系统保存面板插件，所以不弹 macOS 的「存储为」窗，确认发生在小卡里。</li>
+        <li><b>关标签不丢</b>：标签关掉再按 <kbd>⌥⌘N</kbd> 还是原文；重启按 <code>workspaces.json</code> 把标签恢复出来，正文另存一份在数据目录。</li>
+        <li><b>格式化的边界</b>：预览态不给格式化（跟编辑页一样）；JSON 格式不对时只 toast 报错，不自动清空、不改正文。</li>
+        <li><b>文案</b>中英双语；<kbd>⇧⇧</kbd> 命令、文件菜单、面板菜单都能进。</li>
+        <li><b>和侧栏「文件暂存区」不重叠</b>：那边存路径、本来就是文件；这边只有一段文字，存了才变成文件。</li>
+      </ul>
+      <h3>为什么不这么做</h3>
+      <ul>
+        <li><b>不直接新建文件再编辑</b>：那正是现在麻烦的地方；而且每贴一次就多一个文件，多数还会被删。</li>
+        <li><b>不做浮层</b>：浮层看着快，但长文本读着挤、不能和目录并排对照，也不符合 Bay「一屏多面板」的骨架。</li>
+        <li><b>不塞进 state.json</b>：正文可能有几十 KB，布局那份文件会被撑大、每次改动全量重写。</li>
+        <li><b>不给便签另写一个输入组件</b>：那等于把三态、格式化、大纲、查找、折行与字号手感重新丢一遍；编辑页已经把这套调好了，便签只该多一个「类型」。</li>
+      </ul>
+    </div>
+
+    <div class="card">
+      <h2>已定（按你的回答）</h2>
+      <ul>
+        <li><b>全应用一张</b><span class="alt">不管在哪个工作区按 <kbd>⌥⌘N</kbd>，都是同一张纸；它在别的工区开着就切过去。</span></li>
+        <li><b>名字与路径都确认</b><span class="alt"><kbd>⌘S</kbd> 先给默认值——名字取第一行、路径取便签旁边那块目录——两样都看得见、能改，确认才写，跟新建文件同一套习惯。</span></li>
+      </ul>
+      <h3 class="q">其余按默认做，觉得不对就说</h3>
+      <ul>
+        <li>快捷键 <kbd>⌥⌘N</kbd>：跟 <kbd>⌘N</kbd> 新建文件、<kbd>⌘⇧N</kbd> 新建文件夹排成一个家族。</li>
+        <li>存成文件后纸自动清空，类型留着给下一段。</li>
+        <li>类型默认 Markdown，之后记住上次用的类型。</li>
+        <li><kbd>⌥⌘V</kbd>「粘贴为便签」不进 v1，先留在菜单里「待定」。</li>
+      </ul>
+      <p class="ok">原型交互是真的：右上角换类型、<kbd>⌘B</kbd> 加粗、按 <kbd>⌘S</kbd> 存；Markdown 切「预览 / 实时」、开大纲，JSON 按「格式化」。左边目录会真的多出存下来的文件。原型把「实时」画成左源码右渲染，真实现直接用编辑页的单栏实时态。</p>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = (sel, root = document) => root.querySelector(sel);
+const nowLabel = () => {
+  const d = new Date();
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+};
+const stamp = () => {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}${p(d.getMinutes())}`;
+};
+
+const SAMPLE = `## 周会结论（12/05）
+
+1. 文件暂存区先上，文本便签随后。
+2. 便签**只放纯文本**，不碰图片。
+3. \`⌘S\` 存为文件时，默认落在便签旁边那块目录。
+
+> 下一段贴什么，取决于手头在做什么。`;
+
+const JSON_SAMPLE = '{"项目":"Bay","版本":"0.1.22","面板":2,"便签":"临时文本"}';
+
+/** 便签的类型：跟编辑页同一个口径——只有这 5 类有语法上色，Markdown / JSON 有格式化。 */
+const TYPES = {
+  md: { label: 'Markdown', ext: 'md', fmt: 'markdown' },
+  json: { label: 'JSON', ext: 'json', fmt: 'json' },
+  yaml: { label: 'YAML', ext: 'yaml' },
+  toml: { label: 'TOML', ext: 'toml' },
+  config: { label: '配置', ext: 'ini' },
+  text: { label: '纯文本', ext: 'txt' },
+};
+
+const baseFiles = () => [
+  { name: '报告.md', meta: '14 KB', time: '12-05 11:20' },
+  { name: '周会.md', meta: '3 KB', time: '12-04 18:02' },
+  { name: '预算.numbers', meta: '2.1 MB', time: '12-03 09:40' },
+  { name: '截图 2.11.20.png', meta: '684 KB', time: '12-02 16:31' },
+  { name: '旧稿', meta: '—', time: '11-30 10:02', dir: true },
+];
+
+const state = {
+  open: true,
+  text: '',
+  savedAt: '',
+  type: 'md',
+  mode: 'edit',
+  outline: false,
+  files: baseFiles(),
+};
+
+const ta = $('#ta');
+const scBody = $('#scBody');
+const scRender = $('#scRender');
+const scOutline = $('#scOutline');
+const rows = $('#rows');
+const emptyBox = $('#empty');
+const savePop = $('#savePop');
+const popName = $('#popName');
+const popLoc = $('#popLoc');
+const popErr = $('#popErr');
+const moreMenu = $('#moreMenu');
+const typeMenu = $('#typeMenu');
+const typeChip = $('#typeChip');
+const toastEl = $('#toast');
+const toastMsg = $('#toastMsg');
+const toastAct = $('#toastAct');
+
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fileIcon = (dir) =>
+  dir
+    ? '<svg class="g" viewBox="0 0 16 16" style="width:14px;height:14px"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg>'
+    : '<svg class="g" viewBox="0 0 16 16" style="width:14px;height:14px"><path d="M3.6 2.6h5.6l3.2 3.2v7.6H3.6Z"/><path d="M9.2 2.6v3.2h3.2"/></svg>';
+
+/* ---------- 预览：够用的 markdown（真实现走编辑页那套 md.ts） ---------- */
+function mdToHtml(src) {
+  const inline = (raw) =>
+    esc(raw)
+      .replace(/`([^`]+)`/g, '<code>$1</code>')
+      .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>')
+      .replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<a href="$2">$1</a>');
+  const out = [];
+  let list = null;
+  let code = null;
+  const flushList = () => {
+    if (list) {
+      out.push(`</${list}>`);
+      list = null;
+    }
+  };
+  for (const line of src.split('\n')) {
+    if (/^```/.test(line)) {
+      if (code) {
+        out.push(`<pre><code>${esc(code.join('\n'))}</code></pre>`);
+        code = null;
+      } else {
+        flushList();
+        code = [];
+      }
+      continue;
+    }
+    if (code) {
+      code.push(line);
+      continue;
+    }
+    if (!line.trim()) {
+      flushList();
+      continue;
+    }
+    let m;
+    if ((m = line.match(/^(#{1,6})\s+(.*)$/))) {
+      flushList();
+      out.push(`<h${m[1].length}>${inline(m[2])}</h${m[1].length}>`);
+    } else if (/^(---|\*\*\*|___)\s*$/.test(line)) {
+      flushList();
+      out.push('<hr>');
+    } else if ((m = line.match(/^>\s?(.*)$/))) {
+      flushList();
+      out.push(`<blockquote>${inline(m[1])}</blockquote>`);
+    } else if ((m = line.match(/^\s*[-*+]\s+(.*)$/))) {
+      if (list !== 'ul') {
+        flushList();
+        out.push('<ul>');
+        list = 'ul';
+      }
+      out.push(`<li>${inline(m[1])}</li>`);
+    } else if ((m = line.match(/^\s*\d+[.)]\s+(.*)$/))) {
+      if (list !== 'ol') {
+        flushList();
+        out.push('<ol>');
+        list = 'ol';
+      }
+      out.push(`<li>${inline(m[1])}</li>`);
+    } else {
+      flushList();
+      out.push(`<p>${inline(line)}</p>`);
+    }
+  }
+  flushList();
+  if (code) out.push(`<pre><code>${esc(code.join('\n'))}</code></pre>`);
+  return out.join('\n');
+}
+
+function outlineOf(src) {
+  return src
+    .split('\n')
+    .map((line, index) => {
+      const m = line.match(/^(#{1,6})\s+(.+)$/);
+      return m ? { level: m[1].length, text: m[2].trim(), line: index } : null;
+    })
+    .filter(Boolean);
+}
+
+/* ---------- 渲染 ---------- */
+function render() {
+  // 文件列表
+  rows.innerHTML = state.files
+    .map(
+      (f) => `<div class="row${f.fresh ? ' fresh' : ''}">
+        <span class="nm"><span class="fileicon${f.dir ? ' dir' : ''}">${fileIcon(f.dir)}</span><span>${esc(f.name)}</span>${f.fresh ? '<span class="tagnew">新</span>' : ''}</span>
+        <span class="meta">${esc(f.meta)}</span>
+        <span class="meta">${esc(f.time)}</span>
+      </div>`,
+    )
+    .join('');
+
+  // 便签开 / 关
+  $('#scratchPane').hidden = !state.open;
+  $('#sbScratch').hidden = !state.open;
+  $('#tbDirGroup').hidden = state.open;
+  $('#tbScratchActs').hidden = !state.open;
+  $('#tbNote').hidden = !state.open;
+  $('#tbId').textContent = state.open ? '便签' : '项目/bay';
+  $('#sbScratch').classList.toggle('sel', state.open);
+  $('#sbDir').classList.toggle('sel', !state.open);
+  $('#dirPane').style.flex = state.open ? '' : '1';
+  $('#wtbInfo').textContent = state.open ? '工作区「Bay」· 2 面板 · 便签' : '工作区「Bay」· 1 面板';
+
+  // 类型 / 形态 / 大纲
+  const md = state.type === 'md';
+  if (!md && state.mode !== 'edit') state.mode = 'edit';
+  if (!md) state.outline = false;
+  typeChip.innerHTML = `${TYPES[state.type].label}<span class="caret">⌄</span>`;
+  for (const b of typeMenu.querySelectorAll('[data-type]')) b.classList.toggle('on', b.dataset.type === state.type);
+  $('#tbModes').hidden = !md;
+  for (const b of $('#tbModes').querySelectorAll('[data-mode]')) b.classList.toggle('on', b.dataset.mode === state.mode);
+  $('#tbOutline').hidden = !md;
+  $('#tbOutline').classList.toggle('on', state.outline);
+  const formattable = !!TYPES[state.type].fmt;
+  $('#tbFormat').disabled = !formattable || state.mode === 'preview';
+  $('#tbFormat').title = formattable ? `格式化 ${TYPES[state.type].label}` : '这种类型没有格式化';
+  scBody.classList.toggle('mode-preview', state.mode === 'preview');
+  scBody.classList.toggle('mode-live', state.mode === 'live');
+  scBody.classList.toggle('show-ol', md && state.outline);
+  const shown = state.mode === 'preview' || state.mode === 'live';
+  scRender.hidden = !shown;
+  if (shown) scRender.innerHTML = mdToHtml(state.text);
+  scOutline.hidden = !(md && state.outline);
+  if (md && state.outline) {
+    const items = outlineOf(state.text);
+    scOutline.innerHTML =
+      `<div class="sc-ol-t">大纲</div>` +
+      (items.length
+        ? items
+            .map(
+              (item) =>
+                `<button data-line="${item.line}" class="l${item.level}" title="${esc(item.text)}">${esc(item.text)}</button>`,
+            )
+            .join('')
+        : `<div style="padding:4px 8px;font-size:11px;color:var(--dim);line-height:1.6">还没有标题</div>`);
+  }
+
+  // 正文 / 空态 / 状态区
+  if (ta.value !== state.text) ta.value = state.text;
+  scBody.classList.toggle('has-text', state.text.trim().length > 0);
+  const chars = [...state.text].length;
+  const lines = state.text ? state.text.split('\n').length : 0;
+  $('#stLeft').textContent = state.open
+    ? `便签 · ${TYPES[state.type].label} · ${chars} 字${lines ? ` · ${lines} 行` : ''}`
+    : '~/项目/bay · 5 项';
+  $('#stSaved').hidden = !state.open;
+  $('#stDot').hidden = !state.open;
+  $('#stSaved').textContent = state.text ? `已自动保存 ${state.savedAt || '刚刚'}` : '空纸 · 不用存';
+  $('#stPanels').textContent = `Bay · ${state.open ? 2 : 1} 面板`;
+}
+
+/* ---------- toast ---------- */
+let toastTimer = 0;
+let toastHandler = null;
+function toast(msg, actionLabel, handler) {
+  toastMsg.textContent = msg;
+  toastAct.hidden = !actionLabel;
+  toastAct.textContent = actionLabel || '';
+  toastHandler = handler || null;
+  toastEl.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toastEl.classList.remove('on'), actionLabel ? 4200 : 2600);
+}
+toastAct.addEventListener('click', () => {
+  toastEl.classList.remove('on');
+  const run = toastHandler;
+  toastHandler = null;
+  if (run) run();
+});
+
+/* ---------- 自动保存（假） ---------- */
+let saveTimer = 0;
+function touch() {
+  state.text = ta.value;
+  render();
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    if (!state.text.trim()) {
+      state.savedAt = '';
+      render();
+      return;
+    }
+    state.savedAt = nowLabel();
+    render();
+  }, 800);
+}
+ta.addEventListener('input', touch);
+
+/* ---------- 存为文件 ---------- */
+const BAD = /[\\/:*?"<>|]/g;
+function nameFromText(text) {
+  const first = text.split('\n').map((l) => l.trim()).find((l) => l.length > 0) || '';
+  // 结构化文本的第一行是 `{` / `[`，拿它当文件名没有意义，退回时间戳。
+  let base = /^[\[{]/.test(first)
+    ? ''
+    : first
+        .replace(/^#+\s*/, '')
+        .replace(/^[-*+]\s+/, '')
+        .replace(BAD, '-')
+        .replace(/[{}\[\],:"]/g, ' ')
+        .trim();
+  base = base.replace(/\s+/g, ' ').slice(0, 24).replace(/[.\s]+$/, '');
+  return `${base || `便签 ${stamp()}`}.${TYPES[state.type].ext}`;
+}
+function openSavePop() {
+  if (!state.open) return;
+  if (!state.text.trim()) {
+    toast('便签是空的，先粘贴点东西');
+    return;
+  }
+  popName.value = nameFromText(state.text);
+  popLoc.value = '~/项目/bay';
+  popErr.hidden = true;
+  savePop.hidden = false;
+  popName.focus();
+  popName.select();
+  moreMenu.hidden = true;
+  typeMenu.hidden = true;
+}
+function closeSavePop() {
+  savePop.hidden = true;
+  popErr.hidden = true;
+}
+function submitSave() {
+  const name = popName.value.trim();
+  if (!name) {
+    popErr.textContent = '给文件起个名字';
+    popErr.hidden = false;
+    popName.focus();
+    return;
+  }
+  if (/[\\/]/.test(name)) {
+    popErr.textContent = '文件名里不能有 /';
+    popErr.hidden = false;
+    return;
+  }
+  if (state.files.some((f) => f.name.toLowerCase() === name.toLowerCase())) {
+    popErr.textContent = '同名文件已存在，换个名字';
+    popErr.hidden = false;
+    return;
+  }
+  const loc = popLoc.value.trim() || '~/项目/bay';
+  state.files.unshift({ name, meta: `${Math.max(1, Math.round(state.text.length / 1024))} KB`, time: '刚刚', fresh: true });
+  state.text = '';
+  state.savedAt = '';
+  state.mode = 'edit';
+  closeSavePop();
+  render();
+  toast(`已存为 ${loc}/${name}`, '在 Finder 中显示');
+  setTimeout(() => {
+    state.files = state.files.map((f) => ({ ...f, fresh: false }));
+    render();
+  }, 4200);
+}
+
+/* ---------- 换一张 ---------- */
+function freshSheet(withUndo = true) {
+  if (!state.text.trim()) {
+    toast('已经是新的一张了');
+    return;
+  }
+  const back = state.text;
+  state.text = '';
+  state.savedAt = '';
+  state.mode = 'edit';
+  render();
+  if (withUndo) {
+    toast('已换一张新便签', '撤销', () => {
+      state.text = back;
+      state.savedAt = nowLabel();
+      render();
+    });
+  }
+}
+
+/* ---------- 类型 / 形态 / 格式化 ---------- */
+function setType(value) {
+  typeMenu.hidden = true;
+  if (!TYPES[value] || value === state.type) return;
+  state.type = value;
+  state.mode = 'edit';
+  state.outline = false;
+  render();
+  toast(`类型：${TYPES[value].label} · 存为文件时用 .${TYPES[value].ext}`);
+}
+function setMode(mode) {
+  if (state.type !== 'md' || state.mode === mode) return;
+  state.mode = mode;
+  render();
+  if (mode === 'edit') ta.focus();
+}
+function formatDoc() {
+  if (!TYPES[state.type].fmt || state.mode === 'preview') return;
+  const before = state.text;
+  if (TYPES[state.type].fmt === 'json') {
+    try {
+      state.text = `${JSON.stringify(JSON.parse(state.text), null, 2)}\n`;
+    } catch (error) {
+      toast(`不是合法的 JSON：${error.message}`);
+      return;
+    }
+  } else {
+    state.text = `${state.text.replace(/[ \t]+$/gm, '').replace(/\n{3,}/g, '\n\n').trim()}\n`;
+  }
+  state.savedAt = nowLabel();
+  render();
+  toast(before === state.text ? '已经是排好的样子了' : `已格式化 ${TYPES[state.type].label}`);
+}
+function wrapSelection(before, after) {
+  if (state.type !== 'md' || state.mode === 'preview') return false;
+  const start = ta.selectionStart;
+  const end = ta.selectionEnd;
+  const selected = state.text.slice(start, end);
+  state.text = `${state.text.slice(0, start)}${before}${selected}${after}${state.text.slice(end)}`;
+  state.savedAt = nowLabel();
+  render();
+  ta.focus();
+  const caret = start + before.length + selected.length;
+  ta.setSelectionRange(caret, caret);
+  return true;
+}
+
+/* ---------- 开 / 关 ---------- */
+function closeSheet() {
+  state.open = false;
+  closeSavePop();
+  moreMenu.hidden = true;
+  typeMenu.hidden = true;
+  render();
+  toast('便签已关，内容还在 · ⌥⌘N 再打开');
+}
+function openSheet() {
+  state.open = true;
+  render();
+  ta.focus();
+}
+
+/* ---------- 事件 ---------- */
+$('#tbSave').addEventListener('click', openSavePop);
+$('#tbFresh').addEventListener('click', () => freshSheet());
+$('#tbFormat').addEventListener('click', formatDoc);
+$('#tbOutline').addEventListener('click', () => {
+  state.outline = !state.outline;
+  render();
+});
+$('#tbModes').addEventListener('click', (event) => {
+  const mode = event.target.closest('[data-mode]')?.dataset.mode;
+  if (mode) setMode(mode);
+});
+$('#closeScratch').addEventListener('click', closeSheet);
+$('#sbScratch').addEventListener('click', openSheet);
+$('#sbDir').addEventListener('click', () => {
+  state.open = false;
+  closeSavePop();
+  moreMenu.hidden = true;
+  typeMenu.hidden = true;
+  render();
+});
+typeChip.addEventListener('click', (event) => {
+  event.stopPropagation();
+  if (!typeMenu.hidden) {
+    typeMenu.hidden = true;
+    return;
+  }
+  moreMenu.hidden = true;
+  const chipBox = typeChip.getBoundingClientRect();
+  const win = $('#win').getBoundingClientRect();
+  typeMenu.style.left = `${Math.max(8, chipBox.left - win.left - 10)}px`;
+  typeMenu.style.top = `${chipBox.bottom - win.top + 5}px`;
+  typeMenu.hidden = false;
+});
+typeMenu.addEventListener('click', (event) => {
+  const type = event.target.closest('[data-type]')?.dataset.type;
+  if (type) setType(type);
+});
+scOutline.addEventListener('click', (event) => {
+  const btn = event.target.closest('[data-line]');
+  if (!btn) return;
+  const line = Number(btn.dataset.line);
+  const items = outlineOf(state.text);
+  const index = items.findIndex((item) => item.line === line);
+  if (state.mode === 'preview' || state.mode === 'live') {
+    const heads = scRender.querySelectorAll('h1,h2,h3,h4,h5,h6');
+    heads[index]?.scrollIntoView({ block: 'center' });
+    return;
+  }
+  const lines = state.text.split('\n');
+  const start = lines.slice(0, line).reduce((sum, text) => sum + text.length + 1, 0);
+  ta.focus();
+  ta.setSelectionRange(start, start + lines[line].length);
+});
+$('#scratchMore').addEventListener('click', (event) => {
+  event.stopPropagation();
+  if (!moreMenu.hidden) {
+    moreMenu.hidden = true;
+    return;
+  }
+  const box = $('#scratchPane').getBoundingClientRect();
+  const win = $('#win').getBoundingClientRect();
+  moreMenu.style.left = `${Math.max(8, box.right - win.left - 214)}px`;
+  moreMenu.style.top = `${box.top - win.top + 34}px`;
+  moreMenu.hidden = false;
+  typeMenu.hidden = true;
+});
+moreMenu.addEventListener('click', (event) => {
+  const act = event.target.closest('[data-act]')?.dataset.act;
+  if (!act) return;
+  moreMenu.hidden = true;
+  if (act === 'fresh') freshSheet();
+  else if (act === 'close') closeSheet();
+  else if (act === 'paste') {
+    ta.focus();
+    toast('直接按 ⌘V 就行');
+  } else if (act === 'quick') {
+    toast('⌥⌘V 粘贴为便签还没定，先记在待定里');
+  }
+});
+savePop.addEventListener('click', (event) => {
+  const act = event.target.closest('[data-pop]')?.dataset.pop;
+  if (act === 'cancel') closeSavePop();
+  if (act === 'ok') submitSave();
+});
+popName.addEventListener('keydown', (event) => {
+  if (event.key === 'Enter') submitSave();
+});
+document.addEventListener('click', (event) => {
+  if (!savePop.hidden && !savePop.contains(event.target) && event.target.closest('#tbSave') === null) closeSavePop();
+  if (!moreMenu.hidden && !moreMenu.contains(event.target) && event.target.closest('#scratchMore') === null) moreMenu.hidden = true;
+  if (!typeMenu.hidden && !typeMenu.contains(event.target) && event.target.closest('#typeChip') === null) typeMenu.hidden = true;
+});
+document.addEventListener('keydown', (event) => {
+  const meta = event.metaKey || event.ctrlKey;
+  if (meta && event.key.toLowerCase() === 's') {
+    event.preventDefault();
+    openSavePop();
+    return;
+  }
+  if (meta && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'b' && savePop.hidden && state.open && wrapSelection('**', '**')) {
+    event.preventDefault();
+    return;
+  }
+  if (event.key === 'Escape') {
+    closeSavePop();
+    moreMenu.hidden = true;
+    typeMenu.hidden = true;
+  }
+});
+$('#scBody').addEventListener('mousedown', (event) => {
+  if (event.target.closest('.empty')) {
+    event.preventDefault();
+    ta.focus();
+  }
+});
+
+/* ---------- 顶部控件 ---------- */
+$('#thLight').addEventListener('click', () => {
+  document.documentElement.dataset.theme = 'light';
+  $('#thLight').classList.add('on');
+  $('#thDark').classList.remove('on');
+});
+$('#thDark').addEventListener('click', () => {
+  document.documentElement.dataset.theme = 'dark';
+  $('#thDark').classList.add('on');
+  $('#thLight').classList.remove('on');
+});
+document.querySelectorAll('[data-state]').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-state]').forEach((b) => b.classList.remove('on'));
+    btn.classList.add('on');
+    const mode = btn.dataset.state;
+    state.open = true;
+    state.files = baseFiles();
+    state.mode = 'edit';
+    state.outline = false;
+    closeSavePop();
+    typeMenu.hidden = true;
+    if (mode === 'empty') {
+      state.type = 'md';
+      state.text = '';
+      state.savedAt = '';
+    } else if (mode === 'text') {
+      state.type = 'md';
+      state.text = SAMPLE;
+      state.savedAt = nowLabel();
+    } else if (mode === 'json') {
+      state.type = 'json';
+      state.text = JSON_SAMPLE;
+      state.savedAt = nowLabel();
+    } else if (mode === 'saved') {
+      state.type = 'md';
+      state.text = '';
+      state.savedAt = '';
+      state.files.unshift({ name: '周会结论（12-05）.md', meta: '1 KB', time: '刚刚', fresh: true });
+      toast('已存为 ~/项目/bay/周会结论（12-05）.md', '在 Finder 中显示');
+    }
+    render();
+  });
+});
+$('#reopenBtn').addEventListener('click', openSheet);
+
+render();
+ta.focus();
+</script>
+</body>
+</html>

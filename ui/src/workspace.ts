@@ -11,6 +11,7 @@ import type {
   PageDefaults,
   PageKind,
   PageOrigin,
+  ScratchType,
   SpaceColor,
   Workspace,
 } from './types';
@@ -58,8 +59,8 @@ export function makePage(path: string, pinned = false, defaults: PageDefaults = 
   };
 }
 
-/** 非目录页（设置 / Agent / 结果 / 文档 / 欢迎页）共用的空壳：没有路径与历史。 */
-function makeShellPage(kind: 'settings' | 'sessions' | 'agent' | 'translation' | 'welcome' | 'doc'): Page {
+/** 非目录页（设置 / Agent / 结果 / 文档 / 欢迎页 / 便签）共用的空壳：没有路径与历史。 */
+function makeShellPage(kind: 'settings' | 'sessions' | 'agent' | 'translation' | 'welcome' | 'doc' | 'scratch'): Page {
   return {
     id: uid('p'),
     kind,
@@ -103,6 +104,11 @@ export function makeWelcomePage(): Page {
   return makeShellPage('welcome');
 }
 
+/** 便签页：全应用一张，没有路径与历史；类型决定高亮、可用动作与存盘扩展名。 */
+export function makeScratchPage(type: ScratchType = 'md', mode: EditorMode = 'edit'): Page {
+  return { ...makeShellPage('scratch'), scratchType: type, editorMode: mode };
+}
+
 /**
  * 编辑页：有路径、有当前态，但没有历史与选中——它不导航，也不参与文件操作。
  * `pinned` 是「把这块编辑器固定住」：pinPath = 固定时打开的那个文件，关掉再点回来还是它。
@@ -116,6 +122,30 @@ export function makeEditorPage(path: string, mode: EditorMode, pinned = false): 
     pinPath: pinned ? path : '',
     editorMode: mode,
   };
+}
+
+/**
+ * 开便签：全应用一张由调用方保证（跨工作区先切过去）；这里只管本工作区——
+ * 有就聚焦，没有就开一块：焦点是目录页就右侧分一条，其余页再分一块（与打开编辑页同一条路）。
+ */
+export function openScratch(ws: Workspace, type: ScratchType, mode: EditorMode): { page: Page; created: boolean } {
+  const existing = ws.pages.find((page) => page.kind === 'scratch');
+  const index = existing ? groupIndexOf(ws, existing.id) : -1;
+  if (existing && index >= 0) {
+    activateGroup(ws, index, existing.id);
+    return { page: existing, created: false };
+  }
+  const page = existing ?? makeScratchPage(type, mode);
+  if (!existing) ws.pages.push(page);
+  const current = focusedPage(ws);
+  const group = ws.groups[ws.activeGroup];
+  if (current && current.kind === 'dir') {
+    group.node = L.balance(L.splitAt(group.node, current.id, 'row', page.id));
+  } else {
+    splitIntoGroup(ws, group, page);
+  }
+  setFocus(ws, page.id);
+  return { page, created: !existing };
 }
 
 /** 目录页是唯一有路径、历史、选中与文件操作的页面。类型谓词：判过之后就能按目录页用。 */
@@ -140,6 +170,8 @@ export function shellPageName(page: Page): string {
   // 帮助与更新日志是同一页：标签名不跟着停在哪一篇变，否则侧栏标签会自己改名。
   if (page.kind === 'doc') return t('帮助');
   if (page.kind === 'welcome') return t('欢迎');
+  // 便签的名字固定：不跟着正文或类型变（它不是在编一个文件）。
+  if (page.kind === 'scratch') return t('便签');
   if (page.kind === 'agent') return `Agent: ${page.title || t('新会话')}`;
   if (page.kind === 'translation') return t('译文: {name}', { name: page.title || t('译文') });
   if (page.kind === 'editor') return baseName(page.path);
@@ -706,7 +738,10 @@ export function pinPath(
 }
 
 export function duplicateWorkspace(ws: Workspace): Workspace {
-  const pages = ws.pages.map((page) => {
+  // 便签是全应用一张，不进副本：先把它的面板从树里摘掉，再按保留下来的页做映射。
+  const dropped = new Set(ws.pages.filter((page) => page.kind === 'scratch').map((page) => page.id));
+  const kept = ws.pages.filter((page) => !dropped.has(page.id));
+  const pages = kept.map((page) => {
     const copy =
       page.kind === 'settings'
         ? makeSettingsPage()
@@ -729,18 +764,34 @@ export function duplicateWorkspace(ws: Workspace): Workspace {
     return copy;
   });
   const map: Record<string, string> = {};
-  ws.pages.forEach((page, i) => {
+  kept.forEach((page, i) => {
     map[page.id] = pages[i].id;
   });
+  const groups = ws.groups
+    .map((group) => {
+      let node: LayoutNode | null = group.node;
+      for (const id of dropped) {
+        if (!node) break;
+        node = L.removePane(node, id).node;
+      }
+      return node ? { color: group.color, node: L.remap(node, map) } : null;
+    })
+    .filter((group): group is GroupLayout => Boolean(group));
+  if (!pages.length) pages.push(makePage('/', false));
+  if (!groups.length) {
+    groups.push({ color: PALETTE[0], node: { type: 'pane', page: pages[0].id } });
+  }
+  const activeGroup = Math.min(ws.activeGroup, groups.length - 1);
+  const first = L.paneIds(groups[activeGroup].node)[0] ?? pages[0].id;
   return {
     id: uid('ws'),
     name: `${ws.name} 副本`,
     color: PALETTE[(PALETTE.indexOf(ws.color) + 1) % PALETTE.length],
     pages,
-    groups: ws.groups.map((group) => ({ color: group.color, node: L.remap(group.node, map) })),
-    activeGroup: ws.activeGroup,
-    focused: map[ws.focused] ?? pages[0].id,
-    prevFocus: map[ws.prevFocus] ?? pages[0].id,
+    groups,
+    activeGroup,
+    focused: map[ws.focused] ?? first,
+    prevFocus: map[ws.prevFocus] ?? first,
   };
 }
 

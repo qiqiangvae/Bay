@@ -167,6 +167,12 @@ describe('编辑器里的窗口键白名单', () => {
     expect(policy.windowKeyInEditor(key({ metaKey: true, code: 'NumpadSubtract', key: '-' }))).toBe(true);
   });
 
+  it('⌥⌘N 是窗口级「打开便签」，编辑页里也放行', () => {
+    expect(policy.windowKeyInEditor(key({ metaKey: true, altKey: true, key: 'n' }))).toBe(true);
+    // 其余带 ⌥ 的组合仍归编辑器。
+    expect(policy.windowKeyInEditor(key({ metaKey: true, altKey: true, key: 'd' }))).toBe(false);
+  });
+
   it('shift 那几组窗口键也放行', () => {
     expect(policy.windowKeyInEditor(key({ metaKey: true, shiftKey: true, key: 't' }))).toBe(true);
     expect(policy.windowKeyInEditor(key({ metaKey: true, shiftKey: true, key: 'a' }))).toBe(true);

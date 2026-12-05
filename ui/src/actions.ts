@@ -3,8 +3,9 @@ import { baseName, esc } from './format';
 import { t } from './i18n';
 import { I } from './icons';
 import { SORT_LABEL } from './state';
+import { scratchMarkdown, scratchMeta } from './scratch';
 import { isFormattable, isJsonName, isMarkdownName } from './textfile';
-import type { EditorMode, Page, PageKind, ThemeMode } from './types';
+import type { EditorMode, Page, PageKind, ScratchType, ThemeMode } from './types';
 
 /**
  * 动作表：窗口工具栏与右键菜单共用的一份定义——动作长什么样（文案、快捷键、勾选）、什么时候可用。
@@ -323,27 +324,39 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   // 预览态是只读的，不给。
   formatDoc: {
     label: () => t('格式化'),
-    menuLabel: (c) => (isJsonName(c.page.path) ? t('格式化 JSON') : t('格式化 Markdown')),
-    enabled: (c) => c.page.kind === 'editor' && isFormattable(c.page.path) && c.page.editorMode !== 'preview',
+    menuLabel: (c) =>
+      c.page.kind === 'scratch'
+        ? scratchMeta(c.page.scratchType ?? 'md').format === 'json'
+          ? t('格式化 JSON')
+          : t('格式化 Markdown')
+        : isJsonName(c.page.path)
+          ? t('格式化 JSON')
+          : t('格式化 Markdown'),
+    enabled: (c) =>
+      c.page.kind === 'editor'
+        ? isFormattable(c.page.path) && c.page.editorMode !== 'preview'
+        : c.page.kind === 'scratch'
+          ? scratchMeta(c.page.scratchType ?? 'md').format !== null && c.page.editorMode !== 'preview'
+          : false,
   },
   // 面板内字号：编辑 / 预览 / 实时三态共用一个值，只改这一块面板（不写盘）。
   zoomIn: {
     label: () => t('加大字号'),
     menuLabel: () => t('加大字号'),
     hint: '⌘+',
-    enabled: (c) => c.page.kind === 'editor',
+    enabled: (c) => c.page.kind === 'editor' || c.page.kind === 'scratch',
   },
   zoomOut: {
     label: () => t('减小字号'),
     menuLabel: () => t('减小字号'),
     hint: '⌘-',
-    enabled: (c) => c.page.kind === 'editor',
+    enabled: (c) => c.page.kind === 'editor' || c.page.kind === 'scratch',
   },
   zoomReset: {
     label: () => t('字号跟随设置'),
     menuLabel: () => t('字号跟随设置'),
     hint: '⌘0',
-    enabled: (c) => c.page.kind === 'editor',
+    enabled: (c) => c.page.kind === 'editor' || c.page.kind === 'scratch',
   },
   // 演示只对 Markdown 编辑页有意义：铺满 + 放大 + 笔，见 demo.ts。
   demoMode: {
@@ -380,7 +393,7 @@ export type ToolbarCtx = ActionCtx & {
   /** 焦点面板是 Agent 页、对话里还什么都没有：刷新按钮按它置灰（与原来面板头上的判断同源）。 */
   agentEmpty: boolean;
   /** 焦点面板是编辑页且读得进来：工具栏给这一页配的编辑工具；还在读 / 读不进来时没有这一组。 */
-  editorTools?: { mode: EditorMode; dirty: boolean; outline: boolean };
+  editorTools?: { mode: EditorMode; dirty: boolean; outline: boolean; scratchType?: ScratchType };
 };
 
 /**
@@ -401,6 +414,8 @@ const PAGE_IDENTITY: Record<
   translation: () => ({ icon: I.sheet, label: t('结果') }),
   // 编辑页认文件名：与侧栏标签、状态区同一个名字。
   editor: (page) => ({ icon: I.doc, label: baseName(page.path) }),
+  // 便签认「便签」不认正文：名字固定，类型是它自己的属性。
+  scratch: () => ({ icon: I.sticky, label: t('便签') }),
   welcome: () => ({ icon: I.compass, label: t('欢迎页') }),
 };
 
@@ -445,10 +460,41 @@ function editorToolsHTML(c: ToolbarCtx): string {
 }
 
 /**
+ * 便签在工具栏上的组：改内容（存为文件 / 换一张 / 格式化）→ 怎么看（三态 / 大纲）。
+ * 存为文件与换一张是便签专属；格式化与三态复用编辑页那两枚键（同一个 `ed-` 动作名，执行在 main 里分流）。
+ */
+function scratchToolsHTML(c: ToolbarCtx): string {
+  const ed = c.editorTools;
+  if (!ed) return '';
+  const type = c.page.scratchType ?? 'md';
+  const meta = scratchMeta(type);
+  const md = scratchMarkdown(type);
+  const saveTip = t('存为文件 ⌘S');
+  const freshTip = t('换一张新便签');
+  const save = `<button class="wt" data-wact="scratch-save" aria-label="${esc(t('存为文件'))}" data-tip="${esc(saveTip)}">${I.down}</button>`;
+  const fresh = `<button class="wt" data-wact="scratch-fresh" aria-label="${esc(freshTip)}" data-tip="${esc(freshTip)}">${I.filePlus}</button>`;
+  const format = meta.format
+    ? `<button class="wt" data-wact="ed-format" aria-label="${esc(t('格式化'))}" data-tip="${esc(t('格式化'))}"${ed.mode === 'preview' ? ' disabled' : ''}>${I.wrap}</button>`
+    : '';
+  const modeButton = (mode: EditorMode, icon: string, label: string): string =>
+    `<button data-wact="ed-mode" data-mode="${mode}"${ed.mode === mode ? ' class="on"' : ''} aria-label="${esc(label)}" data-tip="${esc(label)}" aria-pressed="${ed.mode === mode}">${icon}</button>`;
+  // 三态 / 大纲只对 Markdown 有意义，与编辑页同一套判断。
+  const view = md
+    ? toolbarGroup(
+        'ed-view',
+        `<div class="seg inbar" role="group" aria-label="${esc(t('编辑方式'))}">${modeButton('edit', I.pencil, t('编辑'))}${modeButton('preview', I.eye, t('预览'))}${modeButton('live', I.bolt, t('实时'))}</div>`,
+        `<button class="wt" data-g="ed-extra" data-wact="ed-outline" aria-label="${esc(t('大纲'))}" data-tip="${esc(t('大纲'))}" aria-pressed="${ed.outline}">${I.outline}</button>`,
+      )
+    : '';
+  return toolbarGroup('scratch-file', save, fresh) + (format ? toolbarGroup('ed-file', format) : '') + view;
+}
+
+/**
  * 焦点面板自己的那组工具：作用对象是这块面板里的东西，换焦点就整组换。
  * 目录页的五组在 toolbarHTML 里拼（它们共用动作表），这里只有非目录页的几种专属动作。
  */
 function panelToolsHTML(c: ToolbarCtx): string {
+  if (c.page.kind === 'scratch') return scratchToolsHTML(c);
   if (c.page.kind === 'editor') return editorToolsHTML(c);
   if (c.page.kind === 'agent') {
     const tip = t('刷新对话 · 清空记录并开新会话');
@@ -495,11 +541,14 @@ export function toolbarHTML(c: ToolbarCtx): string {
   const search = `<div class="tg"><button class="wt tbsearch" data-act="search" aria-label="${esc(
     t('搜索 ⇧⇧'),
   )}">${I.search}<span class="tx">${esc(t('搜索'))}</span><kbd>⇧⇧</kbd></button></div>`;
-  // 打开 Agent 是窗口级入口：开一块 Agent 面板或聚焦已有的那块，不看目录与选中项，所以放在搜索左边常驻。
+  // 右端三枚窗口级入口：便签、打开 Agent、搜索。不看目录与选中项，所以常驻、不参与窄窗让位。
   // 目录页「打开」组里的终端 / 编辑器要拿焦点面板的当前目录 / 选中项，仍是面板专属。
+  // 便签与 Agent 同属「窗口级入口」，共用一个胶囊（多占一枚键 + 组内 2px 缝）；搜索仍单独一个。
+  const scratchTip = t('便签 ⌥⌘N');
+  const scratchButton = `<button class="wt" data-wact="openScratch" aria-label="${esc(scratchTip)}" data-tip="${esc(scratchTip)}">${I.sticky}</button>`;
   const agentTip = t('打开 Agent 面板');
-  const agentButton = `<div class="tg"><button class="wt" data-wact="openAgent" aria-label="${esc(agentTip)}" data-tip="${esc(agentTip)}">${I.spark}</button></div>`;
-  const rightCluster = `<div class="tb-right">${agentButton}${search}</div>`;
+  const agentButton = `<button class="wt" data-wact="openAgent" aria-label="${esc(agentTip)}" data-tip="${esc(agentTip)}">${I.spark}</button>`;
+  const rightCluster = `<div class="tb-right">${toolbarGroup('window', scratchButton, agentButton)}${search}</div>`;
   // 非目录页：身份 + 这一页自己的工具组 + 全局的打开 Agent / 搜索。设置 / 文档 / 欢迎没有专属动作，只剩身份与全局。
   const identity = pageIdentity(c.page);
   if (identity) {

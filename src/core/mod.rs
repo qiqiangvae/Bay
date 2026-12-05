@@ -7,6 +7,7 @@ pub mod image;
 pub mod log;
 pub mod measure;
 pub mod ops;
+pub mod scratch;
 pub mod pathutil;
 pub mod text;
 pub mod watch;

@@ -69,6 +69,7 @@ export function paneGripHTML(): string {
 /** tooltip 里点名「谁被藏了」，只取最短的识别信息。 */
 function shortName(page: Page): string {
   if (page.kind === 'dir' || page.kind === 'editor') return baseName(page.path);
+  if (page.kind === 'scratch') return t('便签');
   if (page.kind === 'agent') return 'Agent';
   if (page.kind === 'translation') return t('译文');
   return t('设置');

@@ -9,7 +9,7 @@ use crate::core::ops::{
     self, ConflictDecision, ConflictGate, OpCtx, OpEvent, OpFailure, OpRequest,
 };
 use crate::core::pathutil;
-use crate::core::{base64, browse, draft, image, measure, text};
+use crate::core::{base64, browse, draft, image, measure, scratch, text};
 use crate::i18n::t;
 use crate::platform::{accessibility, appicon, apps, clipboard, dragout, preview, reveal, volumes};
 use std::path::{Path, PathBuf};
@@ -970,6 +970,38 @@ pub fn draft_clear(app: State<'_, AppState>, path: String) -> Result<(), FsError
 
 fn drafts_dir(app: &AppState) -> PathBuf {
     app.data_dir().join("drafts")
+}
+
+/// 便签：读回上次那张纸。没有 / 读坏都当空纸（null），不打断打开。
+#[tauri::command]
+pub fn scratch_read(app: State<'_, AppState>) -> Result<Option<scratch::Scratch>, FsError> {
+    let paper = scratch::read(&app.scratch_file());
+    if let Some(paper) = &paper {
+        log::info(
+            "scratch.read",
+            "读回便签",
+            &[("chars", &paper.text.chars().count().to_string())],
+        );
+    }
+    Ok(paper)
+}
+
+/// 便签：自动保存正文与类型。超过编辑上限返回 tooLarge，由前端在状态区说清楚。
+#[tauri::command]
+pub fn scratch_write(app: State<'_, AppState>, text: String, kind: String) -> Result<(), FsError> {
+    let result = scratch::write(&app.scratch_file(), &text, &kind);
+    match &result {
+        Ok(()) => log::info(
+            "scratch.write",
+            "便签已落盘",
+            &[
+                ("chars", &text.chars().count().to_string()),
+                ("type", &kind),
+            ],
+        ),
+        Err(err) => log_err("scratch.write", err),
+    }
+    result
 }
 
 /// 编辑页里的图片：本地图片文件 → data URL。只读、只认图片扩展名、单张 8 MiB 上限。

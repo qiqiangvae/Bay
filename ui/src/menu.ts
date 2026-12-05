@@ -66,6 +66,8 @@ export type MenuRun =
   | 'workspaceNew'
   | 'workspaceDelete'
   | 'sessionsList'
+  | 'scratchSave'
+  | 'scratchFresh'
   | 'translateTo';
 
 export type MenuNode =
@@ -268,15 +270,24 @@ export function paneMenu(c: MenuContext): MenuNode[] {
       c.page.kind === 'agent' ? [{ run: 'sessionsList', label: t('所有会话…'), hint: '⌘⇧A' }] : [];
     // 编辑页（Markdown）多一条「演示模式…」：工具区那枚按钮的菜单版。
     const demo = c.page.kind === 'editor' ? item('demoMode', c) : null;
-    // 格式化（Markdown / JSON）：改的是正文，所以与演示 / 字号分开一组。
-    const format = c.page.kind === 'editor' ? item('formatDoc', c) : null;
-    // 字号三项对整块编辑面板（三态都算），单独一组。
-    const zoom =
-      c.page.kind === 'editor'
-        ? [item('zoomIn', c), item('zoomOut', c), item('zoomReset', c)].filter((node): node is MenuNode => !!node)
+    // 便签的两条专属动作：存成文件、换一张（工具区那两枚键的菜单版）。
+    const scratch =
+      c.page.kind === 'scratch'
+        ? [
+            { run: 'scratchSave' as const, label: t('存为文件'), hint: '⌘S' },
+            { run: 'scratchFresh' as const, label: t('换一张新便签') },
+          ]
         : [];
+    // 格式化（Markdown / JSON）：改的是正文，所以与演示 / 字号分开一组。便签也有这一组。
+    const editable = c.page.kind === 'editor' || c.page.kind === 'scratch';
+    const format = editable ? item('formatDoc', c) : null;
+    // 字号三项对整块编辑面板（三态都算），单独一组。
+    const zoom = editable
+      ? [item('zoomIn', c), item('zoomOut', c), item('zoomReset', c)].filter((node): node is MenuNode => !!node)
+      : [];
     return groups(
       [demo, ...sessions, item('newGroup', c), item('single', c)],
+      scratch,
       format ? [format] : [],
       zoom,
       [item('closeTab', c)],

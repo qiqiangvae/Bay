@@ -72,6 +72,11 @@ impl AppState {
     pub fn visited_file(&self) -> PathBuf {
         self.data_dir().join("visited.json")
     }
+
+    /// 便签：全应用一张临时文本纸的正文与类型。不进 workspaces.json（正文可能几十 KB）。
+    pub fn scratch_file(&self) -> PathBuf {
+        self.data_dir().join("scratch.json")
+    }
 }
 
 fn state_dir(home: &str) -> PathBuf {
