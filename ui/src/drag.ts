@@ -1,4 +1,4 @@
-import { isWithin, parentOf, samePath } from './format';
+import { baseName, isWithin, parentOf, samePath } from './format';
 import { t } from './i18n';
 
 /**
@@ -108,6 +108,24 @@ export function dropLabel(plan: DropPlan | null, count: number, altKey: boolean)
   if (plan?.action === 'pin') return t('固定 {n} 项到侧边栏', { n: count });
   const copying = plan ? plan.action === 'copy' : altKey;
   return copying ? t('复制 {n} 项', { n: count }) : t('移动 {n} 项', { n: count });
+}
+
+/**
+ * 单选拖影下那枚小字：图标本身不说语义，靠它说清松手做什么。
+ * 没有落点时给空串——那一下松手什么都不发生，不给文案比默认为「移动」更诚实。
+ */
+export function dropCue(plan: DropPlan | null, altKey: boolean): string {
+  if (!plan) return '';
+  if (plan.action === 'pin') return t('固定到侧边栏');
+  if (plan.action === 'stage') return t('存到暂存区 {n} 项', { n: 1 });
+  if (plan.action === 'trash') return t('移到废纸篓');
+  if (plan.action === 'insert') return t('插入 {n} 项引用', { n: 1 });
+  if (plan.action === 'translate') return t('交给 agent 翻译 {n} 项', { n: 1 });
+  if (plan.action === 'reference') return t('引用 {n} 项', { n: 1 });
+  // 搬 / 拷说清落到哪：目录名比「移动 1 项」有用；复制别写成「移入」。
+  const name = baseName(plan.destDir);
+  if (name) return plan.action === 'copy' ? t('复制到「{name}」', { name }) : t('移入「{name}」', { name });
+  return plan.action === 'copy' || altKey ? t('复制 {n} 项', { n: 1 }) : t('移动 {n} 项', { n: 1 });
 }
 
 /**

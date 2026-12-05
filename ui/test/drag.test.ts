@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dropLabel, inStageGuide, outsideWindow, resolveDrop, resolveOsDrop } from '../src/drag';
+import { dropCue, dropLabel, inStageGuide, outsideWindow, resolveDrop, resolveOsDrop } from '../src/drag';
 
 const source = { paneId: 'p1', dir: '/Users/ada/下载', paths: ['/Users/ada/下载/a.txt'] };
 
@@ -140,5 +140,18 @@ describe('拖出到窗口外', () => {
     expect(outsideWindow(600, -12, 1200, 800)).toBe(true);
     expect(outsideWindow(600, 812, 1200, 800)).toBe(true);
     expect(outsideWindow(-30, -30, 1200, 800)).toBe(true);
+  });
+});
+
+describe('单选拖影下面的小字', () => {
+  it('有落点才写字，文案说清松手做什么', () => {
+    // 没有落点：那一下松手什么都不发生，不给字。
+    expect(dropCue(null, false)).toBe('');
+    expect(dropCue({ action: 'pin', destDir: '' }, false)).toBe('固定到侧边栏');
+    expect(dropCue({ action: 'stage', destDir: '' }, false)).toBe('存到暂存区 1 项');
+    expect(dropCue({ action: 'trash', destDir: '' }, false)).toBe('移到废纸篓');
+    expect(dropCue({ action: 'insert', destDir: '' }, false)).toBe('插入 1 项引用');
+    expect(dropCue({ action: 'move', destDir: '/Users/ada/文稿' }, false)).toBe('移入「文稿」');
+    expect(dropCue({ action: 'copy', destDir: '/Users/ada/文稿' }, true)).toBe('复制到「文稿」');
   });
 });

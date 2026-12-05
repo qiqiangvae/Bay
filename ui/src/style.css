@@ -67,6 +67,8 @@ body {
   --accent-soft: rgba(31, 143, 129, 0.13);
   --marq-halo: rgba(255, 255, 255, 0.6);
   --danger-soft: rgba(215, 0, 21, 0.12);
+  /* 拖文件进侧栏：整栏洗底的那层极浅强调色，以及内发丝边 */
+  --drop-wash: rgba(31, 143, 129, 0.09); --drop-rim: rgba(31, 143, 129, 0.42);
   /* 面板区浅色：侧栏标签的底色（tint）、选中底色（sel）与左缘边（bar）各用一档 */
   --tint-blue: rgba(10, 108, 255, 0.10); --sel-blue: rgba(10, 108, 255, 0.12); --bar-blue: #0a6cff;
   --tint-purple: rgba(191, 90, 242, 0.12); --sel-purple: rgba(191, 90, 242, 0.14); --bar-purple: #bf5af2;
@@ -96,6 +98,7 @@ body {
     --syn-key: #63b6dd; --syn-str: #dda05a; --syn-num: #b78fe0; --syn-com: #85858c;
     --match-ink: #ffb056; --accent-ink: #3fb6a8;
     --sel-dim: rgba(255, 255, 255, 0.16); --accent-soft: rgba(63, 182, 168, 0.2); --marq-halo: rgba(255, 255, 255, 0.3);
+    --drop-wash: rgba(63, 182, 168, 0.11); --drop-rim: rgba(63, 182, 168, 0.5);
     --tint-blue: rgba(10, 132, 255, 0.20); --sel-blue: rgba(10, 132, 255, 0.24); --tint-purple: rgba(191, 90, 242, 0.20); --sel-purple: rgba(191, 90, 242, 0.24);
     --tint-orange: rgba(255, 159, 10, 0.20); --sel-orange: rgba(255, 159, 10, 0.24); --tint-green: rgba(48, 209, 88, 0.18); --sel-green: rgba(48, 209, 88, 0.22);
     --tint-pink: rgba(255, 55, 95, 0.18); --sel-pink: rgba(255, 55, 95, 0.22);
@@ -158,6 +161,7 @@ body {
   --hover: rgba(255, 255, 255, 0.06); --accent: #3fb6a8; --accent-sel: #17786c; --danger: #ff6961;
   --chip: rgba(255, 255, 255, 0.09); --ok: #3ddc84; --code-bg: rgba(255, 255, 255, 0.07);
   --sel-dim: rgba(255, 255, 255, 0.16); --accent-soft: rgba(63, 182, 168, 0.2); --marq-halo: rgba(255, 255, 255, 0.3);
+  --drop-wash: rgba(63, 182, 168, 0.11); --drop-rim: rgba(63, 182, 168, 0.5);
   --match-ink: #ffb056; --accent-ink: #3fb6a8;
   --tint-blue: rgba(10, 132, 255, 0.20); --sel-blue: rgba(10, 132, 255, 0.24); --tint-purple: rgba(191, 90, 242, 0.20); --sel-purple: rgba(191, 90, 242, 0.24);
   --tint-orange: rgba(255, 159, 10, 0.20); --sel-orange: rgba(255, 159, 10, 0.24); --tint-green: rgba(48, 209, 88, 0.18); --sel-green: rgba(48, 209, 88, 0.22);
@@ -211,6 +215,15 @@ body { transition: color 140ms var(--ease); }
 .sb-resizer:hover::after, .sb-resizer.on::after { background: var(--accent); }
 /* 拖宽度时关掉过渡，否则手柄会落后指针 120ms */
 .sidebar.resizing { transition: none; }
+/* 拖文件进侧栏时整栏洗底：两层伪元素，一层极浅的强调色，一层内发丝边，说清「这块能固定」。
+   不直接改 background / box-shadow：玻璃与岛屿皮肤的 `background: …` 会把它们盖回去，
+   而伪元素不参与那套覆盖。指针、命中都不受影响。 */
+.sidebar::before, .sidebar::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity var(--d1) var(--ease); }
+.sidebar::before { z-index: 0; background: var(--drop-wash); }
+.sidebar::after { border-radius: inherit; box-shadow: inset 0 0 0 1px var(--drop-rim); }
+.sidebar.grab::before, .sidebar.grab::after { opacity: 1; }
+/* 指针在暂存落点上时把洗底让出去：那一下的目标是暂存，不是固定。 */
+.sidebar.grab.stage-hot::before, .sidebar.grab.stage-hot::after { opacity: 0; }
 .sb-top { flex: none; padding: 0 12px 8px; }
 .lights { height: var(--band-h); display: flex; align-items: center; gap: 8px; /* 系统交通灯浮在内容之上，左侧留出灯位 */ padding-left: 74px; }
 /* 收起按钮站在这一行右端，紧贴工具栏左缘：侧栏与顶栏同高，两枚控件于是落在同一条水平线上。 */
@@ -247,6 +260,11 @@ body { transition: color 140ms var(--ease); }
 .page-add .g { flex: none; color: var(--accent); }
 .page-add .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .page-add kbd { flex: none; min-width: 0; padding: 0 5px; border-radius: 4px; border: 0.5px solid var(--line); color: var(--dim); font: inherit; font-size: 11px; }
+/* 拖文件到侧栏空白处：固定组末尾撑开一条虚线插入位，说明松手会固定到这里（新固定标签排在固定组最后）。 */
+.pin-slot { height: 0; margin-top: 0; opacity: 0; overflow: hidden; transition: height var(--d2) var(--ease), margin var(--d2) var(--ease), opacity var(--d1) var(--ease); }
+.pin-slot.on { height: 32px; margin-top: 8px; opacity: 1; }
+.pin-slot-in { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border: 1px dashed var(--accent); border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 12.5px; }
+.pin-slot-in .g { width: 14px; height: 14px; }
 /* 侧栏标签拖动排序：固定标签一行一枚（锚行连着同组标签算一条）、没有固定标签的面板区一组一块；
    拖动时原位留一块淡掉的占位 */
 .tabzone { position: relative; }
@@ -254,7 +272,7 @@ body { transition: color 140ms var(--ease); }
    这 8px 挂在「这一块跟上一块」上，不挂在「哪种壳挨着哪种壳」上：关着的固定标签是 .tabzone 的裸子元素
    （没组色、没 ×），按 .tabgroup + .tabgroup 写它就与上一块贴住 0px，点开变成组块才拿到间距，整行跳一格。
    拖拽的落点线是绝对定位的辅助元素，不能跟着吃这段间距。 */
-.tabzone + .tabzone { margin-top: 12px; }
+.tabzone + .tabzone, .pin-slot + .tabzone { margin-top: 12px; }
 .tabgroup { display: flex; flex-direction: column; gap: 2px; }
 .tabzone > * + *:not(.tab-line) { margin-top: 8px; }
 .page-item.tab-src, .tabgroup.tab-src .page-item { opacity: 0.32; }
@@ -382,13 +400,31 @@ html.pane-dragging, html.pane-dragging * { cursor: grabbing; }
 .stage-label { flex: none; font-weight: 600; letter-spacing: 0.3px; color: var(--dim); }
 .stage-n { flex: none; color: var(--dim); font-variant-numeric: tabular-nums; }
 .stage-hint { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); opacity: 0.75; font-size: 11px; }
+.stage-tip { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--accent); font-size: 11px; font-weight: 500; }
+.stage-n.pop { animation: stagePop var(--d2) var(--ease); }
+@keyframes stagePop { 0% { transform: scale(1); } 45% { transform: scale(1.35); color: var(--accent); } 100% { transform: scale(1); } }
 .stage-chev { margin-left: auto; flex: none; display: grid; place-items: center; color: var(--dim); }
 .stage-chev .g { width: 13px; height: 13px; transition: transform var(--d2) var(--ease); transform: rotate(180deg); }
 .stage-entry[aria-expanded="true"] .stage-chev .g { transform: none; }
 .stage-entry.drop-hot { background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); }
+/* 拖动中、入口上方那条 60px 的落点条：热区更大（入口往上 min(240, 侧栏 40%)），
+   视觉只画这一条，免得整块洗底压住标签。高度归 main.ts 按入口行的实际位置写 --band-bottom。 */
+.drop-band { position: absolute; left: 10px; right: 10px; bottom: var(--band-bottom, 80px); height: 60px; z-index: 9; display: flex; align-items: center; gap: 9px; padding: 0 12px; border: 1px dashed var(--accent); border-radius: 10px; background: var(--accent-soft); color: var(--accent); pointer-events: none; opacity: 0; visibility: hidden; transform: translateY(6px); transition: opacity var(--d1) var(--ease), transform var(--d2) var(--ease), visibility 0s linear var(--d2); }
+.sb-stage.armed .drop-band { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+.sb-stage.over .drop-band, .sb-stage.shelf-open .drop-band { opacity: 0; transform: translateY(-4px); transition-delay: 0s, 0s, var(--d2); }
+.drop-band .g { width: 18px; height: 18px; flex: none; }
+.db-tx { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.db-tx b { font-size: 12px; font-weight: 600; }
+.db-tx em { font-style: normal; font-size: 10.5px; font-weight: 400; color: var(--dim); }
 .stage-shelf.drop-hot { border-color: var(--accent); box-shadow: 0 0 0 1.5px var(--accent), var(--sh-sheet); }
-.stage-shelf { display: none; position: absolute; left: 7px; right: 7px; bottom: 84px; z-index: 12; max-height: 56%; flex-direction: column; background: var(--float); border: 0.5px solid var(--rim); border-radius: 12px; box-shadow: var(--sh-sheet); overflow: hidden; }
-.stage-entry[aria-expanded="true"] + .stage-shelf { display: flex; }
+/* 卡片：display 换成 visibility + opacity / transform，开合才有过渡；关着时不收指针。
+   开 / 收各跑一次 keyframes（节点每次都重画，transition 在新建节点上不会跑）。 */
+.stage-shelf { position: absolute; left: 7px; right: 7px; bottom: 84px; z-index: 12; max-height: 56%; display: flex; flex-direction: column; background: var(--float); border: 0.5px solid var(--rim); border-radius: 12px; box-shadow: var(--sh-sheet); overflow: hidden; opacity: 0; visibility: hidden; transform: translateY(8px) scale(0.985); transform-origin: 50% 100%; pointer-events: none; }
+.stage-shelf.open { opacity: 1; visibility: visible; transform: none; pointer-events: auto; }
+.stage-shelf.enter { animation: shelfIn var(--d2) var(--ease); }
+.stage-shelf.closing { visibility: visible; pointer-events: none; animation: shelfOut var(--d2) var(--ease); }
+@keyframes shelfIn { from { opacity: 0; transform: translateY(8px) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes shelfOut { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(8px) scale(0.985); } }
 .stage-shelf-head { flex: none; display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 8px 0 12px; border-bottom: 0.5px solid var(--line); }
 .stage-acts { margin-left: auto; display: flex; align-items: center; gap: 1px; }
 .stage-act { width: 22px; height: 22px; flex: none; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--dim); cursor: default; padding: 0; }
@@ -398,6 +434,7 @@ html.pane-dragging, html.pane-dragging * { cursor: grabbing; }
 .stage-empty { display: grid; place-items: center; height: 72px; border: 1px dashed var(--line); border-radius: 8px; color: var(--dim); font-size: 11.5px; }
 .stage-row { position: relative; flex: none; display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 8px; border-radius: 7px; }
 .stage-row:hover { background: var(--hover); }
+.stage-row.enter { animation: rowIn var(--d2) var(--ease); }
 .stage-ic { flex: none; display: grid; place-items: center; }
 .stage-ic .ficon { width: 16px; height: 16px; }
 .stage-meta { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
@@ -1637,9 +1674,16 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 .drag-ghost.single .plus { position: absolute; right: -5px; bottom: -5px; width: 17px; height: 17px; border-radius: 50%; background: var(--accent); color: #fff; font: 600 12px/17px -apple-system, BlinkMacSystemFont, sans-serif; font-style: normal; text-align: center; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); opacity: 0; transform: scale(0.6); transition: opacity var(--d1) var(--ease), transform var(--d1) var(--ease); }
 .drag-ghost.single.copy .plus { opacity: 1; transform: scale(1); }
 .drag-ghost.single.danger i { box-shadow: 0 0 0 2px var(--danger), 0 10px 26px rgba(0, 0, 0, 0.26); }
+/* 单选拖影下面那枚动作药丸：图标本身不带语义，靠它说清「松手做什么」；没有落点时整枚收起。 */
+.drag-ghost .cap { position: absolute; left: 50%; top: calc(100% + 6px); display: block; padding: 3px 8px; border-radius: 6px; background: rgba(28, 28, 30, 0.92); color: #fff; font: 500 11px/15px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; font-style: normal; white-space: nowrap; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28); opacity: 0; transform: translateX(-50%) translateY(-2px); transition: opacity var(--d1) var(--ease), transform var(--d1) var(--ease), background-color var(--d1) var(--ease); }
+.drag-ghost.single.on .cap { opacity: 1; transform: translateX(-50%); }
+.drag-ghost.single.nocue .cap { opacity: 0; }
+.drag-ghost.single.danger .cap { background: var(--danger); }
+.drag-ghost .captx { display: inline-block; transition: opacity var(--d1) var(--ease), transform var(--d1) var(--ease); }
+.drag-ghost .cap.swap .captx { opacity: 0; transform: translateY(2px); }
 /* 刚落进目录的行 / 图标：2px 上浮淡入，只在该条目刚出现的那一帧跑一次 */
 @keyframes rowIn { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
-.row.enter, .tile.enter { animation: rowIn var(--d2) var(--ease); }
+.row.enter, .tile.enter, .page-item.enter { animation: rowIn var(--d2) var(--ease); }
 /* 系统要求减少动态效果：所有过渡与动画归零（含 scroll-behavior 的平滑滚动），只留「状态」本身。
    下面几处已经写好的静态替代（转圈、不定长进度条、运行点、落点闪）照旧生效。 */
 @media (prefers-reduced-motion: reduce) {

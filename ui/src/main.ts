@@ -4,7 +4,7 @@ import { ACTIONS, type ActionId } from './actions';
 import { activeApp, externalApps, loadExternalApps, openTarget } from './apps';
 import { setAppIconsListener } from './appicons';
 import { askConflict, resetConfirmVisible, showResetConfirm, toast, wireToast } from './dialogs';
-import { dropLabel, inStageGuide, outsideWindow, resolveDrop, resolveOsDrop, type DropHit, type DropPlan } from './drag';
+import { dropCue, dropLabel, inStageGuide, outsideWindow, resolveDrop, resolveOsDrop, type DropHit, type DropPlan } from './drag';
 import { clipCount, effectiveClip, pastePlan } from './clip';
 import { baseName, esc, expand, isWithin, joinPath, parentOf, pretty, samePath } from './format';
 import { wireFontPicker } from './fontpick';
@@ -483,7 +483,7 @@ let suppressHeadClick = false;
 function renderStatusBar(): void {
   // 只有工具栏真被重拼（宿主没了）才收气泡：内容没变时 paintToolbar 不动 DOM。
   hideTipIfStale();
-  renderStatus(running, handOff?.label ?? null);
+  renderStatus(running, handOff?.label ?? dragHint ?? null);
   syncInspector();
   // 工具栏按钮的可用性跟着焦点面板与选中项走，选择/焦点变化都会落到这里。
   // 搬运目标与右键菜单同源：只算当前面板区里的目录面板；默认目标优先上次焦点。
@@ -1816,6 +1816,15 @@ function pinPath(path: string, isFile = false, quiet = false): void {
   }
   pinPathAction(w(), path, pageDefaults(), text ? defaultEditorMode(path) : undefined);
   renderSidebar();
+  // 新固定进来的那一行做一次 2px 上浮淡入：拖进侧栏松手看得出它落在哪。
+  const page = w().pages.find((item) => item.pinned && item.pinPath === path);
+  const row = page
+    ? document.querySelector<HTMLElement>(`.tabzone[data-zone="pin"] .page-item[data-page="${CSS.escape(page.id)}"]`)
+    : null;
+  if (row) {
+    row.classList.add('enter');
+    window.setTimeout(() => row.classList.remove('enter'), 260);
+  }
   scheduleSave();
 }
 
@@ -5592,6 +5601,8 @@ let altHeld = false;
 let stageAuto = false;
 /** 已经交给系统的那一拖：指针归系统，本应用只等 `drag:end` 收摊。 */
 let handOff: { dirs: string[]; label: string } | null = null;
+/** 拖动中状态栏右侧的那句「松手做什么」：没有落点时不写，别让状态栏替用户猜。 */
+let dragHint: string | null = null;
 
 /**
  * 拖影：单选拖一个文件/文件夹时给真图标（从源行克隆，`.app` 的系统图标也走这里）；
@@ -5601,7 +5612,7 @@ function buildGhost(single: boolean, iconHTML: string): HTMLElement {
   const ghost = document.createElement('div');
   ghost.className = `drag-ghost${single ? ' single' : ''}`;
   ghost.innerHTML = single
-    ? `<i><span class="ic">${iconHTML}</span><b class="plus">+</b></i>`
+    ? `<i><span class="ic">${iconHTML}</span><b class="plus">+</b><b class="cap"><span class="captx"></span></b></i>`
     : '<i><span class="tx"></span></i>';
   document.body.appendChild(ghost);
   return ghost;
@@ -5618,6 +5629,15 @@ function setGhostLabel(label: HTMLElement, text: string): void {
     label.textContent = text;
     label.classList.remove('swap');
   }, 80);
+}
+
+/** 单选拖影下面那枚动作药丸：没落点就整枚收起，有落点才写字。 */
+function setGhostCue(text: string): void {
+  const ghost = dragGhost;
+  if (!ghost) return;
+  ghost.classList.toggle('nocue', !text);
+  const label = ghost.querySelector<HTMLElement>('.captx');
+  if (label && text) setGhostLabel(label, text);
 }
 
 /** 收掉拖影：淡出后再从 DOM 摘掉，别在松手那一帧硬消失。 */
@@ -5637,10 +5657,10 @@ function hitAt(x: number, y: number): { hit: DropHit | null; el: HTMLElement | n
   const stage = under?.closest<HTMLElement>('[data-drop-stage]') ?? null;
   if (stage) return { hit: { stage: true }, el: under?.closest<HTMLElement>('.stage-entry, .stage-shelf') ?? stage };
   // 侧栏整块是「固定」落点：搬文件那条路认 data-drop，这里先认侧栏。
-  // 但落在某一行标签自己身上时，那一行还是原来的落点（目录标签收「搬进它的目录」，废纸篓收删除）——
-  // 否则往侧栏拖文件再也不会搬进目录了。
+  // 但自带 data-drop 的标签行仍是原来的落点（目录标签收「搬进它的目录」，废纸篓收删除）——
+  // 否则往侧栏拖文件再也不会搬进目录了。固定住的编辑页行没有目录，落在它上面等同侧栏空白。
   const pin = under?.closest<HTMLElement>('[data-drop-pin]') ?? null;
-  if (pin && !under?.closest('.page-item[data-page]')) return { hit: { pin: true }, el: pin };
+  if (pin && !under?.closest('.page-item[data-page][data-drop]')) return { hit: { pin: true }, el: pin };
   const node = under?.closest<HTMLElement>('[data-drop]') ?? null;
   if (!node) {
     // 编辑页正文：拖进来是插引用（与文件搬运不同的落点，不进 `data-drop` 那套）。
@@ -5667,6 +5687,8 @@ function hitAt(x: number, y: number): { hit: DropHit | null; el: HTMLElement | n
  */
 function guideStage(x: number, y: number, hit: DropHit | null, el: HTMLElement | null): boolean {
   if (hit?.stage || el?.closest('.page-item[data-page]')) return false;
+  // 从暂存区里拖出来的条目不再落回暂存区：这一带对它不是落点，别把卡片弹出来。
+  if (dragging?.fromStage) return false;
   const stage = document.getElementById('stage');
   const side = document.querySelector<HTMLElement>('.sidebar');
   if (!stage || !side) return false;
@@ -5674,14 +5696,17 @@ function guideStage(x: number, y: number, hit: DropHit | null, el: HTMLElement |
   if (!store.stageOpen) {
     store.stageOpen = true;
     stageAuto = true;
-    renderStage();
+    // 空暂存区也得把卡片撑开：第一次拖入时没有别的落点可看。
+    renderStage(store.staged.length === 0);
+  } else if (store.staged.length === 0 && !stage.querySelector('.stage-shelf.open')) {
+    renderStage(true);
   }
   return true;
 }
 
-/** 指针是不是正压在暂存区（入口行或卡片）上。卡片没展开时高度是 0，天然不算。 */
+/** 指针是不是正压在暂存区（入口行或展开的卡片）上。关着 / 收起中的卡片不算。 */
 function overStage(x: number, y: number): boolean {
-  return ['.stage-shelf', '.stage-entry'].some((selector) => {
+  return ['.stage-shelf.open', '.stage-entry'].some((selector) => {
     const node = document.querySelector<HTMLElement>(selector);
     if (!node) return false;
     const rect = node.getBoundingClientRect();
@@ -5721,6 +5746,42 @@ function setDropHover(node: HTMLElement | null): void {
   node?.classList.add('drop-hot');
 }
 
+/**
+ * 侧栏这一块的落点提示：整栏洗底（`.grab`，起拖时挂上）、固定插入位、暂存落点条与入口换字。
+ * 落点是 `pin` / `stage` 时才亮对应那一处；指针在暂存上时把洗底让出去。
+ */
+function paintSidebarCue(plan: DropPlan | null): void {
+  const sidebar = document.querySelector<HTMLElement>('.sidebar');
+  const stage = document.getElementById('stage');
+  sidebar?.classList.toggle('stage-hot', plan?.action === 'stage');
+  document.querySelector<HTMLElement>('.pin-slot')?.classList.toggle('on', plan?.action === 'pin');
+  if (!stage) return;
+  const handling = plan?.action === 'stage';
+  stage.classList.toggle('over', handling);
+  // 卡片开着时落点条让位给卡片本身（它才是那一下的落点）。
+  stage.classList.toggle('shelf-open', !!stage.querySelector('.stage-shelf.open'));
+  const hint = stage.querySelector<HTMLElement>('.stage-hint');
+  const tip = stage.querySelector<HTMLElement>('.stage-tip');
+  if (hint) hint.hidden = handling || store.staged.length > 0;
+  if (tip) tip.hidden = !handling;
+}
+
+/** 起拖 / 收摊：洗底与落点条只在拖动期间挂。 */
+function setSidebarDragging(on: boolean): void {
+  document.querySelector<HTMLElement>('.sidebar')?.classList.toggle('grab', on);
+  document.getElementById('stage')?.classList.toggle('armed', on);
+  if (!on) paintSidebarCue(null);
+}
+
+/** 落点条贴在入口行上沿：按两者的实际位置写一条 CSS 变量，别把底栏高度写死。 */
+function placeDropBand(): void {
+  const sidebar = document.querySelector<HTMLElement>('.sidebar');
+  const entry = document.querySelector<HTMLElement>('.stage-entry');
+  if (!sidebar || !entry) return;
+  const bottom = sidebar.getBoundingClientRect().bottom - entry.getBoundingClientRect().top + 4;
+  sidebar.style.setProperty('--band-bottom', `${Math.round(bottom)}px`);
+}
+
 function moveGhost(x: number, y: number): void {
   if (dragGhost) dragGhost.style.transform = `translate(${x + 14}px, ${y + 10}px)`;
 }
@@ -5743,18 +5804,27 @@ function updateHover(x: number, y: number): DropPlan | null {
     altHeld,
   );
   setDropHover(plan ? el : null);
+  paintSidebarCue(plan);
   const ghost = dragGhost;
   if (ghost) {
     const trash = plan?.action === 'trash';
     if (ghost.classList.contains('single')) {
-      // 单选只有图标：⌥ 复制用右下角 + 角标，废纸篓只换危险描边（图标本色不动）。
+      // 单选只有图标：⌥ 复制用右下角 + 角标，废纸篓只换危险描边（图标本色不动），
+      // 下面那枚小字说清松手做什么（没落点时整枚收起）。
       ghost.classList.toggle('copy', altHeld && !trash);
       ghost.classList.toggle('danger', !!trash);
+      setGhostCue(dropCue(plan, altHeld));
     } else {
       const label = ghost.querySelector('.tx');
       if (label instanceof HTMLElement) setGhostLabel(label, dropLabel(plan, dragging.names.length, altHeld));
       ghost.classList.toggle('danger', !!trash);
     }
+  }
+  // 状态栏也跟一句：松开时的那句话，和拖影是同一份文案。
+  const hint = plan ? dropLabel(plan, dragging.names.length, altHeld) : null;
+  if (hint !== dragHint) {
+    dragHint = hint;
+    renderStatusBar();
   }
   return plan;
 }
@@ -5775,10 +5845,13 @@ function startDrag(pageId: string, name: string, x: number, y: number): void {
   const lead = findEntry(pageId, name);
   const isDir = names.length === 1 && !!lead && (lead.kind === 'dir' || (lead.kind === 'symlink' && !!lead.targetIsDir));
   dragging = { pageId, dir: page.path, names, paths, isDir };
+  dragHint = null;
   // 抽屉盖住的那块面板仍然是落点：拖动期间它退到 pointer-events: none。
   peekInspector(true);
   // 按下之后的头几像素 WebKit 可能已经起了个文字选区：锁住页面并清掉它。
   document.documentElement.classList.add('drag-lock');
+  setSidebarDragging(true);
+  placeDropBand();
   window.getSelection()?.removeAllRanges();
   for (const n of names) {
     document.querySelectorAll(`.pane[data-pane="${pageId}"] [data-name="${CSS.escape(n)}"]`).forEach((el) => el.classList.add('dragging'));
@@ -5788,6 +5861,8 @@ function startDrag(pageId: string, name: string, x: number, y: number): void {
   dragGhost = buildGhost(single, single ? (row?.querySelector<HTMLElement>('.ficon, img')?.outerHTML ?? '') : '');
   const label = dragGhost.querySelector('.tx');
   if (label) label.textContent = dropLabel(null, names.length, altHeld);
+  // 单选拖影先不写字：第一次 pointermove 算出落点再决定那枚小字出不出。
+  if (single) dragGhost.classList.add('nocue');
   moveGhost(x, y);
   requestAnimationFrame(() => dragGhost?.classList.add('on'));
 }
@@ -5813,16 +5888,24 @@ function startStageDrag(path: string, x: number, y: number): void {
   requestAnimationFrame(() => dragGhost?.classList.add('on'));
 }
 
-function endDrag(): void {
+function endDrag(keepStage = false): void {
   stageAuto = false;
+  dragHint = null;
   paintAgentDrop(null);
   peekInspector(false);
+  setSidebarDragging(false);
   document.documentElement.classList.remove('drag-lock');
   document.querySelectorAll('.dragging').forEach((el) => el.classList.remove('dragging'));
   setDropHover(null);
   dismissGhost();
+  // 拖动中自动撑开的空卡片拖完收回；有东西（或正好落进暂存区）就留给人看。
+  if (!keepStage && store.staged.length === 0 && store.stageOpen) {
+    store.stageOpen = false;
+    renderStage();
+  }
   dragging = null;
   press = null;
+  renderStatusBar();
 }
 
 /**
@@ -5839,6 +5922,8 @@ function handOffDrag(): void {
   };
   setDropHover(null);
   paintAgentDrop(null);
+  setSidebarDragging(false);
+  dragHint = null;
   dismissGhost();
   document.documentElement.classList.remove('drag-lock');
   renderStatusBar();
@@ -5959,7 +6044,7 @@ function wireDrag(): void {
     if (handOff) return;
     const plan = updateHover(event.clientX, event.clientY);
     const drag = dragging;
-    endDrag();
+    endDrag(plan?.action === 'stage');
     // 拖动结束后紧跟的那次 click 会把选中打回一个，吞掉（400ms 是兜底，正常由 click 自己清）。
     suppressClick = true;
     window.setTimeout(() => { suppressClick = false; }, 400);
@@ -5999,6 +6084,12 @@ function wireDrag(): void {
  * 外部拖入的文件夹是文件得回头问后端——拖入侵是先拿路径再看内容。
  */
 function pinDropped(paths: string[], isDir?: boolean): void {
+  // 整批文件夹只有全部没固定过才算「新固定」；文件只钉拖起来那一条，重复就只提示一句。
+  const lead = isDir === false || isDir === undefined ? paths.slice(0, 1) : paths;
+  if (lead.every((path) => w().pages.some((page) => page.pinned && page.pinPath === path))) {
+    toast(t('已在侧边栏'));
+    return;
+  }
   if (isDir) {
     for (const path of paths) pinPath(path, false, paths.length > 1);
     return;
@@ -6029,6 +6120,7 @@ function wireFileDrop(): void {
         osDrag = false;
         setDropHover(null);
         paintAgentDrop(null);
+        setSidebarDragging(false);
         if (stageAuto) {
           store.stageOpen = false;
           stageAuto = false;
@@ -6039,6 +6131,8 @@ function wireFileDrop(): void {
       if (event.type === 'enter') {
         osDrag = true;
         announced = event.paths;
+        setSidebarDragging(true);
+        placeDropBand();
       }
       if (!osDrag) return;
       paintAgentDrop(event.x, event.y);
@@ -6052,10 +6146,12 @@ function wireFileDrop(): void {
       }
       const plan = resolveOsDrop(hit);
       setDropHover(plan ? el : null);
+      paintSidebarCue(plan);
       if (event.type !== 'drop') return;
       osDrag = false;
       setDropHover(null);
       paintAgentDrop(null);
+      setSidebarDragging(false);
       const paths = event.paths.length ? event.paths : announced;
       if (!plan || !paths.length) return;
       stageAuto = false;
@@ -7008,7 +7104,7 @@ function scheduleStreamRepaint(pageId: string): void {
   statusRaf = true;
   requestAnimationFrame(() => {
     statusRaf = false;
-    renderStatus(running, handOff?.label ?? null);
+    renderStatus(running, handOff?.label ?? dragHint ?? null);
   });
 }
 

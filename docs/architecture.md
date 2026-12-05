@@ -27,6 +27,7 @@ Bay 把两者合起来：侧边栏里的每个条目都是一个**页面**，页
 - `docs/prototype/bay-drag-drop-prototype.html`：拖放——幽灵、可落点高亮、`⌥` 复制、废纸篓、同目录无操作、从 Finder 拖入。
 - `docs/prototype/bay-drag-out-prototype.html`：拖出到 Finder——窗口内页内拖动、越出窗口换成系统拖影、拖回窗口即取消、`⌥` 复制的时机。
 - `docs/prototype/bay-drag-motion-prototype.html`：拖动动效——侧栏标签（拿起、落点线滑格、松手 FLIP、取消飞回）、文件拖放（单选是 40px 真图标 + `⌥` 复制角标、废纸篓危险描边；多选才是文案胶囊）、拖出窗口的收尾、拖缝隙；可切动效 / 慢放 ×2.8 / 无动效对照与明暗。
+- `docs/prototype/bay-sidebar-drop-prototype.html`：侧栏的落点提示与动效——拖文件进侧栏空白处＝固定（整栏淡洗底 + 固定组末尾的虚线插入位），拖到底部引导带＝暂存（落点条、空暂存区也升起的卡片、入口换字），单选拖影下面一枚动作药丸；含「整栏 / 仅落点」与动效 / 慢放 / 无动效对照。
 - `docs/prototype/bay-marquee-select-prototype.html`：空白处框选——列表 / 磁贴两种视图里拉框，`⌘` 追加、`⇧` 从锚点扩展、边缘自动滚动、`Esc` 放弃；框是 accent 描边走一圈白微光，压在深青色选中行上也读得出来。
 - `docs/prototype/bay-accent-color-prototype.html`：强调色自定义——设置 → 外观 → 强调色这一行（预设色点 + 原生取色器 + 当前 hex），可切亮暗与三种控件方案（预设＋取色器 / 只有预设 / 只有取色器），点色点整窗跟着变。
 - `docs/prototype/bay-sidebar-rail-prototype.html`：侧栏收起之后的形态——现状 / 图标轨 / 图标轨 + 悬停预览三种对照，明暗两套，同一份虚构数据。
