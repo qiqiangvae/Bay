@@ -424,10 +424,9 @@ function editorToolsHTML(c: ToolbarCtx): string {
   if (!ed) return '';
   const name = baseName(c.page.path);
   const md = isMarkdownName(name);
-  const json = isJsonName(name);
   const save = `<button class="wt" data-wact="ed-save" aria-label="${esc(t('保存'))}" data-tip="${esc(t('保存 ⌘S'))}"${ed.dirty ? '' : ' disabled'}>${I.save}</button>`;
   // 预览态禁用而不隐藏：键在不在会左右后面的键位置，切模式时整条工具栏就抖。
-  const formatTip = json ? t('格式化成 2 空格缩进') : t('整理空行、行尾、列表标记与表格对齐');
+  const formatTip = '格式化';
   const format = isFormattable(name)
     ? `<button class="wt" data-g="ed-format" data-wact="ed-format" aria-label="${esc(formatTip)}" data-tip="${esc(formatTip)}"${ed.mode === 'preview' ? ' disabled' : ''}>${I.wrap}</button>`
     : '';
