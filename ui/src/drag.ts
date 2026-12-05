@@ -1,4 +1,4 @@
-import { isWithin, samePath } from './format';
+import { isWithin, parentOf, samePath } from './format';
 import { t } from './i18n';
 
 /**
@@ -21,6 +21,8 @@ export type DropHit = {
   editor?: string;
   /** 侧栏：落在这里是「固定」，不搬文件。 */
   pin?: boolean;
+  /** 暂存区：落在这里只是把路径记下来，不搬文件。 */
+  stage?: boolean;
 };
 
 export type DropSource = {
@@ -28,10 +30,12 @@ export type DropSource = {
   /** 源所在目录：落点等于它就是「原地放下」，不算落点。 */
   dir: string;
   paths: string[];
+  /** 从暂存区拖出来：没有源面板，条目可能来自不同目录。 */
+  staging?: boolean;
 };
 
 export type DropPlan = {
-  action: 'move' | 'copy' | 'trash' | 'translate' | 'reference' | 'insert' | 'pin';
+  action: 'move' | 'copy' | 'trash' | 'translate' | 'reference' | 'insert' | 'pin' | 'stage';
   destDir: string;
   agentPane?: string;
   /** 插引用落到哪块编辑页。 */
@@ -41,8 +45,11 @@ export type DropPlan = {
 /** 页内拖动：默认移动、按住 ⌥ 复制。 */
 export function resolveDrop(hit: DropHit | null, source: DropSource, altKey: boolean): DropPlan | null {
   if (!hit) return null;
+  // 暂存区只收「存进去」：已经是从暂存区拖出来的条目再拖回去，不算落点。
+  if (hit.stage) return source.staging ? null : { action: 'stage', destDir: '' };
   if (hit.trash) return { action: 'trash', destDir: '' };
-  if (hit.pin) return { action: 'pin', destDir: '' };
+  // 从暂存区拖回侧栏不固定：暂存条目是临时的，固定是另一件事。
+  if (hit.pin) return source.staging ? null : { action: 'pin', destDir: '' };
   // 编辑页正文：插一段引用，文件不动。
   if (hit.editor) return { action: 'insert', destDir: '', editorPane: hit.editor };
   // 能力落点：文件不搬，交给 agent 做那件事；输入框上只是引用，等下文。
@@ -50,9 +57,14 @@ export function resolveDrop(hit: DropHit | null, source: DropSource, altKey: boo
   if (hit.ref) return { action: 'reference', destDir: '', agentPane: hit.agentPane };
   const dest = hit.path;
   if (!dest) return null;
-  // 同一块面板的空白不是落点（同面板里只有目录行可以）。
-  if (hit.paneId && hit.paneId === source.paneId) return null;
-  if (samePath(dest, source.dir)) return null;
+  if (source.staging) {
+    // 暂存区的条目可能来自不同目录：整批都已在目标目录里时，移动是空操作，按剪贴板同一口径拦下。
+    if (!altKey && source.paths.every((path) => samePath(parentOf(path), dest))) return null;
+  } else {
+    // 同一块面板的空白不是落点（同面板里只有目录行可以）。
+    if (hit.paneId && hit.paneId === source.paneId) return null;
+    if (samePath(dest, source.dir)) return null;
+  }
   // 不能把东西搬进它自己的子树：直接不算落点，不高亮也不报错。
   if (source.paths.some((path) => samePath(dest, path) || isWithin(dest, path))) return null;
   return { action: altKey ? 'copy' : 'move', destDir: dest };
@@ -61,6 +73,7 @@ export function resolveDrop(hit: DropHit | null, source: DropSource, altKey: boo
 /** 从 Finder 拖进来：跨应用拖放是复制语义，只挑落点。 */
 export function resolveOsDrop(hit: DropHit | null): DropPlan | null {
   if (!hit) return null;
+  if (hit.stage) return { action: 'stage', destDir: '' };
   if (hit.trash) return { action: 'trash', destDir: '' };
   if (hit.pin) return { action: 'pin', destDir: '' };
   if (hit.editor) return { action: 'insert', destDir: '', editorPane: hit.editor };
@@ -71,6 +84,7 @@ export function resolveOsDrop(hit: DropHit | null): DropPlan | null {
 
 /** 幽灵上的一句话：落点已知时用实际动作，未知时用修饰键的默认动作。 */
 export function dropLabel(plan: DropPlan | null, count: number, altKey: boolean): string {
+  if (plan?.action === 'stage') return t('存到暂存区 {n} 项', { n: count });
   if (plan?.action === 'trash') return t('移到废纸篓');
   if (plan?.action === 'insert') return t('插入 {n} 项引用', { n: count });
   if (plan?.action === 'translate') return t('交给 agent 翻译 {n} 项', { n: count });

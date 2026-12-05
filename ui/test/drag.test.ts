@@ -43,6 +43,30 @@ describe('页内拖动', () => {
   });
 });
 
+describe('暂存区', () => {
+  it('拖进暂存区：只记路径，修饰键不影响', () => {
+    expect(resolveDrop({ stage: true }, source, false)).toEqual({ action: 'stage', destDir: '' });
+    expect(resolveDrop({ stage: true }, source, true)?.action).toBe('stage');
+    expect(resolveOsDrop({ stage: true })?.action).toBe('stage');
+  });
+
+  it('从暂存区拖出来：侧栏别处不固定、自己也不收', () => {
+    const staged = { paneId: '', dir: '', paths: ['/Users/ada/下载/a.txt'], staging: true };
+    expect(resolveDrop({ pin: true }, staged, false)).toBeNull();
+    expect(resolveDrop({ stage: true }, staged, false)).toBeNull();
+  });
+
+  it('暂存的条目拖到面板：默认移动；整批都在目标目录里时不算落点，⌥ 复制仍可以', () => {
+    const staged = { paneId: '', dir: '', paths: ['/Users/ada/下载/a.txt'], staging: true };
+    expect(resolveDrop({ path: '/Users/ada/文稿', paneId: 'p2' }, staged, false)).toEqual({
+      action: 'move',
+      destDir: '/Users/ada/文稿',
+    });
+    expect(resolveDrop({ path: '/Users/ada/下载', paneId: 'p1' }, staged, false)).toBeNull();
+    expect(resolveDrop({ path: '/Users/ada/下载', paneId: 'p1' }, staged, true)?.action).toBe('copy');
+  });
+});
+
 describe('从 Finder 拖入', () => {
   it('永远是复制，落到面板或目录行', () => {
     expect(resolveOsDrop({ path: '/Users/ada/文稿', paneId: 'p2' })).toEqual({
@@ -57,6 +81,7 @@ describe('从 Finder 拖入', () => {
 
 describe('幽灵文案', () => {
   it('跟着落点与修饰键走', () => {
+    expect(dropLabel({ action: 'stage', destDir: '' }, 2, false)).toBe('存到暂存区 2 项');
     expect(dropLabel({ action: 'move', destDir: '/x' }, 3, false)).toBe('移动 3 项');
     expect(dropLabel({ action: 'copy', destDir: '/x' }, 1, false)).toBe('复制 1 项');
     expect(dropLabel(null, 2, true)).toBe('复制 2 项');

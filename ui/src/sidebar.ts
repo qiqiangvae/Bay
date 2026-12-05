@@ -1,11 +1,11 @@
 import { clearAttention, hasAttention } from './agent';
-import { abbrevPath, baseName, esc, fmtBytes, isWithin, pretty, samePath } from './format';
+import { abbrevPath, baseName, esc, fmtBytes, isWithin, parentOf, pretty, samePath } from './format';
 import { darkIcon, darkLabel, pageIdentity } from './actions';
 import { fileIcon } from './fileicons';
 import { I, PLACE_ICON } from './icons';
 import { t } from './i18n';
 import * as L from './layout';
-import { NEW_GROUP_MODE_LABEL, hooks, isDark, store, viewOf, ws } from './state';
+import { NEW_GROUP_MODE_LABEL, hooks, isDark, store, viewOf, ws, type StagedRef } from './state';
 import { hideTipIfStale } from './tip';
 import type { Page, VolumeInfo } from './types';
 import { COLOR_HEX, groupColor, groupCount, groupIndexOf, groupOrder, paneCount, shellPageName } from './workspace';
@@ -278,7 +278,53 @@ export function renderSidebar(): void {
     `<button class="space-gear${here('settings')}" data-act="settings" aria-label="${esc(t('设置 ⌘,'))}" data-tip="${esc(t('设置 ⌘,'))}">${I.gear}</button>` +
     `</span>`;
 
+  renderStage();
   renderDots();
+}
+
+/**
+ * 暂存区：侧栏底部一行入口；卡片从入口往上浮，踩在入口上沿，
+ * 只盖标签列表、不压面板。数据只有路径引用（`store.staged`），存的时候不动文件。
+ */
+export function renderStage(): void {
+  const host = document.getElementById('stage');
+  if (!host) return;
+  const count = store.staged.length;
+  const open = store.stageOpen && count > 0;
+  const tip = count ? (open ? t('收起暂存区') : t('展开暂存区')) : t('拖文件到这里');
+  const entry =
+    `<button class="stage-entry" data-stagetoggle aria-expanded="${open}" title="${esc(tip)}">` +
+    `<span class="stage-label">${esc(t('暂存区'))}</span>` +
+    (count ? `<span class="stage-n">${count}</span>` : `<span class="stage-hint">${esc(t('拖文件到这里'))}</span>`) +
+    `<span class="stage-chev">${I.chevD}</span></button>`;
+  const rows = store.staged
+    .map(
+      (item) =>
+        `<div class="stage-row" data-stage-path="${esc(item.path)}" title="${esc(pretty(item.path, store.home))}">` +
+        `<span class="stage-ic">${stageIcon(item)}</span>` +
+        `<span class="stage-meta"><span class="stage-nm">${esc(baseName(item.path))}</span>` +
+        `<span class="stage-dir">${esc(baseName(parentOf(item.path)) || '~')}</span></span>` +
+        `<button class="stage-x" data-stageremove="${esc(item.path)}" title="${esc(t('从暂存区移除'))}" aria-label="${esc(t('从暂存区移除'))}">×</button></div>`,
+    )
+    .join('');
+  const head =
+    `<div class="stage-shelf-head"><span class="stage-label">${esc(t('暂存区'))}</span><span class="stage-n">${count}</span>` +
+    `<span class="stage-acts">` +
+    `<button class="stage-act" data-stageact="copy" title="${esc(t('复制全部到当前面板'))}" aria-label="${esc(t('复制全部到当前面板'))}">${I.copy}</button>` +
+    `<button class="stage-act" data-stageact="move" title="${esc(t('移动全部到当前面板'))}" aria-label="${esc(t('移动全部到当前面板'))}">${I.transfer}</button>` +
+    `<button class="stage-act" data-stageact="clear" title="${esc(t('清空暂存区'))}" aria-label="${esc(t('清空暂存区'))}">${I.trash}</button>` +
+    `<button class="stage-act" data-stageact="close" title="${esc(t('收起暂存区'))}" aria-label="${esc(t('收起暂存区'))}">${I.close}</button>` +
+    `</span></div>`;
+  const body = `<div class="stage-shelf-body">${
+    count ? rows : `<div class="stage-empty">${esc(t('拖文件到这里'))}</div>`
+  }</div>`;
+  const foot = count ? `<div class="stage-foot">${esc(t('拖出＝移动，按住 ⌥＝复制'))}</div>` : '';
+  host.innerHTML = `${entry}<div class="stage-shelf">${head}${body}${foot}</div>`;
+}
+
+/** 暂存条目的图标：只知道路径与「是不是目录」，其余字段给零。 */
+function stageIcon(item: StagedRef): string {
+  return fileIcon({ name: baseName(item.path), path: item.path, kind: item.dir ? 'dir' : 'file', size: 0, mtimeMs: 0, bornMs: 0 });
 }
 
 /** 工作区色点：当前点强调，两侧按距离淡化（差 1 个 → .42，2 个 → .26，3 个及以上 → .16）。
