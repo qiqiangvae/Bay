@@ -140,7 +140,7 @@ function paneHTML(page: Page): string {
     const sub = shownSubmission(page.id);
     return resultPaneHTML(page.id, sub?.title ?? page.title ?? '', sub?.path ?? '', paneChromeHTML(page.id));
   }
-  if (page.kind === 'editor') return editorPaneHTML(page);
+  if (page.kind === 'editor' || page.kind === 'scratch') return editorPaneHTML(page);
   if (page.kind === 'doc') return docPaneHTML(page);
   const w = ws();
   const search = viewOf(page.id).search;
@@ -229,7 +229,7 @@ export function renderPanes(): void {
       paintResult(id);
       continue;
     }
-    if (page?.kind === 'editor') {
+    if (page?.kind === 'editor' || page?.kind === 'scratch') {
       paintEditor(id);
       continue;
     }
@@ -499,9 +499,14 @@ export function paintToolbar(
   const search = Boolean(view.search);
   const picked = search ? selectedEntries(page, view) : [];
   // 编辑页的工具组只在读得进来时给：读不进来 / 还在读时摆一排点了没反应的键，不如不摆。
-  const editorView = page.kind === 'editor' ? editorViewState(page) : undefined;
+  const editorView = page.kind === 'editor' || page.kind === 'scratch' ? editorViewState(page) : undefined;
   const editorTools = editorView && !editorView.loading && !editorView.block
-    ? { mode: editorView.mode, dirty: editorView.dirty, outline: editorOutlineOpen(page.id) }
+    ? {
+        mode: editorView.mode,
+        dirty: editorView.dirty,
+        outline: editorOutlineOpen(page.id),
+        scratchType: page.kind === 'scratch' ? (page.scratchType ?? 'md') : undefined,
+      }
     : undefined;
   const html = toolbarHTML({
     page,

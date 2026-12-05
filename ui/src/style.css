@@ -536,7 +536,7 @@ html.pane-dragging, html.pane-dragging * { cursor: grabbing; }
 .tb-ctx .g { width: 16px; height: 16px; flex: none; }
 .tb-ctx .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* 内容区窄时收紧密度：28px 按钮 + 组内不收缝。 */
-@container (max-width: 700px) {
+@container (max-width: 734px) {
   .wtoolbar { gap: 6px; padding: 0 8px; }
   .tg { padding: 2px; gap: 1px; }
   .wtoolbar .wt { width: 30px; height: 32px; }
@@ -546,10 +546,10 @@ html.pane-dragging, html.pane-dragging * { cursor: grabbing; }
   .wtoolbar .seg.inbar button { width: 28px; height: 24px; border-radius: 999px; }
 }
 
-/* ---------- 工具栏最左：收起态的展开按钮；最右：打开 Agent + 搜索 ----------
+/* ---------- 工具栏最左：收起态的展开按钮；最右：便签 + 打开 Agent + 搜索 ----------
    展开态这一格在 DOM 里但不显示——同一个开关两个落点，CSS 按状态各露一个，不靠 JS 换图标。
-   右端自成一簇：打开 Agent（窗口级入口）紧挨搜索左边，这簇靠 margin-left:auto 贴住右缘；
-   窄窗里两枚都不参与让位——藏的是面板组，搜索与 Agent 一直是完整的那两枚。 */
+   右端自成一簇：便签与打开 Agent（两个窗口级入口）共用一个胶囊，紧挨搜索左边；这簇靠
+   margin-left:auto 贴住右缘。窄窗里三枚都不参与让位——藏的是面板组，它们一直是完整的那几枚。 */
 .tbrail { display: none; }
 .win.rail .tbrail { display: grid; }
 .tb-right { margin-left: auto; display: flex; align-items: center; gap: 12px; flex: none; }
@@ -562,41 +562,42 @@ html.pane-dragging, html.pane-dragging * { cursor: grabbing; }
    工具栏自己当容器：量的是「这一条里真正能给按钮的宽度」——展开态跟着侧栏宽度变，
    收起态还要让开交通灯的 78px，两种形态用同一组阈值就都对得上（不再需要按形态写两套数）。
    阈值按实测宽度定，每档留余量；增删按钮或改搜索宽度要重新量。打开 Agent 进右端后
-   每一档都多占 52px（32 的键 + 胶囊内边距 8 + 组间 12），整条阶梯已经按这个固定开销顺延 52px。
+   每一档都多占 52px（32 的键 + 胶囊内边距 8 + 组间 12）；便签又进了那同一枚胶囊，
+   再多占 34px（32 的键 + 组内 2px 缝），整条阶梯已按这两笔固定开销顺延 86px。
    顺序按「在小窗口里还剩多少意义 / 在别处多容易找到」：分栏 → 搬运 → 打开 → 显示组瘦身 → 视图分段 → 文件。
    显示组的排序 / 隐藏文件 / 简介、以及视图分段，在面板菜单与快捷键里都有；文件组（新建 / 改名 / 删除）
    撑到最后，它是 720 最小窗宽下最还会直接点的那一组。 */
 .wtoolbar { container-type: inline-size; }
-@container (max-width: 1042px) { .tg[data-g="split"] { display: none; } }
-@container (max-width: 972px) { .tg[data-g="move"] { display: none; } }
-@container (max-width: 892px) { .tg[data-g="open"] { display: none; } }
-@container (max-width: 772px) {
+@container (max-width: 1076px) { .tg[data-g="split"] { display: none; } }
+@container (max-width: 1006px) { .tg[data-g="move"] { display: none; } }
+@container (max-width: 926px) { .tg[data-g="open"] { display: none; } }
+@container (max-width: 806px) {
   .wtoolbar [data-wact="sort"], .wtoolbar [data-wact="hidden"], .wtoolbar [data-wact="inspector"] { display: none; }
 }
 /* 视图分段也收掉（显示方式在面板菜单里）：显示组只剩刷新 */
-@container (max-width: 672px) {
+@container (max-width: 706px) {
   .tg[data-g="view"] .seg.inbar { display: none; }
 }
 /* 编辑页整条只有七枚图标键，跟目录页不在一个量级，所以自己一档：
-   紧凑档（容器 ≤700，键收到 30、组内收缝）下全摆开要 584 的内容宽，去掉大纲·演示要 522——按实测值各留 4px 余量。 */
-@container (max-width: 588px) { .wtoolbar .wt[data-g="ed-extra"] { display: none; } }
-@container (max-width: 526px) { .wtoolbar .wt[data-g="ed-format"] { display: none; } }
-@container (max-width: 572px) {
+   紧凑档（容器 ≤734，键收到 30、组内收缝）下全摆开要 584 的内容宽，去掉大纲·演示要 522——按实测值各留 4px 余量。 */
+@container (max-width: 622px) { .wtoolbar .wt[data-g="ed-extra"] { display: none; } }
+@container (max-width: 560px) { .wtoolbar .wt[data-g="ed-format"] { display: none; } }
+@container (max-width: 606px) {
   /* 再窄就不要身份名了：文件名 / 页名在面板头与状态区仍然读得到。 */
   .wtoolbar .tb-ctx { display: none; }
 }
-@container (max-width: 532px) { .tg[data-g="file"] { display: none; } }
+@container (max-width: 566px) { .tg[data-g="file"] { display: none; } }
 /* 收起态工具栏多一枚展开按钮（32 + 组间 12 = 44），同一档要让位就得再提前 44px，
    否则最靠右的搜索先被顶出带子。两条阶梯都按工具栏自己的内容宽度量，不是按窗口宽度。 */
-@container (max-width: 1086px) { .win.rail .tg[data-g="split"] { display: none; } }
-@container (max-width: 1016px) { .win.rail .tg[data-g="move"] { display: none; } }
-@container (max-width: 936px) { .win.rail .tg[data-g="open"] { display: none; } }
-@container (max-width: 816px) { .win.rail [data-wact="sort"], .win.rail [data-wact="hidden"], .win.rail [data-wact="inspector"] { display: none; } }
-@container (max-width: 716px) { .win.rail .tg[data-g="view"] .seg.inbar { display: none; } }
-@container (max-width: 576px) { .win.rail .tg[data-g="file"] { display: none; } }
+@container (max-width: 1120px) { .win.rail .tg[data-g="split"] { display: none; } }
+@container (max-width: 1050px) { .win.rail .tg[data-g="move"] { display: none; } }
+@container (max-width: 970px) { .win.rail .tg[data-g="open"] { display: none; } }
+@container (max-width: 850px) { .win.rail [data-wact="sort"], .win.rail [data-wact="hidden"], .win.rail [data-wact="inspector"] { display: none; } }
+@container (max-width: 750px) { .win.rail .tg[data-g="view"] .seg.inbar { display: none; } }
+@container (max-width: 610px) { .win.rail .tg[data-g="file"] { display: none; } }
 /* 编辑页那两枚在收起态同样顺延 44。 */
-@container (max-width: 632px) { .win.rail .wt[data-g="ed-extra"] { display: none; } }
-@container (max-width: 570px) { .win.rail .wt[data-g="ed-format"] { display: none; } }
+@container (max-width: 666px) { .win.rail .wt[data-g="ed-extra"] { display: none; } }
+@container (max-width: 604px) { .win.rail .wt[data-g="ed-format"] { display: none; } }
 /* 面板区铺满：面板不再是浮在 chrome 上的圆角卡片，顶边直接顶到工具栏下沿、左右贴到侧栏与窗口边缘，
    四角由窗口自身的圆角去裁。分栏之间那条 6px 的缝就是拖拽手柄（.grip），露的是 .panes 的底色。 */
 .panes { flex: 1; min-height: 0; display: flex; padding: 0; background: var(--bg); }
@@ -2109,6 +2110,27 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 }
 .ed-keys:hover { background: var(--accent-soft); border-color: color-mix(in srgb, var(--accent) 34%, transparent); color: var(--accent); }
 .ed-keys:focus-visible { opacity: 1; outline: 2px solid var(--accent); outline-offset: 2px; }
+/* 便签：面板头没有路径，身份是「便签」+ 类型按钮；正文与工具区沿用编辑页那套。 */
+.ed-scratch { font-size: 12.5px; color: var(--text); }
+.ed-type { display: inline-flex; align-items: center; gap: 3px; height: 19px; margin-left: 2px; padding: 0 4px 0 7px; border: 0; border-radius: 9px; background: var(--chip); color: var(--text); font: inherit; font-size: 11px; white-space: nowrap; cursor: pointer; }
+.ed-type:hover { background: var(--accent-soft); color: var(--accent-ink); }
+.ed-type .g { width: 11px; height: 11px; opacity: 0.7; }
+.ed-type:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* 便签存为文件：项目没引系统保存面板（dialog 插件），确认就发生在这一张小卡里。 */
+.sc-save { position: fixed; z-index: 92; padding: 12px 13px 11px; border-radius: 9px; background: var(--float); box-shadow: var(--sh-pop), 0 0 0 0.5px var(--rim), var(--lit); animation: menuIn var(--d2) var(--ease); }
+.sc-save h3 { margin: 0 0 9px; font-size: 12px; font-weight: 600; color: var(--text); }
+.sc-save label { display: block; margin-bottom: 8px; }
+.sc-save label span { display: block; margin-bottom: 3px; font-size: 10.5px; color: var(--dim); }
+.sc-save input { width: 100%; height: 27px; padding: 0 8px; border: 0.5px solid var(--line); border-radius: 6px; background: var(--list); color: var(--text); font: inherit; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; outline: none; }
+.sc-save input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.sc-save .sc-hint { margin: 1px 0 9px; font-size: 10.5px; line-height: 1.6; color: var(--dim); }
+.sc-save .sc-err { margin: -3px 0 8px; font-size: 10.5px; line-height: 1.6; color: var(--danger); }
+.sc-save .sc-err[hidden] { display: none; }
+.sc-save .sc-acts { display: flex; justify-content: flex-end; gap: 7px; }
+.sc-save .sc-acts button { height: 25px; padding: 0 11px; border: 0.5px solid var(--line); border-radius: 6px; background: var(--list); color: var(--text); font: inherit; font-size: 11.5px; cursor: pointer; }
+.sc-save .sc-acts button:hover { background: var(--hover); }
+.sc-save .sc-acts .pri { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.sc-save .sc-acts .pri:hover { background: var(--accent-sel); }
 /* 悬浮：底边停 46px，给右下角的「?」让位；宽度跟面板走，宽面板落在正文右侧的空白里。 */
 .ed-outline {
   position: absolute; z-index: 2; right: 10px; top: 10px; bottom: 46px;

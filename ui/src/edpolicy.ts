@@ -50,6 +50,10 @@ export type KeyShape = { metaKey: boolean; ctrlKey: boolean; altKey: boolean; sh
  * `⌘⇧P` 演示不在这张表：它在 onKeyDown 的更前面单独处理。
  */
 export function windowKeyInEditor(event: KeyShape): boolean {
+  // ⌥⌘N 是窗口级「打开便签」：编辑页里也接，否则正在改字时按不出来。
+  if ((event.metaKey || event.ctrlKey) && event.altKey && !event.shiftKey && event.key.toLowerCase() === 'n') {
+    return true;
+  }
   if (!(event.metaKey || event.ctrlKey) || event.altKey) return false;
   const key = event.key.toLowerCase();
   // 设置 `⌘,`、侧栏 `⌘\` 与缩放键不按 shift 分：macOS 上 ⌘+ 本来就是 ⇧⌘= 的结果。

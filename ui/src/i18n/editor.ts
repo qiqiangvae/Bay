@@ -167,6 +167,38 @@ const en: Record<string, string | [string, string]> = {
   '字号跟随设置：{n}px': 'Text follows Settings: {n}px',
   '已经是最大字号 {n}px': 'Already at the largest size, {n}px',
   '已经是最小字号 {n}px': 'Already at the smallest size, {n}px',
+
+  /* 便签：一张临时文本纸，类型 + 存为文件 */
+  '便签': 'Scratch',
+  '便签面板': 'Scratch',
+  '便签 ⌥⌘N': 'Scratch ⌥⌘N',
+  '换便签类型': 'Change Scratch Type',
+  '存为文件': 'Save as File',
+  '存为文件 ⌘S': 'Save as File ⌘S',
+  '换一张新便签': 'New Sheet',
+  '文件名': 'File Name',
+  '默认落在便签旁边那块目录；扩展名跟类型走。名字和位置都确认了才写，存好后这张纸清空。':
+    'Defaults to the folder beside the sheet; the extension follows the type. Nothing is written until both name and location are confirmed — the sheet clears afterwards.',
+  '便签是空的，先粘贴点东西': 'The scratch sheet is empty — paste something first',
+  '给文件起个名字': 'Give the file a name',
+  '文件名里不能有 /': 'The file name can’t contain /',
+  '位置要写绝对路径': 'Enter an absolute folder path',
+  '目标目录不存在': 'That folder doesn’t exist',
+  '同名文件已存在，换个名字': 'A file with that name already exists — pick another name',
+  '已存为 {path}': 'Saved as {path}',
+  '已换一张新便签': 'New sheet ready',
+  '已经是新的一张了': 'Already a fresh sheet',
+  '类型：{name} · 存为文件时用 .{ext}': 'Type: {name} — saves as .{ext}',
+  '自动保存中…': 'Autosaving…',
+  '自动保存失败': 'Autosave failed',
+  '已自动保存': 'Autosaved',
+  '便签不存图片，先存成文件再插图': 'Scratch doesn’t keep images — save it as a file first',
+  '便签里不插文件引用，先存成文件': 'Scratch doesn’t take file references — save it as a file first',
+  'Markdown': 'Markdown',
+  'JSON': 'JSON',
+  'YAML': 'YAML',
+  'TOML': 'TOML',
 };
+
 
 export default en;

@@ -38,6 +38,7 @@ import type {
 } from './types';
 import type { SystemClip } from './clip';
 import { expand, pretty, samePath } from './format';
+import { isScratchType } from './scratch';
 import { TRANSLATE_LANGS, type TranslateLang } from './translate';
 import type { CompareLayout, ResultView } from './result';
 import { DEMO_BGS, FILE_ICON_THEMES, SKINS, THEME_MODES } from './appearance';
@@ -677,6 +678,15 @@ function serializePage(page: Page) {
       ...(page.pinned ? { pinned: true, ...pin, ...pinName } : {}),
     };
   }
+  // 便签：没有路径与固定，只有类型与当前形态；正文另存在数据目录的 scratch.json。
+  if (page.kind === 'scratch') {
+    return {
+      id: page.id,
+      kind: 'scratch',
+      editorMode: page.editorMode ?? 'edit',
+      scratchType: page.scratchType ?? 'md',
+    };
+  }
   // 非目录页（设置 / 会话 / Agent / 结果）没有路径与历史，只存身份；读回时按 kind 补齐。
   if (page.kind !== 'dir') {
     const agent = page.kind === 'agent' && page.agent ? { agent: page.agent } : {};
@@ -825,7 +835,11 @@ export function scheduleSave(): void {
 }
 
 /** 非目录页读回时的空壳：只有身份，没有路径与历史。 */
-function shellPage(id: string, kind: 'settings' | 'sessions' | 'agent' | 'translation' | 'welcome' | 'doc', pinned: boolean): Page {
+function shellPage(
+  id: string,
+  kind: 'settings' | 'sessions' | 'agent' | 'translation' | 'welcome' | 'doc' | 'scratch',
+  pinned: boolean,
+): Page {
   return { id, kind, path: '', pinned, pinPath: '', pinName: undefined, hist: [], idx: 0, mode: 'list', sort: { key: 'name', dir: 1 } };
 }
 
@@ -844,6 +858,12 @@ function parsePage(raw: unknown, home: string): Page | null {
     return { ...shellPage(id, 'agent', pinned), agent: cleanCommand(value.agent) || undefined };
   }
   if (value.kind === 'translation') return shellPage(id, 'translation', pinned);
+  // 便签：类型读不回来按 Markdown；它从来不可固定。
+  if (value.kind === 'scratch') {
+    const scratchType = isScratchType(value.scratchType) ? value.scratchType : 'md';
+    const mode = EDITOR_MODES.includes(value.editorMode as EditorMode) ? (value.editorMode as EditorMode) : 'edit';
+    return { ...shellPage(id, 'scratch', false), kind: 'scratch', scratchType, editorMode: mode };
+  }
   // 文档页只有两页，未知的一律当帮助。
   if (value.kind === 'doc') {
     return { ...shellPage(id, 'doc', pinned), doc: value.doc === 'changelog' ? 'changelog' : 'help' };

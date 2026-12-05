@@ -244,6 +244,24 @@ describe('state.json', () => {
     expect(saved.workspaces[0].pages[0]).toMatchObject({ id: 'w1', kind: 'welcome' });
   });
 
+  it('便签页读回类型与形态，非法类型回 Markdown', () => {
+    const ok = restore({
+      version: 1,
+      workspaces: [{ id: 'ws_s', name: '便签', color: 'blue', focused: 's1', prevFocus: 's1', groups: [{ type: 'pane', page: 's1' }], pages: [{ id: 's1', kind: 'scratch', scratchType: 'json', editorMode: 'preview' }] }],
+    });
+    expect(ok).toBe(true);
+    const page = state.store.workspaces[0].pages[0];
+    expect(page).toMatchObject({ kind: 'scratch', scratchType: 'json', editorMode: 'preview' });
+    const saved = state.serializeWorkspaces() as { workspaces: { pages: Record<string, unknown>[] }[] };
+    expect(saved.workspaces[0].pages[0]).toMatchObject({ id: 's1', kind: 'scratch', scratchType: 'json', editorMode: 'preview' });
+
+    restore({
+      version: 1,
+      workspaces: [{ id: 'ws_s2', name: '便签', color: 'blue', focused: 's2', prevFocus: 's2', groups: [{ type: 'pane', page: 's2' }], pages: [{ id: 's2', kind: 'scratch', scratchType: 'brainfuck' }] }],
+    });
+    expect(state.store.workspaces[0].pages[0]).toMatchObject({ kind: 'scratch', scratchType: 'md', editorMode: 'edit' });
+  });
+
   it('换目录前先撤掉上一次还没跑完的列目录请求', () => {
     restore({
       version: 1,

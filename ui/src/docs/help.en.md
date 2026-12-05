@@ -25,6 +25,8 @@ There are three list views: list, icons, columns. Spacing and font size live in 
 
 **⌘N** makes a new file, **⌘⇧N** a new folder: both land in the focused pane's directory, the name is editable right away, and **⌘Z** undoes it.
 
+For a quick bit of text, use the scratch sheet: **⌥⌘N** opens one sheet (one for the whole app), **⌘V** pastes straight in, and it autosaves as you type — closing the tab or relaunching keeps it. When it is worth keeping, **⌘S** saves it as a file: the name comes from the first line and the folder from the one beside it, both editable; the sheet then clears for the next paste. The sheet's type can be switched (Markdown / JSON / YAML / TOML / Config / Plain Text) and Markdown gets preview, live and format, the same as the editor.
+
 Deletions always go to the Trash — **⌘⌫**. Reading items in the Trash needs “Full Disk Access” for Bay, otherwise the list stays empty; that is not the same as having deleted them.
 
 ## The three Markdown modes
@@ -103,7 +105,8 @@ With focus inside the editor, see the split above first; the table below is the 
 | **⌘⇧T** | Reopen the last closed tab |
 | **⌘,** | Settings |
 | **⌘⇧A** | All sessions |
-| **⌘S** | Hide the sidebar |
+| **⌘S** | Save (editor) · save as file (scratch) · hide the sidebar elsewhere |
+| **⌥⌘N** | Open the scratch sheet (one for the whole app) |
 | **⌘[** / **⌘]** | Back / forward |
 | **⌘↑** / **⌘↓** | Parent folder / open |
 | **↵** | Rename |

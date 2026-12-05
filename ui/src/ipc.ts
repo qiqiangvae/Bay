@@ -249,6 +249,10 @@ export const ipc = {
   /** 打开文件时问一次有没有草稿；没有 / 读不出来回 null。 */
   draftRead: (path: string) => invoke<{ text: string; atMs: number } | null>('draft_read', { path }),
   draftClear: (path: string) => invoke<void>('draft_clear', { path }),
+  /** 便签：全应用一张临时文本纸，正文与类型存在数据目录；没有 / 读坏回 null。 */
+  scratchRead: () => invoke<{ text: string; type: string } | null>('scratch_read'),
+  /** 便签：自动保存正文与类型（超过 2 MiB 由 Rust 拒绝）。 */
+  scratchWrite: (text: string, kind: string) => invoke<void>('scratch_write', { text, kind }),
   saveState: (state: unknown) => invoke<void>('save_state', { state }),
   loadState: () => invoke<unknown | null>('load_state'),
   /** 布局单独一份：每次导航都会变，跟设置在同一个文件里会互相拖累。 */

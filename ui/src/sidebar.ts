@@ -402,8 +402,8 @@ export function renderStatus(running: RunningOp | null, handing: string | null =
       : panes > 1
         ? t('{panes} 面板', { panes })
         : t('单栏');
-  if (page.kind === 'editor') {
-    // 编辑页：类型、编码、行数、存盘状态；右侧仍是工作区与面板数。
+  if (page.kind === 'editor' || page.kind === 'scratch') {
+    // 编辑页 / 便签：类型、行数与存盘状态；右侧仍是工作区与面板数。
     const tone = hooks.editorTone(page.id);
     el.innerHTML =
       `<span class="identity">${pageIcon(page)}${esc(shellPageName(page))}</span>` +

@@ -3,15 +3,18 @@
  * Agent 页（对话）、结果页（agent 产出的一个结果）、编辑页（一个文本文件的编辑面板）、
  * 文档页（帮助 / 更新日志，渲染 markdown）、欢迎页（拿不到目录时的落地页，输入路径后原地换成目录页）。
  * 只有目录页有历史与选中；编辑页有路径但只有一段：它不导航；欢迎页与文档页没有路径。
+ * 便签页没有路径、带一个类型：正文与类型复用编辑页，存盘换成自动保存 + 存为文件。
  * 编辑页也可以被固定：固定住的就是那块编辑器本身（pinPath = 它打开的文件），关掉再点还是这个文件。
  */
-export type PageKind = 'dir' | 'settings' | 'sessions' | 'agent' | 'translation' | 'editor' | 'doc' | 'welcome';
+export type PageKind = 'dir' | 'settings' | 'sessions' | 'agent' | 'translation' | 'editor' | 'doc' | 'welcome' | 'scratch';
 /** 文档页渲染哪一份：帮助（构建期打进来的 md）或更新日志（GitHub Release 的说明）。 */
 export type DocId = 'help' | 'changelog';
 /** 新建面板区（＋ / ⌘T）装什么：五种模式。 */
 export type NewGroupMode = 'current' | 'home' | 'agent' | 'welcome' | 'path';
 /** 编辑页的三种形态：纯源码 / 渲染只读 / 渲染 + 光标行走露源码。Markdown 才有三态。 */
 export type EditorMode = 'edit' | 'preview' | 'live';
+/** 便签的类型：跟编辑页的语法上色表同一个口径，纯文本是没有高亮那一档。 */
+export type ScratchType = 'md' | 'json' | 'yaml' | 'toml' | 'config' | 'text';
 export type SpaceColor = 'blue' | 'purple' | 'orange' | 'green' | 'pink';
 export type SortKey = 'name' | 'mtime' | 'ctime' | 'size' | 'kind' | 'ext';
 /** 列表里可开关、可拖动换位的列；名称列固定在最左，不在里面。 */
@@ -134,8 +137,10 @@ export type Page = {
   idx: number;
   mode: ViewMode;
   sort: { key: SortKey; dir: 1 | -1 };
-  /** 编辑页当前的三种形态；只对 kind === 'editor' 有意义，其余页面不读。 */
+  /** 编辑页当前的三种形态；便签页也用它（同样的三态）。其余页面不读。 */
   editorMode?: EditorMode;
+  /** 便签的类型；只对 kind === 'scratch' 有意义，其余页面不读。 */
+  scratchType?: ScratchType;
   /** Agent 页绑定的启动命令：同一条命令的面板共用一个进程。空＝用设置里那条默认值。 */
   agent?: string;
   /** 文档页现在停在哪一篇（帮助 / 更新日志，同一页的两篇）；只对 kind === 'doc' 有意义。 */
