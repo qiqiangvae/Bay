@@ -1725,14 +1725,16 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   --pane-line: rgba(255, 255, 255, 0.18);
 }
 /* Clear：更透，壁纸颜色会透进文件列表；可读性余量只剩这一档 */
+/* Clear 的 chrome 不跟着 Regular 一起降：这一档的余量本来就只剩「面板合成 70%」，
+   再降就把 13px 文件名的对比度一起吃掉。Regular 那档降到 72%，Clear 保持 62%。 */
 :root[data-skin="glass"][data-glass="clear"] {
   --glass-pane: rgba(255, 255, 255, 0.22);
-  --glass-chrome: rgba(255, 255, 255, 0.56);
+  --glass-chrome: rgba(255, 255, 255, 0.62);
   --glass-blur: blur(16px) saturate(170%);
 }
 :root[data-skin="glass"][data-glass="clear"][data-theme="dark"] {
   --glass-pane: rgba(30, 30, 35, 0.24);
-  --glass-chrome: rgba(38, 38, 44, 0.6);
+  --glass-chrome: rgba(38, 38, 44, 0.66);
 }
 /* 减少透明度（系统设置 → 辅助功能 → 显示 → 减少透明度）：玻璃整段退回不透明实色，模糊全关。
    Safari / WKWebView 不认 prefers-reduced-transparency，这个状态由 Rust 侧读系统设置下发。 */
