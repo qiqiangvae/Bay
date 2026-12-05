@@ -28,6 +28,8 @@ export const I = {
   home: G('<path d="M2.6 7.6 8 2.8l5.4 4.8"/><path d="M4.2 7v6h7.6V7"/>'),
   /** 固定标签的标记：有组色的固定行才画，用来和同组的临时行分开。 */
   pin: G('<path d="M5.6 2.6h4.8v1.9l-1 1v2.4l1.7 2.1H3.9l1.7-2.1V5.5l-1-1z"/><path d="M8 9.9v3.5"/>'),
+  /** 暂存区落点条：一只收东西的托盘，和「搬运」的箭头进入面板区分开。 */
+  stage: G('<path d="M2.6 8.8h2.9l1 1.8h3l1-1.8h2.9"/><path d="M3.3 3h9.4l1.3 5.8v4.2H2V8.8z"/>'),
   // 应用程序：一枚圆角方块里四颗点，和「网格视图」的四块矩形区分开。
   apps: G('<rect x="2.4" y="2.4" width="11.2" height="11.2" rx="2.6"/><circle cx="6" cy="6" r=".9" fill="currentColor" stroke="none"/><circle cx="10" cy="6" r=".9" fill="currentColor" stroke="none"/><circle cx="6" cy="10" r=".9" fill="currentColor" stroke="none"/><circle cx="10" cy="10" r=".9" fill="currentColor" stroke="none"/>'),
   disk: G('<rect x="2" y="4.2" width="12" height="7.6" rx="1.8"/><circle cx="11.2" cy="8" r="1"/>'),

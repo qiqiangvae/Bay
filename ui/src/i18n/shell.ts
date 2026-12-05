@@ -39,6 +39,14 @@ const en: Record<string, string | [string, string]> = {
   '从暂存区移除': 'Remove from Staging Area',
   '拖出＝移动，按住 ⌥＝复制': 'Drag out = Move, hold ⌥ = Copy',
   '存到暂存区 {n} 项': ['Add {n} item to Staging Area', 'Add {n} items to Staging Area'],
+  // 拖动落点提示：固定插入位、暂存引导带、单选拖影的动作小字
+  '拖到这里暂存': 'Drop Here to Stage',
+  '只记路径，文件不动': 'Path only — files stay where they are',
+  '松开＝存入暂存区': 'Release to stage',
+  '固定到此侧边栏': 'Pin here',
+  '已在侧边栏': 'Already in the Sidebar',
+  '移入「{name}」': 'Move into “{name}”',
+  '复制到「{name}」': 'Copy into “{name}”',
   '这块面板没有目录': 'This pane has no folder',
   // 状态区
   '扫描中': 'Scanning',

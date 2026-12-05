@@ -623,4 +623,19 @@ describe('暂存区', () => {
     state.store.staged = [];
     state.store.stageOpen = false;
   });
+
+  it('拖动中空着也能展开：空态卡片与引导带都在，入口换字', () => {
+    state.store.staged = [];
+    state.store.stageOpen = true;
+    sidebar.renderStage(true);
+    const html = nodes.stage.innerHTML;
+    expect(html).toContain('aria-expanded="true"');
+    expect(html).toContain('stage-shelf open');
+    expect(html).toContain('drop-band');
+    expect(html).toContain('拖到这里暂存');
+    expect(html).toContain('松开＝存入暂存区');
+    // 收尾：不带着展开态离开
+    state.store.stageOpen = false;
+    sidebar.renderStage();
+  });
 });

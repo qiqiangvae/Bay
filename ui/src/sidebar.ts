@@ -227,7 +227,11 @@ export function renderSidebar(): void {
           .join('')}</div>`,
     )
     .join('');
-  let html = zone('pin', pinHTML);
+  // 固定组与临时区之间留一条插入位：拖文件进侧栏空白处时撑开，说明「松手就固定到这里」。
+  const pinSlot =
+    '<div class="pin-slot" aria-hidden="true">' +
+    `<span class="pin-slot-in">${I.pin}<span>${esc(t('固定到此侧边栏'))}</span></span></div>`;
+  let html = zone('pin', pinHTML) + pinSlot;
   html += zone('temp', tempHTML);
   // 新建入口是列表最后一行：和标签同高、同圆角，带 + 与快捷键，点了就多一个面板区。
   const newTip = t('新建面板区（{mode}）⌘T', { mode: t(NEW_GROUP_MODE_LABEL[store.newGroupMode]) });
@@ -282,25 +286,45 @@ export function renderSidebar(): void {
   renderDots();
 }
 
+/** 暂存卡片上一次是不是开着：这一次画出来该跑「升起 / 收起」的哪一段动画。 */
+let stageShelfWasOpen = false;
+/** 已经画过的暂存条目：只给新加进来的那些跑一次淡入，首帧不闪。 */
+let stageSeen: Set<string> | null = null;
+/** 上一次的条数：只有涨了才让入口那枚数字弹一下。 */
+let stageCount: number | null = null;
+
 /**
  * 暂存区：侧栏底部一行入口；卡片从入口往上浮，踩在入口上沿，
  * 只盖标签列表、不压面板。数据只有路径引用（`store.staged`），存的时候不动文件。
+ * `openEmpty`：拖动中即使暂存区空着也把空态卡片撑开——那是唯一能接住第一次拖入的落点。
  */
-export function renderStage(): void {
+export function renderStage(openEmpty = false): void {
   const host = document.getElementById('stage');
   if (!host) return;
   const count = store.staged.length;
-  const open = store.stageOpen && count > 0;
+  const open = store.stageOpen && (count > 0 || openEmpty);
+  const wasOpen = stageShelfWasOpen;
+  const seen = stageSeen;
+  const grew = stageCount !== null && count > stageCount;
+  const fresh = new Set(store.staged.map((item) => item.path).filter((path) => !seen?.has(path)));
+  stageShelfWasOpen = open;
+  stageSeen = new Set(store.staged.map((item) => item.path));
+  stageCount = count;
   const tip = count ? (open ? t('收起暂存区') : t('展开暂存区')) : t('拖文件到这里');
+  const band =
+    '<div class="drop-band" aria-hidden="true">' +
+    `${I.stage}<span class="db-tx"><b>${esc(t('拖到这里暂存'))}</b><em>${esc(t('只记路径，文件不动'))}</em></span></div>`;
   const entry =
     `<button class="stage-entry" data-stagetoggle aria-expanded="${open}" title="${esc(tip)}">` +
     `<span class="stage-label">${esc(t('暂存区'))}</span>` +
-    (count ? `<span class="stage-n">${count}</span>` : `<span class="stage-hint">${esc(t('拖文件到这里'))}</span>`) +
+    (count ? `<span class="stage-n${grew ? ' pop' : ''}">${count}</span>` : '') +
+    `<span class="stage-hint"${count ? ' hidden' : ''}>${esc(t('拖文件到这里'))}</span>` +
+    `<span class="stage-tip" hidden>${esc(t('松开＝存入暂存区'))}</span>` +
     `<span class="stage-chev">${I.chevD}</span></button>`;
   const rows = store.staged
     .map(
       (item) =>
-        `<div class="stage-row" data-stage-path="${esc(item.path)}" title="${esc(pretty(item.path, store.home))}">` +
+        `<div class="stage-row${fresh.has(item.path) ? ' enter' : ''}" data-stage-path="${esc(item.path)}" title="${esc(pretty(item.path, store.home))}">` +
         `<span class="stage-ic">${stageIcon(item)}</span>` +
         `<span class="stage-meta"><span class="stage-nm">${esc(baseName(item.path))}</span>` +
         `<span class="stage-dir">${esc(baseName(parentOf(item.path)) || '~')}</span></span>` +
@@ -316,10 +340,12 @@ export function renderStage(): void {
     `<button class="stage-act" data-stageact="close" title="${esc(t('收起暂存区'))}" aria-label="${esc(t('收起暂存区'))}">${I.close}</button>` +
     `</span></div>`;
   const body = `<div class="stage-shelf-body">${
-    count ? rows : `<div class="stage-empty">${esc(t('拖文件到这里'))}</div>`
+    count ? rows : `<div class="stage-empty">${esc(t('拖到这里暂存'))}</div>`
   }</div>`;
   const foot = count ? `<div class="stage-foot">${esc(t('拖出＝移动，按住 ⌥＝复制'))}</div>` : '';
-  host.innerHTML = `${entry}<div class="stage-shelf">${head}${body}${foot}</div>`;
+  // 节点每次重画，transition 不会在新建节点上跑：开 / 收各挂一次 keyframes。
+  const anim = open ? (wasOpen ? '' : ' enter') : wasOpen ? ' closing' : '';
+  host.innerHTML = `${band}${entry}<div class="stage-shelf${open ? ' open' : ''}${anim}">${head}${body}${foot}</div>`;
 }
 
 /** 暂存条目的图标：只知道路径与「是不是目录」，其余字段给零。 */
