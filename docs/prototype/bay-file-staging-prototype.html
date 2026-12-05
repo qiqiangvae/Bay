@@ -409,6 +409,7 @@ kbd{font:11px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;bord
         <li>窄轨（侧栏收成图标）时两种形态都整块隐藏——那一档连标签文字都没有，回来的方式是展开侧栏。</li>
         <li>v1 不做多组 / 命名、不做暂存区内的多选：拖出一条就是那一条，批量走头部两枚按钮。</li>
         <li>侧栏空白原本是「拖上来固定」的落点；命中暂存区这一块时按暂存处理，其余位置不变。</li>
+        <li>拖到侧栏下方这一带（入口行往上约四成侧栏高、最多 240px）也会把卡片弹出来当落点，不用瞄准那一行；标签行仍优先（它有自己的落点），指针离开这一带就把自动弹开的卡片收回去。</li>
         <li>浮层卡片收在侧栏里，宽度跟着侧栏走，不越到面板上。</li>
         <li>浮层开着时点面板、切标签都不自动收（只有清空、✕、<kbd>Esc</kbd> 才收）——不然点一下面板准备粘贴，卡就没了。</li>
       </ul>
@@ -470,7 +471,7 @@ const manySeeded = seeded.concat([
   { path: '~/项目/bay/草稿.txt', name: '草稿.txt', kind: 'file', size: '2 KB', date: '今天 07:15' },
 ]);
 
-const state = { staged: seeded.slice(), focus: 'a', closed: false, form: 'dock', shelfOpen: false, sel: { a: new Set(), b: new Set() }, lastClick: {} };
+const state = { staged: seeded.slice(), focus: 'a', closed: false, form: 'dock', shelfOpen: false, shelfAuto: false, sel: { a: new Set(), b: new Set() }, lastClick: {} };
 const dirOf = (path) => { const at = path.lastIndexOf('/'); return at > 0 ? path.slice(0, at) : '~/'; };
 const shortDir = (dir) => dir.split('/').filter(Boolean).pop() || '~';
 const paneDir = (id) => panes[id].dir;
@@ -765,6 +766,7 @@ document.addEventListener('dragstart', (event) => {
   }
 });
 document.addEventListener('dragend', (event) => {
+  state.shelfAuto = false;
   event.target.closest('.row, .stage-row, .shelf-chip')?.classList.remove('dragging');
   $('#stage').classList.remove('over');
   document.querySelectorAll('.pane.over').forEach((pane) => pane.classList.remove('over'));
@@ -805,10 +807,37 @@ $('#stage').addEventListener('drop', (event) => {
   addToStage(['~/下载/原型外拖入的文件.pdf']);
 });
 
+/* 引导带（浮层形态）：拖进侧栏下方这一带就把卡片弹出来当落点，不用瞄准入口那一行；
+   指针离开这一带就把「自动弹开」的卡片收回去，底下的标签行重新露出来。 */
+document.querySelector('.sidebar').addEventListener('dragover', (event) => {
+  if (state.form !== 'shelf') return;
+  const dt = event.dataTransfer;
+  if (!dt || !dt.types.includes('text/plain')) return;
+  const side = event.currentTarget.getBoundingClientRect();
+  const head = document.querySelector('#stage .stage-head').getBoundingClientRect();
+  const top = head.top - Math.min(240, side.height * 0.4);
+  if (event.clientY < top) {
+    if (state.shelfAuto) {
+      state.shelfAuto = false;
+      state.shelfOpen = false;
+      renderStage();
+    }
+    return;
+  }
+  if (event.clientY > head.bottom) return;
+  // 标签行有自己的落点（搬进那个目录），让它们优先。
+  if (event.target.closest('.page-item')) return;
+  if (state.shelfOpen) return;
+  state.shelfAuto = true;
+  state.shelfOpen = true;
+  renderStage();
+});
+
 /* 浮层形态：侧栏入口点开 / 收起，卡片收卡、单删、按钮 */
 $('#stageHead').addEventListener('click', () => {
   if (state.form !== 'shelf') return;
   state.shelfOpen = !state.shelfOpen;
+  state.shelfAuto = false;
   renderStage();
 });
 $('#shelf').addEventListener('click', (event) => {

@@ -82,6 +82,22 @@ export function resolveOsDrop(hit: DropHit | null): DropPlan | null {
   return hit.path ? { action: 'copy', destDir: hit.path } : null;
 }
 
+/**
+ * 侧栏下方那条「拖上来就是存进暂存区」的引导带：入口行往上约四成侧栏高、最多 240px，
+ * 横向是整条侧栏。入口行本身也在带内；窄轨里暂存区整块不画（块高 0），带也就不存在。
+ */
+export function inStageGuide(
+  x: number,
+  y: number,
+  side: { left: number; right: number; height: number },
+  block: { top: number; bottom: number; height: number },
+): boolean {
+  if (!block.height) return false;
+  if (x < side.left || x > side.right) return false;
+  const top = block.top - Math.min(240, side.height * 0.4);
+  return y >= top && y <= block.bottom;
+}
+
 /** 幽灵上的一句话：落点已知时用实际动作，未知时用修饰键的默认动作。 */
 export function dropLabel(plan: DropPlan | null, count: number, altKey: boolean): string {
   if (plan?.action === 'stage') return t('存到暂存区 {n} 项', { n: count });
