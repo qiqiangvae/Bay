@@ -135,6 +135,17 @@ body {
   --sel-dim: rgba(0, 0, 0, 0.13); --accent-soft: rgba(31, 143, 129, 0.13); --marq-halo: rgba(255, 255, 255, 0.6);
   --seg-on: #fff; --seg-fill: rgba(0, 0, 0, 0.075); --switch-off: rgba(0, 0, 0, 0.14); --row-alt: rgba(0, 0, 0, 0.032);
   --veil: rgba(0, 0, 0, var(--pane-dim));
+  /* 浮层那套得按显式主题钉死：只写在 :root 和暗色块里的话，「系统暗 + 应用亮」会漏下来
+     --float: #2c2c2e，而 --text 被这块拉回 #1d1d1f——深底压深字，气泡 / toast 的文字就没了。 */
+  --float: #ffffff;
+  --rim: rgba(0, 0, 0, 0.10);
+  --lit: inset 0 0.5px 0 rgba(255, 255, 255, 0);
+  --scrim: rgba(0, 0, 0, 0.38);
+  --sh-pop: 0 1px 2px -1px rgba(0, 0, 0, 0.18), 0 9px 22px -8px rgba(0, 0, 0, 0.26);
+  --sh-sheet: 0 2px 6px -2px rgba(0, 0, 0, 0.18), 0 18px 44px -16px rgba(0, 0, 0, 0.32);
+  --sh-modal: 0 3px 9px -3px rgba(0, 0, 0, 0.18), 0 30px 68px -28px rgba(0, 0, 0, 0.44);
+  --sh-tip: 0 1px 2px -1px rgba(0, 0, 0, 0.18), 0 6px 16px -6px rgba(0, 0, 0, 0.24);
+  --sh-toast: 0 2px 6px -2px rgba(0, 0, 0, 0.18), 0 12px 30px -10px rgba(0, 0, 0, 0.26);
 }
 :root[data-theme="dark"] {
   --bg: #242426; --bg-head: #2c2c2e; --sidebar: #262628; --list: #1f1f21;
