@@ -150,6 +150,17 @@ body {
   --sel-dim: rgba(0, 0, 0, 0.13); --accent-soft: rgba(31, 143, 129, 0.13); --marq-halo: rgba(255, 255, 255, 0.6);
   --seg-on: #fff; --seg-fill: rgba(0, 0, 0, 0.075); --switch-off: rgba(0, 0, 0, 0.14); --row-alt: rgba(0, 0, 0, 0.032);
   --veil: rgba(0, 0, 0, var(--pane-dim));
+  /* 浮层那套得按显式主题钉死：只写在 :root 和暗色块里的话，「系统暗 + 应用亮」会漏下来
+     --float: #2c2c2e，而 --text 被这块拉回 #1d1d1f——深底压深字，气泡 / toast 的文字就没了。 */
+  --float: #ffffff;
+  --rim: rgba(0, 0, 0, 0.10);
+  --lit: inset 0 0.5px 0 rgba(255, 255, 255, 0);
+  --scrim: rgba(0, 0, 0, 0.38);
+  --sh-pop: 0 1px 2px -1px rgba(0, 0, 0, 0.18), 0 9px 22px -8px rgba(0, 0, 0, 0.26);
+  --sh-sheet: 0 2px 6px -2px rgba(0, 0, 0, 0.18), 0 18px 44px -16px rgba(0, 0, 0, 0.32);
+  --sh-modal: 0 3px 9px -3px rgba(0, 0, 0, 0.18), 0 30px 68px -28px rgba(0, 0, 0, 0.44);
+  --sh-tip: 0 1px 2px -1px rgba(0, 0, 0, 0.18), 0 6px 16px -6px rgba(0, 0, 0, 0.24);
+  --sh-toast: 0 2px 6px -2px rgba(0, 0, 0, 0.18), 0 12px 30px -10px rgba(0, 0, 0, 0.26);
 }
 :root[data-theme="dark"] {
   --bg: #242426; --bg-head: #2c2c2e; --sidebar: #262628; --list: #1f1f21;
@@ -254,10 +265,13 @@ body { transition: color 140ms var(--ease); }
 /* 侧栏标签拖动排序：固定标签一行一枚（锚行连着同组标签算一条）、没有固定标签的面板区一组一块；
    拖动时原位留一块淡掉的占位 */
 .tabzone { position: relative; }
-/* 行内 2、组间 8、固定区与临时区 12：三层留白把「同一面板区 / 不同面板区 / 固定与否」分开。 */
+/* 行内 2、组间 8、固定区与临时区 12：三层留白把「同一面板区 / 不同面板区 / 固定与否」分开。
+   这 8px 挂在「这一块跟上一块」上，不挂在「哪种壳挨着哪种壳」上：关着的固定标签是 .tabzone 的裸子元素
+   （没组色、没 ×），按 .tabgroup + .tabgroup 写它就与上一块贴住 0px，点开变成组块才拿到间距，整行跳一格。
+   拖拽的落点线是绝对定位的辅助元素，不能跟着吃这段间距。 */
 .tabzone + .tabzone { margin-top: 12px; }
 .tabgroup { display: flex; flex-direction: column; gap: 2px; }
-.tabgroup + .tabgroup { margin-top: 8px; }
+.tabzone > * + *:not(.tab-line) { margin-top: 8px; }
 .page-item.tab-src, .tabgroup.tab-src .page-item { opacity: 0.32; }
 .page-item { transition: opacity var(--d1) var(--ease); }
 /* 落点线：2px 强调色，两端各收 2px，左端一枚小圆点。
@@ -461,7 +475,7 @@ html.pane-dragging, html.pane-dragging * { cursor: grabbing; }
 /* 行 32 + 间距 6 与图标块的节拍对齐；展开态的行高也是 32，两处同一套数字 */
 .sb-peek-scroll .page-item, .sb-peek-scroll .page-add { height: 32px; }
 .sb-peek-scroll .tabzone, .sb-peek-scroll .tabgroup { display: flex; flex-direction: column; gap: 6px; }
-.sb-peek-scroll .tabgroup + .tabgroup { margin-top: 0; }
+.sb-peek-scroll .tabzone > * { margin-top: 0; }
 
 /* 悬浮气泡（data-tip，120ms）：窄轨图标贴右侧出名字与路径，撞到窗口右缘就往左翻；工具栏与状态栏控件贴下/上 */
 /* 悬停气泡：和菜单同一套面。深色药丸在亮色窗里是唯一一块不透明黑，比它提示的那个按钮还抢眼。
@@ -1479,7 +1493,6 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .wpath input { flex: 1; min-width: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; outline: none; user-select: text; }
 .wpath input::placeholder { color: var(--dim); }
 .wpath kbd { flex: none; padding: 1px 6px; border-radius: 5px; border: 0.5px solid var(--line); background: var(--chip); color: var(--dim); font: inherit; font-size: 10.5px; line-height: 15px; }
-.werr { min-height: 17px; margin: 7px 2px 0; font-size: 11.5px; line-height: 1.45; color: var(--danger); }
 .wsec { margin-top: 22px; padding-top: 15px; border-top: 0.5px solid var(--line); }
 .wh { display: flex; align-items: center; gap: 8px; margin: 0 0 9px; font-size: 11px; font-weight: 600; color: var(--dim); letter-spacing: 0.2px; }
 .wmore { margin-left: auto; height: 20px; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; color: var(--dim); font: inherit; font-size: 11px; cursor: default; }
@@ -1698,7 +1711,7 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 
 /* ---------- 液态玻璃 ---------- */
 /* 玻璃是两层的：窗口材质由 setWindowEffect 换成原生液态玻璃（面板透出的就是它），
-   面板再叠一层 CSS 玻璃。文字压在第 68% 那层上，所以面板不能再往下的地方叠模糊。 */
+   面板再叠一层 CSS 玻璃。文字压在面板那层玻璃上，所以面板不能再往下的地方叠模糊。 */
 :root[data-skin="glass"] {
   --bg: transparent;
   --bg-head: transparent;
@@ -1708,6 +1721,8 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   --glass-chrome: rgba(255, 255, 255, 0.79);
   --glass-well: rgba(255, 255, 255, 0.55);
   --glass-spec: rgba(255, 255, 255, 0.9);
+  /* 浮起来的那一块（拖拽幽灵）：压在 chrome / 面板上，要比底下更实，才看得出是拿在手里的东西。 */
+  --glass-lift: rgba(255, 255, 255, 0.92);
   --glass-blur: blur(20px) saturate(150%);
   --glass-blur-lg: blur(42px) saturate(180%);
   --head-line: rgba(0, 0, 0, 0.14);
@@ -1720,6 +1735,7 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   --glass-chrome: rgba(38, 38, 44, 0.74);
   --glass-well: rgba(255, 255, 255, 0.06);
   --glass-spec: rgba(255, 255, 255, 0.28);
+  --glass-lift: rgba(58, 58, 64, 0.92);
   --head-line: rgba(255, 255, 255, 0.16);
   --pane-line: rgba(255, 255, 255, 0.18);
 }
@@ -1732,6 +1748,26 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 :root[data-skin="glass"][data-glass="clear"][data-theme="dark"] {
   --glass-pane: rgba(30, 30, 35, 0.24);
   --glass-chrome: rgba(38, 38, 44, 0.66);
+}
+/* 减少透明度（系统设置 → 辅助功能 → 显示 → 减少透明度）：玻璃整段退回不透明实色，模糊全关。
+   Safari / WKWebView 不认 prefers-reduced-transparency，这个状态由 Rust 侧读系统设置下发。 */
+:root[data-skin="glass"][data-reduce-transparency] {
+  --bg: #f6f6f7;
+  --bg-head: #ececee;
+  --glass-pane: #ffffff;
+  --glass-chrome: #eeeef0;
+  --glass-well: #ececee;
+  --glass-lift: #ffffff;
+  --glass-blur: none;
+  --glass-blur-lg: none;
+}
+:root[data-skin="glass"][data-reduce-transparency][data-theme="dark"] {
+  --bg: #242426;
+  --bg-head: #2c2c2e;
+  --glass-pane: #1f1f21;
+  --glass-chrome: #262628;
+  --glass-well: #2c2c2e;
+  --glass-lift: #38383e;
 }
 :root[data-skin="glass"] { --band-h: 52px; }
 :root[data-skin="glass"] .win { border-radius: 16px; background: transparent; }
@@ -1836,7 +1872,7 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 :root[data-skin="glass"][data-theme="dark"] .seg { box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14); }
 :root[data-skin="glass"][data-theme="dark"] .seg button.on { background: rgba(255, 255, 255, 0.11); }
 /* 这层 chrome 介质不是给「缝」铺的：面板玻璃只有 27% 实，底色要垫在它下面。
-   去掉的话面板直接压在窗板（12%）上，设置页、文件列表会整片发灰、字压不住。
+   去掉的话面板直接压在原生窗板上，设置页、文件列表会整片发灰、字压不住。
    面板铺满之后它不再露边，只是垫背——所以和以前一样铺满整块。 */
 :root[data-skin="glass"] .panes { background: var(--glass-chrome); }
 :root[data-skin="glass"] { --grip-line: var(--pane-line); }
@@ -1856,8 +1892,8 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 :root[data-skin="glass"] .pathbar,
 :root[data-skin="glass"] .sethead,
 :root[data-skin="glass"] .sbar { background: transparent; }
-/* 表头要挡住滚过去的内容：--glass-pane 只有 68% 实，滚过去的行整段透上来（残影）。
-   跟卡片头同一档混上 --list 到 87%，玻璃感还在，行名读不出来。
+/* 表头要挡住滚过去的内容：面板层只有 27% 实，滚过去的行整段透上来（残影）。
+   跟卡片头同一档混上 --list 到约 71% 实（叠在面板上约 96%），玻璃感还在，行名读不出来。
    前一条是兜底：macOS 12–13.1 的 WebKit 不认 color-mix，退回现在的玻璃底（与改前一致）。 */
 :root[data-skin="glass"] .head {
   background: var(--glass-pane);
@@ -1921,12 +1957,21 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 :root[data-skin="glass"] .card,
 :root[data-skin="glass"] .drawer,
 :root[data-skin="glass"] .pal,
-:root[data-skin="glass"] .toast,
-:root[data-skin="glass"] .rtip,
 :root[data-skin="glass"] .fontpop {
   backdrop-filter: var(--glass-blur-lg);
   -webkit-backdrop-filter: var(--glass-blur-lg);
 }
+/* 气泡与 toast 不上模糊：这两枚小药丸本来就压在滤过一层的玻璃面板上，再叠一层 backdrop-filter
+   在 WKWebView 里会把自己的文字一起糊进背景（实测：药丸在、字整块不见）。只取「面」不给模糊，
+   面按不透明那档的 chrome 压实（0.62 那档透过来是滚动的行名），文字才压得住。 */
+:root[data-skin="glass"] .toast,
+:root[data-skin="glass"] .rtip {
+  background: color-mix(in srgb, var(--glass-chrome) 55%, #fff);
+}
+/* 拖拽幽灵（侧栏标签、面板头）：玻璃里 --bg 是透明的，幽灵会整个透掉——只剩一圈影。
+   给它自己的面；不上模糊：药丸/toast 那一课已经证明，模糊会把字一起糊进背景。 */
+:root[data-skin="glass"] .tab-ghost,
+:root[data-skin="glass"] .pghost { background: var(--glass-lift); }
 
 /* ---------- Islands ---------- */
 /* 每块区域是独立卡片，缝隙里铺窗口底色（不透桌面）；卡片本身不透明。

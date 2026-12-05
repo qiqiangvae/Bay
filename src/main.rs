@@ -16,7 +16,8 @@ use app::commands::{
     font_families, fs_op, home_dir, image_data, is_dir, list_dir, load_state, load_visited,
     load_workspaces, measure_sizes, op_cancel, op_resolve, open_apps, open_full_disk_access,
     open_path, open_url, open_with_app, places, preview_close, preview_file, quit_app, read_text,
-    reset_state, reveal_in_finder, save_pasted_image, save_state, save_text, save_visited,
+    reduce_transparency, reset_state, reveal_in_finder, save_pasted_image, save_state, save_text,
+    save_visited,
     save_workspaces, search, set_app_icon, set_editing_focus, set_folder_handler,
     set_text_selection, take_open_paths, unwatch, volumes, watch, write_text,
 };
@@ -397,6 +398,7 @@ fn main() {
             home_dir,
             volumes,
             font_families,
+            reduce_transparency,
             places,
             is_dir,
             list_dir,

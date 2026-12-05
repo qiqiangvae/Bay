@@ -22,7 +22,7 @@
 
 - **原生皮肤**的窗口主体（`.win` / `.main` / `.panes` / `.pane`）早就是 `--bg` / `--list` 的不透明色，只有侧栏留了 74% alpha。侧栏透桌面是唯一还需要材质的地方；材质把桌面糊一遍，`.sidebar` 再 `blur(30px)` 糊第二遍，后一遍对观感没有贡献。
 - **Islands** 的注释写着「缝隙里铺窗口底色（不透桌面）；卡片本身不透明」，侧栏是 `--island-card` 纯色、`backdrop-filter: none`。系统材质在这里被完全盖住，纯属白渲染。
-- **玻璃**反过来：面板不透明度 68% / 60%，透出的就是那层窗板材质（ADR-0004），材质与模糊都是它的设计本体，一分不能省。
+- **玻璃**反过来：面板层 27% / 22%（Regular / Clear），底下垫的 chrome 79% / 62%，两层合成约 85% / 70%，透出的就是那层窗板材质（ADR-0004），材质与模糊都是它的设计本体，一分不能省。
 
 ## 考虑过的选项
 
@@ -37,5 +37,10 @@
 - `tauri.conf.json` 的 `windowEffects: sidebar` 保留：它只管从窗口创建到 `applySkin` 跑起来之间那一小段（首帧别闪成未模糊的桌面），JS 一启动就被 `applySkin` 覆盖。Idle 开销在覆盖之后归零。
 - `transparent: true` 与系统圆角不动，所以窗口外那圈几像素仍是透明合成，这是省不掉的部分。
 - 材质切换走 `core:window:allow-set-effects`（原本就为玻璃主题声明，`clearEffects` 用的是同一条权限），capability 不变。
-- 视觉验收：原生 / Islands 各过一遍明暗，确认侧栏与正文、工具栏没有色差台阶；玻璃主题（Regular / Clear）回归一遍，材质与模糊必须与改动前一致。
+- 玻璃那层材质带两个参数：`radius: 16` 对上玻璃主题 `.win` 的 16px 圆角（原生材质是铺满整窗的一整块，不给圆角，窗口四角露出来的是方的），`interactive: true` 让材质对交互有反应（macOS 27+ 才有这个属性，低版本自动忽略）。
+- 视觉验收：原生 / Islands 各过一遍明暗，确认侧栏与正文、工具栏没有色差台阶；玻璃主题（Regular / Clear）回归一遍，材质与模糊必须与改动前一致，窗口四角要圆。
 - 交互原型：[docs/prototype/bay-window-material-prototype.html](../prototype/bay-window-material-prototype.html)。
+
+## 修订记录
+
+- 2026-12-05：玻璃面板层的数字对齐现状（27% / 22%，chrome 79% / 62%），并记下原生材质的 radius / interactive 两个参数。

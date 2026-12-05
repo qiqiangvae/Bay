@@ -559,6 +559,16 @@ export function applySkin(): void {
   void ipc.setWindowEffect(glass).catch((err) => console.error('设置窗口材质失败', err));
 }
 
+/**
+ * 系统「减少透明度」：玻璃主题据此退回不透明实色。
+ * Safari / WKWebView 不认 prefers-reduced-transparency，这个状态只能问系统要；
+ * 系统设置里改完要切回窗口才读得到，所以每次窗口获得焦点都重问一遍。
+ */
+export async function syncReduceTransparency(): Promise<void> {
+  const reduce = await ipc.reduceTransparency().catch(() => false);
+  document.documentElement.toggleAttribute('data-reduce-transparency', reduce);
+}
+
 darkQuery?.addEventListener('change', () => {
   if (store.theme !== 'system') return;
   applyTheme();

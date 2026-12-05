@@ -205,17 +205,28 @@ export const ipc = {
   preview: (path: string) => invoke<void>('preview_file', { path }),
   previewClose: () => invoke<void>('preview_close'),
   /**
-   * 窗口材质：玻璃主题换成液态玻璃，旁边那个侧栏材质做 macOS 15 及以下的自带回退；
+   * 窗口材质：玻璃主题换成液态玻璃，旁边那个侧栏材质做 macOS 26 及以下的自带回退；
    * 传 null 表示其它主题，直接清空材质——原生皮肤是不透明的纯色侧栏，Islands 全不透明，
    * 留着系统材质等于让系统渲染一层被完全盖住的模糊。
+   *
+   * radius 16 对上玻璃主题的窗口圆角（.win 的 16px）：原生材质是铺满整窗的一整块，
+   * 不给圆角的话窗口四角露出来的是方的。interactive 只在 macOS 27+ 上有意义（材质对交互有反应），
+   * 低版本没有这个属性，忽略即可。
    */
   setWindowEffect: (glass: 'regular' | 'clear' | null) =>
     glass
       ? getCurrentWindow().setEffects({
           effects: [glass === 'clear' ? Effect.LiquidGlassClear : Effect.LiquidGlassRegular, Effect.Sidebar],
           state: EffectState.FollowsWindowActiveState,
+          radius: 16,
+          interactive: true,
         })
       : getCurrentWindow().clearEffects(),
+  /**
+   * 系统设置里的「减少透明度」。Safari / WKWebView 不认 prefers-reduced-transparency，
+   * 玻璃主题只能问系统要这个状态。
+   */
+  reduceTransparency: () => invoke<boolean>('reduce_transparency'),
   /** 原生外观：窗口材质与原生面板按它取亮/暗变体；传 null 表示跟随系统。 */
   setWindowTheme: (theme: 'dark' | 'light' | null) => getCurrentWindow().setTheme(theme),
   /** 导出：把一段文本写成文件（目标已存在时由 Rust 拒绝，不覆盖）。 */

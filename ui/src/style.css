@@ -1696,7 +1696,7 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 
 /* ---------- 液态玻璃 ---------- */
 /* 玻璃是两层的：窗口材质由 setWindowEffect 换成原生液态玻璃（面板透出的就是它），
-   面板再叠一层 CSS 玻璃。文字压在第 68% 那层上，所以面板不能再往下的地方叠模糊。 */
+   面板再叠一层 CSS 玻璃。文字压在面板那层玻璃上，所以面板不能再往下的地方叠模糊。 */
 :root[data-skin="glass"] {
   --bg: transparent;
   --bg-head: transparent;
@@ -1706,6 +1706,8 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   --glass-chrome: rgba(255, 255, 255, 0.79);
   --glass-well: rgba(255, 255, 255, 0.55);
   --glass-spec: rgba(255, 255, 255, 0.9);
+  /* 浮起来的那一块（拖拽幽灵）：压在 chrome / 面板上，要比底下更实，才看得出是拿在手里的东西。 */
+  --glass-lift: rgba(255, 255, 255, 0.92);
   --glass-blur: blur(20px) saturate(150%);
   --glass-blur-lg: blur(42px) saturate(180%);
   --head-line: rgba(0, 0, 0, 0.14);
@@ -1718,6 +1720,7 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   --glass-chrome: rgba(38, 38, 44, 0.74);
   --glass-well: rgba(255, 255, 255, 0.06);
   --glass-spec: rgba(255, 255, 255, 0.28);
+  --glass-lift: rgba(58, 58, 64, 0.92);
   --head-line: rgba(255, 255, 255, 0.16);
   --pane-line: rgba(255, 255, 255, 0.18);
 }
@@ -1730,6 +1733,26 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 :root[data-skin="glass"][data-glass="clear"][data-theme="dark"] {
   --glass-pane: rgba(30, 30, 35, 0.24);
   --glass-chrome: rgba(38, 38, 44, 0.66);
+}
+/* 减少透明度（系统设置 → 辅助功能 → 显示 → 减少透明度）：玻璃整段退回不透明实色，模糊全关。
+   Safari / WKWebView 不认 prefers-reduced-transparency，这个状态由 Rust 侧读系统设置下发。 */
+:root[data-skin="glass"][data-reduce-transparency] {
+  --bg: #f6f6f7;
+  --bg-head: #ececee;
+  --glass-pane: #ffffff;
+  --glass-chrome: #eeeef0;
+  --glass-well: #ececee;
+  --glass-lift: #ffffff;
+  --glass-blur: none;
+  --glass-blur-lg: none;
+}
+:root[data-skin="glass"][data-reduce-transparency][data-theme="dark"] {
+  --bg: #242426;
+  --bg-head: #2c2c2e;
+  --glass-pane: #1f1f21;
+  --glass-chrome: #262628;
+  --glass-well: #2c2c2e;
+  --glass-lift: #38383e;
 }
 :root[data-skin="glass"] { --band-h: 52px; }
 :root[data-skin="glass"] .win { border-radius: 16px; background: transparent; }
@@ -1834,7 +1857,7 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 :root[data-skin="glass"][data-theme="dark"] .seg { box-shadow: inset 0 0 0 0.5px rgba(255, 255, 255, 0.14); }
 :root[data-skin="glass"][data-theme="dark"] .seg button.on { background: rgba(255, 255, 255, 0.11); }
 /* 这层 chrome 介质不是给「缝」铺的：面板玻璃只有 27% 实，底色要垫在它下面。
-   去掉的话面板直接压在窗板（12%）上，设置页、文件列表会整片发灰、字压不住。
+   去掉的话面板直接压在原生窗板上，设置页、文件列表会整片发灰、字压不住。
    面板铺满之后它不再露边，只是垫背——所以和以前一样铺满整块。 */
 :root[data-skin="glass"] .panes { background: var(--glass-chrome); }
 :root[data-skin="glass"] { --grip-line: var(--pane-line); }
@@ -1854,8 +1877,8 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 :root[data-skin="glass"] .pathbar,
 :root[data-skin="glass"] .sethead,
 :root[data-skin="glass"] .sbar { background: transparent; }
-/* 表头要挡住滚过去的内容：--glass-pane 只有 68% 实，滚过去的行整段透上来（残影）。
-   跟卡片头同一档混上 --list 到 87%，玻璃感还在，行名读不出来。
+/* 表头要挡住滚过去的内容：面板层只有 27% 实，滚过去的行整段透上来（残影）。
+   跟卡片头同一档混上 --list 到约 71% 实（叠在面板上约 96%），玻璃感还在，行名读不出来。
    前一条是兜底：macOS 12–13.1 的 WebKit 不认 color-mix，退回现在的玻璃底（与改前一致）。 */
 :root[data-skin="glass"] .head {
   background: var(--glass-pane);
@@ -1930,6 +1953,10 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 :root[data-skin="glass"] .rtip {
   background: color-mix(in srgb, var(--glass-chrome) 55%, #fff);
 }
+/* 拖拽幽灵（侧栏标签、面板头）：玻璃里 --bg 是透明的，幽灵会整个透掉——只剩一圈影。
+   给它自己的面；不上模糊：药丸/toast 那一课已经证明，模糊会把字一起糊进背景。 */
+:root[data-skin="glass"] .tab-ghost,
+:root[data-skin="glass"] .pghost { background: var(--glass-lift); }
 
 /* ---------- Islands ---------- */
 /* 每块区域是独立卡片，缝隙里铺窗口底色（不透桌面）；卡片本身不透明。

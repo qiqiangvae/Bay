@@ -1,3 +1,4 @@
+pub mod accessibility;
 pub mod appicon;
 pub mod apps;
 pub mod clipboard;

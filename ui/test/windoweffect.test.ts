@@ -42,6 +42,9 @@ describe('setWindowEffect', () => {
     expect(setEffects).toHaveBeenCalledTimes(1);
     expect(calls[0]).toContain('liquidGlassRegular');
     expect(calls[0]).toContain('sidebar');
+    // 圆角对上玻璃主题 .win 的 16px；interactive 让材质对交互有反应（macOS 27+）。
+    expect(calls[0]).toContain('"radius":16');
+    expect(calls[0]).toContain('"interactive":true');
   });
 
   it('非玻璃主题清空材质', async () => {
