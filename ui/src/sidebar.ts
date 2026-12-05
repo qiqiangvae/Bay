@@ -6,7 +6,7 @@ import { I, PLACE_ICON } from './icons';
 import { t } from './i18n';
 import * as L from './layout';
 import { NEW_GROUP_MODE_LABEL, hooks, isDark, store, viewOf, ws } from './state';
-import { hideTip } from './tip';
+import { hideTipIfStale } from './tip';
 import type { Page, VolumeInfo } from './types';
 import { COLOR_HEX, groupColor, groupCount, groupIndexOf, groupOrder, paneCount, shellPageName } from './workspace';
 
@@ -152,8 +152,8 @@ function railItemHTML(page: Page): string {
 }
 
 export function renderSidebar(): void {
-  // 底栏、窄轨这两块整块重画：悬停中的气泡宿主没了，先收掉。
-  hideTip();
+  // 底栏、窄轨这两块整块重画：宿主是这里的才收，指着工具栏的气泡不动。
+  hideTipIfStale();
   const wsbar = document.getElementById('wsbar');
   const nav = document.getElementById('sbnav');
   const railEl = document.getElementById('sbrail');

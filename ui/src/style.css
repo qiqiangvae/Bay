@@ -1919,11 +1919,16 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 :root[data-skin="glass"] .card,
 :root[data-skin="glass"] .drawer,
 :root[data-skin="glass"] .pal,
-:root[data-skin="glass"] .toast,
-:root[data-skin="glass"] .rtip,
 :root[data-skin="glass"] .fontpop {
   backdrop-filter: var(--glass-blur-lg);
   -webkit-backdrop-filter: var(--glass-blur-lg);
+}
+/* 气泡与 toast 不上模糊：这两枚小药丸本来就压在滤过一层的玻璃面板上，再叠一层 backdrop-filter
+   在 WKWebView 里会把自己的文字一起糊进背景（实测：药丸在、字整块不见）。只取「面」不给模糊，
+   面按不透明那档的 chrome 压实（0.62 那档透过来是滚动的行名），文字才压得住。 */
+:root[data-skin="glass"] .toast,
+:root[data-skin="glass"] .rtip {
+  background: color-mix(in srgb, var(--glass-chrome) 55%, #fff);
 }
 
 /* ---------- Islands ---------- */

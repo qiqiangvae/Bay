@@ -178,7 +178,7 @@ import {
   viewOf,
   ws,
 } from './state';
-import { hideTip, wireTips } from './tip';
+import { hideTip, hideTipIfStale, wireTips } from './tip';
 import { closePalette, createDoubleShift, openPalette, paletteOpen, wirePalette } from './palette';
 import {
   addRefs,
@@ -458,8 +458,8 @@ let busyPath: string | null = null;
 let suppressHeadClick = false;
 
 function renderStatusBar(): void {
-  // 工具栏整块重画，悬停在旧按钮上的气泡没有宿主了，先收掉。
-  hideTip();
+  // 只有工具栏真被重拼（宿主没了）才收气泡：内容没变时 paintToolbar 不动 DOM。
+  hideTipIfStale();
   renderStatus(running, handOff?.label ?? null);
   syncInspector();
   // 工具栏按钮的可用性跟着焦点面板与选中项走，选择/焦点变化都会落到这里。
@@ -581,7 +581,7 @@ function renderAll(): void {
   });
   // 常驻展开时，悬停预览那层浮层就没有意义了。
   if (!store.rail) win?.classList.remove('peek');
-  hideTip();
+  hideTipIfStale();
   renderSidebar();
   hydrateShownAgents();
   renderPanes();
