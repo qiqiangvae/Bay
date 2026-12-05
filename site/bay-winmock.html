@@ -582,14 +582,8 @@ html.pane-dragging, html.pane-dragging * { cursor: grabbing; }
 /* 列宽变量必须在面板自己身上展开：--cols 若留在 :root，var(--c-mtime) 会在 :root 就替换掉，
    拖过列宽的面板写在自己内联的 --c-mtime 永远进不来。真正的 --cols 由 panes.ts 按列项拼好写进面板。 */
 .pane { --cols: minmax(170px, 1fr) var(--c-mtime) var(--c-size) var(--c-kind); }
-/* 面板里藏了它自己的宽度：窄到三条列加起来都装不下时自己收列（先收大小、再收修改日期），
-   否则表头和行会横向溢出，再把右边多出来的那一截裁掉。设置里改过的列宽照旧生效。 */
-@container (max-width: 360px) {
-  .head, .rows { --cols: minmax(110px, 1fr) var(--c-mtime); }
-}
-@container (max-width: 250px) {
-  .head, .rows { --cols: minmax(80px, 1fr); }
-}
+/* 窄面板不收列：列放不下时列表横向滚（表头与行一起滚，盒子撑到列宽总和），
+   名称列 170px 保底。收列只改轨道不藏格子，多出来的那几格会换行落到第二行——挤在一起。 */
 /* 焦点不再画线，改成一整面的亮度差：非焦点那块整体压一档（连字一起压），焦点那块是基准。
    压一档比压内容稳——只淡字的话，空列表、设置页这种没几行字的板块几乎看不出焦点在哪；
    也比描边稳——0.5px 的发丝线在 2x 下要跟相邻那块共用一条边，看着像「多出来一根线」。
@@ -1715,10 +1709,10 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 :root[data-skin="glass"] {
   --bg: transparent;
   --bg-head: transparent;
-  /* 与暗色同一套账：亮色下 chrome 太透会被深壁纸透成中灰（实测 165 vs 面板 219），
-     同样提浓 chrome、面板只留一层很淡的白。 */
+  /* 与暗色同一套账：亮色下 chrome 太透会被深壁纸透成中灰（0.62 那档实测 165 vs 面板 219），
+     所以 chrome 收在 72%——再低侧栏就压不住，面板那层只剩很淡的白。 */
   --glass-pane: rgba(255, 255, 255, 0.27);
-  --glass-chrome: rgba(255, 255, 255, 0.79);
+  --glass-chrome: rgba(255, 255, 255, 0.72);
   --glass-well: rgba(255, 255, 255, 0.55);
   --glass-spec: rgba(255, 255, 255, 0.9);
   /* 浮起来的那一块（拖拽幽灵）：压在 chrome / 面板上，要比底下更实，才看得出是拿在手里的东西。 */
@@ -1732,7 +1726,7 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   /* 亮壁纸下这两档原来差 1.85 倍：chrome 被透成中灰（实测 128），面板又叠一层深色掉到 69。
      现在把 chrome 提浓、面板只留一层很淡的暗色——两区落进同一档，亮/暗壁纸下都成立。 */
   --glass-pane: rgba(30, 30, 35, 0.3);
-  --glass-chrome: rgba(38, 38, 44, 0.74);
+  --glass-chrome: rgba(38, 38, 44, 0.68);
   --glass-well: rgba(255, 255, 255, 0.06);
   --glass-spec: rgba(255, 255, 255, 0.28);
   --glass-lift: rgba(58, 58, 64, 0.92);
@@ -1740,6 +1734,8 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   --pane-line: rgba(255, 255, 255, 0.18);
 }
 /* Clear：更透，壁纸颜色会透进文件列表；可读性余量只剩这一档 */
+/* Clear 的 chrome 不跟着 Regular 一起降：这一档的余量本来就只剩「面板合成 70%」，
+   再降就把 13px 文件名的对比度一起吃掉。Regular 那档降到 72%，Clear 保持 62%。 */
 :root[data-skin="glass"][data-glass="clear"] {
   --glass-pane: rgba(255, 255, 255, 0.22);
   --glass-chrome: rgba(255, 255, 255, 0.62);
@@ -1893,13 +1889,13 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 :root[data-skin="glass"] .sethead,
 :root[data-skin="glass"] .sbar { background: transparent; }
 /* 表头要挡住滚过去的内容：面板层只有 27% 实，滚过去的行整段透上来（残影）。
-   跟卡片头同一档混上 --list 到约 71% 实（叠在面板上约 96%），玻璃感还在，行名读不出来。
-   前一条是兜底：macOS 12–13.1 的 WebKit 不认 color-mix，退回现在的玻璃底（与改前一致）。 */
+   靠表面挡住：混 --list 到约 91% 实。不再自己叠 backdrop-filter——面板已经滤过一遍，
+   再滤一遍这一条会比周围亮一档（ADR-0004 的禁令）。面板的模糊管不到自己的子元素，
+   行在表头底下本来就是实的，所以这层必须真挡，不能指望模糊。
+   前一条是兜底：macOS 12–13.1 的 WebKit 不认 color-mix，退回实底。 */
 :root[data-skin="glass"] .head {
-  background: var(--glass-pane);
-  background: color-mix(in srgb, var(--glass-pane) 40%, var(--list));
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+  background: var(--list);
+  background: color-mix(in srgb, var(--glass-pane) 12%, var(--list));
   border-bottom: 1px solid var(--head-line);
 }
 /* 玻璃里的模块导航不铺底色：面板本身已经是玻璃，再铺一层 --bg 会多出一条实色带（要么比面板亮一档，
@@ -1913,8 +1909,9 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 :root[data-skin="glass"] .rows.tiles { background: transparent; }
 :root[data-skin="glass"] .setrows { background: var(--glass-well); border: 0.5px solid var(--pane-line); }
 /* Agent 卡片：玻璃主题下 --bg 是透明的，卡片就只剩一道描边，吸顶的卡片头也挡不住正文——
-   往上滚的时候正文从它下面透上来，看着像内容跑出了卡片。给卡片和头各铺一层介质，
-   头再带自己的模糊，和文件列表的吸顶表头同一套做法。 */
+   往上滚的时候正文从它下面透上来，看着像内容跑出了卡片。给卡片和头各铺一层介质。
+   卡片这层模糊留着有用：卡片浮在面板上，它背后是列表行，面板自己的模糊管不到子元素，
+   卡片不自己滤一遍，行会从卡片底下透出来。 */
 :root[data-skin="glass"] .trcard,
 :root[data-skin="glass"] .perm {
   background: var(--glass-pane);
@@ -1924,10 +1921,9 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 /* 卡片靠描边成形；授权卡保留自己那道强调色边，那是「在等你」的信号。 */
 :root[data-skin="glass"] .trcard { border: 0.5px solid var(--pane-line); }
 :root[data-skin="glass"] .card-head {
-  /* 头上的字要给得住：比卡片表面再实一档，滚过去的正文才只剩一层糊影。 */
-  background: color-mix(in srgb, var(--glass-pane) 40%, var(--list));
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
+  /* 头上的字要给得住：比卡片表面再实一档，滚过去的正文才只剩一层影。同 .head，不叠模糊。 */
+  background: var(--list);
+  background: color-mix(in srgb, var(--glass-pane) 12%, var(--list));
 }
 /* 工具行、结果面板的吸顶条同理：原色令牌在玻璃里是实色的，一块块白砖压在玻璃上。 */
 :root[data-skin="glass"] .tool,
