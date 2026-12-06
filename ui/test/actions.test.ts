@@ -309,16 +309,10 @@ describe('窗口工具栏', () => {
   });
 
 
-  it('渲染出来的按钮都有图标；只在菜单里的动作不需要图标', () => {
-    for (const id of [
-      'newFolder', 'newFile', 'rename', 'trash', 'copyPath', 'copyTo', 'splitRow', 'splitCol',
-      'openTerminal', 'openEditor', 'openAgent', 'toggleDark', 'sort', 'hidden', 'refresh',
-    ] as const) {
-      expect(ACTIONS[id].icon).toBeTypeOf('function');
-    }
-    expect(ACTIONS.open.icon).toBeUndefined();
-    expect(ACTIONS.moveTo.icon).toBeUndefined();
-    expect(ACTIONS.filter.icon).toBeUndefined();
+  it('每个动作都有图标：工具栏按钮与右键菜单行取同一枚', () => {
+    // 右键菜单整列画行首图标，动作表漏一枚就是菜单里一行有一行没有。
+    const bare = Object.keys(ACTIONS).filter((id) => !ACTIONS[id as keyof typeof ACTIONS].icon);
+    expect(bare).toEqual([]);
   });
 
   it('打开组用当前选中的应用，没装编辑器时置灰', () => {

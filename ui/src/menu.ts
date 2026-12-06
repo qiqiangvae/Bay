@@ -1,6 +1,7 @@
 import { ACTIONS, menuLabel, type ActionCtx, type ActionId } from './actions';
 import { isArchiveName } from './format';
 import { t } from './i18n';
+import { I } from './icons';
 import { isDirEntry } from './list';
 import { SORT_KEYS, SORT_LABEL } from './state';
 import type { Entry, Page, SortKey, SpaceColor, ThemeMode } from './types';
@@ -79,7 +80,7 @@ export type MenuNode =
       label: string;
       hint?: string;
       check?: boolean;
-      /** 行首图标 HTML：目前只有工作区配色子菜单的色点用。 */
+      /** 行首图标 HTML（16px）：动作项取动作表那一枚，视图 / 排序 / 语言这类选项项单独给。 */
       icon?: string;
       sub?: MenuNode[];
     };
@@ -116,6 +117,8 @@ function item(id: ActionId, c: MenuContext, over: Override = {}): MenuNode | nul
   const ctx = actx(c);
   if (!action.enabled(ctx)) return null;
   const node: MenuNode = { run: id, label: over.label ?? menuLabel(id, ctx) };
+  const icon = action.icon?.(ctx);
+  if (icon) node.icon = icon;
   const hint = over.hint ?? action.hint;
   if (hint) node.hint = hint;
   const check = over.check ?? action.check?.(ctx);
@@ -160,7 +163,8 @@ function translateToSub(c: MenuContext): MenuNode | null {
   return {
     run: 'translateTo',
     label: t('翻译为'),
-    sub: c.quickLangs.map((lang) => ({ run: 'translateTo', arg: lang, label: t(LANG_LABEL[lang]) })),
+    icon: I.translate,
+    sub: c.quickLangs.map((lang) => ({ run: 'translateTo', arg: lang, label: t(LANG_LABEL[lang]), icon: I.lang })),
   };
 }
 
@@ -200,11 +204,21 @@ export function transferMenu(c: MenuContext): MenuNode[] {
 
 export function viewItems(page: Page): MenuNode[] {
   return [
-    { run: 'setView', arg: 'list', label: t('列表'), check: page.mode === 'list' },
-    { run: 'setView', arg: 'icons', label: t('图标'), check: page.mode === 'icons' },
-    { run: 'setView', arg: 'columns', label: t('分栏'), check: page.mode === 'columns' },
+    { run: 'setView', arg: 'list', label: t('列表'), check: page.mode === 'list', icon: I.list },
+    { run: 'setView', arg: 'icons', label: t('图标'), check: page.mode === 'icons', icon: I.grid },
+    { run: 'setView', arg: 'columns', label: t('分栏'), check: page.mode === 'columns', icon: I.columns },
   ];
 }
+
+/** 排序键各一枚图标：名称认 A–Z、日期认钟与日历、大小认双向箭头、种类认形状、扩展名认标签。 */
+const SORT_ICON: Record<SortKey, string> = {
+  name: I.sortName,
+  mtime: I.sortMtime,
+  ctime: I.sortCtime,
+  size: I.sortSize,
+  kind: I.sortKind,
+  ext: I.sortExt,
+};
 
 export function sortItems(page: Page): MenuNode[] {
   const key = (value: SortKey, label: string): MenuNode => ({
@@ -212,12 +226,14 @@ export function sortItems(page: Page): MenuNode[] {
     arg: value,
     label,
     check: page.sort.key === value,
+    icon: SORT_ICON[value],
   });
   const way = (value: 1 | -1, label: string): MenuNode => ({
     run: 'setSortDir',
     arg: String(value),
     label,
     check: page.sort.dir === value,
+    icon: value === 1 ? I.sortAsc : I.sortDesc,
   });
   return [...SORT_KEYS.map((value) => key(value, t(SORT_LABEL[value]))), { sep: true }, way(1, t('升序')), way(-1, t('降序'))];
 }
@@ -267,15 +283,15 @@ export function paneMenu(c: MenuContext): MenuNode[] {
   if (c.page.kind !== 'dir') {
     // Agent 面板多一条「所有会话…」：从这里进会话页，比先想起侧栏底栏那枚按钮容易。
     const sessions: MenuNode[] =
-      c.page.kind === 'agent' ? [{ run: 'sessionsList', label: t('所有会话…'), hint: '⌘⇧A' }] : [];
+      c.page.kind === 'agent' ? [{ run: 'sessionsList', label: t('所有会话…'), hint: '⌘⇧A', icon: I.convo }] : [];
     // 编辑页（Markdown）多一条「演示模式…」：工具区那枚按钮的菜单版。
     const demo = c.page.kind === 'editor' ? item('demoMode', c) : null;
     // 便签的两条专属动作：存成文件、换一张（工具区那两枚键的菜单版）。
     const scratch =
       c.page.kind === 'scratch'
         ? [
-            { run: 'scratchSave' as const, label: t('存为文件'), hint: '⌘S' },
-            { run: 'scratchFresh' as const, label: t('换一张新便签') },
+            { run: 'scratchSave' as const, label: t('存为文件'), hint: '⌘S', icon: I.down },
+            { run: 'scratchFresh' as const, label: t('换一张新便签'), icon: I.filePlus },
           ]
         : [];
     // 格式化（Markdown / JSON）：改的是正文，所以与演示 / 字号分开一组。便签也有这一组。
@@ -337,12 +353,12 @@ export function tabMenu(c: MenuContext): MenuNode[] {
 /** 工作区名：管理 → 配色子菜单 → 危险。只剩一个工作区时不给删除。 */
 export function workspaceMenu(color: SpaceColor, canDelete: boolean): MenuNode[] {
   const out: MenuNode[] = [
-    { run: 'workspaceRename', label: t('重命名工作区') },
-    { run: 'workspaceDuplicate', label: t('复制工作区') },
-    { run: 'workspaceNew', label: t('新建工作区') },
+    { run: 'workspaceRename', label: t('重命名工作区'), icon: I.pencil },
+    { run: 'workspaceDuplicate', label: t('复制工作区'), icon: I.copy },
+    { run: 'workspaceNew', label: t('新建工作区'), icon: I.plus },
     { sep: true },
-    { run: 'palette', label: t('配色'), sub: colorItems(color) },
+    { run: 'palette', label: t('配色'), icon: I.palette, sub: colorItems(color) },
   ];
-  if (canDelete) out.push({ sep: true }, { run: 'workspaceDelete', label: t('删除工作区') });
+  if (canDelete) out.push({ sep: true }, { run: 'workspaceDelete', label: t('删除工作区'), icon: I.trash });
   return out;
 }
