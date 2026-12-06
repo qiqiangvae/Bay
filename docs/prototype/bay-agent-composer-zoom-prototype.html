@@ -1,0 +1,343 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · Agent 输入框「放大」：输入框增高 + 连按两次 ⏎ 发送（PROTOTYPE）</title>
+<style>
+  /* 原型自带一份画法：只为演示交互与尺寸，配色取 Bay 浅色/暗色 token 的近似值 */
+  :root {
+    --bg: #f2f2f5; --list: #fff; --line: rgba(0,0,0,.10); --text: #1d1d1f; --dim: #8e8e93;
+    --accent: #0a6cff; --accent-soft: rgba(10,108,255,.12); --hover: rgba(0,0,0,.04);
+    --chip: rgba(0,0,0,.05); --green: #28c840;
+  }
+  html[data-theme="dark"] {
+    --bg: #1c1c1e; --list: #2c2c2e; --line: rgba(255,255,255,.10); --text: #f2f2f7; --dim: #9b9ba0;
+    --accent: #4c9aff; --accent-soft: rgba(76,154,255,.18); --hover: rgba(255,255,255,.06);
+    --chip: rgba(255,255,255,.08); --green: #32d74b;
+  }
+  html, body { height: auto; overflow: auto; }
+  body {
+    margin: 0; padding: 18px 22px 40px; color: #fff;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+    background:
+      radial-gradient(1200px 700px at 10% 6%, #2f3d58 0%, transparent 58%),
+      radial-gradient(900px 600px at 92% 94%, #4b2c4e 0%, transparent 62%),
+      linear-gradient(155deg, #12161d, #20262f 55%, #171a20);
+  }
+  .top { display: flex; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .top h1 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: .2px; }
+  .top p { margin: 3px 0 0; font-size: 12px; line-height: 1.65; color: rgba(255,255,255,.62); max-width: 900px; }
+  .top .sp { margin-left: auto; }
+  .ctl { display: flex; align-items: center; gap: 9px; color: #fff; font-size: 11.5px; flex-wrap: wrap; margin-bottom: 10px; }
+  .ctl .lbl { color: rgba(255,255,255,.5); min-width: 42px; }
+  .seg { display: flex; gap: 1px; padding: 1px; border-radius: 6px; background: rgba(255,255,255,.12); }
+  .seg button { height: 24px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #d6dae1; font: inherit; font-size: 11.5px; cursor: pointer; }
+  .seg button.on { background: rgba(255,255,255,.92); color: #1d1d1f; font-weight: 600; }
+  .tbtn { height: 26px; padding: 0 10px; border: .5px solid rgba(255,255,255,.22); border-radius: 7px; background: rgba(255,255,255,.08); color: #fff; font: inherit; font-size: 12px; cursor: pointer; }
+  .tbtn:hover { background: rgba(255,255,255,.16); }
+  .stage { display: flex; gap: 22px; align-items: flex-start; flex-wrap: wrap; }
+
+  /* ---- 窗口与面板：面板本身尺寸全程不变，变的只有 composer 的高度 ---- */
+  .win { width: 1080px; height: 660px; flex: none; display: flex; color: var(--text); background: var(--bg);
+         border-radius: 10px; overflow: hidden; box-shadow: 0 30px 70px rgba(0,0,0,.5), 0 0 0 .5px rgba(0,0,0,.4); }
+  .panes { flex: 1; min-width: 0; display: flex; padding: 10px; gap: 10px; }
+  .pane { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; background: var(--list);
+          border: .5px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .pane.dir { flex: none; width: 240px; }
+  .pathbar { flex: none; display: flex; align-items: center; gap: 6px; height: 33px; padding: 0 10px;
+             border-bottom: .5px solid var(--line); font-size: 12px; color: var(--text); }
+  .pathbar .sp { flex: 1; }
+  .pathbar .agent-head { display: flex; align-items: center; gap: 6px; }
+  .pathbar .spark { width: 14px; height: 14px; color: var(--accent); flex: none; }
+  .pathbar .pick { display: flex; align-items: center; gap: 4px; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12px; padding: 0 4px; height: 24px; border-radius: 6px; cursor: default; }
+  .pathbar .pick:hover { background: var(--hover); }
+  .conn { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--dim); }
+  .conn i { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+  .pb-btn { width: 24px; height: 24px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--dim); font: inherit; font-size: 13px; cursor: pointer; }
+  .pb-btn:hover { background: var(--hover); color: var(--text); }
+  .dir-list { flex: 1; min-height: 0; padding: 10px 12px; font-size: 12px; color: var(--dim); }
+  .dir-list .row { display: flex; gap: 8px; height: 26px; align-items: center; }
+  .dir-list .row.on { color: var(--text); background: var(--accent-soft); border-radius: 5px; margin: 0 -6px; padding: 0 6px; }
+  .chatwrap { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .chat { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px; padding: 12px 14px; }
+  .msg { align-self: flex-end; max-width: 74%; padding: 8px 11px; border-radius: 12px; background: var(--accent-soft); font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; }
+  .ans { align-self: flex-start; max-width: 82%; padding: 8px 11px; border-radius: 12px; border: .5px solid var(--line); background: var(--list); font-size: 12.5px; line-height: 1.65; }
+  .ans .lbl { font-size: 11px; color: var(--dim); margin-bottom: 2px; }
+
+  /* ---- 输入框：常规一行起、随内容长；放大态固定高，textarea 占满并自己滚 ---- */
+  .composer { position: relative; flex: none; display: flex; flex-direction: column; gap: 8px; margin: 10px 12px; padding: 10px 12px;
+              border: .5px solid var(--line); border-radius: 12px; background: var(--list);
+              transition: height .16s ease; }
+  .composer.zoom { height: var(--zoom-h, 320px); }
+  .composer .cline { display: flex; align-items: flex-start; gap: 5px; min-width: 0; }
+  .composer.zoom .cline { flex: 1; min-height: 0; }
+  .composer .box { flex: 1 1 auto; min-width: 0; width: auto; box-sizing: border-box; height: auto; min-height: 24px; max-height: 200px;
+                   padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 12.5px; line-height: 1.55;
+                   resize: none; overflow-y: auto; outline: none; }
+  .composer.zoom .box { height: 100%; max-height: none; }
+  .composer .box::placeholder { color: var(--dim); }
+  .cfoot { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .cfoot .hint { font-size: 10.5px; color: var(--dim); }
+  .cfoot .hint.wait { color: var(--accent); font-weight: 600; }
+  .cfoot .hint kbd { font: inherit; padding: 0 3px; border-radius: 3px; background: var(--accent-soft); color: var(--accent); }
+  .send { flex: none; margin-left: auto; width: 26px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 50%;
+          background: var(--accent); color: #fff; cursor: pointer; }
+  .send svg { width: 14px; height: 14px; }
+  .send[disabled] { background: var(--chip); color: var(--dim); cursor: default; }
+
+  /* 放大键：和发送键同排、在它左边；放大中是实心强调色，一眼知道现在这个尺寸是「放大的」 */
+  .zoombtn { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border: 0; border-radius: 50%;
+             background: transparent; color: var(--dim); cursor: pointer; }
+  .zoombtn:hover { background: var(--hover); color: var(--text); }
+  .zoombtn svg { width: 13px; height: 13px; }
+  .zoombtn.on { background: var(--accent-soft); color: var(--accent); }
+
+  /* 第一次 ⏎：发送键抖一下——「按到了，但没发出去」；窗口内第二下才真发 */
+  .send.shake { animation: egShake .36s cubic-bezier(.36,.07,.19,.97); }
+  @keyframes egShake {
+    0%, 100% { transform: translateX(0); }
+    20% { transform: translateX(-3px); }
+    40% { transform: translateX(3px); }
+    60% { transform: translateX(-2px); }
+    80% { transform: translateX(2px); }
+  }
+  .cfoot .hint kbd { font: inherit; padding: 0 3px; border-radius: 3px; background: var(--accent-soft); color: var(--accent); }
+
+  .notes { max-width: 900px; color: rgba(255,255,255,.58); font-size: 11.5px; line-height: 1.85; }
+  .notes b { color: rgba(255,255,255,.88); font-weight: 600; }
+  .notes code { font: 10.5px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 4px; border-radius: 3px; background: rgba(255,255,255,.09); color: rgba(255,255,255,.82); }
+  .notes ul { margin: 0; padding-left: 18px; }
+  .notes h2 { margin: 0 0 6px; font-size: 12.5px; color: rgba(255,255,255,.88); }
+  .notes .cap { display: block; margin: 12px 0 4px; color: rgba(255,255,255,.4); font-size: 10.5px; letter-spacing: .3px; }
+</style>
+</head>
+<body>
+
+<div class="top">
+  <div>
+    <h1>Agent 输入框「放大」：输入框增高 + 连按两次 ⏎ 发送（PROTOTYPE）</h1>
+    <p>
+      面板大小不动，只在面板里给输入框加一枚 <b>⤢ 放大</b>：点了输入框变高（够写长指令），再点 ⤡ 回去。放大态按一次 ⏎ 不发送，先亮「再按一次」，
+      同一窗口内（默认 500ms）再按一次才发出去；发完自动回到常规高度。常规态一切照旧：⏎ 直接发送。
+    </p>
+  </div>
+  <span class="sp"></span>
+  <button class="tbtn" id="theme">切换亮/暗</button>
+</div>
+
+<div class="ctl">
+  <span class="lbl">放大</span>
+  <div class="seg" id="segHeight">
+    <button data-h="240">矮 240</button>
+    <button data-h="320" class="on">中 320</button>
+    <button data-h="420">高 420</button>
+  </div>
+  <span class="lbl">窗口</span>
+  <div class="seg" id="segWindow">
+    <button data-ms="500" class="on">500ms</button>
+    <button data-ms="800">800ms</button>
+    <button data-ms="1200">1200ms</button>
+  </div>
+  <button class="tbtn" id="reset">复位</button>
+</div>
+
+<div class="stage">
+  <div class="win">
+    <div class="panes">
+      <section class="pane dir" aria-hidden="true">
+        <div class="pathbar"><span style="color:var(--dim)">~/WorkDoc · 安全治理</span></div>
+        <div class="dir-list">
+          <div class="row">📁 __pycache__</div>
+          <div class="row on">📄 file_meta.sqlite3</div>
+          <div class="row">📄 clean_meta.py</div>
+          <div class="row">📄 verify_meta.py</div>
+          <div class="row">📄 rebuild.log</div>
+        </div>
+      </section>
+      <section class="pane agent">
+        <div class="pathbar">
+          <span class="agent-head">
+            <svg class="spark" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3"><path d="M8 2.4 9.35 6.65 13.6 8 9.35 9.35 8 13.6 6.65 9.35 2.4 8 6.65 6.65Z"/></svg>
+            <button class="pick"><span>Claude Code</span> ▾</button>
+          </span>
+          <span class="conn"><i></i>已连接</span>
+          <span class="sp"></span>
+          <button class="pb-btn" title="撑满面板区（既有功能，跟本原型无关）">⤢</button>
+          <button class="pb-btn" title="面板菜单">⋯</button>
+        </div>
+        <div class="chatwrap">
+          <div class="chat" id="chat">
+            <div class="msg">把 file_meta 里 id 的校验规则再跑一遍，规则不变。</div>
+            <div class="ans"><div class="lbl">回答</div>已按同一份规则重跑：新 id 不符合规则 0 条，旧 id 错判 0 条。</div>
+          </div>
+        </div>
+        <div class="composer" id="composer">
+          <div class="cline"><textarea class="box" id="box" rows="1" placeholder="写指令，拖文件进来当引用…" spellcheck="false"></textarea></div>
+          <div class="cfoot">
+            <span class="hint" id="hint"></span>
+            <button class="zoombtn" id="zoombtn" title="放大输入框" aria-label="放大输入框">
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9.4 6.6 13.2 2.8M13.2 2.8h-3.3M13.2 2.8v3.3M6.6 9.4 2.8 13.2M2.8 13.2h3.3M2.8 13.2v-3.3"/></svg>
+            </button>
+            <button class="send" id="send" aria-label="发送" disabled>
+              <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M8 13V3.4M4.4 7 8 3.4 11.6 7"/></svg>
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <div class="notes">
+    <h2>行为口径</h2>
+    <ul>
+      <li><b>面板大小不动</b>：只把输入框这一块撑高（默认 320px，可在 240 / 320 / 420 里定），聊天区被让出来的高度由它自己消化；面板宽度、分栏、其它面板一概不动。</li>
+      <li><b>放大键在输入框 footer 里、发送键左侧</b>：常规是描边 ⤢，放大后变成强调色实心 ⤡；点一下切换。空输入框时也能点（先放大再写，比先写再放大顺）。</li>
+      <li><b>放大态 ⏎ 要按两次</b>：第一次不发送也不换行，<b>发送键抖一下</b>——「按到了，但没发出去」；footer 的提示同时换成「再按一次 ⏎ 发送」。窗口内（默认 500ms）第二次才真发出去。</li>
+      <li><b>发送后自动复原</b>：草稿清空，输入框回到常规高度（也回去常规态 ⏎ 直接发），放大键回描边。撑满/分栏状态都不跟着变。</li>
+      <li><b>退出放大也复原</b>：点 ⤡、切到别的面板、关标签、Esc 离开输入框都回到常规高度；这是运行态，不写进布局存档（重启不记得放大过）。</li>
+      <li><b>⇧⏎ 一直换行</b>；<b>点发送键</b>一直立即发送（锁的是键盘误触，不是明确点击）；<b>空草稿按 ⏎ 什么都不做</b>；<b>输入法确认候选的 ⏎ 不参与</b>。</li>
+    </ul>
+    <span class="cap">为什么放在输入框里，而不是「撑满面板」</span>
+    <ul>
+      <li>写长指令时真正需要的是<b>多几行字</b>，不是把同一块面板铺满整屏——撑满会挤掉聊天区上下文，还得按回去，来回两下更麻烦。</li>
+      <li>输入框自己放大只动一块和「写」有关的区域：面板、分栏、其它面板全体不动，放完写完发出去自动收回，一次点击闭环。</li>
+    </ul>
+    <span class="cap">落点</span>
+    <ul>
+      <li><code>ui/src/agent.ts</code>：<code>ComposerState</code> 加一个 <code>zoom: boolean</code>（运行态、不落盘）；<code>composerHTML</code> 按它渲染 <code>.composer.zoom</code> 与放大的 ⤡ 键。</li>
+      <li><code>ui/src/style.css</code>：<code>.pane.agent .composer.zoom</code> 定高（<code>--zoom-h</code> 或直接常量），内部 textarea 占满并自己滚；高度过渡 160ms。</li>
+      <li><code>ui/src/main.ts</code>：footer 里那枚按钮的点击只切 <code>zoom</code> 并就地改类名（不整块重画，免得打断光标与输入法）；composer 的 ⏎ 分支先看 <code>zoom</code>，是就走连按判定，否则照旧 <code>sendChat</code>。</li>
+      <li>连按判定抽成纯函数（<code>createDoubleEnter</code> 之类）：<code>key(event, now)</code> → <code>'send' | 'arm' | 'pass'</code>，超时 / 别的键复位；单测覆盖「两下快 → 发」「两下慢 → 两次都只 arm」「别的键打断」。</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+(() => {
+  const MS_DEFAULT = 500;
+  const box = document.getElementById('box');
+  const send = document.getElementById('send');
+  const hint = document.getElementById('hint');
+  const chat = document.getElementById('chat');
+  const composer = document.getElementById('composer');
+  const zoombtn = document.getElementById('zoombtn');
+
+  let zoomed = false;
+  let zoomH = 320;
+  let armMs = MS_DEFAULT;
+  let armedAt = 0;
+  let timer = 0;
+
+  function grow() {
+    if (zoomed) { box.style.height = '100%'; return; }
+    box.style.height = 'auto';
+    box.style.height = Math.min(box.scrollHeight, 200) + 'px';
+  }
+
+  function setZoom(next) {
+    zoomed = next;
+    composer.classList.toggle('zoom', zoomed);
+    composer.style.setProperty('--zoom-h', zoomH + 'px');
+    zoombtn.classList.toggle('on', zoomed);
+    zoombtn.title = zoomed ? '还原输入框' : '放大输入框';
+    zoombtn.setAttribute('aria-label', zoombtn.title);
+    if (zoomed) {
+      zoombtn.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M13.2 2.8 10.1 5.9M10.1 5.9V2.8M10.1 5.9h3.1M2.8 13.2l3.1-3.1M5.9 10.1v3.1M5.9 10.1H2.8"/></svg>';
+    } else {
+      zoombtn.innerHTML = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M9.4 6.6 13.2 2.8M13.2 2.8h-3.3M13.2 2.8v3.3M6.6 9.4 2.8 13.2M2.8 13.2h3.3M2.8 13.2v-3.3"/></svg>';
+    }
+    clearArm();
+    grow();
+    hint.textContent = zoomed ? '放大中：⏎ 连按两次发送' : '';
+    box.focus();
+  }
+
+  function clearArm() {
+    armedAt = 0;
+    clearTimeout(timer);
+    send.classList.remove('shake');
+    hint.classList.remove('wait');
+    hint.textContent = zoomed ? '放大中：⏎ 连按两次发送' : '';
+  }
+
+  /** 抖一下发送键：按到了、但这一下不算发送。重播动画靠先摘类再强制回流。 */
+  function shake() {
+    send.classList.remove('shake');
+    void send.offsetWidth;
+    send.classList.add('shake');
+  }
+
+  function arm(now) {
+    armedAt = now;
+    shake();
+    hint.classList.add('wait');
+    hint.innerHTML = '再按一次 <kbd>⏎</kbd> 发送';
+    timer = setTimeout(clearArm, armMs);
+  }
+
+  function doSend() {
+    const text = box.value.trim();
+    if (!text) return;
+    const line = document.createElement('div');
+    line.className = 'msg';
+    line.textContent = text;
+    chat.appendChild(line);
+    chat.scrollTop = chat.scrollHeight;
+    box.value = '';
+    clearArm();
+    send.disabled = true;
+    setZoom(false); // 发完自动复原：草稿清空 + 输入框回常规高度
+  }
+
+  box.addEventListener('input', () => {
+    grow();
+    send.disabled = !box.value.trim();
+    if (armedAt) clearArm(); // 打别的字 = 放弃这次待确认
+  });
+
+  box.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;
+    if (e.shiftKey) return; // 换行
+    e.preventDefault();
+    if (!box.value.trim()) return;
+    if (!zoomed) { doSend(); return; }
+    const now = performance.now();
+    if (armedAt && now - armedAt <= armMs) { doSend(); return; }
+    arm(now);
+  });
+
+  send.addEventListener('click', () => { if (!send.disabled) doSend(); });
+  zoombtn.addEventListener('click', () => setZoom(!zoomed));
+
+  document.querySelectorAll('#segHeight button').forEach((b) => b.addEventListener('click', () => {
+    zoomH = Number(b.dataset.h);
+    document.querySelectorAll('#segHeight button').forEach((x) => x.classList.toggle('on', x === b));
+    if (zoomed) composer.style.setProperty('--zoom-h', zoomH + 'px');
+  }));
+  document.querySelectorAll('#segWindow button').forEach((b) => b.addEventListener('click', () => {
+    armMs = Number(b.dataset.ms);
+    document.querySelectorAll('#segWindow button').forEach((x) => x.classList.toggle('on', x === b));
+    clearArm();
+  }));
+
+  document.getElementById('reset').addEventListener('click', () => {
+    box.value = '';
+    send.disabled = true;
+    chat.innerHTML = '<div class="msg">把 file_meta 里 id 的校验规则再跑一遍，规则不变。</div><div class="ans"><div class="lbl">回答</div>已按同一份规则重跑：新 id 不符合规则 0 条，旧 id 错判 0 条。</div>';
+    armMs = MS_DEFAULT;
+    document.querySelectorAll('#segWindow button').forEach((x) => x.classList.toggle('on', x.dataset.ms === '500'));
+    setZoom(false);
+  });
+
+  document.getElementById('theme').addEventListener('click', () => {
+    const root = document.documentElement;
+    root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+  });
+
+  grow();
+  setZoom(false);
+})();
+</script>
+</body>
+</html>

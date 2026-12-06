@@ -43,6 +43,7 @@ import {
 import { closeMenu, menuOpen, menuSwallows, showMenu, wireMenus, type MenuEntry } from './menus';
 import { paintDoc, switchDoc } from './doc';
 import { demoKeydown, toggleDemo } from './demo';
+import { createDoubleEnter } from './doubleenter';
 import { clearMaximize, ensureMaximized, maximizedPane, moveMaximize, toggleMaximize } from './panehead';
 import {
   markBusy,
@@ -233,6 +234,8 @@ import {
   beginCard,
   clearComposer,
   agentLink,
+  armComposerSend,
+  clearComposerArm,
   composerOf,
   conversationOf,
   conversationTitleOf,
@@ -246,6 +249,7 @@ import {
   parseSlashCommand,
   patchCard,
   setAgentRuntime,
+  setComposerZoom,
   setDraft,
   setHistoryNotice,
   setRunningRequestId,
@@ -2975,6 +2979,9 @@ function dropRefs(pageId: string, paths: string[]): void {
 async function sendChat(pageId: string): Promise<void> {
   const page = pageOf(pageId);
   if (!page) return;
+  // 不管从键盘还是发送键进来，都先把「等第二下」的外观收掉。
+  zoomEnter.reset();
+  clearComposerArm(pageId);
   const agentCommand = pageAgent(page);
   const composer = composerOf(pageId);
   const typed = composer.draft.trim();
@@ -6597,6 +6604,12 @@ function wireUiEvents(): void {
       if (page) void stopTurn(pageAgent(page));
       return;
     }
+    const zoomBtn = target.closest<HTMLElement>('[data-zoom]');
+    if (zoomBtn) {
+      const pageId = zoomBtn.dataset.zoom ?? '';
+      setComposerZoom(pageId, !composerOf(pageId).zoom);
+      return;
+    }
     const send = target.closest<HTMLElement>('[data-send]');
     if (send) {
       const pageId = send.dataset.send ?? '';
@@ -6982,14 +6995,20 @@ function wireUiEvents(): void {
       focusComposer(pageId);
       return;
     }
-    box.style.height = 'auto';
-    box.style.height = `${Math.min(box.scrollHeight, 200)}px`;
+    const composer = composerOf(pageId);
+    // 放大态的高度由 CSS 定，textarea 自己滚；行内高度只服务「随内容长」的常规态。
+    if (composer.zoom) {
+      zoomEnter.other();
+      clearComposerArm(pageId);
+    } else {
+      box.style.height = 'auto';
+      box.style.height = `${Math.min(box.scrollHeight, 200)}px`;
+    }
     // 只改发送键的可用态：整块重画会把光标和输入法打断。
     const send = document.querySelector<HTMLButtonElement>(`[data-send="${pageId}"]`);
     const host = pageOf(pageId);
     const command = host ? pageAgent(host) : store.agentCommand;
     if (send && !isRunning(command)) {
-      const composer = composerOf(pageId);
       send.disabled = !(box.value.trim() || composer.refs.length || composer.command);
     }
     paintSlashMenu(pageId);
@@ -7197,6 +7216,12 @@ const PALETTE_COMMANDS: ActionId[] = [
   'changelog',
 ];
 
+/** 放大态输入框的 ⏎ 要连按两次才发送；两记间隔超过这个值就重新从第一记算。 */
+const ZOOM_ENTER_MS = 500;
+
+/** 放大态的连按判定：整个窗口一份——同一时刻只可能在一块输入框里按 ⏎。 */
+const zoomEnter = createDoubleEnter(ZOOM_ENTER_MS);
+
 /** ⇧⇧ 的判定状态：整个窗口一份。 */
 const doubleShift = createDoubleShift();
 
@@ -7275,6 +7300,20 @@ function onKeyDown(event: KeyboardEvent): void {
     }
     if (event.key === 'Enter' && !event.shiftKey && !event.metaKey) {
       event.preventDefault();
+      const zoomed = composerOf(pageId);
+      // 放大态：正在写长文本，一记 ⏎ 只「点亮」——抖一下发送键，窗口内的第二记才真发出去。
+      if (zoomed.zoom) {
+        const hasSomething = Boolean(zoomed.draft.trim() || zoomed.refs.length || zoomed.command);
+        if (!hasSomething) return; // 没东西可发，连「要发了」的信号都不给
+        const verdict = zoomEnter.key('Enter', performance.now(), event.isComposing);
+        if (verdict === 'pass') return; // 输入法确认候选的那记不算
+        if (verdict === 'arm') {
+          armComposerSend(pageId, ZOOM_ENTER_MS);
+          return;
+        }
+      }
+      zoomEnter.reset();
+      clearComposerArm(pageId);
       void sendChat(pageId);
       return;
     }
