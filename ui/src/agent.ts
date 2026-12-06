@@ -98,8 +98,8 @@ export function configCurrentLabel(option: AgentConfigOption): string {
   return option.options.find((item) => item.value === option.current)?.name ?? option.current;
 }
 
-/** 配置项在胶囊上的类别名：模型 / 推理 / 其它按 agent 报的 category 归一。 */
-function configCategory(option: AgentConfigOption): string {
+/** 配置项的类别名：模型 / 推理 / 其它按 agent 报的 category 归一。胶囊上不印，菜单第一行印。 */
+export function configCategory(option: AgentConfigOption): string {
   if (option.category === 'model') return t('模型');
   if (option.category === 'thought_level') return t('推理');
   if (option.category === 'mode') return t('模式');
@@ -1041,7 +1041,7 @@ export function trackPinned(pageId: string): void {
   pinned.set(pageId, box.scrollHeight - box.scrollTop - box.clientHeight < 24);
 }
 
-/** 会话配置项（模型 / 推理强度…）的胶囊按钮：点开是这块面板那条命令给的可选值。 */
+/** 会话配置项（模型 / 推理强度…）的胶囊按钮：只印当前值，点开的菜单第一行才说类别。 */
 function configChips(pageId: string): string {
   const options = agentConfigOptions(commandOfPage(pageId)).filter(
     (option) => option.kind === 'boolean' || option.options.length > 0,
@@ -1051,7 +1051,7 @@ function configChips(pageId: string): string {
     .map(
       (option) =>
         `<button class="cfchip" data-config="${esc(option.id)}" aria-haspopup="menu" title="${esc(option.name)}">` +
-        `<span class="cat">${esc(configCategory(option))}</span><span>${esc(configCurrentLabel(option))}</span>${I.chevD}</button>`,
+        `<span class="val">${esc(configCurrentLabel(option))}</span>${I.chevD}</button>`,
     )
     .join('');
 }

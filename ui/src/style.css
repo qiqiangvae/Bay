@@ -960,13 +960,13 @@ html.pane-dragging, html.pane-dragging * { cursor: grabbing; }
 .agent-drop .dropzone.alt b { color: var(--text); }
 
 /* ===== 输入框：一行起，随内容长；发送键三态 ===== */
-.pane.agent .composer { flex: none; display: flex; flex-direction: column; gap: 8px; margin: 10px 12px; padding: 10px 12px; border: 0.5px solid var(--line); border-radius: 12px; background: var(--list); }
+.pane.agent .composer { flex: none; display: flex; flex-direction: column; gap: 8px; margin: 10px 12px; padding: 10px 12px 14px; border: 0.5px solid var(--line); border-radius: 12px; background: var(--list); }
 .pane.agent .composer.drop-hot { border-color: var(--accent); background: var(--hover); }
 .pane.agent .cfoot { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .pane.agent .cfchips { display: flex; gap: 6px; min-width: 0; }
 .pane.agent .cfchip { display: inline-flex; align-items: center; gap: 5px; max-width: 46%; height: 24px; padding: 0 8px; border: 0; border-radius: 6px; background: var(--chip); color: var(--text); font: inherit; font-size: 11.5px; cursor: default; min-width: 0; }
 .pane.agent .cfchip:hover { background: var(--hover); }
-.pane.agent .cfchip .cat { color: var(--dim); flex: none; }
+.pane.agent .cfchip .val { font-weight: 500; }
 .pane.agent .cfchip span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pane.agent .cfchip svg { width: 11px; height: 11px; flex: none; color: var(--dim); }
 .refs { display: flex; flex-wrap: wrap; gap: 5px; }
@@ -1615,6 +1615,8 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .mi.dis { opacity: 0.35; }
 .mi.dis[data-focus] { background: transparent; color: var(--text); }
 .msep { height: 0.5px; margin: 4px 6px; background: var(--line); }
+/* 菜单第一行的标题：会话配置项（模型 / 推理…）从胶囊上退到这里，下面才是可选值。 */
+.menu .mh { padding: 5px 8px 8px; font-size: 10.5px; font-weight: 600; letter-spacing: 0.2px; color: var(--dim); }
 /* 编辑页快捷键速查：跟着菜单的观感走，浮在面板上，不占布局。开在右下角那枚「?」上面，所以从右下角长。 */
 .keypop { position: fixed; z-index: 91; width: 318px; border-radius: 10px; background: var(--float); box-shadow: var(--sh-pop), 0 0 0 0.5px var(--rim), var(--lit); overflow: hidden; animation: menuIn var(--d2) var(--ease); transform-origin: 100% 100%; }
 .keypop.closing { animation: none; opacity: 0; transform: scale(0.97); transition: opacity var(--d1) var(--ease), transform var(--d1) var(--ease); }

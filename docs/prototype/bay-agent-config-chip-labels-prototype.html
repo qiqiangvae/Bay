@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · Agent 输入框配置胶囊：去 label，label 进菜单首行（PROTOTYPE）</title>
+<!-- 吃 app 的样式表：composer、胶囊、菜单都是真的；只有「胶囊去 label + 菜单首行标题」这一段是新的 -->
+<link rel="stylesheet" href="../../ui/src/style.css">
+<style>
+/* ============ 原型舞台：深色底上摆窗口，不参与 app 样式 ============ */
+body.proto {
+  height: auto; overflow: auto; user-select: auto; padding: 22px 24px 44px;
+  background:
+    radial-gradient(1100px 640px at 8% 4%, #2b3850 0%, transparent 58%),
+    radial-gradient(860px 560px at 94% 96%, #46293f 0%, transparent 62%),
+    linear-gradient(152deg, #11151b, #1e242c 56%, #15181d);
+}
+.stage { width: min(100%, 1180px); margin: 0 auto; display: flex; flex-direction: column; gap: 14px; }
+.top { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; color: #fff; }
+.top h1 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: .2px; }
+.top p { margin: 4px 0 0; max-width: 840px; font-size: 12px; line-height: 1.7; color: rgba(255, 255, 255, .62); }
+.top p code { padding: 0 4px; border-radius: 3px; background: rgba(255, 255, 255, .1); font-size: 11px; }
+.top .end { margin-left: auto; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.seg { display: flex; gap: 1px; padding: 1px; border-radius: 6px; background: rgba(255, 255, 255, .12); }
+.seg button { height: 24px; padding: 0 10px; border: 0; border-radius: 5px; background: transparent; color: #d6dae1; font: inherit; font-size: 11.5px; cursor: pointer; }
+.seg button.on { background: rgba(255, 255, 255, .92); color: #1d1d1f; font-weight: 600; }
+.ctl { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; color: #fff; font-size: 11.5px; }
+.ctl .lab { color: rgba(255, 255, 255, .5); }
+.legend { margin-left: auto; font-size: 11px; color: rgba(255, 255, 255, .42); }
+
+.case { display: flex; flex-direction: column; gap: 7px; }
+.cap { font-size: 11.5px; color: rgba(255, 255, 255, .5); }
+.cap b { color: rgba(255, 255, 255, .88); font-weight: 600; }
+.cap .k { color: rgba(255, 255, 255, .72); }
+.stage2 { display: flex; flex-direction: column; gap: 16px; }
+
+/* ============ 窗口：只摆一块 Agent 面板，尺寸固定，焦点全在输入框 ============ */
+.frame {
+  position: relative; height: 300px; border-radius: 10px; overflow: hidden; background: var(--bg);
+  box-shadow: 0 26px 60px rgba(0, 0, 0, .5), 0 0 0 .5px rgba(0, 0, 0, .45);
+}
+.frame .pane { height: 100%; border-radius: 0; border: 0; }
+.frame .chatfill { flex: 1; min-height: 0; padding: 12px 12px 4px; font-size: 11.5px; line-height: 1.6; color: var(--dim); }
+.frame .chatfill b { display: block; color: var(--text); font-weight: 500; opacity: .7; }
+.frame .pathbar { flex: none; display: flex; align-items: center; gap: 6px; height: 33px; padding: 0 10px; border-bottom: .5px solid var(--line); font-size: 12px; }
+.frame .pathbar .sp { flex: 1; }
+.frame .pathbar .agent-status { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--dim); }
+.frame .pathbar .agent-status i { width: 6px; height: 6px; border-radius: 50%; background: var(--ok); }
+/* 菜单根：app 里是 position:fixed 铺满视口；原型里收进窗口，坐标按窗口算 */
+.frame .menuroot { position: absolute; inset: 0; z-index: 90; display: block; pointer-events: none; }
+.frame .menuroot .menu { pointer-events: auto; }
+
+/* ============ 新的那一段：胶囊去 label + 菜单第一行标题 ============ */
+/* 落地版这两处已经在 style.css 里：胶囊只印 .val（加半档字重），菜单第一行是 .mh。
+   这里只补两件原型专用的事——「现在」那一列还得看得见类别，「细线」那档只在原型里验证。 */
+.frame .pane.agent .cfchip .cat { color: var(--dim); flex: none; }
+.frame .menu .mh.line { border-bottom: .5px solid var(--line); margin-bottom: 3px; }
+/* 原型里鼠标悬停给出行高亮（app 里是键盘焦点 data-focus 那套） */
+.frame .menu .mi:hover,
+.frame .menu .mi[data-focus]:hover { background: var(--accent-sel); color: #fff; }
+.frame .menu .mi:hover .ck { color: rgba(255, 255, 255, .9); }
+
+/* ============ 说明 ============ */
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 10px; }
+.note { padding: 11px 13px; border-radius: 9px; background: rgba(255, 255, 255, .05); color: rgba(255, 255, 255, .72); font-size: 11.5px; line-height: 1.7; box-shadow: inset 0 0 0 .5px rgba(255, 255, 255, .08); }
+.note > b { display: block; margin-bottom: 4px; color: rgba(255, 255, 255, .9); font-size: 11.5px; font-weight: 600; }
+.note code { padding: 0 4px; border-radius: 3px; background: rgba(255, 255, 255, .1); font-size: 11px; }
+.note ul { margin: 0; padding-left: 16px; }
+</style>
+</head>
+<body class="proto">
+<div class="stage">
+  <div class="top">
+    <div>
+      <h1>Agent 输入框·配置胶囊：去 label，类别抬到菜单第一行</h1>
+      <p>左：现在——每颗胶囊是「类别 + 当前值」，四颗并排很占地方。右：改后——胶囊只留当前值；点开菜单，第一行才是类别（<code>模型</code>），值列表跟在它下面，标题行底部多留一点空。<b>已按右侧落地</b>：胶囊行底部 4px、标题行底部 8px、不加细线。</p>
+    </div>
+    <div class="end">
+      <div class="seg" id="theme">
+        <button data-theme="light" class="on">浅色</button>
+        <button data-theme="dark">暗色</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="ctl">
+    <span class="lab">胶囊行底部留白</span>
+    <div class="seg" data-dial="chipgap">
+      <button data-v="0">0</button><button data-v="4" class="on">4px</button><button data-v="8">8px</button>
+    </div>
+    <span class="lab">菜单标题行底部留白</span>
+    <div class="seg" data-dial="headgap">
+      <button data-v="4">4px</button><button data-v="8" class="on">8px</button><button data-v="12">12px</button>
+    </div>
+    <span class="lab">标题下</span>
+    <div class="seg" data-dial="headline">
+      <button data-v="0" class="on">只有留白</button><button data-v="1">加一条细线</button>
+    </div>
+    <span class="legend">点胶囊开菜单 · 点别处或 Esc 收起</span>
+  </div>
+
+  <div class="stage2">
+    <section class="case">
+      <div class="cap"><b>现在</b> · <span class="k">胶囊「类别 + 值」，菜单只有值</span></div>
+      <div class="frame" data-case="before">
+        <div class="pane agent">
+          <div class="pathbar"><span>DeepSeek Harness</span><span class="sp"></span><span class="agent-status"><i></i>可用</span></div>
+          <div class="chatfill"><b>把「报告-2026Q3.pdf」翻成英文</b>已读取 12 页，正在逐段翻译…</div>
+          <div class="composer" data-drop>
+            <div class="cline"><textarea class="box" rows="1" placeholder="写指令，拖文件进来当引用…"></textarea></div>
+            <div class="cfoot">
+              <span class="cfchips">
+                <button class="cfchip" data-config="model" title="模型"><span class="cat">模型</span><span class="val">Default (recommended)</span><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.6 6 8 10.4 12.4 6"/></svg></button>
+                <button class="cfchip" data-config="thought_level" title="推理"><span class="cat">推理</span><span class="val">Default</span><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.6 6 8 10.4 12.4 6"/></svg></button>
+                <button class="cfchip" data-config="ultracode" title="Ultracode"><span class="cat">Ultracode</span><span class="val">Off</span><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.6 6 8 10.4 12.4 6"/></svg></button>
+                <button class="cfchip" data-config="mode" title="模式"><span class="cat">模式</span><span class="val">Auto</span><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.6 6 8 10.4 12.4 6"/></svg></button>
+              </span>
+              <span class="cfhint"></span>
+              <button class="send" disabled aria-label="发送"><svg class="g" viewBox="0 0 16 16"><path d="M8 13V3.2M4.2 7 8 3.2 11.8 7"/></svg></button>
+            </div>
+          </div>
+        </div>
+        <div class="menuroot"></div>
+      </div>
+    </section>
+
+    <section class="case">
+      <div class="cap"><b>改后</b> · <span class="k">胶囊只有值，菜单第一行是类别</span></div>
+      <div class="frame" data-case="after">
+        <div class="pane agent">
+          <div class="pathbar"><span>DeepSeek Harness</span><span class="sp"></span><span class="agent-status"><i></i>可用</span></div>
+          <div class="chatfill"><b>把「报告-2026Q3.pdf」翻成英文</b>已读取 12 页，正在逐段翻译…</div>
+          <div class="composer" data-drop>
+            <div class="cline"><textarea class="box" rows="1" placeholder="写指令，拖文件进来当引用…"></textarea></div>
+            <div class="cfoot">
+              <span class="cfchips">
+                <button class="cfchip" data-config="model" title="模型"><span class="val">Default (recommended)</span><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.6 6 8 10.4 12.4 6"/></svg></button>
+                <button class="cfchip" data-config="thought_level" title="推理"><span class="val">Default</span><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.6 6 8 10.4 12.4 6"/></svg></button>
+                <button class="cfchip" data-config="ultracode" title="Ultracode"><span class="val">Off</span><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.6 6 8 10.4 12.4 6"/></svg></button>
+                <button class="cfchip" data-config="mode" title="模式"><span class="val">Auto</span><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.6 6 8 10.4 12.4 6"/></svg></button>
+              </span>
+              <span class="cfhint"></span>
+              <button class="send" disabled aria-label="发送"><svg class="g" viewBox="0 0 16 16"><path d="M8 13V3.2M4.2 7 8 3.2 11.8 7"/></svg></button>
+            </div>
+          </div>
+        </div>
+        <div class="menuroot"></div>
+      </div>
+    </section>
+  </div>
+
+  <div class="notes">
+    <div class="note"><b>胶囊（左 → 右）</b>
+      <ul>
+        <li>去掉类别那段：每颗窄 30–60px，四颗并排不再被 <code>max-width: 46%</code> 截断。</li>
+        <li>值本身加半档字重——label 没了，得有个东西看着像「当前选择」。</li>
+        <li>类别退到两处：悬停的 <code>title</code> 气泡，和点开后的菜单首行。</li>
+      </ul>
+    </div>
+    <div class="note"><b>菜单第一行</b>
+      <ul>
+        <li>标题就是原来胶囊上的类别（<code>模型 / 推理 / Ultracode / 模式</code>），10.5px 半粗、次要色。</li>
+        <li>标题行底部留白三档可调：和第一项之间要有空气，别读成一个菜单项。</li>
+        <li>要不要再来一条发丝线？用页头「标题下」那组切。</li>
+      </ul>
+    </div>
+    <div class="note"><b>待确认</b>
+      <ul>
+        <li>「这一行的底部多留空」指<b>菜单标题行</b>（现在这版），还是<b>胶囊那一行</b>与输入框下缘的间距？两组留白都能单独调。</li>
+        <li>「模型」和「推理」当前值都叫 <code>Default</code>：去 label 后两颗长得一样。<b>要接受这个代价</b>，还是只在值相同的情况留一个极轻的类别后缀？</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<script>
+const MENUS = {
+  model: { label: '模型', items: [{ name: 'Default (recommended)', on: true }, { name: 'DeepSeek V4 Flash' }, { name: 'GLM-5' }] },
+  thought_level: { label: '推理', items: [{ name: 'Default', on: true }, { name: '低' }, { name: '中' }, { name: '高' }] },
+  ultracode: { label: 'Ultracode', items: [{ name: '开' }, { name: '关', on: true }] },
+  mode: { label: '模式', items: [{ name: 'Auto', on: true }, { name: 'Accept Edits' }, { name: 'Plan' }] },
+};
+
+const state = { chipgap: 4, headgap: 8, headline: 0 };
+
+function dial(group, initial) {
+  group.querySelectorAll('button').forEach((btn) => {
+    btn.classList.toggle('on', Number(btn.dataset.v) === initial);
+    btn.onclick = () => {
+      group.querySelectorAll('button').forEach((other) => other.classList.toggle('on', other === btn));
+      state[group.dataset.dial] = Number(btn.dataset.v);
+      apply();
+    };
+  });
+}
+
+document.querySelectorAll('#theme button').forEach((btn) => {
+  btn.onclick = () => {
+    document.documentElement.dataset.theme = btn.dataset.theme;
+    document.querySelectorAll('#theme button').forEach((other) => other.classList.toggle('on', other === btn));
+  };
+});
+
+document.querySelectorAll('[data-dial]').forEach((group) => dial(group, state[group.dataset.dial]));
+
+function apply() {
+  document.querySelectorAll('.composer').forEach((node) => {
+    node.style.paddingBottom = `${10 + state.chipgap}px`;
+  });
+  document.querySelectorAll('.menu .mh').forEach((node) => {
+    node.style.paddingBottom = `${state.headgap}px`;
+    node.classList.toggle('line', state.headline === 1);
+  });
+}
+
+function closeIn(root) {
+  root.innerHTML = '';
+}
+
+function openMenu(frame, chip) {
+  const root = frame.querySelector('.menuroot');
+  const after = frame.dataset.case === 'after';
+  const conf = MENUS[chip.dataset.config];
+  closeIn(root);
+  const menu = document.createElement('div');
+  menu.className = 'menu';
+  menu.dataset.config = chip.dataset.config;
+  menu.setAttribute('role', 'menu');
+  menu.setAttribute('aria-label', conf.label);
+  menu.innerHTML =
+    (after ? `<div class="mh">${conf.label}</div>` : '') +
+    conf.items
+      .map(
+        (item, index) =>
+          `<div class="mi" role="menuitemradio" tabindex="-1"${item.on ? ' aria-checked="true" data-focus' : ''} data-i="${index}">` +
+          `<span class="ck">${item.on ? '✓' : ''}</span><span class="lb">${item.name}</span></div>`,
+      )
+      .join('');
+  root.appendChild(menu);
+  const chipBox = chip.getBoundingClientRect();
+  const rootBox = root.getBoundingClientRect();
+  const box = menu.getBoundingClientRect();
+  const left = Math.max(6, Math.min(chipBox.right - rootBox.left - box.width, rootBox.width - box.width - 6));
+  const below = chipBox.bottom - rootBox.top + 4;
+  const top = below + box.height <= rootBox.height - 6 ? below : chipBox.top - rootBox.top - 4 - box.height;
+  menu.style.left = `${left}px`;
+  menu.style.top = `${Math.max(6, top)}px`;
+  apply();
+  menu.querySelectorAll('.mi').forEach((row) => {
+    row.onclick = () => closeIn(root);
+  });
+}
+
+document.querySelectorAll('.frame').forEach((frame) => {
+  const root = frame.querySelector('.menuroot');
+  root.onclick = (event) => event.stopPropagation();
+  frame.querySelectorAll('[data-config]').forEach((chip) => {
+    chip.onclick = (event) => {
+      event.stopPropagation();
+      const open = root.querySelector('.menu');
+      if (open && open.dataset.config === chip.dataset.config) closeIn(root);
+      else openMenu(frame, chip);
+    };
+  });
+});
+
+document.addEventListener('click', () => document.querySelectorAll('.menuroot').forEach(closeIn));
+document.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape') document.querySelectorAll('.menuroot').forEach(closeIn);
+});
+apply();
+// 打开页面先把「模型」那颗点开：菜单长什么样，比读说明快
+setTimeout(() => {
+  document.querySelectorAll('.frame').forEach((frame) => {
+    const chip = frame.querySelector('[data-config="model"]');
+    if (chip) openMenu(frame, chip);
+  });
+}, 80);
+</script>
+</body>
+</html>
