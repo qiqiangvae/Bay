@@ -12,64 +12,39 @@ Finder 没有「标签页 + 分栏」的组合，跨目录搬运要反复开关�
 
 Bay 把两者合起来：侧边栏里的每个条目都是一个**页面**，页面有八种——浏览目录的**目录页**、承载全局配置的**设置页**、把全部 Agent 会话摊开管理的**会话页**、和外部 Agent 对话的**Agent 页**、展示 Agent 产出的**结果页**、编辑文本文件的**编辑页**、渲染帮助与更新日志的**文档页**、拿不到目录时落地的**欢迎页**；一个页面就是一个**标签**，一个标签就是一个**面板**（1:1）。几个标签可以组成一个**标签组 = 一个面板区**，由一棵面板树排布；一个工作区可以有多个面板区，同一时刻只渲染当前面板区。一个工作区 = 打开着的页面 + 它们组成的面板区列表 + 配色。
 
-交互原型（数据全部虚构，只验证交互形态，不是产品代码）：
+交互原型（数据全部虚构，只验证交互形态，不是产品代码；`bay-winmock.html` 是发版截图用的 mock，由 `build-winmock.mjs` 从模板生成）：
+
 - `docs/prototype/bay-ui-prototype.html`：工作区、侧栏、面板区、标签、列表的形态。
-- `docs/prototype/bay-settings-page-prototype.html`：设置页的第一版。当前形态见 `docs/prototype/bay-settings-redesign-prototype.html`（四组索引、搜索结果页、页头改动标记与恢复本页、窄面板搜索回页头）；`docs/prototype/bay-settings-nav-prototype.html` 保留 ADR-0007 的七模块版本。
-- `docs/prototype/bay-list-appearance-prototype.html`：文件列表外观（行间距 / 文字大小 / 字体下拉 + 行间区分对照）。
-- `docs/prototype/bay-list-density-ultra-prototype.html`：行间距加第四档「极致紧凑」——20 / 24px 同一份数据并排对照，设置行四档分段控件。
-- `docs/prototype/bay-list-font-weight-prototype.html`：文件列表字重加三档——细 / 常规 / 加粗（400 / 500 / 600，常规就是 500）三份列表并排对照，图标视图与设置行联动演示。
-- `docs/prototype/bay-list-columns-prototype.html`：列表显示列——五列可点开 / 关、按住胶囊拖换先后（拖起的那枚跟着指针、其余 FLIP 让位），名称列固定；新增创建日期 / 扩展名与各自宽度，六项排序键；可切目录 / 搜索结果、默认 / 全开 / 只剩名称与明暗两套。
-- `docs/prototype/bay-tab-affordance-prototype.html`：侧栏标签行的三个收敛——固定区不再整区画 📌（现行做法：只有有组色的固定行画图钉，见 `bay-tabs-single-list-prototype.html`）、行右侧的同路径序号去掉、× 只在悬浮或选中时出现（不占位）；含选中强调条六档对照。选中的着重标识后来定为左缘满高组色边、整行底色升一档，对照见 `docs/prototype/bay-tab-focus-edge-prototype.html`。
-- `docs/prototype/bay-place-tabs-prototype.html`：把「位置」并入固定标签——快捷位置 / 挂载卷 / 废纸篓变成默认固定标签，设置里换成分项开关（后来加了一枚「应用程序」）；原型可切「改造前 / 改造后」对照。
-- `docs/prototype/bay-resize-prototype.html`：三处拖动改尺寸——窗口顶栏拖动区、侧栏右缘拖宽、列表表头三条列宽缝（14px 热区骑在列边界上、指针进表头就显形；含「显示拖动热区」开关）。
-- `docs/prototype/bay-file-clipboard-prototype.html`：文件剪贴板与撤销——剪切态、跨面板粘贴、同目录粘贴、toast 上的「撤销」、菜单位置与边界。
-- `docs/prototype/bay-file-staging-prototype.html`：文件暂存区——侧栏底部一行入口 + 从入口往上浮起、只盖标签列表的卡片；拖进来 / 右键「存储到暂存区」攒一批（只记路径），拖出去（默认移动、`⌥` 复制）或按头部按钮整批复制 / 移动到焦点面板；含空态、收起、条目溢出的滚动、明暗两套与「两种形态」对照。
-- `docs/prototype/bay-drag-drop-prototype.html`：拖放——幽灵、可落点高亮、`⌥` 复制、废纸篓、同目录无操作、从 Finder 拖入。
-- `docs/prototype/bay-drag-out-prototype.html`：拖出到 Finder——窗口内页内拖动、越出窗口换成系统拖影、拖回窗口即取消、`⌥` 复制的时机。
-- `docs/prototype/bay-drag-motion-prototype.html`：拖动动效——侧栏标签（拿起、落点线滑格、松手 FLIP、取消飞回）、文件拖放（单选是 40px 真图标 + `⌥` 复制角标、废纸篓危险描边；多选才是文案胶囊）、拖出窗口的收尾、拖缝隙；可切动效 / 慢放 ×2.8 / 无动效对照与明暗。
-- `docs/prototype/bay-sidebar-drop-prototype.html`：侧栏的落点提示与动效——拖文件进侧栏空白处＝固定（整栏淡洗底 + 固定组末尾的虚线插入位），拖到底部引导带＝暂存（落点条、空暂存区也升起的卡片、入口换字），单选拖影下面一枚动作药丸；含「整栏 / 仅落点」与动效 / 慢放 / 无动效对照。
-- `docs/prototype/bay-marquee-select-prototype.html`：空白处框选——列表 / 磁贴两种视图里拉框，`⌘` 追加、`⇧` 从锚点扩展、边缘自动滚动、`Esc` 放弃；框是 accent 描边走一圈白微光，压在深青色选中行上也读得出来。
-- `docs/prototype/bay-accent-color-prototype.html`：强调色自定义——设置 → 外观 → 强调色这一行（预设色点 + 原生取色器 + 当前 hex），可切亮暗与三种控件方案（预设＋取色器 / 只有预设 / 只有取色器），点色点整窗跟着变。
-- `docs/prototype/bay-sidebar-rail-prototype.html`：侧栏收起之后的形态——现状 / 图标轨 / 图标轨 + 悬停预览三种对照，明暗两套，同一份虚构数据。
-- `docs/prototype/bay-sidebar-toggle-prototype.html`：收起按钮的位置 / 图标 / 快捷键——现状（顶栏）与工作区行右侧对照，图标新旧两版，收起态贴右缘与图标列中线对照，明暗两套。
-- `docs/prototype/bay-workspace-switch-prototype.html`：工作区优化——`Ctrl+1–9` 切工作区 / `⌘1–9` 切面板区、工作区配色子菜单带色点，底栏四枚窗口控件（主题 / ▾ / 收放 / 设置）之下的色点位置：靠左 / 中轴居中对照，可切 4 / 6 / 8 个工作区、侧栏 246 / 200、展开 / 收起、亮暗，并实时报「色点右缘到控件群左缘」的实测间距。
-- `docs/prototype/bay-workspace-dots-marquee-prototype.html`：工作区色点上移——少（≤4）时并进工作区行、不占独立行，多时独占一行跑马灯，当前点强调、两侧按距离淡化；可切 3 / 6 / 16 个工作区、阈值 ≤3 / ≤4 / ≤6、侧栏 246 / 200、展开 / 收起与亮暗。
-- `docs/prototype/bay-appearance-auto-icon-prototype.html`：工具栏外观主键的「跟随系统」态——图标三候选（对半圆 / 日+月 / 月牙+光线）在亮暗两种工具栏底色下的 16px 与放大对照；定为对半圆。
-- `docs/prototype/bay-toolbar-band-prototype.html`：工具栏两端收口——搜索搬到最右（完整搜索框，不再瘦成图标）、收放按钮归位（展开态在「Bay 那一行」右端、收起态在顶栏最左）、搜索固定 200px 宽（不随窗口缩短）；窄窗按 940 / 880 / 820 / 700 / 560 / 420 逐级让位；可切展开 / 收起、拉窗口宽度 720–1280 看三档怎么互相让位，实时报「现在藏了哪几组」。
-- `docs/prototype/bay-chrome-tune-prototype.html`：工具栏与状态栏的四处收口——悬停气泡 120ms（替掉系统 title）、撤掉栏尾 ⋯、主题快捷切换搬进侧栏右下角、工具栏与状态栏一起收起（侧栏按钮 + 设置开关）；含改前 / 改后对照与可点的收起态。
-- `docs/prototype/bay-group-shortcut-hint-prototype.html`：每块面板区在侧栏里标出它的 `⌘N`（原型当时按两区各标一次；现行口径见 `bay-tabs-single-list-prototype.html`），样式同「新建面板区 ⌘T」；编号先按固定标签的先后排，固定标签没有的组再按面板区顺序顺延。「并列常显 / 悬浮让位」两种摆法、明暗两套；只有一块面板区与第 10 块以后不显示。
-- `docs/prototype/bay-tabs-single-list-prototype.html`：侧栏标签并成一列——固定标签行留在原位不动，它所在面板区的其余标签贴到它下面；没有分割线、没有组块容器，组号每组只标一次，固定行带图钉标记。左窗是改造前的两区形态，右窗可点：开 / 关固定标签、切固定标记三档，明暗两套。
-- `docs/prototype/bay-trash-permission-prototype.html`：废纸篓在 TCC「完全磁盘访问权限」未授权时的错误态——系统原文 / 只改文案 / 专属权限卡（重试 + 打开系统设置）三种对照，明暗两套；卡片的识别条件是废纸篓页的 `permissionDenied`。
-- `docs/prototype/bay-icon-button-centering-prototype.html`：方块图标按钮（底栏四枚窗口控件、侧栏收起键、卡片菜单、面板返回 / 前进、面板菜单）里图标与悬停底色的对中——改前 / 改后（`padding: 0`）对照，明暗两套，实时报每枚按钮「图标中心 − 按钮中心」的实测偏移。
-- `docs/prototype/bay-editor-syntax-prototype.html`：编辑页语法上色——JSON / YAML / TOML / ini·conf / properties 五类文件的 token 配色（三套皮肤 × 明暗，可切「上色 / 原样」并排对照），附 token → CSS 变量的对照表与三处口径差异（TOML 表头与布尔同色、ini 的值靠 tokenTable 补、`.jsonc` 不上色）。
-- `docs/prototype/bay-toolbar-panel-tools-prototype.html`：工具栏按焦点面板分组——全局（最右搜索、收起态最左收放）与面板专属（目录五组 + 编辑 / Agent / 结果 / 会话各一组）分开；编辑页的保存 / 格式化 / 三态 / 大纲 / 演示搬到工具栏，面板头只留撑满 / 关闭 / ⋯；可切七个焦点页与现状 / 提案，拉窄窗看 720 / 620 / 520 三级让位。
-- `docs/prototype/bay-toolbar-icon-prototype.html`：工具栏只有一种形态——文字键全收成图标（保存 / 格式化 / 实时 / 大纲 / 演示，外加去掉「导出…」「新会话」的冗余文字），文字只留给身份名与搜索框；每枚都能切候选（格式化九选一、实时三选一、保存二选一），明暗与窄窗可切，附定稿三枚的 19 / 34 / 52px 对照。
-- `docs/prototype/bay-refresh-prototype.html`：文件列表手动刷新——工具栏显示组、面板空白菜单与 `⌘R` 三个入口，目录页 / 搜索态 / Agent 标签 / 设置页四种场景，明暗两套；可右键出菜单、点回环按钮或按 `⌘R` 看刷新。
-- `docs/prototype/bay-new-group-mode-prototype.html`：新建面板区装什么——五选一（从当前路径 / 主目录 / Agent / 欢迎页 / 自定义路径）、拿不到目录时落欢迎页、欢迎页的大路径输入框 + 快捷键 + 小贴士与「不与别的面板共存」；可切五种模式、明暗与窄面板。
-- `docs/prototype/bay-app-icons-prototype.html`：包（`.app` 等）用系统真图标——列表 / 图标视图 / 搜索结果 / 简介四处、取不到时退回主题图标、两档尺寸与缓存口径；可切列表 / 图标视图、暗色与「取不到图标」对照。
-- `docs/prototype/bay-card-acts-icon-prototype.html`：Agent 卡片底部动作条只留图标——四个 26×26 方块（主按钮保留强调色实底 / 四个等重两种），文案进 120ms 悬浮气泡（`data-tip`，`⌥ 点开新面板区` 放第二行），完成 / 失败 / 已停止 / 对话四种状态一致，每个按钮补 `aria-label`。
-- `docs/prototype/bay-agent-sessions-prototype.html`：Agent 会话总览——按工作区分组，一行一条会话（状态、标题、agent 名、所在面板区第几块），点一行跳过去、行尾行内二次确认删除；含删除确认、空态、最小窗口与「需要登录」五种场景，明暗两套。
-- `docs/prototype/bay-multi-agent-prototype.html`：一条 agent 命令一个进程——两块面板各绑一个 agent（一块在回复、一块空闲）、面板头换绑只影响这一块、同命令两块面板共用进程并排队、会话页那列跟着绑定走、登录只挡缺登录的那块；五个场景 + 明暗两套（配 ADR-0011）。
-- `docs/prototype/bay-agent-tab-notice-prototype.html`：Agent 回完之后在它那枚侧栏标签上留提醒——点的位置三档（行尾 / 图标角标 / 名字后）× 颜色两档（强调色 / 组色）对照，五组色下未读 / 悬浮（× 与点并存）/ 当前三种状态，窄轨里压在图标块右上角、与「固定标签漂走了」那枚角标分占两个角；可点任一行看切回时清点，明暗两套。
-- `docs/prototype/bay-agent-slash-commands-prototype.html`：输入框的斜杠菜单——内置三条（翻译 / 换语言 / 清会话）在前，agent 通过 `available_commands_update` 报的命令与 skill 接在后面；打 `/co` 收窄、名字带 `-` 与 `:` 也算一条、一百多条只铺 9 行并说明还剩多少、选中提成胶囊、agent 一条不报时直说只有三条；五个场景可切。
-- `docs/prototype/bay-agent-text-select-prototype.html`：Agent 对话区与结果面板的只读文字可以拖选复制——改前 / 改后对照（面板头与工具条仍选不中），实时报两块面板里选中的字数，明暗两套。
-- `docs/prototype/bay-doc-panel-prototype.html`：帮助与更新日志面板——两块共用一套静态 markdown 渲染与一个 `doc` 页（左索引 + 正文），同一段 HTML 在文档档（h2 15px）与卡片档（12.5px）并排对照；窄面板下索引自动收起，明暗两套。
-- `docs/prototype/bay-changelog-versions-prototype.html`：更新日志保留最近 5 版——分段式（版本当 h2 段落）与卡片式（每版一卡）并排对照，两边同为 5 版真实说明、按版本倒序列在左索引里，页脚引导去 GitHub Releases；附数据口径（一次 `/releases?per_page=5`，草稿与预发布跳过）。
-- `docs/prototype/bay-doc-unify-prototype.html`：帮助与更新日志统一视觉——去掉每版的卡片，版本排成与帮助章节同级的 h2（日期与「最新」跟在标题后），版内「新增 / 修复」仍是 h3；右侧可切「提案 · 无卡片 / 现状 · 卡片」对照，明暗两套。
-- `docs/prototype/bay-doc-single-page-prototype.html`：帮助与更新日志收成一页——索引顶上的分段控件在两篇之间换，面板头的图标 / 标题 / 版本读数跟着换、面板不重建；三个入口（底栏问号、菜单、更新提示）落到同一页，与「并排两个标签」的现状对照，明暗两套。
-- `docs/prototype/bay-pane-drag-prototype.html`：面板在面板区里拖动——抓手是面板头面包屑与过滤之间那条空白，中间互换、四边停靠，落点先给半块预览；可切两栏 / 三栏 / L 形 / 四宫格 / 窄栏（看没有空白时抓手仍在 24px）、面板头空白 / 右端把手两种抓手、互换 + 停靠 / 只互换、明暗与 ×2.8 慢放。
-- `docs/prototype/bay-editor-image-link-prototype.html`：编辑页里漏写 `!` 的图片链接——同一段源码改前（只剩一行蓝字）与改后（真图）对照、什么算图什么仍是链接的判据表、光标压住退源码与文件读不到的两种退路，明暗两套。
-- `docs/prototype/bay-editor-polish-prototype.html`：编辑页补基础体验——预览 / 实时里的图片与任务清单、外部改动横幅（本地有无改动两种）、状态区的 `行:列` 与存盘态、设置里新增的正文字号与软折行、回车续列表与 Tab 缩进的前后对照；可切亮暗、字号与折行。
-- `docs/prototype/bay-editor-paste-image-prototype.html`：编辑页从剪贴板贴图——同一份笔记改前（截图贴不进来）与改后（同级 `.周报/` 隐藏目录 + 正文 `![](./.周报/图.png)` + 实时态出图 + 保存键点亮）对照、什么时候存图插引用什么时候照旧的判据表、目录 / 文件名 / 插入位置 / 撤销 / 失败的落盘规则；可点「模拟 ⌘V」、切明暗与「显示隐藏文件」。
-- `docs/prototype/bay-editor-save-prototype.html`：编辑页的保存方式——去掉 800ms 自动存盘，`⌘S`（焦点面板是编辑页时）与面板头那枚保存按钮存盘，按钮三种摆法（图标 / 文字 / 图标＋有改动才亮）与已保存·有改动·保存中·冲突·失败五态，附快捷键归属与「不按也存」的四处兜底；面板里可打字试。
-- `docs/prototype/bay-editor-maximize-on-open-prototype.html`：打开编辑页时撑满面板区——设置 › 编辑器里新增的开关（默认关）、开关关 / 开两套打开结果（并排 / 撑满 + 「已隐藏 N 块」恢复出口），附口径、待确认项与实现落点；可切设置项、打开 / 关闭编辑页与明暗。
-- `docs/prototype/bay-editor-keys-prototype.html`：编辑页键位归属——焦点在编辑器里「编辑器优先 / 未处理的 ⌘ 组合回落窗口」与严格分域两栏对照、同一按键两种焦点的结果表、通用编辑 / Markdown 专用 / 窗口三张键位表，以及帮助页、面板菜单浮层、首开状态提示三种说明入口；最后列待拍板项。
-- `docs/prototype/bay-rail-footer-prototype.html`：侧栏底栏收口——删掉外观下拉（主题只留点一下切明暗的主键；主题 / 明暗 / 文件图标改在设置 › 外观里选）、加一枚常驻帮助入口（会话与设置之间）、图标 14px → 17px 与窗口工具栏同尺寸；同屏复现「帮助面板右侧不铺满」（面板类名 `.doc` 撞上正文容器的 `max-width: 640`），改前 / 改后对照，明暗两套。
-- `docs/prototype/bay-menubar-prototype.html`：系统菜单栏——`Bay` / `文件` / `编辑` / `显示` / `窗口` / `帮助` 六个菜单的下拉与勾选态、`Bay` 菜单里「检查更新…」「更新日志」两项的落点、文件与显示里依赖目录页的动作在别的页面上只提示一句；可点菜单栏展开、切明暗、点勾选项看状态回写。
-- `docs/prototype/bay-update-log-auto-open-prototype.html`：更新后自动打开更新日志——普通启动与「更新到 0.1.16 后第一次启动」两窗对照（后者多一块更新日志面板区、焦点切过去），附判定口径（`state.json` 记上次启动的版本）与首次安装 / 重置设置 / 开发版三种不触发的场景；可切明暗。
-- `docs/prototype/bay-select-pill-prototype.html`：选中行的底色不再是通栏直条——左右各让 4px、上下各让 2px，圆角 4 / 6 / 8px 三档对照（定为 8px）；含连续多选、未聚焦面板、极致紧凑 20px、分栏视图四种状态，可点行试选中，明暗两套。
-- `docs/prototype/bay-traffic-light-inset-prototype.html`：窗口左上角三颗系统交通灯的位置——先下移 4pt（中线 16 → 20pt，落到 38px 灯行中线），再把左边距 9 → 14pt 与上边距同距；2× 放大的左上角带「上边距 / 左边距」两条虚线，整窗 1:1 可切换对照，附实测读数与 `trafficLightPosition` 口径。
-- `docs/prototype/bay-toolbar-icon-weight-prototype.html`：工具栏图标再细一档、大一号——现状与六档「尺寸 × 描边」并排（每档带 2× 放大看线宽），真实五组胶囊 + 右端便签 / Agent / 搜索，可切明暗；两轮定为 22px / 1.05，侧栏底部那撮同轮 18 → 20。
+- `docs/prototype/bay-tabs-single-list-prototype.html`：侧栏标签并成一列——固定标签行留在原位，它所在面板区的其余标签贴在下面，没有分割线也没有组块容器；组号每组只标一次，固定行带图钉，选中行是左缘满高组色边 + 整行底色升一档。
+- `docs/prototype/bay-toolbar-icon-weight-prototype.html`：工具栏图标的尺寸与描边——22px 图标、1.05 描边（渲染线宽 1.44px），视图分段 20px、紧凑档 21px，侧栏底部那撮同样 20px；可切六档并排、每档带 2× 放大看线宽。
+- `docs/prototype/bay-toolbar-scope-prototype.html`：工具栏按作用域归位——全局动作与面板专属动作分开，可切现状 / 提案、拉窄窗看让位。
+- `docs/prototype/bay-toolbar-band-prototype.html`：工具栏两端收口与窄窗逐级让位——最右搜索、展开态右端收放 / 收起态顶栏最左，可切展开 / 收起、拉窗口宽度并实时报「现在藏了哪几组」。
+- `docs/prototype/bay-ui-icons-color-prototype.html`：界面图标的彩色轮廓主题，设置里可切回线条。
+- `docs/prototype/bay-menu-icons-prototype.html`：右键菜单加图标。
+- `docs/prototype/bay-list-columns-prototype.html`：列表显示列——五列可开关、按住胶囊拖换先后（名称列固定），排序键扩到六项。
+- `docs/prototype/bay-inline-expand-prototype.html`：列表里点文件夹原地展开。
+- `docs/prototype/bay-table-grid-prototype.html`：表格网格线与插入行列。
+- `docs/prototype/bay-app-icons-prototype.html`：包（`.app` 等）用系统真图标，取不到时退回主题图标。
+- `docs/prototype/bay-editor-syntax-prototype.html`：编辑页语法上色——五类文件的 token 配色与 token → CSS 变量对照。
+- `docs/prototype/bay-editor-save-prototype.html`：编辑页的保存方式——`⌘S` 与面板头那枚按钮，已保存 / 有改动 / 保存中 / 冲突 / 失败五态。
+- `docs/prototype/bay-editor-feel-prototype.html`：编辑页手感——三段当前态贴底强调线、正文内边距、状态行与状态点。
+- `docs/prototype/bay-doc-single-page-prototype.html`：帮助与更新日志收成一页的两篇——索引顶上分段控件换篇，面板不重建。
+- `docs/prototype/bay-agent-panel-prototype.html`：Agent 面板的形态（能调的工具与边界见 [docs/mcp.md](mcp.md)）。
+- `docs/prototype/bay-agent-slash-commands-prototype.html`：输入框斜杠菜单——内置三条在前，agent 报的命令与 skill 接在后面。
+- `docs/prototype/bay-agent-composer-zoom-prototype.html`：Agent 输入框放大——输入框增高 + 连按两次 `⏎` 发送。
+- `docs/prototype/bay-agent-config-chip-labels-prototype.html`：Agent 输入框配置胶囊——去掉 label，label 进菜单首行。
+- `docs/prototype/bay-agent-sessions-prototype.html`：会话页总览——按工作区分组、一行一条会话，行尾行内二次确认删除。
+- `docs/prototype/bay-agent-text-select-prototype.html`：对话区与结果面板的只读文字可拖选复制，面板头与工具条仍选不中。
+- `docs/prototype/bay-file-staging-prototype.html`：文件暂存区——侧栏底部一行入口 + 从入口往上浮起的卡片，拖进来攒一批（只记路径），拖出去或按头部按钮整批搬运。
+- `docs/prototype/bay-scratch-note-prototype.html`：便签页——全应用一张临时文本纸，复用编辑页正文与三态。
+- `docs/prototype/bay-trash-prototype.html`：废纸篓页的还原 / 立即删除 / 清空与条目后面的「→ 原目录」。
+- `docs/prototype/bay-pin-file-prototype.html`：固定文件。
+- `docs/prototype/bay-settings-redesign-prototype.html`：设置页当前形态——四组索引、搜索结果页、页头改动标记与恢复本页；ADR-0007 的七模块版本见 `docs/prototype/bay-settings-nav-prototype.html`。
+- `docs/prototype/bay-skin-themes-prototype.html`：三套皮肤 × 明暗的观感与设置行。
+- `docs/prototype/bay-window-material-prototype.html`：窗口材质——液态玻璃 / 原生 / 岛式三种。
+- `docs/prototype/bay-pane-fill-prototype.html`：铺满与焦点——铺满 / 细线 / 内容不透明三版 × 描边 / 整面对比 / 只压内容，可按皮肤、明暗、壁纸、面板数切换。
+- `docs/prototype/bay-glass-toolbar-material-prototype.html` / `bay-glass-toolbar-sheen-all-prototype.html`：工具栏组身的玻璃——面 + 顶缘高光 + 底缘暗边 + 近影 / 落影，再叠内收边料与一道 286° 斜向镜面。
+- `docs/prototype/bay-i18n-prototype.html`：界面语言（简体中文 / English）的文案与切换。
 
 ## 2. 目标与非目标
 
@@ -354,7 +329,7 @@ Bay/
 ├── GLOSSARY.md                  # 领域术语与区域
 ├── docs/architecture.md
 ├── docs/adr/                    # 0001–0014
-└── docs/prototype/              # 交互原型（README 里有索引）
+└── docs/prototype/              # 交互原型（§1 有现行形态索引）
 ```
 
 文件图标数据是生成的：改了 `scripts/build-fileicons.mjs` 里的扩展名 / 文件名 / 文件夹名清单后跑 `pnpm fileicons`，它会重写 `ui/src/fileicons.data.ts` 与 `ui/src/ctp.css`——这两个文件不手改。
@@ -1053,7 +1028,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 - **立即删除 / 清空**：`fs_delete` 直接 `remove_path`，不进系统废纸篓、不可撤销；它只认废纸篓里的路径（`~/.Trash` 与 `/Volumes/*/.Trashes/<uid>/`），别的路径整条拒掉。界面上这两条都先过一张确认卡（危险色、默认落在「取消」），清空的范围是当前列表看得见的那些（过滤与视图都算）。
 - **界面**：焦点面板是废纸篓时，窗口工具栏的文件组换成 `还原 / 立即删除 / 清空`（新建、重命名与「移到废纸篓」整组不出现——已经在那里的再删进去只是套一层），行菜单的危险组换成 `还原 / 立即删除`（「移到废纸篓」在这里整项消失），面板菜单加一条 `清空废纸篓`；键盘 `⌘⌫` 还原、`⌥⌘⌫` 立即删除，与 Finder 同义。条目名字后面跟一条 `→ 原目录` 小字（只对带 `trashedFrom` 的条目画），空态说「废纸篓是空的」而不给新建入口。还原成功压一条反向指令（`{ kind: 'trash', paths: 还原到的新位置 }`），`⌘Z` 能把它们再移回废纸篓。
 - **自动清理**：`state.json` 里 `autoCleanTrash`（默认关）与 `trashKeepDays`（默认 30）。打开时，启动跑一次、之后每 6 小时一次（`app/sweep.rs`），把 `~/.Trash` 里修改时间早于保留期（按条目自己的修改时间算，目录不递归）的条目直接删掉，顺手把对应记录标成已还原，再发 `trash:changed` 让废纸篓页重列。设置页「数据与关于」里的「废纸篓」一块改这两项，改动经 `save_trash_pref` 写回并让清理线程按新值立刻跑一次。
-- **已知边界**：系统废纸篓的读写在 macOS 上归「完全磁盘访问权限」，没授权时列表是 EPERM，页面仍是原来那张授权卡；`.DS_Store` 的回收站记录格式随系统版本演进（macOS 26 起用 Swift 写的属性表占位），认不出来的那次只影响 `trashedFrom` 与还原，删除与手动删除不受影响。
+- **已知边界**：系统废纸篓的读写在 macOS 上归「完全磁盘访问权限」，没授权时列表是 EPERM，页面仍是那张授权卡（按页面的 `permissionDenied` 判定）；`.DS_Store` 的回收站记录格式随系统版本演进（macOS 26 起用 Swift 写的属性表占位），认不出来的那次只影响 `trashedFrom` 与还原，删除与手动删除不受影响。
 
 ## 10. 交互与快捷键
 
@@ -1329,20 +1304,20 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 - 2026-11-30：分栏视图每栏各自的纵向滚动位置在重画后保留，点下面某一项不再跳回顶部。
 - 2026-11-30：行间距加第四档「极致紧凑」20px（`ultra`），设置分段控件变四档，默认仍是标准 28px。
 - 2026-12-01：侧栏底栏去掉外观下拉、加常驻帮助入口，图标由 14px 提到 17px 与窗口工具栏同尺寸；文档面板类名改 `docpage`——`.doc` 撞上正文容器的 `max-width: 640`，整块帮助面板被卡在 640 宽、右侧留白；原型同步。
-- 2026-12-01：应用内更新日志保留最近 5 版——一次 `/releases?per_page=5`（跳过草稿与预发布），一版一张卡（版本 + 日期 + 最新标记，正文砍掉与卡头重复的 `## Bay x.y.z`、标题 id 加版本前缀），索引按版本列，更早的版本引到 GitHub Releases；原型 `bay-changelog-versions-prototype.html`。
-- 2026-12-01：固定标签右键加「将此路径固定」——按它此刻的当前路径另开一枚固定标签（默认固定标签也照样能用，新建的是不带来源的普通固定标签），右键的那枚完全不动；同时把图钉口径统一成固定行开 / 关都画（临时行没有）；原型 `bay-pin-current-path-prototype.html`。
+- 2026-12-01：应用内更新日志保留最近 5 版——一次 `/releases?per_page=5`（跳过草稿与预发布），一版一张卡（版本 + 日期 + 最新标记，正文砍掉与卡头重复的 `## Bay x.y.z`、标题 id 加版本前缀），索引按版本列，更早的版本引到 GitHub Releases。
+- 2026-12-01：固定标签右键加「将此路径固定」——按它此刻的当前路径另开一枚固定标签（默认固定标签也照样能用，新建的是不带来源的普通固定标签），右键的那枚完全不动；同时把图钉口径统一成固定行开 / 关都画（临时行没有）。
 - 2026-12-01：持久化拆成三份文件——`state.json` 只剩偏好，布局独立成 `workspaces.json`、记忆目录独立成 `visited.json`；重置设置不再清工作区与访问记录，旧档自动迁移。
-- 2026-12-01：收起态窄轨 80 → 56px（带高 / 窗口间距走令牌，玻璃与岛式皮肤下也对得上；浮层期间收起轨内图标块、玻璃里卡改磨砂（自带 backdrop 糊掉面板区内容、浮层期间关掉侧栏那层 backdrop、共用高光边））——交通灯交给顶栏（工具栏横贯窗口、按钮让开灯）、轨道下沿让出状态栏与面板区齐平、图标块 36 → 28（图标 16，与展开行同尺寸）、悬停浮层改成顶天立地的独立卡片（底边落到窗口底，首行只有收起按钮、第二行长搜索框，行高 28 + 间距 4 与图标块同节拍）；原型 `bay-rail-topbar-prototype.html`。
+- 2026-12-01：收起态窄轨 80 → 56px（带高 / 窗口间距走令牌，玻璃与岛式皮肤下也对得上；浮层期间收起轨内图标块、玻璃里卡改磨砂（自带 backdrop 糊掉面板区内容、浮层期间关掉侧栏那层 backdrop、共用高光边））——交通灯交给顶栏（工具栏横贯窗口、按钮让开灯）、轨道下沿让出状态栏与面板区齐平、图标块 36 → 28（图标 16，与展开行同尺寸）、悬停浮层改成顶天立地的独立卡片（底边落到窗口底，首行只有收起按钮、第二行长搜索框，行高 28 + 间距 4 与图标块同节拍）。
 - 2026-12-01：悬停浮层去掉两枚叠在一起的放大镜（浮层期间藏掉收起态头部那枚搜索方块、头部整层让出指针），卡改成从轨宽用 130ms `clip-path` 长到 236（内容不重排、收回瞬间）；原型同步。
-- 2026-12-01：窗口交通灯定位置 `trafficLightPosition { x: 14, y: 22 }`——先下移 4pt（中线 16 → 20pt 落到 38px 灯行中线），再把左边距 9 → 14pt 与上边距同距，绿灯右沿用满 74px 灯位；前端不动；原型 `bay-traffic-light-inset-prototype.html`。
+- 2026-12-01：窗口交通灯定位置 `trafficLightPosition { x: 14, y: 22 }`——先下移 4pt（中线 16 → 20pt 落到 38px 灯行中线），再把左边距 9 → 14pt 与上边距同距，绿灯右沿用满 74px 灯位；前端不动。
 - 2026-12-02：搜索从侧栏顶部搬到窗口工具栏最右端（完整搜索框，不参与窄窗让位），收放侧栏的按钮改为两个落点（展开态在「Bay 那一行」右端、收起态在顶栏最左），窄窗按 990 / 920 / 840 / 720 / 620 / 480 逐级让位、最小窗宽 860 → 720；收起态头部整块让位、悬停浮层去掉搜索行也不再量 y；原型 `bay-toolbar-band-prototype.html`、ADR-0015。
-- 2026-12-02：工具栏与侧栏整体放大一档并收色——顶栏 48 / 52（原生 / 玻璃与岛式）、按钮 32×34、胶囊内边 4、组间 12，侧栏行 32 / 字 13 / 键帽 11 / 图标 18，组间 8、固定区与临时区 12、空选中行只留 5% 组色 + 3px 左缘，收起轨 56 → 64（方块 32 / 图标 18）；窄窗阈值按新宽度重测并补了收起态一条阶梯；交通灯随带子下移（y 22 → 29）。原型 `bay-chrome-air-prototype.html`。
+- 2026-12-02：工具栏与侧栏整体放大一档并收色——顶栏 48 / 52（原生 / 玻璃与岛式）、按钮 32×34、胶囊内边 4、组间 12，侧栏行 32 / 字 13 / 键帽 11 / 图标 18，组间 8、固定区与临时区 12、空选中行只留 5% 组色 + 3px 左缘，收起轨 56 → 64（方块 32 / 图标 18）；窄窗阈值按新宽度重测并补了收起态一条阶梯；交通灯随带子下移（y 22 → 29）。
 - 2026-12-02：工具栏搜索框去掉悬停气泡（图标 + 「搜索」+ ⇧⇧ 已经说明它是干什么的）；原型 `bay-toolbar-band-prototype.html` 同步。
-- 2026-12-02：⇧⇧ 连按窗口从 400ms 收紧到 250ms——打大写字母、输入法连按切中英时连按两下不再误开浮层；原型 `bay-search-everywhere-prototype.html` 同步。
+- 2026-12-02：⇧⇧ 连按窗口从 400ms 收紧到 250ms——打大写字母、输入法连按切中英时连按两下不再误开浮层。
 - 2026-12-03：实时态补两处手感——中文强调（`**限制：**硬链接` 现在算加粗）、组字与拖选期间不重建装饰。
 - 2026-12-03：编辑页手感第二批量——拖选只露光标行的标记、`Home` / `End` 夹在当前行、围栏按回车自动补收尾、双击中文按词选。
 - 2026-12-03：编辑页视觉收口（unslop）——三段当前态贴底一道 1.5px 强调线、正文内边距 16/24、右下角「?」26→24px 且去阴影、状态行数字等宽加状态点、标记收放去掉 `font-size` 过渡（那是布局属性，每挪一行都重排）；原型 `bay-editor-feel-prototype.html`。
-- 2026-12-03：帮助与更新日志统一视觉——更新日志不再给每版裹卡片，版本排成与帮助章节同级的 h2（日期与「最新」跟在标题后），版内「新增 / 修复」仍是 h3；原型 `bay-doc-unify-prototype.html`。
-- 2026-12-03：面板在面板区里拖动——抓手是面板头的空白（窄到 24px 也不消失），中间互换、四边停靠；原型 `bay-pane-drag-prototype.html`。
+- 2026-12-03：帮助与更新日志统一视觉——更新日志不再给每版裹卡片，版本排成与帮助章节同级的 h2（日期与「最新」跟在标题后），版内「新增 / 修复」仍是 h3。
+- 2026-12-03：面板在面板区里拖动——抓手是面板头的空白（窄到 24px 也不消失），中间互换、四边停靠。
 - 2026-12-04：帮助与更新日志收成一页的两篇——窗口里至多一块文档页，索引顶上分段控件换篇，问号 / 菜单 / 更新提示不再开第二块；原型 `bay-doc-single-page-prototype.html`。
 - 2026-12-06：工具栏图标大一号、线细一档——图标 19 → 22px、描边 1.3 → 1.05（渲染线宽 1.54 → 1.44px），视图分段图标随之 17 → 20（紧凑档 19）、紧凑档图标 18 → 21；侧栏底部那撮与收起侧栏的图标 18 → 20px；原型 `bay-toolbar-icon-weight-prototype.html`。
