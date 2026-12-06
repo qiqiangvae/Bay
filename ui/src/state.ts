@@ -604,13 +604,16 @@ darkQuery?.addEventListener('change', () => {
 });
 
 /**
- * 侧栏宽度、行高、字号、字体写到 :root 的 CSS 变量上：拖动时只改变量，不重建列表。
+ * 侧栏宽度、行高、字号、字体写到 CSS 变量上：拖动时只改变量，不重建列表。
+ * 侧栏宽度写在侧栏元素自己身上——写到 :root 上，拖动的每一帧都会把全文档的样式重算一遍（只有 .sidebar 用它）。
  * 表头三列宽度不在这里——它只属于拖过的那块面板，由 panes.ts 落到面板元素上。
  */
 export function applySizes(): void {
   const root = document.documentElement.style;
   document.documentElement.dataset.paneBar = store.paneBar;
-  root.setProperty('--sb-w', `${store.sidebarWidth}px`);
+  // 外壳还没起来时退回 :root，别让宽度丢一次。
+  const side = document.querySelector<HTMLElement>('.sidebar');
+  (side?.style ?? root).setProperty('--sb-w', `${store.sidebarWidth}px`);
   root.setProperty('--row-h', `${rowHeight()}px`);
   root.setProperty('--list-fs', `${listFontSize()}px`);
   root.setProperty('--list-fw', `${listFontWeight()}`);

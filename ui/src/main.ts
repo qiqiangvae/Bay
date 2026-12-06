@@ -4918,7 +4918,8 @@ function wireSidebarResize(): void {
     sidebar.classList.add('resizing');
     const move = (ev: PointerEvent) => {
       store.sidebarWidth = clampSidebarWidth(startWidth + (ev.clientX - startX));
-      applySizes();
+      // 只写侧栏自己这一条：applySizes 会把整套尺寸变量重写一遍，拖动时没必要。
+      sidebar.style.setProperty('--sb-w', `${store.sidebarWidth}px`);
     };
     const up = () => {
       handle.classList.remove('on');
