@@ -866,6 +866,9 @@ html.pane-dragging, html.pane-dragging * { cursor: grabbing; }
 .pane.agent .chat { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 10px; padding: 0 12px 12px; }
 .pane.agent .chat > *:first-child { margin-top: 12px; }
 .pane.agent .chat > * { flex: 0 0 auto; }
+/* 滚出屏幕的卡片不参与排版：一次流式重建会强制整块对话重排（WebKit 的量法里这是主要开销），
+   卡片越多越贵。`auto <估高>` 让它记住上次量到的真实高度，滚回来不会跳。 */
+.pane.agent .chat > .trcard { content-visibility: auto; contain-intrinsic-size: auto 420px; }
 
 /* 空态 / 未配置：第一屏说清能做什么，不是一句「说点什么」 */
 .agent-empty { display: flex; flex-direction: column; gap: 6px; }
