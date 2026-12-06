@@ -496,7 +496,7 @@ function scratchToolsHTML(c: ToolbarCtx): string {
   const type = c.page.scratchType ?? 'md';
   const meta = scratchMeta(type);
   const md = scratchMarkdown(type);
-  const saveTip = t('存为文件 ⌘S');
+  const saveTip = t('存为文件');
   const freshTip = t('换一张新便签');
   const save = `<button class="wt" data-wact="scratch-save" aria-label="${esc(t('存为文件'))}" data-tip="${esc(saveTip)}">${I.down}</button>`;
   const fresh = `<button class="wt" data-wact="scratch-fresh" aria-label="${esc(freshTip)}" data-tip="${esc(freshTip)}">${I.filePlus}</button>`;

@@ -4630,7 +4630,7 @@ function editorAction(pageId: string, action: string, anchor: HTMLElement): void
   }
   if (action === 'ed-keys') {
     // 右下角那枚「?」：贴着它开，浮层自己往上翻、处理外部点击与 Esc。
-    showEditorKeys(anchor, scratch ? scratchMarkdown(scratchTypeOf(page)) : isMarkdownName(page.path));
+    showEditorKeys(anchor, scratch ? scratchMarkdown(scratchTypeOf(page)) : isMarkdownName(page.path), scratch);
     return;
   }
   if (action === 'ed-outline') {
@@ -7524,10 +7524,9 @@ function onKeyDown(event: KeyboardEvent): void {
       paintSettingsControls();
       renderStatusBar();
     }
-    // 焦点面板是编辑页时 ⌘S 是存盘；别的页面仍是收起 / 展开侧栏，⌘\ 到处都能收。
+    // 焦点面板是编辑页时 ⌘S 是存盘；别的页面（含便签）仍是收起 / 展开侧栏，⌘\ 到处都能收。
     else if (key === 's') {
       if (pageOf(pageId)?.kind === 'editor') void saveEditor(pageId);
-      else if (pageOf(pageId)?.kind === 'scratch') openScratchSave();
       else toggleRail();
     }
     else if (event.code === 'Backslash') toggleRail();

@@ -174,7 +174,6 @@ const en: Record<string, string | [string, string]> = {
   '便签 ⌥⌘N': 'Scratch ⌥⌘N',
   '换便签类型': 'Change Scratch Type',
   '存为文件': 'Save as File',
-  '存为文件 ⌘S': 'Save as File ⌘S',
   '换一张新便签': 'New Sheet',
   '文件名': 'File Name',
   '默认落在便签旁边那块目录；扩展名跟类型走。名字和位置都确认了才写，存好后这张纸清空。':

@@ -290,7 +290,7 @@ export function paneMenu(c: MenuContext): MenuNode[] {
     const scratch =
       c.page.kind === 'scratch'
         ? [
-            { run: 'scratchSave' as const, label: t('存为文件'), hint: '⌘S', icon: I.down },
+            { run: 'scratchSave' as const, label: t('存为文件'), icon: I.down },
             { run: 'scratchFresh' as const, label: t('换一张新便签'), icon: I.filePlus },
           ]
         : [];
