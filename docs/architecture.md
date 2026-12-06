@@ -52,6 +52,7 @@ Bay 把两者合起来：侧边栏里的每个条目都是一个**页面**，页
 - `docs/prototype/bay-multi-agent-prototype.html`：一条 agent 命令一个进程——两块面板各绑一个 agent（一块在回复、一块空闲）、面板头换绑只影响这一块、同命令两块面板共用进程并排队、会话页那列跟着绑定走、登录只挡缺登录的那块；五个场景 + 明暗两套（配 ADR-0011）。
 - `docs/prototype/bay-agent-tab-notice-prototype.html`：Agent 回完之后在它那枚侧栏标签上留提醒——点的位置三档（行尾 / 图标角标 / 名字后）× 颜色两档（强调色 / 组色）对照，五组色下未读 / 悬浮（× 与点并存）/ 当前三种状态，窄轨里压在图标块右上角、与「固定标签漂走了」那枚角标分占两个角；可点任一行看切回时清点，明暗两套。
 - `docs/prototype/bay-agent-slash-commands-prototype.html`：输入框的斜杠菜单——内置三条（翻译 / 换语言 / 清会话）在前，agent 通过 `available_commands_update` 报的命令与 skill 接在后面；打 `/co` 收窄、名字带 `-` 与 `:` 也算一条、一百多条只铺 9 行并说明还剩多少、选中提成胶囊、agent 一条不报时直说只有三条；五个场景可切。
+- `docs/prototype/bay-agent-text-select-prototype.html`：Agent 对话区与结果面板的只读文字可以拖选复制——改前 / 改后对照（面板头与工具条仍选不中），实时报两块面板里选中的字数，明暗两套。
 - `docs/prototype/bay-doc-panel-prototype.html`：帮助与更新日志面板——两块共用一套静态 markdown 渲染与一个 `doc` 页（左索引 + 正文），同一段 HTML 在文档档（h2 15px）与卡片档（12.5px）并排对照；窄面板下索引自动收起，明暗两套。
 - `docs/prototype/bay-changelog-versions-prototype.html`：更新日志保留最近 5 版——分段式（版本当 h2 段落）与卡片式（每版一卡）并排对照，两边同为 5 版真实说明、按版本倒序列在左索引里，页脚引导去 GitHub Releases；附数据口径（一次 `/releases?per_page=5`，草稿与预发布跳过）。
 - `docs/prototype/bay-doc-unify-prototype.html`：帮助与更新日志统一视觉——去掉每版的卡片，版本排成与帮助章节同级的 h2（日期与「最新」跟在标题后），版内「新增 / 修复」仍是 h3；右侧可切「提案 · 无卡片 / 现状 · 卡片」对照，明暗两套。
@@ -817,7 +818,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 - **清空**：复制粘贴后保留；剪切粘贴成功后清空内部剪贴板，并且在仍是系统剪贴板所有者（`pbCount` 仍等于当前 `changeCount`）时一并清空系统剪贴板——否则再按一次 `⌘V` 会把这批文件又复制一遍。
 - **剪切态**：意图是「剪切」时，这些路径在每块面板里都淡一档（`.row.cut` / `.tile.cut`，按路径判定，与它出现在哪块面板无关）；选中底色不参与变淡。
 - **撤销**：`ui/src/undo.ts` 的 `buildUndo` 由一次**成功**的操作反推一条反向指令，`⌘Z` 或操作完成 toast 上的「撤销」把它当普通 `fs_op` 再跑一遍——复制 → 把目标目录下新建的顶层条目移进废纸篓；移动 → 搬回原目录；重命名 → 改回原名；新建文件夹 / 新建文件（`mkdir` / `makeFile`）→ 移进废纸篓；移到废纸篓 → 用 `op:done.created` 里的落点搬回原目录。栈深 20，撤销本身不入栈，不做重做；反向搬运固定用 `ask`，不跟随设置里的冲突策略（纠错时冲突必须让用户看见）。失败的 op 不进栈，但前端照样按 `created` 刷新目录；`trash` 部分失败时 `created` 是「已经进废纸篓的那几项」，撤销据此能搬回来。
-- **编辑菜单的加速键**：`⌘Z`/`⌘X`/`⌘C`/`⌘V` 先到系统菜单，这四项因此不是系统预置项，而是 `main.rs` 里的自定义项：`dispatch_edit` 按 `AppState.editing` 分派——焦点在文本输入框里就沿响应链执行原生 `undo:` / `cut:` / `copy:` / `paste:`，否则发 `menu:edit` 给前端处理文件。`editing` 由前端在 `focusin` / `focusout` 时用 `set_editing_focus` 上报。
+- **编辑菜单的加速键**：`⌘Z`/`⌘X`/`⌘C`/`⌘V` 先到系统菜单，这四项因此不是系统预置项，而是 `main.rs` 里的自定义项：`dispatch_edit` 按 `AppState.editing` 与 `AppState.text_selection` 分派——焦点在文本输入框里，或者页面上有只读文字的选区且来的是 `⌘C`，就沿响应链执行原生 `undo:` / `cut:` / `copy:` / `paste:`（只读文字只认复制，`⌘V` 仍是粘文件）；其余发 `menu:edit` 给前端处理文件。`editing` 由前端在 `focusin` / `focusout` 时用 `set_editing_focus` 上报，`text_selection` 由 `selectionchange` / `mouseup` 时用 `set_text_selection` 上报。
 
 ### 9.5 重命名
 
@@ -862,7 +863,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 - **手势**：`pointerdown` 记下按在哪个条目上，`pointermove` 超过 4px 才算拖动（所以点击、双击、行内重命名都不受影响）；拖动开始的一刻若该条目不在选中集里，先把它单选。`pointerup` 落在落点上就发 op，`Esc`、窗口失焦、`pointercancel` 都取消。拖动结束后紧跟的那次 click 被吞掉，免得把多选打回单选。
 - **落点**：DOM 上凡是能接的地方都带 `data-drop`，以及 `data-drop-dir` / `data-drop-pane` / `data-drop-trash` 之一。面板空白的 `data-drop-dir` 在 `paintPathbar` 里跟着当前路径更新——原地导航（浮层选中的目录、面包屑、后退前进、侧栏）不重建面板 DOM，属性不能只在渲染时写一次。指针位置用 `elementFromPoint` 加 `closest('[data-drop]')` 命中。`ui/src/drag.ts` 的 `resolveDrop` 决定「是不是落点、移动还是复制」：同目录、自身子树、源面板的空白一律返回 null（不高亮、不报错）；废纸篓固定 `trash`，忽略 `⌥`。
 - **提交**：移动 / 复制 = 一个 `Copy` / `Move`（`destDir` 是落点目录），策略取设置里的「冲突处理」；废纸篓 = `Trash`。所以进度、取消、冲突弹窗、撤销都直接复用。
-- **选择**：拖动开始时给 `<html>` 加 `drag-lock`（`html.drag-lock * { user-select: none !important }`）并清掉已经起头的选区，松手或取消时摘掉。否则从行上按下再往外拖，WebKit 会沿路径把其它行的文字一起框进选区。行与瓦片本身也带 `user-select: none`（输入框除外）。
+- **选择**：拖动开始时给 `<html>` 加 `drag-lock`（`html.drag-lock * { user-select: none !important }`）并清掉已经起头的选区，松手或取消时摘掉。否则从行上按下再往外拖，WebKit 会沿路径把其它行的文字一起框进选区。行与瓦片本身也带 `user-select: none`（输入框与只读文字区除外，后者见 §9.13）。
 - **视觉**：拖影是 `body` 下一个固定定位的块（`pointer-events: none`，不挡命中判定）。**拖单个条目时是它自己的图标**：把源行里的 `.ficon`（`.app` 是系统图标 `<img>`）克隆进一块 40px 的小卡，`⌥` 在右下角出一枚 `+` 角标，落在废纸篓只把卡片描边转危险色、图标本色不动；**多选才是深色胶囊**，文案 `移动 N 项` / `复制 N 项` / `移到废纸篓`，换字时交叉淡入。源条目 45% 透明；落点加 `.drop-hot`（面板是内描边 + 浅底，废纸篓转危险色），颜色过渡只在拖动期间挂上（`html.drag-lock` 作用域），平时不拖慢列表悬停；列表指针距上下边缘 24px 内自动滚 10px。
 - **动效**：拖动相关只用一条缓动与三档时长（`--ease` 与 `--d1/d2`，110 / 160ms）：拿起淡入、落点与落位收尾；搬 / 拷成功的 `created` 行由 `markFreshRows` 打标、`list.ts` 消费，第一次画出来时带 `.enter` 做 2px 上浮淡入。`prefers-reduced-motion: reduce` 下三档归零，FLIP 与幽灵回位直接跳过。
 - **从 Finder 拖入**：`getCurrentWebview().onDragDropEvent` 的 `enter` / `over` / `drop` / `leave` 给物理坐标与绝对路径，除以 `devicePixelRatio` 得到 CSS 坐标后走同一套命中与高亮；`drop` 固定按复制提交。另在窗口上拦掉 `dragover` / `drop` 的默认行为，防止 WebKit 把拖进来的文件当导航。**不用 HTML5 拖放**：Tauri 开着原生拖放处理时 WKWebView 的 drag 事件不可靠，而页内与 OS 两条路各自有一条干净通道。
@@ -915,6 +916,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 - **回完的提醒点**：一轮收尾（`done` 且不是 `cancelled`，或 `error`）时，若那块 Agent 面板不是当前焦点面板（在别的面板区、别的工区、被撑满藏起来都算），它那枚侧栏标签的行尾压一枚强调色圆点、`title` 追加「有新回复」；收起侧栏的窄轨里压在图标块右上角（右下角归「固定标签漂走了」那枚）。切回那枚标签即清：清点在 `renderSidebar` 一处，点标签、切面板区、切工作区、会话页跳转都覆盖到。只是前端内存里的一枚「没看过」，不落 `state.json`、不做计数。
 - **断连**：子进程退出或传输错误时 Rust 清状态并只发 `agent:status{connected:false}`；前端据此把在跑的那一轮补成失败卡片再重泵队列——不补的话那张卡片永远停在「翻译中」，队列也永远堵着（`agentTurn` 不落定就不发下一条）。
 - **队列与卡片**：一次 prompt 一张卡片（`待发 → 流式 → 完成 / 已停止 / 失败`），固定入口的翻译与手打对话共用。批量翻译按顺序喂、一次只发一条（ACP 一次只能跑一个 turn）。卡片按 `requestId` 挂在页面上，`agent:update` 找不到卡片就丢弃（页面重载后的迟到通知）。
+- **只读文字的框选**：对话区（`.pane.agent .chat`）与结果面板正文（`.pane.result .result-body`）放开 `user-select: text`，拖选后 `⌘C` 复制的是文字（走 §9.4 那条 `text_selection` 分派），与卡片底部那枚「复制」整条并存；面板头（agent 选择器、可用状态、撑满 / 关闭）是按钮，不放开。已知天花板：正在流式的那张卡每帧重建一次节点（`patchCardNow`），选中后再发下一条整块对话也会重画（`paintChat`），这两种情况下选区会掉——要保住得把整块重画改成增量打补丁，暂不做。
 - **入口**：工具栏「打开」组的 `Agent` 按钮、行菜单的「翻译」/「翻译到 ▸」、以及把文件拖到 Agent 面板上（落在正文区＝翻译，落在输入框＝引用路径）。翻译受 `translateEnabled` 总开关管，关掉后整项不出现。
 - **翻译**：选中项按扩展名过滤出可翻译的，最多 20 个一批；每个文件发出去的就是一行「翻成 <语言>：<路径>」——规则不在消息里。这一轮**有成品**就把它露出来——与请求从哪个入口发起无关（右键翻译、拖到面板、对话里打一句走同一条路）；正文兜底只认打了 `<dst>` 的译文，普通回答不当成品、也不进结果历史。开的位置按 `compareOpenPlace`，开在当前面板区右侧或单独开一个面板区；用户手动关掉过一次之后，这一场对话不再自动弹。
 - **结果页**：宽度 ≥640 双栏、≥420 堆叠、更窄折叠原文（三档跟着面板走，observer 在面板 DOM 重画后重新绑定）；`↑` / `↓` 逐段、`Esc` 回译文；正文只读，动作只有复制某段原文 / 译文。

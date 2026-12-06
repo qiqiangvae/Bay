@@ -1641,9 +1641,10 @@ kbd { min-width: 34px; padding: 1px 6px; border-radius: 4px; background: var(--c
 .conflict-row code { color: var(--text); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
 
 /* ====== 拖放 ====== */
-/* 只读说明文字（简介抽屉、状态栏、设置页）可以框选、可以 ⌘C 复制；行与磁贴仍旧不可选，
-   否则按住一行往外拖会先选中一屏文字。 */
-.drawer .ibody, .status, .setbody { -webkit-user-select: text; user-select: text; }
+/* 只读说明文字（简介抽屉、状态栏、设置页、Agent 对话区、结果面板）可以框选、可以 ⌘C 复制；
+   行与磁贴仍旧不可选，否则按住一行往外拖会先选中一屏文字。
+   Agent / 结果面板只放开正文那一层：面板头与工具条是按钮，留着选不中。 */
+.drawer .ibody, .status, .setbody, .pane.agent .chat, .pane.result .result-body { -webkit-user-select: text; user-select: text; }
 .row, .tile { -webkit-user-select: none; user-select: none; }
 .row .ren, .tile .ren { -webkit-user-select: text; user-select: text; }
 /* 拖动期间整页锁住选择：从行上按下去往外拖时，WebKit 会顺手把其它行的文字也框进去。 */
