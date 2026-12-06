@@ -27,6 +27,10 @@ const en: Record<string, string | [string, string]> = {
   '{name}：这块面板现在归它跑': '{name}: this pane runs on it',
 
   // agent.ts
+  '放大输入框': 'Enlarge input',
+  '还原输入框': 'Restore input',
+  '放大中：⏎ 连按两次发送': 'Enlarged: press ⏎ twice to send',
+  '再按一次 ⏎ 发送': 'Press ⏎ again to send',
   '当前': 'Current',
   '模型': 'Model',
   '推理': 'Reasoning',

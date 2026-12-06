@@ -91,7 +91,7 @@ describe('输入框的草稿与引用', () => {
     expect(composerOf(PAGE).draft).toBe('总结这两页');
 
     clearComposer(PAGE);
-    expect(composerOf(PAGE)).toEqual({ draft: '', refs: [], command: '', slashOff: false });
+    expect(composerOf(PAGE)).toEqual({ draft: '', refs: [], command: '', slashOff: false, zoom: false });
   });
 });
 
@@ -515,6 +515,30 @@ describe('命令胶囊', () => {
     expect(refsRow).not.toContain('ref cmd');
     expect(html.indexOf('class="cline"')).toBeLessThan(html.indexOf('class="ref cmd"'));
     expect(html.indexOf('class="ref cmd"')).toBeLessThan(html.indexOf('data-composer'));
+  });
+});
+
+describe('输入框放大', () => {
+  beforeEach(() => forgetConversation(PAGE));
+
+  it('放大键常驻，放大态多一个类、换向内的图标和一句连按提示', () => {
+    const plain = agentPaneHTML(PAGE, 'Codex', true, 'live', false, '');
+    expect(plain).toContain('data-zoom');
+    expect(plain).not.toContain('class="composer zoom"');
+    expect(plain).toContain('放大输入框');
+    expect(plain).not.toContain('连按两次');
+
+    composerOf(PAGE).zoom = true;
+    const zoomed = agentPaneHTML(PAGE, 'Codex', true, 'live', false, '');
+    expect(zoomed).toContain('class="composer zoom"');
+    expect(zoomed).toContain('还原输入框');
+    expect(zoomed).toContain('放大中：⏎ 连按两次发送');
+  });
+
+  it('提示位常驻，空着时不占高度：不放大就没有字', () => {
+    const html = agentPaneHTML(PAGE, 'Codex', true, 'live', false, '');
+    expect(html).toContain('data-cfhint');
+    expect(html).toContain('<span class="cfhint" data-cfhint="' + PAGE + '"></span>');
   });
 });
 

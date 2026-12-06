@@ -498,6 +498,8 @@ export type ComposerState = {
   command: string;
   /** 命令表被 Esc 收起过：草稿还留着，敲下一个字再铺开，别让重画面板把它又弹出来。 */
   slashOff: boolean;
+  /** 输入框放大着：只增高输入框本身，面板大小不动；运行态，不落盘。 */
+  zoom: boolean;
 };
 
 const composers = new Map<string, ComposerState>();
@@ -505,7 +507,7 @@ const composers = new Map<string, ComposerState>();
 export function composerOf(pageId: string): ComposerState {
   let state = composers.get(pageId);
   if (!state) {
-    state = { draft: '', refs: [], command: '', slashOff: false };
+    state = { draft: '', refs: [], command: '', slashOff: false, zoom: false };
     composers.set(pageId, state);
   }
   return state;
@@ -1301,17 +1303,115 @@ function composerHTML(pageId: string, state: PaneStatus, running: boolean): stri
   // 提示不占独立一行：生成中要说的「可以继续写、会排队」放进占位文案，空着时自然读得到。
   const hint = composer.command ? commandHint(pageId, composer.command, composer.refs.length > 0) : '';
   const placeholder = running ? t('生成中可以继续写，发送会排队') : hint || t('写指令，拖文件进来当引用…');
+  // 放大键：输入框自己增高，面板不动。放大态常驻一句「连按两次发送」，放大键换成向内的 ⤡。
+  const zoomLabel = composer.zoom ? t('还原输入框') : t('放大输入框');
+  const zoomBtn =
+    `<button class="zoombtn${composer.zoom ? ' on' : ''}" data-zoom="${esc(pageId)}" title="${zoomLabel}" aria-label="${zoomLabel}">` +
+    (composer.zoom ? I.restore : I.max) +
+    `</button>`;
+  const cfhint = composer.zoom ? t('放大中：⏎ 连按两次发送') : '';
   return (
-    `<div class="composer" data-drop data-drop-ref="1">` +
+    `<div class="composer${composer.zoom ? ' zoom' : ''}" data-drop data-drop-ref="1">` +
     (refs ? `<div class="refs">${refs}</div>` : '') +
     // 命令胶囊和正文同一行：胶囊占住开头，参数接着写；正文换行时胶囊停在第一行。
     `<div class="cline">` +
     command +
     `<textarea class="box" data-composer="${esc(pageId)}" rows="1" placeholder="${esc(placeholder)}" autocomplete="off" spellcheck="false">${esc(composer.draft)}</textarea>` +
     `</div>` +
-    `<div class="cfoot">${chips ? `<span class="cfchips">${chips}</span>` : ''}${send}</div>` +
+    `<div class="cfoot">${chips ? `<span class="cfchips">${chips}</span>` : ''}` +
+    `<span class="cfhint" data-cfhint="${esc(pageId)}">${esc(cfhint)}</span>` +
+    zoomBtn +
+    send +
+    `</div>` +
     `</div>`
   );
+}
+
+/** 提示位里那句「放大中：⏎ 连按两次发送」；清掉待确认态时回到这一句。 */
+function composerHintText(pageId: string): string {
+  return composerOf(pageId).zoom ? t('放大中：⏎ 连按两次发送') : '';
+}
+
+function composerCard(pageId: string): HTMLElement | null {
+  return document.querySelector<HTMLElement>(`[data-composer="${pageId}"]`)?.closest<HTMLElement>('.composer') ?? null;
+}
+
+/**
+ * 放大 / 还原输入框：只切状态并就地改这一块（整块重画会把光标和输入法打断）。
+ * 放大态的高度由 CSS 定，textarea 交给 100% 自己滚；还原时按内容重算高度。
+ */
+export function setComposerZoom(pageId: string, zoom: boolean): void {
+  composerOf(pageId).zoom = zoom;
+  const box = document.querySelector<HTMLTextAreaElement>(`[data-composer="${pageId}"]`);
+  const card = composerCard(pageId);
+  if (!box || !card) return;
+  card.classList.toggle('zoom', zoom);
+  const btn = card.querySelector<HTMLElement>('[data-zoom]');
+  if (btn) {
+    const label = zoom ? t('还原输入框') : t('放大输入框');
+    btn.classList.toggle('on', zoom);
+    btn.title = label;
+    btn.setAttribute('aria-label', label);
+    btn.innerHTML = zoom ? I.restore : I.max;
+  }
+  clearComposerArm(pageId);
+  if (zoom) {
+    box.style.height = '';
+  } else {
+    box.style.height = 'auto';
+    box.style.height = `${Math.min(box.scrollHeight, 200)}px`;
+  }
+  box.focus();
+}
+
+const armTimers = new Map<string, number>();
+
+/** 放大态的第一记 ⏎：抖一下发送键、提示「再按一次」，窗口到点自己收回。 */
+export function armComposerSend(pageId: string, windowMs: number): void {
+  const card = composerCard(pageId);
+  if (!card) return;
+  const send = card.querySelector<HTMLButtonElement>('.send');
+  const cfhint = card.querySelector<HTMLElement>('[data-cfhint]');
+  if (send) {
+    send.classList.remove('shake');
+    void send.offsetWidth; // 先摘类再强制回流，连按才能重播抖动
+    send.classList.add('shake');
+  }
+  if (cfhint) {
+    cfhint.classList.add('wait');
+    cfhint.textContent = t('再按一次 ⏎ 发送');
+  }
+  const prev = armTimers.get(pageId);
+  if (prev) clearTimeout(prev);
+  armTimers.set(
+    pageId,
+    window.setTimeout(() => {
+      armTimers.delete(pageId);
+      const cardNow = composerCard(pageId);
+      cardNow?.querySelector<HTMLButtonElement>('.send')?.classList.remove('shake');
+      const hintNow = cardNow?.querySelector<HTMLElement>('[data-cfhint]');
+      if (hintNow) {
+        hintNow.classList.remove('wait');
+        hintNow.textContent = composerHintText(pageId);
+      }
+    }, windowMs),
+  );
+}
+
+/** 收起「等第二下」的外观（发送、打字打断、还原输入框都走这里）。 */
+export function clearComposerArm(pageId: string): void {
+  const timer = armTimers.get(pageId);
+  if (timer) {
+    clearTimeout(timer);
+    armTimers.delete(pageId);
+  }
+  const card = composerCard(pageId);
+  card?.querySelector<HTMLButtonElement>('.send')?.classList.remove('shake');
+  const cfhint = card?.querySelector<HTMLElement>('[data-cfhint]');
+  if (cfhint) {
+    cfhint.classList.remove('wait');
+    cfhint.textContent = composerHintText(pageId);
+  }
 }
 
 /**

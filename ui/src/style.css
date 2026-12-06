@@ -991,6 +991,27 @@ html.pane-dragging, html.pane-dragging * { cursor: grabbing; }
 .pane.agent .composer .send:hover { filter: brightness(1.1); }
 .pane.agent .composer .send[disabled] { background: var(--chip); color: var(--dim); filter: none; }
 .pane.agent .composer .send.stop { background: var(--danger-soft); color: var(--danger); }
+/* 放大态：只把输入框这块撑高（面板大小不动），textarea 占满并自己滚 */
+.pane.agent .composer.zoom { height: 320px; transition: height 0.16s ease; }
+.pane.agent .composer.zoom .cline { flex: 1; min-height: 0; align-items: stretch; }
+.pane.agent .composer.zoom .box { height: 100%; max-height: none; }
+/* 输入框这排的小提示：放大态常驻一句「连按两次」，第一记 ⏎ 之后换成「再按一次」 */
+.pane.agent .cfhint { flex: 1; min-width: 0; font-size: 10.5px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pane.agent .cfhint.wait { color: var(--accent); font-weight: 600; }
+/* 放大键：和发送键同排、在它左侧；放大中是强调色，一眼看出这块现在是放大的 */
+.pane.agent .zoombtn { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; color: var(--dim); cursor: pointer; }
+.pane.agent .zoombtn:hover { background: var(--hover); color: var(--text); }
+.pane.agent .zoombtn.on { background: var(--accent-soft); color: var(--accent); }
+.pane.agent .zoombtn svg { width: 13px; height: 13px; }
+/* 放大态的第一记 ⏎：发送键抖一下——「按到了，但没发出去」 */
+.pane.agent .composer .send.shake { animation: sendShake 0.36s cubic-bezier(0.36, 0.07, 0.19, 0.97); }
+@keyframes sendShake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-3px); }
+  40% { transform: translateX(3px); }
+  60% { transform: translateX(-2px); }
+  80% { transform: translateX(2px); }
+}
 
 
 /* ===== 工具行：一次工具调用一行，点开看产出 ===== */
