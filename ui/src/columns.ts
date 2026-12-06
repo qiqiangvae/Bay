@@ -71,6 +71,16 @@ export function columnEntry(dir: string, name: string): Entry | undefined {
   return columnListing(dir)?.entries.find((entry) => entry.name === name);
 }
 
+/**
+ * 这一行算不算这块面板自己的行。行上带 `data-col-dir` 的是「这个条目在哪个目录里」：
+ * 分栏里它可能是祖先栏的快照（点它是换栏，不是操作这一项）；列表里它就只可能是就地展开的子行，
+ * 而那还是这块面板的行，该按普通行一样选中、打开、改名、拖走、右键。
+ */
+export function ownRow(page: Page, row: { dataset: { colDir?: string } }): boolean {
+  const colDir = row.dataset.colDir;
+  return !colDir || page.mode !== 'columns' || samePath(colDir, page.path);
+}
+
 function colRow(entry: Entry, colDir: string, flags: { link?: boolean; selected?: boolean; cut?: boolean; busy?: string | null }): string {
   const cls = `row${flags.link ? ' link' : ''}${flags.selected ? ' sel' : ''}${flags.cut ? ' cut' : ''}${flags.busy ? ' busy' : ''}`;
   const icon = flags.busy ? '<i class="spin" aria-hidden="true"></i>' : (appIconHTML(entry, 32) ?? fileIcon(entry));

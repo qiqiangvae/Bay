@@ -27,7 +27,7 @@ import * as L from './layout';
 import type { PaneDrop } from './layout';
 import { HEAD_H, entrySelectKey, isDirEntry, listedColumns, markFreshRows, selectedEntries, visibleEntries } from './list';
 import { boxBetween, boxesHit, pickSelection, type Box } from './marquee';
-import { branchDir, columnEntry } from './columns';
+import { branchDir, columnEntry, ownRow } from './columns';
 import {
   commandNodes,
   paneMenu as paneMenuNodes,
@@ -2728,9 +2728,10 @@ function fitRename(input: HTMLInputElement): void {
 function startRename(pageId: string, key: string): void {
   const entry = findEntry(pageId, key);
   const page = pageOf(pageId);
-  // 分栏视图里祖先栏可能有一个同名行：就地重命名只认当前栏那一行。
+  if (!page) return;
+  // 分栏视图里祖先栏可能有一个同名行：只认这块面板自己的那一行（列表里就地展开的子行也算）。
   const rows = document.querySelectorAll<HTMLElement>(`.pane[data-pane="${pageId}"] [data-name="${CSS.escape(key)}"]`);
-  const row = [...rows].find((el) => !el.dataset.colDir || (page && samePath(el.dataset.colDir, page.path)));
+  const row = [...rows].find((el) => ownRow(page, el));
   const label = row?.querySelector<HTMLElement>('.nm, .tname');
   if (!entry || !row || !label) return;
   const input = document.createElement('input');
@@ -5992,7 +5993,7 @@ function updateHover(x: number, y: number): DropPlan | null {
   }
   const plan = resolveDrop(
     hit,
-    { paneId: dragging.pageId, dir: dragging.dir, paths: dragging.paths, staging: dragging.fromStage },
+    { paneId: dragging.pageId, paths: dragging.paths, staging: dragging.fromStage },
     altHeld,
   );
   setDropHover(plan ? el : null);
@@ -6196,7 +6197,7 @@ function wireDrag(): void {
     if (!row || !pageId) return;
     // 分栏视图里左边那些栏是「我走过的上级」的快照，不是当前目录的行：不从这里起拖。
     const rowPage = pageOf(pageId);
-    if (row.dataset.colDir && rowPage && !samePath(row.dataset.colDir, rowPage.path)) {
+    if (rowPage && !ownRow(rowPage, row)) {
       press = null;
       return;
     }
@@ -7015,12 +7016,10 @@ function wireUiEvents(): void {
           setPaneFocus(pageId);
           return;
         }
-        // 列表里子行带 data-col-dir：它是哪个目录里的东西。和分栏一样只认「不是这块面板的目录」——
-        // 列表不拆栏，就地展开与不展开都还是这块面板，选中照旧。
-        const colDir = row.dataset.colDir;
+        // 分栏里点祖先栏的行是「跳到那条分支」；列表里的子行就是这块面板的行，照常选中。
         const page = pageOf(pageId);
-        const branch = page?.mode === 'columns' ? colDir : undefined;
-        if (branch && page && !samePath(branch, page.path)) branchTo(pageId, branch, row.dataset.name);
+        const branch = page && !ownRow(page, row) ? row.dataset.colDir : undefined;
+        if (branch) branchTo(pageId, branch, row.dataset.name);
         else selectEntry(pageId, row.dataset.name, event);
         setPaneFocus(pageId);
       }
@@ -7045,7 +7044,7 @@ function wireUiEvents(): void {
       const pageId = paneIdOf(row);
       // 分栏左栏的项在第一次点击时就把路径换掉了，双击不该再去开已经不在的这一项。
       const page = pageId ? pageOf(pageId) : undefined;
-      if (pageId && page && (!row.dataset.colDir || samePath(row.dataset.colDir, page.path))) {
+      if (pageId && page && ownRow(page, row)) {
         // 这一条是排查「双击没反应」的第一现场：有它、后端没有 open.path.call，说明 IPC 没到。
         const entry = findEntry(pageId, row.dataset.name);
         log.info('ui.open.dblclick', '双击条目', [
@@ -7090,8 +7089,8 @@ function wireUiEvents(): void {
       setPaneFocus(pageId);
       // 分栏左栏的项：右键也是「跳到那条分支」，不拿它当当前目录里的条目开菜单。
       const rowPage = pageOf(pageId);
-      if (row.dataset.colDir && rowPage && !samePath(row.dataset.colDir, rowPage.path)) {
-        branchTo(pageId, row.dataset.colDir, row.dataset.name);
+      if (rowPage && !ownRow(rowPage, row)) {
+        branchTo(pageId, row.dataset.colDir ?? '', row.dataset.name);
         return;
       }
       if (!viewOf(pageId).sel.has(row.dataset.name)) selectEntry(pageId, row.dataset.name, {});
