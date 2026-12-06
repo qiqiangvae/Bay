@@ -140,6 +140,7 @@ export function darkIcon(dark: boolean, theme: ThemeMode): string {
 
 export const ACTIONS: Record<ActionId, ActionDef> = {
   translate: {
+    icon: () => I.translate,
     label: () => t('翻译'),
     menuLabel: (c) =>
       plural(c.translatable, t('翻译'), t('翻译 {n} 个文件', { n: c.translatable })),
@@ -149,7 +150,7 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     label: () => t('复制路径'),
     menuLabel: (c) => plural(c.sel, t('复制路径'), t('复制 {n} 条路径', { n: c.sel })),
     hint: '⌘⇧C',
-    icon: () => I.copy,
+    icon: () => I.copyPath,
     enabled: onDir,
   },
   newFolder: {
@@ -188,6 +189,7 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     enabled: (c) => onDir(c) && c.sel > 0 && c.hasTarget,
   },
   moveTo: {
+    icon: () => I.moveTo,
     label: () => t('移动到另一个面板'),
     menuLabel: () => t('移动到'),
     hint: 'F6',
@@ -195,6 +197,7 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   },
   // 压缩 / 解压只走右键菜单，不进工具栏（低频动作）；落点与重名规则在 Rust 侧统一算。
   compress: {
+    icon: () => I.compress,
     label: () => t('压缩'),
     menuLabel: (c) =>
       c.sel === 1 && c.leadName
@@ -203,6 +206,7 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     enabled: (c) => onDir(c) && c.sel > 0,
   },
   extract: {
+    icon: () => I.extract,
     label: () => t('解压到此处'),
     enabled: (c) => onDir(c) && oneSelected(c) && c.leadIsArchive === true,
   },
@@ -227,7 +231,7 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   },
   toggleDark: { label: (c) => darkLabel(c.dark, c.theme), icon: (c) => darkIcon(c.dark, c.theme), enabled: always },
   sort: { label: () => t('排序'), icon: () => I.sort, enabled: onDir },
-  filter: { label: () => t('过滤'), hint: '/', enabled: (c) => onDir(c) && !c.search },
+  filter: { icon: () => I.filter, label: () => t('过滤'), hint: '/', enabled: (c) => onDir(c) && !c.search },
   inspector: {
     label: (c) => (c.inspector ? t('收起简介') : t('显示简介')),
     hint: '⌘I',
@@ -246,7 +250,7 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   refresh: { label: () => t('刷新'), hint: '⌘R', icon: () => I.rotate, enabled: onDir },
 
   // 多选时没有「一次打开多个」的实现，宁可不给这项，也不只打开其中一个。
-  open: { label: () => t('打开'), hint: '⌘↓', enabled: (c) => onDir(c) && oneSelected(c) },
+  open: { icon: () => I.open, label: () => t('打开'), hint: '⌘↓', enabled: (c) => onDir(c) && oneSelected(c) },
   // 内置编辑面板：一次只开一个文件，目录与非文本类不给这一项。
   editText: {
     label: () => t('用 Bay 编辑'),
@@ -255,26 +259,31 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     enabled: (c) => onDir(c) && oneSelected(c) && c.leadIsText,
   },
   // 多选也能用：同一个应用依次打开每一条。
-  openWith: { label: () => t('打开方式'), enabled: (c) => onDir(c) && c.sel > 0 },
+  openWith: { icon: () => I.apps, label: () => t('打开方式'), enabled: (c) => onDir(c) && c.sel > 0 },
   openNewGroup: {
+    icon: () => I.panelPlus,
     label: () => t('在新面板区中打开'),
     enabled: (c) => onDir(c) && oneSelected(c) && c.leadIsDir,
   },
   openSplitRow: {
+    icon: () => I.splitR,
     label: () => t('在右侧分栏中打开'),
     enabled: (c) => onDir(c) && oneSelected(c) && c.leadIsDir,
   },
   openSplitCol: {
+    icon: () => I.splitD,
     label: () => t('在下方分栏中打开'),
     enabled: (c) => onDir(c) && oneSelected(c) && c.leadIsDir,
   },
   copyFiles: {
+    icon: () => I.copy,
     label: () => t('复制'),
     menuLabel: (c) => plural(c.sel, t('复制'), t('复制 {n} 项', { n: c.sel })),
     hint: '⌘C',
     enabled: (c) => onDir(c) && c.sel > 0,
   },
   cutFiles: {
+    icon: () => I.cut,
     label: () => t('剪切'),
     menuLabel: (c) => plural(c.sel, t('剪切'), t('剪切 {n} 项', { n: c.sel })),
     hint: '⌘X',
@@ -282,54 +291,61 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   },
   // 暂存区：只记路径，不搬文件；不做快捷键，入口是右键菜单与拖进去。
   stageFiles: {
+    icon: () => I.stage,
     label: () => t('存储到暂存区'),
     menuLabel: (c) => plural(c.sel, t('存储到暂存区'), t('存储 {n} 项到暂存区', { n: c.sel })),
     enabled: (c) => onDir(c) && c.sel > 0,
   },
   // 搜索态不是某个目录的视图：粘贴与新建的落点目录不明确，两项都不出现。
   paste: {
+    icon: () => I.paste,
     label: () => t('粘贴'),
     menuLabel: (c) => plural(c.clip, t('粘贴'), t('粘贴 {n} 项', { n: c.clip })),
     hint: '⌘V',
     enabled: (c) => onDir(c) && c.clip > 0 && !c.search,
   },
   copyName: {
+    icon: () => I.copyName,
     label: () => t('复制名称'),
     menuLabel: (c) =>
       plural(c.sel, t('复制名称'), t('复制 {n} 个名称', { n: c.sel })),
     enabled: (c) => onDir(c) && c.sel > 0,
   },
-  pinPath: { label: () => t('固定到侧边栏'), enabled: (c) => onDir(c) && oneSelected(c) && c.leadIsDir },
-  pinPage: { label: () => t('固定到侧边栏'), enabled: (c) => !c.page.pinned },
+  pinPath: { icon: () => I.pin, label: () => t('固定到侧边栏'), enabled: (c) => onDir(c) && oneSelected(c) && c.leadIsDir },
+  pinPage: { icon: () => I.pin, label: () => t('固定到侧边栏'), enabled: (c) => !c.page.pinned },
   // 行菜单固定的是右键那一条：文件夹固定成目录页，文本文件固定成它自己的编辑器；路径已被固定过就不重复给。
   pinLead: {
+    icon: () => I.pin,
     label: () => t('固定到侧边栏'),
     enabled: (c) => oneSelected(c) && (c.leadIsDir || c.leadIsText) && !c.pinTaken,
   },
-  unpinPage: { label: () => t('取消固定'), enabled: (c) => c.page.pinned },
-  renamePin: { label: () => t('重命名'), enabled: (c) => c.page.pinned && (c.page.kind === 'dir' || c.page.kind === 'editor') },
+  unpinPage: { icon: () => I.pinOff, label: () => t('取消固定'), enabled: (c) => c.page.pinned },
+  renamePin: { icon: () => I.pencil, label: () => t('重命名'), enabled: (c) => c.page.pinned && (c.page.kind === 'dir' || c.page.kind === 'editor') },
   // 漂移中的固定标签：当前路径另固定成一枚新标签，这枚自己的身份 / 名称 / 位置都不动。
   // 默认固定标签也一样能用——新建出来的标签不带 origin，不参与默认标签的开关 / 卷同步。
   pinCurrent: {
+    icon: () => I.pin,
     label: () => t('将此路径固定'),
     enabled: (c) => c.page.pinned && onDir(c) && c.page.path !== c.page.pinPath && !c.pinTaken,
   },
-  openTab: { label: (c) => (c.open ? t('切换到这个标签') : t('在新面板区打开')), enabled: always },
-  closeTab: { label: () => t('关闭标签'), hint: '⌘W', enabled: (c) => c.open },
-  single: { label: () => t('单栏'), enabled: (c) => c.panes > 1 },
+  openTab: { icon: () => I.openTab, label: (c) => (c.open ? t('切换到这个标签') : t('在新面板区打开')), enabled: always },
+  closeTab: { icon: () => I.closeTab, label: () => t('关闭标签'), hint: '⌘W', enabled: (c) => c.open },
+  single: { icon: () => I.single, label: () => t('单栏'), enabled: (c) => c.panes > 1 },
   // 内容不再依赖目录：拿不到目录时落欢迎页，所以任何页面上都能新建。
-  newGroup: { label: () => t('新建面板区'), enabled: always },
-  reveal: { label: () => t('在 Finder 中显示'), enabled: (c) => onDir(c) },
+  newGroup: { icon: () => I.panelPlus, label: () => t('新建面板区'), enabled: always },
+  reveal: { icon: () => I.reveal, label: () => t('在 Finder 中显示'), enabled: (c) => onDir(c) },
   // 右键菜单里的终端入口：和工具栏的打开组用同一个默认终端。
   terminal: {
+    icon: () => I.terminal,
     label: (c) => (c.terminal ? t('在「{app}」中打开', { app: c.terminal }) : t('在终端中打开')),
     enabled: (c) => onDir(c) && c.leadIsDir,
   },
-  help: { label: () => t('帮助与快捷键'), enabled: always },
-  changelog: { label: () => t('更新日志'), enabled: always },
+  help: { icon: () => I.help, label: () => t('帮助与快捷键'), enabled: always },
+  changelog: { icon: () => I.sheet, label: () => t('更新日志'), enabled: always },
   // 格式化：Markdown 整理空白与表格，JSON 重排缩进；工具区那枚键两者都有，菜单里按类型叫名字。
   // 预览态是只读的，不给。
   formatDoc: {
+    icon: () => I.wrap,
     label: () => t('格式化'),
     menuLabel: (c) =>
       c.page.kind === 'scratch'
@@ -348,18 +364,21 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   },
   // 面板内字号：编辑 / 预览 / 实时三态共用一个值，只改这一块面板（不写盘）。
   zoomIn: {
+    icon: () => I.zoomIn,
     label: () => t('加大字号'),
     menuLabel: () => t('加大字号'),
     hint: '⌘+',
     enabled: (c) => c.page.kind === 'editor' || c.page.kind === 'scratch',
   },
   zoomOut: {
+    icon: () => I.zoomOut,
     label: () => t('减小字号'),
     menuLabel: () => t('减小字号'),
     hint: '⌘-',
     enabled: (c) => c.page.kind === 'editor' || c.page.kind === 'scratch',
   },
   zoomReset: {
+    icon: () => I.zoomReset,
     label: () => t('字号跟随设置'),
     menuLabel: () => t('字号跟随设置'),
     hint: '⌘0',
@@ -367,13 +386,14 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
   },
   // 演示只对 Markdown 编辑页有意义：铺满 + 放大 + 笔，见 demo.ts。
   demoMode: {
+    icon: () => I.present,
     label: () => t('演示模式'),
     menuLabel: () => t('演示模式…'),
     hint: '⌘⇧P',
     enabled: (c) => c.page.kind === 'editor' && isMarkdownName(c.page.path),
   },
-  viewChoice: { label: () => t('显示方式'), enabled: onDir },
-  sortChoice: { label: () => t('排序方式'), enabled: onDir },
+  viewChoice: { icon: () => I.viewChoice, label: () => t('显示方式'), enabled: onDir },
+  sortChoice: { icon: () => I.sort, label: () => t('排序方式'), enabled: onDir },
 };
 
 export function actionLabel(id: ActionId, c: ActionCtx): string {

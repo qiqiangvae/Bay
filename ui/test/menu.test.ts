@@ -462,3 +462,33 @@ describe('编辑页面板菜单', () => {
     expect(text).toContain('加大字号');
   });
 });
+
+describe('菜单图标', () => {
+  /** 收集没有行首图标的项（含子菜单）：菜单是整列带图标的，缺一枚就一边有一边没有。 */
+  function missing(nodes: MenuNode[], where: string, out: string[] = []): string[] {
+    for (const node of nodes) {
+      if ('sep' in node) continue;
+      if (!node.icon) out.push(`${where}·${node.label}`);
+      if (node.sub) missing(node.sub, where, out);
+    }
+    return out;
+  }
+
+  it('行 / 面板 / 标签 / 工作区菜单每一项都有行首图标', () => {
+    const dir = ctx({ lead: entry('src', 'dir') });
+    const file = ctx({ lead: entry('a.txt'), translatable: 1 });
+    const misses = [
+      ...missing(rowMenu(dir), '行'),
+      ...missing(rowMenu(file), '行'),
+      ...missing(paneMenu(dir), '面板'),
+      ...missing(tabMenu(dir), '标签'),
+      ...missing(workspaceMenu('blue', true), '工作区'),
+    ];
+    expect(misses).toEqual([]);
+  });
+
+  it('显示方式与排序的每个选项也各有一枚', () => {
+    const bits = [...viewItems(page()), ...sortItems(page())];
+    expect(missing(bits, '选项')).toEqual([]);
+  });
+});

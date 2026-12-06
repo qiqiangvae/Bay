@@ -21,6 +21,7 @@ import {
   type FsChanged,
 } from './ipc';
 import { t } from './i18n';
+import { I } from './icons';
 import * as log from './log';
 import * as L from './layout';
 import type { PaneDrop } from './layout';
@@ -3936,7 +3937,7 @@ function openWithItems(pageId: string, lead: string, targets: OpenTarget[]): Men
     act: () => openPathsWith(pageId, lead, target.bundle),
   }));
   if (!items.length) return items;
-  return [...items, { sep: true }, { label: t('其他…'), act: () => void chooseAndOpenWith(pageId, lead) }];
+  return [...items, { sep: true }, { label: t('其他…'), icon: I.more, act: () => void chooseAndOpenWith(pageId, lead) }];
 }
 
 /** 多选时用同一个应用把选中的条目逐个交给它打开。 */
