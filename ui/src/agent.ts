@@ -895,9 +895,8 @@ function trayState(tray: TraySummary): string {
 
 /** 工具区：只有一条就还是那一行；两条以上收进筐，点筐头展开。 */
 function toolsHTML(card: Card): string {
-  const rows = card.tools.map((row) => toolHTML(card.requestId, row)).join('');
   const tray = trayOf(card.tools);
-  if (!tray) return rows;
+  if (!tray) return card.tools.map((row) => toolHTML(card.requestId, row)).join('');
   const open = card.trayOpen;
   const head =
     `<button class="trayhead" data-trayreq="${esc(card.requestId)}" aria-expanded="${open}">` +
@@ -907,10 +906,11 @@ function toolsHTML(card: Card): string {
     trayState(tray) +
     `<span class="ch">${I.chevD}</span>` +
     `</button>`;
-  return (
-    `<div class="tray" data-open="${open ? '1' : '0'}">${head}` +
-    `<div class="traybody"${open ? '' : ' hidden'}>${rows}</div></div>`
-  );
+  // 收着的时候不铺行：几十行、每行一枚图标，流式每重建一次都要白解析一遍（点开才画）。
+  const body = open
+    ? `<div class="traybody">${card.tools.map((row) => toolHTML(card.requestId, row)).join('')}</div>`
+    : '';
+  return `<div class="tray" data-open="${open ? '1' : '0'}">${head}${body}</div>`;
 }
 
 /** 授权卡：卡在对话末尾等一句话，按钮就是 agent 给的那几个选项。 */
@@ -1008,27 +1008,39 @@ export function paintChat(pageId: string): void {
 }
 
 /** 两次重建之间至少隔这么久：一帧重建一次的话，长回答里主线程会被吃满（实测一块 2 万字的卡片一帧要 4~9ms）。 */
-const PATCH_GAP_MS = 50;
+/**
+ * 两次重建之间的间隔：下限就是它，之后跟着上一次重建实际花了多久自适应。
+ * 重建里 WebKit 会把整篇文档的布局算出来（实测大对话里一次几十毫秒），
+ * 按 50ms 一次地重建会把主线程吃满，滚动和拖动就跟着卡。
+ */
+const PATCH_GAP_MIN_MS = 50;
+const PATCH_GAP_MAX_MS = 400;
 const patchRaf = new Set<string>();
 const patchAt = new Map<string, number>();
+const patchGap = new Map<string, number>();
 
 /**
  * 流式只换这一张卡片的正文与读数，不重画整块对话。
- * 一轮回答会来几十上百个增量，所以跟着帧走，但两次重建之间留出间隔；
+ * 一轮回答会来几十上百个增量，所以跟着帧走，但两次重建之间留出间隔，
+ * 并且间隔按上一次的耗时放开：一次重建越贵，下一次拉得越开，给滚动和拖动留出余量；快的时候自己收回 50ms。
  * 冷却里也要把帧排上，尾包不会丢——卡片最终一定是最后收到的样子。
  */
 export function patchCard(requestId: string): void {
   if (patchRaf.has(requestId)) return;
   patchRaf.add(requestId);
   const tick = (): void => {
-    const wait = PATCH_GAP_MS - (performance.now() - (patchAt.get(requestId) ?? 0));
+    const gap = patchGap.get(requestId) ?? PATCH_GAP_MIN_MS;
+    const wait = gap - (performance.now() - (patchAt.get(requestId) ?? 0));
     if (wait > 0) {
       requestAnimationFrame(tick);
       return;
     }
     patchRaf.delete(requestId);
-    patchAt.set(requestId, performance.now());
+    const started = performance.now();
+    patchAt.set(requestId, started);
     patchCardNow(requestId);
+    const cost = performance.now() - started;
+    patchGap.set(requestId, Math.min(PATCH_GAP_MAX_MS, Math.max(PATCH_GAP_MIN_MS, cost * 4)));
   };
   requestAnimationFrame(tick);
 }

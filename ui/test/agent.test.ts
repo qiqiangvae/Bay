@@ -298,7 +298,9 @@ describe('工具筐', () => {
     expect(html).toContain('2 次工具调用');
     expect(html).toContain('读 1 · 运行 1');
     expect(html).toContain('aria-expanded="false"');
-    expect(html).toContain('traybody" hidden');
+    // 收起时不铺行：行是 DOM，流式每重建一次都要白解析一遍。
+    expect(html).not.toContain('class="traybody"');
+    expect(html).not.toContain('data-toolid=');
   });
 
   it('点筐头展开、再点收起；筐里的行照样能各自展开', () => {
@@ -311,13 +313,13 @@ describe('工具筐', () => {
     let html = chatHTML(PAGE);
     expect(html).toContain('aria-expanded="true"');
     expect(html).toContain('data-open="1"');
-    expect(html).not.toContain('traybody" hidden');
+    expect(html).toContain('class="traybody"');
     expect(chatHTML(PAGE)).toContain('data-toolid="c1"');
 
     toggleTray(REQ);
     html = chatHTML(PAGE);
     expect(html).toContain('aria-expanded="false"');
-    expect(html).toContain('traybody" hidden');
+    expect(html).not.toContain('class="traybody"');
   });
 
   it('筐头写正在跑的那条；都停了只在有失败时点名；bay 工具算「交付」', () => {
@@ -325,7 +327,8 @@ describe('工具筐', () => {
     call('c1', '读取 a.md');
     call('c2', '运行 python3 x.py', 'execute', 'in_progress');
     let html = chatHTML(PAGE);
-    expect(html).toContain('执行中');
+    // 筐头点名正在跑的那条（带转圈）；行收着不铺，所以状态字不在 DOM 里。
+    expect(html).toContain('<span class="st"><span class="spin"></span>运行 python3 x.py</span>');
     expect(html).toContain('运行 python3 x.py');
 
     call('c2', '运行 python3 x.py', 'execute', 'completed');
