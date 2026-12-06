@@ -76,6 +76,8 @@ import {
   flushEditor,
   formatDocument,
   insertReferences,
+  insertImageFromPicker,
+  insertTableAtCursor,
   jumpToOutline,
   keepMine,
   loadEditor,
@@ -356,6 +358,7 @@ import {
   isOpen,
   isSoloPage,
   makeAgentPage,
+  makeEditorPage,
   makePage,
   makeWelcomePage,
   makeWorkspace,
@@ -1349,6 +1352,36 @@ function editSelected(pageId: string): void {
 function openInNewGroupAt(path: string): void {
   if (!openPathInNewGroupAction(w(), path, pageDefaults())) return;
   renderAll();
+}
+
+/**
+ * 编辑页里点开一个本地链接：文本进新面板区的编辑页（不动手上这份），目录单开一块，
+ * 其它文件交给系统默认应用。找不到就只提示——链接是正文写的，不替它猜。
+ */
+function openLocalLink(path: string): void {
+  void (async () => {
+    if (!(await ipc.pathExists(path).catch(() => false))) {
+      toast(t('找不到文件：{path}', { path }));
+      return;
+    }
+    if (await ipc.isDir(path).catch(() => false)) {
+      openInNewGroupAt(path);
+      return;
+    }
+    if (canEditText(baseName(path), store.doubleClickEdit, store.doubleClickPatterns)) {
+      // 同一个文件已经开着就切过去，别再新开一块。
+      const shown = w().pages.find((page) => page.kind === 'editor' && page.path === path);
+      if (shown) {
+        openTabAction(w(), shown.id);
+        renderAll();
+        return;
+      }
+      newGroupAction(w(), makeEditorPage(path, defaultEditorMode(path)));
+      renderAll();
+      return;
+    }
+    void ipc.openPath(path).catch((error) => toast(toFsError(error).message));
+  })();
 }
 
 /**
@@ -4527,6 +4560,12 @@ function runMenu(run: MenuRun, arg: string | undefined, pageId: string): void {
       return;
     case 'demoMode':
       toggleDemo(pageId);
+      return;
+    case 'insertImage':
+      void insertImageFromPicker(pageId);
+      return;
+    case 'insertTable':
+      insertTableAtCursor(pageId);
       return;
     case 'scratchSave':
       openScratchSave();
@@ -7920,6 +7959,7 @@ async function boot(): Promise<void> {
   };
   editorHooks.repaint = renderStatusBar;
   editorHooks.toast = toast;
+  editorHooks.openLocalPath = openLocalLink;
   store.rail = store.railStart;
   applySizes();
   applyTheme();

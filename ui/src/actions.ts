@@ -66,6 +66,8 @@ export type ActionId =
   | 'viewChoice'
   | 'sortChoice'
   | 'demoMode'
+  | 'insertImage'
+  | 'insertTable'
   | 'formatDoc'
   | 'zoomIn'
   | 'zoomOut'
@@ -418,6 +420,23 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     menuLabel: () => t('演示模式…'),
     hint: '⌘⇧P',
     enabled: (c) => c.page.kind === 'editor' && isMarkdownName(c.page.path),
+  },
+  // 插入图片 / 表格：只给 Markdown 且不是预览态的面板。图片要有落盘目录（便签没有），
+  // 表格是纯文本，便签也能插。
+  insertImage: {
+    icon: () => I.image,
+    label: () => t('插入图片…'),
+    menuLabel: () => t('插入图片…'),
+    enabled: (c) => c.page.kind === 'editor' && isMarkdownName(c.page.path) && c.page.editorMode !== 'preview',
+  },
+  insertTable: {
+    icon: () => I.table,
+    label: () => t('插入表格'),
+    menuLabel: () => t('插入表格'),
+    enabled: (c) =>
+      c.page.editorMode !== 'preview' &&
+      ((c.page.kind === 'editor' && isMarkdownName(c.page.path)) ||
+        (c.page.kind === 'scratch' && scratchMarkdown(c.page.scratchType ?? 'md'))),
   },
   viewChoice: { icon: () => I.viewChoice, label: () => t('显示方式'), enabled: onDir },
   sortChoice: { icon: () => I.sort, label: () => t('排序方式'), enabled: onDir },

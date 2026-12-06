@@ -260,6 +260,8 @@ export const ipc = {
   /** 编辑页贴图：剪贴板图片 → 同级的隐藏目录，返回相对 md 的路径（`.abc/图.png`）。 */
   savePastedImage: (path: string, data: string, ext: string) =>
     invoke<string>('save_pasted_image', { path, data, ext }),
+  /** 编辑页插图：系统文件面板挑一张图（取消回 null）。路径由前端按文档目录算相对 / 绝对。 */
+  pickImage: () => invoke<string | null>('pick_image'),
   /** 崩溃草稿：正文防抖写一份到应用支持目录，重启后还有得救。 */
   draftWrite: (path: string, text: string) => invoke<void>('draft_write', { path, text }),
   /** 打开文件时问一次有没有草稿；没有 / 读不出来回 null。 */

@@ -62,6 +62,10 @@ const LINE = {
   /** 编辑页：一页纸后面压着一支笔。 */
   doc: G('<path d="M3.2 2.4h6.2l3.2 3.2v7.6H3.2z"/><path d="M9.4 2.4v3.2h3.2"/><path d="M5.2 9.4h3"/>'),
   sheet: G('<rect x="3" y="2.5" width="10" height="11" rx="1.6"/><path d="M5.4 6h5.2M5.4 8.4h5.2M5.4 10.8h3.2"/>'),
+  /** 插入图片：画框里一轮小太阳与一道山脊。 */
+  image: G('<rect x="2" y="3.2" width="12" height="9.6" rx="1.8"/><circle cx="5.7" cy="6.4" r="1"/><path d="M2.7 11.2 6 8.3l2.1 1.9 2.1-1.8 3.1 2.8"/>'),
+  /** 插入表格：外框 + 表头线 + 一条竖线，和「分栏」的三块区分开。 */
+  table: G('<rect x="2" y="3.2" width="12" height="9.6" rx="1.6"/><path d="M2 6.4h12M7.2 6.4v6.4"/>'),
   /** 便签：一张折角的便条，与编辑页的「纸 + 笔」区分开。 */
   sticky: G('<path d="M3.2 2.6h9.6v6.6l-2.9 2.6H3.2z"/><path d="M12.8 9.2H9.9v3"/>'),
   /** 会话：带两行字的对话框，与 Agent 的星芒分开。 */
@@ -203,7 +207,7 @@ export const COLOR_ROLES: [string, IconKey[]][] = [
     'translate', 'slashIcon', 'open', 'cut', 'paste', 'panelPlus', 'single', 'moveTo', 'compress', 'extract',
     'copyName', 'copyPath', 'filter', 'reveal', 'openTab', 'viewChoice', 'sortName', 'sortMtime', 'sortCtime',
     'sortSize', 'sortKind', 'sortExt', 'sortAsc', 'sortDesc', 'zoomIn', 'zoomOut', 'zoomReset', 'link',
-    'pencil', 'undo',
+    'pencil', 'undo', 'image', 'table',
   ]],
   ['create', ['folderPlus', 'filePlus', 'plus']],
   ['danger', ['trash', 'close', 'x', 'pinOff']],

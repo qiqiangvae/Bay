@@ -314,6 +314,7 @@ export function paneMenu(c: MenuContext): MenuNode[] {
     return groups(
       [demo, ...sessions, item('newGroup', c), item('single', c)],
       scratch,
+      [item('insertImage', c), item('insertTable', c)],
       format ? [format] : [],
       zoom,
       [item('closeTab', c)],

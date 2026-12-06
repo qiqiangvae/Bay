@@ -81,6 +81,8 @@ Markdown-only (does not collide with the keys above):
 
 **⌘I** belongs to the editor's “select parent syntax node” (outside the editor it still opens the Inspector), so italic moved to **⇧⌘I**; **⌘1–9** switches pane groups in the window, so headings moved to **⌘⌥1–6**. The **?** button in the editor's bottom-right corner opens this same table.
 
+A few mouse actions worth knowing: in Live and Preview, clicking a task checkbox flips `[ ]` ↔ `[x]` (write it as `- [ ]` / `- [x]` — the list marker is required; Preview stays read-only); the line above a code block reads as a quiet code header — language on the left, **Copy** on the right — and it copies the rendered code without the fences or their indentation; putting the caret inside a block brings both fences and the language back so you can see where the code starts and ends; editing an image reference keeps the image on screen while the source line appears above it; links open with **⌘**-click in Live and a plain click in Preview, `#heading` jumps to that section, local file links open in a new pane group, folders open on their own, and other files go to the system app; right-clicking the text offers cut / copy / paste, bold / italic / link, insert image / table, and format. The outline marks the section you are currently in and follows the caret.
+
 ## Agent pane
 
 An agent pane is bound to a launch command. In one turn it may answer with markdown, call tools that change files (progress shows in the card header), or ask for permission (granted from the card).

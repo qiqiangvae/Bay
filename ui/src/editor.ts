@@ -40,7 +40,7 @@ import { css as cssMode, sCSS as scssMode, less as lessMode } from '@codemirror/
 import { c as cMode, cpp as cppMode, java as javaMode } from '@codemirror/legacy-modes/mode/clike';
 import { html as htmlMode, xml as xmlMode } from '@codemirror/legacy-modes/mode/xml';
 import { tags } from '@lezer/highlight';
-import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
+import { defaultKeymap, history, historyKeymap, indentWithTab, selectAll } from '@codemirror/commands';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
 import { findBar, findHooks, openFind } from './edsearch';
 import { cursorText, flushFailures, zoomFont, type FlushFailure, type SaveOutcome } from './edpolicy';
@@ -50,19 +50,22 @@ import { I } from './icons';
 import { ipc } from './ipc';
 import { markdownDecorations, pointerLineField } from './mddeco';
 import { cjkEmphasis } from './mdcjk';
+import { copyText } from './mdcopy';
 import { holdExtension, holdField, isHeld } from './edhold';
 import { cjkDoubleClick, lineEnd, lineStart, selectToLineEnd, selectToLineStart } from './edgesture';
 import { frontMatterField } from './mdfront';
-import { continueFence, insertLink, setHeading, toggleInline } from './mdedit';
+import { continueFence, headingLevelOf, insertImage, insertLink, insertTable, setHeading, toggleInline } from './mdedit';
 import { forgetImages, isImageFile } from './mdimg';
+import { anchorLine, parseLinkTarget } from './mdlink';
 import { bytesToBase64, imageRef, markdownDest, pastedImage, type PastedImage } from './mdpaste';
+import { showMenu, type MenuEntry } from './menus';
 import { formatMarkdown } from './mdformat';
 import { formatJsonText } from './jsonformat';
 import { charCount, outlineOf } from './mdoutline';
 import { insertRowBelow, tableField } from './mdtables';
 import { paneChromeHTML, paneGripHTML } from './panehead';
 import { store, toFsError, ws } from './state';
-import { defaultEditorMode as modeFor, HIGHLIGHT_LABEL, highlightKind, isJsonName, isMarkdownName, type HighlightKind } from './textfile';
+import { defaultEditorMode as modeFor, HIGHLIGHT_LABEL, highlightKind, isFormattable, isJsonName, isMarkdownName, type HighlightKind } from './textfile';
 import type { EditorMode, Page, ScratchType, TextFile } from './types';
 import {
   flushScratch,
@@ -132,6 +135,8 @@ const draftTimers = new Map<string, number>();
 const outlineOpen = new Set<string>();
 /** 大纲重算防抖：打字时 300ms 内只算最后一次。 */
 const outlineTimers = new Map<string, number>();
+/** 当前节高亮跟着光标 / 滚动走：滚动事件不必每一帧都算。 */
+const outlineActiveTimers = new Map<string, number>();
 
 /** 打开这个文件时该落在哪一态：Markdown 用设置页的默认值，其余文本固定编辑。 */
 export function defaultEditorMode(path: string): EditorMode {
@@ -252,6 +257,8 @@ export function paintEditor(pageId: string): void {
   if (!doc.view) {
     host.replaceChildren();
     doc.view = new EditorView({ state: doc.state, parent: host });
+    // 预览态没有光标，当前节只能跟着滚动算；实时 / 编辑态滚不滚都以光标为准，这里不设条件。
+    doc.view.scrollDOM.addEventListener('scroll', () => scheduleOutlineActive(pageId), { passive: true });
   } else {
     if (doc.view.state !== doc.state) doc.view.setState(doc.state);
     host.replaceChildren(doc.view.dom);
@@ -271,6 +278,27 @@ export function paintEditor(pageId: string): void {
 }
 
 /** 大纲：把当前正文的标题列进右侧浮着的那条窄卡，点一下把光标挪到那一行。 */
+function outlineLine(doc: EditorDoc): number {
+  const view = doc.view;
+  if (!view) return 1;
+  const state = view.state;
+  // 预览态没有光标：按视口最上面那一行算「现在读到哪一节」。
+  if (state.readOnly) {
+    const block = view.lineBlockAtHeight(view.scrollDOM.scrollTop + 1);
+    return state.doc.lineAt(block.from).number;
+  }
+  return state.doc.lineAt(state.selection.main.head).number;
+}
+
+function activeOutlineIndex(items: readonly { line: number }[], line: number): number {
+  let active = -1;
+  for (let index = 0; index < items.length; index += 1) {
+    if (items[index].line + 1 > line) break;
+    active = index;
+  }
+  return active;
+}
+
 function paintOutline(pageId: string): void {
   const pane = document.querySelector<HTMLElement>(`.pane[data-pane="${pageId}"]`);
   const nav = pane?.querySelector<HTMLElement>('.ed-outline');
@@ -285,12 +313,63 @@ function paintOutline(pageId: string): void {
     nav.innerHTML = `<div class="ed-ol-empty">${t('这份文件里没有标题')}</div>`;
     return;
   }
+  const active = activeOutlineIndex(items, outlineLine(doc));
+  nav.dataset.active = String(active);
   nav.innerHTML = items
     .map(
-      (item) =>
-        `<button class="ed-oi l${item.level}" data-pact="ed-outline-line" data-line="${item.line + 1}" title="${esc(item.text)}">${esc(item.text)}</button>`,
+      (item, index) =>
+        `<button class="ed-oi l${item.level}${index === active ? ' on' : ''}" data-pact="ed-outline-line" data-line="${item.line + 1}" title="${esc(item.text)}"${index === active ? ' aria-current="true"' : ''}>${esc(item.text)}</button>`,
     )
     .join('');
+}
+
+/**
+ * 光标 / 滚动挪了：只换高亮，不重解析标题。
+ * 当前项跑出大纲可视区才滚它——只滚大纲这条窄卡，不动正文。
+ */
+function syncOutlineActive(pageId: string): void {
+  if (!outlineOpen.has(pageId)) return;
+  const pane = document.querySelector<HTMLElement>(`.pane[data-pane="${pageId}"]`);
+  const nav = pane?.querySelector<HTMLElement>('.ed-outline');
+  const doc = docs.get(pageId);
+  if (!nav || !doc || doc.loading || doc.block) return;
+  const buttons = [...nav.querySelectorAll<HTMLElement>('.ed-oi')];
+  if (!buttons.length) return;
+  const line = outlineLine(doc);
+  let active = -1;
+  buttons.forEach((button, index) => {
+    if (Number(button.dataset.line) <= line) active = index;
+  });
+  const changed = nav.dataset.active !== String(active);
+  nav.dataset.active = String(active);
+  buttons.forEach((button, index) => {
+    const on = index === active;
+    button.classList.toggle('on', on);
+    if (on) button.setAttribute('aria-current', 'true');
+    else button.removeAttribute('aria-current');
+  });
+  const current = buttons[active];
+  if (!changed || !current) return;
+  const navRect = nav.getBoundingClientRect();
+  const item = current.getBoundingClientRect();
+  if (item.top < navRect.top) nav.scrollTop -= navRect.top - item.top + 4;
+  else if (item.bottom > navRect.bottom) nav.scrollTop += item.bottom - navRect.bottom + 4;
+}
+
+function scheduleOutlineActive(pageId: string): void {
+  if (!outlineOpen.has(pageId)) return;
+  // 只有只读态（预览）才靠滚动决定当前节；编辑 / 实时由光标决定，滚动不改变高亮。
+  const doc = docs.get(pageId);
+  if (!doc?.view?.state.readOnly) return;
+  const running = outlineActiveTimers.get(pageId);
+  if (running) window.clearTimeout(running);
+  outlineActiveTimers.set(
+    pageId,
+    window.setTimeout(() => {
+      outlineActiveTimers.delete(pageId);
+      syncOutlineActive(pageId);
+    }, 80),
+  );
 }
 
 /** 打字时大纲跟着正文变，但不每敲一个字就重算一遍。 */
@@ -818,6 +897,58 @@ async function insertPastedImage(doc: EditorDoc, view: EditorView, image: Pasted
   }
 }
 
+/** 插图路径：文档目录内写相对路径（带 `./`），目录外写绝对路径；带空格按 markdown 的 `<…>` 写。 */
+function imageDest(dir: string, path: string): string {
+  const rel = relativeTo(dir, path);
+  if (rel !== '.' && !rel.startsWith('..')) return markdownDest(rel);
+  return /[\s()<>]/.test(path) ? `<${path}>` : path;
+}
+
+/**
+ * 系统文件面板选一张图，插到光标处：前后是半行文字时补空行让它独占一段，
+ * 插入后地址处于选中状态，改文件名 / 换图直接打字替换。取消就什么都不做。
+ */
+export async function insertImageFromPicker(pageId: string): Promise<void> {
+  const doc = docs.get(pageId);
+  if (!doc?.view || doc.loading || doc.block || doc.state.readOnly || doc.scratch) return;
+  let path: string | null;
+  try {
+    path = await ipc.pickImage();
+  } catch (error) {
+    toast(t('选择图片失败：{msg}', { msg: toFsError(error).message }));
+    return;
+  }
+  if (!path) return;
+  if (!isImageFile(path)) {
+    toast(t('选中的不是图片'));
+    return;
+  }
+  // 面板选图的工夫里可能换了文件 / 关掉了面板。
+  const current = docs.get(pageId);
+  if (current !== doc || !doc.view?.dom.isConnected) return;
+  insertImageAtCursor(pageId, path);
+}
+
+function insertImageAtCursor(pageId: string, path: string): void {
+  const doc = docs.get(pageId);
+  const view = doc?.view;
+  if (!doc || !view) return;
+  const dest = imageDest(doc.scratch ? store.home : dirOf(doc.path), path);
+  view.dispatch(insertImage(view.state, dest, true));
+  view.focus();
+  // 新插的图要按盘上的样子画；同路径的缓存可能来自另一次选择。
+  forgetImages();
+}
+
+/** 面板 ⋯ / 右键菜单的「插入表格」：模板与落点都在 mdedit 里，这里只把命令 dispatch 出去。 */
+export function insertTableAtCursor(pageId: string): void {
+  const doc = docs.get(pageId);
+  const view = doc?.view;
+  if (!doc || !view || doc.state.readOnly) return;
+  view.dispatch(insertTable(view.state));
+  view.focus();
+}
+
 /* ============================== 代码高亮 ============================== */
 
 /**
@@ -922,20 +1053,168 @@ function refUrl(view: EditorView, label: string): string {
   return '';
 }
 
+/** 本地链接按「文档所在目录」解析；便签没有路径，按家目录算（它本来就是随手记的东西）。 */
+function linkBaseDir(doc: EditorDoc): string {
+  return doc.scratch ? store.home : dirOf(doc.path);
+}
+
+/** 点到的链接地址：行内链接读 data 属性，引用式链接现扫定义行。 */
+function hrefAt(view: EditorView, target: EventTarget | null): string {
+  const holder = (target as HTMLElement | null)?.closest<HTMLElement>('[data-md-href], [data-md-ref]');
+  if (!holder) return '';
+  return holder.dataset.mdHref || refUrl(view, holder.dataset.mdRef ?? '');
+}
+
+/** 跳到本文锚点：编辑 / 实时把光标放到标题行，预览只滚过去（不抢选区）。 */
+function jumpToAnchor(view: EditorView, fragment: string): void {
+  const line = anchorLine(view.state.doc.toString(), fragment);
+  if (!line) {
+    toast(t('找不到标题：{text}', { text: fragment }));
+    return;
+  }
+  const pos = view.state.doc.line(line).from;
+  if (view.state.readOnly) view.dispatch({ effects: EditorView.scrollIntoView(pos, { y: 'start' }) });
+  else view.dispatch({ selection: { anchor: pos }, scrollIntoView: true });
+}
+
+/** 一个链接地址的落点：外链交给系统，锚点自己跳，本地路径交给 main 决定开哪儿。 */
+function followLink(doc: EditorDoc, view: EditorView, href: string): void {
+  const target = parseLinkTarget(href, linkBaseDir(doc));
+  if (target.kind === 'external') {
+    void ipc.openUrl(target.url).catch((error) => toast(t('打开链接失败：{msg}', { msg: toFsError(error).message })));
+  } else if (target.kind === 'anchor') {
+    jumpToAnchor(view, target.fragment);
+  } else if (target.kind === 'path') {
+    editorHooks.openLocalPath(target.path);
+  }
+}
+
 /**
  * 点链接：实时态要按住 ⌘（单击留给放光标），预览态整页只读，直接点就开。
- * 只放行 http(s) / mailto —— 与正文渲染器同一口径，别的 scheme 当普通文字。
+ * 只放行 http(s) / mailto / 锚点 / 本地路径——别的 scheme 当普通文字。
  */
-function linkExtension(): Extension {
+function linkExtension(doc: EditorDoc): Extension {
   return EditorView.domEventHandlers({
     mousedown: (event, view) => {
-      const holder = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-md-href], [data-md-ref]');
-      if (!holder) return false;
+      // 右键留给右键菜单：这一下不该顺手打开链接。
+      if (event.button !== 0) return false;
       if (!view.state.readOnly && !event.metaKey && !event.ctrlKey) return false;
-      const url = holder.dataset.mdHref || refUrl(view, holder.dataset.mdRef ?? '');
-      if (!url || !/^(https?:|mailto:)/i.test(url)) return false;
+      const href = hrefAt(view, event.target);
+      if (!href || parseLinkTarget(href, linkBaseDir(doc)).kind === 'none') return false;
       event.preventDefault();
-      void ipc.openUrl(url).catch((error) => toast(t('打开链接失败：{msg}', { msg: toFsError(error).message })));
+      followLink(doc, view, href);
+      return true;
+    },
+  });
+}
+
+/* ============================== 右键菜单 ============================== */
+
+const HEADING_LABEL = ['一级标题', '二级标题', '三级标题', '四级标题', '五级标题', '六级标题'];
+
+/** 标题子菜单：当前级别打勾；点当前级别就是取消（setHeading 的同一个语义）。 */
+function headingItems(view: EditorView): MenuEntry[] {
+  const level = headingLevelOf(view.state);
+  return HEADING_LABEL.map((label, index) => ({
+    label: t(label),
+    check: level === index + 1,
+    act: () => {
+      const spec = setHeading(view.state, index + 1);
+      if (spec) view.dispatch(spec);
+      view.focus();
+    },
+  }));
+}
+
+/** 菜单里的格式命令：算出来就 dispatch，然后把焦点还给正文。 */
+function menuCommand(view: EditorView, make: (state: EditorState) => TransactionSpec | null): void {
+  const spec = make(view.state);
+  if (spec) view.dispatch(spec);
+  view.focus();
+}
+
+/** 剪切 / 复制 / 粘贴走 WebKit 那套 execCommand：WKWebView 里比 Clipboard API 稳。 */
+function menuClipboard(view: EditorView, command: 'cut' | 'copy' | 'paste'): void {
+  view.focus();
+  document.execCommand(command);
+}
+
+/**
+ * 正文右键菜单：基础编辑 + Markdown 格式 + 插入 + 面板动作。
+ * 只列此刻能用的项（与场景菜单同一个约定），预览态只留只读动作。
+ */
+function contextItems(doc: EditorDoc, pageId: string, view: EditorView, href: string): MenuEntry[] {
+  const readOnly = view.state.readOnly;
+  const markdown = isMarkdownName(baseName(doc.path));
+  const items: MenuEntry[] = [];
+  if (!readOnly) items.push({ label: t('剪切'), hint: '⌘X', act: () => menuClipboard(view, 'cut') });
+  items.push({ label: t('复制'), hint: '⌘C', act: () => menuClipboard(view, 'copy') });
+  if (!readOnly) items.push({ label: t('粘贴'), hint: '⌘V', act: () => menuClipboard(view, 'paste') });
+  items.push({ label: t('全选'), hint: '⌘A', act: () => { view.focus(); selectAll(view); } });
+
+  if (href) {
+    items.push({ sep: true });
+    items.push({ label: t('打开链接'), act: () => followLink(doc, view, href) });
+    items.push({
+      label: t('复制链接地址'),
+      act: () => {
+        if (!copyText(href)) toast(t('复制失败'));
+        view.focus();
+      },
+    });
+  }
+
+  if (!readOnly) {
+    if (markdown) {
+      items.push({ sep: true });
+      items.push({ label: t('粗体'), hint: '⌘B', act: () => menuCommand(view, (state) => toggleInline(state, '**')) });
+      items.push({ label: t('斜体'), hint: '⇧⌘I', act: () => menuCommand(view, (state) => toggleInline(state, '*')) });
+      items.push({ label: t('链接'), hint: '⌘K', act: () => menuCommand(view, insertLink) });
+      items.push({ label: t('标题'), sub: headingItems(view) });
+    }
+    const insertable: MenuEntry[] = [];
+    if (markdown && !doc.scratch) insertable.push({ label: t('插入图片…'), act: () => void insertImageFromPicker(pageId) });
+    if (markdown) insertable.push({ label: t('插入表格'), act: () => insertTableAtCursor(pageId) });
+    if (insertable.length) {
+      items.push({ sep: true }, ...insertable);
+    }
+    if (isFormattable(baseName(doc.path))) {
+      items.push({ sep: true });
+      items.push({
+        label: isJsonName(baseName(doc.path)) ? t('格式化 JSON') : t('格式化 Markdown'),
+        act: () => formatDocument(pageId, doc.path),
+      });
+    }
+  }
+
+  if (!doc.scratch) {
+    items.push({ sep: true });
+    items.push({
+      label: t('在 Finder 中显示'),
+      act: () => void ipc.reveal(doc.path).catch((error) => toast(toFsError(error).message)),
+    });
+  }
+  return items;
+}
+
+/**
+ * 右键：先按落点收一下选区（点在选区里就保留，点在选区外把光标挪过去），再开菜单。
+ * 表格单元格有自己的 contextmenu（stopPropagation），不会走到这里叠两层。
+ *
+ * `stopPropagation` 是必须的：main 在 document 上有一个全窗口的 contextmenu 接管，
+ * 看见菜单开着、指针又在菜单外就会 closeMenu——不挡住的话，这张菜单刚开就被它收掉。
+ */
+function editorContextMenu(doc: EditorDoc, pageId: string): Extension {
+  return EditorView.domEventHandlers({
+    contextmenu: (event, view) => {
+      const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
+      if (pos === null) return false;
+      event.stopPropagation();
+      const main = view.state.selection.main;
+      if (main.empty || pos < main.from || pos > main.to) {
+        view.dispatch({ selection: { anchor: pos } });
+      }
+      showMenu(event.clientX, event.clientY, contextItems(doc, pageId, view, hrefAt(view, event.target)));
       return true;
     },
   });
@@ -997,6 +1276,7 @@ function extensionsFor(doc: EditorDoc, pageId: string): Extension[] {
         scheduleDraft(pageId);
         scheduleOutline(pageId);
       }
+      if (update.selectionSet) syncOutlineActive(pageId);
       repaintStatus();
     }),
     // 文件里的 ⌘F 是「在这个文件里找」，不是过滤面板的列表；⌥⌘F 连替换行一起展开。
@@ -1015,7 +1295,8 @@ function extensionsFor(doc: EditorDoc, pageId: string): Extension[] {
     // 参考线的列宽读的是 indentUnit 的默认值（2 空格），正好跟「格式化」的口径一致，不用再钉一遍。
     indentOnInput(),
     languageOf(baseName(doc.path)),
-    linkExtension(),
+    linkExtension(doc),
+    editorContextMenu(doc, pageId),
     ...(isMarkdownName(baseName(doc.path)) && !doc.scratch ? [pasteImageExtension(doc)] : []),
     ...(doc.scratch && isMarkdownName(baseName(doc.path)) ? [scratchPasteGuard()] : []),
     modeOf.of(modeExtension(doc)),
@@ -1107,6 +1388,9 @@ export function destroyEditor(pageId: string): void {
   const outline = outlineTimers.get(pageId);
   if (outline) window.clearTimeout(outline);
   outlineTimers.delete(pageId);
+  const active = outlineActiveTimers.get(pageId);
+  if (active) window.clearTimeout(active);
+  outlineActiveTimers.delete(pageId);
   outlineOpen.delete(pageId);
   if (!doc.scratch) releaseWatch(doc.path);
   doc.view?.destroy();
@@ -1261,6 +1545,8 @@ export function setEditorMode(pageId: string, mode: EditorMode): void {
   const host = hostOf(pageId);
   host?.classList.toggle('mono', mode === 'edit');
   host?.classList.toggle('readonly', mode === 'preview');
+  // 换态会换掉代码头 / 勾选框那套装饰；大纲的当前节也按新态重算（预览态改看视口）。
+  if (outlineOpen.has(pageId)) paintOutline(pageId);
   repaintStatus();
 }
 
@@ -1537,6 +1823,11 @@ export function editorStatus(page: Page): string {
 export const editorHooks = {
   repaint: () => {},
   toast: (_text: string) => {},
+  /**
+   * 本地链接的落点：编辑页只负责解析出路径，开在哪个面板区 / 交给哪个系统应用由 main 决定。
+   * 默认空实现——单测 / 无主程序时不会把 IPC 拖进来。
+   */
+  openLocalPath: (_path: string) => {},
 };
 
 function repaintStatus(): void {

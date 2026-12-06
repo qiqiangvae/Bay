@@ -721,6 +721,18 @@ pub fn choose_app(app: AppHandle) -> Result<Option<apps::ExternalApp>, FsError> 
     result
 }
 
+/// 编辑页插图：系统文件面板挑一个文件，取消时返回 null。
+#[tauri::command]
+pub fn pick_image(app: AppHandle) -> Result<Option<String>, FsError> {
+    let result = apps::choose_image(&app);
+    match &result {
+        Ok(Some(path)) => log::info("image.pick", "已选", &[("path", &log::redact_path(path))]),
+        Ok(None) => log::info("image.pick", "用户取消", &[]),
+        Err(err) => log_err("image.pick", err),
+    }
+    result
+}
+
 /// 空格预览：调系统 Quick Look 面板，同一时刻只留一个。
 #[tauri::command]
 pub fn preview_file(app: State<'_, AppState>, path: String) -> Result<(), FsError> {

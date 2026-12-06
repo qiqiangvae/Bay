@@ -1,0 +1,697 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · Markdown 编辑手感六项（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{min-height:100%}
+body{
+  margin:0;padding:18px 22px 48px;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:#fff;-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1200px 700px at 8% 4%,#26332d 0%,transparent 58%),
+    radial-gradient(900px 600px at 94% 96%,#222c33 0%,transparent 62%),
+    linear-gradient(155deg,#101418,#1b2126 55%,#14181c);
+}
+/* 令牌抄 ui/src/style.css */
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --list:#fff; --float:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#1f8f81; --danger:#d70015;
+  --chip:rgba(0,0,0,.055); --accent-soft:rgba(31,143,129,.13); --accent-sel:#1f8f81;
+  --code-bg:rgba(0,0,0,.045); --syn-mark:rgba(0,0,0,.34); --syn-link:#0b6a92;
+  --ok:#1c7a45; --sh-pop:0 12px 30px rgba(0,0,0,.16),0 2px 8px rgba(0,0,0,.08);
+  --rim:rgba(0,0,0,.12); --sh-toast:0 10px 26px rgba(0,0,0,.18);
+  --ease:cubic-bezier(.2,.9,.3,1); --d1:110ms; --d2:160ms;
+  --shadow:0 24px 60px rgba(0,0,0,.42),0 0 0 .5px rgba(0,0,0,.28);
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --list:#1f1f21; --float:#2e2e30;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#3fb6a8; --danger:#ff6961;
+  --chip:rgba(255,255,255,.09); --accent-soft:rgba(63,182,168,.2); --accent-sel:#2f7d74;
+  --code-bg:rgba(255,255,255,.07); --syn-mark:rgba(255,255,255,.34); --syn-link:#63b6dd;
+  --ok:#5fce93; --sh-pop:0 14px 34px rgba(0,0,0,.5),0 2px 8px rgba(0,0,0,.3);
+  --rim:rgba(255,255,255,.14); --sh-toast:0 12px 30px rgba(0,0,0,.5);
+  --shadow:0 30px 70px rgba(0,0,0,.6),0 0 0 .5px rgba(255,255,255,.14);
+}
+h1{color:#fff;font-size:15px;font-weight:600;margin:0 0 4px}
+.sub{color:rgba(255,255,255,.62);font-size:12px;margin:0 0 16px;line-height:1.8;max-width:84ch}
+.sub b{color:#fff;font-weight:600}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 20px}
+.tb{border:0.5px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#fff;
+  font:inherit;font-size:11.5px;padding:4px 10px;border-radius:6px;cursor:pointer}
+.tb:hover{background:rgba(255,255,255,.16)}
+.tb[aria-pressed=true]{background:rgba(63,182,168,.26);border-color:rgba(63,182,168,.5)}
+
+.sech{color:#fff;font-size:12px;font-weight:600;letter-spacing:.2px;margin:26px 0 10px;display:flex;align-items:baseline;gap:8px}
+.sech .n{color:rgba(255,255,255,.4);font-variant-numeric:tabular-nums}
+.sech .tag{font-size:10.5px;font-weight:400;color:rgba(255,255,255,.5);background:rgba(255,255,255,.08);border-radius:5px;padding:1px 7px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(430px,1fr));gap:16px;align-items:start}
+.card{background:var(--bg);border-radius:12px;box-shadow:var(--shadow);overflow:hidden;display:flex;flex-direction:column;min-height:0}
+.card>h3{margin:0;padding:9px 12px;font-size:11.5px;font-weight:600;color:var(--dim);
+  background:var(--bg-head);border-bottom:0.5px solid var(--line);display:flex;align-items:center;gap:8px}
+.card>h3 .tag{font-size:10.5px;font-weight:400;color:var(--dim);background:var(--chip);border-radius:5px;padding:1px 6px}
+.card>h3 .tag.accent{color:var(--accent);background:var(--accent-soft)}
+.cap{color:rgba(255,255,255,.5);font-size:11.5px;margin:8px 2px 0;line-height:1.75}
+.cap b{color:rgba(255,255,255,.8);font-weight:600}
+
+/* ---- 面板骨架 ---- */
+.pane{display:flex;flex-direction:column;min-height:0;background:var(--bg)}
+.pbar{display:flex;align-items:center;gap:6px;padding:0 10px;height:36px;border-bottom:0.5px solid var(--line);background:var(--bg-head)}
+.crumb{color:var(--dim);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crumb.cur{color:var(--text)}
+.sep{color:var(--dim);opacity:.5}
+.tools{margin-left:auto;display:flex;align-items:center;gap:6px;flex:none}
+.pb{height:24px;padding:0 8px;border:0.5px solid var(--line);background:var(--list);color:var(--text);
+  font:inherit;font-size:11px;border-radius:5px;cursor:default}
+.seg{display:flex;gap:1px;flex:none;padding:1px;border-radius:7px;background:transparent;box-shadow:inset 0 0 0 .5px var(--line)}
+.seg button{position:relative;height:21px;min-width:0;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--text);font:inherit;font-size:11.5px;cursor:default}
+.seg button.on{background:var(--chip);font-weight:500}
+.seg button.on::after{content:"";position:absolute;left:6px;right:6px;bottom:1px;height:1.5px;border-radius:1px;background:var(--accent)}
+.host{position:relative;display:flex;flex:1;min-height:0}
+.body{flex:1;padding:16px 24px 28px;overflow:auto}
+.md{max-width:760px;font-size:13px;line-height:1.75;color:var(--text)}
+.md h1{font-size:21px;line-height:1.4;font-weight:650;letter-spacing:-.2px;margin:0 0 8px;color:var(--text)}
+.md h2{font-size:17px;line-height:1.45;font-weight:650;margin:18px 0 6px;color:var(--text)}
+.md p{margin:0 0 10px}
+.md strong{font-weight:650}
+.md .code{background:var(--code-bg);border-radius:4px;padding:1px 5px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+.md .link{color:var(--syn-link);text-decoration:none;border-bottom:0.5px solid color-mix(in srgb,var(--syn-link) 40%,transparent);cursor:pointer}
+.md .link:hover{border-bottom-color:currentColor}
+.md .link.local{border-bottom-style:dashed;border-bottom-color:color-mix(in srgb,var(--syn-link) 34%,transparent)}
+.md .anchor{color:var(--syn-link);text-decoration:none;border-bottom:0.5px dashed color-mix(in srgb,var(--syn-link) 34%,transparent);cursor:pointer}
+.md ul{margin:0 0 10px;padding-left:22px}
+.md li{margin:3px 0}
+.md li.task{list-style:none;position:relative;padding-left:2px}
+.md li.task .box{position:absolute;left:-21px;top:4px;width:14px;height:14px;border-radius:3.5px;border:0.5px solid var(--line);background:var(--list);cursor:pointer}
+.md li.task .box:hover{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.md li.task .box.done{border-color:var(--accent);background:var(--accent)}
+.md li.task .box.done::after{content:"";position:absolute;left:4px;top:1px;width:5px;height:9px;border-right:1.6px solid #fff;border-bottom:1.6px solid #fff;transform:rotate(42deg)}
+.md li.task .box.off{cursor:default}
+.md li.task .box.off:hover{border-color:var(--line);box-shadow:none}
+.md .quote{border-left:2.5px solid var(--line);color:var(--dim);padding:2px 0 2px 10px;margin:0 0 12px}
+.md table{border-collapse:collapse;width:100%;margin:6px 0 14px;font-size:12.5px}
+.md th,.md td{border:0.5px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+.md th{background:var(--bg-head);font-weight:600;color:var(--dim);font-size:11.5px}
+.md .mk{color:var(--syn-mark);font-family:ui-monospace,Menlo,monospace;font-size:12px}
+
+/* ---- 源码条（演示点击改了哪几个字节）---- */
+.src{margin:0;padding:9px 12px;border-top:0.5px solid var(--line);background:var(--bg-head);color:var(--dim);
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;line-height:1.7;white-space:pre-wrap}
+.src .hit{color:var(--accent);font-weight:600}
+
+/* ---- 代码块 ---- */
+.codeblock{margin:8px 0 14px;border:0.5px solid var(--line);border-radius:8px;overflow:hidden;background:var(--code-bg)}
+.codehead{display:flex;align-items:center;gap:8px;height:24px;padding:0 8px 0 10px;border-bottom:0.5px solid var(--line);color:var(--dim);font-size:10.5px;letter-spacing:.2px}
+.codehead .lang{font-family:ui-monospace,Menlo,monospace}
+.codehead .copy{margin-left:auto;border:0;background:transparent;color:var(--dim);font:inherit;font-size:10.5px;padding:1px 6px;border-radius:4px;cursor:pointer;opacity:.7}
+.codeblock:hover .copy,.codehead .copy:focus-visible{opacity:1}
+.codehead .copy:hover{color:var(--accent);background:var(--accent-soft)}
+.codeblock pre{margin:0;padding:9px 12px;overflow:auto;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;line-height:1.65;color:var(--text)}
+.codeblock pre .k{color:#9b5b20}
+html[data-theme=dark] .codeblock pre .k{color:#e0a45a}
+.codeblock pre .s{color:#1c7a45}
+html[data-theme=dark] .codeblock pre .s{color:#7fd39a}
+.codelist{margin:8px 0 0;padding-left:22px}
+.codelist li{margin:2px 0}
+.codelist .codeblock{margin:4px 0 6px}
+
+/* ---- 大纲 ---- */
+.olwrap{display:flex;flex:1;min-height:0}
+.olmain{flex:1;min-width:0;padding:16px 20px;overflow:auto}
+.olnav{flex:none;width:186px;border-left:0.5px solid var(--line);padding:10px 8px;overflow:auto;background:var(--bg)}
+.olh{font-size:10.5px;font-weight:600;color:var(--dim);letter-spacing:.2px;padding:2px 8px 8px}
+.olitem{display:block;width:100%;text-align:left;border:0;background:transparent;color:var(--dim);font:inherit;font-size:11.5px;
+  line-height:1.5;padding:4px 8px;border-radius:5px;cursor:pointer;position:relative;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.olitem.l2{padding-left:20px}
+.olitem.l3{padding-left:32px}
+.olitem:hover{background:var(--hover);color:var(--text)}
+.olitem.on{color:var(--accent);font-weight:600;background:var(--accent-soft)}
+.olitem.on::before{content:"";position:absolute;left:0;top:4px;bottom:4px;width:2px;border-radius:1px;background:var(--accent)}
+
+/* ---- 菜单 ---- */
+.menu{position:absolute;z-index:40;min-width:206px;max-width:340px;padding:4px;border-radius:8px;background:var(--float);
+  box-shadow:var(--sh-pop),0 0 0 0.5px var(--rim);animation:menuIn var(--d2) var(--ease);transform-origin:0 0}
+@keyframes menuIn{from{opacity:0;transform:scale(.965)}}
+.mi{display:flex;align-items:center;gap:7px;height:25px;padding:0 8px;border-radius:5px;font-size:12.5px;color:var(--text);white-space:nowrap;cursor:default}
+.mi:hover,.mi[data-focus]{background:var(--accent-sel);color:#fff}
+.mi .ck{flex:none;width:10px;font-size:11px;text-align:center}
+.mi .mic{flex:none;display:flex;align-items:center;justify-content:center;width:16px;height:16px;color:var(--dim)}
+.mi:hover .mic,.mi[data-focus] .mic{color:#fff}
+.mi .lb{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.mi .hint{flex:none;margin-left:auto;padding-left:18px;color:var(--dim);font-size:11px}
+.mi:hover .hint,.mi[data-focus] .hint{color:rgba(255,255,255,.9)}
+.mi .arrow{flex:none;padding-left:1px;color:var(--dim);font-size:11px}
+.mi:hover .arrow,.mi[data-focus] .arrow{color:rgba(255,255,255,.9)}
+.msep{height:0.5px;margin:4px 6px;background:var(--line)}
+.menu .mh{padding:5px 8px 8px;font-size:10.5px;font-weight:600;letter-spacing:.2px;color:var(--dim)}
+
+/* ---- 右键演示区 ---- */
+.rz{position:relative;min-height:210px;padding:16px 20px;cursor:default}
+.rz .rzline{margin:0 0 9px;line-height:1.8}
+.rz .sel{background:color-mix(in srgb,var(--accent) 24%,transparent);border-radius:3px}
+.hintline{color:var(--dim);font-size:11px;margin-top:14px}
+.menuzone{position:fixed;inset:0;z-index:39;display:none}
+.menuzone.on{display:block}
+
+/* ---- 小提示 / toast ---- */
+.tip{display:inline-flex;align-items:center;gap:5px;padding:1px 6px;border-radius:4px;background:var(--chip);color:var(--dim);font-size:10.5px}
+.toast{position:fixed;left:50%;bottom:40px;transform:translateX(-50%) translateY(6px);display:flex;align-items:center;gap:10px;
+  padding:6px 12px;border-radius:8px;background:var(--float);color:var(--text);font-size:12px;opacity:0;transition:opacity var(--d1) var(--ease),transform var(--d1) var(--ease);
+  pointer-events:none;z-index:95;box-shadow:var(--sh-toast),0 0 0 0.5px var(--rim);max-width:70vw}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0);transition:opacity var(--d2) var(--ease),transform var(--d2) var(--ease)}
+.statebar{display:flex;gap:6px;align-items:center;padding:8px 10px;border-top:0.5px solid var(--line);background:var(--bg-head)}
+.statebar .lbl{color:var(--dim);font-size:10.5px;margin-right:2px}
+.statebar button{height:21px;padding:0 8px;border:0.5px solid var(--line);border-radius:5px;background:var(--list);color:var(--text);font:inherit;font-size:11px;cursor:pointer}
+.statebar button[aria-pressed=true]{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 40%,transparent);color:var(--accent);font-weight:600}
+.caret{display:inline-block;width:1.5px;height:15px;background:var(--accent);vertical-align:-2px;animation:blink 1.1s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+.note{border-top:0.5px solid var(--line);padding:10px 12px;background:var(--bg-head);color:var(--dim);font-size:11.5px;line-height:1.7}
+.note b{color:var(--text);font-weight:600}
+.note .row{display:flex;gap:8px;margin-top:6px}
+.note .row:first-child{margin-top:0}
+.note .n{flex:none;width:16px;height:16px;border-radius:8px;background:var(--chip);color:var(--text);font-size:10.5px;display:grid;place-items:center;margin-top:2px}
+.kbd{border:0.5px solid var(--line);background:var(--chip);border-radius:4px;padding:0 5px;font-size:10.5px;color:var(--text);white-space:nowrap}
+@media (max-width:920px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<h1>Bay · Markdown 编辑手感六项（PROTOTYPE）</h1>
+<p class="sub">
+  这一轮只做<b>已经在 live / preview 里渲染出来、但还不能用</b>的那层交互，外加两个入口和一处导航高亮：任务勾选、代码块复制、本地链接、插入图片 / 表格、大纲当前节、编辑器右键菜单。
+  底层三态、标记露出、持久化都不动；不引渲染库（公式 / 图表 / HTML→MD 留到下一轮）。
+  下面每个演示都可点；右下角的状态栏能切换 live / preview 的地方会写明。
+</p>
+<div class="bar">
+  <button class="tb" id="theme">切到暗色</button>
+  <button class="tb" id="reset">重放点按效果</button>
+</div>
+
+<!-- ============================================================ 1 -->
+<h2 class="sech"><span class="n">01</span>任务勾选 <span class="tag">只改一处源码，⌘Z 一步撤回</span></h2>
+<div class="grid">
+  <div class="card">
+    <h3>实时态 <span class="tag accent">可点</span></h3>
+    <div class="pane">
+      <div class="pbar"><span class="crumb">~/笔记</span><span class="sep">›</span><span class="crumb cur">周报.md</span>
+        <div class="tools"><span class="seg"><button>编辑</button><button>预览</button><button class="on">实时</button></span></div>
+      </div>
+      <div class="host"><div class="body"><div class="md">
+        <h1>第 48 周</h1>
+        <ul id="tasklist">
+          <li class="task"><span class="box done" role="checkbox" aria-checked="true" tabindex="0" data-line="4"></span>忽略引擎换成 ripgrep 那套</li>
+          <li class="task"><span class="box" role="checkbox" aria-checked="false" tabindex="0" data-line="5"></span>搜索浮层的连按窗口收到 250ms</li>
+          <li class="task"><span class="box" role="checkbox" aria-checked="false" tabindex="0" data-line="6"></span>补一页过滤规则说明</li>
+        </ul>
+        <p>勾选框就是正文里的 <span class="code">[ ]</span>：点一下只改这一颗，光标不动，<span class="kbd">⌘Z</span> 只退这一步。</p>
+        <div class="quote">预览态整页只读：方框还是方框，不接点击，也不写盘。</div>
+      </div></div></div>
+      <pre class="src" id="tasksrc">- [x] 忽略引擎换成 ripgrep 那套
+- [ ] 搜索浮层的连按窗口收到 250ms
+- [ ] 补一页过滤规则说明</pre>
+    </div>
+    <div class="note">
+      <div class="row"><span class="n">1</span><span><b>只换控件，不改行</b>：方框替掉 <span class="code">[ ]</span> 三个字符；点它 dispatch 一个 replace，把 <span class="code">[ ]</span> 写成 <span class="code">[x]</span>（或反过来），其它字节不动。</span></div>
+      <div class="row"><span class="n">2</span><span><b>焦点留在正文</b>：按下时 <span class="code">preventDefault</span>，不抢选区、不移动光标；悬停只给一圈淡强调色，不弹提示。</span></div>
+      <div class="row"><span class="n">3</span><span><b>编辑态不换</b>：源码态照旧显示 <span class="code">- [ ]</span>，与现在一致。</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>预览态 <span class="tag">保持只读</span></h3>
+    <div class="pane">
+      <div class="pbar"><span class="crumb">~/笔记</span><span class="sep">›</span><span class="crumb cur">周报.md</span>
+        <div class="tools"><span class="seg"><button>编辑</button><button class="on">预览</button><button>实时</button></span></div>
+      </div>
+      <div class="host"><div class="body"><div class="md">
+        <h1>第 48 周</h1>
+        <ul>
+          <li class="task"><span class="box done off" aria-hidden="true"></span>忽略引擎换成 ripgrep 那套</li>
+          <li class="task"><span class="box off" aria-hidden="true"></span>搜索浮层的连按窗口收到 250ms</li>
+          <li class="task"><span class="box off" aria-hidden="true"></span>补一页过滤规则说明</li>
+        </ul>
+        <p>预览态不写正文：这一页按现有的 <span class="code">readOnly</span> 契约，勾选框停用、没有悬停反馈。</p>
+      </div></div></div>
+    </div>
+    <div class="note">
+      <div class="row"><span class="n">1</span><span>solomd 预览态也可勾选；Bay 的预览是「点不进编辑」的只读态，这次不为它破例。要改状态就切到实时，或回源码。</span></div>
+      <div class="row"><span class="n">2</span><span>方框在预览里连 <span class="code">cursor</span> 都不换，悬停无反馈，避免让人以为能点。</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ 2 -->
+<h2 class="sech"><span class="n">02</span>代码块复制 <span class="tag">围栏那一行变成安静的代码头</span></h2>
+<div class="grid">
+  <div class="card">
+    <h3>实时 / 预览：右端一枚复制 <span class="tag accent">可点</span></h3>
+    <div class="pane">
+      <div class="pbar"><span class="crumb">~/笔记</span><span class="sep">›</span><span class="crumb cur">周报.md</span>
+        <div class="tools"><span class="seg"><button>编辑</button><button>预览</button><button class="on">实时</button></span></div>
+      </div>
+      <div class="host"><div class="body"><div class="md">
+        <p>围栏那两行现在只是把字藏了，空着也占一行。把开头那行当「代码头」用：左边语言名，右边复制。</p>
+        <div class="codeblock">
+          <div class="codehead"><span class="lang">ts</span><button class="copy" type="button">复制</button></div>
+          <pre><span class="k">const</span> prune = ignoreRules(<span class="s">'.bayignore'</span>)
+<span class="k">const</span> hits = <span class="k">await</span> search(root, { ignore: prune })</pre>
+        </div>
+        <p>复制的是<strong>渲染后的代码</strong>：不含两行围栏，也不含围栏自身的缩进。</p>
+        <p>列表里嵌的代码块也认这个口径：</p>
+        <ul class="codelist">
+          <li>先装依赖
+            <div class="codeblock">
+              <div class="codehead"><span class="lang">sh</span><button class="copy" type="button">复制</button></div>
+              <pre>pnpm install
+pnpm tauri dev</pre>
+            </div>
+          </li>
+          <li>再跑测试</li>
+        </ul>
+      </div></div></div>
+    </div>
+    <div class="note">
+      <div class="row"><span class="n">1</span><span><b>不给每个块浮动一颗按钮</b>：围栏行本来空着，改成一行 24px 的代码头（语言 + 复制，低对比常驻，悬停才实）。行高不变，不压正文、不引贴边定位。</span></div>
+      <div class="row"><span class="n">2</span><span><b>复制的文本</b>：去掉两行围栏与围栏那一层缩进，保留块内相对缩进；末尾不多一个换行。复制后按钮写「已复制」1.2s，不弹 toast。</span></div>
+      <div class="row"><span class="n">3</span><span><b>编辑态没有</b>：源码态围栏本来就是可编辑的行，不再叠控件；点按钮走 <span class="code">navigator.clipboard</span>，失败退回隐藏 textarea + <span class="code">execCommand('copy')</span>。</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>没有语言名 / 语言名很长</h3>
+    <div class="pane">
+      <div class="pbar"><span class="crumb">~/笔记</span><span class="sep">›</span><span class="crumb cur">片段.md</span>
+        <div class="tools"><span class="seg"><button>编辑</button><button class="on">预览</button><button>实时</button></span></div>
+      </div>
+      <div class="host"><div class="body"><div class="md">
+        <div class="codeblock">
+          <div class="codehead"><button class="copy" type="button">复制</button></div>
+          <pre>没有语言名就只留右端复制。</pre>
+        </div>
+        <div class="codeblock">
+          <div class="codehead"><span class="lang">typescript</span><button class="copy" type="button">复制</button></div>
+          <pre>语言名过长时截断到 16 个字符，复制按钮永远贴右。</pre>
+        </div>
+        <p>代码头在预览态同样生效；空代码块没有可复制的正文，隐藏复制键。</p>
+      </div></div></div>
+    </div>
+    <div class="note">
+      <div class="row"><span class="n">1</span><span>语言名取 <span class="code">CodeInfo</span> 原文（<span class="code">js</span> 不展开成 JavaScript），只截断不映射，避免多一张别名表。</span></div>
+      <div class="row"><span class="n">2</span><span><b>光标进这一块（任意一行，含两条围栏）就整块露源码</b>：两条围栏摆出来、语言跟着露，代码头让位——改代码的人要看得到语言与收尾；卡片本身不散，上下只差几个像素。</span></div>
+      <div class="row"><span class="n">3</span><span>收尾那条围栏收起时留高度当卡片的底边（圆角 + 底色），光标从最后一行代码往下走还看得见；没写收尾围栏的块由最后一行正文收口。</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ 3 -->
+<h2 class="sech"><span class="n">03</span>本地链接与锚点 <span class="tag">⌘ 点击才走，单击仍然放光标</span></h2>
+<div class="grid">
+  <div class="card">
+    <h3>实时态 <span class="tag accent">⌘ 点击</span></h3>
+    <div class="pane">
+      <div class="pbar"><span class="crumb">~/笔记</span><span class="sep">›</span><span class="crumb cur">周报.md</span>
+        <div class="tools"><span class="seg"><button>编辑</button><button>预览</button><button class="on">实时</button></span></div>
+      </div>
+      <div class="host"><div class="body"><div class="md">
+        <p>这周的 <a class="link local" data-open="md" title="⌘ 点击在 Bay 中打开 周报.md">周报</a> 放在同目录，<a class="link local" data-open="img" title="⌘ 点击打开 截图.png（系统默认应用）">截图</a> 在它自己的隐藏目录里，<a class="link local" data-open="pdf" title="⌘ 点击打开 数据.pdf（系统默认应用）">附件</a> 在上一级；要回看就跳到 <a class="anchor" data-open="anchor" title="⌘ 点击跳到「本周做完的」">本周做完的</a>。外链照旧：<a class="link" href="https://bay.qiqiang.online" target="_blank" rel="noreferrer">Bay 官网</a>。</p>
+        <p>指向不存在文件的链接：<a class="link local dead" data-open="missing" title="找不到这个文件">旧版周报</a> —— 点了只提示，不导航。</p>
+        <h2>本周做完的</h2>
+        <p>链接指向的 `<span class="code">#本周做完的</span>` 就是这一节。</p>
+        <p class="hintline">按住 <span class="kbd">⌘</span> 再点：本地文件在 Bay 里打开，目录在新面板区打开，锚点滚到那一节。</p>
+      </div></div></div>
+    </div>
+    <div class="note">
+      <div class="row"><span class="n">1</span><span><b>解析口径</b>：相对路径按文档所在目录解析，绝对路径原样；<span class="code">%20</span> 先尝试解码；<span class="code">file:</span> 转成路径；<span class="code">&lt;带 空格&gt;</span> 沿用 <span class="code">destOf</span> 的既有口径。</span></div>
+      <div class="row"><span class="n">2</span><span><b>打开行为</b>：<span class="code">.md</span> / 可编辑文本 → 新面板区进编辑页（不动手上这份）；目录 → 新面板区；其它文件 → 系统默认应用；<span class="code">#锚点</span> → 本文内滚到标题并放光标。</span></div>
+      <div class="row"><span class="n">3</span><span><b>只放行</b> http(s) / mailto / 锚点 / 本地路径；别的 scheme 仍是纯文字。找不到就 toast，不猜、不改写正文。</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>预览态 <span class="tag">单击直接开</span></h3>
+    <div class="pane">
+      <div class="pbar"><span class="crumb">~/笔记</span><span class="sep">›</span><span class="crumb cur">周报.md</span>
+        <div class="tools"><span class="seg"><button>编辑</button><button class="on">预览</button><button>实时</button></span></div>
+      </div>
+      <div class="host"><div class="body"><div class="md">
+        <p>预览态整页只读，单击就是「打开」：<a class="link local" data-open="md">周报</a> · <a class="link local" data-open="dir">附件目录</a> · <a class="anchor" data-open="anchor">本周做完的</a>。</p>
+        <p>指向不存在文件的链接照样只提示。预览态不给「复制链接地址」以外的右键动作，见第 06 节。</p>
+      </div></div></div>
+    </div>
+    <div class="note">
+      <div class="row"><span class="n">1</span><span>与现有外链同一处判断：<span class="code">readOnly</span> 时单击放行，实时态要 <span class="code">⌘</span>/<span class="code">⌃</span>，单击仍是放光标。</span></div>
+      <div class="row"><span class="n">2</span><span>锚点匹配：按标题文字做 slug（小写、标点去掉、空白换 <span class="code">-</span>），再兜底比原文；大小写不敏感，中文原样。</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ 4 -->
+<h2 class="sech"><span class="n">04</span>插入图片 / 表格 <span class="tag">面板 ⋯ 与右键菜单共用一个入口</span></h2>
+<div class="grid">
+  <div class="card">
+    <h3>面板 ⋯ 菜单里的位置</h3>
+    <div class="pane">
+      <div class="pbar"><span class="crumb">~/笔记</span><span class="sep">›</span><span class="crumb cur">周报.md</span>
+        <div class="tools"><span class="seg"><button>编辑</button><button>预览</button><button class="on">实时</button></span><span class="pb">⋯</span></div>
+      </div>
+      <div class="host" style="min-height:310px"><div class="body"><div class="md">
+        <h1>第 48 周</h1>
+        <p>菜单按现在那套分组：先「看」，再「改内容」，最后「关」。</p>
+      </div>
+      <div class="menu" style="right:18px;top:52px;left:auto">
+        <div class="mi"><span class="ck"></span><span class="mic">▣</span><span class="lb">演示模式…</span><span class="hint">⌘⇧P</span></div>
+        <div class="msep"></div>
+        <div class="mi"><span class="ck"></span><span class="mic">＋</span><span class="lb">插入图片…</span></div>
+        <div class="mi"><span class="ck"></span><span class="mic">▦</span><span class="lb">插入表格</span></div>
+        <div class="mi"><span class="ck"></span><span class="mic">↵</span><span class="lb">格式化 Markdown</span></div>
+        <div class="msep"></div>
+        <div class="mi"><span class="ck"></span><span class="mic">A⁺</span><span class="lb">加大字号</span><span class="hint">⌘+</span></div>
+        <div class="mi"><span class="ck"></span><span class="mic">A⁻</span><span class="lb">减小字号</span><span class="hint">⌘-</span></div>
+        <div class="mi"><span class="ck"></span><span class="mic">A</span><span class="lb">字号跟随设置</span><span class="hint">⌘0</span></div>
+        <div class="msep"></div>
+        <div class="mi"><span class="ck"></span><span class="mic">✕</span><span class="lb">关闭标签</span><span class="hint">⌘W</span></div>
+      </div>
+      </div></div>
+      <div class="statebar"><span class="lbl">预览态</span><button aria-pressed="false">这两条不出现（只读）</button></div>
+    </div>
+    <div class="note">
+      <div class="row"><span class="n">1</span><span><b>只在能写的时候出现</b>：预览态与读不进来的文件没有这一组；便签只保留「插入表格」（虚拟路径没有目录可挂图）。</span></div>
+      <div class="row"><span class="n">2</span><span><b>图片走系统选择面板</b>（复用 <span class="code">NSOpenPanel</span> 与「选择应用」同一套主线程投递），插入光标处；能相对文档目录就写相对路径，否则写绝对路径，不复制文件。</span></div>
+      <div class="row"><span class="n">3</span><span><b>表格</b>：插一张 3 列 × 1 行表体的空表，光标落在第一格，直接开打；不弹网格选择器（那是第二个要维护的交互）。</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>插入之后 <span class="tag accent">表格模板</span></h3>
+    <div class="pane">
+      <div class="pbar"><span class="crumb">~/笔记</span><span class="sep">›</span><span class="crumb cur">周报.md</span>
+        <div class="tools"><span class="seg"><button>编辑</button><button>预览</button><button class="on">实时</button></span></div>
+      </div>
+      <div class="host"><div class="body"><div class="md">
+        <p>点「插入表格」得到一张空表，光标在表头第一格：</p>
+        <table>
+          <thead><tr><th><span class="caret"></span></th><th></th><th></th></tr></thead>
+          <tbody><tr><td></td><td></td><td></td></tr></tbody>
+        </table>
+        <p>点「插入图片…」得到一行引用，光标停在地址里（选中的文件名可直接改）：</p>
+        <p><span class="code">![](./.周报/截图.png)</span></p>
+      </div></div></div>
+      <pre class="src">|  |  |  |
+| --- | --- | --- |
+|  |  |  |</pre>
+    </div>
+    <div class="note">
+      <div class="row"><span class="n">1</span><span>表格模板固定 3 列；列数不对的场合用表头右键加删列，已有能力。</span></div>
+      <div class="row"><span class="n">2</span><span>插入是普通一次 dispatch，<span class="kbd">⌘Z</span> 一步撤回；不自动存盘，仍走 <span class="kbd">⌘S</span>。</span></div>
+      <div class="row"><span class="n">3</span><span>插入图片失败 / 选了非图片：不插半截引用，toast 说清并保持选区。</span></div>
+      <div class="row"><span class="n">4</span><span><b>编辑图片引用时图不撤</b>：源码行照常露在原来那一行，图接着画在它下面（只多一行字的高度）。换掉图会让光标进出时下面整段上下跳。</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ 5 -->
+<h2 class="sech"><span class="n">05</span>大纲当前节 <span class="tag">只加一处高亮，不改结构</span></h2>
+<div class="grid">
+  <div class="card">
+    <h3>光标落在第二节 <span class="tag accent">跟着走</span></h3>
+    <div class="pane">
+      <div class="pbar"><span class="crumb">~/笔记</span><span class="sep">›</span><span class="crumb cur">周报.md</span>
+        <div class="tools"><span class="pb">大纲</span><span class="seg"><button>编辑</button><button>预览</button><button class="on">实时</button></span></div>
+      </div>
+      <div class="olwrap">
+        <div class="olmain">
+          <div class="md">
+            <h1>第 48 周</h1>
+            <p>上面这一节的光标已经离开，大纲第一项是普通色。</p>
+            <h2>本周做完的</h2>
+            <p>光标停在段中时，大纲点亮它所在的最近一个标题。<span class="caret"></span></p>
+            <ul>
+              <li>忽略引擎换成 ripgrep 那套</li>
+              <li>搜索浮层的连按窗口收到 250ms</li>
+            </ul>
+            <h2>下周</h2>
+            <p>还没滚到的地方，大纲不抢焦点、不滚正文。</p>
+            <h3>搜索剪枝</h3>
+            <p>三级标题同样点亮。</p>
+          </div>
+        </div>
+        <nav class="olnav">
+          <div class="olh">大纲</div>
+          <button class="olitem l1">第 48 周</button>
+          <button class="olitem l2 on">本周做完的</button>
+          <button class="olitem l2">下周</button>
+          <button class="olitem l3">搜索剪枝</button>
+        </nav>
+      </div>
+    </div>
+    <div class="note">
+      <div class="row"><span class="n">1</span><span><b>判定</b>：行号 ≤ 光标行的最后一个标题；没有标题时全灭。预览态没有光标，用视口最上面那一行算。</span></div>
+      <div class="row"><span class="n">2</span><span><b>样式</b>：文字强调色 + 左缘 2px 竖条，复用现有 <span class="code">--accent-soft</span>；不加图标、不换行高。</span></div>
+      <div class="row"><span class="n">3</span><span><b>滚动</b>：当前项跑出大纲可视区时 <span class="code">scrollIntoView({block:'nearest'})</span>，只滚大纲，不动正文；打字时不抖。</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>不要做的 <span class="tag">边界</span></h3>
+    <div class="pane">
+      <div class="host" style="min-height:250px"><div class="body"><div class="md">
+        <h2>大纲不做的事</h2>
+        <ul>
+          <li>不做折叠层级：现在那份是平铺按钮，加层级会动 <span class="code">mdoutline</span> 的解析口径。</li>
+          <li>不做拖拽重排章节：那是改正文，属于另一轮。</li>
+          <li>不做阅读进度条：大纲已经承担「现在在哪」。</li>
+          <li>不在标题旁加「已读」标记：状态无处可存。</li>
+        </ul>
+        <p>唯一新增的运行期状态是「当前行号 → 点亮哪一项」，不写布局、不写设置。</p>
+      </div></div></div>
+    </div>
+    <div class="note">
+      <div class="row"><span class="n">1</span><span>重算不额外解析：<span class="code">outlineOf</span> 的结果还在，光标变动只做一次二分找最后一项。大纲收起时不算。</span></div>
+      <div class="row"><span class="n">2</span><span>大纲开着但面板窄于 520px 时它本来就被 <span class="code">@container</span> 收起，这一段不接。</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ 6 -->
+<h2 class="sech"><span class="n">06</span>编辑器右键菜单 <span class="tag">在演示区里右键试试</span></h2>
+<div class="grid">
+  <div class="card">
+    <h3>实时 / 编辑态 <span class="tag accent">可交互</span></h3>
+    <div class="pane">
+      <div class="pbar"><span class="crumb">~/笔记</span><span class="sep">›</span><span class="crumb cur">周报.md</span>
+        <div class="tools"><span class="seg"><button>编辑</button><button>预览</button><button class="on">实时</button></span></div>
+      </div>
+      <div class="rz" id="rz">
+        <p class="rzline"><strong>第 48 周</strong></p>
+        <p class="rzline">这周把搜索剪枝收干净了，<span class="sel">周末把过滤规则写进帮助页</span>，下周只补一个入口。</p>
+        <p class="rzline hintline">在这里右键：菜单先给「改文字」，再给 Markdown 那几样，最后是面板动作。</p>
+      </div>
+      <div class="statebar"><span class="lbl">当前态</span>
+        <button id="modeLive" aria-pressed="true">实时</button>
+        <button id="modePreview" aria-pressed="false">预览</button>
+      </div>
+    </div>
+    <div class="note">
+      <div class="row"><span class="n">1</span><span><b>先选区，再开菜单</b>：右键点在选区里就保留选区；点在选区外先把光标挪过去。菜单项按「现在能不能用」增删——没有灰项，与现有右键菜单同一个约定。</span></div>
+      <div class="row"><span class="n">2</span><span><b>替换系统菜单</b>：WKWebView 的原生菜单被 <span class="code">preventDefault</span> 收掉，所以基础四项（剪切 / 复制 / 粘贴 / 全选）我们自己补上；「查询 / 翻译 / 分享」不再出现，走菜单栏或快捷键。</span></div>
+      <div class="row"><span class="n">3</span><span><b>表格优先</b>：格子里右键仍走表格自己的结构菜单（已经是 <span class="code">stopPropagation</span>），不会叠两层。</span></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h3>预览态 <span class="tag">只留只读动作</span></h3>
+    <div class="pane">
+      <div class="pbar"><span class="crumb">~/笔记</span><span class="sep">›</span><span class="crumb cur">周报.md</span>
+        <div class="tools"><span class="seg"><button>编辑</button><button class="on">预览</button><button>实时</button></span></div>
+      </div>
+      <div class="rz" id="rz2">
+        <p class="rzline"><strong>第 48 周</strong></p>
+        <p class="rzline">只读态只给「复制 / 全选 / 打开链接 / 在 Finder 中显示」——没有会改正文的项。</p>
+        <p class="rzline hintline">在这个演示区右键，看菜单少了哪些。</p>
+      </div>
+      <div class="statebar"><span class="lbl">说明</span><button aria-pressed="true">预览态菜单自动变短</button></div>
+    </div>
+    <div class="note">
+      <div class="row"><span class="n">1</span><span><b>便签</b>没有路径：菜单里没有「在 Finder 中显示」；其它项与编辑页一致。</span></div>
+      <div class="row"><span class="n">2</span><span><b>键盘</b>：菜单沿用 <span class="code">menus.ts</span> 的 ↑↓ / ⏎ / Esc / 首字母定位，不改那套引擎。</span></div>
+      <div class="row"><span class="n">3</span><span><b>不开新快捷键</b>：右键菜单只是第二个入口，粗体 / 斜体 / 链接 / 插入都走已有键或面板 ⋯。</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ 待拍板 -->
+<h2 class="sech"><span class="n">!</span>待拍板</h2>
+<p class="sub" style="max-width:none">
+  <b>① 代码头常驻还是悬停？</b> 现在画的是低对比常驻、悬停实起。常驻能让人第一次就知道能复制，代价是每段代码多一行浅灰字；要更安静就改成「悬停整块才出现」。<br>
+  <b>② 本地链接指向 .md 时开在哪？</b> 现在定的是新面板区（不动手上这份）。若嫌开得多，可退成「当前编辑页换文件」，但会丢掉当前文档的滚动与撤销栈。<br>
+  <b>③ 右键菜单替换系统菜单，可以吗？</b> 选是，就自己补剪切 / 复制 / 粘贴 / 全选；选否，就只能做成「只在勾选框 / 代码头 / 链接上弹小菜单」，正文右键仍是系统那套。实现前会先在 dev 里确认 WKWebView 的 <span class="code">preventDefault</span> 真能收掉系统菜单；收不掉就自动退到后者。<br>
+  <b>④ 插入图片用系统选择面板？</b> 现在定的是复用 NSOpenPanel；选否就只插 <span class="code">![]()</span> 模板，不碰 Rust。<br>
+  <b>⑤ 预览态任务框保持只读，可以吗？</b> 现在定的是保持；要像 solomd 那样能勾选，就得破「预览点不进编辑」的契约。
+</p>
+
+<h2 class="sech"><span class="n">i</span>口径</h2>
+<p class="sub" style="max-width:none">
+  <b>贯穿</b>：渲染出来的是控件，就该能点；点了只改该改的那几个字符，<span class="kbd">⌘Z</span> 一步退回，<span class="kbd">⌘S</span> 才写盘。<br>
+  <b>不动</b>：三态与标记露出的逻辑、CodeMirror 的装饰分层（ViewPlugin 管行内、StateField 管跨行）、面板 / 标签模型、快捷键归属、显式存盘与冲突条。<br>
+  <b>不做</b>：公式与图表、HTML / Excel 粘贴转 Markdown、slash 菜单、Vim、专注 / 打字机——这些是下一轮或不做。<br>
+  <b>新依赖</b>：零。插图复用 Rust 侧已有的 NSOpenPanel；复制走 WebKit 剪贴板。
+</p>
+
+<div class="toast" id="toast"><span id="toastText"></span></div>
+<div class="menuzone" id="menuzone"><div class="menu" id="ctxmenu"></div></div>
+
+<script>
+const root = document.documentElement;
+
+/* 深浅 */
+document.getElementById('theme').addEventListener('click', (e) => {
+  const dark = root.dataset.theme !== 'dark';
+  root.dataset.theme = dark ? 'dark' : 'light';
+  e.currentTarget.textContent = dark ? '切到亮色' : '切到暗色';
+});
+document.getElementById('reset').addEventListener('click', () => {
+  const src = document.getElementById('tasksrc');
+  src.textContent = INITIAL_TASKS;
+  document.querySelectorAll('#tasklist .box').forEach((box, i) => {
+    const done = INITIAL_DONE[i];
+    box.classList.toggle('done', done);
+    box.setAttribute('aria-checked', String(done));
+  });
+  toast('已重放勾选状态');
+});
+
+/* toast */
+let toastTimer = 0;
+function toast(text) {
+  const el = document.getElementById('toast');
+  document.getElementById('toastText').textContent = text;
+  el.classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('on'), 1600);
+}
+
+/* 任务勾选：只演示源码那一行怎么变 */
+const tasksrc = document.getElementById('tasksrc');
+const taskBoxes = [...document.querySelectorAll('#tasklist .box')];
+const INITIAL_TASKS = tasksrc.textContent;
+const INITIAL_DONE = taskBoxes.map((box) => box.classList.contains('done'));
+taskBoxes.forEach((box, i) => {
+  const flip = () => {
+    const done = !box.classList.contains('done');
+    box.classList.toggle('done', done);
+    box.setAttribute('aria-checked', String(done));
+    const lines = tasksrc.textContent.split('\n');
+    lines[i] = lines[i].replace(/^(\s*-\s*)\[[ xX]\]/, `$1[${done ? 'x' : ' '}]`);
+    tasksrc.textContent = lines.join('\n');
+    toast(done ? '已勾选：只改了 [ ] → [x]' : '已取消：只改了 [x] → [ ]');
+  };
+  box.addEventListener('click', flip);
+  box.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); flip(); }
+  });
+});
+
+/* 代码复制 */
+document.querySelectorAll('.copy').forEach((btn) => {
+  const original = btn.textContent;
+  btn.addEventListener('click', () => {
+    btn.textContent = '已复制';
+    toast('已复制这段代码（去掉围栏与围栏缩进）');
+    setTimeout(() => { btn.textContent = original; }, 1200);
+  });
+});
+
+/* 链接演示 */
+document.querySelectorAll('[data-open]').forEach((a) => {
+  a.addEventListener('click', (e) => {
+    e.preventDefault();
+    const kind = a.dataset.open;
+    if (kind === 'md') toast('在新面板区打开 周报.md（编辑页）');
+    else if (kind === 'dir') toast('在新面板区打开 附件目录');
+    else if (kind === 'img') toast('用系统默认应用打开 截图.png');
+    else if (kind === 'pdf') toast('用系统默认应用打开 数据.pdf');
+    else if (kind === 'missing') toast('找不到「旧版周报」，没有导航');
+    else if (kind === 'anchor') {
+      const h = [...document.querySelectorAll('.md h2')].find((n) => n.textContent.includes('本周做完的'));
+      h?.scrollIntoView({ block: 'center' });
+      toast('滚到「本周做完的」并把光标放到标题行');
+    }
+  });
+});
+
+/* 右键菜单演示 */
+const ctxmenu = document.getElementById('ctxmenu');
+const menuzone = document.getElementById('menuzone');
+let menuMode = 'live';
+
+const EDIT_ITEMS = [
+  { label: '剪切', hint: '⌘X' }, { label: '复制', hint: '⌘C' }, { label: '粘贴', hint: '⌘V' }, { label: '全选', hint: '⌘A' },
+  { sep: true },
+  { label: '粗体', hint: '⌘B' }, { label: '斜体', hint: '⇧⌘I' }, { label: '链接', hint: '⌘K' }, { label: '标题', arrow: true },
+  { sep: true },
+  { label: '插入图片…' }, { label: '插入表格' },
+  { sep: true },
+  { label: '格式化 Markdown' }, { label: '在 Finder 中显示' },
+];
+const PREVIEW_ITEMS = [
+  { label: '复制', hint: '⌘C' }, { label: '全选', hint: '⌘A' },
+  { sep: true },
+  { label: '打开链接' }, { label: '复制链接地址' },
+  { sep: true },
+  { label: '在 Finder 中显示' },
+];
+
+function menuHTML(items) {
+  return items.map((it) => it.sep
+    ? '<div class="msep"></div>'
+    : `<div class="mi" data-label="${it.label}"><span class="ck"></span><span class="lb">${it.label}</span>${it.hint ? `<span class="hint">${it.hint}</span>` : ''}${it.arrow ? '<span class="arrow">›</span>' : ''}</div>`
+  ).join('');
+}
+
+function openCtx(x, y, mode) {
+  ctxmenu.innerHTML = menuHTML(mode === 'preview' ? PREVIEW_ITEMS : EDIT_ITEMS);
+  menuzone.classList.add('on');
+  const w = ctxmenu.offsetWidth || 220;
+  const h = ctxmenu.offsetHeight || 300;
+  ctxmenu.style.left = Math.min(x, innerWidth - w - 8) + 'px';
+  ctxmenu.style.top = Math.min(y, innerHeight - h - 8) + 'px';
+}
+function closeCtx() {
+  menuzone.classList.remove('on');
+}
+menuzone.addEventListener('click', (e) => {
+  if (e.target === menuzone) { closeCtx(); return; }
+  const item = e.target.closest('.mi');
+  if (item) { toast('动作：' + item.dataset.label); closeCtx(); }
+});
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeCtx(); });
+
+for (const zone of [document.getElementById('rz'), document.getElementById('rz2')]) {
+  zone.addEventListener('contextmenu', (e) => {
+    e.preventDefault();
+    openCtx(e.clientX, e.clientY, zone.id === 'rz2' ? 'preview' : menuMode);
+  });
+}
+
+const liveBtn = document.getElementById('modeLive');
+const previewBtn = document.getElementById('modePreview');
+liveBtn.addEventListener('click', () => {
+  menuMode = 'live';
+  liveBtn.setAttribute('aria-pressed', 'true');
+  previewBtn.setAttribute('aria-pressed', 'false');
+  toast('实时态：菜单含改正文的项');
+});
+previewBtn.addEventListener('click', () => {
+  menuMode = 'preview';
+  liveBtn.setAttribute('aria-pressed', 'false');
+  previewBtn.setAttribute('aria-pressed', 'true');
+  toast('预览态：菜单只留只读项（右键演示区看）');
+});
+</script>
+</body>
+</html>
