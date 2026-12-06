@@ -69,7 +69,7 @@ const en: Record<string, string | [string, string]> = {
   '薄荷': 'Mint',
   '海玻璃': 'Sea Glass',
   'Bay 内置': 'Bay Built-in',
-  '彩色': 'Color',
+  'Lucide 彩色': 'Lucide Color',
   '线条': 'Line',
   '海青（默认）': 'Sea Teal (Default)',
   '自定义强调色': 'Custom Accent Color',

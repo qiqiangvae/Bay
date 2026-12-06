@@ -16,5 +16,5 @@ export const DEMO_BG_LABEL_DARK: Record<DemoBg, string> = { paper: '夜墨', war
 export const demoBgLabel = (bg: DemoBg, dark: boolean): string => (dark ? DEMO_BG_LABEL_DARK : DEMO_BG_LABEL)[bg];
 export const FILE_ICON_THEMES: FileIconTheme[] = ['bay', 'material', 'catppuccin'];
 export const FILE_ICON_LABEL: Record<FileIconTheme, string> = { bay: 'Bay 内置', material: 'Material', catppuccin: 'Catppuccin' };
-export const UI_ICON_THEMES: UiIconTheme[] = ['color', 'line'];
-export const UI_ICON_LABEL: Record<UiIconTheme, string> = { color: '彩色', line: '线条' };
+export const UI_ICON_THEMES: UiIconTheme[] = ['lucide', 'line'];
+export const UI_ICON_LABEL: Record<UiIconTheme, string> = { lucide: 'Lucide 彩色', line: '线条' };

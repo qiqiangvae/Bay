@@ -199,7 +199,7 @@ export type Store = {
   iconPalette: AppIconPalette;
   /** 文件类型图标来源；bay 是内置手绘那套。 */
   fileIcons: FileIconTheme;
-  /** 界面操作图标的主题；color 是按角色上色的 Fluent 彩色版。 */
+  /** 界面操作图标的主题：两套按角色上色的开源轮廓，或原来的线条。 */
   uiIcons: UiIconTheme;
   /** Catppuccin 的风味；auto 跟随亮暗，只在 fileIcons 是 catppuccin 时有意义。 */
   catFlavor: CatFlavor;
@@ -331,7 +331,7 @@ export const PREF_DEFAULTS = {
   icon: 'bay',
   iconPalette: 'paper',
   fileIcons: 'bay',
-  uiIcons: 'color',
+  uiIcons: 'lucide',
   catFlavor: 'auto',
   locale: 'system',
   terminalApp: '',
@@ -1073,7 +1073,7 @@ export function restorePrefs(raw: unknown): boolean {
   store.icon = pick(APP_ICON_STYLES, data.icon, 'bay');
   store.iconPalette = pick(APP_ICON_PALETTES, data.iconPalette, 'paper');
   store.fileIcons = pick(FILE_ICON_THEMES, data.fileIcons, 'bay');
-  store.uiIcons = pick(UI_ICON_THEMES, data.uiIcons, 'color');
+  store.uiIcons = pick(UI_ICON_THEMES, data.uiIcons, 'lucide');
   store.catFlavor = pick(CAT_FLAVORS, data.catFlavor, 'auto');
   // 老 state.json 没有这个字段：缺省跟随系统。
   store.locale = pick([...LOCALE_PREFS], data.locale, 'system');

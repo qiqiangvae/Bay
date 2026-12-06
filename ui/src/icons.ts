@@ -1,11 +1,12 @@
-import { COLOR_ICONS } from './icons.color.data';
+import { COLOR_ICONS, ICON_FITS } from './icons.color.data';
 import { esc } from './format';
 import type { Entry, UiIconTheme } from './types';
 
 /**
- * 界面操作图标：两套图共用 class="g"，所以尺寸、旋转、镜像这些规则一套管两边。
- * 线条那套是手绘的描边图，吃 currentColor；彩色那套由 scripts/build-uiicons.mjs 从 Fluent 生成，
- * 实心路径，颜色由样式表按角色给（--ic-*）。文件类型图标在 fileicons.ts。
+ * 界面操作图标，两套图共用 class="g"，尺寸、旋转、镜像这些规则一套管两边：
+ *   line   手绘的描边图，吃 currentColor（就是改造前那套）
+ *   lucide Lucide 24px 的轮廓线，按角色上色（--ic-*）
+ * 彩色数据由 scripts/build-uiicons.mjs 生成。文件类型图标在 fileicons.ts。
  */
 
 const G = (p: string) => `<svg class="g" viewBox="0 0 16 16" aria-hidden="true">${p}</svg>`;
@@ -171,27 +172,29 @@ let uiIconTheme: UiIconTheme | null = null;
 /** 单测里的 document 是半个桩（只有 dataset），真跑起来才有一整套。 */
 const hasDom = (): boolean => typeof document !== 'undefined' && !!document.head;
 
-/** 一进来就按彩色版填好，早于任何渲染：调用方不必记得先切一次。 */
-applyUiIconTheme('color');
+/** 一进来就按默认那套填好，早于任何渲染：调用方不必记得先切一次。 */
+applyUiIconTheme('lucide');
 
 /** 切界面图标；返回 true 表示真的换了 —— 调用方据此整窗重绘（已经画出去的行不会自己变）。 */
 export function applyUiIconTheme(theme: UiIconTheme): boolean {
   if (theme === uiIconTheme) return false;
   uiIconTheme = theme;
+  const set = theme === 'lucide' ? COLOR_ICONS : null;
   for (const key of Object.keys(LINE) as IconKey[]) {
-    // 彩色版的颜色按 key 由样式表给，类名得跟着换；线条版原样，不带这类名。
-    I[key] =
-      theme === 'color'
-        ? (COLOR_ICONS[key] ?? LINE[key]).replace('<svg class="g"', `<svg class="g g-${key}"`)
-        : LINE[key];
+    // 彩色的颜色按 key 由样式表给，类名得跟着换；线条版原样，不带这类名。
+    I[key] = set?.[key]?.replace('<svg class="g"', `<svg class="g g-${key}"`) ?? LINE[key];
   }
   // 单测跑在 node 里，只垫了半截 document；那里只验表的内容，不碰 DOM。
-  if (hasDom()) document.documentElement.dataset.uicolor = theme === 'color' ? '1' : '0';
+  // 属性值就是主题名：颜色规则靠它区分，粗细也靠它给两套不同的档。
+  if (hasDom()) {
+    if (theme === 'line') delete document.documentElement.dataset.uicolor;
+    else document.documentElement.dataset.uicolor = theme;
+  }
   return true;
 }
 
-/** 彩色版的角色分组：每组一个角色色，样式表里明暗各一档（--ic-*）。没列到的用中性灰。 */
-const COLOR_ROLES: [string, IconKey[]][] = [
+/** 彩色版的角色分组：每组一个角色色，样式表里明暗各一档（--ic-*）。没列到的跟文字色。 */
+export const COLOR_ROLES: [string, IconKey[]][] = [
   ['accent', ['spark', 'info', 'help', 'eye', 'compass', 'locate', 'check', 'sun', 'auto', 'moon', 'gear', 'palette', 'lang']],
   ['action', [
     'chevL', 'chevR', 'grid', 'list', 'columns', 'more', 'max', 'restore', 'sort', 'search', 'pin', 'stage',
@@ -200,22 +203,41 @@ const COLOR_ROLES: [string, IconKey[]][] = [
     'translate', 'slashIcon', 'open', 'cut', 'paste', 'panelPlus', 'single', 'moveTo', 'compress', 'extract',
     'copyName', 'copyPath', 'filter', 'reveal', 'openTab', 'viewChoice', 'sortName', 'sortMtime', 'sortCtime',
     'sortSize', 'sortKind', 'sortExt', 'sortAsc', 'sortDesc', 'zoomIn', 'zoomOut', 'zoomReset', 'link',
+    'pencil', 'undo',
   ]],
   ['create', ['folderPlus', 'filePlus', 'plus']],
   ['danger', ['trash', 'close', 'x', 'pinOff']],
   ['warn', ['folder']],
   ['space', ['cloud', 'globe', 'home', 'apps']],
+  // 收起/展开、关标签这类纯导航：不抢颜色，跟文字同色。
+  ['ink', ['chevD', 'closeTab']],
 ];
 
 /**
- * 彩色版在根节点挂 data-uicolor，颜色由这里按 key 生成：先全体中性灰，角色那几条再按 key 覆盖。
+ * 彩色版在根节点挂 data-uicolor，颜色由这里按 key 生成：先全体跟文字色，角色那几条再按 key 覆盖。
  * 写成一条 <style> 而不是 style.css 里上百条手写规则——角色表只在上面这一处。
  */
 const roleCSS =
-  'html[data-uicolor="1"] .g { fill: var(--ic-ink); }\n' +
+  // 描边版：stroke 跟着文字色走（和改造前那条 1.3 线条一样），角色只换颜色。
+  'html[data-uicolor] .g { stroke: currentColor; }\n' +
+  // 和手绘线条（.g 的 1.3）对齐：stroke-width 作用在合成后的画布上，跟源图的 24 网格无关，
+  // 所以这里直接写 1.3；彩色比黑色的对比低，细一点点就会显瘦，不再往下压。
+  'html[data-uicolor] .g { stroke-width: 1.3; }\n' +
+  // 工具栏 22px 那档原本是 1.05（1.3 在那档显胖），跟着提到 1.0。
+  'html[data-uicolor] .wtoolbar .g { stroke-width: 1.0; }\n' +
+  // 每枚自己带缩放系数，放大的那几枚连 1.3 的线也会跟着粗，这里按 1/fit 补回去，
+  // 让 92 枚看起来是同一条线画的。
+  Object.entries(ICON_FITS)
+    .map(([k, fit]) =>
+      `html[data-uicolor] .g-${k} { stroke-width: ${(1.3 / fit).toFixed(2)}; }` +
+      `\nhtml[data-uicolor] .wtoolbar .g-${k} { stroke-width: ${(1.0 / fit).toFixed(2)}; }`)
+    .join('\n') +
+  '\n' +
   COLOR_ROLES.map(
     ([role, keys]) =>
-      `html[data-uicolor="1"] ${keys.map((k) => `.g-${k}`).join(',\n')} { fill: var(--ic-${role}); }`,
+      // 每条选择器都要带前缀：只给第一个加前缀的话，其余几条会变成裸的 .g-xxx，
+      // 被上面那条「.g 跟文字色」盖掉——界面上一整批图标就全是灰的。
+      `${keys.map((k) => `html[data-uicolor] .g-${k}`).join(',\n')} { stroke: var(--ic-${role}); }`,
   ).join('\n');
 if (hasDom()) document.head.append(Object.assign(document.createElement('style'), { textContent: roleCSS }));
 

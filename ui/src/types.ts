@@ -33,8 +33,8 @@ export type AppIconStyle = 'bay' | 'blinds' | 'leaf' | 'cove';
 export type AppIconPalette = 'graphite' | 'paper' | 'peach' | 'mint' | 'teal';
 /** 文件类型图标来源：内置手绘那套，或两个开源主题。 */
 export type FileIconTheme = 'bay' | 'material' | 'catppuccin';
-/** 界面操作图标：现在这套线条，或按角色上色的彩色版。 */
-export type UiIconTheme = 'line' | 'color';
+/** 界面操作图标：原来的手绘线条，或按角色上色的 Lucide 轮廓。 */
+export type UiIconTheme = 'line' | 'lucide';
 /** Catppuccin 的四个风味；auto 跟随亮暗（Latte / Mocha）。 */
 export type CatFlavor = 'auto' | 'latte' | 'frappe' | 'macchiato' | 'mocha';
 export type ConflictPolicy = 'ask' | 'replace' | 'skip';
