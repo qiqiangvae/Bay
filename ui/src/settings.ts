@@ -43,6 +43,8 @@ import {
   SKINS,
   THEME_LABEL,
   THEME_MODES,
+  UI_ICON_LABEL,
+  UI_ICON_THEMES,
   VIEW_MODES,
   SORT_KEYS,
   SORT_LABEL,
@@ -53,6 +55,7 @@ import {
   PANE_DIM_MIN,
   applyAppIcon,
   applyFileIcons,
+  applyUiIcons,
   applySizes,
   applySkin,
   applyAccent,
@@ -87,6 +90,7 @@ import type {
   ExternalAppKind,
   EditorMode,
   FileIconTheme,
+  UiIconTheme,
   GlassTier,
   ListColumn,
   ListDensity,
@@ -488,7 +492,7 @@ function appearanceModule(): ModuleSpec {
     name: t('外观'),
     icon: 'sun',
     blurb: t('窗口的样子：材质、明暗、强调色、面板焦点与图标。'),
-    keys: ['hideChrome', 'skin', 'glass', 'theme', 'accent', 'paneDim', 'paneBar', 'icon', 'iconPalette', 'fileIcons', 'catFlavor', 'locale'],
+    keys: ['hideChrome', 'skin', 'glass', 'theme', 'accent', 'paneDim', 'paneBar', 'icon', 'iconPalette', 'fileIcons', 'uiIcons', 'catFlavor', 'locale'],
     groups: [
       {
         title: t('窗口'),
@@ -567,6 +571,13 @@ function appearanceModule(): ModuleSpec {
             title: t('应用图标'),
             desc: t('Dock 里正在运行的 Bay 图标。'),
             control: () => iconPicker(),
+          },
+          {
+            kind: 'row',
+            keys: ['uiIcons'],
+            title: t('界面图标'),
+            desc: t('工具栏、菜单与设置里的操作图标。'),
+            control: () => seg('uiIcons', store.uiIcons, UI_ICON_THEMES.map((theme) => [theme, t(UI_ICON_LABEL[theme])])),
           },
           {
             kind: 'row',
@@ -1676,6 +1687,7 @@ export function resetSettingsModule(id: string): string | null {
   applySkin();
   applyAppIcon();
   applyFileIcons();
+  applyUiIcons();
   applySizes();
   applyChrome();
   applyLocale();
@@ -1749,6 +1761,12 @@ export function applySetting(key: string, value: string): boolean {
     case 'fileIcons':
       store.fileIcons = value as FileIconTheme;
       applyFileIcons();
+      rebuild = true;
+      break;
+    // 图标表整个换了一套，所有画出去的行、菜单、工具栏都得重画。
+    case 'uiIcons':
+      store.uiIcons = value as UiIconTheme;
+      applyUiIcons();
       rebuild = true;
       break;
     case 'catFlavor':

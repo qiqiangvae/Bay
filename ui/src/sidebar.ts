@@ -2,7 +2,7 @@ import { clearAttention, hasAttention } from './agent';
 import { abbrevPath, baseName, esc, fmtBytes, isWithin, parentOf, pretty, samePath } from './format';
 import { darkIcon, darkLabel, pageIdentity } from './actions';
 import { fileIcon } from './fileicons';
-import { I, PLACE_ICON } from './icons';
+import { I, placeIcon } from './icons';
 import { t } from './i18n';
 import * as L from './layout';
 import { NEW_GROUP_MODE_LABEL, hooks, isDark, store, viewOf, ws, type StagedRef } from './state';
@@ -22,7 +22,7 @@ function pageIcon(page: Page): string {
   if (identity) return page.pinned ? pinnedFileIcon(page) : identity.icon;
   if (page.origin === 'volume') return I.disk;
   const place = page.origin ? store.places.find((item) => samePath(item.path, page.pinPath)) : undefined;
-  return (place && PLACE_ICON[place.key]) || I.folder;
+  return (place && placeIcon(place.key)) || I.folder;
 }
 
 /** 固定住的编辑页：图标换成那条文件的文件图标（与列表同一枚；主题图标里没有名字，路径只用来认种类）。 */

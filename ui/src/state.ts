@@ -4,6 +4,7 @@ import { LOCALE_PREFS, resolveLocale, setLocale, t, uiLang, type LocalePref } fr
 import * as L from './layout';
 import { accentVars, cleanAccent } from './accent';
 import { applyFileIconTheme } from './fileicons';
+import { applyUiIconTheme } from './icons';
 import type {
   AppIconPalette,
   AppIconStyle,
@@ -13,6 +14,7 @@ import type {
   CompareOpenPlace,
   ConflictPolicy,
   FileIconTheme,
+  UiIconTheme,
   Entry,
   EditorMode,
   DemoBg,
@@ -42,12 +44,21 @@ import { expand, pretty, samePath } from './format';
 import { isScratchType } from './scratch';
 import { TRANSLATE_LANGS, type TranslateLang } from './translate';
 import type { CompareLayout, ResultView } from './result';
-import { DEMO_BGS, FILE_ICON_THEMES, SKINS, THEME_MODES } from './appearance';
+import { DEMO_BGS, FILE_ICON_THEMES, SKINS, THEME_MODES, UI_ICON_THEMES } from './appearance';
 import { isEditFamily, type EditFamily } from './textfile';
 import { displayedIds, ensureInvariants, isDirPage, makeWorkspace, normalizeGroupList, PALETTE, pageById, reconcilePlaceTabs } from './workspace';
 import type { PlaceTab } from './workspace';
 
-export { FILE_ICON_LABEL, FILE_ICON_THEMES, SKIN_LABEL, SKINS, THEME_LABEL, THEME_MODES } from './appearance';
+export {
+  FILE_ICON_LABEL,
+  FILE_ICON_THEMES,
+  SKIN_LABEL,
+  SKINS,
+  THEME_LABEL,
+  THEME_MODES,
+  UI_ICON_LABEL,
+  UI_ICON_THEMES,
+} from './appearance';
 
 export const SORT_KEYS: SortKey[] = ['name', 'mtime', 'ctime', 'size', 'kind', 'ext'];
 /** 排序菜单与「默认排序」共用的文案；键与 SortKey 同名。 */
@@ -188,6 +199,8 @@ export type Store = {
   iconPalette: AppIconPalette;
   /** 文件类型图标来源；bay 是内置手绘那套。 */
   fileIcons: FileIconTheme;
+  /** 界面操作图标的主题；color 是按角色上色的 Fluent 彩色版。 */
+  uiIcons: UiIconTheme;
   /** Catppuccin 的风味；auto 跟随亮暗，只在 fileIcons 是 catppuccin 时有意义。 */
   catFlavor: CatFlavor;
   /** 界面语言偏好：system 按 macOS 的语言，其余两档锁定。 */
@@ -318,6 +331,7 @@ export const PREF_DEFAULTS = {
   icon: 'bay',
   iconPalette: 'paper',
   fileIcons: 'bay',
+  uiIcons: 'color',
   catFlavor: 'auto',
   locale: 'system',
   terminalApp: '',
@@ -666,6 +680,11 @@ export function applyFileIcons(): boolean {
   return applyFileIconTheme(store.fileIcons, store.catFlavor, isDark());
 }
 
+/** 界面操作图标：启动时与换档时各调一次。返回 true 说明图标换了，调用方得整窗重绘。 */
+export function applyUiIcons(): boolean {
+  return applyUiIconTheme(store.uiIcons);
+}
+
 /** 应用图标：启动时与切样式时各调一次，只影响运行中的 Dock。 */
 export function applyAppIcon(): void {
   void ipc.setAppIcon(store.icon, store.iconPalette).catch((err) => console.error('设置应用图标失败', err));
@@ -731,6 +750,7 @@ export function serializeState() {
     icon: store.icon,
     iconPalette: store.iconPalette,
     fileIcons: store.fileIcons,
+    uiIcons: store.uiIcons,
     catFlavor: store.catFlavor,
     locale: store.locale,
     terminalApp: store.terminalApp,
@@ -1053,6 +1073,7 @@ export function restorePrefs(raw: unknown): boolean {
   store.icon = pick(APP_ICON_STYLES, data.icon, 'bay');
   store.iconPalette = pick(APP_ICON_PALETTES, data.iconPalette, 'paper');
   store.fileIcons = pick(FILE_ICON_THEMES, data.fileIcons, 'bay');
+  store.uiIcons = pick(UI_ICON_THEMES, data.uiIcons, 'color');
   store.catFlavor = pick(CAT_FLAVORS, data.catFlavor, 'auto');
   // 老 state.json 没有这个字段：缺省跟随系统。
   store.locale = pick([...LOCALE_PREFS], data.locale, 'system');

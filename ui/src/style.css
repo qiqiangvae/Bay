@@ -45,6 +45,10 @@ body {
   /* 侧栏宽度由 applySizes 写到 :root；三条列宽是没拖过的面板的默认值，拖过的面板自己写内联变量 */
   --sb-w: 246px; --rail-w: 64px; --band-h: 48px; --status-h: 22px; --win-gap: 0px;
   --c-mtime: 118px; --c-ctime: 118px; --c-size: 76px; --c-kind: 96px; --c-ext: 64px; --c-loc: 170px;
+  /* 界面图标的彩色主题：每个语义角色一档色，明暗各一套（icons.ts 的 COLOR_ROLES 按 key 分配）。
+     在这里钉住而不是让图标吃 currentColor——彩色版要的是「齿轮是青的、新建是绿的」，不是一个颜色画到底。 */
+  --ic-accent: #0f8f81; --ic-action: #0a6cff; --ic-create: #2e8b3d; --ic-danger: #d70015;
+  --ic-warn: #b26b00; --ic-space: #0f7f9b; --ic-ink: #4a4a52;
   /* 文件列表外观（行高 / 字号 / 字重 / 字体栈）：同样由 applySizes 写，默认值与 state.ts 对齐 */
   --row-h: 28px; --list-fs: 12.5px; --list-fw: 500;
   /* 全应用只用这一条缓动、两档时长：反馈（悬停 / 按压 / 淡入淡出）用 --d1，进出与落位用 --d2。 */
@@ -92,6 +96,8 @@ body {
     --demo-bg-graphite: #2e2e33;
     --row-alt: rgba(255, 255, 255, 0.045);
     --text: #e9e9ec; --dim: #9b9ba1; --line: rgba(255, 255, 255, 0.1);
+  --ic-accent: #45c4b2; --ic-action: #4b9bec; --ic-create: #4cc764; --ic-danger: #ff6a74;
+  --ic-warn: #e6a23c; --ic-space: #4bc3dd; --ic-ink: #c2c2cb;
     --guide: rgba(255, 255, 255, 0.16); --guide-active: rgba(255, 255, 255, 0.28);
     --hover: rgba(255, 255, 255, 0.06); --accent: #3fb6a8; --accent-sel: #17786c; --danger: #ff6961;
     --chip: rgba(255, 255, 255, 0.09); --ok: #3ddc84; --code-bg: rgba(255, 255, 255, 0.07);
@@ -157,6 +163,8 @@ body {
   --demo-bg-mist: #18222e;
   --demo-bg-graphite: #2e2e33;
   --text: #e9e9ec; --dim: #9b9ba1; --line: rgba(255, 255, 255, 0.1);
+  --ic-accent: #45c4b2; --ic-action: #4b9bec; --ic-create: #4cc764; --ic-danger: #ff6a74;
+  --ic-warn: #e6a23c; --ic-space: #4bc3dd; --ic-ink: #c2c2cb;
   --guide: rgba(255, 255, 255, 0.16); --guide-active: rgba(255, 255, 255, 0.28);
   --hover: rgba(255, 255, 255, 0.06); --accent: #3fb6a8; --accent-sel: #17786c; --danger: #ff6961;
   --chip: rgba(255, 255, 255, 0.09); --ok: #3ddc84; --code-bg: rgba(255, 255, 255, 0.07);

@@ -154,6 +154,7 @@ import {
   applyDirChunk,
   applyDirEnd,
   applyFileIcons,
+  applyUiIcons,
   applyLocale,
   applySearchChunk,
   applySearchEnd,
@@ -7856,6 +7857,7 @@ async function boot(): Promise<void> {
   window.addEventListener('focus', () => void syncReduceTransparency());
   applyAppIcon();
   applyFileIcons();
+  applyUiIcons();
   const info = await ipc.appInfo().catch(() => null);
   let justUpdated = false;
   if (info) {
