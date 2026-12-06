@@ -116,14 +116,17 @@ function pushLevel(
   y: number,
   label?: string,
   parentRect?: DOMRect,
+  header?: string,
 ): Level | null {
   const host = root();
   if (!host) return null;
   const el = document.createElement('div');
   el.className = 'menu';
   el.setAttribute('role', 'menu');
-  if (label) el.setAttribute('aria-label', label);
-  el.innerHTML = items.map(itemHTML).join('');
+  // 第一行那个标题是给人看的；读屏用同一句话当菜单名，别在菜单名和正文里各念一次。
+  if (header) el.setAttribute('aria-label', header);
+  else if (label) el.setAttribute('aria-label', label);
+  el.innerHTML = (header ? `<div class="mh" aria-hidden="true">${esc(header)}</div>` : '') + items.map(itemHTML).join('');
   el.style.visibility = 'hidden';
   el.style.left = '0px';
   el.style.top = '0px';
@@ -321,7 +324,7 @@ function levelOf(node: HTMLElement): Level | null {
 }
 
 /** 打开菜单；同一时刻只有一套菜单。 */
-export function showMenu(x: number, y: number, items: MenuEntry[], label?: string): void {
+export function showMenu(x: number, y: number, items: MenuEntry[], label?: string, header?: string): void {
   // 气泡（z 95）比菜单（z 90）高：悬停在按钮上直接点开菜单时，先把气泡收掉。
   hideTip();
   clearNow();
@@ -329,7 +332,7 @@ export function showMenu(x: number, y: number, items: MenuEntry[], label?: strin
   const host = root();
   if (!host) return;
   host.classList.add('on');
-  pushLevel(items, x, y, label);
+  pushLevel(items, x, y, label, undefined, header);
 }
 
 /** 菜单正开着、指针下的东西又不在菜单里：菜单开着时整个窗口都归它，这一下只该把菜单收掉。 */

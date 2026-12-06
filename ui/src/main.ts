@@ -255,6 +255,7 @@ import {
   setRunningRequestId,
   takeCommand,
   trackPinned,
+  configCategory,
   type Card,
 } from './agent';
 import {
@@ -2917,7 +2918,8 @@ function configMenuAt(anchor: HTMLElement): void {
   }
   if (!entries.length) return;
   const rect = anchor.getBoundingClientRect();
-  showMenu(rect.right - 220, rect.bottom + 4, entries, option.name);
+  // 只有配置项这张菜单带第一行标题：可见的标题同时当菜单名，不再另传一份 aria-label。
+  showMenu(rect.right - 220, rect.bottom + 4, entries, undefined, configCategory(option));
 }
 
 /** 正在连的命令：同一条命令第二次调用直接返回，不叠两个进程。 */

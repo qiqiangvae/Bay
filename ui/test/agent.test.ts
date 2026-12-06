@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 
 // agent.ts 经 state.ts 读 store / window：在导入前垫好最小 DOM 与 Tauri 宿主。
 (globalThis as unknown as { window: unknown }).window = {
@@ -539,6 +539,37 @@ describe('输入框放大', () => {
     const html = agentPaneHTML(PAGE, 'Codex', true, 'live', false, '');
     expect(html).toContain('data-cfhint');
     expect(html).toContain('<span class="cfhint" data-cfhint="' + PAGE + '"></span>');
+  });
+});
+
+describe('会话配置项的胶囊', () => {
+  afterEach(() => setAgentRuntime('claude', { config: [] }));
+
+  it('只印当前值，类别退到悬停提示与菜单第一行', () => {
+    const page = agentPage('claude');
+    setAgentRuntime('claude', {
+      connected: true,
+      config: [
+        {
+          id: 'model',
+          name: 'Model',
+          category: 'model',
+          kind: 'select',
+          current: 'fast',
+          options: [{ group: '', value: 'fast', name: 'Default (recommended)' }],
+        },
+        { id: 'ultracode', name: 'Ultracode', category: 'other', kind: 'boolean', current: 'false', options: [] },
+      ],
+    });
+
+    const html = agentPaneHTML(page, 'claude', true, 'live', false, '');
+    expect(html).toContain('<span class="val">Default (recommended)</span>');
+    expect(html).toContain('<span class="val">关</span>');
+    // 类别只留在悬停提示里（菜单第一行由 configMenuAt 用同一份 configCategory 写）。
+    expect(html).toContain('title="Model"');
+    expect(html).toContain('title="Ultracode"');
+    expect(html).not.toContain('class="cat"');
+    expect(html).not.toContain('>模型<');
   });
 });
 
