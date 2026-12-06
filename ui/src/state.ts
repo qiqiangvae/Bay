@@ -1608,6 +1608,25 @@ export function resetPageView(pageId: string): void {
   view.sorted = undefined;
 }
 
+/**
+ * 就地展开 / 收起一个目录（连同它下面展开过的几级）。只在目录页的列表视图里生效。
+ * 新挂上的那一级先挂请求（和分栏共用一份缓存），到货后 `hooks.columnsChanged` 会把面板重画一遍。
+ */
+export function toggleExpand(pageId: string, path: string): void {
+  const page = pageById(ws(), pageId);
+  if (!path || !isDirPage(page) || page.mode !== 'list') return;
+  const view = viewOf(pageId);
+  const expanded = view.expanded ?? (view.expanded = new Set<string>());
+  if (expanded.has(path)) {
+    // 在同一个 Set 上删：接好的那份顺序按对象记住展开集，换一份内容一样的 Set 看不出变化。
+    for (const item of [...expanded]) if (item === path || item.startsWith(`${path}/`)) expanded.delete(item);
+    if (!expanded.size) view.expanded = undefined;
+  } else {
+    expanded.add(path);
+    ensureColumnListing(path);
+  }
+}
+
 export function toFsError(err: unknown, path?: string): FsError {
   if (err && typeof err === 'object' && 'code' in err && 'message' in err) {
     return err as FsError;

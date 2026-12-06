@@ -79,8 +79,11 @@ function nestEntries(page: Page, view: PageView, cache: NonNullable<PageView['so
   const expanded = view.expanded;
   if (!expanded?.size) return cache.out;
   const nest = view.nested;
+  // 展开集换了另一份对象（收起某几级时会缩出一个新的）＝内容变了，`fixed` 那份旧集还「等于」它，
+  // 只比内容会把已经收起来的那一支留着。
+  const same = nest?.of === expanded;
   // 另一份顺序 / 另一个过滤词：命中表作废，重扫一遍（展开集是它的一部分，顺手带上）。
-  const fresh = !nest || nest.cache !== cache || nest.query !== query;
+  const fresh = !nest || nest.cache !== cache || nest.query !== query || !same;
   let hits = fresh ? scanHits(cache.out, query, expanded) : nest.hits;
   if (!fresh && sameSet(nest.fixed, expanded) && intact(nest.recs, hits)) return nest.out;
   // 后面只是收起，命中表不会多：把收掉的那支从表里剪掉（只因为过滤才展开的几级跟着消失）。
@@ -88,7 +91,7 @@ function nestEntries(page: Page, view: PageView, cache: NonNullable<PageView['so
   const recs: NestRec[] = [];
   const out: Entry[] = [];
   nestLevel(cache.out, '', 0, page.sort, expanded, new Set(hits), recs, out);
-  view.nested = { cache, out, recs, hits, query, fixed: new Set(expanded) };
+  view.nested = { cache, out, recs, hits, query, fixed: new Set(expanded), of: expanded };
   return out;
 }
 

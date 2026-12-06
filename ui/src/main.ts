@@ -189,7 +189,6 @@ import {
   rowHeight,
   scheduleReload,
   scheduleSave,
-  ensureColumnListing,
   seedColumnListing,
   showHiddenFiles,
   stageAdd,
@@ -200,6 +199,7 @@ import {
   syncPlaceTabs,
   syncReduceTransparency,
   toFsError,
+  toggleExpand,
   VIEW_MODES,
   viewOf,
   ws,
@@ -1115,29 +1115,6 @@ function revealIndex(pageId: string, at: number): void {
   else if (top + rowHeight() > listEl.scrollTop + listEl.clientHeight)
     listEl.scrollTop = top + rowHeight() - listEl.clientHeight;
   view.scroll = listEl.scrollTop;
-}
-
-/* ============================ 列表里就地展开 ============================ */
-
-/**
- * 点行首箭头：就地展开 / 收起一个目录。展开是「在这块面板里往下看一眼」——路径、选中都不动。
- * 子目录列表和分栏共用一份缓存（`ensureColumnListing`）：到货时 columnsChanged 会把这块面板重画，
- * 顺序里于是接上它的内容；还没到货的那一下只是先露出 ▾。
- * 收起时连它下面展开过的几级一起收：留着只会凭空冒出来。
- */
-function toggleExpand(pageId: string, path: string): void {
-  const page = pageOf(pageId);
-  if (!path || !isDirPage(page)) return;
-  const view = viewOf(pageId);
-  const expanded = view.expanded ?? (view.expanded = new Set<string>());
-  if (expanded.has(path)) {
-    for (const item of [...expanded]) if (item === path || item.startsWith(`${path}/`)) expanded.delete(item);
-    if (!expanded.size) view.expanded = undefined;
-  } else {
-    expanded.add(path);
-    ensureColumnListing(path);
-  }
-  paintRows(pageId);
 }
 
 /** 按行移动选中；`extend` 是从锚点扩选（⇧↑↓），锚点不动、另一端走。 */
@@ -7034,6 +7011,7 @@ function wireUiEvents(): void {
         const twirl = target.closest<HTMLElement>('[data-twirl]');
         if (twirl && pageOf(pageId)?.mode === 'list') {
           toggleExpand(pageId, twirl.dataset.twirl ?? '');
+          paintRows(pageId);
           setPaneFocus(pageId);
           return;
         }
@@ -7765,7 +7743,10 @@ function onKeyDown(event: KeyboardEvent): void {
         if (view.sel.size !== 1) return;
         const entry = findEntry(pageId, [...view.sel][0]);
         if (!entry || !isDirEntry(entry) || entry.isBundle) return;
-        if (!view.expanded?.has(entry.path)) toggleExpand(pageId, entry.path);
+        if (!view.expanded?.has(entry.path)) {
+          toggleExpand(pageId, entry.path);
+          paintRows(pageId);
+        }
         return;
       }
       if (pageOf(pageId)?.mode !== 'columns') return;

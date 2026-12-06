@@ -234,6 +234,8 @@ export type PageView = {
     hits: string[];
     query: string;
     fixed: Set<string>;
+    /** `recs` 对应的「展开集」那一份对象：引用一变（展开 / 收起）就得重接，不能拿内容比对。 */
+    of?: Set<string>;
   };
 };
 

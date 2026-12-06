@@ -42,11 +42,13 @@ vi.stubGlobal('window', {
 vi.stubGlobal('document', { documentElement: { dataset }, querySelectorAll: () => [] });
 
 let list: typeof import('../src/list');
+let makeWorkspace: typeof import('../src/workspace').makeWorkspace;
 let state: typeof import('../src/state');
 
 beforeAll(async () => {
   list = await import('../src/list');
   state = await import('../src/state');
+  ({ makeWorkspace } = await import('../src/workspace'));
   stateOf = () => state;
   state.store.home = '/Users/test';
 });
@@ -158,6 +160,39 @@ describe('列表里就地展开', () => {
     expect(list.visibleEntries(page, view).map((item) => item.name)).toEqual(['Bay', 'ui', 'main.ts']);
     view.expanded = new Set([`${ROOT}/Bay`]);
     expect(list.visibleEntries(page, view).map((item) => item.name)).toEqual(['Bay', 'ui']);
+  });
+
+  it('收起（计划里是原地删）：一早收掉的那一支不能留在顺序里', async () => {
+    seed(`${ROOT}/Bay`, [entry('ui', `${ROOT}/Bay/ui`)]);
+    seed(`${ROOT}/Bay/ui`, [entry('main.ts', `${ROOT}/Bay/ui/main.ts`, 'file')]);
+    const view = freshView('n8', [entry('Bay', `${ROOT}/Bay`)]);
+    await expand(view, `${ROOT}/Bay`, `${ROOT}/Bay/ui`);
+    // main.ts 的 toggleExpand 就地在同一个 Set 上删：新旧两份展开集的「内容」一比还是一样。
+    view.expanded!.delete(`${ROOT}/Bay/ui`);
+    expect(list.visibleEntries(page, view).map((item) => item.name)).toEqual(['Bay', 'ui']);
+  });
+
+  it('点一下箭头：子项当场接上来；再点一下收起，子项跟着消失', async () => {
+    seed(`${ROOT}/Bay`, [entry('ui', `${ROOT}/Bay/ui`)]);
+    seed(`${ROOT}/Bay/ui`, [entry('main.ts', `${ROOT}/Bay/ui/main.ts`, 'file')]);
+    const bay = entry('Bay', `${ROOT}/Bay`);
+    // toggleExpand 只收「目录页 · 列表视图」：页面挂到 store 上，它才找得到这一页。
+    const space = makeWorkspace('测试', 'blue', [ROOT]);
+    state.store.workspaces = [space];
+    state.store.wsIndex = 0;
+    const id = space.pages[0].id;
+    const real = space.pages[0];
+    const view = freshView(id, [bay]);
+    view.loaded = true;
+    const names = () => list.visibleEntries(real, view).map((item) => item.name);
+
+    state.toggleExpand(id, bay.path);
+    await flush();
+    expect(names()).toEqual(['Bay', 'ui']);
+
+    state.toggleExpand(id, bay.path);
+    await flush();
+    expect(names()).toEqual(['Bay']);
   });
 
   it('选中的口径：子行按父路径 + 名字记，⌘A / 选中项都认得出它', async () => {
