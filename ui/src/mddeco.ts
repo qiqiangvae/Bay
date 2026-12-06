@@ -1,10 +1,11 @@
 import { StateField, type EditorState } from '@codemirror/state';
-import { Decoration, WidgetType, type DecorationSet } from '@codemirror/view';
+import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
 import { t } from './i18n';
 import { destOf } from './markdown';
 import { imageDataUrl, imagePathOf, resolveImagePath } from './mdimg';
 import { frontMatterBlock } from './mdfront';
+import { codeHeader, copyText, langLabel } from './mdcopy';
 
 /**
  * markdown 的标记怎么收：只判断「这颗标记要不要露」，其余一律收起来。
@@ -125,25 +126,119 @@ class ImageWidget extends WidgetType {
   }
 }
 
-/** 任务清单的方框：只读，改状态走源码里的 `[ ]` / `[x]`。 */
+/** 任务清单的方框：实时态点一下改 `[ ]` / `[x]`；预览态只读。 */
 class TaskWidget extends WidgetType {
-  constructor(readonly done: boolean) {
+  constructor(
+    readonly done: boolean,
+    readonly from: number,
+    readonly to: number,
+    readonly live: boolean,
+  ) {
     super();
   }
 
   override eq(other: TaskWidget): boolean {
-    return other.done === this.done;
+    return other.done === this.done && other.from === this.from && other.to === this.to && other.live === this.live;
   }
 
-  override toDOM(): HTMLElement {
+  override toDOM(view: EditorView): HTMLElement {
     const box = document.createElement('span');
-    box.className = `cm-task${this.done ? ' done' : ''}`;
-    box.setAttribute('aria-hidden', 'true');
+    box.className = `cm-task${this.done ? ' done' : ''}${this.live ? ' live' : ''}`;
+    box.setAttribute('role', 'checkbox');
+    box.setAttribute('aria-checked', String(this.done));
+    box.setAttribute('aria-label', t(this.done ? '标记为未完成' : '标记为已完成'));
+    box.title = t(this.done ? '标记为未完成' : '标记为已完成');
+    if (!this.live) {
+      box.setAttribute('aria-disabled', 'true');
+      return box;
+    }
+    // 按下不抢焦点、不移动光标：勾一下只改源码里那三个字符，撤销是一步。
+    box.addEventListener('mousedown', (event) => event.preventDefault());
+    box.addEventListener('click', (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      const text = this.done ? '[ ]' : '[x]';
+      view.dispatch({
+        changes: { from: this.from, to: this.to, insert: text },
+        userEvent: 'input.toggleTask',
+      });
+      view.focus();
+    });
     return box;
   }
 
+  /** 控件自己处理点击，别让 CodeMirror 再把光标挪进来。 */
   override ignoreEvent(): boolean {
-    return false;
+    return true;
+  }
+}
+
+/**
+ * 代码围栏那一行的代码头：左语言名、右复制。
+ *
+ * 围栏两行本来就被藏了字、空占一行，这里把它改成一条低对比的代码头；点空白处回源码
+ * （把光标放到围栏行），点复制只把正文写进剪贴板、不出 toast。
+ */
+class CodeHeaderWidget extends WidgetType {
+  constructor(
+    readonly lang: string,
+    readonly body: string,
+    readonly from: number,
+    readonly empty: boolean,
+  ) {
+    super();
+  }
+
+  override eq(other: CodeHeaderWidget): boolean {
+    return other.lang === this.lang && other.body === this.body && other.from === this.from && other.empty === this.empty;
+  }
+
+  override toDOM(view: EditorView): HTMLElement {
+    const head = document.createElement('span');
+    head.className = 'cm-code-header';
+    if (this.lang) {
+      const lang = document.createElement('span');
+      lang.className = 'lang';
+      lang.textContent = langLabel(this.lang);
+      lang.title = this.lang;
+      head.append(lang);
+    }
+    if (!this.empty) {
+      const copy = document.createElement('button');
+      copy.type = 'button';
+      copy.className = 'copy';
+      copy.textContent = t('复制');
+      copy.title = t('复制这段代码');
+      copy.setAttribute('aria-label', t('复制这段代码'));
+      const label = t('复制');
+      const done = t('已复制');
+      const failed = t('复制失败');
+      let timer = 0;
+      copy.addEventListener('mousedown', (event) => event.preventDefault());
+      copy.addEventListener('click', (event) => {
+        event.preventDefault();
+        event.stopPropagation();
+        void copyText(this.body).then((ok) => {
+          copy.textContent = ok ? done : failed;
+          window.clearTimeout(timer);
+          timer = window.setTimeout(() => {
+            copy.textContent = label;
+          }, 1200);
+        });
+      });
+      head.append(copy);
+    }
+    head.addEventListener('mousedown', (event) => {
+      if ((event.target as HTMLElement | null)?.closest('button')) return;
+      event.preventDefault();
+      view.dispatch({ selection: { anchor: this.from }, scrollIntoView: true });
+      view.focus();
+    });
+    return head;
+  }
+
+  override ignoreEvent(): boolean {
+    return true;
   }
 }
 
@@ -318,7 +413,9 @@ export function markdownDecorations(
           entries.push({
             from,
             to,
-            deco: Decoration.replace({ widget: new TaskWidget(/[xX]/.test(doc.sliceString(from, to))) }),
+            deco: Decoration.replace({
+              widget: new TaskWidget(/[xX]/.test(doc.sliceString(from, to)), from, to, !rendered),
+            }),
           });
           return false;
         }
@@ -416,10 +513,23 @@ export function markdownDecorations(
           const last = doc.lineAt(Math.max(from, to - 1)).number;
           for (let n = first; n <= last; n++) {
             const lineObj = doc.line(n);
-            const isMark = (n === first || n === last) && lineObj.text.trimStart().startsWith('```');
+            const isMark = (n === first || n === last) && /^ {0,3}(```|~~~)/.test(lineObj.text);
             // 标记行被收起来时不画底色：块级收起要 StateField，这里不值得为一个空灰条上那套机制。
             if (isMark && !lineOpen(lineObj.from)) continue;
             line(lineObj.from, isMark ? 'cm-fence-mark' : 'cm-fence');
+          }
+          // 开头那行空着也是空着：改成代码头（语言 + 复制）。光标进这一行就露回源码。
+          const openLine = doc.line(first);
+          if (!lineOpen(openLine.from) && (last > first || openLine.text.trim())) {
+            const { lang, body } = codeHeader(doc, first, last);
+            const empty = !body.trim();
+            if (lang || !empty) {
+              entries.push({
+                from: openLine.from,
+                to: openLine.from,
+                deco: Decoration.widget({ widget: new CodeHeaderWidget(lang, body, openLine.from, empty), side: 1 }),
+              });
+            }
           }
           return true;
         }

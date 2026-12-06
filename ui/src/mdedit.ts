@@ -97,15 +97,52 @@ export function insertLink(state: EditorState): TransactionSpec | null {
   };
 }
 
-/** 在光标处插一个图片占位：`![](url)`，`url` 选中。 */
-export function insertImage(state: EditorState): TransactionSpec | null {
-  const { from } = state.selection.main;
-  const text = '![](url)';
+/**
+ * 在光标处插一个图片引用；`dest` 已按 markdown 的口径写好（带空格时是 `<…>`），插入后选中它。
+ * `block` 为真时前后是半行文字就补空行，让图独占一段（面板里挑图走这条；行内命令不补）。
+ */
+export function insertImage(state: EditorState, dest: string, block = false): TransactionSpec {
+  const { from, to } = state.selection.main;
+  const head = state.doc.lineAt(from);
+  const end = state.doc.lineAt(to);
+  const lead = block && state.sliceDoc(head.from, from).trim() ? '\n\n' : '';
+  const tail = block && state.sliceDoc(to, end.to).trim() ? '\n\n' : '';
+  const text = `![](${dest})`;
+  const at = from + lead.length + 4;
   return {
-    changes: { from, insert: text },
-    selection: { anchor: from + 4, head: from + 7 },
+    changes: { from, to, insert: `${lead}${text}${tail}` },
+    selection: { anchor: at, head: at + dest.length },
     userEvent: 'input.image',
+    scrollIntoView: true,
   };
+}
+
+/** 插入表格的模板：空表头 + 一行表体，光标落在第一格。 */
+export const TABLE_TEMPLATE = ['|  |  |  |', '| --- | --- | --- |', '|  |  |  |'].join('\n');
+
+/**
+ * 在光标处插一张 3 列空表；前后都是半行文字时补空行让它独占一段（与贴图同一个口径）。
+ * 光标落在表头第一格（`| ` 之后），接着直接打就是表头文字。
+ */
+export function insertTable(state: EditorState): TransactionSpec {
+  const { from, to } = state.selection.main;
+  const head = state.doc.lineAt(from);
+  const end = state.doc.lineAt(to);
+  const lead = state.sliceDoc(head.from, from).trim() ? '\n\n' : '';
+  const tail = state.sliceDoc(to, end.to).trim() ? '\n\n' : '';
+  const insert = `${lead}${TABLE_TEMPLATE}${tail}`;
+  return {
+    changes: { from, to, insert },
+    selection: { anchor: from + lead.length + 2 },
+    userEvent: 'input.table',
+  };
+}
+
+/** 光标所在行现在几级标题（0 = 不是标题），右键菜单的勾选用它。 */
+export function headingLevelOf(state: EditorState): number {
+  const line = state.doc.lineAt(state.selection.main.from);
+  const hit = /^ {0,3}(#{1,6})[ \t]+/.exec(line.text);
+  return hit ? hit[1].length : 0;
 }
 
 /**

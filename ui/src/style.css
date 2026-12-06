@@ -2261,12 +2261,20 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 }
 .ed-outline .ed-oi:hover { background: var(--hover); color: var(--text); }
 .ed-outline .ed-oi:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: -2px; }
+.ed-outline .ed-oi { position: relative; }
 .ed-outline .ed-oi.l1 { color: var(--text); font-weight: 600; }
 .ed-outline .ed-oi.l2 { font-weight: 500; }
 .ed-outline .ed-oi.l3,
 .ed-outline .ed-oi.l4 { padding-left: 18px; }
 .ed-outline .ed-oi.l5,
 .ed-outline .ed-oi.l6 { padding-left: 26px; opacity: 0.86; }
+/* 当前节：光标（预览态是视口）落在哪一节，哪一项说话。加一道左缘竖条，不改行高。
+   这几条放在 l1–l6 之后：同级选择器靠后生效，否则一级标题的 `color: var(--text)` 会把高亮盖掉。 */
+.ed-outline .ed-oi.on { color: var(--accent); background: var(--accent-soft); font-weight: 600; opacity: 1; }
+.ed-outline .ed-oi.on::before {
+  content: ""; position: absolute; left: 2px; top: 5px; bottom: 5px; width: 2px;
+  border-radius: 1px; background: var(--accent);
+}
 .ed-outline .ed-ol-empty { padding: 6px 8px; color: var(--dim); font-size: 11.5px; }
 @container (max-width: 520px) {
   .ed-outline { display: none; }
@@ -2353,6 +2361,10 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   border-bottom: 1.5px solid var(--on-accent, #fff);
   transform: rotate(-45deg);
 }
+/* 实时态的方框能点：悬停给一圈淡强调色；预览态的方框不跟指针走。 */
+.ed-host .cm-task.live { cursor: pointer; }
+.ed-host .cm-task.live:hover { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.ed-host .cm-task[aria-disabled="true"] { cursor: default; }
 .ed-host .cm-task-mark { color: var(--dim); }
 
 /* ⌘⌥G 的跳行框是 CodeMirror 自带的居中对话：只补表皮，让它跟查找栏同一族 */
@@ -2445,6 +2457,26 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 .cm-line.cm-quote { border-left: 2.5px solid var(--line); color: var(--dim); padding-left: 10px; }
 .cm-line.cm-fence { background: var(--code-bg); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: calc(var(--ed-fs, 13px) - 1px); padding-left: 10px; }
 .cm-line.cm-fence-mark { background: var(--code-bg); color: var(--dim); font-family: ui-monospace, Menlo, monospace; font-size: calc(var(--ed-fs, 13px) - 3px); border-radius: 6px 6px 0 0; padding-left: 10px; }
+/* 代码头：围栏那行本来是空着的，放语言名与复制；常驻低对比，悬停才实。
+   宽度撑满一行，按整块代码的顶边对齐，不压正文也不改变行高节奏。 */
+.cm-code-header {
+  display: inline-flex; align-items: center; gap: 8px;
+  width: 100%; height: 22px; padding: 0 4px 0 10px;
+  border-radius: 6px 6px 0 0; background: var(--code-bg);
+  color: var(--dim); font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: calc(var(--ed-fs, 13px) - 3px); line-height: 22px;
+  letter-spacing: 0.01em; user-select: none; vertical-align: top;
+}
+.cm-code-header .lang { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cm-code-header .copy {
+  margin-left: auto; flex: none; height: 18px; padding: 0 6px;
+  border: 0; border-radius: 4px; background: transparent; color: var(--dim);
+  font: inherit; font-size: inherit; cursor: pointer; opacity: 0.62;
+  transition: opacity var(--d1) var(--ease), color var(--d1) var(--ease), background-color var(--d1) var(--ease);
+}
+.cm-code-header:hover .copy,
+.cm-code-header .copy:focus-visible { opacity: 1; }
+.cm-code-header .copy:hover { color: var(--accent); background: var(--accent-soft); }
 /* 分隔线：字符被收起来时用一条细线画出来（`.cm-rule` 以前根本没有样式，`---` 等于消失）。 */
 .cm-line.cm-rule { position: relative; }
 .cm-line.cm-rule::before { content: ''; position: absolute; left: 0; right: 0; top: 50%; border-top: 0.5px solid var(--line); }
@@ -2532,6 +2564,9 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 .win.demo .cm-code { font-size: 0.86em; padding: 2px 5px; }
 .win.demo .cm-line.cm-fence { font-size: 0.86em; line-height: 1.7; padding-left: 14px; }
 .win.demo .cm-line.cm-fence-mark { font-size: 0.7em; }
+/* 代码头跟着演示字号走：它写在 --ed-fs 上，演示的正文却在 --demo-fs 上。 */
+.win.demo .cm-code-header { font-size: 0.72em; height: 1.7em; line-height: 1.7em; }
+.win.demo .cm-code-header .copy { height: 1.35em; }
 .win.demo .cm-md-table table { font-size: 0.9em; }
 /* 下面两处正文域内用的是 calc(--ed-fs)：演示的正文字号在 --demo-fs 上，这里补成相对字号，
    否则演示里属性卡与表格内代码会比正文小两号。 */

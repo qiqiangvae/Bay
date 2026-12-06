@@ -102,6 +102,12 @@ pub const EN: &[(&str, &str)] = &[
     ("选择", "Choose"),
     ("选中的不是应用程序包", "The selection isn't an app bundle"),
     ("这个应用没有 bundle id", "This app has no bundle id"),
+    ("打不开图片选择面板：{err}", "Couldn't open the image picker: {err}"),
+    ("图片选择面板没有返回结果", "The image picker returned nothing"),
+    ("图片选择面板只能在主线程打开", "The image picker can only be opened on the main thread"),
+    ("选择图片", "Choose Image"),
+    ("插入", "Insert"),
+    ("选中的不是一个文件", "The selection isn't a file"),
     // platform/finder.rs
     ("写入系统默认应用失败", "Couldn't set the system default app"),
     // platform/reveal.rs

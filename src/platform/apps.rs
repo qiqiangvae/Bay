@@ -416,6 +416,44 @@ fn pick_panel() -> Result<Option<ExternalApp>, FsError> {
     }))
 }
 
+/// 编辑页「插入图片」：系统文件面板挑一个文件，只把路径交回前端。
+/// 扩展名不在这里筛——图片判定在前端与 `image_data` 同一张表，这里多写一遍只会分叉。
+pub fn choose_image(app: &tauri::AppHandle) -> Result<Option<String>, FsError> {
+    if MainThreadMarker::new().is_some() {
+        return pick_image_panel();
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.run_on_main_thread(move || {
+        let _ = tx.send(pick_image_panel());
+    })
+    .map_err(|err| FsError::invalid(t("打不开图片选择面板：{err}", &[("err", &err.to_string())])))?;
+    rx.recv()
+        .map_err(|_| FsError::invalid(t("图片选择面板没有返回结果", &[])))?
+}
+
+fn pick_image_panel() -> Result<Option<String>, FsError> {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return Err(FsError::invalid(t("图片选择面板只能在主线程打开", &[])));
+    };
+    let panel = NSOpenPanel::openPanel(mtm);
+    panel.setCanChooseFiles(true);
+    panel.setCanChooseDirectories(false);
+    panel.setAllowsMultipleSelection(false);
+    panel.setMessage(Some(&NSString::from_str(&t("选择图片", &[]))));
+    panel.setPrompt(Some(&NSString::from_str(&t("插入", &[]))));
+    if panel.runModal() != MODAL_OK {
+        return Ok(None);
+    }
+    let Some(url) = panel.URLs().firstObject() else {
+        return Ok(None);
+    };
+    let path = url
+        .path()
+        .map(|path| path.to_string())
+        .ok_or_else(|| FsError::invalid(t("选中的不是一个文件", &[])))?;
+    Ok(Some(path))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
