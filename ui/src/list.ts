@@ -180,9 +180,18 @@ export function isDirEntry(entry: Entry): boolean {
   return entry.kind === 'dir' || (entry.kind === 'symlink' && Boolean(entry.targetIsDir));
 }
 
-/** 选中的条目：sel 里存的是行身份——目录态是名字，搜索态是完整路径。 */
+/** 选中的条目：sel 里存的是行身份——列表里是名字，搜索态是完整路径，就地展开的子行是父路径 + 名字。 */
 export function selectedEntries(page: Page, view: PageView): Entry[] {
-  return visibleEntries(page, view).filter((entry) => view.sel.has(rowKey(view, entry)));
+  return visibleEntries(page, view).filter((entry) => view.sel.has(entrySelectKey(view, entry)));
+}
+
+/**
+ * 选中的条目里「这一条」的身份：就地展开出来的子行按 `nestKey`（父路径 + 名字），其余就是 `rowKey`。
+ * 选中、⌘A、方向键、右键那一眼都得用同一个口径——拿名字去比子行，比较结果永远是空。
+ */
+export function entrySelectKey(view: PageView, entry: Entry): string {
+  const rec = view.nested?.recs.find((item) => item.entry === entry);
+  return rec ? nestKey(view, rec) : rowKey(view, entry);
 }
 
 function titleOf(entry: Entry): string {

@@ -25,7 +25,7 @@ import { I } from './icons';
 import * as log from './log';
 import * as L from './layout';
 import type { PaneDrop } from './layout';
-import { HEAD_H, isDirEntry, listedColumns, markFreshRows, nestKey, rowKey, selectedEntries, visibleEntries } from './list';
+import { HEAD_H, entrySelectKey, isDirEntry, listedColumns, markFreshRows, selectedEntries, visibleEntries } from './list';
 import { boxBetween, boxesHit, pickSelection, type Box } from './marquee';
 import { branchDir, columnEntry } from './columns';
 import {
@@ -328,7 +328,6 @@ import type {
   OpRequest,
   Page,
   PageKind,
-  PageView,
   PlaceInfo,
   SortKey,
   SpaceColor,
@@ -852,7 +851,8 @@ function scrollToName(pageId: string, name: string): void {
   const page = pageOf(pageId);
   const listEl = document.querySelector<HTMLElement>(`.list[data-list="${pageId}"]`);
   if (!page || !listEl) return;
-  const index = visibleEntries(page, viewOf(pageId)).findIndex((entry) => rowKey(viewOf(pageId), entry) === name);
+  const view = viewOf(pageId);
+  const index = visibleEntries(page, view).findIndex((entry) => entrySelectKey(view, entry) === name);
   if (index < 0) return;
   const top = index * rowHeight() + HEAD_H;
   if (top < listEl.scrollTop + HEAD_H || top + rowHeight() > listEl.scrollTop + listEl.clientHeight) {
@@ -958,7 +958,7 @@ function pickEntry(pageId: string, name: string): void {
   if (!page) return;
   const view = viewOf(pageId);
   selectEntry(pageId, name, {});
-  const at = visibleEntries(page, view).findIndex((entry) => rowKey(view, entry) === name);
+  const at = visibleEntries(page, view).findIndex((entry) => entrySelectKey(view, entry) === name);
   if (at >= 0) revealIndex(pageId, at);
 }
 
@@ -1015,20 +1015,11 @@ function goUp(pageId: string): void {
 
 /* ============================== 选择与打开 ============================== */
 
-/**
- * 选中用的身份：列表里是名字，搜索态是路径；就地展开出来的子行记父路径 + 名字（见 list.ts 的 `nestKey`）。
- * 命名 / 复制 / 打开都按它认条目，所以子行里的同名文件不会被认成外面那一个。
- */
-function selectKey(view: PageView, entry: Entry): string {
-  for (const rec of view.nested?.recs ?? []) if (rec.entry === entry) return nestKey(view, rec);
-  return rowKey(view, entry);
-}
-
 function findEntry(pageId: string, key: string): Entry | undefined {
   const page = pageOf(pageId);
   if (!page) return undefined;
   const view = viewOf(pageId);
-  return visibleEntries(page, view).find((entry) => selectKey(view, entry) === key);
+  return visibleEntries(page, view).find((entry) => entrySelectKey(view, entry) === key);
 }
 
 /** 扩展名（小写、不含点）；没有就是空串。日志里只记类型，不记文件名。 */
@@ -1084,7 +1075,7 @@ function selectEntry(pageId: string, name: string, modifiers: { shiftKey?: boole
   const page = pageOf(pageId);
   if (!page) return;
   const view = viewOf(pageId);
-  const names = visibleEntries(page, view).map((entry) => rowKey(view, entry));
+  const names = visibleEntries(page, view).map((entry) => entrySelectKey(view, entry));
   const anchor = view.anchor;
   if (modifiers.shiftKey && anchor && names.includes(anchor)) {
     const a = names.indexOf(anchor);
@@ -1154,7 +1145,7 @@ function moveSelection(delta: number, extend = false): void {
   const view = viewOf(pageId);
   const items = visibleEntries(page, view);
   if (!items.length) return;
-  const names = items.map((entry) => selectKey(view, entry));
+  const names = items.map((entry) => entrySelectKey(view, entry));
   // 一遍扫出选中项的下标。按名字逐个 `indexOf` 是 O(n²)：⌘A 之后按一下方向键要卡上百毫秒。
   const picked: number[] = [];
   for (let i = 0; i < names.length; i += 1) if (view.sel.has(names[i])) picked.push(i);
@@ -1186,7 +1177,7 @@ function selectEdge(which: 'first' | 'last', extend = false): void {
   const page = pageOf(pageId);
   if (!page) return;
   const view = viewOf(pageId);
-  const names = visibleEntries(page, view).map((entry) => selectKey(view, entry));
+  const names = visibleEntries(page, view).map((entry) => entrySelectKey(view, entry));
   if (!names.length) return;
   const at = which === 'first' ? 0 : names.length - 1;
   const anchor = view.anchor && names.includes(view.anchor) ? names.indexOf(view.anchor) : -1;
@@ -1209,7 +1200,7 @@ function selectAll(pageId: string): void {
   // ⌘A 不经过鼠标，抽屉里残留的文字选区不会自己消失——留着它下次 ⌘C 就会复制那段文字。
   window.getSelection()?.removeAllRanges();
   const view = viewOf(pageId);
-  const names = visibleEntries(page, view).map((entry) => selectKey(view, entry));
+  const names = visibleEntries(page, view).map((entry) => entrySelectKey(view, entry));
   if (!names.length) return;
   view.sel = new Set(names);
   view.anchor = names[0];
@@ -1232,7 +1223,7 @@ function typeSelect(pageId: string, key: string): void {
   const rows = visibleEntries(page, view);
   const at = rows.findIndex((entry) => entry.name.toLowerCase().startsWith(typeBuf));
   if (at < 0) return;
-  selectEntry(pageId, selectKey(view, rows[at]), {});
+  selectEntry(pageId, entrySelectKey(view, rows[at]), {});
   revealIndex(pageId, at);
 }
 
@@ -1272,7 +1263,7 @@ function firstName(pageId: string): string | null {
   const page = pageOf(pageId);
   const view = viewOf(pageId);
   if (!page || !view.sel.size) return null;
-  const names = new Set(visibleEntries(page, view).map((entry) => selectKey(view, entry)));
+  const names = new Set(visibleEntries(page, view).map((entry) => entrySelectKey(view, entry)));
   for (const name of view.sel) if (names.has(name)) return name;
   return null;
 }
@@ -3781,7 +3772,7 @@ function pointAt(paths: string[]): number {
     if (!pageId || !page) continue;
     const view = viewOf(pageId);
     const keys = new Set(files.map((path) => baseName(path)));
-    const at = visibleEntries(page, view).findIndex((entry) => keys.has(rowKey(view, entry)));
+    const at = visibleEntries(page, view).findIndex((entry) => keys.has(entrySelectKey(view, entry)));
     if (at < 0) continue;
     revealIndex(pageId, at);
     renderAll();
@@ -4103,7 +4094,7 @@ function selectedPaths(pageId: string, lead: string): string[] {
   if (!page) return [];
   const view = viewOf(pageId);
   const paths = visibleEntries(page, view)
-    .filter((entry) => view.sel.has(rowKey(view, entry)))
+    .filter((entry) => view.sel.has(entrySelectKey(view, entry)))
     .map((entry) => entry.path);
   if (!paths.includes(lead)) paths.unshift(lead);
   return paths;
@@ -5326,7 +5317,7 @@ function wireMarquee(): void {
       pageId,
       list,
       box,
-      order: visibleEntries(page, view).map((entry) => rowKey(view, entry)),
+      order: visibleEntries(page, view).map((entry) => entrySelectKey(view, entry)),
       rects: new Map(),
       origin: contentPoint(list, event.clientX, event.clientY),
       fromX: event.clientX,
