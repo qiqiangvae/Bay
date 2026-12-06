@@ -46,9 +46,10 @@ const WINDOW: Group = {
   ],
 };
 
-/** 按文件类型出组：非 Markdown 不摆那一组。 */
-export function editorKeyGroups(markdown: boolean): Group[] {
-  return markdown ? [GENERAL, MARKDOWN, WINDOW] : [GENERAL, WINDOW];
+/** 按文件类型出组：非 Markdown 不摆那一组；便签没有 `⌘S` 存盘（输入即自动保存），窗口组里那一条摘掉。 */
+export function editorKeyGroups(markdown: boolean, scratch = false): Group[] {
+  const win = scratch ? { ...WINDOW, rows: WINDOW.rows.filter(([label]) => label !== '存盘') } : WINDOW;
+  return markdown ? [GENERAL, MARKDOWN, win] : [GENERAL, win];
 }
 
 let pop: HTMLElement | null = null;
@@ -73,7 +74,7 @@ export function closeEditorKeys(restoreFocus = false): void {
 }
 
 /** 贴着锚点开；越出视口就夹回来。同一个入口再点一次就收起（它是常驻按钮，不是菜单）。 */
-export function showEditorKeys(anchor: HTMLElement, markdown: boolean): void {
+export function showEditorKeys(anchor: HTMLElement, markdown: boolean, scratch = false): void {
   const same = pop !== null && anchorEl === anchor;
   closeEditorKeys(same);
   if (same) return;
@@ -84,7 +85,7 @@ export function showEditorKeys(anchor: HTMLElement, markdown: boolean): void {
   el.tabIndex = -1;
   el.innerHTML =
     `<div class="kph"><span>${t('编辑页快捷键')}</span><span class="kpr">${markdown ? 'Markdown' : t('纯文本')}</span></div>` +
-    `<div class="kb">${editorKeyGroups(markdown).map(groupHTML).join('')}</div>` +
+    `<div class="kb">${editorKeyGroups(markdown, scratch).map(groupHTML).join('')}</div>` +
     `<div class="kpf">${t('焦点在编辑器里：编辑器优先；它没吃的 ⌘ 组合归窗口')}</div>`;
   document.body.appendChild(el);
 

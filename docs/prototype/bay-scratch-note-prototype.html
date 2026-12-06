@@ -261,7 +261,7 @@ html[data-theme=dark] .chip.type:hover{background:rgba(255,255,255,.15)}
   <div class="top">
     <div class="ttl">
       <h1>Bay · 便签</h1>
-      <p>一张随手可用的纸：<kbd>⌥⌘N</kbd> 打开 → <kbd>⌘V</kbd> 直接贴 → 输入即自动保存，关标签、重启都在。素材复用的是编辑页那一套：右上角换类型，Markdown 能三态预览、能格式化、能看大纲，JSON 能格式化。觉得值得留就 <kbd>⌘S</kbd> 存成文件，纸随即清空，下一段接着贴。</p>
+      <p>一张随手可用的纸：<kbd>⌥⌘N</kbd> 打开 → <kbd>⌘V</kbd> 直接贴 → 输入即自动保存，关标签、重启都在。素材复用的是编辑页那一套：右上角换类型，Markdown 能三态预览、能格式化、能看大纲，JSON 能格式化。觉得值得留就点工具栏的「存为文件」，纸随即清空，下一段接着贴。</p>
     </div>
     <span class="sp"></span>
     <div class="ctl">
@@ -283,7 +283,7 @@ html[data-theme=dark] .chip.type:hover{background:rgba(255,255,255,.15)}
       <span class="wname">Bay</span>
       <span class="sep"></span>
       <span id="wtbInfo">工作区「Bay」· 2 面板</span>
-      <span class="note">原型：可以真的粘贴、按 ⌘S</span>
+      <span class="note">原型：可以真的粘贴、点「存为文件」</span>
     </div>
     <div class="body">
 
@@ -343,7 +343,7 @@ html[data-theme=dark] .chip.type:hover{background:rgba(255,255,255,.15)}
             <button class="gbtn" title="下方分栏 ⌘⇧D"><svg class="g" viewBox="0 0 16 16"><rect x="3.1" y="1.9" width="9.8" height="12.2" rx="1.7"/><path d="M3.1 8h9.8"/><path d="M6.8 11.05h2.4M8 9.85v2.4"/></svg></button>
           </span>
           <span id="tbScratchActs" style="display:flex;gap:5px;align-items:center" hidden>
-            <button class="tb-act pri" id="tbSave"><svg class="g" viewBox="0 0 16 16"><path d="M8 2.6v7.2M8 9.8 5.1 6.9M8 9.8l2.9-2.9"/><path d="M3.2 12.2h9.6"/></svg>存为文件<kbd>⌘S</kbd></button>
+            <button class="tb-act pri" id="tbSave"><svg class="g" viewBox="0 0 16 16"><path d="M8 2.6v7.2M8 9.8 5.1 6.9M8 9.8l2.9-2.9"/><path d="M3.2 12.2h9.6"/></svg>存为文件</button>
             <button class="tb-act" id="tbFresh"><svg class="g" viewBox="0 0 16 16"><path d="M3.4 3.4h9.2v6.4l-3.1 2.8H3.4Z"/><path d="M12.6 9.8H9.5v2.8"/></svg>换一张</button>
             <span class="sep"></span>
             <button class="tb-act" id="tbFormat" title="格式化">格式化</button>
@@ -394,7 +394,7 @@ html[data-theme=dark] .chip.type:hover{background:rgba(255,255,255,.15)}
                   <div class="sticky-big"><svg class="g" viewBox="0 0 16 16"><path d="M2.6 2.6h10.8v7.6l-3.6 3.2H2.6Z"/><path d="M13.4 10.2H9.8v3.2"/><path d="M5.2 6.1h5.6M5.2 8.4h4"/></svg></div>
                   <div class="empty-title">直接粘贴</div>
                   <div class="empty-sub"><kbd>⌘V</kbd> 贴进来就自动保存；右上角换类型，Markdown 能预览、能格式化。</div>
-                  <div class="empty-chips"><kbd>⌘S</kbd> 存为文件后清空 · <kbd>⋯</kbd> 换一张</div>
+                  <div class="empty-chips">点「存为文件」后清空 · <kbd>⋯</kbd> 换一张</div>
                 </div>
               </div>
             </div>
@@ -451,7 +451,7 @@ html[data-theme=dark] .chip.type:hover{background:rgba(255,255,255,.15)}
     <span><kbd>⌘V</kbd> 贴进来</span>
     <span>右上角换类型</span>
     <span><kbd>⌘B</kbd> 加粗（Markdown）</span>
-    <span><kbd>⌘S</kbd> 存为文件</span>
+    <span>工具栏「存为文件」</span>
     <span><kbd>⋯</kbd> 换一张</span>
     <span>原型可真实输入、粘贴、切类型与预览</span>
   </div>
@@ -466,7 +466,7 @@ html[data-theme=dark] .chip.type:hover{background:rgba(255,255,255,.15)}
         <tr><td>能力</td><td>跟编辑页同一张表：Markdown 有三态 / 大纲 / 格式化；JSON 有格式化；YAML、TOML、配置只有上色；纯文本什么都没有。</td></tr>
         <tr><td>一张纸</td><td><b>全应用一张</b>，不按工作区分身：纸开在哪个工作区就存在哪个工作区的布局里，在别的工作区按 <kbd>⌥⌘N</kbd> 会切过去（和点侧栏标签同一条路）。<kbd>⌘D</kbd> / <kbd>⌘⇧D</kbd> 拒绝复制它。</td></tr>
         <tr><td>存盘</td><td>正文 + 类型 + 当前形态自动存进应用数据目录（输入后 800ms 防抖 + 关标签 / 退出各补一次），关标签、重启都在。这<b>不是</b>存文件。</td></tr>
-        <tr><td>存为文件</td><td><kbd>⌘S</kbd> 弹一张小卡，<b>名字与路径都确认</b>：名字取第一行（整段选中，接着打字就是改名）、路径取便签旁边那块目录，两样都看得见、能改，确认了才写——跟新建文件先给默认值再确认是同一套习惯。写入后纸清空、形态回编辑，类型留着给下一段。</td></tr>
+        <tr><td>存为文件</td><td>工具栏那枚键弹一张小卡，<b>名字与路径都确认</b>：名字取第一行（整段选中，接着打字就是改名）、路径取便签旁边那块目录，两样都看得见、能改，确认了才写——跟新建文件先给默认值再确认是同一套习惯。写入后纸清空、形态回编辑，类型留着给下一段。</td></tr>
         <tr><td>换一张</td><td><kbd>⋯</kbd> 菜单「换一张新便签」清空正文，toast 带「撤销」；存为文件后的清空不需要撤销。类型保留。</td></tr>
         <tr><td>在侧栏</td><td>它就是一枚普通的临时标签，名字固定「便签」，不随内容或类型变；不能固定、不能被 Agent 读写。</td></tr>
         <tr><td>不做</td><td>多张纸、图片、拖到 Finder、把正文丢给 Agent、演示模式；也不为「代码」另装 parser（编辑页本来就只上色这 5 类）。</td></tr>
@@ -479,7 +479,7 @@ html[data-theme=dark] .chip.type:hover{background:rgba(255,255,255,.15)}
         <li><b>类型跟着正文走</b>：切类型不清空、不重读；存进数据目录后重启还在。新装默认 Markdown，之后记住上次用的类型。</li>
         <li><b>2 MB 上限</b>（跟编辑页同一把尺）。超了状态区写「太大，不会自动保存」，不静默丢、也不假装存了。</li>
         <li><b>图片</b>：便签没有落点，Markdown 里的本地图片不渲染；往便签里贴图提示「存成文件后就能插图」，不偷偷写到数据目录。</li>
-        <li><b>不参与文件操作</b>：复制 / 移动 / 删除 / 简介 / 搜索 / 拖放都认不出这张纸；空纸按 <kbd>⌘S</kbd> 只 toast 一句「便签是空的」。</li>
+        <li><b>不参与文件操作</b>：复制 / 移动 / 删除 / 简介 / 搜索 / 拖放都认不出这张纸；空纸点「存为文件」只 toast 一句「便签是空的」。</li>
         <li><b>同名不覆盖</b>：小卡里内联报错；预填名字先查一次，撞了就换「便签 2026-12-05 1933」。</li>
         <li><b>位置默认</b>取便签旁边那块目录；没有就用上一次存过的位置，再没有就主目录。</li>
         <li><b>全应用一张的代价</b>：换到别的工作区看不到另一张纸——纸一直跟着它开着的那块面板区。按 <kbd>⌥⌘N</kbd> 会先切回它在的工作区再聚焦它，跟点侧栏标签同一条路。</li>
@@ -502,7 +502,7 @@ html[data-theme=dark] .chip.type:hover{background:rgba(255,255,255,.15)}
       <h2>已定（按你的回答）</h2>
       <ul>
         <li><b>全应用一张</b><span class="alt">不管在哪个工作区按 <kbd>⌥⌘N</kbd>，都是同一张纸；它在别的工区开着就切过去。</span></li>
-        <li><b>名字与路径都确认</b><span class="alt"><kbd>⌘S</kbd> 先给默认值——名字取第一行、路径取便签旁边那块目录——两样都看得见、能改，确认才写，跟新建文件同一套习惯。</span></li>
+        <li><b>名字与路径都确认</b><span class="alt">点「存为文件」先给默认值——名字取第一行、路径取便签旁边那块目录——两样都看得见、能改，确认才写，跟新建文件同一套习惯。</span></li>
       </ul>
       <h3 class="q">其余按默认做，觉得不对就说</h3>
       <ul>
@@ -511,7 +511,7 @@ html[data-theme=dark] .chip.type:hover{background:rgba(255,255,255,.15)}
         <li>类型默认 Markdown，之后记住上次用的类型。</li>
         <li><kbd>⌥⌘V</kbd>「粘贴为便签」不进 v1，先留在菜单里「待定」。</li>
       </ul>
-      <p class="ok">原型交互是真的：右上角换类型、<kbd>⌘B</kbd> 加粗、按 <kbd>⌘S</kbd> 存；Markdown 切「预览 / 实时」、开大纲，JSON 按「格式化」。左边目录会真的多出存下来的文件。原型把「实时」画成左源码右渲染，真实现直接用编辑页的单栏实时态。</p>
+      <p class="ok">原型交互是真的：右上角换类型、<kbd>⌘B</kbd> 加粗、点「存为文件」存；Markdown 切「预览 / 实时」、开大纲，JSON 按「格式化」。左边目录会真的多出存下来的文件。原型把「实时」画成左源码右渲染，真实现直接用编辑页的单栏实时态。</p>
     </div>
   </div>
 </div>
@@ -532,7 +532,7 @@ const SAMPLE = `## 周会结论（12/05）
 
 1. 文件暂存区先上，文本便签随后。
 2. 便签**只放纯文本**，不碰图片。
-3. \`⌘S\` 存为文件时，默认落在便签旁边那块目录。
+3. 存为文件时，默认落在便签旁边那块目录。
 
 > 下一段贴什么，取决于手头在做什么。`;
 
@@ -1022,11 +1022,6 @@ document.addEventListener('click', (event) => {
 });
 document.addEventListener('keydown', (event) => {
   const meta = event.metaKey || event.ctrlKey;
-  if (meta && event.key.toLowerCase() === 's') {
-    event.preventDefault();
-    openSavePop();
-    return;
-  }
   if (meta && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'b' && savePop.hidden && state.open && wrapSelection('**', '**')) {
     event.preventDefault();
     return;
