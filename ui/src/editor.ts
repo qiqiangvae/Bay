@@ -1200,12 +1200,16 @@ function contextItems(doc: EditorDoc, pageId: string, view: EditorView, href: st
 /**
  * 右键：先按落点收一下选区（点在选区里就保留，点在选区外把光标挪过去），再开菜单。
  * 表格单元格有自己的 contextmenu（stopPropagation），不会走到这里叠两层。
+ *
+ * `stopPropagation` 是必须的：main 在 document 上有一个全窗口的 contextmenu 接管，
+ * 看见菜单开着、指针又在菜单外就会 closeMenu——不挡住的话，这张菜单刚开就被它收掉。
  */
 function editorContextMenu(doc: EditorDoc, pageId: string): Extension {
   return EditorView.domEventHandlers({
     contextmenu: (event, view) => {
       const pos = view.posAtCoords({ x: event.clientX, y: event.clientY });
       if (pos === null) return false;
+      event.stopPropagation();
       const main = view.state.selection.main;
       if (main.empty || pos < main.from || pos > main.to) {
         view.dispatch({ selection: { anchor: pos } });
