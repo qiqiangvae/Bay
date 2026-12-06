@@ -1007,19 +1007,30 @@ export function paintChat(pageId: string): void {
   else box.scrollTop = Math.min(box.scrollTop, box.scrollHeight - box.clientHeight);
 }
 
+/** 两次重建之间至少隔这么久：一帧重建一次的话，长回答里主线程会被吃满（实测一块 2 万字的卡片一帧要 4~9ms）。 */
+const PATCH_GAP_MS = 50;
 const patchRaf = new Set<string>();
+const patchAt = new Map<string, number>();
 
 /**
  * 流式只换这一张卡片的正文与读数，不重画整块对话。
- * 一轮回答会来几十上百个增量，所以跟着帧走：一帧最多重建一次卡片。
+ * 一轮回答会来几十上百个增量，所以跟着帧走，但两次重建之间留出间隔；
+ * 冷却里也要把帧排上，尾包不会丢——卡片最终一定是最后收到的样子。
  */
 export function patchCard(requestId: string): void {
   if (patchRaf.has(requestId)) return;
   patchRaf.add(requestId);
-  requestAnimationFrame(() => {
+  const tick = (): void => {
+    const wait = PATCH_GAP_MS - (performance.now() - (patchAt.get(requestId) ?? 0));
+    if (wait > 0) {
+      requestAnimationFrame(tick);
+      return;
+    }
     patchRaf.delete(requestId);
+    patchAt.set(requestId, performance.now());
     patchCardNow(requestId);
-  });
+  };
+  requestAnimationFrame(tick);
 }
 
 function patchCardNow(requestId: string): void {
