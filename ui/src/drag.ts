@@ -27,8 +27,6 @@ export type DropHit = {
 
 export type DropSource = {
   paneId: string;
-  /** 源所在目录：落点等于它就是「原地放下」，不算落点。 */
-  dir: string;
   paths: string[];
   /** 从暂存区拖出来：没有源面板，条目可能来自不同目录。 */
   staging?: boolean;
@@ -57,13 +55,16 @@ export function resolveDrop(hit: DropHit | null, source: DropSource, altKey: boo
   if (hit.ref) return { action: 'reference', destDir: '', agentPane: hit.agentPane };
   const dest = hit.path;
   if (!dest) return null;
+  // 整批已经躺在落点里就是「原地放下」：搬过去是空操作。按每条自己的父目录算，
+  // 因为就地展开的子行来自比面板更深的子目录。
+  const inPlace = source.paths.every((path) => samePath(parentOf(path), dest));
   if (source.staging) {
-    // 暂存区的条目可能来自不同目录：整批都已在目标目录里时，移动是空操作，按剪贴板同一口径拦下。
-    if (!altKey && source.paths.every((path) => samePath(parentOf(path), dest))) return null;
+    // 暂存区的条目可能来自不同目录：移动是空操作时按剪贴板同一口径拦下，⌥ 复制仍可以。
+    if (!altKey && inPlace) return null;
   } else {
     // 同一块面板的空白不是落点（同面板里只有目录行可以）。
     if (hit.paneId && hit.paneId === source.paneId) return null;
-    if (samePath(dest, source.dir)) return null;
+    if (inPlace) return null;
   }
   // 不能把东西搬进它自己的子树：直接不算落点，不高亮也不报错。
   if (source.paths.some((path) => samePath(dest, path) || isWithin(dest, path))) return null;

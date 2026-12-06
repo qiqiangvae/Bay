@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { dropCue, dropLabel, inStageGuide, outsideWindow, resolveDrop, resolveOsDrop } from '../src/drag';
 
-const source = { paneId: 'p1', dir: '/Users/ada/下载', paths: ['/Users/ada/下载/a.txt'] };
+const source = { paneId: 'p1', paths: ['/Users/ada/下载/a.txt'] };
 
 describe('页内拖动', () => {
   it('另一块面板的空白：搬进它的当前目录，默认移动', () => {
@@ -33,6 +33,12 @@ describe('页内拖动', () => {
     expect(resolveDrop({ path: '/Users/ada/下载/项目资料' }, folder, false)).toBeNull();
   });
 
+  it('就地展开的子行：拖回它自己那一栏不算落点，拖到上一级照常搬', () => {
+    const child = { paneId: 'p1', paths: ['/Users/ada/下载/项目资料/a.txt'] };
+    expect(resolveDrop({ path: '/Users/ada/下载/项目资料' }, child, false)).toBeNull();
+    expect(resolveDrop({ path: '/Users/ada/下载' }, child, false)?.destDir).toBe('/Users/ada/下载');
+  });
+
   it('设置页、空落点、没有口径的地方都不是落点', () => {
     expect(resolveDrop(null, source, false)).toBeNull();
     expect(resolveDrop({}, source, false)).toBeNull();
@@ -51,13 +57,13 @@ describe('暂存区', () => {
   });
 
   it('从暂存区拖出来：侧栏别处不固定、自己也不收', () => {
-    const staged = { paneId: '', dir: '', paths: ['/Users/ada/下载/a.txt'], staging: true };
+    const staged = { paneId: '', paths: ['/Users/ada/下载/a.txt'], staging: true };
     expect(resolveDrop({ pin: true }, staged, false)).toBeNull();
     expect(resolveDrop({ stage: true }, staged, false)).toBeNull();
   });
 
   it('暂存的条目拖到面板：默认移动；整批都在目标目录里时不算落点，⌥ 复制仍可以', () => {
-    const staged = { paneId: '', dir: '', paths: ['/Users/ada/下载/a.txt'], staging: true };
+    const staged = { paneId: '', paths: ['/Users/ada/下载/a.txt'], staging: true };
     expect(resolveDrop({ path: '/Users/ada/文稿', paneId: 'p2' }, staged, false)).toEqual({
       action: 'move',
       destDir: '/Users/ada/文稿',

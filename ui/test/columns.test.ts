@@ -172,3 +172,17 @@ describe('分栏渲染', () => {
     expect(columns.columnEntry('/Users/test/Nope', 'a')).toBeUndefined();
   });
 });
+
+describe('行的归属', () => {
+  it('列表里就地展开的子行还是这块面板的行', () => {
+    const page: Page = { ...dirPage('/Users/test/Projects', ['/Users/test/Projects']), mode: 'list' };
+    expect(columns.ownRow(page, { dataset: { colDir: '/Users/test/Projects/Bay' } })).toBe(true);
+    expect(columns.ownRow(page, { dataset: {} })).toBe(true);
+  });
+
+  it('分栏里祖先栏的行不是当前栏的行，当前栏自己的那栏才是', () => {
+    const page = dirPage('/Users/test/Projects/Bay', ['/Users/test/Projects']);
+    expect(columns.ownRow(page, { dataset: { colDir: '/Users/test/Projects' } })).toBe(false);
+    expect(columns.ownRow(page, { dataset: { colDir: '/Users/test/Projects/Bay' } })).toBe(true);
+  });
+});
