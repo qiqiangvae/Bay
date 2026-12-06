@@ -137,8 +137,8 @@ describe('图片与任务清单', () => {
   });
 
   it('光标进哪一行，哪一行的控件就退回源码', () => {
-    // 光标在图片那一行：图片露源码，下面两个勾选框照旧是控件。
-    expect(widgetsOf(at(0))).toEqual(['15-17', '17-20', '24-26', '26-29']);
+    // 光标在图片那一行：源码露出来，图改成挂在行末的零宽控件（图不消失），下面两个勾选框照旧。
+    expect(widgetsOf(at(0))).toEqual(['13-13', '15-17', '17-20', '24-26', '26-29']);
     // 光标在第一个任务里：那个勾选框露源码，图片与另一个仍是控件。
     expect(widgetsOf(at(22))).toEqual(['0-13', '15-17', '24-26', '26-29']);
   });
@@ -168,8 +168,9 @@ describe('指向本地图片的链接', () => {
     expect(widgetsOf(at(0), true)).toEqual([`0-${DOC3.indexOf('\n')}`]);
   });
 
-  it('光标压在这一行时退回源码', () => {
-    expect(widgetsOf(at(2))).toEqual([]);
+  it('光标压在这一行时源码露出来，图挂到行末（零宽控件）', () => {
+    const end = DOC3.indexOf('\n');
+    expect(widgetsOf(at(2))).toEqual([`${end}-${end}`]);
   });
 });
 
@@ -255,10 +256,65 @@ describe('链接的几处收尾', () => {
 });
 
 describe('`<img>` 标签', () => {
-  it('预览态换成图片控件，光标在这一行时退回源码', () => {
+  it('预览态换成图片控件，光标在这一行时源码露出来、图挂到行末', () => {
     const doc = '<img src="pic.png" width="200" align="center">';
     const preview = allDecos(stateWith(doc), true);
     expect(preview.filter((deco) => deco.widget)).toHaveLength(1);
-    expect(allDecos(stateWith(doc, 3)).filter((deco) => deco.widget)).toHaveLength(0);
+    const editing = allDecos(stateWith(doc, 3)).filter((deco) => deco.widget);
+    expect(editing).toHaveLength(1);
+    // 控件挪到行末：`from === to === 行尾`，原来的标签不再被替换。
+    expect([editing[0].from, editing[0].to]).toEqual([doc.length, doc.length]);
+  });
+});
+
+describe('代码块', () => {
+  const DOC4 = '```java\nint a = 1;\n```\n\n后面';
+  const bodyAt = DOC4.indexOf('int a');
+  const fenceAt = 0;
+
+  const on = (doc: string, cursor: number): Deco[] => allDecos(stateWith(doc, cursor));
+
+  it('光标在外面：代码头接管围栏行，两条围栏都收起来', () => {
+    const list = on(DOC4, DOC4.indexOf('后面'));
+    // 开头那行换成代码头（语言 + 复制），收尾那行当卡片的底边。
+    expect(list.filter((deco) => deco.widget)).toHaveLength(1);
+    expect(list.filter((deco) => deco.cls === 'cm-fence-head')).toHaveLength(1);
+    expect(list.filter((deco) => deco.cls === 'cm-fence-close')).toHaveLength(1);
+    expect(list.filter((deco) => deco.cls?.includes('cm-fence-end'))).toHaveLength(0);
+  });
+
+  it('光标在代码里：两条围栏与语言一起露出来，代码头让位', () => {
+    const list = on(DOC4, bodyAt);
+    expect(list.filter((deco) => deco.widget)).toEqual([]);
+    // 围栏行的标记是露出的（不是藏起来的），卡片上下各由一条围栏收口。
+    const marks = list.filter((deco) => deco.cls === 'cm-mark-open' || deco.cls === 'cm-mark-hidden');
+    expect(marks.filter((deco) => deco.cls === 'cm-mark-hidden')).toEqual([]);
+    expect(marks.map((deco) => deco.text)).toEqual(['```', 'java', '```']);
+    const lines = list.filter((deco) => deco.cls?.startsWith('cm-fence'));
+    expect(lines.map((deco) => deco.cls)).toEqual(['cm-fence-mark cm-fence-top', 'cm-fence', 'cm-fence-mark cm-fence-bottom']);
+  });
+
+  it('光标停在开头围栏行也一样：语言不藏', () => {
+    const list = on(DOC4, fenceAt);
+    const marks = list.filter((deco) => deco.cls?.startsWith('cm-mark'));
+    expect(marks.map((deco) => [deco.text, deco.cls])).toEqual([
+      ['```', 'cm-mark-open'],
+      ['java', 'cm-mark-open'],
+      ['```', 'cm-mark-open'],
+    ]);
+  });
+
+  it('没写收尾围栏：最后一行正文自己收口', () => {
+    const doc = '```\nint a = 1;';
+    const list = on(doc, doc.length);
+    expect(list.filter((deco) => deco.cls?.includes('cm-fence-end'))).toHaveLength(1);
+  });
+
+  it('空块又没语言：开头那行连高度一起收掉，卡片的顶由收尾行给', () => {
+    const doc = '```\n```\n\n后面';
+    const list = on(doc, doc.length);
+    expect(list.filter((deco) => deco.widget)).toEqual([]);
+    expect(list.filter((deco) => deco.cls === 'cm-fence-blank')).toHaveLength(1);
+    expect(list.filter((deco) => deco.cls === 'cm-fence-close')).toHaveLength(1);
   });
 });

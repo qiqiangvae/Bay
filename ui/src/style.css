@@ -2320,6 +2320,8 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 .ed-host .cm-trailingSpace { background-color: var(--danger-soft); }
 .ed-host .cm-matchingBracket { background-color: var(--accent-soft); }
 .ed-host .cm-mdimg { display: inline-block; vertical-align: bottom; max-width: 100%; }
+/* 源码露出来时图挂在行下面：按块排，宽度跟着图走（坏图那种说明牌不该撑满一行）。 */
+.ed-host .cm-mdimg.block { display: block; width: fit-content; max-width: 100%; margin: 3px 0 7px; }
 .ed-host .cm-mdimg img { display: block; max-width: 100%; max-height: 380px; border-radius: 8px; border: 0.5px solid var(--line); }
 .ed-host .cm-mdimg.broken { padding: 1px 7px; border-radius: 6px; background: var(--code-bg); color: var(--dim); font-size: calc(var(--ed-fs, 13px) - 1.5px); }
 /* `<img align=…>`：整块占满一行，按 align 对齐；图片本身还留在正常行内布局里。 */
@@ -2456,16 +2458,28 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 .cm-link { color: var(--accent); text-decoration: underline; text-decoration-color: var(--accent-soft); text-underline-offset: 2px; }
 .cm-line.cm-quote { border-left: 2.5px solid var(--line); color: var(--dim); padding-left: 10px; }
 .cm-line.cm-fence { background: var(--code-bg); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: calc(var(--ed-fs, 13px) - 1px); padding-left: 10px; }
-.cm-line.cm-fence-mark { background: var(--code-bg); color: var(--dim); font-family: ui-monospace, Menlo, monospace; font-size: calc(var(--ed-fs, 13px) - 3px); border-radius: 6px 6px 0 0; padding-left: 10px; }
+/* 收尾的那一行补齐卡片的底：圆角与一点下内边距，最后一行代码不贴着边。 */
+.cm-line.cm-fence-end { border-radius: 0 0 6px 6px; padding-bottom: 6px; }
+/* 收起来的围栏行：没有代码头可挂的那一行直接消失，不留一条空带。 */
+.cm-line.cm-fence-blank { line-height: 0; }
+/* 收尾那条围栏是卡片的底边：只留底色与圆角，里面的三个反引号藏起来。
+   留着这一行的高度，光标从最后一行代码往下走时还看得见。 */
+.cm-line.cm-fence-close { background: var(--code-bg); border-radius: 0 0 6px 6px; }
+/* 围栏行里放的是代码头：CodeMirror 给每行的左右内边距要抹掉，代码头才跟正文底色对齐。 */
+.cm-line.cm-fence-head { padding: 0; }
+/* 正在改代码块：两条围栏摆出来，卡片仍是一整块（上面是语言，下面收口）。 */
+.cm-line.cm-fence-mark { background: var(--code-bg); color: var(--dim); font-family: ui-monospace, Menlo, monospace; font-size: calc(var(--ed-fs, 13px) - 3px); padding-left: 10px; }
+.cm-line.cm-fence-top { border-radius: 6px 6px 0 0; padding-top: 3px; }
+.cm-line.cm-fence-bottom { border-radius: 0 0 6px 6px; padding-bottom: 3px; }
 /* 代码头：围栏那行本来是空着的，放语言名与复制；常驻低对比，悬停才实。
-   宽度撑满一行，按整块代码的顶边对齐，不压正文也不改变行高节奏。 */
+   行内控件，宽度取满整行——那一行的左右内边距由 `.cm-fence-head` 抹掉，才跟代码正文的底色对齐。 */
 .cm-code-header {
   display: inline-flex; align-items: center; gap: 8px;
   width: 100%; height: 22px; padding: 0 4px 0 10px;
   border-radius: 6px 6px 0 0; background: var(--code-bg);
   color: var(--dim); font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   font-size: calc(var(--ed-fs, 13px) - 3px); line-height: 22px;
-  letter-spacing: 0.01em; user-select: none; vertical-align: top;
+  letter-spacing: 0.01em; user-select: none;
 }
 .cm-code-header .lang { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cm-code-header .copy {

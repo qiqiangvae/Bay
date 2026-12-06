@@ -302,7 +302,8 @@ pnpm tauri dev</pre>
     </div>
     <div class="note">
       <div class="row"><span class="n">1</span><span>语言名取 <span class="code">CodeInfo</span> 原文（<span class="code">js</span> 不展开成 JavaScript），只截断不映射，避免多一张别名表。</span></div>
-      <div class="row"><span class="n">2</span><span>围栏点开后（光标在这一行）回到源码，代码头让位——与图片 / 表格「光标进这一块就露源码」同一个规则。</span></div>
+      <div class="row"><span class="n">2</span><span><b>光标进这一块（任意一行，含两条围栏）就整块露源码</b>：两条围栏摆出来、语言跟着露，代码头让位——改代码的人要看得到语言与收尾；卡片本身不散，上下只差几个像素。</span></div>
+      <div class="row"><span class="n">3</span><span>收尾那条围栏收起时留高度当卡片的底边（圆角 + 底色），光标从最后一行代码往下走还看得见；没写收尾围栏的块由最后一行正文收口。</span></div>
     </div>
   </div>
 </div>
@@ -408,6 +409,7 @@ pnpm tauri dev</pre>
       <div class="row"><span class="n">1</span><span>表格模板固定 3 列；列数不对的场合用表头右键加删列，已有能力。</span></div>
       <div class="row"><span class="n">2</span><span>插入是普通一次 dispatch，<span class="kbd">⌘Z</span> 一步撤回；不自动存盘，仍走 <span class="kbd">⌘S</span>。</span></div>
       <div class="row"><span class="n">3</span><span>插入图片失败 / 选了非图片：不插半截引用，toast 说清并保持选区。</span></div>
+      <div class="row"><span class="n">4</span><span><b>编辑图片引用时图不撤</b>：源码行照常露在原来那一行，图接着画在它下面（只多一行字的高度）。换掉图会让光标进出时下面整段上下跳。</span></div>
     </div>
   </div>
 </div>
