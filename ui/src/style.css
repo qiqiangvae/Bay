@@ -205,14 +205,14 @@ body { transition: color 140ms var(--ease); }
   width: var(--sb-w); flex: none; display: flex; flex-direction: column; min-width: 0; position: relative;
   /* 侧栏底色不透明：窗口是 transparent 的，一旦这里带 alpha，系统就得为整个窗口再合成一遍。 */
   /* 收放侧栏瞬时完成：宽度一过渡，面板区、表头与几百行绝对定位的行每帧重排一次。 */
+  /* 底色面，不描右缘：这一面就是面板区（.split > .grip）接缝线的左边那一半。
+     侧栏自己再描一条 0.5px，跟 .grip 那条 1px 叠在一起就是明晃晃的 1.5px 双线。 */
   background: var(--sidebar);
-  border-right: 0.5px solid var(--line);
   transition: background-color 140ms var(--ease), border-color 140ms var(--ease);
 }
-/* 右缘的拖宽手柄：悬停/拖动时才显一道强调色 */
-.sb-resizer { position: absolute; top: 0; right: 0; bottom: 0; width: 7px; z-index: 6; cursor: col-resize; }
-.sb-resizer::after { content: ''; position: absolute; top: 0; bottom: 0; left: 3px; width: 1px; background: transparent; transition: background 0.12s; }
-.sb-resizer:hover::after, .sb-resizer.on::after { background: var(--accent); }
+/* 右缘的拖宽手柄：命中区落在分栏接缝线的左半边；强调色那条线交给接缝线自己画（.split > .grip），
+   和拖面板比例时是同一套手感——别在这里再画一条。 */
+.sb-resizer { position: absolute; top: 0; right: 0; bottom: 0; width: 4px; z-index: 6; cursor: col-resize; }
 /* 拖宽度时关掉过渡，否则手柄会落后指针 120ms */
 .sidebar.resizing { transition: none; }
 /* 拖文件进侧栏时整栏洗底：两层伪元素，一层极浅的强调色，一层内发丝边，说清「这块能固定」。
