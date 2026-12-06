@@ -157,6 +157,8 @@ export const ipc = {
   fontFamilies: () => invoke<string[]>('font_families'),
   places: () => invoke<PlaceInfo[]>('places'),
   isDir: (path: string) => invoke<boolean>('is_dir', { path }),
+  /** 路径上有没有东西（文件或目录都算）：预填名字时查撞名。 */
+  pathExists: (path: string) => invoke<boolean>('path_exists', { path }),
   /** 「在访达中显示」交给谁：true=Bay（写系统默认应用，重启后生效），false=访达。 */
   setFolderHandler: (replace: boolean) => invoke<void>('set_folder_handler', { replace }),
   /** 系统现在给文件夹用的默认应用；`isBay` 说明已经生效。 */
@@ -264,7 +266,8 @@ export const ipc = {
   draftRead: (path: string) => invoke<{ text: string; atMs: number } | null>('draft_read', { path }),
   draftClear: (path: string) => invoke<void>('draft_clear', { path }),
   /** 便签：全应用一张临时文本纸，正文与类型存在数据目录；没有 / 读坏回 null。 */
-  scratchRead: () => invoke<{ text: string; type: string } | null>('scratch_read'),
+  // limit 是这张纸的字符上限，与 Rust `MAX_SCRATCH_CHARS` 同一把尺。
+  scratchRead: () => invoke<{ text: string; type: string; limit: number } | null>('scratch_read'),
   /** 便签：自动保存正文与类型（超过 2 MiB 由 Rust 拒绝）。 */
   scratchWrite: (text: string, kind: string) => invoke<void>('scratch_write', { text, kind }),
   saveState: (state: unknown) => invoke<void>('save_state', { state }),

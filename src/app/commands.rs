@@ -973,33 +973,25 @@ fn drafts_dir(app: &AppState) -> PathBuf {
 }
 
 /// 便签：读回上次那张纸。没有 / 读坏都当空纸（null），不打断打开。
+/// 启动与每次打开便签都会走这里，成功不出声；只有「到这一步却读不出来」值得记一笔。
 #[tauri::command]
 pub fn scratch_read(app: State<'_, AppState>) -> Result<Option<scratch::Scratch>, FsError> {
-    let paper = scratch::read(&app.scratch_file());
-    if let Some(paper) = &paper {
-        log::info(
-            "scratch.read",
-            "读回便签",
-            &[("chars", &paper.text.chars().count().to_string())],
-        );
+    let file = app.scratch_file();
+    let paper = scratch::read(&file);
+    if paper.is_none() && file.exists() {
+        log::warn("scratch.read", "便签存档读不出来，按空纸打开", &[]);
     }
     Ok(paper)
 }
 
-/// 便签：自动保存正文与类型。超过编辑上限返回 tooLarge，由前端在状态区说清楚。
+/// 便签：自动保存正文与类型。超过上限返回 tooLarge，由前端在状态区说清楚。
+///
+/// 只记失败：这张纸每 800ms 就写一次，成功那一路写日志会把诊断日志刷成便签流水。
 #[tauri::command]
 pub fn scratch_write(app: State<'_, AppState>, text: String, kind: String) -> Result<(), FsError> {
     let result = scratch::write(&app.scratch_file(), &text, &kind);
-    match &result {
-        Ok(()) => log::info(
-            "scratch.write",
-            "便签已落盘",
-            &[
-                ("chars", &text.chars().count().to_string()),
-                ("type", &kind),
-            ],
-        ),
-        Err(err) => log_err("scratch.write", err),
+    if let Err(err) = &result {
+        log_err("scratch.write", err);
     }
     result
 }
@@ -1185,6 +1177,12 @@ pub fn save_trash_pref(
 #[tauri::command]
 pub fn is_dir(path: String) -> bool {
     pathutil::validate_path(&path).is_ok() && Path::new(&path).is_dir()
+}
+
+/// 路径上有没有东西（不论文件还是目录）：便签「存为文件」预填名字时查一次撞名。
+#[tauri::command]
+pub fn path_exists(path: String) -> bool {
+    pathutil::validate_path(&path).is_ok() && Path::new(&path).exists()
 }
 
 /// 取走排着的外部打开请求（Finder「打开方式」/ 拖到图标 / 命令行）：一次取完，取完即空。
