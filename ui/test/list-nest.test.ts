@@ -187,7 +187,10 @@ describe('列表里就地展开', () => {
     const names = () => list.visibleEntries(real, view).map((item) => item.name);
 
     state.toggleExpand(id, bay.path);
+    // 点完那一下 rows 就重画了，但子目录还在拉：这份「只有父目录」的顺序会被缓存下来。
+    expect(names()).toEqual(['Bay']);
     await flush();
+    // 到货后 columnsChanged 再重画一次：这一次必须接上子项，不能吃上面那份缓存。
     expect(names()).toEqual(['Bay', 'ui']);
 
     state.toggleExpand(id, bay.path);

@@ -1,4 +1,5 @@
 import { ipc } from './ipc';
+import * as log from './log';
 import { LOCALE_PREFS, resolveLocale, setLocale, t, uiLang, type LocalePref } from './i18n';
 import * as L from './layout';
 import { accentVars, cleanAccent } from './accent';
@@ -1381,15 +1382,21 @@ export function columnListing(path: string): ColumnListing | undefined {
   return columnListings.get(path);
 }
 
-/** 拿一栏的列表：没拉过就发一次请求，拉过的顺带记一笔使用时间（淘汰用）。 */
-export function ensureColumnListing(path: string): void {
+/**
+ * 拿一栏的列表：没拉过就发一次请求，拉过的顺带记一笔使用时间（淘汰用）。
+ * `retry` 是「用户又点了一次展开」：上一次读失败（丢权限、目录刚建好）不该一直算数，得再试一次。
+ */
+export function ensureColumnListing(path: string, retry = false): void {
   columnTick += 1;
   const hit = columnListings.get(path);
-  if (hit) {
+  if (hit && !(retry && hit.error)) {
     hit.used = columnTick;
     return;
   }
-  columnListings.set(path, { entries: [], loading: true, used: columnTick });
+  // 只在真发请求时记一笔：命中缓存的问法每帧都有，记下来只把日志刷满。
+  log.info('ui.list.column', '去拉一栏', [['hit', hit ? 'yes' : 'no'], ['retry', String(retry)]]);
+  // 重试时旧内容留着、只把错误清掉：行先照旧连着，别在等请求的那一下整段消失。
+  columnListings.set(path, { entries: hit?.entries ?? [], loading: true, used: columnTick });
   columnSeq += 1;
   const requestId = `col-${columnSeq}`;
   columnPending.set(requestId, path);
@@ -1614,6 +1621,10 @@ export function resetPageView(pageId: string): void {
  */
 export function toggleExpand(pageId: string, path: string): void {
   const page = pageById(ws(), pageId);
+  log.info('ui.list.expand', '点了展开箭头', [
+    ['dir', String(isDirPage(page))],
+    ['view', page?.mode ?? ''],
+  ]);
   if (!path || !isDirPage(page) || page.mode !== 'list') return;
   const view = viewOf(pageId);
   const expanded = view.expanded ?? (view.expanded = new Set<string>());
@@ -1623,7 +1634,7 @@ export function toggleExpand(pageId: string, path: string): void {
     if (!expanded.size) view.expanded = undefined;
   } else {
     expanded.add(path);
-    ensureColumnListing(path);
+    ensureColumnListing(path, true);
   }
 }
 

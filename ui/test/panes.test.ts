@@ -12,11 +12,17 @@ const listEl = {
   style: { setProperty: (name: string, value: string) => { cssVars[name] = value; } } as Record<string, unknown>,
 };
 
+// 列目录的请求号：`toggleExpand` 真去拉子目录时才会有人问，用例据此把到货推进来。
+let lastListing = '';
+const invoke = async (cmd: string, args?: { requestId?: string }) => {
+  if (cmd === 'list_dir' && args?.requestId) lastListing = args.requestId;
+  return undefined;
+};
 vi.stubGlobal('window', {
   matchMedia: () => ({ matches: false, addEventListener() {} }),
   setTimeout: () => 0,
   clearTimeout: () => {},
-  __TAURI_INTERNALS__: { metadata: { currentWindow: { label: 'main' } }, invoke: async () => undefined },
+  __TAURI_INTERNALS__: { metadata: { currentWindow: { label: 'main' } }, invoke },
 });
 vi.stubGlobal('document', {
   documentElement: { dataset, style: { setProperty() {} } },
@@ -108,6 +114,20 @@ describe('进行中的落点', () => {
 
 describe('就地展开的拉取', () => {
   const path = '/Users/test/Bay';
+  // 子目录里那一条：到货时推进来的就是它。
+  const kids = () => ({
+    name: 'main.ts',
+    path: `${path}/main.ts`,
+    kind: 'file' as const,
+    size: 0,
+    mtimeMs: 0,
+    bornMs: 0,
+    isHidden: false,
+    isBundle: false,
+    symlinkTarget: null,
+    targetIsDir: false,
+    readonly: false,
+  });
   // 根上那一条目录：每回新建，别让外面的列缓存按引用撞上它。
   const parent = () => ({
     name: 'Bay',
@@ -138,26 +158,54 @@ describe('就地展开的拉取', () => {
     expect(state.columnListing(path)?.loading).toBe(true);
   });
 
-  it('读失败的那一层不算读过：再展开一次会重新拉', () => {
+  it('点箭头 → 子目录到货 → 行真的画出来（不用再点第二次）', () => {
+    const workspace = makeWorkspace('测试', 'blue', ['/Users/test']);
+    state.store.workspaces = [workspace];
+    state.store.wsIndex = 0;
+    const pageId = workspace.pages[0].id;
+    workspace.pages[0].path = '/Users/test';
+    workspace.pages[0].mode = 'list';
+    const view = state.viewOf(pageId);
+    view.entries = [parent()];
+    view.loaded = true;
+    state.invalidateColumns(path);
+    // main.ts 里 columnsChanged 就是这么接的：列表页有展开就重画。
+    state.hooks.columnsChanged = () => panes.paintRows(pageId);
+
+    state.toggleExpand(pageId, path);
+    panes.paintRows(pageId);
+    // 这一下子目录还在拉，行上只有父目录。
+    expect(rowsEl.innerHTML).not.toContain('main.ts');
+
+    state.applyColumnChunk(lastListing, [kids()]);
+    state.applyColumnEnd(lastListing);
+    // 到货后的那次重画必须把子行接上来。
+    expect(rowsEl.innerHTML).toContain('main.ts');
+  });
+
+  it('读失败的那一层不算读过：再展开一次会重新拉', async () => {
     const bad = '/Users/test/Bad';
     state.invalidateColumns(bad);
     state.ensureColumnListing(bad);
+    await Promise.resolve();
     expect(state.columnListing(bad)?.loading).toBe(true);
     // 失败收尾：记在缓存里，但下一次展开得再试一次。
-    expect(state.applyColumnEnd('col-1', { code: 'permissionDenied', message: '拒绝访问' })).toBe(true);
+    expect(state.applyColumnEnd(lastListing, { code: 'permissionDenied', message: '拒绝访问' })).toBe(true);
     expect(state.liveColumnListing(bad)).toBeUndefined();
 
-    state.ensureColumnListing(bad);
+    // 上一次读失败：再点一次展开得真的再发一次请求，不是拿着 error 缓存直接返回。
+    state.ensureColumnListing(bad, true);
+    await Promise.resolve();
     expect(state.columnListing(bad)?.loading).toBe(true);
-    expect(state.liveColumnListing(bad)).toBeUndefined();
+    expect(state.columnListing(bad)?.error).toBeUndefined();
   });
 
-  it('拉完了就是空了：拉完就认，再展开不必重拉', () => {
+  it('拉完了就是空了：拉完就认，再展开不必重拉', async () => {
     const empty = '/Users/test/Empty';
     state.invalidateColumns(empty);
-    // 第一个用例已经用掉 col-1；requestId 由 state 自己发号。
     state.ensureColumnListing(empty);
-    expect(state.applyColumnEnd('col-3')).toBe(true);
+    await Promise.resolve();
+    expect(state.applyColumnEnd(lastListing)).toBe(true);
     expect(state.liveColumnListing(empty)?.entries).toEqual([]);
   });
 });
