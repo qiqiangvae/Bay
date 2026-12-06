@@ -28,6 +28,7 @@ Bay 把两者合起来：侧边栏里的每个条目都是一个**页面**，页
 - `docs/prototype/bay-editor-syntax-prototype.html`：编辑页语法上色——五类文件的 token 配色与 token → CSS 变量对照。
 - `docs/prototype/bay-editor-save-prototype.html`：编辑页的保存方式——`⌘S` 与面板头那枚按钮，已保存 / 有改动 / 保存中 / 冲突 / 失败五态。
 - `docs/prototype/bay-editor-feel-prototype.html`：编辑页手感——三段当前态贴底强调线、正文内边距、状态行与状态点。
+- `docs/prototype/bay-markdown-editing-prototype.html`：Markdown 编辑手感六项——任务勾选、代码块复制、本地链接与锚点、插入图片 / 表格、大纲当前节、编辑器右键菜单（预览态只读、零新依赖）。
 - `docs/prototype/bay-doc-single-page-prototype.html`：帮助与更新日志收成一页的两篇——索引顶上分段控件换篇，面板不重建。
 - `docs/prototype/bay-agent-panel-prototype.html`：Agent 面板的形态（能调的工具与边界见 [docs/mcp.md](mcp.md)）。
 - `docs/prototype/bay-agent-slash-commands-prototype.html`：输入框斜杠菜单——内置三条在前，agent 报的命令与 skill 接在后面。
