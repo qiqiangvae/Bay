@@ -194,7 +194,7 @@ body {
 body { transition: color 140ms var(--ease); }
 /* 齿轮是实心图标，覆盖 .g 的描边默认值 */
 .g.gearf, .g.gearf path { fill: currentColor; stroke: none; }
-/* 描边 1.3 / 16 viewBox ≈ 8.1%，与 24pt/2px 的图标库同档；1.5 在 17px 的工具栏上发胖。 */
+/* 描边 1.3 / 16 viewBox ≈ 8.1%，与 24pt/2px 的图标库同档；工具栏的图标更大（22px），那里单独收到 1.05。 */
 .g { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; display: block; }
 
 /* ========== 窗口骨架 ========== */
@@ -244,10 +244,10 @@ body { transition: color 140ms var(--ease); }
 .ws-dots-viewport::-webkit-scrollbar { display: none; }
 .ws-dots { display: flex; align-items: center; gap: 7px; margin: 0 auto; padding: 0 14px; }
 /* 与底栏那撮窗口控件同宽（.space-gear 28×26 / 圆角 5）：两处都是「窗口级动作」的图标键，
-   一个 26 一个 28 并排时不齐，箭头图标本身还都是 18。 */
+   一个 26 一个 28 并排时不齐，箭头图标本身还都是 20。 */
 .sb-toggle { flex: none; width: 28px; height: 26px; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--dim); cursor: default; padding: 0; }
 .sb-toggle:hover { background: var(--hover); color: var(--text); }
-.sb-toggle svg { width: 18px; height: 18px; display: block; }
+.sb-toggle svg { width: 20px; height: 20px; display: block; }
 .ws-title { display: flex; align-items: center; justify-content: flex-start; gap: 8px; flex: 1; min-width: 0; height: 32px; padding: 0 8px; border: 0; border-radius: 8px; background: transparent; color: var(--text); font-size: 14px; font-weight: 600; cursor: default; }
 .ws-title:hover { background: var(--hover); }
 .ws-name { flex: 0 1 auto; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -384,10 +384,10 @@ html.pane-dragging, html.pane-dragging * { cursor: grabbing; }
 .space-dot.on::after { content: ''; position: absolute; inset: -4px; border-radius: 50%; border: 1px solid var(--c); pointer-events: none; }
 /* 方块图标按钮必须自己清 padding：不清的话浏览器默认的 1px 6px 会把内容盒压到 8px，
    图标装不下，隐式轨道从内容盒左边起排，图标就偏按钮（也就是悬停底色）右侧 3px。
-   图标 18px 与窗口工具栏同一个尺寸：两处都是「窗口级动作」，大小不一看着像两套控件。 */
+   图标 20px：比窗口工具栏那排键（22）小一档，键本身仍是 28×26。 */
 .space-gear { width: 28px; height: 26px; flex: none; display: grid; place-items: center; border: 0; border-radius: 5px; background: transparent; color: var(--dim); font-size: 14px; line-height: 1; cursor: default; padding: 0; }
 .space-gear:hover { background: var(--hover); color: var(--text); }
-.space-gear .g { width: 18px; height: 18px; }
+.space-gear .g { width: 20px; height: 20px; }
 .space-gear.on { background: var(--accent-soft); color: var(--accent); }
 .space-gear[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
 
@@ -562,7 +562,9 @@ html.pane-dragging, html.pane-dragging * { cursor: grabbing; }
 .wt:disabled { opacity: 0.32; }
 .wt:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .wt[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); }
-.wt .g { width: 19px; height: 19px; }
+.wt .g { width: 22px; height: 22px; }
+/* 图标 22px 下 1.3 会显胖（≈1.79px）：整条工具栏的线收到 1.05（渲染 ≈1.44px，比改动前的 1.54px 细）。 */
+.wtoolbar .g { stroke-width: 1.05; }
 .wt.chev { display: flex; align-items: center; justify-content: center; gap: 1px; width: auto; padding: 0 6px; }
 .wt.chev .g:last-child { width: 12px; height: 12px; opacity: 0.65; }
 /* 手动刷新的图标转起来：动效时长由 main.ts 管（至少 320ms），这里只管转 */
@@ -577,7 +579,8 @@ html.pane-dragging, html.pane-dragging * { cursor: grabbing; }
   .wtoolbar { gap: 6px; padding: 0 8px; }
   .tg { padding: 2px; gap: 1px; }
   .wtoolbar .wt { width: 30px; height: 32px; }
-  .wtoolbar .wt .g { width: 18px; height: 18px; }
+  .wtoolbar .wt .g { width: 21px; height: 21px; }
+  .wtoolbar .seg.inbar .g { width: 19px; height: 19px; }
   .wtoolbar .wt.chev { padding: 0 5px; }
   .wtoolbar .seg.inbar { padding: 1px; }
   .wtoolbar .seg.inbar button { width: 28px; height: 24px; border-radius: 999px; }
@@ -1411,7 +1414,7 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 /* 工具栏里的那一段按 macOS：整段是胶囊，选中的档也是一枚胶囊。设置页的分段仍是矩形段。 */
 .wtoolbar .seg { padding: 2px; border-radius: 999px; }
 .wtoolbar .seg button { height: 26px; }
-.wtoolbar .seg .g { width: 17px; height: 17px; }
+.wtoolbar .seg .g { width: 20px; height: 20px; }
 .wtoolbar .seg button { border-radius: 999px; }
 .seg button { height: 24px; min-width: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 11.5px; cursor: default; }
 .seg button.on { background: var(--seg-fill); font-weight: 500; }
