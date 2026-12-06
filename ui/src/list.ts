@@ -4,7 +4,7 @@ import { fileIcon } from './fileicons';
 import { t } from './i18n';
 import { I, kindHTML, kindLabel } from './icons';
 import { LIST_COLUMN_LABEL, liveColumnListing, store } from './state';
-import type { Entry, ListColumn, NestRec, Page, PageView, SortKey } from './types';
+import type { Entry, ListColumn, NestBuild, NestRec, Page, PageView, SortKey } from './types';
 
 /**
  * 这份列表该显示哪些列、按什么顺序。顺序与开关都来自设置（`listColumnOrder` / `listColumnHidden`）；
@@ -84,42 +84,63 @@ function nestEntries(page: Page, view: PageView, cache: NonNullable<PageView['so
   const same = nest?.of === expanded;
   // 另一份顺序 / 另一个过滤词：命中表作废，重扫一遍（展开集是它的一部分，顺手带上）。
   const fresh = !nest || nest.cache !== cache || nest.query !== query || !same;
-  let hits = fresh ? scanHits(cache.out, query, expanded) : nest.hits;
-  if (!fresh && sameSet(nest.fixed, expanded) && intact(nest.recs, hits)) return nest.out;
+  const build: NestBuild = { recs: [], out: [], pending: new Set() };
+  let hits = fresh ? scanHits(cache.out, query, expanded, build.pending) : nest.hits;
+  if (!fresh && sameSet(nest.fixed, expanded) && intact(nest.recs, hits) && stillMissing(nest.pending)) return nest.out;
   // 后面只是收起，命中表不会多：把收掉的那支从表里剪掉（只因为过滤才展开的几级跟着消失）。
   if (!fresh && sameSet(nest.fixed, expanded)) hits = hits.filter((path) => expanded.has(path) || intactPath(nest.recs, path));
-  const recs: NestRec[] = [];
-  const out: Entry[] = [];
-  nestLevel(cache.out, '', 0, page.sort, expanded, new Set(hits), recs, out);
-  view.nested = { cache, out, recs, hits, query, fixed: new Set(expanded), of: expanded };
-  return out;
+  nestLevel(cache.out, '', 0, page.sort, expanded, new Set(hits), build);
+  view.nested = { cache, out: build.out, recs: build.recs, hits, query, fixed: new Set(expanded), of: expanded, pending: build.pending };
+  return build.out;
+}
+
+/**
+ * 这份顺序还算数吗：算的时候那几级还没拉到，而它们现在仍然没到。
+ * 有一条到货了（点展开的那一下通常就是这样），顺序里就少了一整层，必须重接。
+ */
+function stillMissing(pending: Set<string>): boolean {
+  for (const path of pending) if (liveColumnListing(path)) return false;
+  return true;
 }
 
 /** 列表这一层的子目录里谁（或谁的子目录）能命中过滤词：命中的那几级路径记下来。 */
-function scanHits(list: Entry[], query: string, expanded: Set<string>): string[] {
+function scanHits(list: Entry[], query: string, expanded: Set<string>, pending: Set<string>): string[] {
   const hits = new Set<string>();
   for (const entry of list) {
     if (!query || !isDirEntry(entry)) continue;
-    const kids = liveColumnListing(entry.path);
-    if (kids && uncover(kids.entries, query, expanded, hits)) hits.add(entry.path);
+    const kids = listOf(entry.path, pending);
+    if (kids && uncover(kids.entries, query, expanded, hits, pending)) hits.add(entry.path);
   }
   return [...hits];
 }
 
 /** 往下找：已展开的那几级一支算命中（里面总有这一层自己筛出来的行），其余照名字比。 */
-function uncover(list: Entry[], query: string, expanded: Set<string>, hits: Set<string>): boolean {
+function uncover(
+  list: Entry[],
+  query: string,
+  expanded: Set<string>,
+  hits: Set<string>,
+  pending: Set<string>,
+): boolean {
   let found = false;
   for (const entry of list) {
     if (entry.name.toLowerCase().includes(query)) return true;
     if (!isDirEntry(entry)) continue;
-    const kids = liveColumnListing(entry.path);
+    const kids = listOf(entry.path, pending);
     if (!kids) continue;
-    if (expanded.has(entry.path) || uncover(kids.entries, query, expanded, hits)) {
+    if (expanded.has(entry.path) || uncover(kids.entries, query, expanded, hits, pending)) {
       hits.add(entry.path);
       found = true;
     }
   }
   return found;
+}
+
+/** 这一级拉到了没有：没拉到的记进 `pending`——它一到货，手上这份顺序就得重接。 */
+function listOf(path: string, pending: Set<string>) {
+  const listing = liveColumnListing(path);
+  if (!listing) pending.add(path);
+  return listing;
 }
 
 /** 一层条目按顺序铺出来：`parent` 是这一层的目录（列表那层是空串），`depth` 是缩进层级。 */
@@ -130,17 +151,16 @@ function nestLevel(
   sort: Page['sort'],
   expanded: Set<string>,
   hits: Set<string>,
-  recs: NestRec[],
-  out: Entry[],
+  build: NestBuild,
 ): void {
   for (const entry of list) {
     const hit = hits.has(entry.path);
-    recs.push({ entry, depth, key: parent ? joinPath(parent, entry.name) : entry.name, col: parent, scan: hit ? depth : undefined });
-    out.push(entry);
+    build.recs.push({ entry, depth, key: parent ? joinPath(parent, entry.name) : entry.name, col: parent, scan: hit ? depth : undefined });
+    build.out.push(entry);
     if (!expanded.has(entry.path) && !hit) continue;
-    const kids = liveColumnListing(entry.path);
+    const kids = listOf(entry.path, build.pending);
     if (!kids) continue;
-    nestLevel(sortEntries(kids.entries.slice(), sort), entry.path, depth + 1, sort, expanded, hits, recs, out);
+    nestLevel(sortEntries(kids.entries.slice(), sort), entry.path, depth + 1, sort, expanded, hits, build);
   }
 }
 

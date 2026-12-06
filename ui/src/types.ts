@@ -186,6 +186,9 @@ export type Workspace = {
  * `scan` 记这一条是不是「过滤词沿它探到底」走过的：判断缓存还认不认得住时只看这几条。
  */
 export type NestRec = { entry: Entry; depth: number; key: string; col: string; scan?: number };
+
+/** 接顺序时边走边攒的三样：画出来的条目（含层级）、每行的身份，以及还没拉到的目录。 */
+export type NestBuild = { recs: NestRec[]; out: Entry[]; pending: Set<string> };
 /** 搜索态：占据一个目录页的面板，退出后回到原来的目录列表。 */
 export type SearchState = {
   query: string;
@@ -236,6 +239,8 @@ export type PageView = {
     fixed: Set<string>;
     /** `recs` 对应的「展开集」那一份对象：引用一变（展开 / 收起）就得重接，不能拿内容比对。 */
     of?: Set<string>;
+    /** 算这份顺序时还没拉到的目录：有一条到货了，就得重接一遍（否则第一次展开永远是空的）。 */
+    pending: Set<string>;
   };
 };
 
