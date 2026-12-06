@@ -160,6 +160,22 @@ describe('列表里就地展开', () => {
     expect(list.visibleEntries(page, view).map((item) => item.name)).toEqual(['Bay', 'ui']);
   });
 
+  it('选中的口径：子行按父路径 + 名字记，⌘A / 选中项都认得出它', async () => {
+    const dir = entry('Bay', `${ROOT}/Bay`);
+    seed(dir.path, [entry('a.md', `${dir.path}/a.md`, 'file')]);
+    const view = freshView('n7', [dir]);
+    await expand(view, dir.path);
+    const rows = list.visibleEntries(page, view);
+    const keys = rows.map((item) => list.entrySelectKey(view, item));
+    expect(keys).toEqual(['Bay', `${dir.path}/a.md`]);
+
+    // 选中子行：⌘A 之后再取选中项，里面就是那一个（拿名字去比的话这里会是空的）。
+    view.sel = new Set(keys);
+    expect(list.selectedEntries(page, view).map((item) => item.name)).toEqual(['Bay', 'a.md']);
+    view.sel = new Set([`${dir.path}/a.md`]);
+    expect(list.selectedEntries(page, view).map((item) => item.path)).toEqual([`${dir.path}/a.md`]);
+  });
+
   it('行：目录有箭头、文件没有；子行带缩进层级，身份按名字记', async () => {
     const dir = entry('Bay', `${ROOT}/Bay`);
     expect(list.rowHTML(dir, 0, false)).toContain('data-twirl="/Users/test/Projects/Bay"');

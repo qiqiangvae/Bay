@@ -1,4 +1,4 @@
-import { baseName, esc, pretty, samePath } from './format';
+import { baseName, esc, pretty } from './format';
 import { I } from './icons';
 import { t } from './i18n';
 import { toolbarHTML } from './actions';
@@ -471,12 +471,8 @@ export function paintSelection(pageId: string): void {
     paintRows(pageId);
     return;
   }
+  // 行上的 data-name 就是它在 sel 里的身份（分栏栏里是名字，列表子行是父路径 + 名字），直接比。
   el.querySelectorAll<HTMLElement>('[data-name]').forEach((node) => {
-    // 分栏视图的祖先栏按名字可能撞上当前栏的选中项，那不是一块的行。
-    if (node.dataset.colDir && page && !samePath(node.dataset.colDir, page.path)) {
-      node.classList.remove('sel');
-      return;
-    }
     node.classList.toggle('sel', view.sel.has(node.dataset.name ?? ''));
   });
 }
