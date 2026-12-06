@@ -748,7 +748,10 @@ function repaintAppIcons(): void {
 function paintColumnPanes(): void {
   for (const pageId of displayedIds(w())) {
     const page = pageOf(pageId);
-    if (page?.kind === 'dir' && page.mode === 'columns') paintPane(pageId);
+    if (page?.kind !== 'dir') continue;
+    if (page.mode === 'columns') paintPane(pageId);
+    // 列表里就地展开的几级也吃这份缓存：到货 / 刷新了得让它接上来（没有展开时这一步什么也不做）。
+    else if (viewOf(pageId).expanded?.size) paintRows(pageId);
   }
 }
 

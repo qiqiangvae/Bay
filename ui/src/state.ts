@@ -1401,12 +1401,13 @@ export function ensureColumnListing(path: string): void {
 }
 
 /**
- * 就地展开的那一份子目录列表：和分栏共用同一个缓存，唯一的差别是「读过了」和「还没拉」要分开。
- * 分栏那边把「有缓存」当「已到货」（导航进来时先塞父目录，不闪「正在读取」）；这里翻展开却只能看到旧内容 + 转圈。
+ * 就地展开的那一份子目录列表：和分栏共用同一个缓存。
+ * 缓存里躺着空内容、又不在拉取中，只有两种来路：拉完了是空目录，或读失败（`error`）。
+ * 前者照常交出去——不然空目录永远展不开；后者装作没拉过，下一次展开再试。
  */
 export function liveColumnListing(path: string): ColumnListing | undefined {
   const hit = columnListings.get(path);
-  return hit && !hit.loading ? hit : undefined;
+  return hit && !hit.loading && !hit.error ? hit : undefined;
 }
 
 /** 刚从这一级目录出去（正是它的列表还在手上）：先塞进缓存，父栏就不用再拉一次、不会闪「正在读取」。 */

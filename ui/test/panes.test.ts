@@ -105,3 +105,59 @@ describe('进行中的落点', () => {
     expect(rowsEl.innerHTML).toContain('12 字节');
   });
 });
+
+describe('就地展开的拉取', () => {
+  const path = '/Users/test/Bay';
+  // 根上那一条目录：每回新建，别让外面的列缓存按引用撞上它。
+  const parent = () => ({
+    name: 'Bay',
+    path,
+    kind: 'dir' as const,
+    size: 0,
+    mtimeMs: 0,
+    bornMs: 0,
+    isHidden: false,
+    isBundle: false,
+    symlinkTarget: null,
+    targetIsDir: false,
+    readonly: false,
+  });
+
+  it('刚展开那一拍就去拉它这一层：子项还没接进顺序，不能等画出来才拉', () => {
+    const workspace = makeWorkspace('测试', 'blue', ['/Users/test']);
+    state.store.workspaces = [workspace];
+    state.store.wsIndex = 0;
+    const pageId = workspace.pages[0].id;
+    workspace.pages[0].path = '/Users/test';
+    const view = state.viewOf(pageId);
+    view.entries = [parent()];
+    view.expanded = new Set([path]);
+    state.invalidateColumns(path);
+
+    panes.paintRows(pageId);
+    expect(state.columnListing(path)?.loading).toBe(true);
+  });
+
+  it('读失败的那一层不算读过：再展开一次会重新拉', () => {
+    const bad = '/Users/test/Bad';
+    state.invalidateColumns(bad);
+    state.ensureColumnListing(bad);
+    expect(state.columnListing(bad)?.loading).toBe(true);
+    // 失败收尾：记在缓存里，但下一次展开得再试一次。
+    expect(state.applyColumnEnd('col-1', { code: 'permissionDenied', message: '拒绝访问' })).toBe(true);
+    expect(state.liveColumnListing(bad)).toBeUndefined();
+
+    state.ensureColumnListing(bad);
+    expect(state.columnListing(bad)?.loading).toBe(true);
+    expect(state.liveColumnListing(bad)).toBeUndefined();
+  });
+
+  it('拉完了就是空了：拉完就认，再展开不必重拉', () => {
+    const empty = '/Users/test/Empty';
+    state.invalidateColumns(empty);
+    // 第一个用例已经用掉 col-1；requestId 由 state 自己发号。
+    state.ensureColumnListing(empty);
+    expect(state.applyColumnEnd('col-3')).toBe(true);
+    expect(state.liveColumnListing(empty)?.entries).toEqual([]);
+  });
+});
