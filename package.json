@@ -8,6 +8,7 @@
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
     "fileicons": "node scripts/build-fileicons.mjs",
+    "uiicons": "node scripts/build-uiicons.mjs",
     "appicons": "node scripts/build-appicons.mjs",
     "tauri": "tauri"
   },

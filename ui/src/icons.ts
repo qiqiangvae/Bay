@@ -1,11 +1,17 @@
+import { COLOR_ICONS } from './icons.color.data';
 import { esc } from './format';
-import type { Entry } from './types';
+import type { Entry, UiIconTheme } from './types';
 
-/** 界面操作图标（描边、吃 currentColor）；文件类型图标在 fileicons.ts。 */
+/**
+ * 界面操作图标：两套图共用 class="g"，所以尺寸、旋转、镜像这些规则一套管两边。
+ * 线条那套是手绘的描边图，吃 currentColor；彩色那套由 scripts/build-uiicons.mjs 从 Fluent 生成，
+ * 实心路径，颜色由样式表按角色给（--ic-*）。文件类型图标在 fileicons.ts。
+ */
 
 const G = (p: string) => `<svg class="g" viewBox="0 0 16 16" aria-hidden="true">${p}</svg>`;
 
-export const I = {
+/** 线条那套（现在的样子）。运行时由 applyUiIconTheme 换成别的表的条目。 */
+const LINE = {
   chevL: G('<path d="M10 3.4 5.2 8l4.8 4.6"/>'),
   chevR: G('<path d="M6 3.4 10.8 8 6 12.6"/>'),
   chevD: G('<path d="M3.6 6 8 10.4 12.4 6"/>'),
@@ -151,8 +157,71 @@ export const I = {
   palette: G('<circle cx="4.8" cy="5" r="1.5"/><circle cx="9.8" cy="4.2" r="1.5"/><circle cx="6.2" cy="10" r="1.5"/><circle cx="11.4" cy="8.6" r="1.5"/>'),
 };
 
+/** 线条表的 key；两套图按 key 取，缺彩色版的（新加的图标）就回落线条。 */
+type IconKey = keyof typeof LINE;
+
+/**
+ * 长得一样的两套表：渲染处一律取 `I[key]`，所以哪套生效只由这里决定。
+ * 换主题之后所有渲染函数拿到的就是新一套，不需要各自知道主题。
+ */
+export const I: Record<IconKey, string> = { ...LINE };
+
+let uiIconTheme: UiIconTheme | null = null;
+
+/** 单测里的 document 是半个桩（只有 dataset），真跑起来才有一整套。 */
+const hasDom = (): boolean => typeof document !== 'undefined' && !!document.head;
+
+/** 一进来就按彩色版填好，早于任何渲染：调用方不必记得先切一次。 */
+applyUiIconTheme('color');
+
+/** 切界面图标；返回 true 表示真的换了 —— 调用方据此整窗重绘（已经画出去的行不会自己变）。 */
+export function applyUiIconTheme(theme: UiIconTheme): boolean {
+  if (theme === uiIconTheme) return false;
+  uiIconTheme = theme;
+  for (const key of Object.keys(LINE) as IconKey[]) {
+    // 彩色版的颜色按 key 由样式表给，类名得跟着换；线条版原样，不带这类名。
+    I[key] =
+      theme === 'color'
+        ? (COLOR_ICONS[key] ?? LINE[key]).replace('<svg class="g"', `<svg class="g g-${key}"`)
+        : LINE[key];
+  }
+  // 单测跑在 node 里，只垫了半截 document；那里只验表的内容，不碰 DOM。
+  if (hasDom()) document.documentElement.dataset.uicolor = theme === 'color' ? '1' : '0';
+  return true;
+}
+
+/** 彩色版的角色分组：每组一个角色色，样式表里明暗各一档（--ic-*）。没列到的用中性灰。 */
+const COLOR_ROLES: [string, IconKey[]][] = [
+  ['accent', ['spark', 'info', 'help', 'eye', 'compass', 'locate', 'check', 'sun', 'auto', 'moon', 'gear', 'palette', 'lang']],
+  ['action', [
+    'chevL', 'chevR', 'grid', 'list', 'columns', 'more', 'max', 'restore', 'sort', 'search', 'pin', 'stage',
+    'splitR', 'splitD', 'transfer', 'disk', 'terminal', 'editor', 'doc', 'sheet', 'sticky', 'convo', 'copy', 'wrap',
+    'bolt', 'outline', 'present', 'sidebar', 'railToggle', 'frame', 'send', 'stop', 'rotate', 'down', 'save',
+    'translate', 'slashIcon', 'open', 'cut', 'paste', 'panelPlus', 'single', 'moveTo', 'compress', 'extract',
+    'copyName', 'copyPath', 'filter', 'reveal', 'openTab', 'viewChoice', 'sortName', 'sortMtime', 'sortCtime',
+    'sortSize', 'sortKind', 'sortExt', 'sortAsc', 'sortDesc', 'zoomIn', 'zoomOut', 'zoomReset', 'link',
+  ]],
+  ['create', ['folderPlus', 'filePlus', 'plus']],
+  ['danger', ['trash', 'close', 'x', 'pinOff']],
+  ['warn', ['folder']],
+  ['space', ['cloud', 'globe', 'home', 'apps']],
+];
+
+/**
+ * 彩色版在根节点挂 data-uicolor，颜色由这里按 key 生成：先全体中性灰，角色那几条再按 key 覆盖。
+ * 写成一条 <style> 而不是 style.css 里上百条手写规则——角色表只在上面这一处。
+ */
+const roleCSS =
+  'html[data-uicolor="1"] .g { fill: var(--ic-ink); }\n' +
+  COLOR_ROLES.map(
+    ([role, keys]) =>
+      `html[data-uicolor="1"] ${keys.map((k) => `.g-${k}`).join(',\n')} { fill: var(--ic-${role}); }`,
+  ).join('\n');
+if (hasDom()) document.head.append(Object.assign(document.createElement('style'), { textContent: roleCSS }));
+
 /** 默认固定标签与设置页「默认固定标签」分组共用这几枚图标：设置项和它控制的东西长得一样。 */
-export const PLACE_ICON: Record<string, string> = { cloud: I.cloud, home: I.home, apps: I.apps, network: I.globe, trash: I.trash };
+const PLACE_KEYS: Record<string, IconKey> = { cloud: 'cloud', home: 'home', apps: 'apps', network: 'globe', trash: 'trash' };
+export const placeIcon = (place: string): string => I[PLACE_KEYS[place] ?? 'folder'];
 
 const KINDS: Record<string, string> = {
   png: 'PNG 图像', jpg: 'JPEG 图像', jpeg: 'JPEG 图像', heic: 'HEIC 图像', gif: 'GIF 图像', svg: 'SVG 图像',
