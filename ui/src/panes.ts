@@ -270,13 +270,13 @@ export function markBusy(path: string, label: string | null): void {
 
 /**
  * 就地展开的那几条子目录：还没拉过的挂上请求（和分栏共用一个缓存），到货后 columnsChanged 会再重画一次。
- * 只认可见切片里画出来的那些——一直往下展开也不会一口气把整棵树读进来。
+ * 从 `expanded` 走而不是画出来的那几行：刚展开的那一下子项还没接进顺序，那时才最需要去拉。
+ * 只拉可见切片里画出来的那些——一直往下展开也不会一口气把整棵树读进来。
  */
 function ensureExpandedListings(view: PageView): void {
   if (!view.expanded?.size) return;
-  for (const rec of view.nested?.recs ?? []) {
-    if (view.expanded.has(rec.entry.path)) ensureColumnListing(rec.entry.path);
-  }
+  const visible = new Set(view.nested?.recs.map((rec) => rec.entry.path) ?? []);
+  for (const path of view.expanded) if (visible.has(path)) ensureColumnListing(path);
 }
 
 /** 只重画可见窗口内的行，1 万条目也只处理几十行。 */
