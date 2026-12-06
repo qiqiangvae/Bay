@@ -1230,6 +1230,18 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .tile .spin { width: 26px; height: 26px; border-width: 2.5px; }
 .row.sel .spin, .tile.sel .spin { border-color: rgba(255, 255, 255, 0.32); border-top-color: #fff; }
 /* 剪贴板是「剪切」：这些条目在任何面板里都淡一档，选中底色不受影响。 */
+/* ---------------- 列表里就地展开 ----------------
+   行首 16px 的箭头位：目录给一枚 ▸（展开后转成 ▾），其余留空占位——名字才对得齐。
+   点它是展开 / 收起，不换选中、不换路径；子行只让名字那一格缩进，右侧数据列仍在原来的轨道上对齐。 */
+.tw { width: 16px; height: 16px; flex: none; display: grid; place-items: center; border-radius: 4px; color: var(--dim); opacity: 0.85; }
+.tw .g { width: 11px; height: 11px; stroke-width: 1.6; transition: transform var(--d1) var(--ease); }
+.tw[data-twirl] { cursor: default; }
+.tw[data-twirl]:hover { background: var(--hover); color: var(--text); opacity: 1; }
+.tw.on .g { transform: rotate(90deg); }
+.row.sel .tw { color: rgba(255, 255, 255, 0.9); }
+/* 子行：缩进一圈 16px，层级由行上的 --d 给（1、2、3……）。 */
+.row.sub > .c-name { padding-left: calc(6px + 16px * var(--d, 1)); }
+
 /* ---------------- 分栏视图 ----------------
    一个面板里横排几栏：左到右是路径的层级，最右一栏是当前目录。
    栏宽自适应但有下限，放不下就横向滚（render 后滚到最右，当前栏永远露出来）。 */

@@ -1358,6 +1358,15 @@ export function ensureColumnListing(path: string): void {
   evictColumns();
 }
 
+/**
+ * 就地展开的那一份子目录列表：和分栏共用同一个缓存，唯一的差别是「读过了」和「还没拉」要分开。
+ * 分栏那边把「有缓存」当「已到货」（导航进来时先塞父目录，不闪「正在读取」）；这里翻展开却只能看到旧内容 + 转圈。
+ */
+export function liveColumnListing(path: string): ColumnListing | undefined {
+  const hit = columnListings.get(path);
+  return hit && !hit.loading ? hit : undefined;
+}
+
 /** 刚从这一级目录出去（正是它的列表还在手上）：先塞进缓存，父栏就不用再拉一次、不会闪「正在读取」。 */
 export function seedColumnListing(path: string, entries: Entry[]): void {
   columnTick += 1;
@@ -1549,6 +1558,11 @@ export function resetPageView(pageId: string): void {
   view.pendingReq = 0;
   view.staging = undefined;
   view.search = undefined;
+  // 就地展开与它的缓存也是这份视图的状态：复位就得一起收掉，否则新内容还按旧展开集接。
+  view.expanded = undefined;
+  view.nested = undefined;
+  view.nestTyping = false;
+  view.sorted = undefined;
 }
 
 export function toFsError(err: unknown, path?: string): FsError {

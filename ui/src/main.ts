@@ -21,10 +21,11 @@ import {
   type FsChanged,
 } from './ipc';
 import { t } from './i18n';
+import { I } from './icons';
 import * as log from './log';
 import * as L from './layout';
 import type { PaneDrop } from './layout';
-import { HEAD_H, isDirEntry, listedColumns, markFreshRows, rowKey, selectedEntries, visibleEntries } from './list';
+import { HEAD_H, isDirEntry, listedColumns, markFreshRows, nestKey, rowKey, selectedEntries, visibleEntries } from './list';
 import { boxBetween, boxesHit, pickSelection, type Box } from './marquee';
 import { branchDir, columnEntry } from './columns';
 import {
@@ -186,6 +187,7 @@ import {
   rowHeight,
   scheduleReload,
   scheduleSave,
+  ensureColumnListing,
   seedColumnListing,
   showHiddenFiles,
   stageAdd,
@@ -323,6 +325,7 @@ import type {
   OpRequest,
   Page,
   PageKind,
+  PageView,
   PlaceInfo,
   SortKey,
   SpaceColor,
@@ -891,6 +894,10 @@ function jumpToHistory(page: Page, pageId: string): void {
   view.anchor = undefined;
   view.query = '';
   view.scroll = 0;
+  // 就地展开只属于原来那个目录：换了目录就全收起来（连同接好的顺序与过滤缓冲）。
+  view.expanded = undefined;
+  view.nested = undefined;
+  view.nestTyping = false;
   clearSearchInput(pageId);
   loadPage(pageId);
   paintPathbar(pageId);
@@ -1005,11 +1012,20 @@ function goUp(pageId: string): void {
 
 /* ============================== 选择与打开 ============================== */
 
+/**
+ * 选中用的身份：列表里是名字，搜索态是路径；就地展开出来的子行记父路径 + 名字（见 list.ts 的 `nestKey`）。
+ * 命名 / 复制 / 打开都按它认条目，所以子行里的同名文件不会被认成外面那一个。
+ */
+function selectKey(view: PageView, entry: Entry): string {
+  for (const rec of view.nested?.recs ?? []) if (rec.entry === entry) return nestKey(view, rec);
+  return rowKey(view, entry);
+}
+
 function findEntry(pageId: string, key: string): Entry | undefined {
   const page = pageOf(pageId);
   if (!page) return undefined;
   const view = viewOf(pageId);
-  return visibleEntries(page, view).find((entry) => rowKey(view, entry) === key);
+  return visibleEntries(page, view).find((entry) => selectKey(view, entry) === key);
 }
 
 /** 扩展名（小写、不含点）；没有就是空串。日志里只记类型，不记文件名。 */
@@ -1104,6 +1120,29 @@ function revealIndex(pageId: string, at: number): void {
   view.scroll = listEl.scrollTop;
 }
 
+/* ============================ 列表里就地展开 ============================ */
+
+/**
+ * 点行首箭头：就地展开 / 收起一个目录。展开是「在这块面板里往下看一眼」——路径、选中都不动。
+ * 子目录列表和分栏共用一份缓存（`ensureColumnListing`）：到货时 columnsChanged 会把这块面板重画，
+ * 顺序里于是接上它的内容；还没到货的那一下只是先露出 ▾。
+ * 收起时连它下面展开过的几级一起收：留着只会凭空冒出来。
+ */
+function toggleExpand(pageId: string, path: string): void {
+  const page = pageOf(pageId);
+  if (!path || !isDirPage(page)) return;
+  const view = viewOf(pageId);
+  const expanded = view.expanded ?? (view.expanded = new Set<string>());
+  if (expanded.has(path)) {
+    for (const item of [...expanded]) if (item === path || item.startsWith(`${path}/`)) expanded.delete(item);
+    if (!expanded.size) view.expanded = undefined;
+  } else {
+    expanded.add(path);
+    ensureColumnListing(path);
+  }
+  paintRows(pageId);
+}
+
 /** 按行移动选中；`extend` 是从锚点扩选（⇧↑↓），锚点不动、另一端走。 */
 function moveSelection(delta: number, extend = false): void {
   const pageId = w().focused;
@@ -1112,7 +1151,7 @@ function moveSelection(delta: number, extend = false): void {
   const view = viewOf(pageId);
   const items = visibleEntries(page, view);
   if (!items.length) return;
-  const names = items.map((entry) => rowKey(view, entry));
+  const names = items.map((entry) => selectKey(view, entry));
   // 一遍扫出选中项的下标。按名字逐个 `indexOf` 是 O(n²)：⌘A 之后按一下方向键要卡上百毫秒。
   const picked: number[] = [];
   for (let i = 0; i < names.length; i += 1) if (view.sel.has(names[i])) picked.push(i);
@@ -1144,7 +1183,7 @@ function selectEdge(which: 'first' | 'last', extend = false): void {
   const page = pageOf(pageId);
   if (!page) return;
   const view = viewOf(pageId);
-  const names = visibleEntries(page, view).map((entry) => rowKey(view, entry));
+  const names = visibleEntries(page, view).map((entry) => selectKey(view, entry));
   if (!names.length) return;
   const at = which === 'first' ? 0 : names.length - 1;
   const anchor = view.anchor && names.includes(view.anchor) ? names.indexOf(view.anchor) : -1;
@@ -1167,7 +1206,7 @@ function selectAll(pageId: string): void {
   // ⌘A 不经过鼠标，抽屉里残留的文字选区不会自己消失——留着它下次 ⌘C 就会复制那段文字。
   window.getSelection()?.removeAllRanges();
   const view = viewOf(pageId);
-  const names = visibleEntries(page, view).map((entry) => rowKey(view, entry));
+  const names = visibleEntries(page, view).map((entry) => selectKey(view, entry));
   if (!names.length) return;
   view.sel = new Set(names);
   view.anchor = names[0];
@@ -1190,7 +1229,7 @@ function typeSelect(pageId: string, key: string): void {
   const rows = visibleEntries(page, view);
   const at = rows.findIndex((entry) => entry.name.toLowerCase().startsWith(typeBuf));
   if (at < 0) return;
-  selectEntry(pageId, rowKey(view, rows[at]), {});
+  selectEntry(pageId, selectKey(view, rows[at]), {});
   revealIndex(pageId, at);
 }
 
@@ -1230,7 +1269,7 @@ function firstName(pageId: string): string | null {
   const page = pageOf(pageId);
   const view = viewOf(pageId);
   if (!page || !view.sel.size) return null;
-  const names = new Set(visibleEntries(page, view).map((entry) => rowKey(view, entry)));
+  const names = new Set(visibleEntries(page, view).map((entry) => selectKey(view, entry)));
   for (const name of view.sel) if (names.has(name)) return name;
   return null;
 }
@@ -3735,7 +3774,10 @@ function clearFilter(pageId: string): void {
   const input = filterInput(pageId);
   if (!input) return;
   input.value = '';
-  viewOf(pageId).query = '';
+  const view = viewOf(pageId);
+  view.query = '';
+  // 之前敲到一半、等缓冲的那一帧别在清空之后才落下来。
+  view.nestTyping = false;
   input.blur();
   collapseFilter(pageId);
   paintRows(pageId);
@@ -3938,7 +3980,7 @@ function openWithItems(pageId: string, lead: string, targets: OpenTarget[]): Men
     act: () => openPathsWith(pageId, lead, target.bundle),
   }));
   if (!items.length) return items;
-  return [...items, { sep: true }, { label: t('其他…'), act: () => void chooseAndOpenWith(pageId, lead) }];
+  return [...items, { sep: true }, { label: t('其他…'), icon: I.more, act: () => void chooseAndOpenWith(pageId, lead) }];
 }
 
 /** 多选时用同一个应用把选中的条目逐个交给它打开。 */
@@ -4445,6 +4487,12 @@ function setViewMode(pageId: string, mode: ViewMode): void {
   const page = pageOf(pageId);
   if (!page || page.mode === mode) return;
   page.mode = mode;
+  // 就地展开只属于列表：换成图标 / 分栏就一起收起来。
+  if (mode !== 'list') {
+    const view = viewOf(pageId);
+    view.expanded = undefined;
+    view.nested = undefined;
+  }
   paintPane(pageId);
   renderStatusBar();
   scheduleSave();
@@ -6819,11 +6867,19 @@ function wireUiEvents(): void {
     if (row?.dataset.name) {
       const pageId = paneIdOf(row);
       if (pageId) {
-        // 分栏视图里左边的栏是「我走过的上级」：点它 = 跳到那条分支。「选中」只属于当前栏，
-        // 否则重命名 / 复制要作用的那一项会跟着路径跑掉。
+        // 行首那枚折叠箭头：就地展开 / 收起，不换选中、不换路径。
+        const twirl = target.closest<HTMLElement>('[data-twirl]');
+        if (twirl && pageOf(pageId)?.mode === 'list') {
+          toggleExpand(pageId, twirl.dataset.twirl ?? '');
+          setPaneFocus(pageId);
+          return;
+        }
+        // 列表里子行带 data-col-dir：它是哪个目录里的东西。和分栏一样只认「不是这块面板的目录」——
+        // 列表不拆栏，就地展开与不展开都还是这块面板，选中照旧。
         const colDir = row.dataset.colDir;
         const page = pageOf(pageId);
-        if (colDir && page && !samePath(colDir, page.path)) branchTo(pageId, colDir, row.dataset.name);
+        const branch = page?.mode === 'columns' ? colDir : undefined;
+        if (branch && page && !samePath(branch, page.path)) branchTo(pageId, branch, row.dataset.name);
         else selectEntry(pageId, row.dataset.name, event);
         setPaneFocus(pageId);
       }
@@ -6958,7 +7014,18 @@ function wireUiEvents(): void {
     if (!input.classList.contains('search')) return;
     const pageId = input.dataset.search;
     if (!pageId) return;
-    viewOf(pageId).query = input.value;
+    const view = viewOf(pageId);
+    if (view.expanded?.size) {
+      // 展开着的列表：先用旧顺序顶一帧（每敲一个字都探一遍子目录会卡），停下来再重算。
+      view.nestTyping = true;
+      window.clearTimeout(nestTypingTimer);
+      nestTypingTimer = window.setTimeout(() => {
+        view.nestTyping = false;
+        paintRows(pageId);
+        renderStatusBar();
+      }, NEST_TYPING_MS);
+    }
+    view.query = input.value;
     paintRows(pageId);
     renderStatusBar();
   });
@@ -7103,6 +7170,10 @@ function wireUiEvents(): void {
 }
 
 const rowsRaf = new Set<string>();
+
+/** 过滤框敲字的缓冲：停下这么久才去探子目录、重算就地展开后的顺序。 */
+const NEST_TYPING_MS = 180;
+let nestTypingTimer = 0;
 
 function scheduleRowsRepaint(pageId: string): void {
   if (rowsRaf.has(pageId)) return;
@@ -7513,12 +7584,21 @@ function onKeyDown(event: KeyboardEvent): void {
     case 'ArrowUp':
       moveSelection(-1, event.shiftKey);
       break;
-    // 分栏视图里左右是「换一栏」：← 收一栏（回上一级），→ 进选中的目录。其余视图左右不管。
+    // 分栏视图里左右是「换一栏」：← 收一栏（回上一级），→ 进选中的目录。
+    // 列表视图里 → 就地展开选中的那个目录（← 留给分区收栏，不抢）。
     case 'ArrowLeft':
       if (pageOf(pageId)?.mode !== 'columns') return;
       goUp(pageId);
       break;
     case 'ArrowRight': {
+      const view = viewOf(pageId);
+      if (pageOf(pageId)?.mode === 'list' && !view.search) {
+        if (view.sel.size !== 1) return;
+        const entry = findEntry(pageId, [...view.sel][0]);
+        if (!entry || !isDirEntry(entry) || entry.isBundle) return;
+        if (!view.expanded?.has(entry.path)) toggleExpand(pageId, entry.path);
+        return;
+      }
       if (pageOf(pageId)?.mode !== 'columns') return;
       const name = firstName(pageId);
       const entry = name ? findEntry(pageId, name) : undefined;

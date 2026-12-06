@@ -1,0 +1,182 @@
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import type { Entry, Page } from '../src/types';
+
+// list.ts 经 state.ts 触达 ipc 与 DOM：在导入前垫一个最小宿主。
+// `list_dir` 回一个真目录（按 requestId 认栏，走的还是列目录那两条落盘函数），其余调用一律空手。
+const tree = new Map<string, Entry[]>();
+const pending = new Map<string, string>();
+/** state 是导入之后才有的：假后端在调用那一刻再取。 */
+let stateOf = (): typeof import('../src/state') => {
+  throw new Error('state 还没导入');
+};
+/** 假后端：记下这一层，下一拍把整层推回来再收尾。 */
+const invoke = (cmd: string, args: { path?: string; requestId?: string }) => {
+  if (cmd !== 'list_dir' || !args.path) return Promise.resolve(undefined);
+  pending.set(args.requestId!, args.path);
+  queueMicrotask(() => {
+    const path = pending.get(args.requestId!);
+    if (!path) return;
+    pending.delete(args.requestId!);
+    const state = stateOf();
+    state.applyColumnChunk(args.requestId!, tree.get(path) ?? []);
+    state.applyColumnEnd(args.requestId!);
+  });
+  return Promise.resolve(undefined);
+};
+vi.mock('@tauri-apps/api/core', () => ({ invoke }));
+vi.mock('@tauri-apps/api/event', () => ({ listen: async () => () => {} }));
+vi.mock('@tauri-apps/api/webview', () => ({ getCurrentWebview: () => ({ onDragDropEvent: async () => () => {} }) }));
+vi.mock('@tauri-apps/api/window', () => ({
+  Effect: {},
+  EffectState: {},
+  getCurrentWindow: () => ({ onDragDropEvent: async () => () => {}, onThemeChanged: async () => () => {}, theme: async () => 'light' }),
+}));
+
+const dataset: Record<string, string> = {};
+vi.stubGlobal('window', {
+  matchMedia: () => ({ matches: false, addEventListener() {} }),
+  setTimeout: () => 0,
+  clearTimeout: () => {},
+  __TAURI_INTERNALS__: { metadata: { currentWindow: { label: 'main' } }, invoke },
+});
+vi.stubGlobal('document', { documentElement: { dataset }, querySelectorAll: () => [] });
+
+let list: typeof import('../src/list');
+let state: typeof import('../src/state');
+
+beforeAll(async () => {
+  list = await import('../src/list');
+  state = await import('../src/state');
+  stateOf = () => state;
+  state.store.home = '/Users/test';
+});
+const ROOT = '/Users/test/Projects';
+
+/** 名字与路径分开给：`kindLabel` 按扩展名取图标与文案（和真条目一样）。 */
+function entry(name: string, path: string, kind: Entry['kind'] = 'dir'): Entry {
+  return { name, path, kind, size: 0, mtimeMs: 1, bornMs: 1 };
+}
+
+/** 面板视图（`state.viewOf` 那份运行期状态，含就地展开的几个字段）。 */
+type SetView = ReturnType<typeof state.viewOf>;
+
+const page = {
+  id: 'p1',
+  kind: 'dir',
+  path: ROOT,
+  pinned: false,
+  pinPath: '',
+  hist: [ROOT],
+  idx: 0,
+  mode: 'list',
+  sort: { key: 'name', dir: 1 },
+} as Page;
+
+/** 一个目录 + 里面直接几条：翻展开时由假 ipc 按路径回。 */
+function seed(path: string, kids: Entry[]): void {
+  tree.set(path, kids);
+  // 上一轮拉过的缓存也换掉：真 app 里「还没拉」才会去问假后端，这里直接覆盖。
+  state.invalidateColumns();
+}
+
+/** 翻展开是一趟异步：拉回来之后这一层才接得上。 */
+async function expand(view: SetView, ...paths: string[]): Promise<void> {
+  view.expanded = new Set(paths);
+  for (const path of paths) state.ensureColumnListing(path);
+  await flush();
+  // 到货时 state 会通知面板重画：真实入口里那一步会把接好的顺序先算一遍（这里没有面板，自己算）。
+  list.visibleEntries(parentPage(view), view);
+}
+
+/** 等假 ipc 那几次 list_dir 都落地（它们各自 await 了一次 import）。 */
+async function flush(): Promise<void> {
+  for (let i = 0; i < 8; i += 1) await Promise.resolve();
+}
+
+/** 每个用例一块新面板：视图挂在 store 上，不复位就会接着上一份的展开集与缓存。 */
+function freshView(id: string, entries: Entry[]): SetView {
+  state.resetPageView(id);
+  const view = state.viewOf(id);
+  view.entries = entries;
+  return view;
+}
+/** 这块面板所在的那一页：只关心排序口径，路径取自己那份历史。 */
+function parentPage(view: SetView): Page {
+  const root = view.entries[0]?.path.replace(/\/[^/]+$/, '') ?? ROOT;
+  return { ...page, path: root, hist: [root] } as Page;
+}
+
+describe('列表里就地展开', () => {
+  it('展开的目录把子项按层级接在它下面，子项自己排好；其余目录不动', async () => {
+    seed(`${ROOT}/Bay`, [entry('zeta.ts', `${ROOT}/Bay/zeta.ts`, 'file'), entry('ui', `${ROOT}/Bay/ui`)]);
+    const view = freshView('n1', [entry('Bay', `${ROOT}/Bay`), entry('notes.md', `${ROOT}/notes.md`, 'file')]);
+    await expand(view, `${ROOT}/Bay`);
+
+    const rows = list.visibleEntries(page, view);
+    expect(rows.map((item) => item.name)).toEqual(['Bay', 'ui', 'zeta.ts', 'notes.md']);
+    const recs = view.nested!.recs.map((rec) => [rec.key, rec.depth]);
+    // 子层也照「目录在前」排：ui 是目录，排在 zeta.ts 前面。
+    expect(recs).toEqual([
+      ['Bay', 0],
+      [`${ROOT}/Bay/ui`, 1],
+      [`${ROOT}/Bay/zeta.ts`, 1],
+      ['notes.md', 0],
+    ]);
+  });
+
+  it('列表与不展开时一模一样：没有展开就不碰 sorted 本身', async () => {
+    const view = freshView('n2', [entry('b.md', `${ROOT}/b.md`, 'file'), entry('a.md', `${ROOT}/a.md`, 'file')]);
+    expect(list.visibleEntries(page, view).map((item) => item.name)).toEqual(['a.md', 'b.md']);
+    expect(view.nested).toBeUndefined();
+  });
+
+  it('多级展开：孙子项排在它们父目录下面', async () => {
+    seed(`${ROOT}/Bay`, [entry('ui', `${ROOT}/Bay/ui`)]);
+    seed(`${ROOT}/Bay/ui`, [entry('src', `${ROOT}/Bay/ui/src`), entry('index.html', `${ROOT}/Bay/ui/index.html`, 'file')]);
+    const view = freshView('n3', [entry('Bay', `${ROOT}/Bay`)]);
+    await expand(view, `${ROOT}/Bay`, `${ROOT}/Bay/ui`);
+    // 目录在前、文件在后（每一层都一样）。
+    expect(list.visibleEntries(page, view).map((item) => item.name)).toEqual(['Bay', 'ui', 'src', 'index.html']);
+  });
+
+  it('过滤词只命中子项时，父目录也跟着展开——就近看到那一条', async () => {
+    void seed(`${ROOT}/Bay`, [entry('state.ts', `${ROOT}/Bay/state.ts`, 'file'), entry('readme.md', `${ROOT}/Bay/readme.md`, 'file')]);
+    const view = freshView('n4', [entry('Bay', `${ROOT}/Bay`), entry('other', `${ROOT}/other`)]);
+    await expand(view, `${ROOT}/Bay`);
+    view.query = 'state';
+    // 过滤词只筛这一层；子项不是这一层的，只把父目录露出来（就近那一条也在名字里）。
+    expect(list.visibleEntries(page, view).map((item) => item.name)).toEqual([]);
+    view.query = 'bay';
+    expect(list.visibleEntries(page, view).map((item) => item.name)).toEqual(['Bay', 'readme.md', 'state.ts']);
+  });
+
+  it('收起一支：它下面展开过的几级跟着收，只留真展开的那条路径', async () => {
+    seed(`${ROOT}/Bay`, [entry('ui', `${ROOT}/Bay/ui`)]);
+    seed(`${ROOT}/Bay/ui`, [entry('main.ts', `${ROOT}/Bay/ui/main.ts`, 'file')]);
+    const view = freshView('n5', [entry('Bay', `${ROOT}/Bay`)]);
+    await expand(view, `${ROOT}/Bay`, `${ROOT}/Bay/ui`);
+    expect(list.visibleEntries(page, view).map((item) => item.name)).toEqual(['Bay', 'ui', 'main.ts']);
+    view.expanded = new Set([`${ROOT}/Bay`]);
+    expect(list.visibleEntries(page, view).map((item) => item.name)).toEqual(['Bay', 'ui']);
+  });
+
+  it('行：目录有箭头、文件没有；子行带缩进层级，身份按名字记', async () => {
+    const dir = entry('Bay', `${ROOT}/Bay`);
+    expect(list.rowHTML(dir, 0, false)).toContain('data-twirl="/Users/test/Projects/Bay"');
+    expect(list.rowHTML(dir, 0, false, false, null, undefined, true)).toContain('class="tw on"');
+    expect(list.rowHTML(entry('a.md', `${ROOT}/a.md`, 'file'), 0, false)).not.toContain('data-twirl');
+    // 包按单个条目看，不给箭头。
+    expect(list.rowHTML({ ...dir, name: 'Bay.app', isBundle: true }, 0, false)).not.toContain('data-twirl');
+
+    const view = freshView('n6', [dir]);
+    seed(dir.path, [entry('a.md', `${dir.path}/a.md`, 'file')]);
+    await expand(view, dir.path);
+    list.visibleEntries(page, view);
+    const rec = view.nested!.recs.find((item) => item.key === `${dir.path}/a.md`)!;
+    const html = list.rowHTML(rec.entry, 1, true, false, null, rec);
+    expect(html).toContain('class="row zebra sel sub"');
+    expect(html).toContain('--d:1');
+    expect(html).toContain(`data-name="${dir.path}/a.md"`);
+    expect(html).toContain(`data-col-dir="${dir.path}"`);
+  });
+});

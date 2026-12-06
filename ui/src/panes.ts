@@ -10,6 +10,7 @@ import {
   emptyHTML,
   headHTML,
   isDirEntry,
+  nestKey,
   rowHTML,
   rowKey,
   searchEmptyHTML,
@@ -40,8 +41,8 @@ import { agentPaneLabel } from './agentpresets';
 import { paintResult, shownSubmission } from './result';
 import { clipCount } from './clip';
 import { closeEditorKeys } from './edkeys';
-import { COL_WIDTH, LOC_WIDTH, cutPaths, isDark, pageAgent, rowHeight, store, viewOf, ws } from './state';
-import type { ColWidths, Entry, LayoutNode, Page } from './types';
+import { COL_WIDTH, LOC_WIDTH, cutPaths, ensureColumnListing, isDark, pageAgent, rowHeight, store, viewOf, ws } from './state';
+import type { ColWidths, Entry, LayoutNode, NestRec, Page, PageView } from './types';
 import { curGroup, displayedIds, isDirPage, isOpen, pageById, paneCount } from './workspace';
 
 /**
@@ -267,6 +268,17 @@ export function markBusy(path: string, label: string | null): void {
   for (const pageId of displayedIds(ws())) paintRows(pageId);
 }
 
+/**
+ * 就地展开的那几条子目录：还没拉过的挂上请求（和分栏共用一个缓存），到货后 columnsChanged 会再重画一次。
+ * 只认可见切片里画出来的那些——一直往下展开也不会一口气把整棵树读进来。
+ */
+function ensureExpandedListings(view: PageView): void {
+  if (!view.expanded?.size) return;
+  for (const rec of view.nested?.recs ?? []) {
+    if (view.expanded.has(rec.entry.path)) ensureColumnListing(rec.entry.path);
+  }
+}
+
 /** 只重画可见窗口内的行，1 万条目也只处理几十行。 */
 export function paintRows(pageId: string): void {
   const page = pageById(ws(), pageId);
@@ -337,12 +349,26 @@ export function paintRows(pageId: string): void {
   const viewport = listEl.clientHeight || 600;
   const start = Math.max(0, Math.floor(Math.max(0, top - HEAD_H) / rowHeight()) - 4);
   const end = Math.min(items.length, start + Math.ceil(viewport / rowHeight()) + 8);
+  // 就地展开出来的那几条带着缩进与身份（名字不再等于路径）；其余就是列表这一层的条目。
+  const recs = new Map<Entry, NestRec>();
+  for (const rec of view.nested?.recs ?? []) recs.set(rec.entry, rec);
+  const expanded = view.expanded;
   rowsEl.innerHTML = items
     .slice(start, end)
-    .map((entry: Entry, i: number) =>
-      rowHTML(entry, start + i, view.sel.has(entry.name), cut.has(entry.path), busy.get(entry.path) ?? null),
-    )
+    .map((entry: Entry, i: number) => {
+      const rec = recs.get(entry);
+      return rowHTML(
+        entry,
+        start + i,
+        view.sel.has(rec ? nestKey(view, rec) : entry.name),
+        cut.has(entry.path),
+        busy.get(entry.path) ?? null,
+        rec,
+        expanded?.has(entry.path) ?? false,
+      );
+    })
     .join('');
+  ensureExpandedListings(view);
 }
 
 /**

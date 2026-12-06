@@ -11,7 +11,7 @@ export type MenuEntry =
       label: string;
       hint?: string;
       check?: boolean;
-      /** 行首图标 HTML：打开方式的应用图标、工作区配色的色点；其余菜单项不带。 */
+      /** 行首图标 HTML：动作的表图标、打开方式的应用图标、配色的色点。 */
       icon?: string;
       /** 工具栏 ⋯ 菜单里的灰项；右键菜单不放灰项。 */
       disabled?: boolean;
@@ -51,7 +51,8 @@ function actionIndexes(items: MenuEntry[]): number[] {
 
 function itemHTML(item: MenuEntry, index: number): string {
   if ('sep' in item) return '<div class="msep" role="separator"></div>';
-  const check = item.check === undefined ? '' : `<span class="ck">${item.check ? '✓' : ''}</span>`;
+  // 勾选列常驻：没有勾的项也留出这一格，否则带 ✓ 的那一行（如「显示隐藏文件」）比上下行右缩一格。
+  const check = `<span class="ck">${item.check ? '✓' : ''}</span>`;
   const icon = item.icon ? `<span class="mic">${item.icon}</span>` : '';
   const hint = item.hint ? `<span class="hint">${esc(item.hint)}</span>` : '';
   const count = item.count === undefined ? '' : `<input class="mi-num" inputmode="numeric" value="${item.count}" aria-label="${esc(item.label)}">`;
