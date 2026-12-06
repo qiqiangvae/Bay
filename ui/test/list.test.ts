@@ -153,6 +153,26 @@ describe('空目录空态', () => {
   });
 });
 
+describe('废纸篓页', () => {
+  it('条目在名字后面带一行原目录；拿不到原路径时标「原位置未知」', () => {
+    const known: Entry = { ...entry, name: 'a.txt', path: '/Users/ada/.Trash/a.txt', trashFrom: '/Users/ada/Desktop/a.txt' };
+    // 测试里没设家目录：原目录按绝对路径原样显示。
+    expect(rowHTML(known, 0, false)).toContain('→ /Users/ada/Desktop');
+    const unknown: Entry = { ...known, name: 'b.txt', path: '/Users/ada/.Trash/b.txt', trashFrom: null };
+    expect(rowHTML(unknown, 0, false)).toContain('原位置未知');
+  });
+
+  it('普通目录的条目没有这一行', () => {
+    expect(rowHTML(entry, 0, false)).not.toContain('class="from"');
+  });
+
+  it('空态说「废纸篓是空的」，不给新建入口', () => {
+    const html = emptyHTML(view(), false, '/Users/ada/.Trash', '/Users/ada/.Trash');
+    expect(html).toContain('废纸篓是空的');
+    expect(html).not.toContain('data-empty-new');
+  });
+});
+
 describe('废纸篓的 TCC 授权态', () => {
   const denied = {
     code: 'permissionDenied' as const,

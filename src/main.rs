@@ -13,14 +13,15 @@ use app::agent::{
 use app::commands::{
     app_info, app_log, backup_state, bundle_icons, cancel, choose_app, clipboard_read,
     clipboard_write, draft_clear, draft_read, draft_write, drag_out, external_apps, folder_handler,
-    font_families, fs_op, home_dir, image_data, is_dir, list_dir, load_state, load_visited,
-    load_workspaces, measure_sizes, op_cancel, op_resolve, open_apps, open_full_disk_access,
+    font_families, fs_delete, fs_op, fs_restore, home_dir, image_data, is_dir, list_dir, load_state,
+    load_visited, load_workspaces, measure_sizes, op_cancel, op_resolve, open_apps,
+    open_full_disk_access,
     open_path, open_url, open_with_app, places, preview_close, preview_file, quit_app, read_text,
     reduce_transparency, reset_state, reveal_in_finder, save_pasted_image, save_state, save_text,
     scratch_read, scratch_write,
-    save_visited,
+    save_trash_pref, save_visited,
     save_workspaces, search, set_app_icon, set_editing_focus, set_folder_handler,
-    set_text_selection, take_open_paths, unwatch, volumes, watch, write_text,
+    set_text_selection, take_open_paths, trash_list, unwatch, volumes, watch, write_text,
 };
 use app::menu_text;
 use app::state::AppState;
@@ -363,6 +364,8 @@ fn main() {
             let drafts = app.state::<AppState>().data_dir().join("drafts");
             let pruned = crate::core::draft::prune(&drafts, Duration::from_secs(7 * 24 * 3600));
             crate::core::log::info("app.boot.data", "清理过期草稿", &[("removed", &pruned.to_string())]);
+            // 废纸篓的自动清理：开关在 state.json 里，关着时这条线程什么都不做。
+            app::sweep::start(app.handle().clone());
             app.manage(QuitAsked::default());
             app.manage(AgentState::default());
             app.manage(app::mcp::McpState::default());
@@ -413,6 +416,10 @@ fn main() {
             fs_op,
             op_cancel,
             op_resolve,
+            trash_list,
+            fs_restore,
+            fs_delete,
+            save_trash_pref,
             set_editing_focus,
             set_text_selection,
             clipboard_write,

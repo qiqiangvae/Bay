@@ -20,6 +20,9 @@ export type ActionId =
   | 'newFile'
   | 'rename'
   | 'trash'
+  | 'restore'
+  | 'deleteNow'
+  | 'emptyTrash'
   | 'copyTo'
   | 'moveTo'
   | 'splitRow'
@@ -71,6 +74,8 @@ export type ActionId =
 /** 可用性只看这几个事实，全部由 main.ts 从当前状态里算出来传进来。设置页没有目录与条目，目录类动作一律不可用。 */
 export type ActionCtx = {
   page: Page;
+  /** 焦点面板看的是废纸篓：文件组换成「还原 / 立即删除 / 清空」，删除类动作按不同含义可用。 */
+  trash: boolean;
   /** 已选条目数（行菜单是右键时选中的那一批）。 */
   sel: number;
   /** 有没有另一个面板可以接收复制/移动。 */
@@ -173,13 +178,35 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     // 搜索态里改目录名会让它下面所有结果行的路径一起失效，目录结果不给这项。
     enabled: (c) => onDir(c) && oneSelected(c) && !(c.search && c.leadIsDir),
   },
+  // 废纸篓页不给这一项：已经在那里的东西再删进去只是套一层。
   trash: {
     label: () => t('移到废纸篓'),
     menuLabel: (c) =>
       plural(c.sel, t('移到废纸篓'), t('将 {n} 项移到废纸篓', { n: c.sel })),
     hint: '⌘⌫',
     icon: () => I.trash,
-    enabled: (c) => onDir(c) && c.sel > 0,
+    enabled: (c) => onDir(c) && c.sel > 0 && !c.trash,
+  },
+  // ⌘⌫ 在废纸篓里是「放回原处」，和 Finder 里是同一个意思。
+  restore: {
+    label: () => t('还原'),
+    menuLabel: (c) => plural(c.sel, t('还原'), t('还原 {n} 项')),
+    hint: '⌘⌫',
+    icon: () => I.undo,
+    enabled: (c) => onDir(c) && c.trash && c.sel > 0,
+  },
+  deleteNow: {
+    label: () => t('立即删除'),
+    menuLabel: (c) => plural(c.sel, t('立即删除'), t('立即删除 {n} 项')),
+    hint: '⌥⌘⌫',
+    icon: () => I.x,
+    enabled: (c) => onDir(c) && c.trash && c.sel > 0,
+  },
+  // 清空不看选中项：它就是「把这一页清掉」。
+  emptyTrash: {
+    label: () => t('清空废纸篓'),
+    icon: () => I.trash,
+    enabled: (c) => onDir(c) && c.trash,
   },
   copyTo: {
     label: () => t('复制到另一个面板'),
@@ -421,6 +448,8 @@ export type ToolbarCtx = ActionCtx & {
   agentEmpty: boolean;
   /** 焦点面板是编辑页且读得进来：工具栏给这一页配的编辑工具；还在读 / 读不进来时没有这一组。 */
   editorTools?: { mode: EditorMode; dirty: boolean; outline: boolean; scratchType?: ScratchType };
+  /** 废纸篓页当前是空的：清空那枚按钮据此置灰（它不看选中项，只看有没有东西可清）。 */
+  empty: boolean;
 };
 
 /**
@@ -624,9 +653,20 @@ export function toolbarHTML(c: ToolbarCtx): string {
   const inspTitle = actionTitle('inspector', c);
   const insp = `<button class="wt" data-wact="inspector" aria-label="${esc(inspTitle)}" data-tip="${esc(inspTitle)}" aria-pressed="${c.inspector}">${I.info}</button>`;
 
+  // 废纸篓页的文件组整组换掉：新建 / 重命名在废纸篓里没有意义，删除是「放回」与「彻底删掉」。
+  // 清空是全页动作、不看选中项，所以不跟选中态走，只在废纸篓为空时置灰。
+  const fileGroup = c.trash
+    ? toolbarGroup(
+        'file',
+        button('restore'),
+        button('deleteNow'),
+        `<button class="wt" data-wact="emptyTrash" aria-label="${esc(actionTitle('emptyTrash', c))}" data-tip="${esc(actionTitle('emptyTrash', c))}"${c.empty ? ' disabled' : ''}>${ACTIONS.emptyTrash.icon?.(c) ?? ''}</button>`,
+      )
+    : toolbarGroup('file', button('newFolder'), button('newFile'), button('rename'), button('trash'), button('copyPath'));
+
   return [
     railButton,
-    toolbarGroup('file', button('newFolder'), button('newFile'), button('rename'), button('trash'), button('copyPath')),
+    fileGroup,
     toolbarGroup('move', transfer),
     toolbarGroup('split', button('splitRow'), button('splitCol')),
     toolbarGroup('open', button('openTerminal'), button('openEditor')),

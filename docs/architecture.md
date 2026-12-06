@@ -259,7 +259,7 @@ Bay 把两者合起来：侧边栏里的每个条目都是一个**页面**，页
 │  运行期视图：各页 entries / 选中 / 过滤词 / 滚动、Agent 会话与卡片、结果文档、    │
 │            剪贴板与撤销栈 —— 全都不持久化                                        │
 └────────────────────────────────────┬───────────────────────────────────────────┘
-                   IPC：46 条命令（请求/响应）+ 22 个事件（流式）
+                   IPC：80 条命令（请求/响应）+ 30 个事件（流式）
 ┌────────────────────────────────────┴───────────────────────────────────────────┐
 │ Rust 主进程                                                                    │
 │  app/  commands.rs（命令薄壳 + 线程编排 + run_serial）· events.rs（事件载荷）    │
@@ -313,7 +313,7 @@ Bay/
 │       ├── types.ts             # 前后端共享的数据形状
 │       ├── i18n.ts              # 界面语言：t()、偏好解析、<html lang>
 │       ├── i18n.en.ts           # 英文表：合并 i18n/ 下的分片（common/shell/widgets/settings/main/agent/editor）
-│       ├── ipc.ts               # 命令/事件封装（48 条命令、22 个事件）
+│       ├── ipc.ts               # 命令/事件封装（80 条命令、30 个事件）
 │       ├── state.ts             # 仓库：工作区/页面/视图缓存、持久化、列目录数据流
 │       ├── layout.ts            # 纯函数：切分、摘除、等分、校验面板区（单测目标）
 │       ├── workspace.ts         # 纯函数：页面/标签/面板区/工作区迁移（单测目标）
@@ -675,7 +675,7 @@ type EditorDoc = {
 
 ## 8. IPC 契约
 
-55 条命令（`src/main.rs` 的 `invoke_handler` 与 `ui/src/ipc.ts` 一一对应）、22 个命名事件。命令名与事件名两侧必须同改，`tsc` 能兜住类型但兜不住名字。
+80 条命令（`src/main.rs` 的 `invoke_handler` 与 `ui/src/ipc.ts` 一一对应）、30 个命名事件。命令名与事件名两侧必须同改，`tsc` 能兜住类型但兜不住名字。
 
 | 命令 | 入参 | 返回 | 说明 |
 | --- | --- | --- | --- |
@@ -692,6 +692,10 @@ type EditorDoc = {
 | `fs_op` | `{ op: OpRequest }` | `{ opId }` | 异步，结果走 `op:*`；串行执行，见 §12 |
 | `op_cancel` | `{ opId }` | `{}` | 块边界停止，同时唤醒冲突等待 |
 | `op_resolve` | `{ opId, decision, applyToAll }` | `bool` | skip / replace / rename |
+| `trash_list` | `{}` | `TrashItem[]` | **async**（`spawn_blocking`）：废纸篓页的清单，系统废纸篓 + 各卷 `.Trashes/<uid>`；每条带 `trashedFrom`（`.DS_Store` 记的原路径，没有就是省略），按修改时间倒序 |
+| `fs_restore` | `{ paths, onConflict? }` | `RestoreReport` | 搬回 `.DS_Store` 记的原目录；`onConflict` 是界面问好的 skip / replace / rename，不传就撞名即跳过。同步执行，一次一件 |
+| `fs_delete` | `{ paths }` | `DeleteReport` | 永久删除（`remove_path`，不进系统废纸篓）；只认废纸篓里的路径，其余落进 `rejected` |
+| `save_trash_pref` | `{ autoClean, keepDays }` | `{}` | 写 `state.json` 的 `autoCleanTrash` / `trashKeepDays`，并让清理线程立刻按新值跑一次 |
 | `set_editing_focus` | `{ editing }` | `{}` | 焦点是否在文本输入框里：编辑菜单的 `⌘Z`/`⌘X`/`⌘C`/`⌘V` 据此分派 |
 | `set_text_selection` | `{ selected }` | `{}` | 页面上有没有选中的词：只有 `⌘C` 认它（复制文字而不是文件） |
 | `clipboard_write` | `{ paths }` | `ClipboardSnapshot` | **async**：主线程把文件 URL 写进系统剪贴板（复制语义），空列表＝只清空；返回写之后的 `changeCount` |
@@ -748,7 +752,7 @@ pub enum OpRequest {
 }
 ```
 
-**事件（22 个）**
+**事件（30 个）**
 
 | 事件 | 载荷 | 触发 |
 | --- | --- | --- |
@@ -758,6 +762,7 @@ pub enum OpRequest {
 | `op:progress` | `{ opId, phase, done, total, current, target }` | scan / run 两个阶段，100ms 节流；`target` 是这次正在创建的那一个落点（压缩包 / 解压目录），前端据此给列表里那一行打「进行中」，复制移动不填；`total` 为 0 的 run 表示「没有总数」，界面给不定式条配 `done` 字节 |
 | `op:conflict` | `{ opId, source, dest, isDir }` | 挂起等 `op_resolve` |
 | `op:done` | `{ opId, ok, cancelled, created, error? }` | 无论成功、失败还是取消都发一次；`created` 在失败时也带已落盘的部分 |
+| `trash:changed` | `usize` | 废纸篓的自动清理删过东西；载荷是删掉的条数，前端重列废纸篓页 |
 | `measure:progress` / `measure:end` | `{ requestId, bytes, files, dirs }` / 同前 + `cancelled` | 简介的目录大小 |
 | `clipboard:changed` | `{ changeCount, paths }` | 系统剪贴板的 `changeCount` 变了（500ms 轮询发现）；`paths` 是其中的文件 URL，谁写的、算不算数由前端判断 |
 | `agent:status` | `{ connected, name, message }` | 连接 / 断开 / 启动失败 |
@@ -1038,6 +1043,16 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 - **与剪贴板无关**：不写系统剪贴板、不读 `pbCount`，`⌘C` / `⌘X` / `⌘V` 完全不碰它。剪贴板带剪切意图且一次一份；暂存区没有意图、可累积多批，出栈时才选复制还是移动。
 - **生命周期与失效路径**：只活在本次运行，不写 `state.json`，重启即空；不做 stat、不监听，文件在别处被改名 / 删除后，出栈时按现有 `fs_op` 语义整批中止并 toast，从卡片里移除即可。
 - **实现**：`state.ts` 的 `stageAdd` / `stageRemove`（同路径去重、保序），`sidebar.ts` 的 `renderStage`（入口 + 卡片），`drag.ts` 的 `stage` 落点与「从暂存区拖出」的源标记 `staging`，`main.ts` 的 `stagePaths` / `stageSelection` / `stageOut` / `unstagePaths` 与卡片行拖出（`startStageDrag`）。
+
+### 9.22 废纸篓
+
+- **是什么**：删掉的东西进**系统废纸篓**（`NSFileManager.trashItemAtURL`），所以 Finder 那边看到的永远是同一份；这一个页面管的是怎么把它们拿回来、或者彻底扔掉。它是普通目录页（位置里的 `trash`），不新增页面种类。
+- **列表与元数据**：废纸篓页不走 `list_dir`，走 `trash_list` —— 系统废纸篓 `~/.Trash` 加各卷根下的 `.Trashes/<uid>`，每条带 `trashedFrom`：原路径来自系统在删除时写进 `.DS_Store` 的回收站记录（`core/trashmeta.rs` 解析 `Iloc` 段的 `com.apple.finder.plist` 记录，内建 plist 里第二个元素是原路径，第三个字节「0 / 1」表示是否已还原）。原路径同时构成**还原目标**：搬回它的父目录。拿不到（本来就是放进废纸篓的、外置卷拔掉了）那一条标「原位置未知」并不给还原。
+- **还原**：`fs_restore` 一次一件，普通移动（`rename`，跨卷退化成拷贝 + 删除），同名冲突按设置里的冲突策略处理（`ask` 落到「保留两者」）；成功后把 `.DS_Store` 里那一条标成已还原（只改元素个数与结束标记那两个字节，其余原样，`.DS_Store` 读不出来时整条不动）。失败的那几条回 `skipped`，不打断整批。
+- **立即删除 / 清空**：`fs_delete` 直接 `remove_path`，不进系统废纸篓、不可撤销；它只认废纸篓里的路径（`~/.Trash` 与 `/Volumes/*/.Trashes/<uid>/`），别的路径整条拒掉。界面上这两条都先过一张确认卡（危险色、默认落在「取消」），清空的范围是当前列表看得见的那些（过滤与视图都算）。
+- **界面**：焦点面板是废纸篓时，窗口工具栏的文件组换成 `还原 / 立即删除 / 清空`（新建、重命名与「移到废纸篓」整组不出现——已经在那里的再删进去只是套一层），行菜单的危险组换成 `还原 / 立即删除`（「移到废纸篓」在这里整项消失），面板菜单加一条 `清空废纸篓`；键盘 `⌘⌫` 还原、`⌥⌘⌫` 立即删除，与 Finder 同义。条目名字后面跟一条 `→ 原目录` 小字（只对带 `trashedFrom` 的条目画），空态说「废纸篓是空的」而不给新建入口。还原成功压一条反向指令（`{ kind: 'trash', paths: 还原到的新位置 }`），`⌘Z` 能把它们再移回废纸篓。
+- **自动清理**：`state.json` 里 `autoCleanTrash`（默认关）与 `trashKeepDays`（默认 30）。打开时，启动跑一次、之后每 6 小时一次（`app/sweep.rs`），把 `~/.Trash` 里修改时间早于保留期（按条目自己的修改时间算，目录不递归）的条目直接删掉，顺手把对应记录标成已还原，再发 `trash:changed` 让废纸篓页重列。设置页「数据与关于」里的「废纸篓」一块改这两项，改动经 `save_trash_pref` 写回并让清理线程按新值立刻跑一次。
+- **已知边界**：系统废纸篓的读写在 macOS 上归「完全磁盘访问权限」，没授权时列表是 EPERM，页面仍是原来那张授权卡；`.DS_Store` 的回收站记录格式随系统版本演进（macOS 26 起用 Swift 写的属性表占位），认不出来的那次只影响 `trashedFrom` 与还原，删除与手动删除不受影响。
 
 ## 10. 交互与快捷键
 

@@ -82,6 +82,10 @@ export type Entry = {
   symlinkTarget?: string | null;
   targetIsDir?: boolean;
   readonly?: boolean;
+  /**
+   * 废纸篓里的条目才有：`.DS_Store` 记下的原路径。`null`＝系统没记下（本来就是放进废纸篓的），那一条还原不了。
+   */
+  trashFrom?: string | null;
 };
 
 export type FsErrorCode =

@@ -112,4 +112,12 @@ pub const EN: &[(&str, &str)] = &[
     ("没能打开：{url}", "Couldn't open: {url}"),
     // platform/clipboard.rs
     ("写入系统剪贴板失败", "Couldn't write to the clipboard"),
+    // platform/trash.rs · 还原
+    ("「{name}」没有记下原位置，无法还原", "\u{201c}{name}\u{201d} has no recorded original location, so it can't be put back"),
+    ("原位置不成立：{path}", "The original location isn't valid: {path}"),
+    ("原来的文件夹不在了：{path}", "The original folder is gone: {path}"),
+    ("原位置已有同名项目：{path}", "An item with that name is already there: {path}"),
+    ("只能删除废纸篓里的项目：{path}", "Only items in the Trash can be deleted: {path}"),
+    // app/commands.rs · 废纸篓
+    ("读取废纸篓失败：{err}", "Couldn't read the Trash: {err}"),
 ];

@@ -33,6 +33,10 @@ export type SearchEnd = {
   error?: FsError;
 };
 export type FsChanged = { dirs: string[] };
+/** 还原的结果：`restored` 是搬回去的新位置，`skipped` 是没还原成的那几条。 */
+export type RestoreReport = { restored: string[]; skipped: string[] };
+/** 永久删除的结果：`rejected` 是不在废纸篓里、因此被后端拒掉的那几条。 */
+export type DeleteReport = { deleted: string[]; rejected: string[] };
 
 /** ACP 接入的一句话状态。一个进程一条，`agent` / `command` 是它的启动命令。 */
 export type AgentStatus = {
@@ -180,6 +184,16 @@ export const ipc = {
   watch: (path: string) => invoke<void>('watch', { path }),
   unwatch: (path: string) => invoke<void>('unwatch', { path }),
   fsOp: (op: OpRequest) => invoke<{ opId: string }>('fs_op', { op }),
+  /** 废纸篓页的清单：条目 + 各自的原路径。其它目录不走这条。 */
+  trashList: () => invoke<Entry[]>('trash_list'),
+  /** 还原：搬回原目录；同名冲突的结论由界面先问好再传。 */
+  fsRestore: (paths: string[], onConflict?: ConflictDecision) =>
+    invoke<RestoreReport>('fs_restore', { paths, onConflict }),
+  /** 永久删除（不进废纸篓）：后端只认废纸篓里的路径。 */
+  fsDelete: (paths: string[]) => invoke<DeleteReport>('fs_delete', { paths }),
+  /** 废纸篓自动清理的两项偏好：写进 state.json，并让清理线程立刻按新值跑一次。 */
+  saveTrashPref: (autoClean: boolean, keepDays: number) =>
+    invoke<void>('save_trash_pref', { autoClean, keepDays }),
   opCancel: (opId: string) => invoke<void>('op_cancel', { opId }),
   opResolve: (opId: string, decision: ConflictDecision, applyToAll: boolean) =>
     invoke<boolean>('op_resolve', { opId, decision, applyToAll }),
@@ -372,6 +386,9 @@ export const events = {
   /** 系统剪贴板变了：只带「现在是什么」，谁写的、算不算数由前端判断。 */
   clipboardChanged: (cb: (payload: ClipboardSnapshot) => void): Promise<UnlistenFn> =>
     listen<ClipboardSnapshot>('clipboard:changed', (e) => cb(e.payload)),
+  /** 自动清理删掉了东西：废纸篓页据此重列（载荷是删掉的数量）。 */
+  trashChanged: (cb: (count: number) => void): Promise<UnlistenFn> =>
+    listen<number>('trash:changed', (e) => cb(e.payload)),
   /** 系统拖放会话结束（放下或取消）：本应用只负责收摊与重列，不携带数据。 */
   dragEnd: (cb: () => void): Promise<UnlistenFn> => listen('drag:end', () => cb()),
   /* ---- ACP ---- */

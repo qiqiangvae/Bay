@@ -1,5 +1,5 @@
 import { appIconHTML } from './appicons';
-import { esc, fmtDate, fmtSize, joinPath, samePath } from './format';
+import { esc, fmtDate, fmtSize, joinPath, parentOf, pretty, samePath } from './format';
 import { fileIcon } from './fileicons';
 import { t } from './i18n';
 import { I, kindHTML, kindLabel } from './icons';
@@ -243,9 +243,19 @@ export function rowHTML(
   const cells = listedColumns().map((id) => columnCell(id, entry, busy)).join('');
   const name = nested?.key ?? entry.name;
   return `<div class="${cls}" style="top:calc(var(--row-h) * ${index})${depth ? `;--d:${depth}` : ''}" data-name="${esc(name)}" data-kind="${entry.kind}"${nested?.col ? ` data-col-dir="${esc(nested.col)}"` : ''}${dropAttrs(entry)} title="${esc(titleOf(entry))}">
-      <div class="c-name">${twirlHTML(entry, expanded)}${busy ? SPIN : (appIconHTML(entry, 32) ?? fileIcon(entry))}<span class="nm">${esc(entry.name)}</span></div>
+      <div class="c-name">${twirlHTML(entry, expanded)}${busy ? SPIN : (appIconHTML(entry, 32) ?? fileIcon(entry))}<span class="nm">${esc(entry.name)}</span>${fromHTML(entry, store.home)}</div>
       ${cells}
     </div>`;
+}
+
+/**
+ * 废纸篓条目的「原目录」：跟着名字后面一条小字。只对带 `trashFrom` 字段的条目生效，
+ * 别的目录的条目原样不画。拿不到原路径（本来就是放进废纸篓的）写「原位置未知」，这一条也不给还原。
+ */
+export function fromHTML(entry: Entry, home: string): string {
+  if (entry.trashFrom === undefined) return '';
+  if (!entry.trashFrom) return `<span class="from bad">${t('原位置未知')}</span>`;
+  return `<span class="from">→ ${esc(pretty(parentOf(entry.trashFrom), home))}</span>`;
 }
 
 /** 行的身份：目录页用文件名，搜索态用完整路径——同名文件可能来自不同目录。 */
@@ -315,7 +325,7 @@ export function searchEmptyHTML(view: PageView): string {
 
 export function tileHTML(entry: Entry, selected: boolean, cut = false, busy: string | null = null): string {
   return `<div class="tile${selected ? ' sel' : ''}${cut ? ' cut' : ''}${busy ? ' busy' : ''}${freshCls(entry)}" data-name="${esc(entry.name)}" data-kind="${entry.kind}"${dropAttrs(entry)} title="${esc(titleOf(entry))}">
-      ${busy ? SPIN : (appIconHTML(entry, 96) ?? fileIcon(entry))}<span class="tname">${esc(entry.name)}</span>${busy ? `<span class="tbusy">${esc(busy)}</span>` : ''}
+      ${busy ? SPIN : (appIconHTML(entry, 96) ?? fileIcon(entry))}<span class="tname">${esc(entry.name)}</span>${fromHTML(entry, store.home)}${busy ? `<span class="tbusy">${esc(busy)}</span>` : ''}
     </div>`;
 }
 
@@ -361,7 +371,7 @@ function trashPermissionHTML(): string {
  * 里面那个入口就是 ⌘⇧N（空目录在文件管理器里出现得太频繁，值得给一屏）。
  * 废纸篓的 PermissionDenied 是 TCC（完全磁盘访问权限）而不是文件权限，换成授权卡。
  */
-export function emptyHTML(view: PageView, tiles = false, trashPath?: string): string {
+export function emptyHTML(view: PageView, tiles = false, trashPath?: string, pagePath = ''): string {
   if (view.loading) return `<div class="empty">${t('正在读取…')}</div>`;
   if (view.error) {
     const path = view.error.path;
@@ -378,6 +388,10 @@ export function emptyHTML(view: PageView, tiles = false, trashPath?: string): st
       <button class="pbtn primary" data-search-start="1">${t('在子目录中搜索')}</button>
       <span class="sc">⌘↵</span>
     </div>`;
+  }
+  // 废纸篓空了是「没事可干」，不给新建入口——往废纸篓里新建文件没有意义。
+  if (trashPath && pagePath && samePath(trashPath, pagePath)) {
+    return `<div class="emptywrap"><span class="bigico">${I.trash}</span><p>${t('废纸篓是空的')}</p><span class="sc">${t('⌘⌫ 删除的东西会进这里')}</span></div>`;
   }
   if (tiles) return `<div class="empty">${t('文件夹为空')}</div>`;
   return `<div class="emptywrap">
