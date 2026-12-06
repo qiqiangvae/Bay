@@ -27,6 +27,7 @@ import {
   CAT_FLAVORS,
   CONFLICT_POLICIES,
   DEMO_FONT_SIZES,
+  clampKeepDays,
   EDITOR_FONT_SIZES,
   EDITOR_MODES,
   FILE_ICON_LABEL,
@@ -68,6 +69,7 @@ import {
   prefChanged,
   prefDefault,
   rowHeight,
+  saveTrashPref,
   scheduleSave,
   showHiddenFiles,
   store,
@@ -170,6 +172,12 @@ const seg = (key: string, value: string, options: [string, string][]): string =>
 const slider = (key: string, value: number, min: number, max: number, step: number, label: string): string =>
   `<span class="range"><input type="range" data-range="${key}" min="${min}" max="${max}" step="${step}" value="${value}"` +
   ` aria-label="${esc(label)}"><span class="val num" data-rangeval="${key}">${value}%</span></span>`;
+
+/** 保留天数：一枚 −/+ 步进器（1–365），点一下写回设置。 */
+const keepDaysControl = (): string =>
+  `<span class="stepper"><button data-keepdays="-1" aria-label="${esc(t('少一天'))}">−</button>` +
+  `<span class="val num" data-keepdaysval>${t('{n} 天', { n: store.trashKeepDays })}</span>` +
+  `<button data-keepdays="1" aria-label="${esc(t('多一天'))}">+</button></span>`;
 
 const switchButton = (key: string, on: boolean, label: string, disabled = false): string =>
   `<button class="switch${on ? ' on' : ''}" role="switch" aria-checked="${on}" aria-label="${esc(label)}"` +
@@ -1175,7 +1183,7 @@ function dataModule(): ModuleSpec {
     name: t('数据与关于'),
     icon: 'info',
     blurb: t('设置存在哪、怎么重置，以及版本与更新。'),
-    keys: ['updateAutoDownload'],
+    keys: ['updateAutoDownload', 'autoCleanTrash', 'trashKeepDays'],
     groups: [
       {
         title: t('数据'),
@@ -1197,6 +1205,27 @@ function dataModule(): ModuleSpec {
             arrow: false,
             danger: true,
             value: () => t('重置…'),
+          },
+        ],
+      },
+      {
+        title: t('废纸篓'),
+        desc: t('自动清掉放得太久的东西；只认系统废纸篓 <code>~/.Trash</code>。'),
+        offKey: 'autoCleanTrash',
+        rows: [
+          {
+            kind: 'row',
+            keys: ['autoCleanTrash'],
+            title: t('自动清理'),
+            desc: t('每隔一段时间把超过保留天数的条目永久删除，删完废纸篓页会自动重列。'),
+            control: () => switchButton('autoCleanTrash', store.autoCleanTrash, t('自动清理')),
+          },
+          {
+            kind: 'row',
+            keys: ['trashKeepDays'],
+            title: t('保留'),
+            desc: t('按条目自己的修改时间算，不是删进来那天。'),
+            control: () => keepDaysControl(),
           },
         ],
       },
@@ -1832,6 +1861,11 @@ export function toggleSetting(key: string): void {
   } else if (key === 'compareSyncScroll') {
     store.compareSyncScroll = !store.compareSyncScroll;
     scheduleSave();
+  } else if (key === 'autoCleanTrash') {
+    store.autoCleanTrash = !store.autoCleanTrash;
+    scheduleSave();
+    // 后端也记一份这份偏好，并在开关打开时立刻按新值跑一次。
+    saveTrashPref();
   } else if (key === 'cacheEnabled') {
     store.cacheEnabled = !store.cacheEnabled;
     scheduleSave();
@@ -1851,6 +1885,14 @@ export function toggleSetting(key: string): void {
     renderSidebar();
     scheduleSave();
   }
+  paintSettingsControls();
+}
+
+/** 废纸篓的「保留 N 天」步进器：按一下 ±1 天，夹在 1–365，写回并让后端立刻按新值跑一次。 */
+export function stepKeepDays(delta: number): void {
+  store.trashKeepDays = clampKeepDays(store.trashKeepDays + delta);
+  scheduleSave();
+  saveTrashPref();
   paintSettingsControls();
 }
 

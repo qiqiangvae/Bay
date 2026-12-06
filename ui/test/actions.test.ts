@@ -29,6 +29,7 @@ function page(mode: Page['mode'] = 'list', kind: Page['kind'] = 'dir'): Page {
 function ctx(over: Partial<ActionCtx> = {}): ActionCtx {
   return {
     page: page(),
+    trash: false,
     sel: 0,
     clip: 0,
     hasTarget: false,
@@ -199,7 +200,7 @@ describe('菜单文案', () => {
 });
 
 function toolbarCtx(over: Partial<ToolbarCtx> = {}): ToolbarCtx {
-  return { ...ctx(), targets: [], defaultTarget: null, agentEmpty: false, ...over };
+  return { ...ctx(), targets: [], defaultTarget: null, agentEmpty: false, empty: false, ...over };
 }
 
 /** 工具栏上 data-wact 的顺序，就是眼睛看到的顺序。 */
@@ -216,6 +217,36 @@ const DIR_ORDER = [
   'refresh', 'sort', 'hidden', 'inspector',
   'openScratch', 'openAgent',
 ];
+
+describe('废纸篓页的工具栏', () => {
+  it('文件组换成 还原 / 立即删除 / 清空，新建与「移到废纸篓」都不出现', () => {
+    const html = toolbarHTML(toolbarCtx({ trash: true, sel: 2 }));
+    const order = wacts(html);
+    expect(order.slice(0, 3)).toEqual(['restore', 'deleteNow', 'emptyTrash']);
+    expect(order).not.toContain('newFolder');
+    expect(order).not.toContain('newFile');
+    expect(order).not.toContain('rename');
+    expect(order).not.toContain('trash');
+    expect(html).not.toMatch(/data-wact="(restore|deleteNow)"[^>]*disabled/);
+  });
+
+  it('没有选中项时还原与立即删除灰着；废纸篓空时清空也灰着', () => {
+    const empty = toolbarHTML(toolbarCtx({ trash: true, sel: 0, empty: true }));
+    for (const id of ['restore', 'deleteNow', 'emptyTrash']) {
+      expect(empty).toMatch(new RegExp(`data-wact="${id}"[^>]*disabled`));
+    }
+  });
+
+  it('别的目录页照旧是 新建 / 重命名 / 移到废纸篓 / 复制路径', () => {
+    expect(wacts(toolbarHTML(toolbarCtx())).slice(0, 5)).toEqual([
+      'newFolder',
+      'newFile',
+      'rename',
+      'trash',
+      'copyPath',
+    ]);
+  });
+});
 
 describe('窗口工具栏', () => {
   it('设置 / 文档 / 欢迎页没有专属动作：只剩身份与全局的便签 + 打开 Agent', () => {

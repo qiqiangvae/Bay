@@ -273,6 +273,10 @@ export type Store = {
   locNetwork: boolean;
   locVolumes: boolean;
   locTrash: boolean;
+  /** 废纸篓自动清理：超过 `trashKeepDays` 天的条目在启动时与之后每 6 小时删掉。默认关。 */
+  autoCleanTrash: boolean;
+  /** 自动清理留几天（1–365）。 */
+  trashKeepDays: number;
   volumes: VolumeInfo[];
   /** 快捷位置，启动时探测一次（不存在的不会被返回）；卷插拔时会重取。 */
   places: PlaceInfo[];
@@ -360,6 +364,8 @@ export const PREF_DEFAULTS = {
   locNetwork: true,
   locVolumes: true,
   locTrash: true,
+  autoCleanTrash: false,
+  trashKeepDays: 30,
 } satisfies Partial<Store>;
 
 export type PrefKey = keyof typeof PREF_DEFAULTS;
@@ -770,6 +776,8 @@ export function serializeState() {
     locNetwork: store.locNetwork,
     locVolumes: store.locVolumes,
     locTrash: store.locTrash,
+    autoCleanTrash: store.autoCleanTrash,
+    trashKeepDays: store.trashKeepDays,
     lastVersion: store.lastVersion,
   };
 }
@@ -923,6 +931,12 @@ const COLORS = PALETTE as string[];
 function clampWidth(raw: unknown, range: { min: number; max: number; def: number }): number {
   const px = typeof raw === 'number' && Number.isFinite(raw) ? Math.round(raw) : range.def;
   return Math.max(range.min, Math.min(range.max, px));
+}
+
+/** 自动清理的保留天数：只认 1–365 的整数，乱填回 30。 */
+export function clampKeepDays(raw: unknown): number {
+  const days = typeof raw === 'number' && Number.isFinite(raw) ? Math.round(raw) : 30;
+  return Math.max(1, Math.min(365, days));
 }
 
 export function clampSidebarWidth(px: number): number {
@@ -1102,6 +1116,9 @@ export function restorePrefs(raw: unknown): boolean {
   store.locNetwork = !legacyHidden && data.locNetwork !== false;
   store.locVolumes = !legacyHidden && data.locVolumes !== false;
   store.locTrash = !legacyHidden && data.locTrash !== false;
+  // 自动清理默认关：字段缺失按关处理，老用户不会因为升级就被删文件。
+  store.autoCleanTrash = data.autoCleanTrash === true;
+  store.trashKeepDays = clampKeepDays(data.trashKeepDays);
   return true;
 }
 
@@ -1196,6 +1213,32 @@ export function defaultPlaceTabs(): PlaceTab[] {
   return tabs;
 }
 
+/**
+ * 列一个目录：普通目录走 `list_dir`（流式，大目录边扫边出），废纸篓走 `trash_list`——
+ * 原路径只在废纸篓里有，而且这份清单本来就是整批给的，不走流式事件，直接当一批 + 收尾交上去。
+ */
+async function dirListing(path: string, requestId: string): Promise<void> {
+  if (!isTrashPath(path)) return ipc.listDir(path, store.showHidden, requestId);
+  const entries = await ipc.trashList();
+  // 期间换了目录 / 面板顺序变了：这一批已经没人要，丢掉。
+  const pageId = pageForRequest(requestId);
+  if (!pageId) return;
+  applyDirChunk(pageId, entries);
+  forgetRequest(requestId);
+  applyDirEnd(pageId, entries.length);
+}
+
+/** 这块面板看的是不是废纸篓：按页面路径与「位置」里的废纸篓一致认，不新增页面种类。 */
+export function isTrashPath(path: string): boolean {
+  const trash = store.places.find((item) => item.key === 'trash');
+  return !!trash && samePath(trash.path, path);
+}
+
+/** 自动清理的两项偏好：改了就写回 `state.json`，并让后端立刻按新值跑一次。 */
+export function saveTrashPref(): void {
+  void ipc.saveTrashPref(store.autoCleanTrash, store.trashKeepDays).catch(() => {});
+}
+
 /** 路径对应哪个默认固定标签的开关；不是快捷位置就返回 null（卷没有逐项开关）。 */
 export function placeFlagFor(path: string): PlaceFlag | null {
   const info = store.places.find((item) => samePath(item.path, path));
@@ -1250,13 +1293,11 @@ export function loadPage(pageId: string): void {
   view.loaded = false;
   view.error = undefined;
   hooks.listingChanged(pageId);
-  void ipc
-    .listDir(page.path, store.showHidden, requestId)
-    .catch((err) => {
-      view.loading = false;
-      view.error = toFsError(err, page.path);
-      hooks.listingChanged(pageId);
-    });
+  void dirListing(page.path, requestId).catch((err) => {
+    view.loading = false;
+    view.error = toFsError(err, page.path);
+    hooks.listingChanged(pageId);
+  });
 }
 
 export function applyDirChunk(pageId: string, entries: Entry[]): void {
@@ -1309,13 +1350,11 @@ export function refreshPage(pageId: string): void {
   const requestId = requestIdFor(pageId);
   view.pendingReq = Number(requestId);
   view.staging = [];
-  void ipc
-    .listDir(page.path, store.showHidden, requestId)
-    .catch((err) => {
-      view.staging = undefined;
-      view.error = toFsError(err, page.path);
-      hooks.listingChanged(pageId);
-    });
+  void dirListing(page.path, requestId).catch((err) => {
+    view.staging = undefined;
+    view.error = toFsError(err, page.path);
+    hooks.listingChanged(pageId);
+  });
 }
 
 

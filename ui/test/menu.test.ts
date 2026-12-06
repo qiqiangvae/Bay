@@ -53,6 +53,7 @@ function target(label: string, pageId: string): MenuTarget {
 function ctx(over: Partial<MenuContext> = {}): MenuContext {
   return {
     page: page(),
+    trash: false,
     sel: 1,
     clip: 0,
     open: true,
@@ -84,6 +85,30 @@ function submenu(nodes: MenuNode[], label: string): MenuNode[] {
   if (!node || 'sep' in node || !node.sub) return [];
   return node.sub;
 }
+
+describe('废纸篓', () => {
+  it('行菜单换成 还原 / 立即删除，不给「移到废纸篓」', () => {
+    const nodes = rowMenu(ctx({ trash: true, lead: entry('a.txt') }));
+    const names = nodes.map((node) => ('sep' in node ? '—' : node.label));
+    expect(names).toContain('还原');
+    expect(names).toContain('立即删除');
+    expect(names).not.toContain('移到废纸篓');
+  });
+
+  it('别的目录的行菜单照旧只有「移到废纸篓」', () => {
+    const nodes = rowMenu(ctx({ lead: entry('a.txt') }));
+    const names = nodes.map((node) => ('sep' in node ? '—' : node.label));
+    expect(names).toContain('移到废纸篓');
+    expect(names).not.toContain('还原');
+  });
+
+  it('面板菜单给「清空废纸篓」，别的目录没有', () => {
+    const inTrash = paneMenu(ctx({ trash: true })).map((node) => ('sep' in node ? '—' : node.label));
+    expect(inTrash).toContain('清空废纸篓');
+    const plain = paneMenu(ctx()).map((node) => ('sep' in node ? '—' : node.label));
+    expect(plain).not.toContain('清空废纸篓');
+  });
+});
 
 describe('行菜单', () => {
   it('选中项能整批存进暂存区；非目录页不给', () => {

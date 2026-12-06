@@ -11,7 +11,7 @@ use crate::core::ops::{
 use crate::core::pathutil;
 use crate::core::{base64, browse, draft, image, measure, scratch, text};
 use crate::i18n::t;
-use crate::platform::{accessibility, appicon, apps, clipboard, dragout, preview, reveal, volumes};
+use crate::platform::{accessibility, appicon, apps, clipboard, dragout, preview, reveal, trash, volumes};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -1060,6 +1060,124 @@ pub fn reset_state(app: State<'_, AppState>) -> Result<(), FsError> {
         }
     }
     log::info("state.reset", "已重置设置", &[("removed", &removed.to_string())]);
+    Ok(())
+}
+
+/* ---------- 废纸篓 ---------- */
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DeleteReport {
+    pub deleted: Vec<String>,
+    /// 不在废纸篓里、因此被拒的那些（界面永远不该传进来）。
+    pub rejected: Vec<String>,
+}
+
+/// 永久删除：只认废纸篓里的路径，`remove_path` 直接删，不进系统废纸篓、不可撤销。
+#[tauri::command]
+pub fn fs_delete(state: State<'_, AppState>, paths: Vec<String>) -> DeleteReport {
+    let mut report = DeleteReport {
+        deleted: Vec::new(),
+        rejected: Vec::new(),
+    };
+    for path in paths {
+        if let Err(err) = pathutil::validate_path(&path).and_then(|()| trash::ensure_in_trash(&state.home, &path)) {
+            log_err("trash.delete.reject", &err);
+            report.rejected.push(path);
+            continue;
+        }
+        match ops::remove_path(Path::new(&path)) {
+            Ok(()) => report.deleted.push(path),
+            Err(err) => {
+                log_err("trash.delete", &err);
+                report.rejected.push(path);
+            }
+        }
+    }
+    log::info(
+        "trash.delete",
+        "已永久删除",
+        &[("count", &report.deleted.len().to_string()), ("rejected", &report.rejected.len().to_string())],
+    );
+    report
+}
+
+/// 还原：把选中的条目搬回 `.DS_Store` 记下的原目录。
+/// 同名冲突时 `onConflict` 是前端问过用户的结果；没有时那一条按「跳过」处理并报回来。
+#[tauri::command]
+pub fn fs_restore(
+    state: State<'_, AppState>,
+    paths: Vec<String>,
+    on_conflict: Option<ConflictDecision>,
+) -> trash::RestoreReport {
+    let mode = match on_conflict {
+        Some(ConflictDecision::Skip) => Some(trash::ConflictPolicy::Skip),
+        Some(ConflictDecision::Replace) => Some(trash::ConflictPolicy::Replace),
+        Some(ConflictDecision::Rename) => Some(trash::ConflictPolicy::Rename),
+        None => None,
+    };
+    let mut report = trash::RestoreReport {
+        restored: Vec::new(),
+        skipped: Vec::new(),
+    };
+    for path in paths {
+        if let Err(err) = pathutil::validate_path(&path).and_then(|()| trash::ensure_in_trash(&state.home, &path)) {
+            log_err("trash.restore.reject", &err);
+            report.skipped.push(path);
+            continue;
+        }
+        match trash::restore_one(&path, mode) {
+            Ok(done) => {
+                report.restored.extend(done.restored);
+                report.skipped.extend(done.skipped);
+            }
+            Err(err) => {
+                // 原位置没记下、原卷不在这些是「这一条还原不了」，不打断其余几条。
+                log_err("trash.restore", &err);
+                report.skipped.push(path);
+            }
+        }
+    }
+    log::info(
+        "trash.restore",
+        "已还原",
+        &[("count", &report.restored.len().to_string()), ("skipped", &report.skipped.len().to_string())],
+    );
+    report
+}
+
+/// 废纸篓页的清单：条目 + 各自的原路径。
+#[tauri::command]
+pub async fn trash_list(state: State<'_, AppState>) -> Result<Vec<trash::TrashItem>, FsError> {
+    let home = state.home.clone();
+    tauri::async_runtime::spawn_blocking(move || trash::list(&home))
+        .await
+        .unwrap_or_else(|err| {
+            Err(FsError::new(
+                ErrorCode::Io,
+                t("读取废纸篓失败：{err}", &[("err", &err.to_string())]),
+                None,
+            ))
+        })
+}
+
+/// 自动清理的两项偏好：前端改了设置就写进 `state.json`，并让清理线程立刻按新值跑一次。
+#[tauri::command]
+pub fn save_trash_pref(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    auto_clean: bool,
+    keep_days: u32,
+) -> Result<(), FsError> {
+    let file = state.state_file();
+    let mut doc = match read_json(&file) {
+        Some(serde_json::Value::Object(map)) => map,
+        _ => serde_json::Map::new(),
+    };
+    doc.insert("autoCleanTrash".into(), serde_json::Value::Bool(auto_clean));
+    doc.insert("trashKeepDays".into(), serde_json::Value::from(keep_days.clamp(1, 365)));
+    save_doc("trash.pref", &file, &serde_json::Value::Object(doc))?;
+    crate::app::sweep::nudge(&app);
     Ok(())
 }
 

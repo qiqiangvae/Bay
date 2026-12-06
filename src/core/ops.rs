@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU8, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -708,6 +708,14 @@ fn trash(paths: &[String], ctx: &OpCtx) -> Result<Vec<String>, OpFailure> {
         runner.progress(ProgressPhase::Run);
     }
     Ok(created)
+}
+
+/// 当前时刻的毫秒数；废纸篓按天判新旧要用它，系统钟拨早了就按 0 算。
+pub fn now_ms() -> i64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|since| since.as_millis() as i64)
+        .unwrap_or(0)
 }
 
 pub fn remove_path(path: &Path) -> Result<(), FsError> {

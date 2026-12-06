@@ -138,6 +138,7 @@ import {
   setAgentCommand,
   setAppInfo,
   setSettingsFilter,
+  stepKeepDays,
   setSettingsModule,
   toggleEditFamily,
   toggleListColumn,
@@ -169,6 +170,7 @@ import {
   hooks,
   invalidateColumns,
   isDark,
+  isTrashPath,
   loadPage,
   NAME_COL_MIN,
   noteVisit,
@@ -313,6 +315,7 @@ import type { PlaceFlag } from './state';
 import { buildUndo, pushUndo, type UndoEntry } from './undo';
 import type {
   ColWidths,
+  ConflictDecision,
   DocId,
   Entry,
   ExternalApp,
@@ -2549,6 +2552,147 @@ function trashSelection(pageId: string): void {
   void startOp(op, { label: t('移到废纸篓'), sources: paths, op });
 }
 
+/** 废纸篓里的条目：从面板视图里取（名字 → 条目），还原要用它们各自的原路径。 */
+function trashSelectionEntries(pageId: string): Entry[] {
+  const page = pageOf(pageId);
+  if (!page || !isDirPage(page) || !isTrashPath(page.path)) return [];
+  return selectedEntries(page, viewOf(pageId));
+}
+
+/**
+ * 还原：把选中的条目搬回 `.DS_Store` 记的原目录。这一条走普通移动，同名冲突按设置里的冲突策略处理；
+ * 没记下原位置的那几条跳过并提示，不打断其余的。
+ */
+async function restoreSelection(pageId: string): Promise<void> {
+  const entries = trashSelectionEntries(pageId);
+  if (!entries.length) {
+    toast(t('先选中要还原的项目'));
+    return;
+  }
+  const known = entries.filter((entry) => entry.trashFrom);
+  const unknown = entries.length - known.length;
+  if (!known.length) {
+    toast(t('这些项目没有记下原位置，无法还原'));
+    return;
+  }
+  try {
+    const report = await ipc.fsRestore(known.map((entry) => entry.path), restoreConflict());
+    // 还原成功的那几条压一条反向指令：⌘Z 把它们再移回废纸篓。
+    if (report.restored.length) {
+      undoStack = pushUndo(undoStack, {
+        label: t('已移回废纸篓'),
+        inverse: { kind: 'trash', paths: report.restored },
+      });
+    }
+    for (const entry of known) reloadByPath(parentOf(entry.path));
+    for (const path of report.restored) reloadByPath(parentOf(path));
+    refreshTrash();
+    const skipped = report.skipped.length + unknown;
+    toast(
+      report.restored.length
+        ? skipped
+          ? t('已还原 {n} 项，跳过 {skipped} 项', { n: report.restored.length, skipped })
+          : t('已还原 {n} 项', { n: report.restored.length })
+        : t('没有可还原的项目'),
+    );
+  } catch (error) {
+    toast(toFsError(error).message);
+  }
+}
+
+/** 立即删除：不经过废纸篓、不可撤销，先过一张确认卡。 */
+async function deleteSelectionNow(pageId: string): Promise<void> {
+  const paths = trashSelectionEntries(pageId).map((entry) => entry.path);
+  if (!paths.length) {
+    toast(t('先选中要删除的项目'));
+    return;
+  }
+  const names = paths.map((path) => baseName(path));
+  if (!(await askDelete(t('立即删除 {n} 项？', { n: paths.length }) + '|' + names.join('、'), t('立即删除')))) return;
+  try {
+    const report = await ipc.fsDelete(paths);
+    refreshTrash();
+    toast(report.deleted.length ? t('已删除 {n} 项', { n: report.deleted.length }) : t('没有可删除的项目'));
+  } catch (error) {
+    toast(toFsError(error).message);
+  }
+}
+
+/** 清空废纸篓：这一页看得见的全部永久删掉（过滤只影响看得到哪些），同样先确认。 */
+async function emptyTrash(pageId: string): Promise<void> {
+  const page = pageOf(pageId);
+  if (!page || !isTrashPath(page.path)) return;
+  const paths = visibleEntries(page, viewOf(pageId)).map((entry) => entry.path);
+  if (!paths.length) {
+    toast(t('废纸篓是空的'));
+    return;
+  }
+  if (!(await askDelete(t('清空废纸篓？'), t('清空废纸篓')))) return;
+  try {
+    const report = await ipc.fsDelete(paths);
+    refreshTrash();
+    toast(t('已清空废纸篓（{n} 项）', { n: report.deleted.length }));
+  } catch (error) {
+    toast(toFsError(error).message);
+  }
+}
+
+/** 还原时的同名冲突：沿用在设置里选的冲突策略（问 → 保留两者），「保留两者」是还原的默认问法。 */
+function restoreConflict(): ConflictDecision {
+  if (store.conflict === 'skip') return 'skip';
+  if (store.conflict === 'replace') return 'replace';
+  return 'rename';
+}
+
+/**
+ * 确认卡：标题里用「|」隔开一句说明与要删的名字（`askDelete('标题|名字、名字', '立即删除')`）。
+ * 点遮罩或 Esc 都是取消；只管废纸篓这两处，所以不挪进 dialogs.ts。
+ */
+function askDelete(text: string, confirmLabel: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    const [title, detail = ''] = text.split('|');
+    const overlay = document.getElementById('confirm');
+    const card = document.getElementById('confirm-card');
+    if (!overlay || !card) {
+      resolve(false);
+      return;
+    }
+    card.innerHTML = `<h2>${esc(title)}</h2>
+      <p class="fine">${t('永久删除，不经过废纸篓，也不可撤销。')}</p>
+      ${detail ? `<p class="confirm-names">${esc(detail)}</p>` : ''}
+      <div class="card-actions">
+        <button class="pbtn" data-confirm-no>${t('取消')}</button>
+        <button class="pbtn danger" data-confirm-yes>${esc(confirmLabel)}</button>
+      </div>`;
+    overlay.classList.add('on');
+    const done = (answer: boolean): void => {
+      overlay.classList.remove('on');
+      overlay.removeEventListener('click', onClick);
+      document.removeEventListener('keydown', onKey, true);
+      resolve(answer);
+    };
+    const onClick = (event: MouseEvent): void => {
+      const target = event.target as HTMLElement;
+      if (target.closest('[data-confirm-yes]')) done(true);
+      else if (target.closest('[data-confirm-no]') || target === overlay) done(false);
+    };
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      done(false);
+    };
+    overlay.addEventListener('click', onClick);
+    document.addEventListener('keydown', onKey, true);
+    card.querySelector<HTMLElement>('[data-confirm-no]')?.focus();
+  });
+}
+
+/** 废纸篓页整体重列：入口在几个面板里时一起刷。 */
+function refreshTrash(): void {
+  const trash = store.places.find((item) => item.key === 'trash');
+  if (trash) reloadByPath(trash.path);
+}
+
 function uniqueName(taken: Set<string>, name: string): string {
   if (!taken.has(name)) return name;
   const dot = name.lastIndexOf('.');
@@ -3828,6 +3972,15 @@ function runAction(id: ActionId, pageId: string = w().focused, anchor?: HTMLElem
     case 'trash':
       trashSelection(pageId);
       return;
+    case 'restore':
+      void restoreSelection(pageId);
+      return;
+    case 'deleteNow':
+      void deleteSelectionNow(pageId);
+      return;
+    case 'emptyTrash':
+      void emptyTrash(pageId);
+      return;
     case 'copyTo':
       transfer(false);
       return;
@@ -3905,6 +4058,7 @@ function menuContext(page: Page, over: Partial<MenuContext> = {}): MenuContext {
   const search = Boolean(view.search);
   return {
     page,
+    trash: page.kind === 'dir' && isTrashPath(page.path),
     sel: search ? selectedEntries(page, view).length : view.sel.size,
     search,
     clip: clipCount(store.clipboard, store.systemClip),
@@ -4377,6 +4531,15 @@ function runMenu(run: MenuRun, arg: string | undefined, pageId: string): void {
       return;
     case 'trash':
       trashSelection(pageId);
+      return;
+    case 'restore':
+      void restoreSelection(pageId);
+      return;
+    case 'deleteNow':
+      void deleteSelectionNow(pageId);
+      return;
+    case 'emptyTrash':
+      void emptyTrash(pageId);
       return;
     case 'newGroup':
       void newGroup();
@@ -6498,6 +6661,11 @@ function wireUiEvents(): void {
       }
       return;
     }
+    const keepStep = target.closest<HTMLElement>('.setbody [data-keepdays]');
+    if (keepStep) {
+      stepKeepDays(Number(keepStep.dataset.keepdays));
+      return;
+    }
     if (target.closest('[data-reveal-state]')) {
       revealStateFile();
       return;
@@ -7570,7 +7738,14 @@ function onKeyDown(event: KeyboardEvent): void {
       if (!inInput) editSelected(pageId);
     }
     else if (key === 'arrowdown' || key === 'o') openFirst(pageId);
-    else if (key === 'backspace') trashSelection(pageId);
+    // ⌘⌫ 在废纸篓里是「放回原处」，⌥⌘⌫ 是「立即删除」——两处含义跟 Finder 对齐。
+    else if (key === 'backspace') {
+      const p = pageOf(pageId);
+      if (p?.kind === 'dir' && isTrashPath(p.path)) {
+        if (event.altKey) void deleteSelectionNow(pageId);
+        else void restoreSelection(pageId);
+      } else trashSelection(pageId);
+    }
     else if (key === 'i') toggleInspector();
     else return;
     event.preventDefault();
@@ -7866,6 +8041,8 @@ async function boot(): Promise<void> {
   await events.editAction(onEditMenu);
   await events.appAction(onAppMenu);
   await events.clipboardChanged(onClipboardChanged);
+  // 自动清理删掉了东西：废纸篓页重列一次（别的页面看着的是别的目录，不受影响）。
+  await events.trashChanged(() => refreshTrash()).catch(() => {});
   await events.dragEnd(endHandOff);
   await events.measureProgress(onMeasureProgress);
   await events.measureEnd(onMeasureEnd);

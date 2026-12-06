@@ -10,4 +10,5 @@ pub mod ops;
 pub mod scratch;
 pub mod pathutil;
 pub mod text;
+pub mod trashmeta;
 pub mod watch;

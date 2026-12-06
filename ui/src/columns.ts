@@ -82,7 +82,7 @@ function colRow(entry: Entry, colDir: string, flags: { link?: boolean; selected?
 /** 当前栏：页面的目录列表，过滤 / 选中都照旧。 */
 function currentRows(page: Page, view: PageView, paint: ColumnPaint): string {
   const entries = visibleEntries(page, view);
-  if (!entries.length) return emptyHTML(view, false, paint.trashPath);
+  if (!entries.length) return emptyHTML(view, false, paint.trashPath, page.path);
   return entries
     .map((entry) =>
       colRow(entry, page.path, {

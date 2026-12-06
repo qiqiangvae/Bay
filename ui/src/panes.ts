@@ -41,7 +41,7 @@ import { agentPaneLabel } from './agentpresets';
 import { paintResult, shownSubmission } from './result';
 import { clipCount } from './clip';
 import { closeEditorKeys } from './edkeys';
-import { COL_WIDTH, LOC_WIDTH, cutPaths, ensureColumnListing, isDark, pageAgent, rowHeight, store, viewOf, ws } from './state';
+import { COL_WIDTH, LOC_WIDTH, cutPaths, ensureColumnListing, isDark, isTrashPath, pageAgent, rowHeight, store, viewOf, ws } from './state';
 import type { ColWidths, Entry, LayoutNode, NestRec, Page, PageView } from './types';
 import { curGroup, displayedIds, isDirPage, isOpen, pageById, paneCount } from './workspace';
 
@@ -333,7 +333,7 @@ export function paintRows(pageId: string): void {
       ? items
           .map((entry) => tileHTML(entry, view.sel.has(entry.name), cut.has(entry.path), busy.get(entry.path) ?? null))
           .join('')
-      : emptyHTML(view, true, trashPath);
+      : emptyHTML(view, true, trashPath, page.path);
     return;
   }
 
@@ -342,7 +342,7 @@ export function paintRows(pageId: string): void {
   if (!items.length) {
     // 空态要铺满表头下面那块空间（.emptywrap 是绝对定位的）。
     rowsEl.style.height = `calc(100% - ${HEAD_H}px)`;
-    rowsEl.innerHTML = emptyHTML(view, false, trashPath);
+    rowsEl.innerHTML = emptyHTML(view, false, trashPath, page.path);
     return;
   }
   const top = listEl.scrollTop;
@@ -536,6 +536,7 @@ export function paintToolbar(
     : undefined;
   const html = toolbarHTML({
     page,
+    trash: page.kind === 'dir' && isTrashPath(page.path),
     // 搜索态按结果行换算选中（行身份是路径）；目录态直接用选中集。
     sel: search ? picked.length : view.sel.size,
     clip: clipCount(store.clipboard, store.systemClip),
@@ -561,6 +562,7 @@ export function paintToolbar(
     // Agent 页的刷新键跟原来面板头一样：对话里一条都没有时灰着。
     agentEmpty: page.kind === 'agent' ? conversationOf(page.id).items.length === 0 : false,
     editorTools,
+    empty: page.kind === 'dir' && view.entries.length === 0,
   });
   if (html === lastToolbarHTML && el.childElementCount > 0) return;
   lastToolbarHTML = html;

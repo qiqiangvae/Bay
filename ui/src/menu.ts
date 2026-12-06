@@ -19,6 +19,8 @@ export type MenuTarget = { pageId: string; label: string; path: string };
 
 export type MenuContext = {
   page: Page;
+  /** 焦点面板看的是废纸篓：删除那一组换成还原 / 立即删除。 */
+  trash: boolean;
   /** 已选条目数（行菜单是右键时的那一批）。 */
   sel: number;
   /** 剪贴板里的条目数。 */
@@ -90,6 +92,7 @@ type Override = { label?: string; hint?: string; check?: boolean; arg?: string; 
 function actx(c: MenuContext): ActionCtx {
   return {
     page: c.page,
+    trash: c.trash,
     sel: c.sel,
     clip: c.clip,
     hasTarget: c.targets.length > 0,
@@ -273,7 +276,8 @@ export function rowMenu(c: MenuContext): MenuNode[] {
     [item('rename', c), item('copyName', c), item('copyPath', c), item('inspector', c)],
     [item('translate', c), translateToSub(c)],
     [item('pinLead', c, { arg: path }), item('reveal', c, { arg: path }), item('terminal', c, { arg: path })],
-    [item('trash', c)],
+    // 废纸篓里这一组是「放回去 / 彻底删掉」；别的目录照旧只有「移到废纸篓」。
+    c.trash ? [item('restore', c), item('deleteNow', c)] : [item('trash', c)],
   );
 }
 
@@ -323,6 +327,7 @@ export function paneMenu(c: MenuContext): MenuNode[] {
       item('hidden', c),
     ],
     [
+      item('emptyTrash', c),
       item('inspector', c),
       item('pinPage', c),
       item('unpinPage', c),
