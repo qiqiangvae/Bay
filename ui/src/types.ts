@@ -176,6 +176,12 @@ export type Workspace = {
 };
 
 /** 只活在前端的运行期视图状态，不持久化。 */
+/**
+ * 列表里就地展开出来的一条：`key` 是名字，`col` 是所在目录（列表那一层是空串）——两者一起认行。
+ * 只用相对名字，不拿路径当身份：文件重命名了，老行还能认出自己、只换名字，不会从列表里消失。
+ * `scan` 记这一条是不是「过滤词沿它探到底」走过的：判断缓存还认不认得住时只看这几条。
+ */
+export type NestRec = { entry: Entry; depth: number; key: string; col: string; scan?: number };
 /** 搜索态：占据一个目录页的面板，退出后回到原来的目录列表。 */
 export type SearchState = {
   query: string;
@@ -207,6 +213,24 @@ export type PageView = {
   /** `visibleEntries` 的排序缓存：滚动、选中、过滤都读同一份顺序，别每次都重排（1 万条要 ~10ms）。 */
   sorted?: { src: Entry[]; len: number; query: string; key: SortKey; dir: number; out: Entry[] };
   search?: SearchState;
+  /** 列表里就地展开的目录（记路径，展开到多深就记几条，子目录也是路径）。不落盘，换目录就清。 */
+  expanded?: Set<string>;
+  /** 过滤框正在敲字：先用上一份顺序顶一帧，等停下来再探子目录、重算。 */
+  nestTyping?: boolean;
+  /**
+   * 与 `sorted` 配套：把展开目录的子项接进顺序的那份结果。
+   * `hits` 是「因为过滤词才展开」的那几级（已展开的也在里面），`fixed` 是当时真正的展开集——
+   * 一取出来那几条都还在，可以接着用；收掉几级只剪这张表，收起一整支才整棵重接。
+   */
+  nested?: {
+    cache: NonNullable<PageView['sorted']>;
+    /** 接好之后的结果：直接拿它当 `filtered` 与滚动高度算，别再用 `sorted.out`。 */
+    out: Entry[];
+    recs: NestRec[];
+    hits: string[];
+    query: string;
+    fixed: Set<string>;
+  };
 };
 
 export type ConflictDecision = 'skip' | 'replace' | 'rename';

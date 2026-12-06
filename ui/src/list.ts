@@ -1,10 +1,10 @@
 import { appIconHTML } from './appicons';
-import { esc, fmtDate, fmtSize, samePath } from './format';
+import { esc, fmtDate, fmtSize, joinPath, samePath } from './format';
 import { fileIcon } from './fileicons';
 import { t } from './i18n';
 import { I, kindHTML, kindLabel } from './icons';
-import { LIST_COLUMN_LABEL, store } from './state';
-import type { Entry, ListColumn, Page, PageView, SortKey } from './types';
+import { LIST_COLUMN_LABEL, liveColumnListing, store } from './state';
+import type { Entry, ListColumn, NestRec, Page, PageView, SortKey } from './types';
 
 /**
  * 这份列表该显示哪些列、按什么顺序。顺序与开关都来自设置（`listColumnOrder` / `listColumnHidden`）；
@@ -39,6 +39,7 @@ const collator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base'
 
 /**
  * 排序 + 站内过滤；目录永远排在最前面。搜索态直接给命中结果，不再排序过滤。
+ * 列表里就地展开的目录把子项接在它下面（`nestEntries`），搜索态不展开。
  *
  * 结果缓存在 `view.sorted` 上：滚动每帧、每次按键、每次选中都要这份顺序，
  * 1 万条目重排一次要 ~10ms。`entries` 只会原地追加或整块换掉，
@@ -47,6 +48,8 @@ const collator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base'
  */
 export function visibleEntries(page: Page, view: PageView): Entry[] {
   if (view.search) return view.search.results;
+  // 过滤框里正在敲：先用上一份顺序顶一帧，等输入停下来再算（子目录多时过滤要探很多层）。
+  if (view.nestTyping) return view.nested?.out ?? view.filtered;
   const query = view.query.trim().toLowerCase();
   const { key, dir } = page.sort;
   const cached = view.sorted;
@@ -58,12 +61,99 @@ export function visibleEntries(page: Page, view: PageView): Entry[] {
     cached.key === key &&
     cached.dir === dir
   ) {
-    return cached.out;
+    return nestEntries(page, view, cached, query);
   }
   const list = query ? view.entries.filter((e) => e.name.toLowerCase().includes(query)) : view.entries.slice();
   sortEntries(list, page.sort);
-  view.sorted = { src: view.entries, len: view.entries.length, query, key, dir, out: list };
-  return list;
+  const next = { src: view.entries, len: view.entries.length, query, key, dir, out: list };
+  view.sorted = next;
+  return nestEntries(page, view, next, query);
+}
+
+/**
+ * 列表里就地展开：把展开目录的子项按层级接进顺序（每一层自己排好）。没有展开就是 `sorted` 本身。
+ * 结果缓存一份——`sorted` 还新、过滤词没变、展开集没变、几条「因为过滤才展开」的还都在，就直接给上次那份。
+ * 过滤词命中子项时父目录也跟着展开，所以真正要展开的是 `expanded` 加上沿命中路径的几级，后者记在 `hits` 里。
+ */
+function nestEntries(page: Page, view: PageView, cache: NonNullable<PageView['sorted']>, query: string): Entry[] {
+  const expanded = view.expanded;
+  if (!expanded?.size) return cache.out;
+  const nest = view.nested;
+  // 另一份顺序 / 另一个过滤词：命中表作废，重扫一遍（展开集是它的一部分，顺手带上）。
+  const fresh = !nest || nest.cache !== cache || nest.query !== query;
+  let hits = fresh ? scanHits(cache.out, query, expanded) : nest.hits;
+  if (!fresh && sameSet(nest.fixed, expanded) && intact(nest.recs, hits)) return nest.out;
+  // 后面只是收起，命中表不会多：把收掉的那支从表里剪掉（只因为过滤才展开的几级跟着消失）。
+  if (!fresh && sameSet(nest.fixed, expanded)) hits = hits.filter((path) => expanded.has(path) || intactPath(nest.recs, path));
+  const recs: NestRec[] = [];
+  const out: Entry[] = [];
+  nestLevel(cache.out, '', 0, page.sort, expanded, new Set(hits), recs, out);
+  view.nested = { cache, out, recs, hits, query, fixed: new Set(expanded) };
+  return out;
+}
+
+/** 列表这一层的子目录里谁（或谁的子目录）能命中过滤词：命中的那几级路径记下来。 */
+function scanHits(list: Entry[], query: string, expanded: Set<string>): string[] {
+  const hits = new Set<string>();
+  for (const entry of list) {
+    if (!query || !isDirEntry(entry)) continue;
+    const kids = liveColumnListing(entry.path);
+    if (kids && uncover(kids.entries, query, expanded, hits)) hits.add(entry.path);
+  }
+  return [...hits];
+}
+
+/** 往下找：已展开的那几级一支算命中（里面总有这一层自己筛出来的行），其余照名字比。 */
+function uncover(list: Entry[], query: string, expanded: Set<string>, hits: Set<string>): boolean {
+  let found = false;
+  for (const entry of list) {
+    if (entry.name.toLowerCase().includes(query)) return true;
+    if (!isDirEntry(entry)) continue;
+    const kids = liveColumnListing(entry.path);
+    if (!kids) continue;
+    if (expanded.has(entry.path) || uncover(kids.entries, query, expanded, hits)) {
+      hits.add(entry.path);
+      found = true;
+    }
+  }
+  return found;
+}
+
+/** 一层条目按顺序铺出来：`parent` 是这一层的目录（列表那层是空串），`depth` 是缩进层级。 */
+function nestLevel(
+  list: Entry[],
+  parent: string,
+  depth: number,
+  sort: Page['sort'],
+  expanded: Set<string>,
+  hits: Set<string>,
+  recs: NestRec[],
+  out: Entry[],
+): void {
+  for (const entry of list) {
+    const hit = hits.has(entry.path);
+    recs.push({ entry, depth, key: parent ? joinPath(parent, entry.name) : entry.name, col: parent, scan: hit ? depth : undefined });
+    out.push(entry);
+    if (!expanded.has(entry.path) && !hit) continue;
+    const kids = liveColumnListing(entry.path);
+    if (!kids) continue;
+    nestLevel(sortEntries(kids.entries.slice(), sort), entry.path, depth + 1, sort, expanded, hits, recs, out);
+  }
+}
+
+/** 缓存还认得出的条件：每条「本来展开的」和「因为过滤才展开的」都还在 `hits` 里。 */
+function intact(recs: NestRec[], hits: string[]): boolean {
+  return recs.every((rec) => !rec.scan || hits.includes(rec.entry.path));
+}
+
+function intactPath(recs: NestRec[], path: string): boolean {
+  return recs.some((rec) => rec.scan && rec.entry.path === path);
+}
+
+function sameSet<T>(a: Set<T>, b: Set<T>): boolean {
+  if (a.size !== b.size) return false;
+  for (const value of a) if (!b.has(value)) return false;
+  return true;
 }
 
 /** 排序（就地）：目录永远在最前，再按 page.sort 的键与方向。分栏视图的祖先栏也吃这一份口径。 */
@@ -123,16 +213,37 @@ export function markFreshRows(paths: string[]): void {
 const freshCls = (entry: Entry): string => (freshPaths.has(entry.path) ? ' enter' : '');
 
 /**
+ * 行首那枚折叠箭头的位置：目录（含指向目录的符号链接）有，其余留空占位——名字才对得齐。
+ * 点它 = 展开 / 收起（见 main.ts 的点击分支），不换选中、不换路径。
+ */
+function twirlHTML(entry: Entry, expanded: boolean): string {
+  // 包（.app 等）按单个条目看，不展开。
+  if (entry.isBundle || !isDirEntry(entry)) return '<i class="tw" aria-hidden="true"></i>';
+  return `<i class="tw${expanded ? ' on' : ''}" data-twirl="${esc(entry.path)}" title="${esc(t(expanded ? '收起' : '展开'))}" aria-expanded="${expanded}">${I.chevR}</i>`;
+}
+
+/**
  * `busy` 是「这一条正在被写」的文案（压缩中 / 解压中）：图标换转圈、名字变淡、大小列换文案。
  * 没有它的话，边写边进列表的 zip 和已经做完的文件长得一模一样。
+ * `nested` 是就地展开的那几条：带缩进层级，身份按名字而不是路径记（见 `NestRec`）。
  */
-export function rowHTML(entry: Entry, index: number, selected: boolean, cut = false, busy: string | null = null): string {
+export function rowHTML(
+  entry: Entry,
+  index: number,
+  selected: boolean,
+  cut = false,
+  busy: string | null = null,
+  nested?: NestRec,
+  expanded = false,
+): string {
   // 交替底色按真实索引算：虚滚动只渲染可见切片，nth-child 会对不上。
   const zebra = index % 2 === 1;
-  const cls = `row${zebra ? ' zebra' : ''}${selected ? ' sel' : ''}${cut ? ' cut' : ''}${busy ? ' busy' : ''}${freshCls(entry)}`;
+  const depth = nested?.depth ?? 0;
+  const cls = `row${zebra ? ' zebra' : ''}${selected ? ' sel' : ''}${cut ? ' cut' : ''}${busy ? ' busy' : ''}${depth ? ' sub' : ''}${freshCls(entry)}`;
   const cells = listedColumns().map((id) => columnCell(id, entry, busy)).join('');
-  return `<div class="${cls}" style="top:calc(var(--row-h) * ${index})" data-name="${esc(entry.name)}" data-kind="${entry.kind}"${dropAttrs(entry)} title="${esc(titleOf(entry))}">
-      <div class="c-name">${busy ? SPIN : (appIconHTML(entry, 32) ?? fileIcon(entry))}<span class="nm">${esc(entry.name)}</span></div>
+  const name = nested?.key ?? entry.name;
+  return `<div class="${cls}" style="top:calc(var(--row-h) * ${index})${depth ? `;--d:${depth}` : ''}" data-name="${esc(name)}" data-kind="${entry.kind}"${nested?.col ? ` data-col-dir="${esc(nested.col)}"` : ''}${dropAttrs(entry)} title="${esc(titleOf(entry))}">
+      <div class="c-name">${twirlHTML(entry, expanded)}${busy ? SPIN : (appIconHTML(entry, 32) ?? fileIcon(entry))}<span class="nm">${esc(entry.name)}</span></div>
       ${cells}
     </div>`;
 }
@@ -140,6 +251,11 @@ export function rowHTML(entry: Entry, index: number, selected: boolean, cut = fa
 /** 行的身份：目录页用文件名，搜索态用完整路径——同名文件可能来自不同目录。 */
 export function rowKey(view: PageView, entry: Entry): string {
   return view.search ? entry.path : entry.name;
+}
+
+/** 就地展开出来的那一行的身份：列表里记名字（子行记父路径 + 名字），搜索态记路径。 */
+export function nestKey(view: PageView, nested: NestRec): string {
+  return view.search ? nested.entry.path : nested.key;
 }
 
 /** 搜索结果的表头：第二列是位置，其余跟着设置里的列项走（种类那一格让给位置）。 */

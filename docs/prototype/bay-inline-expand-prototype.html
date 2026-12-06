@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 列表里点文件夹原地展开（PROTOTYPE）</title>
+<!--
+  原型目的：在「列表」视图里，点文件夹左边那枚折叠箭头 ▸，就地把它的子项展开在下面（Finder 的列表视图那样），
+  再点 ▾ 收起。目录本身不变化、不导航，选中 / 双击照旧。
+
+  外壳结构抄当前代码：.pane > .pathbar + .list > .head + .rows，
+  .head 与 .row 的网格（--cols 轨道、.c-name 里的图标 + .nm、右侧数据列）与 ui/src/style.css 一致，
+  图标为示意 SVG。样式全部内联，不链 style.css（那一份要 Tauri 与运行态撑起来，直开原型页会散架）。
+
+  两个变体只差「展开出来的子行怎么表示层级」：
+    A 缩进：子行名字往右让 16px，图标仍报正确种类（文件还是文件图标），箭头只给目录；
+    B 竖线：除了缩进，右侧数据列不跟着让，并在子行左侧补一条贯穿的竖线。
+  底部「改动点」写明落到代码里要动哪几处。
+-->
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:#1d1d;-webkit-font-smoothing:antialiased;user-select:none;
+  padding:18px 22px 26px;display:flex;flex-direction:column;align-items:center;gap:12px;
+  background:
+    radial-gradient(1200px 700px at 10% 6%,#2f3d 0%,transparent 58%),
+    radial-gradient(900px 600px at 92% 94%,#4b2c 0%,transparent 62%),
+    linear-gradient(155deg,#12161d,#20262f 55%,#171a20);
+  overflow:auto;
+}
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --list:#ffffff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#1f8f81; --accent-sel:#17786c;
+  --sel-blue:rgba(10,140,255,.16); --bar-blue:#0a84ff;
+  --row-alt:rgba(0,0,0,.032);
+  --c-mtime:118px; --c-size:76px; --c-kind:96px;
+  --row-h:28px; --list-fs:12.5px; --icon:#6b6b70;
+  --shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4);
+}
+:root[data-theme="dark"]{
+  --bg:#242426; --bg-head:#2c2c2e; --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.07); --accent:#3fb6a8; --accent-sel:#17786c;
+  --sel-blue:rgba(10,132,255,.24); --bar-blue:#3d9bff;
+  --row-alt:rgba(255,255,255,.028); --icon:#a3a3aa;
+  --shadow:0 30px 70px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+}
+.g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round;display:block}
+
+/* ---------- 原型自己的那层外壳 ---------- */
+.top,.proto{width:min(100%,1120px)}
+.top{display:flex;align-items:flex-start;gap:10px;color:#fff;flex-wrap:wrap}
+.top h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.2px}
+.top p{margin:4px 0 0;font-size:12px;line-height:1.7;color:rgba(255,255,255,.66);max-width:960px}
+.top code{font:11.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:rgba(255,255,255,.12);padding:1px 4px;border-radius:4px}
+.badge{height:20px;padding:0 7px;border-radius:5px;background:rgba(255,255,255,.14);color:#fff;font-size:10.5px;font-weight:600;letter-spacing:.6px;display:inline-flex;align-items:center;flex:none;margin-top:2px}
+.proto{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.protoseg{display:flex;gap:1px;background:rgba(255,255,255,.12);border-radius:7px;padding:1px}
+.protoseg button{height:25px;padding:0 10px;border:0;border-radius:6px;background:transparent;color:#d6da;font:inherit;font-size:11.5px;cursor:pointer;white-space:nowrap}
+.protoseg button:hover{color:#fff}
+.protoseg button.on{background:rgba(255,255,255,.94);color:#1d1d;font-weight:600}
+.pbtn{height:25px;padding:0 10px;border:.5px solid rgba(255,255,255,.22);border-radius:7px;background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:11.5px;cursor:pointer}
+.pbtn:hover{background:rgba(255,255,255,.16)}
+.spacer{flex:1}
+
+/* ---------- 面板：抄 .pane / .pathbar / .list / .head / .row ---------- */
+.pane{width:min(100%,1120px);display:flex;flex-direction:column;border-radius:8px;overflow:hidden;background:var(--list);box-shadow:var(--shadow);height:min(74vh,660px)}
+.pathbar{flex:none;height:38px;display:flex;align-items:center;gap:2px;padding:0 6px;border-bottom:.5px solid var(--line);background:var(--list)}
+.navbtn{width:26px;height:26px;flex:none;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:var(--dim);cursor:default;padding:0}
+.navbtn .g{width:15px;height:15px}
+.crumbs{flex:1;min-width:0;display:flex;align-items:center;gap:2px;font-size:12.5px;color:var(--dim);overflow:hidden;white-space:nowrap;padding:0 4px}
+.crumbs b{font-weight:500;color:var(--text)}
+.filter{width:150px;height:24px;border:0;border-radius:6px;background:rgba(0,0,0,.055);color:var(--dim);font:inherit;font-size:12px;padding:0 8px;margin-left:auto}
+:root[data-theme="dark"] .filter{background:rgba(255,255,255,.1)}
+.list{flex:1;min-height:0;overflow:auto;position:relative;font-size:var(--list-fs);font-weight:500}
+.head{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:var(--cols);height:24px;align-items:center;padding-right:10px;background:var(--bg-head);border-bottom:.5px solid var(--line);color:var(--dim);font-size:calc(var(--list-fs) - 1px)}
+.head>div{display:flex;align-items:center;padding-left:8px;height:100%}
+.head .sorted{color:var(--text)}
+.row{display:grid;grid-template-columns:var(--cols);height:var(--row-h);align-items:center;padding-right:10px;font-size:var(--list-fs);position:relative;cursor:default}
+.row>div{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;padding-left:8px;position:relative;z-index:1}
+.row.zebra{background:var(--row-alt)}
+.row:hover{background:var(--hover)}
+.row .c-mtime,.row .c-size{font-variant-numeric:tabular-nums;color:var(--dim)}
+.row .c-size{text-align:right;padding-right:4px}
+.row.sel,.row.sel:hover{background:transparent;color:#fff}
+.row.sel::after{content:'';position:absolute;inset:2px 4px;border-radius:8px;background:var(--accent-sel);z-index:0}
+.row.sel>div:not(.c-name){color:rgba(255,255,255,.9)}
+.c-name{display:flex;align-items:center;gap:6px;padding-left:6px}
+.c-name .ficon{width:16px;height:16px;flex:none;display:block;color:var(--icon,currentColor)}
+.nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c-kind{display:flex;align-items:center;gap:5px;padding-left:8px}
+
+/* ---------- 本次改动：折叠箭头 + 子行 ---------- */
+/* 箭头只占目录那 16px 的位置，鼠标落在它上面才算「展开 / 收起」，点名字仍是选中。 */
+.tw{width:16px;height:16px;flex:none;display:grid;place-items:center;border:0;border-radius:4px;background:transparent;color:var(--dim);padding:0;cursor:default;opacity:.85}
+.tw .g{width:12px;height:12px;stroke-width:1.6}
+.tw:hover{background:var(--hover);color:var(--text);opacity:1}
+.row.sel .tw{color:rgba(255,255,255,.9)}
+.tw.on .g{transform:rotate(90deg)}
+/* 子行：只让名字那一格缩进，右侧数据列仍在原来那几条轨道上对齐。 */
+.row.sub .c-name{padding-left:calc(6px + 16px * var(--d, 1))}
+/* B：子行左侧一条竖线，标明「这些是上面那条的里面」。 */
+.variant-b .row.sub::before{content:'';position:absolute;left:calc(8px + 16px * var(--d, 1) - 8px);top:0;bottom:0;width:1px;background:var(--line);z-index:1}
+
+
+
+.head .nm{font-weight:inherit}
+
+/* ---------- 改动点清单 ---------- */
+.notes{width:min(100%,1120px);display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.notes section{padding:11px 13px;border-radius:9px;background:rgba(255,255,255,.07);color:rgba(255,255,255,.8);font-size:11.5px;line-height:1.75}
+.notes h2{margin:0 0 5px;font-size:11.5px;font-weight:600;color:#fff}
+.notes code{font:11px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;background:rgba(255,255,255,.12);padding:0 4px;border-radius:3px;color:#fff}
+.notes ul{margin:0;padding-left:16px}
+</style>
+</head>
+<body>
+<header class="top">
+  <span class="badge">PROTOTYPE</span>
+  <div>
+    <h1>列表里点文件夹原地展开</h1>
+    <p>Finder 列表视图那套：点行首那枚 <b>▸</b>，把这一条的子项就地展开在它下面，<b>▾</b> 再点收回。目录页什么都不发生——
+      选中、双击进目录、拖放、右键全部照旧，展开只是一份「展开态」记在面板上。
+      <b>A</b>：子行只缩进名字（右侧数据列仍在原来的轨道上对齐）；<b>B</b>：另外在子行左边补一条竖线。
+      展开态记在 <code>PageView.expanded</code>（不落盘，关掉标签就没了），子项直接复用分栏视图已经有的
+      <code>ensureColumnListing</code> 那套目录缓存。</p>
+  </div>
+</header>
+
+<div class="proto">
+  <div class="protoseg" id="variantseg">
+    <button data-variant="a" class="on">A · 缩进</button>
+    <button data-variant="b">B · 缩进 + 竖线</button>
+  </div>
+  <span class="spacer"></span>
+  <button class="pbtn" data-proto="theme">暗色</button>
+  <button class="pbtn" data-proto="reset">重置展开态</button>
+</div>
+
+<section class="pane">
+  <div class="pathbar" id="pathbar"></div>
+  <div class="list" id="list">
+    <div class="head" id="head"></div>
+    <div class="rows" id="rows"></div>
+  </div>
+</section>
+
+<div class="notes">
+  <section>
+    <h2>交互</h2>
+    <ul>
+      <li>行的最左边是 16px 的箭头位：目录都有（收起 ▸ / 展开 ▾），文件与包（.app 等）留空。</li>
+      <li>点箭头 = 展开 / 收起，不换选中、不换路径；点名字 = 选中（和现在一样）；双击 = 进目录 / 打开文件。</li>
+      <li>展开的目录变色 / 加一档底色（悬停已有），再点一次收起。</li>
+      <li>← 收起所在目录、→ 展开（列表视图下）；⌥ 点箭头 = 这一层全部展开。</li>
+      <li>子项跟着父目录一起排序；过滤词命中子项时，连带把它的父目录展开显示。</li>
+      <li>子项可以选中、拖、右键、双击——它就是一个正常的条目，只是多了缩进。</li>
+      <li>切换列表 / 图标 / 分栏视图或者换目录时，本面板的展开态清空。</li>
+    </ul>
+  </section>
+  <section>
+    <h2>落到代码里</h2>
+    <ul>
+      <li><code>types.ts</code>：<code>PageView</code> 加 <code>expanded?: Set&lt;string&gt;</code>（按条目路径记）。</li>
+      <li><code>list.ts</code>：<code>visibleEntries</code> 在排序后把展开子项按层级插进结果；行上带 <code>data-depth</code>；<code>rowHTML</code> 画出箭头与缩进。</li>
+      <li><code>state.ts</code>：子目录复用 <code>columnListing</code> / <code>ensureColumnListing</code>，已有 event 会触发重画。</li>
+      <li><code>main.ts</code>：click 里先认 <code>[data-twirl]</code>，命中就只切展开态；键盘 ← → 在列表视图里改走收起 / 展开。</li>
+      <li><code>style.css</code>：<code>.tw</code>、<code>.row.sub > .c-name</code> 的缩进；选中底仍画在 <code>::after</code> 上，缩进不影响它。</li>
+    </ul>
+  </section>
+</div>
+
+<script>
+const G = (p) => `<svg class="g" viewBox="0 0 16 16" aria-hidden="true">${p}</svg>`;
+const I = {
+  chevL: G('<path d="M10 3.4 5.2 8l4.8 4.6"/>'),
+  chevR: G('<path d="M6 3.4 10.8 8 6 12.6"/>'),
+  twirl: G('<path d="M6 3.4 10.8 8 6 12.6"/>'),
+  folder: G('<path d="M1.6 4.6a1.3 1.3 0 0 1 1.3-1.3h3l1.3 1.6h5.9a1.3 1.3 0 0 1 1.3 1.3v5.6a1.3 1.3 0 0 1-1.3 1.3H2.9a1.3 1.3 0 0 1-1.3-1.3Z" fill="currentColor" stroke="none" opacity=".22"/><path d="M1.6 4.6a1.3 1.3 0 0 1 1.3-1.3h3l1.3 1.6h5.9a1.3 1.3 0 0 1 1.3 1.3v5.6a1.3 1.3 0 0 1-1.3 1.3H2.9a1.3 1.3 0 0 1-1.3-1.3Z"/>'),
+  file: G('<path d="M3.6 2.4h5.2l3.6 3.6v7.6H3.6Z"/><path d="M8.8 2.4V6h3.6"/>'),
+  app: G('<rect x="2.4" y="2.4" width="11.2" height="11.2" rx="2.6" fill="currentColor" stroke="none" opacity=".2"/><rect x="2.4" y="2.4" width="11.2" height="11.2" rx="2.6"/><path d="M5.6 10.2 8 5.4l2.4 4.8Z"/>'),
+  doc: G('<path d="M3.8 2.2h4.6l3.8 3.8v7.8H3.8Z"/><path d="M8.4 2.2V6h3.8M5.6 8.6h4.8M5.6 10.8h3.4"/>'),
+  pdf: G('<path d="M3.8 2.2h4.6l3.8 3.8v7.8H3.8Z"/><path d="M8.4 2.2V6h3.8"/><path d="M5.6 11.4V8.4h.9a.9.9 0 0 1 0 1.8H5.6"/>'),
+  img: G('<rect x="2.2" y="3" width="11.6" height="10" rx="1.6"/><circle cx="5.8" cy="6.4" r="1"/><path d="M2.6 11.6 6 8.6l3.2 3M9 9.6l4.4 3.4"/>'),
+  code: G('<rect x="2" y="2.6" width="12" height="10.8" rx="1.8"/><path d="M6.4 6 4.6 8l1.8 2M9.6 6 11.4 8l-1.8 2"/>'),
+  zip: G('<path d="M3.8 2.2h4.6l3.8 3.8v7.8H3.8Z"/><path d="M8.4 2.2V6h3.8"/><path d="M6 3.4h1.4M6 5h1.4M6 6.6h1.4"/>'),
+};
+const ICON = { dir: I.folder, app: I.app, md: I.doc, pdf: I.pdf, png: I.img, py: I.code, js: I.code, rs: I.code, zip: I.zip, file: I.file };
+
+/* 一棵假目录：照着截图里 kun_fee_report 那个仓库的样子，够深、够杂，能看出层级 */
+const TREE = [
+  { name: 'AGENTS.md', kind: 'file', ext: 'md', mtime: '3月17日 20:28', size: '8 KB', type: 'Markdown' },
+  {
+    name: 'db', kind: 'dir', mtime: '10月14日 15:58', children: [
+      { name: '__init__.py', kind: 'file', ext: 'py', mtime: '4月10日 14:01', size: '1 KB', type: 'Python' },
+      { name: 'sql_util.py', kind: 'file', ext: 'py', mtime: '3月17日 16:42', size: '4 KB', type: 'Python' },
+      {
+        name: 'migrations', kind: 'dir', mtime: '9月2日 11:35', children: [
+          { name: '001_init.sql', kind: 'file', ext: 'file', mtime: '9月2日 11:35', size: '2 KB', type: 'SQL' },
+          { name: '002_add_fee.sql', kind: 'file', ext: 'file', mtime: '9月2日 11:40', size: '1 KB', type: 'SQL' },
+        ],
+      },
+      { name: 'kun_fee.db', kind: 'file', ext: 'file', mtime: '3月17日 17:33', size: '5.1 MB', type: 'Database' },
+    ],
+  },
+  {
+    name: 'doc', kind: 'dir', mtime: '3月11日 15:18', children: [
+      { name: 'README.md', kind: 'file', ext: 'md', mtime: '3月11日 15:18', size: '6 KB', type: 'Markdown' },
+      { name: 'api.pdf', kind: 'file', ext: 'pdf', mtime: '2月28日 09:12', size: '420 KB', type: 'PDF' },
+    ],
+  },
+  {
+    name: 'src', kind: 'dir', mtime: '10月14日 15:58', children: [
+      { name: 'main.py', kind: 'file', ext: 'py', mtime: '10月14日 15:58', size: '12 KB', type: 'Python' },
+      {
+        name: 'views', kind: 'dir', mtime: '10月14日 15:52', children: [
+          { name: 'report.py', kind: 'file', ext: 'py', mtime: '10月14日 15:52', size: '9 KB', type: 'Python' },
+          { name: 'cover.png', kind: 'file', ext: 'png', mtime: '10月14日 15:41', size: '180 KB', type: 'PNG' },
+        ],
+      },
+    ],
+  },
+  {
+    name: 'Bay.app', kind: 'file', ext: 'app', mtime: '11月28日 10:49', size: '—', type: '应用程序',
+  },
+  { name: 'package-lock.json', kind: 'file', ext: 'js', mtime: '3月4日 18:36', size: '93 字节', type: 'JSON' },
+  { name: 'release.zip', kind: 'file', ext: 'zip', mtime: '3月18日 10:53', size: '2.4 MB', type: 'ZIP 压缩包' },
+  { name: 'readme.md', kind: 'file', ext: 'md', mtime: '3月18日 10:53', size: '8 KB', type: 'Markdown' },
+];
+
+const COLL = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' });
+const byName = (a, b) => (a.kind === b.kind ? COLL.compare(a.name, b.name) : a.kind === 'dir' ? -1 : 1);
+/** 路径就是父路径 + 名字：原型里用 '/'-拼，和 app 的 Entry.path 同形。 */
+const pathOf = (parent, name) => (parent === '/' ? `/${name}` : `${parent}/${name}`);
+const ROOT = '/Users/qiqiang/Code/rust/Bay';
+
+const S = { variant: 'a', theme: 'light', expanded: new Set([pathOf(ROOT, 'db'), pathOf(ROOT, 'src')]), sel: pathOf(ROOT, 'AGENTS.md') };
+
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/** 展开态记的是「这一条的路径」：递归时把展开的子级按层级插进结果，右侧数据列不动。 */
+function walk(nodes, parent, depth, out) {
+  for (const entry of nodes.slice().sort(byName)) {
+    const path = pathOf(parent, entry.name);
+    out.push({ ...entry, path, depth });
+    if (entry.kind === 'dir' && entry.children && S.expanded.has(path)) walk(entry.children, path, depth + 1, out);
+  }
+  return out;
+}
+
+function rowHTML(entry) {
+  const zebra = entry.index % 2 === 1;
+  const sel = entry.path === S.sel ? ' sel' : '';
+  const sub = entry.depth > 0 ? ' sub' : '';
+  const twirl =
+    entry.kind === 'dir'
+      ? `<button class="tw${S.expanded.has(entry.path) ? ' on' : ''}" data-twirl="${esc(entry.path)}" title="展开 / 收起">${I.twirl}</button>`
+      : '<span class="tw" aria-hidden="true"></span>';
+  const icon = entry.kind === 'dir' ? I.folder : ICON[entry.ext] ?? ICON.file;
+  return `<div class="row${zebra ? ' zebra' : ''}${sel}${sub}" style="--d:${entry.depth}" data-path="${esc(entry.path)}">
+      <div class="c-name">${twirl}<span class="ficon">${icon}</span><span class="nm">${esc(entry.name)}</span></div>
+      <div class="c-mtime">${esc(entry.mtime)}</div>
+      <div class="c-size">${esc(entry.kind === 'dir' ? '—' : entry.size)}</div>
+      <div class="c-kind">${esc(entry.type ?? '文件夹')}</div>
+    </div>`;
+}
+
+function render() {
+  const cols = 'minmax(170px, 1fr) var(--c-mtime) var(--c-size) var(--c-kind)';
+  document.documentElement.style.setProperty('--cols', cols);
+  $('#head').innerHTML = '<div class="sorted">名称 ▲</div><div class="c-mtime">修改日期</div><div class="c-size">大小</div><div class="c-kind">种类</div>';
+  $('#list').className = `list variant-${S.variant}`;
+  const rows = walk(TREE, ROOT, 0, []);
+  rows.forEach((row, i) => { row.index = i; });
+  const open = rows.filter((r) => S.expanded.has(r.path)).map((r) => r.name).join('、') || '（无）';
+  $('#pathbar').innerHTML =
+    `<button class="navbtn" disabled>${I.chevL}</button><button class="navbtn">${I.chevR}</button>
+     <div class="crumbs"><span>Code</span><span>›</span><span>rust</span><span>›</span><b>Bay</b>
+       <span style="margin-left:10px;color:var(--dim);opacity:.8">展开：${esc(open)}</span></div>
+     <input class="filter" placeholder="过滤" tabindex="-1">`;
+  $('#rows').innerHTML = rows.map(rowHTML).join('');
+}
+
+document.addEventListener('click', (e) => {
+  const twirl = e.target.closest('[data-twirl]');
+  if (twirl) {
+    const path = twirl.dataset.twirl;
+    if (S.expanded.has(path)) S.expanded.delete(path);
+    else S.expanded.add(path);
+    render();
+    return;
+  }
+  const row = e.target.closest('.row');
+  if (row) { S.sel = row.dataset.path; render(); return; }
+  const seg = e.target.closest('#variantseg button');
+  if (seg) { S.variant = seg.dataset.variant; applyChrome(); render(); return; }
+  if (e.target.closest('[data-proto="theme"]')) { S.theme = S.theme === 'dark' ? 'light' : 'dark'; applyChrome(); return; }
+  if (e.target.closest('[data-proto="reset"]')) {
+    S.expanded = new Set([pathOf(ROOT, 'db'), pathOf(ROOT, 'src')]);
+    S.sel = pathOf(ROOT, 'AGENTS.md');
+    render();
+  }
+});
+
+function applyChrome() {
+  document.documentElement.dataset.theme = S.theme;
+  document.querySelectorAll('#variantseg button').forEach((b) => b.classList.toggle('on', b.dataset.variant === S.variant));
+  $('[data-proto="theme"]').textContent = S.theme === 'dark' ? '亮色' : '暗色';
+}
+
+applyChrome();
+render();
+</script>
+</body>
+</html>
