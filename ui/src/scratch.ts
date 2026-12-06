@@ -1,5 +1,6 @@
 import { t } from './i18n';
 import { ipc } from './ipc';
+import { error as logError } from './log';
 import type { ScratchType } from './types';
 
 /**
@@ -27,6 +28,10 @@ export const SCRATCH_TYPES: readonly ScratchMeta[] = [
 export const SCRATCH_DEFAULT_TYPE: ScratchType = 'md';
 /** 存为文件的默认位置兜底：同组目录 / 上次存过的位置都没有时要问人，这里只用来判断「有没有」。 */
 export const SCRATCH_NAME_FALLBACK = '便签';
+/** 预填文件名最多取第一行的前这么多个字符：再长就不是「取第一行」而是「截一段」。 */
+const NAME_MAX_CHARS = 24;
+/** 后端还没回 `limit` 时（读坏了 / 老版本）的兜底，与 Rust `MAX_SCRATCH_CHARS` 同一个数。 */
+const MAX_SCRATCH_CHARS_FALLBACK = 8 * 1024 * 1024;
 
 export function isScratchType(value: unknown): value is ScratchType {
   return SCRATCH_TYPES.some((meta) => meta.id === value);
@@ -67,8 +72,25 @@ export function scratchDefaultName(text: string, type: ScratchType): string {
         .replace(BAD_NAME, '-')
         .replace(/[{}\[\],:"]/g, ' ')
         .trim();
-  base = base.replace(/\s+/g, ' ').slice(0, 24).replace(/[.\s]+$/, '');
-  return `${base || `${SCRATCH_NAME_FALLBACK} ${stamp()}`}.${scratchExt(type)}`;
+  base = base.replace(/\s+/g, ' ').slice(0, NAME_MAX_CHARS).replace(/[.\s]+$/, '');
+  return base ? `${base}.${scratchExt(type)}` : scratchStampName(type);
+}
+
+/**
+ * 「存为文件」对一个文件名的判决：空、带路径分隔符、带其它非法字符都算不行。
+ * 预填与提交走这一条，别让两处各有一套（原来预填清掉 `:`，提交只挡 `/`）。
+ */
+export function badFileName(name: string): string {
+  if (!name) return t('给文件起个名字');
+  if (name.includes('/')) return t('文件名里不能有 /');
+  // 带 /g 的正则 `test` 会记住上次的位置：不许直接拿 BAD_NAME 判，另起一条不带 g 的。
+  if (/[\\/:*?"<>|]/.test(name)) return t('文件名里不能有 \\ / : * ? " < > | 这些字符');
+  return '';
+}
+
+/** 撞名时换成「便签 2026-12-06 1933」这样的时间戳名字（同一口径的兜底名）。 */
+export function scratchStampName(type: ScratchType): string {
+  return `${SCRATCH_NAME_FALLBACK} ${stamp()}.${scratchExt(type)}`;
 }
 
 function stamp(): string {
@@ -82,7 +104,18 @@ function stamp(): string {
 export type ScratchPaper = { text: string; type: ScratchType };
 
 let cache: ScratchPaper | null = null;
+/** 这张纸的字符上限，跟 Rust `MAX_SCRATCH_CHARS` 同一个数；读回来以后以它为准。 */
+let limit = MAX_SCRATCH_CHARS_FALLBACK;
 let loading: Promise<ScratchPaper> | null = null;
+
+/** 正文超没超上限。前端按同一把尺先判，不让一次注定失败的写跑到后端再回错。 */
+export function scratchTooLarge(text: string): boolean {
+  return [...text].length > limit;
+}
+
+export function scratchLimit(): number {
+  return limit;
+}
 
 /** 便签正文与类型：读一次存着，换页 / 重开都从这里拿；写成功才更新缓存。 */
 export async function loadScratch(): Promise<ScratchPaper> {
@@ -91,6 +124,7 @@ export async function loadScratch(): Promise<ScratchPaper> {
     loading = ipc
       .scratchRead()
       .then((stored) => {
+        if (stored?.limit) limit = stored.limit;
         cache = {
           text: stored?.text ?? '',
           type: isScratchType(stored?.type) ? stored.type : SCRATCH_DEFAULT_TYPE,
@@ -119,7 +153,48 @@ export function setScratchPaper(paper: ScratchPaper): void {
   cache = paper;
 }
 
-export async function saveScratch(paper: ScratchPaper): Promise<void> {
-  await ipc.scratchWrite(paper.text, paper.type);
-  cache = paper;
+/**
+ * 写着的那一份：同一时刻最多一次写在路上，路上来的新正文只留最后一份，
+ * 写完再接着写。原来每次 `void saveScratch()` 各写各的，两次并发落地就能把新正文盖回旧的。
+ */
+let writing: { text: string; type: ScratchType } | null = null;
+let pumping: Promise<void> | null = null;
+
+function pump(): Promise<void> {
+  if (pumping) return pumping;
+  pumping = (async () => {
+    try {
+      while (writing) {
+        const next = writing;
+        writing = null;
+        await ipc.scratchWrite(next.text, next.type);
+        cache = next;
+      }
+    } finally {
+      pumping = null;
+    }
+  })();
+  return pumping;
+}
+
+/** 写这张纸。返回「这一次真的落地了」的那次写：中途被更新的一份顶替时，等到它写完才兑现。 */
+export function saveScratch(paper: ScratchPaper): Promise<void> {
+  writing = paper;
+  return pump();
+}
+
+/** 有没有写下还没落地的正文（状态区据此说「自动保存中…」）。 */
+export function scratchPending(): boolean {
+  return pumping !== null;
+}
+
+/** 退出前把攒着的那一份写完：只等写，不再往后排。失败照旧往上抛，由调用方报。 */
+export async function flushScratch(): Promise<void> {
+  if (!pumping) return;
+  try {
+    await pumping;
+  } catch (error) {
+    logError('scratch.write', '便签自动保存失败', [['code', (error as { code?: string })?.code ?? '']]);
+    throw error;
+  }
 }

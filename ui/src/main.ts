@@ -92,12 +92,14 @@ import {
   zoomEditor,
 } from './editor';
 import {
+  badFileName,
   isScratchType,
   loadScratch,
   scratchDefaultName,
   scratchLabel,
   scratchMarkdown,
   scratchMeta,
+  scratchStampName,
   scratchVirtualPath,
   SCRATCH_DEFAULT_TYPE,
   SCRATCH_TYPES,
@@ -330,6 +332,7 @@ import type {
   Page,
   PageKind,
   PlaceInfo,
+  ScratchType,
   SortKey,
   SpaceColor,
   ViewMode,
@@ -1445,34 +1448,40 @@ function openDocPage(doc: DocId): void {
 
 /* ============================== 便签 ============================== */
 
-let openingScratch = false;
+/** 正在开的那一次：连按两下 ⌥⌘N 时第二下等第一下，而不是叠着跑两遍。 */
+let openingScratch: Promise<void> | null = null;
 
 /**
  * ⌥⌘N：全应用一张便签。别的作区开着就切过去（和点侧栏标签同一条路）；
  * 没有就在当前面板区开一块——焦点是目录页时右侧分一条，其余页再分一块（与打开编辑页同一条路）。
  */
-async function openScratchPage(): Promise<void> {
-  if (openingScratch) return;
-  openingScratch = true;
-  closeScratchSave();
-  try {
-    for (const [index, workspace] of store.workspaces.entries()) {
-      const page = workspace.pages.find((item) => item.kind === 'scratch');
-      if (!page) continue;
-      if (index !== store.wsIndex) switchWorkspace(index);
-      const opened = openScratch(w(), page.scratchType ?? 'md', page.editorMode ?? 'edit');
+function openScratchPage(): Promise<void> {
+  if (!openingScratch) {
+    openingScratch = (async () => {
+      closeScratchSave();
+      for (const [index, workspace] of store.workspaces.entries()) {
+        const page = workspace.pages.find((item) => item.kind === 'scratch');
+        if (!page) continue;
+        if (index !== store.wsIndex) switchWorkspace(index);
+        // 便签开在别的面板区时，只聚焦它还不够——用户是在当前面板区按的 ⌥⌘N，纸却开在别处，
+        // 跟没打开一样。切到它那一区，焦点落回那张纸。
+        const group = groupIndexOf(w(), page.id);
+        if (group >= 0 && group !== w().activeGroup) w().activeGroup = group;
+        const opened = openScratch(w(), page.scratchType ?? 'md', page.editorMode ?? 'edit');
+        renderAll();
+        focusEditor(opened.page.id);
+        return;
+      }
+      const paper = await loadScratch();
+      const type = isScratchType(paper.type) ? paper.type : SCRATCH_DEFAULT_TYPE;
+      const opened = openScratch(w(), type, 'edit');
       renderAll();
       focusEditor(opened.page.id);
-      return;
-    }
-    const paper = await loadScratch();
-    const type = isScratchType(paper.type) ? paper.type : SCRATCH_DEFAULT_TYPE;
-    const opened = openScratch(w(), type, 'edit');
-    renderAll();
-    focusEditor(opened.page.id);
-  } finally {
-    openingScratch = false;
+    })().finally(() => {
+      openingScratch = null;
+    });
   }
+  return openingScratch;
 }
 
 let scratchSaveEl: HTMLElement | null = null;
@@ -1533,6 +1542,7 @@ function openScratchSave(): void {
   const dir = el.querySelector<HTMLInputElement>('[data-sc-dir]')!;
   name.value = scratchDefaultName(text, type);
   dir.value = pretty(scratchSaveDir(w()), store.home);
+  void avoidScratchClash(name, type);
   const pane = document.querySelector<HTMLElement>(`.pane[data-pane="${page.id}"]`);
   const rect = pane?.getBoundingClientRect();
   const width = 304;
@@ -1558,14 +1568,38 @@ function openScratchSave(): void {
   document.addEventListener('mousedown', scratchSaveOutside, true);
 }
 
+/**
+ * 预填的名字已经存在时换成一个不撞的：先用「便签 时间戳」，还撞就在扩展名前接 2、3……。
+ * 查的是小卡此刻预填的那个位置；用户自己改过位置就以提交时那次校验为准（`write_text` 不覆盖）。
+ */
+async function avoidScratchClash(input: HTMLInputElement, type: ScratchType): Promise<void> {
+  const el = scratchSaveEl;
+  const wanted = input.value;
+  const dir = expand(el?.querySelector<HTMLInputElement>('[data-sc-dir]')?.value.trim() ?? '', store.home);
+  if (!dir.startsWith('/')) return;
+  const folder = dir.replace(/\/+$/, '');
+  const taken = (name: string): Promise<boolean> =>
+    ipc.pathExists(`${folder}/${name}`).catch(() => false);
+  if (!(await taken(wanted))) return;
+  // 这一问的工夫里小卡关了，或者用户自己改了名字 / 位置，就别再动它。
+  const live = scratchSaveEl;
+  if (!live?.isConnected || input.value !== wanted) return;
+  let candidate = scratchStampName(type);
+  for (let n = 2; n < 100 && (await taken(candidate)); n++) {
+    candidate = scratchStampName(type).replace(/(\.[^.]+)$/, ` ${n}$1`);
+  }
+  input.value = candidate;
+  input.select();
+}
+
 async function submitScratchSave(): Promise<void> {
   const page = currentPage();
   const el = scratchSaveEl;
   if (!page || page.kind !== 'scratch' || !el) return;
   const name = el.querySelector<HTMLInputElement>('[data-sc-name]')?.value.trim() ?? '';
   const rawDir = el.querySelector<HTMLInputElement>('[data-sc-dir]')?.value.trim() ?? '';
-  if (!name) return scratchSaveError(t('给文件起个名字'));
-  if (name.includes('/')) return scratchSaveError(t('文件名里不能有 /'));
+  const bad = badFileName(name);
+  if (bad) return scratchSaveError(bad);
   const dir = expand(rawDir, store.home);
   if (!dir.startsWith('/')) return scratchSaveError(t('位置要写绝对路径'));
   if (!(await ipc.isDir(dir).catch(() => false))) return scratchSaveError(t('目标目录不存在'));
@@ -2180,11 +2214,30 @@ function clearSystemClipboard(): void {
   renderStatusBar();
 }
 
-/** ⌘V：粘到焦点面板的当前目录。剪切到原目录直接拦下，复制到原目录交给 Rust 变「保留两者」。 */
+/**
+ * 便签上的粘贴：让 WebView 自己把剪贴板交给 CodeMirror（焦点、插入位置、换行、撤销栈都是它那套）。
+ * 返回 false = 系统剪贴板里没有文字（比如只是一张图），调用方再说「便签只能贴文字」。
+ */
+function pasteTextIntoScratch(pageId: string): boolean {
+  const pane = document.querySelector<HTMLElement>(`.pane[data-pane="${pageId}"]`);
+  const host = pane?.querySelector<HTMLElement>('.ed-host');
+  if (!host) return false;
+  focusEditor(pageId);
+  host.focus();
+  return document.execCommand('paste');
+}
+
+/** ⌘V 在目录页：粘到焦点面板的当前目录。剪切到原目录直接拦下，复制到原目录交给 Rust 变「保留两者」。 */
 async function pasteInto(): Promise<void> {
   const page = currentPage();
+  // 便签是张纸：⌘V 落到光标处才算「贴」；目录页才是搬文件。
+  if (page?.kind === 'scratch') {
+    if (pasteTextIntoScratch(page.id)) return;
+    toast(t('剪贴板里没有文字，便签只能贴文字'));
+    return;
+  }
   if (!page || page.kind !== 'dir') {
-    toast(t('设置页没有目录可以粘贴'));
+    toast(t('这一页没有目录可以粘贴'));
     return;
   }
   if (blockedBySearch(page.id, '粘贴')) return;
@@ -4052,6 +4105,7 @@ function menuContext(page: Page, over: Partial<MenuContext> = {}): MenuContext {
     translatable: translatableCount(page),
     quickLangs: store.translateQuickLangs,
     leadEdits: over.lead ? canEditText(over.lead.name, store.doubleClickEdit, store.doubleClickPatterns) : false,
+    pageText: page.kind === 'scratch' ? editorText(page.id) : undefined,
     ...over,
   };
 }
@@ -4480,6 +4534,9 @@ function runMenu(run: MenuRun, arg: string | undefined, pageId: string): void {
     case 'scratchFresh':
       freshScratch(pageId);
       return;
+    case 'scratchCopy':
+      copyScratch(pageId);
+      return;
     case 'formatDoc':
       if (page?.kind === 'scratch') formatDocument(pageId, scratchVirtualPath(scratchTypeOf(page)));
       else formatDocument(pageId, pagePath);
@@ -4693,6 +4750,22 @@ function copyPaths(pageId: string): void {
     return;
   }
   toast(paths.length > 1 ? t('已复制 {n} 条路径', { n: paths.length }) : t('已复制路径'));
+}
+
+/** 便签的「复制全文」：正文整段进剪贴板，接着贴到别处去。 */
+function copyScratch(pageId: string): void {
+  const page = pageOf(pageId);
+  if (!page || page.kind !== 'scratch') return;
+  const text = editorText(pageId);
+  if (!text.trim()) {
+    toast(t('便签是空的，先粘贴点东西'));
+    return;
+  }
+  if (!copyText(text)) {
+    toast(t('复制失败'));
+    return;
+  }
+  toast(t('已复制便签全文'));
 }
 
 function copyNames(pageId: string): void {

@@ -13,12 +13,19 @@ use std::path::Path;
 pub const TYPES: [&str; 6] = ["md", "json", "yaml", "toml", "config", "text"];
 const DEFAULT_TYPE: &str = "md";
 
+/// 便签正文的上限，**按字符数**算：前端 `editorStatus` 报的「N 字」（`charCount`，不算空白）
+/// 与这里的口径只差空白，用户看到的就是这条线；按 UTF-8 字节算会让两三万汉字就撞线。
+pub const MAX_SCRATCH_CHARS: u64 = MAX_TEXT_BYTES * 4;
+
 /// 交给前端的便签。`kind` 序列化成 `type`：前端按 `type` 认，和文件扩展名一个口径。
+/// `limit` 是字符上限：前端据此在打开时就判「这张纸还存得下吗」，而不是等写失败。
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Scratch {
     pub text: String,
     #[serde(rename = "type")]
     pub kind: String,
+    pub limit: u64,
 }
 
 /// 磁盘上的形状。两个字段都可能缺（旧档 / 半截写），读的时候各给默认值。
@@ -37,15 +44,18 @@ pub fn read(file: &Path) -> Option<Scratch> {
     Some(Scratch {
         text: stored.text,
         kind: clean_kind(&stored.kind).to_string(),
+        limit: MAX_SCRATCH_CHARS,
     })
 }
 
 pub fn write(file: &Path, text: &str, kind: &str) -> Result<(), FsError> {
-    // 超过编辑上限就不写：前端会先把「太大」说出来，这里只是不让一份超限正文把数据目录撑坏。
-    if text.len() as u64 > MAX_TEXT_BYTES {
+    // 超过上限就不写：前端先校验同一把尺（`scratch.ts` 的 `scratchTooLarge`），这里兜底不让
+    // 一份超限正文把数据目录撑坏。口径与前端一样按字符数。
+    let chars = text.chars().count() as u64;
+    if chars > MAX_SCRATCH_CHARS {
         return Err(FsError::new(
             ErrorCode::TooLarge,
-            format!("便签正文超过 {} MiB，不自动保存", MAX_TEXT_BYTES / 1024 / 1024),
+            format!("便签正文超过 {MAX_SCRATCH_CHARS} 字，不自动保存"),
             None,
         ));
     }
@@ -115,11 +125,21 @@ mod tests {
     fn oversized_text_is_refused() {
         let tmp = tempfile::tempdir().unwrap();
         let file = tmp.path().join("scratch.json");
-        let text = "x".repeat((MAX_TEXT_BYTES + 1) as usize);
+        let text = "x".repeat((MAX_SCRATCH_CHARS + 1) as usize);
         assert_eq!(
             write(&file, &text, "md").unwrap_err().code,
             ErrorCode::TooLarge
         );
         assert!(read(&file).is_none(), "拒绝的那次不该留下半份正文");
+    }
+
+    #[test]
+    fn limit_counts_chars_not_utf8_bytes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("scratch.json");
+        // 汉字 3 字节一个：按字节算，这个长度会被拒；按字符算它离上限还很远。
+        let text = "字".repeat((MAX_TEXT_BYTES / 2) as usize);
+        write(&file, &text, "md").unwrap();
+        assert_eq!(read(&file).unwrap().text, text);
     }
 }

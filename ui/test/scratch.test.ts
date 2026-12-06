@@ -65,6 +65,48 @@ describe('存为文件的默认名字', () => {
   it('空纸也给一个名字', () => {
     expect(scratch.scratchDefaultName('   \n\n', 'yaml')).toMatch(/^便签 \d{4}-\d{2}-\d{2} \d{4}\.yaml$/);
   });
+
+  it('提交前同一个判决：空、带路径、带非法字符都不行', () => {
+    expect(scratch.badFileName('')).toBeTruthy();
+    expect(scratch.badFileName('a/b.md')).toBeTruthy();
+    expect(scratch.badFileName('a:b.md')).toBeTruthy();
+    expect(scratch.badFileName('周会结论.md')).toBe('');
+    // 同一串判两次结果一样（别踩带 /g 正则的 lastIndex）。
+    expect(scratch.badFileName('周会结论.md')).toBe('');
+  });
+});
+
+describe('便签的上限与写队列', () => {
+  /** 写一次结束就 resolve 的回执：用它观察写的顺序与次数。 */
+  let written: [string, string][];
+
+  beforeAll(async () => {
+    const ipc = (await import('../src/ipc')).ipc as unknown as Record<string, unknown>;
+    ipc.scratchRead = async () => null;
+    ipc.scratchWrite = async (text: string, kind: string) => {
+      written.push([text, kind]);
+    };
+  });
+
+  it('超过上限按字符算：正文一超就判掉', () => {
+    const limit = scratch.scratchLimit();
+    expect(scratch.scratchTooLarge('字'.repeat(limit))).toBe(false);
+    expect(scratch.scratchTooLarge('字'.repeat(limit + 1))).toBe(true);
+  });
+
+  it('连着改三次只把最后一份写出来，写完队列就空', async () => {
+    written = [];
+    const a = scratch.saveScratch({ text: '一', type: 'md' });
+    const b = scratch.saveScratch({ text: '二', type: 'md' });
+    const c = scratch.saveScratch({ text: '三', type: 'yaml' });
+    await Promise.all([a, b, c]);
+    await scratch.flushScratch();
+    expect(written[written.length - 1]).toEqual(['三', 'yaml']);
+    // 中间那份被顶替是刻意的（只写最新），但顺序绝不倒退：第一次写的在前，最后落地的必是最后一次改的。
+    expect(written.map(([text]) => text).join('')).toBe('一三');
+    expect(scratch.scratchPending()).toBe(false);
+    expect(scratch.scratchPaper()).toEqual({ text: '三', type: 'yaml' });
+  });
 });
 
 describe('便签页在布局里', () => {

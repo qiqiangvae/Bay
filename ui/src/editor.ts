@@ -64,7 +64,16 @@ import { paneChromeHTML, paneGripHTML } from './panehead';
 import { store, toFsError, ws } from './state';
 import { defaultEditorMode as modeFor, HIGHLIGHT_LABEL, highlightKind, isJsonName, isMarkdownName, type HighlightKind } from './textfile';
 import type { EditorMode, Page, ScratchType, TextFile } from './types';
-import { loadScratch, saveScratch, scratchLabel, scratchMarkdown, scratchVirtualPath } from './scratch';
+import {
+  flushScratch,
+  loadScratch,
+  saveScratch,
+  scratchLabel,
+  scratchMarkdown,
+  scratchPending,
+  scratchTooLarge,
+  scratchVirtualPath,
+} from './scratch';
 import { destOf } from './markdown';
 import { pageById, shellPageName } from './workspace';
 
@@ -110,6 +119,8 @@ type EditorDoc = {
   scratch?: boolean;
   /** 便签的类型；`path` 是它的虚拟文件名（`便签.md`），只用来判语言与扩展名。 */
   type?: ScratchType;
+  /** 便签：正文超过 store 的上限，这张纸不会自动保存（状态区与横幅都这么说）。 */
+  tooLarge?: boolean;
 };
 
 const docs = new Map<string, EditorDoc>();
@@ -426,6 +437,11 @@ export async function loadScratchDoc(pageId: string, force = false): Promise<voi
   if (docs.get(pageId) !== doc) return;
   const text = paper.text;
   doc.saved = text;
+  if (scratchTooLarge(text)) {
+    doc.tooLarge = true;
+    doc.save = 'failed';
+    doc.error = t('正文超过便签上限，不会自动保存');
+  }
   doc.loading = false;
   doc.state = EditorState.create({ doc: text, extensions: extensionsFor(doc, pageId) });
   paintEditor(pageId);
@@ -452,7 +468,31 @@ export function setScratchType(pageId: string, type: ScratchType): void {
   paintEditor(pageId);
   if (doc.view) doc.view.scrollDOM.scrollTop = scroll;
   repaintStatus();
-  void saveScratch({ text, type });
+  stashScratch(pageId, doc, text, type);
+}
+
+/**
+ * 便签正文写回 store。与「存盘」是两件事：失败不上锁、也不假装存了，只在横幅与状态区里说出来，
+ * 下一次输入或 `flushScratch` 再试。
+ */
+function stashScratch(pageId: string, doc: EditorDoc, text: string, type: ScratchType): void {
+  doc.save = 'saving';
+  paintBanner(pageId);
+  repaintStatus();
+  saveScratch({ text, type })
+    .then(() => {
+      doc.saved = text;
+      doc.save = scratchPending() || doc.state.doc.toString() !== text ? 'saving' : 'saved';
+      doc.error = undefined;
+    })
+    .catch((error: unknown) => {
+      doc.save = 'failed';
+      doc.error = toFsError(error).message;
+    })
+    .finally(() => {
+      paintBanner(pageId);
+      repaintStatus();
+    });
 }
 
 /** 把便签正文整段换成 text（存成文件后清空 / 「换一张」的撤销都走这里）。 */
@@ -466,11 +506,13 @@ export function writeScratch(pageId: string, text: string): void {
   });
   doc.saved = text;
   doc.save = 'saved';
+  doc.tooLarge = false;
+  doc.error = undefined;
   doc.draft = undefined;
   stopDraft(pageId);
   paintBanner(pageId);
   repaintStatus();
-  void saveScratch({ text, type: page.scratchType ?? 'md' });
+  stashScratch(pageId, doc, text, page.scratchType ?? 'md');
 }
 
 /** 存成文件之后纸清空：正文与 store 一起归零，类型与形态留着。 */
@@ -1001,10 +1043,21 @@ export async function save(pageId: string, force = false): Promise<SaveOutcome> 
   if (doc.scratch) {
     const page = pageById(ws(), pageId);
     const type = page?.scratchType ?? doc.type ?? 'md';
+    // 上限这把尺前后端各量一次：这里先挡，不让一次注定失败的写跑到后端再回错。
+    doc.tooLarge = scratchTooLarge(text);
+    if (doc.tooLarge) {
+      doc.save = 'failed';
+      doc.error = t('正文超过便签上限，不会自动保存');
+      paintBanner(pageId);
+      repaintStatus();
+      return 'failed';
+    }
     try {
+      // 写完才兑现，但那时纸上可能已经有更新的正文了：用 savePending / 字面量再判一次，
+      // 既不能把「已保存」写成旧正文，也不能把状态区留在「保存中…」。
       await saveScratch({ text, type });
       doc.saved = text;
-      doc.save = 'saved';
+      doc.save = scratchPending() || doc.state.doc.toString() !== text ? 'saving' : 'saved';
       doc.error = undefined;
       stopDraft(pageId);
     } catch (error) {
@@ -1047,7 +1100,9 @@ export function flushEditor(pageId: string): void {
 export function destroyEditor(pageId: string): void {
   const doc = docs.get(pageId);
   if (!doc) return;
-  flushEditor(pageId);
+  // 便签没有「补存一次」：正文早就在 store 的写队列里了（`stashScratch` / `save`），销毁面板不能
+  // 把写队列再推一遍，否则一次关标签会把同一份正文写两回。
+  if (!doc.scratch) flushEditor(pageId);
   stopDraft(pageId);
   const outline = outlineTimers.get(pageId);
   if (outline) window.clearTimeout(outline);
@@ -1059,18 +1114,51 @@ export function destroyEditor(pageId: string): void {
 }
 
 /**
- * 关面板 / 删面板区 / 删工作区 / 退出之前：把这些文档补存一遍，**等结果**。
+ * 关面板 / 删面板区 / 删工作区 / 退出之前：把这些文档收好，**等结果**。
  * 返回没写成的那些；非空表示调用方必须原地不动，否则那段正文就没了。
  * `pageIds` 传 null 表示全部（退出与整块删除用）。
+ *
+ * 两种口径：文件页把正文**再存一次**（`save` → `save_text`，写不进去就得拦住关闭）；便签没有
+ * 「存盘」这件事，正文已经在 store 的写队列上（`save`），这里只等它写完——失败同样拦，但不再推一次写。
  */
 export async function flushBeforeClose(pageIds: readonly string[] | null): Promise<FlushFailure[]> {
   const targets = [...docs.entries()].filter(
-    ([pageId, doc]) => (pageIds === null || pageIds.includes(pageId)) && dirtyOf(doc),
+    ([pageId, doc]) => (pageIds === null || pageIds.includes(pageId)) && (dirtyOf(doc) || doc.scratch),
   );
   const results = await Promise.all(
-    targets.map(async ([pageId, doc]) => ({ path: doc.path, outcome: await save(pageId) })),
+    targets.map(async ([pageId, doc]) => ({
+      path: doc.path,
+      outcome: doc.scratch ? await flushScratchDoc(doc) : await save(pageId),
+    })),
   );
   return flushFailures(results);
+}
+
+/**
+ * 便签那一支：把最后一段正文交给写队列，再等队列清空。正文没写进去时 `doc.error` 留着原因，
+ * 关标签时的提示会原样念出来（「太长」比「存盘失败」有用）。
+ */
+async function flushScratchDoc(doc: EditorDoc): Promise<SaveOutcome> {
+  if (doc.block) return 'skipped';
+  const text = doc.state.doc.toString();
+  if (text !== doc.saved) {
+    doc.tooLarge = scratchTooLarge(text);
+    if (doc.tooLarge) {
+      doc.save = 'failed';
+      doc.error = t('正文超过便签上限，不会自动保存');
+      return 'failed';
+    }
+    saveScratch({ text, type: doc.type ?? 'md' });
+    doc.saved = text;
+  }
+  try {
+    await flushScratch();
+  } catch (error) {
+    doc.save = 'failed';
+    doc.error = toFsError(error).message;
+    return 'failed';
+  }
+  return 'saved';
 }
 
 export function flushBeforeQuit(): Promise<FlushFailure[]> {
@@ -1095,6 +1183,20 @@ function scheduleDraft(pageId: string): void {
       const text = doc.state.doc.toString();
       if (text === doc.saved) return;
       if (doc.scratch) {
+        // 便签的「草稿」就是自动保存本身。上限那一档先说出来，别每 800ms 再试一次注定失败的写。
+        doc.tooLarge = scratchTooLarge(text);
+        if (doc.tooLarge) {
+          if (doc.save !== 'failed') {
+            doc.save = 'failed';
+            doc.error = t('正文超过便签上限，不会自动保存');
+            paintBanner(pageId);
+            repaintStatus();
+          }
+          return;
+        }
+        doc.save = 'saving';
+        paintBanner(pageId);
+        repaintStatus();
         void save(pageId);
         return;
       }
@@ -1335,7 +1437,8 @@ function paintBanner(pageId: string): void {
       `<span class="i">${I.info}</span><span class="b"><b>${t('这个文件在磁盘上被外部改动过')}</b><span>${esc(pretty(doc.path, store.home))}</span></span>` +
       `<span class="acts"><button data-pact="ed-reload">${t('载入磁盘')}</button>${keep}</span>`;
   } else if (failed) {
-    banner.innerHTML = `<span class="i">${I.info}</span><span class="b"><b>${t(doc.scratch ? '自动保存失败' : '存盘失败')}</b><span>${esc(doc.error ?? '')}</span></span>`;
+    const title = doc.tooLarge ? t('太长，不会自动保存') : doc.scratch ? t('自动保存失败') : t('存盘失败');
+    banner.innerHTML = `<span class="i">${I.info}</span><span class="b"><b>${title}</b><span>${esc(doc.error ?? '')}</span></span>`;
   }
 }
 
@@ -1380,7 +1483,8 @@ export function editorTone(page: Page): 'ok' | 'dirty' | 'bad' | '' {
   const doc = docs.get(page.id);
   if (!doc || doc.loading || doc.block) return '';
   if (doc.save === 'failed' || doc.ext) return 'bad';
-  if (doc.save === 'saving' || dirtyOf(doc)) return 'dirty';
+  // 便签没有落盘那一刻：写着、或还有正文没写完，就是「脏」。
+  if (doc.save === 'saving' || (doc.scratch && scratchPending()) || dirtyOf(doc)) return 'dirty';
   return 'ok';
 }
 
@@ -1393,8 +1497,9 @@ export function editorStatus(page: Page): string {
     if (doc.loading) return `${t('便签')} · ${t('读取中')}`;
     if (doc.block) return `${t('便签')} · ${t('读不了')}`;
     const label = scratchLabel(doc.type ?? 'md');
-    const saved =
-      doc.save === 'saving'
+    const saved = doc.tooLarge
+      ? t('超过上限，不会自动保存')
+      : doc.save === 'saving' || scratchPending()
         ? t('自动保存中…')
         : doc.save === 'failed'
           ? t('自动保存失败')

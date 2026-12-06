@@ -38,6 +38,8 @@ export type MenuContext = {
   editor: string;
   dark: boolean;
   theme: ThemeMode;
+  /** 焦点页自己的正文（便签用）：空纸时那几条专属动作不列。 */
+  pageText?: string;
   /** 行菜单：右键点中的条目；面板/标签场景没有。 */
   lead?: Entry;
   /** 右键那一条的绝对路径（文件夹与文件的固定都按它去重）。 */
@@ -71,6 +73,7 @@ export type MenuRun =
   | 'sessionsList'
   | 'scratchSave'
   | 'scratchFresh'
+  | 'scratchCopy'
   | 'translateTo';
 
 export type MenuNode =
@@ -290,12 +293,15 @@ export function paneMenu(c: MenuContext): MenuNode[] {
       c.page.kind === 'agent' ? [{ run: 'sessionsList', label: t('所有会话…'), hint: '⌘⇧A', icon: I.convo }] : [];
     // 编辑页（Markdown）多一条「演示模式…」：工具区那枚按钮的菜单版。
     const demo = c.page.kind === 'editor' ? item('demoMode', c) : null;
-    // 便签的两条专属动作：存成文件、换一张（工具区那两枚键的菜单版）。
+    // 便签的专属动作：存成文件、换一张（工具区那两枚键的菜单版）与复制全文。
+    // 空纸时三样都没意义：不列出来，而不是点下去才 toast 一句。
+    const idle = c.page.kind === 'scratch' && !c.pageText?.trim();
     const scratch =
-      c.page.kind === 'scratch'
+      c.page.kind === 'scratch' && !idle
         ? [
             { run: 'scratchSave' as const, label: t('存为文件'), icon: I.down },
             { run: 'scratchFresh' as const, label: t('换一张新便签'), icon: I.filePlus },
+            { run: 'scratchCopy' as const, label: t('复制全文'), icon: I.copy },
           ]
         : [];
     // 格式化（Markdown / JSON）：改的是正文，所以与演示 / 字号分开一组。便签也有这一组。
