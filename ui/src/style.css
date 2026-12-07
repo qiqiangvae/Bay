@@ -51,8 +51,9 @@ body {
   --ic-warn: #b26b00; --ic-space: #0f7f9b; --ic-ink: #4a4a52;
   /* 文件列表外观（行高 / 字号 / 字重 / 字体栈）：同样由 applySizes 写，默认值与 state.ts 对齐 */
   --row-h: 28px; --list-fs: 12.5px; --list-fw: 500;
-  /* 全应用只用这一条缓动、两档时长：反馈（悬停 / 按压 / 淡入淡出）用 --d1，进出与落位用 --d2。 */
-  --ease: cubic-bezier(0.2, 0.9, 0.3, 1); --d1: 110ms; --d2: 160ms;
+  /* 全应用共用这一条缓动：反馈（悬停 / 按压 / 淡入淡出）用 --d1，进出与落位用 --d2；
+     新建面板入场要从无到有地读出来，比 --d2 略长，单独一档 --d3。 */
+  --ease: cubic-bezier(0.2, 0.9, 0.3, 1); --d1: 110ms; --d2: 160ms; --d3: 320ms;
   /* 浮层（菜单 / 气泡 / ⇧⇧ / 抽屉 / 模态卡 / toast）共用一套：面 + 发丝边 + 三档影。
      影分两层——贴边影把那片面从底下托住，环境影交代浮多高；按「浮多高」取档，不按元素逐个调。
      三套皮肤只换面（--float）、边（--rim）和顶上那道光（--lit），影不动。 */
@@ -688,6 +689,10 @@ html.pane-dragging, html.pane-dragging * { cursor: grabbing; }
 .split.v { flex-direction: column; }
 /* 只管布局：格子本身不裁剪，面板自己的 overflow 管内容。 */
 .cell { display: flex; min-width: 0; min-height: 0; }
+/* 新建面板的入场：面板落在最终位置，从右下角往左上角轻放大并淡入，邻面板不挪位。
+   类由 panes.ts 只在新建后的第一次重画挂上，普通重绘不重播。 */
+@keyframes paneOpen { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
+.pane.enter { animation: paneOpen var(--d3) var(--ease); transform-origin: 100% 100%; }
 /* 两块面板之间不留缝，拖拽手柄也不占位：它是一条视觉 0 宽、左右各让出 4px 命中区的暗缝。
    平时画一条 1px 的发丝线（和表头、路径栏用同一档 --line）——面板铺满又彼此贴合，
    不给线的话三块并排读起来是一整块；悬停 / 拖动时换成 2px 强调色。 */
@@ -1760,7 +1765,7 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
-  :root { --d1: 0ms; --d2: 0ms; }
+  :root { --d1: 0ms; --d2: 0ms; --d3: 0ms; }
 }
 
 /* ===== 搜索态（面板从「目录」切成「搜索结果」） =====

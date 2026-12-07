@@ -42,7 +42,7 @@ import { paintResult, shownSubmission } from './result';
 import { clipCount } from './clip';
 import { closeEditorKeys } from './edkeys';
 import { COL_WIDTH, LOC_WIDTH, cutPaths, ensureColumnListing, isDark, isTrashPath, pageAgent, rowHeight, store, viewOf, ws } from './state';
-import type { ColWidths, Entry, LayoutNode, NestRec, Page, PageView } from './types';
+import type { ColWidths, Entry, GroupLayout, LayoutNode, NestRec, Page, PageView } from './types';
 import { curGroup, displayedIds, isDirPage, isOpen, pageById, paneCount } from './workspace';
 
 /**
@@ -190,6 +190,9 @@ function layoutHTML(node: LayoutNode): string {
     </div>`;
 }
 
+/** 上一次画面板时的工作区 / 面板区 / 显示着的页：同一面板区里新冒出来的页才是刚建的面板。 */
+let lastShown: { wsId: string; group: GroupLayout; ids: Set<string> } | null = null;
+
 /** 重建当前面板区的面板树；滚动位置与过滤词由页面视图状态负责恢复。 */
 export function renderPanes(): void {
   const container = document.getElementById('panes');
@@ -200,6 +203,11 @@ export function renderPanes(): void {
   demoDropIfStale();
   const w = ws();
   const ids = displayedIds(w);
+  // 换工作区 / 换面板区时不播：只有同一个面板区里多出来的页才算新建。
+  const group = w.groups[w.activeGroup];
+  const previous = lastShown && lastShown.wsId === w.id && lastShown.group === group ? lastShown.ids : null;
+  const fresh = previous ? ids.filter((id) => !previous.has(id)) : [];
+  lastShown = { wsId: w.id, group, ids: new Set(ids) };
   const maxed = maximizedPane();
   // 设置页没有页面视图，整体重建就会滚回顶端；点一下设置项就跳回最上面太难受，就地记一下。
   const scrolls = new Map<string, number>();
@@ -212,6 +220,8 @@ export function renderPanes(): void {
   // 撑满：只画那一块，其它面板连位置都不占（指引在它自己的面板头里，不另起横条）。
   const solo = maxed ? pageById(w, maxed) : undefined;
   container.innerHTML = solo ? paneHTML(solo) : layoutHTML(curGroup(w));
+  // 刚建的那块从右下角往左上角放大淡入：只在这一次重画挂类，普通重绘不会重播。
+  for (const id of fresh) paneElement(id)?.classList.add('enter');
   const shown = solo ? [solo.id] : ids;
   for (const id of shown) {
     const page = pageById(w, id);
