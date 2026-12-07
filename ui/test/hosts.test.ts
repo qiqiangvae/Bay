@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { composeBlock, highlightHosts, parseHosts, serializeHosts } from '../src/hosts';
+import { composeBlock, highlightHosts, parseHosts, renderHostsFile, serializeHosts } from '../src/hosts';
 import { defaultToolbarLayout, TOOLBAR_ITEMS, toolbarScopeOf } from '../src/toolbarlayout';
 import type { HostsGroup, Page } from '../src/types';
 
@@ -71,6 +71,21 @@ describe('composeBlock', () => {
   });
 });
 
+describe('renderHostsFile', () => {
+  test('管理块在最前，块外内容原样接在后面', () => {
+    expect(renderHostsFile('10.0.0.8 db.local', '127.0.0.1 localhost')).toBe(
+      '# >>> Bay 工具箱 · Hosts >>>\n10.0.0.8 db.local\n# <<< Bay 工具箱 · Hosts <<<\n\n127.0.0.1 localhost\n',
+    );
+  });
+
+  test('没有启用分组时只留空管理块与块外内容', () => {
+    expect(renderHostsFile('', '127.0.0.1 localhost')).toBe(
+      '# >>> Bay 工具箱 · Hosts >>>\n# <<< Bay 工具箱 · Hosts <<<\n\n127.0.0.1 localhost\n',
+    );
+    expect(renderHostsFile('', '')).toBe('# >>> Bay 工具箱 · Hosts >>>\n# <<< Bay 工具箱 · Hosts <<<\n');
+  });
+});
+
 describe('highlightHosts', () => {
   test('注释、IP、域名分别上色，空行不丢高度', () => {
     const html = highlightHosts('# 注释\n10.0.0.8 db.local\n\n127.0.0.1 api.local # 网关');
@@ -89,7 +104,7 @@ describe('Hosts 工具栏', () => {
     const layout = defaultToolbarLayout('hosts');
     expect(layout.groups).toEqual(['hosts-write', 'hosts-view']);
     expect(layout.order['hosts-write']).toEqual(['hosts-apply', 'hosts-refresh']);
-    expect(layout.order['hosts-view']).toEqual(['hosts-viewSeg', 'hosts-system']);
+    expect(layout.order['hosts-view']).toEqual(['hosts-viewSeg', 'hosts-system', 'hosts-final']);
     for (const id of Object.values(layout.order).flat()) {
       expect(TOOLBAR_ITEMS[id]).toBeTruthy();
     }

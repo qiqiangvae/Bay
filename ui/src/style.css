@@ -3002,3 +3002,5 @@ html[data-theme="dark"] .ed-card .art { background: linear-gradient(165deg, #3a3
 .pane.hosts.narrow .hosts-groups { display: none; }
 .pane.hosts.narrow .hosts-select { display: inline-block; }
 .pane.hosts.narrow .hosts-edit-count { display: none; }
+/* 最终预览：分组栏里跟在「系统内容」后面的只读视图。 */
+.hosts-group.final { margin-top: 2px; }

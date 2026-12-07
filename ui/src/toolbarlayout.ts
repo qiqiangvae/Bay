@@ -23,8 +23,8 @@ export type ToolbarEnv = {
   markdown: boolean;
   /** 编辑页 / 便签页能不能格式化。 */
   formattable: boolean;
-  /** Hosts 页的运行期状态：有没有待应用改动、当前列表 / 源码、是不是停在系统内容上。 */
-  hosts?: { loaded: boolean; pending: boolean; view: HostsView; system: boolean; applying: boolean };
+  /** Hosts 页的运行期状态：有没有待应用改动、当前列表 / 源码、是不是停在系统内容 / 最终预览上。 */
+  hosts?: { loaded: boolean; pending: boolean; view: HostsView; system: boolean; final: boolean; applying: boolean };
 };
 
 export type ToolbarItemDef = {
@@ -101,8 +101,9 @@ export const TOOLBAR_ITEMS: Record<string, ToolbarItemDef> = {
   // Hosts 页：写入 → 怎么看；系统内容在系统视图下换成返回分组。
   'hosts-apply': { icon: 'save', label: '应用', retire: 0, applies: onHosts },
   'hosts-refresh': { icon: 'rotate', label: '刷新', retire: 1, applies: onHosts },
-  'hosts-viewSeg': { icon: 'viewChoice', label: '列表 / 源码', retire: 2, applies: (e) => onHosts(e) && !e.hosts?.system },
+  'hosts-viewSeg': { icon: 'viewChoice', label: '列表 / 源码', retire: 2, applies: (e) => onHosts(e) && !e.hosts?.system && !e.hosts?.final },
   'hosts-system': { icon: 'lock', label: '系统内容', retire: 2, applies: onHosts },
+  'hosts-final': { icon: 'eye', label: '最终预览', retire: 2, applies: onHosts },
   // 其它页
   agentnew: { icon: 'rotate', label: '刷新对话', retire: 0, applies: (e) => e.scope === 'agent' },
   'result-export': { icon: 'down', label: '导出…', retire: 2, applies: (e) => e.scope === 'result' },
@@ -141,7 +142,7 @@ export const TOOLBAR_GROUPS: Record<ToolbarScope, ToolbarGroupDef[]> = {
   sessions: [{ id: 'sessions', name: '会话', items: ['sessnew'] }],
   hosts: [
     { id: 'hosts-write', name: '写入', items: ['hosts-apply', 'hosts-refresh'] },
-    { id: 'hosts-view', name: '查看', items: ['hosts-viewSeg', 'hosts-system'] },
+    { id: 'hosts-view', name: '查看', items: ['hosts-viewSeg', 'hosts-system', 'hosts-final'] },
   ],
 };
 
@@ -177,7 +178,7 @@ export function staticToolbarEnv(scope: ToolbarScope, trash = false): ToolbarEnv
     loaded: true,
     markdown: scope === 'editor' || scope === 'scratch',
     formattable: scope === 'editor' || scope === 'scratch',
-    hosts: scope === 'hosts' ? { loaded: true, pending: true, view: 'list', system: false, applying: false } : undefined,
+    hosts: scope === 'hosts' ? { loaded: true, pending: true, view: 'list', system: false, final: false, applying: false } : undefined,
   };
 }
 

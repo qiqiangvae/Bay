@@ -212,6 +212,9 @@ button{font:inherit;color:inherit}
 .hg.system{margin-top:7px;padding-top:7px;border-top:.5px solid var(--line);border-radius:0 0 7px 7px;height:39px}
 .hg.system .hg-lock{display:grid;place-items:center;flex:none;color:var(--dim)}
 .hg.system .hg-lock .g{width:14px;height:14px}
+.hg.final{margin-top:2px}
+.hg.final .hg-lock{display:grid;place-items:center;flex:none;color:var(--dim)}
+.hg.final .hg-lock .g{width:14px;height:14px}
 .hgroups-foot{flex:none;padding:7px 12px 9px;border-top:.5px solid var(--line);font-size:10px;color:var(--dim);letter-spacing:.1px}
 .hedit{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;position:relative}
 .he-head{height:44px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:.5px solid var(--line);position:relative;min-width:0}
@@ -375,6 +378,7 @@ html[data-theme=dark] .ban-x:hover{background:rgba(0,0,0,.15)}
   <symbol id="i-more" viewBox="0 0 16 16"><circle cx="3.1" cy="8" r="1.15" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.15" fill="currentColor" stroke="none"/><circle cx="12.9" cy="8" r="1.15" fill="currentColor" stroke="none"/></symbol>
   <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
   <symbol id="i-lock" viewBox="0 0 16 16"><rect x="3.2" y="7" width="9.6" height="6.6" rx="1.4"/><path d="M5.3 7V5.4a2.7 2.7 0 0 1 5.4 0V7"/><circle cx="8" cy="10.2" r=".7" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 16 16"><path d="M1.6 8S4 3.8 8 3.8 14.4 8 14.4 8 12 12.2 8 12.2 1.6 8 1.6 8Z"/><circle cx="8" cy="8" r="2"/></symbol>
   <symbol id="i-pencil" viewBox="0 0 16 16"><path d="M11.2 2.6 13.4 4.8 5.8 12.4 2.8 13.2 3.6 10.2Z"/></symbol>
   <symbol id="i-chevL" viewBox="0 0 16 16"><path d="M10 3.4 5.2 8l4.8 4.6"/></symbol>
   <symbol id="i-chevD" viewBox="0 0 16 16"><path d="M3.6 6 8 10.4 12.4 6"/></symbol>
@@ -395,7 +399,7 @@ html[data-theme=dark] .ban-x:hover{background:rgba(0,0,0,.15)}
 
 <div class="proto">
   <span class="badge">PROTOTYPE</span>
-  <span class="note">左下角是工具箱入口；工具栏右端的便签按钮与 ⌥⌘N 原样保留，工具箱只是第三个入口。初始故意停在「改了分组、还没应用」——点工具栏的「应用」看授权前确认，改启用分组的内容也会亮起。Hosts 左栏是分组，右栏是列表 / 源码两态。</span>
+  <span class="note">左下角是工具箱入口；工具栏右端的便签按钮与 ⌥⌘N 原样保留，工具箱只是第三个入口。初始故意停在「改了分组、还没应用」——点工具栏的「应用」看授权前确认，改启用分组的内容也会亮起。Hosts 左栏是分组，右栏是列表 / 源码两态；「系统内容」看块外原文，「最终预览」看应用后会写的完整文件。</span>
   <div class="pgroup" id="themeSeg">
     <button data-theme-set="light" class="on">亮色</button>
     <button data-theme-set="dark">暗色</button>
@@ -579,6 +583,7 @@ html[data-theme=dark] .ban-x:hover{background:rgba(0,0,0,.15)}
         <li>列表左侧的小方框只启停这一行（注释 / 取消注释），不会删内容；行尾 × 才删除。分组开关与单行开关是两层，互不替代。</li>
         <li>启用的分组按左栏顺序拼接；多个分组写同一个域名时，靠前的分组优先。</li>
         <li>「系统内容」是 <code>/etc/hosts</code> 里管理块以外的部分：只读展示，应用时原样保留。</li>
+        <li>「最终预览」把启用分组拼出的管理块和系统内容合在一起，只读展示应用后会写入 <code>/etc/hosts</code> 的完整文件。</li>
         <li>面板窄于约 620px 时，左栏分组收成编辑器头上一枚分组下拉，右栏继续编辑；不把两栏挤到都不可用。</li>
       </ul>
     </div>
@@ -749,6 +754,19 @@ function composed() { return blockOf(groups); }
 function enabledGroups() { return groups.filter((g) => g.enabled); }
 function activeInBlock() { return stats(composed()).active; }
 function systemLines() { return systemContent.replace(/\s+$/, '').split('\n').length; }
+function textLines(text) {
+  const trimmed = text.replace(/\n$/, '');
+  return trimmed ? trimmed.split('\n').length : 0;
+}
+function finalText() {
+  const block = composed();
+  let out = '# >>> Bay 工具箱 · Hosts >>>\n';
+  if (block) out += `${block}\n`;
+  out += '# <<< Bay 工具箱 · Hosts <<<';
+  const rest = systemContent.replace(/^\n+|\n+$/g, '');
+  if (rest) out += `\n\n${rest}`;
+  return `${out}\n`;
+}
 function currentGroup() { return groups.find((g) => g.id === selectedId); }
 
 function highlight(text) {
@@ -810,6 +828,11 @@ function renderGroups() {
       <span class="hg-lock">${icon('lock')}</span>
       <span class="hg-name">系统内容</span>
       <span class="hg-count">${systemLines()} 行</span>
+    </div>
+    <div class="hg final${selectedId === '__final' ? ' sel' : ''}" data-id="__final">
+      <span class="hg-lock">${icon('eye')}</span>
+      <span class="hg-name">最终预览</span>
+      <span class="hg-count">${textLines(finalText())} 行</span>
     </div>`;
 }
 
@@ -855,6 +878,16 @@ function systemHeaderHTML() {
     <button class="hb" id="backToGroup" title="返回分组">${icon('chevL')}</button>`;
 }
 
+function finalHeaderHTML() {
+  return `
+    <span class="he-lock">${icon('eye')}</span>
+    <span class="he-name">最终预览</span>
+    <span class="he-count">${textLines(finalText())} 行 · 只读</span>
+    <span class="spacer"></span>
+    <span class="chip">应用后写入</span>
+    <button class="hb" id="backToGroup" title="返回分组">${icon('chevL')}</button>`;
+}
+
 function renderEditor() {
   const head = $('#heHead');
   const banner = $('#heBanner');
@@ -871,6 +904,23 @@ function renderEditor() {
     const gutter = $('#sysGutter');
     pre.innerHTML = highlight(systemContent);
     gutter.textContent = Array.from({ length: systemLines() }, (_, i) => i + 1).join('\n');
+    pre.addEventListener('scroll', () => { gutter.scrollTop = pre.scrollTop; });
+    renderFoot();
+    return;
+  }
+
+  if (selectedId === '__final') {
+    head.innerHTML = finalHeaderHTML();
+    banner.innerHTML = `<span class="g">${icon('info')}</span><span class="ban-tx">这是应用后会写入 /etc/hosts 的完整内容：Bay 管理块 + 块外内容。</span><span class="spacer"></span><button class="ban-link" id="backToGroup2">返回分组</button>`;
+    body.className = 'he-body is-source';
+    body.innerHTML = `<div class="srcwrap"><div class="gutter" id="sysGutter"></div><pre class="syspre" id="sysPre"></pre></div>`;
+    $('#backToGroup').addEventListener('click', backToGroup);
+    $('#backToGroup2').addEventListener('click', backToGroup);
+    const pre = $('#sysPre');
+    const gutter = $('#sysGutter');
+    const text = finalText();
+    pre.innerHTML = highlight(text);
+    gutter.textContent = Array.from({ length: textLines(text) }, (_, i) => i + 1).join('\n');
     pre.addEventListener('scroll', () => { gutter.scrollTop = pre.scrollTop; });
     renderFoot();
     return;
@@ -1036,6 +1086,10 @@ function renderFoot() {
     foot.innerHTML = `<span>只读 · 不会被 Bay 修改</span><span class="spacer"></span><span>应用时原样保留</span>`;
     return;
   }
+  if (selectedId === '__final') {
+    foot.innerHTML = `<span>只读 · 应用后写入</span><span class="spacer"></span><span>管理块 + 块外内容</span>`;
+    return;
+  }
   const g = currentGroup();
   if (!g) return;
   const st = stats(g.content);
@@ -1064,15 +1118,18 @@ function renderToolbar() {
   }
 
   const system = selectedId === '__system';
+  const final = selectedId === '__final';
   left.innerHTML = `
     <button class="tb-act${pending ? ' pri' : ''}" id="applyBtn" title="${pending ? '应用启用的分组到 /etc/hosts' : '没有待应用的改动'}" ${pending ? '' : 'disabled'}>${icon('save')}<span>应用</span><kbd>⌘S</kbd></button>
     <button class="tb-act" id="refreshBtn">${icon('refresh')}<span>刷新</span></button>
     <span class="tb-sep"></span>
-    ${system ? '' : `<div class="seg" id="viewSeg"><button data-view="list" class="${view === 'list' ? 'on' : ''}">列表</button><button data-view="source" class="${view === 'source' ? 'on' : ''}">源码</button></div><span class="tb-sep"></span>`}
-    <button class="tb-act" id="systemBtn">${icon('lock')}<span>${system ? '返回分组' : '系统内容'}</span></button>`;
+    ${system || final ? '' : `<div class="seg" id="viewSeg"><button data-view="list" class="${view === 'list' ? 'on' : ''}">列表</button><button data-view="source" class="${view === 'source' ? 'on' : ''}">源码</button></div><span class="tb-sep"></span>`}
+    <button class="tb-act" id="systemBtn">${icon('lock')}<span>${system ? '返回分组' : '系统内容'}</span></button>
+    <button class="tb-act" id="finalBtn">${icon('eye')}<span>${final ? '返回分组' : '最终预览'}</span></button>`;
   $('#applyBtn').addEventListener('click', openApply);
   $('#refreshBtn').addEventListener('click', () => toast('已重新读取 /etc/hosts（原型）'));
   $('#systemBtn').addEventListener('click', () => select(system ? lastGroupId : '__system'));
+  $('#finalBtn').addEventListener('click', () => select(final ? lastGroupId : '__final'));
   $$('#viewSeg button').forEach((b) => b.addEventListener('click', () => {
     view = b.dataset.view;
     renderEditor();
@@ -1120,8 +1177,8 @@ function renderStatus() {
 }
 
 function select(id) {
-  if (id === '__system') {
-    selectedId = '__system';
+  if (id === '__system' || id === '__final') {
+    selectedId = id;
   } else {
     if (!groups.some((g) => g.id === id)) return;
     selectedId = id;
@@ -1283,7 +1340,7 @@ $('#hgList').addEventListener('click', (e) => {
 
 $('#hgList').addEventListener('dragstart', (e) => {
   const row = e.target.closest('.hg[data-id]');
-  if (!row || row.dataset.id === '__system') return;
+  if (!row || row.dataset.id === '__system' || row.dataset.id === '__final') return;
   dragId = row.dataset.id;
   row.classList.add('dragging');
   e.dataTransfer.effectAllowed = 'move';
@@ -1292,7 +1349,7 @@ $('#hgList').addEventListener('dragstart', (e) => {
 $('#hgList').addEventListener('dragover', (e) => {
   if (!dragId) return;
   const row = e.target.closest('.hg[data-id]');
-  if (!row || row.dataset.id === '__system') return;
+  if (!row || row.dataset.id === '__system' || row.dataset.id === '__final') return;
   e.preventDefault();
   $$('.hg', $('#hgList')).forEach((x) => x.classList.remove('drag-over'));
   row.classList.add('drag-over');
@@ -1304,7 +1361,7 @@ $('#hgList').addEventListener('dragleave', (e) => {
 $('#hgList').addEventListener('drop', (e) => {
   if (!dragId) return;
   const row = e.target.closest('.hg[data-id]');
-  if (!row || row.dataset.id === '__system') return;
+  if (!row || row.dataset.id === '__system' || row.dataset.id === '__final') return;
   e.preventDefault();
   const moved = groups.find((g) => g.id === dragId);
   if (!moved) return;

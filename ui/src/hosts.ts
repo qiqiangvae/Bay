@@ -21,6 +21,7 @@ export const HOSTS_PATH = '/etc/hosts';
 export const BLOCK_START = '# >>> Bay 工具箱 · Hosts >>>';
 export const BLOCK_END = '# <<< Bay 工具箱 · Hosts <<<';
 const SYSTEM_ID = '__system';
+const FINAL_ID = '__final';
 const SAVE_DELAY = 350;
 
 export type HostsLine =
@@ -33,6 +34,7 @@ export type HostsTools = {
   pending: boolean;
   view: HostsView;
   system: boolean;
+  final: boolean;
   applying: boolean;
 };
 
@@ -110,6 +112,22 @@ export function composeBlock(groups: HostsGroup[]): string {
     .filter((group) => group.content !== '')
     .map((group) => `# --- ${group.name} ---\n${group.content}`)
     .join('\n\n');
+}
+
+function trimNewlines(text: string): string {
+  return text.replace(/^\n+|\n+$/g, '');
+}
+
+/** 应用后会写进 `/etc/hosts` 的完整文本：管理块在最前，块外内容原样接在后面。与 Rust `render_file` 同一条规则。 */
+export function renderHostsFile(block: string, outside: string): string {
+  const body = trimNewlines(block);
+  const rest = trimNewlines(outside);
+  let out = `${BLOCK_START}\n`;
+  if (body) out += `${body}\n`;
+  out += BLOCK_END;
+  if (rest) out += `\n\n${rest}`;
+  out += '\n';
+  return out;
 }
 
 function activeEntries(text: string): number {
@@ -248,6 +266,15 @@ function systemSelected(): boolean {
   return selectedId === SYSTEM_ID;
 }
 
+function finalSelected(): boolean {
+  return selectedId === FINAL_ID;
+}
+
+/** 最终预览的正文：启用分组拼出的块 + 系统内容。没有读回系统文件时为空。 */
+function finalText(): string {
+  return status ? renderHostsFile(desiredBlock(), status.outside) : '';
+}
+
 function desiredBlock(): string {
   return composeBlock(enabledGroups());
 }
@@ -298,6 +325,7 @@ export function hostsTools(_pageId: string): HostsTools {
     pending: pending(),
     view,
     system: systemSelected(),
+    final: finalSelected(),
     applying,
   };
 }
@@ -348,12 +376,17 @@ function groupsHTML(): string {
     <span class="hosts-group-name">${t('系统内容')}</span>
     <span class="hosts-group-count">${status ? textLines(status.outside) : '—'}</span>
   </div>`;
+  const final = `<div class="hosts-group final${finalSelected() ? ' sel' : ''}" data-hgroup="${FINAL_ID}">
+    <span class="hosts-lock">${I.eye}</span>
+    <span class="hosts-group-name">${t('最终预览')}</span>
+    <span class="hosts-group-count">${status ? textLines(finalText()) : '—'}</span>
+  </div>`;
   return `<aside class="hosts-groups">
     <div class="hosts-groups-head">
       <span>${t('分组')}</span><span class="sp"></span>
       <button class="hosts-icon" data-hact="new-group" title="${esc(t('新建分组'))}" aria-label="${esc(t('新建分组'))}">${I.plus}</button>
     </div>
-    <div class="hosts-group-list" data-hgroups>${rows}${system}</div>
+    <div class="hosts-group-list" data-hgroups>${rows}${system}${final}</div>
     <div class="hosts-groups-foot">${t('拖动排序 · 靠前的分组优先')}</div>
   </aside>`;
 }
@@ -365,7 +398,7 @@ function groupSelectHTML(): string {
         `<option value="${esc(group.id)}"${group.id === selectedId ? ' selected' : ''}>${esc(group.name)}</option>`,
     )
     .join('');
-  return `<select class="hosts-select" data-hselect aria-label="${esc(t('分组'))}">${options}<option value="${SYSTEM_ID}"${systemSelected() ? ' selected' : ''}>${t('系统内容')}</option></select>`;
+  return `<select class="hosts-select" data-hselect aria-label="${esc(t('分组'))}">${options}<option value="${SYSTEM_ID}"${systemSelected() ? ' selected' : ''}>${t('系统内容')}</option><option value="${FINAL_ID}"${finalSelected() ? ' selected' : ''}>${t('最终预览')}</option></select>`;
 }
 
 function groupHeader(group: HostsGroup): string {
@@ -402,12 +435,27 @@ function systemHeader(): string {
   </header>`;
 }
 
+function finalHeader(): string {
+  return `<header class="hosts-edit-head">
+    ${groupSelectHTML()}
+    <span class="hosts-lock">${I.eye}</span>
+    <span class="hosts-edit-name">${t('最终预览')}</span>
+    <span class="hosts-edit-count">${status ? t('{n} 行 · 只读', { n: textLines(finalText()) }) : ''}</span>
+    <span class="sp"></span>
+    <span class="hosts-chip">${t('应用后写入')}</span>
+    <button class="hosts-icon" data-hact="back-group" title="${esc(t('返回分组'))}" aria-label="${esc(t('返回分组'))}">${I.chevL}</button>
+  </header>`;
+}
+
 function bannerHTML(): string {
   if (statusError) {
     return `<div class="hosts-banner error">${I.info}<span class="tx">${esc(statusError)}</span><button data-hact="retry">${t('重试')}</button></div>`;
   }
   if (systemSelected()) {
     return `<div class="hosts-banner info">${I.info}<span class="tx">${t('这部分在 Bay 管理块以外；应用 hosts 时原样保留。')}</span></div>`;
+  }
+  if (finalSelected()) {
+    return `<div class="hosts-banner info">${I.info}<span class="tx">${t('这是应用后会写入 /etc/hosts 的完整内容：Bay 管理块 + 块外内容。')}</span></div>`;
   }
   if (systemChanged()) {
     return `<div class="hosts-banner warn">${I.info}<span class="tx">${t('系统文件里的 Bay 块已变化；应用时以工具箱为准覆盖。')}</span><button data-hact="system">${t('查看系统内容')}</button></div>`;
@@ -453,6 +501,9 @@ function footerHTML(): string {
   if (systemSelected()) {
     return `<span>${t('只读 · 不会被 Bay 修改')}</span><span class="sp"></span><span>${t('应用时原样保留')}</span>`;
   }
+  if (finalSelected()) {
+    return `<span>${t('只读 · 应用后写入')}</span><span class="sp"></span><span>${t('管理块 + 块外内容')}</span>`;
+  }
   const group = selectedGroup();
   if (!group) return '';
   return `<span>${t('{n} 条记录', { n: allEntries(group.content) })} · ${t('{n} 行注释', { n: commentLines(group.content) })}</span><span class="sp"></span><span class="${pending() ? 'warn-tx' : ''}">${pending() ? t('有未应用的改动') : t('与系统一致')}</span>`;
@@ -462,6 +513,9 @@ function editorHTML(): string {
   if (!store) return `<div class="hosts-loading">${t('正在读取 /etc/hosts…')}</div>`;
   if (systemSelected()) {
     return `${systemHeader()}${bannerHTML()}<div class="hosts-editor source" data-heditor>${status ? sourceBody(true) : ''}</div><footer class="hosts-foot">${footerHTML()}</footer>`;
+  }
+  if (finalSelected()) {
+    return `${finalHeader()}${bannerHTML()}<div class="hosts-editor source" data-heditor>${status ? sourceBody(true) : ''}</div><footer class="hosts-foot">${footerHTML()}</footer>`;
   }
   const group = selectedGroup();
   if (!group) return '';
@@ -490,8 +544,8 @@ export function hostsPaneHTML(page: Page): string {
 
 function selectGroup(id: string): void {
   if (!store) return;
-  if (id === SYSTEM_ID) {
-    selectedId = SYSTEM_ID;
+  if (id === SYSTEM_ID || id === FINAL_ID) {
+    selectedId = id;
   } else {
     if (!store.groups.some((group) => group.id === id)) return;
     selectedId = id;
@@ -506,8 +560,20 @@ function toggleSystem(): void {
     if (store?.groups.some((group) => group.id === lastGroupId)) selectedId = lastGroupId;
     else selectedId = store?.groups[0]?.id ?? '';
   } else {
-    lastGroupId = selectedId;
+    if (!finalSelected()) lastGroupId = selectedId;
     selectedId = SYSTEM_ID;
+  }
+  renamingId = '';
+  hooks.hostsChanged();
+}
+
+function toggleFinal(): void {
+  if (finalSelected()) {
+    if (store?.groups.some((group) => group.id === lastGroupId)) selectedId = lastGroupId;
+    else selectedId = store?.groups[0]?.id ?? '';
+  } else {
+    if (!systemSelected()) lastGroupId = selectedId;
+    selectedId = FINAL_ID;
   }
   renamingId = '';
   hooks.hostsChanged();
@@ -618,7 +684,7 @@ function updateService(): void {
 }
 
 function setView(next: HostsView): void {
-  if (systemSelected()) {
+  if (systemSelected() || finalSelected()) {
     selectedId = store?.groups.some((group) => group.id === lastGroupId) ? lastGroupId : store?.groups[0]?.id ?? '';
   }
   view = next;
@@ -721,6 +787,7 @@ export function hostsAction(action: string, viewValue?: string): void {
   else if (action === 'hosts-refresh') void refreshHosts();
   else if (action === 'hosts-view' && (viewValue === 'list' || viewValue === 'source')) setView(viewValue);
   else if (action === 'hosts-system') toggleSystem();
+  else if (action === 'hosts-final') toggleFinal();
 }
 
 export function hostsSaveShortcut(): void {
@@ -772,7 +839,7 @@ export function paintHosts(pageId: string): void {
   }
 
   const group = selectedGroup();
-  if (!systemSelected() && group) {
+  if (!systemSelected() && !finalSelected() && group) {
     if (view === 'source') {
       const input = root.querySelector<HTMLTextAreaElement>('[data-hsrc]');
       const pre = root.querySelector<HTMLElement>('[data-hpre]');
@@ -821,12 +888,13 @@ export function paintHosts(pageId: string): void {
     }
   }
 
-  if (systemSelected()) {
+  if (systemSelected() || finalSelected()) {
     const pre = root.querySelector<HTMLElement>('[data-hsys]');
     const gutter = root.querySelector<HTMLElement>('[data-hgutter]');
+    const text = finalSelected() ? finalText() : status?.outside ?? '';
     if (pre && gutter && status) {
-      pre.innerHTML = highlightHosts(status.outside);
-      const count = status.outside.split('\n').length;
+      pre.innerHTML = highlightHosts(text);
+      const count = text.split('\n').length;
       gutter.textContent = Array.from({ length: count }, (_, index) => index + 1).join('\n');
       pre.addEventListener('scroll', () => {
         gutter.scrollTop = pre.scrollTop;
@@ -890,9 +958,12 @@ export function paintHosts(pageId: string): void {
         else if (kind === 'duplicate') duplicateGroup(g);
         else if (kind === 'delete') void deleteGroup(g);
       } else if (action === 'back-group') {
-        toggleSystem();
+        if (finalSelected()) toggleFinal();
+        else toggleSystem();
       } else if (action === 'system') {
         if (!systemSelected()) toggleSystem();
+      } else if (action === 'final') {
+        if (!finalSelected()) toggleFinal();
       } else if (action === 'hide-banner') {
         bannerHidden = true;
         hooks.hostsChanged();

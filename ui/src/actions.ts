@@ -468,8 +468,8 @@ export type ToolbarCtx = ActionCtx & {
   agentEmpty: boolean;
   /** 焦点面板是编辑页且读得进来：工具栏给这一页配的编辑工具；还在读 / 读不进来时没有这一组。 */
   editorTools?: { mode: EditorMode; dirty: boolean; outline: boolean; scratchType?: ScratchType };
-  /** 焦点面板是 Hosts 页：应用、列表 / 源码、系统内容这组键读它。 */
-  hosts?: { loaded: boolean; pending: boolean; view: HostsView; system: boolean; applying: boolean };
+  /** 焦点面板是 Hosts 页：应用、列表 / 源码、系统内容与最终预览这组键读它。 */
+  hosts?: { loaded: boolean; pending: boolean; view: HostsView; system: boolean; final: boolean; applying: boolean };
   /** 废纸篓页当前是空的：清空那枚按钮据此置灰（它不看选中项，只看有没有东西可清）。 */
   empty: boolean;
 };
@@ -654,6 +654,11 @@ function toolbarItemHTML(id: string, c: ToolbarCtx): string {
       const on = Boolean(c.hosts?.system);
       const tip = on ? t('返回分组') : t('系统内容');
       return `<button class="wt"${retireAttrs(id)} data-wact="hosts-system" aria-label="${esc(tip)}" data-tip="${esc(tip)}" aria-pressed="${on}">${I.lock}</button>`;
+    }
+    case 'hosts-final': {
+      const on = Boolean(c.hosts?.final);
+      const tip = on ? t('返回分组') : t('最终预览');
+      return `<button class="wt"${retireAttrs(id)} data-wact="hosts-final" aria-label="${esc(tip)}" data-tip="${esc(tip)}" aria-pressed="${on}">${I.eye}</button>`;
     }
 
     // 其它页的专属键。
