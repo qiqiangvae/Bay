@@ -77,6 +77,8 @@ const en: Record<string, string | [string, string]> = {
   // 应用
   '应用': 'Apply',
   '应用启用的分组到 /etc/hosts': 'Apply enabled groups to /etc/hosts',
+  '保存当前分组': 'Save This Group',
+  '保存当前分组 ⌘S': 'Save This Group ⌘S',
   '保存分组「{name}」？': 'Save group “{name}”?',
   '会重拼整段 Bay 管理块，所有启用分组按当前文本一起写入。': 'The whole Bay block will be rebuilt from the current text of all enabled groups.',
   '先选一个分组再保存': 'Select a group first',

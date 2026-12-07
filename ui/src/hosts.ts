@@ -304,9 +304,25 @@ export function groupPendingIn(block: string | null, group: HostsGroup): boolean
   return applied.includes(header);
 }
 
+/** 启用的分组换了先后顺序也算这一组的未保存改动：保存时块内的先后会跟着变。 */
+export function orderPendingIn(block: string | null, groups: HostsGroup[], group: HostsGroup): boolean {
+  if (!group.enabled) return false;
+  const name = blockName(group.name);
+  const applied = (block ?? '')
+    .split('\n')
+    .map((line) => /^# --- (.+) ---$/.exec(line)?.[1] ?? '')
+    .filter(Boolean);
+  const current = groups
+    .filter((item) => item.enabled && groupSection(item) !== '')
+    .map((item) => blockName(item.name));
+  const before = applied.indexOf(name);
+  const now = current.indexOf(name);
+  return before >= 0 && now >= 0 && before !== now;
+}
+
 function groupPending(group: HostsGroup): boolean {
   if (!status || statusError) return false;
-  return groupPendingIn(status.block, group);
+  return groupPendingIn(status.block, group) || orderPendingIn(status.block, enabledGroups(), group);
 }
 
 function systemChanged(): boolean {
@@ -429,6 +445,7 @@ function groupSelectHTML(): string {
 
 function groupHeader(group: HostsGroup): string {
   const count = allEntries(group.content);
+  const dirty = groupPending(group);
   const name =
     renamingId === group.id
       ? `<input class="hosts-rename" data-hrename value="${esc(group.name)}" spellcheck="false" aria-label="${esc(t('分组名'))}">`
@@ -440,6 +457,7 @@ function groupHeader(group: HostsGroup): string {
     <span class="hosts-edit-count">${t('{n} 条记录', { n: count })}</span>
     <span class="sp"></span>
     <span class="hosts-enable"><span>${t('启用')}</span><button class="hosts-switch${group.enabled ? ' on' : ''}" data-hact="toggle-group" data-hid="${esc(group.id)}" role="switch" aria-checked="${group.enabled}" aria-label="${esc(t('启用'))}"></button></span>
+    <button class="hosts-icon hosts-save" data-hact="save-group" title="${esc(t('保存当前分组 ⌘S'))}" aria-label="${esc(t('保存当前分组'))}"${dirty && !applying ? '' : ' disabled'}>${I.save}</button>
     <button class="hosts-icon" data-hact="group-menu" title="${esc(t('分组操作'))}" aria-label="${esc(t('分组操作'))}" aria-haspopup="menu">${I.more}</button>
     <div class="hosts-menu" data-hmenu hidden>
       <button data-hact="group-act" data-hgroup-act="rename">${t('重命名')}</button>
@@ -550,9 +568,23 @@ function editorHTML(): string {
   return `${groupHeader(group)}${bannerHTML()}<div class="hosts-editor${view === 'source' ? ' source' : ''}" data-heditor>${body}</div><footer class="hosts-foot">${footerHTML()}</footer>`;
 }
 
+/** 列表是结构化视图：进来时把空行从分组正文里去掉；源码态不动。 */
+function normalizeListView(): void {
+  if (view !== 'list' || systemSelected() || finalSelected()) return;
+  const group = selectedGroup();
+  if (!group) return;
+  const parsed = parseHosts(group.content);
+  if (!parsed.some((line) => line.type === 'blank')) return;
+  const next = serializeHosts(parsed.filter((line) => line.type !== 'blank'));
+  if (next === group.content) return;
+  group.content = next;
+  scheduleSave();
+}
+
 export function hostsPaneHTML(page: Page): string {
   const focused = ws().focused === page.id ? ' focused' : '';
   if (!store) void ensureHostsLoaded();
+  normalizeListView();
   return `<section class="pane hosts${focused}" data-pane="${page.id}">
     <div class="pathbar hosts-bar">
       <div class="crumbs hosts-crumbs">
@@ -702,6 +734,8 @@ function updateService(): void {
   const entries = allEntries(group.content);
   const head = document.querySelector<HTMLElement>('.hosts-edit-count');
   if (head) head.textContent = t('{n} 条记录', { n: entries });
+  const save = document.querySelector<HTMLButtonElement>('.hosts-save');
+  if (save) save.disabled = !groupPending(group) || applying;
   updateRailDirty(group);
   const foot = document.querySelector<HTMLElement>('.hosts-foot');
   if (foot) foot.innerHTML = footerHTML();
@@ -1059,6 +1093,8 @@ export function paintHosts(pageId: string): void {
         hooks.hostsChanged();
       } else if (action === 'retry') {
         void refreshHosts();
+      } else if (action === 'save-group') {
+        void hostsSaveShortcut();
       } else if (action === 'add-entry') {
         addEntry();
       } else if (action === 'toggle-line') {

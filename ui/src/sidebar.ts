@@ -272,13 +272,13 @@ export function renderSidebar(): void {
   const chromeTip = store.hideChrome ? t('显示工具栏与状态栏') : t('隐藏工具栏与状态栏');
   const here = (kind: Page['kind']) => (w.pages.find((p) => p.id === w.focused)?.kind === kind ? ' on' : '');
   const toolboxTip = t('工具箱');
-  // 工具箱入口单独占底栏左端；右端那撮窗口控件的位置与顺序都不动。
+  // 工具箱入口夹在明暗切换与收起状态栏之间；不单独占底栏左端。
   const toolboxButton = `<button class="space-gear toolbox-btn${toolboxOpen() ? ' on' : ''}" data-act="toolbox" aria-label="${esc(toolboxTip)}" data-tip="${esc(toolboxTip)}" aria-expanded="${toolboxOpen()}">${I.toolbox}${toolboxDirty() ? '<span class="toolbox-dot"></span>' : ''}</button>`;
   wsswitch.innerHTML =
-    `<span class="ws-side toolbox-side">${toolboxButton}</span>` +
     `<span class="ws-side gear-side">` +
     // 外观：主键切明暗（图标显示当前档）。窗口级动作，设置页也保留。
     `<span class="ws-tools"><button class="space-gear" data-wact="toggleDark" aria-label="${esc(darkTip)}" data-tip="${esc(darkTip)}">${darkIcon(dark, store.theme)}</button></span>` +
+    toolboxButton +
     // 工具栏与状态栏一起收：面板吃满整块，这颗按钮永远在，再点收回。
     `<button class="space-gear" data-act="chrome" aria-label="${chromeTip}" data-tip="${chromeTip}" aria-pressed="${store.hideChrome}">${I.frame}</button>` +
     // 会话、帮助、设置都是全局页：会话与设置在工具栏上也有，帮助只有这一处常驻入口。

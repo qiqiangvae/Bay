@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { composeBlock, groupPendingIn, highlightHosts, parseHosts, renderHostsFile, serializeHosts } from '../src/hosts';
+import { composeBlock, groupPendingIn, highlightHosts, orderPendingIn, parseHosts, renderHostsFile, serializeHosts } from '../src/hosts';
 import { defaultToolbarLayout, TOOLBAR_ITEMS, toolbarScopeOf } from '../src/toolbarlayout';
 import type { HostsGroup, Page } from '../src/types';
 
@@ -42,6 +42,11 @@ describe('parseHosts / serializeHosts', () => {
   test('注释里的域名列表不算条目', () => {
     const lines = parseHosts('# localhost is used to configure the loopback interface');
     expect(lines[0].type).toBe('comment');
+  });
+
+  test('列表模式去空行：过滤 blank 后序列化', () => {
+    const lines = parseHosts('# 段标题\n\n10.0.0.1 api.local\n\n');
+    expect(serializeHosts(lines.filter((line) => line.type !== 'blank'))).toBe('# 段标题\n10.0.0.1\tapi.local');
   });
 });
 
@@ -86,6 +91,23 @@ describe('groupPendingIn', () => {
     expect(groupPendingIn(block, group('a', '测试', false, '10.0.0.8 db.local'))).toBe(false);
     // 空组不该占位：块里没有它的组头就不算待保存。
     expect(groupPendingIn(block, group('a', '空组', true, ''))).toBe(false);
+  });
+});
+
+describe('orderPendingIn', () => {
+  const block = '# --- A ---\n1.1.1.1 a\n\n# --- B ---\n2.2.2.2 b';
+  const a = group('a', 'A', true, '1.1.1.1 a');
+  const b = group('b', 'B', true, '2.2.2.2 b');
+
+  test('顺序没变不算待保存', () => {
+    expect(orderPendingIn(block, [a, b], a)).toBe(false);
+    expect(orderPendingIn(block, [a, b], b)).toBe(false);
+    expect(orderPendingIn(block, [a, b, group('c', 'C', true, '3.3.3.3 c')], a)).toBe(false);
+  });
+
+  test('组换了先后顺序，两个组都算待保存', () => {
+    expect(orderPendingIn(block, [b, a], a)).toBe(true);
+    expect(orderPendingIn(block, [b, a], b)).toBe(true);
   });
 });
 

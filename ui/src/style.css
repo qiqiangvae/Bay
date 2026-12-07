@@ -2861,12 +2861,9 @@ html[data-theme="dark"] .ed-card .art { background: linear-gradient(165deg, #3a3
 .switch:active, .trayhead .st:active { filter: brightness(0.94); }
 
 /* ===== 工具箱 =====
-   侧栏底栏左端一枚常驻入口，向上浮出一张工具卡。工具本身是页面，这里只是启动器；
-   入口与右端那撮窗口控件分属两个 .ws-side，各占一半、各自对齐。 */
-.toolbox-side { justify-content: flex-start; }
+   入口夹在底栏「明暗切换」和「收起状态栏」之间，向上浮出一张工具卡。工具本身是页面，这里只是启动器。 */
 .toolbox-btn { position: relative; }
 .toolbox-dot { position: absolute; right: 3px; top: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1.5px var(--sidebar); pointer-events: none; }
-.win.rail .toolbox-side { flex: none; justify-content: center; }
 .toolbox-pop {
   position: absolute; z-index: 40; width: 230px; max-height: calc(100vh - 110px); overflow: auto;
   padding: 10px; border-radius: 12px; background: var(--float);
@@ -3008,3 +3005,6 @@ html[data-theme="dark"] .ed-card .art { background: linear-gradient(165deg, #3a3
 .seg button:disabled { opacity: 0.35; pointer-events: none; }
 /* 分组行/编辑器里的「这一组有未保存改动」小点。 */
 .hosts-dirty { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--accent); }
+/* 分组头部的保存键：有未保存改动时亮起，否则置灰；应用进行中也不可点。 */
+.hosts-icon:disabled { opacity: 0.35; pointer-events: none; }
+.hosts-save:not(:disabled) { color: var(--accent); }

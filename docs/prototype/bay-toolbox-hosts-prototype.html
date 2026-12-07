@@ -232,6 +232,8 @@ button{font:inherit;color:inherit}
 .hb{width:24px;height:24px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);padding:0;cursor:default}
 .hb:hover{background:var(--hover);color:var(--text)}
 .hb .g{width:14px;height:14px}
+.hb:disabled{opacity:.35;pointer-events:none}
+.hb-save:not(:disabled){color:var(--accent)}
 .he-rename{height:24px;min-width:120px;max-width:220px;padding:0 6px;border:0;border-radius:5px;background:var(--list);box-shadow:0 0 0 1px var(--accent);color:var(--text);font:inherit;font-size:13px;font-weight:600;outline:none}
 .gmenu{position:absolute;right:8px;top:38px;z-index:30;width:132px;padding:4px;border-radius:9px;background:var(--float);box-shadow:var(--sh-pop),0 0 0 .5px var(--rim)}
 .gmenu button{display:flex;align-items:center;width:100%;height:26px;padding:0 8px;border:0;border-radius:5px;background:transparent;color:var(--text);font-size:11.5px;text-align:left;cursor:default}
@@ -402,7 +404,7 @@ html[data-theme=dark] .ban-x:hover{background:rgba(0,0,0,.15)}
 
 <div class="proto">
   <span class="badge">PROTOTYPE</span>
-  <span class="note">左下角是工具箱入口；工具栏右端的便签按钮与 ⌥⌘N 原样保留，工具箱只是第三个入口。初始故意停在「改了分组、还没保存」——拨一次「测试环境」开关，或选中分组按 ⌘S 看保存流程。Hosts 左栏是分组，右栏是列表 / 源码两态；「系统内容」看块外原文，「最终预览」看保存后会写的完整文件。</span>
+  <span class="note">底栏「明暗切换」与「收起状态栏」之间是工具箱入口；工具栏右端的便签按钮与 ⌥⌘N 原样保留，工具箱只是第三个入口。初始故意停在「改了分组、还没保存」——拨一次「测试环境」开关，或选中分组按 ⌘S / 点分组头保存键看保存流程。Hosts 左栏是分组，右栏是列表 / 源码两态；「系统内容」看块外原文，「最终预览」看保存后会写的完整文件。</span>
   <div class="pgroup" id="themeSeg">
     <button data-theme-set="light" class="on">亮色</button>
     <button data-theme-set="dark">暗色</button>
@@ -445,12 +447,12 @@ html[data-theme=dark] .ban-x:hover{background:rgba(0,0,0,.15)}
     </div>
 
     <div class="ws-switch">
+      <span class="spacer"></span>
+      <button class="space-gear" title="切换明暗" id="quickTheme"><svg class="g" viewBox="0 0 16 16"><use href="#i-sun"/></svg></button>
       <button class="space-gear toolbox-btn on" id="toolboxBtn" aria-expanded="true" title="工具箱" aria-label="工具箱">
         <svg class="g" viewBox="0 0 16 16"><use href="#i-toolbox"/></svg>
         <span class="toolbox-dot" id="toolboxDot"></span>
       </button>
-      <span class="spacer"></span>
-      <button class="space-gear" title="切换明暗" id="quickTheme"><svg class="g" viewBox="0 0 16 16"><use href="#i-sun"/></svg></button>
       <button class="space-gear" title="隐藏工具栏与状态栏"><svg class="g" viewBox="0 0 16 16"><use href="#i-frame"/></svg></button>
       <button class="space-gear" title="会话 ⌘⇧A"><svg class="g" viewBox="0 0 16 16"><use href="#i-convo"/></svg></button>
       <button class="space-gear" title="帮助"><svg class="g" viewBox="0 0 16 16"><use href="#i-help"/></svg></button>
@@ -569,7 +571,7 @@ html[data-theme=dark] .ban-x:hover{background:rgba(0,0,0,.15)}
   <div class="cols">
     <div>
       <h3>这一版解决什么</h3>
-      <p class="lead">侧栏左下角一个常驻入口，打开一张工具浮层；工具本身仍是页面（便签页、Hosts 页），沿用侧栏标签、面板区与焦点。Hosts 按 SwitchHosts 的分组模型：每个分组一段 hosts 文本，可单独启停，启用后按顺序合并写入 <code>/etc/hosts</code> 的 Bay 管理块。</p>
+      <p class="lead">侧栏底栏「明暗切换」与「收起状态栏」之间一个常驻入口，打开一张工具浮层；工具本身仍是页面（便签页、Hosts 页），沿用侧栏标签、面板区与焦点。Hosts 按 SwitchHosts 的分组模型：每个分组一段 hosts 文本，可单独启停，启用后按顺序合并写入 <code>/etc/hosts</code> 的 Bay 管理块。</p>
 
       <h4>工具箱</h4>
       <ul>
@@ -589,7 +591,8 @@ html[data-theme=dark] .ban-x:hover{background:rgba(0,0,0,.15)}
         <li>「系统内容」是 <code>/etc/hosts</code> 里管理块以外的部分：只读展示，应用时原样保留。</li>
         <li>「最终预览」把启用分组拼出的管理块和系统内容合在一起，只读展示应用后会写入 <code>/etc/hosts</code> 的完整文件。</li>
         <li>工具栏不随分组 / 只读视图换键：列表 / 源码在系统内容与最终预览下置灰，系统内容 / 最终预览两个键保持原位，按下态表示当前视图；再点一次回到分组。</li>
-        <li>保存按分组走：拨分组开关即保存该组；文本改完按 <code>⌘S</code> 保存当前组。工具栏没有全局应用键，分组行上的小点表示这一组还有未保存改动。</li>
+        <li>保存按分组走：拨分组开关即保存该组；文本改完按 <code>⌘S</code> 或分组头的保存键保存当前组。工具栏没有全局应用键，分组行上的小点表示这一组还有未保存改动。</li>
+        <li>列表模式进入时自动去掉组内空行；源码态保留空行，方便手工排版。</li>
         <li>面板窄于约 620px 时，左栏分组收成编辑器头上一枚分组下拉，右栏继续编辑；不把两栏挤到都不可用。</li>
       </ul>
     </div>
@@ -616,7 +619,7 @@ html[data-theme=dark] .ban-x:hover{background:rgba(0,0,0,.15)}
 
       <h4>落到代码</h4>
       <ul>
-        <li><code>ui/src/toolbox.ts</code>：工具注册表 + 左下角浮层；<code>sidebar.ts</code> 底栏加工具箱键，<code>workspace.ts</code> 增加 Hosts 页的创建 / 聚焦（同便签的单例规则）。便签按钮、<code>⌥⌘N</code> 与便签页本身不改。</li>
+        <li><code>ui/src/toolbox.ts</code>：工具注册表 + 底栏浮层；<code>sidebar.ts</code> 底栏加工具箱键（夹在明暗切换与收起状态栏之间），<code>workspace.ts</code> 增加 Hosts 页的创建 / 聚焦（同便签的单例规则）。便签按钮、<code>⌥⌘N</code> 与便签页本身不改。</li>
         <li><code>ui/src/hosts.ts</code>：分组栏、列表 / 源码编辑器、应用确认；<code>types.ts</code> 增加 <code>kind=hosts</code>，<code>actions.ts</code> 给工具栏动作，状态区补 Hosts 身份。</li>
         <li>Rust：<code>hosts_status</code>（读文件、拆块、报 mtime 与块外内容）与 <code>hosts_apply</code>（备份、组块、临时文件、提权写入、可选刷新 DNS）；块解析 / 生成放 Rust，前端不传整份系统文件。</li>
         <li><code>hosts.json</code> 独立存分组（id / name / enabled / content / 顺序），不进 <code>state.json</code>；列表 ↔ 源码的解析与序列化做往返测试，保证注释、空行、禁用行不丢。</li>
@@ -764,11 +767,21 @@ function groupSection(g) {
 }
 function groupPending(g) {
   const header = `# --- ${g.name} ---`;
-  if (g.enabled) {
-    const section = groupSection(g);
-    return section ? !appliedBlock.includes(section) : appliedBlock.includes(header);
-  }
-  return appliedBlock.includes(header);
+  const section = groupSection(g);
+  const base = g.enabled
+    ? (section ? !appliedBlock.includes(section) : appliedBlock.includes(header))
+    : appliedBlock.includes(header);
+  if (base) return true;
+  if (!g.enabled) return false;
+  // 换过先后顺序也算这一组有未保存改动：保存时块内顺序会跟着变。
+  const applied = appliedBlock
+    .split('\n')
+    .map((line) => (line.match(/^# --- (.+) ---$/) || [])[1] || '')
+    .filter(Boolean);
+  const current = groups.filter((x) => x.enabled && groupSection(x)).map((x) => x.name);
+  const before = applied.indexOf(g.name);
+  const now = current.indexOf(g.name);
+  return before >= 0 && now >= 0 && before !== now;
 }
 function enabledGroups() { return groups.filter((g) => g.enabled); }
 function activeInBlock() { return stats(composed()).active; }
@@ -818,6 +831,10 @@ function setToolbox(open, focus = true) {
   btn.classList.toggle('on', open);
   btn.setAttribute('aria-expanded', String(open));
   if (open) {
+    const b = btn.getBoundingClientRect();
+    const s = btn.closest('.sidebar').getBoundingClientRect();
+    pop.style.left = `${Math.max(6, Math.round(b.left - s.left))}px`;
+    pop.style.bottom = `${Math.max(6, Math.round(s.bottom - b.top + 8))}px`;
     if (focus) setTimeout(() => $('.tp-tile', pop)?.focus(), 70);
   } else if (focus) {
     btn.focus();
@@ -871,6 +888,7 @@ function entryRows(parsed) {
 }
 
 function headerHTML(g) {
+  const dirty = groupPending(g);
   return `
     <div class="he-title">
       <span class="he-dot"></span>
@@ -880,6 +898,7 @@ function headerHTML(g) {
     <span class="he-count" id="heCount">${stats(g.content).allEntries} 条记录</span>
     <span class="spacer"></span>
     <span class="he-enable"><span>启用</span><button class="hg-sw${g.enabled ? ' on' : ''}" id="heEnable" role="switch" aria-checked="${g.enabled}" aria-label="启用此分组"></button></span>
+    <button class="hb hb-save" id="saveGroupBtn" title="保存当前分组 ⌘S" aria-label="保存当前分组"${dirty && !busy ? '' : ' disabled'}>${icon('save')}</button>
     <button class="hb" id="groupMenuBtn" title="分组操作" aria-haspopup="menu">${icon('more')}</button>
     <div class="gmenu" id="groupMenu" hidden>
       <button data-gact="rename">重命名</button>
@@ -960,6 +979,11 @@ function renderEditor() {
   if (view === 'source') {
     body.innerHTML = `<div class="srcwrap"><div class="gutter" id="srcGutter"></div><div class="srcedit"><pre id="srcPre"></pre><textarea id="srcTa" spellcheck="false" autocomplete="off" aria-label="分组 hosts 源码"></textarea></div></div>`;
   } else {
+    const parsed = parseLines(g.content);
+    if (parsed.some((l) => l.type === 'blank')) {
+      g.content = serialize(parsed.filter((l) => l.type !== 'blank'));
+      renderGroups();
+    }
     currentParsed = parseLines(g.content);
     const empty = currentParsed.every((l) => l.type === 'blank');
     body.innerHTML = `<div class="hrows">${empty ? '' : entryRows(currentParsed)}</div>` +
@@ -982,6 +1006,7 @@ function bindEditor(g) {
     applyGroup(g, previous);
   });
   $('#renameBtn', head).addEventListener('click', startRename);
+  $('#saveGroupBtn', head)?.addEventListener('click', () => applyGroup(g));
   const menuBtn = $('#groupMenuBtn', head);
   menuBtn.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -1157,12 +1182,16 @@ function renderToolbar() {
     view = b.dataset.view;
     renderEditor();
     renderToolbar();
+    updateApplyUI();
   }));
 }
 
 function updateApplyUI() {
   pending = composed() !== appliedBlock;
   renderGroups();
+  const saveBtn = $('#saveGroupBtn');
+  const g = currentGroup();
+  if (saveBtn) saveBtn.disabled = !g || !groupPending(g) || busy;
   const st = $('#hostsState');
   if (st) {
     st.textContent = pending ? '待应用' : '已生效';
