@@ -262,6 +262,8 @@ export const ipc = {
     invoke<string>('save_pasted_image', { path, data, ext }),
   /** 编辑页插图：系统文件面板挑一张图（取消回 null）。路径由前端按文档目录算相对 / 绝对。 */
   pickImage: () => invoke<string | null>('pick_image'),
+  /** 便签存为文件：系统目录面板挑一个文件夹（取消回 null）；start 是面板的起始位置。 */
+  pickDirectory: (start?: string) => invoke<string | null>('pick_directory', { start: start ?? null }),
   /** 崩溃草稿：正文防抖写一份到应用支持目录，重启后还有得救。 */
   draftWrite: (path: string, text: string) => invoke<void>('draft_write', { path, text }),
   /** 打开文件时问一次有没有草稿；没有 / 读不出来回 null。 */

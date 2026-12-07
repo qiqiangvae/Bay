@@ -108,6 +108,11 @@ pub const EN: &[(&str, &str)] = &[
     ("选择图片", "Choose Image"),
     ("插入", "Insert"),
     ("选中的不是一个文件", "The selection isn't a file"),
+    ("打不开目录选择面板：{err}", "Couldn't open the folder picker: {err}"),
+    ("目录选择面板没有返回结果", "The folder picker returned nothing"),
+    ("目录选择面板只能在主线程打开", "The folder picker can only be opened on the main thread"),
+    ("选择位置", "Choose Location"),
+    ("选中的不是一个文件夹", "The selection isn't a folder"),
     // platform/finder.rs
     ("写入系统默认应用失败", "Couldn't set the system default app"),
     // platform/reveal.rs

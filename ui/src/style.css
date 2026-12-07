@@ -2279,13 +2279,17 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 .ed-type:hover { background: var(--accent-soft); color: var(--accent-ink); }
 .ed-type .g { width: 11px; height: 11px; opacity: 0.7; }
 .ed-type:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-/* 便签存为文件：项目没引系统保存面板（dialog 插件），确认就发生在这一张小卡里。 */
+/* 便签存为文件：确认与同名检查都在这一张小卡里；「位置」可开系统目录面板挑。 */
 .sc-save { position: fixed; z-index: 92; padding: 12px 13px 11px; border-radius: 9px; background: var(--float); box-shadow: var(--sh-pop), 0 0 0 0.5px var(--rim), var(--lit); animation: menuIn var(--d2) var(--ease); }
 .sc-save h3 { margin: 0 0 9px; font-size: 12px; font-weight: 600; color: var(--text); }
 .sc-save label { display: block; margin-bottom: 8px; }
-.sc-save label span { display: block; margin-bottom: 3px; font-size: 10.5px; color: var(--dim); }
+.sc-save label > span:first-child { display: block; margin-bottom: 3px; font-size: 10.5px; color: var(--dim); }
 .sc-save input { width: 100%; height: 27px; padding: 0 8px; border: 0.5px solid var(--line); border-radius: 6px; background: var(--list); color: var(--text); font: inherit; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; outline: none; }
 .sc-save input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.sc-save .sc-dirrow { display: flex; gap: 6px; }
+.sc-save .sc-dirrow input { flex: 1; min-width: 0; width: auto; }
+.sc-save .pick { flex: none; height: 27px; padding: 0 9px; border: 0.5px solid var(--line); border-radius: 6px; background: var(--list); color: var(--text); font: inherit; font-size: 11.5px; cursor: pointer; }
+.sc-save .pick:hover { background: var(--hover); }
 .sc-save .sc-hint { margin: 1px 0 9px; font-size: 10.5px; line-height: 1.6; color: var(--dim); }
 .sc-save .sc-err { margin: -3px 0 8px; font-size: 10.5px; line-height: 1.6; color: var(--danger); }
 .sc-save .sc-err[hidden] { display: none; }
