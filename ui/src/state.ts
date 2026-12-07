@@ -177,6 +177,8 @@ export type Store = {
   workspaces: Workspace[];
   wsIndex: number;
   showHidden: boolean;
+  /** 「始终显示的隐藏项」名单：一行一条按条目名匹配，`*` / `?` 通配；空串＝没有例外。 */
+  alwaysShowHidden: string;
   /** 搜索时是否应用过滤规则；结果底部的「显示这些目录」只管这一次。 */
   skipSearchNoise: boolean;
   /** 全局过滤规则（一行一条，gitignore 语法）；空串＝不过滤。 */
@@ -320,6 +322,7 @@ export const VISITED_LIMIT = 500;
 /** 设置页能改、也能「恢复本页」的偏好；工作区与运行期字段不在里面。 */
 export const PREF_DEFAULTS = {
   showHidden: false,
+  alwaysShowHidden: '',
   skipSearchNoise: true,
   searchIgnore: DEFAULT_SEARCH_IGNORE,
   hideChrome: false,
@@ -740,6 +743,7 @@ export function serializeState() {
   return {
     version: 1,
     showHidden: store.showHidden,
+    alwaysShowHidden: store.alwaysShowHidden,
     skipSearchNoise: store.skipSearchNoise,
     searchIgnore: store.searchIgnore,
     theme: store.theme,
@@ -1056,6 +1060,8 @@ export function restorePrefs(raw: unknown): boolean {
   const pick = <T extends string>(all: T[], raw: unknown, fallback: T): T =>
     all.includes(raw as T) ? (raw as T) : fallback;
   store.showHidden = data.showHidden === true;
+  store.alwaysShowHidden =
+    typeof data.alwaysShowHidden === 'string' ? data.alwaysShowHidden.replace(/\r\n?/g, '\n') : '';
   // 默认开：字段缺失按开处理。
   store.skipSearchNoise = data.skipSearchNoise !== false;
   // 规则缺失时：开关开着（或没写过）用默认那 7 项，开关关着则迁移成空规则。
@@ -1242,7 +1248,7 @@ export function defaultPlaceTabs(): PlaceTab[] {
  * 原路径只在废纸篓里有，而且这份清单本来就是整批给的，不走流式事件，直接当一批 + 收尾交上去。
  */
 async function dirListing(path: string, requestId: string): Promise<void> {
-  if (!isTrashPath(path)) return ipc.listDir(path, store.showHidden, requestId);
+  if (!isTrashPath(path)) return ipc.listDir(path, store.showHidden, store.alwaysShowHidden, requestId);
   const entries = await ipc.trashList();
   // 期间换了目录 / 面板顺序变了：这一批已经没人要，丢掉。
   const pageId = pageForRequest(requestId);
@@ -1420,7 +1426,7 @@ export function ensureColumnListing(path: string, retry = false): void {
   columnSeq += 1;
   const requestId = `col-${columnSeq}`;
   columnPending.set(requestId, path);
-  void ipc.listDir(path, store.showHidden, requestId).catch((err) => {
+  void ipc.listDir(path, store.showHidden, store.alwaysShowHidden, requestId).catch((err) => {
     if (!columnPending.delete(requestId)) return;
     finishColumn(path, toFsError(err, path));
   });
@@ -1528,7 +1534,7 @@ export function startSearch(pageId: string, query: string, expanded: boolean): v
   view.scroll = 0;
   hooks.listingChanged(pageId);
   void ipc
-    .search(page.path, trimmed, store.showHidden, searchRules(expanded), requestId)
+    .search(page.path, trimmed, store.showHidden, store.alwaysShowHidden, searchRules(expanded), requestId)
     .catch((err) => {
       const state = view.search;
       if (!state || state.req !== requestId) return;
@@ -1604,12 +1610,36 @@ export function cutPaths(): Set<string> {
   return store.clipboard?.mode === 'cut' ? new Set(store.clipboard.paths) : new Set();
 }
 
+let alwaysShowTimer: number | undefined;
+
+/** 隐藏过滤相关的偏好变了：列缓存按旧过滤建的，全部作废，界面上每个目录页重列。 */
+export function reloadListings(): void {
+  if (alwaysShowTimer !== undefined) {
+    window.clearTimeout(alwaysShowTimer);
+    alwaysShowTimer = undefined;
+  }
+  invalidateColumns();
+  for (const pageId of displayedIds(ws())) loadPage(pageId);
+}
+
 export function showHiddenFiles(value: boolean): void {
   if (store.showHidden === value) return;
   store.showHidden = value;
-  invalidateColumns();
-  for (const pageId of displayedIds(ws())) loadPage(pageId);
+  reloadListings();
   scheduleSave();
+}
+
+/** 名单边打边存；停下 250ms 再重列，别每敲一个字都重扫一遍目录。 */
+export function setAlwaysShowHidden(rules: string): void {
+  const next = rules.replace(/\r\n?/g, '\n');
+  if (store.alwaysShowHidden === next) return;
+  store.alwaysShowHidden = next;
+  scheduleSave();
+  if (alwaysShowTimer !== undefined) window.clearTimeout(alwaysShowTimer);
+  alwaysShowTimer = window.setTimeout(() => {
+    alwaysShowTimer = undefined;
+    reloadListings();
+  }, 250);
 }
 
 /** 固定标签关闭复位时清掉目录缓存：重新打开要按固定路径重新列，选择/过滤/滚动也不该跨复位保留。 */

@@ -120,6 +120,7 @@ pub fn list_dir(
     state: State<'_, AppState>,
     path: String,
     show_hidden: bool,
+    always_show: String,
     request_id: String,
 ) -> Result<(), FsError> {
     pathutil::validate_path(&path)?;
@@ -133,7 +134,7 @@ pub fn list_dir(
     std::thread::spawn(move || {
         let emitter = app.clone();
         let chunk_id = request_id.clone();
-        let result = browse::read_entries(&path, show_hidden, &cancel, |entries| {
+        let result = browse::read_entries(&path, show_hidden, &always_show, &cancel, |entries| {
             let _ = emitter.emit(
                 "dir:chunk",
                 DirChunk {
@@ -178,6 +179,7 @@ pub fn search(
     path: String,
     query: String,
     show_hidden: bool,
+    always_show: String,
     rules: String,
     request_id: String,
 ) -> Result<(), FsError> {
@@ -195,7 +197,7 @@ pub fn search(
         let root = log::redact_path(&path);
         let started = std::time::Instant::now();
         let result =
-            browse::search_entries(&path, &query, show_hidden, &rules, cancel, |entries| {
+            browse::search_entries(&path, &query, show_hidden, &always_show, &rules, cancel, |entries| {
                 let _ = emitter.emit(
                     "search:chunk",
                     SearchChunk {

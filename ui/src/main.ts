@@ -126,7 +126,9 @@ import {
 } from './inspector';
 import {
   applySetting,
+  clearAlwaysShowHidden,
   commitNewGroupPath,
+  editAlwaysShowHidden,
   editOpenPatterns,
   editSearchIgnore,
   editTranslateRules,
@@ -6723,6 +6725,10 @@ function wireUiEvents(): void {
       resetSearchIgnore();
       return;
     }
+    if (target.closest('[data-alwaysclear]')) {
+      clearAlwaysShowHidden();
+      return;
+    }
     if (target.closest('[data-promptreset]')) {
       resetTranslateRules();
       return;
@@ -7273,6 +7279,11 @@ function wireUiEvents(): void {
     // 搜索的全局过滤规则：边打边存，只影响下一次搜索。
     if (input.dataset.searchignore) {
       editSearchIgnore(input.value);
+      return;
+    }
+    // 「始终显示的隐藏项」：边打边存，停下后重列已显示的目录页。
+    if (input.dataset.alwaysshow) {
+      editAlwaysShowHidden(input.value);
       return;
     }
     // 双击直接编辑的通配规则：边打边存，只影响下一次打开。

@@ -409,6 +409,22 @@ describe('state.json', () => {
     expect((state.serializeState() as Record<string, unknown>).searchIgnore).toBe('*.log\nBUILD/');
   });
 
+  it('始终显示的隐藏项名单跟着 state.json 存回', () => {
+    const base = {
+      version: 1,
+      workspaces: [
+        { id: 'ws_always', name: '隐藏项', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ type: 'pane', page: 'p1' }], pages: [pages[0]] },
+      ],
+    };
+    // 老文件没有这个字段：空串＝没有例外。
+    expect(restore(base)).toBe(true);
+    expect(state.store.alwaysShowHidden).toBe('');
+    // 有名单就用名单：换行统一成 \n，原样写回。
+    expect(restore({ ...base, alwaysShowHidden: '.env*\r\n.SSH' })).toBe(true);
+    expect(state.store.alwaysShowHidden).toBe('.env*\n.SSH');
+    expect((state.serializeState() as Record<string, unknown>).alwaysShowHidden).toBe('.env*\n.SSH');
+  });
+
   it('reads the icon palette, falling back to the default', () => {
     const base = {
       version: 1,

@@ -352,7 +352,7 @@ async function listDir(dir: string, req: string): Promise<Entry[]> {
     kidWait = wait;
     // 后端 show_hidden=false 会把点开头的一律剔掉，补全就永远打不到 `.config` 这类目录，
     // 所以这里总是要全量；露不露给候选由 dotEntryVisible 按当前这一段决定。
-    void ipc.listDir(dir, true, req).catch(() => finish());
+    void ipc.listDir(dir, true, '', req).catch(() => finish());
   });
 }
 
@@ -638,7 +638,7 @@ async function startDeep(): Promise<void> {
   render();
   void subscribeStreams().then(() => {
     if (view.deep?.req !== req) return;
-    void ipc.search(root, raw, store.showHidden, searchRules(false), req).catch(() => {
+    void ipc.search(root, raw, store.showHidden, store.alwaysShowHidden, searchRules(false), req).catch(() => {
       if (view.deep?.req === req) view.deep.running = false;
       render();
     });

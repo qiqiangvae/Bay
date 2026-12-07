@@ -165,8 +165,8 @@ export const ipc = {
   folderHandler: () => invoke<{ bundle: string; isBay: boolean }>('folder_handler'),
   /** 外部打开请求：Finder「打开方式」/ 拖到图标 / 命令行送来的路径；取一次就清空。 */
   openPaths: () => invoke<string[]>('take_open_paths'),
-  listDir: (path: string, showHidden: boolean, requestId: string) =>
-    invoke<void>('list_dir', { path, showHidden, requestId }),
+  listDir: (path: string, showHidden: boolean, alwaysShow: string, requestId: string) =>
+    invoke<void>('list_dir', { path, showHidden, alwaysShow, requestId }),
   cancelListing: (requestId: string) => invoke<void>('cancel', { requestId }),
   /** 应用内更新：下到「下载」并核 sha256，收尾走 `update:end`；取消复用 cancelListing。 */
   updateDownload: (args: { url: string; name: string; sha256: string; total: number; requestId: string }) =>
@@ -181,8 +181,8 @@ export const ipc = {
   systemLanguage: () => invoke<string>('system_language'),
   /** 界面语言换到 Rust：后端文案与原生菜单跟着换。 */
   setUiLanguage: (lang: string) => invoke<void>('set_ui_language', { lang }),
-  search: (path: string, query: string, showHidden: boolean, rules: string, requestId: string) =>
-    invoke<void>('search', { path, query, showHidden, rules, requestId }),
+  search: (path: string, query: string, showHidden: boolean, alwaysShow: string, rules: string, requestId: string) =>
+    invoke<void>('search', { path, query, showHidden, alwaysShow, rules, requestId }),
   watch: (path: string) => invoke<void>('watch', { path }),
   unwatch: (path: string) => invoke<void>('unwatch', { path }),
   fsOp: (op: OpRequest) => invoke<{ opId: string }>('fs_op', { op }),

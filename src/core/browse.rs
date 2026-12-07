@@ -92,7 +92,61 @@ fn born_ms(meta: &fs::Metadata) -> i64 {
         .unwrap_or(0)
 }
 
-fn build_entry(path: &Path, show_hidden: bool) -> Option<Entry> {
+/// 「始终显示的隐藏项」名单：一行一条，按条目名匹配、不区分大小写，`*` 与 `?` 是通配。
+/// 一次解析给整批条目共用；空行与 `#` 注释忽略，空名单不放行任何东西。
+struct HiddenAllow {
+    patterns: Vec<Vec<char>>,
+}
+
+impl HiddenAllow {
+    fn parse(rules: &str) -> Self {
+        let patterns = rules
+            .lines()
+            .map(str::trim)
+            .filter(|line| !line.is_empty() && !line.starts_with('#'))
+            .map(|line| line.to_lowercase().chars().collect())
+            .collect();
+        Self { patterns }
+    }
+
+    fn allows(&self, name: &str) -> bool {
+        if self.patterns.is_empty() {
+            return false;
+        }
+        let name: Vec<char> = name.to_lowercase().chars().collect();
+        self.patterns
+            .iter()
+            .any(|pattern| wildcard_match(pattern, &name))
+    }
+}
+
+/// `*` 匹配任意串（含空）、`?` 匹配单个字符；两边都已小写化，这里只管形状。
+fn wildcard_match(pattern: &[char], name: &[char]) -> bool {
+    let (mut p, mut n) = (0usize, 0usize);
+    let (mut star, mut resume) = (None, 0usize);
+    while n < name.len() {
+        if p < pattern.len() && (pattern[p] == '?' || pattern[p] == name[n]) {
+            p += 1;
+            n += 1;
+        } else if p < pattern.len() && pattern[p] == '*' {
+            star = Some(p);
+            p += 1;
+            resume = n;
+        } else if let Some(at) = star {
+            p = at + 1;
+            resume += 1;
+            n = resume;
+        } else {
+            return false;
+        }
+    }
+    while p < pattern.len() && pattern[p] == '*' {
+        p += 1;
+    }
+    p == pattern.len()
+}
+
+fn build_entry(path: &Path, show_hidden: bool, allow: &HiddenAllow) -> Option<Entry> {
     let name = pathutil::file_name_of(path)?;
     let link_meta = fs::symlink_metadata(path).ok()?;
     let (kind, size, mtime_meta, symlink_target, is_dir, target_is_dir) =
@@ -121,7 +175,7 @@ fn build_entry(path: &Path, show_hidden: bool) -> Option<Entry> {
             )
         };
     let is_hidden = pathutil::is_hidden_name(&name) || link_meta.st_flags() & UF_HIDDEN != 0;
-    if !show_hidden && is_hidden {
+    if is_hidden && !show_hidden && !allow.allows(&name) {
         return None;
     }
     let readonly = link_meta.permissions().readonly();
@@ -159,10 +213,12 @@ fn build_entry(path: &Path, show_hidden: bool) -> Option<Entry> {
     })
 }
 
-/// 单目录枚举，隐藏过滤在这里做；排序由前端负责。每 256 条回调一批，按 cancel 提前收尾。
+/// 单目录枚举，隐藏过滤在这里做；`always_show` 是「始终显示的隐藏项」名单，与搜索共用同一份判定。
+/// 排序由前端负责。每 256 条回调一批，按 cancel 提前收尾。
 pub fn read_entries(
     dir: &str,
     show_hidden: bool,
+    always_show: &str,
     cancel: &std::sync::atomic::AtomicBool,
     mut on_chunk: impl FnMut(Vec<Entry>),
 ) -> Result<usize, FsError> {
@@ -175,6 +231,7 @@ pub fn read_entries(
             Some(dir),
         ));
     }
+    let allow = HiddenAllow::parse(always_show);
     let rd = fs::read_dir(dir_path).map_err(|e| FsError::from_io(&e, Some(dir)))?;
     let started = std::time::Instant::now();
     let mut total = 0usize;
@@ -193,7 +250,7 @@ pub fn read_entries(
             skipped += 1;
             continue;
         };
-        if let Some(entry) = build_entry(&item.path(), show_hidden) {
+        if let Some(entry) = build_entry(&item.path(), show_hidden, &allow) {
             total += 1;
             batch.push(entry);
         }
@@ -242,7 +299,8 @@ pub struct SearchReport {
 }
 
 /// 递归搜索文件名。遍历交给 `ignore`（取消 = `filter_entry` 剪枝），命中判定与 `Entry` 语义仍走 `build_entry`。
-/// `rules` 是全局过滤规则（gitignore 语法）：命中目录就不进去，命中文件就不进结果。
+/// `always_show` 是「始终显示的隐藏项」名单，与列表同一份判定；`rules` 是全局过滤规则（gitignore 语法）：
+/// 命中目录就不进去，命中文件就不进结果。
 ///
 /// 被剪掉的目录自身不会被 `Walk` 吐出来，所以先记下它们的路径，遍历结束后补一次命中判断：
 /// 用户搜的就是 `node_modules` 这个名字时，那条目录仍应出现在结果里。
@@ -250,6 +308,7 @@ pub fn search_entries(
     dir: &str,
     query: &str,
     show_hidden: bool,
+    always_show: &str,
     rules: &str,
     cancel: Arc<AtomicBool>,
     mut on_chunk: impl FnMut(Vec<Entry>),
@@ -263,6 +322,7 @@ pub fn search_entries(
             Some(dir),
         ));
     }
+    let allow = HiddenAllow::parse(always_show);
     let needle = query.trim().to_lowercase();
     let ignore = build_ignore(root, rules);
     let dir_ignore = ignore.clone();
@@ -317,7 +377,7 @@ pub fn search_entries(
         if !item.file_name().to_string_lossy().to_lowercase().contains(&needle) {
             continue;
         }
-        let Some(entry) = build_entry(item.path(), show_hidden) else {
+        let Some(entry) = build_entry(item.path(), show_hidden, &allow) else {
             continue;
         };
         total += 1;
@@ -346,7 +406,7 @@ pub fn search_entries(
         if !name.to_lowercase().contains(&needle) {
             continue;
         }
-        let Some(entry) = build_entry(&path, show_hidden) else {
+        let Some(entry) = build_entry(&path, show_hidden, &allow) else {
             continue;
         };
         total += 1;
@@ -378,7 +438,7 @@ mod tests {
 
         let cancel = std::sync::atomic::AtomicBool::new(false);
         let mut names = Vec::new();
-        let total = read_entries(root.to_str().unwrap(), false, &cancel, |batch| {
+        let total = read_entries(root.to_str().unwrap(), false, "", &cancel, |batch| {
             names.extend(batch.into_iter().map(|e| e.name));
         })
         .unwrap();
@@ -387,11 +447,45 @@ mod tests {
         assert!(names.contains(&"a.txt".to_string()));
 
         let mut all = Vec::new();
-        read_entries(root.to_str().unwrap(), true, &cancel, |batch| {
+        read_entries(root.to_str().unwrap(), true, "", &cancel, |batch| {
             all.extend(batch.into_iter().map(|e| e.name));
         })
         .unwrap();
         assert!(all.contains(&".secret".to_string()));
+    }
+
+    /// 名单只放行命中的隐藏项：大小写不敏感、`*` 与 `?` 通配，没命中的仍然过滤。
+    #[test]
+    fn always_show_reveals_matching_hidden_entries() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        File::create(root.join(".env")).unwrap();
+        File::create(root.join(".env.local")).unwrap();
+        File::create(root.join(".secret")).unwrap();
+        File::create(root.join("plain.txt")).unwrap();
+
+        let cancel = std::sync::atomic::AtomicBool::new(false);
+        let mut entries = Vec::new();
+        read_entries(root.to_str().unwrap(), false, ".ENV*\n?secret", &cancel, |b| {
+            entries.extend(b)
+        })
+        .unwrap();
+
+        let mut names: Vec<&str> = entries.iter().map(|e| e.name.as_str()).collect();
+        names.sort_unstable();
+        assert_eq!(names, vec![".env", ".env.local", ".secret", "plain.txt"]);
+        assert!(entries
+            .iter()
+            .filter(|e| e.name.starts_with('.'))
+            .all(|e| e.is_hidden));
+    }
+
+    #[test]
+    fn hidden_allow_ignores_comments_and_blank_lines() {
+        let allow = HiddenAllow::parse("\n# 注释\n  .SSH  \n\n");
+        assert!(allow.allows(".ssh"));
+        assert!(!allow.allows(".git"));
+        assert!(!HiddenAllow::parse("").allows(".ssh"));
     }
 
     #[test]
@@ -403,7 +497,7 @@ mod tests {
 
         let cancel = std::sync::atomic::AtomicBool::new(false);
         let mut entries = Vec::new();
-        read_entries(root.to_str().unwrap(), false, &cancel, |b| {
+        read_entries(root.to_str().unwrap(), false, "", &cancel, |b| {
             entries.extend(b)
         })
         .unwrap();
@@ -427,7 +521,7 @@ mod tests {
 
         let cancel = std::sync::atomic::AtomicBool::new(false);
         let mut entries = Vec::new();
-        read_entries(root.to_str().unwrap(), false, &cancel, |b| {
+        read_entries(root.to_str().unwrap(), false, "", &cancel, |b| {
             entries.extend(b)
         })
         .unwrap();
@@ -449,7 +543,7 @@ mod tests {
 
         let cancel = std::sync::atomic::AtomicBool::new(false);
         let mut json = String::new();
-        read_entries(tmp.path().to_str().unwrap(), false, &cancel, |batch| {
+        read_entries(tmp.path().to_str().unwrap(), false, "", &cancel, |batch| {
             json = serde_json::to_string(&batch).unwrap();
         })
         .unwrap();
@@ -465,17 +559,27 @@ mod tests {
     #[test]
     fn missing_dir_maps_to_not_found() {
         let cancel = std::sync::atomic::AtomicBool::new(false);
-        let err = read_entries("/definitely/not/here", false, &cancel, |_| {}).unwrap_err();
+        let err = read_entries("/definitely/not/here", false, "", &cancel, |_| {}).unwrap_err();
         assert_eq!(err.code, ErrorCode::NotFound);
     }
 
     fn search_names(root: &std::path::Path, query: &str, rules: &str) -> (Vec<String>, usize) {
+        search_names_with(root, query, "", rules)
+    }
+
+    fn search_names_with(
+        root: &std::path::Path,
+        query: &str,
+        always_show: &str,
+        rules: &str,
+    ) -> (Vec<String>, usize) {
         let cancel = Arc::new(AtomicBool::new(false));
         let mut names = Vec::new();
         let report = search_entries(
             root.to_str().unwrap(),
             query,
             false,
+            always_show,
             rules,
             cancel,
             |batch| {
@@ -507,6 +611,22 @@ mod tests {
         // 剪枝后不再进入依赖目录，也不进入点目录。
         assert!(!names.contains(&"state.js".to_string()));
         assert_eq!(skipped, 2);
+    }
+
+    /// 搜索与列表共用名单：被名单放行的隐藏文件能搜到，没放行的仍然不出现。
+    #[test]
+    fn always_show_applies_to_search() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        File::create(root.join(".env")).unwrap();
+        File::create(root.join(".secret")).unwrap();
+
+        let (names, _) = search_names(root, "e", "");
+        assert!(names.is_empty());
+
+        let (names, _) = search_names_with(root, "e", ".env", "");
+        assert!(names.contains(&".env".to_string()));
+        assert!(!names.contains(&".secret".to_string()));
     }
 
     #[test]
