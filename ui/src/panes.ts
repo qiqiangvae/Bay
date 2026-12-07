@@ -22,6 +22,7 @@ import {
 } from './list';
 import { columnDirs, columnsHTML, ensureColumns } from './columns';
 import { docPaneHTML } from './doc';
+import { hostsPaneHTML, hostsTools, paintHosts } from './hosts';
 import { settingsPaneHTML } from './settings';
 import { welcomePaneHTML } from './welcome';
 import { maximizedPane, paneChromeHTML, paneGripHTML } from './panehead';
@@ -142,6 +143,7 @@ function paneHTML(page: Page): string {
     return resultPaneHTML(page.id, sub?.title ?? page.title ?? '', sub?.path ?? '', paneChromeHTML(page.id));
   }
   if (page.kind === 'editor' || page.kind === 'scratch') return editorPaneHTML(page);
+  if (page.kind === 'hosts') return hostsPaneHTML(page);
   if (page.kind === 'doc') return docPaneHTML(page);
   const w = ws();
   const search = viewOf(page.id).search;
@@ -242,6 +244,10 @@ export function renderPanes(): void {
     }
     if (page?.kind === 'editor' || page?.kind === 'scratch') {
       paintEditor(id);
+      continue;
+    }
+    if (page?.kind === 'hosts') {
+      paintHosts(id);
       continue;
     }
     if (!isDirPage(page)) continue;
@@ -568,6 +574,7 @@ export function paintToolbar(
     // Agent 页的刷新键跟原来面板头一样：对话里一条都没有时灰着。
     agentEmpty: page.kind === 'agent' ? conversationOf(page.id).items.length === 0 : false,
     editorTools,
+    hosts: page.kind === 'hosts' ? hostsTools(page.id) : undefined,
     empty: page.kind === 'dir' && view.entries.length === 0,
   });
   if (html === lastToolbarHTML && el.childElementCount > 0) return;

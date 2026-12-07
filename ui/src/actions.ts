@@ -6,7 +6,7 @@ import { SORT_LABEL, store } from './state';
 import { scratchMarkdown, scratchMeta } from './scratch';
 import { isFormattable, isJsonName, isMarkdownName } from './textfile';
 import { TOOLBAR_ITEMS, toolbarLayoutFor, toolbarScopeOf, type ToolbarEnv } from './toolbarlayout';
-import type { EditorMode, Page, PageKind, ScratchType, ThemeMode } from './types';
+import type { EditorMode, HostsView, Page, PageKind, ScratchType, ThemeMode } from './types';
 
 /**
  * 动作表：窗口工具栏与右键菜单共用的一份定义——动作长什么样（文案、快捷键、勾选）、什么时候可用。
@@ -342,7 +342,7 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     enabled: (c) => onDir(c) && c.sel > 0,
   },
   pinPath: { icon: () => I.pin, label: () => t('固定到侧边栏'), enabled: (c) => onDir(c) && oneSelected(c) && c.leadIsDir },
-  pinPage: { icon: () => I.pin, label: () => t('固定到侧边栏'), enabled: (c) => !c.page.pinned },
+  pinPage: { icon: () => I.pin, label: () => t('固定到侧边栏'), enabled: (c) => !c.page.pinned && (c.page.kind === 'dir' || c.page.kind === 'editor') },
   // 行菜单固定的是右键那一条：文件夹固定成目录页，文本文件固定成它自己的编辑器；路径已被固定过就不重复给。
   pinLead: {
     icon: () => I.pin,
@@ -468,6 +468,8 @@ export type ToolbarCtx = ActionCtx & {
   agentEmpty: boolean;
   /** 焦点面板是编辑页且读得进来：工具栏给这一页配的编辑工具；还在读 / 读不进来时没有这一组。 */
   editorTools?: { mode: EditorMode; dirty: boolean; outline: boolean; scratchType?: ScratchType };
+  /** 焦点面板是 Hosts 页：应用、列表 / 源码、系统内容这组键读它。 */
+  hosts?: { loaded: boolean; pending: boolean; view: HostsView; system: boolean; applying: boolean };
   /** 废纸篓页当前是空的：清空那枚按钮据此置灰（它不看选中项，只看有没有东西可清）。 */
   empty: boolean;
 };
@@ -492,6 +494,8 @@ const PAGE_IDENTITY: Record<
   editor: (page) => ({ icon: I.doc, label: baseName(page.path) }),
   // 便签认「便签」不认正文：名字固定，类型是它自己的属性。
   scratch: () => ({ icon: I.sticky, label: t('便签') }),
+  // Hosts 是工具名的专名，不翻译；图标是四角节点连到中心。
+  hosts: () => ({ icon: I.hosts, label: 'Hosts' }),
   welcome: () => ({ icon: I.compass, label: t('欢迎页') }),
 };
 
@@ -526,6 +530,7 @@ function toolbarEnv(c: ToolbarCtx): ToolbarEnv {
         : page.kind === 'scratch'
           ? scratchMeta(scratchType).format !== null
           : false,
+    hosts: c.hosts,
   };
 }
 
@@ -629,6 +634,27 @@ function toolbarItemHTML(id: string, c: ToolbarCtx): string {
       return `<button class="wt"${retireAttrs(id)} data-wact="scratch-save" aria-label="${esc(t('存为文件'))}" data-tip="${esc(t('存为文件'))}">${I.down}</button>`;
     case 'scratch-fresh':
       return `<button class="wt"${retireAttrs(id)} data-wact="scratch-fresh" aria-label="${esc(t('换一张新便签'))}" data-tip="${esc(t('换一张新便签'))}">${I.filePlus}</button>`;
+
+    // Hosts：应用 / 刷新 / 列表・源码 / 系统内容。应用键在有待应用改动时才亮。
+    case 'hosts-apply': {
+      const h = c.hosts;
+      const pending = Boolean(h?.loaded && h.pending && !h.applying);
+      const tip = pending ? t('应用启用的分组到 /etc/hosts') : t('没有待应用的改动');
+      return `<button class="wt${pending ? ' hot' : ''}"${retireAttrs(id)} data-wact="hosts-apply" aria-label="${esc(tip)}" data-tip="${esc(tip)}"${pending ? '' : ' disabled'}>${I.save}</button>`;
+    }
+    case 'hosts-refresh':
+      return `<button class="wt"${retireAttrs(id)} data-wact="hosts-refresh" aria-label="${esc(t('刷新'))}" data-tip="${esc(t('刷新'))}">${I.rotate}</button>`;
+    case 'hosts-viewSeg': {
+      const view = c.hosts?.view ?? 'list';
+      const viewButton = (value: HostsView, icon: string, label: string): string =>
+        `<button data-wact="hosts-view" data-hview="${value}" class="${view === value ? 'on' : ''}" aria-label="${esc(label)}" data-tip="${esc(label)}" aria-pressed="${view === value}">${icon}</button>`;
+      return `<div class="seg inbar" role="group" aria-label="${esc(t('Hosts 编辑方式'))}"${retireAttrs(id)}>${viewButton('list', I.list, t('列表'))}${viewButton('source', I.editor, t('源码'))}</div>`;
+    }
+    case 'hosts-system': {
+      const on = Boolean(c.hosts?.system);
+      const tip = on ? t('返回分组') : t('系统内容');
+      return `<button class="wt"${retireAttrs(id)} data-wact="hosts-system" aria-label="${esc(tip)}" data-tip="${esc(tip)}" aria-pressed="${on}">${I.lock}</button>`;
+    }
 
     // 其它页的专属键。
     case 'agentnew': {

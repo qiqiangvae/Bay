@@ -77,6 +77,16 @@ impl AppState {
     pub fn scratch_file(&self) -> PathBuf {
         self.data_dir().join("scratch.json")
     }
+
+    /// Hosts 工具箱：分组定义与上一次应用写进系统的块。独立成一份，不跟布局 / 设置混。
+    pub fn hosts_file(&self) -> PathBuf {
+        self.data_dir().join("hosts.json")
+    }
+
+    /// Hosts 每次应用前的原文件备份；只留最近若干份。
+    pub fn hosts_backup_dir(&self) -> PathBuf {
+        self.data_dir().join("hosts-backups")
+    }
 }
 
 fn state_dir(home: &str) -> PathBuf {

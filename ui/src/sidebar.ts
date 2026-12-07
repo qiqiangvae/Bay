@@ -7,6 +7,8 @@ import { t } from './i18n';
 import * as L from './layout';
 import { NEW_GROUP_MODE_LABEL, hooks, isDark, store, viewOf, ws, type StagedRef } from './state';
 import { hideTipIfStale } from './tip';
+import { hostsStatusLine } from './hosts';
+import { toolboxDirty, toolboxOpen } from './toolbox';
 import type { Page, VolumeInfo } from './types';
 import { COLOR_HEX, groupColor, groupCount, groupIndexOf, groupOrder, paneCount, shellPageName } from './workspace';
 
@@ -269,7 +271,11 @@ export function renderSidebar(): void {
   const darkTip = darkLabel(dark, store.theme);
   const chromeTip = store.hideChrome ? t('显示工具栏与状态栏') : t('隐藏工具栏与状态栏');
   const here = (kind: Page['kind']) => (w.pages.find((p) => p.id === w.focused)?.kind === kind ? ' on' : '');
+  const toolboxTip = t('工具箱');
+  // 工具箱入口单独占底栏左端；右端那撮窗口控件的位置与顺序都不动。
+  const toolboxButton = `<button class="space-gear toolbox-btn${toolboxOpen() ? ' on' : ''}" data-act="toolbox" aria-label="${esc(toolboxTip)}" data-tip="${esc(toolboxTip)}" aria-expanded="${toolboxOpen()}">${I.toolbox}${toolboxDirty() ? '<span class="toolbox-dot"></span>' : ''}</button>`;
   wsswitch.innerHTML =
+    `<span class="ws-side toolbox-side">${toolboxButton}</span>` +
     `<span class="ws-side gear-side">` +
     // 外观：主键切明暗（图标显示当前档）。窗口级动作，设置页也保留。
     `<span class="ws-tools"><button class="space-gear" data-wact="toggleDark" aria-label="${esc(darkTip)}" data-tip="${esc(darkTip)}">${darkIcon(dark, store.theme)}</button></span>` +
@@ -434,6 +440,13 @@ export function renderStatus(running: RunningOp | null, handing: string | null =
     el.innerHTML =
       `<span class="identity">${pageIcon(page)}${esc(shellPageName(page))}</span>` +
       `<span class="ed-line"${tone ? ` data-tone="${tone}"` : ''}>${esc(hooks.editorLine(page.id))}</span>` +
+      `<span class="right"><span>${esc(w.name)}</span><span>${paneText}</span></span>`;
+    return;
+  }
+  if (page.kind === 'hosts') {
+    el.innerHTML =
+      `<span class="identity">${pageIcon(page)}${esc(shellPageName(page))}</span>` +
+      `<span class="ed-line">${esc(hostsStatusLine())}</span>` +
       `<span class="right"><span>${esc(w.name)}</span><span>${paneText}</span></span>`;
     return;
   }

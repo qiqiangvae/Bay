@@ -267,11 +267,14 @@ describe('工作区切换点', () => {
     state.store.wsIndex = 0;
   }
 
-  it('底栏只留一撮窗口控件，工作区色点不再放在这里', () => {
+  it('底栏左端是工具箱、右端一撮窗口控件，工作区色点不再放在这里', () => {
     twoWorkspaces();
     sidebar.renderSidebar();
     const html = switchHTML();
-    expect(html).toMatch(/^<span class="ws-side gear-side">/);
+    // 工具箱单独占左端；右端仍是原来那撮窗口控件。
+    expect(html).toMatch(/^<span class="ws-side toolbox-side">/);
+    expect(html).toContain('data-act="toolbox"');
+    expect(html).toContain('<span class="ws-side gear-side">');
     expect(html).not.toContain('space-dot');
     expect(html).not.toContain('ws-dots');
   });

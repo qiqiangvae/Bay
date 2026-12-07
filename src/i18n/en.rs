@@ -126,4 +126,10 @@ pub const EN: &[(&str, &str)] = &[
     ("只能删除废纸篓里的项目：{path}", "Only items in the Trash can be deleted: {path}"),
     // app/commands.rs · 废纸篓
     ("读取废纸篓失败：{err}", "Couldn't read the Trash: {err}"),
+    // core/hosts.rs
+    ("读取 /etc/hosts 失败：{err}", "Couldn't read /etc/hosts: {err}"),
+    ("写入 /etc/hosts 失败：{detail}", "Couldn't write /etc/hosts: {detail}"),
+    ("Hosts 分组内容超过上限", "Hosts groups are over the size limit"),
+    ("检测到多个 Bay 管理块", "Multiple Bay host blocks found"),
+    ("Bay 管理块缺少结束标记", "The Bay host block is missing its end marker"),
 ];

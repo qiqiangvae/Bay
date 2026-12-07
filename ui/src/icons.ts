@@ -68,6 +68,12 @@ const LINE = {
   table: G('<rect x="2" y="3.2" width="12" height="9.6" rx="1.6"/><path d="M2 6.4h12M7.2 6.4v6.4"/>'),
   /** 便签：一张折角的便条，与编辑页的「纸 + 笔」区分开。 */
   sticky: G('<path d="M3.2 2.6h9.6v6.6l-2.9 2.6H3.2z"/><path d="M12.8 9.2H9.9v3"/>'),
+  /** 工具箱：带提手的工具盒，底栏左下角那枚入口。 */
+  toolbox: G('<path d="M2.4 6.3h11.2v6.2a1.1 1.1 0 0 1-1.1 1.1H3.5a1.1 1.1 0 0 1-1.1-1.1z"/><path d="M5.9 6.3V4.6a1.1 1.1 0 0 1 1.1-1.1h1.9a1.1 1.1 0 0 1 1.1 1.1v1.7"/><path d="M2.4 9.3h11.2M6.6 9.3v1.4M9.4 9.3v1.4"/>'),
+  /** Hosts：四角节点连到中心，和「网络」位置那枚地球区分开。 */
+  hosts: G('<circle cx="8" cy="8" r="1.5"/><circle cx="3" cy="3.3" r="1.3"/><circle cx="13" cy="3.3" r="1.3"/><circle cx="3" cy="12.7" r="1.3"/><circle cx="13" cy="12.7" r="1.3"/><path d="M4.1 4.4 6.8 6.8M11.9 4.4 9.2 6.8M4.1 11.6 6.8 9.2M11.9 11.6 9.2 9.2"/>'),
+  /** 系统内容：只读展示，用一把小锁和可编辑的分组区分开。 */
+  lock: G('<rect x="3.2" y="7" width="9.6" height="6.6" rx="1.4"/><path d="M5.3 7V5.4a2.7 2.7 0 0 1 5.4 0V7"/><circle cx="8" cy="10.2" r=".7" fill="currentColor" stroke="none"/>'),
   /** 会话：带两行字的对话框，与 Agent 的星芒分开。 */
   convo: G('<path d="M3.4 3.2h9.2a1.5 1.5 0 0 1 1.5 1.5v4.6a1.5 1.5 0 0 1-1.5 1.5H7.9L4.7 13.2v-2.4H3.4a1.5 1.5 0 0 1-1.5-1.5V4.7a1.5 1.5 0 0 1 1.5-1.5Z"/><path d="M4.9 5.9h6.2M4.9 8.1h4"/>'),
   info: G('<circle cx="8" cy="8" r="5.4"/><circle cx="8" cy="5.4" r=".75" fill="currentColor" stroke="none"/><path d="M8 7.4v3.6"/>'),
@@ -208,13 +214,14 @@ export const COLOR_ROLES: [string, IconKey[]][] = [
     'copyName', 'copyPath', 'filter', 'reveal', 'openTab', 'viewChoice', 'sortName', 'sortMtime', 'sortCtime',
     'sortSize', 'sortKind', 'sortExt', 'sortAsc', 'sortDesc', 'zoomIn', 'zoomOut', 'zoomReset', 'link',
     'pencil', 'undo', 'image', 'table',
+    'toolbox',
   ]],
   ['create', ['folderPlus', 'filePlus', 'plus']],
   ['danger', ['trash', 'close', 'x', 'pinOff']],
   ['warn', ['folder']],
-  ['space', ['cloud', 'globe', 'home', 'apps']],
+  ['space', ['cloud', 'globe', 'home', 'apps', 'hosts']],
   // 收起/展开、关标签这类纯导航：不抢颜色，跟文字同色。
-  ['ink', ['chevD', 'closeTab']],
+  ['ink', ['chevD', 'closeTab', 'lock']],
 ];
 
 /**

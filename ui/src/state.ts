@@ -489,6 +489,10 @@ export const hooks = {
   columnsChanged: () => {},
   /** 某份文档的内容变了（查到新的 Release 说明）：显示着它的文档面板要重画正文。 */
   docChanged: (_doc: string) => {},
+  /** Hosts 页的结构 / 状态变了：侧栏、面板、工具栏与状态区一起重画。 */
+  hostsChanged: () => {},
+  /** Hosts 页只在正文里改了几个字：面板里的编辑区不动，只刷工具栏 / 侧栏 / 状态区。 */
+  hostsStatusChanged: () => {},
   /** 界面语言换了：静态 HTML 的文案、原生菜单勾选缓存要跟着重来。 */
   localeChanged: () => {},
   /** 这枚固定标签正在就地改名：返回输入框里的原文，不在改名时返回 undefined（侧栏据此把输入框画回去）。 */
@@ -872,7 +876,7 @@ export function scheduleSave(): void {
 /** 非目录页读回时的空壳：只有身份，没有路径与历史。 */
 function shellPage(
   id: string,
-  kind: 'settings' | 'sessions' | 'agent' | 'translation' | 'welcome' | 'doc' | 'scratch',
+  kind: 'settings' | 'sessions' | 'agent' | 'translation' | 'welcome' | 'doc' | 'scratch' | 'hosts',
   pinned: boolean,
 ): Page {
   return { id, kind, path: '', pinned, pinPath: '', pinName: undefined, hist: [], idx: 0, mode: 'list', sort: { key: 'name', dir: 1 } };
@@ -903,6 +907,8 @@ function parsePage(raw: unknown, home: string): Page | null {
   if (value.kind === 'doc') {
     return { ...shellPage(id, 'doc', pinned), doc: value.doc === 'changelog' ? 'changelog' : 'help' };
   }
+  // Hosts 页全应用一张，不可固定；读回来就是空壳，分组数据在 hosts.json。
+  if (value.kind === 'hosts') return shellPage(id, 'hosts', false);
   // 编辑页：路径读不回来就当这个标签不存在——它没法退化成目录页。
   // 固定的那些连同固定路径与固定名称一起读回；固定路径缺了按它打开的文件补（同目录页的旧数据）。
   if (value.kind === 'editor') {
