@@ -335,11 +335,11 @@ html.pane-dragging, html.pane-dragging * { cursor: grabbing; }
 .page-item { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: 8px; font-size: 13px; color: var(--text); min-width: 0; position: relative; }
 .page-item:hover { background: var(--hover); }
 /* 面板区颜色只落成行底色；选中再把底色升一档、左缘加一条组色边，不整行反白 */
-.page-item[data-gc="blue"], .rgroup[data-gc="blue"] { --tint: var(--tint-blue); --sel: var(--sel-blue); --bar: var(--bar-blue); }
-.page-item[data-gc="purple"], .rgroup[data-gc="purple"] { --tint: var(--tint-purple); --sel: var(--sel-purple); --bar: var(--bar-purple); }
-.page-item[data-gc="orange"], .rgroup[data-gc="orange"] { --tint: var(--tint-orange); --sel: var(--sel-orange); --bar: var(--bar-orange); }
-.page-item[data-gc="green"], .rgroup[data-gc="green"] { --tint: var(--tint-green); --sel: var(--sel-green); --bar: var(--bar-green); }
-.page-item[data-gc="pink"], .rgroup[data-gc="pink"] { --tint: var(--tint-pink); --sel: var(--sel-pink); --bar: var(--bar-pink); }
+.page-item[data-gc="blue"], .rgroup[data-gc="blue"] { --tint: var(--tint-blue); --sel: var(--sel-blue); --bar: var(--bar-blue); --selstrong: var(--selstrong-blue, var(--sel)); }
+.page-item[data-gc="purple"], .rgroup[data-gc="purple"] { --tint: var(--tint-purple); --sel: var(--sel-purple); --bar: var(--bar-purple); --selstrong: var(--selstrong-purple, var(--sel)); }
+.page-item[data-gc="orange"], .rgroup[data-gc="orange"] { --tint: var(--tint-orange); --sel: var(--sel-orange); --bar: var(--bar-orange); --selstrong: var(--selstrong-orange, var(--sel)); }
+.page-item[data-gc="green"], .rgroup[data-gc="green"] { --tint: var(--tint-green); --sel: var(--sel-green); --bar: var(--bar-green); --selstrong: var(--selstrong-green, var(--sel)); }
+.page-item[data-gc="pink"], .rgroup[data-gc="pink"] { --tint: var(--tint-pink); --sel: var(--sel-pink); --bar: var(--bar-pink); --selstrong: var(--selstrong-pink, var(--sel)); }
 .page-item[data-gc] { background-color: var(--tint); }
 .page-item[data-gc]:hover { background-image: linear-gradient(var(--hover), var(--hover)); }
 /* 选中的标签：底色升一档，左缘一条满高、随标签圆角弯的组色边（inset shadow 不占位、不挤文字） */
@@ -1908,6 +1908,13 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   --glass-blur-lg: blur(42px) saturate(180%);
   --head-line: rgba(0, 0, 0, 0.14);
   --pane-line: rgba(0, 0, 0, 0.16);
+  /* 选中标签的组色玻璃面：比 --sel 再浓一档，压在白玻璃面下仍读得出组色。
+     只给玻璃皮肤用，其它皮肤没有这几个令牌，--selstrong 回落到 --sel。 */
+  --selstrong-blue: rgba(10, 108, 255, 0.22);
+  --selstrong-purple: rgba(191, 90, 242, 0.24);
+  --selstrong-orange: rgba(255, 159, 10, 0.24);
+  --selstrong-green: rgba(48, 209, 88, 0.22);
+  --selstrong-pink: rgba(255, 55, 95, 0.20);
 }
 :root[data-skin="glass"][data-theme="dark"] {
   /* 亮壁纸下这两档原来差 1.85 倍：chrome 被透成中灰（实测 128），面板又叠一层深色掉到 69。
@@ -1919,6 +1926,11 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   --glass-lift: rgba(58, 58, 64, 0.92);
   --head-line: rgba(255, 255, 255, 0.16);
   --pane-line: rgba(255, 255, 255, 0.18);
+  --selstrong-blue: rgba(10, 132, 255, 0.28);
+  --selstrong-purple: rgba(191, 90, 242, 0.30);
+  --selstrong-orange: rgba(255, 159, 10, 0.28);
+  --selstrong-green: rgba(48, 209, 88, 0.26);
+  --selstrong-pink: rgba(255, 55, 95, 0.26);
 }
 /* Clear：更透，壁纸颜色会透进文件列表；可读性余量只剩这一档 */
 /* Clear 的 chrome 不跟着 Regular 一起降：这一档的余量本来就只剩「面板合成 70%」，
@@ -1958,6 +1970,117 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   background: var(--glass-chrome);
   backdrop-filter: var(--glass-blur-lg);
   -webkit-backdrop-filter: var(--glass-blur-lg);
+}
+/* 选中标签：一片组色玻璃，面 / 边料 / 镜面沿用工具栏组身。
+   组色由 --selstrong 垫在玻璃面下（比 --sel 浓一档）；左侧 2.5px 色条保留，
+   选中不单靠颜色，Clear 与彩色壁纸下还有第二重信号。
+   不叠 backdrop-filter：侧栏已经滤过一遍，这里只画光影。 */
+:root[data-skin="glass"] .page-item.focused[data-gc]:not(.drop-hot) {
+  background-color: var(--selstrong);
+  background-image:
+    linear-gradient(286deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.28) 12%, rgba(255, 255, 255, 0) 30%),
+    radial-gradient(64px 28px at 12% 4%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 70%),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.3) 52%, rgba(255, 255, 255, 0.22));
+  box-shadow:
+    inset 1px 1px 0 0 rgba(255, 255, 255, 0.95),
+    inset -1px -1px 0 0 rgba(255, 255, 255, 0.45),
+    inset 0 0 0 0.5px var(--bar, var(--accent)),
+    inset 2.5px 0 0 var(--bar, var(--accent)),
+    0 0 0 0.5px rgba(0, 0, 0, 0.12),
+    0 1px 2px -1px rgba(0, 0, 0, 0.14),
+    0 3px 8px -4px rgba(0, 0, 0, 0.22);
+}
+:root[data-skin="glass"] .page-item.focused[data-gc]:not(.drop-hot):hover {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.16)),
+    linear-gradient(286deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.28) 12%, rgba(255, 255, 255, 0) 30%),
+    radial-gradient(64px 28px at 12% 4%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 70%),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.3) 52%, rgba(255, 255, 255, 0.22));
+}
+:root[data-skin="glass"][data-theme="dark"] .page-item.focused[data-gc]:not(.drop-hot) {
+  background-image:
+    linear-gradient(286deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.1) 12%, rgba(255, 255, 255, 0) 30%),
+    radial-gradient(64px 28px at 12% 4%, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 70%),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.055) 52%, rgba(255, 255, 255, 0.03));
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+    inset 0 0 0 1.5px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 0.5px var(--bar, var(--accent)),
+    inset 2.5px 0 0 var(--bar, var(--accent)),
+    0 0 0 0.5px rgba(0, 0, 0, 0.5),
+    0 1px 2px rgba(0, 0, 0, 0.3),
+    0 4px 10px -5px rgba(0, 0, 0, 0.45);
+}
+:root[data-skin="glass"][data-theme="dark"] .page-item.focused[data-gc]:not(.drop-hot) .g { color: #fff; }
+:root[data-skin="glass"][data-theme="dark"] .page-item.focused[data-gc]:not(.drop-hot):hover {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.07)),
+    linear-gradient(286deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.1) 12%, rgba(255, 255, 255, 0) 30%),
+    radial-gradient(64px 28px at 12% 4%, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 70%),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.055) 52%, rgba(255, 255, 255, 0.03));
+}
+/* 窄轨：选中块保持整块组色 + 白图标（32px 里半透明色压不住白图标），
+   在组色上盖一层玻璃：镜面 + 顶缘边料 + 近影。组色语义与展开态一致。 */
+:root[data-skin="glass"] .win.rail .rtile.focused[data-gc] {
+  color: #fff;
+  background-color: var(--bar, var(--accent));
+  background-image:
+    linear-gradient(286deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.12) 12%, rgba(255, 255, 255, 0) 30%),
+    radial-gradient(38px 20px at 14% 4%, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 70%),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.02) 52%, rgba(0, 0, 0, 0.05));
+  box-shadow:
+    inset 1px 1px 0 0 rgba(255, 255, 255, 0.95),
+    inset -1px -1px 0 0 rgba(255, 255, 255, 0.45),
+    inset 0 0 0 0.5px var(--bar, var(--accent)),
+    0 0 0 0.5px rgba(0, 0, 0, 0.12),
+    0 1px 2px -1px rgba(0, 0, 0, 0.14),
+    0 3px 8px -4px rgba(0, 0, 0, 0.22);
+}
+:root[data-skin="glass"][data-theme="dark"] .win.rail .rtile.focused[data-gc] {
+  background-image:
+    linear-gradient(286deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.1) 12%, rgba(255, 255, 255, 0) 30%),
+    radial-gradient(38px 20px at 14% 4%, rgba(255, 255, 255, 0.25), rgba(255, 255, 255, 0) 70%),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.02) 52%, rgba(0, 0, 0, 0.12));
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+    inset 0 0 0 1.5px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 0.5px var(--bar, var(--accent)),
+    0 0 0 0.5px rgba(0, 0, 0, 0.5),
+    0 1px 2px rgba(0, 0, 0, 0.3),
+    0 4px 10px -5px rgba(0, 0, 0, 0.45);
+}
+:root[data-skin="glass"] .win.rail .rtile.focused[data-gc]:hover {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.16)),
+    linear-gradient(286deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.12) 12%, rgba(255, 255, 255, 0) 30%),
+    radial-gradient(38px 20px at 14% 4%, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 70%),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.02) 52%, rgba(0, 0, 0, 0.05));
+}
+:root[data-skin="glass"][data-theme="dark"] .win.rail .rtile.focused[data-gc]:hover {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.07)),
+    linear-gradient(286deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.1) 12%, rgba(255, 255, 255, 0) 30%),
+    radial-gradient(38px 20px at 14% 4%, rgba(255, 255, 255, 0.25), rgba(255, 255, 255, 0) 70%),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.02) 52%, rgba(0, 0, 0, 0.12));
+}
+/* 减少透明度：整块退回实色，与主题其余部分一致。 */
+:root[data-skin="glass"][data-reduce-transparency] .page-item.focused[data-gc] {
+  background-color: var(--sel);
+  background-image: linear-gradient(var(--sel), var(--sel));
+  box-shadow: inset 2.5px 0 0 var(--bar, var(--accent));
+}
+:root[data-skin="glass"][data-reduce-transparency] .page-item.focused[data-gc]:hover {
+  background-image: linear-gradient(var(--hover), var(--hover)), linear-gradient(var(--sel), var(--sel));
+}
+:root[data-skin="glass"][data-reduce-transparency] .win.rail .rtile.focused,
+:root[data-skin="glass"][data-reduce-transparency] .win.rail .rtile.focused[data-gc] {
+  background-color: var(--bar, var(--accent));
+  background-image: none;
+  box-shadow: none;
+  color: #fff;
+}
+:root[data-skin="glass"][data-reduce-transparency] .win.rail .rtile.focused[data-gc]:hover {
+  background-image: linear-gradient(rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.16));
 }
 :root[data-skin="glass"] .main { background: transparent; }
 :root[data-skin="glass"] .wtoolbar {
