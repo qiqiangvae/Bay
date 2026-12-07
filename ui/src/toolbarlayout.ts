@@ -101,7 +101,7 @@ export const TOOLBAR_ITEMS: Record<string, ToolbarItemDef> = {
   // Hosts 页：写入 → 怎么看；系统内容在系统视图下换成返回分组。
   'hosts-apply': { icon: 'save', label: '应用', retire: 0, applies: onHosts },
   'hosts-refresh': { icon: 'rotate', label: '刷新', retire: 1, applies: onHosts },
-  'hosts-viewSeg': { icon: 'viewChoice', label: '列表 / 源码', retire: 2, applies: (e) => onHosts(e) && !e.hosts?.system && !e.hosts?.final },
+  'hosts-viewSeg': { icon: 'viewChoice', label: '列表 / 源码', retire: 2, applies: onHosts },
   'hosts-system': { icon: 'lock', label: '系统内容', retire: 2, applies: onHosts },
   'hosts-final': { icon: 'eye', label: '最终预览', retire: 2, applies: onHosts },
   // 其它页

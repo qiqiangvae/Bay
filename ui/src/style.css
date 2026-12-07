@@ -3004,3 +3004,5 @@ html[data-theme="dark"] .ed-card .art { background: linear-gradient(165deg, #3a3
 .pane.hosts.narrow .hosts-edit-count { display: none; }
 /* 最终预览：分组栏里跟在「系统内容」后面的只读视图。 */
 .hosts-group.final { margin-top: 2px; }
+/* Hosts 工具栏在不适用时只置灰、不换键：系统内容 / 最终预览下列表・源码不可点。 */
+.seg button:disabled { opacity: 0.35; pointer-events: none; }

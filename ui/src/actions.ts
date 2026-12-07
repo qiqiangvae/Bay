@@ -646,18 +646,20 @@ function toolbarItemHTML(id: string, c: ToolbarCtx): string {
       return `<button class="wt"${retireAttrs(id)} data-wact="hosts-refresh" aria-label="${esc(t('刷新'))}" data-tip="${esc(t('刷新'))}">${I.rotate}</button>`;
     case 'hosts-viewSeg': {
       const view = c.hosts?.view ?? 'list';
+      // 工具栏不随视图换键：停在系统内容 / 最终预览时列表 / 源码仍留在原位，只置灰。
+      const locked = Boolean(c.hosts?.system || c.hosts?.final);
       const viewButton = (value: HostsView, icon: string, label: string): string =>
-        `<button data-wact="hosts-view" data-hview="${value}" class="${view === value ? 'on' : ''}" aria-label="${esc(label)}" data-tip="${esc(label)}" aria-pressed="${view === value}">${icon}</button>`;
+        `<button data-wact="hosts-view" data-hview="${value}" class="${view === value ? 'on' : ''}" aria-label="${esc(label)}" data-tip="${esc(label)}" aria-pressed="${view === value}"${locked ? ' disabled' : ''}>${icon}</button>`;
       return `<div class="seg inbar" role="group" aria-label="${esc(t('Hosts 编辑方式'))}"${retireAttrs(id)}>${viewButton('list', I.list, t('列表'))}${viewButton('source', I.editor, t('源码'))}</div>`;
     }
     case 'hosts-system': {
       const on = Boolean(c.hosts?.system);
-      const tip = on ? t('返回分组') : t('系统内容');
+      const tip = t('系统内容');
       return `<button class="wt"${retireAttrs(id)} data-wact="hosts-system" aria-label="${esc(tip)}" data-tip="${esc(tip)}" aria-pressed="${on}">${I.lock}</button>`;
     }
     case 'hosts-final': {
       const on = Boolean(c.hosts?.final);
-      const tip = on ? t('返回分组') : t('最终预览');
+      const tip = t('最终预览');
       return `<button class="wt"${retireAttrs(id)} data-wact="hosts-final" aria-label="${esc(tip)}" data-tip="${esc(tip)}" aria-pressed="${on}">${I.eye}</button>`;
     }
 

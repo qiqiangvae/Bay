@@ -165,10 +165,12 @@ button{font:inherit;color:inherit}
 .tb-act.pri:hover{filter:brightness(1.06)}
 .tb-act.pri kbd{background:rgba(255,255,255,.18);border-color:transparent;color:rgba(255,255,255,.9)}
 .tb-act[disabled]{opacity:.38;pointer-events:none}
+.tb-act[aria-pressed="true"]{background:var(--accent-soft);border-color:transparent;color:var(--accent);font-weight:600}
 .tb-sep{width:.5px;height:17px;background:var(--line);margin:0 4px;flex:none}
 .seg{display:flex;gap:1px;padding:1px;border-radius:7px;background:var(--chip);flex:none}
 .seg button{height:23px;padding:0 9px;border:0;border-radius:6px;background:transparent;color:var(--dim);font-size:11.5px;cursor:default;white-space:nowrap}
 .seg button.on{background:var(--list);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.13)}
+.seg button[disabled]{opacity:.35;pointer-events:none}
 .tb-search{height:27px;flex:none;display:inline-flex;align-items:center;gap:6px;padding:0 9px;border:.5px solid var(--line);background:var(--list);border-radius:6px;color:var(--dim);font-size:11.5px;cursor:default;min-width:150px}
 .tb-search .g{width:14px;height:14px}
 .tb-search kbd{margin-left:auto}
@@ -584,6 +586,7 @@ html[data-theme=dark] .ban-x:hover{background:rgba(0,0,0,.15)}
         <li>启用的分组按左栏顺序拼接；多个分组写同一个域名时，靠前的分组优先。</li>
         <li>「系统内容」是 <code>/etc/hosts</code> 里管理块以外的部分：只读展示，应用时原样保留。</li>
         <li>「最终预览」把启用分组拼出的管理块和系统内容合在一起，只读展示应用后会写入 <code>/etc/hosts</code> 的完整文件。</li>
+        <li>工具栏不随分组 / 只读视图换键：列表 / 源码在系统内容与最终预览下置灰，系统内容 / 最终预览两个键保持原位，按下态表示当前视图；再点一次回到分组。</li>
         <li>面板窄于约 620px 时，左栏分组收成编辑器头上一枚分组下拉，右栏继续编辑；不把两栏挤到都不可用。</li>
       </ul>
     </div>
@@ -1119,13 +1122,15 @@ function renderToolbar() {
 
   const system = selectedId === '__system';
   const final = selectedId === '__final';
+  const locked = system || final;
   left.innerHTML = `
     <button class="tb-act${pending ? ' pri' : ''}" id="applyBtn" title="${pending ? '应用启用的分组到 /etc/hosts' : '没有待应用的改动'}" ${pending ? '' : 'disabled'}>${icon('save')}<span>应用</span><kbd>⌘S</kbd></button>
     <button class="tb-act" id="refreshBtn">${icon('refresh')}<span>刷新</span></button>
     <span class="tb-sep"></span>
-    ${system || final ? '' : `<div class="seg" id="viewSeg"><button data-view="list" class="${view === 'list' ? 'on' : ''}">列表</button><button data-view="source" class="${view === 'source' ? 'on' : ''}">源码</button></div><span class="tb-sep"></span>`}
-    <button class="tb-act" id="systemBtn">${icon('lock')}<span>${system ? '返回分组' : '系统内容'}</span></button>
-    <button class="tb-act" id="finalBtn">${icon('eye')}<span>${final ? '返回分组' : '最终预览'}</span></button>`;
+    <div class="seg" id="viewSeg"><button data-view="list" class="${view === 'list' ? 'on' : ''}"${locked ? ' disabled' : ''}>列表</button><button data-view="source" class="${view === 'source' ? 'on' : ''}"${locked ? ' disabled' : ''}>源码</button></div>
+    <span class="tb-sep"></span>
+    <button class="tb-act" id="systemBtn" aria-pressed="${system}">${icon('lock')}<span>系统内容</span></button>
+    <button class="tb-act" id="finalBtn" aria-pressed="${final}">${icon('eye')}<span>最终预览</span></button>`;
   $('#applyBtn').addEventListener('click', openApply);
   $('#refreshBtn').addEventListener('click', () => toast('已重新读取 /etc/hosts（原型）'));
   $('#systemBtn').addEventListener('click', () => select(system ? lastGroupId : '__system'));
