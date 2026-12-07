@@ -7835,7 +7835,7 @@ function onKeyDown(event: KeyboardEvent): void {
     // Hosts 页的 ⌘S 是「应用」：焦点在列表字段或源码里时也照常走，和编辑页 ⌘S 存盘同一个手势。
     if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's' && input.closest('[data-heditor]')) {
       event.preventDefault();
-      hostsSaveShortcut();
+      void hostsSaveShortcut();
       return;
     }
     // 搜索框里 ↓ / ↵ 直接进第一条结果，不让 Tab 依次穿过索引。
@@ -7877,7 +7877,7 @@ function onKeyDown(event: KeyboardEvent): void {
     else if (key === 's') {
       const page = pageOf(pageId);
       if (page?.kind === 'editor') void saveEditor(pageId);
-      else if (page?.kind === 'hosts') hostsSaveShortcut();
+      else if (page?.kind === 'hosts') void hostsSaveShortcut();
       else toggleRail();
     }
     else if (event.code === 'Backslash') toggleRail();

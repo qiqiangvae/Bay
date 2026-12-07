@@ -98,8 +98,7 @@ export const TOOLBAR_ITEMS: Record<string, ToolbarItemDef> = {
   'ed-demo': { icon: 'present', label: '演示', retire: 1, applies: (e) => onEditor(e) && e.loaded && e.markdown },
   'scratch-save': { icon: 'down', label: '存为文件', retire: 0, applies: (e) => onScratch(e) && e.loaded },
   'scratch-fresh': { icon: 'filePlus', label: '换一张新便签', retire: 2, applies: (e) => onScratch(e) && e.loaded },
-  // Hosts 页：写入 → 怎么看；系统内容在系统视图下换成返回分组。
-  'hosts-apply': { icon: 'save', label: '应用', retire: 0, applies: onHosts },
+  // Hosts 页：刷新 → 怎么看。保存按分组走（开关 / ⌘S），工具栏不放全局应用键。
   'hosts-refresh': { icon: 'rotate', label: '刷新', retire: 1, applies: onHosts },
   'hosts-viewSeg': { icon: 'viewChoice', label: '列表 / 源码', retire: 2, applies: onHosts },
   'hosts-system': { icon: 'lock', label: '系统内容', retire: 2, applies: onHosts },
@@ -141,7 +140,7 @@ export const TOOLBAR_GROUPS: Record<ToolbarScope, ToolbarGroupDef[]> = {
   result: [{ id: 'result', name: '结果', items: ['result-export', 'result-copy', 'result-reveal'] }],
   sessions: [{ id: 'sessions', name: '会话', items: ['sessnew'] }],
   hosts: [
-    { id: 'hosts-write', name: '写入', items: ['hosts-apply', 'hosts-refresh'] },
+    { id: 'hosts-write', name: '刷新', items: ['hosts-refresh'] },
     { id: 'hosts-view', name: '查看', items: ['hosts-viewSeg', 'hosts-system', 'hosts-final'] },
   ],
 };

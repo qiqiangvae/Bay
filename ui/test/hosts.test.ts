@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { composeBlock, highlightHosts, parseHosts, renderHostsFile, serializeHosts } from '../src/hosts';
+import { composeBlock, groupPendingIn, highlightHosts, parseHosts, renderHostsFile, serializeHosts } from '../src/hosts';
 import { defaultToolbarLayout, TOOLBAR_ITEMS, toolbarScopeOf } from '../src/toolbarlayout';
 import type { HostsGroup, Page } from '../src/types';
 
@@ -71,6 +71,24 @@ describe('composeBlock', () => {
   });
 });
 
+describe('groupPendingIn', () => {
+  test('启用组的整段（组头 + 正文）在块里才算已保存', () => {
+    const block = '# --- 开发 ---\n10.0.0.8 db.local';
+    expect(groupPendingIn(block, group('a', '开发', true, '10.0.0.8 db.local'))).toBe(false);
+    expect(groupPendingIn(block, group('a', '开发', true, '10.0.0.9 db.local'))).toBe(true);
+    expect(groupPendingIn(block, group('a', '开发', true, ''))).toBe(true);
+    expect(groupPendingIn(null, group('a', '开发', true, '10.0.0.8 db.local'))).toBe(true);
+  });
+
+  test('停用组只要组头还在块里，就算待保存', () => {
+    const block = '# --- 开发 ---\n10.0.0.8 db.local';
+    expect(groupPendingIn(block, group('a', '开发', false, '随便改了什么'))).toBe(true);
+    expect(groupPendingIn(block, group('a', '测试', false, '10.0.0.8 db.local'))).toBe(false);
+    // 空组不该占位：块里没有它的组头就不算待保存。
+    expect(groupPendingIn(block, group('a', '空组', true, ''))).toBe(false);
+  });
+});
+
 describe('renderHostsFile', () => {
   test('管理块在最前，块外内容原样接在后面', () => {
     expect(renderHostsFile('10.0.0.8 db.local', '127.0.0.1 localhost')).toBe(
@@ -103,7 +121,7 @@ describe('Hosts 工具栏', () => {
     expect(toolbarScopeOf(page)).toBe('hosts');
     const layout = defaultToolbarLayout('hosts');
     expect(layout.groups).toEqual(['hosts-write', 'hosts-view']);
-    expect(layout.order['hosts-write']).toEqual(['hosts-apply', 'hosts-refresh']);
+    expect(layout.order['hosts-write']).toEqual(['hosts-refresh']);
     expect(layout.order['hosts-view']).toEqual(['hosts-viewSeg', 'hosts-system', 'hosts-final']);
     for (const id of Object.values(layout.order).flat()) {
       expect(TOOLBAR_ITEMS[id]).toBeTruthy();

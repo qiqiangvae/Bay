@@ -205,6 +205,7 @@ button{font:inherit;color:inherit}
 .hg.drag-over{box-shadow:inset 0 2px 0 var(--accent)}
 .hg-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
 .hg-count{flex:none;font-size:10px;color:var(--dim);font-variant-numeric:tabular-nums}
+.hg-dirty{width:6px;height:6px;flex:none;border-radius:50%;background:var(--accent)}
 .hg-grip{flex:none;font-size:10px;letter-spacing:0;color:var(--dim);opacity:0;width:10px;text-align:center}
 .hg:hover .hg-grip{opacity:.55}
 .hg-sw{width:24px;height:14px;flex:none;position:relative;padding:0;border:0;border-radius:7px;background:var(--switch-off);cursor:default;transition:background .15s}
@@ -401,7 +402,7 @@ html[data-theme=dark] .ban-x:hover{background:rgba(0,0,0,.15)}
 
 <div class="proto">
   <span class="badge">PROTOTYPE</span>
-  <span class="note">左下角是工具箱入口；工具栏右端的便签按钮与 ⌥⌘N 原样保留，工具箱只是第三个入口。初始故意停在「改了分组、还没应用」——点工具栏的「应用」看授权前确认，改启用分组的内容也会亮起。Hosts 左栏是分组，右栏是列表 / 源码两态；「系统内容」看块外原文，「最终预览」看应用后会写的完整文件。</span>
+  <span class="note">左下角是工具箱入口；工具栏右端的便签按钮与 ⌥⌘N 原样保留，工具箱只是第三个入口。初始故意停在「改了分组、还没保存」——拨一次「测试环境」开关，或选中分组按 ⌘S 看保存流程。Hosts 左栏是分组，右栏是列表 / 源码两态；「系统内容」看块外原文，「最终预览」看保存后会写的完整文件。</span>
   <div class="pgroup" id="themeSeg">
     <button data-theme-set="light" class="on">亮色</button>
     <button data-theme-set="dark">暗色</button>
@@ -543,8 +544,9 @@ html[data-theme=dark] .ban-x:hover{background:rgba(0,0,0,.15)}
   <div class="ov" id="applyOv" hidden>
     <div class="ov-card" id="applyCard">
       <div id="applyConfirm">
-        <h2>应用到 /etc/hosts？</h2>
+        <h2 id="applyTitle">应用到 /etc/hosts？</h2>
         <p class="ov-sum" id="applySummary"></p>
+        <p class="fine" id="applyExtra" hidden></p>
         <label class="chk"><input type="checkbox" id="dnsChk" checked> 应用后刷新 DNS</label>
         <p class="fine">继续后 macOS 会要求管理员授权。Bay 只替换自己的管理块，块外内容不动，也不会读取你的密码。</p>
         <div class="ov-acts">
@@ -587,6 +589,7 @@ html[data-theme=dark] .ban-x:hover{background:rgba(0,0,0,.15)}
         <li>「系统内容」是 <code>/etc/hosts</code> 里管理块以外的部分：只读展示，应用时原样保留。</li>
         <li>「最终预览」把启用分组拼出的管理块和系统内容合在一起，只读展示应用后会写入 <code>/etc/hosts</code> 的完整文件。</li>
         <li>工具栏不随分组 / 只读视图换键：列表 / 源码在系统内容与最终预览下置灰，系统内容 / 最终预览两个键保持原位，按下态表示当前视图；再点一次回到分组。</li>
+        <li>保存按分组走：拨分组开关即保存该组；文本改完按 <code>⌘S</code> 保存当前组。工具栏没有全局应用键，分组行上的小点表示这一组还有未保存改动。</li>
         <li>面板窄于约 620px 时，左栏分组收成编辑器头上一枚分组下拉，右栏继续编辑；不把两栏挤到都不可用。</li>
       </ul>
     </div>
@@ -595,7 +598,7 @@ html[data-theme=dark] .ban-x:hover{background:rgba(0,0,0,.15)}
       <h4>写入模型</h4>
       <ul>
         <li>Bay 只维护一段首尾带标记的管理块，放在文件最前：<code># &gt;&gt;&gt; Bay 工具箱 · Hosts &gt;&gt;&gt;</code> … <code># &lt;&lt;&lt; Bay 工具箱 · Hosts &lt;&lt;&lt;</code>。</li>
-        <li>应用 = 用启用分组重新生成块内内容，块外一字不动；块放最前，保证启用的分组先被系统读到。</li>
+        <li>保存 = 用启用分组重新生成块内内容，块外一字不动；块放最前，保证启用的分组先被系统读到。</li>
         <li>每次应用前把原文件备份到应用支持目录（保留最近若干份）；授权被取消、写入失败都保持原文件不变。</li>
         <li>写命令不拼接用户文本：先把内容写到临时文件，再用固定的 <code>install</code> 命令替换；提权走一次 <code>osascript … with administrator privileges</code>。</li>
         <li>系统授权窗口的来源会显示 <code>osascript</code>，不是 Bay；要以 Bay 名义弹授权得装 privileged helper，第一版接受这个显示。</li>
@@ -608,7 +611,7 @@ html[data-theme=dark] .ban-x:hover{background:rgba(0,0,0,.15)}
         <li>关闭 Hosts 页不丢分组；分组定义存在应用支持目录的 <code>hosts.json</code>，未应用的改动下次打开仍是待应用。</li>
         <li>外部改过管理块：打开时发现与记录不一致，标「系统文件已变化」；第一版不自动合并，应用时以工具箱为准覆盖（块外仍保留）。</li>
         <li>块外若有同域名条目，仍以块内为准（块在前）；「系统内容」里能看到它，但不会生效。</li>
-        <li>不做常驻提权 helper、不保存密码、不订阅远程 hosts；每次应用就一次系统授权。</li>
+        <li>不做常驻提权 helper、不保存密码、不订阅远程 hosts；每次保存就一次系统授权。</li>
       </ul>
 
       <h4>落到代码</h4>
@@ -626,7 +629,7 @@ html[data-theme=dark] .ban-x:hover{background:rgba(0,0,0,.15)}
   <ul>
     <li>远程订阅 / URL 同步、分组模板市场（SwitchHosts 的 remote、online 那类）。</li>
     <li>常驻 privileged helper（安装时授权一次、之后免密）——签名与升级成本高，先保留每次应用一次授权。</li>
-    <li>自动应用：每次改一个字就弹系统授权不可接受；保留显式「应用」。</li>
+    <li>自动应用：每次改一个字就弹系统授权不可接受；保留开关 / <code>⌘S</code> 显式保存。</li>
     <li>管理块内的外部修改自动三方合并；第一版只提示并以工具箱为准。</li>
     <li>Hosts 页固定到侧栏、同时开多块 Hosts 页；先按全应用一张、按需打开。</li>
   </ul>
@@ -698,6 +701,7 @@ let view = 'list';
 let page = 'hosts';
 let toolboxOpen = true;
 let busy = false;
+let applyCtx = null;
 let bannerHidden = false;
 let currentParsed = [];
 let dragId = null;
@@ -754,6 +758,18 @@ function stats(text) {
   };
 }
 function composed() { return blockOf(groups); }
+function groupSection(g) {
+  const content = g.content.trim();
+  return content ? `# --- ${g.name} ---\n${content}` : '';
+}
+function groupPending(g) {
+  const header = `# --- ${g.name} ---`;
+  if (g.enabled) {
+    const section = groupSection(g);
+    return section ? !appliedBlock.includes(section) : appliedBlock.includes(header);
+  }
+  return appliedBlock.includes(header);
+}
 function enabledGroups() { return groups.filter((g) => g.enabled); }
 function activeInBlock() { return stats(composed()).active; }
 function systemLines() { return systemContent.replace(/\s+$/, '').split('\n').length; }
@@ -824,6 +840,7 @@ function renderGroups() {
     <div class="hg${g.id === selectedId ? ' sel' : ''}" data-id="${esc(g.id)}" draggable="true">
       <button class="hg-sw${g.enabled ? ' on' : ''}" role="switch" aria-checked="${g.enabled}" aria-label="启用 ${esc(g.name)}"></button>
       <span class="hg-name">${esc(g.name)}</span>
+      ${groupPending(g) ? '<span class="hg-dirty" title="这个分组有未保存的改动"></span>' : ''}
       <span class="hg-count">${stats(g.content).allEntries}</span>
       <span class="hg-grip" title="拖动排序">⋮⋮</span>
     </div>`).join('') + `
@@ -956,11 +973,13 @@ function renderEditor() {
 function bindEditor(g) {
   const head = $('#heHead');
   $('#heEnable', head).addEventListener('click', () => {
+    const previous = g.enabled;
     g.enabled = !g.enabled;
     renderGroups();
     renderEditor();
     renderToolbar();
     updateApplyUI();
+    applyGroup(g, previous);
   });
   $('#renameBtn', head).addEventListener('click', startRename);
   const menuBtn = $('#groupMenuBtn', head);
@@ -1096,7 +1115,8 @@ function renderFoot() {
   const g = currentGroup();
   if (!g) return;
   const st = stats(g.content);
-  foot.innerHTML = `<span>${st.allEntries} 条记录 · ${st.comments} 行注释</span><span class="spacer"></span><span class="${pending ? 'warn-tx' : ''}">${pending ? '有未应用的改动' : '与系统一致'}</span>`;
+  const dirty = groupPending(g);
+  foot.innerHTML = `<span>${st.allEntries} 条记录 · ${st.comments} 行注释</span><span class="spacer"></span><span class="${dirty ? 'warn-tx' : ''}">${dirty ? '这个分组有未保存的改动' : '与系统一致'}</span>`;
 }
 
 function renderToolbar() {
@@ -1124,14 +1144,12 @@ function renderToolbar() {
   const final = selectedId === '__final';
   const locked = system || final;
   left.innerHTML = `
-    <button class="tb-act${pending ? ' pri' : ''}" id="applyBtn" title="${pending ? '应用启用的分组到 /etc/hosts' : '没有待应用的改动'}" ${pending ? '' : 'disabled'}>${icon('save')}<span>应用</span><kbd>⌘S</kbd></button>
     <button class="tb-act" id="refreshBtn">${icon('refresh')}<span>刷新</span></button>
     <span class="tb-sep"></span>
     <div class="seg" id="viewSeg"><button data-view="list" class="${view === 'list' ? 'on' : ''}"${locked ? ' disabled' : ''}>列表</button><button data-view="source" class="${view === 'source' ? 'on' : ''}"${locked ? ' disabled' : ''}>源码</button></div>
     <span class="tb-sep"></span>
     <button class="tb-act" id="systemBtn" aria-pressed="${system}">${icon('lock')}<span>系统内容</span></button>
     <button class="tb-act" id="finalBtn" aria-pressed="${final}">${icon('eye')}<span>最终预览</span></button>`;
-  $('#applyBtn').addEventListener('click', openApply);
   $('#refreshBtn').addEventListener('click', () => toast('已重新读取 /etc/hosts（原型）'));
   $('#systemBtn').addEventListener('click', () => select(system ? lastGroupId : '__system'));
   $('#finalBtn').addEventListener('click', () => select(final ? lastGroupId : '__final'));
@@ -1144,16 +1162,11 @@ function renderToolbar() {
 
 function updateApplyUI() {
   pending = composed() !== appliedBlock;
+  renderGroups();
   const st = $('#hostsState');
   if (st) {
     st.textContent = pending ? '待应用' : '已生效';
     st.className = 'chip ' + (pending ? 'warn' : 'ok');
-  }
-  const btn = $('#applyBtn');
-  if (btn) {
-    btn.disabled = !pending;
-    btn.classList.toggle('pri', pending);
-    btn.title = pending ? '应用启用的分组到 /etc/hosts' : '没有待应用的改动';
   }
   const badge = $('#tpHostsBadge');
   if (badge) {
@@ -1273,12 +1286,25 @@ function groupAction(act, g) {
   }
 }
 
-function openApply() {
+function applyGroup(g, previousEnabled) {
+  if (busy) return;
+  if (!groupPending(g)) {
+    toast(previousEnabled !== undefined ? `已保存「${g.name}」（系统块没有变化）` : '这个分组没有待保存的改动');
+    return;
+  }
+  openApply({ group: g, previousEnabled });
+}
+
+function openApply(ctx = null) {
   if (!pending) return;
+  applyCtx = ctx;
   const en = enabledGroups();
   const summary = en.length
     ? `将写入 <b>${en.length}</b> 个启用分组（<b>${activeInBlock()}</b> 条记录），保留管理块以外的 <b>${systemLines()}</b> 行。`
     : `没有启用的分组；应用后会清空 Bay 管理块，块外内容保持不变。`;
+  $('#applyTitle').textContent = ctx?.group ? `保存分组「${ctx.group.name}」？` : '应用到 /etc/hosts？';
+  $('#applyExtra').hidden = !ctx?.group;
+  $('#applyExtra').textContent = ctx?.group ? '会重拼整段 Bay 管理块，所有启用分组按当前文本一起写入。' : '';
   $('#applySummary').innerHTML = summary;
   $('#applyConfirm').hidden = false;
   $('#applyBusy').hidden = true;
@@ -1290,6 +1316,14 @@ function openApply() {
 function closeApply() {
   if (busy) return;
   $('#applyOv').hidden = true;
+  if (applyCtx?.previousEnabled !== undefined) {
+    applyCtx.group.enabled = applyCtx.previousEnabled;
+    renderGroups();
+    renderEditor();
+    renderToolbar();
+    updateApplyUI();
+  }
+  applyCtx = null;
 }
 
 function confirmApply() {
@@ -1297,14 +1331,19 @@ function confirmApply() {
   $('#applyConfirm').hidden = true;
   $('#applyBusy').hidden = false;
   const flush = $('#dnsChk').checked;
+  const name = applyCtx?.group?.name;
   setTimeout(() => {
     appliedBlock = composed();
     busy = false;
     $('#applyOv').hidden = true;
+    applyCtx = null;
     updateApplyUI();
+    renderGroups();
     renderFoot();
     renderToolbar();
-    toast(flush ? '已应用到 /etc/hosts · DNS 已刷新' : '已应用到 /etc/hosts');
+    toast(name
+      ? `已保存「${name}」到 /etc/hosts${flush ? ' · DNS 已刷新' : ''}`
+      : flush ? '已应用到 /etc/hosts · DNS 已刷新' : '已应用到 /etc/hosts');
   }, 950);
 }
 
@@ -1332,11 +1371,13 @@ $('#hgList').addEventListener('click', (e) => {
     const row = sw.closest('.hg');
     const g = groups.find((x) => x.id === row.dataset.id);
     if (!g) return;
+    const previous = g.enabled;
     g.enabled = !g.enabled;
     renderGroups();
     renderEditor();
     renderToolbar();
     updateApplyUI();
+    applyGroup(g, previous);
     return;
   }
   const row = e.target.closest('.hg');
@@ -1417,8 +1458,17 @@ document.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
     if (page === 'hosts') {
       e.preventDefault();
-      if (pending) openApply();
-      else toast('没有待应用的改动');
+      if (selectedId === '__system' || selectedId === '__final') {
+        toast('先选一个分组再保存');
+        return;
+      }
+      const g = currentGroup();
+      if (!g) return;
+      if (!groupPending(g)) {
+        toast(g.enabled ? '这个分组没有待保存的改动' : '这个分组未启用，改动只保存在分组里');
+        return;
+      }
+      applyGroup(g);
     }
   }
 });

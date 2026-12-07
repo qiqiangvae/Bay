@@ -3006,3 +3006,5 @@ html[data-theme="dark"] .ed-card .art { background: linear-gradient(165deg, #3a3
 .hosts-group.final { margin-top: 2px; }
 /* Hosts 工具栏在不适用时只置灰、不换键：系统内容 / 最终预览下列表・源码不可点。 */
 .seg button:disabled { opacity: 0.35; pointer-events: none; }
+/* 分组行/编辑器里的「这一组有未保存改动」小点。 */
+.hosts-dirty { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--accent); }

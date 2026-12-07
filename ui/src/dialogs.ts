@@ -56,8 +56,13 @@ export function resetConfirmVisible(): boolean {
 
 export type HostsApplyAnswer = { ok: boolean; flush: boolean };
 
-/** Hosts 应用前的确认卡：写几个分组、几条记录、块外保留几行，再问要不要刷 DNS。 */
-export function askHostsApply(info: { groups: number; entries: number; lines: number }): Promise<HostsApplyAnswer> {
+/** Hosts 分组保存前的确认卡：写几个分组、几条记录、块外保留几行，再问要不要刷 DNS。 */
+export function askHostsApply(info: {
+  groups: number;
+  entries: number;
+  lines: number;
+  group?: string;
+}): Promise<HostsApplyAnswer> {
   return new Promise((resolve) => {
     const overlay = document.getElementById('confirm');
     const card = document.getElementById('confirm-card');
@@ -73,8 +78,12 @@ export function askHostsApply(info: { groups: number; entries: number; lines: nu
             tail: t('保留管理块以外的 {n} 行。', { n: info.lines }),
           })
         : t('没有启用的分组；应用后会清空 Bay 管理块，块外内容保持不变。');
-    card.innerHTML = `<h2>${t('应用到 /etc/hosts？')}</h2>
+    const title = info.group
+      ? t('保存分组「{name}」？', { name: info.group })
+      : t('应用到 /etc/hosts？');
+    card.innerHTML = `<h2>${esc(title)}</h2>
       <p class="fine">${esc(summary)}</p>
+      ${info.group ? `<p class="fine">${t('会重拼整段 Bay 管理块，所有启用分组按当前文本一起写入。')}</p>` : ''}
       <label class="checkline"><input type="checkbox" data-hflush checked> ${t('应用后刷新 DNS')}</label>
       <p class="fine">${t('继续后 macOS 会要求管理员授权。Bay 只替换自己的管理块，块外内容不动，也不会读取你的密码。')}</p>
       <div class="card-actions">

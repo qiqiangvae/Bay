@@ -285,6 +285,30 @@ function pending(): boolean {
   return status.hasBlock ? desired !== (status.block ?? '') : desired !== '';
 }
 
+/** 一个分组在管理块里的那一段；空分组不占位。 */
+export function groupSection(group: HostsGroup): string {
+  const content = sanitizeBlockContent(group.content).trim();
+  return content ? `# --- ${blockName(group.name)} ---\n${content}` : '';
+}
+
+/** 这个分组相对系统里的 Bay 块有没有未保存的改动：启用但不在块里，或停用却还在块里。 */
+export function groupPendingIn(block: string | null, group: HostsGroup): boolean {
+  const applied = block ?? '';
+  const header = `# --- ${blockName(group.name)} ---`;
+  if (group.enabled) {
+    const section = groupSection(group);
+    // 空组不该占位；以前有内容、现在清空的，要靠组头认出旧段还在。
+    return section ? !applied.includes(section) : applied.includes(header);
+  }
+  // 停用：组头还在块里，说明这一组还没从系统里移除。正文改没改都算待保存。
+  return applied.includes(header);
+}
+
+function groupPending(group: HostsGroup): boolean {
+  if (!status || statusError) return false;
+  return groupPendingIn(status.block, group);
+}
+
 function systemChanged(): boolean {
   // 外部改过块、而且改出来的内容也不是工具箱此刻要写的：才值得提醒。
   // 如果外部块恰好等于启用分组拼出来的内容，状态就是「已生效」，不该再挂一条警告。
@@ -361,9 +385,11 @@ export function hostsStatusLine(): string {
 /* ============================== 面板 HTML ============================== */
 
 function groupRow(group: HostsGroup): string {
+  const dirty = groupPending(group);
   return `<div class="hosts-group${group.id === selectedId ? ' sel' : ''}" data-hgroup="${esc(group.id)}" draggable="true">
     <button class="hosts-switch${group.enabled ? ' on' : ''}" data-hact="toggle-group" data-hid="${esc(group.id)}" role="switch" aria-checked="${group.enabled}" aria-label="${esc(t('启用'))}"></button>
     <span class="hosts-group-name">${esc(group.name)}</span>
+    ${dirty ? `<span class="hosts-dirty" title="${esc(t('这个分组有未保存的改动'))}"></span>` : ''}
     <span class="hosts-group-count">${allEntries(group.content)}</span>
     <span class="hosts-grip" title="${esc(t('拖动排序'))}">⋮⋮</span>
   </div>`;
@@ -506,7 +532,8 @@ function footerHTML(): string {
   }
   const group = selectedGroup();
   if (!group) return '';
-  return `<span>${t('{n} 条记录', { n: allEntries(group.content) })} · ${t('{n} 行注释', { n: commentLines(group.content) })}</span><span class="sp"></span><span class="${pending() ? 'warn-tx' : ''}">${pending() ? t('有未应用的改动') : t('与系统一致')}</span>`;
+  const dirty = groupPending(group);
+  return `<span>${t('{n} 条记录', { n: allEntries(group.content) })} · ${t('{n} 行注释', { n: commentLines(group.content) })}</span><span class="sp"></span><span class="${dirty ? 'warn-tx' : ''}">${dirty ? t('这个分组有未保存的改动') : t('与系统一致')}</span>`;
 }
 
 function editorHTML(): string {
@@ -580,11 +607,15 @@ function toggleFinal(): void {
 }
 
 function toggleGroup(id: string): void {
+  if (applying) return;
   const group = store?.groups.find((item) => item.id === id);
   if (!group) return;
+  const previous = group.enabled;
   group.enabled = !group.enabled;
   scheduleSave();
   hooks.hostsChanged();
+  // 开关本身就是这一组的保存动作：拨完直接走整体重拼；取消授权时把开关拨回去。
+  void applyGroup({ group, previousEnabled: previous });
 }
 
 function addGroup(): void {
@@ -671,8 +702,7 @@ function updateService(): void {
   const entries = allEntries(group.content);
   const head = document.querySelector<HTMLElement>('.hosts-edit-count');
   if (head) head.textContent = t('{n} 条记录', { n: entries });
-  const row = document.querySelector<HTMLElement>(`.hosts-group[data-hgroup="${CSS.escape(group.id)}"] .hosts-group-count`);
-  if (row) row.textContent = String(entries);
+  updateRailDirty(group);
   const foot = document.querySelector<HTMLElement>('.hosts-foot');
   if (foot) foot.innerHTML = footerHTML();
   const chip = document.querySelector<HTMLElement>('.hosts-state');
@@ -681,6 +711,24 @@ function updateService(): void {
     chip.className = `hosts-state ${stateKind()}`;
   }
   hooks.hostsStatusChanged();
+}
+
+/** 正文里敲字时只动这一组那一行：条数与「未保存」小点，不重画面板。 */
+function updateRailDirty(group: HostsGroup): void {
+  const row = document.querySelector<HTMLElement>(`.hosts-group[data-hgroup="${CSS.escape(group.id)}"]`);
+  if (!row) return;
+  const count = row.querySelector<HTMLElement>('.hosts-group-count');
+  if (count) count.textContent = String(allEntries(group.content));
+  const dirty = groupPending(group);
+  let dot = row.querySelector<HTMLElement>('.hosts-dirty');
+  if (dirty && !dot) {
+    dot = document.createElement('span');
+    dot.className = 'hosts-dirty';
+    dot.title = t('这个分组有未保存的改动');
+    row.insertBefore(dot, count);
+  } else if (!dirty && dot) {
+    dot.remove();
+  }
 }
 
 function setView(next: HostsView): void {
@@ -728,10 +776,21 @@ export async function flushHosts(): Promise<void> {
   await saveNow();
 }
 
-async function applyHosts(): Promise<void> {
+type ApplyTrigger = { group: HostsGroup; previousEnabled?: boolean };
+
+/**
+ * 保存一个分组：系统里仍只有一段 Bay 管理块，所以实际写法是用所有启用分组重拼整段；
+ * `previousEnabled` 只给「拨开关」那条路：授权取消 / 写失败时把开关拨回去，保持开关与系统一致。
+ */
+async function applyGroup(trigger: ApplyTrigger): Promise<void> {
   if (!store || !status || statusError || applying) return;
-  if (!pending()) {
-    toast(t('没有待应用的改动'));
+  if (!groupPending(trigger.group)) {
+    await saveNow();
+    if (trigger.previousEnabled !== undefined) {
+      toast(t('已保存「{name}」（系统块没有变化）', { name: trigger.group.name }));
+    } else {
+      toast(t('这个分组没有待保存的改动'));
+    }
     return;
   }
   const groups = enabledGroups()
@@ -741,8 +800,16 @@ async function applyHosts(): Promise<void> {
     groups: groups.length,
     entries: activeEntries(desiredBlock()),
     lines: textLines(status.outside),
+    group: trigger.group.name,
   });
-  if (!answer.ok) return;
+  if (!answer.ok) {
+    if (trigger.previousEnabled !== undefined) {
+      trigger.group.enabled = trigger.previousEnabled;
+      scheduleSave();
+      hooks.hostsChanged();
+    }
+    return;
+  }
   applying = true;
   hooks.hostsStatusChanged();
   toast(t('等待系统授权…'));
@@ -754,9 +821,17 @@ async function applyHosts(): Promise<void> {
     const fresh = await ipc.hostsStatus().catch(() => null);
     if (fresh) status = fresh;
     await saveNow();
-    toast(answer.flush ? t('已应用到 /etc/hosts · DNS 已刷新') : t('已应用到 /etc/hosts'));
+    toast(
+      answer.flush
+        ? t('已保存「{name}」到 /etc/hosts · DNS 已刷新', { name: trigger.group.name })
+        : t('已保存「{name}」到 /etc/hosts', { name: trigger.group.name }),
+    );
   } catch (error) {
     const fs = toFsError(error);
+    if (trigger.previousEnabled !== undefined) {
+      trigger.group.enabled = trigger.previousEnabled;
+      scheduleSave();
+    }
     toast(fs.code === 'cancelled' ? t('已取消授权') : fs.message);
   } finally {
     applying = false;
@@ -783,16 +858,31 @@ async function refreshHosts(): Promise<void> {
 
 /** 工具栏 / 快捷键入口；`data-hview` 的取值由调用方单独传。 */
 export function hostsAction(action: string, viewValue?: string): void {
-  if (action === 'hosts-apply') void applyHosts();
-  else if (action === 'hosts-refresh') void refreshHosts();
+  if (action === 'hosts-refresh') void refreshHosts();
   else if (action === 'hosts-view' && (viewValue === 'list' || viewValue === 'source')) setView(viewValue);
   else if (action === 'hosts-system') toggleSystem();
   else if (action === 'hosts-final') toggleFinal();
 }
 
-export function hostsSaveShortcut(): void {
-  if (pending()) void applyHosts();
-  else toast(t('没有待应用的改动'));
+/** ⌘S：保存当前分组。开关拨动也会走同一个保存；文本改完用这个手势落盘。 */
+export async function hostsSaveShortcut(): Promise<void> {
+  if (!store || !status || statusError || applying) return;
+  if (systemSelected() || finalSelected()) {
+    toast(t('先选一个分组再保存'));
+    return;
+  }
+  const group = selectedGroup();
+  if (!group) return;
+  if (!groupPending(group)) {
+    if (!group.enabled) {
+      await saveNow();
+      toast(t('这个分组未启用，改动只保存在分组里'));
+    } else {
+      toast(t('这个分组没有待保存的改动'));
+    }
+    return;
+  }
+  await applyGroup({ group });
 }
 
 /* ============================== 挂载 ============================== */

@@ -635,13 +635,7 @@ function toolbarItemHTML(id: string, c: ToolbarCtx): string {
     case 'scratch-fresh':
       return `<button class="wt"${retireAttrs(id)} data-wact="scratch-fresh" aria-label="${esc(t('换一张新便签'))}" data-tip="${esc(t('换一张新便签'))}">${I.filePlus}</button>`;
 
-    // Hosts：应用 / 刷新 / 列表・源码 / 系统内容。应用键在有待应用改动时才亮。
-    case 'hosts-apply': {
-      const h = c.hosts;
-      const pending = Boolean(h?.loaded && h.pending && !h.applying);
-      const tip = pending ? t('应用启用的分组到 /etc/hosts') : t('没有待应用的改动');
-      return `<button class="wt${pending ? ' hot' : ''}"${retireAttrs(id)} data-wact="hosts-apply" aria-label="${esc(tip)}" data-tip="${esc(tip)}"${pending ? '' : ' disabled'}>${I.save}</button>`;
-    }
+    // Hosts：刷新 / 列表・源码 / 系统内容 / 最终预览。保存按分组走，工具栏没有全局应用键。
     case 'hosts-refresh':
       return `<button class="wt"${retireAttrs(id)} data-wact="hosts-refresh" aria-label="${esc(t('刷新'))}" data-tip="${esc(t('刷新'))}">${I.rotate}</button>`;
     case 'hosts-viewSeg': {
