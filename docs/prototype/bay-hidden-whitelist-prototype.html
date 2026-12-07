@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Bay · 始终显示的隐藏项原型（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{min-height:100%}
+body{
+  margin:0;padding:16px 16px 40px;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:radial-gradient(1100px 620px at 12% 4%,#31394a 0%,transparent 60%),radial-gradient(820px 560px at 92% 96%,#37313c 0%,transparent 64%),linear-gradient(158deg,#12141a,#1d2027 58%,#16181d);
+  display:flex;flex-direction:column;align-items:center;gap:12px;
+}
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --sidebar:rgba(238,238,240,.74); --list:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --chip:rgba(0,0,0,.055); --switch-off:rgba(0,0,0,.14);
+  --accent:#1f8f81; --accent-soft:rgba(31,143,129,.13); --danger:#d70015;
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --sidebar:rgba(38,38,40,.74); --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --chip:rgba(255,255,255,.09); --switch-off:rgba(255,255,255,.18);
+  --accent:#3fb6a8; --accent-soft:rgba(63,182,168,.2); --danger:#ff6961;
+}
+.g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block;flex:none}
+.hide{display:none !important}
+
+/* ---- 原型控制条 ---- */
+.proto{width:min(96vw,1180px);flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:#cbd1da;font-size:11.5px}
+.badge{padding:2px 7px;border-radius:4px;background:#f5c542;color:#231d00;font-weight:700;font-size:10px;letter-spacing:.6px}
+.proto .note{flex:1 1 260px;min-width:0;opacity:.62}
+.proto .spacer{flex:1}
+.pgroup{display:flex;gap:1px;background:rgba(255,255,255,.12);border-radius:6px;padding:1px;flex:none}
+.pgroup button{height:22px;padding:0 9px;border:0;border-radius:5px;background:transparent;color:#d6dae1;font:inherit;font-size:11.5px;cursor:pointer}
+.pgroup button.on{background:rgba(255,255,255,.92);color:#1d1d1f}
+
+/* ---- 窗口 ---- */
+.win{width:min(96vw,1180px);height:min(78vh,720px);min-height:520px;display:flex;border-radius:11px;overflow:hidden;background:var(--bg);box-shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4)}
+.sidebar{width:196px;flex:none;display:flex;flex-direction:column;background:var(--sidebar);backdrop-filter:blur(30px) saturate(170%);-webkit-backdrop-filter:blur(30px) saturate(170%);border-right:.5px solid var(--line)}
+.lights{height:44px;display:flex;align-items:center;gap:8px;padding-left:20px}
+.l{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
+.l.red{background:#ff5f57}.l.yellow{background:#febc2e}.l.green{background:#28c840}
+.sb-sec{padding:10px 16px 3px;font-size:11px;font-weight:600;color:var(--dim)}
+.sb-item{display:flex;align-items:center;gap:7px;height:27px;margin:0 8px;padding:0 8px;border-radius:6px;font-size:12.5px;color:var(--text)}
+.sb-item .g{width:15px;height:15px;color:var(--dim)}
+.sb-item.focused{background:var(--accent-soft);box-shadow:inset 2.5px 0 0 var(--accent);font-weight:500}
+.sb-item.focused .g{color:var(--accent)}
+.sb-foot{margin-top:auto;padding:10px 16px 14px;font-size:11px;color:var(--dim)}
+
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.panes{flex:1;min-width:0;min-height:0;display:flex}
+.pane{min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--bg)}
+.pane + .pane{border-left:.5px solid var(--line)}
+.settings-pane{width:408px;flex:none}
+.dir-pane{flex:1;background:var(--list)}
+.pane-head{height:34px;flex:none;display:flex;align-items:center;gap:7px;padding:0 12px;border-bottom:.5px solid var(--line);background:var(--bg-head)}
+.pane-head .ttl{display:flex;align-items:center;gap:7px;font-size:12.5px;font-weight:600;min-width:0}
+.pane-head .ttl .g{width:14px;height:14px;color:var(--dim)}
+.pane-head .sp{flex:1}
+.pane-head .hint{font-size:11px;color:var(--dim);white-space:nowrap}
+.setbody{flex:1;min-height:0;overflow:auto;padding:18px 18px 32px}
+.setinner{max-width:520px;margin:0 auto}
+.groupcap{margin:0 2px 6px;font-size:11px;font-weight:600;color:var(--dim)}
+.setrows{border:.5px solid var(--line);border-radius:10px;overflow:hidden;background:var(--list)}
+.setrows > * + *{border-top:.5px solid var(--line)}
+.setrow{display:flex;align-items:center;gap:16px;width:100%;min-height:42px;padding:9px 14px;background:none;color:inherit;font:inherit;font-size:12.5px;text-align:left}
+.setrow.col{flex-direction:column;align-items:stretch;gap:9px;padding:12px 14px 11px}
+.lbl{flex:1;min-width:0}
+.lbl .t{font-size:12.5px;font-weight:500}
+.lbl .d{margin-top:2px;font-size:11.5px;line-height:1.55;color:var(--dim)}
+.lbl .d code{font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;padding:0 3px;border-radius:4px;background:var(--chip)}
+.lbl .d kbd{display:inline-block;padding:0 5px;border-radius:4px;background:var(--chip);border:.5px solid var(--line);font:11px/15px inherit;color:var(--dim)}
+.ctl{flex:none;display:flex;align-items:center;gap:6px}
+.switch{width:38px;height:22px;flex:none;position:relative;padding:0;border:0;border-radius:11px;background:var(--switch-off);transition:background .15s;cursor:pointer}
+.switch::after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.28);transition:transform .15s}
+.switch.on{background:var(--accent)}
+.switch.on::after{transform:translateX(16px)}
+button:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+.rules{width:100%;min-height:92px;resize:vertical;padding:8px 10px;border:.5px solid var(--line);border-radius:8px;background:var(--chip);color:var(--text);outline:none;font:11.5px/1.7 ui-monospace,SFMono-Regular,Menlo,monospace;tab-size:2}
+.rules:focus{box-shadow:0 0 0 1px var(--accent);border-color:transparent}
+.rules::placeholder{color:var(--dim);opacity:.7}
+.rulefoot{display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11px;color:var(--dim)}
+.rulefoot .sp{margin-left:auto}
+.rulefoot .count{font-variant-numeric:tabular-nums}
+.rulefoot .count.warn{color:var(--danger)}
+.rulefoot .btn{height:20px;padding:0 8px;border:.5px solid var(--line);border-radius:5px;background:transparent;color:var(--text);font:11px/1 inherit;cursor:pointer}
+.rulefoot .btn:hover{background:var(--hover)}
+.rulefoot .btn[disabled]{opacity:.4;pointer-events:none}
+.footnote{margin:12px 2px 0;font-size:11px;line-height:1.7;color:var(--dim)}
+
+/* ---- 目录页 ---- */
+.dir-head{display:flex;align-items:center;gap:8px;height:34px;flex:none;padding:0 14px;border-bottom:.5px solid var(--line);background:var(--bg-head);font-size:12.5px;font-weight:600}
+.dir-head .g{width:15px;height:15px;color:var(--dim)}
+.dir-head .count{margin-left:auto;font-size:11px;font-weight:400;color:var(--dim);font-variant-numeric:tabular-nums}
+.cols{display:grid;grid-template-columns:1fr 132px;gap:0;height:26px;flex:none;align-items:center;padding:0 14px;border-bottom:.5px solid var(--line);font-size:11px;color:var(--dim)}
+.cols span:last-child{text-align:right}
+.rows{flex:1;min-height:0;overflow:auto;padding:4px 0 10px}
+.row{display:grid;grid-template-columns:1fr 132px;gap:0;align-items:center;height:27px;padding:0 14px;font-size:12.5px}
+.row .nm{display:flex;align-items:center;gap:8px;min-width:0}
+.row .nm .g{width:16px;height:16px;flex:none;color:var(--dim)}
+.row .nm .g.folder{color:#4c9be8}
+.row .nm span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .when{text-align:right;font-size:11.5px;color:var(--dim);font-variant-numeric:tabular-nums}
+.row:hover{background:var(--hover)}
+.row .tag{margin-left:6px;flex:none;font-size:10px;line-height:15px;padding:0 5px;border-radius:4px;background:var(--accent-soft);color:var(--accent);font-weight:500}
+.empty{padding:40px 16px;text-align:center;font-size:12px;color:var(--dim)}
+
+.status{height:23px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;border-top:.5px solid var(--line);font-size:11px;color:var(--dim);background:var(--bg)}
+.status .right{margin-left:auto;font-variant-numeric:tabular-nums}
+
+/* ---- 说明 ---- */
+.notes{width:min(96vw,1180px);color:#c3c9d3;font-size:12px;line-height:1.75}
+.notes h4{margin:18px 0 6px;font-size:12px;color:#e6e9ee;letter-spacing:.2px}
+.notes ul{margin:0;padding-left:18px}
+.notes li{margin:3px 0}
+.notes code{font:11px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;padding:1px 4px;border-radius:4px;background:rgba(255,255,255,.09)}
+.notes .lead{opacity:.85;margin:0}
+
+@media (max-width:820px){
+  .win{height:auto;min-height:0;flex-direction:column}
+  .sidebar{display:none}
+  .panes{flex-direction:column}
+  .settings-pane{width:auto}
+  .dir-pane{min-height:320px}
+}
+</style>
+</head>
+<body>
+
+<div class="proto">
+  <span class="badge">PROTOTYPE</span>
+  <span class="note">设置 → 文件列表新增「始终显示的隐藏项」；右侧目录页实时反映名单效果。可点开关、改规则、换明暗。</span>
+  <span class="spacer"></span>
+  <div class="pgroup" id="themeSeg">
+    <button data-theme="light" class="on">亮色</button>
+    <button data-theme="dark">暗色</button>
+  </div>
+</div>
+
+<div class="win">
+  <aside class="sidebar">
+    <div class="lights"><i class="l red"></i><i class="l yellow"></i><i class="l green"></i></div>
+    <div class="sb-sec">位置</div>
+    <div class="sb-item focused"><svg class="g" viewBox="0 0 16 16"><path d="M2.2 6.4 8 2.4l5.8 4v6.2a1 1 0 0 1-1 1H3.2a1 1 0 0 1-1-1Z"/><path d="M6.2 13.6V9.4h3.6v4.2"/></svg>主目录</div>
+    <div class="sb-item"><svg class="g" viewBox="0 0 16 16"><path d="M2.2 5.6a1 1 0 0 1 1-1h3l1.2 1.4h5.4a1 1 0 0 1 1 1v5.6a1 1 0 0 1-1 1H3.2a1 1 0 0 1-1-1Z"/></svg>下载</div>
+    <div class="sb-item"><svg class="g" viewBox="0 0 16 16"><path d="M2.2 5.6a1 1 0 0 1 1-1h3l1.2 1.4h5.4a1 1 0 0 1 1 1v5.6a1 1 0 0 1-1 1H3.2a1 1 0 0 1-1-1Z"/></svg>文稿</div>
+    <div class="sb-item"><svg class="g" viewBox="0 0 16 16"><path d="M2.2 5.6a1 1 0 0 1 1-1h3l1.2 1.4h5.4a1 1 0 0 1 1 1v5.6a1 1 0 0 1-1 1H3.2a1 1 0 0 1-1-1Z"/></svg>桌面</div>
+    <div class="sb-sec">固定</div>
+    <div class="sb-item"><svg class="g" viewBox="0 0 16 16"><rect x="2.2" y="3.2" width="11.6" height="9.6" rx="1.4"/><path d="M5 6h6M5 8.4h6M5 10.8h4"/></svg>文件列表设置</div>
+    <div class="sb-foot">Bay · 原型预览</div>
+  </aside>
+
+  <main class="main">
+    <div class="panes">
+      <section class="pane settings-pane">
+        <header class="pane-head">
+          <span class="ttl"><svg class="g" viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h10"/></svg>设置 · 文件列表</span>
+        </header>
+        <div class="setbody">
+          <div class="setinner">
+            <div class="groupcap">列表</div>
+            <div class="setrows">
+              <div class="setrow">
+                <div class="lbl">
+                  <div class="t">显示隐藏文件</div>
+                  <div class="d">以点开头的文件与目录也显示。<kbd>⌘⇧.</kbd> 随时切换。</div>
+                </div>
+                <div class="ctl">
+                  <button class="switch" id="showHiddenSwitch" role="switch" aria-checked="false" aria-label="显示隐藏文件"></button>
+                </div>
+              </div>
+
+              <div class="setrow col">
+                <div class="lbl">
+                  <div class="t">始终显示的隐藏项</div>
+                  <div class="d">不打开上面的开关，名字命中这些规则的隐藏项也显示；一行一条，支持 <code>*</code> <code>?</code>，不区分大小写。</div>
+                </div>
+                <textarea class="rules" id="rules" spellcheck="false" autocomplete="off" placeholder=".env*&#10;.ssh&#10;.config" aria-label="始终显示的隐藏项"></textarea>
+                <div class="rulefoot">
+                  <span class="count" id="ruleCount">3 条规则</span>
+                  <span>· 匹配条目名 · 列表与搜索同时生效</span>
+                  <span class="sp"></span>
+                  <button class="btn" id="clearRules">清空</button>
+                </div>
+              </div>
+            </div>
+            <p class="footnote">名单为空等于关闭。命中的隐藏目录照常点进去，里面仍按同一套规则判断。</p>
+
+            <div class="groupcap" style="margin-top:18px">新开的目录页</div>
+            <div class="setrows">
+              <div class="setrow">
+                <div class="lbl"><div class="t">默认视图</div></div>
+                <div class="ctl" style="font-size:11.5px;color:var(--dim)">列表</div>
+              </div>
+              <div class="setrow">
+                <div class="lbl"><div class="t">默认排序</div></div>
+                <div class="ctl" style="font-size:11.5px;color:var(--dim)">名称</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="pane dir-pane">
+        <header class="dir-head">
+          <svg class="g" viewBox="0 0 16 16"><path d="M2.2 6.4 8 2.4l5.8 4v6.2a1 1 0 0 1-1 1H3.2a1 1 0 0 1-1-1Z"/><path d="M6.2 13.6V9.4h3.6v4.2"/></svg>
+          主目录
+          <span class="count" id="dirCount"></span>
+        </header>
+        <div class="cols"><span>名称</span><span>修改日期</span></div>
+        <div class="rows" id="rows"></div>
+      </section>
+    </div>
+
+    <div class="status">
+      <span>主目录</span>
+      <span id="statusHidden">显示隐藏文件：关</span>
+      <span class="right" id="statusCount"></span>
+    </div>
+  </main>
+</div>
+
+<div class="notes">
+  <p class="lead">这是一个设置项 + 行为改动的原型：隐藏文件仍默认不显示，但用户可以把常看的几个名字写进名单，常驻放行。</p>
+
+  <h4>语义</h4>
+  <ul>
+    <li>规则只匹配<b>条目名</b>：一行一条，空行与 <code>#</code> 注释忽略，<code>*</code> 匹配任意串、<code>?</code> 匹配单个字符，不区分大小写。</li>
+    <li>放行对象就是现在会被过滤掉的那些项：点开头的名字，以及 <code>UF_HIDDEN</code> 标记的目录（如 <code>Library</code>，写进名单也会显示）。</li>
+    <li>与全局开关是叠加关系：开关打开仍然显示全部，名单只负责「关着的时候多放几个」，两者不互斥。</li>
+    <li>列表与递归搜索共用同一条判定，名单对两边同时生效；命中的隐藏目录可以正常点进去，进入后仍按同样规则判断子项。</li>
+    <li>名单为空等于没有这个功能；单行写坏只作废那一行，不会连累其它规则。</li>
+  </ul>
+
+  <h4>文案与位置</h4>
+  <ul>
+    <li>放在「文件列表 › 列表」组，紧挨「显示隐藏文件」：先有总开关，再是例外名单，读起来是一件事。</li>
+    <li>控件沿用设置页已有的「全局过滤规则」文本域样式，计数与「清空」放在脚部；不新造交互。</li>
+    <li>行说明只讲效果，不写实现；「列表与搜索同时生效」放在脚部，避免每行重复。</li>
+  </ul>
+
+  <h4>落到代码</h4>
+  <ul>
+    <li><code>ui/src/state.ts</code>：<code>PREF_DEFAULTS</code> 增加 <code>alwaysShowHidden: ''</code>，读写与 <code>searchIgnore</code> 同款清洗（统一换行）。</li>
+    <li><code>ui/src/settings.ts</code> + <code>i18n</code>：文件列表模块加一行文本域控件；文案与英文翻译各一份。</li>
+    <li><code>ui/src/ipc.ts</code> / <code>commands.rs</code>：<code>list_dir</code> 与 <code>search</code> 各多带一个 <code>always_show</code> 字符串参数（同现有 <code>show_hidden</code> 的传法）。</li>
+    <li><code>src/core/browse.rs</code>：<code>build_entry</code> 增加白名单匹配；新增纯函数 <code>hidden_allowed(name, rules)</code> 与单元测试，解析一次规则即可，不必每个条目重新切分。</li>
+    <li>不动的：隐藏判定本身、全局开关、<code>state.json</code> 其它字段、搜索的剪枝规则。</li>
+  </ul>
+
+  <h4>这版不做</h4>
+  <ul>
+    <li>按路径放行（如 <code>~/Library</code> 单独开）。第一版只按名字匹配；真有需求再补路径规则。</li>
+    <li>目录级配置（在每个目录里放一个放行文件）。多一套文件语义和冲突规则，先不引入。</li>
+    <li>正式版不给命中项加角标（原型里的「名单放行」只是演示标注）：放行就是放行，看起来和普通条目一样，避免视觉噪声。</li>
+  </ul>
+</div>
+
+<script>
+'use strict';
+
+const $ = (sel) => document.querySelector(sel);
+
+/* 目录内容：name / 是否目录 / 修改日期 / 原始是否隐藏 */
+const ENTRIES = [
+  { name: 'Applications', dir: true, when: '11月28日 14:03' },
+  { name: 'Desktop', dir: true, when: '12月6日 09:41' },
+  { name: 'Documents', dir: true, when: '12月7日 08:12' },
+  { name: 'Downloads', dir: true, when: '12月7日 10:05' },
+  { name: 'Library', dir: true, when: '12月1日 09:12', hidden: true, uf: true },
+  { name: 'Movies', dir: true, when: '11月20日 21:30' },
+  { name: 'Music', dir: true, when: '11月20日 21:30' },
+  { name: 'Pictures', dir: true, when: '11月20日 21:30' },
+  { name: 'Public', dir: true, when: '11月20日 21:30' },
+  { name: '.config', dir: true, when: '12月6日 21:40', hidden: true },
+  { name: '.ssh', dir: true, when: '12月2日 18:20', hidden: true },
+  { name: '.env', when: '12月7日 10:12', hidden: true },
+  { name: '.env.local', when: '12月5日 16:33', hidden: true },
+  { name: '.gitignore', when: '11月30日 22:10', hidden: true },
+  { name: '.zshrc', when: '12月3日 11:02', hidden: true },
+  { name: '.DS_Store', when: '12月7日 10:05', hidden: true },
+  { name: 'notes.md', when: '12月4日 20:15' },
+  { name: 'todo.txt', when: '12月6日 12:00' },
+];
+
+const state = {
+  showHidden: false,
+  rules: '.env*\n.ssh\n.config',
+};
+
+const ICON_FOLDER = '<svg class="g folder" viewBox="0 0 16 16"><path d="M2.2 5.6a1 1 0 0 1 1-1h3l1.2 1.4h5.4a1 1 0 0 1 1 1v5.6a1 1 0 0 1-1 1H3.2a1 1 0 0 1-1-1Z"/></svg>';
+const ICON_FILE = '<svg class="g" viewBox="0 0 16 16"><path d="M4 2.4h5l3 3v8.2H4Z"/><path d="M9 2.4v3h3"/></svg>';
+
+function parseRules(text) {
+  return text
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line && !line.startsWith('#'));
+}
+
+function glob(pattern, name) {
+  const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, '\\$&');
+  const source = '^' + escaped.replace(/\*/g, '.*').replace(/\?/g, '.') + '$';
+  try {
+    return new RegExp(source, 'i').test(name);
+  } catch {
+    return false;
+  }
+}
+
+function allowed(name, rules) {
+  return rules.some((rule) => glob(rule, name));
+}
+
+function render() {
+  const rules = parseRules(state.rules);
+  const visible = ENTRIES.filter((entry) => {
+    if (!entry.hidden || state.showHidden) return true;
+    return allowed(entry.name, rules);
+  }).sort((a, b) => {
+    if (!!a.dir !== !!b.dir) return a.dir ? -1 : 1;
+    return a.name.toLowerCase() < b.name.toLowerCase() ? -1 : 1;
+  });
+
+  const rows = visible.map((entry) => {
+    const extra = entry.hidden && !state.showHidden ? '<span class="tag">名单放行</span>' : '';
+    return (
+      '<div class="row">' +
+        '<div class="nm">' + (entry.dir ? ICON_FOLDER : ICON_FILE) + '<span>' + entry.name + '</span>' + extra + '</div>' +
+        '<div class="when">' + entry.when + '</div>' +
+      '</div>'
+    );
+  });
+
+  $('#rows').innerHTML = rows.join('') || '<div class="empty">这个目录还没有内容</div>';
+  $('#dirCount').textContent = visible.length + ' 项';
+  $('#statusCount').textContent = '共 ' + visible.length + ' 项';
+  $('#statusHidden').textContent = '显示隐藏文件：' + (state.showHidden ? '开' : '关');
+  $('#showHiddenSwitch').classList.toggle('on', state.showHidden);
+  $('#showHiddenSwitch').setAttribute('aria-checked', String(state.showHidden));
+  $('#ruleCount').textContent = rules.length + ' 条规则';
+  $('#ruleCount').classList.toggle('warn', state.rules.trim() !== '' && rules.length === 0);
+  $('#clearRules').disabled = state.rules.trim() === '';
+}
+
+$('#showHiddenSwitch').addEventListener('click', () => {
+  state.showHidden = !state.showHidden;
+  render();
+});
+
+$('#rules').value = state.rules;
+$('#rules').addEventListener('input', (event) => {
+  state.rules = event.target.value;
+  render();
+});
+
+$('#clearRules').addEventListener('click', () => {
+  state.rules = '';
+  $('#rules').value = '';
+  render();
+});
+
+$('#themeSeg').addEventListener('click', (event) => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  document.documentElement.dataset.theme = button.dataset.theme;
+  [...$('#themeSeg').children].forEach((item) => item.classList.toggle('on', item === button));
+});
+
+render();
+</script>
+</body>
+</html>

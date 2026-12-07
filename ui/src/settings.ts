@@ -70,9 +70,11 @@ import {
   listFontWeight,
   prefChanged,
   prefDefault,
+  reloadListings,
   rowHeight,
   saveTrashPref,
   scheduleSave,
+  setAlwaysShowHidden,
   showHiddenFiles,
   store,
   ws,
@@ -398,6 +400,11 @@ const ignoreCountText = (text: string): string => {
   return n ? t('{n} 条规则', { n }) : t('空规则：搜索不再过滤');
 };
 
+const alwaysCountText = (text: string): string => {
+  const n = countRules(text);
+  return n ? t('{n} 条规则', { n }) : t('空名单：没有例外');
+};
+
 const editCountText = (text: string): string => {
   const n = countRules(text);
   return n ? t('{n} 条规则', { n }) : t('没填就只按上面的类型');
@@ -613,6 +620,7 @@ function listModule(): ModuleSpec {
       'listColumnHidden',
       'fontFamily',
       'showHidden',
+      'alwaysShowHidden',
       'defaultMode',
       'defaultSort',
     ],
@@ -673,6 +681,22 @@ function listModule(): ModuleSpec {
             title: t('显示隐藏文件'),
             desc: t('以点开头的文件与目录也显示；<kbd>⌘⇧.</kbd> 随时切换。'),
             control: () => switchButton('showHidden', store.showHidden, t('显示隐藏文件')),
+          },
+          {
+            kind: 'col',
+            keys: ['alwaysShowHidden'],
+            title: t('始终显示的隐藏项'),
+            desc: t('不打开上面的开关也让这些名字显示；一行一条，支持 <code>*</code> 与 <code>?</code>，不区分大小写。'),
+            control: () =>
+              `<span class="rulebox">` +
+              rulesArea('data-alwaysshow="1"', store.alwaysShowHidden, t('始终显示的隐藏项'), '.env*\n.ssh\n.config') +
+              ruleFoot([
+                `<span class="ignorecount" data-alwayscount>${alwaysCountText(store.alwaysShowHidden)}</span>`,
+                `<span class="rulenote">${t('· 匹配条目名 · 列表与搜索同时生效')}</span>`,
+                '<span class="sp"></span>',
+                `<button class="linkbtn" data-alwaysclear="1"${store.alwaysShowHidden.trim() ? '' : ' disabled'}>${t('清空')}</button>`,
+              ]) +
+              '</span>',
           },
         ],
       },
@@ -1666,6 +1690,8 @@ function paintChanged(): void {
 export function resetSettingsModule(id: string): string | null {
   const mod = buildModules().find((item) => item.id === id);
   if (!mod) return null;
+  const beforeHidden = store.showHidden;
+  const beforeAlways = store.alwaysShowHidden;
   for (const key of mod.keys) {
     (store as unknown as Record<string, unknown>)[key] = prefDefault(key);
   }
@@ -1681,7 +1707,8 @@ export function resetSettingsModule(id: string): string | null {
   hooks.fileIconsChanged();
   hooks.editorSettingsChanged();
   renderSidebar();
-  showHiddenFiles(store.showHidden);
+  // 显示过滤变了才重列：其它模块恢复默认不该顺手刷一遍所有目录页。
+  if (beforeHidden !== store.showHidden || beforeAlways !== store.alwaysShowHidden) reloadListings();
   scheduleSave();
   return mod.name;
 }
@@ -1913,6 +1940,21 @@ export function editSearchIgnore(value: string): void {
   paintRules();
 }
 
+/** 「始终显示的隐藏项」：边打边存，停下后重列已显示的目录页。 */
+export function editAlwaysShowHidden(value: string): void {
+  setAlwaysShowHidden(value);
+  paintRules();
+}
+
+/** 清空名单：没有例外后，隐藏项回到默认的过滤。 */
+export function clearAlwaysShowHidden(): void {
+  setAlwaysShowHidden('');
+  for (const area of document.querySelectorAll<HTMLTextAreaElement>('[data-alwaysshow]')) {
+    area.value = '';
+  }
+  paintRules();
+}
+
 /** 「恢复默认」写回内置那 7 项；不重跑正在进行的搜索。 */
 export function resetSearchIgnore(): void {
   store.searchIgnore = DEFAULT_SEARCH_IGNORE;
@@ -1946,6 +1988,13 @@ function paintRules(): void {
   for (const el of document.querySelectorAll<HTMLElement>('[data-ignorecount]')) {
     el.textContent = ignore;
     el.classList.toggle('warn', countRules(store.searchIgnore) === 0);
+  }
+  const always = alwaysCountText(store.alwaysShowHidden);
+  for (const el of document.querySelectorAll<HTMLElement>('[data-alwayscount]')) {
+    el.textContent = always;
+  }
+  for (const el of document.querySelectorAll<HTMLButtonElement>('[data-alwaysclear]')) {
+    el.disabled = !store.alwaysShowHidden.trim();
   }
   for (const el of document.querySelectorAll<HTMLElement>('[data-editcount]')) {
     el.textContent = editCountText(store.doubleClickPatterns);
