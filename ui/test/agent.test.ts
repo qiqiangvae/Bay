@@ -121,9 +121,10 @@ describe('翻译卡片的状态与流式', () => {
     expect(cardOf('req_tr')!.sourcePath).toBe('/tmp/报告.pdf');
   });
 
-  it('思考过程不进卡片；工具调用按 id 合并在同一行', () => {
+  it('思考过程不进卡片、也不要求重绘；工具调用按 id 合并在同一行', () => {
     const card = beginCard(PAGE, REQ, '翻译 · 报告.pdf', '简体中文');
-    update('thought', '让我先读一下这个文件…');
+    // null＝没有要重画的东西：整块重绘很贵，看不见的增量不该触发。
+    expect(update('thought', '让我先读一下这个文件…')).toBe(null);
     expect(card.text).toBe('');
     expect(card.tools).toHaveLength(0);
 

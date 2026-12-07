@@ -603,7 +603,7 @@ export function beginCard(
   return card;
 }
 
-/** 流式更新落到卡片上；返回它属于哪个面板，调用方据此重画那块对话。 */
+/** 流式更新落到卡片上；返回它属于哪个面板，调用方据此重画那块对话；没有可见变化就返回 null。 */
 export function applyUpdate(payload: {
   requestId: string;
   kind: string;
@@ -622,7 +622,8 @@ export function applyUpdate(payload: {
       break;
     case 'thought':
       // 思考过程不进卡片：卡片只讲结果，免得一句译文被几百字推理顶下去。
-      break;
+      // 它也不改任何看得见的东西，所以不给重绘——一次整块重画在长对话里就是几十毫秒，滚动正卡在这上面。
+      return null;
     case 'tool':
       // 工具有更新说明 agent 已经开工：卡片从「准备中」换成「生成中」。
       if (payload.tool) mergeTool(card, payload.tool);
