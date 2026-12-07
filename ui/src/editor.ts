@@ -6,7 +6,6 @@ import {
   drawSelection,
   highlightActiveLineGutter,
   highlightTrailingWhitespace,
-  highlightWhitespace,
   keymap,
   lineNumbers,
   placeholder,
@@ -755,12 +754,6 @@ function indentGuides(name: string): Extension {
   });
 }
 
-/** 缩进敏感文件把空格 / Tab 也标出来；md 只标行尾空白，正文里满屏的点太吵。 */
-function whitespaceMarks(name: string): Extension[] {
-  const kind = highlightKind(name);
-  return kind === 'json' || kind === 'yaml' || kind === 'toml' || kind === 'config' ? [highlightWhitespace()] : [];
-}
-
 /** 形态相关的扩展：可编辑性、装饰、行号、编辑键位。换形态只 reconfigure 这一份。 */
 function modeExtension(doc: EditorDoc): Extension {
   if (doc.mode === 'preview') return readingExtension(doc);
@@ -1258,7 +1251,6 @@ function extensionsFor(doc: EditorDoc, pageId: string): Extension[] {
     highlightTrailingWhitespace(),
     scrollPastEnd(),
     closeBrackets(),
-    ...whitespaceMarks(doc.path),
     // 只在实时态用：它让鼠标点下的那一行整行露源码。预览态没这套装饰，留着它只会把
     // 「点一下正文」误判成一次选中——采集阶段 preventDefault 之后浏览器不给预览态派 click，
     // 链接点不动。
