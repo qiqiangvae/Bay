@@ -490,6 +490,17 @@ function appearanceModule(): ModuleSpec {
         ],
       },
       {
+        title: t('工具栏'),
+        rows: [
+          {
+            kind: 'row',
+            title: t('工具栏按钮'),
+            desc: t('选择哪些工具出现在窗口工具栏上、按什么顺序；右键工具栏也能打开。'),
+            control: () => `<button class="linkbtn" data-tbedit="1">${t('编辑…')}</button>`,
+          },
+        ],
+      },
+      {
         title: t('结构与材质'),
         rows: [
           {

@@ -608,45 +608,92 @@ html.pane-dragging, html.pane-dragging * { cursor: grabbing; }
 .tbsearch kbd { flex: none; font: inherit; font-size: 11px; padding: 0 5px; border-radius: 4px; border: 0.5px solid var(--line); color: var(--dim); }
 
 /* ---------- 窄窗逐级让位 ----------
-   工具栏自己当容器：量的是「这一条里真正能给按钮的宽度」——展开态跟着侧栏宽度变，
-   收起态还要让开交通灯的 78px，两种形态用同一组阈值就都对得上（不再需要按形态写两套数）。
-   阈值按实测宽度定，每档留余量；增删按钮或改搜索宽度要重新量。打开 Agent 进右端后
-   每一档都多占 52px（32 的键 + 胶囊内边距 8 + 组间 12）；便签又进了那同一枚胶囊，
-   再多占 34px（32 的键 + 组内 2px 缝），整条阶梯已按这两笔固定开销顺延 86px。
-   顺序按「在小窗口里还剩多少意义 / 在别处多容易找到」：分栏 → 搬运 → 打开 → 显示组瘦身 → 视图分段 → 文件。
-   显示组的排序 / 隐藏文件 / 简介、以及视图分段，在面板菜单与快捷键里都有；文件组（新建 / 改名 / 删除）
-   撑到最后，它是 720 最小窗宽下最还会直接点的那一组。 */
+   工具栏可编辑之后按钮集不再固定，写死的阈值必然对不上，改由 panes.ts 的 collapseToolbar() 运行时量宽：
+   按每项的 data-retire 从低到高收起，组里一项不剩时胶囊也收掉；右端便签 / Agent / 搜索与展开键永不退。
+   .wtoolbar 仍是 container，只给上面那档「内容区窄时收紧密度」用。 */
 .wtoolbar { container-type: inline-size; }
-@container (max-width: 1076px) { .tg[data-g="split"] { display: none; } }
-@container (max-width: 1006px) { .tg[data-g="move"] { display: none; } }
-@container (max-width: 926px) { .tg[data-g="open"] { display: none; } }
-@container (max-width: 806px) {
-  .wtoolbar [data-wact="sort"], .wtoolbar [data-wact="hidden"], .wtoolbar [data-wact="inspector"] { display: none; }
+
+/* ---------- 工具栏编辑浮层 ----------
+   贴在工具栏下方：上面是与工具栏同形的预览（图标直接拖），下面是已收起托盘。
+   预览只放可编辑的面板工具，不含窗口级入口；窄窗时真实工具栏会自动收起一部分，预览始终显示全部启用项。 */
+.tbedit {
+  position: absolute; z-index: 20; top: calc(var(--band-h) + 8px); left: 12px;
+  width: min(860px, calc(100% - 24px));
+  max-height: calc(100% - var(--band-h) - var(--status-h) - 22px);
+  display: flex; flex-direction: column;
+  background: var(--float); color: var(--text);
+  border: 0.5px solid var(--rim); border-radius: 12px;
+  box-shadow: var(--sh-sheet), var(--lit); overflow: hidden;
 }
-/* 视图分段也收掉（显示方式在面板菜单里）：显示组只剩刷新 */
-@container (max-width: 706px) {
-  .tg[data-g="view"] .seg.inbar { display: none; }
-}
-/* 编辑页整条只有七枚图标键，跟目录页不在一个量级，所以自己一档：
-   紧凑档（容器 ≤734，键收到 30、组内收缝）下全摆开要 584 的内容宽，去掉大纲·演示要 522——按实测值各留 4px 余量。 */
-@container (max-width: 622px) { .wtoolbar .wt[data-g="ed-extra"] { display: none; } }
-@container (max-width: 560px) { .wtoolbar .wt[data-g="ed-format"] { display: none; } }
-@container (max-width: 606px) {
-  /* 再窄就不要身份名了：文件名 / 页名在面板头与状态区仍然读得到。 */
-  .wtoolbar .tb-ctx { display: none; }
-}
-@container (max-width: 566px) { .tg[data-g="file"] { display: none; } }
-/* 收起态工具栏多一枚展开按钮（32 + 组间 12 = 44），同一档要让位就得再提前 44px，
-   否则最靠右的搜索先被顶出带子。两条阶梯都按工具栏自己的内容宽度量，不是按窗口宽度。 */
-@container (max-width: 1120px) { .win.rail .tg[data-g="split"] { display: none; } }
-@container (max-width: 1050px) { .win.rail .tg[data-g="move"] { display: none; } }
-@container (max-width: 970px) { .win.rail .tg[data-g="open"] { display: none; } }
-@container (max-width: 850px) { .win.rail [data-wact="sort"], .win.rail [data-wact="hidden"], .win.rail [data-wact="inspector"] { display: none; } }
-@container (max-width: 750px) { .win.rail .tg[data-g="view"] .seg.inbar { display: none; } }
-@container (max-width: 610px) { .win.rail .tg[data-g="file"] { display: none; } }
-/* 编辑页那两枚在收起态同样顺延 44。 */
-@container (max-width: 666px) { .win.rail .wt[data-g="ed-extra"] { display: none; } }
-@container (max-width: 604px) { .win.rail .wt[data-g="ed-format"] { display: none; } }
+.tbedit[hidden] { display: none; }
+.tb-ebar { flex: none; display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 10px 0 14px; border-bottom: 0.5px solid var(--line); }
+.tb-etitle { font-size: 13px; font-weight: 600; }
+.tb-esub { font-size: 11px; color: var(--dim); }
+.tb-ebar .spacer { flex: 1; }
+.tb-ebtn { height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 12px; cursor: default; }
+.tb-ebtn:hover { background: var(--hover); }
+.tb-ebtn.primary { background: var(--accent); color: #fff; }
+.tb-ebtn.primary:hover { background: var(--accent); opacity: 0.9; }
+.tb-etabs { flex: none; display: flex; gap: 2px; padding: 8px 10px 0; }
+.tb-etab { height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--dim); font: inherit; font-size: 12px; cursor: default; }
+.tb-etab:hover { background: var(--hover); color: var(--text); }
+.tb-etab.on { background: var(--chip); color: var(--text); font-weight: 600; }
+
+.tb-epvwrap { flex: none; padding: 10px 14px 0; }
+.tb-epvlabel { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 11px; color: var(--dim); }
+.tb-epvlabel b { color: var(--text); font-weight: 600; }
+.tb-epvlabel .hint { margin-left: auto; opacity: 0.8; }
+.tb-epv { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 8px 10px; min-height: 52px; background: var(--bg-head); border: 0.5px solid var(--line); border-radius: 10px; }
+.tb-epvrow + .tb-epvrow { margin-top: 8px; }
+.tb-pvpage { margin: 0 0 5px 2px; font-size: 10.5px; color: var(--dim); }
+.tb-pvg { flex: none; cursor: grab; }
+.tb-pvg:active { cursor: grabbing; }
+.tb-pvg:hover { box-shadow: inset 0 0 0 0.5px var(--rim); }
+/* 组身左侧的握把：拖它换整组顺序；图标本身留给组内换位 */
+.tb-pgrip { flex: none; align-self: stretch; width: 9px; display: grid; place-items: center; color: var(--dim); cursor: grab; }
+.tb-pgrip .g { width: 9px; height: 14px; fill: currentColor; stroke: none; opacity: 0.5; }
+.tb-pvg:hover .tb-pgrip .g { opacity: 0.85; }
+.tb-pvitem { display: inline-flex; flex: none; border-radius: 999px; cursor: grab; }
+.tb-pvitem:active { cursor: grabbing; }
+/* 图标上的指针事件交给外层包装：拖拽起点就是这一项，内层的按钮不抢事件 */
+.tb-pvitem > * { pointer-events: none; }
+.tb-epv .wt { width: 30px; height: 32px; }
+.tb-epv .wt .g { width: 20px; height: 20px; }
+.tb-epv .wt.chev { width: auto; padding: 0 5px; }
+.tb-epv .wt.chev .g:last-child { width: 11px; height: 11px; }
+.tb-epv .seg.inbar { padding: 1px; }
+.tb-epv .seg.inbar button { width: 27px; height: 24px; }
+.tb-epv .seg.inbar .g { width: 18px; height: 18px; }
+.tb-pvnothing { padding: 4px 2px; color: var(--dim); font-size: 11.5px; }
+.tb-pvitem.tb-dragging, .tb-pvg.tb-dragging, .tb-chip.tb-dragging { opacity: 0.35; }
+/* 指针拖动时跟着指针走的那一枚：浮在最上面，自己不接命中 */
+.tb-dragghost { position: fixed; z-index: 200; pointer-events: none; transform: translate(-50%, -50%); opacity: 0.92; filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.25)); }
+.tb-pvitem.tb-drop-before { box-shadow: inset 2px 0 0 var(--accent); border-radius: 8px; }
+.tb-pvitem.tb-drop-after { box-shadow: inset -2px 0 0 var(--accent); border-radius: 8px; }
+.tb-pvg.tb-drop-before { box-shadow: inset 3px 0 0 var(--accent); }
+.tb-pvg.tb-drop-after { box-shadow: inset -3px 0 0 var(--accent); }
+.tb-pvg.tb-drop-end, .tb-epv.tb-drop-end { box-shadow: inset 0 0 0 1.5px var(--accent); }
+
+.tb-etray { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-top: 10px; border-top: 0.5px solid var(--line); }
+.tb-etray-head { flex: none; display: flex; align-items: baseline; gap: 10px; padding: 9px 14px 0; }
+.tb-etray-head b { color: var(--text); font-size: 11.5px; font-weight: 600; }
+.tb-etray-hint { color: var(--dim); font-size: 10.5px; }
+.tb-etdrop { flex: none; margin: 8px 14px 0; height: 30px; display: grid; place-items: center; border: 1px dashed var(--line); border-radius: 7px; color: var(--dim); font-size: 11px; }
+.tb-etdrop.tb-hot { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.tb-etray-body { flex: 1; min-height: 0; overflow: auto; padding: 8px 14px 12px; }
+.tb-tray-empty { padding: 10px 2px; color: var(--dim); font-size: 11.5px; }
+.tb-eg { display: flex; align-items: flex-start; gap: 10px; padding: 4px 0; }
+.tb-egl { flex: none; min-width: 42px; padding-top: 5px; font-size: 11px; color: var(--dim); }
+.tb-egc { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.tb-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 7px 0 8px; border: 0.5px solid var(--line); border-radius: 7px; background: transparent; color: var(--dim); font: inherit; font-size: 11.5px; cursor: grab; }
+.tb-chip:hover { color: var(--text); border-color: var(--rim); }
+.tb-chip.tb-ghost { border-style: dashed; }
+.tb-chip .g { width: 14px; height: 14px; flex: none; opacity: 0.55; }
+.tb-chip .cl { white-space: nowrap; }
+.tb-cadd { color: var(--accent); font-size: 12px; line-height: 1; }
+/* 空态：用户把这一页的工具全收起时，工具栏中间留一枚可点的入口 */
+.tb-empty { height: 30px; padding: 0 10px; border: 1px dashed var(--line); border-radius: 999px; background: transparent; color: var(--dim); font: inherit; font-size: 11.5px; cursor: default; }
+.tb-empty:hover { color: var(--text); border-color: var(--rim); }
 /* 面板区铺满：面板不再是浮在 chrome 上的圆角卡片，顶边直接顶到工具栏下沿、左右贴到侧栏与窗口边缘，
    四角由窗口自身的圆角去裁。分栏之间那条 6px 的缝就是拖拽手柄（.grip），露的是 .panes 的底色。 */
 .panes { flex: 1; min-height: 0; display: flex; padding: 0; background: var(--bg); }

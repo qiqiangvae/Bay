@@ -58,7 +58,9 @@ import {
   paneColWidthsOf,
   renderPanes,
   setPaneColWidth,
+  wireToolbarCollapse,
 } from './panes';
+import { openToolbarEditor } from './toolbaredit';
 import {
   applyEditorSettings,
   clearScratch,
@@ -4263,6 +4265,11 @@ function workspaceMenu(x: number, y: number): void {
   showNodes(workspaceMenuNodes(w().color, store.workspaces.length > 1), w().focused, x, y, t('工作区'));
 }
 
+/** 工具栏空白处的右键：入口只有一条，编辑面板自己管分组与拖放。 */
+function toolbarMenu(x: number, y: number): void {
+  showMenu(x, y, [{ label: t('编辑工具栏…'), icon: I.pencil, act: () => openToolbarEditor() }], t('工具栏'));
+}
+
 /** 工具栏搬运控件的下拉：每个目标一条，复制与移动各一组。 */
 function transferMenuAt(anchor: HTMLElement): void {
   const page = currentPage();
@@ -6500,6 +6507,9 @@ function wireFileDrop(): void {
 
 function wireUiEvents(): void {
 
+  // 编辑浮层改了工具栏布局：真实工具栏按新的组序 / 组内序重画一次。
+  document.addEventListener('bay:toolbar-layout', () => renderStatusBar());
+
   wireDrag();
   wireGripDrag();
   wirePaneDrag();
@@ -6525,6 +6535,8 @@ function wireUiEvents(): void {
 
   document.addEventListener('click', (event) => {
     const target = event.target as HTMLElement;
+    // 编辑浮层有自己的拖拽与点击语义，别让窗口级的分发（工具栏动作、面板焦点等）接过去。
+    if (target.closest('#tbedit')) return;
 
     // 暂存区：入口行开 / 关卡片，卡片里的单删与批量按钮。
     if (target.closest('[data-stagetoggle]')) {
@@ -6648,6 +6660,12 @@ function wireUiEvents(): void {
     const langRow = target.closest<HTMLElement>('[data-langmenu]');
     if (langRow) {
       settingsLangMenuAt(langRow);
+      return;
+    }
+
+    // 设置页 › 外观 › 工具栏按钮：和右键工具栏打开同一个编辑浮层。
+    if (target.closest('[data-tbedit]')) {
+      openToolbarEditor();
       return;
     }
 
@@ -6993,6 +7011,8 @@ function wireUiEvents(): void {
       const rect = actionEl.getBoundingClientRect();
       if (action === 'rail') {
         toggleRail();
+      } else if (action === 'edit') {
+        openToolbarEditor();
       } else if (action === 'search') {
         openPalette();
       } else if (action === 'wsmenu') {
@@ -7184,6 +7204,12 @@ function wireUiEvents(): void {
     if (target.closest('input, textarea')) return;
     event.preventDefault();
     closeMenu();
+
+    // 工具栏上（空白处与按钮都算）右键：只给一条「编辑工具栏…」。
+    if (target.closest('#wtoolbar')) {
+      toolbarMenu(event.clientX, event.clientY);
+      return;
+    }
 
     const pageItem = target.closest<HTMLElement>('.page-item');
     if (pageItem?.dataset.page) {
@@ -8007,6 +8033,7 @@ async function boot(): Promise<void> {
   trackTextSelection();
   wireFontPicker();
   wireUiEvents();
+  wireToolbarCollapse();
   wireTips();
   wireRailPeek();
 

@@ -1,0 +1,1060 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 工具栏可编辑：项级增删、拖动排序、按页生效（PROTOTYPE）</title>
+<!-- 形状、间距与皮肤一律吃 ui/src/style.css；本页只放原型外壳、编辑浮层与「窄窗运行时让位」的演示。 -->
+<link rel="stylesheet" href="../../ui/src/style.css">
+<style>
+/* ---------------- 原型自己的外壳 ---------------- */
+html, body { height: auto; }
+body {
+  margin: 0; min-height: 100%; padding: 22px 26px 32px; overflow: auto;
+  color: #e9e9ec;
+  background: linear-gradient(155deg, #12161d, #20262f 55%, #171a20);
+}
+:root { --sb-w: 246px; }
+h1 { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: .2px; }
+.badge { height: 20px; padding: 0 7px; border-radius: 5px; background: rgba(255,255,255,.14); color: #fff;
+  font-size: 10.5px; font-weight: 600; letter-spacing: .6px; display: inline-flex; align-items: center; vertical-align: 2px; margin-left: 8px; }
+.lede { margin: 7px 0 0; font-size: 12px; line-height: 1.7; color: rgba(255,255,255,.62); max-width: 980px; }
+.lede b { color: #fff; font-weight: 600; }
+.lede code, .notes code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px;
+  color: #d6dae1; background: rgba(255,255,255,.09); padding: 1px 4px; border-radius: 4px; }
+
+.ctl { margin-top: 14px; display: flex; align-items: center; flex-wrap: wrap; gap: 12px 20px; }
+.seg2 { display: flex; gap: 1px; background: rgba(255,255,255,.12); border-radius: 7px; padding: 1px; }
+.seg2 button { height: 26px; padding: 0 11px; border: 0; border-radius: 6px; background: transparent;
+  color: #d6dae1; font: inherit; font-size: 11.5px; cursor: pointer; white-space: nowrap; }
+.seg2 button:hover { color: #fff; }
+.seg2 button.on { background: rgba(255,255,255,.94); color: #1d1d1f; font-weight: 600; }
+.wbar { display: flex; align-items: center; gap: 10px; font-size: 11.5px; color: rgba(255,255,255,.7); }
+.wbar input { width: 280px; accent-color: #7fd3c8; }
+.wbar output { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; color: #fff; min-width: 78px; }
+label.chk { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: rgba(255,255,255,.7); cursor: pointer; }
+.ctlbtn { height: 28px; padding: 0 12px; border: 0; border-radius: 7px; background: rgba(255,255,255,.14);
+  color: #fff; font: inherit; font-size: 12px; cursor: pointer; }
+.ctlbtn:hover { background: rgba(255,255,255,.22); }
+
+.stage { margin-top: 12px; }
+.win { height: 620px; border-radius: 11px; box-shadow: 0 26px 60px rgba(0,0,0,.5), 0 0 0 .5px rgba(0,0,0,.35);
+  color: var(--text); position: relative; overflow: hidden; }
+/* 系统交通灯：真机是原生那三枚，飘在窗口左上 */
+.maclights { position: absolute; left: 14px; top: 16px; display: flex; gap: 8px; z-index: 9; pointer-events: none; }
+.maclights i { width: 12px; height: 12px; border-radius: 50%; }
+.maclights .r { background: #ff5f57; } .maclights .y { background: #febc2e; } .maclights .g { background: #28c840; }
+.app-name { font-size: 12.5px; }
+
+/* 编辑浮层：上面是可拖的工具栏预览，下面是已收起托盘 */
+.tbedit {
+  position: absolute; z-index: 30; top: calc(var(--band-h) + 8px); left: 12px;
+  width: min(860px, calc(100% - 24px));
+  max-height: calc(100% - var(--band-h) - var(--status-h) - 22px);
+  display: flex; flex-direction: column;
+  background: var(--float); color: var(--text);
+  border: .5px solid var(--rim); border-radius: 12px;
+  box-shadow: var(--sh-sheet); overflow: hidden;
+}
+.tbedit[hidden] { display: none; }
+.ebar { flex: none; display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 10px 0 14px; border-bottom: .5px solid var(--line); }
+.etitle { font-size: 13px; font-weight: 600; }
+.esub { font-size: 11px; color: var(--dim); }
+.spacer { flex: 1; }
+.ebtn { height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent;
+  color: var(--text); font: inherit; font-size: 12px; cursor: default; }
+.ebtn:hover { background: var(--hover); }
+.ebtn.primary { background: var(--accent); color: #fff; }
+.ebtn.primary:hover { background: var(--accent); opacity: .9; }
+.etabs { flex: none; display: flex; gap: 2px; padding: 8px 10px 0; }
+.etab { height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent;
+  color: var(--dim); font: inherit; font-size: 12px; cursor: default; }
+.etab:hover { background: var(--hover); color: var(--text); }
+.etab.on { background: var(--chip); color: var(--text); font-weight: 600; }
+
+/* 预览工具栏：图标本身可拖；胶囊的空白处可拖着整组换序 */
+.epvwrap { flex: none; padding: 10px 14px 0; }
+.epvlabel { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 11px; color: var(--dim); }
+.epvlabel b { color: var(--text); font-weight: 600; }
+.epvlabel .hint { margin-left: auto; opacity: .8; }
+.epv { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 8px 10px; min-height: 52px;
+  background: var(--bg-head); border: .5px solid var(--line); border-radius: 10px; }
+.epvrow + .epvrow { margin-top: 8px; }
+.pvpage { margin: 0 0 5px 2px; font-size: 10.5px; color: var(--dim); }
+.pvg { flex: none; cursor: grab; }
+.pvg:active { cursor: grabbing; }
+.pvg:hover { box-shadow: inset 0 0 0 0.5px var(--rim); }
+/* 组身左侧的握把：拖它换整组顺序；图标本身留给组内换位 */
+.pgrip { flex: none; align-self: stretch; width: 9px; display: grid; place-items: center; color: var(--dim); cursor: grab; }
+.pgrip .g { width: 9px; height: 14px; fill: currentColor; stroke: none; opacity: .5; }
+.pvg:hover .pgrip .g { opacity: .85; }
+.pvitem { display: inline-flex; flex: none; border-radius: 999px; cursor: grab; }
+.pvitem:active { cursor: grabbing; }
+/* 图标上的指针事件交给外层包装：拖拽起点就是这一项，内层的按钮不抢事件 */
+.pvitem > * { pointer-events: none; }
+.epv .wt { width: 30px; height: 32px; }
+.epv .wt .g { width: 20px; height: 20px; }
+.epv .wt.chev { width: auto; padding: 0 5px; }
+.epv .wt.chev .g:last-child { width: 11px; height: 11px; }
+.epv .seg.inbar { padding: 1px; }
+.epv .seg.inbar button { width: 27px; height: 24px; }
+.epv .seg.inbar .g { width: 18px; height: 18px; }
+.pvnothing { padding: 4px 2px; color: var(--dim); font-size: 11.5px; }
+.pvitem.dragging, .pvg.dragging, .chip.dragging { opacity: .35; }
+.pvitem.drop-before { box-shadow: inset 2px 0 0 var(--accent); border-radius: 8px; }
+.pvitem.drop-after { box-shadow: inset -2px 0 0 var(--accent); border-radius: 8px; }
+.pvg.drop-before { box-shadow: inset 3px 0 0 var(--accent); }
+.pvg.drop-after { box-shadow: inset -3px 0 0 var(--accent); }
+.pvg.drop-end, .epv.drop-end { box-shadow: inset 0 0 0 1.5px var(--accent); }
+
+/* 已收起托盘：虚线框是「拖进来收起」的落点 */
+.etray { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-top: 10px; border-top: .5px solid var(--line); }
+.etray-head { flex: none; display: flex; align-items: baseline; gap: 10px; padding: 9px 14px 0; }
+.etray-head b { color: var(--text); font-size: 11.5px; font-weight: 600; }
+.etray-hint { color: var(--dim); font-size: 10.5px; }
+.etdrop { flex: none; margin: 8px 14px 0; height: 30px; display: grid; place-items: center;
+  border: 1px dashed var(--line); border-radius: 7px; color: var(--dim); font-size: 11px; }
+.etdrop.hot { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.etray-body { flex: 1; min-height: 0; overflow: auto; padding: 8px 14px 12px; }
+.tray-empty { padding: 10px 2px; color: var(--dim); font-size: 11.5px; }
+.eg { display: flex; align-items: flex-start; gap: 10px; padding: 4px 0; }
+.egl { flex: none; min-width: 42px; padding-top: 5px; font-size: 11px; color: var(--dim); }
+.egc { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 7px 0 8px;
+  border: .5px solid var(--line); border-radius: 7px; background: transparent; color: var(--dim);
+  font: inherit; font-size: 11.5px; cursor: grab; }
+.chip:hover { color: var(--text); border-color: var(--rim); }
+.chip .g { width: 14px; height: 14px; flex: none; opacity: .55; }
+.chip .cl { white-space: nowrap; }
+.chip.ghost { border-style: dashed; }
+.chip .cadd { color: var(--accent); font-size: 12px; line-height: 1; }
+.tb-empty { height: 30px; padding: 0 10px; border: 1px dashed var(--line); border-radius: 999px;
+  background: transparent; color: var(--dim); font: inherit; font-size: 11.5px; cursor: default; }
+.tb-empty:hover { color: var(--text); border-color: var(--rim); }
+
+/* 右键菜单 */
+.wtmenu { position: fixed; z-index: 60; min-width: 184px; padding: 4px; display: none;
+  background: var(--float); border: .5px solid var(--rim); border-radius: 9px; box-shadow: var(--sh-sheet); }
+.wtmenu.open { display: block; }
+.wtmenu button { width: 100%; height: 28px; display: flex; align-items: center; gap: 8px; padding: 0 8px;
+  border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 12px;
+  cursor: default; text-align: left; }
+.wtmenu button:hover { background: var(--accent); color: #fff; }
+.wtmenu .g { width: 14px; height: 14px; }
+
+/* 编辑页 / 便签页的内容占位：只为说明「工具栏跟着焦点页换」，不是编辑器本体 */
+.edmock { display: none; flex: 1; min-height: 0; overflow: auto; padding: 26px 32px; background: var(--list); }
+.win[data-page="editor"] .list, .win[data-page="scratch"] .list { display: none; }
+.win[data-page="editor"] .edmock, .win[data-page="scratch"] .edmock { display: block; }
+.edpaper { max-width: 720px; font: 13px/1.9 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); }
+.edhead { margin-bottom: 12px; padding-bottom: 8px; border-bottom: .5px solid var(--line);
+  color: var(--dim); font: 600 12.5px/1.6 -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif; }
+.edline { display: flex; gap: 14px; white-space: pre; }
+.edline .ln { flex: none; width: 18px; text-align: right; color: var(--dim); opacity: .45; user-select: none; }
+.notepaper { width: min(420px, 90%); margin: 26px auto; padding: 22px 24px; border-radius: 12px;
+  background: var(--float); border: .5px solid var(--rim); box-shadow: var(--sh-sheet); }
+.np-head { margin-bottom: 10px; color: var(--dim); font-size: 11.5px; font-weight: 600; }
+.np-body { font-size: 13px; line-height: 1.8; }
+
+/* 窗宽统计与入口卡 */
+.tbstats { width: min(100%, 1120px); margin-top: 10px; font-size: 11.5px; line-height: 1.6; color: rgba(255,255,255,.58); }
+.tbstats em { font-style: normal; color: #fff; }
+.entrycard { width: min(100%, 1120px); margin-top: 14px; padding: 12px 14px; border-radius: 10px;
+  background: rgba(255,255,255,.06); border: .5px solid rgba(255,255,255,.12); }
+.ec-h { font-size: 11px; color: rgba(255,255,255,.5); margin-bottom: 8px; }
+.ec-row { display: flex; align-items: center; gap: 14px; }
+.ec-txt { display: flex; flex-direction: column; gap: 2px; font-size: 12.5px; color: #fff; }
+.ec-txt span { font-size: 11px; color: rgba(255,255,255,.55); }
+.ec-row .ctlbtn { margin-left: auto; }
+
+.notes { margin-top: 16px; font-size: 12px; line-height: 1.75; color: rgba(255,255,255,.62); max-width: 980px; }
+.notes b { color: #fff; font-weight: 600; }
+.notes ul { margin: 8px 0 0; padding-left: 18px; }
+.notes li { margin: 4px 0; }
+.notes h3 { margin: 18px 0 4px; font-size: 12.5px; font-weight: 600; color: #fff; }
+
+/* 关掉 app 里写死的窄窗让位：本页由 JS 按 priority 运行时让位，演示的是「自定义之后」的规则。
+   ID 选择器盖过 @container 那条，内联 display:none 再盖过这里。 */
+#wtoolbar .tg[data-g] { display: flex; }
+#wtoolbar .wt[data-wact] { display: grid; }
+#wtoolbar .wt.chev[data-wact] { display: flex; }
+#wtoolbar .wt[data-g] { display: grid; }
+#wtoolbar .seg.inbar { display: flex; }
+</style>
+</head>
+<body>
+
+<h1>工具栏可编辑：项级增删、拖动排序、按页生效<span class="badge">PROTOTYPE</span></h1>
+<p class="lede">
+  工具栏中间那段跟着焦点页走。编辑时打开一个和工具栏同形的预览：<b>直接拖动图标换位</b>，<b>拖动胶囊左侧的握把换组序</b>；把图标拖到底部虚线框收起，已收起的项在下面，点一下或拖回预览放回。哪一组一项都不剩，这个组就连胶囊一起消失。窗口级入口（侧栏收放、便签、Agent、搜索）与页面身份固定不动。入口有两个：<b>右键工具栏空白处 → 编辑工具栏…</b>，或 <b>设置页 › 外观 › 工具栏按钮 → 编辑…</b>。改完立即反映到真工具栏；把窗口拉窄，看真实工具栏自动让位。
+</p>
+
+<div class="ctl">
+  <div class="seg2" id="pageMode">
+    <button data-p="dir" class="on">目录页</button>
+    <button data-p="editor">编辑页</button>
+    <button data-p="scratch">便签页</button>
+  </div>
+  <div class="seg2" id="railMode">
+    <button data-r="wide" class="on">展开侧栏</button>
+    <button data-r="rail">收起侧栏</button>
+  </div>
+  <div class="wbar"><span>窗口宽度</span><input type="range" id="width" min="720" max="1440" step="10" value="1360"><output id="wo"></output></div>
+  <label class="chk"><input type="checkbox" id="dark"> 暗色</label>
+  <button class="ctlbtn" id="openEdit">编辑工具栏…</button>
+</div>
+
+<div class="stage">
+  <div class="win" id="win" data-page="dir">
+    <div class="maclights"><i class="r"></i><i class="y"></i><i class="g"></i></div>
+
+    <aside class="sidebar">
+      <div class="sb-top">
+        <div class="lights">
+          <span class="app-name">Bay</span>
+          <button class="sb-toggle" aria-label="收起侧栏 ⌘S" title="收起侧栏 ⌘S"><svg class="g" viewBox="0 0 16 16"><rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M6.4 3.1v9.8"/><path d="M3.4 6.2h1M3.4 8.2h1M3.4 10.2h1"/></svg></button>
+        </div>
+        <div class="wsrow">
+          <div id="wsbar">
+            <div class="ws-inline" id="wsdots"><button class="space-dot on" style="--c:#0a6cff;opacity:1"></button><button class="space-dot" style="--c:#bf5af2;opacity:.5"></button><button class="space-dot" style="--c:#ff9f0a;opacity:.38"></button></div>
+            <button class="ws-title"><span class="ws-name">Aurora</span><span class="ws-chev"><svg class="g" viewBox="0 0 16 16"><path d="M3.6 6 8 10.4 12.4 6"/></svg></span></button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sb-scroll" id="sbnav">
+        <div class="tabzone" data-zone="pin">
+          <div class="page-item" title="iCloud 云盘"><span class="g"><svg class="g" viewBox="0 0 16 16"><path d="M4.9 11.6h6.6a2.3 2.3 0 0 0 .3-4.6 3.1 3.1 0 0 0-6-.8 2.4 2.4 0 0 0-.9 5.4Z"/></svg></span><span class="nm"><span class="pn">iCloud 云盘</span></span></div>
+          <div class="page-item" title="主目录"><span class="g"><svg class="g" viewBox="0 0 16 16"><path d="M2.6 7.6 8 2.8l5.4 4.8"/><path d="M4.2 7v6h7.6V7"/></svg></span><span class="nm"><span class="pn">主目录</span></span></div>
+          <div class="page-item" title="硬盘与卷"><span class="g"><svg class="g" viewBox="0 0 16 16"><rect x="2" y="4.2" width="12" height="7.6" rx="1.8"/><circle cx="11.2" cy="8" r="1"/></svg></span><span class="nm"><span class="pn">硬盘与卷</span></span></div>
+          <div class="page-item is-trash" title="废纸篓"><span class="g"><svg class="g" viewBox="0 0 16 16"><path d="M3.2 4.6h9.6M6.2 4.6V3.2h3.6v1.4M4.4 4.6l.6 8.2a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.2"/></svg></span><span class="nm"><span class="pn">废纸篓</span></span></div>
+        </div>
+        <div class="tabzone" data-zone="temp">
+          <div class="tabgroup" data-group="0">
+            <div class="page-item focused" data-gc="blue" title="~/Code/zagent">
+              <span class="g"><svg class="g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg></span><span class="nm"><span class="pn">zagent</span></span><button class="pageclose" title="关闭标签 ⌘W">×</button><kbd class="gkey">⌘1</kbd>
+            </div>
+            <div class="page-item" data-gc="blue" title="Agent（没有目录）">
+              <span class="g"><svg class="g" viewBox="0 0 16 16"><path d="M8 2.4 9.35 6.65 13.6 8 9.35 9.35 8 13.6 6.65 9.35 2.4 8 6.65 6.65Z"/></svg></span><span class="nm"><span class="pn">Agent</span></span>
+            </div>
+          </div>
+          <div class="tabgroup" data-group="1">
+            <div class="page-item" data-gc="purple" title="~/Code/bay/ui">
+              <span class="g"><svg class="g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg></span><span class="nm"><span class="pn">ui</span></span><kbd class="gkey">⌘2</kbd>
+            </div>
+          </div>
+        </div>
+        <button class="page-add"><svg class="g" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg><span class="nm">新建面板区</span><kbd>⌘T</kbd></button>
+      </div>
+
+      <div class="ws-switch">
+        <span class="ws-side gear-side">
+          <span class="ws-tools">
+            <button class="space-gear" aria-label="外观"><svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="3"/><path d="M8 1.6v1.6M8 12.8v1.6M1.6 8h1.6M12.8 8h1.6M3.5 3.5l1.1 1.1M11.4 11.4l1.1 1.1M12.5 3.5l-1.1 1.1M4.6 11.4l-1.1 1.1"/></svg></button>
+            <button class="space-gear" aria-label="收起上下栏"><svg class="g" viewBox="0 0 16 16"><rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M1.9 5.9h12.2M1.9 10.1h12.2"/></svg></button>
+            <button class="space-gear" aria-label="便签"><svg class="g" viewBox="0 0 16 16"><path d="M3.2 2.6h9.6v6.6l-2.9 2.6H3.2z"/><path d="M12.8 9.2H9.9v3"/></svg></button>
+          </span>
+          <button class="space-gear" aria-label="设置"><svg class="g gearf" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M13.20 6.97 14.96 7.25 14.96 8.75 13.20 9.03 12.41 10.94 13.45 12.39 12.39 13.45 10.94 12.41 9.03 13.20 8.75 14.96 7.25 14.96 6.97 13.20 5.06 12.41 3.61 13.45 2.55 12.39 3.59 10.94 2.80 9.03 1.04 8.75 1.04 7.25 2.80 6.97 3.59 5.06 2.55 3.61 3.61 2.55 5.06 3.59 6.97 2.80 7.25 1.04 8.75 1.04 9.03 2.80 10.94 3.59 12.39 2.55 13.45 3.61 12.41 5.06Z M10.6 8A2.6 2.6 0 1 0 5.4 8A2.6 2.6 0 1 0 10.6 8Z"/></svg></button>
+        </span>
+      </div>
+
+      <div class="sb-railwrap"><div class="sb-rail">
+        <button type="button" class="page-item rtile" data-gc="blue" aria-label="zagent"><span class="g"><svg class="g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg></span></button>
+        <button type="button" class="page-item rtile" aria-label="Agent"><span class="g"><svg class="g" viewBox="0 0 16 16"><path d="M8 2.4 9.35 6.65 13.6 8 9.35 9.35 8 13.6 6.65 9.35 2.4 8 6.65 6.65Z"/></svg></span></button>
+        <button type="button" class="page-item rtile" aria-label="ui"><span class="g"><svg class="g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg></span></button>
+        <button type="button" class="page-item rtile plus" aria-label="新建面板区"><span class="g"><svg class="g" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></span></button>
+      </div></div>
+    </aside>
+
+    <section class="main">
+      <div class="wtoolbar" id="wtoolbar"></div>
+
+      <div class="tbedit" id="tbedit" hidden></div>
+
+      <div class="panes">
+        <section class="pane focused" data-pane="p1">
+          <div class="pathbar" id="pathbar"></div>
+          <div class="list" id="dirList">
+            <div class="head">
+              <div class="sorted" data-sort="name">名称<span class="arrow">▲</span><i class="cseam"></i></div>
+              <div data-sort="mtime">修改日期<i class="cseam"></i></div>
+              <div data-sort="size">大小<i class="cseam"></i></div>
+              <div data-sort="kind">种类</div>
+            </div>
+            <div class="rows" id="rows"></div>
+          </div>
+          <div class="edmock" id="edmock"></div>
+        </section>
+      </div>
+
+      <div class="status" id="status"></div>
+    </section>
+  </div>
+</div>
+
+<div class="tbstats" id="tbstats"></div>
+
+<div class="entrycard">
+  <div class="ec-h">另一个入口：设置页 › 外观 › 工具栏按钮</div>
+  <div class="ec-row">
+    <div class="ec-txt"><b>工具栏按钮</b><span>打开同一个编辑面板：预览里直接拖图标</span></div>
+    <button class="ctlbtn" id="openEdit2">编辑…</button>
+  </div>
+</div>
+
+<div class="notes">
+  <h3>这版按你的反馈改了</h3>
+  <ul>
+    <li><b>设置和右键两个入口都要</b>：右键工具栏 → 「编辑工具栏…」；设置页 › 外观 › 工具栏按钮 → 「编辑…」。两边打开的是同一个编辑面板。</li>
+    <li><b>直接拖图标</b>：预览就是工具栏中间那段的同形副本，图标本身可拖；拖动胶囊左侧的握把换组序；拖到底部虚线框收起。</li>
+    <li><b>空组不显示</b>：组里一项都不剩时，胶囊从预览和真实工具栏一起消失；工具还在下面的「已收起」里，点一下或拖回去就恢复，组也回到原来的组序位置。</li>
+  </ul>
+
+  <h3>编辑规则</h3>
+  <ul>
+    <li><b>可编辑的只有中间那段</b>：侧栏收放、便签、Agent、搜索是窗口级入口，页面身份（设置页 / notes.md / 便签）是「这是哪一页」，都不进编辑池。</li>
+    <li><b>一项一个 id，特殊控件不拆</b>：普通按钮、视图分段、排序菜单、搬运主从键、三态分段各算一项；用户不会把分段控件拆成三枚孤立的键。</li>
+    <li><b>组顺序独立存</b>：组内项顺序 + 组顺序分开；拖动图标只换组内位置，拖动左侧握把才换组序。空组保留在组顺序里，等有工具回来时回到原位。</li>
+    <li><b>按页存一份布局</b>：目录 / 编辑 / 便签 / Agent / 结果 / 会话各存自己的组序、组内序与收起集合；项还声明适用条件（文件类型 / 废纸篓 / 是否读进来），当前页只渲染适用项。首版只收现在已经上栏的动作；翻译 / 压缩 / 暂存这些菜单动作下一轮再进池。</li>
+    <li><b>存盘只存用户动过的部分</b>：<code>store.toolbar</code> 按页存 <code>groups</code> / <code>order</code> / <code>hidden</code> 的差量，读回时未知 id 丢弃、缺的按默认位置补回，照 <code>listColumnOrder</code> 的容错写法；「恢复本页默认」只清当前页。</li>
+    <li><b>窄窗改成运行时让位</b>：app 现在那组写死的 container query 阈值是量着默认按钮定的，可增删之后必然对不上。原型改成按每项的退场优先级量宽（切分 → 搬运 → 打开 → 显示组里的排序 / 隐藏 / 简介 → 视图分段 → 文件组，编辑页是 大纲 / 演示 → 格式化），从低优先级收起，直到装得下。这会推翻 ADR-0015 里「不做运行时测量」的取舍，已写进 ADR-0019。</li>
+    <li><b>手动收起 ≠ 自动收起</b>：手动收起是用户的决定，永久生效；自动收起只看当前窗口宽度，窗口拉宽就回来。编辑预览里始终显示全部手动启用的项，所以被自动收起的也能照常编辑。</li>
+    <li><b>全收起时留空态入口</b>：真实工具栏只剩一枚虚线「面板工具已全部收起 · 编辑」，不强制至少留一项。</li>
+  </ul>
+
+  <h3>没做的</h3>
+  <ul>
+    <li>不做每工作区独立布局（首版全局一份）。</li>
+    <li>不做溢出 ⋯ 菜单：窄窗仍然整组 / 整项让位，被收起的动作在行菜单、面板菜单与快捷键里都有。</li>
+    <li>菜单动作（翻译、压缩 / 解压、暂存、粘贴、固定）首版不进池，避免把「点开菜单才有意义」的动作硬塞成常驻图标。</li>
+  </ul>
+</div>
+
+<div class="wtmenu" id="wtmenu">
+  <button data-mact="edit"><svg class="g" viewBox="0 0 16 16"><path d="M11.2 2.6 13.4 4.8 5.8 12.4 2.8 13.2 3.6 10.2Z"/></svg>编辑工具栏…</button>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
+
+/* ========== 图标：和 app 的 ui/src/icons.ts 同一份路径（只挑本页用得到的） ========== */
+const ICONS = {
+  folderPlus: '<path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/><path d="M8 8.4v3.2M6.4 10h3.2"/>',
+  filePlus: '<path d="M3.4 2.6h5.4l3.8 3.8v6.9a.7.7 0 0 1-.7.7H4.1a.7.7 0 0 1-.7-.7z"/><path d="M8.8 2.6v3.8h3.8"/><path d="M8 8.5v3.4M6.3 10.2h3.4"/>',
+  pencil: '<path d="M11.2 2.6 13.4 4.8 5.8 12.4 2.8 13.2 3.6 10.2Z"/>',
+  trash: '<path d="M3.2 4.6h9.6M6.2 4.6V3.2h3.6v1.4M4.4 4.6l.6 8.2a1 1 0 0 0 1 .9h4a1 1 0 0 0 1-.9l.6-8.2"/>',
+  copy: '<rect x="5.4" y="2.6" width="8" height="8" rx="1.4"/><path d="M10.6 13.4H3.6a1 1 0 0 1-1-1V5.4"/>',
+  transfer: '<path d="M1.8 8h5.6M5.2 5.7 7.5 8l-2.3 2.3"/><rect x="9" y="3.2" width="5.2" height="9.6" rx="1.4"/>',
+  splitR: '<rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M8 3.1v9.8"/><path d="M11.05 6.8v2.4M9.85 8h2.4"/>',
+  splitD: '<rect x="3.1" y="1.9" width="9.8" height="12.2" rx="1.7"/><path d="M3.1 8h9.8"/><path d="M6.8 11.05h2.4M8 9.85v2.4"/>',
+  terminal: '<rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.9"/><path d="M4.6 6.2 6.6 8l-2 1.8M8.6 10h2.8"/>',
+  editor: '<rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.9"/><path d="M6.4 6.2 4.6 8l1.8 1.8M9.6 6.2 11.4 8l-1.8 1.8"/>',
+  rotate: '<path d="M13 8a5 5 0 1 1-1.6-3.7"/><path d="M13 2.8v2.6h-2.6"/>',
+  list: '<path d="M3 4h10M3 8h10M3 12h10"/>',
+  grid: '<rect x="2.4" y="2.4" width="4.6" height="4.6" rx="1"/><rect x="9" y="2.4" width="4.6" height="4.6" rx="1"/><rect x="2.4" y="9" width="4.6" height="4.6" rx="1"/><rect x="9" y="9" width="4.6" height="4.6" rx="1"/>',
+  columns: '<rect x="1.9" y="3.1" width="3.4" height="9.8" rx="1"/><rect x="6.3" y="3.1" width="3.4" height="9.8" rx="1"/><rect x="10.7" y="3.1" width="3.4" height="9.8" rx="1"/>',
+  sort: '<path d="M4 3v9.6M2.2 10.8 4 12.6l1.8-1.8"/><path d="M9 4h4.8M9 8h3.6M9 12h2.4"/>',
+  eye: '<path d="M1.6 8S4 3.8 8 3.8 14.4 8 14.4 8 12 12.2 8 12.2 1.6 8 1.6 8Z"/><circle cx="8" cy="8" r="2"/>',
+  info: '<circle cx="8" cy="8" r="5.4"/><circle cx="8" cy="5.4" r=".75" fill="currentColor" stroke="none"/><path d="M8 7.4v3.6"/>',
+  save: '<path d="M3.2 2.6h6.6l2.6 2.6v8.2H3.2z"/><path d="M5.6 2.6v3.4h3.6V2.6"/><path d="M5.4 9.4h5.2v3.8H5.4z"/>',
+  wrap: '<path d="M2.6 3.6h10.8"/><path d="M2.6 7.8h6.2a2.4 2.4 0 0 1 0 4.8H6.2"/><path d="M7.8 11 6.2 12.6 7.8 14.2"/>',
+  bolt: '<path d="M9.4 1.9 4.6 8.6h3.2L6.6 14.1 11.4 7.4H8.2Z"/>',
+  outline: '<path d="M3 4h9.2M5.6 8h6.6M8.2 12h4"/>',
+  present: '<rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M6.7 6.1 10.1 8 6.7 9.9Z"/>',
+  down: '<path d="M8 2.6v6.8M5.2 6.8 8 9.6l2.8-2.8"/><path d="M2.8 11.4v1.2a1.2 1.2 0 0 0 1.2 1.2h8a1.2 1.2 0 0 0 1.2-1.2v-1.2"/>',
+  sticky: '<path d="M3.2 2.6h9.6v6.6l-2.9 2.6H3.2z"/><path d="M12.8 9.2H9.9v3"/>',
+  spark: '<path d="M8 2.4 9.35 6.65 13.6 8 9.35 9.35 8 13.6 6.65 9.35 2.4 8 6.65 6.65Z"/>',
+  plus: '<path d="M8 3v10M3 8h10"/>',
+  doc: '<path d="M3.2 2.4h6.2l3.2 3.2v7.6H3.2z"/><path d="M9.4 2.4v3.2h3.2"/><path d="M5.2 9.4h3"/>',
+  folder: '<path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/>',
+  search: '<circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/>',
+  railToggle: '<path d="M1.9 3.9h9.7"/><path d="M1.9 8h6.8"/><path d="M1.9 12.1h9.7"/><path d="M13.8 4.1 10.9 8l2.9 3.9"/>',
+  chevD: '<path d="M3.6 6 8 10.4 12.4 6"/>',
+  chevL: '<path d="M10 3.4 5.2 8l4.8 4.6"/>',
+  chevR: '<path d="M6 3.4 10.8 8 6 12.6"/>',
+};
+const G = (key) => `<svg class="g" viewBox="0 0 16 16" aria-hidden="true">${ICONS[key]}</svg>`;
+const GRIP = '<svg class="g" viewBox="0 0 16 16" aria-hidden="true"><circle cx="6" cy="3" r="1.1"/><circle cx="10" cy="3" r="1.1"/><circle cx="6" cy="8" r="1.1"/><circle cx="10" cy="8" r="1.1"/><circle cx="6" cy="13" r="1.1"/><circle cx="10" cy="13" r="1.1"/></svg>';
+
+/* ========== 工具栏项：每项一个稳定 id；特殊控件（分段 / 菜单 / 主从键）也是一项 ========== */
+const ITEMS = {
+  newFolder:    { label: '新建文件夹', icon: 'folderPlus', tip: '新建文件夹 ⌘⇧N' },
+  newFile:      { label: '新建文件', icon: 'filePlus', tip: '新建文件 ⌘N' },
+  rename:       { label: '重命名', icon: 'pencil', tip: '重命名 ↵' },
+  trash:        { label: '移到废纸篓', icon: 'trash', tip: '移到废纸篓 ⌘⌫' },
+  copyPath:     { label: '复制路径', icon: 'copy', tip: '复制路径 ⌘⇧C' },
+  transfer:     { label: '复制到…', icon: 'transfer', tip: '复制到另一个面板 F5', special: 'transfer' },
+  splitRow:     { label: '向右分栏', icon: 'splitR', tip: '向右分栏 ⌘D' },
+  splitCol:     { label: '向下分栏', icon: 'splitD', tip: '向下分栏 ⌘⇧D' },
+  openTerminal: { label: '在终端中打开', icon: 'terminal', tip: '在终端中打开' },
+  openEditor:   { label: '在编辑器中打开', icon: 'editor', tip: '在编辑器中打开' },
+  refresh:      { label: '刷新', icon: 'rotate', tip: '刷新 ⌘R' },
+  viewSeg:      { label: '显示方式', icon: 'list', tip: '显示方式', special: 'view' },
+  sort:         { label: '排序', icon: 'sort', tip: '排序：名称 ↑', special: 'sort' },
+  hidden:       { label: '显示隐藏文件', icon: 'eye', tip: '显示隐藏文件 ⌘⇧.' },
+  inspector:    { label: '显示简介', icon: 'info', tip: '显示简介 ⌘I' },
+  'ed-save':    { label: '保存', icon: 'save', tip: '保存 ⌘S', disabled: true },
+  'ed-format':  { label: '格式化', icon: 'wrap', tip: '格式化' },
+  edMode:       { label: '编辑方式', icon: 'pencil', tip: '编辑方式', special: 'mode' },
+  'ed-outline': { label: '大纲', icon: 'outline', tip: '大纲' },
+  'ed-demo':    { label: '演示', icon: 'present', tip: '演示模式 ⌘⇧P' },
+  'scratch-save':  { label: '存为文件', icon: 'down', tip: '存为文件' },
+  'scratch-fresh': { label: '换一张新便签', icon: 'filePlus', tip: '换一张新便签' },
+  agentnew:     { label: '刷新对话', icon: 'rotate', tip: '刷新对话 · 清空记录并开新会话' },
+  'result-export': { label: '导出…', icon: 'down', tip: '导出当前这一份（⌘S）' },
+  'result-copy':   { label: '复制全文', icon: 'copy', tip: '复制全文' },
+  'result-reveal': { label: '在 Finder 中显示源文件', icon: 'folder', tip: '在 Finder 中显示源文件' },
+  sessnew:      { label: '新会话', icon: 'plus', tip: '新会话' },
+};
+
+/* ========== 每个页面的默认项与退场优先级 ==========
+   retire 是窄窗从窄到宽的退场顺序：越靠前越先被收起。0 优先级的项（刷新、保存等）永不自动收起。 */
+const PAGES = {
+  dir: {
+    label: '目录页', identity: null,
+    groups: [
+      { id: 'file',  name: '文件', items: ['newFolder', 'newFile', 'rename', 'trash', 'copyPath'] },
+      { id: 'move',  name: '搬运', items: ['transfer'] },
+      { id: 'split', name: '切分', items: ['splitRow', 'splitCol'] },
+      { id: 'open',  name: '打开', items: ['openTerminal', 'openEditor'] },
+      { id: 'view',  name: '显示', items: ['refresh', 'viewSeg', 'sort', 'hidden', 'inspector'] },
+    ],
+    retire: [
+      ['splitRow', 'splitCol'],
+      ['transfer'],
+      ['openTerminal', 'openEditor'],
+      ['sort', 'hidden', 'inspector'],
+      ['viewSeg'],
+      ['newFolder', 'newFile', 'rename', 'trash', 'copyPath'],
+    ],
+  },
+  editor: {
+    label: '编辑页', identity: { icon: 'doc', label: 'notes.md' },
+    groups: [
+      { id: 'ed-file', name: '文件', items: ['ed-save', 'ed-format'] },
+      { id: 'ed-view', name: '查看', items: ['edMode', 'ed-outline', 'ed-demo'] },
+    ],
+    retire: [['ed-demo', 'ed-outline'], ['ed-format'], ['edMode']],
+  },
+  scratch: {
+    label: '便签页', identity: { icon: 'sticky', label: '便签' },
+    groups: [
+      { id: 'scratch-file', name: '便签', items: ['scratch-save', 'scratch-fresh'] },
+      { id: 'ed-file', name: '格式', items: ['ed-format'] },
+      { id: 'ed-view', name: '查看', items: ['edMode', 'ed-outline'] },
+    ],
+    retire: [['ed-outline'], ['ed-format'], ['edMode']],
+  },
+  agent: {
+    label: 'Agent 页', identity: { icon: 'spark', label: 'Agent' },
+    groups: [{ id: 'agent', name: '对话', items: ['agentnew'] }],
+    retire: [],
+  },
+  result: {
+    label: '结果页', identity: { icon: 'doc', label: '结果' },
+    groups: [{ id: 'result', name: '结果', items: ['result-export', 'result-copy', 'result-reveal'] }],
+    retire: [],
+  },
+  sessions: {
+    label: '会话页', identity: { icon: 'plus', label: '会话' },
+    groups: [{ id: 'sessions', name: '会话', items: ['sessnew'] }],
+    retire: [],
+  },
+};
+
+/* ========== 状态：项顺序 + 组顺序 + 收起集合；默认值来自 PAGES ========== */
+const order = {};
+const groupOrder = {};
+const hidden = {};
+for (const [page, def] of Object.entries(PAGES)) {
+  order[page] = {};
+  groupOrder[page] = def.groups.map((g) => g.id);
+  hidden[page] = new Set();
+  for (const g of def.groups) order[page][g.id] = [...g.items];
+}
+
+let currentPage = 'dir';
+let rail = false;
+let editorOpen = false;
+let editorTab = 'dir';
+let autoHidden = new Set();
+let drag = null;
+
+const win = $('win');
+const widths = $('width');
+const out = $('wo');
+
+/* ========== 工具栏渲染 ========== */
+function renderToolbar() {
+  const def = PAGES[currentPage];
+  const el = $('wtoolbar');
+  let html = railButtonHTML();
+  if (def.identity) html += identityHTML(def.identity);
+
+  let any = false;
+  for (const gid of groupOrder[currentPage]) {
+    const ids = order[currentPage][gid].filter((id) => !hidden[currentPage].has(id));
+    if (!ids.length) continue;
+    any = true;
+    html += `<div class="tg" data-g="${gid}">${ids.map(renderToolbarItem).join('')}</div>`;
+  }
+  if (!any) html += `<button class="tb-empty" data-act="edit">面板工具已全部收起 · 编辑</button>`;
+  html += rightClusterHTML();
+
+  el.innerHTML = html;
+  applyAutoHide();
+  updateStats();
+}
+
+function railButtonHTML() {
+  return `<button class="wt tbrail" data-act="rail" aria-label="展开侧栏 ⌘S" title="展开侧栏 ⌘S">${G('railToggle')}</button>`;
+}
+
+function identityHTML(identity) {
+  return `<span class="tb-ctx">${G(identity.icon)}<span class="nm">${esc(identity.label)}</span></span>`;
+}
+
+function rightClusterHTML() {
+  return `<div class="tb-right">
+    <div class="tg">
+      <button class="wt" data-wact="openScratch" aria-label="便签 ⌥⌘N" title="便签 ⌥⌘N">${G('sticky')}</button>
+      <button class="wt" data-wact="openAgent" aria-label="打开 Agent 面板" title="打开 Agent 面板">${G('spark')}</button>
+    </div>
+    <div class="tg">
+      <button class="wt tbsearch" data-act="search" aria-label="搜索 ⇧⇧" title="搜索 ⇧⇧">${G('search')}<span class="tx">搜索</span><kbd>⇧⇧</kbd></button>
+    </div>
+  </div>`;
+}
+
+function renderToolbarItem(id) {
+  const it = ITEMS[id];
+  const tip = esc(it.tip || it.label);
+  if (it.special === 'transfer') {
+    return `<span class="wtsplit" data-item="${id}" title="${tip}">
+      <button class="wt" data-wact="copyTo" disabled aria-label="${tip}">${G('transfer')}</button>
+      <button class="wt chev" data-wact="transfer" disabled aria-label="${tip}">${G('chevD')}</button>
+    </span>`;
+  }
+  if (it.special === 'view') {
+    return `<div class="seg inbar" role="group" aria-label="显示方式" data-item="${id}" title="${tip}">
+      <button aria-pressed="true" class="on" title="列表">${G('list')}</button>
+      <button aria-pressed="false" title="图标">${G('grid')}</button>
+      <button aria-pressed="false" title="分栏">${G('columns')}</button>
+    </div>`;
+  }
+  if (it.special === 'mode') {
+    return `<div class="seg inbar" role="group" aria-label="编辑方式" data-item="${id}" title="${tip}">
+      <button aria-pressed="true" class="on" title="编辑">${G('pencil')}</button>
+      <button aria-pressed="false" title="预览">${G('eye')}</button>
+      <button aria-pressed="false" title="实时">${G('bolt')}</button>
+    </div>`;
+  }
+  if (it.special === 'sort') {
+    return `<button class="wt chev" data-item="${id}" data-wact="${id}" aria-label="${tip}" title="${tip}" aria-haspopup="menu">${G('sort')}${G('chevD')}</button>`;
+  }
+  const dis = it.disabled ? ' disabled' : '';
+  return `<button class="wt" data-item="${id}" data-wact="${id}" aria-label="${tip}" title="${tip}"${dis}>${G(it.icon)}</button>`;
+}
+
+/* 窄窗运行时让位：先把所有项放出来，量 scrollWidth；装不下就按 retire 顺序藏一组，直到装下。 */
+function applyAutoHide() {
+  const el = $('wtoolbar');
+  const def = PAGES[currentPage];
+  el.querySelectorAll('[data-item]').forEach((n) => { n.style.display = ''; });
+  autoHidden = new Set();
+
+  const fits = () => el.scrollWidth <= el.clientWidth + 1;
+  let level = 0;
+  while (!fits() && level < def.retire.length) {
+    for (const id of def.retire[level]) {
+      if (hidden[currentPage].has(id)) continue;
+      const node = el.querySelector(`[data-item="${id}"]`);
+      if (node) {
+        node.style.display = 'none';
+        autoHidden.add(id);
+      }
+    }
+    // 组里的项全被藏掉时，胶囊本身也收掉
+    el.querySelectorAll('.tg[data-g]').forEach((tg) => {
+      const visible = [...tg.querySelectorAll('[data-item]')].some((n) => n.style.display !== 'none');
+      tg.style.display = visible ? '' : 'none';
+    });
+    level++;
+  }
+}
+
+function updateStats() {
+  const def = PAGES[currentPage];
+  const auto = [...autoHidden].map((id) => ITEMS[id].label);
+  const manual = [...hidden[currentPage]].map((id) => ITEMS[id].label);
+  const w = Math.round(win.getBoundingClientRect().width);
+  $('tbstats').innerHTML =
+    `当前页 <em>${def.label}</em> · 窗口 <em>${w}px</em>` +
+    ` ｜ 窄窗自动收起：<em>${auto.length ? auto.join('、') : '无'}</em>` +
+    ` ｜ 手动收起：<em>${manual.length ? manual.join('、') : '无'}</em>`;
+}
+
+/* ========== 编辑浮层：直接拖预览里的图标 ========== */
+function openEditor() {
+  editorOpen = true;
+  editorTab = ['dir', 'editor', 'scratch'].includes(currentPage) ? currentPage : 'dir';
+  renderEditor();
+}
+
+function closeEditor() {
+  editorOpen = false;
+  $('tbedit').hidden = true;
+}
+
+/* 一次改动既刷新真实工具栏，也刷新编辑浮层里的预览与托盘。 */
+function refreshAll() {
+  renderToolbar();
+  if (editorOpen) renderEditor();
+}
+
+function renderEditor() {
+  const el = $('tbedit');
+  if (!editorOpen) {
+    el.hidden = true;
+    return;
+  }
+  const scrollTop = $('etbody')?.scrollTop ?? 0;
+  el.hidden = false;
+  el.innerHTML = `
+    <div class="ebar">
+      <span class="etitle">编辑工具栏</span>
+      <span class="esub">直接拖动预览里的图标</span>
+      <span class="spacer"></span>
+      <button class="ebtn" data-eact="reset">恢复${editorTab === 'other' ? '这些页' : '本页'}默认</button>
+      <button class="ebtn primary" data-eact="done">完成</button>
+    </div>
+    <div class="etabs">${tabsHTML()}</div>
+    <div class="epvwrap">
+      <div class="epvlabel">
+        <span>正在编辑：<b>${editorTab === 'other' ? '其他页' : PAGES[editorTab].label}</b></span>
+        <span class="hint">拖动图标换位 · 拖动左侧握把换组序</span>
+      </div>
+      ${previewHTML()}
+    </div>
+    <div class="etray">
+      <div class="etray-head"><b>已收起</b><span class="etray-hint">把图标拖到虚线框里收起 · 点一下放回 · 窄窗时真实工具栏会自动收起一部分</span></div>
+      <div class="etdrop" id="etdrop">拖到这里收起</div>
+      <div class="etray-body" id="etbody">${trayHTML()}</div>
+    </div>
+  `;
+  const body = $('etbody');
+  if (body) body.scrollTop = scrollTop;
+}
+
+function tabsHTML() {
+  return [['dir', '目录页'], ['editor', '编辑页'], ['scratch', '便签页'], ['other', '其他页']]
+    .map(([id, label]) => `<button class="etab${editorTab === id ? ' on' : ''}" data-etab="${id}">${label}</button>`)
+    .join('');
+}
+
+/* 预览工具栏：和真实工具栏同一套胶囊，只是没有窗口级入口（那些不可编辑）。
+   组里一项都不剩时，这个胶囊直接不画；它的工具留在下面的「已收起」里。 */
+function previewHTML() {
+  const pages = editorTab === 'other' ? ['agent', 'result', 'sessions'] : [editorTab];
+  return pages.map((page) => {
+    let groups = '';
+    for (const gid of groupOrder[page]) {
+      const ids = order[page][gid].filter((id) => !hidden[page].has(id));
+      if (!ids.length) continue;
+      const items = ids.map((id) =>
+        `<div class="pvitem" draggable="true" data-page="${page}" data-group="${gid}" data-id="${id}" title="${esc(ITEMS[id].label)} · 拖动换位">${renderToolbarItem(id)}</div>`
+      ).join('');
+      groups += `<div class="tg pvg" draggable="true" data-page="${page}" data-group="${gid}" title="拖动左侧握把换组序"><span class="pgrip" title="拖动整组换组序">${GRIP}</span>${items}</div>`;
+    }
+    const label = editorTab === 'other' ? `<div class="pvpage">${PAGES[page].label}</div>` : '';
+    return `<div class="epvrow">${label}<div class="epv" data-page="${page}">${groups || '<span class="pvnothing">这一页还没有工具：从下面放回一项</span>'}</div></div>`;
+  }).join('');
+}
+
+function trayHTML() {
+  const pages = editorTab === 'other' ? ['agent', 'result', 'sessions'] : [editorTab];
+  let html = '';
+  for (const page of pages) {
+    for (const gid of groupOrder[page]) {
+      const off = order[page][gid].filter((id) => hidden[page].has(id));
+      if (!off.length) continue;
+      const g = PAGES[page].groups.find((item) => item.id === gid);
+      if (!g) continue;
+      const label = (editorTab === 'other' ? PAGES[page].label + ' · ' : '') + g.name;
+      html += `<div class="eg"><span class="egl">${label}</span><div class="egc">` +
+        off.map((id) => ghostChipHTML(page, gid, id)).join('') +
+        `</div></div>`;
+    }
+  }
+  return html || `<div class="tray-empty">全部工具都在栏上</div>`;
+}
+
+function ghostChipHTML(page, group, id) {
+  const it = ITEMS[id];
+  return `<button class="chip ghost" draggable="true" data-page="${page}" data-group="${group}" data-id="${id}" title="${esc(it.label)} · 拖动放回，或点一下放回">
+    ${G(it.icon)}<span class="cl">${esc(it.label)}</span><span class="cadd">＋</span>
+  </button>`;
+}
+
+function resetTab() {
+  const pages = editorTab === 'other' ? ['agent', 'result', 'sessions'] : [editorTab];
+  for (const page of pages) {
+    hidden[page].clear();
+    groupOrder[page] = PAGES[page].groups.map((g) => g.id);
+    for (const g of PAGES[page].groups) order[page][g.id] = [...g.items];
+  }
+  refreshAll();
+}
+
+/* ========== 页面内容（只为给工具栏一点上下文） ========== */
+function setPage(page) {
+  currentPage = page;
+  win.dataset.page = page;
+  [...$('pageMode').children].forEach((b) => b.classList.toggle('on', b.dataset.p === page));
+  paintPage();
+  renderToolbar();
+  if (editorOpen) {
+    editorTab = page;
+    renderEditor();
+  }
+}
+
+function paintPage() {
+  const bar = $('pathbar');
+  const mock = $('edmock');
+  if (currentPage === 'dir') {
+    bar.innerHTML = `
+      <button class="navbtn" disabled aria-label="后退">${G('chevL')}</button>
+      <button class="navbtn" aria-label="前进">${G('chevR')}</button>
+      <div class="crumbs">
+        <button class="crumb"><span>主目录</span></button><span class="sep">›</span>
+        <button class="crumb"><span>Code</span></button><span class="sep">›</span>
+        <button class="crumb cur"><span>zagent</span></button>
+      </div>
+      <div class="fbox"><button class="ico" title="过滤 /">${G('search')}</button></div>`;
+    mock.innerHTML = '';
+    $('status').innerHTML = `<span class="path">~/Code/zagent</span><span>8 项</span>
+      <span class="right"><span>Aurora</span><span>单栏 · 可用 124 GB</span></span>`;
+  } else if (currentPage === 'editor') {
+    bar.innerHTML = `<div class="crumbs"><span class="crumb cur"><span>notes.md</span></span></div>`;
+    mock.innerHTML = `<div class="edpaper">
+      <div class="edhead">notes.md</div>
+      <div class="edline"><span class="ln">1</span># 工具栏编辑</div>
+      <div class="edline"><span class="ln">2</span></div>
+      <div class="edline"><span class="ln">3</span>每个人需要的工具不一样：</div>
+      <div class="edline"><span class="ln">4</span>把常用的留下，把不用的收起来。</div>
+      <div class="edline"><span class="ln">5</span></div>
+      <div class="edline"><span class="ln">6</span>拖动排序，改完立即生效。</div>
+    </div>`;
+    $('status').innerHTML = `<span class="path">notes.md</span><span>Markdown · 已保存</span>
+      <span class="right"><span>UTF-8</span><span>LF</span></span>`;
+  } else {
+    bar.innerHTML = `<div class="crumbs"><span class="crumb cur"><span>便签</span></span></div>`;
+    mock.innerHTML = `<div class="notepaper">
+      <div class="np-head">便签</div>
+      <div class="np-body">把这里当一张随手用的纸。<br>输入即保存，关掉也还在。</div>
+    </div>`;
+    $('status').innerHTML = `<span class="path">便签</span><span>Markdown · 自动保存</span>
+      <span class="right"><span>⌥⌘N</span></span>`;
+  }
+}
+
+/* ========== 目录页的行（复用 app 的列表骨架） ========== */
+function paintRows() {
+  const rows = [
+    ['folder', 'ai-review-agents', '2026/11/26 17:12', '—', '文件夹'],
+    ['folder', 'docs', '2026/11/25 10:04', '—', '文件夹'],
+    ['folder', 'hague-config', '今天 13:58', '—', '文件夹'],
+    ['folder', 'kun-ai', '今天 09:44', '—', '文件夹'],
+    ['folder', 'logs', '2026/11/24 14:20', '—', '文件夹'],
+    ['file', 'AGENTS.md', '2026/10/19 10:21', '5.1 KB', 'Markdown 文稿'],
+    ['file', 'CONTEXT-MAP.md', '2026/10/19 10:21', '5.8 KB', 'Markdown 文稿'],
+    ['file', 'README.md', '2026/11/30 18:02', '3.4 KB', 'Markdown 文稿'],
+  ];
+  const folderIcon = '<svg class="ficon" viewBox="0 0 16 16"><path fill="none" stroke="#7f7f86" stroke-linecap="round" stroke-linejoin="round" d="M4.5 4.5H12c.83 0 1.5.67 1.5 1.5v6c0 .83-.67 1.5-1.5 1.5H2A1.5 1.5 0 0 1 .5 12V3.5a1 1 0 0 1 1-1h5a1 1 0 0 1 1 1v1"/></svg>';
+  const docIcon = '<svg class="ficon" viewBox="0 0 16 16"><path fill="none" stroke="#7f7f86" stroke-linecap="round" stroke-linejoin="round" d="M13.5 6.5v6a2 2 0 0 1-2 2h-7a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h4.01m-.01 0 5 5h-4a1 1 0 0 1-1-1z"/></svg>';
+  const el = $('rows');
+  el.style.height = 'calc(var(--row-h) * 8)';
+  el.innerHTML = rows.map(([kind, name, date, size, type], i) =>
+    `<div class="row${i % 2 ? ' zebra' : ''}" style="top:calc(var(--row-h) * ${i})">` +
+    `<div class="c-name">${kind === 'folder' ? folderIcon : docIcon}<span class="nm">${name}</span></div>` +
+    `<div class="c-date">${date}</div><div class="c-size">${size}</div><div class="c-kind">${type}</div></div>`
+  ).join('');
+}
+
+/* ========== 窗宽 / 侧栏形态 ========== */
+function paintWidth() {
+  const w = Number(widths.value);
+  win.style.width = w + 'px';
+  out.textContent = `窗口 ${w}px`;
+}
+
+function setRail(on) {
+  rail = on;
+  win.classList.toggle('rail', on);
+  [...$('railMode').children].forEach((b) => b.classList.toggle('on', (b.dataset.r === 'rail') === on));
+  renderToolbar();
+}
+
+/* ========== 交互 ========== */
+$('pageMode').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-p]');
+  if (b) setPage(b.dataset.p);
+});
+
+$('railMode').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-r]');
+  if (b) setRail(b.dataset.r === 'rail');
+});
+
+widths.addEventListener('input', () => {
+  paintWidth();
+  renderToolbar();
+});
+
+$('dark').addEventListener('change', (e) => {
+  document.documentElement.dataset.theme = e.target.checked ? 'dark' : 'light';
+});
+
+$('openEdit').addEventListener('click', openEditor);
+$('openEdit2').addEventListener('click', openEditor);
+
+$('wtoolbar').addEventListener('click', (e) => {
+  if (e.target.closest('[data-act="edit"]')) openEditor();
+  else if (e.target.closest('[data-act="rail"]')) setRail(false);
+});
+
+$('wtoolbar').addEventListener('contextmenu', (e) => {
+  e.preventDefault();
+  const menu = $('wtmenu');
+  menu.classList.add('open');
+  menu.style.left = Math.min(e.clientX, innerWidth - 196) + 'px';
+  menu.style.top = Math.min(e.clientY, innerHeight - 52) + 'px';
+});
+
+$('wtmenu').addEventListener('click', (e) => {
+  if (e.target.closest('[data-mact="edit"]')) {
+    closeMenu();
+    openEditor();
+  }
+});
+
+function closeMenu() {
+  $('wtmenu').classList.remove('open');
+}
+
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('#wtmenu')) closeMenu();
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if ($('wtmenu').classList.contains('open')) { closeMenu(); return; }
+  if (editorOpen) closeEditor();
+});
+
+$('tbedit').addEventListener('click', (e) => {
+  const tab = e.target.closest('[data-etab]');
+  if (tab) {
+    editorTab = tab.dataset.etab;
+    renderEditor();
+    return;
+  }
+  const act = e.target.closest('[data-eact]');
+  if (act) {
+    if (act.dataset.eact === 'done') closeEditor();
+    else if (act.dataset.eact === 'reset') resetTab();
+    return;
+  }
+  const ghost = e.target.closest('.chip.ghost');
+  if (ghost) {
+    hidden[ghost.dataset.page].delete(ghost.dataset.id);
+    refreshAll();
+  }
+});
+
+/* 拖拽：预览里的图标直接拖；胶囊的空白处拖着整组换序；拖到虚线框收起。 */
+$('tbedit').addEventListener('dragstart', (e) => {
+  const item = e.target.closest('.pvitem');
+  const ghost = e.target.closest('.chip.ghost');
+  const group = e.target.closest('.pvg');
+  if (item) {
+    drag = { kind: 'item', page: item.dataset.page, group: item.dataset.group, id: item.dataset.id };
+    item.classList.add('dragging');
+  } else if (ghost) {
+    drag = { kind: 'ghost', page: ghost.dataset.page, group: ghost.dataset.group, id: ghost.dataset.id };
+    ghost.classList.add('dragging');
+  } else if (group) {
+    drag = { kind: 'group', page: group.dataset.page, group: group.dataset.group };
+    group.classList.add('dragging');
+  } else {
+    return;
+  }
+  e.dataTransfer.effectAllowed = 'move';
+  e.dataTransfer.setData('text/plain', drag.id || drag.group);
+});
+
+$('tbedit').addEventListener('dragover', (e) => {
+  if (!drag) return;
+  clearDropMarks();
+
+  if (drag.kind === 'item' && e.target.closest('#etdrop')) {
+    e.preventDefault();
+    $('etdrop').classList.add('hot');
+    return;
+  }
+
+  const item = e.target.closest('.pvitem');
+  const group = e.target.closest('.pvg');
+  const area = e.target.closest('.epv');
+
+  if (drag.kind === 'item' || drag.kind === 'ghost') {
+    if (item && sameTarget(item, drag) && item.dataset.id !== drag.id) {
+      e.preventDefault();
+      markSide(item, e.clientX);
+      return;
+    }
+    if (group && sameTarget(group, drag)) {
+      e.preventDefault();
+      group.classList.add('drop-end');
+      return;
+    }
+    if (drag.kind === 'ghost' && area && area.dataset.page === drag.page) {
+      e.preventDefault();
+      area.classList.add('drop-end');
+    }
+    return;
+  }
+
+  if (drag.kind === 'group' && group && group.dataset.page === drag.page && group.dataset.group !== drag.group) {
+    e.preventDefault();
+    markSide(group, e.clientX);
+  }
+});
+
+$('tbedit').addEventListener('drop', (e) => {
+  if (!drag) return;
+
+  if (drag.kind === 'item' && e.target.closest('#etdrop')) {
+    e.preventDefault();
+    hidden[drag.page].add(drag.id);
+    cleanupDrag();
+    refreshAll();
+    return;
+  }
+
+  const item = e.target.closest('.pvitem');
+  const group = e.target.closest('.pvg');
+  const area = e.target.closest('.epv');
+
+  if (drag.kind === 'item' || drag.kind === 'ghost') {
+    if (item && sameTarget(item, drag) && item.dataset.id !== drag.id) {
+      e.preventDefault();
+      const after = item.classList.contains('drop-after');
+      if (drag.kind === 'ghost') hidden[drag.page].delete(drag.id);
+      reorderItem(drag.page, drag.group, drag.id, item.dataset.id, after);
+      cleanupDrag();
+      refreshAll();
+      return;
+    }
+    if (group && sameTarget(group, drag)) {
+      e.preventDefault();
+      if (drag.kind === 'ghost') hidden[drag.page].delete(drag.id);
+      moveItemToEnd(drag.page, drag.group, drag.id);
+      cleanupDrag();
+      refreshAll();
+      return;
+    }
+    if (drag.kind === 'ghost' && area && area.dataset.page === drag.page) {
+      e.preventDefault();
+      hidden[drag.page].delete(drag.id);
+      moveItemToEnd(drag.page, drag.group, drag.id);
+      cleanupDrag();
+      refreshAll();
+      return;
+    }
+  } else if (drag.kind === 'group' && group && group.dataset.page === drag.page && group.dataset.group !== drag.group) {
+    e.preventDefault();
+    const after = group.classList.contains('drop-after');
+    reorderGroup(drag.page, drag.group, group.dataset.group, after);
+    cleanupDrag();
+    refreshAll();
+    return;
+  }
+
+  cleanupDrag();
+});
+
+$('tbedit').addEventListener('dragend', cleanupDrag);
+
+function sameTarget(node, source) {
+  return node.dataset.page === source.page && node.dataset.group === source.group;
+}
+
+function markSide(node, x) {
+  const rect = node.getBoundingClientRect();
+  node.classList.add(x < rect.left + rect.width / 2 ? 'drop-before' : 'drop-after');
+}
+
+function clearDropMarks() {
+  $('tbedit').querySelectorAll('.drop-before,.drop-after,.drop-end,.hot')
+    .forEach((n) => n.classList.remove('drop-before', 'drop-after', 'drop-end', 'hot'));
+}
+
+function reorderItem(page, group, id, targetId, after) {
+  const arr = order[page][group];
+  const from = arr.indexOf(id);
+  if (from < 0 || id === targetId) return;
+  arr.splice(from, 1);
+  let to = arr.indexOf(targetId);
+  if (to < 0) to = arr.length;
+  if (after) to++;
+  arr.splice(to, 0, id);
+}
+
+function moveItemToEnd(page, group, id) {
+  const arr = order[page][group];
+  const from = arr.indexOf(id);
+  if (from >= 0) arr.splice(from, 1);
+  arr.push(id);
+}
+
+function reorderGroup(page, id, targetId, after) {
+  const arr = groupOrder[page];
+  const from = arr.indexOf(id);
+  if (from < 0 || id === targetId) return;
+  arr.splice(from, 1);
+  let to = arr.indexOf(targetId);
+  if (to < 0) to = arr.length;
+  if (after) to++;
+  arr.splice(to, 0, id);
+}
+
+function cleanupDrag() {
+  drag = null;
+  $('tbedit').querySelectorAll('.dragging,.drop-before,.drop-after,.drop-end,.hot')
+    .forEach((n) => n.classList.remove('dragging', 'drop-before', 'drop-after', 'drop-end', 'hot'));
+}
+
+/* ========== 初始化 ========== */
+const qs = new URLSearchParams(location.search);
+if (qs.get('w')) widths.value = qs.get('w');
+if (qs.get('theme') === 'dark') {
+  $('dark').checked = true;
+  document.documentElement.dataset.theme = 'dark';
+}
+paintRows();
+paintWidth();
+setPage(['dir', 'editor', 'scratch'].includes(qs.get('page')) ? qs.get('page') : 'dir');
+if (qs.get('rail') === '1') setRail(true);
+if (qs.get('edit') === '1') {
+  openEditor();
+  if (['dir', 'editor', 'scratch', 'other'].includes(qs.get('tab'))) {
+    editorTab = qs.get('tab');
+    renderEditor();
+  }
+}
+</script>
+</body>
+</html>

@@ -45,6 +45,7 @@ import { TRANSLATE_LANGS, type TranslateLang } from './translate';
 import type { CompareLayout, ResultView } from './result';
 import { DEMO_BGS, FILE_ICON_THEMES, SKINS, THEME_MODES, UI_ICON_THEMES } from './appearance';
 import { isEditFamily, type EditFamily } from './textfile';
+import { cleanToolbarPrefs, type ToolbarPrefs } from './toolbarlayout';
 import { displayedIds, ensureInvariants, isDirPage, makeWorkspace, normalizeGroupList, PALETTE, pageById, reconcilePlaceTabs } from './workspace';
 import type { PlaceTab } from './workspace';
 
@@ -242,6 +243,8 @@ export type Store = {
   listColumnOrder: ListColumn[];
   /** 关掉的列：顺序还在上面那份里，重新打开时回到原处。 */
   listColumnHidden: ListColumn[];
+  /** 工具栏布局的差量：按页面存组顺序、组内顺序与收起集合；缺省跟随代码里的默认布局。 */
+  toolbar: ToolbarPrefs;
   fontFamily: string;
   /** 固定标签第二块（当前路径）的缩写方式。 */
   pinPathStyle: PinPathStyle;
@@ -404,6 +407,7 @@ export function prefChanged(key: PrefKey): boolean {
 
 export const store: Store = {
   ...freshPrefs(),
+  toolbar: {},
   home: '',
   workspaces: [],
   wsIndex: 0,
@@ -771,6 +775,7 @@ export function serializeState() {
     paneBar: store.paneBar,
     listColumnOrder: store.listColumnOrder,
     listColumnHidden: store.listColumnHidden,
+    toolbar: store.toolbar,
     fontFamily: store.fontFamily,
     pinPathStyle: store.pinPathStyle,
     pinHideDriftName: store.pinHideDriftName,
@@ -1102,6 +1107,7 @@ export function restorePrefs(raw: unknown): boolean {
   store.paneBar = pick(PANE_BARS, data.paneBar, 'bottom');
   store.listColumnOrder = cleanColumnOrder(data.listColumnOrder);
   store.listColumnHidden = cleanColumnHidden(data.listColumnHidden);
+  store.toolbar = cleanToolbarPrefs(data.toolbar);
   store.fontFamily = typeof data.fontFamily === 'string' ? cleanFontFamily(data.fontFamily) : '';
   store.pinPathStyle = pick(PIN_PATH_STYLES, data.pinPathStyle, 'fold');
   store.pinHideDriftName = data.pinHideDriftName === true;
