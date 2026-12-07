@@ -666,6 +666,8 @@ html.pane-dragging, html.pane-dragging * { cursor: grabbing; }
 .tb-epv .seg.inbar .g { width: 18px; height: 18px; }
 .tb-pvnothing { padding: 4px 2px; color: var(--dim); font-size: 11.5px; }
 .tb-pvitem.tb-dragging, .tb-pvg.tb-dragging, .tb-chip.tb-dragging { opacity: 0.35; }
+/* 指针拖动时跟着指针走的那一枚：浮在最上面，自己不接命中 */
+.tb-dragghost { position: fixed; z-index: 200; pointer-events: none; transform: translate(-50%, -50%); opacity: 0.92; filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.25)); }
 .tb-pvitem.tb-drop-before { box-shadow: inset 2px 0 0 var(--accent); border-radius: 8px; }
 .tb-pvitem.tb-drop-after { box-shadow: inset -2px 0 0 var(--accent); border-radius: 8px; }
 .tb-pvg.tb-drop-before { box-shadow: inset 3px 0 0 var(--accent); }

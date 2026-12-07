@@ -45,12 +45,29 @@ const OTHER_SCOPES: ToolbarScope[] = ['agent', 'result', 'sessions'];
 const GRIP =
   '<svg class="g" viewBox="0 0 16 16" aria-hidden="true"><circle cx="6" cy="3" r="1.1"/><circle cx="10" cy="3" r="1.1"/><circle cx="6" cy="8" r="1.1"/><circle cx="10" cy="8" r="1.1"/><circle cx="6" cy="13" r="1.1"/><circle cx="10" cy="13" r="1.1"/></svg>';
 
+type DragSource = {
+  kind: 'item' | 'ghost' | 'group';
+  scope: ToolbarScope;
+  group: string;
+  id?: string;
+  /** 被拖的那一块：图标包装 / 托盘项 / 整个胶囊。 */
+  el: HTMLElement;
+};
+
+type DragDrop = {
+  kind: 'tray' | 'item' | 'append' | 'group';
+  node: HTMLElement;
+  after?: boolean;
+};
+
 let panel: HTMLElement | null = null;
 let wired = false;
 let visible = false;
 let tab: EditorTab = 'dir';
 let lastTab: EditorTab = 'dir';
-let drag: { kind: 'item' | 'ghost' | 'group'; scope: ToolbarScope; group: string; id?: string } | null = null;
+let press: (DragSource & { pointerId: number; x: number; y: number }) | null = null;
+let drag: (DragSource & { pointerId: number; ghost: HTMLElement; drop: DragDrop | null }) | null = null;
+let suppressClick = 0;
 
 function iconOf(id: string): string {
   const def = TOOLBAR_ITEMS[id];
@@ -173,12 +190,12 @@ function previewHTML(scope: ToolbarScope): string {
     );
     if (!ids.length) continue;
     groups +=
-      `<div class="tg tb-pvg" draggable="true" data-page="${scope}" data-group="${gid}">` +
+      `<div class="tg tb-pvg" data-page="${scope}" data-group="${gid}">` +
       `<span class="tb-pgrip" data-tip="${esc(t('拖动左侧握把换组序'))}">${GRIP}</span>` +
       ids
         .map(
           (id) =>
-            `<div class="tb-pvitem" draggable="true" data-page="${scope}" data-group="${gid}" data-id="${id}" data-tip="${esc(labelOf(id))}">${previewItem(id)}</div>`,
+            `<div class="tb-pvitem" data-page="${scope}" data-group="${gid}" data-id="${id}" data-tip="${esc(labelOf(id))}">${previewItem(id)}</div>`,
         )
         .join('') +
       `</div>`;
@@ -229,7 +246,7 @@ function trayHTML(): string {
 }
 
 function ghostChipHTML(scope: ToolbarScope, group: string, id: string): string {
-  return `<button class="tb-chip tb-ghost" draggable="true" data-page="${scope}" data-group="${group}" data-id="${id}" data-tip="${esc(labelOf(id))}">` +
+  return `<button class="tb-chip tb-ghost" data-page="${scope}" data-group="${group}" data-id="${id}" data-tip="${esc(labelOf(id))}">` +
     `${iconOf(id)}<span class="cl">${esc(labelOf(id))}</span><span class="tb-cadd">＋</span></button>`;
 }
 
@@ -264,6 +281,12 @@ function wire(): void {
   if (!el) return;
 
   el.addEventListener('click', (event) => {
+    // 拖完松手后浏览器补的那一下 click 不算点选：否则刚拖回来的项会被再收起 / 再放回。
+    if (Date.now() < suppressClick) {
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     const target = event.target as HTMLElement;
     const tabBtn = target.closest<HTMLElement>('[data-tbtab]');
     if (tabBtn) {
@@ -289,187 +312,219 @@ function wire(): void {
     event.stopPropagation();
   });
 
-  el.addEventListener('dragstart', (event) => {
-    const target = event.target as HTMLElement;
-    const item = target.closest<HTMLElement>('.tb-pvitem');
-    const ghost = target.closest<HTMLElement>('.tb-chip[data-id]');
-    const group = target.closest<HTMLElement>('.tb-pvg');
-    if (item) {
-      drag = {
-        kind: 'item',
-        scope: item.dataset.page as ToolbarScope,
-        group: item.dataset.group ?? '',
-        id: item.dataset.id ?? '',
-      };
-      item.classList.add('tb-dragging');
-    } else if (ghost) {
-      drag = {
-        kind: 'ghost',
-        scope: ghost.dataset.page as ToolbarScope,
-        group: ghost.dataset.group ?? '',
-        id: ghost.dataset.id ?? '',
-      };
-      ghost.classList.add('tb-dragging');
-    } else if (group) {
-      drag = { kind: 'group', scope: group.dataset.page as ToolbarScope, group: group.dataset.group ?? '' };
-      group.classList.add('tb-dragging');
-    } else {
-      return;
-    }
-    event.dataTransfer?.setData('text/plain', drag.id || drag.group);
+  // 编辑器的拖动一律走指针：HTML5 拖放会起一个系统文件拖放会话，侧栏暂存区会跟着亮，
+  // WKWebView 里 drop 还可能被系统接管，收不到自己的 drop。
+  el.addEventListener('mousedown', (event) => {
+    if (!sourceOf(event.target as HTMLElement)) return;
+    event.preventDefault();
     event.stopPropagation();
   });
 
-  el.addEventListener('dragover', (event) => {
+  el.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    // 新的一次按下就是新的一次交互：上一次拖动补发的 click 到这里为止。
+    suppressClick = 0;
+    const source = sourceOf(event.target as HTMLElement);
+    if (!source) return;
+    event.preventDefault();
+    event.stopPropagation();
+    press = { ...source, pointerId: event.pointerId, x: event.clientX, y: event.clientY };
+  });
+
+  el.addEventListener('pointermove', (event) => {
+    if (!press) return;
     if (!drag) {
-      // 从 Finder 拖文件经过浮层：别让下面面板的落点接管这张浮层。
-      event.stopPropagation();
-      return;
+      if (Math.hypot(event.clientX - press.x, event.clientY - press.y) <= 4) return;
+      // 过了阈值才抓指针：单击（托盘里点一下放回）不该被 capture 改掉 click 的落点。
+      try {
+        el.setPointerCapture(event.pointerId);
+      } catch {
+        /* 指针已经不在当前会话里：移动时用坐标判断。 */
+      }
+      const ghost = buildGhost(press);
+      drag = { ...press, ghost, drop: null };
+      press.el.classList.add('tb-dragging');
+      document.body.appendChild(ghost);
     }
+    event.preventDefault();
     event.stopPropagation();
-    clearMarks();
-
-    const target = event.target as HTMLElement;
-    const drop = target.closest<HTMLElement>('[data-tbdrop]');
-    if (drag.kind === 'item' && drop) {
-      event.preventDefault();
-      drop.classList.add('tb-hot');
-      return;
-    }
-
-    const item = target.closest<HTMLElement>('.tb-pvitem');
-    const group = target.closest<HTMLElement>('.tb-pvg');
-    const area = target.closest<HTMLElement>('.tb-epv');
-
-    if (drag.kind === 'item' || drag.kind === 'ghost') {
-      if (item && sameTarget(item, drag) && item.dataset.id !== drag.id) {
-        event.preventDefault();
-        markSide(item, event.clientX);
-        return;
-      }
-      if (group && sameTarget(group, drag)) {
-        event.preventDefault();
-        group.classList.add('tb-drop-end');
-        return;
-      }
-      if (drag.kind === 'ghost' && area && area.dataset.page === drag.scope) {
-        event.preventDefault();
-        area.classList.add('tb-drop-end');
-      }
-      return;
-    }
-
-    if (drag.kind === 'group' && group && group.dataset.page === drag.scope && group.dataset.group !== drag.group) {
-      event.preventDefault();
-      markSide(group, event.clientX);
-    }
+    placeGhost(drag.ghost, event.clientX, event.clientY);
+    drag.drop = dropAt(event.clientX, event.clientY);
+    paintDrop(drag.drop, event.clientX);
   });
 
-  el.addEventListener('drop', (event) => {
+  const finish = (event: PointerEvent): void => {
+    try {
+      el.releasePointerCapture(event.pointerId);
+    } catch {
+      /* 捕获已经丢了。 */
+    }
     if (!drag) {
-      event.stopPropagation();
+      press = null;
       return;
     }
-    event.stopPropagation();
-    const target = event.target as HTMLElement;
-
-    const drop = target.closest<HTMLElement>('[data-tbdrop]');
-    if (drag.kind === 'item' && drop) {
-      event.preventDefault();
-      const layout = toolbarLayoutFor(store.toolbar, drag.scope);
-      if (!layout.hidden.includes(drag.id ?? '')) layout.hidden.push(drag.id ?? '');
-      const scope = drag.scope;
-      cleanupDrag();
-      commit(scope, layout);
-      render();
-      return;
-    }
-
-    const item = target.closest<HTMLElement>('.tb-pvitem');
-    const group = target.closest<HTMLElement>('.tb-pvg');
-    const area = target.closest<HTMLElement>('.tb-epv');
-
-    if (drag.kind === 'item' || drag.kind === 'ghost') {
-      const layout = toolbarLayoutFor(store.toolbar, drag.scope);
-      if (item && sameTarget(item, drag) && item.dataset.id !== drag.id) {
-        event.preventDefault();
-        const after = item.classList.contains('tb-drop-after');
-        if (drag.kind === 'ghost') layout.hidden = layout.hidden.filter((id) => id !== drag?.id);
-        reorderItem(layout, drag.group, drag.id ?? '', item.dataset.id ?? '', after);
-        const scope = drag.scope;
-        cleanupDrag();
-        commit(scope, layout);
-        render();
-        return;
-      }
-      if (group && sameTarget(group, drag)) {
-        event.preventDefault();
-        if (drag.kind === 'ghost') layout.hidden = layout.hidden.filter((id) => id !== drag?.id);
-        moveItemToEnd(layout, drag.group, drag.id ?? '');
-        const scope = drag.scope;
-        cleanupDrag();
-        commit(scope, layout);
-        render();
-        return;
-      }
-      if (drag.kind === 'ghost' && area && area.dataset.page === drag.scope) {
-        event.preventDefault();
-        layout.hidden = layout.hidden.filter((id) => id !== drag?.id);
-        moveItemToEnd(layout, drag.group, drag.id ?? '');
-        const scope = drag.scope;
-        cleanupDrag();
-        commit(scope, layout);
-        render();
-        return;
-      }
-    } else if (drag.kind === 'group' && group && group.dataset.page === drag.scope && group.dataset.group !== drag.group) {
-      event.preventDefault();
-      const after = group.classList.contains('tb-drop-after');
-      const layout = toolbarLayoutFor(store.toolbar, drag.scope);
-      reorderGroup(layout, drag.group, group.dataset.group ?? '', after);
-      const scope = drag.scope;
-      cleanupDrag();
-      commit(scope, layout);
-      render();
-      return;
-    }
-
-    cleanupDrag();
-  });
-
-  el.addEventListener('dragend', (event) => {
-    event.stopPropagation();
-    cleanupDrag();
-  });
+    const source = drag;
+    const drop = drag.drop;
+    const changed = drop ? applyDrop(source, drop) : false;
+    suppressClick = Date.now() + 350;
+    endDrag();
+    if (changed) render();
+  };
+  el.addEventListener('pointerup', finish);
+  el.addEventListener('pointercancel', finish);
 
   document.addEventListener('keydown', (event) => {
     if (event.key !== 'Escape' || !visible || menuOpen()) return;
+    if (drag || press) {
+      event.preventDefault();
+      event.stopPropagation();
+      endDrag();
+      return;
+    }
     closeToolbarEditor();
   });
 }
 
-function sameTarget(node: HTMLElement, source: NonNullable<typeof drag>): boolean {
+function sourceOf(target: HTMLElement | null): DragSource | null {
+  if (!target) return null;
+  const item = target.closest<HTMLElement>('.tb-pvitem');
+  if (item) {
+    return {
+      kind: 'item',
+      scope: item.dataset.page as ToolbarScope,
+      group: item.dataset.group ?? '',
+      id: item.dataset.id ?? '',
+      el: item,
+    };
+  }
+  const chip = target.closest<HTMLElement>('.tb-chip[data-id]');
+  if (chip) {
+    return {
+      kind: 'ghost',
+      scope: chip.dataset.page as ToolbarScope,
+      group: chip.dataset.group ?? '',
+      id: chip.dataset.id ?? '',
+      el: chip,
+    };
+  }
+  const group = target.closest<HTMLElement>('.tb-pvg');
+  if (group) {
+    return {
+      kind: 'group',
+      scope: group.dataset.page as ToolbarScope,
+      group: group.dataset.group ?? '',
+      el: group,
+    };
+  }
+  return null;
+}
+
+function buildGhost(source: DragSource): HTMLElement {
+  const ghost = source.el.cloneNode(true) as HTMLElement;
+  ghost.classList.add('tb-dragghost');
+  ghost.classList.remove('tb-dragging');
+  ghost.setAttribute('aria-hidden', 'true');
+  ghost.removeAttribute('data-tip');
+  return ghost;
+}
+
+function placeGhost(ghost: HTMLElement, x: number, y: number): void {
+  ghost.style.left = `${x}px`;
+  ghost.style.top = `${y}px`;
+}
+
+function dropAt(x: number, y: number): DragDrop | null {
+  if (!drag) return null;
+  const node = document.elementFromPoint(x, y) as HTMLElement | null;
+  if (!node) return null;
+  if (drag.kind === 'item' && node.closest('[data-tbdrop]')) {
+    return { kind: 'tray', node: node.closest<HTMLElement>('[data-tbdrop]') as HTMLElement };
+  }
+
+  const item = node.closest<HTMLElement>('.tb-pvitem');
+  const group = node.closest<HTMLElement>('.tb-pvg');
+  const area = node.closest<HTMLElement>('.tb-epv');
+
+  if (drag.kind === 'item' || drag.kind === 'ghost') {
+    if (item && sameTarget(item, drag) && item.dataset.id !== drag.id) {
+      return { kind: 'item', node: item, after: sideOf(item, x) };
+    }
+    if (group && sameTarget(group, drag)) return { kind: 'append', node: group };
+    if (drag.kind === 'ghost' && area && area.dataset.page === drag.scope) {
+      return { kind: 'append', node: area };
+    }
+    return null;
+  }
+
+  if (group && group.dataset.page === drag.scope && group.dataset.group !== drag.group) {
+    return { kind: 'group', node: group, after: sideOf(group, x) };
+  }
+  return null;
+}
+
+function sameTarget(node: HTMLElement, source: { scope: ToolbarScope; group: string }): boolean {
   return node.dataset.page === source.scope && node.dataset.group === source.group;
 }
 
-function markSide(node: HTMLElement, x: number): void {
+function sideOf(node: HTMLElement, x: number): boolean {
   const rect = node.getBoundingClientRect();
-  node.classList.add(x < rect.left + rect.width / 2 ? 'tb-drop-before' : 'tb-drop-after');
+  return x >= rect.left + rect.width / 2;
+}
+
+function paintDrop(drop: DragDrop | null, x: number): void {
+  clearMarks();
+  if (!drop) return;
+  if (drop.kind === 'tray') {
+    drop.node.classList.add('tb-hot');
+    return;
+  }
+  if (drop.kind === 'append') {
+    drop.node.classList.add('tb-drop-end');
+    return;
+  }
+  const after = drop.after ?? sideOf(drop.node, x);
+  drop.after = after;
+  drop.node.classList.add(after ? 'tb-drop-after' : 'tb-drop-before');
+}
+
+function applyDrop(source: DragSource, drop: DragDrop): boolean {
+  const layout = toolbarLayoutFor(store.toolbar, source.scope);
+  if (drop.kind === 'tray') {
+    if (source.kind !== 'item' || !source.id) return false;
+    if (!layout.hidden.includes(source.id)) layout.hidden.push(source.id);
+  } else if (source.kind === 'item' || source.kind === 'ghost') {
+    if (!source.id) return false;
+    if (source.kind === 'ghost') layout.hidden = layout.hidden.filter((id) => id !== source.id);
+    if (drop.kind === 'item') {
+      reorderItem(layout, source.group, source.id, drop.node.dataset.id ?? '', drop.after ?? false);
+    } else if (drop.kind === 'append') {
+      moveItemToEnd(layout, source.group, source.id);
+    } else {
+      return false;
+    }
+  } else if (drop.kind === 'group') {
+    reorderGroup(layout, source.group, drop.node.dataset.group ?? '', drop.after ?? false);
+  } else {
+    return false;
+  }
+  commit(source.scope, layout);
+  return true;
+}
+
+function endDrag(): void {
+  if (drag) {
+    drag.el.classList.remove('tb-dragging');
+    drag.ghost.remove();
+  }
+  press = null;
+  drag = null;
+  clearMarks();
 }
 
 function clearMarks(): void {
   panel
     ?.querySelectorAll('.tb-drop-before,.tb-drop-after,.tb-drop-end,.tb-hot')
     .forEach((node) => node.classList.remove('tb-drop-before', 'tb-drop-after', 'tb-drop-end', 'tb-hot'));
-}
-
-function cleanupDrag(): void {
-  drag = null;
-  panel
-    ?.querySelectorAll('.tb-dragging,.tb-drop-before,.tb-drop-after,.tb-drop-end,.tb-hot')
-    .forEach((node) =>
-      node.classList.remove('tb-dragging', 'tb-drop-before', 'tb-drop-after', 'tb-drop-end', 'tb-hot'),
-    );
 }
 
 function reorderItem(layout: ToolbarLayout, group: string, id: string, targetId: string, after: boolean): void {
