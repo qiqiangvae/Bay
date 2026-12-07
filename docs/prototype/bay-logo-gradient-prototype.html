@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 窗外海 —— 彩色渐变应用图标（原型）</title>
+<style>
+  /* 原型页外壳：与其它 bay-*-prototype 一致 */
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; padding: 40px 36px 70px;
+    background: #f4f1ea; color: #1d1f23;
+    font: 14px/1.6 -apple-system, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  h1 { font-size: 25px; margin: 0 0 6px; letter-spacing: .01em; }
+  h2 { font-size: 15px; letter-spacing: .08em; text-transform: uppercase; color: #6b6f76; margin: 44px 0 14px; font-weight: 600; }
+  p { margin: 0 0 10px; max-width: 64em; }
+  small { color: #6b6f76; }
+  code { font: 12px/1.4 "SF Mono", ui-monospace, Menlo, monospace; background: #0000000a; padding: 1px 5px; border-radius: 4px; }
+  .lead { color: #6b6f76; max-width: 54em; }
+
+  /* ===== 三款候选 ===== */
+  .grid3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; max-width: 1000px; }
+  .card {
+    background: #fffdf8; border: 1px solid #e3ded4; border-radius: 16px;
+    padding: 26px 22px 20px; display: flex; flex-direction: column; align-items: center; gap: 14px;
+    box-shadow: 0 10px 26px rgba(70,55,30,.06);
+  }
+  .card img { width: 196px; height: 196px; display: block; filter: drop-shadow(0 10px 18px rgba(60,45,25,.16)); }
+  .card .nm { font-size: 16px; font-weight: 600; letter-spacing: .02em; }
+  .card .ds { font-size: 12.5px; color: #6b6f76; text-align: center; max-width: 20em; min-height: 3.2em; }
+  .card .id { font: 11px/1 "SF Mono", ui-monospace, Menlo, monospace; color: #9a968d; }
+
+  /* ===== 尺寸梯度 ===== */
+  .ladder { display: flex; flex-direction: column; gap: 10px; padding: 20px 24px; background: #fffdf8; border: 1px solid #e3ded4; border-radius: 14px; max-width: 1000px; }
+  .lrow { display: flex; align-items: center; gap: 16px; }
+  .lrow img { display: block; }
+  .lrow > span:not(.vname) { font: 10.5px/1 "SF Mono", ui-monospace, Menlo, monospace; color: #9a968d; width: 26px; }
+  .vname { width: 96px; flex: none; font-size: 12px; color: #6b6f76; }
+
+  /* ===== 桌面 / Dock 试穿 ===== */
+  .desks { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; max-width: 1000px; }
+  .desk { border-radius: 18px; padding: 44px 26px 20px; min-height: 220px; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; }
+  .desk.light { background: radial-gradient(120% 90% at 20% 0%, #ffe9c9 0%, #f6d9b6 34%, #cfd9cf 100%); }
+  .desk.dark { background: radial-gradient(120% 90% at 20% 0%, #3a4a5e 0%, #232b38 40%, #12161d 100%); }
+  .dock { display: flex; align-items: flex-end; gap: 9px; padding: 7px 9px; border-radius: 16px; background: rgba(255,255,255,.42); box-shadow: 0 12px 34px rgba(60,45,25,.28), inset 0 0 0 .5px rgba(255,255,255,.55); }
+  .desk.dark .dock { background: rgba(255,255,255,.11); box-shadow: 0 12px 34px rgba(0,0,0,.55), inset 0 0 0 .5px rgba(255,255,255,.14); }
+  .dock img { width: 46px; height: 46px; display: block; filter: drop-shadow(0 2px 4px rgba(0,0,0,.22)); }
+  .dock .fake { width: 46px; height: 46px; border-radius: 10px; background: rgba(120,130,145,.4); }
+  .docklbl { text-align: center; font-size: 11.5px; color: #6b6f76; margin-top: 9px; }
+  .desk.dark .docklbl { color: rgba(255,255,255,.55); }
+
+  /* ===== 设置页那一行（照抄 style.css 的令牌） ===== */
+  .panels { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; max-width: 1000px; }
+  .appwin {
+    background: var(--list); color: var(--text);
+    border-radius: 12px; overflow: hidden;
+    box-shadow: 0 18px 44px rgba(0,0,0,.16), 0 0 0 .5px rgba(0,0,0,.14);
+    font-size: 13px; -webkit-font-smoothing: antialiased;
+  }
+  .appwin.light {
+    --bg: #f6f6f7; --bg-head: #ececee; --list: #ffffff;
+    --text: #1d1d1f; --dim: #6e6e73; --line: rgba(0,0,0,.09);
+    --hover: rgba(0,0,0,.045); --accent: #1f8f81; --chip: rgba(0,0,0,.055); --seg-on: #fff;
+  }
+  .appwin.dark {
+    --bg: #242426; --bg-head: #2c2c2e; --list: #1f1f21;
+    --text: #e9e9ec; --dim: #9b9ba1; --line: rgba(255,255,255,.1);
+    --hover: rgba(255,255,255,.06); --accent: #3fb6a8; --chip: rgba(255,255,255,.09); --seg-on: rgba(255,255,255,.22);
+  }
+  .sethead { display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 12px; border-bottom: .5px solid var(--line); background: var(--bg-head); font-size: 12.5px; font-weight: 600; }
+  .setbody { padding: 12px 12px 16px; background: var(--bg); }
+  .setgroup { border: .5px solid var(--line); border-radius: 9px; overflow: hidden; background: var(--list); }
+  .grouphead { padding: 9px 14px 7px; font-size: 11px; font-weight: 600; letter-spacing: .04em; color: var(--dim); border-bottom: .5px solid var(--line); }
+  .setrow { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 44px; padding: 10px 14px; font-size: 12.5px; }
+  .setrow + .setrow { border-top: .5px solid var(--line); }
+  .setrow .lbl { flex: 1; min-width: 0; }
+  .setrow .lbl b { font-weight: 500; }
+  .setrow .desc { display: block; margin-top: 3px; font-size: 11.5px; line-height: 1.45; color: var(--dim); }
+  .seg { display: flex; gap: 1px; flex: none; padding: 1px; border-radius: 7px; background: var(--chip); }
+  .seg button { height: 24px; min-width: 32px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 11.5px; cursor: default; }
+  .seg button.on { background: var(--seg-on); box-shadow: 0 1px 2px rgba(0,0,0,.14); }
+  .iconpick { display: flex; align-items: center; gap: 12px; flex: none; }
+  .iconnow { width: 56px; height: 56px; border-radius: 12px; overflow: hidden; background: var(--chip); box-shadow: 0 2px 8px rgba(0,0,0,.18), 0 0 0 .5px rgba(0,0,0,.06); }
+  .iconnow img { display: block; width: 56px; height: 56px; transform: scale(1.242); }
+  .iconopts { display: flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--chip); }
+  .iconopts button { width: 32px; height: 32px; padding: 0; border: 0; border-radius: 7px; background: transparent; display: grid; place-items: center; cursor: default; }
+  .iconopts button img { display: block; width: 26px; height: 26px; opacity: .72; transition: opacity .12s; }
+  .iconopts button:hover img { opacity: 1; }
+  .iconopts button.on { background: var(--seg-on); box-shadow: inset 0 0 0 2px var(--accent), 0 1px 2px rgba(0,0,0,.14); }
+  .iconopts button.on img { opacity: 1; }
+
+  /* ===== 色标 ===== */
+  table { border-collapse: collapse; width: 100%; max-width: 1000px; }
+  th { color: #6b6f76; font-weight: 600; font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; text-align: left; padding: 8px 12px 8px 0; border-bottom: 1px solid #ded9cf; }
+  td { text-align: left; padding: 12px 12px 12px 0; border-bottom: 1px solid #ded9cf; vertical-align: middle; font-size: 13px; }
+  .sw { display: flex; align-items: center; gap: 8px; }
+  .sw i { width: 64px; flex: none; height: 18px; border-radius: 5px; box-shadow: inset 0 0 0 .5px rgba(0,0,0,.12); }
+  .sw code { background: none; padding: 0; color: #6b6f76; font-size: 10.5px; }
+  ol { padding-left: 20px; max-width: 64em; }
+  li { margin-bottom: 5px; }
+</style>
+</head>
+<body>
+
+<h1>Bay · 窗外海 —— 彩色渐变应用图标</h1>
+<p class="lead">形状收敛到一款「窗外海」，不再有百叶窗 / 月桂叶 / 括号湾；配色改为三档渐变：<b>新的</b>、<b>石墨</b>、<b>纸白</b>。「新的」这一档做了三个浓度方向（晨光 / 收敛 / 大胆）备选，定下来后只保留一个。原来的平涂五档（石墨 / 纸白 / 蜜桃 / 薄荷 / 海玻璃）只保留前两档，并且都改成渐变。设置页里只剩一行「应用图标」，三个缩略图。</p>
+
+<h2>一、「新的」三个方向</h2>
+<div class="grid3">
+  <div class="card">
+    <img src="logo/bay-grad-dawn.svg" alt="新的 · 晨光">
+    <span class="nm">新的 · 晨光</span>
+    <span class="ds">深蓝到墨绿的外框，窗里是晨光：暖橙天空、落日与青绿海面。</span>
+    <span class="id">bay-grad-dawn.svg</span>
+  </div>
+  <div class="card">
+    <img src="logo/bay-grad-calm.svg" alt="新的 · 收敛">
+    <span class="nm">新的 · 收敛</span>
+    <span class="ds">外框收成一整片深青，天空更淡、太阳更柔，只留一点渐变过渡。</span>
+    <span class="id">bay-grad-calm.svg</span>
+  </div>
+  <div class="card">
+    <img src="logo/bay-grad-bold.svg" alt="新的 · 大胆">
+    <span class="nm">新的 · 大胆</span>
+    <span class="ds">靛蓝转角、橘红天光、亮青海面，三色撞在一起，最远就停在这。</span>
+    <span class="id">bay-grad-bold.svg</span>
+  </div>
+</div>
+
+<h2>二、另外两档</h2>
+<div class="grid3">
+  <div class="card">
+    <img src="logo/bay-grad-graphite.svg" alt="石墨">
+    <span class="nm">石墨</span>
+    <span class="ds">石墨底色上压一层暗天与湖光，太阳换成整颗青绿玻璃。</span>
+    <span class="id">bay-grad-graphite.svg</span>
+  </div>
+  <div class="card">
+    <img src="logo/bay-grad-paper.svg" alt="纸白">
+    <span class="nm">纸白</span>
+    <span class="ds">纸白渐变底、墨色窗框，海面从湖绿过渡到深青。</span>
+    <span class="id">bay-grad-paper.svg</span>
+  </div>
+</div>
+
+<h2>三、尺寸梯度（128 / 64 / 32 / 16）</h2>
+<div class="ladder">
+  <div class="lrow"><span class="vname">新的 · 晨光</span>
+    <img src="logo/bay-grad-dawn.svg" width="128" height="128" alt=""><span>128</span>
+    <img src="logo/bay-grad-dawn.svg" width="64" height="64" alt=""><span>64</span>
+    <img src="logo/bay-grad-dawn.svg" width="32" height="32" alt=""><span>32</span>
+    <img src="logo/bay-grad-dawn.svg" width="16" height="16" alt=""><span>16</span>
+  </div>
+  <div class="lrow"><span class="vname">新的 · 收敛</span>
+    <img src="logo/bay-grad-calm.svg" width="128" height="128" alt=""><span>128</span>
+    <img src="logo/bay-grad-calm.svg" width="64" height="64" alt=""><span>64</span>
+    <img src="logo/bay-grad-calm.svg" width="32" height="32" alt=""><span>32</span>
+    <img src="logo/bay-grad-calm.svg" width="16" height="16" alt=""><span>16</span>
+  </div>
+  <div class="lrow"><span class="vname">新的 · 大胆</span>
+    <img src="logo/bay-grad-bold.svg" width="128" height="128" alt=""><span>128</span>
+    <img src="logo/bay-grad-bold.svg" width="64" height="64" alt=""><span>64</span>
+    <img src="logo/bay-grad-bold.svg" width="32" height="32" alt=""><span>32</span>
+    <img src="logo/bay-grad-bold.svg" width="16" height="16" alt=""><span>16</span>
+  </div>
+  <div class="lrow"><span class="vname">石墨</span>
+    <img src="logo/bay-grad-graphite.svg" width="128" height="128" alt=""><span>128</span>
+    <img src="logo/bay-grad-graphite.svg" width="64" height="64" alt=""><span>64</span>
+    <img src="logo/bay-grad-graphite.svg" width="32" height="32" alt=""><span>32</span>
+    <img src="logo/bay-grad-graphite.svg" width="16" height="16" alt=""><span>16</span>
+  </div>
+  <div class="lrow"><span class="vname">纸白</span>
+    <img src="logo/bay-grad-paper.svg" width="128" height="128" alt=""><span>128</span>
+    <img src="logo/bay-grad-paper.svg" width="64" height="64" alt=""><span>64</span>
+    <img src="logo/bay-grad-paper.svg" width="32" height="32" alt=""><span>32</span>
+    <img src="logo/bay-grad-paper.svg" width="16" height="16" alt=""><span>16</span>
+  </div>
+</div>
+
+<h2>四、Dock 试穿（浅色 / 深色桌面）</h2>
+<div class="desks">
+  <div class="desk light">
+    <div class="dock">
+      <span class="fake"></span><span class="fake"></span>
+      <img src="logo/bay-grad-dawn.svg" alt="晨光">
+      <img src="logo/bay-grad-calm.svg" alt="收敛">
+      <img src="logo/bay-grad-bold.svg" alt="大胆">
+      <img src="logo/bay-grad-graphite.svg" alt="石墨">
+      <img src="logo/bay-grad-paper.svg" alt="纸白">
+      <span class="fake"></span>
+    </div>
+    <div class="docklbl">浅色桌面</div>
+  </div>
+  <div class="desk dark">
+    <div class="dock">
+      <span class="fake"></span><span class="fake"></span>
+      <img src="logo/bay-grad-dawn.svg" alt="晨光">
+      <img src="logo/bay-grad-calm.svg" alt="收敛">
+      <img src="logo/bay-grad-bold.svg" alt="大胆">
+      <img src="logo/bay-grad-graphite.svg" alt="石墨">
+      <img src="logo/bay-grad-paper.svg" alt="纸白">
+      <span class="fake"></span>
+    </div>
+    <div class="docklbl">深色桌面</div>
+  </div>
+</div>
+
+<h2>五、设置页「外观」里的那一行</h2>
+<p>形状轴没有了，所以「图标配色」和「应用图标」两行合并成一行，三个缩略图直接选三档渐变。下面分别是亮色和暗色，缩略图先按「晨光」画示意，选定方向后换成对应那一档。</p>
+<div class="panels">
+  <div class="appwin light">
+    <div class="sethead">设置</div>
+    <div class="setbody">
+      <div class="setgroup">
+        <div class="grouphead">外观</div>
+        <div class="setrow">
+          <span class="lbl"><b>主题</b><span class="desc">结构与材质一起换，不影响明暗。</span></span>
+          <span class="seg"><button class="on">原生</button><button>液态玻璃</button><button>Islands</button></span>
+        </div>
+        <div class="setrow">
+          <span class="lbl"><b>明暗</b><span class="desc">跟随系统时随 macOS 切换。</span></span>
+          <span class="seg"><button class="on">跟随系统</button><button>亮色</button><button>暗色</button></span>
+        </div>
+        <div class="setrow">
+          <span class="lbl"><b>应用图标</b><span class="desc">只改 Dock 里的图标，三档渐变。</span></span>
+          <span class="iconpick"><span class="iconnow"><img src="logo/bay-grad-dawn.svg" alt=""></span><span class="iconopts">
+            <button class="on"><img src="logo/bay-grad-dawn.svg" alt="新的"></button>
+            <button><img src="logo/bay-grad-graphite.svg" alt="石墨"></button>
+            <button><img src="logo/bay-grad-paper.svg" alt="纸白"></button>
+          </span></span>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="appwin dark">
+    <div class="sethead">设置</div>
+    <div class="setbody">
+      <div class="setgroup">
+        <div class="grouphead">外观</div>
+        <div class="setrow">
+          <span class="lbl"><b>主题</b><span class="desc">结构与材质一起换，不影响明暗。</span></span>
+          <span class="seg"><button class="on">原生</button><button>液态玻璃</button><button>Islands</button></span>
+        </div>
+        <div class="setrow">
+          <span class="lbl"><b>明暗</b><span class="desc">跟随系统时随 macOS 切换。</span></span>
+          <span class="seg"><button class="on">跟随系统</button><button>亮色</button><button>暗色</button></span>
+        </div>
+        <div class="setrow">
+          <span class="lbl"><b>应用图标</b><span class="desc">只改 Dock 里的图标，三档渐变。</span></span>
+          <span class="iconpick"><span class="iconnow"><img src="logo/bay-grad-dawn.svg" alt=""></span><span class="iconopts">
+            <button class="on"><img src="logo/bay-grad-dawn.svg" alt="新的"></button>
+            <button><img src="logo/bay-grad-graphite.svg" alt="石墨"></button>
+            <button><img src="logo/bay-grad-paper.svg" alt="纸白"></button>
+          </span></span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<h2>六、渐变定义</h2>
+<p><b>「新的」三个方向</b></p>
+<table>
+  <thead><tr><th style="width:90px">部位</th><th>晨光</th><th>收敛</th><th>大胆</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>外层圆角底</td>
+      <td><span class="sw"><i style="background:linear-gradient(135deg,#2A4A86,#0F6F6B 48%,#0A4A44)"></i><code>#2A4A86 → #0F6F6B → #0A4A44</code></span></td>
+      <td><span class="sw"><i style="background:linear-gradient(135deg,#257A70,#0C4B45)"></i><code>#257A70 → #0C4B45</code></span></td>
+      <td><span class="sw"><i style="background:linear-gradient(135deg,#3B2E85,#0E6E78 55%,#064A52)"></i><code>#3B2E85 → #0E6E78 → #064A52</code></span></td>
+    </tr>
+    <tr>
+      <td>窗框</td>
+      <td><span class="sw"><i style="background:linear-gradient(135deg,#FFF9EC,#FFD79A)"></i><code>#FFF9EC → #FFD79A</code></span></td>
+      <td><span class="sw"><i style="background:linear-gradient(135deg,#FFFBEF,#F4E3C2)"></i><code>#FFFBEF → #F4E3C2</code></span></td>
+      <td><span class="sw"><i style="background:linear-gradient(135deg,#FFFFFF,#FFD98F)"></i><code>#FFFFFF → #FFD98F</code></span></td>
+    </tr>
+    <tr>
+      <td>窗里的天</td>
+      <td><span class="sw"><i style="background:linear-gradient(#FFE7BE,#FFC48E 55%,#FF9E70)"></i><code>#FFE7BE → #FFC48E → #FF9E70</code></span></td>
+      <td><span class="sw"><i style="background:linear-gradient(#FFF6E5,#FFE3C2 60%,#FFD0A8)"></i><code>#FFF6E5 → #FFE3C2 → #FFD0A8</code></span></td>
+      <td><span class="sw"><i style="background:linear-gradient(#FFB25E,#FF6B57)"></i><code>#FFB25E → #FF6B57</code></span></td>
+    </tr>
+    <tr>
+      <td>太阳</td>
+      <td><span class="sw"><i style="background:radial-gradient(circle at 42% 40%,#FFF6CF,#FFD75E 58%,#FF9F5A)"></i><code>径向 #FFF6CF → #FFD75E → #FF9F5A</code></span></td>
+      <td><span class="sw"><i style="background:radial-gradient(circle at 42% 40%,#FFF8D8,#FFDF8A 58%,#F7B26A)"></i><code>径向 #FFF8D8 → #FFDF8A → #F7B26A</code></span></td>
+      <td><span class="sw"><i style="background:radial-gradient(circle at 42% 40%,#FFF8CC,#FFC233 58%,#FF5A3C)"></i><code>径向 #FFF8CC → #FFC233 → #FF5A3C</code></span></td>
+    </tr>
+    <tr>
+      <td>海面</td>
+      <td><span class="sw"><i style="background:linear-gradient(#35C5AF,#0A5A53)"></i><code>#35C5AF → #0A5A53</code></span></td>
+      <td><span class="sw"><i style="background:linear-gradient(#2FB0A1,#0E655C)"></i><code>#2FB0A1 → #0E655C</code></span></td>
+      <td><span class="sw"><i style="background:linear-gradient(#0FD0B8,#083E55)"></i><code>#0FD0B8 → #083E55</code></span></td>
+    </tr>
+    <tr>
+      <td>光晕</td>
+      <td><span class="sw"><i style="background:radial-gradient(circle,#FFD75E80,transparent)"></i><code>#FFD75E 50% → 透明</code></span></td>
+      <td><span class="sw"><i style="background:radial-gradient(circle,#FFDF8A5C,transparent)"></i><code>#FFDF8A 36% → 透明</code></span></td>
+      <td><span class="sw"><i style="background:radial-gradient(circle,#FFC23399,transparent)"></i><code>#FFC233 60% → 透明</code></span></td>
+    </tr>
+  </tbody>
+</table>
+
+<p style="margin-top:24px"><b>石墨 / 纸白</b></p>
+<table>
+  <thead><tr><th style="width:90px">部位</th><th>石墨</th><th>纸白</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>外层圆角底</td>
+      <td><span class="sw"><i style="background:linear-gradient(135deg,#42474F,#15171B)"></i><code>#42474F → #15171B</code></span></td>
+      <td><span class="sw"><i style="background:linear-gradient(135deg,#FFFFFF,#EBE4D4)"></i><code>#FFFFFF → #EBE4D4</code></span></td>
+    </tr>
+    <tr>
+      <td>窗框</td>
+      <td><span class="sw"><i style="background:linear-gradient(135deg,#F6F1E5,#C9C0AE)"></i><code>#F6F1E5 → #C9C0AE</code></span></td>
+      <td><span class="sw"><i style="background:linear-gradient(135deg,#30353C,#14161A)"></i><code>#30353C → #14161A</code></span></td>
+    </tr>
+    <tr>
+      <td>窗里的天</td>
+      <td><span class="sw"><i style="background:linear-gradient(#2B3540,#1C232A)"></i><code>#2B3540 → #1C232A</code></span></td>
+      <td><span class="sw"><i style="background:linear-gradient(#FDFAF1,#F5EBD8)"></i><code>#FDFAF1 → #F5EBD8</code></span></td>
+    </tr>
+    <tr>
+      <td>太阳</td>
+      <td><span class="sw"><i style="background:radial-gradient(circle at 42% 40%,#EAFAF6,#45C0B0 58%,#186F66)"></i><code>径向 #EAFAF6 → #45C0B0 → #186F66</code></span></td>
+      <td><span class="sw"><i style="background:radial-gradient(circle at 42% 40%,#FFF4C4,#FFD75E 58%,#FFA766)"></i><code>径向 #FFF4C4 → #FFD75E → #FFA766</code></span></td>
+    </tr>
+    <tr>
+      <td>海面</td>
+      <td><span class="sw"><i style="background:linear-gradient(#2F8177,#123A36)"></i><code>#2F8177 → #123A36</code></span></td>
+      <td><span class="sw"><i style="background:linear-gradient(#37B8A6,#117369)"></i><code>#37B8A6 → #117369</code></span></td>
+    </tr>
+    <tr>
+      <td>光晕</td>
+      <td><span class="sw"><i style="background:radial-gradient(circle,#3FB6A857,transparent)"></i><code>#3FB6A8 34% → 透明</code></span></td>
+      <td><span class="sw"><i style="background:radial-gradient(circle,#FFD75E61,transparent)"></i><code>#FFD75E 38% → 透明</code></span></td>
+    </tr>
+  </tbody>
+</table>
+
+<h2>七、落地时一起动的</h2>
+<ol>
+  <li>形状：删掉 <code>blinds</code> / <code>leaf</code> / <code>cove</code> 三套 SVG 与 PNG，<code>AppIconStyle</code> 收成单一「窗外海」。</li>
+  <li>配色：<code>AppIconPalette</code> 收成 <code>new</code> / <code>graphite</code> / <code>paper</code> 三档；<code>state.json</code> 里的旧值（peach / mint / teal、以及旧形状）读回时落默认值。</li>
+  <li>设置页：两行合并成一行「应用图标」，三个缩略图；默认「新的」。</li>
+  <li>安装包图标：<code>icons/</code> 按默认的「新的」重新生成。</li>
+  <li>测试：Rust 图标映射与回退、前端设置页渲染与旧值回退。</li>
+</ol>
+
+</body>
+</html>

@@ -23,7 +23,6 @@ import { renderSidebar } from './sidebar';
 import { setInstalledVersion, updateRowHTML } from './update';
 import {
   APP_ICON_PALETTES,
-  APP_ICON_STYLES,
   CAT_FLAVORS,
   CONFLICT_POLICIES,
   DEMO_FONT_SIZES,
@@ -82,7 +81,6 @@ import type { PrefKey } from './state';
 import type { PlaceFlag } from './state';
 import type {
   AppIconPalette,
-  AppIconStyle,
   AppInfo,
   CatFlavor,
   ConflictPolicy,
@@ -106,23 +104,20 @@ import type {
 } from './types';
 
 /**
- * 形状 × 配色 = 20 张预览图，文件名 `<形状>-<配色>.svg`，跟 Rust 侧 appicon.rs 的表同构。
- * 用 glob 而不是 20 行 import：加一档配色只需要丢一个文件进来，键是文件名本身。
+ * 三档渐变配色各一张预览图，文件名 `<配色>.svg`，跟 Rust 侧 appicon.rs 的表同构。
+ * 用 glob 而不是三行 import：加一档配色只需要丢一个文件进来，键是文件名本身。
  */
-type IconKey = `${AppIconStyle}-${AppIconPalette}`;
-const iconKey = (shape: AppIconStyle, palette: AppIconPalette): IconKey => `${shape}-${palette}`;
 const ICON_SRC = Object.fromEntries(
   Object.entries(
     import.meta.glob<string>('./assets/appicons/*.svg', { eager: true, query: '?url', import: 'default' }),
   ).map(([path, url]) => [path.slice(path.lastIndexOf('/') + 1, -'.svg'.length), url]),
-) as Record<IconKey, string>;
+) as Record<AppIconPalette, string>;
 
 const GLASS_LABEL: Record<GlassTier, string> = { regular: 'Regular', clear: 'Clear' };
 const VIEW_LABEL: Record<ViewMode, string> = { list: '列表', icons: '图标', columns: '分栏' };
 const CONFLICT_LABEL: Record<ConflictPolicy, string> = { ask: '每次询问', replace: '直接替换', skip: '直接跳过' };
 const PIN_PATH_LABEL: Record<PinPathStyle, string> = { fold: '中间折叠', initial: '逐段首字母', ellipsis: '末尾省略' };
-const ICON_LABEL: Record<AppIconStyle, string> = { bay: '窗外海', blinds: '百叶窗', leaf: '月桂叶', cove: '括号湾' };
-const PALETTE_LABEL: Record<AppIconPalette, string> = { graphite: '石墨', paper: '纸白', peach: '蜜桃', mint: '薄荷', teal: '海玻璃' };
+const PALETTE_LABEL: Record<AppIconPalette, string> = { new: '新的', graphite: '石墨', paper: '纸白' };
 const CAT_FLAVOR_LABEL: Record<CatFlavor, string> = { auto: '跟随主题', latte: 'Latte', frappe: 'Frappé', macchiato: 'Macchiato', mocha: 'Mocha' };
 /** 焦点指示条的两档文案：默认在下面。 */
 const PANE_BAR_LABEL: Record<PaneBar, string> = { bottom: '下方', top: '上方' };
@@ -187,26 +182,14 @@ const switchButton = (key: string, on: boolean, label: string, disabled = false)
   `<button class="switch${on ? ' on' : ''}" role="switch" aria-checked="${on}" aria-label="${esc(label)}"` +
   ` data-toggle="${key}"${disabled ? ' disabled' : ''}></button>`;
 
-/** 应用图标：当前组合放大摆出来，形状在托盘里挑（缩略图都用当前配色）。 */
-const iconPicker = (): string => {
-  const now = iconKey(store.icon, store.iconPalette);
-  return (
-    `<span class="iconpick"><span class="iconnow"><img src="${ICON_SRC[now]}" alt="${esc(t(ICON_LABEL[store.icon]))}"></span>` +
-    `<span class="iconopts">${APP_ICON_STYLES.map(
-      (shape) =>
-        `<button data-set="icon" data-value="${shape}" title="${esc(t(ICON_LABEL[shape]))}" aria-pressed="${store.icon === shape}"` +
-        ` class="${store.icon === shape ? 'on' : ''}"><img src="${ICON_SRC[iconKey(shape, store.iconPalette)]}" alt=""></button>`,
-    ).join('')}</span></span>`
-  );
-};
-
-/** 配色：五档底色一排，缩略图都用当前形状——挑的是这个形状在这档底色下的样子。 */
-const palettePicker = (): string =>
-  `<span class="iconopts" data-palettes="1">${APP_ICON_PALETTES.map(
+/** 应用图标：当前配色放大摆出来，三档渐变在托盘里挑。 */
+const iconPicker = (): string =>
+  `<span class="iconpick"><span class="iconnow"><img src="${ICON_SRC[store.iconPalette]}" alt="${esc(t(PALETTE_LABEL[store.iconPalette]))}"></span>` +
+  `<span class="iconopts">${APP_ICON_PALETTES.map(
     (palette) =>
       `<button data-set="iconPalette" data-value="${palette}" title="${esc(t(PALETTE_LABEL[palette]))}" aria-pressed="${store.iconPalette === palette}"` +
-      ` class="${store.iconPalette === palette ? 'on' : ''}"><img src="${ICON_SRC[iconKey(store.icon, palette)]}" alt=""></button>`,
-  ).join('')}</span>`;
+      ` class="${store.iconPalette === palette ? 'on' : ''}"><img src="${ICON_SRC[palette]}" alt=""></button>`,
+  ).join('')}</span></span>`;
 
 /** 当前用的是取色器取来的色（不在色板里），取色器的色块要高亮。 */
 const customAccent = (): boolean => !!store.accent && !isPresetAccent(store.accent);
@@ -492,7 +475,7 @@ function appearanceModule(): ModuleSpec {
     name: t('外观'),
     icon: 'sun',
     blurb: t('窗口的样子：材质、明暗、强调色、面板焦点与图标。'),
-    keys: ['hideChrome', 'skin', 'glass', 'theme', 'accent', 'paneDim', 'paneBar', 'icon', 'iconPalette', 'fileIcons', 'uiIcons', 'catFlavor', 'locale'],
+    keys: ['hideChrome', 'skin', 'glass', 'theme', 'accent', 'paneDim', 'paneBar', 'iconPalette', 'fileIcons', 'uiIcons', 'catFlavor', 'locale'],
     groups: [
       {
         title: t('窗口'),
@@ -561,15 +544,8 @@ function appearanceModule(): ModuleSpec {
           {
             kind: 'row',
             keys: ['iconPalette'],
-            title: t('图标配色'),
-            desc: t('应用图标的底色，五档挑一个。'),
-            control: () => palettePicker(),
-          },
-          {
-            kind: 'row',
-            keys: ['icon'],
             title: t('应用图标'),
-            desc: t('Dock 里正在运行的 Bay 图标。'),
+            desc: t('Dock 里正在运行的 Bay 图标，三档渐变挑一个。'),
             control: () => iconPicker(),
           },
           {
@@ -1746,12 +1722,7 @@ export function applySetting(key: string, value: string): boolean {
       store.glass = value as GlassTier;
       applySkin();
       break;
-    case 'icon':
-      store.icon = value as AppIconStyle;
-      applyAppIcon();
-      rebuild = true;
-      break;
-    // 配色换的是每张缩略图的 src，两行互相引用，整页重绘最省事。
+    // 配色换的是缩略图与放大图，整页重绘最省事。
     case 'iconPalette':
       store.iconPalette = value as AppIconPalette;
       applyAppIcon();

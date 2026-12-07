@@ -755,18 +755,13 @@ pub fn preview_close(app: State<'_, AppState>) -> Result<(), FsError> {
     Ok(())
 }
 
-/// 切运行时的 Dock 图标（形状 × 配色）。Finder 里显示的是安装包自带的 icns，这里改不到。
+/// 切运行时的 Dock 图标（三档渐变配色）。Finder 里显示的是安装包自带的 icns，这里改不到。
 #[tauri::command]
-pub fn set_app_icon(app: AppHandle, shape: String, palette: String) -> Result<(), FsError> {
-    let tag = shape.clone();
+pub fn set_app_icon(app: AppHandle, palette: String) -> Result<(), FsError> {
     let palette_name = palette.clone();
     app.run_on_main_thread(move || {
-        appicon::set_icon(&tag, &palette_name);
-        log::info(
-            "appicon.set",
-            "切换图标",
-            &[("shape", &tag), ("palette", &palette_name)],
-        );
+        appicon::set_icon(&palette_name);
+        log::info("appicon.set", "切换图标", &[("palette", &palette_name)]);
     })
     .map_err(|err| FsError::invalid(t("设置应用图标失败：{err}", &[("err", &err.to_string())])))
 }

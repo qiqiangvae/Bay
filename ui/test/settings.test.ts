@@ -218,14 +218,13 @@ describe('各模块内容', () => {
   it('外观：主题、明暗、强调色、图标；玻璃与 Catppuccin 风味只在相关档位出现', () => {
     settings.resetSettingsModule('appearance');
     let html = settings.settingsPaneHTML('p_settings');
-    for (const key of ['skin', 'theme', 'accent', 'icon', 'iconPalette', 'fileIcons']) {
+    for (const key of ['skin', 'theme', 'accent', 'iconPalette', 'fileIcons']) {
       expect(html).toContain(`data-set="${key}"`);
     }
     for (const skin of ['native', 'glass', 'islands']) expect(html).toContain(`data-value="${skin}"`);
-    for (const shape of ['bay', 'blinds', 'leaf', 'cove']) expect(html).toContain(`data-value="${shape}"`);
-    for (const palette of ['graphite', 'paper', 'peach', 'mint', 'teal']) expect(html).toContain(`data-value="${palette}"`);
-    expect(html).toContain('data-value="bay" title="窗外海" aria-pressed="true" class="on"');
-    expect(html).toContain('data-value="paper" title="纸白" aria-pressed="true" class="on"');
+    for (const palette of ['new', 'graphite', 'paper']) expect(html).toContain(`data-value="${palette}"`);
+    expect(html).toContain('data-value="new" title="新的" aria-pressed="true" class="on"');
+    expect(html).not.toContain('data-set="icon"');
     expect(html).not.toContain('data-set="glass"');
     expect(html).not.toContain('data-set="catFlavor"');
     expect(html).not.toContain('src="undefined"');

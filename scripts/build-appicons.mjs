@@ -1,7 +1,7 @@
 /**
  * 生成应用图标的 512px PNG。
  *
- * 源头是 ui/src/assets/appicons/ 里那 20 张 `<形状>-<配色>.svg`（设置页的预览图就是它们），
+ * 源头是 ui/src/assets/appicons/ 里那 3 张 `<配色>.svg`（设置页的预览图就是它们），
  * 产物写到 src/assets/appicons/，Rust 侧 appicon.rs 用 include_bytes! 打进去，运行期喂给
  * NSApplication.setApplicationIconImage。
  *
@@ -18,9 +18,9 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC_DIR = join(ROOT, 'ui', 'src', 'assets', 'appicons');
 const OUT_DIR = join(ROOT, 'src', 'assets', 'appicons');
 const SIZE = 512;
-// 平涂图形只有两三档颜色：8 位 + 32 色调色板把一张压到 9KB 左右，肉眼无差；
-// -strip 去掉时间戳与 ICC，二十张加起来才 200KB 出头，打进二进制不心疼。
-const OPTIMIZE = ['-strip', '-depth', '8', '-colors', '32'];
+// 渐变背景不做调色板量化：32 / 256 色都会在光晕上显出色带与抖动噪点，三张真彩
+// 加起来也就 140KB。只做 -strip，去掉时间戳与 ICC。
+const OPTIMIZE = ['-strip', '-depth', '8'];
 
 const svgs = readdirSync(SRC_DIR).filter((name) => name.endsWith('.svg'));
 if (!svgs.length) throw new Error(`没在 ${SRC_DIR} 里找到 SVG`);

@@ -7,7 +7,6 @@ import { applyFileIconTheme } from './fileicons';
 import { applyUiIconTheme } from './icons';
 import type {
   AppIconPalette,
-  AppIconStyle,
   CatFlavor,
   Clipboard,
   ColWidths,
@@ -81,8 +80,7 @@ export const LIST_COLUMN_LABEL: Record<ListColumn, string> = {
 };
 export const CONFLICT_POLICIES: ConflictPolicy[] = ['ask', 'replace', 'skip'];
 export const GLASS_TIERS: GlassTier[] = ['regular', 'clear'];
-export const APP_ICON_STYLES: AppIconStyle[] = ['bay', 'blinds', 'leaf', 'cove'];
-export const APP_ICON_PALETTES: AppIconPalette[] = ['graphite', 'paper', 'peach', 'mint', 'teal'];
+export const APP_ICON_PALETTES: AppIconPalette[] = ['new', 'graphite', 'paper'];
 export const CAT_FLAVORS: CatFlavor[] = ['auto', 'latte', 'frappe', 'macchiato', 'mocha'];
 export const VIEW_MODES: ViewMode[] = ['list', 'icons', 'columns'];
 export const EDITOR_MODES: EditorMode[] = ['edit', 'preview', 'live'];
@@ -193,9 +191,7 @@ export type Store = {
   skin: Skin;
   /** 液态玻璃的浓度档；只在 skin 是 glass 时有意义。 */
   glass: GlassTier;
-  /** 应用图标形状；只作用于运行中的 Dock 与关于页。 */
-  icon: AppIconStyle;
-  /** 应用图标配色；跟形状正交，只换底色。 */
+  /** 应用图标配色：一款窗外海，三档渐变。只作用于运行中的 Dock 与关于页。 */
   iconPalette: AppIconPalette;
   /** 文件类型图标来源；bay 是内置手绘那套。 */
   fileIcons: FileIconTheme;
@@ -328,8 +324,7 @@ export const PREF_DEFAULTS = {
   accent: '',
   skin: 'native',
   glass: 'regular',
-  icon: 'bay',
-  iconPalette: 'paper',
+  iconPalette: 'new',
   fileIcons: 'bay',
   uiIcons: 'lucide',
   catFlavor: 'auto',
@@ -685,9 +680,9 @@ export function applyUiIcons(): boolean {
   return applyUiIconTheme(store.uiIcons);
 }
 
-/** 应用图标：启动时与切样式时各调一次，只影响运行中的 Dock。 */
+/** 应用图标：启动时与切配色时各调一次，只影响运行中的 Dock。 */
 export function applyAppIcon(): void {
-  void ipc.setAppIcon(store.icon, store.iconPalette).catch((err) => console.error('设置应用图标失败', err));
+  void ipc.setAppIcon(store.iconPalette).catch((err) => console.error('设置应用图标失败', err));
 }
 
 /* ============================ 持久化 ============================ */
@@ -747,7 +742,6 @@ export function serializeState() {
     accent: store.accent,
     skin: store.skin,
     glass: store.glass,
-    icon: store.icon,
     iconPalette: store.iconPalette,
     fileIcons: store.fileIcons,
     uiIcons: store.uiIcons,
@@ -1070,8 +1064,7 @@ export function restorePrefs(raw: unknown): boolean {
   store.accent = cleanAccent(data.accent);
   store.skin = pick(SKINS, data.skin, 'native');
   store.glass = pick(GLASS_TIERS, data.glass, 'regular');
-  store.icon = pick(APP_ICON_STYLES, data.icon, 'bay');
-  store.iconPalette = pick(APP_ICON_PALETTES, data.iconPalette, 'paper');
+  store.iconPalette = pick(APP_ICON_PALETTES, data.iconPalette, 'new');
   store.fileIcons = pick(FILE_ICON_THEMES, data.fileIcons, 'bay');
   store.uiIcons = pick(UI_ICON_THEMES, data.uiIcons, 'lucide');
   store.catFlavor = pick(CAT_FLAVORS, data.catFlavor, 'auto');
