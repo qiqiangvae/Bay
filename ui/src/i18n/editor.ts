@@ -197,8 +197,9 @@ const en: Record<string, string | [string, string]> = {
   '存为文件': 'Save as File',
   '换一张新便签': 'New Sheet',
   '文件名': 'File Name',
-  '默认落在便签旁边那块目录；扩展名跟类型走。名字和位置都确认了才写，存好后这张纸清空。':
-    'Defaults to the folder beside the sheet; the extension follows the type. Nothing is written until both name and location are confirmed — the sheet clears afterwards.',
+  '默认落在便签旁边那块目录；点「选择…」用系统目录面板换位置，也可以直接改路径。扩展名跟类型走，文件名和位置都确认了才写，存好后这张纸清空。':
+    'Defaults to the folder beside the sheet; use “Select…” to pick another folder in the system panel, or edit the path directly. The extension follows the type. Nothing is written until both name and location are confirmed — the sheet clears afterwards.',
+  '选择…': 'Select…',
   '便签是空的，先粘贴点东西': 'The scratch sheet is empty — paste something first',
   '给文件起个名字': 'Give the file a name',
   '文件名里不能有 /': 'The file name can’t contain /',

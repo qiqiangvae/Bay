@@ -1569,8 +1569,8 @@ function openScratchSave(): void {
   el.innerHTML = `
     <h3>${esc(t('存为文件'))}</h3>
     <label><span>${esc(t('文件名'))}</span><input data-sc-name autocomplete="off" spellcheck="false"></label>
-    <label><span>${esc(t('位置'))}</span><input data-sc-dir autocomplete="off" spellcheck="false"></label>
-    <p class="sc-hint">${esc(t('默认落在便签旁边那块目录；扩展名跟类型走。名字和位置都确认了才写，存好后这张纸清空。'))}</p>
+    <label><span>${esc(t('位置'))}</span><span class="sc-dirrow"><input data-sc-dir autocomplete="off" spellcheck="false"><button type="button" class="pick" data-sc-pick>${esc(t('选择…'))}</button></span></label>
+    <p class="sc-hint">${esc(t('默认落在便签旁边那块目录；点「选择…」用系统目录面板换位置，也可以直接改路径。扩展名跟类型走，文件名和位置都确认了才写，存好后这张纸清空。'))}</p>
     <p class="sc-err" data-sc-err hidden></p>
     <div class="sc-acts"><button type="button" data-sc-cancel>${esc(t('取消'))}</button><button type="button" class="pri" data-sc-ok>${esc(t('存为文件'))}</button></div>`;
   document.body.appendChild(el);
@@ -1580,16 +1580,16 @@ function openScratchSave(): void {
   name.value = scratchDefaultName(text, type);
   dir.value = pretty(scratchSaveDir(w()), store.home);
   void avoidScratchClash(name, type);
-  const pane = document.querySelector<HTMLElement>(`.pane[data-pane="${page.id}"]`);
-  const rect = pane?.getBoundingClientRect();
+  // 存为文件是这一步唯一的焦点，落在窗口正中；贴边弹出容易跟面板内容抢视线。
   const width = 304;
   el.style.width = `${width}px`;
-  el.style.left = `${Math.max(12, Math.min(window.innerWidth - width - 12, (rect?.right ?? window.innerWidth) - width - 14))}px`;
-  el.style.top = `${Math.max(12, (rect?.top ?? 0) + 46)}px`;
+  el.style.left = `${Math.max(12, (window.innerWidth - width) / 2)}px`;
+  el.style.top = `${Math.max(12, (window.innerHeight - el.offsetHeight) / 2)}px`;
   name.focus();
   name.select();
   el.querySelector('[data-sc-cancel]')?.addEventListener('click', () => closeScratchSave());
   el.querySelector('[data-sc-ok]')?.addEventListener('click', () => void submitScratchSave());
+  el.querySelector('[data-sc-pick]')?.addEventListener('click', () => void pickScratchDir(type));
   el.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
@@ -1627,6 +1627,30 @@ async function avoidScratchClash(input: HTMLInputElement, type: ScratchType): Pr
   }
   input.value = candidate;
   input.select();
+}
+
+/**
+ * 位置栏的「选择…」：开系统目录面板挑一个文件夹，回填成路径；手打路径照旧可用。
+ * 面板开着时小卡可能被关掉，回来了先认一遍它还挂在那儿没有。
+ */
+async function pickScratchDir(type: ScratchType): Promise<void> {
+  const el = scratchSaveEl;
+  const input = el?.querySelector<HTMLInputElement>('[data-sc-dir]');
+  if (!el || !input) return;
+  const start = expand(input.value.trim(), store.home);
+  let picked: string | null;
+  try {
+    picked = await ipc.pickDirectory(start.startsWith('/') ? start : undefined);
+  } catch (error) {
+    scratchSaveError(toFsError(error).message);
+    return;
+  }
+  if (!picked || !scratchSaveEl || scratchSaveEl !== el) return;
+  input.value = pretty(picked, store.home);
+  input.focus();
+  // 换了位置，预填的名字要在新位置再查一次撞名。
+  const name = el.querySelector<HTMLInputElement>('[data-sc-name]');
+  if (name) void avoidScratchClash(name, type);
 }
 
 async function submitScratchSave(): Promise<void> {

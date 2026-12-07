@@ -735,6 +735,18 @@ pub fn pick_image(app: AppHandle) -> Result<Option<String>, FsError> {
     result
 }
 
+/// 便签「存为文件」：系统目录面板挑一个文件夹，取消时返回 null。
+#[tauri::command]
+pub fn pick_directory(app: AppHandle, start: Option<String>) -> Result<Option<String>, FsError> {
+    let result = apps::choose_directory(&app, start);
+    match &result {
+        Ok(Some(path)) => log::info("dir.pick", "已选", &[("path", &log::redact_path(path))]),
+        Ok(None) => log::info("dir.pick", "用户取消", &[]),
+        Err(err) => log_err("dir.pick", err),
+    }
+    result
+}
+
 /// 空格预览：调系统 Quick Look 面板，同一时刻只留一个。
 #[tauri::command]
 pub fn preview_file(app: State<'_, AppState>, path: String) -> Result<(), FsError> {
