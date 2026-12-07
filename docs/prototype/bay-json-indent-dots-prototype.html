@@ -1,0 +1,312 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · JSON / YAML 缩进参考线（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{min-height:100%}
+body{
+  margin:0;padding:22px 24px 34px;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:#1d1d1f;-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1100px 680px at 8% 4%,#2f3d58 0%,transparent 58%),
+    radial-gradient(900px 600px at 94% 96%,#4b2c4e 0%,transparent 62%),
+    linear-gradient(155deg,#12161d,#20262f 55%,#171a20);
+}
+:root{
+  --pane:#f7f7f8; --pane-head:#ededf0; --text:#1d1d1f; --dim:#6e6e73;
+  --line:rgba(0,0,0,.09); --guide:rgba(0,0,0,.13);
+  --dot:#aaa;
+  --syn-key:#0b6a92; --syn-str:#a1540a; --syn-num:#7b3fb5; --syn-com:#73737a;
+  --shadow:0 24px 60px rgba(0,0,0,.46),0 0 0 .5px rgba(0,0,0,.35);
+}
+html[data-theme=dark]{
+  --pane:#242427; --pane-head:#2c2c2f; --text:#e9e9ec; --dim:#9b9ba1;
+  --line:rgba(255,255,255,.1); --guide:rgba(255,255,255,.16);
+  --dot:#aaa;
+  --syn-key:#63b6dd; --syn-str:#dda05a; --syn-num:#b78fe0; --syn-com:#85858c;
+  --shadow:0 24px 60px rgba(0,0,0,.62),0 0 0 .5px rgba(255,255,255,.12);
+}
+
+.shell{width:min(100%,1180px);margin:0 auto;display:flex;flex-direction:column;gap:16px}
+.top{display:flex;align-items:flex-end;gap:16px;color:#fff;flex-wrap:wrap}
+.top h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.2px}
+.top p{margin:6px 0 0;font-size:12px;line-height:1.7;color:rgba(255,255,255,.62);max-width:82ch}
+.top p b{color:rgba(255,255,255,.88);font-weight:600}
+.top .sp{margin-left:auto}
+.bar{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.tbtn{height:27px;padding:0 11px;border:.5px solid rgba(255,255,255,.22);border-radius:7px;background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:12px;cursor:pointer}
+.tbtn:hover{background:rgba(255,255,255,.16)}
+.tbtn.on{background:rgba(10,132,255,.32);border-color:rgba(120,180,255,.7)}
+.tsep{width:1px;height:16px;background:rgba(255,255,255,.18);margin:0 3px}
+
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+@media (max-width:860px){.grid{grid-template-columns:1fr}}
+
+.card{border-radius:12px;overflow:hidden;background:var(--pane);box-shadow:var(--shadow)}
+.card-head{display:flex;align-items:baseline;gap:9px;height:38px;padding:0 14px;border-bottom:.5px solid var(--line);background:var(--pane-head)}
+.card-head h2{margin:0;font-size:12.5px;font-weight:600;letter-spacing:.2px;color:var(--text)}
+.card-head .tag{font-size:11px;color:var(--dim)}
+.card-head .pill{margin-left:auto;font-size:10.5px;padding:2px 7px;border-radius:99px;border:.5px solid var(--line);color:var(--dim)}
+.card-head .pill.bad{color:#b64a3f;border-color:rgba(182,74,63,.35);background:rgba(182,74,63,.08)}
+.card-head .pill.good{color:#1f8f81;border-color:rgba(31,143,129,.35);background:rgba(31,143,129,.1)}
+
+.editor{--code-size:12.5px;--code-lh:1.85;padding:14px 16px 16px;min-height:372px;overflow:auto}
+.line{position:relative;padding-left:2px;font:var(--code-size)/var(--code-lh) ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre;color:var(--text);tab-size:2}
+.line .guide{position:absolute;top:0;bottom:0;width:1px;background:var(--guide);pointer-events:none;z-index:0}
+.tok.k{color:var(--syn-key)}
+.tok.s{color:var(--syn-str)}
+.tok.n{color:var(--syn-num)}
+.tok.c{color:var(--syn-com);font-style:italic}
+.tok.p{color:var(--text)}
+.ws{
+  background:radial-gradient(circle,#aaa 20%,transparent 0) no-repeat;
+  background-size:.4em .4em;
+  background-position:center;
+}
+html[data-theme=dark] .ws{background-image:radial-gradient(circle,#8d8d93 20%,transparent 0)}
+
+.note{border-radius:12px;background:var(--pane);box-shadow:var(--shadow);padding:14px 16px 15px;color:var(--text)}
+.note h2{margin:0 0 8px;font-size:12.5px;font-weight:600}
+.note ul{margin:0;padding-left:18px;font-size:12px;line-height:1.85;color:var(--dim)}
+.note b{color:var(--text);font-weight:600}
+.note code{font:11.5px ui-monospace,SFMono-Regular,Menlo,monospace;background:rgba(127,127,127,.13);padding:1px 5px;border-radius:4px;color:var(--text)}
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="top">
+    <div>
+      <h1>Bay · JSON / YAML 缩进参考线</h1>
+      <p>缩进参考线本身没问题，丑的是 <b>highlightWhitespace()</b> 给每个空格画的小灰点：每层 2 个空格就是 2 个点，冒号后面的空格也各有一个，于是竖线旁边挂满噪点。右侧是去掉空格点、只留参考线的效果。</p>
+    </div>
+    <div class="bar sp">
+      <button class="tbtn on" data-lang="json">JSON</button>
+      <button class="tbtn" data-lang="yaml">YAML</button>
+      <span class="tsep"></span>
+      <button class="tbtn" id="theme">深色</button>
+    </div>
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <div class="card-head">
+        <h2>现在</h2>
+        <span class="tag">参考线 + 每个空格一个点</span>
+        <span class="pill bad">噪点</span>
+      </div>
+      <div class="editor" id="before"></div>
+    </section>
+    <section class="card">
+      <div class="card-head">
+        <h2>改后</h2>
+        <span class="tag">只留参考线</span>
+        <span class="pill good">推荐</span>
+      </div>
+      <div class="editor" id="after"></div>
+    </section>
+  </div>
+
+  <div class="note">
+    <h2>改动口径</h2>
+    <ul>
+      <li>对 <code>json</code> / <code>yaml</code> / <code>toml</code> / <code>config</code> 不再启用 <code>highlightWhitespace()</code>；这些语言的缩进结构已经由参考线表达，空格点纯属重复。</li>
+      <li>行尾空白仍由全局的 <code>highlightTrailingWhitespace()</code> 标出，不受影响。</li>
+      <li>JSON / YAML 的缩进本来就不该用 Tab（JSON 不允许、YAML 禁止用 Tab 缩进），去掉后不会漏掉真正需要注意的空白。</li>
+    </ul>
+  </div>
+</div>
+
+<script>
+const SAMPLES = {
+  json: `{
+  "scale": 1,
+  "sound": true,
+  "vol": 0.9,
+  "soundSet": "duck",
+  "usageMode": "ledger",
+  "peakMode": "default",
+  "bubbleOn": true,
+  "pressOn": true,
+  "turnCostOn": true,
+  "turnCostCloseMs": 5000,
+  "scrollGapOn": false,
+  "scrollGapPx": 17,
+  "menuBtnHide": false,
+  "codexStatsOn": true,
+  "updatedAt": "2026-11-19T01:38:34.722Z",
+  "nested": {
+    "a": 1,
+    "deeper": {
+      "b": [1, 2, 3]
+    }
+  }
+}`,
+  yaml: `scale: 1
+sound: true
+vol: 0.9
+soundSet: duck
+usageMode: ledger
+peakMode: default
+bubbleOn: true
+pressOn: true
+turnCostOn: true
+turnCostCloseMs: 5000
+scrollGapOn: false
+scrollGapPx: 17
+menuBtnHide: false
+codexStatsOn: true
+updatedAt: 2026-11-19T01:38:34.722Z
+nested:
+  child:
+    deep: [1, 2, 3]
+accounts:
+  - name: alice
+    role: admin
+  - name: bob
+    role: viewer`
+};
+
+function jsonTokens(line) {
+  const out = [];
+  let i = 0;
+  while (i < line.length) {
+    const c = line[i];
+    if (c === ' ') {
+      let j = i;
+      while (line[j] === ' ') j++;
+      out.push({ text: line.slice(i, j) });
+      i = j;
+      continue;
+    }
+    if (c === '"') {
+      let j = i + 1;
+      while (j < line.length) {
+        if (line[j] === '\\') { j += 2; continue; }
+        if (line[j] === '"') { j++; break; }
+        j++;
+      }
+      let k = j;
+      while (line[k] === ' ') k++;
+      out.push({ text: line.slice(i, j), cls: line[k] === ':' ? 'k' : 's' });
+      i = j;
+      continue;
+    }
+    const rest = line.slice(i);
+    let m = /^-?\d+(?:\.\d+)?/.exec(rest);
+    if (m) { out.push({ text: m[0], cls: 'n' }); i += m[0].length; continue; }
+    m = /^(true|false|null)/.exec(rest);
+    if (m) { out.push({ text: m[0], cls: 'n' }); i += m[0].length; continue; }
+    out.push({ text: c, cls: 'p' });
+    i++;
+  }
+  return out;
+}
+
+function yamlValue(out, text) {
+  if (!text) return;
+  let value = text, comment = '';
+  const hash = text.indexOf(' #');
+  if (hash >= 0) { value = text.slice(0, hash); comment = text.slice(hash); }
+  const lead = /^ */.exec(value)[0];
+  if (lead) out.push({ text: lead });
+  const v = value.slice(lead.length);
+  if (!v) { if (comment) out.push({ text: comment, cls: 'c' }); return; }
+  if (/^(true|false|null|~)$/.test(v) || /^-?\d+(?:\.\d+)?$/.test(v)) out.push({ text: v, cls: 'n' });
+  else out.push({ text: v, cls: 's' });
+  if (comment) out.push({ text: comment, cls: 'c' });
+}
+
+function yamlTokens(line) {
+  const out = [];
+  let rest = line;
+  const lead = /^ */.exec(rest)[0];
+  if (lead) { out.push({ text: lead }); rest = rest.slice(lead.length); }
+  if (!rest) return out;
+  if (rest.startsWith('#')) { out.push({ text: rest, cls: 'c' }); return out; }
+  if (rest.startsWith('- ')) { out.push({ text: '- ' }); rest = rest.slice(2); }
+  const m = /^([^:#]+?)(\s*:)(.*)$/.exec(rest);
+  if (m) {
+    out.push({ text: m[1], cls: 'k' });
+    out.push({ text: m[2], cls: 'p' });
+    yamlValue(out, m[3]);
+  } else {
+    yamlValue(out, rest);
+  }
+  return out;
+}
+
+function appendText(parent, text, dots) {
+  if (!dots) { parent.appendChild(document.createTextNode(text)); return; }
+  text.split(/( )/).forEach(part => {
+    if (part === ' ') {
+      const s = document.createElement('span');
+      s.className = 'ws';
+      s.textContent = ' ';
+      parent.appendChild(s);
+    } else if (part) {
+      parent.appendChild(document.createTextNode(part));
+    }
+  });
+}
+
+function render(host, text, lang, dots) {
+  host.textContent = '';
+  const tokenize = lang === 'json' ? jsonTokens : yamlTokens;
+  for (const raw of text.split('\n')) {
+    const line = document.createElement('div');
+    line.className = 'line';
+    const indent = /^ */.exec(raw)[0].length;
+    const level = Math.floor(indent / 2);
+    for (let i = 0; i < level; i++) {
+      const g = document.createElement('span');
+      g.className = 'guide';
+      g.style.left = `calc(2px + ${i * 2}ch)`;
+      line.appendChild(g);
+    }
+    for (const t of tokenize(raw)) {
+      if (t.cls) {
+        const span = document.createElement('span');
+        span.className = 'tok ' + t.cls;
+        appendText(span, t.text, dots);
+        line.appendChild(span);
+      } else {
+        appendText(line, t.text, dots);
+      }
+    }
+    host.appendChild(line);
+  }
+}
+
+let lang = 'json';
+let theme = 'light';
+const before = document.getElementById('before');
+const after = document.getElementById('after');
+
+function draw() {
+  document.documentElement.dataset.theme = theme;
+  document.getElementById('theme').textContent = theme === 'light' ? '深色' : '浅色';
+  render(before, SAMPLES[lang], lang, true);
+  render(after, SAMPLES[lang], lang, false);
+}
+
+document.querySelectorAll('[data-lang]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    lang = btn.dataset.lang;
+    document.querySelectorAll('[data-lang]').forEach(b => b.classList.toggle('on', b === btn));
+    draw();
+  });
+});
+
+document.getElementById('theme').addEventListener('click', () => {
+  theme = theme === 'light' ? 'dark' : 'light';
+  draw();
+});
+
+draw();
+</script>
+</body>
+</html>
