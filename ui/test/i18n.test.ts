@@ -58,6 +58,7 @@ import EN from '../src/i18n.en';
 import agentPart from '../src/i18n/agent';
 import commonPart from '../src/i18n/common';
 import editorPart from '../src/i18n/editor';
+import hostsPart from '../src/i18n/hosts';
 import mainPart from '../src/i18n/main';
 import settingsPart from '../src/i18n/settings';
 import shellPart from '../src/i18n/shell';
@@ -105,7 +106,7 @@ test('英文表覆盖源码里每个 t() 字面量', () => {
 });
 
 test('译文分片之间没有重复的键', () => {
-  const parts = { commonPart, shellPart, widgetsPart, settingsPart, mainPart, agentPart, editorPart };
+  const parts = { commonPart, shellPart, widgetsPart, settingsPart, mainPart, agentPart, editorPart, hostsPart };
   const seen = new Map<string, string>();
   const dup: string[] = [];
   for (const [name, part] of Object.entries(parts)) {

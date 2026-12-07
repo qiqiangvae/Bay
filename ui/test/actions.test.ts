@@ -149,6 +149,9 @@ describe('动作可用性', () => {
     expect(menuLabel('openTab', ctx({ open: false }))).toBe('在新面板区打开');
     expect(enabled('pinPage', ctx())).toBe(true);
     expect(enabled('pinPage', ctx({ page: { ...page(), pinned: true } }))).toBe(false);
+    // 便签 / Hosts 这类工具页不可固定：固定路径是空的，重启也读不回来。
+    expect(enabled('pinPage', ctx({ page: page('list', 'scratch') }))).toBe(false);
+    expect(enabled('pinPage', ctx({ page: page('list', 'hosts') }))).toBe(false);
     expect(enabled('unpinPage', ctx({ page: { ...page(), pinned: true } }))).toBe(true);
     expect(enabled('renamePin', ctx())).toBe(false);
     expect(enabled('renamePin', ctx({ page: { ...page(), pinned: true, pinPath: '/Users/ada/Desktop' } }))).toBe(true);

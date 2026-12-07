@@ -22,6 +22,17 @@ import {
 } from './ipc';
 import { t } from './i18n';
 import { I } from './icons';
+import { ensureHostsLoaded, flushHosts, hostsAction, hostsBadge, hostsPending, hostsSaveShortcut } from './hosts';
+import {
+  closeToolbox,
+  mountToolbox,
+  placeToolbox,
+  refreshToolbox,
+  setToolboxTools,
+  syncToolboxStatus,
+  toggleToolbox,
+  toolboxOpen,
+} from './toolbox';
 import * as log from './log';
 import * as L from './layout';
 import type { PaneDrop } from './layout';
@@ -380,6 +391,7 @@ import {
   openAgent,
   openDirPage,
   openEditorPage,
+  openHosts,
   openScratch,
   openResultPage,
   pageById,
@@ -428,6 +440,7 @@ const PANE_KIND_LABEL: Record<PageKind, string> = {
   editor: '编辑面板',
   doc: '文档面板',
   scratch: '便签面板',
+  hosts: 'Hosts 面板',
 };
 
 function paneKindLabel(page: Page): string {
@@ -627,6 +640,7 @@ function renderAll(): void {
   if (!store.rail) win?.classList.remove('peek');
   hideTipIfStale();
   renderSidebar();
+  placeToolbox();
   hydrateShownAgents();
   renderPanes();
   ensureListings();
@@ -1519,6 +1533,38 @@ function openScratchPage(): Promise<void> {
     });
   }
   return openingScratch;
+}
+
+/* ============================== Hosts ============================== */
+
+/** 正在开的那一次：连点两下工具箱时第二下等第一下。 */
+let openingHosts: Promise<void> | null = null;
+
+/**
+ * 工具箱 / Hosts 页：全应用一张。别的作区开着就切过去；没有就在当前面板区开一块。
+ * 分组与系统状态先读上来，页一出现就能显示「待应用 / 已生效」，而不是先闪一帧空卡。
+ */
+function openHostsPage(): Promise<void> {
+  if (!openingHosts) {
+    openingHosts = (async () => {
+      await ensureHostsLoaded();
+      for (const [index, workspace] of store.workspaces.entries()) {
+        const page = workspace.pages.find((item) => item.kind === 'hosts');
+        if (!page) continue;
+        if (index !== store.wsIndex) switchWorkspace(index);
+        const group = groupIndexOf(w(), page.id);
+        if (group >= 0 && group !== w().activeGroup) w().activeGroup = group;
+        openHosts(w());
+        renderAll();
+        return;
+      }
+      openHosts(w());
+      renderAll();
+    })().finally(() => {
+      openingHosts = null;
+    });
+  }
+  return openingHosts;
 }
 
 let scratchSaveEl: HTMLElement | null = null;
@@ -7025,6 +7071,7 @@ function wireUiEvents(): void {
       else if (action === 'copyTo' && targetId) transferTo(false, targetId);
       // 编辑 / Agent / 结果 / 会话页的专属键：动作实现还在各自的面板模块里，这里只转交。
       else if (action.startsWith('ed-') || action.startsWith('scratch-')) editorAction(pageId, action, toolbarButton);
+      else if (action.startsWith('hosts-')) hostsAction(action, toolbarButton.dataset.hview);
       else if (action === 'openScratch') void openScratchPage();
       else if (action === 'agentnew') void refreshConversation(pageId);
       else if (action === 'result-export') void exportResult(pageId);
@@ -7041,6 +7088,8 @@ function wireUiEvents(): void {
       const rect = actionEl.getBoundingClientRect();
       if (action === 'rail') {
         toggleRail();
+      } else if (action === 'toolbox') {
+        toggleToolbox();
       } else if (action === 'edit') {
         openToolbarEditor();
       } else if (action === 'search') {
@@ -7748,6 +7797,10 @@ function onKeyDown(event: KeyboardEvent): void {
     }
   }
   if (event.key === 'Escape') {
+    if (toolboxOpen()) {
+      closeToolbox();
+      return;
+    }
     if (pendingSessionDelete()) {
       setPendingSessionDelete(null);
       renderPanes();
@@ -7803,6 +7856,12 @@ function onKeyDown(event: KeyboardEvent): void {
       focusSettingsSearch();
       return;
     }
+    // Hosts 页的 ⌘S 是「应用」：焦点在列表字段或源码里时也照常走，和编辑页 ⌘S 存盘同一个手势。
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's' && input.closest('[data-heditor]')) {
+      event.preventDefault();
+      void hostsSaveShortcut();
+      return;
+    }
     // 搜索框里 ↓ / ↵ 直接进第一条结果，不让 Tab 依次穿过索引。
     if (
       input.dataset.setfilter &&
@@ -7838,9 +7897,11 @@ function onKeyDown(event: KeyboardEvent): void {
       paintSettingsControls();
       renderStatusBar();
     }
-    // 焦点面板是编辑页时 ⌘S 是存盘；别的页面（含便签）仍是收起 / 展开侧栏，⌘\ 到处都能收。
+    // 焦点面板是编辑页时 ⌘S 是存盘；Hosts 页是应用；别的页面仍是收起 / 展开侧栏，⌘\ 到处都能收。
     else if (key === 's') {
-      if (pageOf(pageId)?.kind === 'editor') void saveEditor(pageId);
+      const page = pageOf(pageId);
+      if (page?.kind === 'editor') void saveEditor(pageId);
+      else if (page?.kind === 'hosts') void hostsSaveShortcut();
       else toggleRail();
     }
     else if (event.code === 'Backslash') toggleRail();
@@ -7971,6 +8032,7 @@ async function boot(): Promise<void> {
   hooks.localeChanged = () => {
     paintStaticChrome();
     menuFlagsSent = '';
+    refreshToolbox();
   };
   store.home = await ipc.homeDir();
   log.setHome(store.home);
@@ -8018,6 +8080,37 @@ async function boot(): Promise<void> {
     const page = pageOf(pageId);
     return page && (page.kind === 'editor' || page.kind === 'scratch') ? editorTone(page) : '';
   };
+  // Hosts：结构变了整块重画；只是正文里敲字时只刷工具栏 / 状态区 / 工具箱角标，编辑区不重建。
+  hooks.hostsChanged = () => {
+    renderSidebar();
+    refreshToolbox();
+    renderPanes();
+    renderStatusBar();
+  };
+  hooks.hostsStatusChanged = () => {
+    syncToolboxStatus();
+    renderStatusBar();
+  };
+  mountToolbox();
+  setToolboxTools([
+    {
+      id: 'scratch',
+      icon: () => I.sticky,
+      name: () => t('便签'),
+      hint: () => t('临时文本纸'),
+      keyHint: '⌥⌘N',
+      open: () => void openScratchPage(),
+    },
+    {
+      id: 'hosts',
+      icon: () => I.hosts,
+      name: () => 'Hosts',
+      hint: () => t('本地域名映射'),
+      badge: hostsBadge,
+      dirty: hostsPending,
+      open: () => void openHostsPage(),
+    },
+  ]);
   editorHooks.repaint = renderStatusBar;
   editorHooks.toast = toast;
   editorHooks.openLocalPath = openLocalLink;
@@ -8207,6 +8300,7 @@ async function boot(): Promise<void> {
     if (leaving) return;
     leaving = true;
     const failed = await flushBeforeQuit();
+    await flushHosts();
     leaving = false;
     if (failed.length) {
       // 退回编辑页，让冲突条留在眼前：退出不能替用户把没写成的正文丢掉。

@@ -10,6 +10,8 @@ import type {
   ExternalApp,
   ExternalAppList,
   FsError,
+  HostsStatus,
+  HostsStore,
   OpConflict,
   OpDone,
   OpenTarget,
@@ -274,6 +276,15 @@ export const ipc = {
   scratchRead: () => invoke<{ text: string; type: string; limit: number } | null>('scratch_read'),
   /** 便签：自动保存正文与类型（超过 2 MiB 由 Rust 拒绝）。 */
   scratchWrite: (text: string, kind: string) => invoke<void>('scratch_write', { text, kind }),
+  /** Hosts 工具箱：分组定义（没有 / 读坏回 null，由前端装默认分组）。 */
+  hostsRead: () => invoke<HostsStore | null>('hosts_read'),
+  /** Hosts 工具箱：保存分组定义与上一次应用的块（Rust 原子写 hosts.json）。 */
+  hostsWrite: (store: HostsStore) => invoke<void>('hosts_write', { store }),
+  /** 读 /etc/hosts：管理块内部、块外内容与 mtime。只读。 */
+  hostsStatus: () => invoke<HostsStatus>('hosts_status'),
+  /** 应用启用分组：一次系统授权，块外原样保留；`flushDns` 决定是否顺手刷 DNS。 */
+  hostsApply: (groups: { name: string; content: string }[], flushDns: boolean) =>
+    invoke<{ block: string; mtimeMs: number }>('hosts_apply', { groups, flushDns }),
   saveState: (state: unknown) => invoke<void>('save_state', { state }),
   loadState: () => invoke<unknown | null>('load_state'),
   /** 布局单独一份：每次导航都会变，跟设置在同一个文件里会互相拖累。 */

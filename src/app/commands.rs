@@ -9,7 +9,7 @@ use crate::core::ops::{
     self, ConflictDecision, ConflictGate, OpCtx, OpEvent, OpFailure, OpRequest,
 };
 use crate::core::pathutil;
-use crate::core::{base64, browse, draft, image, measure, scratch, text};
+use crate::core::{base64, browse, draft, hosts, image, measure, scratch, text};
 use crate::i18n::t;
 use crate::platform::{accessibility, appicon, apps, clipboard, dragout, preview, reveal, trash, volumes};
 use std::path::{Path, PathBuf};
@@ -1013,6 +1013,65 @@ pub fn scratch_write(app: State<'_, AppState>, text: String, kind: String) -> Re
     let result = scratch::write(&app.scratch_file(), &text, &kind);
     if let Err(err) = &result {
         log_err("scratch.write", err);
+    }
+    result
+}
+
+/// Hosts 工具箱：读回分组存档。没有 / 读坏都回 null，前端装一份默认分组；
+/// 读坏的那份先挪成 `.json.bak`，不让接着的默认写回把用户分组整个盖掉。
+#[tauri::command]
+pub fn hosts_read(app: State<'_, AppState>) -> Result<Option<hosts::HostsStore>, FsError> {
+    let file = app.hosts_file();
+    let store = hosts::read_store(&file);
+    if store.is_none() && file.exists() {
+        let backup = file.with_extension("json.bak");
+        let _ = std::fs::rename(&file, &backup);
+        log::warn("hosts.read", "Hosts 分组存档读不出来，已备份为 .bak", &[]);
+    }
+    Ok(store)
+}
+
+/// Hosts 工具箱：保存分组定义与上一次应用的块。写失败只记日志，前端会 toast。
+#[tauri::command]
+pub fn hosts_write(app: State<'_, AppState>, store: hosts::HostsStore) -> Result<(), FsError> {
+    let result = hosts::write_store(&app.hosts_file(), &store);
+    if let Err(err) = &result {
+        log_err("hosts.write", err);
+    }
+    result
+}
+
+/// 读 `/etc/hosts`：管理块内部、块外内容与 mtime。只读，不需要授权。
+#[tauri::command]
+pub fn hosts_status() -> Result<hosts::HostsStatus, FsError> {
+    let result = hosts::status(Path::new(hosts::HOSTS_PATH));
+    if let Err(err) = &result {
+        log_err("hosts.status", err);
+    }
+    result
+}
+
+/// 把启用分组写进 `/etc/hosts` 的 Bay 管理块；一次系统授权，块外原样保留。
+#[tauri::command]
+pub fn hosts_apply(
+    app: State<'_, AppState>,
+    groups: Vec<hosts::ApplyGroup>,
+    flush_dns: bool,
+) -> Result<hosts::ApplyResult, FsError> {
+    let result = hosts::apply(
+        Path::new(hosts::HOSTS_PATH),
+        &groups,
+        flush_dns,
+        &app.hosts_backup_dir(),
+        &app.data_dir(),
+    );
+    match &result {
+        Ok(applied) => log::info(
+            "hosts.apply",
+            "已写入 /etc/hosts",
+            &[("bytes", &applied.block.len().to_string())],
+        ),
+        Err(err) => log_err("hosts.apply", err),
     }
     result
 }

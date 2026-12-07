@@ -53,7 +53,7 @@ describe('界面图标的彩色主题', () => {
     expect(missing).toEqual([]);
   });
 
-  it('彩色版把 92 枚图标覆盖全', () => {
+  it('彩色版把每枚图标覆盖全', () => {
     expect(Object.keys(icons.I).filter((key) => !data.COLOR_ICONS[key])).toEqual([]);
   });
 });

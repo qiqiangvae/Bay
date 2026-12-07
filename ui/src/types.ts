@@ -1,12 +1,13 @@
 /**
- * 页面有八种：目录页（浏览目录）、设置页（全局设置的视图）、会话页（所有 Agent 会话的总览）、
+ * 页面有十种：目录页（浏览目录）、设置页（全局设置的视图）、会话页（所有 Agent 会话的总览）、
  * Agent 页（对话）、结果页（agent 产出的一个结果）、编辑页（一个文本文件的编辑面板）、
- * 文档页（帮助 / 更新日志，渲染 markdown）、欢迎页（拿不到目录时的落地页，输入路径后原地换成目录页）。
- * 只有目录页有历史与选中；编辑页有路径但只有一段：它不导航；欢迎页与文档页没有路径。
+ * 文档页（帮助 / 更新日志，渲染 markdown）、欢迎页（拿不到目录时的落地页，输入路径后原地换成目录页）、
+ * 便签页（一张临时文本纸）、Hosts 页（本机域名映射的分组工具）。
+ * 只有目录页有历史与选中；编辑页有路径但只有一段：它不导航；欢迎页、文档页、便签页与 Hosts 页没有路径。
  * 便签页没有路径、带一个类型：正文与类型复用编辑页，存盘换成自动保存 + 存为文件。
  * 编辑页也可以被固定：固定住的就是那块编辑器本身（pinPath = 它打开的文件），关掉再点还是这个文件。
  */
-export type PageKind = 'dir' | 'settings' | 'sessions' | 'agent' | 'translation' | 'editor' | 'doc' | 'welcome' | 'scratch';
+export type PageKind = 'dir' | 'settings' | 'sessions' | 'agent' | 'translation' | 'editor' | 'doc' | 'welcome' | 'scratch' | 'hosts';
 /** 文档页渲染哪一份：帮助（构建期打进来的 md）或更新日志（GitHub Release 的说明）。 */
 export type DocId = 'help' | 'changelog';
 /** 新建面板区（＋ / ⌘T）装什么：五种模式。 */
@@ -15,6 +16,14 @@ export type NewGroupMode = 'current' | 'home' | 'agent' | 'welcome' | 'path';
 export type EditorMode = 'edit' | 'preview' | 'live';
 /** 便签的类型：跟编辑页的语法上色表同一个口径，纯文本是没有高亮那一档。 */
 export type ScratchType = 'md' | 'json' | 'yaml' | 'toml' | 'config' | 'text';
+/** Hosts 工具箱的一个分组：开关只决定是否写进 /etc/hosts，正文与组名都留在 hosts.json。 */
+export type HostsGroup = { id: string; name: string; enabled: boolean; content: string };
+/** hosts.json 的形状；`appliedBlock` 是上一次成功应用写进系统的块，用来认出外部改动。 */
+export type HostsStore = { version: 1; groups: HostsGroup[]; appliedBlock?: string | null };
+/** 从 /etc/hosts 读回来的状态：块内 / 块外 / 有没有块 / mtime。 */
+export type HostsStatus = { block: string | null; outside: string; mtimeMs: number; hasBlock: boolean };
+/** Hosts 页的编辑器形态：列表 / 源码；系统内容与分组共用。 */
+export type HostsView = 'list' | 'source';
 export type SpaceColor = 'blue' | 'purple' | 'orange' | 'green' | 'pink';
 export type SortKey = 'name' | 'mtime' | 'ctime' | 'size' | 'kind' | 'ext';
 /** 列表里可开关、可拖动换位的列；名称列固定在最左，不在里面。 */

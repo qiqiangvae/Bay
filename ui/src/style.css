@@ -2986,3 +2986,152 @@ html[data-theme="dark"] .ed-card .art { background: linear-gradient(165deg, #3a3
 .dangerbtn:active, .snew:active, .seg button:active, .result-bar .seg button:active, .langchip:active,
 .pbtn.primary:active, .card-acts button.pri:active, .linkbtn.primary:active, .agent-setup .setup-btn:active,
 .switch:active, .trayhead .st:active { filter: brightness(0.94); }
+
+/* ===== 工具箱 =====
+   入口夹在底栏「明暗切换」和「收起状态栏」之间，向上浮出一张工具卡。工具本身是页面，这里只是启动器。 */
+.toolbox-btn { position: relative; }
+.toolbox-dot { position: absolute; right: 3px; top: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1.5px var(--sidebar); pointer-events: none; }
+.toolbox-pop {
+  position: absolute; z-index: 40; width: 230px; max-height: calc(100vh - 110px); overflow: auto;
+  padding: 10px; border-radius: 12px; background: var(--float);
+  box-shadow: var(--sh-pop), 0 0 0 0.5px var(--rim), var(--lit);
+  opacity: 0; visibility: hidden; transform: translateY(7px) scale(0.98); transform-origin: bottom left;
+  transition: opacity var(--d1) var(--ease), transform var(--d2) var(--ease), visibility 0s linear var(--d2);
+}
+.toolbox-pop.open { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+.toolbox-head { display: flex; align-items: center; gap: 6px; padding: 2px 4px 9px; font-size: 12px; font-weight: 600; color: var(--text); }
+.toolbox-count { margin-left: auto; font-size: 10.5px; font-weight: 400; color: var(--dim); }
+.toolbox-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.toolbox-tile { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 7px; min-height: 86px; padding: 10px; border: 0; border-radius: 9px; background: var(--chip); color: var(--text); font: inherit; text-align: left; cursor: default; }
+.toolbox-tile:hover { background: var(--hover); box-shadow: inset 0 0 0 0.5px var(--line); }
+.toolbox-tile:active { transform: scale(0.985); }
+.toolbox-ic { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; flex: none; background: var(--chip); }
+.toolbox-ic .g { width: 18px; height: 18px; }
+.toolbox-ic.sticky { color: var(--ic-warn); }
+.toolbox-ic.hosts { color: var(--ic-space); }
+.toolbox-name { font-size: 12.5px; font-weight: 600; line-height: 1.2; }
+.toolbox-hint { margin-top: -3px; font-size: 10.5px; line-height: 1.35; color: var(--dim); }
+.toolbox-key { position: absolute; right: 8px; top: 9px; font: 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--dim); opacity: 0.7; }
+.toolbox-badge { position: absolute; right: 8px; top: 8px; height: 16px; padding: 0 5px; border-radius: 8px; font-size: 9.5px; line-height: 16px; font-weight: 600; white-space: nowrap; }
+.toolbox-badge.accent { background: var(--accent-soft); color: var(--accent); }
+.toolbox-badge.warn { background: var(--chip); color: var(--ic-warn); }
+.toolbox-badge.muted { background: var(--chip); color: var(--dim); }
+.toolbox-foot { display: flex; align-items: center; gap: 5px; margin-top: 8px; padding: 8px 4px 1px; border-top: 0.5px solid var(--line); font-size: 10.5px; color: var(--dim); }
+.toolbox-foot .g { width: 12px; height: 12px; opacity: 0.6; }
+
+/* ===== Hosts ===== */
+.pane.hosts .hosts-bar { gap: 8px; }
+.hosts-crumbs { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.hosts-brand { display: flex; align-items: center; gap: 6px; flex: none; color: var(--text); font-size: 12.5px; font-weight: 600; }
+.hosts-brand .g { width: 15px; height: 15px; color: var(--dim); }
+.hosts-path { flex: none; color: var(--dim); font: 10.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.hosts-state { display: inline-flex; align-items: center; flex: none; height: 18px; padding: 0 7px; border-radius: 9px; background: var(--chip); color: var(--dim); font-size: 10.5px; white-space: nowrap; }
+.hosts-state.pending { background: var(--accent-soft); color: var(--accent); }
+.hosts-state.ok { background: var(--chip); color: var(--ok); }
+.hosts-state.unmanaged { background: var(--chip); color: var(--dim); }
+.hosts-state.error { background: var(--danger-soft); color: var(--danger); }
+.hosts-state.loading { background: var(--chip); color: var(--dim); }
+.hosts-body { flex: 1; min-height: 0; display: flex; }
+.hosts-groups { width: 196px; flex: none; min-height: 0; display: flex; flex-direction: column; background: var(--bg-head); border-right: 0.5px solid var(--line); }
+.hosts-groups-head { height: 34px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 14px; color: var(--dim); font-size: 11px; font-weight: 600; letter-spacing: 0.3px; }
+.hosts-groups-head .sp, .hosts-edit-head .sp, .hosts-foot .sp { flex: 1; }
+.hosts-group-list { flex: 1; min-height: 0; overflow: auto; padding: 2px 8px 8px; }
+.hosts-group { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 6px; border-radius: 7px; position: relative; cursor: default; }
+.hosts-group:hover { background: var(--hover); }
+.hosts-group.sel { background: var(--accent-soft); }
+.hosts-group.sel .hosts-group-name { font-weight: 600; }
+.hosts-group.dragging { opacity: 0.35; }
+.hosts-group.drag-over { box-shadow: inset 0 2px 0 var(--accent); }
+.hosts-group-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-size: 12px; }
+.hosts-group-count { flex: none; color: var(--dim); font-size: 10px; font-variant-numeric: tabular-nums; }
+.hosts-grip { flex: none; width: 10px; color: var(--dim); font-size: 10px; text-align: center; opacity: 0; }
+.hosts-group:hover .hosts-grip { opacity: 0.55; }
+.hosts-switch { width: 24px; height: 14px; flex: none; position: relative; padding: 0; border: 0; border-radius: 7px; background: var(--switch-off); cursor: default; transition: background 0.15s; }
+.hosts-switch::after { content: ''; position: absolute; top: 1.5px; left: 1.5px; width: 11px; height: 11px; border-radius: 50%; background: #fff; box-shadow: 0 1px 1.5px rgba(0, 0, 0, 0.22); transition: transform 0.15s; }
+.hosts-switch.on { background: var(--accent); }
+.hosts-switch.on::after { transform: translateX(10px); }
+.hosts-group.system { height: 39px; margin-top: 7px; padding-top: 7px; border-top: 0.5px solid var(--line); border-radius: 0 0 7px 7px; }
+.hosts-lock { display: grid; place-items: center; flex: none; color: var(--dim); }
+.hosts-lock .g { width: 14px; height: 14px; }
+.hosts-groups-foot { flex: none; padding: 7px 12px 9px; border-top: 0.5px solid var(--line); color: var(--dim); font-size: 10px; }
+.hosts-edit { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
+.hosts-edit-head { height: 44px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 0.5px solid var(--line); position: relative; min-width: 0; }
+.hosts-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--accent); }
+.hosts-edit-name { max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-size: 13px; font-weight: 600; }
+.hosts-edit-name[data-hact] { cursor: default; }
+.hosts-edit-name[data-hact]:hover { text-decoration: underline; text-decoration-color: var(--line); }
+.hosts-edit-count { flex: none; color: var(--dim); font-size: 11px; white-space: nowrap; }
+.hosts-enable { display: flex; align-items: center; gap: 6px; flex: none; color: var(--dim); font-size: 11px; white-space: nowrap; }
+.hosts-icon { width: 24px; height: 24px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--dim); cursor: default; }
+.hosts-icon:hover { background: var(--hover); color: var(--text); }
+.hosts-icon .g { width: 14px; height: 14px; }
+.hosts-rename { height: 24px; min-width: 120px; max-width: 220px; padding: 0 6px; border: 0; border-radius: 5px; background: var(--list); box-shadow: 0 0 0 1px var(--accent); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; outline: none; }
+.hosts-menu { position: absolute; right: 8px; top: 38px; z-index: 20; width: 132px; padding: 4px; border-radius: 9px; background: var(--float); box-shadow: var(--sh-pop), 0 0 0 0.5px var(--rim), var(--lit); }
+.hosts-menu button { display: flex; align-items: center; width: 100%; height: 26px; padding: 0 8px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font: inherit; font-size: 11.5px; text-align: left; cursor: default; }
+.hosts-menu button:hover { background: var(--hover); }
+.hosts-menu button.danger { color: var(--danger); }
+.hosts-select { display: none; height: 26px; max-width: 150px; padding: 0 6px; border: 0.5px solid var(--line); border-radius: 6px; background: var(--list); color: var(--text); font: inherit; font-size: 11.5px; }
+.hosts-chip { display: inline-flex; align-items: center; flex: none; height: 18px; padding: 0 7px; border-radius: 9px; background: var(--chip); color: var(--dim); font-size: 10.5px; white-space: nowrap; }
+.hosts-banner { flex: none; display: flex; align-items: center; gap: 7px; min-height: 30px; padding: 0 12px; border-bottom: 0.5px solid var(--line); background: var(--accent-soft); color: var(--accent); font-size: 10.5px; line-height: 1.4; }
+.hosts-banner .g { width: 13px; height: 13px; flex: none; }
+.hosts-banner .tx { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hosts-banner button { height: 19px; flex: none; padding: 0 6px; border: 0; border-radius: 4px; background: rgba(255, 255, 255, 0.45); color: var(--accent); font-size: 10px; cursor: default; }
+.hosts-banner button:hover { background: var(--float); }
+.hosts-banner.error { background: var(--danger-soft); color: var(--danger); }
+.hosts-banner.error button { color: var(--danger); }
+.hosts-banner.warn { background: var(--chip); color: var(--ic-warn); }
+.hosts-banner.warn button { color: var(--ic-warn); }
+.hosts-x { width: 19px; height: 19px; flex: none; padding: 0; border: 0; border-radius: 4px; background: transparent; color: inherit; font-size: 13px; line-height: 1; cursor: default; opacity: 0.7; }
+.hosts-x:hover { opacity: 1; background: rgba(255, 255, 255, 0.35); }
+.hosts-editor { flex: 1; min-height: 0; overflow: auto; padding: 8px 10px 22px; }
+.hosts-editor.source { display: flex; overflow: hidden; padding: 8px 10px 10px; }
+.hosts-lines { display: flex; flex-direction: column; gap: 1px; }
+.hosts-line { display: flex; align-items: center; gap: 7px; min-height: 30px; padding: 0 6px; border-radius: 6px; }
+.hosts-line:hover { background: var(--hover); }
+.hosts-line.comment { padding-left: 38px; min-height: 23px; overflow: hidden; color: var(--syn-com); font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; text-overflow: ellipsis; }
+.hosts-line.blank { min-height: 9px; padding: 0; }
+.hosts-check { width: 16px; height: 16px; flex: none; position: relative; padding: 0; border: 1px solid var(--line); border-radius: 5px; background: transparent; cursor: default; }
+.hosts-check:hover { border-color: var(--accent); }
+.hosts-check.on { background: var(--accent); border-color: var(--accent); }
+.hosts-check.on::after { content: ''; position: absolute; left: 4.5px; top: 1.5px; width: 4px; height: 8px; border: solid #fff; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.hosts-line.off .hosts-in.ip, .hosts-line.off .hosts-in.names { opacity: 0.48; }
+.hosts-in { height: 24px; min-width: 0; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; color: var(--text); font: inherit; font-size: 12px; outline: none; }
+.hosts-in:hover { background: var(--chip); }
+.hosts-in:focus { background: var(--list); box-shadow: 0 0 0 1px var(--accent); }
+.hosts-in::placeholder { color: var(--dim); opacity: 0.52; }
+.hosts-in.ip { width: 108px; flex: none; color: var(--syn-str); font: 11.5px/24px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.hosts-in.names { flex: 1; min-width: 70px; color: var(--syn-key); font: 11.5px/24px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.hosts-in.note { width: 118px; flex: none; color: var(--dim); font-size: 11px; }
+.hosts-line-del { width: 20px; height: 20px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--dim); font-size: 13px; line-height: 1; opacity: 0; cursor: default; }
+.hosts-line:hover .hosts-line-del { opacity: 0.65; }
+.hosts-line-del:hover { opacity: 1 !important; background: var(--danger-soft); color: var(--danger); }
+.hosts-add { display: flex; align-items: center; gap: 6px; width: calc(100% - 12px); height: 29px; margin: 8px 6px 0; padding: 0 9px; border: 1px dashed var(--line); border-radius: 6px; background: transparent; color: var(--dim); font: inherit; font-size: 11px; cursor: default; }
+.hosts-add:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.hosts-add .g { width: 13px; height: 13px; }
+.hosts-empty { padding: 26px 16px 10px; color: var(--dim); font-size: 11.5px; line-height: 1.7; text-align: center; }
+.hosts-loading { flex: 1; display: grid; place-items: center; color: var(--dim); font-size: 12px; }
+.hosts-source { flex: 1; min-width: 0; min-height: 0; display: flex; overflow: hidden; border-radius: 7px; background: var(--list); box-shadow: inset 0 0 0 0.5px var(--line); }
+.hosts-gutter { width: 42px; flex: none; padding: 11px 8px 11px 0; overflow: hidden; background: var(--bg-head); color: var(--dim); font: 11px/20px ui-monospace, SFMono-Regular, Menlo, monospace; text-align: right; white-space: pre; user-select: none; opacity: 0.55; }
+.hosts-srcbox { position: relative; flex: 1; min-width: 0; }
+.hosts-srcbox pre, .hosts-srcbox textarea { position: absolute; inset: 0; margin: 0; padding: 11px 13px; border: 0; font: 11.5px/20px ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; overflow: auto; tab-size: 4; }
+.hosts-srcbox pre { overflow: hidden; color: var(--text); pointer-events: none; }
+.hosts-srcbox textarea { background: transparent; color: transparent; caret-color: var(--text); resize: none; outline: none; }
+.hosts-srcbox textarea::selection { background: var(--accent-soft); color: transparent; }
+.hosts-source pre .c, .hosts-sys .c { color: var(--syn-com); }
+.hosts-source pre .ip, .hosts-sys .ip { color: var(--syn-str); }
+.hosts-source pre .host, .hosts-sys .host { color: var(--syn-key); }
+.hosts-sys { flex: 1; min-width: 0; margin: 0; padding: 11px 13px; overflow: auto; color: var(--text); font: 11.5px/20px ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; }
+.hosts-foot { height: 28px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-top: 0.5px solid var(--line); color: var(--dim); font-size: 10.5px; }
+.hosts-foot .warn-tx { color: var(--ic-warn); }
+.pane.hosts.narrow .hosts-groups { display: none; }
+.pane.hosts.narrow .hosts-select { display: inline-block; }
+.pane.hosts.narrow .hosts-edit-count { display: none; }
+/* 最终预览：分组栏里跟在「系统内容」后面的只读视图。 */
+.hosts-group.final { margin-top: 2px; }
+/* Hosts 工具栏在不适用时只置灰、不换键：系统内容 / 最终预览下列表・源码不可点。 */
+.seg button:disabled { opacity: 0.35; pointer-events: none; }
+/* 分组行/编辑器里的「这一组有未保存改动」小点。 */
+.hosts-dirty { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--accent); }
+/* 分组头部的保存键：有未保存改动时亮起，否则置灰；应用进行中也不可点。 */
+.hosts-icon:disabled { opacity: 0.35; pointer-events: none; }
+.hosts-save:not(:disabled) { color: var(--accent); }

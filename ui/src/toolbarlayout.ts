@@ -1,4 +1,4 @@
-import type { Page } from './types';
+import type { HostsView, Page } from './types';
 
 /**
  * 工具栏的「布局」：哪些工具上栏、每组里怎么排、组与组怎么排。
@@ -10,7 +10,7 @@ import type { Page } from './types';
  * 这里只放纯数据与合并逻辑：渲染在 actions.ts，编辑面板在 toolbaredit.ts。
  */
 
-export type ToolbarScope = 'dir' | 'editor' | 'scratch' | 'agent' | 'result' | 'sessions';
+export type ToolbarScope = 'dir' | 'editor' | 'scratch' | 'agent' | 'result' | 'sessions' | 'hosts';
 
 /** 当前页给工具栏的轻量事实：只回答「这一项适不适用」，不碰动作可不可用。 */
 export type ToolbarEnv = {
@@ -23,6 +23,8 @@ export type ToolbarEnv = {
   markdown: boolean;
   /** 编辑页 / 便签页能不能格式化。 */
   formattable: boolean;
+  /** Hosts 页的运行期状态：有没有待应用改动、当前列表 / 源码、是不是停在系统内容 / 最终预览上。 */
+  hosts?: { loaded: boolean; pending: boolean; view: HostsView; system: boolean; final: boolean; applying: boolean };
 };
 
 export type ToolbarItemDef = {
@@ -61,6 +63,7 @@ const onDir = (env: ToolbarEnv) => env.scope === 'dir';
 const onEditor = (env: ToolbarEnv) => env.scope === 'editor';
 const onScratch = (env: ToolbarEnv) => env.scope === 'scratch';
 const onEditPage = (env: ToolbarEnv) => env.scope === 'editor' || env.scope === 'scratch';
+const onHosts = (env: ToolbarEnv) => env.scope === 'hosts';
 
 /**
  * 工具栏项。id 是稳定身份，不是 ActionId：搬运、视图分段、三态分段这些特殊控件也各算一项。
@@ -95,6 +98,11 @@ export const TOOLBAR_ITEMS: Record<string, ToolbarItemDef> = {
   'ed-demo': { icon: 'present', label: '演示', retire: 1, applies: (e) => onEditor(e) && e.loaded && e.markdown },
   'scratch-save': { icon: 'down', label: '存为文件', retire: 0, applies: (e) => onScratch(e) && e.loaded },
   'scratch-fresh': { icon: 'filePlus', label: '换一张新便签', retire: 2, applies: (e) => onScratch(e) && e.loaded },
+  // Hosts 页：刷新 → 怎么看。保存按分组走（开关 / ⌘S），工具栏不放全局应用键。
+  'hosts-refresh': { icon: 'rotate', label: '刷新', retire: 1, applies: onHosts },
+  'hosts-viewSeg': { icon: 'viewChoice', label: '列表 / 源码', retire: 2, applies: onHosts },
+  'hosts-system': { icon: 'lock', label: '系统内容', retire: 2, applies: onHosts },
+  'hosts-final': { icon: 'eye', label: '最终预览', retire: 2, applies: onHosts },
   // 其它页
   agentnew: { icon: 'rotate', label: '刷新对话', retire: 0, applies: (e) => e.scope === 'agent' },
   'result-export': { icon: 'down', label: '导出…', retire: 2, applies: (e) => e.scope === 'result' },
@@ -131,9 +139,13 @@ export const TOOLBAR_GROUPS: Record<ToolbarScope, ToolbarGroupDef[]> = {
   agent: [{ id: 'agent', name: '对话', items: ['agentnew'] }],
   result: [{ id: 'result', name: '结果', items: ['result-export', 'result-copy', 'result-reveal'] }],
   sessions: [{ id: 'sessions', name: '会话', items: ['sessnew'] }],
+  hosts: [
+    { id: 'hosts-write', name: '刷新', items: ['hosts-refresh'] },
+    { id: 'hosts-view', name: '查看', items: ['hosts-viewSeg', 'hosts-system', 'hosts-final'] },
+  ],
 };
 
-export const TOOLBAR_SCOPES: ToolbarScope[] = ['dir', 'editor', 'scratch', 'agent', 'result', 'sessions'];
+export const TOOLBAR_SCOPES: ToolbarScope[] = ['dir', 'editor', 'scratch', 'agent', 'result', 'sessions', 'hosts'];
 
 /** 当前页属于哪一份工具栏；设置 / 文档 / 欢迎页没有面板工具，返回 null。 */
 export function toolbarScopeOf(page: Page): ToolbarScope | null {
@@ -150,6 +162,8 @@ export function toolbarScopeOf(page: Page): ToolbarScope | null {
       return 'result';
     case 'sessions':
       return 'sessions';
+    case 'hosts':
+      return 'hosts';
     default:
       return null;
   }
@@ -163,6 +177,7 @@ export function staticToolbarEnv(scope: ToolbarScope, trash = false): ToolbarEnv
     loaded: true,
     markdown: scope === 'editor' || scope === 'scratch',
     formattable: scope === 'editor' || scope === 'scratch',
+    hosts: scope === 'hosts' ? { loaded: true, pending: true, view: 'list', system: false, final: false, applying: false } : undefined,
   };
 }
 

@@ -59,8 +59,8 @@ export function makePage(path: string, pinned = false, defaults: PageDefaults = 
   };
 }
 
-/** 非目录页（设置 / Agent / 结果 / 文档 / 欢迎页 / 便签）共用的空壳：没有路径与历史。 */
-function makeShellPage(kind: 'settings' | 'sessions' | 'agent' | 'translation' | 'welcome' | 'doc' | 'scratch'): Page {
+/** 非目录页（设置 / Agent / 结果 / 文档 / 欢迎页 / 便签 / Hosts）共用的空壳：没有路径与历史。 */
+function makeShellPage(kind: 'settings' | 'sessions' | 'agent' | 'translation' | 'welcome' | 'doc' | 'scratch' | 'hosts'): Page {
   return {
     id: uid('p'),
     kind,
@@ -109,6 +109,11 @@ export function makeScratchPage(type: ScratchType = 'md', mode: EditorMode = 'ed
   return { ...makeShellPage('scratch'), scratchType: type, editorMode: mode };
 }
 
+/** Hosts 页：系统 hosts 的分组工具，全应用一张，没有路径、历史与文件操作。 */
+export function makeHostsPage(): Page {
+  return makeShellPage('hosts');
+}
+
 /**
  * 编辑页：有路径、有当前态，但没有历史与选中——它不导航，也不参与文件操作。
  * `pinned` 是「把这块编辑器固定住」：pinPath = 固定时打开的那个文件，关掉再点回来还是它。
@@ -148,6 +153,30 @@ export function openScratch(ws: Workspace, type: ScratchType, mode: EditorMode):
   return { page, created: !existing };
 }
 
+/**
+ * 开 Hosts：全应用一张，由调用方保证跨工作区先切过去；这里只管本工作区——
+ * 有就聚焦，没有就开一块，和便签同一条路。
+ */
+export function openHosts(ws: Workspace): { page: Page; created: boolean } {
+  const existing = ws.pages.find((page) => page.kind === 'hosts');
+  const index = existing ? groupIndexOf(ws, existing.id) : -1;
+  if (existing && index >= 0) {
+    activateGroup(ws, index, existing.id);
+    return { page: existing, created: false };
+  }
+  const page = existing ?? makeHostsPage();
+  if (!existing) ws.pages.push(page);
+  const current = focusedPage(ws);
+  const group = ws.groups[ws.activeGroup];
+  if (current && current.kind === 'dir') {
+    group.node = L.balance(L.splitAt(group.node, current.id, 'row', page.id));
+  } else {
+    splitIntoGroup(ws, group, page);
+  }
+  setFocus(ws, page.id);
+  return { page, created: !existing };
+}
+
 /** 目录页是唯一有路径、历史、选中与文件操作的页面。类型谓词：判过之后就能按目录页用。 */
 export type DirPage = Page & { kind: 'dir' };
 export function isDirPage(page: Page | undefined): page is DirPage {
@@ -172,6 +201,7 @@ export function shellPageName(page: Page): string {
   if (page.kind === 'welcome') return t('欢迎');
   // 便签的名字固定：不跟着正文或类型变（它不是在编一个文件）。
   if (page.kind === 'scratch') return t('便签');
+  if (page.kind === 'hosts') return 'Hosts';
   if (page.kind === 'agent') return `Agent: ${page.title || t('新会话')}`;
   if (page.kind === 'translation') return t('译文: {name}', { name: page.title || t('译文') });
   if (page.kind === 'editor') return baseName(page.path);
