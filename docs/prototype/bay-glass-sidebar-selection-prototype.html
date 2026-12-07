@@ -1,0 +1,562 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-glass="regular" data-wall="gray">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 侧栏选中标签的玻璃质感（PROTOTYPE）</title>
+<style>
+/* 原型目的：只回答一件事——液态玻璃皮肤下，侧栏「当前选中的标签」能不能做成一片玻璃。
+   四版对照：
+   A 现状：组色底 + 左侧 2.5px 色条（玻璃皮肤目前的样子）。
+   B 玻璃片：完全复用工具栏组身 .tg 的语言（顶亮底透的渐变面 + 内收边料 + 286° 镜面 + 近影/落影），
+     面是中性玻璃，组色仍靠左侧色条与图标色。
+   C 轻磨砂：半透明白 + 顶缘 0.5px 高光 + 一圈薄边，不上镜面；最克制。
+   D 玻璃 + 组色内芯：面里混入组色，做成一片有颜色的玻璃；组色不再靠左条，靠整片色。
+   底部附窄轨（64px）在同四版下的选中块。
+
+   实现口径：不新增第二层 backdrop-filter（侧栏本身已经有 blur(42px)，再叠一层收益极小且掉帧），
+   玻璃全用 background 渐变 + inset box-shadow 画；选中语义（焦点标签）与组色标识必须保留。
+   系统「减少透明度」打开时，玻璃令牌退回实色，沿用现有机制。 */
+
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{
+  font:13px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  -webkit-font-smoothing:antialiased;color:var(--ink);background:#e8e8ec;padding:0 0 56px;
+}
+html[data-theme=dark] body{color:var(--ink);background:#141417}
+
+/* ============ 页面令牌 ============ */
+html{
+  --ink:#1d1d1f;--dim:#6e6e73;--line:rgba(0,0,0,.10);
+  --accent:#1f8f81;--accent-soft:rgba(31,143,129,.13);
+  --hover:rgba(0,0,0,.045);
+  --list:#ffffff;
+  --chrome:rgba(255,255,255,.72);--pane:rgba(255,255,255,.27);--pane-line:rgba(0,0,0,.16);
+  --tint-blue:rgba(10,108,255,.10);--sel-blue:rgba(10,108,255,.12);--bar-blue:#0a6cff;
+  --tint-purple:rgba(191,90,242,.12);--sel-purple:rgba(191,90,242,.14);--bar-purple:#bf5af2;
+  --tint-orange:rgba(255,159,10,.14);--sel-orange:rgba(255,159,10,.17);--bar-orange:#ff9f0a;
+  --tint-green:rgba(48,209,88,.13);--sel-green:rgba(48,209,88,.16);--bar-green:#30d158;
+  --tint-pink:rgba(255,55,95,.11);--sel-pink:rgba(255,55,95,.13);--bar-pink:#ff375f;
+  --selstrong-blue:rgba(10,108,255,.22);--selstrong-purple:rgba(191,90,242,.24);
+  --selstrong-orange:rgba(255,159,10,.24);--selstrong-green:rgba(48,209,88,.22);--selstrong-pink:rgba(255,55,95,.20);
+  /* 玻璃片令牌：与 ui/src/style.css 的 .tg 同值 */
+  --g-hi:rgba(255,255,255,.62);--g-mid:rgba(255,255,255,.30);--g-lo:rgba(255,255,255,.22);
+  --g-edge-hi:rgba(255,255,255,.95);--g-edge-lo:rgba(255,255,255,.45);
+  --g-rim-in:rgba(128,138,152,.12);--g-rim-out:rgba(0,0,0,.12);
+  --g-s1:0 1px 2px -1px rgba(0,0,0,.14);--g-s2:0 3px 8px -4px rgba(0,0,0,.22);
+  --g-sheen1:rgba(255,255,255,.95);--g-sheen2:rgba(255,255,255,.28);--g-sheen3:rgba(255,255,255,0);
+  --frost:rgba(255,255,255,.34);--frost-edge:rgba(255,255,255,.9);
+}
+html[data-glass=clear]{--chrome:rgba(255,255,255,.62);--pane:rgba(255,255,255,.22)}
+html[data-theme=dark]{
+  --ink:#e9e9ec;--dim:#9b9ba1;--line:rgba(255,255,255,.12);
+  --accent:#3fb6a8;--accent-soft:rgba(63,182,168,.2);
+  --hover:rgba(255,255,255,.06);
+  --list:#1f1f21;
+  --chrome:rgba(38,38,44,.68);--pane:rgba(30,30,35,.30);--pane-line:rgba(255,255,255,.18);
+  --tint-blue:rgba(10,132,255,.20);--sel-blue:rgba(10,132,255,.24);
+  --tint-purple:rgba(191,90,242,.20);--sel-purple:rgba(191,90,242,.24);
+  --tint-orange:rgba(255,159,10,.20);--sel-orange:rgba(255,159,10,.24);
+  --tint-green:rgba(48,209,88,.18);--sel-green:rgba(48,209,88,.22);
+  --tint-pink:rgba(255,55,95,.18);--sel-pink:rgba(255,55,95,.22);
+  --selstrong-blue:rgba(10,132,255,.28);--selstrong-purple:rgba(191,90,242,.30);
+  --selstrong-orange:rgba(255,159,10,.28);--selstrong-green:rgba(48,209,88,.26);--selstrong-pink:rgba(255,55,95,.26);
+  --g-hi:rgba(255,255,255,.15);--g-mid:rgba(255,255,255,.055);--g-lo:rgba(255,255,255,.03);
+  --g-edge-hi:rgba(255,255,255,.16);--g-edge-lo:rgba(0,0,0,.25);
+  --g-rim-in:rgba(0,0,0,.25);--g-rim-out:rgba(0,0,0,.5);
+  --g-s1:0 1px 2px rgba(0,0,0,.3);--g-s2:0 4px 10px -5px rgba(0,0,0,.45);
+  --g-sheen1:rgba(255,255,255,.34);--g-sheen2:rgba(255,255,255,.1);--g-sheen3:rgba(255,255,255,0);
+  --frost:rgba(255,255,255,.09);--frost-edge:rgba(255,255,255,.22);
+}
+html[data-theme=dark][data-glass=clear]{--chrome:rgba(38,38,44,.66);--pane:rgba(30,30,35,.24)}
+
+[data-gc=blue]{--tint:var(--tint-blue);--sel:var(--sel-blue);--bar:var(--bar-blue);--selstrong:var(--selstrong-blue)}
+[data-gc=purple]{--tint:var(--tint-purple);--sel:var(--sel-purple);--bar:var(--bar-purple);--selstrong:var(--selstrong-purple)}
+[data-gc=orange]{--tint:var(--tint-orange);--sel:var(--sel-orange);--bar:var(--bar-orange);--selstrong:var(--selstrong-orange)}
+[data-gc=green]{--tint:var(--tint-green);--sel:var(--sel-green);--bar:var(--bar-green);--selstrong:var(--selstrong-green)}
+[data-gc=pink]{--tint:var(--tint-pink);--sel:var(--sel-pink);--bar:var(--bar-pink);--selstrong:var(--selstrong-pink)}
+
+/* ============ 页面头与控件 ============ */
+.page-head{max-width:1240px;margin:0 auto;padding:34px 24px 0}
+.eyebrow{font-size:10.5px;font-weight:600;letter-spacing:.14em;color:var(--dim);text-transform:uppercase}
+h1{margin:6px 0 8px;font-size:22px;font-weight:650;letter-spacing:-.2px}
+.lede{max-width:780px;margin:0;color:var(--dim);font-size:12.5px;line-height:1.7}
+.ctl{display:flex;flex-wrap:wrap;gap:18px;margin-top:18px;padding:12px 14px;border:.5px solid var(--line);border-radius:10px;background:rgba(255,255,255,.5)}
+html[data-theme=dark] .ctl{background:rgba(255,255,255,.045)}
+.ctl-group{display:flex;align-items:center;gap:8px}
+.ctl-label{font-size:11px;color:var(--dim);white-space:nowrap}
+.seg{display:inline-flex;padding:2px;border-radius:7px;background:rgba(0,0,0,.05)}
+html[data-theme=dark] .seg{background:rgba(255,255,255,.06)}
+.seg button{height:24px;padding:0 9px;border:0;border-radius:5px;background:transparent;color:var(--ink);font:inherit;font-size:11.5px;cursor:default}
+.seg button.on{background:var(--list);box-shadow:0 1px 2px rgba(0,0,0,.12),0 0 0 .5px var(--line)}
+html[data-theme=dark] .seg button.on{background:rgba(255,255,255,.12);box-shadow:0 1px 2px rgba(0,0,0,.3),0 0 0 .5px var(--line)}
+
+/* ============ 对照网格 ============ */
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;max-width:1240px;margin:20px auto 0;padding:0 24px}
+.card-head{display:flex;align-items:baseline;gap:8px;padding:0 2px 8px}
+.badge{font:600 10px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 6px;border-radius:5px;color:var(--dim);background:rgba(0,0,0,.06)}
+html[data-theme=dark] .badge{background:rgba(255,255,255,.08)}
+.vname{font-weight:600;font-size:13px}
+.vdesc{color:var(--dim);font-size:11.5px}
+.stage{position:relative;height:460px;border-radius:18px;overflow:hidden;background:var(--wall);box-shadow:0 18px 42px -26px rgba(0,0,0,.5)}
+.win{position:absolute;inset:16px;display:flex;border-radius:16px;overflow:hidden;box-shadow:0 0 0 .5px rgba(0,0,0,.16),0 24px 54px -22px rgba(0,0,0,.38)}
+html[data-theme=dark] .win{box-shadow:0 0 0 .5px rgba(255,255,255,.08),0 24px 54px -22px rgba(0,0,0,.6)}
+
+/* ============ 侧栏 ============ */
+.side{width:246px;flex:none;display:flex;flex-direction:column;position:relative;
+  background:var(--chrome);backdrop-filter:blur(42px) saturate(180%);-webkit-backdrop-filter:blur(42px) saturate(180%)}
+.lights{height:52px;flex:none;display:flex;align-items:center;gap:7px;padding:0 14px}
+.dot{width:12px;height:12px;border-radius:50%;flex:none}
+.dot.r{background:#ff5f57}.dot.y{background:#febc2e}.dot.g{background:#28c840}
+.app{margin-left:5px;font-size:12px;font-weight:600;letter-spacing:.2px;opacity:.62}
+.collapse{margin-left:auto;width:20px;height:20px;color:var(--dim);display:grid;place-items:center}
+.collapse svg{width:18px;height:18px}
+.wsrow{height:32px;flex:none;display:flex;align-items:center;gap:8px;margin:0 10px;padding:0 8px;border-radius:8px;font-size:14px;font-weight:600}
+.wsdot{width:9px;height:9px;border-radius:50%;background:#0a6cff;box-shadow:0 0 0 2px rgba(10,108,255,.18);flex:none}
+.wsname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wschev{width:14px;height:14px;color:var(--dim);display:grid;place-items:center}
+.wschev svg{width:14px;height:14px}
+
+.scroll{flex:1;min-height:0;overflow:hidden;padding:8px 10px 10px;display:flex;flex-direction:column}
+.zone{display:flex;flex-direction:column;gap:2px}
+.zone+.zone{margin-top:8px}
+.row{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border-radius:8px;font-size:13px;color:var(--ink);position:relative;min-width:0}
+.row .ic{flex:none;width:16px;height:16px;color:var(--dim);display:grid;place-items:center}
+.row .ic svg{width:16px;height:16px;display:block}
+.row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.row .pin{flex:none;width:12px;height:12px;color:var(--ink);opacity:.35;display:grid;place-items:center}
+.row .pin svg{width:12px;height:12px}
+.row .kbd{flex:none;font-size:11px;color:var(--dim);border:.5px solid var(--line);border-radius:4px;padding:0 5px;line-height:16px;font-variant-numeric:tabular-nums}
+.row .attn{flex:none;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.row[data-gc]{background-color:var(--tint)}
+.row:hover{background-image:linear-gradient(var(--hover),var(--hover))}
+.page-add{display:flex;align-items:center;gap:8px;width:100%;height:32px;margin-top:8px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:var(--ink);opacity:.8;font:inherit;font-size:13px;text-align:left}
+.page-add .ic{width:16px;height:16px;color:var(--accent);display:grid;place-items:center;flex:none}
+.page-add .ic svg{width:15px;height:15px}
+.page-add .nm{flex:1}
+.page-add .kbd{font-size:11px;color:var(--dim);border:.5px solid var(--line);border-radius:4px;padding:0 5px;line-height:16px}
+.side-foot{height:32px;flex:none;display:flex;align-items:center;gap:6px;padding:0 10px;border-top:.5px solid var(--line)}
+.foot-item{flex:1;min-width:0;display:flex;align-items:center;gap:5px;font-size:11px;color:var(--dim)}
+.foot-item .ic{width:13px;height:13px;display:grid;place-items:center}
+.foot-item svg{width:13px;height:13px}
+.foot-item .count{font-variant-numeric:tabular-nums;opacity:.8}
+.foot-item .chev{width:12px;height:12px;display:grid;place-items:center}
+.foot-item .chev svg{width:12px;height:12px}
+.foot-ics{display:flex;align-items:center;gap:4px}
+.fic{width:20px;height:20px;display:grid;place-items:center;color:var(--dim);border-radius:4px}
+.fic svg{width:14px;height:14px}
+.fic:hover{background:var(--hover);color:var(--ink)}
+
+/* ============ 内容区（只为给侧栏一个真实邻居） ============ */
+.content{flex:1;min-width:0;display:flex;flex-direction:column;position:relative;background:var(--chrome)}
+.content::before{content:"";position:absolute;left:0;top:0;bottom:0;width:1px;background:var(--pane-line);z-index:2}
+.tbar{height:52px;flex:none;display:flex;align-items:center;gap:8px;padding:0 14px}
+.tg{height:24px;padding:0 10px;border-radius:999px;display:flex;align-items:center;gap:6px;font-size:11px;color:var(--ink);
+  background-image:linear-gradient(to bottom,var(--g-hi),var(--g-mid) 52%,var(--g-lo));
+  box-shadow:inset 1px 1px 0 var(--g-edge-hi),inset -1px -1px 0 var(--g-edge-lo),inset 0 0 0 1px var(--g-rim-in),0 0 0 .5px var(--g-rim-out),var(--g-s1)}
+html[data-theme=dark] .tg{box-shadow:inset 0 0 0 1px var(--g-edge-hi),inset 0 0 0 1.5px var(--g-edge-lo),0 0 0 .5px var(--g-rim-out),var(--g-s1)}
+.tg .ic{width:13px;height:13px;color:var(--dim);display:grid;place-items:center}
+.tg svg{width:13px;height:13px}
+.tbar-right{margin-left:auto;width:20px;height:20px;color:var(--dim);display:grid;place-items:center}
+.tbar-right svg{width:15px;height:15px}
+.pane{flex:1;margin:0 10px 10px;min-height:0;overflow:hidden;background:var(--pane);
+  backdrop-filter:blur(20px) saturate(150%);-webkit-backdrop-filter:blur(20px) saturate(150%)}
+.fhead,.frow{display:flex;align-items:center;gap:8px;padding:0 12px}
+.fhead{height:26px;font-size:10.5px;color:var(--dim);border-bottom:.5px solid var(--line)}
+.frow{height:28px;font-size:12.5px}
+.frow:nth-child(odd){background:rgba(0,0,0,.018)}
+html[data-theme=dark] .frow:nth-child(odd){background:rgba(255,255,255,.022)}
+.frow .ic{width:16px;height:16px;color:var(--dim);flex:none;display:grid;place-items:center}
+.frow .ic svg{width:15px;height:15px}
+.fn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fd{width:74px;flex:none;color:var(--dim);font-size:11px;font-variant-numeric:tabular-nums}
+.fs{width:46px;flex:none;text-align:right;color:var(--dim);font-size:11px;font-variant-numeric:tabular-nums}
+.fhead .fn{flex:1}.fhead .fd{width:74px}.fhead .fs{width:46px;text-align:right}
+
+/* ============ A 现状：组色底 + 左侧色条 ============ */
+.win[data-v=a] .row.sel{background-image:linear-gradient(var(--sel),var(--sel));box-shadow:inset 2.5px 0 0 var(--bar,var(--accent))}
+.win[data-v=a] .row.sel .ic{color:var(--bar,var(--accent))}
+.win[data-v=a] .row.sel:hover{background-image:linear-gradient(var(--hover),var(--hover)),linear-gradient(var(--sel),var(--sel))}
+
+/* ============ B 玻璃片：同工具栏组身 ============ */
+.win[data-v=b] .row.sel{
+  background-color:transparent;
+  background-image:
+    linear-gradient(286deg,var(--g-sheen1) 0%,var(--g-sheen2) 12%,var(--g-sheen3) 30%),
+    radial-gradient(64px 28px at 12% 4%,var(--g-sheen1),var(--g-sheen3) 70%),
+    linear-gradient(to bottom,var(--g-hi),var(--g-mid) 52%,var(--g-lo));
+  box-shadow:
+    inset 1px 1px 0 0 var(--g-edge-hi),
+    inset -1px -1px 0 0 var(--g-edge-lo),
+    inset 0 0 0 1px var(--g-rim-in),
+    inset 2.5px 0 0 var(--bar,var(--accent)),
+    0 0 0 .5px var(--g-rim-out),
+    var(--g-s1),var(--g-s2);
+}
+html[data-theme=dark] .win[data-v=b] .row.sel{
+  box-shadow:
+    inset 0 0 0 1px var(--g-edge-hi),
+    inset 0 0 0 1.5px var(--g-edge-lo),
+    inset 2.5px 0 0 var(--bar,var(--accent)),
+    0 0 0 .5px var(--g-rim-out),
+    var(--g-s1),var(--g-s2);
+}
+.win[data-v=b] .row.sel .ic{color:var(--bar,var(--accent))}
+.win[data-v=b] .row.sel:hover{background-image:linear-gradient(rgba(255,255,255,.16),rgba(255,255,255,.16)),linear-gradient(286deg,var(--g-sheen1) 0%,var(--g-sheen2) 12%,var(--g-sheen3) 30%),radial-gradient(64px 28px at 12% 4%,var(--g-sheen1),var(--g-sheen3) 70%),linear-gradient(to bottom,var(--g-hi),var(--g-mid) 52%,var(--g-lo))}
+html[data-theme=dark] .win[data-v=b] .row.sel:hover{background-image:linear-gradient(rgba(255,255,255,.07),rgba(255,255,255,.07)),linear-gradient(286deg,var(--g-sheen1) 0%,var(--g-sheen2) 12%,var(--g-sheen3) 30%),radial-gradient(64px 28px at 12% 4%,var(--g-sheen1),var(--g-sheen3) 70%),linear-gradient(to bottom,var(--g-hi),var(--g-mid) 52%,var(--g-lo))}
+
+/* ============ C 轻磨砂：只留一层半透明白 + 顶缘高光 ============ */
+.win[data-v=c] .row.sel{
+  background-color:var(--sel);
+  background-image:linear-gradient(to bottom,var(--frost),rgba(255,255,255,0) 72%);
+  box-shadow:
+    inset 0 .5px 0 var(--frost-edge),
+    inset 0 0 0 .5px var(--g-rim-out),
+    inset 2.5px 0 0 var(--bar,var(--accent)),
+    var(--g-s1);
+}
+.win[data-v=c] .row.sel .ic{color:var(--bar,var(--accent))}
+.win[data-v=c] .row.sel:hover{background-image:linear-gradient(rgba(255,255,255,.14),rgba(255,255,255,.14)),linear-gradient(to bottom,var(--frost),rgba(255,255,255,0) 72%)}
+
+/* ============ D 玻璃 + 组色内芯 ============ */
+.win[data-v=d] .row.sel{
+  background-color:var(--selstrong,var(--sel));
+  background-image:
+    linear-gradient(286deg,var(--g-sheen1) 0%,var(--g-sheen2) 12%,var(--g-sheen3) 30%),
+    radial-gradient(64px 28px at 12% 4%,var(--g-sheen1),var(--g-sheen3) 70%),
+    linear-gradient(to bottom,var(--g-hi),var(--g-mid) 52%,var(--g-lo));
+  box-shadow:
+    inset 1px 1px 0 0 var(--g-edge-hi),
+    inset -1px -1px 0 0 var(--g-edge-lo),
+    inset 0 0 0 .5px var(--bar,var(--accent)),
+    inset 2.5px 0 0 var(--bar,var(--accent)),
+    0 0 0 .5px var(--g-rim-out),
+    var(--g-s1),var(--g-s2);
+}
+html[data-theme=dark] .win[data-v=d] .row.sel{
+  box-shadow:
+    inset 0 0 0 1px var(--g-edge-hi),
+    inset 0 0 0 1.5px var(--g-edge-lo),
+    inset 0 0 0 .5px var(--bar,var(--accent)),
+    inset 2.5px 0 0 var(--bar,var(--accent)),
+    0 0 0 .5px var(--g-rim-out),
+    var(--g-s1),var(--g-s2);
+}
+.win[data-v=d] .row.sel .ic{color:var(--bar,var(--accent))}
+html[data-theme=dark] .win[data-v=d] .row.sel .ic{color:#fff}
+html[data-theme=dark] .win[data-v=d] .row.sel{color:#fff}
+.win[data-v=d] .row.sel:hover{background-image:linear-gradient(rgba(255,255,255,.16),rgba(255,255,255,.16)),linear-gradient(286deg,var(--g-sheen1) 0%,var(--g-sheen2) 12%,var(--g-sheen3) 30%),radial-gradient(64px 28px at 12% 4%,var(--g-sheen1),var(--g-sheen3) 70%),linear-gradient(to bottom,var(--g-hi),var(--g-mid) 52%,var(--g-lo))}
+html[data-theme=dark] .win[data-v=d] .row.sel:hover{background-image:linear-gradient(rgba(255,255,255,.07),rgba(255,255,255,.07)),linear-gradient(286deg,var(--g-sheen1) 0%,var(--g-sheen2) 12%,var(--g-sheen3) 30%),radial-gradient(64px 28px at 12% 4%,var(--g-sheen1),var(--g-sheen3) 70%),linear-gradient(to bottom,var(--g-hi),var(--g-mid) 52%,var(--g-lo))}
+
+/* ============ 壁纸 ============ */
+html[data-theme=light][data-wall=gray] .stage{background:
+  radial-gradient(760px 460px at 30% 4%,#f6f6f8 0%,transparent 62%),
+  linear-gradient(165deg,#ececee 0%,#e2e2e6 52%,#d6d6db 100%)}
+html[data-theme=light][data-wall=color] .stage{background:
+  radial-gradient(circle at 18% 22%,rgba(255,208,138,.7),transparent 32%),
+  radial-gradient(circle at 84% 62%,rgba(116,186,255,.55),transparent 34%),
+  radial-gradient(600px 420px at 20% 8%,#8fa3c4 0%,transparent 60%),
+  radial-gradient(520px 380px at 82% 14%,#c190a3 0%,transparent 58%),
+  linear-gradient(158deg,#dfe5ef 0%,#cdd7e6 52%,#bcc9db 100%)}
+html[data-theme=dark][data-wall=gray] .stage{background:
+  radial-gradient(760px 460px at 30% 4%,#2a2a2e 0%,transparent 62%),
+  linear-gradient(165deg,#1c1c1f 0%,#151518 52%,#101013 100%)}
+html[data-theme=dark][data-wall=color] .stage{background:
+  radial-gradient(circle at 18% 22%,rgba(255,180,90,.35),transparent 32%),
+  radial-gradient(circle at 84% 62%,rgba(70,140,255,.32),transparent 34%),
+  radial-gradient(600px 420px at 20% 8%,#3d4a63 0%,transparent 60%),
+  radial-gradient(520px 380px at 82% 14%,#563b47 0%,transparent 58%),
+  linear-gradient(158deg,#1b2230 0%,#2a3140 52%,#151a23 100%)}
+html[data-wall=black] .stage{background:radial-gradient(900px 500px at 50% 0%,#1d1d20,transparent 70%),#000}
+
+/* ============ 窄轨对照 ============ */
+.rail-sec{max-width:1240px;margin:30px auto 0;padding:0 24px}
+.rail-sec h2{margin:0 0 4px;font-size:15px;font-weight:650}
+.rail-lede{margin:0 0 14px;color:var(--dim);font-size:12px}
+.rail-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:18px}
+.rail-card .card-head{padding-bottom:8px}
+.rail-stage{height:250px;display:flex;align-items:center;justify-content:center}
+.rail-win{width:64px;height:218px;border-radius:14px;overflow:hidden;display:flex;flex-direction:column;
+  background:var(--chrome);backdrop-filter:blur(42px) saturate(180%);-webkit-backdrop-filter:blur(42px) saturate(180%);
+  box-shadow:0 0 0 .5px rgba(0,0,0,.16),0 18px 40px -18px rgba(0,0,0,.4)}
+html[data-theme=dark] .rail-win{box-shadow:0 0 0 .5px rgba(255,255,255,.08),0 18px 40px -18px rgba(0,0,0,.6)}
+.rail-top{height:44px;flex:none;display:grid;place-items:center;color:var(--dim)}
+.rail-top svg{width:16px;height:16px}
+.rail{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;padding:0 0 10px}
+.rtile{width:32px;height:32px;flex:none;display:grid;place-items:center;border-radius:8px;color:var(--dim);position:relative}
+.rtile svg{width:18px;height:18px}
+.rtile[data-gc]{background-color:var(--tint)}
+.rtile.plus{opacity:.75;color:var(--accent)}
+.rtile.plus svg{width:15px;height:15px}
+.rgroup{display:flex;flex-direction:column;align-items:center;gap:6px;width:40px;flex:none;padding:0;border-radius:10px;background:var(--tint)}
+.rgroup .rtile[data-gc]{background-color:transparent}
+
+/* 窄轨 A：现状——整块组色 + 白图标 */
+.rail-win[data-v=a] .rtile.sel{background-color:var(--bar,var(--accent));color:#fff;box-shadow:none}
+
+/* 窄轨 B：中性玻璃块 + 组色图标 + 组色细边 */
+.rail-win[data-v=b] .rtile.sel{
+  color:var(--bar,var(--accent));
+  background-image:
+    linear-gradient(286deg,var(--g-sheen1) 0%,var(--g-sheen2) 12%,var(--g-sheen3) 30%),
+    radial-gradient(38px 20px at 14% 4%,var(--g-sheen1),var(--g-sheen3) 70%),
+    linear-gradient(to bottom,var(--g-hi),var(--g-mid) 52%,var(--g-lo));
+  box-shadow:
+    inset 1px 1px 0 0 var(--g-edge-hi),
+    inset -1px -1px 0 0 var(--g-edge-lo),
+    inset 0 0 0 .5px var(--bar,var(--accent)),
+    0 0 0 .5px var(--g-rim-out),
+    var(--g-s1),var(--g-s2);
+}
+html[data-theme=dark] .rail-win[data-v=b] .rtile.sel{
+  box-shadow:
+    inset 0 0 0 1px var(--g-edge-hi),
+    inset 0 0 0 1.5px var(--g-edge-lo),
+    inset 0 0 0 .5px var(--bar,var(--accent)),
+    0 0 0 .5px var(--g-rim-out),
+    var(--g-s1),var(--g-s2);
+}
+
+/* 窄轨 C：轻磨砂块 + 组色图标 */
+.rail-win[data-v=c] .rtile.sel{
+  color:var(--bar,var(--accent));
+  background-color:var(--sel);
+  background-image:linear-gradient(to bottom,var(--frost),rgba(255,255,255,0) 72%);
+  box-shadow:
+    inset 0 .5px 0 var(--frost-edge),
+    inset 0 0 0 .5px var(--g-rim-out),
+    var(--g-s1);
+}
+
+/* 窄轨 D：组色玻璃块 + 白图标。32px 里半透明色压不住白图标，所以底色仍是整块组色，
+   只在上面盖玻璃的镜面与边料——比展开态更浓，白图标才读得清。 */
+.rail-win[data-v=d] .rtile.sel{
+  color:#fff;
+  background-color:var(--bar,var(--accent));
+  background-image:
+    linear-gradient(286deg,rgba(255,255,255,.55) 0%,rgba(255,255,255,.12) 12%,rgba(255,255,255,0) 30%),
+    radial-gradient(38px 20px at 14% 4%,rgba(255,255,255,.5),rgba(255,255,255,0) 70%),
+    linear-gradient(to bottom,rgba(255,255,255,.22),rgba(255,255,255,.02) 52%,rgba(0,0,0,.05));
+  box-shadow:
+    inset 1px 1px 0 0 var(--g-edge-hi),
+    inset -1px -1px 0 0 var(--g-edge-lo),
+    inset 0 0 0 .5px var(--bar,var(--accent)),
+    0 0 0 .5px var(--g-rim-out),
+    var(--g-s1),var(--g-s2);
+}
+html[data-theme=dark] .rail-win[data-v=d] .rtile.sel{
+  background-image:
+    linear-gradient(286deg,rgba(255,255,255,.34) 0%,rgba(255,255,255,.1) 12%,rgba(255,255,255,0) 30%),
+    radial-gradient(38px 20px at 14% 4%,rgba(255,255,255,.25),rgba(255,255,255,0) 70%),
+    linear-gradient(to bottom,rgba(255,255,255,.18),rgba(255,255,255,.02) 52%,rgba(0,0,0,.12));
+  box-shadow:
+    inset 0 0 0 1px var(--g-edge-hi),
+    inset 0 0 0 1.5px var(--g-edge-lo),
+    inset 0 0 0 .5px var(--bar,var(--accent)),
+    0 0 0 .5px var(--g-rim-out),
+    var(--g-s1),var(--g-s2);
+}
+
+/* ============ 说明 ============ */
+.notes{max-width:1240px;margin:28px auto 0;padding:16px 22px;border:.5px solid var(--line);border-radius:10px;background:rgba(255,255,255,.45)}
+html[data-theme=dark] .notes{background:rgba(255,255,255,.04)}
+.notes h3{margin:0 0 8px;font-size:12.5px;font-weight:650}
+.notes ul{margin:0;padding-left:18px;color:var(--dim);font-size:12px;line-height:1.8}
+.notes code{font:11.5px ui-monospace,SFMono-Regular,Menlo,monospace;padding:1px 4px;border-radius:4px;background:rgba(0,0,0,.06)}
+html[data-theme=dark] .notes code{background:rgba(255,255,255,.09)}
+.pick{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.pick span{font-size:11.5px;padding:2px 8px;border-radius:5px;border:.5px solid var(--line);color:var(--dim)}
+
+@media (max-width:1080px){
+  .grid{grid-template-columns:1fr}
+  .rail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .stage{height:430px}
+}
+</style>
+</head>
+<body>
+<header class="page-head">
+  <div class="eyebrow">Prototype · 侧栏选中标签</div>
+  <h1>选中标签的玻璃质感</h1>
+  <p class="lede">四版都只改「当前选中的那一行」，未选中的组色行、悬停行保持现状。玻璃全部用渐变与内阴影画，不在侧栏里叠第二层模糊；A 是现状，用来比对。</p>
+  <div class="ctl">
+    <div class="ctl-group">
+      <span class="ctl-label">明暗</span>
+      <div class="seg">
+        <button data-set="theme" data-val="light" class="on">亮色</button>
+        <button data-set="theme" data-val="dark">暗色</button>
+      </div>
+    </div>
+    <div class="ctl-group">
+      <span class="ctl-label">档位</span>
+      <div class="seg">
+        <button data-set="glass" data-val="regular" class="on">Regular</button>
+        <button data-set="glass" data-val="clear">Clear</button>
+      </div>
+    </div>
+    <div class="ctl-group">
+      <span class="ctl-label">壁纸</span>
+      <div class="seg">
+        <button data-set="wall" data-val="gray" class="on">浅灰</button>
+        <button data-set="wall" data-val="color">彩色</button>
+        <button data-set="wall" data-val="black">深色</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main class="grid">
+  <section class="card v-a">
+    <div class="card-head"><span class="badge">A</span><span class="vname">现状</span><span class="vdesc">组色底 + 左侧 2.5px 色条</span></div>
+    <div class="stage"><div class="win" data-v="a"><div class="side-slot"></div><div class="content-slot"></div></div></div>
+  </section>
+  <section class="card v-b">
+    <div class="card-head"><span class="badge">B</span><span class="vname">玻璃片</span><span class="vdesc">同工具栏组身：渐变面 + 边料 + 镜面</span></div>
+    <div class="stage"><div class="win" data-v="b"><div class="side-slot"></div><div class="content-slot"></div></div></div>
+  </section>
+  <section class="card v-c">
+    <div class="card-head"><span class="badge">C</span><span class="vname">轻磨砂</span><span class="vdesc">半透明白 + 顶缘高光，无镜面</span></div>
+    <div class="stage"><div class="win" data-v="c"><div class="side-slot"></div><div class="content-slot"></div></div></div>
+  </section>
+  <section class="card v-d">
+    <div class="card-head"><span class="badge">D</span><span class="vname">玻璃 + 组色内芯</span><span class="vdesc">组色透进玻璃 + 左侧色条</span></div>
+    <div class="stage"><div class="win" data-v="d"><div class="side-slot"></div><div class="content-slot"></div></div></div>
+  </section>
+</main>
+
+<section class="rail-sec">
+  <h2>窄轨（展开态收起后）</h2>
+  <p class="rail-lede">窄轨里选中块也是同一个语义：A 是整块组色反白；B / C 换成浅玻璃块 + 组色图标；D 保留整块组色、只盖玻璃的镜面与边料——32px 里白图标的对比度需要更浓的底。</p>
+  <div class="rail-grid">
+    <div class="rail-card">
+      <div class="card-head"><span class="badge">A</span><span class="vdesc">整块实色</span></div>
+      <div class="stage rail-stage"><div class="rail-win" data-v="a"></div></div>
+    </div>
+    <div class="rail-card">
+      <div class="card-head"><span class="badge">B</span><span class="vdesc">中性玻璃 + 组色图标</span></div>
+      <div class="stage rail-stage"><div class="rail-win" data-v="b"></div></div>
+    </div>
+    <div class="rail-card">
+      <div class="card-head"><span class="badge">C</span><span class="vdesc">轻磨砂 + 组色图标</span></div>
+      <div class="stage rail-stage"><div class="rail-win" data-v="c"></div></div>
+    </div>
+    <div class="rail-card">
+      <div class="card-head"><span class="badge">D</span><span class="vdesc">组色玻璃 + 白图标</span></div>
+      <div class="stage rail-stage"><div class="rail-win" data-v="d"></div></div>
+    </div>
+  </div>
+</section>
+
+<section class="notes">
+  <h3>口径与待拍板</h3>
+  <ul>
+    <li>只覆盖 <code>[data-skin="glass"]</code> 的选中态，原生 / Islands 三套皮肤不动；系统「减少透明度」沿用现有 <code>data-reduce-transparency</code> 退回实色。</li>
+    <li>不新增第二层 <code>backdrop-filter</code>：侧栏已有 <code>blur(42px)</code>，玻璃片只用 background 渐变 + inset 阴影画，和工具栏组身同一套。</li>
+    <li>组色标识必须留住：B / C 靠左侧色条 + 图标色，D 靠整片组色玻璃 + 左侧色条；窄轨 A 是整块实色，D 把它换成组色玻璃 + 白图标，组色语义不变。</li>
+    <li>需要实测：彩色 / 深色壁纸上的文字对比度、Reduce Transparency 回退、选中行内的 × 与组号键帽。</li>
+    <li>Clear + 彩色壁纸下 B / C 会明显变淡（切到 Clear、彩色壁纸可以看到），因为侧栏 chrome 降到 62%、壁纸直接透上来；若保留 Clear 档，选中态需要略加强，或继续靠左侧色条兜底。</li>
+    <li>推荐先看 B：与工具栏组身完全同语言，组色语义仍由左条承担；D 更像「有颜色的玻璃」，但文字对比度风险更高。已定 D，保留左侧色条；窄轨底色比展开态更浓，保证白图标的对比度。</li>
+  </ul>
+  <div class="pick"><span>已定：D（组色玻璃 + 左色条）</span><span>窄轨：组色玻璃 + 白图标，底面更浓</span><span>减少透明度退回实色</span></div>
+</section>
+
+<script>
+const IC = {
+  folder: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M2.4 4.4c0-.6.5-1.1 1.1-1.1h2.9l1.3 1.4h4.8c.6 0 1.1.5 1.1 1.1v6.1c0 .6-.5 1.1-1.1 1.1H3.5c-.6 0-1.1-.5-1.1-1.1V4.4Z"/></svg>',
+  doc: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M4.2 2.6h4.6l3 3v7.8H4.2V2.6Z"/><path d="M8.8 2.6v3h3"/></svg>',
+  disk: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><rect x="2.2" y="2.8" width="11.6" height="10.4" rx="2"/><path d="M5.1 2.8v3.1h5.6V2.8"/><circle cx="8" cy="10.4" r="1.7"/></svg>',
+  pin: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><path d="M6.3 2.4h3.4M8 2.4v4.8M8 7.2 5.5 9.5v1.6h5V9.5L8 7.2Z"/></svg>',
+  plus: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M8 3.1v9.8M3.1 8h9.8"/></svg>',
+  chev: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="m4.6 6.2 3.4 3.4 3.4-3.4"/></svg>',
+  collapse: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><rect x="2.4" y="3" width="11.2" height="10" rx="2"/><path d="M6.3 3v10"/></svg>',
+  stage: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"><path d="M3 4.2h10M3 8h10M3 11.8h10"/></svg>',
+  help: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="5.6"/><path d="M6.4 6.3a1.7 1.7 0 1 1 2.4 1.5c-.5.2-.8.6-.8 1.1v.2"/><circle cx="8" cy="11.4" r=".55" fill="currentColor" stroke="none"/></svg>',
+  gear: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><circle cx="8" cy="8" r="2.1"/><path d="M8 2.2v1.5M8 12.3v1.5M2.2 8h1.5M12.3 8h1.5M3.9 3.9l1.1 1.1M11 11l1.1 1.1M12.1 3.9 11 5M5 11l-1.1 1.1"/></svg>'
+};
+
+function row(o) {
+  const gc = o.gc ? ' data-gc="' + o.gc + '"' : '';
+  const cls = 'row' + (o.sel ? ' sel' : '') + (o.hover ? ' hover' : '');
+  return '<div class="' + cls + '"' + gc + '>' +
+    '<span class="ic">' + IC[o.icon] + '</span>' +
+    '<span class="nm">' + o.name + '</span>' +
+    (o.attn ? '<span class="attn"></span>' : '') +
+    (o.pinned ? '<span class="pin">' + IC.pin + '</span>' : '') +
+    (o.kbd ? '<span class="kbd">' + o.kbd + '</span>' : '') +
+    '</div>';
+}
+function zone(rows) { return '<div class="zone">' + rows.map(row).join('') + '</div>'; }
+
+function sidebarHTML() {
+  return '<div class="side">' +
+    '<div class="lights"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="app">Bay</span><span class="collapse">' + IC.collapse + '</span></div>' +
+    '<div class="wsrow"><span class="wsdot"></span><span class="wsname">个人</span><span class="wschev">' + IC.chev + '</span></div>' +
+    '<div class="scroll">' +
+      zone([{ gc: 'blue', name: '项目', icon: 'folder', sel: true, pinned: true, kbd: '⌘1' }, { gc: 'blue', name: '设计稿', icon: 'folder' }]) +
+      zone([{ gc: 'purple', name: '素材库', icon: 'folder', pinned: true }, { gc: 'purple', name: '字体', icon: 'folder' }]) +
+      zone([{ name: '外置盘', icon: 'disk', pinned: true }]) +
+      zone([{ gc: 'green', name: '下载', icon: 'folder', pinned: true, attn: true }, { gc: 'green', name: 'README.md', icon: 'doc' }]) +
+      '<button class="page-add"><span class="ic">' + IC.plus + '</span><span class="nm">新建面板区</span><span class="kbd">⌘T</span></button>' +
+    '</div>' +
+    '<div class="side-foot"><span class="foot-item"><span class="ic">' + IC.stage + '</span><span>暂存区</span><span class="count">2</span><span class="chev">' + IC.chev + '</span></span>' +
+      '<span class="foot-ics"><span class="fic">' + IC.help + '</span><span class="fic">' + IC.gear + '</span></span></div>' +
+    '</div>';
+}
+
+function contentHTML() {
+  const files = [
+    ['文档', 'folder', '今天 14:28', '—'],
+    ['图片', 'folder', '今天 11:02', '1.2 GB'],
+    ['音频', 'folder', '昨天 18:40', '86 MB'],
+    ['视频', 'folder', '昨天 09:15', '540 MB'],
+    ['归档', 'doc', '12月 03日', '—']
+  ];
+  return '<div class="content">' +
+    '<div class="tbar">' +
+      '<div class="tg"><span class="ic">' + IC.folder + '</span><span>文件</span></div>' +
+      '<div class="tg"><span class="ic">' + IC.disk + '</span><span>显示</span></div>' +
+      '<span class="tbar-right">' + IC.help + '</span>' +
+    '</div>' +
+    '<div class="pane">' +
+      '<div class="fhead"><span class="fn">名称</span><span class="fd">修改日期</span><span class="fs">大小</span></div>' +
+      files.map(function (f) {
+        return '<div class="frow"><span class="ic">' + IC[f[1]] + '</span><span class="fn">' + f[0] + '</span><span class="fd">' + f[2] + '</span><span class="fs">' + f[3] + '</span></div>';
+      }).join('') +
+    '</div>' +
+    '</div>';
+}
+
+document.querySelectorAll('.win').forEach(function (win) {
+  win.querySelector('.side-slot').outerHTML = sidebarHTML();
+  win.querySelector('.content-slot').outerHTML = contentHTML();
+});
+
+function railHTML(v) {
+  return '<div class="rail-top">' + IC.collapse + '</div>' +
+    '<div class="rail">' +
+      '<div class="rtile" data-gc="purple">' + IC.folder + '</div>' +
+      '<div class="rgroup" data-gc="blue">' +
+        '<div class="rtile sel" data-gc="blue">' + IC.folder + '</div>' +
+        '<div class="rtile" data-gc="blue">' + IC.doc + '</div>' +
+      '</div>' +
+      '<div class="rtile" data-gc="green">' + IC.folder + '</div>' +
+      '<div class="rtile plus">' + IC.plus + '</div>' +
+    '</div>';
+}
+document.querySelectorAll('.rail-win').forEach(function (el) {
+  el.innerHTML = railHTML(el.dataset.v);
+});
+
+document.querySelectorAll('[data-set]').forEach(function (btn) {
+  btn.addEventListener('click', function () {
+    const key = btn.dataset.set;
+    document.documentElement.dataset[key] = btn.dataset.val;
+    document.querySelectorAll('[data-set="' + key + '"]').forEach(function (b) {
+      b.classList.toggle('on', b === btn);
+    });
+  });
+});
+</script>
+</body>
+</html>
