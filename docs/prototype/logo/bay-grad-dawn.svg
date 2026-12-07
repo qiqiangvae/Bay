@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <clipPath id="sq"><path d="M300 100H724C834.5 100 924 189.5 924 300V724C924 834.5 834.5 924 724 924H300C189.5 924 100 834.5 100 724V300C100 189.5 189.5 100 300 100Z"/></clipPath>
+    <clipPath id="win"><rect x="260" y="260" width="504" height="504" rx="96"/></clipPath>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#2A4A86"/>
+      <stop offset="0.48" stop-color="#0F6F6B"/>
+      <stop offset="1" stop-color="#0A4A44"/>
+    </linearGradient>
+    <linearGradient id="frame" x1="0" y1="0" x2="0.85" y2="1">
+      <stop offset="0" stop-color="#FFF9EC"/>
+      <stop offset="1" stop-color="#FFD79A"/>
+    </linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFE7BE"/>
+      <stop offset="0.55" stop-color="#FFC48E"/>
+      <stop offset="1" stop-color="#FF9E70"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0" stop-color="#FFD75E" stop-opacity="0.5"/>
+      <stop offset="1" stop-color="#FFD75E" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="sun" cx="0.42" cy="0.4" r="0.66">
+      <stop offset="0" stop-color="#FFF6CF"/>
+      <stop offset="0.58" stop-color="#FFD75E"/>
+      <stop offset="1" stop-color="#FF9F5A"/>
+    </radialGradient>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#35C5AF"/>
+      <stop offset="1" stop-color="#0A5A53"/>
+    </linearGradient>
+  </defs>
+  <g clip-path="url(#sq)">
+    <rect width="1024" height="1024" fill="url(#bg)"/>
+    <rect x="260" y="260" width="504" height="504" rx="96" fill="none" stroke="url(#frame)" stroke-width="64"/>
+    <g clip-path="url(#win)">
+      <rect x="260" y="260" width="504" height="504" fill="url(#sky)"/>
+      <circle cx="512" cy="470" r="190" fill="url(#glow)"/>
+      <circle cx="512" cy="470" r="72" fill="url(#sun)"/>
+      <rect x="260" y="600" width="504" height="164" fill="url(#sea)"/>
+      <rect x="260" y="600" width="504" height="10" fill="#FFF8EC" opacity="0.75"/>
+    </g>
+  </g>
+</svg>

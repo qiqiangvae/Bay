@@ -409,31 +409,21 @@ describe('state.json', () => {
     expect((state.serializeState() as Record<string, unknown>).searchIgnore).toBe('*.log\nBUILD/');
   });
 
-  it('reads the icon style, falling back to the default', () => {
-    const base = {
-      version: 1,
-      workspaces: [{ id: 'ws_icon', name: '图标', color: 'blue', focused: 'p1', prevFocus: 'p1', pages: [pages[0]] }],
-    };
-    expect(restore({ ...base, icon: 'leaf' })).toBe(true);
-    expect(state.store.icon).toBe('leaf');
-    // 老文件没有这个字段、或者写了不认识的样式，都回到默认
-    expect(restore({ ...base, icon: 'nope' })).toBe(true);
-    expect(state.store.icon).toBe('bay');
-  });
-
-  it('reads the icon palette, falling back to paper', () => {
+  it('reads the icon palette, falling back to the default', () => {
     const base = {
       version: 1,
       workspaces: [{ id: 'ws_palette', name: '配色', color: 'blue', focused: 'p1', prevFocus: 'p1', pages: [pages[0]] }],
     };
-    expect(restore({ ...base, iconPalette: 'peach' })).toBe(true);
-    expect(state.store.iconPalette).toBe('peach');
-    expect((state.serializeState() as Record<string, unknown>).iconPalette).toBe('peach');
-    // 没写这个字段、或者写了不认识的值，都回到默认的纸白
+    expect(restore({ ...base, iconPalette: 'graphite' })).toBe(true);
+    expect(state.store.iconPalette).toBe('graphite');
+    expect((state.serializeState() as Record<string, unknown>).iconPalette).toBe('graphite');
+    // 没写这个字段、旧版本的五档配色、或者写了不认识的值，都回到默认的「新的」
     expect(restore({ ...base })).toBe(true);
-    expect(state.store.iconPalette).toBe('paper');
+    expect(state.store.iconPalette).toBe('new');
+    expect(restore({ ...base, iconPalette: 'peach' })).toBe(true);
+    expect(state.store.iconPalette).toBe('new');
     expect(restore({ ...base, iconPalette: 'nope' })).toBe(true);
-    expect(state.store.iconPalette).toBe('paper');
+    expect(state.store.iconPalette).toBe('new');
   });
 });
 

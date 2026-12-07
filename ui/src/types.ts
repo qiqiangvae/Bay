@@ -27,10 +27,8 @@ export type Skin = 'native' | 'glass' | 'islands';
 export type GlassTier = 'regular' | 'clear';
 /** 演示模式的纸面档位：四档，亮暗两套各有一套底色与名字（色值在样式表的 --demo-bg-*，名字在 appearance.ts）。 */
 export type DemoBg = 'paper' | 'warm' | 'mist' | 'graphite';
-/** 应用图标：只改运行中的 Dock，Finder 里那一个是安装包自带的。 */
-export type AppIconStyle = 'bay' | 'blinds' | 'leaf' | 'cove';
-/** 应用图标的配色：只换底色，跟形状正交；graphite 就是原来那套石墨。 */
-export type AppIconPalette = 'graphite' | 'paper' | 'peach' | 'mint' | 'teal';
+/** 应用图标：一款「窗外海」，三档渐变配色。只改运行中的 Dock，Finder 里那一个是安装包自带的。 */
+export type AppIconPalette = 'new' | 'graphite' | 'paper';
 /** 文件类型图标来源：内置手绘那套，或两个开源主题。 */
 export type FileIconTheme = 'bay' | 'material' | 'catppuccin';
 /** 界面操作图标：原来的手绘线条，或按角色上色的 Lucide 轮廓。 */
