@@ -166,6 +166,44 @@ const en: Record<string, string | [string, string]> = {
   '靠右': 'Right',
   '靠上': 'Top',
   '靠下': 'Bottom',
+  // 工具栏布局编辑
+  '工具栏': 'Toolbar',
+  '工具栏按钮': 'Toolbar Buttons',
+  '选择哪些工具出现在窗口工具栏上、按什么顺序；右键工具栏也能打开。':
+    'Choose which tools appear in the window toolbar and in what order; you can also right-click the toolbar.',
+  '编辑…': 'Edit…',
+  '编辑工具栏…': 'Edit Toolbar…',
+  '编辑工具栏': 'Edit Toolbar',
+  '直接拖动预览里的图标': 'Drag the icons in the preview',
+  '恢复本页默认': 'Reset This Page',
+  '恢复这些页默认': 'Reset These Pages',
+  '正在编辑：{page}': 'Editing: {page}',
+  '拖动图标换位 · 拖动左侧握把换组序': 'Drag icons to reorder · drag the left grip to move a group',
+  '已收起': 'Collapsed',
+  '把图标拖到虚线框里收起 · 点一下放回 · 窄窗时真实工具栏会自动收起一部分':
+    'Drag an icon into the dashed box to collapse it · click to restore · the real toolbar auto-collapses some items when narrow',
+  '拖到这里收起': 'Drag here to collapse',
+  '全部工具都在栏上': 'Every tool is on the bar',
+  '这一页还没有工具：从下面放回一项': 'No tools on this page: restore one from below',
+  '拖动左侧握把换组序': 'Drag the left grip to reorder groups',
+  '面板工具已全部收起 · 编辑': 'All panel tools are collapsed · Edit',
+  // 页面名与组名
+  '目录页': 'Folder Page',
+  '编辑页': 'Editor Page',
+  '便签页': 'Scratch Page',
+  '其他页': 'Other Pages',
+  'Agent 页': 'Agent Page',
+  '结果页': 'Result Page',
+  '会话页': 'Sessions Page',
+  '搬运': 'Move',
+  '切分': 'Split',
+  '查看': 'View',
+  '格式': 'Format',
+  '对话': 'Chat',
+  // 工具栏项：动作表里没单独翻过的那几枚
+  '向右分栏': 'Split Right',
+  '向下分栏': 'Split Down',
+  '刷新对话': 'Refresh Chat',
 };
 
 export default en;

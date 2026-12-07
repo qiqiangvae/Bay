@@ -795,3 +795,29 @@ describe('演示字号', () => {
     expect(state.store.visited).toEqual([{ path: '/Users/test/A', hits: 3, at: 2 }]);
   });
 });
+
+describe('工具栏偏好', () => {
+  it('差量随偏好写回；读回时丢未知 id，跨页项整份丢掉', () => {
+    const ok = state.restorePrefs({
+      version: 1,
+      toolbar: {
+        dir: {
+          groups: ['view', 'file'],
+          order: { view: ['inspector', 'refresh'], file: ['copyPath', 'ghost'] },
+          hidden: ['refresh', 'ghost'],
+        },
+        editor: { hidden: ['newFolder'] },
+      },
+    });
+    expect(ok).toBe(true);
+    expect(state.store.toolbar.dir?.groups).toEqual(['view', 'file']);
+    expect(state.store.toolbar.dir?.order?.view).toEqual(['inspector', 'refresh']);
+    expect(state.store.toolbar.dir?.order?.file).toEqual(['copyPath']);
+    expect(state.store.toolbar.dir?.hidden).toEqual(['refresh']);
+    // 编辑页没有 newFolder：整份差量丢掉。
+    expect(state.store.toolbar.editor).toBeUndefined();
+    const prefs = state.serializeState() as Record<string, unknown>;
+    expect(prefs.toolbar).toEqual(state.store.toolbar);
+    state.store.toolbar = {};
+  });
+});

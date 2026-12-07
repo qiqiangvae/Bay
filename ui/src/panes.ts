@@ -573,4 +573,61 @@ export function paintToolbar(
   if (html === lastToolbarHTML && el.childElementCount > 0) return;
   lastToolbarHTML = html;
   el.innerHTML = html;
+  collapseToolbar(el);
+}
+
+/**
+ * 窄窗让位：先全部放出来，量工具栏这条自己装不装得下；装不下就按 data-retire 从低到高逐项收起。
+ * 一项都不剩的组连胶囊一起收掉。右端便签 / Agent / 搜索与收起态的展开键没有 data-retire，永远不退。
+ *
+ * 旧版是一组写死的 container query 阈值，量着默认按钮定的；工具栏可编辑之后按钮集变了，
+ * 阈值必然对不上，所以改成运行时量宽（窗口 / 侧栏 / 图标主题变化都走同一个入口）。
+ */
+export function collapseToolbar(el: HTMLElement): void {
+  // 上下栏藏起来时工具栏不排版，量出来全是 0；等它重新可见，ResizeObserver 会再叫一次。
+  if (!el.clientWidth) return;
+  el.querySelectorAll<HTMLElement>('[data-retire]').forEach((node) => {
+    node.style.display = '';
+  });
+  el.querySelectorAll<HTMLElement>('.tg[data-g]').forEach((node) => {
+    node.style.display = '';
+  });
+
+  const levels = [
+    ...new Set(
+      [...el.querySelectorAll<HTMLElement>('[data-retire]')]
+        .map((node) => Number(node.dataset.retire) || 0)
+        .filter((level) => level > 0),
+    ),
+  ].sort((a, b) => a - b);
+
+  const fits = () => el.scrollWidth <= el.clientWidth + 1;
+  for (const level of levels) {
+    if (fits()) break;
+    el.querySelectorAll<HTMLElement>(`[data-retire="${level}"]`).forEach((node) => {
+      node.style.display = 'none';
+    });
+    // 组里的项全被收起时，胶囊本身也不占位
+    el.querySelectorAll<HTMLElement>('.tg[data-g]').forEach((group) => {
+      const visible = [...group.querySelectorAll<HTMLElement>('[data-item]')].some(
+        (node) => node.style.display !== 'none',
+      );
+      group.style.display = visible ? '' : 'none';
+    });
+  }
+}
+
+let collapseFrame = 0;
+
+/** 窗口 / 侧栏 / 图标主题改变工具栏宽度时重新让位；一帧只量一次。 */
+export function wireToolbarCollapse(): void {
+  const el = document.getElementById('wtoolbar');
+  if (!el || typeof ResizeObserver === 'undefined') return;
+  new ResizeObserver(() => {
+    if (collapseFrame) return;
+    collapseFrame = requestAnimationFrame(() => {
+      collapseFrame = 0;
+      collapseToolbar(el);
+    });
+  }).observe(el);
 }
