@@ -1,0 +1,460 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 新建面板动效（PROTOTYPE）</title>
+<!--
+  原型：在面板区里新建一块面板时的入场动效。三种候选，顶部切换，可慢放细看。
+
+  A · 缩放淡入     新面板直接落在最终位置，只做 0.94 → 1 的缩放 + 淡入；邻面板不动。
+  B · 推开展开     新面板所在的格子从 0 撑到最终比例，邻面板连续让位；内容只淡入。
+  C · 展开 × 缩放  在 B 的让位基础上，内容再从缝边 0.965 → 1 放大，展开更有层次。（当前推荐）
+
+  实现要点（评审通过后照着落）：
+  - 只在「新建」这一帧挂动画类：renderPanes 记住上一次渲染的 pageId 集合，
+    同一面板区里新出现的 id 才拿 .fresh；每次重建 innerHTML 不会重播。
+  - 分栏出来的新面板永远是 b（右侧 / 下方）：它所在的 .split 挂 .opening，
+    新格子从 flex-grow 0 撑到比例、邻格子同时从 1 收到剩余比例（两数和恒为 1，否则会漏空白）；
+    新面板的 .pane 拿 data-from=left|top，缩放原点落在缝上。
+  - 时长与缓动复用 style.css 的 --ease；prefers-reduced-motion 下全部关闭。
+  - 新建面板区（⌘T）是整块替换，没有邻面板可让位，只做整块的轻缩放淡入（底部按钮可看）。
+-->
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;display:flex;flex-direction:column;overflow:hidden;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  -webkit-font-smoothing:antialiased;
+  background:#ececee;color:#1d1d1f;
+  --ease:cubic-bezier(0.2,0.9,0.3,1); --open:260ms; --content:210ms; --speed:1;
+}
+@media (prefers-color-scheme: dark){ body{background:#171718;color:#e9e9ec} }
+
+/* ============ 控制条（不属于 app） ============ */
+.pbar{flex:none;display:flex;align-items:center;gap:14px;padding:10px 16px;background:#fff;border-bottom:.5px solid rgba(0,0,0,.1);flex-wrap:wrap}
+body[data-theme=dark] .pbar{background:#232325;border-color:rgba(255,255,255,.1)}
+@media (prefers-color-scheme: dark){ .pbar{background:#232325;border-color:rgba(255,255,255,.1)} }
+.ptitle{font-size:13px;font-weight:600;letter-spacing:.2px;display:flex;align-items:baseline;gap:8px}
+.ptitle span{font-size:10px;font-weight:600;letter-spacing:.6px;color:#fff;background:#1f8f81;border-radius:4px;padding:1px 5px}
+.pspacer{margin-left:auto}
+.vs{display:flex;gap:1px;padding:2px;border-radius:8px;background:rgba(0,0,0,.055)}
+.vs button{height:26px;padding:0 11px;border:0;border-radius:6px;background:transparent;color:#6e6e73;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
+.vs button:hover{color:#1d1d1f}
+.vs button.on{background:#fff;color:#1d1d1f;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.14)}
+body[data-theme=dark] .vs{background:rgba(255,255,255,.08)}
+body[data-theme=dark] .vs button{color:#9b9ba1}
+body[data-theme=dark] .vs button.on{background:#3a3a3d;color:#fff}
+@media (prefers-color-scheme: dark){
+  .vs{background:rgba(255,255,255,.08)} .vs button{color:#9b9ba1}
+  .vs button.on{background:#3a3a3d;color:#fff}
+}
+.pbtn{height:26px;padding:0 11px;display:inline-flex;align-items:center;gap:6px;border:.5px solid rgba(0,0,0,.14);border-radius:7px;background:#fff;color:#1d1d1f;font:inherit;font-size:12px;cursor:pointer}
+.pbtn:hover{background:rgba(0,0,0,.045)}
+.pbtn.ghost{border-color:transparent;background:transparent;color:#6e6e73}
+.pbtn kbd{font:inherit;font-size:10.5px;color:#6e6e73;padding:0 4px;border-radius:4px;border:.5px solid rgba(0,0,0,.14)}
+body[data-theme=dark] .pbtn{background:#2c2c2e;color:#e9e9ec;border-color:rgba(255,255,255,.16)}
+body[data-theme=dark] .pbtn kbd,body[data-theme=dark] .pbtn.ghost{color:#9b9ba1}
+body[data-theme=dark] .pbtn kbd{border-color:rgba(255,255,255,.16)}
+@media (prefers-color-scheme: dark){
+  .pbtn{background:#2c2c2e;color:#e9e9ec;border-color:rgba(255,255,255,.16)}
+  .pbtn kbd,.pbtn.ghost{color:#9b9ba1} .pbtn kbd{border-color:rgba(255,255,255,.16)}
+}
+.slow{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#6e6e73;cursor:pointer;user-select:none}
+.slow input{accent-color:#1f8f81}
+body[data-theme=dark] .slow{color:#9b9ba1}
+.pnote{flex-basis:100%;display:flex;gap:18px;flex-wrap:wrap;font-size:11.5px;line-height:1.5;color:#6e6e73}
+.pnote b{font-weight:600;color:#1d1d1f}
+body[data-theme=dark] .pnote{color:#9b9ba1}
+body[data-theme=dark] .pnote b{color:#e9e9ec}
+@media (prefers-color-scheme: dark){
+  .pnote{color:#9b9ba1} .pnote b{color:#e9e9ec}
+}
+
+/* ============ 舞台与窗口 ============ */
+.desk{flex:1;min-height:0;display:grid;place-items:center;padding:18px;
+  background:radial-gradient(1100px 640px at 30% 6%,#f2f2f4 0%,transparent 60%),linear-gradient(168deg,#ececee 0%,#e3e3e6 52%,#d9d9dd 100%)}
+@media (prefers-color-scheme: dark){ .desk{background:radial-gradient(1100px 640px at 30% 6%,#2c2d31 0%,transparent 60%),linear-gradient(168deg,#232427 0%,#1a1b1e 52%,#141517 100%)} }
+.win{position:relative;display:flex;width:min(1180px,100%);height:min(680px,100%);overflow:hidden;
+  border-radius:10px;background:#f6f6f7;box-shadow:0 30px 80px -24px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.18)}
+body[data-theme=dark] .win{background:#242426;box-shadow:0 30px 80px -24px rgba(0,0,0,.8),0 0 0 .5px rgba(255,255,255,.14)}
+@media (prefers-color-scheme: dark){ .win{background:#242426;box-shadow:0 30px 80px -24px rgba(0,0,0,.8),0 0 0 .5px rgba(255,255,255,.14)} }
+
+/* 令牌：与 ui/src/style.css 同源 */
+.win,.pane{
+  --bg:#f6f6f7; --sidebar:#eeeef0; --list:#fff; --bg-head:#ececee;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09); --hover:rgba(0,0,0,.045);
+  --accent:#1f8f81; --accent-sel:#17786c; --accent-soft:rgba(31,143,129,.12);
+  --veil:rgba(0,0,0,.055); --chip:rgba(0,0,0,.055);
+  --band-h:48px; --status-h:22px; --row-h:28px; --list-fs:12.5px;
+  --cols:minmax(170px,1fr) 128px 76px 96px;
+}
+body[data-theme=dark] .win,body[data-theme=dark] .pane{
+  --bg:#242426; --sidebar:#262628; --list:#1f1f21; --bg-head:#2c2c2e;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1); --hover:rgba(255,255,255,.06);
+  --accent:#3fb6a8; --accent-sel:#17786c; --accent-soft:rgba(63,182,168,.16);
+  --veil:rgba(0,0,0,.2); --chip:rgba(255,255,255,.09);
+}
+@media (prefers-color-scheme: dark){
+  .win,.pane{--bg:#242426; --sidebar:#262628; --list:#1f1f21; --bg-head:#2c2c2e;
+    --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1); --hover:rgba(255,255,255,.06);
+    --accent:#3fb6a8; --accent-sel:#17786c; --accent-soft:rgba(63,182,168,.16);
+    --veil:rgba(0,0,0,.2); --chip:rgba(255,255,255,.09)}
+}
+
+/* ---------- 侧栏 ---------- */
+.sidebar{width:236px;flex:none;display:flex;flex-direction:column;min-width:0;background:var(--sidebar)}
+.sb-top{flex:none;padding:0 12px 8px}
+.lights{height:var(--band-h);display:flex;align-items:center;gap:8px;padding-left:12px}
+.lights i{width:12px;height:12px;border-radius:50%;display:block;flex:none}
+.lights .red{background:#ff5f57}.lights .yellow{background:#febc2e}.lights .green{background:#28c840}
+.app-name{margin-left:4px;font-size:12px;font-weight:600;letter-spacing:.2px;opacity:.7}
+.sb-toggle{margin-left:auto;width:28px;height:26px;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);padding:0;cursor:default}
+.sb-toggle svg{width:20px;height:20px}
+.wsrow{display:flex;align-items:center;gap:8px;height:32px;padding:0 8px;border-radius:8px;font-size:14px;font-weight:600}
+.wsrow .dots{display:flex;gap:6px;margin-right:2px}
+.wsrow .dots i{width:9px;height:9px;border-radius:50%;display:block;background:#0a84ff;opacity:.45}
+.wsrow .dots i.on{opacity:1;box-shadow:0 0 0 3px rgba(10,132,255,.16)}
+.wsrow .chev{margin-left:auto;color:var(--dim);font-size:11px}
+.sb-scroll{flex:1;overflow:hidden;padding:0 10px 10px}
+.sec{display:flex;align-items:center;height:26px;margin:10px 0 2px;padding:0 10px;font-size:10.5px;font-weight:600;letter-spacing:.4px;color:var(--dim)}
+.tab{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border-radius:8px;font-size:13px;color:var(--text);opacity:.82}
+.tab .fic{width:16px;height:16px;flex:none;color:var(--dim)}
+.tab .nm{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.tab .k{font-size:10.5px;color:var(--dim)}
+.tab.on{background:var(--hover);opacity:1}
+.tab.add{margin-top:12px;color:var(--accent);opacity:.9}
+
+/* ---------- 主区 ---------- */
+.main{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg)}
+.wtoolbar{flex:none;height:var(--band-h);display:flex;align-items:center;gap:12px;padding:0 14px;border-bottom:.5px solid var(--line);background:var(--bg)}
+.tg{display:flex;align-items:center;gap:2px;flex:none;padding:4px;border-radius:999px;box-shadow:inset 0 0 0 .5px var(--line)}
+.wt{width:32px;height:34px;flex:none;display:grid;place-items:center;border:0;border-radius:999px;background:transparent;color:var(--text);opacity:.9;padding:0;cursor:default}
+.wt:hover{background:var(--hover);opacity:1}
+.wt .g{width:22px;height:22px}
+.wt.chev{display:flex;align-items:center;justify-content:center;gap:1px;width:auto;padding:0 6px}
+.wt.chev .g:last-child{width:12px;height:12px;opacity:.65}
+.tb-right{margin-left:auto;display:flex;align-items:center;gap:12px}
+.tbsearch{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:13px;padding:0 8px}
+.tbsearch .g{width:17px;height:17px}
+.tbsearch kbd{font:inherit;font-size:11px;padding:0 5px;border-radius:4px;border:.5px solid var(--line);color:var(--dim)}
+svg.g{fill:none;stroke:currentColor;stroke-width:1.1;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---------- 面板区 ---------- */
+.panes{flex:1;min-height:0;display:flex;background:var(--bg)}
+.pane{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;position:relative;isolation:isolate;background:var(--list);overflow:hidden}
+.pane:not(.focused)::before{content:'';position:absolute;inset:0;z-index:5;pointer-events:none;background:var(--veil)}
+.split .pane.focused::after{content:'';position:absolute;left:0;right:0;bottom:0;height:2px;z-index:6;pointer-events:none;background:var(--accent)}
+.split{display:flex;flex:1;min-width:0;min-height:0}
+.split.h{flex-direction:row}.split.v{flex-direction:column}
+.cell{display:flex;min-width:0;min-height:0}
+.split>.grip{flex:none;position:relative;z-index:2;background:transparent}
+.split.h>.grip{width:0}.split.v>.grip{height:0}
+.split>.grip::after{content:'';position:absolute;background:rgba(0,0,0,.12)}
+.split.h>.grip::after{top:0;bottom:0;left:-.5px;width:1px}
+.split.v>.grip::after{left:0;right:0;top:-.5px;height:1px}
+body[data-theme=dark] .split>.grip::after{background:rgba(255,255,255,.13)}
+@media (prefers-color-scheme: dark){ .split>.grip::after{background:rgba(255,255,255,.13)} }
+
+.pathbar{height:33px;flex:none;display:flex;align-items:center;gap:3px;padding:0 8px;border-bottom:.5px solid var(--line);background:var(--bg-head)}
+.navbtn{width:26px;height:26px;flex:none;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:var(--dim);padding:0;cursor:default}
+.navbtn:disabled{opacity:.35}
+.navbtn .g{width:15px;height:15px}
+.crumbs{flex:1;min-width:0;display:flex;align-items:center;gap:2px;font-size:12.5px;color:var(--dim);overflow:hidden;white-space:nowrap;padding:0 4px}
+.crumbs .sep{opacity:.55;padding:0 1px}
+.crumbs .cur{color:var(--text);font-weight:600}
+.pbrest{display:flex;align-items:center;gap:2px;flex:none}
+.pb-btn{width:26px;height:26px;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:var(--dim);padding:0;cursor:default}
+.pb-btn .g{width:15px;height:15px}
+
+.list{flex:1;overflow:hidden;position:relative;font-size:var(--list-fs);font-weight:500}
+.head{position:sticky;top:0;z-index:2;display:grid;grid-template-columns:var(--cols);height:24px;align-items:center;padding-right:10px;background:var(--bg-head);border-bottom:.5px solid var(--line);color:var(--dim);font-size:11.5px}
+.head>div,.row>div{padding-left:8px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.head>div:nth-child(n+2),.row>div:nth-child(n+2){font-variant-numeric:tabular-nums}
+.rows{position:relative}
+.row{position:absolute;left:0;right:0;display:grid;grid-template-columns:var(--cols);height:var(--row-h);align-items:center;padding-right:10px}
+.row .c-name{display:flex;align-items:center;gap:6px;padding-left:6px}
+.row .fic{width:16px;height:16px;flex:none;color:var(--dim)}
+.row .fic.file{color:#8e8e93}
+.row:nth-child(odd){background:rgba(0,0,0,.032)}
+body[data-theme=dark] .row:nth-child(odd){background:rgba(255,255,255,.03)}
+@media (prefers-color-scheme: dark){ .row:nth-child(odd){background:rgba(255,255,255,.03)} }
+
+.status{height:var(--status-h);flex:none;display:flex;align-items:center;gap:10px;padding:0 10px;border-top:.5px solid var(--line);font-size:11px;color:var(--dim);background:var(--bg)}
+.status .right{margin-left:auto;display:flex;gap:10px}
+
+/* ============ 三种动效 ============ */
+/* B / C：新面板所在的格子从 0 撑到最终比例，邻格子同时从 1 收到剩余比例——
+   两条 flex-grow 的和恒为 1，否则时刻 t 的格子加起来不足整行，右边会漏一条空白。
+   横分栏横着长、竖分栏竖着长，同一组关键帧就够。 */
+@keyframes cellGrow{from{flex-grow:var(--from)}to{flex-grow:var(--grow)}}
+body[data-v=B] .split.opening>.cell,body[data-v=C] .split.opening>.cell{
+  animation:cellGrow calc(var(--open) * var(--speed)) var(--ease) both;
+}
+/* A：新面板固定占最终位置，只做缩放淡入 */
+@keyframes paneZoom{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
+/* C：展开的同时内容从缝边轻放大 */
+@keyframes paneZoomSoft{from{opacity:0;transform:scale(.965)}to{opacity:1;transform:none}}
+/* B：内容只淡入，形体完全交给格子撑开 */
+@keyframes paneFade{from{opacity:0}to{opacity:1}}
+@keyframes areaIn{from{opacity:0;transform:scale(.975)}to{opacity:1;transform:none}}
+
+.pane.fresh[data-from=left]{transform-origin:0 50%}
+.pane.fresh[data-from=top]{transform-origin:50% 0}
+body[data-v=A] .pane.fresh{animation:paneZoom calc(var(--content) * var(--speed)) var(--ease)}
+body[data-v=B] .pane.fresh{animation:paneFade calc(var(--content) * var(--speed)) var(--ease)}
+body[data-v=C] .pane.fresh{animation:paneZoomSoft calc(var(--content) * var(--speed)) var(--ease)}
+/* 新建面板区：整块替换，没有邻面板，只做整块的轻缩放淡入 */
+.pane.fresh.area{animation:areaIn calc(var(--content) * var(--speed)) var(--ease);transform-origin:50% 50%}
+
+@media (prefers-reduced-motion: reduce){
+  .split.opening>.cell,.pane.fresh,.pane.fresh.area{animation:none !important}
+}
+</style>
+</head>
+<body data-v="C">
+<div class="pbar">
+  <div class="ptitle">Bay · 新建面板动效 <span>PROTOTYPE</span></div>
+  <div class="vs" role="tablist" aria-label="动效方案">
+    <button data-v="A">A · 缩放淡入</button>
+    <button data-v="B">B · 推开展开</button>
+    <button data-v="C" class="on">C · 展开 × 缩放</button>
+  </div>
+  <div class="vs" id="durs" role="tablist" aria-label="时长">
+    <button data-dur="160">160ms · 现有令牌</button>
+    <button data-dur="260" class="on">260ms · 更舒展</button>
+  </div>
+  <label class="slow"><input type="checkbox" id="slow">慢放 0.3×</label>
+  <div class="pspacer"></div>
+  <button class="pbtn" data-do="row">向右分栏 <kbd>⌘D</kbd></button>
+  <button class="pbtn" data-do="col">向下分栏 <kbd>⌘⇧D</kbd></button>
+  <button class="pbtn" data-do="area">新建面板区 <kbd>⌘T</kbd></button>
+  <button class="pbtn ghost" data-do="reset">重置</button>
+  <div class="pnote">
+    <span id="vdesc"></span>
+    <span>缓动 <b>cubic-bezier(0.2, 0.9, 0.3, 1)</b>（与全应用同一份） · 时长两档可切 · 打开「慢放」可拉到 0.3× 细看</span>
+  </div>
+</div>
+
+<div class="desk">
+  <div class="win">
+    <aside class="sidebar">
+      <div class="sb-top">
+        <div class="lights"><i class="red"></i><i class="yellow"></i><i class="green"></i><span class="app-name">Bay</span><button class="sb-toggle"><svg class="g" viewBox="0 0 16 16"><path d="M1.9 3.9h9.7"/><path d="M1.9 8h6.8"/><path d="M1.9 12.1h9.7"/><path d="M13.8 4.1 10.9 8l2.9 3.9"/></svg></button></div>
+        <div class="wsrow">
+          <div class="dots"><i class="on"></i><i></i><i></i></div>
+          <span>工作区</span>
+          <span class="chev">▾</span>
+        </div>
+      </div>
+      <div class="sb-scroll">
+        <div class="sec">固定</div>
+        <div class="tab on"><svg class="fic g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg><span class="nm">主目录</span><span class="k">⌘1</span></div>
+        <div class="tab"><svg class="fic g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg><span class="nm">项目</span><span class="k">⌘2</span></div>
+        <div class="tab"><svg class="fic g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg><span class="nm">下载</span><span class="k">⌘3</span></div>
+        <div class="tab"><svg class="fic g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg><span class="nm">桌面</span><span class="k">⌘4</span></div>
+        <div class="tab add"><svg class="fic g" viewBox="0 0 16 16"><path d="M8 3.4v9.2M3.4 8h9.2"/></svg><span class="nm">新建面板</span><span class="k">⌘T</span></div>
+      </div>
+    </aside>
+    <section class="main">
+      <div class="wtoolbar">
+        <div class="tg">
+          <button class="wt" title="复制"><svg class="g" viewBox="0 0 16 16"><rect x="5.4" y="2.6" width="8" height="8" rx="1.4"/><path d="M10.6 13.4H3.6a1 1 0 0 1-1-1V5.4"/></svg></button>
+          <button class="wt" title="粘贴"><svg class="g" viewBox="0 0 16 16"><path d="M5.8 3.4H4.2a1 1 0 0 0-1 1v8.2a1 1 0 0 0 1 1h7.6a1 1 0 0 0 1-1V4.4a1 1 0 0 0-1-1h-1.6"/><path d="M6.2 2.2h3.6v2.4H6.2z"/></svg></button>
+        </div>
+        <div class="tg">
+          <button class="wt" data-do="row" title="向右分栏 ⌘D"><svg class="g" viewBox="0 0 16 16"><rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M8 3.1v9.8"/><path d="M11.05 6.8v2.4M9.85 8h2.4"/></svg></button>
+          <button class="wt" data-do="col" title="向下分栏 ⌘⇧D"><svg class="g" viewBox="0 0 16 16"><rect x="3.1" y="1.9" width="9.8" height="12.2" rx="1.7"/><path d="M3.1 8h9.8"/><path d="M6.8 11.05h2.4M8 9.85v2.4"/></svg></button>
+        </div>
+        <div class="tg">
+          <button class="wt" title="隐藏文件"><svg class="g" viewBox="0 0 16 16"><path d="M1.9 8s2.3-4.2 6.1-4.2S14.1 8 14.1 8s-2.3 4.2-6.1 4.2S1.9 8 1.9 8Z"/><circle cx="8" cy="8" r="1.9"/></svg></button>
+          <button class="wt" title="排序"><svg class="g" viewBox="0 0 16 16"><path d="M4.2 3.4v9.2M2.1 10.5l2.1 2.1 2.1-2.1"/><path d="M9.4 4.2h4.4M9.4 8h3.2M9.4 11.8h2.2"/></svg></button>
+        </div>
+        <div class="tg">
+          <button class="wt" title="列表"><svg class="g" viewBox="0 0 16 16"><path d="M2.4 4.2h11.2M2.4 8h11.2M2.4 11.8h11.2"/></svg></button>
+          <button class="wt" title="图标"><svg class="g" viewBox="0 0 16 16"><rect x="2.4" y="2.4" width="4.6" height="4.6" rx="1"/><rect x="9" y="2.4" width="4.6" height="4.6" rx="1"/><rect x="2.4" y="9" width="4.6" height="4.6" rx="1"/><rect x="9" y="9" width="4.6" height="4.6" rx="1"/></svg></button>
+          <button class="wt" title="分栏"><svg class="g" viewBox="0 0 16 16"><rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M5.6 3.1v9.8M9.9 3.1v9.8"/></svg></button>
+        </div>
+        <div class="tb-right">
+          <div class="tbsearch"><svg class="g" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg><span>搜索</span><kbd>⌘K</kbd></div>
+        </div>
+      </div>
+      <div class="panes" id="panes"></div>
+      <div class="status"><span id="stleft">8 项</span><span>432.1 GB 可用</span><span class="right"><span>v0.1.23</span></span></div>
+    </section>
+  </div>
+</div>
+
+<script>
+const FOLDER = '<svg class="fic g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg>';
+const FILE = '<svg class="fic file g" viewBox="0 0 16 16"><path d="M4 2.2h5l3 3v8.6H4z"/><path d="M9 2.2v3h3"/></svg>';
+const SEARCH = '<svg class="g" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg>';
+const MORE = '<svg class="g" viewBox="0 0 16 16"><circle cx="3" cy="8" r="1.2" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.2" fill="currentColor" stroke="none"/><circle cx="13" cy="8" r="1.2" fill="currentColor" stroke="none"/></svg>';
+
+const PAGES = {
+  home: {
+    crumb: ['qiqiang', '项目'],
+    rows: [
+      ['文件夹', '项目 A', '今天 10:24', '--', '文件夹'],
+      ['文件夹', '项目 B', '昨天 18:02', '--', '文件夹'],
+      ['文件夹', '截图', '11月30日 09:12', '--', '文件夹'],
+      ['file', 'README.md', '今天 09:48', '4 KB', 'Markdown'],
+      ['file', 'notes.txt', '昨天 21:17', '2 KB', '纯文本'],
+      ['file', 'bay-0.1.23.dmg', '12月2日 22:04', '18.2 MB', '磁盘映像'],
+      ['file', 'logo.svg', '11月28日 14:35', '12 KB', 'SVG'],
+      ['file', '草稿.pdf', '11月26日 16:20', '1.4 MB', 'PDF'],
+    ],
+  },
+  downloads: {
+    crumb: ['qiqiang', '下载'],
+    rows: [
+      ['file', 'bay-0.1.24.dmg', '今天 11:03', '18.3 MB', '磁盘映像'],
+      ['file', '参考资料.pdf', '今天 10:41', '2.1 MB', 'PDF'],
+      ['文件夹', '解压结果', '今天 10:40', '--', '文件夹'],
+      ['file', 'screenshot.png', '昨天 17:55', '612 KB', 'PNG'],
+      ['file', 'demo.mp4', '11月30日 20:12', '86.4 MB', '影片'],
+    ],
+  },
+};
+
+const DESC = {
+  A: '<b>A · 缩放淡入</b>：布局一步到位，新面板从缝边 0.94 → 1 放大并淡入；最省事，但邻面板是瞬移。',
+  B: '<b>B · 推开展开</b>：新面板的格子从 0 撑到最终比例，邻面板连续收窄让位；内容只淡入。',
+  C: '<b>C · 展开 × 缩放</b>：B 的让位 + 内容从缝边 0.965 → 1 轻放大；展开更有层次，推荐。',
+};
+
+let tree = { type: 'pane', id: 'p1' };
+let focus = 'p1';
+let fresh = null;
+let freshFrom = 'left';
+let seq = 1;
+
+const idsOf = (node, out = []) => node.type === 'pane' ? (out.push(node.id), out) : (idsOf(node.a, out), idsOf(node.b, out), out);
+const splitAt = (node, target, dir, newId) => node.type === 'pane'
+  ? (node.id === target
+      ? { type: 'split', dir, ratio: 0.5, a: { type: 'pane', id: target }, b: { type: 'pane', id: newId } }
+      : node)
+  : { ...node, a: splitAt(node.a, target, dir, newId), b: splitAt(node.b, target, dir, newId) };
+
+function paneHTML(id) {
+  const data = PAGES[id] || PAGES.home;
+  const isFresh = id === fresh;
+  const from = freshFrom;
+  const rows = data.rows.map((r, i) => {
+    const [kind, name, mtime, size, type] = r;
+    return `<div class="row" style="top:calc(var(--row-h) * ${i})">
+      <div class="c-name">${kind === '文件夹' ? FOLDER : FILE}<span>${name}</span></div>
+      <div>${mtime}</div><div>${size}</div><div>${type}</div>
+    </div>`;
+  }).join('');
+  return `<section class="pane${focus === id ? ' focused' : ''}${isFresh ? ' fresh' : ''}${isFresh && from === 'area' ? ' area' : ''}"${isFresh && from !== 'area' ? ` data-from="${from}"` : ''}>
+    <div class="pathbar">
+      <button class="navbtn" disabled><svg class="g" viewBox="0 0 16 16"><path d="M10 3.4 5.2 8l4.8 4.6"/></svg></button>
+      <button class="navbtn"><svg class="g" viewBox="0 0 16 16"><path d="M6 3.4 10.8 8 6 12.6"/></svg></button>
+      <div class="crumbs">${data.crumb.map((c, i) => (i ? '<span class="sep">›</span>' : '') + `<span class="${i === data.crumb.length - 1 ? 'cur' : ''}">${c}</span>`).join('')}</div>
+      <div class="pbrest"><button class="pb-btn">${SEARCH}</button><button class="pb-btn">${MORE}</button></div>
+    </div>
+    <div class="list">
+      <div class="head"><div>名称</div><div>修改日期</div><div>大小</div><div>种类</div></div>
+      <div class="rows" style="height:calc(var(--row-h) * ${data.rows.length})">${rows}</div>
+    </div>
+  </section>`;
+}
+
+function layoutHTML(node) {
+  if (node.type === 'pane') return paneHTML(node.id);
+  const freshA = node.a.type === 'pane' && node.a.id === fresh;
+  const freshB = node.b.type === 'pane' && node.b.id === fresh;
+  const cell = (sub, ratio, isFresh, isSibling) => {
+    // 新面板正好是这一格里的叶子：它从 0 撑开，另一边从 1 收到剩余比例。
+    // 祖先格子不动，否则整棵子树会从 0 重长一遍。
+    const start = isFresh ? 0 : isSibling ? 1 : ratio;
+    return `<div class="cell" style="flex:${ratio};--grow:${ratio};--from:${start}">${layoutHTML(sub)}</div>`;
+  };
+  return `<div class="split ${node.dir === 'row' ? 'h' : 'v'}${freshA || freshB ? ' opening' : ''}">${cell(node.a, node.ratio, freshA, freshB)}<div class="grip"></div>${cell(node.b, 1 - node.ratio, freshB, freshA)}</div>`;
+}
+
+function render() {
+  const panes = document.getElementById('panes');
+  panes.innerHTML = layoutHTML(tree);
+  document.getElementById('stleft').textContent = `${PAGES[focus]?.rows.length ?? 8} 项`;
+  fresh = null;
+}
+
+function split(dir) {
+  const id = `p${++seq}`;
+  PAGES[id] = PAGES[focus] ? JSON.parse(JSON.stringify(PAGES[focus])) : JSON.parse(JSON.stringify(PAGES.home));
+  tree = splitAt(tree, focus, dir, id);
+  if (!idsOf(tree).includes(id)) return;
+  focus = id;
+  fresh = id;
+  freshFrom = dir === 'row' ? 'left' : 'top';
+  render();
+}
+
+function newArea() {
+  const id = `p${++seq}`;
+  PAGES[id] = JSON.parse(JSON.stringify(PAGES.downloads));
+  tree = { type: 'pane', id };
+  focus = id;
+  fresh = id;
+  freshFrom = 'area';
+  render();
+}
+
+function doAction(kind) {
+  if (kind === 'reset') {
+    fresh = null;
+    seq = 1;
+    tree = { type: 'pane', id: 'p1' };
+    focus = 'p1';
+    render();
+    return;
+  }
+  if (kind === 'area') return newArea();
+  split(kind === 'col' ? 'col' : 'row');
+}
+
+function setVariant(v) {
+  document.body.dataset.v = v;
+  document.querySelectorAll('.vs button').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+  document.getElementById('vdesc').innerHTML = DESC[v];
+  // 换方案时重放一次，方便直接对比
+  doAction('reset');
+  requestAnimationFrame(() => requestAnimationFrame(() => doAction('row')));
+}
+
+document.querySelectorAll('.vs button').forEach((b) => b.addEventListener('click', () => setVariant(b.dataset.v)));
+document.querySelectorAll('[data-do]').forEach((b) => b.addEventListener('click', (e) => {
+  e.preventDefault();
+  doAction(b.dataset.do);
+}));
+document.getElementById('slow').addEventListener('change', (e) => {
+  document.documentElement.style.setProperty('--speed', e.target.checked ? 0.3 : 1);
+  document.body.style.setProperty('--speed', e.target.checked ? 0.3 : 1);
+});
+document.querySelectorAll('#durs button').forEach((b) => b.addEventListener('click', () => {
+  const ms = Number(b.dataset.dur);
+  document.body.style.setProperty('--open', `${ms}ms`);
+  document.body.style.setProperty('--content', `${Math.round(ms * 0.8)}ms`);
+  document.querySelectorAll('#durs button').forEach((x) => x.classList.toggle('on', x === b));
+  doAction('reset');
+  requestAnimationFrame(() => requestAnimationFrame(() => doAction('row')));
+}));
+window.addEventListener('keydown', (e) => {
+  if (!(e.metaKey || e.ctrlKey)) return;
+  if (e.key.toLowerCase() === 'd') {
+    e.preventDefault();
+    doAction(e.shiftKey ? 'col' : 'row');
+  } else if (e.key.toLowerCase() === 't') {
+    e.preventDefault();
+    doAction('area');
+  }
+});
+
+document.getElementById('vdesc').innerHTML = DESC.C;
+render();
+</script>
+</body>
+</html>
