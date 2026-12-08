@@ -125,7 +125,15 @@ import {
 } from './scratch';
 import { canEditText, isMarkdownName, opensInEditor } from './textfile';
 import { dropTask, patchTask, setTaskListener, setTaskPopOpen, taskList, taskOf, taskPopOpen, taskPopHTML, upsertTask } from './tasks';
-import { renderSidebar, renderStage, renderStatus } from './sidebar';
+import { pageIcon, pageName, renderSidebar, renderStage, renderStatus } from './sidebar';
+import {
+  advanceTabSwitch,
+  cancelTabSwitch,
+  endTabSwitch,
+  tabSwitchOpen,
+  wireTabSwitch,
+  type TabSwitchRow,
+} from './tabswitch';
 import { showEditorKeys } from './edkeys';
 import { windowKeyInEditor } from './edpolicy';
 import { handleUpdateAction, isFreshUpdate, onUpdateEnd, onUpdateProgress, releaseNotes } from './update';
@@ -404,7 +412,6 @@ import {
   paneCount,
   pinPage,
   pinPath as pinPathAction,
-  recentGroupIndex,
   replacePage,
   setFocus,
   shellPageName,
@@ -412,6 +419,7 @@ import {
   shownEditor,
   splitFocused as splitFocusedAction,
   splitToPath as splitToPathAction,
+  switcherOrder,
   toSinglePanel,
   transferTarget,
   unpinPage,
@@ -500,14 +508,14 @@ function sharedPanes(command: string, exceptId: string): number {
   return agentPages().filter((page) => page.id !== exceptId && pageAgent(page) === command).length;
 }
 
-/** 最近用过的两块面板区（新的在前）：⌘E 在两者之间对跳。按引用记，组被重排 / 关掉都跟着走。 */
+/** 最近用过的面板区（新的在前）：⌃Tab 浮层按它排。按引用记，组被重排 / 关掉都跟着走。 */
 let recentGroups: GroupLayout[] = [];
 
-/** 每次渲染时认一下当前面板区；不是同一块就压进最近两块。换工作区时旧组自然落选。 */
+/** 每次渲染时认一下当前面板区；不是同一块就压到最前。换工作区时旧组自然落选。 */
 function noteActiveGroup(): void {
   const current = w().groups[w().activeGroup];
   if (!current || recentGroups[0] === current) return;
-  recentGroups = [current, ...recentGroups.filter((group) => group !== current)].slice(0, 2);
+  recentGroups = [current, ...recentGroups.filter((group) => group !== current)];
 }
 
 /** 设置里选的外部应用；选中的应用被卸载了就回退到第一个可用项。 */
@@ -2208,11 +2216,40 @@ function switchGroup(ordinal: number): void {
   renderAll();
 }
 
-/** ⌘E：在当前面板区与上一次用过的面板区之间对跳；没有可跳的那块就什么都不做。 */
-function toggleRecentGroup(): void {
+/** ⌃Tab 浮层里的一行：一块面板区。焦点页优先取当前焦点，其余取组里第一块面板。 */
+function tabSwitchRows(): TabSwitchRow[] {
   const workspace = w();
-  const index = recentGroupIndex(workspace, recentGroups);
-  if (index === null) return;
+  const ordinals = new Map(groupOrder(workspace).map((index, at) => [index, at + 1]));
+  return switcherOrder(workspace, recentGroups).map((index) => {
+    const group = workspace.groups[index];
+    const ids = L.paneIds(group.node);
+    const focusId = index === workspace.activeGroup ? workspace.focused : ids[0];
+    const page = pageById(workspace, focusId) ?? pageById(workspace, ids[0] ?? '');
+    const ordinal = ordinals.get(index);
+    return {
+      index,
+      color: group.color,
+      ordinal: ordinal !== undefined && ordinal <= 9 ? ordinal : null,
+      name: page ? pageName(page) : t('面板区 {n}', { n: index + 1 }),
+      path: page ? pageLocation(page) : '',
+      icon: page ? pageIcon(page) : I.folder,
+      tabs: ids.length,
+      current: index === workspace.activeGroup,
+    };
+  });
+}
+
+/** 浮层行里那行小字：目录 / 编辑页给路径，其余页面给说明。 */
+function pageLocation(page: Page): string {
+  if (page.kind === 'dir' || page.kind === 'editor') return pretty(page.path, store.home);
+  if (page.kind === 'agent') return t('Agent 面板');
+  return shellPageName(page);
+}
+
+/** 松开 ⌃ 后真正切过去：与 ⌘1–9 同一套换区收尾。 */
+function activateSwitchedGroup(index: number): void {
+  const workspace = w();
+  if (index === workspace.activeGroup || !workspace.groups[index]) return;
   activateGroup(workspace, index);
   for (const page of detachPins(workspace)) resetPageView(page.id);
   renderAll();
@@ -7742,6 +7779,7 @@ function wireUiEvents(): void {
     runCommand: (id) => runAction(id, w().focused),
     toast,
   });
+  wireTabSwitch({ rows: tabSwitchRows, commit: activateSwitchedGroup });
 
   // 对话区的滚动位置：贴底才跟着新内容滚，往上翻不动。
   document.addEventListener(
@@ -7755,6 +7793,14 @@ function wireUiEvents(): void {
   );
 
   document.addEventListener('keydown', onKeyDown);
+
+  // ⌃ 松开才真正切换（快速点一下也走这里）；keyup 可能收不到，失焦兜底取消。
+  window.addEventListener('keyup', (event) => {
+    if (event.key === 'Control' && tabSwitchOpen()) endTabSwitch();
+  });
+  window.addEventListener('blur', () => {
+    if (tabSwitchOpen()) cancelTabSwitch();
+  });
 }
 
 const rowsRaf = new Set<string>();
@@ -7887,6 +7933,20 @@ const zoomEnter = createDoubleEnter(ZOOM_ENTER_MS);
 const doubleShift = createDoubleShift();
 
 function onKeyDown(event: KeyboardEvent): void {
+  // ⌃Tab 会话开着时键盘归它：Tab 走一格、Esc 取消，其它键吃掉等松开 ⌃。
+  if (tabSwitchOpen()) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      cancelTabSwitch();
+    } else if (event.key === 'Tab') {
+      event.preventDefault();
+      // 不做反向：⇧Tab 只吃掉，不往回走。
+      if (!event.shiftKey) advanceTabSwitch();
+    } else {
+      event.preventDefault();
+    }
+    return;
+  }
   // 演示态先吃自己的键：Esc 退出、⌘+ / ⌘− 调字号；其余按键演示里没有可操作的东西。
   if (demoKeydown(event)) return;
   // ⇧⇧ 只负责「开」，关是 Esc 或点浮层外面。
@@ -7910,6 +7970,12 @@ function onKeyDown(event: KeyboardEvent): void {
   if (event.key === 'Escape' && taskPopOpen()) {
     event.preventDefault();
     setTaskPopOpen(false);
+    return;
+  }
+  // ⌃Tab：第一下摆好「上一块」，松开才切；按住不放才露浮层（见 tabswitch.ts）。
+  if (event.ctrlKey && !event.metaKey && !event.altKey && event.key === 'Tab') {
+    event.preventDefault();
+    advanceTabSwitch();
     return;
   }
   const target = event.target as HTMLElement;
@@ -8144,7 +8210,6 @@ function onKeyDown(event: KeyboardEvent): void {
     }
     else if (event.code === 'Backslash') toggleRail();
     else if (key === 't') void newGroup();
-    else if (key === 'e') toggleRecentGroup();
     else if (key === 'a') selectAll(pageId);
     else if (key === 'f') {
       // 设置页的搜索框、agent 面板的「在对话里找」、目录页的过滤框各归各的。

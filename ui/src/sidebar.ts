@@ -82,7 +82,7 @@ function paintSelFlow(nav: HTMLElement, pageId: string, from: FlowRect | null, f
 
 /** 标签行图标：非目录页与工具栏、状态区共用一份身份；目录页取自己那枚（快捷位置 / 硬盘 / 文件夹）；
  *  固定住的编辑页按扩展名取那份文件图标，和列表里是同一枚。 */
-function pageIcon(page: Page): string {
+export function pageIcon(page: Page): string {
   const identity = pageIdentity(page);
   if (identity) return page.pinned ? pinnedFileIcon(page) : identity.icon;
   if (page.origin === 'volume') return I.disk;
@@ -101,7 +101,7 @@ function isPinnedFile(page: Page): boolean {
 }
 
 /** 固定标签的行名：优先固定名称，其次位置 / 卷的系统显示名，最后才是路径末段。 */
-function pageName(page: Page): string {
+export function pageName(page: Page): string {
   if (isPinnedFile(page)) return page.pinName || baseName(page.pinPath);
   if (page.kind !== 'dir') return shellPageName(page);
   if (!page.pinned) return baseName(page.path);

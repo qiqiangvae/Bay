@@ -155,7 +155,6 @@ describe('编辑器里的窗口键白名单', () => {
     expect(policy.windowKeyInEditor(key({ metaKey: true, key: ',', code: 'Comma' }))).toBe(true);
     expect(policy.windowKeyInEditor(key({ metaKey: true, key: 't' }))).toBe(true);
     expect(policy.windowKeyInEditor(key({ metaKey: true, key: 'n' }))).toBe(true);
-    expect(policy.windowKeyInEditor(key({ metaKey: true, key: 'e' }))).toBe(true);
     expect(policy.windowKeyInEditor(key({ metaKey: true, key: 'r' }))).toBe(true);
     expect(policy.windowKeyInEditor(key({ metaKey: true, key: '1' }))).toBe(true);
     expect(policy.windowKeyInEditor(key({ metaKey: true, key: '9' }))).toBe(true);
@@ -165,6 +164,10 @@ describe('编辑器里的窗口键白名单', () => {
     expect(policy.windowKeyInEditor(key({ metaKey: true, key: '0' }))).toBe(true);
     expect(policy.windowKeyInEditor(key({ metaKey: true, code: 'NumpadAdd', key: '+' }))).toBe(true);
     expect(policy.windowKeyInEditor(key({ metaKey: true, code: 'NumpadSubtract', key: '-' }))).toBe(true);
+  });
+
+  it('普通 Tab 不带修饰，仍归编辑器缩进', () => {
+    expect(policy.windowKeyInEditor(key({ key: 'Tab' }))).toBe(false);
   });
 
   it('⌥⌘N 是窗口级「打开便签」，编辑页里也放行', () => {

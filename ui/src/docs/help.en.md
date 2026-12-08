@@ -99,7 +99,7 @@ With focus inside the editor, see the split above first; the table below is the 
 | --- | --- |
 | **⌃1–9** | Switch workspace |
 | **⌘1–9** | Switch pane group |
-| **⌘E** | Toggle between the two most recent pane groups |
+| **⌃Tab** | Switch to the previous pane group; hold ⌃ to show recent pane groups, release to switch |
 | **⇧⇧** | Search paths · files · settings · commands |
 | **⌘T** | New pane group |
 | **⌘D** / **⌘⇧D** | Split right / split below |
