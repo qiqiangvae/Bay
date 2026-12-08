@@ -8,6 +8,7 @@ import * as L from './layout';
 import { NEW_GROUP_MODE_LABEL, hooks, isDark, store, viewOf, ws, type StagedRef } from './state';
 import { hideTipIfStale } from './tip';
 import { hostsStatusLine } from './hosts';
+import { shellStatusLine } from './shell';
 import { taskSlotHTML } from './tasks';
 import { toolboxDirty, toolboxOpen } from './toolbox';
 import type { Page, VolumeInfo } from './types';
@@ -502,6 +503,13 @@ export function renderStatus(handing: string | null = null): void {
     el.innerHTML =
       `<span class="identity">${pageIcon(page)}${esc(shellPageName(page))}</span>` +
       `<span class="ed-line">${esc(hostsStatusLine())}</span>` +
+      rightHTML(`<span>${esc(w.name)}</span><span>${paneText}</span>`);
+    return;
+  }
+  if (page.kind === 'shell') {
+    el.innerHTML =
+      `<span class="identity">${pageIcon(page)}${esc(shellPageName(page))}</span>` +
+      `<span class="ed-line">${esc(shellStatusLine())}</span>` +
       rightHTML(`<span>${esc(w.name)}</span><span>${paneText}</span>`);
     return;
   }

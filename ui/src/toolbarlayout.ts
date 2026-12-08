@@ -10,7 +10,7 @@ import type { HostsView, Page } from './types';
  * 这里只放纯数据与合并逻辑：渲染在 actions.ts，编辑面板在 toolbaredit.ts。
  */
 
-export type ToolbarScope = 'dir' | 'editor' | 'scratch' | 'agent' | 'result' | 'sessions' | 'hosts';
+export type ToolbarScope = 'dir' | 'editor' | 'scratch' | 'agent' | 'result' | 'sessions' | 'hosts' | 'shell';
 
 /** 当前页给工具栏的轻量事实：只回答「这一项适不适用」，不碰动作可不可用。 */
 export type ToolbarEnv = {
@@ -64,6 +64,7 @@ const onEditor = (env: ToolbarEnv) => env.scope === 'editor';
 const onScratch = (env: ToolbarEnv) => env.scope === 'scratch';
 const onEditPage = (env: ToolbarEnv) => env.scope === 'editor' || env.scope === 'scratch';
 const onHosts = (env: ToolbarEnv) => env.scope === 'hosts';
+const onShell = (env: ToolbarEnv) => env.scope === 'shell';
 
 /**
  * 工具栏项。id 是稳定身份，不是 ActionId：搬运、视图分段、三态分段这些特殊控件也各算一项。
@@ -103,6 +104,10 @@ export const TOOLBAR_ITEMS: Record<string, ToolbarItemDef> = {
   'hosts-viewSeg': { icon: 'viewChoice', label: '列表 / 源码', retire: 2, applies: onHosts },
   'hosts-system': { icon: 'lock', label: '系统内容', retire: 2, applies: onHosts },
   'hosts-final': { icon: 'eye', label: '最终预览', retire: 2, applies: onHosts },
+  // Shell 页：刷新扫描、历史时间线、当前文件的只读源码。保存按分组走，工具栏不放全局保存键。
+  'shell-refresh': { icon: 'rotate', label: '刷新', retire: 1, applies: onShell },
+  'shell-history': { icon: 'sortMtime', label: '历史', retire: 2, applies: onShell },
+  'shell-source': { icon: 'editor', label: '查看源码', retire: 2, applies: onShell },
   // 其它页
   agentnew: { icon: 'rotate', label: '刷新对话', retire: 0, applies: (e) => e.scope === 'agent' },
   'result-export': { icon: 'down', label: '导出…', retire: 2, applies: (e) => e.scope === 'result' },
@@ -143,9 +148,12 @@ export const TOOLBAR_GROUPS: Record<ToolbarScope, ToolbarGroupDef[]> = {
     { id: 'hosts-write', name: '刷新', items: ['hosts-refresh'] },
     { id: 'hosts-view', name: '查看', items: ['hosts-viewSeg', 'hosts-system', 'hosts-final'] },
   ],
+  shell: [
+    { id: 'shell-view', name: '查看', items: ['shell-refresh', 'shell-history', 'shell-source'] },
+  ],
 };
 
-export const TOOLBAR_SCOPES: ToolbarScope[] = ['dir', 'editor', 'scratch', 'agent', 'result', 'sessions', 'hosts'];
+export const TOOLBAR_SCOPES: ToolbarScope[] = ['dir', 'editor', 'scratch', 'agent', 'result', 'sessions', 'hosts', 'shell'];
 
 /** 当前页属于哪一份工具栏；设置 / 文档 / 欢迎页没有面板工具，返回 null。 */
 export function toolbarScopeOf(page: Page): ToolbarScope | null {
@@ -164,6 +172,8 @@ export function toolbarScopeOf(page: Page): ToolbarScope | null {
       return 'sessions';
     case 'hosts':
       return 'hosts';
+    case 'shell':
+      return 'shell';
     default:
       return null;
   }

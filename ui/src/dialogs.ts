@@ -1,6 +1,6 @@
 import { esc } from './format';
 import { t } from './i18n';
-import type { ConflictDecision } from './types';
+import type { ConflictDecision, ShellDiffRow } from './types';
 
 let toastTimer: number | undefined;
 /** toast 上那个按钮的动作（只有文件操作完成后的「撤销」会用到）。 */
@@ -122,6 +122,64 @@ export function askHostsApply(info: {
 }
 
 export type ConflictAnswer = { decision: ConflictDecision; applyToAll: boolean };
+
+/** Shell 保存 / 恢复前的确认卡：标题、说明、行级 diff，再问继续还是取消。 */
+export function askShellConfirm(info: {
+  title: string;
+  summary: string;
+  diff: ShellDiffRow[];
+  confirmLabel: string;
+  danger?: boolean;
+  extra?: string;
+}): Promise<boolean> {
+  return new Promise((resolve) => {
+    const overlay = document.getElementById('confirm');
+    const card = document.getElementById('confirm-card');
+    if (!overlay || !card) {
+      resolve(false);
+      return;
+    }
+    const rows = info.diff
+      .slice(0, 200)
+      .map((row) => {
+        const mark = row.kind === 'add' ? '+' : row.kind === 'del' ? '−' : ' ';
+        return `<div class="sdl ${row.kind}">${mark} ${esc(row.text)}</div>`;
+      })
+      .join('');
+    card.innerHTML = `<h2>${esc(info.title)}</h2>
+      <p class="fine">${esc(info.summary)}</p>
+      ${rows ? `<div class="shell-diff">${rows}</div>` : ''}
+      ${info.extra ? `<p class="fine">${esc(info.extra)}</p>` : ''}
+      <div class="card-actions">
+        <button class="pbtn" data-shell-no>${t('取消')}</button>
+        <button class="pbtn ${info.danger ? 'danger' : 'primary'}" data-shell-yes>${esc(info.confirmLabel)}</button>
+      </div>`;
+    overlay.classList.add('on');
+
+    const done = (answer: boolean): void => {
+      overlay.classList.remove('on');
+      overlay.removeEventListener('click', onClick);
+      document.removeEventListener('keydown', onKey, true);
+      window.setTimeout(() => {
+        if (!overlay.classList.contains('on')) card.innerHTML = '';
+      }, 120);
+      resolve(answer);
+    };
+    const onClick = (event: MouseEvent): void => {
+      const target = event.target as HTMLElement;
+      if (target.closest('[data-shell-yes]')) done(true);
+      else if (target.closest('[data-shell-no]') || target === overlay) done(false);
+    };
+    const onKey = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      done(false);
+    };
+    overlay.addEventListener('click', onClick);
+    document.addEventListener('keydown', onKey, true);
+    card.querySelector<HTMLElement>('[data-shell-no]')?.focus();
+  });
+}
 
 /** 删 Hosts 分组：只删工具箱里的这段定义，系统管理块等下次应用才变。 */
 export function askHostsDeleteGroup(name: string): Promise<boolean> {

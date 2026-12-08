@@ -94,6 +94,11 @@ impl AppState {
         self.data_dir().join("hosts/backups")
     }
 
+    /// Shell 工具箱：版本快照与索引。每个文件留最近 50 份，基线永久保留。
+    pub fn shell_history_dir(&self) -> PathBuf {
+        self.data_dir().join("shell/history")
+    }
+
     /// 崩溃草稿：编辑页正文的旁路副本。
     pub fn drafts_dir(&self) -> PathBuf {
         self.data_dir().join("drafts")

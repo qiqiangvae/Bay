@@ -5,6 +5,7 @@ import hosts from './i18n/hosts';
 import main from './i18n/main';
 import settings from './i18n/settings';
 import shell from './i18n/shell';
+import shelltool from './i18n/shelltool';
 import widgets from './i18n/widgets';
 
 /**
@@ -20,6 +21,7 @@ const EN: Record<string, string | [string, string]> = {
   ...agent,
   ...editor,
   ...hosts,
+  ...shelltool,
 };
 
 export default EN;

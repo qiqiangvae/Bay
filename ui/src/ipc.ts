@@ -18,6 +18,10 @@ import type {
   OpProgress,
   OpRequest,
   PlaceInfo,
+  ShellDiag,
+  ShellRevision,
+  ShellRow,
+  ShellScan,
   TextFile,
   UpdateEnd,
   UpdateProgress,
@@ -25,6 +29,7 @@ import type {
 } from './types';
 
 export type DirChunk = { requestId: string; entries: Entry[] };
+export type ShellOutcome = { scan: ShellScan; history: ShellRevision[]; probeMs: number };
 export type DirEnd = { requestId: string; total: number; error?: FsError };
 export type SearchChunk = { requestId: string; entries: Entry[] };
 export type SearchEnd = {
@@ -313,6 +318,20 @@ export const ipc = {
   /** 应用启用分组：一次系统授权，块外原样保留；`flushDns` 决定是否顺手刷 DNS。 */
   hostsApply: (groups: { name: string; content: string }[], flushDns: boolean) =>
     invoke<{ block: string; mtimeMs: number }>('hosts_apply', { groups, flushDns }),
+  /** Shell 工具箱：扫描三个 shell 的启动文件与管理块。只读。 */
+  shellScan: () => invoke<ShellScan>('shell_scan'),
+  /** Shell 工具箱：保存一个分组（Rust 内完成快照、语法检查、原子写与健康探针）。 */
+  shellApply: (args: { shell: string; group: string; enabled: boolean; rows: ShellRow[]; expectedHash: string }) =>
+    invoke<ShellOutcome>('shell_apply', args),
+  /** Shell 工具箱：诊断（启动耗时 / PATH / 语法 / 明文密钥）。会真的起一次用户 shell。 */
+  shellDiag: (shell: string) => invoke<ShellDiag>('shell_diag', { shell }),
+  /** Shell 工具箱：某个 shell 的版本时间线。 */
+  shellHistory: (shell: string) => invoke<ShellRevision[]>('shell_history', { shell }),
+  /** Shell 工具箱：固定 / 取消固定基线。 */
+  shellHistoryPin: (id: string, pinned: boolean) => invoke<void>('shell_history_pin', { id, pinned }),
+  /** Shell 工具箱：恢复历史版本；`scope` 为 `group` 时只替换对应管理块。 */
+  shellRestore: (args: { shell: string; revisionId: string; scope: string; group: string; expectedHash: string }) =>
+    invoke<ShellOutcome>('shell_restore', args),
   saveState: (state: unknown) => invoke<void>('save_state', { state }),
   loadState: () => invoke<unknown | null>('load_state'),
   /** 布局单独一份：每次导航都会变，跟设置在同一个文件里会互相拖累。 */

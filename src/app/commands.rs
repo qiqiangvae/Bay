@@ -9,7 +9,7 @@ use crate::core::ops::{
     self, ConflictDecision, ConflictGate, OpCtx, OpEvent, OpFailure, OpRequest,
 };
 use crate::core::pathutil;
-use crate::core::{base64, browse, draft, hosts, image, measure, scratch, spotlight, text};
+use crate::core::{base64, browse, draft, hosts, image, measure, scratch, shell, spotlight, text};
 use crate::i18n::t;
 use crate::platform::{accessibility, appicon, apps, clipboard, dragout, preview, reveal, trash, volumes};
 use std::path::Path;
@@ -1148,6 +1148,105 @@ pub fn hosts_apply(
             &[("bytes", &applied.block.len().to_string())],
         ),
         Err(err) => log_err("hosts.apply", err),
+    }
+    result
+}
+
+/// Shell 工具箱：扫描三个 shell 的启动文件与管理块。只读，不执行任何配置。
+#[tauri::command]
+pub fn shell_scan(app: State<'_, AppState>) -> Result<shell::ShellScan, FsError> {
+    let result = Ok(shell::scan(Path::new(&app.home), &shell::default_shell()));
+    if let Ok(scan) = &result {
+        log::info(
+            "shell.scan",
+            "已读取 Shell 配置",
+            &[("shells", &scan.shells.len().to_string())],
+        );
+    }
+    result
+}
+
+/// Shell 工具箱：保存一个分组。快照、语法检查、原子写、健康探针都在 Rust 里完成。
+#[tauri::command]
+pub fn shell_apply(
+    app: State<'_, AppState>,
+    shell: String,
+    group: String,
+    enabled: bool,
+    rows: Vec<shell::ShellRow>,
+    expected_hash: String,
+) -> Result<shell::ApplyOutcome, FsError> {
+    let request = shell::ApplyRequest { shell, group, enabled, rows, expected_hash };
+    let result = shell::apply(
+        Path::new(&app.home),
+        &app.shell_history_dir(),
+        &request,
+        &shell::default_shell(),
+    );
+    match &result {
+        Ok(outcome) => log::info(
+            "shell.apply",
+            "已保存 Shell 分组",
+            &[("probe_ms", &outcome.probe_ms.to_string())],
+        ),
+        Err(err) => log_err("shell.apply", err),
+    }
+    result
+}
+
+/// Shell 工具箱：诊断。会真的起一次用户 shell，只在用户点开诊断时调用。
+#[tauri::command]
+pub fn shell_diag(app: State<'_, AppState>, shell: String) -> Result<shell::ShellDiag, FsError> {
+    let result = shell::diagnose(Path::new(&app.home), &shell);
+    if let Err(err) = &result {
+        log_err("shell.diag", err);
+    }
+    result
+}
+
+/// Shell 工具箱：某个 shell 的历史版本。
+#[tauri::command]
+pub fn shell_history(app: State<'_, AppState>, shell: String) -> Vec<shell::Revision> {
+    shell::history_list(&app.shell_history_dir(), &shell)
+}
+
+/// Shell 工具箱：把某个历史版本标为基线 / 取消基线。
+#[tauri::command]
+pub fn shell_history_pin(app: State<'_, AppState>, id: String, pinned: bool) -> Result<(), FsError> {
+    let result = shell::history_pin(&app.shell_history_dir(), &id, pinned);
+    if let Err(err) = &result {
+        log_err("shell.history.pin", err);
+    }
+    result
+}
+
+/// Shell 工具箱：恢复历史版本。`scope` 为 `group` 时只替换对应管理块，`*` 为整份文件。
+#[tauri::command]
+pub fn shell_restore(
+    app: State<'_, AppState>,
+    shell: String,
+    revision_id: String,
+    scope: String,
+    group: String,
+    expected_hash: String,
+) -> Result<shell::ApplyOutcome, FsError> {
+    let result = shell::restore(
+        Path::new(&app.home),
+        &app.shell_history_dir(),
+        &shell,
+        &revision_id,
+        &scope,
+        &group,
+        &expected_hash,
+        &shell::default_shell(),
+    );
+    match &result {
+        Ok(outcome) => log::info(
+            "shell.restore",
+            "已恢复 Shell 历史版本",
+            &[("probe_ms", &outcome.probe_ms.to_string())],
+        ),
+        Err(err) => log_err("shell.restore", err),
     }
     result
 }

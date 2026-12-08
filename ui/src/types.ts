@@ -7,7 +7,7 @@
  * 便签页没有路径、带一个类型：正文与类型复用编辑页，存盘换成自动保存 + 存为文件。
  * 编辑页也可以被固定：固定住的就是那块编辑器本身（pinPath = 它打开的文件），关掉再点还是这个文件。
  */
-export type PageKind = 'dir' | 'settings' | 'sessions' | 'agent' | 'translation' | 'editor' | 'doc' | 'welcome' | 'scratch' | 'hosts';
+export type PageKind = 'dir' | 'settings' | 'sessions' | 'agent' | 'translation' | 'editor' | 'doc' | 'welcome' | 'scratch' | 'hosts' | 'shell';
 /** 文档页渲染哪一份：帮助（构建期打进来的 md）或更新日志（GitHub Release 的说明）。 */
 export type DocId = 'help' | 'changelog';
 /** 新建面板区（＋ / ⌘T）装什么：五种模式。 */
@@ -24,6 +24,55 @@ export type HostsStore = { version: 1; groups: HostsGroup[]; appliedBlock?: stri
 export type HostsStatus = { block: string | null; outside: string; mtimeMs: number; hasBlock: boolean };
 /** Hosts 页的编辑器形态：列表 / 源码；系统内容与分组共用。 */
 export type HostsView = 'list' | 'source';
+/** Shell 工具箱的一行：别名 / 缩写是 name → value，变量是 name = value，PATH 只有 value。 */
+export type ShellRow = { name: string; value: string };
+/** 一个 Bay 管理块：`enabled` 表示文件里当前有没有这一段。 */
+export type ShellGroup = {
+  id: string;
+  file: string;
+  display: string;
+  enabled: boolean;
+  rows: ShellRow[];
+  error?: string;
+  hash?: string;
+};
+export type ShellFile = { path: string; display: string; phase: string; exists: boolean; mtimeMs: number };
+export type ShellInfo = { id: string; label: string; default: boolean; binary: string; files: ShellFile[]; groups: ShellGroup[] };
+export type ShellScan = { defaultShell: string; shells: ShellInfo[]; problems: string[] };
+/** 历史版本里的一行差异：add / del / ctx。 */
+export type ShellDiffRow = { kind: 'add' | 'del' | 'ctx'; text: string };
+export type ShellRevision = {
+  id: string;
+  shell: string;
+  file: string;
+  ts: number;
+  trigger: 'save' | 'external' | 'baseline' | 'restore' | 'failed' | string;
+  groups: string[];
+  add: number;
+  del: number;
+  probeMs: number;
+  pinned: boolean;
+  ok: boolean;
+  error: string;
+  diff: ShellDiffRow[];
+  snapshot?: string | null;
+  hash: string;
+  absent: boolean;
+  current: boolean;
+};
+export type ShellSyntaxIssue = { file: string; ok: boolean; error: string };
+export type ShellSecretIssue = { file: string; line: number; name: string };
+export type ShellDiag = {
+  startupMs: number;
+  startupOk: boolean;
+  startupError: string;
+  pathTotal: number;
+  pathDups: string[];
+  syntax: ShellSyntaxIssue[];
+  secrets: ShellSecretIssue[];
+};
+/** Shell 页当前停在哪个只读视图或分组；分组 id 与只读视图共用这一层。 */
+export type ShellNavId = 'diag' | 'order' | 'history' | string;
 export type SpaceColor = 'blue' | 'purple' | 'orange' | 'green' | 'pink';
 export type SortKey = 'name' | 'mtime' | 'ctime' | 'size' | 'kind' | 'ext';
 /** 列表里可开关、可拖动换位的列；名称列固定在最左，不在里面。 */

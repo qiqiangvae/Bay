@@ -23,6 +23,7 @@ import {
 import { columnDirs, columnsHTML, ensureColumns } from './columns';
 import { docPaneHTML } from './doc';
 import { hostsPaneHTML, hostsTools, paintHosts } from './hosts';
+import { paintShell, shellPaneHTML } from './shell';
 import { settingsPaneHTML } from './settings';
 import { welcomePaneHTML } from './welcome';
 import { maximizedPane, paneChromeHTML, paneGripHTML } from './panehead';
@@ -144,6 +145,7 @@ function paneHTML(page: Page): string {
   }
   if (page.kind === 'editor' || page.kind === 'scratch') return editorPaneHTML(page);
   if (page.kind === 'hosts') return hostsPaneHTML(page);
+  if (page.kind === 'shell') return shellPaneHTML(page);
   if (page.kind === 'doc') return docPaneHTML(page);
   const w = ws();
   const search = viewOf(page.id).search;
@@ -248,6 +250,10 @@ export function renderPanes(): void {
     }
     if (page?.kind === 'hosts') {
       paintHosts(id);
+      continue;
+    }
+    if (page?.kind === 'shell') {
+      paintShell(id);
       continue;
     }
     if (!isDirPage(page)) continue;

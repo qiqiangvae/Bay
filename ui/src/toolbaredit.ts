@@ -39,9 +39,10 @@ const PAGE_LABEL: Record<ToolbarScope, string> = {
   result: '结果页',
   sessions: '会话页',
   hosts: 'Hosts 页',
+  shell: 'Shell 页',
 };
 
-const OTHER_SCOPES: ToolbarScope[] = ['agent', 'result', 'sessions', 'hosts'];
+const OTHER_SCOPES: ToolbarScope[] = ['agent', 'result', 'sessions', 'hosts', 'shell'];
 
 const GRIP =
   '<svg class="g" viewBox="0 0 16 16" aria-hidden="true"><circle cx="6" cy="3" r="1.1"/><circle cx="10" cy="3" r="1.1"/><circle cx="6" cy="8" r="1.1"/><circle cx="10" cy="8" r="1.1"/><circle cx="6" cy="13" r="1.1"/><circle cx="10" cy="13" r="1.1"/></svg>';
