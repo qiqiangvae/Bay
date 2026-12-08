@@ -94,12 +94,12 @@ fn born_ms(meta: &fs::Metadata) -> i64 {
 
 /// 「始终显示的隐藏项」名单：一行一条，按条目名匹配、不区分大小写，`*` 与 `?` 是通配。
 /// 一次解析给整批条目共用；空行与 `#` 注释忽略，空名单不放行任何东西。
-struct HiddenAllow {
+pub(crate) struct HiddenAllow {
     patterns: Vec<Vec<char>>,
 }
 
 impl HiddenAllow {
-    fn parse(rules: &str) -> Self {
+    pub(crate) fn parse(rules: &str) -> Self {
         let patterns = rules
             .lines()
             .map(str::trim)
@@ -146,7 +146,7 @@ fn wildcard_match(pattern: &[char], name: &[char]) -> bool {
     p == pattern.len()
 }
 
-fn build_entry(path: &Path, show_hidden: bool, allow: &HiddenAllow) -> Option<Entry> {
+pub(crate) fn build_entry(path: &Path, show_hidden: bool, allow: &HiddenAllow) -> Option<Entry> {
     let name = pathutil::file_name_of(path)?;
     let link_meta = fs::symlink_metadata(path).ok()?;
     let (kind, size, mtime_meta, symlink_target, is_dir, target_is_dir) =

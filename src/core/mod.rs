@@ -9,6 +9,7 @@ pub mod log;
 pub mod measure;
 pub mod ops;
 pub mod scratch;
+pub mod spotlight;
 pub mod pathutil;
 pub mod text;
 pub mod trashmeta;

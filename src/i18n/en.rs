@@ -50,6 +50,9 @@ pub const EN: &[(&str, &str)] = &[
     ("要贴图的那个文件现在不在了", "The file you're pasting into is gone"),
     ("文件名里没有可用于建图片目录的部分", "The file name has no part to build an image folder from"),
     ("「{name}」被同名文件占着，图片目录建不了", "“{name}” is taken by a file, so the image folder can't be created"),
+    // core/spotlight.rs
+    ("Spotlight 查询没有输出", "Spotlight returned no output"),
+    ("Spotlight 查询失败：{err}", "Spotlight query failed: {err}"),
     // core/measure.rs · app/commands.rs
     ("没有要计算的路径", "No paths to measure"),
     ("路径不存在：{path}", "Path doesn't exist: {path}"),

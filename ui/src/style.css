@@ -2981,6 +2981,8 @@ html[data-theme="dark"] .ed-card .art { background: linear-gradient(165deg, #3a3
 .palit .sub { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; }
 .palit .meta { margin-left: auto; flex: none; display: flex; align-items: center; gap: 6px; color: var(--dim); font-size: 10.5px; white-space: nowrap; }
 .palit .meta .hits { font: 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; opacity: 0.85; }
+/* 全盘结果的来源标记：和路径一起说明这条不在当前目录里。 */
+.palit .meta .tag { font: 9.5px/15px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 5px; border-radius: 4px; background: var(--chip); color: var(--dim); }
 /* 选中行右侧那三颗位置提示：其余行不占位，列表才不晃 */
 .palit .acts { display: none; flex: none; align-items: center; gap: 6px; margin-left: 8px; }
 .palit.on .acts { display: flex; }
@@ -2993,6 +2995,9 @@ html[data-theme="dark"] .ed-card .art { background: linear-gradient(165deg, #3a3
 .paldeep .g { flex: none; }
 .paldeep kbd { font: 9.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 4px; border-radius: 3px; background: var(--chip); color: var(--text); }
 .paldeep .sp { margin-left: auto; font-size: 10.5px; white-space: nowrap; }
+/* 全盘查询在跑：放大镜转一圈，别让「正在搜索」是一行静止的字。 */
+@keyframes palSpin { to { transform: rotate(360deg); } }
+.paldeep.loading .g { animation: palSpin 1s linear infinite; }
 .palfoot { flex: none; display: flex; align-items: center; gap: 13px; padding: 6px 14px; border-top: 0.5px solid var(--line); font-size: 10.5px; color: var(--dim); background: var(--bg-head); }
 .palfoot b { font: 9.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 4px; border-radius: 3px; border: 0.5px solid var(--line); color: var(--text); font-weight: 500; margin-right: 3px; }
 .palfoot .sp { margin-left: auto; }

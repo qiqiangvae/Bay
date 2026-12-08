@@ -22,15 +22,16 @@ import type { ActionId } from './actions';
 import type { Entry } from './types';
 
 /**
- * 快捷搜索浮层（⇧⇧）：一个框接管「前往路径 / 当前目录里的文件 / 设置 / 命令」。
+ * 快捷搜索浮层（⇧⇧）：一个框接管「任何文件 / 前往路径 / 设置 / 命令」。
  *
- * 两种输入模式分开：
- * - 普通词＝z 式：记忆目录（`store.visited`，子序列模糊 + 频率/新近排序）与当前目录的直接子项，
- *   两者都是内存里的东西，敲字不碰磁盘；
- * - `~` 或 `/` 开头＝路径补全：问一次所在目录的子项，`Tab` 逐段补全。
+ * 三种输入模式分开：
+ * - 普通词＝z 式 + 全盘：内存里的记忆目录（`store.visited`）与当前目录直接子项立刻出来，
+ *   同时停 140ms 后问一次 Spotlight（全盘按文件名搜），结果补在同一列末尾；
+ * - `~` 或 `/` 开头＝路径补全：问一次所在目录的子项，`Tab` 逐段补全，不触发全盘搜索；
+ * - 空输入只给本地候选，不碰磁盘。
  *
- * 递归只走列表末尾那行「在子目录中搜索」——与目录页 `⌘↵` 同一条 `search` 通道、同一套剪枝规则，
- * 改字即取消。没有 debounce，也不自动跑：判断权在人手里。
+ * 改字、Esc、关闭浮层都会取消在途的全盘查询；递归兜底仍走列表末尾那行「只搜当前目录」，
+ * 与目录页 `⌘↵` 同一条 `search` 通道、同一套剪枝规则。
  */
 
 export type PaletteCommand = { id: ActionId; label: string; hint?: string };
@@ -59,8 +60,8 @@ export type PaletteHost = {
 /* ============================== 行的形状 ============================== */
 
 type Row =
-  | { kind: 'dir'; name: string; path: string; sub?: string; meta?: string }
-  | { kind: 'file'; name: string; path: string; dir: string; sub?: string; deep?: boolean }
+  | { kind: 'dir'; name: string; path: string; sub?: string; meta?: string; tag?: string }
+  | { kind: 'file'; name: string; path: string; dir: string; sub?: string; meta?: string; tag?: string; deep?: boolean }
   | { kind: 'setting'; module: string; moduleName: string; group: string; title: string }
   | { kind: 'command'; id: ActionId; label: string; hint?: string }
   | { kind: 'recurse' };
@@ -68,6 +69,21 @@ type Row =
 type Kid = { name: string; path: string; isDir: boolean; hidden: boolean };
 
 type Deep = { query: string; running: boolean; rows: Row[]; req: string };
+
+/** 一次全盘查询：结果按 requestId 认领，改字就整条换掉。 */
+type Global = {
+  query: string;
+  running: boolean;
+  req: string;
+  rows: Row[];
+  total: number;
+  truncated: boolean;
+  elapsed: number;
+  error: boolean;
+};
+
+/** 输入停下来才发全盘查询：连打时每个键都起一条 mdfind 不值当。 */
+const GLOBAL_DELAY = 140;
 
 const SCOPE_LABEL: Record<PaletteScope, string> = {
   all: '全部',
@@ -99,12 +115,16 @@ const view = {
   kidDir: '',
   kidReq: '',
   deep: null as Deep | null,
+  global: null as Global | null,
   /** 设置索引：开浮层时取一次，敲字只在内存里过滤。 */
   settings: null as { module: string; moduleName: string; group: string; title: string; text: string; pinned: boolean }[] | null,
 };
 
 let reqSeq = 0;
 const nextReq = (): string => `palette:${(reqSeq += 1)}`;
+
+/** 停手 140ms 后才真正发查询；改字时先把它清掉。 */
+let globalTimer = 0;
 
 /* ============================== 打开 / 关闭 ============================== */
 
@@ -132,8 +152,7 @@ export function openPalette(scope?: PaletteScope, query = ''): void {
   input?.focus();
   // 先订好事件再问磁盘：订阅是一次 IPC 往返，晚于请求就会漏掉整条流
   void subscribeStreams();
-  void loadKids();
-  render();
+  afterQueryChange();
 }
 
 export function closePalette(): void {
@@ -143,6 +162,7 @@ export function closePalette(): void {
   view.kidReq = '';
   view.kidDir = '';
   cancelDeep();
+  cancelGlobal();
   if (shell) shell.classList.remove('on');
   input?.blur();
 }
@@ -197,10 +217,18 @@ function onInput(): void {
     input.setSelectionRange(at, at);
   }
   view.query = normalized;
+  afterQueryChange();
+}
+
+/** 输入变了（打字 / 补全 / 带词打开）：本地候选立即重画，全盘查询按新词重排。 */
+function afterQueryChange(): void {
   view.sel = 0;
   cancelDeep();
+  cancelGlobal();
   void loadKids();
-  render();
+  const raw = view.query.trim();
+  if (raw && !isPathQuery(raw)) scheduleGlobal(raw);
+  else render();
 }
 
 function onKeyDown(event: KeyboardEvent): void {
@@ -249,10 +277,7 @@ function complete(): void {
   if (!input) return;
   input.value = target;
   view.query = target;
-  view.sel = 0;
-  cancelDeep();
-  void loadKids();
-  render();
+  afterQueryChange();
 }
 
 /* ============================== 路径补全（唯一会碰磁盘的候选） ============================== */
@@ -329,6 +354,17 @@ function subscribeStreams(): Promise<void> {
       deep.running = false;
       render();
     });
+    await events.spotlightEnd((payload) => {
+      const global = view.global;
+      if (!global || payload.requestId !== global.req) return;
+      global.running = false;
+      global.total = payload.total;
+      global.truncated = payload.truncated;
+      global.elapsed = payload.elapsedMs;
+      global.error = !!payload.error;
+      global.rows = payload.error ? [] : payload.entries.map(globalRow);
+      render();
+    });
   })();
   return streams;
 }
@@ -382,22 +418,32 @@ function pathRows(): Row[] {
       });
   }
   const rows: Row[] = [];
+  // 本地候选先出，全盘结果随后补：同一路径只留先到的那条（访问记录 / 当前目录优先）。
+  const seen = new Set<string>();
+  const add = (row: Row): void => {
+    if (row.kind === 'dir' || row.kind === 'file') {
+      if (seen.has(row.path)) return;
+      seen.add(row.path);
+    }
+    rows.push(row);
+  };
   for (const item of rankVisited(raw, store.visited, Date.now())) {
     const shown = pretty(item.path, store.home);
     const name = baseName(shown);
-    rows.push({ kind: 'dir', name, path: item.path, meta: t('{n} 次', { n: item.hits }), sub: shown.slice(0, shown.length - name.length) });
+    add({ kind: 'dir', name, path: item.path, meta: t('{n} 次', { n: item.hits }), sub: shown.slice(0, shown.length - name.length) });
   }
   if (root) {
     const needle = raw.toLowerCase();
     for (const entry of (host?.currentEntries() ?? []).filter((item) => !needle || item.name.toLowerCase().includes(needle)).slice(0, raw ? 6 : 5)) {
-      rows.push(
+      add(
         isDirEntry(entry)
           ? { kind: 'dir', name: entry.name, path: entry.path, sub: pretty(root, store.home) }
           : { kind: 'file', name: entry.name, path: entry.path, dir: root, sub: t('当前目录') },
       );
     }
   }
-  for (const row of view.deep?.rows ?? []) rows.push(row);
+  for (const row of view.deep?.rows ?? []) add(row);
+  for (const row of view.global?.rows ?? []) add(row);
   return rows;
 }
 
@@ -454,7 +500,10 @@ function render(): void {
         html += `<div class="palempty">${t('「{q}」下没有以「{leaf}」开头的子项。', { q: esc(raw), leaf: esc(splitQuery(raw)?.leaf ?? '') })}</div>`;
       } else if (group.id === 'paths') {
         html += `<div class="palgrp">${t(group.name)}<span class="n">0</span></div>`;
-        html += `<div class="palempty">${t('没有匹配「{q}」的目录或文件；改个词，或按列表末尾那行去子目录里找。', { q: esc(raw) })}</div>`;
+        // 全盘还在路上时不喊「没有」：本地没命中不代表整盘没有。
+        if (!view.global?.running) {
+          html += `<div class="palempty">${t('全盘没有匹配「{q}」的文件或目录。<br>Spotlight 不索引点开头的隐藏项与未建索引的位置。', { q: esc(raw) })}</div>`;
+        }
       } else {
         html += `<div class="palempty">${t('没有匹配「{q}」的{kind}。', { q: esc(raw), kind: t(group.name) })}</div>`;
       }
@@ -473,8 +522,10 @@ function render(): void {
     }
     // 递归行算在组里但不对应结果：把它从计数里扣掉后补的那行已经画在下面了
   }
-  // 递归那行固定挂在整张列表末尾：有输入、不是路径模式、且焦点面板有目录时才出现
-  const canRecurseRow = raw && !pathMode && host?.currentDir();
+  // 全盘状态行与兜底行都属于「路径与文件」这一档：切到设置/命令档时不占地方。
+  const showGlobal = raw && !pathMode && (view.scope === 'all' || view.scope === 'paths');
+  if (showGlobal) html += globalNoteHTML(raw);
+  const canRecurseRow = showGlobal && host?.currentDir();
   if (canRecurseRow && view.deep?.query === raw && view.deep.running) {
     html += deepProgressHTML(raw);
   } else if (canRecurseRow && view.deep?.query === raw) {
@@ -522,14 +573,14 @@ function rowHTML(row: Row, index: number, on: boolean, needle: string): string {
     return (
       `<div class="${cls}" ${attrs}>${I.folder}<span class="nm">${markSeq(row.name, needle)}</span>` +
       `<span class="sub">${esc(row.sub ?? '')}</span>` +
-      `<span class="meta">${row.meta ? `<span class="hits">${esc(row.meta)}</span>` : ''}</span>${whereHTML()}</div>`
+      `<span class="meta">${row.tag ? `<span class="tag">${esc(row.tag)}</span>` : row.meta ? `<span class="hits">${esc(row.meta)}</span>` : ''}</span>${whereHTML()}</div>`
     );
   }
   if (row.kind === 'file') {
     return (
       `<div class="${cls}" ${attrs}>${I.doc}<span class="nm">${markSub(row.name, needle)}</span>` +
       `<span class="sub">${esc(row.sub ?? '')}</span>` +
-      `<span class="meta">${row.deep ? `<span>${t('子目录')}</span>` : ''}</span>${whereHTML()}</div>`
+      `<span class="meta">${row.deep ? `<span>${t('子目录')}</span>` : ''}${row.tag ? `<span class="tag">${esc(row.tag)}</span>` : ''}</span>${whereHTML()}</div>`
     );
   }
   if (row.kind === 'setting') {
@@ -559,7 +610,7 @@ function recurseHTML(raw: string, index: number): string {
   const on = view.sel === index;
   return (
     `<div class="paldeep${on ? ' on' : ''}" data-i="${index}">${I.search}` +
-    `<span>${t('在子目录中搜索「{q}」', { q: esc(raw) })}</span><kbd>⌘↵</kbd>` +
+    `<span>${t('只搜当前目录「{q}」（含隐藏项）', { q: esc(raw) })}</span><kbd>↵</kbd>` +
     `<span class="sp">${t('根＝焦点面板 {root}', { root: esc(root) })}</span></div>`
   );
 }
@@ -613,6 +664,76 @@ function markSub(text: string, needle: string): string {
     hit = hay.indexOf(needle, at);
   }
   return out + esc(text.slice(at));
+}
+
+/* ============================== 全盘搜索（Spotlight） ============================== */
+
+/** 输入停下后的一次全盘查询：先把状态摆出来（本地候选照常），延迟到了再问 Spotlight。 */
+function scheduleGlobal(raw: string): void {
+  const global: Global = {
+    query: raw,
+    running: true,
+    req: nextReq(),
+    rows: [],
+    total: 0,
+    truncated: false,
+    elapsed: 0,
+    error: false,
+  };
+  view.global = global;
+  render();
+  globalTimer = window.setTimeout(() => {
+    globalTimer = 0;
+    void startGlobal(global);
+  }, GLOBAL_DELAY);
+}
+
+async function startGlobal(global: Global): Promise<void> {
+  // 在途期间又改了字：这一条已经作废。
+  if (view.global !== global) return;
+  await subscribeStreams();
+  if (view.global !== global) return;
+  void ipc
+    .spotlight(global.query, host?.currentDir() ?? null, store.showHidden, store.alwaysShowHidden, global.req)
+    .catch(() => {
+      if (view.global !== global) return;
+      global.running = false;
+      global.error = true;
+      render();
+    });
+}
+
+/** 取消在途查询并清掉结果：改字、Esc、关闭浮层、换模式都走这里。 */
+function cancelGlobal(): void {
+  window.clearTimeout(globalTimer);
+  globalTimer = 0;
+  const global = view.global;
+  view.global = null;
+  if (global?.running) void ipc.cancelListing(global.req).catch(() => {});
+}
+
+function globalRow(entry: Entry): Row {
+  const dir = parentOf(entry.path);
+  const sub = pretty(dir, store.home);
+  return isDirEntry(entry)
+    ? { kind: 'dir', name: entry.name, path: entry.path, sub, tag: t('全盘') }
+    : { kind: 'file', name: entry.name, path: entry.path, dir, sub, tag: t('全盘') };
+}
+
+function globalNoteHTML(raw: string): string {
+  const global = view.global;
+  if (!global || global.running) {
+    return `<div class="paldeep loading">${I.search}<span>${t('正在全盘搜索「{q}」…', { q: esc(raw) })}</span><span class="sp">${t('改一个字即取消')}</span></div>`;
+  }
+  if (global.error) {
+    return `<div class="paldeep">${I.search}<span>${t('全盘搜索不可用')}</span><span class="sp">${t('Spotlight 没有返回结果')}</span></div>`;
+  }
+  if (!global.total) {
+    return `<div class="paldeep">${I.search}<span>${t('全盘没有命中「{q}」', { q: esc(raw) })}</span><span class="sp">${t('可能只有隐藏项或未索引文件')}</span></div>`;
+  }
+  const hits = global.truncated ? t('{n}+', { n: global.total }) : String(global.total);
+  const took = global.elapsed < 1000 ? t('{ms}ms', { ms: global.elapsed }) : t('{s}s', { s: (global.elapsed / 1000).toFixed(1) });
+  return `<div class="paldeep">${I.search}<span>${t('全盘命中 {n} 项 · {took}', { n: hits, took })}</span><span class="sp">${t('Spotlight 不索引隐藏项与未索引卷')}</span></div>`;
 }
 
 /* ============================== 递归搜索 ============================== */

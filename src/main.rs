@@ -23,7 +23,8 @@ use app::commands::{
     scratch_read, scratch_write,
     save_trash_pref, save_visited,
     save_workspaces, search, set_app_icon, set_editing_focus, set_folder_handler,
-    set_text_selection, take_open_paths, trash_list, unwatch, volumes, watch, write_text,
+    set_text_selection, spotlight_search, take_open_paths, trash_list, unwatch, volumes, watch,
+    write_text,
 };
 use app::menu_text;
 use app::state::AppState;
@@ -411,6 +412,7 @@ fn main() {
             list_dir,
             cancel,
             search,
+            spotlight_search,
             take_open_paths,
             folder_handler,
             set_folder_handler,
