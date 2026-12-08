@@ -1,8 +1,8 @@
 //! Agent 对话存档：一份小索引 + 每个面板一份对话内容。
 //!
-//! `~/Library/Application Support/Bay/agent-conversations.json` 只放恢复会话需要的那点东西
+//! `data/agent/agent-conversations.json` 只放恢复会话需要的那点东西
 //! （面板 → 会话 id、建会话时的 cwd、起这条会话的 agent）；对话卡片按面板落在
-//! `agent-conversations/<面板 id>.json`。这样写一块面板不碰别的面板，坏一份也只坏一份。
+//! `data/agent/agent-conversations/<面板 id>.json`。这样写一块面板不碰别的面板，坏一份也只坏一份。
 //!
 //! 索引是「会话身份」的唯一真相，内容是「卡片内容」的唯一真相，两边互不写对方的字段。
 //! 全部由 Rust 独占写（前端只把 items 原样推上来），写入都是先写临时文件再改名。

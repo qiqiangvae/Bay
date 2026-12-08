@@ -12,7 +12,7 @@ use crate::core::pathutil;
 use crate::core::{base64, browse, draft, hosts, image, measure, scratch, spotlight, text};
 use crate::i18n::t;
 use crate::platform::{accessibility, appicon, apps, clipboard, dragout, preview, reveal, trash, volumes};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, State};
@@ -1039,7 +1039,7 @@ pub fn save_text(
 #[tauri::command]
 pub fn draft_write(app: State<'_, AppState>, path: String, text: String) -> Result<(), FsError> {
     pathutil::validate_path(&path)?;
-    let result = draft::write(&drafts_dir(&app), &path, &text);
+    let result = draft::write(&app.drafts_dir(), &path, &text);
     match &result {
         Ok(()) => log::info(
             "draft.write",
@@ -1055,7 +1055,7 @@ pub fn draft_write(app: State<'_, AppState>, path: String, text: String) -> Resu
 #[tauri::command]
 pub fn draft_read(app: State<'_, AppState>, path: String) -> Result<Option<draft::Draft>, FsError> {
     pathutil::validate_path(&path)?;
-    let draft = draft::read(&drafts_dir(&app), &path);
+    let draft = draft::read(&app.drafts_dir(), &path);
     if draft.is_some() {
         log::info("draft.read", "有草稿", &[]);
     }
@@ -1066,11 +1066,7 @@ pub fn draft_read(app: State<'_, AppState>, path: String) -> Result<Option<draft
 pub fn draft_clear(app: State<'_, AppState>, path: String) -> Result<(), FsError> {
     pathutil::validate_path(&path)?;
     log::info("draft.clear", "清草稿", &[]);
-    draft::clear(&drafts_dir(&app), &path)
-}
-
-fn drafts_dir(app: &AppState) -> PathBuf {
-    app.data_dir().join("drafts")
+    draft::clear(&app.drafts_dir(), &path)
 }
 
 /// 便签：读回上次那张纸。没有 / 读坏都当空纸（null），不打断打开。
