@@ -109,7 +109,7 @@ describe('便签的上限与写队列', () => {
   });
 });
 
-describe('便签页在布局里', () => {
+describe('工具页在布局里', () => {
   it('开便签：焦点是目录页就在右侧分一块，再开一次只聚焦', () => {
     const ws = workspace.makeWorkspace('测试', 'blue', []);
     const dir = ws.pages[0];
@@ -124,6 +124,66 @@ describe('便签页在布局里', () => {
     expect(again.created).toBe(false);
     expect(again.page.id).toBe(first.page.id);
     expect(ws.pages.filter((page) => page.kind === 'scratch')).toHaveLength(1);
+  });
+
+  it('便签开在别的面板区：搬进当前面板区，旧面板关掉', () => {
+    const ws = workspace.makeWorkspace('测试', 'blue', []);
+    const scratchPage = workspace.openScratch(ws, 'md', 'edit').page;
+    const other = workspace.makePage('/tmp', false);
+    workspace.newGroup(ws, other);
+    expect(ws.activeGroup).toBe(1);
+    const again = workspace.openScratch(ws, 'json', 'edit');
+    expect(again.created).toBe(false);
+    expect(again.page.id).toBe(scratchPage.id);
+    // 旧面板区里已经没有它，新面板区里有；全应用仍只有一张。
+    expect(layout.paneIds(ws.groups[0].node)).not.toContain(scratchPage.id);
+    expect(layout.paneIds(ws.groups[1].node)).toContain(scratchPage.id);
+    expect(ws.pages.filter((page) => page.kind === 'scratch')).toHaveLength(1);
+    expect(ws.focused).toBe(scratchPage.id);
+  });
+
+  it('工具页搬走后面板区空了：整区收掉，当前区不变', () => {
+    const ws = workspace.makeWorkspace('测试', 'blue', []);
+    const dir = ws.pages[0];
+    const scratchPage = workspace.openScratch(ws, 'md', 'edit').page;
+    // 把原来的目录页关掉，第一个面板区只剩便签。
+    workspace.closePage(ws, dir.id, '/');
+    expect(layout.paneIds(ws.groups[0].node)).toEqual([scratchPage.id]);
+    const other = workspace.makePage('/tmp', false);
+    workspace.newGroup(ws, other);
+    expect(ws.activeGroup).toBe(1);
+    workspace.openScratch(ws, 'md', 'edit');
+    // 旧区空了被收掉，只剩新面板区；便签按「没有时」的路在右侧分一块，焦点跟着便签。
+    expect(ws.groups).toHaveLength(1);
+    expect(ws.activeGroup).toBe(0);
+    expect(layout.paneIds(ws.groups[0].node)).toEqual([other.id, scratchPage.id]);
+    expect(ws.focused).toBe(scratchPage.id);
+  });
+
+  it('便签就在当前面板区：只聚焦那块面板，不新开', () => {
+    const ws = workspace.makeWorkspace('测试', 'blue', []);
+    const dir = ws.pages[0];
+    const scratchPage = workspace.openScratch(ws, 'md', 'edit').page;
+    workspace.activateGroup(ws, 0, dir.id);
+    const again = workspace.openScratch(ws, 'md', 'edit');
+    expect(again.page.id).toBe(scratchPage.id);
+    expect(layout.paneIds(ws.groups[0].node)).toEqual([dir.id, scratchPage.id]);
+    expect(ws.focused).toBe(scratchPage.id);
+  });
+
+  it('Hosts 走同一条搬移规则', () => {
+    const ws = workspace.makeWorkspace('测试', 'blue', []);
+    const hostsPage = workspace.openHosts(ws).page;
+    const other = workspace.makePage('/tmp', false);
+    workspace.newGroup(ws, other);
+    expect(ws.activeGroup).toBe(1);
+    const again = workspace.openHosts(ws);
+    expect(again.created).toBe(false);
+    expect(again.page.id).toBe(hostsPage.id);
+    expect(layout.paneIds(ws.groups[0].node)).not.toContain(hostsPage.id);
+    expect(layout.paneIds(ws.groups[1].node)).toContain(hostsPage.id);
+    expect(ws.pages.filter((page) => page.kind === 'hosts')).toHaveLength(1);
+    expect(ws.focused).toBe(hostsPage.id);
   });
 
   it('复制工作区不带便签：它只属于那一张全应用的纸', () => {

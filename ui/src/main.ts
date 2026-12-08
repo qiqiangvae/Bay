@@ -1527,8 +1527,9 @@ function openDocPage(doc: DocId): void {
 let openingScratch: Promise<void> | null = null;
 
 /**
- * ⌥⌘N：全应用一张便签。别的作区开着就切过去（和点侧栏标签同一条路）；
- * 没有就在当前面板区开一块——焦点是目录页时右侧分一条，其余页再分一块（与打开编辑页同一条路）。
+ * ⌥⌘N：全应用一张便签。打开总落在当前面板区：已在当前区就聚焦，
+ * 在别的面板区就整页搬过来（旧面板关掉，旧区空了收掉）；没有就在当前区开一块。
+ * 跨工作区仍是切到它所在的工作区（页面按工作区归属），切过去后再按上面的规则落位。
  */
 function openScratchPage(): Promise<void> {
   if (!openingScratch) {
@@ -1538,10 +1539,6 @@ function openScratchPage(): Promise<void> {
         const page = workspace.pages.find((item) => item.kind === 'scratch');
         if (!page) continue;
         if (index !== store.wsIndex) switchWorkspace(index);
-        // 便签开在别的面板区时，只聚焦它还不够——用户是在当前面板区按的 ⌥⌘N，纸却开在别处，
-        // 跟没打开一样。切到它那一区，焦点落回那张纸。
-        const group = groupIndexOf(w(), page.id);
-        if (group >= 0 && group !== w().activeGroup) w().activeGroup = group;
         const opened = openScratch(w(), page.scratchType ?? 'md', page.editorMode ?? 'edit');
         renderAll();
         focusEditor(opened.page.id);
@@ -1565,7 +1562,7 @@ function openScratchPage(): Promise<void> {
 let openingHosts: Promise<void> | null = null;
 
 /**
- * 工具箱 / Hosts 页：全应用一张。别的作区开着就切过去；没有就在当前面板区开一块。
+ * 工具箱 / Hosts 页：全应用一张，打开总落在当前面板区（规则同便签）。
  * 分组与系统状态先读上来，页一出现就能显示「待应用 / 已生效」，而不是先闪一帧空卡。
  */
 function openHostsPage(): Promise<void> {
@@ -1576,8 +1573,6 @@ function openHostsPage(): Promise<void> {
         const page = workspace.pages.find((item) => item.kind === 'hosts');
         if (!page) continue;
         if (index !== store.wsIndex) switchWorkspace(index);
-        const group = groupIndexOf(w(), page.id);
-        if (group >= 0 && group !== w().activeGroup) w().activeGroup = group;
         openHosts(w());
         renderAll();
         return;
