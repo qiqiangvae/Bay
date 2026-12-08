@@ -488,6 +488,8 @@ export const hooks = {
   settingsChanged: () => {},
   /** 分栏视图的祖先栏列表到货了：把画着栏链的目录面板重画一次。 */
   columnsChanged: () => {},
+  /** 选中变了：分栏预览栏跟着换目录，监听集合要重新对一次（只对分栏视图有意义）。 */
+  selectionChanged: () => {},
   /** 某份文档的内容变了（查到新的 Release 说明）：显示着它的文档面板要重画正文。 */
   docChanged: (_doc: string) => {},
   /** Hosts 页的结构 / 状态变了：侧栏、面板、工具栏与状态区一起重画。 */

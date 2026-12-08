@@ -42,7 +42,7 @@ import { agentPaneLabel } from './agentpresets';
 import { paintResult, shownSubmission } from './result';
 import { clipCount } from './clip';
 import { closeEditorKeys } from './edkeys';
-import { COL_WIDTH, LOC_WIDTH, cutPaths, ensureColumnListing, isDark, isTrashPath, pageAgent, rowHeight, store, viewOf, ws } from './state';
+import { COL_WIDTH, LOC_WIDTH, cutPaths, ensureColumnListing, hooks, isDark, isTrashPath, pageAgent, rowHeight, store, viewOf, ws } from './state';
 import type { ColWidths, Entry, GroupLayout, LayoutNode, NestRec, Page, PageView } from './types';
 import { curGroup, displayedIds, isDirPage, isOpen, pageById, paneCount } from './workspace';
 
@@ -573,6 +573,8 @@ export function paintSelection(pageId: string): void {
   const el = paneElement(pageId);
   if (!el) return;
   const page = pageById(ws(), pageId);
+  // 分栏预览栏跟的是选中的目录：选中一动，要监听的目录集合也跟着变。
+  hooks.selectionChanged();
   // 分栏视图里「选中了什么」会决定右边要不要多一栏（选中的那个目录的内容），所以整块重画。
   if (page?.mode === 'columns' && !view.search) {
     paintRows(pageId);

@@ -81,8 +81,9 @@ export function ownRow(page: Page, row: { dataset: { colDir?: string } }): boole
   return !colDir || page.mode !== 'columns' || samePath(colDir, page.path);
 }
 
-function colRow(entry: Entry, colDir: string, flags: { link?: boolean; selected?: boolean; cut?: boolean; busy?: string | null }): string {
-  const cls = `row${flags.link ? ' link' : ''}${flags.selected ? ' sel' : ''}${flags.cut ? ' cut' : ''}${flags.busy ? ' busy' : ''}`;
+function colRow(entry: Entry, colDir: string, flags: { zebra?: boolean; link?: boolean; selected?: boolean; cut?: boolean; busy?: string | null }): string {
+  // 交替底色与列表视图同一口径：按栏内真实索引，第二行起每隔一行浅底。
+  const cls = `row${flags.zebra ? ' zebra' : ''}${flags.link ? ' link' : ''}${flags.selected ? ' sel' : ''}${flags.cut ? ' cut' : ''}${flags.busy ? ' busy' : ''}`;
   const icon = flags.busy ? '<i class="spin" aria-hidden="true"></i>' : (appIconHTML(entry, 32) ?? fileIcon(entry));
   return `<div class="${cls}" data-name="${esc(entry.name)}" data-kind="${entry.kind}" data-col-dir="${esc(colDir)}"${dropAttrs(entry)} title="${esc(entry.name)}">
       <div class="c-name">${icon}<span class="nm">${esc(entry.name)}</span></div>
@@ -94,8 +95,9 @@ function currentRows(page: Page, view: PageView, paint: ColumnPaint): string {
   const entries = visibleEntries(page, view);
   if (!entries.length) return emptyHTML(view, false, paint.trashPath, page.path);
   return entries
-    .map((entry) =>
+    .map((entry, index) =>
       colRow(entry, page.path, {
+        zebra: index % 2 === 1,
         selected: view.sel.has(entry.name),
         cut: paint.cut.has(entry.path),
         busy: paint.busy(entry.path),
@@ -112,8 +114,8 @@ function ancestorRows(dir: string, page: Page, paint: ColumnPaint, next: string)
   if (listing.error) return empty(esc(listing.error.message));
   if (!listing.entries.length) return empty(t('空文件夹'));
   return sortEntries(listing.entries.slice(), page.sort)
-    .map((entry) =>
-      colRow(entry, dir, { link: entry.name === next, cut: paint.cut.has(entry.path) }),
+    .map((entry, index) =>
+      colRow(entry, dir, { zebra: index % 2 === 1, link: entry.name === next, cut: paint.cut.has(entry.path) }),
     )
     .join('');
 }
