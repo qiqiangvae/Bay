@@ -19,6 +19,7 @@ import type {
   OpRequest,
   PlaceInfo,
   ShellDiag,
+  ShellOutsideRow,
   ShellRevision,
   ShellRow,
   ShellScan,
@@ -321,8 +322,14 @@ export const ipc = {
   /** Shell 工具箱：扫描三个 shell 的启动文件与管理块。只读。 */
   shellScan: () => invoke<ShellScan>('shell_scan'),
   /** Shell 工具箱：保存一个分组（Rust 内完成快照、语法检查、原子写与健康探针）。 */
-  shellApply: (args: { shell: string; group: string; enabled: boolean; rows: ShellRow[]; expectedHash: string }) =>
-    invoke<ShellOutcome>('shell_apply', args),
+  shellApply: (args: {
+    shell: string;
+    group: string;
+    enabled: boolean;
+    rows: ShellRow[];
+    expectedHash: string;
+    outside: ShellOutsideRow[];
+  }) => invoke<ShellOutcome>('shell_apply', args),
   /** Shell 工具箱：诊断（启动耗时 / PATH / 语法 / 明文密钥）。会真的起一次用户 shell。 */
   shellDiag: (shell: string) => invoke<ShellDiag>('shell_diag', { shell }),
   /** Shell 工具箱：某个 shell 的版本时间线。 */

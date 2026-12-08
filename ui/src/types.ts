@@ -26,6 +26,8 @@ export type HostsStatus = { block: string | null; outside: string; mtimeMs: numb
 export type HostsView = 'list' | 'source';
 /** Shell 工具箱的一行：别名 / 缩写是 name → value，变量是 name = value，PATH 只有 value。 */
 export type ShellRow = { name: string; value: string };
+/** 管理块外的一行；`line` 是它在文件里的 1 基行号，保存时按行号改写。 */
+export type ShellOutsideRow = { name: string; value: string; line: number };
 /** 一个 Bay 管理块：`enabled` 表示文件里当前有没有这一段。 */
 export type ShellGroup = {
   id: string;
@@ -35,6 +37,10 @@ export type ShellGroup = {
   rows: ShellRow[];
   error?: string;
   hash?: string;
+  /** 管理块外可安全改写的单行条目（zsh / bash）。 */
+  outside?: ShellOutsideRow[];
+  /** 看起来像这一组、但没法静态解析的行数。 */
+  outsideSkipped?: number;
 };
 export type ShellFile = { path: string; display: string; phase: string; exists: boolean; mtimeMs: number };
 export type ShellInfo = { id: string; label: string; default: boolean; binary: string; files: ShellFile[]; groups: ShellGroup[] };
