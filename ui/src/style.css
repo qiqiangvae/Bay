@@ -3137,14 +3137,18 @@ html[data-theme="dark"] .ed-card .art { background: linear-gradient(165deg, #3a3
 .hosts-banner { flex: none; display: flex; align-items: center; gap: 7px; min-height: 30px; padding: 0 12px; border-bottom: 0.5px solid var(--line); background: var(--accent-soft); color: var(--accent); font-size: 10.5px; line-height: 1.4; }
 .hosts-banner .g { width: 13px; height: 13px; flex: none; }
 .hosts-banner .tx { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hosts-banner button { height: 19px; flex: none; padding: 0 6px; border: 0; border-radius: 4px; background: rgba(255, 255, 255, 0.45); color: var(--accent); font-size: 10px; cursor: default; }
-.hosts-banner button:hover { background: var(--float); }
+/* 胶囊底只给有文字的按钮：关闭钮自己有 .hosts-x 那套尺寸与透明底，别被这条更高的特异性盖掉 */
+.hosts-banner button:not(.hosts-x) { height: 19px; flex: none; padding: 0 6px; border: 0; border-radius: 4px; background: rgba(255, 255, 255, 0.45); color: var(--accent); font-size: 10px; cursor: default; }
+.hosts-banner button:not(.hosts-x):hover { background: var(--float); }
+/* 暗色下横幅本身就是深绿底，这层白半透明会糊成一块浅灰，浅绿字压上去读不清——改用黑色压暗 */
+:root[data-theme="dark"] .hosts-banner button:not(.hosts-x) { background: rgba(0, 0, 0, 0.16); }
 .hosts-banner.error { background: var(--danger-soft); color: var(--danger); }
 .hosts-banner.error button { color: var(--danger); }
 .hosts-banner.warn { background: var(--chip); color: var(--ic-warn); }
 .hosts-banner.warn button { color: var(--ic-warn); }
 .hosts-x { width: 19px; height: 19px; flex: none; padding: 0; border: 0; border-radius: 4px; background: transparent; color: inherit; font-size: 13px; line-height: 1; cursor: default; opacity: 0.7; }
 .hosts-x:hover { opacity: 1; background: rgba(255, 255, 255, 0.35); }
+:root[data-theme="dark"] .hosts-x:hover { background: rgba(0, 0, 0, 0.15); }
 .hosts-editor { flex: 1; min-height: 0; overflow: auto; padding: 8px 10px 22px; }
 .hosts-editor.source { display: flex; overflow: hidden; padding: 8px 10px 10px; }
 .hosts-lines { display: flex; flex-direction: column; gap: 1px; }
