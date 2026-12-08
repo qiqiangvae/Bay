@@ -254,6 +254,7 @@ pub fn spotlight_search(
     current_dir: Option<String>,
     show_hidden: bool,
     always_show: String,
+    rules: String,
     request_id: String,
 ) -> Result<(), FsError> {
     let cancel = Arc::new(AtomicBool::new(false));
@@ -276,6 +277,7 @@ pub fn spotlight_search(
             current_dir.as_deref(),
             show_hidden,
             &always_show,
+            &rules,
             cancel,
         );
         let elapsed_ms = started.elapsed().as_millis() as u64;

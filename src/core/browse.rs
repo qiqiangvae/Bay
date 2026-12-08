@@ -277,7 +277,7 @@ pub fn read_entries(
 
 /// 全局过滤规则：一行一条，语法同 `.gitignore`（`#` 注释、`!` 例外、目录尾斜杠）。
 /// 不区分大小写、只作用于搜索的递归；空串就是不过滤。规则文本由前端存在 `state.json` 里。
-fn build_ignore(root: &Path, rules: &str) -> Gitignore {
+pub(crate) fn build_ignore(root: &Path, rules: &str) -> Gitignore {
     let mut builder = GitignoreBuilder::new(root);
     let _ = builder.case_insensitive(true);
     for line in rules.lines() {
