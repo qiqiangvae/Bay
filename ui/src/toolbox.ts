@@ -7,6 +7,10 @@ import { t } from './i18n';
  *
  * 工具箱自己是启动器，不占面板区；每个工具仍是一个页面（便签页、Hosts 页），
  * 打开方式由 `main.ts` 注入的 `open` 决定，这里不认具体工具。
+ *
+ * 卡片挂在 body 上而不是侧栏里：玻璃皮肤的侧栏带 `backdrop-filter`，那会立一个层叠上下文，
+ * 卡片再怎么给 z-index 也出不了侧栏，横向越过侧栏右缘的那一截会被面板区盖掉。
+ * 挂到根层后定位改按视口算（`place`）。
  */
 
 export type ToolboxBadge = { text: string; tone: 'accent' | 'warn' | 'muted' };
@@ -34,13 +38,12 @@ let closing: number | undefined;
 
 export function mountToolbox(): void {
   if (pop) return;
-  const sidebar = document.querySelector<HTMLElement>('.sidebar');
-  if (!sidebar) return;
+  if (!document.querySelector<HTMLElement>('.sidebar')) return;
   pop = document.createElement('div');
   pop.className = 'toolbox-pop';
   pop.id = 'toolbox-pop';
   pop.hidden = true;
-  sidebar.appendChild(pop);
+  document.body.appendChild(pop);
   pop.addEventListener('click', (event) => {
     const tile = (event.target as HTMLElement).closest<HTMLElement>('[data-tool]');
     if (!tile) return;
@@ -171,12 +174,13 @@ function updateDot(): void {
 function place(): void {
   if (!open || !pop) return;
   const button = document.querySelector<HTMLElement>('[data-act="toolbox"]');
-  const sidebar = document.querySelector<HTMLElement>('.sidebar');
-  if (!button || !sidebar) return;
+  if (!button) return;
+  // 卡片在根层、按视口定位：左边对齐入口，右边给窗口右缘留 6px。
   const b = button.getBoundingClientRect();
-  const s = sidebar.getBoundingClientRect();
-  pop.style.left = `${Math.max(6, Math.round(b.left - s.left))}px`;
-  pop.style.bottom = `${Math.max(6, Math.round(s.bottom - b.top + 8))}px`;
+  const width = pop.offsetWidth || 230;
+  const left = Math.max(6, Math.min(Math.round(b.left), window.innerWidth - width - 6));
+  pop.style.left = `${left}px`;
+  pop.style.bottom = `${Math.max(6, Math.round(window.innerHeight - b.top + 8))}px`;
 }
 
 function render(): void {
