@@ -6,8 +6,6 @@ const en: Record<string, string | [string, string]> = {
   // 工具箱
   '工具箱': 'Toolbox',
   '{n} 个工具': ['{n} tool', '{n} tools'],
-  '临时文本纸': 'Scratch paper',
-  '本地域名映射': 'Local host mappings',
   '更多工具会陆续加入': 'More tools are on the way',
   '{n} 启用': '{n} enabled',
   '未启用': 'None enabled',

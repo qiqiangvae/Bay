@@ -21,7 +21,6 @@ export type ToolboxTool = {
   /** 取当前图标主题下的那一枚；换线框 / Lucide 后浮层重画也跟着换。 */
   icon: () => string;
   name: () => string;
-  hint: () => string;
   /** 右上角的快捷键提示（便签用），与角标二选一。 */
   keyHint?: string;
   /** 右上角的角标（Hosts 的「待应用 / N 启用」）。 */
@@ -177,7 +176,7 @@ function place(): void {
   if (!button) return;
   // 卡片在根层、按视口定位：左边对齐入口，右边给窗口右缘留 6px。
   const b = button.getBoundingClientRect();
-  const width = pop.offsetWidth || 230;
+  const width = pop.offsetWidth || 254;
   const left = Math.max(6, Math.min(Math.round(b.left), window.innerWidth - width - 6));
   pop.style.left = `${left}px`;
   pop.style.bottom = `${Math.max(6, Math.round(window.innerHeight - b.top + 8))}px`;
@@ -192,10 +191,9 @@ function render(): void {
         ? `<span class="toolbox-badge ${badge.tone}" data-tool-badge="${esc(tool.id)}">${esc(badge.text)}</span>`
         : '';
       const keyHTML = tool.keyHint ? `<span class="toolbox-key">${esc(tool.keyHint)}</span>` : '';
-      return `<button class="toolbox-tile" data-tool="${esc(tool.id)}" aria-label="${esc(`${tool.name()} — ${tool.hint()}`)}">
+      return `<button class="toolbox-tile" data-tool="${esc(tool.id)}" aria-label="${esc(tool.name())}">
         <span class="toolbox-ic ${esc(tool.id)}">${tool.icon()}</span>
         <span class="toolbox-name">${esc(tool.name())}</span>
-        <span class="toolbox-hint">${esc(tool.hint())}</span>
         ${badgeHTML}${keyHTML}
       </button>`;
     })

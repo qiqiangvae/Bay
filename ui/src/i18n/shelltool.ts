@@ -4,7 +4,6 @@
  */
 const en: Record<string, string | [string, string]> = {
   // 工具入口 / 身份
-  'zsh · bash · fish 启动文件': 'zsh · bash · fish startup files',
   'Shell 页': 'Shell Page',
   'Shell 面板': 'Shell Pane',
   '刷新扫描': 'Refresh scan',
