@@ -67,7 +67,7 @@ export function windowKeyInEditor(event: KeyShape): boolean {
   }
   // 工作区是 ⌃1–9，面板区是 ⌘1–9；两个都按不带 shift 的数字走。
   if (/^[1-9]$/.test(key)) return true;
-  return key === 'w' || key === 's' || key === 't' || key === 'n' || key === 'e' || key === 'r';
+  return key === 'w' || key === 's' || key === 't' || key === 'n' || key === 'r';
 }
 
 /** 光标位置与选区长度：状态区那一行的一部分（`12:8 · 选中 40`）。 */

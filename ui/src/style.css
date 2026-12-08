@@ -336,11 +336,11 @@ html.pane-dragging, html.pane-dragging * { cursor: grabbing; }
 .page-item:hover { background: var(--hover); }
 /* 面板区颜色只落成行底色；选中再把底色升一档、左缘加一条组色边，不整行反白。
    选中底那层（.sel-flow）不在行里，组色变量也要单独给它一份。 */
-.page-item[data-gc="blue"], .rgroup[data-gc="blue"], .sel-flow[data-gc="blue"] { --tint: var(--tint-blue); --sel: var(--sel-blue); --bar: var(--bar-blue); --selstrong: var(--selstrong-blue, var(--sel)); }
-.page-item[data-gc="purple"], .rgroup[data-gc="purple"], .sel-flow[data-gc="purple"] { --tint: var(--tint-purple); --sel: var(--sel-purple); --bar: var(--bar-purple); --selstrong: var(--selstrong-purple, var(--sel)); }
-.page-item[data-gc="orange"], .rgroup[data-gc="orange"], .sel-flow[data-gc="orange"] { --tint: var(--tint-orange); --sel: var(--sel-orange); --bar: var(--bar-orange); --selstrong: var(--selstrong-orange, var(--sel)); }
-.page-item[data-gc="green"], .rgroup[data-gc="green"], .sel-flow[data-gc="green"] { --tint: var(--tint-green); --sel: var(--sel-green); --bar: var(--bar-green); --selstrong: var(--selstrong-green, var(--sel)); }
-.page-item[data-gc="pink"], .rgroup[data-gc="pink"], .sel-flow[data-gc="pink"] { --tint: var(--tint-pink); --sel: var(--sel-pink); --bar: var(--bar-pink); --selstrong: var(--selstrong-pink, var(--sel)); }
+.page-item[data-gc="blue"], .rgroup[data-gc="blue"], .sel-flow[data-gc="blue"], .tswrow[data-gc="blue"] { --tint: var(--tint-blue); --sel: var(--sel-blue); --bar: var(--bar-blue); --selstrong: var(--selstrong-blue, var(--sel)); }
+.page-item[data-gc="purple"], .rgroup[data-gc="purple"], .sel-flow[data-gc="purple"], .tswrow[data-gc="purple"] { --tint: var(--tint-purple); --sel: var(--sel-purple); --bar: var(--bar-purple); --selstrong: var(--selstrong-purple, var(--sel)); }
+.page-item[data-gc="orange"], .rgroup[data-gc="orange"], .sel-flow[data-gc="orange"], .tswrow[data-gc="orange"] { --tint: var(--tint-orange); --sel: var(--sel-orange); --bar: var(--bar-orange); --selstrong: var(--selstrong-orange, var(--sel)); }
+.page-item[data-gc="green"], .rgroup[data-gc="green"], .sel-flow[data-gc="green"], .tswrow[data-gc="green"] { --tint: var(--tint-green); --sel: var(--sel-green); --bar: var(--bar-green); --selstrong: var(--selstrong-green, var(--sel)); }
+.page-item[data-gc="pink"], .rgroup[data-gc="pink"], .sel-flow[data-gc="pink"], .tswrow[data-gc="pink"] { --tint: var(--tint-pink); --sel: var(--sel-pink); --bar: var(--bar-pink); --selstrong: var(--selstrong-pink, var(--sel)); }
 .page-item[data-gc] { background-color: var(--tint); }
 .page-item[data-gc]:hover { background-image: linear-gradient(var(--hover), var(--hover)); }
 /* 选中底不画在行上：侧栏每次重绘整块换 innerHTML，行节点活不过一次重绘，过渡挂不住。
@@ -3010,6 +3010,33 @@ html[data-theme="dark"] .ed-card .art { background: linear-gradient(165deg, #3a3
 .palfoot { flex: none; display: flex; align-items: center; gap: 13px; padding: 6px 14px; border-top: 0.5px solid var(--line); font-size: 10.5px; color: var(--dim); background: var(--bg-head); }
 .palfoot b { font: 9.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 4px; border-radius: 3px; border: 0.5px solid var(--line); color: var(--text); font-weight: 500; margin-right: 3px; }
 .palfoot .sp { margin-left: auto; }
+
+/* ========== ⌃+Tab 最近面板区 ========== */
+/* 与快捷搜索同一套常驻显隐（display:none 起家的定位浮层在这台机器的 WebKit 上不重绘）。 */
+.tabswitch { position: fixed; inset: 0; z-index: 90; display: block; padding-top: 12vh; background: rgba(0, 0, 0, 0.22); visibility: hidden; opacity: 0; transition: opacity var(--d1) var(--ease), visibility 0s var(--d1); }
+.tabswitch.on { visibility: visible; opacity: 1; transition: opacity var(--d2) var(--ease), visibility 0s; }
+.tabswitch.on .tsw { animation: palIn var(--d2) var(--ease); }
+.tsw { width: min(462px, calc(100vw - 56px)); margin: 0 auto; max-height: min(68vh, 530px); display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; background: var(--float); box-shadow: var(--sh-sheet), 0 0 0 0.5px var(--rim), var(--lit); transform-origin: 50% 0; transition: transform var(--d1) var(--ease), opacity var(--d1) var(--ease); }
+.tabswitch:not(.on) .tsw { transform: translateY(-4px) scale(0.992); }
+.tswhead { flex: none; display: flex; align-items: center; gap: 9px; height: 44px; padding: 0 14px; border-bottom: 0.5px solid var(--line); color: var(--dim); }
+.tswhead .g { flex: none; }
+.tswtitle { color: var(--text); font-size: 13px; font-weight: 600; }
+.tswsub { margin-left: auto; font-size: 10.5px; color: var(--dim); white-space: nowrap; }
+.tswlist { flex: 1; min-height: 0; overflow: auto; padding: 5px 6px 7px; }
+.tswrow { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 9px; border-radius: 7px; color: var(--text); font-size: 12.5px; min-width: 0; position: relative; background-color: var(--tint); }
+.tswrow.sel { background-color: var(--sel); box-shadow: inset 2.5px 0 0 var(--bar); }
+.tswrow.sel .tswg { color: var(--bar); }
+.tswdot { width: 9px; height: 9px; flex: none; border-radius: 50%; background: var(--bar); }
+.tswkey { flex: none; min-width: 29px; padding: 1px 4px; border-radius: 4px; border: 0.5px solid var(--line); color: var(--dim); font: 10px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; font-variant-numeric: tabular-nums; }
+.tswg { flex: none; display: grid; place-items: center; color: var(--dim); }
+.tswg .g { width: 15px; height: 15px; }
+.tswnm { flex: none; max-width: 35%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.tswpath { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-size: 11.5px; }
+.tswmeta { flex: none; color: var(--dim); font-size: 10.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tswcur { flex: none; padding: 1px 6px; border-radius: 4px; background: var(--accent-soft); color: var(--accent-ink); font-size: 10px; font-weight: 500; white-space: nowrap; }
+.tswfoot { flex: none; display: flex; align-items: center; gap: 13px; padding: 6px 14px; border-top: 0.5px solid var(--line); font-size: 10.5px; color: var(--dim); background: var(--bg-head); }
+.tswfoot b { font: 9.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 4px; border-radius: 3px; border: 0.5px solid var(--line); color: var(--text); font-weight: 500; margin-right: 3px; }
+.tswfoot .sp { margin-left: auto; }
 /* 从浮层跳到设置页那一行：落点闪两下，别让人自己找。
    描边用 inset box-shadow 画在行内：.setrows 有 overflow:hidden，行外的 outline 会被裁掉左右两边，
    只剩上下两条横线。1.4s 与 revealSetting 里摘 class 的 setTimeout 对齐。 */

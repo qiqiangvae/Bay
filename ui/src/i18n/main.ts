@@ -182,6 +182,13 @@ const en: Record<string, string | [string, string]> = {
   // 应用内更新：状态栏任务槽位
   '下载更新 v{version}': 'Downloading update v{version}',
   '{got} / {total}': '{got} / {total}',
+
+  // —— ⌃Tab 最近面板区
+  '最近面板区': 'Recent Pane Groups',
+  '按最近使用排序': 'Sorted by recent use',
+  '下一个': 'Next',
+  '{n} 个标签': ['{n} Tab', '{n} Tabs'],
+  '松开切换': 'Release to switch',
 };
 
 export default en;
