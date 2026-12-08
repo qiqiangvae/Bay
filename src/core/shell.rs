@@ -702,7 +702,7 @@ pub fn scan(home: &Path, default_shell: &str) -> ShellScan {
                         Err(err) => entry.error = err.message,
                     }
                 }
-                Ok(None) => {}
+                Ok(None) => entry.hash = hash(""),
                 Err(err) => entry.error = err.message,
             }
             if !entry.error.is_empty() {
@@ -1792,6 +1792,33 @@ mod tests {
         fs::write(&file, "x").unwrap();
         restore_text(&file, None).unwrap();
         assert!(!file.exists());
+    }
+
+    #[test]
+    fn first_save_into_a_missing_file_is_not_a_conflict() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path();
+        let history_dir = home.join("history");
+        let scanned = scan(home, "fish");
+        let alias = scanned
+            .shells
+            .iter()
+            .find(|shell| shell.id == "fish")
+            .unwrap()
+            .groups
+            .iter()
+            .find(|group| group.id == "alias")
+            .unwrap();
+        let req = ApplyRequest {
+            shell: "fish".to_string(),
+            group: "alias".to_string(),
+            enabled: true,
+            rows: vec![row("ll", "eza -l")],
+            expected_hash: alias.hash.clone(),
+        };
+        apply_inner(home, &history_dir, &req, "fish", Some("/usr/bin/true")).unwrap();
+        assert!(home.join(".config/fish/conf.d/bay.fish").exists());
+        assert!(!alias.hash.is_empty(), "文件不存在时也要给出和 apply 一致的哈希");
     }
 
     #[test]
