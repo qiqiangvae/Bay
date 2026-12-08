@@ -263,6 +263,97 @@ export function paneElement(pageId: string): HTMLElement | null {
   return document.querySelector(`.pane[data-pane="${pageId}"]`);
 }
 
+/* ============================== 撑满 / 恢复动效 ============================== */
+
+/** 与 style.css 里 `.panes.zoom` 的过渡时长一致。 */
+const ZOOM_MS = 220;
+
+type ZoomPair = { cell: HTMLElement; sib: HTMLElement | null; grip: HTMLElement | null; flex: string; sibFlex: string };
+
+/**
+ * 从目标面板往上，每一层 `.split` 里装着它的那格与另一格。
+ * 原始 flex 简写要当场记下来：改过 flex-grow 之后简写就没了，恢复时得整条写回去。
+ */
+function zoomPairs(pane: HTMLElement): ZoomPair[] {
+  const out: ZoomPair[] = [];
+  let cell = pane.closest<HTMLElement>('.cell');
+  while (cell) {
+    const split = cell.parentElement;
+    if (!split?.classList.contains('split')) break;
+    const kids = [...split.children] as HTMLElement[];
+    const sib = kids.find((el) => el !== cell && el.classList.contains('cell')) ?? null;
+    out.push({
+      cell,
+      sib,
+      grip: kids.find((el) => el.classList.contains('grip')) ?? null,
+      flex: cell.style.flex,
+      sibFlex: sib?.style.flex ?? '',
+    });
+    cell = split.parentElement?.closest<HTMLElement>('.cell') ?? null;
+  }
+  return out;
+}
+
+function otherPanes(pageId: string): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>('#panes .pane')].filter((el) => el.dataset.pane !== pageId);
+}
+
+/**
+ * 撑满：在现有分栏上把目标那一路的格子补到满、邻居收到 0 并淡出，
+ * 动画结束后（`done`）再照常重画成单面板。返回是否真的开播。
+ */
+export function animatePaneMaximize(pageId: string, done: () => void): boolean {
+  const pane = paneElement(pageId);
+  const host = document.getElementById('panes');
+  if (!pane || !host) return false;
+  const pairs = zoomPairs(pane);
+  if (!pairs.length) return false;
+  host.classList.add('zoom');
+  // 先把旧值压进样式，后面改的才有旧值可插值。
+  void host.offsetWidth;
+  for (const { cell, sib, grip } of pairs) {
+    if (grip) grip.style.opacity = '0';
+    cell.style.flexGrow = '1';
+    if (sib) sib.style.flexGrow = '0';
+  }
+  for (const el of otherPanes(pageId)) el.style.opacity = '0';
+  window.setTimeout(() => {
+    host.classList.remove('zoom');
+    done();
+  }, ZOOM_MS);
+  return true;
+}
+
+/**
+ * 恢复：DOM 已经画成完整分栏，先把沿途格子摆成「只有目标占满」的起始态，同一帧里摆完
+ * 不会闪出完整分栏；下一帧再补间回真实比例、邻居淡入。
+ */
+export function animatePaneRestore(pageId: string): boolean {
+  const pane = paneElement(pageId);
+  const host = document.getElementById('panes');
+  if (!pane || !host) return false;
+  const pairs = zoomPairs(pane);
+  if (!pairs.length) return false;
+  host.classList.add('zoom');
+  for (const { cell, sib, grip } of pairs) {
+    if (grip) grip.style.opacity = '0';
+    cell.style.flexGrow = '1';
+    if (sib) sib.style.flexGrow = '0';
+  }
+  for (const el of otherPanes(pageId)) el.style.opacity = '0';
+  void host.offsetWidth;
+  requestAnimationFrame(() => {
+    for (const { cell, sib, grip, flex, sibFlex } of pairs) {
+      cell.style.flex = flex;
+      if (sib) sib.style.flex = sibFlex;
+      if (grip) grip.style.removeProperty('opacity');
+    }
+    for (const el of otherPanes(pageId)) el.style.removeProperty('opacity');
+    window.setTimeout(() => host.classList.remove('zoom'), ZOOM_MS);
+  });
+  return true;
+}
+
 function listElement(pageId: string): HTMLElement | null {
   return document.querySelector(`.list[data-list="${pageId}"]`);
 }

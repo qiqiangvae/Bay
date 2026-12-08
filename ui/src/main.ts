@@ -59,6 +59,8 @@ import { demoKeydown, toggleDemo } from './demo';
 import { createDoubleEnter } from './doubleenter';
 import { clearMaximize, ensureMaximized, maximizedPane, moveMaximize, toggleMaximize } from './panehead';
 import {
+  animatePaneMaximize,
+  animatePaneRestore,
   markBusy,
   paintClipboard,
   paintFocus,
@@ -1912,14 +1914,28 @@ function openNewSession(): void {
 
 /** 面板头那枚 ⤢ / ⤡：撑满 / 恢复当前面板区（焦点已由点按落在这块面板上）。 */
 function maximizePane(pageId: string): void {
+  const restoring = maximizedPane() === pageId;
   toggleMaximize(pageId);
-  renderAll();
+  if (reducedMotion()) {
+    renderAll();
+    return;
+  }
+  if (restoring) {
+    // 先把完整分栏画出来，紧接着摆起始态（同一帧，不闪），下一帧再补间回真实比例。
+    renderAll();
+    animatePaneRestore(pageId);
+    return;
+  }
+  // 先在现有分栏上补间到满，动画结束再重画成单面板。
+  if (!animatePaneMaximize(pageId, renderAll)) renderAll();
 }
 
 /** 面板头 chip 上的「显示全部」：把同区其它面板放回来。 */
 function showAllPanes(): void {
+  const pageId = maximizedPane();
   clearMaximize();
   renderAll();
+  if (pageId && !reducedMotion()) animatePaneRestore(pageId);
 }
 
 async function toSinglePaneAction(force = false): Promise<void> {
