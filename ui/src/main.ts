@@ -2033,9 +2033,35 @@ function startPinRename(pageId: string): void {
   input?.select();
 }
 
+/** 一个输入框只挂一次监听：重画换掉节点，旧节点连着监听一起丢，新的这一枚重新挂。 */
+const wiredPinRename = new WeakSet<HTMLInputElement>();
+
+/** 改名的收尾键：Enter 存、Esc 弃、失焦也存；点输入框别冒到列表上把行换成打开。 */
+function wirePinRename(input: HTMLInputElement, page: Page): void {
+  if (wiredPinRename.has(input)) return;
+  wiredPinRename.add(input);
+  input.addEventListener('input', () => {
+    if (renaming) renaming.value = input.value;
+  });
+  input.addEventListener('keydown', (event) => {
+    event.stopPropagation();
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      commitPinRename(page, input.value);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      renaming = null;
+      renderSidebar();
+    }
+  });
+  input.addEventListener('click', (event) => event.stopPropagation());
+  input.addEventListener('blur', () => commitPinRename(page, input.value));
+}
+
 /**
- * 侧栏重画之后把改名输入框放回去（nav 与窄轨浮层各一份，焦点跟着原来那份走）。
- * 原输入框被这次重画换了 DOM，原来挂的 Enter / Esc / blur 都在旧节点上，这里重新挂一遍。
+ * 侧栏重画之后把改名输入框接上监听（nav 与窄轨浮层各一份）。
+ * 重画时 sidebar 已经按 `renaming` 把输入框画进 HTML 了，这里只给现成那枚挂监听，
+ * 不再重建——重建会把已经敲进去的光标位置和选中都换掉。漂移行不画输入框，才在这里补建。
  */
 function restorePinRename(nav: HTMLElement): void {
   if (!renaming) return;
@@ -2047,7 +2073,12 @@ function restorePinRename(nav: HTMLElement): void {
   }
   for (const host of [nav, document.getElementById('sbpeekscroll')]) {
     const nm = host?.querySelector<HTMLElement>(`.page-item[data-page="${CSS.escape(page.id)}"] .nm`);
-    if (!nm || nm.querySelector('input.ren')) continue;
+    if (!nm) continue;
+    const existing = nm.querySelector<HTMLInputElement>('input.ren');
+    if (existing) {
+      wirePinRename(existing, page);
+      continue;
+    }
     const hadFocus = document.activeElement instanceof HTMLInputElement && document.activeElement.dataset.renpin === page.id;
     const input = document.createElement('input');
     input.className = 'ren';
@@ -2056,22 +2087,7 @@ function restorePinRename(nav: HTMLElement): void {
     input.spellcheck = false;
     nm.innerHTML = '';
     nm.appendChild(input);
-    input.addEventListener('input', () => {
-      if (renaming) renaming.value = input.value;
-    });
-    input.addEventListener('keydown', (event) => {
-      event.stopPropagation();
-      if (event.key === 'Enter') {
-        event.preventDefault();
-        commitPinRename(page, input.value);
-      } else if (event.key === 'Escape') {
-        event.preventDefault();
-        renaming = null;
-        renderSidebar();
-      }
-    });
-    input.addEventListener('click', (event) => event.stopPropagation());
-    input.addEventListener('blur', () => commitPinRename(page, input.value));
+    wirePinRename(input, page);
     if (hadFocus) {
       input.focus();
       input.select();
