@@ -1,6 +1,7 @@
-use crate::core::browse::{build_entry, Entry, HiddenAllow};
+use crate::core::browse::{build_entry, build_ignore, Entry, HiddenAllow};
 use crate::core::error::{ErrorCode, FsError};
 use crate::i18n::t;
+use ignore::gitignore::Gitignore;
 use std::io::{BufRead, BufReader, Read};
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -26,6 +27,7 @@ pub fn search(
     current_dir: Option<&str>,
     show_hidden: bool,
     always_show: &str,
+    rules: &str,
     cancel: Arc<AtomicBool>,
 ) -> Result<(Vec<Entry>, SpotlightReport), FsError> {
     // 通配符在构造谓词前就剔掉：只打一个 `*` 时不该变成整盘全量查询。
@@ -62,6 +64,9 @@ pub fn search(
         ));
     };
     let mut reader = BufReader::new(stdout);
+    // 过滤规则与目录搜索同一份（设置 › 搜索，gitignore 语法）；
+    // 根取 `/`，规则里的 `target/` 按任意层级匹配，不绑某个项目目录。
+    let skip = build_ignore(Path::new("/"), rules);
     // 先只收 (路径, 文件名)：这一层不做 stat，读两万条也只要几十毫秒；
     // 排序截到 50 条以后再问文件系统，才不会被整盘命中的无关文件拖慢。
     let mut hits: Vec<(String, String)> = Vec::new();
@@ -95,6 +100,9 @@ pub fn search(
         // 查询串里的通配符已经剔掉，这里再按字面量卡一遍：既保证语义与目录搜索一致，
         // 也挡住索引里大小写 / 归一化对不上的残留。
         if !name.to_lowercase().contains(&needle) {
+            continue;
+        }
+        if ignored(&skip, &path) {
             continue;
         }
         hits.push((path, name));
@@ -152,6 +160,12 @@ pub fn search(
         .filter_map(|(path, _)| build_entry(Path::new(path), show_hidden, &allow))
         .collect();
     Ok((entries, SpotlightReport { total, truncated }))
+}
+
+/// 命中路径的任何一级父目录命中规则也算过滤：`target/` 因此能挡掉任意层级 target 下的条目。
+/// 目录自身（`.../target`）按非目录判断，搜「target」时仍能看见那个目录。
+fn ignored(skip: &Gitignore, path: &str) -> bool {
+    skip.matched_path_or_any_parents(path, false).is_ignore()
 }
 
 /// 构造 Spotlight 谓词。`*` / `?` 是 LIKE 通配符，直接剔掉：正常按名字搜索用不到它们，
@@ -242,5 +256,27 @@ mod tests {
     fn a_sibling_with_a_shared_prefix_is_not_in_the_tree() {
         assert!(!in_tree("/Users/me/Code/Bay2/x", "/Users/me/Code/Bay"));
         assert!(in_tree("/Users/me/Code/Bay/x", "/Users/me/Code/Bay/"));
+    }
+
+    #[test]
+    fn rules_prune_target_and_node_modules_at_any_depth() {
+        let skip = build_ignore(Path::new("/"), "node_modules/\ntarget/");
+        assert!(ignored(&skip, "/Users/me/proj/target/debug/Bay"));
+        assert!(ignored(&skip, "/Users/me/proj/node_modules/pkg/x.js"));
+        assert!(!ignored(&skip, "/Users/me/proj/src/main.rs"));
+    }
+
+    #[test]
+    fn empty_rules_keep_everything() {
+        let skip = build_ignore(Path::new("/"), "");
+        assert!(!ignored(&skip, "/Users/me/proj/target/debug/Bay"));
+    }
+
+    #[test]
+    fn the_users_rules_are_the_only_filter() {
+        // 只写自己的规则：没写 target 就不过滤 target，过滤需求跟着设置走。
+        let skip = build_ignore(Path::new("/"), "*.log");
+        assert!(!ignored(&skip, "/Users/me/proj/target/debug/Bay"));
+        assert!(ignored(&skip, "/Users/me/proj/debug.log"));
     }
 }

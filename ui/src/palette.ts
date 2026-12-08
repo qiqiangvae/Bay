@@ -694,7 +694,14 @@ async function startGlobal(global: Global): Promise<void> {
   await subscribeStreams();
   if (view.global !== global) return;
   void ipc
-    .spotlight(global.query, host?.currentDir() ?? null, store.showHidden, store.alwaysShowHidden, global.req)
+    .spotlight(
+      global.query,
+      host?.currentDir() ?? null,
+      store.showHidden,
+      store.alwaysShowHidden,
+      searchRules(false),
+      global.req,
+    )
     .catch(() => {
       if (view.global !== global) return;
       global.running = false;
