@@ -1,0 +1,623 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 面板撑满 / 恢复动效（PROTOTYPE）</title>
+<!--
+  原型：面板头 ⤢ 撑满整块面板区 / ⤡ 恢复分栏时的过渡。两个候选，顶部切换，可慢放细看。
+
+  A · 布局补间（推荐）
+     撑满：不急着重建 DOM——在现有布局上把目标面板沿途各层分栏的格子 flex-grow 补间到 1，
+           同层邻居补到 0 并同时淡出；动画结束再照常 renderPanes 换成单面板。
+     恢复：先 renderPanes 画出完整分栏，在同一帧把沿途格子摆成「只有目标占满」的起始态（不闪），
+           下一帧再补间回真实比例，邻居淡入。
+     真实比例过渡，内容跟着重排、不拉伸；不需要克隆 DOM。
+
+  B · 交叉淡入
+     旧画面克隆一层盖在上面淡出，目标面板在最终位置从 0.985 → 1 淡入。实现最省，
+     但面板形体是瞬移，只在透明度上过渡。
+
+  实现要点（评审通过后照着落）：
+  - 状态立即切换（maximized / toggleMaximize），动画只是表现层；动画期间若被别的重绘打断，
+    最多是动效被跳过，不会丢状态。
+  - 只给本次动效临时挂 .anim：.cell 用 transition: flex-grow，.pane / .grip 用 opacity；
+    平时拖分割条、普通重绘都不受影响。
+  - 撑满 / 恢复的入口统一在 main.ts 的 maximizePane / showAllPanes，其它自动撑满（打开编辑页）
+    不播，避免和 pane.enter 抢。
+  - 时长默认 220ms、缓动复用 --ease；prefers-reduced-motion 下直接不播。
+-->
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;display:flex;flex-direction:column;overflow:hidden;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  -webkit-font-smoothing:antialiased;
+  background:#ececee;color:#1d1d1f;
+  --ease:cubic-bezier(0.2,0.9,0.3,1); --t:220ms;
+}
+body[data-theme=dark]{background:#171718;color:#e9e9ec}
+
+/* ============ 控制条（不属于 app） ============ */
+.pbar{flex:none;display:flex;align-items:center;gap:12px;padding:10px 16px;background:#fff;border-bottom:.5px solid rgba(0,0,0,.1);flex-wrap:wrap}
+body[data-theme=dark] .pbar{background:#232325;border-color:rgba(255,255,255,.1)}
+.ptitle{font-size:13px;font-weight:600;letter-spacing:.2px;display:flex;align-items:baseline;gap:8px;white-space:nowrap}
+.ptitle span{font-size:10px;font-weight:600;letter-spacing:.6px;color:#fff;background:#1f8f81;border-radius:4px;padding:1px 5px}
+.pspacer{margin-left:auto}
+.vs{display:flex;gap:1px;padding:2px;border-radius:8px;background:rgba(0,0,0,.055)}
+.vs button{height:26px;padding:0 11px;border:0;border-radius:6px;background:transparent;color:#6e6e73;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
+.vs button:hover{color:#1d1d1f}
+.vs button.on{background:#fff;color:#1d1d1f;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.14)}
+body[data-theme=dark] .vs{background:rgba(255,255,255,.08)}
+body[data-theme=dark] .vs button{color:#9b9ba1}
+body[data-theme=dark] .vs button:hover{color:#fff}
+body[data-theme=dark] .vs button.on{background:#3a3a3d;color:#fff}
+.pbtn{height:26px;padding:0 11px;display:inline-flex;align-items:center;gap:6px;border:.5px solid rgba(0,0,0,.14);border-radius:7px;background:#fff;color:#1d1d1f;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
+.pbtn:hover{background:rgba(0,0,0,.045)}
+.pbtn.ghost{border-color:transparent;background:transparent;color:#6e6e73}
+.pbtn.primary{background:#1f8f81;border-color:#1f8f81;color:#fff}
+.pbtn.primary:hover{background:#197b6f}
+body[data-theme=dark] .pbtn{background:#2c2c2e;color:#e9e9ec;border-color:rgba(255,255,255,.16)}
+body[data-theme=dark] .pbtn:hover{background:#3a3a3d}
+body[data-theme=dark] .pbtn.ghost{background:transparent;color:#9b9ba1}
+body[data-theme=dark] .pbtn.primary{background:#2f9e90;border-color:#2f9e90;color:#fff}
+.slow{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:#6e6e73;cursor:pointer;user-select:none;white-space:nowrap}
+.slow input{accent-color:#1f8f81}
+body[data-theme=dark] .slow{color:#9b9ba1}
+.pnote{flex-basis:100%;display:flex;gap:18px;flex-wrap:wrap;font-size:11.5px;line-height:1.55;color:#6e6e73}
+.pnote b{font-weight:600;color:#1d1d1f}
+.pnote .tag{display:inline-block;margin-left:6px;padding:0 5px;border-radius:4px;background:rgba(31,143,129,.12);color:#17786c;font-size:10px;font-weight:600;letter-spacing:.3px;vertical-align:1px}
+body[data-theme=dark] .pnote{color:#9b9ba1}
+body[data-theme=dark] .pnote b{color:#e9e9ec}
+body[data-theme=dark] .pnote .tag{background:rgba(63,182,168,.16);color:#3fb6a8}
+
+/* ============ 舞台与窗口 ============ */
+.desk{flex:1;min-height:0;display:grid;place-items:center;padding:18px;
+  background:radial-gradient(1100px 640px at 30% 6%,#f2f2f4 0%,transparent 60%),linear-gradient(168deg,#ececee 0%,#e3e3e6 52%,#d9d9dd 100%)}
+body[data-theme=dark] .desk{background:radial-gradient(1100px 640px at 30% 6%,#2c2d31 0%,transparent 60%),linear-gradient(168deg,#232427 0%,#1a1b1e 52%,#141517 100%)}
+.win{position:relative;display:flex;width:min(1180px,100%);height:min(680px,100%);overflow:hidden;
+  border-radius:10px;background:#f6f6f7;box-shadow:0 30px 80px -24px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.18)}
+body[data-theme=dark] .win{background:#242426;box-shadow:0 30px 80px -24px rgba(0,0,0,.8),0 0 0 .5px rgba(255,255,255,.14)}
+
+/* 令牌：与 ui/src/style.css 同源 */
+.win,.pane{
+  --bg:#f6f6f7; --sidebar:#eeeef0; --list:#fff; --bg-head:#ececee;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09); --hover:rgba(0,0,0,.045);
+  --accent:#1f8f81; --accent-sel:#17786c; --accent-soft:rgba(31,143,129,.12);
+  --veil:rgba(0,0,0,.055); --chip:rgba(0,0,0,.055);
+  --band-h:44px; --status-h:22px; --row-h:28px; --list-fs:12.5px;
+  --cols:minmax(150px,1fr) 106px 64px 82px;
+}
+body[data-theme=dark] .win,body[data-theme=dark] .pane{
+  --bg:#242426; --sidebar:#262628; --list:#1f1f21; --bg-head:#2c2c2e;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1); --hover:rgba(255,255,255,.06);
+  --accent:#3fb6a8; --accent-sel:#17786c; --accent-soft:rgba(63,182,168,.16);
+  --veil:rgba(0,0,0,.2); --chip:rgba(255,255,255,.09);
+}
+
+/* ---------- 侧栏 ---------- */
+.sidebar{width:220px;flex:none;display:flex;flex-direction:column;min-width:0;background:var(--sidebar)}
+.sb-top{flex:none;padding:0 10px 8px}
+.lights{height:var(--band-h);display:flex;align-items:center;gap:8px;padding-left:10px}
+.lights i{width:12px;height:12px;border-radius:50%;display:block;flex:none}
+.lights .red{background:#ff5f57}.lights .yellow{background:#febc2e}.lights .green{background:#28c840}
+.app-name{margin-left:4px;font-size:12px;font-weight:600;letter-spacing:.2px;opacity:.7}
+.wsrow{display:flex;align-items:center;gap:8px;height:32px;padding:0 8px;border-radius:8px;font-size:13.5px;font-weight:600}
+.wsrow .dots{display:flex;gap:6px;margin-right:2px}
+.wsrow .dots i{width:9px;height:9px;border-radius:50%;display:block;background:#0a84ff;opacity:.45}
+.wsrow .dots i.on{opacity:1;box-shadow:0 0 0 3px rgba(10,132,255,.16)}
+.wsrow .chev{margin-left:auto;color:var(--dim);font-size:11px}
+.sb-scroll{flex:1;overflow:hidden;padding:0 10px 10px}
+.sec{display:flex;align-items:center;height:26px;margin:10px 0 2px;padding:0 10px;font-size:10.5px;font-weight:600;letter-spacing:.4px;color:var(--dim)}
+.tab{display:flex;align-items:center;gap:8px;height:31px;padding:0 10px;border-radius:8px;font-size:12.5px;color:var(--text);opacity:.82}
+.tab .fic{width:16px;height:16px;flex:none;color:var(--dim)}
+.tab .nm{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.tab .k{font-size:10.5px;color:var(--dim)}
+.tab.on{background:var(--hover);opacity:1}
+.tab.add{margin-top:12px;color:var(--accent);opacity:.9}
+
+/* ---------- 主区 ---------- */
+.main{position:relative;flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg)}
+.wtoolbar{flex:none;height:var(--band-h);display:flex;align-items:center;gap:10px;padding:0 14px;border-bottom:.5px solid var(--line);background:var(--bg)}
+.tg{display:flex;align-items:center;gap:2px;flex:none;padding:4px;border-radius:999px;box-shadow:inset 0 0 0 .5px var(--line)}
+.wt{width:30px;height:32px;flex:none;display:grid;place-items:center;border:0;border-radius:999px;background:transparent;color:var(--text);opacity:.9;padding:0;cursor:default}
+.wt:hover{background:var(--hover);opacity:1}
+.wt .g{width:19px;height:19px}
+.tb-right{margin-left:auto;display:flex;align-items:center;gap:12px}
+.tbsearch{display:flex;align-items:center;gap:8px;color:var(--dim);font-size:12.5px;padding:0 8px}
+.tbsearch .g{width:17px;height:17px}
+.tbsearch kbd{font:inherit;font-size:11px;padding:0 5px;border-radius:4px;border:.5px solid var(--line);color:var(--dim)}
+svg.g{fill:none;stroke:currentColor;stroke-width:1.1;stroke-linecap:round;stroke-linejoin:round}
+
+/* ---------- 面板区 ---------- */
+.panes{position:relative;flex:1;min-height:0;display:flex;background:var(--bg)}
+.pane{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;position:relative;isolation:isolate;background:var(--list);overflow:hidden}
+.pane:not(.focused)::before{content:'';position:absolute;inset:0;z-index:5;pointer-events:none;background:var(--veil)}
+.split .pane.focused::after{content:'';position:absolute;left:0;right:0;bottom:0;height:2px;z-index:6;pointer-events:none;background:var(--accent)}
+.split{display:flex;flex:1;min-width:0;min-height:0}
+.split.h{flex-direction:row}.split.v{flex-direction:column}
+.cell{display:flex;min-width:0;min-height:0}
+.split>.grip{flex:none;position:relative;z-index:2;background:transparent}
+.split.h>.grip{width:0}.split.v>.grip{height:0}
+.split>.grip::after{content:'';position:absolute;background:rgba(0,0,0,.12)}
+.split.h>.grip::after{top:0;bottom:0;left:-.5px;width:1px}
+.split.v>.grip::after{left:0;right:0;top:-.5px;height:1px}
+body[data-theme=dark] .split>.grip::after{background:rgba(255,255,255,.13)}
+
+.pathbar{height:33px;flex:none;display:flex;align-items:center;gap:2px;padding:0 7px;border-bottom:.5px solid var(--line);background:var(--bg-head);overflow:hidden}
+.navbtn{width:25px;height:25px;flex:none;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:var(--dim);padding:0;cursor:default}
+.navbtn:disabled{opacity:.35}
+.navbtn .g{width:15px;height:15px}
+.crumbs{flex:0 1 auto;min-width:0;display:flex;align-items:center;gap:2px;font-size:12.5px;color:var(--dim);overflow:hidden;white-space:nowrap;padding:0 4px}
+.crumbs .sep{opacity:.55;padding:0 1px}
+.crumbs .cur{color:var(--text);font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.pathbar .spacer{flex:1 1 auto;min-width:6px}
+.maxchip{flex:none;display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border:0;border-radius:6px;background:var(--accent-soft);color:var(--accent-strong,#17786c);font:inherit;font-size:11px;font-weight:600;white-space:nowrap;cursor:default}
+body[data-theme=dark] .maxchip{color:var(--accent)}
+.maxchip .go{font-weight:400;opacity:.8}
+.pb-btn{width:25px;height:25px;flex:none;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:var(--dim);padding:0;cursor:default}
+.pb-btn:hover{background:var(--hover);color:var(--text)}
+.pb-btn .g{width:15px;height:15px}
+
+.list{flex:1;overflow:hidden;position:relative;font-size:var(--list-fs);font-weight:500}
+.head{display:grid;grid-template-columns:var(--cols);height:24px;align-items:center;padding-right:8px;background:var(--bg-head);border-bottom:.5px solid var(--line);color:var(--dim);font-size:11.5px}
+.head>div,.row>div{padding-left:8px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.head>div:nth-child(n+2),.row>div:nth-child(n+2){font-variant-numeric:tabular-nums}
+.row{display:grid;grid-template-columns:var(--cols);height:var(--row-h);align-items:center;padding-right:8px}
+.row .c-name{display:flex;align-items:center;gap:6px;padding-left:6px;min-width:0}
+.row .c-name span{overflow:hidden;text-overflow:ellipsis}
+.row .fic{width:16px;height:16px;flex:none;color:var(--dim)}
+.row .fic.file{color:#8e8e93}
+.row:nth-child(odd){background:rgba(0,0,0,.032)}
+body[data-theme=dark] .row:nth-child(odd){background:rgba(255,255,255,.03)}
+
+.docbody{flex:1;overflow:hidden;padding:18px 22px;font-size:12.5px;line-height:1.72;font-weight:400}
+.docbody h1{margin:0 0 10px;font-size:19px;line-height:1.3;letter-spacing:-.2px}
+.docbody h2{margin:18px 0 6px;font-size:13.5px}
+.docbody p{margin:0 0 10px;color:#3a3a3e}
+body[data-theme=dark] .docbody p{color:#c9c9cf}
+.docbody pre{margin:10px 0 0;padding:10px 12px;border-radius:8px;background:rgba(0,0,0,.045);font:11.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;overflow:hidden;white-space:pre-wrap}
+body[data-theme=dark] .docbody pre{background:rgba(255,255,255,.06)}
+
+.status{height:var(--status-h);flex:none;display:flex;align-items:center;gap:10px;padding:0 10px;border-top:.5px solid var(--line);font-size:11px;color:var(--dim);background:var(--bg)}
+.status .right{margin-left:auto;display:flex;gap:10px}
+
+/* ============ 动效 ============ */
+/* 只在动效那一小段挂 .anim：平时拖分割条、普通重绘都不吃这个 transition */
+.panes.anim .cell{transition:flex-grow var(--t) var(--ease)}
+.panes.anim .pane{transition:opacity var(--t) var(--ease)}
+.panes.anim .grip{transition:opacity var(--t) var(--ease)}
+/* B：旧画面整层盖住，淡出 */
+.fader{position:absolute;inset:0;z-index:30;display:flex;pointer-events:none;opacity:1;transition:opacity var(--t) var(--ease)}
+.fader.out{opacity:0}
+.fader>.split,.fader>.pane{flex:1;min-width:0;min-height:0}
+@keyframes paneIn{from{opacity:0;transform:scale(.985)}to{opacity:1;transform:none}}
+.pane.fadein{animation:paneIn var(--t) var(--ease)}
+@media (prefers-reduced-motion: reduce){
+  .panes.anim .cell,.panes.anim .pane,.panes.anim .grip{transition:none}
+  .fader{transition:none}
+  .pane.fadein{animation:none}
+}
+</style>
+</head>
+<body data-theme="light" data-v="A">
+<div class="pbar">
+  <div class="ptitle">Bay · 面板撑满 / 恢复 <span>PROTOTYPE</span></div>
+  <div class="vs" role="tablist" aria-label="动效方案">
+    <button data-v="A" class="on">A · 布局补间</button>
+    <button data-v="B">B · 交叉淡入</button>
+  </div>
+  <div class="vs" id="durs" role="tablist" aria-label="时长">
+    <button data-dur="160">160ms</button>
+    <button data-dur="220" class="on">220ms</button>
+    <button data-dur="300">300ms</button>
+  </div>
+  <label class="slow"><input type="checkbox" id="slow">慢放 0.25×</label>
+  <div class="pspacer"></div>
+  <button class="pbtn primary" data-demo>播放一遍</button>
+  <button class="pbtn ghost" data-theme-toggle>暗色</button>
+  <button class="pbtn ghost" data-reset>重置</button>
+  <div class="pnote"><span id="vdesc"></span></div>
+</div>
+
+<div class="desk">
+  <div class="win">
+    <aside class="sidebar">
+      <div class="sb-top">
+        <div class="lights"><i class="red"></i><i class="yellow"></i><i class="green"></i><span class="app-name">Bay</span></div>
+        <div class="wsrow"><span class="dots"><i class="on"></i><i></i><i></i></span><span>工作区</span><span class="chev">▾</span></div>
+      </div>
+      <div class="sb-scroll">
+        <div class="sec">固定</div>
+        <div class="tab on"><svg class="fic g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg><span class="nm">项目</span><span class="k">⌘1</span></div>
+        <div class="tab"><svg class="fic g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg><span class="nm">下载</span><span class="k">⌘2</span></div>
+        <div class="tab"><svg class="fic g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg><span class="nm">文档</span><span class="k">⌘3</span></div>
+        <div class="tab add"><svg class="fic g" viewBox="0 0 16 16"><path d="M8 3.4v9.2M3.4 8h9.2"/></svg><span class="nm">新建面板区</span><span class="k">⌘T</span></div>
+      </div>
+    </aside>
+    <section class="main">
+      <div class="wtoolbar">
+        <div class="tg">
+          <button class="wt" title="复制"><svg class="g" viewBox="0 0 16 16"><rect x="5.4" y="2.6" width="8" height="8" rx="1.4"/><path d="M10.6 13.4H3.6a1 1 0 0 1-1-1V5.4"/></svg></button>
+          <button class="wt" title="粘贴"><svg class="g" viewBox="0 0 16 16"><path d="M5.8 3.4H4.2a1 1 0 0 0-1 1v8.2a1 1 0 0 0 1 1h7.6a1 1 0 0 0 1-1V4.4a1 1 0 0 0-1-1h-1.6"/><path d="M6.2 2.2h3.6v2.4H6.2z"/></svg></button>
+        </div>
+        <div class="tg">
+          <button class="wt" title="向右分栏"><svg class="g" viewBox="0 0 16 16"><rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M8 3.1v9.8"/><path d="M11.05 6.8v2.4M9.85 8h2.4"/></svg></button>
+          <button class="wt" title="向下分栏"><svg class="g" viewBox="0 0 16 16"><rect x="3.1" y="1.9" width="9.8" height="12.2" rx="1.7"/><path d="M3.1 8h9.8"/><path d="M6.8 11.05h2.4M8 9.85v2.4"/></svg></button>
+        </div>
+        <div class="tg">
+          <button class="wt" title="隐藏文件"><svg class="g" viewBox="0 0 16 16"><path d="M1.9 8s2.3-4.2 6.1-4.2S14.1 8 14.1 8s-2.3 4.2-6.1 4.2S1.9 8 1.9 8Z"/><circle cx="8" cy="8" r="1.9"/></svg></button>
+          <button class="wt" title="排序"><svg class="g" viewBox="0 0 16 16"><path d="M4.2 3.4v9.2M2.1 10.5l2.1 2.1 2.1-2.1"/><path d="M9.4 4.2h4.4M9.4 8h3.2M9.4 11.8h2.2"/></svg></button>
+        </div>
+        <div class="tb-right">
+          <div class="tbsearch"><svg class="g" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg><span>搜索</span><kbd>⌘K</kbd></div>
+        </div>
+      </div>
+      <div class="panes" id="panes"></div>
+      <div class="status"><span id="stleft">—</span><span>432.1 GB 可用</span><span class="right"><span>v0.1.24</span></span></div>
+    </section>
+  </div>
+</div>
+
+<script>
+const ICON = {
+  back: '<svg class="g" viewBox="0 0 16 16"><path d="M10 3.4 5.2 8l4.8 4.6"/></svg>',
+  fwd: '<svg class="g" viewBox="0 0 16 16"><path d="M6 3.4 10.8 8 6 12.6"/></svg>',
+  max: '<svg class="g" viewBox="0 0 16 16"><path d="M9.4 6.6 13.2 2.8M13.2 2.8h-3.3M13.2 2.8v3.3M6.6 9.4 2.8 13.2M2.8 13.2h3.3M2.8 13.2v-3.3"/></svg>',
+  restore: '<svg class="g" viewBox="0 0 16 16"><path d="M13.2 2.8 10.1 5.9M10.1 5.9V2.8M10.1 5.9h3.1M2.8 13.2l3.1-3.1M5.9 10.1v3.1M5.9 10.1H2.8"/></svg>',
+  close: '<svg class="g" viewBox="0 0 16 16"><path d="M4.9 4.9 11.1 11.1M11.1 4.9 4.9 11.1"/></svg>',
+  folder: '<svg class="fic g" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg>',
+  file: '<svg class="fic file g" viewBox="0 0 16 16"><path d="M4 2.2h5l3 3v8.6H4z"/><path d="M9 2.2v3h3"/></svg>',
+};
+
+const PAGES = {
+  p1: {
+    crumb: ['qiqiang', '项目'],
+    rows: [
+      ['folder', '项目 A', '今天 10:24', '--', '文件夹'],
+      ['folder', '项目 B', '昨天 18:02', '--', '文件夹'],
+      ['folder', '截图', '11月30日 09:12', '--', '文件夹'],
+      ['file', 'README.md', '今天 09:48', '4 KB', 'Markdown'],
+      ['file', 'notes.txt', '昨天 21:17', '2 KB', '纯文本'],
+      ['file', 'bay-0.1.24.dmg', '12月2日 22:04', '18.3 MB', '磁盘映像'],
+      ['file', 'logo.svg', '11月28日 14:35', '12 KB', 'SVG'],
+      ['file', '草稿.pdf', '11月26日 16:20', '1.4 MB', 'PDF'],
+      ['file', '会议记录.md', '11月24日 11:02', '7 KB', 'Markdown'],
+      ['file', '.env.example', '11月20日 09:15', '1 KB', '纯文本'],
+    ],
+  },
+  p2: {
+    crumb: ['qiqiang', '下载'],
+    rows: [
+      ['file', 'bay-0.1.24.dmg', '今天 11:03', '18.3 MB', '磁盘映像'],
+      ['file', '参考资料.pdf', '今天 10:41', '2.1 MB', 'PDF'],
+      ['folder', '解压结果', '今天 10:40', '--', '文件夹'],
+      ['file', 'screenshot.png', '昨天 17:55', '612 KB', 'PNG'],
+      ['file', 'demo.mp4', '11月30日 20:12', '86.4 MB', '影片'],
+      ['file', 'release-notes.md', '11月28日 15:08', '9 KB', 'Markdown'],
+    ],
+  },
+  p3: {
+    kind: 'doc',
+    crumb: ['qiqiang', 'Bay', 'README.md'],
+  },
+};
+
+const TREE = {
+  type: 'split', dir: 'row', ratio: 0.46,
+  a: { type: 'pane', id: 'p1' },
+  b: {
+    type: 'split', dir: 'col', ratio: 0.52,
+    a: { type: 'pane', id: 'p2' },
+    b: { type: 'pane', id: 'p3' },
+  },
+};
+
+let maximized = null;
+let focus = 'p1';
+let variant = 'A';
+let duration = 220;
+let slow = false;
+let animating = false;
+let demoLock = false;
+
+const $ = (sel) => document.querySelector(sel);
+const panes = $('#panes');
+const tms = () => duration * (slow ? 4 : 1);
+const idsOf = (node, out = []) => {
+  if (node.type === 'pane') (out.push(node.id), out);
+  else (idsOf(node.a, out), idsOf(node.b, out), out);
+  return out;
+};
+
+function rowHTML([kind, name, when, size, type]) {
+  return `<div class="row">
+    <div class="c-name">${kind === 'folder' ? ICON.folder : ICON.file}<span>${name}</span></div>
+    <div>${when}</div><div>${size}</div><div>${type}</div>
+  </div>`;
+}
+
+function paneHTML(id) {
+  const page = PAGES[id];
+  const maxed = maximized === id;
+  const hidden = maxed ? idsOf(TREE).length - 1 : 0;
+  const chip = hidden
+    ? `<button class="maxchip" data-restore title="已隐藏 ${hidden} 块面板——点一下显示全部"><span>已隐藏 ${hidden} 块</span><span class="go">显示全部</span></button>`
+    : '';
+  const body = page.kind === 'doc'
+    ? `<div class="docbody">
+        <h1>v0.1.24 发布说明</h1>
+        <p>这次更新把面板区做得更顺：撑满与恢复不再是硬切，工作区、标签与滚动位置都不变。</p>
+        <h2>面板撑满 / 恢复</h2>
+        <p>点面板头的 ⤢ 让这一块临时吃满整个面板区，其它面板只是被藏起来；点 ⤡ 或那头上的「显示全部」就回来。撑满时面板头会多一枚提示，告诉你藏了几块。</p>
+        <pre><code>⌘D        向右分栏
+⌘⇧D       向下分栏
+⤢ / ⤡     撑满 / 恢复</code></pre>
+        <p>恢复后比例、各面板的滚动位置与选中都不会动，和撑满前完全一致。</p>
+      </div>`
+    : `<div class="list">
+        <div class="head"><div>名称</div><div>修改日期</div><div>大小</div><div>种类</div></div>
+        <div class="rows">${page.rows.map(rowHTML).join('')}</div>
+      </div>`;
+  return `<section class="pane${focus === id ? ' focused' : ''}" data-pane="${id}">
+    <div class="pathbar">
+      <button class="navbtn" disabled>${ICON.back}</button>
+      <button class="navbtn">${ICON.fwd}</button>
+      <div class="crumbs">${page.crumb.map((c, i) => (i ? '<span class="sep">›</span>' : '') + `<span class="${i === page.crumb.length - 1 ? 'cur' : ''}">${c}</span>`).join('')}</div>
+      <span class="spacer"></span>
+      ${chip}
+      <button class="pb-btn" data-max="${id}" title="${maxed ? '恢复分栏' : '撑满面板区'}">${maxed ? ICON.restore : ICON.max}</button>
+      <button class="pb-btn" title="关闭标签 ⌘W">${ICON.close}</button>
+    </div>
+    ${body}
+  </section>`;
+}
+
+function layoutHTML(node) {
+  if (node.type === 'pane') return paneHTML(node.id);
+  return `<div class="split ${node.dir === 'row' ? 'h' : 'v'}">
+    <div class="cell" style="flex:${node.ratio}">${layoutHTML(node.a)}</div>
+    <div class="grip"></div>
+    <div class="cell" style="flex:${1 - node.ratio}">${layoutHTML(node.b)}</div>
+  </div>`;
+}
+
+function render() {
+  panes.innerHTML = maximized ? paneHTML(maximized) : layoutHTML(TREE);
+  panes.classList.toggle('solo', !!maximized);
+  $('#stleft').textContent = maximized ? `${idsOf(TREE).length} 块面板中的 1 块` : `${idsOf(TREE).length} 块面板`;
+}
+
+function paneEl(id) {
+  return panes.querySelector(`.pane[data-pane="${id}"]`);
+}
+
+/** 从目标面板往上，每一层 .split 里「装着目标」的那格与另一格。 */
+function ancestorSplits(el) {
+  const out = [];
+  let cell = el.closest('.cell');
+  while (cell) {
+    const split = cell.parentElement;
+    if (!split || !split.classList.contains('split')) break;
+    const kids = [...split.children];
+    out.push({
+      split,
+      cell,
+      sib: kids.find((c) => c !== cell && c.classList.contains('cell')) || null,
+      grip: kids.find((c) => c.classList.contains('grip')) || null,
+    });
+    cell = split.parentElement ? split.parentElement.closest('.cell') : null;
+  }
+  return out;
+}
+
+function others(id) {
+  return [...panes.querySelectorAll('.pane')].filter((p) => p.dataset.pane !== id);
+}
+
+/* ---------- A · 布局补间 ---------- */
+function maximizeA(id) {
+  const el = paneEl(id);
+  if (!el) {
+    render();
+    animating = false;
+    syncNote();
+    return;
+  }
+  const path = ancestorSplits(el);
+  panes.classList.add('anim');
+  // 先把「旧值」压实，再改，transition 才会从旧值开始跑
+  void panes.offsetWidth;
+  for (const { cell, sib, grip } of path) {
+    if (grip) grip.style.opacity = '0';
+    cell.style.flexGrow = '1';
+    if (sib) sib.style.flexGrow = '0';
+  }
+  for (const p of others(id)) p.style.opacity = '0';
+  window.setTimeout(finish, tms());
+}
+
+function finish() {
+  render();
+  panes.classList.remove('anim');
+  animating = false;
+  syncNote();
+}
+
+function restoreA(id) {
+  render();
+  const el = paneEl(id);
+  if (!el) { animating = false; syncNote(); return; }
+  // 先记下每格的原始 flex 简写：改过 flex-grow 之后简写就没了，回头得整条写回去。
+  const path = ancestorSplits(el).map((pair) => ({
+    ...pair,
+    flex: pair.cell.style.flex,
+    sibFlex: pair.sib ? pair.sib.style.flex : '',
+  }));
+  panes.classList.add('anim');
+  // 起始态：只有目标那一路长满，邻居 0 —— 在下一帧之前摆好，画面不会闪出「完整分栏」
+  for (const { cell, sib, grip } of path) {
+    if (grip) grip.style.opacity = '0';
+    cell.style.flexGrow = '1';
+    if (sib) sib.style.flexGrow = '0';
+  }
+  for (const p of others(id)) p.style.opacity = '0';
+  void panes.offsetWidth;
+  requestAnimationFrame(() => {
+    for (const { cell, sib, grip, flex, sibFlex } of path) {
+      cell.style.flex = flex;
+      if (sib) sib.style.flex = sibFlex;
+      if (grip) grip.style.opacity = '';
+    }
+    for (const p of others(id)) p.style.opacity = '';
+    window.setTimeout(() => {
+      panes.classList.remove('anim');
+      animating = false;
+      syncNote();
+    }, tms());
+  });
+}
+
+/* ---------- B · 交叉淡入 ---------- */
+function maximizeB(id) {
+  const ghost = document.createElement('div');
+  ghost.className = 'fader';
+  ghost.innerHTML = panes.innerHTML;
+  render();
+  panes.appendChild(ghost);
+  const solo = paneEl(id);
+  solo.classList.add('fadein');
+  requestAnimationFrame(() => ghost.classList.add('out'));
+  window.setTimeout(() => {
+    ghost.remove();
+    solo.classList.remove('fadein');
+    animating = false;
+    syncNote();
+  }, tms());
+}
+
+function restoreB(id) {
+  const oldSolo = paneEl(id);
+  const ghost = document.createElement('div');
+  ghost.className = 'fader';
+  ghost.innerHTML = oldSolo.outerHTML;
+  render();
+  panes.querySelectorAll('.pane').forEach((p) => p.classList.add('fadein'));
+  panes.appendChild(ghost);
+  requestAnimationFrame(() => ghost.classList.add('out'));
+  window.setTimeout(() => {
+    ghost.remove();
+    panes.querySelectorAll('.pane.fadein').forEach((p) => p.classList.remove('fadein'));
+    animating = false;
+    syncNote();
+  }, tms());
+}
+
+/* ---------- 入口 ---------- */
+function maximize(id) {
+  if (animating || maximized) return;
+  animating = true;
+  focus = id;
+  maximized = id;
+  if (variant === 'A') maximizeA(id);
+  else maximizeB(id);
+}
+
+function restore() {
+  if (animating || !maximized) return;
+  animating = true;
+  const id = maximized;
+  maximized = null;
+  if (variant === 'A') restoreA(id);
+  else restoreB(id);
+}
+
+function toggle(id) {
+  if (maximized === id) restore();
+  else maximize(id);
+}
+
+function setFocus(id) {
+  focus = id;
+  panes.querySelectorAll('.pane').forEach((p) => p.classList.toggle('focused', p.dataset.pane === id));
+}
+
+function applyDuration() {
+  document.body.style.setProperty('--t', `${tms()}ms`);
+}
+
+const DESC = {
+  A: '<b>A · 布局补间</b><span class="tag">推荐</span>：目标面板沿所在分栏长满整区，邻居连续收窄并淡出；恢复时反向。比例真实过渡，内容跟着重排、不拉伸，也不需要克隆 DOM。',
+  B: '<b>B · 交叉淡入</b>：旧画面整层淡出，撑满后的面板在最终位置轻缩放淡入；实现最省，但面板形体是瞬移，只有透明度在过渡。',
+};
+
+function syncNote() {
+  $('#vdesc').innerHTML = DESC[variant];
+}
+
+function reset() {
+  if (animating) return;
+  maximized = null;
+  focus = 'p1';
+  render();
+}
+
+/* ---------- 事件 ---------- */
+panes.addEventListener('click', (e) => {
+  const maxBtn = e.target.closest('[data-max]');
+  if (maxBtn) { toggle(maxBtn.dataset.max); return; }
+  if (e.target.closest('[data-restore]')) { restore(); return; }
+  const pane = e.target.closest('.pane');
+  if (pane) setFocus(pane.dataset.pane);
+});
+
+document.querySelectorAll('.pbar [data-max]').forEach((b) => {
+  b.addEventListener('click', () => toggle(b.dataset.max));
+});
+document.querySelector('[data-reset]').addEventListener('click', reset);
+document.querySelector('[data-demo]').addEventListener('click', () => {
+  if (demoLock || animating) return;
+  demoLock = true;
+  if (maximized) {
+    restore();
+    window.setTimeout(() => { demoLock = false; }, tms() + 100);
+    return;
+  }
+  maximize('p1');
+  window.setTimeout(() => restore(), tms() + 650);
+  window.setTimeout(() => { demoLock = false; }, tms() + 800);
+});
+document.querySelector('[data-theme-toggle]').addEventListener('click', (e) => {
+  const dark = document.body.dataset.theme !== 'dark';
+  document.body.dataset.theme = dark ? 'dark' : 'light';
+  e.currentTarget.textContent = dark ? '亮色' : '暗色';
+});
+document.querySelectorAll('.vs[role=tablist] button').forEach((b) => {
+  b.addEventListener('click', () => {
+    if (b.dataset.v) {
+      variant = b.dataset.v;
+      document.querySelectorAll('.vs button[data-v]').forEach((x) => x.classList.toggle('on', x === b));
+      reset();
+    }
+    if (b.dataset.dur) {
+      duration = Number(b.dataset.dur);
+      document.querySelectorAll('#durs button').forEach((x) => x.classList.toggle('on', x === b));
+      applyDuration();
+    }
+  });
+});
+$('#slow').addEventListener('change', (e) => {
+  slow = e.target.checked;
+  applyDuration();
+});
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') restore();
+});
+
+applyDuration();
+syncNote();
+render();
+</script>
+</body>
+</html>

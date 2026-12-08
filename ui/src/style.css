@@ -749,6 +749,11 @@ body.tab-dragging .sel-flow { opacity: 0; }
    类由 panes.ts 只在新建后的第一次重画挂上，普通重绘不重播。 */
 @keyframes paneOpen { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
 .pane.enter { animation: paneOpen var(--d3) var(--ease); transform-origin: 100% 100%; }
+/* 撑满 / 恢复：目标那一路的格子补到满、邻居收到 0 并淡出，反过来就是恢复。
+   `.zoom` 只由 panes.ts 在动效那一小段挂上，平时拖分割条、普通重绘都不跟着变慢。 */
+.panes.zoom .cell { transition: flex-grow 220ms var(--ease); }
+.panes.zoom .pane { transition: opacity 220ms var(--ease); }
+.panes.zoom .grip { transition: opacity 220ms var(--ease); }
 /* 两块面板之间不留缝，拖拽手柄也不占位：它是一条视觉 0 宽、左右各让出 4px 命中区的暗缝。
    平时画一条 1px 的发丝线（和表头、路径栏用同一档 --line）——面板铺满又彼此贴合，
    不给线的话三块并排读起来是一整块；悬停 / 拖动时换成 2px 强调色。 */
