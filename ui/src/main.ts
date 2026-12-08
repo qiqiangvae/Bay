@@ -39,7 +39,7 @@ import * as L from './layout';
 import type { PaneDrop } from './layout';
 import { HEAD_H, entrySelectKey, isDirEntry, listedColumns, markFreshRows, selectedEntries, visibleEntries } from './list';
 import { boxBetween, boxesHit, pickSelection, type Box } from './marquee';
-import { branchDir, columnEntry, ownRow } from './columns';
+import { branchDir, columnDirs, columnEntry, ownRow } from './columns';
 import {
   commandNodes,
   paneMenu as paneMenuNodes,
@@ -694,12 +694,20 @@ function ensureListings(): void {
 
 const watched = new Set<string>();
 
-/** 只监听当前面板区的面板目录（外加 `/Volumes`，用来发现插拔卷）；切面板区时差量 watch/unwatch。 */
+/**
+ * 监听当前面板区各面板目录（外加 `/Volumes`）；分栏视图的祖先栏与预览栏也各是一栏内容，
+ * 它们不在 `page.path` 上，得一起订阅，外部改动才不会让栏里停着旧列表。
+ */
 function syncWatchers(): void {
   const want = new Set<string>(['/Volumes']);
   for (const pageId of displayedIds(w())) {
     const page = pageOf(pageId);
-    if (page && page.kind === 'dir') want.add(page.path);
+    if (!page || page.kind !== 'dir') continue;
+    want.add(page.path);
+    const view = viewOf(pageId);
+    if (page.mode === 'columns' && !view.search) {
+      for (const dir of columnDirs(page, view)) want.add(dir);
+    }
   }
   for (const path of [...watched]) {
     if (!want.has(path)) {
@@ -713,6 +721,18 @@ function syncWatchers(): void {
       void ipc.watch(path).catch(() => {});
     }
   }
+}
+
+let watcherRaf = false;
+
+/** 选中变化会换掉分栏的预览栏：合并到下一帧再对一次监听集合，连续移动选中不逐项发 IPC。 */
+function scheduleWatcherSync(): void {
+  if (watcherRaf) return;
+  watcherRaf = true;
+  requestAnimationFrame(() => {
+    watcherRaf = false;
+    syncWatchers();
+  });
 }
 
 /** 新创建的条目在目标面板里选中；⌘⇧N 之后直接进入重命名。 */
@@ -806,8 +826,22 @@ function paintColumnPanes(): void {
   }
 }
 
+let columnRaf = false;
+
+/** 栏缓存的失效可能连着来（外部一轮改动、一次批量搬运）：合并到下一帧只重画一次。 */
+function scheduleColumnRepaint(): void {
+  if (columnRaf) return;
+  columnRaf = true;
+  requestAnimationFrame(() => {
+    columnRaf = false;
+    paintColumnPanes();
+  });
+}
+
 function onListingChanged(pageId: string): void {
   const view = viewOf(pageId);
+  // 目录列表是流式来的：预览栏要等这一批条目到了才知道选中目录是哪一个，到货后对一次监听。
+  if (pageOf(pageId)?.mode === 'columns' && !view.search) scheduleWatcherSync();
   const want = pendingPick.get(pageId);
   if (want && view.loaded && !view.search) {
     pendingPick.delete(pageId);
@@ -874,11 +908,12 @@ async function refreshVolumes(): Promise<void> {
 }
 
 function onFsChanged(payload: FsChanged): void {
-  // 变的是哪一级目录就丢掉那一栏的缓存：祖先栏是快照，不跟着外部改动自己更新。
+  // 变的是哪一级目录就丢掉那一栏的缓存：祖先栏是快照，重画时按需重拉。
   for (const dir of payload.dirs) {
     invalidateColumns(dir);
     editorFileChanged(dir);
   }
+  if (payload.dirs.length) scheduleColumnRepaint();
   reloadMatching(payload.dirs);
   if (payload.dirs.some((dir) => samePath(dir, '/Volumes'))) void refreshVolumes();
 }
@@ -893,7 +928,10 @@ function displayedPagesFor(dir: string): string[] {
 }
 
 function reloadByPath(dir: string): void {
+  // 应用内操作是 IgnoreSelf，监听不会回报：这里主动作废这一级的栏缓存，分栏重画时再拉。
+  invalidateColumns(dir);
   for (const pageId of displayedPagesFor(dir)) scheduleReload(pageId);
+  scheduleColumnRepaint();
 }
 
 /** 能按名字选中新条目的面板：搜索态的行身份是路径，不参与按名字选中。 */
@@ -926,6 +964,7 @@ function beginSearch(pageId: string, query: string, expanded = false): void {
   closePreview();
   startSearch(pageId, query, expanded);
   renderPanes();
+  syncWatchers();
   renderStatusBar();
 }
 
@@ -933,6 +972,7 @@ function leaveSearch(pageId: string): void {
   if (!viewOf(pageId).search) return;
   exitSearch(pageId);
   renderPanes();
+  syncWatchers();
   renderStatusBar();
 }
 
@@ -4938,6 +4978,8 @@ function setViewMode(pageId: string, mode: ViewMode): void {
     view.nested = undefined;
   }
   paintPane(pageId);
+  // 换到分栏（或从分栏换走）会改变要看住的目录集合：祖先栏与预览栏跟着进出监听。
+  syncWatchers();
   renderStatusBar();
   scheduleSave();
 }
@@ -8304,6 +8346,8 @@ async function boot(): Promise<void> {
 
   hooks.listingChanged = onListingChanged;
   hooks.columnsChanged = paintColumnPanes;
+  // 分栏预览栏的目录跟着选中走：合并到下一帧对一次监听集合。
+  hooks.selectionChanged = scheduleWatcherSync;
   hooks.fileIconsChanged = () => renderPanes();
   hooks.editorSettingsChanged = () => applyEditorSettings();
   // 查完成更新：显示着更新日志的那块面板换正文；面板没开就什么都不发生。

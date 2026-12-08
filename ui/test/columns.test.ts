@@ -135,6 +135,27 @@ describe('分栏渲染', () => {
     expect(html).toContain('正在读取…');
   });
 
+  it('当前栏与祖先栏都按栏内真实索引交替底色（与列表视图同一口径）', () => {
+    const page = dirPage('/Users/test/Projects/Bay', ['/Users/test/Projects']);
+    const view = state.viewOf('p1z');
+    view.entries = [entry('ui'), entry('docs'), entry('README.md', 'file', '/Users/test/Projects/Bay/README.md')];
+    view.loaded = true;
+    state.seedColumnListing('/Users/test/Projects', [
+      entry('Bay'),
+      entry('Lowcode'),
+      entry('notes.md', 'file', '/Users/test/Projects/notes.md'),
+    ]);
+
+    const html = columns.columnsHTML(page, view, { cut: new Set(), busy: () => null });
+    // 祖先栏排序后是 Bay / Lowcode / notes.md：第二行带 zebra，Bay 仍是引出下一栏的那一条
+    expect(html).toMatch(/class="row link" data-name="Bay"/);
+    expect(html).toMatch(/class="row zebra" data-name="Lowcode"/);
+    expect(html).not.toMatch(/class="row zebra[^"]*" data-name="Bay"/);
+    // 当前栏排序后是 docs / ui / README.md：第二行带 zebra
+    expect(html).toMatch(/class="row zebra" data-name="ui"/);
+    expect(html).not.toMatch(/class="row zebra[^"]*" data-name="docs"/);
+  });
+
   it('当前栏选中目录时右边多一栏，画的是那个目录的内容', () => {
     const page = dirPage('/Users/test/Projects', ['/Users/test/Projects']);
     const view = emptyView('p_prev3');
