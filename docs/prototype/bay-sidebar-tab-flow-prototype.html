@@ -1,0 +1,529 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-skin="glass" data-mode="slide">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 侧栏切换标签的流动强调（PROTOTYPE）</title>
+<style>
+/* 原型目的：只回答一件事——侧栏点另一枚标签时，选中那块强调色能不能「从旧行流到新行」。
+   三档对照：
+   A 现状：选中底色 + 左缘 2.5px 组色边直接出现在新行（整块 innerHTML 重绘，节点一换就到位）。
+   B 整块滑动：一层独立的选中底块（含玻璃面 / 组色）从旧行滑到新行，跨组时底色跟着过渡。
+   C 边缘流动：底色在旧行淡出、新行淡入，只有左侧那条 2.5px 组色边快速滑过去。
+
+   实现口径（与真实代码同一套）：
+   - 侧栏 renderSidebar 每次整块换 innerHTML（ui/src/sidebar.ts:155），行节点活不过一次重绘，
+     所以流动的高亮必须是 #sbnav 里的一层独立元素，不能写在行上。
+   - 渲染前记下高亮层此刻的几何与颜色，渲染后先无过渡就位、下一帧再改到新行 ——
+     同 .tab-line 落点线（main.ts:5710）与 flipUnits（main.ts:5793）的套路。
+   - 连续快点时从高亮层当前的插值位置继续，不回到旧行重来。
+   - 减少动效（prefers-reduced-motion）直接落位，不播。 */
+
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{
+  font:13px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  -webkit-font-smoothing:antialiased;color:var(--ink);background:#e8e8ec;padding:0 0 56px;
+}
+html[data-theme=dark] body{color:var(--ink);background:#141417}
+
+/* ============ 页面令牌（与 ui/src/style.css 同值） ============ */
+html{
+  --ink:#1d1d1f;--dim:#6e6e73;--line:rgba(0,0,0,.10);
+  --accent:#1f8f81;--accent-soft:rgba(31,143,129,.13);
+  --hover:rgba(0,0,0,.045);
+  --list:#ffffff;
+  --chrome:rgba(255,255,255,.72);--pane:rgba(255,255,255,.27);--pane-line:rgba(0,0,0,.16);
+  --tint-blue:rgba(10,108,255,.10);--sel-blue:rgba(10,108,255,.12);--bar-blue:#0a6cff;
+  --tint-purple:rgba(191,90,242,.12);--sel-purple:rgba(191,90,242,.14);--bar-purple:#bf5af2;
+  --tint-orange:rgba(255,159,10,.14);--sel-orange:rgba(255,159,10,.17);--bar-orange:#ff9f0a;
+  --tint-green:rgba(48,209,88,.13);--sel-green:rgba(48,209,88,.16);--bar-green:#30d158;
+  --tint-pink:rgba(255,55,95,.11);--sel-pink:rgba(255,55,95,.13);--bar-pink:#ff375f;
+  --selstrong-blue:rgba(10,108,255,.22);--selstrong-purple:rgba(191,90,242,.24);
+  --selstrong-orange:rgba(255,159,10,.24);--selstrong-green:rgba(48,209,88,.22);--selstrong-pink:rgba(255,55,95,.20);
+  --g-hi:rgba(255,255,255,.62);--g-mid:rgba(255,255,255,.30);--g-lo:rgba(255,255,255,.22);
+  --g-edge-hi:rgba(255,255,255,.95);--g-edge-lo:rgba(255,255,255,.45);
+  --g-rim-in:rgba(128,138,152,.12);--g-rim-out:rgba(0,0,0,.12);
+  --g-s1:0 1px 2px -1px rgba(0,0,0,.14);--g-s2:0 3px 8px -4px rgba(0,0,0,.22);
+  --g-sheen1:rgba(255,255,255,.95);--g-sheen2:rgba(255,255,255,.28);--g-sheen3:rgba(255,255,255,0);
+  --ease:cubic-bezier(.2,.9,.3,1);--d1:110ms;--d2:160ms;
+}
+html[data-theme=dark]{
+  --ink:#e9e9ec;--dim:#9b9ba1;--line:rgba(255,255,255,.12);
+  --accent:#3fb6a8;--accent-soft:rgba(63,182,168,.2);
+  --hover:rgba(255,255,255,.06);
+  --list:#1f1f21;
+  --chrome:rgba(38,38,44,.68);--pane:rgba(30,30,35,.30);--pane-line:rgba(255,255,255,.18);
+  --tint-blue:rgba(10,132,255,.20);--sel-blue:rgba(10,132,255,.24);
+  --tint-purple:rgba(191,90,242,.20);--sel-purple:rgba(191,90,242,.24);
+  --tint-orange:rgba(255,159,10,.20);--sel-orange:rgba(255,159,10,.24);
+  --tint-green:rgba(48,209,88,.18);--sel-green:rgba(48,209,88,.22);
+  --tint-pink:rgba(255,55,95,.18);--sel-pink:rgba(255,55,95,.22);
+  --selstrong-blue:rgba(10,132,255,.28);--selstrong-purple:rgba(191,90,242,.30);
+  --selstrong-orange:rgba(255,159,10,.28);--selstrong-green:rgba(48,209,88,.26);--selstrong-pink:rgba(255,55,95,.26);
+  --g-hi:rgba(255,255,255,.15);--g-mid:rgba(255,255,255,.055);--g-lo:rgba(255,255,255,.03);
+  --g-edge-hi:rgba(255,255,255,.16);--g-edge-lo:rgba(0,0,0,.25);
+  --g-rim-in:rgba(0,0,0,.25);--g-rim-out:rgba(0,0,0,.5);
+  --g-s1:0 1px 2px rgba(0,0,0,.3);--g-s2:0 4px 10px -5px rgba(0,0,0,.45);
+  --g-sheen1:rgba(255,255,255,.34);--g-sheen2:rgba(255,255,255,.1);--g-sheen3:rgba(255,255,255,0);
+}
+
+[data-gc=blue]{--tint:var(--tint-blue);--sel:var(--sel-blue);--bar:var(--bar-blue);--selstrong:var(--selstrong-blue)}
+[data-gc=purple]{--tint:var(--tint-purple);--sel:var(--sel-purple);--bar:var(--bar-purple);--selstrong:var(--selstrong-purple)}
+[data-gc=orange]{--tint:var(--tint-orange);--sel:var(--sel-orange);--bar:var(--bar-orange);--selstrong:var(--selstrong-orange)}
+[data-gc=green]{--tint:var(--tint-green);--sel:var(--sel-green);--bar:var(--bar-green);--selstrong:var(--selstrong-green)}
+[data-gc=pink]{--tint:var(--tint-pink);--sel:var(--sel-pink);--bar:var(--bar-pink);--selstrong:var(--selstrong-pink)}
+
+/* ============ 页面头与控件 ============ */
+.page-head{max-width:1200px;margin:0 auto;padding:34px 24px 0}
+.eyebrow{font-size:10.5px;font-weight:600;letter-spacing:.14em;color:var(--dim);text-transform:uppercase}
+h1{margin:6px 0 8px;font-size:22px;font-weight:650;letter-spacing:-.2px}
+.lede{max-width:820px;margin:0;color:var(--dim);font-size:12.5px;line-height:1.7}
+.ctl{display:flex;flex-wrap:wrap;gap:18px;margin-top:18px;padding:12px 14px;border:.5px solid var(--line);border-radius:10px;background:rgba(255,255,255,.5)}
+html[data-theme=dark] .ctl{background:rgba(255,255,255,.045)}
+.ctl-group{display:flex;align-items:center;gap:8px}
+.ctl-label{font-size:11px;color:var(--dim);white-space:nowrap}
+.seg{display:inline-flex;padding:2px;border-radius:7px;background:rgba(0,0,0,.05)}
+html[data-theme=dark] .seg{background:rgba(255,255,255,.06)}
+.seg button{height:24px;padding:0 9px;border:0;border-radius:5px;background:transparent;color:var(--ink);font:inherit;font-size:11.5px;cursor:default}
+.seg button.on{background:var(--list);box-shadow:0 1px 2px rgba(0,0,0,.12),0 0 0 .5px var(--line)}
+html[data-theme=dark] .seg button.on{background:rgba(255,255,255,.12);box-shadow:0 1px 2px rgba(0,0,0,.3),0 0 0 .5px var(--line)}
+.chk{display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--dim);cursor:default}
+.chk input{margin:0}
+
+/* ============ 舞台 ============ */
+.stage-wrap{max-width:1200px;margin:20px auto 0;padding:0 24px}
+.stage{position:relative;height:560px;border-radius:18px;overflow:hidden;box-shadow:0 18px 42px -26px rgba(0,0,0,.5);
+  background:radial-gradient(760px 460px at 30% 4%,#f6f6f8 0%,transparent 62%),linear-gradient(165deg,#ececee 0%,#e2e2e6 52%,#d6d6db 100%)}
+html[data-theme=dark] .stage{background:radial-gradient(760px 460px at 30% 4%,#2a2a2e 0%,transparent 62%),linear-gradient(165deg,#1c1c1f 0%,#151518 52%,#101013 100%)}
+.win{position:absolute;inset:16px;display:flex;border-radius:16px;overflow:hidden;
+  box-shadow:0 0 0 .5px rgba(0,0,0,.16),0 24px 54px -22px rgba(0,0,0,.38)}
+html[data-theme=dark] .win{box-shadow:0 0 0 .5px rgba(255,255,255,.08),0 24px 54px -22px rgba(0,0,0,.6)}
+
+/* ============ 侧栏 ============ */
+.side{width:258px;flex:none;display:flex;flex-direction:column;position:relative;
+  background:var(--chrome);backdrop-filter:blur(42px) saturate(180%);-webkit-backdrop-filter:blur(42px) saturate(180%)}
+html[data-skin=native] .side{background:var(--list);backdrop-filter:none;-webkit-backdrop-filter:none}
+.lights{height:52px;flex:none;display:flex;align-items:center;gap:7px;padding:0 14px}
+.dot{width:12px;height:12px;border-radius:50%;flex:none}
+.dot.r{background:#ff5f57}.dot.y{background:#febc2e}.dot.g{background:#28c840}
+.app{margin-left:5px;font-size:12px;font-weight:600;letter-spacing:.2px;opacity:.62}
+.collapse{margin-left:auto;width:20px;height:20px;color:var(--dim);display:grid;place-items:center}
+.collapse svg{width:18px;height:18px}
+.wsrow{height:32px;flex:none;display:flex;align-items:center;gap:8px;margin:0 10px;padding:0 8px;border-radius:8px;font-size:14px;font-weight:600}
+.wsdot{width:9px;height:9px;border-radius:50%;background:#0a6cff;box-shadow:0 0 0 2px rgba(10,108,255,.18);flex:none}
+.wsname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wschev{width:14px;height:14px;color:var(--dim);display:grid;place-items:center}
+.wschev svg{width:14px;height:14px}
+
+/* 滚动区：高亮层挂在这层里，绝对定位，随内容一起滚 */
+.scroll{flex:1;min-height:0;overflow:auto;padding:8px 10px 10px;position:relative;scrollbar-width:none}
+.scroll::-webkit-scrollbar{display:none}
+.zone{display:flex;flex-direction:column;gap:2px;position:relative;z-index:1}
+.zone+.zone{margin-top:12px}
+
+.row{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border-radius:8px;font-size:13px;color:var(--ink);
+  position:relative;min-width:0;cursor:default;background-color:transparent}
+.row[data-gc]{background-color:var(--tint)}
+.row:hover{background-image:linear-gradient(var(--hover),var(--hover))}
+.row .ic{flex:none;width:16px;height:16px;color:var(--dim);display:grid;place-items:center}
+.row .ic svg{width:15px;height:15px;display:block}
+.row .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.row .kbd{flex:none;font-size:11px;color:var(--dim);border:.5px solid var(--line);border-radius:4px;padding:0 5px;line-height:16px;font-variant-numeric:tabular-nums}
+.row .attn{flex:none;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+.page-add{display:flex;align-items:center;gap:8px;width:100%;height:32px;margin-top:8px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:var(--ink);opacity:.8;font:inherit;font-size:13px;text-align:left;position:relative;z-index:1}
+.page-add .ic{width:16px;height:16px;color:var(--accent);display:grid;place-items:center;flex:none}
+.page-add .ic svg{width:15px;height:15px}
+.page-add .nm{flex:1}
+.page-add .kbd{font-size:11px;color:var(--dim);border:.5px solid var(--line);border-radius:4px;padding:0 5px;line-height:16px}
+.side-foot{height:32px;flex:none;display:flex;align-items:center;gap:6px;padding:0 10px;border-top:.5px solid var(--line)}
+.foot-item{flex:1;min-width:0;display:flex;align-items:center;gap:5px;font-size:11px;color:var(--dim)}
+.foot-item .ic{width:13px;height:13px;display:grid;place-items:center}
+.foot-item svg{width:13px;height:13px}
+.foot-ics{display:flex;align-items:center;gap:4px}
+.fic{width:20px;height:20px;display:grid;place-items:center;color:var(--dim);border-radius:4px}
+.fic svg{width:14px;height:14px}
+.fic:hover{background:var(--hover);color:var(--ink)}
+
+/* ============ A 现状：选中态直接长在行上 ============ */
+html[data-mode=none] .row.sel[data-gc]{background-color:transparent;background-image:linear-gradient(var(--sel),var(--sel))}
+html[data-mode=none] .row.sel{box-shadow:inset 2.5px 0 0 var(--bar,var(--accent))}
+html[data-mode=none] .row.sel:hover{background-image:linear-gradient(var(--hover),var(--hover)),linear-gradient(var(--sel),var(--sel))}
+html[data-skin=glass][data-mode=none] .row.sel[data-gc]{
+  background-color:var(--selstrong);
+  background-image:
+    linear-gradient(286deg,rgba(255,255,255,.95) 0%,rgba(255,255,255,.28) 12%,rgba(255,255,255,0) 30%),
+    radial-gradient(64px 28px at 12% 4%,rgba(255,255,255,.95),rgba(255,255,255,0) 70%),
+    linear-gradient(to bottom,rgba(255,255,255,.62),rgba(255,255,255,.3) 52%,rgba(255,255,255,.22));
+  box-shadow:
+    inset 1px 1px 0 0 rgba(255,255,255,.95),
+    inset -1px -1px 0 0 rgba(255,255,255,.45),
+    inset 0 0 0 .5px var(--bar,var(--accent)),
+    inset 2.5px 0 0 var(--bar,var(--accent)),
+    0 0 0 .5px rgba(0,0,0,.12),0 1px 2px -1px rgba(0,0,0,.14),0 3px 8px -4px rgba(0,0,0,.22);
+}
+html[data-skin=glass][data-theme=dark][data-mode=none] .row.sel[data-gc]{
+  background-image:
+    linear-gradient(286deg,rgba(255,255,255,.34) 0%,rgba(255,255,255,.1) 12%,rgba(255,255,255,0) 30%),
+    radial-gradient(64px 28px at 12% 4%,rgba(255,255,255,.3),rgba(255,255,255,0) 70%),
+    linear-gradient(to bottom,rgba(255,255,255,.15),rgba(255,255,255,.055) 52%,rgba(255,255,255,.03));
+  box-shadow:
+    inset 0 0 0 1px rgba(255,255,255,.16),
+    inset 0 0 0 1.5px rgba(0,0,0,.25),
+    inset 0 0 0 .5px var(--bar,var(--accent)),
+    inset 2.5px 0 0 var(--bar,var(--accent)),
+    0 0 0 .5px rgba(0,0,0,.5),0 1px 2px rgba(0,0,0,.3),0 4px 10px -5px rgba(0,0,0,.45);
+}
+
+/* B / C：选中行的底色交给高亮层，行自己透明（悬停仍画在行上，压在高亮层之上） */
+html[data-mode=slide] .row.sel,
+html[data-mode=edge] .row.sel{background-color:transparent}
+html[data-mode=slide] .row.sel:hover,
+html[data-mode=edge] .row.sel:hover{background-image:linear-gradient(var(--hover),var(--hover))}
+html[data-mode=slide] .row.sel .ic,
+html[data-mode=edge] .row.sel .ic{color:var(--bar,var(--accent))}
+html[data-skin=glass][data-theme=dark][data-mode=slide] .row.sel .ic,
+html[data-skin=glass][data-theme=dark][data-mode=edge] .row.sel .ic{color:#fff}
+
+/* ============ 高亮层 ============ */
+.flow-fill,.flow-bar{position:absolute;left:0;top:0;width:0;height:0;pointer-events:none;z-index:0;
+  transition:transform var(--d2) var(--ease),height var(--d2) var(--ease),background-color var(--d1) var(--ease),opacity var(--d1) var(--ease)}
+.flow-fill{border-radius:8px;background-color:var(--sel)}
+.flow-bar{border-radius:8px;box-shadow:inset 2.5px 0 0 var(--bar,var(--accent))}
+html[data-mode=none] .flow-fill,html[data-mode=none] .flow-bar{display:none}
+html[data-mode=edge] .flow-bar{transition:transform var(--d2) var(--ease),height var(--d2) var(--ease),box-shadow var(--d1) var(--ease)}
+/* 玻璃面：选中底块的料，从 ui/src/style.css 的 .page-item.focused[data-gc] 搬来 */
+html[data-skin=glass] .flow-fill{
+  background-color:var(--selstrong);
+  background-image:
+    linear-gradient(286deg,rgba(255,255,255,.95) 0%,rgba(255,255,255,.28) 12%,rgba(255,255,255,0) 30%),
+    radial-gradient(64px 28px at 12% 4%,rgba(255,255,255,.95),rgba(255,255,255,0) 70%),
+    linear-gradient(to bottom,rgba(255,255,255,.62),rgba(255,255,255,.3) 52%,rgba(255,255,255,.22));
+  box-shadow:
+    inset 1px 1px 0 0 rgba(255,255,255,.95),
+    inset -1px -1px 0 0 rgba(255,255,255,.45),
+    inset 0 0 0 .5px var(--bar,var(--accent)),
+    0 0 0 .5px rgba(0,0,0,.12),0 1px 2px -1px rgba(0,0,0,.14),0 3px 8px -4px rgba(0,0,0,.22);
+}
+html[data-skin=glass][data-theme=dark] .flow-fill{
+  background-image:
+    linear-gradient(286deg,rgba(255,255,255,.34) 0%,rgba(255,255,255,.1) 12%,rgba(255,255,255,0) 30%),
+    radial-gradient(64px 28px at 12% 4%,rgba(255,255,255,.3),rgba(255,255,255,0) 70%),
+    linear-gradient(to bottom,rgba(255,255,255,.15),rgba(255,255,255,.055) 52%,rgba(255,255,255,.03));
+  box-shadow:
+    inset 0 0 0 1px rgba(255,255,255,.16),
+    inset 0 0 0 1.5px rgba(0,0,0,.25),
+    inset 0 0 0 .5px var(--bar,var(--accent)),
+    0 0 0 .5px rgba(0,0,0,.5),0 1px 2px rgba(0,0,0,.3),0 4px 10px -5px rgba(0,0,0,.45);
+}
+
+/* ============ 内容区（只为给侧栏一个真实邻居） ============ */
+.content{flex:1;min-width:0;display:flex;flex-direction:column;position:relative;background:var(--chrome)}
+html[data-skin=native] .content{background:var(--list)}
+.content::before{content:"";position:absolute;left:0;top:0;bottom:0;width:1px;background:var(--pane-line);z-index:2}
+.tbar{height:52px;flex:none;display:flex;align-items:center;gap:8px;padding:0 14px}
+.tg{height:24px;padding:0 10px;border-radius:999px;display:flex;align-items:center;gap:6px;font-size:11px;color:var(--ink);
+  background-image:linear-gradient(to bottom,var(--g-hi),var(--g-mid) 52%,var(--g-lo));
+  box-shadow:inset 1px 1px 0 var(--g-edge-hi),inset -1px -1px 0 var(--g-edge-lo),inset 0 0 0 1px var(--g-rim-in),0 0 0 .5px var(--g-rim-out),var(--g-s1)}
+html[data-theme=dark] .tg{box-shadow:inset 0 0 0 1px var(--g-edge-hi),inset 0 0 0 1.5px var(--g-edge-lo),0 0 0 .5px var(--g-rim-out),var(--g-s1)}
+.tg .ic{width:13px;height:13px;color:var(--dim);display:grid;place-items:center}
+.tg svg{width:13px;height:13px}
+.tbar-right{margin-left:auto;width:20px;height:20px;color:var(--dim);display:grid;place-items:center}
+.tbar-right svg{width:15px;height:15px}
+.pane{flex:1;margin:0 10px 10px;min-height:0;overflow:hidden;background:var(--pane);
+  backdrop-filter:blur(20px) saturate(150%);-webkit-backdrop-filter:blur(20px) saturate(150%)}
+.fhead,.frow{display:flex;align-items:center;gap:8px;padding:0 12px}
+.fhead{height:26px;font-size:10.5px;color:var(--dim);border-bottom:.5px solid var(--line)}
+.frow{height:28px;font-size:12.5px}
+.frow:nth-child(odd){background:rgba(0,0,0,.018)}
+html[data-theme=dark] .frow:nth-child(odd){background:rgba(255,255,255,.022)}
+.frow .ic{width:16px;height:16px;color:var(--dim);flex:none;display:grid;place-items:center}
+.frow .ic svg{width:15px;height:15px}
+.fn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fd{width:74px;flex:none;color:var(--dim);font-size:11px;font-variant-numeric:tabular-nums}
+.fs{width:46px;flex:none;text-align:right;color:var(--dim);font-size:11px;font-variant-numeric:tabular-nums}
+
+/* ============ 说明 ============ */
+.notes{max-width:1200px;margin:28px auto 0;padding:16px 22px;border:.5px solid var(--line);border-radius:10px;background:rgba(255,255,255,.45)}
+html[data-theme=dark] .notes{background:rgba(255,255,255,.04)}
+.notes h3{margin:0 0 8px;font-size:12.5px;font-weight:650}
+.notes ul{margin:0;padding-left:18px;color:var(--dim);font-size:12px;line-height:1.8}
+.notes code{font:11.5px ui-monospace,SFMono-Regular,Menlo,monospace;padding:1px 4px;border-radius:4px;background:rgba(0,0,0,.06)}
+html[data-theme=dark] .notes code{background:rgba(255,255,255,.09)}
+@media (max-width:900px){ .side{width:216px} .stage{height:500px} }
+</style>
+</head>
+<body>
+<header class="page-head">
+  <div class="eyebrow">Prototype · 侧栏切换标签</div>
+  <h1>切换标签时的流动强调</h1>
+  <p class="lede">点侧栏任意一枚标签看效果。A 是现状（直接切），B 让整块选中底从旧行滑到新行，C 只让左侧那条组色边流过去、底色交叉淡入。三档都保持选中语义与组色标识不变。</p>
+  <div class="ctl">
+    <div class="ctl-group">
+      <span class="ctl-label">方案</span>
+      <div class="seg" id="modeSeg">
+        <button data-mode="none">A 现状</button>
+        <button data-mode="slide" class="on">B 整块滑动</button>
+        <button data-mode="edge">C 边缘流动</button>
+      </div>
+    </div>
+    <div class="ctl-group">
+      <span class="ctl-label">明暗</span>
+      <div class="seg" id="themeSeg">
+        <button data-set="theme" data-val="light" class="on">亮色</button>
+        <button data-set="theme" data-val="dark">暗色</button>
+      </div>
+    </div>
+    <div class="ctl-group">
+      <span class="ctl-label">皮肤</span>
+      <div class="seg" id="skinSeg">
+        <button data-set="skin" data-val="glass" class="on">玻璃</button>
+        <button data-set="skin" data-val="native">原生</button>
+      </div>
+    </div>
+    <label class="chk"><input type="checkbox" id="reduce"> 模拟「减少动效」</label>
+  </div>
+</header>
+
+<main class="stage-wrap">
+  <div class="stage">
+    <div class="win">
+      <aside class="side">
+        <div class="lights"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span><span class="app">Bay</span>
+          <span class="collapse"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9 4v16"/></svg></span>
+        </div>
+        <div class="wsrow"><span class="wsdot"></span><span class="wsname">Bay</span>
+          <span class="wschev"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m6 9 6 6 6-6"/></svg></span>
+        </div>
+        <div class="scroll" id="scroll">
+          <div class="flow-fill" id="fill"></div>
+          <div class="flow-bar" id="bar"></div>
+          <div id="list"></div>
+        </div>
+        <div class="side-foot">
+          <div class="foot-item"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7h16M4 12h16M4 17h10"/></svg></span><span>暂存</span><span class="count">2</span></div>
+          <div class="foot-ics">
+            <span class="fic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 12h16"/></svg></span>
+            <span class="fic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="8"/><path d="M12 8v4l2.5 2.5"/></svg></span>
+            <span class="fic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 0 0-.1-1.2l2-1.5-2-3.4-2.3.9a7 7 0 0 0-2-1.2L14.2 3h-4l-.4 2.6a7 7 0 0 0-2 1.2l-2.3-.9-2 3.4 2 1.5a7 7 0 0 0 0 2.4l-2 1.5 2 3.4 2.3-.9a7 7 0 0 0 2 1.2l.4 2.6h4l.4-2.6a7 7 0 0 0 2-1.2l2.3.9 2-3.4-2-1.5c.06-.4.1-.8.1-1.2Z"/></svg></span>
+          </div>
+        </div>
+      </aside>
+      <div class="content">
+        <div class="tbar">
+          <span class="tg"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 6h16M4 12h16M4 18h10"/></svg></span>src</span>
+          <span class="tbar-right"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h16M4 12h16M4 17h16"/></svg></span>
+        </div>
+        <div class="pane" id="pane"></div>
+      </div>
+    </div>
+  </div>
+</main>
+
+<section class="notes">
+  <h3>口径与待拍板</h3>
+  <ul>
+    <li>选中语义与组色标识都不动：三档里选中的行仍有左侧组色边、图标跟着组色走；B 只是把「整块底」交给高亮层，C 把底留在原处、只让边缘流动。</li>
+    <li>高亮层是 <code>#sbnav</code> 里的一层绝对定位元素（行节点每次重绘都会换，过渡挂不在行上）；渲染前读它此刻的位置与底色，渲染后先无过渡就位、下一帧再改到新行。</li>
+    <li>连续快点时从高亮层当前的插值位置继续，不回旧行重来；这一段请在原型里连点几枚标签验证。</li>
+    <li>玻璃皮肤下高亮层要复制选中面的那套渐变与边料（原型已搬），跨组切换时只有底色从 <code>--selstrong</code> 过渡。</li>
+    <li>「减少动效」勾上后直接落位、不播动画，用来核对系统偏好打开时的样子。</li>
+    <li>还没做、需要拍板：窄轨（收起态方块）要不要同样处理；拖拽排序期间高亮层跟随还是暂时隐藏。</li>
+  </ul>
+</section>
+
+<script>
+const PAGES = [
+  { id:'p1', name:'app.ts',    gc:'blue',   kbd:'⌘1', zone:'pin',  icon:'ts' },
+  { id:'p2', name:'window.ts', gc:'blue',   zone:'pin',  icon:'ts' },
+  { id:'p3', name:'README.md', gc:'orange', kbd:'⌘2', zone:'pin',  icon:'md' },
+  { id:'p4', name:'style.css', gc:'purple', zone:'temp', icon:'css' },
+  { id:'p5', name:'index.html',gc:'purple', zone:'temp', icon:'html' },
+  { id:'p6', name:'plan.md',   gc:'green',  attn:true, zone:'temp', icon:'md' },
+];
+const ICONS = {
+  ts:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 12h6M9 16h4"/></svg>',
+  md:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 12v4M12 12v4l1.5-2 1.5 2v-4"/></svg>',
+  css:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M10 12h4M10 16h4"/></svg>',
+  html:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="m10 12-2 2 2 2M14 12l2 2-2 2"/></svg>',
+};
+
+const state = { mode:'slide', sel:'p2', reduce:false };
+const listEl = document.getElementById('list');
+const scrollEl = document.getElementById('scroll');
+const fillEl = document.getElementById('fill');
+const barEl = document.getElementById('bar');
+const reduceEl = document.getElementById('reduce');
+
+const pageOf = (id) => PAGES.find((p) => p.id === id);
+
+function rowHTML(p) {
+  const sel = p.id === state.sel ? ' sel' : '';
+  return `<div class="row${sel}" data-gc="${p.gc}" data-page="${p.id}">` +
+    `<span class="ic">${ICONS[p.icon]}</span>` +
+    `<span class="nm">${p.name}</span>` +
+    (p.attn ? '<span class="attn"></span>' : '') +
+    (p.kbd ? `<span class="kbd">${p.kbd}</span>` : '') +
+    `</div>`;
+}
+
+function renderList() {
+  const zone = (name) => PAGES.filter((p) => p.zone === name).map(rowHTML).join('');
+  listEl.innerHTML =
+    `<div class="zone" data-zone="pin">${zone('pin')}</div>` +
+    `<div class="zone" data-zone="temp">${zone('temp')}</div>` +
+    `<button class="page-add"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg></span><span class="nm">新建面板区</span><span class="kbd">⌘T</span></button>`;
+}
+
+/** 行相对滚动内容的位置：只有内容层坐标，滚动时才跟着一起动。 */
+function geomOf(row) {
+  const r = row.getBoundingClientRect();
+  const s = scrollEl.getBoundingClientRect();
+  return { top: r.top - s.top + scrollEl.scrollTop, height: r.height, left: r.left - s.left + scrollEl.scrollLeft, width: r.width };
+}
+
+/** 高亮层此刻的插值几何（过渡中途读的是当前位置，连点才能接着走）。 */
+function liveGeom(el) {
+  const r = el.getBoundingClientRect();
+  const s = scrollEl.getBoundingClientRect();
+  return { top: r.top - s.top + scrollEl.scrollTop, height: r.height, left: r.left - s.left + scrollEl.scrollLeft, width: r.width };
+}
+
+function setGeom(el, g) {
+  el.style.transform = `translate(${g.left}px, ${g.top}px)`;
+  el.style.width = `${g.width}px`;
+  el.style.height = `${g.height}px`;
+}
+
+/** 无过渡就位：先关过渡、写完强制回流、再放回去。 */
+function jump(el, g) {
+  const t = el.style.transition;
+  el.style.transition = 'none';
+  setGeom(el, g);
+  void el.offsetHeight;
+  el.style.transition = t;
+}
+
+function paint(el, gc) {
+  el.dataset.gc = gc;
+}
+
+function moveTo(pageId) {
+  const next = listEl.querySelector(`[data-page="${pageId}"]`);
+  if (!next || state.mode === 'none') return;
+  const g = geomOf(next);
+  const gc = pageOf(pageId).gc;
+  const instant = state.reduce;
+
+  if (state.mode === 'slide') {
+    const from = liveGeom(fillEl);
+    jump(fillEl, from);
+    jump(barEl, from);
+    fillEl.style.opacity = '1';
+    requestAnimationFrame(() => {
+      paint(fillEl, gc);
+      paint(barEl, gc);
+      if (instant) { jump(fillEl, g); jump(barEl, g); }
+      else { setGeom(fillEl, g); setGeom(barEl, g); }
+    });
+    return;
+  }
+
+  // 边缘流动：底色在旧位置淡出（影子层）、新位置淡入；左缘组色边滑过去。
+  const fromBar = liveGeom(barEl);
+  jump(barEl, fromBar);
+  if (!instant) {
+    const out = fillEl.cloneNode(false);
+    out.removeAttribute('id');
+    out.style.transition = 'none';
+    out.style.opacity = '1';
+    scrollEl.append(out);
+    void out.offsetHeight;
+    out.style.transition = 'opacity var(--d1) var(--ease)';
+    out.style.opacity = '0';
+    setTimeout(() => out.remove(), 240);
+  }
+  jump(fillEl, g);
+  fillEl.style.transition = 'none';
+  fillEl.style.opacity = instant ? '1' : '0';
+  paint(fillEl, gc);
+  void fillEl.offsetHeight;
+  fillEl.style.transition = '';
+  requestAnimationFrame(() => {
+    fillEl.style.opacity = '1';
+    paint(barEl, gc);
+    if (instant) jump(barEl, g);
+    else setGeom(barEl, g);
+  });
+}
+
+function select(row) {
+  const id = row.dataset.page;
+  if (id === state.sel) return;
+  state.sel = id;
+  renderList();               // 等价于 renderSidebar 的整块重绘
+  moveTo(id);
+  renderPane();
+}
+
+function renderPane() {
+  const p = pageOf(state.sel);
+  const files = [
+    ['ts','app.ts','11月 28日','4.2 kB'],
+    ['ts','window.ts','11月 28日','8.9 kB'],
+    ['md','README.md','12月 02日','7.1 kB'],
+    ['css','style.css','12月 08日','272 kB'],
+    ['html','index.html','11月 29日','4.0 kB'],
+    ['md','plan.md','12月 06日','3.3 kB'],
+    ['json','package.json','12月 07日','1.0 kB'],
+  ];
+  document.getElementById('pane').innerHTML =
+    `<div class="fhead"><span class="fn">名称</span><span class="fd">修改日期</span><span class="fs">大小</span></div>` +
+    files.map(([ic, n, d, s]) =>
+      `<div class="frow"><span class="ic">${ICONS[ic] || ICONS.md}</span><span class="fn">${n}</span><span class="fd">${d}</span><span class="fs">${s}</span></div>`
+    ).join('');
+}
+
+listEl.addEventListener('click', (ev) => {
+  const row = ev.target.closest('.row');
+  if (row) select(row);
+});
+
+// 控件
+document.getElementById('modeSeg').addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-mode]');
+  if (!b) return;
+  state.mode = b.dataset.mode;
+  document.documentElement.dataset.mode = state.mode;
+  for (const x of document.querySelectorAll('#modeSeg button')) x.classList.toggle('on', x === b);
+  renderList();
+  placeAtSelection();
+});
+document.addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-set]');
+  if (!b) return;
+  document.documentElement.dataset[b.dataset.set] = b.dataset.val;
+  const seg = b.parentElement;
+  for (const x of seg.querySelectorAll('button')) x.classList.toggle('on', x === b);
+});
+reduceEl.addEventListener('change', () => { state.reduce = reduceEl.checked; });
+
+/** 不播动画地把高亮层放到当前选中行（首帧、切方案时用）。 */
+function placeAtSelection() {
+  const row = listEl.querySelector('.row.sel');
+  if (!row) return;
+  const g = geomOf(row);
+  const gc = pageOf(state.sel).gc;
+  jump(fillEl, g);
+  jump(barEl, g);
+  paint(fillEl, gc);
+  paint(barEl, gc);
+  fillEl.style.opacity = '1';
+}
+
+renderList();
+renderPane();
+placeAtSelection();
+</script>
+</body>
+</html>
