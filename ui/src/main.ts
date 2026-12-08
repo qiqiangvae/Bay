@@ -24,6 +24,7 @@ import {
 import { t } from './i18n';
 import { I } from './icons';
 import { ensureHostsLoaded, flushHosts, hostsAction, hostsBadge, hostsPending, hostsSaveShortcut } from './hosts';
+import { ensureShellLoaded, shellAction, shellDirty, shellSaveShortcut } from './shell';
 import {
   closeToolbox,
   mountToolbox,
@@ -396,6 +397,7 @@ import {
   openDirPage,
   openEditorPage,
   openHosts,
+  openShell,
   openScratch,
   openResultPage,
   pageById,
@@ -445,6 +447,7 @@ const PANE_KIND_LABEL: Record<PageKind, string> = {
   doc: '文档面板',
   scratch: '便签面板',
   hosts: 'Hosts 面板',
+  shell: 'Shell 面板',
 };
 
 function paneKindLabel(page: Page): string {
@@ -1626,6 +1629,31 @@ function openHostsPage(): Promise<void> {
     });
   }
   return openingHosts;
+}
+
+/** 正在开的那一次 Shell 页：与 Hosts 同一条单例路径，先扫一遍再画。 */
+let openingShell: Promise<void> | null = null;
+
+function openShellPage(): Promise<void> {
+  if (!openingShell) {
+    openingShell = (async () => {
+      // 重新打开时刷一次磁盘（外部可能改过）；有未保存改动就不刷，别把人写了一半的行冲掉。
+      await ensureShellLoaded(!shellDirty());
+      for (const [index, workspace] of store.workspaces.entries()) {
+        const page = workspace.pages.find((item) => item.kind === 'shell');
+        if (!page) continue;
+        if (index !== store.wsIndex) switchWorkspace(index);
+        openShell(w());
+        renderAll();
+        return;
+      }
+      openShell(w());
+      renderAll();
+    })().finally(() => {
+      openingShell = null;
+    });
+  }
+  return openingShell;
 }
 
 let scratchSaveEl: HTMLElement | null = null;
@@ -7251,6 +7279,7 @@ function wireUiEvents(): void {
       // 编辑 / Agent / 结果 / 会话页的专属键：动作实现还在各自的面板模块里，这里只转交。
       else if (action.startsWith('ed-') || action.startsWith('scratch-')) editorAction(pageId, action, toolbarButton);
       else if (action.startsWith('hosts-')) hostsAction(action, toolbarButton.dataset.hview);
+      else if (action.startsWith('shell-')) shellAction(action);
       else if (action === 'openScratch') void openScratchPage();
       else if (action === 'agentnew') void refreshConversation(pageId);
       else if (action === 'result-export') void exportResult(pageId);
@@ -8064,6 +8093,12 @@ function onKeyDown(event: KeyboardEvent): void {
       void hostsSaveShortcut();
       return;
     }
+    // Shell 页的 ⌘S 是保存当前分组：焦点在别名 / 变量输入框里时也照常走。
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's' && input.closest('.pane.shell')) {
+      event.preventDefault();
+      shellSaveShortcut();
+      return;
+    }
     // 搜索框里 ↓ / ↵ 直接进第一条结果，不让 Tab 依次穿过索引。
     if (
       input.dataset.setfilter &&
@@ -8104,6 +8139,7 @@ function onKeyDown(event: KeyboardEvent): void {
       const page = pageOf(pageId);
       if (page?.kind === 'editor') void saveEditor(pageId);
       else if (page?.kind === 'hosts') void hostsSaveShortcut();
+      else if (page?.kind === 'shell') shellSaveShortcut();
       else toggleRail();
     }
     else if (event.code === 'Backslash') toggleRail();
@@ -8293,6 +8329,17 @@ async function boot(): Promise<void> {
     syncToolboxStatus();
     renderStatusBar();
   };
+  // Shell：结构 / 扫描 / 历史变了整块重画；正文里敲字只刷工具栏、侧栏与状态区。
+  hooks.shellChanged = () => {
+    renderSidebar();
+    refreshToolbox();
+    renderPanes();
+    renderStatusBar();
+  };
+  hooks.shellStatusChanged = () => {
+    syncToolboxStatus();
+    renderStatusBar();
+  };
   mountToolbox();
   setToolboxTools([
     {
@@ -8311,6 +8358,13 @@ async function boot(): Promise<void> {
       badge: hostsBadge,
       dirty: hostsPending,
       open: () => void openHostsPage(),
+    },
+    {
+      id: 'shell',
+      icon: () => I.terminal,
+      name: () => 'Shell',
+      hint: () => t('zsh · bash · fish 启动文件'),
+      open: () => void openShellPage(),
     },
   ]);
   editorHooks.repaint = renderStatusBar;
@@ -8504,6 +8558,19 @@ async function boot(): Promise<void> {
   await events.exitRequested(async () => {
     if (leaving) return;
     leaving = true;
+    if (shellDirty()) {
+      let discard = true;
+      try {
+        discard = window.confirm(t('Shell 页有未保存的改动，退出会丢掉它们。仍要退出吗？'));
+      } catch {
+        // WebView 不支持同步确认时不要把人锁在“退不出去”的状态。
+        discard = true;
+      }
+      if (!discard) {
+        leaving = false;
+        return;
+      }
+    }
     const failed = await flushBeforeQuit();
     await flushHosts();
     leaving = false;

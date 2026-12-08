@@ -62,6 +62,7 @@ import hostsPart from '../src/i18n/hosts';
 import mainPart from '../src/i18n/main';
 import settingsPart from '../src/i18n/settings';
 import shellPart from '../src/i18n/shell';
+import shelltoolPart from '../src/i18n/shelltool';
 import widgetsPart from '../src/i18n/widgets';
 
 /** 源码原文（Vite 的 `?raw`），扫描用；语言表自己排除在外——它的键就是源文案，验它等于自证。 */
@@ -106,7 +107,7 @@ test('英文表覆盖源码里每个 t() 字面量', () => {
 });
 
 test('译文分片之间没有重复的键', () => {
-  const parts = { commonPart, shellPart, widgetsPart, settingsPart, mainPart, agentPart, editorPart, hostsPart };
+  const parts = { commonPart, shellPart, shelltoolPart, widgetsPart, settingsPart, mainPart, agentPart, editorPart, hostsPart };
   const seen = new Map<string, string>();
   const dup: string[] = [];
   for (const [name, part] of Object.entries(parts)) {

@@ -59,8 +59,8 @@ export function makePage(path: string, pinned = false, defaults: PageDefaults = 
   };
 }
 
-/** 非目录页（设置 / Agent / 结果 / 文档 / 欢迎页 / 便签 / Hosts）共用的空壳：没有路径与历史。 */
-function makeShellPage(kind: 'settings' | 'sessions' | 'agent' | 'translation' | 'welcome' | 'doc' | 'scratch' | 'hosts'): Page {
+/** 非目录页（设置 / Agent / 结果 / 文档 / 欢迎页 / 便签 / Hosts / Shell）共用的空壳：没有路径与历史。 */
+function makeShellPage(kind: 'settings' | 'sessions' | 'agent' | 'translation' | 'welcome' | 'doc' | 'scratch' | 'hosts' | 'shell'): Page {
   return {
     id: uid('p'),
     kind,
@@ -112,6 +112,11 @@ export function makeScratchPage(type: ScratchType = 'md', mode: EditorMode = 'ed
 /** Hosts 页：系统 hosts 的分组工具，全应用一张，没有路径、历史与文件操作。 */
 export function makeHostsPage(): Page {
   return makeShellPage('hosts');
+}
+
+/** Shell 页：zsh / bash / fish 启动文件的诊断、管理块编辑与历史，全应用一张。 */
+export function makeShellToolPage(): Page {
+  return makeShellPage('shell');
 }
 
 /**
@@ -169,6 +174,15 @@ export function openHosts(ws: Workspace): { page: Page; created: boolean } {
   return { page, created: !existing };
 }
 
+/** 开 Shell：全应用一张，打开总落在当前面板区，规则同 Hosts。 */
+export function openShell(ws: Workspace): { page: Page; created: boolean } {
+  const existing = ws.pages.find((page) => page.kind === 'shell');
+  const page = existing ?? makeShellToolPage();
+  if (!existing) ws.pages.push(page);
+  presentToolPage(ws, page);
+  return { page, created: !existing };
+}
+
 /** 目录页是唯一有路径、历史、选中与文件操作的页面。类型谓词：判过之后就能按目录页用。 */
 export type DirPage = Page & { kind: 'dir' };
 export function isDirPage(page: Page | undefined): page is DirPage {
@@ -194,6 +208,7 @@ export function shellPageName(page: Page): string {
   // 便签的名字固定：不跟着正文或类型变（它不是在编一个文件）。
   if (page.kind === 'scratch') return t('便签');
   if (page.kind === 'hosts') return 'Hosts';
+  if (page.kind === 'shell') return 'Shell';
   if (page.kind === 'agent') return `Agent: ${page.title || t('新会话')}`;
   if (page.kind === 'translation') return t('译文: {name}', { name: page.title || t('译文') });
   if (page.kind === 'editor') return baseName(page.path);
@@ -775,7 +790,11 @@ export function duplicateWorkspace(ws: Workspace): Workspace {
               ? makeWelcomePage()
               : page.kind === 'editor'
                 ? makeEditorPage(page.path, page.editorMode ?? 'edit')
-                : makePage(page.path, page.pinned);
+                : page.kind === 'hosts'
+                  ? makeHostsPage()
+                  : page.kind === 'shell'
+                    ? makeShellToolPage()
+                    : makePage(page.path, page.pinned);
     copy.pinned = page.pinned;
     copy.pinPath = page.pinPath;
     copy.pinName = page.pinName;

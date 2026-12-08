@@ -496,6 +496,8 @@ const PAGE_IDENTITY: Record<
   scratch: () => ({ icon: I.sticky, label: t('便签') }),
   // Hosts 是工具名的专名，不翻译；图标是四角节点连到中心。
   hosts: () => ({ icon: I.hosts, label: 'Hosts' }),
+  // Shell 同样是专名；终端图标和目录页「在终端中打开」共用一枚。
+  shell: () => ({ icon: I.terminal, label: 'Shell' }),
   welcome: () => ({ icon: I.compass, label: t('欢迎页') }),
 };
 
@@ -656,6 +658,14 @@ function toolbarItemHTML(id: string, c: ToolbarCtx): string {
       const tip = t('最终预览');
       return `<button class="wt"${retireAttrs(id)} data-wact="hosts-final" aria-label="${esc(tip)}" data-tip="${esc(tip)}" aria-pressed="${on}">${I.eye}</button>`;
     }
+
+    // Shell：刷新扫描 / 历史 / 当前文件的只读源码。保存按分组走，工具栏没有全局保存键。
+    case 'shell-refresh':
+      return `<button class="wt"${retireAttrs(id)} data-wact="shell-refresh" aria-label="${esc(t('刷新扫描'))}" data-tip="${esc(t('刷新扫描'))}">${I.rotate}</button>`;
+    case 'shell-history':
+      return `<button class="wt"${retireAttrs(id)} data-wact="shell-history" aria-label="${esc(t('历史版本'))}" data-tip="${esc(t('历史版本'))}">${I.sortMtime}</button>`;
+    case 'shell-source':
+      return `<button class="wt"${retireAttrs(id)} data-wact="shell-source" aria-label="${esc(t('查看源码'))}" data-tip="${esc(t('查看源码'))}">${I.editor}</button>`;
 
     // 其它页的专属键。
     case 'agentnew': {
