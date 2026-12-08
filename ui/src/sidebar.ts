@@ -16,6 +16,69 @@ import { COLOR_HEX, groupColor, groupCount, groupIndexOf, groupOrder, paneCount,
 /** 工作区少（≤ 这个数）时色点并进标题行、不占独立行；再多才排成一行跑马灯。 */
 const INLINE_DOTS_MAX = 4;
 
+/** 选中底的流动层：侧栏每次重绘整块换 innerHTML，行节点留不住，过渡只能挂在 #sbnav 里的这一层上。 */
+let selFlow: HTMLElement | null = null;
+/** 上一次画高亮层时焦点在哪一枚标签：焦点没变（改名、配色、拖动重排）就直接落位，不播动画。 */
+let selFlowPage: string | null = null;
+
+type FlowRect = { top: number; left: number; width: number; height: number };
+
+function reducedMotion(): boolean {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+/** 元素相对侧栏滚动内容的位置：这层挂在滚动内容里，跟着一起滚，不用管 scrollTop。 */
+function flowRect(el: HTMLElement, nav: HTMLElement): FlowRect {
+  const box = el.getBoundingClientRect();
+  const base = nav.getBoundingClientRect();
+  return {
+    top: box.top - base.top + nav.scrollTop,
+    left: box.left - base.left + nav.scrollLeft,
+    width: box.width,
+    height: box.height,
+  };
+}
+
+function setFlowGeom(el: HTMLElement, g: FlowRect): void {
+  el.style.transform = `translate(${g.left}px, ${g.top}px)`;
+  el.style.width = `${g.width}px`;
+  el.style.height = `${g.height}px`;
+}
+
+/**
+ * 把选中底放到焦点那一行；换标签时从旧位置滑过去。
+ * `from` 是重绘前读到的落点——过渡中途读到的是插值位置，连点才会接着走，而不是回到旧行重来。
+ */
+function paintSelFlow(nav: HTMLElement, pageId: string, from: FlowRect | null, fromGc: string, moved: boolean): void {
+  selFlow?.remove();
+  selFlow = null;
+  selFlowPage = pageId;
+  const row = [...nav.querySelectorAll<HTMLElement>('.page-item')].find((el) => el.dataset.page === pageId);
+  if (!row) return;
+  const to = flowRect(row, nav);
+  const gc = row.dataset.gc;
+  const animate = moved && from !== null && from.width > 1 && to.width > 1 && !reducedMotion();
+  const layer = document.createElement('div');
+  layer.className = 'sel-flow';
+  layer.setAttribute('aria-hidden', 'true');
+  const paint = (color: string | undefined): void => {
+    if (color) layer.dataset.gc = color;
+    else delete layer.dataset.gc;
+  };
+  // 起点先用旧组色：旧标签没有组色（关着的固定标签只有一条强调色边）时就是空底，
+  // 底色从透明过渡到新组色，边色退回强调色。
+  paint(animate ? fromGc : gc);
+  setFlowGeom(layer, animate && from ? from : to);
+  nav.insertBefore(layer, nav.firstChild);
+  if (animate) {
+    // 起点先就位（此时还没有过渡），下一帧再改到新行；组色同时从旧组过渡到新组。
+    void layer.offsetHeight;
+    paint(gc);
+    requestAnimationFrame(() => setFlowGeom(layer, to));
+  }
+  selFlow = layer;
+}
+
 /** 标签行图标：非目录页与工具栏、状态区共用一份身份；目录页取自己那枚（快捷位置 / 硬盘 / 文件夹）；
  *  固定住的编辑页按扩展名取那份文件图标，和列表里是同一枚。 */
 function pageIcon(page: Page): string {
@@ -237,7 +300,12 @@ export function renderSidebar(): void {
   // 新建入口是列表最后一行：和标签同高、同圆角，带 + 与快捷键，点了就多一个面板区。
   const newTip = t('新建面板区（{mode}）⌘T', { mode: t(NEW_GROUP_MODE_LABEL[store.newGroupMode]) });
   html += `<button class="page-add" data-newgroup="1" title="${esc(newTip)}">${I.plus}<span class="nm">${esc(t('新建面板区'))}</span><kbd>⌘T</kbd></button>`;
+  // 重绘会连高亮层一起换掉：先记下它此刻的落点（中途切标签时是插值位置），画完再续上。
+  const flowFrom = selFlow?.isConnected ? flowRect(selFlow, nav) : null;
+  const flowFromGc = selFlow?.dataset.gc ?? '';
+  const flowMoved = w.focused !== selFlowPage;
   nav.innerHTML = html;
+  paintSelFlow(nav, w.focused, flowFrom, flowFromGc, flowMoved);
   // 窄轨的悬停浮层吃同一份行（只换节拍）：指针停 320ms 亮出来的就是它，不用为浮层再画一遍列表。
   const peek = document.getElementById('sbpeekscroll');
   if (peek) peek.innerHTML = html;

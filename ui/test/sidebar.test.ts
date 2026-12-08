@@ -1,9 +1,11 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 // sidebar.ts 只往这几个容器写 innerHTML，垫最小 DOM 即可断言渲染结果。
-const nodes: Record<string, { innerHTML: string }> = {
+// sbnav 另外要认「选中底的流动层」：查询选中行、把层插到列表最前（这里没有真行，查询结果为空）。
+type Node = { innerHTML: string; querySelectorAll?: () => unknown[]; insertBefore?: () => void };
+const nodes: Record<string, Node> = {
   wsbar: { innerHTML: '' },
-  sbnav: { innerHTML: '' },
+  sbnav: { innerHTML: '', querySelectorAll: () => [], insertBefore: () => {} },
   sbrail: { innerHTML: '' },
   wsswitch: { innerHTML: '' },
   wsdotsrow: { innerHTML: '' },
