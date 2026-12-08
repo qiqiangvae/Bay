@@ -371,16 +371,22 @@ export function activateGroup(ws: Workspace, index: number, focusId?: string): v
 }
 
 /**
- * ⌘E：在最近用过的两块面板区之间对跳。`recent` 按引用记「新的在前」，当前那块跳过；
- * 剩下的第一块还在 groups 里就返回它的下标，都不在了返回 null（不动作）。
+ * ⌃+Tab 的顺序：`recent` 按引用记「新的在前」，当前面板区永远排第一；
+ * 其余按最近使用先后排，从没用过 / 不在当前工作区的再按组号顺序补在后面。
+ * 返回 `groups` 的下标（每块只出现一次）。
  */
-export function recentGroupIndex(ws: Workspace, recent: readonly GroupLayout[]): number | null {
-  for (const group of recent) {
-    if (group === ws.groups[ws.activeGroup]) continue;
-    const index = ws.groups.indexOf(group);
-    if (index >= 0) return index;
-  }
-  return null;
+export function switcherOrder(ws: Workspace, recent: readonly GroupLayout[]): number[] {
+  const order: number[] = [];
+  const seen = new Set<number>();
+  const add = (index: number): void => {
+    if (index < 0 || index >= ws.groups.length || seen.has(index)) return;
+    seen.add(index);
+    order.push(index);
+  };
+  add(ws.activeGroup);
+  for (const group of recent) add(ws.groups.indexOf(group));
+  for (const index of groupOrder(ws)) add(index);
+  return order;
 }
 
 /** F5/F6 的目标：当前面板区里焦点之外的某个面板，优先 prevFocus。 */
