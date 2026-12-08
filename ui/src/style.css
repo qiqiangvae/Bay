@@ -2988,11 +2988,13 @@ html[data-theme="dark"] .ed-card .art { background: linear-gradient(165deg, #3a3
 .switch:active, .trayhead .st:active { filter: brightness(0.94); }
 
 /* ===== 工具箱 =====
-   入口夹在底栏「明暗切换」和「收起状态栏」之间，向上浮出一张工具卡。工具本身是页面，这里只是启动器。 */
+   入口夹在底栏「明暗切换」和「收起状态栏」之间，向上浮出一张工具卡。工具本身是页面，这里只是启动器。
+   卡片挂在 body 上、按视口定位：玻璃皮肤的侧栏带 backdrop-filter，成了层叠上下文，卡片留在里面
+   就会被面板区盖掉（见 ui/src/toolbox.ts 的 mountToolbox）。 */
 .toolbox-btn { position: relative; }
 .toolbox-dot { position: absolute; right: 3px; top: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1.5px var(--sidebar); pointer-events: none; }
 .toolbox-pop {
-  position: absolute; z-index: 40; width: 230px; max-height: calc(100vh - 110px); overflow: auto;
+  position: fixed; z-index: 40; width: 230px; max-height: calc(100vh - 110px); overflow: auto;
   padding: 10px; border-radius: 12px; background: var(--float);
   box-shadow: var(--sh-pop), 0 0 0 0.5px var(--rim), var(--lit);
   opacity: 0; visibility: hidden; transform: translateY(7px) scale(0.98); transform-origin: bottom left;
@@ -3018,6 +3020,19 @@ html[data-theme="dark"] .ed-card .art { background: linear-gradient(165deg, #3a3
 .toolbox-badge.muted { background: var(--chip); color: var(--dim); }
 .toolbox-foot { display: flex; align-items: center; gap: 5px; margin-top: 8px; padding: 8px 4px 1px; border-top: 0.5px solid var(--line); font-size: 10.5px; color: var(--dim); }
 .toolbox-foot .g { width: 12px; height: 12px; opacity: 0.6; }
+/* 玻璃里这张卡压在侧栏底栏与面板区上，背后两边的字（暂存区入口、文件列表）都会透上来：
+   只靠 --float 那层 0.72 的面，底下的字仍认得出，跟卡里的名字叠成一团。所以卡自己带一层模糊，
+   把背后的东西真正糊掉——卡在根层，不是侧栏那层嵌套采样，WKWebView 里成立。
+   减少透明度模式下退回实色（与侧栏同一套 --glass-chrome）。 */
+:root[data-skin="glass"] .toolbox-pop {
+  background: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(30px) saturate(170%); -webkit-backdrop-filter: blur(30px) saturate(170%);
+}
+:root[data-skin="glass"][data-theme="dark"] .toolbox-pop { background: rgba(38, 38, 44, 0.74); }
+:root[data-skin="glass"][data-reduce-transparency] .toolbox-pop {
+  background: var(--glass-chrome);
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
 
 /* ===== Hosts ===== */
 .pane.hosts .hosts-bar { gap: 8px; }
