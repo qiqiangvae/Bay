@@ -2553,7 +2553,7 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   font-size: 10px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
   color: var(--dim); margin-bottom: 5px;
 }
-.ed-host .cm-md-front .row { display: flex; gap: 10px; align-items: baseline; }
+.ed-host .cm-md-front .fm-row { display: flex; gap: 10px; align-items: baseline; }
 .ed-host .cm-md-front .k { flex: none; min-width: 74px; color: var(--dim); }
 .ed-host .cm-md-front .v { color: var(--text); word-break: break-word; }
 .ed-host .cm-md-front .nil { color: var(--dim); font-style: normal; }

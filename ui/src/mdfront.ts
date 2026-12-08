@@ -68,7 +68,8 @@ class FrontWidget extends WidgetType {
     const rows = this.rows.map(splitRow).filter((row): row is { key: string; value: string } => !!row);
     for (const row of rows) {
       const line = document.createElement('div');
-      line.className = 'row';
+      // 不用裸 `row`：文件列表有一条全局 `.row`（绝对定位），会把卡片每一行叠到同一个位置。
+      line.className = 'fm-row';
       line.innerHTML =
         `<span class="k">${esc(row.key)}</span>` +
         `<span class="v">${row.value ? esc(row.value) : '<i class="nil">—</i>'}</span>`;
@@ -77,7 +78,7 @@ class FrontWidget extends WidgetType {
     if (!rows.length) {
       box.classList.add('empty');
       const note = document.createElement('div');
-      note.className = 'row';
+      note.className = 'fm-row';
       note.innerHTML = `<span class="v">${t('这段 front matter 里没有键值行')}</span>`;
       box.append(note);
     }
