@@ -1,6 +1,6 @@
 use crate::app::events::{
     ClipboardSnapshot, DirChunk, DirEnd, MeasureEnd, MeasureProgress, OpDone, SearchChunk,
-    SearchEnd,
+    SearchEnd, SpotlightEnd,
 };
 use crate::app::state::{AppState, OpHandle};
 use crate::core::error::{ErrorCode, FsError};
@@ -9,7 +9,7 @@ use crate::core::ops::{
     self, ConflictDecision, ConflictGate, OpCtx, OpEvent, OpFailure, OpRequest,
 };
 use crate::core::pathutil;
-use crate::core::{base64, browse, draft, image, measure, scratch, text};
+use crate::core::{base64, browse, draft, image, measure, scratch, spotlight, text};
 use crate::i18n::t;
 use crate::platform::{accessibility, appicon, apps, clipboard, dragout, preview, reveal, trash, volumes};
 use std::path::{Path, PathBuf};
@@ -237,6 +237,77 @@ pub fn search(
             }
         };
         let _ = app.emit("search:end", end);
+        listings.lock().unwrap().remove(&request_id);
+    });
+    Ok(())
+}
+
+/// 快捷搜索的全盘结果：一次查询一份，走 `spotlight:end`，命令本身立刻返回。
+/// `current_dir` 只影响排序（当前目录子树优先），为空时按名字与路径深浅排。
+#[tauri::command]
+pub fn spotlight_search(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    query: String,
+    current_dir: Option<String>,
+    show_hidden: bool,
+    request_id: String,
+) -> Result<(), FsError> {
+    let cancel = Arc::new(AtomicBool::new(false));
+    state
+        .listings
+        .lock()
+        .unwrap()
+        .insert(request_id.clone(), Arc::clone(&cancel));
+    let listings = Arc::clone(&state.listings);
+    std::thread::spawn(move || {
+        let started = std::time::Instant::now();
+        let len = query.chars().count();
+        // 搜索词本身不进日志：只记长度与范围。
+        let dir = current_dir
+            .as_deref()
+            .map(log::redact_path)
+            .unwrap_or_default();
+        let result = spotlight::search(&query, current_dir.as_deref(), show_hidden, cancel);
+        let elapsed_ms = started.elapsed().as_millis() as u64;
+        let end = match result {
+            Ok((entries, report)) => {
+                log::info(
+                    "spotlight.run",
+                    "完成",
+                    &[
+                        ("len", &len.to_string()),
+                        ("dir", &dir),
+                        ("total", &report.total.to_string()),
+                        ("returned", &entries.len().to_string()),
+                        ("truncated", if report.truncated { "1" } else { "0" }),
+                        ("ms", &elapsed_ms.to_string()),
+                    ],
+                );
+                SpotlightEnd {
+                    request_id: request_id.clone(),
+                    entries,
+                    total: report.total,
+                    truncated: report.truncated,
+                    elapsed_ms,
+                    error: None,
+                }
+            }
+            Err(err) => {
+                if err.code != ErrorCode::Cancelled {
+                    log_err("spotlight.run", &err);
+                }
+                SpotlightEnd {
+                    request_id: request_id.clone(),
+                    entries: Vec::new(),
+                    total: 0,
+                    truncated: false,
+                    elapsed_ms,
+                    error: Some(err),
+                }
+            }
+        };
+        let _ = app.emit("spotlight:end", end);
         listings.lock().unwrap().remove(&request_id);
     });
     Ok(())

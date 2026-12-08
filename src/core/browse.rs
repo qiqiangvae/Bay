@@ -92,7 +92,7 @@ fn born_ms(meta: &fs::Metadata) -> i64 {
         .unwrap_or(0)
 }
 
-fn build_entry(path: &Path, show_hidden: bool) -> Option<Entry> {
+pub(crate) fn build_entry(path: &Path, show_hidden: bool) -> Option<Entry> {
     let name = pathutil::file_name_of(path)?;
     let link_meta = fs::symlink_metadata(path).ok()?;
     let (kind, size, mtime_meta, symlink_target, is_dir, target_is_dir) =

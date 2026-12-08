@@ -32,6 +32,15 @@ export type SearchEnd = {
   skippedCount: number;
   error?: FsError;
 };
+/** 快捷搜索的全盘结果：一次查询一份，`truncated` 说明读到了扫描上限。 */
+export type SpotlightEnd = {
+  requestId: string;
+  entries: Entry[];
+  total: number;
+  truncated: boolean;
+  elapsedMs: number;
+  error?: FsError;
+};
 export type FsChanged = { dirs: string[] };
 /** 还原的结果：`restored` 是搬回去的新位置，`skipped` 是没还原成的那几条。 */
 export type RestoreReport = { restored: string[]; skipped: string[] };
@@ -183,6 +192,9 @@ export const ipc = {
   setUiLanguage: (lang: string) => invoke<void>('set_ui_language', { lang }),
   search: (path: string, query: string, showHidden: boolean, rules: string, requestId: string) =>
     invoke<void>('search', { path, query, showHidden, rules, requestId }),
+  /** 快捷搜索：Spotlight 全盘按文件名找；结果走 `spotlight:end`，取消复用 cancelListing。 */
+  spotlight: (query: string, currentDir: string | null, showHidden: boolean, requestId: string) =>
+    invoke<void>('spotlight_search', { query, currentDir, showHidden, requestId }),
   watch: (path: string) => invoke<void>('watch', { path }),
   unwatch: (path: string) => invoke<void>('unwatch', { path }),
   fsOp: (op: OpRequest) => invoke<{ opId: string }>('fs_op', { op }),
@@ -371,6 +383,8 @@ export const events = {
     listen<SearchChunk>('search:chunk', (e) => cb(e.payload)),
   searchEnd: (cb: (payload: SearchEnd) => void): Promise<UnlistenFn> =>
     listen<SearchEnd>('search:end', (e) => cb(e.payload)),
+  spotlightEnd: (cb: (payload: SpotlightEnd) => void): Promise<UnlistenFn> =>
+    listen<SpotlightEnd>('spotlight:end', (e) => cb(e.payload)),
   fsChanged: (cb: (payload: FsChanged) => void): Promise<UnlistenFn> =>
     listen<FsChanged>('fs:changed', (e) => cb(e.payload)),
   /** 应用内更新：下载进度与下载/安装的收尾。 */
