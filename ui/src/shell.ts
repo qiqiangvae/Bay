@@ -12,6 +12,7 @@ import type {
   ShellGroup,
   ShellInfo,
   ShellNavId,
+  ShellOutsideRow,
   ShellRevision,
   ShellRow,
   ShellScan,
@@ -21,7 +22,8 @@ import type {
  * Shell 工具箱：zsh / bash / fish 的启动文件诊断、Bay 管理块编辑与历史版本。
  *
  * 这里只管界面与交互；扫描、组块、语法检查、原子写、健康探针与历史都在 Rust 的
- * `core/shell.rs`。块外内容永远只读，恢复也只走和保存同一条安全管线。
+ * `core/shell.rs`。管理块外的单行条目可以按行号就地改写，其余块外内容只读；
+ * 保存和恢复走同一条安全管线。
  */
 
 const SHELL_IDS = ['zsh', 'bash', 'fish'] as const;
@@ -46,6 +48,54 @@ let activePaneId = '';
 let narrow = false;
 let paneObserver: ResizeObserver | null = null;
 const dirty = new Map<string, Set<string>>();
+/** 扫描时管理块外的原值（按 shell:group 存，行号 → 名称/值），用来算 diff 和识别未保存的改动。 */
+const outsideOrig = new Map<string, Map<number, { name: string; value: string }>>();
+/** 扫描时的管理块快照，用来判断这次保存到底动了块还是只动了块外。 */
+const groupOrig = new Map<string, { rows: string; enabled: boolean }>();
+
+function outsideKey(shell: string, group: string): string {
+  return `${shell}:${group}`;
+}
+
+function rememberGroup(shell: string, group: ShellGroup): void {
+  outsideOrig.set(
+    outsideKey(shell, group.id),
+    new Map((group.outside ?? []).map((row) => [row.line, { name: row.name, value: row.value }])),
+  );
+  groupOrig.set(outsideKey(shell, group.id), { rows: JSON.stringify(group.rows), enabled: group.enabled });
+}
+
+function blockChanged(group: ShellGroup): boolean {
+  const before = groupOrig.get(outsideKey(shellId, group.id));
+  return !before || before.enabled !== group.enabled || before.rows !== JSON.stringify(group.rows);
+}
+
+/**
+ * 别的组保存后，同一文件里块外条目的行号可能整体挪动。
+ * 用「扫描时的原值」把没保存的编辑重新对到新行号上，避免下一刀改错行。
+ */
+function remapOutside(shell: string, previous: ShellGroup, incoming: ShellGroup): ShellOutsideRow[] {
+  const key = outsideKey(shell, previous.id);
+  const orig = outsideOrig.get(key) ?? new Map<number, { name: string; value: string }>();
+  const next = new Map<number, { name: string; value: string }>();
+  const used = new Set<number>();
+  const rows = (previous.outside ?? []).map((row) => {
+    const before = orig.get(row.line);
+    if (!before) {
+      next.set(row.line, { name: row.name, value: row.value });
+      return row;
+    }
+    const match = (incoming.outside ?? []).find(
+      (candidate) => !used.has(candidate.line) && candidate.name === before.name && candidate.value === before.value,
+    );
+    const line = match ? match.line : row.line;
+    if (match) used.add(match.line);
+    next.set(line, before);
+    return match ? { ...row, line } : row;
+  });
+  outsideOrig.set(key, next);
+  return rows;
+}
 
 function shellInfo(): ShellInfo | null {
   return scan?.shells.find((item) => item.id === shellId) ?? null;
@@ -152,6 +202,7 @@ export function ensureShellLoaded(force = false): Promise<void> {
     .shellScan()
     .then(async (next) => {
       scan = next;
+      next.shells.forEach((shell) => shell.groups.forEach((group) => rememberGroup(shell.id, group)));
       if (!next.shells.some((item) => item.id === shellId)) {
         shellId = next.defaultShell || next.shells[0]?.id || 'zsh';
       }
@@ -175,13 +226,26 @@ function mergeScan(next: ShellScan): void {
   if (incoming && old && scan) {
     const dirtyHere = dirtySet();
     incoming.groups = incoming.groups.map((group) => {
-      if (!dirtyHere.has(group.id)) return group;
+      if (!dirtyHere.has(group.id)) {
+        rememberGroup(shellId, group);
+        return group;
+      }
       const previous = old.groups.find((item) => item.id === group.id);
-      return previous ? { ...group, rows: previous.rows, enabled: previous.enabled } : group;
+      if (!previous) {
+        rememberGroup(shellId, group);
+        return group;
+      }
+      return {
+        ...group,
+        rows: previous.rows,
+        enabled: previous.enabled,
+        outside: remapOutside(shellId, previous, group),
+      };
     });
     scan = { ...next, shells: scan.shells.map((item) => (item.id === shellId ? incoming : item)) };
   } else {
     scan = next;
+    next.shells.forEach((shell) => shell.groups.forEach((group) => rememberGroup(shell.id, group)));
   }
 }
 
@@ -340,6 +404,63 @@ function blockPreview(group: ShellGroup): ShellDiffRow[] {
   return rows;
 }
 
+/** 块外条目按它在文件里的最终写法展示，和 Rust 的改写保持一致。 */
+function serializeOutside(group: ShellGroup, row: { name: string; value: string }): string {
+  if (group.id === 'path') {
+    const value = row.value.replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+    return `export PATH="${value}":$PATH`;
+  }
+  if (group.id === 'func') return `${row.name}() { ${row.value} }`;
+  const value = row.value.replace(/'/g, "'\\''");
+  return group.id === 'env' ? `export ${row.name}='${value}'` : `alias ${row.name}='${value}'`;
+}
+
+function outsideChanged(group: ShellGroup): boolean {
+  const orig = outsideOrig.get(outsideKey(shellId, group.id));
+  const current = group.outside ?? [];
+  if (!orig) return false;
+  if (current.length !== orig.size) return true;
+  return current.some((row) => {
+    const before = orig.get(row.line);
+    return !before || before.name !== row.name || before.value !== row.value;
+  });
+}
+
+function outsideDiffRows(group: ShellGroup): ShellDiffRow[] {
+  const orig = outsideOrig.get(outsideKey(shellId, group.id));
+  if (!orig) return [];
+  const rows: ShellDiffRow[] = [];
+  const current = group.outside ?? [];
+  orig.forEach((before, line) => {
+    const now = current.find((row) => row.line === line);
+    if (!now) {
+      rows.push({ kind: 'del', text: serializeOutside(group, before) });
+      return;
+    }
+    const after = serializeOutside(group, now);
+    const old = serializeOutside(group, before);
+    if (after !== old) {
+      rows.push({ kind: 'del', text: old });
+      rows.push({ kind: 'add', text: after });
+    }
+  });
+  return rows;
+}
+
+function deleteOutsideRow(index: number): void {
+  const group = currentGroup();
+  if (!group || busy) return;
+  (group.outside ?? []).splice(index, 1);
+  markDirty(group.id);
+  hooks.shellChanged();
+}
+
+function duplicateOutside(group: ShellGroup, row: ShellOutsideRow): boolean {
+  return group.id === 'path'
+    ? group.rows.some((item) => item.value.trim() === row.value.trim())
+    : group.rows.some((item) => item.name.trim() === row.name.trim());
+}
+
 function hintFor(group: ShellGroup): string {
   if (group.id === 'path') {
     return shellId === 'fish'
@@ -402,7 +523,7 @@ function navHTML(): string {
   return `<aside class="shell-nav">
     <div class="shell-nav-head"><span>${t('文件与分组')}</span></div>
     <div class="shell-nav-list">${rows.join('')}</div>
-    <div class="shell-nav-foot">${t('只接管 Bay 管理块；块外内容只读。')}</div>
+    <div class="shell-nav-foot">${t('管理块外的单行条目也能就地改；条件块 / 多行函数只读。')}</div>
   </aside>`;
 }
 
@@ -435,6 +556,7 @@ function headHTML(): string {
       <span class="shell-edit-name">${esc(groupLabel(group.id))}</span>
       <span class="shell-chip mono">${esc(group.display)}</span>
       <span class="shell-chip">${t('Bay 管理块')}</span>
+      ${(group.outside ?? []).length ? `<span class="shell-chip">${t('块外 {n} 条', { n: (group.outside ?? []).length })}</span>` : ''}
       <span class="sp"></span>
       <span class="shell-enable"><span>${group.enabled ? t('已启用') : t('已停用')}</span><button class="shell-switch${group.enabled ? ' on' : ''}" data-shell-toggle="${esc(group.id)}" role="switch" aria-checked="${group.enabled}" aria-label="${esc(t('启用 {name}', { name: groupLabel(group.id) }))}"></button></span>
       ${iconButton('source', I.editor, t('查看源码'))}
@@ -499,9 +621,18 @@ function bannerHTML(): string {
   if (group) {
     const dirtyNow = dirtySet().has(group.id);
     if (dirtyNow) {
-      return `<div class="shell-banner warn">${I.pencil}<span class="tx">${group.enabled ? esc(t('改动尚未写入；保存只重写 bay:{group} 块，块外内容不动', { group: group.id })) : esc(t('保存会把 bay:{group} 整块移除，块外内容不动', { group: group.id }))}</span><span class="sp"></span><button data-shell-act="save">${t('保存 ⌘S')}</button></div>`;
+      const outside = outsideChanged(group) ? t('，并按行号改块外条目') : t('，块外内容不动');
+      const action = group.enabled
+        ? esc(t('改动尚未写入；保存会重写 bay:{group} 块', { group: group.id }))
+        : esc(t('保存会把 bay:{group} 整块移除', { group: group.id }));
+      return `<div class="shell-banner warn">${I.pencil}<span class="tx">${action}${outside}</span><span class="sp"></span><button data-shell-act="save">${t('保存 ⌘S')}</button></div>`;
     }
-    return `<div class="shell-banner info">${I.info}<span class="tx">${group.enabled ? esc(t('只改写 bay:{group} 管理块；块外内容原样保留', { group: group.id })) : esc(t('这一组已停用；源码里没有 bay:{group} 块', { group: group.id }))}</span><span class="sp"></span><button data-shell-act="source">${t('查看源码')}</button></div>`;
+    const outside = (group.outside ?? []).length
+      ? t('只改写 bay:{group} 管理块；块外单行条目可就地改，其余保留', { group: group.id })
+      : group.enabled
+        ? t('只改写 bay:{group} 管理块；块外内容原样保留', { group: group.id })
+        : t('这一组已停用；源码里没有 bay:{group} 块', { group: group.id });
+    return `<div class="shell-banner info">${I.info}<span class="tx">${esc(outside)}</span><span class="sp"></span><button data-shell-act="source">${t('查看源码')}</button></div>`;
   }
   if (level === 'revision') {
     const rev = revisionById(revisionId);
@@ -511,7 +642,7 @@ function bannerHTML(): string {
     return `<div class="shell-banner info">${I.lock}<span class="tx">${t('历史只读；恢复前会先给当前状态拍照，恢复本身也能撤销。')}</span></div>`;
   }
   if (level === 'source') {
-    return `<div class="shell-banner info">${I.lock}<span class="tx">${t('只读 · Bay 管理块已高亮；块外内容不会被改写。')}</span></div>`;
+    return `<div class="shell-banner info">${I.lock}<span class="tx">${t('只读 · Bay 管理块已高亮；保存只改写你在分组里确认过的行。')}</span></div>`;
   }
   if (sel === 'history') {
     return `<div class="shell-banner info">${I.sortMtime}<span class="tx">${t('每次保存、外部修改、恢复前都留一份；恢复先给当前状态拍照。')}</span><span class="sp"></span><span class="meta">${t('每文件最近 50 份 + 基线')}</span></div>`;
@@ -554,6 +685,52 @@ function groupBody(): string {
     ${empty}
     <button class="shell-add" data-shell-act="add-row">${I.plus}<span>${t('添加{what}', { what: isPath ? t('路径') : group.id === 'env' ? t('变量') : group.id === 'func' ? t('函数') : group.id === 'alias' && shellId === 'fish' ? t('缩写') : t('别名') })}</span></button>
     <div class="shell-hint">${esc(hintFor(group))}</div>
+    ${outsideBody(group)}
+  </div>`;
+}
+
+/** 管理块外、按行号就地改写的单行条目。 */
+function outsideBody(group: ShellGroup): string {
+  const rows = group.outside ?? [];
+  const skipped = group.outsideSkipped ?? 0;
+  if (!rows.length && !skipped) return '';
+  const isPath = group.id === 'path';
+  const list = rows
+    .map((row, index) => {
+      const tag = duplicateOutside(group, row)
+        ? `<span class="shell-out-tag">${esc(t('与 bay:{group} 重复', { group: group.id }))}</span>`
+        : '';
+      if (isPath) {
+        return `<div class="shell-row out" data-shell-outrow="${index}">
+          <span class="shell-ord out">${row.line}</span>
+          <input class="shell-in shell-outin value" data-shell-outfield="value" data-shell-outrow="${index}" value="${esc(row.value)}" spellcheck="false" placeholder="/path/to/bin">
+          ${tag}<button class="shell-del" data-shell-outdel="${index}" title="${esc(t('删除这一行'))}" aria-label="${esc(t('删除这一行'))}">×</button>
+        </div>`;
+      }
+      const namePlaceholder = group.id === 'env' ? t('变量名') : group.id === 'func' ? t('函数名') : t('别名');
+      const valuePlaceholder = group.id === 'env' ? t('值') : group.id === 'func' ? t('函数体') : t('命令');
+      return `<div class="shell-row out" data-shell-outrow="${index}">
+        <span class="shell-ord out">${row.line}</span>
+        <input class="shell-in shell-outin name" data-shell-outfield="name" data-shell-outrow="${index}" value="${esc(row.name)}" spellcheck="false" placeholder="${esc(namePlaceholder)}">
+        <span class="shell-sep">${group.id === 'env' ? '=' : '→'}</span>
+        <input class="shell-in shell-outin value" data-shell-outfield="value" data-shell-outrow="${index}" value="${esc(row.value)}" spellcheck="false" placeholder="${esc(valuePlaceholder)}">
+        ${tag}<button class="shell-del" data-shell-outdel="${index}" title="${esc(t('删除这一行'))}" aria-label="${esc(t('删除这一行'))}">×</button>
+      </div>`;
+    })
+    .join('');
+  const note = skipped
+    ? t('还有 {n} 行无法静态解析（条件块 / 多行函数），保持原样。', { n: skipped })
+    : t('只识别单行的 alias / export / PATH / 函数。');
+  return `<div class="shell-out">
+    <div class="shell-out-head">
+      <span class="shell-out-title">${t('文件里已有的条目')}</span>
+      <span class="shell-chip">${t('管理块外')}</span>
+      <span class="shell-chip mono">${esc(group.display)}</span>
+      <span class="sp"></span>
+      <span class="shell-out-hint">${t('就地改写，保存前看 diff')}</span>
+    </div>
+    <div class="shell-rows out">${list}</div>
+    <div class="shell-out-note">${esc(note)} ${esc(t('保存会按行号改写这些行；历史里的单组恢复只管管理块，整份恢复才会回到块外行。'))}</div>
   </div>`;
 }
 
@@ -596,7 +773,7 @@ function diagBody(): string {
     <div class="shell-stats">
       <div class="stat"><span>${t('启动耗时')}</span><b>${diag.startupOk ? `${diag.startupMs} ms` : '—'}</b><em>${diag.startupOk ? t('到提示符') : t('启动失败')}</em></div>
       <div class="stat"><span>PATH</span><b>${diag.pathTotal}</b><em>${diag.pathDups.length ? t('{n} 条重复', { n: diag.pathDups.length }) : t('无重复')}</em></div>
-      <div class="stat"><span>${t('Bay 管理块')}</span><b>${shellInfo()?.groups.filter((group) => group.enabled).length ?? 0} / ${shellInfo()?.groups.length ?? 0}</b><em>${t('其余内容只读')}</em></div>
+      <div class="stat"><span>${t('Bay 管理块')}</span><b>${shellInfo()?.groups.filter((group) => group.enabled).length ?? 0} / ${shellInfo()?.groups.length ?? 0}</b><em>${t('块外单行条目可就地改')}</em></div>
     </div>
     <div class="shell-finds">${findings.join('')}</div>
   </div>`;
@@ -780,7 +957,8 @@ function footHTML(): string {
   const group = currentGroup();
   if (group) {
     const dirtyNow = dirtySet().has(group.id);
-    return `<footer class="shell-foot"><span>${t('{n} 条', { n: group.rows.length })}</span><span>·</span><span>${group.enabled ? t('启用中，保存时写入') : t('已停用，保存时整块移除')}</span><span class="sp"></span><span class="${dirtyNow ? 'warn' : ''}">${dirtyNow ? t('未保存') : t('与磁盘一致')}</span></footer>`;
+    const outsideCount = (group.outside ?? []).length;
+    return `<footer class="shell-foot"><span>${t('{n} 条', { n: group.rows.length })}${outsideCount ? ` + ${t('{n} 条块外', { n: outsideCount })}` : ''}</span><span>·</span><span>${group.enabled ? t('启用中，保存时写入') : t('已停用，保存时整块移除')}</span><span class="sp"></span><span class="${dirtyNow ? 'warn' : ''}">${dirtyNow ? t('未保存') : t('与磁盘一致')}</span></footer>`;
   }
   if (level === 'revision') {
     const rev = revisionById(revisionId);
@@ -847,14 +1025,32 @@ async function saveGroup(group: ShellGroup): Promise<void> {
     toast(t('这个分组没有待保存的改动'));
     return;
   }
+  const blockDirty = blockChanged(group);
+  const outRows = outsideDiffRows(group);
+  const outAdds = outRows.filter((row) => row.kind === 'add').length;
+  const outDels = outRows.filter((row) => row.kind === 'del').length;
+  const outside = (group.outside ?? []).map(({ name, value, line }) => ({ name, value, line }));
+  const diff: ShellDiffRow[] = [];
+  if (blockDirty && group.enabled) diff.push(...blockPreview(group));
+  if (blockDirty && !group.enabled) diff.push({ kind: 'del', text: `# bay:${group.id} 整块` });
+  if (outRows.length) {
+    diff.push({ kind: 'ctx', text: `# ${t('块外条目（按行号改写）')}` });
+    diff.push(...outRows);
+  }
+  const summary = blockDirty
+    ? group.enabled
+      ? t('重写 bay:{group} 管理块', { group: group.id }) + (outRows.length ? t('，并改写 {n} 行块外条目', { n: outAdds }) : t('，块外内容原样保留。'))
+      : t('整块 bay:{group} 会被移除', { group: group.id }) + (outRows.length ? t('，块外条目按下面的 diff 另行改写。') : t('，块外内容原样保留。'))
+    : t('只改块外条目，管理块不动。');
+  const extra = outRows.length
+    ? t('块外行按行号改写；条件块 / 多行函数不会被改动。写入前会拍快照，检查失败自动恢复。')
+    : t('写入前会拍快照；语法检查或健康探针失败时自动恢复上一版。');
   const ok = await askShellConfirm({
     title: group.enabled ? t('保存到 {file}？', { file: group.display }) : t('从 {file} 移除这一组？', { file: group.display }),
-    summary: group.enabled
-      ? t('只重写 bay:{group} 管理块，块外内容原样保留。', { group: group.id })
-      : t('整块 bay:{group} 会被移除，块外内容原样保留。', { group: group.id }),
-    diff: group.enabled ? blockPreview(group) : [],
+    summary,
+    diff,
     confirmLabel: t('检查并保存'),
-    extra: t('写入前会拍快照；语法检查或健康探针失败时自动恢复上一版。'),
+    extra,
   });
   if (!ok) return;
   const previous = history.find((rev) => rev.current && rev.file === group.display) ?? null;
@@ -867,15 +1063,24 @@ async function saveGroup(group: ShellGroup): Promise<void> {
       enabled: group.enabled,
       rows: group.rows,
       expectedHash: group.hash ?? '',
+      outside,
     });
     dropDirty(group.id);
     mergeScan(outcome.scan);
     history = outcome.history;
     diag = null;
-    const message = group.enabled
-      ? t('已写入 {file} 的 bay:{group} 块 · 块外内容未改动', { file: group.display, group: group.id })
-      : t('已从 {file} 移除 bay:{group} 块 · 块外内容未改动', { file: group.display, group: group.id });
-    toast(message, previous ? { label: t('撤销'), run: () => void restoreRevision(previous, group.id) } : undefined);
+    const touchedOutside = outRows.length > 0;
+    const message = touchedOutside
+      ? blockDirty && group.enabled
+        ? t('已写入 {file} 的 bay:{group} 块，并改写 {n} 行块外条目', { file: group.display, group: group.id, n: outAdds })
+        : blockDirty
+          ? t('已从 {file} 移除 bay:{group} 块，并改写 {n} 行块外条目', { file: group.display, group: group.id, n: outAdds })
+          : t('已改写 {file} 的块外条目 · {n} 行已改', { file: group.display, n: outAdds || outDels })
+      : group.enabled
+        ? t('已写入 {file} 的 bay:{group} 块 · 块外内容未改动', { file: group.display, group: group.id })
+        : t('已从 {file} 移除 bay:{group} 块 · 块外内容未改动', { file: group.display, group: group.id });
+    const undoScope = touchedOutside ? '*' : group.id;
+    toast(message, previous ? { label: t('撤销'), run: () => void restoreRevision(previous, undoScope) } : undefined);
   } catch (error) {
     const fs = toFsError(error);
     toast(fs.message);
@@ -1063,6 +1268,11 @@ export function paintShell(pageId: string): void {
       deleteRow(Number(del.dataset.shellDel ?? '-1'));
       return;
     }
+    const outDel = target.closest<HTMLElement>('[data-shell-outdel]');
+    if (outDel) {
+      deleteOutsideRow(Number(outDel.dataset.shellOutdel ?? '-1'));
+      return;
+    }
     const revRow = target.closest<HTMLElement>('[data-shell-rev]');
     if (revRow) {
       openRevision(revRow.dataset.shellRev ?? '');
@@ -1105,9 +1315,18 @@ export function paintShell(pageId: string): void {
 
   root.addEventListener('input', (event) => {
     const input = event.target as HTMLInputElement;
-    if (!input.classList.contains('shell-in')) return;
     const group = currentGroup();
     if (!group) return;
+    if (input.classList.contains('shell-outin')) {
+      const row = (group.outside ?? [])[Number(input.dataset.shellOutrow ?? '-1')];
+      if (!row) return;
+      if (input.dataset.shellOutfield === 'name') row.name = input.value;
+      else row.value = input.value;
+      markDirty(group.id);
+      updateDirtyChrome();
+      return;
+    }
+    if (!input.classList.contains('shell-in')) return;
     const index = Number(input.dataset.shellRow ?? '-1');
     const field = input.dataset.shellField === 'name' ? 'name' : 'value';
     const row = group.rows[index];

@@ -51,6 +51,18 @@ pub struct ShellRow {
     pub value: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShellOutsideRow {
+    #[serde(default)]
+    pub name: String,
+    #[serde(default)]
+    pub value: String,
+    /// 1 基行号：保存时按它找到要改写的原始行。
+    #[serde(default)]
+    pub line: i64,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ShellGroup {
@@ -64,6 +76,12 @@ pub struct ShellGroup {
     /// 扫描时这个文件的 FNV 哈希；保存前原样带回，Rust 用它发现外部修改。
     #[serde(default)]
     pub hash: String,
+    /// 管理块外可安全改写的单行条目（zsh / bash）。fish 不解析。
+    #[serde(default)]
+    pub outside: Vec<ShellOutsideRow>,
+    /// 看起来像这一组的条目、但没法静态解析的行数（条件块 / 多行函数等）。
+    #[serde(default)]
+    pub outside_skipped: i64,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -202,6 +220,8 @@ pub struct ApplyRequest {
     pub enabled: bool,
     pub rows: Vec<ShellRow>,
     pub expected_hash: String,
+    /// 这一组在块外保留的条目；扫描到、但这里没有的行会被删掉。
+    pub outside: Vec<ShellOutsideRow>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -656,6 +676,297 @@ fn parse_rows(shell: &str, kind: Kind, inner: &str) -> Vec<ShellRow> {
     rows
 }
 
+/// 值里如果有引号外的 `#` 注释，整行不碰：拼回去容易把注释吃掉。
+fn outside_comment(value: &str) -> bool {
+    let bytes = value.as_bytes();
+    let mut quote: Option<u8> = None;
+    let mut escaped = false;
+    for (index, &byte) in bytes.iter().enumerate() {
+        if let Some(q) = quote {
+            if escaped {
+                escaped = false;
+            } else if byte == b'\\' && q == b'"' {
+                escaped = true;
+            } else if byte == q {
+                quote = None;
+            }
+            continue;
+        }
+        if byte == b'\'' || byte == b'"' {
+            quote = Some(byte);
+        } else if byte == b'#' && (index == 0 || bytes[index - 1].is_ascii_whitespace()) {
+            return true;
+        }
+    }
+    false
+}
+
+fn heredoc_marker(line: &str) -> Option<String> {
+    let at = line.find("<<")?;
+    let rest = &line[at + 2..];
+    if rest.starts_with('<') {
+        return None;
+    }
+    let rest = rest.trim_start_matches('-').trim_start();
+    let rest = rest.strip_prefix(['\'', '"']).unwrap_or(rest);
+    let token: String = rest
+        .chars()
+        .take_while(|c| c.is_alphanumeric() || *c == '_')
+        .collect();
+    if token.is_empty() { None } else { Some(token) }
+}
+
+fn first_token(line: &str) -> &str {
+    line.split(|c: char| c.is_whitespace() || c == ';' || c == '{')
+        .find(|part| !part.is_empty())
+        .unwrap_or("")
+}
+
+fn starts_compound(line: &str) -> bool {
+    let first = first_token(line);
+    matches!(first, "if" | "for" | "while" | "until" | "case" | "select" | "function")
+        || line == "{"
+        || (line.contains("()") && line.ends_with('{'))
+        || (line.starts_with('}') && line.contains('{'))
+}
+
+fn ends_compound(line: &str) -> bool {
+    let first = first_token(line);
+    if matches!(first, "fi" | "done" | "esac") || first.starts_with('}') {
+        return true;
+    }
+    line.contains(';')
+        && line
+            .split(|c: char| c.is_whitespace() || c == ';' || c == '}' || c == '{')
+            .any(|token| matches!(token, "fi" | "done" | "esac"))
+}
+
+fn outside_candidate(kind: Kind, line: &str) -> bool {
+    match kind {
+        Kind::Alias => line.starts_with("alias "),
+        Kind::Env => line.starts_with("export ") && !line.starts_with("export PATH="),
+        Kind::Path => line.starts_with("export PATH="),
+        Kind::Func => line.contains("()") || line.starts_with("function "),
+    }
+}
+
+fn valid_env_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    match chars.next() {
+        Some(first) if first.is_ascii_alphabetic() || first == '_' => {}
+        _ => return false,
+    }
+    chars.all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// 只认 `[前缀]:$PATH` 这种前插写法；追加、拼接等写法原样保留。
+fn path_prefix(raw: &str) -> Option<String> {
+    let (inner, quoted) = match raw.as_bytes().first() {
+        Some(&quote @ (b'\'' | b'"')) => {
+            if raw.len() < 2 || raw.as_bytes()[raw.len() - 1] != quote {
+                return None;
+            }
+            (&raw[1..raw.len() - 1], true)
+        }
+        _ => (raw, false),
+    };
+    let prefix = inner.strip_suffix(":$PATH")?;
+    if prefix.is_empty() || prefix.contains("$PATH") {
+        return None;
+    }
+    if !quoted && prefix.contains(char::is_whitespace) {
+        return None;
+    }
+    Some(prefix.to_string())
+}
+
+/// 解析单行条目；拿不准就返回 None，由调用方计入“没解析的行”。
+fn parse_outside_entry(kind: Kind, line: &str) -> Option<(String, String)> {
+    match kind {
+        Kind::Alias => {
+            let rest = line.strip_prefix("alias ")?;
+            let (name, value) = rest.split_once('=')?;
+            let name = name.trim();
+            let value = value.trim();
+            if name.is_empty() || name.contains(char::is_whitespace) || value.is_empty() || outside_comment(value) {
+                return None;
+            }
+            Some((name.to_string(), unquote(value)))
+        }
+        Kind::Env => {
+            let rest = line.strip_prefix("export ")?;
+            let (name, value) = rest.split_once('=')?;
+            let name = name.trim();
+            let value = value.trim();
+            if !valid_env_name(name) || name == "PATH" || value.is_empty() || outside_comment(value) {
+                return None;
+            }
+            Some((name.to_string(), unquote(value)))
+        }
+        Kind::Path => {
+            let rest = line.strip_prefix("export PATH=")?;
+            let raw = rest.trim();
+            if outside_comment(raw) {
+                return None;
+            }
+            Some((String::new(), path_prefix(raw)?))
+        }
+        Kind::Func => {
+            let paren = line.find("()")?;
+            let name = line[..paren].trim();
+            let body = line[paren + 2..].trim_start().strip_prefix('{')?.trim_end().strip_suffix('}')?;
+            let body = body.trim().trim_end_matches(';').trim();
+            if name.is_empty() || name.contains(char::is_whitespace) || body.is_empty() || outside_comment(body) {
+                return None;
+            }
+            Some((name.to_string(), body.to_string()))
+        }
+    }
+}
+
+/// 扫管理块外的单行条目。只认 zsh / bash 的简单写法，其余内容一字不动。
+fn parse_outside(shell: &str, text: &str, want: Kind) -> (Vec<ShellOutsideRow>, i64) {
+    let mut rows = Vec::new();
+    let mut skipped = 0i64;
+    if shell == "fish" {
+        return (rows, skipped);
+    }
+    let mut depth = 0i64;
+    let mut in_block = false;
+    let mut heredoc: Option<String> = None;
+    let mut continuation = false;
+    for (index, raw) in text.lines().enumerate() {
+        let line_no = index as i64 + 1;
+        let line = raw.trim_end_matches('\r');
+        let trimmed = line.trim();
+        if let Some(marker) = heredoc.as_deref() {
+            if trimmed == marker {
+                heredoc = None;
+            } else if outside_candidate(want, trimmed) {
+                skipped += 1;
+            }
+            continue;
+        }
+        if trimmed.starts_with("# >>> bay:") && trimmed.ends_with(">>>") {
+            in_block = true;
+            continue;
+        }
+        if trimmed.starts_with("# <<< bay:") && trimmed.ends_with("<<<") {
+            in_block = false;
+            continue;
+        }
+        if in_block || trimmed.is_empty() || trimmed.starts_with('#') {
+            continue;
+        }
+        if continuation {
+            continuation = trimmed.ends_with('\\');
+            if outside_candidate(want, trimmed) {
+                skipped += 1;
+            }
+            continue;
+        }
+        if trimmed.ends_with('\\') {
+            continuation = true;
+            if outside_candidate(want, trimmed) {
+                skipped += 1;
+            }
+            continue;
+        }
+        if let Some(marker) = heredoc_marker(trimmed) {
+            heredoc = Some(marker);
+            continue;
+        }
+        let opens = starts_compound(trimmed);
+        let closes = ends_compound(trimmed);
+        if opens || closes {
+            if opens && !closes {
+                depth += 1;
+            } else if closes && !opens {
+                depth = (depth - 1).max(0);
+            }
+            if outside_candidate(want, trimmed) {
+                skipped += 1;
+            }
+            continue;
+        }
+        if depth > 0 {
+            if outside_candidate(want, trimmed) {
+                skipped += 1;
+            }
+            continue;
+        }
+        match parse_outside_entry(want, trimmed) {
+            Some((name, value)) => rows.push(ShellOutsideRow { name, value, line: line_no }),
+            None => {
+                if outside_candidate(want, trimmed) {
+                    skipped += 1;
+                }
+            }
+        }
+    }
+    (rows, skipped)
+}
+
+/// 按“保留哪些行”改写块外条目：没出现在 desired 里的扫描行删掉，值变了才重写。
+fn apply_outside(text: &str, shell: &str, kind: Kind, desired: &[ShellOutsideRow]) -> String {
+    if shell == "fish" {
+        return text.to_string();
+    }
+    let (parsed, _) = parse_outside(shell, text, kind);
+    if parsed.is_empty() {
+        return text.to_string();
+    }
+    let mut edits: HashMap<i64, Option<String>> = HashMap::new();
+    for entry in &parsed {
+        match desired.iter().find(|row| row.line == entry.line) {
+            Some(row) if row.name.trim() == entry.name && row.value.trim() == entry.value => {}
+            Some(row) => {
+                let line = if kind == Kind::Path {
+                    format!(
+                        "export PATH=\"{}\":$PATH",
+                        row.value.trim().replace('\\', "\\\\").replace('"', "\\\"")
+                    )
+                } else {
+                    serialize_row(shell, kind, &ShellRow { name: row.name.clone(), value: row.value.clone() })
+                };
+                edits.insert(entry.line, if line.is_empty() { None } else { Some(line) });
+            }
+            None => {
+                edits.insert(entry.line, None);
+            }
+        }
+    }
+    rewrite_lines(text, &edits)
+}
+
+fn rewrite_lines(text: &str, edits: &HashMap<i64, Option<String>>) -> String {
+    if edits.is_empty() {
+        return text.to_string();
+    }
+    let mut out = String::with_capacity(text.len());
+    for (index, raw) in text.split_inclusive('\n').enumerate() {
+        let line_no = index as i64 + 1;
+        let (content, term) = if let Some(value) = raw.strip_suffix("\r\n") {
+            (value, "\r\n")
+        } else if let Some(value) = raw.strip_suffix('\n') {
+            (value, "\n")
+        } else {
+            (raw, "")
+        };
+        match edits.get(&line_no) {
+            Some(Some(replacement)) => {
+                let indent = &content[..content.len() - content.trim_start().len()];
+                out.push_str(indent);
+                out.push_str(replacement);
+                out.push_str(term);
+            }
+            Some(None) => {}
+            None => out.push_str(raw),
+        }
+    }
+    out
+}
+
 /// 读一遍三个 shell 的启动文件与管理块。只读，不执行任何配置。
 pub fn scan(home: &Path, default_shell: &str) -> ShellScan {
     let default_shell = normalize_shell(default_shell);
@@ -688,6 +999,8 @@ pub fn scan(home: &Path, default_shell: &str) -> ShellScan {
                 rows: Vec::new(),
                 error: String::new(),
                 hash: String::new(),
+                outside: Vec::new(),
+                outside_skipped: 0,
             };
             match read_optional(&path) {
                 Ok(Some(text)) => {
@@ -700,6 +1013,11 @@ pub fn scan(home: &Path, default_shell: &str) -> ShellScan {
                             }
                         }
                         Err(err) => entry.error = err.message,
+                    }
+                    if entry.error.is_empty() {
+                        let (outside, skipped) = parse_outside(id, &text, kind);
+                        entry.outside = outside;
+                        entry.outside_skipped = skipped;
                     }
                 }
                 Ok(None) => entry.hash = hash(""),
@@ -1200,13 +1518,14 @@ fn apply_inner(
     let mut index = read_index(history_dir);
     ensure_snapshots(history_dir, &mut index, &req.shell, &display, before.as_deref(), &before_hash)?;
 
+    let outside_edited = apply_outside(&before_text, &req.shell, kind, &req.outside);
     let block = if req.enabled {
         let block = block_text(&req.shell, kind, &req.group, &req.rows, "\n");
         Some(block)
     } else {
         None
     };
-    let after = render_group_file(&before_text, &req.group, block.as_deref())?;
+    let after = render_group_file(&outside_edited, &req.group, block.as_deref())?;
     if after.len() > MAX_BYTES {
         return Err(FsError::new(
             ErrorCode::TooLarge,
@@ -1815,10 +2134,154 @@ mod tests {
             enabled: true,
             rows: vec![row("ll", "eza -l")],
             expected_hash: alias.hash.clone(),
+            outside: Vec::new(),
         };
         apply_inner(home, &history_dir, &req, "fish", Some("/usr/bin/true")).unwrap();
         assert!(home.join(".config/fish/conf.d/bay.fish").exists());
         assert!(!alias.hash.is_empty(), "文件不存在时也要给出和 apply 一致的哈希");
+    }
+
+    #[test]
+    fn outside_parser_reads_simple_lines_and_skips_compounds() {
+        let text = r#"# mine
+alias ll='eza -l'
+if [[ -d "$HOME/.x" ]]; then
+  alias inner='nope'
+  export INNER=1
+fi
+export EDITOR="vim"
+export PATH="/opt/bin:$PATH"
+gco() { git checkout "$@"; }
+long() {
+  echo hi
+}
+cat <<EOF
+alias here=nope
+EOF
+"#;
+        let (alias, alias_skipped) = parse_outside("zsh", text, Kind::Alias);
+        assert_eq!(alias, vec![ShellOutsideRow { name: "ll".to_string(), value: "eza -l".to_string(), line: 2 }]);
+        // 条件块里 1 条 + heredoc 里 1 条
+        assert_eq!(alias_skipped, 2);
+
+        let (env, env_skipped) = parse_outside("zsh", text, Kind::Env);
+        assert_eq!(env, vec![ShellOutsideRow { name: "EDITOR".to_string(), value: "vim".to_string(), line: 7 }]);
+        assert_eq!(env_skipped, 1);
+
+        let (path, _) = parse_outside("zsh", text, Kind::Path);
+        assert_eq!(path, vec![ShellOutsideRow { name: String::new(), value: "/opt/bin".to_string(), line: 8 }]);
+
+        let (func, func_skipped) = parse_outside("zsh", text, Kind::Func);
+        assert_eq!(func, vec![ShellOutsideRow { name: "gco".to_string(), value: "git checkout \"$@\"".to_string(), line: 9 }]);
+        assert_eq!(func_skipped, 1);
+    }
+
+    #[test]
+    fn outside_parser_ignores_bay_blocks() {
+        let text = "# >>> bay:alias >>>\nalias hidden='x'\n# <<< bay:alias <<<\nalias mine='y'\n";
+        let (rows, _) = parse_outside("zsh", text, Kind::Alias);
+        assert_eq!(rows, vec![ShellOutsideRow { name: "mine".to_string(), value: "y".to_string(), line: 4 }]);
+    }
+
+    #[test]
+    fn apply_outside_rewrites_deletes_and_preserves_the_rest() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path();
+        let zshrc = home.join(".zshrc");
+        let history_dir = home.join("history");
+        fs::write(&zshrc, "alias ll='eza'\nalias keep='ls'\n# tail\n").unwrap();
+
+        let scanned = scan(home, "zsh");
+        let group = scanned.shells.iter().find(|s| s.id == "zsh").unwrap().groups.iter().find(|g| g.id == "alias").unwrap();
+        assert_eq!(group.outside.len(), 2);
+
+        let req = ApplyRequest {
+            shell: "zsh".to_string(),
+            group: "alias".to_string(),
+            enabled: true,
+            rows: vec![row("gs", "git status -sb")],
+            expected_hash: group.hash.clone(),
+            // 只留 ll 并改值；keep 没出现在这里，应被删掉。
+            outside: vec![ShellOutsideRow { name: "ll".to_string(), value: "eza -l".to_string(), line: 1 }],
+        };
+        apply_inner(home, &history_dir, &req, "zsh", Some("/usr/bin/true")).unwrap();
+
+        let text = fs::read_to_string(&zshrc).unwrap();
+        assert!(text.contains("alias ll='eza -l'"), "{text}");
+        assert!(!text.contains("alias keep"), "{text}");
+        assert!(text.contains("alias gs='git status -sb'"), "{text}");
+        assert!(text.contains("# tail"), "{text}");
+    }
+
+    #[test]
+    fn outside_edits_survive_block_line_shifts() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path();
+        let zshrc = home.join(".zshrc");
+        let history_dir = home.join("history");
+        fs::write(
+            &zshrc,
+            "# >>> bay:alias >>>\nalias a='1'\n# <<< bay:alias <<<\nalias out='x'\n",
+        )
+        .unwrap();
+
+        let scanned = scan(home, "zsh");
+        let group = scanned.shells.iter().find(|s| s.id == "zsh").unwrap().groups.iter().find(|g| g.id == "alias").unwrap();
+        assert_eq!(group.outside, vec![ShellOutsideRow { name: "out".to_string(), value: "x".to_string(), line: 4 }]);
+
+        let req = ApplyRequest {
+            shell: "zsh".to_string(),
+            group: "alias".to_string(),
+            enabled: true,
+            rows: vec![row("a", "1"), row("b", "2")],
+            expected_hash: group.hash.clone(),
+            outside: vec![ShellOutsideRow { name: "out".to_string(), value: "y".to_string(), line: 4 }],
+        };
+        apply_inner(home, &history_dir, &req, "zsh", Some("/usr/bin/true")).unwrap();
+
+        let text = fs::read_to_string(&zshrc).unwrap();
+        assert!(text.contains("alias b='2'"), "{text}");
+        assert!(text.contains("alias out='y'"), "{text}");
+        assert!(!text.contains("alias out='x'"), "{text}");
+    }
+
+    #[test]
+    fn empty_outside_list_removes_every_scanned_entry() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path();
+        let zshrc = home.join(".zshrc");
+        let history_dir = home.join("history");
+        fs::write(&zshrc, "alias ll='eza'\n# mine\n").unwrap();
+
+        let scanned = scan(home, "zsh");
+        let group = scanned.shells.iter().find(|s| s.id == "zsh").unwrap().groups.iter().find(|g| g.id == "alias").unwrap();
+        let req = ApplyRequest {
+            shell: "zsh".to_string(),
+            group: "alias".to_string(),
+            enabled: true,
+            rows: Vec::new(),
+            expected_hash: group.hash.clone(),
+            outside: Vec::new(),
+        };
+        apply_inner(home, &history_dir, &req, "zsh", Some("/usr/bin/true")).unwrap();
+
+        let text = fs::read_to_string(&zshrc).unwrap();
+        assert!(!text.contains("alias ll"), "{text}");
+        assert!(text.contains("# mine"), "{text}");
+    }
+
+    #[test]
+    fn untouched_outside_lines_keep_their_exact_bytes() {
+        let tmp = tempfile::tempdir().unwrap();
+        let home = tmp.path();
+        let zshrc = home.join(".zshrc");
+        // 双引号、注释、行尾空格：没有改动就不该被重写成规范格式。
+        let original = "alias ll=\"eza -l\"   \n# note\nexport EDITOR=vim\n";
+        fs::write(&zshrc, original).unwrap();
+        let edited = apply_outside(original, "zsh", Kind::Alias, &[
+            ShellOutsideRow { name: "ll".to_string(), value: "eza -l".to_string(), line: 1 },
+        ]);
+        assert_eq!(edited, original);
     }
 
     #[test]
@@ -1848,6 +2311,7 @@ mod tests {
             enabled: true,
             rows: vec![row("ll", "eza")],
             expected_hash: alias_hash,
+            outside: Vec::new(),
         };
         let out = apply_inner(home, &history_dir, &req, "zsh", Some("/usr/bin/true")).unwrap();
         let text = fs::read_to_string(&zshrc).unwrap();
@@ -1900,6 +2364,7 @@ mod tests {
                 enabled: true,
                 rows: vec![row("ll", "ls")],
                 expected_hash: "deadbeef".to_string(),
+                outside: Vec::new(),
             },
             "zsh",
             Some("/usr/bin/true"),

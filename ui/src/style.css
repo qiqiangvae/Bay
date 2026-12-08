@@ -3326,6 +3326,15 @@ html[data-theme="dark"] .ed-card .art { background: linear-gradient(165deg, #3a3
 .shell-add:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
 .shell-add .g { width: 13px; height: 13px; }
 .shell-hint { margin: 14px 6px 0; padding: 9px 11px; border-radius: 7px; background: var(--chip); color: var(--dim); font-size: 10.5px; line-height: 1.65; }
+.shell-out { margin: 20px 6px 0; padding-top: 13px; border-top: 0.5px dashed var(--line); }
+.shell-out-head { display: flex; align-items: center; gap: 7px; padding: 0 0 7px; }
+.shell-out-title { font-size: 11.5px; font-weight: 600; }
+.shell-out-hint { font-size: 10px; color: var(--dim); }
+.shell-out .shell-row { position: relative; }
+.shell-out .shell-row::before { content: ""; position: absolute; left: -6px; top: 7px; bottom: 7px; width: 2px; border-radius: 2px; background: var(--line); }
+.shell-row.out .shell-ord { width: 22px; font-size: 10px; color: var(--syn-com); }
+.shell-out-tag { flex: none; height: 16px; padding: 0 5px; border-radius: 8px; background: var(--chip); color: var(--ic-warn); font-size: 9px; line-height: 16px; font-weight: 600; }
+.shell-out-note { margin: 9px 0 0; padding: 8px 10px; border-radius: 7px; background: var(--chip); color: var(--dim); font-size: 10px; line-height: 1.6; }
 .shell-empty { padding: 26px 16px; color: var(--dim); font-size: 11.5px; line-height: 1.7; text-align: center; }
 .shell-empty .shell-run { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; height: 28px; padding: 0 12px; border: 0.5px solid var(--line); border-radius: 7px; background: var(--list); color: var(--text); font: inherit; font-size: 11.5px; cursor: default; }
 .shell-empty .shell-run:hover { background: var(--hover); }

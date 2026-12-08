@@ -41,7 +41,7 @@ Bay 把两者合起来：侧边栏里的每个条目都是一个**页面**，页
 - `docs/prototype/bay-file-staging-prototype.html`：文件暂存区——侧栏底部一行入口 + 从入口往上浮起的卡片，拖进来攒一批（只记路径），拖出去或按头部按钮整批搬运。
 - `docs/prototype/bay-scratch-note-prototype.html`：便签页——全应用一张临时文本纸，复用编辑页正文与三态。
 - `docs/prototype/bay-toolbox-hosts-prototype.html`：工具箱与 Hosts 分组页——底栏浮层启动器、分组启停与拖动排序、列表 / 源码两态、Bay 管理块的写入与授权确认。
-- `docs/prototype/bay-toolbox-shell-prototype.html`：工具箱 Shell 页——诊断、启动顺序、别名 / 变量 / PATH 管理块编辑、历史时间线与单组 / 整份恢复。
+- `docs/prototype/bay-toolbox-shell-prototype.html`：工具箱 Shell 页——诊断、启动顺序、别名 / 变量 / PATH 管理块编辑、管理块外单行条目的就地改写、历史时间线与单组 / 整份恢复。
 - `docs/prototype/bay-trash-prototype.html`：废纸篓页的还原 / 立即删除 / 清空与条目后面的「→ 原目录」。
 - `docs/prototype/bay-pin-file-prototype.html`：固定文件。
 - `docs/prototype/bay-settings-redesign-prototype.html`：设置页当前形态——四组索引、搜索结果页、页头改动标记与恢复本页；ADR-0007 的七模块版本见 `docs/prototype/bay-settings-nav-prototype.html`。
@@ -709,7 +709,7 @@ type EditorDoc = {
 | `hosts_status` | `{}` | `{ block, outside, mtimeMs, hasBlock }` | Hosts：只读 `/etc/hosts`，拆出管理块内部与块外内容、mtime；首尾标记不完整或出现多个 Bay 管理块时回错误，不猜着覆盖 |
 | `hosts_apply` | `{ groups, flushDns }` | `{ block, mtimeMs }` | Hosts：只收启用分组的 `{ name, content }`。Rust 自己读当前文件、拆块、拼块、备份到 `hosts/backups/`、写临时文件，再一次 `osascript … with administrator privileges` 装成 root:wheel 0644；命令里只拼临时路径，不拼用户正文。块外原样保留；`flushDns` 时同一次授权里刷 DNS。用户取消授权回 `cancelled` |
 | `shell_scan` | `{}` | `ShellScan` | Shell：读三个 shell 的启动文件与 Bay 管理块，返回文件、mtime、分组行与文件哈希。只读，不执行任何配置 |
-| `shell_apply` | `{ shell, group, enabled, rows, expectedHash }` | `{ scan, history, probeMs }` | Shell：保存一个分组。Rust 先比对 `expectedHash`，拍历史快照，组块、语法检查、临时文件 + rename 原子写，最后起一个临时 shell 做健康探针；探针失败自动恢复上一版并记一条失败版本。块外内容原样保留 |
+| `shell_apply` | `{ shell, group, enabled, rows, expectedHash, outside }` | `{ scan, history, probeMs }` | Shell：保存一个分组。Rust 先比对 `expectedHash`，拍历史快照，按行号改写块外条目（`outside` 是这一组保留的完整列表），组块、语法检查、临时文件 + rename 原子写，最后起一个临时 shell 做健康探针；探针失败自动恢复上一版并记一条失败版本。块外其余内容原样保留 |
 | `shell_diag` | `{ shell }` | `ShellDiag` | Shell：诊断。显式起 3 次用户 shell 取启动耗时中位数，读 PATH、逐个文件 `-n` 语法检查、扫明文密钥；只读，不改文件 |
 | `shell_history` | `{ shell }` | `ShellRevision[]` | Shell：读 `shell/history/index.json`，按 shell 过滤、按时间倒序，标出每个文件最新一条成功版本为「当前」 |
 | `shell_history_pin` | `{ id, pinned }` | `{}` | Shell：固定 / 取消固定一条历史版本；基线的快照不参与 50 份清理 |
@@ -1015,11 +1015,12 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 
 - **入口与生命周期**：底栏工具箱里的第三枚 Shell；全应用一张（跨工作区先切过去），没有路径、历史、选中，不可固定，`⌘D` / `⌘⇧D` 拒绝复制。已有就聚焦，没有就在当前面板区开一块。打开前先 `shell_scan`，页一出现就有三个 shell 的文件、分组与「已同步 / 有未保存改动」。
 - **页面结构**：页头三个 shell 页签（zsh / bash / fish，默认取 `$SHELL`）；左栏是诊断 / 启动顺序 / 历史三个只读视图与四类管理块分组（别名、环境变量、PATH、函数；fish 下分别叫缩写、环境变量、PATH、函数）。右栏按当前选择换编辑器 / 检查 / 时间线 / 源码 / 版本详情；窄于 620px 时左栏收成页头的 `select`。
-- **文件与块**：只维护首尾带 `# >>> bay:<group> >>>` / `# <<< bay:<group> <<<` 的管理块。zsh 的别名 / 变量 / 函数进 `~/.zshrc`、PATH 进 `~/.zprofile`；bash 对应 `~/.bashrc` 与 `~/.bash_profile`；fish 统一进 `~/.config/fish/conf.d/bay.fish`（首次保存时创建）。块不存在就追加到文件末尾，已有就原位替换；块外内容原样保留，换行风格与 BOM 跟着原文件。块内出现标记行时补一个 `#`，防止拆块把正文当边界；多个块或缺少结束标记停下报错。
-- **编辑与保存**：分组编辑器按类型出列：别名 / 缩写是 `名称 → 命令`，变量是 `名称 = 值`，PATH 是按顺序前插的路径。开关只改「这一组是否写进文件」；编辑、增删行、拨开关都只标未保存，`⌘S` 或组头保存键才真正保存。保存前确认卡列出将要写入的块；`shell_apply` 先在 Rust 里比对 `expectedHash`（磁盘被外部改过回 `conflict`），拍历史快照，组块，写临时文件做语法检查（`zsh -n` / `bash -n` / `fish -n`），原子 replace（符号链接解析到真实文件、保留权限），最后起一个临时 shell 做健康探针（登录 / 交互按文件阶段选 `-l` / `-i`，5 秒超时）。探针失败自动恢复上一版并记一条失败版本；语法失败不落盘，保留编辑内容。
-- **历史**：每次成功保存、发现外部修改（Bay 下次写入前先拍）、恢复前都留一份整文件快照；首次接管留一份固定基线。`data/shell/history/index.json` 存索引，`snapshots/` 存正文；每个文件留最近 50 份，基线不参与清理。时间线按 shell 汇总、按文件恢复；版本详情可「只恢复 bay:<group>」（把快照里的这一段块换回来，快照里没有就移除）或「恢复整份文件」（弹更重的警告，快照标记为文件不存在时删除文件）。恢复同样走快照 → 语法检查 → 原子写 → 健康探针，成功后追加一条 `restore` 版本；保存 / 恢复的 toast 都带「撤销」，底层就是恢复上一个版本。
+- **文件与块**：只维护首尾带 `# >>> bay:<group> >>>` / `# <<< bay:<group> <<<` 的管理块。zsh 的别名 / 变量 / 函数进 `~/.zshrc`、PATH 进 `~/.zprofile`；bash 对应 `~/.bashrc` 与 `~/.bash_profile`；fish 统一进 `~/.config/fish/conf.d/bay.fish`（首次保存时创建）。块不存在就追加到文件末尾，已有就原位替换；块外内容默认原样保留（可解析的单行条目见下条），换行风格与 BOM 跟着原文件。块内出现标记行时补一个 `#`，防止拆块把正文当边界；多个块或缺少结束标记停下报错。
+- **编辑与保存**：分组编辑器按类型出列：别名 / 缩写是 `名称 → 命令`，变量是 `名称 = 值`，PATH 是按顺序前插的路径。开关只改「这一组是否写进文件」；编辑、增删行、拨开关都只标未保存，`⌘S` 或组头保存键才真正保存。保存前确认卡列出将要写入的块，以及块外条目按行号发生的增删改；`shell_apply` 先在 Rust 里比对 `expectedHash`（磁盘被外部改过回 `conflict`），拍历史快照，按行号改写块外条目，再组块，写临时文件做语法检查（`zsh -n` / `bash -n` / `fish -n`），原子 replace（符号链接解析到真实文件、保留权限），最后起一个临时 shell 做健康探针（登录 / 交互按文件阶段选 `-l` / `-i`，5 秒超时）。探针失败自动恢复上一版并记一条失败版本；语法失败不落盘，保留编辑内容。
+- **块外条目**：zsh / bash 的启动文件里，管理块外能确定语义的单行条目也会列进分组编辑器，带真实行号，可直接改值、按行删除；fish 的 `bay.fish` 是 Bay 自己的片段，不解析 `config.fish`。只认单行 `alias`、`export NAME=…`、`export PATH="…:$PATH"` 与 `foo() { … }`；条件块、循环、heredoc、续行、带尾注释的行、多行函数、PATH 的追加 / 拼接写法一律不解析，只统计「还有 N 行无法静态解析」并保持原样。保存时前端交出这一组在块外保留的完整条目列表，Rust 重新解析后按行号处理：列表里有就按新值改写（值没变则保留原字节，不动引号风格），没有就删掉这一行；块外改写发生在组块之前，所以管理块变长变短不会让行号错位。同名条目标「与 bay:<group> 重复」；同一文件里别的分组先保存后，前端用扫描时的原值把未保存条目的行号重新对到新文件上。块外编辑进同一条快照 / 语法检查 / 探针管线，也计入历史 diff。
+- **历史**：每次成功保存、发现外部修改（Bay 下次写入前先拍）、恢复前都留一份整文件快照；首次接管留一份固定基线。`data/shell/history/index.json` 存索引，`snapshots/` 存正文；每个文件留最近 50 份，基线不参与清理。时间线按 shell 汇总、按文件恢复；版本详情可「只恢复 bay:<group>」（把快照里的这一段块换回来，快照里没有就移除）或「恢复整份文件」（弹更重的警告，快照标记为文件不存在时删除文件）。单组恢复只管管理块，块外条目要回退到某版就走整份恢复。恢复同样走快照 → 语法检查 → 原子写 → 健康探针，成功后追加一条 `restore` 版本；保存 / 恢复的 toast 都带「撤销」，底层就是恢复上一个版本。
 - **诊断**：只在用户点「开始检查」时显式跑；起 3 次 `-i -l -c exit` 取启动耗时中位数，再求值一次 PATH，逐个文件跑 `-n`，并按大写变量名（TOKEN / SECRET / PASSWORD / KEY…）扫明文密钥。诊断只读，不上传任何内容；启动配置本身是可执行代码，所以不后台自动跑。
-- **启动顺序与源码**：启动顺序是静态表 + 扫描出的文件存在性，按 zsh / bash / fish 各自的 login / interactive / 所有 shell 规则列文件，标出 Bay 块落在哪一步。源码视图用 `read_text` 打开当前文件，只读、带行号，Bay 管理块高亮；块外内容不可改。
+- **启动顺序与源码**：启动顺序是静态表 + 扫描出的文件存在性，按 zsh / bash / fish 各自的 login / interactive / 所有 shell 规则列文件，标出 Bay 块落在哪一步。源码视图用 `read_text` 打开当前文件，只读、带行号，Bay 管理块高亮；要改块外单行条目就回分组编辑器，源码页本身不写文件。
 - **持久化**：Shell 没有额外分组存档，分组以管理块为准；历史放在 `data/shell/history/`（遵循 `data/` 按功能分目录）。未保存的编辑只在内存里，退出前若有改动会弹一次确认，避免静默丢掉。
 
 ### 9.17 框选
@@ -1391,4 +1392,5 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 - 2026-12-08：快捷搜索接 Spotlight——普通词停 140ms 全盘按文件名搜，本地候选优先、全盘结果随后并入，「只搜当前目录」保留为隐藏项与未索引文件的兜底；原型 `bay-palette-global-search-prototype.html`。
 - 2026-12-08：全盘搜索结果接入设置 › 搜索的过滤规则（gitignore 语法），与目录递归搜索同一份，默认规则里的 `target/` 等不再出现在全盘结果里。
 - 2026-12-08：新增 Shell 工具箱——zsh / bash / fish 启动文件的诊断、Bay 管理块编辑、事务保存与历史恢复（`data/shell/history/`，每文件 50 份 + 基线），入口是工具箱第三枚；原型 `bay-toolbox-shell-prototype.html`。
+- 2026-12-08：Shell 页可解析并就地改写 zsh / bash 启动文件里管理块外的单行 alias / export / PATH / 函数，保存前用 diff 确认，行号随块变化自动重映射；原型同 `bay-toolbox-shell-prototype.html`。
 - 2026-12-08：`⌘E` 换成 `⌃Tab`——快速点是原 `⌘E`，按住 250ms 才弹最近面板区，松开才切；原型 `bay-ctrl-tab-switcher-prototype.html`。

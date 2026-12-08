@@ -267,6 +267,20 @@ html[data-theme=light] .ename{color:#a85400}
 .eadd .g{width:13px;height:13px}
 .ehint{margin:14px 6px 0;padding:9px 11px;border-radius:7px;background:var(--chip);color:var(--dim);font-size:10.5px;line-height:1.65}
 
+/* 管理块外的已解析条目 */
+.eout{margin:20px 6px 0;padding-top:13px;border-top:.5px dashed var(--line)}
+.eout-h{display:flex;align-items:center;gap:7px;padding:0 0 7px}
+.eout-t{font-size:11.5px;font-weight:600}
+.eout-file{font:10px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim)}
+.eout-h .spacer{flex:1}
+.eout-hint{font-size:10px;color:var(--dim)}
+.eout .erow{position:relative}
+.eout .erow::before{content:"";position:absolute;left:-6px;top:7px;bottom:7px;width:2px;border-radius:2px;background:var(--line)}
+.eout .eord{color:var(--src-comment);font-size:10px}
+.eout-tag{flex:none;height:16px;padding:0 5px;border-radius:8px;background:var(--warn-bg);color:var(--warn);font-size:9px;line-height:16px;font-weight:600}
+.eout-note{margin:9px 0 0;padding:8px 10px;border-radius:7px;background:var(--chip);color:var(--dim);font-size:10px;line-height:1.6}
+.eout-note b{color:var(--text);font-weight:600}
+
 /* 诊断 */
 .dstats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
 .dstat{display:flex;flex-direction:column;gap:3px;padding:11px 12px;border-radius:9px;background:var(--bg-head);box-shadow:inset 0 0 0 .5px var(--line)}
@@ -375,6 +389,7 @@ html[data-theme=light] .ename{color:#a85400}
 .ov-card h2{margin:0 0 7px;font-size:15px;font-weight:600}
 .ov-card .ov-sum{margin:0 0 12px;font-size:12px;line-height:1.7;color:var(--dim)}
 .ov-card .ov-sum b{color:var(--text);font-weight:600}
+.ov-card .ov-sum .ov-warn{color:var(--warn)}
 .diff{max-height:142px;overflow:auto;margin:0 0 12px;padding:8px 10px;border-radius:7px;background:var(--src-bg);box-shadow:inset 0 0 0 .5px var(--line);font:11px/18px ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre}
 .diff .dl{padding:0 4px;border-radius:3px}
 .diff .dl.add{background:var(--ok-bg);color:var(--ok)}
@@ -479,7 +494,7 @@ html[data-theme=light] .ename{color:#a85400}
 
 <div class="proto">
   <span class="badge">PROTOTYPE</span>
-  <span class="note">工具箱里的第三个工具：Shell 页。初始停在「诊断」——先看只读检查；点左栏「常用别名 / 环境变量 / PATH」看 Bay 管理块编辑器，改一个值或拨分组开关，按 ⌘S 走保存检查清单。左栏「历史」是版本时间线，选一版可只恢复一组或整份文件。「启动顺序」列出 zsh / bash / fish 各自加载什么；「查看源码」只读高亮管理块。</span>
+  <span class="note">工具箱里的第三个工具：Shell 页。初始停在「诊断」——先看只读检查；点左栏「常用别名 / 环境变量 / PATH」看 Bay 管理块编辑器，下面的「文件里已有的条目」是块外单行 alias / export / PATH / 函数，可以直接改，保存前会先看 diff 再确认。改一个值或拨分组开关，按 ⌘S 走保存检查清单。左栏「历史」是版本时间线，选一版可只恢复一组或整份文件。「启动顺序」列出 zsh / bash / fish 各自加载什么；「查看源码」只读高亮管理块。fish 的 bay.fish 是 Bay 自己的片段，这一版只解析 zsh / bash 的原有启动文件。</span>
   <div class="pgroup" id="themeSeg">
     <button data-theme-set="light" class="on">亮色</button>
     <button data-theme-set="dark">暗色</button>
@@ -707,19 +722,31 @@ const SHELLS = {
         { name: 'la', value: 'eza -la --icons' },
         { name: 'gs', value: 'git status -sb' },
         { name: 'gd', value: 'git diff' },
+      ], outside: [
+        { name: 'ls', value: 'ls --color=auto', tag: '被框架覆盖', note: 'oh-my-zsh 在后面又定义了一次 ls，这一行不生效。' },
+        { name: 'vim', value: 'nvim' },
       ]},
       { id: 'env', name: '环境变量', file: '~/.zshrc', enabled: true, kind: 'env', rows: [
         { name: 'EDITOR', value: 'nvim' },
         { name: 'PAGER', value: 'less -R' },
+      ], outside: [
+        { name: 'LANG', value: 'en_US.UTF-8' },
+        { name: 'HOMEBREW_NO_AUTO_UPDATE', value: '1' },
+        { name: 'EDITOR', value: 'vim', tag: '与 bay:env 重复', note: '块外这行在前面，最终生效的是管理块里的 nvim。' },
       ]},
       { id: 'path', name: 'PATH', file: '~/.zprofile', enabled: true, kind: 'path', rows: [
         { value: '$HOME/.local/bin' },
         { value: '/opt/homebrew/bin' },
         { value: '$HOME/.cargo/bin' },
+      ], outside: [
+        { value: '/usr/local/bin', tag: '重复路径', note: '/etc/zprofile 也加了这一条，靠后的不会再生效。' },
+        { value: '$HOME/bin' },
       ]},
       { id: 'func', name: '自定义函数', file: '~/.zshrc', enabled: false, kind: 'func', rows: [
         { name: 'mkcd', value: 'mkdir -p "$1" && cd "$1"' },
-      ]},
+      ], outside: [
+        { name: 'gco', value: 'git checkout "$@"' },
+      ], skipped: 2 },
     ],
     diag: {
       startup: 186, pathTotal: 9, pathDup: 1, enabled: 3, total: 4,
@@ -859,13 +886,19 @@ const SHELLS = {
         { name: 'll', value: "ls -lahG" },
         { name: 'gs', value: 'git status -sb' },
         { name: 'reload', value: 'source ~/.bashrc' },
+      ], outside: [
+        { name: 'ls', value: 'ls -G' },
       ]},
       { id: 'env', name: '环境变量', file: '~/.bashrc', enabled: true, kind: 'env', rows: [
         { name: 'EDITOR', value: 'nvim' },
+      ], outside: [
+        { name: 'HISTSIZE', value: '10000' },
       ]},
       { id: 'path', name: 'PATH', file: '~/.bash_profile', enabled: true, kind: 'path', rows: [
         { value: '/opt/homebrew/bin' },
         { value: '$HOME/.local/bin' },
+      ], outside: [
+        { value: '/usr/local/bin' },
       ]},
       { id: 'func', name: '自定义函数', file: '~/.bashrc', enabled: false, kind: 'func', rows: [] },
     ],
@@ -1046,6 +1079,8 @@ const FILE_EXTRAS = {
       { t: 'export ZSH="$HOME/.oh-my-zsh"' },
       { t: 'ZSH_THEME="robbyrussell"' },
       { t: 'plugins=(git z zsh-autosuggestions)' },
+      { t: "alias ls='ls --color=auto'" },
+      { t: "alias vim='nvim'" },
       { t: 'source $ZSH/oh-my-zsh.sh' },
       { t: '' },
       { t: 'eval "$(starship init zsh)"' },
@@ -1053,12 +1088,20 @@ const FILE_EXTRAS = {
       { t: '# nvm 初始化（启动耗时的主要来源之一）', cls: 'c' },
       { t: 'export NVM_DIR="$HOME/.nvm"' },
       { t: '[ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"' },
+      { t: "export LANG='en_US.UTF-8'" },
+      { t: "export HOMEBREW_NO_AUTO_UPDATE='1'" },
+      { t: "export EDITOR='vim'" },
+      { t: 'gco() { git checkout "$@" }' },
+      { t: 'if [[ -d "$HOME/.kube" ]]; then' },
+      { t: '  export KUBECONFIG="$HOME/.kube/config"' },
+      { t: 'fi' },
       { t: '' },
     ],
     '~/.zprofile': [
       { t: '# ~/.zprofile — 登录 shell 启动时读取', cls: 'c' },
       { t: 'eval "$(/opt/homebrew/bin/brew shellenv)"' },
       { t: 'export PATH="/usr/local/bin:$PATH"' },
+      { t: 'export PATH="$HOME/bin:$PATH"' },
       { t: '' },
     ],
   },
@@ -1067,11 +1110,14 @@ const FILE_EXTRAS = {
       { t: '# ~/.bashrc — 交互 shell 启动时读取', cls: 'c' },
       { t: '[[ $- == *i* ]] || return' },
       { t: "export PS1='\\u@\\h \\w \\$ '" },
+      { t: "alias ls='ls -G'" },
+      { t: "export HISTSIZE='10000'" },
       { t: '' },
     ],
     '~/.bash_profile': [
       { t: '# ~/.bash_profile — 登录 shell 启动时读取', cls: 'c' },
       { t: 'eval "$(/opt/homebrew/bin/brew shellenv)"' },
+      { t: 'export PATH="/usr/local/bin:$PATH"' },
       { t: '# 下面这行被注释掉了，诊断会提醒', cls: 'c' },
       { t: '# [[ -f ~/.bashrc ]] && source ~/.bashrc' },
       { t: '' },
@@ -1086,8 +1132,20 @@ const FILE_EXTRAS = {
   },
 };
 
+let outsideSeq = 0;
 for (const [sid, sh] of Object.entries(SHELLS)) {
-  sh.groups.forEach((g) => { g.snapshot = g.rows.map((r) => serialize(sid, g, r)); });
+  sh.groups.forEach((g) => {
+    g.snapshot = g.rows.map((r) => serialize(sid, g, r));
+    g.outside = (g.outside || []).map((r) => ({ ...r, id: 'o' + (++outsideSeq) }));
+    g.outsideOrig = new Map(g.outside.map((r) => [r.id, { name: r.name || '', value: r.value || '' }]));
+  });
+  // 历史版本也带上块外行的快照，整份恢复才能回退它们。
+  sh.history.forEach((rev) => {
+    const rows = sh.groups
+      .filter((g) => g.outside && g.file === rev.file)
+      .map((g) => ({ id: g.id, rows: g.outside.map((r) => ({ ...r })) }));
+    if (rows.length) rev.outside = rows;
+  });
 }
 
 const state = {
@@ -1116,6 +1174,41 @@ function serialize(sid, g, r) {
   if (g.kind === 'path') return sid === 'fish' ? `fish_add_path ${r.value}` : `export PATH="${r.value}:$PATH"`;
   if (g.kind === 'func') return `${r.name}() { ${r.value} }`;
   return '';
+}
+
+function outsideChanged(g) {
+  if (!g.outside || !g.outsideOrig) return false;
+  const cur = new Map(g.outside.map((r) => [r.id, r]));
+  for (const [id, o] of g.outsideOrig) {
+    const r = cur.get(id);
+    if (!r) return true;
+    if ((r.name || '') !== o.name || (r.value || '') !== o.value) return true;
+  }
+  return g.outside.length !== g.outsideOrig.size;
+}
+
+function outsideDiff(g) {
+  const rows = [];
+  if (!g.outside) return rows;
+  const cur = new Map(g.outside.map((r) => [r.id, r]));
+  for (const [id, o] of g.outsideOrig) {
+    const r = cur.get(id);
+    const oldLine = serialize(state.shell, g, o);
+    if (!r) { rows.push({ t: oldLine, c: 'del' }); continue; }
+    const newLine = serialize(state.shell, g, r);
+    if (newLine !== oldLine) {
+      rows.push({ t: oldLine, c: 'del' });
+      rows.push({ t: newLine, c: 'add' });
+    }
+  }
+  return rows;
+}
+
+/** 块外条目在源码里的行号：按原文在只读源码视图里找。 */
+function outsideLine(g, r) {
+  const lines = sourceLines(sh(), g.file).map((x) => (typeof x === 'string' ? x : x.t));
+  const i = lines.indexOf(serialize(state.shell, g, r));
+  return i >= 0 ? i + 1 : '';
 }
 
 function renderAll() {
@@ -1148,7 +1241,7 @@ function renderNav() {
     </div>`);
   });
   $('#snList').innerHTML = out.join('');
-  $('#snFoot').textContent = '只接管 Bay 管理块；块外内容只读。⌘S 保存当前组。';
+  $('#snFoot').textContent = '管理块外的单行条目也能就地改；条件块 / 多行函数只读。⌘S 保存当前组。';
 }
 
 function renderChrome() {
@@ -1191,11 +1284,13 @@ function renderMain() {
 
 function renderGroupHead(g) {
   const dirty = dirtySet().has(g.id);
+  const outDirty = outsideChanged(g);
   $('#seHead').innerHTML = `
     <span class="se-dot"></span>
     <span class="se-name">${g.name}</span>
     <span class="chip mono">${g.file}</span>
     <span class="chip">Bay 管理块</span>
+    ${g.outside && g.outside.length ? `<span class="chip">块外 ${g.outside.length} 条</span>` : ''}
     <span class="spacer"></span>
     <label class="se-enable"><span>${g.enabled ? '已启用' : '已停用'}</span><button class="sn-sw ${g.enabled ? 'on' : ''}" data-toggle="${g.id}" aria-label="启用分组"></button></label>
     <button class="hb" id="srcBtn" title="查看源码">${icon('code')}</button>
@@ -1203,8 +1298,8 @@ function renderGroupHead(g) {
     <button class="hb" id="moreBtn" title="更多">${icon('more')}</button>
   `;
   $('#seBanner').innerHTML = dirty
-    ? `${icon('pencil')}<span class="ban-tx">${g.enabled ? `改动尚未写入；保存只重写 <b>bay:${g.id}</b> 块，块外内容不动` : `保存会把 <b>bay:${g.id}</b> 整块移除，块外内容不动`}</span><span class="spacer"></span><button class="ban-link" data-save="1">保存 ⌘S</button>`
-    : `${icon('info')}<span class="ban-tx">${g.enabled ? `只改写 bay:${g.id} 管理块；块外内容原样保留` : `这一组已停用；源码里没有 bay:${g.id} 块`}</span><span class="spacer"></span><button class="ban-link" data-src="1">查看源码</button>`;
+    ? `${icon('pencil')}<span class="ban-tx">${g.enabled ? `改动尚未写入；保存会重写 <b>bay:${g.id}</b>${outDirty ? '，并按行号改块外条目' : '，块外内容不动'}` : `保存会把 <b>bay:${g.id}</b> 整块移除${outDirty ? '，并按行号改块外条目' : '，块外内容不动'}`}</span><span class="spacer"></span><button class="ban-link" data-save="1">保存 ⌘S</button>`
+    : `${icon('info')}<span class="ban-tx">${g.enabled ? `只改写 bay:${g.id} 管理块${g.outside && g.outside.length ? '；块外单行条目可就地改，其余保留' : '；块外内容原样保留'}` : `这一组已停用；源码里没有 bay:${g.id} 块`}</span><span class="spacer"></span><button class="ban-link" data-src="1">查看源码</button>`;
   $$('#seHead [data-toggle]').forEach((b) => b.addEventListener('click', () => toggleGroup(g.id)));
   $('#saveBtn').addEventListener('click', openSave);
   $('#srcBtn').addEventListener('click', () => openSource(g.file));
@@ -1219,14 +1314,17 @@ function renderGroupView(g) {
   const isPath = g.kind === 'path';
   let rows = g.rows.map((r, i) => rowHtml(g, r, i)).join('');
   if (!g.rows.length) rows = '<div class="eempty">这一组还没有条目</div>';
+  const outside = (g.outside && g.outside.length) || g.skipped ? outsideHtml(g) : '';
   $('#seBody').innerHTML = `
     <div class="ecols ${isPath ? 'path' : ''}"><span>${isPath ? '顺序' : '名称'}</span><span>${isPath ? '路径（按顺序前插）' : (g.kind === 'env' ? '值' : '命令')}</span><span></span></div>
-    <div class="erows">${rows}</div>
+    <div class="erows block">${rows}</div>
     <button class="eadd" id="addRow">${icon('plus')}<span>添加${isPath ? '路径' : g.kind === 'env' ? '变量' : g.kind === 'func' ? '函数' : g.kind === 'abbr' ? '缩写' : '别名'}</span></button>
     <div class="ehint">${hintFor(g)}</div>
+    ${outside}
   `;
-  $('#seFoot').innerHTML = `<span>${g.rows.length} 条</span><span>·</span><span>${g.enabled ? '启用中，保存时写入' : '已停用，保存时整块移除'}</span><span class="spacer"></span><span>${dirtySet().has(g.id) ? '未保存' : '与磁盘一致'}</span>`;
-  $$('#seBody .ein').forEach((inp) => {
+  const outN = (g.outside || []).length;
+  $('#seFoot').innerHTML = `<span>${g.rows.length} 条${outN ? ` + ${outN} 条块外` : ''}</span><span>·</span><span>${g.enabled ? '启用中，保存时写入' : '已停用，保存时整块移除'}</span><span class="spacer"></span><span>${dirtySet().has(g.id) ? '未保存' : '与磁盘一致'}</span>`;
+  $$('#seBody .erows.block .ein').forEach((inp) => {
     inp.addEventListener('input', () => {
       const row = g.rows[+inp.closest('.erow').dataset.i];
       row[inp.dataset.f] = inp.value;
@@ -1234,8 +1332,21 @@ function renderGroupView(g) {
       refreshDirtyChrome();
     });
   });
-  $$('#seBody .ex').forEach((b) => b.addEventListener('click', () => {
+  $$('#seBody .erows.block .ex').forEach((b) => b.addEventListener('click', () => {
     g.rows.splice(+b.dataset.del, 1);
+    dirtySet().add(g.id);
+    renderAll();
+  }));
+  $$('#seBody .erows.out .ein').forEach((inp) => {
+    inp.addEventListener('input', () => {
+      const row = g.outside[+inp.closest('.erow').dataset.oi];
+      row[inp.dataset.of] = inp.value;
+      dirtySet().add(g.id);
+      refreshDirtyChrome();
+    });
+  });
+  $$('#seBody .erows.out .ex').forEach((b) => b.addEventListener('click', () => {
+    g.outside.splice(+b.dataset.odel, 1);
     dirtySet().add(g.id);
     renderAll();
   }));
@@ -1243,9 +1354,46 @@ function renderGroupView(g) {
     g.rows.push(isPath ? { value: '' } : { name: '', value: '' });
     dirtySet().add(g.id);
     renderAll();
-    const rows2 = $$('#seBody .erow');
+    const rows2 = $$('#seBody .erows.block .erow');
     rows2[rows2.length - 1]?.querySelector('input')?.focus();
   });
+}
+
+function outsideHtml(g) {
+  const rows = (g.outside || []).map((r, i) => outsideRowHtml(g, r, i)).join('');
+  const skipped = g.skipped || 0;
+  return `<div class="eout">
+    <div class="eout-h">
+      <span class="eout-t">文件里已有的条目</span>
+      <span class="chip">管理块外</span>
+      <span class="eout-file">${g.file}</span>
+      <span class="spacer"></span>
+      <span class="eout-hint">就地改写 · 保存前看 diff</span>
+    </div>
+    <div class="erows out">${rows}</div>
+    <div class="eout-note">${skipped ? `还有 <b>${skipped} 行</b>无法静态解析（条件块 / 多行函数），保持原样不动。` : '只识别单行的 alias / export / PATH / 函数。'} 保存会按行号改写这些行；<b>历史里的单组恢复只管管理块，整份恢复才会回到块外行。</b></div>
+  </div>`;
+}
+
+function outsideRowHtml(g, r, i) {
+  const lineNo = outsideLine(g, r);
+  const tag = r.tag ? `<span class="eout-tag" title="${esc(r.note || '')}">${esc(r.tag)}</span>` : '';
+  if (g.kind === 'path') {
+    return `<div class="erow out" data-oi="${i}">
+      <span class="eord">${lineNo}</span>
+      <input class="ein eval" data-of="value" spellcheck="false" value="${esc(r.value)}" placeholder="/path/to/bin">
+      ${tag}<button class="ex" data-odel="${i}" title="删除这一行">×</button>
+    </div>`;
+  }
+  const namePh = g.kind === 'env' ? '变量名' : g.kind === 'func' ? '函数名' : '别名';
+  const valPh = g.kind === 'env' ? '值' : g.kind === 'func' ? '函数体' : '命令';
+  return `<div class="erow out" data-oi="${i}">
+    <span class="eord">${lineNo}</span>
+    <input class="ein ename" data-of="name" spellcheck="false" value="${esc(r.name || '')}" placeholder="${namePh}">
+    <span class="eop">${g.kind === 'env' ? '=' : '→'}</span>
+    <input class="ein eval" data-of="value" spellcheck="false" value="${esc(r.value || '')}" placeholder="${valPh}">
+    ${tag}<button class="ex" data-odel="${i}" title="删除这一行">×</button>
+  </div>`;
 }
 
 function rowHtml(g, r, i) {
@@ -1293,7 +1441,9 @@ function refreshDirtyChrome() {
   renderNav();
   renderChrome();
   if (g) renderGroupHead(g);
-  $('#seFoot').innerHTML = `<span>${g.rows.length} 条</span><span>·</span><span>${g.enabled ? '启用中，保存时写入' : '已停用，保存时整块移除'}</span><span class="spacer"></span><span>未保存</span>`;
+  if (!g) return;
+  const outN = (g.outside || []).length;
+  $('#seFoot').innerHTML = `<span>${g.rows.length} 条${outN ? ` + ${outN} 条块外` : ''}</span><span>·</span><span>${g.enabled ? '启用中，保存时写入' : '已停用，保存时整块移除'}</span><span class="spacer"></span><span>未保存</span>`;
 }
 
 function renderDiagView() {
@@ -1322,7 +1472,7 @@ function renderDiagView() {
     <div class="dstats">
       <div class="dstat"><span class="dk">启动耗时</span><b>${d.startup} ms</b><span class="dsub">${d.startup > 150 ? '偏慢' : d.startup > 80 ? '一般' : '良好'} · 到提示符</span></div>
       <div class="dstat"><span class="dk">PATH</span><b>${d.pathTotal} 条</b><span class="dsub">${d.pathDup ? d.pathDup + ' 条重复' : '无重复'}</span></div>
-      <div class="dstat"><span class="dk">Bay 管理块</span><b>${d.enabled} / ${d.total} 组</b><span class="dsub">其余内容只读</span></div>
+      <div class="dstat"><span class="dk">Bay 管理块</span><b>${d.enabled} / ${d.total} 组</b><span class="dsub">块外单行条目可就地改</span></div>
     </div>
     <div class="dcard">
       <div class="dcard-h"><span>启动耗时分布</span><span class="dim">${d.startup} ms</span></div>
@@ -1538,7 +1688,7 @@ function renderSourceView() {
     <span class="spacer"></span>
     <button class="hb" id="copyBtn" title="复制路径">${icon('eye')}</button>
   `;
-  $('#seBanner').innerHTML = `${icon('lock')}<span class="ban-tx">只读 · Bay 管理块已高亮；块外内容不会被改写</span><span class="spacer"></span><span class="ban-meta">块外只读</span>`;
+  $('#seBanner').innerHTML = `${icon('lock')}<span class="ban-tx">只读 · Bay 管理块已高亮；保存只改写你在分组里确认过的行</span><span class="spacer"></span><span class="ban-meta">按 diff 写入</span>`;
   const lines = sourceLines(s, state.sourcePath);
   const html = lines.map((ln, i) => {
     const cls = ['srcline', ln.cls || '', ln.bay ? 'bay' : ''].filter(Boolean).join(' ');
@@ -1575,13 +1725,31 @@ function diffHtml(oldLines, newLines) {
 function openSave() {
   const g = currentGroup();
   if (!g || !dirtySet().has(g.id) || saving) return;
+  const cur = g.enabled ? g.rows.map((r) => serialize(state.shell, g, r)) : [];
+  const blockChanged = g.enabled
+    ? JSON.stringify(g.snapshot || []) !== JSON.stringify(cur)
+    : (g.snapshot || []).length > 0;
+  const blockRows = !blockChanged ? [] : g.enabled
+    ? diffRows(g.snapshot || [], cur)
+    : (g.snapshot || []).map((t) => ({ t, c: 'del' }));
+  const outRows = outsideDiff(g);
+  const outAdds = outRows.filter((r) => r.c === 'add').length;
+  const outDels = outRows.filter((r) => r.c === 'del').length;
+  const outText = outRows.length
+    ? `，并${outAdds ? `就地改写 ${outAdds} 行` : ''}${outDels > outAdds ? `${outAdds ? '、' : ''}删除 ${outDels - outAdds} 行` : ''}块外条目`
+    : '';
+  const warn = outRows.length ? ' <span class="ov-warn">块外行按行号改写，核对下面的 diff；条件块 / 多行函数不在列表里，不会被改动。</span>' : '';
   $('#saveOv').hidden = false;
   $('#saveTitle').textContent = g.enabled ? `保存到 ${g.file}？` : `从 ${g.file} 移除这一组？`;
-  $('#saveSummary').innerHTML = g.enabled
-    ? `只重写 <b>bay:${g.id}</b> 管理块，块外内容原样保留。`
-    : `整块 <b>bay:${g.id}</b> 会被移除，块外内容原样保留。`;
-  const cur = g.enabled ? g.rows.map((r) => serialize(state.shell, g, r)) : [];
-  $('#saveDiff').innerHTML = diffHtml(g.snapshot || [], cur);
+  $('#saveSummary').innerHTML = blockChanged
+    ? (g.enabled
+      ? `重写 <b>bay:${g.id}</b> 管理块${outText}；其余块外内容原样保留。${warn}`
+      : `整块 <b>bay:${g.id}</b> 会被移除${outRows.length ? '；块外条目按下面的 diff 另行改写' : '，块外内容原样保留'}。`)
+    : `管理块 <b>bay:${g.id}</b> 不动${outText}；其余块外内容原样保留。${warn}`;
+  const all = outRows.length && blockRows.length
+    ? [...blockRows, { t: '# —— 块外条目（按行号就地改写）', c: 'ctx' }, ...outRows]
+    : [...blockRows, ...outRows];
+  $('#saveDiff').innerHTML = diffHtmlFromRows(all.length ? all : [{ t: '（没有变化）', c: 'ctx' }]);
   $('#checks').innerHTML = '';
   $('#saveCancel').disabled = false;
   $('#saveConfirm').disabled = false;
@@ -1598,9 +1766,18 @@ function closeSave() {
 
 function stepsFor(g) {
   const base = g.file.split('/').pop();
+  const outRows = outsideDiff(g);
+  const outAdds = outRows.filter((r) => r.c === 'add').length;
+  const outDels = outRows.filter((r) => r.c === 'del').length;
+  const blockChanged = g.enabled
+    ? JSON.stringify(g.snapshot || []) !== JSON.stringify(g.rows.map((r) => serialize(state.shell, g, r)))
+    : (g.snapshot || []).length > 0;
   return [
     ['语法检查', `${state.shell} -n ${g.file}`],
-    ['生成 diff', g.enabled ? `${g.rows.length} 行进入管理块，块外内容不动` : '整块移除，块外内容不动'],
+    ['生成 diff', [
+      blockChanged ? (g.enabled ? `${g.rows.length} 行进入管理块` : '整块移除') : '管理块不动',
+      outRows.length ? `${outDels} 行块外删除 / ${outAdds} 行改写` : '块外内容不动',
+    ].join('，')],
     ['备份原文件', `~/.bay/backups/${base}.2026-12-08.bak`],
     ['原子写入', '先写临时文件，再替换，保留原权限'],
     ['健康探针', `新起一个 ${state.shell}，确认能正常加载并退出`],
@@ -1641,9 +1818,16 @@ function finishSave(g) {
   const s = sh();
   const prev = s.history.find((r) => r.file === g.file && r.current && r.trigger !== 'failed');
   const cur = g.enabled ? g.rows.map((r) => serialize(state.shell, g, r)) : [];
-  const rows = g.enabled
+  const blockRows = g.enabled
     ? diffRows(g.snapshot || [], cur)
     : (g.snapshot || []).map((t) => ({ t, c: 'del' }));
+  const outRows = outsideDiff(g);
+  const rows = outRows.length
+    ? [...blockRows, { t: '# —— 块外条目（按行号就地改写）', c: 'ctx' }, ...outRows]
+    : blockRows;
+  const outAdds = outRows.filter((r) => r.c === 'add').length;
+  const outside = s.groups.filter((x) => x.file === g.file && x.outside)
+    .map((x) => ({ id: x.id, rows: cloneRows(x.outside) }));
   const stateRows = {};
   s.groups.filter((x) => x.file === g.file && x.enabled).forEach((x) => { stateRows[x.id] = cloneRows(x.rows); });
   const rev = {
@@ -1651,18 +1835,22 @@ function finishSave(g) {
     add: rows.filter((r) => r.c === 'add').length,
     del: rows.filter((r) => r.c === 'del').length,
     current: true, probe: '124 ms',
-    note: g.enabled ? `保存 bay:${g.id}；只重写管理块，块外内容未动。` : `停用 bay:${g.id} 并整块移除，块外内容未动。`,
+    note: `${g.enabled ? `保存 bay:${g.id}` : `停用 bay:${g.id} 并整块移除`}${outRows.length ? `，并就地改写 ${outAdds} 行块外条目。` : '；块外内容未动。'}`,
     diff: rows,
     stateRows,
+    outside,
   };
   if (prev) prev.current = false;
   s.history.unshift(rev);
   dirtySet().delete(g.id);
   g.snapshot = cur;
+  g.outsideOrig = new Map(g.outside.map((r) => [r.id, { name: r.name || '', value: r.value || '' }]));
   $('#saveOv').hidden = true;
   renderAll();
-  const msg = g.enabled ? `已写入 ${g.file} 的 bay:${g.id} 块 · 块外内容未改动` : `已从 ${g.file} 移除 bay:${g.id} 块 · 块外内容未改动`;
-  if (prev && prev.stateRows && prev.stateRows[g.id]) toast(msg, '撤销', () => openRestore(prev, g.id));
+  const tail = outRows.length ? `块外 ${outAdds} 行已改` : '块外内容未改动';
+  const msg = g.enabled ? `已写入 ${g.file} 的 bay:${g.id} 块 · ${tail}` : `已从 ${g.file} 移除 bay:${g.id} 块 · ${tail}`;
+  const undoScope = outRows.length ? '*' : g.id;
+  if (prev && prev.stateRows && prev.stateRows[g.id]) toast(msg, '撤销', () => openRestore(prev, undoScope));
   else toast(msg);
 }
 
@@ -1722,14 +1910,24 @@ function finishRestore(rev, scope) {
       g.snapshot = [];
     }
   });
+  if (whole && rev.outside) {
+    rev.outside.forEach((entry) => {
+      const g = fileGroups.find((x) => x.id === entry.id);
+      if (!g) return;
+      g.outside = cloneRows(entry.rows);
+      g.outsideOrig = new Map(g.outside.map((r) => [r.id, { name: r.name || '', value: r.value || '' }]));
+    });
+  }
   const stateRows = {};
   fileGroups.filter((g) => g.enabled).forEach((g) => { stateRows[g.id] = cloneRows(g.rows); });
+  const outside = fileGroups.filter((g) => g.outside).map((g) => ({ id: g.id, rows: cloneRows(g.outside) }));
   const newRev = {
     id: 'r' + Date.now(), ts: '刚刚', file: rev.file, trigger: 'restore', groups: applied,
     add: 0, del: 0, current: true, probe: '118 ms',
     note: whole ? `整份文件恢复到 ${rev.ts}。` : `只恢复 bay:${scope} 到 ${rev.ts} 的内容。`,
     diff: rev.diff || [],
     stateRows,
+    outside,
   };
   if (prev) prev.current = false;
   s.history.unshift(newRev);

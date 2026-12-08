@@ -1175,8 +1175,9 @@ pub fn shell_apply(
     enabled: bool,
     rows: Vec<shell::ShellRow>,
     expected_hash: String,
+    outside: Vec<shell::ShellOutsideRow>,
 ) -> Result<shell::ApplyOutcome, FsError> {
-    let request = shell::ApplyRequest { shell, group, enabled, rows, expected_hash };
+    let request = shell::ApplyRequest { shell, group, enabled, rows, expected_hash, outside };
     let result = shell::apply(
         Path::new(&app.home),
         &app.shell_history_dir(),
