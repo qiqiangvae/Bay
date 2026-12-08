@@ -5,6 +5,7 @@ import { t } from './i18n';
 import { I, kindLabel } from './icons';
 import { ipc, type MeasureEnd, type MeasureProgress } from './ipc';
 import { capacityFor } from './sidebar';
+import { dropTask, patchTask, upsertTask } from './tasks';
 import { kindSummary, sizeKey, totalSize, zeroSize, type SizeInfo } from './size';
 import { hooks, store, viewOf, ws } from './state';
 import type { Entry, Page } from './types';
@@ -106,7 +107,10 @@ function signatureOf({ page, entries }: Selection): string {
 /* ============================== 目录大小 ============================== */
 
 function cancelMeasure(): void {
-  if (job?.id) void ipc.cancelListing(job.id).catch(() => {});
+  if (job?.id) {
+    void ipc.cancelListing(job.id).catch(() => {});
+    dropTask(`measure:${job.id}`);
+  }
   job = null;
 }
 
@@ -135,12 +139,27 @@ function nextMeasure(): void {
   job.id = id;
   job.partial = zeroSize();
   // 缓存键是「路径|mtime」，真去算的只是路径。
+  const path = key.slice(0, key.lastIndexOf('|'));
+  upsertTask({
+    id: `measure:${id}`,
+    source: 'measure',
+    icon: 'disk',
+    title: t('计算「{name}」大小', { name: baseName(path) }),
+    sub: t('正在遍历'),
+    done: 0,
+    total: 0,
+    unit: 'scanned',
+    startedAt: Date.now(),
+    pageId: ws().focused,
+    cancel: () => void ipc.cancelListing(id).catch(() => {}),
+  });
   void ipc
-    .measure([key.slice(0, key.lastIndexOf('|'))], id)
+    .measure([path], id)
     .catch(() => {
       if (!job || job.id !== id) return;
       job.id = null;
       job.key = null;
+      dropTask(`measure:${id}`);
       nextMeasure();
     });
 }
@@ -148,12 +167,14 @@ function nextMeasure(): void {
 export function onMeasureProgress(payload: MeasureProgress): void {
   if (!job || job.id !== payload.requestId) return;
   job.partial = { bytes: payload.bytes, files: payload.files, dirs: payload.dirs };
+  patchTask(`measure:${payload.requestId}`, { done: payload.files + payload.dirs });
   paint();
 }
 
 export function onMeasureEnd(payload: MeasureEnd): void {
   const current = job;
   if (!current || current.id !== payload.requestId) return;
+  dropTask(`measure:${payload.requestId}`);
   const done: SizeInfo = { bytes: payload.bytes, files: payload.files, dirs: payload.dirs };
   current.id = null;
   if (payload.cancelled) {

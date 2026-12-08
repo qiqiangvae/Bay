@@ -76,6 +76,16 @@ export type AgentUpdate = {
   stopReason: string;
   tool?: AgentTool;
 };
+/** Agent 自己上报的任务进度（MCP 工具 bay_progress）：粒度由 agent 定。 */
+export type AgentTaskEvent = {
+  requestId: string;
+  taskId: string;
+  title: string;
+  detail?: string;
+  done: number;
+  total: number;
+  state: 'running' | 'done';
+};
 /** agent 通过 Bay 自己的 MCP 工具交上来的一份成品：一次调用一份。 */
 /** 一批译文（MCP 工具 bay_translation）：同一轮的多次调用合成一份。 */
 export type AgentTranslation = {
@@ -415,6 +425,9 @@ export const events = {
     listen<AgentStatusEvent>('agent:status', (e) => cb(e.payload)),
   agentUpdate: (cb: (payload: AgentUpdate) => void): Promise<UnlistenFn> =>
     listen<AgentUpdate>('agent:update', (e) => cb(e.payload)),
+  /** Agent 通过 bay_progress 上报的任务进度。 */
+  agentTask: (cb: (payload: AgentTaskEvent) => void): Promise<UnlistenFn> =>
+    listen<AgentTaskEvent>('agent:task', (e) => cb(e.payload)),
   /** 会话接回来了 / 只能新开：界面据此摆恢复提示。 */
   agentHistory: (cb: (payload: AgentHistoryEvent) => void): Promise<UnlistenFn> =>
     listen<AgentHistoryEvent>('agent:history', (e) => cb(e.payload)),

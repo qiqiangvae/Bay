@@ -3,6 +3,7 @@ import { esc, pretty } from './format';
 import { t } from './i18n';
 import { ipc } from './ipc';
 import { hooks, store } from './state';
+import { dropTask, patchTask, upsertTask } from './tasks';
 import type { FsError, UpdateEnd, UpdateProgress } from './types';
 
 /**
@@ -179,6 +180,17 @@ async function download(): Promise<void> {
   const release = state.release;
   requestId = `update_${Date.now()}`;
   state = { ...state, phase: 'downloading', received: 0, message: '' };
+  upsertTask({
+    id: `update:${requestId}`,
+    source: 'update',
+    icon: 'down',
+    title: t('下载更新 v{version}', { version: release.version }),
+    sub: t('{got} / {total}', { got: mb(0), total: mb(release.size) }),
+    done: 0,
+    total: release.size,
+    unit: 'bytes',
+    startedAt: Date.now(),
+  });
   paint();
   try {
     await ipc.updateDownload({
@@ -190,6 +202,7 @@ async function download(): Promise<void> {
     });
   } catch (err) {
     state = { ...state, phase: 'dlfailed', message: errorText(err) };
+    dropTask(`update:${requestId}`);
     paint();
   }
 }
@@ -227,11 +240,16 @@ export function onUpdateProgress(payload: UpdateProgress): void {
   if (payload.requestId !== requestId) return;
   if (state.kind !== 'available' || state.phase !== 'downloading') return;
   state = { ...state, received: payload.received };
+  patchTask(`update:${payload.requestId}`, {
+    done: payload.received,
+    sub: t('{got} / {total}', { got: mb(payload.received), total: mb(state.release.size) }),
+  });
   paint();
 }
 
 export function onUpdateEnd(payload: UpdateEnd): void {
   if (payload.requestId !== requestId) return;
+  dropTask(`update:${payload.requestId}`);
   if (state.kind !== 'available') return;
 
   if (payload.kind === 'download') {

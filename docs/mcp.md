@@ -1,14 +1,15 @@
 # Bay 的 MCP 工具
 
-Bay 开一个 MCP 服务器给 agent 用，只干一件事：**把该让用户看见的东西交到界面上**。译文进译文面板，文件在列表里被圈出来、目录被打开。它不是文件操作 API——不写文件、不改选中、不读布局、不关面板。
+Bay 开一个 MCP 服务器给 agent 用，只干一件事：**把该让用户看见的东西交到界面上**。译文进译文面板，文件在列表里被圈出来、目录被打开，长任务在状态栏里报进度。它不是文件操作 API——不写文件、不改选中、不读布局、不关面板。
 
-三个工具，按**能力**分：
+四个工具，按**能力**分：
 
 | 工具 | 干什么 | 用在哪 |
 | --- | --- | --- |
 | `bay_translation` | 把一批译文写进译文面板（可以边译边写） | 翻译这条链路的呈现面 |
 | `bay_point` | 在文件列表里圈出几个文件给用户看（描边，不改选中） | 与能力无关，任何「你看一眼这个」 |
 | `bay_open` | 把一块面板开到眼前：某个目录页，或某份译文 | 与能力无关，定位用 |
+| `bay_progress` | 在状态栏登记 / 更新 / 结束一条任务进度 | 长任务让用户在别的页面也看得见 |
 
 ## 怎么接进来的
 
@@ -38,7 +39,7 @@ Bay --mcp-server        # 只跑 stdio JSON-RPC，不开窗口、不读设置、
 | --- | --- |
 | `initialize` | 回 `protocolVersion`（按对方报的回落，缺省 `2025-06-18`）、`capabilities.tools`、`serverInfo{name:"bay", version}` |
 | `ping` | 回空对象 |
-| `tools/list` | 三个工具的工具表 |
+| `tools/list` | 四个工具的工具表 |
 | `tools/call` | 转发给 GUI；成功/失败都落成 `content[0].text`，失败带 `isError: true` |
 | 其它（含 `server/discover`） | `-32601 method not found`——新版客户端开场会问这一下，不认就回落到 `initialize` |
 | 通知（没有 `id`） | 不回话 |
@@ -48,6 +49,7 @@ Bay --mcp-server        # 只跑 stdio JSON-RPC，不开窗口、不读设置、
 - `bay_translation`：`已写进面板：累计 12 段 · 提交 sub_1`——句柄（提交 id）和进度都在这一句里
 - `bay_point`：`hit 2`；一个都没圈到时是 `hit 0：那个目录这会儿没开着，先用 bay_open 打开它再指`
 - `bay_open`：`已打开（placed: here，新开一块）`，或 `已经开着（placed: here）`
+- `bay_progress`：`已更新状态栏进度`
 - 参数错、会话失效、这一轮已经结束、界面没回应：都是 `isError: true` 加一句原因
 
 回执里的句柄是**唯一**能到模型眼前的信息（工具结果只有这段文字），所以 id、`hit`、`placed`、`created` 都原样写在里面，不能被压成一句「已交给 Bay」。
@@ -108,6 +110,25 @@ Bay --mcp-server        # 只跑 stdio JSON-RPC，不开窗口、不读设置、
 
 `place` 只认 `here` / `beside`，其它值：`place 只认 here / beside：<给的值>`。
 
+## bay_progress
+
+在窗口底部的状态栏登记一条任务进度。**粒度由 Agent 自己决定**：同一个 `id` 连着报就是一条，不给 `id` 就是这一轮一条；报一条 `state: "done"` 或这一轮结束，它就从槽位里消失。状态栏只显示最近开始的那条，两条以上时尾部出现展开按钮，浮层列出全部运行中的任务。
+
+| 参数 | 必填 | 说明 |
+| --- | --- | --- |
+| `title` | 是 | 任务名，一句话（≤ 80 字） |
+| `id` | 否 | 任务标识；同一任务后续调用复用它。缺省用这一轮的 request id |
+| `detail` | 否 | 副文案：当前步骤、路径或计数（≤ 200 字） |
+| `done` | 否 | 已完成量；不给按 0 |
+| `total` | 否 | 总量；不给或 0 就画不定式条。`done > total` 时截到 `total` |
+| `state` | 否 | `running`（缺省）\| `done`；`done` 把这条从状态栏移除 |
+
+回执只有 `{ ok: true }`，界面不回报渲染结果——进度是给人看的，不是给 Agent 纠错用的。
+
+- 负数的 `done` / `total` 直接拒：`done 不能是负数` / `total 不能是负数`。
+- `state` 只认 `running` / `done`：`state 只有 running / done：<给的值>`。
+- 同一轮里 Agent 一旦用过这个工具，这一轮的被动工具行就不再兜底成任务（避免一条任务被画两遍）。
+
 ## 回执与自我纠错
 
 agent 不读界面布局（没有这种工具），它靠每次调用的回执知道发生了什么：
@@ -118,7 +139,7 @@ agent 不读界面布局（没有这种工具），它靠每次调用的回执�
 
 ## 权限
 
-三个工具都标了 `readOnlyHint: true`，正常不会触发权限请求。真发了（客户端按工具标题问）Bay 也认得出来：标题里带 `bay_translation` / `bay_point` / `bay_open` 就替用户放行，优先 `allow_always`，其次 `allow_once`，不弹卡——它们只往用户正在等的面板里投递数据。别家的工具照旧问用户。
+四个工具都标了 `readOnlyHint: true`，正常不会触发权限请求。真发了（客户端按工具标题问）Bay 也认得出来：标题里带 `bay_translation` / `bay_point` / `bay_open` / `bay_progress` 就替用户放行，优先 `allow_always`，其次 `allow_once`，不弹卡——它们只往用户正在等的面板里投递数据。别家的工具照旧问用户。
 
 ## 明确不做
 
@@ -126,7 +147,7 @@ agent 不读界面布局（没有这种工具），它靠每次调用的回执�
 - **不改选中**：`bay_point` 只是描边，`bay_open` 不改变选择；文件操作走 agent 自己的工具。
 - **不写文件**：保存是 agent 自己的事（它有脚本执行能力），Bay 只负责把眼睛带过去。
 - **不读布局**：没有「当前长什么样」的查询工具，只有回执。
-- **不报进度**：没有进度工具，段数由 `bay_translation` 的累加派生。
+- **进度只报不管**：`bay_progress` 只写状态栏，不读写文件、不改变任何任务的执行；Agent 不报时界面按工具行兜底成「这一轮在跑」。段数仍由 `bay_translation` 的累加派生。
 - **没有面板代号**：`sub_...` 是 Bay 铸造的内部身份，只用来在一条会话里指名一份译文，不构成对布局的认知。
 
 ## 手工调试
@@ -150,6 +171,6 @@ ls -l "$HOME/Library/Application Support/Bay/mcp.sock"
 
 ## 测试
 
-- `src/app/mcp.rs` 的单测覆盖工具表（三个、都只读）、参数规范化与上限、`place` 词汇表、一轮一次提交 id、定位回执按 call id 匹配、stdio 的 `initialize` / `tools/list` / 通知不回话。
+- `src/app/mcp.rs` 的单测覆盖工具表（四个、都只读）、参数规范化与上限、`place` 词汇表、一轮一次提交 id、进度参数截断与状态校验、定位回执按 call id 匹配、stdio 的 `initialize` / `tools/list` / 通知不回话。
 - `src/app/agent.rs` 的单测覆盖自家工具的权限放行（别的工具不掺和）。
 - 交互层（面板怎么出现、什么时候出现）在 `ui/test/` 与原型里：见 [docs/prototype/bay-agent-panel-prototype.html](prototype/bay-agent-panel-prototype.html)。

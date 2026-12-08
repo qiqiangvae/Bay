@@ -1,5 +1,6 @@
 import { ipc } from './ipc';
 import * as log from './log';
+import { dropTask, patchTask, upsertTask } from './tasks';
 import { LOCALE_PREFS, resolveLocale, setLocale, t, uiLang, type LocalePref } from './i18n';
 import * as L from './layout';
 import { accentVars, cleanAccent } from './accent';
@@ -1539,6 +1540,19 @@ export function startSearch(pageId: string, query: string, expanded: boolean): v
   view.anchor = undefined;
   view.scroll = 0;
   hooks.listingChanged(pageId);
+  upsertTask({
+    id: `search:${requestId}`,
+    source: 'search',
+    icon: 'search',
+    title: t('搜索 “{query}”', { query: trimmed }),
+    sub: t('正在遍历目录'),
+    done: 0,
+    total: 0,
+    unit: 'hits',
+    startedAt: Date.now(),
+    pageId,
+    cancel: () => void ipc.cancelListing(requestId).catch(() => {}),
+  });
   void ipc
     .search(page.path, trimmed, store.showHidden, store.alwaysShowHidden, searchRules(expanded), requestId)
     .catch((err) => {
@@ -1546,6 +1560,7 @@ export function startSearch(pageId: string, query: string, expanded: boolean): v
       if (!state || state.req !== requestId) return;
       state.running = false;
       state.error = toFsError(err, page.path);
+      dropTask(`search:${requestId}`);
       hooks.listingChanged(pageId);
     });
 }
@@ -1554,6 +1569,7 @@ export function applySearchChunk(pageId: string, requestId: string, entries: Ent
   const state = viewOf(pageId).search;
   if (!state || state.req !== requestId) return;
   state.results.push(...entries);
+  patchTask(`search:${requestId}`, { done: state.results.length });
   hooks.listingChanged(pageId);
 }
 
@@ -1570,6 +1586,7 @@ export function applySearchEnd(
   state.skipped = skipped;
   state.skippedCount = skippedCount;
   state.error = error;
+  dropTask(`search:${requestId}`);
   hooks.listingChanged(pageId);
 }
 
@@ -1579,6 +1596,7 @@ export function exitSearch(pageId: string): void {
   const state = view.search;
   if (!state) return;
   if (state.running) void ipc.cancelListing(state.req).catch(() => {});
+  dropTask(`search:${state.req}`);
   view.search = undefined;
   view.sel.clear();
   view.anchor = undefined;

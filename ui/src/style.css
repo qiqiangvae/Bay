@@ -1347,11 +1347,22 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .status .identity { display: flex; align-items: center; gap: 5px; color: var(--text); opacity: 0.8; font-weight: 500; }
 .status .identity .g { width: 12px; height: 12px; color: var(--dim); }
 .status .right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
-.status .op { display: flex; align-items: center; gap: 6px; color: var(--text); }
+.status .op { display: flex; align-items: center; gap: 6px; color: var(--text); min-width: 0; }
+/* 槽位主体：能跳过去时悬停给底，跳不了就只当读数。 */
+.status .opmain { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 1px 4px; margin: -1px -4px; border-radius: 4px; cursor: default; }
+.status .opmain:not(.still):hover { background: var(--hover); }
+.status .optx { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 190px; }
+.status .opnum { font-size: 10.5px; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.status .op .g { width: 13px; height: 13px; color: var(--dim); }
 .status .opbar { width: 90px; height: 4px; border-radius: 2px; background: var(--chip); overflow: hidden; }
 .status .opbar i { display: block; height: 100%; background: var(--accent); }
 /* 压缩没有总数：条子只表示「在跑」，一直涨的「已写入」才表示「没卡死」。 */
 .status .opbar.indet i { width: 34%; animation: op-slide 1.15s ease-in-out infinite; }
+/* 展开按钮：⌃ + 任务数，做成小胶囊；只有两条以上才出现。 */
+.status .opmore { height: 16px; flex: none; padding: 0 4px; display: inline-flex; align-items: center; gap: 1px; border: 0; border-radius: 4px; background: var(--chip); color: var(--dim); cursor: default; }
+.status .opmore:hover, .status .opmore.on { background: var(--hover); color: var(--text); }
+.status .opmore .g { width: 11px; height: 11px; }
+.status .opmore b { font: 600 9.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: inherit; }
 @keyframes op-slide { from { transform: translateX(-110%); } to { transform: translateX(310%); } }
 @media (prefers-reduced-motion: reduce) { .spin, .status .opbar.indet i { animation: none; } .status .opbar.indet i { width: 100%; opacity: 0.45; } }
 /* 浮层的入场位移 / 缩放与出场收势在减弱动态时全部去掉，只剩极短的一次淡入淡出。 */
@@ -1359,6 +1370,34 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
   .overlay, .palette, .pal, .card, .menu, .keypop, .drawer, .toast, .rtip, .fontpop { animation: none !important; }
   .overlay, .palette, .pal, .card, .menu, .keypop, .drawer, .toast, .rtip, .slash { transition-duration: 1ms !important; }
 }
+
+/* 状态栏上方的任务浮层：列出全部运行中的任务，向上弹、右端对齐。 */
+.tasks { position: absolute; right: 8px; bottom: 22px; width: 368px; max-height: calc(100% - 90px); background: var(--float); border: 0.5px solid var(--rim); border-radius: 10px; box-shadow: var(--sh-pop); padding: 5px; z-index: 40; animation: taskpop-in 0.13s ease-out; }
+.tasks[hidden] { display: none; }
+/* 收起上下栏时状态栏没了，浮层也没有可锚的地方：一起收。 */
+.win.nochrome .tasks { display: none; }
+@keyframes taskpop-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .tasks { animation: none; } }
+.tasks::after { content: ''; position: absolute; right: 11px; bottom: -5px; width: 9px; height: 9px; background: var(--float); border-right: 0.5px solid var(--rim); border-bottom: 0.5px solid var(--rim); transform: rotate(45deg); border-bottom-right-radius: 2px; }
+.tasks .thead { display: flex; align-items: center; gap: 6px; padding: 5px 8px 6px; font-size: 10.5px; color: var(--dim); }
+.tasks .thead .tcount { margin-left: auto; font-variant-numeric: tabular-nums; }
+.tasks .tlist { max-height: 300px; overflow: auto; }
+.tasks .task { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto 18px; grid-template-areas: 'icon meta num x' 'icon bar bar bar'; gap: 3px 8px; padding: 7px 8px; border-radius: 7px; cursor: default; min-width: 0; }
+.tasks .task:hover { background: var(--hover); }
+.tasks .ticon { grid-area: icon; color: var(--dim); padding-top: 1px; }
+.tasks .ticon .g { width: 15px; height: 15px; }
+.tasks .tmeta { grid-area: meta; min-width: 0; }
+.tasks .t1 { font-size: 12px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tasks .t2 { font-size: 10.5px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+.tasks .tnum { grid-area: num; font-size: 10.5px; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; padding-top: 1px; }
+.tasks .tx { grid-area: x; width: 18px; height: 18px; border: 0; border-radius: 4px; background: transparent; color: var(--dim); font-size: 13px; line-height: 1; display: grid; place-items: center; cursor: default; }
+.tasks .tx:hover { background: var(--danger-soft); color: var(--danger); }
+.tasks .tx-space { grid-area: x; }
+.tasks .tbar { grid-area: bar; height: 4px; border-radius: 2px; background: var(--chip); overflow: hidden; margin-top: 3px; }
+.tasks .tbar i { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
+.tasks .tbar.indet i { width: 34%; animation: op-slide 1.15s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .tasks .tbar.indet i { animation: none; width: 100%; opacity: 0.45; } }
+
 .status .opcancel { border: 0; background: transparent; color: var(--dim); font-size: 11px; padding: 0 2px; cursor: default; }
 .status .opcancel:hover { color: var(--text); }
 /* 收起上下栏：两栏一起让位，面板区吃满窗口 */

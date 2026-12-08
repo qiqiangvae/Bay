@@ -8,11 +8,10 @@ import * as L from './layout';
 import { NEW_GROUP_MODE_LABEL, hooks, isDark, store, viewOf, ws, type StagedRef } from './state';
 import { hideTipIfStale } from './tip';
 import { hostsStatusLine } from './hosts';
+import { taskSlotHTML } from './tasks';
 import { toolboxDirty, toolboxOpen } from './toolbox';
 import type { Page, VolumeInfo } from './types';
 import { COLOR_HEX, groupColor, groupCount, groupIndexOf, groupOrder, paneCount, shellPageName } from './workspace';
-
-export type RunningOp = { opId: string; label: string; done: number; total: number; scanning: boolean };
 
 /** 工作区少（≤ 这个数）时色点并进标题行、不占独立行；再多才排成一行跑马灯。 */
 const INLINE_DOTS_MAX = 4;
@@ -400,24 +399,12 @@ export function capacityFor(path: string): number | null {
   return best ? best.available : null;
 }
 
-/** 状态栏里的那一段操作进度。压缩没有总数（工具不报逐文件进度），给不定式条 + 已写入字节：
- *  条子只说明「在跑」，一直在涨的数字才说明「没卡死」。解压有成员总数，照旧给百分比。 */
-export function opStatusHTML(running: RunningOp): string {
-  const percent = running.total > 0 ? Math.min(100, Math.round((running.done / running.total) * 100)) : 0;
-  const indeterminate = !running.scanning && running.total === 0;
-  const text = running.scanning
-    ? t('扫描中')
-    : indeterminate
-      ? t('已写入 {bytes}', { bytes: fmtBytes(running.done) })
-      : `${percent}%`;
-  const bar = indeterminate
-    ? '<span class="opbar indet"><i></i></span>'
-    : `<span class="opbar"><i style="width:${running.scanning ? 8 : percent}%"></i></span>`;
-  return `<span class="op"><span>${esc(running.label)} ${text}</span>${bar}
-        <button class="opcancel" data-op-cancel="${running.opId}" title="${esc(t('取消操作'))}">${esc(t('取消'))}</button></span>`;
+/** 状态栏右端：任务槽位在最前，后面才是工作区 / 面板数 / 容量。 */
+function rightHTML(inner: string): string {
+  return `<span class="right">${taskSlotHTML()}${inner}</span>`;
 }
 
-export function renderStatus(running: RunningOp | null, handing: string | null = null): void {
+export function renderStatus(handing: string | null = null): void {
   const el = document.getElementById('status');
   const w = ws();
   if (!el || !w) return;
@@ -440,20 +427,20 @@ export function renderStatus(running: RunningOp | null, handing: string | null =
     el.innerHTML =
       `<span class="identity">${pageIcon(page)}${esc(shellPageName(page))}</span>` +
       `<span class="ed-line"${tone ? ` data-tone="${tone}"` : ''}>${esc(hooks.editorLine(page.id))}</span>` +
-      `<span class="right"><span>${esc(w.name)}</span><span>${paneText}</span></span>`;
+      rightHTML(`<span>${esc(w.name)}</span><span>${paneText}</span>`);
     return;
   }
   if (page.kind === 'hosts') {
     el.innerHTML =
       `<span class="identity">${pageIcon(page)}${esc(shellPageName(page))}</span>` +
       `<span class="ed-line">${esc(hostsStatusLine())}</span>` +
-      `<span class="right"><span>${esc(w.name)}</span><span>${paneText}</span></span>`;
+      rightHTML(`<span>${esc(w.name)}</span><span>${paneText}</span>`);
     return;
   }
   if (page.kind !== 'dir') {
     // 非目录页没有路径、项数与容量，只留身份与工作区信息。
-    const right = `<span>${esc(w.name)}</span><span>${paneText}</span>`;
-    el.innerHTML = `<span class="identity">${pageIcon(page)}${esc(shellPageName(page))}</span><span class="right">${right}</span>`;
+    el.innerHTML = `<span class="identity">${pageIcon(page)}${esc(shellPageName(page))}</span>` +
+      rightHTML(`<span>${esc(w.name)}</span><span>${paneText}</span>`);
     return;
   }
   const view = viewOf(page.id);
@@ -465,7 +452,7 @@ export function renderStatus(running: RunningOp | null, handing: string | null =
     const skipped = state.skippedCount ? t(' · 已跳过 {n} 个目录', { n: state.skippedCount }) : '';
     el.innerHTML = `<span class="path">${esc(state.query)}</span>
       <span>${lead}${skipped}</span>
-      <span class="right"><span>${esc(w.name)}</span></span>`;
+      ${rightHTML(`<span>${esc(w.name)}</span>`)}`;
     return;
   }
   const count = view.filtered.length;
@@ -476,9 +463,7 @@ export function renderStatus(running: RunningOp | null, handing: string | null =
     `<span>${paneText}${capacity === null ? '' : t(' · 可用 {bytes}', { bytes: fmtBytes(capacity) })}</span>`,
   ].join('');
 
-  const opHTML = running ? opStatusHTML(running) : '';
-
   el.innerHTML = `<span class="path">${esc(pretty(page.path, store.home))}</span>
     <span>${t('{n} 项', { n: count })}${selected ? t(' · 已选 {n} 项', { n: selected }) : ''}${handing ? ` · ${esc(handing)}` : ''}</span>
-    <span class="right">${opHTML}${right}</span>`;
+    ${rightHTML(right)}`;
 }

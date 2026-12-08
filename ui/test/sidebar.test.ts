@@ -549,25 +549,6 @@ describe('Agent 回完的提醒点', () => {
   });
 });
 
-describe('状态栏里的操作进度', () => {
-  it('压缩没有总数：不定式条 + 已写入字节', () => {
-    const html = sidebar.opStatusHTML({ opId: 'op', label: '压缩', done: 1.25 * 1024 ** 3, total: 0, scanning: false });
-    expect(html).toContain('压缩 已写入 1.3 GB');
-    expect(html).toContain('opbar indet');
-  });
-
-  it('解压有总数：给百分比，不给不定式条', () => {
-    const html = sidebar.opStatusHTML({ opId: 'op', label: '解压', done: 21, total: 50, scanning: false });
-    expect(html).toContain('解压 42%');
-    expect(html).not.toContain('indet');
-  });
-
-  it('还在数成员的时候说「扫描中」', () => {
-    const html = sidebar.opStatusHTML({ opId: 'op', label: '解压', done: 0, total: 0, scanning: true });
-    expect(html).toContain('扫描中');
-  });
-});
-
 describe('侧栏里的固定文件（固定住的编辑页）', () => {
   it('关着也占一行：文件图标 + 文件名 + 图钉，名字不靠点开猜', () => {
     state.store.workspaces = [state.defaultWorkspaces()[0]];

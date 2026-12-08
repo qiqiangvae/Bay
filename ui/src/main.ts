@@ -15,6 +15,7 @@ import {
   type AgentPermission,
   type AgentPoint,
   type AgentOpen,
+  type AgentTaskEvent,
   type AgentTranslation,
   type AgentUpdate,
   type FileDrop,
@@ -120,7 +121,8 @@ import {
   SCRATCH_TYPES,
 } from './scratch';
 import { canEditText, isMarkdownName, opensInEditor } from './textfile';
-import { renderSidebar, renderStage, renderStatus, type RunningOp } from './sidebar';
+import { dropTask, patchTask, setTaskListener, setTaskPopOpen, taskList, taskOf, taskPopOpen, taskPopHTML, upsertTask } from './tasks';
+import { renderSidebar, renderStage, renderStatus } from './sidebar';
 import { showEditorKeys } from './edkeys';
 import { windowKeyInEditor } from './edpolicy';
 import { handleUpdateAction, isFreshUpdate, onUpdateEnd, onUpdateProgress, releaseNotes } from './update';
@@ -508,7 +510,6 @@ function chosenApp(kind: ExternalAppKind): ExternalApp | null {
   return activeApp(kind, kind === 'terminal' ? store.terminalApp : store.editorApp);
 }
 
-let running: RunningOp | null = null;
 /** 列表里正打着「进行中」的那一条（后端报回来的落点）。 */
 let busyPath: string | null = null;
 /** 拖列宽松手后浏览器补的 click 不算点表头排序。 */
@@ -517,7 +518,8 @@ let suppressHeadClick = false;
 function renderStatusBar(): void {
   // 只有工具栏真被重拼（宿主没了）才收气泡：内容没变时 paintToolbar 不动 DOM。
   hideTipIfStale();
-  renderStatus(running, handOff?.label ?? dragHint ?? null);
+  renderStatus(handOff?.label ?? dragHint ?? null);
+  paintTaskPop();
   syncInspector();
   // 工具栏按钮的可用性跟着焦点面板与选中项走，选择/焦点变化都会落到这里。
   // 搬运目标与右键菜单同源：只算当前面板区里的目录面板；默认目标优先上次焦点。
@@ -528,6 +530,28 @@ function renderStatusBar(): void {
   const target = targets.find((t) => t.pageId === preferred) ?? targets[0] ?? null;
   paintToolbar(targets, target?.pageId ?? null);
   syncNativeMenu();
+}
+
+/** 浮层：任务两条以上、用户展开时才画；掉回一条时自动收起。 */
+function paintTaskPop(): void {
+  const el = document.getElementById('tasks');
+  if (!el) return;
+  const open = taskPopOpen();
+  el.hidden = !open;
+  if (!open) return;
+  // 进度每 100ms 来一条，列表会被重画：把滚动位置带过去，别让人正翻着就跳回顶部。
+  const scroll = el.querySelector<HTMLElement>('.tlist')?.scrollTop ?? 0;
+  el.innerHTML = taskPopHTML();
+  const list = el.querySelector<HTMLElement>('.tlist');
+  if (list) list.scrollTop = scroll;
+}
+
+/** 点任务条目：跳到发起它的面板（Agent 任务就是那张卡片所在的面板）。 */
+function jumpToTask(id: string): void {
+  const task = taskOf(id);
+  if (!task?.pageId) return;
+  setTaskPopOpen(false);
+  revealSession(task.pageId);
 }
 
 /**
@@ -2204,11 +2228,8 @@ async function startOp(op: OpRequest, meta: OpMeta): Promise<void> {
   try {
     const { opId } = await ipc.fsOp(op);
     opMeta.set(opId, meta);
-    // 进度可能先于回包到达，补上操作名。
-    if (running && running.opId === opId) {
-      running.label = meta.label;
-      renderStatusBar();
-    }
+    // 进度可能先于回包到达，补上操作名与图标。
+    if (taskOf(opTaskId(opId))) patchTask(opTaskId(opId), { title: meta.label, icon: opIcon(meta.op.kind) });
     const early = earlyDone.get(opId);
     if (early) {
       earlyDone.delete(opId);
@@ -2930,15 +2951,44 @@ function startRename(pageId: string, key: string): void {
 
 /* ============================== 操作事件 ============================== */
 
+const opTaskId = (opId: string): string => `op:${opId}`;
+
+function opIcon(kind: OpRequest['kind'] | undefined): keyof typeof I {
+  switch (kind) {
+    case 'move':
+      return 'transfer';
+    case 'rename':
+      return 'pencil';
+    case 'trash':
+      return 'trash';
+    case 'compress':
+      return 'compress';
+    case 'extract':
+      return 'extract';
+    case 'mkdir':
+    case 'makeFile':
+      return 'folder';
+    default:
+      return 'copy';
+  }
+}
+
 function onOpProgress(progress: OpProgress): void {
   const meta = opMeta.get(progress.opId);
-  running = {
-    opId: progress.opId,
-    label: meta?.label ?? t('操作'),
+  const current = taskOf(opTaskId(progress.opId));
+  upsertTask({
+    id: opTaskId(progress.opId),
+    source: 'op',
+    icon: opIcon(meta?.op.kind),
+    title: meta?.label ?? current?.title ?? t('操作'),
+    sub: meta?.destDir ? t('到 {path}', { path: pretty(meta.destDir, store.home) }) : t('文件操作'),
     done: progress.done,
     total: progress.total,
+    unit: 'bytes',
     scanning: progress.phase === 'scan',
-  };
+    startedAt: Date.now(),
+    cancel: () => void ipc.opCancel(progress.opId).catch(() => {}),
+  });
   // 正在写的那一条也打上标识：zip / 解压目录是边写边进列表的，不然它看起来已经做完了。
   // 每 100ms 会来一条进度，只在落点换了的时候重画行。
   if (progress.target && meta && busyPath !== progress.target) {
@@ -2968,14 +3018,14 @@ async function pumpConflicts(): Promise<void> {
 }
 
 function onOpConflict(conflict: OpConflict): void {
-  if (running && running.opId === conflict.opId) running.scanning = false;
+  patchTask(opTaskId(conflict.opId), { scanning: false });
   renderStatusBar();
   conflictQueue.push(conflict);
   void pumpConflicts();
 }
 
 function onOpDone(done: OpDone): void {
-  if (running?.opId === done.opId) running = null;
+  dropTask(opTaskId(done.opId));
   // 写完了（或半截已被删掉）：那一行回到正常长相。
   if (busyPath) {
     markBusy(busyPath, null);
@@ -3806,10 +3856,60 @@ function reconnectAgent(pageId: string): void {
   void ensureAgent(page);
 }
 
+/** 这一轮已经由 Agent 自己通过 bay_progress 报过进度：被动兜底那条不再画。 */
+const suppressedTurns = new Set<string>();
+
+/** Agent 自己上报的进度：粒度由它定，Bay 只负责画；它说 done 或这一轮结束就清掉。 */
+function onAgentTask(payload: AgentTaskEvent): void {
+  suppressedTurns.add(payload.requestId);
+  const path = `agent-report:${payload.requestId}:${payload.taskId}`;
+  if (payload.state === 'done') {
+    dropTask(path);
+    return;
+  }
+  const pageId = pageIdOfCard(payload.requestId);
+  const page = pageId ? pageOf(pageId) : undefined;
+  const command = page ? pageAgent(page) : '';
+  upsertTask({
+    id: path,
+    source: 'agent',
+    icon: 'spark',
+    title: payload.title,
+    sub: payload.detail || t('Agent 任务'),
+    done: payload.done,
+    total: payload.total,
+    unit: 'none',
+    startedAt: Date.now(),
+    pageId,
+    cancel: command ? () => void stopTurn(command) : undefined,
+  });
+}
+
 /** agent 的流式更新落到卡片上；一轮结束就喂这条命令的下一条。 */
 function onAgentUpdate(payload: AgentUpdate): void {
   touchAgent(payload.agent);
   const pageId = applyUpdate(payload);
+  if (payload.kind === 'tool' && payload.tool && !suppressedTurns.has(payload.requestId)) {
+    // 被动兜底：一轮一条，标题取用户那句话，副标题跟着当前工具走。
+    // Agent 自己用 bay_progress 上报时（suppressedTurns），这条就不出现。
+    if (payload.tool.status === 'in_progress' || payload.tool.status === 'pending') {
+      const card = cardOf(payload.requestId);
+      const prompt = card?.prompt.trim().split('\n')[0] ?? '';
+      upsertTask({
+        id: `agent:${payload.agent}:${payload.requestId}`,
+        source: 'agent',
+        icon: 'spark',
+        title: prompt || (card?.kind === 'translate' ? t('Agent 翻译') : t('Agent 任务')),
+        sub: payload.tool.title || payload.tool.path || t('正在执行工具'),
+        done: 0,
+        total: 0,
+        unit: 'none',
+        startedAt: Date.now(),
+        pageId: pageId ?? pageIdOfCard(payload.requestId),
+        cancel: () => void stopTurn(payload.agent),
+      });
+    }
+  }
   if (payload.kind === 'chunk' || payload.kind === 'tool') {
     // 流式只换这一张卡片：整块重画会把往上翻的位置和选中的字一起弄丢。
     patchCard(payload.requestId);
@@ -3817,6 +3917,12 @@ function onAgentUpdate(payload: AgentUpdate): void {
     paintChat(pageId);
   }
   if (payload.kind === 'done' || payload.kind === 'error') {
+    dropTask(`agent:${payload.agent}:${payload.requestId}`);
+    const reportPrefix = `agent-report:${payload.requestId}:`;
+    for (const task of taskList()) {
+      if (task.id.startsWith(reportPrefix)) dropTask(task.id);
+    }
+    suppressedTurns.delete(payload.requestId);
     endTurn(payload.agent, payload.requestId);
     if (payload.kind === 'done' && payload.stopReason !== 'cancelled') rememberTranslation(payload.requestId);
     // 一轮收尾：正文兜底也能凑出一份成品（`bay_result` 送到了就用它，见承诺）。
@@ -6578,6 +6684,8 @@ function wireFileDrop(): void {
 }
 
 function wireUiEvents(): void {
+  // 任务登记表变了就重画状态栏（通知在同一帧内合并）。
+  setTaskListener(renderStatusBar);
 
   // 编辑浮层改了工具栏布局：真实工具栏按新的组序 / 组内序重画一次。
   document.addEventListener('bay:toolbar-layout', () => renderStatusBar());
@@ -6607,6 +6715,8 @@ function wireUiEvents(): void {
 
   document.addEventListener('click', (event) => {
     const target = event.target as HTMLElement;
+    // 任务浮层是瞬态卡片：点外面任何地方先收起，但不吞掉这次点击。
+    if (taskPopOpen() && !target.closest('#tasks') && !target.closest('#status')) setTaskPopOpen(false);
     // 编辑浮层有自己的拖拽与点击语义，别让窗口级的分发（工具栏动作、面板焦点等）接过去。
     if (target.closest('#tbedit')) return;
 
@@ -7115,6 +7225,23 @@ function wireUiEvents(): void {
       return;
     }
 
+    // 状态栏任务槽位与浮层：展开 / 取消 / 跳到发起它的面板。
+    const taskMore = target.closest<HTMLElement>('[data-task-more]');
+    if (taskMore) {
+      setTaskPopOpen(!taskPopOpen());
+      return;
+    }
+    const taskCancel = target.closest<HTMLElement>('[data-task-cancel]');
+    if (taskCancel) {
+      taskOf(taskCancel.dataset.taskCancel ?? '')?.cancel?.();
+      return;
+    }
+    const taskJump = target.closest<HTMLElement>('[data-task-jump]');
+    if (taskJump) {
+      jumpToTask(taskJump.dataset.taskJump ?? '');
+      return;
+    }
+
     // 空目录的空态：点按钮就是新建文件夹（和 ⌘⇧N 同一件事）。
     // 过滤没命中时的入口：拿过滤词去递归搜索。
     const searchStart = target.closest<HTMLElement>('[data-search-start]');
@@ -7559,7 +7686,7 @@ function scheduleStreamRepaint(pageId: string): void {
   statusRaf = true;
   requestAnimationFrame(() => {
     statusRaf = false;
-    renderStatus(running, handOff?.label ?? dragHint ?? null);
+    renderStatus(handOff?.label ?? dragHint ?? null);
   });
 }
 
@@ -7679,6 +7806,12 @@ function onKeyDown(event: KeyboardEvent): void {
       event.preventDefault();
       closePalette();
     }
+    return;
+  }
+  // 任务浮层：Esc 收起，跟页面里的其它瞬态浮层同一套。
+  if (event.key === 'Escape' && taskPopOpen()) {
+    event.preventDefault();
+    setTaskPopOpen(false);
     return;
   }
   const target = event.target as HTMLElement;
@@ -8239,6 +8372,7 @@ async function boot(): Promise<void> {
   void refreshAgentProbes(agentCommandsInUse()).then(() => renderAll());
   // 恢复出来的布局里如果有 Agent 面板：直接把各自的 agent 拉起来，模型 / 推理强度才有的选。
   await events.agentUpdate((payload) => onAgentUpdate(payload)).catch(() => {});
+  await events.agentTask((payload) => onAgentTask(payload)).catch(() => {});
   await events.agentHistory((payload) => onAgentHistory(payload)).catch(() => {});
   await events.agentPermission((payload) => onAgentPermission(payload)).catch(() => {});
   await events.agentTranslation((payload) => onAgentTranslation(payload)).catch(() => {});
