@@ -130,18 +130,17 @@ export function makeEditorPage(path: string, mode: EditorMode, pinned = false): 
 }
 
 /**
- * 开便签：全应用一张由调用方保证（跨工作区先切过去）；这里只管本工作区——
- * 有就聚焦，没有就开一块：焦点是目录页就右侧分一条，其余页再分一块（与打开编辑页同一条路）。
+ * 工具页（便签 / Hosts）落到当前面板区：全应用一张由调用方保证（跨工作区先切过去），这里只管本工作区。
+ * 已在当前面板区就聚焦；在别的面板区就整页搬过来——先摘掉旧那块面板（旧区空了整区收掉），
+ * 再按「没有时」的路径在当前面板区右侧分一块。搬的是同一个页面对象，正文与状态都跟着走。
  */
-export function openScratch(ws: Workspace, type: ScratchType, mode: EditorMode): { page: Page; created: boolean } {
-  const existing = ws.pages.find((page) => page.kind === 'scratch');
-  const index = existing ? groupIndexOf(ws, existing.id) : -1;
-  if (existing && index >= 0) {
-    activateGroup(ws, index, existing.id);
-    return { page: existing, created: false };
+function presentToolPage(ws: Workspace, page: Page): void {
+  const existing = groupIndexOf(ws, page.id);
+  if (existing === ws.activeGroup) {
+    activateGroup(ws, existing, page.id);
+    return;
   }
-  const page = existing ?? makeScratchPage(type, mode);
-  if (!existing) ws.pages.push(page);
+  if (existing >= 0) takePane(ws, page.id);
   const current = focusedPage(ws);
   const group = ws.groups[ws.activeGroup];
   if (current && current.kind === 'dir') {
@@ -150,30 +149,23 @@ export function openScratch(ws: Workspace, type: ScratchType, mode: EditorMode):
     splitIntoGroup(ws, group, page);
   }
   setFocus(ws, page.id);
+}
+
+/** 开便签：全应用一张，打开总落在当前面板区（规则见 presentToolPage）。 */
+export function openScratch(ws: Workspace, type: ScratchType, mode: EditorMode): { page: Page; created: boolean } {
+  const existing = ws.pages.find((page) => page.kind === 'scratch');
+  const page = existing ?? makeScratchPage(type, mode);
+  if (!existing) ws.pages.push(page);
+  presentToolPage(ws, page);
   return { page, created: !existing };
 }
 
-/**
- * 开 Hosts：全应用一张，由调用方保证跨工作区先切过去；这里只管本工作区——
- * 有就聚焦，没有就开一块，和便签同一条路。
- */
+/** 开 Hosts：全应用一张，打开总落在当前面板区，和便签同一条路。 */
 export function openHosts(ws: Workspace): { page: Page; created: boolean } {
   const existing = ws.pages.find((page) => page.kind === 'hosts');
-  const index = existing ? groupIndexOf(ws, existing.id) : -1;
-  if (existing && index >= 0) {
-    activateGroup(ws, index, existing.id);
-    return { page: existing, created: false };
-  }
   const page = existing ?? makeHostsPage();
   if (!existing) ws.pages.push(page);
-  const current = focusedPage(ws);
-  const group = ws.groups[ws.activeGroup];
-  if (current && current.kind === 'dir') {
-    group.node = L.balance(L.splitAt(group.node, current.id, 'row', page.id));
-  } else {
-    splitIntoGroup(ws, group, page);
-  }
-  setFocus(ws, page.id);
+  presentToolPage(ws, page);
   return { page, created: !existing };
 }
 
