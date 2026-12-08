@@ -335,6 +335,17 @@ describe('标签菜单', () => {
     expect(text).not.toContain('取消固定');
   });
 
+  it('未固定的普通标签：多一项「固定到侧边栏」，排在关闭标签之前', () => {
+    const text = labels(tabMenu(ctx({ open: true })));
+    expect(text).toContain('固定到侧边栏');
+    expect(text.indexOf('固定到侧边栏')).toBeLessThan(text.indexOf('关闭标签'));
+  });
+
+  it('未固定的编辑页标签也能固定（固定成它自己的编辑器）', () => {
+    const file = page({ kind: 'editor', path: '/Users/ada/todo.md' });
+    expect(labels(tabMenu(ctx({ page: file })))).toContain('固定到侧边栏');
+  });
+
   it('打开的固定标签：切换 + 重命名 + 取消固定 + 关闭标签', () => {
     const text = labels(tabMenu(ctx({ open: true, page: page({ pinned: true, pinPath: '/Users/ada/Desktop' }) })));
     expect(text).toContain('切换到这个标签');
