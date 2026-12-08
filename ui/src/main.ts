@@ -8411,7 +8411,6 @@ async function boot(): Promise<void> {
       id: 'scratch',
       icon: () => I.sticky,
       name: () => t('便签'),
-      hint: () => t('临时文本纸'),
       keyHint: '⌥⌘N',
       open: () => void openScratchPage(),
     },
@@ -8419,7 +8418,6 @@ async function boot(): Promise<void> {
       id: 'hosts',
       icon: () => I.hosts,
       name: () => 'Hosts',
-      hint: () => t('本地域名映射'),
       badge: hostsBadge,
       dirty: hostsPending,
       open: () => void openHostsPage(),
@@ -8428,7 +8426,6 @@ async function boot(): Promise<void> {
       id: 'shell',
       icon: () => I.terminal,
       name: () => 'Shell',
-      hint: () => t('zsh · bash · fish 启动文件'),
       open: () => void openShellPage(),
     },
   ]);
