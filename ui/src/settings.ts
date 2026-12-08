@@ -2066,7 +2066,7 @@ export function setAgentCommand(value: string): void {
   scheduleSave();
 }
 
-/** 数据位置：在 Finder 中显示数据目录（偏好、布局、访问记录三份文件都在里面）。 */
+/** 数据位置：在 Finder 中显示数据目录（prefs / hosts / notes / agent / drafts 都在这一层下）。 */
 export function revealStateFile(): void {
   if (appInfo.dataPath) void ipc.reveal(appInfo.dataPath).catch(() => {});
 }

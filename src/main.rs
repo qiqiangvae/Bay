@@ -346,11 +346,13 @@ fn main() {
     tauri::Builder::default()
         .setup(|app| {
             let state = AppState::new(app.handle().clone());
-            let data_dir = state.data_dir();
-            crate::core::log::init(&data_dir);
+            // 旧版本的平铺数据搬进 data/ 子目录；要在任何读写之前做。
+            let moved = app::state::migrate_legacy(&state.home);
+            let root_dir = state.root_dir();
+            crate::core::log::init(&root_dir);
             let os = crate::core::log::os_version();
             let lang = platform::locale::preferred_language();
-            let data = crate::core::log::redact_path(&data_dir.to_string_lossy());
+            let data = crate::core::log::redact_path(&state.data_dir().to_string_lossy());
             crate::core::log::info(
                 "app.boot",
                 "启动",
@@ -362,9 +364,12 @@ fn main() {
                     ("data", &data),
                 ],
             );
+            if moved > 0 {
+                crate::core::log::info("app.boot.migrate", "旧数据已迁入 data/", &[("moved", &moved.to_string())]);
+            }
             app.manage(state);
             // 崩溃草稿只在最近一周内有恢复价值，启动时顺手清一次；清不掉也不影响启动。
-            let drafts = app.state::<AppState>().data_dir().join("drafts");
+            let drafts = app.state::<AppState>().drafts_dir();
             let pruned = crate::core::draft::prune(&drafts, Duration::from_secs(7 * 24 * 3600));
             crate::core::log::info("app.boot.data", "清理过期草稿", &[("removed", &pruned.to_string())]);
             // 废纸篓的自动清理：开关在 state.json 里，关着时这条线程什么都不做。

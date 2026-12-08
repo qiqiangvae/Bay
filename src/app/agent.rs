@@ -205,7 +205,7 @@ pub struct AgentState {
 
 impl Default for AgentState {
     fn default() -> Self {
-        let dir = home_dir().join("Library/Application Support/Bay");
+        let dir = crate::app::state::data_root(&home_dir()).join("agent");
         Self {
             procs: Mutex::new(HashMap::new()),
             path: Mutex::new(None),

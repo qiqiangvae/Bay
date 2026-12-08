@@ -12,7 +12,7 @@ Bay 从 Finder / Dock 启动时 stderr 没有去处，现在排查线上问题�
 
 ## 日志文件
 
-- 位置：`~/Library/Application Support/Bay/logs/bay.log`（设置页「数据位置」能到这一层，`logs/` 在其下）。
+- 位置：`~/Library/Application Support/Bay/logs/bay.log`（与数据目录 `data/` 同级，设置页「数据位置」打开的是 `data/`，不包含日志）。
 - 轮转：单文件超过 1 MB 时改名为 `bay.log.1`（只保留这一份），再从空文件写。
 - 格式：`2026-12-04 12:03:11.234 inf tag key=value key=value`，一行一条，`value` 里没有空格（路径走下面的缩写规则），行内不换行。
 - 级别：
