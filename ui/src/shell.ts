@@ -331,8 +331,14 @@ type Row = {
 
 type Block =
   | { kind: 'blank'; start: number; end: number }
-  | { kind: 'comment'; start: number; end: number }
-  | { kind: 'list'; type: 'alias' | 'env' | 'path'; start: number; end: number; rows: { line: number; row: Row }[] }
+  | { kind: 'comment'; start: number; end: number; rows: number[] }
+  | {
+      kind: 'list';
+      type: 'alias' | 'env' | 'path';
+      start: number;
+      end: number;
+      rows: { line: number; row: Row; desc?: number }[];
+    }
   | { kind: 'code' | 'func'; start: number; end: number; name?: string };
 
 const entryTypes = new Set<RowType>(['alias', 'env', 'path']);
@@ -592,6 +598,61 @@ function compoundEnd(sid: string, lines: string[], index: number): number | null
   return lines.length - 1;
 }
 
+/** 连续注释成组：中间夹的空行不渲染，但行号仍按原文；遇到非注释 / 非空行就结束。 */
+function commentRun(sid: string, lines: string[], start: number): { rows: number[]; end: number } {
+  const rows: number[] = [];
+  let end = start;
+  let index = start;
+  while (index < lines.length) {
+    const type = parseRow(sid, lines[index]).type;
+    if (type === 'comment') {
+      rows.push(index);
+      end = index;
+      index += 1;
+      continue;
+    }
+    if (type === 'blank') {
+      let next = index;
+      while (next < lines.length && parseRow(sid, lines[next]).type === 'blank') next += 1;
+      if (next < lines.length && parseRow(sid, lines[next]).type === 'comment') {
+        index = next;
+        continue;
+      }
+    }
+    break;
+  }
+  return { rows, end };
+}
+
+/** 条目分组允许跨过「单行注释 + 同类型条目」，注释记成下一条目的说明。 */
+function parseEntryList(
+  sid: string,
+  lines: string[],
+  start: number,
+  type: 'alias' | 'env' | 'path',
+  desc?: number,
+): { rows: { line: number; row: Row; desc?: number }[]; end: number } {
+  const rows: { line: number; row: Row; desc?: number }[] = [];
+  let pending = desc;
+  let index = start;
+  while (index < lines.length) {
+    const row = parseRow(sid, lines[index]);
+    if (row.type === type) {
+      rows.push({ line: index, row, desc: pending });
+      pending = undefined;
+      index += 1;
+      continue;
+    }
+    if (row.type === 'comment' && parseRow(sid, lines[index + 1] ?? '').type === type) {
+      pending = index;
+      index += 1;
+      continue;
+    }
+    break;
+  }
+  return { rows, end: index - 1 };
+}
+
 function parseBlocks(sid: string, lines: string[]): Block[] {
   const blocks: Block[] = [];
   let index = 0;
@@ -616,20 +677,23 @@ function parseBlocks(sid: string, lines: string[]): Block[] {
     }
     if (entryTypes.has(row.type)) {
       const type = row.type as 'alias' | 'env' | 'path';
-      const start = index;
-      const rows: { line: number; row: Row }[] = [];
-      while (index < lines.length) {
-        const next = parseRow(sid, lines[index]);
-        if (next.type !== type) break;
-        rows.push({ line: index, row: next });
-        index += 1;
-      }
-      blocks.push({ kind: 'list', type, start, end: index - 1, rows });
+      const list = parseEntryList(sid, lines, index, type);
+      blocks.push({ kind: 'list', type, start: index, end: list.end, rows: list.rows });
+      index = list.end + 1;
       continue;
     }
     if (row.type === 'comment') {
-      blocks.push({ kind: 'comment', start: index, end: index });
-      index += 1;
+      const run = commentRun(sid, lines, index);
+      const next = parseRow(sid, lines[run.end + 1] ?? '');
+      if (run.rows.length === 1 && entryTypes.has(next.type)) {
+        const type = next.type as 'alias' | 'env' | 'path';
+        const list = parseEntryList(sid, lines, run.end + 1, type, run.rows[0]);
+        blocks.push({ kind: 'list', type, start: index, end: list.end, rows: list.rows });
+        index = list.end + 1;
+        continue;
+      }
+      blocks.push({ kind: 'comment', start: index, end: run.end, rows: run.rows });
+      index = run.end + 1;
       continue;
     }
     if (row.type === 'blank') {
@@ -865,7 +929,14 @@ function entryRowHTML(file: ShellFile, line: string, index: number, row: Row, li
   </span><span class="sd-anno">${esc(anno)}</span>${del}</div>`;
 }
 
-function textRowHTML(file: ShellFile, index: number, line: string, kind: 'comment', lines: string[], readonly: boolean): string {
+function textRowHTML(
+  file: ShellFile,
+  index: number,
+  line: string,
+  kind: 'comment' | 'comment desc',
+  lines: string[],
+  readonly: boolean,
+): string {
   const anno = readonly ? '' : annotationFor(file, line, lines);
   const edit = readonly ? '' : ' contenteditable="true" data-raw="1"';
   const del = readonly
@@ -876,11 +947,24 @@ function textRowHTML(file: ShellFile, index: number, line: string, kind: 'commen
 
 function listBlockHTML(file: ShellFile, block: Extract<Block, { kind: 'list' }>, lines: string[], readonly: boolean): string {
   const titles = { alias: t('别名'), env: t('变量'), path: 'PATH' };
-  const rows = block.rows.map(({ line, row }) => entryRowHTML(file, lines[line], line, row, lines, readonly)).join('');
+  const rows = block.rows
+    .map(({ line, row, desc }) => {
+      const note = desc === undefined ? '' : textRowHTML(file, desc, lines[desc], 'comment desc', lines, readonly);
+      return note + entryRowHTML(file, lines[line], line, row, lines, readonly);
+    })
+    .join('');
   return `<div class="sd-block list" data-block-type="${block.type}" data-block-start="${block.start}" data-block-end="${block.end}">
     <div class="sd-head"><span class="sd-kind">${titles[block.type]}</span><span class="sd-count">${t('{n} 项', { n: block.rows.length })}</span><span class="sp"></span><span class="sd-hint">${readonly ? '' : t('回车加一条 · 右键插入')}</span></div>
     <div class="sd-body">${rows}</div>
   </div>`;
+}
+
+/** 多行备注合成一块：不加组头，只给一层淡底与细边；单行仍按普通行渲染。 */
+function commentBlockHTML(file: ShellFile, block: Extract<Block, { kind: 'comment' }>, lines: string[], readonly: boolean): string {
+  const rows = block.rows
+    .map((line) => textRowHTML(file, line, lines[line], 'comment', lines, readonly))
+    .join('');
+  return `<div class="sd-comment-group" data-block-start="${block.start}" data-block-end="${block.end}">${rows}</div>`;
 }
 
 function codeBlockHTML(block: Extract<Block, { kind: 'code' | 'func' }>, lines: string[], readonly: boolean): string {
@@ -905,7 +989,12 @@ function blankRowHTML(index: number): string {
 
 function blockHTML(file: ShellFile, block: Block, lines: string[], readonly: boolean): string {
   if (block.kind === 'blank') return readonly ? '<div class="sd-gap"></div>' : blankRowHTML(block.start);
-  if (block.kind === 'comment') return textRowHTML(file, block.start, lines[block.start], 'comment', lines, readonly);
+  if (block.kind === 'comment') {
+    if (block.rows.length === 1) {
+      return textRowHTML(file, block.rows[0], lines[block.rows[0]], 'comment', lines, readonly);
+    }
+    return commentBlockHTML(file, block, lines, readonly);
+  }
   if (block.kind === 'list') return listBlockHTML(file, block, lines, readonly);
   return codeBlockHTML(block, lines, readonly);
 }
@@ -1426,7 +1515,7 @@ function dropTargetAt(event: DragEvent): { at: number; top: number; left: number
     const before = event.clientY < rect.top + rect.height / 2;
     return { at: before ? line : line + 1, top: before ? rect.top : rect.bottom, left: rect.left + 8, width: rect.width - 16 };
   }
-  const block = element.closest<HTMLElement>('.sd-block');
+  const block = element.closest<HTMLElement>('.sd-block, .sd-comment-group');
   if (block && root.contains(block)) {
     const rect = block.getBoundingClientRect();
     const start = Number(block.dataset.blockStart ?? '0');
@@ -1755,7 +1844,9 @@ function handleKeydown(event: KeyboardEvent): void {
     event.preventDefault();
     const block = row.closest<HTMLElement>('.sd-block');
     const type = block?.dataset.blockType;
-    if (type === 'alias' || type === 'env' || type === 'path') {
+    if (row.classList.contains('comment')) {
+      insertDraft('comment', line + 1);
+    } else if (type === 'alias' || type === 'env' || type === 'path') {
       insertDraft(type, line + 1);
     } else {
       pushUndo(file);
@@ -1847,7 +1938,7 @@ function handleContextMenu(event: MouseEvent): void {
   if (target.closest('textarea')) return;
   event.preventDefault();
   const row = target.closest<HTMLElement>('[data-line]');
-  const block = target.closest<HTMLElement>('.sd-block');
+  const block = target.closest<HTMLElement>('.sd-block, .sd-comment-group');
   const file = selectedFile();
   const at = row
     ? Number(row.dataset.line ?? '0') + 1

@@ -3532,6 +3532,16 @@ html[data-theme="dark"] .ed-card .art { background: linear-gradient(165deg, #3a3
 .sd-text { flex: 1; min-width: 0; outline: none; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font: 11.5px/1.8 ui-monospace, SFMono-Regular, Menlo, monospace; }
 .sd-row.comment .sd-text { color: var(--syn-com); font-family: inherit; }
 .sd-text.blank { min-height: 16px; line-height: 16px; }
+/* 多行备注合成一块：淡底 + 细边，不加组头；单行仍按普通行渲染。 */
+.sd-comment-group { flex: none; padding: 3px 5px 4px; border-radius: 8px; background: color-mix(in srgb, var(--syn-com) 6%, transparent); box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--syn-com) 14%, transparent); }
+.sd-comment-group .sd-row.comment { min-height: 24px; padding-top: 0; padding-bottom: 0; }
+.sd-comment-group .sd-row.comment .sd-no { line-height: 24px; }
+.sd-comment-group .sd-row.comment .sd-text { line-height: 1.65; }
+/* 单行备注作为下一条目的说明：缩进并贴一条细线，仍可编辑。 */
+.sd-row.comment.desc { min-height: 24px; padding-top: 0; padding-bottom: 0; }
+.sd-row.comment.desc .sd-no { line-height: 24px; }
+.sd-row.comment.desc .sd-text { padding-left: 13px; border-left: 2px solid color-mix(in srgb, var(--syn-com) 26%, transparent); line-height: 1.6; font-size: 11px; }
+.sd-row.comment.desc:hover .sd-text { border-left-color: color-mix(in srgb, var(--syn-com) 48%, transparent); }
 .sd-anno { flex: none; margin-left: auto; height: 16px; padding: 0 5px; border-radius: 8px; background: color-mix(in srgb, var(--ic-warn) 14%, transparent); color: var(--ic-warn); font-size: 9px; line-height: 16px; font-weight: 600; white-space: nowrap; }
 .sd-anno:empty { display: none; }
 .sd-del { width: 19px; height: 19px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--dim); font-size: 12px; line-height: 1; opacity: 0; cursor: default; }
