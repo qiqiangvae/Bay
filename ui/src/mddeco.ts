@@ -1,4 +1,4 @@
-import { StateField, type EditorState } from '@codemirror/state';
+import { StateField, type EditorState, type Extension } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
 import { t } from './i18n';
@@ -6,6 +6,7 @@ import { destOf } from './markdown';
 import { imageDataUrl, imagePathOf, resolveImagePath } from './mdimg';
 import { frontMatterBlock } from './mdfront';
 import { codeHeader, copyText, langLabel } from './mdcopy';
+import { openImageZoom } from './mdzoom';
 
 /**
  * markdown 的标记怎么收：只判断「这颗标记要不要露」，其余一律收起来。
@@ -118,8 +119,18 @@ class ImageWidget extends WidgetType {
       }
       img.src = url;
       img.title = t('尺寸与对齐写在 <img src width height align>');
+      // 放大浮层的名字：alt 优先，没写 alt 就用文件名，再退原始地址。
+      box.dataset.mdZoom = this.alt || fileName(this.path ?? '') || this.raw;
+      // 包一层是为了让「⌘ 点击放大」贴着图本身：`<img align>` 那种整块占满一行时，
+      // 提示不能飘到行尾去。
+      const pic = document.createElement('span');
+      pic.className = 'cm-mdimg-pic';
+      const hint = document.createElement('span');
+      hint.className = 'cm-mdimg-hint';
+      hint.textContent = t('⌘ 点击放大');
+      pic.append(img, hint);
       box.classList.add('loaded');
-      box.prepend(img);
+      box.prepend(pic);
     });
     return box;
   }
@@ -128,6 +139,42 @@ class ImageWidget extends WidgetType {
   override ignoreEvent(): boolean {
     return false;
   }
+}
+
+/**
+ * 图片的放大入口：三个渲染态都只认 ⌘ / ⌃ 点击。普通点击不拦——实时态还要靠它放光标。
+ *
+ * 分两步：mousedown 只把 CodeMirror 的「放光标」拦下来（修饰键点击不该顺手挪光标），
+ * 真正的浮层等 click 再开——在 mousedown 里换出一层新界面，pointerup 后的 click 可能落到
+ * 刚出现的浮层按钮上。
+ */
+export function imageZoomExtension(): Extension {
+  const pictureOf = (target: EventTarget | null): { box: HTMLElement; picture: HTMLImageElement } | null => {
+    const box = (target as HTMLElement | null)?.closest<HTMLElement>('.cm-mdimg.loaded');
+    const picture = box?.querySelector('img');
+    return box && picture?.src ? { box, picture } : null;
+  };
+  const isZoomClick = (event: MouseEvent): boolean => event.button === 0 && (event.metaKey || event.ctrlKey);
+  return EditorView.domEventHandlers({
+    mousedown: (event) => {
+      if (!isZoomClick(event) || !pictureOf(event.target)) return false;
+      event.preventDefault();
+      return true;
+    },
+    click: (event) => {
+      if (!isZoomClick(event)) return false;
+      const hit = pictureOf(event.target);
+      if (!hit) return false;
+      event.preventDefault();
+      openImageZoom(
+        hit.picture.currentSrc || hit.picture.src,
+        hit.box.dataset.mdZoom ?? '',
+        hit.picture.naturalWidth,
+        hit.picture.naturalHeight,
+      );
+      return true;
+    },
+  });
 }
 
 /** 任务清单的方框：实时态点一下改 `[ ]` / `[x]`；预览态只读。 */

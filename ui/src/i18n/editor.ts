@@ -201,6 +201,15 @@ const en: Record<string, string | [string, string]> = {
   '已经是最大字号 {n}px': 'Already at the largest size, {n}px',
   '已经是最小字号 {n}px': 'Already at the smallest size, {n}px',
 
+  /* 正文图片放大浮层（实时 / 预览 / 演示共用） */
+  '图片放大': 'Image zoom',
+  '⌘ 点击放大': '⌘ Click to zoom',
+  '滚动缩放 · 拖动平移 · 双击切换': 'Scroll to zoom · drag to pan · double-click to switch',
+  '缩小': 'Zoom out',
+  '放大': 'Zoom in',
+  '回到 100%': 'Back to 100%',
+  '适合窗口': 'Fit to window',
+
   /* 便签：一张临时文本纸，类型 + 存为文件 */
   '便签': 'Scratch',
   '便签面板': 'Scratch',

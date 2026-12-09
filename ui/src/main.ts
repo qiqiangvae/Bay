@@ -57,6 +57,7 @@ import {
 import { closeMenu, menuOpen, menuSwallows, showMenu, wireMenus, type MenuEntry } from './menus';
 import { paintDoc, switchDoc } from './doc';
 import { demoKeydown, toggleDemo } from './demo';
+import { imageZoomKeydown } from './mdzoom';
 import { createDoubleEnter } from './doubleenter';
 import { clearMaximize, ensureMaximized, maximizedPane, moveMaximize, toggleMaximize } from './panehead';
 import {
@@ -7947,6 +7948,9 @@ function onKeyDown(event: KeyboardEvent): void {
     }
     return;
   }
+  // 图片放大浮层开着时键盘先归它：Esc 关、0 适合窗口、⌘+ / ⌘− 缩放。
+  // 放在演示之前：演示里浮层开着时 Esc 应当先关浮层，而不是退出演示。
+  if (imageZoomKeydown(event)) return;
   // 演示态先吃自己的键：Esc 退出、⌘+ / ⌘− 调字号；其余按键演示里没有可操作的东西。
   if (demoKeydown(event)) return;
   // ⇧⇧ 只负责「开」，关是 Esc 或点浮层外面。
