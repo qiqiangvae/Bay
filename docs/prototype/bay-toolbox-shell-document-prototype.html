@@ -478,6 +478,17 @@ html[data-theme=light] .ename{color:#a85400}
 .doc-add .ein:last-of-type { width: auto; flex: 1; min-width: 0; }
 .doc-add-hint { flex: none; font-size: 9.5px; color: var(--dim); }
 .doc-select { height: 26px; padding: 0 6px; border: 0; border-radius: 5px; background: var(--list); color: var(--text); font: inherit; font-size: 10.5px; }
+#seHead { position: relative; }
+.doc-menu { position: absolute; z-index: 30; top: 40px; right: 58px; width: 330px; max-height: 60vh; overflow: auto; padding: 6px; border-radius: 10px; background: var(--float); box-shadow: var(--sh-pop), 0 0 0 .5px var(--rim); }
+.doc-menu-h { padding: 5px 8px; font-size: 9.5px; color: var(--dim); letter-spacing: .3px; }
+.doc-menu-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 11px; text-align: left; cursor: default; }
+.doc-menu-item:hover { background: var(--hover); }
+.doc-menu-item .k { flex: none; width: 34px; font-size: 9.5px; color: var(--dim); }
+.doc-menu-item span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-menu-sep { height: .5px; margin: 5px 4px; background: var(--line); }
+.doc-search { height: 24px; width: 170px; flex: none; padding: 0 8px; border: 0; border-radius: 12px; background: var(--chip); color: var(--text); font: inherit; font-size: 10.5px; outline: none; }
+.doc-search:focus { background: var(--list); box-shadow: 0 0 0 1px var(--accent); }
+.doc-filter-note { margin-left: 8px; font-size: 10px; color: var(--dim); white-space: nowrap; }
 </style>
 <body>
 
@@ -530,7 +541,7 @@ html[data-theme=light] .ename{color:#a85400}
 
 <div class="proto">
   <span class="badge">PROTOTYPE</span>
-  <span class="note">工具箱里的第三个工具：Shell 页。这一版把启动文件当文档渲染：左栏文件按加载顺序列出；正文按文件原顺序排列，别名 / 变量 / PATH / 单行函数是可直接改的卡片，注释和条件块 / 多行函数按原样显示。编辑只改对应那一行，保存前看 diff；底部插入条新增条目，插到同类最后一条之后。历史只做整份文件恢复，不再有 Bay 管理块和分组开关。</span>
+  <span class="note">工具箱里的第三个工具：Shell 页。这一版把启动文件当文档渲染：左栏文件按加载顺序列出；正文按文件原顺序排列，别名 / 变量 / PATH / 单行函数是可直接改的卡片，注释和条件块 / 多行函数按原样显示。编辑只改对应那一行，保存前看 diff。页头 + 或 ⌘⇧I 打开快速新建：四种类型 + 常用片段一点即插；顶部可搜名称/值，⌘Z / ⌘⇧Z 撤销重做。历史只做整份文件恢复，不再有 Bay 管理块和分组开关。</span>
   <div class="pgroup" id="themeSeg">
     <button data-theme-set="light" class="on">亮色</button>
     <button data-theme-set="dark">暗色</button>
@@ -686,9 +697,10 @@ html[data-theme=light] .ename{color:#a85400}
         <li>Shell 页是全应用一张的普通页面，从工具箱打开；切 shell 不换页面，只换页头 zsh / bash / fish 三个标签。</li>
         <li>左栏三块只读视图：诊断、启动顺序、历史；下面是文件列表，按加载顺序排列，显示每个文件的可编辑条目数。</li>
         <li>文档视图：顶部四个类型过滤器（全部 / 别名 / 变量 / PATH / 函数）；正文按文件里的原顺序排列，注释和空行保持原位。</li>
-        <li>可识别条目渲染成一行卡片：类型、名称、值、原文件行号；直接改名 / 值，按 × 删掉这一行。带警告的条目（被框架覆盖、重复 PATH、明文密钥）就地标黄。</li>
+        <li>可识别条目渲染成一行卡片：类型、名称、值、原文件行号；直接改名 / 值，按 × 删掉这一行。带警告的条目（被框架覆盖、重复 PATH、明文密钥、同名重复定义）就地标黄。</li>
         <li>无法静态解析的内容渲染成只读代码块（条件块、多行函数、heredoc、source、eval），标明原文件行号，不提供编辑。</li>
-        <li>新增条目用底部插入条：选类型、填名称和值，插到同类最后一条之后（没有同类就文件末尾），插入前显示落点；不再有 Bay 管理块和分组开关。</li>
+        <li>快速新建：页头 + 或 ⌘⇧I 打开菜单，四种类型各一条「新建…」，下面是常用片段（ll / la / gs / gd、EDITOR、LANG、常用 PATH、gco），点一下直接插入并聚焦。新增条目落在同类最后一条之后（没有同类就文件末尾）。</li>
+        <li>顶部搜索框按名称或值过滤；⌘Z / ⌘⇧Z 撤销 / 重做未保存的编辑、删除和插入；Enter 在名称与值之间跳。</li>
         <li>保存按文件走：⌘S 或页头保存键，弹一次检查清单（语法 → diff → 备份 → 写入 → 探针），失败自动回滚。未保存状态按文件记，切走再切回来还在。</li>
       </ul>
 
@@ -736,6 +748,8 @@ html[data-theme=light] .ename{color:#a85400}
         <li>类型过滤是只显示匹配条目（现在这样），还是保留上下文、只把其它条目压暗？</li>
         <li>多行函数首版只读；要不要后续用语法树支持整段函数编辑？</li>
         <li>新增条目的落点首版固定「同类最后一条之后」，要不要允许手动指定行？</li>
+        <li>快速新建的快捷键先用 ⌘⇧I；如果和全局快捷键冲突，换成页头 + 菜单还是别的键？</li>
+        <li>常用片段先内置一组通用条目；要不要允许用户自定义片段库？</li>
         <li>诊断里的「定位」是否直接筛到对应条目并高亮？</li>
       </ul>
     </div>
@@ -927,13 +941,62 @@ const SHELLS = {
 };
 
 /* ============================== 状态 ============================== */
-const state = { shell: 'zsh', view: 'file', fileIndex: 1, filter: 'all', level: 'main', revId: null };
+const state = { shell: 'zsh', view: 'file', fileIndex: 1, filter: 'all', level: 'main', revId: null, query: '', menu: false, insertAt: null };
 const dirty = new Set(); // `${shell}:${display}`
+const undoStacks = new Map();
+const redoStacks = new Map();
 
 const sh = () => SHELLS[state.shell];
 const file = () => sh().files[Math.min(state.fileIndex, sh().files.length - 1)];
 const dirtyKey = (f = file()) => `${state.shell}:${f.display}`;
 const isDirty = (f = file()) => dirty.has(dirtyKey(f));
+
+function pushUndo(f, json) {
+  const key = dirtyKey(f);
+  const stack = undoStacks.get(key) || [];
+  stack.push(json ?? JSON.stringify(f.lines));
+  if (stack.length > 50) stack.shift();
+  undoStacks.set(key, stack);
+  redoStacks.set(key, []);
+}
+function undo(f) {
+  const key = dirtyKey(f);
+  const stack = undoStacks.get(key) || [];
+  if (!stack.length) { toast('没有可撤销的改动'); return; }
+  const redo = redoStacks.get(key) || [];
+  redo.push(JSON.stringify(f.lines));
+  redoStacks.set(key, redo);
+  f.lines = JSON.parse(stack.pop());
+  dirty.add(key);
+  renderAll();
+  toast('已撤销');
+}
+function redo(f) {
+  const key = dirtyKey(f);
+  const stack = redoStacks.get(key) || [];
+  if (!stack.length) { toast('没有可重做的改动'); return; }
+  const undoStack = undoStacks.get(key) || [];
+  undoStack.push(JSON.stringify(f.lines));
+  undoStacks.set(key, undoStack);
+  f.lines = JSON.parse(stack.pop());
+  dirty.add(key);
+  renderAll();
+  toast('已重做');
+}
+
+const SNIPPETS = [
+  { kind: 'alias', name: 'll', value: 'eza -l --icons', q: 'single', label: "alias ll='eza -l --icons'" },
+  { kind: 'alias', name: 'la', value: 'eza -la --icons', q: 'single', label: "alias la='eza -la --icons'" },
+  { kind: 'alias', name: 'gs', value: 'git status -sb', q: 'single', label: "alias gs='git status -sb'" },
+  { kind: 'alias', name: 'gd', value: 'git diff', q: 'single', label: "alias gd='git diff'" },
+  { kind: 'env', name: 'EDITOR', value: 'nvim', q: 'bare', label: 'export EDITOR=nvim' },
+  { kind: 'env', name: 'PAGER', value: 'less -R', q: 'single', label: "export PAGER='less -R'" },
+  { kind: 'env', name: 'LANG', value: 'en_US.UTF-8', q: 'double', label: 'export LANG="en_US.UTF-8"' },
+  { kind: 'path', name: '', value: '$HOME/.local/bin', q: 'double', label: 'export PATH="$HOME/.local/bin:$PATH"' },
+  { kind: 'path', name: '', value: '/opt/homebrew/bin', q: 'bare', label: 'export PATH=/opt/homebrew/bin:$PATH' },
+  { kind: 'path', name: '', value: '$HOME/.cargo/bin', q: 'double', label: 'export PATH="$HOME/.cargo/bin:$PATH"' },
+  { kind: 'func', name: 'gco', value: 'git checkout "$@"', q: 'single', label: 'gco() { git checkout "$@" }' },
+];
 
 function quoteSingle(value) {
   return `'${String(value).replace(/'/g, "'\\''")}'`;
@@ -944,6 +1007,11 @@ function quoteDouble(value) {
 function quoteBy(q, value) {
   if (q === 'double') return quoteDouble(value);
   if (q === 'bare') return value;
+  if (q === 'auto') {
+    if (value.includes('$')) return quoteDouble(value);
+    if (value.includes(' ')) return quoteSingle(value);
+    return value;
+  }
   return quoteSingle(value);
 }
 
@@ -1078,7 +1146,11 @@ function renderMain() {
 
 function itemHtml(f, ln, index) {
   const label = kindLabel(ln.kind);
-  const note = ln.tag ? `<span class="doc-note" title="${esc(ln.note || '')}">${esc(ln.tag)}</span>` : '';
+  const dup = ln.name && f.lines.some((x, i) => i !== index && x.type === 'item' && x.kind === ln.kind && x.name === ln.name);
+  const tag = ln.tag || (dup ? '重复定义' : '');
+  const note = tag
+    ? `<span class="doc-note" title="${esc(ln.note || (dup ? '同名条目有多个，后定义的生效' : ''))}">${esc(tag)}</span>`
+    : '';
   const fresh = ln.fresh ? '<span class="doc-fresh">新</span>' : '';
   if (ln.kind === 'path') {
     return `<div class="doc-item" data-line="${index}">
@@ -1118,16 +1190,27 @@ function docBody(f) {
   f.lines.forEach((ln, i) => {
     if (ln.type === 'item') {
       if (state.filter !== 'all' && ln.kind !== state.filter) return;
+      if (!matchesQuery(ln)) return;
       out.push(itemHtml(f, ln, i));
       return;
     }
-    if (state.filter !== 'all') return;
+    if (state.filter !== 'all' || state.query.trim()) return;
     if (ln.type === 'code') out.push(codeHtml(ln, i));
     else if (ln.text) out.push(`<div class="doc-text ${ln.cls || ''}">${esc(ln.text)}</div>`);
     else out.push('<div class="doc-gap"></div>');
   });
-  if (!out.length) out.push('<div class="eempty">这一份文档没有内容</div>');
+  if (!out.length) out.push('<div class="eempty">没有匹配的条目</div>');
   return out.join('');
+}
+
+function matchesQuery(ln) {
+  const q = state.query.trim().toLowerCase();
+  if (!q || ln.type !== 'item') return !q;
+  return (ln.name || '').toLowerCase().includes(q) || (ln.value || '').toLowerCase().includes(q);
+}
+
+function visibleItems(f) {
+  return f.lines.filter((ln) => ln.type === 'item' && (state.filter === 'all' || ln.kind === state.filter) && matchesQuery(ln));
 }
 
 function filtersHtml(f) {
@@ -1137,7 +1220,11 @@ function filtersHtml(f) {
     if (!n) return;
     chips.push(`<button class="doc-filter ${state.filter === kind ? 'on' : ''}" data-filter="${kind}">${kindLabel(kind)} <b>${n}</b></button>`);
   });
-  return `<div class="doc-filters">${chips.join('')}<span class="spacer"></span><span class="doc-filter-note">${state.filter === 'all' ? '按原顺序展示' : `只看${kindLabel(state.filter)} · 其它内容已隐藏`}</span></div>`;
+  const q = state.query.trim();
+  const note = q
+    ? `搜索「${esc(q)}」· ${visibleItems(f).length} 条`
+    : state.filter === 'all' ? '按原顺序展示' : `只看${kindLabel(state.filter)} · 其它内容已隐藏`;
+  return `<div class="doc-filters">${chips.join('')}<span class="spacer"></span><input id="docSearch" class="doc-search" placeholder="搜索名称或值" value="${esc(state.query)}"><span class="doc-filter-note">${note}</span></div>`;
 }
 
 function insertIndex(f, kind) {
@@ -1175,36 +1262,92 @@ function renderDocChrome(f) {
     <span class="chip">${esc(f.phase)}</span>
     <span class="chip">按原顺序</span>
     <span class="spacer"></span>
+    <button class="hb" id="newBtn" title="新建条目 ⌘⇧I">${icon('plus')}</button>
     <button class="hb" id="srcBtn" title="查看源码">${icon('code')}</button>
     <button class="hb hb-save" id="saveBtn" ${isDirty(f) ? '' : 'disabled'} title="保存当前文件 ⌘S">${icon('save')}</button>
     <button class="hb" id="moreBtn" title="更多">${icon('more')}</button>
+    ${state.menu ? menuHtml() : ''}
   `;
   $('#seBanner').innerHTML = isDirty(f)
     ? `${icon('pencil')}<span class="ban-tx">有改动尚未写入；保存只重写改动过的行，其它行原样保留</span><span class="spacer"></span><button class="ban-link" data-save="1">保存 ⌘S</button>`
     : `${icon('info')}<span class="ban-tx">文档按文件里的原顺序渲染；编辑只改对应那一行，不搬动任何内容</span><span class="spacer"></span><button class="ban-link" data-src="1">查看源码</button>`;
   const items = f.lines.filter((ln) => ln.type === 'item').length;
   $('#seFoot').innerHTML = `<span>${items} 条条目 · ${f.lines.length} 段</span><span>·</span><span>${esc(f.phase)}</span><span class="spacer"></span><span>${isDirty(f) ? '未保存' : '与磁盘一致'}</span>`;
+  $('#newBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    state.menu = !state.menu;
+    state.insertAt = null;
+    renderDocChrome(f);
+  });
   $('#srcBtn').addEventListener('click', () => openSource(f));
   $('#saveBtn').addEventListener('click', () => openSave(f));
   $('#moreBtn').addEventListener('click', () => toast('原型：文件菜单（在 Finder 中显示 / 恢复上一版）'));
   $$('#seBanner [data-save]').forEach((b) => b.addEventListener('click', () => openSave(f)));
   $$('#seBanner [data-src]').forEach((b) => b.addEventListener('click', () => openSource(f)));
+  $$('#newMenu [data-new-kind]').forEach((b) => b.addEventListener('click', () => {
+    const kind = b.dataset.newKind;
+    addItem(f, kind, '', '', 'auto', state.insertAt);
+  }));
+  $$('#newMenu [data-snippet]').forEach((b) => b.addEventListener('click', () => {
+    const s = SNIPPETS[+b.dataset.snippet];
+    addItem(f, s.kind, s.name, s.value, s.q, state.insertAt);
+  }));
+}
+
+function menuHtml() {
+  const where = state.insertAt == null ? '插到同类最后一条之后' : `插入到第 ${state.insertAt + 1} 行前`;
+  return `<div class="doc-menu" id="newMenu">
+    <div class="doc-menu-h">新建 · ${where}</div>
+    ${NAV_KINDS.map((kind) => `<button class="doc-menu-item" data-new-kind="${kind}"><span class="k">${kindLabel(kind)}</span><span>新建${kindLabel(kind)}</span></button>`).join('')}
+    <div class="doc-menu-sep"></div>
+    <div class="doc-menu-h">常用片段 · 点一下插入</div>
+    ${SNIPPETS.map((s, i) => `<button class="doc-menu-item" data-snippet="${i}"><span class="k">${kindLabel(s.kind)}</span><span>${esc(s.label)}</span></button>`).join('')}
+  </div>`;
+}
+
+function addItem(f, kind, name, value, q, at) {
+  pushUndo(f);
+  const index = at == null ? insertIndex(f, kind) : at;
+  f.lines.splice(index, 0, { type: 'item', kind, name, value, q: q || 'auto', fresh: true, changed: true });
+  dirty.add(dirtyKey(f));
+  state.menu = false;
+  state.insertAt = null;
+  renderAll();
+  const row = $(`.doc-item[data-line="${index}"]`);
+  const input = row?.querySelector(name ? '.doc-value' : kind === 'path' ? '.doc-value' : '.doc-name');
+  input?.focus();
 }
 
 function wireDoc(f) {
   $$('#seBody .doc-item .ein').forEach((input) => {
+    input.addEventListener('focus', () => {
+      input.dataset.before = JSON.stringify(f.lines);
+      input.dataset.pushed = '';
+    });
     input.addEventListener('input', () => {
       const ln = f.lines[+input.closest('.doc-item').dataset.line];
       if (!ln) return;
+      if (!input.dataset.pushed) {
+        pushUndo(f, input.dataset.before);
+        input.dataset.pushed = '1';
+      }
       if (input.dataset.field === 'name') ln.name = input.value;
       else ln.value = input.value;
       ln.changed = true;
       dirty.add(dirtyKey(f));
       refreshDirtyChrome();
     });
+    input.addEventListener('keydown', (e) => {
+      if (e.key !== 'Enter') return;
+      const inputs = [...input.closest('.doc-item').querySelectorAll('input')];
+      const next = inputs[inputs.indexOf(input) + 1];
+      if (next) next.focus();
+      else input.blur();
+    });
   });
   $$('#seBody .doc-del').forEach((b) => {
     b.addEventListener('click', () => {
+      pushUndo(f);
       f.lines.splice(+b.dataset.del, 1);
       dirty.add(dirtyKey(f));
       renderAll();
@@ -1216,6 +1359,13 @@ function wireDoc(f) {
       renderAll();
     });
   });
+  const search = $('#docSearch');
+  if (search) {
+    search.addEventListener('input', () => {
+      state.query = search.value;
+      rerenderDocBody(f);
+    });
+  }
   const kindSelect = $('#addKind');
   kindSelect.addEventListener('change', () => {
     state.addKind = kindSelect.value;
@@ -1229,12 +1379,21 @@ function wireDoc(f) {
     const value = valueInput.value.trim();
     if (kind !== 'path' && !name) { nameInput.focus(); return; }
     if (!value) { valueInput.focus(); return; }
-    const at = insertIndex(f, kind);
-    f.lines.splice(at, 0, { type: 'item', kind, name, value, q: kind === 'env' || kind === 'path' ? 'bare' : 'single', fresh: true, changed: true });
-    dirty.add(dirtyKey(f));
-    renderAll();
+    addItem(f, kind, name, value, 'auto', null);
     toast(`已插入${kindLabel(kind)}，保存后生效`);
   });
+}
+
+function rerenderDocBody(f) {
+  const scroll = $('#seBody').scrollTop;
+  $('#seBody').innerHTML = `${filtersHtml(f)}<div class="doc">${docBody(f)}</div>${addBarHtml(f)}`;
+  $('#seBody').scrollTop = scroll;
+  wireDoc(f);
+  const search = $('#docSearch');
+  if (search) {
+    search.focus();
+    search.setSelectionRange(search.value.length, search.value.length);
+  }
 }
 
 function refreshDirtyChrome() {
@@ -1700,6 +1859,9 @@ $('#shellSeg').addEventListener('click', (e) => {
   state.fileIndex = Math.min(state.fileIndex, sh().files.length - 1);
   state.filter = 'all';
   state.level = 'main';
+  state.query = '';
+  state.menu = false;
+  state.insertAt = null;
   renderAll();
 });
 
@@ -1708,6 +1870,8 @@ $('#snList').addEventListener('click', (e) => {
   if (nav) {
     state.view = nav.dataset.nav;
     state.level = 'main';
+    state.menu = false;
+    state.insertAt = null;
     renderAll();
     return;
   }
@@ -1716,7 +1880,10 @@ $('#snList').addEventListener('click', (e) => {
     state.view = 'file';
     state.fileIndex = +f.dataset.file;
     state.filter = 'all';
+    state.query = '';
     state.level = 'main';
+    state.menu = false;
+    state.insertAt = null;
     renderAll();
   }
 });
@@ -1730,13 +1897,37 @@ $('#saveOv').addEventListener('click', (e) => { if (e.target === $('#saveOv')) c
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    if (!$('#saveOv').hidden) closeSave();
+    if (state.menu) {
+      state.menu = false;
+      if (state.view === 'file' && state.level === 'main') renderDocChrome(file());
+    } else if (!$('#saveOv').hidden) closeSave();
     else $('#toolboxPop').classList.remove('open');
   }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
     e.preventDefault();
     if (state.level === 'main' && state.view === 'file') openSave(file());
   }
+  if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'i') {
+    e.preventDefault();
+    if (state.level === 'main' && state.view === 'file') {
+      state.menu = !state.menu;
+      state.insertAt = null;
+      renderDocChrome(file());
+    }
+  }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !e.altKey) {
+    if (state.level !== 'main' || state.view !== 'file') return;
+    e.preventDefault();
+    if (e.shiftKey) redo(file());
+    else undo(file());
+  }
+});
+
+document.addEventListener('click', (e) => {
+  if (!state.menu) return;
+  if (e.target.closest('#newBtn') || e.target.closest('#newMenu')) return;
+  state.menu = false;
+  if (state.view === 'file' && state.level === 'main') renderDocChrome(file());
 });
 
 $('#toolboxBtn').addEventListener('click', () => $('#toolboxPop').classList.toggle('open'));
