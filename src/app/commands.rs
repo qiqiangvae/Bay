@@ -1152,7 +1152,7 @@ pub fn hosts_apply(
     result
 }
 
-/// Shell 工具箱：扫描三个 shell 的启动文件与管理块。只读，不执行任何配置。
+/// Shell 工具箱：扫描三个 shell 的启动文件。只读，不执行任何配置。
 #[tauri::command]
 pub fn shell_scan(app: State<'_, AppState>) -> Result<shell::ShellScan, FsError> {
     let result = Ok(shell::scan(Path::new(&app.home), &shell::default_shell()));
@@ -1166,18 +1166,16 @@ pub fn shell_scan(app: State<'_, AppState>) -> Result<shell::ShellScan, FsError>
     result
 }
 
-/// Shell 工具箱：保存一个分组。快照、语法检查、原子写、健康探针都在 Rust 里完成。
+/// Shell 工具箱：保存一份文件的整份文本。快照、语法检查、原子写、健康探针都在 Rust 里完成。
 #[tauri::command]
 pub fn shell_apply(
     app: State<'_, AppState>,
     shell: String,
-    group: String,
-    enabled: bool,
-    rows: Vec<shell::ShellRow>,
+    file: String,
     expected_hash: String,
-    outside: Vec<shell::ShellOutsideRow>,
+    text: String,
 ) -> Result<shell::ApplyOutcome, FsError> {
-    let request = shell::ApplyRequest { shell, group, enabled, rows, expected_hash, outside };
+    let request = shell::ApplyRequest { shell, file, expected_hash, text };
     let result = shell::apply(
         Path::new(&app.home),
         &app.shell_history_dir(),
@@ -1187,7 +1185,7 @@ pub fn shell_apply(
     match &result {
         Ok(outcome) => log::info(
             "shell.apply",
-            "已保存 Shell 分组",
+            "已保存 Shell 文件",
             &[("probe_ms", &outcome.probe_ms.to_string())],
         ),
         Err(err) => log_err("shell.apply", err),
@@ -1221,14 +1219,12 @@ pub fn shell_history_pin(app: State<'_, AppState>, id: String, pinned: bool) -> 
     result
 }
 
-/// Shell 工具箱：恢复历史版本。`scope` 为 `group` 时只替换对应管理块，`*` 为整份文件。
+/// Shell 工具箱：恢复历史版本，恢复单位是整份文件。
 #[tauri::command]
 pub fn shell_restore(
     app: State<'_, AppState>,
     shell: String,
     revision_id: String,
-    scope: String,
-    group: String,
     expected_hash: String,
 ) -> Result<shell::ApplyOutcome, FsError> {
     let result = shell::restore(
@@ -1236,8 +1232,6 @@ pub fn shell_restore(
         &app.shell_history_dir(),
         &shell,
         &revision_id,
-        &scope,
-        &group,
         &expected_hash,
         &shell::default_shell(),
     );

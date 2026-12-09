@@ -11,10 +11,10 @@ describe('Shell 页', () => {
     expect(toolbarScopeOf(page)).toBe('shell');
   });
 
-  it('默认工具栏只放刷新扫描 / 历史 / 源码', () => {
+  it('默认工具栏放编辑方式 / 插入 / 保存，再是刷新与历史', () => {
     const layout = defaultToolbarLayout('shell');
     const ids = Object.values(layout.order).flat();
-    expect(ids).toEqual(['shell-refresh', 'shell-history', 'shell-source']);
+    expect(ids).toEqual(['shell-mode', 'shell-insert', 'shell-save', 'shell-refresh', 'shell-history']);
     expect(ids.every((id) => TOOLBAR_ITEMS[id])).toBe(true);
   });
 });

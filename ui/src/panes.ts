@@ -23,7 +23,7 @@ import {
 import { columnDirs, columnsHTML, ensureColumns } from './columns';
 import { docPaneHTML } from './doc';
 import { hostsPaneHTML, hostsTools, paintHosts } from './hosts';
-import { paintShell, shellPaneHTML } from './shell';
+import { paintShell, shellPaneHTML, shellTools } from './shell';
 import { settingsPaneHTML } from './settings';
 import { welcomePaneHTML } from './welcome';
 import { maximizedPane, paneChromeHTML, paneGripHTML } from './panehead';
@@ -674,6 +674,7 @@ export function paintToolbar(
     agentEmpty: page.kind === 'agent' ? conversationOf(page.id).items.length === 0 : false,
     editorTools,
     hosts: page.kind === 'hosts' ? hostsTools(page.id) : undefined,
+    shell: page.kind === 'shell' ? shellTools() : undefined,
     empty: page.kind === 'dir' && view.entries.length === 0,
   });
   if (html === lastToolbarHTML && el.childElementCount > 0) return;

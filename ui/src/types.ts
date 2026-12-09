@@ -24,26 +24,18 @@ export type HostsStore = { version: 1; groups: HostsGroup[]; appliedBlock?: stri
 export type HostsStatus = { block: string | null; outside: string; mtimeMs: number; hasBlock: boolean };
 /** Hosts 页的编辑器形态：列表 / 源码；系统内容与分组共用。 */
 export type HostsView = 'list' | 'source';
-/** Shell 工具箱的一行：别名 / 缩写是 name → value，变量是 name = value，PATH 只有 value。 */
-export type ShellRow = { name: string; value: string };
-/** 管理块外的一行；`line` 是它在文件里的 1 基行号，保存时按行号改写。 */
-export type ShellOutsideRow = { name: string; value: string; line: number };
-/** 一个 Bay 管理块：`enabled` 表示文件里当前有没有这一段。 */
-export type ShellGroup = {
-  id: string;
-  file: string;
+/** Shell 工具箱里的一份启动文件；`text` 是扫描时的全文，保存时整份写回。 */
+export type ShellFile = {
+  path: string;
   display: string;
-  enabled: boolean;
-  rows: ShellRow[];
+  phase: string;
+  exists: boolean;
+  mtimeMs: number;
+  hash: string;
+  text: string;
   error?: string;
-  hash?: string;
-  /** 管理块外可安全改写的单行条目（zsh / bash）。 */
-  outside?: ShellOutsideRow[];
-  /** 看起来像这一组、但没法静态解析的行数。 */
-  outsideSkipped?: number;
 };
-export type ShellFile = { path: string; display: string; phase: string; exists: boolean; mtimeMs: number };
-export type ShellInfo = { id: string; label: string; default: boolean; binary: string; files: ShellFile[]; groups: ShellGroup[] };
+export type ShellInfo = { id: string; label: string; default: boolean; binary: string; files: ShellFile[] };
 export type ShellScan = { defaultShell: string; shells: ShellInfo[]; problems: string[] };
 /** 历史版本里的一行差异：add / del / ctx。 */
 export type ShellDiffRow = { kind: 'add' | 'del' | 'ctx'; text: string };
@@ -53,7 +45,6 @@ export type ShellRevision = {
   file: string;
   ts: number;
   trigger: 'save' | 'external' | 'baseline' | 'restore' | 'failed' | string;
-  groups: string[];
   add: number;
   del: number;
   probeMs: number;
@@ -77,8 +68,10 @@ export type ShellDiag = {
   syntax: ShellSyntaxIssue[];
   secrets: ShellSecretIssue[];
 };
-/** Shell 页当前停在哪个只读视图或分组；分组 id 与只读视图共用这一层。 */
-export type ShellNavId = 'diag' | 'order' | 'history' | string;
+/** Shell 页停在哪个视图；文件视图与三个只读视图共用这一层。 */
+export type ShellNavId = 'file' | 'diag' | 'order' | 'history';
+/** 文档编辑方式：纯文本 / 只读渲染 / 渲染后直接编辑。 */
+export type ShellMode = 'edit' | 'preview' | 'live';
 export type SpaceColor = 'blue' | 'purple' | 'orange' | 'green' | 'pink';
 export type SortKey = 'name' | 'mtime' | 'ctime' | 'size' | 'kind' | 'ext';
 /** 列表里可开关、可拖动换位的列；名称列固定在最左，不在里面。 */

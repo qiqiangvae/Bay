@@ -7317,7 +7317,7 @@ function wireUiEvents(): void {
       // 编辑 / Agent / 结果 / 会话页的专属键：动作实现还在各自的面板模块里，这里只转交。
       else if (action.startsWith('ed-') || action.startsWith('scratch-')) editorAction(pageId, action, toolbarButton);
       else if (action.startsWith('hosts-')) hostsAction(action, toolbarButton.dataset.hview);
-      else if (action.startsWith('shell-')) shellAction(action);
+      else if (action.startsWith('shell-')) shellAction(action, toolbarButton.dataset.mode);
       else if (action === 'openScratch') void openScratchPage();
       else if (action === 'agentnew') void refreshConversation(pageId);
       else if (action === 'result-export') void exportResult(pageId);
@@ -8408,6 +8408,7 @@ async function boot(): Promise<void> {
   hooks.shellStatusChanged = () => {
     syncToolboxStatus();
     renderStatusBar();
+    paintToolbar();
   };
   mountToolbox();
   setToolboxTools([

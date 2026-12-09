@@ -6,7 +6,7 @@ import { SORT_LABEL, store } from './state';
 import { scratchMarkdown, scratchMeta } from './scratch';
 import { isFormattable, isJsonName, isMarkdownName } from './textfile';
 import { TOOLBAR_ITEMS, toolbarLayoutFor, toolbarScopeOf, type ToolbarEnv } from './toolbarlayout';
-import type { EditorMode, HostsView, Page, PageKind, ScratchType, ThemeMode } from './types';
+import type { EditorMode, HostsView, Page, PageKind, ScratchType, ShellMode, ThemeMode } from './types';
 
 /**
  * 动作表：窗口工具栏与右键菜单共用的一份定义——动作长什么样（文案、快捷键、勾选）、什么时候可用。
@@ -470,6 +470,8 @@ export type ToolbarCtx = ActionCtx & {
   editorTools?: { mode: EditorMode; dirty: boolean; outline: boolean; scratchType?: ScratchType };
   /** 焦点面板是 Hosts 页：应用、列表 / 源码、系统内容与最终预览这组键读它。 */
   hosts?: { loaded: boolean; pending: boolean; view: HostsView; system: boolean; final: boolean; applying: boolean };
+  /** 焦点面板是 Shell 页：编辑方式、插入与保存这组键读它。 */
+  shell?: { mode: ShellMode; dirty: boolean; busy: boolean; canInsert: boolean };
   /** 废纸篓页当前是空的：清空那枚按钮据此置灰（它不看选中项，只看有没有东西可清）。 */
   empty: boolean;
 };
@@ -533,6 +535,7 @@ function toolbarEnv(c: ToolbarCtx): ToolbarEnv {
           ? scratchMeta(scratchType).format !== null
           : false,
     hosts: c.hosts,
+    shell: c.shell,
   };
 }
 
@@ -659,13 +662,21 @@ function toolbarItemHTML(id: string, c: ToolbarCtx): string {
       return `<button class="wt"${retireAttrs(id)} data-wact="hosts-final" aria-label="${esc(tip)}" data-tip="${esc(tip)}" aria-pressed="${on}">${I.eye}</button>`;
     }
 
-    // Shell：刷新扫描 / 历史 / 当前文件的只读源码。保存按分组走，工具栏没有全局保存键。
+    // Shell：编辑方式 / 插入 / 保存，再是刷新与历史。保存按当前文件走。
+    case 'shell-mode': {
+      const mode = c.shell?.mode ?? 'live';
+      const modeButton = (value: ShellMode, icon: string, label: string): string =>
+        `<button data-wact="shell-mode" data-mode="${value}"${mode === value ? ' class="on"' : ''} aria-label="${esc(label)}" data-tip="${esc(label)}" aria-pressed="${mode === value}">${icon}</button>`;
+      return `<div class="seg inbar" role="group" aria-label="${esc(t('Shell 编辑方式'))}"${retireAttrs(id)}>${modeButton('edit', I.pencil, t('编辑'))}${modeButton('preview', I.eye, t('预览'))}${modeButton('live', I.bolt, t('实时'))}</div>`;
+    }
+    case 'shell-insert':
+      return `<button class="wt"${retireAttrs(id)} data-wact="shell-insert" aria-label="${esc(t('插入条目'))}" data-tip="${esc(t('插入条目'))}"${c.shell?.canInsert ? '' : ' disabled'}>${I.plus}</button>`;
+    case 'shell-save':
+      return `<button class="wt"${retireAttrs(id)} data-wact="shell-save" aria-label="${esc(t('保存'))}" data-tip="${esc(t('保存 ⌘S'))}"${c.shell?.dirty && !c.shell?.busy ? '' : ' disabled'}>${I.save}</button>`;
     case 'shell-refresh':
       return `<button class="wt"${retireAttrs(id)} data-wact="shell-refresh" aria-label="${esc(t('刷新扫描'))}" data-tip="${esc(t('刷新扫描'))}">${I.rotate}</button>`;
     case 'shell-history':
       return `<button class="wt"${retireAttrs(id)} data-wact="shell-history" aria-label="${esc(t('历史版本'))}" data-tip="${esc(t('历史版本'))}">${I.sortMtime}</button>`;
-    case 'shell-source':
-      return `<button class="wt"${retireAttrs(id)} data-wact="shell-source" aria-label="${esc(t('查看源码'))}" data-tip="${esc(t('查看源码'))}">${I.editor}</button>`;
 
     // 其它页的专属键。
     case 'agentnew': {
