@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<title>Bay · 工具箱 Shell 页 · 文档渲染（PROTOTYPE）</title>
+<title>Bay · 工具箱 Shell 页 · 编辑 / 预览 / 实时（PROTOTYPE）</title>
 <style>
 *,*::before,*::after{box-sizing:border-box}
 [hidden]{display:none!important}
@@ -529,6 +529,82 @@ html[data-theme=light] .ename{color:#a85400}
 .r-add:hover { opacity: 1; background: var(--accent-soft); color: var(--accent); }
 .r-del:hover { opacity: 1; background: var(--danger-soft); color: var(--danger); }
 </style>
+<style>
+/* ====== 文件视图：编辑 / 预览 / 实时 ====== */
+.se-body.textmode{overflow:hidden;display:flex;padding:8px 10px 10px}
+.mode-seg{margin-left:2px}
+.mode-seg button{min-width:42px;padding:0 10px}
+
+/* 编辑：纯文本 */
+.edwrap{flex:1;min-width:0;min-height:0;display:flex;border-radius:8px;background:var(--src-bg);box-shadow:inset 0 0 0 .5px var(--line);overflow:hidden}
+.edgutter{width:48px;flex:none;overflow:hidden;padding:12px 10px 24px 0;text-align:right;color:var(--dim);font:12px/22px ui-monospace,SFMono-Regular,Menlo,monospace;opacity:.55;user-select:none}
+.edgutter-in{white-space:pre;will-change:transform}
+.edinput{flex:1;min-width:0;min-height:0;margin:0;padding:12px 18px 24px 6px;border:0;outline:none;resize:none;background:transparent;color:var(--text);font:12px/22px ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre;overflow:auto;tab-size:2}
+.edinput::selection{background:var(--accent-soft)}
+
+/* 预览 / 实时：按块渲染 */
+.r-doc{display:flex;flex-direction:column;gap:9px;padding:12px 12px 34px}
+.r-doc.preview{max-width:820px;margin:0 auto}
+.rgap{height:6px;flex:none}
+.rblock{border-radius:10px;background:var(--list);box-shadow:inset 0 0 0 .5px var(--line);overflow:hidden;flex:none}
+.rblock-h{display:flex;align-items:center;gap:7px;min-height:29px;padding:4px 8px 4px 11px;background:var(--bg-head);border-bottom:.5px solid var(--line);font-size:10px;color:var(--dim)}
+.rblock-h .spacer{flex:1}
+.rb-kind{flex:none;height:17px;padding:0 6px;border-radius:8px;background:var(--accent-soft);color:var(--accent);font-size:9.5px;line-height:17px;font-weight:600;letter-spacing:.2px}
+.rblock.code .rb-kind{background:var(--shell-bg);color:var(--shell)}
+.rb-name{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;font-weight:600;color:var(--text)}
+.rb-count{font-variant-numeric:tabular-nums}
+.rb-span{font-variant-numeric:tabular-nums;opacity:.8;white-space:nowrap}
+.rb-hint{opacity:0;white-space:nowrap;transition:opacity .12s}
+.rblock:hover .rb-hint{opacity:.7}
+.rb-edit{height:20px;display:inline-flex;align-items:center;gap:4px;padding:0 7px;border:0;border-radius:5px;background:var(--chip);color:var(--dim);font:inherit;font-size:10px;cursor:default;opacity:0;transition:opacity .12s}
+.rblock:hover .rb-edit{opacity:1}
+.rb-edit:hover{background:var(--hover);color:var(--accent)}
+.rb-edit .g{width:11px;height:11px}
+.rb-del{width:20px;height:20px;display:grid;place-items:center;padding:0;border:0;border-radius:4px;background:transparent;color:var(--dim);font-size:13px;line-height:1;cursor:default;opacity:0;transition:opacity .12s}
+.rblock:hover .rb-del{opacity:1}
+.rb-del:hover{background:var(--danger-soft);color:var(--danger)}
+.rblock-body{padding:3px 6px 5px}
+
+.rline{display:flex;align-items:baseline;gap:7px;min-height:30px;padding:1px 6px;border-radius:6px;position:relative}
+.rline:hover{background:var(--hover)}
+.rline.blank{min-height:16px;padding-top:0;padding-bottom:0}
+.rno{width:28px;flex:none;text-align:right;color:var(--dim);font:10px/30px ui-monospace,SFMono-Regular,Menlo,monospace;opacity:.55;font-variant-numeric:tabular-nums;user-select:none}
+.rbody{flex:1;min-width:0;display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.rname{color:var(--syn-key);font-weight:600;outline:none;min-width:24px;border-bottom:1px dashed transparent;white-space:pre-wrap}
+.rparen{color:var(--dim);font-size:11px}
+.rop{color:var(--dim);flex:none;font-size:11px}
+.rvalue{flex:1;min-width:40px;font:12px/1.8 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text);outline:none;border-bottom:1px dashed transparent;white-space:pre-wrap;overflow-wrap:anywhere}
+.rtag{flex:none;height:16px;padding:0 5px;border-radius:8px;background:var(--accent-soft);color:var(--accent);font-size:9px;line-height:16px;font-weight:600}
+.rtext{flex:1;outline:none;border-bottom:1px dashed transparent;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.8 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text)}
+.rline.comment .rtext{color:var(--src-comment);font-family:inherit}
+.rblank{min-height:16px;line-height:16px}
+.rname:focus,.rvalue:focus,.rtext:focus{border-bottom-color:var(--accent)}
+.rname:empty::before{content:attr(data-ph);color:var(--dim);font-weight:400;opacity:.55}
+.rvalue:empty::before{content:attr(data-ph);color:var(--dim);font-family:inherit;opacity:.55}
+.ranno{flex:none;margin-left:auto;height:16px;padding:0 5px;border-radius:8px;background:var(--warn-bg);color:var(--warn);font-size:9px;line-height:16px;font-weight:600;white-space:nowrap}
+.ranno:empty{display:none}
+.r-delrow{flex:none;width:19px;height:19px;display:grid;place-items:center;padding:0;border:0;border-radius:4px;background:transparent;color:var(--dim);font-size:12px;line-height:1;opacity:0;cursor:default}
+.rline:hover .r-delrow{opacity:.6}
+.r-delrow:hover{opacity:1 !important;background:var(--danger-soft);color:var(--danger)}
+
+.cb-code{margin:0;padding:9px 12px 10px;font:11.5px/1.72 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere}
+.cb-code .c{color:var(--src-comment)}
+.cb-code[title]{cursor:text}
+.cb-input{display:block;width:100%;min-height:64px;margin:0;padding:9px 12px 10px;border:0;outline:none;resize:none;background:var(--float);color:var(--text);font:11.5px/1.72 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre;overflow:auto;box-shadow:inset 0 0 0 1.5px var(--accent)}
+
+.r-doc.preview .rno,.r-doc.preview .ranno,.r-doc.preview .r-delrow,.r-doc.preview .rb-edit,.r-doc.preview .rb-del,.r-doc.preview .rb-span,.r-doc.preview .rb-count{display:none}
+.r-doc.preview .rline{padding-left:11px;padding-right:11px}
+.r-doc.preview .rline:hover{background:transparent}
+.r-doc.preview .rname:empty::before,.r-doc.preview .rvalue:empty::before{content:''}
+
+/* 右键插入 */
+.ctxmenu{position:fixed;z-index:95;min-width:208px;padding:5px;border-radius:9px;background:var(--float);box-shadow:var(--sh-pop),0 0 0 .5px var(--rim)}
+.ctxmenu-h{padding:4px 8px 5px;font-size:9.5px;color:var(--dim);letter-spacing:.3px}
+.ctxmenu-item{display:flex;align-items:center;gap:8px;width:100%;height:28px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--text);font:inherit;font-size:11.5px;text-align:left;cursor:default}
+.ctxmenu-item:hover{background:var(--hover)}
+.ctxmenu-item .k{flex:none;width:34px;color:var(--dim);font-size:9.5px}
+.ctxmenu-sep{height:.5px;margin:4px;background:var(--line)}
+</style>
 </head>
 <body>
 
@@ -581,7 +657,7 @@ html[data-theme=light] .ename{color:#a85400}
 
 <div class="proto">
   <span class="badge">PROTOTYPE</span>
-  <span class="note">工具箱里的第三个工具：Shell 页。这一版是所见即所得编辑器：每一条别名 / 变量 / PATH / 函数平时显示成渲染后的样子（名称、箭头、值），点名称或值就在原地改，不显示 <code>alias</code>、引号这些语法；回车在下面加一行，输入能识别的语句后自动渲染成对应行。页头 + 或 ⌘⇧I 在当前行之后插入一条空条目或常用片段；⌘Z / ⌘⇧Z 撤销重做，⌘S 保存时只重写改动过的行。历史只做整份文件恢复。</span>
+  <span class="note">工具箱里的第三个工具：Shell 页。和 Markdown 编辑器一样分三段模式：<b>编辑</b>是纯文件文本，<b>预览</b>只读，<b>实时</b>把同一份文本按 shell 语义渲染成可编辑的块。别名、变量、PATH 连续出现时聚成列表；函数和整段脚本是代码块。实时里点名称或值直接改，回车加一条；右键任意位置插入别名 / 变量 / PATH / 函数 / 注释。这不是 Markdown 的翻版：没有标题、引用这些文档语法，块类型由 shell 语句决定。</span>
   <div class="pgroup" id="themeSeg">
     <button data-theme-set="light" class="on">亮色</button>
     <button data-theme-set="dark">暗色</button>
@@ -730,27 +806,29 @@ html[data-theme=light] .ename{color:#a85400}
   <div class="cols">
     <div>
       <h3>这一版解决什么</h3>
-      <p class="lead">工具箱里的第三个工具。Shell 页是一个所见即所得编辑器：别名、变量、PATH、函数平时显示成渲染后的行（名称 → 值 / 名称 = 值），点名称或值就直接在渲染出来的行里改，不显示 <code>alias</code>、引号这些语法；回车在下面加一行，写下能识别的语句后自动渲染成对应行。不是纯代码编辑器，也不是表单表格。</p>
+      <p class="lead">工具箱里的第三个工具。Shell 页做成和 Markdown 编辑器同构的三段模式：编辑是纯文件文本，预览只读，实时把同一份文本按 shell 语义渲染成可编辑的块。别名、环境变量、PATH 连续出现时聚成列表卡；函数和整段脚本是代码块。它不是 Markdown 的翻版：没有标题、引用这些文档语法，块类型完全由 shell 语句决定。</p>
 
       <h4>页面与交互</h4>
       <ul>
         <li>Shell 页是全应用一张的普通页面，从工具箱打开；切 shell 不换页面，只换页头 zsh / bash / fish 三个标签。</li>
         <li>左栏三块只读视图：诊断、启动顺序、历史；下面是文件列表，按加载顺序排列，显示每个文件里可识别的条目数。</li>
-        <li>正文是渲染后的行：可识别条目显示成「名称 → 命令」「名称 = 值」「PATH 路径」，注释与无法识别的行保持文本；名称和值本身就是可编辑区域，点进去直接改，改完仍是渲染后的样子。</li>
-        <li>回车在当前行下面加一行；在一行空白里写下 <code>alias ll='eza'</code> 这类能识别的语句，再按回车就自动渲染成别名行。⌘Z / ⌘⇧Z 撤销 / 重做。</li>
-        <li>右侧按行显示实时诊断（被框架覆盖、重复 PATH、明文密钥、同名重复定义），随编辑更新，不写回文件。</li>
-        <li>快速插入：页头 + 或 ⌘⇧I 打开菜单，在当前行之后插入一条空条目（带名称 / 值的占位提示）或常用片段；空条目直接进入编辑状态。</li>
+        <li>页头三段模式：<b>编辑</b>是一份纯文本，和磁盘内容逐字一致；<b>预览</b>只读渲染；<b>实时</b>是同一份渲染结果，但名称、值和代码块可以直接编辑。切模式不丢内容。</li>
+        <li>预览与实时的渲染规则：连续的别名 / 环境变量 / PATH 合成一张列表卡；函数和 if / for / case 这类整段脚本渲染成代码块；注释保持文本；顺序始终是文件里的顺序。</li>
+        <li>实时里名称和值直接就地改，不显示 <code>alias</code>、引号这些语法；在列表行按回车，同组下面加一条同类条目。在一行空白里写下 <code>alias ll='eza'</code>，回车后也会识别成别名。</li>
+        <li>代码块点一下就地换成等宽输入框，⌘Enter 或点开别处提交，Esc 放弃；函数头单独显示，代码块右上角可以直接删掉整块。</li>
+        <li>右键文档任意位置弹出插入菜单：别名 / 变量 / PATH / 函数 / 注释，插到右键那一行之后；页头 + 和 ⌘⇧I 是同一个菜单。</li>
+        <li>实时模式右侧按行显示诊断（被框架覆盖、重复 PATH、明文密钥、同名重复定义），随编辑更新，不写回文件。⌘Z / ⌘⇧Z 撤销 / 重做。</li>
         <li>保存按文件走：检查清单（语法 → diff → 备份 → 写入 → 探针），失败自动回滚。未保存状态按文件记，切走再切回来还在。</li>
       </ul>
 
       <h4>写入模型</h4>
       <ul>
-        <li>编辑的是渲染后的语义值；底层仍然是文本：保存时把名称 / 值按原来的引号风格序列化回那一行，用户不用手写语法。</li>
-        <li>无法识别的行（条件块、多行函数、heredoc、source、eval）按文本编辑；写完按回车或离开时重新解析，能识别就渲染成对应行。</li>
-        <li>保存时对比原文件文本，只重写真正变化的行；没碰过的行字节不变，顺序不变，插入就是当前行后面那一行。</li>
-        <li>渲染与诊断只认能确定语义的单行写法：<code>alias</code> / <code>abbr</code>、<code>export NAME=…</code> / <code>set -gx</code>、<code>export PATH=…:$PATH</code> / <code>fish_add_path</code>、单行函数；其余按纯文本处理，不猜。</li>
-        <li>写入仍比对整文件 hash；外部改过就报冲突。快照、语法检查、原子替换、健康探针沿用原来的管线。</li>
-        <li>fish 的 <code>config.fish</code> 与各个 <code>conf.d/*.fish</code> 各是一份文件；旧版 Bay 的 <code>bay.fish</code> 里的标记只是普通注释，照常显示和编辑。</li>
+        <li>编辑的始终是同一份文本。列表里的改动按原来的引号风格序列化回那一行；代码块改动原样写回，用户不用手写整份文件。</li>
+        <li>保存时对比原文件文本，只重写真正变化的行；没碰过的行字节不变，顺序不变，插入就是目标行后面那一行。</li>
+        <li>列表只收能确定语义的单行写法：<code>alias</code> / <code>abbr</code>、<code>export NAME=…</code> / <code>set -gx</code>、<code>export PATH=…:$PATH</code> / <code>fish_add_path</code>。连续同类行才成组。</li>
+        <li>函数按花括号（fish 按 <code>end</code>）整段识别；if / for / while / case 整段归脚本代码块，里面的 <code>export</code> 不拆出来当列表条目，避免把条件分支误读成全局变量。</li>
+        <li>注释、条件块、heredoc、source / eval 这些认不出语义的内容按文本或代码块处理，不猜、不改写；保存仍比对整文件 hash，外部改过就报冲突。</li>
+        <li>快照、语法检查、原子替换、健康探针沿用原来的管线。fish 的 <code>config.fish</code> 与各个 <code>conf.d/*.fish</code> 各是一份文件，旧版 <code>bay.fish</code> 里的标记只是普通注释。</li>
       </ul>
 
       <h4>版本与回滚</h4>
@@ -776,8 +854,8 @@ html[data-theme=light] .ename{color:#a85400}
       <h4>落到代码</h4>
       <ul>
         <li><code>ui/src/toolbox.ts</code> 注册第三个工具；<code>ui/src/shell.ts</code> 页面；<code>types.ts</code> 增加 <code>kind=shell</code>，沿用「全应用一张、从工具箱打开」的单例规则。</li>
-        <li>编辑器复用现有的 CodeMirror 基建（编辑页已经在用），用行内 widget 装饰做所见即所得：非焦点行渲染成「名称 → 值」，进入编辑时同一行变成可编辑内容，失焦再渲染；行号、右侧诊断标注、撤销重做都挂在装饰器与编辑器上。</li>
-        <li>实时高亮是前端的轻量解析；保存时把整份编辑后的文本交给 Rust（文件有 1 MiB 上限），Rust 重新解析、比对磁盘 hash、算 diff、拍快照、语法检查、原子写、探针；失败回滚。</li>
+        <li>编辑模式直接用现有的 CodeMirror 文本模式，不加装饰；预览模式用只读渲染块；实时模式用行内 widget + 块级装饰：列表卡、代码块卡、行号、右侧诊断都挂在装饰器上，代码块编辑时换成等宽输入区。</li>
+        <li>前端块解析只用于展示；保存时把整份编辑后的文本交给 Rust（文件有 1 MiB 上限），Rust 比对磁盘 hash、算行级 diff、拍快照、语法检查、原子写、探针；失败回滚。</li>
         <li><code>shell_history</code> 保持整文件快照与恢复；组级恢复随管理块一起删除。</li>
         <li>解析规则在前后端各有一份（前端只用于展示），提示文案与诊断来源仍以 Rust 为准；保存失败时保留编辑内容。</li>
         <li>诊断里的启动要跑用户配置，等于执行任意代码：必须显式触发、带超时、结果只落在本地，不在后台自动跑。</li>
@@ -785,11 +863,12 @@ html[data-theme=light] .ename{color:#a85400}
 
       <h4>待拍板</h4>
       <ul>
-        <li>快速插入的快捷键先用 ⌘⇧I；如果和全局快捷键冲突，换成页头 + 菜单还是别的键？</li>
-        <li>常用片段先内置一组通用条目；要不要允许用户自定义片段库？</li>
-        <li>右侧诊断标注是逐行挂（现在这样），还是汇总成底部问题列表、点一下跳行？</li>
-        <li>要不要加编辑器内的查找（⌘F）和高亮跳转？</li>
-        <li>诊断里的「定位」是否直接跳到对应文件对应行并选中？</li>
+        <li>进入文件时默认停在哪个模式？现在是实时。</li>
+        <li>代码块编辑用行内输入区（现在这样），还是点开整块弹层？Esc 放弃、⌘Enter 提交的键位是否顺手？</li>
+        <li>右键菜单现在是别名 / 变量 / PATH / 函数 / 注释五项；要不要再加一个通用的「代码块」或自定义片段？</li>
+        <li>连续条目才成组；中间隔一行注释就会断开成两张卡。要不要把紧邻的注释当成组标题、或允许跨注释分组？</li>
+        <li>预览模式要不要保留诊断标注？现在是纯内容，标注只在实时里出现。</li>
+        <li>要不要加编辑器内的查找（⌘F）和高亮跳转？诊断里的「定位」是否直接跳到对应行并选中？</li>
       </ul>
     </div>
   </div>
@@ -981,7 +1060,7 @@ const SHELLS = {
 };
 
 /* ============================== 状态 ============================== */
-const state = { shell: 'zsh', view: 'file', fileIndex: 1, level: 'main', revId: null, menu: false };
+const state = { shell: 'zsh', view: 'file', fileIndex: 1, level: 'main', revId: null, mode: 'live' };
 const dirty = new Set();
 const undoStacks = new Map();
 const redoStacks = new Map();
@@ -1044,8 +1123,12 @@ for (const shell of Object.values(SHELLS)) {
 function itemName(line) {
   let m = line.match(/^\s*alias\s+([^\s=]+)=/);
   if (m) return `alias:${m[1]}`;
-  m = line.match(/^\s*export\s+([A-Za-z_][A-Za-z0-9_]*)=/);
+  m = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=/);
   if (m) return `env:${m[1]}`;
+  m = line.match(/^\s*set\s+-gx\s+([A-Za-z_][A-Za-z0-9_]*)/);
+  if (m) return `env:${m[1]}`;
+  m = line.match(/^\s*fish_add_path\s+(.+)$/);
+  if (m) return `path:${m[1].trim()}`;
   m = line.match(/^\s*([A-Za-z0-9_.-]+)\s*\(\)\s*\{/);
   if (m) return `func:${m[1]}`;
   m = line.match(/^\s*(?:abbr\s+-a\s+|function\s+)([A-Za-z0-9_.-]+)/);
@@ -1064,25 +1147,7 @@ function annotationFor(f, line, index, lines) {
   return '';
 }
 
-function highlightLine(line) {
-  const t = line.trim();
-  if (!t) return ' ';
-  if (t.startsWith('#')) return `<span class="c">${esc(line)}</span>`;
-  const alias = line.match(/^(\s*)(alias|abbr)\s+([^\s=]+)(\s*=\s*|\s+--\s+)(.*)$/);
-  if (alias) {
-    return `${alias[1]}<span class="k">${alias[2]}</span> <span class="n">${esc(alias[3])}</span>${esc(alias[4])}<span class="s">${esc(alias[5])}</span>`;
-  }
-  const env = line.match(/^(\s*)(export|set\s+-gx|fish_add_path)\s+([A-Za-z_][A-Za-z0-9_]*)?(=?)(.*)$/);
-  if (env) {
-    return `${env[1]}<span class="k">${esc(env[2])}</span>${env[3] ? ` <span class="n">${esc(env[3])}</span>` : ''}${esc(env[4])}<span class="s">${esc(env[5])}</span>`;
-  }
-  const fn = line.match(/^(\s*)([A-Za-z0-9_.-]+)(\s*\(\)\s*\{.*)$/);
-  if (fn) return `${fn[1]}<span class="n">${esc(fn[2])}</span>${esc(fn[3])}`;
-  return esc(line);
-}
-
 /* ============================== 渲染 ============================== */
-const KIND_HINT = { alias: '别名', env: '变量', path: 'PATH', func: '函数' };
 
 function renderAll() {
   renderNav();
@@ -1107,7 +1172,7 @@ function renderNav() {
     </div>`);
   });
   $('#snList').innerHTML = out.join('');
-  $('#snFoot').textContent = '点名称或值直接改，改的就是渲染后的行；回车在下面加一行。⌘S 保存当前文件。';
+  $('#snFoot').textContent = '编辑是纯文本，预览只读，实时可直接改。右键插入元素，⌘S 保存当前文件。';
 }
 
 function renderChrome() {
@@ -1124,7 +1189,7 @@ function renderChrome() {
   chip.textContent = anyDirty ? '有未保存改动' : '已同步';
   chip.className = 'chip ' + (anyDirty ? 'warn' : 'ok');
   $('#statusMain').textContent = `${s.label} · ${s.files.length} 个启动文件`;
-  $('#statusRight').textContent = '语法正常 · 保存只重写改动过的行 · 标注不写回文件';
+  $('#statusRight').textContent = '编辑 / 预览 / 实时 · 保存只重写改动过的行 · 标注不写回文件';
   const tag = $('.tool-tag[data-page="shell"] .tagcount');
   if (tag) tag.textContent = `${s.files.reduce((n, x) => n + x.text.split("\n").filter((line) => itemName(line)).length, 0)} 条可编辑`;
 }
@@ -1194,7 +1259,7 @@ function parseRow(shell, line) {
     if (m) return { type: 'alias', indent: m[1], name: m[2], value: unquoteValue(m[3]), q: quoteKind(m[3]) };
     m = line.match(/^(\s*)set\s+-gx\s+([A-Za-z_][A-Za-z0-9_]*)\s+(.*)$/);
     if (m) return { type: 'env', indent: m[1], name: m[2], value: unquoteValue(m[3]), q: quoteKind(m[3]) };
-    m = line.match(/^(\s*)fish_add_path\s+(.*)$/);
+    m = line.match(/^(\s*)fish_add_path\s+(.+)$/);
     if (m) return { type: 'path', indent: m[1], value: unquoteValue(m[2]), q: quoteKind(m[2]) };
     if (/^\s*abbr\s+-a\s*$/.test(line)) return { type: 'alias', indent: '', name: '', value: '', q: 'auto', draft: true };
     if (/^\s*set\s+-gx\s*$/.test(line)) return { type: 'env', indent: '', name: '', value: '', q: 'auto', draft: true };
@@ -1206,14 +1271,16 @@ function parseRow(shell, line) {
     if (m) {
       const parsed = parsePathValue(m[2]);
       if (parsed) return { type: 'path', indent: m[1], value: parsed.value, q: parsed.q };
+      if (!m[2].trim()) return { type: 'path', indent: m[1], value: '', q: 'auto', draft: true };
     }
     m = line.match(/^(\s*)export\s+([A-Za-z_][A-Za-z0-9_]*)=(.*)$/);
     if (m) return { type: 'env', indent: m[1], name: m[2], value: unquoteValue(m[3]), q: quoteKind(m[3]) };
+    m = line.match(/^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/);
+    if (m) return { type: 'env', indent: '', name: m[1], value: unquoteValue(m[2]), q: quoteKind(m[2]), plain: true };
     m = line.match(/^(\s*)([A-Za-z0-9_.-]+)\s*\(\)\s*\{(.*)\}\s*$/);
     if (m) return { type: 'func', indent: m[1], name: m[2], value: m[3].trim() };
     if (/^\s*alias\s*$/.test(line)) return { type: 'alias', indent: '', name: '', value: '', q: 'auto', draft: true };
     if (/^\s*export\s*$/.test(line)) return { type: 'env', indent: '', name: '', value: '', q: 'auto', draft: true };
-    if (/^\s*export\s+PATH=\s*$/.test(line)) return { type: 'path', indent: '', value: '', q: 'auto', draft: true };
     if (/^\s*\(\)\s*\{\s*\}\s*$/.test(line)) return { type: 'func', indent: '', name: '', value: '', draft: true };
   }
   return { type: 'code' };
@@ -1247,7 +1314,7 @@ function serializeRow(shell, row) {
     if (!row.name) return indent + draftMarker(shell, 'env');
     return shell === 'fish'
       ? `${indent}set -gx ${row.name} ${quoteValue(q, row.value)}`
-      : `${indent}export ${row.name}=${quoteValue(q, row.value)}`;
+      : `${indent}${row.plain ? '' : 'export '}${row.name}=${quoteValue(q, row.value)}`;
   }
   if (row.type === 'path') {
     return shell === 'fish'
@@ -1261,140 +1328,293 @@ function serializeRow(shell, row) {
   return indent;
 }
 
-function rowHtml(f, line, i) {
-  const r = parseRow(state.shell, line);
-  const lines = f.text.split('\n');
-  const anno = annotationFor(f, line, i, lines);
-  const num = `<span class="rno">${i + 1}</span>`;
-  const annoHtml = `<span class="ranno">${esc(anno)}</span>`;
-  const actions = `<button class="r-add" data-addline="${i}" title="在下面加一行">${icon('plus')}</button><button class="r-del" data-delline="${i}" title="删除这一行">×</button>`;
-  if (r.type === 'blank') {
-    return `<div class="rline blank" data-line="${i}">${num}<span class="rtext rblank" contenteditable="true" data-raw="1"></span>${annoHtml}${actions}</div>`;
+/* ============================== 文档块解析 ============================== */
+const KIND_TITLE = { alias: '别名', env: '变量', path: 'PATH' };
+
+function isEntryType(t) {
+  return t === 'alias' || t === 'env' || t === 'path';
+}
+
+function braceDelta(s) {
+  let d = 0;
+  for (const ch of s) {
+    if (ch === '{') d++;
+    else if (ch === '}') d--;
   }
-  if (r.type === 'comment' || r.type === 'code') {
-    return `<div class="rline ${r.type}" data-line="${i}">${num}<span class="rtext" contenteditable="true" data-raw="1">${esc(line)}</span>${annoHtml}${actions}</div>`;
+  return d;
+}
+
+/** 多行函数；单行函数由 parseRow 直接识别。 */
+function readFunction(shell, lines, i) {
+  const t = (lines[i] || '').trim();
+  if (!t || t.startsWith('#')) return null;
+  if (shell === 'fish') {
+    const m = t.match(/^function\s+([A-Za-z0-9_.:+-]+)/);
+    if (!m) return null;
+    let depth = 1;
+    for (let j = i + 1; j < lines.length; j++) {
+      const s = lines[j].trim();
+      if (/^(function|if|for|while|switch|begin)\b/.test(s)) depth++;
+      if (s === 'end') {
+        depth--;
+        if (depth === 0) return { name: m[1], end: j };
+      }
+    }
+    return { name: m[1], end: lines.length - 1 };
   }
-  if (r.type === 'path') {
-    return `<div class="rline" data-line="${i}">${num}<span class="rbody"><span class="rtag">PATH</span><span class="rvalue" contenteditable="true" data-field="value" data-ph="路径">${esc(r.value)}</span></span>${annoHtml}${actions}</div>`;
+  const m = t.match(/^function\s+([A-Za-z0-9_.:+-]+)\s*(?:\(\))?\s*\{/) || t.match(/^([A-Za-z0-9_.:+-]+)\s*\(\)\s*\{/);
+  if (!m) return null;
+  let depth = 0;
+  for (let j = i; j < lines.length; j++) {
+    depth += braceDelta(lines[j]);
+    if (depth <= 0) return { name: m[1], end: j };
   }
-  const phName = r.type === 'env' ? '变量名' : r.type === 'func' ? '函数名' : '别名';
-  const phValue = r.type === 'env' ? '值' : r.type === 'func' ? '函数体' : '命令';
-  const op = r.type === 'env' ? '=' : '→';
-  return `<div class="rline" data-line="${i}">${num}<span class="rbody">
-    <span class="rname" contenteditable="true" data-field="name" data-ph="${phName}">${esc(r.name)}</span>${r.type === 'func' ? '<span class="rparen">()</span>' : ''}
+  return { name: m[1], end: lines.length - 1 };
+}
+
+/** if / for / while / case 之类的整段脚本，内部不再拆成列表条目。 */
+function compoundEnd(shell, lines, i) {
+  const t = (lines[i] || '').trim();
+  const m = t.match(/^(if|for|while|until|case|select)\b/);
+  if (!m) return null;
+  const close = m[1] === 'case' ? 'esac' : m[1] === 'if' ? 'fi' : 'done';
+  let depth = 1;
+  for (let j = i + 1; j < lines.length; j++) {
+    const s = lines[j].trim();
+    if (new RegExp(`^${m[1]}\\b`).test(s)) depth++;
+    if (s === close) {
+      depth--;
+      if (depth === 0) return j;
+    }
+  }
+  return lines.length - 1;
+}
+
+function parseBlocks(shell, lines) {
+  const blocks = [];
+  let i = 0;
+  while (i < lines.length) {
+    const r = parseRow(shell, lines[i]);
+    if (r.type === 'func') {
+      blocks.push({ kind: 'func', name: r.name, start: i, end: i });
+      i++;
+      continue;
+    }
+    const fn = readFunction(shell, lines, i);
+    if (fn) {
+      blocks.push({ kind: 'func', name: fn.name, start: i, end: fn.end });
+      i = fn.end + 1;
+      continue;
+    }
+    const comp = compoundEnd(shell, lines, i);
+    if (comp !== null) {
+      blocks.push({ kind: 'code', start: i, end: comp });
+      i = comp + 1;
+      continue;
+    }
+    if (isEntryType(r.type)) {
+      const type = r.type;
+      const start = i;
+      const rows = [];
+      while (i < lines.length) {
+        const rr = parseRow(shell, lines[i]);
+        if (rr.type !== type) break;
+        rows.push({ line: i, row: rr });
+        i++;
+      }
+      blocks.push({ kind: 'list', type, start, end: i - 1, rows });
+      continue;
+    }
+    if (r.type === 'comment') {
+      blocks.push({ kind: 'comment', start: i, end: i });
+      i++;
+      continue;
+    }
+    if (r.type === 'blank') {
+      blocks.push({ kind: 'blank', start: i, end: i });
+      i++;
+      continue;
+    }
+    const start = i;
+    while (i < lines.length) {
+      const rr = parseRow(shell, lines[i]);
+      if (rr.type !== 'code') break;
+      if (readFunction(shell, lines, i)) break;
+      const nested = compoundEnd(shell, lines, i);
+      if (nested !== null) {
+        i = nested + 1;
+        continue;
+      }
+      i++;
+    }
+    if (i === start) i++;
+    blocks.push({ kind: 'code', start, end: i - 1 });
+  }
+  return blocks;
+}
+
+/* ============================== 渲染 ============================== */
+function rowNo(i, readonly) {
+  return readonly ? '' : `<span class="rno">${i + 1}</span>`;
+}
+
+function rowDel(i, readonly) {
+  return readonly ? '' : `<button class="r-delrow" data-delline="${i}" title="删除这一行">×</button>`;
+}
+
+function entryRowHtml(f, line, i, row, lines, readonly) {
+  const anno = readonly ? '' : annotationFor(f, line, i, lines);
+  const edit = readonly ? '' : ' contenteditable="true"';
+  if (row.type === 'path') {
+    return `<div class="rline" data-line="${i}">${rowNo(i, readonly)}<span class="rbody"><span class="rtag">路径</span><span class="rvalue"${edit} data-field="value" data-ph="路径">${esc(row.value)}</span></span><span class="ranno">${esc(anno)}</span>${rowDel(i, readonly)}</div>`;
+  }
+  const phName = row.type === 'env' ? '变量名' : '别名';
+  const phValue = row.type === 'env' ? '值' : '命令';
+  const op = row.type === 'env' ? '=' : '→';
+  return `<div class="rline" data-line="${i}">${rowNo(i, readonly)}<span class="rbody">
+    <span class="rname"${edit} data-field="name" data-ph="${phName}">${esc(row.name)}</span>
     <span class="rop">${op}</span>
-    <span class="rvalue" contenteditable="true" data-field="value" data-ph="${phValue}">${esc(r.value)}</span>
-  </span>${annoHtml}${actions}</div>`;
+    <span class="rvalue"${edit} data-field="value" data-ph="${phValue}">${esc(row.value)}</span>
+  </span><span class="ranno">${esc(anno)}</span>${rowDel(i, readonly)}</div>`;
+}
+
+function textRowHtml(f, i, line, type, lines, readonly) {
+  const anno = readonly ? '' : annotationFor(f, line, i, lines);
+  const edit = readonly ? '' : ' contenteditable="true" data-raw="1"';
+  return `<div class="rline ${type}" data-line="${i}">${rowNo(i, readonly)}<span class="rtext"${edit}>${esc(line)}</span><span class="ranno">${esc(anno)}</span>${rowDel(i, readonly)}</div>`;
+}
+
+function listCardHtml(f, b, lines, readonly) {
+  const rows = b.rows.map(({ line, row }) => entryRowHtml(f, lines[line], line, row, lines, readonly)).join('');
+  return `<div class="rblock list" data-block-type="${b.type}" data-block-start="${b.start}" data-block-end="${b.end}">
+    <div class="rblock-h"><span class="rb-kind">${KIND_TITLE[b.type]}</span><span class="rb-count">${b.rows.length} 项</span><span class="spacer"></span><span class="rb-hint">${readonly ? '' : '回车加一条 · 右键插入'}</span></div>
+    <div class="rblock-body">${rows}</div>
+  </div>`;
+}
+
+function codeCardHtml(f, b, lines, readonly) {
+  const code = lines.slice(b.start, b.end + 1).join('\n');
+  const isFunc = b.kind === 'func';
+  const label = isFunc ? '函数' : '脚本';
+  const body = code
+    .split('\n')
+    .map((l) => (l.trim().startsWith('#') ? `<span class="c">${esc(l)}</span>` : esc(l)))
+    .join('\n');
+  return `<div class="rblock code" data-block-start="${b.start}" data-block-end="${b.end}">
+    <div class="rblock-h"><span class="rb-kind">${label}</span>${b.name ? `<span class="rb-name">${esc(b.name)}</span>` : ''}<span class="spacer"></span><span class="rb-span">第 ${b.start + 1}–${b.end + 1} 行</span>${readonly ? '' : `<button class="rb-edit" data-code-edit="${b.start}">${icon('pencil')}编辑</button><button class="rb-del" data-code-del="${b.start}" title="删除这个代码块">×</button>`}</div>
+    <pre class="cb-code"${readonly ? '' : ' title="点一下直接编辑"'}>${body}</pre>
+  </div>`;
+}
+
+function blockHtml(f, b, lines, readonly) {
+  if (b.kind === 'blank') {
+    return readonly
+      ? '<div class="rgap"></div>'
+      : `<div class="rline blank" data-line="${b.start}"><span class="rtext rblank" contenteditable="true" data-raw="1"></span><span class="ranno"></span>${rowDel(b.start, false)}</div>`;
+  }
+  if (b.kind === 'comment') return textRowHtml(f, b.start, lines[b.start], 'comment', lines, readonly);
+  if (b.kind === 'list') return listCardHtml(f, b, lines, readonly);
+  return codeCardHtml(f, b, lines, readonly);
 }
 
 function renderDocView(f) {
-  $('#seBody').classList.remove('source');
   renderDocChrome(f);
   renderDocBody(f);
 }
 
 function renderDocBody(f) {
-  const scroll = $('#seBody').scrollTop;
-  $('#seBody').innerHTML = `<div class="r-doc">${splitLines(f).map((line, i) => rowHtml(f, line, i)).join('')}</div>`;
-  $('#seBody').scrollTop = scroll;
-  wireDoc(f);
+  const body = $('#seBody');
+  body.classList.remove('source');
+  body.classList.toggle('textmode', state.mode === 'edit');
+  if (state.mode === 'edit') {
+    renderTextBody(f);
+    return;
+  }
+  const scroll = body.scrollTop;
+  const lines = splitLines(f);
+  const blocks = parseBlocks(state.shell, lines);
+  const readonly = state.mode === 'preview';
+  body.innerHTML = `<div class="r-doc${readonly ? ' preview' : ''}">${blocks.map((b) => blockHtml(f, b, lines, readonly)).join('')}</div>`;
+  body.scrollTop = scroll;
+}
+
+function renderTextBody(f) {
+  $('#seBody').innerHTML = `<div class="edwrap"><div class="edgutter"><div class="edgutter-in" id="edGutter"></div></div><textarea id="edInput" class="edinput" spellcheck="false" wrap="off"></textarea></div>`;
+  const ta = $('#edInput');
+  ta.value = f.text;
+  let count = -1;
+  const sync = () => {
+    const n = ta.value.split('\n').length;
+    if (n !== count) {
+      count = n;
+      $('#edGutter').textContent = Array.from({ length: n }, (_, k) => k + 1).join('\n');
+    }
+    $('#edGutter').style.transform = `translateY(${-ta.scrollTop}px)`;
+  };
+  sync();
+  ta.addEventListener('scroll', sync);
+  ta.addEventListener('input', () => {
+    f.text = ta.value;
+    dirty.add(dirtyKey(f));
+    sync();
+    refreshDirtyChrome();
+  });
+}
+
+function updateFoot(f) {
+  const lines = splitLines(f);
+  const n = lines.filter((line) => {
+    const t = parseRow(state.shell, line).type;
+    return isEntryType(t) || t === 'func';
+  }).length;
+  const modeLabel = { edit: '纯文本', preview: '预览', live: '实时' }[state.mode];
+  $('#seFoot').innerHTML = `<span>${lines.length} 行 · ${n} 条可识别</span><span>·</span><span>${esc(f.phase)}</span><span class="spacer"></span><span>${modeLabel} · ${isDirty(f) ? '未保存' : '与磁盘一致'}</span>`;
 }
 
 function renderDocChrome(f) {
+  const modes = [['edit', '编辑'], ['preview', '预览'], ['live', '实时']];
   $('#seHead').innerHTML = `
     <span class="se-dot"></span>
     <span class="se-name">${esc(f.display.replace('~/', ''))}</span>
     <span class="chip mono">${esc(f.display)}</span>
-    <span class="chip">${esc(f.phase)}</span>
-    <span class="chip">所见即所得</span>
+    <div class="seg mode-seg" id="modeSeg">${modes.map(([m, t]) => `<button data-mode="${m}" class="${state.mode === m ? 'on' : ''}">${t}</button>`).join('')}</div>
     <span class="spacer"></span>
-    <button class="hb" id="newBtn" title="在光标处插入 ⌘⇧I">${icon('plus')}</button>
-    <button class="hb" id="srcBtn" title="查看源码">${icon('code')}</button>
+    <button class="hb" id="newBtn" title="插入元素">${icon('plus')}</button>
     <button class="hb hb-save" id="saveBtn" ${isDirty(f) ? '' : 'disabled'} title="保存当前文件 ⌘S">${icon('save')}</button>
     <button class="hb" id="moreBtn" title="更多">${icon('more')}</button>
-    ${state.menu ? menuHtml() : ''}
   `;
+  const hint = {
+    edit: '纯文件编辑：与磁盘文本完全一致，不解析、不美化',
+    preview: '只读预览：别名与变量按列表渲染，函数与脚本按代码块渲染',
+    live: '实时：点名称或值直接改，回车加一条；右键插入别名、变量、PATH 或函数',
+  }[state.mode];
   $('#seBanner').innerHTML = isDirty(f)
     ? `${icon('pencil')}<span class="ban-tx">有改动尚未写入；保存只重写改动过的行，其它行原样保留</span><span class="spacer"></span><button class="ban-link" data-save="1">保存 ⌘S</button>`
-    : `${icon('info')}<span class="ban-tx">点名称或值直接改，改的就是渲染后的样子；回车在下面加一行，右侧标注来自实时解析</span><span class="spacer"></span><span class="ban-meta">⌘⇧I 插入</span>`;
-  const lines = splitLines(f);
-  $('#seFoot').innerHTML = `<span>${lines.length} 行 · ${lines.filter((line) => parseRow(state.shell, line).type !== 'code' && parseRow(state.shell, line).type !== 'blank' && parseRow(state.shell, line).type !== 'comment').length} 条可识别</span><span>·</span><span>${esc(f.phase)}</span><span class="spacer"></span><span>${isDirty(f) ? '未保存' : '与磁盘一致'}</span>`;
+    : `${icon('info')}<span class="ban-tx">${hint}</span><span class="spacer"></span><span class="ban-meta">${state.mode === 'edit' ? '纯文本' : state.mode === 'preview' ? '只读' : '⌘S 保存'}</span>`;
+  updateFoot(f);
+  $$('#modeSeg [data-mode]').forEach((b) => b.addEventListener('click', () => {
+    if (state.mode === b.dataset.mode) return;
+    state.mode = b.dataset.mode;
+    closeCtxMenu();
+    renderDocView(f);
+  }));
   $('#newBtn').addEventListener('click', (e) => {
     e.stopPropagation();
-    state.menu = !state.menu;
-    renderDocChrome(f);
+    if (state.mode !== 'live') {
+      toast('切到实时模式再插入元素');
+      return;
+    }
+    const r = e.currentTarget.getBoundingClientRect();
+    openInsertMenu(r.left, r.bottom + 4, (state.focusedLine ?? splitLines(f).length - 1) + 1);
   });
-  $('#srcBtn').addEventListener('click', () => openSource(f));
   $('#saveBtn').addEventListener('click', () => openSave(f));
   $('#moreBtn').addEventListener('click', () => toast('原型：文件菜单（在 Finder 中显示 / 恢复上一版）'));
   $$('#seBanner [data-save]').forEach((b) => b.addEventListener('click', () => openSave(f)));
-  $$('#newMenu [data-new-kind]').forEach((b) => b.addEventListener('click', () => {
-    insertDraft(f, b.dataset.newKind);
-  }));
-  $$('#newMenu [data-snippet]').forEach((b) => b.addEventListener('click', () => {
-    insertLine(f, b.dataset.snippet);
-  }));
 }
 
-function menuHtml() {
-  const kinds = [
-    ['alias', '插入别名', '别名'],
-    ['env', '插入变量', '变量'],
-    ['path', '插入 PATH', 'PATH'],
-    ['func', '插入函数', '函数'],
-  ];
-  const snippets = state.shell === 'fish'
-    ? [
-        ['alias', "abbr -a ll -- 'eza -l --icons'"],
-        ['env', 'set -gx EDITOR nvim'],
-        ['path', 'fish_add_path /opt/homebrew/bin'],
-      ]
-    : [
-        ['alias', "alias ll='eza -l --icons'"],
-        ['alias', "alias gs='git status -sb'"],
-        ['alias', "alias gd='git diff'"],
-        ['env', 'export EDITOR=nvim'],
-        ['env', 'export LANG="en_US.UTF-8"'],
-        ['path', 'export PATH="$HOME/.local/bin:$PATH"'],
-        ['func', 'gco() { git checkout "$@"; }'],
-      ];
-  return `<div class="doc-menu" id="newMenu">
-    <div class="doc-menu-h">在当前行之后插入</div>
-    ${kinds.map(([kind, label]) => `<button class="doc-menu-item" data-new-kind="${kind}"><span class="k">${KIND_HINT[kind]}</span><span>${label}</span></button>`).join('')}
-    <div class="doc-menu-sep"></div>
-    <div class="doc-menu-h">常用片段 · 直接插入</div>
-    ${snippets.map(([kind, text]) => `<button class="doc-menu-item" data-snippet="${esc(text)}"><span class="k">${KIND_HINT[kind]}</span><span>${esc(text)}</span></button>`).join('')}
-  </div>`;
-}
-
-function insertDraft(f, kind) {
-  pushUndo(f);
-  const at = Math.max(0, (state.focusedLine ?? splitLines(f).length - 1) + 1);
-  const lines = splitLines(f);
-  lines.splice(at, 0, draftMarker(state.shell, kind));
-  f.text = lines.join('\n');
-  dirty.add(dirtyKey(f));
-  state.menu = false;
-  state.focusedLine = at;
-  renderDocBody(f);
-  focusRow(at, kind === 'path' ? 'value' : 'name');
-}
-
-function insertLine(f, text) {
-  pushUndo(f);
-  const at = Math.max(0, (state.focusedLine ?? splitLines(f).length - 1) + 1);
-  const lines = splitLines(f);
-  lines.splice(at, 0, text);
-  f.text = lines.join('\n');
-  dirty.add(dirtyKey(f));
-  state.menu = false;
-  state.focusedLine = at;
-  renderDocBody(f);
-  focusRow(at, 'value');
-}
-
+/* ============================== 插入 / 删除 ============================== */
 function focusRow(i, field) {
-  const row = $(`.rline[data-line="${i}"]`);
+  const row = $(`#seBody [data-line="${i}"]`);
   if (!row) return;
   const el = row.querySelector(field ? `[data-field="${field}"]` : '[contenteditable]');
   if (!el) return;
@@ -1407,40 +1627,242 @@ function focusRow(i, field) {
   sel.addRange(range);
 }
 
+function insertBlank(f, at) {
+  pushUndo(f);
+  const lines = splitLines(f);
+  lines.splice(at, 0, '');
+  f.text = lines.join('\n');
+  dirty.add(dirtyKey(f));
+  state.focusedLine = at;
+  renderDocBody(f);
+  focusRow(at);
+  refreshDirtyChrome();
+}
+
+function deleteLine(f, i) {
+  pushUndo(f);
+  const lines = splitLines(f);
+  lines.splice(i, 1);
+  f.text = lines.join('\n');
+  dirty.add(dirtyKey(f));
+  state.focusedLine = Math.max(0, i - 1);
+  renderDocBody(f);
+  focusRow(Math.max(0, i - 1));
+  refreshDirtyChrome();
+}
+
+function funcStubLines() {
+  return state.shell === 'fish' ? ['function myfunc', '  ', 'end'] : ['myfunc() {', '  ', '}'];
+}
+
+function insertDraft(kind, at) {
+  const f = file();
+  if (kind === 'func') {
+    const stub = funcStubLines();
+    pushUndo(f);
+    const lines = splitLines(f);
+    lines.splice(at, 0, ...stub);
+    f.text = lines.join('\n');
+    dirty.add(dirtyKey(f));
+    state.focusedLine = at;
+    renderDocBody(f);
+    refreshDirtyChrome();
+    openCodeEditor(f, at, at + stub.length - 1, true);
+    return;
+  }
+  const raw = kind === 'comment' ? '# ' : draftMarker(state.shell, kind);
+  pushUndo(f);
+  const lines = splitLines(f);
+  lines.splice(at, 0, raw);
+  f.text = lines.join('\n');
+  dirty.add(dirtyKey(f));
+  state.focusedLine = at;
+  renderDocBody(f);
+  refreshDirtyChrome();
+  focusRow(at, kind === 'alias' || kind === 'env' ? 'name' : kind === 'path' ? 'value' : null);
+}
+
+function openInsertMenu(x, y, at) {
+  closeCtxMenu();
+  const items = [
+    ['alias', '别名', '名称 → 命令'],
+    ['env', '变量', '名称 = 值'],
+    ['path', 'PATH', '追加一条路径'],
+    ['func', '函数', '代码块'],
+    ['comment', '注释', '# …'],
+  ];
+  const menu = document.createElement('div');
+  menu.className = 'ctxmenu';
+  menu.id = 'ctxMenu';
+  menu.innerHTML = `<div class="ctxmenu-h">在此插入</div>${items
+    .map(([k, t, d]) => `<button class="ctxmenu-item" data-insert="${k}"><span class="k">${t}</span><span>${d}</span></button>`)
+    .join('')}`;
+  document.body.appendChild(menu);
+  const rect = menu.getBoundingClientRect();
+  menu.style.left = `${Math.max(6, Math.min(x, innerWidth - rect.width - 6))}px`;
+  menu.style.top = `${Math.max(6, Math.min(y, innerHeight - rect.height - 6))}px`;
+  menu.querySelectorAll('[data-insert]').forEach((b) => b.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    closeCtxMenu();
+    insertDraft(b.dataset.insert, at);
+  }));
+}
+
+function closeCtxMenu() {
+  const m = $('#ctxMenu');
+  if (m) m.remove();
+}
+
+/* ============================== 代码块就地编辑 ============================== */
+function openCodeEditor(f, start, end, selectName) {
+  const card = $(`#seBody .rblock[data-block-start="${start}"]`);
+  if (!card || card.querySelector('.cb-input')) return;
+  const pre = card.querySelector('.cb-code');
+  if (!pre) return;
+  const before = f.text;
+  const ta = document.createElement('textarea');
+  ta.className = 'cb-input';
+  ta.spellcheck = false;
+  ta.value = splitLines(f).slice(start, end + 1).join('\n');
+  pre.replaceWith(ta);
+  const btn = card.querySelector('[data-code-edit]');
+  if (btn) btn.hidden = true;
+  const delBtn = card.querySelector('[data-code-del]');
+  if (delBtn) delBtn.hidden = true;
+  const size = () => {
+    ta.style.height = 'auto';
+    ta.style.height = `${Math.max(64, ta.scrollHeight)}px`;
+  };
+  size();
+  ta.focus();
+  if (selectName) {
+    const m = ta.value.match(/^(?:function\s+)?([A-Za-z0-9_.:+-]+)/);
+    if (m) {
+      const at = ta.value.indexOf(m[1]);
+      ta.setSelectionRange(at, at + m[1].length);
+    }
+  } else {
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+  }
+  ta.addEventListener('input', size);
+  let done = false;
+  const commit = (save) => {
+    if (done) return;
+    done = true;
+    if (!save) {
+      setTimeout(() => renderDocBody(f), 0);
+      return;
+    }
+    const all = splitLines(f);
+    all.splice(start, end - start + 1, ...ta.value.split('\n'));
+    const next = all.join('\n');
+    if (next !== f.text) {
+      pushUndo(f, before);
+      f.text = next;
+      dirty.add(dirtyKey(f));
+    }
+    state.focusedLine = start;
+    // 失焦通常发生在点页头按钮时；延后重绘，避免把还要接收点击的按钮换掉
+    setTimeout(() => {
+      renderDocBody(f);
+      refreshDirtyChrome();
+    }, 0);
+  };
+  ta.addEventListener('blur', () => commit(true));
+  ta.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      commit(false);
+    } else if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+      e.preventDefault();
+      commit(true);
+    }
+  });
+}
+
+/* ============================== 实时标记 / 草稿清理 ============================== */
 let annoTimer = null;
 function scheduleAnnos(f) {
   clearTimeout(annoTimer);
-  annoTimer = setTimeout(() => refreshAnnos(f), 180);
+  annoTimer = setTimeout(() => {
+    const lines = splitLines(f);
+    $$('#seBody .rline[data-line]').forEach((row) => {
+      const i = +row.dataset.line;
+      const box = row.querySelector('.ranno');
+      if (box) box.textContent = annotationFor(f, lines[i] || '', i, lines);
+    });
+  }, 180);
 }
 
-function refreshAnnos(f) {
+function pruneDrafts(f) {
   const lines = splitLines(f);
-  $$('#seBody .rline[data-line]').forEach((row) => {
-    const i = +row.dataset.line;
-    const box = row.querySelector('.ranno');
-    if (box) box.textContent = annotationFor(f, lines[i] || '', i, lines);
-  });
+  const stub = funcStubLines();
+  const kept = [];
+  let changed = false;
+  for (let i = 0; i < lines.length; i++) {
+    const r = parseRow(state.shell, lines[i]);
+    if (r.draft && !r.name && !r.value) {
+      changed = true;
+      continue;
+    }
+    if (stub.length && lines.slice(i, i + stub.length).every((l, k) => l === stub[k])) {
+      i += stub.length - 1;
+      changed = true;
+      continue;
+    }
+    kept.push(lines[i]);
+  }
+  if (changed) f.text = kept.join('\n');
+  return changed;
 }
 
-function wireDoc(f) {
+function refreshDirtyChrome() {
+  const f = file();
+  if (state.view !== 'file' || state.level !== 'main') return;
+  renderNav();
+  renderChrome();
+  renderDocChrome(f);
+}
+
+/* ============================== 事件（只绑定一次） ============================== */
+let docWired = false;
+function isLiveDoc() {
+  return state.view === 'file' && state.level === 'main' && state.mode === 'live';
+}
+
+function wireDocOnce() {
+  if (docWired) return;
+  docWired = true;
   const body = $('#seBody');
+
   body.addEventListener('focusin', (e) => {
-    const row = e.target.closest('.rline');
-    if (!row) return;
-    state.focusedLine = +row.dataset.line;
+    if (!isLiveDoc() || !e.target.closest('[contenteditable]')) return;
+    const row = e.target.closest('[data-line]');
+    if (row) state.focusedLine = +row.dataset.line;
+    const f = file();
     f._before = f.text;
     f._pushed = 0;
   });
-  body.addEventListener('focusout', () => {
+
+  body.addEventListener('focusout', (e) => {
+    if (!isLiveDoc() || e.target.closest('.cb-input')) return;
     setTimeout(() => {
+      if (!isLiveDoc()) return;
       const active = document.activeElement;
-      if (!active || !active.closest('.r-doc')) renderDocBody(f);
+      if (!active || !active.closest('.r-doc')) {
+        renderDocBody(file());
+        refreshDirtyChrome();
+      }
     }, 0);
   });
+
   body.addEventListener('input', (e) => {
+    if (!isLiveDoc()) return;
     const el = e.target.closest('[contenteditable]');
     if (!el) return;
-    const rowEl = el.closest('.rline');
+    const rowEl = el.closest('[data-line]');
+    if (!rowEl) return;
+    const f = file();
     const i = +rowEl.dataset.line;
     if (!f._pushed) {
       pushUndo(f, f._before ?? f.text);
@@ -1449,124 +1871,94 @@ function wireDoc(f) {
     if (el.dataset.raw) {
       setLine(f, i, el.textContent.replace(/\n/g, ''));
     } else {
-      const current = splitLines(f)[i] ?? '';
-      const r = parseRow(state.shell, current);
-      if (!['alias', 'env', 'path', 'func'].includes(r.type)) return;
+      const r = parseRow(state.shell, splitLines(f)[i] ?? '');
+      if (!isEntryType(r.type)) return;
       const nameEl = rowEl.querySelector('[data-field="name"]');
       const valueEl = rowEl.querySelector('[data-field="value"]');
-      const name = nameEl ? nameEl.textContent : r.name;
-      const value = valueEl ? valueEl.textContent : r.value;
-      setLine(f, i, serializeRow(state.shell, { ...r, name, value }));
+      setLine(f, i, serializeRow(state.shell, { ...r, name: nameEl ? nameEl.textContent : r.name, value: valueEl ? valueEl.textContent : r.value }));
     }
     dirty.add(dirtyKey(f));
     scheduleAnnos(f);
     refreshDirtyChrome();
   });
+
   body.addEventListener('keydown', (e) => {
-    const row = e.target.closest('.rline');
-    if (!row) return;
-    const i = +row.dataset.line;
+    if (!isLiveDoc() || e.target.closest('.cb-input')) return;
+    const el = e.target.closest('[contenteditable]');
+    if (!el) return;
+    const rowEl = el.closest('[data-line]');
+    if (!rowEl) return;
+    const f = file();
+    const i = +rowEl.dataset.line;
     if (e.key === 'Enter') {
       e.preventDefault();
-      pushUndo(f);
-      const lines = splitLines(f);
-      lines.splice(i + 1, 0, '');
-      f.text = lines.join('\n');
-      dirty.add(dirtyKey(f));
-      state.focusedLine = i + 1;
-      renderDocBody(f);
-      focusRow(i + 1);
+      const block = rowEl.closest('.rblock');
+      const type = block && block.dataset.blockType;
+      if (type) insertDraft(type, i + 1);
+      else insertBlank(f, i + 1);
       return;
     }
-    if (e.key === 'Backspace') {
-      const el = row.querySelector('[contenteditable]');
-      const empty = !el.textContent.trim();
-      if (empty) {
-        e.preventDefault();
-        pushUndo(f);
-        const lines = splitLines(f);
-        lines.splice(i, 1);
-        f.text = lines.join('\n');
-        dirty.add(dirtyKey(f));
-        state.focusedLine = Math.max(0, i - 1);
-        renderDocBody(f);
-        focusRow(Math.max(0, i - 1));
-      }
+    if (e.key === 'Backspace' && !el.textContent.trim()) {
+      e.preventDefault();
+      deleteLine(f, i);
     }
   });
+
   body.addEventListener('click', (e) => {
-    const add = e.target.closest('[data-addline]');
-    if (add) {
-      const i = +add.dataset.addline;
-      pushUndo(f);
-      const lines = splitLines(f);
-      lines.splice(i + 1, 0, '');
-      f.text = lines.join('\n');
-      dirty.add(dirtyKey(f));
-      state.focusedLine = i + 1;
-      renderDocBody(f);
-      focusRow(i + 1);
-      return;
-    }
     const del = e.target.closest('[data-delline]');
     if (del) {
-      const i = +del.dataset.delline;
+      e.preventDefault();
+      deleteLine(file(), +del.dataset.delline);
+      return;
+    }
+    const cdel = e.target.closest('[data-code-del]');
+    if (cdel) {
+      const card = cdel.closest('.rblock');
+      const f = file();
+      const start = +card.dataset.blockStart;
+      const end = +card.dataset.blockEnd;
       pushUndo(f);
       const lines = splitLines(f);
-      lines.splice(i, 1);
+      lines.splice(start, end - start + 1);
       f.text = lines.join('\n');
       dirty.add(dirtyKey(f));
       renderDocBody(f);
+      refreshDirtyChrome();
       return;
     }
+    const cedit = e.target.closest('[data-code-edit]');
+    if (cedit) {
+      const card = cedit.closest('.rblock');
+      openCodeEditor(file(), +card.dataset.blockStart, +card.dataset.blockEnd);
+      return;
+    }
+    const pre = e.target.closest('.cb-code');
+    if (pre && isLiveDoc()) {
+      const card = pre.closest('.rblock');
+      openCodeEditor(file(), +card.dataset.blockStart, +card.dataset.blockEnd);
+    }
+  });
+
+  body.addEventListener('contextmenu', (e) => {
+    if (!isLiveDoc() || e.target.closest('textarea')) return;
+    e.preventDefault();
+    const f = file();
+    const row = e.target.closest('[data-line]');
+    const block = e.target.closest('.rblock');
+    let at;
+    if (row) at = +row.dataset.line + 1;
+    else if (block) at = +block.dataset.blockEnd + 1;
+    else at = splitLines(f).length;
+    openInsertMenu(e.clientX, e.clientY, at);
   });
 }
 
-function pruneDrafts(f) {
-  const lines = splitLines(f);
-  const kept = lines.filter((line) => {
-    const r = parseRow(state.shell, line);
-    return !(r.draft && !r.name && !r.value);
-  });
-  if (kept.length !== lines.length) {
-    f.text = kept.join('\n');
-    return true;
-  }
-  return false;
-}
-
-function refreshDirtyChrome() {
-  const f = file();
-  renderNav();
-  renderChrome();
-  if (state.view === 'file' && state.level === 'main') renderDocChrome(f);
-}
-
-function openSource(f) {
-  state.level = 'source';
-  const lines = f.text.split('\n');
-  $('#seBody').classList.add('source');
-  $('#seHead').innerHTML = `
-    <button class="hb" id="backBtn" title="返回">${icon('chevL')}</button>
-    <span class="se-name">源码</span>
-    <span class="chip mono">${esc(f.display)}</span>
-    <span class="chip">只读</span>
-    <span class="spacer"></span>
-  `;
-  $('#seBanner').innerHTML = `${icon('lock')}<span class="ban-tx">只读源码；回编辑器直接改，保存只重写改动过的行</span><span class="spacer"></span><span class="ban-meta">${lines.length} 行</span>`;
-  $('#seBody').innerHTML = `<div class="srcwrap">${lines.map((t, i) => `<div class="srcline"><span class="sno">${i + 1}</span><span class="stx">${highlightLine(t)}</span></div>`).join('')}</div>`;
-  $('#seFoot').innerHTML = `<span>${esc(f.display)}</span><span class="spacer"></span><span>${lines.length} 行 · 只读</span>`;
-  $('#backBtn').addEventListener('click', () => {
-    state.level = 'main';
-    renderAll();
-  });
-}
 /* ============================== 诊断 ============================== */
 function renderDiagView() {
   const s = sh();
   const d = s.diag;
   const warns = d.findings.filter((f) => f.sev === 'warn').length;
-  $('#seBody').classList.remove('source');
+  $('#seBody').classList.remove('source', 'textmode');
   $('#seHead').innerHTML = `
     <span class="se-name">诊断</span>
     <span class="chip mono">${s.label}</span>
@@ -1637,7 +2029,7 @@ const ORDER = {
 
 function renderOrderView() {
   const stages = ORDER[state.shell] || [];
-  $('#seBody').classList.remove('source');
+  $('#seBody').classList.remove('source', 'textmode');
   $('#seHead').innerHTML = `
     <span class="se-name">启动顺序</span>
     <span class="chip mono">${sh().label}</span>
@@ -1668,7 +2060,7 @@ function triggerLabel(t) {
 
 function renderHistoryView() {
   const s = sh();
-  $('#seBody').classList.remove('source');
+  $('#seBody').classList.remove('source', 'textmode');
   $('#seHead').innerHTML = `
     <span class="se-name">历史</span>
     <span class="chip mono">${s.label}</span>
@@ -1703,7 +2095,7 @@ function renderRevisionView() {
   const s = sh();
   const rev = s.history.find((r) => r.id === state.revId);
   if (!rev) return;
-  $('#seBody').classList.remove('source');
+  $('#seBody').classList.remove('source', 'textmode');
   $('#seHead').innerHTML = `
     <button class="hb" id="revBack" title="返回历史">${icon('chevL')}</button>
     <span class="se-name">${esc(rev.ts)} 的版本</span>
@@ -1966,7 +2358,7 @@ $('#shellSeg').addEventListener('click', (e) => {
   state.view = 'file';
   state.fileIndex = Math.min(state.fileIndex, sh().files.length - 1);
   state.level = 'main';
-  state.menu = false;
+  closeCtxMenu();
   renderAll();
 });
 
@@ -1975,7 +2367,7 @@ $('#snList').addEventListener('click', (e) => {
   if (nav) {
     state.view = nav.dataset.nav;
     state.level = 'main';
-    state.menu = false;
+    closeCtxMenu();
     renderAll();
     return;
   }
@@ -1984,7 +2376,7 @@ $('#snList').addEventListener('click', (e) => {
     state.view = 'file';
     state.fileIndex = +f.dataset.file;
     state.level = 'main';
-    state.menu = false;
+    closeCtxMenu();
     renderAll();
   }
 });
@@ -1998,10 +2390,8 @@ $('#saveOv').addEventListener('click', (e) => { if (e.target === $('#saveOv')) c
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
-    if (state.menu) {
-      state.menu = false;
-      if (state.view === 'file' && state.level === 'main') renderDocChrome(file());
-    } else if (!$('#saveOv').hidden) closeSave();
+    if ($('#ctxMenu')) closeCtxMenu();
+    else if (!$('#saveOv').hidden) closeSave();
     else $('#toolboxPop').classList.remove('open');
   }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
@@ -2009,14 +2399,16 @@ document.addEventListener('keydown', (e) => {
     if (state.level === 'main' && state.view === 'file') openSave(file());
   }
   if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'i') {
+    if (state.level !== 'main' || state.view !== 'file' || state.mode !== 'live') return;
     e.preventDefault();
-    if (state.level === 'main' && state.view === 'file') {
-      state.menu = !state.menu;
-      renderDocChrome(file());
-    }
+    const btn = $('#newBtn');
+    if (!btn) return;
+    const r = btn.getBoundingClientRect();
+    openInsertMenu(r.left, r.bottom + 4, (state.focusedLine ?? splitLines(file()).length - 1) + 1);
   }
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !e.altKey) {
-    if (state.level !== 'main' || state.view !== 'file') return;
+    if (state.level !== 'main' || state.view !== 'file' || state.mode !== 'live') return;
+    if (e.target.closest && (e.target.closest('.cb-input') || e.target.closest('#edInput'))) return;
     e.preventDefault();
     if (e.shiftKey) redo(file());
     else undo(file());
@@ -2024,14 +2416,12 @@ document.addEventListener('keydown', (e) => {
 });
 
 document.addEventListener('click', (e) => {
-  if (!state.menu) return;
-  if (e.target.closest('#newBtn') || e.target.closest('#newMenu')) return;
-  state.menu = false;
-  if (state.view === 'file' && state.level === 'main') renderDocChrome(file());
+  if ($('#ctxMenu') && !e.target.closest('#ctxMenu')) closeCtxMenu();
 });
 
 $('#toolboxBtn').addEventListener('click', () => $('#toolboxPop').classList.toggle('open'));
 
+wireDocOnce();
 renderAll();
 </script>
 </body>
