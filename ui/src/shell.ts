@@ -323,6 +323,10 @@ type Row = {
   q?: Quote;
   plain?: boolean;
   draft?: boolean;
+  /** fish 行头原本的旗标；回写时照抄，别把 set -x 改成 set -gx、把 -Ux 改成 -gx。 */
+  flags?: string;
+  /** fish 的别名行原本用哪条命令写的：alias 与 abbr 语义不同，回写时不能互换。 */
+  aliasForm?: 'alias' | 'abbr';
 };
 
 type Block =
@@ -376,18 +380,43 @@ function parsePathValue(raw: string): { value: string; q: Quote } | null {
   return value ? { value, q } : null;
 }
 
-function parseRow(sid: string, line: string): Row {
+/** fish 的 set 是否带“导出”旗标：短旗标簇里的 x（-x / -gx / -Ux）或 --export。 */
+function fishExported(flags: string): boolean {
+  return flags
+    .trim()
+    .split(/\s+/)
+    .some((flag) => flag === '--export' || (!flag.startsWith('--') && flag.startsWith('-') && flag.slice(1).includes('x')));
+}
+
+export function parseRow(sid: string, line: string): Row {
   const text = line.trim();
   if (text === '') return { type: 'blank' };
   if (text.startsWith('#')) return { type: 'comment' };
   let match: RegExpMatchArray | null;
   if (sid === 'fish') {
-    match = line.match(/^(\s*)abbr\s+-a\s+([^\s]+)\s+--\s+(.*)$/);
-    if (match) return { type: 'alias', indent: match[1], name: match[2], value: unquoteValue(match[3], sid), q: quoteKind(match[3]) };
-    match = line.match(/^(\s*)set\s+-gx\s+([A-Za-z_][A-Za-z0-9_]*)\s+(.*)$/);
-    if (match) return { type: 'env', indent: match[1], name: match[2], value: unquoteValue(match[3], sid), q: quoteKind(match[3]) };
-    match = line.match(/^(\s*)fish_add_path\s+(.+)$/);
-    if (match) return { type: 'path', indent: match[1], value: unquoteValue(match[2], sid), q: quoteKind(match[2]) };
+    // abbr 的 `--` 只是可选分隔符：`abbr -a gs git status` 与 `abbr -a gs -- git status` 等价。
+    match = line.match(/^(\s*)abbr\s+(?:-a|--add)\s+([^\s]+)(?:\s+--(?:\s+(.*))?|\s+(.*))?$/);
+    if (match) {
+      const raw = match[3] ?? match[4] ?? '';
+      return { type: 'alias', indent: match[1], name: match[2], value: unquoteValue(raw, sid), q: quoteKind(raw), aliasForm: 'abbr' };
+    }
+    // fish 内置 alias：`alias ll "ls -l"` 与 `alias ll='ls -l'` 都合法。
+    match = line.match(/^(\s*)alias\s+([^\s=]+)(?:=(.*)|\s+(.*))?$/);
+    if (match) {
+      const raw = match[3] ?? match[4] ?? '';
+      return { type: 'alias', indent: match[1], name: match[2], value: unquoteValue(raw, sid), q: quoteKind(raw), aliasForm: 'alias' };
+    }
+    // 顶层 `set -x` 就是全局导出；`-gx` / `-Ux` / `--export` 同理，旗标原样留着。
+    match = line.match(/^(\s*)set\s+((?:--?[^\s]+\s+)+)([A-Za-z_][A-Za-z0-9_]*)(?:\s+(.*))?$/);
+    if (match && fishExported(match[2])) {
+      const raw = match[4] ?? '';
+      return { type: 'env', indent: match[1], name: match[3], value: unquoteValue(raw, sid), q: quoteKind(raw), flags: match[2].trim() };
+    }
+    // fish_add_path 的 -g/-U/-a/-p 是旗标，不是路径的一部分。
+    match = line.match(/^(\s*)fish_add_path\s+((?:--?[^\s]+\s+)*)(.+)$/);
+    if (match) {
+      return { type: 'path', indent: match[1], value: unquoteValue(match[3], sid), q: quoteKind(match[3]), flags: match[2].trim() || undefined };
+    }
     if (/^\s*abbr\s+-a\s*$/.test(line)) return { type: 'alias', indent: '', name: '', value: '', q: 'auto', draft: true };
     if (/^\s*set\s+-gx\s*$/.test(line)) return { type: 'env', indent: '', name: '', value: '', q: 'auto', draft: true };
     if (/^\s*fish_add_path\s*$/.test(line)) return { type: 'path', indent: '', value: '', q: 'auto', draft: true };
@@ -426,7 +455,7 @@ function draftMarker(sid: string, kind: 'alias' | 'env' | 'path' | 'func'): stri
   return '() {  }';
 }
 
-function serializeRow(sid: string, row: Row): string {
+export function serializeRow(sid: string, row: Row): string {
   const indent = row.indent ?? '';
   const q = row.q ?? 'auto';
   if (row.draft && !row.name && !row.value) {
@@ -436,6 +465,9 @@ function serializeRow(sid: string, row: Row): string {
     const name = row.name ?? '';
     const value = row.value ?? '';
     if (!name) return indent + draftMarker(sid, 'alias');
+    if (sid === 'fish' && row.aliasForm === 'alias') {
+      return `${indent}alias ${name}${value ? ` ${quoteValue(sid, q === 'bare' ? 'auto' : q, value)}` : ''}`;
+    }
     if (!value) return indent + (sid === 'fish' ? `abbr -a ${name} -- ` : `alias ${name}=`);
     return sid === 'fish'
       ? `${indent}abbr -a ${name} -- ${quoteValue(sid, q === 'bare' ? 'auto' : q, value)}`
@@ -446,13 +478,14 @@ function serializeRow(sid: string, row: Row): string {
     const value = row.value ?? '';
     if (!name) return indent + draftMarker(sid, 'env');
     return sid === 'fish'
-      ? `${indent}set -gx ${name} ${quoteValue(sid, q, value)}`
+      ? `${indent}set ${row.flags ?? '-gx'} ${name} ${quoteValue(sid, q, value)}`
       : `${indent}${row.plain ? '' : 'export '}${name}=${quoteValue(sid, q, value)}`;
   }
   if (row.type === 'path') {
     const value = row.value ?? '';
+    const flags = row.flags ? `${row.flags} ` : '';
     return sid === 'fish'
-      ? `${indent}${value ? `fish_add_path ${quoteValue(sid, q, value)}` : 'fish_add_path '}`
+      ? `${indent}${value ? `fish_add_path ${flags}${quoteValue(sid, q, value)}` : 'fish_add_path '}`
       : `${indent}${value ? `export PATH=${quoteValue(sid, q, value)}:$PATH` : 'export PATH='}`;
   }
   if (row.type === 'func') {
@@ -465,17 +498,17 @@ function serializeRow(sid: string, row: Row): string {
 }
 
 function itemName(line: string): string {
-  let match = line.match(/^\s*alias\s+([^\s=]+)=/);
+  let match = line.match(/^\s*alias\s+([^\s=]+)(?:=|(?:\s|$))/);
   if (match) return `alias:${match[1]}`;
   match = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=/);
   if (match) return `env:${match[1]}`;
-  match = line.match(/^\s*set\s+-gx\s+([A-Za-z_][A-Za-z0-9_]*)/);
+  match = line.match(/^\s*set\s+(?:--?[^\s]+\s+)+([A-Za-z_][A-Za-z0-9_]*)/);
   if (match) return `env:${match[1]}`;
-  match = line.match(/^\s*fish_add_path\s+(.+)$/);
+  match = line.match(/^\s*fish_add_path\s+(?:--?[^\s]+\s+)*(.+)$/);
   if (match) return `path:${match[1].trim()}`;
   match = line.match(/^\s*([A-Za-z0-9_.-]+)\s*\(\)\s*\{/);
   if (match) return `func:${match[1]}`;
-  match = line.match(/^\s*(?:abbr\s+-a\s+|function\s+)([A-Za-z0-9_.-]+)/);
+  match = line.match(/^\s*(?:abbr\s+(?:-a|--add)\s+|function\s+)([A-Za-z0-9_.-]+)/);
   if (match) return `fish:${match[1]}`;
   return '';
 }
@@ -528,8 +561,22 @@ function readFunction(sid: string, lines: string[], index: number): { name: stri
   return { name: match[1], end: lines.length - 1 };
 }
 
-function compoundEnd(lines: string[], index: number): number | null {
+function compoundEnd(sid: string, lines: string[], index: number): number | null {
   const text = (lines[index] ?? '').trim();
+  if (sid === 'fish') {
+    // fish 的复合语句一律用 end 收尾：if / for / while / begin / switch，函数体也是 end。
+    if (!/^(if|for|while|begin|switch)\b/.test(text)) return null;
+    let depth = 1;
+    for (let i = index + 1; i < lines.length; i += 1) {
+      const line = lines[i].trim();
+      if (/^(if|for|while|begin|switch|function)\b/.test(line)) depth += 1;
+      if (/^end\b/.test(line)) {
+        depth -= 1;
+        if (depth === 0) return i;
+      }
+    }
+    return lines.length - 1;
+  }
   const match = text.match(/^(if|for|while|until|case|select)\b/);
   if (!match) return null;
   const close = match[1] === 'case' ? 'esac' : match[1] === 'if' ? 'fi' : 'done';
@@ -561,7 +608,7 @@ function parseBlocks(sid: string, lines: string[]): Block[] {
       index = fn.end + 1;
       continue;
     }
-    const compound = compoundEnd(lines, index);
+    const compound = compoundEnd(sid, lines, index);
     if (compound !== null) {
       blocks.push({ kind: 'code', start: index, end: compound });
       index = compound + 1;
@@ -595,7 +642,7 @@ function parseBlocks(sid: string, lines: string[]): Block[] {
       const current = parseRow(sid, lines[index]);
       if (current.type !== 'code') break;
       if (readFunction(sid, lines, index)) break;
-      const nested = compoundEnd(lines, index);
+      const nested = compoundEnd(sid, lines, index);
       if (nested !== null) {
         index = nested + 1;
         continue;
