@@ -604,6 +604,28 @@ html[data-theme=light] .ename{color:#a85400}
 .ctxmenu-item:hover{background:var(--hover)}
 .ctxmenu-item .k{flex:none;width:34px;color:var(--dim);font-size:9.5px}
 .ctxmenu-sep{height:.5px;margin:4px;background:var(--line)}
+
+/* 表格行 / 拖拽 */
+.rline{align-items:center;min-height:32px}
+.rbody{align-items:center}
+.r-grip{width:14px;flex:none;display:grid;place-items:center;color:var(--dim);opacity:0;cursor:grab;transition:opacity .12s}
+.rline:hover .r-grip{opacity:.5}
+.r-grip:hover{opacity:1 !important}
+.r-grip .g{width:11px;height:11px;pointer-events:none}
+.rb-grip{width:16px;height:17px;flex:none;display:grid;place-items:center;margin-right:-2px;color:var(--dim);opacity:0;cursor:grab;transition:opacity .12s}
+.rblock:hover .rb-grip{opacity:.5}
+.rb-grip:hover{opacity:1 !important}
+.rb-grip .g{width:12px;height:12px;pointer-events:none}
+.rline.dragging,.rblock.dragging{opacity:.35}
+.drop-ind{position:fixed;z-index:96;height:2px;border-radius:1px;background:var(--accent);box-shadow:0 0 0 2px var(--accent-soft);pointer-events:none}
+.rname{width:156px;flex:none;min-width:0;padding:2px 7px;border:0;border-radius:5px;font:600 11.5px/22px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text);background:transparent;white-space:pre-wrap;overflow-wrap:anywhere}
+.rname.rlabel{color:var(--dim);font-weight:400;font-size:11px}
+.rvalue{flex:1;min-width:80px;padding:2px 7px;border:0;border-radius:5px;font:11.5px/22px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text);background:transparent;white-space:pre-wrap;overflow-wrap:anywhere}
+.rname:hover,.rvalue:hover{background:var(--hover)}
+.rname:focus,.rvalue:focus{background:var(--list);box-shadow:0 0 0 1px var(--accent);border-bottom-color:transparent}
+.rno{line-height:32px}
+.r-doc.preview .rname:hover,.r-doc.preview .rvalue:hover{background:transparent}
+.tb-left .mode-seg{margin:0}
 </style>
 </head>
 <body>
@@ -653,11 +675,12 @@ html[data-theme=light] .ename{color:#a85400}
   <symbol id="i-folder" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2a1.6 1.6 0 0 1-1.6 1.6H3.6A1.6 1.6 0 0 1 2 11.4Z"/></symbol>
   <symbol id="i-home" viewBox="0 0 16 16"><path d="M2.6 7.6 8 2.8l5.4 4.8"/><path d="M4.2 7v6h7.6V7"/></symbol>
   <symbol id="i-sidebar" viewBox="0 0 16 16"><rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M5.8 3.1v9.8"/></symbol>
+  <symbol id="i-grip" viewBox="0 0 16 16"><circle cx="6" cy="4" r="1.05" fill="currentColor" stroke="none"/><circle cx="10" cy="4" r="1.05" fill="currentColor" stroke="none"/><circle cx="6" cy="8" r="1.05" fill="currentColor" stroke="none"/><circle cx="10" cy="8" r="1.05" fill="currentColor" stroke="none"/><circle cx="6" cy="12" r="1.05" fill="currentColor" stroke="none"/><circle cx="10" cy="12" r="1.05" fill="currentColor" stroke="none"/></symbol>
 </svg>
 
 <div class="proto">
   <span class="badge">PROTOTYPE</span>
-  <span class="note">工具箱里的第三个工具：Shell 页。和 Markdown 编辑器一样分三段模式：<b>编辑</b>是纯文件文本，<b>预览</b>只读，<b>实时</b>把同一份文本按 shell 语义渲染成可编辑的块。别名、变量、PATH 连续出现时聚成列表；函数和整段脚本是代码块。实时里点名称或值直接改，回车加一条；右键任意位置插入别名 / 变量 / PATH / 函数 / 注释。这不是 Markdown 的翻版：没有标题、引用这些文档语法，块类型由 shell 语句决定。</span>
+  <span class="note">工具箱里的第三个工具：Shell 页。编辑 / 预览 / 实时三种模式、插入和保存统一放在窗口工具栏。编辑是纯文件文本，预览只读，实时把同一份文本按 shell 语义渲染成可编辑的块：别名、变量、PATH 是两列表格，不再显示等号或箭头；函数和整段脚本是代码块。实时里点名称或值直接改，回车加一条，每一行和每个代码块左侧都有手柄可以拖拽换位，右键任意位置插入新条目。这不是 Markdown 的翻版：没有标题、引用这些文档语法，块类型由 shell 语句决定。</span>
   <div class="pgroup" id="themeSeg">
     <button data-theme-set="light" class="on">亮色</button>
     <button data-theme-set="dark">暗色</button>
@@ -806,27 +829,29 @@ html[data-theme=light] .ename{color:#a85400}
   <div class="cols">
     <div>
       <h3>这一版解决什么</h3>
-      <p class="lead">工具箱里的第三个工具。Shell 页做成和 Markdown 编辑器同构的三段模式：编辑是纯文件文本，预览只读，实时把同一份文本按 shell 语义渲染成可编辑的块。别名、环境变量、PATH 连续出现时聚成列表卡；函数和整段脚本是代码块。它不是 Markdown 的翻版：没有标题、引用这些文档语法，块类型完全由 shell 语句决定。</p>
+      <p class="lead">工具箱里的第三个工具。Shell 页分编辑 / 预览 / 实时三种模式：编辑是纯文件文本，预览只读，实时把同一份文本按 shell 语义渲染成可编辑的块。模式切换、插入、保存统一放在窗口工具栏；别名、变量、PATH 是两列表格，函数和整段脚本是代码块，每一行和每个代码块都能拖拽换位。它不是 Markdown 的翻版：没有标题、引用这些文档语法，块类型完全由 shell 语句决定。</p>
 
       <h4>页面与交互</h4>
       <ul>
         <li>Shell 页是全应用一张的普通页面，从工具箱打开；切 shell 不换页面，只换页头 zsh / bash / fish 三个标签。</li>
         <li>左栏三块只读视图：诊断、启动顺序、历史；下面是文件列表，按加载顺序排列，显示每个文件里可识别的条目数。</li>
-        <li>页头三段模式：<b>编辑</b>是一份纯文本，和磁盘内容逐字一致；<b>预览</b>只读渲染；<b>实时</b>是同一份渲染结果，但名称、值和代码块可以直接编辑。切模式不丢内容。</li>
-        <li>预览与实时的渲染规则：连续的别名 / 环境变量 / PATH 合成一张列表卡；函数和 if / for / case 这类整段脚本渲染成代码块；注释保持文本；顺序始终是文件里的顺序。</li>
-        <li>实时里名称和值直接就地改，不显示 <code>alias</code>、引号这些语法；在列表行按回车，同组下面加一条同类条目。在一行空白里写下 <code>alias ll='eza'</code>，回车后也会识别成别名。</li>
+        <li>窗口工具栏里是「编辑 / 预览 / 实时」+「插入」+「保存」，和窗口其他按钮同一套尺寸与样式：<b>编辑</b>是纯文本、和磁盘逐字一致；<b>预览</b>只读渲染；<b>实时</b>是同一份渲染结果，但可以直接编辑。切模式不丢内容。</li>
+        <li>预览与实时的渲染规则：连续的别名 / 变量 / PATH 合成一张表格卡；函数和 if / for / case 这类整段脚本渲染成代码块；注释保持文本；顺序始终是文件里的顺序。</li>
+        <li>变量和别名就是两列表格：名称一列、值一列，不显示 <code>=</code> 或箭头；PATH 用「路径」占名称列。点字段直接改，改完还是表格行。</li>
+        <li>在表格行按回车，同组下面加一条同类条目；在一行空白里写下 <code>alias ll='eza'</code>，回车后也会识别成别名。</li>
+        <li>每一行和每个代码块左侧有拖拽手柄（悬停出现），按住拖到任意行或代码块的前后即可换位置。拖拽只改行顺序，不改行内容；空白行不参与拖拽。</li>
         <li>代码块点一下就地换成等宽输入框，⌘Enter 或点开别处提交，Esc 放弃；函数头单独显示，代码块右上角可以直接删掉整块。</li>
-        <li>右键文档任意位置弹出插入菜单：别名 / 变量 / PATH / 函数 / 注释，插到右键那一行之后；页头 + 和 ⌘⇧I 是同一个菜单。</li>
+        <li>工具栏「插入」和右键菜单是同一个入口：别名 / 变量 / PATH / 函数 / 注释，插到目标行之后；非实时模式下「插入」禁用。</li>
         <li>实时模式右侧按行显示诊断（被框架覆盖、重复 PATH、明文密钥、同名重复定义），随编辑更新，不写回文件。⌘Z / ⌘⇧Z 撤销 / 重做。</li>
         <li>保存按文件走：检查清单（语法 → diff → 备份 → 写入 → 探针），失败自动回滚。未保存状态按文件记，切走再切回来还在。</li>
       </ul>
 
       <h4>写入模型</h4>
       <ul>
-        <li>编辑的始终是同一份文本。列表里的改动按原来的引号风格序列化回那一行；代码块改动原样写回，用户不用手写整份文件。</li>
-        <li>保存时对比原文件文本，只重写真正变化的行；没碰过的行字节不变，顺序不变，插入就是目标行后面那一行。</li>
-        <li>列表只收能确定语义的单行写法：<code>alias</code> / <code>abbr</code>、<code>export NAME=…</code> / <code>set -gx</code>、<code>export PATH=…:$PATH</code> / <code>fish_add_path</code>。连续同类行才成组。</li>
-        <li>函数按花括号（fish 按 <code>end</code>）整段识别；if / for / while / case 整段归脚本代码块，里面的 <code>export</code> 不拆出来当列表条目，避免把条件分支误读成全局变量。</li>
+        <li>编辑的始终是同一份文本。表格里的改动按原来的引号风格序列化回那一行；代码块改动原样写回，用户不用手写整份文件。</li>
+        <li>保存时对比原文件文本，只重写真正变化的行；没碰过的行字节不变，插入和拖拽都只调整行顺序。</li>
+        <li>表格只收能确定语义的单行写法：<code>alias</code> / <code>abbr</code>、<code>export NAME=…</code> / <code>set -gx</code>、<code>export PATH=…:$PATH</code> / <code>fish_add_path</code>。连续同类行才成组。</li>
+        <li>函数按花括号（fish 按 <code>end</code>）整段识别；if / for / while / case 整段归脚本代码块，里面的 <code>export</code> 不拆出来当表格条目，避免把条件分支误读成全局变量。</li>
         <li>注释、条件块、heredoc、source / eval 这些认不出语义的内容按文本或代码块处理，不猜、不改写；保存仍比对整文件 hash，外部改过就报冲突。</li>
         <li>快照、语法检查、原子替换、健康探针沿用原来的管线。fish 的 <code>config.fish</code> 与各个 <code>conf.d/*.fish</code> 各是一份文件，旧版 <code>bay.fish</code> 里的标记只是普通注释。</li>
       </ul>
@@ -854,7 +879,9 @@ html[data-theme=light] .ename{color:#a85400}
       <h4>落到代码</h4>
       <ul>
         <li><code>ui/src/toolbox.ts</code> 注册第三个工具；<code>ui/src/shell.ts</code> 页面；<code>types.ts</code> 增加 <code>kind=shell</code>，沿用「全应用一张、从工具箱打开」的单例规则。</li>
-        <li>编辑模式直接用现有的 CodeMirror 文本模式，不加装饰；预览模式用只读渲染块；实时模式用行内 widget + 块级装饰：列表卡、代码块卡、行号、右侧诊断都挂在装饰器上，代码块编辑时换成等宽输入区。</li>
+        <li>编辑 / 预览 / 实时、插入、保存放进窗口工具栏的页面作用域，和工具栏其他按钮共用尺寸、间距和禁用态；页面自己的页头只留文件身份信息。</li>
+        <li>编辑模式直接用现有的 CodeMirror 文本模式，不加装饰；预览模式用只读渲染块；实时模式用行内 widget + 块级装饰：表格卡、代码块卡、行号、右侧诊断都挂在装饰器上，代码块编辑时换成等宽输入区。</li>
+        <li>拖拽用块级手柄 + HTML5 drag and drop；落点换算成文本行号，移动完成后只改文本行顺序，再由前端重新解析成块，保存管线完全不变。</li>
         <li>前端块解析只用于展示；保存时把整份编辑后的文本交给 Rust（文件有 1 MiB 上限），Rust 比对磁盘 hash、算行级 diff、拍快照、语法检查、原子写、探针；失败回滚。</li>
         <li><code>shell_history</code> 保持整文件快照与恢复；组级恢复随管理块一起删除。</li>
         <li>解析规则在前后端各有一份（前端只用于展示），提示文案与诊断来源仍以 Rust 为准；保存失败时保留编辑内容。</li>
@@ -864,8 +891,9 @@ html[data-theme=light] .ename{color:#a85400}
       <h4>待拍板</h4>
       <ul>
         <li>进入文件时默认停在哪个模式？现在是实时。</li>
+        <li>拖拽用左侧手柄（现在这样），还是整行都能按住拖？跨类型拖动目前允许（会重新分组），要不要限制成只在本组内换位？</li>
         <li>代码块编辑用行内输入区（现在这样），还是点开整块弹层？Esc 放弃、⌘Enter 提交的键位是否顺手？</li>
-        <li>右键菜单现在是别名 / 变量 / PATH / 函数 / 注释五项；要不要再加一个通用的「代码块」或自定义片段？</li>
+        <li>菜单现在是别名 / 变量 / PATH / 函数 / 注释五项；要不要再加通用「代码块」或自定义片段？</li>
         <li>连续条目才成组；中间隔一行注释就会断开成两张卡。要不要把紧邻的注释当成组标题、或允许跨注释分组？</li>
         <li>预览模式要不要保留诊断标注？现在是纯内容，标注只在实时里出现。</li>
         <li>要不要加编辑器内的查找（⌘F）和高亮跳转？诊断里的「定位」是否直接跳到对应行并选中？</li>
@@ -1192,6 +1220,40 @@ function renderChrome() {
   $('#statusRight').textContent = '编辑 / 预览 / 实时 · 保存只重写改动过的行 · 标注不写回文件';
   const tag = $('.tool-tag[data-page="shell"] .tagcount');
   if (tag) tag.textContent = `${s.files.reduce((n, x) => n + x.text.split("\n").filter((line) => itemName(line)).length, 0)} 条可编辑`;
+  renderToolbar();
+}
+
+function renderToolbar() {
+  const tb = $('#tbLeft');
+  if (state.level !== 'main' || state.view !== 'file') {
+    tb.innerHTML = '';
+    return;
+  }
+  const f = file();
+  const modes = [['edit', '编辑'], ['preview', '预览'], ['live', '实时']];
+  tb.innerHTML = `
+    <div class="seg mode-seg" id="modeSeg">${modes.map(([m, t]) => `<button data-mode="${m}" class="${state.mode === m ? 'on' : ''}">${t}</button>`).join('')}</div>
+    <span class="tb-sep"></span>
+    <button class="tb-act" id="newBtn" ${state.mode === 'live' ? '' : 'disabled'} title="在当前行之后插入">${icon('plus')}<span>插入</span><kbd>⌘⇧I</kbd></button>
+    <button class="tb-act pri" id="saveBtn" ${isDirty(f) ? '' : 'disabled'} title="保存当前文件 ⌘S">${icon('save')}<span>保存</span><kbd>⌘S</kbd></button>
+  `;
+  $$('#modeSeg [data-mode]').forEach((b) => b.addEventListener('click', () => {
+    if (state.mode === b.dataset.mode) return;
+    state.mode = b.dataset.mode;
+    closeCtxMenu();
+    clearDragState();
+    renderAll();
+  }));
+  $('#newBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (state.mode !== 'live') {
+      toast('切到实时模式再插入元素');
+      return;
+    }
+    const r = e.currentTarget.getBoundingClientRect();
+    openInsertMenu(r.left, r.bottom + 4, (state.focusedLine ?? splitLines(f).length - 1) + 1);
+  });
+  $('#saveBtn').addEventListener('click', () => openSave(f));
 }
 
 function renderMain() {
@@ -1465,15 +1527,14 @@ function rowDel(i, readonly) {
 function entryRowHtml(f, line, i, row, lines, readonly) {
   const anno = readonly ? '' : annotationFor(f, line, i, lines);
   const edit = readonly ? '' : ' contenteditable="true"';
+  const grip = readonly ? '' : `<span class="r-grip" draggable="true" data-drag-start="${i}" data-drag-end="${i}" title="拖动换位置">${icon('grip')}</span>`;
   if (row.type === 'path') {
-    return `<div class="rline" data-line="${i}">${rowNo(i, readonly)}<span class="rbody"><span class="rtag">路径</span><span class="rvalue"${edit} data-field="value" data-ph="路径">${esc(row.value)}</span></span><span class="ranno">${esc(anno)}</span>${rowDel(i, readonly)}</div>`;
+    return `<div class="rline" data-line="${i}">${grip}${rowNo(i, readonly)}<span class="rbody"><span class="rname rlabel">路径</span><span class="rvalue"${edit} data-field="value" data-ph="路径">${esc(row.value)}</span></span><span class="ranno">${esc(anno)}</span>${rowDel(i, readonly)}</div>`;
   }
   const phName = row.type === 'env' ? '变量名' : '别名';
   const phValue = row.type === 'env' ? '值' : '命令';
-  const op = row.type === 'env' ? '=' : '→';
-  return `<div class="rline" data-line="${i}">${rowNo(i, readonly)}<span class="rbody">
+  return `<div class="rline" data-line="${i}">${grip}${rowNo(i, readonly)}<span class="rbody">
     <span class="rname"${edit} data-field="name" data-ph="${phName}">${esc(row.name)}</span>
-    <span class="rop">${op}</span>
     <span class="rvalue"${edit} data-field="value" data-ph="${phValue}">${esc(row.value)}</span>
   </span><span class="ranno">${esc(anno)}</span>${rowDel(i, readonly)}</div>`;
 }
@@ -1481,7 +1542,8 @@ function entryRowHtml(f, line, i, row, lines, readonly) {
 function textRowHtml(f, i, line, type, lines, readonly) {
   const anno = readonly ? '' : annotationFor(f, line, i, lines);
   const edit = readonly ? '' : ' contenteditable="true" data-raw="1"';
-  return `<div class="rline ${type}" data-line="${i}">${rowNo(i, readonly)}<span class="rtext"${edit}>${esc(line)}</span><span class="ranno">${esc(anno)}</span>${rowDel(i, readonly)}</div>`;
+  const grip = readonly ? '' : `<span class="r-grip" draggable="true" data-drag-start="${i}" data-drag-end="${i}" title="拖动换位置">${icon('grip')}</span>`;
+  return `<div class="rline ${type}" data-line="${i}">${grip}${rowNo(i, readonly)}<span class="rtext"${edit}>${esc(line)}</span><span class="ranno">${esc(anno)}</span>${rowDel(i, readonly)}</div>`;
 }
 
 function listCardHtml(f, b, lines, readonly) {
@@ -1500,8 +1562,9 @@ function codeCardHtml(f, b, lines, readonly) {
     .split('\n')
     .map((l) => (l.trim().startsWith('#') ? `<span class="c">${esc(l)}</span>` : esc(l)))
     .join('\n');
+  const grip = readonly ? '' : `<span class="rb-grip" draggable="true" data-drag-start="${b.start}" data-drag-end="${b.end}" title="拖动整块换位置">${icon('grip')}</span>`;
   return `<div class="rblock code" data-block-start="${b.start}" data-block-end="${b.end}">
-    <div class="rblock-h"><span class="rb-kind">${label}</span>${b.name ? `<span class="rb-name">${esc(b.name)}</span>` : ''}<span class="spacer"></span><span class="rb-span">第 ${b.start + 1}–${b.end + 1} 行</span>${readonly ? '' : `<button class="rb-edit" data-code-edit="${b.start}">${icon('pencil')}编辑</button><button class="rb-del" data-code-del="${b.start}" title="删除这个代码块">×</button>`}</div>
+    <div class="rblock-h">${grip}<span class="rb-kind">${label}</span>${b.name ? `<span class="rb-name">${esc(b.name)}</span>` : ''}<span class="spacer"></span><span class="rb-span">第 ${b.start + 1}–${b.end + 1} 行</span>${readonly ? '' : `<button class="rb-edit" data-code-edit="${b.start}">${icon('pencil')}编辑</button><button class="rb-del" data-code-del="${b.start}" title="删除这个代码块">×</button>`}</div>
     <pre class="cb-code"${readonly ? '' : ' title="点一下直接编辑"'}>${body}</pre>
   </div>`;
 }
@@ -1572,44 +1635,24 @@ function updateFoot(f) {
 }
 
 function renderDocChrome(f) {
-  const modes = [['edit', '编辑'], ['preview', '预览'], ['live', '实时']];
   $('#seHead').innerHTML = `
     <span class="se-dot"></span>
     <span class="se-name">${esc(f.display.replace('~/', ''))}</span>
     <span class="chip mono">${esc(f.display)}</span>
-    <div class="seg mode-seg" id="modeSeg">${modes.map(([m, t]) => `<button data-mode="${m}" class="${state.mode === m ? 'on' : ''}">${t}</button>`).join('')}</div>
+    <span class="chip">${esc(f.phase)}</span>
     <span class="spacer"></span>
-    <button class="hb" id="newBtn" title="插入元素">${icon('plus')}</button>
-    <button class="hb hb-save" id="saveBtn" ${isDirty(f) ? '' : 'disabled'} title="保存当前文件 ⌘S">${icon('save')}</button>
     <button class="hb" id="moreBtn" title="更多">${icon('more')}</button>
   `;
   const hint = {
     edit: '纯文件编辑：与磁盘文本完全一致，不解析、不美化',
-    preview: '只读预览：别名与变量按列表渲染，函数与脚本按代码块渲染',
-    live: '实时：点名称或值直接改，回车加一条；右键插入别名、变量、PATH 或函数',
+    preview: '只读预览：别名与变量按两列表格渲染，函数与脚本按代码块渲染',
+    live: '实时：点名称或值直接改，回车加一条；拖动左侧手柄换位置，右键插入新条目',
   }[state.mode];
   $('#seBanner').innerHTML = isDirty(f)
-    ? `${icon('pencil')}<span class="ban-tx">有改动尚未写入；保存只重写改动过的行，其它行原样保留</span><span class="spacer"></span><button class="ban-link" data-save="1">保存 ⌘S</button>`
+    ? `${icon('pencil')}<span class="ban-tx">有改动尚未写入；保存只重写改动过的行，其它行原样保留</span><span class="spacer"></span><span class="ban-meta">未保存</span>`
     : `${icon('info')}<span class="ban-tx">${hint}</span><span class="spacer"></span><span class="ban-meta">${state.mode === 'edit' ? '纯文本' : state.mode === 'preview' ? '只读' : '⌘S 保存'}</span>`;
   updateFoot(f);
-  $$('#modeSeg [data-mode]').forEach((b) => b.addEventListener('click', () => {
-    if (state.mode === b.dataset.mode) return;
-    state.mode = b.dataset.mode;
-    closeCtxMenu();
-    renderDocView(f);
-  }));
-  $('#newBtn').addEventListener('click', (e) => {
-    e.stopPropagation();
-    if (state.mode !== 'live') {
-      toast('切到实时模式再插入元素');
-      return;
-    }
-    const r = e.currentTarget.getBoundingClientRect();
-    openInsertMenu(r.left, r.bottom + 4, (state.focusedLine ?? splitLines(f).length - 1) + 1);
-  });
-  $('#saveBtn').addEventListener('click', () => openSave(f));
   $('#moreBtn').addEventListener('click', () => toast('原型：文件菜单（在 Finder 中显示 / 恢复上一版）'));
-  $$('#seBanner [data-save]').forEach((b) => b.addEventListener('click', () => openSave(f)));
 }
 
 /* ============================== 插入 / 删除 ============================== */
@@ -1825,6 +1868,79 @@ function refreshDirtyChrome() {
 }
 
 /* ============================== 事件（只绑定一次） ============================== */
+/* ============================== 拖拽换位 ============================== */
+let dragging = null;
+let dropAt = null;
+let dragPending = false;
+
+function showDropInd(t) {
+  let ind = $('#dropInd');
+  if (!ind) {
+    ind = document.createElement('div');
+    ind.id = 'dropInd';
+    ind.className = 'drop-ind';
+    document.body.appendChild(ind);
+  }
+  ind.style.left = `${t.left}px`;
+  ind.style.top = `${t.top - 1}px`;
+  ind.style.width = `${t.width}px`;
+}
+
+function hideDropInd() {
+  const ind = $('#dropInd');
+  if (ind) ind.remove();
+}
+
+function clearDragState() {
+  dragging = null;
+  dropAt = null;
+  dragPending = false;
+  hideDropInd();
+  $$('#seBody .dragging').forEach((el) => el.classList.remove('dragging'));
+}
+
+function dropTargetAt(e) {
+  const el = document.elementFromPoint(e.clientX, e.clientY);
+  if (!el) return null;
+  const row = el.closest('#seBody .rline[data-line]');
+  if (row) {
+    const rect = row.getBoundingClientRect();
+    const i = +row.dataset.line;
+    const before = e.clientY < rect.top + rect.height / 2;
+    return { at: before ? i : i + 1, top: before ? rect.top : rect.bottom, left: rect.left + 8, width: rect.width - 16 };
+  }
+  const card = el.closest('#seBody .rblock');
+  if (card) {
+    const rect = card.getBoundingClientRect();
+    const start = +card.dataset.blockStart;
+    const end = +card.dataset.blockEnd;
+    const before = el.closest('.rblock-h') ? true : e.clientY < rect.top + rect.height / 2;
+    return { at: before ? start : end + 1, top: before ? rect.top : rect.bottom, left: rect.left, width: rect.width };
+  }
+  const doc = el.closest('#seBody .r-doc');
+  if (doc) {
+    const rect = doc.getBoundingClientRect();
+    return { at: splitLines(file()).length, top: Math.min(rect.bottom, innerHeight - 8), left: rect.left, width: rect.width };
+  }
+  return null;
+}
+
+function applyMove(f, start, end, at) {
+  if (at == null || (at >= start && at <= end + 1)) return;
+  pushUndo(f);
+  const lines = splitLines(f);
+  const moved = lines.splice(start, end - start + 1);
+  let target = at > start ? at - moved.length : at;
+  target = Math.max(0, Math.min(lines.length, target));
+  lines.splice(target, 0, ...moved);
+  f.text = lines.join('\n');
+  dirty.add(dirtyKey(f));
+  state.focusedLine = target;
+  renderDocBody(f);
+  refreshDirtyChrome();
+}
+
+
 let docWired = false;
 function isLiveDoc() {
   return state.view === 'file' && state.level === 'main' && state.mode === 'live';
@@ -1847,13 +1963,20 @@ function wireDocOnce() {
   body.addEventListener('focusout', (e) => {
     if (!isLiveDoc() || e.target.closest('.cb-input')) return;
     setTimeout(() => {
-      if (!isLiveDoc()) return;
+      if (!isLiveDoc() || dragging || dragPending) return;
       const active = document.activeElement;
       if (!active || !active.closest('.r-doc')) {
         renderDocBody(file());
         refreshDirtyChrome();
       }
     }, 0);
+  });
+
+  body.addEventListener('mousedown', (e) => {
+    if (e.target.closest('[data-drag-start]')) dragPending = true;
+  });
+  body.addEventListener('mouseup', () => {
+    if (!dragging) dragPending = false;
   });
 
   body.addEventListener('input', (e) => {
@@ -1951,6 +2074,44 @@ function wireDocOnce() {
     else at = splitLines(f).length;
     openInsertMenu(e.clientX, e.clientY, at);
   });
+
+  body.addEventListener('dragstart', (e) => {
+    if (!isLiveDoc()) return;
+    const grip = e.target.closest('[data-drag-start]');
+    if (!grip) return;
+    dragging = { start: +grip.dataset.dragStart, end: +grip.dataset.dragEnd };
+    dropAt = null;
+    const item = grip.closest('.rline, .rblock');
+    if (item) item.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', 'bay-item');
+    if (item) e.dataTransfer.setDragImage(item, 16, 12);
+  });
+
+  body.addEventListener('dragover', (e) => {
+    if (!dragging || !isLiveDoc()) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    const t = dropTargetAt(e);
+    if (!t) {
+      dropAt = null;
+      hideDropInd();
+      return;
+    }
+    dropAt = t.at;
+    showDropInd(t);
+  });
+
+  body.addEventListener('drop', (e) => {
+    if (!dragging) return;
+    e.preventDefault();
+    const drag = dragging;
+    const at = dropAt;
+    clearDragState();
+    applyMove(file(), drag.start, drag.end, at);
+  });
+
+  body.addEventListener('dragend', clearDragState);
 }
 
 /* ============================== 诊断 ============================== */
