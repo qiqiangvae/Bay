@@ -3,6 +3,7 @@ import { demoBgLabel, DEMO_BGS } from './appearance';
 import { setDemoLook } from './editor';
 import { t } from './i18n';
 import { showMenu, type MenuEntry } from './menus';
+import { closeImageZoom } from './mdzoom';
 import { applySizes, isDark, scheduleSave, stepDemoFontSize, store, ws } from './state';
 import { isMarkdownName } from './textfile';
 import type { DemoBg } from './types';
@@ -38,6 +39,8 @@ export function enterDemo(pageId: string): void {
   if (demo) return;
   const page = pageById(ws(), pageId);
   if (!page || page.kind !== 'editor' || !isMarkdownName(page.path)) return;
+  // 放大浮层只在编辑页里有意义；进演示前先收起，别让它悬在另一套界面上。
+  closeImageZoom();
   demo = { pageId };
   winEl()?.classList.add('demo');
   paintBg();
@@ -86,6 +89,7 @@ export function enterDemo(pageId: string): void {
 export function exitDemo(): void {
   const active = demo;
   if (!active) return;
+  closeImageZoom();
   demo = null;
   bgOverride = null;
   drag = null;
@@ -354,6 +358,8 @@ function bind(): void {
     if (!demo || event.button !== 0) return;
     const target = event.target as Element | null;
     if (!target?.closest('.pane.demo')) return;
+    // 图片上的 ⌘ 点击留给放大浮层：不启动拖滚，也不拦这次事件（要让它冒到 CodeMirror 的 mousedown / click）。
+    if (target.closest('.cm-mdimg') && (event.metaKey || event.ctrlKey)) return;
     drag = { pointerId: event.pointerId, y: event.clientY };
     winEl()?.classList.add('dragging');
     // 左键留给拖动：不做文本选择，也别让 CodeMirror 接住这次按下。

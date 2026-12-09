@@ -2553,6 +2553,17 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 /* `<img align=…>`：整块占满一行，按 align 对齐；图片本身还留在正常行内布局里。 */
 .ed-host .cm-mdimg.aligned { display: block; width: 100%; }
 .ed-host .cm-mdimg.aligned img { display: inline-block; }
+/* 图片外面包一层，让「⌘ 点击放大」贴着图本身：整块占行时提示不飘到行尾。 */
+.ed-host .cm-mdimg-pic { position: relative; display: inline-block; max-width: 100%; vertical-align: bottom; }
+.ed-host .cm-mdimg-hint {
+  position: absolute; right: 8px; bottom: 8px; display: flex; align-items: center;
+  height: 22px; padding: 0 8px; border-radius: 6px; background: rgba(20, 22, 26, 0.68);
+  color: #fff; font-size: 11px; line-height: 1; letter-spacing: 0.2px; white-space: nowrap;
+  opacity: 0; transform: translateY(3px); pointer-events: none;
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  transition: opacity 0.16s var(--ease), transform 0.16s var(--ease);
+}
+.ed-host .cm-mdimg.loaded:hover .cm-mdimg-hint { opacity: 1; transform: none; }
 /* front matter：读成一枚属性卡，跟表格同一套视觉；实时态点它回源码改。 */
 .ed-host .cm-md-front {
   margin: 2px 0 10px; padding: 8px 12px 9px; border: 0.5px solid var(--line); border-radius: 8px;
@@ -2841,6 +2852,58 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 .demo-bar .exit { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border: 0; border-radius: 6px; background: rgba(255, 255, 255, 0.1); color: #fff; font: inherit; font-size: 11.5px; cursor: default; }
 .demo-bar .exit:hover { background: rgba(255, 255, 255, 0.2); }
 .demo-bar kbd { font: 10.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 4px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); border: 0.5px solid rgba(255, 255, 255, 0.18); color: rgba(255, 255, 255, 0.8); }
+
+/* 正文图片放大浮层：实时 / 预览 / 演示共用（mdzoom.ts）。要盖过演示浮条（51）与笔迹层（50）。 */
+.md-zoom {
+  position: fixed; inset: 0; z-index: 92; display: flex; align-items: center; justify-content: center;
+  background: rgba(12, 13, 16, 0.84);
+  backdrop-filter: blur(7px) saturate(115%); -webkit-backdrop-filter: blur(7px) saturate(115%);
+  animation: md-zoom-in 0.18s var(--ease) both;
+}
+.md-zoom[hidden] { display: none; }
+.md-zoom:focus { outline: none; }
+@keyframes md-zoom-in { from { opacity: 0; } to { opacity: 1; } }
+.md-zoom-stage { position: absolute; inset: 0; cursor: default; touch-action: none; }
+.md-zoom-stage.pannable { cursor: grab; }
+.md-zoom-stage.dragging { cursor: grabbing; }
+.md-zoom-img {
+  position: absolute; left: 50%; top: 50%; max-width: none; max-height: none;
+  border-radius: 10px; transform-origin: 50% 50%; user-select: none; -webkit-user-drag: none;
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55), 0 0 0 0.5px rgba(255, 255, 255, 0.18);
+}
+.md-zoom-cap {
+  position: absolute; left: 18px; bottom: 16px; z-index: 2; display: flex; flex-direction: column; gap: 2px;
+  padding: 7px 11px 8px; border-radius: 9px; background: rgba(20, 22, 26, 0.62);
+  color: rgba(255, 255, 255, 0.9); font-size: 12px; pointer-events: none;
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+}
+.md-zoom-cap b { font-weight: 600; letter-spacing: 0.2px; }
+.md-zoom-cap span { color: rgba(255, 255, 255, 0.46); font-size: 11px; }
+.md-zoom-tools {
+  position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 2;
+  display: flex; align-items: center; gap: 2px; height: 38px; padding: 0 6px; border-radius: 11px;
+  color: #fff; background: rgba(30, 32, 37, 0.86); border: 0.5px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(22px) saturate(160%); -webkit-backdrop-filter: blur(22px) saturate(160%);
+}
+.md-zoom-tools button {
+  height: 28px; min-width: 30px; padding: 0 9px; border: 0; border-radius: 7px;
+  background: transparent; color: #fff; font: inherit; font-size: 12px; cursor: pointer;
+}
+.md-zoom-tools button:hover { background: rgba(255, 255, 255, 0.14); }
+.md-zoom-tools .pct {
+  min-width: 54px; font: 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums; color: rgba(255, 255, 255, 0.9);
+}
+.md-zoom-tools .minus, .md-zoom-tools .plus { font-size: 16px; line-height: 1; }
+.md-zoom-tools .sep { width: 1px; height: 18px; margin: 0 5px; background: rgba(255, 255, 255, 0.16); }
+.md-zoom-tools .close { display: flex; align-items: center; gap: 6px; }
+.md-zoom-tools kbd {
+  font: 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 4px; border-radius: 3px;
+  background: rgba(255, 255, 255, 0.12); border: 0.5px solid rgba(255, 255, 255, 0.18);
+  color: rgba(255, 255, 255, 0.72);
+}
+@media (max-width: 720px) { .md-zoom-cap { display: none; } }
 
 /* 冲突条：外部改过 / 存盘失败，都停在面板顶部，不弹窗。 */
 .ed-banner { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px; font-size: 11.5px; color: var(--text); border-bottom: 0.5px solid var(--line); background: var(--chip); }
