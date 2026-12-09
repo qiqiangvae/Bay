@@ -848,10 +848,10 @@ html[data-theme=light] .ename{color:#a85400}
 
       <h4>写入模型</h4>
       <ul>
-        <li>编辑的始终是同一份文本。表格里的改动按原来的引号风格序列化回那一行；代码块改动原样写回，用户不用手写整份文件。</li>
+        <li>编辑的始终是同一份文本。表格里的改动按原来的引号风格序列化回那一行；fish 还保留原命令形态——<code>set -x</code> 不会被改写成 <code>set -gx</code>，<code>alias</code> 不会被改写成 <code>abbr</code>。代码块改动原样写回，用户不用手写整份文件。</li>
         <li>保存时对比原文件文本，只重写真正变化的行；没碰过的行字节不变，插入和拖拽都只调整行顺序。</li>
-        <li>表格只收能确定语义的单行写法：<code>alias</code> / <code>abbr</code>、<code>export NAME=…</code> / <code>set -gx</code>、<code>export PATH=…:$PATH</code> / <code>fish_add_path</code>。连续同类行才成组。</li>
-        <li>函数按花括号（fish 按 <code>end</code>）整段识别；if / for / while / case 整段归脚本代码块，里面的 <code>export</code> 不拆出来当表格条目，避免把条件分支误读成全局变量。</li>
+        <li>表格只收能确定语义的单行写法：fish 的 <code>alias name value</code> 与 <code>abbr</code>（<code>--</code> 可省）；<code>export NAME=…</code> 与 <code>set -x</code>（含 <code>-gx</code>、<code>-Ux</code>、<code>--export</code>，旗标原样保留）；<code>export PATH=…:$PATH</code> 与 <code>fish_add_path</code>（<code>-g</code> 等旗标不算路径）。连续同类行才成组。</li>
+        <li>函数按花括号（fish 按 <code>end</code>）整段识别；if / for / while / case 整段归脚本代码块，里面的 <code>export</code> 不拆出来当表格条目，避免把条件分支误读成全局变量。fish 的复合语句一律用 <code>end</code> 收尾，不能按 POSIX 的 <code>fi</code> 找闭合，否则 <code>if … end</code> 之后整份文件都会被吞进一个代码块。</li>
         <li>注释、条件块、heredoc、source / eval 这些认不出语义的内容按文本或代码块处理，不猜、不改写；保存仍比对整文件 hash，外部改过就报冲突。</li>
         <li>快照、语法检查、原子替换、健康探针沿用原来的管线。fish 的 <code>config.fish</code> 与各个 <code>conf.d/*.fish</code> 各是一份文件，旧版 <code>bay.fish</code> 里的标记只是普通注释。</li>
       </ul>
@@ -1045,9 +1045,14 @@ const SHELLS = {
         display: '~/.config/fish/config.fish', phase: '所有 fish 进程',
         text: [
           '# ~/.config/fish/config.fish — fish 的主配置',
+          'if status is-interactive',
+          '  abbr -a gst git status',
+          'end',
           'set -gx EDITOR nvim',
-          "abbr -a ll -- 'eza -l --icons'",
-          'fish_add_path /opt/homebrew/bin',
+          'set -x LANG en_US.UTF-8',
+          "alias ll 'eza -l --icons'",
+          'abbr -a gs git status',
+          'fish_add_path -g $HOME/.cargo/bin',
           'function fish_prompt',
           "  echo -n '➜ '",
           'end',
@@ -1081,7 +1086,7 @@ const SHELLS = {
     history: [
       {
         id: 'fish-2', ts: '昨天 20:31', file: '~/.config/fish/config.fish', trigger: 'save', current: true, probe: '61 ms',
-        note: '新增 ll 缩写；只重写了这一行。', diff: [{ t: "abbr -a ll -- 'eza -l --icons'", c: 'add' }],
+        note: '新增 ll 别名；只重写了这一行。', diff: [{ t: "alias ll 'eza -l --icons'", c: 'add' }],
       },
     ],
   },
@@ -1149,17 +1154,17 @@ for (const shell of Object.values(SHELLS)) {
 
 /* ============================== 实时解析 ============================== */
 function itemName(line) {
-  let m = line.match(/^\s*alias\s+([^\s=]+)=/);
+  let m = line.match(/^\s*alias\s+([^\s=]+)(?:=|(?:\s|$))/);
   if (m) return `alias:${m[1]}`;
   m = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=/);
   if (m) return `env:${m[1]}`;
-  m = line.match(/^\s*set\s+-gx\s+([A-Za-z_][A-Za-z0-9_]*)/);
+  m = line.match(/^\s*set\s+(?:--?[^\s]+\s+)+([A-Za-z_][A-Za-z0-9_]*)/);
   if (m) return `env:${m[1]}`;
-  m = line.match(/^\s*fish_add_path\s+(.+)$/);
+  m = line.match(/^\s*fish_add_path\s+(?:--?[^\s]+\s+)*(.+)$/);
   if (m) return `path:${m[1].trim()}`;
   m = line.match(/^\s*([A-Za-z0-9_.-]+)\s*\(\)\s*\{/);
   if (m) return `func:${m[1]}`;
-  m = line.match(/^\s*(?:abbr\s+-a\s+|function\s+)([A-Za-z0-9_.-]+)/);
+  m = line.match(/^\s*(?:abbr\s+(?:-a|--add)\s+|function\s+)([A-Za-z0-9_.-]+)/);
   if (m) return `fish:${m[1]}`;
   return '';
 }
@@ -1310,6 +1315,11 @@ function parsePathValue(raw) {
   return { value, q };
 }
 
+/** fish 的 set 是否带“导出”旗标：短旗标簇里的 x（-x / -gx / -Ux）或 --export。 */
+function fishExported(flags) {
+  return flags.trim().split(/\s+/).some((flag) => flag === '--export' || (!flag.startsWith('--') && flag.startsWith('-') && flag.slice(1).includes('x')));
+}
+
 /** 把一行原文解析成可渲染的行；认不出来就按纯文本处理。 */
 function parseRow(shell, line) {
   const t = line.trim();
@@ -1317,12 +1327,27 @@ function parseRow(shell, line) {
   if (t.startsWith('#')) return { type: 'comment' };
   let m;
   if (shell === 'fish') {
-    m = line.match(/^(\s*)abbr\s+-a\s+([^\s]+)\s+--\s+(.*)$/);
-    if (m) return { type: 'alias', indent: m[1], name: m[2], value: unquoteValue(m[3]), q: quoteKind(m[3]) };
-    m = line.match(/^(\s*)set\s+-gx\s+([A-Za-z_][A-Za-z0-9_]*)\s+(.*)$/);
-    if (m) return { type: 'env', indent: m[1], name: m[2], value: unquoteValue(m[3]), q: quoteKind(m[3]) };
-    m = line.match(/^(\s*)fish_add_path\s+(.+)$/);
-    if (m) return { type: 'path', indent: m[1], value: unquoteValue(m[2]), q: quoteKind(m[2]) };
+    // abbr 的 `--` 只是可选分隔符：`abbr -a gs git status` 与 `abbr -a gs -- git status` 等价。
+    m = line.match(/^(\s*)abbr\s+(?:-a|--add)\s+([^\s]+)(?:\s+--(?:\s+(.*))?|\s+(.*))?$/);
+    if (m) {
+      const raw = m[3] ?? m[4] ?? '';
+      return { type: 'alias', indent: m[1], name: m[2], value: unquoteValue(raw), q: quoteKind(raw), aliasForm: 'abbr' };
+    }
+    // fish 内置 alias：`alias ll "ls -l"` 与 `alias ll='ls -l'` 都合法。
+    m = line.match(/^(\s*)alias\s+([^\s=]+)(?:=(.*)|\s+(.*))?$/);
+    if (m) {
+      const raw = m[3] ?? m[4] ?? '';
+      return { type: 'alias', indent: m[1], name: m[2], value: unquoteValue(raw), q: quoteKind(raw), aliasForm: 'alias' };
+    }
+    // 顶层 `set -x` 就是全局导出；`-gx` / `-Ux` / `--export` 同理，旗标原样留着。
+    m = line.match(/^(\s*)set\s+((?:--?[^\s]+\s+)+)([A-Za-z_][A-Za-z0-9_]*)(?:\s+(.*))?$/);
+    if (m && fishExported(m[2])) {
+      const raw = m[4] ?? '';
+      return { type: 'env', indent: m[1], name: m[3], value: unquoteValue(raw), q: quoteKind(raw), flags: m[2].trim() };
+    }
+    // fish_add_path 的 -g/-U/-a/-p 是旗标，不是路径的一部分。
+    m = line.match(/^(\s*)fish_add_path\s+((?:--?[^\s]+\s+)*)(.+)$/);
+    if (m) return { type: 'path', indent: m[1], value: unquoteValue(m[3]), q: quoteKind(m[3]), flags: m[2].trim() || undefined };
     if (/^\s*abbr\s+-a\s*$/.test(line)) return { type: 'alias', indent: '', name: '', value: '', q: 'auto', draft: true };
     if (/^\s*set\s+-gx\s*$/.test(line)) return { type: 'env', indent: '', name: '', value: '', q: 'auto', draft: true };
     if (/^\s*fish_add_path\s*$/.test(line)) return { type: 'path', indent: '', value: '', q: 'auto', draft: true };
@@ -1367,6 +1392,9 @@ function serializeRow(shell, row) {
   if (row.draft && !row.name && !row.value) return indent + draftMarker(shell, row.type).trimEnd();
   if (row.type === 'alias') {
     if (!row.name) return indent + draftMarker(shell, 'alias');
+    if (shell === 'fish' && row.aliasForm === 'alias') {
+      return `${indent}alias ${row.name}${row.value ? ` ${quoteValue(q === 'bare' ? 'auto' : q, row.value)}` : ''}`;
+    }
     if (!row.value) return indent + (shell === 'fish' ? `abbr -a ${row.name} -- ` : `alias ${row.name}=`);
     return shell === 'fish'
       ? `${indent}abbr -a ${row.name} -- ${quoteValue(q === 'bare' ? 'auto' : q, row.value)}`
@@ -1375,12 +1403,13 @@ function serializeRow(shell, row) {
   if (row.type === 'env') {
     if (!row.name) return indent + draftMarker(shell, 'env');
     return shell === 'fish'
-      ? `${indent}set -gx ${row.name} ${quoteValue(q, row.value)}`
+      ? `${indent}set ${row.flags || '-gx'} ${row.name} ${quoteValue(q, row.value)}`
       : `${indent}${row.plain ? '' : 'export '}${row.name}=${quoteValue(q, row.value)}`;
   }
   if (row.type === 'path') {
+    const flags = row.flags ? `${row.flags} ` : '';
     return shell === 'fish'
-      ? `${indent}${row.value ? `fish_add_path ${quoteValue(q, row.value)}` : 'fish_add_path '}`
+      ? `${indent}${row.value ? `fish_add_path ${flags}${quoteValue(q, row.value)}` : 'fish_add_path '}`
       : `${indent}${row.value ? `export PATH=${quoteValue(q, row.value)}:$PATH` : 'export PATH='}`;
   }
   if (row.type === 'func') {
@@ -1437,6 +1466,20 @@ function readFunction(shell, lines, i) {
 /** if / for / while / case 之类的整段脚本，内部不再拆成列表条目。 */
 function compoundEnd(shell, lines, i) {
   const t = (lines[i] || '').trim();
+  if (shell === 'fish') {
+    // fish 的复合语句一律用 end 收尾：if / for / while / begin / switch，函数体也是 end。
+    if (!/^(if|for|while|begin|switch)\b/.test(t)) return null;
+    let depth = 1;
+    for (let j = i + 1; j < lines.length; j++) {
+      const s = lines[j].trim();
+      if (/^(if|for|while|begin|switch|function)\b/.test(s)) depth++;
+      if (/^end\b/.test(s)) {
+        depth--;
+        if (depth === 0) return j;
+      }
+    }
+    return lines.length - 1;
+  }
   const m = t.match(/^(if|for|while|until|case|select)\b/);
   if (!m) return null;
   const close = m[1] === 'case' ? 'esac' : m[1] === 'if' ? 'fi' : 'done';
