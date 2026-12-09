@@ -502,6 +502,32 @@ html[data-theme=light] .ename{color:#a85400}
 .live-back .k { color: var(--accent); }
 .live-back .n { color: var(--syn-key); }
 .live-back .s { color: var(--syn-str); }
+
+/* 所见即所得：渲染后的行直接编辑 */
+.r-doc { padding: 10px 12px 30px; }
+.rline { display: flex; align-items: baseline; gap: 8px; min-height: 30px; padding: 1px 8px; border-radius: 7px; position: relative; }
+.rline:hover { background: var(--hover); }
+.rline.blank { min-height: 24px; }
+.rno { width: 30px; flex: none; text-align: right; color: var(--dim); font: 10px/30px ui-monospace, SFMono-Regular, Menlo, monospace; opacity: .6; font-variant-numeric: tabular-nums; }
+.rbody { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.rname { color: var(--syn-key); font-weight: 600; outline: none; min-width: 24px; border-bottom: 1px dashed transparent; white-space: pre-wrap; }
+.rparen { color: var(--dim); font-size: 11px; }
+.rop { color: var(--dim); flex: none; font-size: 11px; }
+.rvalue { flex: 1; min-width: 40px; font: 12px/1.8 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); outline: none; border-bottom: 1px dashed transparent; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rtag { flex: none; height: 16px; padding: 0 5px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 9px; line-height: 16px; font-weight: 600; }
+.rtext { flex: 1; outline: none; border-bottom: 1px dashed transparent; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.8 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); }
+.rline.comment .rtext { color: var(--src-comment); font-family: inherit; }
+.rblank { min-height: 22px; }
+.rname:focus, .rvalue:focus, .rtext:focus { border-bottom-color: var(--accent); }
+.rname:empty::before { content: attr(data-ph); color: var(--dim); font-weight: 400; opacity: .55; }
+.rvalue:empty::before { content: attr(data-ph); color: var(--dim); font-family: inherit; opacity: .55; }
+.ranno { flex: none; margin-left: auto; height: 16px; padding: 0 5px; border-radius: 8px; background: var(--warn-bg); color: var(--warn); font-size: 9px; line-height: 16px; font-weight: 600; white-space: nowrap; }
+.ranno:empty { display: none; }
+.r-add, .r-del { flex: none; width: 20px; height: 20px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--dim); opacity: 0; cursor: default; }
+.r-add .g { width: 12px; height: 12px; }
+.rline:hover .r-add, .rline:hover .r-del { opacity: .6; }
+.r-add:hover { opacity: 1; background: var(--accent-soft); color: var(--accent); }
+.r-del:hover { opacity: 1; background: var(--danger-soft); color: var(--danger); }
 </style>
 </head>
 <body>
@@ -555,7 +581,7 @@ html[data-theme=light] .ename{color:#a85400}
 
 <div class="proto">
   <span class="badge">PROTOTYPE</span>
-  <span class="note">工具箱里的第三个工具：Shell 页。这一版是实时编辑器：启动文件就是可编辑文本，点哪儿改哪儿、光标在哪就在哪插入；高亮、行号和右侧诊断标注是实时叠加上去的。页头 + 或 ⌘⇧I 在当前光标处插入别名 / 变量 / PATH / 函数模板或常用片段；⌘Z / ⌘⇧Z 撤销重做，⌘S 保存时只重写改动过的行。历史只做整份文件恢复，不再有 Bay 管理块和分组开关。</span>
+  <span class="note">工具箱里的第三个工具：Shell 页。这一版是所见即所得编辑器：每一条别名 / 变量 / PATH / 函数平时显示成渲染后的样子（名称、箭头、值），点名称或值就在原地改，不显示 <code>alias</code>、引号这些语法；回车在下面加一行，输入能识别的语句后自动渲染成对应行。页头 + 或 ⌘⇧I 在当前行之后插入一条空条目或常用片段；⌘Z / ⌘⇧Z 撤销重做，⌘S 保存时只重写改动过的行。历史只做整份文件恢复。</span>
   <div class="pgroup" id="themeSeg">
     <button data-theme-set="light" class="on">亮色</button>
     <button data-theme-set="dark">暗色</button>
@@ -704,23 +730,25 @@ html[data-theme=light] .ename{color:#a85400}
   <div class="cols">
     <div>
       <h3>这一版解决什么</h3>
-      <p class="lead">工具箱里的第三个工具。Shell 页是一个实时编辑器：启动文件就是一段可编辑文本，点哪儿改哪儿、光标在哪就在哪插入，像 Markdown 编辑器一样；别名、变量、PATH、函数的高亮和右侧标注是实时解析叠上去的，不改变编辑方式，也不重排任何一行。</p>
+      <p class="lead">工具箱里的第三个工具。Shell 页是一个所见即所得编辑器：别名、变量、PATH、函数平时显示成渲染后的行（名称 → 值 / 名称 = 值），点名称或值就直接在渲染出来的行里改，不显示 <code>alias</code>、引号这些语法；回车在下面加一行，写下能识别的语句后自动渲染成对应行。不是纯代码编辑器，也不是表单表格。</p>
 
       <h4>页面与交互</h4>
       <ul>
         <li>Shell 页是全应用一张的普通页面，从工具箱打开；切 shell 不换页面，只换页头 zsh / bash / fish 三个标签。</li>
         <li>左栏三块只读视图：诊断、启动顺序、历史；下面是文件列表，按加载顺序排列，显示每个文件里可识别的条目数。</li>
-        <li>编辑器就是整份文件的文本：全文可点、可改、可插；语法高亮（关键字 / 名称 / 值 / 注释）和行号实时更新，右侧标注当前行的诊断（被框架覆盖、重复 PATH、明文密钥、同名重复定义），标注不写回文件。</li>
-        <li>快速插入：页头 + 或 ⌘⇧I 打开菜单，选择「插入别名 / 变量 / PATH / 函数」会在<b>当前光标处</b>插入模板并把光标放到该填的位置（如 <code>alias |</code>）；下面的常用片段（ll / gs / EDITOR / 常用 PATH / gco）同样插到光标处，整行片段自动补前后换行。</li>
-        <li>⌘Z / ⌘⇧Z 撤销 / 重做；Tab 插入两个空格；⌘S 保存。输入即改，不需要先点"编辑"。</li>
+        <li>正文是渲染后的行：可识别条目显示成「名称 → 命令」「名称 = 值」「PATH 路径」，注释与无法识别的行保持文本；名称和值本身就是可编辑区域，点进去直接改，改完仍是渲染后的样子。</li>
+        <li>回车在当前行下面加一行；在一行空白里写下 <code>alias ll='eza'</code> 这类能识别的语句，再按回车就自动渲染成别名行。⌘Z / ⌘⇧Z 撤销 / 重做。</li>
+        <li>右侧按行显示实时诊断（被框架覆盖、重复 PATH、明文密钥、同名重复定义），随编辑更新，不写回文件。</li>
+        <li>快速插入：页头 + 或 ⌘⇧I 打开菜单，在当前行之后插入一条空条目（带名称 / 值的占位提示）或常用片段；空条目直接进入编辑状态。</li>
         <li>保存按文件走：检查清单（语法 → diff → 备份 → 写入 → 探针），失败自动回滚。未保存状态按文件记，切走再切回来还在。</li>
       </ul>
 
       <h4>写入模型</h4>
       <ul>
-        <li>文本是唯一事实：解析器只负责高亮和标注，不把文件拆成表单；注释、条件块、多行函数、heredoc、source、eval 全都直接编辑。</li>
-        <li>保存时对比原文件文本，只重写真正变化的行；没碰过的行字节不变，顺序不变，插入就是光标处那一行。</li>
-        <li>语法高亮与标注只认能确定语义的单行写法：<code>alias</code> / <code>abbr</code>、<code>export NAME=…</code> / <code>set -gx</code>、<code>export PATH=…:$PATH</code> / <code>fish_add_path</code>、单行函数；其余按纯文本处理，不猜。</li>
+        <li>编辑的是渲染后的语义值；底层仍然是文本：保存时把名称 / 值按原来的引号风格序列化回那一行，用户不用手写语法。</li>
+        <li>无法识别的行（条件块、多行函数、heredoc、source、eval）按文本编辑；写完按回车或离开时重新解析，能识别就渲染成对应行。</li>
+        <li>保存时对比原文件文本，只重写真正变化的行；没碰过的行字节不变，顺序不变，插入就是当前行后面那一行。</li>
+        <li>渲染与诊断只认能确定语义的单行写法：<code>alias</code> / <code>abbr</code>、<code>export NAME=…</code> / <code>set -gx</code>、<code>export PATH=…:$PATH</code> / <code>fish_add_path</code>、单行函数；其余按纯文本处理，不猜。</li>
         <li>写入仍比对整文件 hash；外部改过就报冲突。快照、语法检查、原子替换、健康探针沿用原来的管线。</li>
         <li>fish 的 <code>config.fish</code> 与各个 <code>conf.d/*.fish</code> 各是一份文件；旧版 Bay 的 <code>bay.fish</code> 里的标记只是普通注释，照常显示和编辑。</li>
       </ul>
@@ -748,7 +776,7 @@ html[data-theme=light] .ename{color:#a85400}
       <h4>落到代码</h4>
       <ul>
         <li><code>ui/src/toolbox.ts</code> 注册第三个工具；<code>ui/src/shell.ts</code> 页面；<code>types.ts</code> 增加 <code>kind=shell</code>，沿用「全应用一张、从工具箱打开」的单例规则。</li>
-        <li>编辑器复用现有的 CodeMirror 基建（编辑页已经在用），挂一层 Shell 语言装饰：关键字 / 名称 / 值高亮、行号、右侧诊断标注、Tab 缩进与撤销重做都由编辑器和装饰器提供。</li>
+        <li>编辑器复用现有的 CodeMirror 基建（编辑页已经在用），用行内 widget 装饰做所见即所得：非焦点行渲染成「名称 → 值」，进入编辑时同一行变成可编辑内容，失焦再渲染；行号、右侧诊断标注、撤销重做都挂在装饰器与编辑器上。</li>
         <li>实时高亮是前端的轻量解析；保存时把整份编辑后的文本交给 Rust（文件有 1 MiB 上限），Rust 重新解析、比对磁盘 hash、算 diff、拍快照、语法检查、原子写、探针；失败回滚。</li>
         <li><code>shell_history</code> 保持整文件快照与恢复；组级恢复随管理块一起删除。</li>
         <li>解析规则在前后端各有一份（前端只用于展示），提示文案与诊断来源仍以 Rust 为准；保存失败时保留编辑内容。</li>
@@ -1079,7 +1107,7 @@ function renderNav() {
     </div>`);
   });
   $('#snList').innerHTML = out.join('');
-  $('#snFoot').textContent = '直接编辑文本；渲染只是叠在行上的标注。⌘S 保存当前文件。';
+  $('#snFoot').textContent = '点名称或值直接改，改的就是渲染后的行；回车在下面加一行。⌘S 保存当前文件。';
 }
 
 function renderChrome() {
@@ -1109,15 +1137,167 @@ function renderMain() {
   return renderDocView(file());
 }
 
+function splitLines(f) {
+  return f.text.split('\n');
+}
+
+function setLine(f, index, text) {
+  const lines = splitLines(f);
+  lines[index] = text;
+  f.text = lines.join('\n');
+}
+
+function quoteKind(raw) {
+  const t = raw.trim();
+  if (t.startsWith("'")) return 'single';
+  if (t.startsWith('"')) return 'double';
+  return 'bare';
+}
+
+function unquoteValue(raw) {
+  const t = raw.trim();
+  if (t.length >= 2 && ((t[0] === "'" && t[t.length - 1] === "'") || (t[0] === '"' && t[t.length - 1] === '"'))) {
+    return t.slice(1, -1);
+  }
+  return t;
+}
+
+function quoteValue(q, value) {
+  if (q === 'double') return `"${value}"`;
+  if (q === 'single') return `'${value}'`;
+  if (q === 'auto') {
+    if (value.includes('$')) return `"${value}"`;
+    if (value.includes(' ')) return `'${value}'`;
+    return value;
+  }
+  return value;
+}
+
+function parsePathValue(raw) {
+  const t = raw.trim();
+  const q = quoteKind(t);
+  const inner = q === 'bare' ? t : t.slice(1, -1);
+  if (!inner.endsWith(':$PATH')) return null;
+  const value = inner.slice(0, -':$PATH'.length);
+  if (!value) return null;
+  return { value, q };
+}
+
+/** 把一行原文解析成可渲染的行；认不出来就按纯文本处理。 */
+function parseRow(shell, line) {
+  const t = line.trim();
+  if (t === '') return { type: 'blank' };
+  if (t.startsWith('#')) return { type: 'comment' };
+  let m;
+  if (shell === 'fish') {
+    m = line.match(/^(\s*)abbr\s+-a\s+([^\s]+)\s+--\s+(.*)$/);
+    if (m) return { type: 'alias', indent: m[1], name: m[2], value: unquoteValue(m[3]), q: quoteKind(m[3]) };
+    m = line.match(/^(\s*)set\s+-gx\s+([A-Za-z_][A-Za-z0-9_]*)\s+(.*)$/);
+    if (m) return { type: 'env', indent: m[1], name: m[2], value: unquoteValue(m[3]), q: quoteKind(m[3]) };
+    m = line.match(/^(\s*)fish_add_path\s+(.*)$/);
+    if (m) return { type: 'path', indent: m[1], value: unquoteValue(m[2]), q: quoteKind(m[2]) };
+    if (/^\s*abbr\s+-a\s*$/.test(line)) return { type: 'alias', indent: '', name: '', value: '', q: 'auto', draft: true };
+    if (/^\s*set\s+-gx\s*$/.test(line)) return { type: 'env', indent: '', name: '', value: '', q: 'auto', draft: true };
+    if (/^\s*fish_add_path\s*$/.test(line)) return { type: 'path', indent: '', value: '', q: 'auto', draft: true };
+  } else {
+    m = line.match(/^(\s*)alias\s+([^\s=]+)=(.*)$/);
+    if (m) return { type: 'alias', indent: m[1], name: m[2], value: unquoteValue(m[3]), q: quoteKind(m[3]) };
+    m = line.match(/^(\s*)export\s+PATH=(.*)$/);
+    if (m) {
+      const parsed = parsePathValue(m[2]);
+      if (parsed) return { type: 'path', indent: m[1], value: parsed.value, q: parsed.q };
+    }
+    m = line.match(/^(\s*)export\s+([A-Za-z_][A-Za-z0-9_]*)=(.*)$/);
+    if (m) return { type: 'env', indent: m[1], name: m[2], value: unquoteValue(m[3]), q: quoteKind(m[3]) };
+    m = line.match(/^(\s*)([A-Za-z0-9_.-]+)\s*\(\)\s*\{(.*)\}\s*$/);
+    if (m) return { type: 'func', indent: m[1], name: m[2], value: m[3].trim() };
+    if (/^\s*alias\s*$/.test(line)) return { type: 'alias', indent: '', name: '', value: '', q: 'auto', draft: true };
+    if (/^\s*export\s*$/.test(line)) return { type: 'env', indent: '', name: '', value: '', q: 'auto', draft: true };
+    if (/^\s*export\s+PATH=\s*$/.test(line)) return { type: 'path', indent: '', value: '', q: 'auto', draft: true };
+    if (/^\s*\(\)\s*\{\s*\}\s*$/.test(line)) return { type: 'func', indent: '', name: '', value: '', draft: true };
+  }
+  return { type: 'code' };
+}
+
+function draftMarker(shell, kind) {
+  if (shell === 'fish') {
+    if (kind === 'alias') return 'abbr -a ';
+    if (kind === 'env') return 'set -gx ';
+    if (kind === 'path') return 'fish_add_path ';
+    return 'function ';
+  }
+  if (kind === 'alias') return 'alias ';
+  if (kind === 'env') return 'export ';
+  if (kind === 'path') return 'export PATH=';
+  return '() {  }';
+}
+
+function serializeRow(shell, row) {
+  const indent = row.indent || '';
+  const q = row.q || 'auto';
+  if (row.draft && !row.name && !row.value) return indent + draftMarker(shell, row.type).trimEnd();
+  if (row.type === 'alias') {
+    if (!row.name) return indent + draftMarker(shell, 'alias');
+    if (!row.value) return indent + (shell === 'fish' ? `abbr -a ${row.name} -- ` : `alias ${row.name}=`);
+    return shell === 'fish'
+      ? `${indent}abbr -a ${row.name} -- ${quoteValue(q === 'bare' ? 'auto' : q, row.value)}`
+      : `${indent}alias ${row.name}=${quoteValue(q, row.value)}`;
+  }
+  if (row.type === 'env') {
+    if (!row.name) return indent + draftMarker(shell, 'env');
+    return shell === 'fish'
+      ? `${indent}set -gx ${row.name} ${quoteValue(q, row.value)}`
+      : `${indent}export ${row.name}=${quoteValue(q, row.value)}`;
+  }
+  if (row.type === 'path') {
+    return shell === 'fish'
+      ? `${indent}${row.value ? `fish_add_path ${quoteValue(q, row.value)}` : 'fish_add_path '}`
+      : `${indent}${row.value ? `export PATH=${quoteValue(q, row.value)}:$PATH` : 'export PATH='}`;
+  }
+  if (row.type === 'func') {
+    if (!row.name) return indent + (shell === 'fish' ? 'function ' : '() {  }');
+    return `${indent}${row.name}() { ${row.value} }`;
+  }
+  return indent;
+}
+
+function rowHtml(f, line, i) {
+  const r = parseRow(state.shell, line);
+  const lines = f.text.split('\n');
+  const anno = annotationFor(f, line, i, lines);
+  const num = `<span class="rno">${i + 1}</span>`;
+  const annoHtml = `<span class="ranno">${esc(anno)}</span>`;
+  const actions = `<button class="r-add" data-addline="${i}" title="在下面加一行">${icon('plus')}</button><button class="r-del" data-delline="${i}" title="删除这一行">×</button>`;
+  if (r.type === 'blank') {
+    return `<div class="rline blank" data-line="${i}">${num}<span class="rtext rblank" contenteditable="true" data-raw="1"></span>${annoHtml}${actions}</div>`;
+  }
+  if (r.type === 'comment' || r.type === 'code') {
+    return `<div class="rline ${r.type}" data-line="${i}">${num}<span class="rtext" contenteditable="true" data-raw="1">${esc(line)}</span>${annoHtml}${actions}</div>`;
+  }
+  if (r.type === 'path') {
+    return `<div class="rline" data-line="${i}">${num}<span class="rbody"><span class="rtag">PATH</span><span class="rvalue" contenteditable="true" data-field="value" data-ph="路径">${esc(r.value)}</span></span>${annoHtml}${actions}</div>`;
+  }
+  const phName = r.type === 'env' ? '变量名' : r.type === 'func' ? '函数名' : '别名';
+  const phValue = r.type === 'env' ? '值' : r.type === 'func' ? '函数体' : '命令';
+  const op = r.type === 'env' ? '=' : '→';
+  return `<div class="rline" data-line="${i}">${num}<span class="rbody">
+    <span class="rname" contenteditable="true" data-field="name" data-ph="${phName}">${esc(r.name)}</span>${r.type === 'func' ? '<span class="rparen">()</span>' : ''}
+    <span class="rop">${op}</span>
+    <span class="rvalue" contenteditable="true" data-field="value" data-ph="${phValue}">${esc(r.value)}</span>
+  </span>${annoHtml}${actions}</div>`;
+}
+
 function renderDocView(f) {
   $('#seBody').classList.remove('source');
   renderDocChrome(f);
-  $('#seBody').innerHTML = `<div class="live-wrap"><div class="live-back" id="liveBack"></div><textarea class="live-input" id="liveInput" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea></div>`;
-  const ta = $('#liveInput');
-  ta.value = f.text;
-  paintBackdrop(f);
-  autosize(ta);
-  wireLive(f, ta);
+  renderDocBody(f);
+}
+
+function renderDocBody(f) {
+  const scroll = $('#seBody').scrollTop;
+  $('#seBody').innerHTML = `<div class="r-doc">${splitLines(f).map((line, i) => rowHtml(f, line, i)).join('')}</div>`;
+  $('#seBody').scrollTop = scroll;
+  wireDoc(f);
 }
 
 function renderDocChrome(f) {
@@ -1126,7 +1306,7 @@ function renderDocChrome(f) {
     <span class="se-name">${esc(f.display.replace('~/', ''))}</span>
     <span class="chip mono">${esc(f.display)}</span>
     <span class="chip">${esc(f.phase)}</span>
-    <span class="chip">实时编辑</span>
+    <span class="chip">所见即所得</span>
     <span class="spacer"></span>
     <button class="hb" id="newBtn" title="在光标处插入 ⌘⇧I">${icon('plus')}</button>
     <button class="hb" id="srcBtn" title="查看源码">${icon('code')}</button>
@@ -1136,9 +1316,9 @@ function renderDocChrome(f) {
   `;
   $('#seBanner').innerHTML = isDirty(f)
     ? `${icon('pencil')}<span class="ban-tx">有改动尚未写入；保存只重写改动过的行，其它行原样保留</span><span class="spacer"></span><button class="ban-link" data-save="1">保存 ⌘S</button>`
-    : `${icon('info')}<span class="ban-tx">点哪儿改哪儿，键入即在光标处插入；右侧标注来自实时解析，不写回文件</span><span class="spacer"></span><span class="ban-meta">⌘⇧I 插入</span>`;
-  const lines = f.text.split('\n').length;
-  $('#seFoot').innerHTML = `<span>${lines} 行 · ${f.text.split("\n").filter((line) => itemName(line)).length} 条可识别</span><span>·</span><span>${esc(f.phase)}</span><span class="spacer"></span><span>${isDirty(f) ? '未保存' : '与磁盘一致'}</span>`;
+    : `${icon('info')}<span class="ban-tx">点名称或值直接改，改的就是渲染后的样子；回车在下面加一行，右侧标注来自实时解析</span><span class="spacer"></span><span class="ban-meta">⌘⇧I 插入</span>`;
+  const lines = splitLines(f);
+  $('#seFoot').innerHTML = `<span>${lines.length} 行 · ${lines.filter((line) => parseRow(state.shell, line).type !== 'code' && parseRow(state.shell, line).type !== 'blank' && parseRow(state.shell, line).type !== 'comment').length} 条可识别</span><span>·</span><span>${esc(f.phase)}</span><span class="spacer"></span><span>${isDirty(f) ? '未保存' : '与磁盘一致'}</span>`;
   $('#newBtn').addEventListener('click', (e) => {
     e.stopPropagation();
     state.menu = !state.menu;
@@ -1148,108 +1328,211 @@ function renderDocChrome(f) {
   $('#saveBtn').addEventListener('click', () => openSave(f));
   $('#moreBtn').addEventListener('click', () => toast('原型：文件菜单（在 Finder 中显示 / 恢复上一版）'));
   $$('#seBanner [data-save]').forEach((b) => b.addEventListener('click', () => openSave(f)));
-  $$('#newMenu [data-insert]').forEach((b) => b.addEventListener('click', () => {
-    const template = b.dataset.template;
-    const fullLine = b.dataset.line === '1';
-    insertAtCaret(f, $('#liveInput'), template, fullLine);
-    state.menu = false;
-    renderDocChrome(f);
+  $$('#newMenu [data-new-kind]').forEach((b) => b.addEventListener('click', () => {
+    insertDraft(f, b.dataset.newKind);
+  }));
+  $$('#newMenu [data-snippet]').forEach((b) => b.addEventListener('click', () => {
+    insertLine(f, b.dataset.snippet);
   }));
 }
 
 function menuHtml() {
-  const items = [
-    ['alias', '插入别名', 'alias |'],
-    ['env', '插入变量', 'export |'],
-    ['path', '插入 PATH', 'export PATH="|:$PATH"'],
-    ['func', '插入函数', '|() {  }'],
+  const kinds = [
+    ['alias', '插入别名', '别名'],
+    ['env', '插入变量', '变量'],
+    ['path', '插入 PATH', 'PATH'],
+    ['func', '插入函数', '函数'],
   ];
-  const snippets = [
-    ['alias', "alias ll='eza -l --icons'"],
-    ['alias', "alias gs='git status -sb'"],
-    ['alias', "alias gd='git diff'"],
-    ['env', 'export EDITOR=nvim'],
-    ['env', 'export LANG="en_US.UTF-8"'],
-    ['path', 'export PATH="$HOME/.local/bin:$PATH"'],
-    ['func', 'gco() { git checkout "$@"; }'],
-  ];
+  const snippets = state.shell === 'fish'
+    ? [
+        ['alias', "abbr -a ll -- 'eza -l --icons'"],
+        ['env', 'set -gx EDITOR nvim'],
+        ['path', 'fish_add_path /opt/homebrew/bin'],
+      ]
+    : [
+        ['alias', "alias ll='eza -l --icons'"],
+        ['alias', "alias gs='git status -sb'"],
+        ['alias', "alias gd='git diff'"],
+        ['env', 'export EDITOR=nvim'],
+        ['env', 'export LANG="en_US.UTF-8"'],
+        ['path', 'export PATH="$HOME/.local/bin:$PATH"'],
+        ['func', 'gco() { git checkout "$@"; }'],
+      ];
   return `<div class="doc-menu" id="newMenu">
-    <div class="doc-menu-h">在光标处插入</div>
-    ${items.map(([kind, label, template]) => `<button class="doc-menu-item" data-insert data-template="${esc(template)}"><span class="k">${KIND_HINT[kind]}</span><span>${label}</span></button>`).join('')}
+    <div class="doc-menu-h">在当前行之后插入</div>
+    ${kinds.map(([kind, label]) => `<button class="doc-menu-item" data-new-kind="${kind}"><span class="k">${KIND_HINT[kind]}</span><span>${label}</span></button>`).join('')}
     <div class="doc-menu-sep"></div>
-    <div class="doc-menu-h">常用片段 · 插到光标处</div>
-    ${snippets.map(([kind, template]) => `<button class="doc-menu-item" data-insert data-template="${esc(template)}" data-line="1"><span class="k">${KIND_HINT[kind]}</span><span>${esc(template)}</span></button>`).join('')}
+    <div class="doc-menu-h">常用片段 · 直接插入</div>
+    ${snippets.map(([kind, text]) => `<button class="doc-menu-item" data-snippet="${esc(text)}"><span class="k">${KIND_HINT[kind]}</span><span>${esc(text)}</span></button>`).join('')}
   </div>`;
 }
 
-function paintBackdrop(f) {
-  const lines = f.text.split('\n');
-  $('#liveBack').innerHTML = lines
-    .map((line, i) => {
-      const anno = annotationFor(f, line, i, lines);
-      return `<div class="lv-line">${anno ? `<span class="lv-anno">${esc(anno)}</span>` : ''}<span class="lv-no">${i + 1}</span>${highlightLine(line)}</div>`;
-    })
-    .join('');
+function insertDraft(f, kind) {
+  pushUndo(f);
+  const at = Math.max(0, (state.focusedLine ?? splitLines(f).length - 1) + 1);
+  const lines = splitLines(f);
+  lines.splice(at, 0, draftMarker(state.shell, kind));
+  f.text = lines.join('\n');
+  dirty.add(dirtyKey(f));
+  state.menu = false;
+  state.focusedLine = at;
+  renderDocBody(f);
+  focusRow(at, kind === 'path' ? 'value' : 'name');
 }
 
-function autosize(ta) {
-  ta.style.height = 'auto';
-  ta.style.height = `${ta.scrollHeight}px`;
+function insertLine(f, text) {
+  pushUndo(f);
+  const at = Math.max(0, (state.focusedLine ?? splitLines(f).length - 1) + 1);
+  const lines = splitLines(f);
+  lines.splice(at, 0, text);
+  f.text = lines.join('\n');
+  dirty.add(dirtyKey(f));
+  state.menu = false;
+  state.focusedLine = at;
+  renderDocBody(f);
+  focusRow(at, 'value');
 }
 
-function wireLive(f, ta) {
-  ta.addEventListener('focus', () => {
-    ta.dataset.before = f.text;
-    ta.dataset.pushed = '';
+function focusRow(i, field) {
+  const row = $(`.rline[data-line="${i}"]`);
+  if (!row) return;
+  const el = row.querySelector(field ? `[data-field="${field}"]` : '[contenteditable]');
+  if (!el) return;
+  el.focus();
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  range.collapse(false);
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+
+let annoTimer = null;
+function scheduleAnnos(f) {
+  clearTimeout(annoTimer);
+  annoTimer = setTimeout(() => refreshAnnos(f), 180);
+}
+
+function refreshAnnos(f) {
+  const lines = splitLines(f);
+  $$('#seBody .rline[data-line]').forEach((row) => {
+    const i = +row.dataset.line;
+    const box = row.querySelector('.ranno');
+    if (box) box.textContent = annotationFor(f, lines[i] || '', i, lines);
   });
-  ta.addEventListener('input', () => {
-    if (!ta.dataset.pushed) {
-      pushUndo(f, ta.dataset.before);
-      ta.dataset.pushed = '1';
+}
+
+function wireDoc(f) {
+  const body = $('#seBody');
+  body.addEventListener('focusin', (e) => {
+    const row = e.target.closest('.rline');
+    if (!row) return;
+    state.focusedLine = +row.dataset.line;
+    f._before = f.text;
+    f._pushed = 0;
+  });
+  body.addEventListener('focusout', () => {
+    setTimeout(() => {
+      const active = document.activeElement;
+      if (!active || !active.closest('.r-doc')) renderDocBody(f);
+    }, 0);
+  });
+  body.addEventListener('input', (e) => {
+    const el = e.target.closest('[contenteditable]');
+    if (!el) return;
+    const rowEl = el.closest('.rline');
+    const i = +rowEl.dataset.line;
+    if (!f._pushed) {
+      pushUndo(f, f._before ?? f.text);
+      f._pushed = 1;
     }
-    f.text = ta.value;
+    if (el.dataset.raw) {
+      setLine(f, i, el.textContent.replace(/\n/g, ''));
+    } else {
+      const current = splitLines(f)[i] ?? '';
+      const r = parseRow(state.shell, current);
+      if (!['alias', 'env', 'path', 'func'].includes(r.type)) return;
+      const nameEl = rowEl.querySelector('[data-field="name"]');
+      const valueEl = rowEl.querySelector('[data-field="value"]');
+      const name = nameEl ? nameEl.textContent : r.name;
+      const value = valueEl ? valueEl.textContent : r.value;
+      setLine(f, i, serializeRow(state.shell, { ...r, name, value }));
+    }
     dirty.add(dirtyKey(f));
-    paintBackdrop(f);
-    autosize(ta);
+    scheduleAnnos(f);
     refreshDirtyChrome();
   });
-  ta.addEventListener('keydown', (e) => {
-    if (e.key === 'Tab') {
+  body.addEventListener('keydown', (e) => {
+    const row = e.target.closest('.rline');
+    if (!row) return;
+    const i = +row.dataset.line;
+    if (e.key === 'Enter') {
       e.preventDefault();
-      const start = ta.selectionStart;
-      const value = ta.value;
-      ta.setRangeText('  ', start, ta.selectionEnd, 'end');
-      f.text = ta.value;
+      pushUndo(f);
+      const lines = splitLines(f);
+      lines.splice(i + 1, 0, '');
+      f.text = lines.join('\n');
       dirty.add(dirtyKey(f));
-      paintBackdrop(f);
-      autosize(ta);
-      refreshDirtyChrome();
+      state.focusedLine = i + 1;
+      renderDocBody(f);
+      focusRow(i + 1);
+      return;
+    }
+    if (e.key === 'Backspace') {
+      const el = row.querySelector('[contenteditable]');
+      const empty = !el.textContent.trim();
+      if (empty) {
+        e.preventDefault();
+        pushUndo(f);
+        const lines = splitLines(f);
+        lines.splice(i, 1);
+        f.text = lines.join('\n');
+        dirty.add(dirtyKey(f));
+        state.focusedLine = Math.max(0, i - 1);
+        renderDocBody(f);
+        focusRow(Math.max(0, i - 1));
+      }
+    }
+  });
+  body.addEventListener('click', (e) => {
+    const add = e.target.closest('[data-addline]');
+    if (add) {
+      const i = +add.dataset.addline;
+      pushUndo(f);
+      const lines = splitLines(f);
+      lines.splice(i + 1, 0, '');
+      f.text = lines.join('\n');
+      dirty.add(dirtyKey(f));
+      state.focusedLine = i + 1;
+      renderDocBody(f);
+      focusRow(i + 1);
+      return;
+    }
+    const del = e.target.closest('[data-delline]');
+    if (del) {
+      const i = +del.dataset.delline;
+      pushUndo(f);
+      const lines = splitLines(f);
+      lines.splice(i, 1);
+      f.text = lines.join('\n');
+      dirty.add(dirtyKey(f));
+      renderDocBody(f);
+      return;
     }
   });
 }
 
-function insertAtCaret(f, ta, template, fullLine) {
-  if (!ta) return;
-  pushUndo(f);
-  const marker = template.indexOf('|');
-  let text = template.replace('|', '');
-  const start = ta.selectionStart;
-  const end = ta.selectionEnd;
-  let prefix = '';
-  let suffix = '';
-  if (fullLine) {
-    if (start > 0 && f.text[start - 1] !== '\n') prefix = '\n';
-    if (end < f.text.length && f.text[end] !== '\n') suffix = '\n';
+function pruneDrafts(f) {
+  const lines = splitLines(f);
+  const kept = lines.filter((line) => {
+    const r = parseRow(state.shell, line);
+    return !(r.draft && !r.name && !r.value);
+  });
+  if (kept.length !== lines.length) {
+    f.text = kept.join('\n');
+    return true;
   }
-  f.text = f.text.slice(0, start) + prefix + text + suffix + f.text.slice(end);
-  dirty.add(dirtyKey(f));
-  ta.value = f.text;
-  const caret = marker >= 0 ? start + prefix.length + marker : start + prefix.length + text.length;
-  paintBackdrop(f);
-  autosize(ta);
-  refreshDirtyChrome();
-  ta.focus();
-  ta.setSelectionRange(caret, caret);
+  return false;
 }
 
 function refreshDirtyChrome() {
@@ -1492,9 +1775,16 @@ function diffHtmlFromRows(rows) {
 
 function openSave(f) {
   if (saving || !isDirty(f)) return;
+  if (pruneDrafts(f)) renderDocBody(f);
   const s = sh();
   const rows = diffRows((f.snapshot || '').split('\n'), f.text.split('\n'));
   const changes = rows.filter((r) => r.c !== 'ctx').length;
+  if (!changes) {
+    dirty.delete(dirtyKey(f));
+    renderAll();
+    toast('没有可保存的改动');
+    return;
+  }
   $('#saveOv').hidden = false;
   $('#saveTitle').textContent = `保存 ${f.display}？`;
   $('#saveSummary').innerHTML = `只重写改动过的 <b>${changes}</b> 行，其它内容原样保留；顺序不变。`;
