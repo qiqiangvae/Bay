@@ -143,7 +143,6 @@ pub const EN: &[(&str, &str)] = &[
     // core/shell.rs
     ("文件超过 {limit} KiB，Shell 工具不接管", "The file is over {limit} KiB; the Shell tool won't manage it"),
     ("Shell 启动文件不是 UTF-8 文本", "The shell startup file isn't UTF-8 text"),
-    ("{group}：{message}", "{group}: {message}"),
     ("历史版本的内容读不出来：{err}", "Couldn't read the historical snapshot: {err}"),
     ("历史版本不存在", "The historical version doesn't exist"),
     ("没有安装这个 shell：{shell}", "This shell isn't installed: {shell}"),
@@ -151,13 +150,12 @@ pub const EN: &[(&str, &str)] = &[
     ("语法检查没通过：{detail}", "Syntax check failed: {detail}"),
     ("新开的 {shell} 没能正常启动：{detail}", "The new {shell} didn't start cleanly: {detail}"),
     ("路径缺少父目录", "The path has no parent folder"),
-    ("不认识这个 Shell 分组", "Unknown Shell group"),
+    ("不认识这个 Shell 文件", "Unknown Shell file"),
     ("不认识这个 Shell", "Unknown shell"),
     ("文件已被外部修改，先刷新再保存", "The file changed outside Bay; refresh before saving"),
     ("写回后文件超过 {limit} KiB，已取消", "The file would exceed {limit} KiB after writing; cancelled"),
     ("健康检查失败，已恢复上一版：{err}", "Health check failed; restored the previous version: {err}"),
     ("这个版本不属于当前 Shell", "This version doesn't belong to the current shell"),
-    ("这个版本不属于当前分组", "This version doesn't belong to the current group"),
     ("文件已被外部修改，先刷新再恢复", "The file changed outside Bay; refresh before restoring"),
     ("恢复后文件超过 {limit} KiB，已取消", "The file would exceed {limit} KiB after restoring; cancelled"),
 ];

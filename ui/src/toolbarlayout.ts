@@ -1,4 +1,4 @@
-import type { HostsView, Page } from './types';
+import type { HostsView, Page, ShellMode } from './types';
 
 /**
  * 工具栏的「布局」：哪些工具上栏、每组里怎么排、组与组怎么排。
@@ -25,6 +25,8 @@ export type ToolbarEnv = {
   formattable: boolean;
   /** Hosts 页的运行期状态：有没有待应用改动、当前列表 / 源码、是不是停在系统内容 / 最终预览上。 */
   hosts?: { loaded: boolean; pending: boolean; view: HostsView; system: boolean; final: boolean; applying: boolean };
+  /** Shell 页的运行期状态：当前用哪种看法、有没有未保存改动、能不能插入。 */
+  shell?: { mode: ShellMode; dirty: boolean; busy: boolean; canInsert: boolean };
 };
 
 export type ToolbarItemDef = {
@@ -104,10 +106,12 @@ export const TOOLBAR_ITEMS: Record<string, ToolbarItemDef> = {
   'hosts-viewSeg': { icon: 'viewChoice', label: '列表 / 源码', retire: 2, applies: onHosts },
   'hosts-system': { icon: 'lock', label: '系统内容', retire: 2, applies: onHosts },
   'hosts-final': { icon: 'eye', label: '最终预览', retire: 2, applies: onHosts },
-  // Shell 页：刷新扫描、历史时间线、当前文件的只读源码。保存按分组走，工具栏不放全局保存键。
+  // Shell 页：编辑方式、插入、保存，再是刷新与历史。保存按当前文件走。
+  'shell-mode': { icon: 'pencil', label: '编辑方式', retire: 3, applies: onShell },
+  'shell-insert': { icon: 'plus', label: '插入条目', retire: 2, applies: onShell },
+  'shell-save': { icon: 'save', label: '保存', retire: 0, applies: onShell },
   'shell-refresh': { icon: 'rotate', label: '刷新', retire: 1, applies: onShell },
   'shell-history': { icon: 'sortMtime', label: '历史', retire: 2, applies: onShell },
-  'shell-source': { icon: 'editor', label: '查看源码', retire: 2, applies: onShell },
   // 其它页
   agentnew: { icon: 'rotate', label: '刷新对话', retire: 0, applies: (e) => e.scope === 'agent' },
   'result-export': { icon: 'down', label: '导出…', retire: 2, applies: (e) => e.scope === 'result' },
@@ -149,7 +153,8 @@ export const TOOLBAR_GROUPS: Record<ToolbarScope, ToolbarGroupDef[]> = {
     { id: 'hosts-view', name: '查看', items: ['hosts-viewSeg', 'hosts-system', 'hosts-final'] },
   ],
   shell: [
-    { id: 'shell-view', name: '查看', items: ['shell-refresh', 'shell-history', 'shell-source'] },
+    { id: 'shell-edit', name: '编辑', items: ['shell-mode', 'shell-insert', 'shell-save'] },
+    { id: 'shell-view', name: '查看', items: ['shell-refresh', 'shell-history'] },
   ],
 };
 
@@ -188,6 +193,7 @@ export function staticToolbarEnv(scope: ToolbarScope, trash = false): ToolbarEnv
     markdown: scope === 'editor' || scope === 'scratch',
     formattable: scope === 'editor' || scope === 'scratch',
     hosts: scope === 'hosts' ? { loaded: true, pending: true, view: 'list', system: false, final: false, applying: false } : undefined,
+    shell: scope === 'shell' ? { mode: 'live', dirty: false, busy: false, canInsert: true } : undefined,
   };
 }
 
