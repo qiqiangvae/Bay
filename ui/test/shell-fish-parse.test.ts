@@ -125,3 +125,31 @@ describe('fish 条目编辑回写', () => {
     expect(parseRow('fish', out)).toMatchObject({ type: 'alias', name: 'gs', value: 'git status', aliasForm: 'abbr' });
   });
 });
+
+describe('备注的分组与归属', () => {
+  it('单行备注归给下一行条目，不把变量列表切成两张卡', async () => {
+    const html = await render(['set -gx A 1', '# 说明', 'set -gx B 2'].join('\n'));
+    expect(html.match(/data-block-type="env"/g)).toHaveLength(1);
+    expect(html).toMatch(/sd-row comment desc[\s\S]*?# 说明[\s\S]*?data-field="name"[^>]*>B</);
+  });
+
+  it('多行备注合成一块，注释之间的空行不渲染', async () => {
+    const html = await render(['# 第一行', '', '# 第二行', 'set -gx A 1'].join('\n'));
+    expect(html).toContain('sd-comment-group');
+    expect(html.match(/class="sd-row comment"/g)).toHaveLength(2);
+    expect(html).not.toContain('data-line="1"');
+  });
+
+  it('下一行不是条目时，单行备注仍是普通备注行', async () => {
+    const html = await render(['# 标题', 'source /tmp/x'].join('\n'));
+    expect(html).toContain('sd-row comment');
+    expect(html).not.toContain('comment desc');
+    expect(html).not.toContain('sd-comment-group');
+  });
+
+  it('备注与条目之间隔了空行时不归属，空行仍当分组边界', async () => {
+    const html = await render(['# 说明', '', 'set -gx A 1'].join('\n'));
+    expect(html).not.toContain('comment desc');
+    expect(html).toContain('sd-row blank');
+  });
+});
