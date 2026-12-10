@@ -3,13 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Bay · 液态玻璃优化：浮层补齐 / 指针光斑 / 磨砂遮罩 / 对比度（PROTOTYPE）</title>
+<title>Bay · 液态玻璃优化：浮层补齐 / 指针光斑 / 遮罩 / 对比度（PROTOTYPE）</title>
 <style>
 /* 原型目的：把这一轮玻璃优化的四处可感知变化放在同一页对照。
    ① 浮层材质补齐：⌘Tab 面板 / 任务浮层 / 便签存卡 / 工具箱 / 简介 / 窄轨浮层 / 气泡
       从「平涂 chrome + 透明边」接到「面 + 边料 + 镜面」。左列现状，右列补齐。
    ② 指针光斑：工具栏组身与浮层跟随指针的一小片高光。可开关。
-   ③ 磨砂遮罩：⌘K / ⌘Tab 全窗遮罩保持容器 22% 黑，磨砂层只做模糊不给颜色。可开关。
+   ③ 遮罩：⌘K / ⌘Tab 只留单层 22% 黑压暗，不再给全窗叠磨砂——全窗 blur 会把应用界面
+      一起糊掉，正文和列表都读不出来。
    ④ 对比度：系统「增强对比度」下的玻璃令牌。可开关，模拟 prefers-contrast: more。
    另标注两处层次修正：镜面落到内容之下、浮层自身滚动时边料不再跟着滚。
    性能两项（面板 / 卡片模糊）需要真机实测，不在原型里下结论。 */
@@ -195,18 +196,23 @@ html[data-theme=dark] .scene[data-mat=new] .tg,html[data-theme=dark] .tgbar[data
 html[data-theme=dark] .wt:hover{background:rgba(255,255,255,.15)}
 .wt svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
 
-/* 磨砂遮罩对照 */
+/* 遮罩对照：左格模拟全窗 backdrop-filter，右格只有 22% 黑压暗 */
 .scrimduo{display:grid;grid-template-columns:1fr 1fr;gap:14px}
 @media (max-width:820px){.scrimduo{grid-template-columns:1fr}}
 .scrimscene{position:relative;height:212px;border-radius:14px;overflow:hidden;background:var(--wall) center/cover;box-shadow:0 16px 38px -22px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.14);padding:34px 18px 18px}
+.scrim-app{position:absolute;inset:0;display:flex;background:var(--list);overflow:hidden}
+.scrim-app.blurred{filter:blur(14px) saturate(130%);transform:scale(1.04)}
+.scrim-app .sa-side{flex:none;width:104px;padding:10px 9px;display:flex;flex-direction:column;gap:7px;border-right:.5px solid var(--line);background:var(--glass-chrome)}
+.scrim-app .sa-side i{display:block;height:18px;border-radius:5px;background:var(--row-alt)}
+.scrim-app .sa-side i:nth-child(1){background:rgba(255,159,10,.28)}
+.scrim-app .sa-side i:nth-child(2){background:rgba(10,108,255,.24)}
+.scrim-app .sa-side i:nth-child(3){background:rgba(255,55,95,.22)}
+.scrim-app .sa-side i:nth-child(4){background:rgba(48,209,88,.24)}
+.scrim-app .sa-main{flex:1;padding:12px 12px 0;display:flex;flex-direction:column;gap:8px}
+.scrim-app .sa-main b{height:9px;border-radius:4px;background:var(--row-alt)}
+.scrim-app .sa-main b:nth-child(odd){width:62%}
+.scrim-app .sa-main b:nth-child(even){width:84%}
 .scrim{position:absolute;inset:0;background:rgba(0,0,0,.22)}
-.scrim.blur{background:rgba(0,0,0,.2);-webkit-backdrop-filter:blur(14px) saturate(130%);backdrop-filter:blur(14px) saturate(130%)}
-/* 复现现状：容器 22% 黑 + ::before 22% 黑磨砂 */
-.scrim.old-stack{background:rgba(0,0,0,.22)}
-.scrim.old-stack::before{content:'';position:absolute;inset:0;background:rgba(0,0,0,.22);-webkit-backdrop-filter:blur(14px) saturate(130%);backdrop-filter:blur(14px) saturate(130%)}
-/* 修正后：容器透明，颜色只在磨砂层 */
-.scrim.fixed{background:transparent}
-.scrim.fixed::before{content:'';position:absolute;inset:0;background:rgba(0,0,0,.2);-webkit-backdrop-filter:blur(14px) saturate(130%);backdrop-filter:blur(14px) saturate(130%)}
 .pal{position:relative;z-index:2;width:min(330px,100%);margin:0 auto;border-radius:12px;padding:9px}
 .pal .q{height:30px;display:flex;align-items:center;gap:7px;padding:0 8px;border-radius:7px;background:var(--row-alt);font-size:12px;color:var(--dim);margin-bottom:6px}
 .pal .r{height:28px;display:flex;align-items:center;gap:7px;padding:0 8px;border-radius:6px;font-size:12px}
@@ -236,9 +242,10 @@ html[data-theme=dark] .note-card{background:rgba(255,255,255,.06)}
 </head>
 <body>
 <header class="top">
-  <h1>液态玻璃优化：浮层材质补齐 · 指针光斑 · 磨砂遮罩 · 对比度</h1>
-  <p>这一页只放「能一眼看出来」的改动。左列是现状，右列是补齐后；指针光斑、磨砂遮罩、对比度都能开关。
+  <h1>液态玻璃优化：浮层材质补齐 · 指针光斑 · 遮罩 · 对比度</h1>
+  <p>这一页只放「能一眼看出来」的改动。左列是现状，右列是补齐后；指针光斑与对比度都能开关。
      镜面层这次从内容之上移到内容之下，浮层自己滚动时也不会把边料和镜面一起滚走。
+     ⌘K / ⌘Tab 的遮罩回到单层 22% 黑：全窗磨砂会把应用界面自身糊成一片，不保留。
      性能这一轮也动了：面板 / 侧栏 / 工具栏 / 状态栏与 Agent 卡片不再各挂一层 CSS 模糊，模糊交给原生窗口材质；
      用同一份 style.css 做过开关对比，壁纸下几乎看不出差，真机长列表滚动收益待验收。</p>
   <div class="controls">
@@ -311,34 +318,33 @@ html[data-theme=dark] .note-card{background:rgba(255,255,255,.06)}
   </section>
 
   <section>
-    <h2>3. ⌘K / ⌘Tab 的磨砂遮罩</h2>
-    <p class="note">现在遮罩只有 22% 黑，背后的文件列表仍然清晰；加一层磨砂后，浮层和背景拉开距离，更像系统级切换器。
-       磨砂只挂在玻璃皮肤上，且只在浮层打开时付一次。<br>
-       修正（浮层下方整块被压暗）：遮罩色只能写在容器上。::before 一旦自己有底色，在这台机器的 WebKit 里
-       闭着的时候也参与合成，整窗常驻一层灰纱；把颜色拆到容器与 ::before 两层再叠上，就叠成约 36% 黑。
-       现在 ::before 只做磨砂，容器保留 22% 黑，和浮层一起显隐——就是下面中间的「纯黑遮罩」加上磨砂。
-       三格依次是：两层叠加（过暗）、修正后的单层、以及第一版「颜色全放 ::before」——第三格在无头 WebKit 里
-       看不出异常，但 RunCAT 实时罩层上能看到它闭着也压暗，所以不采用。</p>
-    <div class="scrimduo" style="grid-template-columns:1fr 1fr 1fr">
+    <h2>3. ⌘K / ⌘Tab 的遮罩</h2>
+    <p class="note">修正：全窗遮罩只留单层 22% 黑，不给整窗叠 backdrop-filter。
+       上一版在遮罩上加了一层 14px 磨砂，本意是「更像系统级浮层」；实际效果是把遮罩背后的
+       整个应用界面一起糊掉——侧栏、列表、正文都读不出来，打开搜索像换了一块空屏。
+       无头 WebKit 不渲染 backdrop-filter，离线对照只看到「压暗」，所以这个问题没在截图里暴露。
+       下面两格：左格是全窗磨砂（内容糊成色块），右格是修正后的单层压暗（内容仍可辨）。
+       面板自己仍是玻璃面，浮层与背景靠这层压暗拉开，不靠模糊。</p>
+    <div class="scrimduo">
       <div class="scrimscene">
-        <span class="scrim-cap">两层叠加：22% + 22%（过暗）</span>
-        <div class="scrim old-stack"></div>
+        <span class="scrim-cap">现状：全窗 14px 磨砂（内容糊掉）</span>
+        <div class="scrim-app blurred">
+          <div class="sa-side"><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="sa-main"><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div>
+        </div>
+        <div class="scrim"></div>
         <div class="pal glass">
           <div class="q">搜索路径、文件、设置或命令</div>
           <div class="r sel">settings.json</div><div class="r">README.md</div><div class="r">src / app / main.rs</div>
         </div>
       </div>
       <div class="scrimscene">
-        <span class="scrim-cap">修正后：容器 22% + 磨砂</span>
-        <div class="scrim blur"></div>
-        <div class="pal glass">
-          <div class="q">搜索路径、文件、设置或命令</div>
-          <div class="r sel">settings.json</div><div class="r">README.md</div><div class="r">src / app / main.rs</div>
+        <span class="scrim-cap">修正：单层 22% 黑（内容可辨）</span>
+        <div class="scrim-app">
+          <div class="sa-side"><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="sa-main"><b></b><b></b><b></b><b></b><b></b><b></b><b></b></div>
         </div>
-      </div>
-      <div class="scrimscene">
-        <span class="scrim-cap">第一版：颜色全在 ::before（不用）</span>
-        <div class="scrim fixed"></div>
+        <div class="scrim"></div>
         <div class="pal glass">
           <div class="q">搜索路径、文件、设置或命令</div>
           <div class="r sel">settings.json</div><div class="r">README.md</div><div class="r">src / app / main.rs</div>

@@ -2224,27 +2224,10 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 :root[data-skin="glass"] .tsw { box-shadow: var(--sh-sheet), var(--glass-edge-cur), var(--glass-top); }
 :root[data-skin="glass"] :is(.tasks, .sc-save, .toolbox-pop) { box-shadow: var(--sh-pop), var(--glass-edge-cur), var(--glass-top); }
 :root[data-skin="glass"] .rtip { box-shadow: var(--sh-tip), var(--glass-edge-cur), var(--glass-top); }
-/* ⌘K / ⌘Tab 的全窗遮罩：玻璃皮肤下再垫一层磨砂，浮层和背景拉开距离。
-   磨砂挂在 ::before（与 .pal / .tsw 同级），不让遮罩成为 .pal 的 backdrop root——
-   否则 .pal 自己的折射就采不到页面了。只在浮层打开时付一次。
-   遮罩色只写在容器上，::before 只做磨砂不给颜色：::before 一旦有底色，在这台机器的 WebKit 里
-   闭着的时候也会生效，整窗常驻灰纱。container 的 .22 叠上面板的 .pal 模糊正好是原来的观感。 */
-:root[data-skin="glass"] :is(.palette, .tabswitch) { background: rgba(0, 0, 0, 0.22); }
-:root[data-skin="glass"] .palette::before,
-:root[data-skin="glass"] .tabswitch::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  -webkit-backdrop-filter: blur(14px) saturate(130%);
-  backdrop-filter: blur(14px) saturate(130%);
-}
-:root[data-skin="glass"] .tabswitch .tsw { position: relative; z-index: 1; }
-:root[data-skin="glass"][data-reduce-transparency] .palette::before,
-:root[data-skin="glass"][data-reduce-transparency] .tabswitch::before {
-  -webkit-backdrop-filter: none;
-  backdrop-filter: none;
-}
+/* ⌘K / ⌘Tab 的全窗遮罩只留容器上的 22% 黑，不叠 backdrop-filter：
+   全窗磨砂会糊的是整块应用界面（14px 覆盖正文与列表），打开搜索就什么都读不出来；
+   无头 WebKit 不渲染 backdrop-filter，所以离线对照看不出这个问题。浮层自己和背景的区隔
+   交给面板的玻璃面与这层压暗，不再拿整窗的清晰度换磨砂。 */
 /* 组身是胶囊（圆角=半高）。玻璃里的组身不是「描一圈框的空格子」，而是压在 chrome 上的一片玻璃：
    一层明度渐变的面（顶亮底透，亮 62% → 22% 白 / 暗 15% → 3% 白）、一圈内收的边料给出厚度、
    一道从左上传到中右的镜面反光，外面再加近影与落影让它浮起来。
