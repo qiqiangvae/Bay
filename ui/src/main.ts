@@ -8357,6 +8357,40 @@ function onKeyDown(event: KeyboardEvent): void {
 
 /* ============================== 启动 ============================== */
 
+/**
+ * 指针光斑：玻璃皮肤下，指针压在哪片玻璃上，哪片就记下本地坐标（--mx / --my），
+ * CSS 用一小片径向日光把它点亮。一次只跟踪指针下的那一个宿主，坐标每帧写一次。
+ * 其它皮肤没有这条规则，监听器直接空转。
+ */
+function initGlassPointer(): void {
+  const HOSTS = '.tg, .menu, .slash, .keypop, .card, .pal, .fontpop, .tsw, .sc-save, .toolbox-pop, .drawer';
+  let host: HTMLElement | null = null;
+  let frame = 0;
+  let x = 0;
+  let y = 0;
+  const paint = (): void => {
+    frame = 0;
+    if (!host) return;
+    const rect = host.getBoundingClientRect();
+    if (!rect.width || !rect.height) return;
+    host.style.setProperty('--mx', `${(((x - rect.left) / rect.width) * 100).toFixed(1)}%`);
+    host.style.setProperty('--my', `${(((y - rect.top) / rect.height) * 100).toFixed(1)}%`);
+  };
+  document.addEventListener('pointermove', (event) => {
+    if (document.documentElement.dataset.skin !== 'glass') return;
+    const next = (event.target as Element | null)?.closest?.(HOSTS) as HTMLElement | null;
+    if (next !== host) {
+      host = next;
+      // 类只加不摘：:hover 负责淡出；摘掉类会让伪元素直接消失，过渡就没了。
+      host?.classList.add('glass-ptr');
+    }
+    if (!host) return;
+    x = event.clientX;
+    y = event.clientY;
+    if (!frame) frame = requestAnimationFrame(paint);
+  }, { passive: true });
+}
+
 async function boot(): Promise<void> {
   const started = performance.now();
   // 换语言只要重写静态 HTML 的文案并清掉菜单勾选缓存：动态部分由调用方的 renderAll 重画。
@@ -8469,6 +8503,13 @@ async function boot(): Promise<void> {
   // 玻璃的「减少透明度」跟着系统设置走：启动问一次，之后每次切回窗口再问一次。
   void syncReduceTransparency();
   window.addEventListener('focus', () => void syncReduceTransparency());
+  // 窗口失焦时原生材质会退成非激活态，CSS 的镜面也跟着收一档；回到窗口再立起来。
+  const markInactive = (on: boolean): void => {
+    document.documentElement.toggleAttribute('data-inactive', on);
+  };
+  window.addEventListener('blur', () => markInactive(true));
+  window.addEventListener('focus', () => markInactive(false));
+  initGlassPointer();
   applyAppIcon();
   applyFileIcons();
   applyUiIcons();

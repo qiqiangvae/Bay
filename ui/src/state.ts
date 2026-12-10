@@ -609,16 +609,21 @@ export function applyAccent(): void {
 }
 
 /**
- * 主题：结构与材质一起换。写 data-skin / data-glass 让样式表接管结构，
- * 窗口材质是原生那一层，得单独换——玻璃主题用液态玻璃，另一档材质做旧系统的回退；
+ * 窗口材质只在该有时才下发：玻璃皮肤，且系统没有要求「减少透明度」。
+ * 减少透明度时 CSS 整窗退回实色，原生材质被完全盖住；继续留着只是白占一块 GPU 表面。
  * 其它主题一律清空：它们的窗口内容本来就是不透明的，系统材质只会白渲染一层。
  */
+function applyWindowEffect(): void {
+  const glass = store.skin === 'glass' && !document.documentElement.hasAttribute('data-reduce-transparency') ? store.glass : null;
+  void ipc.setWindowEffect(glass).catch((err) => console.error('设置窗口材质失败', err));
+}
+
+/** 主题：结构与材质一起换。写 data-skin / data-glass 让样式表接管结构，窗口材质单独换。 */
 export function applySkin(): void {
   const root = document.documentElement;
   root.dataset.skin = store.skin;
   root.dataset.glass = store.glass;
-  const glass = store.skin === 'glass' ? store.glass : null;
-  void ipc.setWindowEffect(glass).catch((err) => console.error('设置窗口材质失败', err));
+  applyWindowEffect();
 }
 
 /**
@@ -628,7 +633,10 @@ export function applySkin(): void {
  */
 export async function syncReduceTransparency(): Promise<void> {
   const reduce = await ipc.reduceTransparency().catch(() => false);
-  document.documentElement.toggleAttribute('data-reduce-transparency', reduce);
+  const root = document.documentElement;
+  const changed = root.hasAttribute('data-reduce-transparency') !== reduce;
+  root.toggleAttribute('data-reduce-transparency', reduce);
+  if (changed) applyWindowEffect();
 }
 
 darkQuery?.addEventListener('change', () => {

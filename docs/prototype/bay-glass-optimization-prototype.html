@@ -1,0 +1,447 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-wall="color" data-tier="regular" data-mat="new" data-ptr="on">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 液态玻璃优化：浮层补齐 / 指针光斑 / 磨砂遮罩 / 对比度（PROTOTYPE）</title>
+<style>
+/* 原型目的：把这一轮玻璃优化的四处可感知变化放在同一页对照。
+   ① 浮层材质补齐：⌘Tab 面板 / 任务浮层 / 便签存卡 / 工具箱 / 简介 / 窄轨浮层 / 气泡
+      从「平涂 chrome + 透明边」接到「面 + 边料 + 镜面」。左列现状，右列补齐。
+   ② 指针光斑：工具栏组身与浮层跟随指针的一小片高光。可开关。
+   ③ 磨砂遮罩：⌘K / ⌘Tab 全窗遮罩从纯 22% 黑改成「黑 + 磨砂」。可开关。
+   ④ 对比度：系统「增强对比度」下的玻璃令牌。可开关，模拟 prefers-contrast: more。
+   另标注两处层次修正：镜面落到内容之下、浮层自身滚动时边料不再跟着滚。
+   性能两项（面板 / 卡片模糊）需要真机实测，不在原型里下结论。 */
+
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+html{background:#e3e3e6}
+html[data-theme=dark]{background:#0e0e10}
+body{
+  font:13px/1.55 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  -webkit-font-smoothing:antialiased;color:#1d1d1f;background:#e8e8ec;padding:0 0 56px;
+}
+html[data-theme=dark] body{color:#e9e9ec;background:#141417}
+
+/* 壁纸 */
+body{--wall:linear-gradient(160deg,#ececee,#d9d9dd)}
+html[data-wall=color] body{--wall:
+  radial-gradient(circle at 18% 24%,rgba(255,208,138,.72),transparent 32%),
+  radial-gradient(circle at 92% 56%,rgba(116,186,255,.6),transparent 32%),
+  radial-gradient(900px 620px at 14% 8%,#5d6f8e 0%,transparent 58%),
+  radial-gradient(760px 520px at 88% 16%,#a87b8c 0%,transparent 56%),
+  radial-gradient(980px 700px at 62% 96%,#2f6b5f 0%,transparent 62%),
+  linear-gradient(158deg,#1b2230,#2a3140 52%,#151a23)}
+html[data-wall=black] body{--wall:radial-gradient(900px 500px at 50% 0%,#1d1d20,transparent 70%),#000}
+
+/* 玻璃令牌：与 ui/src/style.css 玻璃块同值；对比度档单独一组 */
+html[data-theme=light]{
+  --glass-pane:rgba(255,255,255,.27);--glass-chrome:rgba(255,255,255,.72);
+  --glass-well:rgba(255,255,255,.55);--glass-spec:rgba(255,255,255,.9);
+  --glass-lift:rgba(255,255,255,.92);
+  --line:rgba(0,0,0,.09);--pane-line:rgba(0,0,0,.16);--head-line:rgba(0,0,0,.14);
+  --text:#1d1d1f;--dim:#6e6e73;--accent:#1f8f81;--accent-soft:rgba(31,143,129,.13);
+  --list:#fff;--row-alt:rgba(0,0,0,.032);
+  --face:linear-gradient(to bottom,rgba(255,255,255,.34),rgba(255,255,255,.06) 52%,rgba(255,255,255,0));
+  --edge:inset 1px 1px 0 0 rgba(255,255,255,.9),inset -1px -1px 0 0 rgba(255,255,255,.42),inset 0 0 0 1px rgba(128,138,152,.12);
+  /* 镜面透明度已经折进色值（原 .72 × .75 / .2 × .75），这样才能直接放进 background-image，
+     滚动容器不会把边料与镜面一起滚走。 */
+  --sheen:linear-gradient(286deg,rgba(255,255,255,.54) 0%,rgba(255,255,255,.15) 16%,rgba(255,255,255,0) 34%);
+  --sheen-dim:linear-gradient(286deg,rgba(255,255,255,.28) 0%,rgba(255,255,255,.08) 16%,rgba(255,255,255,0) 34%);
+  --glow:rgba(255,255,255,.5);
+}
+html[data-theme=dark]{
+  --glass-pane:rgba(30,30,35,.3);--glass-chrome:rgba(38,38,44,.68);
+  --glass-well:rgba(255,255,255,.06);--glass-spec:rgba(255,255,255,.28);
+  --glass-lift:rgba(58,58,64,.92);
+  --line:rgba(255,255,255,.1);--pane-line:rgba(255,255,255,.18);--head-line:rgba(255,255,255,.16);
+  --text:#e9e9ec;--dim:#9b9ba1;--accent:#3fb6a8;--accent-soft:rgba(63,182,168,.2);
+  --list:#1f1f21;--row-alt:rgba(255,255,255,.045);
+  --face:linear-gradient(to bottom,rgba(255,255,255,.1),rgba(255,255,255,.03) 52%,rgba(255,255,255,0));
+  --edge:inset 0 0 0 1px rgba(255,255,255,.2),inset 0 -1px 0 0 rgba(0,0,0,.3);
+  --sheen:linear-gradient(286deg,rgba(255,255,255,.19) 0%,rgba(255,255,255,.06) 16%,rgba(255,255,255,0) 34%);
+  --sheen-dim:linear-gradient(286deg,rgba(255,255,255,.1) 0%,rgba(255,255,255,.03) 16%,rgba(255,255,255,0) 34%);
+  --glow:rgba(255,255,255,.24);
+}
+html[data-tier=clear]{--glass-pane:rgba(255,255,255,.22);--glass-chrome:rgba(255,255,255,.62)}
+html[data-theme=dark][data-tier=clear]{--glass-pane:rgba(30,30,35,.24);--glass-chrome:rgba(38,38,44,.66)}
+/* 增强对比度：更实的面、更强的边。和系统「减少透明度」不同，仍保留玻璃。 */
+html[data-contrast=more]{
+  --glass-pane:rgba(255,255,255,.42);--glass-chrome:rgba(255,255,255,.86);
+  --glass-well:rgba(255,255,255,.68);
+  --edge:inset 1px 1px 0 0 rgba(255,255,255,1),inset -1px -1px 0 0 rgba(255,255,255,.6),inset 0 0 0 1px rgba(128,138,152,.3);
+}
+html[data-theme=dark][data-contrast=more]{
+  --glass-pane:rgba(30,30,35,.46);--glass-chrome:rgba(38,38,44,.84);
+  --glass-well:rgba(255,255,255,.12);
+  --edge:inset 0 0 0 1px rgba(255,255,255,.34),inset 0 -1px 0 0 rgba(0,0,0,.45);
+}
+
+/* .glass：新材质；.scene[data-mat=old] 退回现状（平涂 + 透明边） */
+.glass{
+  position:relative;isolation:isolate;
+  background-color:var(--glass-chrome);
+  background-image:var(--sheen),var(--face);
+  box-shadow:var(--edge),inset 0 .5px 0 rgba(255,255,255,.95),0 1px 2px -1px rgba(0,0,0,.14),0 6px 20px -10px rgba(0,0,0,.3);
+  color:var(--text);
+}
+html[data-theme=dark] .glass{box-shadow:var(--edge),inset 0 .5px 0 rgba(255,255,255,.22),0 1px 2px rgba(0,0,0,.3),0 6px 20px -10px rgba(0,0,0,.5)}
+.scene[data-mat=old] .glass{
+  --sheen:none;--face:none;
+  background-image:none;
+  box-shadow:var(--sh-pop),0 0 0 .5px transparent;
+}
+html[data-theme=dark] .scene[data-mat=old] .glass{box-shadow:var(--sh-pop),0 0 0 .5px transparent}
+.scene[data-mat=old] .glass.tip,.scene[data-mat=old] .glass.peek{background-color:var(--glass-chrome)}
+
+/* 指针光斑：只挂在玻璃宿主上；--mx/--my 由 JS 写。原型直接给 .glass 挂。 */
+html[data-ptr=on] .glass::after{
+  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:1;
+  background:radial-gradient(140px 90px at var(--mx,50%) var(--my,0%),var(--glow),transparent 70%);
+  opacity:0;transition:opacity .18s ease;
+}
+html[data-ptr=on] .glass:hover::after{opacity:1}
+
+/* 页面骨架 */
+header.top{padding:22px 32px 14px;max-width:1180px}
+header.top h1{margin:0 0 6px;font-size:16px;font-weight:650;letter-spacing:-.01em}
+header.top p{margin:0;max-width:880px;font-size:12.5px;line-height:1.7;color:#5f5f66}
+html[data-theme=dark] header.top p{color:#a1a1a8}
+.controls{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.ctl{display:flex;align-items:center;gap:6px;padding:5px 9px;border-radius:8px;background:rgba(0,0,0,.05);font-size:11.5px}
+html[data-theme=dark] .ctl{background:rgba(255,255,255,.08)}
+.ctl b{font-weight:600;color:var(--dim)}
+.ctl button{height:23px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:inherit;font:inherit;font-size:11.5px;cursor:pointer}
+.ctl button.on{background:var(--accent);color:#fff}
+main{padding:0 32px;max-width:1180px;display:flex;flex-direction:column;gap:26px}
+section h2{margin:0 0 4px;font-size:13.5px;font-weight:650}
+section .note{margin:0 0 12px;font-size:11.5px;line-height:1.7;color:#6a6a72}
+html[data-theme=dark] section .note{color:#9b9ba1}
+.duo{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start}
+@media (max-width:820px){.duo{grid-template-columns:1fr}}
+.scene{position:relative;min-height:300px;padding:18px;border-radius:14px;overflow:hidden;
+  background:var(--wall) center/cover;box-shadow:0 16px 38px -22px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.14)}
+.scene-cap{position:absolute;left:12px;top:10px;z-index:5;padding:2px 7px;border-radius:6px;
+  background:rgba(0,0,0,.42);color:#fff;font-size:10.5px;letter-spacing:.02em}
+.surfaces{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-start;padding-top:18px}
+.menu{width:178px;padding:5px;border-radius:12px}
+.menu .m{height:26px;display:flex;align-items:center;padding:0 10px;border-radius:6px;position:relative;z-index:2;font-size:12.5px}
+.menu .m.sel{background:var(--accent-soft);color:var(--accent)}
+.menu .sep{height:1px;margin:4px 8px;background:var(--line)}
+.taskpop{width:248px;padding:7px;border-radius:10px;position:relative}
+.taskpop .th{display:flex;align-items:center;gap:6px;padding:3px 6px 7px;font-size:10.5px;color:var(--dim)}
+.taskpop .t{display:flex;align-items:center;gap:8px;padding:6px;border-radius:7px;font-size:12px}
+.taskpop .t:hover{background:var(--row-alt)}
+.taskpop .t i{width:14px;height:14px;border-radius:4px;background:var(--accent-soft);flex:none}
+.taskpop .t span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.taskpop .t em{font-style:normal;font-size:10.5px;color:var(--dim)}
+.taskpop::after{content:"";position:absolute;right:18px;bottom:-5px;width:9px;height:9px;transform:rotate(45deg);
+  background:var(--glass-chrome);border-right:.5px solid var(--pane-line);border-bottom:.5px solid var(--pane-line)}
+.savecard{width:214px;padding:12px;border-radius:9px}
+.savecard h4{margin:0 0 8px;font-size:12px;font-weight:600}
+.savecard label{display:block;margin-bottom:7px;font-size:10.5px;color:var(--dim)}
+.savecard input{width:100%;height:26px;padding:0 8px;border:.5px solid var(--line);border-radius:6px;background:var(--list);color:var(--text);font:12px ui-monospace,SFMono-Regular,Menlo,monospace;outline:none}
+.savecard .acts{display:flex;gap:6px;justify-content:flex-end;margin-top:8px}
+.savecard .b{height:23px;padding:0 10px;border:.5px solid var(--line);border-radius:6px;background:var(--list);color:var(--text);font:11.5px inherit}
+.savecard .b.pri{background:var(--accent);border-color:var(--accent);color:#fff}
+.toolbox{width:212px;padding:9px;border-radius:12px}
+.toolbox .h{display:flex;align-items:center;gap:6px;padding:1px 3px 8px;font-size:12px;font-weight:600}
+.toolbox .grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.toolbox .tile{aspect-ratio:1.35;padding:9px 7px;border-radius:8px;background:var(--row-alt);font-size:11px;font-weight:600}
+.toolbox .tile i{display:block;width:18px;height:18px;border-radius:6px;margin-bottom:7px;background:var(--accent-soft)}
+.drawer{width:196px;padding:0;border-radius:12px;overflow:hidden}
+.drawer .ih{height:28px;display:flex;align-items:center;padding:0 10px;border-bottom:.5px solid var(--line);font-size:11px;color:var(--dim)}
+.drawer .ib{padding:9px 11px;font-size:11.5px;line-height:1.65;color:var(--dim)}
+.peek{width:186px;padding:8px;border-radius:12px;font-size:12px}
+.peek .row{height:27px;display:flex;align-items:center;gap:7px;padding:0 7px;border-radius:6px}
+.peek .row.on{background:var(--accent-soft);color:var(--accent)}
+.peek .row i{width:12px;height:12px;border-radius:3px;background:var(--accent-soft);flex:none}
+.tip{display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:999px;font-size:11px;color:var(--text)}
+.tsw{width:296px;border-radius:12px;overflow:hidden}
+.tsw .th{height:32px;display:flex;align-items:center;padding:0 11px;border-bottom:.5px solid var(--line);font-size:11px;color:var(--dim)}
+.tsw .r{height:30px;display:flex;align-items:center;gap:7px;padding:0 10px;font-size:12px}
+.tsw .r.sel{background:var(--accent-soft);box-shadow:inset 2.5px 0 0 var(--accent);color:var(--accent)}
+.tsw .r i{width:9px;height:9px;border-radius:50%;background:var(--accent);flex:none}
+.tsw .r span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+/* 工具栏组身：两种状态 */
+.tgbar{display:flex;flex-wrap:wrap;align-items:center;gap:10px;padding:16px 18px;border-radius:14px;
+  background:var(--wall) center/cover;box-shadow:0 16px 38px -22px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.14)}
+.tg{display:flex;align-items:center;gap:2px;padding:4px;border-radius:999px}
+.scene[data-mat=new] .tg,.tgbar[data-mat=new] .tg{
+  background-color:transparent;
+  background-image:
+    linear-gradient(286deg,rgba(255,255,255,.95) 0%,rgba(255,255,255,.28) 16%,rgba(255,255,255,0) 34%),
+    radial-gradient(42px 20px at 14% 4%,rgba(255,255,255,.95),rgba(255,255,255,0) 70%),
+    linear-gradient(to bottom,rgba(255,255,255,.62),rgba(255,255,255,.3) 52%,rgba(255,255,255,.22));
+  box-shadow:
+    inset 1px 1px 0 0 rgba(255,255,255,.95),inset -1px -1px 0 0 rgba(255,255,255,.45),inset 0 0 0 1px rgba(128,138,152,.12),
+    inset 0 .5px 0 rgba(255,255,255,.95),
+    0 0 0 .5px rgba(0,0,0,.12),0 1px 2px -1px rgba(0,0,0,.14),0 3px 8px -4px rgba(0,0,0,.22);
+}
+html[data-theme=dark] .scene[data-mat=new] .tg,html[data-theme=dark] .tgbar[data-mat=new] .tg{
+  background-image:
+    linear-gradient(286deg,rgba(255,255,255,.34) 0%,rgba(255,255,255,.1) 16%,rgba(255,255,255,0) 34%),
+    radial-gradient(42px 20px at 14% 4%,rgba(255,255,255,.3),rgba(255,255,255,0) 70%),
+    linear-gradient(to bottom,rgba(255,255,255,.15),rgba(255,255,255,.055) 52%,rgba(255,255,255,.03));
+  box-shadow:
+    inset 0 0 0 1px rgba(255,255,255,.16),inset 0 0 0 1.5px rgba(0,0,0,.25),inset 0 .5px 0 rgba(255,255,255,.22),
+    0 0 0 .5px rgba(0,0,0,.5),0 1px 2px rgba(0,0,0,.3),0 4px 10px -5px rgba(0,0,0,.45);
+}
+.scene[data-mat=old] .tg,.tgbar[data-mat=old] .tg{box-shadow:inset 0 0 0 .5px rgba(0,0,0,.16)}
+.wt{width:28px;height:28px;display:grid;place-items:center;border:0;border-radius:999px;background:transparent;color:var(--text);opacity:.88;cursor:default;padding:0;position:relative;z-index:2}
+.wt:hover{background:rgba(255,255,255,.6);opacity:1}
+html[data-theme=dark] .wt:hover{background:rgba(255,255,255,.15)}
+.wt svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+
+/* 磨砂遮罩对照 */
+.scrimduo{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:820px){.scrimduo{grid-template-columns:1fr}}
+.scrimscene{position:relative;height:212px;border-radius:14px;overflow:hidden;background:var(--wall) center/cover;box-shadow:0 16px 38px -22px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.14);padding:34px 18px 18px}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.22)}
+.scrim.blur{background:rgba(0,0,0,.2);-webkit-backdrop-filter:blur(14px) saturate(130%);backdrop-filter:blur(14px) saturate(130%)}
+.pal{position:relative;z-index:2;width:min(330px,100%);margin:0 auto;border-radius:12px;padding:9px}
+.pal .q{height:30px;display:flex;align-items:center;gap:7px;padding:0 8px;border-radius:7px;background:var(--row-alt);font-size:12px;color:var(--dim);margin-bottom:6px}
+.pal .r{height:28px;display:flex;align-items:center;gap:7px;padding:0 8px;border-radius:6px;font-size:12px}
+.pal .r.sel{background:var(--accent-soft);color:var(--accent)}
+.scrim-cap{position:absolute;left:12px;top:10px;z-index:3;padding:2px 7px;border-radius:6px;background:rgba(0,0,0,.42);color:#fff;font-size:10.5px}
+
+/* 对比度 / 可读性对照 */
+.contrastdemo{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:820px){.contrastdemo{grid-template-columns:1fr}}
+.panecard{position:relative;height:190px;border-radius:12px;overflow:hidden;background:var(--wall) center/cover;box-shadow:0 16px 38px -22px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.14)}
+.panecard .pane{position:absolute;inset:18px;border-radius:10px;background:var(--glass-pane);-webkit-backdrop-filter:blur(20px) saturate(150%);backdrop-filter:blur(20px) saturate(150%);overflow:hidden}
+.panecard .hd{height:26px;display:flex;align-items:center;padding:0 10px;font-size:10.5px;color:var(--dim);border-bottom:.5px solid var(--head-line);background:color-mix(in srgb,var(--glass-pane) 12%,var(--list))}
+.panecard .lr{height:24px;display:grid;grid-template-columns:1fr 52px;align-items:center;padding:0 10px;font-size:12px;color:var(--text)}
+.panecard .lr span:last-child{text-align:right;color:var(--dim);font-size:11px}
+.panecard[data-contrast=more]{--glass-pane:rgba(255,255,255,.42)}
+html[data-theme=dark] .panecard[data-contrast=more]{--glass-pane:rgba(30,30,35,.46)}
+.panecard-cap{position:absolute;left:12px;top:8px;z-index:2;padding:2px 7px;border-radius:6px;background:rgba(0,0,0,.42);color:#fff;font-size:10.5px}
+
+/* 说明 */
+.notes{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media (max-width:820px){.notes{grid-template-columns:1fr}}
+.note-card{padding:13px 15px;border-radius:10px;background:rgba(0,0,0,.04);font-size:11.5px;line-height:1.75}
+html[data-theme=dark] .note-card{background:rgba(255,255,255,.06)}
+.note-card b{display:block;margin-bottom:4px;font-size:12px}
+.note-card ul{margin:0;padding-left:17px}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>液态玻璃优化：浮层材质补齐 · 指针光斑 · 磨砂遮罩 · 对比度</h1>
+  <p>这一页只放「能一眼看出来」的改动。左列是现状，右列是补齐后；指针光斑、磨砂遮罩、对比度都能开关。
+     镜面层这次从内容之上移到内容之下，浮层自己滚动时也不会把边料和镜面一起滚走。
+     性能这一轮也动了：面板 / 侧栏 / 工具栏 / 状态栏与 Agent 卡片不再各挂一层 CSS 模糊，模糊交给原生窗口材质；
+     用同一份 style.css 做过开关对比，壁纸下几乎看不出差，真机长列表滚动收益待验收。</p>
+  <div class="controls">
+    <span class="ctl"><b>明暗</b>
+      <button data-set="theme" data-val="light" class="on">亮</button>
+      <button data-set="theme" data-val="dark">暗</button>
+    </span>
+    <span class="ctl"><b>玻璃档</b>
+      <button data-set="tier" data-val="regular" class="on">Regular</button>
+      <button data-set="tier" data-val="clear">Clear</button>
+    </span>
+    <span class="ctl"><b>壁纸</b>
+      <button data-set="wall" data-val="color" class="on">彩色</button>
+      <button data-set="wall" data-val="black">深色</button>
+    </span>
+    <span class="ctl"><b>材质</b>
+      <button data-set="mat" data-val="old">现状</button>
+      <button data-set="mat" data-val="new" class="on">补齐</button>
+    </span>
+    <span class="ctl"><b>指针光斑</b>
+      <button data-set="ptr" data-val="on" class="on">开</button>
+      <button data-set="ptr" data-val="off">关</button>
+    </span>
+    <span class="ctl"><b>增强对比度</b>
+      <button data-set="contrast" data-val="off" class="on">关</button>
+      <button data-set="contrast" data-val="more">开</button>
+    </span>
+  </div>
+</header>
+
+<main>
+  <section>
+    <h2>1. 浮层材质补齐</h2>
+    <p class="note">⌘Tab 面板 / 任务浮层 / 便签存卡 / 工具箱 / 简介抽屉 / 窄轨浮层 / 悬停气泡。现状是平涂的 72% chrome 加透明边，
+       在彩色壁纸和暗色下会读成磨砂片；补齐后和菜单 / 弹窗共用同一套面、边料、镜面。气泡与 toast 不上模糊，只取面与边。</p>
+    <div class="duo">
+      <div class="scene" data-mat="old">
+        <span class="scene-cap">现状：平涂</span>
+        <div class="surfaces" id="surf-old"></div>
+      </div>
+      <div class="scene" data-mat="new">
+        <span class="scene-cap">补齐：面 + 边料 + 镜面</span>
+        <div class="surfaces" id="surf-new"></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. 工具栏组身与指针光斑</h2>
+    <p class="note">光斑只出现在鼠标下压着的那一片玻璃上，随指针位置移动；离开就淡出。它不改变底色，只加一层很淡的日光。
+       减少透明度或减少动态效果时自动不显示。可以和第 1 节一起看：组身、菜单、弹窗都挂同一片光。</p>
+    <div class="tgbar" data-mat="new">
+      <div class="tg" aria-label="文件">
+        <button class="wt" aria-label="新建文件"><svg viewBox="0 0 16 16"><path d="M3.2 2.6h4.9L11 5.5v7.9H3.2Z"/><path d="M8.1 2.6v2.9H11"/><path d="M6 9.4h3.4M7.7 7.7v3.4"/></svg></button>
+        <button class="wt" aria-label="新建文件夹"><svg viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/><path d="M8 8.4v3.2M6.4 10h3.2"/></svg></button>
+        <button class="wt" aria-label="重命名"><svg viewBox="0 0 16 16"><path d="M11.2 2.6 13.4 4.8 5.8 12.4 2.8 13.2 3.6 10.2Z"/></svg></button>
+      </div>
+      <div class="tg" aria-label="分栏">
+        <button class="wt" aria-label="右侧分栏"><svg viewBox="0 0 16 16"><rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M8 3.1v9.8"/><path d="M11.05 6.8v2.4M9.85 8h2.4"/></svg></button>
+        <button class="wt" aria-label="下方分栏"><svg viewBox="0 0 16 16"><rect x="3.1" y="1.9" width="9.8" height="12.2" rx="1.7"/><path d="M3.1 8h9.8"/><path d="M6.8 11.05h2.4M8 9.85v2.4"/></svg></button>
+      </div>
+      <div class="tg" aria-label="打开">
+        <button class="wt" aria-label="终端"><svg viewBox="0 0 16 16"><rect x="1.8" y="2.8" width="12.4" height="10.4" rx="1.9"/><path d="M4.6 6.2 6.6 8l-2 1.8M8.6 10h2.8"/></svg></button>
+        <button class="wt" aria-label="编辑器"><svg viewBox="0 0 16 16"><path d="M11.2 2.6 13.4 4.8 5.8 12.4 2.8 13.2 3.6 10.2Z"/></svg></button>
+      </div>
+      <div class="glass menu" style="width:190px;margin-left:auto">
+        <div class="m">新建文件</div><div class="m">新建文件夹</div><div class="sep"></div><div class="m sel">重命名</div><div class="m">移到废纸篓</div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>3. ⌘K / ⌘Tab 的磨砂遮罩</h2>
+    <p class="note">现在遮罩只有 22% 黑，背后的文件列表仍然清晰；加一层磨砂后，浮层和背景拉开距离，更像系统级切换器。
+       磨砂只挂在玻璃皮肤上，且只在浮层打开时付一次。</p>
+    <div class="scrimduo">
+      <div class="scrimscene">
+        <span class="scrim-cap">现状：纯黑遮罩</span>
+        <div class="scrim"></div>
+        <div class="pal glass">
+          <div class="q">搜索路径、文件、设置或命令</div>
+          <div class="r sel">settings.json</div><div class="r">README.md</div><div class="r">src / app / main.rs</div>
+        </div>
+      </div>
+      <div class="scrimscene">
+        <span class="scrim-cap">磨砂遮罩</span>
+        <div class="scrim blur"></div>
+        <div class="pal glass">
+          <div class="q">搜索路径、文件、设置或命令</div>
+          <div class="r sel">settings.json</div><div class="r">README.md</div><div class="r">src / app / main.rs</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>4. 系统「增强对比度」</h2>
+    <p class="note">macOS 的增强对比度会提高原生材质对比度，但 CSS 这层现在不跟着变。补齐后提高面板与 chrome 的不透明度、加强边料，
+       仍保留玻璃；系统「减少透明度」仍然走完全实色那一档。Clear 档在增强对比度下也能拿到更多余量。</p>
+    <div class="contrastdemo">
+      <div class="panecard">
+        <span class="panecard-cap">常规</span>
+        <div class="pane"><div class="hd">名称　大小</div><div class="lr"><span>AGENTS.md</span><span>12 KB</span></div><div class="lr"><span>bay-glass.css</span><span>48 KB</span></div><div class="lr"><span>README.md</span><span>8 KB</span></div><div class="lr"><span>state.json</span><span>2 KB</span></div></div>
+      </div>
+      <div class="panecard">
+        <span class="panecard-cap">增强对比度</span>
+        <div class="pane" data-contrast="more"><div class="hd">名称　大小</div><div class="lr"><span>AGENTS.md</span><span>12 KB</span></div><div class="lr"><span>bay-glass.css</span><span>48 KB</span></div><div class="lr"><span>README.md</span><span>8 KB</span></div><div class="lr"><span>state.json</span><span>2 KB</span></div></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>5. 两处层次修正（细节）</h2>
+    <div class="notes">
+      <div class="note-card"><b>镜面放到内容之下</b>
+        现状浮层的镜面伪元素 z-index 为 0，会盖在未定位的菜单条目与卡片文字上；组身那边专门把按钮抬到 1，浮层这组没抬。
+        这次统一把镜面画进背景层，内容永远在镜面之上。</div>
+      <div class="note-card"><b>菜单边料不再随内容滚走</b>
+        长菜单自己就是滚动容器，伪元素的边料与镜面会跟着条目滚出视口。改成元素自身的 background / box-shadow 后，
+        边与面固定在表面，只有条目滚动。</div>
+    </div>
+  <section>
+    <h2>6. 性能：大面积模糊与卡片</h2>
+    <div class="notes">
+      <div class="note-card"><b>窗内大面积不再各挂 backdrop-filter</b>
+        面板 / 侧栏 / 工具栏 / 状态栏的桌面模糊由原生窗口材质提供，CSS 只留半透明填充。
+        之前每块区域各付一块整窗大小的离屏缓冲，分栏越多越贵；同一壁纸下开关对比几乎看不出差。</div>
+      <div class="note-card"><b>Agent 卡片不再每张一片缓冲</b>
+        卡片在对话流里，背后是面板那层玻璃，不是列表行；去掉 backdrop-filter 后仍靠 --glass-pane 与描边成形。
+        长会话滚动时少掉每张卡一片离屏缓冲。</div>
+    </div>
+  </section>
+</main>
+
+<script>
+const root = document.documentElement;
+const controls = document.querySelectorAll('.ctl button');
+for (const btn of controls) {
+  btn.addEventListener('click', () => {
+    const set = btn.dataset.set;
+    const val = btn.dataset.val;
+    if (set === 'theme') root.dataset.theme = val;
+    if (set === 'tier') root.dataset.tier = val;
+    if (set === 'wall') root.dataset.wall = val;
+    if (set === 'mat') root.dataset.mat = val;
+    if (set === 'ptr') root.dataset.ptr = val;
+    if (set === 'contrast') root.dataset.contrast = val;
+    for (const b of document.querySelectorAll(`.ctl button[data-set="${set}"]`)) b.classList.toggle('on', b === btn);
+  });
+}
+
+/* 浮层样本：两列同一份 DOM，只是外层 data-mat 不同 */
+const surfaces = [
+  `<div class="glass menu">
+     <div class="m">新建文件</div><div class="m">新建文件夹</div><div class="sep"></div>
+     <div class="m sel">重命名</div><div class="m">移到废纸篓</div><div class="m">显示简介</div>
+   </div>`,
+  `<div class="glass tsw">
+     <div class="th">切换面板区</div>
+     <div class="r sel"><i></i><span>settings.json</span><em>当前</em></div>
+     <div class="r"><i></i><span>README.md</span></div>
+     <div class="r"><i></i><span>src / app</span></div>
+   </div>`,
+  `<div class="glass taskpop">
+     <div class="th">进行中的任务 <span style="margin-left:auto">2</span></div>
+     <div class="t"><i></i><span>生成周报摘要</span><em>64%</em></div>
+     <div class="t"><i></i><span>索引 markdown</span><em>排队</em></div>
+   </div>`,
+  `<div class="glass savecard">
+     <h4>存为文件</h4>
+     <label>文件名<input value="周报草稿.md"></label>
+     <div class="acts"><button class="b">取消</button><button class="b pri">保存</button></div>
+   </div>`,
+  `<div class="glass toolbox">
+     <div class="h">工具箱 <span style="margin-left:auto;font-size:10.5px;color:var(--dim);font-weight:400">3</span></div>
+     <div class="grid"><div class="tile"><i></i>Hosts</div><div class="tile"><i></i>Shell</div><div class="tile"><i></i>便签</div><div class="tile"><i></i>Git</div></div>
+   </div>`,
+  `<div class="glass drawer">
+     <div class="ih">简介</div>
+     <div class="ib">Glass material, 12 items<br>修改于 2026-12-10 17:44<br>48 KB</div>
+   </div>`,
+  `<div class="glass peek">
+     <div class="row on"><i></i>settings.json</div>
+     <div class="row"><i></i>README.md</div>
+     <div class="row"><i></i>src / app</div>
+   </div>`,
+  `<div class="glass tip">在终端中打开</div>`
+].join('');
+document.getElementById('surf-old').innerHTML = surfaces;
+document.getElementById('surf-new').innerHTML = surfaces;
+
+/* 指针光斑：写宿主的本地百分比坐标；真实实现里只在玻璃皮肤、指针移动时更新 */
+let raf = 0, pending = null;
+document.addEventListener('pointermove', (e) => {
+  if (root.dataset.ptr !== 'on') return;
+  const host = e.target.closest?.('.glass');
+  if (!host) { pending = null; return; }
+  pending = { host, x: e.clientX, y: e.clientY };
+  if (raf) return;
+  raf = requestAnimationFrame(() => {
+    raf = 0;
+    if (!pending) return;
+    const { host, x, y } = pending;
+    const r = host.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    host.style.setProperty('--mx', ((x - r.left) / r.width * 100).toFixed(1) + '%');
+    host.style.setProperty('--my', ((y - r.top) / r.height * 100).toFixed(1) + '%');
+  });
+}, { passive: true });
+</script>
+</body>
+</html>
