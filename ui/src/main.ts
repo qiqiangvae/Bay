@@ -2610,6 +2610,27 @@ function trashSelection(pageId: string): void {
   void startOp(op, { label: t('移到废纸篓'), sources: paths, op });
 }
 
+/**
+ * 删除之后选中顺延：原来选中的那几行没了，接着选中它们后面的一行；删的是最后一行就落到上一行。
+ * 只改选中集，等重列把删掉的名字剪掉，留下来的正好是这一行。
+ */
+function followTrashSelection(dir: string): void {
+  for (const pageId of nameSelectable(dir)) {
+    const page = pageOf(pageId);
+    const view = viewOf(pageId);
+    if (!page) continue;
+    const names = visibleEntries(page, view).map((entry) => entrySelectKey(view, entry));
+    const picked: number[] = [];
+    for (let i = 0; i < names.length; i += 1) if (view.sel.has(names[i])) picked.push(i);
+    if (!picked.length) continue;
+    const after = names.slice(picked[picked.length - 1] + 1).find((key) => !view.sel.has(key));
+    const next = after ?? names.slice(0, picked[0]).reverse().find((key) => !view.sel.has(key));
+    if (!next) continue;
+    view.sel = new Set([next]);
+    view.anchor = next;
+  }
+}
+
 /** 废纸篓里的条目：从面板视图里取（名字 → 条目），还原要用它们各自的原路径。 */
 function trashSelectionEntries(pageId: string): Entry[] {
   const page = pageOf(pageId);
@@ -2669,6 +2690,7 @@ async function deleteSelectionNow(pageId: string): Promise<void> {
   if (!(await askDelete(t('立即删除 {n} 项？', { n: paths.length }) + '|' + names.join('、'), t('立即删除')))) return;
   try {
     const report = await ipc.fsDelete(paths);
+    followTrashSelection(parentOf(paths[0]));
     refreshTrash();
     toast(report.deleted.length ? t('已删除 {n} 项', { n: report.deleted.length }) : t('没有可删除的项目'));
   } catch (error) {
@@ -2940,8 +2962,10 @@ function finishOp(done: OpDone, meta: OpMeta): void {
       for (const pageId of nameSelectable(parentOf(created))) pendingSelect.set(pageId, { name: baseName(created) });
     }
   }
-  const dirs = new Set<string>();
-  for (const source of meta.sources) dirs.add(parentOf(source));
+  const sourceDirs = new Set(meta.sources.map(parentOf));
+  // 移到废纸篓之后选中顺延：先把选中集改到下一行，下面重列剪掉旧名字时正好留下它。
+  if (meta.op.kind === 'trash') for (const dir of sourceDirs) followTrashSelection(dir);
+  const dirs = new Set<string>(sourceDirs);
   if (meta.destDir) dirs.add(meta.destDir);
   for (const created of done.created) dirs.add(parentOf(created));
   // 搬 / 拷进目标目录的新行：第一次画出来时给个 2px 的入场（F5/F6 与拖动共用）。

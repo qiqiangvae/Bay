@@ -1,0 +1,380 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 删除后选中顺延（PROTOTYPE）</title>
+<!--
+  原型：列表里删掉选中的那一行（⌘⌫ 移到废纸篓）之后，选中该落在哪里。
+
+  现行：删完选中被清空，接下来按方向键是从头开始选。
+  方案：选中顺延到被删那一行原来的下一行；删的是最后一行，就落到上一行。
+        连按 ⌘⌫ 可以一路往下删，不用每删一行重新点一次。
+
+  规则（三种情况）：
+  - 单选删除 → 下一行；删的是最后一行 → 上一行；整页删空 → 没有选中。
+  - 多选连续删除 → 选中最后一行的下一行。
+  - 多选不连续（⌘ 点选）→ 同样跟着最后一条选中项走。
+
+  实现要点（评审通过后照着落）：
+  - 删除操作成功之后、目录重列之前，先按「看得见的顺序」把选中集算成下一行；
+    重列时旧名字被剪掉，留下来的正好是它，不需要额外的待选状态。
+  - 过滤、就地展开、排序都用同一份 visibleEntries 顺序，跟方向键看到的行一致。
+  - 删除失败 / 取消时不动选中；搜索态不参与（结果行身份是完整路径，另算）。
+-->
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;display:flex;flex-direction:column;overflow:hidden;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  -webkit-font-smoothing:antialiased;
+  background:#ececee;color:#1d1d1f;
+}
+@media (prefers-color-scheme: dark){ body{background:#171718;color:#e9e9ec} }
+
+/* ============ 控制条（不属于 app） ============ */
+.pbar{flex:none;display:flex;align-items:center;gap:14px;padding:10px 16px;background:#fff;border-bottom:.5px solid rgba(0,0,0,.1);flex-wrap:wrap}
+.ptitle{font-size:13px;font-weight:600;letter-spacing:.2px;display:flex;align-items:baseline;gap:8px}
+.ptitle span{font-size:10px;font-weight:600;letter-spacing:.6px;color:#fff;background:#1f8f81;border-radius:4px;padding:1px 5px}
+.vs{display:flex;gap:1px;padding:2px;border-radius:8px;background:rgba(0,0,0,.055)}
+.vs button{height:26px;padding:0 11px;border:0;border-radius:6px;background:transparent;color:#6e6e73;font:inherit;font-size:12px;cursor:pointer;white-space:nowrap}
+.vs button:hover{color:#1d1d1f}
+.vs button.on{background:#fff;color:#1d1d1f;font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.14)}
+.pbtn{height:26px;padding:0 11px;display:inline-flex;align-items:center;gap:6px;border:.5px solid rgba(0,0,0,.14);border-radius:7px;background:#fff;color:#1d1d1f;font:inherit;font-size:12px;cursor:pointer}
+.pbtn:hover{background:rgba(0,0,0,.045)}
+.pbtn kbd{font:inherit;font-size:10.5px;color:#6e6e73;padding:0 4px;border-radius:4px;border:.5px solid rgba(0,0,0,.14)}
+.pnote{flex-basis:100%;display:flex;gap:18px;flex-wrap:wrap;font-size:11.5px;line-height:1.5;color:#6e6e73}
+.pnote b{font-weight:600;color:#1d1d1f}
+@media (prefers-color-scheme: dark){
+  .pbar{background:#232325;border-color:rgba(255,255,255,.1)}
+  .vs{background:rgba(255,255,255,.08)}
+  .vs button{color:#9b9ba1}
+  .vs button.on{background:#3a3a3d;color:#fff}
+  .pbtn{background:#2c2c2e;color:#e9e9ec;border-color:rgba(255,255,255,.16)}
+  .pbtn:hover{background:rgba(255,255,255,.06)}
+  .pbtn kbd{color:#9b9ba1;border-color:rgba(255,255,255,.16)}
+  .pnote{color:#9b9ba1}
+  .pnote b{color:#e9e9ec}
+}
+
+/* ============ 舞台与窗口 ============ */
+.desk{flex:1;min-height:0;display:grid;place-items:center;padding:18px;
+  background:radial-gradient(1100px 640px at 30% 6%,#f2f2f4 0%,transparent 60%),linear-gradient(168deg,#ececee 0%,#e3e3e6 52%,#d9d9dd 100%)}
+@media (prefers-color-scheme: dark){
+  .desk{background:radial-gradient(1100px 640px at 30% 6%,#2c2d31 0%,transparent 60%),linear-gradient(168deg,#232427 0%,#1a1b1e 52%,#141517 100%)}
+}
+.win{position:relative;display:flex;width:min(940px,100%);height:min(560px,100%);overflow:hidden;
+  border-radius:10px;background:#f6f6f7;box-shadow:0 30px 80px -24px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.18)}
+
+/* 令牌：与 ui/src/style.css 同源 */
+.win{
+  --bg:#f6f6f7; --sidebar:#eeeef0; --list:#fff; --bg-head:#ececee;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09); --hover:rgba(0,0,0,.045);
+  --accent:#1f8f81; --accent-soft:rgba(31,143,129,.13);
+  --band-h:48px; --status-h:23px; --row-h:30px; --list-fs:12.5px;
+  --cols:minmax(190px,1fr) 84px 132px;
+}
+@media (prefers-color-scheme: dark){
+  .win{--bg:#242426; --sidebar:#262628; --list:#1f1f21; --bg-head:#2c2c2e;
+    --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1); --hover:rgba(255,255,255,.06);
+    --accent:#3fb6a8; --accent-soft:rgba(63,182,168,.18);
+    box-shadow:0 30px 80px -24px rgba(0,0,0,.8),0 0 0 .5px rgba(255,255,255,.14)}
+}
+
+/* ---------- 侧栏（只做陪衬） ---------- */
+.sidebar{width:196px;flex:none;display:flex;flex-direction:column;background:var(--sidebar);border-right:.5px solid var(--line)}
+.lights{height:var(--band-h);display:flex;align-items:center;gap:8px;padding-left:12px}
+.lights i{width:12px;height:12px;border-radius:50%;display:block;flex:none}
+.lights .red{background:#ff5f57}.lights .yellow{background:#febc2e}.lights .green{background:#28c840}
+.app-name{margin-left:4px;font-size:12px;font-weight:600;letter-spacing:.2px;opacity:.7}
+.sb-body{padding:0 10px;display:flex;flex-direction:column;gap:2px}
+.sb-row{height:28px;display:flex;align-items:center;gap:8px;padding:0 8px;border-radius:6px;font-size:12.5px;color:var(--text);opacity:.82}
+.sb-row.on{background:var(--accent-soft);color:var(--accent);font-weight:600;opacity:1}
+.sb-row .g{width:15px;height:15px;display:grid;place-items:center;opacity:.75}
+.sb-row .g svg{width:14px;height:14px}
+.sb-gap{height:14px}
+.sb-cap{padding:0 8px;font-size:10.5px;font-weight:600;letter-spacing:.5px;color:var(--dim);margin-bottom:3px}
+
+/* ---------- 列表面板 ---------- */
+.pane{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg)}
+.band{flex:none;height:var(--band-h);display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:.5px solid var(--line)}
+.crumb{font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:5px}
+.crumb .chev{color:var(--dim);font-size:10px;font-weight:400}
+.crumb .here{color:var(--dim);font-weight:500}
+.delbtn{margin-left:auto;height:24px;padding:0 9px;display:inline-flex;align-items:center;gap:5px;border:.5px solid var(--line);border-radius:6px;background:transparent;color:var(--text);font:inherit;font-size:11.5px;cursor:pointer}
+.delbtn:hover{background:var(--hover)}
+.delbtn kbd{font:inherit;font-size:10px;color:var(--dim)}
+
+.list{flex:1;min-height:0;overflow:auto;position:relative}
+.list-head,.row{display:grid;grid-template-columns:var(--cols);align-items:center}
+.list-head{position:sticky;top:0;z-index:1;height:24px;padding:0 10px;background:var(--bg-head);border-bottom:.5px solid var(--line);font-size:10.5px;color:var(--dim);letter-spacing:.2px}
+.row{position:relative;height:var(--row-h);padding:0 10px;font-size:var(--list-fs);cursor:default;user-select:none}
+.row:hover{background:var(--hover)}
+.row.on{background:var(--accent-soft)}
+.row.on::before{content:"";position:absolute;left:0;top:0;bottom:0;width:2px;background:var(--accent)}
+.c-name{display:flex;align-items:center;gap:8px;min-width:0}
+.c-name .ico{flex:none;display:grid;place-items:center;width:16px;height:16px}
+.c-name .ico svg{width:15px;height:15px;display:block}
+.c-name .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c-size,.c-date{color:var(--dim);font-size:11.5px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .follow{position:absolute;right:10px;top:50%;transform:translateY(-50%);
+  padding:1px 6px;border:1px dashed var(--accent);border-radius:5px;background:var(--list);
+  font-size:10px;color:var(--accent);pointer-events:none;animation:followOut 1.5s ease forwards}
+@keyframes followOut{0%,74%{opacity:1}100%{opacity:0}}
+
+.empty{padding:26px 16px;color:var(--dim);font-size:12px;text-align:center}
+.status{flex:none;height:var(--status-h);display:flex;align-items:center;gap:8px;padding:0 12px;border-top:.5px solid var(--line);font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.status b{font-weight:600;color:var(--text)}
+.status .dot{opacity:.45}
+
+@media (max-width:680px){
+  .sidebar{display:none}
+  .pnote{display:none}
+}
+</style>
+</head>
+<body>
+<div class="pbar">
+  <div class="ptitle">删除后选中顺延 <span>PROTOTYPE</span></div>
+  <div class="vs" id="modes">
+    <button type="button" data-mode="current">现行</button>
+    <button type="button" data-mode="proposed" class="on">方案</button>
+  </div>
+  <button type="button" class="pbtn" id="reset">重置列表</button>
+  <div class="pnote">
+    <span>点行选中 · <b>⇧</b> 连选 · <b>⌘</b> 点增减 · <b>↑↓</b> 移动 · <b>⌘⌫</b> 删除</span>
+    <span>虚线小标签只是原型标注，不进入实现。</span>
+  </div>
+</div>
+
+<div class="desk">
+  <div class="win">
+    <aside class="sidebar">
+      <div class="lights"><i class="red"></i><i class="yellow"></i><i class="green"></i><span class="app-name">Bay</span></div>
+      <div class="sb-body">
+        <div class="sb-row"><span class="g"><svg viewBox="0 0 16 16"><path d="M2 3.5h4.2l1.3 1.6H14v7.4a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.2"/></svg></span>工作区</div>
+        <div class="sb-row on"><span class="g"><svg viewBox="0 0 16 16"><path d="M2 3.5h4.2l1.3 1.6H14v7.4a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z" fill="currentColor" opacity=".85"/></svg></span>下载</div>
+        <div class="sb-row"><span class="g"><svg viewBox="0 0 16 16"><path d="M2 3.5h4.2l1.3 1.6H14v7.4a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.2"/></svg></span>文稿</div>
+        <div class="sb-row"><span class="g"><svg viewBox="0 0 16 16"><path d="M2 3.5h4.2l1.3 1.6H14v7.4a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z" fill="none" stroke="currentColor" stroke-width="1.2"/></svg></span>桌面</div>
+        <div class="sb-gap"></div>
+        <div class="sb-cap">固定</div>
+        <div class="sb-row"><span class="g"><svg viewBox="0 0 16 16"><path d="M4 3h5l3 3v7H4z" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M9 3v3h3" fill="none" stroke="currentColor" stroke-width="1.2"/></svg></span>notes.md</div>
+      </div>
+    </aside>
+
+    <main class="pane">
+      <div class="band">
+        <div class="crumb"><span>工作区</span><span class="chev">›</span><span class="here">下载</span></div>
+        <button type="button" class="delbtn" id="del">删除选中 <kbd>⌘⌫</kbd></button>
+      </div>
+      <div class="list" id="list" tabindex="0">
+        <div class="list-head"><div>名称</div><div>大小</div><div>修改日期</div></div>
+        <div id="rows" role="listbox" aria-label="下载"></div>
+      </div>
+      <div class="status" id="status"></div>
+    </main>
+  </div>
+</div>
+
+<script>
+'use strict';
+
+const BASE = [
+  { id: 'd1', name: '项目资料', dir: true,  size: '—',        date: '2026-12-09 18:20' },
+  { id: 'd2', name: '下载归档', dir: true,  size: '—',        date: '2026-12-08 09:42' },
+  { id: 'f1', name: '设计稿.pdf',          size: '3.4 MB',   date: '2026-12-10 11:05' },
+  { id: 'f2', name: 'notes.md',            size: '12 KB',    date: '2026-12-10 10:18' },
+  { id: 'f3', name: '预算.xlsx',           size: '86 KB',    date: '2026-12-09 16:33' },
+  { id: 'f4', name: '旅行照片.jpg',        size: '8.1 MB',   date: '2026-12-06 21:12' },
+  { id: 'f5', name: '截图 2026-12-10.png', size: '2.2 MB',   date: '2026-12-05 14:51' },
+  { id: 'f6', name: 'archive.zip',         size: '124 MB',   date: '2026-12-03 08:07' },
+  { id: 'f7', name: 'readme.txt',          size: '2 KB',     date: '2026-12-01 19:26' },
+];
+
+const FOLDER = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.6 3.6h4.1l1.2 1.5h7.5v7.2a1 1 0 0 1-1 1H2.6a1 1 0 0 1-1-1z" fill="#4a90d9"/><path d="M1.6 5.1h12.8" stroke="rgba(255,255,255,.55)" stroke-width=".8"/></svg>';
+const FILE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 1.8h5.2l2.8 2.8v9.6H4z" fill="#fff" stroke="#a2a2a8" stroke-width="1"/><path d="M9.2 1.9v2.8h2.8" fill="none" stroke="#a2a2a8" stroke-width="1"/></svg>';
+
+const rowsEl = document.getElementById('rows');
+const statusEl = document.getElementById('status');
+const listEl = document.getElementById('list');
+const modesEl = document.getElementById('modes');
+
+let mode = 'proposed';
+let items = BASE.map((item) => ({ ...item }));
+let selected = new Set();
+let anchor = null;
+let action = '';
+let followTimer = 0;
+
+function render(followedId) {
+  if (!items.length) {
+    rowsEl.innerHTML = '<div class="empty">这个文件夹是空的</div>';
+  } else {
+    rowsEl.innerHTML = items.map((item) => {
+      const on = selected.has(item.id);
+      return `<div class="row${on ? ' on' : ''}" data-id="${item.id}" role="option" aria-selected="${on}">
+        <div class="c-name"><span class="ico">${item.dir ? FOLDER : FILE}</span><span class="nm">${esc(item.name)}</span></div>
+        <div class="c-size">${esc(item.size)}</div>
+        <div class="c-date">${esc(item.date)}</div>
+      </div>`;
+    }).join('');
+  }
+  paintStatus();
+  if (followedId) {
+    const row = rowsEl.querySelector(`.row[data-id="${followedId}"]`);
+    if (row) {
+      const tag = document.createElement('span');
+      tag.className = 'follow';
+      tag.textContent = '顺延至此';
+      row.appendChild(tag);
+      row.scrollIntoView({ block: 'nearest' });
+      window.clearTimeout(followTimer);
+      followTimer = window.setTimeout(() => tag.remove(), 1500);
+    }
+  }
+}
+
+function paintStatus() {
+  const count = items.length ? `共 ${items.length} 项` : '空文件夹';
+  const chosen = selected.size ? `选中 ${selected.size} 项` : '没有选中';
+  statusEl.innerHTML = `<b>${count}</b><span class="dot">·</span><span>${chosen}</span>${action ? '<span class="dot">·</span><span>' + esc(action) + '</span>' : ''}`;
+}
+
+function esc(text) {
+  return String(text).replace(/[&<>"]/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]));
+}
+
+function rowId(target) {
+  const row = target.closest ? target.closest('.row') : null;
+  return row ? row.dataset.id : null;
+}
+
+function pick(id, event) {
+  const at = items.findIndex((item) => item.id === id);
+  if (at < 0) return;
+  if (event.shiftKey && anchor) {
+    const from = items.findIndex((item) => item.id === anchor);
+    if (from >= 0) {
+      const [a, b] = from < at ? [from, at] : [at, from];
+      selected = new Set(items.slice(a, b + 1).map((item) => item.id));
+      action = '';
+      render();
+      return;
+    }
+  }
+  if (event.metaKey || event.ctrlKey) {
+    if (selected.has(id)) selected.delete(id);
+    else selected.add(id);
+    anchor = id;
+  } else {
+    selected = new Set([id]);
+    anchor = id;
+  }
+  action = '';
+  render();
+}
+
+/** 删除后选中落在哪：被删的最后一行之后的第一条；没有就落到被删的第一条之前。 */
+function nextAfterRemove(firstAt, lastAt) {
+  const after = items.slice(lastAt + 1).find((item) => !selected.has(item.id));
+  if (after) return after.id;
+  const before = items.slice(0, firstAt).reverse().find((item) => !selected.has(item.id));
+  return before ? before.id : null;
+}
+
+function removeSelected() {
+  if (!selected.size) {
+    action = '先选中要删除的项目';
+    paintStatus();
+    return;
+  }
+  const picked = [];
+  for (let i = 0; i < items.length; i += 1) if (selected.has(items[i].id)) picked.push(i);
+  const count = picked.length;
+  const followedId = mode === 'proposed' ? nextAfterRemove(picked[0], picked[picked.length - 1]) : null;
+
+  items = items.filter((item) => !selected.has(item.id));
+  selected.clear();
+  anchor = null;
+  if (followedId && items.some((item) => item.id === followedId)) {
+    selected = new Set([followedId]);
+    anchor = followedId;
+  }
+
+  const nextName = items.find((item) => item.id === followedId)?.name;
+  action = `已移到废纸篓 ${count} 项`;
+  if (mode === 'current') action += ' · 选中已清空';
+  else if (nextName) action += ` · 选中顺延到「${nextName}」`;
+  else if (items.length) action += ' · 没有可顺延的行';
+  render(mode === 'proposed' ? followedId : null);
+}
+
+function move(delta) {
+  if (!items.length) return;
+  const current = items.findIndex((item) => selected.has(item.id));
+  const at = current < 0 ? (delta > 0 ? 0 : items.length - 1) : Math.max(0, Math.min(items.length - 1, current + delta));
+  selected = new Set([items[at].id]);
+  anchor = items[at].id;
+  action = '';
+  render();
+  rowsEl.querySelector(`.row[data-id="${items[at].id}"]`)?.scrollIntoView({ block: 'nearest' });
+}
+
+function selectAll() {
+  selected = new Set(items.map((item) => item.id));
+  anchor = items[0]?.id ?? null;
+  action = '';
+  render();
+}
+
+function reset() {
+  items = BASE.map((item) => ({ ...item }));
+  selected.clear();
+  anchor = null;
+  action = '';
+  render();
+}
+
+rowsEl.addEventListener('mousedown', (event) => {
+  const id = rowId(event.target);
+  if (id) pick(id, event);
+});
+
+modesEl.addEventListener('click', (event) => {
+  const button = event.target.closest('button[data-mode]');
+  if (!button) return;
+  mode = button.dataset.mode;
+  for (const item of modesEl.querySelectorAll('button')) item.classList.toggle('on', item === button);
+  reset();
+});
+
+document.getElementById('del').addEventListener('click', removeSelected);
+document.getElementById('reset').addEventListener('click', reset);
+
+window.addEventListener('keydown', (event) => {
+  const meta = event.metaKey || event.ctrlKey;
+  if (meta && (event.key === 'Backspace' || event.key === 'Delete')) {
+    event.preventDefault();
+    removeSelected();
+    return;
+  }
+  if (meta && event.key.toLowerCase() === 'a') {
+    event.preventDefault();
+    selectAll();
+    return;
+  }
+  if (event.key === 'ArrowDown') {
+    event.preventDefault();
+    move(1);
+  } else if (event.key === 'ArrowUp') {
+    event.preventDefault();
+    move(-1);
+  }
+});
+
+render();
+listEl.focus();
+</script>
+</body>
+</html>
