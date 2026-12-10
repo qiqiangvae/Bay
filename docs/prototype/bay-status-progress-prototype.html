@@ -1,0 +1,525 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Bay · 状态栏任务进度（PROTOTYPE）</title>
+<style>
+/* 原型目的：状态栏上一枚通用的任务进度组件。
+   规则（已与需求方确认）：
+   1. 状态栏只显示「最近开始」的一条任务；任务完成即移除，槽位自动回退到次新。
+   2. 运行中任务 ≥2 时，槽位尾部出现展开按钮；点击在状态栏上方弹出浮层，列出全部运行中任务。
+   3. 浮层里的每条：可取消、可点击跳到发起它的面板 / Agent 卡片。
+   4. Agent 任务的粒度由 Agent 自己决定（上报一条就画一条），Bay 不聚合。
+   状态栏空间很窄（22px 高）：默认槽位只放「图标 + 标题 + 条 + 读数 + 取消 + 展开」。
+   下方给出 1.6× 放大示意与收起态（nochrome）的替代落点。 */
+
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{min-height:100%}
+body{
+  margin:0;padding:18px 22px 44px;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1200px 680px at 10% 4%,#2b3a44 0%,transparent 58%),
+    radial-gradient(900px 600px at 94% 96%,#3a2f25 0%,transparent 62%),
+    linear-gradient(155deg,#111418,#1d2328 55%,#15181b);
+}
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --sidebar:rgba(238,238,240,.88); --list:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --chip:rgba(0,0,0,.055);
+  --accent:#1f8f81; --accent-soft:rgba(31,143,129,.13);
+  --danger:#d70015;
+  --float:#fff; --rim:rgba(0,0,0,.10);
+  --sh-pop:0 1px 2px -1px rgba(0,0,0,.18),0 9px 22px -8px rgba(0,0,0,.26);
+  --sh-card:0 22px 60px rgba(0,0,0,.28),0 0 0 .5px rgba(0,0,0,.16);
+  --shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4);
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --sidebar:rgba(38,38,40,.9); --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --chip:rgba(255,255,255,.09);
+  --accent:#3fb6a8; --accent-soft:rgba(63,182,168,.2);
+  --danger:#ff6961;
+  --float:#2c2c2e; --rim:rgba(255,255,255,.13);
+  --sh-pop:0 1px 2px -1px rgba(0,0,0,.5),0 8px 20px -8px rgba(0,0,0,.5);
+  --sh-card:0 22px 60px rgba(0,0,0,.6),0 0 0 .5px rgba(255,255,255,.14);
+  --shadow:0 30px 70px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+}
+.g{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* ====== 原型控制条 ====== */
+.proto{width:min(96vw,1240px);margin:0 auto 13px;display:flex;flex-wrap:wrap;align-items:center;gap:9px;color:#cbd1da;font-size:11.5px}
+.badge{padding:2px 7px;border-radius:4px;background:#f5c542;color:#231d00;font-weight:700;font-size:10px;letter-spacing:.6px}
+.proto .note{flex:1 1 320px;min-width:0;line-height:1.6;opacity:.66}
+.pgroup{display:flex;gap:1px;background:rgba(255,255,255,.12);border-radius:6px;padding:1px;flex:none}
+.pgroup button{height:22px;padding:0 9px;border:0;border-radius:5px;background:transparent;color:#d6dae1;font:inherit;font-size:11.5px;cursor:pointer}
+.pgroup button.on{background:rgba(255,255,255,.92);color:#1d1d1f}
+.pbtn{height:23px;padding:0 9px;border:.5px solid rgba(255,255,255,.2);border-radius:6px;background:rgba(255,255,255,.07);color:#d6dae1;font:inherit;font-size:11.5px;cursor:pointer}
+.pbtn:hover{background:rgba(255,255,255,.14)}
+
+/* ====== 窗口 ====== */
+.win{
+  width:min(96vw,1240px);height:min(84vh,720px);min-height:600px;margin:0 auto;
+  display:flex;border-radius:11px;overflow:hidden;background:var(--bg);
+  box-shadow:var(--shadow);position:relative;
+}
+.side{width:228px;flex:none;display:flex;flex-direction:column;background:var(--sidebar);border-right:.5px solid var(--line)}
+.lights{height:48px;flex:none;display:flex;align-items:center;gap:7px;padding:0 14px}
+.dot{width:12px;height:12px;border-radius:50%;flex:none}
+.dot.r{background:#ff5f57}.dot.y{background:#febc2e}.dot.g{background:#28c840}
+.app{margin-left:5px;font-size:12px;font-weight:600;letter-spacing:.2px;opacity:.6}
+.wsrow{height:30px;flex:none;display:flex;align-items:center;gap:8px;margin:0 10px;padding:0 8px;border-radius:7px;font-size:13px;font-weight:600}
+.wsdot{width:9px;height:9px;border-radius:50%;background:#0a6cff;box-shadow:0 0 0 2px rgba(10,108,255,.16);flex:none}
+.wsname{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.snav{flex:1;padding:12px 8px;display:flex;flex-direction:column;gap:1px;overflow:hidden}
+.srow{height:28px;display:flex;align-items:center;gap:8px;padding:0 10px;border-radius:7px;font-size:12.5px;color:var(--text);opacity:.82}
+.srow .g{width:15px;height:15px;color:var(--dim)}
+.srow.on{background:var(--chip);opacity:1}
+.sfoot{height:38px;flex:none;display:flex;align-items:center;gap:4px;padding:0 10px;border-top:.5px solid var(--line)}
+.sfoot .g{width:17px;height:17px;color:var(--dim)}
+.sfoot .sp{flex:1}
+
+.main{flex:1;min-width:0;display:flex;flex-direction:column;position:relative}
+.wtool{height:40px;flex:none;display:flex;align-items:center;gap:8px;padding:0 10px;border-bottom:.5px solid var(--line);background:var(--bg-head);font-size:12px;color:var(--dim)}
+.wtool .ttl{color:var(--text);font-weight:600;font-size:12.5px;margin-right:auto}
+.tbtn{height:22px;padding:0 7px;border:0;border-radius:5px;background:transparent;color:var(--dim);display:grid;place-items:center}
+.tbtn .g{width:15px;height:15px}
+.list{flex:1;overflow:hidden;background:var(--list)}
+.lrow{height:30px;display:flex;align-items:center;gap:10px;padding:0 12px;font-size:12px;color:var(--text)}
+.lrow:nth-child(odd){background:rgba(0,0,0,.018)}
+html[data-theme=dark] .lrow:nth-child(odd){background:rgba(255,255,255,.018)}
+.lrow .fn{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lrow .fs{color:var(--dim);font-variant-numeric:tabular-nums;font-size:11px}
+.lrow.busy .fn{opacity:.62}
+.lrow .spin{width:14px;height:14px;border-radius:50%;border:1.5px solid var(--chip);border-top-color:var(--accent);animation:spin .9s linear infinite;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ====== 状态栏（真实 22px） ====== */
+.status{height:22px;flex:none;display:flex;align-items:center;gap:10px;padding:0 10px;border-top:.5px solid var(--line);font-size:11px;color:var(--dim);background:var(--bg);position:relative;z-index:5}
+.status .path{color:var(--text);opacity:.75;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.status .right{margin-left:auto;display:flex;align-items:center;gap:10px;flex:none}
+.status .op{display:flex;align-items:center;gap:6px;color:var(--text);min-width:0}
+.status .opmain{display:flex;align-items:center;gap:6px;min-width:0;padding:1px 4px;margin:-1px -4px;border-radius:4px}
+.status .opmain:hover{background:var(--hover)}
+.status .optx{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:190px}
+.status .opnum{font-size:10.5px;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap}
+.status .op .g{width:13px;height:13px;color:var(--dim)}
+.opbar{width:90px;height:4px;border-radius:2px;background:var(--chip);overflow:hidden;flex:none}
+.opbar i{display:block;height:100%;background:var(--accent);border-radius:2px}
+.opbar.indet i{width:34%;animation:op-slide 1.15s ease-in-out infinite}
+@keyframes op-slide{from{transform:translateX(-110%)}to{transform:translateX(310%)}}
+.status .opcancel{border:0;background:transparent;color:var(--dim);font-size:11px;padding:0 2px;cursor:pointer;white-space:nowrap}
+.status .opcancel:hover{color:var(--text)}
+/* 展开按钮：⌃ + 任务数，做成小胶囊，比单纯的角标更好认。只有 ≥2 条时出现。 */
+.status .opmore{height:16px;flex:none;padding:0 4px;display:inline-flex;align-items:center;gap:1px;border:0;border-radius:4px;background:var(--chip);color:var(--dim);cursor:pointer}
+.status .opmore:hover,.status .opmore.on{background:var(--hover);color:var(--text)}
+.status .opmore .g{width:11px;height:11px}
+.status .opmore b{font:600 9.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:inherit}
+
+/* ====== 浮层：全部运行中任务 ====== */
+.tasks{position:absolute;right:8px;bottom:22px;width:368px;max-height:calc(100% - 90px);
+  background:var(--float);border:.5px solid var(--rim);border-radius:10px;
+  box-shadow:var(--sh-pop);padding:5px;z-index:40;
+  animation:pop-in .13s ease-out}
+@keyframes pop-in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.tasks::after{content:"";position:absolute;right:11px;bottom:-5px;width:9px;height:9px;background:var(--float);border-right:.5px solid var(--rim);border-bottom:.5px solid var(--rim);transform:rotate(45deg);border-bottom-right-radius:2px}
+@media (prefers-reduced-motion: reduce){ .tasks{animation:none} }
+.tasks .thead{display:flex;align-items:center;gap:6px;padding:5px 8px 6px;font-size:10.5px;color:var(--dim)}
+.tasks .thead .tcount{margin-left:auto;font-variant-numeric:tabular-nums}
+.tasks .tlist{max-height:300px;overflow:auto}
+.task{display:grid;grid-template-columns:18px minmax(0,1fr) auto 18px;
+  grid-template-areas:"icon meta num x" "icon bar bar bar";
+  gap:3px 8px;padding:7px 8px;border-radius:7px;cursor:pointer;min-width:0}
+.task:hover{background:var(--hover)}
+.task .ticon{grid-area:icon;color:var(--dim);padding-top:1px}
+.task .ticon .g{width:15px;height:15px}
+.task .tmeta{grid-area:meta;min-width:0}
+.task .t1{font-size:12px;color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.task .t2{font-size:10.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-top:1px}
+.task .tnum{grid-area:num;font-size:10.5px;color:var(--dim);font-variant-numeric:tabular-nums;white-space:nowrap;padding-top:1px}
+.task .tx{grid-area:x;width:18px;height:18px;border:0;border-radius:4px;background:transparent;color:var(--dim);font-size:13px;line-height:1;display:grid;place-items:center;cursor:pointer}
+.task .tx:hover{background:rgba(215,0,21,.1);color:var(--danger)}
+.task .tbar{grid-area:bar;height:4px;border-radius:2px;background:var(--chip);overflow:hidden;margin-top:3px}
+.task .tbar i{display:block;height:100%;background:var(--accent);border-radius:2px}
+.task .tbar.indet i{width:34%;animation:op-slide 1.15s ease-in-out infinite}
+
+/* ====== toast ====== */
+.toast{position:absolute;left:50%;bottom:44px;transform:translateX(-50%) translateY(6px);opacity:0;pointer-events:none;
+  background:rgba(28,28,30,.92);color:#fff;font-size:11.5px;padding:6px 12px;border-radius:7px;z-index:60;
+  transition:opacity .16s,transform .16s;white-space:nowrap}
+.toast.on{opacity:1;transform:translateX(-50%)}
+
+/* ====== 放大示意与说明 ====== */
+.zoomcard{width:min(96vw,1240px);margin:20px auto 0;padding:14px 16px 16px;border-radius:12px;
+  background:rgba(255,255,255,.055);border:.5px solid rgba(255,255,255,.12);color:#d6dae1}
+.zhead{display:flex;align-items:baseline;gap:8px;margin-bottom:10px}
+.zhead b{font-size:12px;font-weight:600}
+.zhead span{font-size:11px;opacity:.6}
+.zbox{height:44px;overflow:hidden;border-radius:8px;box-shadow:0 0 0 .5px rgba(0,0,0,.2);background:var(--bg);margin-bottom:10px}
+.zscale{width:640px;height:22px;transform:scale(1.6);transform-origin:0 0;pointer-events:none}
+.zscale .status{height:22px}
+.znote{font-size:11px;line-height:1.7;opacity:.66;margin:0}
+.znote code{font:10.5px ui-monospace,SFMono-Regular,Menlo,monospace;background:rgba(255,255,255,.08);padding:1px 4px;border-radius:4px}
+
+/* 收起态示意：侧栏底栏留一枚任务指示 */
+.ncdemo{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px}
+.nccard{flex:1 1 300px;border-radius:8px;background:rgba(255,255,255,.045);border:.5px solid rgba(255,255,255,.1);padding:10px 12px}
+.nccard h4{margin:0 0 4px;font-size:11.5px;font-weight:600;color:#e6e9ee}
+.nccard p{margin:0;font-size:10.5px;line-height:1.6;color:#9aa2ad}
+.ncfoot{display:flex;align-items:center;gap:4px;margin-top:9px;padding:5px 7px;border-radius:6px;background:var(--sidebar);color:var(--dim);border:.5px solid var(--line)}
+.ncfoot .g{width:15px;height:15px}
+.ncfoot .sp{flex:1}
+.ncdot{position:relative;width:15px;height:15px;flex:none;border-radius:50%;border:1.5px solid var(--accent);border-right-color:transparent;animation:spin 1.1s linear infinite}
+</style>
+</head>
+<body>
+
+<div class="proto">
+  <span class="badge">PROTOTYPE</span>
+  <div class="pgroup" id="scenes">
+    <button data-scene="single">单条</button>
+    <button data-scene="multi" class="on">多条</button>
+    <button data-scene="agent">Agent 混排</button>
+    <button data-scene="empty">空</button>
+  </div>
+  <div class="pgroup" id="theme">
+    <button data-theme-btn="light" class="on">浅色</button>
+    <button data-theme-btn="dark">深色</button>
+  </div>
+  <button class="pbtn" id="finish">完成最新一条</button>
+  <button class="pbtn" id="reset">重置场景</button>
+  <span class="note">点状态栏右端的 ⌃ 展开浮层；点条目跳到发起它的面板，点 × 取消。进度会自己往前走，走完自动从浮层消失、槽位回退。</span>
+</div>
+
+<div class="win" id="win">
+  <aside class="side">
+    <div class="lights"><i class="dot r"></i><i class="dot y"></i><i class="dot g"></i><span class="app">Bay</span></div>
+    <div class="wsrow"><span class="wsdot"></span><span class="wsname">工作</span></div>
+    <div class="snav">
+      <div class="srow"><svg class="g" viewBox="0 0 16 16"><path d="M2 5.5 8 2l6 3.5V13a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1z"/></svg>主目录</div>
+      <div class="srow on"><svg class="g" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="1.5"/><path d="M2 6h12"/></svg>图片</div>
+      <div class="srow"><svg class="g" viewBox="0 0 16 16"><path d="M2 4h5l1.5 2H14v7H2z"/></svg>项目素材</div>
+      <div class="srow"><svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3.5l2 1.5"/></svg>最近</div>
+      <div class="srow"><svg class="g" viewBox="0 0 16 16"><path d="M3 4h10M5 8h6M7 12h2"/></svg>废纸篓</div>
+    </div>
+    <div class="sfoot">
+      <svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 1v14" /></svg>
+      <span class="sp"></span>
+      <svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 2v1.6M8 12.4V14M2 8h1.6M12.4 8H14M3.8 3.8l1.1 1.1M11.1 11.1l1.1 1.1M12.2 3.8l-1.1 1.1M4.9 11.1l-1.1 1.1"/></svg>
+    </div>
+  </aside>
+
+  <section class="main">
+    <div class="wtool">
+      <span class="ttl">图片</span>
+      <button class="tbtn" title="搜索"><svg class="g" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg></button>
+      <button class="tbtn" title="刷新"><svg class="g" viewBox="0 0 16 16"><path d="M13 8a5 5 0 1 1-1.5-3.5"/><path d="M13 3v3h-3"/></svg></button>
+    </div>
+    <div class="list">
+      <div class="lrow"><span class="fn">2024-旅行</span><span class="fs">—</span></div>
+      <div class="lrow"><span class="fn">设计稿</span><span class="fs">—</span></div>
+      <div class="lrow"><span class="fn">截图 2024-12-07.png</span><span class="fs">2.1 MB</span></div>
+      <div class="lrow"><span class="fn">IMG_0291.HEIC</span><span class="fs">4.8 MB</span></div>
+      <div class="lrow"><span class="fn">归档.zip</span><span class="fs">312 MB</span></div>
+      <div class="lrow"><span class="fn">封面.jpg</span><span class="fs">8.2 MB</span></div>
+      <div class="lrow busy"><span class="spin"></span><span class="fn">项目素材</span><span class="fs">复制中</span></div>
+      <div class="lrow"><span class="fn">旧稿</span><span class="fs">—</span></div>
+      <div class="lrow"><span class="fn">旅行照片 01.jpg</span><span class="fs">6.4 MB</span></div>
+      <div class="lrow"><span class="fn">旅行照片 02.jpg</span><span class="fs">5.9 MB</span></div>
+      <div class="lrow"><span class="fn">海报-终稿.psd</span><span class="fs">1.2 GB</span></div>
+      <div class="lrow"><span class="fn">素材清单.txt</span><span class="fs">12 KB</span></div>
+      <div class="lrow"><span class="fn">参考 / 配色</span><span class="fs">—</span></div>
+      <div class="lrow"><span class="fn">参考 / 字体</span><span class="fs">—</span></div>
+    </div>
+    <div class="tasks" id="tasks" hidden role="dialog" aria-label="进行中的任务"></div>
+    <div class="status" id="status"></div>
+    <div class="toast" id="toast"></div>
+  </section>
+</div>
+
+<div class="zoomcard">
+  <div class="zhead"><b>状态栏槽位 · 1.6× 放大</b><span>真实高度 22px，字号 11px</span></div>
+  <div class="zbox"><div class="zscale"><div class="status" id="zstatus"></div></div></div>
+  <p class="znote">
+    槽位顺序：来源图标 → 标题 → 4px 高的条 → 读数 → 取消 → 展开按钮（⌃ + 任务数，仅在 ≥2 条时出现）。
+    条在拿得到总数时画百分比（复制 / 解压 / 翻译），拿不到总数时画不定式；右侧读数要么是百分比，要么是一直在涨的数字（压缩 / 搜索 / 扫目录 / Agent 工具），两者都没有时给固定文案。
+    点击槽位主体与点击浮层条目同义：跳到发起它的面板 / Agent 卡片。
+  </p>
+  <div class="ncdemo">
+    <div class="nccard">
+      <h4>收起上下栏（nochrome）</h4>
+      <p>状态栏整体隐藏时进度条也不在。若接受，则 Agent 长任务在收起态完全不可见——需要用户自己展开。</p>
+    </div>
+    <div class="nccard">
+      <h4>可选：收起态留替代落点</h4>
+      <p>侧栏底栏加一枚小转圈指示，悬停显示当前任务；点它展开同款浮层。代价是收起态多一个常驻元素。</p>
+      <div class="ncfoot">
+        <svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 1v14"/></svg>
+        <span class="sp"></span>
+        <span class="ncdot" title="1 个任务进行中"></span>
+        <svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2"/><path d="M8 2v1.6M8 12.4V14M2 8h1.6M12.4 8H14"/></svg>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = (s, el = document) => el.querySelector(s);
+
+/* ============ 任务数据 ============ */
+/* source 决定图标与跳转文案；owner 是点条目后要跳去的地方。
+   unit 只影响读数格式：bytes / items / segments / none（不定式且无读数）。 */
+const ICONS = {
+  copy: '<rect x="3" y="3" width="8.5" height="8.5" rx="1.5"/><path d="M5.5 12.5v.5h8V5h-.5"/>',
+  archive: '<path d="M2.5 5.5h11v8h-11z"/><path d="M2.5 5.5 8 2.5l5.5 3"/><path d="M8 7v2"/>',
+  search: '<circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/>',
+  ruler: '<path d="M2 10.5 10.5 2l3.5 3.5L5.5 14z"/><path d="M4.5 8.5 6 10M6.5 6.5 8 8M8.5 4.5 10 6"/>',
+  agent: '<path d="M8 2l1.3 3.9L13 8l-3.7 2.1L8 14l-1.3-3.9L3 8l3.7-2.1z"/>',
+  agent2: '<path d="M3 11c2.5 0 3-5 5-5s2.5 5 5 5"/><path d="M3 6.5c2 0 2.5-2 5-2s3 2 5 2"/>',
+  trash: '<path d="M3 8a5 5 0 1 0 1.6-3.7"/><path d="M3 3.5V6h2.5"/>',
+};
+const svg = (name, cls = 'g') => `<svg class="${cls}" viewBox="0 0 16 16" aria-hidden="true">${ICONS[name]}</svg>`;
+
+const MB = 1e6, GB = 1e9;
+let seq = 10;
+
+function T(o){
+  return Object.assign({
+    id: 't' + (seq++),
+    icon: 'copy',
+    unit: 'none',
+    step: 0,
+    owner: '图片',
+    ownerKind: 'pane',
+  }, o);
+}
+
+/* 场景：数组顺序 = 开始时间从新到旧；tasks[0] 是状态栏显示的那一条。 */
+const SCENES = {
+  single: () => [
+    T({ icon: 'copy', title: '复制「项目素材」', sub: '到 图片', unit: 'bytes', done: 1.21 * GB, total: 2.7 * GB, step: 60 * MB, owner: '图片' }),
+  ],
+  multi: () => [
+    T({ icon: 'copy', title: '复制「项目素材」', sub: '到 图片', unit: 'bytes', done: 1.21 * GB, total: 2.7 * GB, step: 60 * MB, owner: '图片' }),
+    T({ icon: 'archive', title: '压缩「备份」', sub: '正在写入 备份.zip', unit: 'bytes', done: 1.2 * GB, total: null, step: 90 * MB, owner: '项目素材' }),
+    T({ icon: 'search', title: '搜索 “invoice”', sub: '已跳过 12 个目录', unit: 'hits', done: 86, total: null, step: 3, owner: '主目录' }),
+  ],
+  agent: () => [
+    T({ icon: 'agent', title: '整理下载目录', sub: 'Claude · 正在执行 Bash（rg 全仓库）', unit: 'none', done: 0, total: null, step: 0, owner: 'Claude · 整理下载目录', ownerKind: 'agent' }),
+    T({ icon: 'agent2', title: '翻译「窗口说明书.md」', sub: 'Codex · 窗口说明书.md', unit: 'segments', done: 34, total: 120, step: 2, owner: 'Codex · 窗口说明书', ownerKind: 'agent' }),
+    T({ icon: 'copy', title: '复制「项目素材」', sub: '到 图片', unit: 'bytes', done: 1.21 * GB, total: 2.7 * GB, step: 60 * MB, owner: '图片' }),
+    T({ icon: 'ruler', title: '计算「视频」大小', sub: '正在遍历 视频', unit: 'scanned', done: 42318, total: null, step: 1800, owner: '视频' }),
+  ],
+  empty: () => [],
+};
+
+const state = { tasks: [], open: false, toastTimer: 0 };
+
+/* ============ 读数 ============ */
+function fmtBytes(n){
+  if (n >= GB) return (n / GB).toFixed(n >= 10 * GB ? 0 : 1) + ' GB';
+  if (n >= MB) return Math.round(n / MB) + ' MB';
+  if (n >= 1e3) return Math.round(n / 1e3) + ' KB';
+  return Math.round(n) + ' B';
+}
+function fmtInt(n){ return Math.round(n).toLocaleString('zh-CN'); }
+
+/** 条右侧那个读数：有 total 就是百分比，没有就是「在涨的数字」。 */
+function readout(t){
+  if (t.total) return Math.round(Math.min(t.done, t.total) / t.total * 100) + '%';
+  switch (t.unit){
+    case 'bytes': return '已写入 ' + fmtBytes(t.done);
+    case 'hits': return '已找到 ' + fmtInt(t.done) + ' 项';
+    case 'scanned': return '已扫描 ' + fmtInt(t.done) + ' 项';
+    case 'segments': return '已写 ' + fmtInt(t.done) + ' 段';
+    default: return '执行中';
+  }
+}
+function pct(t){ return t.total ? Math.min(100, t.done / t.total * 100) : 0; }
+function barHTML(t, cls){
+  return t.total
+    ? `<span class="${cls}"><i style="width:${pct(t)}%"></i></span>`
+    : `<span class="${cls} indet"><i></i></span>`;
+}
+/** 浮层第二行用完整读数；有 total 的补上绝对值。 */
+function detailReadout(t){
+  if (!t.total) return t.sub;
+  if (t.unit === 'bytes') return t.sub + ' · ' + fmtBytes(t.done) + ' / ' + fmtBytes(t.total);
+  if (t.unit === 'segments') return t.sub + ' · 第 ' + fmtInt(t.done) + ' / ' + fmtInt(t.total) + ' 段';
+  return t.sub + ' · ' + fmtInt(t.done) + ' / ' + fmtInt(t.total) + ' 项';
+}
+
+/* ============ 渲染 ============ */
+function render(){
+  renderStatus();
+  renderZoom();
+  if (state.open) renderTasks(); else $('#tasks').hidden = true;
+}
+
+function opSlotHTML(t, withMore){
+  const more = withMore
+    ? `<button class="opmore${state.open ? ' on' : ''}" id="opmore" aria-label="展开全部 ${state.tasks.length} 个任务" aria-expanded="${state.open}"><svg class="g" viewBox="0 0 16 16"><path d="M4 10l4-4 4 4"/></svg><b>${state.tasks.length}</b></button>`
+    : '';
+  return `<div class="op">
+    <span class="opmain" id="opmain" title="跳到「${t.owner}」">${svg(t.icon)}<span class="optx">${t.title}</span>${barHTML(t, 'opbar')}<span class="opnum">${readout(t)}</span></span>
+    <button class="opcancel" id="opcancel" title="取消">取消</button>${more}
+  </div>`;
+}
+
+function rightInner(){
+  return `<span>工作</span><span>单栏</span><span>可用 128.4 GB</span>`;
+}
+
+function renderStatus(){
+  const el = $('#status');
+  const t = state.tasks[0];
+  const left = `<span class="path">~/图片</span><span>14 项</span>`;
+  if (!t){
+    el.innerHTML = left + `<span class="right">${rightInner()}</span>`;
+    return;
+  }
+  el.innerHTML = left + `<span class="right">${opSlotHTML(t, state.tasks.length > 1)}${rightInner()}</span>`;
+}
+
+function renderZoom(){
+  const el = $('#zstatus');
+  const t = state.tasks[0];
+  if (!t){ el.innerHTML = `<span class="path">~/图片</span><span>14 项</span><span class="right">${rightInner()}</span>`; return; }
+  el.innerHTML = `<span class="path">~/图片</span><span>14 项</span><span class="right">${opSlotHTML(t, state.tasks.length > 1).replace(/id="op(main|cancel|more)"/g, '')}${rightInner()}</span>`;
+}
+
+function renderTasks(){
+  const el = $('#tasks');
+  el.hidden = false;
+  const rows = state.tasks.map(t => `
+    <div class="task" data-id="${t.id}" role="button" title="跳到「${t.owner}」">
+      <span class="ticon">${svg(t.icon)}</span>
+      <div class="tmeta"><div class="t1">${t.title}</div><div class="t2">${detailReadout(t)}</div></div>
+      <span class="tnum">${readout(t)}</span>
+      <button class="tx" data-cancel="${t.id}" aria-label="取消">×</button>
+      <div class="tbar${t.total ? '' : ' indet'}"><i ${t.total ? `style="width:${pct(t)}%"` : ''}></i></div>
+    </div>`).join('');
+  el.innerHTML = `<div class="thead"><span>进行中的任务</span><span class="tcount">${state.tasks.length}</span></div><div class="tlist">${rows}</div>`;
+}
+
+/* ============ 交互 ============ */
+function toast(text){
+  const el = $('#toast');
+  el.textContent = text;
+  el.classList.add('on');
+  clearTimeout(state.toastTimer);
+  state.toastTimer = setTimeout(() => el.classList.remove('on'), 1400);
+}
+function removeTask(id, why){
+  const i = state.tasks.findIndex(t => t.id === id);
+  if (i < 0) return;
+  const t = state.tasks[i];
+  state.tasks.splice(i, 1);
+  if (why === 'cancel') toast('已取消：' + t.title);
+  if (!state.tasks.length) state.open = false;
+  render();
+}
+function jump(t){
+  toast(t.ownerKind === 'agent' ? '已跳到 Agent 面板：' + t.owner : '已跳到面板：' + t.owner);
+  state.open = false;
+  render();
+}
+
+document.addEventListener('click', (e) => {
+  const more = e.target.closest('#opmore');
+  if (more){
+    state.open = !state.open;
+    render();
+    return;
+  }
+  if (e.target.closest('#opmain')){
+    const t = state.tasks[0];
+    if (t) jump(t);
+    return;
+  }
+  if (e.target.closest('#opcancel')){
+    const t = state.tasks[0];
+    if (t) removeTask(t.id, 'cancel');
+    return;
+  }
+  const cancel = e.target.closest('[data-cancel]');
+  if (cancel){
+    removeTask(cancel.dataset.cancel, 'cancel');
+    return;
+  }
+  const row = e.target.closest('.task');
+  if (row){
+    const t = state.tasks.find(x => x.id === row.dataset.id);
+    if (t) jump(t);
+    return;
+  }
+  // 点浮层外部关闭；点槽位自身不算外部。
+  if (state.open && !e.target.closest('#tasks') && !e.target.closest('#status')){
+    state.open = false;
+    render();
+  }
+});
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && state.open){ state.open = false; render(); }
+});
+
+/* 场景 / 明暗 / 完成 / 重置 */
+function loadScene(name){
+  state.tasks = SCENES[name]();
+  state.open = false;
+  document.querySelectorAll('#scenes button').forEach(b => b.classList.toggle('on', b.dataset.scene === name));
+  render();
+}
+$('#scenes').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-scene]');
+  if (b) loadScene(b.dataset.scene);
+});
+$('#theme').addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-theme-btn]');
+  if (!b) return;
+  document.documentElement.dataset.theme = b.dataset.themeBtn;
+  document.querySelectorAll('#theme button').forEach(x => x.classList.toggle('on', x === b));
+});
+$('#finish').addEventListener('click', () => {
+  if (!state.tasks.length) return toast('没有进行中的任务');
+  const t = state.tasks[0];
+  state.tasks.shift();
+  if (!state.tasks.length) state.open = false;
+  toast('完成：' + t.title);
+  render();
+});
+$('#reset').addEventListener('click', () => loadScene(document.querySelector('#scenes button.on')?.dataset.scene || 'multi'));
+
+/* ============ 进度自己走 ============ */
+/* 原型里让任务动起来：一方面验证「一直在涨的数字」，一方面演示完成后的回退。 */
+setInterval(() => {
+  if (!state.tasks.length) return;
+  let dropped = false;
+  for (const t of state.tasks){
+    if (t.total) t.done = Math.min(t.total, t.done + t.step);
+    else t.done += t.step;
+    if (t.total && t.done >= t.total) dropped = true;
+  }
+  const before = state.tasks.length;
+  state.tasks = state.tasks.filter(t => !t.total || t.done < t.total);
+  if (state.tasks.length !== before) dropped = true;
+  if (dropped && !state.tasks.length) state.open = false;
+  render();
+}, 900);
+
+// 地址栏可直达某一种状态：/#agent-open、/#single、/#multi-dark、/#empty
+const h = location.hash.replace(/^#/, '');
+const scene = ['single', 'multi', 'agent', 'empty'].includes(h.split('-')[0]) ? h.split('-')[0] : 'multi';
+loadScene(scene);
+if (h.includes('open')){ state.open = true; render(); }
+if (h.includes('dark')){ document.documentElement.dataset.theme = 'dark'; document.querySelectorAll('#theme button').forEach(x => x.classList.toggle('on', x.dataset.themeBtn === 'dark')); }
+</script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 use crate::app::events::{
     ClipboardSnapshot, DirChunk, DirEnd, MeasureEnd, MeasureProgress, OpDone, SearchChunk,
-    SearchEnd,
+    SearchEnd, SpotlightEnd,
 };
 use crate::app::state::{AppState, OpHandle};
 use crate::core::error::{ErrorCode, FsError};
@@ -9,10 +9,10 @@ use crate::core::ops::{
     self, ConflictDecision, ConflictGate, OpCtx, OpEvent, OpFailure, OpRequest,
 };
 use crate::core::pathutil;
-use crate::core::{base64, browse, draft, image, measure, scratch, text};
+use crate::core::{base64, browse, draft, hosts, image, measure, scratch, shell, spotlight, text};
 use crate::i18n::t;
 use crate::platform::{accessibility, appicon, apps, clipboard, dragout, preview, reveal, trash, volumes};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use tauri::{AppHandle, Emitter, State};
@@ -120,6 +120,7 @@ pub fn list_dir(
     state: State<'_, AppState>,
     path: String,
     show_hidden: bool,
+    always_show: String,
     request_id: String,
 ) -> Result<(), FsError> {
     pathutil::validate_path(&path)?;
@@ -133,7 +134,7 @@ pub fn list_dir(
     std::thread::spawn(move || {
         let emitter = app.clone();
         let chunk_id = request_id.clone();
-        let result = browse::read_entries(&path, show_hidden, &cancel, |entries| {
+        let result = browse::read_entries(&path, show_hidden, &always_show, &cancel, |entries| {
             let _ = emitter.emit(
                 "dir:chunk",
                 DirChunk {
@@ -178,6 +179,7 @@ pub fn search(
     path: String,
     query: String,
     show_hidden: bool,
+    always_show: String,
     rules: String,
     request_id: String,
 ) -> Result<(), FsError> {
@@ -195,7 +197,7 @@ pub fn search(
         let root = log::redact_path(&path);
         let started = std::time::Instant::now();
         let result =
-            browse::search_entries(&path, &query, show_hidden, &rules, cancel, |entries| {
+            browse::search_entries(&path, &query, show_hidden, &always_show, &rules, cancel, |entries| {
                 let _ = emitter.emit(
                     "search:chunk",
                     SearchChunk {
@@ -237,6 +239,86 @@ pub fn search(
             }
         };
         let _ = app.emit("search:end", end);
+        listings.lock().unwrap().remove(&request_id);
+    });
+    Ok(())
+}
+
+/// 快捷搜索的全盘结果：一次查询一份，走 `spotlight:end`，命令本身立刻返回。
+/// `current_dir` 只影响排序（当前目录子树优先），为空时按名字与路径深浅排。
+#[tauri::command]
+pub fn spotlight_search(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    query: String,
+    current_dir: Option<String>,
+    show_hidden: bool,
+    always_show: String,
+    rules: String,
+    request_id: String,
+) -> Result<(), FsError> {
+    let cancel = Arc::new(AtomicBool::new(false));
+    state
+        .listings
+        .lock()
+        .unwrap()
+        .insert(request_id.clone(), Arc::clone(&cancel));
+    let listings = Arc::clone(&state.listings);
+    std::thread::spawn(move || {
+        let started = std::time::Instant::now();
+        let len = query.chars().count();
+        // 搜索词本身不进日志：只记长度与范围。
+        let dir = current_dir
+            .as_deref()
+            .map(log::redact_path)
+            .unwrap_or_default();
+        let result = spotlight::search(
+            &query,
+            current_dir.as_deref(),
+            show_hidden,
+            &always_show,
+            &rules,
+            cancel,
+        );
+        let elapsed_ms = started.elapsed().as_millis() as u64;
+        let end = match result {
+            Ok((entries, report)) => {
+                log::info(
+                    "spotlight.run",
+                    "完成",
+                    &[
+                        ("len", &len.to_string()),
+                        ("dir", &dir),
+                        ("total", &report.total.to_string()),
+                        ("returned", &entries.len().to_string()),
+                        ("truncated", if report.truncated { "1" } else { "0" }),
+                        ("ms", &elapsed_ms.to_string()),
+                    ],
+                );
+                SpotlightEnd {
+                    request_id: request_id.clone(),
+                    entries,
+                    total: report.total,
+                    truncated: report.truncated,
+                    elapsed_ms,
+                    error: None,
+                }
+            }
+            Err(err) => {
+                if err.code != ErrorCode::Cancelled {
+                    log_err("spotlight.run", &err);
+                }
+                SpotlightEnd {
+                    request_id: request_id.clone(),
+                    entries: Vec::new(),
+                    total: 0,
+                    truncated: false,
+                    elapsed_ms,
+                    error: Some(err),
+                }
+            }
+        };
+        let _ = app.emit("spotlight:end", end);
         listings.lock().unwrap().remove(&request_id);
     });
     Ok(())
@@ -733,6 +815,18 @@ pub fn pick_image(app: AppHandle) -> Result<Option<String>, FsError> {
     result
 }
 
+/// 便签「存为文件」：系统目录面板挑一个文件夹，取消时返回 null。
+#[tauri::command]
+pub fn pick_directory(app: AppHandle, start: Option<String>) -> Result<Option<String>, FsError> {
+    let result = apps::choose_directory(&app, start);
+    match &result {
+        Ok(Some(path)) => log::info("dir.pick", "已选", &[("path", &log::redact_path(path))]),
+        Ok(None) => log::info("dir.pick", "用户取消", &[]),
+        Err(err) => log_err("dir.pick", err),
+    }
+    result
+}
+
 /// 空格预览：调系统 Quick Look 面板，同一时刻只留一个。
 #[tauri::command]
 pub fn preview_file(app: State<'_, AppState>, path: String) -> Result<(), FsError> {
@@ -945,7 +1039,7 @@ pub fn save_text(
 #[tauri::command]
 pub fn draft_write(app: State<'_, AppState>, path: String, text: String) -> Result<(), FsError> {
     pathutil::validate_path(&path)?;
-    let result = draft::write(&drafts_dir(&app), &path, &text);
+    let result = draft::write(&app.drafts_dir(), &path, &text);
     match &result {
         Ok(()) => log::info(
             "draft.write",
@@ -961,7 +1055,7 @@ pub fn draft_write(app: State<'_, AppState>, path: String, text: String) -> Resu
 #[tauri::command]
 pub fn draft_read(app: State<'_, AppState>, path: String) -> Result<Option<draft::Draft>, FsError> {
     pathutil::validate_path(&path)?;
-    let draft = draft::read(&drafts_dir(&app), &path);
+    let draft = draft::read(&app.drafts_dir(), &path);
     if draft.is_some() {
         log::info("draft.read", "有草稿", &[]);
     }
@@ -972,11 +1066,7 @@ pub fn draft_read(app: State<'_, AppState>, path: String) -> Result<Option<draft
 pub fn draft_clear(app: State<'_, AppState>, path: String) -> Result<(), FsError> {
     pathutil::validate_path(&path)?;
     log::info("draft.clear", "清草稿", &[]);
-    draft::clear(&drafts_dir(&app), &path)
-}
-
-fn drafts_dir(app: &AppState) -> PathBuf {
-    app.data_dir().join("drafts")
+    draft::clear(&app.drafts_dir(), &path)
 }
 
 /// 便签：读回上次那张纸。没有 / 读坏都当空纸（null），不打断打开。
@@ -999,6 +1089,159 @@ pub fn scratch_write(app: State<'_, AppState>, text: String, kind: String) -> Re
     let result = scratch::write(&app.scratch_file(), &text, &kind);
     if let Err(err) = &result {
         log_err("scratch.write", err);
+    }
+    result
+}
+
+/// Hosts 工具箱：读回分组存档。没有 / 读坏都回 null，前端装一份默认分组；
+/// 读坏的那份先挪成 `.json.bak`，不让接着的默认写回把用户分组整个盖掉。
+#[tauri::command]
+pub fn hosts_read(app: State<'_, AppState>) -> Result<Option<hosts::HostsStore>, FsError> {
+    let file = app.hosts_file();
+    let store = hosts::read_store(&file);
+    if store.is_none() && file.exists() {
+        let backup = file.with_extension("json.bak");
+        let _ = std::fs::rename(&file, &backup);
+        log::warn("hosts.read", "Hosts 分组存档读不出来，已备份为 .bak", &[]);
+    }
+    Ok(store)
+}
+
+/// Hosts 工具箱：保存分组定义与上一次应用的块。写失败只记日志，前端会 toast。
+#[tauri::command]
+pub fn hosts_write(app: State<'_, AppState>, store: hosts::HostsStore) -> Result<(), FsError> {
+    let result = hosts::write_store(&app.hosts_file(), &store);
+    if let Err(err) = &result {
+        log_err("hosts.write", err);
+    }
+    result
+}
+
+/// 读 `/etc/hosts`：管理块内部、块外内容与 mtime。只读，不需要授权。
+#[tauri::command]
+pub fn hosts_status() -> Result<hosts::HostsStatus, FsError> {
+    let result = hosts::status(Path::new(hosts::HOSTS_PATH));
+    if let Err(err) = &result {
+        log_err("hosts.status", err);
+    }
+    result
+}
+
+/// 把启用分组写进 `/etc/hosts` 的 Bay 管理块；一次系统授权，块外原样保留。
+#[tauri::command]
+pub fn hosts_apply(
+    app: State<'_, AppState>,
+    groups: Vec<hosts::ApplyGroup>,
+    flush_dns: bool,
+) -> Result<hosts::ApplyResult, FsError> {
+    let result = hosts::apply(
+        Path::new(hosts::HOSTS_PATH),
+        &groups,
+        flush_dns,
+        &app.hosts_backup_dir(),
+        &app.data_dir(),
+    );
+    match &result {
+        Ok(applied) => log::info(
+            "hosts.apply",
+            "已写入 /etc/hosts",
+            &[("bytes", &applied.block.len().to_string())],
+        ),
+        Err(err) => log_err("hosts.apply", err),
+    }
+    result
+}
+
+/// Shell 工具箱：扫描三个 shell 的启动文件。只读，不执行任何配置。
+#[tauri::command]
+pub fn shell_scan(app: State<'_, AppState>) -> Result<shell::ShellScan, FsError> {
+    let result = Ok(shell::scan(Path::new(&app.home), &shell::default_shell()));
+    if let Ok(scan) = &result {
+        log::info(
+            "shell.scan",
+            "已读取 Shell 配置",
+            &[("shells", &scan.shells.len().to_string())],
+        );
+    }
+    result
+}
+
+/// Shell 工具箱：保存一份文件的整份文本。快照、语法检查、原子写、健康探针都在 Rust 里完成。
+#[tauri::command]
+pub fn shell_apply(
+    app: State<'_, AppState>,
+    shell: String,
+    file: String,
+    expected_hash: String,
+    text: String,
+) -> Result<shell::ApplyOutcome, FsError> {
+    let request = shell::ApplyRequest { shell, file, expected_hash, text };
+    let result = shell::apply(
+        Path::new(&app.home),
+        &app.shell_history_dir(),
+        &request,
+        &shell::default_shell(),
+    );
+    match &result {
+        Ok(outcome) => log::info(
+            "shell.apply",
+            "已保存 Shell 文件",
+            &[("probe_ms", &outcome.probe_ms.to_string())],
+        ),
+        Err(err) => log_err("shell.apply", err),
+    }
+    result
+}
+
+/// Shell 工具箱：诊断。会真的起一次用户 shell，只在用户点开诊断时调用。
+#[tauri::command]
+pub fn shell_diag(app: State<'_, AppState>, shell: String) -> Result<shell::ShellDiag, FsError> {
+    let result = shell::diagnose(Path::new(&app.home), &shell);
+    if let Err(err) = &result {
+        log_err("shell.diag", err);
+    }
+    result
+}
+
+/// Shell 工具箱：某个 shell 的历史版本。
+#[tauri::command]
+pub fn shell_history(app: State<'_, AppState>, shell: String) -> Vec<shell::Revision> {
+    shell::history_list(&app.shell_history_dir(), &shell)
+}
+
+/// Shell 工具箱：把某个历史版本标为基线 / 取消基线。
+#[tauri::command]
+pub fn shell_history_pin(app: State<'_, AppState>, id: String, pinned: bool) -> Result<(), FsError> {
+    let result = shell::history_pin(&app.shell_history_dir(), &id, pinned);
+    if let Err(err) = &result {
+        log_err("shell.history.pin", err);
+    }
+    result
+}
+
+/// Shell 工具箱：恢复历史版本，恢复单位是整份文件。
+#[tauri::command]
+pub fn shell_restore(
+    app: State<'_, AppState>,
+    shell: String,
+    revision_id: String,
+    expected_hash: String,
+) -> Result<shell::ApplyOutcome, FsError> {
+    let result = shell::restore(
+        Path::new(&app.home),
+        &app.shell_history_dir(),
+        &shell,
+        &revision_id,
+        &expected_hash,
+        &shell::default_shell(),
+    );
+    match &result {
+        Ok(outcome) => log::info(
+            "shell.restore",
+            "已恢复 Shell 历史版本",
+            &[("probe_ms", &outcome.probe_ms.to_string())],
+        ),
+        Err(err) => log_err("shell.restore", err),
     }
     result
 }

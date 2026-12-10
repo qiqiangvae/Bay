@@ -7,17 +7,82 @@ import { t } from './i18n';
 import * as L from './layout';
 import { NEW_GROUP_MODE_LABEL, hooks, isDark, store, viewOf, ws, type StagedRef } from './state';
 import { hideTipIfStale } from './tip';
+import { hostsStatusLine } from './hosts';
+import { shellStatusLine } from './shell';
+import { taskSlotHTML } from './tasks';
+import { toolboxDirty, toolboxOpen } from './toolbox';
 import type { Page, VolumeInfo } from './types';
 import { COLOR_HEX, groupCount, groupIndexOf, paneCount, shellPageName } from './workspace';
-
-export type RunningOp = { opId: string; label: string; done: number; total: number; scanning: boolean };
 
 /** 工作区少（≤ 这个数）时色点并进标题行、不占独立行；再多才排成一行跑马灯。 */
 const INLINE_DOTS_MAX = 4;
 
+/** 选中底的流动层：侧栏每次重绘整块换 innerHTML，行节点留不住，过渡只能挂在 #sbnav 里的这一层上。 */
+let selFlow: HTMLElement | null = null;
+/** 上一次画高亮层时焦点在哪一枚标签：焦点没变（改名、配色、拖动重排）就直接落位，不播动画。 */
+let selFlowPage: string | null = null;
+
+type FlowRect = { top: number; left: number; width: number; height: number };
+
+function reducedMotion(): boolean {
+  return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
+/** 元素相对侧栏滚动内容的位置：这层挂在滚动内容里，跟着一起滚，不用管 scrollTop。 */
+function flowRect(el: HTMLElement, nav: HTMLElement): FlowRect {
+  const box = el.getBoundingClientRect();
+  const base = nav.getBoundingClientRect();
+  return {
+    top: box.top - base.top + nav.scrollTop,
+    left: box.left - base.left + nav.scrollLeft,
+    width: box.width,
+    height: box.height,
+  };
+}
+
+function setFlowGeom(el: HTMLElement, g: FlowRect): void {
+  el.style.transform = `translate(${g.left}px, ${g.top}px)`;
+  el.style.width = `${g.width}px`;
+  el.style.height = `${g.height}px`;
+}
+
+/**
+ * 把选中底放到焦点那一行；换标签时从旧位置滑过去。
+ * `from` 是重绘前读到的落点——过渡中途读到的是插值位置，连点才会接着走，而不是回到旧行重来。
+ */
+function paintSelFlow(nav: HTMLElement, pageId: string, from: FlowRect | null, fromGc: string, moved: boolean): void {
+  selFlow?.remove();
+  selFlow = null;
+  selFlowPage = pageId;
+  const row = [...nav.querySelectorAll<HTMLElement>('.page-item')].find((el) => el.dataset.page === pageId);
+  if (!row) return;
+  const to = flowRect(row, nav);
+  const gc = row.dataset.gc;
+  const animate = moved && from !== null && from.width > 1 && to.width > 1 && !reducedMotion();
+  const layer = document.createElement('div');
+  layer.className = 'sel-flow';
+  layer.setAttribute('aria-hidden', 'true');
+  const paint = (color: string | undefined): void => {
+    if (color) layer.dataset.gc = color;
+    else delete layer.dataset.gc;
+  };
+  // 起点先用旧组色：旧标签没有组色（关着的固定标签只有一条强调色边）时就是空底，
+  // 底色从透明过渡到新组色，边色退回强调色。
+  paint(animate ? fromGc : gc);
+  setFlowGeom(layer, animate && from ? from : to);
+  nav.insertBefore(layer, nav.firstChild);
+  if (animate) {
+    // 起点先就位（此时还没有过渡），下一帧再改到新行；组色同时从旧组过渡到新组。
+    void layer.offsetHeight;
+    paint(gc);
+    requestAnimationFrame(() => setFlowGeom(layer, to));
+  }
+  selFlow = layer;
+}
+
 /** 标签行图标：非目录页与工具栏、状态区共用一份身份；目录页取自己那枚（快捷位置 / 硬盘 / 文件夹）；
  *  固定住的编辑页按扩展名取那份文件图标，和列表里是同一枚。 */
-function pageIcon(page: Page): string {
+export function pageIcon(page: Page): string {
   const identity = pageIdentity(page);
   if (identity) return page.pinned ? pinnedFileIcon(page) : identity.icon;
   if (page.origin === 'volume') return I.disk;
@@ -36,7 +101,7 @@ function isPinnedFile(page: Page): boolean {
 }
 
 /** 固定标签的行名：优先固定名称，其次位置 / 卷的系统显示名，最后才是路径末段。 */
-function pageName(page: Page): string {
+export function pageName(page: Page): string {
   if (isPinnedFile(page)) return page.pinName || baseName(page.pinPath);
   if (page.kind !== 'dir') return shellPageName(page);
   if (!page.pinned) return baseName(page.path);
@@ -222,11 +287,16 @@ export function renderSidebar(): void {
     `<span class="pin-slot-in">${I.pin}<span>${esc(t('固定到此侧边栏'))}</span></span></div>`;
   const newTip = t('新建面板区（{mode}）⌘T', { mode: t(NEW_GROUP_MODE_LABEL[store.newGroupMode]) });
   const sep = '<div class="tabsep" aria-hidden="true"></div>';
+  // 重绘会连高亮层一起换掉：先记下它此刻的落点（中途切标签时是插值位置），画完再续上。
+  const flowFrom = selFlow?.isConnected ? flowRect(selFlow, nav) : null;
+  const flowFromGc = selFlow?.dataset.gc ?? '';
+  const flowMoved = w.focused !== selFlowPage;
   nav.innerHTML =
     blocks.join(sep) +
     (blocks.length ? sep : '') +
     pinSlot +
     `<button class="page-add" data-newgroup="1" title="${esc(newTip)}">${I.plus}<span class="nm">${esc(t('新建面板区'))}</span><kbd>⌘T</kbd></button>`;
+  paintSelFlow(nav, w.focused, flowFrom, flowFromGc, flowMoved);
   // 窄轨的悬停浮层吃同一份行（只换节拍）：指针停 320ms 亮出来的就是它，不用为浮层再画一遍列表。
   const peek = document.getElementById('sbpeekscroll');
   if (peek) peek.innerHTML = nav.innerHTML;
@@ -251,10 +321,14 @@ export function renderSidebar(): void {
   const darkTip = darkLabel(dark, store.theme);
   const chromeTip = store.hideChrome ? t('显示工具栏与状态栏') : t('隐藏工具栏与状态栏');
   const here = (kind: Page['kind']) => (w.pages.find((p) => p.id === w.focused)?.kind === kind ? ' on' : '');
+  const toolboxTip = t('工具箱');
+  // 工具箱入口夹在明暗切换与收起状态栏之间；不单独占底栏左端。
+  const toolboxButton = `<button class="space-gear toolbox-btn${toolboxOpen() ? ' on' : ''}" data-act="toolbox" aria-label="${esc(toolboxTip)}" data-tip="${esc(toolboxTip)}" aria-expanded="${toolboxOpen()}">${I.toolbox}${toolboxDirty() ? '<span class="toolbox-dot"></span>' : ''}</button>`;
   wsswitch.innerHTML =
     `<span class="ws-side gear-side">` +
     // 外观：主键切明暗（图标显示当前档）。窗口级动作，设置页也保留。
     `<span class="ws-tools"><button class="space-gear" data-wact="toggleDark" aria-label="${esc(darkTip)}" data-tip="${esc(darkTip)}">${darkIcon(dark, store.theme)}</button></span>` +
+    toolboxButton +
     // 工具栏与状态栏一起收：面板吃满整块，这颗按钮永远在，再点收回。
     `<button class="space-gear" data-act="chrome" aria-label="${chromeTip}" data-tip="${chromeTip}" aria-pressed="${store.hideChrome}">${I.frame}</button>` +
     // 会话、帮助、设置都是全局页：会话与设置在工具栏上也有，帮助只有这一处常驻入口。
@@ -376,24 +450,12 @@ export function capacityFor(path: string): number | null {
   return best ? best.available : null;
 }
 
-/** 状态栏里的那一段操作进度。压缩没有总数（工具不报逐文件进度），给不定式条 + 已写入字节：
- *  条子只说明「在跑」，一直在涨的数字才说明「没卡死」。解压有成员总数，照旧给百分比。 */
-export function opStatusHTML(running: RunningOp): string {
-  const percent = running.total > 0 ? Math.min(100, Math.round((running.done / running.total) * 100)) : 0;
-  const indeterminate = !running.scanning && running.total === 0;
-  const text = running.scanning
-    ? t('扫描中')
-    : indeterminate
-      ? t('已写入 {bytes}', { bytes: fmtBytes(running.done) })
-      : `${percent}%`;
-  const bar = indeterminate
-    ? '<span class="opbar indet"><i></i></span>'
-    : `<span class="opbar"><i style="width:${running.scanning ? 8 : percent}%"></i></span>`;
-  return `<span class="op"><span>${esc(running.label)} ${text}</span>${bar}
-        <button class="opcancel" data-op-cancel="${running.opId}" title="${esc(t('取消操作'))}">${esc(t('取消'))}</button></span>`;
+/** 状态栏右端：任务槽位在最前，后面才是工作区 / 面板数 / 容量。 */
+function rightHTML(inner: string): string {
+  return `<span class="right">${taskSlotHTML()}${inner}</span>`;
 }
 
-export function renderStatus(running: RunningOp | null, handing: string | null = null): void {
+export function renderStatus(handing: string | null = null): void {
   const el = document.getElementById('status');
   const w = ws();
   if (!el || !w) return;
@@ -416,13 +478,27 @@ export function renderStatus(running: RunningOp | null, handing: string | null =
     el.innerHTML =
       `<span class="identity">${pageIcon(page)}${esc(shellPageName(page))}</span>` +
       `<span class="ed-line"${tone ? ` data-tone="${tone}"` : ''}>${esc(hooks.editorLine(page.id))}</span>` +
-      `<span class="right"><span>${esc(w.name)}</span><span>${paneText}</span></span>`;
+      rightHTML(`<span>${esc(w.name)}</span><span>${paneText}</span>`);
+    return;
+  }
+  if (page.kind === 'hosts') {
+    el.innerHTML =
+      `<span class="identity">${pageIcon(page)}${esc(shellPageName(page))}</span>` +
+      `<span class="ed-line">${esc(hostsStatusLine())}</span>` +
+      rightHTML(`<span>${esc(w.name)}</span><span>${paneText}</span>`);
+    return;
+  }
+  if (page.kind === 'shell') {
+    el.innerHTML =
+      `<span class="identity">${pageIcon(page)}${esc(shellPageName(page))}</span>` +
+      `<span class="ed-line">${esc(shellStatusLine())}</span>` +
+      rightHTML(`<span>${esc(w.name)}</span><span>${paneText}</span>`);
     return;
   }
   if (page.kind !== 'dir') {
     // 非目录页没有路径、项数与容量，只留身份与工作区信息。
-    const right = `<span>${esc(w.name)}</span><span>${paneText}</span>`;
-    el.innerHTML = `<span class="identity">${pageIcon(page)}${esc(shellPageName(page))}</span><span class="right">${right}</span>`;
+    el.innerHTML = `<span class="identity">${pageIcon(page)}${esc(shellPageName(page))}</span>` +
+      rightHTML(`<span>${esc(w.name)}</span><span>${paneText}</span>`);
     return;
   }
   const view = viewOf(page.id);
@@ -434,7 +510,7 @@ export function renderStatus(running: RunningOp | null, handing: string | null =
     const skipped = state.skippedCount ? t(' · 已跳过 {n} 个目录', { n: state.skippedCount }) : '';
     el.innerHTML = `<span class="path">${esc(state.query)}</span>
       <span>${lead}${skipped}</span>
-      <span class="right"><span>${esc(w.name)}</span></span>`;
+      ${rightHTML(`<span>${esc(w.name)}</span>`)}`;
     return;
   }
   const count = view.filtered.length;
@@ -445,9 +521,7 @@ export function renderStatus(running: RunningOp | null, handing: string | null =
     `<span>${paneText}${capacity === null ? '' : t(' · 可用 {bytes}', { bytes: fmtBytes(capacity) })}</span>`,
   ].join('');
 
-  const opHTML = running ? opStatusHTML(running) : '';
-
   el.innerHTML = `<span class="path">${esc(pretty(page.path, store.home))}</span>
     <span>${t('{n} 项', { n: count })}${selected ? t(' · 已选 {n} 项', { n: selected }) : ''}${handing ? ` · ${esc(handing)}` : ''}</span>
-    <span class="right">${opHTML}${right}</span>`;
+    ${rightHTML(right)}`;
 }

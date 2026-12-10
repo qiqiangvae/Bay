@@ -1,9 +1,11 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
 // sidebar.ts 只往这几个容器写 innerHTML，垫最小 DOM 即可断言渲染结果。
-const nodes: Record<string, { innerHTML: string }> = {
+// sbnav 另外要认「选中底的流动层」：查询选中行、把层插到列表最前（这里没有真行，查询结果为空）。
+type Node = { innerHTML: string; querySelectorAll?: () => unknown[]; insertBefore?: () => void };
+const nodes: Record<string, Node> = {
   wsbar: { innerHTML: '' },
-  sbnav: { innerHTML: '' },
+  sbnav: { innerHTML: '', querySelectorAll: () => [], insertBefore: () => {} },
   sbrail: { innerHTML: '' },
   wsswitch: { innerHTML: '' },
   wsdotsrow: { innerHTML: '' },
@@ -265,11 +267,17 @@ describe('工作区切换点', () => {
     state.store.wsIndex = 0;
   }
 
-  it('底栏只留一撮窗口控件，工作区色点不再放在这里', () => {
+  it('底栏窗口控件里，工具箱夹在明暗切换与收放状态栏之间', () => {
     twoWorkspaces();
     sidebar.renderSidebar();
     const html = switchHTML();
     expect(html).toMatch(/^<span class="ws-side gear-side">/);
+    const theme = html.indexOf('data-wact="toggleDark"');
+    const toolbox = html.indexOf('data-act="toolbox"');
+    const chrome = html.indexOf('data-act="chrome"');
+    expect(theme).toBeGreaterThanOrEqual(0);
+    expect(toolbox).toBeGreaterThan(theme);
+    expect(chrome).toBeGreaterThan(toolbox);
     expect(html).not.toContain('space-dot');
     expect(html).not.toContain('ws-dots');
   });
@@ -554,25 +562,6 @@ describe('Agent 回完的提醒点', () => {
     agent.markAttention(agentPage.id);
     agent.forgetConversation(agentPage.id);
     expect(agent.hasAttention(agentPage.id)).toBe(false);
-  });
-});
-
-describe('状态栏里的操作进度', () => {
-  it('压缩没有总数：不定式条 + 已写入字节', () => {
-    const html = sidebar.opStatusHTML({ opId: 'op', label: '压缩', done: 1.25 * 1024 ** 3, total: 0, scanning: false });
-    expect(html).toContain('压缩 已写入 1.3 GB');
-    expect(html).toContain('opbar indet');
-  });
-
-  it('解压有总数：给百分比，不给不定式条', () => {
-    const html = sidebar.opStatusHTML({ opId: 'op', label: '解压', done: 21, total: 50, scanning: false });
-    expect(html).toContain('解压 42%');
-    expect(html).not.toContain('indet');
-  });
-
-  it('还在数成员的时候说「扫描中」', () => {
-    const html = sidebar.opStatusHTML({ opId: 'op', label: '解压', done: 0, total: 0, scanning: true });
-    expect(html).toContain('扫描中');
   });
 });
 

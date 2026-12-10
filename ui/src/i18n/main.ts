@@ -179,6 +179,16 @@ const en: Record<string, string | [string, string]> = {
   '{name}在磁盘上已改动，没能存回去，修好再退出': '{name} changed on disk and could not be saved back — fix it, then quit',
   '{name}存盘失败，修好再退出': '{name} could not be saved — fix it, then quit',
   '启动失败：{error}': 'Failed to start: {error}',
+  // 应用内更新：状态栏任务槽位
+  '下载更新 v{version}': 'Downloading update v{version}',
+  '{got} / {total}': '{got} / {total}',
+
+  // —— ⌃Tab 最近面板区
+  '最近面板区': 'Recent Pane Groups',
+  '按最近使用排序': 'Sorted by recent use',
+  '下一个': 'Next',
+  '{n} 个标签': ['{n} Tab', '{n} Tabs'],
+  '松开切换': 'Release to switch',
 };
 
 export default en;

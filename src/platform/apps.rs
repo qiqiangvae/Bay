@@ -454,6 +454,51 @@ fn pick_image_panel() -> Result<Option<String>, FsError> {
     Ok(Some(path))
 }
 
+/// 便签「存为文件」：系统目录面板挑一个文件夹，只把路径交回前端。
+/// `start` 是输入框里此刻的路径，存在就从那里开始；不存在就交给系统记着的上次位置。
+pub fn choose_directory(
+    app: &tauri::AppHandle,
+    start: Option<String>,
+) -> Result<Option<String>, FsError> {
+    if MainThreadMarker::new().is_some() {
+        return pick_directory_panel(start.as_deref());
+    }
+    let (tx, rx) = std::sync::mpsc::channel();
+    app.run_on_main_thread(move || {
+        let _ = tx.send(pick_directory_panel(start.as_deref()));
+    })
+    .map_err(|err| FsError::invalid(t("打不开目录选择面板：{err}", &[("err", &err.to_string())])))?;
+    rx.recv()
+        .map_err(|_| FsError::invalid(t("目录选择面板没有返回结果", &[])))?
+}
+
+fn pick_directory_panel(start: Option<&str>) -> Result<Option<String>, FsError> {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return Err(FsError::invalid(t("目录选择面板只能在主线程打开", &[])));
+    };
+    let panel = NSOpenPanel::openPanel(mtm);
+    panel.setCanChooseFiles(false);
+    panel.setCanChooseDirectories(true);
+    panel.setAllowsMultipleSelection(false);
+    panel.setCanCreateDirectories(true);
+    if let Some(start) = start.filter(|path| std::path::Path::new(path).is_dir()) {
+        panel.setDirectoryURL(Some(&NSURL::fileURLWithPath(&NSString::from_str(start))));
+    }
+    panel.setMessage(Some(&NSString::from_str(&t("选择位置", &[]))));
+    panel.setPrompt(Some(&NSString::from_str(&t("选择", &[]))));
+    if panel.runModal() != MODAL_OK {
+        return Ok(None);
+    }
+    let Some(url) = panel.URLs().firstObject() else {
+        return Ok(None);
+    };
+    let path = url
+        .path()
+        .map(|path| path.to_string())
+        .ok_or_else(|| FsError::invalid(t("选中的不是一个文件夹", &[])))?;
+    Ok(Some(path))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

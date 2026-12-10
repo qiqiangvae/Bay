@@ -1,0 +1,271 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 编辑页正文宽度（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{min-height:100%}
+body{
+  margin:0;padding:18px 22px 40px;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:#fff;-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1200px 700px at 8% 4%,#26332d 0%,transparent 58%),
+    radial-gradient(900px 600px at 94% 96%,#222c33 0%,transparent 62%),
+    linear-gradient(155deg,#101418,#1b2126 55%,#14181c);
+}
+/* 令牌抄 ui/src/style.css */
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --list:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#1f8f81; --danger:#d70015;
+  --chip:rgba(0,0,0,.055); --accent-soft:rgba(31,143,129,.13);
+  --seg-fill:rgba(0,0,0,.075);
+  --code-bg:rgba(0,0,0,.045); --syn-link:#0b6a92;
+  --shadow:0 24px 60px rgba(0,0,0,.42),0 0 0 .5px rgba(0,0,0,.28);
+  --ease:cubic-bezier(.2,.9,.3,1); --d1:110ms; --d2:160ms;
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#3fb6a8; --danger:#ff6961;
+  --chip:rgba(255,255,255,.09); --accent-soft:rgba(63,182,168,.2);
+  --seg-fill:rgba(255,255,255,.12);
+  --code-bg:rgba(255,255,255,.07); --syn-link:#63b6dd;
+  --shadow:0 30px 70px rgba(0,0,0,.6),0 0 0 .5px rgba(255,255,255,.14);
+}
+h1{color:#fff;font-size:15px;font-weight:600;margin:0 0 4px}
+.sub{color:rgba(255,255,255,.62);font-size:12px;margin:0 0 14px;line-height:1.75;max-width:86ch}
+.bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:0 0 12px;color:#fff;font-size:11.5px}
+.grp{display:flex;gap:1px;padding:1px;border-radius:6px;background:rgba(255,255,255,.13)}
+.grp button{height:22px;padding:0 10px;border:0;border-radius:5px;background:transparent;color:#d7dbe1;font:inherit;font-size:11.5px;cursor:pointer}
+.grp button.on{background:rgba(255,255,255,.92);color:#1d1d1f;font-weight:500}
+label.sl{display:flex;align-items:center;gap:7px}
+input[type=range]{width:190px;accent-color:#3fb6a8}
+.chk{display:flex;align-items:center;gap:5px;cursor:pointer;user-select:none}
+.tb{border:0.5px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:11.5px;padding:4px 10px;border-radius:6px;cursor:pointer;margin-left:auto}
+.metric{color:rgba(255,255,255,.55);font-size:11.5px;margin:0 0 10px;font-variant-numeric:tabular-nums}
+
+/* ---- 面板 ---- */
+.win{position:relative;display:flex;flex-direction:column;min-height:0;margin:0 auto;
+  max-width:calc(100vw - 44px);border-radius:12px;overflow:hidden;background:var(--bg);
+  box-shadow:var(--shadow);transition:width var(--d2) var(--ease)}
+.pbar{display:flex;align-items:center;gap:8px;padding:0 12px;height:38px;flex:none;
+  border-bottom:0.5px solid var(--line);background:var(--bg-head)}
+.crumb{color:var(--text);font-weight:600;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crumb .sep{color:var(--dim);font-weight:400;margin:0 3px}
+.tools{margin-left:auto;display:flex;align-items:center;gap:6px;flex:none}
+.seg{display:flex;gap:1px;flex:none;padding:1px;border-radius:7px;box-shadow:inset 0 0 0 .5px var(--line)}
+.seg button{position:relative;height:21px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--text);font:inherit;font-size:11.5px;cursor:default;display:flex;align-items:center;gap:4px}
+.seg button.on{background:var(--seg-fill);font-weight:500}
+.seg button.on::after{content:"";position:absolute;left:6px;right:6px;bottom:1px;height:1.5px;border-radius:1px;background:var(--accent)}
+.tools .pb{height:24px;padding:0 7px;border:0;border-radius:5px;background:transparent;color:var(--dim);font:inherit;font-size:11.5px;display:grid;place-items:center}
+.tools .pb:hover{background:var(--hover);color:var(--text)}
+
+.host{position:relative;flex:1;min-height:0;display:flex;overflow:hidden}
+.body{flex:1;min-width:0;padding:16px 0 44px;overflow:hidden;color:var(--text)}
+/* 正文列：等价于真实的 .cm-content（max-width 含内边距，居中/左对齐看方案） */
+.col{max-width:var(--measure,760px);margin:0 auto;padding-left:24px;padding-right:24px;transition:max-width var(--d2) var(--ease)}
+.md{font-size:13px;line-height:1.75;color:var(--text)}
+.md:dir(ltr){margin-left:auto}
+.md p{margin:0 0 10px}
+.md h1{font-size:21px;line-height:1.4;font-weight:650;letter-spacing:-.2px;margin:0 0 8px;padding-top:6px;color:var(--text)}
+.md h2{font-size:17px;line-height:1.45;font-weight:650;margin:18px 0 6px;color:var(--text)}
+.md .code{background:var(--code-bg);border-radius:4px;padding:1px 5px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px}
+.md .link{color:var(--syn-link);text-decoration:none;border-bottom:0.5px solid color-mix(in srgb,var(--syn-link) 40%,transparent)}
+.md ul{margin:0 0 10px;padding-left:22px}
+.md li{margin:2px 0}
+.md .quote{border-left:2.5px solid var(--line);color:var(--dim);padding:2px 0 2px 10px;margin:0 0 12px}
+.md table{border-collapse:collapse;width:100%;margin:6px 0 14px;font-size:12.5px}
+.md th,.md td{border:0.5px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+.md th{background:var(--bg-head);font-weight:600;color:var(--dim);font-size:11.5px}
+.md pre{margin:0 0 12px;padding:9px 11px;border-radius:7px;background:var(--code-bg);overflow:auto;font:11.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace}
+.md pre .k{color:#0b6a92}
+html[data-theme=dark] .md pre .k{color:#63b6dd}
+.md pre .s{color:#a1540a}
+html[data-theme=dark] .md pre .s{color:#e0a066}
+
+/* 属性卡（front matter）：跟真的一样，一眼看到卡也跟着正文列走 */
+.front{margin:0 0 4px;padding:8px 12px 9px;border:.5px solid var(--line);border-radius:8px;
+  background:var(--bg-head);font-size:11.5px;line-height:1.65}
+.front .hd{font-size:10px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--dim);margin-bottom:5px}
+.front .fm-row{display:flex;gap:10px;align-items:baseline}
+.front .k{flex:none;min-width:74px;color:var(--dim)}
+.front .v{color:var(--text);word-break:break-word}
+
+/* 当前列宽参考：两条虚线，只在方案态出现 */
+.guide{position:absolute;top:0;bottom:0;width:0;border-left:1px dashed color-mix(in srgb,var(--accent) 45%,transparent);pointer-events:none;display:none}
+html[data-guide=on] .guide{display:block}
+
+/* 大纲浮层：跟真的一样浮在右侧，看正文有没有让位 */
+.outline{position:absolute;z-index:2;right:10px;top:10px;bottom:44px;width:208px;padding:8px 6px 10px;overflow:hidden;
+  border:.5px solid var(--line);border-radius:10px;background:color-mix(in srgb,var(--list) 84%,transparent);
+  -webkit-backdrop-filter:blur(14px) saturate(160%);backdrop-filter:blur(14px) saturate(160%);
+  box-shadow:0 12px 30px rgba(0,0,0,.16),0 1px 3px rgba(0,0,0,.07);display:none}
+html[data-outline=on] .outline{display:block}
+.outline .oi{display:block;padding:3px 8px;margin:0 0 1px;border-radius:5px;color:var(--dim);font-size:11.5px;line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.outline .oi.l1{color:var(--text);font-weight:600}
+.outline .oi.l2{padding-left:18px}
+.outline .oi.on{color:var(--accent);background:var(--accent-soft);font-weight:600}
+
+/* 演示态 */
+.win.demo .pbar{display:none}
+.win.demo .body{padding:8vh 0 40vh}
+.win.demo .demo-bar{display:flex}
+.demo-bar{display:none;align-items:center;gap:8px;height:30px;flex:none;padding:0 14px;background:color-mix(in srgb,var(--bg-head) 82%,transparent);
+  border-bottom:.5px solid var(--line);color:var(--dim);font-size:11px}
+.note{border-top:.5px solid var(--line);padding:10px 12px;background:var(--bg-head);color:var(--dim);font-size:11.5px;line-height:1.75}
+.note b{color:var(--text);font-weight:600}
+.note code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;background:var(--code-bg);border-radius:3px;padding:0 4px}
+</style>
+</head>
+<body>
+<h1>编辑页正文宽度 · 宽面板不再空着</h1>
+<p class="sub">
+  现状：正文列上限 760px 且靠左，面板一宽右侧就空出一大片；演示态虽然是居中的，但上限只有 900px。<br>
+  方案：实时 / 预览 / 演示统一放宽到 <b style="color:#fff">1000px 并居中</b>（窄面板不受影响）；大纲浮层打开且面板 &lt; 1436px 时，正文照旧让出右侧 224px。
+</p>
+<div class="bar">
+  <span>方案</span>
+  <div class="grp" id="scheme">
+    <button data-scheme="now">现状 760 左对齐</button>
+    <button data-scheme="new" class="on">方案 1000 居中</button>
+  </div>
+  <label class="sl">面板宽度 <input type="range" id="w" min="560" max="1400" step="10" value="1260"><span id="wv">1260</span>px</label>
+  <label class="chk"><input type="checkbox" id="outline"> 大纲浮层</label>
+  <label class="chk"><input type="checkbox" id="guide"> 显示正文列边界</label>
+  <div class="grp" id="modes">
+    <button data-mode="live" class="on">实时</button>
+    <button data-mode="preview">预览</button>
+    <button data-mode="demo">演示</button>
+  </div>
+  <button class="tb" id="theme">切换明暗</button>
+</div>
+<p class="metric" id="metric"></p>
+
+<div class="win" id="win" style="width:1260px">
+  <div class="pbar">
+    <div class="crumb">secai-book<span class="sep">/</span>content<span class="sep">/</span>zagent<span class="sep">/</span>release<span class="sep">/</span>release-26.1208.md</div>
+    <div class="tools">
+      <button class="pb">Aa</button>
+      <button class="pb">⌘S</button>
+    </div>
+  </div>
+  <div class="demo-bar">演示模式 · 只读铺满 · ⌘⇧P 退出</div>
+  <div class="host">
+    <div class="body" id="body">
+      <div class="col" id="col">
+      <div class="front">
+        <div class="hd">属性</div>
+        <div class="fm-row"><span class="k">title</span><span class="v">"release-26.1208"</span></div>
+        <div class="fm-row"><span class="k">date</span><span class="v">2026-12-08 00:00:00</span></div>
+        <div class="fm-row"><span class="k">permalink</span><span class="v">/zagent/release/release-26.1208/</span></div>
+      </div>
+      <div class="md">
+        <h1>release-26.1208</h1>
+        <p>这一版把 <span class="code">Agent</span> 的会话恢复、工具调用链与文件引用都对齐到了新的存储口径，同时补上了 <span class="link">release notes</span> 里提到的几处边界处理。下面是这一版的核心变更，以及上线顺序和回滚方式。</p>
+        <h2>核心变更</h2>
+        <p>会话恢复不再依赖磁盘草稿，改为在内存里维护一份可回放的事件流；工具调用的结果统一按 <span class="code">tool_result</span> 落库，旧的 <span class="code">function_call_output</span> 只在读取时做一次兼容映射。</p>
+        <ul>
+          <li>会话恢复改为事件流回放，关闭面板不再丢上下文</li>
+          <li>工具调用结果统一落库口径，读路径保留一层兼容映射</li>
+          <li>文件引用支持相对路径与锚点，失效引用降级为纯文本</li>
+        </ul>
+        <h2>上线顺序</h2>
+        <table>
+          <thead><tr><th>步骤</th><th>动作</th><th>回滚</th></tr></thead>
+          <tbody>
+            <tr><td>1</td><td>发布后端事件流读取接口</td><td>关开关即回到旧读路径</td></tr>
+            <tr><td>2</td><td>灰度 5% 客户端切新写入口径</td><td>回滚客户端版本</td></tr>
+            <tr><td>3</td><td>全量切换并清理兼容映射</td><td>保留双写一周</td></tr>
+          </tbody>
+        </table>
+        <blockquote class="quote">回滚以客户端版本为粒度，后端接口保持向前兼容。</blockquote>
+        <pre><span class="k">agent</span>:<br>  <span class="k">model</span>: <span class="s">"claude-fable-5"</span><br>  <span class="k">max_steps</span>: <span class="s">24</span></pre>
+        <p>以上变更的完整清单和逐条验证记录见 release notes。发布完成后，首页的版本号与 <span class="code">/healthz</span> 返回的 build 号应当一致。</p>
+      </div>
+      </div>
+    </div>
+    <div class="outline">
+      <div class="oi l1 on">release-26.1208</div>
+      <div class="oi l2">核心变更</div>
+      <div class="oi l2">上线顺序</div>
+    </div>
+    <div class="guide" id="guideL"></div>
+    <div class="guide" id="guideR"></div>
+  </div>
+</div>
+
+<div class="note" style="margin-top:14px;border-radius:10px;border:0.5px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:rgba(255,255,255,.55);max-width:calc(100vw - 44px)">
+  <b style="color:#fff">落地口径</b>：<code>.ed-host:not(.mono) .cm-content</code> 由 760 改 1000 并加 <code>margin: 0 auto</code>；演示态 <code>max-width</code> 900 → 1000；
+  大纲让位容器查询阈值 980 → 1436（正文列居中后，只有面板宽过 1436 浮层才落在正文外侧）。编辑态（有行号的源码形态）不动。
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const state = { scheme: 'new', mode: 'live', width: 1260, outline: false, guide: false };
+
+function render() {
+  const win = $('#win');
+  win.style.width = state.width + 'px';
+  win.classList.toggle('demo', state.mode === 'demo');
+  $('#wv').textContent = state.width;
+
+  const demo = state.mode === 'demo';
+  // 现状：实时 / 预览 760 左对齐、演示 900 居中；方案：三态统一 1000 居中（窄面板自然铺满）
+  const measure = state.scheme === 'new' ? 1000 : demo ? 900 : 760;
+  const centered = state.scheme === 'new' || demo;
+  const body = $('#body');
+  const colEl = $('#col');
+
+  // 大纲让位：面板 < 1436 且大纲开着，正文右侧让 224（跟真实现一致）
+  const shift = !demo && state.outline && state.width < 1436 ? 224 : 0;
+  const padLeft = demo ? 48 : 24;
+  const padRight = (demo ? 48 : 24) + shift;
+
+  document.documentElement.style.setProperty('--measure', measure + 'px');
+  colEl.style.marginLeft = centered ? 'auto' : '0';
+  colEl.style.paddingLeft = padLeft + 'px';
+  colEl.style.paddingRight = padRight + 'px';
+  body.style.paddingLeft = '0';
+  body.style.paddingRight = '0';
+  body.style.paddingTop = demo ? '8vh' : '16px';
+  body.style.paddingBottom = demo ? '40vh' : '44px';
+
+  document.documentElement.dataset.outline = state.outline ? 'on' : 'off';
+  document.documentElement.dataset.guide = state.guide ? 'on' : 'off';
+
+  const box = Math.min(measure, state.width);
+  const col = box - padLeft - padRight;
+  const left = (centered ? Math.round((state.width - box) / 2) : 0) + padLeft;
+  const right = state.width - left - col;
+  $('#metric').textContent = `面板 ${state.width}px · 正文列 ${Math.round(col)}px · 左侧留白 ${left}px · 右侧留白 ${right}px`;
+  if (state.guide) {
+    $('#guideL').style.left = left + 'px';
+    $('#guideR').style.left = (state.width - right) + 'px';
+  }
+}
+
+document.querySelectorAll('#scheme button').forEach((b) => b.onclick = () => {
+  state.scheme = b.dataset.scheme;
+  document.querySelectorAll('#scheme button').forEach((x) => x.classList.toggle('on', x === b));
+  render();
+});
+document.querySelectorAll('#modes button').forEach((b) => (b.onclick = () => {
+  state.mode = b.dataset.mode;
+  document.querySelectorAll('#modes button').forEach((x) => x.classList.toggle('on', x === b));
+  render();
+}));
+$('#w').oninput = (e) => { state.width = +e.target.value; render(); };
+$('#outline').onchange = (e) => { state.outline = e.target.checked; render(); };
+$('#guide').onchange = (e) => { state.guide = e.target.checked; render(); };
+$('#theme').onclick = () => {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  document.documentElement.dataset.theme = dark ? 'light' : 'dark';
+};
+render();
+</script>
+</body>
+</html>

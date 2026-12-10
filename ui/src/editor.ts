@@ -47,7 +47,7 @@ import { baseName, esc, fmtDate, pretty, relativeTo } from './format';
 import { t } from './i18n';
 import { I } from './icons';
 import { ipc } from './ipc';
-import { markdownDecorations, pointerLineField } from './mddeco';
+import { imageZoomExtension, markdownDecorations, pointerLineField } from './mddeco';
 import { cjkEmphasis } from './mdcjk';
 import { copyText } from './mdcopy';
 import { holdExtension, holdField, isHeld } from './edhold';
@@ -726,6 +726,7 @@ function readingExtension(doc: EditorDoc): Extension {
     EditorState.readOnly.of(true),
     EditorView.editable.of(false),
     decorationPlugin(true, docBaseDir(doc)),
+    imageZoomExtension(),
     tableField(true),
     frontMatterField(true),
   ];
@@ -760,6 +761,7 @@ function modeExtension(doc: EditorDoc): Extension {
   if (doc.mode === 'live' && isMarkdownName(doc.path)) {
     return [
       decorationPlugin(false, docBaseDir(doc)),
+      imageZoomExtension(),
       holdExtension(),
       cjkDoubleClick(),
       tableField(false),

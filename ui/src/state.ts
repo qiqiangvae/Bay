@@ -1,5 +1,6 @@
 import { ipc } from './ipc';
 import * as log from './log';
+import { dropTask, patchTask, upsertTask } from './tasks';
 import { LOCALE_PREFS, resolveLocale, setLocale, t, uiLang, type LocalePref } from './i18n';
 import * as L from './layout';
 import { accentVars, cleanAccent } from './accent';
@@ -45,6 +46,7 @@ import { TRANSLATE_LANGS, type TranslateLang } from './translate';
 import type { CompareLayout, ResultView } from './result';
 import { DEMO_BGS, FILE_ICON_THEMES, SKINS, THEME_MODES, UI_ICON_THEMES } from './appearance';
 import { isEditFamily, type EditFamily } from './textfile';
+import { cleanToolbarPrefs, type ToolbarPrefs } from './toolbarlayout';
 import { displayedIds, ensureInvariants, isDirPage, makeWorkspace, normalizeGroupList, PALETTE, pageById, reconcilePlaceTabs } from './workspace';
 import type { PlaceTab } from './workspace';
 
@@ -176,6 +178,8 @@ export type Store = {
   workspaces: Workspace[];
   wsIndex: number;
   showHidden: boolean;
+  /** 「始终显示的隐藏项」名单：一行一条按条目名匹配，`*` / `?` 通配；空串＝没有例外。 */
+  alwaysShowHidden: string;
   /** 搜索时是否应用过滤规则；结果底部的「显示这些目录」只管这一次。 */
   skipSearchNoise: boolean;
   /** 全局过滤规则（一行一条，gitignore 语法）；空串＝不过滤。 */
@@ -242,6 +246,8 @@ export type Store = {
   listColumnOrder: ListColumn[];
   /** 关掉的列：顺序还在上面那份里，重新打开时回到原处。 */
   listColumnHidden: ListColumn[];
+  /** 工具栏布局的差量：按页面存组顺序、组内顺序与收起集合；缺省跟随代码里的默认布局。 */
+  toolbar: ToolbarPrefs;
   fontFamily: string;
   /** 固定标签第二块（当前路径）的缩写方式。 */
   pinPathStyle: PinPathStyle;
@@ -317,6 +323,7 @@ export const VISITED_LIMIT = 500;
 /** 设置页能改、也能「恢复本页」的偏好；工作区与运行期字段不在里面。 */
 export const PREF_DEFAULTS = {
   showHidden: false,
+  alwaysShowHidden: '',
   skipSearchNoise: true,
   searchIgnore: DEFAULT_SEARCH_IGNORE,
   hideChrome: false,
@@ -404,6 +411,7 @@ export function prefChanged(key: PrefKey): boolean {
 
 export const store: Store = {
   ...freshPrefs(),
+  toolbar: {},
   home: '',
   workspaces: [],
   wsIndex: 0,
@@ -480,8 +488,18 @@ export const hooks = {
   settingsChanged: () => {},
   /** 分栏视图的祖先栏列表到货了：把画着栏链的目录面板重画一次。 */
   columnsChanged: () => {},
+  /** 选中变了：分栏预览栏跟着换目录，监听集合要重新对一次（只对分栏视图有意义）。 */
+  selectionChanged: () => {},
   /** 某份文档的内容变了（查到新的 Release 说明）：显示着它的文档面板要重画正文。 */
   docChanged: (_doc: string) => {},
+  /** Hosts 页的结构 / 状态变了：侧栏、面板、工具栏与状态区一起重画。 */
+  hostsChanged: () => {},
+  /** Hosts 页只在正文里改了几个字：面板里的编辑区不动，只刷工具栏 / 侧栏 / 状态区。 */
+  hostsStatusChanged: () => {},
+  /** Shell 页的结构 / 扫描结果 / 历史变了：侧栏、面板、工具栏与状态区一起重画。 */
+  shellChanged: () => {},
+  /** Shell 页只在正文里改了几个字：编辑区不动，只刷工具栏 / 侧栏 / 状态区。 */
+  shellStatusChanged: () => {},
   /** 界面语言换了：静态 HTML 的文案、原生菜单勾选缓存要跟着重来。 */
   localeChanged: () => {},
   /** 这枚固定标签正在就地改名：返回输入框里的原文，不在改名时返回 undefined（侧栏据此把输入框画回去）。 */
@@ -591,16 +609,21 @@ export function applyAccent(): void {
 }
 
 /**
- * 主题：结构与材质一起换。写 data-skin / data-glass 让样式表接管结构，
- * 窗口材质是原生那一层，得单独换——玻璃主题用液态玻璃，另一档材质做旧系统的回退；
+ * 窗口材质只在该有时才下发：玻璃皮肤，且系统没有要求「减少透明度」。
+ * 减少透明度时 CSS 整窗退回实色，原生材质被完全盖住；继续留着只是白占一块 GPU 表面。
  * 其它主题一律清空：它们的窗口内容本来就是不透明的，系统材质只会白渲染一层。
  */
+function applyWindowEffect(): void {
+  const glass = store.skin === 'glass' && !document.documentElement.hasAttribute('data-reduce-transparency') ? store.glass : null;
+  void ipc.setWindowEffect(glass).catch((err) => console.error('设置窗口材质失败', err));
+}
+
+/** 主题：结构与材质一起换。写 data-skin / data-glass 让样式表接管结构，窗口材质单独换。 */
 export function applySkin(): void {
   const root = document.documentElement;
   root.dataset.skin = store.skin;
   root.dataset.glass = store.glass;
-  const glass = store.skin === 'glass' ? store.glass : null;
-  void ipc.setWindowEffect(glass).catch((err) => console.error('设置窗口材质失败', err));
+  applyWindowEffect();
 }
 
 /**
@@ -610,7 +633,10 @@ export function applySkin(): void {
  */
 export async function syncReduceTransparency(): Promise<void> {
   const reduce = await ipc.reduceTransparency().catch(() => false);
-  document.documentElement.toggleAttribute('data-reduce-transparency', reduce);
+  const root = document.documentElement;
+  const changed = root.hasAttribute('data-reduce-transparency') !== reduce;
+  root.toggleAttribute('data-reduce-transparency', reduce);
+  if (changed) applyWindowEffect();
 }
 
 darkQuery?.addEventListener('change', () => {
@@ -744,6 +770,7 @@ export function serializeState() {
   return {
     version: 1,
     showHidden: store.showHidden,
+    alwaysShowHidden: store.alwaysShowHidden,
     skipSearchNoise: store.skipSearchNoise,
     searchIgnore: store.searchIgnore,
     theme: store.theme,
@@ -779,6 +806,7 @@ export function serializeState() {
     paneBar: store.paneBar,
     listColumnOrder: store.listColumnOrder,
     listColumnHidden: store.listColumnHidden,
+    toolbar: store.toolbar,
     fontFamily: store.fontFamily,
     pinPathStyle: store.pinPathStyle,
     pinHideDriftName: store.pinHideDriftName,
@@ -871,7 +899,7 @@ export function scheduleSave(): void {
 /** 非目录页读回时的空壳：只有身份，没有路径与历史。 */
 function shellPage(
   id: string,
-  kind: 'settings' | 'sessions' | 'agent' | 'translation' | 'welcome' | 'doc' | 'scratch',
+  kind: 'settings' | 'sessions' | 'agent' | 'translation' | 'welcome' | 'doc' | 'scratch' | 'hosts' | 'shell',
   pinned: boolean,
 ): Page {
   return { id, kind, path: '', pinned, pinPath: '', pinName: undefined, hist: [], idx: 0, mode: 'list', sort: { key: 'name', dir: 1 } };
@@ -904,6 +932,10 @@ function parsePage(raw: unknown, home: string): Page | null {
   if (value.kind === 'doc') {
     return { ...shellPage(id, 'doc', pinned), doc: value.doc === 'changelog' ? 'changelog' : 'help', closedAfter, closedBefore };
   }
+  // Hosts 页全应用一张，不可固定；读回来就是空壳，分组数据在 hosts.json。
+  if (value.kind === 'hosts') return shellPage(id, 'hosts', false);
+  // Shell 页同样全应用一张、不可固定；扫描结果与历史都在运行时读。
+  if (value.kind === 'shell') return shellPage(id, 'shell', false);
   // 编辑页：路径读不回来就当这个标签不存在——它没法退化成目录页。
   // 固定的那些连同固定路径与固定名称一起读回；固定路径缺了按它打开的文件补（同目录页的旧数据）。
   if (value.kind === 'editor') {
@@ -1065,6 +1097,8 @@ export function restorePrefs(raw: unknown): boolean {
   const pick = <T extends string>(all: T[], raw: unknown, fallback: T): T =>
     all.includes(raw as T) ? (raw as T) : fallback;
   store.showHidden = data.showHidden === true;
+  store.alwaysShowHidden =
+    typeof data.alwaysShowHidden === 'string' ? data.alwaysShowHidden.replace(/\r\n?/g, '\n') : '';
   // 默认开：字段缺失按开处理。
   store.skipSearchNoise = data.skipSearchNoise !== false;
   // 规则缺失时：开关开着（或没写过）用默认那 7 项，开关关着则迁移成空规则。
@@ -1116,6 +1150,7 @@ export function restorePrefs(raw: unknown): boolean {
   store.paneBar = pick(PANE_BARS, data.paneBar, 'bottom');
   store.listColumnOrder = cleanColumnOrder(data.listColumnOrder);
   store.listColumnHidden = cleanColumnHidden(data.listColumnHidden);
+  store.toolbar = cleanToolbarPrefs(data.toolbar);
   store.fontFamily = typeof data.fontFamily === 'string' ? cleanFontFamily(data.fontFamily) : '';
   store.pinPathStyle = pick(PIN_PATH_STYLES, data.pinPathStyle, 'fold');
   store.pinHideDriftName = data.pinHideDriftName === true;
@@ -1250,7 +1285,7 @@ export function defaultPlaceTabs(): PlaceTab[] {
  * 原路径只在废纸篓里有，而且这份清单本来就是整批给的，不走流式事件，直接当一批 + 收尾交上去。
  */
 async function dirListing(path: string, requestId: string): Promise<void> {
-  if (!isTrashPath(path)) return ipc.listDir(path, store.showHidden, requestId);
+  if (!isTrashPath(path)) return ipc.listDir(path, store.showHidden, store.alwaysShowHidden, requestId);
   const entries = await ipc.trashList();
   // 期间换了目录 / 面板顺序变了：这一批已经没人要，丢掉。
   const pageId = pageForRequest(requestId);
@@ -1428,7 +1463,7 @@ export function ensureColumnListing(path: string, retry = false): void {
   columnSeq += 1;
   const requestId = `col-${columnSeq}`;
   columnPending.set(requestId, path);
-  void ipc.listDir(path, store.showHidden, requestId).catch((err) => {
+  void ipc.listDir(path, store.showHidden, store.alwaysShowHidden, requestId).catch((err) => {
     if (!columnPending.delete(requestId)) return;
     finishColumn(path, toFsError(err, path));
   });
@@ -1535,13 +1570,27 @@ export function startSearch(pageId: string, query: string, expanded: boolean): v
   view.anchor = undefined;
   view.scroll = 0;
   hooks.listingChanged(pageId);
+  upsertTask({
+    id: `search:${requestId}`,
+    source: 'search',
+    icon: 'search',
+    title: t('搜索 “{query}”', { query: trimmed }),
+    sub: t('正在遍历目录'),
+    done: 0,
+    total: 0,
+    unit: 'hits',
+    startedAt: Date.now(),
+    pageId,
+    cancel: () => void ipc.cancelListing(requestId).catch(() => {}),
+  });
   void ipc
-    .search(page.path, trimmed, store.showHidden, searchRules(expanded), requestId)
+    .search(page.path, trimmed, store.showHidden, store.alwaysShowHidden, searchRules(expanded), requestId)
     .catch((err) => {
       const state = view.search;
       if (!state || state.req !== requestId) return;
       state.running = false;
       state.error = toFsError(err, page.path);
+      dropTask(`search:${requestId}`);
       hooks.listingChanged(pageId);
     });
 }
@@ -1550,6 +1599,7 @@ export function applySearchChunk(pageId: string, requestId: string, entries: Ent
   const state = viewOf(pageId).search;
   if (!state || state.req !== requestId) return;
   state.results.push(...entries);
+  patchTask(`search:${requestId}`, { done: state.results.length });
   hooks.listingChanged(pageId);
 }
 
@@ -1566,6 +1616,7 @@ export function applySearchEnd(
   state.skipped = skipped;
   state.skippedCount = skippedCount;
   state.error = error;
+  dropTask(`search:${requestId}`);
   hooks.listingChanged(pageId);
 }
 
@@ -1575,6 +1626,7 @@ export function exitSearch(pageId: string): void {
   const state = view.search;
   if (!state) return;
   if (state.running) void ipc.cancelListing(state.req).catch(() => {});
+  dropTask(`search:${state.req}`);
   view.search = undefined;
   view.sel.clear();
   view.anchor = undefined;
@@ -1612,12 +1664,36 @@ export function cutPaths(): Set<string> {
   return store.clipboard?.mode === 'cut' ? new Set(store.clipboard.paths) : new Set();
 }
 
+let alwaysShowTimer: number | undefined;
+
+/** 隐藏过滤相关的偏好变了：列缓存按旧过滤建的，全部作废，界面上每个目录页重列。 */
+export function reloadListings(): void {
+  if (alwaysShowTimer !== undefined) {
+    window.clearTimeout(alwaysShowTimer);
+    alwaysShowTimer = undefined;
+  }
+  invalidateColumns();
+  for (const pageId of displayedIds(ws())) loadPage(pageId);
+}
+
 export function showHiddenFiles(value: boolean): void {
   if (store.showHidden === value) return;
   store.showHidden = value;
-  invalidateColumns();
-  for (const pageId of displayedIds(ws())) loadPage(pageId);
+  reloadListings();
   scheduleSave();
+}
+
+/** 名单边打边存；停下 250ms 再重列，别每敲一个字都重扫一遍目录。 */
+export function setAlwaysShowHidden(rules: string): void {
+  const next = rules.replace(/\r\n?/g, '\n');
+  if (store.alwaysShowHidden === next) return;
+  store.alwaysShowHidden = next;
+  scheduleSave();
+  if (alwaysShowTimer !== undefined) window.clearTimeout(alwaysShowTimer);
+  alwaysShowTimer = window.setTimeout(() => {
+    alwaysShowTimer = undefined;
+    reloadListings();
+  }, 250);
 }
 
 /** 固定标签关闭复位时清掉目录缓存：重新打开要按固定路径重新列，选择/过滤/滚动也不该跨复位保留。 */

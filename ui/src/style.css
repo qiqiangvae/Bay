@@ -75,6 +75,12 @@ body {
   --danger-soft: rgba(215, 0, 21, 0.12);
   /* 拖文件进侧栏：整栏洗底的那层极浅强调色，以及内发丝边 */
   --drop-wash: rgba(31, 143, 129, 0.09); --drop-rim: rgba(31, 143, 129, 0.42);
+  /* 面板区颜色只留给 Ctrl+Tab 切换器；侧栏标签不再引用这些变量。 */
+  --tint-blue: rgba(10, 108, 255, 0.10); --sel-blue: rgba(10, 108, 255, 0.12); --bar-blue: #0a6cff;
+  --tint-purple: rgba(191, 90, 242, 0.12); --sel-purple: rgba(191, 90, 242, 0.14); --bar-purple: #bf5af2;
+  --tint-orange: rgba(255, 159, 10, 0.14); --sel-orange: rgba(255, 159, 10, 0.17); --bar-orange: #ff9f0a;
+  --tint-green: rgba(48, 209, 88, 0.13); --sel-green: rgba(48, 209, 88, 0.16); --bar-green: #30d158;
+  --tint-pink: rgba(255, 55, 95, 0.11); --sel-pink: rgba(255, 55, 95, 0.13); --bar-pink: #ff375f;
   --seg-on: #fff; --seg-fill: rgba(0, 0, 0, 0.075); --switch-off: rgba(0, 0, 0, 0.14);
   /* 非焦点面板压多深：亮色按用户设的百分比，暗色按 3.6 倍（黑压黑看不出差，实测亮 5.5% ↔ 暗 20%）。
      两个都由 applySizes 从设置写进来；--veil 是它俩在当前明暗下的那一个。 */
@@ -101,6 +107,9 @@ body {
     --match-ink: #ffb056; --accent-ink: #3fb6a8;
     --sel-dim: rgba(255, 255, 255, 0.16); --accent-soft: rgba(63, 182, 168, 0.2); --marq-halo: rgba(255, 255, 255, 0.3);
     --drop-wash: rgba(63, 182, 168, 0.11); --drop-rim: rgba(63, 182, 168, 0.5);
+    --tint-blue: rgba(10, 132, 255, 0.20); --sel-blue: rgba(10, 132, 255, 0.24); --tint-purple: rgba(191, 90, 242, 0.20); --sel-purple: rgba(191, 90, 242, 0.24);
+    --tint-orange: rgba(255, 159, 10, 0.20); --sel-orange: rgba(255, 159, 10, 0.24); --tint-green: rgba(48, 209, 88, 0.18); --sel-green: rgba(48, 209, 88, 0.22);
+    --tint-pink: rgba(255, 55, 95, 0.18); --sel-pink: rgba(255, 55, 95, 0.22);
     --seg-on: rgba(255, 255, 255, 0.22); --seg-fill: rgba(255, 255, 255, 0.12); --switch-off: rgba(255, 255, 255, 0.18);
     --veil: rgba(0, 0, 0, var(--pane-dim-dark));
     /* 暗色下浮层要浮起来，先得比它底下的页面亮一档（页身 #242426，浮层 #2c2c2e）：
@@ -164,6 +173,9 @@ body {
   --sel-dim: rgba(255, 255, 255, 0.16); --accent-soft: rgba(63, 182, 168, 0.2); --marq-halo: rgba(255, 255, 255, 0.3);
   --drop-wash: rgba(63, 182, 168, 0.11); --drop-rim: rgba(63, 182, 168, 0.5);
   --match-ink: #ffb056; --accent-ink: #3fb6a8;
+  --tint-blue: rgba(10, 132, 255, 0.20); --sel-blue: rgba(10, 132, 255, 0.24); --tint-purple: rgba(191, 90, 242, 0.20); --sel-purple: rgba(191, 90, 242, 0.24);
+  --tint-orange: rgba(255, 159, 10, 0.20); --sel-orange: rgba(255, 159, 10, 0.24); --tint-green: rgba(48, 209, 88, 0.18); --sel-green: rgba(48, 209, 88, 0.22);
+  --tint-pink: rgba(255, 55, 95, 0.18); --sel-pink: rgba(255, 55, 95, 0.22);
   --seg-on: rgba(255, 255, 255, 0.22); --seg-fill: rgba(255, 255, 255, 0.12); --switch-off: rgba(255, 255, 255, 0.18);
   --row-alt: rgba(255, 255, 255, 0.045);
   --veil: rgba(0, 0, 0, var(--pane-dim-dark));
@@ -317,10 +329,25 @@ html.pane-dragging, html.pane-dragging * { cursor: grabbing; }
 .dz.bottom { bottom: 5px; left: 5px; right: 5px; height: calc(50% - 8px); }
 .page-item { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: 8px; font-size: 13px; color: var(--text); min-width: 0; position: relative; -webkit-user-select: none; user-select: none; }
 .page-item:hover { background: var(--hover); }
-/* 选中的标签：中性底 + 左缘一条品牌色，不跟面板区分组走 */
-.page-item.focused { background: var(--chip); box-shadow: inset 2.5px 0 0 var(--accent); }
+/* Ctrl+Tab 切换器仍按面板区颜色点：组色变量只给它一份，侧栏标签不再用组色。 */
+.tswrow[data-gc="blue"] { --tint: var(--tint-blue); --sel: var(--sel-blue); --bar: var(--bar-blue); --selstrong: var(--selstrong-blue, var(--sel)); }
+.tswrow[data-gc="purple"] { --tint: var(--tint-purple); --sel: var(--sel-purple); --bar: var(--bar-purple); --selstrong: var(--selstrong-purple, var(--sel)); }
+.tswrow[data-gc="orange"] { --tint: var(--tint-orange); --sel: var(--sel-orange); --bar: var(--bar-orange); --selstrong: var(--selstrong-orange, var(--sel)); }
+.tswrow[data-gc="green"] { --tint: var(--tint-green); --sel: var(--sel-green); --bar: var(--bar-green); --selstrong: var(--selstrong-green, var(--sel)); }
+.tswrow[data-gc="pink"] { --tint: var(--tint-pink); --sel: var(--sel-pink); --bar: var(--bar-pink); --selstrong: var(--selstrong-pink, var(--sel)); }
+/* 选中底不画在行上：侧栏每次重绘整块换 innerHTML，行节点活不过一次重绘，过渡挂不住。
+   整块选中底由 #sbnav 里的 .sel-flow 那一层画（换行时从旧行滑到新行，见 sidebar.ts 的
+   renderSidebar），行本身只留图标色。拖动幽灵与窄轨浮层里没有这一层，选中态退回画在行上兜底。 */
+.sel-flow { position: absolute; left: 0; top: 0; width: 0; height: 0; border-radius: 8px; pointer-events: none; z-index: 0;
+  background: var(--chip);
+  box-shadow: inset 2.5px 0 0 var(--accent);
+  transition: transform var(--d2) var(--ease), height var(--d2) var(--ease), background-color var(--d1) var(--ease); }
+body.tab-dragging .sel-flow { opacity: 0; }
+.tab-ghost .page-item.focused,
+.sb-peek-scroll .page-item.focused { background: var(--chip); box-shadow: inset 2.5px 0 0 var(--accent); }
+/* 选中行的图标跟着强调色走 */
 .page-item.focused .g { color: var(--accent); }
-/* 关闭的固定标签：独享一块，淡显 */
+/* 关闭的固定标签：留在组内一行，淡显 */
 .page-item.is-closed { opacity: 0.55; }
 .page-item.is-closed:hover { opacity: 0.8; }
 .page-item .nm { flex: 1; min-width: 0; display: flex; align-items: center; gap: 3px; overflow: hidden; }
@@ -581,45 +608,92 @@ html.pane-dragging, html.pane-dragging * { cursor: grabbing; }
 .tbsearch kbd { flex: none; font: inherit; font-size: 11px; padding: 0 5px; border-radius: 4px; border: 0.5px solid var(--line); color: var(--dim); }
 
 /* ---------- 窄窗逐级让位 ----------
-   工具栏自己当容器：量的是「这一条里真正能给按钮的宽度」——展开态跟着侧栏宽度变，
-   收起态还要让开交通灯的 78px，两种形态用同一组阈值就都对得上（不再需要按形态写两套数）。
-   阈值按实测宽度定，每档留余量；增删按钮或改搜索宽度要重新量。打开 Agent 进右端后
-   每一档都多占 52px（32 的键 + 胶囊内边距 8 + 组间 12）；便签又进了那同一枚胶囊，
-   再多占 34px（32 的键 + 组内 2px 缝），整条阶梯已按这两笔固定开销顺延 86px。
-   顺序按「在小窗口里还剩多少意义 / 在别处多容易找到」：分栏 → 搬运 → 打开 → 显示组瘦身 → 视图分段 → 文件。
-   显示组的排序 / 隐藏文件 / 简介、以及视图分段，在面板菜单与快捷键里都有；文件组（新建 / 改名 / 删除）
-   撑到最后，它是 720 最小窗宽下最还会直接点的那一组。 */
+   工具栏可编辑之后按钮集不再固定，写死的阈值必然对不上，改由 panes.ts 的 collapseToolbar() 运行时量宽：
+   按每项的 data-retire 从低到高收起，组里一项不剩时胶囊也收掉；右端便签 / Agent / 搜索与展开键永不退。
+   .wtoolbar 仍是 container，只给上面那档「内容区窄时收紧密度」用。 */
 .wtoolbar { container-type: inline-size; }
-@container (max-width: 1076px) { .tg[data-g="split"] { display: none; } }
-@container (max-width: 1006px) { .tg[data-g="move"] { display: none; } }
-@container (max-width: 926px) { .tg[data-g="open"] { display: none; } }
-@container (max-width: 806px) {
-  .wtoolbar [data-wact="sort"], .wtoolbar [data-wact="hidden"], .wtoolbar [data-wact="inspector"] { display: none; }
+
+/* ---------- 工具栏编辑浮层 ----------
+   贴在工具栏下方：上面是与工具栏同形的预览（图标直接拖），下面是已收起托盘。
+   预览只放可编辑的面板工具，不含窗口级入口；窄窗时真实工具栏会自动收起一部分，预览始终显示全部启用项。 */
+.tbedit {
+  position: absolute; z-index: 20; top: calc(var(--band-h) + 8px); left: 12px;
+  width: min(860px, calc(100% - 24px));
+  max-height: calc(100% - var(--band-h) - var(--status-h) - 22px);
+  display: flex; flex-direction: column;
+  background: var(--float); color: var(--text);
+  border: 0.5px solid var(--rim); border-radius: 12px;
+  box-shadow: var(--sh-sheet), var(--lit); overflow: hidden;
 }
-/* 视图分段也收掉（显示方式在面板菜单里）：显示组只剩刷新 */
-@container (max-width: 706px) {
-  .tg[data-g="view"] .seg.inbar { display: none; }
-}
-/* 编辑页整条只有七枚图标键，跟目录页不在一个量级，所以自己一档：
-   紧凑档（容器 ≤734，键收到 30、组内收缝）下全摆开要 584 的内容宽，去掉大纲·演示要 522——按实测值各留 4px 余量。 */
-@container (max-width: 622px) { .wtoolbar .wt[data-g="ed-extra"] { display: none; } }
-@container (max-width: 560px) { .wtoolbar .wt[data-g="ed-format"] { display: none; } }
-@container (max-width: 606px) {
-  /* 再窄就不要身份名了：文件名 / 页名在面板头与状态区仍然读得到。 */
-  .wtoolbar .tb-ctx { display: none; }
-}
-@container (max-width: 566px) { .tg[data-g="file"] { display: none; } }
-/* 收起态工具栏多一枚展开按钮（32 + 组间 12 = 44），同一档要让位就得再提前 44px，
-   否则最靠右的搜索先被顶出带子。两条阶梯都按工具栏自己的内容宽度量，不是按窗口宽度。 */
-@container (max-width: 1120px) { .win.rail .tg[data-g="split"] { display: none; } }
-@container (max-width: 1050px) { .win.rail .tg[data-g="move"] { display: none; } }
-@container (max-width: 970px) { .win.rail .tg[data-g="open"] { display: none; } }
-@container (max-width: 850px) { .win.rail [data-wact="sort"], .win.rail [data-wact="hidden"], .win.rail [data-wact="inspector"] { display: none; } }
-@container (max-width: 750px) { .win.rail .tg[data-g="view"] .seg.inbar { display: none; } }
-@container (max-width: 610px) { .win.rail .tg[data-g="file"] { display: none; } }
-/* 编辑页那两枚在收起态同样顺延 44。 */
-@container (max-width: 666px) { .win.rail .wt[data-g="ed-extra"] { display: none; } }
-@container (max-width: 604px) { .win.rail .wt[data-g="ed-format"] { display: none; } }
+.tbedit[hidden] { display: none; }
+.tb-ebar { flex: none; display: flex; align-items: center; gap: 8px; height: 42px; padding: 0 10px 0 14px; border-bottom: 0.5px solid var(--line); }
+.tb-etitle { font-size: 13px; font-weight: 600; }
+.tb-esub { font-size: 11px; color: var(--dim); }
+.tb-ebar .spacer { flex: 1; }
+.tb-ebtn { height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 12px; cursor: default; }
+.tb-ebtn:hover { background: var(--hover); }
+.tb-ebtn.primary { background: var(--accent); color: #fff; }
+.tb-ebtn.primary:hover { background: var(--accent); opacity: 0.9; }
+.tb-etabs { flex: none; display: flex; gap: 2px; padding: 8px 10px 0; }
+.tb-etab { height: 26px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; color: var(--dim); font: inherit; font-size: 12px; cursor: default; }
+.tb-etab:hover { background: var(--hover); color: var(--text); }
+.tb-etab.on { background: var(--chip); color: var(--text); font-weight: 600; }
+
+.tb-epvwrap { flex: none; padding: 10px 14px 0; }
+.tb-epvlabel { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 11px; color: var(--dim); }
+.tb-epvlabel b { color: var(--text); font-weight: 600; }
+.tb-epvlabel .hint { margin-left: auto; opacity: 0.8; }
+.tb-epv { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 8px 10px; min-height: 52px; background: var(--bg-head); border: 0.5px solid var(--line); border-radius: 10px; }
+.tb-epvrow + .tb-epvrow { margin-top: 8px; }
+.tb-pvpage { margin: 0 0 5px 2px; font-size: 10.5px; color: var(--dim); }
+.tb-pvg { flex: none; cursor: grab; }
+.tb-pvg:active { cursor: grabbing; }
+.tb-pvg:hover { box-shadow: inset 0 0 0 0.5px var(--rim); }
+/* 组身左侧的握把：拖它换整组顺序；图标本身留给组内换位 */
+.tb-pgrip { flex: none; align-self: stretch; width: 9px; display: grid; place-items: center; color: var(--dim); cursor: grab; }
+.tb-pgrip .g { width: 9px; height: 14px; fill: currentColor; stroke: none; opacity: 0.5; }
+.tb-pvg:hover .tb-pgrip .g { opacity: 0.85; }
+.tb-pvitem { display: inline-flex; flex: none; border-radius: 999px; cursor: grab; }
+.tb-pvitem:active { cursor: grabbing; }
+/* 图标上的指针事件交给外层包装：拖拽起点就是这一项，内层的按钮不抢事件 */
+.tb-pvitem > * { pointer-events: none; }
+.tb-epv .wt { width: 30px; height: 32px; }
+.tb-epv .wt .g { width: 20px; height: 20px; }
+.tb-epv .wt.chev { width: auto; padding: 0 5px; }
+.tb-epv .wt.chev .g:last-child { width: 11px; height: 11px; }
+.tb-epv .seg.inbar { padding: 1px; }
+.tb-epv .seg.inbar button { width: 27px; height: 24px; }
+.tb-epv .seg.inbar .g { width: 18px; height: 18px; }
+.tb-pvnothing { padding: 4px 2px; color: var(--dim); font-size: 11.5px; }
+.tb-pvitem.tb-dragging, .tb-pvg.tb-dragging, .tb-chip.tb-dragging { opacity: 0.35; }
+/* 指针拖动时跟着指针走的那一枚：浮在最上面，自己不接命中 */
+.tb-dragghost { position: fixed; z-index: 200; pointer-events: none; transform: translate(-50%, -50%); opacity: 0.92; filter: drop-shadow(0 8px 18px rgba(0, 0, 0, 0.25)); }
+.tb-pvitem.tb-drop-before { box-shadow: inset 2px 0 0 var(--accent); border-radius: 8px; }
+.tb-pvitem.tb-drop-after { box-shadow: inset -2px 0 0 var(--accent); border-radius: 8px; }
+.tb-pvg.tb-drop-before { box-shadow: inset 3px 0 0 var(--accent); }
+.tb-pvg.tb-drop-after { box-shadow: inset -3px 0 0 var(--accent); }
+.tb-pvg.tb-drop-end, .tb-epv.tb-drop-end { box-shadow: inset 0 0 0 1.5px var(--accent); }
+
+.tb-etray { flex: 1; min-height: 0; display: flex; flex-direction: column; margin-top: 10px; border-top: 0.5px solid var(--line); }
+.tb-etray-head { flex: none; display: flex; align-items: baseline; gap: 10px; padding: 9px 14px 0; }
+.tb-etray-head b { color: var(--text); font-size: 11.5px; font-weight: 600; }
+.tb-etray-hint { color: var(--dim); font-size: 10.5px; }
+.tb-etdrop { flex: none; margin: 8px 14px 0; height: 30px; display: grid; place-items: center; border: 1px dashed var(--line); border-radius: 7px; color: var(--dim); font-size: 11px; }
+.tb-etdrop.tb-hot { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.tb-etray-body { flex: 1; min-height: 0; overflow: auto; padding: 8px 14px 12px; }
+.tb-tray-empty { padding: 10px 2px; color: var(--dim); font-size: 11.5px; }
+.tb-eg { display: flex; align-items: flex-start; gap: 10px; padding: 4px 0; }
+.tb-egl { flex: none; min-width: 42px; padding-top: 5px; font-size: 11px; color: var(--dim); }
+.tb-egc { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.tb-chip { display: inline-flex; align-items: center; gap: 6px; min-height: 26px; padding: 0 7px 0 8px; border: 0.5px solid var(--line); border-radius: 7px; background: transparent; color: var(--dim); font: inherit; font-size: 11.5px; cursor: grab; }
+.tb-chip:hover { color: var(--text); border-color: var(--rim); }
+.tb-chip.tb-ghost { border-style: dashed; }
+.tb-chip .g { width: 14px; height: 14px; flex: none; opacity: 0.55; }
+.tb-chip .cl { white-space: nowrap; }
+.tb-cadd { color: var(--accent); font-size: 12px; line-height: 1; }
+/* 空态：用户把这一页的工具全收起时，工具栏中间留一枚可点的入口 */
+.tb-empty { height: 30px; padding: 0 10px; border: 1px dashed var(--line); border-radius: 999px; background: transparent; color: var(--dim); font: inherit; font-size: 11.5px; cursor: default; }
+.tb-empty:hover { color: var(--text); border-color: var(--rim); }
 /* 面板区铺满：面板不再是浮在 chrome 上的圆角卡片，顶边直接顶到工具栏下沿、左右贴到侧栏与窗口边缘，
    四角由窗口自身的圆角去裁。分栏之间那条 6px 的缝就是拖拽手柄（.grip），露的是 .panes 的底色。 */
 .panes { flex: 1; min-height: 0; display: flex; padding: 0; background: var(--bg); }
@@ -666,6 +740,11 @@ html.pane-dragging, html.pane-dragging * { cursor: grabbing; }
    类由 panes.ts 只在新建后的第一次重画挂上，普通重绘不重播。 */
 @keyframes paneOpen { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
 .pane.enter { animation: paneOpen var(--d3) var(--ease); transform-origin: 100% 100%; }
+/* 撑满 / 恢复：目标那一路的格子补到满、邻居收到 0 并淡出，反过来就是恢复。
+   `.zoom` 只由 panes.ts 在动效那一小段挂上，平时拖分割条、普通重绘都不跟着变慢。 */
+.panes.zoom .cell { transition: flex-grow 220ms var(--ease); }
+.panes.zoom .pane { transition: opacity 220ms var(--ease); }
+.panes.zoom .grip { transition: opacity 220ms var(--ease); }
 /* 两块面板之间不留缝，拖拽手柄也不占位：它是一条视觉 0 宽、左右各让出 4px 命中区的暗缝。
    平时画一条 1px 的发丝线（和表头、路径栏用同一档 --line）——面板铺满又彼此贴合，
    不给线的话三块并排读起来是一整块；悬停 / 拖动时换成 2px 强调色。 */
@@ -1273,11 +1352,22 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .status .identity { display: flex; align-items: center; gap: 5px; color: var(--text); opacity: 0.8; font-weight: 500; }
 .status .identity .g { width: 12px; height: 12px; color: var(--dim); }
 .status .right { margin-left: auto; display: flex; align-items: center; gap: 10px; }
-.status .op { display: flex; align-items: center; gap: 6px; color: var(--text); }
+.status .op { display: flex; align-items: center; gap: 6px; color: var(--text); min-width: 0; }
+/* 槽位主体：能跳过去时悬停给底，跳不了就只当读数。 */
+.status .opmain { display: flex; align-items: center; gap: 6px; min-width: 0; padding: 1px 4px; margin: -1px -4px; border-radius: 4px; cursor: default; }
+.status .opmain:not(.still):hover { background: var(--hover); }
+.status .optx { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 190px; }
+.status .opnum { font-size: 10.5px; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.status .op .g { width: 13px; height: 13px; color: var(--dim); }
 .status .opbar { width: 90px; height: 4px; border-radius: 2px; background: var(--chip); overflow: hidden; }
 .status .opbar i { display: block; height: 100%; background: var(--accent); }
 /* 压缩没有总数：条子只表示「在跑」，一直涨的「已写入」才表示「没卡死」。 */
 .status .opbar.indet i { width: 34%; animation: op-slide 1.15s ease-in-out infinite; }
+/* 展开按钮：⌃ + 任务数，做成小胶囊；只有两条以上才出现。 */
+.status .opmore { height: 16px; flex: none; padding: 0 4px; display: inline-flex; align-items: center; gap: 1px; border: 0; border-radius: 4px; background: var(--chip); color: var(--dim); cursor: default; }
+.status .opmore:hover, .status .opmore.on { background: var(--hover); color: var(--text); }
+.status .opmore .g { width: 11px; height: 11px; }
+.status .opmore b { font: 600 9.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: inherit; }
 @keyframes op-slide { from { transform: translateX(-110%); } to { transform: translateX(310%); } }
 @media (prefers-reduced-motion: reduce) { .spin, .status .opbar.indet i { animation: none; } .status .opbar.indet i { width: 100%; opacity: 0.45; } }
 /* 浮层的入场位移 / 缩放与出场收势在减弱动态时全部去掉，只剩极短的一次淡入淡出。 */
@@ -1285,6 +1375,34 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
   .overlay, .palette, .pal, .card, .menu, .keypop, .drawer, .toast, .rtip, .fontpop { animation: none !important; }
   .overlay, .palette, .pal, .card, .menu, .keypop, .drawer, .toast, .rtip, .slash { transition-duration: 1ms !important; }
 }
+
+/* 状态栏上方的任务浮层：列出全部运行中的任务，向上弹、右端对齐。 */
+.tasks { position: absolute; right: 8px; bottom: 22px; width: 368px; max-height: calc(100% - 90px); background: var(--float); border: 0.5px solid var(--rim); border-radius: 10px; box-shadow: var(--sh-pop); padding: 5px; z-index: 40; animation: taskpop-in 0.13s ease-out; }
+.tasks[hidden] { display: none; }
+/* 收起上下栏时状态栏没了，浮层也没有可锚的地方：一起收。 */
+.win.nochrome .tasks { display: none; }
+@keyframes taskpop-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .tasks { animation: none; } }
+.tasks::after { content: ''; position: absolute; right: 11px; bottom: -5px; width: 9px; height: 9px; background: var(--float); border-right: 0.5px solid var(--rim); border-bottom: 0.5px solid var(--rim); transform: rotate(45deg); border-bottom-right-radius: 2px; }
+.tasks .thead { display: flex; align-items: center; gap: 6px; padding: 5px 8px 6px; font-size: 10.5px; color: var(--dim); }
+.tasks .thead .tcount { margin-left: auto; font-variant-numeric: tabular-nums; }
+.tasks .tlist { max-height: 300px; overflow: auto; }
+.tasks .task { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto 18px; grid-template-areas: 'icon meta num x' 'icon bar bar bar'; gap: 3px 8px; padding: 7px 8px; border-radius: 7px; cursor: default; min-width: 0; }
+.tasks .task:hover { background: var(--hover); }
+.tasks .ticon { grid-area: icon; color: var(--dim); padding-top: 1px; }
+.tasks .ticon .g { width: 15px; height: 15px; }
+.tasks .tmeta { grid-area: meta; min-width: 0; }
+.tasks .t1 { font-size: 12px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tasks .t2 { font-size: 10.5px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+.tasks .tnum { grid-area: num; font-size: 10.5px; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; padding-top: 1px; }
+.tasks .tx { grid-area: x; width: 18px; height: 18px; border: 0; border-radius: 4px; background: transparent; color: var(--dim); font-size: 13px; line-height: 1; display: grid; place-items: center; cursor: default; }
+.tasks .tx:hover { background: var(--danger-soft); color: var(--danger); }
+.tasks .tx-space { grid-area: x; }
+.tasks .tbar { grid-area: bar; height: 4px; border-radius: 2px; background: var(--chip); overflow: hidden; margin-top: 3px; }
+.tasks .tbar i { display: block; height: 100%; background: var(--accent); border-radius: 2px; }
+.tasks .tbar.indet i { width: 34%; animation: op-slide 1.15s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .tasks .tbar.indet i { animation: none; width: 100%; opacity: 0.45; } }
+
 .status .opcancel { border: 0; background: transparent; color: var(--dim); font-size: 11px; padding: 0 2px; cursor: default; }
 .status .opcancel:hover { color: var(--text); }
 /* 收起上下栏：两栏一起让位，面板区吃满窗口 */
@@ -1606,7 +1724,10 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
    入场不带 fill-mode：带了动画结束后仍在生效，出场那一下的 transition 就转不动。
    方向靠 --ox / --oy：原点是光标落在这张菜单里的位置（menus.ts 写），贴着窗口上缘就从上边长、
    贴着下缘翻上去就从下边长、子菜单往左翻就从右缘长——不再一律「从上方掉下来」。 */
-.menu { position: absolute; pointer-events: auto; min-width: 206px; max-width: 340px; max-height: calc(100vh - 12px); overflow: auto; padding: 4px; border-radius: 8px; background: var(--float); box-shadow: var(--sh-pop), 0 0 0 0.5px var(--rim), var(--lit); animation: menuIn var(--d2) var(--ease); transform-origin: var(--ox, 50%) var(--oy, 0); }
+.menu { position: absolute; pointer-events: auto; min-width: 206px; max-width: 340px; max-height: calc(100vh - 12px); display: flex; flex-direction: column; overflow: hidden; padding: 4px; border-radius: 8px; background: var(--float); box-shadow: var(--sh-pop), 0 0 0 0.5px var(--rim), var(--lit); animation: menuIn var(--d2) var(--ease); transform-origin: var(--ox, 50%) var(--oy, 0); }
+/* 菜单自己不再是滚动容器：面、边料、镜面都画在外层，只有条目滚动。
+   否则长菜单一滚，伪元素/背景跟着条目走，边料从上沿消失。 */
+.menu-scroll { min-height: 0; overflow: auto; }
 /* 收盘：先收起焦点与层级（menus.ts 立刻把 levels 清空），这一层只负责收 110ms 再拆 DOM。 */
 .menu.closing { animation: none; opacity: 0; transform: scale(0.97); transition: opacity var(--d1) var(--ease), transform var(--d1) var(--ease); pointer-events: none; }
 @keyframes menuIn { from { opacity: 0; transform: scale(0.965); } }
@@ -1834,6 +1955,34 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   --glass-blur-lg: blur(42px) saturate(180%);
   --head-line: rgba(0, 0, 0, 0.14);
   --pane-line: rgba(0, 0, 0, 0.16);
+  /* 选中标签的组色玻璃面：比 --sel 再浓一档，压在白玻璃面下仍读得出组色。
+     只给玻璃皮肤用，其它皮肤没有这几个令牌，--selstrong 回落到 --sel。 */
+  --selstrong-blue: rgba(10, 108, 255, 0.22);
+  --selstrong-purple: rgba(191, 90, 242, 0.24);
+  --selstrong-orange: rgba(255, 159, 10, 0.24);
+  --selstrong-green: rgba(48, 209, 88, 0.22);
+  --selstrong-pink: rgba(255, 55, 95, 0.20);
+  /* 材质三件套（浮层与工具栏组身共用，见 ADR-0004）：纯色面 + 均匀的边在任何介质上都读成塑料，
+     玻璃的光影全在「面 / 边 / 镜面」这三处，缺一样就退回磨砂片。
+     面是顶亮底透的明度渐变，边是一圈内收的边料（左上百、右下薄、外圈 1px 收形），
+     镜面是一道 286° 的斜光，压在渐变上、按钮下。 */
+  --glass-face: linear-gradient(to bottom, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.06) 52%, rgba(255, 255, 255, 0));
+  --glass-edge: inset 1px 1px 0 0 rgba(255, 255, 255, 0.9), inset -1px -1px 0 0 rgba(255, 255, 255, 0.42), inset 0 0 0 1px rgba(128, 138, 152, 0.12);
+  /* 当前明暗下该用的边料与顶缘高光：元素阴影规则只写 var(--glass-edge-cur) / var(--glass-top)，
+     不用为每条规则再补一遍 dark 变体。 */
+  --glass-edge-cur: var(--glass-edge);
+  --glass-top: inset 0 0.5px 0 rgba(255, 255, 255, 0.95);
+  /* 镜面透明度折进色值（原来的 .72 × .75 / .2 × .75）：这样镜面能直接放进 background-image，
+     和面同一层画，不会盖住内容，也不会随滚动容器里的条目一起滚走。 */
+  --glass-sheen: linear-gradient(286deg, rgba(255, 255, 255, 0.54) 0%, rgba(255, 255, 255, 0.15) 16%, rgba(255, 255, 255, 0) 34%);
+  --glass-sheen-dim: linear-gradient(286deg, rgba(255, 255, 255, 0.27) 0%, rgba(255, 255, 255, 0.075) 16%, rgba(255, 255, 255, 0) 34%);
+  /* 组身比浮层多一道左上角的小光斑，单独一组；失焦时换成 dim。 */
+  --glass-sheen-tg:
+    linear-gradient(286deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.28) 16%, rgba(255, 255, 255, 0) 34%),
+    radial-gradient(42px 20px at 14% 4%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 70%);
+  --glass-sheen-tg-dim:
+    linear-gradient(286deg, rgba(255, 255, 255, 0.48) 0%, rgba(255, 255, 255, 0.14) 16%, rgba(255, 255, 255, 0) 34%),
+    radial-gradient(42px 20px at 14% 4%, rgba(255, 255, 255, 0.48), rgba(255, 255, 255, 0) 70%);
 }
 :root[data-skin="glass"][data-theme="dark"] {
   /* 亮壁纸下这两档原来差 1.85 倍：chrome 被透成中灰（实测 128），面板又叠一层深色掉到 69。
@@ -1845,6 +1994,24 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   --glass-lift: rgba(58, 58, 64, 0.92);
   --head-line: rgba(255, 255, 255, 0.16);
   --pane-line: rgba(255, 255, 255, 0.18);
+  --selstrong-blue: rgba(10, 132, 255, 0.28);
+  --selstrong-purple: rgba(191, 90, 242, 0.30);
+  --selstrong-orange: rgba(255, 159, 10, 0.28);
+  --selstrong-green: rgba(48, 209, 88, 0.26);
+  --selstrong-pink: rgba(255, 55, 95, 0.26);
+  /* 暗底上的亮边在四周围一圈会读成发光的框，所以不追「左上亮 / 右下暗」，退回均匀的薄边 + 一道内暗边给厚度。 */
+  --glass-face: linear-gradient(to bottom, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.03) 52%, rgba(255, 255, 255, 0));
+  --glass-edge-dark: inset 0 0 0 1px rgba(255, 255, 255, 0.2), inset 0 -1px 0 0 rgba(0, 0, 0, 0.3);
+  --glass-edge-cur: var(--glass-edge-dark);
+  --glass-top: inset 0 0.5px 0 rgba(255, 255, 255, 0.22);
+  --glass-sheen: linear-gradient(286deg, rgba(255, 255, 255, 0.19) 0%, rgba(255, 255, 255, 0.06) 16%, rgba(255, 255, 255, 0) 34%);
+  --glass-sheen-dim: linear-gradient(286deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.03) 16%, rgba(255, 255, 255, 0) 34%);
+  --glass-sheen-tg:
+    linear-gradient(286deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.1) 16%, rgba(255, 255, 255, 0) 34%),
+    radial-gradient(42px 20px at 14% 4%, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 70%);
+  --glass-sheen-tg-dim:
+    linear-gradient(286deg, rgba(255, 255, 255, 0.17) 0%, rgba(255, 255, 255, 0.05) 16%, rgba(255, 255, 255, 0) 34%),
+    radial-gradient(42px 20px at 14% 4%, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0) 70%);
 }
 /* Clear：更透，壁纸颜色会透进文件列表；可读性余量只剩这一档 */
 /* Clear 的 chrome 不跟着 Regular 一起降：这一档的余量本来就只剩「面板合成 70%」，
@@ -1878,87 +2045,212 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   --glass-well: #2c2c2e;
   --glass-lift: #38383e;
 }
+/* 窗口失焦：原生材质会退成非激活态，CSS 这层也跟着把镜面收一档；
+   只动镜面，不动面与边——收太多会让浮层读成另一套材质。 */
+:root[data-skin="glass"][data-inactive] {
+  --glass-sheen: var(--glass-sheen-dim);
+  --glass-sheen-tg: var(--glass-sheen-tg-dim);
+}
+/* 增强对比度（系统设置 → 辅助功能 → 显示 → 提高对比度）：原生材质会变实，
+   CSS 这层把面与边一起提浓，但不退成「减少透明度」那种实色——玻璃要留着。
+   Safari / WKWebView 认 prefers-contrast，不需要再从 Rust 侧下发一份。 */
+@media (prefers-contrast: more) {
+  :root[data-skin="glass"]:not([data-reduce-transparency]) {
+    --glass-pane: rgba(255, 255, 255, 0.42);
+    --glass-chrome: rgba(255, 255, 255, 0.86);
+    --glass-well: rgba(255, 255, 255, 0.68);
+    --glass-edge: inset 1px 1px 0 0 rgba(255, 255, 255, 1), inset -1px -1px 0 0 rgba(255, 255, 255, 0.6), inset 0 0 0 1px rgba(128, 138, 152, 0.3);
+  }
+  :root[data-skin="glass"][data-theme="dark"]:not([data-reduce-transparency]) {
+    --glass-pane: rgba(30, 30, 35, 0.46);
+    --glass-chrome: rgba(38, 38, 44, 0.84);
+    --glass-well: rgba(255, 255, 255, 0.12);
+    --glass-edge-dark: inset 0 0 0 1px rgba(255, 255, 255, 0.34), inset 0 -1px 0 0 rgba(0, 0, 0, 0.45);
+  }
+  :root[data-skin="glass"][data-glass="clear"]:not([data-reduce-transparency]) {
+    --glass-pane: rgba(255, 255, 255, 0.36);
+    --glass-chrome: rgba(255, 255, 255, 0.78);
+  }
+  :root[data-skin="glass"][data-glass="clear"][data-theme="dark"]:not([data-reduce-transparency]) {
+    --glass-pane: rgba(30, 30, 35, 0.38);
+    --glass-chrome: rgba(38, 38, 44, 0.8);
+  }
+}
 :root[data-skin="glass"] { --band-h: 52px; }
 :root[data-skin="glass"] .win { border-radius: 16px; background: transparent; }
 :root[data-skin="glass"] .sidebar {
   background: var(--glass-chrome);
-  backdrop-filter: var(--glass-blur-lg);
-  -webkit-backdrop-filter: var(--glass-blur-lg);
 }
-:root[data-skin="glass"] .main { background: transparent; }
-:root[data-skin="glass"] .wtoolbar {
-  background: var(--glass-chrome);
-  backdrop-filter: var(--glass-blur-lg);
-  -webkit-backdrop-filter: var(--glass-blur-lg);
-}
-/* 组身是胶囊（圆角=半高）。玻璃里的组身不是「描一圈框的空格子」，而是压在 chrome 上的一片玻璃：
-   一层明度渐变的面（顶亮底透，亮 62% → 22% 白 / 暗 15% → 3% 白）、一圈内收的边料给出厚度、
-   一道从左上传到中右的镜面反光，外面再加近影与落影让它浮起来。纯色面 + 均匀的边在任何材质上都读成塑料；
-   玻璃的光影全在这三处，其中渐变与镜面各是一样独立的东西，缺一样就退回「磨砂片」。
-   口径仍来自系统自带的工具控件：按钮常态就有一层可与背景分辨的面，边是「可点控件自己的边」，
-   不是 ADR-0004 里禁掉的区域分界高光。悬停 / 按下的方向见下一条。 */
-:root[data-skin="glass"] .tg {
-  position: relative;
-  isolation: isolate;
-  border-radius: 999px;
-  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.3) 52%, rgba(255, 255, 255, 0.22));
+/* 窗内这几块大面积区域不再自己叠 backdrop-filter：原生窗口材质（Liquid Glass，旧系统走 NSVisualEffectView）
+   已经把桌面糊过一遍，CSS 这层再 blur 一遍对观感几乎没有贡献（同一壁纸下开关对比只差一点），
+   却要按侧栏 / 工具栏 / 状态栏 / 每块面板各付一块整窗大小的离屏缓冲。面板层只留半透明填充，
+   模糊交给窗口材质；真正需要挡内容的浮层（吸顶条、大纲、菜单、侧栏浮层卡、工具箱）仍各自带模糊。 */
+/* 选中底：一片组色玻璃，面 / 边料 / 镜面沿用工具栏组身。
+   组色由 --selstrong 垫在玻璃面下（比 --sel 浓一档）；左侧 2.5px 色条保留，
+   选中不单靠颜色，Clear 与彩色壁纸下还有第二重信号。
+   不叠 backdrop-filter：这是一片画在侧栏表面上的选中底，不需要再磨一层。
+   画在 .sel-flow 那层上（见前文）；拖动幽灵与窄轨浮层没有这层，同一套料退回画在行上。 */
+:root[data-skin="glass"] .sel-flow[data-gc],
+:root[data-skin="glass"] .tab-ghost .page-item.focused[data-gc],
+:root[data-skin="glass"] .sb-peek-scroll .page-item.focused[data-gc] {
+  background-color: var(--selstrong);
+  background-image:
+    linear-gradient(286deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.28) 12%, rgba(255, 255, 255, 0) 30%),
+    radial-gradient(64px 28px at 12% 4%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 70%),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.3) 52%, rgba(255, 255, 255, 0.22));
   box-shadow:
+    inset 1px 1px 0 0 rgba(255, 255, 255, 0.95),
+    inset -1px -1px 0 0 rgba(255, 255, 255, 0.45),
+    inset 0 0 0 0.5px var(--bar, var(--accent)),
+    inset 2.5px 0 0 var(--bar, var(--accent)),
     0 0 0 0.5px rgba(0, 0, 0, 0.12),
     0 1px 2px -1px rgba(0, 0, 0, 0.14),
     0 3px 8px -4px rgba(0, 0, 0, 0.22);
 }
-/* 边料：左上亮、右下薄，一圈内侧暗边收形；镜面是一条 286° 的斜光，盖在渐变上、按钮下。
-   两个伪元素都不吃点击；inset 阴影跟着 border-radius 走，胶囊形状自然就是对的。 */
-:root[data-skin="glass"] .tg::before,
-:root[data-skin="glass"] .tg::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  z-index: 0;
-}
-:root[data-skin="glass"] .tg::before {
+:root[data-skin="glass"][data-theme="dark"] .sel-flow[data-gc],
+:root[data-skin="glass"][data-theme="dark"] .tab-ghost .page-item.focused[data-gc],
+:root[data-skin="glass"][data-theme="dark"] .sb-peek-scroll .page-item.focused[data-gc] {
+  background-image:
+    linear-gradient(286deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.1) 12%, rgba(255, 255, 255, 0) 30%),
+    radial-gradient(64px 28px at 12% 4%, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 70%),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.055) 52%, rgba(255, 255, 255, 0.03));
   box-shadow:
-    inset 1px 1px 0 0 rgba(255, 255, 255, 0.95),
-    inset -1px -1px 0 0 rgba(255, 255, 255, 0.45),
-    inset 0 0 0 1px rgba(128, 138, 152, 0.12);
-}
-:root[data-skin="glass"] .tg::after {
-  background:
-    linear-gradient(286deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.28) 16%, rgba(255, 255, 255, 0) 34%),
-    radial-gradient(42px 20px at 14% 4%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 70%);
-  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.95);
-}
-:root[data-skin="glass"][data-theme="dark"] .tg {
-  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.055) 52%, rgba(255, 255, 255, 0.03));
-  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+    inset 0 0 0 1.5px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 0.5px var(--bar, var(--accent)),
+    inset 2.5px 0 0 var(--bar, var(--accent)),
     0 0 0 0.5px rgba(0, 0, 0, 0.5),
     0 1px 2px rgba(0, 0, 0, 0.3),
     0 4px 10px -5px rgba(0, 0, 0, 0.45);
 }
-/* 暗色不追「左上亮 / 右下暗」：暗底上的亮边在四周围一圈会读成发光的框，这里退回均匀的薄边。 */
-:root[data-skin="glass"][data-theme="dark"] .tg::before {
+:root[data-skin="glass"][data-theme="dark"] .page-item.focused[data-gc]:not(.drop-hot) .g { color: #fff; }
+/* 窄轨：选中块保持整块组色 + 白图标（32px 里半透明色压不住白图标），
+   在组色上盖一层玻璃：镜面 + 顶缘边料 + 近影。组色语义与展开态一致。 */
+:root[data-skin="glass"] .win.rail .rtile.focused[data-gc] {
+  color: #fff;
+  background-color: var(--bar, var(--accent));
+  background-image:
+    linear-gradient(286deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.12) 12%, rgba(255, 255, 255, 0) 30%),
+    radial-gradient(38px 20px at 14% 4%, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 70%),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.02) 52%, rgba(0, 0, 0, 0.05));
+  box-shadow:
+    inset 1px 1px 0 0 rgba(255, 255, 255, 0.95),
+    inset -1px -1px 0 0 rgba(255, 255, 255, 0.45),
+    inset 0 0 0 0.5px var(--bar, var(--accent)),
+    0 0 0 0.5px rgba(0, 0, 0, 0.12),
+    0 1px 2px -1px rgba(0, 0, 0, 0.14),
+    0 3px 8px -4px rgba(0, 0, 0, 0.22);
+}
+:root[data-skin="glass"][data-theme="dark"] .win.rail .rtile.focused[data-gc] {
+  background-image:
+    linear-gradient(286deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.1) 12%, rgba(255, 255, 255, 0) 30%),
+    radial-gradient(38px 20px at 14% 4%, rgba(255, 255, 255, 0.25), rgba(255, 255, 255, 0) 70%),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.02) 52%, rgba(0, 0, 0, 0.12));
   box-shadow:
     inset 0 0 0 1px rgba(255, 255, 255, 0.16),
-    inset 0 0 0 1.5px rgba(0, 0, 0, 0.25);
+    inset 0 0 0 1.5px rgba(0, 0, 0, 0.25),
+    inset 0 0 0 0.5px var(--bar, var(--accent)),
+    0 0 0 0.5px rgba(0, 0, 0, 0.5),
+    0 1px 2px rgba(0, 0, 0, 0.3),
+    0 4px 10px -5px rgba(0, 0, 0, 0.45);
 }
-:root[data-skin="glass"][data-theme="dark"] .tg::after {
-  background:
-    linear-gradient(286deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.1) 16%, rgba(255, 255, 255, 0) 34%),
-    radial-gradient(42px 20px at 14% 4%, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 70%);
-  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.22);
+:root[data-skin="glass"] .win.rail .rtile.focused[data-gc]:hover {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.16)),
+    linear-gradient(286deg, rgba(255, 255, 255, 0.55) 0%, rgba(255, 255, 255, 0.12) 12%, rgba(255, 255, 255, 0) 30%),
+    radial-gradient(38px 20px at 14% 4%, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0) 70%),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.02) 52%, rgba(0, 0, 0, 0.05));
+}
+:root[data-skin="glass"][data-theme="dark"] .win.rail .rtile.focused[data-gc]:hover {
+  background-image:
+    linear-gradient(rgba(255, 255, 255, 0.07), rgba(255, 255, 255, 0.07)),
+    linear-gradient(286deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.1) 12%, rgba(255, 255, 255, 0) 30%),
+    radial-gradient(38px 20px at 14% 4%, rgba(255, 255, 255, 0.25), rgba(255, 255, 255, 0) 70%),
+    linear-gradient(to bottom, rgba(255, 255, 255, 0.18), rgba(255, 255, 255, 0.02) 52%, rgba(0, 0, 0, 0.12));
+}
+/* 减少透明度：整块退回实色，与主题其余部分一致。 */
+:root[data-skin="glass"][data-reduce-transparency] .sel-flow[data-gc],
+:root[data-skin="glass"][data-reduce-transparency] .tab-ghost .page-item.focused[data-gc],
+:root[data-skin="glass"][data-reduce-transparency] .sb-peek-scroll .page-item.focused[data-gc] {
+  background-color: var(--sel);
+  background-image: linear-gradient(var(--sel), var(--sel));
+  box-shadow: inset 2.5px 0 0 var(--bar, var(--accent));
+}
+:root[data-skin="glass"][data-reduce-transparency] .win.rail .rtile.focused,
+:root[data-skin="glass"][data-reduce-transparency] .win.rail .rtile.focused[data-gc] {
+  background-color: var(--bar, var(--accent));
+  background-image: none;
+  box-shadow: none;
+  color: #fff;
+}
+:root[data-skin="glass"][data-reduce-transparency] .win.rail .rtile.focused[data-gc]:hover {
+  background-image: linear-gradient(rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.16));
+}
+:root[data-skin="glass"] .main { background: transparent; }
+:root[data-skin="glass"] .wtoolbar {
+  background: var(--glass-chrome);
+}
+/* 浮层材质：菜单 / 弹窗 / toast 共用「面 + 边料 + 镜面」三件套（令牌在 :root[data-skin="glass"] 里）。
+   纯色面配均匀的边在任何材质上都读成塑料；渐变面、内收的边料与一道 286° 斜光缺一样就退回磨砂片。
+   镜面折进 background-image（透明度已经算进色值）：它永远在内容之下，滚动容器也不会把边料与镜面
+   跟着条目一起滚走。工具栏组身不在这组里：组身是胶囊，面与光影由它自己那段规则画（见下）。
+   这一组覆盖所有浮层：菜单、⇧⇧、斜杠、卡片、调色板、字体弹窗、toast、⌘Tab、任务浮层、
+   便签存卡、工具箱、简介抽屉、窄轨浮层与悬停气泡。 */
+:root[data-skin="glass"] :is(.menu, .keypop, .slash, .card, .pal, .fontpop, .toast, .tsw, .tasks, .sc-save, .toolbox-pop, .drawer, .sb-peek, .rtip) {
+  isolation: isolate;
+  background-image: var(--glass-sheen), var(--glass-face);
+}
+/* 只有流内的这两枚要补定位上下文：其余浮层自带 absolute / fixed，写 position: relative 反而会把它们从原来的定位上拽下来。 */
+:root[data-skin="glass"] :is(.card, .pal) { position: relative; }
+/* 这几枚共用一套影；新接入的 ⌘Tab / 任务 / 存卡 / 工具箱 / 气泡各自保留原来的 sheet / pop / tip 影，
+   只把边料换成玻璃的，见下。 */
+:root[data-skin="glass"] :is(.menu, .keypop, .slash, .card, .pal, .fontpop, .toast) {
+  box-shadow: var(--glass-edge-cur), var(--glass-top), 0 1px 2px -1px rgba(0, 0, 0, 0.14), 0 6px 20px -10px rgba(0, 0, 0, 0.3);
+}
+:root[data-skin="glass"][data-theme="dark"] :is(.menu, .keypop, .slash, .card, .pal, .fontpop, .toast) {
+  box-shadow: var(--glass-edge-cur), var(--glass-top), 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 20px -10px rgba(0, 0, 0, 0.5);
+}
+:root[data-skin="glass"] .tsw { box-shadow: var(--sh-sheet), var(--glass-edge-cur), var(--glass-top); }
+:root[data-skin="glass"] :is(.tasks, .sc-save, .toolbox-pop) { box-shadow: var(--sh-pop), var(--glass-edge-cur), var(--glass-top); }
+:root[data-skin="glass"] .rtip { box-shadow: var(--sh-tip), var(--glass-edge-cur), var(--glass-top); }
+/* ⌘K / ⌘Tab 的全窗遮罩只留容器上的 22% 黑，不叠 backdrop-filter：
+   全窗磨砂会糊的是整块应用界面（14px 覆盖正文与列表），打开搜索就什么都读不出来；
+   无头 WebKit 不渲染 backdrop-filter，所以离线对照看不出这个问题。浮层自己和背景的区隔
+   交给面板的玻璃面与这层压暗，不再拿整窗的清晰度换磨砂。 */
+/* 组身是胶囊（圆角=半高）。玻璃里的组身不是「描一圈框的空格子」，而是压在 chrome 上的一片玻璃：
+   一层明度渐变的面（顶亮底透，亮 62% → 22% 白 / 暗 15% → 3% 白）、一圈内收的边料给出厚度、
+   一道从左上传到中右的镜面反光，外面再加近影与落影让它浮起来。
+   面与两道高光都放进 background-image；边料放 box-shadow。这样按钮不需要再抬 z-index，
+   镜面也不会盖住图标与命中区。 */
+:root[data-skin="glass"] .tg {
+  position: relative;
+  isolation: isolate;
+  border-radius: 999px;
+  background-image: var(--glass-sheen-tg), linear-gradient(to bottom, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.3) 52%, rgba(255, 255, 255, 0.22));
+  box-shadow:
+    inset 1px 1px 0 0 rgba(255, 255, 255, 0.95),
+    inset -1px -1px 0 0 rgba(255, 255, 255, 0.45),
+    inset 0 0 0 1px rgba(128, 138, 152, 0.12),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.95),
+    0 0 0 0.5px rgba(0, 0, 0, 0.12),
+    0 1px 2px -1px rgba(0, 0, 0, 0.14),
+    0 3px 8px -4px rgba(0, 0, 0, 0.22);
+}
+/* 暗色不追「左上亮 / 右下暗」：暗底上的亮边在四周围一圈会读成发光的框，组身退回均匀的薄边 + 一道内暗边给厚度；
+   浮层的边料见上面那条 dark 阴影规则。镜面仍是同一道 286° 斜光，暗色下更淡。 */
+:root[data-skin="glass"][data-theme="dark"] .tg {
+  background-image: var(--glass-sheen-tg), linear-gradient(to bottom, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.055) 52%, rgba(255, 255, 255, 0.03));
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+    inset 0 0 0 1.5px rgba(0, 0, 0, 0.25),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.22),
+    0 0 0 0.5px rgba(0, 0, 0, 0.5),
+    0 1px 2px rgba(0, 0, 0, 0.3),
+    0 4px 10px -5px rgba(0, 0, 0, 0.45);
 }
 /* 组身有面之后，悬停 / 按下也得跟着换方向：玻璃上的反馈是加光，不是把面压黑
    （基线那套 --hover / --chip 是给不透明表面的，压在玻璃上只会让那片白变脏）。
    悬停再压一层更亮的白；按下换成浅内阴影——按下去的是这一片玻璃，不是它的颜色。 */
-/* 组身两个伪元素垫在 z-index:0 上：按钮与里面的分段控件要抬到 1，图标和命中区才在镜面之上。 */
-:root[data-skin="glass"] .tg > .wt,
-:root[data-skin="glass"] .tg > .wtsplit,
-:root[data-skin="glass"] .tg > .seg {
-  position: relative;
-  z-index: 1;
-}
 :root[data-skin="glass"] .wt:hover:not(:disabled) { background: rgba(255, 255, 255, 0.6); }
 :root[data-skin="glass"] .wt:active:not(:disabled) {
   background: rgba(0, 0, 0, 0.06);
@@ -1989,10 +2281,9 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
    四角交给窗口。窗内也一样不加高光：桌面压到深色时那 1px 白会成为区域之间的白线。 */
 :root[data-skin="glass"] .pane {
   background: var(--glass-pane);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
 }
-/* 大纲浮在面板玻璃上：--list 在玻璃里是实色，会压出一块白砖；沿用面板那层材质与模糊。 */
+/* 大纲浮在面板玻璃上：--list 在玻璃里是实色，会压出一块白砖；面板自己不再带模糊，
+   大纲要自己把背后的正文磨掉，所以沿用面板那层填充色、自己带 backdrop-filter。 */
 :root[data-skin="glass"] .ed-outline {
   background: var(--glass-pane);
   backdrop-filter: var(--glass-blur);
@@ -2002,34 +2293,29 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 :root[data-skin="glass"] .sethead,
 :root[data-skin="glass"] .sbar { background: transparent; }
 /* 表头要挡住滚过去的内容：面板层只有 27% 实，滚过去的行整段透上来（残影）。
-   靠表面挡住：混 --list 到约 91% 实。不再自己叠 backdrop-filter——面板已经滤过一遍，
-   再滤一遍这一条会比周围亮一档（ADR-0004 的禁令）。面板的模糊管不到自己的子元素，
-   行在表头底下本来就是实的，所以这层必须真挡，不能指望模糊。
+   靠表面挡住：混 --list 到约 91% 实。面板自己不再带模糊，这一层必须真挡，不能指望模糊；
+   再叠一层 backdrop-filter 反而会让这一条比周围亮一档（ADR-0004）。
    前一条是兜底：macOS 12–13.1 的 WebKit 不认 color-mix，退回实底。 */
 :root[data-skin="glass"] .head {
   background: var(--list);
   background: color-mix(in srgb, var(--glass-pane) 12%, var(--list));
   border-bottom: 1px solid var(--head-line);
 }
-/* 玻璃里的模块导航不铺底色：面板本身已经是玻璃，再铺一层 --bg 会多出一条实色带（要么比面板亮一档，
-   要么得在面板里再套一个 backdrop-filter，WebKit 会把已经滤过一层的结果再滤一遍，同样亮一档）。 */
+/* 玻璃里的模块导航不铺底色：面板本身已经是玻璃，再铺一层 --bg 会多出一条实色带；
+   它也不需要自己的模糊——面板的填充色已经在它后面。 */
 :root[data-skin="glass"] .setnav { background: transparent; border-right: 0.5px solid var(--pane-line); }
 :root[data-skin="glass"] .status {
   background: var(--glass-chrome);
-  backdrop-filter: var(--glass-blur-lg);
-  -webkit-backdrop-filter: var(--glass-blur-lg);
 }
 :root[data-skin="glass"] .rows.tiles { background: transparent; }
 :root[data-skin="glass"] .setrows { background: var(--glass-well); border: 0.5px solid var(--pane-line); }
 /* Agent 卡片：玻璃主题下 --bg 是透明的，卡片就只剩一道描边，吸顶的卡片头也挡不住正文——
    往上滚的时候正文从它下面透上来，看着像内容跑出了卡片。给卡片和头各铺一层介质。
-   卡片这层模糊留着有用：卡片浮在面板上，它背后是列表行，面板自己的模糊管不到子元素，
-   卡片不自己滤一遍，行会从卡片底下透出来。 */
+   卡片这层不再挂 backdrop-filter：它在对话流里，背后是面板那层玻璃，不是列表行；每张卡一片
+   离屏缓冲，长会话滚动时是纯开销。面仍然是 --glass-pane，和面板拉开一档，靠描边成形。 */
 :root[data-skin="glass"] .trcard,
 :root[data-skin="glass"] .perm {
   background: var(--glass-pane);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
 }
 /* 卡片靠描边成形；授权卡保留自己那道强调色边，那是「在等你」的信号。 */
 :root[data-skin="glass"] .trcard { border: 0.5px solid var(--pane-line); }
@@ -2038,7 +2324,8 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   background: var(--list);
   background: color-mix(in srgb, var(--glass-pane) 12%, var(--list));
 }
-/* 工具行、结果面板的吸顶条同理：原色令牌在玻璃里是实色的，一块块白砖压在玻璃上。 */
+/* 工具行、结果面板的吸顶条同理：原色令牌在玻璃里是实色的，一块块白砖压在玻璃上。
+   结果栏吸在滚动内容上，面板自己不再带模糊，所以它要自己磨掉背后的行。 */
 :root[data-skin="glass"] .tool,
 :root[data-skin="glass"] .tray { background: var(--glass-well); }
 :root[data-skin="glass"] .result-bar,
@@ -2047,35 +2334,44 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   backdrop-filter: var(--glass-blur);
   -webkit-backdrop-filter: var(--glass-blur);
 }
-/* 浮层在玻璃里换的是「面」和「边」：面是那层 chrome，边是内圈那道高光（--rim 让位给 --lit），
-   影仍旧用四档那套。圆角沿用原来「玻璃里浮层统一 12」的做法，这一轮不动圆角。 */
-:root[data-skin="glass"] { --float: var(--glass-chrome); --rim: transparent; --lit: inset 0 0 0 0.5px var(--glass-spec); }
+/* 浮层在玻璃里换的是「面」和「边」：面是那层 chrome，边料与镜面由上面那段材质件统一给，
+   所以这里不再另描 --rim / --lit——两套边叠在一起，角上会多出一圈亮线。
+   圆角沿用原来「玻璃里浮层统一 12」的做法，这一轮不动圆角。 */
+:root[data-skin="glass"] { --float: var(--glass-chrome); --rim: transparent; --lit: none; }
 :root[data-skin="glass"] .menu,
 :root[data-skin="glass"] .keypop,
 :root[data-skin="glass"] .slash,
 :root[data-skin="glass"] .card,
 :root[data-skin="glass"] .drawer {
-  background: var(--glass-chrome);
+  background-color: var(--glass-chrome);
   border: 0;
   border-radius: 12px;
+  /* 抽屉和其它浮层共用边料；--lit 已被材质件收掉，这里用当前明暗的边料与顶缘高光。 */
+  box-shadow: var(--sh-sheet), var(--glass-edge-cur), var(--glass-top);
 }
-/* ⇧⇧ 面板、toast、悬停气泡原来漏在这套材质之外，是压在玻璃上的实色白板；跟着上同一层介质。 */
-:root[data-skin="glass"] .menu,
-:root[data-skin="glass"] .keypop,
-:root[data-skin="glass"] .slash,
-:root[data-skin="glass"] .card,
-:root[data-skin="glass"] .drawer,
-:root[data-skin="glass"] .pal,
-:root[data-skin="glass"] .fontpop {
+/* ⇧⇧ 面板、toast、悬停气泡原来漏在这套材质之外，是压在玻璃上的实色白板；跟着上同一层介质。
+   ⌘Tab / 任务 / 便签存卡同样带模糊；toast 与气泡按下面那条不上模糊。 */
+:root[data-skin="glass"] :is(.menu, .keypop, .slash, .card, .drawer, .pal, .fontpop, .tsw, .tasks, .sc-save) {
   backdrop-filter: var(--glass-blur-lg);
   -webkit-backdrop-filter: var(--glass-blur-lg);
+}
+/* 折射：浮层是「压在别的东西上的一小片」，边缘该把背后的字与色块弯一下才像玻璃；
+   面板与侧栏不挂折射——它们背后是窗口材质，弯了看不出收益，而 feDisplacementMap
+   每帧都要重采样，长列表滚动时是纯开销。只在浮层上换。
+   只在认 url() 进 backdrop-filter 的引擎里生效（Chromium 系；WKWebView 是否支持要看系统版本），
+   其余引擎上面那条 blur 原样留着。滤镜定义在 ui/index.html 的 <svg> 里。 */
+@supports (backdrop-filter: url(#glass-lens)) or (-webkit-backdrop-filter: url(#glass-lens)) {
+  :root[data-skin="glass"] :is(.menu, .keypop, .slash, .card, .drawer, .pal, .fontpop, .tsw, .tasks, .sc-save) {
+    backdrop-filter: url(#glass-lens) var(--glass-blur-lg);
+    -webkit-backdrop-filter: url(#glass-lens) var(--glass-blur-lg);
+  }
 }
 /* 气泡与 toast 不上模糊：这两枚小药丸本来就压在滤过一层的玻璃面板上，再叠一层 backdrop-filter
    在 WKWebView 里会把自己的文字一起糊进背景（实测：药丸在、字整块不见）。只取「面」不给模糊，
    面按不透明那档的 chrome 压实（0.62 那档透过来是滚动的行名），文字才压得住。 */
 :root[data-skin="glass"] .toast,
 :root[data-skin="glass"] .rtip {
-  background: color-mix(in srgb, var(--glass-chrome) 55%, #fff);
+  background-color: color-mix(in srgb, var(--glass-chrome) 55%, #fff);
 }
 /* 拖拽幽灵（侧栏标签、面板头）：玻璃里 --bg 是透明的，幽灵会整个透掉——只剩一圈影。
    给它自己的面；不上模糊：药丸/toast 那一课已经证明，模糊会把字一起糊进背景。 */
@@ -2111,6 +2407,8 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   -webkit-backdrop-filter: none;
 }
 :root[data-skin="islands"] .main { background: transparent; gap: var(--win-gap); }
+/* 岛式里组身是描边胶囊：卡片本身就有面，再填色会显脏，只描一圈边。 */
+:root[data-skin="islands"] .tg { border-radius: 999px; box-shadow: inset 0 0 0 0.5px var(--pane-line); }
 :root[data-skin="islands"] .wtoolbar {
   background: var(--island-card);
   border-bottom: 0;
@@ -2119,7 +2417,6 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 }
 /* 工具栏本身是 12px 的卡片：组身仍是胶囊（内形通圆，跟外层的圆角卡片不构成"两层圆角套娃"），
    只描边不填色——卡片本身就有面，再填一层会显脏。 */
-:root[data-skin="islands"] .tg { border-radius: 999px; box-shadow: inset 0 0 0 0.5px var(--pane-line); }
 :root[data-skin="islands"] .panes { background: transparent; }
 :root[data-skin="islands"] .pane {
   background: var(--island-card);
@@ -2137,24 +2434,18 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 :root[data-skin="islands"] .status { background: transparent; border-top: 0; padding: 0 6px; }
 /* 岛式 / 玻璃里侧栏本身就是一张圆角卡片：浮层卡跟它同色、同圆角，才不是一块方角补丁 */
 :root[data-skin="islands"] .sb-peek { background: var(--island-card); border-radius: 12px; border-right: 0; }
-/* 磨砂：半透明的一层压在侧栏玻璃上（两层叠起来约等于 0.68，比侧栏那 0.52 稍实，读起来是浮起来的一层），
-   高光边用同一条 --glass-spec，材质才是一套。轨里那排图标块在浮层期间已经收掉，所以不会透底；
-   自己不叠 backdrop-filter——嵌套那层在 WKWebView 里采样经常失效，而卡背后的面本来就是平的，叠了也没收益。 */
-/* 卡有 180px 是压在面板区（文件列表 / 设置页）上的：那半边背后是内容，不是侧栏那面平板玻璃。
-   所以它得真的把背后的东西磨掉——自己的 backdrop-filter 把内容糊成一层，再加 0.7 的白把字压住；
-   万一这层嵌套采样在 WKWebView 上失效，0.7 的白也还兜得住，不会露出两套列表叠字。 */
+/* 侧栏浮层卡：半透明的一层压在侧栏玻璃上，高光边用同一条 --glass-spec，材质才是一套。
+   卡有 180px 压在面板区（文件列表 / 设置页）上，那半边背后是内容，不是侧栏那面平板玻璃，
+   所以它自己带 backdrop-filter 把内容磨掉，再加一层白把字压住。
+   侧栏自己不再带 backdrop-filter，不存在嵌套采样把卡困在侧栏那一层的问题。 */
 :root[data-skin="glass"] .sb-peek {
-  background: rgba(255, 255, 255, 0.7);
+  background-color: rgba(255, 255, 255, 0.7);
   border-radius: 12px; border-right: 0;
   backdrop-filter: blur(30px) saturate(170%); -webkit-backdrop-filter: blur(30px) saturate(170%);
   box-shadow: inset 0 1px 0 var(--glass-spec), inset -1px 0 0 var(--glass-spec), 24px 0 48px -16px rgba(0, 0, 0, 0.28);
 }
-/* 侧栏自己那层 backdrop-filter 会立一个 backdrop root，卡又长在它里面——于是卡只采得到侧栏那一层，
-   真正压在它下面的面板区内容反而不会被糊。浮层期间把侧栏那层关掉（它整块被卡盖住，看不出差别），
-   卡才能采到面板区，磨砂才是磨砂。 */
-:root[data-skin="glass"] .win.rail.peek .sidebar { backdrop-filter: none; -webkit-backdrop-filter: none; }
 :root[data-skin="glass"][data-theme="dark"] .sb-peek {
-  background: rgba(38, 38, 44, 0.72);
+  background-color: rgba(38, 38, 44, 0.72);
   box-shadow: inset 0 1px 0 var(--glass-spec), inset -1px 0 0 var(--glass-spec), 24px 0 48px -16px rgba(0, 0, 0, 0.5);
 }
 /* 表头底色必须不透明：原来 3%/4% 是半透明的，吸顶时滚过去的行整段压在表头上。
@@ -2205,13 +2496,17 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 .ed-type:hover { background: var(--accent-soft); color: var(--accent-ink); }
 .ed-type .g { width: 11px; height: 11px; opacity: 0.7; }
 .ed-type:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
-/* 便签存为文件：项目没引系统保存面板（dialog 插件），确认就发生在这一张小卡里。 */
+/* 便签存为文件：确认与同名检查都在这一张小卡里；「位置」可开系统目录面板挑。 */
 .sc-save { position: fixed; z-index: 92; padding: 12px 13px 11px; border-radius: 9px; background: var(--float); box-shadow: var(--sh-pop), 0 0 0 0.5px var(--rim), var(--lit); animation: menuIn var(--d2) var(--ease); }
 .sc-save h3 { margin: 0 0 9px; font-size: 12px; font-weight: 600; color: var(--text); }
 .sc-save label { display: block; margin-bottom: 8px; }
-.sc-save label span { display: block; margin-bottom: 3px; font-size: 10.5px; color: var(--dim); }
+.sc-save label > span:first-child { display: block; margin-bottom: 3px; font-size: 10.5px; color: var(--dim); }
 .sc-save input { width: 100%; height: 27px; padding: 0 8px; border: 0.5px solid var(--line); border-radius: 6px; background: var(--list); color: var(--text); font: inherit; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; outline: none; }
 .sc-save input:focus { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.sc-save .sc-dirrow { display: flex; gap: 6px; }
+.sc-save .sc-dirrow input { flex: 1; min-width: 0; width: auto; }
+.sc-save .pick { flex: none; height: 27px; padding: 0 9px; border: 0.5px solid var(--line); border-radius: 6px; background: var(--list); color: var(--text); font: inherit; font-size: 11.5px; cursor: pointer; }
+.sc-save .pick:hover { background: var(--hover); }
 .sc-save .sc-hint { margin: 1px 0 9px; font-size: 10.5px; line-height: 1.6; color: var(--dim); }
 .sc-save .sc-err { margin: -3px 0 8px; font-size: 10.5px; line-height: 1.6; color: var(--danger); }
 .sc-save .sc-err[hidden] { display: none; }
@@ -2257,10 +2552,11 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 @container (max-width: 520px) {
   .ed-outline { display: none; }
 }
-/* 正文右边界是 min(面板宽, 760)，浮层左边界是 面板宽 - 218：两条线在 978px 才不相交，
-   所以 ≤980 的面板都没有空白可落，正文让出浮层那块内边距，不然字压在浮层底下。
+/* 正文列居中（上限 1000）后，正文框右边界是 面板宽 / 2 + 500（面板 ≤1000 时就是面板宽），
+   浮层左边界是 面板宽 - 218：两条线到 1436px 才不相交，所以 ≤1436 的面板开着大纲时，
+   正文让出浮层那块内边距，不然字压在浮层底下。
    只在开着的时候让（.ol-open 由 paintOutline 同步），收起后正文立刻回到全宽。 */
-@container (max-width: 980px) {
+@container (max-width: 1436px) {
   .ed-main.ol-open .ed-host .cm-content { padding-right: 224px; }
 }
 /* ≤520 上面已经把浮层整个收掉了，正文也别再让那块内边距。 */
@@ -2279,6 +2575,9 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   line-height: 1.85;
 }
 .ed-host .cm-content { padding: 16px 24px 45vh; caret-color: var(--accent); max-width: 760px; }
+/* 实时 / 预览没有行号，正文列放宽到 1000 并居中：面板再宽，右侧也不留一大片空白。
+   编辑态（.mono）不跟：正文列一挪，行号就跟正文分家。 */
+.ed-host:not(.mono) .cm-content { max-width: 1000px; margin: 0 auto; }
 .ed-host.readonly .cm-content { cursor: default; }
 .ed-host .cm-gutters { background: transparent; border: 0; color: var(--dim); opacity: 0.5; }
 .ed-host .cm-lineNumbers .cm-gutterElement { padding: 0 6px 0 10px; font: 11px/1.85 ui-monospace, Menlo, monospace; }
@@ -2305,6 +2604,17 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 /* `<img align=…>`：整块占满一行，按 align 对齐；图片本身还留在正常行内布局里。 */
 .ed-host .cm-mdimg.aligned { display: block; width: 100%; }
 .ed-host .cm-mdimg.aligned img { display: inline-block; }
+/* 图片外面包一层，让「⌘ 点击放大」贴着图本身：整块占行时提示不飘到行尾。 */
+.ed-host .cm-mdimg-pic { position: relative; display: inline-block; max-width: 100%; vertical-align: bottom; }
+.ed-host .cm-mdimg-hint {
+  position: absolute; right: 8px; bottom: 8px; display: flex; align-items: center;
+  height: 22px; padding: 0 8px; border-radius: 6px; background: rgba(20, 22, 26, 0.68);
+  color: #fff; font-size: 11px; line-height: 1; letter-spacing: 0.2px; white-space: nowrap;
+  opacity: 0; transform: translateY(3px); pointer-events: none;
+  backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+  transition: opacity 0.16s var(--ease), transform 0.16s var(--ease);
+}
+.ed-host .cm-mdimg.loaded:hover .cm-mdimg-hint { opacity: 1; transform: none; }
 /* front matter：读成一枚属性卡，跟表格同一套视觉；实时态点它回源码改。 */
 .ed-host .cm-md-front {
   margin: 2px 0 10px; padding: 8px 12px 9px; border: 0.5px solid var(--line); border-radius: 8px;
@@ -2314,7 +2624,7 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   font-size: 10px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase;
   color: var(--dim); margin-bottom: 5px;
 }
-.ed-host .cm-md-front .row { display: flex; gap: 10px; align-items: baseline; }
+.ed-host .cm-md-front .fm-row { display: flex; gap: 10px; align-items: baseline; }
 .ed-host .cm-md-front .k { flex: none; min-width: 74px; color: var(--dim); }
 .ed-host .cm-md-front .v { color: var(--text); word-break: break-word; }
 .ed-host .cm-md-front .nil { color: var(--dim); font-style: normal; }
@@ -2547,7 +2857,7 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 /* 编辑态（.ed-host.mono）自己给 .cm-scroller 写了字号与等宽字体，而子元素字号永远压过
    继承来的字号：不在这里中和掉，演示里 --demo-fs 只改到 .cm-editor 上，正文纹丝不动。 */
 .win.demo .ed-host .cm-scroller { line-height: 1.78; font-family: inherit; font-size: inherit; }
-.win.demo .ed-host .cm-content { max-width: 900px; margin: 0 auto; padding: 8vh 48px 40vh; user-select: none; }
+.win.demo .ed-host .cm-content { max-width: 1000px; margin: 0 auto; padding: 8vh 48px 40vh; user-select: none; }
 /* 标题 / 代码 / 表格全部按正文字号的比例走，不再各写死一套 px。 */
 .win.demo .cm-line.cm-h1 { font-size: 2.05em; font-weight: 650; line-height: 1.3; letter-spacing: -0.4px; padding-top: 0.55em; }
 .win.demo .cm-line.cm-h2 { font-size: 1.62em; font-weight: 650; line-height: 1.38; padding-top: 0.5em; }
@@ -2593,6 +2903,58 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 .demo-bar .exit { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 9px; border: 0; border-radius: 6px; background: rgba(255, 255, 255, 0.1); color: #fff; font: inherit; font-size: 11.5px; cursor: default; }
 .demo-bar .exit:hover { background: rgba(255, 255, 255, 0.2); }
 .demo-bar kbd { font: 10.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 4px; border-radius: 3px; background: rgba(255, 255, 255, 0.12); border: 0.5px solid rgba(255, 255, 255, 0.18); color: rgba(255, 255, 255, 0.8); }
+
+/* 正文图片放大浮层：实时 / 预览 / 演示共用（mdzoom.ts）。要盖过演示浮条（51）与笔迹层（50）。 */
+.md-zoom {
+  position: fixed; inset: 0; z-index: 92; display: flex; align-items: center; justify-content: center;
+  background: rgba(12, 13, 16, 0.84);
+  backdrop-filter: blur(7px) saturate(115%); -webkit-backdrop-filter: blur(7px) saturate(115%);
+  animation: md-zoom-in 0.18s var(--ease) both;
+}
+.md-zoom[hidden] { display: none; }
+.md-zoom:focus { outline: none; }
+@keyframes md-zoom-in { from { opacity: 0; } to { opacity: 1; } }
+.md-zoom-stage { position: absolute; inset: 0; cursor: default; touch-action: none; }
+.md-zoom-stage.pannable { cursor: grab; }
+.md-zoom-stage.dragging { cursor: grabbing; }
+.md-zoom-img {
+  position: absolute; left: 50%; top: 50%; max-width: none; max-height: none;
+  border-radius: 10px; transform-origin: 50% 50%; user-select: none; -webkit-user-drag: none;
+  box-shadow: 0 30px 90px rgba(0, 0, 0, 0.55), 0 0 0 0.5px rgba(255, 255, 255, 0.18);
+}
+.md-zoom-cap {
+  position: absolute; left: 18px; bottom: 16px; z-index: 2; display: flex; flex-direction: column; gap: 2px;
+  padding: 7px 11px 8px; border-radius: 9px; background: rgba(20, 22, 26, 0.62);
+  color: rgba(255, 255, 255, 0.9); font-size: 12px; pointer-events: none;
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+}
+.md-zoom-cap b { font-weight: 600; letter-spacing: 0.2px; }
+.md-zoom-cap span { color: rgba(255, 255, 255, 0.46); font-size: 11px; }
+.md-zoom-tools {
+  position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 2;
+  display: flex; align-items: center; gap: 2px; height: 38px; padding: 0 6px; border-radius: 11px;
+  color: #fff; background: rgba(30, 32, 37, 0.86); border: 0.5px solid rgba(255, 255, 255, 0.16);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.45);
+  backdrop-filter: blur(22px) saturate(160%); -webkit-backdrop-filter: blur(22px) saturate(160%);
+}
+.md-zoom-tools button {
+  height: 28px; min-width: 30px; padding: 0 9px; border: 0; border-radius: 7px;
+  background: transparent; color: #fff; font: inherit; font-size: 12px; cursor: pointer;
+}
+.md-zoom-tools button:hover { background: rgba(255, 255, 255, 0.14); }
+.md-zoom-tools .pct {
+  min-width: 54px; font: 11.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-variant-numeric: tabular-nums; color: rgba(255, 255, 255, 0.9);
+}
+.md-zoom-tools .minus, .md-zoom-tools .plus { font-size: 16px; line-height: 1; }
+.md-zoom-tools .sep { width: 1px; height: 18px; margin: 0 5px; background: rgba(255, 255, 255, 0.16); }
+.md-zoom-tools .close { display: flex; align-items: center; gap: 6px; }
+.md-zoom-tools kbd {
+  font: 10px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 4px; border-radius: 3px;
+  background: rgba(255, 255, 255, 0.12); border: 0.5px solid rgba(255, 255, 255, 0.18);
+  color: rgba(255, 255, 255, 0.72);
+}
+@media (max-width: 720px) { .md-zoom-cap { display: none; } }
 
 /* 冲突条：外部改过 / 存盘失败，都停在面板顶部，不弹窗。 */
 .ed-banner { flex: none; display: flex; align-items: center; gap: 8px; padding: 8px 12px; font-size: 11.5px; color: var(--text); border-bottom: 0.5px solid var(--line); background: var(--chip); }
@@ -2742,6 +3104,8 @@ html[data-theme="dark"] .ed-card .art { background: linear-gradient(165deg, #3a3
 .palit .sub { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; }
 .palit .meta { margin-left: auto; flex: none; display: flex; align-items: center; gap: 6px; color: var(--dim); font-size: 10.5px; white-space: nowrap; }
 .palit .meta .hits { font: 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; opacity: 0.85; }
+/* 全盘结果的来源标记：和路径一起说明这条不在当前目录里。 */
+.palit .meta .tag { font: 9.5px/15px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 0 5px; border-radius: 4px; background: var(--chip); color: var(--dim); }
 /* 选中行右侧那三颗位置提示：其余行不占位，列表才不晃 */
 .palit .acts { display: none; flex: none; align-items: center; gap: 6px; margin-left: 8px; }
 .palit.on .acts { display: flex; }
@@ -2754,9 +3118,39 @@ html[data-theme="dark"] .ed-card .art { background: linear-gradient(165deg, #3a3
 .paldeep .g { flex: none; }
 .paldeep kbd { font: 9.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 4px; border-radius: 3px; background: var(--chip); color: var(--text); }
 .paldeep .sp { margin-left: auto; font-size: 10.5px; white-space: nowrap; }
+/* 全盘查询在跑：放大镜转一圈，别让「正在搜索」是一行静止的字。 */
+@keyframes palSpin { to { transform: rotate(360deg); } }
+.paldeep.loading .g { animation: palSpin 1s linear infinite; }
 .palfoot { flex: none; display: flex; align-items: center; gap: 13px; padding: 6px 14px; border-top: 0.5px solid var(--line); font-size: 10.5px; color: var(--dim); background: var(--bg-head); }
 .palfoot b { font: 9.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 4px; border-radius: 3px; border: 0.5px solid var(--line); color: var(--text); font-weight: 500; margin-right: 3px; }
 .palfoot .sp { margin-left: auto; }
+
+/* ========== ⌃+Tab 最近面板区 ========== */
+/* 与快捷搜索同一套常驻显隐（display:none 起家的定位浮层在这台机器的 WebKit 上不重绘）。 */
+.tabswitch { position: fixed; inset: 0; z-index: 90; display: block; padding-top: 12vh; background: rgba(0, 0, 0, 0.22); visibility: hidden; opacity: 0; transition: opacity var(--d1) var(--ease), visibility 0s var(--d1); }
+.tabswitch.on { visibility: visible; opacity: 1; transition: opacity var(--d2) var(--ease), visibility 0s; }
+.tabswitch.on .tsw { animation: palIn var(--d2) var(--ease); }
+.tsw { width: min(462px, calc(100vw - 56px)); margin: 0 auto; max-height: min(68vh, 530px); display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; background: var(--float); box-shadow: var(--sh-sheet), 0 0 0 0.5px var(--rim), var(--lit); transform-origin: 50% 0; transition: transform var(--d1) var(--ease), opacity var(--d1) var(--ease); }
+.tabswitch:not(.on) .tsw { transform: translateY(-4px) scale(0.992); }
+.tswhead { flex: none; display: flex; align-items: center; gap: 9px; height: 44px; padding: 0 14px; border-bottom: 0.5px solid var(--line); color: var(--dim); }
+.tswhead .g { flex: none; }
+.tswtitle { color: var(--text); font-size: 13px; font-weight: 600; }
+.tswsub { margin-left: auto; font-size: 10.5px; color: var(--dim); white-space: nowrap; }
+.tswlist { flex: 1; min-height: 0; overflow: auto; padding: 5px 6px 7px; }
+.tswrow { display: flex; align-items: center; gap: 8px; min-height: 40px; padding: 0 9px; border-radius: 7px; color: var(--text); font-size: 12.5px; min-width: 0; position: relative; background-color: var(--tint); }
+.tswrow.sel { background-color: var(--sel); box-shadow: inset 2.5px 0 0 var(--bar); }
+.tswrow.sel .tswg { color: var(--bar); }
+.tswdot { width: 9px; height: 9px; flex: none; border-radius: 50%; background: var(--bar); }
+.tswkey { flex: none; min-width: 29px; padding: 1px 4px; border-radius: 4px; border: 0.5px solid var(--line); color: var(--dim); font: 10px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; font-variant-numeric: tabular-nums; }
+.tswg { flex: none; display: grid; place-items: center; color: var(--dim); }
+.tswg .g { width: 15px; height: 15px; }
+.tswnm { flex: none; max-width: 35%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
+.tswpath { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-size: 11.5px; }
+.tswmeta { flex: none; color: var(--dim); font-size: 10.5px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.tswcur { flex: none; padding: 1px 6px; border-radius: 4px; background: var(--accent-soft); color: var(--accent-ink); font-size: 10px; font-weight: 500; white-space: nowrap; }
+.tswfoot { flex: none; display: flex; align-items: center; gap: 13px; padding: 6px 14px; border-top: 0.5px solid var(--line); font-size: 10.5px; color: var(--dim); background: var(--bg-head); }
+.tswfoot b { font: 9.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 4px; border-radius: 3px; border: 0.5px solid var(--line); color: var(--text); font-weight: 500; margin-right: 3px; }
+.tswfoot .sp { margin-left: auto; }
 /* 从浮层跳到设置页那一行：落点闪两下，别让人自己找。
    描边用 inset box-shadow 画在行内：.setrows 有 overflow:hidden，行外的 outline 会被裁掉左右两边，
    只剩上下两条横线。1.4s 与 revealSetting 里摘 class 的 setTimeout 对齐。 */
@@ -2785,3 +3179,461 @@ html[data-theme="dark"] .ed-card .art { background: linear-gradient(165deg, #3a3
 .dangerbtn:active, .snew:active, .seg button:active, .result-bar .seg button:active, .langchip:active,
 .pbtn.primary:active, .card-acts button.pri:active, .linkbtn.primary:active, .agent-setup .setup-btn:active,
 .switch:active, .trayhead .st:active { filter: brightness(0.94); }
+
+/* ===== 工具箱 =====
+   入口夹在底栏「明暗切换」和「收起状态栏」之间，向上浮出一张工具卡。工具本身是页面，这里只是启动器。
+   卡片挂在 body 上、按视口定位：它要压在侧栏底栏、面板区与状态栏之上；留在状态栏那一层会被
+   面板区或侧栏的溢出裁掉（见 ui/src/toolbox.ts 的 mountToolbox）。 */
+.toolbox-btn { position: relative; }
+.toolbox-dot { position: absolute; right: 3px; top: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1.5px var(--sidebar); pointer-events: none; }
+.toolbox-pop {
+  position: fixed; z-index: 40; width: 254px; max-height: calc(100vh - 110px); overflow: auto;
+  padding: 10px; border-radius: 12px; background: var(--float);
+  box-shadow: var(--sh-pop), 0 0 0 0.5px var(--rim), var(--lit);
+  opacity: 0; visibility: hidden; transform: translateY(7px) scale(0.98); transform-origin: bottom left;
+  transition: opacity var(--d1) var(--ease), transform var(--d2) var(--ease), visibility 0s linear var(--d2);
+}
+.toolbox-pop.open { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+.toolbox-head { display: flex; align-items: center; gap: 6px; padding: 2px 4px 9px; font-size: 12px; font-weight: 600; color: var(--text); }
+.toolbox-count { margin-left: auto; font-size: 10.5px; font-weight: 400; color: var(--dim); }
+.toolbox-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+.toolbox-tile { position: relative; display: flex; flex-direction: column; align-items: flex-start; justify-content: space-between; aspect-ratio: 1; padding: 22px 8px 8px; border: 0; border-radius: 9px; background: var(--chip); color: var(--text); font: inherit; text-align: left; cursor: default; }
+.toolbox-tile:hover { background: var(--hover); box-shadow: inset 0 0 0 0.5px var(--line); }
+.toolbox-tile:active { transform: scale(0.985); }
+.toolbox-ic { width: 24px; height: 24px; border-radius: 7px; display: grid; place-items: center; flex: none; background: var(--chip); }
+.toolbox-ic .g { width: 16px; height: 16px; }
+.toolbox-ic.sticky { color: var(--ic-warn); }
+.toolbox-ic.hosts { color: var(--ic-space); }
+.toolbox-ic.shell { color: var(--accent); }
+.toolbox-name { font-size: 11px; font-weight: 600; line-height: 1.2; }
+.toolbox-key { position: absolute; right: 6px; top: 7px; font: 9.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--dim); opacity: 0.7; }
+.toolbox-badge { position: absolute; right: 6px; top: 6px; height: 14px; padding: 0 3px; border-radius: 7px; font-size: 8.5px; line-height: 14px; font-weight: 600; white-space: nowrap; }
+.toolbox-badge.accent { background: var(--accent-soft); color: var(--accent); }
+.toolbox-badge.warn { background: var(--chip); color: var(--ic-warn); }
+.toolbox-badge.muted { background: var(--chip); color: var(--dim); }
+.toolbox-foot { display: flex; align-items: center; gap: 5px; margin-top: 8px; padding: 8px 4px 1px; border-top: 0.5px solid var(--line); font-size: 10.5px; color: var(--dim); }
+.toolbox-foot .g { width: 12px; height: 12px; opacity: 0.6; }
+/* 玻璃里这张卡压在侧栏底栏与面板区上，背后两边的字（暂存区入口、文件列表）都会透上来：
+   只靠 --float 那层 0.72 的面，底下的字仍认得出，跟卡里的名字叠成一团。所以卡自己带一层模糊，
+   把背后的东西真正糊掉——卡挂在 body 上，不在侧栏那层里。
+   减少透明度模式下退回实色（与侧栏同一套 --glass-chrome）。 */
+:root[data-skin="glass"] .toolbox-pop {
+  background-color: rgba(255, 255, 255, 0.72);
+  backdrop-filter: blur(30px) saturate(170%); -webkit-backdrop-filter: blur(30px) saturate(170%);
+}
+:root[data-skin="glass"][data-theme="dark"] .toolbox-pop { background-color: rgba(38, 38, 44, 0.74); }
+:root[data-skin="glass"][data-reduce-transparency] .toolbox-pop {
+  background-color: var(--glass-chrome);
+  backdrop-filter: none; -webkit-backdrop-filter: none;
+}
+
+/* ===== Hosts ===== */
+.pane.hosts .hosts-bar { gap: 8px; }
+.hosts-crumbs { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.hosts-brand { display: flex; align-items: center; gap: 6px; flex: none; color: var(--text); font-size: 12.5px; font-weight: 600; }
+.hosts-brand .g { width: 15px; height: 15px; color: var(--dim); }
+.hosts-path { flex: none; color: var(--dim); font: 10.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.hosts-state { display: inline-flex; align-items: center; flex: none; height: 18px; padding: 0 7px; border-radius: 9px; background: var(--chip); color: var(--dim); font-size: 10.5px; white-space: nowrap; }
+.hosts-state.pending { background: var(--accent-soft); color: var(--accent); }
+.hosts-state.ok { background: var(--chip); color: var(--ok); }
+.hosts-state.unmanaged { background: var(--chip); color: var(--dim); }
+.hosts-state.error { background: var(--danger-soft); color: var(--danger); }
+.hosts-state.loading { background: var(--chip); color: var(--dim); }
+.hosts-body { flex: 1; min-height: 0; display: flex; }
+.hosts-groups { width: 196px; flex: none; min-height: 0; display: flex; flex-direction: column; background: var(--bg-head); border-right: 0.5px solid var(--line); }
+.hosts-groups-head { height: 34px; flex: none; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 14px; color: var(--dim); font-size: 11px; font-weight: 600; letter-spacing: 0.3px; }
+.hosts-groups-head .sp, .hosts-edit-head .sp, .hosts-foot .sp { flex: 1; }
+.hosts-group-list { flex: 1; min-height: 0; overflow: auto; padding: 2px 8px 8px; }
+.hosts-group { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 6px; border-radius: 7px; position: relative; cursor: default; }
+.hosts-group:hover { background: var(--hover); }
+.hosts-group.sel { background: var(--accent-soft); }
+.hosts-group.sel .hosts-group-name { font-weight: 600; }
+.hosts-group.dragging { opacity: 0.35; }
+.hosts-group.drag-over { box-shadow: inset 0 2px 0 var(--accent); }
+.hosts-group-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-size: 12px; }
+.hosts-group-count { flex: none; color: var(--dim); font-size: 10px; font-variant-numeric: tabular-nums; }
+.hosts-grip { flex: none; width: 10px; color: var(--dim); font-size: 10px; text-align: center; opacity: 0; }
+.hosts-group:hover .hosts-grip { opacity: 0.55; }
+.hosts-switch { width: 24px; height: 14px; flex: none; position: relative; padding: 0; border: 0; border-radius: 7px; background: var(--switch-off); cursor: default; transition: background 0.15s; }
+.hosts-switch::after { content: ''; position: absolute; top: 1.5px; left: 1.5px; width: 11px; height: 11px; border-radius: 50%; background: #fff; box-shadow: 0 1px 1.5px rgba(0, 0, 0, 0.22); transition: transform 0.15s; }
+.hosts-switch.on { background: var(--accent); }
+.hosts-switch.on::after { transform: translateX(10px); }
+.hosts-group.system { height: 39px; margin-top: 7px; padding-top: 7px; border-top: 0.5px solid var(--line); border-radius: 0 0 7px 7px; }
+.hosts-lock { display: grid; place-items: center; flex: none; color: var(--dim); }
+.hosts-lock .g { width: 14px; height: 14px; }
+.hosts-groups-foot { flex: none; padding: 7px 12px 9px; border-top: 0.5px solid var(--line); color: var(--dim); font-size: 10px; }
+.hosts-edit { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; position: relative; }
+.hosts-edit-head { height: 44px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-bottom: 0.5px solid var(--line); position: relative; min-width: 0; }
+.hosts-dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--accent); }
+.hosts-edit-name { max-width: 210px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-size: 13px; font-weight: 600; }
+.hosts-edit-name[data-hact] { cursor: default; }
+.hosts-edit-name[data-hact]:hover { text-decoration: underline; text-decoration-color: var(--line); }
+.hosts-edit-count { flex: none; color: var(--dim); font-size: 11px; white-space: nowrap; }
+.hosts-enable { display: flex; align-items: center; gap: 6px; flex: none; color: var(--dim); font-size: 11px; white-space: nowrap; }
+.hosts-icon { width: 24px; height: 24px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--dim); cursor: default; }
+.hosts-icon:hover { background: var(--hover); color: var(--text); }
+.hosts-icon .g { width: 14px; height: 14px; }
+.hosts-rename { height: 24px; min-width: 120px; max-width: 220px; padding: 0 6px; border: 0; border-radius: 5px; background: var(--list); box-shadow: 0 0 0 1px var(--accent); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; outline: none; }
+.hosts-menu { position: absolute; right: 8px; top: 38px; z-index: 20; width: 132px; padding: 4px; border-radius: 9px; background: var(--float); box-shadow: var(--sh-pop), 0 0 0 0.5px var(--rim), var(--lit); }
+.hosts-menu button { display: flex; align-items: center; width: 100%; height: 26px; padding: 0 8px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font: inherit; font-size: 11.5px; text-align: left; cursor: default; }
+.hosts-menu button:hover { background: var(--hover); }
+.hosts-menu button.danger { color: var(--danger); }
+.hosts-select { display: none; height: 26px; max-width: 150px; padding: 0 6px; border: 0.5px solid var(--line); border-radius: 6px; background: var(--list); color: var(--text); font: inherit; font-size: 11.5px; }
+.hosts-chip { display: inline-flex; align-items: center; flex: none; height: 18px; padding: 0 7px; border-radius: 9px; background: var(--chip); color: var(--dim); font-size: 10.5px; white-space: nowrap; }
+.hosts-banner { flex: none; display: flex; align-items: center; gap: 7px; min-height: 30px; padding: 0 12px; border-bottom: 0.5px solid var(--line); background: var(--accent-soft); color: var(--accent); font-size: 10.5px; line-height: 1.4; }
+.hosts-banner .g { width: 13px; height: 13px; flex: none; }
+.hosts-banner .tx { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 胶囊底只给有文字的按钮：关闭钮自己有 .hosts-x 那套尺寸与透明底，别被这条更高的特异性盖掉 */
+.hosts-banner button:not(.hosts-x) { height: 19px; flex: none; padding: 0 6px; border: 0; border-radius: 4px; background: rgba(255, 255, 255, 0.45); color: var(--accent); font-size: 10px; cursor: default; }
+.hosts-banner button:not(.hosts-x):hover { background: var(--float); }
+/* 暗色下横幅本身就是深绿底，这层白半透明会糊成一块浅灰，浅绿字压上去读不清——改用黑色压暗 */
+:root[data-theme="dark"] .hosts-banner button:not(.hosts-x) { background: rgba(0, 0, 0, 0.16); }
+.hosts-banner.error { background: var(--danger-soft); color: var(--danger); }
+.hosts-banner.error button { color: var(--danger); }
+.hosts-banner.warn { background: var(--chip); color: var(--ic-warn); }
+.hosts-banner.warn button { color: var(--ic-warn); }
+.hosts-x { width: 19px; height: 19px; flex: none; padding: 0; border: 0; border-radius: 4px; background: transparent; color: inherit; font-size: 13px; line-height: 1; cursor: default; opacity: 0.7; }
+.hosts-x:hover { opacity: 1; background: rgba(255, 255, 255, 0.35); }
+:root[data-theme="dark"] .hosts-x:hover { background: rgba(0, 0, 0, 0.15); }
+.hosts-editor { flex: 1; min-height: 0; overflow: auto; padding: 8px 10px 22px; }
+.hosts-editor.source { display: flex; overflow: hidden; padding: 8px 10px 10px; }
+.hosts-lines { display: flex; flex-direction: column; gap: 1px; }
+.hosts-line { display: flex; align-items: center; gap: 7px; min-height: 30px; padding: 0 6px; border-radius: 6px; }
+.hosts-line:hover { background: var(--hover); }
+.hosts-line.comment { padding-left: 38px; min-height: 23px; overflow: hidden; color: var(--syn-com); font: 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; text-overflow: ellipsis; }
+.hosts-line.blank { min-height: 9px; padding: 0; }
+.hosts-check { width: 16px; height: 16px; flex: none; position: relative; padding: 0; border: 1px solid var(--line); border-radius: 5px; background: transparent; cursor: default; }
+.hosts-check:hover { border-color: var(--accent); }
+.hosts-check.on { background: var(--accent); border-color: var(--accent); }
+.hosts-check.on::after { content: ''; position: absolute; left: 4.5px; top: 1.5px; width: 4px; height: 8px; border: solid #fff; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.hosts-line.off .hosts-in.ip, .hosts-line.off .hosts-in.names { opacity: 0.48; }
+.hosts-in { height: 24px; min-width: 0; padding: 0 4px; border: 0; border-radius: 4px; background: transparent; color: var(--text); font: inherit; font-size: 12px; outline: none; }
+.hosts-in:hover { background: var(--chip); }
+.hosts-in:focus { background: var(--list); box-shadow: 0 0 0 1px var(--accent); }
+.hosts-in::placeholder { color: var(--dim); opacity: 0.52; }
+.hosts-in.ip { width: 108px; flex: none; color: var(--syn-str); font: 11.5px/24px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.hosts-in.names { flex: 1; min-width: 70px; color: var(--syn-key); font: 11.5px/24px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.hosts-in.note { width: 118px; flex: none; color: var(--dim); font-size: 11px; }
+.hosts-line-del { width: 20px; height: 20px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--dim); font-size: 13px; line-height: 1; opacity: 0; cursor: default; }
+.hosts-line:hover .hosts-line-del { opacity: 0.65; }
+.hosts-line-del:hover { opacity: 1 !important; background: var(--danger-soft); color: var(--danger); }
+.hosts-add { display: flex; align-items: center; gap: 6px; width: calc(100% - 12px); height: 29px; margin: 8px 6px 0; padding: 0 9px; border: 1px dashed var(--line); border-radius: 6px; background: transparent; color: var(--dim); font: inherit; font-size: 11px; cursor: default; }
+.hosts-add:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.hosts-add .g { width: 13px; height: 13px; }
+.hosts-empty { padding: 26px 16px 10px; color: var(--dim); font-size: 11.5px; line-height: 1.7; text-align: center; }
+.hosts-loading { flex: 1; display: grid; place-items: center; color: var(--dim); font-size: 12px; }
+.hosts-source { flex: 1; min-width: 0; min-height: 0; display: flex; overflow: hidden; border-radius: 7px; background: var(--list); box-shadow: inset 0 0 0 0.5px var(--line); }
+.hosts-gutter { width: 42px; flex: none; padding: 11px 8px 11px 0; overflow: hidden; background: var(--bg-head); color: var(--dim); font: 11px/20px ui-monospace, SFMono-Regular, Menlo, monospace; text-align: right; white-space: pre; user-select: none; opacity: 0.55; }
+.hosts-srcbox { position: relative; flex: 1; min-width: 0; }
+.hosts-srcbox pre, .hosts-srcbox textarea { position: absolute; inset: 0; margin: 0; padding: 11px 13px; border: 0; font: 11.5px/20px ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; overflow: auto; tab-size: 4; }
+.hosts-srcbox pre { overflow: hidden; color: var(--text); pointer-events: none; }
+.hosts-srcbox textarea { background: transparent; color: transparent; caret-color: var(--text); resize: none; outline: none; }
+.hosts-srcbox textarea::selection { background: var(--accent-soft); color: transparent; }
+.hosts-source pre .c, .hosts-sys .c { color: var(--syn-com); }
+.hosts-source pre .ip, .hosts-sys .ip { color: var(--syn-str); }
+.hosts-source pre .host, .hosts-sys .host { color: var(--syn-key); }
+.hosts-sys { flex: 1; min-width: 0; margin: 0; padding: 11px 13px; overflow: auto; color: var(--text); font: 11.5px/20px ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; }
+.hosts-foot { height: 28px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-top: 0.5px solid var(--line); color: var(--dim); font-size: 10.5px; }
+.hosts-foot .warn-tx { color: var(--ic-warn); }
+.pane.hosts.narrow .hosts-groups { display: none; }
+.pane.hosts.narrow .hosts-select { display: inline-block; }
+.pane.hosts.narrow .hosts-edit-count { display: none; }
+/* 最终预览：分组栏里跟在「系统内容」后面的只读视图。 */
+.hosts-group.final { margin-top: 2px; }
+/* Hosts 工具栏在不适用时只置灰、不换键：系统内容 / 最终预览下列表・源码不可点。 */
+.seg button:disabled { opacity: 0.35; pointer-events: none; }
+/* 分组行/编辑器里的「这一组有未保存改动」小点。 */
+.hosts-dirty { width: 6px; height: 6px; flex: none; border-radius: 50%; background: var(--accent); }
+/* 分组头部的保存键：有未保存改动时亮起，否则置灰；应用进行中也不可点。 */
+.hosts-icon:disabled { opacity: 0.35; pointer-events: none; }
+.hosts-save:not(:disabled) { color: var(--accent); }
+
+/* ============================== Shell 工具箱 ============================== */
+.pane.shell .shell-bar { gap: 8px; }
+.shell-crumbs { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.shell-brand { display: inline-flex; align-items: center; gap: 6px; color: var(--text); font-weight: 600; font-size: 12px; flex: none; }
+.shell-brand .g { width: 15px; height: 15px; color: var(--accent); }
+.shell-seg { display: flex; gap: 1px; padding: 1px; border-radius: 7px; background: var(--chip); flex: none; }
+.shell-seg button { height: 22px; padding: 0 9px; border: 0; border-radius: 6px; background: transparent; color: var(--dim); font: inherit; font-size: 11px; cursor: default; }
+.shell-seg button.on { background: var(--list); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,0.13); }
+.shell-file { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font: 10px ui-monospace, SFMono-Regular, Menlo, monospace; flex: 0 1 auto; }
+.shell-state { height: 18px; padding: 0 7px; border-radius: 9px; font-size: 10px; line-height: 18px; flex: none; white-space: nowrap; }
+.shell-state.ok { background: var(--accent-soft); color: var(--accent); }
+.shell-state.warn { background: color-mix(in srgb, var(--ic-warn) 14%, transparent); color: var(--ic-warn); }
+.shell-state.busy { background: var(--chip); color: var(--dim); }
+
+.shell-body { flex: 1; min-height: 0; display: flex; }
+.shell-nav { width: 196px; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--bg-head); border-right: 0.5px solid var(--line); }
+.shell-nav-head { height: 34px; flex: none; display: flex; align-items: center; padding: 0 14px; color: var(--dim); font-size: 10.5px; font-weight: 600; letter-spacing: 0.3px; }
+.shell-nav-list { flex: 1; min-height: 0; overflow: auto; padding: 2px 8px 8px; }
+.shell-nav-row { display: flex; align-items: center; gap: 7px; height: 31px; padding: 0 8px; border-radius: 7px; cursor: default; min-width: 0; font-size: 12px; }
+.shell-nav-row:hover { background: var(--hover); }
+.shell-nav-row.sel { background: var(--accent-soft); }
+.shell-nav-row.sel .nm { font-weight: 600; }
+.shell-nav-row.off .nm { color: var(--dim); }
+.shell-nav-ic { display: grid; place-items: center; flex: none; color: var(--dim); }
+.shell-nav-ic .g { width: 14px; height: 14px; }
+.shell-nav-row.sel .shell-nav-ic { color: var(--accent); }
+.shell-nav-row .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shell-nav-row .count { flex: none; color: var(--dim); font-size: 10px; font-variant-numeric: tabular-nums; }
+.shell-badge { height: 16px; min-width: 16px; padding: 0 4px; border-radius: 8px; background: color-mix(in srgb, var(--ic-warn) 14%, transparent); color: var(--ic-warn); font-size: 9.5px; line-height: 16px; text-align: center; font-weight: 600; flex: none; }
+.shell-dirty { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
+.shell-nav-sec { display: flex; align-items: center; gap: 6px; padding: 12px 8px 4px 10px; color: var(--dim); font-size: 10px; font-weight: 600; letter-spacing: 0.3px; }
+.shell-nav-sec .sp { flex: 1; }
+.shell-nav-sec .hint { font-weight: 400; letter-spacing: 0; opacity: 0.8; }
+.shell-nav-foot { flex: none; padding: 8px 12px; border-top: 0.5px solid var(--line); color: var(--dim); font-size: 10px; line-height: 1.5; }
+.shell-switch { width: 24px; height: 14px; flex: none; position: relative; padding: 0; border: 0; border-radius: 7px; background: var(--switch-off); cursor: default; transition: background 0.15s; }
+.shell-switch::after { content: ''; position: absolute; top: 1.5px; left: 1.5px; width: 11px; height: 11px; border-radius: 50%; background: #fff; box-shadow: 0 1px 1.5px rgba(0,0,0,0.22); transition: transform 0.15s; }
+.shell-switch.on { background: var(--accent); }
+.shell-switch.on::after { transform: translateX(10px); }
+
+.shell-edit { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.shell-edit-head { height: 44px; flex: none; display: flex; align-items: center; gap: 7px; padding: 0 12px; border-bottom: 0.5px solid var(--line); min-width: 0; }
+.shell-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
+.shell-edit-name { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shell-chip { height: 18px; padding: 0 7px; border-radius: 9px; background: var(--chip); color: var(--dim); font-size: 10px; line-height: 18px; white-space: nowrap; flex: none; }
+.shell-chip.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 10px; }
+.shell-chip.ok { background: var(--accent-soft); color: var(--accent); }
+.shell-chip.warn { background: color-mix(in srgb, var(--ic-warn) 14%, transparent); color: var(--ic-warn); }
+.shell-edit-head .sp { flex: 1; }
+.shell-enable { display: flex; align-items: center; gap: 6px; color: var(--dim); font-size: 10px; flex: none; white-space: nowrap; }
+.shell-icon { width: 24px; height: 24px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 5px; background: transparent; color: var(--dim); cursor: default; }
+.shell-icon:hover { background: var(--hover); color: var(--text); }
+.shell-icon .g { width: 15px; height: 15px; }
+.shell-icon:disabled { opacity: 0.32; pointer-events: none; }
+.shell-icon[data-shell-act="save"]:not(:disabled) { color: var(--accent); }
+.shell-select { display: none; height: 24px; max-width: 140px; border: 0.5px solid var(--line); border-radius: 6px; background: var(--list); color: var(--text); font: inherit; font-size: 11px; padding: 0 5px; }
+
+.shell-banner { flex: none; display: flex; align-items: center; gap: 7px; min-height: 30px; padding: 0 12px; border-bottom: 0.5px solid var(--line); font-size: 10.5px; line-height: 1.4; }
+.shell-banner .g { width: 13px; height: 13px; flex: none; }
+.shell-banner .tx { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shell-banner .sp { flex: 1; }
+.shell-banner .meta { flex: none; color: var(--dim); font-size: 10px; }
+.shell-banner button { height: 19px; padding: 0 7px; border: 0; border-radius: 4px; background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--accent); font-size: 10px; cursor: default; flex: none; }
+.shell-banner button:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.shell-banner.info { background: var(--accent-soft); color: var(--accent); }
+.shell-banner.warn { background: color-mix(in srgb, var(--ic-warn) 12%, transparent); color: var(--ic-warn); }
+.shell-banner.error { background: color-mix(in srgb, var(--ic-danger, #d70015) 12%, transparent); color: var(--ic-danger, #d70015); }
+
+.shell-edit-body { flex: 1; min-height: 0; overflow: auto; padding: 10px 12px 22px; }
+.shell-edit-body.source { display: flex; overflow: hidden; padding: 8px 10px 10px; }
+.shell-cols { display: flex; gap: 7px; padding: 0 6px 6px; color: var(--dim); font-size: 10px; letter-spacing: 0.3px; }
+.shell-cols span:first-child { width: 142px; flex: none; }
+.shell-cols.path span:first-child { width: 22px; text-align: right; }
+.shell-cols span:nth-child(2) { flex: 1; }
+.shell-cols span:last-child { width: 20px; flex: none; }
+.shell-rows { display: flex; flex-direction: column; gap: 1px; }
+.shell-row { display: flex; align-items: center; gap: 7px; min-height: 34px; padding: 0 6px; border-radius: 6px; }
+.shell-row:hover { background: var(--hover); }
+.shell-row.off { opacity: 0.52; }
+.shell-ord { width: 22px; flex: none; text-align: right; color: var(--dim); font: 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.shell-in { height: 26px; min-width: 0; padding: 0 6px; border: 0; border-radius: 5px; background: transparent; color: var(--text); font: 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; outline: none; }
+.shell-in:hover { background: var(--chip); }
+.shell-in:focus { background: var(--list); box-shadow: 0 0 0 1px var(--accent); }
+.shell-in.name { width: 142px; flex: none; color: var(--syn-key); }
+.shell-in.value { flex: 1; min-width: 0; }
+.shell-sep { width: 12px; flex: none; text-align: center; color: var(--dim); font-size: 11px; }
+.shell-del { width: 20px; height: 20px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--dim); font-size: 13px; line-height: 1; opacity: 0; cursor: default; }
+.shell-row:hover .shell-del { opacity: 0.65; }
+.shell-del:hover { opacity: 1 !important; background: color-mix(in srgb, var(--ic-danger, #d70015) 12%, transparent); color: var(--ic-danger, #d70015); }
+.shell-add { display: flex; align-items: center; gap: 6px; height: 29px; margin: 8px 6px 0; padding: 0 9px; width: calc(100% - 12px); border: 1px dashed var(--line); border-radius: 6px; background: transparent; color: var(--dim); font: inherit; font-size: 11px; cursor: default; }
+.shell-add:hover { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.shell-add .g { width: 13px; height: 13px; }
+.shell-hint { margin: 14px 6px 0; padding: 9px 11px; border-radius: 7px; background: var(--chip); color: var(--dim); font-size: 10.5px; line-height: 1.65; }
+.shell-out { margin: 20px 6px 0; padding-top: 13px; border-top: 0.5px dashed var(--line); }
+.shell-out-head { display: flex; align-items: center; gap: 7px; padding: 0 0 7px; }
+.shell-out-title { font-size: 11.5px; font-weight: 600; }
+.shell-out-hint { font-size: 10px; color: var(--dim); }
+.shell-out .shell-row { position: relative; }
+.shell-out .shell-row::before { content: ""; position: absolute; left: -6px; top: 7px; bottom: 7px; width: 2px; border-radius: 2px; background: var(--line); }
+.shell-row.out .shell-ord { width: 22px; font-size: 10px; color: var(--syn-com); }
+.shell-out-tag { flex: none; height: 16px; padding: 0 5px; border-radius: 8px; background: var(--chip); color: var(--ic-warn); font-size: 9px; line-height: 16px; font-weight: 600; }
+.shell-out-note { margin: 9px 0 0; padding: 8px 10px; border-radius: 7px; background: var(--chip); color: var(--dim); font-size: 10px; line-height: 1.6; }
+.shell-empty { padding: 26px 16px; color: var(--dim); font-size: 11.5px; line-height: 1.7; text-align: center; }
+.shell-empty .shell-run { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; height: 28px; padding: 0 12px; border: 0.5px solid var(--line); border-radius: 7px; background: var(--list); color: var(--text); font: inherit; font-size: 11.5px; cursor: default; }
+.shell-empty .shell-run:hover { background: var(--hover); }
+.shell-empty .shell-run .g { width: 14px; height: 14px; }
+.shell-spin { display: inline-block; width: 13px; height: 13px; margin-right: 6px; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin 0.8s linear infinite; vertical-align: -2px; }
+.shell-loading { flex: 1; display: grid; place-items: center; color: var(--dim); font-size: 12px; }
+
+.shell-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+.shell-stats .stat { display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border-radius: 9px; background: var(--bg-head); box-shadow: inset 0 0 0 0.5px var(--line); }
+.shell-stats .stat span { color: var(--dim); font-size: 10px; }
+.shell-stats .stat b { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.shell-stats .stat em { color: var(--dim); font-size: 10px; font-style: normal; }
+.shell-finds { display: flex; flex-direction: column; gap: 1px; }
+.shell-find { display: flex; align-items: flex-start; gap: 9px; padding: 10px; border-radius: 8px; }
+.shell-find:hover { background: var(--hover); }
+.shell-find .dot { width: 8px; height: 8px; margin-top: 4px; border-radius: 50%; flex: none; background: var(--accent); }
+.shell-find.warn .dot { background: var(--ic-warn); }
+.shell-find b { display: block; font-size: 12px; font-weight: 600; }
+.shell-find p { margin: 2px 0 0; color: var(--dim); font-size: 10.5px; line-height: 1.55; }
+
+.shell-order { display: flex; flex-direction: column; gap: 2px; }
+.shell-stage { display: flex; gap: 12px; padding: 7px 4px; }
+.shell-stage .num { width: 20px; height: 20px; margin-top: 2px; flex: none; display: grid; place-items: center; border-radius: 50%; background: var(--chip); color: var(--dim); font-size: 10px; font-variant-numeric: tabular-nums; }
+.shell-stage .body { flex: 1; min-width: 0; padding-left: 12px; border-left: 0.5px solid var(--line); }
+.shell-stage .stage-h { margin-bottom: 5px; color: var(--dim); font-size: 10.5px; font-weight: 600; letter-spacing: 0.3px; }
+.shell-stage .file { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 8px; border-radius: 6px; font-size: 11.5px; min-width: 0; }
+.shell-stage .file:hover { background: var(--hover); }
+.shell-stage .file.bay { background: var(--accent-soft); }
+.shell-stage .file .p { flex: none; max-width: 58%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.shell-stage .file .note { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-size: 10px; }
+.shell-stage .file .tag { margin-left: auto; height: 16px; padding: 0 5px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 9px; line-height: 16px; font-weight: 600; flex: none; }
+
+.shell-revs { display: flex; flex-direction: column; gap: 2px; }
+.shell-rev { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 8px; cursor: default; min-width: 0; }
+.shell-rev:hover { background: var(--hover); }
+.shell-rev.cur { background: var(--accent-soft); }
+.shell-rev .dot { width: 8px; height: 8px; flex: none; border-radius: 50%; background: var(--accent); margin-top: 1px; }
+.shell-rev.external .dot { background: var(--syn-key); }
+.shell-rev.baseline .dot { background: var(--ic-warn); }
+.shell-rev.failed .dot { background: var(--ic-danger, #d70015); }
+.shell-rev .main { flex: 1; min-width: 0; }
+.shell-rev .top { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; min-width: 0; }
+.shell-rev .time { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.shell-rev .trg { height: 16px; padding: 0 5px; border-radius: 8px; background: var(--chip); color: var(--dim); font-size: 9.5px; line-height: 16px; font-weight: 600; flex: none; }
+.shell-rev .trg.save { background: var(--accent-soft); color: var(--accent); }
+.shell-rev .trg.external { background: var(--chip); color: var(--syn-key); }
+.shell-rev .trg.baseline { background: color-mix(in srgb, var(--ic-warn) 14%, transparent); color: var(--ic-warn); }
+.shell-rev .trg.restore { background: var(--chip); color: var(--accent); }
+.shell-rev .trg.failed { background: color-mix(in srgb, var(--ic-danger, #d70015) 12%, transparent); color: var(--ic-danger, #d70015); }
+.shell-rev .sub { margin-top: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-size: 10.5px; }
+.shell-rev .sub .bad { color: var(--ic-danger, #d70015); }
+.shell-rev .sub .add { color: var(--accent); }
+.shell-rev .sub .del { color: var(--ic-danger, #d70015); }
+.shell-rev .go { flex: none; display: grid; place-items: center; color: var(--dim); }
+.shell-rev .go .g { width: 13px; height: 13px; }
+
+.shell-meta { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-bottom: 12px; }
+.shell-meta > div { display: flex; flex-direction: column; gap: 3px; padding: 9px 10px; border-radius: 8px; background: var(--bg-head); min-width: 0; }
+.shell-meta span { color: var(--dim); font-size: 10px; }
+.shell-meta b { font-size: 11.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shell-meta b.mono { font: 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.shell-note { margin-bottom: 12px; padding: 9px 11px; border-radius: 7px; background: var(--chip); color: var(--dim); font-size: 10.5px; line-height: 1.65; }
+.shell-diff { max-height: 300px; overflow: auto; margin: 0 0 12px; padding: 8px 10px; border-radius: 7px; background: var(--bg); box-shadow: inset 0 0 0 0.5px var(--line); font: 11px/18px ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; }
+.shell-diff .sdl { padding: 0 4px; border-radius: 3px; }
+.shell-diff .sdl.add { background: var(--accent-soft); color: var(--accent); }
+.shell-diff .sdl.del { background: color-mix(in srgb, var(--ic-danger, #d70015) 10%, transparent); color: var(--ic-danger, #d70015); }
+.shell-diff .sdl.ctx { color: var(--dim); }
+.shell-actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 14px; }
+.shell-btn { height: 28px; padding: 0 11px; border: 0.5px solid var(--line); border-radius: 6px; background: var(--list); color: var(--text); font: inherit; font-size: 11.5px; cursor: default; }
+.shell-btn:hover { background: var(--hover); border-color: var(--accent); color: var(--accent); }
+.shell-btn.pri { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+.shell-btn.pri:hover { filter: brightness(1.06); color: #fff; }
+.shell-warn { margin-top: 12px; color: var(--ic-warn); font-size: 10.5px; line-height: 1.65; }
+
+.shell-src { flex: 1; min-height: 0; overflow: auto; border-radius: 7px; background: var(--list); box-shadow: inset 0 0 0 0.5px var(--line); }
+.shell-src-line { display: flex; min-width: max-content; font: 11.5px/20px ui-monospace, SFMono-Regular, Menlo, monospace; }
+.shell-src-line .no { width: 42px; flex: none; padding-right: 10px; text-align: right; color: var(--dim); opacity: 0.55; user-select: none; }
+.shell-src-line .tx { padding-right: 16px; white-space: pre; }
+.shell-src-line .tx::after { content: ''; }
+.shell-src-line.c .tx { color: var(--syn-com); }
+.shell-src-line.bay { background: var(--accent-soft); }
+
+.shell-foot { height: 28px; flex: none; display: flex; align-items: center; gap: 8px; padding: 0 12px; border-top: 0.5px solid var(--line); color: var(--dim); font-size: 10.5px; }
+.shell-foot .sp { flex: 1; }
+.shell-foot .warn { color: var(--ic-warn); }
+
+.pane.shell.narrow .shell-nav { display: none; }
+.pane.shell.narrow .shell-select { display: inline-block; }
+.pane.shell.narrow .shell-meta { grid-template-columns: repeat(2, 1fr); }
+.pane.shell.narrow .shell-stats { grid-template-columns: 1fr; }
+
+@media (max-width: 900px) {
+  .shell-nav { width: 158px; }
+  .shell-stats { grid-template-columns: 1fr; }
+  .shell-meta { grid-template-columns: repeat(2, 1fr); }
+}
+
+/* ====== Shell 文档视图：编辑 / 预览 / 实时 ====== */
+.shell-edit-body.textmode { display: flex; overflow: hidden; padding: 8px 10px 10px; }
+.shell-textwrap { flex: 1; min-width: 0; min-height: 0; display: flex; border-radius: 8px; background: var(--list); box-shadow: inset 0 0 0 0.5px var(--line); overflow: hidden; }
+.shell-gutter { width: 48px; flex: none; overflow: hidden; padding: 12px 10px 24px 0; text-align: right; color: var(--dim); font: 12px/22px ui-monospace, SFMono-Regular, Menlo, monospace; opacity: 0.55; user-select: none; }
+.shell-gutter-in { white-space: pre; will-change: transform; }
+.shell-textarea { flex: 1; min-width: 0; min-height: 0; margin: 0; padding: 12px 18px 24px 6px; border: 0; outline: none; resize: none; background: transparent; color: var(--text); font: 12px/22px ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; overflow: auto; tab-size: 2; }
+.shell-textarea::selection { background: var(--accent-soft); }
+
+.shell-doc { display: flex; flex-direction: column; gap: 9px; padding: 2px 2px 12px; }
+.shell-doc.preview { max-width: 820px; margin: 0 auto; }
+.sd-gap { height: 6px; flex: none; }
+.sd-block { flex: none; border-radius: 10px; background: var(--list); box-shadow: inset 0 0 0 0.5px var(--line); overflow: hidden; }
+.sd-head { display: flex; align-items: center; gap: 7px; min-height: 29px; padding: 4px 8px 4px 10px; background: var(--bg-head); border-bottom: 0.5px solid var(--line); color: var(--dim); font-size: 10px; }
+.sd-head .sp { flex: 1; }
+.sd-kind { flex: none; height: 17px; padding: 0 6px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 9.5px; line-height: 17px; font-weight: 600; letter-spacing: 0.2px; }
+.sd-block.code .sd-kind { background: var(--chip); color: var(--syn-key); }
+.sd-count { font-variant-numeric: tabular-nums; }
+.sd-fname { font: 600 11px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); }
+.sd-range { font-variant-numeric: tabular-nums; opacity: 0.8; white-space: nowrap; }
+.sd-hint { opacity: 0; white-space: nowrap; transition: opacity 0.12s; }
+.sd-block:hover .sd-hint { opacity: 0.7; }
+.sd-body { padding: 3px 6px 5px; }
+
+.sd-row { display: flex; align-items: center; gap: 7px; min-height: 32px; padding: 1px 6px; border-radius: 6px; position: relative; }
+.sd-row:hover { background: var(--hover); }
+.sd-row.blank { min-height: 16px; padding: 0 6px; }
+.sd-no { width: 28px; flex: none; text-align: right; color: var(--dim); font: 10px/30px ui-monospace, SFMono-Regular, Menlo, monospace; opacity: 0.55; font-variant-numeric: tabular-nums; user-select: none; }
+.sd-fields { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; }
+.sd-name { width: 156px; flex: none; min-width: 0; padding: 2px 7px; border-radius: 5px; color: var(--text); font: 600 11.5px/22px ui-monospace, SFMono-Regular, Menlo, monospace; outline: none; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sd-name.label { color: var(--dim); font-weight: 400; font-size: 11px; }
+.sd-value { flex: 1; min-width: 60px; padding: 2px 7px; border-radius: 5px; color: var(--text); font: 11.5px/22px ui-monospace, SFMono-Regular, Menlo, monospace; outline: none; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sd-name:hover, .sd-value:hover { background: var(--chip); }
+.sd-name:focus, .sd-value:focus { background: var(--list); box-shadow: 0 0 0 1px var(--accent); }
+.sd-name:empty::before, .sd-value:empty::before { content: attr(data-ph); color: var(--dim); font-weight: 400; opacity: 0.55; }
+.sd-text { flex: 1; min-width: 0; outline: none; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); font: 11.5px/1.8 ui-monospace, SFMono-Regular, Menlo, monospace; }
+.sd-row.comment .sd-text { color: var(--syn-com); font-family: inherit; }
+.sd-text.blank { min-height: 16px; line-height: 16px; }
+/* 多行备注合成一块：淡底 + 细边，不加组头；单行仍按普通行渲染。 */
+.sd-comment-group { flex: none; padding: 3px 5px 4px; border-radius: 8px; background: color-mix(in srgb, var(--syn-com) 6%, transparent); box-shadow: inset 0 0 0 0.5px color-mix(in srgb, var(--syn-com) 14%, transparent); }
+.sd-comment-group .sd-row.comment { min-height: 24px; padding-top: 0; padding-bottom: 0; }
+.sd-comment-group .sd-row.comment .sd-no { line-height: 24px; }
+.sd-comment-group .sd-row.comment .sd-text { line-height: 1.65; }
+/* 单行备注作为下一条目的说明：缩进并贴一条细线，仍可编辑。 */
+.sd-row.comment.desc { min-height: 24px; padding-top: 0; padding-bottom: 0; }
+.sd-row.comment.desc .sd-no { line-height: 24px; }
+.sd-row.comment.desc .sd-text { padding-left: 13px; border-left: 2px solid color-mix(in srgb, var(--syn-com) 26%, transparent); line-height: 1.6; font-size: 11px; }
+.sd-row.comment.desc:hover .sd-text { border-left-color: color-mix(in srgb, var(--syn-com) 48%, transparent); }
+.sd-anno { flex: none; margin-left: auto; height: 16px; padding: 0 5px; border-radius: 8px; background: color-mix(in srgb, var(--ic-warn) 14%, transparent); color: var(--ic-warn); font-size: 9px; line-height: 16px; font-weight: 600; white-space: nowrap; }
+.sd-anno:empty { display: none; }
+.sd-del { width: 19px; height: 19px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--dim); font-size: 12px; line-height: 1; opacity: 0; cursor: default; }
+.sd-row:hover .sd-del { opacity: 0.6; }
+.sd-del:hover { opacity: 1 !important; background: color-mix(in srgb, var(--ic-danger, #d70015) 12%, transparent); color: var(--ic-danger, #d70015); }
+
+.sd-grip { width: 14px; flex: none; display: grid; place-items: center; color: var(--dim); opacity: 0; cursor: grab; transition: opacity 0.12s; }
+.sd-grip.block { width: 16px; height: 17px; margin-right: -2px; }
+.sd-row:hover .sd-grip, .sd-block:hover .sd-grip { opacity: 0.5; }
+.sd-grip:hover { opacity: 1 !important; }
+.sd-grip .g { width: 11px; height: 11px; pointer-events: none; transform: rotate(90deg); }
+.sd-grip.block .g { width: 12px; height: 12px; }
+.sd-row.dragging, .sd-block.dragging { opacity: 0.35; }
+.sd-drop { position: fixed; z-index: 96; height: 2px; border-radius: 1px; background: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); pointer-events: none; }
+
+.sd-pre { margin: 0; padding: 9px 12px 10px; color: var(--text); font: 11.5px/1.72 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.sd-pre .c { color: var(--syn-com); }
+.sd-pre[title] { cursor: text; }
+.sd-input { display: block; width: 100%; min-height: 64px; margin: 0; padding: 9px 12px 10px; border: 0; outline: none; resize: none; background: var(--list); color: var(--text); font: 11.5px/1.72 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre; overflow: auto; box-shadow: inset 0 0 0 1.5px var(--accent); }
+.sd-code-btn { width: 20px; height: 20px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--dim); font-size: 12px; line-height: 1; opacity: 0; cursor: default; }
+.sd-block:hover .sd-code-btn { opacity: 0.65; }
+.sd-code-btn:hover { opacity: 1 !important; background: var(--hover); color: var(--accent); }
+.sd-code-btn.del:hover { background: color-mix(in srgb, var(--ic-danger, #d70015) 12%, transparent); color: var(--ic-danger, #d70015); }
+.sd-code-btn .g { width: 12px; height: 12px; }
+
+.shell-doc.preview .sd-no,
+.shell-doc.preview .sd-anno,
+.shell-doc.preview .sd-del,
+.shell-doc.preview .sd-grip,
+.shell-doc.preview .sd-hint,
+.shell-doc.preview .sd-count,
+.shell-doc.preview .sd-range,
+.shell-doc.preview .sd-code-btn { display: none; }
+.shell-doc.preview .sd-row { padding-left: 11px; padding-right: 11px; }
+.shell-doc.preview .sd-row:hover { background: transparent; }
+.shell-doc.preview .sd-name:hover,
+.shell-doc.preview .sd-value:hover { background: transparent; }
+.shell-doc.preview .sd-name:empty::before,
+.shell-doc.preview .sd-value:empty::before { content: ''; }
+
+@media (max-width: 900px) {
+  .sd-name { width: 120px; }
+  .shell-gutter { width: 38px; }
+}

@@ -13,15 +13,19 @@ use app::agent::{
 use app::commands::{
     app_info, app_log, backup_state, bundle_icons, cancel, choose_app, clipboard_read,
     clipboard_write, draft_clear, draft_read, draft_write, drag_out, external_apps, folder_handler,
-    font_families, fs_delete, fs_op, fs_restore, home_dir, image_data, is_dir, list_dir, load_state,
+    font_families, fs_delete, fs_op, fs_restore, home_dir, hosts_apply, hosts_read, hosts_status,
+    hosts_write, image_data, is_dir, list_dir, load_state,
     load_visited, load_workspaces, measure_sizes, op_cancel, op_resolve, open_apps,
-    open_full_disk_access, open_path, open_url, open_with_app, path_exists, pick_image, places, preview_close,
+    open_full_disk_access, open_path, open_url, open_with_app, path_exists, pick_directory,
+    pick_image, places, preview_close,
     preview_file, quit_app, read_text,
     reduce_transparency, reset_state, reveal_in_finder, save_pasted_image, save_state, save_text,
     scratch_read, scratch_write,
+    shell_apply, shell_diag, shell_history, shell_history_pin, shell_restore, shell_scan,
     save_trash_pref, save_visited,
     save_workspaces, search, set_app_icon, set_editing_focus, set_folder_handler,
-    set_text_selection, take_open_paths, trash_list, unwatch, volumes, watch, write_text,
+    set_text_selection, spotlight_search, take_open_paths, trash_list, unwatch, volumes, watch,
+    write_text,
 };
 use app::menu_text;
 use app::state::AppState;
@@ -343,11 +347,13 @@ fn main() {
     tauri::Builder::default()
         .setup(|app| {
             let state = AppState::new(app.handle().clone());
-            let data_dir = state.data_dir();
-            crate::core::log::init(&data_dir);
+            // 旧版本的平铺数据搬进 data/ 子目录；要在任何读写之前做。
+            let moved = app::state::migrate_legacy(&state.home);
+            let root_dir = state.root_dir();
+            crate::core::log::init(&root_dir);
             let os = crate::core::log::os_version();
             let lang = platform::locale::preferred_language();
-            let data = crate::core::log::redact_path(&data_dir.to_string_lossy());
+            let data = crate::core::log::redact_path(&state.data_dir().to_string_lossy());
             crate::core::log::info(
                 "app.boot",
                 "启动",
@@ -359,9 +365,12 @@ fn main() {
                     ("data", &data),
                 ],
             );
+            if moved > 0 {
+                crate::core::log::info("app.boot.migrate", "旧数据已迁入 data/", &[("moved", &moved.to_string())]);
+            }
             app.manage(state);
             // 崩溃草稿只在最近一周内有恢复价值，启动时顺手清一次；清不掉也不影响启动。
-            let drafts = app.state::<AppState>().data_dir().join("drafts");
+            let drafts = app.state::<AppState>().drafts_dir();
             let pruned = crate::core::draft::prune(&drafts, Duration::from_secs(7 * 24 * 3600));
             crate::core::log::info("app.boot.data", "清理过期草稿", &[("removed", &pruned.to_string())]);
             // 废纸篓的自动清理：开关在 state.json 里，关着时这条线程什么都不做。
@@ -409,6 +418,7 @@ fn main() {
             list_dir,
             cancel,
             search,
+            spotlight_search,
             take_open_paths,
             folder_handler,
             set_folder_handler,
@@ -435,6 +445,7 @@ fn main() {
             bundle_icons,
             choose_app,
             pick_image,
+            pick_directory,
             preview_file,
             preview_close,
             reveal_in_finder,
@@ -447,6 +458,16 @@ fn main() {
             draft_clear,
             scratch_read,
             scratch_write,
+            hosts_read,
+            hosts_write,
+            hosts_status,
+            hosts_apply,
+            shell_scan,
+            shell_apply,
+            shell_diag,
+            shell_history,
+            shell_history_pin,
+            shell_restore,
             image_data,
             save_pasted_image,
             save_state,

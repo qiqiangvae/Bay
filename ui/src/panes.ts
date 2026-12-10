@@ -22,6 +22,8 @@ import {
 } from './list';
 import { columnDirs, columnsHTML, ensureColumns } from './columns';
 import { docPaneHTML } from './doc';
+import { hostsPaneHTML, hostsTools, paintHosts } from './hosts';
+import { paintShell, shellPaneHTML, shellTools } from './shell';
 import { settingsPaneHTML } from './settings';
 import { welcomePaneHTML } from './welcome';
 import { maximizedPane, paneChromeHTML, paneGripHTML } from './panehead';
@@ -41,7 +43,7 @@ import { agentPaneLabel } from './agentpresets';
 import { paintResult, shownSubmission } from './result';
 import { clipCount } from './clip';
 import { closeEditorKeys } from './edkeys';
-import { COL_WIDTH, LOC_WIDTH, cutPaths, ensureColumnListing, isDark, isTrashPath, pageAgent, rowHeight, store, viewOf, ws } from './state';
+import { COL_WIDTH, LOC_WIDTH, cutPaths, ensureColumnListing, hooks, isDark, isTrashPath, pageAgent, rowHeight, store, viewOf, ws } from './state';
 import type { ColWidths, Entry, GroupLayout, LayoutNode, NestRec, Page, PageView } from './types';
 import { curGroup, displayedIds, isDirPage, isOpen, pageById, paneCount } from './workspace';
 
@@ -142,6 +144,8 @@ function paneHTML(page: Page): string {
     return resultPaneHTML(page.id, sub?.title ?? page.title ?? '', sub?.path ?? '', paneChromeHTML(page.id));
   }
   if (page.kind === 'editor' || page.kind === 'scratch') return editorPaneHTML(page);
+  if (page.kind === 'hosts') return hostsPaneHTML(page);
+  if (page.kind === 'shell') return shellPaneHTML(page);
   if (page.kind === 'doc') return docPaneHTML(page);
   const w = ws();
   const search = viewOf(page.id).search;
@@ -244,6 +248,14 @@ export function renderPanes(): void {
       paintEditor(id);
       continue;
     }
+    if (page?.kind === 'hosts') {
+      paintHosts(id);
+      continue;
+    }
+    if (page?.kind === 'shell') {
+      paintShell(id);
+      continue;
+    }
     if (!isDirPage(page)) continue;
     applyPaneColWidths(id);
     const el = listElement(id);
@@ -255,6 +267,97 @@ export function renderPanes(): void {
 
 export function paneElement(pageId: string): HTMLElement | null {
   return document.querySelector(`.pane[data-pane="${pageId}"]`);
+}
+
+/* ============================== 撑满 / 恢复动效 ============================== */
+
+/** 与 style.css 里 `.panes.zoom` 的过渡时长一致。 */
+const ZOOM_MS = 220;
+
+type ZoomPair = { cell: HTMLElement; sib: HTMLElement | null; grip: HTMLElement | null; flex: string; sibFlex: string };
+
+/**
+ * 从目标面板往上，每一层 `.split` 里装着它的那格与另一格。
+ * 原始 flex 简写要当场记下来：改过 flex-grow 之后简写就没了，恢复时得整条写回去。
+ */
+function zoomPairs(pane: HTMLElement): ZoomPair[] {
+  const out: ZoomPair[] = [];
+  let cell = pane.closest<HTMLElement>('.cell');
+  while (cell) {
+    const split = cell.parentElement;
+    if (!split?.classList.contains('split')) break;
+    const kids = [...split.children] as HTMLElement[];
+    const sib = kids.find((el) => el !== cell && el.classList.contains('cell')) ?? null;
+    out.push({
+      cell,
+      sib,
+      grip: kids.find((el) => el.classList.contains('grip')) ?? null,
+      flex: cell.style.flex,
+      sibFlex: sib?.style.flex ?? '',
+    });
+    cell = split.parentElement?.closest<HTMLElement>('.cell') ?? null;
+  }
+  return out;
+}
+
+function otherPanes(pageId: string): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>('#panes .pane')].filter((el) => el.dataset.pane !== pageId);
+}
+
+/**
+ * 撑满：在现有分栏上把目标那一路的格子补到满、邻居收到 0 并淡出，
+ * 动画结束后（`done`）再照常重画成单面板。返回是否真的开播。
+ */
+export function animatePaneMaximize(pageId: string, done: () => void): boolean {
+  const pane = paneElement(pageId);
+  const host = document.getElementById('panes');
+  if (!pane || !host) return false;
+  const pairs = zoomPairs(pane);
+  if (!pairs.length) return false;
+  host.classList.add('zoom');
+  // 先把旧值压进样式，后面改的才有旧值可插值。
+  void host.offsetWidth;
+  for (const { cell, sib, grip } of pairs) {
+    if (grip) grip.style.opacity = '0';
+    cell.style.flexGrow = '1';
+    if (sib) sib.style.flexGrow = '0';
+  }
+  for (const el of otherPanes(pageId)) el.style.opacity = '0';
+  window.setTimeout(() => {
+    host.classList.remove('zoom');
+    done();
+  }, ZOOM_MS);
+  return true;
+}
+
+/**
+ * 恢复：DOM 已经画成完整分栏，先把沿途格子摆成「只有目标占满」的起始态，同一帧里摆完
+ * 不会闪出完整分栏；下一帧再补间回真实比例、邻居淡入。
+ */
+export function animatePaneRestore(pageId: string): boolean {
+  const pane = paneElement(pageId);
+  const host = document.getElementById('panes');
+  if (!pane || !host) return false;
+  const pairs = zoomPairs(pane);
+  if (!pairs.length) return false;
+  host.classList.add('zoom');
+  for (const { cell, sib, grip } of pairs) {
+    if (grip) grip.style.opacity = '0';
+    cell.style.flexGrow = '1';
+    if (sib) sib.style.flexGrow = '0';
+  }
+  for (const el of otherPanes(pageId)) el.style.opacity = '0';
+  void host.offsetWidth;
+  requestAnimationFrame(() => {
+    for (const { cell, sib, grip, flex, sibFlex } of pairs) {
+      cell.style.flex = flex;
+      if (sib) sib.style.flex = sibFlex;
+      if (grip) grip.style.removeProperty('opacity');
+    }
+    for (const el of otherPanes(pageId)) el.style.removeProperty('opacity');
+    window.setTimeout(() => host.classList.remove('zoom'), ZOOM_MS);
+  });
+  return true;
 }
 
 function listElement(pageId: string): HTMLElement | null {
@@ -476,6 +579,8 @@ export function paintSelection(pageId: string): void {
   const el = paneElement(pageId);
   if (!el) return;
   const page = pageById(ws(), pageId);
+  // 分栏预览栏跟的是选中的目录：选中一动，要监听的目录集合也跟着变。
+  hooks.selectionChanged();
   // 分栏视图里「选中了什么」会决定右边要不要多一栏（选中的那个目录的内容），所以整块重画。
   if (page?.mode === 'columns' && !view.search) {
     paintRows(pageId);
@@ -568,9 +673,68 @@ export function paintToolbar(
     // Agent 页的刷新键跟原来面板头一样：对话里一条都没有时灰着。
     agentEmpty: page.kind === 'agent' ? conversationOf(page.id).items.length === 0 : false,
     editorTools,
+    hosts: page.kind === 'hosts' ? hostsTools(page.id) : undefined,
+    shell: page.kind === 'shell' ? shellTools() : undefined,
     empty: page.kind === 'dir' && view.entries.length === 0,
   });
   if (html === lastToolbarHTML && el.childElementCount > 0) return;
   lastToolbarHTML = html;
   el.innerHTML = html;
+  collapseToolbar(el);
+}
+
+/**
+ * 窄窗让位：先全部放出来，量工具栏这条自己装不装得下；装不下就按 data-retire 从低到高逐项收起。
+ * 一项都不剩的组连胶囊一起收掉。右端便签 / Agent / 搜索与收起态的展开键没有 data-retire，永远不退。
+ *
+ * 旧版是一组写死的 container query 阈值，量着默认按钮定的；工具栏可编辑之后按钮集变了，
+ * 阈值必然对不上，所以改成运行时量宽（窗口 / 侧栏 / 图标主题变化都走同一个入口）。
+ */
+export function collapseToolbar(el: HTMLElement): void {
+  // 上下栏藏起来时工具栏不排版，量出来全是 0；等它重新可见，ResizeObserver 会再叫一次。
+  if (!el.clientWidth) return;
+  el.querySelectorAll<HTMLElement>('[data-retire]').forEach((node) => {
+    node.style.display = '';
+  });
+  el.querySelectorAll<HTMLElement>('.tg[data-g]').forEach((node) => {
+    node.style.display = '';
+  });
+
+  const levels = [
+    ...new Set(
+      [...el.querySelectorAll<HTMLElement>('[data-retire]')]
+        .map((node) => Number(node.dataset.retire) || 0)
+        .filter((level) => level > 0),
+    ),
+  ].sort((a, b) => a - b);
+
+  const fits = () => el.scrollWidth <= el.clientWidth + 1;
+  for (const level of levels) {
+    if (fits()) break;
+    el.querySelectorAll<HTMLElement>(`[data-retire="${level}"]`).forEach((node) => {
+      node.style.display = 'none';
+    });
+    // 组里的项全被收起时，胶囊本身也不占位
+    el.querySelectorAll<HTMLElement>('.tg[data-g]').forEach((group) => {
+      const visible = [...group.querySelectorAll<HTMLElement>('[data-item]')].some(
+        (node) => node.style.display !== 'none',
+      );
+      group.style.display = visible ? '' : 'none';
+    });
+  }
+}
+
+let collapseFrame = 0;
+
+/** 窗口 / 侧栏 / 图标主题改变工具栏宽度时重新让位；一帧只量一次。 */
+export function wireToolbarCollapse(): void {
+  const el = document.getElementById('wtoolbar');
+  if (!el || typeof ResizeObserver === 'undefined') return;
+  new ResizeObserver(() => {
+    if (collapseFrame) return;
+    collapseFrame = requestAnimationFrame(() => {
+      collapseFrame = 0;
+      collapseToolbar(el);
+    });
+  }).observe(el);
 }

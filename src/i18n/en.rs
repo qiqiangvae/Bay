@@ -50,6 +50,9 @@ pub const EN: &[(&str, &str)] = &[
     ("要贴图的那个文件现在不在了", "The file you're pasting into is gone"),
     ("文件名里没有可用于建图片目录的部分", "The file name has no part to build an image folder from"),
     ("「{name}」被同名文件占着，图片目录建不了", "“{name}” is taken by a file, so the image folder can't be created"),
+    // core/spotlight.rs
+    ("Spotlight 查询没有输出", "Spotlight returned no output"),
+    ("Spotlight 查询失败：{err}", "Spotlight query failed: {err}"),
     // core/measure.rs · app/commands.rs
     ("没有要计算的路径", "No paths to measure"),
     ("路径不存在：{path}", "Path doesn't exist: {path}"),
@@ -108,6 +111,11 @@ pub const EN: &[(&str, &str)] = &[
     ("选择图片", "Choose Image"),
     ("插入", "Insert"),
     ("选中的不是一个文件", "The selection isn't a file"),
+    ("打不开目录选择面板：{err}", "Couldn't open the folder picker: {err}"),
+    ("目录选择面板没有返回结果", "The folder picker returned nothing"),
+    ("目录选择面板只能在主线程打开", "The folder picker can only be opened on the main thread"),
+    ("选择位置", "Choose Location"),
+    ("选中的不是一个文件夹", "The selection isn't a folder"),
     // platform/finder.rs
     ("写入系统默认应用失败", "Couldn't set the system default app"),
     // platform/reveal.rs
@@ -126,4 +134,28 @@ pub const EN: &[(&str, &str)] = &[
     ("只能删除废纸篓里的项目：{path}", "Only items in the Trash can be deleted: {path}"),
     // app/commands.rs · 废纸篓
     ("读取废纸篓失败：{err}", "Couldn't read the Trash: {err}"),
+    // core/hosts.rs
+    ("读取 /etc/hosts 失败：{err}", "Couldn't read /etc/hosts: {err}"),
+    ("写入 /etc/hosts 失败：{detail}", "Couldn't write /etc/hosts: {detail}"),
+    ("Hosts 分组内容超过上限", "Hosts groups are over the size limit"),
+    ("检测到多个 Bay 管理块", "Multiple Bay host blocks found"),
+    ("Bay 管理块缺少结束标记", "The Bay host block is missing its end marker"),
+    // core/shell.rs
+    ("文件超过 {limit} KiB，Shell 工具不接管", "The file is over {limit} KiB; the Shell tool won't manage it"),
+    ("Shell 启动文件不是 UTF-8 文本", "The shell startup file isn't UTF-8 text"),
+    ("历史版本的内容读不出来：{err}", "Couldn't read the historical snapshot: {err}"),
+    ("历史版本不存在", "The historical version doesn't exist"),
+    ("没有安装这个 shell：{shell}", "This shell isn't installed: {shell}"),
+    ("启动 {shell} 超时（{seconds} 秒）", "Starting {shell} timed out ({seconds}s)"),
+    ("语法检查没通过：{detail}", "Syntax check failed: {detail}"),
+    ("新开的 {shell} 没能正常启动：{detail}", "The new {shell} didn't start cleanly: {detail}"),
+    ("路径缺少父目录", "The path has no parent folder"),
+    ("不认识这个 Shell 文件", "Unknown Shell file"),
+    ("不认识这个 Shell", "Unknown shell"),
+    ("文件已被外部修改，先刷新再保存", "The file changed outside Bay; refresh before saving"),
+    ("写回后文件超过 {limit} KiB，已取消", "The file would exceed {limit} KiB after writing; cancelled"),
+    ("健康检查失败，已恢复上一版：{err}", "Health check failed; restored the previous version: {err}"),
+    ("这个版本不属于当前 Shell", "This version doesn't belong to the current shell"),
+    ("文件已被外部修改，先刷新再恢复", "The file changed outside Bay; refresh before restoring"),
+    ("恢复后文件超过 {limit} KiB，已取消", "The file would exceed {limit} KiB after restoring; cancelled"),
 ];

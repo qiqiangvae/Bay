@@ -42,11 +42,11 @@ import {
   pinPage,
   pinPath,
   pinPathTo,
-  recentGroupIndex,
   replacePage,
   reconcilePlaceTabs,
   splitFocused,
   splitToPath,
+  switcherOrder,
   tabOrderIds,
   toSinglePanel,
   transferTarget,
@@ -802,20 +802,28 @@ describe('结果面板的打开方式', () => {
   });
 });
 
-describe('⌘E 最近两块面板区', () => {
-  it('在两块之间对跳，只有一块或记住的那块已经不在时不动作', () => {
+describe('⌃Tab 最近面板区顺序', () => {
+  it('当前面板区最前，其余按最近使用，没用过的按组号顺序补在后面；旧工作区的组跳过', () => {
     const ws = homeOnly();
     newCopyGroup(ws);
+    newCopyGroup(ws);
     const [first, second] = ws.groups;
-    // 新的在前：当前在 second，跳回 first；反过来也一样。
-    expect(recentGroupIndex(ws, [second, first])).toBe(0);
+
+    // 当前在 first、最近用过第三块：当前打头，最近的那块跟上，没用过的第二块按组号顺序补尾。
     activateGroup(ws, 0);
-    expect(recentGroupIndex(ws, [first, second])).toBe(1);
-    // 只有自己一块：没有另一半可跳。
-    expect(recentGroupIndex(ws, [first])).toBeNull();
-    // 记住的那块被关掉 / 属于别的工作区：下标找不到就不动作。
+    expect(switcherOrder(ws, [first, ws.groups[2]])).toEqual([0, 2, 1]);
+
+    // 当前在 second、最近顺序里 first 在前：当前永远第一，first 跟在后面。
+    activateGroup(ws, 1);
+    expect(switcherOrder(ws, [second, first])).toEqual([1, 0, 2]);
+
+    // 每块只出现一次；不属于这个工作区的组直接跳过。
     const stray: GroupLayout = { color: 'blue', node: { type: 'pane', page: 'gone' } };
-    expect(recentGroupIndex(ws, [stray])).toBeNull();
+    expect(switcherOrder(ws, [second, stray, first, second])).toEqual([1, 0, 2]);
+
+    // 只有一块：顺序就是它自己（浮层按长度 < 2 不打开）。
+    const solo = homeOnly();
+    expect(switcherOrder(solo, [solo.groups[0]])).toEqual([0]);
   });
 });
 

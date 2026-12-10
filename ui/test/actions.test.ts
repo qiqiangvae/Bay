@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   ACTIONS,
   actionLabel,
@@ -10,6 +10,7 @@ import {
   type ToolbarCtx,
 } from '../src/actions';
 import { I } from '../src/icons';
+import { store } from '../src/state';
 import type { Page } from '../src/types';
 
 function page(mode: Page['mode'] = 'list', kind: Page['kind'] = 'dir'): Page {
@@ -148,6 +149,9 @@ describe('动作可用性', () => {
     expect(menuLabel('openTab', ctx({ open: false }))).toBe('在新面板区打开');
     expect(enabled('pinPage', ctx())).toBe(true);
     expect(enabled('pinPage', ctx({ page: { ...page(), pinned: true } }))).toBe(false);
+    // 便签 / Hosts 这类工具页不可固定：固定路径是空的，重启也读不回来。
+    expect(enabled('pinPage', ctx({ page: page('list', 'scratch') }))).toBe(false);
+    expect(enabled('pinPage', ctx({ page: page('list', 'hosts') }))).toBe(false);
     expect(enabled('unpinPage', ctx({ page: { ...page(), pinned: true } }))).toBe(true);
     expect(enabled('renamePin', ctx())).toBe(false);
     expect(enabled('renamePin', ctx({ page: { ...page(), pinned: true, pinPath: '/Users/ada/Desktop' } }))).toBe(true);
@@ -308,7 +312,7 @@ describe('窗口工具栏', () => {
   it('非目录页的身份按页面种类取，不落到「设置页」兜底', () => {
     const identity = (over: Partial<Page>) => {
       const html = toolbarHTML(toolbarCtx({ page: { ...page(), ...over } }));
-      return /<span class="tb-ctx">(.+?)<\/span>/.exec(html)?.[1] ?? '';
+      return /<span class="tb-ctx"[^>]*>(.+?)<\/span>/.exec(html)?.[1] ?? '';
     };
     // 编辑页认文件名，与状态区、侧栏标签同一个名字。
     expect(identity({ kind: 'editor', path: '/Users/ada/notes.md' })).toContain('notes.md');
@@ -443,6 +447,53 @@ describe('窗口工具栏', () => {
     expect(html).toContain('data-act="rail"');
     expect(html).toContain('data-act="search"');
     expect(wacts(html)).toEqual(['openScratch', 'openAgent']);
+  });
+});
+
+describe('工具栏自定义', () => {
+  afterEach(() => {
+    store.toolbar = {};
+  });
+
+  it('组顺序与组内顺序按差量生效；一项不剩的组整组不画', () => {
+    store.toolbar = {
+      dir: {
+        groups: ['view', 'file', 'move', 'split', 'open'],
+        order: { view: ['inspector', 'refresh', 'viewSeg', 'sort', 'hidden'] },
+        hidden: ['refresh', 'sort', 'hidden', 'inspector', 'viewSeg'],
+      },
+    };
+    const html = toolbarHTML(toolbarCtx());
+    const groups = [...html.matchAll(/data-g="([a-z]+)"/g)].map((match) => match[1]);
+    expect(groups).toEqual(['file', 'move', 'split', 'open', 'window']);
+    expect(html).not.toContain('data-wact="inspector"');
+  });
+
+  it('收起某一页全部工具：留一枚可点的空态入口', () => {
+    store.toolbar = {
+      dir: {
+        hidden: [
+          'newFolder', 'newFile', 'rename', 'trash', 'copyPath',
+          'transfer',
+          'splitRow', 'splitCol',
+          'openTerminal', 'openEditor',
+          'refresh', 'viewSeg', 'sort', 'hidden', 'inspector',
+        ],
+      },
+    };
+    const html = toolbarHTML(toolbarCtx());
+    expect(html).toContain('data-act="edit"');
+    expect(wacts(html)).toEqual(['openScratch', 'openAgent']);
+  });
+
+  it('编辑页收起演示，其他编辑键照旧', () => {
+    store.toolbar = { editor: { hidden: ['ed-demo'] } };
+    const tools = { mode: 'edit' as const, dirty: true, outline: false };
+    const html = toolbarHTML(
+      toolbarCtx({ page: { ...page('list', 'editor'), path: '/Users/ada/notes.md' }, editorTools: tools }),
+    );
+    expect(wacts(html)).not.toContain('ed-demo');
+    expect(wacts(html)).toContain('ed-outline');
   });
 });
 

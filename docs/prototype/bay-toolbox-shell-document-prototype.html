@@ -1,0 +1,2632 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Bay · 工具箱 Shell 页 · 编辑 / 预览 / 实时（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{min-height:100%}
+body{
+  margin:0;padding:18px 22px 44px;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1200px 680px at 10% 4%,#2b3a44 0%,transparent 58%),
+    radial-gradient(900px 600px at 94% 96%,#3a2f25 0%,transparent 62%),
+    linear-gradient(155deg,#111418,#1d2328 55%,#15181b);
+}
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --sidebar:rgba(238,238,240,.88); --list:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --chip:rgba(0,0,0,.055); --switch-off:rgba(0,0,0,.18);
+  --accent:#1f8f81; --accent-sel:#17786c; --accent-soft:rgba(31,143,129,.13);
+  --danger:#d70015; --danger-soft:rgba(215,0,21,.1);
+  --ok:#1a8f4a; --ok-bg:rgba(26,143,74,.12);
+  --warn:#a96400; --warn-bg:rgba(169,100,0,.13);
+  --group-soft:rgba(10,108,255,.09); --group-strong:rgba(10,108,255,.2); --group-bar:#0a6cff;
+  --sticky:#a87b16; --sticky-bg:rgba(214,164,45,.15);
+  --net:#3d7fbf; --net-bg:rgba(61,127,191,.13);
+  --shell:#7a5cc0; --shell-bg:rgba(122,92,192,.14);
+  --float:#fff; --rim:rgba(0,0,0,.10);
+  --sh-pop:0 1px 2px -1px rgba(0,0,0,.18),0 9px 22px -8px rgba(0,0,0,.26);
+  --sh-toast:0 2px 6px -2px rgba(0,0,0,.18),0 12px 30px -10px rgba(0,0,0,.26);
+  --sh-card:0 22px 60px rgba(0,0,0,.28),0 0 0 .5px rgba(0,0,0,.16);
+  --shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4);
+  --src-bg:#fbfbfc; --src-comment:#8a8f98;
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --sidebar:rgba(38,38,40,.9); --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --chip:rgba(255,255,255,.09); --switch-off:rgba(255,255,255,.2);
+  --accent:#3fb6a8; --accent-sel:#17786c; --accent-soft:rgba(63,182,168,.2);
+  --danger:#ff6961; --danger-soft:rgba(255,105,97,.15);
+  --ok:#5fce8b; --ok-bg:rgba(95,206,139,.14);
+  --warn:#e6b45e; --warn-bg:rgba(230,180,94,.14);
+  --group-soft:rgba(10,132,255,.12); --group-strong:rgba(10,132,255,.26); --group-bar:#0a84ff;
+  --sticky:#e0b866; --sticky-bg:rgba(224,184,102,.16);
+  --net:#6aa8e0; --net-bg:rgba(106,168,224,.16);
+  --shell:#b8a0ef; --shell-bg:rgba(184,160,239,.16);
+  --float:#2c2c2e; --rim:rgba(255,255,255,.13);
+  --sh-pop:0 1px 2px -1px rgba(0,0,0,.5),0 8px 20px -8px rgba(0,0,0,.5);
+  --sh-toast:0 2px 6px -2px rgba(0,0,0,.5),0 12px 30px -10px rgba(0,0,0,.5);
+  --sh-card:0 22px 60px rgba(0,0,0,.6),0 0 0 .5px rgba(255,255,255,.14);
+  --shadow:0 30px 70px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+  --src-bg:#232325; --src-comment:#7f858f;
+}
+.g{width:16px;height:16px;flex:none;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
+.sprite{position:absolute;width:0;height:0;overflow:hidden}
+kbd{font:10.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:2px 4px;border-radius:4px;background:var(--chip);border:.5px solid var(--line);color:var(--dim);white-space:nowrap}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* ====== 原型控制条 ====== */
+.proto{width:min(96vw,1240px);margin:0 auto 13px;display:flex;flex-wrap:wrap;align-items:center;gap:9px;color:#cbd1da;font-size:11.5px}
+.badge{padding:2px 7px;border-radius:4px;background:#f5c542;color:#231d00;font-weight:700;font-size:10px;letter-spacing:.6px}
+.proto .note{flex:1 1 380px;min-width:0;line-height:1.6;opacity:.66}
+.pgroup{display:flex;gap:1px;background:rgba(255,255,255,.12);border-radius:6px;padding:1px;flex:none}
+.pgroup button{height:22px;padding:0 9px;border:0;border-radius:5px;background:transparent;color:#d6dae1;font:inherit;font-size:11.5px;cursor:pointer}
+.pgroup button.on{background:rgba(255,255,255,.92);color:#1d1d1f}
+.pbtn{height:23px;padding:0 9px;border:.5px solid rgba(255,255,255,.2);border-radius:6px;background:rgba(255,255,255,.07);color:#d6dae1;font:inherit;font-size:11.5px;cursor:pointer}
+.pbtn:hover{background:rgba(255,255,255,.14)}
+
+/* ====== 窗口 ====== */
+.win{
+  width:min(96vw,1240px);height:min(84vh,760px);min-height:620px;margin:0 auto;
+  display:flex;border-radius:11px;overflow:hidden;background:var(--bg);
+  box-shadow:var(--shadow);position:relative;
+}
+.sidebar{width:246px;flex:none;display:flex;flex-direction:column;background:var(--sidebar);backdrop-filter:blur(30px) saturate(170%);-webkit-backdrop-filter:blur(30px) saturate(170%);border-right:.5px solid var(--line);position:relative;min-width:0}
+.sb-top{flex:none;padding:0 12px 8px}
+.lights{height:44px;display:flex;align-items:center;gap:8px;padding-left:74px}
+.app-name{margin-left:4px;font-size:12px;font-weight:600;letter-spacing:.2px;opacity:.7}
+.sb-toggle{width:28px;height:26px;margin-left:auto;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);padding:0;cursor:default}
+.sb-toggle:hover{background:var(--hover);color:var(--text)}
+.sb-toggle .g{width:20px;height:20px}
+.ws-title{display:flex;align-items:center;gap:8px;width:100%;height:32px;padding:0 8px;border:0;border-radius:8px;background:transparent;color:var(--text);font-size:14px;font-weight:600;cursor:default;text-align:left}
+.ws-title:hover{background:var(--hover)}
+.ws-dots{display:flex;align-items:center;gap:6px;flex:none}
+.ws-dot{width:9px;height:9px;border-radius:50%;background:#0a6cff;opacity:.35}
+.ws-dot.on{opacity:1;box-shadow:0 0 0 3.5px rgba(10,108,255,.16)}
+.ws-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-chev{margin-left:auto;color:var(--dim);display:grid;place-items:center}
+.sb-scroll{flex:1;min-height:0;overflow:auto;padding:0 10px 10px}
+.tabgroup{display:flex;flex-direction:column;gap:2px}
+.tabgroup + .tabgroup{margin-top:10px}
+.page-item{display:flex;align-items:center;gap:8px;height:32px;padding:0 10px;border-radius:8px;color:var(--text);font-size:13px;min-width:0;cursor:default;position:relative;border:0;background:transparent;width:100%;text-align:left}
+.page-item:hover{background:var(--hover)}
+.page-item .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.page-item .g{color:var(--dim)}
+.page-item.group{background:var(--group-soft)}
+.page-item.group.focused{background:var(--group-strong);box-shadow:inset 2.5px 0 0 var(--group-bar)}
+.page-item.focused .g{color:var(--group-bar)}
+.page-item .tagcount{font-size:10px;color:var(--dim);font-variant-numeric:tabular-nums}
+.page-add{display:flex;align-items:center;gap:8px;width:100%;height:32px;margin-top:10px;padding:0 10px;border:0;border-radius:8px;background:transparent;color:var(--text);opacity:.8;font-size:12.5px;text-align:left;cursor:default}
+.page-add:hover{opacity:1;background:var(--hover)}
+.page-add .g{color:var(--accent)}
+.page-add .nm{flex:1}
+.page-add kbd{font-size:10px}
+.sb-stage{flex:none;padding:5px 10px 7px;border-top:.5px solid var(--line)}
+.stage-entry{display:flex;align-items:center;gap:6px;width:100%;height:26px;padding:0 4px;border:0;border-radius:6px;background:transparent;color:var(--text);font-size:11.5px;text-align:left;cursor:default}
+.stage-entry:hover{background:var(--hover)}
+.stage-label{flex:none;font-weight:600;letter-spacing:.3px;color:var(--dim)}
+.stage-hint{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim);opacity:.75;font-size:11px}
+.stage-chev{margin-left:auto;color:var(--dim);display:grid;place-items:center}
+.stage-chev .g{width:13px;height:13px;transform:rotate(180deg)}
+.ws-switch{flex:none;display:flex;align-items:center;gap:4px;padding:10px 12px;border-top:.5px solid var(--line)}
+.ws-switch .spacer{flex:1}
+.space-gear{width:28px;height:26px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);padding:0;cursor:default;position:relative}
+.space-gear:hover{background:var(--hover);color:var(--text)}
+.space-gear .g{width:20px;height:20px}
+.space-gear.on{background:var(--accent-soft);color:var(--accent)}
+.toolbox-btn{color:var(--text)}
+.toolbox-btn.on{background:var(--accent-soft);color:var(--accent)}
+.toolbox-dot{position:absolute;right:4px;top:4px;width:6px;height:6px;border-radius:50%;background:var(--warn);box-shadow:0 0 0 1.5px var(--sidebar)}
+
+/* ====== 工具箱浮层 ====== */
+.toolbox-pop{
+  position:absolute;left:8px;bottom:50px;width:230px;z-index:50;
+  padding:10px;border-radius:12px;background:var(--float);
+  box-shadow:var(--sh-pop),0 0 0 .5px var(--rim);
+  opacity:0;visibility:hidden;transform:translateY(7px) scale(.98);transform-origin:bottom left;
+  transition:opacity .15s ease,transform .18s cubic-bezier(.22,.61,.36,1),visibility 0s linear .18s;
+}
+.toolbox-pop.open{opacity:1;visibility:visible;transform:none;transition-delay:0s,0s,0s}
+.tp-head{display:flex;align-items:center;gap:6px;padding:2px 4px 9px;font-size:12px;font-weight:600;color:var(--text)}
+.tp-head .tp-count{margin-left:auto;font-size:10.5px;font-weight:400;color:var(--dim)}
+.tp-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.tp-tile{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:7px;min-height:86px;padding:10px;border:0;border-radius:9px;background:var(--chip);color:var(--text);text-align:left;cursor:default}
+.tp-tile:hover{background:var(--hover);box-shadow:inset 0 0 0 .5px var(--line)}
+.tp-tile:active{transform:scale(.985)}
+.tp-ic{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;flex:none}
+.tp-ic .g{width:18px;height:18px}
+.tp-ic.sticky{background:var(--sticky-bg);color:var(--sticky)}
+.tp-ic.hosts{background:var(--net-bg);color:var(--net)}
+.tp-ic.shell{background:var(--shell-bg);color:var(--shell)}
+.tp-name{font-size:12.5px;font-weight:600;line-height:1.2}
+.tp-sub{font-size:10.5px;line-height:1.35;color:var(--dim);margin-top:-3px}
+.tp-key{position:absolute;right:8px;top:9px;font:10px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim);opacity:.7}
+.tp-badge{position:absolute;right:8px;top:8px;height:16px;padding:0 5px;border-radius:8px;background:var(--accent-soft);color:var(--accent);font-size:9.5px;line-height:16px;font-weight:600;white-space:nowrap}
+.tp-badge.warn{background:var(--warn-bg);color:var(--warn)}
+.tp-foot{margin-top:8px;padding:8px 4px 1px;border-top:.5px solid var(--line);font-size:10.5px;color:var(--dim);display:flex;align-items:center;gap:5px}
+.tp-foot .g{width:12px;height:12px;opacity:.6}
+
+/* ====== 主区 ====== */
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.wtoolbar{height:44px;flex:none;display:flex;align-items:center;gap:4px;padding:0 10px;border-bottom:.5px solid var(--line);min-width:0}
+.tb-left{flex:1;min-width:0;display:flex;align-items:center;gap:4px;overflow:hidden}
+.tb-right{flex:none;display:flex;align-items:center;gap:4px}
+.tb-act{height:27px;flex:none;display:inline-flex;align-items:center;gap:5px;padding:0 9px;border:.5px solid var(--line);background:var(--list);border-radius:6px;color:var(--text);font-size:11.5px;white-space:nowrap;cursor:default}
+.tb-act:hover{background:var(--hover)}
+.tb-act .g{width:15px;height:15px}
+.tb-act.pri{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.tb-act.pri:hover{filter:brightness(1.06)}
+.tb-act.pri kbd{background:rgba(255,255,255,.18);border-color:transparent;color:rgba(255,255,255,.9)}
+.tb-act[disabled]{opacity:.38;pointer-events:none}
+.tb-sep{width:.5px;height:17px;background:var(--line);margin:0 4px;flex:none}
+.seg{display:flex;gap:1px;padding:1px;border-radius:7px;background:var(--chip);flex:none}
+.seg button{height:23px;padding:0 9px;border:0;border-radius:6px;background:transparent;color:var(--dim);font-size:11.5px;cursor:default;white-space:nowrap;position:relative}
+.seg button.on{background:var(--list);color:var(--text);box-shadow:0 1px 2px rgba(0,0,0,.13)}
+.seg-dot{display:inline-block;width:5px;height:5px;border-radius:50%;background:var(--warn);margin-left:5px;vertical-align:middle}
+.tb-search{height:27px;flex:none;display:inline-flex;align-items:center;gap:6px;padding:0 9px;border:.5px solid var(--line);background:var(--list);border-radius:6px;color:var(--dim);font-size:11.5px;cursor:default;min-width:150px}
+.tb-search .g{width:14px;height:14px}
+.tb-search kbd{margin-left:auto}
+.panes{flex:1;min-height:0;display:flex;gap:8px;padding:8px}
+.pane{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--list);border-radius:10px;box-shadow:0 0 0 .5px var(--line);overflow:hidden}
+.phead{height:36px;flex:none;display:flex;align-items:center;gap:7px;padding:0 8px 0 12px;border-bottom:.5px solid var(--line);background:var(--bg-head);font-size:11.5px;color:var(--dim);min-width:0;flex-wrap:nowrap}
+.phead .picon{display:grid;place-items:center;color:var(--dim);flex:none}
+.phead .picon .g{width:15px;height:15px}
+.phead .ptitle{color:var(--text);font-size:12.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.phead .spacer{flex:1}
+.pb{width:25px;height:25px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);padding:0;cursor:default}
+.pb:hover{background:var(--hover);color:var(--text)}
+.pb .g{width:15px;height:15px}
+.chip{display:inline-flex;align-items:center;gap:4px;height:18px;padding:0 7px;border-radius:9px;background:var(--chip);color:var(--dim);font-size:10.5px;white-space:nowrap;flex:none}
+.chip.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10px}
+.chip.ok{background:var(--ok-bg);color:var(--ok)}
+.chip.warn{background:var(--warn-bg);color:var(--warn)}
+.chip.accent{background:var(--accent-soft);color:var(--accent)}
+
+/* ====== Shell 页 ====== */
+.shells{flex:1;min-height:0;display:flex}
+.snav{width:208px;flex:none;display:flex;flex-direction:column;min-height:0;background:var(--bg-head);border-right:.5px solid var(--line)}
+.snav-head{height:34px;flex:none;display:flex;align-items:center;gap:6px;padding:0 8px 0 14px;font-size:11px;font-weight:600;letter-spacing:.3px;color:var(--dim)}
+.snav-head .spacer{flex:1}
+.sn-list{flex:1;min-height:0;overflow:auto;padding:2px 8px 8px}
+.sn{display:flex;align-items:center;gap:8px;height:32px;padding:0 8px;border-radius:7px;cursor:default;position:relative;font-size:12px;min-width:0}
+.sn:hover{background:var(--hover)}
+.sn.sel{background:var(--accent-soft)}
+.sn.sel .sn-nm{font-weight:600}
+.sn.disabled .sn-nm{color:var(--dim)}
+.sn-ic{display:grid;place-items:center;color:var(--dim);flex:none}
+.sn.sel .sn-ic{color:var(--accent)}
+.sn-ic .g{width:14px;height:14px}
+.sn-nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sn-count{font-size:10px;color:var(--dim);font-variant-numeric:tabular-nums;flex:none}
+.sn-badge{height:16px;min-width:16px;padding:0 4px;border-radius:8px;background:var(--warn-bg);color:var(--warn);font-size:9.5px;line-height:16px;text-align:center;font-weight:600;flex:none}
+.sn-dirty{width:6px;height:6px;border-radius:50%;background:var(--accent);flex:none}
+.sn-sec{display:flex;align-items:center;gap:6px;padding:12px 8px 4px 10px;font-size:10px;font-weight:600;letter-spacing:.4px;color:var(--dim)}
+.sn-sec .spacer{flex:1}
+.sn-sec .snav-hint{font-weight:400;letter-spacing:0;color:var(--dim);opacity:.75}
+.sn-sw{width:24px;height:14px;flex:none;position:relative;padding:0;border:0;border-radius:7px;background:var(--switch-off);cursor:default;transition:background .15s}
+.sn-sw::after{content:'';position:absolute;top:1.5px;left:1.5px;width:11px;height:11px;border-radius:50%;background:#fff;box-shadow:0 1px 1.5px rgba(0,0,0,.22);transition:transform .15s}
+.sn-sw.on{background:var(--accent)}
+.sn-sw.on::after{transform:translateX(10px)}
+.snav-foot{flex:none;padding:7px 12px 9px;border-top:.5px solid var(--line);font-size:10px;color:var(--dim);letter-spacing:.1px;line-height:1.5}
+.sedit{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;position:relative}
+.se-head{height:46px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px;border-bottom:.5px solid var(--line);position:relative;min-width:0}
+.se-dot{width:8px;height:8px;border-radius:50%;background:var(--accent);flex:none}
+.se-name{font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.se-head .spacer{flex:1}
+.se-enable{display:flex;align-items:center;gap:6px;font-size:10.5px;color:var(--dim);flex:none;white-space:nowrap}
+.hb{width:24px;height:24px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim);padding:0;cursor:default}
+.hb:hover{background:var(--hover);color:var(--text)}
+.hb .g{width:15px;height:15px}
+.hb:disabled{opacity:.3;pointer-events:none}
+.hb-save:not(:disabled){color:var(--accent)}
+.se-banner{flex:none;display:flex;align-items:center;gap:7px;min-height:30px;padding:0 12px;border-bottom:.5px solid var(--line);background:var(--accent-soft);color:var(--accent);font-size:10.5px;line-height:1.4}
+.se-banner .g{width:13px;height:13px;flex:none}
+.se-banner .ban-tx{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.se-banner .spacer{flex:1}
+.ban-meta{font-size:10px;color:var(--dim);flex:none;white-space:nowrap}
+.ban-link{height:19px;padding:0 6px;border:0;border-radius:4px;background:rgba(255,255,255,.45);color:var(--accent);font-size:10px;cursor:default;flex:none}
+html[data-theme=dark] .ban-link{background:rgba(0,0,0,.16)}
+.ban-link:hover{background:var(--float)}
+.se-body{flex:1;min-height:0;overflow:auto;padding:10px 12px 22px}
+.se-body.source{overflow:hidden;display:flex;padding:8px 10px 10px}
+.se-foot{height:28px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px;border-top:.5px solid var(--line);font-size:10.5px;color:var(--dim)}
+.se-foot .spacer{flex:1}
+
+/* 分组编辑器 */
+.ecols{display:flex;gap:7px;padding:0 6px 6px;font-size:10px;color:var(--dim);letter-spacing:.3px}
+.ecols span:first-child{width:140px;flex:none}
+.ecols.path span:first-child{width:20px;text-align:right}
+.ecols span:nth-child(2){flex:1}
+.ecols span:last-child{width:20px;flex:none}
+.erows{display:flex;flex-direction:column;gap:1px}
+.erow{display:flex;align-items:center;gap:7px;min-height:34px;padding:0 6px;border-radius:6px}
+.erow:hover{background:var(--hover)}
+.erow.off{opacity:.52}
+.eord{width:20px;flex:none;text-align:right;font:10.5px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim);font-variant-numeric:tabular-nums}
+.ein{height:26px;min-width:0;padding:0 6px;border:0;border-radius:5px;background:transparent;color:var(--text);font:11.5px ui-monospace,SFMono-Regular,Menlo,monospace;outline:none}
+.ein:hover{background:var(--chip)}
+.ein:focus{background:var(--list);box-shadow:0 0 0 1px var(--accent)}
+.ein::placeholder{color:var(--dim);opacity:.5}
+.ename{width:140px;flex:none;color:var(--src-comment)}
+html[data-theme=light] .ename{color:#a85400}
+.eop{width:12px;flex:none;text-align:center;color:var(--dim);font-size:11px}
+.eval{flex:1;min-width:0}
+.ex{width:20px;height:20px;flex:none;display:grid;place-items:center;border:0;border-radius:4px;background:transparent;color:var(--dim);font-size:13px;line-height:1;padding:0;opacity:0;cursor:default}
+.erow:hover .ex{opacity:.65}
+.ex:hover{opacity:1 !important;background:var(--danger-soft);color:var(--danger)}
+.eempty{padding:24px 8px;text-align:center;font-size:11.5px;color:var(--dim)}
+.eadd{display:flex;align-items:center;gap:6px;height:29px;margin:8px 6px 0;padding:0 9px;border:1px dashed var(--line);border-radius:6px;background:transparent;color:var(--dim);font-size:11px;width:calc(100% - 12px);cursor:default}
+.eadd:hover{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.eadd .g{width:13px;height:13px}
+.ehint{margin:14px 6px 0;padding:9px 11px;border-radius:7px;background:var(--chip);color:var(--dim);font-size:10.5px;line-height:1.65}
+
+/* 管理块外的已解析条目 */
+.eout{margin:20px 6px 0;padding-top:13px;border-top:.5px dashed var(--line)}
+.eout-h{display:flex;align-items:center;gap:7px;padding:0 0 7px}
+.eout-t{font-size:11.5px;font-weight:600}
+.eout-file{font:10px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim)}
+.eout-h .spacer{flex:1}
+.eout-hint{font-size:10px;color:var(--dim)}
+.eout .erow{position:relative}
+.eout .erow::before{content:"";position:absolute;left:-6px;top:7px;bottom:7px;width:2px;border-radius:2px;background:var(--line)}
+.eout .eord{color:var(--src-comment);font-size:10px}
+.eout-tag{flex:none;height:16px;padding:0 5px;border-radius:8px;background:var(--warn-bg);color:var(--warn);font-size:9px;line-height:16px;font-weight:600}
+.eout-tag.adopt{background:var(--accent-soft);color:var(--accent)}
+.erows.adopt .erow::before{content:"";position:absolute;left:-6px;top:7px;bottom:7px;width:2px;border-radius:2px;background:var(--accent)}
+.erows.adopt .erow{position:relative}
+.eout-note{margin:9px 0 0;padding:8px 10px;border-radius:7px;background:var(--chip);color:var(--dim);font-size:10px;line-height:1.6}
+.eout-note b{color:var(--text);font-weight:600}
+
+/* 诊断 */
+.dstats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.dstat{display:flex;flex-direction:column;gap:3px;padding:11px 12px;border-radius:9px;background:var(--bg-head);box-shadow:inset 0 0 0 .5px var(--line)}
+.dk{font-size:10px;color:var(--dim);letter-spacing:.3px}
+.dstat b{font-size:17px;font-weight:600;font-variant-numeric:tabular-nums;letter-spacing:-.2px}
+.dsub{font-size:10px;color:var(--dim)}
+.dcard{padding:12px;border-radius:9px;background:var(--list);box-shadow:inset 0 0 0 .5px var(--line);margin-bottom:12px}
+.dcard-h{display:flex;align-items:center;justify-content:space-between;font-size:11.5px;font-weight:600;margin-bottom:9px}
+.dcard-h .dim{font-weight:400;color:var(--dim);font-size:10.5px}
+.dbar{display:flex;height:10px;border-radius:5px;overflow:hidden;background:var(--chip)}
+.dbar i{display:block;height:100%}
+.dlegend{display:flex;flex-wrap:wrap;gap:12px;margin-top:9px;font-size:10.5px;color:var(--dim)}
+.dlegend span{display:inline-flex;align-items:center;gap:5px}
+.dlegend i{width:7px;height:7px;border-radius:2px;display:inline-block}
+.dlegend b{color:var(--text);font-weight:500;font-variant-numeric:tabular-nums}
+.dfind-h{display:flex;align-items:center;gap:8px;font-size:11.5px;font-weight:600;padding:2px 4px 6px}
+.frow{display:flex;align-items:flex-start;gap:9px;padding:10px;border-radius:8px}
+.frow:hover{background:var(--hover)}
+.fdot{width:8px;height:8px;border-radius:50%;flex:none;margin-top:4px;background:var(--ok)}
+.frow.warn .fdot{background:var(--warn)}
+.frow.info .fdot{background:var(--accent)}
+.fmain{flex:1;min-width:0}
+.ftitle{font-size:12px;font-weight:600}
+.fdetail{font-size:10.5px;color:var(--dim);line-height:1.55;margin-top:2px}
+.fdetail code{font:10px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;padding:1px 3px;border-radius:3px;background:var(--chip)}
+.fgo{height:22px;padding:0 8px;border:.5px solid var(--line);border-radius:5px;background:var(--list);color:var(--text);font-size:10.5px;flex:none;cursor:default}
+.fgo:hover{background:var(--hover);border-color:var(--accent);color:var(--accent)}
+
+/* 启动顺序 */
+.ostages{display:flex;flex-direction:column;gap:2px}
+.ostage{display:flex;gap:12px;padding:7px 4px}
+.onum{width:20px;height:20px;flex:none;border-radius:50%;background:var(--chip);color:var(--dim);font-size:10px;display:grid;place-items:center;margin-top:2px;font-variant-numeric:tabular-nums}
+.obody{flex:1;min-width:0;border-left:.5px solid var(--line);padding-left:12px;margin-left:-2px}
+.ostage-h{font-size:10.5px;font-weight:600;color:var(--dim);letter-spacing:.3px;margin-bottom:5px}
+.ofile{display:flex;align-items:center;gap:8px;height:28px;padding:0 8px;border-radius:6px;font-size:11.5px;min-width:0}
+.ofile:hover{background:var(--hover)}
+.ofile.bay{background:var(--accent-soft)}
+.opath{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;flex:none;max-width:58%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.onote{font-size:10px;color:var(--dim);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.otag{margin-left:auto;height:16px;padding:0 5px;border-radius:8px;background:var(--accent);color:#fff;font-size:9px;line-height:16px;font-weight:600;flex:none}
+.ohint{margin-top:12px;padding:9px 11px;border-radius:7px;background:var(--chip);font-size:10.5px;line-height:1.65;color:var(--dim)}
+
+/* 源码 */
+.srcwrap{flex:1;min-height:0;overflow:auto;background:var(--src-bg);border-radius:7px;box-shadow:inset 0 0 0 .5px var(--line)}
+.srcline{display:flex;font:11.5px/20px ui-monospace,SFMono-Regular,Menlo,monospace;min-width:max-content}
+.sno{width:40px;flex:none;text-align:right;padding-right:10px;color:var(--dim);opacity:.5;user-select:none}
+.stx{white-space:pre;padding-right:16px;color:var(--text)}
+.srcline.bay{background:var(--accent-soft)}
+.srcline.bay .stx{color:var(--text)}
+.stx .c{color:var(--src-comment)}
+.stx .k{color:var(--accent);font-weight:600}
+.stx .s{color:var(--warn)}
+.bm{color:var(--accent);font-weight:600}
+
+/* 历史 */
+.hrev-list{display:flex;flex-direction:column;gap:2px}
+.hrev{display:flex;align-items:center;gap:10px;padding:10px;border-radius:8px;cursor:default;min-width:0}
+.hrev:hover{background:var(--hover)}
+.hrev.cur{background:var(--accent-soft)}
+.hdot{width:8px;height:8px;border-radius:50%;flex:none;background:var(--accent);margin-top:1px}
+.hrev.external .hdot{background:var(--net)}
+.hrev.baseline .hdot{background:var(--warn)}
+.hrev.failed .hdot{background:var(--danger)}
+.hmain{flex:1;min-width:0}
+.hrow1{display:flex;align-items:center;gap:7px;flex-wrap:wrap;min-width:0}
+.htime{font-size:12px;font-weight:600;font-variant-numeric:tabular-nums}
+.htrg{height:16px;padding:0 5px;border-radius:8px;font-size:9.5px;line-height:16px;font-weight:600;flex:none;background:var(--chip);color:var(--dim);white-space:nowrap}
+.htrg.save{background:var(--accent-soft);color:var(--accent)}
+.htrg.external{background:var(--net-bg);color:var(--net)}
+.htrg.baseline{background:var(--warn-bg);color:var(--warn)}
+.htrg.restore{background:var(--group-soft);color:var(--group-bar)}
+.htrg.failed{background:var(--danger-soft);color:var(--danger)}
+.hcur{height:16px;padding:0 5px;border-radius:8px;background:var(--accent);color:#fff;font-size:9px;line-height:16px;font-weight:600;flex:none}
+.hpin{height:16px;padding:0 5px;border-radius:8px;background:var(--warn-bg);color:var(--warn);font-size:9px;line-height:16px;font-weight:600;flex:none}
+.hrow2{display:flex;align-items:center;gap:5px;margin-top:3px;font-size:10.5px;color:var(--dim);min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hrev.failed .hrow2{color:var(--danger)}
+.hadd{color:var(--ok);font-variant-numeric:tabular-nums}
+.hdel{color:var(--danger);font-variant-numeric:tabular-nums}
+.hopen{color:var(--dim);flex:none;display:grid;place-items:center}
+.hopen .g{width:13px;height:13px;transform:rotate(-90deg)}
+
+/* 版本详情 */
+.revmeta{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:12px}
+.revmeta > div{display:flex;flex-direction:column;gap:3px;padding:9px 10px;border-radius:8px;background:var(--bg-head);min-width:0}
+.revmeta span{font-size:10px;color:var(--dim)}
+.revmeta b{font-size:11.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.revmeta b.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px}
+.revnote{margin-bottom:12px;padding:9px 11px;border-radius:7px;background:var(--chip);font-size:10.5px;line-height:1.65;color:var(--dim)}
+.revacts{display:flex;flex-wrap:wrap;gap:7px;margin-top:14px}
+.rbtn{height:28px;padding:0 11px;border:.5px solid var(--line);border-radius:6px;background:var(--list);color:var(--text);font-size:11.5px;cursor:default}
+.rbtn:hover{background:var(--hover);border-color:var(--accent);color:var(--accent)}
+.rbtn.pri{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.rbtn.pri:hover{filter:brightness(1.06);color:#fff}
+.revwarn{margin-top:12px;font-size:10.5px;line-height:1.65;color:var(--warn)}
+
+/* ====== 状态区 ====== */
+.status{height:23px;flex:none;display:flex;align-items:center;gap:8px;padding:0 12px;border-top:.5px solid var(--line);font-size:10.5px;color:var(--dim);background:var(--bg);min-width:0}
+.status .st-id{display:inline-flex;align-items:center;gap:5px;color:var(--text);font-size:11px;flex:none}
+.status .st-id .g{width:13px;height:13px;color:var(--dim)}
+.status .right{margin-left:auto;white-space:nowrap;flex:none}
+
+/* ====== 遮罩 / 卡片 / toast ====== */
+.ov{position:absolute;inset:0;z-index:80;display:grid;place-items:center;background:rgba(0,0,0,.24);backdrop-filter:blur(2px);-webkit-backdrop-filter:blur(2px)}
+.ov-card{width:min(392px,calc(100vw - 44px));padding:20px;border-radius:14px;background:var(--float);box-shadow:var(--sh-card)}
+.ov-card.wide{width:min(520px,calc(100vw - 44px))}
+.ov-card h2{margin:0 0 7px;font-size:15px;font-weight:600}
+.ov-card .ov-sum{margin:0 0 12px;font-size:12px;line-height:1.7;color:var(--dim)}
+.ov-card .ov-sum b{color:var(--text);font-weight:600}
+.ov-card .ov-sum .ov-warn{color:var(--warn)}
+.diff{max-height:142px;overflow:auto;margin:0 0 12px;padding:8px 10px;border-radius:7px;background:var(--src-bg);box-shadow:inset 0 0 0 .5px var(--line);font:11px/18px ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre}
+.diff .dl{padding:0 4px;border-radius:3px}
+.diff .dl.add{background:var(--ok-bg);color:var(--ok)}
+.diff .dl.del{background:var(--danger-soft);color:var(--danger)}
+.diff .dl.ctx{color:var(--dim)}
+.checks{display:flex;flex-direction:column;gap:7px;margin:4px 0 2px}
+.ck{display:flex;gap:8px;align-items:flex-start}
+.ck-ic{width:16px;height:16px;flex:none;border-radius:50%;display:grid;place-items:center;margin-top:1px}
+.ck-ic.pending{box-shadow:inset 0 0 0 1px var(--line)}
+.ck-ic.spin{border:1.6px solid var(--line);border-top-color:var(--accent);animation:spin .8s linear infinite}
+.ck-ic.done{background:var(--ok-bg);color:var(--ok)}
+.ck-ic.done .g{width:11px;height:11px}
+.ck-main{display:flex;flex-direction:column;gap:1px;font-size:11.5px}
+.ck-main b{font-weight:600}
+.ck-main span{font-size:10px;color:var(--dim);font-family:ui-monospace,SFMono-Regular,Menlo,monospace}
+.fine{margin:0;font-size:10.5px;line-height:1.65;color:var(--dim)}
+.ov-acts{display:flex;justify-content:flex-end;gap:8px;margin-top:17px}
+.pbtn2{height:28px;padding:0 14px;border:.5px solid var(--line);border-radius:7px;background:var(--list);color:var(--text);font-size:12px;cursor:default}
+.pbtn2:hover{background:var(--hover)}
+.pbtn2.pri{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+.pbtn2.pri:hover{filter:brightness(1.06)}
+.pbtn2:disabled{opacity:.42;pointer-events:none}
+.spin{width:14px;height:14px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--accent);animation:spin .8s linear infinite;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.toast{position:absolute;left:50%;bottom:38px;z-index:90;display:flex;align-items:center;gap:7px;max-width:calc(100% - 60px);padding:8px 12px;border-radius:9px;background:rgba(28,28,30,.92);color:#fff;font-size:11.5px;box-shadow:var(--sh-toast);opacity:0;transform:translate(-50%,7px);pointer-events:none;transition:opacity .16s ease,transform .18s ease}
+.toast.on{opacity:1;transform:translate(-50%,0);pointer-events:auto}
+.toast .g{width:14px;height:14px;color:#8fe0a8}
+.toast-act{height:20px;padding:0 8px;margin-left:2px;border:0;border-radius:5px;background:rgba(255,255,255,.16);color:#fff;font-size:10.5px;font-weight:600;cursor:default;flex:none}
+.toast-act:hover{background:rgba(255,255,255,.28)}
+
+/* ====== 说明 ====== */
+.notes{width:min(96vw,1240px);margin:22px auto 0;color:#c3c9d3;font-size:12px;line-height:1.78}
+.notes h3{margin:0 0 8px;font-size:13px;color:#eef1f5;letter-spacing:.2px}
+.notes h4{margin:20px 0 6px;font-size:12px;color:#e6e9ee;letter-spacing:.2px}
+.notes p{margin:6px 0}
+.notes ul{margin:0;padding-left:18px}
+.notes li{margin:3px 0}
+.notes code{font:11px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;padding:1px 4px;border-radius:4px;background:rgba(255,255,255,.09)}
+.notes .lead{opacity:.85}
+.notes .cols{display:grid;grid-template-columns:1fr 1fr;gap:25px}
+
+@media (max-width:900px){
+  body{padding:12px 10px 30px}
+  .win{height:auto;min-height:0;flex-direction:column}
+  .sidebar{display:none}
+  .panes{flex-direction:column}
+  .pane{min-height:560px}
+  .snav{width:154px}
+  .dstats{grid-template-columns:1fr}
+  .notes .cols{grid-template-columns:1fr}
+}
+</style>
+<style>
+/* 文档视图：按原顺序渲染 */
+.doc { display: flex; flex-direction: column; gap: 2px; padding: 4px 2px 8px; }
+.doc-text { padding: 3px 10px; font: 11.5px/1.7 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--dim); white-space: pre-wrap; }
+.doc-text.c { color: var(--src-comment); }
+.doc-gap { height: 10px; }
+.doc-item { display: flex; align-items: center; gap: 7px; min-height: 34px; margin: 2px 0; padding: 0 8px; border-radius: 7px; background: var(--list); box-shadow: inset 0 0 0 .5px var(--line); }
+.doc-item:hover { background: var(--hover); }
+.doc-kind { flex: none; height: 18px; padding: 0 6px; border-radius: 9px; background: var(--chip); color: var(--dim); font-size: 9.5px; line-height: 18px; font-weight: 600; }
+.doc-item .ein { height: 26px; }
+.doc-name { width: 140px; flex: none; color: var(--syn-key); }
+.doc-name.doc-dim { padding-left: 6px; font-size: 10px; color: var(--dim); }
+.doc-value { flex: 1; min-width: 0; }
+.doc-op { width: 12px; flex: none; text-align: center; color: var(--dim); font-size: 11px; }
+.doc-line { margin-left: auto; flex: none; font: 9.5px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--dim); opacity: .7; font-variant-numeric: tabular-nums; }
+.doc-note { flex: none; height: 16px; padding: 0 5px; border-radius: 8px; background: var(--warn-bg); color: var(--warn); font-size: 9px; line-height: 16px; font-weight: 600; }
+.doc-fresh { flex: none; height: 16px; padding: 0 5px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 9px; line-height: 16px; font-weight: 600; }
+.doc-del { width: 20px; height: 20px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--dim); font-size: 13px; line-height: 1; opacity: 0; cursor: default; }
+.doc-item:hover .doc-del { opacity: .65; }
+.doc-del:hover { opacity: 1 !important; background: var(--danger-soft); color: var(--danger); }
+.doc-code { margin: 6px 10px; padding: 8px 10px; border-radius: 8px; background: var(--src-bg); box-shadow: inset 0 0 0 .5px var(--line); }
+.doc-code-h { display: flex; justify-content: space-between; gap: 8px; margin-bottom: 5px; font-size: 9.5px; color: var(--dim); }
+.doc-code pre { margin: 0; font: 11px/1.65 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); white-space: pre-wrap; }
+.doc-filters { display: flex; align-items: center; gap: 6px; padding: 2px 6px 10px; }
+.doc-filter { height: 24px; padding: 0 9px; border: 0; border-radius: 12px; background: var(--chip); color: var(--dim); font: inherit; font-size: 10.5px; cursor: default; }
+.doc-filter.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.doc-filter b { font-weight: 600; opacity: .7; margin-left: 2px; }
+.doc-filter-note { margin-left: auto; font-size: 10px; color: var(--dim); }
+.doc-add { display: flex; align-items: center; gap: 6px; margin-top: 16px; padding: 9px 10px; border-radius: 8px; background: var(--chip); }
+.doc-add .ein { height: 26px; background: var(--list); width: 130px; flex: none; }
+.doc-add .ein:last-of-type { width: auto; flex: 1; min-width: 0; }
+.doc-add-hint { flex: none; font-size: 9.5px; color: var(--dim); }
+.doc-select { height: 26px; padding: 0 6px; border: 0; border-radius: 5px; background: var(--list); color: var(--text); font: inherit; font-size: 10.5px; }
+#seHead { position: relative; }
+.doc-menu { position: absolute; z-index: 30; top: 40px; right: 58px; width: 330px; max-height: 60vh; overflow: auto; padding: 6px; border-radius: 10px; background: var(--float); box-shadow: var(--sh-pop), 0 0 0 .5px var(--rim); }
+.doc-menu-h { padding: 5px 8px; font-size: 9.5px; color: var(--dim); letter-spacing: .3px; }
+.doc-menu-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; font-size: 11px; text-align: left; cursor: default; }
+.doc-menu-item:hover { background: var(--hover); }
+.doc-menu-item .k { flex: none; width: 34px; font-size: 9.5px; color: var(--dim); }
+.doc-menu-item span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-menu-sep { height: .5px; margin: 5px 4px; background: var(--line); }
+.doc-search { height: 24px; width: 170px; flex: none; padding: 0 8px; border: 0; border-radius: 12px; background: var(--chip); color: var(--text); font: inherit; font-size: 10.5px; outline: none; }
+.doc-search:focus { background: var(--list); box-shadow: 0 0 0 1px var(--accent); }
+.doc-filter-note { margin-left: 8px; font-size: 10px; color: var(--dim); white-space: nowrap; }
+
+/* 实时编辑：透明 textarea 叠在带高亮与标注的 pre 上 */
+.live-wrap { position: relative; min-height: 100%; }
+.live-back { position: absolute; inset: 0; padding: 8px 0 24px; pointer-events: none; font: 12px/20px ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lv-line { position: relative; min-height: 20px; padding: 0 120px 0 48px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.lv-no { position: absolute; left: 0; top: 0; width: 36px; text-align: right; color: var(--dim); font: 10px/20px ui-monospace, SFMono-Regular, Menlo, monospace; opacity: .6; font-variant-numeric: tabular-nums; }
+.lv-anno { position: absolute; right: 8px; top: 1px; height: 16px; padding: 0 5px; border-radius: 8px; background: var(--warn-bg); color: var(--warn); font-size: 9px; line-height: 16px; font-weight: 600; white-space: nowrap; }
+.live-input { position: relative; display: block; width: 100%; min-height: 320px; margin: 0; padding: 8px 120px 24px 48px; border: 0; outline: none; resize: none; overflow: hidden; background: transparent; color: transparent; caret-color: var(--text); font: 12px/20px ui-monospace, SFMono-Regular, Menlo, monospace; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 2; }
+.live-input::selection { background: var(--accent-soft); color: transparent; }
+.live-back .c { color: var(--src-comment); }
+.live-back .k { color: var(--accent); }
+.live-back .n { color: var(--syn-key); }
+.live-back .s { color: var(--syn-str); }
+
+/* 所见即所得：渲染后的行直接编辑 */
+.r-doc { padding: 10px 12px 30px; }
+.rline { display: flex; align-items: baseline; gap: 8px; min-height: 30px; padding: 1px 8px; border-radius: 7px; position: relative; }
+.rline:hover { background: var(--hover); }
+.rline.blank { min-height: 24px; }
+.rno { width: 30px; flex: none; text-align: right; color: var(--dim); font: 10px/30px ui-monospace, SFMono-Regular, Menlo, monospace; opacity: .6; font-variant-numeric: tabular-nums; }
+.rbody { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; }
+.rname { color: var(--syn-key); font-weight: 600; outline: none; min-width: 24px; border-bottom: 1px dashed transparent; white-space: pre-wrap; }
+.rparen { color: var(--dim); font-size: 11px; }
+.rop { color: var(--dim); flex: none; font-size: 11px; }
+.rvalue { flex: 1; min-width: 40px; font: 12px/1.8 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); outline: none; border-bottom: 1px dashed transparent; white-space: pre-wrap; overflow-wrap: anywhere; }
+.rtag { flex: none; height: 16px; padding: 0 5px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 9px; line-height: 16px; font-weight: 600; }
+.rtext { flex: 1; outline: none; border-bottom: 1px dashed transparent; white-space: pre-wrap; overflow-wrap: anywhere; font: 12px/1.8 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); }
+.rline.comment .rtext { color: var(--src-comment); font-family: inherit; }
+.rblank { min-height: 22px; }
+.rname:focus, .rvalue:focus, .rtext:focus { border-bottom-color: var(--accent); }
+.rname:empty::before { content: attr(data-ph); color: var(--dim); font-weight: 400; opacity: .55; }
+.rvalue:empty::before { content: attr(data-ph); color: var(--dim); font-family: inherit; opacity: .55; }
+.ranno { flex: none; margin-left: auto; height: 16px; padding: 0 5px; border-radius: 8px; background: var(--warn-bg); color: var(--warn); font-size: 9px; line-height: 16px; font-weight: 600; white-space: nowrap; }
+.ranno:empty { display: none; }
+.r-add, .r-del { flex: none; width: 20px; height: 20px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--dim); opacity: 0; cursor: default; }
+.r-add .g { width: 12px; height: 12px; }
+.rline:hover .r-add, .rline:hover .r-del { opacity: .6; }
+.r-add:hover { opacity: 1; background: var(--accent-soft); color: var(--accent); }
+.r-del:hover { opacity: 1; background: var(--danger-soft); color: var(--danger); }
+</style>
+<style>
+/* ====== 文件视图：编辑 / 预览 / 实时 ====== */
+.se-body.textmode{overflow:hidden;display:flex;padding:8px 10px 10px}
+.mode-seg{margin-left:2px}
+.mode-seg button{min-width:42px;padding:0 10px}
+
+/* 编辑：纯文本 */
+.edwrap{flex:1;min-width:0;min-height:0;display:flex;border-radius:8px;background:var(--src-bg);box-shadow:inset 0 0 0 .5px var(--line);overflow:hidden}
+.edgutter{width:48px;flex:none;overflow:hidden;padding:12px 10px 24px 0;text-align:right;color:var(--dim);font:12px/22px ui-monospace,SFMono-Regular,Menlo,monospace;opacity:.55;user-select:none}
+.edgutter-in{white-space:pre;will-change:transform}
+.edinput{flex:1;min-width:0;min-height:0;margin:0;padding:12px 18px 24px 6px;border:0;outline:none;resize:none;background:transparent;color:var(--text);font:12px/22px ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre;overflow:auto;tab-size:2}
+.edinput::selection{background:var(--accent-soft)}
+
+/* 预览 / 实时：按块渲染 */
+.r-doc{display:flex;flex-direction:column;gap:9px;padding:12px 12px 34px}
+.r-doc.preview{max-width:820px;margin:0 auto}
+.rgap{height:6px;flex:none}
+.rblock{border-radius:10px;background:var(--list);box-shadow:inset 0 0 0 .5px var(--line);overflow:hidden;flex:none}
+.rblock-h{display:flex;align-items:center;gap:7px;min-height:29px;padding:4px 8px 4px 11px;background:var(--bg-head);border-bottom:.5px solid var(--line);font-size:10px;color:var(--dim)}
+.rblock-h .spacer{flex:1}
+.rb-kind{flex:none;height:17px;padding:0 6px;border-radius:8px;background:var(--accent-soft);color:var(--accent);font-size:9.5px;line-height:17px;font-weight:600;letter-spacing:.2px}
+.rblock.code .rb-kind{background:var(--shell-bg);color:var(--shell)}
+.rb-name{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;font-weight:600;color:var(--text)}
+.rb-count{font-variant-numeric:tabular-nums}
+.rb-span{font-variant-numeric:tabular-nums;opacity:.8;white-space:nowrap}
+.rb-hint{opacity:0;white-space:nowrap;transition:opacity .12s}
+.rblock:hover .rb-hint{opacity:.7}
+.rb-edit{height:20px;display:inline-flex;align-items:center;gap:4px;padding:0 7px;border:0;border-radius:5px;background:var(--chip);color:var(--dim);font:inherit;font-size:10px;cursor:default;opacity:0;transition:opacity .12s}
+.rblock:hover .rb-edit{opacity:1}
+.rb-edit:hover{background:var(--hover);color:var(--accent)}
+.rb-edit .g{width:11px;height:11px}
+.rb-del{width:20px;height:20px;display:grid;place-items:center;padding:0;border:0;border-radius:4px;background:transparent;color:var(--dim);font-size:13px;line-height:1;cursor:default;opacity:0;transition:opacity .12s}
+.rblock:hover .rb-del{opacity:1}
+.rb-del:hover{background:var(--danger-soft);color:var(--danger)}
+.rblock-body{padding:3px 6px 5px}
+
+.rline{display:flex;align-items:baseline;gap:7px;min-height:30px;padding:1px 6px;border-radius:6px;position:relative}
+.rline:hover{background:var(--hover)}
+.rline.blank{min-height:16px;padding-top:0;padding-bottom:0}
+.rno{width:28px;flex:none;text-align:right;color:var(--dim);font:10px/30px ui-monospace,SFMono-Regular,Menlo,monospace;opacity:.55;font-variant-numeric:tabular-nums;user-select:none}
+.rbody{flex:1;min-width:0;display:flex;align-items:baseline;gap:6px;flex-wrap:wrap}
+.rname{color:var(--syn-key);font-weight:600;outline:none;min-width:24px;border-bottom:1px dashed transparent;white-space:pre-wrap}
+.rparen{color:var(--dim);font-size:11px}
+.rop{color:var(--dim);flex:none;font-size:11px}
+.rvalue{flex:1;min-width:40px;font:12px/1.8 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text);outline:none;border-bottom:1px dashed transparent;white-space:pre-wrap;overflow-wrap:anywhere}
+.rtag{flex:none;height:16px;padding:0 5px;border-radius:8px;background:var(--accent-soft);color:var(--accent);font-size:9px;line-height:16px;font-weight:600}
+.rtext{flex:1;outline:none;border-bottom:1px dashed transparent;white-space:pre-wrap;overflow-wrap:anywhere;font:12px/1.8 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text)}
+.rline.comment .rtext{color:var(--src-comment);font-family:inherit}
+.rblank{min-height:16px;line-height:16px}
+.rname:focus,.rvalue:focus,.rtext:focus{border-bottom-color:var(--accent)}
+.rname:empty::before{content:attr(data-ph);color:var(--dim);font-weight:400;opacity:.55}
+.rvalue:empty::before{content:attr(data-ph);color:var(--dim);font-family:inherit;opacity:.55}
+.ranno{flex:none;margin-left:auto;height:16px;padding:0 5px;border-radius:8px;background:var(--warn-bg);color:var(--warn);font-size:9px;line-height:16px;font-weight:600;white-space:nowrap}
+.ranno:empty{display:none}
+.r-delrow{flex:none;width:19px;height:19px;display:grid;place-items:center;padding:0;border:0;border-radius:4px;background:transparent;color:var(--dim);font-size:12px;line-height:1;opacity:0;cursor:default}
+.rline:hover .r-delrow{opacity:.6}
+.r-delrow:hover{opacity:1 !important;background:var(--danger-soft);color:var(--danger)}
+
+.cb-code{margin:0;padding:9px 12px 10px;font:11.5px/1.72 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text);white-space:pre-wrap;overflow-wrap:anywhere}
+.cb-code .c{color:var(--src-comment)}
+.cb-code[title]{cursor:text}
+.cb-input{display:block;width:100%;min-height:64px;margin:0;padding:9px 12px 10px;border:0;outline:none;resize:none;background:var(--float);color:var(--text);font:11.5px/1.72 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre;overflow:auto;box-shadow:inset 0 0 0 1.5px var(--accent)}
+
+.r-doc.preview .rno,.r-doc.preview .ranno,.r-doc.preview .r-delrow,.r-doc.preview .rb-edit,.r-doc.preview .rb-del,.r-doc.preview .rb-span,.r-doc.preview .rb-count{display:none}
+.r-doc.preview .rline{padding-left:11px;padding-right:11px}
+.r-doc.preview .rline:hover{background:transparent}
+.r-doc.preview .rname:empty::before,.r-doc.preview .rvalue:empty::before{content:''}
+
+/* 右键插入 */
+.ctxmenu{position:fixed;z-index:95;min-width:208px;padding:5px;border-radius:9px;background:var(--float);box-shadow:var(--sh-pop),0 0 0 .5px var(--rim)}
+.ctxmenu-h{padding:4px 8px 5px;font-size:9.5px;color:var(--dim);letter-spacing:.3px}
+.ctxmenu-item{display:flex;align-items:center;gap:8px;width:100%;height:28px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--text);font:inherit;font-size:11.5px;text-align:left;cursor:default}
+.ctxmenu-item:hover{background:var(--hover)}
+.ctxmenu-item .k{flex:none;width:34px;color:var(--dim);font-size:9.5px}
+.ctxmenu-sep{height:.5px;margin:4px;background:var(--line)}
+
+/* 表格行 / 拖拽 */
+.rline{align-items:center;min-height:32px}
+.rbody{align-items:center}
+.r-grip{width:14px;flex:none;display:grid;place-items:center;color:var(--dim);opacity:0;cursor:grab;transition:opacity .12s}
+.rline:hover .r-grip{opacity:.5}
+.r-grip:hover{opacity:1 !important}
+.r-grip .g{width:11px;height:11px;pointer-events:none}
+.rb-grip{width:16px;height:17px;flex:none;display:grid;place-items:center;margin-right:-2px;color:var(--dim);opacity:0;cursor:grab;transition:opacity .12s}
+.rblock:hover .rb-grip{opacity:.5}
+.rb-grip:hover{opacity:1 !important}
+.rb-grip .g{width:12px;height:12px;pointer-events:none}
+.rline.dragging,.rblock.dragging{opacity:.35}
+.drop-ind{position:fixed;z-index:96;height:2px;border-radius:1px;background:var(--accent);box-shadow:0 0 0 2px var(--accent-soft);pointer-events:none}
+.rname{width:156px;flex:none;min-width:0;padding:2px 7px;border:0;border-radius:5px;font:600 11.5px/22px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text);background:transparent;white-space:pre-wrap;overflow-wrap:anywhere}
+.rname.rlabel{color:var(--dim);font-weight:400;font-size:11px}
+.rvalue{flex:1;min-width:80px;padding:2px 7px;border:0;border-radius:5px;font:11.5px/22px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--text);background:transparent;white-space:pre-wrap;overflow-wrap:anywhere}
+.rname:hover,.rvalue:hover{background:var(--hover)}
+.rname:focus,.rvalue:focus{background:var(--list);box-shadow:0 0 0 1px var(--accent);border-bottom-color:transparent}
+.rno{line-height:32px}
+.r-doc.preview .rname:hover,.r-doc.preview .rvalue:hover{background:transparent}
+.tb-left .mode-seg{margin:0}
+</style>
+</head>
+<body>
+
+<svg class="sprite" aria-hidden="true">
+  <symbol id="i-toolbox" viewBox="0 0 16 16">
+    <path d="M2.4 6.3h11.2v6.2a1.1 1.1 0 0 1-1.1 1.1H3.5a1.1 1.1 0 0 1-1.1-1.1z"/>
+    <path d="M5.9 6.3V4.6a1.1 1.1 0 0 1 1.1-1.1h1.9a1.1 1.1 0 0 1 1.1 1.1v1.7"/>
+    <path d="M2.4 9.3h11.2M6.6 9.3v1.4M9.4 9.3v1.4"/>
+  </symbol>
+  <symbol id="i-sticky" viewBox="0 0 16 16"><path d="M3.2 2.6h9.6v6.6l-2.9 2.6H3.2z"/><path d="M12.8 9.2H9.9v3"/></symbol>
+  <symbol id="i-network" viewBox="0 0 16 16">
+    <circle cx="8" cy="8" r="1.5"/>
+    <circle cx="3" cy="3.3" r="1.3"/><circle cx="13" cy="3.3" r="1.3"/>
+    <circle cx="3" cy="12.7" r="1.3"/><circle cx="13" cy="12.7" r="1.3"/>
+    <path d="M4.1 4.4 6.8 6.8M11.9 4.4 9.2 6.8M4.1 11.6 6.8 9.2M11.9 11.6 9.2 9.2"/>
+  </symbol>
+  <symbol id="i-terminal" viewBox="0 0 16 16">
+    <rect x="1.8" y="2.6" width="12.4" height="10.8" rx="1.8"/>
+    <path d="M4.4 5.8 6.8 8l-2.4 2.2M7.9 10.2h3.4"/>
+  </symbol>
+  <symbol id="i-pulse" viewBox="0 0 16 16"><path d="M1.6 8h2.9l1.6-4 2.4 8 1.6-4h4.3"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.4"/><path d="M8 4.6V8l2.3 1.5"/></symbol>
+  <symbol id="i-pin" viewBox="0 0 16 16"><path d="M9.4 2.4 13.6 6.6 11.3 8l-.5 2.6-2.2-2.2-3.7 3.7-1.2-1.2 3.7-3.7L5.2 5l2.6-.5Z"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M13.2 6.97 14.96 7.25v1.5l-1.76.28-.79 1.91 1.04 1.45-1.06 1.06-1.45-1.04-1.91.79-.28 1.76h-1.5l-.28-1.76-1.91-.79-1.45 1.04-1.06-1.06 1.04-1.45-.79-1.91-1.76-.28v-1.5l1.76-.28.79-1.91L2.55 3.61l1.06-1.06 1.45 1.04 1.91-.79.28-1.76h1.5l.28 1.76 1.91.79 1.45-1.04 1.06 1.06-1.04 1.45.79 1.91ZM10.6 8a2.6 2.6 0 1 0-5.2 0 2.6 2.6 0 0 0 5.2 0Z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.7"/><path d="M8 1.5v1.4M8 13.1v1.4M1.5 8h1.4M13.1 8h1.4M3.4 3.4l1 1M11.6 11.6l1 1M12.6 3.4l-1 1M4.4 11.6l-1 1"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 16 16"><path d="M13.2 9.7A5.6 5.6 0 0 1 6.3 2.8 5.7 5.7 0 1 0 13.2 9.7Z"/></symbol>
+  <symbol id="i-frame" viewBox="0 0 16 16"><rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M1.9 5.9h12.2M1.9 10.1h12.2"/></symbol>
+  <symbol id="i-convo" viewBox="0 0 16 16"><path d="M3.4 3.2h9.2a1.5 1.5 0 0 1 1.5 1.5v4.6a1.5 1.5 0 0 1-1.5 1.5H7.9L4.7 13.2v-2.4H3.4a1.5 1.5 0 0 1-1.5-1.5V4.7a1.5 1.5 0 0 1 1.5-1.5Z"/><path d="M4.9 5.9h6.2M4.9 8.1h4"/></symbol>
+  <symbol id="i-help" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.4"/><path d="M6.35 6.4a1.7 1.7 0 0 1 3.3.5c0 1.2-1.65 1.35-1.65 2.3"/><circle cx="8" cy="11.4" r=".7" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 16 16"><path d="M8 2.4 9.35 6.65 13.6 8 9.35 9.35 8 13.6 6.65 9.35 2.4 8 6.65 6.65Z"/></symbol>
+  <symbol id="i-save" viewBox="0 0 16 16"><path d="M2.8 2.8h8.6l1.8 1.8v8.6H2.8z"/><path d="M5.4 2.8v3.4h5V2.8M5.2 13.2V9.4h5.6v3.8"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 16 16"><path d="M13.2 8a5.2 5.2 0 1 1-1.7-3.8"/><path d="M13.4 2.6v3.2h-3.2"/></symbol>
+  <symbol id="i-more" viewBox="0 0 16 16"><circle cx="3.1" cy="8" r="1.15" fill="currentColor" stroke="none"/><circle cx="8" cy="8" r="1.15" fill="currentColor" stroke="none"/><circle cx="12.9" cy="8" r="1.15" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 16 16"><rect x="3.2" y="7" width="9.6" height="6.6" rx="1.4"/><path d="M5.3 7V5.4a2.7 2.7 0 0 1 5.4 0V7"/><circle cx="8" cy="10.2" r=".7" fill="currentColor" stroke="none"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 16 16"><path d="M1.6 8S4 3.8 8 3.8 14.4 8 14.4 8 12 12.2 8 12.2 1.6 8 1.6 8Z"/><circle cx="8" cy="8" r="2"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 16 16"><path d="M11.2 2.6 13.4 4.8 5.8 12.4 2.8 13.2 3.6 10.2Z"/></symbol>
+  <symbol id="i-chevL" viewBox="0 0 16 16"><path d="M10 3.4 5.2 8l4.8 4.6"/></symbol>
+  <symbol id="i-chevD" viewBox="0 0 16 16"><path d="M3.6 6 8 10.4 12.4 6"/></symbol>
+  <symbol id="i-info" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.4"/><circle cx="8" cy="5.4" r=".75" fill="currentColor" stroke="none"/><path d="M8 7.4v3.6"/></symbol>
+  <symbol id="i-close" viewBox="0 0 16 16"><path d="M4.9 4.9 11.1 11.1M11.1 4.9 4.9 11.1"/></symbol>
+  <symbol id="i-list" viewBox="0 0 16 16"><path d="M3 4h10M3 8h10M3 12h10"/></symbol>
+  <symbol id="i-code" viewBox="0 0 16 16"><path d="M5.6 4.2 2.4 8l3.2 3.8M10.4 4.2 13.6 8l-3.2 3.8"/></symbol>
+  <symbol id="i-check" viewBox="0 0 16 16"><path d="M3 8.4 6.4 11.8 13 5.2"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2a1.6 1.6 0 0 1-1.6 1.6H3.6A1.6 1.6 0 0 1 2 11.4Z"/></symbol>
+  <symbol id="i-home" viewBox="0 0 16 16"><path d="M2.6 7.6 8 2.8l5.4 4.8"/><path d="M4.2 7v6h7.6V7"/></symbol>
+  <symbol id="i-sidebar" viewBox="0 0 16 16"><rect x="1.9" y="3.1" width="12.2" height="9.8" rx="1.7"/><path d="M5.8 3.1v9.8"/></symbol>
+  <symbol id="i-grip" viewBox="0 0 16 16"><circle cx="6" cy="4" r="1.05" fill="currentColor" stroke="none"/><circle cx="10" cy="4" r="1.05" fill="currentColor" stroke="none"/><circle cx="6" cy="8" r="1.05" fill="currentColor" stroke="none"/><circle cx="10" cy="8" r="1.05" fill="currentColor" stroke="none"/><circle cx="6" cy="12" r="1.05" fill="currentColor" stroke="none"/><circle cx="10" cy="12" r="1.05" fill="currentColor" stroke="none"/></symbol>
+</svg>
+
+<div class="proto">
+  <span class="badge">PROTOTYPE</span>
+  <span class="note">工具箱里的第三个工具：Shell 页。编辑 / 预览 / 实时三种模式、插入和保存统一放在窗口工具栏。编辑是纯文件文本，预览只读，实时把同一份文本按 shell 语义渲染成可编辑的块：别名、变量、PATH 是两列表格，不再显示等号或箭头；函数和整段脚本是代码块。实时里点名称或值直接改，回车加一条，每一行和每个代码块左侧都有手柄可以拖拽换位，右键任意位置插入新条目。这不是 Markdown 的翻版：没有标题、引用这些文档语法，块类型由 shell 语句决定。</span>
+  <div class="pgroup" id="themeSeg">
+    <button data-theme-set="light" class="on">亮色</button>
+    <button data-theme-set="dark">暗色</button>
+  </div>
+  <button class="pbtn" onclick="location.reload()">重置</button>
+</div>
+
+<div class="win" id="win">
+  <aside class="sidebar">
+    <div class="sb-top">
+      <div class="lights">
+        <span class="app-name">Bay</span>
+        <button class="sb-toggle" title="收起侧栏 ⌘S" aria-label="收起侧栏"><svg class="g" viewBox="0 0 16 16"><use href="#i-sidebar"/></svg></button>
+      </div>
+      <button class="ws-title" title="工作区菜单">
+        <span class="ws-dots"><i class="ws-dot on"></i><i class="ws-dot"></i><i class="ws-dot"></i></span>
+        <span class="ws-name">设计</span>
+        <span class="ws-chev"><svg class="g" viewBox="0 0 16 16"><use href="#i-chevD"/></svg></span>
+      </button>
+    </div>
+
+    <div class="sb-scroll">
+      <div class="tabgroup">
+        <button class="page-item group"><span class="g"><svg class="g" viewBox="0 0 16 16"><use href="#i-home"/></svg></span><span class="nm">主目录</span><kbd>⌘1</kbd></button>
+        <button class="page-item group"><span class="g"><svg class="g" viewBox="0 0 16 16"><use href="#i-folder"/></svg></span><span class="nm">项目</span></button>
+      </div>
+      <div class="tabgroup">
+        <button class="page-item tool-tag focused" data-page="shell"><span class="g"><svg class="g" viewBox="0 0 16 16"><use href="#i-terminal"/></svg></span><span class="nm">Shell</span><span class="tagcount">13 条可编辑</span></button>
+        <button class="page-item tool-tag" data-page="hosts"><span class="g"><svg class="g" viewBox="0 0 16 16"><use href="#i-network"/></svg></span><span class="nm">Hosts</span><span class="tagcount">2 启用</span></button>
+      </div>
+      <button class="page-add"><svg class="g" viewBox="0 0 16 16"><use href="#i-plus"/></svg><span class="nm">新建面板区</span><kbd>⌘T</kbd></button>
+    </div>
+
+    <div class="sb-stage">
+      <button class="stage-entry" title="展开暂存区">
+        <span class="stage-label">暂存区</span>
+        <span class="stage-hint">拖文件到这里</span>
+        <span class="stage-chev"><svg class="g" viewBox="0 0 16 16"><use href="#i-chevD"/></svg></span>
+      </button>
+    </div>
+
+    <div class="ws-switch">
+      <span class="spacer"></span>
+      <button class="space-gear" title="切换明暗" id="quickTheme"><svg class="g" viewBox="0 0 16 16"><use href="#i-sun"/></svg></button>
+      <button class="space-gear toolbox-btn on" id="toolboxBtn" aria-expanded="true" title="工具箱" aria-label="工具箱">
+        <svg class="g" viewBox="0 0 16 16"><use href="#i-toolbox"/></svg>
+        <span class="toolbox-dot" id="toolboxDot"></span>
+      </button>
+      <button class="space-gear" title="隐藏工具栏与状态栏"><svg class="g" viewBox="0 0 16 16"><use href="#i-frame"/></svg></button>
+      <button class="space-gear" title="会话 ⌘⇧A"><svg class="g" viewBox="0 0 16 16"><use href="#i-convo"/></svg></button>
+      <button class="space-gear" title="帮助"><svg class="g" viewBox="0 0 16 16"><use href="#i-help"/></svg></button>
+      <button class="space-gear" title="设置 ⌘,"><svg class="g" viewBox="0 0 16 16"><use href="#i-gear"/></svg></button>
+    </div>
+
+    <div class="toolbox-pop open" id="toolboxPop">
+      <div class="tp-head"><span>工具箱</span><span class="tp-count">3 个工具</span></div>
+      <div class="tp-grid">
+        <button class="tp-tile" data-tool="scratch">
+          <span class="tp-ic sticky"><svg class="g" viewBox="0 0 16 16"><use href="#i-sticky"/></svg></span>
+          <span class="tp-name">便签</span>
+          <span class="tp-sub">临时文本纸</span>
+          <span class="tp-key">⌥⌘N</span>
+        </button>
+        <button class="tp-tile" data-tool="hosts">
+          <span class="tp-ic hosts"><svg class="g" viewBox="0 0 16 16"><use href="#i-network"/></svg></span>
+          <span class="tp-name">Hosts</span>
+          <span class="tp-sub">本地域名映射</span>
+        </button>
+        <button class="tp-tile" data-tool="shell">
+          <span class="tp-ic shell"><svg class="g" viewBox="0 0 16 16"><use href="#i-terminal"/></svg></span>
+          <span class="tp-name">Shell</span>
+          <span class="tp-sub">zsh · bash · fish</span>
+          <span class="tp-badge warn">3 项提醒</span>
+        </button>
+      </div>
+      <div class="tp-foot"><svg class="g" viewBox="0 0 16 16"><use href="#i-plus"/></svg><span>工具仍是页面，浮层只是入口</span></div>
+    </div>
+  </aside>
+
+  <main class="main">
+    <div class="wtoolbar" role="group" aria-label="窗口工具栏">
+      <div class="tb-left" id="tbLeft"></div>
+      <div class="tb-right">
+        <button class="space-gear" title="便签 ⌥⌘N"><svg class="g" viewBox="0 0 16 16"><use href="#i-sticky"/></svg></button>
+        <button class="space-gear" title="打开 Agent"><svg class="g" viewBox="0 0 16 16"><use href="#i-spark"/></svg></button>
+        <button class="tb-search" title="搜索"><svg class="g" viewBox="0 0 16 16"><use href="#i-search"/></svg><span>搜索</span><kbd>⇧⇧</kbd></button>
+      </div>
+    </div>
+
+    <div class="panes">
+      <section class="pane" id="shellPane">
+        <header class="phead">
+          <span class="picon" style="color:var(--shell)"><svg class="g" viewBox="0 0 16 16"><use href="#i-terminal"/></svg></span>
+          <span class="ptitle">Shell</span>
+          <div class="seg" id="shellSeg">
+            <button data-shell="zsh" class="on">zsh</button>
+            <button data-shell="bash">bash</button>
+            <button data-shell="fish">fish</button>
+          </div>
+          <span class="chip mono" id="paneFile">zsh · 诊断</span>
+          <span class="chip ok" id="paneState">已同步</span>
+          <span class="spacer"></span>
+          <button class="pb" title="面板菜单"><svg class="g" viewBox="0 0 16 16"><use href="#i-more"/></svg></button>
+          <button class="pb" title="关闭面板"><svg class="g" viewBox="0 0 16 16"><use href="#i-close"/></svg></button>
+        </header>
+        <div class="shells">
+          <aside class="snav">
+            <div class="snav-head"><span>文件与视图</span><span class="spacer"></span></div>
+            <div class="sn-list" id="snList"></div>
+            <div class="snav-foot" id="snFoot"></div>
+          </aside>
+          <section class="sedit">
+            <header class="se-head" id="seHead"></header>
+            <div class="se-banner" id="seBanner"></div>
+            <div class="se-body" id="seBody"></div>
+            <footer class="se-foot" id="seFoot"></footer>
+          </section>
+        </div>
+        <div class="status">
+          <span class="st-id"><svg class="g" viewBox="0 0 16 16"><use href="#i-terminal"/></svg><span>Shell</span></span>
+          <span id="statusMain"></span>
+          <span class="right" id="statusRight"></span>
+        </div>
+      </section>
+    </div>
+
+    <div class="ov" id="saveOv" hidden>
+      <div class="ov-card wide">
+        <h2 id="saveTitle">保存到 ~/.zshrc？</h2>
+        <p class="ov-sum" id="saveSummary"></p>
+        <div class="diff" id="saveDiff"></div>
+        <div class="checks" id="checks"></div>
+        <p class="fine">写入前会自动备份；语法检查或健康探针失败时恢复原文件，不留在坏状态。</p>
+        <div class="ov-acts">
+          <button class="pbtn2" id="saveCancel">取消</button>
+          <button class="pbtn2 pri" id="saveConfirm">检查并保存</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="toast" id="toast"><svg class="g" viewBox="0 0 16 16"><use href="#i-check"/></svg><span id="toastTx"></span><button class="toast-act" id="toastAct" hidden>撤销</button></div>
+  </main>
+</div>
+
+<div class="notes">
+  <div class="cols">
+    <div>
+      <h3>这一版解决什么</h3>
+      <p class="lead">工具箱里的第三个工具。Shell 页分编辑 / 预览 / 实时三种模式：编辑是纯文件文本，预览只读，实时把同一份文本按 shell 语义渲染成可编辑的块。模式切换、插入、保存统一放在窗口工具栏；别名、变量、PATH 是两列表格，函数和整段脚本是代码块，每一行和每个代码块都能拖拽换位。它不是 Markdown 的翻版：没有标题、引用这些文档语法，块类型完全由 shell 语句决定。</p>
+
+      <h4>页面与交互</h4>
+      <ul>
+        <li>Shell 页是全应用一张的普通页面，从工具箱打开；切 shell 不换页面，只换页头 zsh / bash / fish 三个标签。</li>
+        <li>左栏三块只读视图：诊断、启动顺序、历史；下面是文件列表，按加载顺序排列，显示每个文件里可识别的条目数。</li>
+        <li>窗口工具栏里是「编辑 / 预览 / 实时」+「插入」+「保存」，和窗口其他按钮同一套尺寸与样式：<b>编辑</b>是纯文本、和磁盘逐字一致；<b>预览</b>只读渲染；<b>实时</b>是同一份渲染结果，但可以直接编辑。切模式不丢内容。</li>
+        <li>预览与实时的渲染规则：连续的别名 / 变量 / PATH 合成一张表格卡；函数和 if / for / case 这类整段脚本渲染成代码块；注释保持文本；顺序始终是文件里的顺序。</li>
+        <li>变量和别名就是两列表格：名称一列、值一列，不显示 <code>=</code> 或箭头；PATH 用「路径」占名称列。点字段直接改，改完还是表格行。</li>
+        <li>在表格行按回车，同组下面加一条同类条目；在一行空白里写下 <code>alias ll='eza'</code>，回车后也会识别成别名。</li>
+        <li>每一行和每个代码块左侧有拖拽手柄（悬停出现），按住拖到任意行或代码块的前后即可换位置。拖拽只改行顺序，不改行内容；空白行不参与拖拽。</li>
+        <li>代码块点一下就地换成等宽输入框，⌘Enter 或点开别处提交，Esc 放弃；函数头单独显示，代码块右上角可以直接删掉整块。</li>
+        <li>工具栏「插入」和右键菜单是同一个入口：别名 / 变量 / PATH / 函数 / 注释，插到目标行之后；非实时模式下「插入」禁用。</li>
+        <li>实时模式右侧按行显示诊断（被框架覆盖、重复 PATH、明文密钥、同名重复定义），随编辑更新，不写回文件。⌘Z / ⌘⇧Z 撤销 / 重做。</li>
+        <li>保存按文件走：检查清单（语法 → diff → 备份 → 写入 → 探针），失败自动回滚。未保存状态按文件记，切走再切回来还在。</li>
+      </ul>
+
+      <h4>写入模型</h4>
+      <ul>
+        <li>编辑的始终是同一份文本。表格里的改动按原来的引号风格序列化回那一行；fish 还保留原命令形态——<code>set -x</code> 不会被改写成 <code>set -gx</code>，<code>alias</code> 不会被改写成 <code>abbr</code>。代码块改动原样写回，用户不用手写整份文件。</li>
+        <li>保存时对比原文件文本，只重写真正变化的行；没碰过的行字节不变，插入和拖拽都只调整行顺序。</li>
+        <li>表格只收能确定语义的单行写法：fish 的 <code>alias name value</code> 与 <code>abbr</code>（<code>--</code> 可省）；<code>export NAME=…</code> 与 <code>set -x</code>（含 <code>-gx</code>、<code>-Ux</code>、<code>--export</code>，旗标原样保留）；<code>export PATH=…:$PATH</code> 与 <code>fish_add_path</code>（<code>-g</code> 等旗标不算路径）。连续同类行才成组。</li>
+        <li>函数按花括号（fish 按 <code>end</code>）整段识别；if / for / while / case 整段归脚本代码块，里面的 <code>export</code> 不拆出来当表格条目，避免把条件分支误读成全局变量。fish 的复合语句一律用 <code>end</code> 收尾，不能按 POSIX 的 <code>fi</code> 找闭合，否则 <code>if … end</code> 之后整份文件都会被吞进一个代码块。</li>
+        <li>注释、条件块、heredoc、source / eval 这些认不出语义的内容按文本或代码块处理，不猜、不改写；保存仍比对整文件 hash，外部改过就报冲突。</li>
+        <li>快照、语法检查、原子替换、健康探针沿用原来的管线。fish 的 <code>config.fish</code> 与各个 <code>conf.d/*.fish</code> 各是一份文件，旧版 <code>bay.fish</code> 里的标记只是普通注释。</li>
+      </ul>
+
+      <h4>版本与回滚</h4>
+      <ul>
+        <li>版本单位仍是整文件快照：每次正式写入都把全文存进应用支持目录，正文按 sha256 去重。</li>
+        <li>什么时候拍：首次接管存基线、每次成功保存存一份、发现外部修改先存一份、每次恢复前再存一份；失败的保存记一条「自动回滚」，不进可恢复版本。</li>
+        <li>回滚只有两种：保存后 toast 里的撤销、历史里的整份文件恢复（弹 diff 与警告）。组级恢复随管理块一起取消。</li>
+        <li>保留策略：每个文件最近 50 份 + 手动标为基线的版本永久保留，未引用的正文定期回收；不往 home 目录写 <code>.bak</code>。</li>
+        <li>恢复也走同一条安全管线：给当前状态拍照 → 语法检查 → 备份 → 原子写 → 健康探针；失败自动回到恢复前。</li>
+      </ul>
+    </div>
+
+    <div>
+      <h4>诊断与测量</h4>
+      <ul>
+        <li>启动耗时：新起一个登录 + 交互 shell，计时到提示符，跑三次取中位数；诊断只读，不改文件。</li>
+        <li>PATH：分别读启动后的 <code>$PATH</code> 与各文件里的赋值，标出重复项与来源文件行号；编辑器右侧直接标注对应行。</li>
+        <li>别名 / 变量来源：启动后在 shell 里查 <code>alias</code>、<code>typeset -p</code>（fish 用 <code>abbr --show</code> / <code>set</code>），再和各文件里的定义对齐，找出「定义过但又被后面覆盖」。</li>
+        <li>明文密钥：按常见变量名与高熵字符串做启发式提示，只提示、不自动改；不上传任何内容。</li>
+        <li>语法检查：<code>zsh -n</code> / <code>bash -n</code> / <code>fish -n</code>，逐个文件跑。</li>
+      </ul>
+
+      <h4>落到代码</h4>
+      <ul>
+        <li><code>ui/src/toolbox.ts</code> 注册第三个工具；<code>ui/src/shell.ts</code> 页面；<code>types.ts</code> 增加 <code>kind=shell</code>，沿用「全应用一张、从工具箱打开」的单例规则。</li>
+        <li>编辑 / 预览 / 实时、插入、保存放进窗口工具栏的页面作用域，和工具栏其他按钮共用尺寸、间距和禁用态；页面自己的页头只留文件身份信息。</li>
+        <li>编辑模式直接用现有的 CodeMirror 文本模式，不加装饰；预览模式用只读渲染块；实时模式用行内 widget + 块级装饰：表格卡、代码块卡、行号、右侧诊断都挂在装饰器上，代码块编辑时换成等宽输入区。</li>
+        <li>拖拽用块级手柄 + HTML5 drag and drop；落点换算成文本行号，移动完成后只改文本行顺序，再由前端重新解析成块，保存管线完全不变。</li>
+        <li>前端块解析只用于展示；保存时把整份编辑后的文本交给 Rust（文件有 1 MiB 上限），Rust 比对磁盘 hash、算行级 diff、拍快照、语法检查、原子写、探针；失败回滚。</li>
+        <li><code>shell_history</code> 保持整文件快照与恢复；组级恢复随管理块一起删除。</li>
+        <li>解析规则在前后端各有一份（前端只用于展示），提示文案与诊断来源仍以 Rust 为准；保存失败时保留编辑内容。</li>
+        <li>诊断里的启动要跑用户配置，等于执行任意代码：必须显式触发、带超时、结果只落在本地，不在后台自动跑。</li>
+      </ul>
+
+      <h4>待拍板</h4>
+      <ul>
+        <li>进入文件时默认停在哪个模式？现在是实时。</li>
+        <li>拖拽用左侧手柄（现在这样），还是整行都能按住拖？跨类型拖动目前允许（会重新分组），要不要限制成只在本组内换位？</li>
+        <li>代码块编辑用行内输入区（现在这样），还是点开整块弹层？Esc 放弃、⌘Enter 提交的键位是否顺手？</li>
+        <li>菜单现在是别名 / 变量 / PATH / 函数 / 注释五项；要不要再加通用「代码块」或自定义片段？</li>
+        <li>连续条目才成组；中间隔一行注释就会断开成两张卡。要不要把紧邻的注释当成组标题、或允许跨注释分组？</li>
+        <li>预览模式要不要保留诊断标注？现在是纯内容，标注只在实时里出现。</li>
+        <li>要不要加编辑器内的查找（⌘F）和高亮跳转？诊断里的「定位」是否直接跳到对应行并选中？</li>
+      </ul>
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+const $ = (sel, root = document) => root.querySelector(sel);
+const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const icon = (id) => `<svg class="g" viewBox="0 0 16 16" aria-hidden="true"><use href="#i-${id}"/></svg>`;
+
+/* ============================== 数据 ============================== */
+const SHELLS = {
+  zsh: {
+    id: 'zsh', label: 'zsh', startup: 186, isDefault: true,
+    files: [
+      {
+        display: '~/.zprofile', phase: '登录 shell',
+        text: [
+          '# ~/.zprofile — 登录 shell 启动时读取',
+          'eval "$(/opt/homebrew/bin/brew shellenv)"',
+          'export PATH="/usr/local/bin:$PATH"',
+          'export PATH="$HOME/bin:$PATH"',
+          '',
+        ],
+      },
+      {
+        display: '~/.zshrc', phase: '交互 shell',
+        text: [
+          '# ~/.zshrc — 交互 shell 启动时读取',
+          'export ZSH="$HOME/.oh-my-zsh"',
+          'ZSH_THEME="robbyrussell"',
+          'plugins=(git z zsh-autosuggestions)',
+          "alias ls='ls --color=auto'",
+          "alias vim='nvim'",
+          'source $ZSH/oh-my-zsh.sh',
+          '',
+          'eval "$(starship init zsh)"',
+          '',
+          '# nvm 初始化（启动耗时的主要来源之一）',
+          'export NVM_DIR="$HOME/.nvm"',
+          '[ -s "$NVM_DIR/nvm.sh" ] && . "$NVM_DIR/nvm.sh"',
+          'export LANG="en_US.UTF-8"',
+          'export HOMEBREW_NO_AUTO_UPDATE=1',
+          'export EDITOR="vim"',
+          'export GITHUB_TOKEN=ghp_demo_token',
+          'gco() { git checkout "$@"; }',
+          'if [[ -d "$HOME/.kube" ]]; then',
+          '  export KUBECONFIG="$HOME/.kube/config"',
+          'fi',
+          '',
+        ],
+      },
+    ],
+    diag: {
+      startup: 186, pathTotal: 9, pathDup: 1,
+      segments: [
+        { label: 'oh-my-zsh', ms: 74, pct: 40 },
+        { label: 'nvm / node', ms: 63, pct: 34 },
+        { label: 'starship', ms: 26, pct: 14 },
+        { label: '其余配置', ms: 23, pct: 12 },
+      ],
+      findings: [
+        { sev: 'warn', title: '别名 ls 被框架覆盖', detail: '~/.zshrc:5 定义的 ls 在 oh-my-zsh 之后被覆盖；编辑器里已标黄。', file: '~/.zshrc' },
+        { sev: 'warn', title: 'PATH 里有重复项', detail: '/usr/local/bin 出现 2 次：~/.zprofile:3 与 /etc/zprofile；靠后的那份不会再生效。', file: '~/.zprofile' },
+        { sev: 'warn', title: '明文密钥', detail: 'GITHUB_TOKEN 直接写在 ~/.zshrc:17，建议移到独立文件或钥匙串。', file: '~/.zshrc' },
+        { sev: 'ok', title: '语法检查通过', detail: 'zsh -n ~/.zprofile ~/.zshrc，两个文件都通过。' },
+        { sev: 'ok', title: '健康探针通过', detail: '新起一个交互 shell，正常启动并退出，124 ms。' },
+      ],
+    },
+    history: [
+      {
+        id: 'zsh-4', ts: '今天 10:24', file: '~/.zshrc', trigger: 'save', current: true, probe: '124 ms',
+        note: '把 vim 别名改成 nvim；只重写了这一行。',
+        diff: [{ t: "alias vim='vim'", c: 'del' }, { t: "alias vim='nvim'", c: 'add' }],
+      },
+      {
+        id: 'zsh-3', ts: '今天 10:21', file: '~/.zprofile', trigger: 'save', current: true, probe: '132 ms',
+        note: '给 PATH 加了 $HOME/bin；只重写了这一行。',
+        diff: [{ t: 'export PATH="$HOME/bin:$PATH"', c: 'add' }],
+      },
+      {
+        id: 'zsh-1', ts: '12月5日 09:14', file: '~/.zshrc', trigger: 'baseline', pinned: true,
+        note: 'Bay 第一次接手前的原样快照，已固定为基线。',
+        diff: [{ t: "alias vim='nvim'", c: 'ctx' }],
+        baseline: [
+          ["alias vim='nvim'", "alias vim='vim'"],
+          ["alias ls='ls --color=auto'", "alias ls='ls -G'"],
+        ],
+      },
+    ],
+  },
+  bash: {
+    id: 'bash', label: 'bash', startup: 42,
+    files: [
+      {
+        display: '~/.bash_profile', phase: '登录 shell',
+        text: [
+          '# ~/.bash_profile — 登录 shell 启动时读取',
+          'eval "$(/opt/homebrew/bin/brew shellenv)"',
+          'export PATH="/usr/local/bin:$PATH"',
+          '# [[ -f ~/.bashrc ]] && source ~/.bashrc',
+          '',
+        ],
+      },
+      {
+        display: '~/.bashrc', phase: '交互 shell',
+        text: [
+          '# ~/.bashrc — 交互 shell 启动时读取',
+          '[[ $- == *i* ]] || return',
+          "export PS1='\\u@\\h \\w \\$ '",
+          "alias ls='ls -G'",
+          'export HISTSIZE=10000',
+          'function mkcd {',
+          '  mkdir -p "$1" && cd "$1"',
+          '}',
+          '',
+        ],
+      },
+    ],
+    diag: {
+      startup: 42, pathTotal: 7, pathDup: 0,
+      segments: [
+        { label: 'brew shellenv', ms: 18, pct: 43 },
+        { label: 'profile / bashrc', ms: 14, pct: 33 },
+        { label: '其余配置', ms: 10, pct: 24 },
+      ],
+      findings: [
+        { sev: 'warn', title: '登录 shell 读不到 .bashrc 里的别名', detail: '~/.bash_profile 没有 source ~/.bashrc；macOS 终端新窗口是登录 shell，别名会看起来「没生效」。', file: '~/.bash_profile' },
+        { sev: 'ok', title: '语法检查通过', detail: 'bash -n ~/.bash_profile ~/.bashrc，两个文件都通过。' },
+        { sev: 'ok', title: '健康探针通过', detail: '新起一个交互 bash，正常启动并退出，31 ms。' },
+      ],
+    },
+    history: [
+      {
+        id: 'bash-2', ts: '12月7日 18:02', file: '~/.bashrc', trigger: 'save', current: true, probe: '31 ms',
+        note: 'll 改成带颜色。', diff: [{ t: "alias ll='ls -l'", c: 'del' }, { t: "alias ll='ls -lahG'", c: 'add' }],
+      },
+    ],
+  },
+  fish: {
+    id: 'fish', label: 'fish', startup: 88,
+    files: [
+      {
+        display: '~/.config/fish/config.fish', phase: '所有 fish 进程',
+        text: [
+          '# ~/.config/fish/config.fish — fish 的主配置',
+          'if status is-interactive',
+          '  abbr -a gst git status',
+          'end',
+          'set -gx EDITOR nvim',
+          'set -x LANG en_US.UTF-8',
+          "alias ll 'eza -l --icons'",
+          'abbr -a gs git status',
+          'fish_add_path -g $HOME/.cargo/bin',
+          'function fish_prompt',
+          "  echo -n '➜ '",
+          'end',
+          '',
+        ],
+      },
+      {
+        display: '~/.config/fish/conf.d/bay.fish', phase: 'conf.d 片段',
+        text: [
+          '# bay.fish — 旧版 Bay 创建的文件，现在按普通内容渲染',
+          '# >>> bay:alias >>>',
+          "abbr -a gco -- 'git checkout'",
+          '# <<< bay:alias <<<',
+          '',
+        ],
+      },
+    ],
+    diag: {
+      startup: 88, pathTotal: 6, pathDup: 0,
+      segments: [
+        { label: 'conf.d 片段', ms: 41, pct: 47 },
+        { label: '主题 / 提示符', ms: 21, pct: 24 },
+        { label: '其余配置', ms: 26, pct: 29 },
+      ],
+      findings: [
+        { sev: 'info', title: 'fish 不会重复添加 PATH', detail: 'fish_add_path 自带去重；与 zsh / bash 的重复 PATH 问题不同。' },
+        { sev: 'ok', title: '语法检查通过', detail: 'fish -n config.fish 与 conf.d/bay.fish 都通过。' },
+        { sev: 'ok', title: '健康探针通过', detail: '新起一个交互 fish，正常启动并退出，64 ms。' },
+      ],
+    },
+    history: [
+      {
+        id: 'fish-2', ts: '昨天 20:31', file: '~/.config/fish/config.fish', trigger: 'save', current: true, probe: '61 ms',
+        note: '新增 ll 别名；只重写了这一行。', diff: [{ t: "alias ll 'eza -l --icons'", c: 'add' }],
+      },
+    ],
+  },
+};
+
+/* ============================== 状态 ============================== */
+const state = { shell: 'zsh', view: 'file', fileIndex: 1, level: 'main', revId: null, mode: 'live' };
+const dirty = new Set();
+const undoStacks = new Map();
+const redoStacks = new Map();
+
+const sh = () => SHELLS[state.shell];
+const file = () => sh().files[Math.min(state.fileIndex, sh().files.length - 1)];
+const dirtyKey = (f = file()) => `${state.shell}:${f.display}`;
+const isDirty = (f = file()) => dirty.has(dirtyKey(f));
+
+function pushUndo(f, text) {
+  const key = dirtyKey(f);
+  const stack = undoStacks.get(key) || [];
+  stack.push(text ?? f.text);
+  if (stack.length > 80) stack.shift();
+  undoStacks.set(key, stack);
+  redoStacks.set(key, []);
+}
+function undo(f) {
+  const key = dirtyKey(f);
+  const stack = undoStacks.get(key) || [];
+  if (!stack.length) { toast('没有可撤销的改动'); return; }
+  const redo = redoStacks.get(key) || [];
+  redo.push(f.text);
+  redoStacks.set(key, redo);
+  f.text = stack.pop();
+  dirty.add(key);
+  renderAll();
+  toast('已撤销');
+}
+function redo(f) {
+  const key = dirtyKey(f);
+  const stack = redoStacks.get(key) || [];
+  if (!stack.length) { toast('没有可重做的改动'); return; }
+  const undoStack = undoStacks.get(key) || [];
+  undoStack.push(f.text);
+  undoStacks.set(key, undoStack);
+  f.text = stack.pop();
+  dirty.add(key);
+  renderAll();
+  toast('已重做');
+}
+
+// 历史快照：整份文本
+for (const shell of Object.values(SHELLS)) {
+  shell.files.forEach((f) => {
+    if (Array.isArray(f.text)) f.text = f.text.join('\n');
+    f.snapshot = f.text;
+  });
+  shell.history.forEach((rev) => {
+    const target = shell.files.find((f) => f.display === rev.file);
+    let text = target ? target.text : '';
+    if (rev.baseline) {
+      rev.baseline.forEach(([from, to]) => { text = text.split(from).join(to); });
+    }
+    rev.text = text;
+  });
+}
+
+/* ============================== 实时解析 ============================== */
+function itemName(line) {
+  let m = line.match(/^\s*alias\s+([^\s=]+)(?:=|(?:\s|$))/);
+  if (m) return `alias:${m[1]}`;
+  m = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=/);
+  if (m) return `env:${m[1]}`;
+  m = line.match(/^\s*set\s+(?:--?[^\s]+\s+)+([A-Za-z_][A-Za-z0-9_]*)/);
+  if (m) return `env:${m[1]}`;
+  m = line.match(/^\s*fish_add_path\s+(?:--?[^\s]+\s+)*(.+)$/);
+  if (m) return `path:${m[1].trim()}`;
+  m = line.match(/^\s*([A-Za-z0-9_.-]+)\s*\(\)\s*\{/);
+  if (m) return `func:${m[1]}`;
+  m = line.match(/^\s*(?:abbr\s+(?:-a|--add)\s+|function\s+)([A-Za-z0-9_.-]+)/);
+  if (m) return `fish:${m[1]}`;
+  return '';
+}
+
+function annotationFor(f, line, index, lines) {
+  const t = line.trim();
+  if (!t || t.startsWith('#')) return '';
+  if (/^alias\s+ls=/.test(t) && f.display.endsWith('.zshrc')) return '被框架覆盖';
+  if (/^export\s+PATH="\/usr\/local\/bin:\$PATH"/.test(t)) return '重复路径';
+  if (/^export\s+[A-Za-z_]*(TOKEN|SECRET|PASSWORD|API_KEY)[A-Za-z_]*=/.test(t)) return '明文密钥';
+  const name = itemName(line);
+  if (name && lines.filter((x) => itemName(x) === name).length > 1) return '重复定义';
+  return '';
+}
+
+/* ============================== 渲染 ============================== */
+
+function renderAll() {
+  renderNav();
+  renderChrome();
+  renderMain();
+}
+
+function renderNav() {
+  const s = sh();
+  const warns = s.diag.findings.filter((f) => f.sev === 'warn').length;
+  const out = [];
+  out.push(`<div class="sn ${state.view === 'diag' ? 'sel' : ''}" data-nav="diag"><span class="sn-ic">${icon('pulse')}</span><span class="sn-nm">诊断</span>${warns ? `<span class="sn-badge">${warns}</span>` : ''}</div>`);
+  out.push(`<div class="sn ${state.view === 'order' ? 'sel' : ''}" data-nav="order"><span class="sn-ic">${icon('list')}</span><span class="sn-nm">启动顺序</span></div>`);
+  out.push(`<div class="sn ${state.view === 'history' ? 'sel' : ''}" data-nav="history"><span class="sn-ic">${icon('clock')}</span><span class="sn-nm">历史</span><span class="sn-count">${s.history.length}</span></div>`);
+  out.push(`<div class="sn-sec"><span>文件 · 按加载顺序</span><span class="spacer"></span><span class="snav-hint">${s.files.length} 个</span></div>`);
+  s.files.forEach((f, i) => {
+    out.push(`<div class="sn ${state.view === 'file' && state.fileIndex === i ? 'sel' : ''}" data-file="${i}">
+      <span class="sn-ic">${icon('folder')}</span>
+      <span class="sn-nm">${esc(f.display.replace('~/', ''))}</span>
+      ${dirty.has(`${s.id}:${f.display}`) ? '<span class="sn-dirty"></span>' : ''}
+      <span class="sn-count">${f.text.split("\n").filter((x) => itemName(x)).length}</span>
+    </div>`);
+  });
+  $('#snList').innerHTML = out.join('');
+  $('#snFoot').textContent = '编辑是纯文本，预览只读，实时可直接改。右键插入元素，⌘S 保存当前文件。';
+}
+
+function renderChrome() {
+  const s = sh();
+  $$('#shellSeg button').forEach((b) => {
+    b.classList.toggle('on', b.dataset.shell === state.shell);
+    b.innerHTML = b.dataset.shell + ([...dirty].some((k) => k.startsWith(`${b.dataset.shell}:`)) ? '<span class="seg-dot"></span>' : '');
+  });
+  const f = file();
+  const rev = state.level === 'revision' ? s.history.find((r) => r.id === state.revId) : null;
+  $('#paneFile').textContent = rev ? rev.file : state.view === 'file' ? f.display : `${s.label} · ${state.view === 'diag' ? '诊断' : state.view === 'order' ? '启动顺序' : '历史'}`;
+  const chip = $('#paneState');
+  const anyDirty = isDirty(f);
+  chip.textContent = anyDirty ? '有未保存改动' : '已同步';
+  chip.className = 'chip ' + (anyDirty ? 'warn' : 'ok');
+  $('#statusMain').textContent = `${s.label} · ${s.files.length} 个启动文件`;
+  $('#statusRight').textContent = '编辑 / 预览 / 实时 · 保存只重写改动过的行 · 标注不写回文件';
+  const tag = $('.tool-tag[data-page="shell"] .tagcount');
+  if (tag) tag.textContent = `${s.files.reduce((n, x) => n + x.text.split("\n").filter((line) => itemName(line)).length, 0)} 条可编辑`;
+  renderToolbar();
+}
+
+function renderToolbar() {
+  const tb = $('#tbLeft');
+  if (state.level !== 'main' || state.view !== 'file') {
+    tb.innerHTML = '';
+    return;
+  }
+  const f = file();
+  const modes = [['edit', '编辑'], ['preview', '预览'], ['live', '实时']];
+  tb.innerHTML = `
+    <div class="seg mode-seg" id="modeSeg">${modes.map(([m, t]) => `<button data-mode="${m}" class="${state.mode === m ? 'on' : ''}">${t}</button>`).join('')}</div>
+    <span class="tb-sep"></span>
+    <button class="tb-act" id="newBtn" ${state.mode === 'live' ? '' : 'disabled'} title="在当前行之后插入">${icon('plus')}<span>插入</span><kbd>⌘⇧I</kbd></button>
+    <button class="tb-act pri" id="saveBtn" ${isDirty(f) ? '' : 'disabled'} title="保存当前文件 ⌘S">${icon('save')}<span>保存</span><kbd>⌘S</kbd></button>
+  `;
+  $$('#modeSeg [data-mode]').forEach((b) => b.addEventListener('click', () => {
+    if (state.mode === b.dataset.mode) return;
+    state.mode = b.dataset.mode;
+    closeCtxMenu();
+    clearDragState();
+    renderAll();
+  }));
+  $('#newBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (state.mode !== 'live') {
+      toast('切到实时模式再插入元素');
+      return;
+    }
+    const r = e.currentTarget.getBoundingClientRect();
+    openInsertMenu(r.left, r.bottom + 4, (state.focusedLine ?? splitLines(f).length - 1) + 1);
+  });
+  $('#saveBtn').addEventListener('click', () => openSave(f));
+}
+
+function renderMain() {
+  if (state.level === 'revision') return renderRevisionView();
+  if (state.view === 'diag') return renderDiagView();
+  if (state.view === 'order') return renderOrderView();
+  if (state.view === 'history') return renderHistoryView();
+  return renderDocView(file());
+}
+
+function splitLines(f) {
+  return f.text.split('\n');
+}
+
+function setLine(f, index, text) {
+  const lines = splitLines(f);
+  lines[index] = text;
+  f.text = lines.join('\n');
+}
+
+function quoteKind(raw) {
+  const t = raw.trim();
+  if (t.startsWith("'")) return 'single';
+  if (t.startsWith('"')) return 'double';
+  return 'bare';
+}
+
+function unquoteValue(raw) {
+  const t = raw.trim();
+  if (t.length >= 2 && ((t[0] === "'" && t[t.length - 1] === "'") || (t[0] === '"' && t[t.length - 1] === '"'))) {
+    return t.slice(1, -1);
+  }
+  return t;
+}
+
+function quoteValue(q, value) {
+  if (q === 'double') return `"${value}"`;
+  if (q === 'single') return `'${value}'`;
+  if (q === 'auto') {
+    if (value.includes('$')) return `"${value}"`;
+    if (value.includes(' ')) return `'${value}'`;
+    return value;
+  }
+  return value;
+}
+
+function parsePathValue(raw) {
+  const t = raw.trim();
+  const q = quoteKind(t);
+  const inner = q === 'bare' ? t : t.slice(1, -1);
+  if (!inner.endsWith(':$PATH')) return null;
+  const value = inner.slice(0, -':$PATH'.length);
+  if (!value) return null;
+  return { value, q };
+}
+
+/** fish 的 set 是否带“导出”旗标：短旗标簇里的 x（-x / -gx / -Ux）或 --export。 */
+function fishExported(flags) {
+  return flags.trim().split(/\s+/).some((flag) => flag === '--export' || (!flag.startsWith('--') && flag.startsWith('-') && flag.slice(1).includes('x')));
+}
+
+/** 把一行原文解析成可渲染的行；认不出来就按纯文本处理。 */
+function parseRow(shell, line) {
+  const t = line.trim();
+  if (t === '') return { type: 'blank' };
+  if (t.startsWith('#')) return { type: 'comment' };
+  let m;
+  if (shell === 'fish') {
+    // abbr 的 `--` 只是可选分隔符：`abbr -a gs git status` 与 `abbr -a gs -- git status` 等价。
+    m = line.match(/^(\s*)abbr\s+(?:-a|--add)\s+([^\s]+)(?:\s+--(?:\s+(.*))?|\s+(.*))?$/);
+    if (m) {
+      const raw = m[3] ?? m[4] ?? '';
+      return { type: 'alias', indent: m[1], name: m[2], value: unquoteValue(raw), q: quoteKind(raw), aliasForm: 'abbr' };
+    }
+    // fish 内置 alias：`alias ll "ls -l"` 与 `alias ll='ls -l'` 都合法。
+    m = line.match(/^(\s*)alias\s+([^\s=]+)(?:=(.*)|\s+(.*))?$/);
+    if (m) {
+      const raw = m[3] ?? m[4] ?? '';
+      return { type: 'alias', indent: m[1], name: m[2], value: unquoteValue(raw), q: quoteKind(raw), aliasForm: 'alias' };
+    }
+    // 顶层 `set -x` 就是全局导出；`-gx` / `-Ux` / `--export` 同理，旗标原样留着。
+    m = line.match(/^(\s*)set\s+((?:--?[^\s]+\s+)+)([A-Za-z_][A-Za-z0-9_]*)(?:\s+(.*))?$/);
+    if (m && fishExported(m[2])) {
+      const raw = m[4] ?? '';
+      return { type: 'env', indent: m[1], name: m[3], value: unquoteValue(raw), q: quoteKind(raw), flags: m[2].trim() };
+    }
+    // fish_add_path 的 -g/-U/-a/-p 是旗标，不是路径的一部分。
+    m = line.match(/^(\s*)fish_add_path\s+((?:--?[^\s]+\s+)*)(.+)$/);
+    if (m) return { type: 'path', indent: m[1], value: unquoteValue(m[3]), q: quoteKind(m[3]), flags: m[2].trim() || undefined };
+    if (/^\s*abbr\s+-a\s*$/.test(line)) return { type: 'alias', indent: '', name: '', value: '', q: 'auto', draft: true };
+    if (/^\s*set\s+-gx\s*$/.test(line)) return { type: 'env', indent: '', name: '', value: '', q: 'auto', draft: true };
+    if (/^\s*fish_add_path\s*$/.test(line)) return { type: 'path', indent: '', value: '', q: 'auto', draft: true };
+  } else {
+    m = line.match(/^(\s*)alias\s+([^\s=]+)=(.*)$/);
+    if (m) return { type: 'alias', indent: m[1], name: m[2], value: unquoteValue(m[3]), q: quoteKind(m[3]) };
+    m = line.match(/^(\s*)export\s+PATH=(.*)$/);
+    if (m) {
+      const parsed = parsePathValue(m[2]);
+      if (parsed) return { type: 'path', indent: m[1], value: parsed.value, q: parsed.q };
+      if (!m[2].trim()) return { type: 'path', indent: m[1], value: '', q: 'auto', draft: true };
+    }
+    m = line.match(/^(\s*)export\s+([A-Za-z_][A-Za-z0-9_]*)=(.*)$/);
+    if (m) return { type: 'env', indent: m[1], name: m[2], value: unquoteValue(m[3]), q: quoteKind(m[3]) };
+    m = line.match(/^([A-Za-z_][A-Za-z0-9_]*)=(.*)$/);
+    if (m) return { type: 'env', indent: '', name: m[1], value: unquoteValue(m[2]), q: quoteKind(m[2]), plain: true };
+    m = line.match(/^(\s*)([A-Za-z0-9_.-]+)\s*\(\)\s*\{(.*)\}\s*$/);
+    if (m) return { type: 'func', indent: m[1], name: m[2], value: m[3].trim() };
+    if (/^\s*alias\s*$/.test(line)) return { type: 'alias', indent: '', name: '', value: '', q: 'auto', draft: true };
+    if (/^\s*export\s*$/.test(line)) return { type: 'env', indent: '', name: '', value: '', q: 'auto', draft: true };
+    if (/^\s*\(\)\s*\{\s*\}\s*$/.test(line)) return { type: 'func', indent: '', name: '', value: '', draft: true };
+  }
+  return { type: 'code' };
+}
+
+function draftMarker(shell, kind) {
+  if (shell === 'fish') {
+    if (kind === 'alias') return 'abbr -a ';
+    if (kind === 'env') return 'set -gx ';
+    if (kind === 'path') return 'fish_add_path ';
+    return 'function ';
+  }
+  if (kind === 'alias') return 'alias ';
+  if (kind === 'env') return 'export ';
+  if (kind === 'path') return 'export PATH=';
+  return '() {  }';
+}
+
+function serializeRow(shell, row) {
+  const indent = row.indent || '';
+  const q = row.q || 'auto';
+  if (row.draft && !row.name && !row.value) return indent + draftMarker(shell, row.type).trimEnd();
+  if (row.type === 'alias') {
+    if (!row.name) return indent + draftMarker(shell, 'alias');
+    if (shell === 'fish' && row.aliasForm === 'alias') {
+      return `${indent}alias ${row.name}${row.value ? ` ${quoteValue(q === 'bare' ? 'auto' : q, row.value)}` : ''}`;
+    }
+    if (!row.value) return indent + (shell === 'fish' ? `abbr -a ${row.name} -- ` : `alias ${row.name}=`);
+    return shell === 'fish'
+      ? `${indent}abbr -a ${row.name} -- ${quoteValue(q === 'bare' ? 'auto' : q, row.value)}`
+      : `${indent}alias ${row.name}=${quoteValue(q, row.value)}`;
+  }
+  if (row.type === 'env') {
+    if (!row.name) return indent + draftMarker(shell, 'env');
+    return shell === 'fish'
+      ? `${indent}set ${row.flags || '-gx'} ${row.name} ${quoteValue(q, row.value)}`
+      : `${indent}${row.plain ? '' : 'export '}${row.name}=${quoteValue(q, row.value)}`;
+  }
+  if (row.type === 'path') {
+    const flags = row.flags ? `${row.flags} ` : '';
+    return shell === 'fish'
+      ? `${indent}${row.value ? `fish_add_path ${flags}${quoteValue(q, row.value)}` : 'fish_add_path '}`
+      : `${indent}${row.value ? `export PATH=${quoteValue(q, row.value)}:$PATH` : 'export PATH='}`;
+  }
+  if (row.type === 'func') {
+    if (!row.name) return indent + (shell === 'fish' ? 'function ' : '() {  }');
+    return `${indent}${row.name}() { ${row.value} }`;
+  }
+  return indent;
+}
+
+/* ============================== 文档块解析 ============================== */
+const KIND_TITLE = { alias: '别名', env: '变量', path: 'PATH' };
+
+function isEntryType(t) {
+  return t === 'alias' || t === 'env' || t === 'path';
+}
+
+function braceDelta(s) {
+  let d = 0;
+  for (const ch of s) {
+    if (ch === '{') d++;
+    else if (ch === '}') d--;
+  }
+  return d;
+}
+
+/** 多行函数；单行函数由 parseRow 直接识别。 */
+function readFunction(shell, lines, i) {
+  const t = (lines[i] || '').trim();
+  if (!t || t.startsWith('#')) return null;
+  if (shell === 'fish') {
+    const m = t.match(/^function\s+([A-Za-z0-9_.:+-]+)/);
+    if (!m) return null;
+    let depth = 1;
+    for (let j = i + 1; j < lines.length; j++) {
+      const s = lines[j].trim();
+      if (/^(function|if|for|while|switch|begin)\b/.test(s)) depth++;
+      if (s === 'end') {
+        depth--;
+        if (depth === 0) return { name: m[1], end: j };
+      }
+    }
+    return { name: m[1], end: lines.length - 1 };
+  }
+  const m = t.match(/^function\s+([A-Za-z0-9_.:+-]+)\s*(?:\(\))?\s*\{/) || t.match(/^([A-Za-z0-9_.:+-]+)\s*\(\)\s*\{/);
+  if (!m) return null;
+  let depth = 0;
+  for (let j = i; j < lines.length; j++) {
+    depth += braceDelta(lines[j]);
+    if (depth <= 0) return { name: m[1], end: j };
+  }
+  return { name: m[1], end: lines.length - 1 };
+}
+
+/** if / for / while / case 之类的整段脚本，内部不再拆成列表条目。 */
+function compoundEnd(shell, lines, i) {
+  const t = (lines[i] || '').trim();
+  if (shell === 'fish') {
+    // fish 的复合语句一律用 end 收尾：if / for / while / begin / switch，函数体也是 end。
+    if (!/^(if|for|while|begin|switch)\b/.test(t)) return null;
+    let depth = 1;
+    for (let j = i + 1; j < lines.length; j++) {
+      const s = lines[j].trim();
+      if (/^(if|for|while|begin|switch|function)\b/.test(s)) depth++;
+      if (/^end\b/.test(s)) {
+        depth--;
+        if (depth === 0) return j;
+      }
+    }
+    return lines.length - 1;
+  }
+  const m = t.match(/^(if|for|while|until|case|select)\b/);
+  if (!m) return null;
+  const close = m[1] === 'case' ? 'esac' : m[1] === 'if' ? 'fi' : 'done';
+  let depth = 1;
+  for (let j = i + 1; j < lines.length; j++) {
+    const s = lines[j].trim();
+    if (new RegExp(`^${m[1]}\\b`).test(s)) depth++;
+    if (s === close) {
+      depth--;
+      if (depth === 0) return j;
+    }
+  }
+  return lines.length - 1;
+}
+
+function parseBlocks(shell, lines) {
+  const blocks = [];
+  let i = 0;
+  while (i < lines.length) {
+    const r = parseRow(shell, lines[i]);
+    if (r.type === 'func') {
+      blocks.push({ kind: 'func', name: r.name, start: i, end: i });
+      i++;
+      continue;
+    }
+    const fn = readFunction(shell, lines, i);
+    if (fn) {
+      blocks.push({ kind: 'func', name: fn.name, start: i, end: fn.end });
+      i = fn.end + 1;
+      continue;
+    }
+    const comp = compoundEnd(shell, lines, i);
+    if (comp !== null) {
+      blocks.push({ kind: 'code', start: i, end: comp });
+      i = comp + 1;
+      continue;
+    }
+    if (isEntryType(r.type)) {
+      const type = r.type;
+      const start = i;
+      const rows = [];
+      while (i < lines.length) {
+        const rr = parseRow(shell, lines[i]);
+        if (rr.type !== type) break;
+        rows.push({ line: i, row: rr });
+        i++;
+      }
+      blocks.push({ kind: 'list', type, start, end: i - 1, rows });
+      continue;
+    }
+    if (r.type === 'comment') {
+      blocks.push({ kind: 'comment', start: i, end: i });
+      i++;
+      continue;
+    }
+    if (r.type === 'blank') {
+      blocks.push({ kind: 'blank', start: i, end: i });
+      i++;
+      continue;
+    }
+    const start = i;
+    while (i < lines.length) {
+      const rr = parseRow(shell, lines[i]);
+      if (rr.type !== 'code') break;
+      if (readFunction(shell, lines, i)) break;
+      const nested = compoundEnd(shell, lines, i);
+      if (nested !== null) {
+        i = nested + 1;
+        continue;
+      }
+      i++;
+    }
+    if (i === start) i++;
+    blocks.push({ kind: 'code', start, end: i - 1 });
+  }
+  return blocks;
+}
+
+/* ============================== 渲染 ============================== */
+function rowNo(i, readonly) {
+  return readonly ? '' : `<span class="rno">${i + 1}</span>`;
+}
+
+function rowDel(i, readonly) {
+  return readonly ? '' : `<button class="r-delrow" data-delline="${i}" title="删除这一行">×</button>`;
+}
+
+function entryRowHtml(f, line, i, row, lines, readonly) {
+  const anno = readonly ? '' : annotationFor(f, line, i, lines);
+  const edit = readonly ? '' : ' contenteditable="true"';
+  const grip = readonly ? '' : `<span class="r-grip" draggable="true" data-drag-start="${i}" data-drag-end="${i}" title="拖动换位置">${icon('grip')}</span>`;
+  if (row.type === 'path') {
+    return `<div class="rline" data-line="${i}">${grip}${rowNo(i, readonly)}<span class="rbody"><span class="rname rlabel">路径</span><span class="rvalue"${edit} data-field="value" data-ph="路径">${esc(row.value)}</span></span><span class="ranno">${esc(anno)}</span>${rowDel(i, readonly)}</div>`;
+  }
+  const phName = row.type === 'env' ? '变量名' : '别名';
+  const phValue = row.type === 'env' ? '值' : '命令';
+  return `<div class="rline" data-line="${i}">${grip}${rowNo(i, readonly)}<span class="rbody">
+    <span class="rname"${edit} data-field="name" data-ph="${phName}">${esc(row.name)}</span>
+    <span class="rvalue"${edit} data-field="value" data-ph="${phValue}">${esc(row.value)}</span>
+  </span><span class="ranno">${esc(anno)}</span>${rowDel(i, readonly)}</div>`;
+}
+
+function textRowHtml(f, i, line, type, lines, readonly) {
+  const anno = readonly ? '' : annotationFor(f, line, i, lines);
+  const edit = readonly ? '' : ' contenteditable="true" data-raw="1"';
+  const grip = readonly ? '' : `<span class="r-grip" draggable="true" data-drag-start="${i}" data-drag-end="${i}" title="拖动换位置">${icon('grip')}</span>`;
+  return `<div class="rline ${type}" data-line="${i}">${grip}${rowNo(i, readonly)}<span class="rtext"${edit}>${esc(line)}</span><span class="ranno">${esc(anno)}</span>${rowDel(i, readonly)}</div>`;
+}
+
+function listCardHtml(f, b, lines, readonly) {
+  const rows = b.rows.map(({ line, row }) => entryRowHtml(f, lines[line], line, row, lines, readonly)).join('');
+  return `<div class="rblock list" data-block-type="${b.type}" data-block-start="${b.start}" data-block-end="${b.end}">
+    <div class="rblock-h"><span class="rb-kind">${KIND_TITLE[b.type]}</span><span class="rb-count">${b.rows.length} 项</span><span class="spacer"></span><span class="rb-hint">${readonly ? '' : '回车加一条 · 右键插入'}</span></div>
+    <div class="rblock-body">${rows}</div>
+  </div>`;
+}
+
+function codeCardHtml(f, b, lines, readonly) {
+  const code = lines.slice(b.start, b.end + 1).join('\n');
+  const isFunc = b.kind === 'func';
+  const label = isFunc ? '函数' : '脚本';
+  const body = code
+    .split('\n')
+    .map((l) => (l.trim().startsWith('#') ? `<span class="c">${esc(l)}</span>` : esc(l)))
+    .join('\n');
+  const grip = readonly ? '' : `<span class="rb-grip" draggable="true" data-drag-start="${b.start}" data-drag-end="${b.end}" title="拖动整块换位置">${icon('grip')}</span>`;
+  return `<div class="rblock code" data-block-start="${b.start}" data-block-end="${b.end}">
+    <div class="rblock-h">${grip}<span class="rb-kind">${label}</span>${b.name ? `<span class="rb-name">${esc(b.name)}</span>` : ''}<span class="spacer"></span><span class="rb-span">第 ${b.start + 1}–${b.end + 1} 行</span>${readonly ? '' : `<button class="rb-edit" data-code-edit="${b.start}">${icon('pencil')}编辑</button><button class="rb-del" data-code-del="${b.start}" title="删除这个代码块">×</button>`}</div>
+    <pre class="cb-code"${readonly ? '' : ' title="点一下直接编辑"'}>${body}</pre>
+  </div>`;
+}
+
+function blockHtml(f, b, lines, readonly) {
+  if (b.kind === 'blank') {
+    return readonly
+      ? '<div class="rgap"></div>'
+      : `<div class="rline blank" data-line="${b.start}"><span class="rtext rblank" contenteditable="true" data-raw="1"></span><span class="ranno"></span>${rowDel(b.start, false)}</div>`;
+  }
+  if (b.kind === 'comment') return textRowHtml(f, b.start, lines[b.start], 'comment', lines, readonly);
+  if (b.kind === 'list') return listCardHtml(f, b, lines, readonly);
+  return codeCardHtml(f, b, lines, readonly);
+}
+
+function renderDocView(f) {
+  renderDocChrome(f);
+  renderDocBody(f);
+}
+
+function renderDocBody(f) {
+  const body = $('#seBody');
+  body.classList.remove('source');
+  body.classList.toggle('textmode', state.mode === 'edit');
+  if (state.mode === 'edit') {
+    renderTextBody(f);
+    return;
+  }
+  const scroll = body.scrollTop;
+  const lines = splitLines(f);
+  const blocks = parseBlocks(state.shell, lines);
+  const readonly = state.mode === 'preview';
+  body.innerHTML = `<div class="r-doc${readonly ? ' preview' : ''}">${blocks.map((b) => blockHtml(f, b, lines, readonly)).join('')}</div>`;
+  body.scrollTop = scroll;
+}
+
+function renderTextBody(f) {
+  $('#seBody').innerHTML = `<div class="edwrap"><div class="edgutter"><div class="edgutter-in" id="edGutter"></div></div><textarea id="edInput" class="edinput" spellcheck="false" wrap="off"></textarea></div>`;
+  const ta = $('#edInput');
+  ta.value = f.text;
+  let count = -1;
+  const sync = () => {
+    const n = ta.value.split('\n').length;
+    if (n !== count) {
+      count = n;
+      $('#edGutter').textContent = Array.from({ length: n }, (_, k) => k + 1).join('\n');
+    }
+    $('#edGutter').style.transform = `translateY(${-ta.scrollTop}px)`;
+  };
+  sync();
+  ta.addEventListener('scroll', sync);
+  ta.addEventListener('input', () => {
+    f.text = ta.value;
+    dirty.add(dirtyKey(f));
+    sync();
+    refreshDirtyChrome();
+  });
+}
+
+function updateFoot(f) {
+  const lines = splitLines(f);
+  const n = lines.filter((line) => {
+    const t = parseRow(state.shell, line).type;
+    return isEntryType(t) || t === 'func';
+  }).length;
+  const modeLabel = { edit: '纯文本', preview: '预览', live: '实时' }[state.mode];
+  $('#seFoot').innerHTML = `<span>${lines.length} 行 · ${n} 条可识别</span><span>·</span><span>${esc(f.phase)}</span><span class="spacer"></span><span>${modeLabel} · ${isDirty(f) ? '未保存' : '与磁盘一致'}</span>`;
+}
+
+function renderDocChrome(f) {
+  $('#seHead').innerHTML = `
+    <span class="se-dot"></span>
+    <span class="se-name">${esc(f.display.replace('~/', ''))}</span>
+    <span class="chip mono">${esc(f.display)}</span>
+    <span class="chip">${esc(f.phase)}</span>
+    <span class="spacer"></span>
+    <button class="hb" id="moreBtn" title="更多">${icon('more')}</button>
+  `;
+  const hint = {
+    edit: '纯文件编辑：与磁盘文本完全一致，不解析、不美化',
+    preview: '只读预览：别名与变量按两列表格渲染，函数与脚本按代码块渲染',
+    live: '实时：点名称或值直接改，回车加一条；拖动左侧手柄换位置，右键插入新条目',
+  }[state.mode];
+  $('#seBanner').innerHTML = isDirty(f)
+    ? `${icon('pencil')}<span class="ban-tx">有改动尚未写入；保存只重写改动过的行，其它行原样保留</span><span class="spacer"></span><span class="ban-meta">未保存</span>`
+    : `${icon('info')}<span class="ban-tx">${hint}</span><span class="spacer"></span><span class="ban-meta">${state.mode === 'edit' ? '纯文本' : state.mode === 'preview' ? '只读' : '⌘S 保存'}</span>`;
+  updateFoot(f);
+  $('#moreBtn').addEventListener('click', () => toast('原型：文件菜单（在 Finder 中显示 / 恢复上一版）'));
+}
+
+/* ============================== 插入 / 删除 ============================== */
+function focusRow(i, field) {
+  const row = $(`#seBody [data-line="${i}"]`);
+  if (!row) return;
+  const el = row.querySelector(field ? `[data-field="${field}"]` : '[contenteditable]');
+  if (!el) return;
+  el.focus();
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  range.collapse(false);
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+
+function insertBlank(f, at) {
+  pushUndo(f);
+  const lines = splitLines(f);
+  lines.splice(at, 0, '');
+  f.text = lines.join('\n');
+  dirty.add(dirtyKey(f));
+  state.focusedLine = at;
+  renderDocBody(f);
+  focusRow(at);
+  refreshDirtyChrome();
+}
+
+function deleteLine(f, i) {
+  pushUndo(f);
+  const lines = splitLines(f);
+  lines.splice(i, 1);
+  f.text = lines.join('\n');
+  dirty.add(dirtyKey(f));
+  state.focusedLine = Math.max(0, i - 1);
+  renderDocBody(f);
+  focusRow(Math.max(0, i - 1));
+  refreshDirtyChrome();
+}
+
+function funcStubLines() {
+  return state.shell === 'fish' ? ['function myfunc', '  ', 'end'] : ['myfunc() {', '  ', '}'];
+}
+
+function insertDraft(kind, at) {
+  const f = file();
+  if (kind === 'func') {
+    const stub = funcStubLines();
+    pushUndo(f);
+    const lines = splitLines(f);
+    lines.splice(at, 0, ...stub);
+    f.text = lines.join('\n');
+    dirty.add(dirtyKey(f));
+    state.focusedLine = at;
+    renderDocBody(f);
+    refreshDirtyChrome();
+    openCodeEditor(f, at, at + stub.length - 1, true);
+    return;
+  }
+  const raw = kind === 'comment' ? '# ' : draftMarker(state.shell, kind);
+  pushUndo(f);
+  const lines = splitLines(f);
+  lines.splice(at, 0, raw);
+  f.text = lines.join('\n');
+  dirty.add(dirtyKey(f));
+  state.focusedLine = at;
+  renderDocBody(f);
+  refreshDirtyChrome();
+  focusRow(at, kind === 'alias' || kind === 'env' ? 'name' : kind === 'path' ? 'value' : null);
+}
+
+function openInsertMenu(x, y, at) {
+  closeCtxMenu();
+  const items = [
+    ['alias', '别名', '名称 → 命令'],
+    ['env', '变量', '名称 = 值'],
+    ['path', 'PATH', '追加一条路径'],
+    ['func', '函数', '代码块'],
+    ['comment', '注释', '# …'],
+  ];
+  const menu = document.createElement('div');
+  menu.className = 'ctxmenu';
+  menu.id = 'ctxMenu';
+  menu.innerHTML = `<div class="ctxmenu-h">在此插入</div>${items
+    .map(([k, t, d]) => `<button class="ctxmenu-item" data-insert="${k}"><span class="k">${t}</span><span>${d}</span></button>`)
+    .join('')}`;
+  document.body.appendChild(menu);
+  const rect = menu.getBoundingClientRect();
+  menu.style.left = `${Math.max(6, Math.min(x, innerWidth - rect.width - 6))}px`;
+  menu.style.top = `${Math.max(6, Math.min(y, innerHeight - rect.height - 6))}px`;
+  menu.querySelectorAll('[data-insert]').forEach((b) => b.addEventListener('click', (ev) => {
+    ev.stopPropagation();
+    closeCtxMenu();
+    insertDraft(b.dataset.insert, at);
+  }));
+}
+
+function closeCtxMenu() {
+  const m = $('#ctxMenu');
+  if (m) m.remove();
+}
+
+/* ============================== 代码块就地编辑 ============================== */
+function openCodeEditor(f, start, end, selectName) {
+  const card = $(`#seBody .rblock[data-block-start="${start}"]`);
+  if (!card || card.querySelector('.cb-input')) return;
+  const pre = card.querySelector('.cb-code');
+  if (!pre) return;
+  const before = f.text;
+  const ta = document.createElement('textarea');
+  ta.className = 'cb-input';
+  ta.spellcheck = false;
+  ta.value = splitLines(f).slice(start, end + 1).join('\n');
+  pre.replaceWith(ta);
+  const btn = card.querySelector('[data-code-edit]');
+  if (btn) btn.hidden = true;
+  const delBtn = card.querySelector('[data-code-del]');
+  if (delBtn) delBtn.hidden = true;
+  const size = () => {
+    ta.style.height = 'auto';
+    ta.style.height = `${Math.max(64, ta.scrollHeight)}px`;
+  };
+  size();
+  ta.focus();
+  if (selectName) {
+    const m = ta.value.match(/^(?:function\s+)?([A-Za-z0-9_.:+-]+)/);
+    if (m) {
+      const at = ta.value.indexOf(m[1]);
+      ta.setSelectionRange(at, at + m[1].length);
+    }
+  } else {
+    ta.setSelectionRange(ta.value.length, ta.value.length);
+  }
+  ta.addEventListener('input', size);
+  let done = false;
+  const commit = (save) => {
+    if (done) return;
+    done = true;
+    if (!save) {
+      setTimeout(() => renderDocBody(f), 0);
+      return;
+    }
+    const all = splitLines(f);
+    all.splice(start, end - start + 1, ...ta.value.split('\n'));
+    const next = all.join('\n');
+    if (next !== f.text) {
+      pushUndo(f, before);
+      f.text = next;
+      dirty.add(dirtyKey(f));
+    }
+    state.focusedLine = start;
+    // 失焦通常发生在点页头按钮时；延后重绘，避免把还要接收点击的按钮换掉
+    setTimeout(() => {
+      renderDocBody(f);
+      refreshDirtyChrome();
+    }, 0);
+  };
+  ta.addEventListener('blur', () => commit(true));
+  ta.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      commit(false);
+    } else if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+      e.preventDefault();
+      commit(true);
+    }
+  });
+}
+
+/* ============================== 实时标记 / 草稿清理 ============================== */
+let annoTimer = null;
+function scheduleAnnos(f) {
+  clearTimeout(annoTimer);
+  annoTimer = setTimeout(() => {
+    const lines = splitLines(f);
+    $$('#seBody .rline[data-line]').forEach((row) => {
+      const i = +row.dataset.line;
+      const box = row.querySelector('.ranno');
+      if (box) box.textContent = annotationFor(f, lines[i] || '', i, lines);
+    });
+  }, 180);
+}
+
+function pruneDrafts(f) {
+  const lines = splitLines(f);
+  const stub = funcStubLines();
+  const kept = [];
+  let changed = false;
+  for (let i = 0; i < lines.length; i++) {
+    const r = parseRow(state.shell, lines[i]);
+    if (r.draft && !r.name && !r.value) {
+      changed = true;
+      continue;
+    }
+    if (stub.length && lines.slice(i, i + stub.length).every((l, k) => l === stub[k])) {
+      i += stub.length - 1;
+      changed = true;
+      continue;
+    }
+    kept.push(lines[i]);
+  }
+  if (changed) f.text = kept.join('\n');
+  return changed;
+}
+
+function refreshDirtyChrome() {
+  const f = file();
+  if (state.view !== 'file' || state.level !== 'main') return;
+  renderNav();
+  renderChrome();
+  renderDocChrome(f);
+}
+
+/* ============================== 事件（只绑定一次） ============================== */
+/* ============================== 拖拽换位 ============================== */
+let dragging = null;
+let dropAt = null;
+let dragPending = false;
+
+function showDropInd(t) {
+  let ind = $('#dropInd');
+  if (!ind) {
+    ind = document.createElement('div');
+    ind.id = 'dropInd';
+    ind.className = 'drop-ind';
+    document.body.appendChild(ind);
+  }
+  ind.style.left = `${t.left}px`;
+  ind.style.top = `${t.top - 1}px`;
+  ind.style.width = `${t.width}px`;
+}
+
+function hideDropInd() {
+  const ind = $('#dropInd');
+  if (ind) ind.remove();
+}
+
+function clearDragState() {
+  dragging = null;
+  dropAt = null;
+  dragPending = false;
+  hideDropInd();
+  $$('#seBody .dragging').forEach((el) => el.classList.remove('dragging'));
+}
+
+function dropTargetAt(e) {
+  const el = document.elementFromPoint(e.clientX, e.clientY);
+  if (!el) return null;
+  const row = el.closest('#seBody .rline[data-line]');
+  if (row) {
+    const rect = row.getBoundingClientRect();
+    const i = +row.dataset.line;
+    const before = e.clientY < rect.top + rect.height / 2;
+    return { at: before ? i : i + 1, top: before ? rect.top : rect.bottom, left: rect.left + 8, width: rect.width - 16 };
+  }
+  const card = el.closest('#seBody .rblock');
+  if (card) {
+    const rect = card.getBoundingClientRect();
+    const start = +card.dataset.blockStart;
+    const end = +card.dataset.blockEnd;
+    const before = el.closest('.rblock-h') ? true : e.clientY < rect.top + rect.height / 2;
+    return { at: before ? start : end + 1, top: before ? rect.top : rect.bottom, left: rect.left, width: rect.width };
+  }
+  const doc = el.closest('#seBody .r-doc');
+  if (doc) {
+    const rect = doc.getBoundingClientRect();
+    return { at: splitLines(file()).length, top: Math.min(rect.bottom, innerHeight - 8), left: rect.left, width: rect.width };
+  }
+  return null;
+}
+
+function applyMove(f, start, end, at) {
+  if (at == null || (at >= start && at <= end + 1)) return;
+  pushUndo(f);
+  const lines = splitLines(f);
+  const moved = lines.splice(start, end - start + 1);
+  let target = at > start ? at - moved.length : at;
+  target = Math.max(0, Math.min(lines.length, target));
+  lines.splice(target, 0, ...moved);
+  f.text = lines.join('\n');
+  dirty.add(dirtyKey(f));
+  state.focusedLine = target;
+  renderDocBody(f);
+  refreshDirtyChrome();
+}
+
+
+let docWired = false;
+function isLiveDoc() {
+  return state.view === 'file' && state.level === 'main' && state.mode === 'live';
+}
+
+function wireDocOnce() {
+  if (docWired) return;
+  docWired = true;
+  const body = $('#seBody');
+
+  body.addEventListener('focusin', (e) => {
+    if (!isLiveDoc() || !e.target.closest('[contenteditable]')) return;
+    const row = e.target.closest('[data-line]');
+    if (row) state.focusedLine = +row.dataset.line;
+    const f = file();
+    f._before = f.text;
+    f._pushed = 0;
+  });
+
+  body.addEventListener('focusout', (e) => {
+    if (!isLiveDoc() || e.target.closest('.cb-input')) return;
+    setTimeout(() => {
+      if (!isLiveDoc() || dragging || dragPending) return;
+      const active = document.activeElement;
+      if (!active || !active.closest('.r-doc')) {
+        renderDocBody(file());
+        refreshDirtyChrome();
+      }
+    }, 0);
+  });
+
+  body.addEventListener('mousedown', (e) => {
+    if (e.target.closest('[data-drag-start]')) dragPending = true;
+  });
+  body.addEventListener('mouseup', () => {
+    if (!dragging) dragPending = false;
+  });
+
+  body.addEventListener('input', (e) => {
+    if (!isLiveDoc()) return;
+    const el = e.target.closest('[contenteditable]');
+    if (!el) return;
+    const rowEl = el.closest('[data-line]');
+    if (!rowEl) return;
+    const f = file();
+    const i = +rowEl.dataset.line;
+    if (!f._pushed) {
+      pushUndo(f, f._before ?? f.text);
+      f._pushed = 1;
+    }
+    if (el.dataset.raw) {
+      setLine(f, i, el.textContent.replace(/\n/g, ''));
+    } else {
+      const r = parseRow(state.shell, splitLines(f)[i] ?? '');
+      if (!isEntryType(r.type)) return;
+      const nameEl = rowEl.querySelector('[data-field="name"]');
+      const valueEl = rowEl.querySelector('[data-field="value"]');
+      setLine(f, i, serializeRow(state.shell, { ...r, name: nameEl ? nameEl.textContent : r.name, value: valueEl ? valueEl.textContent : r.value }));
+    }
+    dirty.add(dirtyKey(f));
+    scheduleAnnos(f);
+    refreshDirtyChrome();
+  });
+
+  body.addEventListener('keydown', (e) => {
+    if (!isLiveDoc() || e.target.closest('.cb-input')) return;
+    const el = e.target.closest('[contenteditable]');
+    if (!el) return;
+    const rowEl = el.closest('[data-line]');
+    if (!rowEl) return;
+    const f = file();
+    const i = +rowEl.dataset.line;
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      const block = rowEl.closest('.rblock');
+      const type = block && block.dataset.blockType;
+      if (type) insertDraft(type, i + 1);
+      else insertBlank(f, i + 1);
+      return;
+    }
+    if (e.key === 'Backspace' && !el.textContent.trim()) {
+      e.preventDefault();
+      deleteLine(f, i);
+    }
+  });
+
+  body.addEventListener('click', (e) => {
+    const del = e.target.closest('[data-delline]');
+    if (del) {
+      e.preventDefault();
+      deleteLine(file(), +del.dataset.delline);
+      return;
+    }
+    const cdel = e.target.closest('[data-code-del]');
+    if (cdel) {
+      const card = cdel.closest('.rblock');
+      const f = file();
+      const start = +card.dataset.blockStart;
+      const end = +card.dataset.blockEnd;
+      pushUndo(f);
+      const lines = splitLines(f);
+      lines.splice(start, end - start + 1);
+      f.text = lines.join('\n');
+      dirty.add(dirtyKey(f));
+      renderDocBody(f);
+      refreshDirtyChrome();
+      return;
+    }
+    const cedit = e.target.closest('[data-code-edit]');
+    if (cedit) {
+      const card = cedit.closest('.rblock');
+      openCodeEditor(file(), +card.dataset.blockStart, +card.dataset.blockEnd);
+      return;
+    }
+    const pre = e.target.closest('.cb-code');
+    if (pre && isLiveDoc()) {
+      const card = pre.closest('.rblock');
+      openCodeEditor(file(), +card.dataset.blockStart, +card.dataset.blockEnd);
+    }
+  });
+
+  body.addEventListener('contextmenu', (e) => {
+    if (!isLiveDoc() || e.target.closest('textarea')) return;
+    e.preventDefault();
+    const f = file();
+    const row = e.target.closest('[data-line]');
+    const block = e.target.closest('.rblock');
+    let at;
+    if (row) at = +row.dataset.line + 1;
+    else if (block) at = +block.dataset.blockEnd + 1;
+    else at = splitLines(f).length;
+    openInsertMenu(e.clientX, e.clientY, at);
+  });
+
+  body.addEventListener('dragstart', (e) => {
+    if (!isLiveDoc()) return;
+    const grip = e.target.closest('[data-drag-start]');
+    if (!grip) return;
+    dragging = { start: +grip.dataset.dragStart, end: +grip.dataset.dragEnd };
+    dropAt = null;
+    const item = grip.closest('.rline, .rblock');
+    if (item) item.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', 'bay-item');
+    if (item) e.dataTransfer.setDragImage(item, 16, 12);
+  });
+
+  body.addEventListener('dragover', (e) => {
+    if (!dragging || !isLiveDoc()) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = 'move';
+    const t = dropTargetAt(e);
+    if (!t) {
+      dropAt = null;
+      hideDropInd();
+      return;
+    }
+    dropAt = t.at;
+    showDropInd(t);
+  });
+
+  body.addEventListener('drop', (e) => {
+    if (!dragging) return;
+    e.preventDefault();
+    const drag = dragging;
+    const at = dropAt;
+    clearDragState();
+    applyMove(file(), drag.start, drag.end, at);
+  });
+
+  body.addEventListener('dragend', clearDragState);
+}
+
+/* ============================== 诊断 ============================== */
+function renderDiagView() {
+  const s = sh();
+  const d = s.diag;
+  const warns = d.findings.filter((f) => f.sev === 'warn').length;
+  $('#seBody').classList.remove('source', 'textmode');
+  $('#seHead').innerHTML = `
+    <span class="se-name">诊断</span>
+    <span class="chip mono">${s.label}</span>
+    <span class="chip ${warns ? 'warn' : 'ok'}">${warns ? warns + ' 项待处理' : '全部通过'}</span>
+    <span class="spacer"></span>
+    <button class="hb" id="refreshBtn" title="重新检查">${icon('refresh')}</button>
+  `;
+  $('#seBanner').innerHTML = `${icon('info')}<span class="ban-tx">只读检查，不会修改任何文件 · 最近一次 10:24</span><span class="spacer"></span><span class="ban-meta">启动耗时三次取中位数</span>`;
+  const colors = ['var(--accent)', '#d1a03a', '#7a5cc0', '#9aa0a6'];
+  const segs = d.segments.map((x, i) => `<i style="width:${x.pct}%;background:${colors[i % colors.length]}" title="${x.label} ${x.ms}ms"></i>`).join('');
+  const legend = d.segments.map((x, i) => `<span><i style="background:${colors[i % colors.length]}"></i>${x.label}<b>${x.ms} ms</b></span>`).join('');
+  const finds = d.findings.map((f) => `
+    <div class="frow ${f.sev}">
+      <span class="fdot"></span>
+      <div class="fmain"><div class="ftitle">${f.title}</div><div class="fdetail">${f.detail}</div></div>
+      ${f.file ? `<button class="fgo" data-file-jump="${esc(f.file)}">${f.sev === 'ok' ? '查看' : '定位'}</button>` : ''}
+    </div>`).join('');
+  const items = s.files.reduce((n, f) => n + f.text.split("\n").filter((line) => itemName(line)).length, 0);
+  $('#seBody').innerHTML = `
+    <div class="dstats">
+      <div class="dstat"><span class="dk">启动耗时</span><b>${d.startup} ms</b><span class="dsub">${d.startup > 150 ? '偏慢' : d.startup > 80 ? '一般' : '良好'} · 到提示符</span></div>
+      <div class="dstat"><span class="dk">PATH</span><b>${d.pathTotal} 条</b><span class="dsub">${d.pathDup ? d.pathDup + ' 条重复' : '无重复'}</span></div>
+      <div class="dstat"><span class="dk">可识别条目</span><b>${items} 条</b><span class="dsub">${s.files.length} 个文件 · 全文可编辑</span></div>
+    </div>
+    <div class="dcard">
+      <div class="dcard-h"><span>启动耗时分布</span><span class="dim">${d.startup} ms</span></div>
+      <div class="dbar">${segs}</div>
+      <div class="dlegend">${legend}</div>
+    </div>
+    <div class="dfind">
+      <div class="dfind-h"><span>检查结果</span><span class="chip ${warns ? 'warn' : 'ok'}">${warns ? warns + ' 项待处理' : '全部通过'}</span></div>
+      ${finds}
+    </div>
+  `;
+  $('#seFoot').innerHTML = `<span>诊断只读，不改文件</span><span class="spacer"></span><span>最近一次检查</span>`;
+  $('#refreshBtn').addEventListener('click', () => toast('原型：重新检查会启动一次你的 shell'));
+  $$('#seBody [data-file-jump]').forEach((b) => b.addEventListener('click', () => {
+    const i = sh().files.findIndex((f) => f.display === b.dataset.fileJump);
+    if (i >= 0) {
+      state.view = 'file';
+      state.fileIndex = i;
+      state.level = 'main';
+      renderAll();
+    }
+  }));
+}
+
+/* ============================== 启动顺序 ============================== */
+const ORDER = {
+  zsh: [
+    { stage: '所有 shell（登录 / 非登录都读）', files: [{ path: '/etc/zshenv' }, { path: '~/.zshenv', note: '环境变量最早生效' }] },
+    { stage: '登录 shell', files: [{ path: '/etc/zprofile' }, { path: '~/.zprofile', note: 'PATH 在这里', bay: true }] },
+    { stage: '交互 shell', files: [{ path: '/etc/zshrc' }, { path: '~/.zshrc', note: '别名 / 变量 / 函数在这里', bay: true }] },
+    { stage: '登录 shell（最后）', files: [{ path: '/etc/zlogin' }, { path: '~/.zlogin' }] },
+    { stage: '框架（由 .zshrc 显式 source）', files: [{ path: '~/.oh-my-zsh/oh-my-zsh.sh', note: '会覆盖之前定义的 ls 等别名' }, { path: '~/.zshrc 里的 starship / nvm 初始化', note: '启动耗时主要来源' }] },
+  ],
+  bash: [
+    { stage: '登录 shell', files: [{ path: '/etc/profile', note: '系统级 PATH 与语言环境' }] },
+    { stage: '登录 shell', files: [{ path: '~/.bash_profile', note: '存在时不再读 ~/.profile', bay: true }, { path: '~/.profile', note: '仅在 .bash_profile 不存在时读取' }] },
+    { stage: '交互 shell', files: [{ path: '~/.bashrc', note: '别名 / 变量 / 函数在这里', bay: true }, { path: '/etc/bashrc' }] },
+  ],
+  fish: [
+    { stage: '所有 fish 进程', files: [{ path: '/etc/fish/config.fish' }, { path: '~/.config/fish/config.fish', note: '用户主配置', bay: true }] },
+    { stage: 'conf.d 片段（按文件名排序）', files: [{ path: '~/.config/fish/conf.d/*.fish', note: '当前有多个片段' }, { path: '~/.config/fish/conf.d/bay.fish', note: '按文件名参与排序', bay: true }] },
+    { stage: '函数与补全', files: [{ path: '~/.config/fish/functions/*.fish', note: '按需自动加载' }] },
+  ],
+};
+
+function renderOrderView() {
+  const stages = ORDER[state.shell] || [];
+  $('#seBody').classList.remove('source', 'textmode');
+  $('#seHead').innerHTML = `
+    <span class="se-name">启动顺序</span>
+    <span class="chip mono">${sh().label}</span>
+    <span class="spacer"></span>
+  `;
+  $('#seBanner').innerHTML = `${icon('info')}<span class="ban-tx">按 shell 自身规则列出；编辑器只保证单个文件内的顺序</span><span class="spacer"></span><span class="ban-meta">只读</span>`;
+  $('#seBody').innerHTML = `<div class="shell-order">${stages
+    .map(
+      (stage, index) => `<div class="shell-stage"><div class="num">${index + 1}</div><div class="body">
+        <div class="stage-h">${esc(stage.stage)}</div>
+        ${stage.files.map((f) => `<div class="file${f.bay ? ' bay' : ''}"><span class="p">${esc(f.path)}</span>${f.note ? `<span class="note">${esc(f.note)}</span>` : ''}${f.bay ? '<span class="tag">文档</span>' : ''}</div>`).join('')}
+      </div></div>`,
+    )
+    .join('')}</div><div class="shell-hint">${esc(
+    state.shell === 'bash'
+      ? '关键差别：bash 登录 shell 不会自动读 .bashrc。要让别名在所有终端生效，~/.bash_profile 必须显式 source 它。'
+      : state.shell === 'fish'
+        ? 'fish 的 conf.d 是目录级扩展点，按文件名排序加载；每个文件独立编辑。'
+        : 'zsh 的加载顺序取决于这份文件属于 login 还是 interactive；跨文件的覆盖关系看这里，单文件顺序在编辑器里。',
+  )}</div>`;
+  $('#seFoot').innerHTML = `<span>只读</span><span class="spacer"></span><span>系统文件只读</span>`;
+}
+
+/* ============================== 历史 ============================== */
+function triggerLabel(t) {
+  return { save: '保存', external: '外部修改', baseline: '基线', restore: '恢复', failed: '自动回滚' }[t] || t;
+}
+
+function renderHistoryView() {
+  const s = sh();
+  $('#seBody').classList.remove('source', 'textmode');
+  $('#seHead').innerHTML = `
+    <span class="se-name">历史</span>
+    <span class="chip mono">${s.label}</span>
+    <span class="chip">${s.history.length} 个版本</span>
+    <span class="spacer"></span>
+    <button class="hb" id="histRefresh" title="刷新历史">${icon('refresh')}</button>
+  `;
+  $('#seBanner').innerHTML = `${icon('clock')}<span class="ban-tx">每次保存、外部修改、恢复前都留一份整文件快照；恢复一律整份文件</span><span class="spacer"></span><span class="ban-meta">每文件最近 50 份 + 基线</span>`;
+  if (!s.history.length) {
+    $('#seBody').innerHTML = '<div class="shell-empty">还没有历史版本。</div>';
+  } else {
+    $('#seBody').innerHTML = `<div class="hrevs">${s.history
+      .map((rev) => `<div class="hrev ${rev.trigger}" data-rev="${rev.id}">
+        <span class="hdot"></span>
+        <div class="hmain">
+          <div class="htop"><span class="htime">${esc(rev.ts)}</span><span class="htrg ${rev.trigger}">${triggerLabel(rev.trigger)}</span><span class="chip mono">${esc(rev.file)}</span>${rev.pinned ? '<span class="chip warn">基线</span>' : ''}${rev.current ? '<span class="chip ok">当前</span>' : ''}</div>
+          <div class="hsub">${esc(rev.note || '')}</div>
+        </div>
+        <span class="hgo">${icon('chevR')}</span>
+      </div>`).join('')}</div><div class="shell-hint">历史按 shell 汇总；恢复只能整份文件回到某版，组级恢复已经取消。</div>`;
+  }
+  $('#seFoot').innerHTML = `<span>${s.history.length} 个版本</span><span>·</span><span>${s.history.filter((r) => r.pinned).length} 个基线</span><span class="spacer"></span><span>恢复前先拍照</span>`;
+  $$('#seBody [data-rev]').forEach((row) => row.addEventListener('click', () => {
+    state.level = 'revision';
+    state.revId = row.dataset.rev;
+    renderAll();
+  }));
+  $('#histRefresh').addEventListener('click', () => toast('原型：刷新历史'));
+}
+
+function renderRevisionView() {
+  const s = sh();
+  const rev = s.history.find((r) => r.id === state.revId);
+  if (!rev) return;
+  $('#seBody').classList.remove('source', 'textmode');
+  $('#seHead').innerHTML = `
+    <button class="hb" id="revBack" title="返回历史">${icon('chevL')}</button>
+    <span class="se-name">${esc(rev.ts)} 的版本</span>
+    <span class="chip mono">${esc(rev.file)}</span>
+    <span class="chip ${rev.trigger === 'failed' ? 'warn' : ''}">${triggerLabel(rev.trigger)}</span>
+    ${rev.current ? '<span class="chip ok">当前</span>' : ''}
+    <span class="spacer"></span>
+  `;
+  $('#seBanner').innerHTML = `${icon('lock')}<span class="ban-tx">历史只读；恢复前会先给当前状态拍照，恢复本身也能撤销</span><span class="spacer"></span><span class="ban-meta">整份文件</span>`;
+  const diff = rev.diff && rev.diff.length ? rev.diff : [{ t: '（这一版没有行级变化）', c: 'ctx' }];
+  $('#seBody').innerHTML = `
+    <div class="revmeta">
+      <div><span>时间</span><b>${esc(rev.ts)}</b></div>
+      <div><span>触发</span><b>${triggerLabel(rev.trigger)}${rev.probe ? ` · ${esc(rev.probe)}` : ''}</b></div>
+      <div><span>文件</span><b class="mono">${esc(rev.file)}</b></div>
+      <div><span>恢复方式</span><b>整份文件</b></div>
+    </div>
+    <div class="revnote">${esc(rev.note || '')}</div>
+    ${diffHtmlFromRows(diff)}
+    <div class="shell-actions">
+      ${rev.current ? '' : '<button class="shell-btn pri" id="restoreBtn">恢复整份文件</button>'}
+    </div>
+    <div class="shell-warn">恢复会覆盖这一版之后该文件的所有修改；当前状态会先拍一份快照。<b>不再提供只恢复某一组</b>。</div>
+  `;
+  $('#seFoot').innerHTML = `<span>${esc(rev.file)}</span><span class="spacer"></span><span>${rev.diff ? rev.diff.length : 0} 行变化</span>`;
+  $('#revBack').addEventListener('click', () => {
+    state.level = 'main';
+    state.view = 'history';
+    renderAll();
+  });
+  if (!rev.current) $('#restoreBtn').addEventListener('click', () => openRestore(rev));
+}
+
+/* ============================== 保存与恢复 ============================== */
+let saving = false;
+function diffRows(oldLines, newLines) {
+  const n = oldLines.length;
+  const m = newLines.length;
+  const dp = Array.from({ length: n + 1 }, () => new Array(m + 1).fill(0));
+  for (let i = n - 1; i >= 0; i--) {
+    for (let j = m - 1; j >= 0; j--) {
+      dp[i][j] = oldLines[i] === newLines[j] ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+    }
+  }
+  const rows = [];
+  let i = 0;
+  let j = 0;
+  while (i < n && j < m) {
+    if (oldLines[i] === newLines[j]) {
+      rows.push({ t: newLines[j], c: 'ctx' });
+      i++;
+      j++;
+    } else if (dp[i + 1][j] >= dp[i][j + 1]) {
+      rows.push({ t: oldLines[i], c: 'del' });
+      i++;
+    } else {
+      rows.push({ t: newLines[j], c: 'add' });
+      j++;
+    }
+  }
+  while (i < n) { rows.push({ t: oldLines[i], c: 'del' }); i++; }
+  while (j < m) { rows.push({ t: newLines[j], c: 'add' }); j++; }
+  if (!rows.length) rows.push({ t: '（没有变化）', c: 'ctx' });
+  return rows;
+}
+function diffHtmlFromRows(rows) {
+  return rows.map((r) => `<div class="dl ${r.c}">${r.c === 'add' ? '+' : r.c === 'del' ? '−' : ' '} ${esc(r.t)}</div>`).join('');
+}
+
+function openSave(f) {
+  if (saving || !isDirty(f)) return;
+  if (pruneDrafts(f)) renderDocBody(f);
+  const s = sh();
+  const rows = diffRows((f.snapshot || '').split('\n'), f.text.split('\n'));
+  const changes = rows.filter((r) => r.c !== 'ctx').length;
+  if (!changes) {
+    dirty.delete(dirtyKey(f));
+    renderAll();
+    toast('没有可保存的改动');
+    return;
+  }
+  $('#saveOv').hidden = false;
+  $('#saveTitle').textContent = `保存 ${f.display}？`;
+  $('#saveSummary').innerHTML = `只重写改动过的 <b>${changes}</b> 行，其它内容原样保留；顺序不变。`;
+  $('#saveDiff').innerHTML = diffHtmlFromRows(rows);
+  $('#checks').innerHTML = '';
+  $('#saveCancel').disabled = false;
+  $('#saveConfirm').disabled = false;
+  $('#saveConfirm').textContent = '检查并保存';
+  $('#saveConfirm').onclick = () => runSave(f);
+  $('#saveCancel').onclick = () => closeSave();
+  $('#saveConfirm').focus();
+}
+
+function closeSave() {
+  if (saving) return;
+  $('#saveOv').hidden = true;
+}
+
+function stepsFor(f) {
+  const s = sh();
+  const rows = diffRows((f.snapshot || '').split('\n'), f.text.split('\n'));
+  const changes = rows.filter((r) => r.c !== 'ctx').length;
+  const base = f.display.split('/').pop();
+  return [
+    ['语法检查', `${s.label} -n ${f.display}`],
+    ['生成 diff', `${changes} 行变化，只替换这些行`],
+    ['备份原文件', `~/.bay/backups/${base}.2026-12-08.bak`],
+    ['原子写入', '先写临时文件，再替换，保留原权限'],
+    ['健康探针', `新起一个 ${s.label}，确认能正常加载并退出`],
+  ];
+}
+
+function runSave(f) {
+  runChecks(stepsFor(f), () => finishSave(f));
+}
+
+function runChecks(steps, onDone) {
+  if (saving) return;
+  saving = true;
+  $('#saveCancel').disabled = true;
+  $('#saveConfirm').disabled = true;
+  $('#checks').innerHTML = steps.map((s, i) => `
+    <div class="ck" data-i="${i}">
+      <span class="ck-ic pending"></span>
+      <div class="ck-main"><b>${s[0]}</b><span>${s[1]}</span></div>
+    </div>`).join('');
+  let i = 0;
+  const tick = () => {
+    if (i > 0) {
+      const prev = $(`.ck[data-i="${i - 1}"] .ck-ic`);
+      if (prev) { prev.className = 'ck-ic done'; prev.innerHTML = icon('check'); }
+    }
+    if (i >= steps.length) { onDone(); return; }
+    const cur = $(`.ck[data-i="${i}"] .ck-ic`);
+    if (cur) cur.className = 'ck-ic spin';
+    i++;
+    setTimeout(tick, 340);
+  };
+  setTimeout(tick, 120);
+}
+
+function finishSave(f) {
+  saving = false;
+  const s = sh();
+  const rows = diffRows((f.snapshot || '').split('\n'), f.text.split('\n'));
+  const changes = rows.filter((r) => r.c !== 'ctx').length;
+  const prev = s.history.find((r) => r.file === f.display && r.current && r.trigger !== 'failed');
+  f.snapshot = f.text;
+  dirty.delete(dirtyKey(f));
+  const rev = {
+    id: 'r' + Date.now(), ts: '刚刚', file: f.display, trigger: 'save', current: true, probe: '124 ms',
+    note: `保存 ${f.display}；只重写改动过的 ${changes} 行。`,
+    diff: rows,
+    text: f.text,
+  };
+  if (prev) prev.current = false;
+  s.history.unshift(rev);
+  $('#saveOv').hidden = true;
+  state.view = 'file';
+  state.level = 'main';
+  renderAll();
+  const undoAction = prev ? { label: '撤销', run: () => restoreRevision(prev) } : undefined;
+  toast(`已写入 ${f.display} · ${changes} 行已更新`, undoAction);
+}
+
+function openRestore(rev) {
+  if (saving) return;
+  $('#saveOv').hidden = false;
+  $('#saveTitle').textContent = `恢复整份 ${rev.file}？`;
+  $('#saveSummary').innerHTML = `整份文件回到 <b>${esc(rev.ts)}</b> 的版本；这一版之后的所有修改会被覆盖。恢复前会先给当前状态拍照。`;
+  $('#saveDiff').innerHTML = diffHtmlFromRows(rev.diff && rev.diff.length ? rev.diff : [{ t: '（这一版没有行级变化）', c: 'ctx' }]);
+  $('#checks').innerHTML = '';
+  $('#saveCancel').disabled = false;
+  $('#saveConfirm').disabled = false;
+  $('#saveConfirm').textContent = '检查并恢复';
+  $('#saveConfirm').onclick = () => runChecks(restoreSteps(rev), () => finishRestore(rev));
+  $('#saveCancel').onclick = () => closeSave();
+  $('#saveConfirm').focus();
+}
+
+function restoreSteps(rev) {
+  const s = sh();
+  const base = rev.file.split('/').pop();
+  const f = s.files.find((x) => x.display === rev.file);
+  const changes = f ? diffRows(f.text.split('\n'), (rev.text || '').split('\n')).filter((r) => r.c !== 'ctx').length : 0;
+  return [
+    ['给当前状态拍照', '写入历史；恢复本身也能再撤销'],
+    ['语法检查', `${s.label} -n ${rev.file}`],
+    ['备份当前文件', `~/.bay/backups/${base}.2026-12-08.bak`],
+    ['原子写入', `整份文件替换 · ${changes} 行变化`],
+    ['健康探针', `新起一个 ${s.label}，确认能正常加载并退出`],
+  ];
+}
+
+function finishRestore(rev) {
+  saving = false;
+  const s = sh();
+  const f = s.files.find((x) => x.display === rev.file);
+  if (!f) { closeSave(); return; }
+  const prev = s.history.find((r) => r.file === rev.file && r.current && r.trigger !== 'failed');
+  f.text = rev.text || '';
+  f.snapshot = f.text;
+  dirty.delete(`${s.id}:${f.display}`);
+  if (prev) prev.current = false;
+  const newRev = {
+    id: 'r' + Date.now(), ts: '刚刚', file: f.display, trigger: 'restore', current: true, probe: '118 ms',
+    note: `整份文件恢复到 ${rev.ts}。`, diff: [], text: f.text,
+  };
+  s.history.unshift(newRev);
+  $('#saveOv').hidden = true;
+  state.level = 'main';
+  state.view = 'file';
+  state.fileIndex = s.files.findIndex((x) => x.display === rev.file);
+  renderAll();
+  const undoAction = prev ? { label: '撤销', run: () => restoreRevision(prev) } : undefined;
+  toast(`已整份恢复到 ${rev.ts} 的版本`, undoAction);
+}
+
+function restoreRevision(rev) {
+  const s = sh();
+  const f = s.files.find((x) => x.display === rev.file);
+  if (!f) return;
+  f.text = rev.text || '';
+  f.snapshot = f.text;
+  dirty.delete(`${s.id}:${f.display}`);
+  state.level = 'main';
+  state.view = 'file';
+  state.fileIndex = s.files.findIndex((x) => x.display === rev.file);
+  renderAll();
+  toast(`已恢复到 ${rev.ts} 的版本`);
+}
+
+/* ============================== 杂项 ============================== */
+let toastTimer = null;
+function hideToast() {
+  clearTimeout(toastTimer);
+  $('#toast').classList.remove('on');
+}
+function toast(msg, action) {
+  $('#toastTx').textContent = msg;
+  const act = $('#toastAct');
+  if (action) {
+    act.hidden = false;
+    act.textContent = action.label;
+    act.onclick = (e) => { e.stopPropagation(); hideToast(); action.run && action.run(); };
+  } else {
+    act.hidden = true;
+    act.onclick = null;
+  }
+  $('#toast').classList.add('on');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(hideToast, action ? 3600 : 2000);
+}
+
+$('#shellSeg').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-shell]');
+  if (!b) return;
+  state.shell = b.dataset.shell;
+  state.view = 'file';
+  state.fileIndex = Math.min(state.fileIndex, sh().files.length - 1);
+  state.level = 'main';
+  closeCtxMenu();
+  renderAll();
+});
+
+$('#snList').addEventListener('click', (e) => {
+  const nav = e.target.closest('[data-nav]');
+  if (nav) {
+    state.view = nav.dataset.nav;
+    state.level = 'main';
+    closeCtxMenu();
+    renderAll();
+    return;
+  }
+  const f = e.target.closest('[data-file]');
+  if (f) {
+    state.view = 'file';
+    state.fileIndex = +f.dataset.file;
+    state.level = 'main';
+    closeCtxMenu();
+    renderAll();
+  }
+});
+
+$$('#themeSeg [data-theme-set]').forEach((b) => b.addEventListener('click', () => {
+  document.documentElement.dataset.theme = b.dataset.themeSet;
+  $$('#themeSeg [data-theme-set]').forEach((x) => x.classList.toggle('on', x === b));
+}));
+
+$('#saveOv').addEventListener('click', (e) => { if (e.target === $('#saveOv')) closeSave(); });
+
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    if ($('#ctxMenu')) closeCtxMenu();
+    else if (!$('#saveOv').hidden) closeSave();
+    else $('#toolboxPop').classList.remove('open');
+  }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') {
+    e.preventDefault();
+    if (state.level === 'main' && state.view === 'file') openSave(file());
+  }
+  if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'i') {
+    if (state.level !== 'main' || state.view !== 'file' || state.mode !== 'live') return;
+    e.preventDefault();
+    const btn = $('#newBtn');
+    if (!btn) return;
+    const r = btn.getBoundingClientRect();
+    openInsertMenu(r.left, r.bottom + 4, (state.focusedLine ?? splitLines(file()).length - 1) + 1);
+  }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z' && !e.altKey) {
+    if (state.level !== 'main' || state.view !== 'file' || state.mode !== 'live') return;
+    if (e.target.closest && (e.target.closest('.cb-input') || e.target.closest('#edInput'))) return;
+    e.preventDefault();
+    if (e.shiftKey) redo(file());
+    else undo(file());
+  }
+});
+
+document.addEventListener('click', (e) => {
+  if ($('#ctxMenu') && !e.target.closest('#ctxMenu')) closeCtxMenu();
+});
+
+$('#toolboxBtn').addEventListener('click', () => $('#toolboxPop').classList.toggle('open'));
+
+wireDocOnce();
+renderAll();
+</script>
+</body>
+</html>

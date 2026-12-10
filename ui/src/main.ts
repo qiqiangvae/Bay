@@ -15,6 +15,7 @@ import {
   type AgentPermission,
   type AgentPoint,
   type AgentOpen,
+  type AgentTaskEvent,
   type AgentTranslation,
   type AgentUpdate,
   type FileDrop,
@@ -22,12 +23,24 @@ import {
 } from './ipc';
 import { t } from './i18n';
 import { I } from './icons';
+import { ensureHostsLoaded, flushHosts, hostsAction, hostsBadge, hostsPending, hostsSaveShortcut } from './hosts';
+import { ensureShellLoaded, shellAction, shellDirty, shellSaveShortcut } from './shell';
+import {
+  closeToolbox,
+  mountToolbox,
+  placeToolbox,
+  refreshToolbox,
+  setToolboxTools,
+  syncToolboxStatus,
+  toggleToolbox,
+  toolboxOpen,
+} from './toolbox';
 import * as log from './log';
 import * as L from './layout';
 import type { PaneDrop } from './layout';
 import { HEAD_H, entrySelectKey, isDirEntry, listedColumns, markFreshRows, selectedEntries, visibleEntries } from './list';
 import { boxBetween, boxesHit, pickSelection, type Box } from './marquee';
-import { branchDir, columnEntry, ownRow } from './columns';
+import { branchDir, columnDirs, columnEntry, ownRow } from './columns';
 import {
   commandNodes,
   paneMenu as paneMenuNodes,
@@ -44,9 +57,12 @@ import {
 import { closeMenu, menuOpen, menuSwallows, showMenu, wireMenus, type MenuEntry } from './menus';
 import { paintDoc, switchDoc } from './doc';
 import { demoKeydown, toggleDemo } from './demo';
+import { imageZoomKeydown } from './mdzoom';
 import { createDoubleEnter } from './doubleenter';
 import { clearMaximize, ensureMaximized, maximizedPane, moveMaximize, toggleMaximize } from './panehead';
 import {
+  animatePaneMaximize,
+  animatePaneRestore,
   markBusy,
   paintClipboard,
   paintFocus,
@@ -58,7 +74,9 @@ import {
   paneColWidthsOf,
   renderPanes,
   setPaneColWidth,
+  wireToolbarCollapse,
 } from './panes';
+import { openToolbarEditor } from './toolbaredit';
 import {
   applyEditorSettings,
   clearScratch,
@@ -107,7 +125,16 @@ import {
   SCRATCH_TYPES,
 } from './scratch';
 import { canEditText, isMarkdownName, opensInEditor } from './textfile';
-import { renderSidebar, renderStage, renderStatus, type RunningOp } from './sidebar';
+import { dropTask, patchTask, setTaskListener, setTaskPopOpen, taskList, taskOf, taskPopOpen, taskPopHTML, upsertTask } from './tasks';
+import { pageIcon, pageName, renderSidebar, renderStage, renderStatus } from './sidebar';
+import {
+  advanceTabSwitch,
+  cancelTabSwitch,
+  endTabSwitch,
+  tabSwitchOpen,
+  wireTabSwitch,
+  type TabSwitchRow,
+} from './tabswitch';
 import { showEditorKeys } from './edkeys';
 import { windowKeyInEditor } from './edpolicy';
 import { handleUpdateAction, isFreshUpdate, onUpdateEnd, onUpdateProgress, releaseNotes } from './update';
@@ -124,7 +151,9 @@ import {
 } from './inspector';
 import {
   applySetting,
+  clearAlwaysShowHidden,
   commitNewGroupPath,
+  editAlwaysShowHidden,
   editOpenPatterns,
   editSearchIgnore,
   editTranslateRules,
@@ -376,6 +405,8 @@ import {
   openAgent,
   openDirPage,
   openEditorPage,
+  openHosts,
+  openShell,
   openScratch,
   openResultPage,
   pageById,
@@ -383,7 +414,6 @@ import {
   pinPage,
   pinPath as pinPathAction,
   pinPathTo,
-  recentGroupIndex,
   replacePage,
   setFocus,
   shellPageName,
@@ -391,6 +421,7 @@ import {
   shownEditor,
   splitFocused as splitFocusedAction,
   splitToPath as splitToPathAction,
+  switcherOrder,
   toSinglePanel,
   transferTarget,
   unpinPage,
@@ -425,6 +456,8 @@ const PANE_KIND_LABEL: Record<PageKind, string> = {
   editor: '编辑面板',
   doc: '文档面板',
   scratch: '便签面板',
+  hosts: 'Hosts 面板',
+  shell: 'Shell 面板',
 };
 
 function paneKindLabel(page: Page): string {
@@ -477,14 +510,14 @@ function sharedPanes(command: string, exceptId: string): number {
   return agentPages().filter((page) => page.id !== exceptId && pageAgent(page) === command).length;
 }
 
-/** 最近用过的两块面板区（新的在前）：⌘E 在两者之间对跳。按引用记，组被重排 / 关掉都跟着走。 */
+/** 最近用过的面板区（新的在前）：⌃Tab 浮层按它排。按引用记，组被重排 / 关掉都跟着走。 */
 let recentGroups: GroupLayout[] = [];
 
-/** 每次渲染时认一下当前面板区；不是同一块就压进最近两块。换工作区时旧组自然落选。 */
+/** 每次渲染时认一下当前面板区；不是同一块就压到最前。换工作区时旧组自然落选。 */
 function noteActiveGroup(): void {
   const current = w().groups[w().activeGroup];
   if (!current || recentGroups[0] === current) return;
-  recentGroups = [current, ...recentGroups.filter((group) => group !== current)].slice(0, 2);
+  recentGroups = [current, ...recentGroups.filter((group) => group !== current)];
 }
 
 /** 设置里选的外部应用；选中的应用被卸载了就回退到第一个可用项。 */
@@ -492,7 +525,6 @@ function chosenApp(kind: ExternalAppKind): ExternalApp | null {
   return activeApp(kind, kind === 'terminal' ? store.terminalApp : store.editorApp);
 }
 
-let running: RunningOp | null = null;
 /** 列表里正打着「进行中」的那一条（后端报回来的落点）。 */
 let busyPath: string | null = null;
 /** 拖列宽松手后浏览器补的 click 不算点表头排序。 */
@@ -501,7 +533,8 @@ let suppressHeadClick = false;
 function renderStatusBar(): void {
   // 只有工具栏真被重拼（宿主没了）才收气泡：内容没变时 paintToolbar 不动 DOM。
   hideTipIfStale();
-  renderStatus(running, handOff?.label ?? dragHint ?? null);
+  renderStatus(handOff?.label ?? dragHint ?? null);
+  paintTaskPop();
   syncInspector();
   // 工具栏按钮的可用性跟着焦点面板与选中项走，选择/焦点变化都会落到这里。
   // 搬运目标与右键菜单同源：只算当前面板区里的目录面板；默认目标优先上次焦点。
@@ -512,6 +545,28 @@ function renderStatusBar(): void {
   const target = targets.find((t) => t.pageId === preferred) ?? targets[0] ?? null;
   paintToolbar(targets, target?.pageId ?? null);
   syncNativeMenu();
+}
+
+/** 浮层：任务两条以上、用户展开时才画；掉回一条时自动收起。 */
+function paintTaskPop(): void {
+  const el = document.getElementById('tasks');
+  if (!el) return;
+  const open = taskPopOpen();
+  el.hidden = !open;
+  if (!open) return;
+  // 进度每 100ms 来一条，列表会被重画：把滚动位置带过去，别让人正翻着就跳回顶部。
+  const scroll = el.querySelector<HTMLElement>('.tlist')?.scrollTop ?? 0;
+  el.innerHTML = taskPopHTML();
+  const list = el.querySelector<HTMLElement>('.tlist');
+  if (list) list.scrollTop = scroll;
+}
+
+/** 点任务条目：跳到发起它的面板（Agent 任务就是那张卡片所在的面板）。 */
+function jumpToTask(id: string): void {
+  const task = taskOf(id);
+  if (!task?.pageId) return;
+  setTaskPopOpen(false);
+  revealSession(task.pageId);
 }
 
 /**
@@ -624,6 +679,7 @@ function renderAll(): void {
   if (!store.rail) win?.classList.remove('peek');
   hideTipIfStale();
   renderSidebar();
+  placeToolbox();
   hydrateShownAgents();
   renderPanes();
   ensureListings();
@@ -651,12 +707,20 @@ function ensureListings(): void {
 
 const watched = new Set<string>();
 
-/** 只监听当前面板区的面板目录（外加 `/Volumes`，用来发现插拔卷）；切面板区时差量 watch/unwatch。 */
+/**
+ * 监听当前面板区各面板目录（外加 `/Volumes`）；分栏视图的祖先栏与预览栏也各是一栏内容，
+ * 它们不在 `page.path` 上，得一起订阅，外部改动才不会让栏里停着旧列表。
+ */
 function syncWatchers(): void {
   const want = new Set<string>(['/Volumes']);
   for (const pageId of displayedIds(w())) {
     const page = pageOf(pageId);
-    if (page && page.kind === 'dir') want.add(page.path);
+    if (!page || page.kind !== 'dir') continue;
+    want.add(page.path);
+    const view = viewOf(pageId);
+    if (page.mode === 'columns' && !view.search) {
+      for (const dir of columnDirs(page, view)) want.add(dir);
+    }
   }
   for (const path of [...watched]) {
     if (!want.has(path)) {
@@ -670,6 +734,18 @@ function syncWatchers(): void {
       void ipc.watch(path).catch(() => {});
     }
   }
+}
+
+let watcherRaf = false;
+
+/** 选中变化会换掉分栏的预览栏：合并到下一帧再对一次监听集合，连续移动选中不逐项发 IPC。 */
+function scheduleWatcherSync(): void {
+  if (watcherRaf) return;
+  watcherRaf = true;
+  requestAnimationFrame(() => {
+    watcherRaf = false;
+    syncWatchers();
+  });
 }
 
 /** 新创建的条目在目标面板里选中；⌘⇧N 之后直接进入重命名。 */
@@ -763,8 +839,22 @@ function paintColumnPanes(): void {
   }
 }
 
+let columnRaf = false;
+
+/** 栏缓存的失效可能连着来（外部一轮改动、一次批量搬运）：合并到下一帧只重画一次。 */
+function scheduleColumnRepaint(): void {
+  if (columnRaf) return;
+  columnRaf = true;
+  requestAnimationFrame(() => {
+    columnRaf = false;
+    paintColumnPanes();
+  });
+}
+
 function onListingChanged(pageId: string): void {
   const view = viewOf(pageId);
+  // 目录列表是流式来的：预览栏要等这一批条目到了才知道选中目录是哪一个，到货后对一次监听。
+  if (pageOf(pageId)?.mode === 'columns' && !view.search) scheduleWatcherSync();
   const want = pendingPick.get(pageId);
   if (want && view.loaded && !view.search) {
     pendingPick.delete(pageId);
@@ -831,11 +921,12 @@ async function refreshVolumes(): Promise<void> {
 }
 
 function onFsChanged(payload: FsChanged): void {
-  // 变的是哪一级目录就丢掉那一栏的缓存：祖先栏是快照，不跟着外部改动自己更新。
+  // 变的是哪一级目录就丢掉那一栏的缓存：祖先栏是快照，重画时按需重拉。
   for (const dir of payload.dirs) {
     invalidateColumns(dir);
     editorFileChanged(dir);
   }
+  if (payload.dirs.length) scheduleColumnRepaint();
   reloadMatching(payload.dirs);
   if (payload.dirs.some((dir) => samePath(dir, '/Volumes'))) void refreshVolumes();
 }
@@ -850,7 +941,10 @@ function displayedPagesFor(dir: string): string[] {
 }
 
 function reloadByPath(dir: string): void {
+  // 应用内操作是 IgnoreSelf，监听不会回报：这里主动作废这一级的栏缓存，分栏重画时再拉。
+  invalidateColumns(dir);
   for (const pageId of displayedPagesFor(dir)) scheduleReload(pageId);
+  scheduleColumnRepaint();
 }
 
 /** 能按名字选中新条目的面板：搜索态的行身份是路径，不参与按名字选中。 */
@@ -883,6 +977,7 @@ function beginSearch(pageId: string, query: string, expanded = false): void {
   closePreview();
   startSearch(pageId, query, expanded);
   renderPanes();
+  syncWatchers();
   renderStatusBar();
 }
 
@@ -890,6 +985,7 @@ function leaveSearch(pageId: string): void {
   if (!viewOf(pageId).search) return;
   exitSearch(pageId);
   renderPanes();
+  syncWatchers();
   renderStatusBar();
 }
 
@@ -1486,8 +1582,9 @@ function openDocPage(doc: DocId): void {
 let openingScratch: Promise<void> | null = null;
 
 /**
- * ⌥⌘N：全应用一张便签。别的作区开着就切过去（和点侧栏标签同一条路）；
- * 没有就在当前面板区开一块——焦点是目录页时右侧分一条，其余页再分一块（与打开编辑页同一条路）。
+ * ⌥⌘N：全应用一张便签。打开总落在当前面板区：已在当前区就聚焦，
+ * 在别的面板区就整页搬过来（旧面板关掉，旧区空了收掉）；没有就在当前区开一块。
+ * 跨工作区仍是切到它所在的工作区（页面按工作区归属），切过去后再按上面的规则落位。
  */
 function openScratchPage(): Promise<void> {
   if (!openingScratch) {
@@ -1497,10 +1594,6 @@ function openScratchPage(): Promise<void> {
         const page = workspace.pages.find((item) => item.kind === 'scratch');
         if (!page) continue;
         if (index !== store.wsIndex) switchWorkspace(index);
-        // 便签开在别的面板区时，只聚焦它还不够——用户是在当前面板区按的 ⌥⌘N，纸却开在别处，
-        // 跟没打开一样。切到它那一区，焦点落回那张纸。
-        const group = groupIndexOf(w(), page.id);
-        if (group >= 0 && group !== w().activeGroup) w().activeGroup = group;
         const opened = openScratch(w(), page.scratchType ?? 'md', page.editorMode ?? 'edit');
         renderAll();
         focusEditor(opened.page.id);
@@ -1516,6 +1609,61 @@ function openScratchPage(): Promise<void> {
     });
   }
   return openingScratch;
+}
+
+/* ============================== Hosts ============================== */
+
+/** 正在开的那一次：连点两下工具箱时第二下等第一下。 */
+let openingHosts: Promise<void> | null = null;
+
+/**
+ * 工具箱 / Hosts 页：全应用一张，打开总落在当前面板区（规则同便签）。
+ * 分组与系统状态先读上来，页一出现就能显示「待应用 / 已生效」，而不是先闪一帧空卡。
+ */
+function openHostsPage(): Promise<void> {
+  if (!openingHosts) {
+    openingHosts = (async () => {
+      await ensureHostsLoaded();
+      for (const [index, workspace] of store.workspaces.entries()) {
+        const page = workspace.pages.find((item) => item.kind === 'hosts');
+        if (!page) continue;
+        if (index !== store.wsIndex) switchWorkspace(index);
+        openHosts(w());
+        renderAll();
+        return;
+      }
+      openHosts(w());
+      renderAll();
+    })().finally(() => {
+      openingHosts = null;
+    });
+  }
+  return openingHosts;
+}
+
+/** 正在开的那一次 Shell 页：与 Hosts 同一条单例路径，先扫一遍再画。 */
+let openingShell: Promise<void> | null = null;
+
+function openShellPage(): Promise<void> {
+  if (!openingShell) {
+    openingShell = (async () => {
+      // 重新打开时刷一次磁盘（外部可能改过）；有未保存改动就不刷，别把人写了一半的行冲掉。
+      await ensureShellLoaded(!shellDirty());
+      for (const [index, workspace] of store.workspaces.entries()) {
+        const page = workspace.pages.find((item) => item.kind === 'shell');
+        if (!page) continue;
+        if (index !== store.wsIndex) switchWorkspace(index);
+        openShell(w());
+        renderAll();
+        return;
+      }
+      openShell(w());
+      renderAll();
+    })().finally(() => {
+      openingShell = null;
+    });
+  }
+  return openingShell;
 }
 
 let scratchSaveEl: HTMLElement | null = null;
@@ -1566,8 +1714,8 @@ function openScratchSave(): void {
   el.innerHTML = `
     <h3>${esc(t('存为文件'))}</h3>
     <label><span>${esc(t('文件名'))}</span><input data-sc-name autocomplete="off" spellcheck="false"></label>
-    <label><span>${esc(t('位置'))}</span><input data-sc-dir autocomplete="off" spellcheck="false"></label>
-    <p class="sc-hint">${esc(t('默认落在便签旁边那块目录；扩展名跟类型走。名字和位置都确认了才写，存好后这张纸清空。'))}</p>
+    <label><span>${esc(t('位置'))}</span><span class="sc-dirrow"><input data-sc-dir autocomplete="off" spellcheck="false"><button type="button" class="pick" data-sc-pick>${esc(t('选择…'))}</button></span></label>
+    <p class="sc-hint">${esc(t('默认落在便签旁边那块目录；点「选择…」用系统目录面板换位置，也可以直接改路径。扩展名跟类型走，文件名和位置都确认了才写，存好后这张纸清空。'))}</p>
     <p class="sc-err" data-sc-err hidden></p>
     <div class="sc-acts"><button type="button" data-sc-cancel>${esc(t('取消'))}</button><button type="button" class="pri" data-sc-ok>${esc(t('存为文件'))}</button></div>`;
   document.body.appendChild(el);
@@ -1577,16 +1725,16 @@ function openScratchSave(): void {
   name.value = scratchDefaultName(text, type);
   dir.value = pretty(scratchSaveDir(w()), store.home);
   void avoidScratchClash(name, type);
-  const pane = document.querySelector<HTMLElement>(`.pane[data-pane="${page.id}"]`);
-  const rect = pane?.getBoundingClientRect();
+  // 存为文件是这一步唯一的焦点，落在窗口正中；贴边弹出容易跟面板内容抢视线。
   const width = 304;
   el.style.width = `${width}px`;
-  el.style.left = `${Math.max(12, Math.min(window.innerWidth - width - 12, (rect?.right ?? window.innerWidth) - width - 14))}px`;
-  el.style.top = `${Math.max(12, (rect?.top ?? 0) + 46)}px`;
+  el.style.left = `${Math.max(12, (window.innerWidth - width) / 2)}px`;
+  el.style.top = `${Math.max(12, (window.innerHeight - el.offsetHeight) / 2)}px`;
   name.focus();
   name.select();
   el.querySelector('[data-sc-cancel]')?.addEventListener('click', () => closeScratchSave());
   el.querySelector('[data-sc-ok]')?.addEventListener('click', () => void submitScratchSave());
+  el.querySelector('[data-sc-pick]')?.addEventListener('click', () => void pickScratchDir(type));
   el.addEventListener('keydown', (event) => {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
@@ -1624,6 +1772,30 @@ async function avoidScratchClash(input: HTMLInputElement, type: ScratchType): Pr
   }
   input.value = candidate;
   input.select();
+}
+
+/**
+ * 位置栏的「选择…」：开系统目录面板挑一个文件夹，回填成路径；手打路径照旧可用。
+ * 面板开着时小卡可能被关掉，回来了先认一遍它还挂在那儿没有。
+ */
+async function pickScratchDir(type: ScratchType): Promise<void> {
+  const el = scratchSaveEl;
+  const input = el?.querySelector<HTMLInputElement>('[data-sc-dir]');
+  if (!el || !input) return;
+  const start = expand(input.value.trim(), store.home);
+  let picked: string | null;
+  try {
+    picked = await ipc.pickDirectory(start.startsWith('/') ? start : undefined);
+  } catch (error) {
+    scratchSaveError(toFsError(error).message);
+    return;
+  }
+  if (!picked || !scratchSaveEl || scratchSaveEl !== el) return;
+  input.value = pretty(picked, store.home);
+  input.focus();
+  // 换了位置，预填的名字要在新位置再查一次撞名。
+  const name = el.querySelector<HTMLInputElement>('[data-sc-name]');
+  if (name) void avoidScratchClash(name, type);
 }
 
 async function submitScratchSave(): Promise<void> {
@@ -1820,14 +1992,28 @@ function openNewSession(): void {
 
 /** 面板头那枚 ⤢ / ⤡：撑满 / 恢复当前面板区（焦点已由点按落在这块面板上）。 */
 function maximizePane(pageId: string): void {
+  const restoring = maximizedPane() === pageId;
   toggleMaximize(pageId);
-  renderAll();
+  if (reducedMotion()) {
+    renderAll();
+    return;
+  }
+  if (restoring) {
+    // 先把完整分栏画出来，紧接着摆起始态（同一帧，不闪），下一帧再补间回真实比例。
+    renderAll();
+    animatePaneRestore(pageId);
+    return;
+  }
+  // 先在现有分栏上补间到满，动画结束再重画成单面板。
+  if (!animatePaneMaximize(pageId, renderAll)) renderAll();
 }
 
 /** 面板头 chip 上的「显示全部」：把同区其它面板放回来。 */
 function showAllPanes(): void {
+  const pageId = maximizedPane();
   clearMaximize();
   renderAll();
+  if (pageId && !reducedMotion()) animatePaneRestore(pageId);
 }
 
 async function toSinglePaneAction(force = false): Promise<void> {
@@ -1941,9 +2127,35 @@ function startPinRename(pageId: string): void {
   input?.select();
 }
 
+/** 一个输入框只挂一次监听：重画换掉节点，旧节点连着监听一起丢，新的这一枚重新挂。 */
+const wiredPinRename = new WeakSet<HTMLInputElement>();
+
+/** 改名的收尾键：Enter 存、Esc 弃、失焦也存；点输入框别冒到列表上把行换成打开。 */
+function wirePinRename(input: HTMLInputElement, page: Page): void {
+  if (wiredPinRename.has(input)) return;
+  wiredPinRename.add(input);
+  input.addEventListener('input', () => {
+    if (renaming) renaming.value = input.value;
+  });
+  input.addEventListener('keydown', (event) => {
+    event.stopPropagation();
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      commitPinRename(page, input.value);
+    } else if (event.key === 'Escape') {
+      event.preventDefault();
+      renaming = null;
+      renderSidebar();
+    }
+  });
+  input.addEventListener('click', (event) => event.stopPropagation());
+  input.addEventListener('blur', () => commitPinRename(page, input.value));
+}
+
 /**
- * 侧栏重画之后把改名输入框放回去（nav 与窄轨浮层各一份，焦点跟着原来那份走）。
- * 原输入框被这次重画换了 DOM，原来挂的 Enter / Esc / blur 都在旧节点上，这里重新挂一遍。
+ * 侧栏重画之后把改名输入框接上监听（nav 与窄轨浮层各一份）。
+ * 重画时 sidebar 已经按 `renaming` 把输入框画进 HTML 了，这里只给现成那枚挂监听，
+ * 不再重建——重建会把已经敲进去的光标位置和选中都换掉。漂移行不画输入框，才在这里补建。
  */
 function restorePinRename(nav: HTMLElement): void {
   if (!renaming) return;
@@ -1955,7 +2167,12 @@ function restorePinRename(nav: HTMLElement): void {
   }
   for (const host of [nav, document.getElementById('sbpeekscroll')]) {
     const nm = host?.querySelector<HTMLElement>(`.page-item[data-page="${CSS.escape(page.id)}"] .nm`);
-    if (!nm || nm.querySelector('input.ren')) continue;
+    if (!nm) continue;
+    const existing = nm.querySelector<HTMLInputElement>('input.ren');
+    if (existing) {
+      wirePinRename(existing, page);
+      continue;
+    }
     const hadFocus = document.activeElement instanceof HTMLInputElement && document.activeElement.dataset.renpin === page.id;
     const input = document.createElement('input');
     input.className = 'ren';
@@ -1964,22 +2181,7 @@ function restorePinRename(nav: HTMLElement): void {
     input.spellcheck = false;
     nm.innerHTML = '';
     nm.appendChild(input);
-    input.addEventListener('input', () => {
-      if (renaming) renaming.value = input.value;
-    });
-    input.addEventListener('keydown', (event) => {
-      event.stopPropagation();
-      if (event.key === 'Enter') {
-        event.preventDefault();
-        commitPinRename(page, input.value);
-      } else if (event.key === 'Escape') {
-        event.preventDefault();
-        renaming = null;
-        renderSidebar();
-      }
-    });
-    input.addEventListener('click', (event) => event.stopPropagation());
-    input.addEventListener('blur', () => commitPinRename(page, input.value));
+    wirePinRename(input, page);
     if (hadFocus) {
       input.focus();
       input.select();
@@ -2021,11 +2223,40 @@ function switchGroup(ordinal: number): void {
   renderAll();
 }
 
-/** ⌘E：在当前面板区与上一次用过的面板区之间对跳；没有可跳的那块就什么都不做。 */
-function toggleRecentGroup(): void {
+/** ⌃Tab 浮层里的一行：一块面板区。焦点页优先取当前焦点，其余取组里第一块面板。 */
+function tabSwitchRows(): TabSwitchRow[] {
   const workspace = w();
-  const index = recentGroupIndex(workspace, recentGroups);
-  if (index === null) return;
+  const ordinals = new Map(groupOrder(workspace).map((index, at) => [index, at + 1]));
+  return switcherOrder(workspace, recentGroups).map((index) => {
+    const group = workspace.groups[index];
+    const ids = L.paneIds(group.node);
+    const focusId = index === workspace.activeGroup ? workspace.focused : ids[0];
+    const page = pageById(workspace, focusId) ?? pageById(workspace, ids[0] ?? '');
+    const ordinal = ordinals.get(index);
+    return {
+      index,
+      color: group.color,
+      ordinal: ordinal !== undefined && ordinal <= 9 ? ordinal : null,
+      name: page ? pageName(page) : t('面板区 {n}', { n: index + 1 }),
+      path: page ? pageLocation(page) : '',
+      icon: page ? pageIcon(page) : I.folder,
+      tabs: ids.length,
+      current: index === workspace.activeGroup,
+    };
+  });
+}
+
+/** 浮层行里那行小字：目录 / 编辑页给路径，其余页面给说明。 */
+function pageLocation(page: Page): string {
+  if (page.kind === 'dir' || page.kind === 'editor') return pretty(page.path, store.home);
+  if (page.kind === 'agent') return t('Agent 面板');
+  return shellPageName(page);
+}
+
+/** 松开 ⌃ 后真正切过去：与 ⌘1–9 同一套换区收尾。 */
+function activateSwitchedGroup(index: number): void {
+  const workspace = w();
+  if (index === workspace.activeGroup || !workspace.groups[index]) return;
   activateGroup(workspace, index);
   for (const page of detachPins(workspace)) resetPageView(page.id);
   renderAll();
@@ -2136,11 +2367,8 @@ async function startOp(op: OpRequest, meta: OpMeta): Promise<void> {
   try {
     const { opId } = await ipc.fsOp(op);
     opMeta.set(opId, meta);
-    // 进度可能先于回包到达，补上操作名。
-    if (running && running.opId === opId) {
-      running.label = meta.label;
-      renderStatusBar();
-    }
+    // 进度可能先于回包到达，补上操作名与图标。
+    if (taskOf(opTaskId(opId))) patchTask(opTaskId(opId), { title: meta.label, icon: opIcon(meta.op.kind) });
     const early = earlyDone.get(opId);
     if (early) {
       earlyDone.delete(opId);
@@ -2616,6 +2844,27 @@ function trashSelection(pageId: string): void {
   void startOp(op, { label: t('移到废纸篓'), sources: paths, op });
 }
 
+/**
+ * 删除之后选中顺延：原来选中的那几行没了，接着选中它们后面的一行；删的是最后一行就落到上一行。
+ * 只改选中集，等重列把删掉的名字剪掉，留下来的正好是这一行。
+ */
+function followTrashSelection(dir: string): void {
+  for (const pageId of nameSelectable(dir)) {
+    const page = pageOf(pageId);
+    const view = viewOf(pageId);
+    if (!page) continue;
+    const names = visibleEntries(page, view).map((entry) => entrySelectKey(view, entry));
+    const picked: number[] = [];
+    for (let i = 0; i < names.length; i += 1) if (view.sel.has(names[i])) picked.push(i);
+    if (!picked.length) continue;
+    const after = names.slice(picked[picked.length - 1] + 1).find((key) => !view.sel.has(key));
+    const next = after ?? names.slice(0, picked[0]).reverse().find((key) => !view.sel.has(key));
+    if (!next) continue;
+    view.sel = new Set([next]);
+    view.anchor = next;
+  }
+}
+
 /** 废纸篓里的条目：从面板视图里取（名字 → 条目），还原要用它们各自的原路径。 */
 function trashSelectionEntries(pageId: string): Entry[] {
   const page = pageOf(pageId);
@@ -2675,6 +2924,7 @@ async function deleteSelectionNow(pageId: string): Promise<void> {
   if (!(await askDelete(t('立即删除 {n} 项？', { n: paths.length }) + '|' + names.join('、'), t('立即删除')))) return;
   try {
     const report = await ipc.fsDelete(paths);
+    followTrashSelection(parentOf(paths[0]));
     refreshTrash();
     toast(report.deleted.length ? t('已删除 {n} 项', { n: report.deleted.length }) : t('没有可删除的项目'));
   } catch (error) {
@@ -2862,15 +3112,44 @@ function startRename(pageId: string, key: string): void {
 
 /* ============================== 操作事件 ============================== */
 
+const opTaskId = (opId: string): string => `op:${opId}`;
+
+function opIcon(kind: OpRequest['kind'] | undefined): keyof typeof I {
+  switch (kind) {
+    case 'move':
+      return 'transfer';
+    case 'rename':
+      return 'pencil';
+    case 'trash':
+      return 'trash';
+    case 'compress':
+      return 'compress';
+    case 'extract':
+      return 'extract';
+    case 'mkdir':
+    case 'makeFile':
+      return 'folder';
+    default:
+      return 'copy';
+  }
+}
+
 function onOpProgress(progress: OpProgress): void {
   const meta = opMeta.get(progress.opId);
-  running = {
-    opId: progress.opId,
-    label: meta?.label ?? t('操作'),
+  const current = taskOf(opTaskId(progress.opId));
+  upsertTask({
+    id: opTaskId(progress.opId),
+    source: 'op',
+    icon: opIcon(meta?.op.kind),
+    title: meta?.label ?? current?.title ?? t('操作'),
+    sub: meta?.destDir ? t('到 {path}', { path: pretty(meta.destDir, store.home) }) : t('文件操作'),
     done: progress.done,
     total: progress.total,
+    unit: 'bytes',
     scanning: progress.phase === 'scan',
-  };
+    startedAt: Date.now(),
+    cancel: () => void ipc.opCancel(progress.opId).catch(() => {}),
+  });
   // 正在写的那一条也打上标识：zip / 解压目录是边写边进列表的，不然它看起来已经做完了。
   // 每 100ms 会来一条进度，只在落点换了的时候重画行。
   if (progress.target && meta && busyPath !== progress.target) {
@@ -2900,14 +3179,14 @@ async function pumpConflicts(): Promise<void> {
 }
 
 function onOpConflict(conflict: OpConflict): void {
-  if (running && running.opId === conflict.opId) running.scanning = false;
+  patchTask(opTaskId(conflict.opId), { scanning: false });
   renderStatusBar();
   conflictQueue.push(conflict);
   void pumpConflicts();
 }
 
 function onOpDone(done: OpDone): void {
-  if (running?.opId === done.opId) running = null;
+  dropTask(opTaskId(done.opId));
   // 写完了（或半截已被删掉）：那一行回到正常长相。
   if (busyPath) {
     markBusy(busyPath, null);
@@ -2946,8 +3225,10 @@ function finishOp(done: OpDone, meta: OpMeta): void {
       for (const pageId of nameSelectable(parentOf(created))) pendingSelect.set(pageId, { name: baseName(created) });
     }
   }
-  const dirs = new Set<string>();
-  for (const source of meta.sources) dirs.add(parentOf(source));
+  const sourceDirs = new Set(meta.sources.map(parentOf));
+  // 移到废纸篓之后选中顺延：先把选中集改到下一行，下面重列剪掉旧名字时正好留下它。
+  if (meta.op.kind === 'trash') for (const dir of sourceDirs) followTrashSelection(dir);
+  const dirs = new Set<string>(sourceDirs);
   if (meta.destDir) dirs.add(meta.destDir);
   for (const created of done.created) dirs.add(parentOf(created));
   // 搬 / 拷进目标目录的新行：第一次画出来时给个 2px 的入场（F5/F6 与拖动共用）。
@@ -3738,10 +4019,60 @@ function reconnectAgent(pageId: string): void {
   void ensureAgent(page);
 }
 
+/** 这一轮已经由 Agent 自己通过 bay_progress 报过进度：被动兜底那条不再画。 */
+const suppressedTurns = new Set<string>();
+
+/** Agent 自己上报的进度：粒度由它定，Bay 只负责画；它说 done 或这一轮结束就清掉。 */
+function onAgentTask(payload: AgentTaskEvent): void {
+  suppressedTurns.add(payload.requestId);
+  const path = `agent-report:${payload.requestId}:${payload.taskId}`;
+  if (payload.state === 'done') {
+    dropTask(path);
+    return;
+  }
+  const pageId = pageIdOfCard(payload.requestId);
+  const page = pageId ? pageOf(pageId) : undefined;
+  const command = page ? pageAgent(page) : '';
+  upsertTask({
+    id: path,
+    source: 'agent',
+    icon: 'spark',
+    title: payload.title,
+    sub: payload.detail || t('Agent 任务'),
+    done: payload.done,
+    total: payload.total,
+    unit: 'none',
+    startedAt: Date.now(),
+    pageId,
+    cancel: command ? () => void stopTurn(command) : undefined,
+  });
+}
+
 /** agent 的流式更新落到卡片上；一轮结束就喂这条命令的下一条。 */
 function onAgentUpdate(payload: AgentUpdate): void {
   touchAgent(payload.agent);
   const pageId = applyUpdate(payload);
+  if (payload.kind === 'tool' && payload.tool && !suppressedTurns.has(payload.requestId)) {
+    // 被动兜底：一轮一条，标题取用户那句话，副标题跟着当前工具走。
+    // Agent 自己用 bay_progress 上报时（suppressedTurns），这条就不出现。
+    if (payload.tool.status === 'in_progress' || payload.tool.status === 'pending') {
+      const card = cardOf(payload.requestId);
+      const prompt = card?.prompt.trim().split('\n')[0] ?? '';
+      upsertTask({
+        id: `agent:${payload.agent}:${payload.requestId}`,
+        source: 'agent',
+        icon: 'spark',
+        title: prompt || (card?.kind === 'translate' ? t('Agent 翻译') : t('Agent 任务')),
+        sub: payload.tool.title || payload.tool.path || t('正在执行工具'),
+        done: 0,
+        total: 0,
+        unit: 'none',
+        startedAt: Date.now(),
+        pageId: pageId ?? pageIdOfCard(payload.requestId),
+        cancel: () => void stopTurn(payload.agent),
+      });
+    }
+  }
   if (payload.kind === 'chunk' || payload.kind === 'tool') {
     // 流式只换这一张卡片：整块重画会把往上翻的位置和选中的字一起弄丢。
     patchCard(payload.requestId);
@@ -3749,6 +4080,12 @@ function onAgentUpdate(payload: AgentUpdate): void {
     paintChat(pageId);
   }
   if (payload.kind === 'done' || payload.kind === 'error') {
+    dropTask(`agent:${payload.agent}:${payload.requestId}`);
+    const reportPrefix = `agent-report:${payload.requestId}:`;
+    for (const task of taskList()) {
+      if (task.id.startsWith(reportPrefix)) dropTask(task.id);
+    }
+    suppressedTurns.delete(payload.requestId);
     endTurn(payload.agent, payload.requestId);
     if (payload.kind === 'done' && payload.stopReason !== 'cancelled') rememberTranslation(payload.requestId);
     // 一轮收尾：正文兜底也能凑出一份成品（`bay_result` 送到了就用它，见承诺）。
@@ -4269,6 +4606,11 @@ function workspaceMenu(x: number, y: number): void {
   showNodes(workspaceMenuNodes(w().color, store.workspaces.length > 1), w().focused, x, y, t('工作区'));
 }
 
+/** 工具栏空白处的右键：入口只有一条，编辑面板自己管分组与拖放。 */
+function toolbarMenu(x: number, y: number): void {
+  showMenu(x, y, [{ label: t('编辑工具栏…'), icon: I.pencil, act: () => openToolbarEditor() }], t('工具栏'));
+}
+
 /** 工具栏搬运控件的下拉：每个目标一条，复制与移动各一组。 */
 function transferMenuAt(anchor: HTMLElement): void {
   const page = currentPage();
@@ -4732,6 +5074,8 @@ function setViewMode(pageId: string, mode: ViewMode): void {
     view.nested = undefined;
   }
   paintPane(pageId);
+  // 换到分栏（或从分栏换走）会改变要看住的目录集合：祖先栏与预览栏跟着进出监听。
+  syncWatchers();
   renderStatusBar();
   scheduleSave();
 }
@@ -6615,6 +6959,11 @@ function wireFileDrop(): void {
 }
 
 function wireUiEvents(): void {
+  // 任务登记表变了就重画状态栏（通知在同一帧内合并）。
+  setTaskListener(renderStatusBar);
+
+  // 编辑浮层改了工具栏布局：真实工具栏按新的组序 / 组内序重画一次。
+  document.addEventListener('bay:toolbar-layout', () => renderStatusBar());
 
   wireDrag();
   wireGripDrag();
@@ -6641,6 +6990,10 @@ function wireUiEvents(): void {
 
   document.addEventListener('click', (event) => {
     const target = event.target as HTMLElement;
+    // 任务浮层是瞬态卡片：点外面任何地方先收起，但不吞掉这次点击。
+    if (taskPopOpen() && !target.closest('#tasks') && !target.closest('#status')) setTaskPopOpen(false);
+    // 编辑浮层有自己的拖拽与点击语义，别让窗口级的分发（工具栏动作、面板焦点等）接过去。
+    if (target.closest('#tbedit')) return;
 
     // 暂存区：入口行开 / 关卡片，卡片里的单删与批量按钮。
     if (target.closest('[data-stagetoggle]')) {
@@ -6767,6 +7120,12 @@ function wireUiEvents(): void {
       return;
     }
 
+    // 设置页 › 外观 › 工具栏按钮：和右键工具栏打开同一个编辑浮层。
+    if (target.closest('[data-tbedit]')) {
+      openToolbarEditor();
+      return;
+    }
+
     const clearSettings = target.closest<HTMLElement>('[data-setclear]');
     if (clearSettings) {
       setSettingsFilter('');
@@ -6819,6 +7178,10 @@ function wireUiEvents(): void {
     }
     if (target.closest('[data-ignore-reset]')) {
       resetSearchIgnore();
+      return;
+    }
+    if (target.closest('[data-alwaysclear]')) {
+      clearAlwaysShowHidden();
       return;
     }
     if (target.closest('[data-promptreset]')) {
@@ -7093,6 +7456,8 @@ function wireUiEvents(): void {
       else if (action === 'copyTo' && targetId) transferTo(false, targetId);
       // 编辑 / Agent / 结果 / 会话页的专属键：动作实现还在各自的面板模块里，这里只转交。
       else if (action.startsWith('ed-') || action.startsWith('scratch-')) editorAction(pageId, action, toolbarButton);
+      else if (action.startsWith('hosts-')) hostsAction(action, toolbarButton.dataset.hview);
+      else if (action.startsWith('shell-')) shellAction(action, toolbarButton.dataset.mode);
       else if (action === 'openScratch') void openScratchPage();
       else if (action === 'agentnew') void refreshConversation(pageId);
       else if (action === 'result-export') void exportResult(pageId);
@@ -7109,6 +7474,10 @@ function wireUiEvents(): void {
       const rect = actionEl.getBoundingClientRect();
       if (action === 'rail') {
         toggleRail();
+      } else if (action === 'toolbox') {
+        toggleToolbox();
+      } else if (action === 'edit') {
+        openToolbarEditor();
       } else if (action === 'search') {
         openPalette();
       } else if (action === 'wsmenu') {
@@ -7129,6 +7498,23 @@ function wireUiEvents(): void {
     if (cancelButton) {
       const opId = cancelButton.dataset.opCancel;
       if (opId) void ipc.opCancel(opId).catch(() => {});
+      return;
+    }
+
+    // 状态栏任务槽位与浮层：展开 / 取消 / 跳到发起它的面板。
+    const taskMore = target.closest<HTMLElement>('[data-task-more]');
+    if (taskMore) {
+      setTaskPopOpen(!taskPopOpen());
+      return;
+    }
+    const taskCancel = target.closest<HTMLElement>('[data-task-cancel]');
+    if (taskCancel) {
+      taskOf(taskCancel.dataset.taskCancel ?? '')?.cancel?.();
+      return;
+    }
+    const taskJump = target.closest<HTMLElement>('[data-task-jump]');
+    if (taskJump) {
+      jumpToTask(taskJump.dataset.taskJump ?? '');
       return;
     }
 
@@ -7301,6 +7687,12 @@ function wireUiEvents(): void {
     event.preventDefault();
     closeMenu();
 
+    // 工具栏上（空白处与按钮都算）右键：只给一条「编辑工具栏…」。
+    if (target.closest('#wtoolbar')) {
+      toolbarMenu(event.clientX, event.clientY);
+      return;
+    }
+
     const pageItem = target.closest<HTMLElement>('.page-item');
     if (pageItem?.dataset.page) {
       tabMenu(pageItem.dataset.page, event.clientX, event.clientY);
@@ -7363,6 +7755,11 @@ function wireUiEvents(): void {
     // 搜索的全局过滤规则：边打边存，只影响下一次搜索。
     if (input.dataset.searchignore) {
       editSearchIgnore(input.value);
+      return;
+    }
+    // 「始终显示的隐藏项」：边打边存，停下后重列已显示的目录页。
+    if (input.dataset.alwaysshow) {
+      editAlwaysShowHidden(input.value);
       return;
     }
     // 双击直接编辑的通配规则：边打边存，只影响下一次打开。
@@ -7523,6 +7920,7 @@ function wireUiEvents(): void {
     runCommand: (id) => runAction(id, w().focused),
     toast,
   });
+  wireTabSwitch({ rows: tabSwitchRows, commit: activateSwitchedGroup });
 
   // 对话区的滚动位置：贴底才跟着新内容滚，往上翻不动。
   document.addEventListener(
@@ -7536,6 +7934,14 @@ function wireUiEvents(): void {
   );
 
   document.addEventListener('keydown', onKeyDown);
+
+  // ⌃ 松开才真正切换（快速点一下也走这里）；keyup 可能收不到，失焦兜底取消。
+  window.addEventListener('keyup', (event) => {
+    if (event.key === 'Control' && tabSwitchOpen()) endTabSwitch();
+  });
+  window.addEventListener('blur', () => {
+    if (tabSwitchOpen()) cancelTabSwitch();
+  });
 }
 
 const rowsRaf = new Set<string>();
@@ -7565,7 +7971,7 @@ function scheduleStreamRepaint(pageId: string): void {
   statusRaf = true;
   requestAnimationFrame(() => {
     statusRaf = false;
-    renderStatus(running, handOff?.label ?? dragHint ?? null);
+    renderStatus(handOff?.label ?? dragHint ?? null);
   });
 }
 
@@ -7668,6 +8074,23 @@ const zoomEnter = createDoubleEnter(ZOOM_ENTER_MS);
 const doubleShift = createDoubleShift();
 
 function onKeyDown(event: KeyboardEvent): void {
+  // ⌃Tab 会话开着时键盘归它：Tab 走一格、Esc 取消，其它键吃掉等松开 ⌃。
+  if (tabSwitchOpen()) {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      cancelTabSwitch();
+    } else if (event.key === 'Tab') {
+      event.preventDefault();
+      // 不做反向：⇧Tab 只吃掉，不往回走。
+      if (!event.shiftKey) advanceTabSwitch();
+    } else {
+      event.preventDefault();
+    }
+    return;
+  }
+  // 图片放大浮层开着时键盘先归它：Esc 关、0 适合窗口、⌘+ / ⌘− 缩放。
+  // 放在演示之前：演示里浮层开着时 Esc 应当先关浮层，而不是退出演示。
+  if (imageZoomKeydown(event)) return;
   // 演示态先吃自己的键：Esc 退出、⌘+ / ⌘− 调字号；其余按键演示里没有可操作的东西。
   if (demoKeydown(event)) return;
   // ⇧⇧ 只负责「开」，关是 Esc 或点浮层外面。
@@ -7685,6 +8108,18 @@ function onKeyDown(event: KeyboardEvent): void {
       event.preventDefault();
       closePalette();
     }
+    return;
+  }
+  // 任务浮层：Esc 收起，跟页面里的其它瞬态浮层同一套。
+  if (event.key === 'Escape' && taskPopOpen()) {
+    event.preventDefault();
+    setTaskPopOpen(false);
+    return;
+  }
+  // ⌃Tab：第一下摆好「上一块」，松开才切；按住不放才露浮层（见 tabswitch.ts）。
+  if (event.ctrlKey && !event.metaKey && !event.altKey && event.key === 'Tab') {
+    event.preventDefault();
+    advanceTabSwitch();
     return;
   }
   const target = event.target as HTMLElement;
@@ -7803,6 +8238,10 @@ function onKeyDown(event: KeyboardEvent): void {
     }
   }
   if (event.key === 'Escape') {
+    if (toolboxOpen()) {
+      closeToolbox();
+      return;
+    }
     if (pendingSessionDelete()) {
       setPendingSessionDelete(null);
       renderPanes();
@@ -7858,6 +8297,18 @@ function onKeyDown(event: KeyboardEvent): void {
       focusSettingsSearch();
       return;
     }
+    // Hosts 页的 ⌘S 是「应用」：焦点在列表字段或源码里时也照常走，和编辑页 ⌘S 存盘同一个手势。
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's' && input.closest('[data-heditor]')) {
+      event.preventDefault();
+      void hostsSaveShortcut();
+      return;
+    }
+    // Shell 页的 ⌘S 是保存当前分组：焦点在别名 / 变量输入框里时也照常走。
+    if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's' && input.closest('.pane.shell')) {
+      event.preventDefault();
+      shellSaveShortcut();
+      return;
+    }
     // 搜索框里 ↓ / ↵ 直接进第一条结果，不让 Tab 依次穿过索引。
     if (
       input.dataset.setfilter &&
@@ -7893,14 +8344,16 @@ function onKeyDown(event: KeyboardEvent): void {
       paintSettingsControls();
       renderStatusBar();
     }
-    // 焦点面板是编辑页时 ⌘S 是存盘；别的页面（含便签）仍是收起 / 展开侧栏，⌘\ 到处都能收。
+    // 焦点面板是编辑页时 ⌘S 是存盘；Hosts 页是应用；别的页面仍是收起 / 展开侧栏，⌘\ 到处都能收。
     else if (key === 's') {
-      if (pageOf(pageId)?.kind === 'editor') void saveEditor(pageId);
+      const page = pageOf(pageId);
+      if (page?.kind === 'editor') void saveEditor(pageId);
+      else if (page?.kind === 'hosts') void hostsSaveShortcut();
+      else if (page?.kind === 'shell') shellSaveShortcut();
       else toggleRail();
     }
     else if (event.code === 'Backslash') toggleRail();
     else if (key === 't') void newGroup();
-    else if (key === 'e') toggleRecentGroup();
     else if (key === 'a') selectAll(pageId);
     else if (key === 'f') {
       // 设置页的搜索框、agent 面板的「在对话里找」、目录页的过滤框各归各的。
@@ -8026,6 +8479,7 @@ async function boot(): Promise<void> {
   hooks.localeChanged = () => {
     paintStaticChrome();
     menuFlagsSent = '';
+    refreshToolbox();
   };
   store.home = await ipc.homeDir();
   log.setHome(store.home);
@@ -8073,6 +8527,53 @@ async function boot(): Promise<void> {
     const page = pageOf(pageId);
     return page && (page.kind === 'editor' || page.kind === 'scratch') ? editorTone(page) : '';
   };
+  // Hosts：结构变了整块重画；只是正文里敲字时只刷工具栏 / 状态区 / 工具箱角标，编辑区不重建。
+  hooks.hostsChanged = () => {
+    renderSidebar();
+    refreshToolbox();
+    renderPanes();
+    renderStatusBar();
+  };
+  hooks.hostsStatusChanged = () => {
+    syncToolboxStatus();
+    renderStatusBar();
+  };
+  // Shell：结构 / 扫描 / 历史变了整块重画；正文里敲字只刷工具栏、侧栏与状态区。
+  hooks.shellChanged = () => {
+    renderSidebar();
+    refreshToolbox();
+    renderPanes();
+    renderStatusBar();
+  };
+  hooks.shellStatusChanged = () => {
+    syncToolboxStatus();
+    renderStatusBar();
+    paintToolbar();
+  };
+  mountToolbox();
+  setToolboxTools([
+    {
+      id: 'scratch',
+      icon: () => I.sticky,
+      name: () => t('便签'),
+      keyHint: '⌥⌘N',
+      open: () => void openScratchPage(),
+    },
+    {
+      id: 'hosts',
+      icon: () => I.hosts,
+      name: () => 'Hosts',
+      badge: hostsBadge,
+      dirty: hostsPending,
+      open: () => void openHostsPage(),
+    },
+    {
+      id: 'shell',
+      icon: () => I.terminal,
+      name: () => 'Shell',
+      open: () => void openShellPage(),
+    },
+  ]);
   editorHooks.repaint = renderStatusBar;
   editorHooks.toast = toast;
   editorHooks.openLocalPath = openLocalLink;
@@ -8084,6 +8585,12 @@ async function boot(): Promise<void> {
   // 玻璃的「减少透明度」跟着系统设置走：启动问一次，之后每次切回窗口再问一次。
   void syncReduceTransparency();
   window.addEventListener('focus', () => void syncReduceTransparency());
+  // 窗口失焦时原生材质会退成非激活态，CSS 的镜面也跟着收一档；回到窗口再立起来。
+  const markInactive = (on: boolean): void => {
+    document.documentElement.toggleAttribute('data-inactive', on);
+  };
+  window.addEventListener('blur', () => markInactive(true));
+  window.addEventListener('focus', () => markInactive(false));
   applyAppIcon();
   applyFileIcons();
   applyUiIcons();
@@ -8106,6 +8613,8 @@ async function boot(): Promise<void> {
 
   hooks.listingChanged = onListingChanged;
   hooks.columnsChanged = paintColumnPanes;
+  // 分栏预览栏的目录跟着选中走：合并到下一帧对一次监听集合。
+  hooks.selectionChanged = scheduleWatcherSync;
   hooks.fileIconsChanged = () => renderPanes();
   hooks.editorSettingsChanged = () => applyEditorSettings();
   // 查完成更新：显示着更新日志的那块面板换正文；面板没开就什么都不发生。
@@ -8123,6 +8632,7 @@ async function boot(): Promise<void> {
   trackTextSelection();
   wireFontPicker();
   wireUiEvents();
+  wireToolbarCollapse();
   wireTips();
   wireRailPeek();
 
@@ -8200,6 +8710,7 @@ async function boot(): Promise<void> {
   void refreshAgentProbes(agentCommandsInUse()).then(() => renderAll());
   // 恢复出来的布局里如果有 Agent 面板：直接把各自的 agent 拉起来，模型 / 推理强度才有的选。
   await events.agentUpdate((payload) => onAgentUpdate(payload)).catch(() => {});
+  await events.agentTask((payload) => onAgentTask(payload)).catch(() => {});
   await events.agentHistory((payload) => onAgentHistory(payload)).catch(() => {});
   await events.agentPermission((payload) => onAgentPermission(payload)).catch(() => {});
   await events.agentTranslation((payload) => onAgentTranslation(payload)).catch(() => {});
@@ -8260,7 +8771,21 @@ async function boot(): Promise<void> {
   await events.exitRequested(async () => {
     if (leaving) return;
     leaving = true;
+    if (shellDirty()) {
+      let discard = true;
+      try {
+        discard = window.confirm(t('Shell 页有未保存的改动，退出会丢掉它们。仍要退出吗？'));
+      } catch {
+        // WebView 不支持同步确认时不要把人锁在“退不出去”的状态。
+        discard = true;
+      }
+      if (!discard) {
+        leaving = false;
+        return;
+      }
+    }
     const failed = await flushBeforeQuit();
+    await flushHosts();
     leaving = false;
     if (failed.length) {
       // 退回编辑页，让冲突条留在眼前：退出不能替用户把没写成的正文丢掉。

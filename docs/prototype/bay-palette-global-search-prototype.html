@@ -1,0 +1,513 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Bay · 快捷搜索接 Spotlight 原型（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{min-height:100%}
+body{
+  margin:0;padding:16px 16px 44px;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:radial-gradient(1100px 620px at 12% 4%,#31394a 0%,transparent 60%),radial-gradient(820px 560px at 92% 96%,#37313c 0%,transparent 64%),linear-gradient(158deg,#12141a,#1d2027 58%,#16181d);
+  display:flex;flex-direction:column;align-items:center;gap:12px;
+}
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --sidebar:#eeeef0; --list:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --chip:rgba(0,0,0,.055); --switch-off:rgba(0,0,0,.14);
+  --accent:#1f8f81; --accent-ink:#17786c; --accent-soft:rgba(31,143,129,.13); --danger:#d70015;
+  --float:#fff; --rim:rgba(0,0,0,.10); --lit:inset 0 .5px 0 rgba(255,255,255,0);
+  --sh-sheet:0 2px 6px -2px rgba(0,0,0,.18),0 18px 44px -16px rgba(0,0,0,.32);
+  --seg-on:#fff; --seg-fill:rgba(0,0,0,.075);
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --sidebar:#262628; --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --chip:rgba(255,255,255,.09); --switch-off:rgba(255,255,255,.18);
+  --accent:#3fb6a8; --accent-ink:#3fb6a8; --accent-soft:rgba(63,182,168,.2); --danger:#ff6961;
+  --float:#2c2c2e; --rim:rgba(255,255,255,.13); --lit:inset 0 .5px 0 rgba(255,255,255,.06);
+  --sh-sheet:0 2px 6px -2px rgba(0,0,0,.5),0 18px 44px -16px rgba(0,0,0,.55);
+  --seg-on:rgba(255,255,255,.22); --seg-fill:rgba(255,255,255,.12);
+}
+.g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block;flex:none}
+
+/* ---- 原型控制条 ---- */
+.proto{width:min(96vw,1180px);flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:#cbd1da;font-size:11.5px}
+.badge{padding:2px 7px;border-radius:4px;background:#f5c542;color:#231d00;font-weight:700;font-size:10px;letter-spacing:.6px}
+.proto .note{flex:1 1 300px;min-width:0;opacity:.62}
+.pgroup{display:flex;gap:1px;background:rgba(255,255,255,.12);border-radius:6px;padding:1px;flex:none}
+.pgroup button{height:22px;padding:0 9px;border:0;border-radius:5px;background:transparent;color:#d6dae1;font:inherit;font-size:11.5px;cursor:pointer}
+.pgroup button.on{background:rgba(255,255,255,.92);color:#1d1d1f}
+
+/* ---- 窗口 ---- */
+.win{width:min(96vw,1180px);height:min(78vh,700px);min-height:520px;position:relative;display:flex;border-radius:11px;overflow:hidden;background:var(--bg);box-shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4)}
+.sidebar{width:196px;flex:none;display:flex;flex-direction:column;background:var(--sidebar);border-right:.5px solid var(--line)}
+.lights{height:44px;display:flex;align-items:center;gap:8px;padding-left:20px}
+.l{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
+.l.red{background:#ff5f57}.l.yellow{background:#febc2e}.l.green{background:#28c840}
+.sb-sec{padding:10px 16px 3px;font-size:11px;font-weight:600;color:var(--dim)}
+.sb-item{display:flex;align-items:center;gap:7px;height:27px;margin:0 8px;padding:0 8px;border-radius:6px;font-size:12.5px;color:var(--text)}
+.sb-item.on{background:var(--accent-soft);box-shadow:inset 2.5px 0 0 var(--accent);font-weight:500}
+.sb-item .g{width:15px;height:15px;color:var(--dim)}
+.sb-item.on .g{color:var(--accent)}
+.sb-foot{margin-top:auto;padding:10px 16px 14px;font-size:11px;color:var(--dim)}
+
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.toolbar{height:38px;flex:none;display:flex;align-items:center;gap:8px;padding:0 14px;border-bottom:.5px solid var(--line);background:var(--bg-head)}
+.toolbar .path{display:flex;align-items:center;gap:6px;font-size:12.5px;font-weight:600;min-width:0}
+.toolbar .path .g{width:14px;height:14px;color:var(--dim)}
+.toolbar .sp{flex:1}
+.toolbar .pill{display:flex;align-items:center;gap:6px;height:26px;padding:0 10px;border:.5px solid var(--line);border-radius:7px;background:var(--list);color:var(--dim);font-size:11.5px;width:176px}
+.toolbar .pill .g{width:13px;height:13px}
+.pane{flex:1;min-height:0;display:flex;flex-direction:column;background:var(--list)}
+.dirhead{display:flex;align-items:center;gap:8px;height:34px;flex:none;padding:0 14px;border-bottom:.5px solid var(--line);background:var(--bg-head);font-size:12.5px;font-weight:600}
+.dirhead .g{width:15px;height:15px;color:var(--dim)}
+.dirhead .count{margin-left:auto;font-size:11px;font-weight:400;color:var(--dim)}
+.rows{flex:1;min-height:0;overflow:auto;padding:4px 0 10px}
+.row{display:flex;align-items:center;gap:8px;height:27px;padding:0 14px;font-size:12.5px}
+.row .g{width:16px;height:16px;color:var(--dim)}
+.row .g.folder{color:#4c9be8}
+.row span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.statusbar{height:23px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;border-top:.5px solid var(--line);font-size:11px;color:var(--dim);background:var(--bg)}
+
+/* ---- 浮层（照 ui/src/style.css 的 .palette 一份） ---- */
+.palette{position:absolute;inset:0;z-index:90;display:block;padding-top:8vh;background:rgba(0,0,0,.22);visibility:hidden;opacity:0;transition:opacity .14s ease,visibility 0s .14s}
+.palette.on{visibility:visible;opacity:1;transition:opacity .14s ease,visibility 0s}
+.pal{width:min(660px,calc(100% - 56px));margin:0 auto;max-height:min(70vh,620px);display:flex;flex-direction:column;border-radius:12px;overflow:hidden;background:var(--float);box-shadow:var(--sh-sheet),0 0 0 .5px var(--rim),var(--lit)}
+.palq{flex:none;display:flex;align-items:center;gap:9px;height:44px;padding:0 14px;border-bottom:.5px solid var(--line);color:var(--dim)}
+.palq .g{flex:none}
+.palinput{flex:1;min-width:0;border:0;background:transparent;color:var(--text);font:inherit;font-size:15px;outline:none;user-select:text}
+.palinput::placeholder{color:var(--dim)}
+.palq kbd{flex:none;font:10px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:3px 5px;border-radius:4px;border:.5px solid var(--line);color:var(--dim)}
+.scopes{flex:none;display:flex;align-items:center;gap:3px;padding:6px 8px;border-bottom:.5px solid var(--line);background:var(--bg-head)}
+.palscope{display:flex;align-items:center;gap:5px;height:23px;padding:0 9px;border:0;border-radius:6px;background:transparent;color:var(--dim);font:inherit;font-size:11.5px;cursor:default}
+.palscope:hover{background:var(--hover)}
+.palscope.on{background:var(--seg-on);color:var(--text);font-weight:500;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.palscope .n{font:10.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--dim)}
+.palscope.on .n{color:var(--accent-ink)}
+.scopes .sp{margin-left:auto;font-size:10.5px;color:var(--dim);padding-right:4px}
+.pallist{flex:1;min-height:0;overflow:auto;padding:5px 7px 8px}
+.palgrp{display:flex;align-items:center;gap:6px;padding:7px 9px 3px;font-size:10.5px;color:var(--dim);letter-spacing:.35px}
+.palgrp .n{font:10px/1 ui-monospace,SFMono-Regular,Menlo,monospace;opacity:.8}
+.palgrp .sp{margin-left:auto;letter-spacing:0}
+.palempty{padding:10px 11px 12px;color:var(--dim);font-size:12px;line-height:1.8}
+.palempty b{color:var(--text);font-weight:600}
+.palit{display:flex;align-items:center;gap:8px;min-height:29px;padding:2px 9px;border-radius:6px;color:var(--text);font-size:12.5px}
+.palit .g{flex:none;color:var(--dim)}
+.palit.on{background:var(--accent-soft)}
+.palit.on .g{color:var(--accent)}
+.palit .nm{flex:none;max-width:44%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.palit .sub{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim);font:11.5px ui-monospace,SFMono-Regular,Menlo,monospace}
+.palit .meta{margin-left:auto;flex:none;display:flex;align-items:center;gap:6px;color:var(--dim);font-size:10.5px;white-space:nowrap}
+.palit .meta .hits{font:10.5px ui-monospace,SFMono-Regular,Menlo,monospace;opacity:.85}
+.palit .tag{font:9.5px/15px ui-monospace,SFMono-Regular,Menlo,monospace;padding:0 5px;border-radius:4px;background:var(--chip);color:var(--dim)}
+.palit .acts{display:none;flex:none;align-items:center;gap:6px;margin-left:auto}
+.palit.on .acts{display:flex}
+.palit.on .meta{display:none}
+.palit .act{display:flex;align-items:center;gap:3px;font-size:10.5px;color:var(--dim);white-space:nowrap}
+.palit .act kbd{font:9.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:2px 4px;border-radius:3px;background:var(--chip);color:var(--text)}
+.palit mark{background:var(--accent-soft);color:inherit;border-radius:2px;padding:0 1px}
+.paldeep{display:flex;align-items:center;gap:8px;min-height:29px;padding:2px 9px;border-radius:6px;font-size:12.3px;color:var(--dim);margin-top:2px}
+.paldeep.on{background:var(--accent-soft);color:var(--text)}
+.paldeep .g{flex:none}
+.paldeep kbd{font:9.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:2px 4px;border-radius:3px;background:var(--chip);color:var(--text)}
+.paldeep .sp{margin-left:auto;font-size:10.5px;white-space:nowrap}
+.paldeep.loading .g{animation:spin 1s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.palfoot{flex:none;display:flex;align-items:center;gap:13px;padding:6px 14px;border-top:.5px solid var(--line);font-size:10.5px;color:var(--dim);background:var(--bg-head)}
+.palfoot b{font:9.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:2px 4px;border-radius:3px;border:.5px solid var(--line);color:var(--text);font-weight:500;margin-right:3px}
+.palfoot .sp{margin-left:auto}
+
+/* ---- toast（原型内提示） ---- */
+.toast{position:absolute;left:50%;bottom:33px;transform:translateX(-50%) translateY(6px);z-index:120;padding:6px 12px;border-radius:8px;background:#1d1d1f;color:#f5f5f7;font-size:11.5px;opacity:0;pointer-events:none;transition:opacity .16s,transform .16s}
+.toast.on{opacity:1;transform:translateX(-50%) translateY(0)}
+
+/* ---- 说明 ---- */
+.notes{width:min(96vw,1180px);color:#c3c9d3;font-size:12px;line-height:1.75}
+.notes h4{margin:18px 0 6px;font-size:12px;color:#e6e9ee;letter-spacing:.2px}
+.notes ul{margin:0;padding-left:18px}
+.notes li{margin:3px 0}
+.notes code{font:11px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;padding:0 3px;border-radius:4px;background:rgba(255,255,255,.1)}
+.notes .q{color:#ffd479}
+</style>
+</head>
+<body>
+
+<div class="proto">
+  <span class="badge">PROTOTYPE</span>
+  <span class="note">双击 ⇧ 输入即搜：本地候选（访问记录 / 当前目录）立现，Spotlight 全盘结果随后补入</span>
+  <div class="pgroup" id="scenes">
+    <button type="button" data-scene="empty">空输入</button>
+    <button type="button" data-scene="browse" class="on">输入 browse</button>
+    <button type="button" data-scene="bay">输入 bay</button>
+    <button type="button" data-scene="loading">搜索中</button>
+    <button type="button" data-scene="none">无结果</button>
+  </div>
+  <div class="pgroup" id="themes">
+    <button type="button" data-theme="light" class="on">浅色</button>
+    <button type="button" data-theme="dark">深色</button>
+  </div>
+</div>
+
+<div class="win">
+  <aside class="sidebar">
+    <div class="lights"><span class="l red"></span><span class="l yellow"></span><span class="l green"></span></div>
+    <div class="sb-sec">工作区</div>
+    <div class="sb-item on"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg><span>Bay</span></div>
+    <div class="sb-item"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.6 7.6 8 2.8l5.4 4.8"/><path d="M4.2 7v6h7.6V7"/></svg><span>主目录</span></div>
+    <div class="sb-item"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><rect x="2.4" y="2.4" width="11.2" height="11.2" rx="2.6"/></svg><span>项目</span></div>
+    <div class="sb-foot">⌘⇧⇧ 搜索任何文件</div>
+  </aside>
+  <main class="main">
+    <div class="toolbar">
+      <div class="path"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg><span>Bay</span></div>
+      <div class="sp"></div>
+      <div class="pill"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg><span>搜索</span></div>
+    </div>
+    <div class="pane">
+      <div class="dirhead"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg><span>Bay</span><span class="count">6 项</span></div>
+      <div class="rows">
+        <div class="row"><svg class="g folder" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg><span>src</span></div>
+        <div class="row"><svg class="g folder" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg><span>ui</span></div>
+        <div class="row"><svg class="g folder" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg><span>docs</span></div>
+        <div class="row"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 2.4h6.2l3.2 3.2v7.6H3.2z"/><path d="M9.4 2.4v3.2h3.2"/></svg><span>Cargo.toml</span></div>
+        <div class="row"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 2.4h6.2l3.2 3.2v7.6H3.2z"/><path d="M9.4 2.4v3.2h3.2"/></svg><span>README.md</span></div>
+        <div class="row"><svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 2.4h6.2l3.2 3.2v7.6H3.2z"/><path d="M9.4 2.4v3.2h3.2"/></svg><span>AGENTS.md</span></div>
+      </div>
+    </div>
+    <div class="statusbar"><span>~/Code/rust/Bay</span><span>6 项</span></div>
+  </main>
+
+  <div class="palette on" id="palette">
+    <div class="pal" role="dialog" aria-modal="true" aria-label="搜索">
+      <div class="palq">
+        <svg class="g" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg>
+        <input class="palinput" id="palinput" aria-label="搜索任何文件、路径、设置或命令" autocomplete="off" spellcheck="false" placeholder="搜索任何文件、路径、设置或命令">
+        <kbd>Esc</kbd>
+      </div>
+      <div class="scopes" id="scopes" role="tablist"></div>
+      <div class="pallist" id="list" role="listbox" aria-label="候选"></div>
+      <div class="palfoot" id="foot"></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<div class="notes">
+  <h4>这次改什么</h4>
+  <ul>
+    <li><b>输入即搜，不再只查内存。</b>普通词（非空、不以 <code>~</code> / <code>/</code> 开头）停 <code>140ms</code> 后发起 Spotlight 全盘查询；本地候选（访问记录、当前目录子项）立即显示，全盘结果随后补进同一列。改字、<code>Esc</code>、关闭浮层都会杀掉在途查询。</li>
+    <li><b>匹配口径不变。</b>全盘结果按文件名做子串匹配（大小写不敏感），与目录页搜索一致；访问记录仍按路径做 z 式匹配。</li>
+    <li><b>排序：本地优先。</b>访问过的目录 → 当前目录直接子项 → 当前目录子树内的全盘命中 → 其它全盘命中（按名字命中质量与路径深浅）。同一路径只出现一次。</li>
+    <li><b>全盘结果有上限。</b>最多显示 50 条，状态行报告总命中数与耗时；读取侧最多收 20000 条路径（只存字符串，排序截断后才对前 50 条做 stat），避免大命中拖住浮层。</li>
+    <li><b>过滤跟着设置走。</b>命中路径按设置 › 搜索的过滤规则（gitignore 语法）后置过滤，与目录递归搜索同一份；默认规则含 <code>target/</code>、<code>node_modules/</code> 等，谁不需要就在设置里删掉。</li>
+    <li><b>保留兜底入口。</b>列表末尾「只搜当前目录」仍走现有遍历通道：隐藏项、<code>.bayignore</code> 剪枝、Spotlight 还没索引到的新文件都靠它。</li>
+    <li><b>路径模式不变。</b><code>~</code> 或 <code>/</code> 开头仍只做逐段补全，不触发全盘搜索。</li>
+  </ul>
+
+  <h4>Spotlight 的边界（无法靠接入消除）</h4>
+  <ul>
+    <li>不索引点开头的隐藏项：全盘搜不到 <code>.git</code>、<code>.env</code>；当前目录里的隐藏项仍能由本地候选与「只搜当前目录」覆盖。</li>
+    <li>只覆盖已建立索引的卷：外接盘、网络卷、DMG，以及系统设置里加入搜索隐私的位置都不在结果中。</li>
+    <li>新建或刚改名的文件可能几秒后才进索引，此刻全盘搜不到。</li>
+    <li>结果只给路径，大小 / 修改时间要逐条 <code>stat</code>；只对最终显示的前 50 条补。</li>
+  </ul>
+
+  <h4>请确认</h4>
+  <ul>
+    <li class="q">全盘结果行尾那枚「全盘」小标签保留吗？还是只靠路径与「当前目录」区分？</li>
+    <li class="q">状态行里「Spotlight 不索引隐藏项与未索引卷」常驻，还是只在首次搜索、或全盘 0 命中时出现？</li>
+    <li class="q">「只搜当前目录」这行常驻，还是仅在全盘 0 命中 / Spotlight 不可用时出现？</li>
+    <li class="q">空输入时底栏是否要加一句「输入即搜全盘」的提示，还是保持现在的安静状态？</li>
+  </ul>
+</div>
+
+<script>
+(() => {
+  const $ = (sel) => document.querySelector(sel);
+  const listEl = $('#list');
+  const scopesEl = $('#scopes');
+  const footEl = $('#foot');
+  const input = $('#palinput');
+  const toastEl = $('#toast');
+
+  const I = {
+    search: '<svg class="g" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></svg>',
+    folder: '<svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></svg>',
+    doc: '<svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M3.2 2.4h6.2l3.2 3.2v7.6H3.2z"/><path d="M9.4 2.4v3.2h3.2"/><path d="M5.2 9.4h3"/></svg>',
+    gear: '<svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 10.4a2.4 2.4 0 1 0 0-4.8 2.4 2.4 0 0 0 0 4.8Z"/><path d="m13 9 .3 1.6-1.7 1.7L10 12l-1.3 1.2-.1 1.8H6.2l-.5-1.7-1.6-.7-1.6.9-1.3-1.5 1.1-1.5-.4-1.7L.5 7.2l.6-1.9 1.8-.2.9-1.5-.4-1.8L5.2 1l1.3 1.3L8.3 2l1-1.5h2l.4 1.9 1.5.8 1.7-.7 1.1 1.6-1.3 1.3.4 1.7 1.7.7-.4 1.9-1.9.1Z"/></svg>',
+    spark: '<svg class="g" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.4 9.35 6.65 13.6 8 9.35 9.35 8 13.6 6.65 9.35 2.4 8 6.65 6.65Z"/></svg>',
+  };
+
+  const visited = [
+    { name: 'src', path: '~/Code/rust/Bay/src', hits: 18 },
+    { name: 'ui', path: '~/Code/rust/Bay/ui', hits: 11 },
+    { name: 'notes', path: '~/Documents/notes', hits: 7 },
+    { name: 'bay', path: '~/Code/rust/Bay', hits: 24 },
+  ];
+  const kids = [
+    { name: 'src', path: '~/Code/rust/Bay/src', isDir: true },
+    { name: 'ui', path: '~/Code/rust/Bay/ui', isDir: true },
+    { name: 'docs', path: '~/Code/rust/Bay/docs', isDir: true },
+    { name: 'Cargo.toml', path: '~/Code/rust/Bay/Cargo.toml', isDir: false },
+    { name: 'README.md', path: '~/Code/rust/Bay/README.md', isDir: false },
+    { name: 'AGENTS.md', path: '~/Code/rust/Bay/AGENTS.md', isDir: false },
+  ];
+  const globalFiles = [
+    { name: 'browse.rs', path: '~/Code/rust/Bay/src/core/browse.rs', dir: '~/Code/rust/Bay/src/core', isDir: false, inTree: true, srcs: ['browse'] },
+    { name: 'browse.test.ts', path: '~/Code/rust/Bay/ui/test/browse.test.ts', dir: '~/Code/rust/Bay/ui/test', isDir: false, inTree: true, srcs: ['browse'] },
+    { name: 'browse-history.md', path: '~/Documents/browse-history.md', dir: '~/Documents', isDir: false, inTree: false, srcs: ['browse', 'bay'] },
+    { name: 'BrowseKit-2.4.zip', path: '~/Downloads/BrowseKit-2.4.zip', dir: '~/Downloads', isDir: false, inTree: false, srcs: ['browse', 'kit'] },
+    { name: 'browser.config.mjs', path: '~/Projects/site/browser.config.mjs', dir: '~/Projects/site', isDir: false, inTree: false, srcs: ['browse', 'browser'] },
+    { name: 'browse-cache', path: '~/Library/Caches/app/browse-cache', dir: '~/Library/Caches/app', isDir: true, inTree: false, srcs: ['browse', 'cache'] },
+    { name: 'browse_payload.avro', path: '~/data/events/browse_payload.avro', dir: '~/data/events', isDir: false, inTree: false, srcs: ['browse', 'payload'] },
+    { name: 'browse.md', path: '~/Notes/inbox/browse.md', dir: '~/Notes/inbox', isDir: false, inTree: false, srcs: ['browse', 'inbox'] },
+    { name: 'bay.log', path: '~/Library/Application Support/Bay/logs/bay.log', dir: '~/Library/Application Support/Bay/logs', isDir: false, inTree: false, srcs: ['bay', 'log'] },
+    { name: 'Bay-0.1.24.dmg', path: '~/Downloads/Bay-0.1.24.dmg', dir: '~/Downloads', isDir: false, inTree: false, srcs: ['bay', 'dmg'] },
+    { name: 'bay-config.json', path: '~/Projects/bay-tools/bay-config.json', dir: '~/Projects/bay-tools', isDir: false, inTree: false, srcs: ['bay', 'config'] },
+    { name: 'BayTests.swift', path: '~/Code/BayTests/BayTests.swift', dir: '~/Code/BayTests', isDir: false, inTree: false, srcs: ['bay', 'tests'] },
+  ];
+  const settings = [
+    { title: '主题', sub: '外观 › 外观', pinned: true },
+    { title: '隐藏文件', sub: '文件列表 › 文件列表', pinned: true },
+    { title: '搜索过滤规则', sub: '搜索 › 搜索', pinned: false },
+  ];
+  const commands = [
+    { label: '新建面板区', hint: '⌘T' },
+    { label: '切换主题', hint: '⌥⌘L' },
+  ];
+
+  const view = { query: '', sel: 0, rows: [], loading: false, freezeLoading: false, noResult: false };
+
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  function score(needle, text) {
+    if (!needle) return 0;
+    const hay = String(text).toLowerCase();
+    const idx = hay.indexOf(needle);
+    if (idx === 0) return 1200 - hay.length;
+    if (idx > 0) return 900 - idx * 2 - hay.length * 0.1;
+    let hi = 0, gaps = 0;
+    for (const ch of needle) {
+      const at = hay.indexOf(ch, hi);
+      if (at < 0) return NaN;
+      gaps += at - hi;
+      hi = at + 1;
+    }
+    return 500 - gaps * 2 - hay.length * 0.1;
+  }
+  const hit = (needle, text) => Number.isFinite(score(needle, text));
+
+  function mark(text, needle) {
+    const safe = esc(text);
+    if (!needle) return safe;
+    const hay = text.toLowerCase();
+    let out = '', at = 0, pos = hay.indexOf(needle);
+    while (pos >= 0) {
+      out += `${esc(text.slice(at, pos))}<mark>${esc(text.slice(pos, pos + needle.length))}</mark>`;
+      at = pos + needle.length;
+      pos = hay.indexOf(needle, at);
+    }
+    return out + esc(text.slice(at));
+  }
+
+  function whereActs() {
+    return '<span class="acts"><span class="act"><kbd>↵</kbd>当前面板</span><span class="act"><kbd>⌘↵</kbd>隔壁分栏</span><span class="act"><kbd>↵</kbd>新面板区</span></span>';
+  }
+  function dirRow(name, path, sub, meta, index) {
+    return `<div class="palit${view.sel === index ? ' on' : ''}" data-i="${index}" role="option" aria-selected="${view.sel === index}">${I.folder}<span class="nm">${mark(name, view.query)}</span><span class="sub">${esc(sub)}</span><span class="meta">${meta || ''}</span>${whereActs()}</div>`;
+  }
+  function fileRow(name, path, sub, meta, index) {
+    return `<div class="palit${view.sel === index ? ' on' : ''}" data-i="${index}" role="option" aria-selected="${view.sel === index}">${I.doc}<span class="nm">${mark(name, view.query)}</span><span class="sub">${esc(sub)}</span><span class="meta">${meta || ''}</span>${whereActs()}</div>`;
+  }
+
+  function rowsFor(query, includeGlobal = true) {
+    const needle = query.toLowerCase();
+    const out = [];
+
+    if (!needle) {
+      for (const item of visited.slice().sort((a, b) => b.hits - a.hits).slice(0, 4)) {
+        const name = item.path.split('/').pop();
+        out.push({ kind: 'dir', name, path: item.path, sub: item.path.slice(0, item.path.length - name.length), meta: `<span class="hits">${item.hits} 次</span>` });
+      }
+      const seen = new Set(out.map((row) => row.path));
+      for (const kid of kids.filter((k) => !seen.has(k.path)).slice(0, 5)) {
+        out.push({ kind: kid.isDir ? 'dir' : 'file', name: kid.name, path: kid.path, sub: '~/Code/rust/Bay', dir: '~/Code/rust/Bay', meta: '' });
+      }
+      return { rows: out, globalCount: 0 };
+    }
+
+    for (const item of visited.filter((v) => hit(needle, v.path)).sort((a, b) => score(needle, b.path) - score(needle, a.path))) {
+      const name = item.path.split('/').pop();
+      out.push({ kind: 'dir', name, path: item.path, sub: item.path.slice(0, item.path.length - name.length), meta: `<span class="hits">${item.hits} 次</span>` });
+    }
+    for (const kid of kids.filter((k) => hit(needle, k.name)).slice(0, 6)) {
+      out.push({ kind: kid.isDir ? 'dir' : 'file', name: kid.name, path: kid.path, sub: '~/Code/rust/Bay', dir: '~/Code/rust/Bay', meta: '' });
+    }
+
+    const seen = new Set(out.map((row) => row.path));
+    if (!includeGlobal) return { rows: out, globalCount: 0 };
+    const globals = globalFiles
+      .filter((f) => f.name.toLowerCase().includes(needle))
+      .filter((f) => !seen.has(f.path))
+      .sort((a, b) => Number(b.inTree) - Number(a.inTree) || score(needle, b.name) - score(needle, a.name) || a.path.split('/').length - b.path.split('/').length);
+    for (const f of globals.slice(0, 50)) {
+      out.push({ kind: f.isDir ? 'dir' : 'file', name: f.name, path: f.path, sub: f.dir, dir: f.dir, meta: '<span class="tag">全盘</span>' });
+    }
+    return { rows: out, globalCount: globals.length ? globals.length * 6 + 7 : 0 };
+  }
+
+  function render() {
+    const query = view.query.trim();
+    const needle = query.toLowerCase();
+    const result = query && !view.noResult ? rowsFor(query, !view.loading) : { rows: rowsFor(query, false).rows, globalCount: 0 };
+    view.rows = result.rows;
+
+    let html = '';
+    if (result.rows.length) {
+      html += `<div class="palgrp">路径与文件<span class="n">${result.rows.length}</span></div>`;
+      result.rows.forEach((row, index) => {
+        html += row.kind === 'dir'
+          ? dirRow(row.name, row.path, row.sub, row.meta, index)
+          : fileRow(row.name, row.path, row.sub, row.meta, index);
+      });
+    } else if (query && !view.loading) {
+      html += `<div class="palempty">全盘没有匹配「${esc(query)}」的文件或目录。<br>Spotlight 不索引点开头的隐藏项与未建索引的位置。</div>`;
+    }
+
+    if (query) {
+      if (view.loading) {
+        html += `<div class="paldeep loading">${I.search}<span>正在全盘搜索「${esc(query)}」…</span><span class="sp">改一个字即取消</span></div>`;
+      } else if (result.globalCount) {
+        html += `<div class="paldeep">${I.search}<span>全盘命中 ${result.globalCount} 项 · 0.18s</span><span class="sp">Spotlight 不索引隐藏项与未索引卷</span></div>`;
+        html += `<div class="paldeep" data-action="dir-only">${I.folder}<span>只搜当前目录「${esc(query)}」（含隐藏项）</span><kbd>↵</kbd></div>`;
+      } else {
+        html += `<div class="paldeep">${I.search}<span>全盘没有命中「${esc(query)}」</span><span class="sp">可能只有隐藏项或未索引文件</span></div>`;
+        html += `<div class="paldeep" data-action="dir-only">${I.folder}<span>只搜当前目录「${esc(query)}」（含隐藏项）</span><kbd>↵</kbd></div>`;
+      }
+    }
+
+    const settingRows = (query ? settings.filter((s) => hit(needle, s.title + s.sub)) : settings.filter((s) => s.pinned)).slice(0, 3);
+    const commandRows = commands.filter((c) => !needle || hit(needle, c.label));
+    if (settingRows.length) {
+      html += `<div class="palgrp">设置<span class="n">${settingRows.length}</span></div>`;
+      let index = view.rows.length;
+      for (const s of settingRows) {
+        html += `<div class="palit${view.sel === index ? ' on' : ''}" data-i="${index}">${I.gear}<span class="nm">${mark(s.title, needle)}</span><span class="sub">${esc(s.sub)}</span><span class="meta"></span>${whereActs()}</div>`;
+        index += 1;
+      }
+    }
+    if (commandRows.length) {
+      html += `<div class="palgrp">命令<span class="n">${commandRows.length}</span></div>`;
+      let index = view.rows.length + settingRows.length;
+      for (const c of commandRows) {
+        html += `<div class="palit${view.sel === index ? ' on' : ''}" data-i="${index}">${I.spark}<span class="nm">${mark(c.label, needle)}</span><span class="meta"><span class="hits">${esc(c.hint)}</span></span>${whereActs()}</div>`;
+        index += 1;
+      }
+    }
+
+    listEl.innerHTML = html;
+
+    const total = result.rows.length + settingRows.length + commandRows.length;
+    scopesEl.innerHTML = [
+      ['全部', total], ['路径与文件', result.rows.length], ['设置', settingRows.length], ['命令', commandRows.length],
+    ].map(([name, n], i) => `<button class="palscope${i === 0 ? ' on' : ''}" type="button" role="tab" aria-selected="${i === 0}">${name}<span class="n">${n}</span></button>`).join('') + '<span class="sp">⇧Tab 换类型</span>';
+
+    footEl.innerHTML =
+      '<span><b>↑↓</b>选择</span><span><b>Tab</b>补全</span><span><b>⇧Tab</b>换类型</span>' +
+      '<span><b>↵</b>打开</span><span><b>⌘↵</b>隔壁分栏</span><span><b>⇧↵</b>新面板区</span>' +
+      `<span class="sp">${total ? total + ' 项' : ''}</span>`;
+
+    view.rows = result.rows.concat(settingRows.map((s) => ({ kind: 'setting', name: s.title })), commandRows.map((c) => ({ kind: 'command', name: c.label })));
+  }
+
+  let globalTimer = 0;
+  function update(query, { freeze = false } = {}) {
+    view.query = query;
+    view.sel = 0;
+    view.noResult = query.trim().toLowerCase() === 'zzz';
+    view.freezeLoading = freeze;
+    window.clearTimeout(globalTimer);
+
+    if (!query.trim() || view.noResult) {
+      view.loading = false;
+      render();
+      return;
+    }
+    // 先画本地候选，全盘结果按真实节奏晚一拍到
+    view.loading = true;
+    render();
+    if (freeze) return;
+    globalTimer = window.setTimeout(() => {
+      view.loading = false;
+      render();
+    }, 320);
+  }
+
+  function toast(text) {
+    toastEl.textContent = text;
+    toastEl.classList.add('on');
+    window.clearTimeout(toast._t);
+    toast._t = window.setTimeout(() => toastEl.classList.remove('on'), 1600);
+  }
+
+  input.addEventListener('input', () => update(input.value));
+  input.addEventListener('keydown', (event) => {
+    if (!view.rows.length) return;
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault();
+      view.sel = (view.sel + (event.key === 'ArrowDown' ? 1 : -1) + view.rows.length) % view.rows.length;
+      render();
+    }
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      const row = view.rows[view.sel];
+      toast(`原型：${event.metaKey ? '隔壁分栏打开' : event.shiftKey ? '新面板区打开' : '定位'}「${row ? row.name : ''}」`);
+    }
+  });
+
+  listEl.addEventListener('mousedown', (event) => {
+    const item = event.target.closest('.palit');
+    if (item) {
+      event.preventDefault();
+      view.sel = Number(item.dataset.i);
+      render();
+      return;
+    }
+    const act = event.target.closest('[data-action="dir-only"]');
+    if (act) {
+      event.preventDefault();
+      toast('原型：走现有遍历通道，只搜当前目录（含隐藏项）');
+    }
+  });
+
+  document.getElementById('scenes').addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-scene]');
+    if (!button) return;
+    document.querySelectorAll('#scenes button').forEach((b) => b.classList.toggle('on', b === button));
+    const scene = button.dataset.scene;
+    if (scene === 'empty') { input.value = ''; input.focus(); update(''); }
+    if (scene === 'browse') { input.value = 'browse'; input.focus(); update('browse'); }
+    if (scene === 'bay') { input.value = 'bay'; input.focus(); update('bay'); }
+    if (scene === 'loading') { input.value = 'browse'; input.focus(); update('browse', { freeze: true }); }
+    if (scene === 'none') { input.value = 'zzz'; input.focus(); update('zzz'); }
+  });
+
+  document.getElementById('themes').addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-theme]');
+    if (!button) return;
+    document.querySelectorAll('#themes button').forEach((b) => b.classList.toggle('on', b === button));
+    document.documentElement.dataset.theme = button.dataset.theme;
+  });
+
+  // 首屏：输入 browse，模拟「本地先到、全盘后到」
+  input.value = 'browse';
+  update('browse');
+})();
+</script>
+</body>
+</html>

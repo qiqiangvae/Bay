@@ -6,7 +6,11 @@ import type { Page } from '../src/types';
 
 // state.ts 经 ipc 触达 @tauri-apps/api、经主题触达 window/document；在导入前垫好最小 DOM。
 const dataset: Record<string, string> = {};
-const toggleAttribute = vi.fn();
+const attrs = new Set<string>();
+const toggleAttribute = vi.fn((name: string, on?: boolean) => {
+  if (on) attrs.add(name);
+  else attrs.delete(name);
+});
 vi.stubGlobal('window', {
   matchMedia: () => ({ matches: false, addEventListener() {} }),
   setTimeout: () => 0,
@@ -14,7 +18,10 @@ vi.stubGlobal('window', {
   // 主题会换窗口材质（@tauri-apps/api 的 setEffects），给它一个最小的宿主
   __TAURI_INTERNALS__: { metadata: { currentWindow: { label: 'main' } }, invoke: async () => undefined },
 });
-vi.stubGlobal('document', { documentElement: { dataset, toggleAttribute }, querySelectorAll: () => [] });
+vi.stubGlobal('document', {
+  documentElement: { dataset, toggleAttribute, hasAttribute: (name: string) => attrs.has(name) },
+  querySelectorAll: () => [],
+});
 
 let state: typeof import('../src/state');
 
@@ -409,6 +416,22 @@ describe('state.json', () => {
     expect((state.serializeState() as Record<string, unknown>).searchIgnore).toBe('*.log\nBUILD/');
   });
 
+  it('始终显示的隐藏项名单跟着 state.json 存回', () => {
+    const base = {
+      version: 1,
+      workspaces: [
+        { id: 'ws_always', name: '隐藏项', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ type: 'pane', page: 'p1' }], pages: [pages[0]] },
+      ],
+    };
+    // 老文件没有这个字段：空串＝没有例外。
+    expect(restore(base)).toBe(true);
+    expect(state.store.alwaysShowHidden).toBe('');
+    // 有名单就用名单：换行统一成 \n，原样写回。
+    expect(restore({ ...base, alwaysShowHidden: '.env*\r\n.SSH' })).toBe(true);
+    expect(state.store.alwaysShowHidden).toBe('.env*\n.SSH');
+    expect((state.serializeState() as Record<string, unknown>).alwaysShowHidden).toBe('.env*\n.SSH');
+  });
+
   it('reads the icon palette, falling back to the default', () => {
     const base = {
       version: 1,
@@ -793,5 +816,31 @@ describe('演示字号', () => {
     // 记忆文件自己读回：相对路径与坏条目丢掉，重复路径去重。
     state.restoreVisited({ version: 1, visited: [{ path: 'relative', hits: 9, at: 2 }, { path: '/Users/test/A', hits: 3, at: 2 }, { path: '/Users/test/A', hits: 1, at: 1 }] });
     expect(state.store.visited).toEqual([{ path: '/Users/test/A', hits: 3, at: 2 }]);
+  });
+});
+
+describe('工具栏偏好', () => {
+  it('差量随偏好写回；读回时丢未知 id，跨页项整份丢掉', () => {
+    const ok = state.restorePrefs({
+      version: 1,
+      toolbar: {
+        dir: {
+          groups: ['view', 'file'],
+          order: { view: ['inspector', 'refresh'], file: ['copyPath', 'ghost'] },
+          hidden: ['refresh', 'ghost'],
+        },
+        editor: { hidden: ['newFolder'] },
+      },
+    });
+    expect(ok).toBe(true);
+    expect(state.store.toolbar.dir?.groups).toEqual(['view', 'file']);
+    expect(state.store.toolbar.dir?.order?.view).toEqual(['inspector', 'refresh']);
+    expect(state.store.toolbar.dir?.order?.file).toEqual(['copyPath']);
+    expect(state.store.toolbar.dir?.hidden).toEqual(['refresh']);
+    // 编辑页没有 newFolder：整份差量丢掉。
+    expect(state.store.toolbar.editor).toBeUndefined();
+    const prefs = state.serializeState() as Record<string, unknown>;
+    expect(prefs.toolbar).toEqual(state.store.toolbar);
+    state.store.toolbar = {};
   });
 });

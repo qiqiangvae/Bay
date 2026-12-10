@@ -350,6 +350,7 @@ export function tabMenu(c: MenuContext): MenuNode[] {
   return groups(
     [item('openTab', c)],
     [
+      // 未固定的目录 / 编辑页标签：在这里钉住。已固定的行由动作自身的可用条件挡掉。
       item('pinPage', c),
       item('renamePin', c),
       // 固定标签漂到别处后，把当前路径另存成一枚固定标签；这枚自己的固定路径不动。

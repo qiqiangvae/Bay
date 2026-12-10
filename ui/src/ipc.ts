@@ -10,12 +10,17 @@ import type {
   ExternalApp,
   ExternalAppList,
   FsError,
+  HostsStatus,
+  HostsStore,
   OpConflict,
   OpDone,
   OpenTarget,
   OpProgress,
   OpRequest,
   PlaceInfo,
+  ShellDiag,
+  ShellRevision,
+  ShellScan,
   TextFile,
   UpdateEnd,
   UpdateProgress,
@@ -23,6 +28,7 @@ import type {
 } from './types';
 
 export type DirChunk = { requestId: string; entries: Entry[] };
+export type ShellOutcome = { scan: ShellScan; history: ShellRevision[]; probeMs: number };
 export type DirEnd = { requestId: string; total: number; error?: FsError };
 export type SearchChunk = { requestId: string; entries: Entry[] };
 export type SearchEnd = {
@@ -30,6 +36,15 @@ export type SearchEnd = {
   total: number;
   skipped: string[];
   skippedCount: number;
+  error?: FsError;
+};
+/** 快捷搜索的全盘结果：一次查询一份，`truncated` 说明读到了扫描上限。 */
+export type SpotlightEnd = {
+  requestId: string;
+  entries: Entry[];
+  total: number;
+  truncated: boolean;
+  elapsedMs: number;
   error?: FsError;
 };
 export type FsChanged = { dirs: string[] };
@@ -73,6 +88,16 @@ export type AgentUpdate = {
   text: string;
   stopReason: string;
   tool?: AgentTool;
+};
+/** Agent 自己上报的任务进度（MCP 工具 bay_progress）：粒度由 agent 定。 */
+export type AgentTaskEvent = {
+  requestId: string;
+  taskId: string;
+  title: string;
+  detail?: string;
+  done: number;
+  total: number;
+  state: 'running' | 'done';
 };
 /** agent 通过 Bay 自己的 MCP 工具交上来的一份成品：一次调用一份。 */
 /** 一批译文（MCP 工具 bay_translation）：同一轮的多次调用合成一份。 */
@@ -165,8 +190,8 @@ export const ipc = {
   folderHandler: () => invoke<{ bundle: string; isBay: boolean }>('folder_handler'),
   /** 外部打开请求：Finder「打开方式」/ 拖到图标 / 命令行送来的路径；取一次就清空。 */
   openPaths: () => invoke<string[]>('take_open_paths'),
-  listDir: (path: string, showHidden: boolean, requestId: string) =>
-    invoke<void>('list_dir', { path, showHidden, requestId }),
+  listDir: (path: string, showHidden: boolean, alwaysShow: string, requestId: string) =>
+    invoke<void>('list_dir', { path, showHidden, alwaysShow, requestId }),
   cancelListing: (requestId: string) => invoke<void>('cancel', { requestId }),
   /** 应用内更新：下到「下载」并核 sha256，收尾走 `update:end`；取消复用 cancelListing。 */
   updateDownload: (args: { url: string; name: string; sha256: string; total: number; requestId: string }) =>
@@ -181,8 +206,17 @@ export const ipc = {
   systemLanguage: () => invoke<string>('system_language'),
   /** 界面语言换到 Rust：后端文案与原生菜单跟着换。 */
   setUiLanguage: (lang: string) => invoke<void>('set_ui_language', { lang }),
-  search: (path: string, query: string, showHidden: boolean, rules: string, requestId: string) =>
-    invoke<void>('search', { path, query, showHidden, rules, requestId }),
+  search: (path: string, query: string, showHidden: boolean, alwaysShow: string, rules: string, requestId: string) =>
+    invoke<void>('search', { path, query, showHidden, alwaysShow, rules, requestId }),
+  /** 快捷搜索：Spotlight 全盘按文件名找；结果走 `spotlight:end`，取消复用 cancelListing。 */
+  spotlight: (
+    query: string,
+    currentDir: string | null,
+    showHidden: boolean,
+    alwaysShow: string,
+    rules: string,
+    requestId: string,
+  ) => invoke<void>('spotlight_search', { query, currentDir, showHidden, alwaysShow, rules, requestId }),
   watch: (path: string) => invoke<void>('watch', { path }),
   unwatch: (path: string) => invoke<void>('unwatch', { path }),
   fsOp: (op: OpRequest) => invoke<{ opId: string }>('fs_op', { op }),
@@ -262,6 +296,8 @@ export const ipc = {
     invoke<string>('save_pasted_image', { path, data, ext }),
   /** 编辑页插图：系统文件面板挑一张图（取消回 null）。路径由前端按文档目录算相对 / 绝对。 */
   pickImage: () => invoke<string | null>('pick_image'),
+  /** 便签存为文件：系统目录面板挑一个文件夹（取消回 null）；start 是面板的起始位置。 */
+  pickDirectory: (start?: string) => invoke<string | null>('pick_directory', { start: start ?? null }),
   /** 崩溃草稿：正文防抖写一份到应用支持目录，重启后还有得救。 */
   draftWrite: (path: string, text: string) => invoke<void>('draft_write', { path, text }),
   /** 打开文件时问一次有没有草稿；没有 / 读不出来回 null。 */
@@ -272,6 +308,29 @@ export const ipc = {
   scratchRead: () => invoke<{ text: string; type: string; limit: number } | null>('scratch_read'),
   /** 便签：自动保存正文与类型（超过 2 MiB 由 Rust 拒绝）。 */
   scratchWrite: (text: string, kind: string) => invoke<void>('scratch_write', { text, kind }),
+  /** Hosts 工具箱：分组定义（没有 / 读坏回 null，由前端装默认分组）。 */
+  hostsRead: () => invoke<HostsStore | null>('hosts_read'),
+  /** Hosts 工具箱：保存分组定义与上一次应用的块（Rust 原子写 hosts.json）。 */
+  hostsWrite: (store: HostsStore) => invoke<void>('hosts_write', { store }),
+  /** 读 /etc/hosts：管理块内部、块外内容与 mtime。只读。 */
+  hostsStatus: () => invoke<HostsStatus>('hosts_status'),
+  /** 应用启用分组：一次系统授权，块外原样保留；`flushDns` 决定是否顺手刷 DNS。 */
+  hostsApply: (groups: { name: string; content: string }[], flushDns: boolean) =>
+    invoke<{ block: string; mtimeMs: number }>('hosts_apply', { groups, flushDns }),
+  /** Shell 工具箱：扫描三个 shell 的启动文件全文。只读。 */
+  shellScan: () => invoke<ShellScan>('shell_scan'),
+  /** Shell 工具箱：保存一份文件的整份文本（Rust 内完成快照、语法检查、原子写与健康探针）。 */
+  shellApply: (args: { shell: string; file: string; expectedHash: string; text: string }) =>
+    invoke<ShellOutcome>('shell_apply', args),
+  /** Shell 工具箱：诊断（启动耗时 / PATH / 语法 / 明文密钥）。会真的起一次用户 shell。 */
+  shellDiag: (shell: string) => invoke<ShellDiag>('shell_diag', { shell }),
+  /** Shell 工具箱：某个 shell 的版本时间线。 */
+  shellHistory: (shell: string) => invoke<ShellRevision[]>('shell_history', { shell }),
+  /** Shell 工具箱：固定 / 取消固定基线。 */
+  shellHistoryPin: (id: string, pinned: boolean) => invoke<void>('shell_history_pin', { id, pinned }),
+  /** Shell 工具箱：恢复历史版本，恢复单位是整份文件。 */
+  shellRestore: (args: { shell: string; revisionId: string; expectedHash: string }) =>
+    invoke<ShellOutcome>('shell_restore', args),
   saveState: (state: unknown) => invoke<void>('save_state', { state }),
   loadState: () => invoke<unknown | null>('load_state'),
   /** 布局单独一份：每次导航都会变，跟设置在同一个文件里会互相拖累。 */
@@ -371,6 +430,8 @@ export const events = {
     listen<SearchChunk>('search:chunk', (e) => cb(e.payload)),
   searchEnd: (cb: (payload: SearchEnd) => void): Promise<UnlistenFn> =>
     listen<SearchEnd>('search:end', (e) => cb(e.payload)),
+  spotlightEnd: (cb: (payload: SpotlightEnd) => void): Promise<UnlistenFn> =>
+    listen<SpotlightEnd>('spotlight:end', (e) => cb(e.payload)),
   fsChanged: (cb: (payload: FsChanged) => void): Promise<UnlistenFn> =>
     listen<FsChanged>('fs:changed', (e) => cb(e.payload)),
   /** 应用内更新：下载进度与下载/安装的收尾。 */
@@ -402,6 +463,9 @@ export const events = {
     listen<AgentStatusEvent>('agent:status', (e) => cb(e.payload)),
   agentUpdate: (cb: (payload: AgentUpdate) => void): Promise<UnlistenFn> =>
     listen<AgentUpdate>('agent:update', (e) => cb(e.payload)),
+  /** Agent 通过 bay_progress 上报的任务进度。 */
+  agentTask: (cb: (payload: AgentTaskEvent) => void): Promise<UnlistenFn> =>
+    listen<AgentTaskEvent>('agent:task', (e) => cb(e.payload)),
   /** 会话接回来了 / 只能新开：界面据此摆恢复提示。 */
   agentHistory: (cb: (payload: AgentHistoryEvent) => void): Promise<UnlistenFn> =>
     listen<AgentHistoryEvent>('agent:history', (e) => cb(e.payload)),

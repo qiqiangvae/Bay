@@ -6,9 +6,9 @@
 //!    转给 GUI，再把结果回给 agent。它不开窗口、不读设置、不落盘。
 //! 2. **GUI 侧的监听**：收一行 JSON、校验参数、把译文/定位请求 emit 给前端。
 //!
-//! 三个工具，按**能力**分：`bay_translation` 交译文（翻译这条链路的呈现面），
-//! `bay_point` / `bay_open` 做定位（与能力无关，任何 agent 工作都用得上）。
-//! 没有关闭、改选中、写文件、读布局、报进度的工具。
+//! 四个工具，按**能力**分：`bay_translation` 交译文（翻译这条链路的呈现面），
+//! `bay_point` / `bay_open` 做定位（与能力无关，任何 agent 工作都用得上），
+//! `bay_progress` 报任务进度（粒度由 agent 定）。没有关闭、改选中、写文件的工具。
 
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -30,6 +30,10 @@ const MAX_BLOCK_BYTES: usize = 32 * 1024;
 const MAX_TOTAL_BYTES: usize = 4 * 1024 * 1024;
 const MAX_PATHS: usize = 50;
 const MAX_NOTE_CHARS: usize = 40;
+/// 状态栏空间有限：任务名与副文案都截断，别让一条进度把槽位撑爆。
+const MAX_TASK_TITLE: usize = 80;
+const MAX_TASK_DETAIL: usize = 200;
+const MAX_TASK_ID: usize = 80;
 const SOCKET_TIMEOUT: Duration = Duration::from_secs(30);
 /// 定位类调用要等界面回话（hit / placed 只有界面知道）。
 const REPLY_TIMEOUT: Duration = Duration::from_secs(5);
@@ -304,6 +308,7 @@ fn reply_text(tool: &str, reply: &Value) -> String {
             },
             None => "已交给 Bay".to_string(),
         },
+        "bay_progress" => "已更新状态栏进度".to_string(),
         _ => "已交给 Bay".to_string(),
     }
 }
@@ -375,6 +380,23 @@ fn tools_json() -> Value {
                     "required": ["target"]
                 },
                 "annotations": { "title": "打开面板", "readOnlyHint": true, "destructiveHint": false, "openWorldHint": false }
+            },
+            {
+                "name": "bay_progress",
+                "description": "在 Bay 的状态栏登记一个进行中的任务，或更新 / 结束它。粒度由你自己定：同一个 id 连着报就是一条；不给 id 就是这一轮一条。用户切到别的页面时，状态栏是唯一还能看见你在干活的地方。",
+                "inputSchema": {
+                    "type": "object",
+                    "properties": {
+                        "id": { "type": "string", "description": "任务标识；同一任务后续调用复用它，缺省用这一轮（即一轮一条）" },
+                        "title": { "type": "string", "description": "任务名，一句话" },
+                        "detail": { "type": "string", "description": "副文案：当前步骤、路径或计数" },
+                        "done": { "type": "number", "minimum": 0, "description": "已完成量" },
+                        "total": { "type": "number", "minimum": 0, "description": "总量；不给或 0 就画不定式条" },
+                        "state": { "type": "string", "enum": ["running", "done"], "description": "默认 running；done 把它从状态栏移除" }
+                    },
+                    "required": ["title"]
+                },
+                "annotations": { "title": "上报任务进度", "readOnlyHint": true, "destructiveHint": false, "openWorldHint": false }
             }
         ]
     })
@@ -522,6 +544,24 @@ fn dispatch(app: &tauri::AppHandle, call: BridgeCall) -> Value {
             ),
             Err(message) => json!({ "ok": false, "error": message }),
         },
+        "bay_progress" => match parse_progress(&call.args) {
+            Ok(progress) => {
+                // 没给 id 就是这一轮一条：同一轮的后续调用原地更新。
+                let task_id = progress.id.unwrap_or_else(|| request_id.clone());
+                let event = TaskEvent {
+                    request_id,
+                    task_id,
+                    title: progress.title,
+                    detail: progress.detail,
+                    done: progress.done,
+                    total: progress.total,
+                    state: progress.state,
+                };
+                let _ = app.emit_to(WINDOW, "agent:task", event);
+                json!({ "ok": true })
+            }
+            Err(message) => json!({ "ok": false, "error": message }),
+        },
         other => json!({ "ok": false, "error": format!("没有这个工具：{other}") }),
     }
 }
@@ -585,12 +625,73 @@ pub struct TranslationEvent {
     pub blocks: Vec<BlockPayload>,
 }
 
+/// 一条任务进度：`bay_progress` 的入参。粒度归 agent——同一个 id 连着报就是一条，
+/// 缺省 id 就是「一轮一条」。
+#[derive(Debug, Clone)]
+pub struct ProgressArgs {
+    pub id: Option<String>,
+    pub title: String,
+    pub detail: Option<String>,
+    pub done: f64,
+    pub total: f64,
+    /// "running" | "done"
+    pub state: String,
+}
+
+/// 交给界面的进度事件。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TaskEvent {
+    pub request_id: String,
+    pub task_id: String,
+    pub title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    pub done: f64,
+    pub total: f64,
+    pub state: String,
+}
+
 fn text_of(value: &Value, field: &str) -> Option<String> {
     value
         .get(field)
         .and_then(|item| item.as_str())
         .map(|text| text.trim().to_string())
         .filter(|text| !text.is_empty())
+}
+
+/// `bay_progress` 的参数校验。进度只是展示，坏数字直接拒绝，别画出一根倒着走的条。
+pub fn parse_progress(args: &Value) -> Result<ProgressArgs, String> {
+    let title = text_of(args, "title").ok_or("title 不能为空")?;
+    if title.chars().count() > MAX_TASK_TITLE {
+        return Err(format!("title 太长（上限 {MAX_TASK_TITLE} 字）"));
+    }
+    let id = text_of(args, "id").map(|id| id.chars().take(MAX_TASK_ID).collect());
+    let detail = text_of(args, "detail").map(|text| text.chars().take(MAX_TASK_DETAIL).collect());
+    let mut done = args.get("done").and_then(Value::as_f64).unwrap_or(0.0);
+    let total = args.get("total").and_then(Value::as_f64).unwrap_or(0.0);
+    if !done.is_finite() || done < 0.0 {
+        return Err("done 不能是负数".to_string());
+    }
+    if !total.is_finite() || total < 0.0 {
+        return Err("total 不能是负数".to_string());
+    }
+    if total > 0.0 && done > total {
+        done = total;
+    }
+    let state = match args.get("state").and_then(Value::as_str) {
+        Some("done") => "done",
+        Some("running") | None => "running",
+        Some(other) => return Err(format!("state 只有 running / done：{other}")),
+    };
+    Ok(ProgressArgs {
+        id,
+        title,
+        detail,
+        done,
+        total,
+        state: state.to_string(),
+    })
 }
 
 /// `bay_translation` 的参数校验。越界直接拒绝并说清原因，别让坏数据进面板。
@@ -701,7 +802,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn tool_list_declares_three_tools_read_only() {
+    fn tool_list_declares_four_tools_read_only() {
         let list = tools_json();
         let tools = list
             .get("tools")
@@ -713,8 +814,8 @@ mod tests {
             .collect();
         assert_eq!(
             names,
-            vec!["bay_translation", "bay_point", "bay_open"],
-            "工具按能力分：翻译一个，定位两个"
+            vec!["bay_translation", "bay_point", "bay_open", "bay_progress"],
+            "工具按能力分：翻译一个，定位两个，进度一个"
         );
         for tool in tools {
             let read_only = tool
@@ -723,6 +824,37 @@ mod tests {
                 .and_then(|flag| flag.as_bool());
             assert_eq!(read_only, Some(true), "自称只读才配得上不弹授权");
         }
+    }
+
+    #[test]
+    fn progress_arguments_are_clamped_and_state_checked() {
+        let progress = parse_progress(&json!({
+            "id": "scan",
+            "title": " 扫描仓库 ",
+            "detail": " 已读 120 个文件 ",
+            "done": 130,
+            "total": 120
+        }))
+        .unwrap();
+        assert_eq!(progress.id.as_deref(), Some("scan"));
+        assert_eq!(progress.title, "扫描仓库");
+        assert_eq!(progress.detail.as_deref(), Some("已读 120 个文件"));
+        assert_eq!(progress.done, 120.0, "done 不该超过 total");
+        assert_eq!(progress.total, 120.0);
+        assert_eq!(progress.state, "running");
+
+        // 没给 id / state：一轮一条、默认进行中。
+        let plain = parse_progress(&json!({ "title": "整理" })).unwrap();
+        assert_eq!(plain.id, None);
+        assert_eq!(plain.state, "running");
+
+        let finished = parse_progress(&json!({ "title": "整理", "state": "done" })).unwrap();
+        assert_eq!(finished.state, "done");
+
+        assert!(parse_progress(&json!({ "title": "  " })).is_err());
+        assert!(parse_progress(&json!({ "title": "x", "done": -1 })).is_err());
+        assert!(parse_progress(&json!({ "title": "x", "total": -1 })).is_err());
+        assert!(parse_progress(&json!({ "title": "x", "state": "paused" })).is_err());
     }
 
     #[test]
@@ -902,7 +1034,7 @@ mod tests {
             line: r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#.into(),
         };
         let reply: Value = serde_json::from_str(&answer(&list, "tok").unwrap()).unwrap();
-        assert!(reply["result"]["tools"].as_array().unwrap().len() == 3);
+        assert!(reply["result"]["tools"].as_array().unwrap().len() == 4);
 
         // 通知没有 id：不回话，否则会打断客户端。
         let note = Rpc {

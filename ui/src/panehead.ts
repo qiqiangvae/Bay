@@ -72,6 +72,8 @@ function shortName(page: Page): string {
   if (page.kind === 'scratch') return t('便签');
   if (page.kind === 'agent') return 'Agent';
   if (page.kind === 'translation') return t('译文');
+  if (page.kind === 'hosts') return 'Hosts';
+  if (page.kind === 'shell') return 'Shell';
   return t('设置');
 }
 

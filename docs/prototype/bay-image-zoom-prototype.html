@@ -1,0 +1,736 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 实时 / 预览 / 演示模式下图片放大（PROTOTYPE）</title>
+<!--
+  原型目的：Markdown 的「实时」态、「预览」态与「演示」态里，正文图片可以点开一层放大浮层。
+
+  三个态的手势统一：都只认 ⌘ 点击放大（⌃ 点击同样有效），普通单击不放大。
+    · 实时：普通单击仍是「把光标放到这一行、露出源码」；
+    · 预览、演示：普通单击没有别的语义，留给它也不放大了，保证三态一致。
+  编辑态是源码，图片本来就没渲染，不涉及。
+
+  浮层行为：
+    · 打开时按窗口大小「适合窗口」，不放大到超过原始像素；
+    · 滚轮 / 触控板捏合缩放（以指针为中心），拖动平移，双击在「适合窗口」与「100%」之间切；
+    · 底部工具条：缩小 / 百分比（点回 100%）/ 放大 / 适合窗口 / 关闭；Esc 或点浮层空白处关闭；
+    · 演示中浮层打开后，⌘+ / ⌘− 先归图片，Esc 先关浮层、再按一次才退演示。
+
+  外壳与正文样式照 ui/src/style.css 的编辑页抄，图片是内联生成的示意 SVG，不引外部文件。
+  底部「落到代码」写明要改哪几处。
+-->
+<style>
+*{box-sizing:border-box}
+html,body{height:100%}
+body{
+  margin:0;padding:22px 24px 40px;overflow:auto;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  color:#1d1d1f;background:
+    radial-gradient(1100px 700px at 8% 4%,#2d3a44 0%,transparent 60%),
+    radial-gradient(900px 620px at 94% 96%,#3d2f2a 0%,transparent 62%),
+    linear-gradient(155deg,#12161d,#20262f 55%,#171a20);
+  -webkit-font-smoothing:antialiased;
+}
+:root{
+  --bg:#f7f7f8; --list:#fff; --bg-head:#eeeeef; --chip:rgba(0,0,0,.05);
+  --text:#1d1d1f; --dim:#6e6e73; --faint:#9a9aa0; --line:rgba(0,0,0,.1);
+  --line-soft:rgba(0,0,0,.055); --hover:rgba(0,0,0,.045);
+  --accent:#1f8f81; --accent-soft:rgba(31,143,129,.14); --accent-sel:#17786c;
+  --code-bg:rgba(0,0,0,.055); --shadow:0 34px 80px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.42);
+  --ease:cubic-bezier(.32,.72,0,1);
+}
+:root[data-theme=dark]{
+  --bg:#242426; --list:#1f1f21; --bg-head:#2c2c2e; --chip:rgba(255,255,255,.07);
+  --text:#e9e9ec; --dim:#a0a0a7; --faint:#77777f; --line:rgba(255,255,255,.12);
+  --line-soft:rgba(255,255,255,.06); --hover:rgba(255,255,255,.07);
+  --accent:#3fb6a8; --accent-soft:rgba(63,182,168,.16); --accent-sel:#2a9a8d;
+  --code-bg:rgba(255,255,255,.075); --shadow:0 34px 80px rgba(0,0,0,.66),0 0 0 .5px rgba(255,255,255,.13);
+}
+.g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.35;stroke-linecap:round;stroke-linejoin:round;display:block}
+
+/* ── 原型自己的外壳 ── */
+.top,.proto{width:min(100%,1120px);margin:0 auto}
+.top{display:flex;align-items:flex-start;gap:10px;color:#fff;flex-wrap:wrap}
+.top h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.2px}
+.top p{margin:5px 0 0;font-size:12px;line-height:1.75;color:rgba(255,255,255,.62);max-width:980px}
+.top code{font:11.5px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;background:rgba(255,255,255,.12);padding:1px 4px;border-radius:4px}
+.badge{height:20px;padding:0 7px;border-radius:5px;background:rgba(255,255,255,.14);color:#fff;font-size:10.5px;font-weight:600;letter-spacing:.6px;display:inline-flex;align-items:center;flex:none;margin-top:2px}
+.proto{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:18px auto 12px}
+.protoseg{display:flex;gap:1px;background:rgba(255,255,255,.12);border-radius:7px;padding:1px}
+.protoseg button{height:26px;padding:0 11px;border:0;border-radius:6px;background:transparent;color:#cdd3db;font:inherit;font-size:11.5px;cursor:pointer;white-space:nowrap}
+.protoseg button:hover{color:#fff}
+.protoseg button.on{background:rgba(255,255,255,.94);color:#1d1d1f;font-weight:600}
+.pbtn{height:26px;padding:0 10px;border:.5px solid rgba(255,255,255,.22);border-radius:7px;background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:11.5px;cursor:pointer}
+.pbtn:hover{background:rgba(255,255,255,.16)}
+.spacer{flex:1}
+
+/* ── 窗口外壳（抄 .win / .sidebar / .wtoolbar / .panes / .pane） ── */
+.win{
+  width:min(100%,1120px);margin:0 auto;height:min(76vh,690px);display:flex;overflow:hidden;
+  border-radius:12px;background:var(--bg);box-shadow:var(--shadow);transition:background .2s;
+}
+.win[hidden]{display:none}
+.sidebar{width:184px;flex:none;display:flex;flex-direction:column;gap:2px;padding:12px 9px;background:var(--bg-head);border-right:.5px solid var(--line);font-size:12px;color:var(--dim)}
+.sidebar .ws{display:flex;align-items:center;gap:7px;height:28px;padding:0 7px;border-radius:6px;font-weight:500;color:var(--text)}
+.sidebar .ws.on{background:var(--hover)}
+.sidebar .tag{display:flex;align-items:center;gap:7px;height:26px;padding:0 7px;border-radius:6px;margin-left:8px}
+.sidebar .tag.on{background:var(--accent-soft);color:var(--text)}
+.sidebar .sp{flex:1}
+.sidebar .tools{display:flex;gap:5px;padding:7px 5px 0;border-top:.5px solid var(--line)}
+.sidebar .tools span{width:24px;height:24px;display:grid;place-items:center;border-radius:6px;background:var(--chip);color:var(--dim)}
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.wtoolbar{height:40px;flex:none;display:flex;align-items:center;gap:6px;padding:0 10px;border-bottom:.5px solid var(--line);background:var(--list)}
+.wtoolbar .tb{width:26px;height:26px;display:grid;place-items:center;border-radius:6px;color:var(--dim)}
+.wtoolbar .tb:hover{background:var(--hover)}
+.wtoolbar .seg{display:flex;gap:1px;padding:1px;border-radius:7px;background:var(--chip);margin-left:4px}
+.wtoolbar .seg button{height:22px;padding:0 9px;border:0;border-radius:6px;background:transparent;color:var(--dim);font:inherit;font-size:11.5px;cursor:pointer}
+.wtoolbar .seg button.on{background:var(--list);color:var(--text);font-weight:600;box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.wtoolbar .sp{flex:1}
+.wtoolbar .fm{color:var(--dim);font-size:11.5px}
+.panes{flex:1;min-height:0;display:flex;padding:8px}
+.pane{flex:1;min-width:0;display:flex;flex-direction:column;border-radius:8px;background:var(--list);border:.5px solid var(--line);overflow:hidden}
+.pathbar{height:34px;flex:none;display:flex;align-items:center;gap:7px;padding:0 12px;border-bottom:.5px solid var(--line);font-size:12px;color:var(--dim)}
+.pathbar b{font-weight:500;color:var(--text)}
+.pathbar .fm{margin-left:auto;font-size:11px}
+.ed-host{flex:1;min-height:0;overflow:auto;padding:26px 40px 60px;font-size:14px;line-height:1.75;color:var(--text)}
+.doc{max-width:700px;margin:0 auto}
+.doc h1{font-size:1.75em;line-height:1.3;margin:0 0 .7em;letter-spacing:-.3px;font-weight:650}
+.doc h2{font-size:1.3em;margin:1.6em 0 .5em;font-weight:650}
+.doc p{margin:0 0 .9em}
+.doc blockquote{margin:0 0 1em;padding:2px 0 2px 12px;border-left:2.5px solid var(--accent-soft);color:var(--dim)}
+.doc code{font-family:ui-monospace,SFMono-Regular,"SF Mono",Menlo,monospace;font-size:.86em;background:var(--code-bg);padding:1px 5px;border-radius:4px}
+.doc table{width:100%;border-collapse:collapse;margin:0 0 1.1em;font-size:.92em}
+.doc th,.doc td{padding:6px 10px;text-align:left;border-bottom:.5px solid var(--line)}
+.doc th{background:var(--chip);font-weight:600;font-size:.86em}
+.doc .cap{font-size:.82em;color:var(--faint);text-align:center;margin:-.4em 0 1.4em}
+
+/* 三个模式统一：⌘ / ⌃ 点击才放大，所以不换放大镜光标，靠 hover 文案提示。 */
+.docimg{
+  display:block;max-width:100%;max-height:380px;border-radius:8px;border:.5px solid var(--line);
+  transition:filter .16s, box-shadow .16s;
+}
+.docimg:hover{filter:brightness(1.03);box-shadow:0 6px 22px rgba(0,0,0,.14)}
+.win[data-docmode="live"] .docimg{cursor:text}
+.win[data-docmode="live"] .docimg:hover{filter:none;box-shadow:none}
+/* 实时态单击图片：源码那一行露出来，图留在下面——与 mddeco 里图片那一条的行为一致。 */
+.src-line{
+  display:flex;align-items:center;gap:6px;margin:2px 0 4px;padding:2px 8px;border-radius:5px;
+  background:var(--code-bg);font:12px/1.8 ui-monospace,SFMono-Regular,"SF Mono",Menlo,monospace;
+  color:var(--dim);white-space:pre-wrap;word-break:break-all;
+}
+.src-line::after{content:'';width:1.5px;height:14px;background:var(--accent);animation:caret 1.1s steps(2) infinite;margin-left:-4px}
+@keyframes caret{50%{opacity:0}}
+.imgwrap .hint b{font-weight:500}
+.imgwrap{position:relative;display:block;width:fit-content;max-width:100%;margin:0 0 1em}
+.imgwrap .hint{
+  position:absolute;right:8px;bottom:8px;display:flex;align-items:center;gap:4px;
+  height:22px;padding:0 8px;border-radius:6px;background:rgba(20,22,26,.68);color:#fff;
+  font-size:11px;letter-spacing:.2px;opacity:0;transform:translateY(3px);
+  transition:opacity .16s,transform .16s;pointer-events:none;backdrop-filter:blur(8px);
+}
+.imgwrap:hover .hint{opacity:1;transform:none}
+.imgwrap .hint .g{width:12px;height:12px}
+
+/* ── 演示窗口 ── */
+.demo-win{
+  width:min(100%,1120px);margin:0 auto;height:min(76vh,690px);border-radius:12px;overflow:hidden;
+  box-shadow:var(--shadow);position:relative;display:flex;flex-direction:column;background:#fff;color:#1d1d1f;
+}
+:root[data-theme=dark] .demo-win{background:#1f1f21;color:#e9e9ec}
+.demo-win[hidden]{display:none}
+.demo-scroll{flex:1;min-height:0;overflow:auto;cursor:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='30' height='30' viewBox='0 0 30 30'%3E%3Cg transform='translate(3 3) rotate(45)'%3E%3Cpath d='M0 0 L6.4 -2.7 L6.4 2.7 Z' fill='%231d1d1f' stroke='%23fff' stroke-width='1.2'/%3E%3Crect x='5.5' y='-3.1' width='14.8' height='6.2' rx='1.9' fill='%231d1d1f' stroke='%23fff' stroke-width='1.2'/%3E%3C/g%3E%3C/svg%3E") 3 3, default;user-select:none}
+.demo-doc{max-width:860px;margin:0 auto;padding:7vh 48px 40vh;font-size:21px;line-height:1.78;letter-spacing:.1px}
+.demo-doc h1{font-size:2.05em;line-height:1.28;font-weight:650;letter-spacing:-.5px;margin:0 0 .55em}
+.demo-doc h2{font-size:1.55em;line-height:1.36;font-weight:650;margin:1.4em 0 .45em}
+.demo-doc p{margin:0 0 .85em}
+.demo-doc blockquote{margin:0 0 .9em;padding:1px 0 1px 16px;border-left:3px solid rgba(31,143,129,.35);color:#6e6e73}
+:root[data-theme=dark] .demo-doc blockquote{color:#a0a0a7}
+.demo-doc blockquote p{margin:0}
+.demo-doc code{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.84em;background:rgba(0,0,0,.05);padding:2px 6px;border-radius:4px}
+:root[data-theme=dark] .demo-doc code{background:rgba(255,255,255,.08)}
+.demo-doc table{width:100%;border-collapse:collapse;margin:0 0 1em;font-size:.82em}
+.demo-doc th,.demo-doc td{padding:8px 12px;text-align:left;border-bottom:.5px solid rgba(0,0,0,.1)}
+:root[data-theme=dark] .demo-doc th,:root[data-theme=dark] .demo-doc td{border-bottom-color:rgba(255,255,255,.12)}
+.demo-doc th{background:rgba(0,0,0,.045);font-weight:600}
+:root[data-theme=dark] .demo-doc th{background:rgba(255,255,255,.07)}
+.demo-doc .docimg{max-height:none;margin:0 0 1em}
+.demo-doc .cap{font-size:.74em;color:#8d9199;text-align:center;margin:-.5em 0 1.4em}
+.demo-doc .imgwrap{display:block;width:100%;margin:0}
+/* 演示浮条：抄 .demo-bar 的样子，A−/A+ 在原型里真的能调字号。 */
+.demo-bar{
+  position:absolute;right:18px;bottom:16px;z-index:5;display:flex;align-items:center;gap:8px;
+  height:34px;padding:0 8px 0 12px;border-radius:10px;color:#fff;
+  background:rgba(24,26,30,.78);border:.5px solid rgba(255,255,255,.16);
+  box-shadow:0 12px 30px rgba(0,0,0,.35);backdrop-filter:blur(20px) saturate(160%);
+  font-size:12px;opacity:.55;transition:opacity .18s;
+}
+.demo-bar:hover{opacity:1}
+.demo-bar .dot{width:5px;height:5px;border-radius:50%;background:#2fb3a4;box-shadow:0 0 8px #2fb3a4}
+.demo-bar .tag{font-size:10px;letter-spacing:.4px;color:rgba(255,255,255,.5);padding-right:2px}
+.demo-bar .b{width:24px;height:24px;display:grid;place-items:center;padding:0;border:0;border-radius:6px;background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:12px;cursor:pointer}
+.demo-bar .b:hover{background:rgba(255,255,255,.18)}
+.demo-bar .b.wide{width:auto;padding:0 9px;font-size:11.5px}
+.demo-bar .v{min-width:42px;text-align:center;font:11.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;color:#fff;font-variant-numeric:tabular-nums}
+.demo-bar .exit{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border:0;border-radius:6px;background:rgba(255,255,255,.1);color:#fff;font:inherit;font-size:11.5px;cursor:pointer}
+.demo-bar .exit:hover{background:rgba(255,255,255,.2)}
+.demo-bar kbd{font:10.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:2px 4px;border-radius:3px;background:rgba(255,255,255,.12);border:.5px solid rgba(255,255,255,.18);color:rgba(255,255,255,.8)}
+
+/* ── 放大浮层 ── */
+.zoom{
+  position:fixed;inset:0;z-index:80;display:flex;align-items:center;justify-content:center;
+  background:rgba(12,13,16,.84);backdrop-filter:blur(7px) saturate(115%);
+  opacity:0;animation:zfade .18s var(--ease) forwards;
+}
+.zoom[hidden]{display:none}
+.zoom:focus{outline:none}
+@keyframes zfade{to{opacity:1}}
+.zoom-stage{position:absolute;inset:0;cursor:grab;touch-action:none}
+.zoom-stage.dragging{cursor:grabbing}
+.zoom-img{
+  position:absolute;left:50%;top:50%;max-width:none;max-height:none;border-radius:10px;
+  box-shadow:0 30px 90px rgba(0,0,0,.55),0 0 0 .5px rgba(255,255,255,.18);
+  user-select:none;-webkit-user-drag:none;
+  transform-origin:50% 50%;
+}
+.zoom-cap{
+  position:absolute;left:18px;bottom:16px;z-index:2;display:flex;flex-direction:column;gap:2px;
+  padding:7px 11px 8px;border-radius:9px;background:rgba(20,22,26,.62);color:rgba(255,255,255,.9);
+  font-size:12px;pointer-events:none;backdrop-filter:blur(10px);
+}
+.zoom-cap b{font-weight:600;letter-spacing:.2px}
+.zoom-cap span{color:rgba(255,255,255,.46);font-size:11px}
+.zoom-tools{
+  position:absolute;left:50%;bottom:16px;transform:translateX(-50%);z-index:2;
+  display:flex;align-items:center;gap:2px;height:38px;padding:0 6px;border-radius:11px;
+  background:rgba(30,32,37,.86);border:.5px solid rgba(255,255,255,.16);
+  box-shadow:0 16px 40px rgba(0,0,0,.45);backdrop-filter:blur(22px) saturate(160%);
+  color:#fff;
+}
+.zoom-tools button{
+  height:28px;min-width:30px;padding:0 9px;border:0;border-radius:7px;background:transparent;
+  color:#fff;font:inherit;font-size:12px;cursor:pointer;
+}
+.zoom-tools button:hover{background:rgba(255,255,255,.14)}
+.zoom-tools .pct{min-width:54px;font:11.5px/1 ui-monospace,SFMono-Regular,Menlo,monospace;font-variant-numeric:tabular-nums;color:rgba(255,255,255,.9)}
+.zoom-tools .sep{width:1px;height:18px;background:rgba(255,255,255,.16);margin:0 5px}
+.zoom-tools .close{display:flex;align-items:center;gap:6px;color:rgba(255,255,255,.88)}
+.zoom-tools .close kbd{font:10px/1 ui-monospace,SFMono-Regular,Menlo,monospace;padding:2px 4px;border-radius:3px;background:rgba(255,255,255,.12);border:.5px solid rgba(255,255,255,.18);color:rgba(255,255,255,.72)}
+.zoom-tools .minus,.zoom-tools .plus{font-size:16px;line-height:1}
+
+/* ── 说明 ── */
+.notes{width:min(100%,1120px);margin:18px auto 0;display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.notes section{padding:12px 14px;border-radius:9px;background:rgba(255,255,255,.07);color:rgba(255,255,255,.78);font-size:11.5px;line-height:1.75}
+.notes h2{margin:0 0 6px;font-size:11.5px;font-weight:600;color:#fff}
+.notes code{font:11px/1.3 ui-monospace,SFMono-Regular,Menlo,monospace;background:rgba(255,255,255,.12);padding:0 4px;border-radius:3px;color:#fff}
+.notes ul{margin:0;padding-left:15px}
+.notes li{margin:0 0 3px}
+@media (max-width:900px){.notes{grid-template-columns:1fr}.sidebar{display:none}}
+</style>
+</head>
+<body>
+
+<div class="top">
+  <span class="badge">PROTOTYPE</span>
+  <div>
+    <h1>实时 / 预览 / 演示模式：⌘ 点击图片放大</h1>
+    <p>三块窗口都是可操作的：三个模式统一按住 <code>⌘</code>（或 <code>⌃</code>）点图片放大；普通单击在实时里仍回到源码，在预览 / 演示里不放大。点击演示图片不会触发拖滚。打开后滚轮 / 触控板缩放、拖动平移、双击切换实际大小，<code>Esc</code> 或点空白处关闭。</p>
+  </div>
+</div>
+
+<div class="proto">
+  <div class="protoseg" id="modeSeg">
+    <button data-mode="live" class="on">实时模式</button>
+    <button data-mode="preview">预览模式</button>
+    <button data-mode="demo">演示模式</button>
+  </div>
+  <span class="spacer"></span>
+  <button class="pbtn" id="themeBtn">切到深色</button>
+</div>
+
+<!-- 预览模式窗口 -->
+<div class="win" id="previewWin">
+  <aside class="sidebar">
+    <div class="ws"><svg class="g" viewBox="0 0 16 16"><rect x="2" y="2" width="12" height="12" rx="3"/></svg>工作区 1</div>
+    <div class="tag on"><svg class="g" viewBox="0 0 16 16"><path d="M2 4.5h4l1.4 1.6H14v6.4H2z"/></svg>笔记</div>
+    <div class="tag"><svg class="g" viewBox="0 0 16 16"><path d="M2 4.5h4l1.4 1.6H14v6.4H2z"/></svg>项目</div>
+    <div class="tag"><svg class="g" viewBox="0 0 16 16"><path d="M2 4.5h4l1.4 1.6H14v6.4H2z"/></svg>素材</div>
+    <span class="sp"></span>
+    <div class="tools"><span>＋</span><span>⋯</span></div>
+  </aside>
+  <div class="main">
+    <div class="wtoolbar">
+      <span class="tb"><svg class="g" viewBox="0 0 16 16"><path d="M10 3 5 8l5 5"/></svg></span>
+      <span class="tb"><svg class="g" viewBox="0 0 16 16"><path d="m6 3 5 5-5 5"/></svg></span>
+      <div class="seg" id="stateSeg"><button data-state="edit">编辑</button><button data-state="live">实时</button><button data-state="preview">预览</button></div>
+      <div class="seg"><button>演示</button></div>
+      <span class="sp"></span>
+      <span class="fm">季度复盘.md</span>
+    </div>
+    <div class="panes">
+      <div class="pane">
+        <div class="pathbar">
+          <svg class="g" viewBox="0 0 16 16" style="color:var(--accent)"><path d="M3 2h6l4 4v8H3z"/><path d="M9 2v4h4"/></svg>
+          <b>季度复盘.md</b><span id="modeLabel">· 实时</span>
+          <span class="fm">已保存</span>
+        </div>
+        <div class="ed-host">
+          <article class="doc" id="previewDoc"></article>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 演示模式窗口 -->
+<div class="demo-win" id="demoWin" hidden>
+  <div class="demo-scroll" id="demoScroll">
+    <article class="demo-doc" id="demoDoc" style="--demo-fs:21px"></article>
+  </div>
+  <div class="demo-bar">
+    <span class="dot"></span><span class="tag">演示中</span>
+    <button class="b" data-demo="minus" title="缩小字号">A−</button>
+    <span class="v" id="demoSize">21px</span>
+    <button class="b" data-demo="plus" title="放大字号">A+</button>
+    <button class="b wide">背景</button>
+    <button class="exit">退出 <kbd>Esc</kbd></button>
+  </div>
+</div>
+
+<div class="notes">
+  <section>
+    <h2>交互</h2>
+    <ul>
+      <li><b>三个模式统一</b>：<code>⌘</code> 点击图片放大（<code>⌃</code> 点击同样有效），普通单击都不放大。</li>
+      <li><b>实时</b>：普通单击仍是「露出源码、放光标」，与实时态开链接同一套修饰键规则。</li>
+      <li><b>预览 / 演示</b>：普通单击没有语义，保持不放大；编辑态是源码，不涉及。</li>
+      <li>打开时「适合窗口」，不把小于窗口的图放大到超过原始像素；滚轮 / 捏合以指针为中心缩放，放大后可拖动平移，双击切换适合窗口 ↔ 100%。</li>
+      <li><code>Esc</code>、点浮层空白、工具条「关闭」退出；演示中 <code>Esc</code> 先关浮层。</li>
+    </ul>
+  </section>
+  <section>
+    <h2>演示态的特殊处理</h2>
+    <ul>
+      <li>演示左键按住本来是拖正文滚，按在图片上不启动拖滚；按住 <code>⌘</code> 点一下＝放大，没按修饰键则是普通点击、不放大。</li>
+      <li>浮层打开后 <code>⌘+</code> / <code>⌘−</code> 归图片；演示浮条暂时被浮层盖住。</li>
+      <li>退出浮层回演示，字号与滚动位置都不动。</li>
+    </ul>
+  </section>
+  <section>
+    <h2>落到代码</h2>
+    <ul>
+      <li><code>mddeco.ts</code>：<code>ImageWidget</code> 三个渲染态都只认 <code>⌘</code>/<code>⌃</code> 点击开浮层；没按修饰键的点击不拦截，实时态照旧交给 CodeMirror 放光标。</li>
+      <li><code>editor.ts</code>：浮层入口挂在 <code>readingExtension</code> 一份共享控制器上，实时 / 预览 / 演示共用。</li>
+      <li><code>demo.ts</code>：<code>pointerdown</code> 放行图片上带修饰键的点击；<code>demoKeydown</code> 在浮层打开时先给浮层。</li>
+      <li><code>style.css</code>：新增 <code>.md-zoom*</code> 一组；图片最高 380px 的样式不变，不放大人不改光标。</li>
+    </ul>
+  </section>
+</div>
+
+<!-- 放大浮层 -->
+<div class="zoom" id="zoom" hidden role="dialog" aria-modal="true" aria-label="图片放大" tabindex="-1">
+  <div class="zoom-stage" id="zoomStage">
+    <img class="zoom-img" id="zoomImg" alt="">
+  </div>
+  <div class="zoom-cap">
+    <b id="zoomName">季度复盘.png</b>
+    <span id="zoomMeta">1200 × 760 · 滚动缩放 · 拖动平移 · 双击切换</span>
+  </div>
+  <div class="zoom-tools" id="zoomTools">
+    <button class="minus" data-z="out" title="缩小 ⌘−" aria-label="缩小">−</button>
+    <button class="pct" data-z="actual" title="回到 100%">100%</button>
+    <button class="plus" data-z="in" title="放大 ⌘+" aria-label="放大">+</button>
+    <span class="sep"></span>
+    <button data-z="fit">适合窗口</button>
+    <button class="close" data-z="close">关闭 <kbd>Esc</kbd></button>
+  </div>
+</div>
+
+<script>
+const W = 1200, H = 760;
+
+/* 一张示意用的「截图」：细节够多，放大之后能看出变化。 */
+const IMG_SRC = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(`
+<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#e7f0ee"/><stop offset=".55" stop-color="#f6f5f0"/><stop offset="1" stop-color="#e4e7f0"/>
+    </linearGradient>
+    <linearGradient id="bar" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#1f8f81"/><stop offset="1" stop-color="#4fc3b3"/>
+    </linearGradient>
+    <linearGradient id="bar2" x1="0" y1="1" x2="0" y2="0">
+      <stop offset="0" stop-color="#b9c4c2"/><stop offset="1" stop-color="#d9e0df"/>
+    </linearGradient>
+    <filter id="sh" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="6" stdDeviation="12" flood-color="#0a2a26" flood-opacity=".14"/>
+    </filter>
+  </defs>
+  <rect width="${W}" height="${H}" fill="url(#sky)"/>
+  <circle cx="1040" cy="120" r="180" fill="#1f8f81" opacity=".06"/>
+  <circle cx="120" cy="680" r="240" fill="#5b6cff" opacity=".05"/>
+  <g font-family="-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif" fill="#1d1d1f">
+    <text x="64" y="86" font-size="15" letter-spacing="2.5" fill="#6e7378">QUARTER / 2026 Q4</text>
+    <text x="64" y="142" font-size="42" font-weight="650" letter-spacing="-1">季度复盘</text>
+    <text x="64" y="178" font-size="16" fill="#6e7378">增长来自留存，而不是新增预算。</text>
+  </g>
+  <g filter="url(#sh)">
+    <rect x="56" y="216" width="676" height="452" rx="18" fill="#ffffff"/>
+    <rect x="764" y="216" width="380" height="208" rx="18" fill="#ffffff"/>
+    <rect x="764" y="448" width="380" height="220" rx="18" fill="#ffffff"/>
+  </g>
+  <g font-family="-apple-system,BlinkMacSystemFont,'PingFang SC',sans-serif">
+    <text x="88" y="262" font-size="17" font-weight="600" fill="#1d1d1f">周活跃用户</text>
+    <text x="88" y="286" font-size="12.5" fill="#8b9096">近 12 周 · 单位：千人</text>
+    <g stroke="#eef0f1" stroke-width="1">
+      <line x1="88" y1="330" x2="700" y2="330"/><line x1="88" y1="390" x2="700" y2="390"/>
+      <line x1="88" y1="450" x2="700" y2="450"/><line x1="88" y1="510" x2="700" y2="510"/>
+      <line x1="88" y1="570" x2="700" y2="570"/><line x1="88" y1="630" x2="700" y2="630"/>
+    </g>
+    <g fill="url(#bar)">
+      <rect x="104" y="530" width="30" height="100" rx="5"/><rect x="154" y="505" width="30" height="125" rx="5"/>
+      <rect x="204" y="516" width="30" height="114" rx="5"/><rect x="254" y="472" width="30" height="158" rx="5"/>
+      <rect x="304" y="486" width="30" height="144" rx="5"/><rect x="354" y="440" width="30" height="190" rx="5"/>
+      <rect x="404" y="426" width="30" height="204" rx="5"/><rect x="454" y="452" width="30" height="178" rx="5"/>
+      <rect x="504" y="398" width="30" height="232" rx="5"/><rect x="554" y="382" width="30" height="248" rx="5"/>
+      <rect x="604" y="356" width="30" height="274" rx="5"/><rect x="654" y="338" width="30" height="292" rx="5"/>
+    </g>
+    <g fill="url(#bar2)">
+      <rect x="104" y="598" width="30" height="32" rx="5"/><rect x="154" y="590" width="30" height="40" rx="5"/>
+      <rect x="204" y="596" width="30" height="34" rx="5"/><rect x="254" y="582" width="30" height="48" rx="5"/>
+      <rect x="304" y="588" width="30" height="42" rx="5"/><rect x="354" y="576" width="30" height="54" rx="5"/>
+      <rect x="404" y="570" width="30" height="60" rx="5"/><rect x="454" y="580" width="30" height="50" rx="5"/>
+      <rect x="504" y="562" width="30" height="68" rx="5"/><rect x="554" y="556" width="30" height="74" rx="5"/>
+      <rect x="604" y="548" width="30" height="82" rx="5"/><rect x="654" y="540" width="30" height="90" rx="5"/>
+    </g>
+    <g font-size="11" fill="#9aa0a6" text-anchor="middle">
+      <text x="119" y="656">W1</text><text x="219" y="656">W3</text><text x="319" y="656">W5</text>
+      <text x="419" y="656">W7</text><text x="519" y="656">W9</text><text x="619" y="656">W11</text>
+    </g>
+    <text x="788" y="262" font-size="14" font-weight="600" fill="#1d1d1f">留存结构</text>
+    <circle cx="858" cy="356" r="52" fill="none" stroke="#edf0f0" stroke-width="16"/>
+    <circle cx="858" cy="356" r="52" fill="none" stroke="#1f8f81" stroke-width="16"
+            stroke-dasharray="188 327" stroke-linecap="round" transform="rotate(-90 858 356)"/>
+    <text x="858" y="362" font-size="20" font-weight="650" fill="#1d1d1f" text-anchor="middle">57%</text>
+    <g font-size="12" fill="#6e7378">
+      <circle cx="944" cy="322" r="4" fill="#1f8f81"/><text x="956" y="327">30 日留存</text>
+      <circle cx="944" cy="352" r="4" fill="#9fd8cf"/><text x="956" y="357">7 日留存</text>
+      <circle cx="944" cy="382" r="4" fill="#e3e7e6"/><text x="956" y="387">其它</text>
+    </g>
+    <text x="788" y="494" font-size="14" font-weight="600" fill="#1d1d1f">本季三件事</text>
+    <g font-size="12.5" fill="#4d5257">
+      <circle cx="794" cy="524" r="3" fill="#1f8f81"/><text x="806" y="529">把新用户引导压到 3 步以内</text>
+      <circle cx="794" cy="556" r="3" fill="#1f8f81"/><text x="806" y="561">周报从模板改成自动汇总</text>
+      <circle cx="794" cy="588" r="3" fill="#1f8f81"/><text x="806" y="593">试用期结束前一次人工回访</text>
+      <circle cx="794" cy="620" r="3" fill="#1f8f81"/><text x="806" y="625">把搜索命中率提到 80%</text>
+    </g>
+    <text x="1110" y="640" font-size="11" fill="#b3b8bd" text-anchor="end">bay · internal</text>
+  </g>
+</svg>`);
+
+const contentHTML = `
+  <h1>季度复盘</h1>
+  <blockquote><p>增长来自留存，而不是新增预算。这一季先把体验里的毛刺磨平，再谈拉新。</p></blockquote>
+  <p>这一季把周报、搜索和引导三件事收了尾。下面这张图是汇报时用的版本，图片本身有细节，点开可以看清每个数字。</p>
+  <figure class="imgwrap">
+    <img class="docimg" src="${IMG_SRC}" alt="季度复盘.png" data-name="季度复盘.png" width="1200" height="760">
+    <span class="hint"><svg class="g" viewBox="0 0 16 16"><path d="M6 2H2v4M10 2h4v4M6 14H2v-4M10 14h4v-4"/></svg><b data-hint>点击放大</b></span>
+  </figure>
+  <p class="cap">图 1 · 周活跃、留存结构与本季的三件事</p>
+  <h2>下一步</h2>
+  <p>下季只看两个数：<code>30 日留存</code>和搜索命中率。其余指标退到月报，周会不再过一遍。</p>
+  <table>
+    <thead><tr><th>动作</th><th>负责人</th><th>截止</th></tr></thead>
+    <tbody>
+      <tr><td>引导三步版全量</td><td>林</td><td>10/18</td></tr>
+      <tr><td>搜索同义词表</td><td>周</td><td>10/25</td></tr>
+      <tr><td>周报自动汇总上线</td><td>陈</td><td>11/02</td></tr>
+    </tbody>
+  </table>
+  <p>复盘文档里不再贴散图：所有图都走本地文件，点开看原图，正文里只留缩略。</p>
+  <p>补一段正文，让演示模式的滚动和图片位置都更接近真实文档。图片不只一张，后面还会再遇到：图片放大只对只读的预览与演示生效，编辑/实时态里点图片仍然是回到源码改它。</p>
+  <p>再补一段。演示时讲到图，停下来点一下图，放大看完按 Esc 回到原位置继续讲——不退出演示、不影响字号。</p>`;
+
+document.getElementById('previewDoc').innerHTML = contentHTML;
+document.getElementById('demoDoc').innerHTML = contentHTML;
+
+/* ── 模式切换 ── */
+const previewWin = document.getElementById('previewWin');
+const demoWin = document.getElementById('demoWin');
+const stateSeg = document.getElementById('stateSeg');
+const modeLabel = document.getElementById('modeLabel');
+let docMode = 'live';
+
+const HINTS = { live: '⌘ 点击放大', preview: '⌘ 点击放大', demo: '⌘ 点击放大' };
+
+function setMode(mode) {
+  docMode = mode;
+  previewWin.hidden = mode === 'demo';
+  demoWin.hidden = mode !== 'demo';
+  previewWin.dataset.docmode = mode === 'demo' ? 'preview' : mode;
+  for (const b of document.querySelectorAll('#modeSeg button')) b.classList.toggle('on', b.dataset.mode === mode);
+  for (const b of stateSeg.querySelectorAll('button')) b.classList.toggle('on', b.dataset.state === mode);
+  modeLabel.textContent = mode === 'live' ? '· 实时' : '· 预览';
+  for (const hint of document.querySelectorAll('[data-hint]')) hint.textContent = HINTS[mode];
+  clearSrcLines();
+}
+
+function clearSrcLines() {
+  for (const line of document.querySelectorAll('.src-line')) line.remove();
+}
+
+document.getElementById('modeSeg').addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-mode]');
+  if (btn) setMode(btn.dataset.mode);
+});
+stateSeg.addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-state]');
+  if (btn && btn.dataset.state !== 'edit') setMode(btn.dataset.state);
+});
+setMode('live');
+
+/* ── 主题 ── */
+const themeBtn = document.getElementById('themeBtn');
+themeBtn.addEventListener('click', () => {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  document.documentElement.dataset.theme = dark ? 'light' : 'dark';
+  themeBtn.textContent = dark ? '切到深色' : '切到浅色';
+});
+
+/* ── 演示字号 ── */
+const demoScroll = document.getElementById('demoScroll');
+const demoDoc = document.getElementById('demoDoc');
+const demoSize = document.getElementById('demoSize');
+let demoFs = 21;
+function setDemoFs(next) {
+  demoFs = Math.max(16, Math.min(30, next));
+  demoDoc.style.setProperty('--demo-fs', demoFs + 'px');
+  demoDoc.style.fontSize = demoFs + 'px';
+  demoSize.textContent = demoFs + 'px';
+}
+document.querySelector('.demo-bar').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-demo]');
+  if (!b) return;
+  setDemoFs(demoFs + (b.dataset.demo === 'plus' ? 1 : -1));
+});
+
+/* 演示里左键按住拖正文；按在图片上不启动拖滚，留给「点击放大」。 */
+let demoDrag = null;
+let demoMoved = false;
+demoScroll.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0) return;
+  if (e.target.closest('.docimg')) return;      // 图片：交给点击放大
+  demoDrag = { id: e.pointerId, y: e.clientY, top: demoScroll.scrollTop };
+  demoMoved = false;
+  demoScroll.setPointerCapture(e.pointerId);
+});
+demoScroll.addEventListener('pointermove', (e) => {
+  if (!demoDrag || e.pointerId !== demoDrag.id) return;
+  const dy = e.clientY - demoDrag.y;
+  if (Math.abs(dy) > 4) demoMoved = true;
+  demoScroll.scrollTop = demoDrag.top - dy;
+});
+const endDemoDrag = (e) => {
+  if (!demoDrag || e.pointerId !== demoDrag.id) return;
+  demoDrag = null;
+};
+demoScroll.addEventListener('pointerup', endDemoDrag);
+demoScroll.addEventListener('pointercancel', endDemoDrag);
+/* 拖过之后浏览器仍可能补一个 click：只在没拖动时把点击放行。 */
+demoScroll.addEventListener('click', (e) => {
+  if (demoMoved) { e.stopPropagation(); e.preventDefault(); demoMoved = false; }
+}, true);
+
+/* ── 放大浮层 ── */
+const zoom = document.getElementById('zoom');
+const stage = document.getElementById('zoomStage');
+const zimg = document.getElementById('zoomImg');
+const tools = document.getElementById('zoomTools');
+const pctBtn = tools.querySelector('.pct');
+const nameEl = document.getElementById('zoomName');
+const metaEl = document.getElementById('zoomMeta');
+
+let scale = 1;
+let fitScale = 1;
+let panX = 0, panY = 0;
+let drag = null;
+let natural = { w: W, h: H };
+let lastFocus = null;
+
+function viewport() {
+  return { w: window.innerWidth, h: window.innerHeight };
+}
+
+function computeFit() {
+  const { w, h } = viewport();
+  const availW = Math.max(120, w - 128);
+  const availH = Math.max(120, h - 150);
+  fitScale = Math.min(1, availW / natural.w, availH / natural.h);
+}
+
+function clampPan() {
+  const { w, h } = viewport();
+  const dw = natural.w * scale, dh = natural.h * scale;
+  const maxX = Math.max(0, (dw - w) / 2);
+  const maxY = Math.max(0, (dh - h) / 2);
+  panX = Math.max(-maxX, Math.min(maxX, panX));
+  panY = Math.max(-maxY, Math.min(maxY, panY));
+}
+
+function apply() {
+  clampPan();
+  zimg.style.transform = `translate(calc(-50% + ${panX}px), calc(-50% + ${panY}px)) scale(${scale})`;
+  pctBtn.textContent = Math.round(scale * 100) + '%';
+  zimg.style.cursor = scale > fitScale + 0.001 ? 'grab' : 'default';
+}
+
+function setScale(next, anchorX, anchorY) {
+  const { w, h } = viewport();
+  const old = scale;
+  next = Math.max(0.1, Math.min(8, next));
+  if (Math.abs(next - old) < 0.0005) return;
+  if (anchorX == null) { anchorX = w / 2; anchorY = h / 2; }
+  const cx = w / 2 + panX, cy = h / 2 + panY;
+  panX += (anchorX - cx) * (1 - next / old);
+  panY += (anchorY - cy) * (1 - next / old);
+  scale = next;
+  apply();
+}
+
+function fit() {
+  computeFit();
+  scale = fitScale;
+  panX = panY = 0;
+  apply();
+}
+
+function openZoom(src, name, w, h) {
+  lastFocus = document.activeElement;
+  nameEl.textContent = name;
+  zimg.alt = name;
+  natural = { w: w || W, h: h || H };
+  zimg.onload = () => {
+    natural = { w: zimg.naturalWidth || natural.w, h: zimg.naturalHeight || natural.h };
+    if (!zoom.hidden) { metaEl.textContent = metaOf(); fit(); }
+  };
+  zimg.src = src;
+  metaEl.textContent = metaOf();
+  zoom.hidden = false;
+  fit();
+  zoom.focus({ preventScroll: true });
+}
+
+function metaOf() {
+  return `${natural.w} × ${natural.h} · 滚动缩放 · 拖动平移 · 双击切换`;
+}
+
+function closeZoom() {
+  if (zoom.hidden) return;
+  zoom.hidden = true;
+  zimg.onload = null;
+  stage.classList.remove('dragging');
+  drag = null;
+  lastFocus?.focus?.({ preventScroll: true });
+}
+
+document.addEventListener('click', (e) => {
+  const img = e.target.closest('.docimg');
+  if (!img) {
+    // 实时态点到图片外面：露出来的源码收回去（真实编辑器里光标离开这一行就收起）。
+    if (docMode !== 'demo') clearSrcLines();
+    return;
+  }
+  if (!(e.metaKey || e.ctrlKey)) {
+    // 普通单击不放大：实时态露出源码、图留在下面（与 CodeMirror 里的行为一致）；
+    // 预览 / 演示单击没有语义，保持原样，保证三个模式的放大手势只有 ⌘ 点击这一种。
+    if (docMode === 'live') {
+      e.preventDefault();
+      e.stopPropagation();
+      const wrap = img.closest('.imgwrap');
+      if (wrap && !wrap.querySelector('.src-line')) {
+        const line = document.createElement('div');
+        line.className = 'src-line';
+        line.textContent = '![季度复盘](季度复盘.png)';
+        wrap.insertBefore(line, wrap.firstChild);
+      }
+    }
+    return;
+  }
+  e.preventDefault();
+  e.stopPropagation();
+  openZoom(img.currentSrc || img.src, img.dataset.name || img.alt || '图片', img.naturalWidth, img.naturalHeight);
+}, true);
+
+stage.addEventListener('pointerdown', (e) => {
+  if (e.button !== 0 || e.target.closest('.zoom-tools')) return;
+  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, px: panX, py: panY, moved: false };
+  stage.setPointerCapture(e.pointerId);
+  stage.classList.add('dragging');
+});
+stage.addEventListener('pointermove', (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (Math.abs(dx) + Math.abs(dy) > 2) drag.moved = true;
+  panX = drag.px + dx;
+  panY = drag.py + dy;
+  apply();
+});
+const endDrag = (e) => {
+  if (!drag || e.pointerId !== drag.id) return;
+  const moved = drag.moved;
+  drag = null;
+  stage.classList.remove('dragging');
+  // 没拖动、点在空白处才关闭；点在图上不关。
+  if (!moved && !e.target.closest('.zoom-img') && !e.target.closest('.zoom-tools')) closeZoom();
+};
+stage.addEventListener('pointerup', endDrag);
+stage.addEventListener('pointercancel', endDrag);
+
+/* 滚轮 / 触控板：以指针位置为中心缩放。 */
+zoom.addEventListener('wheel', (e) => {
+  if (e.target.closest('.zoom-tools')) return;
+  e.preventDefault();
+  const factor = Math.exp(-e.deltaY * 0.0018);
+  setScale(scale * factor, e.clientX, e.clientY);
+}, { passive: false });
+
+/* 双击：适合窗口 ↔ 100%。 */
+zimg.addEventListener('dblclick', (e) => {
+  e.preventDefault();
+  if (scale < 0.999) {
+    setScale(1, e.clientX, e.clientY);
+  } else {
+    fit();
+  }
+});
+
+tools.addEventListener('click', (e) => {
+  const b = e.target.closest('button[data-z]');
+  if (!b) return;
+  const act = b.dataset.z;
+  if (act === 'close') closeZoom();
+  else if (act === 'fit') fit();
+  else if (act === 'actual') setScale(1);
+  else if (act === 'in') setScale(scale * 1.25);
+  else if (act === 'out') setScale(scale / 1.25);
+});
+
+window.addEventListener('keydown', (e) => {
+  if (zoom.hidden) return;
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeZoom(); return; }
+  if (e.key === '0') { e.preventDefault(); fit(); return; }
+  if ((e.metaKey || e.ctrlKey) && (e.key === '+' || e.key === '=')) { e.preventDefault(); setScale(scale * 1.25); return; }
+  if ((e.metaKey || e.ctrlKey) && (e.key === '-' || e.key === '_')) { e.preventDefault(); setScale(scale / 1.25); }
+}, true);
+
+window.addEventListener('resize', () => {
+  if (zoom.hidden) return;
+  const oldFit = fitScale;
+  computeFit();
+  if (Math.abs(scale - oldFit) < 0.001) { scale = fitScale; panX = panY = 0; }
+  apply();
+});
+</script>
+</body>
+</html>

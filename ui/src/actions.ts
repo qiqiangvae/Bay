@@ -2,10 +2,11 @@ import { docIcon } from './doc';
 import { baseName, esc } from './format';
 import { t } from './i18n';
 import { I } from './icons';
-import { SORT_LABEL } from './state';
+import { SORT_LABEL, store } from './state';
 import { scratchMarkdown, scratchMeta } from './scratch';
 import { isFormattable, isJsonName, isMarkdownName } from './textfile';
-import type { EditorMode, Page, PageKind, ScratchType, ThemeMode } from './types';
+import { TOOLBAR_ITEMS, toolbarLayoutFor, toolbarScopeOf, type ToolbarEnv } from './toolbarlayout';
+import type { EditorMode, HostsView, Page, PageKind, ScratchType, ShellMode, ThemeMode } from './types';
 
 /**
  * 动作表：窗口工具栏与右键菜单共用的一份定义——动作长什么样（文案、快捷键、勾选）、什么时候可用。
@@ -341,7 +342,7 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     enabled: (c) => onDir(c) && c.sel > 0,
   },
   pinPath: { icon: () => I.pin, label: () => t('固定到侧边栏'), enabled: (c) => onDir(c) && oneSelected(c) && c.leadIsDir },
-  pinPage: { icon: () => I.pin, label: () => t('固定到侧边栏'), enabled: (c) => !c.page.pinned },
+  pinPage: { icon: () => I.pin, label: () => t('固定到侧边栏'), enabled: (c) => !c.page.pinned && (c.page.kind === 'dir' || c.page.kind === 'editor') },
   // 行菜单固定的是右键那一条：文件夹固定成目录页，文本文件固定成它自己的编辑器；路径已被固定过就不重复给。
   pinLead: {
     icon: () => I.pin,
@@ -467,6 +468,10 @@ export type ToolbarCtx = ActionCtx & {
   agentEmpty: boolean;
   /** 焦点面板是编辑页且读得进来：工具栏给这一页配的编辑工具；还在读 / 读不进来时没有这一组。 */
   editorTools?: { mode: EditorMode; dirty: boolean; outline: boolean; scratchType?: ScratchType };
+  /** 焦点面板是 Hosts 页：应用、列表 / 源码、系统内容与最终预览这组键读它。 */
+  hosts?: { loaded: boolean; pending: boolean; view: HostsView; system: boolean; final: boolean; applying: boolean };
+  /** 焦点面板是 Shell 页：编辑方式、插入与保存这组键读它。 */
+  shell?: { mode: ShellMode; dirty: boolean; busy: boolean; canInsert: boolean };
   /** 废纸篓页当前是空的：清空那枚按钮据此置灰（它不看选中项，只看有没有东西可清）。 */
   empty: boolean;
 };
@@ -491,6 +496,10 @@ const PAGE_IDENTITY: Record<
   editor: (page) => ({ icon: I.doc, label: baseName(page.path) }),
   // 便签认「便签」不认正文：名字固定，类型是它自己的属性。
   scratch: () => ({ icon: I.sticky, label: t('便签') }),
+  // Hosts 是工具名的专名，不翻译；图标是四角节点连到中心。
+  hosts: () => ({ icon: I.hosts, label: 'Hosts' }),
+  // Shell 同样是专名；终端图标和目录页「在终端中打开」共用一枚。
+  shell: () => ({ icon: I.terminal, label: 'Shell' }),
   welcome: () => ({ icon: I.compass, label: t('欢迎页') }),
 };
 
@@ -504,106 +513,198 @@ export function pageIdentity(page: Page): { icon: string; label: string } | null
 const toolbarGroup = (name: string, ...parts: string[]): string =>
   `<div class="tg" data-g="${name}">${parts.join('')}</div>`;
 
+/** 焦点页给布局层的事实：只回答「这一项适不适用」，不碰动作可不可用。 */
+function toolbarEnv(c: ToolbarCtx): ToolbarEnv {
+  const page = c.page;
+  const name = baseName(page.path);
+  const scratchType = page.scratchType ?? 'md';
+  return {
+    scope: toolbarScopeOf(page),
+    trash: c.trash,
+    loaded: Boolean(c.editorTools),
+    markdown:
+      page.kind === 'editor'
+        ? isMarkdownName(name)
+        : page.kind === 'scratch'
+          ? scratchMarkdown(scratchType)
+          : false,
+    formattable:
+      page.kind === 'editor'
+        ? isFormattable(name)
+        : page.kind === 'scratch'
+          ? scratchMeta(scratchType).format !== null
+          : false,
+    hosts: c.hosts,
+    shell: c.shell,
+  };
+}
+
+/** 每一项都挂 data-item / data-retire：窄窗让位按 retire 从低到高逐项收起。 */
+function retireAttrs(id: string): string {
+  return ` data-item="${id}" data-retire="${TOOLBAR_ITEMS[id]?.retire ?? 0}"`;
+}
+
+/** 动作表里能直接映射成按钮的项。 */
+function actionButton(id: ActionId, c: ToolbarCtx, opts: { pressed?: boolean; disabled?: boolean } = {}): string {
+  const action = ACTIONS[id];
+  const title = actionTitle(id, c);
+  const disabled = (opts.disabled ?? !action.enabled(c)) ? ' disabled' : '';
+  const pressed = opts.pressed === undefined ? '' : ` aria-pressed="${opts.pressed}"`;
+  return `<button class="wt"${retireAttrs(id)} data-wact="${id}" aria-label="${esc(title)}" data-tip="${esc(title)}"${pressed}${disabled}>${action.icon?.(c) ?? ''}</button>`;
+}
+
 /**
- * 编辑页在工具栏上的两组：改内容（保存 / 格式化）→ 怎么看（编辑 / 预览 / 实时、大纲、演示）。
- * 只在读得进来时出现（`c.editorTools` 由调用方按加载态给）；每一项都是一枚图标键，与目录页同一套形态，
- * 名字与快捷键走 aria-label / data-tip（悬停 120ms 出）。data-g 是窄窗退场的钩子，路径见 style.css。
+ * 工具栏的一项。普通按钮走动作表；搬运、视图分段、三态分段、编辑页 / 便签 / Agent / 结果 / 会话
+ * 的专属键在这里单独拼。每一项都带 data-item / data-retire，窄窗让位只认这两个钩子。
  */
-function editorToolsHTML(c: ToolbarCtx): string {
+function toolbarItemHTML(id: string, c: ToolbarCtx): string {
   const ed = c.editorTools;
-  if (!ed) return '';
-  const name = baseName(c.page.path);
-  const md = isMarkdownName(name);
-  const save = `<button class="wt" data-wact="ed-save" aria-label="${esc(t('保存'))}" data-tip="${esc(t('保存 ⌘S'))}"${ed.dirty ? '' : ' disabled'}>${I.save}</button>`;
-  // 预览态禁用而不隐藏：键在不在会左右后面的键位置，切模式时整条工具栏就抖。
-  const formatTip = '格式化';
-  const format = isFormattable(name)
-    ? `<button class="wt" data-g="ed-format" data-wact="ed-format" aria-label="${esc(formatTip)}" data-tip="${esc(formatTip)}"${ed.mode === 'preview' ? ' disabled' : ''}>${I.wrap}</button>`
-    : '';
-  const modeButton = (mode: EditorMode, icon: string, label: string): string =>
-    `<button data-wact="ed-mode" data-mode="${mode}"${ed.mode === mode ? ' class="on"' : ''} aria-label="${esc(label)}" data-tip="${esc(label)}" aria-pressed="${ed.mode === mode}">${icon}</button>`;
-  // 三态 / 大纲 / 演示都只对 Markdown 有意义：JSON 与纯文本只有上面的保存与格式化。
-  const view = md
-    ? toolbarGroup(
-        'ed-view',
-        `<div class="seg inbar" role="group" aria-label="${esc(t('编辑方式'))}">${modeButton('edit', I.pencil, t('编辑'))}${modeButton('preview', I.eye, t('预览'))}${modeButton('live', I.bolt, t('实时'))}</div>`,
-        `<button class="wt" data-g="ed-extra" data-wact="ed-outline" aria-label="${esc(t('大纲'))}" data-tip="${esc(t('大纲'))}" aria-pressed="${ed.outline}">${I.outline}</button>`,
-        `<button class="wt" data-g="ed-extra" data-wact="ed-demo" aria-label="${esc(t('演示'))}" data-tip="${esc(t('演示模式 ⌘⇧P'))}">${I.present}</button>`,
-      )
-    : '';
-  return toolbarGroup('ed-file', save, format) + view;
+  const mode = ed?.mode ?? 'edit';
+
+  switch (id) {
+    case 'newFolder':
+    case 'newFile':
+    case 'rename':
+    case 'trash':
+    case 'copyPath':
+    case 'restore':
+    case 'deleteNow':
+    case 'splitRow':
+    case 'splitCol':
+    case 'openTerminal':
+    case 'openEditor':
+    case 'refresh':
+      return actionButton(id as ActionId, c);
+    case 'emptyTrash':
+      return actionButton('emptyTrash', c, { disabled: c.empty });
+    case 'hidden':
+      return actionButton('hidden', c, { pressed: c.showHidden });
+    case 'inspector':
+      return actionButton('inspector', c, { pressed: c.inspector });
+
+    // 搬运：主键复制到默认目标 + 下拉选目标。作用对象是焦点面板的选中项。
+    case 'transfer': {
+      const target = c.targets.find((item) => item.pageId === c.defaultTarget) ?? c.targets[0];
+      const canTransfer = ACTIONS.copyTo.enabled(c);
+      const transferTitle = target ? t('复制到{target} F5', { target: target.label }) : t('复制到另一个面板 F5');
+      const chevTitle = target
+        ? t('选择复制或移动的目标：{targets}', { targets: c.targets.map((item) => item.label).join('、') })
+        : t('复制或移动到另一个面板');
+      return `<span class="wtsplit"${retireAttrs('transfer')}>
+        <button class="wt" data-wact="copyTo"${target ? ` data-wtarget="${target.pageId}"` : ''} aria-label="${esc(transferTitle)}" data-tip="${esc(transferTitle)}"${canTransfer ? '' : ' disabled'}>${ACTIONS.copyTo.icon?.(c) ?? ''}</button>
+        <button class="wt chev" data-wact="transfer" aria-label="${esc(chevTitle)}" data-tip="${esc(chevTitle)}" aria-haspopup="menu"${canTransfer ? '' : ' disabled'}>${I.chevD}</button>
+      </span>`;
+    }
+
+    // 显示方式用三段控件：当前模式直接可读，不再靠按钮换自己的图标。
+    case 'viewSeg': {
+      const viewButton = (value: 'list' | 'icons' | 'columns', label: string, icon: string): string => {
+        const on = c.page.mode === value;
+        return `<button data-wview="${value}" aria-label="${label}" data-tip="${label}" aria-pressed="${on}" class="${on ? 'on' : ''}">${icon}</button>`;
+      };
+      return `<div class="seg inbar" role="group" aria-label="${esc(t('显示方式'))}"${retireAttrs('viewSeg')}>
+        ${viewButton('list', t('列表'), I.list)}
+        ${viewButton('icons', t('图标'), I.grid)}
+        ${viewButton('columns', t('分栏'), I.columns)}
+      </div>`;
+    }
+
+    // 排序：按钮上带当前键与方向，点开菜单。
+    case 'sort': {
+      const title = t('排序：{sort} {arrow}', {
+        sort: t(SORT_LABEL[c.page.sort.key]),
+        arrow: c.page.sort.dir === 1 ? '↑' : '↓',
+      });
+      return `<button class="wt chev"${retireAttrs('sort')} data-wact="sort" aria-label="${esc(title)}" data-tip="${esc(title)}" aria-haspopup="menu">${ACTIONS.sort.icon?.(c) ?? ''}${I.chevD}</button>`;
+    }
+
+    // 编辑页：改内容（保存 / 格式化）→ 怎么看（三态 / 大纲 / 演示）。
+    // 预览态禁用而不隐藏：键在不在会左右后面的键位置，切模式时整条工具栏就抖。
+    case 'ed-save':
+      return `<button class="wt"${retireAttrs(id)} data-wact="ed-save" aria-label="${esc(t('保存'))}" data-tip="${esc(t('保存 ⌘S'))}"${ed?.dirty ? '' : ' disabled'}>${I.save}</button>`;
+    case 'ed-format':
+      return `<button class="wt"${retireAttrs(id)} data-wact="ed-format" aria-label="${esc(t('格式化'))}" data-tip="${esc(t('格式化'))}"${mode === 'preview' ? ' disabled' : ''}>${I.wrap}</button>`;
+    case 'edMode': {
+      const modeButton = (value: EditorMode, icon: string, label: string): string =>
+        `<button data-wact="ed-mode" data-mode="${value}"${mode === value ? ' class="on"' : ''} aria-label="${esc(label)}" data-tip="${esc(label)}" aria-pressed="${mode === value}">${icon}</button>`;
+      return `<div class="seg inbar" role="group" aria-label="${esc(t('编辑方式'))}"${retireAttrs('edMode')}>${modeButton('edit', I.pencil, t('编辑'))}${modeButton('preview', I.eye, t('预览'))}${modeButton('live', I.bolt, t('实时'))}</div>`;
+    }
+    case 'ed-outline':
+      return `<button class="wt"${retireAttrs(id)} data-wact="ed-outline" aria-label="${esc(t('大纲'))}" data-tip="${esc(t('大纲'))}" aria-pressed="${ed?.outline ?? false}">${I.outline}</button>`;
+    case 'ed-demo':
+      return `<button class="wt"${retireAttrs(id)} data-wact="ed-demo" aria-label="${esc(t('演示'))}" data-tip="${esc(t('演示模式 ⌘⇧P'))}">${I.present}</button>`;
+
+    // 便签：存为文件 / 换一张；格式化与三态复用编辑页那两枚键（同一个 `ed-` 动作名，执行在 main 里分流）。
+    case 'scratch-save':
+      return `<button class="wt"${retireAttrs(id)} data-wact="scratch-save" aria-label="${esc(t('存为文件'))}" data-tip="${esc(t('存为文件'))}">${I.down}</button>`;
+    case 'scratch-fresh':
+      return `<button class="wt"${retireAttrs(id)} data-wact="scratch-fresh" aria-label="${esc(t('换一张新便签'))}" data-tip="${esc(t('换一张新便签'))}">${I.filePlus}</button>`;
+
+    // Hosts：刷新 / 列表・源码 / 系统内容 / 最终预览。保存按分组走，工具栏没有全局应用键。
+    case 'hosts-refresh':
+      return `<button class="wt"${retireAttrs(id)} data-wact="hosts-refresh" aria-label="${esc(t('刷新'))}" data-tip="${esc(t('刷新'))}">${I.rotate}</button>`;
+    case 'hosts-viewSeg': {
+      const view = c.hosts?.view ?? 'list';
+      // 工具栏不随视图换键：停在系统内容 / 最终预览时列表 / 源码仍留在原位，只置灰。
+      const locked = Boolean(c.hosts?.system || c.hosts?.final);
+      const viewButton = (value: HostsView, icon: string, label: string): string =>
+        `<button data-wact="hosts-view" data-hview="${value}" class="${view === value ? 'on' : ''}" aria-label="${esc(label)}" data-tip="${esc(label)}" aria-pressed="${view === value}"${locked ? ' disabled' : ''}>${icon}</button>`;
+      return `<div class="seg inbar" role="group" aria-label="${esc(t('Hosts 编辑方式'))}"${retireAttrs(id)}>${viewButton('list', I.list, t('列表'))}${viewButton('source', I.editor, t('源码'))}</div>`;
+    }
+    case 'hosts-system': {
+      const on = Boolean(c.hosts?.system);
+      const tip = t('系统内容');
+      return `<button class="wt"${retireAttrs(id)} data-wact="hosts-system" aria-label="${esc(tip)}" data-tip="${esc(tip)}" aria-pressed="${on}">${I.lock}</button>`;
+    }
+    case 'hosts-final': {
+      const on = Boolean(c.hosts?.final);
+      const tip = t('最终预览');
+      return `<button class="wt"${retireAttrs(id)} data-wact="hosts-final" aria-label="${esc(tip)}" data-tip="${esc(tip)}" aria-pressed="${on}">${I.eye}</button>`;
+    }
+
+    // Shell：编辑方式 / 插入 / 保存，再是刷新与历史。保存按当前文件走。
+    case 'shell-mode': {
+      const mode = c.shell?.mode ?? 'live';
+      const modeButton = (value: ShellMode, icon: string, label: string): string =>
+        `<button data-wact="shell-mode" data-mode="${value}"${mode === value ? ' class="on"' : ''} aria-label="${esc(label)}" data-tip="${esc(label)}" aria-pressed="${mode === value}">${icon}</button>`;
+      return `<div class="seg inbar" role="group" aria-label="${esc(t('Shell 编辑方式'))}"${retireAttrs(id)}>${modeButton('edit', I.pencil, t('编辑'))}${modeButton('preview', I.eye, t('预览'))}${modeButton('live', I.bolt, t('实时'))}</div>`;
+    }
+    case 'shell-insert':
+      return `<button class="wt"${retireAttrs(id)} data-wact="shell-insert" aria-label="${esc(t('插入条目'))}" data-tip="${esc(t('插入条目'))}"${c.shell?.canInsert ? '' : ' disabled'}>${I.plus}</button>`;
+    case 'shell-save':
+      return `<button class="wt"${retireAttrs(id)} data-wact="shell-save" aria-label="${esc(t('保存'))}" data-tip="${esc(t('保存 ⌘S'))}"${c.shell?.dirty && !c.shell?.busy ? '' : ' disabled'}>${I.save}</button>`;
+    case 'shell-refresh':
+      return `<button class="wt"${retireAttrs(id)} data-wact="shell-refresh" aria-label="${esc(t('刷新扫描'))}" data-tip="${esc(t('刷新扫描'))}">${I.rotate}</button>`;
+    case 'shell-history':
+      return `<button class="wt"${retireAttrs(id)} data-wact="shell-history" aria-label="${esc(t('历史版本'))}" data-tip="${esc(t('历史版本'))}">${I.sortMtime}</button>`;
+
+    // 其它页的专属键。
+    case 'agentnew': {
+      const tip = t('刷新对话 · 清空记录并开新会话');
+      return `<button class="wt"${retireAttrs(id)} data-wact="agentnew" aria-label="${esc(tip)}" data-tip="${esc(tip)}"${c.agentEmpty ? ' disabled' : ''}>${I.rotate}</button>`;
+    }
+    case 'result-export': {
+      const tip = t('导出当前这一份（⌘S）');
+      return `<button class="wt"${retireAttrs(id)} data-wact="result-export" aria-label="${esc(tip)}" data-tip="${esc(tip)}">${I.down}</button>`;
+    }
+    case 'result-copy':
+      return `<button class="wt"${retireAttrs(id)} data-wact="result-copy" aria-label="${esc(t('复制全文'))}" data-tip="${esc(t('复制全文'))}">${I.copy}</button>`;
+    case 'result-reveal':
+      return `<button class="wt"${retireAttrs(id)} data-wact="result-reveal" aria-label="${esc(t('在 Finder 中显示源文件'))}" data-tip="${esc(t('在 Finder 中显示源文件'))}">${I.folder}</button>`;
+    case 'sessnew':
+      return `<button class="wt"${retireAttrs(id)} data-wact="sessnew" aria-label="${esc(t('新会话'))}" data-tip="${esc(t('新会话'))}">${I.plus}</button>`;
+
+    default:
+      return '';
+  }
 }
 
 /**
- * 便签在工具栏上的组：改内容（存为文件 / 换一张 / 格式化）→ 怎么看（三态 / 大纲）。
- * 存为文件与换一张是便签专属；格式化与三态复用编辑页那两枚键（同一个 `ed-` 动作名，执行在 main 里分流）。
- */
-function scratchToolsHTML(c: ToolbarCtx): string {
-  const ed = c.editorTools;
-  if (!ed) return '';
-  const type = c.page.scratchType ?? 'md';
-  const meta = scratchMeta(type);
-  const md = scratchMarkdown(type);
-  const saveTip = t('存为文件');
-  const freshTip = t('换一张新便签');
-  const save = `<button class="wt" data-wact="scratch-save" aria-label="${esc(t('存为文件'))}" data-tip="${esc(saveTip)}">${I.down}</button>`;
-  const fresh = `<button class="wt" data-wact="scratch-fresh" aria-label="${esc(freshTip)}" data-tip="${esc(freshTip)}">${I.filePlus}</button>`;
-  const format = meta.format
-    ? `<button class="wt" data-wact="ed-format" aria-label="${esc(t('格式化'))}" data-tip="${esc(t('格式化'))}"${ed.mode === 'preview' ? ' disabled' : ''}>${I.wrap}</button>`
-    : '';
-  const modeButton = (mode: EditorMode, icon: string, label: string): string =>
-    `<button data-wact="ed-mode" data-mode="${mode}"${ed.mode === mode ? ' class="on"' : ''} aria-label="${esc(label)}" data-tip="${esc(label)}" aria-pressed="${ed.mode === mode}">${icon}</button>`;
-  // 三态 / 大纲只对 Markdown 有意义，与编辑页同一套判断。
-  const view = md
-    ? toolbarGroup(
-        'ed-view',
-        `<div class="seg inbar" role="group" aria-label="${esc(t('编辑方式'))}">${modeButton('edit', I.pencil, t('编辑'))}${modeButton('preview', I.eye, t('预览'))}${modeButton('live', I.bolt, t('实时'))}</div>`,
-        `<button class="wt" data-g="ed-extra" data-wact="ed-outline" aria-label="${esc(t('大纲'))}" data-tip="${esc(t('大纲'))}" aria-pressed="${ed.outline}">${I.outline}</button>`,
-      )
-    : '';
-  return toolbarGroup('scratch-file', save, fresh) + (format ? toolbarGroup('ed-file', format) : '') + view;
-}
-
-/**
- * 焦点面板自己的那组工具：作用对象是这块面板里的东西，换焦点就整组换。
- * 目录页的五组在 toolbarHTML 里拼（它们共用动作表），这里只有非目录页的几种专属动作。
- */
-function panelToolsHTML(c: ToolbarCtx): string {
-  if (c.page.kind === 'scratch') return scratchToolsHTML(c);
-  if (c.page.kind === 'editor') return editorToolsHTML(c);
-  if (c.page.kind === 'agent') {
-    const tip = t('刷新对话 · 清空记录并开新会话');
-    return toolbarGroup(
-      'agent',
-      `<button class="wt" data-wact="agentnew" aria-label="${esc(tip)}" data-tip="${esc(tip)}"${c.agentEmpty ? ' disabled' : ''}>${I.rotate}</button>`,
-    );
-  }
-  if (c.page.kind === 'translation') {
-    const exportTip = t('导出当前这一份（⌘S）');
-    return toolbarGroup(
-      'result',
-      `<button class="wt" data-wact="result-export" aria-label="${esc(exportTip)}" data-tip="${esc(exportTip)}">${I.down}</button>`,
-      `<button class="wt" data-wact="result-copy" aria-label="${esc(t('复制全文'))}" data-tip="${esc(t('复制全文'))}">${I.copy}</button>`,
-      `<button class="wt" data-wact="result-reveal" aria-label="${esc(t('在 Finder 中显示源文件'))}" data-tip="${esc(t('在 Finder 中显示源文件'))}">${I.folder}</button>`,
-    );
-  }
-  if (c.page.kind === 'sessions') {
-    return toolbarGroup(
-      'sessions',
-      `<button class="wt" data-wact="sessnew" aria-label="${esc(t('新会话'))}" data-tip="${esc(t('新会话'))}">${I.plus}</button>`,
-    );
-  }
-  return '';
-}
-
-/**
- * 窗口工具栏分两段：**全局**（收起态最左的收放、最右紧挨搜索的打开 Agent）与**焦点面板的工具**（中间整段，换焦点就换组）。
- * 目录页铺五组——文件 → 搬运 → 分栏 → 打开（终端 / 编辑器）→ 显示；非目录页铺这一页自己的动作（编辑 / Agent / 结果 / 会话），
- * 没有专属动作的页面（设置 / 文档 / 欢迎）只剩身份。
- * 组间不再画竖线，只靠留白分开：组身是一枚描边胶囊，三套皮肤位置与组内顺序一致，只有组身的样子跟着皮肤换。
- * 搬运组和显示组都不是「一个动作一个按钮」（带目标菜单的控件、分段控件、开关），所以在这里单独拼，不 map 动作表。
- * 窗口级的外观控件在侧栏底部（设置齿轮那排），这里只管焦点面板；气泡一律走 data-tip（悬停 120ms 就出）。
- * 窗口变窄时整组退场（CSS 的 container query，阈值在 style.css 里），这里只负责给每组挂 data-g 当钩子。
+ * 窗口工具栏分两段：**全局**（收起态最左的收放、最右的便签 / Agent / 搜索）与**焦点面板的工具**（中间整段，换焦点就换组）。
+ * 面板工具不再在这里手拼：按页面取 toolbarLayoutFor(store.toolbar, scope)，逐组渲染 TOOLBAR_ITEMS。
+ * 组是动作的语义分类，用户只改组序 / 组内序 / 收起；组里一项都不剩时整组不画。
+ * 设置 / 文档 / 欢迎页没有面板工具，只剩身份与全局。
+ * 气泡一律走 data-tip（悬停 120ms 就出）；data-item / data-retire 是窄窗运行时让位的钩子（panes.ts）。
  */
 export function toolbarHTML(c: ToolbarCtx): string {
   // 收起态顶栏最左那枚：那颗按钮原本在侧栏顶部，收起后侧栏只剩图标列，展开入口跟着顶栏走。
@@ -611,85 +712,46 @@ export function toolbarHTML(c: ToolbarCtx): string {
   const railTip = t('展开侧栏 ⌘S');
   const railButton = `<button class="wt tbrail" data-act="rail" aria-label="${esc(railTip)}" data-tip="${esc(railTip)}">${I.railToggle}</button>`;
   // 搜索收到最右一格：跟各组装一样套一枚胶囊，靠 margin-left:auto 贴住窗口右缘。
-  // 它不参与窄窗让位——藏的是组，搜索一直在（⇧⇧ 只是指路，按钮本身就是完整入口）。
+  // 它不参与窄窗让位——藏的是面板组，搜索一直在（⇧⇧ 只是指路，按钮本身就是完整入口）。
   // 搜索不给气泡：图标 + 「搜索」+ ⇧⇧ 已经说清点了干什么、快捷键是什么，再浮一层字只是重复。
   const search = `<div class="tg"><button class="wt tbsearch" data-act="search" aria-label="${esc(
     t('搜索 ⇧⇧'),
   )}">${I.search}<span class="tx">${esc(t('搜索'))}</span><kbd>⇧⇧</kbd></button></div>`;
   // 右端三枚窗口级入口：便签、打开 Agent、搜索。不看目录与选中项，所以常驻、不参与窄窗让位。
-  // 目录页「打开」组里的终端 / 编辑器要拿焦点面板的当前目录 / 选中项，仍是面板专属。
   // 便签与 Agent 同属「窗口级入口」，共用一个胶囊（多占一枚键 + 组内 2px 缝）；搜索仍单独一个。
   const scratchTip = t('便签 ⌥⌘N');
   const scratchButton = `<button class="wt" data-wact="openScratch" aria-label="${esc(scratchTip)}" data-tip="${esc(scratchTip)}">${I.sticky}</button>`;
   const agentTip = t('打开 Agent 面板');
   const agentButton = `<button class="wt" data-wact="openAgent" aria-label="${esc(agentTip)}" data-tip="${esc(agentTip)}">${I.spark}</button>`;
   const rightCluster = `<div class="tb-right">${toolbarGroup('window', scratchButton, agentButton)}${search}</div>`;
-  // 非目录页：身份 + 这一页自己的工具组 + 全局的打开 Agent / 搜索。设置 / 文档 / 欢迎没有专属动作，只剩身份与全局。
-  const identity = pageIdentity(c.page);
-  if (identity) {
-    return `${railButton}<span class="tb-ctx">${identity.icon}<span class="nm">${esc(identity.label)}</span></span>${panelToolsHTML(c)}${rightCluster}`;
+
+  const scope = toolbarScopeOf(c.page);
+  const env = toolbarEnv(c);
+  const layout = scope ? toolbarLayoutFor(store.toolbar, scope) : null;
+  let groups = '';
+  let any = false;
+  if (layout) {
+    for (const gid of layout.groups) {
+      const ids = layout.order[gid] ?? [];
+      const parts = ids
+        .filter((id) => !layout.hidden.includes(id) && TOOLBAR_ITEMS[id]?.applies(env))
+        .map((id) => toolbarItemHTML(id, c));
+      if (!parts.length) continue;
+      any = true;
+      groups += toolbarGroup(gid, ...parts);
+    }
   }
 
-  const button = (id: ActionId) => {
-    const action = ACTIONS[id];
-    const title = actionTitle(id, c);
-    const disabled = action.enabled(c) ? '' : ' disabled';
-    return `<button class="wt" data-wact="${id}" aria-label="${esc(title)}" data-tip="${esc(title)}"${disabled}>${action.icon?.(c) ?? ''}</button>`;
-  };
+  // 非目录页：身份 + 这一页的工具组 + 全局的便签 / Agent / 搜索。设置 / 文档 / 欢迎没有专属动作，只剩身份与全局。
+  const identity = pageIdentity(c.page);
+  const identityHTML = identity
+    ? `<span class="tb-ctx" data-retire="10">${identity.icon}<span class="nm">${esc(identity.label)}</span></span>`
+    : '';
+  // 用户把这一页的工具全收起：留一枚可点的空态，别让中间变成一块无法解释的空白。
+  const empty =
+    scope && !any
+      ? `<button class="tb-empty" data-act="edit" data-retire="11" aria-label="${esc(t('面板工具已全部收起 · 编辑'))}">${esc(t('面板工具已全部收起 · 编辑'))}</button>`
+      : '';
 
-  const target = c.targets.find((t) => t.pageId === c.defaultTarget) ?? c.targets[0];
-  const canTransfer = ACTIONS.copyTo.enabled(c);
-  const transferTitle = target ? t('复制到{target} F5', { target: target.label }) : t('复制到另一个面板 F5');
-  const chevTitle = target
-    ? t('选择复制或移动的目标：{targets}', { targets: c.targets.map((item) => item.label).join('、') })
-    : t('复制或移动到另一个面板');
-  const transfer = `<span class="wtsplit">
-    <button class="wt" data-wact="copyTo"${target ? ` data-wtarget="${target.pageId}"` : ''} aria-label="${esc(transferTitle)}" data-tip="${esc(transferTitle)}"${canTransfer ? '' : ' disabled'}>${ACTIONS.copyTo.icon?.(c) ?? ''}</button>
-    <button class="wt chev" data-wact="transfer" aria-label="${esc(chevTitle)}" data-tip="${esc(chevTitle)}" aria-haspopup="menu"${canTransfer ? '' : ' disabled'}>${I.chevD}</button>
-  </span>`;
-
-  // 显示方式用三段控件：当前模式直接可读，不再靠按钮换自己的图标。
-  // 选中态和 .seg 的其它用法一样，靠 class="on" 亮；aria-pressed 只给读屏。
-  const viewButton = (mode: 'list' | 'icons' | 'columns', label: string, icon: string) => {
-    const on = c.page.mode === mode;
-    return `<button data-wview="${mode}" aria-label="${label}" data-tip="${label}" aria-pressed="${on}" class="${on ? 'on' : ''}">${icon}</button>`;
-  };
-  const view = `<div class="seg inbar" role="group" aria-label="${esc(t('显示方式'))}">
-    ${viewButton('list', t('列表'), I.list)}
-    ${viewButton('icons', t('图标'), I.grid)}
-    ${viewButton('columns', t('分栏'), I.columns)}
-  </div>`;
-
-  const sortTitle = t('排序：{sort} {arrow}', {
-    sort: t(SORT_LABEL[c.page.sort.key]),
-    arrow: c.page.sort.dir === 1 ? '↑' : '↓',
-  });
-  const sort = `<button class="wt chev" data-wact="sort" aria-label="${esc(sortTitle)}" data-tip="${esc(sortTitle)}" aria-haspopup="menu">${ACTIONS.sort.icon?.(c) ?? ''}${I.chevD}</button>`;
-
-  // 显示组：刷新、视图、排序、隐藏文件、简介。作用对象都是焦点面板的列表，不是窗口级开关。
-  // 刷新放最前：先重读列表，再看怎么显示。
-  const hidden = `<button class="wt" data-wact="hidden" aria-label="${esc(actionTitle('hidden', c))}" data-tip="${esc(actionTitle('hidden', c))}" aria-pressed="${c.showHidden}">${ACTIONS.hidden.icon?.(c) ?? ''}</button>`;
-  const inspTitle = actionTitle('inspector', c);
-  const insp = `<button class="wt" data-wact="inspector" aria-label="${esc(inspTitle)}" data-tip="${esc(inspTitle)}" aria-pressed="${c.inspector}">${I.info}</button>`;
-
-  // 废纸篓页的文件组整组换掉：新建 / 重命名在废纸篓里没有意义，删除是「放回」与「彻底删掉」。
-  // 清空是全页动作、不看选中项，所以不跟选中态走，只在废纸篓为空时置灰。
-  const fileGroup = c.trash
-    ? toolbarGroup(
-        'file',
-        button('restore'),
-        button('deleteNow'),
-        `<button class="wt" data-wact="emptyTrash" aria-label="${esc(actionTitle('emptyTrash', c))}" data-tip="${esc(actionTitle('emptyTrash', c))}"${c.empty ? ' disabled' : ''}>${ACTIONS.emptyTrash.icon?.(c) ?? ''}</button>`,
-      )
-    : toolbarGroup('file', button('newFolder'), button('newFile'), button('rename'), button('trash'), button('copyPath'));
-
-  return [
-    railButton,
-    fileGroup,
-    toolbarGroup('move', transfer),
-    toolbarGroup('split', button('splitRow'), button('splitCol')),
-    toolbarGroup('open', button('openTerminal'), button('openEditor')),
-    toolbarGroup('view', button('refresh'), view, sort, hidden, insp),
-    rightCluster,
-  ].join('');
+  return `${railButton}${identityHTML}${groups}${empty}${rightCluster}`;
 }

@@ -40,7 +40,7 @@ vi.stubGlobal('window', {
 vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: () => '#1f8f81' }));
 vi.stubGlobal('document', {
   // applySizes 会把宽度、行高、字号写到 :root 的 CSS 变量上。
-  documentElement: { dataset, style: rootStyle },
+  documentElement: { dataset, style: rootStyle, hasAttribute: () => false },
   querySelector: () => null,
   querySelectorAll: () => [],
   getElementById: () => null,
@@ -306,6 +306,23 @@ describe('各模块内容', () => {
       expect(settings.settingsPaneHTML('p_settings')).toContain(`data-set="${key}"`);
     }
     settings.resetSettingsModule('list');
+  });
+
+  it('文件列表：始终显示的隐藏项名单、计数与清空', () => {
+    state.store.alwaysShowHidden = '';
+    settings.setSettingsModule('list');
+    let html = settings.settingsPaneHTML('p_settings');
+    expect(html).toContain('data-alwaysshow="1"');
+    expect(html).toContain('空名单：没有例外');
+
+    settings.editAlwaysShowHidden('.env*\r\n.ssh');
+    expect(state.store.alwaysShowHidden).toBe('.env*\n.ssh');
+    html = settings.settingsPaneHTML('p_settings');
+    expect(html).toContain('2 条规则');
+
+    settings.clearAlwaysShowHidden();
+    expect(state.store.alwaysShowHidden).toBe('');
+    expect(settings.settingsPaneHTML('p_settings')).toContain('空名单：没有例外');
   });
 
   it('新建面板区：五选一，选自定义路径才露出路径行', () => {

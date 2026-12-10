@@ -38,6 +38,19 @@ pub struct SearchEnd {
     pub error: Option<FsError>,
 }
 
+/// 快捷搜索的全盘结果：一次查询一份。`total` 是读到的命中条数，达到上限时 `truncated` 为真。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SpotlightEnd {
+    pub request_id: String,
+    pub entries: Vec<Entry>,
+    pub total: usize,
+    pub truncated: bool,
+    pub elapsed_ms: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error: Option<FsError>,
+}
+
 /// 简介抽屉的目录大小：边算边报，取消时照样把已经算到的部分发出来。
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]

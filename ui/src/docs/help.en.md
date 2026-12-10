@@ -81,7 +81,7 @@ Markdown-only (does not collide with the keys above):
 
 **⌘I** belongs to the editor's “select parent syntax node” (outside the editor it still opens the Inspector), so italic moved to **⇧⌘I**; **⌘1–9** switches pane groups in the window, so headings moved to **⌘⌥1–6**. The **?** button in the editor's bottom-right corner opens this same table.
 
-A few mouse actions worth knowing: in Live and Preview, clicking a task checkbox flips `[ ]` ↔ `[x]` (write it as `- [ ]` / `- [x]` — the list marker is required; Preview stays read-only); the line above a code block reads as a quiet code header — language on the left, **Copy** on the right — and it copies the rendered code without the fences or their indentation; putting the caret inside a block brings both fences and the language back so you can see where the code starts and ends; editing an image reference keeps the image on screen while the source line appears above it; links open with **⌘**-click in Live and a plain click in Preview, `#heading` jumps to that section, local file links open in a new pane group, folders open on their own, and other files go to the system app; right-clicking the text offers cut / copy / paste, bold / italic / link, insert image / table, and format. The outline marks the section you are currently in and follows the caret.
+A few mouse actions worth knowing: in Live and Preview, clicking a task checkbox flips `[ ]` ↔ `[x]` (write it as `- [ ]` / `- [x]` — the list marker is required; Preview stays read-only); the line above a code block reads as a quiet code header — language on the left, **Copy** on the right — and it copies the rendered code without the fences or their indentation; putting the caret inside a block brings both fences and the language back so you can see where the code starts and ends; editing an image reference keeps the image on screen while the source line appears above it; **⌘**-clicking an image in Live, Preview or Presentation zooms it — scroll or pinch to zoom, drag to pan, double-click to toggle actual size, and **Esc** or a click on the backdrop closes; in Presentation, pressing on an image does not start a scroll drag; links open with **⌘**-click in Live and a plain click in Preview, `#heading` jumps to that section, local file links open in a new pane group, folders open on their own, and other files go to the system app; right-clicking the text offers cut / copy / paste, bold / italic / link, insert image / table, and format. The outline marks the section you are currently in and follows the caret.
 
 ## Agent pane
 
@@ -99,7 +99,7 @@ With focus inside the editor, see the split above first; the table below is the 
 | --- | --- |
 | **⌃1–9** | Switch workspace |
 | **⌘1–9** | Switch pane group |
-| **⌘E** | Toggle between the two most recent pane groups |
+| **⌃Tab** | Switch to the previous pane group; hold ⌃ to show recent pane groups, release to switch |
 | **⇧⇧** | Search paths · files · settings · commands |
 | **⌘T** | New pane group |
 | **⌘D** / **⌘⇧D** | Split right / split below |

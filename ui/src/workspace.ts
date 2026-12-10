@@ -59,8 +59,8 @@ export function makePage(path: string, pinned = false, defaults: PageDefaults = 
   };
 }
 
-/** 非目录页（设置 / Agent / 结果 / 文档 / 欢迎页 / 便签）共用的空壳：没有路径与历史。 */
-function makeShellPage(kind: 'settings' | 'sessions' | 'agent' | 'translation' | 'welcome' | 'doc' | 'scratch'): Page {
+/** 非目录页（设置 / Agent / 结果 / 文档 / 欢迎页 / 便签 / Hosts / Shell）共用的空壳：没有路径与历史。 */
+function makeShellPage(kind: 'settings' | 'sessions' | 'agent' | 'translation' | 'welcome' | 'doc' | 'scratch' | 'hosts' | 'shell'): Page {
   return {
     id: uid('p'),
     kind,
@@ -109,6 +109,16 @@ export function makeScratchPage(type: ScratchType = 'md', mode: EditorMode = 'ed
   return { ...makeShellPage('scratch'), scratchType: type, editorMode: mode };
 }
 
+/** Hosts 页：系统 hosts 的分组工具，全应用一张，没有路径、历史与文件操作。 */
+export function makeHostsPage(): Page {
+  return makeShellPage('hosts');
+}
+
+/** Shell 页：zsh / bash / fish 启动文件的诊断、管理块编辑与历史，全应用一张。 */
+export function makeShellToolPage(): Page {
+  return makeShellPage('shell');
+}
+
 /**
  * 编辑页：有路径、有当前态，但没有历史与选中——它不导航，也不参与文件操作。
  * `pinned` 是「把这块编辑器固定住」：pinPath = 固定时打开的那个文件，关掉再点回来还是它。
@@ -125,18 +135,17 @@ export function makeEditorPage(path: string, mode: EditorMode, pinned = false): 
 }
 
 /**
- * 开便签：全应用一张由调用方保证（跨工作区先切过去）；这里只管本工作区——
- * 有就聚焦，没有就开一块：焦点是目录页就右侧分一条，其余页再分一块（与打开编辑页同一条路）。
+ * 工具页（便签 / Hosts）落到当前面板区：全应用一张由调用方保证（跨工作区先切过去），这里只管本工作区。
+ * 已在当前面板区就聚焦；在别的面板区就整页搬过来——先摘掉旧那块面板（旧区空了整区收掉），
+ * 再按「没有时」的路径在当前面板区右侧分一块。搬的是同一个页面对象，正文与状态都跟着走。
  */
-export function openScratch(ws: Workspace, type: ScratchType, mode: EditorMode): { page: Page; created: boolean } {
-  const existing = ws.pages.find((page) => page.kind === 'scratch');
-  const index = existing ? groupIndexOf(ws, existing.id) : -1;
-  if (existing && index >= 0) {
-    activateGroup(ws, index, existing.id);
-    return { page: existing, created: false };
+function presentToolPage(ws: Workspace, page: Page): void {
+  const existing = groupIndexOf(ws, page.id);
+  if (existing === ws.activeGroup) {
+    activateGroup(ws, existing, page.id);
+    return;
   }
-  const page = existing ?? makeScratchPage(type, mode);
-  if (!existing) ws.pages.push(page);
+  if (existing >= 0) takePane(ws, page.id);
   const current = focusedPage(ws);
   const group = ws.groups[ws.activeGroup];
   if (current && current.kind === 'dir') {
@@ -145,6 +154,32 @@ export function openScratch(ws: Workspace, type: ScratchType, mode: EditorMode):
     splitIntoGroup(ws, group, page);
   }
   setFocus(ws, page.id);
+}
+
+/** 开便签：全应用一张，打开总落在当前面板区（规则见 presentToolPage）。 */
+export function openScratch(ws: Workspace, type: ScratchType, mode: EditorMode): { page: Page; created: boolean } {
+  const existing = ws.pages.find((page) => page.kind === 'scratch');
+  const page = existing ?? makeScratchPage(type, mode);
+  if (!existing) ws.pages.push(page);
+  presentToolPage(ws, page);
+  return { page, created: !existing };
+}
+
+/** 开 Hosts：全应用一张，打开总落在当前面板区，和便签同一条路。 */
+export function openHosts(ws: Workspace): { page: Page; created: boolean } {
+  const existing = ws.pages.find((page) => page.kind === 'hosts');
+  const page = existing ?? makeHostsPage();
+  if (!existing) ws.pages.push(page);
+  presentToolPage(ws, page);
+  return { page, created: !existing };
+}
+
+/** 开 Shell：全应用一张，打开总落在当前面板区，规则同 Hosts。 */
+export function openShell(ws: Workspace): { page: Page; created: boolean } {
+  const existing = ws.pages.find((page) => page.kind === 'shell');
+  const page = existing ?? makeShellToolPage();
+  if (!existing) ws.pages.push(page);
+  presentToolPage(ws, page);
   return { page, created: !existing };
 }
 
@@ -172,6 +207,8 @@ export function shellPageName(page: Page): string {
   if (page.kind === 'welcome') return t('欢迎');
   // 便签的名字固定：不跟着正文或类型变（它不是在编一个文件）。
   if (page.kind === 'scratch') return t('便签');
+  if (page.kind === 'hosts') return 'Hosts';
+  if (page.kind === 'shell') return 'Shell';
   if (page.kind === 'agent') return `Agent: ${page.title || t('新会话')}`;
   if (page.kind === 'translation') return t('译文: {name}', { name: page.title || t('译文') });
   if (page.kind === 'editor') return baseName(page.path);
@@ -402,16 +439,22 @@ export function activateGroup(ws: Workspace, index: number, focusId?: string): v
 }
 
 /**
- * ⌘E：在最近用过的两块面板区之间对跳。`recent` 按引用记「新的在前」，当前那块跳过；
- * 剩下的第一块还在 groups 里就返回它的下标，都不在了返回 null（不动作）。
+ * ⌃+Tab 的顺序：`recent` 按引用记「新的在前」，当前面板区永远排第一；
+ * 其余按最近使用先后排，从没用过 / 不在当前工作区的再按组号顺序补在后面。
+ * 返回 `groups` 的下标（每块只出现一次）。
  */
-export function recentGroupIndex(ws: Workspace, recent: readonly GroupLayout[]): number | null {
-  for (const group of recent) {
-    if (group === ws.groups[ws.activeGroup]) continue;
-    const index = ws.groups.indexOf(group);
-    if (index >= 0) return index;
-  }
-  return null;
+export function switcherOrder(ws: Workspace, recent: readonly GroupLayout[]): number[] {
+  const order: number[] = [];
+  const seen = new Set<number>();
+  const add = (index: number): void => {
+    if (index < 0 || index >= ws.groups.length || seen.has(index)) return;
+    seen.add(index);
+    order.push(index);
+  };
+  add(ws.activeGroup);
+  for (const group of recent) add(ws.groups.indexOf(group));
+  for (const index of groupOrder(ws)) add(index);
+  return order;
 }
 
 /** F5/F6 的目标：当前面板区里焦点之外的某个面板，优先 prevFocus。 */
@@ -874,7 +917,11 @@ export function duplicateWorkspace(ws: Workspace): Workspace {
               ? makeWelcomePage()
               : page.kind === 'editor'
                 ? makeEditorPage(page.path, page.editorMode ?? 'edit')
-                : makePage(page.path, page.pinned);
+                : page.kind === 'hosts'
+                  ? makeHostsPage()
+                  : page.kind === 'shell'
+                    ? makeShellToolPage()
+                    : makePage(page.path, page.pinned);
     copy.pinned = page.pinned;
     copy.pinPath = page.pinPath;
     copy.pinName = page.pinName;

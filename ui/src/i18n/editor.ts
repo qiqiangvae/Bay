@@ -11,8 +11,21 @@ const en: Record<string, string | [string, string]> = {
   '命令': 'Commands',
   '{dir} 的直接子项': 'Direct children of {dir}',
   '「{q}」下没有以「{leaf}」开头的子项。': 'No items under “{q}” start with “{leaf}”.',
-  '没有匹配「{q}」的目录或文件；改个词，或按列表末尾那行去子目录里找。':
-    'No directories or files match “{q}”; try another word, or use the last row to search subfolders.',
+  '全盘没有匹配「{q}」的文件或目录。<br>Spotlight 不索引点开头的隐藏项与未建索引的位置。':
+    'No files or folders match “{q}” on disk.<br>Spotlight does not index dot-hidden items or locations without an index.',
+  '正在全盘搜索「{q}」…': 'Searching the whole disk for “{q}”…',
+  '改一个字即取消': 'Edit to cancel',
+  '全盘搜索不可用': 'Whole-disk search unavailable',
+  'Spotlight 没有返回结果': 'Spotlight returned nothing',
+  '全盘没有命中「{q}」': 'No hits on disk for “{q}”',
+  '可能只有隐藏项或未索引文件': 'It may only exist as a hidden or unindexed file',
+  '全盘命中 {n} 项 · {took}': '{n} hits on disk · {took}',
+  'Spotlight 不索引隐藏项与未索引卷': 'Spotlight does not index hidden items or unindexed volumes',
+  '{n}+': '{n}+',
+  '{ms}ms': '{ms}ms',
+  '{s}s': '{s}s',
+  '只搜当前目录「{q}」（含隐藏项）': 'Only search the current folder for “{q}” (including hidden items)',
+  '全盘': 'Spotlight',
   '没有匹配「{q}」的{kind}。': 'Nothing in {kind} matches “{q}”.',
   '没有匹配「{q}」的东西。<br>路径打 <b>~</b> 或 <b>/</b> 开头可以逐段补全；<b>⇧Tab</b> 换类型。':
     'Nothing matches “{q}”.<br>Start with <b>~</b> or <b>/</b> to complete a path; <b>⇧Tab</b> switches scope.',
@@ -26,7 +39,6 @@ const en: Record<string, string | [string, string]> = {
   '隔壁分栏': 'Split Pane',
   '新面板区': 'New Pane Group',
   '子目录': 'Subfolder',
-  '在子目录中搜索「{q}」': 'Search subfolders for “{q}”',
   '根＝焦点面板 {root}': 'Root = focused pane {root}',
   '正在 {root} 下搜索「{q}」…': 'Searching under {root} for “{q}”…',
   '改一个字就取消': 'Edit to cancel',
@@ -189,6 +201,15 @@ const en: Record<string, string | [string, string]> = {
   '已经是最大字号 {n}px': 'Already at the largest size, {n}px',
   '已经是最小字号 {n}px': 'Already at the smallest size, {n}px',
 
+  /* 正文图片放大浮层（实时 / 预览 / 演示共用） */
+  '图片放大': 'Image zoom',
+  '⌘ 点击放大': '⌘ Click to zoom',
+  '滚动缩放 · 拖动平移 · 双击切换': 'Scroll to zoom · drag to pan · double-click to switch',
+  '缩小': 'Zoom out',
+  '放大': 'Zoom in',
+  '回到 100%': 'Back to 100%',
+  '适合窗口': 'Fit to window',
+
   /* 便签：一张临时文本纸，类型 + 存为文件 */
   '便签': 'Scratch',
   '便签面板': 'Scratch',
@@ -197,8 +218,9 @@ const en: Record<string, string | [string, string]> = {
   '存为文件': 'Save as File',
   '换一张新便签': 'New Sheet',
   '文件名': 'File Name',
-  '默认落在便签旁边那块目录；扩展名跟类型走。名字和位置都确认了才写，存好后这张纸清空。':
-    'Defaults to the folder beside the sheet; the extension follows the type. Nothing is written until both name and location are confirmed — the sheet clears afterwards.',
+  '默认落在便签旁边那块目录；点「选择…」用系统目录面板换位置，也可以直接改路径。扩展名跟类型走，文件名和位置都确认了才写，存好后这张纸清空。':
+    'Defaults to the folder beside the sheet; use “Select…” to pick another folder in the system panel, or edit the path directly. The extension follows the type. Nothing is written until both name and location are confirmed — the sheet clears afterwards.',
+  '选择…': 'Select…',
   '便签是空的，先粘贴点东西': 'The scratch sheet is empty — paste something first',
   '给文件起个名字': 'Give the file a name',
   '文件名里不能有 /': 'The file name can’t contain /',
