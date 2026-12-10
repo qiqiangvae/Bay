@@ -25,7 +25,9 @@ import {
   makeSettingsPage,
   makeWelcomePage,
   makeWorkspace,
+  moveClosedPageTo,
   moveGroupTo,
+  movePageTo,
   movePinnedTo,
   newGroup,
   openAgent,
@@ -39,6 +41,7 @@ import {
   paneCount,
   pinPage,
   pinPath,
+  pinPathTo,
   recentGroupIndex,
   replacePage,
   reconcilePlaceTabs,
@@ -469,12 +472,12 @@ describe('拖动排序', () => {
 });
 
 describe('不变量修复', () => {
-  it('pulls a settings page that shared a panel area with a directory out on its own', () => {
+  it('keeps a settings page that shares a panel area with a directory — 拖进去的组合不再被拆开', () => {
     const ws = homeOnly();
     const home = ws.pages[0];
     const settings = makeSettingsPage();
     ws.pages.push(settings);
-    // 旧 state：设置页作为第二块面板和目录并排
+    // 用户把设置页拖成和目录并排的一块面板：读回时保持组合。
     ws.groups = [
       { color: 'blue', node: { type: 'split', dir: 'row', ratio: 0.5, a: { type: 'pane', page: home.id }, b: { type: 'pane', page: settings.id } } },
     ];
@@ -483,11 +486,8 @@ describe('不变量修复', () => {
     ws.prevFocus = home.id;
 
     ensureInvariants(ws, HOME);
-    expect(ws.groups).toHaveLength(2);
-    expect(paneIds(ws.groups[0].node)).toEqual([home.id]);
-    expect(paneIds(ws.groups[1].node)).toEqual([settings.id]);
-    // 焦点原本在设置页上，就跟着它进新面板区
-    expect(ws.activeGroup).toBe(1);
+    expect(ws.groups).toHaveLength(1);
+    expect(paneIds(ws.groups[0].node)).toEqual([home.id, settings.id]);
     expect(ws.focused).toBe(settings.id);
   });
 
@@ -819,9 +819,8 @@ describe('⌘E 最近两块面板区', () => {
   });
 });
 
-describe('组号顺序（固定标签优先）', () => {
-  it('先按固定标签的先后拿号，固定标签里没有的组再按 groups 顺序顺延；关着的固定标签不参与', () => {
-    // 固定标签：home → 关着的 Photos → projects；两枚临时标签都在没有固定标签的组里。
+describe('组号顺序（按面板区排列）', () => {
+  it('组号就是面板区在 groups 里的顺序，跟固定标签无关', () => {
     const ws = makeWorkspace(
       '测试',
       'blue',
@@ -836,8 +835,150 @@ describe('组号顺序（固定标签优先）', () => {
       { color: 'green', node: { type: 'pane', page: temp.id } },
       { color: 'orange', node: { type: 'pane', page: home.id } },
     ];
-    // home 的固定标签排第一（第 4 块）→ 1 号；projects 第二（第 1 块）→ 2 号；其余按 groups 顺序顺延。
-    expect(groupOrder(ws)).toEqual([3, 0, 1, 2]);
+    expect(groupOrder(ws)).toEqual([0, 1, 2, 3]);
+  });
+});
+
+describe('跨面板区拖动标签', () => {
+  it('把页面拖进另一块：从原树摘掉，停靠在目标页前', () => {
+    const ws = makeWorkspace('测试', 'blue', [HOME, '/Users/test/Photos'], ['/Users/test/Downloads']);
+    const [home, photos, downloads] = ws.pages;
+    ws.groups = [
+      {
+        color: 'blue',
+        node: {
+          type: 'split',
+          dir: 'row',
+          ratio: 0.5,
+          a: { type: 'pane', page: home.id },
+          b: { type: 'pane', page: downloads.id },
+        },
+      },
+      { color: 'purple', node: { type: 'pane', page: photos.id } },
+    ];
+    ws.activeGroup = 0;
+    ws.focused = home.id;
+
+    expect(movePageTo(ws, downloads.id, 1, photos.id)).toBe(true);
+    expect(paneIds(ws.groups[0].node)).toEqual([home.id]);
+    expect(paneIds(ws.groups[1].node)).toEqual([downloads.id, photos.id]);
+    expect(ws.activeGroup).toBe(1);
+    expect(ws.focused).toBe(downloads.id);
+  });
+
+  it('拖回同组原位不算动', () => {
+    const ws = makeWorkspace('测试', 'blue', [HOME], ['/Users/test/Downloads']);
+    const [home, downloads] = ws.pages;
+    ws.groups[0].node = {
+      type: 'split',
+      dir: 'row',
+      ratio: 0.5,
+      a: { type: 'pane', page: home.id },
+      b: { type: 'pane', page: downloads.id },
+    };
+    // downloads 已经在组末尾，再落到末尾是空操作。
+    expect(movePageTo(ws, downloads.id, 0, null)).toBe(false);
+  });
+});
+
+describe('关闭的固定标签', () => {
+  it('关闭时记下组内锚页，重开回到原分组并清掉位置', () => {
+    const ws = makeWorkspace('测试', 'blue', [HOME, '/Users/test/Photos']);
+    const [home, photos] = ws.pages;
+    ws.groups[0].node = {
+      type: 'split',
+      dir: 'row',
+      ratio: 0.5,
+      a: { type: 'pane', page: home.id },
+      b: { type: 'pane', page: photos.id },
+    };
+    ws.activeGroup = 0;
+    ws.focused = home.id;
+
+    closePage(ws, photos.id, HOME);
+    // 没删页，只从面板区移出；排在同组 home 之后。
+    expect(photos.pinned).toBe(true);
+    expect(photos.closedBefore).toBeUndefined();
+    expect(photos.closedAfter).toBe(home.id);
+    expect(groupIndexOf(ws, photos.id)).toBe(-1);
+
+    openTab(ws, photos.id);
+    expect(photos.closedBefore).toBeUndefined();
+    expect(photos.closedAfter).toBeUndefined();
+    // 回到原来的分组，排在 home 之后。
+    expect(groupIndexOf(ws, photos.id)).toBe(0);
+    expect(paneIds(ws.groups[0].node)).toEqual([home.id, photos.id]);
+  });
+});
+
+describe('拖动关闭的固定标签', () => {
+  it('拖到另一组只改锚页，保持关闭、不打开面板', () => {
+    const ws = makeWorkspace('测试', 'blue', [HOME, '/Users/test/Photos'], ['/Users/test/Downloads']);
+    const [home, photos, downloads] = ws.pages;
+    ws.groups = [
+      { color: 'blue', node: { type: 'pane', page: home.id } },
+      { color: 'purple', node: { type: 'pane', page: downloads.id } },
+    ];
+    // photos 关闭在组 0，排在 home 之后。
+    photos.closedAfter = home.id;
+
+    expect(moveClosedPageTo(ws, photos.id, 1, downloads.id)).toBe(true);
+    expect(photos.closedBefore).toBe(downloads.id);
+    expect(photos.closedAfter).toBeUndefined();
+    expect(groupIndexOf(ws, photos.id)).toBe(-1);
+  });
+});
+
+describe('拖目录进侧栏固定', () => {
+  it('新建的固定标签落到目标行的位置', () => {
+    const ws = makeWorkspace('测试', 'blue', [HOME]);
+    const [home] = ws.pages;
+    ws.groups[0].node = { type: 'pane', page: home.id };
+
+    const page = pinPathTo(ws, '/Users/test/NewDir', 0, home.id);
+    expect(page?.pinned).toBe(true);
+    expect(paneIds(ws.groups[0].node)).toEqual([page!.id, home.id]);
+    expect(ws.focused).toBe(page!.id);
+  });
+
+  it('复用已打开的临时标签并移到落点', () => {
+    const ws = makeWorkspace('测试', 'blue', [HOME], ['/Users/test/Temp']);
+    const [home, temp] = ws.pages;
+    ws.groups[0].node = {
+      type: 'split',
+      dir: 'row',
+      ratio: 0.5,
+      a: { type: 'pane', page: home.id },
+      b: { type: 'pane', page: temp.id },
+    };
+    ws.activeGroup = 0;
+
+    const page = pinPathTo(ws, '/Users/test/Temp', 0, home.id);
+    expect(page).toBe(temp);
+    expect(temp.pinned).toBe(true);
+    expect(paneIds(ws.groups[0].node)).toEqual([temp.id, home.id]);
+  });
+
+  it('关闭的固定标签拖到落点会打开并清掉关闭位置', () => {
+    const ws = makeWorkspace('测试', 'blue', [HOME, '/Users/test/Photos']);
+    const [home, photos] = ws.pages;
+    photos.closedAfter = home.id;
+    ws.groups[0].node = { type: 'pane', page: home.id };
+
+    const page = pinPathTo(ws, '/Users/test/Photos', 0, home.id);
+    expect(page).toBe(photos);
+    expect(photos.closedAfter).toBeUndefined();
+    expect(paneIds(ws.groups[0].node)).toEqual([photos.id, home.id]);
+  });
+
+  it('同路径已固定就复用它，不新增页面', () => {
+    const ws = makeWorkspace('测试', 'blue', [HOME]);
+    const [home] = ws.pages;
+    const before = ws.pages.length;
+
+    const page = pinPathTo(ws, HOME, 0, null);
+    expect(page).toBe(home);
+    expect(ws.pages.length).toBe(before);
   });
 });
 

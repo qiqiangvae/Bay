@@ -350,10 +350,11 @@ export function tabMenu(c: MenuContext): MenuNode[] {
   return groups(
     [item('openTab', c)],
     [
+      item('pinPage', c),
       item('renamePin', c),
       // 固定标签漂到别处后，把当前路径另存成一枚固定标签；这枚自己的固定路径不动。
       item('pinCurrent', c),
-      // 已固定的行在当初就固定了，「固定到侧边栏」这里不再出现（同一件事给两次，点了也只是空操作）。
+      // 临时标签看到「固定到侧边栏」，固定标签看到「取消固定」（两者的 enabled 互斥）；
       // 卷标签跟着卷走：取消固定留不住（下次挂载还会回来），不给这一项。
       ...(c.page.origin === 'volume' ? [] : [item('unpinPage', c)]),
       item('closeTab', c),

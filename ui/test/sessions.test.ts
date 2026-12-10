@@ -64,15 +64,15 @@ describe('会话页的开法', () => {
     expect(store.workspaces[0].groups.length).toBe(2);
   });
 
-  it('独占一块面板区：和别的页面挤在一起时读回来就拆开', () => {
+  it('打开时独占一块面板区；用户把它拖进别的块后，读回来也不再拆开', () => {
     const ws = setup();
     const sessions = makeSessionsPage();
     ws.pages.push(sessions);
     const dir = ws.pages[0];
     ws.groups[0].node = { type: 'split', dir: 'row', ratio: 0.5, a: pane(dir.id), b: pane(sessions.id) };
     ensureInvariants(ws, '/a');
-    expect(groupIndexOf(ws, sessions.id)).toBe(1);
-    expect(ws.groups[0].node).toEqual(pane(dir.id));
+    expect(ws.groups).toHaveLength(1);
+    expect(groupIndexOf(ws, sessions.id)).toBe(0);
   });
 });
 

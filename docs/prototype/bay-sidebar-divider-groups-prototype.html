@@ -1,0 +1,502 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-icons="color">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 侧栏分组改分割线（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+body{
+  margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1200px 700px at 10% 6%,#2f3d58 0%,transparent 58%),
+    radial-gradient(900px 600px at 92% 94%,#4b2c4e 0%,transparent 62%),
+    linear-gradient(155deg,#12161d,#20262f 55%,#171a20);
+}
+/* ========== 令牌：抄 app 的 ui/src/style.css ========== */
+:root{
+  --bg:#f6f6f7; --sidebar:rgba(238,238,240,.78);
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.04); --accent:#1f8f81; --chip:rgba(0,0,0,.055);
+  --focus-bg:rgba(0,0,0,.055);
+  --tint-blue:rgba(10,108,255,.10); --sel-blue:rgba(10,108,255,.12); --bar-blue:#0a6cff;
+  --tint-purple:rgba(191,90,242,.12); --sel-purple:rgba(191,90,242,.14); --bar-purple:#bf5af2;
+  --tint-orange:rgba(255,159,10,.14); --sel-orange:rgba(255,159,10,.17); --bar-orange:#ff9f0a;
+  --ic-accent:#0f8f81; --ic-action:#0a6cff; --ic-create:#2e8b3d; --ic-danger:#d70015;
+  --ic-warn:#b26b00; --ic-space:#0f7f9b; --ic-ink:#4a4a52;
+  --shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4);
+}
+html[data-theme=dark]{
+  --bg:#242426; --sidebar:rgba(38,38,40,.78);
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#3fb6a8; --chip:rgba(255,255,255,.09);
+  --focus-bg:rgba(255,255,255,.09);
+  --tint-blue:rgba(10,132,255,.20); --sel-blue:rgba(10,132,255,.24); --bar-blue:#0a84ff;
+  --tint-purple:rgba(191,90,242,.20); --sel-purple:rgba(191,90,242,.24); --bar-purple:#bf5af2;
+  --tint-orange:rgba(255,159,10,.20); --sel-orange:rgba(255,159,10,.24); --bar-orange:#ff9f0a;
+  --ic-accent:#45c4b2; --ic-action:#4b9bec; --ic-create:#4cc764; --ic-danger:#ff6a74;
+  --ic-warn:#e6a23c; --ic-space:#4bc3dd; --ic-ink:#c2c2cb;
+  --shadow:0 30px 70px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+}
+.g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
+html[data-icons=color] .g[data-role=accent]{stroke:var(--ic-accent)}
+html[data-icons=color] .g[data-role=action]{stroke:var(--ic-action)}
+html[data-icons=color] .g[data-role=create]{stroke:var(--ic-create)}
+html[data-icons=color] .g[data-role=danger]{stroke:var(--ic-danger)}
+html[data-icons=color] .g[data-role=warn]{stroke:var(--ic-warn)}
+html[data-icons=color] .g[data-role=space]{stroke:var(--ic-space)}
+html[data-icons=color] .g[data-role=ink]{stroke:var(--ic-ink)}
+
+.shell{width:min(100%,980px);margin:0 auto;display:flex;flex-direction:column;gap:14px;padding:18px 22px 34px}
+.top{display:flex;align-items:flex-end;gap:12px;color:#fff;flex-wrap:wrap}
+.top h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.2px}
+.top p{margin:3px 0 0;font-size:12px;line-height:1.65;color:rgba(255,255,255,.62);max-width:840px}
+.top .sp{margin-left:auto}
+.tbtn{height:26px;padding:0 10px;border:.5px solid rgba(255,255,255,.22);border-radius:7px;background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:12px;cursor:pointer}
+.tbtn:hover{background:rgba(255,255,255,.16)}
+.protoseg{display:flex;gap:1px;background:rgba(255,255,255,.12);border-radius:6px;padding:1px}
+.protoseg button{height:24px;padding:0 9px;border:0;border-radius:5px;background:transparent;color:#d6dae1;font:inherit;font-size:11.5px;cursor:pointer}
+.protoseg button.on{background:rgba(255,255,255,.92);color:#1d1d1f;font-weight:600}
+.ctl{display:flex;align-items:center;gap:10px;color:#fff;font-size:11.5px;flex-wrap:wrap}
+.ctl .lbl{color:rgba(255,255,255,.5)}
+
+/* ========== 侧栏：抄 app 的 ui/src/style.css ========== */
+.stage{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap}
+.col{display:flex;flex-direction:column;gap:9px;min-width:0}
+.win{width:252px;flex:none;display:flex;border-radius:11px;overflow:hidden;background:var(--bg);box-shadow:var(--shadow);height:548px}
+.sidebar{width:100%;display:flex;flex-direction:column;min-width:0;background:var(--sidebar);backdrop-filter:blur(30px) saturate(170%);-webkit-backdrop-filter:blur(30px) saturate(170%)}
+.sb-top{flex:none;padding:0 10px 6px}
+.lights{height:38px;display:flex;align-items:center;gap:8px;padding-left:74px}
+.l{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12);flex:none}
+.l.red{background:#ff5f57}.l.yellow{background:#febc2e}.l.green{background:#28c840}
+.app-name{margin-left:4px;font-size:12px;font-weight:600;letter-spacing:.2px;opacity:.7}
+.ws-title{display:flex;align-items:center;gap:8px;width:100%;height:28px;padding:0 6px;border:0;border-radius:6px;background:transparent;color:var(--text);font-size:13px;font-weight:600;text-align:left;cursor:default}
+.ws-title:hover{background:var(--hover)}
+.ws-dot{width:9px;height:9px;flex:none;border-radius:50%;background:#0a84ff;box-shadow:0 0 0 2px rgba(255,255,255,.28)}
+.ws-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-chev{flex:none;color:var(--dim)}
+.goto{display:flex;align-items:center;gap:6px;height:27px;margin:7px 0 2px;padding:0 8px;border-radius:6px;background:var(--chip);color:var(--dim)}
+.goto input{flex:1;min-width:0;border:0;background:transparent;color:var(--text);font:inherit;font-size:12px;outline:none}
+.goto kbd{font:inherit;font-size:10px;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim)}
+.sb-scroll{flex:1;overflow:auto;padding:0 8px 8px}
+.page-item{display:flex;align-items:center;gap:7px;height:28px;padding:0 8px;border-radius:6px;font-size:12.5px;color:var(--text);min-width:0;position:relative;cursor:default;user-select:none}
+.page-item:hover{background:var(--hover)}
+.page-item .nm{flex:1;min-width:0;display:flex;align-items:center;gap:3px;overflow:hidden}
+.page-item .pn{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.page-item .g{flex:none;color:var(--dim)}
+.page-item[data-gc=blue]{--tint:var(--tint-blue);--sel:var(--sel-blue);--bar:var(--bar-blue)}
+.page-item[data-gc=purple]{--tint:var(--tint-purple);--sel:var(--sel-purple);--bar:var(--bar-purple)}
+.page-item[data-gc=orange]{--tint:var(--tint-orange);--sel:var(--sel-orange);--bar:var(--bar-orange)}
+.page-item[data-gc]{background-color:var(--tint)}
+.page-item[data-gc]:hover{background-image:linear-gradient(var(--hover),var(--hover))}
+.page-item.focused[data-gc]{background-image:linear-gradient(var(--sel),var(--sel))}
+.page-item.focused[data-gc]:hover{background-image:linear-gradient(var(--hover),var(--hover)),linear-gradient(var(--sel),var(--sel))}
+.page-item.focused[data-gc]{box-shadow:inset 2.5px 0 0 var(--bar)}
+.page-item.focused[data-gc] .g{color:var(--bar)}
+/* 焦点态：不跟组色，用中性底 + 左侧一条品牌色 */
+.page-item.plain.focused{background:var(--focus-bg);box-shadow:inset 2.5px 0 0 var(--accent)}
+.page-item.plain.focused .g{color:var(--accent)}
+/* 关闭的固定标签：仍在侧栏里的一行入口，点击重开时独立成区 */
+.page-item.is-closed{opacity:.55}
+.page-item.is-closed:hover{opacity:.8}
+.page-item .gkey{flex:none;min-width:0;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim);font:inherit;font-size:10px;font-variant-numeric:tabular-nums}
+.pinmark{width:15px;height:15px;flex:none;display:grid;place-items:center;color:var(--dim);opacity:.5}
+.pinmark .g{width:13px;height:13px}
+/* 分割线：只画在面板区块与块之间。1px + 上下留白，不做表格 */
+.sep{height:0;border-top:1px solid var(--line);margin:11px 8px 9px}
+/* 面板区块与标签拖动：块内行连续，块间靠分割线分开 */
+.block{display:flex;flex-direction:column;gap:1px}
+#rowsAfter{position:relative}
+.page-item.drag-src{opacity:.3}
+.tab-ghost2{position:fixed;z-index:80;pointer-events:none;border-radius:6px;background:var(--bg);overflow:hidden;opacity:.97;box-shadow:0 12px 28px rgba(0,0,0,.22),0 2px 6px rgba(0,0,0,.1),0 0 0 .5px rgba(0,0,0,.14)}
+.tab-line2{position:absolute;left:8px;right:8px;height:2px;border-radius:2px;background:var(--accent);pointer-events:none;z-index:5;display:none}
+.tab-line2::before{content:"";position:absolute;left:-2px;top:-3px;width:8px;height:8px;border-radius:50%;background:var(--accent)}
+.page-add{display:flex;align-items:center;gap:7px;width:100%;height:28px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--text);opacity:.8;font:inherit;font-size:12.5px;text-align:left;cursor:default}
+.page-add:hover{opacity:1;background:var(--hover)}
+.page-add .g{flex:none;color:var(--accent)}
+.page-add .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.page-add kbd{flex:none;min-width:0;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim);font:inherit;font-size:10px}
+.ws-switch{flex:none;display:flex;align-items:center;gap:7px;padding:9px 12px;border-top:.5px solid var(--line)}
+.ws-switch .spacer{flex:1}
+.space-dot{width:11px;height:11px;flex:none;padding:0;border:0;border-radius:50%;background:#0a84ff;box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px #0a84ff}
+.space-gear{width:20px;height:20px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim)}
+.space-gear .g{width:14px;height:14px}
+
+.caption{color:#fff;font-size:11.5px;line-height:1.7;max-width:252px}
+.caption b{font-weight:600}
+.caption .tag{display:inline-block;margin-bottom:5px;padding:1px 6px;border-radius:4px;background:rgba(255,255,255,.12);font-size:10.5px;letter-spacing:.3px}
+.caption code{font:10.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;padding:0 4px;border-radius:3px;background:rgba(255,255,255,.09);color:rgba(255,255,255,.82)}
+.caption .state{display:block;margin-top:6px;color:rgba(255,255,255,.55)}
+.notes{color:rgba(255,255,255,.55);font-size:11.5px;line-height:1.85;border-top:.5px solid rgba(255,255,255,.12);padding-top:12px;margin-top:4px}
+.notes b{color:rgba(255,255,255,.85);font-weight:600}
+.notes code{font:10.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;padding:0 4px;border-radius:3px;background:rgba(255,255,255,.09);color:rgba(255,255,255,.8)}
+.notes ul{margin:0;padding-left:18px}
+.notes li{margin:2px 0}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:28px;max-width:900px}
+.cols h3{margin:0 0 6px;font-size:12px;color:rgba(255,255,255,.85)}
+@media(max-width:640px){.cols{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-pin" viewBox="0 0 16 16"><path d="M5.6 2.6h4.8v1.9l-1 1v2.4l1.7 2.1H3.9l1.7-2.1V5.5l-1-1z"/><path d="M8 9.9v3.5"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 16 16"><path d="M4.9 11.6h6.6a2.3 2.3 0 0 0 .3-4.6 3.1 3.1 0 0 0-6-.8 2.4 2.4 0 0 0-.9 5.4Z"/></symbol>
+  <symbol id="i-home" viewBox="0 0 16 16"><path d="M2.6 7.6 8 2.8l5.4 4.8"/><path d="M4.2 7v6h7.6V7"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 16 16"><rect x="2.6" y="2.6" width="4.4" height="4.4" rx="1"/><rect x="9" y="2.6" width="4.4" height="4.4" rx="1"/><rect x="2.6" y="9" width="4.4" height="4.4" rx="1"/><rect x="9" y="9" width="4.4" height="4.4" rx="1"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.4"/><path d="M2.6 8h10.8M8 2.6c1.6 1.6 2.4 3.4 2.4 5.4S9.6 11.8 8 13.4C6.4 11.8 5.6 10 5.6 8S6.4 4.2 8 2.6Z"/></symbol>
+  <symbol id="i-disk" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2"/><circle cx="8" cy="8" r="2.6"/><path d="M8 10.6v2.2"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 16 16"><path d="M3 4.6h10M6.4 4.6V3.2h3.2v1.4"/><path d="M4.4 4.6l.7 8.2h5.8l.7-8.2"/><path d="M6.8 6.8v4M9.2 6.8v4"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M13.20 6.97 14.96 7.25 14.96 8.75 13.20 9.03 12.41 10.94 13.45 12.39 12.39 13.45 10.94 12.41 9.03 13.20 8.75 14.96 7.25 14.96 6.97 13.20 5.06 12.41 3.61 13.45 2.55 12.39 3.59 10.94 2.80 9.03 1.04 8.75 1.04 7.25 2.80 6.97 3.59 5.06 2.55 3.61 3.61 2.55 5.06 3.59 6.97 2.80 7.25 1.04 8.75 1.04 9.03 2.80 10.94 3.59 12.39 2.55 13.45 3.61 12.41 5.06Z M10.6 8A2.6 2.6 0 1 0 5.4 8A2.6 2.6 0 1 0 10.6 8Z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></symbol>
+  <symbol id="i-chevD" viewBox="0 0 16 16"><path d="M3.6 6 8 10.4 12.4 6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
+</defs></svg>
+
+<div class="shell">
+  <div class="top">
+    <div>
+      <h1>侧栏分组：分割线 + 面板区成块（PROTOTYPE）</h1>
+      <p>左：同样结构保留组色时的样子。右：去掉组色，<b>同一个面板区的标签连成一整块</b>，各块按面板区顺序固定排列，块与块之间一条分割线。<b>两扇窗都能点</b>：点任意标签只切焦点和当前面板区，侧栏顺序不动。打开的标签都能拖——块内拖是重排，跨过分割线拖到别的块就换面板区；固定标签与普通标签完全一样。组 2 后面那块只有「废纸篓」一行的淡显块，是关闭的固定标签——它独享一个面板区、留在原位；点它会在当前面板区之后独立成一个面板区，之后可以把别的标签拖进去。</p>
+    </div>
+    <span class="sp"></span>
+    <button class="tbtn" id="theme">切换亮/暗</button>
+  </div>
+
+  <div class="ctl">
+    <span class="lbl">界面图标（app 默认彩色；切线条看颜色还剩多少）</span>
+    <div class="protoseg" id="iconSwitch" role="group" aria-label="界面图标">
+      <button data-icons="color" class="on">彩色</button>
+      <button data-icons="line">线条</button>
+    </div>
+    <button class="tbtn" id="reset" style="margin-left:6px">重置</button>
+  </div>
+
+  <div class="stage">
+    <div class="col">
+      <div class="win">
+        <aside class="sidebar">
+          <div class="sb-top">
+            <div class="lights"><i class="l red"></i><i class="l yellow"></i><i class="l green"></i><span class="app-name">Bay</span></div>
+            <button class="ws-title"><span class="ws-dot"></span><span class="ws-name">Aurora</span><span class="ws-chev"><svg class="g" data-role="ink"><use href="#i-chevD"/></svg></span></button>
+            <label class="goto"><svg class="g" data-role="action"><use href="#i-search"/></svg><input placeholder="前往路径…" spellcheck="false"><kbd>⌘K</kbd></label>
+          </div>
+          <div class="sb-scroll" id="rowsBefore"></div>
+          <div class="ws-switch"><button class="space-dot"></button><span class="spacer"></span><button class="space-gear"><svg class="g" data-role="accent"><use href="#i-gear"/></svg></button></div>
+        </aside>
+      </div>
+      <div class="caption">
+        <span class="tag">对照：保留组色</span><br>
+        同一结构上色：三个面板区蓝 / 紫 / 橙。固定标签与临时标签可以任意混排，这里组 2 的「iCloud 云盘」就夹在两枚临时标签之间。
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="win">
+        <aside class="sidebar">
+          <div class="sb-top">
+            <div class="lights"><i class="l red"></i><i class="l yellow"></i><i class="l green"></i><span class="app-name">Bay</span></div>
+            <button class="ws-title"><span class="ws-dot"></span><span class="ws-name">Aurora</span><span class="ws-chev"><svg class="g" data-role="ink"><use href="#i-chevD"/></svg></span></button>
+            <label class="goto"><svg class="g" data-role="action"><use href="#i-search"/></svg><input placeholder="前往路径…" spellcheck="false"><kbd>⌘K</kbd></label>
+          </div>
+          <div class="sb-scroll" id="rowsAfter"></div>
+          <div class="ws-switch"><button class="space-dot"></button><span class="spacer"></span><button class="space-gear"><svg class="g" data-role="accent"><use href="#i-gear"/></svg></button></div>
+        </aside>
+      </div>
+      <div class="caption">
+        <span class="tag">新方案</span><br>
+        面板区成块：按面板区顺序固定排列，组内标签任意混排、连续；块与块之间一条分割线。点击只换焦点和当前面板区，侧栏不重排。打开的标签都能拖，跨过分隔线即换区。固定标签只多一枚图钉，行为与普通标签一样。
+        <span class="state" id="capState">当前激活：组 1</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <div class="cols">
+      <div>
+        <h3>这套结构的口径</h3>
+        <ul>
+          <li><b>每个面板区是一整块</b>：块内标签按实际顺序排，固定标签和临时标签可以任意混排；固定标签只是多一枚图钉，不再强制排在块首。</li>
+          <li><b>块按面板区顺序固定排列</b>：点击任意标签只切焦点和当前面板区，侧栏顺序不动，不再有「当前区置顶、其余沉底」。</li>
+          <li>组号 <code>⌘N</code> 只标在块首行一次，标明这块对应哪个面板区。</li>
+          <li><b>拖动标签</b>：打开的标签（固定或临时）都能拖。块内拖是调块内顺序；跨过分割线拖到别的块，就移进那个面板区，落在哪一行前就插在哪。关闭的固定标签不是落点。</li>
+          <li><b>关闭的固定标签</b>：独享一个面板区，作为独立块排在它关闭前的面板区之后淡显；点它时从原位移出，在当前面板区之后新建独立面板区并聚焦，之后别的标签可以拖进来。</li>
+          <li>分割线只画在块与块之间（最后一条在新建入口之前）；线是 <code>1px</code> + 上下留白，不画满、不做表格。</li>
+          <li>去掉 <code>--tint-* / --sel-* / --bar-*</code> 五色；焦点条改用 <code>--accent</code>。工作区色点与彩色界面图标保留，它们是另外两套语义。</li>
+        </ul>
+      </div>
+      <div>
+        <h3>还剩下的取舍</h3>
+        <ul>
+          <li><b>位置稳定</b>：标签永远在它所属块的固定位置，点击不会让它跳动；代价是没有「当前区临时置顶」这种聚合。</li>
+          <li><b>当前块只靠焦点行</b>：不整块高亮、不变色；哪一行带中性底 + 品牌色条，哪一块就是当前面板区。</li>
+          <li><b>固定标签与普通标签只差两点</b>：多一枚图钉；关闭后仍留在侧栏，点开时独立成一个面板区。其余（位置、拖拽、组合）完全一样。</li>
+          <li><b>关闭态的归属</b>：记 (原面板区, 块内位置)，关闭块排在原面板区之后；如果原面板区被删掉，降到末尾（原型未处理）。</li>
+          <li><b>整组重排</b>：这一版拖的是单标签；原来「拖整组改区顺序」需要另给入口（块首手柄或修饰键），否则会和单标签拖动抢同一个手势。</li>
+          <li><b>块顺序怎么定</b>：现在按面板区创建顺序；点开的固定标签独立区插在当前面板区之后。</li>
+          <li><b>空面板区</b>：最后一行被拖走后，真实实现里这一区删除；原型保留空组不渲染。</li>
+          <li><b>窄轨</b>同样去组色，<code>.rgroup</code> 的整块组色底改为一段间距 + 细线。</li>
+        </ul>
+        <h3 style="margin-top:12px">落点</h3>
+        <ul>
+          <li><code>ui/src/sidebar.ts</code>：按面板区成块渲染，块内任意顺序，点击只改焦点；删 <code>data-gc</code> 与组色标记；补关闭态一段。</li>
+          <li><code>ui/src/main.ts</code>：<code>wireTabDrag</code> 从「拖整组 / 跨区禁止」改成「拖单标签（含固定标签）、按行间落点跨块」；跨区不再标 <code>blocked</code>。</li>
+          <li><code>ui/src/workspace.ts</code>：侧栏顺序 = <code>groups</code> 顺序 + 每块的面板树顺序；固定标签不再有独立的固定先后顺序；关闭的固定标签记 (原面板区, 块内位置) 并独占一块，重开时插在当前面板区之后。</li>
+          <li><code>ui/src/style.css</code>：删五色变量与 <code>[data-gc]</code> 规则，加 <code>.sep</code>、<code>.plain.focused</code>、<code>.is-closed</code>。</li>
+          <li><code>ui/test/sidebar.test.ts</code>：顺序断言改成「面板区成块、块内任意混排、点击不重排、跨区拖动」。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// 每个面板区是一个有序的页面列表：固定标签与临时标签可以任意混排。
+const INITIAL_GROUPS = [
+  { ids: ['p2', 't1', 't4'] },
+  { ids: ['t2', 'p1', 't3'] },
+  { ids: ['p3', 't5'] },
+];
+// 关闭的固定标签：记下关闭前所在的面板区与块内位置，仍在原位淡显；点开时独立成区。
+const INITIAL_CLOSED = [{ id: 'p6', gi: 1, index: 3 }];
+
+const PAGES = [
+  { id: 'p2', name: '主目录', path: '~', icon: 'home', role: 'space', pinned: true },
+  { id: 'p1', name: 'iCloud 云盘', path: '~/Library/Mobile Documents', icon: 'cloud', role: 'space', pinned: true },
+  { id: 'p3', name: '应用程序', path: '/Applications', icon: 'grid', role: 'space', pinned: true },
+  { id: 'p6', name: '废纸篓', path: '~/.Trash', icon: 'trash', role: 'danger', pinned: true },
+  { id: 't1', name: 'ui', path: '~/Code/Bay/ui/src', icon: 'folder', role: 'warn' },
+  { id: 't4', name: 'Bay', path: '~/Code/Bay', icon: 'folder', role: 'warn' },
+  { id: 't2', name: 'merchant-site-fetch-skill', path: '~/Work/merchant-site-fetch-skill', icon: 'folder', role: 'warn' },
+  { id: 't3', name: 'Code', path: '~/Code', icon: 'folder', role: 'warn' },
+  { id: 't5', name: 'Tools', path: '~/Tools', icon: 'folder', role: 'warn' },
+];
+const pageById = (id) => PAGES.find((p) => p.id === id);
+const PALETTE = ['blue', 'purple', 'orange', 'green', 'pink'];
+const keyFor = (i) => `<kbd class="gkey">⌘${i + 1}</kbd>`;
+const ADD = `<button class="page-add"><svg class="g" data-role="create"><use href="#i-plus"/></svg><span class="nm">新建面板区</span><kbd>⌘T</kbd></button>`;
+
+let state;
+function reset() {
+  state = {
+    groups: INITIAL_GROUPS.map((g) => ({ ids: [...g.ids] })),
+    closed: INITIAL_CLOSED.map((c) => ({ ...c })),
+    active: 0,
+    focus: 'p2',
+  };
+}
+
+function row(page, { color = null, focused = false, closed = false, key = '' } = {}) {
+  const gc = color ? ` data-gc="${color}"` : '';
+  const cls = `page-item${color ? '' : ' plain'}${focused ? ' focused' : ''}${closed ? ' is-closed' : ''}`;
+  const pinmark = page.pinned
+    ? `<span class="pinmark" title="固定标签"><svg class="g" data-role="action"><use href="#i-pin"/></svg></span>`
+    : '';
+  return `<div class="${cls}"${gc} data-id="${page.id}" title="${esc(page.path)}">
+    <svg class="g" data-role="${page.role}"><use href="#i-${page.icon}"/></svg>
+    <span class="nm"><span class="pn">${esc(page.name)}</span></span>${pinmark}${key}
+  </div>`;
+}
+
+/**
+ * 左窗 = 同样结构保留组色；右窗 = 去色。
+ * 每个面板区一整块，块内按 ids 顺序；固定标签只是多一枚图钉，不再固定排在块首。
+ */
+function renderList(el, colored) {
+  const blocks = [];
+  const pushClosed = (c) => {
+    blocks.push(
+      `<div class="block" data-closed="1">${row(pageById(c.id), { closed: true, focused: state.focus === c.id })}</div>`,
+    );
+  };
+  state.groups.forEach((g, gi) => {
+    if (g.ids.length) {
+      const color = colored ? PALETTE[gi % PALETTE.length] : null;
+      const rows = g.ids
+        .map((id, i) => row(pageById(id), { color, focused: state.focus === id, key: i === 0 ? keyFor(gi) : '' }))
+        .join('');
+      blocks.push(`<div class="block" data-gi="${gi}">${rows}</div>`);
+    }
+    // 关闭的固定标签独享一个面板区，留在它关闭前那块面板区之后
+    state.closed
+      .filter((c) => c.gi === gi)
+      .sort((a, b) => a.index - b.index)
+      .forEach(pushClosed);
+  });
+  state.closed
+    .filter((c) => c.gi >= state.groups.length)
+    .sort((a, b) => a.gi - b.gi || a.index - b.index)
+    .forEach(pushClosed);
+  el.innerHTML = blocks.join('<div class="sep"></div>') + '<div class="sep"></div>' + ADD;
+}
+
+function render() {
+  renderList(document.getElementById('rowsBefore'), true);
+  renderList(document.getElementById('rowsAfter'), false);
+  document.getElementById('capState').textContent = `当前激活：组 ${state.active + 1}`;
+}
+
+/* ===== 拖动标签：块内重排，跨过分隔线就换面板区；固定标签也一样 ===== */
+let tabDrag = null;
+let suppressClick = false;
+
+function beginTabDrag(row, page, grabY) {
+  const nav = document.getElementById('rowsAfter');
+  const box = row.getBoundingClientRect();
+  const ghost = document.createElement('div');
+  ghost.className = 'tab-ghost2';
+  ghost.style.left = `${box.left}px`;
+  ghost.style.top = `${box.top}px`;
+  ghost.style.width = `${box.width}px`;
+  ghost.append(row.cloneNode(true));
+  const line = document.createElement('div');
+  line.className = 'tab-line2';
+  nav.append(line);
+  document.body.append(ghost);
+  row.classList.add('drag-src');
+  document.body.style.cursor = 'grabbing';
+  tabDrag = { page, row, nav, ghost, line, grabY, target: null };
+}
+
+/** 指针 y 落在哪两行之间：目标面板区 + 插入下标 + 落点线位置。固定与临时完全平等。 */
+function tabDropAt(sourceRow, clientY) {
+  const nav = document.getElementById('rowsAfter');
+  const rows = [...nav.querySelectorAll('.page-item[data-id]')].filter(
+    (el) => el !== sourceRow && !el.classList.contains('is-closed'),
+  );
+  if (!rows.length) return null;
+  const navBox = nav.getBoundingClientRect();
+  let hit = null;
+  for (const el of rows) {
+    const rect = el.getBoundingClientRect();
+    if (clientY < rect.top + rect.height / 2) {
+      hit = { el, before: true };
+      break;
+    }
+    hit = { el, before: false };
+  }
+  const block = hit.el.closest('.block');
+  const gi = Number(block.dataset.gi);
+  const els = [...block.querySelectorAll('.page-item[data-id]')].filter((el) => !el.classList.contains('is-closed'));
+  const index = hit.before ? els.indexOf(hit.el) : els.indexOf(hit.el) + 1;
+  const y = hit.before ? hit.el.getBoundingClientRect().top : hit.el.getBoundingClientRect().bottom;
+  return { gi, index, y: y - navBox.top - 1 };
+}
+
+function moveTo(id, target) {
+  const fromGi = state.groups.findIndex((g) => g.ids.includes(id));
+  if (fromGi < 0) return;
+  const from = state.groups[fromGi].ids.indexOf(id);
+  if (fromGi === target.gi && target.index === from) return;
+  state.groups[fromGi].ids.splice(from, 1);
+  let index = target.index;
+  if (fromGi === target.gi && index > from) index -= 1;
+  state.groups[target.gi].ids.splice(index, 0, id);
+  state.active = target.gi;
+  state.focus = id;
+}
+
+function endTabDrag(apply) {
+  const d = tabDrag;
+  tabDrag = null;
+  if (!d) return;
+  d.ghost.remove();
+  d.line.remove();
+  d.row.classList.remove('drag-src');
+  document.body.style.cursor = '';
+  if (apply && d.target) {
+    moveTo(d.page.id, d.target);
+    suppressClick = true;
+    setTimeout(() => { suppressClick = false; }, 350);
+    render();
+  }
+}
+
+document.addEventListener('pointerdown', (event) => {
+  if (event.button !== 0) return;
+  const row = event.target.closest('#rowsAfter .page-item[data-id]');
+  if (!row) return;
+  const page = pageById(row.dataset.id);
+  if (!page || row.classList.contains('is-closed')) return;
+  const start = { x: event.clientX, y: event.clientY, row, page };
+  let dragging = false;
+  const move = (ev) => {
+    if (!dragging) {
+      if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) <= 4) return;
+      const box = start.row.getBoundingClientRect();
+      beginTabDrag(start.row, start.page, start.y - box.top);
+      dragging = true;
+    }
+    if (!tabDrag) return;
+    tabDrag.ghost.style.top = `${ev.clientY - tabDrag.grabY}px`;
+    const at = tabDropAt(start.row, ev.clientY);
+    tabDrag.target = at;
+    tabDrag.line.style.display = at ? 'block' : 'none';
+    if (at) tabDrag.line.style.top = `${at.y}px`;
+  };
+  const up = (ev) => {
+    document.removeEventListener('pointermove', move);
+    document.removeEventListener('pointerup', up);
+    document.removeEventListener('pointercancel', cancel);
+    if (!dragging) return;
+    const at = tabDropAt(start.row, ev.clientY);
+    if (at) tabDrag.target = at;
+    endTabDrag(true);
+  };
+  const cancel = () => {
+    document.removeEventListener('pointermove', move);
+    document.removeEventListener('pointerup', up);
+    document.removeEventListener('pointercancel', cancel);
+    if (dragging) endTabDrag(false);
+  };
+  document.addEventListener('pointermove', move);
+  document.addEventListener('pointerup', up);
+  document.addEventListener('pointercancel', cancel);
+}, true);
+
+document.addEventListener('click', (event) => {
+  if (suppressClick) {
+    suppressClick = false;
+    event.preventDefault();
+    return;
+  }
+  const rowEl = event.target.closest('.page-item[data-id]');
+  if (rowEl) {
+    const page = pageById(rowEl.dataset.id);
+    if (rowEl.classList.contains('is-closed')) {
+      // 关闭的固定标签：从原位移出，在当前面板区之后独立成一个面板区
+      state.closed = state.closed.filter((c) => c.id !== page.id);
+      const at = state.active + 1;
+      for (const c of state.closed) if (c.gi >= at) c.gi += 1;
+      state.groups.splice(at, 0, { ids: [page.id] });
+      state.active = at;
+      state.focus = page.id;
+    } else {
+      const gi = state.groups.findIndex((g) => g.ids.includes(page.id));
+      if (gi >= 0) state.active = gi;
+      state.focus = page.id;
+    }
+    render();
+    return;
+  }
+  const iconBtn = event.target.closest('#iconSwitch button');
+  if (iconBtn) {
+    document.documentElement.dataset.icons = iconBtn.dataset.icons;
+    document.querySelectorAll('#iconSwitch button').forEach((b) => b.classList.toggle('on', b === iconBtn));
+  }
+});
+
+document.getElementById('theme').addEventListener('click', () => {
+  document.documentElement.dataset.theme = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+});
+document.getElementById('reset').addEventListener('click', () => { reset(); render(); });
+
+reset();
+render();
+</script>
+</body>
+</html>

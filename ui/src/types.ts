@@ -130,6 +130,13 @@ export type Page = {
   pinPath: string;
   /** 固定名称：侧栏上的自定义名字；缺省时显示 pinPath 的末段。 */
   pinName?: string;
+  /**
+   * 关闭的固定标签留在原分组里的位置：`closedBefore` 记排在哪个页面之前，
+   * `closedAfter` 记排在哪个页面之后；两者二选一。锚页不在了就退到末尾的独立块。
+   * 打开时清空。
+   */
+  closedBefore?: string;
+  closedAfter?: string;
   /** 默认固定标签的来源；有来源的标签由开关 / 卷插拔自动增删，用户固定的标签没有。 */
   origin?: PageOrigin;
   /**

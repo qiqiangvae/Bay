@@ -690,6 +690,13 @@ export function applyAppIcon(): void {
 function serializePage(page: Page) {
   const pin = page.pinPath ? { pinPath: pretty(page.pinPath, store.home) } : {};
   const pinName = page.pinName ? { pinName: page.pinName } : {};
+  const closed =
+    page.pinned && (page.closedBefore || page.closedAfter)
+      ? {
+          ...(page.closedBefore ? { closedBefore: page.closedBefore } : {}),
+          ...(page.closedAfter ? { closedAfter: page.closedAfter } : {}),
+        }
+      : {};
   const origin = page.origin ? { origin: page.origin } : {};
   // 编辑页只有一个身份：改的是哪个文件、现在是什么态。它没有历史，也不导航。
   // 被固定的编辑页多一块固定（pinned / pinPath / pinName），读回来还是同一枚侧栏标签。
@@ -699,7 +706,7 @@ function serializePage(page: Page) {
       kind: 'editor',
       path: pretty(page.path, store.home),
       editorMode: page.editorMode ?? 'edit',
-      ...(page.pinned ? { pinned: true, ...pin, ...pinName } : {}),
+      ...(page.pinned ? { pinned: true, ...pin, ...pinName, ...closed } : {}),
     };
   }
   // 便签：没有路径与固定，只有类型与当前形态；正文另存在数据目录的 scratch.json。
@@ -715,7 +722,7 @@ function serializePage(page: Page) {
   if (page.kind !== 'dir') {
     const agent = page.kind === 'agent' && page.agent ? { agent: page.agent } : {};
     const doc = page.kind === 'doc' ? { doc: page.doc ?? 'help' } : {};
-    return { id: page.id, kind: page.kind, pinned: page.pinned, ...pin, ...pinName, ...agent, ...doc };
+    return { id: page.id, kind: page.kind, pinned: page.pinned, ...pin, ...pinName, ...closed, ...agent, ...doc };
   }
   return {
     id: page.id,
@@ -724,6 +731,7 @@ function serializePage(page: Page) {
     pinned: page.pinned,
     ...pin,
     ...pinName,
+    ...closed,
     ...origin,
     hist: page.hist.map((h) => pretty(h, store.home)),
     idx: page.idx,
@@ -875,15 +883,17 @@ function parsePage(raw: unknown, home: string): Page | null {
   const id = typeof value.id === 'string' ? value.id : '';
   if (!id) return null;
   const pinned = value.pinned === true;
+  const closedAfter = pinned && typeof value.closedAfter === 'string' && value.closedAfter ? value.closedAfter : undefined;
+  const closedBefore = pinned && typeof value.closedBefore === 'string' && value.closedBefore ? value.closedBefore : undefined;
   // 旧文件没有 kind，一律按目录页读入；未知 kind 同样退回目录页。
-  if (value.kind === 'settings') return shellPage(id, 'settings', pinned);
-  if (value.kind === 'sessions') return shellPage(id, 'sessions', pinned);
-  if (value.kind === 'welcome') return shellPage(id, 'welcome', pinned);
+  if (value.kind === 'settings') return { ...shellPage(id, 'settings', pinned), closedAfter, closedBefore };
+  if (value.kind === 'sessions') return { ...shellPage(id, 'sessions', pinned), closedAfter, closedBefore };
+  if (value.kind === 'welcome') return { ...shellPage(id, 'welcome', pinned), closedAfter, closedBefore };
   if (value.kind === 'agent') {
     // 老布局的 Agent 页没有 agent：留空，按设置里那条默认值算。
-    return { ...shellPage(id, 'agent', pinned), agent: cleanCommand(value.agent) || undefined };
+    return { ...shellPage(id, 'agent', pinned), agent: cleanCommand(value.agent) || undefined, closedAfter, closedBefore };
   }
-  if (value.kind === 'translation') return shellPage(id, 'translation', pinned);
+  if (value.kind === 'translation') return { ...shellPage(id, 'translation', pinned), closedAfter, closedBefore };
   // 便签：类型读不回来按 Markdown；它从来不可固定。
   if (value.kind === 'scratch') {
     const scratchType = isScratchType(value.scratchType) ? value.scratchType : 'md';
@@ -892,7 +902,7 @@ function parsePage(raw: unknown, home: string): Page | null {
   }
   // 文档页只有两页，未知的一律当帮助。
   if (value.kind === 'doc') {
-    return { ...shellPage(id, 'doc', pinned), doc: value.doc === 'changelog' ? 'changelog' : 'help' };
+    return { ...shellPage(id, 'doc', pinned), doc: value.doc === 'changelog' ? 'changelog' : 'help', closedAfter, closedBefore };
   }
   // 编辑页：路径读不回来就当这个标签不存在——它没法退化成目录页。
   // 固定的那些连同固定路径与固定名称一起读回；固定路径缺了按它打开的文件补（同目录页的旧数据）。
@@ -908,6 +918,8 @@ function parsePage(raw: unknown, home: string): Page | null {
       pinned: true,
       pinPath: rawPin.startsWith('/') ? rawPin : path,
       pinName: typeof value.pinName === 'string' && value.pinName.trim() ? value.pinName.trim() : undefined,
+      closedAfter,
+      closedBefore,
     };
   }
   const path = typeof value.path === 'string' ? expand(value.path, home) : '';
@@ -935,6 +947,8 @@ function parsePage(raw: unknown, home: string): Page | null {
     pinned,
     pinPath,
     pinName,
+    closedAfter,
+    closedBefore,
     origin,
     hist: safeHist,
     idx,

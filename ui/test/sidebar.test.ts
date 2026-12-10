@@ -106,23 +106,24 @@ describe('sidebar 标签列表', () => {
     newCopyGroup(workspace);
     sidebar.renderSidebar();
 
-    const { pin, temp } = zones();
+    const html = nav();
     const pinned = workspace.pages.filter((page) => page.pinned).length;
-    expect(pin.match(/class="pinmark"/g)).toHaveLength(pinned);
-    expect(temp).not.toContain('pinmark');
+    expect(html.match(/class="pinmark"/g)).toHaveLength(pinned);
+    const tempPage = workspace.pages.find((page) => !page.pinned)!;
+    const row = html.slice(html.indexOf(`data-page="${tempPage.id}"`));
+    expect(row.slice(0, row.indexOf('</div>'))).not.toContain('pinmark');
   });
 
-  it('没有固定标签的面板区按成块渲染：一块一组，拖动排序认的 data-group 就是区下标', () => {
+  it('面板区按块渲染：一块一组，data-group 就是区下标，块间有分割线', () => {
     placeFixture();
     const workspace = state.store.workspaces[0];
     newCopyGroup(workspace);
     sidebar.renderSidebar();
 
     const html = nav();
-    expect(html).toContain('class="tabzone" data-zone="pin"');
-    expect(html).toContain('class="tabzone" data-zone="temp"');
-    // 新面板区是第二块，块里只有它的临时标签。
-    expect(html).toContain('class="tabgroup" data-group="1"');
+    expect(html).toContain('class="tabblock" data-group="0"');
+    expect(html).toContain('class="tabblock" data-group="1"');
+    expect(html).toContain('class="tabsep"');
   });
 
   it('新建面板区是列表最后一行，带 ⌘T', () => {
@@ -138,33 +139,31 @@ describe('sidebar 标签列表', () => {
 });
 
 
-/** 侧栏按 data-zone 切开单独断言：pin = 固定标签那一串，temp = 没有固定标签的面板区。 */
-function zones(): { pin: string; temp: string } {
+/** 侧栏里某一面板区那一块：从它的 tabblock 起到下一块之前。 */
+function blockAt(index: number): string {
   const html = nav();
-  const at = html.indexOf('data-zone="temp"');
-  return { pin: html.slice(0, at), temp: html.slice(at) };
+  const start = html.indexOf(`class="tabblock" data-group="${index}"`);
+  if (start < 0) return '';
+  const end = html.indexOf('<div class="tabblock', start + 1);
+  return html.slice(start, end < 0 ? html.length : end);
 }
 
 describe('面板区组号（每组只标一次）', () => {
-  it('固定标签的组：同组标签贴在锚行下面，组号只在锚行标一次', () => {
+  it('每个面板区只标一次组号，同组标签都在同一块里', () => {
     placeFixture();
     const workspace = state.store.workspaces[0];
     const copy = splitFocused(workspace, 'row')!;
     newCopyGroup(workspace);
     sidebar.renderSidebar();
 
-    const { pin, temp } = zones();
-    // 主目录（第 1 组的锚）拿 ⌘1；开着的固定行带固定标记。
-    expect(pin.match(/class="gkey"/g)).toHaveLength(1);
-    expect(pin).toContain('<kbd class="gkey">⌘1</kbd>');
-    expect(pin).toContain('<span class="pinmark" title="固定标签">');
-    // 它那个组拆出来的临时标签贴在同一段里，按面板树先序跟在锚行后面。
-    expect(pin).toContain(`data-anchor="${workspace.pages[0].id}"`);
-    expect(pin).toContain(`data-page="${copy.id}"`);
-    // 另一个没有固定标签的面板区在面板区段，沿用 ⌘2。
-    expect(temp.match(/class="gkey"/g)).toHaveLength(1);
-    expect(temp).toContain('<kbd class="gkey">⌘2</kbd>');
-    expect(temp).not.toContain('<kbd class="gkey">⌘1</kbd>');
+    const html = nav();
+    expect(html.match(/class="gkey"/g)).toHaveLength(2);
+    // 主目录（第 1 组）拿 ⌘1；分栏副本和它在同一块里。
+    expect(blockAt(0)).toContain('<kbd class="gkey">⌘1</kbd>');
+    expect(blockAt(0)).toContain(`data-page="${copy.id}"`);
+    // 另一个临时面板区是第二块，从 ⌘2 接着。
+    expect(blockAt(1)).toContain('<kbd class="gkey">⌘2</kbd>');
+    expect(blockAt(1)).not.toContain('<kbd class="gkey">⌘1</kbd>');
   });
 
   it('只有一块面板区时不挂组号（⌘1 无对象可切）', () => {
@@ -173,22 +172,21 @@ describe('面板区组号（每组只标一次）', () => {
     expect(nav()).not.toContain('class="gkey"');
   });
 
-  it('整组只有固定标签时，编号只出现在固定标签里那一枚开着的行上', () => {
+  it('打开的固定标签各自成块，组号按块顺序', () => {
     const workspace = makeWorkspace('测试', 'blue', ['/Users/test', '/Users/other']);
     state.store.workspaces = [workspace];
     state.store.wsIndex = 0;
-    // 打开第二枚固定标签：它自己独占一块面板区，面板区段没有它的块。
+    // 打开第二枚固定标签：它自己独占一块面板区。
     openTab(workspace, workspace.pages[1].id);
     sidebar.renderSidebar();
 
-    const { pin, temp } = zones();
-    expect(pin.match(/class="gkey"/g)).toHaveLength(2);
-    expect(pin).toContain('<kbd class="gkey">⌘1</kbd>');
-    expect(pin).toContain('<kbd class="gkey">⌘2</kbd>');
-    expect(temp).not.toContain('class="gkey"');
+    const html = nav();
+    expect(html.match(/class="gkey"/g)).toHaveLength(2);
+    expect(html).toContain('<kbd class="gkey">⌘1</kbd>');
+    expect(html).toContain('<kbd class="gkey">⌘2</kbd>');
   });
 
-  it('同一组里有两枚开着的固定行时，固定标签里只标第一枚', () => {
+  it('同一组里两枚固定标签同块，组号只标块首一次', () => {
     const workspace = makeWorkspace('测试', 'blue', ['/Users/test'], ['/Users/test/Downloads']);
     const home = workspace.pages[0];
     const temp = workspace.pages[1];
@@ -206,9 +204,12 @@ describe('面板区组号（每组只标一次）', () => {
     state.store.wsIndex = 0;
     sidebar.renderSidebar();
 
-    const { pin } = zones();
-    expect(pin.match(/class="gkey"/g)).toHaveLength(1);
-    expect(pin).toContain('<kbd class="gkey">⌘1</kbd>');
+    const first = blockAt(0);
+    expect(first.match(/class="gkey"/g)).toHaveLength(1);
+    expect(first).toContain('<kbd class="gkey">⌘1</kbd>');
+    expect(first).toContain(`data-page="${home.id}"`);
+    expect(first).toContain(`data-page="${temp.id}"`);
+    expect(blockAt(1)).toContain('<kbd class="gkey">⌘2</kbd>');
   });
 
   it('第 10 块及以后没有 ⌘ 提示（快捷键只到 ⌘9）', () => {
@@ -228,7 +229,7 @@ describe('面板区组号（每组只标一次）', () => {
     expect(html.match(/class="gkey"/g)).toHaveLength(9);
   });
 
-  it('组号按固定标签的先后排，不按面板区下标：从上往下读是 ⌘1、⌘2', () => {
+  it('组号按面板区顺序排：从上往下读是 ⌘1、⌘2', () => {
     const workspace = makeWorkspace('测试', 'blue', ['/Users/test', '/Users/other'], ['/Users/test/Downloads']);
     const [home, other, temp] = workspace.pages;
     // 面板区顺序故意反着来：other 在第 1 块，home 和它的临时标签在第 2 块。
@@ -243,17 +244,14 @@ describe('面板区组号（每组只标一次）', () => {
     state.store.wsIndex = 0;
     sidebar.renderSidebar();
 
-    const { pin, temp: tempZone } = zones();
-    const homeAt = pin.indexOf('<kbd class="gkey">⌘1</kbd>');
-    const otherAt = pin.indexOf('<kbd class="gkey">⌘2</kbd>');
-    expect(homeAt).toBeGreaterThan(-1);
-    expect(otherAt).toBeGreaterThan(homeAt);
-    // home 那组的临时标签贴在 home 后面、在 other 之前，而且不再单独标组号。
-    expect(pin.indexOf(`data-page="${temp.id}"`)).toBeGreaterThan(homeAt);
-    expect(pin.indexOf(`data-page="${temp.id}"`)).toBeLessThan(otherAt);
-    expect(pin.match(/class="gkey"/g)).toHaveLength(2);
-    // 两个组都有固定标签，面板区段没有行。
-    expect(tempZone).not.toContain('class="page-item');
+    const html = nav();
+    // other 那块拿 ⌘1，home 那块拿 ⌘2。
+    expect(blockAt(0)).toContain(`data-page="${other.id}"`);
+    expect(blockAt(0)).toContain('<kbd class="gkey">⌘1</kbd>');
+    expect(blockAt(1)).toContain(`data-page="${home.id}"`);
+    expect(blockAt(1)).toContain(`data-page="${temp.id}"`);
+    expect(blockAt(1)).toContain('<kbd class="gkey">⌘2</kbd>');
+    expect(html.match(/class="gkey"/g)).toHaveLength(2);
   });
 });
 
@@ -356,9 +354,9 @@ describe('侧栏固定标签文案', () => {
     projects.path = '/Users/test/Projects/merchant-site/2026-q4/design';
     sidebar.renderSidebar();
     const html = nav();
-    // 两个面板区各自上色，焦点行只有一段着重段
-    expect(html).toContain('data-gc="blue"');
-    expect(html).toContain('data-gc="purple"');
+    // 两个面板区各成一块，焦点行只有一段着重段
+    expect(html).toContain('class="tabblock" data-group="0"');
+    expect(html).toContain('class="tabblock" data-group="1"');
     expect(html).toContain(`class="page-item focused"`);
     // 固定名称与缩写后的当前路径分两块，中间是低透明度竖线
     expect(html).toContain('class="psep">|');
@@ -393,18 +391,34 @@ describe('侧栏固定标签文案', () => {
     expect(homeRow.slice(0, homeRow.indexOf('</div>'))).toContain('class="pn"');
   });
 
-  it('关闭的固定标签不上色、没有关闭按钮，只剩固定名称', () => {
+  it('关闭的固定标签淡显、没有关闭按钮，只剩固定名称', () => {
     const w = makeWorkspace('测试', 'blue', ['/Users/test', '/Users/test/Projects']);
     state.store.workspaces = [w];
     state.store.wsIndex = 0;
     const projects = w.pages[1];
     sidebar.renderSidebar();
     const html = nav();
-    const row = html.slice(html.indexOf(`data-page="${projects.id}"`));
-    const projectRow = row.slice(0, row.indexOf('</div>'));
-    expect(projectRow).not.toContain('data-gc');
+    const at = html.indexOf(`data-page="${projects.id}"`);
+    const projectRow = html.slice(html.lastIndexOf('<div', at), html.indexOf('</div>', at) + 6);
+    expect(projectRow).toContain('is-closed');
     expect(projectRow).not.toContain('data-closepage');
     expect(projectRow).toContain('Projects');
+  });
+
+  it('关闭的固定标签留在组内一行，不单独成块', () => {
+    const w = makeWorkspace('测试', 'blue', ['/Users/test', '/Users/test/Projects']);
+    state.store.workspaces = [w];
+    state.store.wsIndex = 0;
+    const [home, projects] = w.pages;
+    projects.closedAfter = home.id;
+    sidebar.renderSidebar();
+
+    const html = nav();
+    const first = blockAt(0);
+    expect(first).toContain(`data-page="${home.id}"`);
+    expect(first).toContain(`data-page="${projects.id}"`);
+    expect(first).toContain('is-closed');
+    expect(html).not.toContain('class="tabblock closed"');
   });
 });
 
@@ -422,16 +436,16 @@ describe('收起态图标轨', () => {
     const html = rail();
     // 两枚固定标签 + 新建入口
     expect(tiles(html)).toBe(3);
-    expect(html).toContain('class="page-item rtile focused" data-gc="blue" data-page=');
-    // 关着的固定标签在轨上就是一枚灰块，不冒充「在面板区里」
+    expect(html).toContain('class="page-item rtile focused"');
+    // 关着的固定标签在轨上就是一枚淡显的方块，不冒充「在面板区里」
     const work = html.match(/<button[^>]*aria-label="工作[^"]*"[^>]*>/)?.[0] ?? '';
     expect(work).toContain('aria-label="工作 — ~/Projects · 点击打开"');
-    expect(work).not.toContain('data-gc');
+    expect(work).toContain('is-closed');
     expect(html).toContain('data-tip="新建面板区"');
     expect(html.lastIndexOf('data-newgroup')).toBeGreaterThan(html.lastIndexOf('class="page-item rtile'));
   });
 
-  it('锚行带着同组标签时套一块组色底，块里图标自己不带底色', () => {
+  it('同一面板区的图块套一块无底色的块，块间一条细线', () => {
     placeFixture();
     const workspace = state.store.workspaces[0];
     splitFocused(workspace, 'row');
@@ -439,12 +453,12 @@ describe('收起态图标轨', () => {
     sidebar.renderSidebar();
 
     const html = rail();
-    expect(html).toContain('<div class="rgroup" data-gc="blue">');
-    const group = html.slice(html.indexOf('class="rgroup"'));
+    expect(html).toContain('<div class="rblock">');
+    const group = html.slice(html.indexOf('class="rblock"'));
     // 锚行（主目录）＋ 两次分栏出来的临时标签，一共三枚。
     expect(tiles(group.slice(0, group.indexOf('</div>')))).toBe(3);
-    // 没有固定标签的分隔线：固定标签和面板区就在一条列里。
-    expect(html).not.toContain('class="rsep"');
+    // 关着的固定标签各占一块，块间一条细线。
+    expect(html).toContain('class="rsep"');
     // 悬浮气泡的第二行：关闭的固定标签说一句怎么点开
     expect(html).toContain('data-sub="/Network · 点击打开"');
   });

@@ -362,9 +362,9 @@ import {
   makePage,
   makeWelcomePage,
   makeWorkspace,
-  moveGroupTo,
+  moveClosedPageTo,
+  movePageTo,
   movePaneInGroup,
-  movePinnedTo,
   newGroup as newGroupAction,
   openPathInNewGroup as openPathInNewGroupAction,
   openDoc as openDocAction,
@@ -382,6 +382,7 @@ import {
   paneCount,
   pinPage,
   pinPath as pinPathAction,
+  pinPathTo,
   recentGroupIndex,
   replacePage,
   setFocus,
@@ -1892,7 +1893,10 @@ function togglePlaceTab(key: PlaceFlag): void {
  * 「固定到侧边栏」：文件夹与文件同一套去重与复用，只是文件先问一句它是不是文本——
  * 文件页就是编辑面板，能把二进制塞进去才有鬼。文本类按默认编辑态建。
  */
-function pinPath(path: string, isFile = false, quiet = false): void {
+/** 拖进侧栏的落点：目标面板区 + 插到哪一行前（null = 块末尾）。 */
+type PinAt = { group: number; before: string | null };
+
+function pinPath(path: string, isFile = false, quiet = false, at?: PinAt): void {
   if (!path) return;
   const text = isFile && canEditText(baseName(path), store.doubleClickEdit, store.doubleClickPatterns);
   // 整批拖进来的文件夹一条都不是文件：不刷屏，固定完自然看得见。
@@ -1900,13 +1904,15 @@ function pinPath(path: string, isFile = false, quiet = false): void {
     toast(t('只固定文本类文件：「{name}」交给系统默认应用打开', { name: baseName(path) }));
     return;
   }
-  pinPathAction(w(), path, pageDefaults(), text ? defaultEditorMode(path) : undefined);
+  if (at) {
+    pinPathTo(w(), path, at.group, at.before, pageDefaults(), text ? defaultEditorMode(path) : undefined);
+  } else {
+    pinPathAction(w(), path, pageDefaults(), text ? defaultEditorMode(path) : undefined);
+  }
   renderSidebar();
   // 新固定进来的那一行做一次 2px 上浮淡入：拖进侧栏松手看得出它落在哪。
   const page = w().pages.find((item) => item.pinned && item.pinPath === path);
-  const row = page
-    ? document.querySelector<HTMLElement>(`.tabzone[data-zone="pin"] .page-item[data-page="${CSS.escape(page.id)}"]`)
-    : null;
+  const row = page ? document.querySelector<HTMLElement>(`.page-item[data-page="${CSS.escape(page.id)}"]`) : null;
   if (row) {
     row.classList.add('enter');
     window.setTimeout(() => row.classList.remove('enter'), 260);
@@ -5447,69 +5453,134 @@ function wireMarquee(): void {
  * 松手才写 state.json：固定标签顺序 = pages 里固定标签的先后，面板区顺序 = groups 的顺序。
  */
 function wireTabDrag(): void {
-  type Zone = 'pin' | 'temp';
-  type TabDrag = { zone: Zone; id: string; zoneEl: HTMLElement; ghost: HTMLElement; grab: number; line: HTMLElement; over: boolean; target: number | null; srcRect: DOMRect };
+  type TabDrag = {
+    id: string;
+    row: HTMLElement;
+    nav: HTMLElement;
+    ghost: HTMLElement;
+    grab: number;
+    line: HTMLElement;
+    over: boolean;
+    closed: boolean;
+    target: { group: number; before: string | null } | null;
+    srcRect: DOMRect;
+  };
 
-  let press: { zone: Zone; id: string; unit: HTMLElement; x: number; y: number } | null = null;
+  let press: { id: string; row: HTMLElement; closed: boolean; x: number; y: number } | null = null;
   let drag: TabDrag | null = null;
   let suppressTabClick = false;
   let scrollDir = 0;
   let scrollRaf = 0;
   let lastEv: PointerEvent | null = null;
 
-  const zoneOf = (row: HTMLElement | null): HTMLElement | null => row?.closest<HTMLElement>('.tabzone') ?? null;
-  const groupOf = (row: HTMLElement | null): HTMLElement | null => row?.closest<HTMLElement>('.tabgroup') ?? null;
+  const navOf = (): HTMLElement | null => document.getElementById('sbnav');
 
-  /** 这一段里参与排序的块：固定标签段是「固定行」或「锚行 + 同组标签」的一串，面板区段是组（拖动中的源排掉）。 */
-  const unitsOf = (zoneEl: HTMLElement): HTMLElement[] =>
-    [...zoneEl.children].filter(
-      (el): el is HTMLElement =>
-        el instanceof HTMLElement &&
-        (el.classList.contains('page-item') || el.classList.contains('tabgroup')) &&
-        !el.classList.contains('tab-src'),
-    );
-
-  const placeGhost = (y: number): void => {
+  const placeGhost = (clientY: number): void => {
     if (!drag) return;
-    const box = drag.zoneEl.getBoundingClientRect();
-    drag.ghost.style.left = `${box.left}px`;
-    drag.ghost.style.width = `${box.width}px`;
-    drag.ghost.style.top = `${y - drag.grab}px`;
+    drag.ghost.style.left = `${drag.srcRect.left}px`;
+    drag.ghost.style.width = `${drag.srcRect.width}px`;
+    drag.ghost.style.top = `${clientY - drag.grab}px`;
   };
 
-  /** 落点：指针只在源所在那一区里才算数，位置按块中线算到块与块之间。 */
+  /** 指针落在哪两行之间：目标面板区 + 插到哪一行前（null = 该面板区末尾）。关闭行只占位，不当锚。 */
+  const dropAt = (clientY: number): { group: number; before: string | null; y: number } | null => {
+    const nav = navOf();
+    if (!nav || !press) return null;
+    const rows = [...nav.querySelectorAll<HTMLElement>('.tabblock .page-item[data-page]')].filter(
+      (el) => el !== press?.row && !el.classList.contains('is-closed'),
+    );
+    if (!rows.length) return null;
+    let hit: { el: HTMLElement; before: boolean } | null = null;
+    for (const el of rows) {
+      const rect = el.getBoundingClientRect();
+      if (clientY < rect.top + rect.height / 2) {
+        hit = { el, before: true };
+        break;
+      }
+      hit = { el, before: false };
+    }
+    if (!hit) return null;
+    const block = hit.el.closest<HTMLElement>('.tabblock');
+    const group = Number(block?.dataset.group);
+    if (!block || !Number.isInteger(group)) return null;
+    const inBlock = [...block.querySelectorAll<HTMLElement>('.page-item[data-page]')].filter(
+      (el) => !el.classList.contains('is-closed'),
+    );
+    const at = inBlock.indexOf(hit.el);
+    const before = hit.before ? hit.el.dataset.page ?? null : inBlock[at + 1]?.dataset.page ?? null;
+    const y = hit.before ? hit.el.getBoundingClientRect().top : hit.el.getBoundingClientRect().bottom;
+    return { group, before, y };
+  };
+
+  const edgeDir = (ev: PointerEvent): number => {
+    const nav = navOf();
+    if (!nav) return 0;
+    const box = nav.getBoundingClientRect();
+    if (ev.clientY < box.top + 22) return -1;
+    if (ev.clientY > box.bottom - 22) return 1;
+    return 0;
+  };
+
+  const scrollTick = (): void => {
+    const nav = navOf();
+    if (!drag || !lastEv || !nav || !scrollDir) return;
+    const before = nav.scrollTop;
+    nav.scrollTop += scrollDir * 8;
+    if (nav.scrollTop !== before) hover(lastEv);
+    scrollRaf = requestAnimationFrame(scrollTick);
+  };
+
+  const begin = (): void => {
+    if (!press) return;
+    // 开始拖动时把已有的文字选区收掉：从空白处起手的拖动不再带着上一次的蓝色选中。
+    window.getSelection()?.removeAllRanges();
+    const nav = navOf();
+    if (!nav) {
+      press = null;
+      return;
+    }
+    const box = press.row.getBoundingClientRect();
+    const ghost = document.createElement('div');
+    ghost.className = 'tab-ghost';
+    const clone = press.row.cloneNode(true) as HTMLElement;
+    // 幽灵不带行内才知道的附件：× 是悬浮才出现的，组号是「此刻」的位置，拖动中都不该跟着走。
+    clone.querySelectorAll('.pageclose, .gkey').forEach((el) => el.remove());
+    clone.classList.remove('tab-src');
+    ghost.append(clone);
+    const line = document.createElement('div');
+    line.className = 'tab-line';
+    document.body.append(ghost);
+    nav.append(line);
+    document.body.classList.add('tab-dragging');
+    press.row.classList.add('tab-src');
+    drag = { id: press.id, row: press.row, nav, ghost, grab: press.y - box.top, line, over: false, closed: press.closed, target: null, srcRect: box };
+    placeGhost(press.y);
+    requestAnimationFrame(() => ghost.classList.add('on'));
+  };
+
   const hover = (ev: PointerEvent): void => {
     if (!drag) return;
     lastEv = ev;
     placeGhost(ev.clientY);
-    const box = drag.zoneEl.getBoundingClientRect();
+    const box = drag.nav.getBoundingClientRect();
     const inside =
       ev.clientX >= box.left - 24 && ev.clientX <= box.right + 24 && ev.clientY >= box.top - 12 && ev.clientY <= box.bottom + 12;
     if (!inside) {
       drag.over = false;
       drag.target = null;
       drag.line.classList.remove('on');
-      drag.ghost.classList.add('blocked');
       return;
     }
-    drag.ghost.classList.remove('blocked');
-    drag.over = true;
-    const units = unitsOf(drag.zoneEl);
-    let edge = units.length ? units[units.length - 1].getBoundingClientRect().bottom : box.top;
-    // 固定标签段：落在剩余的哪一枚固定标签之前（每个单位正好对应一枚固定标签，下标就是固定顺序里的位置）。
-    // 面板区段：落在哪个组之前（= 那个组在 groups 里的下标；null = 整段最后）。
-    let target: number | null = drag.zone === 'pin' ? units.length : null;
-    for (let i = 0; i < units.length; i += 1) {
-      const rect = units[i].getBoundingClientRect();
-      if (ev.clientY < rect.top + rect.height / 2) {
-        target = drag.zone === 'pin' ? i : Number(units[i].dataset.group);
-        edge = rect.top;
-        break;
-      }
+    const at = dropAt(ev.clientY);
+    drag.over = at !== null;
+    drag.target = at ? { group: at.group, before: at.before } : null;
+    if (!at) {
+      drag.line.classList.remove('on');
+      return;
     }
-    drag.target = target;
+    const navBox = drag.nav.getBoundingClientRect();
+    const y = at.y - navBox.top - 1;
     const line = drag.line;
-    const y = edge - box.top - 1;
     if (!line.classList.contains('on')) {
       // 第一次露出：先就位（关掉过渡）再淡入，之后换落点才滑。
       line.style.transition = 'none';
@@ -5522,82 +5593,21 @@ function wireTabDrag(): void {
     }
   };
 
-  const edgeDir = (ev: PointerEvent): number => {
-    const nav = document.getElementById('sbnav');
-    if (!nav) return 0;
-    const box = nav.getBoundingClientRect();
-    if (ev.clientY < box.top + 22) return -1;
-    if (ev.clientY > box.bottom - 22) return 1;
-    return 0;
-  };
-
-  const scrollTick = (): void => {
-    const nav = document.getElementById('sbnav');
-    if (!drag || !lastEv || !nav || !scrollDir) return;
-    const before = nav.scrollTop;
-    nav.scrollTop += scrollDir * 8;
-    if (nav.scrollTop !== before) hover(lastEv);
-    scrollRaf = requestAnimationFrame(scrollTick);
-  };
-
-  const begin = (): void => {
-    if (!press) return;
-    const zoneEl = zoneOf(press.unit);
-    const source = press.zone === 'pin' ? press.unit : groupOf(press.unit);
-    if (!zoneEl || !source) {
-      press = null;
-      return;
-    }
-    const box = source.getBoundingClientRect();
-    // 容器 + clone：直接给源节点加 .tab-ghost 会被 .page-item 的 position: relative 压掉，
-    // 单独固定标签的幽灵就落到页面末尾去了。
-    const ghost = document.createElement('div');
-    ghost.className = 'tab-ghost';
-    const clone = source.cloneNode(true) as HTMLElement;
-    // 幽灵不带行内才知道的附件：× 是悬浮才出现的，组号是「此刻」的位置，拖动中都不该跟着走。
-    clone.querySelectorAll('.pageclose, .gkey').forEach((el) => el.remove());
-    clone.classList.remove('tab-src');
-    ghost.append(clone);
-    const line = document.createElement('div');
-    line.className = 'tab-line';
-    document.body.append(ghost);
-    zoneEl.append(line);
-    document.body.classList.add('tab-dragging');
-    source.classList.add('tab-src');
-    drag = { zone: press.zone, id: press.id, zoneEl, ghost, grab: press.y - box.top, line, over: false, target: null, srcRect: box };
-    placeGhost(press.y);
-    requestAnimationFrame(() => ghost.classList.add('on'));
-  };
-
-  /**
-   * 拖动块的身份，重画前后拿它对齐位置：固定区用锚行 / 页面 id，临时区用组首行的页面 id。
-   * `data-group` 是组在 groups 里的下标，重排后会变，不能拿来认人。
-   */
-  const unitKey = (el: HTMLElement): string | null => {
-    if (el.dataset.anchor) return `pin:${el.dataset.anchor}`;
-    if (el.dataset.page) return `page:${el.dataset.page}`;
-    const first = el.querySelector<HTMLElement>('.page-item')?.dataset.page;
-    return first ? `group:${first}` : null;
-  };
-
-  const unitsNow = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('.tabzone')]
-    .flatMap((zone) => [...zone.children].filter((el): el is HTMLElement => el instanceof HTMLElement));
-
-  const captureUnits = (): Map<string, number> => {
+  const captureRows = (): Map<string, number> => {
     const map = new Map<string, number>();
-    for (const el of unitsNow()) {
-      const key = unitKey(el);
-      if (key) map.set(key, el.getBoundingClientRect().top);
+    for (const el of document.querySelectorAll<HTMLElement>('#sbnav .tabblock .page-item[data-page]')) {
+      const id = el.dataset.page;
+      if (id) map.set(id, el.getBoundingClientRect().top);
     }
     return map;
   };
 
-  /** 重画之后让每块从旧位置滑到新位置：只有真挪了位置的块才动。 */
-  const flipUnits = (before: Map<string, number>): void => {
+  /** 重画之后让每行从旧位置滑到新位置：跨块换位时看得出它从哪去了哪。 */
+  const flipRows = (before: Map<string, number>): void => {
     if (reducedMotion()) return;
-    for (const el of unitsNow()) {
-      const key = unitKey(el);
-      const old = key ? before.get(key) : undefined;
+    for (const el of document.querySelectorAll<HTMLElement>('#sbnav .tabblock .page-item[data-page]')) {
+      const id = el.dataset.page;
+      const old = id ? before.get(id) : undefined;
       if (old === undefined) continue;
       const dy = old - el.getBoundingClientRect().top;
       if (Math.abs(dy) < 0.5) continue;
@@ -5619,7 +5629,7 @@ function wireTabDrag(): void {
   /** 取消 / 没挪：幽灵飞回原来那一行再淡掉。 */
   const flyBack = (state: TabDrag): void => {
     const ghost = state.ghost;
-    ghost.classList.remove('on', 'blocked');
+    ghost.classList.remove('on');
     if (reducedMotion()) {
       ghost.remove();
       return;
@@ -5651,26 +5661,25 @@ function wireTabDrag(): void {
     state.line.classList.remove('on');
     window.setTimeout(() => state.line.remove(), 200);
     document.body.classList.remove('tab-dragging');
-    state.zoneEl.querySelectorAll('.tab-src').forEach((el) => el.classList.remove('tab-src'));
+    state.row.classList.remove('tab-src');
     const changed =
-      apply &&
-      state.over &&
-      (state.zone === 'pin'
-        ? movePinnedTo(w(), state.id, state.target ?? 0)
-        : moveGroupTo(w(), Number(state.id), state.target));
+      apply && state.over && state.target
+        ? state.closed
+          ? moveClosedPageTo(w(), state.id, state.target.group, state.target.before)
+          : movePageTo(w(), state.id, state.target.group, state.target.before)
+        : false;
     if (!changed) {
       flyBack(state);
       return;
     }
     // 真的挪了位置，松手后紧跟的那次 click 会顺手切标签：吞掉一次。
-    // 指针落到标签外时可能根本不补 click，所以再兜一个超时，别让下一次真点击被冤掉。
     suppressTabClick = true;
     window.setTimeout(() => {
       suppressTabClick = false;
     }, 400);
-    const before = captureUnits();
+    const before = captureRows();
     renderSidebar();
-    flipUnits(before);
+    flipRows(before);
     dismissTabGhost(state.ghost);
     scheduleSave();
   };
@@ -5681,20 +5690,9 @@ function wireTabDrag(): void {
     if (event.button !== 0) return;
     const target = event.target as HTMLElement;
     if (target.closest('input, textarea, .pageclose, [data-newgroup]')) return;
-    const row = target.closest<HTMLElement>('.page-item');
-    const zoneEl = zoneOf(row);
-    const zoneName = zoneEl?.dataset.zone;
-    if (!row || !zoneEl || (zoneName !== 'pin' && zoneName !== 'temp')) return;
-    if (zoneName === 'pin') {
-      // 锚行和它那串同组标签套在一个 .tabgroup 里：拖任意一行都是整串走，落点按锚行的固定位置算。
-      const unit = row.closest<HTMLElement>('.tabgroup') ?? row;
-      const id = unit.dataset.anchor ?? row.dataset.page;
-      if (id) press = { zone: 'pin', id, unit, x: event.clientX, y: event.clientY };
-      return;
-    }
-    const group = groupOf(row);
-    const id = group?.dataset.group;
-    if (group && id !== undefined) press = { zone: 'temp', id, unit: row, x: event.clientX, y: event.clientY };
+    const row = target.closest<HTMLElement>('#sbnav .tabblock .page-item[data-page]');
+    if (!row?.dataset.page) return;
+    press = { id: row.dataset.page, row, closed: row.classList.contains('is-closed'), x: event.clientX, y: event.clientY };
   });
 
   document.addEventListener('pointermove', (event) => {
@@ -5909,6 +5907,8 @@ let stageAuto = false;
 let handOff: { dirs: string[]; label: string } | null = null;
 /** 拖动中状态栏右侧的那句「松手做什么」：没有落点时不写，别让状态栏替用户猜。 */
 let dragHint: string | null = null;
+/** 文件拖进侧栏那一刻的落点（目标面板区 + 行间位置），松手时用它把固定标签插进去。 */
+let pinDropAt: PinAt | null = null;
 
 /**
  * 拖影：单选拖一个文件/文件夹时给真图标（从源行克隆，`.app` 的系统图标也走这里）；
@@ -5962,11 +5962,9 @@ function hitAt(x: number, y: number): { hit: DropHit | null; el: HTMLElement | n
   // 高亮落在指针底下那一块（入口行或卡片），别只框住入口、卡片却不亮。
   const stage = under?.closest<HTMLElement>('[data-drop-stage]') ?? null;
   if (stage) return { hit: { stage: true }, el: under?.closest<HTMLElement>('.stage-entry, .stage-shelf') ?? stage };
-  // 侧栏整块是「固定」落点：搬文件那条路认 data-drop，这里先认侧栏。
-  // 但自带 data-drop 的标签行仍是原来的落点（目录标签收「搬进它的目录」，废纸篓收删除）——
-  // 否则往侧栏拖文件再也不会搬进目录了。固定住的编辑页行没有目录，落在它上面等同侧栏空白。
+  // 侧栏整块是「固定」落点：拖进列表任何位置都按行间插入，不再分标签行 / 空白。
   const pin = under?.closest<HTMLElement>('[data-drop-pin]') ?? null;
-  if (pin && !under?.closest('.page-item[data-page][data-drop]')) return { hit: { pin: true }, el: pin };
+  if (pin) return { hit: { pin: true }, el: pin };
   const node = under?.closest<HTMLElement>('[data-drop]') ?? null;
   if (!node) {
     // 编辑页正文：拖进来是插引用（与文件搬运不同的落点，不进 `data-drop` 那套）。
@@ -6060,7 +6058,6 @@ function paintSidebarCue(plan: DropPlan | null): void {
   const sidebar = document.querySelector<HTMLElement>('.sidebar');
   const stage = document.getElementById('stage');
   sidebar?.classList.toggle('stage-hot', plan?.action === 'stage');
-  document.querySelector<HTMLElement>('.pin-slot')?.classList.toggle('on', plan?.action === 'pin');
   if (!stage) return;
   const handling = plan?.action === 'stage';
   stage.classList.toggle('over', handling);
@@ -6074,7 +6071,6 @@ function paintSidebarCue(plan: DropPlan | null): void {
 
 /** 起拖 / 收摊：洗底与落点条只在拖动期间挂。 */
 function setSidebarDragging(on: boolean): void {
-  document.querySelector<HTMLElement>('.sidebar')?.classList.toggle('grab', on);
   document.getElementById('stage')?.classList.toggle('armed', on);
   if (!on) paintSidebarCue(null);
 }
@@ -6086,6 +6082,96 @@ function placeDropBand(): void {
   if (!sidebar || !entry) return;
   const bottom = sidebar.getBoundingClientRect().bottom - entry.getBoundingClientRect().top + 4;
   sidebar.style.setProperty('--band-bottom', `${Math.round(bottom)}px`);
+}
+
+/** 文件拖到侧栏时按行间位置算落点；与标签拖动同一套：目标块 + 目标行之前（null = 块末尾）。 */
+function sidebarPinAt(clientY: number): { group: number; before: string | null; y: number } | null {
+  const nav = document.getElementById('sbnav');
+  if (!nav) return null;
+  const rows = [...nav.querySelectorAll<HTMLElement>('.tabblock .page-item[data-page]')].filter(
+    (el) => !el.classList.contains('is-closed'),
+  );
+  if (!rows.length) return null;
+  const navBox = nav.getBoundingClientRect();
+  let hit: { el: HTMLElement; before: boolean } | null = null;
+  for (const el of rows) {
+    const rect = el.getBoundingClientRect();
+    if (clientY < rect.top + rect.height / 2) {
+      hit = { el, before: true };
+      break;
+    }
+    hit = { el, before: false };
+  }
+  if (!hit) return null;
+  const block = hit.el.closest<HTMLElement>('.tabblock');
+  const group = Number(block?.dataset.group);
+  if (!block || !Number.isInteger(group)) return null;
+  const inBlock = [...block.querySelectorAll<HTMLElement>('.page-item[data-page]')].filter(
+    (el) => !el.classList.contains('is-closed'),
+  );
+  const at = inBlock.indexOf(hit.el);
+  const before = hit.before ? hit.el.dataset.page ?? null : inBlock[at + 1]?.dataset.page ?? null;
+  const y = hit.before ? hit.el.getBoundingClientRect().top : hit.el.getBoundingClientRect().bottom;
+  return { group, before, y: y - navBox.top - 1 };
+}
+
+let pinDropLine: HTMLElement | null = null;
+/** 文件拖到侧栏时的落点线：与标签拖动共用 .tab-line 的样子。 */
+function showPinDrop(at: { y: number } | null): void {
+  if (!at) {
+    pinDropLine?.classList.remove('on');
+    return;
+  }
+  const nav = document.getElementById('sbnav');
+  if (!nav) return;
+  if (!pinDropLine) {
+    pinDropLine = document.createElement('div');
+    pinDropLine.className = 'tab-line';
+    nav.append(pinDropLine);
+  }
+  pinDropLine.style.transform = `translateY(${at.y}px)`;
+  pinDropLine.classList.add('on');
+}
+
+/** 被拖的那一条在行里长什么样（图标 HTML）；拖进侧栏时用它拼一枚和标签行一样的幽灵。 */
+let dragLeadIcon = '';
+let pinTabGhost: HTMLElement | null = null;
+
+/** 拖进侧栏列表时，把文件拖影换成与标签拖动同一枚行幽灵；离开列表再换回来。 */
+function showPinTabGhost(y: number): void {
+  const nav = document.getElementById('sbnav');
+  if (!nav || !dragging) return;
+  if (!pinTabGhost) {
+    pinTabGhost = document.createElement('div');
+    pinTabGhost.className = 'tab-ghost pin-ghost';
+    pinTabGhost.innerHTML =
+      '<div class="page-item"><span class="g"></span>' +
+      '<span class="nm"><span class="pn"></span></span>' +
+      `<span class="pinmark">${I.pin}</span></div>`;
+    document.body.append(pinTabGhost);
+  }
+  const box = nav.getBoundingClientRect();
+  const name = dragging.names[0] + (dragging.names.length > 1 ? ` 等 ${dragging.names.length} 项` : '');
+  const icon = pinTabGhost.querySelector<HTMLElement>('.g');
+  const label = pinTabGhost.querySelector<HTMLElement>('.pn');
+  if (icon && dragLeadIcon) icon.innerHTML = dragLeadIcon;
+  if (label && label.textContent !== name) label.textContent = name;
+  pinTabGhost.style.left = `${box.left + 10}px`;
+  pinTabGhost.style.width = `${box.width - 20}px`;
+  pinTabGhost.style.top = `${y - 16}px`;
+  pinTabGhost.classList.add('on');
+  if (dragGhost) dragGhost.style.display = 'none';
+}
+
+function hidePinTabGhost(): void {
+  pinTabGhost?.classList.remove('on');
+  if (dragGhost) dragGhost.style.display = '';
+}
+
+function dropPinTabGhost(): void {
+  pinTabGhost?.remove();
+  pinTabGhost = null;
+  if (dragGhost) dragGhost.style.display = '';
 }
 
 function moveGhost(x: number, y: number): void {
@@ -6111,6 +6197,16 @@ function updateHover(x: number, y: number): DropPlan | null {
   );
   setDropHover(plan ? el : null);
   paintSidebarCue(plan);
+  // 落进侧栏列表：按行间位置给一条和标签拖动一样的落点线，松手把固定标签插在这里。
+  let at: { group: number; before: string | null; y: number } | null = null;
+  if (plan?.action === 'pin') {
+    const under = document.elementFromPoint(x, y);
+    if (under?.closest('#sbnav')) at = sidebarPinAt(y);
+  }
+  pinDropAt = at ? { group: at.group, before: at.before } : null;
+  showPinDrop(at);
+  if (at) showPinTabGhost(y);
+  else hidePinTabGhost();
   const ghost = dragGhost;
   if (ghost) {
     const trash = plan?.action === 'trash';
@@ -6164,7 +6260,8 @@ function startDrag(pageId: string, name: string, x: number, y: number): void {
   }
   const row = document.querySelector<HTMLElement>(`.pane[data-pane="${pageId}"] [data-name="${CSS.escape(name)}"]`);
   const single = names.length === 1;
-  dragGhost = buildGhost(single, single ? (row?.querySelector<HTMLElement>('.ficon, img')?.outerHTML ?? '') : '');
+  dragLeadIcon = single ? (row?.querySelector<HTMLElement>('.ficon, img')?.outerHTML ?? '') : '';
+  dragGhost = buildGhost(single, dragLeadIcon);
   const label = dragGhost.querySelector('.tx');
   if (label) label.textContent = dropLabel(null, names.length, altHeld);
   // 单选拖影先不写字：第一次 pointermove 算出落点再决定那枚小字出不出。
@@ -6187,7 +6284,8 @@ function startStageDrag(path: string, x: number, y: number): void {
   window.getSelection()?.removeAllRanges();
   const row = [...document.querySelectorAll<HTMLElement>('.stage-row')].find((el) => el.dataset.stagePath === path);
   row?.classList.add('dragging');
-  dragGhost = buildGhost(true, row?.querySelector<HTMLElement>('.stage-ic')?.innerHTML ?? '');
+  dragLeadIcon = row?.querySelector<HTMLElement>('.stage-ic')?.innerHTML ?? '';
+  dragGhost = buildGhost(true, dragLeadIcon);
   const label = dragGhost.querySelector('.tx');
   if (label) label.textContent = dropLabel(null, 1, altHeld);
   moveGhost(x, y);
@@ -6197,6 +6295,9 @@ function startStageDrag(path: string, x: number, y: number): void {
 function endDrag(keepStage = false): void {
   stageAuto = false;
   dragHint = null;
+  pinDropAt = null;
+  showPinDrop(null);
+  dropPinTabGhost();
   paintAgentDrop(null);
   peekInspector(false);
   setSidebarDragging(false);
@@ -6254,7 +6355,7 @@ function autoScroll(x: number, y: number): void {
   else if (y > rect.bottom - 24) list.scrollTop += 10;
 }
 
-function dropInto(plan: DropPlan, drag: DragState): void {
+function dropInto(plan: DropPlan, drag: DragState, pinAt?: PinAt | null): void {
   if (plan.action === 'stage') {
     // 只记路径：攒的时候不动文件，出栈才走真的复制 / 移动。
     void stagePaths(drag.paths);
@@ -6262,7 +6363,7 @@ function dropInto(plan: DropPlan, drag: DragState): void {
   }
   if (plan.action === 'pin') {
     // 文件夹整批固定；文件一次只钉拖起来那一条，其余的留在列表里不动。
-    pinDropped(drag.paths, drag.isDir);
+    pinDropped(drag.paths, drag.isDir, pinAt ?? undefined);
     return;
   }
   if (plan.action === 'insert') {
@@ -6349,12 +6450,13 @@ function wireDrag(): void {
     // 交出去以后松手是系统的事，这里只管等 `drag:end`。
     if (handOff) return;
     const plan = updateHover(event.clientX, event.clientY);
+    const at = pinDropAt;
     const drag = dragging;
     endDrag(plan?.action === 'stage');
     // 拖动结束后紧跟的那次 click 会把选中打回一个，吞掉（400ms 是兜底，正常由 click 自己清）。
     suppressClick = true;
     window.setTimeout(() => { suppressClick = false; }, 400);
-    if (plan) dropInto(plan, drag);
+    if (plan) dropInto(plan, drag, at);
   };
   document.addEventListener('pointerup', finish);
   document.addEventListener('pointercancel', finish);
@@ -6389,26 +6491,35 @@ function wireDrag(): void {
  * 拖进侧栏的条目：文件夹整批固定；文件只钉拖起来那一条（没有「第几条」可认，多选文件就只认第一个）。
  * 外部拖入的文件夹是文件得回头问后端——拖入侵是先拿路径再看内容。
  */
-function pinDropped(paths: string[], isDir?: boolean): void {
+function pinDropped(paths: string[], isDir?: boolean, at?: PinAt): void {
   // 整批文件夹只有全部没固定过才算「新固定」；文件只钉拖起来那一条，重复就只提示一句。
   const lead = isDir === false || isDir === undefined ? paths.slice(0, 1) : paths;
-  if (lead.every((path) => w().pages.some((page) => page.pinned && page.pinPath === path))) {
+  const pinnedAll = lead.every((path) => w().pages.some((page) => page.pinned && page.pinPath === path));
+  // 没有落点、且都已经固定：不动；有落点就把已固定的那枚也移到落点（和拖标签一致）。
+  if (!at && pinnedAll) {
     toast(t('已在侧边栏'));
     return;
   }
+  // 落到某一行之前时倒着插：每次都插在同一个锚点前，倒序处理完读起来才是正序。
+  const order = at && at.before !== null ? [...paths].reverse() : paths;
   if (isDir) {
-    for (const path of paths) pinPath(path, false, paths.length > 1);
+    for (const path of order) pinPath(path, false, paths.length > 1, at);
+    if (at) renderAll();
     return;
   }
   const first = paths[0];
   if (isDir === false) {
-    pinPath(first, true);
+    pinPath(first, true, false, at);
+    if (at) renderAll();
     return;
   }
   void ipc
     .isDir(first)
     .catch(() => false)
-    .then((dir) => pinPath(first, !dir));
+    .then((dir) => {
+      pinPath(first, !dir, false, at);
+      if (at) renderAll();
+    });
 }
 
 /** 从 Finder 拖入：走 Tauri 的原生事件，永远是复制。 */
@@ -6426,6 +6537,7 @@ function wireFileDrop(): void {
         osDrag = false;
         setDropHover(null);
         paintAgentDrop(null);
+        showPinDrop(null);
         setSidebarDragging(false);
         if (stageAuto) {
           store.stageOpen = false;
@@ -6453,10 +6565,14 @@ function wireFileDrop(): void {
       const plan = resolveOsDrop(hit);
       setDropHover(plan ? el : null);
       paintSidebarCue(plan);
+      const under = document.elementFromPoint(event.x, event.y);
+      const at = plan?.action === 'pin' && under?.closest('#sbnav') ? sidebarPinAt(event.y) : null;
+      showPinDrop(at);
       if (event.type !== 'drop') return;
       osDrag = false;
       setDropHover(null);
       paintAgentDrop(null);
+      showPinDrop(null);
       setSidebarDragging(false);
       const paths = event.paths.length ? event.paths : announced;
       if (!plan || !paths.length) return;
@@ -6466,7 +6582,7 @@ function wireFileDrop(): void {
         return;
       }
       if (plan.action === 'pin') {
-        pinDropped(paths);
+        pinDropped(paths, undefined, at ? { group: at.group, before: at.before } : undefined);
         return;
       }
       if (plan.action === 'insert') {

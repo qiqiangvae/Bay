@@ -20,6 +20,7 @@ body {
   -webkit-font-smoothing: antialiased;
   background: transparent;
   overflow: hidden;
+  -webkit-user-select: none;
   user-select: none;
 }
 :root {
@@ -74,12 +75,6 @@ body {
   --danger-soft: rgba(215, 0, 21, 0.12);
   /* 拖文件进侧栏：整栏洗底的那层极浅强调色，以及内发丝边 */
   --drop-wash: rgba(31, 143, 129, 0.09); --drop-rim: rgba(31, 143, 129, 0.42);
-  /* 面板区浅色：侧栏标签的底色（tint）、选中底色（sel）与左缘边（bar）各用一档 */
-  --tint-blue: rgba(10, 108, 255, 0.10); --sel-blue: rgba(10, 108, 255, 0.12); --bar-blue: #0a6cff;
-  --tint-purple: rgba(191, 90, 242, 0.12); --sel-purple: rgba(191, 90, 242, 0.14); --bar-purple: #bf5af2;
-  --tint-orange: rgba(255, 159, 10, 0.14); --sel-orange: rgba(255, 159, 10, 0.17); --bar-orange: #ff9f0a;
-  --tint-green: rgba(48, 209, 88, 0.13); --sel-green: rgba(48, 209, 88, 0.16); --bar-green: #30d158;
-  --tint-pink: rgba(255, 55, 95, 0.11); --sel-pink: rgba(255, 55, 95, 0.13); --bar-pink: #ff375f;
   --seg-on: #fff; --seg-fill: rgba(0, 0, 0, 0.075); --switch-off: rgba(0, 0, 0, 0.14);
   /* 非焦点面板压多深：亮色按用户设的百分比，暗色按 3.6 倍（黑压黑看不出差，实测亮 5.5% ↔ 暗 20%）。
      两个都由 applySizes 从设置写进来；--veil 是它俩在当前明暗下的那一个。 */
@@ -106,9 +101,6 @@ body {
     --match-ink: #ffb056; --accent-ink: #3fb6a8;
     --sel-dim: rgba(255, 255, 255, 0.16); --accent-soft: rgba(63, 182, 168, 0.2); --marq-halo: rgba(255, 255, 255, 0.3);
     --drop-wash: rgba(63, 182, 168, 0.11); --drop-rim: rgba(63, 182, 168, 0.5);
-    --tint-blue: rgba(10, 132, 255, 0.20); --sel-blue: rgba(10, 132, 255, 0.24); --tint-purple: rgba(191, 90, 242, 0.20); --sel-purple: rgba(191, 90, 242, 0.24);
-    --tint-orange: rgba(255, 159, 10, 0.20); --sel-orange: rgba(255, 159, 10, 0.24); --tint-green: rgba(48, 209, 88, 0.18); --sel-green: rgba(48, 209, 88, 0.22);
-    --tint-pink: rgba(255, 55, 95, 0.18); --sel-pink: rgba(255, 55, 95, 0.22);
     --seg-on: rgba(255, 255, 255, 0.22); --seg-fill: rgba(255, 255, 255, 0.12); --switch-off: rgba(255, 255, 255, 0.18);
     --veil: rgba(0, 0, 0, var(--pane-dim-dark));
     /* 暗色下浮层要浮起来，先得比它底下的页面亮一档（页身 #242426，浮层 #2c2c2e）：
@@ -172,9 +164,6 @@ body {
   --sel-dim: rgba(255, 255, 255, 0.16); --accent-soft: rgba(63, 182, 168, 0.2); --marq-halo: rgba(255, 255, 255, 0.3);
   --drop-wash: rgba(63, 182, 168, 0.11); --drop-rim: rgba(63, 182, 168, 0.5);
   --match-ink: #ffb056; --accent-ink: #3fb6a8;
-  --tint-blue: rgba(10, 132, 255, 0.20); --sel-blue: rgba(10, 132, 255, 0.24); --tint-purple: rgba(191, 90, 242, 0.20); --sel-purple: rgba(191, 90, 242, 0.24);
-  --tint-orange: rgba(255, 159, 10, 0.20); --sel-orange: rgba(255, 159, 10, 0.24); --tint-green: rgba(48, 209, 88, 0.18); --sel-green: rgba(48, 209, 88, 0.22);
-  --tint-pink: rgba(255, 55, 95, 0.18); --sel-pink: rgba(255, 55, 95, 0.22);
   --seg-on: rgba(255, 255, 255, 0.22); --seg-fill: rgba(255, 255, 255, 0.12); --switch-off: rgba(255, 255, 255, 0.18);
   --row-alt: rgba(255, 255, 255, 0.045);
   --veil: rgba(0, 0, 0, var(--pane-dim-dark));
@@ -262,7 +251,7 @@ body { transition: color 140ms var(--ease); }
 .ws-name { flex: 0 1 auto; min-width: 0; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* ▾ 顶到标题行最右：名字多长都不跟着名字走，整行仍是同一个工作区菜单按钮 */
 .ws-chev { flex: none; margin-left: auto; color: var(--dim); }
-.sb-scroll { flex: 1; overflow: auto; padding: 0 10px 10px; }
+.sb-scroll { position: relative; flex: 1; overflow: auto; padding: 0 10px 10px; }
 /* 列表末尾的新建入口：一行标签样式的长按钮，右侧挂它的快捷键 */
 .page-add { display: flex; align-items: center; gap: 8px; width: 100%; height: 32px; margin-top: 8px; padding: 0 10px; border: 0; border-radius: 8px; background: transparent; color: var(--text); opacity: 0.8; font: inherit; font-size: 13px; text-align: left; cursor: default; }
 .page-add:hover { opacity: 1; background: var(--hover); }
@@ -276,22 +265,18 @@ body { transition: color 140ms var(--ease); }
 .pin-slot-in .g { width: 14px; height: 14px; }
 /* 侧栏标签拖动排序：固定标签一行一枚（锚行连着同组标签算一条）、没有固定标签的面板区一组一块；
    拖动时原位留一块淡掉的占位 */
-.tabzone { position: relative; }
-/* 行内 2、组间 8、固定区与临时区 12：三层留白把「同一面板区 / 不同面板区 / 固定与否」分开。
-   这 8px 挂在「这一块跟上一块」上，不挂在「哪种壳挨着哪种壳」上：关着的固定标签是 .tabzone 的裸子元素
-   （没组色、没 ×），按 .tabgroup + .tabgroup 写它就与上一块贴住 0px，点开变成组块才拿到间距，整行跳一格。
-   拖拽的落点线是绝对定位的辅助元素，不能跟着吃这段间距。 */
-.tabzone + .tabzone, .pin-slot + .tabzone { margin-top: 12px; }
-.tabgroup { display: flex; flex-direction: column; gap: 2px; }
-.tabzone > * + *:not(.tab-line) { margin-top: 8px; }
-.page-item.tab-src, .tabgroup.tab-src .page-item { opacity: 0.32; }
+/* 侧栏面板区：一块一列，块内行距 2px；块与块之间一条分割线。
+   拖动时原位留一块淡掉的占位。 */
+.tabblock { display: flex; flex-direction: column; gap: 2px; }
+.tabsep { height: 0; border-top: 1px solid var(--line); margin: 2px 10px; }
+.page-item.tab-src { opacity: 0.32; }
 .page-item { transition: opacity var(--d1) var(--ease); }
 /* 落点线：2px 强调色，两端各收 2px，左端一枚小圆点。
    位置用 transform 写（不用 top），换落点才会滑过去而不是跳。 */
-.tab-line { position: absolute; left: 2px; right: 2px; top: 0; height: 2px; border-radius: 2px; background: var(--accent); pointer-events: none; z-index: 5; opacity: 0; transition: opacity var(--d1) var(--ease), transform var(--d2) var(--ease); }
+.tab-line { position: absolute; left: 10px; right: 10px; top: 0; height: 2px; border-radius: 2px; background: var(--accent); pointer-events: none; z-index: 5; opacity: 0; transition: opacity var(--d1) var(--ease), transform var(--d2) var(--ease); }
 .tab-line.on { opacity: 1; }
 .tab-line::before { content: ""; position: absolute; left: -1px; top: -3px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
-/* 幽灵：跟着指针的一整块（固定标签一条 / 面板区一组）。拿起时淡入并放大一点。 */
+/* 幽灵：跟着指针的一整块（一行标签）。拿起时淡入并放大一点。 */
 .tab-ghost { position: fixed; z-index: 60; pointer-events: none; border-radius: 7px; background: var(--bg); box-shadow: 0 18px 38px rgba(0, 0, 0, 0.28), 0 2px 6px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.14); opacity: 0; transform: scale(0.97); overflow: hidden; transition: opacity var(--d1) var(--ease), transform var(--d2) var(--ease), filter var(--d1) var(--ease), box-shadow var(--d1) var(--ease); }
 .tab-ghost.on { opacity: 0.98; transform: scale(1.015); }
 /* 飞回原位 / 落位滑行：过渡写在类里，JS 只管挂类——曲线与时长跟全应用同一份来源，
@@ -300,9 +285,7 @@ body { transition: color 140ms var(--ease); }
 .flip-move { transition: transform var(--d2) var(--ease); }
 .tab-ghost .page-item { border-radius: 0; }
 .tab-ghost .page-item:hover { background-image: none; }
-/* 跨区不落：幽灵变灰、加一圈红边，贴一枚「不能跨区」 */
-.tab-ghost.blocked { opacity: 0.55; filter: saturate(0.4); box-shadow: 0 0 0 1.5px rgba(215, 0, 21, 0.7), 0 10px 22px rgba(0, 0, 0, 0.2); }
-.tab-ghost.blocked::after { content: "不能跨区"; position: absolute; left: 6px; top: 50%; transform: translateY(-50%); height: 16px; padding: 0 5px; border-radius: 4px; font-size: 10px; line-height: 16px; color: #fff; background: rgba(215, 0, 21, 0.95); }
+body.tab-dragging, body.tab-dragging * { -webkit-user-select: none; user-select: none; }
 body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
 /* 面板头拖动：来源淡到与侧栏标签源同一档；落点预览先给那半块，松手才真改树。 */
 html.pane-dragging, html.pane-dragging * { cursor: grabbing; }
@@ -332,22 +315,14 @@ html.pane-dragging, html.pane-dragging * { cursor: grabbing; }
 .dz.right { right: 5px; top: 5px; bottom: 5px; width: calc(50% - 8px); }
 .dz.top { top: 5px; left: 5px; right: 5px; height: calc(50% - 8px); }
 .dz.bottom { bottom: 5px; left: 5px; right: 5px; height: calc(50% - 8px); }
-.page-item { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: 8px; font-size: 13px; color: var(--text); min-width: 0; position: relative; }
+.page-item { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; border-radius: 8px; font-size: 13px; color: var(--text); min-width: 0; position: relative; -webkit-user-select: none; user-select: none; }
 .page-item:hover { background: var(--hover); }
-/* 面板区颜色只落成行底色；选中再把底色升一档、左缘加一条组色边，不整行反白 */
-.page-item[data-gc="blue"], .rgroup[data-gc="blue"] { --tint: var(--tint-blue); --sel: var(--sel-blue); --bar: var(--bar-blue); }
-.page-item[data-gc="purple"], .rgroup[data-gc="purple"] { --tint: var(--tint-purple); --sel: var(--sel-purple); --bar: var(--bar-purple); }
-.page-item[data-gc="orange"], .rgroup[data-gc="orange"] { --tint: var(--tint-orange); --sel: var(--sel-orange); --bar: var(--bar-orange); }
-.page-item[data-gc="green"], .rgroup[data-gc="green"] { --tint: var(--tint-green); --sel: var(--sel-green); --bar: var(--bar-green); }
-.page-item[data-gc="pink"], .rgroup[data-gc="pink"] { --tint: var(--tint-pink); --sel: var(--sel-pink); --bar: var(--bar-pink); }
-.page-item[data-gc] { background-color: var(--tint); }
-.page-item[data-gc]:hover { background-image: linear-gradient(var(--hover), var(--hover)); }
-/* 选中的标签：底色升一档，左缘一条满高、随标签圆角弯的组色边（inset shadow 不占位、不挤文字） */
-.page-item.focused[data-gc] { background-image: linear-gradient(var(--sel), var(--sel)); }
-.page-item.focused[data-gc]:hover { background-image: linear-gradient(var(--hover), var(--hover)), linear-gradient(var(--sel), var(--sel)); }
-.page-item.focused { box-shadow: inset 2.5px 0 0 var(--bar, var(--accent)); }
-/* 选中行的图标跟着组色走 */
-.page-item.focused .g { color: var(--bar, var(--accent)); }
+/* 选中的标签：中性底 + 左缘一条品牌色，不跟面板区分组走 */
+.page-item.focused { background: var(--chip); box-shadow: inset 2.5px 0 0 var(--accent); }
+.page-item.focused .g { color: var(--accent); }
+/* 关闭的固定标签：独享一块，淡显 */
+.page-item.is-closed { opacity: 0.55; }
+.page-item.is-closed:hover { opacity: 0.8; }
 .page-item .nm { flex: 1; min-width: 0; display: flex; align-items: center; gap: 3px; overflow: hidden; }
 .page-item .pn { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 500; }
 .page-item .nm.two .pn { max-width: 46%; }
@@ -499,24 +474,21 @@ html.pane-dragging, html.pane-dragging * { cursor: grabbing; }
 .win.rail .rtile { width: 32px; height: 32px; flex: none; display: grid; place-items: center; gap: 0; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--text); font: inherit; justify-content: center; }
 /* 图标 18 跟展开态的行同一个尺寸：两个列表来回切，图标不该忽然变大一圈 */
 .win.rail .rtile .g { width: 18px; height: 18px; }
-/* 在面板区里的标签带组色底（和展开态同一套语义，只是压在一枚方块上） */
-.win.rail .rtile[data-gc] { background-color: var(--tint); }
-/* 收起态只有图标一个线索：选中的整块吃满组色、图标反白（展开态那点淡底在这个尺度上看不出来） */
-.win.rail .rtile.focused, .win.rail .rtile.focused[data-gc] { background-image: none; background-color: var(--bar, var(--accent)); box-shadow: none; }
+/* 收起态只有图标一个线索：选中的整块吃满强调色、图标反白 */
+.win.rail .rtile.focused { background-image: none; background-color: var(--accent); box-shadow: none; }
 .win.rail .rtile.focused .g { color: #fff; }
-.win.rail .rtile.focused:hover, .win.rail .rtile.focused[data-gc]:hover { background-image: linear-gradient(rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.16)); }
-/* 漂移：固定的标签跑到别的目录去了，右下角留一粒组色点，详情在悬浮气泡里 */
-.win.rail .rtile.drift::after { content: ''; position: absolute; right: 4px; bottom: 4px; width: 4px; height: 4px; border-radius: 50%; background: var(--bar, var(--accent)); box-shadow: 0 0 0 1.5px var(--bg); }
+.win.rail .rtile.focused:hover { background-image: linear-gradient(rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0.16)); }
+/* 漂移：固定的标签跑到别的目录去了，右下角留一粒强调色点，详情在悬浮气泡里 */
+.win.rail .rtile.drift::after { content: ''; position: absolute; right: 4px; bottom: 4px; width: 4px; height: 4px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1.5px var(--bg); }
 /* 窄轨里没有行尾，没看过的回复点压在图块右上角——右下角是漂移那枚的（上面那条），两个角各归各的 */
 .win.rail .rtile.attn::after { content: ''; position: absolute; right: 3px; top: 3px; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1.5px var(--sidebar); }
 .win.rail .rtile.plus { opacity: 0.75; }
 .win.rail .rtile.plus .g { color: var(--accent); }
 .win.rail .rtile.plus:hover { opacity: 1; }
-/* 组色块箍住组里的图块（外面只留 4px），不带上下内边——带了节拍就不整齐，浮层的行会对不上。 */
-.rgroup { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 40px; flex: none; padding: 0; border-radius: 10px; background: var(--tint); }
-.rgroup .page-item.rtile[data-gc] { background-color: transparent; }
-.rgroup .page-item.rtile[data-gc]:hover { background-image: linear-gradient(var(--hover), var(--hover)); }
-.rgroup .rtile.focused, .rgroup .rtile.focused[data-gc] { background-color: var(--bar, var(--accent)); }
+/* 同一面板区的图块套一块无底色的块；块与块之间一条细线 */
+.rblock { display: flex; flex-direction: column; align-items: center; gap: 6px; width: 40px; flex: none; padding: 0; border-radius: 10px; }
+.rblock .rtile.focused { background-color: var(--accent); }
+.rsep { height: 0; border-top: 1px solid var(--line); width: 28px; margin: 4px auto; }
 
 /* 悬停预览（peek）：指针在图标区停 320ms，轨从自己的宽度长出这张顶天立地的卡，移开 / 点击 / Esc 收回。
    320ms 慢于气泡的 120ms：先认名字，再决定要不要展开。
@@ -543,8 +515,9 @@ html.pane-dragging, html.pane-dragging * { cursor: grabbing; }
 .sb-peek-scroll { min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 6px; }
 /* 行 32 + 间距 6 与图标块的节拍对齐；展开态的行高也是 32，两处同一套数字 */
 .sb-peek-scroll .page-item, .sb-peek-scroll .page-add { height: 32px; }
-.sb-peek-scroll .tabzone, .sb-peek-scroll .tabgroup { display: flex; flex-direction: column; gap: 6px; }
-.sb-peek-scroll .tabzone > * { margin-top: 0; }
+.sb-peek-scroll .tabblock { display: flex; flex-direction: column; gap: 6px; }
+/* 浮层行与窄轨图块同一拍：块间不画分割线，靠 6px 间距对齐 */
+.sb-peek-scroll .tabsep { display: none; }
 
 /* 悬浮气泡（data-tip，120ms）：窄轨图标贴右侧出名字与路径，撞到窗口右缘就往左翻；工具栏与状态栏控件贴下/上 */
 /* 悬停气泡：和菜单同一套面。深色药丸在亮色窗里是唯一一块不透明黑，比它提示的那个按钮还抢眼。
@@ -1229,7 +1202,7 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .emptywrap .t { margin: 0; font-size: 13px; font-weight: 600; opacity: 1; }
 .emptywrap .sub { margin: 0; max-width: 340px; font-size: 11.5px; line-height: 1.65; color: var(--dim); }
 .emptywrap .acts { display: flex; align-items: center; gap: 8px; margin-top: 3px; }
-.ren { width: 100%; font: inherit; font-size: 12.5px; padding: 1px 5px; border-radius: 4px; border: 1px solid var(--accent); background: var(--list); color: var(--text); outline: none; user-select: text; }
+.ren { width: 100%; font: inherit; font-size: 12.5px; padding: 1px 5px; border-radius: 4px; border: 1px solid var(--accent); background: var(--list); color: var(--text); outline: none; -webkit-user-select: text; user-select: text; }
 .page-item .ren { height: 21px; padding: 0 4px; }
 /* 列表/图标里的重命名只管宽度、字号跟随列表：白底和蓝描边沿用 .ren，宽窗口下满列白砖比整行蓝底还抢眼 */
 .row .ren, .tile .ren { width: auto; min-width: 0; max-width: 100%; font-size: var(--list-fs); }
