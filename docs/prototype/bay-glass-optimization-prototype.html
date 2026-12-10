@@ -99,7 +99,7 @@ html[data-theme=dark] .scene[data-mat=old] .glass{box-shadow:var(--sh-pop),0 0 0
 /* 指针光斑：只挂在玻璃宿主上；--mx/--my 由 JS 写。原型直接给 .glass 挂。 */
 html[data-ptr=on] .glass::after{
   content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:1;
-  background:radial-gradient(140px 90px at var(--mx,50%) var(--my,0%),var(--glow),transparent 70%);
+  background:radial-gradient(70px 45px at var(--mx,50%) var(--my,0%),var(--glow),transparent 70%);
   opacity:0;transition:opacity .18s ease;
 }
 html[data-ptr=on] .glass:hover::after{opacity:1}
@@ -296,7 +296,8 @@ html[data-theme=dark] .note-card{background:rgba(255,255,255,.06)}
   <section>
     <h2>2. 工具栏组身与指针光斑</h2>
     <p class="note">光斑只出现在鼠标下压着的那一片玻璃上，随指针位置移动；离开就淡出。它不改变底色，只加一层很淡的日光。
-       减少透明度或减少动态效果时自动不显示。可以和第 1 节一起看：组身、菜单、弹窗都挂同一片光。</p>
+       尺寸从 140×90 收到 70×45（约一半）：搜索面板这种大面积玻璃上，原来的光斑像一块灯斑，
+       现在只留一点反光。减少透明度或减少动态效果时自动不显示。可以和第 1 节一起看：组身、菜单、弹窗都挂同一片光。</p>
     <div class="tgbar" data-mat="new">
       <div class="tg" aria-label="文件">
         <button class="wt" aria-label="新建文件"><svg viewBox="0 0 16 16"><path d="M3.2 2.6h4.9L11 5.5v7.9H3.2Z"/><path d="M8.1 2.6v2.9H11"/><path d="M6 9.4h3.4M7.7 7.7v3.4"/></svg></button>

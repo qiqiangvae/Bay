@@ -2286,7 +2286,7 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   border-radius: inherit;
   pointer-events: none;
   z-index: -1;
-  background: radial-gradient(140px 90px at var(--mx, 50%) var(--my, 0%), var(--glass-glow), rgba(255, 255, 255, 0) 70%);
+  background: radial-gradient(70px 45px at var(--mx, 50%) var(--my, 0%), var(--glass-glow), rgba(255, 255, 255, 0) 70%);
   opacity: 0;
   transition: opacity 0.18s var(--ease);
 }
