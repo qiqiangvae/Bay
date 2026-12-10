@@ -1,17 +1,16 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="light" data-wall="color" data-tier="regular" data-mat="new" data-ptr="on">
+<html lang="zh-CN" data-theme="light" data-wall="color" data-tier="regular" data-mat="new">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Bay · 液态玻璃优化：浮层补齐 / 指针光斑 / 遮罩 / 对比度（PROTOTYPE）</title>
+<title>Bay · 液态玻璃优化：浮层补齐 / 遮罩 / 对比度（PROTOTYPE）</title>
 <style>
-/* 原型目的：把这一轮玻璃优化的四处可感知变化放在同一页对照。
+/* 原型目的：把这一轮玻璃优化的三处可感知变化放在同一页对照。
    ① 浮层材质补齐：⌘Tab 面板 / 任务浮层 / 便签存卡 / 工具箱 / 简介 / 窄轨浮层 / 气泡
       从「平涂 chrome + 透明边」接到「面 + 边料 + 镜面」。左列现状，右列补齐。
-   ② 指针光斑：工具栏组身与浮层跟随指针的一小片高光。可开关。
-   ③ 遮罩：⌘K / ⌘Tab 只留单层 22% 黑压暗，不再给全窗叠磨砂——全窗 blur 会把应用界面
+   ② 遮罩：⌘K / ⌘Tab 只留单层 22% 黑压暗，不再给全窗叠磨砂——全窗 blur 会把应用界面
       一起糊掉，正文和列表都读不出来。
-   ④ 对比度：系统「增强对比度」下的玻璃令牌。可开关，模拟 prefers-contrast: more。
+   ③ 对比度：系统「增强对比度」下的玻璃令牌。可开关，模拟 prefers-contrast: more。
    另标注两处层次修正：镜面落到内容之下、浮层自身滚动时边料不再跟着滚。
    性能两项（面板 / 卡片模糊）需要真机实测，不在原型里下结论。 */
 
@@ -50,7 +49,6 @@ html[data-theme=light]{
      滚动容器不会把边料与镜面一起滚走。 */
   --sheen:linear-gradient(286deg,rgba(255,255,255,.54) 0%,rgba(255,255,255,.15) 16%,rgba(255,255,255,0) 34%);
   --sheen-dim:linear-gradient(286deg,rgba(255,255,255,.28) 0%,rgba(255,255,255,.08) 16%,rgba(255,255,255,0) 34%);
-  --glow:rgba(255,255,255,.5);
 }
 html[data-theme=dark]{
   --glass-pane:rgba(30,30,35,.3);--glass-chrome:rgba(38,38,44,.68);
@@ -63,7 +61,6 @@ html[data-theme=dark]{
   --edge:inset 0 0 0 1px rgba(255,255,255,.2),inset 0 -1px 0 0 rgba(0,0,0,.3);
   --sheen:linear-gradient(286deg,rgba(255,255,255,.19) 0%,rgba(255,255,255,.06) 16%,rgba(255,255,255,0) 34%);
   --sheen-dim:linear-gradient(286deg,rgba(255,255,255,.1) 0%,rgba(255,255,255,.03) 16%,rgba(255,255,255,0) 34%);
-  --glow:rgba(255,255,255,.24);
 }
 html[data-tier=clear]{--glass-pane:rgba(255,255,255,.22);--glass-chrome:rgba(255,255,255,.62)}
 html[data-theme=dark][data-tier=clear]{--glass-pane:rgba(30,30,35,.24);--glass-chrome:rgba(38,38,44,.66)}
@@ -95,14 +92,6 @@ html[data-theme=dark] .glass{box-shadow:var(--edge),inset 0 .5px 0 rgba(255,255,
 }
 html[data-theme=dark] .scene[data-mat=old] .glass{box-shadow:var(--sh-pop),0 0 0 .5px transparent}
 .scene[data-mat=old] .glass.tip,.scene[data-mat=old] .glass.peek{background-color:var(--glass-chrome)}
-
-/* 指针光斑：只挂在玻璃宿主上；--mx/--my 由 JS 写。原型直接给 .glass 挂。 */
-html[data-ptr=on] .glass::after{
-  content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:1;
-  background:radial-gradient(70px 45px at var(--mx,50%) var(--my,0%),var(--glow),transparent 70%);
-  opacity:0;transition:opacity .18s ease;
-}
-html[data-ptr=on] .glass:hover::after{opacity:1}
 
 /* 页面骨架 */
 header.top{padding:22px 32px 14px;max-width:1180px}
@@ -242,8 +231,8 @@ html[data-theme=dark] .note-card{background:rgba(255,255,255,.06)}
 </head>
 <body>
 <header class="top">
-  <h1>液态玻璃优化：浮层材质补齐 · 指针光斑 · 遮罩 · 对比度</h1>
-  <p>这一页只放「能一眼看出来」的改动。左列是现状，右列是补齐后；指针光斑与对比度都能开关。
+  <h1>液态玻璃优化：浮层材质补齐 · 遮罩 · 对比度</h1>
+  <p>这一页只放「能一眼看出来」的改动。左列是现状，右列是补齐后；对比度能开关。
      镜面层这次从内容之上移到内容之下，浮层自己滚动时也不会把边料和镜面一起滚走。
      ⌘K / ⌘Tab 的遮罩回到单层 22% 黑：全窗磨砂会把应用界面自身糊成一片，不保留。
      性能这一轮也动了：面板 / 侧栏 / 工具栏 / 状态栏与 Agent 卡片不再各挂一层 CSS 模糊，模糊交给原生窗口材质；
@@ -264,10 +253,6 @@ html[data-theme=dark] .note-card{background:rgba(255,255,255,.06)}
     <span class="ctl"><b>材质</b>
       <button data-set="mat" data-val="old">现状</button>
       <button data-set="mat" data-val="new" class="on">补齐</button>
-    </span>
-    <span class="ctl"><b>指针光斑</b>
-      <button data-set="ptr" data-val="on" class="on">开</button>
-      <button data-set="ptr" data-val="off">关</button>
     </span>
     <span class="ctl"><b>增强对比度</b>
       <button data-set="contrast" data-val="off" class="on">关</button>
@@ -294,10 +279,10 @@ html[data-theme=dark] .note-card{background:rgba(255,255,255,.06)}
   </section>
 
   <section>
-    <h2>2. 工具栏组身与指针光斑</h2>
-    <p class="note">光斑只出现在鼠标下压着的那一片玻璃上，随指针位置移动；离开就淡出。它不改变底色，只加一层很淡的日光。
-       尺寸从 140×90 收到 70×45（约一半）：搜索面板这种大面积玻璃上，原来的光斑像一块灯斑，
-       现在只留一点反光。减少透明度或减少动态效果时自动不显示。可以和第 1 节一起看：组身、菜单、弹窗都挂同一片光。</p>
+    <h2>2. 工具栏组身</h2>
+    <p class="note">组身是胶囊，面与光影由它自己那段规则画：明度渐变的面（顶亮底透）、一圈内收的边料、
+       一道 286° 斜光，外面再加近影与落影。它和菜单共用同一套料，可以和第 1 节一起看；
+       歧义在纯色面配均匀的边——那会读成一颗塑料胶囊，不是玻璃。</p>
     <div class="tgbar" data-mat="new">
       <div class="tg" aria-label="文件">
         <button class="wt" aria-label="新建文件"><svg viewBox="0 0 16 16"><path d="M3.2 2.6h4.9L11 5.5v7.9H3.2Z"/><path d="M8.1 2.6v2.9H11"/><path d="M6 9.4h3.4M7.7 7.7v3.4"/></svg></button>
@@ -404,7 +389,6 @@ for (const btn of controls) {
     if (set === 'tier') root.dataset.tier = val;
     if (set === 'wall') root.dataset.wall = val;
     if (set === 'mat') root.dataset.mat = val;
-    if (set === 'ptr') root.dataset.ptr = val;
     if (set === 'contrast') root.dataset.contrast = val;
     for (const b of document.querySelectorAll(`.ctl button[data-set="${set}"]`)) b.classList.toggle('on', b === btn);
   });
@@ -449,25 +433,6 @@ const surfaces = [
 ].join('');
 document.getElementById('surf-old').innerHTML = surfaces;
 document.getElementById('surf-new').innerHTML = surfaces;
-
-/* 指针光斑：写宿主的本地百分比坐标；真实实现里只在玻璃皮肤、指针移动时更新 */
-let raf = 0, pending = null;
-document.addEventListener('pointermove', (e) => {
-  if (root.dataset.ptr !== 'on') return;
-  const host = e.target.closest?.('.glass');
-  if (!host) { pending = null; return; }
-  pending = { host, x: e.clientX, y: e.clientY };
-  if (raf) return;
-  raf = requestAnimationFrame(() => {
-    raf = 0;
-    if (!pending) return;
-    const { host, x, y } = pending;
-    const r = host.getBoundingClientRect();
-    if (!r.width || !r.height) return;
-    host.style.setProperty('--mx', ((x - r.left) / r.width * 100).toFixed(1) + '%');
-    host.style.setProperty('--my', ((y - r.top) / r.height * 100).toFixed(1) + '%');
-  });
-}, { passive: true });
 </script>
 </body>
 </html>
