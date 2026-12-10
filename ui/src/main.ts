@@ -8371,6 +8371,8 @@ function initGlassPointer(): void {
   const paint = (): void => {
     frame = 0;
     if (!host) return;
+    // 关掉光斑时别再写坐标：伪元素已经 display:none，写它每帧都要让这片玻璃重新合成一次。
+    if (document.documentElement.hasAttribute('data-reduce-transparency')) return;
     const rect = host.getBoundingClientRect();
     if (!rect.width || !rect.height) return;
     host.style.setProperty('--mx', `${(((x - rect.left) / rect.width) * 100).toFixed(1)}%`);
@@ -8378,7 +8380,8 @@ function initGlassPointer(): void {
   };
   document.addEventListener('pointermove', (event) => {
     if (document.documentElement.dataset.skin !== 'glass') return;
-    const next = (event.target as Element | null)?.closest?.(HOSTS) as HTMLElement | null;
+    const target = event.target as Element | null;
+    const next = (target?.closest?.(HOSTS) ?? null) as HTMLElement | null;
     if (next !== host) {
       host = next;
       // 类只加不摘：:hover 负责淡出；摘掉类会让伪元素直接消失，过渡就没了。
