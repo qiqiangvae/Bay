@@ -40,7 +40,7 @@ vi.stubGlobal('window', {
 vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: () => '#1f8f81' }));
 vi.stubGlobal('document', {
   // applySizes 会把宽度、行高、字号写到 :root 的 CSS 变量上。
-  documentElement: { dataset, style: rootStyle },
+  documentElement: { dataset, style: rootStyle, hasAttribute: () => false },
   querySelector: () => null,
   querySelectorAll: () => [],
   getElementById: () => null,

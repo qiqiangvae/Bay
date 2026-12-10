@@ -6,7 +6,11 @@ import type { Page } from '../src/types';
 
 // state.ts 经 ipc 触达 @tauri-apps/api、经主题触达 window/document；在导入前垫好最小 DOM。
 const dataset: Record<string, string> = {};
-const toggleAttribute = vi.fn();
+const attrs = new Set<string>();
+const toggleAttribute = vi.fn((name: string, on?: boolean) => {
+  if (on) attrs.add(name);
+  else attrs.delete(name);
+});
 vi.stubGlobal('window', {
   matchMedia: () => ({ matches: false, addEventListener() {} }),
   setTimeout: () => 0,
@@ -14,7 +18,10 @@ vi.stubGlobal('window', {
   // 主题会换窗口材质（@tauri-apps/api 的 setEffects），给它一个最小的宿主
   __TAURI_INTERNALS__: { metadata: { currentWindow: { label: 'main' } }, invoke: async () => undefined },
 });
-vi.stubGlobal('document', { documentElement: { dataset, toggleAttribute }, querySelectorAll: () => [] });
+vi.stubGlobal('document', {
+  documentElement: { dataset, toggleAttribute, hasAttribute: (name: string) => attrs.has(name) },
+  querySelectorAll: () => [],
+});
 
 let state: typeof import('../src/state');
 

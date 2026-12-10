@@ -8469,6 +8469,12 @@ async function boot(): Promise<void> {
   // 玻璃的「减少透明度」跟着系统设置走：启动问一次，之后每次切回窗口再问一次。
   void syncReduceTransparency();
   window.addEventListener('focus', () => void syncReduceTransparency());
+  // 窗口失焦时原生材质会退成非激活态，CSS 的镜面也跟着收一档；回到窗口再立起来。
+  const markInactive = (on: boolean): void => {
+    document.documentElement.toggleAttribute('data-inactive', on);
+  };
+  window.addEventListener('blur', () => markInactive(true));
+  window.addEventListener('focus', () => markInactive(false));
   applyAppIcon();
   applyFileIcons();
   applyUiIcons();

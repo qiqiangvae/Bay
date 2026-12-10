@@ -1733,7 +1733,10 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
    入场不带 fill-mode：带了动画结束后仍在生效，出场那一下的 transition 就转不动。
    方向靠 --ox / --oy：原点是光标落在这张菜单里的位置（menus.ts 写），贴着窗口上缘就从上边长、
    贴着下缘翻上去就从下边长、子菜单往左翻就从右缘长——不再一律「从上方掉下来」。 */
-.menu { position: absolute; pointer-events: auto; min-width: 206px; max-width: 340px; max-height: calc(100vh - 12px); overflow: auto; padding: 4px; border-radius: 8px; background: var(--float); box-shadow: var(--sh-pop), 0 0 0 0.5px var(--rim), var(--lit); animation: menuIn var(--d2) var(--ease); transform-origin: var(--ox, 50%) var(--oy, 0); }
+.menu { position: absolute; pointer-events: auto; min-width: 206px; max-width: 340px; max-height: calc(100vh - 12px); display: flex; flex-direction: column; overflow: hidden; padding: 4px; border-radius: 8px; background: var(--float); box-shadow: var(--sh-pop), 0 0 0 0.5px var(--rim), var(--lit); animation: menuIn var(--d2) var(--ease); transform-origin: var(--ox, 50%) var(--oy, 0); }
+/* 菜单自己不再是滚动容器：面、边料、镜面都画在外层，只有条目滚动。
+   否则长菜单一滚，伪元素/背景跟着条目走，边料从上沿消失。 */
+.menu-scroll { min-height: 0; overflow: auto; }
 /* 收盘：先收起焦点与层级（menus.ts 立刻把 levels 清空），这一层只负责收 110ms 再拆 DOM。 */
 .menu.closing { animation: none; opacity: 0; transform: scale(0.97); transition: opacity var(--d1) var(--ease), transform var(--d1) var(--ease); pointer-events: none; }
 @keyframes menuIn { from { opacity: 0; transform: scale(0.965); } }
@@ -1974,11 +1977,21 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
      镜面是一道 286° 的斜光，压在渐变上、按钮下。 */
   --glass-face: linear-gradient(to bottom, rgba(255, 255, 255, 0.34), rgba(255, 255, 255, 0.06) 52%, rgba(255, 255, 255, 0));
   --glass-edge: inset 1px 1px 0 0 rgba(255, 255, 255, 0.9), inset -1px -1px 0 0 rgba(255, 255, 255, 0.42), inset 0 0 0 1px rgba(128, 138, 152, 0.12);
-  --glass-edge-dark: var(--glass-edge);
-  --glass-sheen: linear-gradient(286deg, rgba(255, 255, 255, 0.72) 0%, rgba(255, 255, 255, 0.2) 16%, rgba(255, 255, 255, 0) 34%);
-  --glass-sheen-o: 0.75;
-  --glass-sheen-dark: linear-gradient(286deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.07) 16%, rgba(255, 255, 255, 0) 34%);
-  --glass-sheen-o-dark: 0.8;
+  /* 当前明暗下该用的边料与顶缘高光：元素阴影规则只写 var(--glass-edge-cur) / var(--glass-top)，
+     不用为每条规则再补一遍 dark 变体。 */
+  --glass-edge-cur: var(--glass-edge);
+  --glass-top: inset 0 0.5px 0 rgba(255, 255, 255, 0.95);
+  /* 镜面透明度折进色值（原来的 .72 × .75 / .2 × .75）：这样镜面能直接放进 background-image，
+     和面同一层画，不会盖住内容，也不会随滚动容器里的条目一起滚走。 */
+  --glass-sheen: linear-gradient(286deg, rgba(255, 255, 255, 0.54) 0%, rgba(255, 255, 255, 0.15) 16%, rgba(255, 255, 255, 0) 34%);
+  --glass-sheen-dim: linear-gradient(286deg, rgba(255, 255, 255, 0.27) 0%, rgba(255, 255, 255, 0.075) 16%, rgba(255, 255, 255, 0) 34%);
+  /* 组身比浮层多一道左上角的小光斑，单独一组；失焦时换成 dim。 */
+  --glass-sheen-tg:
+    linear-gradient(286deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.28) 16%, rgba(255, 255, 255, 0) 34%),
+    radial-gradient(42px 20px at 14% 4%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 70%);
+  --glass-sheen-tg-dim:
+    linear-gradient(286deg, rgba(255, 255, 255, 0.48) 0%, rgba(255, 255, 255, 0.14) 16%, rgba(255, 255, 255, 0) 34%),
+    radial-gradient(42px 20px at 14% 4%, rgba(255, 255, 255, 0.48), rgba(255, 255, 255, 0) 70%);
 }
 :root[data-skin="glass"][data-theme="dark"] {
   /* 亮壁纸下这两档原来差 1.85 倍：chrome 被透成中灰（实测 128），面板又叠一层深色掉到 69。
@@ -1998,8 +2011,16 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   /* 暗底上的亮边在四周围一圈会读成发光的框，所以不追「左上亮 / 右下暗」，退回均匀的薄边 + 一道内暗边给厚度。 */
   --glass-face: linear-gradient(to bottom, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.03) 52%, rgba(255, 255, 255, 0));
   --glass-edge-dark: inset 0 0 0 1px rgba(255, 255, 255, 0.2), inset 0 -1px 0 0 rgba(0, 0, 0, 0.3);
-  --glass-sheen-dark: linear-gradient(286deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.07) 16%, rgba(255, 255, 255, 0) 34%);
-  --glass-sheen-o-dark: 0.8;
+  --glass-edge-cur: var(--glass-edge-dark);
+  --glass-top: inset 0 0.5px 0 rgba(255, 255, 255, 0.22);
+  --glass-sheen: linear-gradient(286deg, rgba(255, 255, 255, 0.19) 0%, rgba(255, 255, 255, 0.06) 16%, rgba(255, 255, 255, 0) 34%);
+  --glass-sheen-dim: linear-gradient(286deg, rgba(255, 255, 255, 0.1) 0%, rgba(255, 255, 255, 0.03) 16%, rgba(255, 255, 255, 0) 34%);
+  --glass-sheen-tg:
+    linear-gradient(286deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.1) 16%, rgba(255, 255, 255, 0) 34%),
+    radial-gradient(42px 20px at 14% 4%, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 70%);
+  --glass-sheen-tg-dim:
+    linear-gradient(286deg, rgba(255, 255, 255, 0.17) 0%, rgba(255, 255, 255, 0.05) 16%, rgba(255, 255, 255, 0) 34%),
+    radial-gradient(42px 20px at 14% 4%, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0) 70%);
 }
 /* Clear：更透，壁纸颜色会透进文件列表；可读性余量只剩这一档 */
 /* Clear 的 chrome 不跟着 Regular 一起降：这一档的余量本来就只剩「面板合成 70%」，
@@ -2033,17 +2054,50 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   --glass-well: #2c2c2e;
   --glass-lift: #38383e;
 }
+/* 窗口失焦：原生材质会退成非激活态，CSS 这层也跟着把镜面收一档；
+   只动镜面，不动面与边——收太多会让浮层读成另一套材质。 */
+:root[data-skin="glass"][data-inactive] {
+  --glass-sheen: var(--glass-sheen-dim);
+  --glass-sheen-tg: var(--glass-sheen-tg-dim);
+}
+/* 增强对比度（系统设置 → 辅助功能 → 显示 → 提高对比度）：原生材质会变实，
+   CSS 这层把面与边一起提浓，但不退成「减少透明度」那种实色——玻璃要留着。
+   Safari / WKWebView 认 prefers-contrast，不需要再从 Rust 侧下发一份。 */
+@media (prefers-contrast: more) {
+  :root[data-skin="glass"]:not([data-reduce-transparency]) {
+    --glass-pane: rgba(255, 255, 255, 0.42);
+    --glass-chrome: rgba(255, 255, 255, 0.86);
+    --glass-well: rgba(255, 255, 255, 0.68);
+    --glass-edge: inset 1px 1px 0 0 rgba(255, 255, 255, 1), inset -1px -1px 0 0 rgba(255, 255, 255, 0.6), inset 0 0 0 1px rgba(128, 138, 152, 0.3);
+  }
+  :root[data-skin="glass"][data-theme="dark"]:not([data-reduce-transparency]) {
+    --glass-pane: rgba(30, 30, 35, 0.46);
+    --glass-chrome: rgba(38, 38, 44, 0.84);
+    --glass-well: rgba(255, 255, 255, 0.12);
+    --glass-edge-dark: inset 0 0 0 1px rgba(255, 255, 255, 0.34), inset 0 -1px 0 0 rgba(0, 0, 0, 0.45);
+  }
+  :root[data-skin="glass"][data-glass="clear"]:not([data-reduce-transparency]) {
+    --glass-pane: rgba(255, 255, 255, 0.36);
+    --glass-chrome: rgba(255, 255, 255, 0.78);
+  }
+  :root[data-skin="glass"][data-glass="clear"][data-theme="dark"]:not([data-reduce-transparency]) {
+    --glass-pane: rgba(30, 30, 35, 0.38);
+    --glass-chrome: rgba(38, 38, 44, 0.8);
+  }
+}
 :root[data-skin="glass"] { --band-h: 52px; }
 :root[data-skin="glass"] .win { border-radius: 16px; background: transparent; }
 :root[data-skin="glass"] .sidebar {
   background: var(--glass-chrome);
-  backdrop-filter: var(--glass-blur-lg);
-  -webkit-backdrop-filter: var(--glass-blur-lg);
 }
+/* 窗内这几块大面积区域不再自己叠 backdrop-filter：原生窗口材质（Liquid Glass，旧系统走 NSVisualEffectView）
+   已经把桌面糊过一遍，CSS 这层再 blur 一遍对观感几乎没有贡献（同一壁纸下开关对比只差一点），
+   却要按侧栏 / 工具栏 / 状态栏 / 每块面板各付一块整窗大小的离屏缓冲。面板层只留半透明填充，
+   模糊交给窗口材质；真正需要挡内容的浮层（吸顶条、大纲、菜单、侧栏浮层卡、工具箱）仍各自带模糊。 */
 /* 选中底：一片组色玻璃，面 / 边料 / 镜面沿用工具栏组身。
    组色由 --selstrong 垫在玻璃面下（比 --sel 浓一档）；左侧 2.5px 色条保留，
    选中不单靠颜色，Clear 与彩色壁纸下还有第二重信号。
-   不叠 backdrop-filter：侧栏已经滤过一遍，这里只画光影。
+   不叠 backdrop-filter：这是一片画在侧栏表面上的选中底，不需要再磨一层。
    画在 .sel-flow 那层上（见前文）；拖动幽灵与窄轨浮层没有这层，同一套料退回画在行上。 */
 :root[data-skin="glass"] .sel-flow[data-gc],
 :root[data-skin="glass"] .tab-ghost .page-item.focused[data-gc],
@@ -2144,160 +2198,68 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 :root[data-skin="glass"] .main { background: transparent; }
 :root[data-skin="glass"] .wtoolbar {
   background: var(--glass-chrome);
-  backdrop-filter: var(--glass-blur-lg);
-  -webkit-backdrop-filter: var(--glass-blur-lg);
 }
 /* 浮层材质：菜单 / 弹窗 / toast 共用「面 + 边料 + 镜面」三件套（令牌在 :root[data-skin="glass"] 里）。
    纯色面配均匀的边在任何材质上都读成塑料；渐变面、内收的边料与一道 286° 斜光缺一样就退回磨砂片。
-   工具栏组身不在这组里：组身是胶囊，面与光影由它自己那段规则画（见下），两边叠加会变成「大胶囊套小胶囊」。
-   不在这里的东西：`.drawer`（简介抽屉）与 `.rtip`（悬停气泡）。这一组的 `position: relative` 会把它们的
-   absolute / fixed 覆盖掉，于是掉进文档流占掉面板区的高度——实测就是状态栏上方凭空多出一条灰带。 */
-:root[data-skin="glass"] .menu,
-:root[data-skin="glass"] .keypop,
-:root[data-skin="glass"] .slash,
-:root[data-skin="glass"] .card,
-:root[data-skin="glass"] .pal,
-:root[data-skin="glass"] .fontpop,
-:root[data-skin="glass"] .toast {
+   镜面折进 background-image（透明度已经算进色值）：它永远在内容之下，滚动容器也不会把边料与镜面
+   跟着条目一起滚走。工具栏组身不在这组里：组身是胶囊，面与光影由它自己那段规则画（见下）。
+   这一组覆盖所有浮层：菜单、⇧⇧、斜杠、卡片、调色板、字体弹窗、toast、⌘Tab、任务浮层、
+   便签存卡、工具箱、简介抽屉、窄轨浮层与悬停气泡。 */
+:root[data-skin="glass"] :is(.menu, .keypop, .slash, .card, .pal, .fontpop, .toast, .tsw, .tasks, .sc-save, .toolbox-pop, .drawer, .sb-peek, .rtip) {
   isolation: isolate;
-  background-image: var(--glass-face);
-  box-shadow: var(--glass-edge), 0 1px 2px -1px rgba(0, 0, 0, 0.14), 0 6px 20px -10px rgba(0, 0, 0, 0.3);
+  background-image: var(--glass-sheen), var(--glass-face);
 }
 /* 只有流内的这两枚要补定位上下文：其余浮层自带 absolute / fixed，写 position: relative 反而会把它们从原来的定位上拽下来。 */
-:root[data-skin="glass"] .card,
-:root[data-skin="glass"] .pal { position: relative; }
+:root[data-skin="glass"] :is(.card, .pal) { position: relative; }
+/* 这几枚共用一套影；新接入的 ⌘Tab / 任务 / 存卡 / 工具箱 / 气泡各自保留原来的 sheet / pop / tip 影，
+   只把边料换成玻璃的，见下。 */
+:root[data-skin="glass"] :is(.menu, .keypop, .slash, .card, .pal, .fontpop, .toast) {
+  box-shadow: var(--glass-edge-cur), var(--glass-top), 0 1px 2px -1px rgba(0, 0, 0, 0.14), 0 6px 20px -10px rgba(0, 0, 0, 0.3);
+}
+:root[data-skin="glass"][data-theme="dark"] :is(.menu, .keypop, .slash, .card, .pal, .fontpop, .toast) {
+  box-shadow: var(--glass-edge-cur), var(--glass-top), 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 20px -10px rgba(0, 0, 0, 0.5);
+}
+:root[data-skin="glass"] .tsw { box-shadow: var(--sh-sheet), var(--glass-edge-cur), var(--glass-top); }
+:root[data-skin="glass"] :is(.tasks, .sc-save, .toolbox-pop) { box-shadow: var(--sh-pop), var(--glass-edge-cur), var(--glass-top); }
+:root[data-skin="glass"] .rtip { box-shadow: var(--sh-tip), var(--glass-edge-cur), var(--glass-top); }
+/* ⌘K / ⌘Tab 的全窗遮罩只留容器上的 22% 黑，不叠 backdrop-filter：
+   全窗磨砂会糊的是整块应用界面（14px 覆盖正文与列表），打开搜索就什么都读不出来；
+   无头 WebKit 不渲染 backdrop-filter，所以离线对照看不出这个问题。浮层自己和背景的区隔
+   交给面板的玻璃面与这层压暗，不再拿整窗的清晰度换磨砂。 */
 /* 组身是胶囊（圆角=半高）。玻璃里的组身不是「描一圈框的空格子」，而是压在 chrome 上的一片玻璃：
    一层明度渐变的面（顶亮底透，亮 62% → 22% 白 / 暗 15% → 3% 白）、一圈内收的边料给出厚度、
-   一道从左上传到中右的镜面反光，外面再加近影与落影让它浮起来。 */
+   一道从左上传到中右的镜面反光，外面再加近影与落影让它浮起来。
+   面与两道高光都放进 background-image；边料放 box-shadow。这样按钮不需要再抬 z-index，
+   镜面也不会盖住图标与命中区。 */
 :root[data-skin="glass"] .tg {
   position: relative;
   isolation: isolate;
   border-radius: 999px;
-  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.3) 52%, rgba(255, 255, 255, 0.22));
+  background-image: var(--glass-sheen-tg), linear-gradient(to bottom, rgba(255, 255, 255, 0.62), rgba(255, 255, 255, 0.3) 52%, rgba(255, 255, 255, 0.22));
   box-shadow:
+    inset 1px 1px 0 0 rgba(255, 255, 255, 0.95),
+    inset -1px -1px 0 0 rgba(255, 255, 255, 0.45),
+    inset 0 0 0 1px rgba(128, 138, 152, 0.12),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.95),
     0 0 0 0.5px rgba(0, 0, 0, 0.12),
     0 1px 2px -1px rgba(0, 0, 0, 0.14),
     0 3px 8px -4px rgba(0, 0, 0, 0.22);
 }
-:root[data-skin="glass"] .tg::before,
-:root[data-skin="glass"] .tg::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  z-index: 0;
-}
-:root[data-skin="glass"] .tg::before {
-  box-shadow:
-    inset 1px 1px 0 0 rgba(255, 255, 255, 0.95),
-    inset -1px -1px 0 0 rgba(255, 255, 255, 0.45),
-    inset 0 0 0 1px rgba(128, 138, 152, 0.12);
-}
-:root[data-skin="glass"] .tg::after {
-  background:
-    linear-gradient(286deg, rgba(255, 255, 255, 0.95) 0%, rgba(255, 255, 255, 0.28) 16%, rgba(255, 255, 255, 0) 34%),
-    radial-gradient(42px 20px at 14% 4%, rgba(255, 255, 255, 0.95), rgba(255, 255, 255, 0) 70%);
-  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.95);
-}
-/* 边料与镜面：两个伪元素都不吃点击，inset 阴影跟着 border-radius 走，胶囊 / 圆角都一样对。
-    镜面是一道 286° 的斜光，盖在渐变上、内容下。 */
-:root[data-skin="glass"] .menu::before,
-:root[data-skin="glass"] .keypop::before,
-:root[data-skin="glass"] .slash::before,
-:root[data-skin="glass"] .card::before,
-:root[data-skin="glass"] .pal::before,
-:root[data-skin="glass"] .fontpop::before,
-:root[data-skin="glass"] .toast::before,
-:root[data-skin="glass"] .menu::after,
-:root[data-skin="glass"] .keypop::after,
-:root[data-skin="glass"] .slash::after,
-:root[data-skin="glass"] .card::after,
-:root[data-skin="glass"] .pal::after,
-:root[data-skin="glass"] .fontpop::after,
-:root[data-skin="glass"] .toast::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  z-index: 0;
-}
-:root[data-skin="glass"] .menu::before,
-:root[data-skin="glass"] .keypop::before,
-:root[data-skin="glass"] .slash::before,
-:root[data-skin="glass"] .card::before,
-:root[data-skin="glass"] .pal::before,
-:root[data-skin="glass"] .fontpop::before,
-:root[data-skin="glass"] .toast::before { box-shadow: var(--glass-edge); }
-:root[data-skin="glass"] .menu::after,
-:root[data-skin="glass"] .keypop::after,
-:root[data-skin="glass"] .slash::after,
-:root[data-skin="glass"] .card::after,
-:root[data-skin="glass"] .pal::after,
-:root[data-skin="glass"] .fontpop::after,
-:root[data-skin="glass"] .toast::after {
-  background: var(--glass-sheen);
-  opacity: var(--glass-sheen-o);
-  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.95);
-}
-/* 暗色不追「左上亮 / 右下暗」：暗底上的亮边在四周围一圈会读成发光的框，这里退回均匀的薄边 + 一道内暗边给厚度。 */
-:root[data-skin="glass"][data-theme="dark"] .menu,
-:root[data-skin="glass"][data-theme="dark"] .keypop,
-:root[data-skin="glass"][data-theme="dark"] .slash,
-:root[data-skin="glass"][data-theme="dark"] .card,
-:root[data-skin="glass"][data-theme="dark"] .pal,
-:root[data-skin="glass"][data-theme="dark"] .fontpop,
-:root[data-skin="glass"][data-theme="dark"] .toast {
-  background-image: var(--glass-face);
-  box-shadow: var(--glass-edge-dark), 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 20px -10px rgba(0, 0, 0, 0.5);
-}
+/* 暗色不追「左上亮 / 右下暗」：暗底上的亮边在四周围一圈会读成发光的框，组身退回均匀的薄边 + 一道内暗边给厚度；
+   浮层的边料见上面那条 dark 阴影规则。镜面仍是同一道 286° 斜光，暗色下更淡。 */
 :root[data-skin="glass"][data-theme="dark"] .tg {
-  background: linear-gradient(to bottom, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.055) 52%, rgba(255, 255, 255, 0.03));
+  background-image: var(--glass-sheen-tg), linear-gradient(to bottom, rgba(255, 255, 255, 0.15), rgba(255, 255, 255, 0.055) 52%, rgba(255, 255, 255, 0.03));
   box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
+    inset 0 0 0 1.5px rgba(0, 0, 0, 0.25),
+    inset 0 0.5px 0 rgba(255, 255, 255, 0.22),
     0 0 0 0.5px rgba(0, 0, 0, 0.5),
     0 1px 2px rgba(0, 0, 0, 0.3),
     0 4px 10px -5px rgba(0, 0, 0, 0.45);
 }
-:root[data-skin="glass"][data-theme="dark"] .tg::before {
-  box-shadow:
-    inset 0 0 0 1px rgba(255, 255, 255, 0.16),
-    inset 0 0 0 1.5px rgba(0, 0, 0, 0.25);
-}
-:root[data-skin="glass"][data-theme="dark"] .tg::after {
-  background:
-    linear-gradient(286deg, rgba(255, 255, 255, 0.34) 0%, rgba(255, 255, 255, 0.1) 16%, rgba(255, 255, 255, 0) 34%),
-    radial-gradient(42px 20px at 14% 4%, rgba(255, 255, 255, 0.3), rgba(255, 255, 255, 0) 70%);
-  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.22);
-}
-:root[data-skin="glass"][data-theme="dark"] .menu::before,
-:root[data-skin="glass"][data-theme="dark"] .keypop::before,
-:root[data-skin="glass"][data-theme="dark"] .slash::before,
-:root[data-skin="glass"][data-theme="dark"] .card::before,
-:root[data-skin="glass"][data-theme="dark"] .pal::before,
-:root[data-skin="glass"][data-theme="dark"] .fontpop::before,
-:root[data-skin="glass"][data-theme="dark"] .toast::before { box-shadow: var(--glass-edge-dark); }
-:root[data-skin="glass"][data-theme="dark"] .menu::after,
-:root[data-skin="glass"][data-theme="dark"] .keypop::after,
-:root[data-skin="glass"][data-theme="dark"] .slash::after,
-:root[data-skin="glass"][data-theme="dark"] .card::after,
-:root[data-skin="glass"][data-theme="dark"] .pal::after,
-:root[data-skin="glass"][data-theme="dark"] .fontpop::after,
-:root[data-skin="glass"][data-theme="dark"] .toast::after {
-  background: var(--glass-sheen-dark);
-  opacity: var(--glass-sheen-o-dark);
-  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.22);
-}
 /* 组身有面之后，悬停 / 按下也得跟着换方向：玻璃上的反馈是加光，不是把面压黑
    （基线那套 --hover / --chip 是给不透明表面的，压在玻璃上只会让那片白变脏）。
    悬停再压一层更亮的白；按下换成浅内阴影——按下去的是这一片玻璃，不是它的颜色。 */
-/* 组身两个伪元素垫在 z-index:0 上：按钮与里面的分段控件要抬到 1，图标和命中区才在镜面之上。 */
-:root[data-skin="glass"] .tg > .wt,
-:root[data-skin="glass"] .tg > .wtsplit,
-:root[data-skin="glass"] .tg > .seg {
-  position: relative;
-  z-index: 1;
-}
 :root[data-skin="glass"] .wt:hover:not(:disabled) { background: rgba(255, 255, 255, 0.6); }
 :root[data-skin="glass"] .wt:active:not(:disabled) {
   background: rgba(0, 0, 0, 0.06);
@@ -2328,10 +2290,9 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
    四角交给窗口。窗内也一样不加高光：桌面压到深色时那 1px 白会成为区域之间的白线。 */
 :root[data-skin="glass"] .pane {
   background: var(--glass-pane);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
 }
-/* 大纲浮在面板玻璃上：--list 在玻璃里是实色，会压出一块白砖；沿用面板那层材质与模糊。 */
+/* 大纲浮在面板玻璃上：--list 在玻璃里是实色，会压出一块白砖；面板自己不再带模糊，
+   大纲要自己把背后的正文磨掉，所以沿用面板那层填充色、自己带 backdrop-filter。 */
 :root[data-skin="glass"] .ed-outline {
   background: var(--glass-pane);
   backdrop-filter: var(--glass-blur);
@@ -2341,34 +2302,29 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 :root[data-skin="glass"] .sethead,
 :root[data-skin="glass"] .sbar { background: transparent; }
 /* 表头要挡住滚过去的内容：面板层只有 27% 实，滚过去的行整段透上来（残影）。
-   靠表面挡住：混 --list 到约 91% 实。不再自己叠 backdrop-filter——面板已经滤过一遍，
-   再滤一遍这一条会比周围亮一档（ADR-0004 的禁令）。面板的模糊管不到自己的子元素，
-   行在表头底下本来就是实的，所以这层必须真挡，不能指望模糊。
+   靠表面挡住：混 --list 到约 91% 实。面板自己不再带模糊，这一层必须真挡，不能指望模糊；
+   再叠一层 backdrop-filter 反而会让这一条比周围亮一档（ADR-0004）。
    前一条是兜底：macOS 12–13.1 的 WebKit 不认 color-mix，退回实底。 */
 :root[data-skin="glass"] .head {
   background: var(--list);
   background: color-mix(in srgb, var(--glass-pane) 12%, var(--list));
   border-bottom: 1px solid var(--head-line);
 }
-/* 玻璃里的模块导航不铺底色：面板本身已经是玻璃，再铺一层 --bg 会多出一条实色带（要么比面板亮一档，
-   要么得在面板里再套一个 backdrop-filter，WebKit 会把已经滤过一层的结果再滤一遍，同样亮一档）。 */
+/* 玻璃里的模块导航不铺底色：面板本身已经是玻璃，再铺一层 --bg 会多出一条实色带；
+   它也不需要自己的模糊——面板的填充色已经在它后面。 */
 :root[data-skin="glass"] .setnav { background: transparent; border-right: 0.5px solid var(--pane-line); }
 :root[data-skin="glass"] .status {
   background: var(--glass-chrome);
-  backdrop-filter: var(--glass-blur-lg);
-  -webkit-backdrop-filter: var(--glass-blur-lg);
 }
 :root[data-skin="glass"] .rows.tiles { background: transparent; }
 :root[data-skin="glass"] .setrows { background: var(--glass-well); border: 0.5px solid var(--pane-line); }
 /* Agent 卡片：玻璃主题下 --bg 是透明的，卡片就只剩一道描边，吸顶的卡片头也挡不住正文——
    往上滚的时候正文从它下面透上来，看着像内容跑出了卡片。给卡片和头各铺一层介质。
-   卡片这层模糊留着有用：卡片浮在面板上，它背后是列表行，面板自己的模糊管不到子元素，
-   卡片不自己滤一遍，行会从卡片底下透出来。 */
+   卡片这层不再挂 backdrop-filter：它在对话流里，背后是面板那层玻璃，不是列表行；每张卡一片
+   离屏缓冲，长会话滚动时是纯开销。面仍然是 --glass-pane，和面板拉开一档，靠描边成形。 */
 :root[data-skin="glass"] .trcard,
 :root[data-skin="glass"] .perm {
   background: var(--glass-pane);
-  backdrop-filter: var(--glass-blur);
-  -webkit-backdrop-filter: var(--glass-blur);
 }
 /* 卡片靠描边成形；授权卡保留自己那道强调色边，那是「在等你」的信号。 */
 :root[data-skin="glass"] .trcard { border: 0.5px solid var(--pane-line); }
@@ -2377,7 +2333,8 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   background: var(--list);
   background: color-mix(in srgb, var(--glass-pane) 12%, var(--list));
 }
-/* 工具行、结果面板的吸顶条同理：原色令牌在玻璃里是实色的，一块块白砖压在玻璃上。 */
+/* 工具行、结果面板的吸顶条同理：原色令牌在玻璃里是实色的，一块块白砖压在玻璃上。
+   结果栏吸在滚动内容上，面板自己不再带模糊，所以它要自己磨掉背后的行。 */
 :root[data-skin="glass"] .tool,
 :root[data-skin="glass"] .tray { background: var(--glass-well); }
 :root[data-skin="glass"] .result-bar,
@@ -2398,34 +2355,22 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   background-color: var(--glass-chrome);
   border: 0;
   border-radius: 12px;
-  /* 抽屉不在上面的材质件里（它要用自己的绝对定位与内容滚动），--lit 又已被材质件收掉，
-     边料单给：不然它就成了没有边的一整片 chrome。 */
-  box-shadow: var(--sh-sheet), var(--glass-edge);
+  /* 抽屉和其它浮层共用边料；--lit 已被材质件收掉，这里用当前明暗的边料与顶缘高光。 */
+  box-shadow: var(--sh-sheet), var(--glass-edge-cur), var(--glass-top);
 }
-/* ⇧⇧ 面板、toast、悬停气泡原来漏在这套材质之外，是压在玻璃上的实色白板；跟着上同一层介质。 */
-:root[data-skin="glass"] .menu,
-:root[data-skin="glass"] .keypop,
-:root[data-skin="glass"] .slash,
-:root[data-skin="glass"] .card,
-:root[data-skin="glass"] .drawer,
-:root[data-skin="glass"] .pal,
-:root[data-skin="glass"] .fontpop {
+/* ⇧⇧ 面板、toast、悬停气泡原来漏在这套材质之外，是压在玻璃上的实色白板；跟着上同一层介质。
+   ⌘Tab / 任务 / 便签存卡同样带模糊；toast 与气泡按下面那条不上模糊。 */
+:root[data-skin="glass"] :is(.menu, .keypop, .slash, .card, .drawer, .pal, .fontpop, .tsw, .tasks, .sc-save) {
   backdrop-filter: var(--glass-blur-lg);
   -webkit-backdrop-filter: var(--glass-blur-lg);
 }
 /* 折射：浮层是「压在别的东西上的一小片」，边缘该把背后的字与色块弯一下才像玻璃；
-   面板与侧栏保持纯 blur——它们背后是大片流动的壁纸，弯了看不出收益，而 feDisplacementMap
+   面板与侧栏不挂折射——它们背后是窗口材质，弯了看不出收益，而 feDisplacementMap
    每帧都要重采样，长列表滚动时是纯开销。只在浮层上换。
-   只在认 url() 的引擎里生效（Chromium 系与较新的 WKWebView），其余引擎上面那条 blur 原样留着；
-   滤镜定义在 ui/index.html 的 <svg> 里，改用 --glass-lens 一处换口径。 */
-@supports (backdrop-filter: url(#glass-lens)) {
-  :root[data-skin="glass"] .menu,
-  :root[data-skin="glass"] .keypop,
-  :root[data-skin="glass"] .slash,
-  :root[data-skin="glass"] .card,
-  :root[data-skin="glass"] .drawer,
-  :root[data-skin="glass"] .pal,
-  :root[data-skin="glass"] .fontpop {
+   只在认 url() 进 backdrop-filter 的引擎里生效（Chromium 系；WKWebView 是否支持要看系统版本），
+   其余引擎上面那条 blur 原样留着。滤镜定义在 ui/index.html 的 <svg> 里。 */
+@supports (backdrop-filter: url(#glass-lens)) or (-webkit-backdrop-filter: url(#glass-lens)) {
+  :root[data-skin="glass"] :is(.menu, .keypop, .slash, .card, .drawer, .pal, .fontpop, .tsw, .tasks, .sc-save) {
     backdrop-filter: url(#glass-lens) var(--glass-blur-lg);
     -webkit-backdrop-filter: url(#glass-lens) var(--glass-blur-lg);
   }
@@ -2498,24 +2443,18 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 :root[data-skin="islands"] .status { background: transparent; border-top: 0; padding: 0 6px; }
 /* 岛式 / 玻璃里侧栏本身就是一张圆角卡片：浮层卡跟它同色、同圆角，才不是一块方角补丁 */
 :root[data-skin="islands"] .sb-peek { background: var(--island-card); border-radius: 12px; border-right: 0; }
-/* 磨砂：半透明的一层压在侧栏玻璃上（两层叠起来约等于 0.68，比侧栏那 0.52 稍实，读起来是浮起来的一层），
-   高光边用同一条 --glass-spec，材质才是一套。轨里那排图标块在浮层期间已经收掉，所以不会透底；
-   自己不叠 backdrop-filter——嵌套那层在 WKWebView 里采样经常失效，而卡背后的面本来就是平的，叠了也没收益。 */
-/* 卡有 180px 是压在面板区（文件列表 / 设置页）上的：那半边背后是内容，不是侧栏那面平板玻璃。
-   所以它得真的把背后的东西磨掉——自己的 backdrop-filter 把内容糊成一层，再加 0.7 的白把字压住；
-   万一这层嵌套采样在 WKWebView 上失效，0.7 的白也还兜得住，不会露出两套列表叠字。 */
+/* 侧栏浮层卡：半透明的一层压在侧栏玻璃上，高光边用同一条 --glass-spec，材质才是一套。
+   卡有 180px 压在面板区（文件列表 / 设置页）上，那半边背后是内容，不是侧栏那面平板玻璃，
+   所以它自己带 backdrop-filter 把内容磨掉，再加一层白把字压住。
+   侧栏自己不再带 backdrop-filter，不存在嵌套采样把卡困在侧栏那一层的问题。 */
 :root[data-skin="glass"] .sb-peek {
-  background: rgba(255, 255, 255, 0.7);
+  background-color: rgba(255, 255, 255, 0.7);
   border-radius: 12px; border-right: 0;
   backdrop-filter: blur(30px) saturate(170%); -webkit-backdrop-filter: blur(30px) saturate(170%);
   box-shadow: inset 0 1px 0 var(--glass-spec), inset -1px 0 0 var(--glass-spec), 24px 0 48px -16px rgba(0, 0, 0, 0.28);
 }
-/* 侧栏自己那层 backdrop-filter 会立一个 backdrop root，卡又长在它里面——于是卡只采得到侧栏那一层，
-   真正压在它下面的面板区内容反而不会被糊。浮层期间把侧栏那层关掉（它整块被卡盖住，看不出差别），
-   卡才能采到面板区，磨砂才是磨砂。 */
-:root[data-skin="glass"] .win.rail.peek .sidebar { backdrop-filter: none; -webkit-backdrop-filter: none; }
 :root[data-skin="glass"][data-theme="dark"] .sb-peek {
-  background: rgba(38, 38, 44, 0.72);
+  background-color: rgba(38, 38, 44, 0.72);
   box-shadow: inset 0 1px 0 var(--glass-spec), inset -1px 0 0 var(--glass-spec), 24px 0 48px -16px rgba(0, 0, 0, 0.5);
 }
 /* 表头底色必须不透明：原来 3%/4% 是半透明的，吸顶时滚过去的行整段压在表头上。
@@ -3252,8 +3191,8 @@ html[data-theme="dark"] .ed-card .art { background: linear-gradient(165deg, #3a3
 
 /* ===== 工具箱 =====
    入口夹在底栏「明暗切换」和「收起状态栏」之间，向上浮出一张工具卡。工具本身是页面，这里只是启动器。
-   卡片挂在 body 上、按视口定位：玻璃皮肤的侧栏带 backdrop-filter，成了层叠上下文，卡片留在里面
-   就会被面板区盖掉（见 ui/src/toolbox.ts 的 mountToolbox）。 */
+   卡片挂在 body 上、按视口定位：它要压在侧栏底栏、面板区与状态栏之上；留在状态栏那一层会被
+   面板区或侧栏的溢出裁掉（见 ui/src/toolbox.ts 的 mountToolbox）。 */
 .toolbox-btn { position: relative; }
 .toolbox-dot { position: absolute; right: 3px; top: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1.5px var(--sidebar); pointer-events: none; }
 .toolbox-pop {
@@ -3285,15 +3224,15 @@ html[data-theme="dark"] .ed-card .art { background: linear-gradient(165deg, #3a3
 .toolbox-foot .g { width: 12px; height: 12px; opacity: 0.6; }
 /* 玻璃里这张卡压在侧栏底栏与面板区上，背后两边的字（暂存区入口、文件列表）都会透上来：
    只靠 --float 那层 0.72 的面，底下的字仍认得出，跟卡里的名字叠成一团。所以卡自己带一层模糊，
-   把背后的东西真正糊掉——卡在根层，不是侧栏那层嵌套采样，WKWebView 里成立。
+   把背后的东西真正糊掉——卡挂在 body 上，不在侧栏那层里。
    减少透明度模式下退回实色（与侧栏同一套 --glass-chrome）。 */
 :root[data-skin="glass"] .toolbox-pop {
-  background: rgba(255, 255, 255, 0.72);
+  background-color: rgba(255, 255, 255, 0.72);
   backdrop-filter: blur(30px) saturate(170%); -webkit-backdrop-filter: blur(30px) saturate(170%);
 }
-:root[data-skin="glass"][data-theme="dark"] .toolbox-pop { background: rgba(38, 38, 44, 0.74); }
+:root[data-skin="glass"][data-theme="dark"] .toolbox-pop { background-color: rgba(38, 38, 44, 0.74); }
 :root[data-skin="glass"][data-reduce-transparency] .toolbox-pop {
-  background: var(--glass-chrome);
+  background-color: var(--glass-chrome);
   backdrop-filter: none; -webkit-backdrop-filter: none;
 }
 

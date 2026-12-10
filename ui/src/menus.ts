@@ -127,7 +127,7 @@ function pushLevel(
   // 第一行那个标题是给人看的；读屏用同一句话当菜单名，别在菜单名和正文里各念一次。
   if (header) el.setAttribute('aria-label', header);
   else if (label) el.setAttribute('aria-label', label);
-  el.innerHTML = (header ? `<div class="mh" aria-hidden="true">${esc(header)}</div>` : '') + items.map(itemHTML).join('');
+  el.innerHTML = `<div class="menu-scroll">${(header ? `<div class="mh" aria-hidden="true">${esc(header)}</div>` : '') + items.map(itemHTML).join('')}</div>`;
   el.style.visibility = 'hidden';
   el.style.left = '0px';
   el.style.top = '0px';
