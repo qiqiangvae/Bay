@@ -6,6 +6,23 @@
     <title>Bay</title>
   </head>
   <body>
+    <!-- 玻璃浮层的折射滤镜（ui/src/style.css 的 @supports 块引用）。只是被 backdrop-filter 引用的资产，
+         不渲染任何东西。半径方向的 R 通道梯度让中心保持平直、只在贴近圆角处弯折，才像一片玻璃而不是整片水波；
+         scale 收在 24——再大在菜单那种小面积上会把背后的字扭得读不出来。 -->
+    <svg width="0" height="0" aria-hidden="true" style="position: absolute">
+      <radialGradient id="glass-rim">
+        <stop offset="40%" stop-color="#000" />
+        <stop offset="78%" stop-color="#111" />
+        <stop offset="96%" stop-color="#e0e0e0" />
+        <stop offset="100%" stop-color="#fff" />
+      </radialGradient>
+      <filter id="glass-lens" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
+        <feImage href="#glass-rim" preserveAspectRatio="none" result="rim" />
+        <feGaussianBlur in="rim" stdDeviation="7" result="blur" />
+        <feDisplacementMap in="SourceGraphic" in2="blur" scale="24" xChannelSelector="R" yChannelSelector="G" />
+      </filter>
+    </svg>
+
     <div class="win" id="win">
       <!-- 侧栏整块是「固定」落点：从列表或 Finder 拖文件 / 文件夹上来就钉进侧栏（见 drag.ts 的 pin 落点）。 -->
       <aside class="sidebar" data-drop-pin="1">
