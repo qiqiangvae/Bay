@@ -193,6 +193,16 @@ function build(): HTMLElement {
     input?.focus();
     render();
   });
+  // 指针划过候选行就改选中：键盘与鼠标共用 view.sel 一个序列。
+  // 不滚列表——指针在底边时 scrollIntoView 会把列表推着走、行在指针下抖。
+  listEl?.addEventListener('mousemove', (event) => {
+    const item = (event.target as HTMLElement).closest<HTMLElement>('[data-i]');
+    if (!item) return;
+    const index = Number(item.dataset.i);
+    if (index === view.sel || !Number.isInteger(index)) return;
+    view.sel = index;
+    paintSelection(false);
+  });
   listEl?.addEventListener('mousedown', (event) => {
     const target = event.target as HTMLElement;
     const item = target.closest<HTMLElement>('[data-i]');
@@ -556,14 +566,14 @@ function render(): void {
     `<span class="sp">${total ? t('{n} 项', { n: total }) : ''}</span>`;
 }
 
-/** 选中行：只挪 class，不整块重画（打字时的滚动与光标都别跳）。 */
-function paintSelection(): void {
+/** 选中行：只挪 class，不整块重画（打字时的滚动与光标都别跳）。`scroll` 关掉时不给悬停用。 */
+function paintSelection(scroll = true): void {
   if (!listEl) return;
   for (const el of listEl.querySelectorAll<HTMLElement>('.palit.on, .paldeep.on')) el.classList.remove('on');
   const on = listEl.querySelector<HTMLElement>(`[data-i="${view.sel}"]`);
   if (!on) return;
   on.classList.add('on');
-  on.scrollIntoView({ block: 'nearest' });
+  if (scroll) on.scrollIntoView({ block: 'nearest' });
 }
 
 function rowHTML(row: Row, index: number, on: boolean, needle: string): string {
