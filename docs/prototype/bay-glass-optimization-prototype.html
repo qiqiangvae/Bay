@@ -9,7 +9,7 @@
    ① 浮层材质补齐：⌘Tab 面板 / 任务浮层 / 便签存卡 / 工具箱 / 简介 / 窄轨浮层 / 气泡
       从「平涂 chrome + 透明边」接到「面 + 边料 + 镜面」。左列现状，右列补齐。
    ② 指针光斑：工具栏组身与浮层跟随指针的一小片高光。可开关。
-   ③ 磨砂遮罩：⌘K / ⌘Tab 全窗遮罩从纯 22% 黑改成「黑 + 磨砂」。可开关。
+   ③ 磨砂遮罩：⌘K / ⌘Tab 全窗遮罩从「22% 黑 + 22% 黑磨砂叠两层」改成「单层 20% 黑磨砂」。可开关。
    ④ 对比度：系统「增强对比度」下的玻璃令牌。可开关，模拟 prefers-contrast: more。
    另标注两处层次修正：镜面落到内容之下、浮层自身滚动时边料不再跟着滚。
    性能两项（面板 / 卡片模糊）需要真机实测，不在原型里下结论。 */
@@ -201,6 +201,12 @@ html[data-theme=dark] .wt:hover{background:rgba(255,255,255,.15)}
 .scrimscene{position:relative;height:212px;border-radius:14px;overflow:hidden;background:var(--wall) center/cover;box-shadow:0 16px 38px -22px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.14);padding:34px 18px 18px}
 .scrim{position:absolute;inset:0;background:rgba(0,0,0,.22)}
 .scrim.blur{background:rgba(0,0,0,.2);-webkit-backdrop-filter:blur(14px) saturate(130%);backdrop-filter:blur(14px) saturate(130%)}
+/* 复现现状：容器 22% 黑 + ::before 22% 黑磨砂 */
+.scrim.old-stack{background:rgba(0,0,0,.22)}
+.scrim.old-stack::before{content:'';position:absolute;inset:0;background:rgba(0,0,0,.22);-webkit-backdrop-filter:blur(14px) saturate(130%);backdrop-filter:blur(14px) saturate(130%)}
+/* 修正后：容器透明，颜色只在磨砂层 */
+.scrim.fixed{background:transparent}
+.scrim.fixed::before{content:'';position:absolute;inset:0;background:rgba(0,0,0,.2);-webkit-backdrop-filter:blur(14px) saturate(130%);backdrop-filter:blur(14px) saturate(130%)}
 .pal{position:relative;z-index:2;width:min(330px,100%);margin:0 auto;border-radius:12px;padding:9px}
 .pal .q{height:30px;display:flex;align-items:center;gap:7px;padding:0 8px;border-radius:7px;background:var(--row-alt);font-size:12px;color:var(--dim);margin-bottom:6px}
 .pal .r{height:28px;display:flex;align-items:center;gap:7px;padding:0 8px;border-radius:6px;font-size:12px}
@@ -307,8 +313,19 @@ html[data-theme=dark] .note-card{background:rgba(255,255,255,.06)}
   <section>
     <h2>3. ⌘K / ⌘Tab 的磨砂遮罩</h2>
     <p class="note">现在遮罩只有 22% 黑，背后的文件列表仍然清晰；加一层磨砂后，浮层和背景拉开距离，更像系统级切换器。
-       磨砂只挂在玻璃皮肤上，且只在浮层打开时付一次。</p>
-    <div class="scrimduo">
+       磨砂只挂在玻璃皮肤上，且只在浮层打开时付一次。<br>
+       修正（浮层下方整块被压暗）：现有 CSS 里遮罩色写了两遍——容器底色 22% 黑 <em>加上</em>::before 的 22% 黑磨砂层，
+       叠成约 39% 黑。App 在 WKWebView 里复现时实测关闭态亮度 86 → 打开后 67，与两遍叠加推出来的值一致。
+       下面三格改成「底色透明、颜色只写在磨砂层里」，总透明度仍是 20%。</p>
+    <div class="scrimduo" style="grid-template-columns:1fr 1fr 1fr">
+      <div class="scrimscene">
+        <span class="scrim-cap">现状：22%+22% 叠两层（过暗）</span>
+        <div class="scrim old-stack"></div>
+        <div class="pal glass">
+          <div class="q">搜索路径、文件、设置或命令</div>
+          <div class="r sel">settings.json</div><div class="r">README.md</div><div class="r">src / app / main.rs</div>
+        </div>
+      </div>
       <div class="scrimscene">
         <span class="scrim-cap">现状：纯黑遮罩</span>
         <div class="scrim"></div>
@@ -318,8 +335,8 @@ html[data-theme=dark] .note-card{background:rgba(255,255,255,.06)}
         </div>
       </div>
       <div class="scrimscene">
-        <span class="scrim-cap">磨砂遮罩</span>
-        <div class="scrim blur"></div>
+        <span class="scrim-cap">修正后：单层 20% 黑磨砂</span>
+        <div class="scrim fixed"></div>
         <div class="pal glass">
           <div class="q">搜索路径、文件、设置或命令</div>
           <div class="r sel">settings.json</div><div class="r">README.md</div><div class="r">src / app / main.rs</div>
