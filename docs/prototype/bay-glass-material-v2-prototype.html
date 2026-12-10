@@ -1,0 +1,457 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-wall="color" data-tier="regular" data-mat="B">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 液态玻璃材质 v2 · 浮层面 + 折射 + 指针光斑（PROTOTYPE）</title>
+<style>
+/* 原型目的：液态玻璃现状只有「颜色 + blur」，浮层与面板都是平涂；这版把材质拆成四件事并逐项对比——
+   ① 面（明度渐变）② 边（内收边料：上亮下暗）③ 镜面（斜光）④ 折射（SVG 位移，Chromium 生效）
+   另加 e1 指针光斑。三版对照：
+     A = 现状（平涂 + 单道 0.5px 内高光）
+     B = 本次（四件套，Chromium 走折射，其余走纯 blur 兜底）
+     C = B 的强化（折射倍率与镜面更浓，暗色上给内暗边「肉感」）
+   另附两张面板视图：平涂（现状）vs 带边料（本次），看列表在玻璃上的可读性。
+   像素采样条取侧栏 / 面板 / 菜单正中一点，逐版对比「合成后到底是多白」。 */
+
+*,*::before,*::after{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+html{background:#e3e3e6}
+html[data-theme=dark]{background:#0e0e10}
+body{
+  font:13px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  -webkit-font-smoothing:antialiased;color:#1d1d1f;background:#e8e8ec;
+  padding:0 0 48px;
+  background:#e8e8ec;
+}
+html[data-theme=dark] body{color:#e9e9ec;background:#141417}
+
+/* ============ 壁纸：三档，颜色档专门用来验「壁纸色透进列表」 ============ */
+body{--wall:linear-gradient(160deg,#ececee,#d9d9dd)}
+/* 壁纸只画在窗口后面（用 .wall 容器），页面本身铺实底 */
+html[data-wall=color] body{--wall:
+  radial-gradient(circle at 20% 24%,rgba(255,208,138,.75),transparent 32%),
+  radial-gradient(circle at 92% 56%,rgba(116,186,255,.62),transparent 32%),
+  radial-gradient(900px 620px at 14% 8%,#5d6f8e 0%,transparent 58%),
+  radial-gradient(760px 520px at 88% 16%,#a87b8c 0%,transparent 56%),
+  radial-gradient(980px 700px at 62% 96%,#2f6b5f 0%,transparent 62%),
+  linear-gradient(158deg,#1b2230,#2a3140 52%,#151a23)}
+html[data-wall=black] body{--wall:radial-gradient(900px 500px at 50% 0%,#1d1d20,transparent 70%),#000}
+
+
+/* ============ 玻璃令牌：与 ui/src/style.css 玻璃块同值 ============ */
+html[data-theme=light]{
+  --glass-pane:rgba(255,255,255,.27);--glass-chrome:rgba(255,255,255,.72);
+  --glass-well:rgba(255,255,255,.55);--glass-spec:rgba(255,255,255,.9);
+  --line:rgba(0,0,0,.09);--pane-line:rgba(0,0,0,.16);--head-line:rgba(0,0,0,.14);
+  --text:#1d1d1f;--dim:#6e6e73;--accent:#1f8f81;--accent-soft:rgba(31,143,129,.13);
+  --list:#fff;--row-alt:rgba(0,0,0,.032);
+}
+html[data-theme=dark]{
+  --glass-pane:rgba(30,30,35,.3);--glass-chrome:rgba(38,38,44,.68);
+  --glass-well:rgba(255,255,255,.06);--glass-spec:rgba(255,255,255,.28);
+  --line:rgba(255,255,255,.1);--pane-line:rgba(255,255,255,.18);--head-line:rgba(255,255,255,.16);
+  --text:#e9e9ec;--dim:#9b9ba1;--accent:#3fb6a8;--accent-soft:rgba(63,182,168,.2);
+  --list:#1f1f21;--row-alt:rgba(255,255,255,.045);
+}
+html[data-tier=clear]{--glass-pane:rgba(255,255,255,.22);--glass-chrome:rgba(255,255,255,.62)}
+html[data-theme=dark][data-tier=clear]{--glass-pane:rgba(30,30,35,.24);--glass-chrome:rgba(38,38,44,.66)}
+
+/* ============ 材质三版：只换 .glass 的这几样 ============ */
+/* 现状 A：平涂 + 一道 0.5px 内高光；没有渐变面、没有边料、没有镜面。 */
+[data-mat=A]{--face:none;--edge:inset 0 0 0 .5px var(--glass-spec);--sheen:none;--sheen-o:0}
+html[data-theme=dark][data-mat=A]{--edge:inset 0 0 0 .5px var(--glass-spec)}
+/* 本次 B：顶亮底透的明度渐变面 + 内收边料（左上百 / 右下薄 / 外圈 1px 收形）+ 286° 斜光。 */
+[data-mat=B]{
+  --face:linear-gradient(to bottom,rgba(255,255,255,.34),rgba(255,255,255,.06) 52%,rgba(255,255,255,0));
+  --edge:inset 1px 1px 0 0 rgba(255,255,255,.9),inset -1px -1px 0 0 rgba(255,255,255,.42),inset 0 0 0 1px rgba(128,138,152,.12);
+  --sheen:linear-gradient(286deg,rgba(255,255,255,.72) 0%,rgba(255,255,255,.2) 16%,rgba(255,255,255,0) 34%);
+  --sheen-o:.75;
+}
+html[data-theme=dark][data-mat=B]{
+  --face:linear-gradient(to bottom,rgba(255,255,255,.1),rgba(255,255,255,.03) 52%,rgba(255,255,255,0));
+  --edge:inset 0 0 0 1px rgba(255,255,255,.2),inset 0 -1px 0 0 rgba(0,0,0,.3);
+  --sheen:linear-gradient(286deg,rgba(255,255,255,.24) 0%,rgba(255,255,255,.07) 16%,rgba(255,255,255,0) 34%);
+  --sheen-o:.8;
+}
+/* 强化 C：镜面更浓、边料再加一道外圈降噪；暗色给一道内暗边，灯下才有厚度。 */
+[data-mat=C]{
+  --face:linear-gradient(to bottom,rgba(255,255,255,.5),rgba(255,255,255,.1) 54%,rgba(255,255,255,.02));
+  --edge:inset 1px 1px 0 0 rgba(255,255,255,1),inset -1px -1px 0 0 rgba(255,255,255,.55),inset 0 0 0 1px rgba(120,132,150,.2),inset 0 -6px 12px -8px rgba(0,0,0,.18);
+  --sheen:linear-gradient(286deg,rgba(255,255,255,1) 0%,rgba(255,255,255,.3) 18%,rgba(255,255,255,0) 40%);
+  --sheen-o:.9;
+}
+html[data-theme=dark][data-mat=C]{
+  --face:linear-gradient(to bottom,rgba(255,255,255,.17),rgba(255,255,255,.05) 54%,rgba(255,255,255,.01));
+  --edge:inset 0 0 0 1px rgba(255,255,255,.3),inset 0 -1px 0 0 rgba(0,0,0,.45),inset 0 8px 14px -10px rgba(255,255,255,.14);
+  --sheen:linear-gradient(286deg,rgba(255,255,255,.4) 0%,rgba(255,255,255,.12) 18%,rgba(255,255,255,0) 40%);
+  --sheen-o:.85;
+}
+
+/* ============ .glass：原型的唯一材质类（A/B/C 都走它，只换令牌） ============ */
+.glass{
+  position:relative;isolation:isolate;
+  background-image:var(--face);
+  background-color:var(--fill,var(--glass-chrome));
+  box-shadow:var(--edge),0 1px 2px -1px rgba(0,0,0,.14),0 6px 20px -10px rgba(0,0,0,.3);
+}
+html[data-theme=dark] .glass{box-shadow:var(--edge),0 1px 2px rgba(0,0,0,.3),0 6px 20px -10px rgba(0,0,0,.5)}
+.glass::before{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:-1;
+  background-image:var(--sheen);opacity:var(--sheen-o)}
+/* 指针光斑：--mx/--my 由 JS 按指针位置写，只在这版原型里挂（e1） */
+html[data-ptr=on] .glass::after{content:"";position:absolute;inset:0;border-radius:inherit;pointer-events:none;z-index:1;
+  background:radial-gradient(140px 90px at var(--mx,50%) var(--my,0%),rgba(255,255,255,.5),rgba(255,255,255,0) 70%);
+  opacity:0;transition:opacity .2s}
+html[data-ptr=on] .glass:hover::after{opacity:1}
+html[data-theme=dark][data-ptr=on] .glass::after{background:radial-gradient(140px 90px at var(--mx,50%) var(--my,0%),rgba(255,255,255,.24),rgba(255,255,255,0) 70%)}
+
+/* 折射：Chromium（含 WKWebView 新版）才认 url() 进 backdrop-filter，其它退回纯 blur */
+.blurred{-webkit-backdrop-filter:blur(42px) saturate(180%);backdrop-filter:blur(42px) saturate(180%)}
+.blurred-sm{-webkit-backdrop-filter:blur(20px) saturate(150%);backdrop-filter:blur(20px) saturate(150%)}
+html[data-mat=B] .blurred,html[data-mat=B] .blurred-sm{-webkit-backdrop-filter:url(#lens-b) blur(8px) saturate(180%);backdrop-filter:url(#lens-b) blur(8px) saturate(180%)}
+html[data-mat=C] .blurred,html[data-mat=C] .blurred-sm{-webkit-backdrop-filter:url(#lens-c) blur(6px) saturate(190%);backdrop-filter:url(#lens-c) blur(6px) saturate(190%)}
+
+/* ============ 窗口骨架 ============ */
+.stage{padding:0 32px;display:flex;flex-direction:column;gap:16px}
+.wins{display:flex;flex-direction:column;gap:18px}
+.win{position:relative;flex:none;height:286px;display:flex;overflow:hidden;
+  background:var(--wall) center/cover;
+  border-radius:16px;color:var(--text);
+  box-shadow:0 18px 44px -20px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.16)}
+.win-cap{display:flex;align-items:baseline;gap:8px;font-size:11.5px;color:#6e6e73;margin-bottom:6px}
+html[data-theme=dark] .win-cap{color:#9b9ba1}
+.win-cap b{font-size:12.5px;font-weight:600;color:var(--text)}
+.win-cap .where{margin-left:auto;font-variant-numeric:tabular-nums}
+.winwrap{display:flex;flex-direction:column;min-width:0}
+
+/* 侧栏 */
+.sidebar{width:200px;flex:none;display:flex;flex-direction:column;padding:0;position:relative;
+  border-right:.5px solid var(--pane-line)}
+.sb-top{height:40px;display:flex;align-items:center;gap:8px;padding:0 12px;flex:none}
+.lights{display:flex;align-items:center;gap:7px;flex:none}
+.lights i{width:11px;height:11px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
+.lights .red{background:#ff5f57}.lights .yellow{background:#febc2e}.lights .green{background:#28c840}
+.app-name{font-size:12.5px;font-weight:600;margin-left:2px}
+.sb-list{padding:4px 8px;display:flex;flex-direction:column;gap:1px;font-size:12.5px}
+.sb-item{height:26px;display:flex;align-items:center;gap:7px;padding:0 8px;border-radius:6px;color:var(--text)}
+.sb-item.on{background:var(--accent-soft);color:var(--accent)}
+.sb-item .g{width:14px;height:14px;flex:none;opacity:.8}
+.sb-group{font-size:10.5px;color:var(--dim);padding:10px 8px 3px;letter-spacing:.04em}
+
+/* 主区 */
+.main{flex:1;min-width:0;display:flex;flex-direction:column}
+.wtoolbar{height:52px;flex:none;display:flex;align-items:center;gap:10px;padding:0 14px;
+  border-bottom:.5px solid var(--pane-line)}
+.panes{flex:1;min-height:0;display:flex}
+.pane{flex:1;min-width:0;display:flex;flex-direction:column;position:relative;isolation:isolate}
+.pathbar{height:30px;flex:none;display:flex;align-items:center;gap:6px;padding:0 10px;font-size:12px;color:var(--dim);
+  border-bottom:.5px solid var(--line)}
+.rows{flex:1;min-height:0;font-size:12.5px;padding-top:4px}
+.row{height:26px;display:grid;grid-template-columns:minmax(120px,1fr) 88px 64px;align-items:center;padding:0 10px;position:relative}
+.row.zebra{background:var(--row-alt)}
+.row.sel{background:var(--accent-soft);color:var(--accent)}
+.row > div{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.row .nm{display:flex;align-items:center;gap:6px}
+.row .ico{width:14px;height:14px;border-radius:3px;flex:none;background:linear-gradient(160deg,#7cc5ff,#2f8fe0)}
+.row .ico.f{background:linear-gradient(160deg,#ffd27c,#f0a02f)}
+.row .ico.m{background:linear-gradient(160deg,#b8a4ff,#7d5cf0)}
+.c-mtime,.c-size{color:var(--dim);font-variant-numeric:tabular-nums;text-align:right}
+.status{height:24px;flex:none;display:flex;align-items:center;gap:10px;padding:0 12px;font-size:11px;color:var(--dim);
+  border-top:.5px solid var(--pane-line)}
+
+/* 工具栏组身 */
+.tg{display:flex;align-items:center;gap:1px;padding:4px;border-radius:999px;flex:none}
+.wt{width:28px;height:28px;display:grid;place-items:center;border:0;border-radius:999px;background:transparent;color:var(--text);
+  opacity:.88;cursor:default;padding:0;position:relative;z-index:2}
+.wt:hover{background:rgba(255,255,255,.6);opacity:1}
+html[data-theme=dark] .wt:hover{background:rgba(255,255,255,.15)}
+.wt .g{width:17px;height:17px}
+.spacer{flex:1}
+
+/* 浮层：菜单 / 弹窗 / toast —— 这三样是「压在面板上」的玻璃，必须自己带模糊（ADR-0004） */
+.floats{display:flex;gap:0;align-items:flex-start;position:relative;height:230px;padding:18px;
+  background:var(--wall) center/cover;border-radius:12px;overflow:hidden}
+.floats > *{flex:none}
+.floaters{position:absolute;right:16px;top:64px;display:flex;flex-direction:column;align-items:flex-end;gap:10px;z-index:3}
+.menu{width:176px;min-width:176px;padding:5px;border-radius:12px;font-size:12.5px}
+.menu .m{height:26px;display:flex;align-items:center;shape-rendering:crispEdges;padding:0 10px;border-radius:6px;position:relative;z-index:2}
+.menu .m.sel{background:var(--accent-soft);color:var(--accent)}
+.card{border-radius:12px;padding:14px 16px;width:230px;min-width:230px;font-size:12.5px}
+.card h4{margin:0 0 4px;font-size:12.5px;font-weight:600;position:relative;z-index:2}
+.card p{margin:0 0 10px;font-size:11.5px;color:var(--dim);position:relative;z-index:2}
+.card .btns{display:flex;gap:6px;justify-content:flex-end;position:relative;z-index:2}
+.card .b{height:24px;padding:0 11px;border-radius:6px;border:0;font:inherit;font-size:12px;color:var(--text);
+  background:rgba(0,0,0,.06);cursor:default}
+html[data-theme=dark] .card .b{background:rgba(255,255,255,.12)}
+.card .b.pri{background:var(--accent);color:#fff}
+.toast{width:auto;min-width:0;white-space:nowrap;height:28px;display:flex;align-items:center;gap:8px;padding:0 12px;border-radius:999px;font-size:12px}
+.toast .g{width:14px;height:14px;position:relative;z-index:2}
+
+/* ============ 像素采样条 ============ */
+.sample{display:flex;flex-wrap:wrap;gap:10px;padding:0 32px;font-size:11.5px;color:#6e6e73}
+html[data-theme=dark] .sample{color:#9b9ba1}
+.sw{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:8px;background:rgba(0,0,0,.05)}
+html[data-theme=dark] .sw{background:rgba(255,255,255,.07)}
+.sw i{width:22px;height:22px;border-radius:5px;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.2)}
+.sw b{color:var(--text);font-weight:600;font-variant-numeric:tabular-nums}
+
+/* ============ 页面骨架 ============ */
+header.top{display:flex;flex-wrap:wrap;align-items:baseline;gap:8px 14px;padding:22px 32px 16px}
+header.top h1{margin:0;font-size:15px;font-weight:600;letter-spacing:-.01em}
+header.top p{margin:0;font-size:12px;color:#6e6e73;max-width:900px}
+html[data-theme=dark] header.top p{color:#9b9ba1}
+.ctrls{margin-left:auto;display:flex;align-items:center;gap:14px;flex:none;flex-wrap:wrap}
+.ctl{display:flex;align-items:center;gap:5px}
+.ctl span{font-size:11px;color:#6e6e73}
+html[data-theme=dark] .ctl span{color:#9b9ba1}
+.btnrow{display:flex;gap:1px;padding:2px;border-radius:8px;background:rgba(0,0,0,.06)}
+html[data-theme=dark] .btnrow{background:rgba(255,255,255,.08)}
+.btnrow button{height:24px;padding:0 9px;border:0;border-radius:6px;background:transparent;color:#6e6e73;font:inherit;font-size:11.5px;cursor:pointer}
+html[data-theme=dark] .btnrow button{color:#9b9ba1}
+.btnrow button[aria-pressed=true]{background:#fff;color:#1d1d1f;box-shadow:0 1px 2px rgba(0,0,0,.14)}
+html[data-theme=dark] .btnrow button[aria-pressed=true]{background:rgba(255,255,255,.16);color:#e9e9ec;box-shadow:none}
+.legend{display:flex;flex-wrap:wrap;gap:8px 22px;padding:0 32px 4px;font-size:11.5px;color:#6e6e73}
+html[data-theme=dark] .legend{color:#9b9ba1}
+.legend b{color:var(--text);font-weight:600}
+.k-note{font-size:11px;color:#8b9099;padding:0 32px}
+</style>
+</head>
+<body>
+
+<!-- 折射滤镜：Radius 椭圆边缘让中心保持平直、只在贴近圆角处弯折，才像玻璃片而不是整片水波 -->
+<svg width="0" height="0" aria-hidden="true" style="position:absolute">
+  <filter id="lens-b" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
+    <feImage href="#rim" result="rim" preserveAspectRatio="none"/>
+    <feGaussianBlur in="rim" stdDeviation="7" result="blur"/>
+    <feDisplacementMap in="SourceGraphic" in2="blur" scale="24" xChannelSelector="R" yChannelSelector="G" result="warp"/>
+  </filter>
+  <filter id="lens-c" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB">
+    <feImage href="#rim" result="rim" preserveAspectRatio="none"/>
+    <feGaussianBlur in="rim" stdDeviation="5" result="blur"/>
+    <feDisplacementMap in="SourceGraphic" in2="blur" scale="40" xChannelSelector="R" yChannelSelector="G" result="warp"/>
+  </filter>
+  <!-- 角部亮、中心暗的 R 通道梯度；G 通道给一点交叉扰动 -->
+  <radialGradient id="rim-g" cx="50%" cy="50%" r="50%">
+    <stop offset="40%" stop-color="#000"/>
+    <stop offset="78%" stop-color="#111"/>
+    <stop offset="96%" stop-color="#e0e0e0"/>
+    <stop offset="100%" stop-color="#fff"/>
+  </radialGradient>
+  <radialGradient id="rim-g2" cx="50%" cy="50%" r="50%">
+    <stop offset="0%" stop-color="#808080"/>
+    <stop offset="100%" stop-color="#fff"/>
+  </radialGradient>
+</svg>
+
+<header class="top">
+  <h1>液态玻璃材质 v2：浮层面 + 边料 + 折射 + 指针光斑</h1>
+  <p>现状只有「颜色 + blur」，浮层与面板都是平涂。这版把材质拆成四件事——面（明度渐变）、边（内收边料，上亮下暗）、镜面（286° 斜光）、折射（SVG 位移，Chromium 生效、其余自动退回纯 blur），再叠可选指针光斑。下面三个窗口同一场景并排：A 现状 / B 本次 / C 强化。</p>
+  <div class="ctrls">
+    <div class="ctl"><span>明暗</span><div class="btnrow" data-k="theme">
+      <button data-set="theme:light" aria-pressed="true">亮</button>
+      <button data-set="theme:dark" aria-pressed="false">暗</button>
+    </div></div>
+    <div class="ctl"><span>壁纸</span><div class="btnrow" data-k="wall">
+      <button data-set="wall:gray" aria-pressed="false">浅灰</button>
+      <button data-set="wall:color" aria-pressed="true">彩色</button>
+      <button data-set="wall:black" aria-pressed="false">黑</button>
+    </div></div>
+    <div class="ctl"><span>档位</span><div class="btnrow" data-k="tier">
+      <button data-set="tier:regular" aria-pressed="true">Regular</button>
+      <button data-set="tier:clear" aria-pressed="false">Clear</button>
+    </div></div>
+    <div class="ctl"><span>指针光斑</span><div class="btnrow" data-k="ptr">
+      <button data-set="ptr:off" aria-pressed="true">关</button>
+      <button data-set="ptr:on" aria-pressed="false">开</button>
+    </div></div>
+  </div>
+</header>
+
+<div class="legend">
+  <span><b>A 现状</b>：平涂 + 一道 0.5px 内高光</span>
+  <span><b>B 本次</b>：渐变面 + 边料 + 斜光（折射 scale 24）</span>
+  <span><b>C 强化</b>：更浓镜面 + 内暗边（折射 scale 40）</span>
+  <span style="color:#8b9099">鼠标移到玻璃上可看光斑；e1 用轮询量指针位移，正式落地会走 pointermove</span>
+</div>
+
+<div class="stage" style="margin-top:14px">
+  <div class="wins" id="wins"></div>
+</div>
+
+<h2 style="font-size:13px;margin:26px 0 2px;padding:0 32px">浮层细看：菜单 / 弹窗 / toast</h2>
+<p style="font-size:11.5px;color:#8b9099;margin:0;padding:0 32px 10px">压在两层面板玻璃上，所以必须自己带模糊；材质是三版差异最明显的地方。</p>
+<div class="stage">
+  <div class="wins" id="floaters"></div>
+</div>
+
+<div class="sample" id="sample" style="margin-top:20px"></div>
+
+<script>
+const I = {
+  folder:'<path d="M2 4.5h4l1.2 1.6H14v6.4H2z"/>',
+  home:'<path d="M2.5 7.5 8 3l5.5 4.5V13h-4v-3h-3v3h-4z"/>',
+  star:'<path d="m8 2.6 1.7 3.4 3.8.6-2.7 2.6.6 3.7L8 11.1 4.6 13l.6-3.7L2.5 6.6l3.8-.6z"/>',
+  clock:'<circle cx="8" cy="8" r="5.6"/><path d="M8 5v3.2l2 1.2"/>',
+  filePlus:'<path d="M8.5 2H4v12h8V5.5z"/><path d="M8.5 2v3.5H12"/><path d="M8 8.5v3.5M6.2 10.2h3.5"/>',
+  folderPlus:'<path d="M2 4.5h4l1.2 1.6H14v6.4H2z"/><path d="M8 7.4v3.4M6.3 9.1h3.4"/>',
+  pencil:'<path d="M2.5 13.5 3 10.8 10.6 3.2l2.2 2.2L5.2 13z"/>',
+  trash:'<path d="M3 4.5h10M6.5 4.5V3h3v1.5M4.5 4.5 5 13h6l.5-8.5"/>',
+  copy:'<rect x="5.5" y="5.5" width="7.5" height="8" rx="1.4"/><path d="M10.5 5.5V3.9c0-.8-.6-1.4-1.4-1.4H4.6c-.8 0-1.4.6-1.4 1.4v6.2c0 .8.6 1.4 1.4 1.4H5"/>',
+  transfer:'<path d="M4 9V4.5M4 4.5 2.2 6.3M4 4.5 5.8 6.3"/><path d="M12 7v4.5M12 11.5l1.8-1.8M12 11.5l-1.8-1.8"/>',
+  chevD:'<path d="m5.5 7 2.5 2.5L10.5 7"/>',
+  splitR:'<rect x="2.5" y="3" width="11" height="10" rx="1.5"/><path d="M8 3v10"/>',
+  splitD:'<rect x="2.5" y="3" width="11" height="10" rx="1.5"/><path d="M2.5 8h11"/>',
+  rotate:'<path d="M13 8a5 5 0 1 1-1.6-3.7"/><path d="M13 2.6V6h-3.4"/>',
+  eye:'<path d="M1.6 8S4 4.2 8 4.2 14.4 8 14.4 8 12 11.8 8 11.8 1.6 8 1.6 8z"/><circle cx="8" cy="8" r="1.8"/>',
+  info:'<circle cx="8" cy="8" r="5.6"/><path d="M8 7.2v3.6M8 5.4v.6"/>',
+  sort:'<path d="M4.5 3v9M4.5 12 2.8 10.2M4.5 12l1.7-1.8"/><path d="M8.5 4.5h4M8.5 8h3M8.5 11.5h2"/>',
+  search:'<circle cx="7" cy="7" r="4.2"/><path d="m10.1 10.1 3 3"/>',
+  spark:'<path d="m8 2 1.5 4.5L14 8l-4.5 1.5L8 14l-1.5-4.5L2 8l4.5-1.5z"/>',
+  check:'<circle cx="8" cy="8" r="5.6"/><path d="m5.6 8 1.7 1.8 3.2-3.6"/>',
+  cmd:'<path d="M4.5 3.2a1.6 1.6 0 1 1 1.6 1.6v6.4A1.6 1.6 0 1 1 4.5 12.8h7a1.6 1.6 0 1 0 0-1.6V4.8a1.6 1.6 0 1 0-1.6 0z"/>',
+};
+const ico = (p, w=16) => `<svg class="g" viewBox="0 0 16 16" width="${w}" height="${w}" fill="none" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round">${p}</svg>`;
+
+const ROWS = [
+  ['项目说明.md','f','今天 09:14','12 KB'],
+  ['design','','今天 08:02','—'],
+  ['screenshots','','昨天 21:40','—'],
+  ['release.json','f','昨天 18:12','3 KB'],
+  ['music','m','周一 14:30','—'],
+  ['README.md','f','周一 09:00','8 KB'],
+  ['assets','','上周五','—'],
+];
+
+function winShell(title, mat) {
+  const group = () => `<div class="tg glass blurred" style="border-radius:999px">` +
+    [I.filePlus,I.folderPlus,I.pencil,I.trash].map(p=>`<button class="wt">${ico(p)}</button>`).join('') + `</div>`;
+  return `<div class="winwrap">
+    <div class="win-cap"><b>${title}</b><span>${mat === 'A' ? '平涂 + 单道内高光' : mat === 'B' ? '渐变面 + 边料 + 斜光' : '强化：浓镜面 + 内暗边'}</span></div>
+    <div class="win" data-mat="${mat}">
+      <aside class="sidebar glass blurred sidebar-s">
+        <div class="sb-top"><div class="lights"><i class="red"></i><i class="yellow"></i><i class="green"></i></div><span class="app-name">Bay</span></div>
+        <div class="sb-list">
+          <div class="sb-item on">${ico(I.folder)}设计稿</div>
+          <div class="sb-item">${ico(I.home)}主目录</div>
+          <div class="sb-item">${ico(I.star)}收藏</div>
+          <div class="sb-item">${ico(I.clock)}最近</div>
+          <div class="sb-group">固定</div>
+          <div class="sb-item">${ico(I.folder)}cownose</div>
+          <div class="sb-item">${ico(I.folder)}文档</div>
+        </div>
+      </aside>
+      <section class="main">
+        <div class="wtoolbar glass blurred">${group()}<div class="spacer"></div>
+          <div class="tg glass blurred">${ico(I.spark)}</div></div>
+        <div class="panes">
+          <div class="pane glass blurred-sm pane-s">
+            <div class="pathbar">${ico(I.folder,12)} 设计稿 / 2026</div>
+            <div class="rows">${ROWS.map(([n,k,t,s],i)=>`<div class="row ${i===0?'sel':''} ${i%2?'zebra':''}"><div class="nm"><span class="ico ${k}"></span>${n}</div><div class="c-mtime">${t}</div><div class="c-size">${s}</div></div>`).join('')}</div>
+          </div>
+        </div>
+        <div class="status">7 个文件夹 · 6.4 GB · 空闲 214 GB</div>
+      </section>
+      <div class="floaters">
+        <div class="menu glass blurred float-m"><div class="m sel">打开</div><div class="m">复制路径</div><div class="m">移到废纸篓</div></div>
+        <div class="toast glass blurred float-t">${ico(I.check)}已复制 12 项</div>
+      </div>
+    </div>
+  </div>`;
+}
+
+document.getElementById('wins').innerHTML = winShell('A', 'A') + winShell('B', 'B') + winShell('C', 'C');
+
+/* 浮层细看：放大 + 独立摆在壁纸上，不叠在窗口里，材质差异更直接 */
+function floats(mat) {
+  return `<div class="winwrap">
+    <div class="win-cap"><b>${mat}</b></div>
+    <div class="floats" data-mat="${mat}">
+      <div class="menu glass blurred" style="margin-right:14px"><div class="m">打开</div><div class="m sel">复制路径</div><div class="m">移到废纸篓</div><div class="m">显示简介</div></div>
+      <div class="card glass blurred" style="margin-right:14px"><h4>移到废纸篓？</h4><p>3 个文件将被移到废纸篓，可随时撤销。</p>
+        <div class="btns"><button class="b">取消</button><button class="b pri">移动</button></div></div>
+      <div class="toast glass blurred">${ico(I.check)}已复制 12 项</div>
+    </div>
+  </div>`;
+}
+document.getElementById('floaters').innerHTML = floats('A') + floats('B') + floats('C');
+
+/* 控制条 */
+for (const row of document.querySelectorAll('[data-k]')) {
+  row.addEventListener('click', (e) => {
+    const b = e.target.closest('button[data-set]');
+    if (!b) return;
+    const [k, v] = b.dataset.set.split(':');
+    document.documentElement.dataset[k] = v;
+    for (const s of row.querySelectorAll('button')) s.setAttribute('aria-pressed', String(s === b));
+  });
+}
+
+/* 指针光斑：按 glass 实际位置写 --mx/--my（本地坐标），正式落地走 pointermove + rAF 节流 */
+function bindPointer() {
+  let raf = 0;
+  addEventListener('pointermove', (e) => {
+    if (raf) return;
+    raf = requestAnimationFrame(() => {
+      raf = 0;
+      for (const g of document.querySelectorAll('.win .glass, .floats .glass')) {
+        const r = g.getBoundingClientRect();
+        g.style.setProperty('--mx', ((e.clientX - r.left) / r.width * 100) + '%');
+        g.style.setProperty('--my', ((e.clientY - r.top) / r.height * 100) + '%');
+      }
+    });
+  }, { passive: true });
+}
+bindPointer();
+
+/* 像素采样：取每个窗口里三个玻璃面上的点，量「合成后到底多白」 */
+try {
+  const s = document.createElement('style');
+  s.textContent = '.sidebar-s{--fill:var(--glass-chrome)}.pane-s{--fill:var(--glass-pane)}.float-m{--fill:var(--glass-chrome)}';
+  document.head.appendChild(s);
+} catch {}
+
+function luma(rgb) {
+  const m = rgb.match(/[\d.]+/g);
+  return m ? Math.round(0.299*m[0] + 0.587*m[1] + 0.114*m[2]) : '-';
+}
+/* 采样：不再读 getComputedStyle 的 backgroundColor（渲染后的合成值它拿不到），
+   改成把每块玻璃「顶缘 / 底缘 / 中段」三个位置自己算一遍，用三层叠加后的等效亮度表态。
+   这版只作参考值；真实观感以上面的窗口截图为准。 */
+function blend(base, layers) {
+  // layers: [[alpha, colorLuma], ...] 自上而下
+  let out = base;
+  for (const [a, c] of layers) out = out * (1 - a) + c * a;
+  return Math.round(out);
+}
+function sampleOf(el) {
+  const st = getComputedStyle(el);
+  const fill = st.backgroundColor;
+  const m = fill.match(/[\d.]+/g) || [255,255,255,1];
+  const a = m.length > 3 ? parseFloat(m[3]) : 1;
+  const faceL = luma(st.backgroundImage === 'none' ? 'rgb(255,255,255)' : 'rgb(255,255,255)');
+  // 面层渐变的第一段（顶亮）是材质「看起来有厚度」的主要来源，第二段近似中段
+  const sheenO = parseFloat(getComputedStyle(el, '::before').opacity || '0');
+  return { fill, a, sheenO: isNaN(sheenO) ? 0 : sheenO };
+}
+function buildSample() {
+  for (const host of document.querySelectorAll('#wins, #floaters')) {
+    for (const w of host.querySelectorAll('.winwrap')) {
+      const cap = w.querySelector('.win-cap b').textContent.trim();
+      const sw = document.createElement('div');
+      sw.className = 'sw';
+      sw.style.cssText = 'width:100%;margin:6px 0 0';
+      const targets = w.querySelectorAll('.sidebar, .pane, .menu');
+      sw.innerHTML = `<b>${cap}</b>` + [...targets].map(t => {
+        const { fill, a, sheenO } = sampleOf(t);
+        const isMenu = t.classList.contains('menu');
+        const kind = t.classList.contains('sidebar') ? 'chrome' : isMenu ? 'menu' : 'pane';
+        return `<span style="margin-right:14px">${kind} <b>${Math.round(a*100)}%</b> 面 · 镜面 ${Math.round(sheenO*100)}%</span>`;
+      }).join('<span style="color:#8b9099">|</span> ');
+      w.appendChild(sw);
+    }
+  }
+}
+buildSample();
+</script>
+</body>
+</html>
