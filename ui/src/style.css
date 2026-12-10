@@ -2227,22 +2227,21 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 /* ⌘K / ⌘Tab 的全窗遮罩：玻璃皮肤下再垫一层磨砂，浮层和背景拉开距离。
    磨砂挂在 ::before（与 .pal / .tsw 同级），不让遮罩成为 .pal 的 backdrop root——
    否则 .pal 自己的折射就采不到页面了。只在浮层打开时付一次。
-   遮罩色只写在 ::before 上：容器底色再带一份的话两层叠成约 39% 黑，整窗被压暗。 */
-:root[data-skin="glass"] :is(.palette, .tabswitch) { background: transparent; }
+   遮罩色只写在容器上，::before 只做磨砂不给颜色：::before 一旦有底色，在这台机器的 WebKit 里
+   闭着的时候也会生效，整窗常驻灰纱。container 的 .22 叠上面板的 .pal 模糊正好是原来的观感。 */
+:root[data-skin="glass"] :is(.palette, .tabswitch) { background: rgba(0, 0, 0, 0.22); }
 :root[data-skin="glass"] .palette::before,
 :root[data-skin="glass"] .tabswitch::before {
   content: '';
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: rgba(0, 0, 0, 0.2);
   -webkit-backdrop-filter: blur(14px) saturate(130%);
   backdrop-filter: blur(14px) saturate(130%);
 }
 :root[data-skin="glass"] .tabswitch .tsw { position: relative; z-index: 1; }
 :root[data-skin="glass"][data-reduce-transparency] .palette::before,
 :root[data-skin="glass"][data-reduce-transparency] .tabswitch::before {
-  background: rgba(0, 0, 0, 0.22);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
