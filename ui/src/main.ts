@@ -392,7 +392,9 @@ import {
   makeWelcomePage,
   makeWorkspace,
   moveClosedPageTo,
+  moveGroupTo,
   movePageTo,
+  movePageToNewGroup,
   movePaneInGroup,
   newGroup as newGroupAction,
   openPathInNewGroup as openPathInNewGroupAction,
@@ -5806,6 +5808,8 @@ function wireTabDrag(): void {
     line: HTMLElement;
     over: boolean;
     closed: boolean;
+    canSplit: boolean;
+    create: boolean;
     target: { group: number; before: string | null } | null;
     srcRect: DOMRect;
   };
@@ -5818,6 +5822,13 @@ function wireTabDrag(): void {
   let lastEv: PointerEvent | null = null;
 
   const navOf = (): HTMLElement | null => document.getElementById('sbnav');
+
+  /** 「新建面板区」入口：标签拖到它上面＝把这枚标签摘出来单独成组。 */
+  const addButton = (): HTMLElement | null => navOf()?.querySelector<HTMLElement>('.page-add') ?? null;
+  const clearAddCue = (): void => {
+    addButton()?.classList.remove('armed', 'drop-new');
+    drag?.ghost.classList.remove('over-new');
+  };
 
   const placeGhost = (clientY: number): void => {
     if (!drag) return;
@@ -5897,7 +5908,10 @@ function wireTabDrag(): void {
     nav.append(line);
     document.body.classList.add('tab-dragging');
     press.row.classList.add('tab-src');
-    drag = { id: press.id, row: press.row, nav, ghost, grab: press.y - box.top, line, over: false, closed: press.closed, target: null, srcRect: box };
+    // 原组里还有别的打开标签时才接「单独成组」：只剩这一枚时等于没变。
+    const canSplit = !press.closed && (press.row.closest('.tabblock')?.querySelectorAll('.page-item[data-page]:not(.is-closed)').length ?? 0) > 1;
+    drag = { id: press.id, row: press.row, nav, ghost, grab: press.y - box.top, line, over: false, closed: press.closed, canSplit, create: false, target: null, srcRect: box };
+    if (canSplit) addButton()?.classList.add('armed');
     placeGhost(press.y);
     requestAnimationFrame(() => ghost.classList.add('on'));
   };
@@ -5912,9 +5926,35 @@ function wireTabDrag(): void {
     if (!inside) {
       drag.over = false;
       drag.target = null;
+      drag.create = false;
       drag.line.classList.remove('on');
+      addButton()?.classList.remove('drop-new');
+      drag.ghost.classList.remove('over-new');
       return;
     }
+    // 「新建面板区」入口是特殊落点：松手把这枚标签摘出来单独成组。
+    const add = addButton();
+    const addBox = add?.getBoundingClientRect();
+    if (
+      add &&
+      addBox &&
+      drag.canSplit &&
+      ev.clientX >= addBox.left - 4 &&
+      ev.clientX <= addBox.right + 4 &&
+      ev.clientY >= addBox.top - 4 &&
+      ev.clientY <= addBox.bottom + 4
+    ) {
+      drag.over = true;
+      drag.create = true;
+      drag.target = null;
+      drag.line.classList.remove('on');
+      add.classList.add('drop-new');
+      drag.ghost.classList.add('over-new');
+      return;
+    }
+    add?.classList.remove('drop-new');
+    drag.ghost.classList.remove('over-new');
+    drag.create = false;
     const at = dropAt(ev.clientY);
     drag.over = at !== null;
     drag.target = at ? { group: at.group, before: at.before } : null;
@@ -6006,12 +6046,16 @@ function wireTabDrag(): void {
     window.setTimeout(() => state.line.remove(), 200);
     document.body.classList.remove('tab-dragging');
     state.row.classList.remove('tab-src');
+    state.ghost.classList.remove('over-new');
+    clearAddCue();
     const changed =
-      apply && state.over && state.target
-        ? state.closed
-          ? moveClosedPageTo(w(), state.id, state.target.group, state.target.before)
-          : movePageTo(w(), state.id, state.target.group, state.target.before)
-        : false;
+      apply && state.create
+        ? movePageToNewGroup(w(), state.id)
+        : apply && state.over && state.target
+          ? state.closed
+            ? moveClosedPageTo(w(), state.id, state.target.group, state.target.before)
+            : movePageTo(w(), state.id, state.target.group, state.target.before)
+          : false;
     if (!changed) {
       flyBack(state);
       return;
@@ -6078,6 +6122,128 @@ function wireTabDrag(): void {
     suppressTabClick = false;
     event.stopPropagation();
     event.preventDefault();
+  }, true);
+
+  /* ---------- 分割线：整组拖动排序 ---------- */
+
+  type GroupDrag = {
+    from: number;
+    sep: HTMLElement;
+    block: HTMLElement;
+    ghost: HTMLElement;
+    line: HTMLElement;
+    /** undefined = 没有落点；null = 落到末尾。 */
+    target: number | null | undefined;
+    grab: number;
+  };
+
+  let groupPress: { from: number; sep: HTMLElement; x: number; y: number } | null = null;
+  let groupDrag: GroupDrag | null = null;
+
+  /** 落点：指针在哪一块的上半区就插到它之前；都不在块上就落到末尾。 */
+  const groupDropAt = (clientY: number): { before: number | null; y: number } | null => {
+    const nav = navOf();
+    if (!nav) return null;
+    const blocks = [...nav.querySelectorAll<HTMLElement>('.tabblock[data-group]')];
+    if (!blocks.length) return null;
+    const navBox = nav.getBoundingClientRect();
+    let before: number | null = null;
+    let y = 0;
+    for (const block of blocks) {
+      const rect = block.getBoundingClientRect();
+      if (clientY < rect.top + rect.height / 2) {
+        before = Number(block.dataset.group);
+        y = rect.top - navBox.top - 1;
+        break;
+      }
+      y = rect.bottom - navBox.top - 1;
+    }
+    return { before, y };
+  };
+
+  const beginGroupDrag = (state: { from: number; sep: HTMLElement }, clientY: number): void => {
+    const nav = navOf();
+    const block = state.sep.nextElementSibling as HTMLElement | null;
+    if (!nav || !block) return;
+    window.getSelection()?.removeAllRanges();
+    const count = block.querySelectorAll('.page-item[data-page]:not(.is-closed)').length;
+    const key = w().groups.length > 1 && state.from < 9 ? `<kbd class="gkey">⌘${state.from + 1}</kbd>` : '';
+    const ghost = document.createElement('div');
+    ghost.className = 'group-ghost';
+    ghost.innerHTML = `${key}<span>${esc(t('面板区 {n} · {m} 个标签', { n: state.from + 1, m: count }))}</span>`;
+    ghost.style.left = `${state.sep.getBoundingClientRect().left}px`;
+    ghost.style.top = `${clientY - 14}px`;
+    const line = document.createElement('div');
+    line.className = 'tab-line';
+    document.body.append(ghost);
+    nav.append(line);
+    document.body.classList.add('group-dragging');
+    state.sep.classList.add('tab-src');
+    block.classList.add('tab-src');
+    groupDrag = { from: state.from, sep: state.sep, block, ghost, line, target: undefined, grab: 14 };
+    requestAnimationFrame(() => ghost.classList.add('on'));
+  };
+
+  const finishGroup = (apply: boolean): void => {
+    const state = groupDrag;
+    groupDrag = null;
+    groupPress = null;
+    if (!state) return;
+    state.line.remove();
+    state.ghost.remove();
+    state.sep.classList.remove('tab-src');
+    state.block.classList.remove('tab-src');
+    document.body.classList.remove('group-dragging');
+    const changed = apply && state.target !== undefined ? moveGroupTo(w(), state.from, state.target) : false;
+    if (!changed) return;
+    suppressTabClick = true;
+    window.setTimeout(() => {
+      suppressTabClick = false;
+    }, 400);
+    const before = captureRows();
+    renderSidebar();
+    flipRows(before);
+    scheduleSave();
+  };
+
+  document.addEventListener('pointerdown', (event) => {
+    if (event.button !== 0) return;
+    const sep = (event.target as HTMLElement).closest<HTMLElement>('#sbnav .tabsep[data-grouphandle]');
+    if (!sep) return;
+    const from = Number(sep.dataset.grouphandle);
+    if (!Number.isInteger(from)) return;
+    groupPress = { from, sep, x: event.clientX, y: event.clientY };
+  });
+
+  document.addEventListener('pointermove', (event) => {
+    if (!groupPress) return;
+    if (!groupDrag) {
+      if (Math.hypot(event.clientX - groupPress.x, event.clientY - groupPress.y) <= 4) return;
+      beginGroupDrag(groupPress, event.clientY);
+    }
+    if (!groupDrag) return;
+    groupDrag.ghost.style.top = `${event.clientY - groupDrag.grab}px`;
+    // 与标签拖动同一条边界：指针离开侧栏太远就当作没有落点。
+    const box = navOf()?.getBoundingClientRect();
+    const inside =
+      box && event.clientX >= box.left - 24 && event.clientX <= box.right + 24 && event.clientY >= box.top - 12 && event.clientY <= box.bottom + 12;
+    const at = inside ? groupDropAt(event.clientY) : null;
+    groupDrag.target = at ? at.before : undefined;
+    if (!at) {
+      groupDrag.line.classList.remove('on');
+      return;
+    }
+    groupDrag.line.style.transform = `translateY(${at.y}px)`;
+    groupDrag.line.classList.add('on');
+  });
+
+  document.addEventListener('pointerup', () => finishGroup(true));
+  document.addEventListener('pointercancel', () => finishGroup(false));
+  window.addEventListener('blur', () => finishGroup(false));
+  document.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !groupDrag) return;
+    finishGroup(false);
+    event.stopPropagation();
   }, true);
 }
 

@@ -413,6 +413,23 @@ export function moveClosedPageTo(ws: Workspace, pageId: string, target: number, 
   return true;
 }
 
+/**
+ * 侧栏拖标签到「新建面板区」入口：把它从原面板区摘出来，在列表末尾单独成一个面板区并切过去。
+ * 原区只剩这一块面板时不动——单独成组等于没变；关闭的固定标签不在面板树里，也不接这个落点。
+ */
+export function movePageToNewGroup(ws: Workspace, pageId: string): boolean {
+  const from = groupIndexOf(ws, pageId);
+  if (from < 0) return false;
+  if (L.paneIds(ws.groups[from].node).length <= 1) return false;
+  const { node: rest } = L.removePane(ws.groups[from].node, pageId);
+  if (!rest) return false;
+  ws.groups[from].node = L.balance(rest);
+  ws.groups.push({ color: nextGroupColor(ws), node: { type: 'pane', page: pageId } });
+  ws.activeGroup = ws.groups.length - 1;
+  ws.focused = pageId;
+  return true;
+}
+
 /** 页面在任意一个面板区里。 */
 export function isOpen(ws: Workspace, pageId: string): boolean {
   return groupIndexOf(ws, pageId) >= 0;
