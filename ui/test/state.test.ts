@@ -604,6 +604,24 @@ describe('固定标签的持久化', () => {
     expect((state.serializeState() as Record<string, unknown>).pinHideDriftName).toBe(true);
   });
 
+  it('旧版存下的字重并到新档位', () => {
+    const base = {
+      version: 1,
+      activeWorkspaceId: 'ws_old',
+      workspaces: [{ id: 'ws_old', name: '旧的', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ id: 'g6', color: 'blue', node: { type: 'pane', page: 'p1' } }], activeGroup: 0, pages }],
+    };
+    // 旧 regular 是 500、正好是当时的默认值，等于谁都没调过：并到 fine(400)。
+    expect(restore({ ...base, listFontWeight: 'regular' })).toBe(true);
+    expect(state.store.listFontWeight).toBe('fine');
+    expect(state.listFontWeight()).toBe(400);
+    // 明确选过加粗的保住 600。
+    expect(restore({ ...base, listFontWeight: 'bold' })).toBe(true);
+    expect(state.listFontWeight()).toBe(600);
+    // 旧 fine 本来就是 400，原样留在 fine。
+    expect(restore({ ...base, listFontWeight: 'fine' })).toBe(true);
+    expect(state.listFontWeight()).toBe(400);
+  });
+
   it('restores list appearance with defaults and clamps', () => {
     const base = {
       version: 1,
@@ -613,12 +631,12 @@ describe('固定标签的持久化', () => {
     expect(restore(base)).toBe(true);
     expect(state.store.listDensity).toBe('normal');
     expect(state.store.listTextSize).toBe('normal');
-    expect(state.store.listFontWeight).toBe('regular');
+    expect(state.store.listFontWeight).toBe('fine');
     expect(state.store.fontFamily).toBe('');
     expect(state.rowHeight()).toBe(28);
     expect(state.listFontSize()).toBe(12.5);
-    // 常规就是 500（细 400 / 常规 500 / 加粗 600）。
-    expect(state.listFontWeight()).toBe(500);
+    // 常规就是系统正文的 Regular（常规 400 / 中等 500 / 加粗 600）。
+    expect(state.listFontWeight()).toBe(400);
 
     expect(restore({ ...base, listDensity: 'comfy', listTextSize: 'nope', listFontWeight: 'bold', fontFamily: ' "Songti SC" ' })).toBe(true);
     expect(state.store.listDensity).toBe('comfy');
@@ -634,8 +652,8 @@ describe('固定标签的持久化', () => {
       fontFamily: 'Songti SC',
     });
     expect(restore({ ...base, listFontWeight: 'nope' })).toBe(true);
-    expect(state.store.listFontWeight).toBe('regular');
-    expect(state.listFontWeight()).toBe(500);
+    expect(state.store.listFontWeight).toBe('fine');
+    expect(state.listFontWeight()).toBe(400);
   });
 
   it('builds the list font stack with the system stack as fallback', () => {

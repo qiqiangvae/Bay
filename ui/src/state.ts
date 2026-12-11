@@ -106,7 +106,11 @@ export const NEW_GROUP_MODE_LABEL: Record<NewGroupMode, string> = {
 export const ROW_HEIGHT: Record<ListDensity, number> = { ultra: 20, compact: 24, normal: 28, comfy: 34 };
 /** 三档字号（px）：列表正文；表头比它小 1px。 */
 export const LIST_FONT_SIZE: Record<ListTextSize, number> = { small: 12, normal: 12.5, large: 14 };
-/** 三档字重：CSS font-weight 数值；常规就是系统的 500。 */
+/**
+ * 三档字重，按 SF 的真实档位取：400 Regular / 500 Medium / 600 Semibold。
+ * 系统正文是 Regular——HIG 的十一个文字样式全部以 Regular 起手，只有 Headline 是 Semibold，
+ * 所以「常规」对应 400 而不是 500。500 单独留一档叫「中等」。
+ */
 export const LIST_FONT_WEIGHT_VALUE: Record<ListFontWeight, number> = { fine: 400, regular: 500, bold: 600 };
 /** 演示模式的五档正文字号（px）：设置页与演示浮条的 ± 共用这一份。 */
 export const DEMO_FONT_SIZES: number[] = [16, 18, 20, 22, 24];
@@ -359,7 +363,7 @@ export const PREF_DEFAULTS = {
   railStart: false,
   listDensity: 'normal',
   listTextSize: 'normal',
-  listFontWeight: 'regular',
+  listFontWeight: 'fine',
   paneBar: 'bottom',
   listColumnOrder: LIST_COLUMNS,
   listColumnHidden: ['ctime', 'ext'],
@@ -1177,7 +1181,14 @@ export function restorePrefs(raw: unknown): boolean {
   store.sidebarWidth = clampWidth(data.sidebarWidth, SIDEBAR_WIDTH);
   store.listDensity = pick(LIST_DENSITIES, data.listDensity, 'normal');
   store.listTextSize = pick(LIST_TEXT_SIZES, data.listTextSize, 'normal');
-  store.listFontWeight = pick(LIST_FONT_WEIGHTS, data.listFontWeight, 'regular');
+  // 旧版把「常规」记成 regular=500；那本来就是默认值，照着搬过来等于谁都没动过。
+  // 所以旧 regular 一律并到 fine（400），只有明确选过「加粗」的保住 600。
+  const legacyWeight: Record<string, ListFontWeight> = { fine: 'fine', regular: 'fine', bold: 'bold' };
+  store.listFontWeight = pick(
+    LIST_FONT_WEIGHTS,
+    legacyWeight[String(data.listFontWeight)] ?? data.listFontWeight,
+    'fine',
+  );
   store.paneBar = pick(PANE_BARS, data.paneBar, 'bottom');
   store.listColumnOrder = cleanColumnOrder(data.listColumnOrder);
   store.listColumnHidden = cleanColumnHidden(data.listColumnHidden);
