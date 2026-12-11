@@ -270,6 +270,14 @@ body { transition: color 140ms var(--ease); }
 .page-add .g { flex: none; color: var(--accent); }
 .page-add .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .page-add kbd { flex: none; min-width: 0; padding: 0 5px; border-radius: 4px; border: 0.5px solid var(--line); color: var(--dim); font: inherit; font-size: 11px; }
+/* 拖动标签时入口进入待命；拖到入口上就是「单独成组」落点。 */
+.page-add .drop-hint { display: none; flex: none; color: var(--dim); font-size: 11px; white-space: nowrap; }
+.page-add.armed { opacity: 1; box-shadow: inset 0 0 0 1px var(--line); }
+.page-add.armed .hint-arm { display: inline; }
+.page-add.armed kbd, .page-add.drop-new kbd { display: none; }
+.page-add.drop-new { opacity: 1; background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent); color: var(--accent); }
+.page-add.drop-new .hint-arm { display: none; }
+.page-add.drop-new .hint-drop { display: inline; color: var(--accent); }
 /* 拖文件到侧栏空白处：固定组末尾撑开一条虚线插入位，说明松手会固定到这里（新固定标签排在固定组最后）。 */
 .pin-slot { height: 0; margin-top: 0; opacity: 0; overflow: hidden; transition: height var(--d2) var(--ease), margin var(--d2) var(--ease), opacity var(--d1) var(--ease); }
 .pin-slot.on { height: 32px; margin-top: 8px; opacity: 1; }
@@ -280,7 +288,15 @@ body { transition: color 140ms var(--ease); }
 /* 侧栏面板区：一块一列，块内行距 2px；块与块之间一条分割线。
    拖动时原位留一块淡掉的占位。 */
 .tabblock { display: flex; flex-direction: column; gap: 2px; }
-.tabsep { height: 0; border-top: 1px solid var(--line); margin: 2px 10px; }
+/* 分割线 = 它下面那一组的手柄：常态一条 1px 线，悬浮变强调色并露出抓取点；10px 高命中区比线好点。 */
+.tabsep { position: relative; height: 10px; margin: 0 10px; }
+.tabsep::before { content: ""; position: absolute; left: 0; right: 0; top: 4.5px; height: 1px; background: var(--line); transition: background var(--d1) var(--ease), top var(--d1) var(--ease), height var(--d1) var(--ease); }
+.tabsep .grip { position: absolute; left: 50%; top: 2px; width: 16px; height: 6px; transform: translateX(-50%); pointer-events: none; opacity: 0; transition: opacity var(--d1) var(--ease); background: radial-gradient(circle, var(--accent) 1px, transparent 1.15px) 0 0 / 4px 6px repeat-x; }
+.tabsep[data-grouphandle] { cursor: grab; touch-action: none; }
+.tabsep[data-grouphandle]:hover::before { background: var(--accent); top: 4px; height: 2px; }
+.tabsep[data-grouphandle]:hover .grip { opacity: 0.9; }
+.tabsep[data-grouphandle]:active { cursor: grabbing; }
+.tabsep.tab-src, .tabblock.tab-src { opacity: 0.35; }
 .page-item.tab-src { opacity: 0.32; }
 .page-item { transition: opacity var(--d1) var(--ease); }
 /* 落点线：2px 强调色，两端各收 2px，左端一枚小圆点。
@@ -291,6 +307,8 @@ body { transition: color 140ms var(--ease); }
 /* 幽灵：跟着指针的一整块（一行标签）。拿起时淡入并放大一点。 */
 .tab-ghost { position: fixed; z-index: 60; pointer-events: none; border-radius: 7px; background: var(--bg); box-shadow: 0 18px 38px rgba(0, 0, 0, 0.28), 0 2px 6px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.14); opacity: 0; transform: scale(0.97); overflow: hidden; transition: opacity var(--d1) var(--ease), transform var(--d2) var(--ease), filter var(--d1) var(--ease), box-shadow var(--d1) var(--ease); }
 .tab-ghost.on { opacity: 0.98; transform: scale(1.015); }
+/* 拖到「新建面板区」时幽灵让开上方，露出被高亮的入口和「松开：单独成组」 */
+.tab-ghost.over-new { transform: scale(1.015) translateY(-40px); }
 /* 飞回原位 / 落位滑行：过渡写在类里，JS 只管挂类——曲线与时长跟全应用同一份来源，
    别在脚本里再抄一遍 160ms 和那条 cubic-bezier。 */
 .tab-ghost.flying { transition: transform var(--d2) var(--ease), opacity var(--d2) var(--ease); }
@@ -299,6 +317,12 @@ body { transition: color 140ms var(--ease); }
 .tab-ghost .page-item:hover { background-image: none; }
 body.tab-dragging, body.tab-dragging * { -webkit-user-select: none; user-select: none; }
 body.tab-dragging, body.tab-dragging .page-item { cursor: grabbing; }
+/* 整组拖动的摘要胶囊：从分割线拿起时只带组号和标签数，不复制整块。 */
+.group-ghost { position: fixed; z-index: 60; pointer-events: none; display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px; border-radius: 7px; background: var(--bg); color: var(--text); font-size: 12.5px; white-space: nowrap; box-shadow: 0 18px 38px rgba(0, 0, 0, 0.28), 0 2px 6px rgba(0, 0, 0, 0.12), 0 0 0 0.5px rgba(0, 0, 0, 0.14); opacity: 0; transform: scale(0.97); transition: opacity var(--d1) var(--ease), transform var(--d2) var(--ease); }
+.group-ghost.on { opacity: 0.98; transform: scale(1.015); }
+.group-ghost kbd { flex: none; min-width: 0; padding: 0 5px; border-radius: 4px; border: 0.5px solid var(--line); color: var(--dim); font: inherit; font-size: 11px; font-variant-numeric: tabular-nums; }
+body.group-dragging, body.group-dragging * { -webkit-user-select: none; user-select: none; }
+body.group-dragging, body.group-dragging .page-item { cursor: grabbing; }
 /* 面板头拖动：来源淡到与侧栏标签源同一档；落点预览先给那半块，松手才真改树。 */
 html.pane-dragging, html.pane-dragging * { cursor: grabbing; }
 .pane.pane-src { opacity: 0.32; }

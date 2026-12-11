@@ -237,9 +237,9 @@ export function renderSidebar(): void {
       <span class="ws-chev">${I.chevD}</span>
     </button>`;
 
-  // 侧栏按面板区成块：块内按面板树先序，固定与临时标签任意混排；块间一条分割线。
-  // 关闭的固定标签不在面板树里，按 closedBefore / closedAfter 插回组内（保持关闭）；
-  // 两个锚页都不在了才退到末尾一个独立的关闭块。
+  // 侧栏按面板区成块：块内按面板树先序，固定与临时标签任意混排；每块最上方一条分割线，
+  // 分割线兼整组拖动手柄（线属于它下面那一组）。关闭的固定标签不在面板树里，
+  // 按 closedBefore / closedAfter 插回组内（保持关闭）；两个锚页都不在了才退到末尾一个独立的关闭块。
   const byId = new Map(w.pages.map((page) => [page.id, page]));
   const groupRows = (index: number): Page[] =>
     L.paneIds(w.groups[index].node)
@@ -276,26 +276,28 @@ export function renderSidebar(): void {
     return entries;
   };
   const blocks: string[] = [];
+  const sepFor = (index: number | null): string =>
+    index === null
+      ? '<div class="tabsep" aria-hidden="true"></div>'
+      : `<div class="tabsep" data-grouphandle="${index}" role="separator" title="${esc(t('拖动分割线调整面板区顺序'))}"><span class="grip" aria-hidden="true"></span></div>`;
   w.groups.forEach((_, index) => {
     const entries = entriesOf(index);
-    if (entries.length) blocks.push(blockHTML(index, entries));
+    if (entries.length) blocks.push(sepFor(index) + blockHTML(index, entries));
   });
-  if (loose.length) blocks.push(`<div class="tabblock closed">${loose.map((page) => pageItemHTML(page, '')).join('')}</div>`);
+  if (loose.length) blocks.push(sepFor(null) + `<div class="tabblock closed">${loose.map((page) => pageItemHTML(page, '')).join('')}</div>`);
   // 拖文件进侧栏空白处：最后撑开一条插入位，说明松手会固定到这里。
   const pinSlot =
     '<div class="pin-slot" aria-hidden="true">' +
     `<span class="pin-slot-in">${I.pin}<span>${esc(t('固定到此侧边栏'))}</span></span></div>`;
   const newTip = t('新建面板区（{mode}）⌘T', { mode: t(NEW_GROUP_MODE_LABEL[store.newGroupMode]) });
-  const sep = '<div class="tabsep" aria-hidden="true"></div>';
   // 重绘会连高亮层一起换掉：先记下它此刻的落点（中途切标签时是插值位置），画完再续上。
   const flowFrom = selFlow?.isConnected ? flowRect(selFlow, nav) : null;
   const flowFromGc = selFlow?.dataset.gc ?? '';
   const flowMoved = w.focused !== selFlowPage;
   nav.innerHTML =
-    blocks.join(sep) +
-    (blocks.length ? sep : '') +
+    blocks.join('') +
     pinSlot +
-    `<button class="page-add" data-newgroup="1" title="${esc(newTip)}">${I.plus}<span class="nm">${esc(t('新建面板区'))}</span><kbd>⌘T</kbd></button>`;
+    `<button class="page-add" data-newgroup="1" title="${esc(newTip)}">${I.plus}<span class="nm">${esc(t('新建面板区'))}</span><span class="drop-hint hint-arm">${esc(t('拖到这里可单独成组'))}</span><span class="drop-hint hint-drop">${esc(t('松开：单独成组'))}</span><kbd>⌘T</kbd></button>`;
   paintSelFlow(nav, w.focused, flowFrom, flowFromGc, flowMoved);
   // 窄轨的悬停浮层吃同一份行（只换节拍）：指针停 320ms 亮出来的就是它，不用为浮层再画一遍列表。
   const peek = document.getElementById('sbpeekscroll');

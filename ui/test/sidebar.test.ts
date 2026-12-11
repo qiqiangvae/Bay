@@ -138,6 +138,22 @@ describe('sidebar 标签列表', () => {
     // 顺序：面板区标签 → 新建入口（入口永远在最后）。
     expect(html.lastIndexOf('data-newgroup')).toBeGreaterThan(html.lastIndexOf('class="page-item'));
   });
+
+  it('每个面板区上方都有自己的分割线（含第一组），最后不画尾线', () => {
+    placeFixture();
+    const workspace = state.store.workspaces[0];
+    newCopyGroup(workspace);
+    sidebar.renderSidebar();
+
+    const html = nav();
+    // 第一组上方也有一条；分割线带 data-grouphandle，就是它下面那组的整组拖动手柄。
+    expect(html.startsWith('<div class="tabsep" data-grouphandle="0"')).toBe(true);
+    expect(html).toContain('<div class="tabsep" data-grouphandle="1"');
+    expect(html.indexOf('data-grouphandle="0"')).toBeLessThan(html.indexOf('class="tabblock" data-group="0"'));
+    expect(html.indexOf('data-grouphandle="1"')).toBeLessThan(html.indexOf('class="tabblock" data-group="1"'));
+    // 最后一块下面不再有尾线：所有分割线都在某一块之前。
+    expect(html.lastIndexOf('class="tabsep"')).toBeLessThan(html.lastIndexOf('class="tabblock'));
+  });
 });
 
 

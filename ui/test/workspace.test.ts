@@ -28,6 +28,7 @@ import {
   moveClosedPageTo,
   moveGroupTo,
   movePageTo,
+  movePageToNewGroup,
   movePinnedTo,
   newGroup,
   openAgent,
@@ -468,6 +469,32 @@ describe('拖动排序', () => {
     expect(ws.activeGroup).toBe(2);
     // 挪到自己原来的位置不算改动。
     expect(moveGroupTo(ws, 1, 2)).toBe(false);
+  });
+
+  it('拖到「新建面板区」：从多标签组摘出来，末尾单独成组并切过去', () => {
+    const ws = homeOnly();
+    const home = ws.pages[0].id;
+    const copy = splitFocused(ws, 'row')!;
+    const other = newCopyGroup(ws)!;
+
+    expect(movePageToNewGroup(ws, copy.id)).toBe(true);
+    expect(tabOrderIds(ws)).toEqual([home, other.id, copy.id]);
+    expect(ws.activeGroup).toBe(2);
+    expect(ws.focused).toBe(copy.id);
+    expect(groupIndexOf(ws, copy.id)).toBe(2);
+    // 原组还在，只是少了一枚标签。
+    expect(paneIds(ws.groups[0].node)).toEqual([home]);
+  });
+
+  it('拖到「新建面板区」：原组只剩这一枚 / 关闭的固定标签 / 不存在的页都不动', () => {
+    const ws = fixture();
+    // 单面板组：单独成组等于没变。
+    expect(movePageToNewGroup(ws, ws.pages[0].id)).toBe(false);
+    // 关闭的固定标签不在面板树里。
+    const closed = ws.pages.find((page) => page.pinned && groupIndexOf(ws, page.id) < 0)!;
+    expect(movePageToNewGroup(ws, closed.id)).toBe(false);
+    expect(movePageToNewGroup(ws, 'missing')).toBe(false);
+    expect(ws.groups).toHaveLength(1);
   });
 });
 
