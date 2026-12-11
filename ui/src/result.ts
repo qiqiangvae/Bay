@@ -352,7 +352,7 @@ export function paintResult(pageId: string): void {
   // 看到哪份，就把那份的「未读点」消掉。
   if (sub) unseen.delete(sub.id);
   if (!sub) {
-    box.innerHTML = `<p class="result-empty">${t('还没有结果。')}</p>`;
+    box.innerHTML = `<p class="result-empty">${t('还没有结果')}</p>`;
     return;
   }
 
@@ -373,7 +373,7 @@ export function paintResult(pageId: string): void {
     parentName(sub.path),
     sub.lang ? t(sub.lang) : '',
     count ? t('{n} 段', { n: count }) : '',
-    compare ? '' : t('只有原文缺失，对照用不了'),
+    compare ? '' : t('没有原文，不能对照'),
   ]
     .filter(Boolean)
     .join(' · ');
@@ -384,7 +384,7 @@ export function paintResult(pageId: string): void {
     (view === 'cmp'
       ? splitSeg(layout) +
         `<button class="sync-toggle" data-sync="1" aria-pressed="${syncEnabled}" ` +
-        `title="${layout === 'rows' ? t('上下两块按相同比例滚动') : t('左右两块按相同比例滚动')}"><span class="lb">${t('同步滚动')}</span></button>`
+        `title="${t('两边同步滚动')}"><span class="lb">${t('同步滚动')}</span></button>`
       : '') +
     `</span></div>`;
 

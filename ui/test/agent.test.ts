@@ -422,7 +422,7 @@ describe('查找与命令表', () => {
     expect(rows).not.toContain('还有');
 
     setAgentRuntime('claude', { connected: true, commands: [] });
-    expect(slashRowsHTML(page, '/')).toContain('还没收到 agent 的命令表');
+    expect(slashRowsHTML(page, '/')).toContain('没有命令列表，照样可以打 / 命令');
   });
 
   it('报过命令表才拦下未知命令；一条没报时由 agent 自己认', () => {

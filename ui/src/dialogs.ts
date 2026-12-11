@@ -75,17 +75,17 @@ export function askHostsApply(info: {
         ? t('{head} · {count}，{tail}', {
             head: t('将写入 {n} 个启用分组', { n: info.groups }),
             count: t('{n} 条记录', { n: info.entries }),
-            tail: t('保留管理块以外的 {n} 行。', { n: info.lines }),
+            tail: t('保留其余 {n} 行。', { n: info.lines }),
           })
-        : t('没有启用的分组；应用后会清空 Bay 管理块，块外内容保持不变。');
+        : t('没有启用的分组；应用后 Bay 这段会被清空，其余行保留。');
     const title = info.group
       ? t('保存分组「{name}」？', { name: info.group })
       : t('应用到 /etc/hosts？');
     card.innerHTML = `<h2>${esc(title)}</h2>
       <p class="fine">${esc(summary)}</p>
-      ${info.group ? `<p class="fine">${t('会重拼整段 Bay 管理块，所有启用分组按当前文本一起写入。')}</p>` : ''}
+      ${info.group ? `<p class="fine">${t('所有启用的分组会一起写入。')}</p>` : ''}
       <label class="checkline"><input type="checkbox" data-hflush checked> ${t('应用后刷新 DNS')}</label>
-      <p class="fine">${t('继续后 macOS 会要求管理员授权。Bay 只替换自己的管理块，块外内容不动，也不会读取你的密码。')}</p>
+      <p class="fine">${t('继续后 macOS 会要求输入管理员密码。')}</p>
       <div class="card-actions">
         <button class="pbtn" data-hosts-no>${t('取消')}</button>
         <button class="pbtn primary" data-hosts-yes>${t('继续')}</button>
@@ -191,7 +191,7 @@ export function askHostsDeleteGroup(name: string): Promise<boolean> {
       return;
     }
     card.innerHTML = `<h2>${t('删除分组「{name}」？', { name: esc(name) })}</h2>
-      <p class="fine">${t('分组里的内容会一起删掉，不能撤销；系统 /etc/hosts 里的管理块要等下次应用才会更新。')}</p>
+      <p class="fine">${t('分组内容一起删掉，不能撤销；系统里的改动要等下次应用。')}</p>
       <div class="card-actions">
         <button class="pbtn" data-hgroup-no>${t('取消')}</button>
         <button class="pbtn danger" data-hgroup-yes>${t('删除')}</button>

@@ -132,7 +132,7 @@ describe('对话存档恢复', () => {
 
   it('接不上历史时说清楚模型看不到上文', () => {
     setHistoryNotice(PAGE, { kind: 'degraded' });
-    expect(chatHTML(PAGE)).toContain('不支持恢复历史');
+    expect(chatHTML(PAGE)).toContain('上面只是记录，不会接着聊');
   });
 });
 

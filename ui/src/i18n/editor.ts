@@ -11,8 +11,6 @@ const en: Record<string, string | [string, string]> = {
   '命令': 'Commands',
   '{dir} 的直接子项': 'Direct children of {dir}',
   '「{q}」下没有以「{leaf}」开头的子项。': 'No items under “{q}” start with “{leaf}”.',
-  '全盘没有匹配「{q}」的文件或目录。<br>Spotlight 不索引点开头的隐藏项与未建索引的位置。':
-    'No files or folders match “{q}” on disk.<br>Spotlight does not index dot-hidden items or locations without an index.',
   '正在全盘搜索「{q}」…': 'Searching the whole disk for “{q}”…',
   '改一个字即取消': 'Edit to cancel',
   '全盘搜索不可用': 'Whole-disk search unavailable',
@@ -20,15 +18,12 @@ const en: Record<string, string | [string, string]> = {
   '全盘没有命中「{q}」': 'No hits on disk for “{q}”',
   '可能只有隐藏项或未索引文件': 'It may only exist as a hidden or unindexed file',
   '全盘命中 {n} 项 · {took}': '{n} hits on disk · {took}',
-  'Spotlight 不索引隐藏项与未索引卷': 'Spotlight does not index hidden items or unindexed volumes',
   '{n}+': '{n}+',
   '{ms}ms': '{ms}ms',
   '{s}s': '{s}s',
   '只搜当前目录「{q}」（含隐藏项）': 'Only search the current folder for “{q}” (including hidden items)',
   '全盘': 'Spotlight',
   '没有匹配「{q}」的{kind}。': 'Nothing in {kind} matches “{q}”.',
-  '没有匹配「{q}」的东西。<br>路径打 <b>~</b> 或 <b>/</b> 开头可以逐段补全；<b>⇧Tab</b> 换类型。':
-    'Nothing matches “{q}”.<br>Start with <b>~</b> or <b>/</b> to complete a path; <b>⇧Tab</b> switches scope.',
   '共 {n} 项 · 输入关键词': ['{n} item · type to filter', '{n} items · type to filter'],
   'Tab 补全 · ⇧Tab 换类型': 'Tab completes · ⇧Tab switches scope',
   '选择': 'Select',
@@ -89,10 +84,6 @@ const en: Record<string, string | [string, string]> = {
   '这个文件不能在编辑页里打开': 'Can’t open this file in the editor',
   '文件太大，编辑页不打开它': 'File too large to open in the editor',
   '这个文件现在读不到': 'Can’t read this file right now',
-  '前 8KB 里检测到二进制内容，或者它不是 UTF-8 文本。二进制塞进 WebView 只会把面板卡住。':
-    'Binary content in the first 8 KB, or it isn’t UTF-8 text. Binary in a WebView just stalls the pane.',
-  '超过 2 MB 的文本不适合塞进编辑面板——要么用外部编辑器改，要么交给系统预览。':
-    'Text over 2 MB doesn’t belong in the editor pane — edit it in an external editor, or use Quick Look.',
   '用默认应用打开': 'Open in Default App',
   '快速预览': 'Quick Look',
   '不是合法 JSON，文件没动：{msg}': 'Not valid JSON; the file is untouched: {msg}',
@@ -130,8 +121,6 @@ const en: Record<string, string | [string, string]> = {
   '收侧栏': 'Toggle Sidebar',
   '面板字号': 'Pane Text Size',
   '切换面板区': 'Switch Pane Group',
-  '焦点在编辑器里：编辑器优先；它没吃的 ⌘ 组合归窗口':
-    'Inside the editor, CodeMirror goes first; unmatched ⌘ combos fall back to the window.',
   '开始输入…': 'Start typing…',
   '未保存': 'Unsaved',
   '磁盘上已变': 'Changed on disk',
@@ -151,11 +140,7 @@ const en: Record<string, string | [string, string]> = {
   '本列对齐': 'Align Column',
   '在这段 HTML 的源码里改': 'Edit this HTML block as source',
   '专注模式': 'Focus Mode',
-  '只亮光标所在段落，其余行压暗；按空行分段，长文写作时更清静。':
-    'Dim every line except the paragraph under the cursor; paragraphs are split by blank lines.',
   '打字机模式': 'Typewriter Mode',
-  '光标移动后把当前行滚到视口中央；输入法组字与指针拖选时不滚。':
-    'Keep the cursor line vertically centered after moving it; skipped during IME composition and pointer drags.',
   '左': 'Left',
   '中': 'Center',
   '右': 'Right',
@@ -228,8 +213,6 @@ const en: Record<string, string | [string, string]> = {
   '存为文件': 'Save as File',
   '换一张新便签': 'New Sheet',
   '文件名': 'File Name',
-  '默认落在便签旁边那块目录；点「选择…」用系统目录面板换位置，也可以直接改路径。扩展名跟类型走，文件名和位置都确认了才写，存好后这张纸清空。':
-    'Defaults to the folder beside the sheet; use “Select…” to pick another folder in the system panel, or edit the path directly. The extension follows the type. Nothing is written until both name and location are confirmed — the sheet clears afterwards.',
   '选择…': 'Select…',
   '便签是空的，先粘贴点东西': 'The scratch sheet is empty — paste something first',
   '给文件起个名字': 'Give the file a name',
@@ -245,15 +228,14 @@ const en: Record<string, string | [string, string]> = {
   '自动保存失败': 'Autosave failed',
   '已自动保存': 'Autosaved',
   '便签不存图片，先存成文件再插图': 'Scratch doesn’t keep images — save it as a file first',
-  '正文超过便签上限，不会自动保存': 'The sheet is over its size limit — it won’t be saved',
-  '超过上限，不会自动保存': 'Over the limit — not saved',
-  '太长，不会自动保存': 'Too long — not saved',
   '文件名里不能有 \\ / : * ? " < > | 这些字符': 'The name can’t contain \\ / : * ? " < > |',
   '便签里不插文件引用，先存成文件': 'Scratch doesn’t take file references — save it as a file first',
   'Markdown': 'Markdown',
   'JSON': 'JSON',
   'YAML': 'YAML',
   'TOML': 'TOML',
+  '太长，没保存': 'Too long, not saved',
+  '点「选择…」换位置。存好后便签会清空。': 'Use Choose… to change the location. The scratch sheet clears after saving.',
 };
 
 

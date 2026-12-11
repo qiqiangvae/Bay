@@ -300,7 +300,7 @@ function availableRow(release: Release, phase: Phase, received: number, path: st
     acts = action('cancel', t('取消'));
   } else if (phase === 'downloaded') {
     body =
-      `<span class="desc">${t('已下到 <code>{path}</code>，点「安装」替换「应用程序」里的 Bay 并重启；设置保留。', { path: esc(pretty(path, store.home)) })}</span>`;
+      `<span class="desc">${t('已下好，点「安装」替换「应用程序」里的 Bay 并重启。', { path: esc(pretty(path, store.home)) })}</span>`;
     acts =
       action('install', t('安装'), true) +
       action('reveal', t('在 Finder 中显示')) +
@@ -309,7 +309,7 @@ function availableRow(release: Release, phase: Phase, received: number, path: st
     body = `<span class="desc">${t('{msg}。可以重试，或者复制命令走 Homebrew。', { msg: esc(message || t('下载失败')) })}</span>`;
     acts = action('download', t('重试'), true) + copyButton() + notesButton();
   } else if (phase === 'installing') {
-    body = `<span class="desc">${t('正在安装：挂载 dmg，替换「应用程序」里的 Bay.app。装完会自动重启，别关窗口。')}</span>`;
+    body = `<span class="desc">${t('正在安装，装完会自动重启；别关窗口。')}</span>`;
   } else if (phase === 'installed') {
     body = `<span class="desc">${t('装好了，正在重启 Bay…')}</span>`;
   } else {
@@ -326,10 +326,10 @@ function availableRow(release: Release, phase: Phase, received: number, path: st
 export function updateRowHTML(): string {
   if (state.kind === 'idle') return '';
   if (state.kind === 'checking') {
-    return `<div class="setrow" data-update-row><span class="lbl"><span class="desc">${t('正在向 GitHub 查询最新版本…')}</span></span><span class="val">${t('检查中…')}</span></div>`;
+    return `<div class="setrow" data-update-row><span class="lbl"><span class="desc">${t('正在检查更新…')}</span></span><span class="val">${t('检查中…')}</span></div>`;
   }
   if (state.kind === 'latest') {
-    return `<div class="setrow" data-update-row><span class="lbl"><span class="desc">${t('已经是最新版本，没有要装的东西。')}</span></span><span class="val"><i class="dot" style="background:var(--ok)"></i>${t('已是最新')}</span></div>`;
+    return `<div class="setrow" data-update-row><span class="lbl"><span class="desc">${t('已经是最新版本。')}</span></span><span class="val"><i class="dot" style="background:var(--ok)"></i>${t('已是最新')}</span></div>`;
   }
   if (state.kind === 'checkfailed') {
     return (

@@ -32,14 +32,10 @@ const en: Record<string, string | [string, string]> = {
   '文件夹 · 当前面板': 'Folder · Current Pane',
   '项数': 'Items',
   '可用空间': 'Available Space',
-  '没有选中项：这里显示焦点面板这个目录本身。选中条目就会换成那个条目的。':
-    'Nothing selected: showing the focused pane’s own folder. Select an item to see it instead.',
   // 简介：合计与遍历
   '合计中…': 'Totaling…',
   '已停止，下面是部分结果': 'Stopped — the numbers below are partial',
   '含未计算的文件夹': 'Includes folders not yet measured',
-  '合计 = 文件直接相加 + 文件夹逐个遍历。遍历可以停，停了保留已经算到的部分。':
-    'The total adds files directly and walks folders one by one. You can stop anytime and keep what has been counted.',
   '停止': 'Stop',
   '重新计算': 'Recalculate',
   '计算': 'Calculate',
@@ -57,10 +53,6 @@ const en: Record<string, string | [string, string]> = {
   '可以复制，不能改名或删除': 'Can be copied, but not renamed or deleted',
   '搜索结果只读：要操作请先按 Esc 退出搜索。':
     'Search results are read-only: press Esc to exit search before making changes.',
-  '文件夹大小是遍历出来的：算过一次就记住，目录自己变了才重算。':
-    'Folder size is measured by walking the folder: it’s remembered after one run and recomputed only when the folder itself changes.',
-  '文件大小来自列目录时的那次 stat，不额外扫盘。':
-    'File size comes from the stat made while listing the folder; no extra disk scan.',
   // 大小摘要
   '{n} 个文件': ['{n} file', '{n} files'],
   '{n} 个文件夹': ['{n} folder', '{n} folders'],
@@ -102,6 +94,9 @@ const en: Record<string, string | [string, string]> = {
     'Right-click a tab and choose “Pin to Sidebar” to keep frequent folders within reach.',
   '把文件拖进 Agent 面板的输入框＝引用它，拖到面板空白＝交给它翻译。':
     'Drop files into an Agent pane’s input to reference them, or onto its empty area to translate them.',
+  '没有选中项：显示当前文件夹': 'Nothing selected: showing the current folder',
+  '合计包含文件夹内容；可以中途停止': 'The total includes folder contents; you can stop midway',
+  '算一次会记住，文件夹变了才重算': 'Measured once and remembered until the folder changes',
 };
 
 export default en;

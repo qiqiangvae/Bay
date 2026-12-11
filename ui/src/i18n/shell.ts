@@ -183,8 +183,6 @@ const en: Record<string, string | [string, string]> = {
   // 工具栏布局编辑
   '工具栏': 'Toolbar',
   '工具栏按钮': 'Toolbar Buttons',
-  '选择哪些工具出现在窗口工具栏上、按什么顺序；右键工具栏也能打开。':
-    'Choose which tools appear in the window toolbar and in what order; you can also right-click the toolbar.',
   '编辑…': 'Edit…',
   '编辑工具栏…': 'Edit Toolbar…',
   '编辑工具栏': 'Edit Toolbar',

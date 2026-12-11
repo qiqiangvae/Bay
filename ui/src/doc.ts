@@ -35,7 +35,7 @@ export function docIcon(doc: DocId): string {
 function changelogEmptyHTML(): string {
   return (
     `<div class="dempty">` +
-    `<p>${t('更新日志就是每一版 GitHub Release 的说明。查一次更新，这里显示最近几版。')}</p>` +
+    `<p>${t('显示最近几版的更新说明。')}</p>` +
     `<p class="dmuted">${t('当前版本 v{version}。', { version: esc(installedVersion() || t('未知')) })}</p>` +
     `<div class="dacts">` +
     `<button class="linkbtn primary" data-updateact="check">${t('检查更新')}</button>` +

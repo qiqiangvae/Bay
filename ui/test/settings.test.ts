@@ -90,7 +90,7 @@ describe('设置页 = 四组索引 + 单模块内容', () => {
     expect(html).toContain('<div class="setinner" data-mod="appearance">');
     expect(html).not.toContain('<div class="setinner" data-mod="search">');
     expect(html).toContain('<h2>外观</h2>');
-    expect(html).toContain('窗口的样子：材质、明暗、强调色、面板焦点与图标。');
+    expect(html).toContain('窗口的材质、明暗与图标');
     // 搜索框在索引顶部与页头各一份；窄面板由 CSS 决定显示哪一个。
     expect(html.match(/data-setfilter="1"/g)?.length).toBe(2);
     expect(html).toContain('class="navsearch"');
@@ -135,7 +135,7 @@ describe('设置页 = 四组索引 + 单模块内容', () => {
     const html = settings.settingsPaneHTML('p_settings');
     expect(html).toContain('<h2>搜索结果</h2>');
     expect(html).toContain('「终端」·');
-    expect(html).toContain('个页面');
+    expect(html).toContain('个模块');
     expect(html).toContain('class="setrows searchrows"');
     expect(html).toContain('默认终端');
     expect(html).toContain('class="crumb"');
@@ -146,7 +146,7 @@ describe('设置页 = 四组索引 + 单模块内容', () => {
 
     settings.setSettingsFilter('zzz');
     const empty = settings.settingsPaneHTML('p_settings');
-    expect(empty).toContain('没有找到「zzz」');
+    expect(empty).toContain('找不到「zzz」');
     expect(empty).toContain('data-setsuggest');
     expect(empty).not.toContain('class="searchrows"');
 
@@ -313,7 +313,7 @@ describe('各模块内容', () => {
     settings.setSettingsModule('list');
     let html = settings.settingsPaneHTML('p_settings');
     expect(html).toContain('data-alwaysshow="1"');
-    expect(html).toContain('空名单：没有例外');
+    expect(html).toContain('没填：没有例外');
 
     settings.editAlwaysShowHidden('.env*\r\n.ssh');
     expect(state.store.alwaysShowHidden).toBe('.env*\n.ssh');
@@ -322,7 +322,7 @@ describe('各模块内容', () => {
 
     settings.clearAlwaysShowHidden();
     expect(state.store.alwaysShowHidden).toBe('');
-    expect(settings.settingsPaneHTML('p_settings')).toContain('空名单：没有例外');
+    expect(settings.settingsPaneHTML('p_settings')).toContain('没填：没有例外');
   });
 
   it('新建面板区：五选一，选自定义路径才露出路径行', () => {
@@ -412,7 +412,7 @@ describe('各模块内容', () => {
     }
     expect(html).toContain('data-translateprompt="1"');
     expect(html).toContain('data-promptreset="1"');
-    expect(html).toContain('每轮发出去的用户消息');
+    expect(html).toContain('翻译时发出的文字');
     expect(html).toContain('data-set="compareOpenPlace"');
     expect(html).toContain('data-set="resultView"');
     for (const view of ['src', 'trans', 'cmp']) expect(html).toContain(`data-set="resultView" data-value="${view}"`);

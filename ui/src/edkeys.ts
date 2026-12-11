@@ -86,7 +86,7 @@ export function showEditorKeys(anchor: HTMLElement, markdown: boolean, scratch =
   el.innerHTML =
     `<div class="kph"><span>${t('编辑页快捷键')}</span><span class="kpr">${markdown ? 'Markdown' : t('纯文本')}</span></div>` +
     `<div class="kb">${editorKeyGroups(markdown, scratch).map(groupHTML).join('')}</div>` +
-    `<div class="kpf">${t('焦点在编辑器里：编辑器优先；它没吃的 ⌘ 组合归窗口')}</div>`;
+    `<div class="kpf">${t('编辑器先接管快捷键，其余归窗口')}</div>`;
   document.body.appendChild(el);
 
   const rect = anchor.getBoundingClientRect();
