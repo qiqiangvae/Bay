@@ -496,6 +496,47 @@ describe('拖动排序', () => {
     expect(movePageToNewGroup(ws, 'missing')).toBe(false);
     expect(ws.groups).toHaveLength(1);
   });
+
+  it('非整组拖动只增删组，不改变已有标签组的先后', () => {
+    const ws = homeOnly();
+    const home = ws.pages[0].id;
+    const second = newCopyGroup(ws)!;
+    const third = newCopyGroup(ws)!;
+    const refs = ws.groups.slice();
+    const existingOrder = () => ws.groups.filter((group) => refs.includes(group));
+
+    // 点标签、切面板区
+    openTab(ws, home);
+    activateGroup(ws, 2);
+    expect(existingOrder()).toEqual(refs);
+
+    // 组内换位、跨组拖动单枚标签
+    const temp = splitFocused(ws, 'row')!;
+    expect(movePageTo(ws, temp.id, 2, third.id)).toBe(true);
+    expect(movePageTo(ws, temp.id, 1, second.id)).toBe(true);
+    expect(existingOrder()).toEqual(refs);
+
+    // 新建面板区：在当前位置插入一组
+    newCopyGroup(ws);
+    expect(existingOrder()).toEqual(refs);
+
+    // 关闭标签：只减组内标签，不动组顺序
+    closePage(ws, temp.id, HOME);
+    expect(existingOrder()).toEqual(refs);
+  });
+
+  it('拖到「新建面板区」只在末尾追加组，不改变已有组的先后', () => {
+    const ws = homeOnly();
+    const home = ws.pages[0].id;
+    const copy = newCopyGroup(ws)!;
+    const second = splitFocused(ws, 'row')!;
+    const refs = ws.groups.slice();
+
+    expect(movePageToNewGroup(ws, copy.id)).toBe(true);
+    expect(ws.groups).toHaveLength(3);
+    expect(ws.groups.filter((group) => refs.includes(group))).toEqual(refs);
+    expect(tabOrderIds(ws)).toEqual([home, second.id, copy.id]);
+  });
 });
 
 describe('不变量修复', () => {
