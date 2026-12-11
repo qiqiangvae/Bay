@@ -141,7 +141,7 @@ import {
 } from './tabswitch';
 import { showEditorKeys } from './edkeys';
 import { windowKeyInEditor } from './edpolicy';
-import { handleUpdateAction, isFreshUpdate, onUpdateEnd, onUpdateProgress, releaseNotes } from './update';
+import { handleUpdateAction, isFreshUpdate, onUpdateEnd, onUpdateProgress, releaseNotes, startUpdateFlow } from './update';
 import {
   closeInspector,
   drawerClick,
@@ -8962,6 +8962,8 @@ async function boot(): Promise<void> {
     openDocPage('changelog');
     if (!releaseNotes().length) handleUpdateAction('check');
   }
+  // 更新：先把上次下好的包摆出来；开关开着且过了一天，再静默查一次。
+  void startUpdateFlow();
   // 冷启动时 Finder 送来的那一批，在前端起来之前就排上了：启动收尾再取一次。
   void openFromOutside();
   log.info('ui.boot', '启动完成', [

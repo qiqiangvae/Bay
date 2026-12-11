@@ -11,6 +11,7 @@ import { hostsStatusLine } from './hosts';
 import { shellStatusLine } from './shell';
 import { taskSlotHTML } from './tasks';
 import { toolboxDirty, toolboxOpen } from './toolbox';
+import { hasReadyUpdate } from './update';
 import type { Page, VolumeInfo } from './types';
 import { COLOR_HEX, groupCount, groupIndexOf, paneCount, shellPageName } from './workspace';
 
@@ -320,6 +321,9 @@ export function renderSidebar(): void {
   const chromeTip = store.hideChrome ? t('显示工具栏与状态栏') : t('隐藏工具栏与状态栏');
   const here = (kind: Page['kind']) => (w.pages.find((p) => p.id === w.focused)?.kind === kind ? ' on' : '');
   const toolboxTip = t('工具箱');
+  // 有下好待安装的包时，齿轮带一枚小点——不靠弹窗提醒，点进来就看得到「安装」。
+  const ready = hasReadyUpdate();
+  const settingsTip = ready ? `${t('设置 ⌘,')} · ${t('有更新可安装')}` : t('设置 ⌘,');
   // 工具箱入口夹在明暗切换与收起状态栏之间；不单独占底栏左端。
   const toolboxButton = `<button class="space-gear toolbox-btn${toolboxOpen() ? ' on' : ''}" data-act="toolbox" aria-label="${esc(toolboxTip)}" data-tip="${esc(toolboxTip)}" aria-expanded="${toolboxOpen()}">${I.toolbox}${toolboxDirty() ? '<span class="toolbox-dot"></span>' : ''}</button>`;
   wsswitch.innerHTML =
@@ -333,7 +337,7 @@ export function renderSidebar(): void {
     `<button class="space-gear${here('sessions')}" data-act="sessions" aria-label="${esc(t('会话 ⌘⇧A'))}" data-tip="${esc(t('会话 ⌘⇧A'))}">${I.convo}</button>` +
     `<button class="space-gear${here('doc')}" data-act="help" aria-label="${esc(t('帮助'))}" data-tip="${esc(t('帮助'))}">${I.help}</button>` +
     // 设置固定在右端收尾：这一撮里它最常用，位置别跟着别的控件走。
-    `<button class="space-gear${here('settings')}" data-act="settings" aria-label="${esc(t('设置 ⌘,'))}" data-tip="${esc(t('设置 ⌘,'))}">${I.gear}</button>` +
+    `<button class="space-gear${here('settings')}" data-act="settings" aria-label="${esc(settingsTip)}" data-tip="${esc(settingsTip)}">${I.gear}<span class="toolbox-dot" data-update-ready-dot${ready ? '' : ' hidden'}></span></button>` +
     `</span>`;
 
   renderStage();
