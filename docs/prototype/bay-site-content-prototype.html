@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Bay · 官网内容改动原型（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --paper:#f3f2ee; --card:#fff; --ink:#17181b; --dim:#5c6068; --faint:#8d9199;
+  --line:rgba(0,0,0,.12); --line-soft:rgba(0,0,0,.06);
+  --del:#c0392b; --del-bg:rgba(192,57,43,.07);
+  --add:#1c7c54; --add-bg:rgba(28,124,84,.08);
+  --side:#22252b; --side-ink:#d8dce3; --side-dim:#8f96a1;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,monospace;
+}
+html[data-theme=dark]{
+  --paper:#141518; --card:#1c1e22; --ink:#e9ebef; --dim:#a4a9b2; --faint:#757b85;
+  --line:rgba(255,255,255,.14); --line-soft:rgba(255,255,255,.07);
+  --del:#ff8074; --del-bg:rgba(255,128,116,.1);
+  --add:#6fd3a0; --add-bg:rgba(111,211,160,.1);
+  --side:#0e1013;
+}
+body{margin:0;background:var(--paper);color:var(--ink);font:14px/1.7 -apple-system,BlinkMacSystemFont,"PingFang SC","Helvetica Neue",sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--ink)}
+.wrap{width:min(100% - 40px,1100px);margin:0 auto}
+
+/* ── 原型控制条 ── */
+.pbar{position:sticky;top:0;z-index:20;background:var(--side);color:var(--side-ink)}
+.pbar .wrap{display:flex;align-items:center;gap:10px;height:52px;flex-wrap:wrap}
+.badge{padding:2px 7px;border-radius:4px;background:#f5c542;color:#231d00;font-weight:700;font-size:10px;letter-spacing:.6px}
+.pbar .nm{font-weight:600;font-size:13px}
+.pbar .sp{flex:1}
+.pbar .seg{display:flex;gap:1px;background:rgba(255,255,255,.12);border-radius:7px;padding:1px}
+.pbar .seg button{border:0;background:transparent;color:var(--side-ink);font:inherit;font-size:12.5px;padding:5px 11px;border-radius:6px;cursor:pointer}
+.pbar .seg button.on{background:rgba(255,255,255,.92);color:#1d1d1f}
+.pbar .tiny{font-size:11.5px;color:var(--side-dim)}
+
+/* ── 名录 ── */
+.lede{width:min(100% - 40px,1100px);margin:44px auto 26px}
+.lede h1{margin:0 0 10px;font-size:26px;letter-spacing:-.02em;line-height:1.3}
+.lede p{margin:0 0 6px;color:var(--dim);font-size:13.5px;line-height:1.75}
+.lede code{font-family:var(--mono);font-size:12px;background:var(--line-soft);padding:1px 5px;border-radius:4px}
+
+.ledger{width:min(100% - 40px,1100px);margin:0 auto 60px;border:1px solid var(--line);border-radius:14px;background:var(--card);overflow:hidden}
+.ledger .hd,.ledger .row{display:grid;grid-template-columns:56px minmax(0,1fr) minmax(0,1.15fr) 96px;gap:8px 18px}
+.ledger .hd{padding:11px 16px;font-size:11.5px;font-weight:700;letter-spacing:.05em;color:var(--faint);border-bottom:1px solid var(--line);background:var(--line-soft)}
+.ledger .row{padding:13px 16px;border-bottom:1px solid var(--line-soft);font-size:13px;line-height:1.7;align-items:start}
+.ledger .row:last-child{border-bottom:0}
+.ledger .row:hover{background:var(--line-soft)}
+.ledger .id{font-family:var(--mono);font-size:11.5px;color:var(--faint);padding-top:2px}
+.ledger .what b{font-weight:600}
+.ledger .why{color:var(--dim);font-size:12.5px}
+.ledger .tag{font-size:11px;font-weight:600;text-align:right;padding-top:2px}
+.ledger .tag.del{color:var(--del)}
+.ledger .tag.rew{color:#b06d00}
+.ledger .tag.add{color:var(--add)}
+html[data-theme=dark] .ledger .tag.rew{color:#e0a63a}
+.ledger .sec-row{background:var(--line-soft);padding:9px 16px;font-size:11.5px;font-weight:700;letter-spacing:.06em;color:var(--faint)}
+
+/* ── 站点复刻 ── */
+.site{max-width:1100px;margin:0 auto;padding:0 0 80px}
+.site .nav{border-bottom:1px solid var(--line-soft);padding:14px 0;display:flex;align-items:center;gap:22px;color:var(--dim);font-size:13px}
+.site .nav b{color:var(--ink);font-size:15px}
+.site .nav .sp{flex:1}
+.site section{padding:40px 0;border-bottom:1px dashed var(--line-soft)}
+.site .num{font-family:var(--mono);font-size:11.5px;letter-spacing:.08em;color:var(--add)}
+.site h1{margin:0 0 12px;font-size:34px;line-height:1.2;letter-spacing:-.03em}
+.site h1 em{font-style:normal;color:var(--add)}
+.site h2{margin:0 0 10px;font-size:24px;line-height:1.3;letter-spacing:-.02em}
+.site p.sub{margin:0 0 20px;color:var(--dim);font-size:14px;line-height:1.8;max-width:70ch}
+.site h3{margin:0 0 6px;font-size:16px;letter-spacing:-.01em}
+.site p{margin:0 0 10px;font-size:14px;line-height:1.85;color:var(--dim)}
+.site .kbd{display:inline-flex;align-items:center;justify-content:center;min-width:19px;height:17px;padding:0 4px;border-radius:4px;border:1px solid var(--line);background:var(--line-soft);font:600 10px/1 var(--mono);color:var(--dim);vertical-align:1px}
+.site ul.facts{margin:0 0 18px;padding:0;list-style:none;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 26px}
+.site ul.facts li{position:relative;padding-left:15px;font-size:13px;line-height:1.65;color:var(--dim)}
+.site ul.facts li::before{content:"·";position:absolute;left:3px;color:var(--faint)}
+.site .cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px;background:var(--line-soft);border:1px solid var(--line-soft);border-radius:12px;overflow:hidden}
+.site .cards .c{background:var(--card);padding:16px 18px}
+.site .cards .c b{display:block;font-size:13.5px;margin-bottom:4px}
+.site .cards .c span{font-size:12.5px;line-height:1.7;color:var(--dim)}
+.site .table{width:100%;border-collapse:collapse;font-size:13px;margin:0 0 16px}
+.site .table th,.site .table td{text-align:left;padding:8px 12px 8px 0;border-bottom:1px solid var(--line-soft);vertical-align:top;color:var(--dim)}
+.site .table th{color:var(--ink);font-weight:600;font-size:12px;letter-spacing:.03em}
+.site .table td:first-child{color:var(--ink);font-weight:600;width:130px}
+.site .mark{display:inline-block;margin-right:6px;padding:0 5px;border-radius:4px;background:var(--add-bg);color:var(--add);font-size:10.5px;font-weight:700;letter-spacing:.04em;vertical-align:1px;border:1px solid color-mix(in srgb,var(--add) 30%,transparent)}
+.site .limits li{list-style:none;position:relative;padding-left:15px;font-size:13px;line-height:1.75;color:var(--dim);margin-bottom:4px}
+.site .limits li::before{content:"—";position:absolute;left:0;color:var(--faint)}
+@media (max-width:820px){.site ul.facts{grid-template-columns:1fr}.site .cards{grid-template-columns:1fr}}
+
+/* ── 差异 ── */
+.diff{max-width:1100px;margin:0 auto;padding:0 0 90px}
+.pair{border:1px solid var(--line);border-radius:14px;background:var(--card);overflow:hidden;margin-bottom:18px}
+.pair .ttl{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 18px;border-bottom:1px solid var(--line);background:var(--line-soft)}
+.pair .ttl .id{font-family:var(--mono);font-size:11.5px;color:var(--faint)}
+.pair .ttl b{font-size:14px}
+.pair .ttl .tag{margin-left:auto;font-size:11px;font-weight:600}
+.pair .ttl .tag.del{color:var(--del)} .pair .ttl .tag.rew{color:#b06d00} .pair .ttl .tag.add{color:var(--add)}
+html[data-theme=dark] .pair .ttl .tag.rew{color:#e0a63a}
+.pair .loc{padding:8px 18px;font-family:var(--mono);font-size:11px;color:var(--faint);border-bottom:1px solid var(--line-soft);overflow-wrap:anywhere}
+.pair .before,.pair .after{padding:14px 18px;font-size:13.5px;line-height:1.85}
+.pair .before{color:var(--dim);background:var(--del-bg);border-bottom:1px solid var(--line-soft)}
+.pair .before::before{content:"现在";display:block;font-size:10.5px;font-weight:700;letter-spacing:.1em;color:var(--del);margin-bottom:5px}
+.pair .after{color:var(--ink);background:var(--add-bg)}
+.pair .after::before{content:"改成";display:block;font-size:10.5px;font-weight:700;letter-spacing:.1em;color:var(--add);margin-bottom:5px}
+.pair .after .kbd,.pair .before .kbd{display:inline-flex;align-items:center;justify-content:center;min-width:19px;height:17px;padding:0 4px;border-radius:4px;border:1px solid var(--line);background:var(--line-soft);font:600 10px/1 var(--mono);vertical-align:1px}
+.pair .after code,.pair .before code{font-family:var(--mono);font-size:12px;background:var(--line-soft);padding:1px 5px;border-radius:4px}
+.pair del{text-decoration:line-through;text-decoration-thickness:1px;opacity:.55}
+.pair ins{text-decoration:none;border-bottom:1px solid var(--add)}
+
+.notes{max-width:1100px;margin:0 auto 80px;border:1px solid var(--line);border-radius:14px;background:var(--card);padding:20px 24px}
+.notes h3{margin:0 0 10px;font-size:15px}
+.notes ul{margin:0;padding-left:20px;font-size:13px;line-height:1.9;color:var(--dim)}
+.notes b{color:var(--ink)}
+.kbd{display:inline-flex;align-items:center;justify-content:center;min-width:19px;height:17px;padding:0 4px;border-radius:4px;border:1px solid var(--line);background:var(--line-soft);font:600 10px/1 var(--mono);color:var(--dim);font-style:normal;text-decoration:none}
+.hidden{display:none !important}
+</style>
+</head>
+<body>
+
+<div class="pbar">
+  <div class="wrap">
+    <span class="badge">PROTOTYPE</span>
+    <span class="nm">官网内容改动 · bay.qiqiang.online</span>
+    <span class="sp"></span>
+    <span class="tiny">站点只有 site/index.html + site/bay-winmock.html</span>
+    <div class="seg" id="view"><button data-v="ledger" class="on">改动名录</button><button data-v="site">改后正文</button><button data-v="diff">逐条对照</button></div>
+    <div class="seg" id="theme"><button data-t="light" class="on">亮</button><button data-t="dark">暗</button></div>
+  </div>
+</div>
+
+<!-- ═════════════════ 1. 改动名录 ═════════════════ -->
+<div id="v-ledger">
+  <div class="lede">
+    <h1>官网只讲“凭什么选它”</h1>
+    <p>原则：先定“哪几条值得让人装”，再决定删什么。技术过程、快捷键、体积、谁都有的一般功能都不写。数字一律以仓库与 Release 为准；凡是写成键位的地方，换成“能做这件事”的说法。</p>
+    <p>改动的文件只有两个：<code>site/index.html</code>、<code>docs/prototype/build-winmock.mjs</code>（首屏假窗口里的合成文件名换成中性名）。</p>
+  </div>
+  <div class="notes" style="margin:0 0 26px">
+    <h3>怎么判断“值不值得写”：只留能回答这一句的</h3>
+    <p style="margin:0 0 12px;font-size:13px;color:var(--dim)">同类 macOS 文件管理器（Path Finder、ForkLift、Commander One 这些）早就有双栏、标签、快捷键、主题了。<b>能当卖点的只有三条：</b>别人没有的；别人有但这里更好的；别人有但这里反而更少操心的。剩下的都是“有就行”的底盘，一句不写。</p>
+    <table class="table" style="margin:0">
+      <tr><th>例子</th><th>为什么留 / 删</th></tr>
+      <tr><td>Agent 在面板里</td><td><b>留</b>——别的文件管理器里没有。这是全站第一节，也是用户搜到它的理由。</td></tr>
+      <tr><td>选中文件直接翻译</td><td><b>留</b>——没人把翻译做进文件管理器。原文 / 译文逐段对照也是别的翻译应用给不了的。</td></tr>
+      <tr><td>Hosts 与 Shell 启动文件管理</td><td><b>留</b>——文件管理器里管域名映射和 shell 配置文件，别人不做。</td></tr>
+      <tr><td>工作区分组 + 面板拖动互换停靠</td><td><b>留</b>——这是和 Path Finder 这类拉开差距的地方，但只讲“一套上下文切来切去不重排”，不逐个键位讲。</td></tr>
+      <tr><td>废纸篓还原、撤销 20 步、拖放、压缩解压</td><td><b>删</b>——谁都有，写出来不增加任何价值，还占掉最能打动人的篇幅。风险数据（默认保留两者、外部改动挂横幅）只保留一句。</td></tr>
+      <tr><td>12.7 MB、14 个依赖、Rust</td><td><b>删</b>——用户不关心，也不是选择理由。</td></tr>
+    </table>
+  </div>
+
+
+
+  <div class="ledger">
+    <div class="hd"><div>#</div><div>改什么</div><div>为什么</div><div style="text-align:right">动作</div></div>
+
+    <div class="sec-row">A · 删掉「技术实现过程」</div>
+    <div class="row"><div class="id">A1</div><div class="what"><b>「07 — 取向」整节删掉</b></div><div class="why">七行“哪套理念借自 Arc / 终端 / Norton Commander / Raycast / Typora / ripgrep”，全是选型过程的讨论，不是用户能得到的东西。</div><div class="tag del">删除</div></div>
+    <div class="row"><div class="id">A2</div><div class="what"><b>「安装包体积」不再作为卖点：速览「12.1 MB，一个进程」整格删掉</b></div><div class="why">这算不上什么卖点。原来那格的“没有浏览器内核、没有守护进程”也是实现口径。</div><div class="tag del">删除</div></div>
+    <div class="row"><div class="id">A3</div><div class="what"><b>底座段删掉 Rust / WKWebView / AppKit / FSEvents / NSPasteboard / NSWorkspace / NSMenu / ripgrep / fd 等实现细节</b></div><div class="why">官网自述“只关注现在是什么、有什么”。底层用什么写、调哪个系统库，属于工程说明，已在 README 与 docs/architecture.md。</div><div class="tag rew">改写</div></div>
+    <div class="row"><div class="id">A4</div><div class="what"><b>安装区「卸载：拖进废纸篓…」</b></div><div class="why">网页上拖不进废纸篓，说明的对象错了。</div><div class="tag del">删除</div></div>
+    <div class="row"><div class="id">A5</div><div class="what"><b>安装区 Gatekeeper 三种放行办法</b></div><div class="why">用户要的是“双击打不开怎么办”。压成一句“右键 → 打开”，做法留在帮助文档里。</div><div class="tag rew">精简</div></div>
+
+    <div class="sec-row">B · 与仓库事实对不上</div>
+    <div class="row"><div class="id">B1</div><div class="what"><b>「161 个单元测试」→「后端 211 项、前端 842 项测试」</b></div><div class="why">实跑 <code>cargo test</code> 211、<code>pnpm test</code> 842（60 个文件）。</div><div class="tag rew">更正</div></div>
+    <div class="row"><div class="id">B2</div><div class="what"><b>体积数字全部从页面上去掉，包括 meta / og 描述里的「安装包 12.1 MB」</b></div><div class="why">按你的意思不当宣传点。而且这些数是漂的：官网写 12.1 MB、README 写 11.5 MB、Release v0.1.24 实际 12.7 MB，留着只会每发一版对一次数。</div><div class="tag del">删除</div></div>
+    <div class="row"><div class="id">B3</div><div class="what"><b>整包 37.1 MB / 可执行 36.7 MB</b></div><div class="why">仓库里没有任何出处，通用包里两份二进制也不可能合起来 36.7 MB。</div><div class="tag del">删除</div></div>
+    <div class="row"><div class="id">B4</div><div class="what"><b>「14 个直接依赖」→「14 个直接依赖」但改说法</b></div><div class="why">数对得上（Cargo.toml [dependencies] 14 行），但这是量“有没有少”，讲“稳不稳”。</div><div class="tag rew">改写</div></div>
+    <div class="row"><div class="id">B5</div><div class="what"><b>安装区「帮助与更新日志在应用里」之后补：更新是应用内检查与安装</b></div><div class="why">仓库里确实有「检查更新 / 更新日志」，但官网从没提“能自更新”，这是一条用户级功能。</div><div class="tag add">补充</div></div>
+
+    <div class="sec-row">C · 仓库里有、官网没讲的功能</div>
+    <div class="row"><div class="id">C1</div><div class="what"><b>左侧目录栏：固定 / 临时两段；工作区色点（超过四个才出现）；最近用过的面板区能快速切回</b></div><div class="why">GLOSSARY 里写的「侧栏标签列表」「工作区切换点」，官网只讲了个“分成两区”。（切回最近面板区的能力保留，不写成键。）</div><div class="tag rew">改写</div></div>
+    <div class="row"><div class="id">C2</div><div class="what"><b>面板拖动：拖到中间互换、拖到四边停靠</b></div><div class="why">GLOSSARY「面板拖动」。官网完全没提，这是最能改变操作手感的一条。</div><div class="tag add">补充</div></div>
+    <div class="row"><div class="id">C3</div><div class="what"><b>暂存区</b></div><div class="why">侧栏底部跨目录攒文件、只记路径、退出即清空。官网没有。</div><div class="tag add">补充</div></div>
+    <div class="row"><div class="id">C4</div><div class="what"><b>便签 <span class="kbd">⌥⌘N</span>（官网删掉）</b></div><div class="why">一张全应用共用的临时文本纸，输入即存、可一键存成文件。官网没有。</div><div class="tag add">补充</div></div>
+    <div class="row"><div class="id">C5</div><div class="what"><b>工具箱：便签 / Hosts / Shell</b></div><div class="why">Hosts 分组管理与 zsh / bash / fish 启动文件管理，是官网完全没提的一大块。</div><div class="tag add">补充</div></div>
+    <div class="row"><div class="id">C6</div><div class="what"><b>内置四种 Agent：Codex / Claude Code / DeepSeek Harness / OpenCode，也能填自定义命令</b></div><div class="why">官网只说“接任意外部 ACP 客户端”，用户不知道装完就能用哪些。</div><div class="tag rew">改写</div></div>
+    <div class="row"><div class="id">C7</div><div class="what"><b>「键位图」那组卡片整张删掉</b></div><div class="why">⇧⇧ / ⌘T / ⌘D / ⌘⇧D / F5 / F6 / ⌘Z / ⌘I 八枚键位不是功能，是说明书内容；官网不该替代帮助文档。</div><div class="tag del">删除</div></div>
+    <div class="row"><div class="id">C8</div><div class="what"><b>文档面板：帮助与更新日志在应用内打开，每个文件都能用编辑器打开</b></div><div class="why">“帮助与快捷键”是仓库里的菜单项；更新日志是应用内的页面。</div><div class="tag add">补充</div></div>
+
+    <div class="sec-row">D · 术语与页面结构</div>
+    <div class="row"><div class="id">D1</div><div class="what"><b>「侧栏」统一成「左侧目录栏」</b></div><div class="why">浏览器自己的侧栏与这个工具条的侧栏撞名，网页上更容易误读；应用内仍叫侧栏。</div><div class="tag rew">改写</div></div>
+    <div class="row"><div class="id">D2</div><div class="what"><b>章节号重排：01–07，删掉「取向」后不留空号</b></div><div class="why">现在的 08、09 编号会显得断层。</div><div class="tag rew">改写</div></div>
+    <div class="row"><div class="id">D3</div><div class="what"><b>首屏底部小标签：去掉「自签证书，首次要右键放行」</b></div><div class="why">这条是劝退项，已经在安装节详细讲了，不需要在第一屏再拦一次。</div><div class="tag rew">改写</div></div>
+    <div class="row"><div class="id">D4</div><div class="what"><b>开场句：把「Agent 碰不到你的文件」从概念改成“它只能把结果交回面板”</b></div><div class="why">现在的写法容易被读成“Agent 不能读文件”，实际是“不直接动文件”。</div><div class="tag rew">改写</div></div>
+
+        <div class="sec-row">G · 删减：平庸功能不当卖点</div>
+    <div class="row"><div class="id">G1</div><div class="what"><b>废纸篓、撤销 20 步、改名、拖放、压缩解压、简介、Quick Look 从正文里撤掉</b></div><div class="why">这些是“应该有的”，不是“选它的理由”。原文里“连删除都能从废纸篓搬回来”这类句子占掉了「组织」一节的显眼位置，换成面板拖动与暂存区。</div><div class="tag del">删除</div></div>
+    <div class="row"><div class="id">G2</div><div class="what"><b>整站从“九节功能清单”收到“五件别人做不到的事”</b></div><div class="why">结构：Agent 在面板里（含翻译）→ 一套上下文撑起一屏（组织 + 分栏 + 面板拖动 + 暂存区）→ 顺手能把文件改了（编辑 + 演示）→ 文件管理器里不该有的两样东西（Hosts + Shell）→ 装得上，有边界。其余并入一两句话。</div><div class="tag rew">重构</div></div>
+
+    <div class="sec-row">F · 官网不列快捷键、不列细节</div>
+    <div class="row"><div class="id">F1</div><div class="what"><b>正文里所有快捷键撤掉：⌘D、⌘⇧D、⌘T、⌘1–9、⌃1–9、⇧⇧、F5、F6、⌘Z、⌘C / ⌘V、⌘N、⌘⇧N、⌘⇧T、⌘↵、⌘⇧P、⌃Tab、⇧⇧ / ⇧Tab / ↵ / Tab / ←→、⌥⌘N、⌘⇧A、⌘+ / ⌘−、⤢</b></div><div class="why">官网是介绍页不是操作手册。键位在应用内有权威出处（帮助文档、编辑面板右下角的 ?、菜单栏与右键菜单）。正式页面全站只留一个入口：“完整快捷键在应用内的帮助里”。</div><div class="tag del">删除</div></div>
+    <div class="row"><div class="id">F2</div><div class="what"><b>小节标题里的键位也去掉：「双击 ⇧⇧，路径、文件、设置、命令一处找」→「一个浮层，路径、文件、设置、命令一处找」；「⌘⇧P，一块面板变成一张幻灯片」→「一块面板变成一张幻灯片」</b></div><div class="why">标题最显眼，不能先讲键位再讲功能。</div><div class="tag rew">改写</div></div>
+    <div class="row"><div class="id">F3</div><div class="what"><b>同类的细节一并压掉：按钮“站在哪一行”、默认值（默认 30 天、默认保留两者）、内部机制（“在进程内完成”“真正的拖动会话”“调的是 AppKit 本身”）</b></div><div class="why">只回答“能做什么、对我有什么用”。要写死的默认值只在用户可能会被坑的地方留一句（冲突默认「保留两者」）。</div><div class="tag rew">改写</div></div>
+
+    <div class="sec-row">E · 不动的部分</div>
+    <div class="row"><div class="id">E1</div><div class="what"><b>导航、Hero、安装步骤、已知边界、页脚、明暗切换、首屏窗口缩放脚本</b></div><div class="why">结构已经对了，只改正文措辞与数字。</div><div class="tag">保留</div></div>
+  </div>
+
+  <div class="notes">
+    <h3>需要你拍板的两件事</h3>
+    <ul>
+      <li><b>「161 个单元测试」</b>是保留（改成真实数字）还是整条删掉？列测试数容易被挑刺，原型里给了真实数字。</li>
+      <li><b>「07 — 取向」整节删掉</b>，还是把其中“Arc / 终端 / 类似 Commander 双栏”的说法并进「02 — 组织」的叙述里？原型里按“删掉”处理。</li>
+    </ul>
+  </div>
+</div>
+
+<!-- ═════════════════ 2. 改后正文 ═════════════════ -->
+<div id="v-site" class="hidden">
+  <div class="lede">
+    <h1>改后正文：五件别人做不到的事</h1>
+    <p>不是功能清单，是五张牌。每一节开门见山说“别的文件管理器里没有 / 做不到”，然后一句话说清它对你的用处。快捷键、按钮位置、废纸篓、撤销、压缩解压这些“有就行”的东西不进正文。</p>
+  </div>
+  <div class="site">
+    <div class="nav"><b>Bay</b><span>Agent</span><span>一屏</span><span>编辑</span><span>工具箱</span><span>安装</span><span class="sp"></span><span>下载 v0.1.24</span></div>
+
+    <section>
+      <div class="num">v0.1.24 · macOS 12 起 · Intel 与 Apple 芯片通用</div>
+      <h1 style="margin-top:14px">一个窗口，<br>把<em>看得见、搜得到、改得动</em>连成一条线。</h1>
+      <p class="sub">左侧目录栏装着你的工作区，右边能切出任意多块面板，每块都是一个完整的文件管理器。还能往面板里放两样别的文件管理器没有的东西：一块能直接干活的 Agent，和一块就地改文件、当场演示的编辑面板。</p>
+      <p class="sub"><b>首屏底部小标签</b>：通用二进制 · 无需额外运行环境 · 数据只在本机 · MIT 开源</p>
+    </section>
+
+    <section>
+      <h2>一条线，把 Finder 要开好几次窗口的事串起来</h2>
+      <div class="cards">
+        <div class="c"><b>Agent 在面板里</b><span><span class="mark">别人没有</span>选中一批文件，交给 Agent 读、译、改，结果直接落回旁边的面板。</span></div>
+        <div class="c"><b>一套上下文撑起一屏</b><span><span class="mark">别人做不到</span>工作区整组切换，几个目录同屏对照着搬，拖一下就换位。</span></div>
+        <div class="c"><b>改得动文件</b><span><span class="mark">别人没有</span>Markdown 边写边看，一个面板就能当场铺开演示。</span></div>
+        <div class="c"><b>顺手管点系统文件</b><span><span class="mark">别人没有</span>Hosts 分组启停、zsh / bash / fish 启动文件诊断，都在同一个窗口。</span></div>
+        <div class="c"><b>数据只在本机</b><span>没有账号、没有云同步、没有统计脚本；布局与偏好落在应用数据目录里。</span></div>
+        <div class="c"><b>中英双语，MIT 开源</b><span>界面、菜单、帮助文档跟着语言换；源码全在 GitHub。</span></div>
+      </div>
+    </section>
+
+    <section>
+      <div class="num">01 — 最强的一张牌</div>
+      <h2>Agent 就在面板里，<br>看到的就是你选中的东西。</h2>
+      <p class="sub">文件管理器里开 Agent，这件事别的产品不做。内置 Codex、Claude Code、DeepSeek Harness、OpenCode，也能填一条启动命令接其它 ACP 客户端——你本来就在用的那个，不用换。</p>
+      <div class="cards">
+        <div class="c"><b>选中即译</b><span>对着文件右键「翻译」，译文落进旁边的结果面板。面板够宽就是原文与译文逐段对照、两侧同比例滚动，窄了自动折成单栏——这是普通翻译应用给不了的，因为原文就在这个窗口里。</span></div>
+        <div class="c"><b>它不碰你的文件</b><span>Agent 只能把结果交回面板：译文、标出的文件、要打开的面板，落地那一下由你按。它不替你改选中，也不自己弹窗。</span></div>
+        <div class="c"><b>对话就是工作记录</b><span>每块面板一条会话，写在侧栏里。面板多了看会话页，一眼知道哪块在干活、哪块在等你。</span></div>
+      </div>
+    </section>
+
+    <section>
+      <div class="num">02 — 一屏</div>
+      <h2>一个窗口，<br>装得下一整套工作。</h2>
+      <p class="sub">工作区是打包好的一套上下文：切过去，左侧目录栏、面板布局、每个目录的位置全部跟着换；切回来还是离开时的样子。不用为了看另一个项目，把正在做的事拆掉重搭。</p>
+      <h3>面板想切几块就几块</h3>
+      <p>一块面板区能一直往右、往下切，每块都是完整的文件管理器：都能浏览、搜索、选中、拖放。比例拖出来就记住，某一块能临时撑满，再点回来恢复。</p>
+      <h3>拖一下就换位</h3>
+      <p>按住一块面板拖到另一块的正中，两块互换；拖到四边，它就停靠在那一侧。不重开别的面板，布局只在这块面板区里动。</p>
+      <h3>跨目录攒一批</h3>
+      <p>要凑齐分散在好几个目录里的文件，以前得来回切。现在把它们拖进侧栏底部的暂存区——攒的时候只记路径、不动文件——最后整批拖到目标目录，或者一次复制、移动过去。</p>
+      <h3>目录栏两段，各归各</h3>
+      <p>常用目录固定在上面，始终在位；随手打开的目录跟着面板区走，切走时整组带走，不会把常用位置挤乱。</p>
+      <ul class="facts">
+        <li>列表、图标、分栏三档视图，分栏沿路径展开成列链</li>
+        <li>复制 / 移动 / 重命名 / 删除 / 拖放 / 压缩解压，与 Finder 互通剪贴板与拖放</li>
+        <li>同名冲突默认「保留两者」；磁盘上的文件被别人改过，先挂横幅问你</li>
+      </ul>
+    </section>
+
+    <section>
+      <div class="num">03 — 编辑</div>
+      <h2>改两行字，<br>不用切到第二个 app。</h2>
+      <p class="sub">Finder 里想改个 Markdown 或 JSON，得先打开编辑器、再找到那个文件。Bay 里右键就是编辑面板，功能与快捷键跟自带的 Markdown 编辑器一个级别，改完直接在同一个窗口里继续。</p>
+      <div class="cards">
+        <div class="c"><b>Markdown 三态</b><span>编辑、预览、实时：实时态里光标所在那一段把标记露出来，其余按排版显示；表格点进去就能改，本地图片直接画成图。</span></div>
+        <div class="c"><b>一个面板就是一张幻灯片</b><span>要让别人看这篇 Markdown，面板能当场铺满窗口、正文放大，鼠标变笔尖，讲哪儿画哪儿，不弄脏文件。</span></div>
+        <div class="c"><b>不会静默丢字</b><span>存盘才写。磁盘上的文件被别人改过，先挂横幅；换文件、关标签、退出之前补存一次，写不下去就停下来问你。</span></div>
+      </div>
+    </section>
+
+    <section>
+      <div class="num">04 — 工具箱</div>
+      <h2>两样文件管理器里<br>不该有的东西。</h2>
+      <p class="sub">改 hosts、调 shell 启动文件，平时得装两个专门的小工具，还要在终端里来回确认哪行是谁改的。Bay 把它们收进一个工具箱，和你的文件放在同一个窗口。</p>
+      <div class="cards">
+        <div class="c"><b>Hosts</b><span>按分组管域名映射：每组单独启停、拖动排序，启用后按顺序合并进系统 hosts。系统里原本的内容永远原样保留，改错了随时关掉某一组。</span></div>
+        <div class="c"><b>Shell</b><span>zsh / bash / fish 的启动文件按别名、环境变量、PATH、函数分组管理；先诊断启动耗时、PATH 重复、语法与明文密钥，再决定改哪组。</span></div>
+        <div class="c"><b>一张随手用的便签</b><span>随时开一张临时文本纸，粘贴即存、关掉和重启都还在。值得留就存成文件，存完纸清空、接着贴下一段。</span></div>
+      </div>
+    </section>
+
+    <section>
+      <div class="num">05 — 外观与底座</div>
+      <h2>三套皮肤，<br>一根系统菜单栏。</h2>
+      <p class="sub">原生、液态玻璃、Islands 三套皮肤，明暗跟随系统或手动指定；强调色、应用图标、文件图标与界面图标各自可选；界面语言简体中文 / English。菜单栏是原生那套，勾选状态跟着界面走。</p>
+      <p class="sub">装完就能用，不用另装运行环境；之后在应用内检查更新、下载并替换，设置保留。搜索默认跳过依赖目录，目录自己的 <code>.bayignore</code> 再叠一层。完整的快捷键在应用内的帮助里。</p>
+    </section>
+
+    <section>
+      <div class="num">06 — 安装</div>
+      <h2>两条路：一条命令，或者拖进去。</h2>
+      <p class="sub">装的是同一个通用包，Intel 与 Apple 芯片都能跑。装了 Homebrew 就一条命令，之后升级也是一条命令；不想用 brew 就下 dmg。</p>
+      <p class="sub"><b>GATEKEEPER</b>：证书是自签的、没有 Apple 公证，从浏览器下载的 dmg 第一次打开会被拦。在「应用程序」里右键 Bay → 打开 → 再点「打开」，做过一次之后就能双击了。提示「已损坏」也是同一件事，不是包坏了。</p>
+    </section>
+
+    <section>
+      <div class="num">07 — 状态</div>
+      <h2>还在开发，边界先说清。</h2>
+      <ul class="limits" style="padding:0;margin:0">
+        <li>签名用的是自签证书、没有 Apple 公证，双击打不开，得按安装一节的办法放行。</li>
+        <li>更新日志读的是 GitHub Release 的说明，断网时那块面板只有标题。</li>
+        <li>没有 Finder 标签展示，也没有多窗口。</li>
+        <li>搜索态里不能粘贴和新建文件夹，要退回目录态。</li>
+        <li>条目拖出窗口后，落地方式由 Finder 或别家应用决定，Bay 不撤销那一拖。</li>
+        <li>翻译结果页内容不落盘；Agent 对话按面板存档，重启后只恢复看得见的那几块。</li>
+        <li>图标缩略图尚未支持（.app 这类包用系统真图标），其余条目用的是文件名图标集。</li>
+        <li>超过 2 MB 的文本、以及不是 UTF-8 的文本进不了编辑页，请用外部编辑器。</li>
+      </ul>
+    </section>
+  </div>
+</div>
+
+<!-- ═════════════════ 3. 逐条对照 ═════════════════ -->
+<div id="v-diff" class="hidden">
+  <div class="lede"><h1>逐条对照</h1><p>左边是 <code>site/index.html</code> 现在的原文，右边是改后的。改动不涉及版式与样式，只改文字。</p></div>
+  <div class="diff">
+
+    <div class="pair">
+      <div class="ttl"><span class="id">A1 · D2</span><b>「07 — 取向」整节</b><span class="tag del">删除</span></div>
+      <div class="loc">site/index.html:656–694「06 — 底座」之后、“安装”之前；导航锚点 #lineage 一并去掉</div>
+      <div class="before">七个行：Arc / 终端 · iTerm2 / VS Code / Norton Commander / Raycast · 命令面板 / Finder / Typora · Obsidian / ripgrep · fd。原文“Bay 没有去发明新的交互……借过来之后，按工作区 × 面板区 × 标签重排一遍。”</div>
+      <div class="after">整节删除。其中“Arc 式组织”“终端式分栏”的说法本来就写在首屏与「02 — 组织」里，不重复。</div>
+    </div>
+
+    <div class="pair">
+      <div class="ttl"><span class="id">A2 · B2</span><b>速览第一格</b><span class="tag rew">改写</span></div>
+      <div class="loc">site/index.html:338</div>
+      <div class="before"><del><b>12.1 MB，一个进程</b> Rust 本体加系统自带的 WebView，包里没有浏览器内核，也没有守护进程。</del></div>
+      <div class="after">整格删掉，不再提安装包体积。空出来的位置由「改得动文件」补上（Markdown 三态编辑、JSON 格式化），或者直接少一格。</div>
+    </div>
+
+    <div class="pair">
+      <div class="ttl"><span class="id">A3 · B3</span><b>「06 — 底座」整节</b><span class="tag rew">改写</span></div>
+      <div class="loc">site/index.html:594–654</div>
+      <div class="before"><del>“本体是 Rust，界面借系统自带的那一个”“调用的是 AppKit 本身”“拖到 Finder 用的是真正的拖动会话，剪贴板读写走 NSPasteboard，在 Finder 中显示、用别的应用打开走 NSWorkspace，目录被外部改动靠 FSEvents 通知”“菜单栏也是原生 NSMenu”“同一个库：搜索的剪枝是 ripgrep 那套”“Electron 一类应用要把整个 Chromium 打进安装包；Bay 用系统里已经有的那个 WebView”“dmg 12.1 MB，解开整包 37.1 MB，可执行文件 36.7 MB”“161 个单元测试”</del></div>
+      <div class="after"><ins>标题换成“装完就能用，之后不用再回网站。”；正文只列用户能感知的事实：操作在本地完成、失败单独报、外部改动自动刷新、与 Finder 双向拖放与剪贴板、原生菜单栏、递归搜索认 .gitignore / .bayignore、14 个直接依赖、源码在 GitHub。技术栈、系统框架名、Chromium 对比、所有体积数字全部去掉。</ins></div>
+    </div>
+
+    <div class="pair">
+      <div class="ttl"><span class="id">B1</span><b>测试数量</b><span class="tag rew">更正</span></div>
+      <div class="loc">site/index.html:649</div>
+      <div class="before"><del>161 个单元测试</del></div>
+      <div class="after"><ins>后端 211 项、前端 842 项测试</ins>（<code>cargo test</code> 与 <code>pnpm test</code> 实跑结果；若你倾向不列测试数，可整条删掉）</div>
+    </div>
+
+    <div class="pair">
+      <div class="ttl"><span class="id">C6</span><b>Agent 首段</b><span class="tag rew">改写</span></div>
+      <div class="loc">site/index.html:353</div>
+      <div class="before"><del>Bay 自带一块 Agent 面板，接你选的外部 ACP 客户端：自动探测装了哪个、给出可用状态，空态里直接挑一个就开。</del></div>
+      <div class="after"><ins>Bay 自带一块 Agent 面板：内置 Codex、Claude Code、DeepSeek Harness、OpenCode 四种，填一条启动命令也能接其它 ACP 客户端。打开面板就能挑一个开始，本机装没装、能不能连上都有状态。</ins></div>
+    </div>
+
+    <div class="pair">
+      <div class="ttl"><span class="id">D4</span><b>Agent 卡片标题</b><span class="tag rew">改写</span></div>
+      <div class="loc">site/index.html:352；速览块 site/index.html:342</div>
+      <div class="before"><del>「它就在面板里，但碰不到你的文件。」「Agent 碰不到文件树」</del></div>
+      <div class="after"><ins>「它就在面板里，但不会直接动你的文件。」「Agent 碰不到文件列表」</ins>——实际的边界是不直接改文件、不弹窗，不是“读不到”。</div>
+    </div>
+
+    <div class="pair">
+      <div class="ttl"><span class="id">C1 · C2 · C3 · C4 · C5</span><b>「02 — 组织」补的小节</b><span class="tag add">补充</span></div>
+      <div class="loc">site/index.html:383–460</div>
+      <div class="before"><del>只有“工作区 · 面板区 · 标签”“像终端一样分栏”“不离开键盘，把文件搬完”与三张压缩 / 简介 / 拖放卡片。左侧目录栏的分段、工作区色点没写；面板拖动、暂存区、便签、工具箱全缺。</del></div>
+      <div class="after"><ins>开头补左侧目录栏的固定 / 临时分段；新增三小节「把一块面板拖到另一块上」「跨目录攒一批再动手」「一张随手用的便签」与一张「工具箱」卡片。原有小节的正文改成只讲“能做什么”：“分栏”讲能一直往右往下切、比例记住、能临时撑满；“搬文件不用开 Finder”讲剪贴板互通、20 步撤销、与 Finder 互拖、压缩解压简介都在同一个窗口里。<br>这些在 GLOSSARY.md 里分别是「侧栏标签列表」「面板拖动」「暂存区」「便签页」「工具箱」。</ins></div>
+    </div>
+
+    <div class="pair">
+      <div class="ttl"><span class="id">A4 · B5</span><b>安装区的两句话</b><span class="tag rew">改写</span></div>
+      <div class="loc">site/index.html:723–743</div>
+      <div class="before"><del>「卸载：拖进废纸篓，或 brew uninstall --cask bay」「帮助与更新日志在应用里，更新后第一次启动会把更新日志打开」</del></div>
+      <div class="after"><ins>删除“拖进废纸篓”（网页上拖不上去），卸载只留 brew 命令一句；保留“帮助与更新日志在应用里”，另加一句“应用内也能检查更新、下载并替换，设置保留”——仓库里设置 › 数据与关于 › 关于 › 版本 › 检查更新 + 安装，以及 Bay 菜单里的“检查更新…”都确实有。</ins></div>
+    </div>
+
+    <div class="pair">
+      <div class="ttl"><span class="id">D1 · D3</span><b>术语与首屏小标签</b><span class="tag rew">改写</span></div>
+      <div class="loc">全站出现“侧栏”的地方；site/index.html:324</div>
+      <div class="before"><del>“侧栏把固定与临时分开”“侧栏标签能拖着排序”“侧栏底部那一行”……；首屏底部小标签含“自签证书，首次要右键放行”</del></div>
+      <div class="after"><ins>统一叫“左侧目录栏”，避免和浏览器自己的侧栏混淆；首屏小标签换成“通用二进制 · 无需额外运行环境 · 数据只在本机 · MIT 开源”，证书那条只在安装节讲一次，并从“三种办法”精简为“右键 → 打开”一句，把具体操作交给帮助文档。</ins></div>
+    </div>
+
+    <div class="pair">
+      <div class="ttl"><span class="id">C7 · F1</span><b>键位图整张删掉，正文里的快捷键全撤</b><span class="tag del">删除</span></div>
+      <div class="loc">site/index.html:429–438（.keys 键位图）；正文里的 ⌘D / ⌘⇧D / ⌘T / ⌘1–9 / ⌃1–9 / ⇧⇧ / F5 / F6 / ⌘Z / ⌘C / ⌘V / ⌘N / ⌘⇧N / ⌘⇧T / ⌘↵ / ⌘⇧P / ⌃Tab / ⇧Tab / ⌘+ / ⌘− 等</div>
+      <div class="before"><del>键位图：「⇧⇧ 搜索 · ⌘T 新建面板区 · ⌘D 右侧分栏 · ⌘⇧D 下方分栏 · F5 复制到 · F6 移动到 · ⌘Z 撤销 · ⌘I 简介」。正文各节的句子也都在讲键：“⌘D 右侧、⌘⇧D 下方”“双击 ⇧⇧ 一个框搜……⌘1–⌘9 换面板区、⌃1–⌃9 换工作区”“⌘C 复制出去能在 Finder 里粘贴”……</del></div>
+      <div class="after"><ins>键位图整张删除。正文改成描述能力，不带键：<br>· “⌘D 分栏，几个目录摆在一屏里对着搬” → “同一个窗口能分出好几块面板，几个目录摆在一屏里对着搬”<br>· “⌘D 右侧、⌘⇧D 下方……⤢ 把一块临时撑满” → “能一直往右往下切，数量不设上限；拖缝改比例；某一块能临时撑满”<br>· “F5 / F6 跨面板搬” → “跨面板搬文件有对应的键位，习惯键盘的可以整段不碰鼠标”<br>· “⇧⇧ 一个框搜路径、文件、设置、命令，⌘T 新建……” → “一个浮层搜路径、文件、设置、命令；标签能拖着排序”<br>· “⌘C / ⌘V 与系统互通” → “剪贴板与系统互通”<br>· “⌥⌘N 开一张临时纸、⌘V 贴、⌘⇧A 看会话、⌘⇧P 演示” → 只写“随时开一张临时文本纸”“面板能当场铺满窗口变成一张幻灯片”。<br>全站只保留一句：“完整快捷键在应用内的帮助里”（帮助文档 <code>help.md</code>、编辑面板右下角的 ?、菜单栏与右键菜单）。</ins></div>
+    </div>
+
+    <div class="pair">
+      <div class="ttl"><span class="id">F2</span><b>小节标题里的键位</b><span class="tag rew">改写</span></div>
+      <div class="loc">site/index.html:466；site/index.html:538</div>
+      <div class="before"><del>「双击 ⇧⇧，路径、文件、设置、命令一处找。」「⌘⇧P，一块面板变成一张幻灯片」</del></div>
+      <div class="after"><ins>「一个浮层，路径、文件、设置、命令一处找。」「一块面板变成一张幻灯片」</ins></div>
+    </div>
+
+    <div class="pair">
+      <div class="ttl"><span class="id">E-附加</span><b>首屏假窗口的示例数据</b><span class="tag rew">改写</span></div>
+      <div class="loc">docs/prototype/build-winmock.mjs → site/bay-winmock.html（生成物，不手改）</div>
+      <div class="before"><del>窗口里出现的项目名、目录、会话标题（bay-winmock.template.html）</del></div>
+      <div class="after"><ins>若模板里留着本仓库真实的项目名 / 目录结构，改成中性的示例名（如“工作区”“项目目录”），与“官网只讲是什么有什么”一致。这一步按需做，不影响文字改动。</ins></div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+(function(){
+  var root = document.documentElement;
+  var views = { ledger: document.getElementById('v-ledger'), site: document.getElementById('v-site'), diff: document.getElementById('v-diff') };
+  document.getElementById('view').addEventListener('click', function(e){
+    var v = e.target.getAttribute('data-v'); if (!v) return;
+    [].forEach.call(this.querySelectorAll('button'), function(b){ b.classList.toggle('on', b === e.target); });
+    Object.keys(views).forEach(function(k){ views[k].classList.toggle('hidden', k !== v); });
+    window.scrollTo(0, 0);
+  });
+  document.getElementById('theme').addEventListener('click', function(e){
+    var t = e.target.getAttribute('data-t'); if (!t) return;
+    [].forEach.call(this.querySelectorAll('button'), function(b){ b.classList.toggle('on', b === e.target); });
+    root.setAttribute('data-theme', t);
+  });
+})();
+</script>
+</body>
+</html>
