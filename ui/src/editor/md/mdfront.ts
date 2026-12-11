@@ -1,7 +1,7 @@
 import { EditorState, StateField, type Range } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view';
-import { esc } from './format';
-import { t } from './i18n';
+import { esc } from '../../format';
+import { t } from '../../i18n';
 import { frontMatterRange } from './markdown';
 
 /**

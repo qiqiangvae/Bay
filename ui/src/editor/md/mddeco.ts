@@ -1,7 +1,7 @@
 import { StateField, type EditorState, type Extension } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view';
 import { syntaxTree } from '@codemirror/language';
-import { t } from './i18n';
+import { t } from '../../i18n';
 import { destOf } from './markdown';
 import { imageDataUrl, imagePathOf, resolveImagePath } from './mdimg';
 import { frontMatterBlock } from './mdfront';
@@ -367,6 +367,38 @@ export function markdownDecorations(
     if (selecting) return cursorLines.has(doc.lineAt(from).number);
     return state.selection.ranges.some((range) => range.head >= from && range.head <= to);
   };
+  /**
+   * 行内元素里「可读正文」的范围：链接是方括号里那段文字，强调 / 行内代码是两颗标记之间。
+   * 认不出容器的返回 null，那颗标记仍按自己那一小段算。
+   */
+  const contentOf = (parent: { name: string; from: number; to: number }, markLen: number): { from: number; to: number } | null => {
+    if (parent.name === 'Link' || parent.name === 'Image') {
+      const close = doc.sliceString(parent.from, parent.to).indexOf(']');
+      return close < 0 ? null : { from: parent.from + 1, to: parent.from + close };
+    }
+    if (parent.name === 'Autolink') return { from: parent.from + 1, to: parent.to - 1 };
+    if (/^(Emphasis|StrongEmphasis|Strikethrough|InlineCode)$/.test(parent.name)) {
+      return { from: parent.from + markLen, to: parent.to - markLen };
+    }
+    return null;
+  };
+  /**
+   * 行内元素的源码什么时候露：光标压在这个元素上（正文之外，含两端贴边）就整段露，压进正文中间就只留渲染样子。
+   * 只看「压住的那半颗」会把 `[123]` 显示成 `123]`——成对的标记要么一起露，要么一起收。
+   */
+  const elementOpen = (parent: { from: number; to: number }, content: { from: number; to: number }): boolean => {
+    if (rendered) return false;
+    if (pointerLine !== null && doc.lineAt(parent.from).number === pointerLine) return true;
+    if (selecting) return cursorLines.has(doc.lineAt(parent.from).number);
+    return state.selection.ranges.some(
+      (range) => range.head >= parent.from && range.head <= parent.to && !(range.head > content.from && range.head < content.to),
+    );
+  };
+  /** 行内标记：同属一个元素时一起露 / 一起收；认不出元素才退回「压住哪颗露哪颗」。 */
+  const inlineMarkerOpen = (parent: { name: string; from: number; to: number } | null, from: number, to: number, markLen: number): boolean => {
+    const content = parent ? contentOf(parent, markLen) : null;
+    return parent && content ? elementOpen(parent, content) : markOpen(from, to);
+  };
   /** 整块控件（图片 / 勾选框 / 圆点）只在光标不在这一行时才换上去，否则那一行没法改。 */
   const blockOpen = (from: number): boolean => {
     if (rendered) return false;
@@ -503,17 +535,17 @@ export function markdownDecorations(
         }
         if (name === 'LinkLabel') {
           // `[文字][ref]` 的引用段、`[ref]:` 的标签：收起，只留可读的那段文字。
-          marker(from, to, markOpen(from, to));
+          marker(from, to, inlineMarkerOpen(node.node.parent, from, to, 0));
           return false;
         }
         if (name === 'LinkTitle') {
           // `[文字](地址 "标题")` 的标题：预览里不该把 `"标题"` 漏在正文里。
-          marker(from, to, markOpen(from, to));
+          marker(from, to, inlineMarkerOpen(node.node.parent, from, to, 0));
           return false;
         }
         if (name === 'EmphasisMark' || name === 'StrikethroughMark' || name === 'CodeMark' || name === 'LinkMark') {
           // 围栏上的 ``` 跟着整块走（见 FencedCode）：正在改代码就把两条围栏摆出来。
-          marker(from, to, fenceLines.has(doc.lineAt(from).number) || markOpen(from, to));
+          marker(from, to, fenceLines.has(doc.lineAt(from).number) || inlineMarkerOpen(node.node.parent, from, to, to - from));
           return true;
         }
         if (name === 'InlineCode') return mark(from, to, 'cm-code');
@@ -547,9 +579,9 @@ export function markdownDecorations(
         }
         if (name === 'URL') {
           // 行内链接里的地址与标题要收起；自动链接里它就是可见的文字，不能藏。
-          const parent = node.node.parent?.name;
-          if (parent === 'Autolink') return mark(from, to, 'cm-link');
-          marker(from, to, markOpen(from, to));
+          const parent = node.node.parent;
+          if (parent?.name === 'Autolink') return mark(from, to, 'cm-link');
+          marker(from, to, inlineMarkerOpen(parent, from, to, 0));
           return true;
         }
         if (name === 'QuoteMark') {
@@ -565,6 +597,9 @@ export function markdownDecorations(
         if (name === 'FencedCode') {
           const first = doc.lineAt(from).number;
           const last = doc.lineAt(Math.max(from, to - 1)).number;
+          // Mermaid 走自己的块级字段（整块换成图），这里不再出代码头与围栏装饰。
+          const info = /^\s{0,3}(?:```|~~~)\s*([^\s`]*)/.exec(doc.line(first).text)?.[1]?.toLowerCase();
+          if (info === 'mermaid') return false;
           const isFence = (n: number): boolean =>
             (n === first || n === last) && /^ {0,3}(```|~~~)/.test(doc.line(n).text);
           // 正在改这一块：两条围栏跟着露源码（语言与收尾都在围栏上），卡片换成源码的底。

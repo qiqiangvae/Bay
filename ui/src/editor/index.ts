@@ -25,7 +25,7 @@ import {
   syntaxHighlighting,
   type Language,
 } from '@codemirror/language';
-import { closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
+import { autocompletion, closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 import { deleteMarkupBackward, insertNewlineContinueMarkup, markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { indentationMarkers } from '@replit/codemirror-indentation-markers';
 import { json } from '@codemirror/lang-json';
@@ -36,36 +36,55 @@ import { javascript, typescript } from '@codemirror/legacy-modes/mode/javascript
 import { python } from '@codemirror/legacy-modes/mode/python';
 import { shell } from '@codemirror/legacy-modes/mode/shell';
 import { css as cssMode, sCSS as scssMode, less as lessMode } from '@codemirror/legacy-modes/mode/css';
-import { c as cMode, cpp as cppMode, java as javaMode } from '@codemirror/legacy-modes/mode/clike';
+import { c as cMode, cpp as cppMode, csharp as csharpMode, java as javaMode, kotlin as kotlinMode } from '@codemirror/legacy-modes/mode/clike';
 import { html as htmlMode, xml as xmlMode } from '@codemirror/legacy-modes/mode/xml';
+import { rust as rustMode } from '@codemirror/legacy-modes/mode/rust';
+import { go as goMode } from '@codemirror/legacy-modes/mode/go';
+import { ruby as rubyMode } from '@codemirror/legacy-modes/mode/ruby';
+import { lua as luaMode } from '@codemirror/legacy-modes/mode/lua';
+import { sql as sqlMode } from '@codemirror/legacy-modes/mode/sql';
+import { diff as diffMode } from '@codemirror/legacy-modes/mode/diff';
+import { swift as swiftMode } from '@codemirror/legacy-modes/mode/swift';
 import { tags } from '@lezer/highlight';
 import { defaultKeymap, history, historyKeymap, indentWithTab, selectAll } from '@codemirror/commands';
 import { highlightSelectionMatches, searchKeymap } from '@codemirror/search';
-import { findBar, findHooks, openFind } from './edsearch';
-import { cursorText, flushFailures, zoomFont, type FlushFailure, type SaveOutcome } from './edpolicy';
-import { baseName, esc, fmtDate, pretty, relativeTo } from './format';
-import { t } from './i18n';
-import { I } from './icons';
-import { ipc } from './ipc';
-import { imageZoomExtension, markdownDecorations, pointerLineField } from './mddeco';
-import { cjkEmphasis } from './mdcjk';
-import { copyText } from './mdcopy';
-import { holdExtension, holdField, isHeld } from './edhold';
-import { cjkDoubleClick, lineEnd, lineStart, selectToLineEnd, selectToLineStart } from './edgesture';
-import { frontMatterField } from './mdfront';
-import { continueFence, headingLevelOf, insertImage, insertLink, insertTable, setHeading, toggleInline } from './mdedit';
-import { forgetImages, isImageFile } from './mdimg';
-import { anchorLine, parseLinkTarget } from './mdlink';
-import { bytesToBase64, imageRef, markdownDest, pastedImage, type PastedImage } from './mdpaste';
-import { showMenu, type MenuEntry } from './menus';
-import { formatMarkdown } from './mdformat';
-import { formatJsonText } from './jsonformat';
-import { charCount, outlineOf, type OutlineItem } from './mdoutline';
-import { insertRowBelow, tableField } from './mdtables';
-import { paneChromeHTML, paneGripHTML } from './panehead';
-import { store, toFsError, ws } from './state';
-import { defaultEditorMode as modeFor, HIGHLIGHT_LABEL, highlightKind, isFormattable, isJsonName, isMarkdownName, type HighlightKind } from './textfile';
-import type { EditorMode, Page, ScratchType, TextFile } from './types';
+import { findBar, findHooks, openFind } from '../edsearch';
+import { cursorText, flushFailures, zoomFont, type FlushFailure, type SaveOutcome } from '../edpolicy';
+import { baseName, esc, fmtDate, pretty, relativeTo } from '../format';
+import { t } from '../i18n';
+import { I } from '../icons';
+import { ipc } from '../ipc';
+import { imageZoomExtension, markdownDecorations, pointerLineField } from './md/mddeco';
+import { cjkEmphasis } from './md/mdcjk';
+import { copyText } from './md/mdcopy';
+import { holdExtension, holdField, isHeld } from '../edhold';
+import { cjkDoubleClick, lineEnd, lineStart, selectToLineEnd, selectToLineStart } from '../edgesture';
+import { frontMatterField } from './md/mdfront';
+import { continueFence, headingLevelOf, insertImage, insertLink, insertTable, setHeading, toggleInline } from './md/mdedit';
+import { forgetImages, isImageFile } from './md/mdimg';
+import { anchorLine, parseLinkTarget } from './md/mdlink';
+import { bytesToBase64, imageRef, markdownDest, pastedImage, type PastedImage } from './md/mdpaste';
+import { showMenu, type MenuEntry } from '../menus';
+import { formatMarkdown } from './md/mdformat';
+import { formatJsonText } from '../jsonformat';
+import { charCount, outlineOf, type OutlineItem } from './md/mdoutline';
+import { insertRowBelow, tableField } from './md/mdtables';
+import { lazyListContinuationCommand, listContinuationCommand, listRenumberExtension } from './md/lists';
+import { fenceLanguageComplete, fenceLanguageTrigger } from './md/complete';
+import { slashComplete, slashTrigger } from './md/slash';
+import { fileLinkComplete, fileLinkTrigger } from './md/file-links';
+import { selectionBubble } from './md/bubble';
+import { mathExtension } from './md/math';
+import { mermaidExtension } from './md/mermaid';
+import { extrasExtension } from './md/extras';
+import { richPasteExtension } from './md/paste';
+import { stableClickSelection } from './md/stable-click';
+import { htmlBlockExtension } from './md/html-blocks';
+import { focusModeExtension, typewriterExtension } from './md/typing-modes';
+import { paneChromeHTML, paneGripHTML } from '../panehead';
+import { store, toFsError, ws } from '../state';
+import { defaultEditorMode as modeFor, HIGHLIGHT_LABEL, highlightKind, isFormattable, isJsonName, isMarkdownName, type HighlightKind } from '../textfile';
+import type { EditorMode, Page, ScratchType, TextFile } from '../types';
 import {
   flushScratch,
   loadScratch,
@@ -75,9 +94,9 @@ import {
   scratchPending,
   scratchTooLarge,
   scratchVirtualPath,
-} from './scratch';
-import { destOf } from './markdown';
-import { pageById, shellPageName } from './workspace';
+} from '../scratch';
+import { destOf } from './md/markdown';
+import { pageById, shellPageName } from '../workspace';
 
 /**
  * 编辑页：一个文本文件在自己的面板里改。
@@ -107,7 +126,7 @@ type EditorDoc = {
   save: SaveState;
   /** 空串 = 停在外部改动上（冲突），非空 = 其它写盘错误。 */
   error?: string;
-  /** 磁盘上的这一份在打开之后被外部改过（不是我们自己写的——监听带 IgnoreSelf）。 */
+  /** 磁盘上的这一份在打开之后被外部改过（事件到达后按正文核对过，见 `editorFileChanged`）。 */
   ext: boolean;
   block?: EditorBlock;
   loading: boolean;
@@ -790,19 +809,41 @@ function editCommand(make: (state: EditorState) => TransactionSpec | null) {
   };
 }
 
+/** Markdown 的补全层：围栏语言、斜杠块、本地文件链接，共用 CM 自带弹层。 */
+function markdownCompletion(doc: EditorDoc): Extension[] {
+  return [
+    autocompletion({
+      override: [
+        fenceLanguageComplete,
+        slashComplete,
+        fileLinkComplete({ getPath: () => (doc.scratch ? null : doc.path) }),
+      ],
+      activateOnTyping: false,
+      defaultKeymap: true,
+    }),
+    fenceLanguageTrigger(),
+    slashTrigger(),
+    fileLinkTrigger(),
+  ];
+}
+
 function editKeymap(doc: EditorDoc): Extension {
   const bulk = isMarkdownName(doc.path)
     ? [
         {
           key: 'Enter',
           run: (view: EditorView): boolean => {
-            // 先看是不是刚敲完开头围栏：是就补一条收尾，否则照常续列表 / 换行。
+            // 列表 / 引用先按 SoloMD 的口径算：续编号、空项退出、多级大纲、CJK 无空格。
+            if (listContinuationCommand(view, false)) return true;
+            if (lazyListContinuationCommand(view)) return true;
+            // 再处理刚敲完开头围栏；其余交给 CodeMirror 的续列表 / 换行。
             const spec = continueFence(view.state);
             if (!spec) return insertNewlineContinueMarkup(view);
             view.dispatch(spec);
             return true;
           },
         },
+        { key: 'Shift-Enter', run: (view: EditorView): boolean => listContinuationCommand(view, true) },
         { key: 'Backspace', run: deleteMarkupBackward },
         // 光标在表里就补一行空行；不在表里让给别人（⌘↵ 本来没有别的归属）。
         { key: 'Mod-Enter', run: insertRowBelow },
@@ -836,6 +877,10 @@ function readingExtension(doc: EditorDoc): Extension {
     imageZoomExtension(),
     tableField(true),
     frontMatterField(true),
+    mathExtension(true),
+    mermaidExtension(true),
+    extrasExtension(true),
+    htmlBlockExtension(true),
   ];
 }
 
@@ -873,6 +918,17 @@ function modeExtension(doc: EditorDoc): Extension {
       cjkDoubleClick(),
       tableField(false),
       frontMatterField(false, true),
+      listRenumberExtension,
+      ...markdownCompletion(doc),
+      selectionBubble(),
+      mathExtension(false),
+      mermaidExtension(false),
+      extrasExtension(false),
+      htmlBlockExtension(false),
+      richPasteExtension(),
+      stableClickSelection(),
+      focusModeExtension(() => store.editorFocus),
+      typewriterExtension(() => store.editorTypewriter),
       placeholder(t('开始输入…')),
       editKeymap(doc),
     ];
@@ -885,6 +941,10 @@ function modeExtension(doc: EditorDoc): Extension {
     keymap.of(foldKeymap),
     // 标题按节折叠；围栏 / 引用 / 表格由语言包自带的 foldNodeProp 管。
     HEADING_FOLD,
+    ...(isMarkdownName(doc.path) ? [listRenumberExtension, ...markdownCompletion(doc), selectionBubble()] : []),
+    ...(isMarkdownName(doc.path) ? [richPasteExtension(), stableClickSelection()] : []),
+    focusModeExtension(() => store.editorFocus),
+    typewriterExtension(() => store.editorTypewriter),
     placeholder(t('开始输入…')),
     editKeymap(doc),
     cjkDoubleClick(),
@@ -912,11 +972,47 @@ function scratchPasteGuard(): Extension {
  * 有文字就交回 CodeMirror 照旧贴文字——图只是附带的东西时，不该改掉用户明确要贴的字。
  * markdown 才有这个约定：纯文本文件贴图不悄悄多出一个目录。
  */
+/** `text/uri-list` 里的本地文件（Finder 复制文件时最常走的一条）。 */
+function fileUriPaths(data: DataTransfer): string[] {
+  const list = data.getData('text/uri-list');
+  if (!list) return [];
+  const paths: string[] = [];
+  for (const line of list.split(/\r?\n/)) {
+    const uri = line.trim();
+    if (!uri || uri.startsWith('#') || !uri.startsWith('file://')) continue;
+    try {
+      paths.push(decodeURIComponent(new URL(uri).pathname));
+    } catch {
+      // 不是合法的 file URL，忽略这一条。
+    }
+  }
+  return paths;
+}
+
 function pasteImageExtension(doc: EditorDoc): Extension {
   return EditorView.domEventHandlers({
     paste: (event, view) => {
       const data = event.clipboardData;
       if (!data || view.state.readOnly) return false;
+
+      // Finder 里复制的文件：正文插相对引用，不搬原件（与拖入同一口径）。
+      const paths = fileUriPaths(data);
+      if (paths.length) {
+        const dir = dirOf(doc.path);
+        const lines = paths
+          .filter((path) => path && path !== doc.path)
+          .map((path) => {
+            const dest = imageDest(dir, path);
+            return isImageFile(path) ? `![](${dest})` : `[${baseName(path)}](${dest})`;
+          });
+        if (lines.length) {
+          event.preventDefault();
+          insertMarkdownBlock(view, lines.join('\n'));
+          forgetImages();
+          return true;
+        }
+      }
+
       if ((data.getData('text/plain') ?? '').trim()) return false;
       const image = pastedImage(data.items);
       if (!image) return false;
@@ -1116,6 +1212,19 @@ const CODE_LANGS: Record<string, Language> = {
   cc: StreamLanguage.define(cppMode),
   hpp: StreamLanguage.define(cppMode),
   java: StreamLanguage.define(javaMode),
+  csharp: StreamLanguage.define(csharpMode),
+  cs: StreamLanguage.define(csharpMode),
+  kotlin: StreamLanguage.define(kotlinMode),
+  kt: StreamLanguage.define(kotlinMode),
+  rust: StreamLanguage.define(rustMode),
+  rs: StreamLanguage.define(rustMode),
+  go: StreamLanguage.define(goMode),
+  ruby: StreamLanguage.define(rubyMode),
+  rb: StreamLanguage.define(rubyMode),
+  lua: StreamLanguage.define(luaMode),
+  sql: StreamLanguage.define(sqlMode({})),
+  diff: StreamLanguage.define(diffMode),
+  swift: StreamLanguage.define(swiftMode),
 };
 
 /** ` ```js ` 的语言名 → 语言；认不出就当纯文本（不报错，不猜）。 */
@@ -1852,18 +1961,35 @@ function releaseWatch(path: string): void {
 /**
  * 磁盘上的这一份变了（FSEvents 只报外部改动，本进程自己写的被 `IgnoreSelf` 挡掉了）。
  * 不自动重读：光标与滚动正在这儿，替用户换掉正文比留着旧内容更烦人；给一条横幅让他决定。
+ *
+ * 事件只是「有人碰过」，不等于正文变了：iCloud 重新落盘、别的工具只改了 mtime 都会报一次。
+ * 所以到达后按正文核一遍，还是我们最后落盘的那份就只把 mtime 跟上，不弹横幅。
  */
 export function editorFileChanged(path: string): void {
-  let touched = false;
   for (const [pageId, doc] of docs) {
-    if (doc.path !== path || doc.loading || doc.block) continue;
-    doc.ext = true;
-    touched = true;
-    paintBanner(pageId);
-    repaintStatus();
+    if (doc.path === path && !doc.loading && !doc.block) void markExternal(pageId, doc);
   }
+}
+
+async function markExternal(pageId: string, doc: EditorDoc): Promise<void> {
+  const saved = doc.saved;
+  const file = await ipc.readText(doc.path).catch(() => null);
+  // 读回来之前存过盘 / 换过文件：这一条已经过时，后面的事件会再说。
+  if (docs.get(pageId) !== doc || doc.saved !== saved) return;
+  if (file && file.text === saved && doc.mtime === file.mtimeMs) {
+    // 盘上这份与读到的 mtime 都没动过：纯粹是别人摸了一下目录项。
+    return;
+  }
+  if (file && file.text === saved) {
+    // 正文没变、只有 mtime 被碰过：跟着盘上的 mtime 走，下一次存盘才不会自己撞自己。
+    doc.mtime = file.mtimeMs;
+    return;
+  }
+  doc.ext = true;
   // 同一目录里被编辑的常常是图：外部改动一到就把缓存作废，别拿几天前的字节继续画。
-  if (touched) forgetImages();
+  forgetImages();
+  paintBanner(pageId);
+  repaintStatus();
 }
 
 /** 这一块编辑页的存盘状态，给底栏那枚状态点用；文字仍由 `editorStatus` 拼。 */

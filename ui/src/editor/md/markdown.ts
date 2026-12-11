@@ -1,5 +1,5 @@
-import { esc } from './format';
-import { t } from './i18n';
+import { esc } from '../../format';
+import { t } from '../../i18n';
 
 /**
  * Markdown 的字符串工具：表格扫描 + 行内标记。
@@ -62,7 +62,7 @@ export function mdInline(text: string, mode: LinkMode = 'span'): string {
 /**
  * Markdown 里唯一需要「整块换成 HTML」的结构：GFM 表格。
  *
- * 其余的标题、强调、代码、链接都在行内解决（`editor.ts` 的装饰），只有表格跨行——
+ * 其余的标题、强调、代码、链接都在行内解决（`editor/index.ts` 的装饰），只有表格跨行——
  * CodeMirror 里跨行替换必须由 StateField 出块级装饰，所以要自己算一次表格块。
  * 这里只留最小解析，口径跟原型一致：行首是 `|`，第二行是分隔行，之后连续的 `|` 行都算表体。
  */

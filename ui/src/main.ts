@@ -1,5 +1,6 @@
 import './ctp.css';
 import './style.css';
+import 'katex/dist/katex.min.css';
 import { ACTIONS, type ActionId } from './actions';
 import { activeApp, externalApps, loadExternalApps, openTarget } from './apps';
 import { setAppIconsListener } from './appicons';
@@ -59,7 +60,7 @@ import {
 import { closeMenu, menuOpen, menuSwallows, showMenu, wireMenus, type MenuEntry } from './menus';
 import { paintDoc, switchDoc } from './doc';
 import { demoKeydown, toggleDemo } from './demo';
-import { imageZoomKeydown } from './mdzoom';
+import { imageZoomKeydown } from './editor/md/mdzoom';
 import { createDoubleEnter } from './doubleenter';
 import { clearMaximize, ensureMaximized, maximizedPane, moveMaximize, toggleMaximize } from './panehead';
 import {

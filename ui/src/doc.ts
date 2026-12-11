@@ -3,7 +3,7 @@ import helpSource from './docs/help.md?raw';
 import { esc } from './format';
 import { t, uiLang } from './i18n';
 import { I } from './icons';
-import { mdTOC, mdToHtml } from './md';
+import { mdTOC, mdToHtml } from './editor/md/md';
 import { paneChromeHTML } from './panehead';
 import { ws } from './state';
 import type { DocId, Page } from './types';

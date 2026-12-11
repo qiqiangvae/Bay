@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { displayWidth, formatMarkdown, formatTable, isFormatted } from '../src/mdformat';
+import { displayWidth, formatMarkdown, formatTable, isFormatted } from '../src/editor/md/mdformat';
 
 describe('formatMarkdown 的整理', () => {
   it('行尾空白去掉，硬换行的两个空格留着', () => {

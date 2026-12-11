@@ -238,7 +238,7 @@ h1{color:#fff;font-size:15px;font-weight:600;margin:0 0 4px}
 <script>
 const CHEV = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.6 6 8 10.4 12.4 6"/></svg>';
 
-/* 与 ui/src/mdoutline.ts 的 outlineOf 同口径：只认这边写死的 ATX 标题（setext 与围栏照样认，
+/* 与 ui/src/editor/md/mdoutline.ts 的 outlineOf 同口径：只认这边写死的 ATX 标题（setext 与围栏照样认，
    只是这份演示里没有）。depth 是折叠后的层，parent 是父标题下标。 */
 function outlineOf(root){
   const heads = [...root.querySelectorAll('h1,h2,h3,h4,h5,h6')].map((el) => ({ level: Number(el.tagName[1]), text: el.textContent.trim(), el }));

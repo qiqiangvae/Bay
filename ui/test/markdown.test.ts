@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cellRanges, cellText, scanTables, tableHTML } from '../src/markdown';
+import { cellRanges, cellText, scanTables, tableHTML } from '../src/editor/md/markdown';
 
 describe('scanTables', () => {
   it('认出表头 + 分隔行 + 表体', () => {
@@ -96,7 +96,7 @@ import {
   frontMatterRange,
   insertColumn,
   insertRow,
-} from '../src/markdown';
+} from '../src/editor/md/markdown';
 
 const TABLE = ['| 名称 | 值 |', '| :--- | ---: |', '| a | 1 |'];
 

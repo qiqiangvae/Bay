@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { bytesToBase64, imageRef, pastedImage } from '../src/mdpaste';
+import { bytesToBase64, imageRef, pastedImage } from '../src/editor/md/mdpaste';
 
 /** 只需要 kind / type / getAsFile 三样，别的不碰。 */
 function item(kind: string, type: string, file: File | null): DataTransferItem {

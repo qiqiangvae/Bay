@@ -2,7 +2,7 @@ import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { syntaxTree } from '@codemirror/language';
 import { EditorState } from '@codemirror/state';
 import { describe, expect, it } from 'vitest';
-import { cjkEmphasis } from '../src/mdcjk';
+import { cjkEmphasis } from '../src/editor/md/mdcjk';
 
 /** 用装了 CJK 修正 / 没装的同一份 markdown 语言，各解析一遍，比 StrongEmphasis 的区间。 */
 function strong(text: string, withCjk: boolean): string[] {

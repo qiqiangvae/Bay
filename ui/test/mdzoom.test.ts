@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampPan, clampZoom, fitZoom, zoomPan, ZOOM_MAX, ZOOM_MIN } from '../src/mdzoom';
+import { clampPan, clampZoom, fitZoom, zoomPan, ZOOM_MAX, ZOOM_MIN } from '../src/editor/md/mdzoom';
 
 describe('图片放大浮层的缩放口径', () => {
   it('适合窗口：大图按较紧的一边落，小图不放大到超过原始像素', () => {

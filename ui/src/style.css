@@ -2774,6 +2774,104 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 /* 不给 font-size 加过渡：那是布局属性，光标每挪一行都要重排一次整行，打字会抖。
    标记是藏起来还是露出来，本来就是跟着光标瞬时切，不需要动画。 */
 .cm-mark-hidden { font-size: 0; opacity: 0; }
+.cm-line-dimmed { opacity: 0.35; }
+
+/* 选中文字后浮在选区上方的格式条：不抢焦点，只给已有快捷键一个可点入口。 */
+.ed-bubble {
+  position: fixed; z-index: 80; display: flex; align-items: center; gap: 1px;
+  padding: 4px; border-radius: 8px; background: var(--float);
+  box-shadow: var(--sh-pop), 0 0 0 0.5px var(--rim);
+  transform: translateX(-50%); opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity var(--d1) var(--ease), visibility var(--d1) var(--ease);
+}
+.ed-bubble.on { opacity: 1; visibility: visible; pointer-events: auto; }
+.ed-bubble button {
+  display: grid; place-items: center; width: 26px; height: 26px; padding: 0;
+  border: 0; border-radius: 5px; background: transparent; color: var(--text);
+  font: inherit; font-size: 12.5px; cursor: default;
+}
+.ed-bubble button:hover { background: var(--accent-soft); color: var(--accent); }
+.ed-bubble button.wide { width: auto; padding: 0 8px; font-size: 11.5px; }
+
+/* 公式：行内跟正文同基线，块级铺一层浅底。KaTeX 自己负责字形。 */
+.cm-md-math { display: inline-block; vertical-align: baseline; }
+.cm-md-math.block {
+  display: block; margin: 6px 0 12px; padding: 10px 12px; overflow: auto;
+  border-radius: 8px; background: var(--code-bg); text-align: center;
+}
+.cm-md-math .katex { font-size: 1.05em; }
+.cm-md-math.block .katex { font-size: 1.1em; }
+
+/* Mermaid：整块铺底，图居中；失败时把错误留在原位。 */
+.cm-md-mermaid {
+  margin: 6px 0 12px; padding: 12px; overflow: auto;
+  border-radius: 8px; background: var(--code-bg); text-align: center;
+  color: var(--dim); font-size: 11.5px;
+}
+.cm-md-mermaid svg { max-width: 100%; height: auto; }
+
+/* 原始 HTML 块：整段铺一层纸面，右上角留「改源码」。 */
+.cm-md-html-block {
+  position: relative; margin: 6px 0 12px; padding: 10px 12px;
+  border: 0.5px solid var(--line); border-radius: 8px; overflow: auto;
+}
+.cm-md-html-block > :first-child { margin-top: 0; }
+.cm-md-html-block > :last-child { margin-bottom: 0; }
+.cm-md-html-src {
+  position: absolute; top: -15px; right: 6px; padding: 1px 7px;
+  border: 0.5px solid var(--line); border-radius: 5px; background: var(--list);
+  color: var(--dim); font: inherit; font-size: calc(var(--ed-fs, 13px) - 2.5px); cursor: default;
+}
+
+/* Callout：整块带一道左缘与浅底，标记换成小徽章。 */
+.cm-line.cm-callout-line {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+  border-left: 2.5px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  padding-left: 10px;
+}
+.cm-line.cm-callout-warning,
+.cm-line.cm-callout-caution {
+  background: color-mix(in srgb, var(--danger) 7%, transparent);
+  border-left-color: color-mix(in srgb, var(--danger) 55%, transparent);
+}
+.cm-callout-badge {
+  display: inline-block; margin-right: 6px; padding: 0 6px;
+  border-radius: 4px; background: var(--accent-soft); color: var(--accent);
+  font-size: 0.78em; font-weight: 650; letter-spacing: 0.3px; vertical-align: 1px;
+}
+.cm-callout-badge.cm-callout-warning,
+.cm-callout-badge.cm-callout-caution {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--danger);
+}
+
+/* 高亮与脚注。 */
+.cm-highlight { background: color-mix(in srgb, #ffd45e 38%, transparent); border-radius: 2px; }
+.cm-footnote { color: var(--syn-link); font-size: 0.78em; vertical-align: super; }
+
+/* 补全弹层：跟浮条 / 菜单同一套面与影。 */
+.cm-tooltip.cm-tooltip-autocomplete {
+  border: 0; border-radius: 8px; background: var(--float);
+  box-shadow: var(--sh-pop), 0 0 0 0.5px var(--rim); overflow: hidden;
+}
+.cm-tooltip-autocomplete > ul {
+  max-height: 260px; padding: 4px; margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+  font-size: 12px;
+}
+.cm-tooltip-autocomplete > ul > li {
+  display: flex; align-items: center; min-height: 24px; padding: 0 6px;
+  border-radius: 5px; color: var(--text); line-height: 1.6;
+}
+.cm-tooltip-autocomplete > ul > li[aria-selected] {
+  background: var(--accent-sel); color: #fff;
+}
+.cm-tooltip-autocomplete > ul > li[aria-selected] .cm-completionDetail {
+  color: rgba(255, 255, 255, 0.8);
+}
+.cm-completionLabel { flex: 0 1 auto; overflow: hidden; text-overflow: ellipsis; }
+.cm-completionDetail { margin-left: auto; padding-left: 14px; color: var(--dim); font-size: 10.5px; }
+.cm-completionMatchedText { text-decoration: none; font-weight: 650; }
 .cm-mark-open { color: var(--dim); }
 
 /* markdown 的渲染：藏起来的是标记，留下的是样式。 */
@@ -2842,8 +2940,12 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 .cm-md-table th, .cm-md-table td { user-select: text; }
 .cm-md-table th[contenteditable]:focus, .cm-md-table td[contenteditable]:focus { outline: 2px solid var(--accent-soft); outline-offset: -2px; }
 /* 「改源码」只在这张表悬停时浮出来：单元格改不了结构，结构回源码改。 */
-.cm-md-table-src { position: absolute; top: -15px; right: 6px; padding: 1px 7px; border: 0.5px solid var(--line); border-radius: 5px; background: var(--list); color: var(--dim); font: inherit; font-size: calc(var(--ed-fs, 13px) - 2.5px); cursor: default; opacity: 0; transition: opacity var(--d1) var(--ease); }
+.cm-md-table-src { position: absolute; top: -15px; left: 6px; padding: 1px 7px; border: 0.5px solid var(--line); border-radius: 5px; background: var(--list); color: var(--dim); font: inherit; font-size: calc(var(--ed-fs, 13px) - 2.5px); cursor: default; opacity: 0; transition: opacity var(--d1) var(--ease); }
 .cm-md-table:hover .cm-md-table-src, .cm-md-table-src:focus-visible { opacity: 1; }
+.cm-md-table-tools { position: absolute; top: -15px; right: 6px; display: none; gap: 1px; padding: 2px; border-radius: 6px; background: var(--float); box-shadow: var(--sh-pop), 0 0 0 0.5px var(--rim); }
+.cm-md-table:hover .cm-md-table-tools { display: flex; }
+.cm-md-table-tools button { display: grid; place-items: center; width: 22px; height: 20px; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--dim); font: inherit; font-size: calc(var(--ed-fs, 13px) - 2px); cursor: default; }
+.cm-md-table-tools button:hover { background: var(--accent-soft); color: var(--accent); }
 .cm-md-table table { border-collapse: collapse; width: 100%; font-size: calc(var(--ed-fs, 13px) - 0.5px); }
 .cm-md-table th, .cm-md-table td { text-align: left; padding: 6px 10px; border-bottom: 0.5px solid var(--line); border-right: 0.5px solid var(--line); }
 /* 网格只到单元格之间：最后一列不带竖线，否则和外框那条 0.5px 叠成 1px。 */

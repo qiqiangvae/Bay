@@ -1,7 +1,7 @@
 import { EditorState, type Text, type TransactionSpec } from '@codemirror/state';
 import { EditorView, type DecorationSet } from '@codemirror/view';
 import { describe, expect, it } from 'vitest';
-import { insertRowBelow, tableField } from '../src/mdtables';
+import { insertRowBelow, tableField } from '../src/editor/md/mdtables';
 
 const DOC = ['# 标题', '', '| 事件 | 做法 |', '| --- | --- |', '| 停 800ms | 存盘 |', '', '尾巴'].join('\n');
 

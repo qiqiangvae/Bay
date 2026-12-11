@@ -1,7 +1,7 @@
 import { EditorState, StateField, type ChangeSet, type Range, type TransactionSpec } from '@codemirror/state';
 import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view';
-import { t } from './i18n';
-import { showMenu } from './menus';
+import { t } from '../../i18n';
+import { showMenu } from '../../menus';
 import {
   cellHTML,
   cellRanges,
@@ -157,6 +157,8 @@ export function insertRowBelow(view: TableHost): boolean {
 const ALIGN_LABEL: Record<TableAlign, string> = { left: '左', center: '中', right: '右' };
 
 class TableWidget extends WidgetType {
+  private hover: { row: number; col: number } | null = null;
+
   constructor(
     readonly table: Table,
     readonly live: boolean,
@@ -177,6 +179,12 @@ class TableWidget extends WidgetType {
     if (!this.live) return el;
     el.contentEditable = 'true';
     el.spellcheck = false;
+    el.addEventListener('mouseover', () => {
+      this.hover = { row, col };
+    });
+    el.addEventListener('focus', () => {
+      this.hover = { row, col };
+    });
     // 单元格自己吃事件，别让 CodeMirror 把点击当成「点正文」而挪走光标。
     el.addEventListener('mousedown', (event) => event.stopPropagation());
     el.addEventListener('input', (event) => event.stopPropagation());
@@ -250,6 +258,52 @@ class TableWidget extends WidgetType {
     showMenu(x, y, items);
   }
 
+  /** 表格悬停时右上角的一排结构键；作用在指针最后压住的那一格。 */
+  private toolbar(view: EditorView): HTMLElement {
+    const tools = document.createElement('div');
+    tools.className = 'cm-md-table-tools';
+    const cell = () => this.hover ?? { row: this.table.body.length ? 2 : 0, col: 0 };
+    const add = (label: string, title: string, act: () => void): void => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = label;
+      button.title = title;
+      button.setAttribute('aria-label', title);
+      button.addEventListener('mousedown', (event) => event.preventDefault());
+      button.addEventListener('click', (event) => {
+        event.preventDefault();
+        act();
+      });
+      tools.append(button);
+    };
+
+    add('↥', t('上方插入行'), () => {
+      const { row } = cell();
+      applyRows(view, this.table, (rows) => insertRow(rows, row >= 2 ? row - 1 : 1));
+    });
+    add('↧', t('下方插入行'), () => {
+      const { row } = cell();
+      applyRows(view, this.table, (rows) => insertRow(rows, Math.max(row, 1)));
+    });
+    add('⇤', t('左侧插入列'), () => {
+      const { col } = cell();
+      applyRows(view, this.table, (rows) => insertColumn(rows, col - 1));
+    });
+    add('⇥', t('右侧插入列'), () => {
+      const { col } = cell();
+      applyRows(view, this.table, (rows) => insertColumn(rows, col));
+    });
+    add('≡', t('本列对齐'), () => {
+      const { col } = cell();
+      applyRows(view, this.table, (rows) => cycleAlign(rows, col));
+    });
+    add('⌫', t('删除本行'), () => {
+      const { row } = cell();
+      if (row >= 2) applyRows(view, this.table, (rows) => deleteRow(rows, row));
+    });
+    return tools;
+  }
+
   override toDOM(view: EditorView): HTMLElement {
     const host = document.createElement('div');
     host.className = 'cm-md-table';
@@ -271,7 +325,8 @@ class TableWidget extends WidgetType {
     scroll.append(table);
     host.append(scroll);
     if (this.live) {
-      // 结构改动在单元格右键里；这颗按钮留着回源码改（粘贴整张表、改列宽这类）。
+      host.append(this.toolbar(view));
+      // 结构改动走浮条；这颗按钮留着回源码改（粘贴整张表、改列宽这类）。
       const src = document.createElement('button');
       src.type = 'button';
       src.className = 'cm-md-table-src';

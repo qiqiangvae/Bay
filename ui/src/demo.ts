@@ -3,7 +3,7 @@ import { demoBgLabel, DEMO_BGS } from './appearance';
 import { setDemoLook } from './editor';
 import { t } from './i18n';
 import { showMenu, type MenuEntry } from './menus';
-import { closeImageZoom } from './mdzoom';
+import { closeImageZoom } from './editor/md/mdzoom';
 import { applySizes, isDark, scheduleSave, stepDemoFontSize, store, ws } from './state';
 import { isMarkdownName } from './textfile';
 import type { DemoBg } from './types';

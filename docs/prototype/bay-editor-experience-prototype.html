@@ -1,0 +1,532 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 编辑器体验升级（参考 SoloMD）（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{min-height:100%}
+body{
+  margin:0;padding:18px 22px 48px;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:#fff;-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1200px 700px at 8% 4%,#26332d 0%,transparent 58%),
+    radial-gradient(900px 600px at 94% 96%,#222c33 0%,transparent 62%),
+    linear-gradient(155deg,#101418,#1b2126 55%,#14181c);
+}
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --list:#fff; --float:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#1f8f81; --danger:#d70015;
+  --chip:rgba(0,0,0,.055); --accent-soft:rgba(31,143,129,.13); --accent-sel:#1f8f81;
+  --code-bg:rgba(0,0,0,.045); --syn-mark:rgba(0,0,0,.34); --syn-link:#0b6a92;
+  --ok:#1c7a45; --sh-pop:0 12px 30px rgba(0,0,0,.16),0 2px 8px rgba(0,0,0,.08);
+  --rim:rgba(0,0,0,.12); --sh-toast:0 10px 26px rgba(0,0,0,.18);
+  --ease:cubic-bezier(.2,.9,.3,1); --d1:110ms; --d2:160ms;
+  --shadow:0 24px 60px rgba(0,0,0,.42),0 0 0 .5px rgba(0,0,0,.28);
+  --ed-fs:13px;
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --list:#1f1f21; --float:#2e2e30;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#3fb6a8; --danger:#ff6961;
+  --chip:rgba(255,255,255,.09); --accent-soft:rgba(63,182,168,.2); --accent-sel:#2f7d74;
+  --code-bg:rgba(255,255,255,.07); --syn-mark:rgba(255,255,255,.34); --syn-link:#63b6dd;
+  --ok:#5fce93; --sh-pop:0 14px 34px rgba(0,0,0,.5),0 2px 8px rgba(0,0,0,.3);
+  --rim:rgba(255,255,255,.14); --sh-toast:0 12px 30px rgba(0,0,0,.5);
+  --shadow:0 30px 70px rgba(0,0,0,.6),0 0 0 .5px rgba(255,255,255,.14);
+}
+h1{color:#fff;font-size:15px;font-weight:600;margin:0 0 4px}
+.sub{color:rgba(255,255,255,.62);font-size:12px;margin:0 0 16px;line-height:1.8;max-width:88ch}
+.sub b{color:#fff;font-weight:600}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 20px}
+.tb{border:0.5px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#fff;
+  font:inherit;font-size:11.5px;padding:4px 10px;border-radius:6px;cursor:pointer}
+.tb:hover{background:rgba(255,255,255,.16)}
+.tb[aria-pressed=true]{background:rgba(63,182,168,.26);border-color:rgba(63,182,168,.5)}
+.sech{color:#fff;font-size:12px;font-weight:600;letter-spacing:.2px;margin:26px 0 10px;display:flex;align-items:baseline;gap:8px}
+.sech .n{color:rgba(255,255,255,.4);font-variant-numeric:tabular-nums}
+.sech .tag{font-size:10.5px;font-weight:400;color:rgba(255,255,255,.5);background:rgba(255,255,255,.08);border-radius:5px;padding:1px 7px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(430px,1fr));gap:16px;align-items:start}
+.card{background:var(--bg);border-radius:12px;box-shadow:var(--shadow);overflow:hidden;display:flex;flex-direction:column;min-height:0}
+.card>h3{margin:0;padding:9px 12px;font-size:11.5px;font-weight:600;color:var(--dim);
+  background:var(--bg-head);border-bottom:0.5px solid var(--line);display:flex;align-items:center;gap:8px}
+.card>h3 .tag{font-size:10.5px;font-weight:400;color:var(--dim);background:var(--chip);border-radius:5px;padding:1px 6px}
+.card>h3 .tag.accent{color:var(--accent);background:var(--accent-soft)}
+.cap{color:rgba(255,255,255,.5);font-size:11.5px;margin:8px 2px 0;line-height:1.75}
+.cap b{color:rgba(255,255,255,.8);font-weight:600}
+.card .cap{color:var(--dim);margin:0 0 6px}
+
+/* ---- 面板骨架 ---- */
+.pane{display:flex;flex-direction:column;min-height:0;background:var(--bg)}
+.pbar{display:flex;align-items:center;gap:6px;padding:0 10px;height:36px;border-bottom:0.5px solid var(--line);background:var(--bg-head)}
+.crumb{color:var(--dim);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.seg{display:flex;gap:1px;flex:none;padding:1px;border-radius:7px;background:transparent;box-shadow:inset 0 0 0 .5px var(--line)}
+.seg button{position:relative;height:21px;min-width:0;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--text);font:inherit;font-size:11.5px;cursor:pointer}
+.seg button.on{background:var(--chip);font-weight:500}
+.seg button.on::after{content:"";position:absolute;left:6px;right:6px;bottom:1px;height:1.5px;border-radius:1px;background:var(--accent)}
+.body{flex:1;padding:16px 24px 28px;overflow:auto;position:relative}
+.md{max-width:760px;font-size:var(--ed-fs);line-height:1.75;color:var(--text)}
+.md h1{font-size:1.615em;line-height:1.4;font-weight:650;letter-spacing:-.2px;margin:0 0 8px;color:var(--text);padding-top:.46em}
+.md h2{font-size:1.31em;line-height:1.45;font-weight:650;margin:18px 0 6px;color:var(--text)}
+.md p{margin:0 0 10px;min-height:1.75em}
+.md strong{font-weight:650}
+.md .code{background:var(--code-bg);border-radius:4px;padding:1px 5px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:.92em}
+.md .link{color:var(--syn-link);text-decoration:none;border-bottom:0.5px solid color-mix(in srgb,var(--syn-link) 40%,transparent);cursor:pointer}
+.md .mk{color:var(--syn-mark);font-family:ui-monospace,Menlo,monospace;font-size:.92em}
+.md .quote{border-left:2.5px solid var(--line);color:var(--dim);padding:2px 0 2px 10px;margin:0 0 12px}
+.md ul{margin:0 0 10px;padding-left:22px}
+.md li{margin:3px 0}
+
+/* 标记显隐：编辑 / 实时（当前行露）/ 预览 */
+.md .mk{display:none}
+[data-mode=edit] .md .mk{display:inline}
+[data-mode=live] .md .line.active .mk{display:inline}
+[data-mode=preview] .md{cursor:default}
+.md .line.active{background:linear-gradient(90deg,var(--accent-soft),transparent 70%);border-radius:4px;margin-left:-4px;padding-left:4px}
+[data-mode=edit] .md .line.active,[data-mode=preview] .md .line.active{background:none;margin-left:0;padding-left:0}
+
+/* 模式说明 */
+.modehint{padding:7px 12px;border-top:0.5px solid var(--line);background:var(--bg-head);color:var(--dim);font-size:11px;line-height:1.6}
+.modehint b{color:var(--text);font-weight:600}
+
+/* ---- 选区浮条 ---- */
+.selzone{position:relative;padding:16px 20px;line-height:1.85;cursor:text;min-height:150px}
+.selzone .sel{background:color-mix(in srgb,var(--accent) 24%,transparent);border-radius:3px}
+.bubble{position:absolute;z-index:50;display:none;align-items:center;gap:2px;padding:4px;border-radius:8px;background:var(--float);
+  box-shadow:var(--sh-pop),0 0 0 0.5px var(--rim);transform:translate(-50%,-100%)}
+.bubble.on{display:flex}
+.bb{border:0;background:transparent;color:var(--text);width:26px;height:26px;border-radius:5px;font:inherit;font-size:12.5px;cursor:pointer;display:grid;place-items:center}
+.bb:hover{background:var(--accent-soft);color:var(--accent)}
+.bb.sep{width:1px;height:18px;padding:0;margin:0 3px;background:var(--line);border-radius:0;cursor:default}
+.bb.link{width:auto;padding:0 8px;font-size:11.5px}
+
+/* ---- 补全弹层 ---- */
+.pop{margin:8px 0 0;border-radius:8px;background:var(--float);box-shadow:var(--sh-pop),0 0 0 0.5px var(--rim);overflow:hidden;width:min(320px,100%)}
+.phead{padding:5px 10px;border-bottom:0.5px solid var(--line);color:var(--dim);font-size:10.5px;letter-spacing:.2px;background:var(--bg-head)}
+.pi{display:flex;align-items:center;gap:8px;height:28px;padding:0 10px;font-size:12px;color:var(--text);white-space:nowrap}
+.pi .ic{flex:none;width:16px;text-align:center;color:var(--dim)}
+.pi .lb{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
+.pi .hint{margin-left:auto;color:var(--dim);font-size:10.5px}
+.pi.on{background:var(--accent-sel);color:#fff}
+.pi.on .ic,.pi.on .hint{color:rgba(255,255,255,.85)}
+.pfoot{padding:4px 10px;border-top:0.5px solid var(--line);color:var(--dim);font-size:10.5px;background:var(--bg-head)}
+.composer{margin:0;padding:12px 14px;border-radius:8px;background:var(--bg);box-shadow:inset 0 0 0 .5px var(--line);font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:12px;line-height:1.8;color:var(--text);white-space:pre-wrap}
+.caret{display:inline-block;width:1.5px;height:15px;background:var(--accent);vertical-align:-2px;animation:blink 1.1s steps(2) infinite}
+@keyframes blink{50%{opacity:0}}
+
+/* ---- 块渲染 ---- */
+.md table{border-collapse:collapse;width:100%;margin:6px 0 14px;font-size:.96em}
+.md th,.md td{border:0.5px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}
+.md th{background:var(--bg-head);font-weight:600;color:var(--dim);font-size:.88em}
+.tablewrap{position:relative;margin:6px 0 14px}
+.ttools{position:absolute;right:6px;top:-12px;display:none;gap:2px;padding:3px;border-radius:7px;background:var(--float);box-shadow:var(--sh-pop),0 0 0 0.5px var(--rim)}
+.tablewrap:hover .ttools{display:flex}
+.ttools button{border:0;background:transparent;color:var(--dim);width:22px;height:22px;border-radius:4px;font:inherit;font-size:11px;cursor:pointer}
+.ttools button:hover{background:var(--accent-soft);color:var(--accent)}
+.callout{display:flex;gap:9px;padding:10px 12px;border-radius:8px;background:var(--accent-soft);border-left:2.5px solid var(--accent);margin:0 0 12px}
+.callout .ci{flex:none;color:var(--accent);font-weight:700}
+.callout .ct{color:var(--text);font-size:12.5px;line-height:1.7}
+.callout .ct b{font-weight:650}
+.math{margin:8px 0 14px;padding:14px 12px;border-radius:8px;background:var(--code-bg);text-align:center;
+  font-family:"Times New Roman",Times,serif;font-size:17px;letter-spacing:.2px;color:var(--text)}
+.math i{font-style:italic}
+.mermaid{margin:8px 0 14px;padding:12px;border-radius:8px;background:var(--code-bg);display:flex;justify-content:center}
+.mermaid svg{max-width:100%;height:auto}
+.hl{background:rgba(255,206,84,.36);border-radius:3px;padding:0 2px}
+.fn{color:var(--syn-link);font-size:.8em;vertical-align:super}
+.codeblock{margin:8px 0 14px;border:0.5px solid var(--line);border-radius:8px;overflow:hidden;background:var(--code-bg)}
+.codehead{display:flex;align-items:center;gap:8px;height:24px;padding:0 8px 0 10px;border-bottom:0.5px solid var(--line);color:var(--dim);font-size:10.5px;letter-spacing:.2px}
+.codehead .lang{font-family:ui-monospace,Menlo,monospace}
+.codehead .copy{margin-left:auto;border:0;background:transparent;color:var(--dim);font:inherit;font-size:10.5px;padding:1px 6px;border-radius:4px;cursor:pointer}
+.codeblock:hover .copy{color:var(--accent);background:var(--accent-soft)}
+.codeblock pre{margin:0;padding:9px 12px;overflow:auto;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11.5px;line-height:1.65;color:var(--text)}
+
+/* ---- 移植清单 ---- */
+.ptable{width:100%;border-collapse:collapse;background:var(--bg);border-radius:10px;overflow:hidden;box-shadow:var(--shadow);font-size:11.5px}
+.ptable th,.ptable td{border-bottom:0.5px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+.ptable th{background:var(--bg-head);color:var(--dim);font-weight:600;font-size:10.5px;letter-spacing:.2px}
+.ptable td{color:var(--text);line-height:1.6}
+.ptable td code{font-family:ui-monospace,Menlo,monospace;font-size:11px;background:var(--code-bg);padding:1px 4px;border-radius:4px}
+.ptable .p{white-space:nowrap;color:var(--accent);font-weight:600}
+.ptable .s{color:var(--dim)}
+
+/* ---- 说明 ---- */
+.note{border-top:0.5px solid var(--line);padding:10px 12px;background:var(--bg-head);color:var(--dim);font-size:11.5px;line-height:1.7}
+.note b{color:var(--text);font-weight:600}
+.note .row{display:flex;gap:8px;margin-top:6px}
+.note .row:first-child{margin-top:0}
+.note .n{flex:none;width:16px;height:16px;border-radius:8px;background:var(--chip);color:var(--text);font-size:10.5px;display:grid;place-items:center;margin-top:2px}
+.kbd{border:0.5px solid var(--line);background:var(--chip);border-radius:4px;padding:0 5px;font-size:10.5px;color:var(--text);white-space:nowrap}
+@media (max-width:920px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<h1>Bay · 编辑器体验升级（参考 SoloMD）（PROTOTYPE）</h1>
+<p class="sub">
+  这一轮把编辑器从「能渲染」推到「手感像 Typora」：<b>实时所见即所得、选区浮条、自动补全、块级编辑、打字稳定性</b>。
+  参考代码来自本地 <b>SoloMD v5.5.6（MIT）</b>，只搬编辑器相关的 CodeMirror 6 扩展，不搬 Vue 应用层。
+  下面每个演示都可点；模式按钮和选区浮条是活的，补全弹层是静态示意。
+</p>
+<div class="bar">
+  <button class="tb" id="theme">切到暗色</button>
+  <button class="tb" id="reset">重置演示</button>
+</div>
+
+<!-- ============================================================ 1 -->
+<h2 class="sech"><span class="n">01</span>编辑模式与标记 <span class="tag">实时就是所见即所得，不新增档位</span></h2>
+<div class="grid">
+  <div class="card">
+    <h3>同一段正文 · 切换模式 <span class="tag accent">可点</span></h3>
+    <div class="pane">
+      <div class="pbar">
+        <span class="crumb cur">周记.md</span>
+        <div class="seg" id="modes" style="margin-left:auto">
+          <button data-mode="edit">编辑</button>
+          <button data-mode="preview">预览</button>
+          <button data-mode="live" class="on">实时</button>
+        </div>
+      </div>
+      <div class="body">
+        <div class="md" id="modeDemo" data-mode="live">
+          <h1 class="line"><span class="mk"># </span>第 48 周：搜索剪枝收尾</h1>
+          <p class="line active">这周把<span class="mk">**</span><strong>搜索剪枝</strong><span class="mk">**</span>收尾，顺手补了 <span class="mk">`</span><span class="code">findBar</span><span class="mk">`</span> 的边缘情况。</p>
+          <p class="line">结论写在 <span class="mk">[</span><span class="link">周报</span><span class="mk">](./周报.md)</span> 里，下周继续。</p>
+          <ul class="line">
+            <li><span class="mk">- </span>剪枝阈值降到 3 层</li>
+            <li><span class="mk">- </span>搜索结果去重</li>
+          </ul>
+        </div>
+      </div>
+      <div class="modehint" id="modeHint"><b>实时</b>：光标所在行露源码，其余行按最终排版显示。这是现在 Bay 的行为。</div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>实时的「藏标记」口径</h3>
+    <div class="note" style="border-top:0;flex:1">
+      <div class="row"><span class="n">1</span><span><b>实时（所见即所得）</b>：光标离开就藏，回到这一行再露。这是 Typora 的口径，也是现在 Bay 的行为；不再单开第四档。</span></div>
+      <div class="row"><span class="n">2</span><span><b>纯排版视图</b>如果以后还需要，做成实时态里的一个开关（光标行也藏），不是新档位。</span></div>
+      <div class="row"><span class="n">3</span><span><b>源码逃生门</b>：<span class="kbd">⌘/</span> 一键切到源码模式，保留光标位置。实时态不能把自己锁死。</span></div>
+      <div class="row" style="margin-top:12px"><span class="n">!</span><span><b>待拍板 A</b>：自动补全这一轮只做「文件链接 + 围栏语言 + 斜杠」，标签 / 双链先不做，对吗？</span></div>
+    </div>
+    <div class="note"><b>注意</b>：实时态光标行露标记，所以表格、代码块、front matter 的编辑入口可以沿用现在的方式；如果以后加「光标行也藏」的开关，这些块必须另有入口。</div>
+  </div>
+</div>
+
+<!-- ============================================================ 2 -->
+<h2 class="sech"><span class="n">02</span>选区浮条 <span class="tag">选中文字后在选区上方出现</span></h2>
+<div class="grid">
+  <div class="card">
+    <h3>实时 · 选中试试 <span class="tag accent">可交互</span></h3>
+    <div class="selzone" id="selDemo">
+      <p style="margin:0 0 10px">搜索剪枝这周收尾了，<span class="sel">阈值降到三层</span>之后，大目录的过滤明显快了一截。下周把结果去重补上。</p>
+      <p style="margin:0;color:var(--dim);font-size:11.5px">用鼠标选中一句话，浮条会出现在选区上方；点 <b>B</b> 会包一层 <span class="code" style="font-family:ui-monospace,Menlo,monospace">**</span>。</p>
+      <div class="bubble" id="bubble">
+        <button class="bb" title="粗体 ⌘B"><b>B</b></button>
+        <button class="bb" title="斜体 ⇧⌘I"><i>I</i></button>
+        <button class="bb" title="删除线">S</button>
+        <button class="bb" title="行内代码"><span style="font-family:ui-monospace,Menlo,monospace">`</span></button>
+        <span class="bb sep"></span>
+        <button class="bb link" title="加链接 ⌘K">链接</button>
+        <button class="bb link" title="高亮">高亮</button>
+        <span class="bb sep"></span>
+        <button class="bb" title="更多">⋯</button>
+      </div>
+    </div>
+    <div class="note">
+      <b>口径</b>：浮条只出现在有选区时；空光标不弹。位置按选区上沿算，贴边时翻到下方。浮条不抢焦点，按键仍走编辑器。
+    </div>
+  </div>
+  <div class="card">
+    <h3>为什么不是顶部格式条</h3>
+    <div class="note" style="border-top:0;flex:1">
+      <div class="row"><span class="n">1</span><span>Bay 的工具栏已经够满，再加一排按钮会把正文往下推；浮条只在需要时出现。</span></div>
+      <div class="row"><span class="n">2</span><span>表格另有表格浮条（见第 4 节）；大纲、保存、模式仍在窗口工具栏。</span></div>
+      <div class="row"><span class="n">3</span><span>斜杠菜单负责「插入块」，选区浮条负责「改已有文字」，两件事不混。</span></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================ 3 -->
+<h2 class="sech"><span class="n">03</span>自动补全 <span class="tag">文件链接 / 围栏语言 / 斜杠块</span></h2>
+<div class="grid">
+  <div class="card">
+    <h3>链接到本地文件 <span class="tag">新能力</span></h3>
+    <div class="body">
+      <p class="composer">参见 <span style="color:var(--syn-link)">[周报](</span><span class="caret"></span></p>
+      <div class="pop">
+        <div class="phead">当前目录 · 3 个匹配</div>
+        <div class="pi on"><span class="ic">◧</span><span class="lb">周报.md</span><span class="hint">今日</span></div>
+        <div class="pi"><span class="ic">◧</span><span class="lb">周记/第 48 周.md</span><span class="hint">昨天</span></div>
+        <div class="pi"><span class="ic">▣</span><span class="lb">assets/</span><span class="hint">目录</span></div>
+        <div class="pfoot">↑↓ 选择 · ↵ 插入 · Esc 关闭 · 继续打字按名字过滤</div>
+      </div>
+    </div>
+    <div class="note"><b>来源</b>：当前文档所在目录；输入 <span class="kbd">../</span> 可向上一层。只列目录里真实存在的文件，不做全文搜索。</div>
+  </div>
+  <div class="card">
+    <h3>代码围栏语言 <span class="tag">输入 ``` 触发</span></h3>
+    <div class="body">
+      <p class="composer">```py<span class="caret"></span></p>
+      <div class="pop">
+        <div class="phead">语言</div>
+        <div class="pi on"><span class="ic">◌</span><span class="lb">python</span><span class="hint">py</span></div>
+        <div class="pi"><span class="ic">◌</span><span class="lb">pypi</span><span class="hint">pyproject</span></div>
+        <div class="pi"><span class="ic">◌</span><span class="lb">pytorch</span><span class="hint">py</span></div>
+        <div class="pfoot">别名一起匹配；回车只写语言名，不建第二个围栏</div>
+      </div>
+    </div>
+    <div class="note"><b>来源</b>：SoloMD 的 <code>fence-languages</code> 目录；不认识的别名回退到名字本身。</div>
+  </div>
+  <div class="card">
+    <h3>斜杠命令 <span class="tag">行首或空格后输入 /</span></h3>
+    <div class="body">
+      <p class="composer">/<span class="caret"></span></p>
+      <div class="pop">
+        <div class="phead">插入块</div>
+        <div class="pi on"><span class="ic">H1</span><span class="lb">标题 1</span><span class="hint">#</span></div>
+        <div class="pi"><span class="ic">•</span><span class="lb">无序列表</span><span class="hint">-</span></div>
+        <div class="pi"><span class="ic">▦</span><span class="lb">表格</span><span class="hint">3×3</span></div>
+        <div class="pi"><span class="ic">{}</span><span class="lb">代码块</span><span class="hint">```</span></div>
+        <div class="pi"><span class="ic">∑</span><span class="lb">公式块</span><span class="hint">$$</span></div>
+        <div class="pi"><span class="ic">◇</span><span class="lb">Mermaid</span><span class="hint">```mermaid</span></div>
+        <div class="pfoot">↑↓ 选择 · ↵ 插入 · Esc 关闭 · 输入继续过滤</div>
+      </div>
+    </div>
+    <div class="note"><b>与右键菜单的分工</b>：右键是「对这一段做什么」，斜杠是「在这里插入什么」；两者共用同一套块模板。</div>
+  </div>
+</div>
+
+<!-- ============================================================ 4 -->
+<h2 class="sech"><span class="n">04</span>块级渲染 <span class="tag">表格浮条 / 公式 / Mermaid / Callout</span></h2>
+<div class="grid">
+  <div class="card">
+    <h3>表格 · 悬停出浮条 <span class="tag accent">可悬停</span></h3>
+    <div class="body">
+      <div class="md">
+        <div class="tablewrap">
+          <table>
+            <tr><th>阶段</th><th>状态</th><th>备注</th></tr>
+            <tr><td>搜索剪枝</td><td>完成</td><td>阈值 3 层</td></tr>
+            <tr><td>结果去重</td><td>进行中</td><td>本周</td></tr>
+          </table>
+          <div class="ttools">
+            <button title="上方插入行">↥</button><button title="下方插入行">↧</button>
+            <button title="左侧插入列">⇤</button><button title="右侧插入列">⇥</button>
+            <button title="左对齐">≡</button><button title="居中">≣</button>
+            <button title="删除行">⌫</button>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="note">表格仍以 Markdown 源码为真源；浮条只改结构，单元格原地编辑，<span class="kbd">⌘Z</span> 一步还原。</div>
+  </div>
+  <div class="card">
+    <h3>富内容 · 只在预览 / 实时里显示</h3>
+    <div class="body">
+      <div class="md">
+        <div class="callout"><span class="ci">!</span><span class="ct"><b>注意</b>：公式和图表只在预览里渲染，源码仍是普通的 `$...$` / ```mermaid。</span></div>
+        <div class="math"><i>E</i> = <i>mc</i><sup>2</sup> &nbsp;·&nbsp; <span style="font-size:13px">∑<sub>i=1</sub><sup>n</sup> w<sub>i</sub>x<sub>i</sub></span></div>
+        <div class="mermaid">
+          <svg width="260" height="76" viewBox="0 0 260 76" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="4" y="22" width="74" height="30" rx="6" stroke="#8a8a8e" stroke-width="1.2"/>
+            <text x="41" y="41" text-anchor="middle" font-size="10" fill="#8a8a8e" font-family="system-ui">输入</text>
+            <path d="M78 37h34" stroke="#8a8a8e" stroke-width="1.2"/>
+            <path d="M108 33l5 4-5 4" stroke="#8a8a8e" stroke-width="1.2" fill="none"/>
+            <rect x="112" y="22" width="74" height="30" rx="6" stroke="#1f8f81" stroke-width="1.2"/>
+            <text x="149" y="41" text-anchor="middle" font-size="10" fill="#1f8f81" font-family="system-ui">渲染</text>
+            <path d="M186 37h34" stroke="#8a8a8e" stroke-width="1.2"/>
+            <path d="M216 33l5 4-5 4" stroke="#8a8a8e" stroke-width="1.2" fill="none"/>
+            <rect x="220" y="22" width="36" height="30" rx="6" stroke="#8a8a8e" stroke-width="1.2"/>
+            <text x="238" y="41" text-anchor="middle" font-size="10" fill="#8a8a8e" font-family="system-ui">页面</text>
+          </svg>
+        </div>
+        <p><span class="hl">高亮</span>、脚注<sup class="fn">1</sup>、上下标 H<sub>2</sub>O 走同一套行内渲染。</p>
+      </div>
+    </div>
+    <div class="note">这些是 SoloMD <code>cm-live-blocks</code> 里的能力；Bay 现在只有表格。公式 / 图表是功能，不是手感，但它们是「Typora 体验」的一部分。</div>
+  </div>
+</div>
+
+<!-- ============================================================ 5 -->
+<h2 class="sech"><span class="n">05</span>打字手感与渲染性能 <span class="tag">不改变视觉，但决定「跟不跟手」</span></h2>
+<div class="grid">
+  <div class="card">
+    <h3>输入链路</h3>
+    <div class="note" style="border-top:0;flex:1">
+      <div class="row"><span class="n">1</span><span><b>IME 组字冻结</b>：组字中只映射旧装饰，不重算；上屏后补一次。Bay 已有，继续对齐 SoloMD 的 369 行版本。</span></div>
+      <div class="row"><span class="n">2</span><span><b>拖选不重挂</b>：指针按着时冻结装饰，松手结算，避免长文拖选抖动。</span></div>
+      <div class="row"><span class="n">3</span><span><b>异步渲染稳定点击</b>：图片 / 表格 / 图表晚到时，点击不能变成幽灵选区。</span></div>
+      <div class="row"><span class="n">4</span><span><b>焦点与滚动回位</b>：切形态、重建面板、切标签后，光标和滚动位置回来。</span></div>
+      <div class="row"><span class="n">5</span><span><b>每文档会话</b>：撤销栈和选区随文件保留，切回来还能撤。</span></div>
+    </div>
+  </div>
+  <div class="card">
+    <h3>渲染链路</h3>
+    <div class="note" style="border-top:0;flex:1">
+      <div class="row"><span class="n">1</span><span><b>只算视口</b>：装饰按 <span class="kbd">visibleRanges</span> 重算，大文档不拆全文。</span></div>
+      <div class="row"><span class="n">2</span><span><b>能映射就不重算</b>：文档变化时先 <span class="kbd">decorations.map</span>，只有结构变化才重建。</span></div>
+      <div class="row"><span class="n">3</span><span><b>块级缓存</b>：表格 / 代码块 / 图表按内容指纹复用 DOM，不在每次按键时重画。</span></div>
+      <div class="row"><span class="n">4</span><span><b>重活下放 Rust</b>：语法高亮、Mermaid 预处理、全文统计走 Rust 或异步 worker，不占输入帧。</span></div>
+      <div class="row"><span class="n">5</span><span><b>可测量</b>：用 SoloMD 的 10k 行文档 + 输入延迟 p95 方法做回归，不靠感觉。</span></div>
+    </div>
+  </div>
+</div>
+
+<div class="card" style="margin-top:16px">
+  <h3>专注 / 打字机模式 <span class="tag">设置 › 编辑器</span></h3>
+  <div class="note" style="border-top:0">
+    <div class="row"><span class="n">1</span><span><b>专注模式</b>：只亮光标所在段落，其余可见行压暗；按空行分段，长文写作时更清静。</span></div>
+    <div class="row"><span class="n">2</span><span><b>打字机模式</b>：光标移动后把当前行滚到视口中央；输入法组字与指针拖选时不滚。</span></div>
+    <div class="row"><span class="n">3</span><span>两个开关都存进 <code>state.json</code>（<code>editorFocus</code> / <code>editorTypewriter</code>），默认关；在设置页「内置编辑器」那一组里。</span></div>
+  </div>
+</div>
+
+<div class="card" style="margin-top:16px">
+  <h3>列表回车与自动修正 <span class="tag accent">P0</span></h3>
+  <div class="body" style="padding:14px 16px">
+    <div class="grid" style="gap:12px;grid-template-columns:repeat(2,minmax(0,1fr))">
+      <div>
+        <div class="cap"><b>续行与编号</b></div>
+        <pre class="composer" style="overflow:auto">1. 第一项<span class="caret"></span>
+↵
+1. 第一项
+2. <span class="caret"></span></pre>
+      </div>
+      <div>
+        <div class="cap"><b>空项退出 / 先退一级</b></div>
+        <pre class="composer" style="overflow:auto">-  第一项
+  - <span class="caret"></span>
+↵
+-  第一项
+<span class="caret"></span></pre>
+      </div>
+      <div>
+        <div class="cap"><b>删除后重排</b></div>
+        <pre class="composer" style="overflow:auto">1. 一
+2. 二   ← 删掉这行
+3. 三
+↵
+1. 一
+2. 三</pre>
+      </div>
+      <div>
+        <div class="cap"><b>多级大纲 / CJK 无空格</b></div>
+        <pre class="composer" style="overflow:auto">1.1 小节<span class="caret"></span>
+↵
+1.1 小节
+1.2 <span class="caret"></span>
+
+1.当前<span class="caret"></span>
+↵
+2. <span class="caret"></span></pre>
+      </div>
+    </div>
+  </div>
+  <div class="note">
+    <b>规则</b>：任务列表续成未勾选（<span class="kbd">- [x] 完成</span> → <span class="kbd">- [ ]</span>），引用里的列表一起续（<span class="kbd">&gt; - item</span> → <span class="kbd">&gt; -</span>）；重排只在增删换行时触发，在编号里逐字编辑不会被抢。
+  </div>
+  <div class="note"><b>来源</b>：SoloMD 的 <code>list-continuation.ts</code>（30KB）和 <code>list-renumber.ts</code>（10KB），都是纯函数、带测试。Bay 现在只用了 CM 的 <code>insertNewlineContinueMarkup</code>，缺编号重排、空项退级、多级大纲和 CJK 无空格这些修正。</div>
+</div>
+
+<!-- ============================================================ 6 -->
+<h2 class="sech"><span class="n">06</span>移植清单 <span class="tag">只搬编辑器相关，不搬 Vue 应用层</span></h2>
+<table class="ptable">
+  <tr><th>优先级</th><th>SoloMD 模块</th><th>Bay 落点</th><th>解决什么</th></tr>
+  <tr><td class="p">P0</td><td><code>cm-live-render.ts</code>（1989 行）</td><td><code>ui/src/editor/md/render/</code></td><td>实时渲染主链路、标记显隐</td></tr>
+  <tr><td class="p">P0</td><td><code>cm-ime-guard.ts</code> / <code>cm-drag-aware.ts</code> / <code>cm-stable-click.ts</code></td><td><code>ui/src/edhold.ts</code> 扩展</td><td>组字、拖选、异步渲染时的输入稳定</td></tr>
+  <tr><td class="p">P0</td><td><code>cm-fence-completion.ts</code> + <code>fence-languages.ts</code></td><td><code>ui/src/editor/md/complete/fence.ts</code></td><td>``` 触发语言补全</td></tr>
+  <tr><td class="p">P0</td><td><code>cm-slash-commands.ts</code> + <code>slash-blocks.ts</code></td><td><code>ui/src/editor/md/complete/slash.ts</code></td><td>/ 插入块</td></tr>
+  <tr><td class="p">P0</td><td><code>list-continuation.ts</code> + <code>list-renumber.ts</code></td><td><code>ui/src/editor/md/lists.ts</code></td><td>回车续列表、空项退出、编号重排、多级大纲、CJK 无空格</td></tr>
+  <tr><td class="p">P1</td><td><code>cm-live-blocks.ts</code>（4921 行，按块拆）</td><td><code>ui/src/editor/md/blocks/</code></td><td>公式、Mermaid、HTML 块、表格渲染</td></tr>
+  <tr><td class="p">P1</td><td><code>table-toolbar.ts</code> / <code>table-cell-edit.ts</code></td><td><code>ui/src/editor/md/mdtables.ts</code> 扩展</td><td>表格浮条与原地编辑</td></tr>
+  <tr><td class="p">P1</td><td><code>cm-preserve-focus.ts</code> / <code>cm-session-restore.ts</code> / <code>cm-focus-mode.ts</code></td><td><code>ui/src/editor/session.ts</code></td><td>焦点、滚动、会话、专注模式</td></tr>
+  <tr><td class="p">P2</td><td><code>html-paste.ts</code> / <code>cm-image-paste.ts</code></td><td><code>ui/src/editor/md/mdpaste.ts</code> 扩展</td><td>网页 / 截图粘贴、图片落盘</td></tr>
+  <tr><td class="p">P2</td><td><code>cm-hljs-fallback.ts</code> / <code>code-copy.ts</code></td><td><code>ui/src/editor/md/mdcopy.ts</code> 扩展</td><td>代码块高亮兜底与复制</td></tr>
+  <tr><td class="s">跳过</td><td><code>cm-wikilink.ts</code> / <code>cm-tag-autocomplete.ts</code> / <code>cm-citations.ts</code> / <code>cm-ai-rewrite.ts</code></td><td>—</td><td>Bay 没有双链 / 标签 / 引用库，先不做</td></tr>
+</table>
+
+<!-- ============================================================ 7 -->
+<h2 class="sech"><span class="n">!</span>待拍板</h2>
+<div class="card">
+  <div class="note" style="border-top:0">
+    <div class="row"><span class="n">A</span><span><b>自动补全范围</b>：先做文件链接 + 围栏语言 + 斜杠；标签 / 双链 / 引用不做，对吗？</span></div>
+    <div class="row"><span class="n">B</span><span><b>公式 / Mermaid</b>：这一轮就上，还是先把打字手感和补全做稳？</span></div>
+    <div class="row"><span class="n">C</span><span><b>复制方式</b>：SoloMD 代码 vendor 到 <code>ui/src/editor/md/solomd/</code> 并保留 MIT 声明，还是只借思路重写？原型建议前者，改起来快。</span></div>
+  </div>
+</div>
+
+<script>
+const themeBtn = document.getElementById('theme');
+themeBtn.addEventListener('click', () => {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  document.documentElement.dataset.theme = dark ? 'light' : 'dark';
+  themeBtn.textContent = dark ? '切到暗色' : '切到亮色';
+});
+
+const hints = {
+  edit: '<b>编辑</b>：标记全露，和源码一样。适合精确改格式。',
+  preview: '<b>预览</b>：只读，标记全藏。',
+  live: '<b>实时</b>：光标所在行露源码，其余行按最终排版显示。这就是所见即所得，不另开档位。'
+};
+const demo = document.getElementById('modeDemo');
+const hint = document.getElementById('modeHint');
+document.getElementById('modes').addEventListener('click', (event) => {
+  const btn = event.target.closest('button[data-mode]');
+  if (!btn) return;
+  const mode = btn.dataset.mode;
+  demo.dataset.mode = mode;
+  for (const b of document.querySelectorAll('#modes button')) b.classList.toggle('on', b === btn);
+  hint.innerHTML = hints[mode];
+});
+
+const selDemo = document.getElementById('selDemo');
+const bubble = document.getElementById('bubble');
+function hideBubble() { bubble.classList.remove('on'); }
+document.addEventListener('mousedown', (event) => {
+  if (!selDemo.contains(event.target)) hideBubble();
+});
+selDemo.addEventListener('mouseup', () => {
+  const selection = window.getSelection();
+  if (!selection || selection.isCollapsed || !selection.toString().trim()) {
+    hideBubble();
+    return;
+  }
+  const range = selection.getRangeAt(0);
+  if (!selDemo.contains(range.commonAncestorContainer)) { hideBubble(); return; }
+  const rect = range.getBoundingClientRect();
+  const host = selDemo.getBoundingClientRect();
+  bubble.style.left = `${rect.left - host.left + rect.width / 2}px`;
+  bubble.style.top = `${rect.top - host.top - 8}px`;
+  bubble.classList.add('on');
+});
+bubble.addEventListener('mousedown', (event) => {
+  event.preventDefault();
+  const button = event.target.closest('button');
+  if (!button) return;
+  if (button.textContent.trim() === 'B') {
+    const selection = window.getSelection();
+    if (selection && !selection.isCollapsed) {
+      const range = selection.getRangeAt(0);
+      const mark = document.createElement('strong');
+      mark.textContent = selection.toString();
+      range.deleteContents();
+      range.insertNode(mark);
+      selection.removeAllRanges();
+    }
+  }
+  hideBubble();
+});
+
+document.getElementById('reset').addEventListener('click', () => {
+  demo.dataset.mode = 'live';
+  for (const b of document.querySelectorAll('#modes button')) b.classList.toggle('on', b.dataset.mode === 'live');
+  hint.innerHTML = hints.live;
+  hideBubble();
+  window.getSelection()?.removeAllRanges();
+});
+</script>
+</body>
+</html>

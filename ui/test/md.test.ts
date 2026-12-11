@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { mdTOC, mdToHtml } from '../src/md';
+import { mdTOC, mdToHtml } from '../src/editor/md/md';
 
 describe('markdown 正文渲染', () => {
   it('段落之间各占一段，空串给空串', () => {

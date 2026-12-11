@@ -1,4 +1,4 @@
-import { esc } from './format';
+import { esc } from '../../format';
 import { isTableStart, mdInline, scanTables, tableHTML } from './markdown';
 
 /**

@@ -1,7 +1,7 @@
 import { esc } from './format';
 import { t } from './i18n';
 import { I } from './icons';
-import { mdToHtml } from './md';
+import { mdToHtml } from './editor/md/md';
 
 /**
  * 翻译结果面板：显示**一份译文**，并把本进程最近完成的若干份排在右缘的竖条上。

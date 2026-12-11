@@ -4,7 +4,7 @@
 
 ## 边界
 
-- 只动编辑器模块：`ui/src/editor.ts`、`mddeco.ts`、`mdtables.ts`、`mdfront.ts`、`mdcjk.ts`、`edhold.ts`、`edgesture.ts`、`edkeys.ts` 一类编辑器文件，加上 `style.css` 的编辑页段落。
+- 只动编辑器模块：`ui/src/editor/index.ts`、`ui/src/editor/md/` 下的 `mddeco.ts`、`mdtables.ts`、`mdfront.ts`、`mdcjk.ts`，以及 `edhold.ts`、`edgesture.ts`、`edkeys.ts` 一类编辑器文件，加上 `style.css` 的编辑页段落。
 - 不碰核心操作逻辑：三态（编辑 / 预览 / 实时）、显式存盘与冲突条、面板与标签结构、键位归属、Rust 侧命令。
 - 唯一的跨模块口子：右键菜单（`menus.ts`）长出一个「带个数框的项」，以及底栏那枚状态点需要的 `editorTone` 钩子（`state.ts` / `main.ts` / `sidebar.ts` 各一处）。
 - 视觉与交互打磨走 unslop 流程，涉及布局或配色的一律先出原型再改代码。
@@ -41,7 +41,7 @@
 
 ## 待做
 
-- `cm-live-blocks` 里剩下的公式、Mermaid、HTML 块是**功能**不是手感，不排进这一轮。
+- 公式、Mermaid、Callout、高亮、脚注、HTML 块、列表回车、围栏 / 斜杠 / 文件链接补全、选区浮条、富文本粘贴、稳定点击、专注 / 打字机模式已按 `docs/prototype/bay-editor-experience-prototype.html` 落地（`ui/src/editor/md/`；两个模式在设置 › 编辑器里开关）。
 - 面板里那种只读渲染表（`.a-table`）没有跟着加网格线：编辑页与面板口径不一致是已知取舍，要统一是同一处 CSS 的两行。
 
 ## 视觉与交互打磨（unslop）方向

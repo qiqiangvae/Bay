@@ -216,6 +216,9 @@ export type Store = {
   editorMode: EditorMode;
   editorFontSize: number;
   editorWrap: boolean;
+  /** 专注模式：只亮光标所在段落；打字机模式：光标行保持在视口中央。 */
+  editorFocus: boolean;
+  editorTypewriter: boolean;
   /** 打开编辑页时自动撑满所在面板区；只作用于打开动作，撑满本身仍是运行态、不落盘。 */
   editorMaximize: boolean;
   /** 演示模式的正文字号（px）；设置页与演示里的 ⌘+ / ⌘− 共用。 */
@@ -343,6 +346,8 @@ export const PREF_DEFAULTS = {
   editorMode: 'edit',
   editorFontSize: EDITOR_FONT_DEFAULT,
   editorWrap: true,
+  editorFocus: false,
+  editorTypewriter: false,
   editorMaximize: false,
   demoFontSize: DEMO_FONT_DEFAULT,
   demoBg: 'paper',
@@ -790,6 +795,8 @@ export function serializeState() {
     editorMode: store.editorMode,
     editorFontSize: store.editorFontSize,
     editorWrap: store.editorWrap,
+    editorFocus: store.editorFocus,
+    editorTypewriter: store.editorTypewriter,
     editorMaximize: store.editorMaximize,
     demoFontSize: store.demoFontSize,
     demoBg: store.demoBg,
@@ -1151,6 +1158,8 @@ export function restorePrefs(raw: unknown): boolean {
     : EDITOR_FONT_DEFAULT;
   // 老 state.json 没有这个字段：缺省是「开」，与默认值一致。
   store.editorWrap = data.editorWrap !== false;
+  store.editorFocus = data.editorFocus === true;
+  store.editorTypewriter = data.editorTypewriter === true;
   // 同上：缺省是「关」，保持并排打开的老习惯。
   store.editorMaximize = data.editorMaximize === true;
   store.demoFontSize = clampDemoFontSize(data.demoFontSize);

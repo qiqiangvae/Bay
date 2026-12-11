@@ -35,7 +35,7 @@
 
 ## 后果
 
-- `ui/src/editor.ts`（新）：CodeMirror 视图、三态、装饰、存盘与「未保存」判定、冲突条、JSON 格式化；`ui/src/textfile.ts`（新）：只看名字的类型判定与默认形态，不依赖编辑器模块（菜单与测试都只用它）。
+- `ui/src/editor/index.ts`（新）：CodeMirror 视图、三态、装饰、存盘与「未保存」判定、冲突条、JSON 格式化；`ui/src/textfile.ts`（新）：只看名字的类型判定与默认形态，不依赖编辑器模块（菜单与测试都只用它）。
 - `ui/src/workspace.ts`：`makeEditorPage` / `openEditorPage`；`state.ts`：`store.editorMode`、编辑页的 `path` + `editorMode` 持久化、`hooks.editorLine`（侧栏状态栏不依赖编辑器模块）。
 - `ui/src/main.ts`：`⌘↵`、菜单动作 `editText`、`ed-*` 面板动作、编辑器内按键归属（`⌘W` / `⌘S` / `⌘\` 归 Bay，其余还给编辑器）、`prunePages` 时补存盘、`app:exit-requested` 里补存后 `quit_app`。
 - `src/main.rs`：关窗与 `⌘Q` 各拦第一次（`QuitAsked`）并发 `app:exit-requested`，文件操作进行中仍照旧拦住；`src/app/commands.rs`：`quit_app`。
