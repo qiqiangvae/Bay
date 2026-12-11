@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 大纲多级标题（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+html,body{min-height:100%}
+body{
+  margin:0;padding:18px 22px 48px;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:#fff;-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1200px 700px at 8% 4%,#26332d 0%,transparent 58%),
+    radial-gradient(900px 600px at 94% 96%,#222c33 0%,transparent 62%),
+    linear-gradient(155deg,#101418,#1b2126 55%,#14181c);
+}
+/* 令牌抄 ui/src/style.css */
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --list:#fff; --float:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --accent:#1f8f81; --danger:#d70015;
+  --chip:rgba(0,0,0,.055); --accent-soft:rgba(31,143,129,.13); --accent-sel:#1f8f81;
+  --syn-mark:rgba(0,0,0,.34); --syn-link:#0b6a92;
+  --sh-pop:0 12px 30px rgba(0,0,0,.16),0 2px 8px rgba(0,0,0,.08);
+  --rim:rgba(0,0,0,.12);
+  --ease:cubic-bezier(.2,.9,.3,1); --d1:110ms; --d2:160ms;
+  --shadow:0 24px 60px rgba(0,0,0,.42),0 0 0 .5px rgba(0,0,0,.28);
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --list:#1f1f21; --float:#2e2e30;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#3fb6a8; --danger:#ff6961;
+  --chip:rgba(255,255,255,.09); --accent-soft:rgba(63,182,168,.2); --accent-sel:#2f7d74;
+  --syn-mark:rgba(255,255,255,.34); --syn-link:#63b6dd;
+  --rim:rgba(255,255,255,.14);
+}
+h1{color:#fff;font-size:15px;font-weight:600;margin:0 0 4px}
+.sub{color:rgba(255,255,255,.62);font-size:12px;margin:0 0 16px;line-height:1.8;max-width:84ch}
+.sub b{color:#fff;font-weight:600}
+.bar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:0 0 20px}
+.tb{border:0.5px solid rgba(255,255,255,.22);background:rgba(255,255,255,.08);color:#fff;
+  font:inherit;font-size:11.5px;padding:4px 10px;border-radius:6px;cursor:pointer}
+.tb:hover{background:rgba(255,255,255,.16)}
+.tb[aria-pressed=true]{background:rgba(63,182,168,.26);border-color:rgba(63,182,168,.5)}
+.sech{color:#fff;font-size:12px;font-weight:600;letter-spacing:.2px;margin:26px 0 10px;display:flex;align-items:baseline;gap:8px}
+.sech .n{color:rgba(255,255,255,.4);font-variant-numeric:tabular-nums}
+.sech .tag{font-size:10.5px;font-weight:400;color:rgba(255,255,255,.5);background:rgba(255,255,255,.08);border-radius:5px;padding:1px 7px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(460px,1fr));gap:16px;align-items:start}
+.card{background:var(--bg);border-radius:12px;box-shadow:var(--shadow);overflow:hidden;display:flex;flex-direction:column;min-height:0}
+.card>h3{margin:0;padding:9px 12px;font-size:11.5px;font-weight:600;color:var(--dim);
+  background:var(--bg-head);border-bottom:0.5px solid var(--line);display:flex;align-items:center;gap:8px}
+.card>h3 .tag{font-size:10.5px;font-weight:400;color:var(--dim);background:var(--chip);border-radius:5px;padding:1px 6px}
+.card>h3 .tag.accent{color:var(--accent);background:var(--accent-soft)}
+.cap{color:var(--dim);font-size:11.5px;margin:8px 12px 10px;line-height:1.75}
+.cap b{color:rgba(255,255,255,.8);font-weight:600}
+.note{border-top:0.5px solid var(--line);padding:10px 12px;background:var(--bg-head);color:var(--dim);font-size:11.5px;line-height:1.7}
+.note b{color:var(--text);font-weight:600}
+.note .row{display:flex;gap:8px;margin-top:6px}
+.note .row:first-child{margin-top:0}
+.note .n{flex:none;width:16px;height:16px;border-radius:8px;background:var(--chip);color:var(--text);font-size:10.5px;display:grid;place-items:center;margin-top:2px}
+.kbd{border:0.5px solid rgba(255,255,255,.2);background:rgba(255,255,255,.08);border-radius:4px;padding:0 5px;font-size:10.5px;color:rgba(255,255,255,.85);white-space:nowrap}
+
+/* ---- 面板骨架 ---- */
+.pane{display:flex;flex-direction:column;min-height:0;background:var(--bg)}
+.pbar{display:flex;align-items:center;gap:6px;padding:0 10px;height:34px;border-bottom:0.5px solid var(--line);background:var(--bg-head)}
+.crumb{color:var(--dim);font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crumb.cur{color:var(--text)}
+.sep{color:var(--dim);opacity:.5}
+.tool{margin-left:auto;display:flex;align-items:center;gap:4px;flex:none}
+.tool .ico{width:22px;height:22px;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim)}
+.tool .ico svg{width:13px;height:13px}
+.tool .ico[aria-pressed=true]{background:var(--chip);color:var(--text)}
+
+/* 正文 + 右侧浮着的窄卡（真机上大纲是 absolute 浮层，这里为了并排看高度做成 flex 行） */
+.olwrap{position:relative;display:flex;flex:1;min-height:0;gap:0}
+.md{flex:1;min-width:0;height:420px;padding:14px 18px 24px;overflow:auto;font-size:13px;line-height:1.75;color:var(--text)}
+.md h1{font-size:20px;line-height:1.4;font-weight:650;margin:0 0 8px;color:var(--text)}
+.md h2{font-size:16px;line-height:1.45;font-weight:650;margin:16px 0 5px;color:var(--text)}
+.md h3{font-size:13.5px;line-height:1.5;font-weight:650;margin:12px 0 4px;color:var(--text)}
+.md h4{font-size:13px;line-height:1.55;font-weight:600;margin:10px 0 3px;color:var(--dim)}
+.md p{margin:0 0 9px}
+.md .mk{color:var(--syn-mark);font-family:ui-monospace,Menlo,monospace;font-size:12px}
+.md .cur{background:var(--accent-soft);border-radius:2px;box-shadow:0 0 0 2px var(--accent-soft)}
+
+/* ---- 大纲浮层（与 ui/src/style.css 的 .ed-outline 一致） ---- */
+.ed-outline{
+  flex:none;align-self:stretch;width:190px;height:420px;margin:10px 10px 10px 0;padding:8px 6px 10px;overflow:auto;
+  border:0.5px solid var(--line);border-radius:10px;
+  background:color-mix(in srgb,var(--list) 84%,transparent);
+  -webkit-backdrop-filter:blur(14px) saturate(160%);backdrop-filter:blur(14px) saturate(160%);
+  box-shadow:0 12px 30px rgba(0,0,0,.16),0 1px 3px rgba(0,0,0,.07);
+}
+/* 多级标题：缩进不是写死 .l1–.l6，按折叠后的层数写在行内，跳级也只缩一层 */
+.ed-outline .ed-oi{
+  display:flex;align-items:center;gap:2px;width:100%;text-align:left;
+  padding:3px 8px;margin:0 0 1px;border:0;border-radius:5px;background:none;color:var(--dim);
+  font:inherit;font-size:11.5px;line-height:1.5;cursor:pointer;
+}
+.ed-outline .ed-oi[hidden]{display:none}
+.ed-outline .ed-oi:hover{background:var(--hover);color:var(--text)}
+.ed-outline .ed-oi{position:relative}
+.ed-outline .ed-ot{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ed-outline .ed-oc{
+  flex:none;display:inline-flex;align-items:center;justify-content:center;
+  width:13px;height:13px;border-radius:3px;color:var(--dim);
+  transform:rotate(-90deg);transition:transform var(--d1) var(--ease);
+}
+.ed-outline .ed-oc.leaf{visibility:hidden}
+.ed-outline .ed-oc[data-folded="false"]{transform:none}
+.ed-outline .ed-oc svg{width:11px;height:11px}
+.ed-outline .ed-oc:not(.leaf):hover{background:var(--chip);color:var(--text)}
+.ed-outline .ed-oi.folded .ed-ot{color:var(--text);font-weight:600}
+.ed-outline .ed-oi.folded::after{
+  content:attr(data-folded-count);flex:none;margin-left:4px;
+  font-size:10px;font-variant-numeric:tabular-nums;color:var(--dim);
+  background:var(--chip);border-radius:4px;padding:0 4px;
+}
+/* 当前节：左缘一道竖条，不改行高；放在缩进与折叠样式之后，否则会被盖掉 */
+.ed-outline .ed-oi.on{color:var(--accent);background:var(--accent-soft);font-weight:600;opacity:1}
+.ed-outline .ed-oi.on::before{
+  content:"";position:absolute;left:2px;top:5px;bottom:5px;width:2px;
+  border-radius:1px;background:var(--accent);
+}
+.ed-ol-empty{padding:6px 8px;color:var(--dim);font-size:11.5px}
+
+.src{margin:0 12px 10px;padding:9px 12px;border:0.5px solid var(--line);border-radius:8px;background:var(--bg-head);color:var(--dim);
+  font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;line-height:1.7;white-space:pre-wrap}
+.src .hit{color:var(--accent);font-weight:600}
+@media (max-width:920px){.grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<h1>Bay · 大纲支持多级标题（PROTOTYPE）</h1>
+<p class="sub">
+  正文里第 1–6 级标题原来就都认，问题在<b>大纲怎么摆</b>：旧样式只给三种缩进（l1 / l2 / l3–l4 / l5–l6），
+  跳级和深层级挤在一起看不出父子关系，层级多了还分不清哪条属于哪节。
+  这一版把大纲改成<b>按父子关系折叠的树</b>：缩进按「折叠后的层数」算（跳级只缩一格，第 6 级也缩得进 190px 的窄卡），
+  父标题前面多一枚折叠箭头，折起来的那一支整条收起、父标题右侧标出收了几个子标题。
+  点标题文字 → 光标跳到那一行（不变）；点箭头 → 只折 / 展开，不挪光标。
+</p>
+<div class="bar">
+  <button class="tb" id="theme">切到暗色</button>
+  <button class="tb" id="reset">重放：全部展开</button>
+  <button class="tb" id="foldall">折起全部父标题</button>
+</div>
+
+<h2 class="sech"><span class="n">01</span>跳级与深层级 <span class="tag">缩进按折叠后的层数算</span></h2>
+<div class="grid">
+  <div class="card">
+    <h3><span>跳级文档</span><span class="tag accent">可点</span></h3>
+    <div class="pane">
+      <div class="pbar"><span class="crumb">~/docs</span><span class="sep">›</span><span class="crumb cur">jump.md</span>
+        <span class="tool"><span class="ico" aria-pressed="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M3 4h9.2M5.6 8h6.6M8.2 12h4"/></svg></span></span></div>
+      <div class="olwrap">
+        <div class="md">
+          <h1>跳级样例</h1>
+          <p><span class="mk">#</span> 一级，下面直接接 <span class="mk">###</span>、再接 <span class="mk">#####</span>：旧样式里三级和五级会被压成同一种缩进。</p>
+          <h3>直接三级</h3>
+          <p>正文一段。</p>
+          <h5>再跳两级到五级</h5>
+          <p>正文一段。</p>
+          <h2>回到二级</h2>
+          <h6>六级</h6>
+          <p>最深的一级也只再缩一格，190px 的窄卡放得下。</p>
+        </div>
+        <nav class="ed-outline" data-ol="jump" aria-label="大纲"></nav>
+      </div>
+    </div>
+  </div>
+  <div class="card">
+    <h3><span>同一份正文的旧 / 新缩进</span><span class="tag">对照</span></h3>
+    <div class="pane">
+      <div class="pbar"><span class="crumb">旧：按原文级数写死</span></div>
+      <div class="olwrap" style="height:440px">
+        <nav class="ed-outline" style="margin:10px;height:420px" aria-label="旧大纲">
+          <button class="ed-oi" style="padding-left:8px"><span class="ed-ot" style="opacity:.55">（无箭头）</span></button>
+          <button class="ed-oi l1" style="padding-left:8px;color:var(--text);font-weight:600"><span class="ed-ot">跳级样例 <i style="font-style:normal;font-size:9.5px;opacity:.6">h1</i></span></button>
+          <button class="ed-oi" style="padding-left:18px"><span class="ed-ot">直接三级 <i style="font-style:normal;font-size:9.5px;opacity:.6">h3</i></span></button>
+          <button class="ed-oi" style="padding-left:26px;opacity:.86"><span class="ed-ot">再跳两级到五级 <i style="font-style:normal;font-size:9.5px;opacity:.6">h5</i></span></button>
+          <button class="ed-oi l2" style="padding-left:8px;font-weight:500"><span class="ed-ot">回到二级 <i style="font-style:normal;font-size:9.5px;opacity:.6">h2</i></span></button>
+          <button class="ed-oi" style="padding-left:26px;opacity:.86"><span class="ed-ot">六级 <i style="font-style:normal;font-size:9.5px;opacity:.6">h6</i></span></button>
+        </nav>
+      </div>
+      <p class="src"><span class="hit">旧：</span>h1 8px → h3 18px → h5 26px → h2 8px → h6 26px
+三级比五级只浅一档、二级和一级贴在一起
+<span class="hit">新：</span>0 → 1 → 2 → 1 → 2（层）→ 8 / 22 / 36 / 22 / 36 px</p>
+      <p class="cap">左边可点：<b>父标题前的箭头</b>收 / 展开，叶子标题前面是同宽的隐形空位，所以文字始终对得齐。</p>
+    </div>
+  </div>
+</div>
+
+<h2 class="sech"><span class="n">02</span>折叠 <span class="tag">只改定位、不重跑解析</span></h2>
+<div class="grid">
+  <div class="card">
+    <h3><span>长文档 · 收几支再读</span><span class="tag accent">可点</span></h3>
+    <div class="pane">
+      <div class="pbar"><span class="crumb">~/docs</span><span class="sep">›</span><span class="crumb cur">guide.md</span>
+        <span class="tool"><span class="ico" aria-pressed="true"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M3 4h9.2M5.6 8h6.6M8.2 12h4"/></svg></span></span></div>
+      <div class="olwrap">
+        <div class="md" id="guide">
+          <h1>上手</h1>
+          <h2>安装</h2>
+          <h3>Homebrew</h3>
+          <h3>手动下载</h3>
+          <h4>校验 sha256</h4>
+          <h2>编辑</h2>
+          <h3>三态</h3>
+          <h4>编辑</h4>
+          <h4>预览</h4>
+          <h4>实时</h4>
+          <h3>大纲</h3>
+          <h2>发布</h2>
+          <h3>打包</h3>
+          <h3>上传 Release</h3>
+        </div>
+        <nav class="ed-outline" data-ol="guide" aria-label="大纲"></nav>
+      </div>
+      <p class="src" id="guidesrc"></p>
+    </div>
+    <p class="cap"><b>当前节被折叠时自动展开</b>：Ctrl/⌘+方向键左右挪光标（或直接滚动预览）到被收起那一支里的标题，大纲会把那几层一路展开，高亮不会「消失」。</p>
+  </div>
+  <div class="card">
+    <h3><span>交互规则</span><span class="tag">实现口径</span></h3>
+    <div class="note">
+      <div class="row"><span class="n">1</span><span><b>点在谁身上做什么</b>：箭头只在有子标题的父标题上出现，点箭头 <span class="kbd">折/展</span>；点标题文字照旧 <span class="kbd">跳行</span>。折起来的父标题文字会加重，和普通标题区分开。</span></div>
+      <div class="row"><span class="n">2</span><span><b>箭头方向</b>：展开 <span class="kbd">▾</span>，折起 <span class="kbd">▸</span>（-90° 转一下，110ms）。悬停箭头有底色，悬停文字是整行底色。</span></div>
+      <div class="row"><span class="n">3</span><span><b>收了几节</b>：折起时父标题右侧标出直接子标题数，只算下一层，不数整棵子树——数字是「这一节下还有几条」。</span></div>
+      <div class="row"><span class="n">4</span><span><b>折叠状态跟着谁</b>：跟着面板里的按下标记；打字后标题行号可能挪位，按<b>行号</b>把折过的父标题认回来，大改到认不回来就整份清空，不留折错的枝。</span></div>
+      <div class="row"><span class="n">5</span><span><b>不重跑解析</b>：折 / 展只切 <span class="kbd">hidden</span> 与箭头 class，不重新解析正文、不动高亮。</span></div>
+      <div class="row"><span class="n">6</span><span><b>不做</b>：不做「折起全部」「自动按当前位置折」这类状态记忆，也不写布局文件——大纲开关本来就是运行期态。</span></div>
+    </div>
+    <p class="cap">这条规则里的「折起几个」只统计直接子标题；斜杠下面是叶子，叶子前面不画箭头。</p>
+  </div>
+</div>
+
+<script>
+const CHEV = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3.6 6 8 10.4 12.4 6"/></svg>';
+
+/* 与 ui/src/mdoutline.ts 的 outlineOf 同口径：只认这边写死的 ATX 标题（setext 与围栏照样认，
+   只是这份演示里没有）。depth 是折叠后的层，parent 是父标题下标。 */
+function outlineOf(root){
+  const heads = [...root.querySelectorAll('h1,h2,h3,h4,h5,h6')].map((el) => ({ level: Number(el.tagName[1]), text: el.textContent.trim(), el }));
+  const items = [], open = [];
+  heads.forEach((h) => {
+    while (open.length && heads[open[open.length - 1]].level >= h.level) open.pop();
+    const parent = open.length ? open[open.length - 1] : -1;
+    items.push({ ...h, depth: parent < 0 ? 0 : items[parent].depth + 1, parent });
+    open.push(items.length - 1);
+  });
+  return items;
+}
+
+function mount(nav){
+  const root = nav.closest('.olwrap').querySelector('.md');
+  const items = outlineOf(root);
+  const folded = new Set();
+  const src = nav.closest('.card').querySelector('.src');
+  nav.innerHTML = items.map((item, index) => {
+    const child = items[index + 1]?.parent === index;
+    const caret = child
+      ? `<span class="ed-oc" data-fold="${index}" data-folded="false" title="折叠这一节">${CHEV}</span>`
+      : '<span class="ed-oc leaf"></span>';
+    return `<button class="ed-oi" data-line="${index}" style="padding-left:${8 + item.depth * 14}px" title="${item.text}">${caret}<span class="ed-ot">${item.text}</span></button>`;
+  }).join('');
+  nav.querySelectorAll('.ed-oi').forEach((btn, index) => {
+    btn.addEventListener('click', (event) => {
+      if (event.target.closest('[data-fold]')) { toggle(index); return; }
+      items.forEach((item, at) => {
+        nav.children[at].classList.toggle('on', at === index);
+        item.el.classList.toggle('cur', at === index);
+      });
+      const el = items[index].el;
+      el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    });
+  });
+  nav.querySelectorAll('.ed-oc[data-fold]').forEach((caret) => {
+    caret.addEventListener('click', (event) => { event.stopPropagation(); toggle(Number(caret.dataset.fold)); });
+  });
+  // 当前节被折在一支里时，一路把它展开回来
+  function mark(active){
+    const unfold = [];
+    for (let at = items[active]?.parent ?? -1; at >= 0; at = items[at].parent) if (folded.has(at)) unfold.push(at);
+    unfold.forEach((at) => folded.delete(at));
+    paint();
+    [...nav.children].forEach((btn, at) => btn.classList.toggle('on', at === active));
+  }
+  function toggle(index){
+    if (items[index + 1]?.parent !== index) return;
+    if (folded.has(index)) folded.delete(index); else folded.add(index);
+    paint();
+    const on = [...nav.children].findIndex((b) => b.classList.contains('on'));
+    if (on >= 0) mark(on);
+    if (src) src.innerHTML = `折起：${[...folded].map((at) => items[at].text).join(' · ') || '（全部展开）'}`;
+  }
+  function paint(){
+    const hidden = new Set();
+    items.forEach((item, index) => {
+      if (item.parent >= 0 && (hidden.has(item.parent) || folded.has(item.parent))) hidden.add(index);
+    });
+    [...nav.children].forEach((btn, index) => {
+      const isFolded = folded.has(index);
+      const leaves = items.filter((item) => item.parent === index).length;
+      btn.hidden = hidden.has(index);
+      btn.classList.toggle('folded', isFolded);
+      btn.dataset.foldedCount = String(leaves);
+      const caret = btn.querySelector('.ed-oc');
+      if (!caret?.dataset.fold) return;
+      caret.dataset.folded = String(isFolded);
+      caret.title = isFolded ? '展开这一节' : '折叠这一节';
+    });
+  }
+  window.__foldall = window.__foldall || [];
+  window.__foldall.push(() => {
+    folded.clear();
+    for (let at = items.length - 1; at >= 0; at -= 1) if (items[at + 1]?.parent === at) folded.add(at);
+    paint();
+  });
+  window.__reset = window.__reset || [];
+  window.__reset.push(() => {
+    folded.clear();
+    paint();
+    [...nav.children].forEach((btn) => btn.classList.remove('on'));
+    nav.scrollTop = 0;
+    if (src) src.innerHTML = '';
+  });
+  mark(items.findIndex((item) => item.el.tagName === 'H1'));
+}
+document.querySelectorAll('[data-ol]').forEach(mount);
+
+document.getElementById('theme').addEventListener('click', (event) => {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  document.documentElement.dataset.theme = dark ? 'light' : 'dark';
+  event.currentTarget.textContent = dark ? '切到暗色' : '切到亮色';
+});
+document.getElementById('reset').addEventListener('click', () => (window.__reset || []).forEach((fn) => fn()));
+document.getElementById('foldall').addEventListener('click', () => (window.__foldall || []).forEach((fn) => fn()));
+</script>
+</body>
+</html>

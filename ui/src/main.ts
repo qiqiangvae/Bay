@@ -110,6 +110,7 @@ import {
   setEditorMode,
   setScratchType,
   toggleOutline,
+  toggleOutlineFold,
   writeScratch,
   zoomEditor,
 } from './editor';
@@ -5217,6 +5218,10 @@ function editorAction(pageId: string, action: string, anchor: HTMLElement): void
   }
   if (action === 'ed-outline-line') {
     jumpToOutline(pageId, Number(anchor.dataset.line ?? 0));
+    return;
+  }
+  if (action === 'ed-outline-fold') {
+    toggleOutlineFold(pageId, Number(anchor.dataset.index ?? -1));
     return;
   }
   // 其余 ed- 动作（补存草稿 / 载入磁盘 / 冲突 / 外部打开）只对文件编辑页有意义。

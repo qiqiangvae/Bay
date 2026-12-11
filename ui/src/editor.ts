@@ -60,7 +60,7 @@ import { bytesToBase64, imageRef, markdownDest, pastedImage, type PastedImage } 
 import { showMenu, type MenuEntry } from './menus';
 import { formatMarkdown } from './mdformat';
 import { formatJsonText } from './jsonformat';
-import { charCount, outlineOf } from './mdoutline';
+import { charCount, outlineOf, type OutlineItem } from './mdoutline';
 import { insertRowBelow, tableField } from './mdtables';
 import { paneChromeHTML, paneGripHTML } from './panehead';
 import { store, toFsError, ws } from './state';
@@ -289,6 +289,12 @@ function outlineLine(doc: EditorDoc): number {
   return state.doc.lineAt(state.selection.main.head).number;
 }
 
+/**
+ * 大纲里折起来的父标题。只存下标：重新解析之后下标可能移位，paintOutline 会按行号重新对一遍，
+ * 文件没了这条父标题就把整份的折叠状态清掉。
+ */
+const outlineFolded = new Map<string, Set<number>>();
+
 function activeOutlineIndex(items: readonly { line: number }[], line: number): number {
   let active = -1;
   for (let index = 0; index < items.length; index += 1) {
@@ -296,6 +302,20 @@ function activeOutlineIndex(items: readonly { line: number }[], line: number): n
     active = index;
   }
   return active;
+}
+
+/**
+ * 缩进按 depth（折叠过的那层）算，一格 14px：跳级只折一层，第 6 层也缩得进窄栏。
+ * 有子标题（下一项挂在它下面）才有折叠箭头；叶子留同宽的空位，标题文字才对得齐。
+ */
+function outlineItemHTML(items: readonly OutlineItem[], index: number, folded: ReadonlySet<number>): string {
+  const item = items[index];
+  const hasChild = items[index + 1]?.parent === index;
+  const isFolded = folded.has(index);
+  const caret = hasChild
+    ? `<span class="ed-oc" data-pact="ed-outline-fold" data-index="${index}" data-folded="${isFolded}" title="${t(isFolded ? '展开这一节' : '折叠这一节')}">${I.chevD}</span>`
+    : '<span class="ed-oc leaf"></span>';
+  return `<button class="ed-oi" data-pact="ed-outline-line" data-line="${item.line + 1}" data-parent="${item.parent}" style="padding-left:${8 + item.depth * 14}px" title="${esc(item.text)}">${caret}<span class="ed-ot">${esc(item.text)}</span></button>`;
 }
 
 function paintOutline(pageId: string): void {
@@ -309,17 +329,107 @@ function paintOutline(pageId: string): void {
   if (!outlineOpen.has(pageId) || !doc || doc.loading || doc.block) return;
   const items = outlineOf(doc.state.doc.toString());
   if (!items.length) {
+    outlineFolded.delete(pageId);
     nav.innerHTML = `<div class="ed-ol-empty">${t('这份文件里没有标题')}</div>`;
     return;
   }
+  const folded = refoldOutline(pageId, items);
   const active = activeOutlineIndex(items, outlineLine(doc));
   nav.dataset.active = String(active);
-  nav.innerHTML = items
-    .map(
-      (item, index) =>
-        `<button class="ed-oi l${item.level}${index === active ? ' on' : ''}" data-pact="ed-outline-line" data-line="${item.line + 1}" title="${esc(item.text)}"${index === active ? ' aria-current="true"' : ''}>${esc(item.text)}</button>`,
-    )
-    .join('');
+  nav.innerHTML = items.map((_, index) => outlineItemHTML(items, index, folded)).join('');
+  applyOutlineFold(nav, items);
+}
+
+/** 下标可能已经移位：折过的父标题按行号认回来；认不全（正文大改）就整份清空，别留下折错的枝。 */
+function refoldOutline(pageId: string, items: readonly OutlineItem[]): Set<number> {
+  const old = outlineFolded.get(pageId);
+  if (!old?.size) return new Set();
+  const byLine = new Map(items.map((item, index) => [item.line, index]));
+  const next = new Set<number>();
+  for (const line of old) {
+    const index = byLine.get(line);
+    if (index !== undefined) next.add(index);
+  }
+  if (next.size !== old.size) next.clear();
+  outlineFolded.set(pageId, next);
+  return next;
+}
+
+/**
+ * 把折叠状态画到大纲上：折起来的父标题那一支整条隐掉，其余不动。
+ * 只改 class、不重画：折叠不该重跑一遍标题解析，也不该动高亮。
+ */
+function applyOutlineFold(nav: HTMLElement, items: readonly OutlineItem[]): void {
+  const pageId = nav.closest<HTMLElement>('.pane')?.dataset.pane;
+  if (!pageId) return;
+  const buttons = [...nav.querySelectorAll<HTMLElement>('.ed-oi')];
+  if (buttons.length !== items.length) return;
+  const folded = outlineFolded.get(pageId) ?? new Set<number>();
+  const hidden = new Set<number>();
+  items.forEach((item, index) => {
+    if (item.parent >= 0 && (hidden.has(item.parent) || folded.has(item.parent))) hidden.add(index);
+  });
+  buttons.forEach((button, index) => {
+    const foldedHere = folded.has(index);
+    const leaves = items.filter((item) => item.parent === index).length;
+    button.hidden = hidden.has(index);
+    button.classList.toggle('folded', foldedHere);
+    button.dataset.foldedCount = String(leaves);
+    const caret = button.querySelector<HTMLElement>('.ed-oc');
+    if (!caret?.dataset.folded) return;
+    caret.dataset.folded = String(foldedHere);
+    caret.title = foldedHere ? t('展开这一节') : t('折叠这一节');
+  });
+}
+
+/**
+ * 把「当前读到哪一节」画上去。光标所在的节本身被折在别的枝里时，先一路展开掉——
+ * 不然当前节是隐形的，高亮与大纲的自动滚动都找不到落点。
+ */
+function markOutlineActive(nav: HTMLElement, items: readonly OutlineItem[], active: number, scroll: boolean): void {
+  if (active >= 0) {
+    const folded = outlineFolded.get(nav.closest<HTMLElement>('.pane')?.dataset.pane ?? '');
+    const unfold: number[] = [];
+    for (let at = items[active].parent; at >= 0; at = items[at].parent) {
+      if (folded?.has(at)) unfold.push(at);
+    }
+    if (unfold.length) {
+      for (const at of unfold) folded?.delete(at);
+      applyOutlineFold(nav, items);
+    }
+  }
+  const buttons = [...nav.querySelectorAll<HTMLElement>('.ed-oi')];
+  buttons.forEach((button, index) => {
+    const on = index === active;
+    button.classList.toggle('on', on);
+    if (on) button.setAttribute('aria-current', 'true');
+    else button.removeAttribute('aria-current');
+  });
+  const current = buttons[active];
+  if (!scroll || !current) return;
+  const navRect = nav.getBoundingClientRect();
+  const item = current.getBoundingClientRect();
+  if (item.top < navRect.top) nav.scrollTop -= navRect.top - item.top + 4;
+  else if (item.bottom > navRect.bottom) nav.scrollTop += item.bottom - navRect.bottom + 4;
+}
+
+/** 点折叠箭头：折 / 展开这一节；箭头不换行、不挪光标。 */
+export function toggleOutlineFold(pageId: string, index: number): void {
+  const pane = document.querySelector<HTMLElement>(`.pane[data-pane="${pageId}"]`);
+  const nav = pane?.querySelector<HTMLElement>('.ed-outline');
+  const doc = docs.get(pageId);
+  if (!nav || !doc || doc.loading || doc.block) return;
+  const items = outlineOf(doc.state.doc.toString());
+  if (index < 0 || index >= items.length) return;
+  // 叶子没有可折的东西，箭头本来也不画。
+  if (items[index + 1]?.parent !== index) return;
+  const folded = new Set(outlineFolded.get(pageId) ?? []);
+  if (folded.has(index)) folded.delete(index);
+  else folded.add(index);
+  outlineFolded.set(pageId, folded);
+  applyOutlineFold(nav, items);
+  // 折起来的那一支里正好有当前节：折完把它展开回来（markOutlineActive 会先解折）。
+  markOutlineActive(nav, items, activeOutlineIndex(items, outlineLine(doc)), false);
 }
 
 /**
@@ -341,18 +451,15 @@ function syncOutlineActive(pageId: string): void {
   });
   const changed = nav.dataset.active !== String(active);
   nav.dataset.active = String(active);
-  buttons.forEach((button, index) => {
-    const on = index === active;
-    button.classList.toggle('on', on);
-    if (on) button.setAttribute('aria-current', 'true');
-    else button.removeAttribute('aria-current');
-  });
-  const current = buttons[active];
-  if (!changed || !current) return;
-  const navRect = nav.getBoundingClientRect();
-  const item = current.getBoundingClientRect();
-  if (item.top < navRect.top) nav.scrollTop -= navRect.top - item.top + 4;
-  else if (item.bottom > navRect.bottom) nav.scrollTop += item.bottom - navRect.bottom + 4;
+  // 只有一个选项、解析器与 DOM 同序：按钮下标就是 items 下标。
+  const items: OutlineItem[] = buttons.map((button) => ({
+    level: 0,
+    text: button.title,
+    line: Number(button.dataset.line) - 1,
+    depth: 0,
+    parent: Number(button.dataset.parent),
+  }));
+  markOutlineActive(nav, items, active, changed);
 }
 
 function scheduleOutlineActive(pageId: string): void {
@@ -1386,6 +1493,7 @@ export function destroyEditor(pageId: string): void {
   if (active) window.clearTimeout(active);
   outlineActiveTimers.delete(pageId);
   outlineOpen.delete(pageId);
+  outlineFolded.delete(pageId);
   if (!doc.scratch) releaseWatch(doc.path);
   doc.view?.destroy();
   docs.delete(pageId);

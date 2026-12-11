@@ -2550,23 +2550,39 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
   box-shadow: 0 12px 30px rgba(0, 0, 0, 0.16), 0 1px 3px rgba(0, 0, 0, 0.07);
 }
 .ed-outline[hidden] { display: none; }
+/* 多级标题：缩进没写死成 .l1–.l6，而是按折叠后的层数写在行内（见 editor.ts 的 outlineItemHTML），
+   跳级也只缩一层，窄栏里不会把标题挤出可见区。 */
 .ed-outline .ed-oi {
-  display: block; width: 100%; text-align: left; padding: 3px 8px; margin: 0 0 1px;
+  display: flex; align-items: center; gap: 2px; width: 100%; text-align: left;
+  padding: 3px 8px; margin: 0 0 1px;
   border: 0; border-radius: 5px; background: none; color: var(--dim);
   font: inherit; font-size: 11.5px; line-height: 1.5; cursor: default;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
+.ed-outline .ed-oi[hidden] { display: none; }
 .ed-outline .ed-oi:hover { background: var(--hover); color: var(--text); }
 .ed-outline .ed-oi:focus-visible { outline: 2px solid var(--accent-soft); outline-offset: -2px; }
 .ed-outline .ed-oi { position: relative; }
-.ed-outline .ed-oi.l1 { color: var(--text); font-weight: 600; }
-.ed-outline .ed-oi.l2 { font-weight: 500; }
-.ed-outline .ed-oi.l3,
-.ed-outline .ed-oi.l4 { padding-left: 18px; }
-.ed-outline .ed-oi.l5,
-.ed-outline .ed-oi.l6 { padding-left: 26px; opacity: 0.86; }
+.ed-outline .ed-ot { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* 折叠箭头总是占位：叶子的 .leaf 是隐形的同宽空位，同级标题的文字才对得齐。
+   箭头按 -90° 收起，展开时 0°，只转这一下。 */
+.ed-outline .ed-oc {
+  flex: none; display: inline-flex; align-items: center; justify-content: center;
+  width: 13px; height: 13px; border-radius: 3px; color: var(--dim);
+  transform: rotate(-90deg); transition: transform var(--d1) var(--ease);
+}
+.ed-outline .ed-oc.leaf { visibility: hidden; }
+.ed-outline .ed-oc[data-folded="false"] { transform: none; }
+.ed-outline .ed-oc svg { width: 11px; height: 11px; }
+.ed-outline .ed-oc:not(.leaf):hover { background: var(--chip); color: var(--text); }
+/* 折起来的父标题：自己的标题留着，底下那一支出去了，补一个「折了几节」的数字。 */
+.ed-outline .ed-oi.folded .ed-ot { color: var(--text); font-weight: 600; }
+.ed-outline .ed-oi.folded::after {
+  content: attr(data-folded-count); flex: none; margin-left: 4px;
+  font-size: 10px; font-variant-numeric: tabular-nums; color: var(--dim);
+  background: var(--chip); border-radius: 4px; padding: 0 4px;
+}
 /* 当前节：光标（预览态是视口）落在哪一节，哪一项说话。加一道左缘竖条，不改行高。
-   这几条放在 l1–l6 之后：同级选择器靠后生效，否则一级标题的 `color: var(--text)` 会把高亮盖掉。 */
+   这几条放在缩进与折叠样式之后：同级选择器靠后生效，否则 `color: var(--text)` 会把高亮盖掉。 */
 .ed-outline .ed-oi.on { color: var(--accent); background: var(--accent-soft); font-weight: 600; opacity: 1; }
 .ed-outline .ed-oi.on::before {
   content: ""; position: absolute; left: 2px; top: 5px; bottom: 5px; width: 2px;

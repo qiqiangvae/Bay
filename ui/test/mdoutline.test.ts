@@ -24,11 +24,29 @@ describe('outlineOf', () => {
 
   it('ATX 与 setext 都认，层级与行号对得上', () => {
     expect(outlineOf(DOC)).toEqual([
-      { level: 1, text: '一级标题', line: 0 },
-      { level: 2, text: '二级', line: 2 },
-      { level: 3, text: '三级', line: 6 },
-      { level: 2, text: '二级下划线', line: 8 },
-      { level: 1, text: '一级之二', line: 15 },
+      { level: 1, text: '一级标题', line: 0, depth: 0, parent: -1 },
+      { level: 2, text: '二级', line: 2, depth: 1, parent: 0 },
+      { level: 3, text: '三级', line: 6, depth: 2, parent: 1 },
+      { level: 2, text: '二级下划线', line: 8, depth: 1, parent: 0 },
+      { level: 1, text: '一级之二', line: 15, depth: 0, parent: -1 },
+    ]);
+  });
+
+  it('跳级只折一层：`#` 直接接 `###`，子标题 depth 是 1', () => {
+    expect(outlineOf('# 一\n### 三\n##### 五')).toMatchObject([
+      { depth: 0, parent: -1 },
+      { depth: 1, parent: 0 },
+      { depth: 2, parent: 1 },
+    ]);
+  });
+
+  it('同级不上挂，跳回浅的标题上挂', () => {
+    const text = '## a\n#### b\n## c\n# d';
+    expect(outlineOf(text)).toMatchObject([
+      { level: 2, depth: 0, parent: -1 },
+      { level: 4, depth: 1, parent: 0 },
+      { level: 2, depth: 0, parent: -1 },
+      { level: 1, depth: 0, parent: -1 },
     ]);
   });
 
@@ -38,7 +56,7 @@ describe('outlineOf', () => {
 
   it('front matter 里的 `---` 不下划线带出标题', () => {
     const text = '---\ntitle: 一\n---\n\n# 真标题';
-    expect(outlineOf(text)).toEqual([{ level: 1, text: '真标题', line: 4 }]);
+    expect(outlineOf(text)).toEqual([{ level: 1, text: '真标题', line: 4, depth: 0, parent: -1 }]);
   });
 
   it('结尾那串 `#` 去掉，空标题不收', () => {

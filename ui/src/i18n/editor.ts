@@ -161,6 +161,8 @@ const en: Record<string, string | [string, string]> = {
   /* 编辑页：大纲、字数、草稿、链接 */
   '大纲': 'Outline',
   '这份文件里没有标题': 'No headings in this file',
+  '折叠这一节': 'Collapse this section',
+  '展开这一节': 'Expand this section',
   '{n} 字': ['{n} character', '{n} characters'],
   '有一份没保存的草稿': 'Unsaved draft found',
   '恢复草稿': 'Restore Draft',

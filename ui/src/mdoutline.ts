@@ -7,7 +7,12 @@ import { frontMatterRange } from './markdown';
  * 是注释不是标题，front matter 里的 `key:` 也不是，先按围栏与 front matter 剪掉。
  */
 
-export type OutlineItem = { level: number; text: string; line: number };
+/**
+ * `depth` 是折进大纲树的层，从 0 起逐层 +1，与文章自己的级数（1–6）无关：
+ * 跳级（`#` 直接接 `###`）只算折一层，所以总能缩得进窄栏。
+ * `parent` 是指向父标题在数组里的下标，顶层是 -1。
+ */
+export type OutlineItem = { level: number; text: string; line: number; depth: number; parent: number };
 
 const ATX = /^ {0,3}(#{1,6})[ \t]+(.*)$/;
 const SETEXT = /^ {0,3}(=+|-+)[ \t]*$/;
@@ -25,7 +30,7 @@ function atxOf(line: string): { level: number; text: string } | null {
 export function outlineOf(text: string): OutlineItem[] {
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
   const front = frontMatterRange(lines);
-  const items: OutlineItem[] = [];
+  const heads: { level: number; text: string; line: number }[] = [];
   let fence: string | null = null;
   for (let i = 0; i < lines.length; i++) {
     if (front && i >= front.start && i <= front.end) continue;
@@ -41,7 +46,7 @@ export function outlineOf(text: string): OutlineItem[] {
     if (fence) continue;
     const atx = atxOf(lines[i]);
     if (atx) {
-      items.push({ level: atx.level, text: atx.text, line: i });
+      heads.push({ level: atx.level, text: atx.text, line: i });
       continue;
     }
     // setext：这一行有字，下一行是 === / ---（`---` 前面空一行时是分隔线，不算标题）。
@@ -49,10 +54,19 @@ export function outlineOf(text: string): OutlineItem[] {
     const next = lines[i + 1] ?? '';
     const setext = SETEXT.exec(next);
     if (setext && !/^\s*$/.test(lines[i])) {
-      items.push({ level: setext[1][0] === '=' ? 1 : 2, text: lines[i].trim(), line: i });
+      heads.push({ level: setext[1][0] === '=' ? 1 : 2, text: lines[i].trim(), line: i });
       i += 1;
     }
   }
+  // 折叠：最近一个级数更浅的标题就是父标题；找不到（或与栈顶同级）就落到父标题那一层。
+  const items: OutlineItem[] = [];
+  const open: number[] = [];
+  heads.forEach((head) => {
+    while (open.length && heads[open[open.length - 1]].level >= head.level) open.pop();
+    const parent = open.length ? open[open.length - 1] : -1;
+    items.push({ ...head, depth: parent < 0 ? 0 : items[parent].depth + 1, parent });
+    open.push(items.length - 1);
+  });
   return items;
 }
 
