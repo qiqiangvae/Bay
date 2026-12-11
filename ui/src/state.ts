@@ -304,6 +304,10 @@ export type Store = {
   visited: VisitedDir[];
   /** 上次启动时的版本：启动时跟当前版本比，变了就自动把更新日志开出来。空串＝首次安装。 */
   lastVersion: string;
+  /** 上次检查更新的时间（毫秒）；0＝这次装好之后还没查过。启动那次静默检查按它做一天一次。 */
+  updateCheckedAt: number;
+  /** 已经下好、还没装的那一版；null＝没有。落盘是为了退出再进来不用重查重下。 */
+  updateReady: UpdateReady | null;
   /** 文件剪贴板；不持久化，退出即失效。 */
   clipboard: Clipboard | null;
   /** 系统剪贴板里现在有哪些文件（后台轮询推送）；不持久化。 */
@@ -316,6 +320,16 @@ export type Store = {
 
 /** 暂存区里的一条：路径，加上「是不是目录」——只用来挑图标，不参与任何文件操作。 */
 export type StagedRef = { path: string; dir: boolean };
+
+/** 下好待装的那一版：Release 的字段加上 dmg 落点，够重启后直接把「安装」摆出来。 */
+export type UpdateReady = {
+  version: string;
+  name: string;
+  url: string;
+  sha256: string;
+  size: number;
+  path: string;
+};
 
 /** 记忆目录：hits 是去过几次，at 是最近一次（毫秒）。 */
 export type VisitedDir = { path: string; hits: number; at: number };
@@ -429,6 +443,8 @@ export const store: Store = {
   views: new Map(),
   visited: [],
   lastVersion: '',
+  updateCheckedAt: 0,
+  updateReady: null,
   clipboard: null,
   systemClip: null,
   staged: [],
@@ -841,6 +857,8 @@ export function serializeState() {
     autoCleanTrash: store.autoCleanTrash,
     trashKeepDays: store.trashKeepDays,
     lastVersion: store.lastVersion,
+    updateCheckedAt: store.updateCheckedAt,
+    updateReady: store.updateReady,
   };
 }
 
@@ -1083,6 +1101,22 @@ function parseVisited(raw: unknown): VisitedDir[] {
   return out;
 }
 
+/** 下好待装的那一份：六个字段缺一个就当没有——半份数据装不了，别把「安装」摆出来骗人。 */
+function cleanUpdateReady(raw: unknown): UpdateReady | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const value = raw as Record<string, unknown>;
+  const text = (item: unknown) => (typeof item === 'string' ? item.trim() : '');
+  const version = text(value.version);
+  const name = text(value.name);
+  const url = text(value.url);
+  const sha256 = text(value.sha256);
+  const path = text(value.path);
+  const size = value.size;
+  if (!version || !name || !url || !sha256 || !path.startsWith('/')) return null;
+  if (typeof size !== 'number' || !Number.isFinite(size) || size < 0) return null;
+  return { version, name, url, sha256, size: Math.round(size), path };
+}
+
 export function isListColumn(value: unknown): value is ListColumn {
   return typeof value === 'string' && (LIST_COLUMNS as string[]).includes(value);
 }
@@ -1217,6 +1251,11 @@ export function restorePrefs(raw: unknown): boolean {
   // 自动清理默认关：字段缺失按关处理，老用户不会因为升级就被删文件。
   store.autoCleanTrash = data.autoCleanTrash === true;
   store.trashKeepDays = clampKeepDays(data.trashKeepDays);
+  store.updateCheckedAt =
+    typeof data.updateCheckedAt === 'number' && Number.isFinite(data.updateCheckedAt) && data.updateCheckedAt > 0
+      ? Math.round(data.updateCheckedAt)
+      : 0;
+  store.updateReady = cleanUpdateReady(data.updateReady);
   return true;
 }
 

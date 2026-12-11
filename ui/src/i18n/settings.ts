@@ -282,7 +282,8 @@ const en: Record<string, string | [string, string]> = {
   '版本': 'Version',
   '更新来自 GitHub 上的 Release，与 Homebrew 是同一个包。': 'Updates come from GitHub Releases, the same package as Homebrew.',
   '静默下载更新': 'Download Updates Silently',
-  '查到新版本先在后台下好，之后点「安装」不用再等。': 'Downloads a new version in the background so Install doesn’t have to wait.',
+  '启动时查一次（每天最多一次），查到就在后台下好，点「安装」不用再等。关掉就每次手动点「检查更新」与「下载 dmg」。':
+    'Checks once at launch (at most once a day) and downloads in the background, so Install doesn’t have to wait. Turn it off to check and download by hand.',
   '全部快捷键、区域划分与分栏规则；在面板里打开，可以一直留着。': 'Every shortcut, the region layout and the split rules; opens in a pane and can stay there.',
 
   // 设置页外壳与搜索

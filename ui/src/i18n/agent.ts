@@ -162,6 +162,8 @@ const en: Record<string, string | [string, string]> = {
   '安装失败：{err}': 'Install failed: {err}',
   '复制命令': 'Copy Command',
   'v{version} 可用': 'v{version} is available',
+  'v{version} 已下好': 'v{version} downloaded',
+  '有更新可安装': 'Update ready to install',
   '正在下载 · {got} / {total}（{percent}%）': 'Downloading · {got} / {total} ({percent}%)',
   '已下到 <code>{path}</code>，点「安装」替换「应用程序」里的 Bay 并重启；设置保留。':
     'Downloaded to <code>{path}</code>. Click Install to replace Bay in Applications and restart; settings are kept.',
