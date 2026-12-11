@@ -1852,6 +1852,12 @@ kbd { min-width: 34px; padding: 1px 6px; border-radius: 4px; background: var(--c
 .row .ren, .tile .ren { -webkit-user-select: text; user-select: text; }
 /* 拖动期间整页锁住选择：从行上按下去往外拖时，WebKit 会顺手把其它行的文字也框进去。 */
 html.drag-lock, html.drag-lock * { -webkit-user-select: none !important; user-select: none !important; }
+/* 拖拽时的指针：macOS 靠指针说清松手做什么。整页先压成普通箭头（`copy` / `alias` 两档由
+   main.ts 的 setDragCursor 按落点挂上），行、标签、按钮各自写死的 cursor 一律让位。
+   搬走与进废纸篓是普通箭头，只建引用不动文件的落点（固定 / 暂存 / 插引用 / 交给 agent）是别名箭头。 */
+html.drag-lock, html.drag-lock * { cursor: default !important; }
+html.drag-lock.cursor-copy, html.drag-lock.cursor-copy * { cursor: copy !important; }
+html.drag-lock.cursor-alias, html.drag-lock.cursor-alias * { cursor: alias !important; }
 .row, .tile { transition: opacity var(--d1) var(--ease); }
 .row.dragging, .tile.dragging { opacity: 0.45; }
 /* 可落点的强调色只在拖动期间生效：平时不给每行挂颜色过渡，免得悬停变慢。 */
