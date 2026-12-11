@@ -701,6 +701,8 @@ pub fn open_full_disk_access() -> Result<(), FsError> {
 /// 已安装的候选应用；设置里换过「其他应用」时把那个 bundle id 也带进列表。
 #[tauri::command]
 pub fn external_apps(terminal: Option<String>, editor: Option<String>) -> apps::ExternalAppList {
+    // 设置页每次打开候选表都重问一次 LaunchServices：刚装的应用要能出现在这里。
+    apps::forget_open_targets();
     let list = apps::list(terminal.as_deref(), editor.as_deref());
     log::info(
         "apps.external_list",
@@ -867,17 +869,14 @@ pub fn quit_app(app: AppHandle) {
     app.exit(0);
 }
 
-/// 原子写一份 JSON：先写 `.json.tmp` 再 rename，半途崩了也不会留下半个文件。
+/// 原子写一份 JSON：走 `fsio::write_atomic`（同目录临时文件 + rename），半途崩了也不会留下半个文件。
 fn write_json(file: &Path, value: &serde_json::Value) -> Result<(), FsError> {
     if let Some(dir) = file.parent() {
         std::fs::create_dir_all(dir).map_err(|e| FsError::from_io(&e, dir.to_str()))?;
     }
     let json = serde_json::to_vec_pretty(value)
         .map_err(|e| FsError::new(ErrorCode::Io, e.to_string(), file.to_str()))?;
-    let tmp = file.with_extension("json.tmp");
-    std::fs::write(&tmp, json).map_err(|e| FsError::from_io(&e, tmp.to_str()))?;
-    std::fs::rename(&tmp, file).map_err(|e| FsError::from_io(&e, file.to_str()))?;
-    Ok(())
+    crate::core::fsio::write_atomic(file, &json)
 }
 
 /// 读回一份 JSON：首次启动或解析失败都返回 None；解析失败的原文件备份成 `.json.bak`。
@@ -987,7 +986,7 @@ pub fn write_text(path: String, contents: String) -> Result<(), FsError> {
         ));
     }
     let bytes = contents.len();
-    let result = std::fs::write(target, contents).map_err(|e| FsError::from_io(&e, target.to_str()));
+    let result = crate::core::fsio::write_atomic(target, contents.as_bytes());
     match &result {
         Ok(()) => log::info("text.write", "已导出", &[("bytes", &bytes.to_string())]),
         Err(err) => log_err("text.write", err),

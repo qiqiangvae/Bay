@@ -65,8 +65,9 @@ pub struct TrashItem {
     pub trashed_from: Option<String>,
 }
 
-/// 废纸篓页与还原用的那份清单：系统废纸篓 + 各挂载卷根下的 `.Trashes/<uid>`。
-pub fn list(home: &str) -> Result<Vec<TrashItem>, FsError> {
+/// 废纸篓实际包含的目录：系统废纸篓 + 各挂载卷根下的 `.Trashes/<uid>`。
+/// 列表与自动清理共用这一份枚举，免得「看得到的」和「会清掉的」两套口径。
+pub fn dirs(home: &str) -> Vec<PathBuf> {
     let mut dirs = vec![PathBuf::from(format!("{home}/.Trash"))];
     let uid = unsafe { libc::getuid() };
     if let Ok(volumes) = fs::read_dir("/Volumes") {
@@ -77,6 +78,12 @@ pub fn list(home: &str) -> Result<Vec<TrashItem>, FsError> {
             }
         }
     }
+    dirs
+}
+
+/// 废纸篓页与还原用的那份清单。
+pub fn list(home: &str) -> Result<Vec<TrashItem>, FsError> {
+    let dirs = dirs(home);
     let mut items = Vec::new();
     let mut first_error = None;
     for dir in dirs {

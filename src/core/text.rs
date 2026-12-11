@@ -76,7 +76,7 @@ pub fn read(path: &Path) -> Result<TextFile, FsError> {
 }
 
 /// 写回。`expect_mtime_ms` 是读入时的 mtime：磁盘已变就拒绝，这是防静默覆盖的唯一保证。
-/// ponytail: 直接覆盖写，磁盘写满时文件会残缺；要原子性就走临时文件 + rename。
+/// 落盘走 `fsio::write_atomic`：写满或写到一半失败时，磁盘上还是原来那一份。
 pub fn save(
     path: &Path,
     text: &str,
@@ -104,7 +104,7 @@ pub fn save(
         text.to_string()
     };
     out.extend_from_slice(body.as_bytes());
-    fs::write(path, out).map_err(|e| FsError::from_io(&e, path.to_str()))?;
+    crate::core::fsio::write_atomic(path, &out)?;
     // 写完再 stat 一次：返回的必须是落盘后的真实 mtime，供前端下一次保存做比对。
     let meta = fs::metadata(path).map_err(|e| FsError::from_io(&e, path.to_str()))?;
     Ok(mtime_ms(&meta))
@@ -121,6 +121,7 @@ fn mtime_ms(meta: &fs::Metadata) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::os::unix::fs::PermissionsExt;
 
     fn write(dir: &Path, name: &str, bytes: &[u8]) -> std::path::PathBuf {
         let path = dir.join(name);
@@ -242,5 +243,25 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let err = save(&tmp.path().join("nope.txt"), "x", "lf", false, None).unwrap_err();
         assert_eq!(err.code, ErrorCode::NotFound);
+    }
+
+    /// 写到一半失败时磁盘上必须还是原来那份：整份截断重写在这里会留下空文件。
+    #[test]
+    fn failed_save_leaves_the_original_intact() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = write(tmp.path(), "f.txt", "旧正文\n".as_bytes());
+        // 目录只读：创建同目录临时文件失败。文件本身仍可读，所以能走到写盘这一步。
+        let mut perms = fs::metadata(tmp.path()).unwrap().permissions();
+        perms.set_mode(0o555);
+        fs::set_permissions(tmp.path(), perms).unwrap();
+
+        let result = save(&path, "新正文", "lf", false, None);
+
+        let mut restore = fs::metadata(tmp.path()).unwrap().permissions();
+        restore.set_mode(0o755);
+        fs::set_permissions(tmp.path(), restore).unwrap();
+
+        assert!(result.is_err(), "只读目录下应当写失败");
+        assert_eq!(fs::read_to_string(&path).unwrap(), "旧正文\n", "失败不能动原文件");
     }
 }

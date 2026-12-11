@@ -3,10 +3,12 @@ import './style.css';
 import { ACTIONS, type ActionId } from './actions';
 import { activeApp, externalApps, loadExternalApps, openTarget } from './apps';
 import { setAppIconsListener } from './appicons';
-import { askConflict, resetConfirmVisible, showResetConfirm, toast, wireToast } from './dialogs';
+import { resetConfirmVisible, showResetConfirm, toast, wireToast } from './dialogs';
 import { dropCue, dropLabel, inStageGuide, outsideWindow, resolveDrop, resolveOsDrop, type DropHit, type DropPlan } from './drag';
 import { clipCount, effectiveClip, pastePlan } from './clip';
-import { baseName, esc, expand, isWithin, joinPath, parentOf, pretty, samePath } from './format';
+import { baseName, esc, expand, isWithin, joinPath, parentOf, pathKey, pretty, samePath } from './format';
+import { enqueueConflict, forgetConflicts } from './conflicts';
+import { startAgentIdleTimer, touchAgent } from './agentqueue';
 import { wireFontPicker } from './fontpick';
 import {
   events,
@@ -707,32 +709,39 @@ function ensureListings(): void {
   }
 }
 
-const watched = new Set<string>();
+/**
+ * 已订阅的目录：`pathKey` → 当时实际发出去的那个路径。
+ *
+ * 键必须归一化（NFC + 小写）：后端按 `cmp_key` 记账，同一目录的两种写法在后端是同一个键，
+ * 第二次 `watch` 会被它当成重复订阅吞掉。这里若按原字符串比较，就会先 unwatch(a) 再 watch(b)，
+ * 两次之后后端一条订阅都不剩，那个目录从此不再自动刷新（FSEvents 是 IgnoreSelf）。
+ */
+const watched = new Map<string, string>();
 
 /**
  * 监听当前面板区各面板目录（外加 `/Volumes`）；分栏视图的祖先栏与预览栏也各是一栏内容，
  * 它们不在 `page.path` 上，得一起订阅，外部改动才不会让栏里停着旧列表。
  */
 function syncWatchers(): void {
-  const want = new Set<string>(['/Volumes']);
+  const want = new Map<string, string>([['/Volumes', '/Volumes']]);
   for (const pageId of displayedIds(w())) {
     const page = pageOf(pageId);
     if (!page || page.kind !== 'dir') continue;
-    want.add(page.path);
+    want.set(pathKey(page.path), page.path);
     const view = viewOf(pageId);
     if (page.mode === 'columns' && !view.search) {
-      for (const dir of columnDirs(page, view)) want.add(dir);
+      for (const dir of columnDirs(page, view)) want.set(pathKey(dir), dir);
     }
   }
-  for (const path of [...watched]) {
-    if (!want.has(path)) {
-      watched.delete(path);
+  for (const [key, path] of [...watched]) {
+    if (!want.has(key)) {
+      watched.delete(key);
       void ipc.unwatch(path).catch(() => {});
     }
   }
-  for (const path of want) {
-    if (!watched.has(path)) {
-      watched.add(path);
+  for (const [key, path] of want) {
+    if (!watched.has(key)) {
+      watched.set(key, path);
       void ipc.watch(path).catch(() => {});
     }
   }
@@ -3161,33 +3170,19 @@ function onOpProgress(progress: OpProgress): void {
   renderStatusBar();
 }
 
-const conflictQueue: OpConflict[] = [];
-let conflictBusy = false;
-
-async function pumpConflicts(): Promise<void> {
-  if (conflictBusy) return;
-  conflictBusy = true;
-  while (conflictQueue.length) {
-    const conflict = conflictQueue.shift();
-    if (!conflict) continue;
-    const answer = await askConflict({
-      sourceName: baseName(conflict.source),
-      destDir: parentOf(conflict.dest),
-      isDir: conflict.isDir,
-    });
-    await ipc.opResolve(conflict.opId, answer.decision, answer.applyToAll).catch(() => false);
-  }
-  conflictBusy = false;
-}
-
 function onOpConflict(conflict: OpConflict): void {
-  patchTask(opTaskId(conflict.opId), { scanning: false });
-  renderStatusBar();
-  conflictQueue.push(conflict);
-  void pumpConflicts();
+  enqueueConflict(conflict, {
+    waiting: (opId) => {
+      patchTask(opTaskId(opId), { scanning: false });
+      renderStatusBar();
+    },
+    asked: () => {},
+  });
 }
 
 function onOpDone(done: OpDone): void {
+  // 这条操作结束了：它后面还排着的冲突不用再问。
+  forgetConflicts(done.opId);
   dropTask(opTaskId(done.opId));
   // 写完了（或半截已被删掉）：那一行回到正常长相。
   if (busyPath) {
@@ -3273,35 +3268,18 @@ function enqueueAgent(command: string, turn: QueuedTurn): void {
   pumpAgentQueue(command);
 }
 
-/** 上一次跟 agent 有来往的时刻（按命令）：空闲断开按它算。 */
-const agentLastUse = new Map<string, number>();
-/** 10 分钟没有对话、且用着这条命令的 Agent 面板不在眼前，就把进程放掉——存档还在，重连能接回上文。 */
-const AGENT_IDLE_MS = 10 * 60_000;
-
-function touchAgent(command: string): void {
-  if (command) agentLastUse.set(command, Date.now());
-}
-
-/**
- * 空闲收尸按命令各算各的：面板看不见、也没人说话时才动手。面板在眼前就不算空闲——
- * 用户可能正在读，断开会把「正看着的那份对话」换成未连接。
- */
-function startAgentIdleTimer(): void {
-  window.setInterval(() => {
-    for (const command of agentCommands()) {
-      if (!agentRuntimeOf(command).connected) continue;
-      if (agentPaneShown(command)) {
-        touchAgent(command);
-        continue;
-      }
-      if (Date.now() - (agentLastUse.get(command) ?? 0) < AGENT_IDLE_MS) continue;
-      touchAgent(command);
+/** 按命令各算各的：面板看不见、也没人说话时收掉进程（规则在 `agentqueue.ts`）。 */
+function startIdleTimer(): void {
+  startAgentIdleTimer({
+    commands: () => agentCommands().filter((command) => agentRuntimeOf(command).connected),
+    shown: agentPaneShown,
+    stop: (command) => {
       void ipc.agentStop(command).catch(() => {});
       setAgentRuntime(command, { connected: false, name: '', config: [] });
       toast(t('空闲 10 分钟，已断开 agent；发消息会自动重连并恢复上文'));
       renderPanes();
-    }
-  }, 60_000);
+    },
+  });
 }
 
 /** 会话接回来了 / 只能新开：摆一条提示，发下一条消息就收。 */
@@ -8683,7 +8661,7 @@ async function boot(): Promise<void> {
   // 语言先定下来：下面所有绘制（含异步回调里的）都按它走。
   applyLocale();
   // 对话存档不在这儿拉：哪块 Agent 面板真显示出来，renderAll 才去读它那一份。
-  startAgentIdleTimer();
+  startIdleTimer();
   hooks.pinRename = (pageId) => (renaming?.pageId === pageId ? renaming.value : undefined);
   watchSidebarRename();
   hooks.editorLine = (pageId) => {

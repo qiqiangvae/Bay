@@ -172,6 +172,20 @@ fn fetch(
         return Err(FsError::new(ErrorCode::Io, message, None));
     }
 
+    // 大小先对一遍：curl 退出时最后一块可能还没落盘，只算 sha 会得到一个「对不上」的模糊错误。
+    if total > 0 {
+        let got_len = fs::metadata(&part).map(|meta| meta.len()).unwrap_or(0);
+        if got_len != total {
+            remove_quiet(&part);
+            remove_quiet(&errlog);
+            crate::core::log::error("update.download", "下载字节数与预期不符", &[]);
+            return Err(FsError::new(
+                ErrorCode::Io,
+                t("安装不完整：期望 {total} 字节，拿到 {got}", &[("total", &total.to_string()), ("got", &got_len.to_string())]),
+                None,
+            ));
+        }
+    }
     let got = sha256_of(&part)?;
     if !got.eq_ignore_ascii_case(sha256) {
         remove_quiet(&part);
@@ -248,22 +262,7 @@ fn install(dmg: &str) -> Result<(), FsError> {
     }
 
     let source = mount.join("Bay.app");
-    // 先落到同目录的临时名再换位：ditto 中途失败不会留下半个 Bay.app 把旧包顶掉。
-    let staging = target.with_file_name(".Bay.app.new");
-    let result = (|| -> Result<(), FsError> {
-        if !source.exists() {
-            return Err(FsError::new(ErrorCode::NotFound, t("安装包里没有 Bay.app", &[]), Some(dmg)));
-        }
-        let _ = fs::remove_dir_all(&staging);
-        run_ok(Command::new("/usr/bin/ditto").arg(&source).arg(&staging), &t("复制 Bay.app", &[]))?;
-        // 旧包的文件系统条目可以删：正在跑的进程已经把用到的文件读进内存。
-        fs::remove_dir_all(&target).map_err(|err| FsError::from_io(&err, target.to_str()))?;
-        fs::rename(&staging, &target).map_err(|err| {
-            let _ = fs::remove_dir_all(&staging);
-            FsError::from_io(&err, target.to_str())
-        })?;
-        Ok(())
-    })();
+    let result = swap_bundle(&source, &target);
 
     let _ = Command::new("/usr/bin/hdiutil")
         .args(["detach", "-quiet"])
@@ -274,6 +273,47 @@ fn install(dmg: &str) -> Result<(), FsError> {
 
     relaunch(&target).map_err(|err| FsError::from_io(&err, target.to_str()))?;
     crate::core::log::info("update.install", "已交给新版进程", &[]);
+    Ok(())
+}
+
+/// 把新的 `source` 换到 `target`。顺序是「旧的先改名 → 新的就位 → 删旧的」：
+///
+/// 旧包任何时候都不会先被删掉。新版复制失败、rename 失败时旧包都还叫 `.Bay.app.old`，
+/// 这里再挪回来——最坏的结果是「这次没更成」，而不是「应用程序里没有 Bay」。
+fn swap_bundle(source: &Path, target: &Path) -> Result<(), FsError> {
+    if !source.exists() {
+        return Err(FsError::new(
+            ErrorCode::NotFound,
+            t("安装包里没有 Bay.app", &[]),
+            source.to_str(),
+        ));
+    }
+    let staging = target.with_file_name(".Bay.app.new");
+    let retired = target.with_file_name(".Bay.app.old");
+    let _ = fs::remove_dir_all(&staging);
+    let _ = fs::remove_dir_all(&retired);
+    run_ok(Command::new("/usr/bin/ditto").arg(source).arg(&staging), &t("复制 Bay.app", &[]))?;
+
+    let moved_old = if target.exists() {
+        fs::rename(target, &retired).map_err(|err| {
+            let _ = fs::remove_dir_all(&staging);
+            FsError::from_io(&err, target.to_str())
+        })?;
+        true
+    } else {
+        false
+    };
+    if let Err(err) = fs::rename(&staging, target) {
+        if moved_old {
+            let _ = fs::rename(&retired, target);
+        }
+        let _ = fs::remove_dir_all(&staging);
+        return Err(FsError::from_io(&err, target.to_str()));
+    }
+    // 新的已经就位；旧包这时才删，删不掉（比如还占着）也不影响新包运行。
+    if moved_old {
+        let _ = fs::remove_dir_all(&retired);
+    }
     Ok(())
 }
 
@@ -419,6 +459,39 @@ mod tests {
         assert!(!valid_download_url(
             "https://github.com/qiqiangvae/Bay/releases/download/v1/../../evil.dmg"
         ));
+    }
+
+    /// 新版没送到时旧包必须还在：这里用「source 不存在」制造 ditto 失败，
+    /// 旧包一个字节都不该被动过。
+    #[test]
+    fn failed_swap_leaves_the_installed_bundle_alone() {
+        let tmp = tempfile::tempdir().unwrap();
+        let target = tmp.path().join("Bay.app");
+        fs::create_dir(&target).unwrap();
+        fs::write(target.join("version"), b"old").unwrap();
+
+        let err = swap_bundle(&tmp.path().join("missing/Bay.app"), &target).unwrap_err();
+        assert_eq!(err.code, ErrorCode::NotFound);
+        assert_eq!(fs::read(target.join("version")).unwrap(), b"old");
+        assert!(!tmp.path().join(".Bay.app.new").exists());
+        assert!(!tmp.path().join(".Bay.app.old").exists());
+    }
+
+    #[test]
+    fn swap_replaces_the_bundle_and_cleans_up() {
+        let tmp = tempfile::tempdir().unwrap();
+        let target = tmp.path().join("Bay.app");
+        fs::create_dir(&target).unwrap();
+        fs::write(target.join("version"), b"old").unwrap();
+        let source = tmp.path().join("dmg/Bay.app");
+        fs::create_dir_all(&source).unwrap();
+        fs::write(source.join("version"), b"new").unwrap();
+
+        swap_bundle(&source, &target).unwrap();
+
+        assert_eq!(fs::read(target.join("version")).unwrap(), b"new");
+        assert!(!tmp.path().join(".Bay.app.new").exists());
+        assert!(!tmp.path().join(".Bay.app.old").exists());
     }
 
     #[test]

@@ -198,6 +198,9 @@ pub struct AgentState {
     procs: Mutex<HashMap<String, Arc<Mutex<Proc>>>>,
     /// 从用户 shell 里探测到的 PATH：全局一份，所有命令共用。
     path: Mutex<Option<String>>,
+    /// 上次探到的「这条命令解析到哪个二进制」：打开一次设置就重新 fork 两个 shell 太浪费，
+    /// 跟着 PATH 一起失效（`refresh` 时两份一起丢）。
+    probes: Mutex<HashMap<String, ProbeResult>>,
     /// 会话索引：面板 → 会话 id / cwd。对话内容按面板单独成文件，见 `history` 模块。
     history: Mutex<History>,
     history_dir: PathBuf,
@@ -209,6 +212,7 @@ impl Default for AgentState {
         Self {
             procs: Mutex::new(HashMap::new()),
             path: Mutex::new(None),
+            probes: Mutex::new(HashMap::new()),
             history: Mutex::new(history::load(&dir)),
             history_dir: dir,
         }
@@ -339,9 +343,23 @@ pub async fn agent_probe(
     commands: Vec<String>,
     refresh: Option<bool>,
 ) -> Result<Vec<ProbeResult>, String> {
-    let path = resolve_path(&state, refresh.unwrap_or(false)).await;
-    tauri::async_runtime::spawn_blocking(move || {
-        let results = probe_commands(&path, &commands);
+    let refresh = refresh.unwrap_or(false);
+    let path = resolve_path(&state, refresh).await;
+    let cached = if refresh {
+        state.probes.lock().unwrap().clear();
+        HashMap::new()
+    } else {
+        state.probes.lock().unwrap().clone()
+    };
+    let results = tauri::async_runtime::spawn_blocking(move || probe_cached(&path, &commands, &cached))
+    .await
+    .map_err(|error| error.to_string())?;
+    state
+        .probes
+        .lock()
+        .unwrap()
+        .extend(results.iter().map(|result| (result.command.clone(), result.clone())));
+    {
         let found = results.iter().filter(|result| !result.resolved.is_empty()).count();
         crate::core::log::info(
             "agent.probe",
@@ -351,10 +369,8 @@ pub async fn agent_probe(
                 ("found", &found.to_string()),
             ],
         );
-        results
-    })
-    .await
-    .map_err(|error| error.to_string())
+    }
+    Ok(results)
 }
 
 /// MCP 工具调用的落点：这条命令的进程现在跑的是哪一轮、要翻的是哪个文件。
@@ -1178,6 +1194,31 @@ fn is_env_assignment(word: &str) -> bool {
 
 /// 一次 shell 把几条命令的首 token 全查完。bin 走 `$@` 传参，不拼进脚本——
 /// 启动命令是用户写的字符串，别让它在探测这一步被二次解释。
+/// 先用缓存，只把没缓存的那些交给一次 shell。结果按命令原名记，缓存里没有的才重探。
+fn probe_cached(
+    path: &str,
+    commands: &[String],
+    cached: &HashMap<String, ProbeResult>,
+) -> Vec<ProbeResult> {
+    let missing: Vec<String> = commands
+        .iter()
+        .filter(|command| !cached.contains_key(*command))
+        .cloned()
+        .collect();
+    let mut fresh: HashMap<String, ProbeResult> = if missing.is_empty() {
+        HashMap::new()
+    } else {
+        probe_commands(path, &missing)
+            .into_iter()
+            .map(|result| (result.command.clone(), result))
+            .collect()
+    };
+    commands
+        .iter()
+        .filter_map(|command| cached.get(command).cloned().or_else(|| fresh.remove(command)))
+        .collect()
+}
+
 fn probe_commands(path: &str, commands: &[String]) -> Vec<ProbeResult> {
     let bins: Vec<&str> = commands
         .iter()
@@ -2106,6 +2147,7 @@ mod tests {
         AgentState {
             procs: Mutex::new(HashMap::new()),
             path: Mutex::new(None),
+            probes: Mutex::new(HashMap::new()),
             history: Mutex::new(history::load(dir)),
             history_dir: dir.to_path_buf(),
         }
@@ -2228,6 +2270,20 @@ mod tests {
         assert_eq!(results[1].resolved, "");
         // 不涉及 npx 的命令不查 node 版本。
         assert!(results.iter().all(|result| result.node.is_empty()));
+    }
+
+    #[test]
+    fn probe_cache_only_reprobes_what_is_missing() {
+        let first = probe_cached("/usr/bin:/bin", &["sh -c true".to_string()], &HashMap::new());
+        assert_eq!(first.len(), 1);
+        assert!(first[0].resolved.ends_with("/sh"));
+        let cached: HashMap<String, ProbeResult> = first
+            .into_iter()
+            .map(|result| (result.command.clone(), result))
+            .collect();
+        // 缓存里有的不再起 shell：这里故意给一条 PATH 为空的调用，结果必须还是上次那份。
+        let again = probe_cached("", &["sh -c true".to_string()], &cached);
+        assert_eq!(again[0].resolved, cached["sh -c true"].resolved);
     }
 
     #[test]

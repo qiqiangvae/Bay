@@ -864,6 +864,18 @@ let saveTimer: number | undefined;
 let saveFrozen = false;
 /** 上一次写回的内容：没变的那份不重写，「浏览目录」不该碰偏好那份文件。 */
 const lastSaved = { prefs: '', layout: '', visited: '' };
+/**
+ * 每一份文件各自串行写：后一份要等前一份落盘。
+ *
+ * 后端是「整份 JSON 覆盖写」，两条写同时在路上时到达顺序不定，先发的可能后到，
+ * 于是刚存的布局被更早的那一份盖掉（重启后少一次拖动）。所以每份文件一条链，
+ * 写失败也不打断后面那条链。
+ */
+const writing: Record<keyof typeof lastSaved, Promise<void>> = {
+  prefs: Promise.resolve(),
+  layout: Promise.resolve(),
+  visited: Promise.resolve(),
+};
 
 export function freezeSaves(): void {
   saveFrozen = true;
@@ -877,7 +889,13 @@ function persist(slot: keyof typeof lastSaved, value: unknown, send: (value: unk
   const json = JSON.stringify(value);
   if (json === lastSaved[slot]) return;
   lastSaved[slot] = json;
-  void send(value).catch((err) => console.error('保存状态失败', err));
+  // 失败只记日志，并让链继续：一次写盘失败不该把后面的保存全堵死。
+  writing[slot] = writing[slot]
+    .then(() => send(value))
+    .catch((err) => {
+      console.error('保存状态失败', err);
+    })
+    .then(() => undefined);
 }
 
 function flushSaves(): void {

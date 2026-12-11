@@ -876,3 +876,53 @@ describe('工具栏偏好', () => {
     state.store.toolbar = {};
   });
 });
+
+describe('写回顺序', () => {
+  /**
+   * 每份文件一条链：后发的必须等前一条落盘。后端是整份覆盖写，
+   * 两条同时在路上时到达顺序不定，先发的后到就会把新改动盖掉。
+   */
+  it('同一份文件的后一次写要等前一次落盘', async () => {
+    vi.useFakeTimers();
+    // `scheduleSave` 走的是 `window.setTimeout`，测试里那个 window 是桩：一起换成假计时器。
+    const stubWindow = globalThis.window as unknown as Record<string, unknown>;
+    stubWindow.setTimeout = setTimeout;
+    stubWindow.clearTimeout = clearTimeout;
+    const order: string[] = [];
+    let releaseFirst: () => void = () => {};
+    const firstLanded = new Promise<void>((resolve) => {
+      releaseFirst = resolve;
+    });
+    const sent: unknown[] = [];
+    const spy = vi.spyOn(ipc, 'saveWorkspaces').mockImplementation(async (value: unknown) => {
+      sent.push(value);
+      if (sent.length === 1) {
+        order.push('first-start');
+        await firstLanded;
+        order.push('first-done');
+        return;
+      }
+      order.push('second-start');
+    });
+
+    state.store.workspaces[0].name = '第一次';
+    state.scheduleSave();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(order).toEqual(['first-start']);
+
+    // 第一份还在路上，第二份必须先等着。
+    state.store.workspaces[0].name = '第二次';
+    state.scheduleSave();
+    await vi.advanceTimersByTimeAsync(500);
+    expect(order).toEqual(['first-start']);
+
+    releaseFirst();
+    await vi.advanceTimersByTimeAsync(0);
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(order).toEqual(['first-start', 'first-done', 'second-start']);
+
+    spy.mockRestore();
+    vi.useRealTimers();
+  });
+});

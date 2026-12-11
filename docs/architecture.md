@@ -183,7 +183,7 @@ Bay 把两者合起来：侧边栏里的每个条目都是一个**页面**，页
 - **会话页**（`kind=sessions`）：`⌘⇧A`、侧栏底部「会话」按钮或 Agent 面板菜单打开；和设置页同一条路——每个工作区至多一个、打开时独占一块面板区、之后可被拖入别的面板区组合、`⌘D`/`⌘⇧D` 拒绝复制。按工作区分组，一行就是一块 Agent 面板：状态点与状态词（回复中 / 连接中 / 空闲 / 休眠）、标题（第一条用户消息的前 16 字，没写过就是「新会话」）、位置（面板区 N · 第几块，色点取那块面板区的组色），焦点那块标「当前」。**点一行**＝切到它所在的工作区与面板区、焦点直接落在那块 Agent 面板上；**行尾垃圾桶**＝就地二次确认后关掉那块面板，对话存档一起删、不能撤销，正在跑的那一轮先停掉。每行状态左边一列是 agent 名：读**这块面板绑定的启动命令**（`Page.agent`，没绑定就用设置里那条默认值），也就是接下来会跑这条会话的那个；换过 agent 之后旧会话在那边接不回来、重建成新会话，这一列跟着变。存档索引里另有一份 `agent`（这条会话当初是谁建的），只用于判断重启后能不能 `session/load`，不上列表。行状态（回复中 / 连接中 / 空闲 / 休眠）也按这一行那条命令取：同一命令的面板共享一个进程，不同命令各报各的；「需要登录」落在缺登录的那一行上，不再整窗挂一枚。页头给会话条数，「新会话」新开一块 Agent 面板并跟过去。它不新增任何会话数据：列表每一行都是 `pages` 里的一个 `agent` 页，状态与标题从运行期读。这一页露出来时会把所有 Agent 面板的对话存档都读一次（平时只读眼前那几块的）。
 - **编辑页**（`kind=editor`）：行右键「用 Bay 编辑」或 `⌘↵` 打开，只认单选且属于文本类（扩展名白名单，真正的编码判定在 Rust 侧）。当前面板区里已经有一块编辑页就换它里面的文件，没有才在右侧分一块——一个面板区最多一块，否则开几个文件就铺满一屏。它没有历史与选中，不参与任何文件操作；只有 Markdown 有三态（编辑 / 预览 / 实时），打开时落在哪一态由设置页「编辑器」的默认值决定，面板里切换只影响那块面板。正文显式存盘：面板头的「保存」或 `⌘S`（焦点面板是编辑页时）写一次，换形态 / 切标签 / 关面板再各兜底补一次。写盘冲突停在面板顶部那条提示上，不弹窗、不替你选一边。
 - **便签页**（`kind=scratch`）：全应用一张临时文本纸，`⌥⌘N` 打开（窗口工具栏右端、Agent 左边也有一枚常驻按钮）——别的作区开着就切过去，否则在当前面板区开一块（焦点是目录页就右侧分一条）。它没有路径与历史，不参与文件操作、搜索与拖放，不可固定、`⌘D`/`⌘⇧D` 拒绝复制，复制工作区时不带走。正文与类型（Markdown / JSON / YAML / TOML / 配置 / 纯文本）复用编辑页那一套（CodeMirror、三态、格式化、大纲、查找、字号），只是不落盘：输入后 800ms 防抖存进 `scratch.json`，关标签、重启都在。存为文件走工具栏上那枚「存为文件」键（⋯ 菜单同一条，没有快捷键）——弹一张小卡，文件名取第一行、位置取同组最近目录，路径可手改、也可点「选择…」走系统目录面板（`pick_directory`）挑；两样都确认才走 `write_text`（同名不覆盖），写成功后纸清空、类型与形态留着。工具箱里另有一枚入口，原入口不动。
-- **Hosts 页**（`kind=hosts`）：系统 `/etc/hosts` 的分组工具，入口是底栏窗口控件里的工具箱。全应用一张，没有路径、历史、选中与文件操作，不可固定；已有就聚焦，没有就在当前面板区开一块。左栏分组（新建 / 重命名 / 复制 / 删除 / 拖动排序，每组一个启停开关），右栏当前分组的列表 / 源码两态编辑器；列表逐行启停只注释 / 取消注释，不删正文，进入列表模式时自动去掉组内空行（源码态保留）。保存按分组走：拨分组开关即保存该组，文本改完按 `⌘S` 或分组头的保存键保存当前组；系统里仍只维护一段 Bay 管理块，保存时用全部启用分组重拼，块外原样保留，其他分组内容不变。首次保存把块放在文件最前，一次 `osascript … with administrator privileges` 授权，可选 `dscacheutil -flushcache` + `killall -HUP mDNSResponder`，保存前把原文件备份到 `data/hosts/backups/`。分组与上一次保存的块存 `hosts/hosts.json`；组头小点标该组的未保存改动，页面状态（待应用 / 已生效 / 未接管）由当前块与启用分组比对，外部改过块时标「系统文件已变化」。另有「系统内容」与「最终预览」两个只读视图。窄面板把左栏收成编辑器头上的分组下拉。
+- **Hosts 页**（`kind=hosts`）：系统 `/etc/hosts` 的分组工具，入口是底栏窗口控件里的工具箱。全应用一张，没有路径、历史、选中与文件操作，不可固定；已有就聚焦，没有就在当前面板区开一块。左栏分组（新建 / 重命名 / 复制 / 删除 / 拖动排序，每组一个启停开关），右栏当前分组的列表 / 源码两态编辑器；列表逐行启停只注释 / 取消注释，不删正文，进入列表模式时自动去掉组内空行（源码态保留）。保存按分组走：拨分组开关即保存该组，文本改完按 `⌘S` 或分组头的保存键保存当前组；系统里仍只维护一段 Bay 管理块，保存时用全部启用分组重拼，块外原样保留，其他分组内容不变。首次保存把块放在文件最前，一次 `osascript with administrator privileges` 授权（shell 片段走 `argv` 传参，AppleScript 侧只写 `do shell script (item 1 of argv)`，路径里的空格与引号不再需要手工转义），可选 `dscacheutil -flushcache` + `killall -HUP mDNSResponder`，保存前把原文件备份到 `data/hosts/backups/`。分组与上一次保存的块存 `hosts/hosts.json`；组头小点标该组的未保存改动，页面状态（待应用 / 已生效 / 未接管）由当前块与启用分组比对，外部改过块时标「系统文件已变化」。另有「系统内容」与「最终预览」两个只读视图。窄面板把左栏收成编辑器头上的分组下拉。
 - **欢迎页**（`kind=welcome`）：没有路径、历史与文件操作，是「新建面板区拿不到目录」时的落地页。一块面板里从上到下是 Bay 标记、标题、一个大的路径输入框（`~` 可展开，`↵` 提交，错误只写输入框下面那一行、不重建面板）、八条高频快捷键（「全部 ›」打开帮助面板）与三条小贴士。路径合法且是目录时 `replacePage` 把这块面板换成该目录的目录页（布局原位不动）；输入框常驻焦点，所以额外放行 `⌘T` / `⌘W`（不放行的话页面上的说明就是摆设）。它只是页面内容（能粘贴一整条路径），不是窗口入口——找任何文件 / 路径 / 设置 / 命令一律走 `⇧⇧` 那个浮层。它不与别的面板共存（见 §9.7「欢迎页独居」），可关标签、可复制工作区，读回是一个空壳页。
 - **文档页**（`kind=doc`）：帮助与更新日志是同一页的两篇，`Page.doc` 记这一页停在哪一篇；索引顶上一条分段控件在两篇之间换（`switchDoc` 只重画这一块，面板与滚动位置留住），面板头的图标、标题与版本读数跟着换，标签名与工具栏身份按页认「帮助」不跟着变。它和设置页同一条路——至多一块、打开时独占一块面板区、之后可被拖入别的面板区组合、`⌘D`/`⌘⇧D` 拒绝复制；入口是面板菜单与 `⇧⇧` 命令里的「帮助与快捷键」「更新日志」，设置页「数据与关于」那行、欢迎页「全部 ›」与 macOS 菜单栏（`帮助 › 帮助与快捷键`、`Bay › 更新日志`）也开它。正文走 `md.ts` 的静态渲染（卡片与结果面板用的是同一份），面板骨架复用设置页的头 / 索引 / 正文三段，只有排版另给一档（`.doc`：h2 15px，卡片档压到 12.5px）。索引窄于 520px 时整块收掉。帮助的正文是构建期 `?raw` 引进来的 `ui/src/docs/help.md`——离线可用、跟着版本走，快捷键也只剩这一份；更新日志一次查最近 5 版（`/releases?per_page=5`，与只查最新同为 1 次请求），按版本倒序一版一段：版本排成 h2（与帮助的章节同级），日期与「最新」标记跟在标题后，正文就是那一版的 Release `body`，开头那句 `## Bay x.y.z` 与标题重复所以砍掉，正文里的「新增 / 修复 / 安装」本来就是 h3，标题 id 加版本前缀免得几版的同名标题撞锚点；更早的版本交给 GitHub Releases，不在本地留副本。索引对帮助按 h2 生成、对更新日志按版本生成。从菜单栏点进来时若手头还没有说明就先查一次，查到就重画那一块；查不到时给「检查更新」与浏览器两个出口。**更新后第一次启动会自动把这页开出来**：`state.json` 记上次启动的版本，与当前版本不同就是更新过（应用内安装 / brew 升级 / 手动换 dmg 一并算），首次安装没有记录、只记下版本不打开；打开方式与 `Bay › 更新日志` 完全相同——新面板区 + 焦点切过去，正文照上面那条先查一次。
 - 「单栏」在面板菜单里（目录面板与设置面板都有），只收敛当前面板区，窗口工具栏不放这一项。
@@ -222,12 +222,12 @@ Bay 把两者合起来：侧边栏里的每个条目都是一个**页面**，页
 | 设置项归属 | 全部全局一份，存在 `state.json` 顶层；工作区只保留自己的名称与配色 | 没有任何需求指向「按工作区配置」；少一层存储与界面标注。 |
 | 文件图标主题 | 三套来源（`bay` / `material` / `catppuccin`）共用一个解析器：先文件名、再最长扩展名后缀、最后默认图标；图标 SVG 在构建时按清单子集化内联，Catppuccin 只嵌一套 unflavored 图标、颜色走 `var(--vscode-ctp-*)`，风味由 `html[data-ctp]` 上的色值切换 | 两套主题都是 MIT、数据形态一样；子集化把 1256 / 656 个图标压到约 150 个。Catppuccin 四风味若各嵌一套要 4 倍体积，而它上游把颜色抽成了 CSS 变量，直接复用就让四风味共享一套 SVG（`ui/src/ctp.css` 由脚本生成）。代价是切换图标来源要重绘面板（行里存的是 SVG 本身）。 |
 | 状态归属 | 前端状态，Rust 不感知 | 切工作区、切面板区、分栏、切标签都是内存操作，没有系统调用。 |
-| 持久化 | `~/Library/Application Support/Bay/data/prefs/` 下三份 JSON：`state.json`（偏好）、`workspaces.json`（布局）、`visited.json`（记忆目录），各自原子写（临时文件 + rename） | 三者生命周期不同：设置是用户显式改的，布局是操作留下的，记忆自动累积、可以整份丢掉。合在一份里，浏览目录会让偏好那份反复重写，重置设置也会顺手清掉工作区与浏览痕迹。读回时逐字段校验，坏一处只降级那一处；旧格式（只有一棵 `layout`）包成单面板区读入，旧档里带 `workspaces` / `visited` 时自动迁到各自文件。 |
+| 持久化 | `~/Library/Application Support/Bay/data/prefs/` 下三份 JSON：`state.json`（偏好）、`workspaces.json`（布局）、`visited.json`（记忆目录），每份一条写入链、整份原子写（同目录临时文件 → `fsync` → `rename` → 目录 `fsync`；`core/fsio.rs` 一个入口，编辑页正文与导出文本也走它） | 三者生命周期不同：设置是用户显式改的，布局是操作留下的，记忆自动累积、可以整份丢掉。合在一份里，浏览目录会让偏好那份反复重写，重置设置也会顺手清掉工作区与浏览痕迹。读回时逐字段校验，坏一处只降级那一处；旧格式（只有一棵 `layout`）包成单面板区读入，旧档里带 `workspaces` / `visited` 时自动迁到各自文件。 |
 | 目录读取 | `std::fs::read_dir` + `symlink_metadata`，每 256 条一批推送 | 单目录不需并行扫描；分批让大目录第一批尽快上屏。 |
 | 排序/过滤 | 前端 | 排序要全量条目，前端已有；Rust 不维护视图状态。 |
 | 监听 | `fsevents` crate（FSEvents 原生绑定），200ms 去抖 + `IgnoreSelf` | 省 CPU，能拿到精确的受影响目录；本进程自己的操作由 `op:done` 触发刷新，不重复刷。只监听当前面板区的面板目录，切面板区时差量 watch/unwatch。 |
 | 文件操作 | 独立线程执行 + 手写分块复制，同卷 `clonefile` 零拷贝，操作全局串行 | `std::fs::copy` 无进度回调；`clonefile` 同卷瞬间完成且保留 xattr/时间戳。串行是为了不让两个操作同时写同一个目标目录（冲突弹窗期间后续操作在队列里等着）。 |
-| 压缩与解压 | 右键两项，走现有 op 管线（进度 / 取消 / 撤销 / 串行；压缩按「已写入字节 + 不定式条」、解压按成员百分比，正在写的那一条在列表里带「压缩中 / 解压中」标识）；创建单选 `ditto`（Finder 同源，保留 xattr 与资源叉）、多选 `bsdtar --format zip`（ditto 不接受多个源）；解压 `bsdtar`（zip / tar / gz / bz2 / xz 一个入口，先 `-tf` 列成员校验越界，唯一顶层目录用 `--strip-components` 剥掉）；落点固定为「面板目录 / 包旁新建同名目录」，重名自动 `名字 2`，不覆盖、不弹冲突 | 压缩 / 解压只是「读一批条目、写一个条目」，复用已有 op 线程、进度、取消与撤销栈，不另开一套进程体系；不引第三方压缩库——macOS 永远有这两个工具，越界路径、编码、元数据都不必自己写；不覆盖加独立目录，让撤销永远是「移废纸篓」这一种反向指令 |
+| 压缩与解压 | 右键两项，走现有 op 管线（进度 / 取消 / 撤销 / 串行；压缩按「已写入字节 + 不定式条」、解压按成员百分比，正在写的那一条在列表里带「压缩中 / 解压中」标识）；创建时源树里有符号链接或选了多项都走 `bsdtar --format zip`，其余单选走 `ditto`（Finder 同源，保留 xattr 与资源叉；ditto 不接受多个源，且会把链接解引用成真实文件）；解压 `bsdtar`（zip / tar / gz / bz2 / xz 一个入口，先 `-tf` 列成员校验越界，唯一顶层目录用 `--strip-components` 剥掉）；落点固定为「面板目录 / 包旁新建同名目录」，重名自动 `名字 2`，不覆盖、不弹冲突 | 压缩 / 解压只是「读一批条目、写一个条目」，复用已有 op 线程、进度、取消与撤销栈，不另开一套进程体系；不引第三方压缩库——macOS 永远有这两个工具，越界路径、编码、元数据都不必自己写；不覆盖加独立目录，让撤销永远是「移废纸篓」这一种反向指令 |
 | 剪贴板互通 | 写系统剪贴板用 NSURL 文件 URL，读回用 `readObjectsForClasses:options:` 再按 `isFileURL` 过滤；用 `changeCount` 认所有权，500ms 轮询发现外部变化，`⌘V` 当场再读一次 | 写文件 URL 是 Finder 与其它应用都能直接接的最低口径；不做 file promise（要自己接系统粘贴协议，成本远高于收益），因此剪切出去是复制。轮询换不来通知，但粘贴那一刻重读把「最后一刻」补上 |
 | 删除 | `NSFileManager.trashItemAtURL` | 系统负责跨卷废纸篓、同名处理、`.DS_Store`。 |
 | 打开/定位 | `NSWorkspace.openURL` / `selectFile:inFileViewerRootedAtPath:` | 不经 shell，交给系统默认应用。 |
@@ -259,7 +259,7 @@ Bay 把两者合起来：侧边栏里的每个条目都是一个**页面**，页
 │        state.rs（操作表/串行锁/监听/列取表）· agent.rs（ACP 子进程与会话）       │
 │  core/ browse.rs（列目录 / 递归搜索）· ops.rs（复制/移动/重命名/新建/废纸篓）    │
 │        archive.rs（压缩 / 解压：ditto + bsdtar）· measure.rs（目录大小）          │
-│        watch.rs（FSEvents）· pathutil.rs · error.rs                              │
+│        watch.rs（FSEvents）· pathutil.rs · error.rs · fsio.rs（原子写）          │
 │  platform/ trash · reveal · volumes · preview · dragout · clipboard · appicon · fonts · apps（objc2）│
 └────────────────────────────────────┬───────────────────────────────────────────┘
      macOS：文件系统 / FSEvents / LaunchServices / TCC / 外部 ACP Agent 子进程
@@ -325,10 +325,12 @@ Bay/
 │       ├── apps.ts              # 外部应用：候选缓存与回退（单测目标）
 │       ├── drag.ts              # 拖放落点解析（单测目标）
 │       ├── clip.ts              # 有效剪贴板：内部 / 系统三态与粘贴计划（单测目标）
+│       ├── conflicts.ts         # 冲突弹窗的排队：一次只问一条（单测目标）
 │       ├── undo.ts              # 撤销栈：反推反向指令（单测目标）
 │       ├── inspector.ts         # 简介抽屉：渲染、目录大小的排队与缓存
 │       ├── size.ts              # 简介的合计与缓存键：纯函数（单测目标）
 │       ├── agent.ts             # Agent 页：会话、卡片、草稿与引用、流式更新落卡片
+│       ├── agentqueue.ts        # Agent 空闲判定与断开（单测目标）
 │       ├── agentpresets.ts      # 内置 Agent 预设（命令 → 显示名）
 │       ├── translate.ts         # 翻译：语言、批量、prompt 与 <src>/<dst> 段对解析（单测目标）
 │       ├── result.ts            # 结果页：文档、视图档位、逐段选中
@@ -524,7 +526,7 @@ type EditorDoc = {
 | `agent/agent-conversations.json` + `agent/agent-conversations/` | Agent 会话索引与每块面板的对话内容 | Agent 运行时 |
 | `drafts/` | 编辑页崩溃草稿（按目标路径哈希成槽） | 编辑页输入防抖写 |
 
-根目录只留 `logs/`（诊断日志）与 `mcp.sock`（MCP 通信），两者是运行时产物，不算用户数据。旧版本平铺在根目录的这批文件由启动时的 `migrate_legacy` 搬到对应子目录，目标已存在就跳过，不覆盖新位置。
+根目录只留 `logs/`（诊断日志）与 `mcp.sock`（MCP 通信），两者是运行时产物，不算用户数据。MCP 只靠这个目录的 0700 做信任边界，所以目录首建时就按 0700 建（`DirBuilder` 的 mode 在 `mkdir` 那一刻生效，不存在先 0755 再 chmod 的窗口），已存在时再 chmod 一次；收不起来就不监听。旧版本平铺在根目录的这批文件由启动时的 `migrate_legacy` 搬到对应子目录，目标已存在就跳过，不覆盖新位置。
 
 分开的理由是各处生命周期不同：设置是用户显式改的，布局是操作留下的，记忆自动累积、可以整份丢掉，便签是一段可能几十 KB 的正文（每次输入都会重写，不该挤进布局那份），Hosts 分组与系统文件备份又是另一套（分组常改、备份按次留、绝不跟布局混），Shell 历史是整文件快照与按次索引（保存 / 恢复才写、每个文件按份数清理），Agent 存档按面板分文件、草稿按目标路径分槽，都只在自己那一块重写。合在一份里，浏览目录会让偏好那份文件跟着反复重写，重置设置也会顺手清掉工作区与浏览痕迹。
 
@@ -723,7 +725,7 @@ type EditorDoc = {
 | `hosts_read` | `{}` | `{ version, groups, appliedBlock } \| null` | Hosts：读数据目录 `hosts/hosts.json`；没有 / 读坏 / 版本不认识返回 null，前端装一份默认分组。读到的分组会清洗 id、名称与总大小 |
 | `hosts_write` | `{ store }` | `{}` | Hosts：整份原子写 `hosts/hosts.json`；清洗后总大小超过 1 MiB 回 `tooLarge`。只写分组定义，不碰 `/etc/hosts` |
 | `hosts_status` | `{}` | `{ block, outside, mtimeMs, hasBlock }` | Hosts：只读 `/etc/hosts`，拆出管理块内部与块外内容、mtime；首尾标记不完整或出现多个 Bay 管理块时回错误，不猜着覆盖 |
-| `hosts_apply` | `{ groups, flushDns }` | `{ block, mtimeMs }` | Hosts：只收启用分组的 `{ name, content }`。Rust 自己读当前文件、拆块、拼块、备份到 `hosts/backups/`、写临时文件，再一次 `osascript … with administrator privileges` 装成 root:wheel 0644；命令里只拼临时路径，不拼用户正文。块外原样保留；`flushDns` 时同一次授权里刷 DNS。用户取消授权回 `cancelled` |
+| `hosts_apply` | `{ groups, flushDns }` | `{ block, mtimeMs }` | Hosts：只收启用分组的 `{ name, content }`。Rust 自己读当前文件、拆块、拼块、备份到 `hosts/backups/`、写临时文件，再一次 `osascript with administrator privileges` 装成 root:wheel 0644；shell 片段经 `osascript` 的 `argv` 传入（不在 AppleScript 字符串里手工嵌套引号），命令里只拼临时路径，不拼用户正文。块外原样保留；`flushDns` 时同一次授权里刷 DNS。用户取消授权回 `cancelled` |
 | `shell_scan` | `{}` | `ShellScan` | Shell：读三个 shell 的启动文件全文，返回文件、mtime、哈希与读取错误。只读，不执行任何配置 |
 | `shell_apply` | `{ shell, file, expectedHash, text }` | `{ scan, history, probeMs }` | Shell：保存一份文件的整份文本。Rust 先比对 `expectedHash`，拍历史快照，写临时文件做语法检查，再临时文件 + rename 原子写，最后起一个临时 shell 做健康探针；探针失败自动恢复上一版并记一条失败版本 |
 | `shell_diag` | `{ shell }` | `ShellDiag` | Shell：诊断。显式起 3 次用户 shell 取启动耗时中位数，读 PATH、逐个文件 `-n` 语法检查、扫明文密钥；只读，不改文件 |
@@ -734,7 +736,7 @@ type EditorDoc = {
 | `image_data` | `{ path }` | `{ dataUrl, bytes }` | 编辑页里的图片：本地图片文件（png / jpg / gif / webp / avif / bmp / ico / svg，只按扩展名认）读成 `data:image/…;base64,…`；单张 8 MiB，不是文件或类型不认回 `notText`、超限回 `tooLarge`。不开 `asset://` 协议，WebView 能读什么仍然只由这条命令决定 |
 | `draft_write` / `draft_read` / `draft_clear` | `{ path, text }` / `{ path }` / `{ path }` | `{}` / `{ text, atMs } \| null` / `{}` | 编辑页的崩溃草稿：写进 `<数据目录>/drafts/<FNV-1a 哈希>.json`（先临时文件再 rename；槽里带原路径，读回逐字比对）。保存成功与用户丢弃时清；读不到 / 损坏 / 路径对不上回 null，不打断打开文件 |
 | `save_pasted_image` | `{ path, data, ext }` | `string` | 编辑页贴图：`data` 是 WebView 递来的 base64，`ext` 只认 png / jpg / gif / webp（白名单），解码后写进 `<md 所在目录>/.<md 名去掉扩展名>/image-<YYYYMMDD-HHMMSS>.<ext>`（同一秒贴第二张顺延 `-2`），返回相对 md 的路径。目录名与文件名都由这条命令定，前端拼不了任意路径；超过 8 MiB 回 `tooLarge`，目标文件不在回 `notFound`，`.abc` 被同名文件占着回 `notADirectory` |
-| `save_state` / `load_state` | `{ state }` / `{}` | `{}` / `Value \| null` | 偏好那份整份原子写（临时文件 + rename）；读回时 JSON 解析失败就把原文件挪成 `.json.bak` 并返回 null |
+| `save_state` / `load_state` | `{ state }` / `{}` | `{}` / `Value \| null` | 偏好那份整份原子写（`core/fsio.rs`：临时文件 → fsync → rename → 目录 fsync）。前端对同一份文件串行发送，后一次等前一次落盘，覆盖写不会乱序；读回时 JSON 解析失败就把原文件挪成 `.json.bak` 并返回 null |
 | `save_workspaces` / `load_workspaces` | `{ data }` / `{}` | `{}` / `Value \| null` | 布局那份，口径同上 |
 | `save_visited` / `load_visited` | `{ data }` / `{}` | `{}` / `Value \| null` | 记忆目录那份，口径同上 |
 | `backup_state` | `{ target }` | `{}` | `target` 是 `state` / `workspaces` / `visited`（白名单，不是任意路径）；前端判定某份读不回来（版本不认识 / 结构全坏）时先备份，缺文件是空操作 |
@@ -824,12 +826,13 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 
 1. 两条入口：`F5`/`F6` 搬到**另一个面板**（目标 = 当前面板区里的 `prevFocus`，右键「复制到 ▸ / 移动到 ▸」可以显式挑目标，只有一个目标时直接写「复制到「目录名」」）；剪贴板 `⌘V` 搬到**焦点面板的当前目录**（见 §9.4）。单面板时 `F5`/`F6` 提示先分栏。
 2. 前端拒绝「源 = 目标」与「目标是源的子目录」；Rust 入口再校验一次（绝对路径、源存在、目标不落在源子树内）。
-3. 预扫描总量（`op:progress.phase = scan`）。`policy` 取自设置页的「冲突处理」（默认每次询问）：`ask` 发 `op:conflict` 挂起该 op 等 `op_resolve`；`replace` 覆盖；`skip` 跳过。
-4. 目录与目录同名时**递归合并**（复制与移动都是，与 Finder 一致）：把源里的每一条搬进目标，冲突留到具体子项再问；移动时被「跳过」的子项留在源里，源目录因此删不掉也不报错。只有「文件 ↔ 目录」或「文件 ↔ 文件」才走冲突解析，「替换」不会整棵删掉目标目录。
-5. 单文件同卷走 `clonefile`，失败后小文件用 `fs::copy`（内部即 `copyfile`，元数据完整），大文件 1MiB 分块并每 100ms 或每 8MiB 报进度，结束时补权限、时间戳与扩展属性（Finder 标签）。分块循环**每块之前查一次取消**：几十 GB 的文件点取消立刻停，已经写出去的那块保留。
-6. 移动 = 同卷 `rename`；跨卷（`EXDEV`）走复制 + 删除源。
-7. `op:done` 后刷新源/目标目录并选中新条目；取消不回滚已写入部分。失败与取消也会把 `created` 里**已经落盘的部分**带回前端——监听是 `IgnoreSelf`，不刷新就永远看不见这些半成品。所有文件操作在 Rust 侧串行执行（全局一把锁），保证不会有两个操作同时写同一个目标目录。
-8. **同目录粘贴**：复制到自己原来所在的目录时，Rust 在冲突解析**之前**先判 `src == dst` 并强制改名（`报告.html` → `报告 2.html`）——否则冲突策略是「替换」时会先删掉源再复制，等于删文件。剪切到原目录由前端拦下（提示「已经在当前目录」），Rust 侧同路径 `move` 是无操作。
+3. 预扫描总量（`op:progress.phase = scan`）。`policy` 取自设置页的「冲突处理」（默认每次询问）：`ask` 发 `op:conflict` 挂起该 op 等 `op_resolve`；`replace` 覆盖；`skip` 跳过。冲突弹窗由 `ui/src/conflicts.ts` 排队，一次只问一条；那条 op 结束（成功 / 失败 / 取消）时把它后面还排着的冲突丢掉，不再问一个已经收尾的操作。
+4. 目录与目录同名时**递归合并**（复制与移动都是，与 Finder 一致）：把源里的每一条搬进目标，冲突留到具体子项再问；移动时被「跳过」的子项留在源里，源目录因此删不掉也不报错。只有「文件 ↔ 目录」或「文件 ↔ 文件」才走冲突解析，「替换」不会整棵删掉目标目录。**目标位置若是符号链接就不算合并**：按冲突处理（跳过 / 替换 / 保留两者），绝不顺着链接把源写进它指向的地方——那既不问用户，撤销也找不到落点。
+5. 单文件同卷走 `clonefile`，失败后小文件用 `fs::copy`（内部即 `copyfile`，元数据完整），大文件 1MiB 分块并每 100ms 或每 8MiB 报进度，结束时补权限、时间戳与扩展属性（Finder 标签）。分块循环**每块之前查一次取消**：几十 GB 的文件点取消立刻停；**已经写出去的那半截会被删掉**——这个目标还没进 `created`，留着就是一个名字正常、内容残缺的文件。
+6. 移动 = 同卷 `rename`；跨卷（`EXDEV`）走「复制到 staging → rename 就位 → 删源」。staging 是目标目录里的 `.<名字>.bay-moving-<opId>`，所以换位仍是同卷原子 rename；复制失败时源和被替换的旧目标都还在。
+7. 「替换」的实现：文件对文件直接 `rename`（一步原子换位）；替换的是非空目录时才先删目标再换位。跨卷那条路先复制到 staging，失败时旧目标原封不动。
+8. `op:done` 后刷新源/目标目录并选中新条目；取消不回滚已写入部分。失败与取消也会把 `created` 里**已经落盘的部分**带回前端——监听是 `IgnoreSelf`，不刷新就永远看不见这些半成品。所有文件操作在 Rust 侧串行执行（全局一把锁），保证不会有两个操作同时写同一个目标目录。
+9. **同目录粘贴**：复制到自己原来所在的目录时，Rust 在冲突解析**之前**先判 `src == dst` 并强制改名（`报告.html` → `报告 2.html`）——否则冲突策略是「替换」时会先删掉源再复制，等于删文件。剪切到原目录由前端拦下（提示「已经在当前目录」），Rust 侧同路径 `move` 是无操作。
 
 ### 9.4 文件剪贴板、系统互通与撤销
 
@@ -847,6 +850,8 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 校验非空、不含 `/`、不含 `:`、≤255 字节；同名目标已存在时报错。只改大小写（NFC + 小写折叠后相同）时走「临时名 → 目标名」两步，适配大小写不敏感卷。
 
 ### 9.6 废纸篓
+
+自动清理扫的范围与废纸篓页看到的一致（`platform::trash::dirs`：系统废纸篓 + 各卷 `.Trashes/<uid>`），列表里有却永远清不掉的条目不再出现；外置卷没挂着时那一条自然扫不到，挂回来之后下一轮照常处理。
 
 `NSFileManager.trashItemAtURL`，成功后刷新列表；失败按 NSError 映射 `NotFound` / `PermissionDenied` / `Io`。它同时回报条目落在废纸篓里的实际路径（系统可能改名成 `name 2`），`core::ops::trash` 按入参顺序放进 `created`，撤销靠它把条目搬回原目录。
 
@@ -928,7 +933,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 - **连接**：设置页「Agent」里给一条启动命令（内置预设只提供默认值，命令可以是任何 ACP 客户端）。`agent_start` 用 `sh -c` 起子进程，PATH 用一次性探测的 login + interactive shell 结果（3s 超时，从 DMG / 访达启动时才有 homebrew、fnm 这些目录），然后走 ACP 握手：`initialize` → 取 `agentInfo`（有 `title` 用 `title`，否则用包名）与 `authMethods`（人读的登录方式）→ `session/new` 带回配置项。握手完成才返回；失败把原因与子进程 stderr 的最后几行一起交给界面。**换命令会先杀掉旧进程**，上一代的收尾事件不许影响新一代的状态（`generation` 守卫）。
 - **接入引导（装没装 / 能不能连，一行一个词）**：四个内置项在设置页与 Agent 面板空态都是同一张表——名称 ｜ 证据 ｜ 状态 ｜ 开关，一套词、一段渲染（`agentRowHTML`），两处不再各说一套。
   - **开关就是「用它」**：同一时刻只有一个亮。打开＝选中并连一次，关掉＝断开并清掉启动命令。「能不能连」只在开关亮着时回答：连接中… / 可用 / 需登录 / 连不上——所以握手不会在你只是打开设置页时乱跑，npx 首次的下载也只发生在你打开开关那一刻。
-  - **探测（装了没）**：`agent_probe` 把每条命令的首个 token（跳过 `HTTPS_PROXY=…` 这类赋值前缀）在探测到的 PATH 上一次 `command -v` 查完，npx 系再取 `node -v`；几十毫秒、不联网、不起进程，结果缓存在前端内存里（不进 `state.json`）。进 Agent 这一页必然重探一次并丢掉 PATH 缓存，所以装完 agent 回头就有结论、不用重启 Bay；探测本身失败时那几行换成一行「没拿到结果 + 重试」，绝不停在「正在探测」。
+  - **探测（装了没）**：`agent_probe` 把每条命令的首个 token（跳过 `HTTPS_PROXY=…` 这类赋值前缀）在探测到的 PATH 上一次 `command -v` 查完，npx 系再取 `node -v`；不联网、不起 agent 进程；结果按命令缓存到 `AgentState.probes`，命中缓存的命令不再 fork shell，`refresh` 时与 PATH 缓存一起丢掉。所以装完 agent 回头就有结论、不用重启 Bay；探测本身失败时那几行换成一行「没拿到结果 + 重试」，绝不停在「正在探测」。
   - **六个状态词**：本机没找到（缺 Node 也归这里，证据列写「缺 Node」）/ 首次使用会下载 / 已装 / 连接中… / 可用 / 需登录·连不上。点与词一一对应：实心绿＝能跑完，空心 accent＝要你去做一步，实心灰＝有但没连，空心灰＝本机没有，实心红＝坏了。
   - **证据列**：放剩下那一点事实——本机 CLI 的绝对路径、npx 型的 Node 版本、要你跑的登录命令、或 agent 自己报的 stderr 首行（命中「连不上」时标红，完整几行在 `title` 里）。旁边只在需要你做一步时出现一颗按钮：安装命令 / 登录命令 / 重试。
   - **`npx` 与「本机 CLI」不是一回事**：Codex、Claude Code 的包由 npx 首次运行自己下到 npm 缓存，界面只说「首次使用会下载」；DeepSeek Harness、OpenCode 必须用户自己装，未安装时给一条可复制的安装命令（预设的 `install` 字段）。**Bay 不做安装器**，也不代跑安装。
@@ -954,7 +959,8 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 ### 9.15 压缩与解压
 
 - **入口**：行菜单一组两项，在「复制到 / 移动到」之后、「重命名」之前。`sel > 0` 有「压缩」（单选写 `压缩「名字」`，多选写 `压缩 N 项`）；只有「单选且后缀认得」才有「解压到此处」。不可用项整项不出现；不进工具栏、不给快捷键。
-- **两件工具的分工**：创建单选走 `ditto -c -k --sequesterRsrc`（目录加 `--keepParent`，文件不加——对它来说 keepParent 是「把父目录一起装进去」）；多选 ditto 会直接拒绝（`Can't archive multiple sources`），改走 `bsdtar --format zip -cf`，每个源用 `-C <父目录> <名字>` 交错传，包里只留基名。解压一律 `bsdtar -xf <包> -C <落点> -v`；它是唯一一个 zip / tar / gz / bz2 / xz 通吃、还带逐条输出的工具。
+- **两件工具的分工**：创建单选走 `ditto -c -k --sequesterRsrc`（目录加 `--keepParent`，文件不加——对它来说 keepParent 是「把父目录一起装进去」）；ditto 会把符号链接**解引用**成一条普通文件，链接指向的真实内容就跟着包走了，所以 `compress_tool` 先 `lstat` 扫一遍源树，有链接就改走 `bsdtar --format zip -cf`（保留链接本身）。多选 ditto 会直接拒绝（`Can't archive multiple sources`），本来就走 `bsdtar`，每个源用 `-C <父目录> <名字>` 交错传，包里只留基名。解压一律 `bsdtar -xf <包> -C <落点> -v`；它是唯一一个 zip / tar / gz / bz2 / xz 通吃、还带逐条输出的工具。
+- **失败收尾**：取消或失败时删掉半截 zip，以及同一目录里工具配套写的资源叉兄弟文件 `._<包名>`，不在用户的目录里留自己没建过的隐藏文件。
 - **落点与命名**：压缩落到面板当前目录（搜索态也一样），单源 `名字.zip`、多源 `归档.zip`；解压落到包所在目录新建 `<去掉后缀的名字>/`，单成员包（`foo.log.gz`、只装一个文件的 tar）按成员名的前半段起目录，免得出现 `foo.log/foo.log` 这种同名套一层。重名一律用 `pathutil::unique_name_in` 变成 `名字 2`，**从不覆盖、也不进冲突弹窗**。
 - **不多套一层**：解压前先 `bsdtar -tf` 列成员，若所有成员都在同一个顶层目录下（`__MACOSX/` 是 ditto 塞的资源叉，不参与判断），就加 `--strip-components 1` 把内容直接解进新建目录；否则原样展开进去。
 - **进度**：两条路给的原料不一样，界面按 `total` 是否为 0 分开画。压缩**没有总数**——ditto 与 bsdtar 写 zip 时都不报逐文件进度——所以 `run` 阶段 `total` 恒为 0，`done` 是输出 zip 每 100ms 量一次的字节数；状态栏给一根不定式条加「已写入 1.2 GB」，条子只表示「在跑」，一直涨的数字才说明「没卡死」。解压有真百分比：`total` 是 `-tf` 列出来的成员数，`-v` 每写一条打到 stderr 的 `x ` 行记一次。全阶段 100ms 节流。取消 = kill 子进程；两者都由 `ops` 的串行锁与 `op_cancel` 通道管，期间关窗与 `⌘Q` 照旧被拦。
@@ -1163,7 +1169,7 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 | 只读条目 | 条目带 `readonly`，提示里标注；重命名/删除仍由系统错误兜底。 |
 | 在终端 / 编辑器中打开 | `open -b <bundle id> <路径>`（`std::process::Command`，不拉自己的 Rust 依赖）；终端传当前目录，编辑器只选中一个时传那一条（文件或文件夹）；终端/编辑器候选用 `NSWorkspace.URLForApplicationWithBundleIdentifier` 探测，「选择其他应用…」用 `NSOpenPanel` 挑 `.app`。失败时把 stderr 当提示，不静默。行菜单的终端入口只给目录。 |
 | 外部应用的持久化 | `state.json` 只存 `terminalApp` / `editorApp` 两个 bundle id；启动时把它们一起传给 `external_apps`，由 LaunchServices 解析显示名。选中的应用被卸载时回退到候选表里第一个可用项，菜单与 tooltip 不会出现空名字。 |
-| 打开方式 | 条目问 LaunchServices：`URLsForApplicationsToOpenURL` 给全部候选，`URLForApplicationToOpenURL` 标出默认那一个；名字走 `NSFileManager.displayNameAtPath`（`wpsoffice.app` 显示成「WPS Office」）；图标画到 32×32 离屏位图再编码 PNG——比让 `NSImage` 自己出 TIFF 快一个数量级（后者按原始 512/1024 光栅化），按 bundle id 缓存在进程里。打开复用 `open -b`；没有 bundle id 的应用不进列表（`open -b` 用不上）。 |
+| 打开方式 | 条目问 LaunchServices：`URLsForApplicationsToOpenURL` 给全部候选，`URLForApplicationToOpenURL` 标出默认那一个；名字走 `NSFileManager.displayNameAtPath`（`wpsoffice.app` 显示成「WPS Office」）；图标画到 32×32 离屏位图再编码 PNG——比让 `NSImage` 自己出 TIFF 快一个数量级（后者按原始 512/1024 光栅化），按 bundle id 缓存在进程里。候选表按「是目录 / 扩展名」整份缓存，打开设置页的「应用与操作」时（`external_apps`）整份丢掉重问，刚装的应用不用重启 Bay 就能选。打开复用 `open -b`；没有 bundle id 的应用不进列表（`open -b` 用不上）。 |
 | 从 Finder 打开 Bay | `Info.plist` 里 `CFBundleDocumentTypes` 两条声明：`public.folder` / `public.directory`（`role: Viewer`）与 `net.daringfireball.markdown` + md 系扩展名（`role: Editor`），`LSHandlerRank` 都是 `Alternate`；Finder 右键的「打开方式」、把文件 / 文件夹拖到 Dock 图标、`open -a Bay <路径>` 都走 `application:openURLs:` → `RunEvent::Opened`；命令行 `Bay <路径>` 走 argv（只认确实存在、不以 `-` 开头的参数）。两条路都先排进 `open_request` 的进程内队列，再发 `app:open-paths`——`openURLs` 在冷启动时比 `setup` 还早到、前端更没起来，直接用 `AppState` 存会撞上它还没建好，直接发事件会丢。声明只让 Bay 进菜单，不改任何一类文件的默认打开者（Finder 双击文件夹由 Finder 自己处理，改不到；`.md` 的默认应用由用户在 Finder / 系统设置里指定）。 |
 | TCC 权限 | 被拒时映射 `EPERM`/`EACCES` 为 `PermissionDenied`，状态栏提示具体路径。废纸篓（`~/.Trash`）的内容归「完全磁盘访问权限」：`stat` 不被拦、`readdir` 被拦，所以侧栏有这个入口而列表拿到 `PermissionDenied`——废纸篓页据此换成授权卡（重试 + 打开系统设置），其它目录仍按原文显示（那可能是真的没权限）。 |
 | 主线程 | Tauri 的同步命令在 IPC 回调线程上内联执行（等同主线程）：会阻塞的活已挪走——`volumes` / `open_apps` / `bundle_icons` 走 `spawn_blocking`，`preview_close` 的 `wait` 在后台线程。 |
@@ -1232,10 +1238,10 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 
 ## 16. 测试策略
 
-`cargo test` **150 项**、`pnpm test` **726 项**（51 个文件），全部是单测，没有集成测试与端到端。
+`cargo test` **217 项**、`pnpm test` **876 项**（64 个文件），全部是单测，没有集成测试与端到端。
 
-- **Rust**：`pathutil`（NFC / 大小写 / 父子 / 命名 / 冲突命名）、`browse`（隐藏过滤、包与扩展名、错误码映射；搜索剪枝与跳过计数、`!` 例外、`.bayignore`）、`ops`（目录树复制、移动、跳过 / 覆盖、进子树拒绝、重命名与大小写重命名、mkdir、新建空文件、取消、移动合并目录、跳过留在源、分块复制两处取消、失败时带出已落盘条目、同文件判定）、`volumes`、`watch`、`fonts`、`apps`、`measure`、`archive`（后缀识别、越界成员、剥目录判断、用 ditto / bsdtar 在临时目录里真压真解一遍）、`agent`（流式 kind 映射、stopReason 线名、agent 报的命令表落成前端那份、本机 claude CLI 的版本门槛）、`text`（LF / CRLF+BOM 往返、落单 `\r`、二进制与超大拒绝、mtime 冲突与强制覆盖、目录与缺失文件）、`base64`（补齐 quartet、解码往返与非法输入拒绝）、`image`（扩展名认类型、小图往返成 data URL、非图片与目录拒绝、缺失文件回 `notFound`；粘贴落盘的隐藏目录、同秒顺延、占位文件与未知类型拒绝）、`commands`（三份持久化文件的原子写与备份、panic 回 `OpDone` 且不毒化锁、毒化锁后仍能跑完操作）、`log`（路径脱敏的层级 / 扩展名 / 家目录规则、字段值不带空格、超过 1 MB 轮转）、`open_request`（file URL → 路径、argv 只留存在的非开关参数、队列去重与取空）。
-- **前端**：纯函数与表（`layout` / `workspace` / `actions` / `menu` / `settings` / `sidebar` / `state` / `panes` / `columns` / `fileicons` / `undo` / `list` / `drag` / `clip` / `size` / `accent` / `apps` / `format` / `inspector` / `agent` / `agentpresets` / `translate` / `result` / `textfile` / `markdown` / `mdtables` / `edpolicy` / `mdimg`（路径展开与「链接当图」判定）/ `mdpaste`（剪贴板取图、base64、引用格式） / `hosts`（列表 / 源码解析、组块、着色）/ `shell`（管理块序列化、历史与诊断界面）/ `toolbox` 的注册表 / `editor` 的纯逻辑 / `mddeco` 的控件换装 / `md` 的任务清单与图片说明），覆盖面板树不变量、动作可用性与场景顺序、`state.json` 读回与降级、撤销反推、拖放落点、换目录先取消上一条请求、observer 重绑、按在场页面清理会话与结果。
+- **Rust**：`pathutil`（NFC / 大小写 / 父子 / 命名 / 冲突命名）、`browse`（隐藏过滤、包与扩展名、错误码映射；搜索剪枝与跳过计数、`!` 例外、`.bayignore`）、`ops`（目录树复制、移动、跳过 / 覆盖、进子树拒绝、重命名与大小写重命名、mkdir、新建空文件、取消、移动合并目录、跳过留在源、分块复制两处取消、失败时带出已落盘条目、同文件判定）、`volumes`、`watch`、`fonts`、`apps`、`measure`、`archive`（后缀识别、越界成员、剥目录判断、用 ditto / bsdtar 在临时目录里真压真解一遍）、`agent`（流式 kind 映射、stopReason 线名、agent 报的命令表落成前端那份、本机 claude CLI 的版本门槛）、`text`（LF / CRLF+BOM 往返、落单 `\r`、二进制与超大拒绝、mtime 冲突与强制覆盖、目录与缺失文件）、`base64`（补齐 quartet、解码往返与非法输入拒绝）、`image`（扩展名认类型、小图往返成 data URL、非图片与目录拒绝、缺失文件回 `notFound`；粘贴落盘的隐藏目录、同秒顺延、占位文件与未知类型拒绝）、`commands`（三份持久化文件的原子写与备份、panic 回 `OpDone` 且不毒化锁、毒化锁后仍能跑完操作）、`fsio`（换位后权限仍跟着原文件、失败不留临时文件也不动原文件）、`archive` 的 `compress_tool`（树里有链接或多项都走 bsdtar）、`update::swap_bundle`（新版没送到时旧包原封不动）、`sweep`（各卷废纸篓同一口径）、`mcp::parse_open`（只认绝对路径与 `sub_N` 提交 id）、`agent::probe_cached`（缓存命中的不再起 shell）、`log`（路径脱敏的层级 / 扩展名 / 家目录规则、字段值不带空格、超过 1 MB 轮转）、`open_request`（file URL → 路径、argv 只留存在的非开关参数、队列去重与取空）。
+- **前端**：纯函数与表（`layout` / `workspace` / `actions` / `menu` / `settings` / `sidebar` / `state` / `panes` / `columns` / `fileicons` / `undo` / `list` / `drag` / `clip` / `size` / `accent` / `apps` / `format` / `inspector` / `agent` / `agentpresets` / `translate` / `result` / `textfile` / `markdown` / `mdtables` / `edpolicy` / `mdimg`（路径展开与「链接当图」判定）/ `mdpaste`（剪贴板取图、base64、引用格式） / `hosts`（列表 / 源码解析、组块、着色）/ `shell`（管理块序列化、历史与诊断界面）/ `toolbox` 的注册表 / `editor` 的纯逻辑 / `mddeco` 的控件换装 / `md` 的任务清单与图片说明），覆盖面板树不变量、动作可用性与场景顺序、`state.json` 读回与降级与写回顺序（`state`）、冲突弹窗排队（`conflicts`）、Agent 空闲判定（`agentqueue`）、应用图标缓存上限（`appicons`）、撤销反推、拖放落点、换目录先取消上一条请求、observer 重绑、按在场页面清理会话与结果。
 - **没有自动测试的地方**（靠手测或读码）：`main.ts` 的交互编排（`runAction` / `runMenu` / 操作队列 / 撤销接线）、`ipc.ts` 的名字对齐（`tsc` 只兜类型不兜名字）、`platform/*` 的 AppKit 调用、系统剪贴板的读写（会碰真实剪贴板，不放进自动测试）、真实的 ACP 会话与掉线网络卷。改这些地方时按 §9 的流程逐条手测。
 
 ## 17. 里程碑
@@ -1415,3 +1421,4 @@ Tauri 2 的权限由 `capabilities/default.json` 给出（`core:default` + `core
 - 2026-12-10：侧栏去掉面板区组色，改按面板区成块 + 块间分割线；固定与临时标签同权、可任意混排与跨区拖动，关闭的固定标签留在原分组里淡显、可拖、点开回原组；原型 `bay-sidebar-divider-groups-prototype.html`。
 - 2026-12-11：每组上方都画分割线（含第一组），线兼整组拖动手柄；标签拖到「＋ 新建面板区」就摘出来在末尾单独成组；原型 `bay-sidebar-group-divider-drag-prototype.html`。
 - 2026-12-11：硬性规则补足为七条——标签组位置固定、只由整组拖动换序；固定标签关闭后仍是原组成员，组只剩关闭标签时仍存在并保持原位。
+- 2026-12-11：写盘与文件操作加固——`core/fsio.rs` 统一原子写（含目录 fsync）并用于编辑正文 / 导出 / 布局，三份状态按文件串行发送；跨卷移动改 staging、符号链接目标不再被合并穿透、取消的分块复制删掉半截；更新安装先备份旧包；MCP 目录首建即 0700；压缩遇链接改 bsdtar；各卷废纸篓一并自动清理；`main.ts` 拆出 `conflicts.ts` / `agentqueue.ts`。

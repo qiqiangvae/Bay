@@ -352,6 +352,10 @@ fn prune_backups(dir: &Path) {
 
 /// 一次系统授权：把临时文件装成 root:wheel 0644 的 `/etc/hosts`，需要时顺手刷 DNS。
 /// 用户取消授权（AppleScript -128）按 `cancelled` 回给前端，其余错误带 stderr。
+///
+/// 路径不拼进 AppleScript 字符串：`~/Library/Application Support/…` 本身带空格，
+/// 手工嵌套两层引号（AppleScript 双引号里再套 shell 单引号）碰到 `'` / `"` / 反斜杠就会坏。
+/// 这里把 shell 片段原样交给 `osascript` 的 `argv`，由 AppleScript 自己当成一个参数收进来。
 fn elevated_install(tmp: &Path, flush_dns: bool) -> Result<(), FsError> {
     let mut shell = format!(
         "/usr/bin/install -m 0644 -o root -g wheel {} {}",
@@ -361,13 +365,10 @@ fn elevated_install(tmp: &Path, flush_dns: bool) -> Result<(), FsError> {
     if flush_dns {
         shell.push_str(" && { /usr/bin/dscacheutil -flushcache; /usr/bin/killall -HUP mDNSResponder || true; }");
     }
-    let script = format!(
-        "do shell script \"{}\" with administrator privileges",
-        shell.replace('\\', "\\\\").replace('"', "\\\"")
-    );
+    let script = "on run argv\n\tdo shell script (item 1 of argv) with administrator privileges\nend run";
     let output = Command::new("/usr/bin/osascript")
-        .arg("-e")
         .arg(script)
+        .arg(shell)
         .output()
         .map_err(|e| FsError::new(ErrorCode::Io, e.to_string(), Some(HOSTS_PATH)))?;
     if output.status.success() {
