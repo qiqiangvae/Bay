@@ -1,5 +1,5 @@
 import { toast } from './dialogs';
-import { esc, pretty } from './format';
+import { esc } from './format';
 import { t } from './i18n';
 import { ipc } from './ipc';
 import * as log from './log';
@@ -344,7 +344,7 @@ const action = (act: string, label: string, primary = false): string =>
 /** 「更新说明」在应用里开更新日志面板，不再跳浏览器。 */
 const notesButton = (): string => `<button class="linkbtn" data-updateact="notes">${t('更新说明 ›')}</button>`;
 
-function availableRow(release: Release, phase: Phase, received: number, path: string, message: string): string {
+function availableRow(release: Release, phase: Phase, received: number, message: string): string {
   const percent = release.size ? Math.min(100, Math.round((received / release.size) * 100)) : 0;
   const head = `<b>${t('v{version} 可用', { version: esc(release.version) })}</b>`;
   let body = '';
@@ -356,8 +356,7 @@ function availableRow(release: Release, phase: Phase, received: number, path: st
       `<span class="dlbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><i style="width:${percent}%"></i></span>`;
     acts = action('cancel', t('取消'));
   } else if (phase === 'downloaded') {
-    body =
-      `<span class="desc">${t('已下好，点「安装」替换「应用程序」里的 Bay 并重启。', { path: esc(pretty(path, store.home)) })}</span>`;
+    body = `<span class="desc">${t('已下好，点「安装」替换「应用程序」里的 Bay 并重启。')}</span>`;
     acts =
       action('install', t('安装'), true) +
       action('reveal', t('在 Finder 中显示')) +
@@ -394,7 +393,7 @@ export function updateRowHTML(): string {
       `<span class="rowacts">${action('check', t('重试'))}${action('notes', t('更新说明 ›'))}</span></div>`
     );
   }
-  return availableRow(state.release, state.phase, state.received, state.path, state.message);
+  return availableRow(state.release, state.phase, state.received, state.message);
 }
 
 /** 只换版本行下面那一块：整页重绘会把别的模块的滚动与光标弄丢。 */
