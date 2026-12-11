@@ -20,7 +20,7 @@ import { I } from './icons';
 import { ipc } from './ipc';
 import { paneChromeHTML } from './panehead';
 import { renderSidebar } from './sidebar';
-import { setInstalledVersion, updateRowHTML } from './update';
+import { hasReadyUpdate, resumeAutoDownload, setInstalledVersion, updateRowHTML } from './update';
 import {
   APP_ICON_PALETTES,
   CAT_FLAVORS,
@@ -1280,7 +1280,7 @@ function dataModule(): ModuleSpec {
             kind: 'row',
             keys: ['updateAutoDownload'],
             title: t('静默下载更新'),
-            desc: t('新版本自动下好，点「安装」就装'),
+            desc: t('每天自动查一次并在后台下好；关掉就只能手动检查。'),
             attrs: 'data-update-anchor',
             control: () => switchButton('updateAutoDownload', store.updateAutoDownload, t('静默下载更新')),
           },
@@ -1538,9 +1538,16 @@ function navHTML(mods: ModuleSpec[], counts: Map<ModuleId, number>): string {
         if (!mod) return '';
         const hits = counts.get(id) ?? 0;
         const current = !needle && id === moduleId;
+        // 「数据与关于」里有下好待安装的包：带一枚小点，进来才看得到「安装」在哪。
+        // 元素常驻、只切 hidden：更新状态变了不必重画整块索引。
+        const dot =
+          id === 'data'
+            ? `<i class="modot navready" data-update-ready-dot${hasReadyUpdate() ? '' : ' hidden'}></i>`
+            : '';
         return (
           `<button class="navbtn" data-setmod="${id}" title="${esc(mod.name)}"${current ? ' aria-current="page"' : ''}` +
           `${needle && !hits ? ' data-dim="1"' : ''}>${I[mod.icon]}<span class="nm">${mod.name}</span>` +
+          dot +
           (needle && hits ? `<span class="navhits">${hits}</span>` : '') +
           '</button>'
         );
@@ -1913,6 +1920,8 @@ export function toggleSetting(key: string): void {
   } else if (key === 'updateAutoDownload') {
     store.updateAutoDownload = !store.updateAutoDownload;
     scheduleSave();
+    // 刚打开：已经查到却没下的补下，什么都没查过就立刻查一次——开关要立刻有反应。
+    if (store.updateAutoDownload) resumeAutoDownload();
   } else if (key === 'editorWrap') {
     store.editorWrap = !store.editorWrap;
     hooks.editorSettingsChanged();

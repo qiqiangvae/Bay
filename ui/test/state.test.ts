@@ -926,3 +926,35 @@ describe('写回顺序', () => {
     vi.useRealTimers();
   });
 });
+
+describe('更新状态', () => {
+  it('记下检查时间与下好待装的包，读回后原样还原', () => {
+    const ok = state.restorePrefs({
+      version: 1,
+      updateCheckedAt: 1797000000000,
+      updateReady: {
+        version: '0.2.2',
+        name: 'Bay_0.2.2_universal.dmg',
+        url: 'https://github.com/qiqiangvae/Bay/releases/download/v0.2.2/Bay_0.2.2_universal.dmg',
+        sha256: 'a'.repeat(64),
+        size: 17911730,
+        path: '/Users/test/Downloads/Bay_0.2.2_universal.dmg',
+      },
+    });
+    expect(ok).toBe(true);
+    expect(state.store.updateCheckedAt).toBe(1797000000000);
+    expect(state.store.updateReady?.version).toBe('0.2.2');
+    const prefs = state.serializeState() as Record<string, unknown>;
+    expect(prefs.updateCheckedAt).toBe(1797000000000);
+    expect(prefs.updateReady).toEqual(state.store.updateReady);
+
+    // 半份数据（缺 url、路径不是绝对路径）不算数；坏时间戳退回 0。
+    state.restorePrefs({
+      version: 1,
+      updateCheckedAt: -5,
+      updateReady: { version: '0.2.2', name: 'a.dmg', path: 'relative' },
+    });
+    expect(state.store.updateCheckedAt).toBe(0);
+    expect(state.store.updateReady).toBeNull();
+  });
+});

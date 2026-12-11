@@ -147,6 +147,8 @@ const en: Record<string, string | [string, string]> = {
   '安装失败：{err}': 'Install failed: {err}',
   '复制命令': 'Copy Command',
   'v{version} 可用': 'v{version} is available',
+  'v{version} 已下好': 'v{version} downloaded',
+  '有更新可安装': 'Update ready to install',
   '正在下载 · {got} / {total}（{percent}%）': 'Downloading · {got} / {total} ({percent}%)',
   '安装': 'Install',
   '重新下载': 'Download Again',

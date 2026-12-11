@@ -48,6 +48,7 @@ vi.stubGlobal('document', {
 
 let settings: typeof import('../src/settings');
 let state: typeof import('../src/state');
+const realFetch = globalThis.fetch;
 
 beforeAll(async () => {
   settings = await import('../src/settings');
@@ -533,6 +534,24 @@ describe('各模块内容', () => {
     expect(html).not.toContain('data-update-row');
   });
 
+  it('有下好待安装的包：索引「数据与关于」带一枚小点', () => {
+    settings.setSettingsModule('data');
+    expect(settings.settingsPaneHTML('p_settings')).toContain('data-update-ready-dot hidden></i>');
+
+    state.store.updateReady = {
+      version: '0.2.2',
+      name: 'Bay_0.2.2_universal.dmg',
+      url: 'https://github.com/qiqiangvae/Bay/releases/download/v0.2.2/Bay_0.2.2_universal.dmg',
+      sha256: 'a'.repeat(64),
+      size: 1,
+      path: '/Users/test/Downloads/Bay_0.2.2_universal.dmg',
+    };
+    const html = settings.settingsPaneHTML('p_settings');
+    expect(html).toContain('data-update-ready-dot></i>');
+    expect(html).not.toContain('data-update-ready-dot hidden');
+    state.store.updateReady = null;
+  });
+
   it('环境下拉与翻译规则：可改、可恢复默认', () => {
     settings.setSettingsModule('translate');
     expect(state.store.translateRules).toBe('');
@@ -587,12 +606,19 @@ describe('各模块内容', () => {
     expect(state.store.agentCommand).toBe('');
   });
 
-  it('静默下载开关默认开，取反后写回 store', () => {
+  it('静默下载开关默认开；一打开就立刻查一次', () => {
+    const fetchSpy = vi.fn(async () => ({ ok: false, status: 503, json: async () => ({}) }));
+    vi.stubGlobal('fetch', fetchSpy);
     state.store.updateAutoDownload = true;
     settings.toggleSetting('updateAutoDownload');
     expect(state.store.updateAutoDownload).toBe(false);
+    // 关掉只是不再静默查：不发起任何请求。
+    expect(fetchSpy).not.toHaveBeenCalled();
     settings.toggleSetting('updateAutoDownload');
     expect(state.store.updateAutoDownload).toBe(true);
+    // 打开＝立刻查一次，开关当场有反应。
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    vi.stubGlobal('fetch', realFetch);
   });
 
   it('「漂走后隐去固定名称」是布尔开关：点一下取反', () => {

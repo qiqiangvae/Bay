@@ -193,6 +193,7 @@ const en: Record<string, string | [string, string]> = {
   '关于': 'About',
   '版本': 'Version',
   '静默下载更新': 'Download Updates Silently',
+  '每天自动查一次并在后台下好；关掉就只能手动检查。': 'Checks once a day and downloads in the background; off means manual checking only.',
 
   // 设置页外壳与搜索
   '显示': 'Display',

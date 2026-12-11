@@ -678,3 +678,27 @@ describe('暂存区', () => {
     sidebar.renderStage();
   });
 });
+
+describe('设置齿轮的更新小点', () => {
+  const readyUpdate = {
+    version: '0.2.2',
+    name: 'Bay_0.2.2_universal.dmg',
+    url: 'https://github.com/qiqiangvae/Bay/releases/download/v0.2.2/Bay_0.2.2_universal.dmg',
+    sha256: 'a'.repeat(64),
+    size: 1,
+    path: '/Users/test/Downloads/Bay_0.2.2_universal.dmg',
+  };
+
+  it('有待安装的包才画小点，气泡里说明可以装', () => {
+    state.store.updateReady = null;
+    sidebar.renderSidebar();
+    expect(nodes.wsswitch.innerHTML).toContain('data-update-ready-dot hidden');
+    expect(nodes.wsswitch.innerHTML).not.toContain('有更新可安装');
+
+    state.store.updateReady = readyUpdate;
+    sidebar.renderSidebar();
+    expect(nodes.wsswitch.innerHTML).toContain('data-update-ready-dot></span>');
+    expect(nodes.wsswitch.innerHTML).toContain('有更新可安装');
+    state.store.updateReady = null;
+  });
+});
