@@ -188,9 +188,13 @@ export type Page = {
   /** 固定名称：侧栏上的自定义名字；缺省时显示 pinPath 的末段。 */
   pinName?: string;
   /**
-   * 关闭的固定标签留在原分组里的位置：`closedBefore` 记排在哪个页面之前，
-   * `closedAfter` 记排在哪个页面之后；两者二选一。锚页不在了就退到末尾的独立块。
-   * 打开时清空。
+   * 关闭的固定标签仍属于这个组（组的稳定 id）。关闭只是变成未激活，不改归属；
+   * 只有拖到别的组时才改。打开时清空。
+   */
+  closedGroup?: string;
+  /**
+   * 关闭的固定标签在本组内的位置：`closedBefore` 记排在哪个页面之前，
+   * `closedAfter` 记排在哪个页面之后；两者二选一。锚页不在本组时排到组尾。
    */
   closedBefore?: string;
   closedAfter?: string;
@@ -226,7 +230,13 @@ export type LayoutNode =
   | { type: 'split'; dir: 'row' | 'col'; ratio: number; a: LayoutNode; b: LayoutNode };
 
 /** 面板区：一棵面板树 + 它自己的颜色（侧栏标签的浅色底取自这里）。 */
-export type GroupLayout = { color: SpaceColor; node: LayoutNode };
+export type GroupLayout = {
+  /** 组的稳定身份：关闭的固定标签靠它记归属，组重排不换 id。 */
+  id: string;
+  color: SpaceColor;
+  /** 组里没有打开的面板（只剩关闭的固定标签）时为 null；侧栏仍显示这一组。 */
+  node: LayoutNode | null;
+};
 
 export type Workspace = {
   id: string;

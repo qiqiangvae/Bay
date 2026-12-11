@@ -1,0 +1,651 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-icons="color">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay · 关闭的固定标签仍属于原组（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+body{
+  margin:0;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1200px 700px at 10% 6%,#2f3d58 0%,transparent 58%),
+    radial-gradient(900px 600px at 92% 94%,#4b2c4e 0%,transparent 62%),
+    linear-gradient(155deg,#12161d,#20262f 55%,#171a20);
+}
+/* ========== 令牌：抄 app 的 ui/src/style.css ========== */
+:root{
+  --bg:#f6f6f7; --sidebar:rgba(238,238,240,.78);
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.04); --accent:#1f8f81; --chip:rgba(0,0,0,.055);
+  --accent-soft:rgba(31,143,129,.12);
+  --focus-bg:rgba(0,0,0,.055);
+  --ic-accent:#0f8f81; --ic-action:#0a6cff; --ic-create:#2e8b3d; --ic-danger:#d70015;
+  --ic-warn:#b26b00; --ic-space:#0f7f9b; --ic-ink:#4a4a52;
+  --shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4);
+}
+html[data-theme=dark]{
+  --bg:#242426; --sidebar:rgba(38,38,40,.78);
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --accent:#3fb6a8; --chip:rgba(255,255,255,.09);
+  --accent-soft:rgba(63,182,168,.15);
+  --focus-bg:rgba(255,255,255,.09);
+  --ic-accent:#45c4b2; --ic-action:#4b9bec; --ic-create:#4cc764; --ic-danger:#ff6a74;
+  --ic-warn:#e6a23c; --ic-space:#4bc3dd; --ic-ink:#c2c2cb;
+  --shadow:0 30px 70px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+}
+.g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block}
+html[data-icons=color] .g[data-role=accent]{stroke:var(--ic-accent)}
+html[data-icons=color] .g[data-role=action]{stroke:var(--ic-action)}
+html[data-icons=color] .g[data-role=create]{stroke:var(--ic-create)}
+html[data-icons=color] .g[data-role=danger]{stroke:var(--ic-danger)}
+html[data-icons=color] .g[data-role=warn]{stroke:var(--ic-warn)}
+html[data-icons=color] .g[data-role=space]{stroke:var(--ic-space)}
+html[data-icons=color] .g[data-role=ink]{stroke:var(--ic-ink)}
+
+.shell{width:min(100%,980px);margin:0 auto;display:flex;flex-direction:column;gap:14px;padding:18px 22px 34px}
+.top{display:flex;align-items:flex-end;gap:12px;color:#fff;flex-wrap:wrap}
+.top h1{margin:0;font-size:15px;font-weight:600;letter-spacing:.2px}
+.top p{margin:3px 0 0;font-size:12px;line-height:1.65;color:rgba(255,255,255,.62);max-width:840px}
+.top .sp{margin-left:auto}
+.tbtn{height:26px;padding:0 10px;border:.5px solid rgba(255,255,255,.22);border-radius:7px;background:rgba(255,255,255,.08);color:#fff;font:inherit;font-size:12px;cursor:pointer}
+.tbtn:hover{background:rgba(255,255,255,.16)}
+.protoseg{display:flex;gap:1px;background:rgba(255,255,255,.12);border-radius:6px;padding:1px}
+.protoseg button{height:24px;padding:0 9px;border:0;border-radius:5px;background:transparent;color:#d6dae1;font:inherit;font-size:11.5px;cursor:pointer}
+.protoseg button.on{background:rgba(255,255,255,.92);color:#1d1d1f;font-weight:600}
+.ctl{display:flex;align-items:center;gap:10px;color:#fff;font-size:11.5px;flex-wrap:wrap}
+.ctl .lbl{color:rgba(255,255,255,.5)}
+
+/* ========== 侧栏：抄 app 的 ui/src/style.css ========== */
+.stage{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap}
+.col{display:flex;flex-direction:column;gap:9px;min-width:0}
+.win{width:252px;flex:none;display:flex;border-radius:11px;overflow:hidden;background:var(--bg);box-shadow:var(--shadow);height:548px}
+.sidebar{width:100%;display:flex;flex-direction:column;min-width:0;background:var(--sidebar);backdrop-filter:blur(30px) saturate(170%);-webkit-backdrop-filter:blur(30px) saturate(170%)}
+.sb-top{flex:none;padding:0 10px 6px}
+.lights{height:38px;display:flex;align-items:center;gap:8px;padding-left:74px}
+.l{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12);flex:none}
+.l.red{background:#ff5f57}.l.yellow{background:#febc2e}.l.green{background:#28c840}
+.app-name{margin-left:4px;font-size:12px;font-weight:600;letter-spacing:.2px;opacity:.7}
+.ws-title{display:flex;align-items:center;gap:8px;width:100%;height:28px;padding:0 6px;border:0;border-radius:6px;background:transparent;color:var(--text);font-size:13px;font-weight:600;text-align:left;cursor:default}
+.ws-title:hover{background:var(--hover)}
+.ws-dot{width:9px;height:9px;flex:none;border-radius:50%;background:#0a84ff;box-shadow:0 0 0 2px rgba(255,255,255,.28)}
+.ws-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-chev{flex:none;color:var(--dim)}
+.goto{display:flex;align-items:center;gap:6px;height:27px;margin:7px 0 2px;padding:0 8px;border-radius:6px;background:var(--chip);color:var(--dim)}
+.goto input{flex:1;min-width:0;border:0;background:transparent;color:var(--text);font:inherit;font-size:12px;outline:none}
+.goto kbd{font:inherit;font-size:10px;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim)}
+.sb-scroll{position:relative;flex:1;overflow:auto;padding:0 8px 8px}
+.page-item{display:flex;align-items:center;gap:7px;height:28px;padding:0 8px;border-radius:6px;font-size:12.5px;color:var(--text);min-width:0;position:relative;cursor:default;user-select:none}
+.page-item:hover{background:var(--hover)}
+.page-item .nm{flex:1;min-width:0;display:flex;align-items:center;gap:3px;overflow:hidden}
+.page-item .pn{flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500}
+.page-item .g{flex:none;color:var(--dim)}
+/* 焦点态：中性底 + 左侧一条品牌色 */
+.page-item.focused{background:var(--focus-bg);box-shadow:inset 2.5px 0 0 var(--accent)}
+.page-item.focused .g{color:var(--accent)}
+.page-item .gkey{flex:none;min-width:0;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim);font:inherit;font-size:10px;font-variant-numeric:tabular-nums}
+/* 关闭的固定标签：仍是本组成员，一行淡显、不画 ×；点它回本组打开 */
+.page-item.is-closed{opacity:.52}
+.page-item.is-closed:hover{background:var(--hover)}
+.page-item.is-closed .pinmark{opacity:.8}
+.page-item .pageclose{flex:none;width:16px;height:16px;display:none;place-items:center;border:0;border-radius:4px;background:transparent;color:var(--dim);font:inherit;font-size:11px;line-height:1;cursor:default}
+.page-item:hover .pageclose,.page-item.focused .pageclose{display:grid}
+.page-item .pageclose:hover{background:var(--chip);color:var(--text)}
+.pinmark{width:15px;height:15px;flex:none;display:grid;place-items:center;color:var(--dim);opacity:.5}
+.pinmark .g{width:13px;height:13px}
+/* 分割线兼整组拖动手柄：常态一条 1px 线，悬浮变强调色、中间露抓取点；
+   10px 高的透明命中区，比线本身好点中。 */
+.grp-sep{position:relative;height:10px;margin:0 8px;cursor:grab;touch-action:none;user-select:none}
+.grp-sep::before{content:"";position:absolute;left:0;right:0;top:4.5px;height:1px;background:var(--line);transition:background .12s,top .12s,height .12s}
+.grp-sep .grip{position:absolute;left:50%;top:2px;width:16px;height:6px;transform:translateX(-50%);pointer-events:none;opacity:0;transition:opacity .12s;background:radial-gradient(circle,var(--accent) 1px,transparent 1.15px) 0 0/4px 6px repeat-x}
+.grp-sep:hover::before{background:var(--accent);top:4px;height:2px}
+.grp-sep:hover .grip{opacity:.9}
+.grp-sep:active{cursor:grabbing}
+.grp-sep.src{opacity:.35}
+.block{display:flex;flex-direction:column;gap:1px}
+.block.src{opacity:.35}
+.page-item.drag-src{opacity:.3}
+/* 拖动幽灵：一行标签 / 一整个面板区的摘要胶囊 */
+.tab-ghost2,.grp-ghost{position:fixed;z-index:80;pointer-events:none;border-radius:6px;background:var(--bg);overflow:hidden;opacity:0;transform:scale(.98);box-shadow:0 12px 28px rgba(0,0,0,.22),0 2px 6px rgba(0,0,0,.1),0 0 0 .5px rgba(0,0,0,.14);transition:opacity .1s,transform .12s}
+.tab-ghost2.on{opacity:.97;transform:scale(1)}
+/* 拖到新建入口时幽灵让开上方，露出被高亮的入口和「松开：单独成组」 */
+.tab-ghost2.over-new{transform:scale(1) translateY(-40px)}
+.grp-ghost{display:flex;align-items:center;gap:7px;height:28px;padding:0 10px;font-size:12.5px;white-space:nowrap}
+.grp-ghost.on{opacity:.98;transform:scale(1.01)}
+.grp-ghost kbd{min-width:0;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim);font:inherit;font-size:10px}
+.grp-ghost .n{color:var(--dim);font-size:11.5px}
+.tab-line2,.grp-line{position:absolute;left:8px;right:8px;height:2px;border-radius:2px;background:var(--accent);pointer-events:none;z-index:5;display:none}
+.tab-line2::before,.grp-line::before{content:"";position:absolute;left:-2px;top:-3px;width:8px;height:8px;border-radius:50%;background:var(--accent)}
+body.grp-dragging,body.grp-dragging *{cursor:grabbing!important;user-select:none}
+/* 新建入口：拖动标签时进入待命，拖到它上面就单独成组 */
+.page-add{display:flex;align-items:center;gap:7px;width:100%;height:28px;margin-top:8px;padding:0 8px;border:0;border-radius:6px;background:transparent;color:var(--text);opacity:.8;font:inherit;font-size:12.5px;text-align:left;cursor:default}
+.page-add:hover{opacity:1;background:var(--hover)}
+.page-add .g{flex:none;color:var(--accent)}
+.page-add .nm{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.page-add kbd{flex:none;min-width:0;padding:0 4px;border-radius:3px;border:.5px solid var(--line);color:var(--dim);font:inherit;font-size:10px}
+.page-add .drop-hint{display:none;flex:none;color:var(--dim);font-size:11px;white-space:nowrap}
+.page-add.armed{opacity:1;box-shadow:inset 0 0 0 1px var(--line)}
+.page-add.armed .hint-arm{display:inline}
+.page-add.armed kbd,.page-add.drop-new kbd{display:none}
+.page-add.drop-new{opacity:1;background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent);color:var(--accent)}
+.page-add.drop-new .hint-arm{display:none}
+.page-add.drop-new .hint-drop{display:inline;color:var(--accent)}
+.ws-switch{flex:none;display:flex;align-items:center;gap:7px;padding:9px 12px;border-top:.5px solid var(--line)}
+.ws-switch .spacer{flex:1}
+.space-dot{width:11px;height:11px;flex:none;padding:0;border:0;border-radius:50%;background:#0a84ff;box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px #0a84ff}
+.space-gear{width:20px;height:20px;flex:none;display:grid;place-items:center;border:0;border-radius:5px;background:transparent;color:var(--dim)}
+.space-gear .g{width:14px;height:14px}
+
+.caption{color:#fff;font-size:11.5px;line-height:1.7;max-width:252px}
+.caption b{font-weight:600}
+.caption .tag{display:inline-block;margin-bottom:5px;padding:1px 6px;border-radius:4px;background:rgba(255,255,255,.12);font-size:10.5px;letter-spacing:.3px}
+.caption .state{display:block;margin-top:6px;color:rgba(255,255,255,.55)}
+.notes{color:rgba(255,255,255,.55);font-size:11.5px;line-height:1.85;border-top:.5px solid rgba(255,255,255,.12);padding-top:12px;margin-top:4px}
+.notes b{color:rgba(255,255,255,.85);font-weight:600}
+.notes code{font:10.5px/1.6 ui-monospace,SFMono-Regular,Menlo,monospace;padding:0 4px;border-radius:3px;background:rgba(255,255,255,.09);color:rgba(255,255,255,.8)}
+.notes ul{margin:0;padding-left:18px}
+.notes li{margin:2px 0}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:28px;max-width:900px}
+.cols h3{margin:0 0 6px;font-size:12px;color:rgba(255,255,255,.85)}
+@media(max-width:640px){.cols{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-pin" viewBox="0 0 16 16"><path d="M5.6 2.6h4.8v1.9l-1 1v2.4l1.7 2.1H3.9l1.7-2.1V5.5l-1-1z"/><path d="M8 9.9v3.5"/></symbol>
+  <symbol id="i-folder" viewBox="0 0 16 16"><path d="M2 5.6A1.6 1.6 0 0 1 3.6 4h2.6l1.2 1.6h5A1.6 1.6 0 0 1 14 7.2v4.2A1.6 1.6 0 0 1 12.4 13H3.6A1.6 1.6 0 0 1 2 11.4Z"/></symbol>
+  <symbol id="i-cloud" viewBox="0 0 16 16"><path d="M4.9 11.6h6.6a2.3 2.3 0 0 0 .3-4.6 3.1 3.1 0 0 0-6-.8 2.4 2.4 0 0 0-.9 5.4Z"/></symbol>
+  <symbol id="i-home" viewBox="0 0 16 16"><path d="M2.6 7.6 8 2.8l5.4 4.8"/><path d="M4.2 7v6h7.6V7"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 16 16"><rect x="2.6" y="2.6" width="4.4" height="4.4" rx="1"/><rect x="9" y="2.6" width="4.4" height="4.4" rx="1"/><rect x="2.6" y="9" width="4.4" height="4.4" rx="1"/><rect x="9" y="9" width="4.4" height="4.4" rx="1"/></symbol>
+  <symbol id="i-disk" viewBox="0 0 16 16"><rect x="2" y="3" width="12" height="10" rx="2"/><circle cx="8" cy="8" r="2.6"/><path d="M8 10.6v2.2"/></symbol>
+  <symbol id="i-chevD" viewBox="0 0 16 16"><path d="M3.6 6 8 10.4 12.4 6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 16 16"><circle cx="7" cy="7" r="4.2"/><path d="M10.2 10.2 13.6 13.6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 16 16"><path fill="currentColor" stroke="none" fill-rule="evenodd" d="M13.20 6.97 14.96 7.25 14.96 8.75 13.20 9.03 12.41 10.94 13.45 12.39 12.39 13.45 10.94 12.41 9.03 13.20 8.75 14.96 7.25 14.96 6.97 13.20 5.06 12.41 3.61 13.45 2.55 12.39 3.59 10.94 2.80 9.03 1.04 8.75 1.04 7.25 2.80 6.97 3.59 5.06 2.55 3.61 3.61 2.55 5.06 3.59 6.97 2.80 7.25 1.04 8.75 1.04 9.03 2.80 10.94 3.59 12.39 2.55 13.45 3.61 12.41 5.06Z M10.6 8A2.6 2.6 0 1 0 5.4 8A2.6 2.6 0 1 0 10.6 8Z"/></symbol>
+</defs></svg>
+
+<div class="shell">
+  <div class="top">
+    <div>
+      <h1>侧栏：关闭的固定标签仍属于原组（PROTOTYPE）</h1>
+      <p>在「分割线拖整组」之上立两条准则：<b>① 标签组的位置固定</b>，组与组的上下顺序只由拖动分割线（整组拖动）改变。<b>② 固定标签属于它所在的组</b>，关闭只是变成未激活（行淡显、面板关闭），不改归属；组里打开着的标签都关掉之后，这一组仍留在原位、只显示关闭行，不会并到列表末尾。<b>下面的侧栏可以直接玩</b>：点行尾 × 关闭标签、点关闭行重新打开、拖分割线换组序。</p>
+    </div>
+    <span class="sp"></span>
+    <button class="tbtn" id="theme">切换亮/暗</button>
+  </div>
+
+  <div class="ctl">
+    <span class="lbl">界面图标（app 默认彩色；切线条看颜色还剩多少）</span>
+    <div class="protoseg" id="iconSwitch" role="group" aria-label="界面图标">
+      <button data-icons="color" class="on">彩色</button>
+      <button data-icons="line">线条</button>
+    </div>
+    <button class="tbtn" id="reset" style="margin-left:6px">重置</button>
+  </div>
+
+  <div class="stage">
+    <div class="col">
+      <div class="win">
+        <aside class="sidebar">
+          <div class="sb-top">
+            <div class="lights"><i class="l red"></i><i class="l yellow"></i><i class="l green"></i><span class="app-name">Bay</span></div>
+            <button class="ws-title"><span class="ws-dot"></span><span class="ws-name">Aurora</span><span class="ws-chev"><svg class="g" data-role="ink"><use href="#i-chevD"/></svg></span></button>
+            <label class="goto"><svg class="g" data-role="action"><use href="#i-search"/></svg><input placeholder="前往路径…" spellcheck="false"><kbd>⌘K</kbd></label>
+          </div>
+          <div class="sb-scroll" id="rows"></div>
+          <div class="ws-switch"><button class="space-dot"></button><span class="spacer"></span><button class="space-gear"><svg class="g" data-role="accent"><use href="#i-gear"/></svg></button></div>
+        </aside>
+      </div>
+      <div class="caption">
+        <span class="tag">新方案</span><br>
+        关闭的固定标签仍是本组的未激活成员：一行淡显留在原位；组里打开着的标签都关掉，这一组也不会消失，只显示关闭行。拖动分割线整组换序，是唯一会改变标签组先后的手势。
+        <span class="state" id="capState">当前激活：组 1</span>
+      </div>
+    </div>
+
+    <div class="col" style="max-width:330px;padding-top:36px">
+      <div class="notes" style="border:0;padding-top:0">
+        <h3 style="color:#fff">怎么玩</h3>
+        <ul>
+          <li><b>关闭固定标签</b>：点固定标签行尾的 ×。它变成一行淡显、留在原组原位置，不再有组色与关闭键；点这一行重新打开，面板回到本组。</li>
+          <li><b>关掉组里最后一个打开标签</b>：这一组不会消失，仍留在原位、只显示关闭行；点关闭行把面板放回该组。</li>
+          <li><b>拖分割线</b>：按住任意一条分割线往下 / 往上拖，整组一起换顺序。这是唯一会改变标签组先后的手势。</li>
+          <li><b>普通拖标签</b>：块内上下换位、跨块拖进别的面板区；拖到「新建面板区」入口单独成组，行为不变。关闭行也能拖动，但拖到新建入口不接。</li>
+        </ul>
+        <h3 style="color:#fff;margin-top:12px">口径</h3>
+        <ul>
+          <li>标签组的位置固定：组与组的上下顺序只由拖动分割线改变，点击、开关标签、拖单枚标签都只增删组内标签，不重排已有组。</li>
+          <li>固定标签从固定那一刻起归属所在组；关闭只是未激活，不改归属。只有把它拖到别的组时才改归属。</li>
+          <li>组里没有打开着的面板、只剩关闭的固定标签时，这一组仍然存在并保持原位；分割线照样可以整组拖。</li>
+          <li>临时标签关闭后连页面一起消失；它不属于任何组的关闭成员。</li>
+          <li>组被彻底清空（没有打开标签、也没有属于它的关闭固定标签）时才移除。</li>
+        </ul>
+        <h3 style="color:#fff;margin-top:12px">落点</h3>
+        <ul>
+          <li><code>ui/src/types.ts</code>：<code>GroupLayout</code> 加稳定 <code>id</code>；<code>Page</code> 加 <code>closedGroup</code>（关闭的固定标签仍属于这个组）。</li>
+          <li><code>ui/src/workspace.ts</code>：关固定标签只置未激活并记 <code>closedGroup</code>；点开时回所属组、按组内位置放回面板；组里没有打开面板时该组仍保留。</li>
+          <li><code>ui/src/sidebar.ts</code>：按 <code>closedGroup</code> 归组渲染，去掉末尾独立关闭块；只剩关闭行的组照常成块、带分割线手柄。</li>
+          <li><code>ui/src/state.ts</code>：组 id 与 <code>closedGroup</code> 的读写、旧数据迁移（缺 id 顺序补，缺归属按锚页补）。</li>
+          <li><code>ui/src/main.ts</code>：关闭后焦点顺延到有打开面板的组；点关闭行时把面板放回原组。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+// 每个面板区是一组有序条目：固定与临时标签任意混排；固定标签关闭后仍留在本组（closed）。
+const INITIAL_GROUPS = [
+  { id: 'g1', entries: [{ id: 'p2' }, { id: 't1' }, { id: 't4' }] },
+  // 演示「组里只剩关闭的固定标签」：这一组在中间，仍然存在、保持原位。
+  { id: 'g4', entries: [{ id: 'p4', closed: true }] },
+  { id: 'g2', entries: [{ id: 't2' }, { id: 'p1' }, { id: 't3' }] },
+  { id: 'g3', entries: [{ id: 'p3' }, { id: 't5' }] },
+];
+const PAGES = [
+  { id: 'p2', name: '主目录', path: '~', icon: 'home', role: 'space', pinned: true },
+  { id: 'p1', name: 'iCloud 云盘', path: '~/Library/Mobile Documents', icon: 'cloud', role: 'space', pinned: true },
+  { id: 'p3', name: '应用程序', path: '/Applications', icon: 'grid', role: 'space', pinned: true },
+  { id: 'p4', name: '下载', path: '~/Downloads', icon: 'folder', role: 'space', pinned: true },
+  { id: 't1', name: 'ui', path: '~/Code/Bay/ui/src', icon: 'folder', role: 'warn' },
+  { id: 't4', name: 'Bay', path: '~/Code/Bay', icon: 'folder', role: 'warn' },
+  { id: 't2', name: 'merchant-site-fetch-skill', path: '~/Work/merchant-site-fetch-skill', icon: 'folder', role: 'warn' },
+  { id: 't3', name: 'Code', path: '~/Code', icon: 'folder', role: 'warn' },
+  { id: 't5', name: 'Tools', path: '~/Tools', icon: 'folder', role: 'warn' },
+];
+const pageById = (id) => PAGES.find((p) => p.id === id);
+const keyFor = (gi) => (state.groups.length > 1 && gi < 9 ? `<kbd class="gkey">⌘${gi + 1}</kbd>` : '');
+const ADD = `<button class="page-add" id="addGroup">
+  <svg class="g" data-role="create"><use href="#i-plus"/></svg>
+  <span class="nm">新建面板区</span>
+  <span class="drop-hint hint-arm">拖到这里可单独成组</span>
+  <span class="drop-hint hint-drop">松开：单独成组</span>
+  <kbd>⌘T</kbd>
+</button>`;
+
+let state;
+let nextGroupId = 9;
+function reset() {
+  nextGroupId = 9;
+  state = {
+    groups: INITIAL_GROUPS.map((group) => ({ id: group.id, entries: group.entries.map((entry) => ({ ...entry })) })),
+    active: 0,
+    focus: 'p2',
+  };
+}
+
+function row(page, { focused = false, key = '', closed = false } = {}) {
+  const pinmark = page.pinned
+    ? `<span class="pinmark" title="固定标签"><svg class="g" data-role="action"><use href="#i-pin"/></svg></span>`
+    : '';
+  // 关闭的固定标签不画关闭键；打开着的行悬浮 / 选中时才露 ×。
+  const close = closed ? '' : `<button class="pageclose" data-close="${page.id}" title="关闭标签">×</button>`;
+  return `<div class="page-item${focused ? ' focused' : ''}${closed ? ' is-closed' : ''}" data-id="${page.id}" title="${esc(page.path)}${closed ? '（关闭）' : ''}">
+    <svg class="g" data-role="${page.role}"><use href="#i-${page.icon}"/></svg>
+    <span class="nm"><span class="pn">${esc(page.name)}</span></span>${pinmark}${close}${key}
+  </div>`;
+}
+
+/** 分割线是整组的手柄：组 1 上方也画，最后不画尾线；只剩关闭行的组照样有。 */
+function sep(gi) {
+  return `<div class="grp-sep" data-gi="${gi}" title="拖动分割线调整面板区顺序" aria-label="拖动调整面板区顺序"><span class="grip" aria-hidden="true"></span></div>`;
+}
+
+function render() {
+  const nav = document.getElementById('rows');
+  const parts = [];
+  state.groups.forEach((group, gi) => {
+    parts.push(sep(gi));
+    parts.push(`<div class="block" data-gi="${gi}">${group.entries
+      .map((entry, i) =>
+        row(pageById(entry.id), { focused: state.focus === entry.id, key: i === 0 ? keyFor(gi) : '', closed: !!entry.closed }),
+      )
+      .join('')}</div>`);
+  });
+  parts.push(ADD);
+  nav.innerHTML = parts.join('');
+  const open = state.groups[state.active]?.entries.some((entry) => !entry.closed);
+  document.getElementById('capState').textContent = `当前激活：组 ${state.active + 1}${open ? '' : '（只剩关闭标签）'}`;
+}
+
+/* ===== 标签拖动：块内重排、跨块换区；拖到新建入口 = 单独成组 ===== */
+let tabDrag = null;
+let suppressClick = false;
+
+function addButton() {
+  return document.getElementById('addGroup');
+}
+
+function overAddButton(ev) {
+  const add = addButton();
+  if (!add) return false;
+  const r = add.getBoundingClientRect();
+  return ev.clientX >= r.left - 4 && ev.clientX <= r.right + 4 && ev.clientY >= r.top - 4 && ev.clientY <= r.bottom + 4;
+}
+
+function beginTabDrag(rowEl, page, grabY, groupIndex, closed) {
+  const nav = document.getElementById('rows');
+  const box = rowEl.getBoundingClientRect();
+  const ghost = document.createElement('div');
+  ghost.className = 'tab-ghost2';
+  ghost.style.left = `${box.left}px`;
+  ghost.style.top = `${box.top}px`;
+  ghost.style.width = `${box.width}px`;
+  ghost.append(rowEl.cloneNode(true));
+  const line = document.createElement('div');
+  line.className = 'tab-line2';
+  nav.append(line);
+  document.body.append(ghost);
+  rowEl.classList.add('drag-src');
+  document.body.style.cursor = 'grabbing';
+  // 原组只剩这一枚打开标签、或拖的本来就是关闭行时，「单独成组」等于没变 / 不接。
+  const openCount = state.groups[groupIndex].entries.filter((entry) => !entry.closed).length;
+  const canSplit = !closed && openCount > 1;
+  if (canSplit) addButton()?.classList.add('armed');
+  requestAnimationFrame(() => ghost.classList.add('on'));
+  tabDrag = { page, row: rowEl, nav, ghost, line, grabY, target: null, groupIndex, canSplit, closed };
+}
+
+/** 指针 y 落在哪两行之间：目标面板区 + 插入下标 + 落点线位置。关闭行也是落点与拖动源。 */
+function tabDropAt(sourceRow, clientY) {
+  const nav = document.getElementById('rows');
+  const rows = [...nav.querySelectorAll('.page-item[data-id]')].filter((el) => el !== sourceRow);
+  if (!rows.length) return null;
+  const navBox = nav.getBoundingClientRect();
+  let hit = null;
+  for (const el of rows) {
+    const rect = el.getBoundingClientRect();
+    if (clientY < rect.top + rect.height / 2) {
+      hit = { el, before: true };
+      break;
+    }
+    hit = { el, before: false };
+  }
+  const block = hit.el.closest('.block');
+  const gi = Number(block.dataset.gi);
+  const els = [...block.querySelectorAll('.page-item[data-id]')];
+  const index = hit.before ? els.indexOf(hit.el) : els.indexOf(hit.el) + 1;
+  const y = hit.before ? hit.el.getBoundingClientRect().top : hit.el.getBoundingClientRect().bottom;
+  return { gi, index, y: y - navBox.top - 1 };
+}
+
+function moveTo(id, target) {
+  const fromGi = state.groups.findIndex((group) => group.entries.some((entry) => entry.id === id));
+  if (fromGi < 0) return;
+  const from = state.groups[fromGi].entries.findIndex((entry) => entry.id === id);
+  let gi = target.gi;
+  let index = target.index;
+  if (fromGi === gi) {
+    if (index === from || index === from + 1) return;
+    if (index > from) index -= 1;
+  }
+  const [entry] = state.groups[fromGi].entries.splice(from, 1);
+  // 组里连关闭的固定标签都没有了，才整组移除。
+  if (!state.groups[fromGi].entries.length) {
+    state.groups.splice(fromGi, 1);
+    if (fromGi < gi) gi -= 1;
+  }
+  const group = state.groups[gi];
+  if (!group) return;
+  group.entries.splice(Math.min(index, group.entries.length), 0, entry);
+  state.active = gi;
+  state.focus = id;
+}
+
+/** 把这枚打开着的标签从原组摘出来，在列表末尾单独成组并切过去。 */
+function splitToNewGroup(id) {
+  const fromGi = state.groups.findIndex((group) => group.entries.some((entry) => entry.id === id));
+  if (fromGi < 0) return false;
+  const group = state.groups[fromGi];
+  const entry = group.entries.find((e) => e.id === id);
+  if (!entry || entry.closed) return false;
+  if (group.entries.filter((e) => !e.closed).length <= 1) return false;
+  group.entries = group.entries.filter((e) => e.id !== id);
+  state.groups.push({ id: `g${nextGroupId++}`, entries: [entry] });
+  state.active = state.groups.length - 1;
+  state.focus = id;
+  return true;
+}
+
+function endTabDrag(apply) {
+  const d = tabDrag;
+  tabDrag = null;
+  if (!d) return;
+  d.ghost.remove();
+  d.line.remove();
+  d.row.classList.remove('drag-src');
+  document.body.style.cursor = '';
+  addButton()?.classList.remove('armed', 'drop-new');
+  const target = d.target;
+  if (!apply || !target) return;
+  if (target.create) {
+    if (splitToNewGroup(d.page.id)) {
+      suppressClick = true;
+      setTimeout(() => { suppressClick = false; }, 350);
+      render();
+    }
+  } else {
+    moveTo(d.page.id, target);
+    suppressClick = true;
+    setTimeout(() => { suppressClick = false; }, 350);
+    render();
+  }
+}
+
+document.addEventListener('pointerdown', (event) => {
+  if (event.button !== 0) return;
+  // 点关闭键不开始拖动。
+  if (event.target.closest('.pageclose')) return;
+  const rowEl = event.target.closest('#rows .page-item[data-id]');
+  if (!rowEl) return;
+  const page = pageById(rowEl.dataset.id);
+  if (!page) return;
+  const start = { x: event.clientX, y: event.clientY, row: rowEl, page, closed: rowEl.classList.contains('is-closed') };
+  let dragging = false;
+  const move = (ev) => {
+    if (!dragging) {
+      if (Math.hypot(ev.clientX - start.x, ev.clientY - start.y) <= 4) return;
+      const box = start.row.getBoundingClientRect();
+      const gi = state.groups.findIndex((group) => group.entries.some((entry) => entry.id === page.id));
+      beginTabDrag(start.row, start.page, start.y - box.top, gi, start.closed);
+      dragging = true;
+    }
+    if (!tabDrag) return;
+    tabDrag.ghost.style.top = `${ev.clientY - tabDrag.grabY}px`;
+    if (tabDrag.canSplit && overAddButton(ev)) {
+      tabDrag.target = { create: true };
+      tabDrag.line.style.display = 'none';
+      tabDrag.ghost.classList.add('over-new');
+      addButton().classList.add('drop-new');
+      return;
+    }
+    tabDrag.ghost.classList.remove('over-new');
+    addButton()?.classList.remove('drop-new');
+    const at = tabDropAt(start.row, ev.clientY);
+    tabDrag.target = at;
+    tabDrag.line.style.display = at ? 'block' : 'none';
+    if (at) tabDrag.line.style.top = `${at.y}px`;
+  };
+  const up = (ev) => {
+    document.removeEventListener('pointermove', move);
+    document.removeEventListener('pointerup', up);
+    document.removeEventListener('pointercancel', cancel);
+    if (!dragging) return;
+    // 松手瞬间也按当前指针再定一次落点，慢速松手不会沿用上一帧。
+    if (tabDrag.canSplit && overAddButton(ev)) {
+      tabDrag.target = { create: true };
+    } else if (tabDrag.target?.create) {
+      tabDrag.target = tabDropAt(start.row, ev.clientY);
+    }
+    endTabDrag(true);
+  };
+  const cancel = () => {
+    document.removeEventListener('pointermove', move);
+    document.removeEventListener('pointerup', up);
+    document.removeEventListener('pointercancel', cancel);
+    if (dragging) endTabDrag(false);
+  };
+  document.addEventListener('pointermove', move);
+  document.addEventListener('pointerup', up);
+  document.addEventListener('pointercancel', cancel);
+}, true);
+
+/* ===== 分割线整组拖动：落到哪一组上沿，就插到那一组之前 ===== */
+function groupDropAt(clientY) {
+  const nav = document.getElementById('rows');
+  const blocks = [...nav.querySelectorAll('.block[data-gi]')];
+  if (!blocks.length) return null;
+  const navBox = nav.getBoundingClientRect();
+  for (const block of blocks) {
+    const r = block.getBoundingClientRect();
+    if (clientY < r.top + r.height / 2) {
+      return { before: Number(block.dataset.gi), y: r.top - navBox.top - 1 };
+    }
+  }
+  const last = blocks[blocks.length - 1].getBoundingClientRect();
+  return { before: null, y: last.bottom - navBox.top - 1 };
+}
+
+document.addEventListener('pointerdown', (event) => {
+  if (event.button !== 0) return;
+  const sepEl = event.target.closest('#rows .grp-sep[data-gi]');
+  if (!sepEl) return;
+  event.preventDefault();
+  const gi = Number(sepEl.dataset.gi);
+  const sx = event.clientX;
+  const sy = event.clientY;
+  let dragging = false;
+  let ghost = null;
+  let line = null;
+  let target = null;
+  const move = (ev) => {
+    if (!dragging) {
+      if (Math.hypot(ev.clientX - sx, ev.clientY - sy) <= 4) return;
+      dragging = true;
+      ghost = document.createElement('div');
+      ghost.className = 'grp-ghost';
+      const openCount = state.groups[gi].entries.filter((entry) => !entry.closed).length;
+      const closedCount = state.groups[gi].entries.length - openCount;
+      ghost.innerHTML = `${gi < 9 ? `<kbd>⌘${gi + 1}</kbd>` : ''}<span>面板区 ${gi + 1}</span><span class="n">· ${openCount} 个打开${closedCount ? ` / ${closedCount} 个关闭` : ''}</span>`;
+      ghost.style.left = `${sepEl.getBoundingClientRect().left}px`;
+      ghost.style.top = `${ev.clientY - 14}px`;
+      document.body.append(ghost);
+      requestAnimationFrame(() => ghost.classList.add('on'));
+      line = document.createElement('div');
+      line.className = 'grp-line';
+      document.getElementById('rows').append(line);
+      sepEl.classList.add('src');
+      document.querySelector(`#rows .block[data-gi="${gi}"]`)?.classList.add('src');
+      document.body.classList.add('grp-dragging');
+    }
+    ghost.style.top = `${ev.clientY - 14}px`;
+    target = groupDropAt(ev.clientY);
+    line.style.display = target ? 'block' : 'none';
+    if (target) line.style.top = `${target.y}px`;
+  };
+  const cleanup = () => {
+    document.removeEventListener('pointermove', move);
+    document.removeEventListener('pointerup', up);
+    document.removeEventListener('pointercancel', cancel);
+    ghost?.remove();
+    line?.remove();
+    sepEl.classList.remove('src');
+    document.querySelector(`#rows .block[data-gi="${gi}"]`)?.classList.remove('src');
+    document.body.classList.remove('grp-dragging');
+  };
+  const up = () => {
+    cleanup();
+    if (!dragging || !target) return;
+    const active = state.groups[state.active];
+    const at = target.before === null
+      ? state.groups.length - 1
+      : target.before > gi
+        ? target.before - 1
+        : target.before;
+    if (at !== gi) {
+      const [group] = state.groups.splice(gi, 1);
+      state.groups.splice(at, 0, group);
+      state.active = state.groups.indexOf(active);
+      render();
+    }
+    suppressClick = true;
+    setTimeout(() => { suppressClick = false; }, 350);
+  };
+  const cancel = () => cleanup();
+  document.addEventListener('pointermove', move);
+  document.addEventListener('pointerup', up);
+  document.addEventListener('pointercancel', cancel);
+}, true);
+
+/** 关闭一行：固定标签只置未激活、留在本组；临时标签连页面一起消失。组彻底清空才移除。 */
+function closeEntry(id) {
+  const gi = state.groups.findIndex((group) => group.entries.some((entry) => entry.id === id));
+  if (gi < 0) return;
+  const group = state.groups[gi];
+  const at = group.entries.findIndex((entry) => entry.id === id);
+  const entry = group.entries[at];
+  if (pageById(id).pinned) entry.closed = true;
+  else group.entries.splice(at, 1);
+  if (!group.entries.length) state.groups.splice(gi, 1);
+  // 焦点顺延：本组下一个打开标签 → 后面第一组 → 前面最后一组。
+  if (state.focus === id) {
+    const opens = [];
+    state.groups.forEach((g, gix) => g.entries.forEach((e) => { if (!e.closed) opens.push({ gix, id: e.id }); }));
+    const next = opens.find((o) => o.gix === gi) ?? opens.find((o) => o.gix > gi) ?? opens[opens.length - 1];
+    state.focus = next?.id ?? '';
+    if (next) state.active = next.gix;
+  }
+  // 当前激活组没有打开面板时，顺延到第一个有打开面板的组。
+  if (!state.groups[state.active]?.entries.some((e) => !e.closed)) {
+    const nextActive = state.groups.findIndex((g) => g.entries.some((e) => !e.closed));
+    if (nextActive >= 0) state.active = nextActive;
+  }
+  if (!state.groups.length) reset();
+  render();
+}
+
+/* ===== 单击：关闭 × / 打开关闭行 / 切焦点 ===== */
+document.addEventListener('click', (event) => {
+  if (suppressClick) {
+    suppressClick = false;
+    event.preventDefault();
+    return;
+  }
+  const closeBtn = event.target.closest('#rows .pageclose[data-close]');
+  if (closeBtn) {
+    closeEntry(closeBtn.dataset.close);
+    return;
+  }
+  const rowEl = event.target.closest('#rows .page-item[data-id]');
+  if (rowEl) {
+    const page = pageById(rowEl.dataset.id);
+    const gi = state.groups.findIndex((group) => group.entries.some((entry) => entry.id === page.id));
+    if (gi >= 0) state.active = gi;
+    state.focus = page.id;
+    // 点关闭的固定标签＝重新打开：面板回到它所属的这一组。
+    const entry = gi >= 0 ? state.groups[gi].entries.find((e) => e.id === page.id) : null;
+    if (entry?.closed) entry.closed = false;
+    render();
+    return;
+  }
+  const iconBtn = event.target.closest('#iconSwitch button');
+  if (iconBtn) {
+    document.documentElement.dataset.icons = iconBtn.dataset.icons;
+    document.querySelectorAll('#iconSwitch button').forEach((b) => b.classList.toggle('on', b === iconBtn));
+  }
+});
+
+document.getElementById('theme').addEventListener('click', () => {
+  document.documentElement.dataset.theme = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+});
+document.getElementById('reset').addEventListener('click', () => { reset(); render(); });
+
+reset();
+render();
+</script>
+</body>
+</html>

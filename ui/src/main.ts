@@ -5373,6 +5373,7 @@ function wirePaneDrag(): void {
     const target = hit.dataset.pane;
     const zone = zoneOf(hit, x, y) as Zone;
     const node = curGroup(w());
+    if (!node) return null;
     const next = L.dockPane(node, drag.page, target, zone);
     if (!next || !L.layoutMoved(node, next)) return null;
     return { el: hit, zone };

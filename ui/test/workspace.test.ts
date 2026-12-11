@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { balance, paneIds, splitAt } from '../src/layout';
+import { balance, paneIds, removePane, splitAt } from '../src/layout';
 import type { GroupLayout, Workspace } from '../src/types';
 import {
   activateGroup,
@@ -194,26 +194,30 @@ describe('关标签的焦点顺延', () => {
     const first = ws.focused;
     newCopyGroup(ws);
     const copy = ws.focused;
-    // 切回第一个面板区，关掉它唯一的面板。
+    // 切回第一个面板区，关掉它唯一的面板。固定标签留在本组，这一组不消失。
     openTab(ws, first);
     expect(ws.activeGroup).toBe(0);
     closePage(ws, first, HOME);
-    expect(ws.groups).toHaveLength(1);
-    expect(ws.activeGroup).toBe(0);
+    expect(ws.groups).toHaveLength(2);
+    expect(ws.activeGroup).toBe(1);
     expect(ws.focused).toBe(copy);
+    expect(ws.pages.find((p) => p.id === first)?.closedGroup).toBe(ws.groups[0].id);
   });
 
-  it('reopens the next pinned tab when the last panel area empties', () => {
+  it('reopens the next pinned tab when no panel is open anywhere', () => {
     const ws = fixture();
     const home = ws.pages[0];
     const projects = ws.pages.find((p) => p.pinned && p.id !== home.id)!;
     const result = closePage(ws, home.id, HOME);
-    expect(result?.removedGroup).toBe(true);
+    expect(result?.removedGroup).toBe(false);
     expect(result?.deletedPage).toBe(false);
     expect(result?.homeOpened).toBe(false);
     expect(result?.reopened?.id).toBe(projects.id);
     expect(paneIds(curGroup(ws))).toEqual([projects.id]);
     expect(ws.focused).toBe(projects.id);
+    // home 仍是本组的关闭成员，组保持原位。
+    expect(ws.groups).toHaveLength(1);
+    expect(home.closedGroup).toBe(ws.groups[0].id);
   });
 
   it('opens home when no tab is left, reusing an existing home page', () => {
@@ -262,7 +266,7 @@ describe('工作区与设置页', () => {
     ws.activeGroup = 9;
     ws.focused = 'missing';
     ws.prevFocus = 'missing';
-    ws.groups = [{ color: 'blue', node: { type: 'pane', page: 'missing' } }];
+    ws.groups = [{ id: 'g7', color: 'blue', node: { type: 'pane', page: 'missing' } }];
     ensureInvariants(ws, HOME);
     expect(ws.activeGroup).toBe(0);
     expect(ws.groups).toHaveLength(1);
@@ -547,7 +551,7 @@ describe('不变量修复', () => {
     ws.pages.push(settings);
     // 用户把设置页拖成和目录并排的一块面板：读回时保持组合。
     ws.groups = [
-      { color: 'blue', node: { type: 'split', dir: 'row', ratio: 0.5, a: { type: 'pane', page: home.id }, b: { type: 'pane', page: settings.id } } },
+      { id: 'g8', color: 'blue', node: { type: 'split', dir: 'row', ratio: 0.5, a: { type: 'pane', page: home.id }, b: { type: 'pane', page: settings.id } } },
     ];
     ws.activeGroup = 0;
     ws.focused = settings.id;
@@ -585,6 +589,63 @@ describe('固定路径与面板区颜色', () => {
     expect(home.hist).toEqual([HOME]);
     expect(home.idx).toBe(0);
     expect(ws.focused).toBe(other.id);
+  });
+
+  it('组里最后一个打开标签关掉后，组保留原位、只显示关闭行', () => {
+    const ws = homeOnly();
+    const home = ws.pages[0];
+    newCopyGroup(ws);
+    openTab(ws, home.id);
+    closePage(ws, home.id, HOME);
+
+    expect(ws.groups).toHaveLength(2);
+    expect(ws.groups[0].node).toBeNull();
+    expect(home.closedGroup).toBe(ws.groups[0].id);
+    expect(ws.activeGroup).toBe(1);
+  });
+
+  it('点关闭的固定标签回它所属的组；组里没有面板时把面板放回该组', () => {
+    const ws = homeOnly();
+    const home = ws.pages[0];
+    newCopyGroup(ws);
+    openTab(ws, home.id);
+    closePage(ws, home.id, HOME);
+
+    expect(openTab(ws, home.id)).toBe('open');
+    expect(ws.activeGroup).toBe(0);
+    expect(paneIds(curGroup(ws))).toEqual([home.id]);
+    expect(home.closedGroup).toBeUndefined();
+    expect(ws.groups[0].node).not.toBeNull();
+  });
+
+  it('旧数据：关闭的固定标签按锚页归组；没有成员的组被移除', () => {
+    const ws = homeOnly();
+    const home = ws.pages[0];
+    const copy = splitFocused(ws, 'row')!;
+    const groupId = ws.groups[0].id;
+    // 模拟旧文件：home 已关闭但没有 closedGroup，只留组内锚页。
+    ws.groups[0].node = removePane(ws.groups[0].node!, home.id).node;
+    home.closedGroup = undefined;
+    home.closedBefore = copy.id;
+    ws.groups.push({ id: 'g_empty', color: 'purple', node: null });
+    ensureInvariants(ws, HOME);
+
+    expect(home.closedGroup).toBe(groupId);
+    expect(ws.groups.some((group) => group.id === 'g_empty')).toBe(false);
+    expect(ws.groups).toHaveLength(1);
+  });
+
+  it('拖关闭的固定标签换组：归属跟着改，原组空了整组移除', () => {
+    const ws = homeOnly();
+    const home = ws.pages[0];
+    newCopyGroup(ws);
+    openTab(ws, home.id);
+    closePage(ws, home.id, HOME);
+    expect(home.closedGroup).toBe(ws.groups[0].id);
+
+    expect(moveClosedPageTo(ws, home.id, 1, null)).toBe(true);
+    expect(ws.groups).toHaveLength(1);
+    expect(home.closedGroup).toBe(ws.groups[0].id);
   });
 
   it('关闭分栏里的固定标签：只复位它，临时副本留在面板区里', () => {
@@ -745,7 +806,7 @@ describe('非目录页（Agent / 结果）', () => {
     const ws = fixture();
     const agent = makeAgentPage();
     ws.pages.push(agent);
-    ws.groups[0].node = balance(splitAt(ws.groups[0].node, ws.focused, 'row', agent.id));
+    ws.groups[0].node = balance(splitAt(ws.groups[0].node!, ws.focused, 'row', agent.id));
     ws.focused = agent.id;
     expect(splitFocused(ws, 'row')).toBeNull();
   });
@@ -755,7 +816,7 @@ describe('非目录页（Agent / 结果）', () => {
     const dir = ws.pages[0].id;
     const agent = makeAgentPage();
     ws.pages.push(agent);
-    ws.groups[0].node = balance(splitAt(ws.groups[0].node, dir, 'row', agent.id));
+    ws.groups[0].node = balance(splitAt(ws.groups[0].node!, dir, 'row', agent.id));
 
     ensureInvariants(ws, HOME);
     expect(ws.groups).toHaveLength(1);
@@ -773,7 +834,7 @@ describe('非目录页（Agent / 结果）', () => {
     const ws = homeOnly();
     const agent = makeAgentPage();
     ws.pages.push(agent);
-    ws.groups[0].node = balance(splitAt(ws.groups[0].node, ws.pages[0].id, 'col', agent.id));
+    ws.groups[0].node = balance(splitAt(ws.groups[0].node!, ws.pages[0].id, 'col', agent.id));
 
     const copy = duplicateWorkspace(ws);
     expect(copy.pages.some((page) => page.kind === 'agent')).toBe(true);
@@ -807,7 +868,7 @@ describe('Agent 面板的打开方式', () => {
     const { page } = openAgent(ws);
     // 把 Agent 页挪到另一个面板区
     ws.groups[0].node = { type: 'pane', page: ws.pages[0].id };
-    ws.groups.push({ color: 'purple', node: { type: 'pane', page: page.id } });
+    ws.groups.push({ id: 'g9', color: 'purple', node: { type: 'pane', page: page.id } });
     ws.activeGroup = 0;
     ws.focused = ws.pages[0].id;
 
@@ -851,7 +912,7 @@ describe('结果面板的打开方式', () => {
   it('别的面板区的结果面板不搬：当前面板区各有一块', () => {
     const ws = homeOnly();
     const first = openResultPage(ws);
-    ws.groups.push({ color: 'purple', node: { type: 'pane', page: ws.pages[0].id } });
+    ws.groups.push({ id: 'g10', color: 'purple', node: { type: 'pane', page: ws.pages[0].id } });
     ws.activeGroup = 1;
     ws.focused = ws.pages[0].id;
 
@@ -886,7 +947,7 @@ describe('⌃Tab 最近面板区顺序', () => {
     expect(switcherOrder(ws, [second, first])).toEqual([1, 0, 2]);
 
     // 每块只出现一次；不属于这个工作区的组直接跳过。
-    const stray: GroupLayout = { color: 'blue', node: { type: 'pane', page: 'gone' } };
+    const stray: GroupLayout = { id: 'g11', color: 'blue', node: { type: 'pane', page: 'gone' } };
     expect(switcherOrder(ws, [second, stray, first, second])).toEqual([1, 0, 2]);
 
     // 只有一块：顺序就是它自己（浮层按长度 < 2 不打开）。
@@ -906,10 +967,10 @@ describe('组号顺序（按面板区排列）', () => {
     const [home, , projects, downloads, temp] = ws.pages;
     // 面板区顺序故意打乱：projects、downloads、temp 各一块，home 在最后一块。
     ws.groups = [
-      { color: 'blue', node: { type: 'pane', page: projects.id } },
-      { color: 'purple', node: { type: 'pane', page: downloads.id } },
-      { color: 'green', node: { type: 'pane', page: temp.id } },
-      { color: 'orange', node: { type: 'pane', page: home.id } },
+      { id: 'g12', color: 'blue', node: { type: 'pane', page: projects.id } },
+      { id: 'g13', color: 'purple', node: { type: 'pane', page: downloads.id } },
+      { id: 'g14', color: 'green', node: { type: 'pane', page: temp.id } },
+      { id: 'g15', color: 'orange', node: { type: 'pane', page: home.id } },
     ];
     expect(groupOrder(ws)).toEqual([0, 1, 2, 3]);
   });
@@ -921,6 +982,7 @@ describe('跨面板区拖动标签', () => {
     const [home, photos, downloads] = ws.pages;
     ws.groups = [
       {
+        id: 'g1',
         color: 'blue',
         node: {
           type: 'split',
@@ -930,7 +992,7 @@ describe('跨面板区拖动标签', () => {
           b: { type: 'pane', page: downloads.id },
         },
       },
-      { color: 'purple', node: { type: 'pane', page: photos.id } },
+      { id: 'g16', color: 'purple', node: { type: 'pane', page: photos.id } },
     ];
     ws.activeGroup = 0;
     ws.focused = home.id;
@@ -992,8 +1054,8 @@ describe('拖动关闭的固定标签', () => {
     const ws = makeWorkspace('测试', 'blue', [HOME, '/Users/test/Photos'], ['/Users/test/Downloads']);
     const [home, photos, downloads] = ws.pages;
     ws.groups = [
-      { color: 'blue', node: { type: 'pane', page: home.id } },
-      { color: 'purple', node: { type: 'pane', page: downloads.id } },
+      { id: 'g17', color: 'blue', node: { type: 'pane', page: home.id } },
+      { id: 'g18', color: 'purple', node: { type: 'pane', page: downloads.id } },
     ];
     // photos 关闭在组 0，排在 home 之后。
     photos.closedAfter = home.id;
@@ -1174,7 +1236,7 @@ describe('固定文件（固定住的编辑页）', () => {
     const editor = makeEditorPage('/Users/test/home/a.md', 'edit');
     ws.pages.push(editor);
     const group = ws.groups[0];
-    group.node = splitAt(group.node, ws.pages[0].id, 'row', editor.id);
+    group.node = splitAt(group.node!, ws.pages[0].id, 'row', editor.id);
     pinPath(ws, '/Users/test/home/a.md', undefined, 'edit');
     expect(ws.pages.filter((p) => p.path === '/Users/test/home/a.md')).toHaveLength(1);
     expect(editor.pinned).toBe(true);
@@ -1186,7 +1248,7 @@ describe('固定文件（固定住的编辑页）', () => {
     pinPath(ws, '/Users/test/home/a.md', undefined, 'edit');
     const page = ws.pages.find((p) => p.kind === 'editor')!;
     // 给它一块面板（守卫的常态）。
-    ws.groups[0].node = splitAt(ws.groups[0].node, ws.pages[0].id, 'row', page.id);
+    ws.groups[0].node = splitAt(ws.groups[0].node!, ws.pages[0].id, 'row', page.id);
     expect(isOpen(ws, page.id)).toBe(true);
     const closed = closePage(ws, page.id, HOME)!;
     expect(closed.deletedPage).toBe(false);
@@ -1204,7 +1266,7 @@ describe('固定文件（固定住的编辑页）', () => {
     const ws = homeOnly();
     pinPath(ws, '/Users/test/home/a.md', undefined, 'edit');
     const pinned = ws.pages.find((p) => p.kind === 'editor')!;
-    ws.groups[0].node = splitAt(ws.groups[0].node, ws.pages[0].id, 'row', pinned.id);
+    ws.groups[0].node = splitAt(ws.groups[0].node!, ws.pages[0].id, 'row', pinned.id);
     // 固定那块不动：没有临时编辑器时另起一块装新文件，焦点给新那块。
     const blocked = openEditorPage(ws, '/Users/test/home/b.md', 'edit');
     expect(blocked.created).toBe(true);
@@ -1222,7 +1284,7 @@ describe('一个原子：一个标签一块面板', () => {
   function pinnedEditor(ws: Workspace) {
     pinPath(ws, '/Users/test/home/a.md', undefined, 'edit');
     const page = ws.pages.find((p) => p.kind === 'editor')!;
-    ws.groups[0].node = splitAt(ws.groups[0].node, ws.pages[0].id, 'row', page.id);
+    ws.groups[0].node = splitAt(ws.groups[0].node!, ws.pages[0].id, 'row', page.id);
     return page;
   }
 
@@ -1242,7 +1304,7 @@ describe('一个原子：一个标签一块面板', () => {
     const ws = homeOnly();
     const page = pinnedEditor(ws);
     // 借位：固定编辑页被换去开别的文件之后，别处那块面板也是它。
-    ws.groups.push({ color: 'green', node: { type: 'pane', page: page.id } });
+    ws.groups.push({ id: 'g19', color: 'green', node: { type: 'pane', page: page.id } });
     activateGroup(ws, 0, ws.pages[0].id);
     page.path = '/Users/test/home/other.md';
     const detached = detachPins(ws);

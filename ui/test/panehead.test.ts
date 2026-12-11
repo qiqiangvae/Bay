@@ -19,11 +19,12 @@ function setup(twoPanes = true, extraGroup = false): Workspace {
   const [a, b, c] = ws.pages.map((page) => page.id);
   ws.groups = [
     {
+      id: 'g1',
       color: 'blue',
       node: twoPanes ? { type: 'split', dir: 'row', ratio: 0.5, a: pane(a), b: pane(b) } : pane(a),
     },
   ];
-  if (extraGroup) ws.groups.push({ color: 'purple', node: pane(c) });
+  if (extraGroup) ws.groups.push({ id: 'g4', color: 'purple', node: pane(c) });
   ws.activeGroup = 0;
   ws.focused = a;
   ws.prevFocus = b;

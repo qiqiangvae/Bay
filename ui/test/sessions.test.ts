@@ -32,6 +32,7 @@ function setup(): Workspace {
   ws.pages.push(agent);
   ws.groups = [
     {
+      id: 'g1',
       color: 'orange',
       node: { type: 'split', dir: 'row', ratio: 0.5, a: pane(dir.id), b: pane(agent.id) },
     },

@@ -35,8 +35,8 @@ beforeEach(() => {
           focused: 'p1',
           prevFocus: 'p1',
           groups: [
-            { color: 'blue', node: { type: 'pane', page: 'p1' } },
-            { color: 'purple', node: { type: 'pane', page: 'p2' } },
+            { id: 'g1', color: 'blue', node: { type: 'pane', page: 'p1' } },
+            { id: 'g2', color: 'purple', node: { type: 'pane', page: 'p2' } },
           ],
           pages: [
             { id: 'p1', kind: 'dir', path: '/tmp/demo', pinned: false, hist: ['/tmp/demo'], idx: 0, mode: 'list', sort: { key: 'name', dir: 1 } },

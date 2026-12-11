@@ -30,6 +30,7 @@ let state: typeof import('../src/state');
 let makeAgentPage: typeof import('../src/workspace').makeAgentPage;
 let makeWorkspace: typeof import('../src/workspace').makeWorkspace;
 let openTab: typeof import('../src/workspace').openTab;
+let closePage: typeof import('../src/workspace').closePage;
 let splitFocused: typeof import('../src/workspace').splitFocused;
 let reconcilePlaceTabs: typeof import('../src/workspace').reconcilePlaceTabs;
 let clonePage: typeof import('../src/workspace').clonePage;
@@ -51,7 +52,7 @@ beforeAll(async () => {
   sidebar = await import('../src/sidebar');
   agent = await import('../src/agent');
   state = await import('../src/state');
-  ({ clonePage, focusedPage, makeAgentPage, makeWorkspace, newGroup, openTab, pinPage, reconcilePlaceTabs, splitFocused } = await import('../src/workspace'));
+  ({ clonePage, closePage, focusedPage, makeAgentPage, makeWorkspace, newGroup, openTab, pinPage, reconcilePlaceTabs, splitFocused } = await import('../src/workspace'));
   state.store.home = '/Users/test';
   state.store.workspaces = [makeWorkspace('测试', 'blue', ['/Users/test'])];
   state.store.wsIndex = 0;
@@ -230,6 +231,24 @@ describe('面板区组号（每组只标一次）', () => {
     expect(blockAt(1)).toContain('<kbd class="gkey">⌘2</kbd>');
   });
 
+  it('关掉的固定标签留在它所属的组块里，不并到列表末尾', () => {
+    const workspace = makeWorkspace('测试', 'blue', ['/Users/test'], ['/Users/test/Downloads']);
+    const home = workspace.pages[0];
+    state.store.workspaces = [workspace];
+    state.store.wsIndex = 0;
+    const copy = newCopyGroup(workspace)!;
+    openTab(workspace, home.id);
+    closePage(workspace, home.id, '/Users/test');
+    sidebar.renderSidebar();
+
+    const html = nav();
+    expect(blockAt(0)).toContain(`data-page="${home.id}"`);
+    expect(blockAt(0)).toContain('is-closed');
+    expect(blockAt(1)).toContain(`data-page="${copy.id}"`);
+    // 关着的固定标签不再另起末尾的独立关闭块。
+    expect(html).not.toContain('tabblock closed');
+  });
+
   it('第 10 块及以后没有 ⌘ 提示（快捷键只到 ⌘9）', () => {
     // 每块都有临时标签，10 块都出块：只有前 9 块挂得上 ⌘N。
     const workspace = makeWorkspace('测试', 'blue', ['/Users/test'], ['/Users/test/Downloads']);
@@ -252,8 +271,9 @@ describe('面板区组号（每组只标一次）', () => {
     const [home, other, temp] = workspace.pages;
     // 面板区顺序故意反着来：other 在第 1 块，home 和它的临时标签在第 2 块。
     workspace.groups = [
-      { color: 'blue', node: { type: 'pane', page: other.id } },
+      { id: 'g3', color: 'blue', node: { type: 'pane', page: other.id } },
       {
+        id: 'g2',
         color: 'purple',
         node: { type: 'split', dir: 'row', ratio: 0.5, a: { type: 'pane', page: home.id }, b: { type: 'pane', page: temp.id } },
       },
@@ -479,10 +499,10 @@ describe('收起态图标轨', () => {
     const html = rail();
     expect(html).toContain('<div class="rblock">');
     const group = html.slice(html.indexOf('class="rblock"'));
-    // 锚行（主目录）＋ 两次分栏出来的临时标签，一共三枚。
-    expect(tiles(group.slice(0, group.indexOf('</div>')))).toBe(3);
-    // 关着的固定标签各占一块，块间一条细线。
-    expect(html).toContain('class="rsep"');
+    // 主目录 + 两次分栏出来的临时标签 + 四枚关着的默认固定标签：都归到同一个组，套在同一个块里。
+    expect(tiles(group.slice(0, group.indexOf('</div>')))).toBe(7);
+    // 只有一个组时没有块间细线；关着的固定标签不再另起末尾块。
+    expect(html).not.toContain('class="rsep"');
     // 悬浮气泡的第二行：关闭的固定标签说一句怎么点开
     expect(html).toContain('data-sub="/Network · 点击打开"');
   });

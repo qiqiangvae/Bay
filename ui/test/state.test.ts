@@ -170,10 +170,42 @@ describe('state.json', () => {
     });
     const saved = state.serializeWorkspaces() as Record<string, unknown>;
     const workspace = (saved.workspaces as Record<string, unknown>[])[0];
-    expect(workspace.groups).toEqual([{ color: 'blue', node: { type: 'pane', page: 'p1' } }]);
+    expect(workspace.groups).toEqual([{ id: expect.any(String), color: 'blue', node: { type: 'pane', page: 'p1' } }]);
     expect(workspace.activeGroup).toBe(0);
     expect('layout' in workspace).toBe(false);
     expect(saved.version).toBe(1);
+  });
+
+  it('关闭的固定标签的组归属跟着 state.json 往返，只剩关闭行的组保留', () => {
+    const ok = restore({
+      version: 1,
+      workspaces: [
+        {
+          id: 'ws_closed',
+          name: '关闭',
+          color: 'blue',
+          activeGroup: 1,
+          focused: 'p2',
+          prevFocus: 'p2',
+          groups: [
+            { id: 'g_closed', color: 'blue', node: null },
+            { id: 'g_open', color: 'purple', node: { type: 'pane', page: 'p2' } },
+          ],
+          pages: [{ ...pages[0], pinPath: '~/Desktop', closedGroup: 'g_closed' }, pages[1]],
+        },
+      ],
+    });
+    expect(ok).toBe(true);
+    const workspace = state.store.workspaces[0];
+    expect(workspace.groups.map((group) => group.id)).toEqual(['g_closed', 'g_open']);
+    expect(workspace.groups[0].node).toBeNull();
+    expect(workspace.pages.find((page) => page.id === 'p1')?.closedGroup).toBe('g_closed');
+
+    const saved = state.serializeWorkspaces() as Record<string, unknown>;
+    const savedWs = (saved.workspaces as Record<string, unknown>[])[0] as Record<string, unknown>;
+    expect((savedWs.groups as Record<string, unknown>[])[0]).toEqual({ id: 'g_closed', color: 'blue', node: null });
+    const savedPages = savedWs.pages as Record<string, unknown>[];
+    expect(savedPages.find((page) => page.id === 'p1')?.closedGroup).toBe('g_closed');
   });
 
   it('reads the dragged sidebar width and clamps out-of-range values', () => {
@@ -576,7 +608,7 @@ describe('固定标签的持久化', () => {
     const base = {
       version: 1,
       activeWorkspaceId: 'ws_old',
-      workspaces: [{ id: 'ws_old', name: '旧的', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ color: 'blue', node: { type: 'pane', page: 'p1' } }], activeGroup: 0, pages }],
+      workspaces: [{ id: 'ws_old', name: '旧的', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ id: 'g6', color: 'blue', node: { type: 'pane', page: 'p1' } }], activeGroup: 0, pages }],
     };
     expect(restore(base)).toBe(true);
     expect(state.store.listDensity).toBe('normal');

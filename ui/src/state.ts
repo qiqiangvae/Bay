@@ -717,8 +717,9 @@ function serializePage(page: Page) {
   const pin = page.pinPath ? { pinPath: pretty(page.pinPath, store.home) } : {};
   const pinName = page.pinName ? { pinName: page.pinName } : {};
   const closed =
-    page.pinned && (page.closedBefore || page.closedAfter)
+    page.pinned && (page.closedGroup || page.closedBefore || page.closedAfter)
       ? {
+          ...(page.closedGroup ? { closedGroup: page.closedGroup } : {}),
           ...(page.closedBefore ? { closedBefore: page.closedBefore } : {}),
           ...(page.closedAfter ? { closedAfter: page.closedAfter } : {}),
         }
@@ -913,15 +914,16 @@ function parsePage(raw: unknown, home: string): Page | null {
   const pinned = value.pinned === true;
   const closedAfter = pinned && typeof value.closedAfter === 'string' && value.closedAfter ? value.closedAfter : undefined;
   const closedBefore = pinned && typeof value.closedBefore === 'string' && value.closedBefore ? value.closedBefore : undefined;
+  const closedGroup = pinned && typeof value.closedGroup === 'string' && value.closedGroup ? value.closedGroup : undefined;
   // 旧文件没有 kind，一律按目录页读入；未知 kind 同样退回目录页。
-  if (value.kind === 'settings') return { ...shellPage(id, 'settings', pinned), closedAfter, closedBefore };
-  if (value.kind === 'sessions') return { ...shellPage(id, 'sessions', pinned), closedAfter, closedBefore };
-  if (value.kind === 'welcome') return { ...shellPage(id, 'welcome', pinned), closedAfter, closedBefore };
+  if (value.kind === 'settings') return { ...shellPage(id, 'settings', pinned), closedGroup, closedAfter, closedBefore };
+  if (value.kind === 'sessions') return { ...shellPage(id, 'sessions', pinned), closedGroup, closedAfter, closedBefore };
+  if (value.kind === 'welcome') return { ...shellPage(id, 'welcome', pinned), closedGroup, closedAfter, closedBefore };
   if (value.kind === 'agent') {
     // 老布局的 Agent 页没有 agent：留空，按设置里那条默认值算。
-    return { ...shellPage(id, 'agent', pinned), agent: cleanCommand(value.agent) || undefined, closedAfter, closedBefore };
+    return { ...shellPage(id, 'agent', pinned), agent: cleanCommand(value.agent) || undefined, closedGroup, closedAfter, closedBefore };
   }
-  if (value.kind === 'translation') return { ...shellPage(id, 'translation', pinned), closedAfter, closedBefore };
+  if (value.kind === 'translation') return { ...shellPage(id, 'translation', pinned), closedGroup, closedAfter, closedBefore };
   // 便签：类型读不回来按 Markdown；它从来不可固定。
   if (value.kind === 'scratch') {
     const scratchType = isScratchType(value.scratchType) ? value.scratchType : 'md';
@@ -930,7 +932,7 @@ function parsePage(raw: unknown, home: string): Page | null {
   }
   // 文档页只有两页，未知的一律当帮助。
   if (value.kind === 'doc') {
-    return { ...shellPage(id, 'doc', pinned), doc: value.doc === 'changelog' ? 'changelog' : 'help', closedAfter, closedBefore };
+    return { ...shellPage(id, 'doc', pinned), doc: value.doc === 'changelog' ? 'changelog' : 'help', closedGroup, closedAfter, closedBefore };
   }
   // Hosts 页全应用一张，不可固定；读回来就是空壳，分组数据在 hosts.json。
   if (value.kind === 'hosts') return shellPage(id, 'hosts', false);
@@ -950,6 +952,7 @@ function parsePage(raw: unknown, home: string): Page | null {
       pinned: true,
       pinPath: rawPin.startsWith('/') ? rawPin : path,
       pinName: typeof value.pinName === 'string' && value.pinName.trim() ? value.pinName.trim() : undefined,
+      closedGroup,
       closedAfter,
       closedBefore,
     };
@@ -979,6 +982,7 @@ function parsePage(raw: unknown, home: string): Page | null {
     pinned,
     pinPath,
     pinName,
+    closedGroup,
     closedAfter,
     closedBefore,
     origin,

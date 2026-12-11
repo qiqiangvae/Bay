@@ -223,7 +223,8 @@ export function renderPanes(): void {
   detachEditorViews();
   // 撑满：只画那一块，其它面板连位置都不占（指引在它自己的面板头里，不另起横条）。
   const solo = maxed ? pageById(w, maxed) : undefined;
-  container.innerHTML = solo ? paneHTML(solo) : layoutHTML(curGroup(w));
+  const groupNode = curGroup(w);
+  container.innerHTML = solo ? paneHTML(solo) : groupNode ? layoutHTML(groupNode) : '';
   // 刚建的那块从右下角往左上角放大淡入：只在这一次重画挂类，普通重绘不会重播。
   for (const id of fresh) paneElement(id)?.classList.add('enter');
   const shown = solo ? [solo.id] : ids;

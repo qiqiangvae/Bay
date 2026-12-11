@@ -238,24 +238,24 @@ export function renderSidebar(): void {
     </button>`;
 
   // 侧栏按面板区成块：块内按面板树先序，固定与临时标签任意混排；每块最上方一条分割线，
-  // 分割线兼整组拖动手柄（线属于它下面那一组）。关闭的固定标签不在面板树里，
-  // 按 closedBefore / closedAfter 插回组内（保持关闭）；两个锚页都不在了才退到末尾一个独立的关闭块。
+  // 分割线兼整组拖动手柄（线属于它下面那一组）。关闭的固定标签仍属于它所在的组（closedGroup），
+  // 按 closedBefore / closedAfter 插回组内；组里没有打开的面板时，它让这一组继续存在。
   const byId = new Map(w.pages.map((page) => [page.id, page]));
   const groupRows = (index: number): Page[] =>
     L.paneIds(w.groups[index].node)
       .map((id) => byId.get(id))
       .filter((page): page is Page => page !== undefined);
-  const anchored = new Map<number, Page[]>();
-  const loose: Page[] = [];
+  const closedByGroup = new Map<string, Page[]>();
   for (const page of w.pages) {
     if (!page.pinned || groupIndexOf(w, page.id) >= 0) continue;
-    const anchor = page.closedBefore ?? page.closedAfter;
-    const index = anchor ? groupIndexOf(w, anchor) : -1;
-    if (index >= 0) {
-      const list = anchored.get(index);
-      if (list) list.push(page);
-      else anchored.set(index, [page]);
-    } else loose.push(page);
+    const gid =
+      page.closedGroup && w.groups.some((group) => group.id === page.closedGroup)
+        ? page.closedGroup
+        : w.groups[w.groups.length - 1]?.id;
+    if (!gid) continue;
+    const list = closedByGroup.get(gid);
+    if (list) list.push(page);
+    else closedByGroup.set(gid, [page]);
   }
   const keyFor = (index: number): string => groupKeyHTML(index, w.groups.length);
   const blockHTML = (index: number, rows: Page[]): string =>
@@ -264,27 +264,24 @@ export function renderSidebar(): void {
       .join('')}</div>`;
   const entriesOf = (index: number): Page[] => {
     const entries = groupRows(index);
-    for (const page of anchored.get(index) ?? []) {
+    for (const page of closedByGroup.get(w.groups[index].id) ?? []) {
       if (page.closedBefore) {
         const at = entries.findIndex((row) => row.id === page.closedBefore);
         entries.splice(at >= 0 ? at : entries.length, 0, page);
       } else if (page.closedAfter) {
         const at = entries.findIndex((row) => row.id === page.closedAfter);
         entries.splice(at >= 0 ? at + 1 : entries.length, 0, page);
-      }
+      } else entries.push(page);
     }
     return entries;
   };
   const blocks: string[] = [];
-  const sepFor = (index: number | null): string =>
-    index === null
-      ? '<div class="tabsep" aria-hidden="true"></div>'
-      : `<div class="tabsep" data-grouphandle="${index}" role="separator" title="${esc(t('拖动分割线调整面板区顺序'))}"><span class="grip" aria-hidden="true"></span></div>`;
+  const sepFor = (index: number): string =>
+    `<div class="tabsep" data-grouphandle="${index}" role="separator" title="${esc(t('拖动分割线调整面板区顺序'))}"><span class="grip" aria-hidden="true"></span></div>`;
   w.groups.forEach((_, index) => {
     const entries = entriesOf(index);
     if (entries.length) blocks.push(sepFor(index) + blockHTML(index, entries));
   });
-  if (loose.length) blocks.push(sepFor(null) + `<div class="tabblock closed">${loose.map((page) => pageItemHTML(page, '')).join('')}</div>`);
   // 拖文件进侧栏空白处：最后撑开一条插入位，说明松手会固定到这里。
   const pinSlot =
     '<div class="pin-slot" aria-hidden="true">' +
@@ -303,7 +300,7 @@ export function renderSidebar(): void {
   const peek = document.getElementById('sbpeekscroll');
   if (peek) peek.innerHTML = nav.innerHTML;
 
-  // 窄轨与展开列表同一条顺序：组内条目（含关闭行）成块，未锚定的关闭标签合到末尾一块。
+  // 窄轨与展开列表同一条顺序：组内条目（含关闭行）成块，只剩关闭行的组也照常成块。
   const railBlock = (rows: Page[]): string =>
     rows.length > 1 ? `<div class="rblock">${rows.map(railItemHTML).join('')}</div>` : railItemHTML(rows[0]);
   const railBlocks: string[] = [];
@@ -311,7 +308,6 @@ export function renderSidebar(): void {
     const entries = entriesOf(index);
     if (entries.length) railBlocks.push(railBlock(entries));
   });
-  if (loose.length) railBlocks.push(railBlock(loose));
   railEl.innerHTML =
     railBlocks.join('<div class="rsep" aria-hidden="true"></div>') +
     `<button type="button" class="page-item rtile plus" data-newgroup="1" data-tip="${esc(t('新建面板区'))}" data-sub="⌘T" aria-label="${esc(t('新建面板区 ⌘T'))}"><span class="g">${I.plus}</span></button>`;
