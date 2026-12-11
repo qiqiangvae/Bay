@@ -1,5 +1,7 @@
 # Bay
 
+[English](readme.en.md) | 简体中文
+
 macOS 文件管理器：像 Arc 一样用工作区与侧栏标签组织目录，像终端一样把多个目录切分到一屏对照；内置 Agent 与翻译。Rust + Tauri 2 写本体，界面交给系统自带的 WebView，安装包里不打包浏览器内核。
 
 官网与下载：<https://bay.qiqiang.online>

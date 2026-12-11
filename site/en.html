@@ -1,0 +1,692 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Bay — macOS file manager</title>
+<meta name="description" content="Lay out the folders you're working in across one window. Browse, move, edit, compress, translate and hand off to an Agent — all in the same window. Organizations in three layers, split in any direction, double-tap ⇧⇧ to find a path / file / setting / command, a Staging Area that gathers files across folders. Just a few dozen MB installed, and it won't slow your Mac down.">
+<meta name="theme-color" content="#0e6f66">
+<meta property="og:title" content="Bay — macOS file manager">
+<meta property="og:description" content="Lay out the folders you're working in across one window. Browse, move, edit, compress, translate and hand off to an Agent — all in the same window. Just a few dozen MB.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://bay.qiqiang.online/en.html">
+<meta property="og:locale" content="en_US">
+<meta property="og:image" content="https://bay.qiqiang.online/icon.png">
+<link rel="alternate" hreflang="zh-CN" href="https://bay.qiqiang.online/">
+<link rel="alternate" hreflang="en" href="https://bay.qiqiang.online/en.html">
+<link rel="alternate" hreflang="x-default" href="https://bay.qiqiang.online/">
+<link rel="icon" type="image/png" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<style>
+*,*::before,*::after{box-sizing:border-box}
+:root{
+  --paper:#f7f8f7; --card:#fff; --raised:#eef0ef; --sunken:#f1f2f1;
+  --ink:#141716; --ink-2:#4a504e; --ink-3:#6f7673;
+  --line:rgba(20,23,22,.09); --line-strong:rgba(20,23,22,.16);
+  --accent:#0f7668; --accent-soft:rgba(15,118,104,.08);
+  --good:#15803d; --bad:#b42318;
+  --mono:ui-monospace,SFMono-Regular,"SF Mono",Menlo,monospace;
+  --ease:cubic-bezier(.22,1,.36,1);
+}
+:root[data-theme="dark"]{
+  --paper:#0e1110; --card:#151918; --raised:#1c211f; --sunken:#111514;
+  --ink:#e9ecea; --ink-2:#a4aba7; --ink-3:#7b837f;
+  --line:rgba(233,236,234,.09); --line-strong:rgba(233,236,234,.16);
+  --accent:#4cc2b1; --accent-soft:rgba(76,194,177,.1);
+  --good:#4cc38a; --bad:#ff8074;
+}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--paper);color:var(--ink);font:15px/1.65 -apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+.wrap{width:min(100% - 48px,1080px);margin:0 auto}
+.mono{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.num{display:block;font:12px/16px var(--mono);color:var(--ink-3);margin-bottom:12px}
+.kbd{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:17px;padding:0 4px;border-radius:4px;border:1px solid var(--line);background:var(--sunken);font:500 10px/1 var(--mono);color:var(--ink-2);vertical-align:1px}
+code{font:12.5px/1.5 var(--mono);background:var(--sunken);border:1px solid var(--line);border-radius:4px;padding:1px 5px}
+
+/* 导航 */
+.nav{position:sticky;top:0;z-index:40;background:color-mix(in srgb,var(--paper) 86%,transparent);backdrop-filter:saturate(150%) blur(14px);border-bottom:1px solid var(--line)}
+.nav .wrap{display:flex;align-items:center;gap:24px;height:56px}
+.brand{display:flex;align-items:center;gap:8px;font-weight:500;font-size:16px}
+.brand img{width:22px;height:22px;border-radius:5px;display:block}
+.nav nav{display:flex;gap:20px;margin-left:auto}
+.nav nav a{font-size:13.5px;color:var(--ink-2);text-decoration:none;transition:color 140ms var(--ease)}
+.nav nav a:hover{color:var(--ink)}
+@media (max-width:760px){.nav nav{display:none}}
+.theme-btn{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--ink-2);cursor:pointer;transition:background 140ms var(--ease)}
+.theme-btn:hover{background:var(--raised)}
+.theme-btn svg{width:15px;height:15px;display:block}
+.lang-btn{display:inline-flex;align-items:center;justify-content:center;height:32px;padding:0 9px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--ink-2);font:500 12px/1 var(--mono);text-decoration:none;transition:background 140ms var(--ease)}
+.lang-btn:hover{background:var(--raised)}
+.btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px;border-radius:8px;font-size:13px;font-weight:500;text-decoration:none;border:1px solid transparent;transition:background 140ms var(--ease),border-color 140ms var(--ease)}
+.btn.primary{background:var(--ink);color:var(--paper)}
+.btn.primary:hover{opacity:.88}
+.btn.ghost{border-color:var(--line-strong);color:var(--ink)}
+.btn.ghost:hover{background:var(--raised)}
+.btn:active{transform:scale(.98)}
+
+/* Hero：左边文字，右边同屏窗口 */
+.hero{padding:64px 0 88px;position:relative}
+.hero .wrap{display:grid;grid-template-columns:320px minmax(0,1fr);gap:56px;align-items:center;min-height:calc(100vh - 152px)}
+.hero-txt{position:relative;z-index:1}
+.hero h1{margin:0 0 20px;font-size:clamp(34px,4.4vw,50px);line-height:1.06;letter-spacing:-.03em;font-weight:500}
+.hero h1 em{font-style:normal}
+.lede{margin:0 0 28px;font-size:16.5px;line-height:1.7;color:var(--ink-2)}
+.cta{display:flex;gap:10px;flex-wrap:wrap}
+.cta .btn{height:40px;padding:0 18px;font-size:14px}
+.meta{margin:20px 0 0;font:12px/16px var(--mono);color:var(--ink-3);display:flex;flex-wrap:wrap;gap:4px 14px}
+/* 窗口：实界面 mock（bay-winmock.html） */
+.shot{position:relative}
+.shot-frame{position:relative;aspect-ratio:1180/756;border-radius:12px;border:1px solid var(--line-strong);overflow:hidden;background:var(--card)}
+.shot iframe{position:absolute;inset:0;width:1180px;height:756px;border:0;transform-origin:0 0;transform:scale(var(--k,1));pointer-events:none}
+.shot-cap{margin:12px 0 0;font-size:12.5px;color:var(--ink-3)}
+@media (max-width:920px){
+  .hero .wrap{grid-template-columns:1fr;gap:40px;min-height:0}
+  }
+@media (max-width:560px){.shot-frame{aspect-ratio:4/3}}
+
+/* 入口三列：文件管理 / 文件操作 / 文件处理 */
+.doors{border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.doors .wrap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+.door{padding:36px 32px;text-decoration:none;transition:background 140ms var(--ease)}
+.door + .door{border-left:1px solid var(--line)}
+.door:hover{background:var(--raised)}
+.door .n{font:12px/16px var(--mono);color:var(--accent)}
+.door b{display:block;margin:10px 0 6px;font-size:17px;font-weight:500}
+.door span{font-size:13.5px;line-height:1.6;color:var(--ink-2)}
+@media (max-width:760px){.doors .wrap{grid-template-columns:1fr}.door + .door{border-left:0;border-top:1px solid var(--line)}}
+
+/* 分区 */
+section{padding:112px 0}
+.sec-head{max-width:600px;margin-bottom:56px}
+.sec-head h2{margin:0 0 14px;font-size:clamp(26px,3vw,34px);line-height:1.2;letter-spacing:-.022em;font-weight:500}
+.sec-head p{margin:0;color:var(--ink-2);font-size:15.5px}
+.alt{background:var(--card);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+
+/* 两列对照：文字 + 示意 */
+.duo{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:64px;align-items:center}
+.duo + .duo{margin-top:96px}
+@media (max-width:840px){.duo{grid-template-columns:1fr;gap:32px}}
+.duo h3{margin:0 0 10px;font-size:19px;line-height:1.4;font-weight:500;letter-spacing:-.012em}
+.duo p{margin:0;color:var(--ink-2);font-size:14.5px}
+.duo p + p{margin-top:10px}
+.art{position:relative;border:1px solid var(--line-strong);border-radius:12px;background:var(--card);padding:20px;min-height:220px;display:flex;flex-direction:column;justify-content:center;gap:12px}
+
+/* 树（工作区 × 面板区） */
+.tree{display:flex;flex-direction:column;gap:2px;font-size:13px}
+.tree .t{display:flex;align-items:center;gap:9px;height:30px;padding:0 10px;border-radius:6px;color:var(--ink-2)}
+.tree .t .sq{width:8px;height:8px;border-radius:2px;border:1px solid var(--ink-3);flex:none}
+.tree .t .k{margin-left:auto;font:11px/1 var(--mono);color:var(--ink-3)}
+.tree .t.on{background:var(--accent-soft);color:var(--ink)}
+.tree .t.on .sq{border-color:transparent;background:var(--accent)}
+.tree .t.sub{padding-left:26px}
+.tree .lab{font:11px/1 var(--mono);color:var(--ink-3);margin:10px 0 4px;padding:0 10px}
+.tree .lab:first-child{margin-top:0}
+
+/* 分栏示意 */
+.splits{display:grid;grid-template-columns:.8fr 1.3fr .9fr;gap:6px;flex:1;min-height:170px}
+.splits .c{border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--sunken);display:flex;flex-direction:column;gap:7px;min-width:0}
+.splits .c b{font-size:12px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.splits .c .ln{height:5px;border-radius:3px;background:var(--line-strong);opacity:.6}
+.splits .c .ln.s{width:60%}
+.splits .c.on{border-color:transparent;background:var(--card);box-shadow:inset 2px 0 0 var(--accent)}
+@media (max-width:560px){.splits{grid-template-columns:1fr 1fr;min-height:0}.splits .c:last-child{display:none}}
+
+/* 搬运用途示意 */
+.move{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center}
+.move .box{border:1px solid var(--line);border-radius:8px;padding:10px 12px;font-size:12.5px;background:var(--sunken)}
+.move .box big{display:block;font:11px/14px var(--mono);color:var(--ink-3);margin-bottom:2px}
+.move .mid{font:11px/1 var(--mono);color:var(--ink-2);text-align:center}
+.move .mid b{display:block;color:var(--ink);font-weight:500;margin-bottom:2px}
+
+/* 暂存区 */
+.tray{border:1px solid var(--line-strong);border-radius:10px;overflow:hidden}
+.tray .h{display:flex;align-items:center;gap:8px;height:34px;padding:0 12px;border-bottom:1px solid var(--line);font-size:12px;color:var(--ink-2);background:var(--sunken)}
+.tray .h .c{margin-left:auto;font:11px/1 var(--mono);color:var(--ink-3)}
+.tray .r{display:flex;align-items:center;gap:8px;height:30px;padding:0 12px;font-size:12.5px;border-top:1px solid var(--line)}
+.tray .r:first-of-type{border-top:0}
+.tray .r .p{margin-left:auto;font:11px/1 var(--mono);color:var(--ink-3)}
+.tray .f{display:flex;gap:8px;padding:10px 12px;border-top:1px solid var(--line);background:var(--sunken)}
+.tray .f span{height:26px;line-height:24px;padding:0 12px;border-radius:6px;border:1px solid var(--line-strong);font-size:12px}
+.tray .f span.p{background:var(--ink);color:var(--paper);border-color:transparent}
+
+/* 三大块卡片（操作 / 处理） */
+.cols{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border-top:1px solid var(--line)}
+.cols .it{padding:28px 24px 28px 0}
+.cols .it + .it{border-left:1px solid var(--line);padding-left:24px}
+@media (max-width:840px){.cols{grid-template-columns:1fr}.cols .it + .it{border-left:0;border-top:1px solid var(--line);padding-left:0}}
+.cols h4{margin:0 0 8px;font-size:15.5px;font-weight:500}
+.cols p{margin:0;font-size:13.5px;line-height:1.72;color:var(--ink-2)}
+.cols + .cols{margin-top:0}
+
+/* 编辑器示意 */
+.edp{border:1px solid var(--line-strong);border-radius:10px;overflow:hidden;font-size:12.5px}
+.edp .bar{display:flex;align-items:center;gap:8px;height:32px;padding:0 12px;border-bottom:1px solid var(--line);background:var(--sunken);font-size:11.5px;color:var(--ink-3)}
+.edp .bar .tabs{margin-left:auto;display:flex;gap:2px;padding:2px;border:1px solid var(--line);border-radius:6px;background:var(--card)}
+.edp .bar .tabs i{font-style:normal;padding:2px 8px;border-radius:4px;color:var(--ink-3)}
+.edp .bar .tabs i.on{background:var(--raised);color:var(--ink)}
+.edp .body{padding:16px 18px;line-height:1.9;background:var(--card)}
+.edp .body .h1{font-size:18px;font-weight:500;margin-bottom:4px}
+.edp .body .li{padding-left:14px;position:relative;color:var(--ink-2)}
+.edp .body .li::before{content:"·";position:absolute;left:3px;color:var(--ink-3)}
+.edp .body mark{background:var(--accent-soft);color:var(--accent);border-radius:2px;padding:0 2px}
+.edp .body table{border-collapse:collapse;margin-top:6px;font-size:12px;width:100%}
+.edp .body td{border:1px solid var(--line);padding:3px 8px;color:var(--ink-2)}
+.edp .banner{display:flex;align-items:center;gap:10px;padding:8px 12px;border-top:1px solid var(--line);font-size:12px;color:var(--ink-2);background:var(--sunken)}
+.edp .banner b{margin-left:auto;font-weight:500;padding:3px 10px;border-radius:6px;border:1px solid var(--line-strong);background:var(--card);color:var(--ink)}
+.edp .banner b.p{background:var(--ink);color:var(--paper);border-color:transparent}
+
+/* 三种处理并排 */
+.treat{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+@media (max-width:760px){.treat{grid-template-columns:1fr}}
+.treat .c{border:1px solid var(--line-strong);border-radius:10px;background:var(--card);padding:14px;display:flex;flex-direction:column;gap:8px;font-size:12.5px;color:var(--ink-2);min-height:210px}
+.treat .c .k{font:11px/14px var(--mono);color:var(--ink-3)}
+.treat .c b{font-weight:500;color:var(--ink);font-size:14px}
+.treat .c .row{height:22px;border-radius:5px;background:var(--sunken);display:flex;align-items:center;padding:0 8px;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.treat .c .row.on{background:var(--accent-soft);color:var(--accent)}
+.treat .c .src,.treat .c .dst{line-height:1.75;color:var(--ink-2)}
+.treat .c .dst{color:var(--ink)}
+.treat .c .div{border-top:1px solid var(--line);margin:2px 0}
+
+/* Agent */
+.agrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:0;border-top:1px solid var(--line);margin-top:40px}
+.agrid .a{padding:24px 24px 0 0}
+.agrid .a + .a{border-left:1px solid var(--line);padding-left:24px}
+.agrid h4{margin:0 0 6px;font-size:15px;font-weight:500}
+.agrid p{margin:0;font-size:13.5px;line-height:1.72;color:var(--ink-2)}
+.agrid .presets{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.agrid .presets span{font:11.5px/1 var(--mono);padding:5px 8px;border-radius:5px;border:1px solid var(--line);color:var(--ink-2)}
+@media (max-width:840px){.agrid{grid-template-columns:1fr}.agrid .a + .a{border-left:0;border-top:1px solid var(--line);padding-left:0;padding-top:24px}}
+
+/* 皮肤 */
+.skins{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+@media (max-width:760px){.skins{grid-template-columns:1fr}}
+.skin{border:1px solid var(--line-strong);border-radius:10px;overflow:hidden;background:var(--card)}
+.skin .v{height:104px;display:grid;grid-template-columns:56px 1fr;gap:4px;padding:8px;background:var(--sunken)}
+.skin .v .s{border-radius:5px;background:var(--card);opacity:.9}
+.skin .v .m{display:grid;grid-template-rows:1fr 1fr;gap:4px}
+.skin .v .m div{border-radius:5px;background:var(--card)}
+.skin .v.glass{background:linear-gradient(160deg,rgba(120,160,255,.18),rgba(80,200,170,.12))}
+.skin .v.glass .s,.skin .v.glass .m div{background:rgba(255,255,255,.45);border:1px solid rgba(255,255,255,.6)}
+.skin .v.isl{background:var(--paper);padding:10px}
+.skin .v.isl .s,.skin .v.isl .m div{background:var(--card);box-shadow:0 1px 2px rgba(0,0,0,.06);border-radius:8px}
+.skin .cap{padding:12px 14px;border-top:1px solid var(--line)}
+.skin .cap b{display:block;font-weight:500;font-size:14px;margin-bottom:2px}
+.skin .cap span{font-size:12.5px;color:var(--ink-2)}
+
+/* 体积 */
+.meter{border:1px solid var(--line-strong);border-radius:10px;background:var(--card);padding:20px}
+.meter .bar{height:10px;border-radius:5px;background:var(--sunken);overflow:hidden}
+.meter .bar i{display:block;height:100%;width:4%;background:var(--accent);border-radius:5px}
+.meter .lg{display:flex;justify-content:space-between;margin-top:8px;font:11.5px/1.5 var(--mono);color:var(--ink-3)}
+.meter .lg b{font-weight:500;color:var(--ink)}
+
+/* 安装 */
+.install-grid{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:24px}
+@media (max-width:840px){.install-grid{grid-template-columns:1fr}}
+.brew{border:1px solid var(--line-strong);border-radius:10px;background:var(--card);overflow:hidden}
+.brew .top{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);font:11.5px/1 var(--mono);color:var(--ink-3)}
+.brew .top b{margin-left:auto;font-weight:400;color:var(--ink-2)}
+.brew pre{margin:0;padding:16px 14px;font:13px/1.7 var(--mono);color:var(--ink);overflow-x:auto}
+.brew pre span{color:var(--ink-3)}
+.brew .note{padding:10px 14px;border-top:1px solid var(--line);font-size:12.5px;line-height:1.7;color:var(--ink-2);background:var(--sunken)}
+.dl{border:1px solid var(--line-strong);border-radius:10px;background:var(--card);padding:20px;display:flex;flex-direction:column;gap:14px}
+.dl p{margin:0;font-size:13.5px;line-height:1.7;color:var(--ink-2)}
+.dl .btn{align-self:flex-start;height:38px;padding:0 18px;font-size:13.5px}
+
+/* 边界 */
+
+footer{border-top:1px solid var(--line);padding:32px 0 48px}
+footer .wrap{display:flex;flex-wrap:wrap;gap:16px;font-size:12.5px;color:var(--ink-3)}
+footer a{color:var(--ink-2);text-decoration:none}
+footer a:hover{color:var(--ink)}
+footer .sp{flex:1}
+
+@media (prefers-reduced-motion:no-preference){.rv{opacity:0;transform:translateY(8px);transition:opacity 420ms var(--ease),transform 420ms var(--ease)}.rv.in{opacity:1;transform:none}.hero .rv{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}
+</style>
+</head>
+<body>
+<script>
+// Apply the theme before paint so the page never flashes light
+try{var t=localStorage.getItem('bay-site-theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t;}catch(e){}
+</script>
+
+<header class="nav">
+  <div class="wrap">
+    <a class="brand" href="#top" style="text-decoration:none;color:inherit"><img src="icon.png" alt="" width="22" height="22">Bay</a>
+    <nav>
+      <a href="#manage">Workspaces</a>
+      <a href="#search">Search</a>
+      <a href="#agent">Agent</a>
+      <a href="#look">Appearance</a>
+      <a href="#install">Install</a>
+    </nav>
+    <button class="theme-btn" id="themeBtn" type="button" aria-label="Toggle light and dark">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/><circle cx="8" cy="8" r="3"/></svg>
+    </button>
+    <a class="lang-btn" href="index.html" hreflang="zh-CN" lang="zh-CN" aria-label="切换到中文">中文</a>
+    <a class="btn primary" href="#install">Download v0.2.0</a>
+  </div>
+</header>
+
+<main id="top">
+
+<!-- Hero -->
+<section class="hero">
+  <div class="wrap">
+    <div class="hero-txt rv">
+      <span class="num">v0.2.0 · macOS 12+ · Universal binary</span>
+      <h1>One window,<br>every folder<br>you <em>work in</em></h1>
+      <p class="lede">Browse, move, compress, rename, edit Markdown, translate, hand off to an Agent — file management, file operations and file processing, all done in one window.</p>
+      <div class="cta">
+        <a class="btn primary" href="#install">Download for macOS</a>
+        <a class="btn ghost" href="https://github.com/qiqiangvae/Bay">View on GitHub</a>
+      </div>
+      <p class="meta"><span>All your folders in one window</span><span>A dozen MB</span><span>Data stays on your Mac</span></p>
+    </div>
+
+    <div class="shot rv">
+      <div class="shot-frame">
+        <iframe src="bay-winmock.html" title="Bay's main window: the folder sidebar on the left, a folder and an Agent side by side in the same pane group on the right" loading="lazy"></iframe>
+      </div>
+      <p class="shot-cap">Folders, an editor pane and an Agent side by side in one pane group. It reuses the app's own scratch workspace: the colored dots only mark which area has focus, and both panes on screen share context</p>
+    </div>
+  </div>
+</section>
+
+<!-- Three doors -->
+<section class="doors" id="doors" style="padding:0">
+  <div class="wrap rv">
+    <a class="door" href="#manage">
+      <span class="n">01</span>
+      <b>One set of context, switched back as a whole</b>
+      <span>A workspace is an Arc-style session: folders, splits and Agent conversations are saved together, and switching back finds everything as you left it. The sidebar splits into pinned and temporary; a closed pinned tab comes back with one click</span>
+    </a>
+    <a class="door" href="#search">
+      <span class="n">02</span>
+      <b>Prune first, then search</b>
+      <span>Dependency folders like node_modules are skipped by default. The rules share the .gitignore engine, and you can layer a .bayignore on top; in a folder of hundreds of thousands of files, you find the ones you care about</span>
+    </a>
+    <a class="door" href="#agent">
+      <span class="n">03</span>
+      <b>Write, edit and hand off in one workspace</b>
+      <span>Text and Markdown edit in three modes inside a pane; select and translate; translations and Agent results land in the pane next door — done in the same window, with no second app</span>
+    </a>
+  </div>
+</section>
+
+<!-- 01 File management -->
+<section id="manage">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <span class="num">01 — Workspaces &amp; sidebar</span>
+      <h2>Group by context, not by window</h2>
+      <p>Finder leaves "what you're doing" to the number of windows. Bay keeps it in the sidebar: a workspace is a whole set of context, and switching brings the set back.</p>
+    </div>
+
+    <div class="duo rv">
+      <div>
+        <h3>A workspace is an Arc-style session</h3>
+        <p>One workspace for a project, another for translation work. <span class="kbd">⌃1</span>–<span class="kbd">⌃9</span> switch the whole set: folders, split ratios, each pane's path and the Agent's conversation all come back together. With only a few workspaces, the color dots sit left of the sidebar title; more than that and they get their own row.</p>
+        <p>One window open. Close it and reopen — same set.</p>
+      </div>
+      <div class="art">
+        <div class="tree">
+          <div class="lab">Workspaces</div>
+          <div class="t on"><span class="sq"></span>Project · current<span class="k">⌃1</span></div>
+          <div class="t"><span class="sq"></span>Research<span class="k">⌃2</span></div>
+          <div class="lab">Pinned</div>
+          <div class="t sub"><span class="sq"></span>Home</div>
+          <div class="t sub"><span class="sq"></span>README.md</div>
+          <div class="lab">Temporary · Project</div>
+          <div class="t sub on"><span class="sq"></span>src<span class="k">⌘1</span></div>
+          <div class="t sub"><span class="sq"></span>docs<span class="k">⌘2</span></div>
+          <div class="t sub"><span class="sq"></span>Screenshots<span class="k">⌘3</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="duo rv">
+      <div class="art">
+        <div class="tree">
+          <div class="lab">Workspaces</div>
+          <div class="t on"><span class="sq"></span>Personal dev<span class="k">⌃1</span></div>
+          <div class="t"><span class="sq"></span>Research<span class="k">⌃2</span></div>
+          <div class="t"><span class="sq"></span>Translation<span class="k">⌃3</span></div>
+          <div class="lab">Pinned</div>
+          <div class="t sub"><span class="sq"></span>Home</div>
+          <div class="t sub"><span class="sq"></span>README.md</div>
+          <div class="lab">Temporary · Personal dev</div>
+          <div class="t sub on"><span class="sq"></span>src<span class="k">⌘1</span></div>
+          <div class="t sub"><span class="sq"></span>docs<span class="k">⌘2</span></div>
+          <div class="t sub"><span class="sq"></span>Screenshots<span class="k">⌘3</span></div>
+        </div>
+      </div>
+      <div>
+        <h3>The sidebar: pinned remembers the place, temporary follows the panes</h3>
+        <p>Pinned holds the places you return to daily — folders or files. Close a pinned tab and it stays where it was: one click, and it's the same folder / document you pinned.</p>
+        <p>Temporary is what this pane group has open; close a pane and those folders leave with it. Right-click or drag to pin.</p>
+      </div>
+    </div>
+
+    <div class="duo rv">
+      <div>
+        <h3>Gather files across folders, then act at once</h3>
+        <p>To collect files scattered across folders, drag them into the Staging Area at the bottom of the sidebar — it records paths only and doesn't touch the files — then drag the whole batch to a target folder, or send it to the focused folder with "Copy All / Move All".</p>
+        <p>The Staging Area clears when you quit, leaving nothing behind.</p>
+      </div>
+      <div class="art" style="padding:0">
+        <div class="tray">
+          <div class="h">Staging Area<span class="c">Paths only · cleared on quit</span></div>
+          <div class="r">release-notes.md<span class="p">~/project/notes</span></div>
+          <div class="r">screenshot-01.png<span class="p">~/project/screenshots</span></div>
+          <div class="r">changelog.md<span class="p">~/project/docs</span></div>
+          <div class="f"><span>Copy All</span><span class="p">Move All</span><span>Drop into a pane</span></div>
+        </div>
+      </div>
+    </div>
+    <div class="duo rv">
+      <div>
+        <h3>Split like a terminal</h3>
+        <p>Split the current pane group right or down, without limit; drag the seams to resize and the ratios are remembered; temporarily fill a pane with the window and click back to restore. Drag a pane onto the center of another to swap them, or onto an edge to dock it there.</p>
+        <p>Browsing, searching, selecting and dropping work independently in every pane — a pane can split further, just like a terminal.</p>
+      </div>
+      <div class="art">
+        <div class="splits">
+          <div class="c"><b>ui</b><div class="ln"></div><div class="ln s"></div><div class="ln"></div></div>
+          <div class="c on"><b>src/app</b><div class="ln"></div><div class="ln"></div><div class="ln s"></div></div>
+          <div class="c"><b>docs</b><div class="ln s"></div><div class="ln"></div><div class="ln"></div></div>
+        </div>
+      </div>
+    </div>
+    <div class="duo rv">
+      <div class="art">
+        <div class="move">
+          <div class="box"><big>Focused</big>~/project/src</div>
+          <div class="mid"><b>Copy to</b><span class="kbd">F5</span></div>
+          <div class="box"><big>Target pane</big>~/project/docs</div>
+        </div>
+        <div class="move" style="margin-top:10px">
+          <div class="box"><big>Focused</big>~/archive/2026</div>
+          <div class="mid"><b>Move to</b><span class="kbd">F6</span></div>
+          <div class="box"><big>Target pane</big>~/archive/drafts</div>
+        </div>
+      </div>
+      <div>
+        <h3>Move files without leaving the keyboard</h3>
+        <p>Copy to / Move to another pane get one key each; you can also drag onto empty space in another pane, a folder row, the breadcrumb, a sidebar tab or the Trash. The clipboard is the system clipboard: <span class="kbd">⌘C</span> here pastes in Finder, and what Finder copies comes in with <span class="kbd">⌘V</span>. One drag is one undoable batch.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 02 Search -->
+<section id="search" class="alt">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <span class="num">02 — Search</span>
+      <h2>Prune what you don't want, then search</h2>
+      <p>Finder's search hands you every hit on the disk; Bay's search first prunes the folders you don't want to look at — dependencies, build output and caches are out of the results by default.</p>
+    </div>
+
+    <div class="duo rv">
+      <div>
+        <h3>Pruning rules share the .gitignore engine</h3>
+        <p>Powered by fd and ripgrep's ignore engine, skipping 7 kinds of dependency folders such as node_modules, .git and build output by default. Edit the rules in Settings, or layer a <code>.bayignore</code> in the project.</p>
+        <p>Search a filename in a repository with hundreds of thousands of files, and you get the few dozen that matter.</p>
+      </div>
+      <div class="art" style="padding:18px">
+        <div class="edp">
+          <div class="bar"><span>Search · bay</span><span style="margin-left:auto" class="mono">7 folder types skipped</span></div>
+          <div class="body" style="padding:14px 18px;font-size:12.5px;line-height:1.9">
+            <div><span class="mono">ui/src/main.ts</span></div>
+            <div><span class="mono">src/app/commands.rs</span></div>
+            <div><span class="mono">docs/prototype/build-winmock.mjs</span></div>
+            <div style="color:var(--ink-3);margin-top:6px">Skipped: node_modules · .git · target · dist …</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="duo rv">
+      <div class="art">
+        <div class="tray">
+          <div class="h"><b>Search</b><span class="c">Paths · Files · Settings · Commands</span></div>
+          <div class="r"><span class="mono" style="color:var(--accent)">/</span>~/Projects/bay/src<span class="p">Path completion</span></div>
+          <div class="r"><span class="mono" style="color:var(--accent)">⇧</span>release-notes.md<span class="p">Current folder</span></div>
+          <div class="r"><span class="mono" style="color:var(--accent)">⌘</span>Split<span class="p">Command</span></div>
+        </div>
+      </div>
+      <div>
+        <h3>One overlay for everything</h3>
+        <p>Double-tap <span class="kbd">⇧</span>: find a path, a file in the current folder, a setting or a command — four kinds of results switching in one overlay. Start with <code>~</code> or <code>/</code> and it becomes path completion.</p>
+        <p>Search runs in the same overlay too — no opening a window first to figure out how to search.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- 03 File processing -->
+<section id="process">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <span class="num">03 — File processing</span>
+      <h2>Change files without switching to a second app</h2>
+      <p>Open text, Markdown, JSON and YAML in place; spread it out as a presentation when someone else needs to see it; hand batch comprehension or rewriting to the Agent beside it, with results landing in the same pane.</p>
+    </div>
+
+    <div class="duo rv">
+      <div>
+        <h3>Markdown in three modes, one source</h3>
+        <p>Edit, Preview, Live: in Live the paragraph under the cursor reveals its markup and the rest displays formatted; tables are editable in place, local images render, and dropping from the clipboard or Finder inserts a reference. The outline sidebar follows the text, and front matter renders as a property card.</p>
+        <p>Formatting keys, multiple cursors, rectangular selection and line operations behave like any editor; the floating "?" at the lower right lists the keys available for the current file.</p>
+      </div>
+      <div class="art" style="padding:18px">
+        <div class="edp">
+          <div class="bar"><span>release-notes.md</span><div class="tabs"><i>Edit</i><i>Preview</i><i class="on">Live</i></div></div>
+          <div class="body">
+            <div class="h1">v0.2.0</div>
+            <div class="li">Sidebar pane groups as blocks, split by dividers</div>
+            <div class="li">Tabs can be <mark>freely dragged</mark> to reorder</div>
+            <table><tr><td>Module</td><td>Change</td></tr><tr><td>palette</td><td>Selected row follows the pointer</td></tr></table>
+          </div>
+          <div class="banner">This file was changed on disk<b>Load from disk</b><b class="p">Keep mine</b></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="duo rv">
+      <div class="art" style="padding:18px">
+        <div class="edp">
+          <div class="bar"><span>Presenting · v0.2.0</span><span style="margin-left:auto" class="mono">A− 24 A+ · Esc to exit</span></div>
+          <div class="body" style="padding:26px 22px;min-height:150px">
+            <div class="h1" style="font-size:24px;letter-spacing:-.02em">Walk someone<br>through a window</div>
+            <svg viewBox="0 0 220 40" preserveAspectRatio="none" style="width:100%;height:36px;margin-top:6px"><path d="M6 30 C 34 4, 58 38, 92 18 S 150 2, 214 20" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" opacity=".7"/></svg>
+          </div>
+        </div>
+      </div>
+      <div>
+        <h3>A pane becomes a slide, on the spot</h3>
+        <p>Just this Markdown: it temporarily fills the window and switches to system fullscreen, hiding the other panes and the sidebar, with the body at presentation size. The pointer becomes a pen; strokes in the accent color fade in about a second.</p>
+        <p>It's only a view — nothing written, no file changed; on exit, split ratios, scroll positions and the original edit state are all where they were.</p>
+      </div>
+    </div>
+
+    <div class="duo rv">
+      <div>
+        <h3>It never drops your words silently</h3>
+        <p>No autosave — <span class="kbd">⌘S</span> saves. Edited text also keeps a crash draft. Changes on disk raise a banner immediately; before switching files, closing a tab or quitting, it saves once first and stops to ask if it can't. CRLF and BOM are written back as they were.</p>
+        <p>One-click JSON formatting; YAML / TOML / ini syntax highlighting; double-click a text file to open the editor. For notes at hand, use Scratch: open a temporary sheet, paste and it saves, it survives a restart, and it saves as a file when worth keeping.</p>
+      </div>
+      <div class="art" style="padding:18px">
+        <div class="tray">
+          <div class="h"><b>Scratch</b><span class="c">Autosaved</span></div>
+          <div style="padding:12px 14px;font-size:13px;line-height:1.8;color:var(--ink-2);background:var(--card)">Replace the release-notes screenshots before 3 pm<br><span style="color:var(--ink-3)">— then clear the Staging Area on the way out</span></div>
+          <div class="f"><span>Markdown</span><span>JSON</span><span class="p">Save as File</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Processing in three columns: read / write / hand off -->
+<section class="alt" id="agent">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <span class="num">04 — Hand off to an Agent</span>
+      <h2>Same files, three ways to process</h2>
+      <p>The ones you read, edit and hand to an Agent are the same folder. The Agent doesn't open a world of its own; it's in the pane next door.</p>
+    </div>
+    <div class="treat rv">
+      <div class="c">
+        <span class="k">Browse</span>
+        <b>Current folder</b>
+        <div class="row">reading-notes.md</div>
+        <div class="row on">paper-03.txt</div>
+        <div class="row">glossary.csv</div>
+        <div class="div"></div>
+        <div class="row">Logs / 2026-12</div>
+        <div class="row">assets</div>
+      </div>
+      <div class="c">
+        <span class="k">Edit</span>
+        <b>paper-03.txt</b>
+        <div class="src">Folders drift. What starts as three tidy directories turns into eleven.</div>
+        <div class="div"></div>
+        <div class="dst">文件夹会慢慢漂移：起初三个整齐的目录，过一阵变成十一个。</div>
+      </div>
+      <div class="c">
+        <span class="k">Agent</span>
+        <b>The pane next door</b>
+        <div class="row">Read 12 files</div>
+        <div class="row">Translation returns → result pane</div>
+        <div class="row">Open → side-by-side view</div>
+        <div class="div"></div>
+        <div style="color:var(--ink-3);font-size:12px">Permission requests, tool calls and reconnects all happen in the pane</div>
+      </div>
+    </div>
+
+    <div class="agrid rv">
+      <div class="a">
+        <h4>Translate on selection</h4>
+        <p>Right-click "Translate" and the translation lands in the results pane. Wide panes show source and translation paragraph by paragraph with synced scrolling; narrow ones fold to a single column. Export or copy the full text, or translate a batch (up to 20) into seven target languages.</p>
+      </div>
+      <div class="a">
+        <h4>Four built in, others welcome</h4>
+        <p>Codex, Claude Code, DeepSeek Harness and OpenCode are ready to pick; fill in a launch command to connect any other ACP client. Whether it's installed and reachable is shown as status. Panes using the same command share one process.</p>
+        <div class="presets"><span>Codex</span><span>Claude Code</span><span>DeepSeek Harness</span><span>OpenCode</span></div>
+      </div>
+      <div class="a">
+        <h4>It won't touch your files directly</h4>
+        <p>The Agent can only hand results back to the UI: translations go to the results pane, marked files are circled in the list, and panes it wants to open are shown to you. It can't reach the file list, change your selection, or raise dialogs on its own. With many panes, Sessions lists one row per pane with status and location.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Appearance -->
+<section id="look">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <span class="num">05 — Appearance</span>
+      <h2>Three skins, two axes</h2>
+      <p>Native, Liquid Glass or Islands; light and dark follow the system or are set by hand, the two axes independent. Accent color from preset swatches or a color picker. UI language in Simplified Chinese / English, following the system.</p>
+    </div>
+    <div class="skins rv">
+      <div class="skin"><div class="v"><div class="s"></div><div class="m"><div></div><div></div></div></div><div class="cap"><b>Native</b><span>System material, the lightest</span></div></div>
+      <div class="skin"><div class="v glass"><div class="s"></div><div class="m"><div></div><div></div></div></div><div class="cap"><b>Liquid Glass</b><span>Two layers of glass, window and panes; older systems fall back to frosted</span></div></div>
+      <div class="skin"><div class="v isl"><div class="s"></div><div class="m"><div></div><div></div></div></div><div class="cap"><b>Islands</b><span>One card per area, made for large screens with many panes</span></div></div>
+    </div>
+
+    <div class="duo rv" style="margin-top:80px">
+      <div>
+        <h3>Light</h3>
+        <p>Just over ten MB installed. No background service; close the window and it's truly idle. Dragging to Finder is a real drag, the clipboard is the system clipboard, and the menu bar works like any other Mac app.</p>
+        <p>Source on GitHub, MIT.</p>
+      </div>
+      <div class="art">
+        <div class="meter">
+          <div class="bar"><i style="width:4%"></i></div>
+          <div class="lg"><span><b>Bay</b> a dozen MB</span><span>One file, drag it in and it runs</span></div>
+        </div>
+        <div class="meter" style="margin-top:12px">
+          <div class="bar"><i style="width:100%;background:var(--line-strong);opacity:.6"></i></div>
+          <div class="lg"><span>Chromium-based file managers · 100 MB+</span><span>Illustrative</span></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- Install -->
+<section id="install" class="alt">
+  <div class="wrap">
+    <div class="sec-head rv">
+      <span class="num">06 — Install</span>
+      <h2>One command, or drag it in</h2>
+      <p>One universal build runs on Intel and Apple silicon. With Homebrew it's one command — and one command to upgrade.</p>
+    </div>
+    <div class="install-grid rv">
+      <div class="brew">
+        <div class="top">Homebrew<b>Upgrade: brew upgrade --cask bay</b></div>
+        <pre><span>$</span> brew install --cask qiqiangvae/bay/bay</pre>
+        <div class="note">Uninstall with <code>brew uninstall --cask bay</code>; add <code>--zap</code> to remove settings too.</div>
+      </div>
+      <div class="dl">
+        <p>Without Homebrew, download from Releases and drag Bay into Applications. The build is signed with a self-signed certificate and not notarized, so a browser download is stopped by Gatekeeper — right-click Bay in Applications → Open → Open again. brew installs are usually unaffected.</p>
+        <a class="btn primary" href="https://github.com/qiqiangvae/Bay/releases/latest">Download dmg</a>
+      </div>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <span>Bay · macOS file manager · MIT</span>
+    <span class="sp"></span>
+    <a href="https://github.com/qiqiangvae/Bay">GitHub</a>
+    <a href="https://github.com/qiqiangvae/Bay/releases">Changelog</a>
+    <a href="#install">Install</a>
+  </div>
+</footer>
+
+<script>
+(function(){
+  var root=document.documentElement, btn=document.getElementById('themeBtn');
+  function isDark(){
+    var t=root.dataset.theme;
+    return t?t==='dark':matchMedia('(prefers-color-scheme:dark)').matches;
+  }
+  btn.addEventListener('click',function(){
+    var t=isDark()?'light':'dark';
+    root.dataset.theme=t;
+    try{localStorage.setItem('bay-site-theme',t);}catch(e){}
+  });
+
+  // Scale the window mock to the container width
+  var shot=document.querySelector('.shot-frame'), frame=shot&&shot.querySelector('iframe');
+  function fit(){
+    if(!frame)return;
+    shot.style.setProperty('--k', Math.min(1, shot.clientWidth/1180));
+    frame.style.setProperty('--k', shot.clientWidth/1180);
+  }
+  addEventListener('resize',fit); fit();
+
+  // Fade in once on first entering the viewport, below the first screen only
+  var items=document.querySelectorAll('.rv');
+  if('IntersectionObserver' in window && !matchMedia('(prefers-reduced-motion:reduce)').matches){
+    var io=new IntersectionObserver(function(es){
+      es.forEach(function(e){if(e.isIntersecting){e.target.classList.add('in');io.unobserve(e.target);}});
+    },{rootMargin:'0px 0px -8% 0px'});
+    items.forEach(function(el){io.observe(el)});
+  }else{
+    items.forEach(function(el){el.classList.add('in')});
+  }
+})();
+</script>
+</body>
+</html>

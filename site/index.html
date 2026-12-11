@@ -11,6 +11,9 @@
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://bay.qiqiang.online/">
 <meta property="og:image" content="https://bay.qiqiang.online/icon.png">
+<link rel="alternate" hreflang="zh-CN" href="https://bay.qiqiang.online/">
+<link rel="alternate" hreflang="en" href="https://bay.qiqiang.online/en.html">
+<link rel="alternate" hreflang="x-default" href="https://bay.qiqiang.online/">
 <link rel="icon" type="image/png" href="icon.png">
 <link rel="apple-touch-icon" href="icon.png">
 <style>
@@ -52,6 +55,8 @@ code{font:12.5px/1.5 var(--mono);background:var(--sunken);border:1px solid var(-
 .theme-btn{display:inline-flex;align-items:center;justify-content:center;width:32px;height:32px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--ink-2);cursor:pointer;transition:background 140ms var(--ease)}
 .theme-btn:hover{background:var(--raised)}
 .theme-btn svg{width:15px;height:15px;display:block}
+.lang-btn{display:inline-flex;align-items:center;justify-content:center;height:32px;padding:0 9px;border:1px solid var(--line);border-radius:8px;background:transparent;color:var(--ink-2);font:500 12px/1 var(--mono);text-decoration:none;transition:background 140ms var(--ease)}
+.lang-btn:hover{background:var(--raised)}
 .btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 14px;border-radius:8px;font-size:13px;font-weight:500;text-decoration:none;border:1px solid transparent;transition:background 140ms var(--ease),border-color 140ms var(--ease)}
 .btn.primary{background:var(--ink);color:var(--paper)}
 .btn.primary:hover{opacity:.88}
@@ -260,6 +265,7 @@ try{var t=localStorage.getItem('bay-site-theme');if(t==='dark'||t==='light')docu
     <button class="theme-btn" id="themeBtn" type="button" aria-label="切换明暗">
       <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><path d="M8 1.5v1.5M8 13v1.5M1.5 8H3M13 8h1.5M3.4 3.4l1 1M11.6 11.6l1 1M3.4 12.6l1-1M11.6 4.4l1-1"/><circle cx="8" cy="8" r="3"/></svg>
     </button>
+    <a class="lang-btn" href="en.html" hreflang="en" lang="en" aria-label="Switch to English">EN</a>
     <a class="btn primary" href="#install">下载 v0.2.0</a>
   </div>
 </header>
