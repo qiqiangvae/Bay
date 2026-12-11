@@ -31,13 +31,13 @@ body {
   --demo-bg-warm: #f5ebd9;
   --demo-bg-mist: #e8eff7;
   --demo-bg-graphite: #e4e4e7;
-  --text: #1d1d1f; --dim: #6e6e73; --line: rgba(0, 0, 0, 0.09);
+  --text: #1d1d1f; --dim: #69696e; --line: rgba(0, 0, 0, 0.09);
   /* 编辑页的缩进参考线（editor.ts 的 indentGuides）：一整列竖线，活动块那档浓一点 */
   --guide: rgba(0, 0, 0, 0.13); --guide-active: rgba(0, 0, 0, 0.24);
   --hover: rgba(0, 0, 0, 0.045); --accent: #1f8f81; --accent-sel: #17786c; --danger: #d70015;
   --chip: rgba(0, 0, 0, 0.055); --ok: #2e9e5b; --code-bg: rgba(0, 0, 0, 0.045);
   /* 代码高亮 token（editor.ts 的 DATA_HIGHLIGHT）：键 / 值 / 数字·布尔·null·日期 / 注释 */
-  --syn-key: #0b6a92; --syn-str: #a1540a; --syn-num: #7b3fb5; --syn-com: #73737a;
+  --syn-key: #0b6a92; --syn-str: #a1540a; --syn-num: #7b3fb5; --syn-com: #6e6e75;
   /* 命中笔迹：正文里的荧光笔与查找栏里「第几处」那个数共用同一个色 */
   --match-ink: #a35400;
   /* 强调色当文字用：浅底上要够读，所以是压暗过的那一档 */
@@ -101,9 +101,9 @@ body {
   --ic-accent: #45c4b2; --ic-action: #4b9bec; --ic-create: #4cc764; --ic-danger: #ff6a74;
   --ic-warn: #e6a23c; --ic-space: #4bc3dd; --ic-ink: #c2c2cb;
     --guide: rgba(255, 255, 255, 0.16); --guide-active: rgba(255, 255, 255, 0.28);
-    --hover: rgba(255, 255, 255, 0.06); --accent: #3fb6a8; --accent-sel: #17786c; --danger: #ff6961;
+    --hover: rgba(255, 255, 255, 0.06); --accent: #3fb6a8; --accent-sel: #17786c; --danger: #ff7078;
     --chip: rgba(255, 255, 255, 0.09); --ok: #3ddc84; --code-bg: rgba(255, 255, 255, 0.07);
-    --syn-key: #63b6dd; --syn-str: #dda05a; --syn-num: #b78fe0; --syn-com: #85858c;
+    --syn-key: #63b6dd; --syn-str: #dda05a; --syn-num: #b78fe0; --syn-com: #9a9aa2;
     --match-ink: #ffb056; --accent-ink: #3fb6a8;
     --sel-dim: rgba(255, 255, 255, 0.16); --accent-soft: rgba(63, 182, 168, 0.2); --marq-halo: rgba(255, 255, 255, 0.3);
     --drop-wash: rgba(63, 182, 168, 0.11); --drop-rim: rgba(63, 182, 168, 0.5);
@@ -132,18 +132,29 @@ body {
   --demo-bg-warm: #f5ebd9;
   --demo-bg-mist: #e8eff7;
   --demo-bg-graphite: #e4e4e7;
-  --text: #1d1d1f; --dim: #6e6e73; --line: rgba(0, 0, 0, 0.09);
+  --text: #1d1d1f; --dim: #69696e; --line: rgba(0, 0, 0, 0.09);
   /* 编辑页的缩进参考线（editor.ts 的 indentGuides）：一整列竖线，活动块那档浓一点 */
   --guide: rgba(0, 0, 0, 0.13); --guide-active: rgba(0, 0, 0, 0.24);
   --hover: rgba(0, 0, 0, 0.045); --accent: #1f8f81; --accent-sel: #17786c; --danger: #d70015;
   --chip: rgba(0, 0, 0, 0.055); --ok: #2e9e5b; --code-bg: rgba(0, 0, 0, 0.045);
   /* 代码高亮 token（editor.ts 的 DATA_HIGHLIGHT）：键 / 值 / 数字·布尔·null·日期 / 注释 */
-  --syn-key: #0b6a92; --syn-str: #a1540a; --syn-num: #7b3fb5; --syn-com: #73737a;
+  --syn-key: #0b6a92; --syn-str: #a1540a; --syn-num: #7b3fb5; --syn-com: #6e6e75;
   /* 命中笔迹：正文里的荧光笔与查找栏里「第几处」那个数共用同一个色 */
   --match-ink: #a35400;
   /* 强调色当文字用：浅底上要够读，所以是压暗过的那一档 */
   --accent-ink: #17786c;
   --sel-dim: rgba(0, 0, 0, 0.13); --accent-soft: rgba(31, 143, 129, 0.13); --marq-halo: rgba(255, 255, 255, 0.6);
+  /* 这一批明暗两档差得远，必须在这里钉死。只写在 :root 和媒体暗色块里的话，「系统暗 + 应用亮色」
+     会被媒体暗色块压过来：彩色图标、Ctrl+Tab 面板色与拖放洗底一起漏成暗色档，压在亮侧栏上只有
+     1.5–2.5:1，低于 accessibility.md › Vision 要求的非文本 3:1。 */
+  --ic-accent: #0f8f81; --ic-action: #0a6cff; --ic-create: #2e8b3d; --ic-danger: #d70015;
+  --ic-warn: #b26b00; --ic-space: #0f7f9b; --ic-ink: #4a4a52;
+  --tint-blue: rgba(10, 108, 255, 0.10); --sel-blue: rgba(10, 108, 255, 0.12);
+  --tint-purple: rgba(191, 90, 242, 0.12); --sel-purple: rgba(191, 90, 242, 0.14);
+  --tint-orange: rgba(255, 159, 10, 0.14); --sel-orange: rgba(255, 159, 10, 0.17);
+  --tint-green: rgba(48, 209, 88, 0.13); --sel-green: rgba(48, 209, 88, 0.16);
+  --tint-pink: rgba(255, 55, 95, 0.11); --sel-pink: rgba(255, 55, 95, 0.13);
+  --drop-wash: rgba(31, 143, 129, 0.09); --drop-rim: rgba(31, 143, 129, 0.42);
   --seg-on: #fff; --seg-fill: rgba(0, 0, 0, 0.075); --switch-off: rgba(0, 0, 0, 0.14); --row-alt: rgba(0, 0, 0, 0.032);
   --veil: rgba(0, 0, 0, var(--pane-dim));
   /* 浮层那套得按显式主题钉死：只写在 :root 和暗色块里的话，「系统暗 + 应用亮」会漏下来
@@ -168,9 +179,12 @@ body {
   --ic-accent: #45c4b2; --ic-action: #4b9bec; --ic-create: #4cc764; --ic-danger: #ff6a74;
   --ic-warn: #e6a23c; --ic-space: #4bc3dd; --ic-ink: #c2c2cb;
   --guide: rgba(255, 255, 255, 0.16); --guide-active: rgba(255, 255, 255, 0.28);
-  --hover: rgba(255, 255, 255, 0.06); --accent: #3fb6a8; --accent-sel: #17786c; --danger: #ff6961;
+  --hover: rgba(255, 255, 255, 0.06); --accent: #3fb6a8; --accent-sel: #17786c; --danger: #ff7078;
   --chip: rgba(255, 255, 255, 0.09); --ok: #3ddc84; --code-bg: rgba(255, 255, 255, 0.07);
   --sel-dim: rgba(255, 255, 255, 0.16); --accent-soft: rgba(63, 182, 168, 0.2); --marq-halo: rgba(255, 255, 255, 0.3);
+  /* 语法高亮这套同样得钉死：漏在媒体暗色块里的话，显式暗色主题会继承亮色档，
+     代码注释与键名压在深底上只有 2.5–3.5:1（accessibility.md › Vision 要求 4.5:1）。 */
+  --syn-key: #63b6dd; --syn-str: #dda05a; --syn-num: #b78fe0; --syn-com: #9a9aa2;
   --drop-wash: rgba(63, 182, 168, 0.11); --drop-rim: rgba(63, 182, 168, 0.5);
   --match-ink: #ffb056; --accent-ink: #3fb6a8;
   --tint-blue: rgba(10, 132, 255, 0.20); --sel-blue: rgba(10, 132, 255, 0.24); --tint-purple: rgba(191, 90, 242, 0.20); --sel-purple: rgba(191, 90, 242, 0.24);
@@ -238,7 +252,7 @@ body { transition: color 140ms var(--ease); }
 .lights { height: var(--band-h); display: flex; align-items: center; gap: 8px; /* 系统交通灯浮在内容之上，左侧留出灯位 */ padding-left: 74px; }
 /* 收起按钮站在这一行右端，紧贴工具栏左缘：侧栏与顶栏同高，两枚控件于是落在同一条水平线上。 */
 .lights .sb-toggle { margin-left: auto; }
-.app-name { margin-left: 4px; font-size: 12px; font-weight: 600; letter-spacing: 0.2px; opacity: 0.7; }
+.app-name { margin-left: 4px; font-size: 12px; font-weight: 600; opacity: 0.7; }
 /* 工作区行：只剩工作区标题（收起按钮已经搬到「Bay 那一行」）。 */
 .wsrow { display: flex; align-items: center; gap: 6px; height: 32px; }
 .wsrow > #wsbar { flex: 1; min-width: 0; display: flex; align-items: center; gap: 16px; }
@@ -906,7 +920,7 @@ body.tab-dragging .sel-flow { opacity: 0; }
 .doc { max-width: 640px; font-size: 12.5px; line-height: 1.78; }
 .doc > :first-child { margin-top: 0; }
 .doc h1 { margin: 20px 0 8px; font-size: 17px; font-weight: 600; }
-.doc h2 { margin: 24px 0 9px; font-size: 15px; font-weight: 600; letter-spacing: 0.1px; }
+.doc h2 { margin: 24px 0 9px; font-size: 15px; font-weight: 600; letter-spacing: -0.015em; }
 .doc h3 { margin: 18px 0 6px; font-size: 13px; font-weight: 600; }
 .doc p { margin: 0 0 10px; }
 .doc b, .doc strong { font-weight: 600; }
@@ -1244,7 +1258,7 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 .head:hover .cseam::after { background: var(--line); }
 .head:hover .cseam:hover::after { background: var(--accent); width: 2px; left: 6px; }
 .head > div.sorted { color: var(--text); }
-.head .arrow { font-size: 9px; }
+.head .arrow { font-size: 10px; }
 .rows { position: relative; }
 /* 空白处框选：一道 accent 描边 + 极淡填充。框里绝大多数行会立刻变成深青色的「已选中」，
    光靠 accent 线压在上面几乎看不见，所以外面再垫一圈白微光——浅色主题靠描边、深色主题靠微光。
@@ -1475,7 +1489,7 @@ button.agent-status:hover { background: var(--hover); color: var(--text); }
 /* 页头：这一页做什么 + 改了几项。 */
 .pagehead { display: flex; align-items: flex-start; gap: 16px; margin: 0 0 22px; }
 .phtext { flex: 1; min-width: 0; }
-.pagehead h2 { margin: 0; font-size: 17px; line-height: 1.25; font-weight: 600; letter-spacing: -0.2px; }
+.pagehead h2 { margin: 0; font-size: 17px; line-height: 1.25; font-weight: 600; letter-spacing: -0.025em; }
 .pagehead p { margin: 4px 0 0; font-size: 12px; line-height: 1.5; color: var(--dim); }
 .pageedit { flex: none; display: flex; align-items: center; gap: 7px; margin-top: 3px; font-size: 11px; color: var(--dim); white-space: nowrap; }
 .pageedit[hidden] { display: none; }
@@ -3354,7 +3368,7 @@ html[data-theme="dark"] .ed-card .art { background: linear-gradient(165deg, #3a3
 .toolbox-ic.shell { color: var(--accent); }
 .toolbox-name { font-size: 11px; font-weight: 600; line-height: 1.2; }
 .toolbox-key { position: absolute; right: 6px; top: 7px; font: 9.5px/1 ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--dim); opacity: 0.7; }
-.toolbox-badge { position: absolute; right: 6px; top: 6px; height: 14px; padding: 0 3px; border-radius: 7px; font-size: 8.5px; line-height: 14px; font-weight: 600; white-space: nowrap; }
+.toolbox-badge { position: absolute; right: 6px; top: 6px; height: 14px; padding: 0 3px; border-radius: 7px; font-size: 10px; line-height: 14px; font-weight: 600; white-space: nowrap; }
 .toolbox-badge.accent { background: var(--accent-soft); color: var(--accent); }
 .toolbox-badge.warn { background: var(--chip); color: var(--ic-warn); }
 .toolbox-badge.muted { background: var(--chip); color: var(--dim); }
@@ -3523,7 +3537,7 @@ html[data-theme="dark"] .ed-card .art { background: linear-gradient(165deg, #3a3
 .shell-nav-row.sel .shell-nav-ic { color: var(--accent); }
 .shell-nav-row .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shell-nav-row .count { flex: none; color: var(--dim); font-size: 10px; font-variant-numeric: tabular-nums; }
-.shell-badge { height: 16px; min-width: 16px; padding: 0 4px; border-radius: 8px; background: color-mix(in srgb, var(--ic-warn) 14%, transparent); color: var(--ic-warn); font-size: 9.5px; line-height: 16px; text-align: center; font-weight: 600; flex: none; }
+.shell-badge { height: 16px; min-width: 16px; padding: 0 4px; border-radius: 8px; background: color-mix(in srgb, var(--ic-warn) 14%, transparent); color: var(--ic-warn); font-size: 10px; line-height: 16px; text-align: center; font-weight: 600; flex: none; }
 .shell-dirty { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
 .shell-nav-sec { display: flex; align-items: center; gap: 6px; padding: 12px 8px 4px 10px; color: var(--dim); font-size: 10px; font-weight: 600; letter-spacing: 0.3px; }
 .shell-nav-sec .sp { flex: 1; }
@@ -3594,7 +3608,7 @@ html[data-theme="dark"] .ed-card .art { background: linear-gradient(165deg, #3a3
 .shell-out .shell-row { position: relative; }
 .shell-out .shell-row::before { content: ""; position: absolute; left: -6px; top: 7px; bottom: 7px; width: 2px; border-radius: 2px; background: var(--line); }
 .shell-row.out .shell-ord { width: 22px; font-size: 10px; color: var(--syn-com); }
-.shell-out-tag { flex: none; height: 16px; padding: 0 5px; border-radius: 8px; background: var(--chip); color: var(--ic-warn); font-size: 9px; line-height: 16px; font-weight: 600; }
+.shell-out-tag { flex: none; height: 16px; padding: 0 5px; border-radius: 8px; background: var(--chip); color: var(--ic-warn); font-size: 10px; line-height: 16px; font-weight: 600; }
 .shell-out-note { margin: 9px 0 0; padding: 8px 10px; border-radius: 7px; background: var(--chip); color: var(--dim); font-size: 10px; line-height: 1.6; }
 .shell-empty { padding: 26px 16px; color: var(--dim); font-size: 11.5px; line-height: 1.7; text-align: center; }
 .shell-empty .shell-run { display: inline-flex; align-items: center; gap: 6px; margin-top: 12px; height: 28px; padding: 0 12px; border: 0.5px solid var(--line); border-radius: 7px; background: var(--list); color: var(--text); font: inherit; font-size: 11.5px; cursor: default; }
@@ -3626,7 +3640,7 @@ html[data-theme="dark"] .ed-card .art { background: linear-gradient(165deg, #3a3
 .shell-stage .file.bay { background: var(--accent-soft); }
 .shell-stage .file .p { flex: none; max-width: 58%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11px ui-monospace, SFMono-Regular, Menlo, monospace; }
 .shell-stage .file .note { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dim); font-size: 10px; }
-.shell-stage .file .tag { margin-left: auto; height: 16px; padding: 0 5px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 9px; line-height: 16px; font-weight: 600; flex: none; }
+.shell-stage .file .tag { margin-left: auto; height: 16px; padding: 0 5px; border-radius: 8px; background: var(--accent); color: #fff; font-size: 10px; line-height: 16px; font-weight: 600; flex: none; }
 
 .shell-revs { display: flex; flex-direction: column; gap: 2px; }
 .shell-rev { display: flex; align-items: center; gap: 10px; padding: 10px; border-radius: 8px; cursor: default; min-width: 0; }
@@ -3639,7 +3653,7 @@ html[data-theme="dark"] .ed-card .art { background: linear-gradient(165deg, #3a3
 .shell-rev .main { flex: 1; min-width: 0; }
 .shell-rev .top { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; min-width: 0; }
 .shell-rev .time { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.shell-rev .trg { height: 16px; padding: 0 5px; border-radius: 8px; background: var(--chip); color: var(--dim); font-size: 9.5px; line-height: 16px; font-weight: 600; flex: none; }
+.shell-rev .trg { height: 16px; padding: 0 5px; border-radius: 8px; background: var(--chip); color: var(--dim); font-size: 10px; line-height: 16px; font-weight: 600; flex: none; }
 .shell-rev .trg.save { background: var(--accent-soft); color: var(--accent); }
 .shell-rev .trg.external { background: var(--chip); color: var(--syn-key); }
 .shell-rev .trg.baseline { background: color-mix(in srgb, var(--ic-warn) 14%, transparent); color: var(--ic-warn); }
@@ -3707,7 +3721,7 @@ html[data-theme="dark"] .ed-card .art { background: linear-gradient(165deg, #3a3
 .sd-block { flex: none; border-radius: 10px; background: var(--list); box-shadow: inset 0 0 0 0.5px var(--line); overflow: hidden; }
 .sd-head { display: flex; align-items: center; gap: 7px; min-height: 29px; padding: 4px 8px 4px 10px; background: var(--bg-head); border-bottom: 0.5px solid var(--line); color: var(--dim); font-size: 10px; }
 .sd-head .sp { flex: 1; }
-.sd-kind { flex: none; height: 17px; padding: 0 6px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 9.5px; line-height: 17px; font-weight: 600; letter-spacing: 0.2px; }
+.sd-kind { flex: none; height: 17px; padding: 0 6px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-size: 10px; line-height: 17px; font-weight: 600; letter-spacing: 0.2px; }
 .sd-block.code .sd-kind { background: var(--chip); color: var(--syn-key); }
 .sd-count { font-variant-numeric: tabular-nums; }
 .sd-fname { font: 600 11px ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text); }
@@ -3740,7 +3754,7 @@ html[data-theme="dark"] .ed-card .art { background: linear-gradient(165deg, #3a3
 .sd-row.comment.desc .sd-no { line-height: 24px; }
 .sd-row.comment.desc .sd-text { padding-left: 13px; border-left: 2px solid color-mix(in srgb, var(--syn-com) 26%, transparent); line-height: 1.6; font-size: 11px; }
 .sd-row.comment.desc:hover .sd-text { border-left-color: color-mix(in srgb, var(--syn-com) 48%, transparent); }
-.sd-anno { flex: none; margin-left: auto; height: 16px; padding: 0 5px; border-radius: 8px; background: color-mix(in srgb, var(--ic-warn) 14%, transparent); color: var(--ic-warn); font-size: 9px; line-height: 16px; font-weight: 600; white-space: nowrap; }
+.sd-anno { flex: none; margin-left: auto; height: 16px; padding: 0 5px; border-radius: 8px; background: color-mix(in srgb, var(--ic-warn) 14%, transparent); color: var(--ic-warn); font-size: 10px; line-height: 16px; font-weight: 600; white-space: nowrap; }
 .sd-anno:empty { display: none; }
 .sd-del { width: 19px; height: 19px; flex: none; display: grid; place-items: center; padding: 0; border: 0; border-radius: 4px; background: transparent; color: var(--dim); font-size: 12px; line-height: 1; opacity: 0; cursor: default; }
 .sd-row:hover .sd-del { opacity: 0.6; }
