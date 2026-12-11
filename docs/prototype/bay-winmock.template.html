@@ -23,6 +23,18 @@
     background: #ff5f57; box-shadow: 20px 0 0 0 #febc2e, 40px 0 0 0 #28c840;
   }
   .app-name { font-size: 12.5px; font-weight: 600; color: var(--dim); }
+  /* 官网按 1180 宽等比缩放进首屏：侧栏与 Agent 面板比真实窗口窄一截，五个命令组 + 搜索在 760 左右放不下。
+     app 本身没有这件事，所以压缩这四处间距而不是让工具栏溢出。 */
+  .win .wtoolbar { gap: 6px; padding-left: 10px; padding-right: 10px; }
+  .win .tg { gap: 1px; }
+  .win .wt { min-width: 26px; }
+  .win .tb-right { gap: 8px; }
+  .win .wtoolbar .tbsearch { width: 124px; }
+  /* 模板只有一列侧栏、没有窄轨（真实 app 收起侧栏时才有），所以收起键放在灯行右端、灯往左靠：
+     style.css 给收起态留的 74px 灯位在这里会留出一截空。 */
+  .win .lights { padding-left: 0; }
+  .win .lights::before { display: none; }
+  .win .app-name { margin-left: 8px; }
 </style>
 </head>
 <body>
@@ -30,22 +42,20 @@
 <div class="win" id="win">
   <aside class="sidebar">
     <div class="sb-top">
-      <div class="lights"><span class="app-name">Bay</span></div>
+      <div class="lights"><span class="app-name">Bay</span><button class="sb-toggle" title="收起侧栏 ⌘S">{{icon:railToggle}}</button></div>
       <div class="wsrow">
         <div id="wsbar">
+          <div class="ws-inline">
+            <button class="space-dot" style="--c:#bf5af2;opacity:0.5"></button>
+            <button class="space-dot on" style="--c:#0a6cff"></button>
+            <button class="space-dot" style="--c:#bf5af2;opacity:0.5"></button>
+          </div>
           <button class="ws-title" title="工作区菜单">
-            <span class="ws-dot" style="background:#0a6cff"></span>
             <span class="ws-name">Bay</span>
             <span class="ws-chev">{{icon:chevD}}</span>
           </button>
         </div>
-        <button class="sb-toggle" title="收起侧栏 ⌘S">{{icon:sidebar}}</button>
       </div>
-      <button class="sbsearch" type="button" aria-label="搜索 ⇧⇧">
-        {{icon:search}}
-        <span>搜索</span>
-        <kbd>⇧⇧</kbd>
-      </button>
     </div>
 
     <div class="sb-scroll">
@@ -56,21 +66,21 @@
         <div class="page-item" title="网络"><span class="g">{{icon:globe}}</span><span class="nm"><span class="pn">网络</span></span></div>
         <div class="page-item is-trash" title="废纸篓"><span class="g">{{icon:trash}}</span><span class="nm"><span class="pn">废纸篓</span></span></div>
       </div>
-      <div class="zone-sep"></div>
-      <div class="tabzone" data-zone="temp">
-        <div class="tabgroup" data-group="0">
-          <div class="page-item focused" data-gc="blue" title="~/Projects/bay">
-            <span class="g">{{icon:folder}}</span><span class="nm"><span class="pn">Bay</span></span>
-            <button class="pageclose" title="关闭标签 ⌘W">×</button><kbd class="gkey">⌘1</kbd>
-          </div>
-          <div class="page-item" data-gc="blue" title="Agent（没有目录）">
-            <span class="g">{{icon:spark}}</span><span class="nm"><span class="pn">Agent</span></span>
-          </div>
+      <div class="tabsep"></div>
+      <div class="tabblock">
+        <div class="page-item focused" title="~/Projects/bay">
+          <span class="g">{{icon:folder}}</span><span class="nm"><span class="pn">Bay</span></span>
+          <span class="pinmark" title="固定标签">{{icon:pin}}</span>
+          <button class="pageclose" title="关闭标签 ⌘W">×</button><kbd class="gkey">⌘1</kbd>
         </div>
-        <div class="tabgroup" data-group="1">
-          <div class="page-item" data-gc="purple" title="~/Projects/bay/src">
-            <span class="g">{{icon:folder}}</span><span class="nm"><span class="pn">src</span></span><kbd class="gkey">⌘2</kbd>
-          </div>
+        <div class="page-item" title="Agent（没有目录）">
+          <span class="g">{{icon:spark}}</span><span class="nm"><span class="pn">Agent</span></span>
+        </div>
+      </div>
+      <div class="tabsep"></div>
+      <div class="tabblock">
+        <div class="page-item" title="~/Projects/bay/src">
+          <span class="g">{{icon:folder}}</span><span class="nm"><span class="pn">src</span></span><kbd class="gkey">⌘2</kbd>
         </div>
       </div>
       <button class="page-add" title="新建面板区 ⌘T">{{icon:plus}}<span class="nm">新建面板区</span><kbd>⌘T</kbd></button>
@@ -96,30 +106,43 @@
 
   <section class="main">
     <div class="wtoolbar">
-      <button class="wt" title="新建文件夹">{{icon:folderPlus}}</button>
-      <button class="wt" title="重命名 ⏎">{{icon:pencil}}</button>
-      <button class="wt" title="移到废纸篓 ⌘⌫">{{icon:trash}}</button>
-      <button class="wt" title="复制路径 ⌘⇧C">{{icon:copy}}</button>
-      <span class="wsep"></span>
-      <span class="wtsplit">
-        <button class="wt" title="复制到 src F5">{{icon:transfer}}</button>
-        <button class="wt chev" title="选择复制或移动的目标">{{icon:chevD}}</button>
-      </span>
-      <span class="wsep"></span>
-      <button class="wt" title="右侧分栏 ⌘D">{{icon:splitR}}</button>
-      <button class="wt" title="下方分栏 ⌘⇧D">{{icon:splitD}}</button>
-      <span class="wsep"></span>
-      <button class="wt" title="在终端中打开">{{icon:terminal}}</button>
-      <button class="wt" title="用编辑器打开">{{icon:editor}}</button>
-      <button class="wt" title="打开 Agent 面板">{{icon:spark}}</button>
-      <span class="wsep"></span>
-      <div class="seg inbar" role="group">
-        <button aria-pressed="true" class="on" title="列表">{{icon:list}}</button>
-        <button aria-pressed="false" title="图标">{{icon:grid}}</button>
+      <div class="tg" data-g="file">
+        <button class="wt" title="新建文件夹 ⌘⇧N">{{icon:folderPlus}}</button>
+        <button class="wt" title="新建文件 ⌘N">{{icon:filePlus}}</button>
+        <button class="wt" title="重命名 ⏎">{{icon:pencil}}</button>
+        <button class="wt" title="移到废纸篓 ⌘⌫">{{icon:trash}}</button>
+        <button class="wt" title="复制路径 ⌘⇧C">{{icon:copy}}</button>
       </div>
-      <button class="wt chev" title="排序：名称 ↑">{{icon:sort}}{{icon:chevD}}</button>
-      <button class="wt" title="不显示隐藏文件">{{icon:eye}}</button>
-      <button class="wt" title="简介 ⌘I">{{icon:info}}</button>
+      <div class="tg" data-g="move">
+        <span class="wtsplit">
+          <button class="wt" title="复制到另一个面板 F5">{{icon:transfer}}</button>
+          <button class="wt chev" title="复制或移动到另一个面板">{{icon:chevD}}</button>
+        </span>
+      </div>
+      <div class="tg" data-g="split">
+        <button class="wt" title="右侧分栏 ⌘D">{{icon:splitR}}</button>
+        <button class="wt" title="下方分栏 ⌘⇧D">{{icon:splitD}}</button>
+      </div>
+      <div class="tg" data-g="open">
+        <button class="wt" title="在终端中打开">{{icon:terminal}}</button>
+        <button class="wt" title="在编辑器中打开">{{icon:editor}}</button>
+      </div>
+      <div class="tg" data-g="view">
+        <button class="wt" title="刷新 ⌘R">{{icon:rotate}}</button>
+        <div class="seg inbar" role="group" aria-label="显示方式">
+          <button aria-pressed="true" class="on" title="列表">{{icon:list}}</button>
+          <button aria-pressed="false" title="图标">{{icon:grid}}</button>
+          <button aria-pressed="false" title="分栏">{{icon:columns}}</button>
+        </div>
+        <button class="wt chev" title="排序：名称 ↑">{{icon:sort}}{{icon:chevD}}</button>
+        <button class="wt" title="显示隐藏文件 ⌘⇧.">{{icon:eye}}</button>
+        <button class="wt" title="显示简介 ⌘I">{{icon:info}}</button>
+      </div>
+      <div class="tb-right">
+        <button class="wt" title="便签 ⌥⌘N">{{icon:sticky}}</button>
+        <button class="wt" title="打开 Agent 面板">{{icon:spark}}</button>
+        <div class="tg"><button class="wt tbsearch" title="搜索 ⇧⇧">{{icon:search}}<span class="tx">搜索</span><kbd>⇧⇧</kbd></button></div>
+      </div>
     </div>
 
     <div class="panes" data-count="2">
@@ -218,7 +241,7 @@
       </div>
     </div>
 
-    <div class="status">
+    <div class="status" id="status">
       <span class="path">~/Projects/bay</span>
       <span>9 项 · 已选 1 项</span>
       <span class="right"><span>Bay</span><span>2 面板 · 可用 120 GB</span></span>
