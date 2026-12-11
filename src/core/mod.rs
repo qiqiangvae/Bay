@@ -3,6 +3,7 @@ pub mod base64;
 pub mod browse;
 pub mod draft;
 pub mod error;
+pub mod fsio;
 pub mod hosts;
 pub mod image;
 pub mod log;

@@ -14,7 +14,7 @@ use crate::i18n::t;
 use std::collections::HashSet;
 use std::fs;
 use std::io::{BufRead, BufReader, Read};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -96,13 +96,54 @@ pub fn compress(sources: &[String], dest_dir: &str, ctx: &OpCtx) -> Result<Vec<S
         Err(error) => {
             // 取消 / 失败留下的半截 zip 是我们刚建的，删掉比留一个坏包好。
             let _ = fs::remove_file(&zip);
+            // 工具还会在同一个目录里留下资源叉的兄弟文件（`._<名字>`）：也是这次新建的，
+            // 一起清掉，否则用户会看到一个自己没建过的隐藏文件。
+            let _ = fs::remove_file(rsrc_path(&zip));
             Err(error)
         }
     }
 }
 
+/// `ditto` / Finder 造 zip 时配套写的 AppleDouble 文件：同目录下的 `._<文件名>`。
+fn rsrc_path(zip: &Path) -> PathBuf {
+    let parent = zip.parent().unwrap_or(Path::new("/"));
+    let name = zip
+        .file_name()
+        .map(|name| name.to_string_lossy().to_string())
+        .unwrap_or_default();
+    parent.join(format!("._{name}"))
+}
+
+/// 压缩用哪个工具。`ditto` 保留 xattr / 资源叉，但它会把符号链接**解引用**成一条普通文件——
+/// 压一个带链接的目录，链接指向的真实内容就跟着包走了。所以树里有链接时改走 `bsdtar`（保留链接本身）。
+fn compress_tool(sources: &[String]) -> &'static str {
+    if sources.len() == 1 && !has_symlink(Path::new(&sources[0])) {
+        DITTO
+    } else {
+        BSDTAR
+    }
+}
+
+/// 只逐层看元数据，不读内容：目录里只要有一层是符号链接就算。
+fn has_symlink(path: &Path) -> bool {
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return false;
+    };
+    if meta.file_type().is_symlink() {
+        return true;
+    }
+    if !meta.is_dir() {
+        return false;
+    }
+    match fs::read_dir(path) {
+        Ok(entries) => entries.flatten().any(|entry| has_symlink(&entry.path())),
+        Err(_) => false,
+    }
+}
+
 fn run_compress(sources: &[String], dirs: &[bool], zip: &Path, ctx: &OpCtx) -> Result<(), FsError> {
-    let mut cmd = if sources.len() == 1 {
+    let tool = compress_tool(sources);
+    let mut cmd = if tool == DITTO {
         let src = Path::new(&sources[0]);
         let parent = src.parent().unwrap_or(Path::new("/"));
         let name = file_name_of(src).ok_or_else(|| FsError::invalid(t("路径缺少文件名", &[])))?;
@@ -133,7 +174,7 @@ fn run_compress(sources: &[String], dirs: &[bool], zip: &Path, ctx: &OpCtx) -> R
             "archive.compress",
             "完成",
             &[
-                ("tool", if sources.len() == 1 { "ditto" } else { "bsdtar" }),
+                ("tool", if tool == DITTO { "ditto" } else { "bsdtar" }),
                 ("sources", &sources.len().to_string()),
             ],
         );
@@ -519,6 +560,48 @@ mod tests {
             state.feed(line)?;
         }
         Ok(state.finish())
+    }
+
+    #[test]
+    fn symlinks_switch_compression_to_bsdtar() {
+        let tmp = tempfile::tempdir().unwrap();
+        let plain = tmp.path().join("plain");
+        let linked = tmp.path().join("linked");
+        fs::create_dir(&plain).unwrap();
+        fs::create_dir(&linked).unwrap();
+        fs::write(plain.join("a.txt"), b"a").unwrap();
+        fs::write(linked.join("a.txt"), b"a").unwrap();
+        std::os::unix::fs::symlink("/etc/hosts", linked.join("out")).unwrap();
+
+        assert_eq!(compress_tool(&[plain.to_string_lossy().to_string()]), DITTO);
+        // 链接在子目录里也算：ditto 会把它解引用成真实文件内容。
+        fs::create_dir(linked.join("deep")).unwrap();
+        std::os::unix::fs::symlink("../a.txt", linked.join("deep").join("in")).unwrap();
+        assert_eq!(compress_tool(&[linked.to_string_lossy().to_string()]), BSDTAR);
+        // 多选本来就走 bsdtar。
+        assert_eq!(
+            compress_tool(&[
+                plain.to_string_lossy().to_string(),
+                linked.to_string_lossy().to_string()
+            ]),
+            BSDTAR
+        );
+    }
+
+    #[test]
+    fn resource_fork_sibling_is_named_after_the_zip() {
+        assert_eq!(
+            rsrc_path(Path::new("/tmp/设计稿.zip")),
+            PathBuf::from("/tmp/._设计稿.zip")
+        );
+    }
+
+    #[test]
+    fn single_file_compression_stays_on_ditto() {
+        let tmp = tempfile::tempdir().unwrap();
+        let file = tmp.path().join("a.txt");
+        fs::write(&file, b"a").unwrap();
+        assert_eq!(compress_tool(&[file.to_string_lossy().to_string()]), DITTO);
     }
 
     #[test]

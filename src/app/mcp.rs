@@ -418,6 +418,23 @@ fn forward(token: &str, tool: &str, args: &Value) -> Result<Value, String> {
 
 /* ============================ GUI 侧（听 socket） ============================ */
 
+/// 数据目录建成 / 收成 0700。这个目录是 MCP 唯一的信任边界，所以：
+/// 先按 0700 建（`DirBuilder` 的 mode 在 `mkdir` 那一刻生效，不存在「先 0755 再 chmod」的窗口），
+/// 已存在时再显式 chmod 一次——旧版本建出来的可能是 0755。
+fn ensure_private_dir(dir: &std::path::Path) -> bool {
+    use std::os::unix::fs::DirBuilderExt;
+    if !dir.exists() {
+        let created = std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(dir);
+        if created.is_err() {
+            return false;
+        }
+    }
+    std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700)).is_ok()
+}
+
 #[derive(Deserialize)]
 struct BridgeCall {
     #[serde(default)]
@@ -433,8 +450,14 @@ pub fn listen(app: tauri::AppHandle) {
     std::thread::spawn(move || {
         let path = socket_path();
         if let Some(dir) = path.parent() {
-            let _ = std::fs::create_dir_all(dir);
-            let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+            if !ensure_private_dir(dir) {
+                crate::core::log::error(
+                    "mcp.listen",
+                    "数据目录收不成 0700，MCP 不监听",
+                    &[("path", &crate::core::log::redact_path(&dir.to_string_lossy()))],
+                );
+                return;
+            }
         }
         let _ = std::fs::remove_file(&path);
         let listener = match UnixListener::bind(&path) {
@@ -448,6 +471,7 @@ pub fn listen(app: tauri::AppHandle) {
                 return;
             }
         };
+        // socket 自己的权限：bind 用的是当前 umask，这里补一次 0600。
         let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600));
         crate::core::log::info("mcp.listen", "MCP 已监听", &[]);
         for incoming in listener.incoming() {
@@ -785,6 +809,11 @@ fn parse_point(args: &Value) -> Result<(Vec<String>, Option<String>), String> {
 
 fn parse_open(args: &Value) -> Result<(String, String), String> {
     let target = text_of(args, "target").ok_or("target 不能为空")?;
+    // 只认两样：绝对路径（目录页）或本进程的提交 id（`sub_12`）。校验放在入口这一层，
+    // 界面那边拿到的是确定形态的东西，不必再猜。
+    if !target.starts_with('/') && !is_submission_id(&target) {
+        return Err(format!("target 只认绝对路径或提交 id（sub_…）：{target}"));
+    }
     let place = match args
         .get("place")
         .and_then(|value| value.as_str())
@@ -797,9 +826,26 @@ fn parse_open(args: &Value) -> Result<(String, String), String> {
     Ok((target, place.to_string()))
 }
 
+/// `sub_` + 一串数字：`McpState::submission` 铸造的 id 形状。
+fn is_submission_id(target: &str) -> bool {
+    target
+        .strip_prefix("sub_")
+        .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn open_target_accepts_only_paths_and_submission_ids() {
+        assert!(parse_open(&json!({ "target": "/Users/a" })).is_ok());
+        assert!(parse_open(&json!({ "target": "sub_12" })).is_ok());
+        assert!(parse_open(&json!({ "target": "sub_" })).is_err());
+        assert!(parse_open(&json!({ "target": "sub_1x" })).is_err());
+        assert!(parse_open(&json!({ "target": "relative/dir" })).is_err());
+        assert!(parse_open(&json!({ "target": "--help" })).is_err());
+    }
 
     #[test]
     fn tool_list_declares_four_tools_read_only() {

@@ -13,9 +13,12 @@ import type { Entry } from './types';
 
 const BATCH = 256;
 
-/** `${px}|${path}` → data URL。ponytail: 不设上限，一个会话滚过的目录有限；要控内存再加 LRU。 */
+/** 缓存的图标上限：一个包 5–15KB，滚过几个大目录（/Applications、某个包的 Contents）就上去了。 */
+const CACHE_LIMIT = 1000;
+
+/** `${px}|${path}` → data URL；按最近使用排，超过 `CACHE_LIMIT` 丢最旧的。 */
 const cache = new Map<string, string>();
-/** 问过的（成功的和失败的都算），避免每帧重问同一个包。 */
+/** 问过的（成功的和失败的都算），避免每帧重问同一个包；与 `cache` 同样有上限。 */
 const asked = new Set<string>();
 const want = new Map<string, { px: number; path: string }>();
 let flushQueued = false;
@@ -38,12 +41,28 @@ export function appIconHTML(entry: Entry, px: number): string | null {
   if (!entry.isBundle || entry.kind === 'symlink') return null;
   const key = keyOf(px, entry.path);
   const hit = cache.get(key);
-  if (hit) return `<img class="ficon" src="${hit}" alt="">`;
+  if (hit) {
+    // 命中就挪到队尾：Map 的插入顺序就是最近使用顺序。
+    cache.delete(key);
+    cache.set(key, hit);
+    return `<img class="ficon" src="${hit}" alt="">`;
+  }
   if (!asked.has(key)) {
     want.set(key, { px, path: entry.path });
     queueFlush();
   }
   return null;
+}
+
+/** 记一张图标并维持两个表的上限（两个表按同一批进，淘汰也按同一批走）。 */
+function remember(key: string, icon: string): void {
+  cache.set(key, icon);
+  while (cache.size > CACHE_LIMIT) {
+    const oldest = cache.keys().next().value;
+    if (oldest === undefined) break;
+    cache.delete(oldest);
+    asked.delete(oldest);
+  }
 }
 
 function queueFlush(): void {
@@ -76,7 +95,7 @@ async function flush(): Promise<void> {
     let fresh = false;
     for (const item of got) {
       if (!item.icon) continue;
-      cache.set(keyOf(px, item.path), item.icon);
+      remember(keyOf(px, item.path), item.icon);
       fresh = true;
     }
     if (fresh) listener();

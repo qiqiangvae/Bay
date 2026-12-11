@@ -171,8 +171,8 @@ pub struct OpenTarget {
 /// 固定候选表是给「默认终端 / 编辑器」用的，两者问的问题不同。
 ///
 /// 候选只跟条目「是目录还是哪类文件」有关，不跟具体路径有关：按这一对缓存整份列表，
-/// 同一类条目反复开菜单不再每次都去问 LaunchServices。生命周期与图标缓存一致，
-/// 新装的应用要重启才出现在这里（LaunchServices 自己的缓存也要等它刷新）。
+/// 同一类条目反复开菜单不再每次都去问 LaunchServices。打开设置页的「应用与操作」时
+/// 会调 `forget_open_targets()` 整份丢掉——装完新应用回来要看得见，不用重启。
 pub fn for_path(path: &str) -> Vec<OpenTarget> {
     let key = cache_key(path);
     if let Some(hit) = open_targets().lock().unwrap().get(&key) {
@@ -181,6 +181,11 @@ pub fn for_path(path: &str) -> Vec<OpenTarget> {
     let targets = resolve_open_targets(path);
     open_targets().lock().unwrap().insert(key, targets.clone());
     targets
+}
+
+/// 丢掉「打开方式」候选缓存：设置页刷新候选表时调用。
+pub fn forget_open_targets() {
+    open_targets().lock().unwrap_or_else(|p| p.into_inner()).clear();
 }
 
 fn cache_key(path: &str) -> String {
@@ -512,6 +517,23 @@ mod tests {
             assert_eq!(ids.len(), table.len(), "候选表里 bundle id 重复");
             assert!(table.iter().all(|(_, name)| !name.is_empty()));
         }
+    }
+
+    #[test]
+    fn forgetting_open_targets_empties_the_cache() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("a.txt");
+        fs::write(&file, b"x").unwrap();
+        let _ = for_path(&file.to_string_lossy());
+        assert!(!open_targets()
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .is_empty());
+        forget_open_targets();
+        assert!(open_targets()
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .is_empty());
     }
 
     #[test]

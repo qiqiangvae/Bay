@@ -74,6 +74,7 @@ pub const EN: &[(&str, &str)] = &[
     ("复制 Bay.app", "Copying Bay.app"),
     ("下载失败（curl 退出 {code}）", "Download failed (curl exited {code})"),
     ("下载失败（curl 退出 {code}）：{tail}", "Download failed (curl exited {code}): {tail}"),
+    ("安装不完整：期望 {total} 字节，拿到 {got}", "Download incomplete: expected {total} bytes, got {got}"),
     ("安装包校验不通过：期望 {sha256}，拿到 {got}", "Update package checksum mismatch: expected {sha256}, got {got}"),
     ("找不到 Bay.app 的位置", "Couldn't locate Bay.app"),
     ("当前不是从 .app 里运行的，没法自动安装", "Bay isn't running from a .app bundle — install it manually"),

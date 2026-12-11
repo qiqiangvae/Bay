@@ -90,3 +90,26 @@ describe('app icons', () => {
     expect(bundleIcons).toHaveBeenCalledTimes(2);
   });
 });
+
+describe('app icon cache', () => {
+  it('keeps at most a thousand icons and drops the least recently used', async () => {
+    bundleIcons.mockImplementation(async (paths: string[]) =>
+      paths.map((path) => ({ path, icon: `data:image/png;base64,${path.length}` })),
+    );
+    // 第一批 1000 个，第二批 2 个：缓存超上限后最旧的那条要被丢掉。
+    const first = Array.from({ length: 1000 }, (_, i) => app(`a${i}`));
+    for (const entry of first) icons.appIconHTML(entry, 32);
+    await settle();
+    expect(bundleIcons).toHaveBeenCalledTimes(4); // 每批最多 256 个
+
+    icons.appIconHTML(app('b0'), 32);
+    icons.appIconHTML(app('b1'), 32);
+    await settle();
+
+    // a0 已经被挤出去：再问一次会重新发请求。
+    bundleIcons.mockClear();
+    icons.appIconHTML(app('a0'), 32);
+    await settle();
+    expect(bundleIcons).toHaveBeenCalledTimes(1);
+  });
+});

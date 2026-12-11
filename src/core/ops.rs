@@ -371,8 +371,9 @@ impl<'a> Runner<'a> {
             if same_path(src, &target) {
                 // 在同目录里粘贴同一个条目：只能「保留两者」。「替换」会先删掉源再复制，等于删文件。
                 target = self.unique_target(&target);
-            } else if is_dir && target_meta.is_dir() {
-                // 目录与目录：递归合并，冲突留到具体文件再问。
+            } else if is_dir && target_meta.is_dir() && !target_meta.file_type().is_symlink() {
+                // 目录与目录：递归合并，冲突留到具体文件再问。目标是符号链接时不算目录，
+                // 否则复制会写进链接指向的地方（见 `move_tree` 同一处判断）。
             } else {
                 match self.resolve_conflict(src, &target, is_dir)? {
                     ConflictDecision::Skip => return Ok(()),
@@ -432,19 +433,24 @@ impl<'a> Runner<'a> {
         let is_dir = meta.is_dir();
         let mut target = dst.to_path_buf();
 
+        // 目标是不是一个先不动、留到最后由 rename 覆盖的条目（「替换」。源不是目录时才可能发生）。
+        let mut replaced = false;
         if let Ok(target_meta) = fs::symlink_metadata(&target) {
             if same_path(src, &target) {
                 // 搬到原地：什么都不用做（前端已拦同名目录的剪切粘贴）。
                 return Ok(());
             }
-            // 目录与目录：逐项合并（与 Finder 一致）。冲突留到具体子项再问，
-            // 绝不能按「替换」整棵删掉目标——那会把目标里原有的文件一起吃掉。
-            if is_dir && target_meta.is_dir() {
+            // 目录与目录：逐项合并（与 Finder 一致）。目标是个符号链接时不能合并——
+            // 那会把源里的文件写进链接指向的地方，既不问用户也不进撤销——所以只认真正的目录。
+            if is_dir && target_meta.is_dir() && !target_meta.file_type().is_symlink() {
                 return self.merge_move(src, &target);
             }
             match self.resolve_conflict(src, &target, is_dir)? {
                 ConflictDecision::Skip => return Ok(()),
-                ConflictDecision::Replace => remove_path(&target)?,
+                // 先不动它：跨卷时这一条可能删在复制之前，复制一失败两边都没了。
+                // 直接交给 rename 覆盖（文件对文件是一步原子换位）；删的是目录时
+                // rename 会报「目录不为空」，这里补一次删除。跨卷那条路由 copy_tree 换位前先删。
+                ConflictDecision::Replace => replaced = true,
                 ConflictDecision::Rename => target = self.unique_target(&target),
             }
         }
@@ -457,15 +463,48 @@ impl<'a> Runner<'a> {
                 self.progress(ProgressPhase::Run);
                 Ok(())
             }
+            // 替换一个非空目录 / 换成目录不是 rename 能做的：只有「替换」那一档会出现。
+            Err(e) if replaced && e.raw_os_error() == Some(libc::ENOTEMPTY) => {
+                remove_path(&target)?;
+                fs::rename(src, &target)
+                    .map_err(|e| FsError::from_io(&e, src.to_str()))?;
+                self.done += meta.len().max(1);
+                self.created.push(target.to_string_lossy().to_string());
+                self.progress(ProgressPhase::Run);
+                Ok(())
+            }
             Err(e) if e.raw_os_error() == Some(libc::EXDEV) => {
+                // 跨卷没有 rename 可用，只能「先复制、再删源」。复制这一步失败时源和目标都必须还在，
+                // 所以落点先写进 staging，摘掉源的路径之后再换位，最后才删被替换掉的旧目标。
                 let saved_total = self.total;
-                self.copy_tree(src, &target)?;
-                self.total = saved_total;
+                let staging = self.staging_path(&target);
+                let _ = remove_path(&staging);
+                let copied = self.copy_tree(src, &staging);
+                if let Err(error) = copied {
+                    // copy_tree 已经把这个半成品登记进 created 了：撤销会把它删掉，我们这里的清理是兜底。
+                    let _ = remove_path(&staging);
+                    return Err(error);
+                }
+                if let Err(error) = fs::rename(&staging, &target) {
+                    let _ = remove_path(&staging);
+                    return Err(FsError::from_io(&error, target.to_str()));
+                }
                 remove_path(src)?;
+                self.total = saved_total;
                 Ok(())
             }
             Err(e) => Err(FsError::from_io(&e, src.to_str())),
         }
+    }
+
+    /// 跨卷移动的中间落点：和目标同一个目录，换位才是同卷原子 rename。
+    fn staging_path(&self, target: &Path) -> PathBuf {
+        let parent = target.parent().unwrap_or(Path::new("/"));
+        let name = target
+            .file_name()
+            .map(|name| name.to_string_lossy().to_string())
+            .unwrap_or_default();
+        parent.join(format!(".{name}.bay-moving-{}", self.ctx.op_id))
     }
 
     /// 目标目录已存在时的合并移动：把源里的每一条搬进目标，最后删掉空了的源目录。
@@ -728,6 +767,22 @@ pub fn remove_path(path: &Path) -> Result<(), FsError> {
 }
 
 fn copy_chunked(
+    src: &Path,
+    dst: &Path,
+    meta: &fs::Metadata,
+    cancel: &AtomicBool,
+    on_bytes: &mut dyn FnMut(u64),
+) -> Result<(), FsError> {
+    let result = copy_chunked_inner(src, dst, meta, cancel, on_bytes);
+    // 取消或失败时把写了一半的目标删掉：它还没进 `created`，留在盘上就是个名字正常、
+    // 内容残缺的文件，用户看不出它是坏的。
+    if result.is_err() {
+        let _ = fs::remove_file(dst);
+    }
+    result
+}
+
+fn copy_chunked_inner(
     src: &Path,
     dst: &Path,
     meta: &fs::Metadata,
@@ -1252,14 +1307,15 @@ mod tests {
         write_file(&src, &vec![b'x'; 2 * 1024 * 1024]);
         let meta = fs::metadata(&src).unwrap();
 
-        // 第一块写完就取消：下一块不该再读，已经写出去的那块保留（取消不回滚）。
+        // 第一块写完就取消：下一块不该再读，写出去的那半截也要删掉——
+        // 这个路径还没进 `created`，留着就是个名字正常、内容残缺的文件。
         let cancel = AtomicBool::new(false);
         let err = copy_chunked(&src, &dst, &meta, &cancel, &mut |_| {
             cancel.store(true, Ordering::Release);
         })
         .unwrap_err();
         assert_eq!(err.code, ErrorCode::Cancelled);
-        assert_eq!(fs::metadata(&dst).unwrap().len(), 1024 * 1024);
+        assert!(!dst.exists(), "取消之后不能留下半截文件");
     }
 
     #[test]
@@ -1290,6 +1346,57 @@ mod tests {
         assert_eq!(failure.created.len(), 1, "已经复制成功的那条要报出来");
         assert!(failure.created[0].ends_with("good.txt"));
         assert!(dst.join("good.txt").exists());
+    }
+
+    #[test]
+    fn move_replace_keeps_both_sides_until_the_copy_lands() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("src");
+        let dst = tmp.path().join("dst");
+        fs::create_dir(&src).unwrap();
+        fs::create_dir(&dst).unwrap();
+        write_file(&src.join("a.txt"), b"moved");
+        write_file(&dst.join("a.txt"), b"older");
+
+        let h = Harness::new();
+        h.run(OpRequest::Move {
+            sources: vec![src.join("a.txt").to_string_lossy().to_string()],
+            dest_dir: dst.to_string_lossy().to_string(),
+            policy: ConflictPolicy::Replace,
+        })
+        .unwrap();
+
+        assert!(!src.join("a.txt").exists());
+        assert_eq!(fs::read(dst.join("a.txt")).unwrap(), b"moved");
+    }
+
+    /// 目标位置是个符号链接时不能合并进去：否则写进的是链接指向的地方，撤销也找不到。
+    #[test]
+    fn move_never_merges_through_a_symlink_target() {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("src");
+        let dst = tmp.path().join("dst");
+        let outside = tmp.path().join("outside");
+        for dir in [&src, &dst, &outside] {
+            fs::create_dir(dir).unwrap();
+        }
+        fs::create_dir(src.join("proj")).unwrap();
+        write_file(&src.join("proj").join("secret.txt"), b"secret");
+        write_file(&outside.join("keep.txt"), b"keep");
+        std::os::unix::fs::symlink(&outside, dst.join("proj")).unwrap();
+
+        let h = Harness::new();
+        // 「跳过」：源原样不动；关键是外面那个目录不能被写进去。
+        h.run(OpRequest::Move {
+            sources: vec![src.join("proj").to_string_lossy().to_string()],
+            dest_dir: dst.to_string_lossy().to_string(),
+            policy: ConflictPolicy::Skip,
+        })
+        .unwrap();
+
+        assert!(!outside.join("secret.txt").exists(), "不能穿过链接写文件");
+        assert!(src.join("proj/secret.txt").exists(), "跳过时源要留着");
+        assert!(fs::symlink_metadata(dst.join("proj")).unwrap().file_type().is_symlink());
     }
 
     #[test]
