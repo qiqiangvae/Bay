@@ -1014,7 +1014,7 @@ function editorModule(): ModuleSpec {
     name: t('编辑器'),
     icon: 'doc',
     blurb: t('哪些文件双击就进编辑页，打开时落在哪一态。'),
-    keys: ['editorMode', 'editorMaximize', 'editorFontSize', 'editorWrap', 'demoFontSize', 'demoBg', 'doubleClickEdit', 'doubleClickPatterns'],
+    keys: ['editorMode', 'editorMaximize', 'editorFontSize', 'editorWrap', 'editorFocus', 'editorTypewriter', 'demoFontSize', 'demoBg', 'doubleClickEdit', 'doubleClickPatterns'],
     notes: [
       t('Markdown 才有预览与实时，其他文本只有源码编辑。外部编辑器在「应用与操作」里选，和这里互不影响。') +
         '<details class="extmore"><summary>' +
@@ -1059,6 +1059,20 @@ function editorModule(): ModuleSpec {
             title: t('长行自动折行'),
             desc: t('关掉之后源码按原样横向滚动，适合改配置与代码。'),
             control: () => switchButton('editorWrap', store.editorWrap, t('长行自动折行')),
+          },
+          {
+            kind: 'row',
+            keys: ['editorFocus'],
+            title: t('专注模式'),
+            desc: t('只亮光标所在段落，其余行压暗；按空行分段，长文写作时更清静。'),
+            control: () => switchButton('editorFocus', store.editorFocus, t('专注模式')),
+          },
+          {
+            kind: 'row',
+            keys: ['editorTypewriter'],
+            title: t('打字机模式'),
+            desc: t('光标移动后把当前行滚到视口中央；输入法组字与指针拖选时不滚。'),
+            control: () => switchButton('editorTypewriter', store.editorTypewriter, t('打字机模式')),
           },
           {
             kind: 'col',
@@ -1902,6 +1916,12 @@ export function toggleSetting(key: string): void {
   } else if (key === 'editorWrap') {
     store.editorWrap = !store.editorWrap;
     hooks.editorSettingsChanged();
+    scheduleSave();
+  } else if (key === 'editorFocus') {
+    store.editorFocus = !store.editorFocus;
+    scheduleSave();
+  } else if (key === 'editorTypewriter') {
+    store.editorTypewriter = !store.editorTypewriter;
     scheduleSave();
   } else if (key === 'editorMaximize') {
     store.editorMaximize = !store.editorMaximize;

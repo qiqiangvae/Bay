@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { charCount, outlineOf } from '../src/mdoutline';
+import { charCount, outlineOf } from '../src/editor/md/mdoutline';
 
 describe('outlineOf', () => {
   const DOC = [

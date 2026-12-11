@@ -1,4 +1,4 @@
-import { t } from './i18n';
+import { t } from '../../i18n';
 
 /**
  * Markdown 正文图片的放大浮层：实时 / 预览 / 演示三个渲染态共用。

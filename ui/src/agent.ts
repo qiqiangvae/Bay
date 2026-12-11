@@ -9,7 +9,7 @@ import {
 } from './agentpresets';
 import { t } from './i18n';
 import { ipc, type AgentCommand, type AgentConfigOption } from './ipc';
-import { mdToHtml } from './md';
+import { mdToHtml } from './editor/md/md';
 import { paneGripHTML } from './panehead';
 import { submissionOfRequest } from './result';
 import { pageAgent, store } from './state';

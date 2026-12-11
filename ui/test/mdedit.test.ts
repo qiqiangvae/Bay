@@ -9,7 +9,7 @@ import {
   setHeading,
   toggleInline,
   TABLE_TEMPLATE,
-} from '../src/mdedit';
+} from '../src/editor/md/mdedit';
 
 function at(doc: string, from: number, to = from): EditorState {
   return EditorState.create({ doc, selection: { anchor: from, head: to } });

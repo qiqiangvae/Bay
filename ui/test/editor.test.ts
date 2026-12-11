@@ -1,6 +1,6 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 
-// editor.ts 经 state.ts 触达 ipc 与主题；垫最小 DOM，只测纯逻辑（不碰 CodeMirror 视图）。
+// editor/index.ts 经 state.ts 触达 ipc 与主题；垫最小 DOM，只测纯逻辑（不碰 CodeMirror 视图）。
 const dataset: Record<string, string> = {};
 vi.stubGlobal('window', {
   matchMedia: () => ({ matches: false, addEventListener() {} }),
@@ -13,14 +13,14 @@ vi.stubGlobal('document', { documentElement: { dataset }, querySelectorAll: () =
 let textfile: typeof import('../src/textfile');
 let state: typeof import('../src/state');
 let policy: typeof import('../src/edpolicy');
-let mdimg: typeof import('../src/mdimg');
+let mdimg: typeof import('../src/editor/md/mdimg');
 let cmState: typeof import('@codemirror/state');
 
 beforeAll(async () => {
   textfile = await import('../src/textfile');
   state = await import('../src/state');
   policy = await import('../src/edpolicy');
-  mdimg = await import('../src/mdimg');
+  mdimg = await import('../src/editor/md/mdimg');
   cmState = await import('@codemirror/state');
   state.store.home = '/Users/test';
 });

@@ -27,8 +27,13 @@
     "@replit/codemirror-indentation-markers": "^6.5.3",
     "@tauri-apps/api": "^2.9.0",
     "@tauri-apps/cli": "^2.9.0",
+    "@types/katex": "^0.16.8",
     "typescript": "^5.9.3",
     "vite": "^7.2.2",
     "vitest": "^3.2.4"
+  },
+  "dependencies": {
+    "katex": "^0.19.1",
+    "mermaid": "^12.4.1"
   }
 }

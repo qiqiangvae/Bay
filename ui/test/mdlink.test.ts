@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { anchorLine, normalizePath, parseLinkTarget, slugOf } from '../src/mdlink';
+import { anchorLine, normalizePath, parseLinkTarget, slugOf } from '../src/editor/md/mdlink';
 
 describe('链接落点', () => {
   it('外链与 mailto 交给系统', () => {

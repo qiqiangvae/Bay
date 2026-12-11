@@ -3,7 +3,7 @@ import type { EditorState, TransactionSpec } from '@codemirror/state';
 /**
  * Markdown 的格式化命令：只算「该死哪一段、换成什么」，不碰视图。
  *
- * 命令层（editor.ts 的键位）拿返回的 `TransactionSpec` 直接 dispatch；返回 null 表示这一下不改正文，
+ * 命令层（editor/index.ts 的键位）拿返回的 `TransactionSpec` 直接 dispatch；返回 null 表示这一下不改正文，
  * 按键交回 CodeMirror。这样纯逻辑能单测，也不用为每条命令抄一遍游标换算。
  */
 

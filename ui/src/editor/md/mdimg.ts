@@ -1,4 +1,4 @@
-import { ipc } from './ipc';
+import { ipc } from '../../ipc';
 
 /**
  * 编辑页里那张图的来源：markdown 写的是相对路径，实际要读的文件得先按所在目录展开。

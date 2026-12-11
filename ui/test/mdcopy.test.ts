@@ -1,6 +1,6 @@
 import { EditorState } from '@codemirror/state';
 import { describe, expect, it } from 'vitest';
-import { codeHeader, fenceLanguage, langLabel } from '../src/mdcopy';
+import { codeHeader, fenceLanguage, langLabel } from '../src/editor/md/mdcopy';
 
 function state(doc: string): EditorState {
   return EditorState.create({ doc });

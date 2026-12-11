@@ -148,6 +148,14 @@ const en: Record<string, string | [string, string]> = {
   '属性': 'Properties',
   '这段 front matter 里没有键值行': 'No key/value lines in this front matter',
   '本列对齐：{align}': 'Column align: {align}',
+  '本列对齐': 'Align Column',
+  '在这段 HTML 的源码里改': 'Edit this HTML block as source',
+  '专注模式': 'Focus Mode',
+  '只亮光标所在段落，其余行压暗；按空行分段，长文写作时更清静。':
+    'Dim every line except the paragraph under the cursor; paragraphs are split by blank lines.',
+  '打字机模式': 'Typewriter Mode',
+  '光标移动后把当前行滚到视口中央；输入法组字与指针拖选时不滚。':
+    'Keep the cursor line vertically centered after moving it; skipped during IME composition and pointer drags.',
   '左': 'Left',
   '中': 'Center',
   '右': 'Right',

@@ -1,7 +1,7 @@
 import { EditorState } from '@codemirror/state';
 import { EditorView, type DecorationSet } from '@codemirror/view';
 import { describe, expect, it } from 'vitest';
-import { frontMatterField } from '../src/mdfront';
+import { frontMatterField } from '../src/editor/md/mdfront';
 
 const DOC = ['---', 'title: 周报', 'tags: [a, b]', '---', '', '# 正文'].join('\n');
 

@@ -1,7 +1,7 @@
 import { EditorState } from '@codemirror/state';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
 import { describe, expect, it } from 'vitest';
-import { markdownDecorations, pointerLineField } from '../src/mddeco';
+import { markdownDecorations, pointerLineField } from '../src/editor/md/mddeco';
 
 const DOC = ['# 一级标题', '', '普通段落里 **加粗**、*斜体* 与 `代码`。', '', '> 引用一行'].join('\n');
 
@@ -43,9 +43,12 @@ describe('markdown 标记的露出粒度', () => {
     expect(list.every((marker) => !marker.open)).toBe(true);
   });
 
-  it('光标贴着开口的 **：只露这一颗，收尾那颗与别处都收着', () => {
+  it('光标贴着开口的 **：成对的两颗一起露，不会只剩半截源码', () => {
     const list = markers(pos('加粗', -2));
-    expect(list.filter((marker) => marker.open)).toEqual([{ text: '**', open: true }]);
+    expect(list.filter((marker) => marker.open)).toEqual([
+      { text: '**', open: true },
+      { text: '**', open: true },
+    ]);
   });
 
   it('预览态一颗都不露', () => {
@@ -57,6 +60,27 @@ describe('markdown 标记的露出粒度', () => {
     expect(onHeading).toEqual([{ text: '# ', open: true }]);
     const offHeading = markers(pos('普通段落', 2)).filter((marker) => marker.text.startsWith('#'));
     expect(offHeading).toEqual([{ text: '# ', open: false }]);
+  });
+});
+
+describe('成对标记的露出', () => {
+  it('`[123]`：光标在 3 与 ] 之间时两颗方括号一起露，不会只剩 `123]`', () => {
+    const open = allDecos(stateWith('[123]', 4))
+      .filter((deco) => deco.cls === 'cm-mark-open')
+      .map((deco) => deco.text);
+    expect(open).toEqual(['[', ']']);
+  });
+
+  it('`[123]`：光标在正文中间时整段收起', () => {
+    expect(allDecos(stateWith('[123]', 2)).filter((deco) => deco.cls === 'cm-mark-open')).toEqual([]);
+  });
+
+  it('行内链接贴着收尾方括号：整条源码（含地址）一起露，不会只剩多余的括号', () => {
+    const doc = '[文字](https://a.com)';
+    const open = allDecos(stateWith(doc, doc.indexOf(']')))
+      .filter((deco) => deco.cls === 'cm-mark-open')
+      .map((deco) => deco.text);
+    expect(open).toEqual(['[', ']', '(', 'https://a.com', ')']);
   });
 });
 
