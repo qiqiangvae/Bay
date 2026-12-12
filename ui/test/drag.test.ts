@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dropCue, dropLabel, inStageGuide, outsideWindow, resolveDrop, resolveOsDrop } from '../src/drag';
+import { dropCue, dropCursor, dropLabel, inStageGuide, outsideWindow, resolveDrop, resolveOsDrop } from '../src/drag';
 
 const source = { paneId: 'p1', paths: ['/Users/ada/下载/a.txt'] };
 
@@ -159,5 +159,31 @@ describe('单选拖影下面的小字', () => {
     expect(dropCue({ action: 'insert', destDir: '' }, false)).toBe('插入 1 项引用');
     expect(dropCue({ action: 'move', destDir: '/Users/ada/文稿' }, false)).toBe('移入「文稿」');
     expect(dropCue({ action: 'copy', destDir: '/Users/ada/文稿' }, true)).toBe('复制到「文稿」');
+  });
+});
+
+describe('拖拽中的指针', () => {
+  it('搬走、进废纸篓、没落点都是普通箭头', () => {
+    // 系统那枚「拖走即消失」的指针在 CSS 里没有对应物，废纸篓只能回普通箭头。
+    expect(dropCursor(null)).toBe('default');
+    expect(dropCursor({ action: 'move', destDir: '/Users/ada/文稿' })).toBe('default');
+    expect(dropCursor({ action: 'trash', destDir: '' })).toBe('default');
+  });
+
+  it('复制给 copy，只建引用不动文件的落点给 alias', () => {
+    expect(dropCursor({ action: 'copy', destDir: '/Users/ada/文稿' })).toBe('copy');
+    expect(dropCursor({ action: 'pin', destDir: '' })).toBe('alias');
+    expect(dropCursor({ action: 'stage', destDir: '' })).toBe('alias');
+    expect(dropCursor({ action: 'insert', destDir: '', editorPane: 'p1' })).toBe('alias');
+    expect(dropCursor({ action: 'reference', destDir: '', agentPane: 'p1' })).toBe('alias');
+    expect(dropCursor({ action: 'translate', destDir: '', agentPane: 'p1' })).toBe('alias');
+  });
+
+  it('和落点判定对得上：⌥ 复制时指针跟着变', () => {
+    const hit = { path: '/Users/ada/文稿', paneId: 'p2' };
+    expect(dropCursor(resolveDrop(hit, source, false))).toBe('default');
+    expect(dropCursor(resolveDrop(hit, source, true))).toBe('copy');
+    // 无落点（同面板空白、自身子树）也回普通箭头，不挂禁止符。
+    expect(dropCursor(resolveDrop({ path: '/Users/ada/下载', paneId: 'p1' }, source, false))).toBe('default');
   });
 });

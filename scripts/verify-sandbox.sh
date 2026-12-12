@@ -1,0 +1,100 @@
+#!/bin/bash
+# 验收沙箱：生成一份可随便糟蹋的演示目录，供拖放 / 粘贴 / 解压等文件操作验收。
+# 每次运行都是重建（先清空再生成），所以任何时候都能回到干净状态。
+#
+#   scripts/verify-sandbox.sh              # 重建默认沙箱 ~/Bay-验收沙箱
+#   scripts/verify-sandbox.sh /tmp/xyz     # 指定别处
+#
+# 为什么要有这个：验收必须能真实地移动 / 覆盖 / 删除文件，那就不该拿用户的真实目录试。
+# 沙箱里包含一个故意只读的目录，用来复现「operation not permitted」这条失败路径。
+set -euo pipefail
+
+R="${1:-$HOME/Bay-验收沙箱}"
+R="${R%/}"
+
+# 只肯清空自己认得的路径：绝对路径 + 名字以「沙箱」结尾。防止变量为空或指错时 rm -rf 打穿。
+case "$R" in
+  /*沙箱|/*sandbox|/*Sandbox) ;;
+  *) echo "拒绝：目标必须是绝对路径且以「沙箱」/ sandbox 结尾，收到：$R" >&2; exit 1 ;;
+esac
+[ "${#R}" -gt 8 ] || { echo "拒绝：路径太短，收到：$R" >&2; exit 1; }
+
+if [ -e "$R" ]; then
+  # 只读区是 555，得先放开写权限才删得掉里面的文件。
+  find "$R" -type d -exec chmod u+w {} + 2>/dev/null || true
+  rm -rf -- "$R"
+fi
+mkdir -p "$R"
+
+mkdir -p "$R/01-拖拽源/子目录甲/更深一层"
+(
+  cd "$R/01-拖拽源"
+  printf '# 合同 A\n\n这是一份演示用的 Markdown。\n' > 合同-A.md
+  printf '# 合同 B\n' > 合同-B.md
+  printf '{"demo":true,"items":[1,2,3]}\n' > 数据.json
+  printf 'name,qty\nA,1\nB,2\n' > 数据.csv
+  printf '# 长文件名，用来检查窄列里的截断与省略号，2024 年度归档汇总 v3 最终版\n' \
+    > "长文件名-用于测试截断显示-2024年度归档汇总-v3-最终版.md"
+  : > 空文件.txt
+  printf 'echo "hello"\n' > 脚本.sh
+  printf '# 子目录甲\n' > 子目录甲/甲-一.md
+  printf '# 更深一层\n' > 子目录甲/更深一层/乙-二.md
+)
+
+mkdir -p "$R/02-拖拽目标"
+
+mkdir -p "$R/03-长列表"
+(
+  cd "$R/03-长列表"
+  for i in $(seq -w 1 120); do printf '第 %s 条演示文件\n' "$i" > "列表项-$i.txt"; done
+)
+
+# 故意只读：往里拖必然失败，用来验收「operation not permitted」那条提示。
+mkdir -p "$R/04-只读-往里拖会失败"
+printf '这个目录故意设成只读。往里拖会失败，用来验收报错提示。\n' > "$R/04-只读-往里拖会失败/说明.txt"
+chmod 555 "$R/04-只读-往里拖会失败"
+
+mkdir -p "$R/05-各类文件"
+(
+  cd "$R/05-各类文件"
+  python3 - <<'PY'
+import struct, zlib
+w = h = 160
+raw = b''.join(b'\x00' + b''.join(bytes([(x * 2) % 256, (y * 2) % 256, 200]) for x in range(w)) for y in range(h))
+def chunk(tag, data):
+    body = tag + data
+    return struct.pack('>I', len(data)) + body + struct.pack('>I', zlib.crc32(body) & 0xffffffff)
+ihdr = struct.pack('>IIBBBBB', w, h, 8, 2, 0, 0, 0)
+open('演示图片.png', 'wb').write(
+    b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', ihdr) + chunk(b'IDAT', zlib.compress(raw)) + chunk(b'IEND', b''))
+PY
+  head -c 2000000 /dev/urandom > 大文件-2MB.bin
+  mkdir -p 打包前 && printf 'a\n' > 打包前/a.txt && printf 'b\n' > 打包前/b.txt
+  zip -qr 演示压缩包.zip 打包前 && rm -rf 打包前
+)
+
+cat > "$R/README-验收说明.md" <<'EOF'
+# Bay 验收沙箱
+
+演示数据，随便删改。重建：`scripts/verify-sandbox.sh`。
+
+| 区 | 用途 |
+| --- | --- |
+| 01-拖拽源 | 拖出去的东西都在这儿。含长文件名、空文件、脚本、子目录甲（拖进它自己是无落点） |
+| 02-拖拽目标 | 空目录，往里拖 |
+| 03-长列表 | 120 个文件；把条目贴住列表上下边缘，看拖动时的自动滚动 |
+| 04-只读-往里拖会失败 | `chmod 555`，往里拖**必然**报 operation not permitted，这是故意的 |
+| 05-各类文件 | PNG、2MB 大文件、zip，看图标与大小列 |
+
+验收顺序：
+
+1. 01 的文件拖到 02：默认移动，指针是普通箭头
+2. 同上按住 ⌥ 且不移动鼠标：指针变复制（带加号），松手是复制
+3. 拖到左侧固定区 / 左下暂存区：指针变别名箭头，文件不动
+4. `子目录甲` 拖进它自己：无落点，拖影小字收起、状态栏不说话
+5. 拖进 04-只读：报错提示要说清是哪个文件、哪个目标
+6. 从 Finder 复制文件回 Bay 按 ⌘V
+EOF
+
+echo "沙箱已重建：$R"
+echo "文件数：$(find "$R" -type f | wc -l | tr -d ' ')　占用：$(du -sh "$R" | cut -f1)"

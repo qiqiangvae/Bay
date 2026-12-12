@@ -5,7 +5,7 @@ import { ACTIONS, type ActionId } from './actions';
 import { activeApp, externalApps, loadExternalApps, openTarget } from './apps';
 import { setAppIconsListener } from './appicons';
 import { resetConfirmVisible, showResetConfirm, toast, wireToast } from './dialogs';
-import { dropCue, dropLabel, inStageGuide, outsideWindow, resolveDrop, resolveOsDrop, type DropHit, type DropPlan } from './drag';
+import { dropCue, dropCursor, dropLabel, inStageGuide, outsideWindow, resolveDrop, resolveOsDrop, type DropHit, type DropPlan } from './drag';
 import { clipCount, effectiveClip, pastePlan } from './clip';
 import { baseName, esc, expand, isWithin, joinPath, parentOf, pathKey, pretty, samePath } from './format';
 import { enqueueConflict, forgetConflicts } from './conflicts';
@@ -6396,6 +6396,8 @@ let dragGhost: HTMLElement | null = null;
 let dropHover: HTMLElement | null = null;
 let suppressClick = false;
 let altHeld = false;
+/** 拖动中最后一次指针位置：修饰键变化时用它原地重算落点，不必等指针再动。 */
+let dragAt = { x: 0, y: 0 };
 /** 卡片是「拖到侧栏下方」自动弹开的：指针离开暂存区就收回去，标签行重新露出来。 */
 let stageAuto = false;
 /** 已经交给系统的那一拖：指针归系统，本应用只等 `drag:end` 收摊。 */
@@ -6413,7 +6415,7 @@ function buildGhost(single: boolean, iconHTML: string): HTMLElement {
   const ghost = document.createElement('div');
   ghost.className = `drag-ghost${single ? ' single' : ''}`;
   ghost.innerHTML = single
-    ? `<i><span class="ic">${iconHTML}</span><b class="plus">+</b><b class="cap"><span class="captx"></span></b></i>`
+    ? `<i><span class="ic">${iconHTML}</span><b class="cap"><span class="captx"></span></b></i>`
     : '<i><span class="tx"></span></i>';
   document.body.appendChild(ghost);
   return ghost;
@@ -6543,6 +6545,17 @@ function setDropHover(node: HTMLElement | null): void {
   if (dropHover && dropHover !== node) dropHover.classList.remove('drop-hot');
   dropHover = node;
   node?.classList.add('drop-hot');
+}
+
+/**
+ * 拖拽期间的指针样式。`.drag-lock` 那条规则先把整页压成普通箭头，这里只挂「复制 / 别名」
+ * 两档——搬走与没落点都回普通箭头，跟 macOS 一致。松手随 `.drag-lock` 一起摘掉。
+ */
+function setDragCursor(plan: DropPlan | null): void {
+  const root = document.documentElement;
+  const cursor = dropCursor(plan);
+  root.classList.toggle('cursor-copy', cursor === 'copy');
+  root.classList.toggle('cursor-alias', cursor === 'alias');
 }
 
 /**
@@ -6706,9 +6719,9 @@ function updateHover(x: number, y: number): DropPlan | null {
   if (ghost) {
     const trash = plan?.action === 'trash';
     if (ghost.classList.contains('single')) {
-      // 单选只有图标：⌥ 复制用右下角 + 角标，废纸篓只换危险描边（图标本色不动），
+      // 单选只有图标：⌥ 复制由指针说（系统的 copy 指针自带加号），拖影上不再重复挂 + 角标，
+      // 否则同一处出现两个加号。废纸篓只换危险描边，图标本色不动；
       // 下面那枚小字说清松手做什么（没落点时整枚收起）。
-      ghost.classList.toggle('copy', altHeld && !trash);
       ghost.classList.toggle('danger', !!trash);
       setGhostCue(dropCue(plan, altHeld));
     } else {
@@ -6723,6 +6736,7 @@ function updateHover(x: number, y: number): DropPlan | null {
     dragHint = hint;
     renderStatusBar();
   }
+  setDragCursor(plan);
   return plan;
 }
 
@@ -6797,6 +6811,7 @@ function endDrag(keepStage = false): void {
   peekInspector(false);
   setSidebarDragging(false);
   document.documentElement.classList.remove('drag-lock');
+  setDragCursor(null);
   document.querySelectorAll('.dragging').forEach((el) => el.classList.remove('dragging'));
   setDropHover(null);
   dismissGhost();
@@ -6828,6 +6843,7 @@ function handOffDrag(): void {
   dragHint = null;
   dismissGhost();
   document.documentElement.classList.remove('drag-lock');
+  setDragCursor(null);
   renderStatusBar();
   void ipc.dragOut(drag.paths, altHeld).catch(endHandOff);
 }
@@ -6931,6 +6947,7 @@ function wireDrag(): void {
       event.preventDefault();
       return;
     }
+    dragAt = { x: event.clientX, y: event.clientY };
     moveGhost(event.clientX, event.clientY);
     updateHover(event.clientX, event.clientY);
     autoScroll(event.clientX, event.clientY);
@@ -6955,6 +6972,16 @@ function wireDrag(): void {
   };
   document.addEventListener('pointerup', finish);
   document.addEventListener('pointercancel', finish);
+  // ⌥ 决定「复制还是移动」，但指针不动时收不到 pointer 事件：单独听修饰键重算一次，
+  // 否则按住 ⌥ 指针和拖影不会变，松手还可能按旧状态把文件搬走。
+  const syncAlt = (event: KeyboardEvent): void => {
+    if (event.key !== 'Alt' || !dragging || handOff) return;
+    if (altHeld === event.altKey) return;
+    altHeld = event.altKey;
+    updateHover(dragAt.x, dragAt.y);
+  };
+  document.addEventListener('keydown', syncAlt);
+  document.addEventListener('keyup', syncAlt);
 
   document.addEventListener('click', (event) => {
     if (!suppressClick) return;

@@ -9,8 +9,8 @@ const en: Record<string, string | [string, string]> = {
   '已显示：点一下关掉，按住拖换位置': 'Shown. Click to hide, drag to reorder',
   '已隐藏：点一下打开，按住拖换位置': 'Hidden. Click to show, drag to reorder',
 
-  '细': 'Fine',
   '常规': 'Regular',
+  '中等': 'Medium',
   '加粗': 'Bold',
   // 语言（基座：设置 › 外观 › 语言）
   '语言': 'Language',

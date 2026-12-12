@@ -1,0 +1,203 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>Bay · HIG 改造对照</title>
+<link rel="stylesheet" href="http://localhost:1420/src/style.css">
+<style>
+  html, body { height: auto; overflow: auto; background: var(--bg); }
+  body { padding: 28px 32px 60px; user-select: text; }
+  .wrap { max-width: 1180px; margin: 0 auto; }
+  h1 { font-size: 19px; letter-spacing: -0.02em; margin: 0 0 4px; }
+  .sub { font-size: 12.5px; color: var(--dim); margin: 0 0 22px; }
+  .bar { position: sticky; top: 0; z-index: 9; display: flex; gap: 8px; align-items: center;
+         padding: 10px 0 12px; margin-bottom: 6px; background: var(--bg); }
+  .bar button { height: 26px; padding: 0 12px; border: 0.5px solid var(--line); border-radius: 7px;
+                background: var(--list); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+  .bar button[aria-pressed="true"] { background: var(--accent-sel); color: #fff; border-color: transparent; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  .card { border-radius: 12px; background: var(--list); box-shadow: inset 0 0 0 0.5px var(--line);
+          overflow: hidden; }
+  .card > h3 { margin: 0; padding: 9px 12px; font-size: 11px; font-weight: 600; letter-spacing: 0.3px;
+               color: var(--dim); background: var(--bg-head); border-bottom: 0.5px solid var(--line);
+               display: flex; align-items: center; gap: 8px; }
+  .tag { padding: 1px 7px; border-radius: 20px; font-size: 10px; font-weight: 600; }
+  .tag.old { background: color-mix(in srgb, var(--danger) 14%, transparent); color: var(--danger); }
+  .tag.new { background: color-mix(in srgb, var(--accent) 16%, transparent); color: var(--accent-ink); }
+  .pad { padding: 12px; }
+  section { margin-bottom: 26px; }
+  .note { font-size: 11.5px; color: var(--dim); margin: 8px 0 0; line-height: 1.6; }
+  table { width: 100%; border-collapse: collapse; font-size: 12px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 0.5px solid var(--line); }
+  th { color: var(--dim); font-weight: 600; font-size: 10.5px; letter-spacing: 0.3px; }
+  td.num { font-variant-numeric: tabular-nums; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .bad { color: var(--danger); font-weight: 600; }
+  .good { color: var(--ok); font-weight: 600; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
+  .sw { display: flex; align-items: center; gap: 9px; padding: 5px 0; font-size: 12px; }
+  .sw i { width: 26px; height: 26px; border-radius: 7px; flex: none; display: block;
+          box-shadow: inset 0 0 0 0.5px var(--line); }
+  .sw .r { margin-left: auto; font-variant-numeric: tabular-nums;
+           font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11px; }
+
+  /* ===== 改前（把旧值压回这几处）===== */
+  .before { --dim: #6e6e73; --syn-com: #73737a; }
+  html[data-theme="dark"] .before { --dim: #9b9ba1; --syn-com: #85858c; --danger: #ff6961; }
+  .before .app-name { letter-spacing: 0.2px; }
+  .before .pagehead h2 { letter-spacing: -0.2px; }
+  .before .doc h2 { letter-spacing: 0.1px; }
+  .before .toolbox-badge { font-size: 8.5px; }
+  .before .shell-badge { font-size: 9.5px; }
+  .before .shell-out-tag { font-size: 9px; }
+  .before .sd-kind { font-size: 9.5px; }
+  .before .sd-anno { font-size: 9px; }
+  .before .head .arrow { font-size: 9px; }
+  /* 演示需要，把这几个原本依赖布局的类补成能独立显示的块 */
+  .demo-row { display: flex; align-items: center; gap: 10px; height: 28px; padding: 0 10px; border-radius: 7px; }
+  .demo-row:hover { background: var(--hover); }
+  .demo-name { flex: 1; min-width: 0; color: var(--text); font-size: 12.5px; }
+  .demo-dim { color: var(--dim); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .demo-syn { padding: 10px 12px; border-radius: 8px; background: var(--code-bg); line-height: 1.85;
+              font: 12px ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .demo-syn .k { color: var(--syn-key); } .demo-syn .s { color: var(--syn-str); }
+  .demo-syn .n { color: var(--syn-num); } .demo-syn .c { color: var(--syn-com); }
+  .demo-badges { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+  .tile { position: relative; width: 104px; height: 58px; border-radius: 9px;
+              background: var(--chip); display: grid; place-items: center; }
+  .pagehead.demo { margin: 0; }
+  .doc.demo { max-width: none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Bay · 按 Apple HIG 改造对照</h1>
+  <p class="sub">整页直接套用仓库里真实的 <code>ui/src/style.css</code>（经 <code>pnpm dev</code> 的 1420 端口读取，需先起开发服务器）；左列把旧值压回去，右列是改后的真实取值。</p>
+
+  <div class="bar">
+    <button id="t-light" aria-pressed="true">亮色</button>
+    <button id="t-dark" aria-pressed="false">暗色</button>
+  </div>
+
+  <section>
+    <div class="cols">
+      <div class="card"><h3><span class="tag old">改前</span> 侧栏 / 列表</h3><div class="pad before" id="b1"></div></div>
+      <div class="card"><h3><span class="tag new">改后</span> 侧栏 / 列表</h3><div class="pad" id="a1"></div></div>
+    </div>
+    <p class="note">次级文字（<code>--dim</code>）：时间列、大小、说明文字全部走这一档。改前压在表头底色上 4.30:1、侧栏上 4.38:1，低于 4.5:1；改后分别为 4.63 / 4.71。</p>
+  </section>
+
+  <section>
+    <div class="cols">
+      <div class="card"><h3><span class="tag old">改前</span> 代码高亮</h3><div class="pad before" id="b2"></div></div>
+      <div class="card"><h3><span class="tag new">改后</span> 代码高亮</h3><div class="pad" id="a2"></div></div>
+    </div>
+    <p class="note">注释色（<code>--syn-com</code>）：改前在代码块底上 4.28:1（亮）/ 3.65:1（暗）；改后 4.60 / 4.78。</p>
+  </section>
+
+  <section>
+    <div class="cols">
+      <div class="card"><h3><span class="tag old">改前</span> 小徽章与标题字距</h3><div class="pad before" id="b3"></div></div>
+      <div class="card"><h3><span class="tag new">改后</span> 小徽章与标题字距</h3><div class="pad" id="a3"></div></div>
+    </div>
+    <p class="note">徽章原本 8.5–9.5px，低于 macOS 最小 10pt；标题字距按 Apple tracking 表（17pt −26/1000em、15pt −16/1000em、12pt 0）重算。</p>
+  </section>
+
+  <section class="card">
+    <h3>对比度实测（计算值，非估计）</h3>
+    <div class="pad">
+      <table id="ctable">
+        <thead><tr><th>前景 / 背景</th><th>场景</th><th>改前</th><th>改后</th><th>门槛</th></tr></thead>
+        <tbody>
+          <tr><td><code>--dim</code> / <code>--bg-head</code></td><td>列表表头、结果栏</td><td class="num bad">4.30</td><td class="num good">4.63</td><td class="num">4.5</td></tr>
+          <tr><td><code>--dim</code> / <code>--sidebar</code></td><td>侧栏说明文字</td><td class="num bad">4.38</td><td class="num good">4.71</td><td class="num">4.5</td></tr>
+          <tr><td><code>--dim</code> / <code>--chip</code></td><td>胶囊底上的次级字</td><td class="num bad">4.49</td><td class="num good">4.83</td><td class="num">4.5</td></tr>
+          <tr><td><code>--syn-com</code> / 代码底（亮）</td><td>代码注释</td><td class="num bad">4.28</td><td class="num good">4.60</td><td class="num">4.5</td></tr>
+          <tr><td><code>--syn-com</code> / 代码底（暗）</td><td>代码注释</td><td class="num bad">3.65</td><td class="num good">4.78</td><td class="num">4.5</td></tr>
+          <tr><td><code>--danger</code> / <code>--chip</code>（暗）</td><td>胶囊底上的危险色</td><td class="num bad">4.47</td><td class="num good">4.71</td><td class="num">4.5</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card">
+    <h3>主题令牌泄漏（这次修掉的 bug）</h3>
+    <div class="pad">
+      <p class="note" style="margin-top:0">
+        「系统暗色 + 应用显式亮色」时，媒体暗色块会盖住 <code>:root</code>，而显式亮色块没把这些令牌钉死，
+        于是彩色图标漏用暗色档，压在亮侧栏上只有 1.5–2.5:1（非文本门槛 3:1）。
+      </p>
+      <div id="leak"></div>
+      <p class="note">
+        反向也有：显式暗色主题缺 <code>--syn-key/str/num/com</code>，继承亮色档后压在深底上只有 2.5–3.5:1。已在两块里补齐。
+      </p>
+    </div>
+  </section>
+</div>
+
+<script>
+const ROWS = [
+  ['合同-2024.docx', '1.2 MB', '2024-11-03 14:20'],
+  ['笔记.md', '8 KB', '昨天 09:41'],
+  ['archive.zip', '342 MB', '2024-06-18 03:02'],
+  ['Screenshot 2025-01-07.png', '1.8 MB', '2025-01-07 11:05'],
+];
+const rowHtml = () => ROWS.map(([n, s, t]) =>
+  `<div class="demo-row"><span class="demo-name">${n}</span>
+   <span class="demo-dim" style="width:88px;text-align:right">${s}</span>
+   <span class="demo-dim" style="width:132px;text-align:right">${t}</span></div>`).join('');
+
+const synHtml = () => `<div class="demo-syn">
+<span class="c">// 工作区与面板区落在应用支持目录</span><br>
+<span class="k">"workspaces"</span>: [<br>
+&nbsp;&nbsp;{ <span class="k">"id"</span>: <span class="s">"ws-1"</span>, <span class="k">"panes"</span>: <span class="n">3</span> },<br>
+&nbsp;&nbsp;{ <span class="k">"id"</span>: <span class="s">"ws-2"</span>, <span class="k">"panes"</span>: <span class="n">1</span> }<br>
+]</div>`;
+
+const badgeHtml = () => `<div class="demo-badges">
+  <span class="tile"><span class="toolbox-badge accent">12</span></span>
+  <span class="tile"><span class="shell-badge">3</span></span>
+  <span class="tile"><span class="shell-out-tag">OUT</span></span>
+  <span class="tile"><span class="sd-kind">CONFIG</span></span>
+  <span class="tile"><span class="sd-anno">待确认</span></span>
+</div>
+<div class="pagehead demo" style="margin-top:18px"><div class="phtext">
+  <h2>外观与显示</h2><p>皮肤、强调色、行高与字号。</p></div></div>
+<div class="doc demo"><h2>工作区与面板区</h2>
+<p>侧栏固定 / 临时两区，切工作区整组换。</p></div>
+<div style="margin-top:14px" class="app-name">Bay</div>`;
+
+for (const [bid, aid, fn] of [['b1','a1',rowHtml],['b2','a2',synHtml],['b3','a3',badgeHtml]]) {
+  document.getElementById(bid).innerHTML = fn();
+  document.getElementById(aid).innerHTML = fn();
+}
+
+// 主题泄漏：暗色档图标色压在亮侧栏上
+const leak = [
+  ['--ic-accent', '#45c4b2', 1.85, '#0f8f81', 3.44],
+  ['--ic-action', '#4b9bec', 2.52, '#0a6cff', 3.94],
+  ['--ic-create', '#4cc764', 1.88, '#2e8b3d', 3.72],
+  ['--ic-danger', '#ff6a74', 2.40, '#d70015', 4.65],
+  ['--ic-warn',   '#e6a23c', 1.89, '#b26b00', 3.63],
+  ['--ic-space',  '#4bc3dd', 1.79, '#0f7f9b', 4.00],
+  ['--ic-ink',    '#c2c2cb', 1.53, '#4a4a52', 7.58],
+];
+document.getElementById('leak').innerHTML = leak.map(([n, oldHex, oldR, newHex, newR]) => `
+  <div class="sw"><i style="background:${oldHex}"></i>
+    <code>${n}</code><span class="demo-dim" style="font-size:11px">漏用暗色档 ${oldHex}</span>
+    <span class="r bad">${oldR.toFixed(2)}:1</span>
+    <i style="background:${newHex};margin-left:18px"></i>
+    <span class="demo-dim" style="font-size:11px">应取亮色档 ${newHex}</span>
+    <span class="r good">${newR.toFixed(2)}:1</span></div>`).join('');
+
+const setTheme = (t) => {
+  if (t === 'dark') document.documentElement.dataset.theme = 'dark';
+  else document.documentElement.dataset.theme = 'light';
+  document.getElementById('t-light').setAttribute('aria-pressed', String(t === 'light'));
+  document.getElementById('t-dark').setAttribute('aria-pressed', String(t === 'dark'));
+};
+document.getElementById('t-light').onclick = () => setTheme('light');
+document.getElementById('t-dark').onclick = () => setTheme('dark');
+setTheme('light');
+</script>
+</body>
+</html>

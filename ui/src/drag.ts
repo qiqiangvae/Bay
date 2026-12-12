@@ -99,6 +99,20 @@ export function inStageGuide(
   return y >= top && y <= block.bottom;
 }
 
+/**
+ * 拖拽中的指针：macOS 靠指针说清松手做什么（drag copy / drag link 两个标准样式）。
+ * 搬走与进废纸篓都是普通箭头——系统那枚「拖走即消失」的指针没有 CSS 对应物；
+ * 只建引用、不动文件的几种落点（固定 / 暂存 / 插引用 / 交给 agent）给别名箭头。
+ * 没有落点时也回普通箭头：Bay 的「没落点」多数是工具栏、空白这类中性区域，
+ * 一路挂着禁止符比不提示更吵。要区分「明确不可放」得改 resolveDrop 的返回值。
+ */
+export function dropCursor(plan: DropPlan | null): 'default' | 'copy' | 'alias' {
+  if (!plan) return 'default';
+  if (plan.action === 'copy') return 'copy';
+  if (plan.action === 'move' || plan.action === 'trash') return 'default';
+  return 'alias';
+}
+
 /** 幽灵上的一句话：落点已知时用实际动作，未知时用修饰键的默认动作。 */
 export function dropLabel(plan: DropPlan | null, count: number, altKey: boolean): string {
   if (plan?.action === 'stage') return t('存到暂存区 {n} 项', { n: count });

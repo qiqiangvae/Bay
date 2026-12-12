@@ -32,7 +32,7 @@ describe('t', () => {
     expect(t('移到废纸篓')).toBe('Move to Trash');
     expect(t('这句还没翻')).toBe('这句还没翻');
     // 字重三档：标签走变量，不会进 t() 字面量扫描，这里补一条直查。
-    expect([t('细'), t('常规'), t('加粗')]).toEqual(['Fine', 'Regular', 'Bold']);
+    expect([t('常规'), t('中等'), t('加粗')]).toEqual(['Regular', 'Medium', 'Bold']);
   });
 
   test('带数量的句子按单复数选', () => {
