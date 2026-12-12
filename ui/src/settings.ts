@@ -20,7 +20,7 @@ import { I } from './icons';
 import { ipc } from './ipc';
 import { paneChromeHTML } from './panehead';
 import { renderSidebar } from './sidebar';
-import { setInstalledVersion, updateRowHTML } from './update';
+import { hasReadyUpdate, resumeAutoDownload, setInstalledVersion, updateRowHTML } from './update';
 import {
   APP_ICON_PALETTES,
   CAT_FLAVORS,
@@ -397,12 +397,12 @@ const countRules = (text: string): number =>
 
 const ignoreCountText = (text: string): string => {
   const n = countRules(text);
-  return n ? t('{n} 条规则', { n }) : t('空规则：搜索不再过滤');
+  return n ? t('{n} 条规则', { n }) : t('没有规则');
 };
 
 const alwaysCountText = (text: string): string => {
   const n = countRules(text);
-  return n ? t('{n} 条规则', { n }) : t('空名单：没有例外');
+  return n ? t('{n} 条规则', { n }) : t('没填：没有例外');
 };
 
 const editCountText = (text: string): string => {
@@ -467,21 +467,21 @@ function appearanceModule(): ModuleSpec {
     kind: 'row',
     keys: ['glass'],
     title: t('玻璃档位'),
-    desc: t('Clear 让壁纸颜色透进列表；Regular 更实。'),
+    desc: t('Clear 更透，Regular 更实'),
     control: () => seg('glass', store.glass, GLASS_TIERS.map((tier) => [tier, GLASS_LABEL[tier]])),
   };
   const catFlavorRow: RowSpec = {
     kind: 'row',
     keys: ['catFlavor'],
     title: t('Catppuccin 风味'),
-    desc: t('跟随明暗换：亮色 Latte，暗色 Mocha。'),
+    desc: t('跟随明暗自动换'),
     control: () => seg('catFlavor', store.catFlavor, CAT_FLAVORS.map((flavor) => [flavor, t(CAT_FLAVOR_LABEL[flavor])])),
   };
   return {
     id: 'appearance',
     name: t('外观'),
     icon: 'sun',
-    blurb: t('窗口的样子：材质、明暗、强调色、面板焦点与图标。'),
+    blurb: t('窗口的材质、明暗与图标'),
     keys: ['hideChrome', 'skin', 'glass', 'theme', 'accent', 'paneDim', 'paneBar', 'iconPalette', 'fileIcons', 'uiIcons', 'catFlavor', 'locale'],
     groups: [
       {
@@ -491,7 +491,7 @@ function appearanceModule(): ModuleSpec {
             kind: 'row',
             keys: ['hideChrome'],
             title: t('隐藏工具栏与状态栏'),
-            desc: t('收起顶栏与底栏，把高度还给列表；侧栏右下角的按钮随时切回。'),
+            desc: t('收起顶栏与底栏，给列表腾高度'),
             control: () => switchButton('hideChrome', store.hideChrome, t('隐藏工具栏与状态栏')),
           },
         ],
@@ -502,7 +502,7 @@ function appearanceModule(): ModuleSpec {
           {
             kind: 'row',
             title: t('工具栏按钮'),
-            desc: t('选择哪些工具出现在窗口工具栏上、按什么顺序；右键工具栏也能打开。'),
+            desc: t('选哪些按钮上工具栏、排成什么顺序'),
             control: () => `<button class="linkbtn" data-tbedit="1">${t('编辑…')}</button>`,
           },
         ],
@@ -515,7 +515,7 @@ function appearanceModule(): ModuleSpec {
             keys: ['skin'],
             pinned: true,
             title: t('主题'),
-            desc: t('先挑窗口结构，明暗另选。'),
+            desc: t('选窗口结构'),
             control: () => seg('skin', store.skin, SKINS.map((skin) => [skin, t(SKIN_LABEL[skin])])),
           },
           ...(store.skin === 'glass' ? [glassRow] : []),
@@ -524,7 +524,7 @@ function appearanceModule(): ModuleSpec {
             keys: ['theme'],
             pinned: true,
             title: t('明暗'),
-            desc: t('跟随系统会跟着 macOS 的明暗切换。'),
+            desc: t('跟随 macOS'),
             control: () => seg('theme', store.theme, THEME_MODES.map((mode) => [mode, t(THEME_LABEL[mode])])),
           },
           {
@@ -532,21 +532,21 @@ function appearanceModule(): ModuleSpec {
             keys: ['accent'],
             pinned: true,
             title: t('强调色'),
-            desc: t('选中、开关与拖动落点都用它。'),
+            desc: '',
             control: () => accentPicker(),
           },
           {
             kind: 'row',
             keys: ['paneDim'],
             title: t('非焦点面板压暗'),
-            desc: t('分栏时，不是焦点的那一块整体压暗多少；0% 就不标焦点了。'),
+            desc: t('非焦点面板压暗多少；0% 不标记焦点'),
             control: () => slider('paneDim', store.paneDim, PANE_DIM_MIN, PANE_DIM_MAX, 0.5, t('非焦点面板压暗')),
           },
           {
             kind: 'row',
             keys: ['paneBar'],
             title: t('焦点指示条位置'),
-            desc: t('分栏时，焦点面板那条 2px 强调色画在上边缘还是下边缘。'),
+            desc: t('焦点面板的强调条在下方还是上方'),
             control: () =>
               seg(
                 'paneBar',
@@ -563,14 +563,14 @@ function appearanceModule(): ModuleSpec {
             kind: 'row',
             keys: ['iconPalette'],
             title: t('应用图标'),
-            desc: t('Dock 里正在运行的 Bay 图标，三档渐变挑一个。'),
+            desc: '',
             control: () => iconPicker(),
           },
           {
             kind: 'row',
             keys: ['uiIcons'],
             title: t('界面图标'),
-            desc: t('工具栏、菜单与设置里的操作图标。'),
+            desc: '',
             control: () => seg('uiIcons', store.uiIcons, UI_ICON_THEMES.map((theme) => [theme, t(UI_ICON_LABEL[theme])])),
           },
           {
@@ -578,7 +578,7 @@ function appearanceModule(): ModuleSpec {
             keys: ['fileIcons'],
             pinned: true,
             title: t('文件图标'),
-            desc: t('列表、侧栏与标签里的文件图标。'),
+            desc: '',
             control: () =>
               seg('fileIcons', store.fileIcons, FILE_ICON_THEMES.map((theme) => [theme, t(FILE_ICON_LABEL[theme])])),
           },
@@ -592,7 +592,7 @@ function appearanceModule(): ModuleSpec {
             kind: 'row',
             keys: ['locale'],
             title: t('界面语言'),
-            desc: t('首次启动按 macOS 的语言；切换立刻生效，不用重启。'),
+            desc: t('跟随系统时按 macOS 的语言，切换即时生效'),
             control: () =>
               seg(
                 'locale',
@@ -611,7 +611,7 @@ function listModule(): ModuleSpec {
     id: 'list',
     name: t('文件列表'),
     icon: 'list',
-    blurb: t('每条目录页怎么排、怎么显示。'),
+    blurb: t('目录页的行怎么排、怎么显示'),
     keys: [
       'listDensity',
       'listTextSize',
@@ -633,7 +633,7 @@ function listModule(): ModuleSpec {
             keys: ['listDensity'],
             pinned: true,
             title: t('行间距'),
-            desc: t('一行多高，决定一屏能看几条。'),
+            desc: '',
             control: () =>
               seg('listDensity', store.listDensity, LIST_DENSITIES.map((density) => [density, t(DENSITY_LABEL[density])])) +
               `<span class="val num">${rowHeight()}px</span>`,
@@ -642,7 +642,7 @@ function listModule(): ModuleSpec {
             kind: 'row',
             keys: ['listTextSize'],
             title: t('文字大小'),
-            desc: t('列表正文字号，表头跟着小 1px。'),
+            desc: '',
             control: () =>
               seg('listTextSize', store.listTextSize, LIST_TEXT_SIZES.map((size) => [size, t(TEXT_SIZE_LABEL[size])])) +
               `<span class="val num">${listFontSize()}px</span>`,
@@ -651,14 +651,14 @@ function listModule(): ModuleSpec {
             kind: 'row',
             keys: ['fontFamily'],
             title: t('字体'),
-            desc: t('选一个系统字体；没装时退回系统默认。'),
+            desc: '',
             control: () => fontRow(),
           },
           {
             kind: 'row',
             keys: ['listFontWeight'],
             title: t('字重'),
-            desc: t('列表正文多粗；表头、图标名与重命名输入框一起变。'),
+            desc: '',
             control: () =>
               seg(
                 'listFontWeight',
@@ -671,7 +671,7 @@ function listModule(): ModuleSpec {
             kind: 'col',
             keys: ['listColumnOrder', 'listColumnHidden'],
             title: t('显示列'),
-            desc: t('名称列固定在最左，不能关；点一下开 / 关，按住拖一个到别的位置换先后。关掉的列位置还在，重新打开回到原处。'),
+            desc: t('名称列固定在最左；点一下开关，按住拖换顺序。'),
             control: () => columnChips(),
           },
           {
@@ -679,14 +679,14 @@ function listModule(): ModuleSpec {
             keys: ['showHidden'],
             pinned: true,
             title: t('显示隐藏文件'),
-            desc: t('以点开头的文件与目录也显示；<kbd>⌘⇧.</kbd> 随时切换。'),
+            desc: t('<kbd>⌘⇧.</kbd> 切换'),
             control: () => switchButton('showHidden', store.showHidden, t('显示隐藏文件')),
           },
           {
             kind: 'col',
             keys: ['alwaysShowHidden'],
             title: t('始终显示的隐藏项'),
-            desc: t('不打开上面的开关也让这些名字显示；一行一条，支持 <code>*</code> 与 <code>?</code>，不区分大小写。'),
+            desc: t('这些名字始终显示；一行一条。'),
             control: () =>
               `<span class="rulebox">` +
               rulesArea('data-alwaysshow="1"', store.alwaysShowHidden, t('始终显示的隐藏项'), '.env*\n.ssh\n.config') +
@@ -702,7 +702,7 @@ function listModule(): ModuleSpec {
       },
       {
         title: t('新开的目录页'),
-        desc: t('只影响之后新开的目录页；已经打开的保持各自的视图与排序。'),
+        desc: t('只影响新开的目录页'),
         rows: [
           {
             kind: 'row',
@@ -738,7 +738,7 @@ function sidebarModule(): ModuleSpec {
     id: 'sidebar',
     name: t('侧栏与标签'),
     icon: 'sidebar',
-    blurb: t('侧栏里有哪些标签，新建面板区装什么。'),
+    blurb: t('侧栏的标签与新建面板区的内容'),
     keys: ['railStart', 'pinPathStyle', 'pinHideDriftName', 'newGroupMode', 'newGroupPath', 'locCloud', 'locHome', 'locApps', 'locNetwork', 'locVolumes', 'locTrash'],
     groups: [
       {
@@ -748,14 +748,14 @@ function sidebarModule(): ModuleSpec {
             kind: 'row',
             keys: ['railStart'],
             title: t('启动时收起侧栏'),
-            desc: t('启动时只留一条窄轨；⌘S 随时展开。'),
+            desc: t('启动时只留图标列'),
             control: () => switchButton('railStart', store.railStart, t('启动时收起侧栏')),
           },
           {
             kind: 'row',
             keys: ['pinPathStyle'],
             title: t('固定标签的路径'),
-            desc: t('固定标签第二行怎么显示长路径。'),
+            desc: t('固定标签里的长路径怎么缩'),
             control: () =>
               seg('pinPathStyle', store.pinPathStyle, PIN_PATH_STYLES.map((style) => [style, t(PIN_PATH_LABEL[style])])),
           },
@@ -763,26 +763,26 @@ function sidebarModule(): ModuleSpec {
             kind: 'row',
             keys: ['pinHideDriftName'],
             title: t('漂走后隐去固定名称'),
-            desc: t('固定标签逛到别的目录时只显示当前路径，不再排「固定名称 | 路径」。'),
+            desc: t('漂到别的目录后只显示当前路径'),
             control: () => switchButton('pinHideDriftName', store.pinHideDriftName, t('漂走后隐去固定名称')),
           },
         ],
       },
       {
         title: t('新建面板区'),
-        desc: t('⌘T 与侧栏末尾的「＋」都按这里装内容；任何页面上都能新建。'),
+        desc: t('新建面板区时装什么'),
         rows: [...newGroupRows(), ...(store.newGroupMode === 'path' ? [pathRow] : [])],
       },
       {
         title: t('默认固定标签'),
-        desc: t('每个工作区都带这几枚标签；关掉即移除，打开补回一枚关着的。'),
+        desc: t('关掉即从所有工作区移除'),
         rows: [
           placeRow('locCloud', 'iCloud 云盘', '未开启时不会出现。'),
-          placeRow('locHome', '主目录', '当前用户的 <code>~</code>。'),
-          placeRow('locApps', '应用程序', '<code>/Applications</code>。'),
+          placeRow('locHome', '主目录', ''),
+          placeRow('locApps', '应用程序', ''),
           placeRow('locNetwork', '网络', '已挂载的服务器与共享。'),
-          placeRow('locVolumes', '硬盘与卷', '随卷插拔增删，不能取消固定。'),
-          placeRow('locTrash', '废纸篓', '也是拖放的落点。'),
+          placeRow('locVolumes', '硬盘与卷', '有卷就有标签，取消不了固定。'),
+          placeRow('locTrash', '废纸篓', ''),
         ],
       },
     ],
@@ -794,9 +794,9 @@ function searchModule(): ModuleSpec {
     id: 'search',
     name: t('搜索'),
     icon: 'search',
-    blurb: t('递归搜索时跳过哪些目录与文件。'),
+    blurb: t('搜索时跳过哪些目录与文件'),
     keys: ['skipSearchNoise', 'searchIgnore'],
-    notes: [t('在被搜索的目录里放一个 <code>.bayignore</code>，只对该目录及其子目录生效，与全局规则叠加。')],
+    notes: [t('目录里放 <code>.bayignore</code>，只对这一目录生效。')],
     groups: [
       {
         title: t('过滤规则'),
@@ -805,14 +805,14 @@ function searchModule(): ModuleSpec {
             kind: 'row',
             keys: ['skipSearchNoise'],
             title: t('搜索时应用过滤规则'),
-            desc: t('关掉等于不跳过任何东西，全量递归。'),
+            desc: t('关掉不跳过任何目录'),
             control: () => switchButton('skipSearchNoise', store.skipSearchNoise, t('搜索时应用过滤规则')),
           },
           {
             kind: 'col',
             keys: ['searchIgnore'],
             title: t('全局过滤规则'),
-            desc: t('一行一条，语法同 <code>.gitignore</code>；命中目录就跳过，命中文件就不列出。'),
+            desc: t('一行一条，按忽略文件语法写。'),
             control: () =>
               `<span class="rulebox">` +
               rulesArea('data-searchignore="1"', store.searchIgnore, t('全局过滤规则')) +
@@ -845,12 +845,12 @@ function agentRows(): RowSpec[] {
   }
   return [
     ...AGENT_PRESETS.map((preset) => ({ kind: 'agent' as const, agent: preset, title: preset.name, desc: preset.note })),
-    { kind: 'agentcustom', title: t('自定义'), desc: t('填一个 ACP 启动命令，作为新面板的默认值。') },
+    { kind: 'agentcustom', title: t('自定义'), desc: t('自定义启动命令') },
   ];
 }
 
 function envRow(): RowSpec {
-  return { kind: 'env', title: t('环境说明'), desc: t('固定不可改；建会话时追加到系统提示词。') };
+  return { kind: 'env', title: t('环境说明'), desc: t('所有 Agent 共用，只读') };
 }
 
 const RESULT_VIEW_OPTIONS: [string, string][] = [
@@ -864,7 +864,7 @@ function translateModule(): ModuleSpec {
     id: 'translate',
     name: t('翻译与结果'),
     icon: 'translate',
-    blurb: t('翻译发什么、结果面板怎么摆。'),
+    blurb: t('翻译发什么、结果放在哪'),
     keys: [
       'translateEnabled',
       'translateLang',
@@ -880,7 +880,7 @@ function translateModule(): ModuleSpec {
     groups: [
       {
         title: t('翻译设置'),
-        desc: t('行右键、拖到 Agent 面板、输入框 <code>/translate</code> 都用它。'),
+        desc: t('右键、拖进 Agent 面板、输入框都用它'),
         offKey: 'translateEnabled',
         rows: [
           {
@@ -894,7 +894,7 @@ function translateModule(): ModuleSpec {
             kind: 'link',
             keys: ['translateLang'],
             title: t('目标语言'),
-            desc: t('「翻译」不带参数时用它。'),
+            desc: t('右键「翻译」时用它'),
             attrs: 'data-langmenu="1" aria-haspopup="menu"',
             value: () => esc(t(LANG_LABEL[store.translateLang])),
           },
@@ -902,14 +902,14 @@ function translateModule(): ModuleSpec {
             kind: 'col',
             keys: ['translateQuickLangs'],
             title: t('「翻译为 ▸」的常用语言'),
-            desc: t('最多三项；满了再点新的会顶掉最早那个。'),
+            desc: t('最多三项'),
             control: () => chips(),
           },
           {
             kind: 'col',
             keys: ['translateRules'],
             title: t('翻译规则'),
-            desc: t('只写这条能力的交付规矩，跟在环境说明后面交给 agent。'),
+            desc: t('写在环境说明之后'),
             control: () =>
               `<span class="rulebox">` +
               rulesArea(
@@ -919,7 +919,7 @@ function translateModule(): ModuleSpec {
               ) +
               ruleFoot([
                 `<span class="promptstate" data-promptstate>${store.translateRules.trim() ? t('自定义') : t('内置默认')}</span>`,
-                `<span class="rulenote">${t('· 空值＝内置那份 · 改完从下一场会话生效')}</span>`,
+                `<span class="rulenote">${t('· 空值＝内置默认 · 改完从下一场会话生效')}</span>`,
                 '<span class="sp"></span>',
                 `<button class="linkbtn" data-promptreset="1"${store.translateRules.trim() ? '' : ' disabled'}>${t('恢复默认')}</button>`,
               ]) +
@@ -927,8 +927,8 @@ function translateModule(): ModuleSpec {
           },
           {
             kind: 'col',
-            title: t('每轮发出去的用户消息'),
-            desc: t('文件给路径，贴文本给原文；规则不进这条消息。'),
+            title: t('翻译时发出的文字'),
+            desc: t('文件给路径，贴文本给原文。'),
             control: () => {
               const preview = t('翻成{lang}：/Users/you/Documents/季度报告.pdf', {
                 lang: t(LANG_LABEL[store.translateLang]),
@@ -940,7 +940,7 @@ function translateModule(): ModuleSpec {
       },
       {
         title: t('结果面板'),
-        desc: t('译文、原文与对照都在这块面板里看。'),
+        desc: '',
         rows: [
           {
             kind: 'row',
@@ -956,7 +956,7 @@ function translateModule(): ModuleSpec {
             kind: 'row',
             keys: ['resultView'],
             title: t('默认视图'),
-            desc: t('打开时落在哪一态；之后这块面板记住你切的。'),
+            desc: t('打开时用哪种视图'),
             control: () =>
               seg('resultView', store.resultView, RESULT_VIEW_OPTIONS.map(([option, label]) => [option, t(label)])),
           },
@@ -964,7 +964,7 @@ function translateModule(): ModuleSpec {
             kind: 'row',
             keys: ['compareLayout'],
             title: t('对照排布'),
-            desc: t('左右并排还是上下两块；面板太窄时一律上下。'),
+            desc: t('左右并排还是上下'),
             control: () =>
               seg('compareLayout', store.compareLayout, [
                 ['cols', t('左右')],
@@ -975,14 +975,14 @@ function translateModule(): ModuleSpec {
             kind: 'row',
             keys: ['compareSyncScroll'],
             title: t('对照同步滚动'),
-            desc: t('上下两块按同一比例滚动，滚到底一起到底。'),
+            desc: t('两块同步滚动'),
             control: () => switchButton('compareSyncScroll', store.compareSyncScroll, t('对照同步滚动')),
           },
           {
             kind: 'row',
             keys: ['exportView'],
             title: t('导出默认'),
-            desc: t('「导出…」导出哪一份。'),
+            desc: t('导出时默认带哪一份'),
             control: () =>
               seg('exportView', store.exportView, [
                 ['trans', t('译文')],
@@ -993,13 +993,13 @@ function translateModule(): ModuleSpec {
       },
       {
         title: t('缓存'),
-        desc: t('省掉重复的重跑；只存在内存里，退出 Bay 即清空。'),
+        desc: t('同样的内容不重复翻'),
         rows: [
           {
             kind: 'row',
             keys: ['cacheEnabled'],
             title: t('复用上次结果'),
-            desc: t('本次运行内复用译文；文件改过或换语言就重跑。'),
+            desc: t('文件改过或换语言才重翻'),
             control: () => switchButton('cacheEnabled', store.cacheEnabled, t('复用上次结果')),
           },
         ],
@@ -1013,12 +1013,12 @@ function editorModule(): ModuleSpec {
     id: 'editor',
     name: t('编辑器'),
     icon: 'doc',
-    blurb: t('哪些文件双击就进编辑页，打开时落在哪一态。'),
+    blurb: t('哪些文件双击进编辑页，默认用哪种视图'),
     keys: ['editorMode', 'editorMaximize', 'editorFontSize', 'editorWrap', 'editorFocus', 'editorTypewriter', 'demoFontSize', 'demoBg', 'doubleClickEdit', 'doubleClickPatterns'],
     notes: [
-      t('Markdown 才有预览与实时，其他文本只有源码编辑。外部编辑器在「应用与操作」里选，和这里互不影响。') +
+      t('Markdown 有预览与实时，其它文本只有编辑。') +
         '<details class="extmore"><summary>' +
-        t('各类型包含哪些扩展名') +
+        t('各类型包括哪些扩展名') +
         '</summary><span class="extlist">' +
         editFamilyAliases() +
         '</span></details>',
@@ -1030,8 +1030,8 @@ function editorModule(): ModuleSpec {
           {
             kind: 'row',
             keys: ['editorMode'],
-            title: t('打开 Markdown 时的模式'),
-            desc: t('新开编辑页的默认形态；之后在面板工具区切换只作用于那一块。'),
+            title: t('打开 Markdown 时用'),
+            desc: t('新开编辑页的默认视图'),
             control: () =>
               seg('editorMode', store.editorMode, EDITOR_MODES.map((mode) => [mode, t(EDITOR_MODE_LABEL[mode])])),
           },
@@ -1040,7 +1040,7 @@ function editorModule(): ModuleSpec {
             keys: ['editorMaximize'],
             title: t('打开编辑页时撑满面板区'),
             desc: t(
-              '打开文本文件进编辑页时，自动把它所在的面板区撑满，同区其它面板先藏起来；面板头点「恢复分栏」或「已隐藏 N 块」随时恢复。',
+              '其它面板先藏起来，随时可以恢复。',
             ),
             control: () => switchButton('editorMaximize', store.editorMaximize, t('打开编辑页时撑满面板区')),
           },
@@ -1048,7 +1048,7 @@ function editorModule(): ModuleSpec {
             kind: 'row',
             keys: ['editorFontSize'],
             title: t('正文字号'),
-            desc: t('源码与 Markdown 正文共用一个档位；等宽部分跟着小 1px。'),
+            desc: '',
             control: () =>
               seg('editorFontSize', String(store.editorFontSize), EDITOR_FONT_SIZES.map((size) => [String(size), String(size)])) +
               `<span class="val num">${store.editorFontSize}px</span>`,
@@ -1057,35 +1057,35 @@ function editorModule(): ModuleSpec {
             kind: 'row',
             keys: ['editorWrap'],
             title: t('长行自动折行'),
-            desc: t('关掉之后源码按原样横向滚动，适合改配置与代码。'),
+            desc: t('关掉后长行横向滚动'),
             control: () => switchButton('editorWrap', store.editorWrap, t('长行自动折行')),
           },
           {
             kind: 'row',
             keys: ['editorFocus'],
             title: t('专注模式'),
-            desc: t('只亮光标所在段落，其余行压暗；按空行分段，长文写作时更清静。'),
+            desc: t('只亮光标所在段落'),
             control: () => switchButton('editorFocus', store.editorFocus, t('专注模式')),
           },
           {
             kind: 'row',
             keys: ['editorTypewriter'],
             title: t('打字机模式'),
-            desc: t('光标移动后把当前行滚到视口中央；输入法组字与指针拖选时不滚。'),
+            desc: t('光标始终停在中间'),
             control: () => switchButton('editorTypewriter', store.editorTypewriter, t('打字机模式')),
           },
           {
             kind: 'col',
             keys: ['doubleClickEdit'],
             title: t('双击直接编辑'),
-            desc: t('选中的类型双击（或 ⌘↓ / ⌘O）直接进编辑页，其余交给系统默认应用。'),
+            desc: t('选中的类型双击直接进编辑页'),
             control: () => editFamilyChips(),
           },
           {
             kind: 'col',
             keys: ['doubleClickPatterns'],
             title: t('再补几条通配'),
-            desc: t('一行一条，按文件名匹配；和上面的类型是「或」。'),
+            desc: t('一行一条，命中就进编辑页'),
             control: () =>
               `<span class="rulebox">` +
               rulesArea(
@@ -1103,13 +1103,13 @@ function editorModule(): ModuleSpec {
       },
       {
         title: t('演示模式'),
-        desc: t('Markdown 面板铺满窗口、放大正文时用；演示中 ⌘+ / ⌘− 也能调，两边共用这个值。'),
+        desc: t('演示模式下的字号，⌘+ / ⌘− 同步'),
         rows: [
           {
             kind: 'row',
             keys: ['demoFontSize'],
             title: t('演示模式字号'),
-            desc: t('演示里正文的字号；标题、代码与表格按同一比例缩放。'),
+            desc: '',
             control: () =>
               seg('demoFontSize', String(store.demoFontSize), DEMO_FONT_SIZES.map((size) => [String(size), String(size)])) +
               `<span class="val num">${store.demoFontSize}px</span>`,
@@ -1118,7 +1118,7 @@ function editorModule(): ModuleSpec {
             kind: 'row',
             keys: ['demoBg'],
             title: t('演示背景'),
-            desc: t('演示铺满窗口时的纸面颜色；演示浮条里还能临时换，退出即回这一档。'),
+            desc: t('演示时的纸面颜色'),
             control: () => demoBgPicker(),
           },
         ],
@@ -1158,12 +1158,12 @@ function appsModule(): ModuleSpec {
     id: 'apps',
     name: t('应用与操作'),
     icon: 'terminal',
-    blurb: t('终端、编辑器、访达与同名文件的处理。'),
+    blurb: t('终端、编辑器、访达与同名文件'),
     keys: ['terminalApp', 'editorApp', 'conflict'],
     groups: [
       {
         title: t('外部应用'),
-        desc: t('窗口工具栏「打开」组用它们打开当前目录。'),
+        desc: t('工具栏「打开」用它们'),
         rows: [
           {
             kind: 'link',
@@ -1187,8 +1187,8 @@ function appsModule(): ModuleSpec {
         rows: [
           {
             kind: 'link',
-            title: t('「在访达中显示」使用'),
-            desc: t('第三方应用里调用「在访达中显示」时，交给访达还是 Bay。'),
+            title: t('在访达中显示时打开'),
+            desc: t('其它应用里「在访达中显示」去哪'),
             attrs: 'data-findermenu="1" aria-haspopup="menu"',
             value: () => (store.replaceFinder ? 'Bay' : t('访达')),
           },
@@ -1202,7 +1202,7 @@ function appsModule(): ModuleSpec {
             kind: 'row',
             keys: ['conflict'],
             title: t('冲突处理'),
-            desc: t('复制或移动遇到同名文件时。'),
+            desc: t('遇到同名文件时'),
             control: () =>
               seg('conflict', store.conflict, CONFLICT_POLICIES.map((policy) => [policy, t(CONFLICT_LABEL[policy])])),
           },
@@ -1218,7 +1218,7 @@ function dataModule(): ModuleSpec {
     id: 'data',
     name: t('数据与关于'),
     icon: 'info',
-    blurb: t('设置存在哪、怎么重置，以及版本与更新。'),
+    blurb: t('数据、重置、版本与更新'),
     keys: ['updateAutoDownload', 'autoCleanTrash', 'trashKeepDays'],
     groups: [
       {
@@ -1236,7 +1236,7 @@ function dataModule(): ModuleSpec {
           {
             kind: 'link',
             title: t('重置所有设置'),
-            desc: t('清空全部设置，重启后回到默认；工作区、访问记录与磁盘上的文件都不受影响。'),
+            desc: t('清空全部设置，重启后回到默认；工作区、布局与磁盘上的文件都不受影响。'),
             attrs: 'data-reset-state="1"',
             arrow: false,
             danger: true,
@@ -1246,21 +1246,21 @@ function dataModule(): ModuleSpec {
       },
       {
         title: t('废纸篓'),
-        desc: t('自动清掉放得太久的东西；只认系统废纸篓 <code>~/.Trash</code>。'),
+        desc: t('自动清掉放得太久的条目'),
         offKey: 'autoCleanTrash',
         rows: [
           {
             kind: 'row',
             keys: ['autoCleanTrash'],
             title: t('自动清理'),
-            desc: t('每隔一段时间把超过保留天数的条目永久删除，删完废纸篓页会自动重列。'),
+            desc: t('超过保留天数就永久删除'),
             control: () => switchButton('autoCleanTrash', store.autoCleanTrash, t('自动清理')),
           },
           {
             kind: 'row',
             keys: ['trashKeepDays'],
             title: t('保留'),
-            desc: t('按条目自己的修改时间算，不是删进来那天。'),
+            desc: t('按修改时间算'),
             control: () => keepDaysControl(),
           },
         ],
@@ -1271,7 +1271,7 @@ function dataModule(): ModuleSpec {
           {
             kind: 'row',
             title: t('版本'),
-            desc: t('更新来自 GitHub 上的 Release，与 Homebrew 是同一个包。'),
+            desc: '',
             control: () =>
               `<span class="val num">${esc(appInfo.version)}</span>` +
               `<button class="linkbtn" data-updateact="check">${t('检查更新')}</button>`,
@@ -1280,15 +1280,15 @@ function dataModule(): ModuleSpec {
             kind: 'row',
             keys: ['updateAutoDownload'],
             title: t('静默下载更新'),
-            desc: t('查到新版本先在后台下好，之后点「安装」不用再等。'),
+            desc: t('每天自动查一次并在后台下好；关掉就只能手动检查。'),
             attrs: 'data-update-anchor',
             control: () => switchButton('updateAutoDownload', store.updateAutoDownload, t('静默下载更新')),
           },
-          { kind: 'raw', title: '更新状态', html: updateRowHTML },
+          { kind: 'raw', title: t('更新状态'), html: updateRowHTML },
           {
             kind: 'link',
             title: t('帮助与快捷键'),
-            desc: t('全部快捷键、区域划分与分栏规则；在面板里打开，可以一直留着。'),
+            desc: t('快捷键、区域与分栏规则'),
             attrs: 'data-help="1"',
             arrow: false,
             value: () => '›',
@@ -1316,17 +1316,17 @@ function agentModule(): ModuleSpec {
     id: 'agent',
     name: 'Agent',
     icon: 'spark',
-    blurb: t('新开的 Agent 面板默认用哪个 agent；每块面板可以各自换。'),
+    blurb: t('新开的 Agent 面板默认用哪个'),
     keys: ['agentCommand'],
     groups: [
       {
         title: 'Agent',
-        desc: t('这里选的是新面板的默认值；每块 Agent 面板在它自己的面板头里换。'),
+        desc: '',
         rows: agentRows(),
       },
       {
         title: t('环境说明'),
-        desc: t('所有能力共用，固定不可改；建会话时追加到系统提示词。'),
+        desc: t('所有 Agent 共用，只读'),
         rows: [envRow()],
       },
     ],
@@ -1427,7 +1427,7 @@ function agentCustomHTML(crumb: string): string {
   return (
     `<div class="setagent custom" data-title="${esc(t('自定义'))}">` +
     `<span class="lbl">${crumb ? `<span class="crumb">${esc(crumb)}</span>` : ''}` +
-    `<span class="rowt"><b>${t('自定义')}</b></span><span class="desc">${t('填一个 ACP 启动命令，作为新面板的默认值。')}</span></span>` +
+    `<span class="rowt"><b>${t('自定义')}</b></span><span class="desc">${t('自定义启动命令')}</span></span>` +
     `<input class="cmdinput" data-agentcmd="1" value="${esc(custom ? store.agentCommand : '')}"` +
     ` placeholder="${esc(t('例如 npx -y qwen-acp'))}" aria-label="${esc(t('自定义启动命令'))}" autocomplete="off" spellcheck="false">` +
     `<span class="ast"><span class="st"><span class="adot ${custom ? 'warn' : 'off'}"></span>${esc(t(word))}</span></span></div>`
@@ -1480,7 +1480,7 @@ function emptyResultsHTML(): string {
   return (
     '<div class="emptysearch">' +
     I.search +
-    `<b>${esc(t('没有找到「{query}」', { query: query.trim() }))}</b><p>${t('换个词试试：')}</p><div class="suggests">` +
+    `<b>${esc(t('找不到「{query}」', { query: query.trim() }))}</b><p>${t('或者搜：')}</p><div class="suggests">` +
     ['强调色', '终端', '过滤', '更新', '字体']
       .map((word) => `<button data-setsuggest="${esc(t(word))}">${t(word)}</button>`)
       .join('') +
@@ -1494,7 +1494,7 @@ function resultsHTML(index: IndexEntry[]): string {
   const modules = new Set(hits.map((entry) => entry.module.id));
   const head =
     `<header class="pagehead"><span class="phtext"><h2>${t('搜索结果')}</h2>` +
-    `<p aria-live="polite">${esc(t('「{query}」· {n} 项 · {m} 个页面', { query: query.trim(), n: hits.length, m: modules.size }))}</p></span>` +
+    `<p aria-live="polite">${esc(t('「{query}」· {n} 项 · {m} 个模块', { query: query.trim(), n: hits.length, m: modules.size }))}</p></span>` +
     `<button class="ghostbtn" data-setclear>${t('清除搜索')}</button></header>`;
   if (!hits.length) return `<div class="setinner">${head}${emptyResultsHTML()}</div>`;
   const rows = hits
@@ -1538,9 +1538,16 @@ function navHTML(mods: ModuleSpec[], counts: Map<ModuleId, number>): string {
         if (!mod) return '';
         const hits = counts.get(id) ?? 0;
         const current = !needle && id === moduleId;
+        // 「数据与关于」里有下好待安装的包：带一枚小点，进来才看得到「安装」在哪。
+        // 元素常驻、只切 hidden：更新状态变了不必重画整块索引。
+        const dot =
+          id === 'data'
+            ? `<i class="modot navready" data-update-ready-dot${hasReadyUpdate() ? '' : ' hidden'}></i>`
+            : '';
         return (
           `<button class="navbtn" data-setmod="${id}" title="${esc(mod.name)}"${current ? ' aria-current="page"' : ''}` +
           `${needle && !hits ? ' data-dim="1"' : ''}>${I[mod.icon]}<span class="nm">${mod.name}</span>` +
+          dot +
           (needle && hits ? `<span class="navhits">${hits}</span>` : '') +
           '</button>'
         );
@@ -1913,6 +1920,8 @@ export function toggleSetting(key: string): void {
   } else if (key === 'updateAutoDownload') {
     store.updateAutoDownload = !store.updateAutoDownload;
     scheduleSave();
+    // 刚打开：已经查到却没下的补下，什么都没查过就立刻查一次——开关要立刻有反应。
+    if (store.updateAutoDownload) resumeAutoDownload();
   } else if (key === 'editorWrap') {
     store.editorWrap = !store.editorWrap;
     hooks.editorSettingsChanged();

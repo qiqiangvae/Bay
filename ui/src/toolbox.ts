@@ -1,5 +1,4 @@
 import { esc } from './format';
-import { I } from './icons';
 import { t } from './i18n';
 
 /**
@@ -200,7 +199,5 @@ function render(): void {
     .join('');
   pop.innerHTML = `<div class="toolbox-head"><span>${t('工具箱')}</span><span class="toolbox-count">${t('{n} 个工具', {
     n: tools.length,
-  })}</span></div><div class="toolbox-grid">${tiles}</div><div class="toolbox-foot">${I.plus}<span>${t(
-    '更多工具会陆续加入',
-  )}</span></div>`;
+  })}</span></div><div class="toolbox-grid">${tiles}</div>`;
 }

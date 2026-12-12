@@ -644,7 +644,7 @@ export async function loadScratchDoc(pageId: string, force = false): Promise<voi
   if (scratchTooLarge(text)) {
     doc.tooLarge = true;
     doc.save = 'failed';
-    doc.error = t('正文超过便签上限，不会自动保存');
+    doc.error = t('太长，没保存');
   }
   doc.loading = false;
   doc.state = EditorState.create({ doc: text, extensions: extensionsFor(doc, pageId) });
@@ -743,9 +743,9 @@ function blockHTML(doc: EditorDoc): string {
   );
   const hint =
     block.kind === 'notText'
-      ? t('前 8KB 里检测到二进制内容，或者它不是 UTF-8 文本。二进制塞进 WebView 只会把面板卡住。')
+      ? t('这个文件不能在编辑页里打开')
       : block.kind === 'tooLarge'
-        ? t('超过 2 MB 的文本不适合塞进编辑面板——要么用外部编辑器改，要么交给系统预览。')
+        ? t('文件太大，换外部应用打开')
         : esc(block.message);
   return `<div class="ed-center"><div class="ed-card">
       <div class="art">${I.sheet}</div>
@@ -1538,7 +1538,7 @@ export async function save(pageId: string, force = false): Promise<SaveOutcome> 
     doc.tooLarge = scratchTooLarge(text);
     if (doc.tooLarge) {
       doc.save = 'failed';
-      doc.error = t('正文超过便签上限，不会自动保存');
+      doc.error = t('太长，没保存');
       paintBanner(pageId);
       repaintStatus();
       return 'failed';
@@ -1640,7 +1640,7 @@ async function flushScratchDoc(doc: EditorDoc): Promise<SaveOutcome> {
     doc.tooLarge = scratchTooLarge(text);
     if (doc.tooLarge) {
       doc.save = 'failed';
-      doc.error = t('正文超过便签上限，不会自动保存');
+      doc.error = t('太长，没保存');
       return 'failed';
     }
     saveScratch({ text, type: doc.type ?? 'md' });
@@ -1683,7 +1683,7 @@ function scheduleDraft(pageId: string): void {
         if (doc.tooLarge) {
           if (doc.save !== 'failed') {
             doc.save = 'failed';
-            doc.error = t('正文超过便签上限，不会自动保存');
+            doc.error = t('太长，没保存');
             paintBanner(pageId);
             repaintStatus();
           }
@@ -1934,7 +1934,7 @@ function paintBanner(pageId: string): void {
       `<span class="i">${I.info}</span><span class="b"><b>${t('这个文件在磁盘上被外部改动过')}</b><span>${esc(pretty(doc.path, store.home))}</span></span>` +
       `<span class="acts"><button data-pact="ed-reload">${t('载入磁盘')}</button>${keep}</span>`;
   } else if (failed) {
-    const title = doc.tooLarge ? t('太长，不会自动保存') : doc.scratch ? t('自动保存失败') : t('存盘失败');
+    const title = doc.tooLarge ? t('太长，没保存') : doc.scratch ? t('自动保存失败') : t('存盘失败');
     banner.innerHTML = `<span class="i">${I.info}</span><span class="b"><b>${title}</b><span>${esc(doc.error ?? '')}</span></span>`;
   }
 }
@@ -2012,7 +2012,7 @@ export function editorStatus(page: Page): string {
     if (doc.block) return `${t('便签')} · ${t('读不了')}`;
     const label = scratchLabel(doc.type ?? 'md');
     const saved = doc.tooLarge
-      ? t('超过上限，不会自动保存')
+      ? t('太长，没保存')
       : doc.save === 'saving' || scratchPending()
         ? t('自动保存中…')
         : doc.save === 'failed'

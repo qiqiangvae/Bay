@@ -439,7 +439,7 @@ body.tab-dragging .sel-flow { opacity: 0; }
 /* 方块图标按钮必须自己清 padding：不清的话浏览器默认的 1px 6px 会把内容盒压到 8px，
    图标装不下，隐式轨道从内容盒左边起排，图标就偏按钮（也就是悬停底色）右侧 3px。
    图标 20px：比窗口工具栏那排键（22）小一档，键本身仍是 28×26。 */
-.space-gear { width: 28px; height: 26px; flex: none; display: grid; place-items: center; border: 0; border-radius: 4px; background: transparent; color: var(--dim); font-size: 14px; line-height: 1; cursor: default; padding: 0; }
+.space-gear { position: relative; width: 28px; height: 26px; flex: none; display: grid; place-items: center; border: 0; border-radius: 4px; background: transparent; color: var(--dim); font-size: 14px; line-height: 1; cursor: default; padding: 0; }
 .space-gear:hover { background: var(--hover); color: var(--text); }
 .space-gear .g { width: 20px; height: 20px; }
 .space-gear.on { background: var(--accent-soft); color: var(--accent); }
@@ -3356,6 +3356,7 @@ html[data-theme="dark"] .ed-card .art { background: linear-gradient(165deg, #3a3
    面板区或侧栏的溢出裁掉（见 ui/src/toolbox.ts 的 mountToolbox）。 */
 .toolbox-btn { position: relative; }
 .toolbox-dot { position: absolute; right: 3px; top: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 1.5px var(--sidebar); pointer-events: none; }
+.toolbox-dot[hidden] { display: none; }
 .toolbox-pop {
   position: fixed; z-index: 40; width: 254px; max-height: calc(100vh - 110px); overflow: auto;
   padding: 10px; border-radius: 12px; background: var(--float);

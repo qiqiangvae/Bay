@@ -8,8 +8,9 @@ const en: Record<string, string | [string, string]> = {
   '收起简介 Esc': 'Hide Inspector Esc',
   '搜索路径、文件、设置或命令': 'Search paths, files, settings or commands',
   '重置所有设置？': 'Reset all settings?',
-  '删除 <code>state.json</code>：工作区、标签、布局树与全部设置回到首次启动状态。磁盘上的文件与目录不受影响。重启 Bay 后生效。':
-    'Deletes <code>state.json</code>: Workspaces, Tabs, the layout tree and every setting return to first-launch state. Files and folders on disk are unaffected. Takes effect after restarting Bay.',
+  '清空全部设置，重启 Bay 后回到默认。工作区、布局与磁盘上的文件都不受影响。':
+    'Clears every setting; Bay returns to defaults after a restart. Workspaces, layout and files on disk are unaffected.',
+  '更新状态': 'Update Status',
   '重置': 'Reset',
 
   // —— 面板语义名：PANE_KIND_LABEL 保持中文，展示点 t(值)
@@ -47,10 +48,7 @@ const en: Record<string, string | [string, string]> = {
   '多一天': 'One day more',
   '{n} 天': ['{n} day', '{n} days'],
   '自动清理': 'Automatic Cleanup',
-  '自动清掉放得太久的东西；只认系统废纸篓 <code>~/.Trash</code>。': 'Cleans up old items automatically; only the system Trash <code>~/.Trash</code> is covered.',
-  '每隔一段时间把超过保留天数的条目永久删除，删完废纸篓页会自动重列。': 'Permanently deletes items older than the keep window; the Trash Pane refreshes afterwards.',
   '保留': 'Keep for',
-  '按条目自己的修改时间算，不是删进来那天。': "Measured by each item's own modification date, not the day it was trashed.",
 
   // —— 外壳与标签
   '展开侧栏 ⌘S': 'Show Sidebar ⌘S',

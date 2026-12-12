@@ -779,7 +779,7 @@ function navHTML(): string {
   return `<aside class="shell-nav">
     <div class="shell-nav-head"><span>${t('文件与视图')}</span></div>
     <div class="shell-nav-list">${navListHTML()}</div>
-    <div class="shell-nav-foot">${t('编辑是纯文本，预览只读，实时可直接改。拖动左侧手柄换位置，右键插入。')}</div>
+    <div class="shell-nav-foot">${t('编辑看原文；预览只读；实时可直接改')}</div>
   </aside>`;
 }
 
@@ -865,23 +865,23 @@ function bannerHTML(): string {
       return `<div class="shell-banner error">${I.info}<span class="tx">${esc(file.error)}</span></div>`;
     }
     if (file && isDirty(file)) {
-      return `<div class="shell-banner warn">${I.pencil}<span class="tx">${t('有改动尚未写入；保存只替换改动过的行，其它行原样保留。')}</span><span class="sp"></span><span class="meta">${t('未保存')}</span></div>`;
+      return `<div class="shell-banner warn">${I.pencil}<span class="tx">${t('有改动尚未写入；保存会整份写入这个文件。')}</span><span class="sp"></span><span class="meta">${t('未保存')}</span></div>`;
     }
     const hint =
       mode === 'edit'
-        ? t('纯文件编辑：与磁盘文本完全一致，不解析、不美化')
+        ? t('原文视图：内容与磁盘完全一致')
         : mode === 'preview'
-          ? t('只读预览：别名与变量按两列表格渲染，函数与脚本按代码块渲染')
-          : t('实时：点名称或值直接改，回车加一条；拖动左侧手柄换位置，右键插入新条目');
+          ? t('只读预览，不能改')
+          : t('实时：点名称或值直接改');
     return `<div class="shell-banner info">${I.info}<span class="tx">${esc(hint)}</span><span class="sp"></span><span class="meta">${file?.exists ? esc(modeLabel()) : t('尚未创建')}</span></div>`;
   }
   if (sel === 'history') {
-    return `<div class="shell-banner info">${I.sortMtime}<span class="tx">${t('每次保存、外部修改、恢复前都留一份；恢复整份文件，先给当前状态拍照。')}</span><span class="sp"></span><span class="meta">${t('每文件最近 50 份 + 基线')}</span></div>`;
+    return `<div class="shell-banner info">${I.sortMtime}<span class="tx">${t('每次保存都会留一份；恢复前先给当前状态留一份快照。')}</span><span class="sp"></span><span class="meta">${t('每文件最近 50 份 + 基线')}</span></div>`;
   }
   if (sel === 'order') {
-    return `<div class="shell-banner info">${I.info}<span class="tx">${t('按 shell 自身规则列出；登录 / 交互 / 所有 shell 的差别都在阶段标签里。')}</span><span class="sp"></span><span class="meta">${t('只读')}</span></div>`;
+    return `<div class="shell-banner info">${I.info}<span class="tx">${t('按加载先后排列，只读')}</span><span class="sp"></span><span class="meta">${t('只读')}</span></div>`;
   }
-  return `<div class="shell-banner info">${I.info}<span class="tx">${t('只读检查，不会修改任何文件。检查会启动一次你的 shell。')}</span><span class="sp"></span><span class="meta">${t('显式触发')}</span></div>`;
+  return `<div class="shell-banner info">${I.info}<span class="tx">${t('只读检查；会启动一次你的 shell。')}</span><span class="sp"></span><span class="meta">${t('显式触发')}</span></div>`;
 }
 
 function footHTML(): string {
@@ -1042,13 +1042,13 @@ function editHTML(): string {
 
 function diagBody(): string {
   if (diagLoading) {
-    return `<div class="shell-edit-body"><div class="shell-empty"><span class="shell-spin"></span>${t('正在检查：会启动一次你的 shell…')}</div></div>`;
+    return `<div class="shell-edit-body"><div class="shell-empty"><span class="shell-spin"></span>${t('正在检查…')}</div></div>`;
   }
   if (diagError) {
     return `<div class="shell-edit-body"><div class="shell-banner error">${I.info}<span class="tx">${esc(diagError)}</span><span class="sp"></span><button data-shell-act="diag-run">${t('重试')}</button></div></div>`;
   }
   if (!diag) {
-    return `<div class="shell-edit-body"><div class="shell-empty">${t('诊断会启动一次当前 shell，读取启动耗时、PATH、语法与明文密钥；只读，不改任何文件。')}<div><button class="shell-run" data-shell-act="diag-run">${I.bolt}<span>${t('开始检查')}</span></button></div></div></div>`;
+    return `<div class="shell-edit-body"><div class="shell-empty">${t('启动一次 shell，检查启动耗时、PATH、语法与明文密钥。')}<div><button class="shell-run" data-shell-act="diag-run">${I.bolt}<span>${t('开始检查')}</span></button></div></div></div>`;
   }
   const syntaxBad = diag.syntax.filter((issue) => !issue.ok);
   const findings: string[] = [];
@@ -1057,7 +1057,7 @@ function diagBody(): string {
   });
   findings.push(
     diag.startupOk
-      ? `<div class="shell-find ok"><span class="dot"></span><div><b>${t('健康探针通过')}</b><p>${t('新起一个交互 shell，正常启动，{n} ms。', { n: diag.startupMs })}</p></div></div>`
+      ? `<div class="shell-find ok"><span class="dot"></span><div><b>${t('启动正常')}</b><p>${t('新起一个交互 shell，正常启动，{n} ms。', { n: diag.startupMs })}</p></div></div>`
       : `<div class="shell-find warn"><span class="dot"></span><div><b>${t('启动失败')}</b><p>${esc(diag.startupError || t('新起的 shell 没有正常退出'))}</p></div></div>`,
   );
   findings.push(
@@ -1157,7 +1157,7 @@ function orderBody(): string {
 
 function historyBody(): string {
   if (!history.length) {
-    return `<div class="shell-edit-body"><div class="shell-empty">${t('还没有历史版本。第一次保存、发现外部修改或恢复时会自动留一份。')}</div></div>`;
+    return `<div class="shell-edit-body"><div class="shell-empty">${t('还没有历史版本；保存一次之后就有。')}</div></div>`;
   }
   const rows = history
     .map((rev) => {
@@ -1181,7 +1181,7 @@ function historyBody(): string {
       </div>`;
     })
     .join('');
-  return `<div class="shell-edit-body"><div class="shell-revs">${rows}</div><div class="shell-hint">${esc(t('版本按 shell 汇总、按文件恢复：.zshrc 的版本不会动 .zprofile。恢复一律整份文件。'))}</div></div>`;
+  return `<div class="shell-edit-body"><div class="shell-revs">${rows}</div><div class="shell-hint">${esc(t('版本按文件分开；恢复只影响选中的这份文件。'))}</div></div>`;
 }
 
 function diffHTML(rows: ShellDiffRow[]): string {
@@ -1201,12 +1201,12 @@ function revisionBody(): string {
   const canRestore = rev.ok && rev.trigger !== 'failed' && !rev.current;
   const actions = canRestore
     ? `<div class="shell-actions"><button class="shell-btn pri" data-shell-act="restore">${t('恢复整份文件')}</button></div>
-      <div class="shell-warn">${esc(t('恢复会覆盖这一版之后该文件的所有修改；当前状态会先拍一份快照。'))}</div>`
+      <div class="shell-warn">${esc(t('将覆盖这一版之后的所有修改；可以撤销。'))}</div>`
     : `<div class="shell-warn">${esc(
         rev.current
-          ? t('这是当前版本；要回到更早的状态，选时间线里的其它版本。')
+          ? t('这是当前版本，不能恢复')
           : !rev.ok
-            ? t('这条是失败尝试，文件已自动恢复到上一版，不能作为恢复目标。')
+            ? t('这次保存失败了，文件已回到上一版。')
             : t('这一版没有可恢复的内容。'),
       )}</div>`;
   return `<div class="shell-edit-body">
@@ -1656,10 +1656,10 @@ async function saveCurrent(): Promise<void> {
   }
   const ok = await askShellConfirm({
     title: t('保存到 {file}？', { file: file.display }),
-    summary: t('只替换改动过的 {n} 行，其它内容原样保留；顺序不变。', { n: add + del }),
+    summary: t('将写入这份文件（改动 {n} 行）。', { n: add + del }),
     diff: rows,
     confirmLabel: t('检查并保存'),
-    extra: t('写入前会拍快照；语法检查或健康探针失败时自动恢复上一版。'),
+    extra: t('保存前会检查语法；不通过时自动回到上一版。'),
   });
   if (!ok) return;
   const previous = history.find((rev) => rev.current && rev.file === file.display) ?? null;

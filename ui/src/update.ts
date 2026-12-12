@@ -1,8 +1,9 @@
 import { toast } from './dialogs';
-import { esc, pretty } from './format';
+import { esc } from './format';
 import { t } from './i18n';
 import { ipc } from './ipc';
-import { hooks, store } from './state';
+import * as log from './log';
+import { hooks, scheduleSave, store } from './state';
 import { dropTask, patchTask, upsertTask } from './tasks';
 import type { FsError, UpdateEnd, UpdateProgress } from './types';
 
@@ -11,7 +12,8 @@ import type { FsError, UpdateEnd, UpdateProgress } from './types';
  *
  * 一条 release 就是版本真相（Homebrew cask 也指它），所以这里不维护第二个版本文件。
  * 说明正文（`body`）也是 markdown，更新日志面板就渲染它——所以那一页不发新包也能是最新的。
- * 检查只在用户点按钮时发生，不做启动轮询——未登录的 GitHub API 是每小时 60 次/IP。
+ * 检查的入口只有三个：启动时静默一次（开关开着、一天一次）、菜单 / 设置里点按钮、
+ * 打开更新日志且手头没有说明。不做定时轮询——未登录的 GitHub API 是每小时 60 次/IP。
  */
 
 type Release = {
@@ -47,6 +49,8 @@ const API = 'https://api.github.com/repos/qiqiangvae/Bay/releases?per_page=5';
 /** 应用内更新日志保留几版，更早的去 GitHub Releases。 */
 export const NOTES_KEEP = 5;
 const BREW_COMMAND = 'brew update && brew upgrade --cask bay';
+/** 启动那次静默检查的最小间隔：一天一次，够发现新版本，也不会把 GitHub 的匿名配额打满。 */
+const CHECK_INTERVAL = 24 * 60 * 60 * 1000;
 
 /** 一版更新日志：版本号、日期与 GitHub 上那段 markdown。 */
 export type ReleaseNote = { version: string; body: string; date: string };
@@ -59,6 +63,13 @@ let state: State = { kind: 'idle' };
 let installed = '';
 /** 一次下载/安装的 id：进度与收尾都靠它认领。 */
 let requestId = '';
+/** 这一轮下载是不是后台（启动静默检查）拉起来的：是才在下完时弹那条「已下好」。 */
+let background = false;
+
+/** 有没有下好待安装的包：侧栏与设置页那两枚小点读它。 */
+export function hasReadyUpdate(): boolean {
+  return store.updateReady !== null;
+}
 
 export function setInstalledVersion(version: string): void {
   installed = version;
@@ -104,12 +115,15 @@ export function compareVersions(a: string, b: string): number {
 
 /* ------------------------------ 动作 ------------------------------ */
 
-async function check(): Promise<void> {
+async function check(opts: { silent?: boolean } = {}): Promise<void> {
   if (state.kind === 'checking') return;
   // 正在下 / 正在装时再点一次检查：不打断手上这一轮，否则下载变孤儿、按钮也没了反馈。
   if (state.kind === 'available' && (state.phase === 'downloading' || state.phase === 'installing')) return;
   state = { kind: 'checking' };
   paint();
+  // 请求发出前就记下时间：失败也照样退避一天，GitHub 不可达时不会每次启动都打一遍。
+  store.updateCheckedAt = Date.now();
+  scheduleSave();
   try {
     const response = await fetch(API, { headers: { Accept: 'application/vnd.github+json' } });
     if (!response.ok) {
@@ -144,8 +158,21 @@ async function check(): Promise<void> {
     if (!version || !asset?.name || !asset.browser_download_url) {
       throw new Error(t('这个 Release 里没有可用的 dmg'));
     }
-    if (compareVersions(version, installed || '0.0.0') <= 0) {
+    const newer = compareVersions(version, installed || '0.0.0') > 0;
+    log.info('update.check', '查完了', [
+      ['installed', installed],
+      ['latest', version],
+      ['has_update', newer ? 'true' : 'false'],
+      ['silent', opts.silent ? 'true' : 'false'],
+    ]);
+    if (!newer) {
       state = { kind: 'latest' };
+      // 已经是最新了，之前下好的那一版（比如装失败留下的）就没有意义了。
+      if (store.updateReady) {
+        store.updateReady = null;
+        scheduleSave();
+        paintHints();
+      }
       paint();
       return;
     }
@@ -167,17 +194,22 @@ async function check(): Promise<void> {
     };
     paint();
     // 静默下载开着：查到了就接着下，用户只需要最后点一次「安装」。
-    if (store.updateAutoDownload) void download();
+    if (store.updateAutoDownload) void download(!!opts.silent);
   } catch (err) {
+    log.warn('update.check', '检查失败', [
+      ['msg', log.redact(errorText(err))],
+      ['silent', opts.silent ? 'true' : 'false'],
+    ]);
     state = { kind: 'checkfailed', message: errorText(err) };
     paint();
   }
 }
 
-async function download(): Promise<void> {
+async function download(silent = false): Promise<void> {
   if (state.kind !== 'available' || !state.release) return;
   if (state.phase === 'downloading' || state.phase === 'installing') return;
   const release = state.release;
+  background = silent;
   requestId = `update_${Date.now()}`;
   state = { ...state, phase: 'downloading', received: 0, message: '' };
   upsertTask({
@@ -254,10 +286,29 @@ export function onUpdateEnd(payload: UpdateEnd): void {
 
   if (payload.kind === 'download') {
     if (!payload.error) {
-      state = { ...state, phase: 'downloaded', received: state.release.size, path: payload.path ?? '' };
+      const path = payload.path ?? '';
+      state = { ...state, phase: 'downloaded', received: state.release.size, path };
+      const release = state.release;
+      // 待安装包落盘：退出再进来直接从「已下好」接着来，不用重查重下。
+      store.updateReady = {
+        version: release.version,
+        name: release.name,
+        url: release.url,
+        sha256: release.sha256,
+        size: release.size,
+        path,
+      };
+      scheduleSave();
+      paintHints();
       paint();
+      // 后台下载：一条带「安装」的提示就够，不弹窗、不挡操作。
+      if (background) {
+        background = false;
+        toast(t('v{version} 已下好', { version: release.version }), { label: t('安装'), run: install });
+      }
       return;
     }
+    background = false;
     // 用户自己按的取消：回到可下载，不报红。
     if (payload.error.code === 'cancelled') {
       state = { ...state, phase: 'idle', received: 0 };
@@ -275,6 +326,12 @@ export function onUpdateEnd(payload: UpdateEnd): void {
     toast(t('安装失败：{err}', { err: payload.error.message }));
     return;
   }
+  // 装成功了：待安装记录清掉，重启后不会还摆着一个已经装过的包。
+  if (store.updateReady) {
+    store.updateReady = null;
+    scheduleSave();
+    paintHints();
+  }
   state = { ...state, phase: 'installed' };
   paint();
 }
@@ -287,7 +344,7 @@ const action = (act: string, label: string, primary = false): string =>
 /** 「更新说明」在应用里开更新日志面板，不再跳浏览器。 */
 const notesButton = (): string => `<button class="linkbtn" data-updateact="notes">${t('更新说明 ›')}</button>`;
 
-function availableRow(release: Release, phase: Phase, received: number, path: string, message: string): string {
+function availableRow(release: Release, phase: Phase, received: number, message: string): string {
   const percent = release.size ? Math.min(100, Math.round((received / release.size) * 100)) : 0;
   const head = `<b>${t('v{version} 可用', { version: esc(release.version) })}</b>`;
   let body = '';
@@ -299,8 +356,7 @@ function availableRow(release: Release, phase: Phase, received: number, path: st
       `<span class="dlbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><i style="width:${percent}%"></i></span>`;
     acts = action('cancel', t('取消'));
   } else if (phase === 'downloaded') {
-    body =
-      `<span class="desc">${t('已下到 <code>{path}</code>，点「安装」替换「应用程序」里的 Bay 并重启；设置保留。', { path: esc(pretty(path, store.home)) })}</span>`;
+    body = `<span class="desc">${t('已下好，点「安装」替换「应用程序」里的 Bay 并重启。')}</span>`;
     acts =
       action('install', t('安装'), true) +
       action('reveal', t('在 Finder 中显示')) +
@@ -309,7 +365,7 @@ function availableRow(release: Release, phase: Phase, received: number, path: st
     body = `<span class="desc">${t('{msg}。可以重试，或者复制命令走 Homebrew。', { msg: esc(message || t('下载失败')) })}</span>`;
     acts = action('download', t('重试'), true) + copyButton() + notesButton();
   } else if (phase === 'installing') {
-    body = `<span class="desc">${t('正在安装：挂载 dmg，替换「应用程序」里的 Bay.app。装完会自动重启，别关窗口。')}</span>`;
+    body = `<span class="desc">${t('正在安装，装完会自动重启；别关窗口。')}</span>`;
   } else if (phase === 'installed') {
     body = `<span class="desc">${t('装好了，正在重启 Bay…')}</span>`;
   } else {
@@ -326,10 +382,10 @@ function availableRow(release: Release, phase: Phase, received: number, path: st
 export function updateRowHTML(): string {
   if (state.kind === 'idle') return '';
   if (state.kind === 'checking') {
-    return `<div class="setrow" data-update-row><span class="lbl"><span class="desc">${t('正在向 GitHub 查询最新版本…')}</span></span><span class="val">${t('检查中…')}</span></div>`;
+    return `<div class="setrow" data-update-row><span class="lbl"><span class="desc">${t('正在检查更新…')}</span></span><span class="val">${t('检查中…')}</span></div>`;
   }
   if (state.kind === 'latest') {
-    return `<div class="setrow" data-update-row><span class="lbl"><span class="desc">${t('已经是最新版本，没有要装的东西。')}</span></span><span class="val"><i class="dot" style="background:var(--ok)"></i>${t('已是最新')}</span></div>`;
+    return `<div class="setrow" data-update-row><span class="lbl"><span class="desc">${t('已经是最新版本。')}</span></span><span class="val"><i class="dot" style="background:var(--ok)"></i>${t('已是最新')}</span></div>`;
   }
   if (state.kind === 'checkfailed') {
     return (
@@ -337,7 +393,7 @@ export function updateRowHTML(): string {
       `<span class="rowacts">${action('check', t('重试'))}${action('notes', t('更新说明 ›'))}</span></div>`
     );
   }
-  return availableRow(state.release, state.phase, state.received, state.path, state.message);
+  return availableRow(state.release, state.phase, state.received, state.message);
 }
 
 /** 只换版本行下面那一块：整页重绘会把别的模块的滚动与光标弄丢。 */
@@ -361,7 +417,73 @@ export function paintUpdateStatus(): void {
 
 const paint = (): void => paintUpdateStatus();
 
+/** 「有包待安装」的两枚小点：侧栏设置齿轮 + 设置索引「数据与关于」；翻到这一屏时不靠重绘。 */
+function paintHints(): void {
+  const on = hasReadyUpdate();
+  for (const el of document.querySelectorAll<HTMLElement>('[data-update-ready-dot]')) el.hidden = !on;
+  const gear = document.querySelector<HTMLElement>('[data-act="settings"]');
+  if (!gear) return;
+  const label = on ? `${t('设置 ⌘,')} · ${t('有更新可安装')}` : t('设置 ⌘,');
+  gear.dataset.tip = label;
+  gear.setAttribute('aria-label', label);
+}
+
 /* ------------------------------ 入口 ------------------------------ */
+
+/**
+ * 启动收尾调一次：先把上次下好的包摆出来，再按开关与限频决定要不要静默查一次。
+ * 恢复放在前面，是为了「上次下好没装就退出」时不用等那一次网络请求。
+ */
+export async function startUpdateFlow(): Promise<void> {
+  await restoreReady();
+  if (!store.updateAutoDownload || !installed || state.kind !== 'idle') return;
+  if (Date.now() - store.updateCheckedAt < CHECK_INTERVAL) return;
+  void check({ silent: true });
+}
+
+/**
+ * 待安装包还在不在：版本比当前新、dmg 也还在，才算。已经不新（装完了但没来得及清）
+ * 或者 dmg 被删了，就当场清掉——不留一个点不掉的「安装」。
+ */
+async function restoreReady(): Promise<void> {
+  const ready = store.updateReady;
+  if (!ready) return;
+  const newer = compareVersions(ready.version, installed || '0.0.0') > 0;
+  const exists = newer && (await ipc.pathExists(ready.path).catch(() => false));
+  if (!exists) {
+    store.updateReady = null;
+    scheduleSave();
+    paintHints();
+    return;
+  }
+  // 这一轮已经在查了（更新后首次启动会先开更新日志）：那一轮查到同一个版本会自己接上。
+  if (state.kind !== 'idle') return;
+  state = {
+    kind: 'available',
+    release: {
+      version: ready.version,
+      name: ready.name,
+      url: ready.url,
+      sha256: ready.sha256,
+      size: ready.size,
+    },
+    phase: 'downloaded',
+    received: ready.size,
+    path: ready.path,
+    message: '',
+  };
+  paintHints();
+  paint();
+}
+
+/** 设置里把「静默下载更新」打开：已经查到却没下的立刻补下，什么都没查过就立刻查一次。 */
+export function resumeAutoDownload(): void {
+  if (state.kind === 'available') {
+    if (state.phase === 'idle') void download(true);
+    return;
+  }
+  if (state.kind === 'idle' || state.kind === 'latest' || state.kind === 'checkfailed') void check({ silent: true });
+}
 
 /** 设置页里带 `data-updateact` 的按钮都走这里。 */
 export function handleUpdateAction(act: string): void {

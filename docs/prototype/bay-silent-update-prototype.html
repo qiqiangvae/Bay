@@ -1,0 +1,401 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Bay · 静默下载更新（PROTOTYPE）</title>
+<style>
+/* 原型目的：「静默下载更新」要真的生效。
+   现状：只有点「检查更新」之后才会查、才会下，所以日常使用里它一次也不会发生。
+   本原型定的规则：
+   1. 启动时静默查一次（开关开、距上次检查 ≥24h、没有待安装包、不在下载/安装中）。
+   2. 查到新版本就自动下；下好弹一次带「安装」的提示，侧栏设置齿轮留一枚小点。
+   3. 待安装包（版本 / 文件名 / 路径 / 大小）落 state.json：重启不用再查、再下，提示直接恢复。
+   4. 失败也写检查时间，24h 内不自动重试；手动「检查更新」不受限频限制。
+   5. 开关关掉＝全程手动（不查、不下）；已下好的包与提示不因为关开关而丢掉。
+   6. 不轮询、不自动安装、菜单项文案不动。
+   底部列出规则表、state.json 新字段与埋点。 */
+
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html,body{min-height:100%}
+body{
+  margin:0;padding:18px 22px 44px;
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(1200px 680px at 10% 4%,#2b3a44 0%,transparent 58%),
+    radial-gradient(900px 600px at 94% 96%,#3a2f25 0%,transparent 62%),
+    linear-gradient(155deg,#111418,#1d2328 55%,#15181b);
+}
+:root{
+  --bg:#f6f6f7; --sidebar:rgba(238,238,240,.9); --list:#fff; --float:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09); --rim:rgba(0,0,0,.10);
+  --hover:rgba(0,0,0,.045); --chip:rgba(0,0,0,.055);
+  --accent:#1f8f81; --accent-soft:rgba(31,143,129,.13);
+  --danger:#d70015; --ok:#2f9e44;
+  --shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4);
+}
+html[data-theme=dark]{
+  --bg:#242426; --sidebar:rgba(38,38,40,.92); --list:#1f1f21; --float:#2c2c2e;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1); --rim:rgba(255,255,255,.13);
+  --hover:rgba(255,255,255,.06); --chip:rgba(255,255,255,.09);
+  --accent:#3fb6a8; --accent-soft:rgba(63,182,168,.2);
+  --danger:#ff6961; --ok:#51cf66;
+  --shadow:0 30px 70px rgba(0,0,0,.65),0 0 0 .5px rgba(255,255,255,.14);
+}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+/* ====== 原型控制条 ====== */
+.proto{width:min(96vw,1180px);margin:0 auto 13px;display:flex;flex-wrap:wrap;align-items:center;gap:9px;color:#cbd1da;font-size:11.5px}
+.badge{padding:2px 7px;border-radius:4px;background:#f5c542;color:#231d00;font-weight:700;font-size:10px;letter-spacing:.6px}
+.proto .note{flex:1 1 300px;min-width:0;line-height:1.6;opacity:.66}
+.pgroup{display:flex;gap:1px;background:rgba(255,255,255,.12);border-radius:6px;padding:1px;flex:none}
+.pgroup button{height:22px;padding:0 9px;border:0;border-radius:5px;background:transparent;color:#d6dae1;font:inherit;font-size:11.5px;white-space:nowrap;cursor:pointer}
+.pgroup button.on{background:rgba(255,255,255,.92);color:#1d1d1f}
+.pbtn{height:23px;padding:0 9px;border:.5px solid rgba(255,255,255,.2);border-radius:6px;background:rgba(255,255,255,.07);color:#d6dae1;font:inherit;font-size:11.5px;cursor:pointer}
+.pbtn:hover{background:rgba(255,255,255,.14)}
+.scennote{width:min(96vw,1180px);margin:0 auto 11px;padding:9px 12px;border-radius:8px;background:rgba(255,255,255,.06);color:#c3cbd4;font-size:11.5px;line-height:1.65;border-left:2px solid rgba(245,197,66,.75)}
+.scennote b{color:#eef2f6;font-weight:600}
+
+/* ====== 窗口 ====== */
+.win{
+  width:min(96vw,1180px);height:min(80vh,660px);min-height:540px;margin:0 auto;
+  display:flex;border-radius:11px;overflow:hidden;background:var(--bg);
+  box-shadow:var(--shadow);position:relative;
+}
+.side{width:216px;flex:none;display:flex;flex-direction:column;background:var(--sidebar);border-right:.5px solid var(--line)}
+.lights{height:46px;flex:none;display:flex;align-items:center;gap:7px;padding:0 14px}
+.dot{width:12px;height:12px;border-radius:50%;flex:none}
+.dot.r{background:#ff5f57}.dot.y{background:#febc2e}.dot.g{background:#28c840}
+.wsrow{height:28px;flex:none;display:flex;align-items:center;gap:8px;margin:0 10px 6px;padding:0 8px;border-radius:7px;font-size:12.5px;font-weight:600}
+.wsdot{width:9px;height:9px;border-radius:50%;background:#0a6cff;flex:none}
+.snav{flex:1;padding:8px;display:flex;flex-direction:column;gap:1px;overflow:hidden}
+.tab{display:flex;align-items:center;gap:8px;height:26px;padding:0 8px;border-radius:6px;color:var(--dim);font-size:12px}
+.tab .g{width:14px;height:14px;flex:none}
+.tab.on{background:var(--chip);color:var(--text)}
+.tab .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ws-switch{flex:none;display:flex;align-items:center;padding:9px 12px;border-top:.5px solid var(--line)}
+.ws-side{flex:1}
+.ws-tools{display:flex;align-items:center;gap:4px}
+.space-gear{position:relative;width:24px;height:24px;display:grid;place-items:center;border:0;border-radius:6px;background:transparent;color:var(--dim);cursor:pointer}
+.space-gear:hover{background:var(--hover);color:var(--text)}
+.space-gear .g{width:15px;height:15px}
+/* 小点：与工具箱未读、标签新回复同一枚样式 */
+.updot{position:absolute;right:3px;top:3px;width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 1.5px var(--sidebar);pointer-events:none}
+
+/* ====== 设置页 ====== */
+.pane{flex:1;min-width:0;display:flex;flex-direction:column;background:var(--bg)}
+.panehead{flex:none;display:flex;align-items:center;gap:8px;height:46px;padding:0 18px;font-size:12px;color:var(--dim)}
+.panehead b{color:var(--text);font-weight:600;font-size:12.5px}
+.setwrap{flex:1;min-height:0;display:flex;border-top:.5px solid var(--line)}
+.setnav{width:168px;flex:none;padding:12px 8px;overflow:auto;border-right:.5px solid var(--line)}
+.navgroup{margin:0 0 10px}
+.navgroup .gh{padding:0 8px 5px;font-size:10.5px;color:var(--dim);letter-spacing:.3px}
+.navrow{position:relative;display:flex;align-items:center;gap:7px;height:26px;padding:0 8px;border-radius:6px;font-size:11.5px;color:var(--text)}
+.navrow.on{background:var(--chip)}
+.navrow .modot{width:5px;height:5px;border-radius:50%;background:var(--accent);margin-left:auto}
+.setbody{flex:1;min-width:0;overflow:auto;padding:20px 26px 40px}
+.setinner{max-width:600px;margin:0 auto}
+.pagehead h2{margin:0;font-size:17px;font-weight:600;letter-spacing:-.2px}
+.pagehead p{margin:4px 0 0;font-size:12px;line-height:1.5;color:var(--dim)}
+.gp{margin:22px 0 0}
+.gp h3{margin:0 0 7px 2px;font-size:11px;font-weight:600;letter-spacing:.3px;color:var(--dim);text-transform:none}
+.setrows{border:.5px solid var(--line);border-radius:10px;background:var(--list);overflow:hidden}
+.setrows>*+*{border-top:.5px solid var(--line)}
+.setrow{display:flex;align-items:center;gap:18px;min-height:42px;padding:9px 14px;font-size:12.5px}
+.setrow.col{display:block}
+.lbl{flex:1;min-width:0}
+.lbl b{display:block;font-weight:500}
+.lbl .desc{margin-top:3px;font-size:11.5px;line-height:1.55;color:var(--dim)}
+.lbl .desc code{font:10.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;padding:0 3px;border-radius:4px;background:var(--chip)}
+.val{flex:none;display:flex;align-items:center;gap:8px;color:var(--dim)}
+.val.num{font-variant-numeric:tabular-nums}
+.linkbtn{display:inline-flex;align-items:center;height:20px;padding:0 7px;border:.5px solid var(--line);border-radius:5px;background:transparent;color:var(--text);font:inherit;font-size:11px;cursor:pointer}
+.linkbtn:hover{background:var(--hover)}
+.switch{position:relative;width:34px;height:20px;flex:none;border:0;border-radius:999px;background:var(--chip);cursor:pointer;transition:background .15s}
+.switch::after{content:'';position:absolute;left:2px;top:2px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.28);transition:transform .15s}
+.switch.on{background:var(--accent)}
+.switch.on::after{transform:translateX(14px)}
+.acts{display:flex;flex-wrap:wrap;gap:6px;margin-top:7px}
+.dlbar{display:block;height:4px;margin-top:8px;border-radius:99px;background:var(--chip);overflow:hidden}
+.dlbar i{display:block;height:100%;border-radius:99px;background:var(--accent);transition:width .2s}
+.readout{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--dim);white-space:nowrap}
+.readout .okdot{width:6px;height:6px;border-radius:50%;background:var(--ok)}
+.readout .errdot{width:6px;height:6px;border-radius:50%;background:var(--danger)}
+
+/* ====== toast ====== */
+.toast{
+  position:absolute;left:50%;bottom:22px;transform:translate(-50%,8px);
+  display:flex;align-items:center;gap:10px;padding:8px 10px 8px 14px;
+  border-radius:10px;background:var(--float);box-shadow:0 10px 30px rgba(0,0,0,.22),0 0 0 .5px var(--rim);
+  font-size:12px;opacity:0;visibility:hidden;transition:opacity .16s,transform .16s,visibility 0s .16s;
+}
+.toast.on{opacity:1;visibility:visible;transform:translate(-50%,0);transition-delay:0s}
+.toast-text{white-space:nowrap}
+.toast-act{height:22px;padding:0 9px;border:0;border-radius:6px;background:var(--accent);color:#fff;font:inherit;font-size:11.5px;cursor:pointer}
+.toast-x{width:20px;height:20px;border:0;border-radius:5px;background:transparent;color:var(--dim);font-size:13px;line-height:1;cursor:pointer}
+.toast-x:hover{background:var(--hover)}
+
+/* ====== 底下的文档区 ====== */
+.doc{width:min(96vw,1180px);margin:22px auto 0;padding:20px 24px 26px;border-radius:12px;background:rgba(255,255,255,.055);color:#c9d0d8;font-size:12px;line-height:1.7}
+.doc h2{margin:0 0 8px;font-size:12.5px;font-weight:600;color:#f0f3f6;letter-spacing:.2px}
+.doc h2+p{margin:0}
+.doc section+section{margin-top:22px}
+.doc table{width:100%;border-collapse:collapse;margin-top:2px}
+.doc th,.doc td{padding:7px 10px;text-align:left;vertical-align:top;border-top:1px solid rgba(255,255,255,.1)}
+.doc th{color:#eef2f6;font-weight:600;font-size:11.5px;border-top:0}
+.doc td:first-child{color:#eef2f6;white-space:nowrap}
+.doc code,.doc pre{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px}
+.doc code{padding:1px 4px;border-radius:4px;background:rgba(255,255,255,.1)}
+.doc pre{margin:8px 0 0;padding:11px 13px;border-radius:8px;background:rgba(0,0,0,.28);overflow:auto;line-height:1.6}
+.doc ul{margin:6px 0 0;padding-left:18px}
+.doc li{margin:2px 0}
+.doc .warnline{color:#f5c542}
+</style>
+</head>
+<body>
+
+<div class="proto">
+  <span class="badge">PROTOTYPE</span>
+  <span class="note">静默下载更新：启动时静默查一次（24h 限频），查到就下好；下好给一条带「安装」的提示。</span>
+  <div class="pgroup" id="scenSwitch"></div>
+  <div class="pgroup" id="pickSwitch"></div>
+  <button class="pbtn" id="darkBtn">暗色</button>
+</div>
+<div class="scennote" id="scenNote"></div>
+
+<div class="win">
+  <aside class="side">
+    <div class="lights"><span class="dot r"></span><span class="dot y"></span><span class="dot g"></span></div>
+    <div class="wsrow"><span class="wsdot"></span><span class="nm">工作区</span></div>
+    <div class="snav">
+      <div class="tab"><svg class="g" viewBox="0 0 16 16"><path d="M1.5 4.5h4l1.5 2h7v6.5h-12.5z"/></svg><span class="nm">下载</span></div>
+      <div class="tab"><svg class="g" viewBox="0 0 16 16"><path d="M1.5 4.5h4l1.5 2h7v6.5h-12.5z"/></svg><span class="nm">项目</span></div>
+      <div class="tab on"><svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.4"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6l1.4 1.4M11 11l1.4 1.4M12.4 3.6L11 5M5 11l-1.4 1.4"/></svg><span class="nm">设置</span></div>
+    </div>
+    <div class="ws-switch">
+      <span class="ws-side"></span>
+      <span class="ws-tools">
+        <button class="space-gear" title="工具箱"><svg class="g" viewBox="0 0 16 16"><path d="M2 5h12M2 8h12M2 11h12"/></svg></button>
+        <button class="space-gear" title="会话"><svg class="g" viewBox="0 0 16 16"><path d="M2 3.5h12v8H8l-3.5 2v-2H2z"/></svg></button>
+        <button class="space-gear" id="gear" title="设置 ⌘,">
+          <svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.4"/><path d="M8 1.8v2M8 12.2v2M1.8 8h2M12.2 8h2M3.6 3.6l1.4 1.4M11 11l1.4 1.4M12.4 3.6L11 5M5 11l-1.4 1.4"/></svg>
+          <span class="updot" id="gearDot" hidden></span>
+        </button>
+      </span>
+    </div>
+  </aside>
+
+  <main class="pane">
+    <div class="panehead"><b>设置</b><span>·</span><span>数据与关于</span></div>
+    <div class="setwrap">
+      <nav class="setnav">
+        <div class="navgroup"><div class="gh">显示</div>
+          <div class="navrow">外观</div><div class="navrow">文件列表</div></div>
+        <div class="navgroup"><div class="gh">行为</div>
+          <div class="navrow">侧栏与标签</div><div class="navrow">搜索</div><div class="navrow">编辑器</div></div>
+        <div class="navgroup"><div class="gh">能力</div>
+          <div class="navrow">Agent</div><div class="navrow">翻译与结果</div></div>
+        <div class="navgroup"><div class="gh">系统</div>
+          <div class="navrow">应用与操作</div>
+          <div class="navrow on">数据与关于<span class="modot" id="modDot" hidden></span></div></div>
+      </nav>
+      <div class="setbody">
+        <div class="setinner">
+          <div class="pagehead">
+            <div class="phtext"><h2>数据与关于</h2><p>设置存在哪、怎么重置，以及版本与更新。</p></div>
+          </div>
+
+          <div class="gp"><h3>数据</h3>
+            <div class="setrows">
+              <div class="setrow"><div class="lbl"><b>数据位置</b><div class="desc"><code>~/Library/Application Support/Bay/</code></div></div><span class="val">在 Finder 中显示 ›</span></div>
+              <div class="setrow"><div class="lbl"><b>重置所有设置</b><div class="desc">清空全部设置，重启后回到默认；工作区、访问记录与磁盘上的文件都不受影响。</div></div><span class="val">重置…</span></div>
+            </div>
+          </div>
+
+          <div class="gp"><h3>关于</h3>
+            <div class="setrows">
+              <div class="setrow">
+                <div class="lbl"><b>版本</b><div class="desc">更新来自 GitHub 上的 Release，与 Homebrew 是同一个包。</div></div>
+                <span class="val"><span class="num" id="verNum">0.2.1</span><button class="linkbtn" id="checkBtn">检查更新</button></span>
+              </div>
+              <div class="setrow" id="autoRow">
+                <div class="lbl"><b>静默下载更新</b><div class="desc">启动时查一次（每天最多一次），查到就在后台下好，点「安装」不用再等。关掉就每次手动点「检查更新」与「下载 dmg」。</div></div>
+                <button class="switch on" id="autoSwitch" role="switch" aria-checked="true" aria-label="静默下载更新"></button>
+              </div>
+              <div class="setrow col" id="stateRow"></div>
+              <div class="setrow"><div class="lbl"><b>帮助与快捷键</b><div class="desc">全部快捷键、区域划分与分栏规则；在面板里打开，可以一直留着。</div></div><span class="val">›</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="toast" id="toast">
+      <span class="toast-text" id="toastText"></span>
+      <button class="toast-act" id="toastAct">安装</button>
+      <button class="toast-x" id="toastX" aria-label="收起">×</button>
+    </div>
+  </main>
+</div>
+
+<div class="doc">
+  <section>
+    <h2>规则</h2>
+    <table>
+      <tr><th>时机</th><th>做什么</th></tr>
+      <tr><td>启动，开关开，没有待安装包，距上次检查 ≥ 24h</td><td>静默查一次 <code>GET /releases?per_page=5</code>；查到新版本就接着下，下载期间状态栏任务槽照旧显示，设置 › 更新状态行同步进度。</td></tr>
+      <tr><td>启动，开关开，有待安装包</td><td><b>不发请求</b>：直接从 <code>state.json</code> 恢复「已下好」，小点与更新状态行立刻可见（重启不再白下）。</td></tr>
+      <tr><td>启动，开关关</td><td>不查也不下。手动点「检查更新」照旧；已经下好的包与提示不会因为关开关而丢掉。</td></tr>
+      <tr><td>手动「检查更新」/ 打开更新日志 / 更新后首次启动</td><td>照旧，不受 24h 限制；开关开时查到新版本仍然自动下。</td></tr>
+      <tr><td>开关从关到开</td><td>已查到版本却没下 → 立刻补下（补上现在这个空档）；否则立刻查一次，这一次不看 24h 限制。</td></tr>
+      <tr><td>检查失败（限流 / 断网 / 资产没 digest）</td><td>同样写检查时间，24h 内不再自动查，不反复打扰；设置 › 更新状态行留「没查成 + 重试」。</td></tr>
+      <tr><td>后台下载完成</td><td>弹一次 toast：<code>v0.2.2 已下好</code> +「安装」；侧栏设置齿轮留一枚小点；设置索引「数据与关于」一枚小点。点「安装」、或进设置看过之后灭。</td></tr>
+      <tr><td>安装完成、新版启动</td><td>待安装记录里的版本 ≤ 当前版本 → 清掉 <code>updateReady</code>，小点与提示一起消失。</td></tr>
+    </table>
+    <p class="warnline">不做：轮询定时器、自动安装、菜单项改文案。检查只有「启动一次 + 有人点/打开更新日志」这几种入口。</p>
+  </section>
+
+  <section>
+    <h2>state.json 只多两个字段</h2>
+<pre>{
+  "updateCheckedAt": 1797000000000,
+  "updateReady": {
+    "version": "0.2.2",
+    "name": "Bay_0.2.2_universal.dmg",
+    "path": "/Users/&lt;user&gt;/Downloads/Bay_0.2.2_universal.dmg",
+    "size": 17911730
+  }
+}</pre>
+    <ul>
+      <li><code>updateCheckedAt</code>：请求<b>发出前</b>就写（失败也退避）；读回非数字 / 负数 → <code>0</code>（当作没查过）。</li>
+      <li><code>updateReady</code>：缺字段、version 不合法、或 <code>path</code> 已经不存在 → 读回置空（用户删了 dmg 就当没下过）。</li>
+      <li>待安装包只在「下载完成」时写、在「安装完成」「重新下载」「校验失败」时清。</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>诊断埋点补上 .scratch/diagnostics-log/spec.md #66</h2>
+    <p><code>update.check</code>（前端，inf / wrn）：<code>installed</code>、<code>latest</code>、<code>has_update</code>、<code>reason</code>（none / http-403 / http-5xx / network / no-dmg / no-digest）、<code>silent</code>（true＝启动那次）。这次排查就是因为缺它，只能拿 WebKit 网络缓存反推。</p>
+  </section>
+</div>
+
+<script>
+const SCEN = {
+  none: {
+    label: '启动 · 无新版', installed: '0.2.1', auto: true,
+    row: `<div class="lbl"><span class="desc">已经是最新版本，没有要装的东西。</span></div><span class="val"><span class="readout"><span class="okdot"></span>已是最新</span></span>`,
+    toast: false, dot: false,
+    note: '启动：开关开、距上次检查超过 24h → 静默查一次。没有新版就什么都不发生：不弹提示、不留小点，只把更新日志的正文悄悄刷新。',
+  },
+  down: {
+    label: '查到 · 自动下', installed: '0.2.1', auto: true,
+    row: `<div class="lbl"><b>v0.2.2 可用</b><span class="desc">正在下载 · 8.4 / 17.9 MB（47%）</span><span class="dlbar"><i style="width:47%"></i></span><span class="acts"><button class="linkbtn">取消</button></span></div>`,
+    toast: false, dot: false,
+    note: '启动那次静默检查查到 v0.2.2，直接开下。下载中只有状态栏任务槽与设置 › 更新状态行有进度，不额外提示；这时候点「检查更新」不会打断手上这一轮。',
+  },
+  ready: {
+    label: '下好待安装', installed: '0.2.1', auto: true,
+    row: `<div class="lbl"><b>v0.2.2 已下好</b><span class="desc">已下到 <code>~/Downloads/Bay_0.2.2_universal.dmg</code>，点「安装」替换「应用程序」里的 Bay 并重启；设置保留。</span><span class="acts"><button class="linkbtn primary">安装</button><button class="linkbtn">在 Finder 中显示</button><button class="linkbtn">重新下载</button></span></div>`,
+    toast: true, dot: true,
+    note: '后台下载完成：弹一次带「安装」的 toast，侧栏设置齿轮与设置索引「数据与关于」各留一枚小点。点「安装」或进来看到这一行之后小点灭；toast 只出现这一次，重启不会再说一遍。',
+  },
+  fail: {
+    label: '检查失败', installed: '0.2.1', auto: true,
+    row: `<div class="lbl"><b>没查成</b><span class="desc">触发了 GitHub 的限流（未登录每小时 60 次），过一会儿再试。也可以直接去 <code>github.com/qiqiangvae/Bay/releases</code> 看。</span><span class="acts"><button class="linkbtn">重试</button><button class="linkbtn">更新说明 ›</button></span></div>`,
+    toast: false, dot: false,
+    note: '启动那次查失败：不弹提示、不留小点，只把这一行留在设置里；同样写检查时间，24h 内不再自动查（避免 GitHub 不可达时每次启动都打一次）。',
+  },
+  off: {
+    label: '开关关闭', installed: '0.2.1', auto: false,
+    row: `<div class="lbl"><span class="desc">静默下载关着：启动时不查也不下。点「检查更新」照旧，查到新版本给你「下载 dmg」。</span></div>`,
+    toast: false, dot: false,
+    note: '关掉开关＝全程手动。启动不发任何请求；已经下好的包如果还在，提示与「安装」也都留着，不会因为关开关而消失。',
+  },
+  restart: {
+    label: '重启后的待安装', installed: '0.2.1', auto: true, noToast: true,
+    row: `<div class="lbl"><b>v0.2.2 已下好</b><span class="desc">已下到 <code>~/Downloads/Bay_0.2.2_universal.dmg</code>，点「安装」替换「应用程序」里的 Bay 并重启；设置保留。</span><span class="acts"><button class="linkbtn primary">安装</button><button class="linkbtn">在 Finder 中显示</button><button class="linkbtn">重新下载</button></span></div>`,
+    toast: false, dot: true,
+    note: '上次下好后没安装就退出了：这次启动不走网络（24h 内也不查），直接从 state.json 恢复「已下好」，小点与这一行立刻在。toast 只在下完那一刻出现，重启不重弹。',
+  },
+};
+
+const PICKS = {
+  both: { label: 'toast + 小点', toast: true, dot: true },
+  toast: { label: '只 toast', toast: true, dot: false },
+  row: { label: '只在设置行', toast: false, dot: false },
+};
+
+let scenKey = 'ready';
+let pickKey = 'both';
+let toastSeen = {};
+
+const scenSwitch = document.getElementById('scenSwitch');
+scenSwitch.innerHTML = Object.entries(SCEN).map(([k, s]) =>
+  `<button data-scen="${k}">${s.label}</button>`).join('');
+const pickSwitch = document.getElementById('pickSwitch');
+pickSwitch.innerHTML = Object.entries(PICKS).map(([k, p]) =>
+  `<button data-pick="${k}">${p.label}</button>`).join('');
+
+function render() {
+  const s = SCEN[scenKey];
+  const p = PICKS[pickKey];
+  document.querySelectorAll('[data-scen]').forEach((b) => b.classList.toggle('on', b.dataset.scen === scenKey));
+  document.querySelectorAll('[data-pick]').forEach((b) => b.classList.toggle('on', b.dataset.pick === pickKey));
+
+  document.getElementById('verNum').textContent = s.installed;
+  const sw = document.getElementById('autoSwitch');
+  sw.classList.toggle('on', s.auto);
+  sw.setAttribute('aria-checked', String(s.auto));
+  document.getElementById('autoRow').style.opacity = s.auto ? '' : '.9';
+
+  document.getElementById('stateRow').innerHTML = s.row;
+  document.getElementById('scenNote').textContent = s.note;
+
+  const dotOn = p.dot && s.dot;
+  document.getElementById('gearDot').hidden = !dotOn;
+  document.getElementById('gear').title = dotOn ? '设置 ⌘, · 有更新可安装' : '设置 ⌘,';
+  document.getElementById('modDot').hidden = !dotOn;
+
+  const toastOn = p.toast && s.toast;
+  const toast = document.getElementById('toast');
+  document.getElementById('toastText').textContent = (scenKey === 'down' ? '正在下载 v0.2.2' : 'v0.2.2 已下好');
+  toast.classList.toggle('on', toastOn);
+  document.getElementById('toastAct').textContent = '安装';
+}
+
+document.getElementById('toastAct').onclick = () => {
+  document.getElementById('toast').classList.remove('on');
+  document.getElementById('gearDot').hidden = true;
+  document.getElementById('modDot').hidden = true;
+};
+document.getElementById('toastX').onclick = () => {
+  document.getElementById('toast').classList.remove('on');
+};
+document.getElementById('checkBtn').onclick = () => {
+  scenKey = 'down';
+  render();
+};
+document.getElementById('autoSwitch').onclick = () => {
+  scenKey = SCEN[scenKey].auto ? 'off' : 'down';
+  render();
+};
+
+document.addEventListener('click', (e) => {
+  const s = e.target.closest('[data-scen]');
+  if (s) { scenKey = s.dataset.scen; render(); return; }
+  const p = e.target.closest('[data-pick]');
+  if (p) { pickKey = p.dataset.pick; render(); return; }
+});
+
+document.getElementById('darkBtn').onclick = () => {
+  const root = document.documentElement;
+  root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+};
+
+render();
+</script>
+</body>
+</html>

@@ -48,6 +48,7 @@ vi.stubGlobal('document', {
 
 let settings: typeof import('../src/settings');
 let state: typeof import('../src/state');
+const realFetch = globalThis.fetch;
 
 beforeAll(async () => {
   settings = await import('../src/settings');
@@ -90,7 +91,7 @@ describe('设置页 = 四组索引 + 单模块内容', () => {
     expect(html).toContain('<div class="setinner" data-mod="appearance">');
     expect(html).not.toContain('<div class="setinner" data-mod="search">');
     expect(html).toContain('<h2>外观</h2>');
-    expect(html).toContain('窗口的样子：材质、明暗、强调色、面板焦点与图标。');
+    expect(html).toContain('窗口的材质、明暗与图标');
     // 搜索框在索引顶部与页头各一份；窄面板由 CSS 决定显示哪一个。
     expect(html.match(/data-setfilter="1"/g)?.length).toBe(2);
     expect(html).toContain('class="navsearch"');
@@ -135,7 +136,7 @@ describe('设置页 = 四组索引 + 单模块内容', () => {
     const html = settings.settingsPaneHTML('p_settings');
     expect(html).toContain('<h2>搜索结果</h2>');
     expect(html).toContain('「终端」·');
-    expect(html).toContain('个页面');
+    expect(html).toContain('个模块');
     expect(html).toContain('class="setrows searchrows"');
     expect(html).toContain('默认终端');
     expect(html).toContain('class="crumb"');
@@ -146,7 +147,7 @@ describe('设置页 = 四组索引 + 单模块内容', () => {
 
     settings.setSettingsFilter('zzz');
     const empty = settings.settingsPaneHTML('p_settings');
-    expect(empty).toContain('没有找到「zzz」');
+    expect(empty).toContain('找不到「zzz」');
     expect(empty).toContain('data-setsuggest');
     expect(empty).not.toContain('class="searchrows"');
 
@@ -313,7 +314,7 @@ describe('各模块内容', () => {
     settings.setSettingsModule('list');
     let html = settings.settingsPaneHTML('p_settings');
     expect(html).toContain('data-alwaysshow="1"');
-    expect(html).toContain('空名单：没有例外');
+    expect(html).toContain('没填：没有例外');
 
     settings.editAlwaysShowHidden('.env*\r\n.ssh');
     expect(state.store.alwaysShowHidden).toBe('.env*\n.ssh');
@@ -322,7 +323,7 @@ describe('各模块内容', () => {
 
     settings.clearAlwaysShowHidden();
     expect(state.store.alwaysShowHidden).toBe('');
-    expect(settings.settingsPaneHTML('p_settings')).toContain('空名单：没有例外');
+    expect(settings.settingsPaneHTML('p_settings')).toContain('没填：没有例外');
   });
 
   it('新建面板区：五选一，选自定义路径才露出路径行', () => {
@@ -412,7 +413,7 @@ describe('各模块内容', () => {
     }
     expect(html).toContain('data-translateprompt="1"');
     expect(html).toContain('data-promptreset="1"');
-    expect(html).toContain('每轮发出去的用户消息');
+    expect(html).toContain('翻译时发出的文字');
     expect(html).toContain('data-set="compareOpenPlace"');
     expect(html).toContain('data-set="resultView"');
     for (const view of ['src', 'trans', 'cmp']) expect(html).toContain(`data-set="resultView" data-value="${view}"`);
@@ -533,6 +534,24 @@ describe('各模块内容', () => {
     expect(html).not.toContain('data-update-row');
   });
 
+  it('有下好待安装的包：索引「数据与关于」带一枚小点', () => {
+    settings.setSettingsModule('data');
+    expect(settings.settingsPaneHTML('p_settings')).toContain('data-update-ready-dot hidden></i>');
+
+    state.store.updateReady = {
+      version: '0.2.2',
+      name: 'Bay_0.2.2_universal.dmg',
+      url: 'https://github.com/qiqiangvae/Bay/releases/download/v0.2.2/Bay_0.2.2_universal.dmg',
+      sha256: 'a'.repeat(64),
+      size: 1,
+      path: '/Users/test/Downloads/Bay_0.2.2_universal.dmg',
+    };
+    const html = settings.settingsPaneHTML('p_settings');
+    expect(html).toContain('data-update-ready-dot></i>');
+    expect(html).not.toContain('data-update-ready-dot hidden');
+    state.store.updateReady = null;
+  });
+
   it('环境下拉与翻译规则：可改、可恢复默认', () => {
     settings.setSettingsModule('translate');
     expect(state.store.translateRules).toBe('');
@@ -587,12 +606,19 @@ describe('各模块内容', () => {
     expect(state.store.agentCommand).toBe('');
   });
 
-  it('静默下载开关默认开，取反后写回 store', () => {
+  it('静默下载开关默认开；一打开就立刻查一次', () => {
+    const fetchSpy = vi.fn(async () => ({ ok: false, status: 503, json: async () => ({}) }));
+    vi.stubGlobal('fetch', fetchSpy);
     state.store.updateAutoDownload = true;
     settings.toggleSetting('updateAutoDownload');
     expect(state.store.updateAutoDownload).toBe(false);
+    // 关掉只是不再静默查：不发起任何请求。
+    expect(fetchSpy).not.toHaveBeenCalled();
     settings.toggleSetting('updateAutoDownload');
     expect(state.store.updateAutoDownload).toBe(true);
+    // 打开＝立刻查一次，开关当场有反应。
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    vi.stubGlobal('fetch', realFetch);
   });
 
   it('「漂走后隐去固定名称」是布尔开关：点一下取反', () => {

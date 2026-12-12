@@ -141,7 +141,7 @@ import {
 } from './tabswitch';
 import { showEditorKeys } from './edkeys';
 import { windowKeyInEditor } from './edpolicy';
-import { handleUpdateAction, isFreshUpdate, onUpdateEnd, onUpdateProgress, releaseNotes } from './update';
+import { handleUpdateAction, isFreshUpdate, onUpdateEnd, onUpdateProgress, releaseNotes, startUpdateFlow } from './update';
 import {
   closeInspector,
   drawerClick,
@@ -655,7 +655,7 @@ function paintStaticChrome(): void {
     const hint = reset.querySelector('p.fine');
     if (hint) {
       hint.innerHTML = t(
-        '删除 <code>state.json</code>：工作区、标签、布局树与全部设置回到首次启动状态。磁盘上的文件与目录不受影响。重启 Bay 后生效。',
+        '清空全部设置，重启 Bay 后回到默认。工作区、布局与磁盘上的文件都不受影响。',
       );
     }
     const cancel = reset.querySelector<HTMLElement>('[data-reset-no]');
@@ -1728,7 +1728,7 @@ function openScratchSave(): void {
     <h3>${esc(t('存为文件'))}</h3>
     <label><span>${esc(t('文件名'))}</span><input data-sc-name autocomplete="off" spellcheck="false"></label>
     <label><span>${esc(t('位置'))}</span><span class="sc-dirrow"><input data-sc-dir autocomplete="off" spellcheck="false"><button type="button" class="pick" data-sc-pick>${esc(t('选择…'))}</button></span></label>
-    <p class="sc-hint">${esc(t('默认落在便签旁边那块目录；点「选择…」用系统目录面板换位置，也可以直接改路径。扩展名跟类型走，文件名和位置都确认了才写，存好后这张纸清空。'))}</p>
+    <p class="sc-hint">${esc(t('点「选择…」换位置。存好后便签会清空。'))}</p>
     <p class="sc-err" data-sc-err hidden></p>
     <div class="sc-acts"><button type="button" data-sc-cancel>${esc(t('取消'))}</button><button type="button" class="pri" data-sc-ok>${esc(t('存为文件'))}</button></div>`;
   document.body.appendChild(el);
@@ -8989,6 +8989,8 @@ async function boot(): Promise<void> {
     openDocPage('changelog');
     if (!releaseNotes().length) handleUpdateAction('check');
   }
+  // 更新：先把上次下好的包摆出来；开关开着且过了一天，再静默查一次。
+  void startUpdateFlow();
   // 冷启动时 Finder 送来的那一批，在前端起来之前就排上了：启动收尾再取一次。
   void openFromOutside();
   log.info('ui.boot', '启动完成', [

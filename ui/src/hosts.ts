@@ -474,7 +474,7 @@ function systemHeader(): string {
     <span class="hosts-edit-name">${t('系统内容')}</span>
     <span class="hosts-edit-count">${status ? t('{n} 行 · 只读', { n: textLines(status.outside) }) : ''}</span>
     <span class="sp"></span>
-    <span class="hosts-chip">${t('管理块以外')}</span>
+    <span class="hosts-chip">${t('Bay 不管理的部分')}</span>
     <button class="hosts-icon" data-hact="back-group" title="${esc(t('返回分组'))}" aria-label="${esc(t('返回分组'))}">${I.chevL}</button>
   </header>`;
 }
@@ -496,16 +496,16 @@ function bannerHTML(): string {
     return `<div class="hosts-banner error">${I.info}<span class="tx">${esc(statusError)}</span><button data-hact="retry">${t('重试')}</button></div>`;
   }
   if (systemSelected()) {
-    return `<div class="hosts-banner info">${I.info}<span class="tx">${t('这部分在 Bay 管理块以外；应用 hosts 时原样保留。')}</span></div>`;
+    return `<div class="hosts-banner info">${I.info}<span class="tx">${t('这部分 Bay 不会改；应用时原样保留。')}</span></div>`;
   }
   if (finalSelected()) {
-    return `<div class="hosts-banner info">${I.info}<span class="tx">${t('这是应用后会写入 /etc/hosts 的完整内容：Bay 管理块 + 块外内容。')}</span></div>`;
+    return `<div class="hosts-banner info">${I.info}<span class="tx">${t('应用后会写入 /etc/hosts 的完整内容。')}</span></div>`;
   }
   if (systemChanged()) {
     return `<div class="hosts-banner warn">${I.info}<span class="tx">${t('系统文件里的 Bay 块已变化；应用时以工具箱为准覆盖。')}</span><button data-hact="system">${t('查看系统内容')}</button></div>`;
   }
   if (bannerHidden) return '';
-  return `<div class="hosts-banner info">${I.info}<span class="tx">${t('启用的分组按顺序写入 Bay 管理块；块外内容原样保留。')}</span><button data-hact="system">${t('查看系统内容')}</button><button class="hosts-x" data-hact="hide-banner" title="${esc(t('关闭'))}">×</button></div>`;
+  return `<div class="hosts-banner info">${I.info}<span class="tx">${t('启用的分组按顺序写入，其余内容不变。')}</span><button data-hact="system">${t('查看系统内容')}</button><button class="hosts-x" data-hact="hide-banner" title="${esc(t('关闭'))}">×</button></div>`;
 }
 
 function entryRows(lines: HostsLine[]): string {
@@ -546,7 +546,7 @@ function footerHTML(): string {
     return `<span>${t('只读 · 不会被 Bay 修改')}</span><span class="sp"></span><span>${t('应用时原样保留')}</span>`;
   }
   if (finalSelected()) {
-    return `<span>${t('只读 · 应用后写入')}</span><span class="sp"></span><span>${t('管理块 + 块外内容')}</span>`;
+    return `<span>${t('只读')}</span><span class="sp"></span><span></span>`;
   }
   const group = selectedGroup();
   if (!group) return '';

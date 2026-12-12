@@ -512,7 +512,7 @@ function render(): void {
         html += `<div class="palgrp">${t(group.name)}<span class="n">0</span></div>`;
         // 全盘还在路上时不喊「没有」：本地没命中不代表整盘没有。
         if (!view.global?.running) {
-          html += `<div class="palempty">${t('全盘没有匹配「{q}」的文件或目录。<br>Spotlight 不索引点开头的隐藏项与未建索引的位置。', { q: esc(raw) })}</div>`;
+          html += `<div class="palempty">${t('全盘没有匹配「{q}」的文件或目录', { q: esc(raw) })}</div>`;
         }
       } else {
         html += `<div class="palempty">${t('没有匹配「{q}」的{kind}。', { q: esc(raw), kind: t(group.name) })}</div>`;
@@ -545,7 +545,7 @@ function render(): void {
     flat.push({ kind: 'recurse' });
   }
   if (!flat.length) {
-    html += `<div class="palempty">${t('没有匹配「{q}」的东西。<br>路径打 <b>~</b> 或 <b>/</b> 开头可以逐段补全；<b>⇧Tab</b> 换类型。', { q: esc(raw) })}</div>`;
+    html += `<div class="palempty">${t('没有匹配「{q}」的东西', { q: esc(raw) })}</div>`;
   }
 
   const total = all.reduce((sum, group) => sum + group.rows.filter((row) => row.kind !== 'recurse').length, 0);
@@ -750,7 +750,7 @@ function globalNoteHTML(raw: string): string {
   }
   const hits = global.truncated ? t('{n}+', { n: global.total }) : String(global.total);
   const took = global.elapsed < 1000 ? t('{ms}ms', { ms: global.elapsed }) : t('{s}s', { s: (global.elapsed / 1000).toFixed(1) });
-  return `<div class="paldeep">${I.search}<span>${t('全盘命中 {n} 项 · {took}', { n: hits, took })}</span><span class="sp">${t('Spotlight 不索引隐藏项与未索引卷')}</span></div>`;
+  return `<div class="paldeep">${I.search}<span>${t('全盘命中 {n} 项 · {took}', { n: hits, took })}</span><span class="sp"></span></div>`;
 }
 
 /* ============================== 递归搜索 ============================== */

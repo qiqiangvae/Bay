@@ -246,7 +246,7 @@ function emptyHTML(page: Page): string {
       ${capacity === null ? '' : rowHTML(t('可用空间'), fmtBytes(capacity))}
     </dl>
     <div class="isep"></div>
-    <p class="note">${t('没有选中项：这里显示焦点面板这个目录本身。选中条目就会换成那个条目的。')}</p>`;
+    <p class="note">${t('没有选中项：显示当前文件夹')}</p>`;
 }
 
 /** 空态也要一个文件夹图标：借文件图标系统按名字解析，不另造一套。 */
@@ -279,7 +279,7 @@ function multiHTML(page: Page, entries: Entry[]): string {
       ${rowHTML(t('种类'), kindSummary(entries))}
     </dl>
     <div class="isep"></div>
-    <p class="note">${t('合计 = 文件直接相加 + 文件夹逐个遍历。遍历可以停，停了保留已经算到的部分。')}</p>`;
+    <p class="note">${t('合计包含文件夹内容；可以中途停止')}</p>`;
 }
 
 function singleHTML(page: Page, entry: Entry): string {
@@ -317,8 +317,8 @@ function singleHTML(page: Page, entry: Entry): string {
   const note = isSearching(page)
     ? t('搜索结果只读：要操作请先按 Esc 退出搜索。')
     : isDir
-      ? t('文件夹大小是遍历出来的：算过一次就记住，目录自己变了才重算。')
-      : t('文件大小来自列目录时的那次 stat，不额外扫盘。');
+      ? t('算一次会记住，文件夹变了才重算')
+      : '';
   return `${heroHTML(appIconHTML(entry, 96) ?? fileIcon(entry), entry.name, kindLabel(entry), 0, entry.kind === 'symlink')}
     <dl class="dl">
       ${rowHTML(t('大小'), sizeCell, sub)}
@@ -330,7 +330,7 @@ function singleHTML(page: Page, entry: Entry): string {
       ${rowHTML(t('权限'), entry.readonly ? t('只读') : t('可读写'), entry.readonly ? t('可以复制，不能改名或删除') : '')}
     </dl>
     <div class="isep"></div>
-    <p class="note">${esc(note)}</p>`;
+    ${note ? `<p class="note">${esc(note)}</p>` : ''}`;
 }
 
 /** 进度条：不知道总量，所以是不定长的那种（一段来回走），不假装有百分比。 */

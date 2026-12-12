@@ -719,7 +719,7 @@ function stateReading(card: Card): { text: string; tone: 'go' | 'err' | 'dim' } 
     if (runningRequestId(pageId ? commandOfPage(pageId) : store.agentCommand) !== card.requestId) {
       return { text: t('排队中'), tone: 'dim' };
     }
-    return { text: card.kind === 'chat' ? t('准备中') : t('准备中 · 正在把文件交给 agent'), tone: 'go' };
+    return { text: card.kind === 'chat' ? t('准备中') : t('准备中'), tone: 'go' };
   }
   if (card.state === 'streaming') {
     // 长文档的唯一「看得出在动」：已写段数 / 这一轮声明的总段数。
@@ -734,7 +734,7 @@ function stateReading(card: Card): { text: string; tone: 'go' | 'err' | 'dim' } 
   }
   if (card.state === 'failed') return { text: t('失败'), tone: 'err' };
   if (card.state === 'stopped') return { text: t('已停止'), tone: 'dim' };
-  if (card.state === 'cached') return { text: t('缓存 · 文件未改动'), tone: 'dim' };
+  if (card.state === 'cached') return { text: t('文件没变，沿用上次结果'), tone: 'dim' };
   const count = paragraphList(card.text).length;
   return { text: `${count ? t('{n} 段', { n: count }) : t('完成')}${elapsed(card)}`, tone: 'dim' };
 }
@@ -746,8 +746,8 @@ const fileChip = (path: string, title: string): string =>
 function cardBody(card: Card): string {
   if (card.state === 'failed') {
     return (
-      `<div class="card-fail">${esc(card.error || t('agent 没有返回结果'))}` +
-      `<span class="why">${t('这一轮没有拿到结果；文件没有被改动，可以重试。')}</span></div>`
+      `<div class="card-fail">${esc(card.error || t('没有返回结果'))}` +
+      `<span class="why">${t('文件没动，可以重试')}</span></div>`
     );
   }
   if (card.state === 'pending') {
@@ -758,9 +758,9 @@ function cardBody(card: Card): string {
   const tools = toolsHTML(card);
   const note =
     card.state === 'stopped'
-      ? `<div class="card-note">${t('已停止 · 保留了已译出的部分')}</div>`
+      ? `<div class="card-note">${t('已保留译出的部分')}</div>`
       : card.truncated
-        ? `<div class="card-note">${t('结果被截断（达到模型的单轮上限）')}</div>`
+        ? `<div class="card-note">${t('结果没写完，可以重试')}</div>`
         : '';
   return `<div class="md">${html}${caret}</div>${note}${tools}`;
 }
@@ -783,8 +783,7 @@ function cardActions(card: Card): string {
     actBtn(cls, `data-cardopen="${id}"`, t('在面板中打开'), I.sheet, t('⌥ 点击开到新面板区'));
   if (card.state === 'failed') {
     return (
-      `<div class="card-acts">${actBtn('pri', `data-cardretry="${id}"`, t('重试'), I.rotate)}` +
-      `<span class="hint">${t('失败不影响磁盘上的文件')}</span></div>`
+      `<div class="card-acts">${actBtn('pri', `data-cardretry="${id}"`, t('重试'), I.rotate)}</div>`
     );
   }
   if (card.state === 'stopped') {
@@ -992,7 +991,7 @@ function noticeHTML(notice: HistoryNotice | null): string {
     const rounds = notice.count ? ` · ${t('<b>{n}</b> 轮对话', { n: notice.count })}` : '';
     return `<div class="chatnote"><span class="ico">↺</span><span>${t('已恢复上次会话{rounds}。', { rounds })}</span></div>`;
   }
-  return `<div class="chatnote warn"><span class="ico">!</span><span>${t('这个 agent 不支持恢复历史：<b>已开新会话</b>，上面的记录只是存档，模型看不到。')}</span></div>`;
+  return `<div class="chatnote warn"><span class="ico">!</span><span>${t('已开新会话；上面只是记录，不会接着聊。')}</span></div>`;
 }
 
 /** 重画一块 Agent 面板的对话区；贴底才跟着滚，往上翻不动。 */
@@ -1185,7 +1184,7 @@ export function slashRowsHTML(pageId: string, draft: string): string {
     })
     .join('');
   const none = agentConnected(pageId) && !agentTable(pageId).length
-    ? `<div class="none">${t('还没收到 agent 的命令表；打 /名字 也照样发给它。')}</div>`
+    ? `<div class="none">${t('没有命令列表，照样可以打 / 命令')}</div>`
     : '';
   return rows + none;
 }
@@ -1278,7 +1277,7 @@ function emptyHTML(configured: boolean): string {
     `<button class="estart" data-estart="translate">${I.translate}<span><b>${t('翻译选中的文件')}</b>` +
     `<small>${t('按当前目标语言出译文')}</small></span></button>` +
     `<button class="estart" data-estart="write">${I.pencil}<span><b>${t('写一句指令')}</b>` +
-    `<small>${t('拖进来的文件会成为引用，路径随指令一起发出')}</small></span></button>` +
+    `<small>${t('拖进来的文件会一并带上')}</small></span></button>` +
     `<button class="estart" data-estart="command">${I.slashIcon}<span><b>${t('看可用命令')}</b>` +
     `<small>${t('输入 / 打开命令表')}</small></span></button>` +
     `<p class="fine">${t('拖到对话区＝发起翻译 · 拖到输入框＝引用')}</p>` +
