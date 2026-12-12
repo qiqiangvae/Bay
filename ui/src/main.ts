@@ -6415,7 +6415,7 @@ function buildGhost(single: boolean, iconHTML: string): HTMLElement {
   const ghost = document.createElement('div');
   ghost.className = `drag-ghost${single ? ' single' : ''}`;
   ghost.innerHTML = single
-    ? `<i><span class="ic">${iconHTML}</span><b class="plus">+</b><b class="cap"><span class="captx"></span></b></i>`
+    ? `<i><span class="ic">${iconHTML}</span><b class="cap"><span class="captx"></span></b></i>`
     : '<i><span class="tx"></span></i>';
   document.body.appendChild(ghost);
   return ghost;
@@ -6719,9 +6719,9 @@ function updateHover(x: number, y: number): DropPlan | null {
   if (ghost) {
     const trash = plan?.action === 'trash';
     if (ghost.classList.contains('single')) {
-      // 单选只有图标：⌥ 复制用右下角 + 角标，废纸篓只换危险描边（图标本色不动），
+      // 单选只有图标：⌥ 复制由指针说（系统的 copy 指针自带加号），拖影上不再重复挂 + 角标，
+      // 否则同一处出现两个加号。废纸篓只换危险描边，图标本色不动；
       // 下面那枚小字说清松手做什么（没落点时整枚收起）。
-      ghost.classList.toggle('copy', altHeld && !trash);
       ghost.classList.toggle('danger', !!trash);
       setGhostCue(dropCue(plan, altHeld));
     } else {

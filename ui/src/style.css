@@ -1886,11 +1886,9 @@ html.drag-lock .nav-item, html.drag-lock .cols .col, html.drag-lock .agent-drop 
 .drag-ghost.single i { position: relative; padding: 7px; border-radius: 10px; background: var(--list); box-shadow: 0 10px 26px rgba(0, 0, 0, 0.26), 0 0 0 0.5px var(--line); }
 .drag-ghost.single .ic { display: block; width: 40px; height: 40px; }
 .drag-ghost.single .ic .ficon { width: 40px; height: 40px; }
-.drag-ghost.single .plus { position: absolute; right: -5px; bottom: -5px; width: 17px; height: 17px; border-radius: 50%; background: var(--accent); color: #fff; font: 600 12px/17px -apple-system, BlinkMacSystemFont, sans-serif; font-style: normal; text-align: center; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3); opacity: 0; transform: scale(0.6); transition: opacity var(--d1) var(--ease), transform var(--d1) var(--ease); }
-.drag-ghost.single.copy .plus { opacity: 1; transform: scale(1); }
 .drag-ghost.single.danger i { box-shadow: 0 0 0 2px var(--danger), 0 10px 26px rgba(0, 0, 0, 0.26); }
 /* 单选拖影下面那枚动作药丸：图标本身不带语义，靠它说清「松手做什么」；没有落点时整枚收起。 */
-.drag-ghost .cap { position: absolute; left: 50%; top: calc(100% + 6px); display: block; padding: 3px 8px; border-radius: 6px; background: rgba(28, 28, 30, 0.92); color: #fff; font: 500 11px/15px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; font-style: normal; white-space: nowrap; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28); opacity: 0; transform: translateX(-50%) translateY(-2px); transition: opacity var(--d1) var(--ease), transform var(--d1) var(--ease), background-color var(--d1) var(--ease); }
+.drag-ghost .cap { position: absolute; left: 50%; top: calc(100% + 6px); display: block; padding: 3px 8px; border-radius: 6px; background: rgba(28, 28, 30, 0.92); color: #fff; font: 400 11px/15px -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif; font-style: normal; white-space: nowrap; box-shadow: 0 6px 16px rgba(0, 0, 0, 0.28); opacity: 0; transform: translateX(-50%) translateY(-2px); transition: opacity var(--d1) var(--ease), transform var(--d1) var(--ease), background-color var(--d1) var(--ease); }
 .drag-ghost.single.on .cap { opacity: 1; transform: translateX(-50%); }
 .drag-ghost.single.nocue .cap { opacity: 0; }
 .drag-ghost.single.danger .cap { background: var(--danger); }
