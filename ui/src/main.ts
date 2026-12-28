@@ -368,6 +368,7 @@ import type {
   PageKind,
   PlaceInfo,
   ScratchType,
+  ScrollAnchor,
   SortKey,
   SpaceColor,
   ViewMode,
@@ -901,6 +902,9 @@ function onListingChanged(pageId: string): void {
     }
   }
   paintPane(pageId);
+  // 重启回位必须等列表真画出来之后再落 scrollTop：之前内容还是空的，浏览器会把位置夹回 0。
+  const restore = view.restoreScroll;
+  if (restore && !pending && restoreScrollTo(pageId, restore)) view.restoreScroll = undefined;
   if (pending) {
     paintSelection(pageId);
     if (pending.rename) startRename(pageId, pending.name);
@@ -978,6 +982,27 @@ function scrollToName(pageId: string, name: string): void {
     viewOf(pageId).scroll = listEl.scrollTop;
   }
   paintRows(pageId);
+}
+
+/**
+ * 落回上次的滚动位置：按名字找回那一条，名字没了就用存下的序号；
+ * 内容变短或偏移越过底部时由浏览器夹到 maxScrollTop，底下不会露白。
+ * 面板还没画出来时返回 false，等下一次列表到货再试。
+ */
+function restoreScrollTo(pageId: string, anchor: ScrollAnchor): boolean {
+  const page = pageOf(pageId);
+  const view = viewOf(pageId);
+  const listEl = document.querySelector<HTMLElement>(`.list[data-list="${pageId}"]`);
+  if (!page || !listEl || page.mode !== 'list' || view.search) return false;
+  const items = view.filtered;
+  if (!items.length) return false;
+  const found = items.findIndex((entry) => entry.name === anchor.name);
+  const index = Math.min(found >= 0 ? found : anchor.index, items.length - 1);
+  const top = HEAD_H + index * rowHeight() + (found >= 0 ? anchor.offset : 0);
+  const max = listEl.scrollHeight - listEl.clientHeight;
+  view.scroll = listEl.scrollTop = Math.max(0, Math.min(top, max));
+  paintRows(pageId);
+  return true;
 }
 
 /* ============================== 导航 ============================== */
@@ -7997,6 +8022,8 @@ function wireUiEvents(): void {
       if (!pageId) return;
       viewOf(pageId).scroll = el.scrollTop;
       scheduleRowsRepaint(pageId);
+      // 锚点由 paintRows 顺手更新；停手 400ms 才落盘（写入按内容去重）。
+      scheduleSave();
     },
     true,
   );

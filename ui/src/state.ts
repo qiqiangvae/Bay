@@ -31,6 +31,7 @@ import type {
   PaneBar,
   PinPathStyle,
   PlaceInfo,
+  ScrollAnchor,
   Skin,
   SortKey,
   SpaceColor,
@@ -776,6 +777,7 @@ function serializePage(page: Page) {
     const doc = page.kind === 'doc' ? { doc: page.doc ?? 'help' } : {};
     return { id: page.id, kind: page.kind, pinned: page.pinned, ...pin, ...pinName, ...closed, ...agent, ...doc };
   }
+  const scroll = page.mode === 'list' ? store.views.get(page.id)?.scrollAnchor : undefined;
   return {
     id: page.id,
     kind: page.kind,
@@ -789,6 +791,7 @@ function serializePage(page: Page) {
     idx: page.idx,
     mode: page.mode,
     sort: page.sort,
+    ...(scroll ? { scroll } : {}),
   };
 }
 
@@ -951,6 +954,16 @@ function shellPage(
   pinned: boolean,
 ): Page {
   return { id, kind, path: '', pinned, pinPath: '', pinName: undefined, hist: [], idx: 0, mode: 'list', sort: { key: 'name', dir: 1 } };
+}
+
+/** 滚动锚点读回：名字与序号都得像样，缺了或坏了就当没存过（回顶部）。 */
+function parseScrollAnchor(raw: unknown): ScrollAnchor | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const value = raw as Record<string, unknown>;
+  if (typeof value.name !== 'string' || !value.name) return undefined;
+  if (typeof value.index !== 'number' || !Number.isFinite(value.index)) return undefined;
+  const offset = typeof value.offset === 'number' && Number.isFinite(value.offset) ? value.offset : 0;
+  return { name: value.name, index: Math.max(0, Math.trunc(value.index)), offset };
 }
 
 function parsePage(raw: unknown, home: string): Page | null {
@@ -1285,7 +1298,13 @@ export function restoreWorkspaces(raw: unknown): boolean {
     const rawPages = Array.isArray(raw.pages) ? raw.pages : [];
     for (const rawPage of rawPages) {
       const page = parsePage(rawPage, store.home);
-      if (page && !pages.some((p) => p.id === page.id)) pages.push(page);
+      if (!page || pages.some((p) => p.id === page.id)) continue;
+      pages.push(page);
+      // 滚动位置挂在页面视图上，不占 Page 的字段：列表到货后由渲染那层落成 scrollTop。
+      if (page.kind === 'dir') {
+        const scroll = parseScrollAnchor((rawPage as Record<string, unknown>).scroll);
+        if (scroll) viewOf(page.id).restoreScroll = scroll;
+      }
     }
     if (!pages.length) continue;
     const color: SpaceColor = COLORS.includes(raw.color as string) ? (raw.color as SpaceColor) : 'blue';
@@ -1436,6 +1455,8 @@ export function loadPage(pageId: string): void {
   view.staging = undefined;
   view.entries = [];
   view.filtered = [];
+  // 换目录 / 重列：旧锚点属于上一份内容，别让它在列表到货前被存到新目录名下。
+  view.scrollAnchor = undefined;
   view.total = 0;
   view.loading = true;
   view.loaded = false;

@@ -976,3 +976,47 @@ describe('更新状态', () => {
     expect(state.store.updateReady).toBeNull();
   });
 });
+
+describe('列表滚动位置', () => {
+  const layout = (extra: Record<string, unknown> = {}) => ({
+    version: 1,
+    workspaces: [
+      {
+        id: 'ws_scroll',
+        name: '滚动',
+        color: 'blue',
+        focused: 'p1',
+        prevFocus: 'p1',
+        groups: [{ type: 'pane', page: 'p1' }],
+        pages: [{ ...pages[0], ...extra }],
+      },
+    ],
+  });
+
+  it('滚动锚点随布局往返，读回后挂着等列表到货', () => {
+    state.store.views.clear();
+    expect(state.restoreWorkspaces(layout())).toBe(true);
+    state.viewOf('p1').scrollAnchor = { name: 'zeta.txt', index: 7, offset: -6 };
+
+    const saved = state.serializeWorkspaces() as { workspaces: { pages: Record<string, unknown>[] }[] };
+    expect(saved.workspaces[0].pages[0].scroll).toEqual({ name: 'zeta.txt', index: 7, offset: -6 });
+
+    state.store.views.clear();
+    expect(state.restoreWorkspaces(saved)).toBe(true);
+    expect(state.viewOf('p1').restoreScroll).toEqual({ name: 'zeta.txt', index: 7, offset: -6 });
+  });
+
+  it('老状态缺滚动字段时不崩，也没有要回的位置', () => {
+    state.store.views.clear();
+    expect(state.restoreWorkspaces(layout())).toBe(true);
+    expect(state.viewOf('p1').restoreScroll).toBeUndefined();
+    const saved = state.serializeWorkspaces() as { workspaces: { pages: Record<string, unknown>[] }[] };
+    expect('scroll' in saved.workspaces[0].pages[0]).toBe(false);
+  });
+
+  it('坏锚点整条丢掉', () => {
+    state.store.views.clear();
+    expect(state.restoreWorkspaces(layout({ scroll: { name: 7, index: 'x' } }))).toBe(true);
+    expect(state.viewOf('p1').restoreScroll).toBeUndefined();
+  });
+});
