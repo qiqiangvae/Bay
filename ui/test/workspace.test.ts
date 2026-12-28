@@ -45,6 +45,7 @@ import {
   pinPathTo,
   replacePage,
   reconcilePlaceTabs,
+  reopenClosedTab,
   splitFocused,
   splitToPath,
   switcherOrder,
@@ -1333,5 +1334,154 @@ describe('一个原子：一个标签一块面板', () => {
     ensureInvariants(ws, HOME);
     expect(isOpen(ws, page.id)).toBe(true);
     expect(page.path).toBe('/Users/test/home/a.md');
+  });
+});
+
+describe('⌘⇧T 恢复刚关掉的标签', () => {
+  it('按原路径、原组、原位置把非固定标签恢复回来', () => {
+    const ws = homeOnly();
+    const home = ws.pages[0].id;
+    const first = splitFocused(ws, 'row')!;
+    first.path = '/Users/test/first';
+    const last = splitFocused(ws, 'row')!;
+    last.path = '/Users/test/last';
+    const before = paneIds(curGroup(ws));
+    expect(before[0]).toBe(home);
+    closePage(ws, first.id, HOME);
+    const back = reopenClosedTab(ws)!;
+    expect(back.id).not.toBe(first.id);
+    expect(back.path).toBe(first.path);
+    expect(back.pinned).toBe(false);
+    expect(paneIds(curGroup(ws))).toEqual([home, back.id, last.id]);
+    expect(ws.focused).toBe(back.id);
+  });
+
+  it('连关 3 个按 3 次，按逆序回来', () => {
+    const ws = homeOnly();
+    const a = splitFocused(ws, 'row')!;
+    a.path = '/Users/test/a';
+    const b = splitFocused(ws, 'row')!;
+    b.path = '/Users/test/b';
+    const c = splitFocused(ws, 'row')!;
+    c.path = '/Users/test/c';
+    closePage(ws, a.id, HOME);
+    closePage(ws, b.id, HOME);
+    closePage(ws, c.id, HOME);
+    expect(ws.closedTabs.map((t) => t.path)).toEqual(['/Users/test/a', '/Users/test/b', '/Users/test/c']);
+    expect(reopenClosedTab(ws)!.path).toBe('/Users/test/c');
+    expect(reopenClosedTab(ws)!.path).toBe('/Users/test/b');
+    expect(reopenClosedTab(ws)!.path).toBe('/Users/test/a');
+    expect(reopenClosedTab(ws)).toBeNull();
+  });
+
+  it('agent / 结果页关闭不入栈，⌘⇧T 跳过它们', () => {
+    const ws = homeOnly();
+    const dir = splitFocused(ws, 'row')!;
+    const agent = newGroup(ws, makeAgentPage());
+    closePage(ws, agent.id, HOME);
+    const result = newGroup(ws, makeResultPage());
+    closePage(ws, result.id, HOME);
+    expect(ws.closedTabs).toHaveLength(0);
+    closePage(ws, dir.id, HOME);
+    expect(ws.closedTabs).toHaveLength(1);
+    expect(reopenClosedTab(ws)!.path).toBe(dir.path);
+  });
+
+  it('固定标签关闭不入栈（仍走侧栏自己回来）', () => {
+    const ws = fixture();
+    const home = ws.pages[0];
+    closePage(ws, home.id, HOME);
+    expect(ws.closedTabs).toHaveLength(0);
+    expect(reopenClosedTab(ws)).toBeNull();
+  });
+
+  it('同身份的页已经开着就聚焦它，不再造重复页', () => {
+    const ws = homeOnly();
+    const temp = openDirPage(ws, '/Users/test/target');
+    closePage(ws, temp.id, HOME);
+    const reopened = openDirPage(ws, '/Users/test/target');
+    const count = ws.pages.length;
+    const back = reopenClosedTab(ws)!;
+    expect(back.id).toBe(reopened.id);
+    expect(ws.pages).toHaveLength(count);
+    expect(ws.closedTabs).toHaveLength(0);
+  });
+
+  it('原组已不在时落到当前面板区末尾', () => {
+    const ws = homeOnly();
+    const home = ws.pages[0].id;
+    const temp = clonePage(focusedPage(ws)!);
+    temp.pinned = false;
+    temp.path = '/Users/test/other';
+    newGroup(ws, temp);
+    expect(ws.groups).toHaveLength(2);
+    closePage(ws, temp.id, HOME);
+    expect(ws.groups).toHaveLength(1);
+    const back = reopenClosedTab(ws)!;
+    expect(back.path).toBe(temp.path);
+    expect(paneIds(curGroup(ws))).toEqual([home, back.id]);
+  });
+
+  it('栈上限 20 条，满了丢最旧；同一页重复关闭只留最新一条', () => {
+    const ws = homeOnly();
+    for (let i = 0; i < 21; i++) {
+      const page = openDirPage(ws, `/Users/test/d${i}`);
+      closePage(ws, page.id, HOME);
+    }
+    expect(ws.closedTabs).toHaveLength(20);
+    expect(ws.closedTabs[0].path).toBe('/Users/test/d1');
+    const again = openDirPage(ws, '/Users/test/d5');
+    closePage(ws, again.id, HOME);
+    expect(ws.closedTabs).toHaveLength(20);
+    expect(ws.closedTabs[ws.closedTabs.length - 1].path).toBe('/Users/test/d5');
+    expect(ws.closedTabs.filter((t) => t.path === '/Users/test/d5')).toHaveLength(1);
+    expect(ws.closedTabs[0].path).toBe('/Users/test/d1');
+  });
+
+  it('编辑页 / 便签 / 文档页按关闭时的身份恢复', () => {
+    const ws = homeOnly();
+    const editor = openEditorPage(ws, '/Users/test/home/x.md', 'preview').page;
+    closePage(ws, editor.id, HOME);
+    const doc = openDoc(ws, 'changelog').page;
+    closePage(ws, doc.id, HOME);
+    const backDoc = reopenClosedTab(ws)!;
+    expect(backDoc.kind).toBe('doc');
+    expect(backDoc.doc).toBe('changelog');
+    const backEditor = reopenClosedTab(ws)!;
+    expect(backEditor.kind).toBe('editor');
+    expect(backEditor.path).toBe('/Users/test/home/x.md');
+    expect(backEditor.editorMode).toBe('preview');
+  });
+});
+
+describe('⌘⇧T 的边界', () => {
+  it('空栈按 ⌘⇧T 什么都不做', () => {
+    const ws = homeOnly();
+    const before = paneIds(curGroup(ws));
+    expect(reopenClosedTab(ws)).toBeNull();
+    expect(paneIds(curGroup(ws))).toEqual(before);
+  });
+
+  it('关掉最后一个标签触发的兜底页不入栈，也不重复新建', () => {
+    const ws = homeOnly();
+    const home = ws.pages[0];
+    unpinPage(ws, home.id);
+    closePage(ws, home.id, HOME);
+    expect(ws.closedTabs.map((t) => t.path)).toEqual([home.path]);
+    const fallback = ws.pages.find((p) => p.path === home.path)!;
+    expect(reopenClosedTab(ws)!.id).toBe(fallback.id);
+    expect(reopenClosedTab(ws)).toBeNull();
+    expect(ws.closedTabs).toHaveLength(0);
+  });
+
+  it('文档页同 kind 同 path 已开着就聚焦已有那页，不新建第二个', () => {
+    const ws = homeOnly();
+    const doc = openDoc(ws, 'changelog').page;
+    closePage(ws, doc.id, HOME);
+    const help = openDoc(ws, 'help').page;
+    const count = ws.pages.length;
+    expect(reopenClosedTab(ws)!.id).toBe(help.id);
+    expect(ws.pages.filter((p) => p.kind === 'doc')).toHaveLength(1);
+    expect(ws.pages).toHaveLength(count);
   });
 });
