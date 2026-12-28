@@ -245,6 +245,11 @@ export type GroupLayout = {
 export type ClosedTab = {
   kind: PageKind;
   path: string;
+  /** 目录页的浏览状态：恢复后停在关闭前那一处，视图与排序也跟着回来。 */
+  hist: string[];
+  idx: number;
+  mode: ViewMode;
+  sort: { key: SortKey; dir: 1 | -1 };
   /** 编辑页 / 便签：关掉时的形态。 */
   editorMode?: EditorMode;
   /** 便签：类型（路径为空，形态和类型一起认是不是同一页）。 */

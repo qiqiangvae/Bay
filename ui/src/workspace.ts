@@ -955,6 +955,10 @@ function closedTabOf(page: Page, groupId: string, before: string | undefined): C
   return {
     kind: page.kind,
     path: page.path,
+    hist: [...page.hist],
+    idx: page.idx,
+    mode: page.mode,
+    sort: { ...page.sort },
     ...(page.editorMode ? { editorMode: page.editorMode } : {}),
     ...(page.kind === 'scratch' ? { scratchType: page.scratchType ?? 'md' } : {}),
     ...(page.kind === 'doc' ? { doc: page.doc ?? 'help' } : {}),
@@ -963,7 +967,7 @@ function closedTabOf(page: Page, groupId: string, before: string | undefined): C
   };
 }
 
-function pageFromClosedTab(entry: ClosedTab, defaults: PageDefaults): Page {
+function pageFromClosedTab(entry: ClosedTab): Page {
   switch (entry.kind) {
     case 'editor':
       return makeEditorPage(entry.path, entry.editorMode ?? 'edit');
@@ -981,8 +985,12 @@ function pageFromClosedTab(entry: ClosedTab, defaults: PageDefaults): Page {
       return makeShellToolPage();
     case 'welcome':
       return makeWelcomePage();
-    default:
-      return makePage(entry.path, false, defaults);
+    default: {
+      const page = makePage(entry.path, false, { mode: entry.mode, sort: entry.sort });
+      page.hist = [...entry.hist];
+      page.idx = entry.idx;
+      return page;
+    }
   }
 }
 
@@ -991,7 +999,7 @@ function pageFromClosedTab(entry: ClosedTab, defaults: PageDefaults): Page {
  * 同身份的页已经开着就直接聚焦它，不造重复页；原组还在就按原位置插回，
  * 组已经不在了（关掉最后一个标签时整组收过）就落到当前面板区末尾。
  */
-export function reopenClosedTab(ws: Workspace, defaults: PageDefaults = DEFAULT_PAGE): Page | null {
+export function reopenClosedTab(ws: Workspace): Page | null {
   const stack = [...(ws.closedTabs ?? [])];
   const entry = stack.pop();
   if (!entry) return null;
@@ -1001,7 +1009,7 @@ export function reopenClosedTab(ws: Workspace, defaults: PageDefaults = DEFAULT_
     openTab(ws, existing.id);
     return existing;
   }
-  const page = pageFromClosedTab(entry, defaults);
+  const page = pageFromClosedTab(entry);
   ws.pages.push(page);
   const owner = ws.groups.findIndex((group) => group.id === entry.groupId);
   const target = owner >= 0 ? owner : ws.activeGroup;

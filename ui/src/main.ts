@@ -1616,8 +1616,10 @@ function openTab(pageId: string): void {
 
 /** ⌘⇧T：按关闭的逆序恢复最近关掉的标签；空栈静默不动。 */
 function reopenClosedTab(): void {
-  if (!reopenClosedTabAction(w(), pageDefaults())) return;
+  const page = reopenClosedTabAction(w());
+  if (!page) return;
   renderAll();
+  toast(t('已恢复「{name}」', { name: pageLocation(page) }));
 }
 
 /** ⋯（现在是齿轮）/⌘,：设置页已打开就切过去聚焦，否则新建一个只装它的面板区。 */

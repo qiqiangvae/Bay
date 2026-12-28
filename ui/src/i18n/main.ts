@@ -55,6 +55,7 @@ const en: Record<string, string | [string, string]> = {
   '收起侧栏 ⌘S': 'Hide Sidebar ⌘S',
   '{label}页独占一个面板区，不能在这里分栏': '{label} page takes the whole Pane Group — cannot split here',
   '已关闭最后一个标签，打开了 home': 'Closed the last Tab — opened home',
+  '已恢复「{name}」': 'Reopened “{name}”',
   '已删除会话，那块面板也关了': 'Session deleted — that Pane closed too',
   '已从侧栏移除，可在设置「默认固定标签」里加回': 'Removed from the Sidebar — re-add it in Settings › Pinned Tabs',
   '放弃修改': 'Discard Changes',

@@ -1356,6 +1356,21 @@ describe('⌘⇧T 恢复刚关掉的标签', () => {
     expect(ws.focused).toBe(back.id);
   });
 
+  it('恢复目录页时带回历史位置、视图模式与排序', () => {
+    const ws = homeOnly();
+    const page = openDirPage(ws, '/Users/test/a/b');
+    page.hist = ['/Users/test', '/Users/test/a', '/Users/test/a/b'];
+    page.idx = 1;
+    page.mode = 'columns';
+    page.sort = { key: 'mtime', dir: -1 };
+    closePage(ws, page.id, HOME);
+    const back = reopenClosedTab(ws)!;
+    expect(back.hist).toEqual(['/Users/test', '/Users/test/a', '/Users/test/a/b']);
+    expect(back.idx).toBe(1);
+    expect(back.mode).toBe('columns');
+    expect(back.sort).toEqual({ key: 'mtime', dir: -1 });
+  });
+
   it('连关 3 个按 3 次，按逆序回来', () => {
     const ws = homeOnly();
     const a = splitFocused(ws, 'row')!;
