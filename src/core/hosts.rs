@@ -365,10 +365,8 @@ fn elevated_install(tmp: &Path, flush_dns: bool) -> Result<(), FsError> {
     if flush_dns {
         shell.push_str(" && { /usr/bin/dscacheutil -flushcache; /usr/bin/killall -HUP mDNSResponder || true; }");
     }
-    let script = "on run argv\n\tdo shell script (item 1 of argv) with administrator privileges\nend run";
     let output = Command::new("/usr/bin/osascript")
-        .arg(script)
-        .arg(shell)
+        .args(osascript_argv(&shell))
         .output()
         .map_err(|e| FsError::new(ErrorCode::Io, e.to_string(), Some(HOSTS_PATH)))?;
     if output.status.success() {
@@ -392,6 +390,14 @@ fn elevated_install(tmp: &Path, flush_dns: bool) -> Result<(), FsError> {
 /// POSIX shell 单引号：路径由本模块生成，仍然按最坏情况转义。
 fn shell_quote(value: &str) -> String {
     format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+/// `osascript` 的入参：`-e` 后面那串才是脚本，剩下的交回 `on run argv` 当参数。
+/// 少了 `-e`，osascript 会把脚本正文当成要找的文件，报 `No such file or directory`。
+const APPLY_SCRIPT: &str = "on run argv\n\tdo shell script (item 1 of argv) with administrator privileges\nend run";
+
+fn osascript_argv(shell: &str) -> Vec<String> {
+    vec!["-e".to_string(), APPLY_SCRIPT.to_string(), shell.to_string()]
 }
 
 #[cfg(test)]
@@ -528,6 +534,16 @@ mod tests {
         backup(tmp.path(), "new").unwrap();
         let count = fs::read_dir(tmp.path()).unwrap().flatten().count();
         assert_eq!(count, KEEP_BACKUPS);
+    }
+
+    /// 提权那段 AppleScript 必须走 `-e`：少了它 osascript 把脚本文本当文件路径，
+    /// 每次「启用分组 / 应用」都报 `No such file or directory`，密码框根本不出现。
+    #[test]
+    fn osascript_gets_the_script_through_e_flag() {
+        let argv = osascript_argv("/usr/bin/install -m 0644 /tmp/x /etc/hosts");
+        assert_eq!(argv[0], "-e");
+        assert_eq!(argv[1], APPLY_SCRIPT);
+        assert!(argv[2].starts_with("/usr/bin/install"));
     }
 
     #[test]
