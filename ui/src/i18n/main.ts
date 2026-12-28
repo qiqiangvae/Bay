@@ -156,6 +156,7 @@ const en: Record<string, string | [string, string]> = {
   // —— 复制回执
   '已复制 {n} 条路径': ['Copied {n} path', 'Copied {n} paths'],
   '已复制路径': 'Copied path',
+  '这个页面没有路径可复制': 'This page has no path to copy',
   '已复制 {n} 个名称': ['Copied {n} name', 'Copied {n} names'],
   '已复制名称': 'Copied name',
   '已复制': 'Copied',

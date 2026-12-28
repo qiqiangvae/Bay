@@ -72,6 +72,9 @@ describe('动作可用性', () => {
     expect(enabled('cutFiles', file)).toBe(true);
     expect(enabled('copyTo', { ...file, hasTarget: true })).toBe(true);
     expect(enabled('copyPath', ctx({ search: true }))).toBe(true);
+    // 编辑页有自己的路径，复制路径同样可用；没有路径的页面（便签 / 设置）不可用。
+    expect(enabled('copyPath', ctx({ page: { ...page(), kind: 'editor', path: '/Users/ada/notes.md' } }))).toBe(true);
+    expect(enabled('copyPath', ctx({ page: { ...page(), kind: 'scratch', path: '' } }))).toBe(false);
     expect(enabled('open', file)).toBe(true);
     // 目录结果能分栏、进终端，但改目录名会让它下面的结果行一起失效。
     const dir = ctx({ search: true, sel: 1, leadIsDir: true });

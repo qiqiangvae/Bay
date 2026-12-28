@@ -119,7 +119,7 @@ With focus inside the editor, see the split above first; the table below is the 
 | **⌘F** | Find in the current pane |
 | **⌥⌘F** | Find and replace in this file |
 | **⌘N** / **⌘⇧N** | New file / new folder |
-| **⌘⇧C** | Copy path |
+| **⌘⇧C** | Copy path (in the editor: the current file; pages without a path show a hint) |
 | **⌘R** | Refresh the current list |
 | **F5** / **F6** | Copy / move to the other pane |
 | **⌘⌫** | Move to Trash |
