@@ -1127,19 +1127,28 @@ pub fn hosts_status() -> Result<hosts::HostsStatus, FsError> {
 }
 
 /// 把启用分组写进 `/etc/hosts` 的 Bay 管理块；一次系统授权，块外原样保留。
+///
+/// 这段会在 `osascript` 里等管理员密码，慢且不可预知，所以放到阻塞线程上跑：
+/// 同步命令会占住主线程，授权框弹出来的时候整个窗口都不刷新。
 #[tauri::command]
-pub fn hosts_apply(
+pub async fn hosts_apply(
     app: State<'_, AppState>,
     groups: Vec<hosts::ApplyGroup>,
     flush_dns: bool,
 ) -> Result<hosts::ApplyResult, FsError> {
-    let result = hosts::apply(
-        Path::new(hosts::HOSTS_PATH),
-        &groups,
-        flush_dns,
-        &app.hosts_backup_dir(),
-        &app.data_dir(),
-    );
+    let backup_dir = app.hosts_backup_dir();
+    let temp_dir = app.data_dir();
+    let result = tauri::async_runtime::spawn_blocking(move || {
+        hosts::apply(Path::new(hosts::HOSTS_PATH), &groups, flush_dns, &backup_dir, &temp_dir)
+    })
+    .await
+    .unwrap_or_else(|err| {
+        Err(FsError::new(
+            ErrorCode::Io,
+            t("写入 /etc/hosts 失败：{detail}", &[("detail", &err.to_string())]),
+            Some(hosts::HOSTS_PATH),
+        ))
+    });
     match &result {
         Ok(applied) => log::info(
             "hosts.apply",

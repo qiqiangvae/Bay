@@ -2779,7 +2779,9 @@ let editingFocus = false;
 function trackEditingFocus(): void {
   const sync = (): void => {
     const el = document.activeElement as HTMLElement | null;
-    const editing = !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
+    // 输入框还挂在文档里才算数：查找栏收起、面板重画会把聚焦的输入框直接移出 DOM，
+    // 这时 WebKit 不补发 focusout，标记会一直停在 true 上，⌘C 从此只当复制文字。
+    const editing = !!el && el.isConnected && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
     if (editing === editingFocus) return;
     editingFocus = editing;
     void ipc.setEditingFocus(editing).catch(() => {});
@@ -2787,6 +2789,9 @@ function trackEditingFocus(): void {
   document.addEventListener('focusin', sync, true);
   // focusout 时 activeElement 还没指向新目标，等一拍再算。
   document.addEventListener('focusout', () => window.setTimeout(sync, 0), true);
+  // 但只有上面两条不够：任何一次点击 / 按键都照当前 DOM 重算一遍，别让标记卡死。
+  document.addEventListener('pointerdown', () => window.setTimeout(sync, 0), true);
+  document.addEventListener('keyup', sync, true);
 }
 
 /** 简介抽屉 / 状态栏 / 设置页的只读文字被框选时上报，⌘C 就知道该复制文字还是复制文件。 */
