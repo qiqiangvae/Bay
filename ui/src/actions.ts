@@ -159,7 +159,8 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     menuLabel: (c) => plural(c.sel, t('复制路径'), t('复制 {n} 条路径', { n: c.sel })),
     hint: '⌘⇧C',
     icon: () => I.copyPath,
-    enabled: onDir,
+    // 编辑页这类页面也有自己的路径（打开的那个文件），只有设置 / 便签 / Agent 等没有。
+    enabled: (c) => onDir(c) || Boolean(c.page.path),
   },
   newFolder: {
     label: () => t('新建文件夹'),

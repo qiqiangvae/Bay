@@ -4238,7 +4238,6 @@ const SEARCH_BLOCKED_ACTIONS: ActionId[] = ['paste', 'newFolder', 'newFile'];
 
 /** 设置页没有目录、条目与视图：这些动作即使被键盘触发也不做任何事。 */
 const DIR_ONLY_ACTIONS: ActionId[] = [
-  'copyPath',
   'copyFiles',
   'cutFiles',
   'stageFiles',
@@ -5115,10 +5114,14 @@ function copyText(text: string): boolean {
   return copied;
 }
 
-/** 复制路径：有选中就复制选中项，没有就复制当前目录。 */
+/** 复制路径：有选中就复制选中项，没有就复制当前目录；编辑页这类页面复制自己的路径。 */
 function copyPaths(pageId: string): void {
   const page = pageOf(pageId);
   if (!page) return;
+  if (!page.path) {
+    toast(t('这个页面没有路径可复制'));
+    return;
+  }
   const picked = selectionPaths(pageId);
   const paths = picked.length ? picked : [page.path];
   if (!copyText(paths.join('\n'))) {
