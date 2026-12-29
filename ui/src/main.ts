@@ -41,7 +41,16 @@ import {
 import * as log from './log';
 import * as L from './layout';
 import type { PaneDrop } from './layout';
-import { HEAD_H, entrySelectKey, isDirEntry, listedColumns, markFreshRows, selectedEntries, visibleEntries } from './list';
+import {
+  HEAD_H,
+  createTypeahead,
+  entrySelectKey,
+  isDirEntry,
+  listedColumns,
+  markFreshRows,
+  selectedEntries,
+  visibleEntries,
+} from './list';
 import { boxBetween, boxesHit, pickSelection, type Box } from './marquee';
 import { branchDir, columnDirs, columnEntry, ownRow } from './columns';
 import {
@@ -1335,20 +1344,16 @@ function selectAll(pageId: string): void {
   renderStatusBar();
 }
 
-/** 键入定位：连打几个字符就在当前面板里跳到以它开头的第一条（600ms 之后重新计数）。 */
-let typeBuf = '';
-let typeAt = 0;
+/** 键入定位：连打几个字符就在当前面板里跳到以它开头的一条（600ms 之后重新计数）。 */
+const typeahead = createTypeahead(600);
 
 function typeSelect(pageId: string, key: string): void {
   const page = pageOf(pageId);
   if (!page) return;
-  const now = Date.now();
-  if (now - typeAt > 600) typeBuf = '';
-  typeAt = now;
-  typeBuf += key.toLowerCase();
   const view = viewOf(pageId);
   const rows = visibleEntries(page, view);
-  const at = rows.findIndex((entry) => entry.name.toLowerCase().startsWith(typeBuf));
+  const current = view.sel.size ? rows.findIndex((entry) => entrySelectKey(view, entry) === view.anchor) : -1;
+  const at = typeahead.key(key, rows.map((entry) => entry.name), current, Date.now());
   if (at < 0) return;
   selectEntry(pageId, entrySelectKey(view, rows[at]), {});
   revealIndex(pageId, at);
