@@ -43,6 +43,7 @@ import * as L from './layout';
 import type { PaneDrop } from './layout';
 import {
   HEAD_H,
+  collapseOnLeft,
   createTypeahead,
   entrySelectKey,
   isDirEntry,
@@ -1259,6 +1260,28 @@ function clearSelection(pageId: string): void {
   if (!view.sel.size) return;
   view.sel.clear();
   paintSelection(pageId);
+  renderStatusBar();
+}
+
+/** ← 在列表视图里收起一层：收选中的展开目录，或收子行所属的父项并选回父行；没得收就不动。 */
+function collapseSelection(pageId: string): void {
+  const page = pageOf(pageId);
+  const view = viewOf(pageId);
+  if (!page || view.sel.size !== 1) return;
+  const key = [...view.sel][0];
+  const entry = findEntry(pageId, key);
+  // 「是不是子行」参考 recs 这份渲染快照；取不到就说明不在当前展开树里，不动。
+  const rec = entry ? view.nested?.recs.find((item) => item.entry === entry) : undefined;
+  const next = entry && rec
+    ? collapseOnLeft(view.expanded, key, parentOf(entry.path), rec.depth > 0, page.path)
+    : undefined;
+  if (!next) return;
+  view.expanded = next.expanded;
+  view.sel = new Set([next.sel]);
+  view.anchor = next.sel;
+  paintRows(pageId);
+  const at = visibleEntries(page, view).findIndex((item) => entrySelectKey(view, item) === next.sel);
+  if (at >= 0) revealIndex(pageId, at);
   renderStatusBar();
 }
 
@@ -8679,11 +8702,17 @@ function onKeyDown(event: KeyboardEvent): void {
       moveSelection(-1, event.shiftKey);
       break;
     // 分栏视图里左右是「换一栏」：← 收一栏（回上一级），→ 进选中的目录。
-    // 列表视图里 → 就地展开选中的那个目录（← 留给分区收栏，不抢）。
-    case 'ArrowLeft':
-      if (pageOf(pageId)?.mode !== 'columns') return;
+    // 列表视图里 → 就地展开选中的那个目录；← 收起一层（选中父行），没有展开项就不动作。
+    case 'ArrowLeft': {
+      const page = pageOf(pageId);
+      if (page?.mode === 'list' && !viewOf(pageId).search) {
+        collapseSelection(pageId);
+        return;
+      }
+      if (page?.mode !== 'columns') return;
       goUp(pageId);
       break;
+    }
     case 'ArrowRight': {
       const view = viewOf(pageId);
       if (pageOf(pageId)?.mode === 'list' && !view.search) {
