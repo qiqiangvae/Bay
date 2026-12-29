@@ -14,7 +14,7 @@ Three things to remember first:
 
 ## Files and folders
 
-There are three list views: list, icons, columns. Spacing and font size live in **Settings › Appearance › List**.
+There are three list views: list, icons, columns. Spacing and font size live in **Settings › File List › List**.
 
 - Drag an item onto another pane to move it; hold **⌥** to copy.
   - Dropping on a sidebar tab is the same thing; across volumes it copies first, then deletes.
@@ -31,7 +31,7 @@ Deletions always go to the Trash — **⌘⌫**. Once something is in the Trash:
 
 ## The three Markdown modes
 
-Which mode a `.md` file opens in is set by **Settings › Editor › Mode when opening Markdown**; the pane toolbar can switch at any time:
+Which mode a `.md` file opens in is decided by **Settings › Editor › Built-in Editor › When opening Markdown use**; the pane toolbar can switch at any time:
 
 | Mode | What it does |
 | --- | --- |
@@ -43,7 +43,7 @@ Saving is explicit (**⌘S**). Switching modes, changing tabs and closing a pane
 
 **Format Markdown** in the pane menu tidies blank lines, trailing spaces, heading and list markers, and table columns — layout only, never content: code fences are left untouched, front matter is preserved, and a line like `#title` (which is body text, not a heading) is not rewritten. It saves when done, and **⌘Z** undoes it.
 
-All three modes take a pane-local text size: **⌘+** grows it, **⌘−** shrinks it (1 px per step, 9–28 px), and **⌘0** returns to the **Settings › Editor › Text Size** value. It affects only this pane; headings, inline code and tables scale with it, and the status bar shows the actual px once you depart from the setting. The pane menu carries the same three items.
+All three modes take a pane-local text size: **⌘+** grows it, **⌘−** shrinks it (1 px per step, 9–28 px), and **⌘0** returns to the **Settings › Editor › Built-in Editor › Body Text Size** value. It affects only this pane; headings, inline code and tables scale with it, and the status bar shows the actual px once you depart from the setting. The pane menu carries the same three items.
 
 **⌘⇧P** is presentation mode: the pane fills the window, the text grows, and the pointer becomes a pen. **⌘+** / **⌘−** there adjust the presentation size (sharing the setting); **Background** on the bar picks a paper color for that session, and exiting returns to the configured one.
 
@@ -132,7 +132,7 @@ Drag empty toolbar space to move the window, double-click it to zoom; the sideba
 
 ## Troubleshooting
 
-**A folder looks empty or will not open.** It is almost always macOS disk access (Desktop, Documents, Downloads, external disks and the Trash are separate). **Settings › Data & About › Permissions** shows which one is missing and jumps to System Settings; restart Bay afterwards.
+**A folder looks empty or will not open.** It is almost always macOS disk access (Desktop, Documents, Downloads, external disks and the Trash are separate). Open **System Settings › Privacy & Security**: turn Bay on under Full Disk Access, or tick the folders under Files and Folders. Restart Bay afterwards. When the Trash is not authorized, that page offers the shortcut itself.
 
 **A file will not open for editing.** Text over 2MB, and text that is not UTF-8 (GBK, Shift-JIS and the like), cannot enter the editor; use an external editor for those. **⌘,** can point at one.
 
