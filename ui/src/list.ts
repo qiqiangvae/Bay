@@ -233,6 +233,47 @@ export function entrySelectKey(view: PageView, entry: Entry): string {
   return rec ? nestKey(view, rec) : rowKey(view, entry);
 }
 
+/**
+ * 键入定位：连打几个字符就跳到以它开头的一条。纯逻辑、无 DOM，缓冲与计时都留在这里。
+ *
+ * - 距上一键超过 windowMs，或按的是和缓冲末尾相同的一个字母：这一键重新起头（不拼成 "ss"）；
+ * - 从当前那条的下一行往后找，绕一圈；没选中或选中项不在列表里就从第一行起；
+ * - 没命中就原地不动、缓冲也不改——打错一个字母不会把后面 600ms 的输入一起拖坏。
+ *
+ * 返回命中的下标，-1 表示不移动。
+ */
+export type Typeahead = {
+  key: (key: string, names: string[], current: number, now: number) => number;
+};
+
+export function createTypeahead(windowMs: number): Typeahead {
+  let buf = '';
+  let at = 0;
+  const scan = (names: string[], prefix: string, from: number): number => {
+    for (let i = 0; i < names.length; i++) {
+      const idx = (from + i) % names.length;
+      if (names[idx].toLowerCase().startsWith(prefix)) return idx;
+    }
+    return -1;
+  };
+  return {
+    key(key, names, current, now) {
+      const k = key.toLowerCase();
+      let prefix = now - at > windowMs || k === buf.slice(-1) ? k : buf + k;
+      at = now;
+      const from = current >= 0 && current < names.length ? current + 1 : 0;
+      let idx = scan(names, prefix, from);
+      if (idx < 0 && prefix !== k) {
+        prefix = k;
+        idx = scan(names, k, from);
+      }
+      if (idx < 0) return -1;
+      buf = prefix;
+      return idx;
+    },
+  };
+}
+
 function titleOf(entry: Entry): string {
   if (entry.kind === 'symlink' && entry.symlinkTarget) return `${entry.name} → ${entry.symlinkTarget}`;
   if (entry.readonly) return t('{name}（只读）', { name: entry.name });
