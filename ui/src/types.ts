@@ -277,6 +277,9 @@ export type SearchState = {
   req: string;
 };
 
+/** 列表滚动锚点：首可见条目的名字与它顶边到列表视口顶边的像素偏移。内容变了名字对不上，就用序号兜底。 */
+export type ScrollAnchor = { name: string; index: number; offset: number };
+
 export type PageView = {
   entries: Entry[];
   filtered: Entry[];
@@ -289,6 +292,10 @@ export type PageView = {
   query: string;
   scroll: number;
   pendingReq: number;
+  /** 最近一次画行时的滚动锚点，落盘用。 */
+  scrollAnchor?: ScrollAnchor;
+  /** 读回来的滚动锚点，列表到货后落成 scrollTop 再清掉。 */
+  restoreScroll?: ScrollAnchor;
   /** 原地重列时新内容先落这里，列完再整块换给 entries；空＝不是重列。 */
   staging?: Entry[];
   /** `visibleEntries` 的排序缓存：滚动、选中、过滤都读同一份顺序，别每次都重排（1 万条要 ~10ms）。 */

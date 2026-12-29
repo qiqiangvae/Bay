@@ -3,8 +3,8 @@ import { esc, fmtDate, fmtSize, joinPath, parentOf, pretty, samePath } from './f
 import { fileIcon } from './fileicons';
 import { t } from './i18n';
 import { I, kindHTML, kindLabel } from './icons';
-import { LIST_COLUMN_LABEL, liveColumnListing, store } from './state';
-import type { Entry, ListColumn, NestBuild, NestRec, Page, PageView, SortKey } from './types';
+import { LIST_COLUMN_LABEL, liveColumnListing, rowHeight, store } from './state';
+import type { Entry, ListColumn, NestBuild, NestRec, Page, PageView, ScrollAnchor, SortKey } from './types';
 
 /**
  * 这份列表该显示哪些列、按什么顺序。顺序与开关都来自设置（`listColumnOrder` / `listColumnHidden`）；
@@ -34,6 +34,14 @@ function columnCell(id: ListColumn, entry: Entry, busy: string | null): string {
 }
 
 export const HEAD_H = 24;
+
+/** 当前滚动位置对应的锚点：首可见那条的名字 + 它顶边到视口顶边的偏移（表头占去的那一段已扣掉）。 */
+export function scrollAnchorFor(view: PageView): ScrollAnchor | undefined {
+  const items = view.filtered;
+  if (!items.length) return;
+  const index = Math.max(0, Math.min(items.length - 1, Math.floor((view.scroll - HEAD_H) / rowHeight())));
+  return { name: items[index].name, index, offset: view.scroll - HEAD_H - index * rowHeight() };
+}
 
 const collator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' });
 

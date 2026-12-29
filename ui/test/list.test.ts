@@ -4,6 +4,7 @@ import {
   emptyHTML,
   headHTML,
   rowHTML,
+  scrollAnchorFor,
   searchHeadHTML,
   searchRowHTML,
   selectedEntries,
@@ -11,7 +12,7 @@ import {
   visibleEntries,
 } from '../src/list';
 import { sortEntries } from '../src/list';
-import { store } from '../src/state';
+import { rowHeight, store } from '../src/state';
 import type { Entry, ListColumn, Page, PageView } from '../src/types';
 
 const entry: Entry = {
@@ -297,5 +298,18 @@ describe('列项', () => {
     const byExt = sortEntries([a, b].slice(), { key: 'ext', dir: 1 });
     // 扩展名按字母：png 排在 txt 前面。
     expect(byExt.map((item) => item.name)).toEqual(['b.png', 'a.txt']);
+  });
+});
+
+describe('滚动锚点', () => {
+  it('首可见那条的名字 + 相对它顶边的偏移，位置在顶部时偏移是负的表头高', () => {
+    const items = [entry, dir, { ...entry, name: 'z.txt' }];
+    const rh = rowHeight();
+    const at = (scroll: number, filtered = items) => scrollAnchorFor({ filtered, scroll } as unknown as PageView);
+    expect(at(0)).toEqual({ name: entry.name, index: 0, offset: -24 });
+    expect(at(24 + rh * 2 + 5)).toEqual({ name: 'z.txt', index: 2, offset: 5 });
+    // 越过最后一条时序号夹到最后一条（滚动到底时浏览器本来也不给人多滚）。
+    expect(at(24 + rh * 3 + 1)).toEqual({ name: 'z.txt', index: 2, offset: rh + 1 });
+    expect(at(100, [])).toBeUndefined();
   });
 });
