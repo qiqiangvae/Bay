@@ -140,9 +140,9 @@ Agent 面板绑一条启动命令，一个回合里它可能回你一段带 mark
 
 **Agent 连不上。**
 
-****`bash
+```bash
 which claude        # 设置里填的应该是这个路径
 claude --version    # 版本太老时握手会失败
-****`
+```
 
 **更新查不到。** GitHub 的接口对未登录请求是每小时 60 次，超了就等一会儿。也可以直接去 `github.com/qiqiangvae/Bay/releases` 下 dmg。
