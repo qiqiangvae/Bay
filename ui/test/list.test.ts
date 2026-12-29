@@ -293,9 +293,9 @@ describe('列项', () => {
   it('创建日期与扩展名也能排：拿不到时间的排在升序最前，文件夹的扩展名是空串', () => {
     const a: Entry = { ...entry, name: 'a.txt', bornMs: 300, ext: 'txt' };
     const b: Entry = { ...entry, name: 'b.png', bornMs: 0, ext: 'png' };
-    const byTime = sortEntries([a, b].slice(), { key: 'ctime', dir: 1 });
+    const byTime = sortEntries([a, b].slice(), { key: 'ctime', dir: 1 }, false);
     expect(byTime.map((item) => item.name)).toEqual(['b.png', 'a.txt']);
-    const byExt = sortEntries([a, b].slice(), { key: 'ext', dir: 1 });
+    const byExt = sortEntries([a, b].slice(), { key: 'ext', dir: 1 }, false);
     // 扩展名按字母：png 排在 txt 前面。
     expect(byExt.map((item) => item.name)).toEqual(['b.png', 'a.txt']);
   });
@@ -311,5 +311,46 @@ describe('滚动锚点', () => {
     // 越过最后一条时序号夹到最后一条（滚动到底时浏览器本来也不给人多滚）。
     expect(at(24 + rh * 3 + 1)).toEqual({ name: 'z.txt', index: 2, offset: rh + 1 });
     expect(at(100, [])).toBeUndefined();
+  });
+});
+
+describe('文件夹置顶', () => {
+  // 名字故意交叉：文件是 a / c，文件夹是 b / d。
+  const dirB: Entry = { ...dir, name: 'b', path: '/Users/ada/Desktop/b', mtimeMs: 100 };
+  const dirD: Entry = { ...dir, name: 'd', path: '/Users/ada/Desktop/d', mtimeMs: 300 };
+  const fileC: Entry = { ...entry, name: 'c', mtimeMs: 400 };
+  const fileA: Entry = { ...entry, name: 'a', mtimeMs: 200 };
+  const all = [dirB, fileC, dirD, fileA];
+
+  const names = (sort: Page['sort'], foldersOnTop: boolean): string[] =>
+    sortEntries(all.slice(), sort, foldersOnTop).map((item) => item.name);
+
+  it('按名称：开关开着文件夹在前（降序也仍在前）；关掉跟文件一起按名称混排', () => {
+    expect(names({ key: 'name', dir: 1 }, true)).toEqual(['b', 'd', 'a', 'c']);
+    expect(names({ key: 'name', dir: -1 }, true)).toEqual(['d', 'b', 'c', 'a']);
+    expect(names({ key: 'name', dir: 1 }, false)).toEqual(['a', 'b', 'c', 'd']);
+  });
+
+  it('按修改时间：开关开着也不影响，文件夹按自己的时间跟文件混排', () => {
+    expect(names({ key: 'mtime', dir: 1 }, true)).toEqual(['b', 'a', 'd', 'c']);
+    expect(names({ key: 'mtime', dir: -1 }, true)).toEqual(['c', 'd', 'a', 'b']);
+  });
+
+  it('值相同的按名称兜底，不随读取顺序跳', () => {
+    const same: Entry[] = [
+      { ...entry, name: 'b.txt', mtimeMs: 5 },
+      { ...dir, name: 'c-dir', path: '/Users/ada/Desktop/c-dir', mtimeMs: 5 },
+      { ...entry, name: 'a.txt', mtimeMs: 5 },
+    ];
+    expect(sortEntries(same, { key: 'mtime', dir: 1 }, true).map((item) => item.name)).toEqual(['a.txt', 'b.txt', 'c-dir']);
+  });
+
+  it('开关一变排序缓存就作废：按名称排时刚打开置顶就重排', () => {
+    const v = view({ entries: all.slice() });
+    store.foldersOnTop = false;
+    expect(visibleEntries(page, v).map((item) => item.name)).toEqual(['a', 'b', 'c', 'd']);
+    store.foldersOnTop = true;
+    expect(visibleEntries(page, v).map((item) => item.name)).toEqual(['b', 'd', 'a', 'c']);
+    store.foldersOnTop = false;
   });
 });

@@ -299,7 +299,7 @@ export type PageView = {
   /** 原地重列时新内容先落这里，列完再整块换给 entries；空＝不是重列。 */
   staging?: Entry[];
   /** `visibleEntries` 的排序缓存：滚动、选中、过滤都读同一份顺序，别每次都重排（1 万条要 ~10ms）。 */
-  sorted?: { src: Entry[]; len: number; query: string; key: SortKey; dir: number; out: Entry[] };
+  sorted?: { src: Entry[]; len: number; query: string; key: SortKey; dir: number; top: boolean; out: Entry[] };
   search?: SearchState;
   /** 列表里就地展开的目录（记路径，展开到多深就记几条，子目录也是路径）。不落盘，换目录就清。 */
   expanded?: Set<string>;

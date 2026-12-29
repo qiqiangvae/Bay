@@ -75,6 +75,7 @@ import {
   saveTrashPref,
   scheduleSave,
   setAlwaysShowHidden,
+  setFoldersOnTop,
   showHiddenFiles,
   store,
   ws,
@@ -620,6 +621,7 @@ function listModule(): ModuleSpec {
       'listColumnHidden',
       'fontFamily',
       'showHidden',
+      'foldersOnTop',
       'alwaysShowHidden',
       'defaultMode',
       'defaultSort',
@@ -681,6 +683,13 @@ function listModule(): ModuleSpec {
             title: t('显示隐藏文件'),
             desc: t('<kbd>⌘⇧.</kbd> 切换'),
             control: () => switchButton('showHidden', store.showHidden, t('显示隐藏文件')),
+          },
+          {
+            kind: 'row',
+            keys: ['foldersOnTop'],
+            title: t('按名称排序时文件夹置顶'),
+            desc: t('只在按名称排序时生效；按日期、大小等排序时，文件夹与文件混排'),
+            control: () => switchButton('foldersOnTop', store.foldersOnTop, t('按名称排序时文件夹置顶')),
           },
           {
             kind: 'col',
@@ -1893,6 +1902,8 @@ export function applySetting(key: string, value: string): boolean {
 export function toggleSetting(key: string): void {
   if (key === 'showHidden') {
     showHiddenFiles(!store.showHidden);
+  } else if (key === 'foldersOnTop') {
+    setFoldersOnTop(!store.foldersOnTop);
   } else if (key === 'railStart') {
     store.railStart = !store.railStart;
     scheduleSave();
