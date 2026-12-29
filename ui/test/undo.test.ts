@@ -68,6 +68,42 @@ describe('撤销：由操作反推反向指令', () => {
     });
   });
 
+  it('删除：跨目录多选按各自原目录分组', () => {
+    const op: OpRequest = { kind: 'trash', paths: ['/a/one.txt', '/b/two.txt', '/a/three.txt'] };
+    const created = ['/Users/ada/.Trash/one.txt', '/Users/ada/.Trash/two.txt', '/Users/ada/.Trash/three.txt'];
+    expect(buildUndo(op, created)).toEqual({
+      label: '已放回原处',
+      inverse: [
+        {
+          kind: 'move',
+          sources: ['/Users/ada/.Trash/one.txt', '/Users/ada/.Trash/three.txt'],
+          destDir: '/a',
+          policy: 'ask',
+        },
+        { kind: 'move', sources: ['/Users/ada/.Trash/two.txt'], destDir: '/b', policy: 'ask' },
+      ],
+    });
+  });
+
+  it('移动：跨目录多选按各自原目录分组反向搬回', () => {
+    const op: OpRequest = { kind: 'move', sources: ['/a/one.txt', '/b/two.txt'], destDir: '/dst', policy: 'replace' };
+    expect(buildUndo(op, ['/dst/one.txt', '/dst/two.txt'])).toEqual({
+      label: '已撤销移动',
+      inverse: [
+        { kind: 'move', sources: ['/dst/one.txt'], destDir: '/a', policy: 'ask' },
+        { kind: 'move', sources: ['/dst/two.txt'], destDir: '/b', policy: 'ask' },
+      ],
+    });
+  });
+
+  it('移动：先与 sources 配对齐再筛顶层，中间夹深层路径也不按下标错位', () => {
+    const op: OpRequest = { kind: 'move', sources: ['/a/dir', '/b/file.txt'], destDir: '/dst', policy: 'ask' };
+    expect(buildUndo(op, ['/dst/dir/inner.txt', '/dst/file.txt'])).toEqual({
+      label: '已撤销移动',
+      inverse: { kind: 'move', sources: ['/dst/file.txt'], destDir: '/b', policy: 'ask' },
+    });
+  });
+
   it('落点缺失或数量对不上时不给撤销', () => {
     const op: OpRequest = { kind: 'trash', paths: ['/src/a.txt', '/src/b.txt'] };
     expect(buildUndo(op, ['/Users/ada/.Trash/a.txt', ''])).toBeNull();

@@ -6,7 +6,7 @@ import type { OpRequest } from './types';
  * 撤销栈：每次成功的文件操作压一条「反向指令」，⌘Z 就把它当成一次普通 fs_op 再跑一遍。
  * 撤销本身不入栈，也不做重做——反向的反向等于重做，等真有人要再说。
  */
-export type UndoEntry = { label: string; inverse: OpRequest };
+export type UndoEntry = { label: string; inverse: OpRequest | OpRequest[] };
 
 /** 栈深：够覆盖一轮整理，又不至于让内存里的陈旧路径堆积。 */
 export const UNDO_DEPTH = 20;
@@ -14,6 +14,19 @@ export const UNDO_DEPTH = 20;
 /** 只认目标目录下那一层新建条目：目录复制会把整棵树的路径都塞进 created，移进废纸篓只要顶层。 */
 function topLevel(created: string[], destDir: string): string[] {
   return created.filter((path) => samePath(parentOf(path), destDir));
+}
+
+/** 按来源目录把条目分组，每组一条搬回去的 move；同目录只产生一组时仍返回单条。 */
+function inverseMoves(pairs: { from: string; to: string }[]): OpRequest | OpRequest[] {
+  const groups: { dir: string; sources: string[] }[] = [];
+  for (const { from, to } of pairs) {
+    const dir = parentOf(from);
+    const group = groups.find((item) => samePath(item.dir, dir));
+    if (group) group.sources.push(to);
+    else groups.push({ dir, sources: [to] });
+  }
+  const moves = groups.map(({ dir, sources }): OpRequest => ({ kind: 'move', sources, destDir: dir, policy: 'ask' }));
+  return moves.length === 1 ? moves[0] : moves;
 }
 
 /**
@@ -27,12 +40,12 @@ export function buildUndo(op: OpRequest, created: string[]): UndoEntry | null {
       return paths.length ? { label: t('已撤销复制'), inverse: { kind: 'trash', paths } } : null;
     }
     case 'move': {
-      const sources = topLevel(created, op.destDir);
-      if (!sources.length || !op.sources.length) return null;
-      return {
-        label: t('已撤销移动'),
-        inverse: { kind: 'move', sources, destDir: parentOf(op.sources[0]), policy: 'ask' },
-      };
+      // 先按索引与 sources 配对，再筛出目标目录下那一层；反过来过滤会让夹着深层路径时的下标错位。
+      const pairs = op.sources
+        .map((from, i) => ({ from, to: created[i] }))
+        .filter((pair): pair is { from: string; to: string } => !!pair.to && samePath(parentOf(pair.to), op.destDir));
+      if (!pairs.length) return null;
+      return { label: t('已撤销移动'), inverse: inverseMoves(pairs) };
     }
     case 'rename': {
       const path = created[0];
@@ -51,7 +64,7 @@ export function buildUndo(op: OpRequest, created: string[]): UndoEntry | null {
       if (!op.paths.length) return null;
       return {
         label: t('已放回原处'),
-        inverse: { kind: 'move', sources: created, destDir: parentOf(op.paths[0]), policy: 'ask' },
+        inverse: inverseMoves(op.paths.map((from, i) => ({ from, to: created[i] }))),
       };
     }
   }

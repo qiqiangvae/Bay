@@ -2392,6 +2392,8 @@ type OpMeta = {
   clearsStaged?: string[];
   /** 撤销本身：不再入栈，完成提示也不加「完成」两个字。 */
   noUndo?: boolean;
+  /** 操作收尾（成功、失败或没发出去）时回调，撤销靠它串行等待。 */
+  onDone?: (done: OpDone | null) => void;
 };
 
 /** 撤销栈：每次成功操作压一条反向指令；不持久化（重启后旧路径多半已经没意义）。 */
@@ -2414,6 +2416,7 @@ async function startOp(op: OpRequest, meta: OpMeta): Promise<void> {
     }
   } catch (error) {
     toast(toFsError(error).message);
+    meta.onDone?.(null);
   }
 }
 
@@ -2834,23 +2837,35 @@ function trackTextSelection(): void {
   document.addEventListener('mouseup', sync);
 }
 
-/** ⌘Z / toast 上的「撤销」：把上一条反向指令当普通操作再跑一遍。失败就丢弃该条。 */
-function undoLast(): void {
+/** ⌘Z / toast 上的「撤销」：把上一条反向指令按序当普通操作再跑一遍。失败的那条丢弃，还没跑的放回栈顶。 */
+async function undoLast(): Promise<void> {
   const entry = undoStack.pop();
   if (!entry) {
     toast(t('没有可撤销的操作'));
     return;
   }
-  const op = entry.inverse;
-  const sources =
-    op.kind === 'copy' || op.kind === 'move'
-      ? op.sources
-      : op.kind === 'rename'
-        ? [op.path]
-        : op.kind === 'trash'
-          ? op.paths
-          : [];
-  void startOp(op, { label: entry.label, sources, op, noUndo: true });
+  const ops = Array.isArray(entry.inverse) ? entry.inverse : [entry.inverse];
+  for (let i = 0; i < ops.length; i += 1) {
+    const op = ops[i];
+    const sources =
+      op.kind === 'copy' || op.kind === 'move'
+        ? op.sources
+        : op.kind === 'rename'
+          ? [op.path]
+          : op.kind === 'trash'
+            ? op.paths
+            : [];
+    const done = await new Promise<OpDone | null>((resolve) =>
+      void startOp(op, { label: entry.label, sources, op, noUndo: true, onDone: resolve }),
+    );
+    if (done?.ok) continue;
+    // 失败那条可能已部分落盘、照旧丢弃；剩下没执行的按原顺序放回栈顶，再按 ⌘Z 接着撤。
+    const rest = ops.slice(i + 1);
+    if (rest.length) {
+      undoStack = [...undoStack, { label: entry.label, inverse: rest.length === 1 ? rest[0] : rest }];
+    }
+    return;
+  }
 }
 
 function transfer(moving: boolean): void {
@@ -3243,6 +3258,7 @@ function finishOp(done: OpDone, meta: OpMeta): void {
     toast(
       done.cancelled ? t('{label}已取消', { label: meta.label }) : (done.error?.message ?? t('{label}失败', { label: meta.label })),
     );
+    meta.onDone?.(done);
     return;
   }
   // 废纸篓的 created 是「废纸篓里的落点」，不是「新建了这些条目」，不能拿它做选中。
@@ -3272,6 +3288,7 @@ function finishOp(done: OpDone, meta: OpMeta): void {
   if (!meta.noUndo) undoStack = pushUndo(undoStack, buildUndo(meta.op, done.created));
   const pushed = undoStack !== before;
   toast(meta.noUndo ? meta.label : t('{label}完成', { label: meta.label }), pushed ? { label: t('撤销'), run: undoLast } : undefined);
+  meta.onDone?.(done);
 }
 
 /** 改写搜索结果里的那一条：名字、路径与扩展名跟着变，选中集（存的是路径）跟着换。 */
