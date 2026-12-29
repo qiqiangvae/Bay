@@ -1458,15 +1458,17 @@ pub struct FolderHandler {
     pub is_bay: bool,
 }
 
-/// 系统现在用哪个应用处理「文件夹」。设置页据此说「已生效 / 待重启」。
+/// 系统现在用哪个应用处理「文件夹」与「在访达中显示」。设置页据此说「已生效 / 待重启」。
 #[tauri::command]
 pub fn folder_handler(app: AppHandle) -> FolderHandler {
     let bundle = crate::platform::finder::folder_default().unwrap_or_default();
-    let is_bay = bundle == app.config().identifier;
+    let viewer = crate::platform::finder::file_viewer().unwrap_or_default();
+    let id = app.config().identifier.clone();
+    let is_bay = bundle == id && viewer == id;
     FolderHandler { bundle, is_bay }
 }
 
-/// 把「文件夹」的默认应用切成 Bay（`replace`）或访达；重启系统后生效。
+/// 把「文件夹」的默认应用与「在访达中显示」的接收应用切成 Bay（`replace`）或访达。
 #[tauri::command]
 pub fn set_folder_handler(app: AppHandle, replace: bool) -> Result<(), FsError> {
     let bundle = if replace {
@@ -1474,7 +1476,8 @@ pub fn set_folder_handler(app: AppHandle, replace: bool) -> Result<(), FsError> 
     } else {
         crate::platform::finder::FINDER.to_string()
     };
-    let result = crate::platform::finder::set_folder_default(&bundle);
+    let result = crate::platform::finder::set_folder_default(&bundle)
+        .and_then(|()| crate::platform::finder::set_file_viewer(&bundle));
     match &result {
         Ok(()) => log::info("folder_handler.set", "已写入", &[("bundle", &bundle), ("replace", if replace { "1" } else { "0" })]),
         Err(err) => log_err("folder_handler.set", err),

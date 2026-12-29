@@ -184,11 +184,11 @@ export const ipc = {
   isDir: (path: string) => invoke<boolean>('is_dir', { path }),
   /** 路径上有没有东西（文件或目录都算）：预填名字时查撞名。 */
   pathExists: (path: string) => invoke<boolean>('path_exists', { path }),
-  /** 「在访达中显示」交给谁：true=Bay（写系统默认应用，重启后生效），false=访达。 */
+  /** 「在访达中显示」交给谁：true=Bay（写文件夹默认应用与 NSFileViewer），false=访达。 */
   setFolderHandler: (replace: boolean) => invoke<void>('set_folder_handler', { replace }),
-  /** 系统现在给文件夹用的默认应用；`isBay` 说明已经生效。 */
+  /** 系统现在给文件夹与「在访达中显示」用的应用；`isBay` 说明两者都已生效。 */
   folderHandler: () => invoke<{ bundle: string; isBay: boolean }>('folder_handler'),
-  /** 外部打开请求：Finder「打开方式」/ 拖到图标 / 命令行送来的路径；取一次就清空。 */
+  /** 外部打开请求：Finder「打开方式」/ 在访达中显示 / 拖到图标 / 命令行送来的路径；取一次就清空。 */
   openPaths: () => invoke<string[]>('take_open_paths'),
   listDir: (path: string, showHidden: boolean, alwaysShow: string, requestId: string) =>
     invoke<void>('list_dir', { path, showHidden, alwaysShow, requestId }),

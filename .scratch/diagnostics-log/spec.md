@@ -85,7 +85,7 @@ tag 用 `模块.动作` 命名，方便 `grep '^.* open\.'` 这种按段取。
 | 21 | `dragout.start` | `platform::dragout::start` | 条数、copy/move、会话是否起来、失败原因 | inf / wrn |
 | 22 | `clipboard.write` / `clipboard.read` | `platform::clipboard` | 条数、changeCount、失败原因（不记路径） | inf / err |
 | 23 | `finder.reveal_watch` | `platform::finder::watch_reveals` | 收到的条数（原来写 `external-open.log`，并进 `bay.log`） | inf |
-| 24 | `folder_handler.set` | `platform::finder::set_folder_default` | 目标 bundle、`defaults write` 与 `killall lsd` 结果 | inf / err |
+| 24 | `folder_handler.set` | `commands::set_folder_handler` | 目标 bundle、`LSHandlers` 与 `NSFileViewer` 写入结果（含 `killall lsd`） | inf / err |
 
 ### 目录、搜索与监听
 
