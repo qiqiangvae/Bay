@@ -39,6 +39,7 @@ import {
   toolboxOpen,
 } from './toolbox';
 import * as log from './log';
+import { gridRect, gridStep } from './gridnav';
 import * as L from './layout';
 import type { PaneDrop } from './layout';
 import { HEAD_H, entrySelectKey, isDirEntry, listedColumns, markFreshRows, selectedEntries, visibleEntries } from './list';
@@ -1257,6 +1258,20 @@ function revealIndex(pageId: string, at: number): void {
   const view = viewOf(pageId);
   const listEl = document.querySelector<HTMLElement>(`.list[data-list="${pageId}"]`);
   if (!listEl) return;
+  if (pageOf(pageId)?.mode === 'icons' && !view.search) {
+    // 图标块没有固定行高，直接量它自己在滚动容器里的位置。
+    const tile = document.querySelector<HTMLElement>(`.list[data-list="${pageId}"] .rows`)?.children[at] as
+      | HTMLElement
+      | undefined;
+    if (tile) {
+      const top = tile.offsetTop;
+      const bottom = top + tile.offsetHeight;
+      if (top < listEl.scrollTop) listEl.scrollTop = top;
+      else if (bottom > listEl.scrollTop + listEl.clientHeight) listEl.scrollTop = bottom - listEl.clientHeight;
+    }
+    view.scroll = listEl.scrollTop;
+    return;
+  }
   const top = at * rowHeight() + HEAD_H;
   if (top < listEl.scrollTop + HEAD_H) listEl.scrollTop = Math.max(0, top - HEAD_H);
   else if (top + rowHeight() > listEl.scrollTop + listEl.clientHeight)
@@ -1290,6 +1305,65 @@ function moveSelection(delta: number, extend = false): void {
   } else {
     const base = picked.length ? (delta > 0 ? last : first) : delta > 0 ? -1 : 0;
     at = Math.max(0, Math.min(names.length - 1, base + delta));
+    view.sel = new Set([names[at]]);
+    view.anchor = names[at];
+  }
+  paintSelection(pageId);
+  revealIndex(pageId, at);
+  renderStatusBar();
+}
+
+/** 图标视图（非搜索）走网格；搜索结果是列表，仍用按下标的移动。 */
+function tilesMode(pageId: string): boolean {
+  return pageOf(pageId)?.mode === 'icons' && !viewOf(pageId).search;
+}
+
+/** 图标视图当前的列数：直接读 CSS 网格排出来的轨道数，不按 clientWidth 手算。 */
+function tileColumns(pageId: string): number {
+  const rowsEl = document.querySelector<HTMLElement>(`.list[data-list="${pageId}"] .rows.tiles`);
+  if (!rowsEl) return 1;
+  const tracks = getComputedStyle(rowsEl).gridTemplateColumns;
+  if (!tracks || tracks === 'none') return 1;
+  return Math.max(1, tracks.trim().split(/\s+/).length);
+}
+
+/**
+ * 图标视图按网格移动。↑↓ 换行列不变，←→ 按顺序挪一格；
+ * ⇧ 扩选取锚点与目标围成的矩形块（列表 / 分栏仍走顺序区间）。
+ */
+function moveGrid(dRow: number, dCol: number, extend = false): void {
+  const pageId = w().focused;
+  const page = pageOf(pageId);
+  if (!page) return;
+  const view = viewOf(pageId);
+  const items = visibleEntries(page, view);
+  if (!items.length) return;
+  const names = items.map((entry) => entrySelectKey(view, entry));
+  const cols = tileColumns(pageId);
+  const picked: number[] = [];
+  for (let i = 0; i < names.length; i += 1) if (view.sel.has(names[i])) picked.push(i);
+  const anchor = view.anchor ? names.indexOf(view.anchor) : -1;
+  let at: number;
+  if (extend && anchor >= 0 && picked.length) {
+    // 矩形块里锚点是一个角，游走端在斜对的那个角；从它继续走，扩选才成块。
+    const anchorRow = Math.floor(anchor / cols);
+    const anchorCol = anchor % cols;
+    const minRow = Math.floor(picked[0] / cols);
+    const maxRow = Math.floor(picked[picked.length - 1] / cols);
+    let minCol = cols;
+    let maxCol = 0;
+    for (const i of picked) {
+      minCol = Math.min(minCol, i % cols);
+      maxCol = Math.max(maxCol, i % cols);
+    }
+    const movingRow = anchorRow === minRow ? maxRow : minRow;
+    const movingCol = anchorCol === minCol ? maxCol : minCol;
+    const moving = Math.min(movingRow * cols + movingCol, names.length - 1);
+    at = gridStep(moving, dRow, dCol, cols, names.length);
+    view.sel = new Set(gridRect(anchor, at, cols, names.length).map((i) => names[i]));
+  } else {
+    const from = picked.length ? (dRow > 0 || dCol > 0 ? picked[picked.length - 1] : picked[0]) : 0;
+    at = gridStep(from, dRow, dCol, cols, names.length);
     view.sel = new Set([names[at]]);
     view.anchor = names[at];
   }
@@ -8653,20 +8727,31 @@ function onKeyDown(event: KeyboardEvent): void {
   }
 
   switch (event.key) {
+    // 图标视图按网格走：↑↓ 换行、←→ 挪一格。
     case 'ArrowDown':
-      moveSelection(1, event.shiftKey);
+      if (tilesMode(pageId)) moveGrid(1, 0, event.shiftKey);
+      else moveSelection(1, event.shiftKey);
       break;
     case 'ArrowUp':
-      moveSelection(-1, event.shiftKey);
+      if (tilesMode(pageId)) moveGrid(-1, 0, event.shiftKey);
+      else moveSelection(-1, event.shiftKey);
       break;
     // 分栏视图里左右是「换一栏」：← 收一栏（回上一级），→ 进选中的目录。
     // 列表视图里 → 就地展开选中的那个目录（← 留给分区收栏，不抢）。
     case 'ArrowLeft':
+      if (tilesMode(pageId)) {
+        moveGrid(0, -1, event.shiftKey);
+        break;
+      }
       if (pageOf(pageId)?.mode !== 'columns') return;
       goUp(pageId);
       break;
     case 'ArrowRight': {
       const view = viewOf(pageId);
+      if (tilesMode(pageId)) {
+        moveGrid(0, 1, event.shiftKey);
+        break;
+      }
       if (pageOf(pageId)?.mode === 'list' && !view.search) {
         if (view.sel.size !== 1) return;
         const entry = findEntry(pageId, [...view.sel][0]);
