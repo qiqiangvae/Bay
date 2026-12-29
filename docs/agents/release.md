@@ -41,7 +41,7 @@ grep -h '^version' Cargo.toml; grep -h '"version"' tauri.conf.json package.json
 **① 敏感内容门禁**（任何 `git commit` / `git push` 之前必跑，仓库是公开的）：
 
 ```bash
-bash ~/.agents/skills/coding-publish-skill/scripts/scan-sensitive.sh
+bash ~/.claude/skills/coding-publish-skill/scripts/scan-sensitive.sh
 ```
 
 退出码 0 才算过；它自己会 `git add -A` 再扫索引，所以先让它扫、再提交。硬门禁报 `.gitignore` 未覆盖时，补 `.env` / `*.pem` / `*.key` 即可放行。
@@ -271,7 +271,7 @@ node docs/prototype/build-winmock.mjs
 
 一次产出两份：`docs/prototype/bay-winmock.html`（链 `ui/src/style.css`，原型里看）+ `site/bay-winmock.html`（内联样式，站点用）。
 
-**改了版本号**：`site/index.html` 里有四处写死——导航「下载 vX.Y.Z」、首屏眉标 `vX.Y.Z`、安装节的 dmg 文件名、dmg 体积。「04 底座」那段还有四个数字跟着包体与代码变：整包体积、可执行文件体积、直接依赖个数、单元测试条数，一起核一遍。
+**改了版本号**：`site/index.html` 与 `site/en.html` 各有两处写死——导航那枚「下载 vX.Y.Z」按钮、首屏眉标 `vX.Y.Z`；首屏演示 mock 里的版本串（`vX.Y.Z` 与「演示中 · vX.Y.Z」）也要跟。
 
 提交后等部署并核对：
 

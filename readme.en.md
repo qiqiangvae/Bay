@@ -20,7 +20,6 @@ Website & downloads: <https://bay.qiqiang.online>
 - **Shell configuration**: the same toolbox manages zsh / bash / fish startup files — edit the whole file like a text editor, or edit aliases, variables, PATH entries and functions directly in the live view with drag-to-reorder; there are also edit / preview / live modes. On save it takes a snapshot, checks syntax, writes atomically, then starts a temporary shell as a health probe and rolls back on failure. History keeps the last 50 versions per file plus a baseline, restorable as a whole.
 - **The agent can't touch your files**: connect any external ACP client (four built-in presets), select-to-translate, and wide panes show paragraph-by-paragraph side by side. Translations, circling files and opening panes all go through Bay's own MCP tools.
 - **Search that prunes**: uses the `ignore` engine from fd and ripgrep, skipping 7 dependency folders by default; the rules are editable, and `.bayignore` adds another layer.
-- **11.5 MB**: no Chromium in the bundle; opening apps and fetching icons go straight to AppKit, and archive extraction is delegated to ditto / bsdtar rather than assembling shell commands.
 - **Appearance**: Native / Liquid Glass / Islands skins × light and dark, accent color pickable; app icons in three gradient grades, three file icon themes, real system icons for `.app`.
 - **UI language**: Simplified Chinese / English (including the system menu bar, error messages and help), following the macOS language by default, lockable in Settings.
 
@@ -45,8 +44,8 @@ Requires macOS, the Rust toolchain, Node and pnpm.
 ```bash
 pnpm install
 pnpm tauri dev     # develop
-cargo test         # 175 backend tests
-pnpm test          # 825 frontend tests (58 files)
+cargo test         # backend unit tests
+pnpm test          # frontend unit tests
 ```
 
 Trash is governed by macOS Full Disk Access: without it, the Trash page offers an authorization card. Whether a Trash item "remembers its original location" depends on the trash record the system writes to `~/.Trash/.DS_Store` — items without one are marked "original location unknown" and cannot be restored (auto-clean and delete-immediately are unaffected). When the dev build is launched from a terminal / IDE, authorize that app.
