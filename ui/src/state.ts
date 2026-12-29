@@ -182,6 +182,8 @@ export type Store = {
   workspaces: Workspace[];
   wsIndex: number;
   showHidden: boolean;
+  /** 按名称排序时文件夹置顶（默认关）：开了只有按名称排时文件夹在前，其余键文件夹跟文件混排。 */
+  foldersOnTop: boolean;
   /** 「始终显示的隐藏项」名单：一行一条按条目名匹配，`*` / `?` 通配；空串＝没有例外。 */
   alwaysShowHidden: string;
   /** 搜索时是否应用过滤规则；结果底部的「显示这些目录」只管这一次。 */
@@ -344,6 +346,7 @@ export const VISITED_LIMIT = 500;
 /** 设置页能改、也能「恢复本页」的偏好；工作区与运行期字段不在里面。 */
 export const PREF_DEFAULTS = {
   showHidden: false,
+  foldersOnTop: false,
   alwaysShowHidden: '',
   skipSearchNoise: true,
   searchIgnore: DEFAULT_SEARCH_IGNORE,
@@ -796,6 +799,7 @@ export function serializeState() {
   return {
     version: 1,
     showHidden: store.showHidden,
+    foldersOnTop: store.foldersOnTop,
     alwaysShowHidden: store.alwaysShowHidden,
     skipSearchNoise: store.skipSearchNoise,
     searchIgnore: store.searchIgnore,
@@ -1164,6 +1168,8 @@ export function restorePrefs(raw: unknown): boolean {
   const pick = <T extends string>(all: T[], raw: unknown, fallback: T): T =>
     all.includes(raw as T) ? (raw as T) : fallback;
   store.showHidden = data.showHidden === true;
+  // 默认关：字段缺失按关处理。
+  store.foldersOnTop = data.foldersOnTop === true;
   store.alwaysShowHidden =
     typeof data.alwaysShowHidden === 'string' ? data.alwaysShowHidden.replace(/\r\n?/g, '\n') : '';
   // 默认开：字段缺失按开处理。
@@ -1761,6 +1767,16 @@ export function showHiddenFiles(value: boolean): void {
   if (store.showHidden === value) return;
   store.showHidden = value;
   reloadListings();
+  scheduleSave();
+}
+
+/** 文件夹置顶只改顺序、不用重列：清掉各视图的排序缓存，让还显示着的面板重画一遍。 */
+export function setFoldersOnTop(value: boolean): void {
+  if (store.foldersOnTop === value) return;
+  store.foldersOnTop = value;
+  for (const view of store.views.values()) view.sorted = undefined;
+  invalidateColumns();
+  for (const pageId of displayedIds(ws())) hooks.listingChanged(pageId);
   scheduleSave();
 }
 

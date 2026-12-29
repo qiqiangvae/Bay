@@ -38,7 +38,7 @@ export const HEAD_H = 24;
 const collator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' });
 
 /**
- * 排序 + 站内过滤；目录永远排在最前面。搜索态直接给命中结果，不再排序过滤。
+ * 排序 + 站内过滤：文件夹是否置顶见 `sortEntries`；搜索态直接给命中结果，不再排序过滤。
  * 列表里就地展开的目录把子项接在它下面（`nestEntries`），搜索态不展开。
  *
  * 结果缓存在 `view.sorted` 上：滚动每帧、每次按键、每次选中都要这份顺序，
@@ -52,6 +52,7 @@ export function visibleEntries(page: Page, view: PageView): Entry[] {
   if (view.nestTyping) return view.nested?.out ?? view.filtered;
   const query = view.query.trim().toLowerCase();
   const { key, dir } = page.sort;
+  const top = store.foldersOnTop;
   const cached = view.sorted;
   if (
     cached &&
@@ -59,15 +60,16 @@ export function visibleEntries(page: Page, view: PageView): Entry[] {
     cached.len === view.entries.length &&
     cached.query === query &&
     cached.key === key &&
-    cached.dir === dir
+    cached.dir === dir &&
+    cached.top === top
   ) {
-    return nestEntries(page, view, cached, query);
+    return nestEntries(page, view, cached, query, top);
   }
   const list = query ? view.entries.filter((e) => e.name.toLowerCase().includes(query)) : view.entries.slice();
-  sortEntries(list, page.sort);
-  const next = { src: view.entries, len: view.entries.length, query, key, dir, out: list };
+  sortEntries(list, page.sort, top);
+  const next = { src: view.entries, len: view.entries.length, query, key, dir, top, out: list };
   view.sorted = next;
-  return nestEntries(page, view, next, query);
+  return nestEntries(page, view, next, query, top);
 }
 
 /**
@@ -75,7 +77,7 @@ export function visibleEntries(page: Page, view: PageView): Entry[] {
  * 结果缓存一份——`sorted` 还新、过滤词没变、展开集没变、几条「因为过滤才展开」的还都在，就直接给上次那份。
  * 过滤词命中子项时父目录也跟着展开，所以真正要展开的是 `expanded` 加上沿命中路径的几级，后者记在 `hits` 里。
  */
-function nestEntries(page: Page, view: PageView, cache: NonNullable<PageView['sorted']>, query: string): Entry[] {
+function nestEntries(page: Page, view: PageView, cache: NonNullable<PageView['sorted']>, query: string, top: boolean): Entry[] {
   const expanded = view.expanded;
   if (!expanded?.size) return cache.out;
   const nest = view.nested;
@@ -89,7 +91,7 @@ function nestEntries(page: Page, view: PageView, cache: NonNullable<PageView['so
   if (!fresh && sameSet(nest.fixed, expanded) && intact(nest.recs, hits) && stillMissing(nest.pending)) return nest.out;
   // 后面只是收起，命中表不会多：把收掉的那支从表里剪掉（只因为过滤才展开的几级跟着消失）。
   if (!fresh && sameSet(nest.fixed, expanded)) hits = hits.filter((path) => expanded.has(path) || intactPath(nest.recs, path));
-  nestLevel(cache.out, '', 0, page.sort, expanded, new Set(hits), build);
+  nestLevel(cache.out, '', 0, page.sort, top, expanded, new Set(hits), build);
   view.nested = { cache, out: build.out, recs: build.recs, hits, query, fixed: new Set(expanded), of: expanded, pending: build.pending };
   return build.out;
 }
@@ -149,6 +151,7 @@ function nestLevel(
   parent: string,
   depth: number,
   sort: Page['sort'],
+  top: boolean,
   expanded: Set<string>,
   hits: Set<string>,
   build: NestBuild,
@@ -160,7 +163,7 @@ function nestLevel(
     if (!expanded.has(entry.path) && !hit) continue;
     const kids = listOf(entry.path, build.pending);
     if (!kids) continue;
-    nestLevel(sortEntries(kids.entries.slice(), sort), entry.path, depth + 1, sort, expanded, hits, build);
+    nestLevel(sortEntries(kids.entries.slice(), sort, top), entry.path, depth + 1, sort, top, expanded, hits, build);
   }
 }
 
@@ -179,13 +182,17 @@ function sameSet<T>(a: Set<T>, b: Set<T>): boolean {
   return true;
 }
 
-/** 排序（就地）：目录永远在最前，再按 page.sort 的键与方向。分栏视图的祖先栏也吃这一份口径。 */
-export function sortEntries(list: Entry[], sort: { key: SortKey; dir: 1 | -1 }): Entry[] {
+/**
+ * 排序（就地）：按 `sort` 的键与方向；文件夹置顶只作用于按名称排序（`foldersOnTop` 开时，降序也仍在前）。
+ * 其余键排时文件夹按自己的值跟文件混排；值相同的用名称兜底，免得同时间的条目随读取顺序乱跳。
+ * 分栏视图的祖先栏也吃这一份口径。
+ */
+export function sortEntries(list: Entry[], sort: { key: SortKey; dir: 1 | -1 }, foldersOnTop: boolean): Entry[] {
   const { key, dir } = sort;
   list.sort((a, b) => {
     const ad = a.kind === 'dir';
     const bd = b.kind === 'dir';
-    if (ad !== bd) return ad ? -1 : 1;
+    if (foldersOnTop && key === 'name' && ad !== bd) return ad ? -1 : 1;
     let result = 0;
     if (key === 'name') result = collator.compare(a.name, b.name);
     else if (key === 'mtime') result = a.mtimeMs - b.mtimeMs;
@@ -193,6 +200,7 @@ export function sortEntries(list: Entry[], sort: { key: SortKey; dir: 1 | -1 }):
     else if (key === 'ctime') result = a.bornMs - b.bornMs;
     else if (key === 'ext') result = collator.compare(a.ext ?? '', b.ext ?? '');
     else result = collator.compare(kindLabel(a), kindLabel(b));
+    if (result === 0) result = collator.compare(a.name, b.name);
     return result * dir;
   });
   return list;

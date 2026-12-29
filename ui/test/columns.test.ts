@@ -123,7 +123,7 @@ describe('分栏渲染', () => {
     expect(html).toMatch(/class="row link" data-name="Bay"/);
     expect(html).not.toMatch(/class="row sel" data-name="Bay"/);
     // 当前栏里 README.md 是选中
-    expect(html).toMatch(/class="row sel" data-name="README.md"/);
+    expect(html).toMatch(/class="row[^"]* sel" data-name="README\.md"/);
   });
 
   it('还没拉到的祖先栏给一句读取中，不画空态', () => {
@@ -151,8 +151,8 @@ describe('分栏渲染', () => {
     expect(html).toMatch(/class="row link" data-name="Bay"/);
     expect(html).toMatch(/class="row zebra" data-name="Lowcode"/);
     expect(html).not.toMatch(/class="row zebra[^"]*" data-name="Bay"/);
-    // 当前栏排序后是 docs / ui / README.md：第二行带 zebra
-    expect(html).toMatch(/class="row zebra" data-name="ui"/);
+    // 当前栏默认不置顶、按名字混排，是 docs / README.md / ui：第二行带 zebra
+    expect(html).toMatch(/class="row zebra" data-name="README\.md"/);
     expect(html).not.toMatch(/class="row zebra[^"]*" data-name="docs"/);
   });
 

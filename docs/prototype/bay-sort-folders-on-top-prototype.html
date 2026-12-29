@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Bay · 按名称排序时文件夹置顶原型（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+body{
+  margin:0;padding:16px 16px 40px;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:radial-gradient(1100px 620px at 12% 4%,#31394a 0%,transparent 60%),radial-gradient(820px 560px at 92% 96%,#37313c 0%,transparent 64%),linear-gradient(158deg,#12141a,#1d2027 58%,#16181d);
+  display:flex;flex-direction:column;align-items:center;gap:12px;
+}
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --sidebar:rgba(238,238,240,.74); --list:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --chip:rgba(0,0,0,.055); --switch-off:rgba(0,0,0,.14);
+  --accent:#1f8f81; --accent-soft:rgba(31,143,129,.13);
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --sidebar:rgba(38,38,40,.74); --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --chip:rgba(255,255,255,.09); --switch-off:rgba(255,255,255,.18);
+  --accent:#3fb6a8; --accent-soft:rgba(63,182,168,.2);
+}
+.g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block;flex:none}
+
+/* 原型控制条 */
+.proto{width:min(96vw,1100px);flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:#cbd1da;font-size:11.5px}
+.badge{padding:2px 7px;border-radius:4px;background:#f5c542;color:#231d00;font-weight:700;font-size:10px;letter-spacing:.6px}
+.proto .note{flex:1 1 260px;min-width:0;opacity:.62}
+.pgroup{display:flex;gap:1px;background:rgba(255,255,255,.12);border-radius:6px;padding:1px;flex:none}
+.pgroup button{height:22px;padding:0 9px;border:0;border-radius:5px;background:transparent;color:#d6dae1;font:inherit;font-size:11.5px;cursor:pointer}
+.pgroup button.on{background:rgba(255,255,255,.92);color:#1d1d1f}
+
+/* 窗口 */
+.win{width:min(96vw,1100px);height:min(78vh,640px);min-height:480px;display:flex;border-radius:11px;overflow:hidden;background:var(--bg);box-shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4)}
+.sidebar{width:176px;flex:none;display:flex;flex-direction:column;background:var(--sidebar);border-right:.5px solid var(--line)}
+.lights{height:44px;display:flex;align-items:center;gap:8px;padding-left:18px}
+.l{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
+.l.red{background:#ff5f57}.l.yellow{background:#febc2e}.l.green{background:#28c840}
+.sb-item{display:flex;align-items:center;gap:7px;height:27px;margin:0 8px;padding:0 8px;border-radius:6px;font-size:12.5px;color:var(--text)}
+.sb-item .g{width:15px;height:15px;color:var(--dim)}
+.sb-item.focused{background:var(--accent-soft);box-shadow:inset 2.5px 0 0 var(--accent);font-weight:500}
+.sb-item.focused .g{color:var(--accent)}
+.sb-sec{padding:12px 16px 4px;font-size:11px;font-weight:600;color:var(--dim)}
+
+.main{flex:1;min-width:0;display:flex}
+.pane{min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--bg)}
+.pane + .pane{border-left:.5px solid var(--line)}
+.settings-pane{width:400px;flex:none}
+.dir-pane{flex:1;background:var(--list)}
+.pane-head{height:34px;flex:none;display:flex;align-items:center;gap:7px;padding:0 12px;border-bottom:.5px solid var(--line);background:var(--bg-head)}
+.pane-head .ttl{font-size:12.5px;font-weight:600}
+.pane-head .sp{flex:1}
+.pane-head .hint{font-size:11px;color:var(--dim);white-space:nowrap}
+.setbody{flex:1;min-height:0;overflow:auto;padding:16px 16px 28px}
+.groupcap{margin:0 2px 6px;font-size:11px;font-weight:600;color:var(--dim)}
+.setrows{border:.5px solid var(--line);border-radius:10px;overflow:hidden;background:var(--list)}
+.setrows > * + *{border-top:.5px solid var(--line)}
+.setrow{display:flex;align-items:center;gap:16px;width:100%;min-height:42px;padding:9px 14px;font-size:12.5px}
+.setrow.new{background:var(--accent-soft)}
+.lbl{flex:1;min-width:0}
+.lbl .t{font-size:12.5px;font-weight:500;display:flex;align-items:center;gap:6px}
+.lbl .t .nw{font-size:9.5px;font-weight:700;letter-spacing:.4px;color:var(--accent);border:.5px solid var(--accent);border-radius:3px;padding:0 4px;line-height:13px}
+.lbl .d{margin-top:2px;font-size:11.5px;line-height:1.55;color:var(--dim)}
+.switch{width:38px;height:22px;flex:none;position:relative;padding:0;border:0;border-radius:11px;background:var(--switch-off);transition:background .15s;cursor:pointer}
+.switch::after{content:'';position:absolute;top:2px;left:2px;width:18px;height:18px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(0,0,0,.28);transition:transform .15s}
+.switch.on{background:var(--accent)}
+.switch.on::after{transform:translateX(16px)}
+.seg{display:flex;gap:1px;background:var(--chip);border-radius:6px;padding:1px}
+.seg button{height:22px;padding:0 9px;border:0;border-radius:5px;background:transparent;color:var(--dim);font:inherit;font-size:11.5px;cursor:pointer}
+.seg button.on{background:var(--list);color:var(--text);font-weight:500;box-shadow:0 0 0 .5px var(--line)}
+
+/* 列表 */
+.head{display:grid;grid-template-columns:minmax(150px,1fr) 104px 72px;height:24px;align-items:center;padding:0 10px;border-bottom:.5px solid var(--line);background:var(--bg-head);color:var(--dim);font-size:11px}
+.head .h{display:flex;align-items:center;gap:8px}
+.head button{all:unset;display:flex;align-items:center;gap:8px;cursor:pointer}
+.head button:hover{color:var(--text)}
+.head .arrow{font-size:9px;opacity:.8}
+.rows{flex:1;min-height:0;overflow:auto}
+.row{display:grid;grid-template-columns:minmax(150px,1fr) 104px 72px;height:28px;align-items:center;padding:0 10px;font-size:12.5px}
+.row + .row{border-top:.5px solid transparent}
+.row:hover{background:var(--hover)}
+.row.sel{background:var(--accent-soft)}
+.c-name{display:flex;align-items:center;gap:7px;min-width:0}
+.c-name .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c-name .g{width:16px;height:16px}
+.c-name .fi{width:16px;height:16px;border-radius:3.5px;flex:none;display:flex;align-items:center;justify-content:center;font-size:9px;font-weight:700;color:#fff}
+.c-mtime,.c-size{color:var(--dim);font-variant-numeric:tabular-nums}
+.c-size{text-align:right}
+.caption{flex:none;padding:8px 12px;border-top:.5px solid var(--line);font-size:11.5px;color:var(--dim);background:var(--bg)}
+.caption b{color:var(--text);font-weight:600}
+</style>
+</head>
+<body>
+
+<div class="proto">
+  <span class="badge">PROTOTYPE</span>
+  <span class="note">排序：<b>文件夹置顶只作用于「按名称」</b>；按日期 / 大小 / 种类 / 扩展名排时，文件夹按自己的值跟文件混排在排序键里。开关在 设置 › 文件列表，默认关。</span>
+  <div class="pgroup" id="keyGroup">
+    <button data-key="name" class="on">名称</button>
+    <button data-key="mtime">修改日期</button>
+    <button data-key="size">大小</button>
+  </div>
+  <div class="pgroup" id="dirGroup">
+    <button data-dir="1" class="on">升序</button>
+    <button data-dir="-1">降序</button>
+  </div>
+  <div class="pgroup">
+    <button id="themeBtn">切换明暗</button>
+  </div>
+</div>
+
+<div class="win">
+  <aside class="sidebar">
+    <div class="lights"><i class="l red"></i><i class="l yellow"></i><i class="l green"></i></div>
+    <div class="sb-sec">工作区</div>
+    <div class="sb-item"><svg class="g" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>项目</div>
+    <div class="sb-item focused"><svg class="g" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h0a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h0a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v0a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>设置</div>
+  </aside>
+
+  <div class="main">
+    <section class="pane settings-pane">
+      <div class="pane-head"><span class="ttl">设置</span><span class="sp"></span><span class="hint">文件列表</span></div>
+      <div class="setbody">
+        <div class="groupcap">列表</div>
+        <div class="setrows">
+          <div class="setrow">
+            <div class="lbl"><div class="t">行间距</div></div>
+            <div class="seg"><button>紧凑</button><button class="on">正常</button><button>宽松</button></div>
+          </div>
+          <div class="setrow">
+            <div class="lbl"><div class="t">显示隐藏文件</div></div>
+            <button class="switch" aria-label="显示隐藏文件"></button>
+          </div>
+          <div class="setrow new">
+            <div class="lbl">
+              <div class="t">按名称排序时文件夹置顶 <span class="nw">新增</span></div>
+              <div class="d">只在按名称排序时生效；按日期、大小、种类、扩展名排序时，文件夹与文件按各自的值混排</div>
+            </div>
+            <button class="switch" id="topSwitch" aria-label="按名称排序时文件夹置顶"></button>
+          </div>
+        </div>
+        <div class="groupcap" style="margin-top:16px">新开的目录页</div>
+        <div class="setrows">
+          <div class="setrow">
+            <div class="lbl"><div class="t">默认视图</div></div>
+            <div class="seg"><button class="on">列表</button><button>图标</button><button>分栏</button></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="pane dir-pane">
+      <div class="pane-head"><span class="ttl">下载</span><span class="sp"></span><span class="hint">8 项</span></div>
+      <div class="head">
+        <div class="h"><button data-sort="name">名称 <span class="arrow" data-arrow="name"></span></button></div>
+        <div class="h"><button data-sort="mtime">修改日期 <span class="arrow" data-arrow="mtime"></span></button></div>
+        <div class="h"><button data-sort="size">大小 <span class="arrow" data-arrow="size"></span></button></div>
+      </div>
+      <div class="rows" id="rows"></div>
+      <div class="caption" id="caption"></div>
+    </section>
+  </div>
+</div>
+
+<script>
+const items = [
+  { name: '下载', kind: 'dir', ms: Date.parse('2026-12-29T09:05:00') },
+  { name: '项目', kind: 'dir', ms: Date.parse('2026-12-28T18:20:00') },
+  { name: '音乐', kind: 'dir', ms: Date.parse('2026-12-20T11:02:00') },
+  { name: '会议记录.md', kind: 'file', size: 4821, ms: Date.parse('2026-12-29T09:12:00') },
+  { name: '截图.png', kind: 'file', size: 2516582, ms: Date.parse('2026-12-28T22:40:00') },
+  { name: 'budget.xlsx', kind: 'file', size: 38912, ms: Date.parse('2026-12-27T14:05:00') },
+  { name: 'notes.txt', kind: 'file', size: 812, ms: Date.parse('2026-12-22T08:30:00') },
+  { name: '旧备份.zip', kind: 'file', size: 1073741824, ms: Date.parse('2026-12-18T17:40:00') },
+];
+
+let state = { key: 'name', dir: 1, foldersOnTop: false, theme: 'light' };
+
+const collator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' });
+
+function sortItems(list, key, dir, foldersOnTop) {
+  return list.slice().sort((a, b) => {
+    const ad = a.kind === 'dir';
+    const bd = b.kind === 'dir';
+    // 只有按名称排序且开关开着时，文件夹才置顶（降序也不翻下去）
+    if (foldersOnTop && key === 'name' && ad !== bd) return ad ? -1 : 1;
+    let result = 0;
+    if (key === 'name') result = collator.compare(a.name, b.name);
+    else if (key === 'mtime') result = a.ms - b.ms;
+    else if (key === 'size') result = (ad ? -1 : a.size) - (bd ? -1 : b.size);
+    if (result === 0) result = collator.compare(a.name, b.name);
+    return result * dir;
+  });
+}
+
+function fmtSize(item) {
+  if (item.kind === 'dir') return '—';
+  const units = ['字节', 'KB', 'MB', 'GB', 'TB'];
+  let v = item.size, i = 0;
+  while (v >= 1024 && i < units.length - 1) { v /= 1024; i++; }
+  return i === 0 ? `${v} 字节` : `${v < 10 ? v.toFixed(1) : Math.round(v)} ${units[i]}`;
+}
+
+function fmtDate(ms) {
+  const d = new Date(ms);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+
+const FOLDER_ICON = '<svg class="g" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>';
+const FILE_ICON = '<svg class="g" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></svg>';
+
+function render() {
+  const sorted = sortItems(items, state.key, state.dir, state.foldersOnTop);
+  document.getElementById('rows').innerHTML = sorted.map((item) => `
+    <div class="row">
+      <div class="c-name">${item.kind === 'dir' ? FOLDER_ICON : FILE_ICON}<span class="nm">${item.name}</span></div>
+      <div class="c-mtime">${fmtDate(item.ms)}</div>
+      <div class="c-size">${fmtSize(item)}</div>
+    </div>`).join('');
+  document.querySelectorAll('[data-arrow]').forEach((el) => {
+    el.textContent = el.dataset.arrow === state.key ? (state.dir === 1 ? '▲' : '▼') : '';
+  });
+  document.querySelectorAll('#keyGroup button').forEach((b) => b.classList.toggle('on', b.dataset.key === state.key));
+  document.querySelectorAll('#dirGroup button').forEach((b) => b.classList.toggle('on', Number(b.dataset.dir) === state.dir));
+  document.getElementById('topSwitch').classList.toggle('on', state.foldersOnTop);
+
+  const keyName = { name: '名称', mtime: '修改日期', size: '大小' }[state.key];
+  const topText = state.key === 'name'
+    ? (state.foldersOnTop ? '文件夹置顶开：文件夹在前，再按名称；降序也仍在前' : '文件夹置顶关：文件夹与文件一起按名称排')
+    : '当前不是按名称排序：置顶开关不起作用，文件夹按自己的值混排';
+  document.getElementById('caption').innerHTML =
+    `<b>${keyName} · ${state.dir === 1 ? '升序' : '降序'}</b>　${topText}`;
+}
+
+document.querySelectorAll('#keyGroup button').forEach((b) => b.addEventListener('click', () => { state.key = b.dataset.key; render(); }));
+document.querySelectorAll('#dirGroup button').forEach((b) => b.addEventListener('click', () => { state.dir = Number(b.dataset.dir); render(); }));
+document.getElementById('topSwitch').addEventListener('click', () => { state.foldersOnTop = !state.foldersOnTop; render(); });
+document.querySelectorAll('.head button[data-sort]').forEach((b) => b.addEventListener('click', () => {
+  const key = b.dataset.sort;
+  if (state.key === key) state.dir = state.dir === 1 ? -1 : 1;
+  else { state.key = key; state.dir = 1; }
+  render();
+}));
+document.getElementById('themeBtn').addEventListener('click', () => {
+  state.theme = state.theme === 'light' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = state.theme;
+});
+
+render();
+</script>
+</body>
+</html>

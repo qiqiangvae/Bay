@@ -61,6 +61,9 @@ const en: Record<string, string | [string, string]> = {
   '系统默认': 'System Default',
   '选择字体': 'Choose Font',
   '始终显示的隐藏项': 'Always Show Hidden Items',
+  '按名称排序时文件夹置顶': 'Keep Folders on Top When Sorting by Name',
+  '只在按名称排序时生效；按日期、大小等排序时，文件夹与文件混排':
+    'Applies only when sorting by name; sorting by date, size, etc. mixes folders with files',
   '· 匹配条目名 · 列表与搜索同时生效': '· Matches item names · Applies to lists and search',
   '清空': 'Clear',
   '空名单：没有例外': 'Empty list: no exceptions',
