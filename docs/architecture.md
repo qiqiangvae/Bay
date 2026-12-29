@@ -870,11 +870,11 @@ Tauri 2 的权限由 `capabilities/default.json` 给出：`core:default`（事�
 - **配置项**：Agent 在 `session/new` 里报上来的东西就是全部真值（`kind` 只有 `select` / `boolean`，`category` 决定摆哪儿）；Agent 没报就不显示这些控件，前端不猜默认模型。
 - **关页面**：`prunePages()` 在每次结构性改动（关标签、关面板区、单栏、删工作区）之后跑一次，按 `alivePageIds()` 把不在场的目录缓存、会话、卡片与结果文档一起丢掉。**最后一个 Agent 面板没了就同时断开 agent 进程**：与设置页关掉开关是同一套动作（`agent_stop` + 清空排队的轮次与运行态）。连接与 ACP 会话跟着进程走、不跟页面走，留一个已经没有地方显示对话的常驻进程只是白占内存。固定标签关掉后页面仍在 `ws.pages` 里，所以固定着的 Agent 面板不受这条影响——对话与进程都留着。
 
-### 9.14 从 Finder / 命令行打开
+### 9.14 从 Finder / 命令行打开与替换访达
 
-- **入口与声明**：`tauri.conf.json` 的 `bundle.fileAssociations` 生成 `CFBundleDocumentTypes`，两条：`public.folder` / `public.directory`（`role: Viewer`）与 `net.daringfireball.markdown` 加 `md` / `markdown` / `mdown` / `mkd` / `mdx` 扩展名（`role: Editor`），都是 `rank: Alternate`。Alternate 让 Bay 只出现在 Finder 右键「打开方式」与「其他…」列表里，不改任何一类文件的默认打开者——要让双击 `.md` 默认归 Bay，由用户在 Finder「显示简介 → 打开方式 → Bay → 更改全部」或系统设置里自己定，Bay 不写系统偏好。
-- **收路径**：`RunEvent::Opened`（Finder「打开方式」、拖到 Dock 图标、`open -a Bay <路径>`）只取 `file://`；argv（`Bay <路径>`）只留确实存在、不以 `-` 开头的参数。两条路都排进 `open_request` 的进程内队列（不用 `AppState`：冷启动时 `openURLs` 可能比 `setup` 先到，那一刻 `AppState` 还没建好）并 drop 掉重复项，然后把窗口 `unminimize` / `show` / `set_focus`（窗口还没建好就跳过），再发 `app:open-paths`。冷启动时前端还没起，事件发不到，队列兜住这一批。
-- **落地**：前端在 boot 收尾取一次、之后每收到 `app:open-paths` 再取一次。目录复用目录行右键「在新面板区中打开」的 `openPathInNewGroup`（临时标签、插在当前面板区之后并切过去）；文件按「能不能编辑」分两路——判据与行菜单「用 Bay 编辑」同一处（`canEditText`），能编辑的（Markdown 与其余文本）走 `openEditorAt` 直接进编辑页，Markdown 落在设置里「打开 Markdown 时的模式」，其余文件落到它所在的目录。一次送来多个可编辑文件时复用同一块编辑页，留下最后一个。
+- **入口与声明**：`tauri.conf.json` 的 `bundle.fileAssociations` 生成 `CFBundleDocumentTypes`，两条：`public.folder` / `public.directory`（`role: Viewer`）与 `net.daringfireball.markdown` 加 `md` / `markdown` / `mdown` / `mkd` / `mdx` 扩展名（`role: Editor`），都是 `rank: Alternate`。Alternate 让 Bay 只出现在 Finder 右键「打开方式」与「其他…」列表里，不改任何一类文件的默认打开者。设置页「应用与操作 › 访达 › 在访达中显示时打开」可以把「在访达中显示」与文件夹默认应用切给 Bay：写 LaunchServices 的 `public.folder` 默认应用（`set_folder_default`）与 AppKit 的全局偏好 `NSFileViewer`（`set_file_viewer`）；切回访达时把 `public.folder` 写回 `com.apple.finder` 并删掉 `NSFileViewer`。系统读回两者都指向本应用才算「已生效」，任一未生效显示「待重启」。
+- **收路径**：`RunEvent::Opened`（Finder「打开方式」、其它应用经 `NSFileViewer` 送来的「在访达中显示」、拖到 Dock 图标、`open -a Bay <路径>`）只取 `file://`；argv（`Bay <路径>`）只留确实存在、不以 `-` 开头的参数。两条路都排进 `open_request` 的进程内队列（不用 `AppState`：冷启动时 `openURLs` 可能比 `setup` 先到，那一刻 `AppState` 还没建好）并 drop 掉重复项，然后把窗口 `unminimize` / `show` / `set_focus`（窗口还没建好就跳过），再发 `app:open-paths`。冷启动时前端还没起，事件发不到，队列兜住这一批。AppKit 的 reveal 接口（`activateFileViewerSelectingURLs` / `selectFile:inFileViewerRootedAtPath` / `open -R`）读 `NSFileViewer`，送来的仍是普通 `aevt/odoc` 打开文档事件，没有单独的 reveal 标记；直接发 `fndr/rvse`、`fndr/slct` 的调用方由 `finder.reveal_watch` 接住，进同一个队列。
+- **落地**：前端在 boot 收尾取一次、之后每收到 `app:open-paths` 再取一次。目录复用目录行右键「在新面板区中打开」的 `openPathInNewGroup`（临时标签、插在当前面板区之后并切过去）；文件按「能不能编辑」分两路——判据与行菜单「用 Bay 编辑」同一处（`canEditText`），能编辑的（Markdown 与其余文本）走 `openEditorAt` 直接进编辑页，Markdown 落在设置里「打开 Markdown 时的模式」，其余文件打开它所在的目录并选中（`pendingPick`，等列表到货），同一目录的多条只开一块面板区并多选、滚到第一条。一次送来多个可编辑文件时复用同一块编辑页，留下最后一个。
 
 ### 9.15 压缩与解压
 
