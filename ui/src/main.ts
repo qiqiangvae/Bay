@@ -422,6 +422,7 @@ import {
   pinPath as pinPathAction,
   pinPathTo,
   replacePage,
+  reopenClosedTab as reopenClosedTabAction,
   setFocus,
   shellPageName,
   setGroupRatio,
@@ -1611,6 +1612,14 @@ function openTab(pageId: string): void {
   }
   renderAll();
 
+}
+
+/** ⌘⇧T：按关闭的逆序恢复最近关掉的标签；空栈静默不动。 */
+function reopenClosedTab(): void {
+  const page = reopenClosedTabAction(w());
+  if (!page) return;
+  renderAll();
+  toast(t('已恢复「{name}」', { name: pageLocation(page) }));
 }
 
 /** ⋯（现在是齿轮）/⌘,：设置页已打开就切过去聚焦，否则新建一个只装它的面板区。 */
@@ -8579,7 +8588,12 @@ function onKeyDown(event: KeyboardEvent): void {
   const meta = event.metaKey || event.ctrlKey;
   if (meta) {
     const key = event.key.toLowerCase();
-    if (event.code === 'Comma') openSettings();
+    // ⌘⇧T 放最前：下面的 ⌘T 新建面板区只看字母，先接住它。
+    if (event.shiftKey && key === 't') {
+      event.preventDefault();
+      reopenClosedTab();
+    }
+    else if (event.code === 'Comma') openSettings();
     else if (event.altKey && !event.shiftKey && key === 'n') void openScratchPage();
     else if (event.shiftKey && key === 'a') openSessionsPage();
     else if (event.shiftKey && key === 'd') splitFocused('col');
