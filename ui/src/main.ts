@@ -872,7 +872,7 @@ function onListingChanged(pageId: string): void {
   const want = pendingPick.get(pageId);
   if (want && view.loaded && !view.search) {
     pendingPick.delete(pageId);
-    pickEntry(pageId, want);
+    pickEntries(pageId, want);
   }
   if (view.search) {
     // 搜索也是流式的：批次只重画可见行，收尾那一次才整块重画。
@@ -1078,7 +1078,7 @@ async function openDirInFocus(path: string, force = false): Promise<void> {
 }
 
 /** 已经切走的那块面板，列表到货后补一次选中：文件落到别处、或浮层里只定位时要「选中它」。 */
-const pendingPick = new Map<string, string>();
+const pendingPick = new Map<string, string[]>();
 
 /** 快捷搜索对文件按 ↵：只定位——进它所在目录并选中它，不打开。 */
 async function revealFileInFocus(path: string): Promise<void> {
@@ -1091,20 +1091,25 @@ async function revealFileInFocus(path: string): Promise<void> {
   if (viewOf(page.id).search) leaveSearch(page.id);
   // 列表还在读：挂着，等 onListingChanged 到货后补选中。
   if (!viewOf(page.id).loaded) {
-    pendingPick.set(page.id, name);
+    pendingPick.set(page.id, [name]);
     return;
   }
-  pickEntry(page.id, name);
+  pickEntries(page.id, [name]);
 }
 
-/** 选中一条并把它滚进视野：定位之后那一条得看得见。 */
-function pickEntry(pageId: string, name: string): void {
+/** 选中这些条目并把第一条滚进视野：定位之后那一条得看得见。 */
+function pickEntries(pageId: string, names: string[]): void {
   const page = pageOf(pageId);
   if (!page) return;
   const view = viewOf(pageId);
-  selectEntry(pageId, name, {});
-  const at = visibleEntries(page, view).findIndex((entry) => entrySelectKey(view, entry) === name);
-  if (at >= 0) revealIndex(pageId, at);
+  const keys = visibleEntries(page, view).map((entry) => entrySelectKey(view, entry));
+  const present = names.filter((name) => keys.includes(name));
+  if (!present.length) return;
+  view.sel = new Set(present);
+  view.anchor = present[0];
+  paintSelection(pageId);
+  renderStatusBar();
+  revealIndex(pageId, keys.indexOf(present[0]));
 }
 
 /** 快捷搜索把文件送到另一个位置：那个位置的目录里打开，列表到货后选中它。 */
@@ -1115,7 +1120,7 @@ function revealFileAt(path: string, where: 'split' | 'group'): void {
       ? splitToPathAction(w(), dir, pageDefaults(), 'row')
       : openPathInNewGroupAction(w(), dir, pageDefaults());
   if (!page) return;
-  pendingPick.set(page.id, baseName(path));
+  pendingPick.set(page.id, [baseName(path)]);
   renderAll();
 }
 
@@ -1520,12 +1525,13 @@ function openLocalLink(path: string): void {
 }
 
 /**
- * 外部打开（Finder「打开方式」、拖到 Dock 图标、`open -a Bay <路径>`、命令行 `Bay <路径>`）：
- * 一个路径一块新面板区，和右键「在新面板区中打开」同一条路。目录就开那块目录；
- * 能编辑的文本（Markdown 等，判据与「用 Bay 编辑」同一处）直接进编辑页，其余文件落到它所在的目录。
+ * 外部打开（Finder「打开方式」/ 其它应用「在访达中显示」、拖到 Dock 图标、`open -a Bay <路径>`、
+ * 命令行 `Bay <路径>`）：目录开一块新面板区；能编辑的文本（Markdown 等，判据与「用 Bay 编辑」
+ * 同一处）直接进编辑页；其余文件打开所在目录并选中它，同一目录的多条合成一块面板区多选。
  */
 async function openFromOutside(): Promise<void> {
   const paths = await ipc.openPaths().catch(() => []);
+  const picks = new Map<string, string[]>();
   for (const path of paths) {
     if (await ipc.isDir(path).catch(() => false)) {
       openInNewGroupAt(path);
@@ -1535,8 +1541,19 @@ async function openFromOutside(): Promise<void> {
       await openEditorAt(path);
       continue;
     }
-    openInNewGroupAt(parentOf(path));
+    const dir = parentOf(path);
+    const names = picks.get(dir) ?? [];
+    names.push(baseName(path));
+    picks.set(dir, names);
   }
+  let opened = false;
+  for (const [dir, names] of picks) {
+    const page = openPathInNewGroupAction(w(), dir, pageDefaults());
+    if (!page) continue;
+    pendingPick.set(page.id, names);
+    opened = true;
+  }
+  if (opened) renderAll();
 }
 
 /**
@@ -2392,6 +2409,8 @@ type OpMeta = {
   clearsStaged?: string[];
   /** 撤销本身：不再入栈，完成提示也不加「完成」两个字。 */
   noUndo?: boolean;
+  /** 操作收尾（成功、失败或没发出去）时回调，撤销靠它串行等待。 */
+  onDone?: (done: OpDone | null) => void;
 };
 
 /** 撤销栈：每次成功操作压一条反向指令；不持久化（重启后旧路径多半已经没意义）。 */
@@ -2414,6 +2433,7 @@ async function startOp(op: OpRequest, meta: OpMeta): Promise<void> {
     }
   } catch (error) {
     toast(toFsError(error).message);
+    meta.onDone?.(null);
   }
 }
 
@@ -2834,23 +2854,35 @@ function trackTextSelection(): void {
   document.addEventListener('mouseup', sync);
 }
 
-/** ⌘Z / toast 上的「撤销」：把上一条反向指令当普通操作再跑一遍。失败就丢弃该条。 */
-function undoLast(): void {
+/** ⌘Z / toast 上的「撤销」：把上一条反向指令按序当普通操作再跑一遍。失败的那条丢弃，还没跑的放回栈顶。 */
+async function undoLast(): Promise<void> {
   const entry = undoStack.pop();
   if (!entry) {
     toast(t('没有可撤销的操作'));
     return;
   }
-  const op = entry.inverse;
-  const sources =
-    op.kind === 'copy' || op.kind === 'move'
-      ? op.sources
-      : op.kind === 'rename'
-        ? [op.path]
-        : op.kind === 'trash'
-          ? op.paths
-          : [];
-  void startOp(op, { label: entry.label, sources, op, noUndo: true });
+  const ops = Array.isArray(entry.inverse) ? entry.inverse : [entry.inverse];
+  for (let i = 0; i < ops.length; i += 1) {
+    const op = ops[i];
+    const sources =
+      op.kind === 'copy' || op.kind === 'move'
+        ? op.sources
+        : op.kind === 'rename'
+          ? [op.path]
+          : op.kind === 'trash'
+            ? op.paths
+            : [];
+    const done = await new Promise<OpDone | null>((resolve) =>
+      void startOp(op, { label: entry.label, sources, op, noUndo: true, onDone: resolve }),
+    );
+    if (done?.ok) continue;
+    // 失败那条可能已部分落盘、照旧丢弃；剩下没执行的按原顺序放回栈顶，再按 ⌘Z 接着撤。
+    const rest = ops.slice(i + 1);
+    if (rest.length) {
+      undoStack = [...undoStack, { label: entry.label, inverse: rest.length === 1 ? rest[0] : rest }];
+    }
+    return;
+  }
 }
 
 function transfer(moving: boolean): void {
@@ -3243,6 +3275,7 @@ function finishOp(done: OpDone, meta: OpMeta): void {
     toast(
       done.cancelled ? t('{label}已取消', { label: meta.label }) : (done.error?.message ?? t('{label}失败', { label: meta.label })),
     );
+    meta.onDone?.(done);
     return;
   }
   // 废纸篓的 created 是「废纸篓里的落点」，不是「新建了这些条目」，不能拿它做选中。
@@ -3272,6 +3305,7 @@ function finishOp(done: OpDone, meta: OpMeta): void {
   if (!meta.noUndo) undoStack = pushUndo(undoStack, buildUndo(meta.op, done.created));
   const pushed = undoStack !== before;
   toast(meta.noUndo ? meta.label : t('{label}完成', { label: meta.label }), pushed ? { label: t('撤销'), run: undoLast } : undefined);
+  meta.onDone?.(done);
 }
 
 /** 改写搜索结果里的那一条：名字、路径与扩展名跟着变，选中集（存的是路径）跟着换。 */

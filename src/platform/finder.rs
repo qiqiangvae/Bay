@@ -13,24 +13,66 @@ pub const FINDER: &str = "com.apple.finder";
 /// LaunchServices 的偏好域：文件夹「默认应用」记在这里（QSpace 与 Folders 用的是同一条）。
 const DOMAIN: &str = "com.apple.LaunchServices/com.apple.launchservices.secure";
 
+/// AppKit 的全局偏好：AppKit 的「在访达中显示」按它把请求交给哪个应用（没写就是访达）。
+const VIEWER_KEY: &str = "NSFileViewer";
+
+fn defaults(args: &[&str]) -> Result<std::process::Output, FsError> {
+    std::process::Command::new("/usr/bin/defaults")
+        .args(args)
+        .output()
+        .map_err(|err| FsError::from_io(&err, None))
+}
+
+fn defaults_error(output: &std::process::Output) -> FsError {
+    let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
+    FsError::invalid(if stderr.is_empty() {
+        t("写入系统默认应用失败", &[])
+    } else {
+        stderr
+    })
+}
+
 /// 把 `public.folder` 的默认应用写成 `bundle`：下一次重启、LaunchServices 重读偏好后才生效。
 pub fn set_folder_default(bundle: &str) -> Result<(), FsError> {
     let entry = format!("{{LSHandlerContentType=\"public.folder\";LSHandlerRoleAll=\"{bundle}\";}}");
-    let output = std::process::Command::new("/usr/bin/defaults")
-        .args(["write", DOMAIN, "LSHandlers", "-array-add", &entry])
-        .output()
-        .map_err(|err| FsError::from_io(&err, None))?;
+    let output = defaults(&["write", DOMAIN, "LSHandlers", "-array-add", &entry])?;
     if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr).trim().to_string();
-        return Err(FsError::invalid(if stderr.is_empty() {
-            t("写入系统默认应用失败", &[])
-        } else {
-            stderr
-        }));
+        return Err(defaults_error(&output));
     }
     // 先让 lsd 重读一次；真正生效要重启（与 QSpace 的提示一致）。
     let _ = std::process::Command::new("/usr/bin/killall").arg("lsd").output();
     Ok(())
+}
+
+/// 让「在访达中显示」交给 `bundle`；切回访达时删掉这个偏好。
+pub fn set_file_viewer(bundle: &str) -> Result<(), FsError> {
+    if bundle == FINDER {
+        if file_viewer().is_none() {
+            return Ok(());
+        }
+        let output = defaults(&["delete", "-g", VIEWER_KEY])?;
+        return if output.status.success() {
+            Ok(())
+        } else {
+            Err(defaults_error(&output))
+        };
+    }
+    let output = defaults(&["write", "-g", VIEWER_KEY, "-string", bundle])?;
+    if output.status.success() {
+        Ok(())
+    } else {
+        Err(defaults_error(&output))
+    }
+}
+
+/// 系统现在给「在访达中显示」选的应用；没设这个偏好时返回 None。
+pub fn file_viewer() -> Option<String> {
+    let output = defaults(&["read", "-g", VIEWER_KEY]).ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let text = String::from_utf8_lossy(&output.stdout).trim().to_string();
+    (!text.is_empty()).then_some(text)
 }
 
 /// 系统现在给「文件夹」用的默认应用（重启生效后这里才会变）；拿不到返回 None。
