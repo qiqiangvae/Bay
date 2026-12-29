@@ -1,5 +1,5 @@
 import { appIconHTML } from './appicons';
-import { esc, fmtDate, fmtSize, joinPath, parentOf, pretty, samePath } from './format';
+import { baseName, esc, fmtDate, fmtSize, joinPath, parentOf, pretty, samePath } from './format';
 import { fileIcon } from './fileicons';
 import { t } from './i18n';
 import { I, kindHTML, kindLabel } from './icons';
@@ -314,6 +314,28 @@ export function rowKey(view: PageView, entry: Entry): string {
 /** 就地展开出来的那一行的身份：列表里记名字（子行记父路径 + 名字），搜索态记路径。 */
 export function nestKey(view: PageView, nested: NestRec): string {
   return view.search ? nested.entry.path : nested.key;
+}
+
+/**
+ * 列表视图 ← 收起一层。选中项是展开的父项就收它自己；是就地展开出来的子行就收它所属的父项。
+ * 没有可收的一层就返回 undefined（← 不动作）。先收 target 这一支，再选回父行：
+ * 顶层条目的身份是名字，更深处是完整路径。`isSubRow` 由调用方按 recs 判断。
+ */
+export function collapseOnLeft(
+  expanded: Set<string> | undefined,
+  selKey: string,
+  parentPath: string,
+  isSubRow: boolean,
+  root: string,
+): { expanded?: Set<string>; sel: string } | undefined {
+  if (!expanded?.size) return undefined;
+  const target = isSubRow ? parentPath : joinPath(parentPath, selKey);
+  if (!expanded.has(target)) return undefined;
+  const next = new Set(expanded);
+  for (const path of [...next]) if (path === target || path.startsWith(`${target}/`)) next.delete(path);
+  // 父行是顶层（它自己的上级就是这一页的根）时身份是名字，更深处是完整路径。
+  const sel = isSubRow ? (parentOf(parentPath) === root ? baseName(parentPath) : parentPath) : selKey;
+  return { expanded: next.size ? next : undefined, sel };
 }
 
 /** 搜索结果的表头：第二列是位置，其余跟着设置里的列项走（种类那一格让给位置）。 */

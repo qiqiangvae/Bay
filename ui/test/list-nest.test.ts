@@ -214,6 +214,28 @@ describe('列表里就地展开', () => {
     expect(list.selectedEntries(page, view).map((item) => item.path)).toEqual([`${dir.path}/a.md`]);
   });
 
+  it('← 收起一层：选中展开的父项收它自己；子行收父项并选回父行；没得收就不动', () => {
+    // 1) 选中已展开的父项：收起它自己，选中还停在这行（顶层身份是名字）。
+    expect(list.collapseOnLeft(new Set([`${ROOT}/Bay`]), 'Bay', ROOT, false, ROOT)).toEqual({
+      expanded: undefined,
+      sel: 'Bay',
+    });
+    // 2) 选中子行：收起所属父项、选中父行；上层的祖先不动（只收一层）。
+    const deep = new Set([`${ROOT}/Bay`, `${ROOT}/Bay/ui`]);
+    expect(list.collapseOnLeft(deep, `${ROOT}/Bay/ui/main.ts`, `${ROOT}/Bay/ui`, true, ROOT)).toEqual({
+      expanded: new Set([`${ROOT}/Bay`]),
+      sel: `${ROOT}/Bay/ui`,
+    });
+    // 子行的父项在顶层时，父行身份是名字。
+    expect(list.collapseOnLeft(new Set([`${ROOT}/Bay`]), `${ROOT}/Bay/a.md`, `${ROOT}/Bay`, true, ROOT)).toEqual({
+      expanded: undefined,
+      sel: 'Bay',
+    });
+    // 3) 没有展开项、或者选中项不属于任何展开项：不动作。
+    expect(list.collapseOnLeft(undefined, 'Bay', ROOT, false, ROOT)).toBeUndefined();
+    expect(list.collapseOnLeft(new Set([`${ROOT}/Bay`]), 'notes.md', ROOT, false, ROOT)).toBeUndefined();
+  });
+
   it('行：目录有箭头、文件没有；子行带缩进层级，身份按名字记', async () => {
     const dir = entry('Bay', `${ROOT}/Bay`);
     expect(list.rowHTML(dir, 0, false)).toContain('data-twirl="/Users/test/Projects/Bay"');
