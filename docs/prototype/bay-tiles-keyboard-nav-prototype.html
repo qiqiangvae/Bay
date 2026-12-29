@@ -1,0 +1,348 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<title>Bay · 图标视图方向键按网格走原型（PROTOTYPE）</title>
+<style>
+*,*::before,*::after{box-sizing:border-box}
+body{
+  margin:0;padding:16px 16px 40px;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","PingFang SC","Helvetica Neue",sans-serif;
+  font-size:13px;color:var(--text);-webkit-font-smoothing:antialiased;
+  background:radial-gradient(1100px 620px at 12% 4%,#31394a 0%,transparent 60%),radial-gradient(820px 560px at 92% 96%,#37313c 0%,transparent 64%),linear-gradient(158deg,#12141a,#1d2027 58%,#16181d);
+  display:flex;flex-direction:column;align-items:center;gap:12px;
+}
+:root{
+  --bg:#f6f6f7; --bg-head:#ececee; --sidebar:rgba(238,238,240,.74); --list:#fff;
+  --text:#1d1d1f; --dim:#6e6e73; --line:rgba(0,0,0,.09);
+  --hover:rgba(0,0,0,.045); --chip:rgba(0,0,0,.055);
+  --accent:#1f8f81; --accent-soft:rgba(31,143,129,.13); --accent-sel:#1f8f81;
+  --hover-row:rgba(0,0,0,.045);
+}
+html[data-theme=dark]{
+  --bg:#242426; --bg-head:#2c2c2e; --sidebar:rgba(38,38,40,.74); --list:#1f1f21;
+  --text:#e9e9ec; --dim:#9b9ba1; --line:rgba(255,255,255,.1);
+  --hover:rgba(255,255,255,.06); --chip:rgba(255,255,255,.09);
+  --accent:#3fb6a8; --accent-soft:rgba(63,182,168,.2); --accent-sel:#2f8f84;
+}
+.g{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round;display:block;flex:none}
+
+/* 原型控制条 */
+.proto{width:min(96vw,1120px);flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:#cbd1da;font-size:11.5px}
+.badge{padding:2px 7px;border-radius:4px;background:#f5c542;color:#231d00;font-weight:700;font-size:10px;letter-spacing:.6px}
+.proto .note{flex:1 1 240px;min-width:0;opacity:.62}
+.pgroup{display:flex;gap:1px;background:rgba(255,255,255,.12);border-radius:6px;padding:1px;flex:none}
+.pgroup button{height:22px;padding:0 9px;border:0;border-radius:5px;background:transparent;color:#d6dae1;font:inherit;font-size:11.5px;cursor:pointer}
+.pgroup button.on{background:rgba(255,255,255,.92);color:#1d1d1f}
+
+/* 窗口 */
+.win{width:min(96vw,1120px);height:min(78vh,620px);min-height:460px;display:flex;border-radius:11px;overflow:hidden;background:var(--bg);box-shadow:0 30px 70px rgba(0,0,0,.5),0 0 0 .5px rgba(0,0,0,.4)}
+.sidebar{width:176px;flex:none;display:flex;flex-direction:column;background:var(--sidebar);border-right:.5px solid var(--line)}
+.lights{height:44px;display:flex;align-items:center;gap:8px;padding-left:18px}
+.l{width:12px;height:12px;border-radius:50%;box-shadow:inset 0 0 0 .5px rgba(0,0,0,.12)}
+.l.red{background:#ff5f57}.l.yellow{background:#febc2e}.l.green{background:#28c840}
+.sb-item{display:flex;align-items:center;gap:7px;height:27px;margin:0 8px;padding:0 8px;border-radius:6px;font-size:12.5px;color:var(--text)}
+.sb-item .g{width:15px;height:15px;color:var(--dim)}
+.sb-sec{padding:12px 16px 4px;font-size:11px;font-weight:600;color:var(--dim)}
+
+.main{flex:1;min-width:0;display:flex}
+.pane{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--list);outline:none}
+.pane-head{height:34px;flex:none;display:flex;align-items:center;gap:7px;padding:0 12px;border-bottom:.5px solid var(--line);background:var(--bg-head)}
+.pane-head .ttl{font-size:12.5px;font-weight:600}
+.pane-head .sp{flex:1}
+.pane-head .hint{font-size:11px;color:var(--dim);white-space:nowrap}
+
+/* 图标视图：与 ui/src/style.css 的 .rows.tiles 一致 */
+.list{flex:1;min-height:0;overflow:auto;position:relative}
+.rows.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:6px;padding:12px;background:var(--list)}
+.tile{display:flex;flex-direction:column;align-items:center;gap:7px;padding:10px 6px;border-radius:8px;cursor:default;position:relative}
+.tile:hover{background:var(--hover)}
+.tile.sel{background:var(--accent-sel)}
+.tile.sel .tname{color:#fff}
+.tile.anchor::after{content:'';position:absolute;inset:1px;border-radius:7px;box-shadow:inset 0 0 0 1.5px var(--accent);pointer-events:none}
+.tile.sel.anchor::after{box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.85)}
+.tile .ficon{width:38px;height:38px;display:block;color:var(--accent)}
+.tile .ficon.folder{color:#d7a441}
+.tile .tname{font-size:12px;line-height:1.3;max-height:2.6em;overflow:hidden;overflow-wrap:anywhere;text-align:center;color:var(--text)}
+
+/* 列表视图：只为对比键位，样式从简 */
+.rows.listview{display:block;padding:6px 0}
+.row{display:grid;grid-template-columns:minmax(150px,1fr) 104px 72px;height:28px;align-items:center;padding:0 10px;font-size:12.5px;cursor:default}
+.row:hover{background:var(--hover)}
+.row.sel{background:var(--accent-soft)}
+.row.anchor{box-shadow:inset 2.5px 0 0 var(--accent)}
+.c-name{display:flex;align-items:center;gap:7px;min-width:0}
+.c-name .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.c-name .g{width:16px;height:16px;color:var(--accent)}
+.c-size{color:var(--dim);font-size:11.5px}
+
+/* 说明面板 */
+.keys{width:min(96vw,1120px);display:flex;gap:10px;flex-wrap:wrap;color:#cbd1da;font-size:11.5px}
+.card{flex:1 1 260px;min-width:0;background:rgba(255,255,255,.055);border:1px solid rgba(255,255,255,.09);border-radius:8px;padding:10px 12px;line-height:1.7}
+.card b{color:#fff;font-weight:600}
+.card .k{display:inline-block;min-width:18px;padding:0 4px;border-radius:4px;background:rgba(255,255,255,.14);text-align:center;font-size:10.5px}
+.card .muted{opacity:.6}
+.readout{font-variant-numeric:tabular-nums}
+.readout .bad{color:#f5c542}
+</style>
+</head>
+<body>
+
+<div class="proto">
+  <span class="badge">PROTOTYPE</span>
+  <span class="note">图标视图方向键按网格走 · 点面板后按方向键试 / ⇧ + 方向键试矩形扩选 · 拖动浏览器窗口改变宽度看列数重算</span>
+  <div class="pgroup" id="viewToggle">
+    <button data-view="icons" class="on">图标</button>
+    <button data-view="list">列表</button>
+  </div>
+  <div class="pgroup" id="themeToggle">
+    <button data-theme="light" class="on">浅色</button>
+    <button data-theme="dark">深色</button>
+  </div>
+  <div class="pgroup"><button id="resetBtn">重置选中</button></div>
+</div>
+
+<div class="win" id="win">
+  <div class="sidebar">
+    <div class="lights"><span class="l red"></span><span class="l yellow"></span><span class="l green"></span></div>
+    <div class="sb-sec">个人收藏</div>
+    <div class="sb-item"><svg class="g" viewBox="0 0 16 16"><path d="M2 5.5A1.5 1.5 0 0 1 3.5 4h2.8l1.4 1.6h4.8A1.5 1.5 0 0 1 14 7.1v4.4A1.5 1.5 0 0 1 12.5 13h-9A1.5 1.5 0 0 1 2 11.5Z"/></svg>下载</div>
+    <div class="sb-item"><svg class="g" viewBox="0 0 16 16"><path d="M2.5 4.5h11v7h-11zM5 4.5V3h6v1.5"/></svg>文稿</div>
+    <div class="sb-item"><svg class="g" viewBox="0 0 16 16"><path d="M8 2.5 13.5 12h-11Z"/></svg>项目</div>
+    <div class="sb-sec">位置</div>
+    <div class="sb-item"><svg class="g" viewBox="0 0 16 16"><circle cx="8" cy="8" r="5.5"/><path d="M8 5v3l2 1.5"/></svg>最近使用</div>
+    <div class="sb-item"><svg class="g" viewBox="0 0 16 16"><path d="M3 9.5c1.2-3 2.8-4.5 5-4.5s3.8 1.5 5 4.5M3 9.5c1.8 1.2 3.5 1.8 5 1.8s3.2-.6 5-1.8"/></svg>iCloud 云盘</div>
+  </div>
+
+  <div class="main">
+    <div class="pane" id="pane" tabindex="0">
+      <div class="pane-head">
+        <span class="ttl">设计素材</span>
+        <span class="sp"></span>
+        <span class="hint readout" id="readout"></span>
+      </div>
+      <div class="list" id="list">
+        <div class="rows tiles" id="rows"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="keys">
+  <div class="card">
+    <b>图标视图（本次改动）</b><br>
+    <span class="k">↑</span><span class="k">↓</span> 上下挪<b>一整行</b>（±列数）；<span class="k">←</span><span class="k">→</span> 挪一格，和 Finder 一样<b>跨行绕行</b>。<br>
+    行尾按 <span class="k">→</span> 绕到下一行行首，行首按 <span class="k">←</span> 绕到上一行行尾；第一项 / 最后一项再按原地不动。<br>
+    末行不满时，<span class="k">↓</span> 落到离原列最近的最后一项，不落空、不越界。<br>
+    <span class="k">⇧</span> + 方向键：锚点与目标围成的<b>矩形块</b>整块选中；锚点不动，另一端走。
+  </div>
+  <div class="card">
+    <b>列表 / 分栏视图（行为不变）</b><br>
+    <span class="k">↑</span><span class="k">↓</span> 按顺序 ±1；<span class="k">⇧</span> + 方向键仍是顺序区间。<br>
+    <span class="k">←</span><span class="k">→</span> 仍是「上一级 / 进目录 / 收栏」，与图标视图的「挪一格」不同。<br>
+    <span class="muted">切到列表视图可以对比：同样的按键，语义完全不同。</span>
+  </div>
+  <div class="card">
+    <b>列数怎么来的</b><br>
+    每次按键时读该面板 <code>.rows.tiles</code> 的 <code>grid-template-columns</code> 数轨道数，不按 <code>clientWidth</code> 手算、缓存也就不用失效；读不到时按 1 列处理（退回现在的行为）。<br>
+    <span class="readout" id="colReadout"></span>
+  </div>
+</div>
+
+<script>
+const folderIcon = '<svg class="ficon folder" viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M3 6.5A1.6 1.6 0 0 1 4.6 5h4l1.8 2h8.9A1.6 1.6 0 0 1 21 8.6v9.8a1.6 1.6 0 0 1-1.6 1.6H4.6A1.6 1.6 0 0 1 3 18.4Z"/></svg>';
+const fileIcon = '<svg class="ficon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"><path d="M6 3h8l4 4v14H6Z"/><path d="M14 3v4h4"/></svg>';
+
+const items = [
+  {n:'封面', d:true}, {n:'图标导出', d:true}, {n:'05 原型', d:true}, {n:'brand-guide.pdf'},
+  {n:'logo-mark.svg'}, {n:'hero@2x.png'}, {n:'色板.png'}, {n:'字体授权.txt'},
+  {n:'mockup-home.fig'}, {n:'mockup-detail.fig'}, {n:'动效.mp4'}, {n:'动效-慢放.mp4'},
+  {n:'图标', d:true}, {n:'插图', d:true}, {n:'截屏 2026-11-30 10.22.11.png'}, {n:'截屏 2026-11-30 10.22.14.png'},
+  {n:'交付清单.md'}, {n:'会议记录.md'}, {n:'预算.xlsx'}, {n:'合同（已签）.pdf'},
+  {n:'废弃概念.fig'}, {n:'参考图 1.jpg'}, {n:'参考图 2.jpg'}, {n:'参考图 3.jpg'},
+  {n:'logo 旧版.svg'}, {n:'favicon.ico'}, {n:'readme.txt'}, {n:'导出'},
+  {n:'banner.png'}, {n:'banner.png.bak'}, {n:'spec-v2.pdf'},
+];
+
+const state = {
+  view: 'icons',
+  sel: new Set(),
+  anchor: -1,       // 锚点下标
+  moving: -1,       // ⇧ 扩选时“游走的另一端”
+  cols: 1,
+};
+const rowsEl = document.getElementById('rows');
+const listEl = document.getElementById('list');
+const paneEl = document.getElementById('pane');
+const readout = document.getElementById('readout');
+const colReadout = document.getElementById('colReadout');
+
+items.forEach((it, i) => {
+  const el = document.createElement('div');
+  el.className = 'tile';
+  el.dataset.i = i;
+  el.innerHTML = (it.d ? folderIcon : fileIcon) + `<span class="tname"></span>`;
+  el.querySelector('.tname').textContent = it.n;
+  el.addEventListener('mousedown', () => { state.sel = new Set([i]); state.anchor = i; state.moving = i; paneEl.focus(); paint(); });
+  rowsEl.appendChild(el);
+});
+
+// —— 被单测的那个纯函数：网格步进 ——
+// ←→ 按序号挪一格，跨行自然绕行（Finder 语义）；↑↓ 换行时列不变，末行不满就落到该行最后一项。
+function gridStep(from, dRow, dCol, cols, count) {
+  if (dCol) return Math.max(0, Math.min(count - 1, from + dCol));
+  const row = Math.floor(from / cols), col = from % cols;
+  const lastRow = Math.floor((count - 1) / cols);
+  const nr = Math.max(0, Math.min(lastRow, row + dRow));
+  const nc = Math.max(0, Math.min(cols - 1, col + dCol));
+  return Math.min(nr * cols + nc, count - 1);
+}
+// 锚点到目标围成的矩形块（按实际存在的格子取，末行短的自动只取有的）
+function gridRect(anchor, to, cols, count) {
+  const ar = Math.floor(anchor / cols), ac = anchor % cols;
+  const tr = Math.floor(to / cols), tc = to % cols;
+  const r0 = Math.min(ar, tr), r1 = Math.max(ar, tr);
+  const c0 = Math.min(ac, tc), c1 = Math.max(ac, tc);
+  const out = [];
+  for (let r = r0; r <= r1; r++)
+    for (let c = c0; c <= c1; c++) {
+      const i = r * cols + c;
+      if (i < count) out.push(i);
+    }
+  return out;
+}
+
+function readCols() {
+  if (state.view !== 'icons') return 1;
+  const st = getComputedStyle(rowsEl).gridTemplateColumns;
+  const n = st && st !== 'none' ? st.trim().split(/\s+/).length : 0;
+  return n > 0 ? n : 1;
+}
+
+function paint() {
+  state.cols = readCols();
+  const els = rowsEl.children;
+  for (let i = 0; i < els.length; i++) {
+    els[i].classList.toggle('sel', state.sel.has(i));
+    els[i].classList.toggle('anchor', i === state.anchor && state.sel.size > 1);
+  }
+  const at = state.sel.size ? state.moving : 0;
+  const desc = state.sel.size
+    ? `选中 ${state.sel.size} 项 · 锚点 #${state.anchor + 1} · 列数 ${state.cols} · 游走端 行 ${Math.floor(at/state.cols)+1} 列 ${(at%state.cols)+1}`
+    : '未选中';
+  readout.textContent = desc;
+  colReadout.textContent = state.view === 'icons'
+    ? `当前：${state.cols} 列`
+    : '列表视图不按网格走';
+  // 把游走端滚进视野
+  const el = els[Math.max(0, Math.min(els.length - 1, at))];
+  if (el) {
+    const top = el.offsetTop, bottom = top + el.offsetHeight;
+    if (top - 12 < listEl.scrollTop) listEl.scrollTop = Math.max(0, top - 12);
+    else if (bottom + 12 > listEl.scrollTop + listEl.clientHeight) listEl.scrollTop = bottom + 12 - listEl.clientHeight;
+  }
+}
+
+function linearMove(delta, extend) {
+  const count = items.length;
+  const picked = [...state.sel].sort((a, b) => a - b);
+  if (extend && state.anchor >= 0 && picked.length) {
+    const base = state.moving;
+    const at = Math.max(0, Math.min(count - 1, base + delta));
+    const [a, b] = state.anchor <= at ? [state.anchor, at] : [at, state.anchor];
+    state.sel = new Set(Array.from({length: b - a + 1}, (_, k) => a + k));
+    state.moving = at;
+  } else {
+    const base = picked.length ? (delta > 0 ? picked[picked.length - 1] : picked[0]) : (delta > 0 ? -1 : 0);
+    const at = Math.max(0, Math.min(count - 1, base + delta));
+    state.sel = new Set([at]);
+    state.anchor = at;
+    state.moving = at;
+  }
+}
+
+function gridMove(dRow, dCol, extend) {
+  const count = items.length, cols = state.cols;
+  if (extend && state.anchor >= 0 && state.sel.size) {
+    const at = gridStep(state.moving, dRow, dCol, cols, count);
+    state.sel = new Set(gridRect(state.anchor, at, cols, count));
+    state.moving = at;
+  } else {
+    const picked = [...state.sel].sort((a, b) => a - b);
+    const from = picked.length ? (dRow > 0 || dCol > 0 ? picked[picked.length - 1] : picked[0]) : (dRow > 0 || dCol > 0 ? -1 : 0);
+    const at = from < 0 ? 0 : gridStep(from, dRow, dCol, cols, count);
+    state.sel = new Set([at]);
+    state.anchor = at;
+    state.moving = at;
+  }
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.target.closest('button, input')) return;
+  const key = e.key;
+  if (!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Home','End','Escape'].includes(key)) return;
+  e.preventDefault();
+  const extend = e.shiftKey;
+  if (key === 'Escape') { state.sel.clear(); state.anchor = -1; state.moving = -1; paint(); return; }
+  if (state.view === 'icons') {
+    if (key === 'ArrowUp') gridMove(-1, 0, extend);
+    else if (key === 'ArrowDown') gridMove(1, 0, extend);
+    else if (key === 'ArrowLeft') gridMove(0, -1, extend);
+    else if (key === 'ArrowRight') gridMove(0, 1, extend);
+    else if (key === 'Home') { state.sel = new Set([0]); state.anchor = 0; state.moving = 0; }
+    else if (key === 'End') { const l = items.length - 1; state.sel = new Set([l]); state.anchor = l; state.moving = l; }
+  } else {
+    if (key === 'ArrowUp') linearMove(-1, extend);
+    else if (key === 'ArrowDown') linearMove(1, extend);
+    else if (key === 'ArrowLeft' || key === 'ArrowRight') { readout.textContent = '列表视图的 ← → 是「上一级 / 进目录」，这里不演示'; return; }
+    else if (key === 'Home') { state.sel = new Set([0]); state.anchor = 0; state.moving = 0; }
+    else if (key === 'End') { const l = items.length - 1; state.sel = new Set([l]); state.anchor = l; state.moving = l; }
+  }
+  paint();
+});
+
+function setView(v) {
+  state.view = v;
+  document.querySelectorAll('#viewToggle button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
+  if (v === 'icons') {
+    rowsEl.className = 'rows tiles';
+    rowsEl.innerHTML = '';
+    items.forEach((it, i) => {
+      const el = document.createElement('div');
+      el.className = 'tile';
+      el.innerHTML = (it.d ? folderIcon : fileIcon) + `<span class="tname"></span>`;
+      el.querySelector('.tname').textContent = it.n;
+      el.addEventListener('mousedown', () => { state.sel = new Set([i]); state.anchor = i; state.moving = i; paneEl.focus(); paint(); });
+      rowsEl.appendChild(el);
+    });
+  } else {
+    rowsEl.className = 'rows listview';
+    rowsEl.innerHTML = '';
+    items.forEach((it, i) => {
+      const el = document.createElement('div');
+      el.className = 'row';
+      el.innerHTML = `<span class="c-name">${it.d ? folderIcon : fileIcon}<span class="nm"></span></span><span class="c-size">${it.d ? '—' : '128 KB'}</span><span class="c-size"></span>`;
+      el.querySelector('.nm').textContent = it.n;
+      el.addEventListener('mousedown', () => { state.sel = new Set([i]); state.anchor = i; state.moving = i; paneEl.focus(); paint(); });
+      rowsEl.appendChild(el);
+    });
+  }
+  paint();
+}
+
+document.querySelectorAll('#viewToggle button').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));
+document.querySelectorAll('#themeToggle button').forEach((b) => b.addEventListener('click', () => {
+  document.documentElement.dataset.theme = b.dataset.theme;
+  document.querySelectorAll('#themeToggle button').forEach((x) => x.classList.toggle('on', x === b));
+}));
+document.getElementById('resetBtn').addEventListener('click', () => {
+  state.sel.clear(); state.anchor = -1; state.moving = -1; paint();
+});
+// 窗口 resize / 面板重画后列数会变，paint 每次都现读
+window.addEventListener('resize', paint);
+setView('icons');
+paneEl.focus();
+</script>
+</body>
+</html>
