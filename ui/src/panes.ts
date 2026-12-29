@@ -13,6 +13,7 @@ import {
   nestKey,
   rowHTML,
   rowKey,
+  scrollAnchorFor,
   searchEmptyHTML,
   searchHeadHTML,
   searchRowHTML,
@@ -403,6 +404,8 @@ export function paintRows(pageId: string): void {
   const items = visibleEntries(page, view);
   const cut = cutPaths();
   view.filtered = items;
+  // 锚点只在普通列表里落盘：分栏、图标、搜索各有各的滚动，不共用这一份位置。
+  if (page.mode === 'list' && !view.search) view.scrollAnchor = scrollAnchorFor(view);
   // 废纸篓的内容归 TCC「完全磁盘访问权限」，没授权时列取会 EPERM：空态据此换成授权卡。
   const trashPath = store.places.find((item) => item.key === 'trash')?.path;
 

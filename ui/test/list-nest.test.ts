@@ -137,8 +137,8 @@ describe('列表里就地展开', () => {
     seed(`${ROOT}/Bay/ui`, [entry('src', `${ROOT}/Bay/ui/src`), entry('index.html', `${ROOT}/Bay/ui/index.html`, 'file')]);
     const view = freshView('n3', [entry('Bay', `${ROOT}/Bay`)]);
     await expand(view, `${ROOT}/Bay`, `${ROOT}/Bay/ui`);
-    // 目录在前、文件在后（每一层都一样）。
-    expect(list.visibleEntries(page, view).map((item) => item.name)).toEqual(['Bay', 'ui', 'src', 'index.html']);
+    // 默认不置顶：每一层按名字混排（index.html 排在 src 前）。
+    expect(list.visibleEntries(page, view).map((item) => item.name)).toEqual(['Bay', 'ui', 'index.html', 'src']);
   });
 
   it('过滤词只命中子项时，父目录也跟着展开——就近看到那一条', async () => {

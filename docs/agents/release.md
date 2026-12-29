@@ -41,7 +41,7 @@ grep -h '^version' Cargo.toml; grep -h '"version"' tauri.conf.json package.json
 **① 敏感内容门禁**（任何 `git commit` / `git push` 之前必跑，仓库是公开的）：
 
 ```bash
-bash ~/.agents/skills/coding-publish-skill/scripts/scan-sensitive.sh
+bash ~/.claude/skills/coding-publish-skill/scripts/scan-sensitive.sh
 ```
 
 退出码 0 才算过；它自己会 `git add -A` 再扫索引，所以先让它扫、再提交。硬门禁报 `.gitignore` 未覆盖时，补 `.env` / `*.pem` / `*.key` 即可放行。
@@ -52,24 +52,35 @@ bash ~/.agents/skills/coding-publish-skill/scripts/scan-sensitive.sh
 
 ---
 
-## 1. 提交：main 不收直接提交
+## 1. 提交：改动先进 release/next，main 只在发版时动
 
-main 只接受合并。改动一律先在临时分支上提交：
+main 不接直接提交，也不接日常合并。平时的改动一律先在临时分支上提交，再合进下一次发版的分支 `release/next`：
 
 ```bash
-git switch -c <topic>            # 例：release/0.1.6、site/brew-install
+git switch -c <topic>              # 例：fix/tab-restore、site/brew-install
 git add -A
 git commit -m "<type>: <一句话>"
-git switch main
-git merge --no-ff <topic> -m "merge: <一句话>合并到 main"
+git switch release/next            # 没有就先建：git switch -c release/next main
+git merge --no-ff <topic> -m "merge: <一句话>合并到 release/next"
 git branch -d <topic>
 ```
 
 **合并前问一句用户**（仓库规矩），除非用户当次已明确说「合并 / 推上去」。
 
+到发版才把 `release/next` 合进 main，打包、tag 都跟着这次提交走：
+
+```bash
+git switch main
+git merge --no-ff release/next -m "merge: <version> 发版"
+```
+
+`release/next` 只在本机，不推送；main 等到第 4 节才 `send-pack` 上去。
+
 ---
 
 ## 2. 打包：通用二进制
+
+打包前 main 上必须已经有第 1 节那次 `release/next` 的发版合并——tag 与 dmg 都要对得上它。
 
 **先确认签名证书在钥匙串里**（没有就别打，见文末「签名证书」）：
 
@@ -260,7 +271,7 @@ node docs/prototype/build-winmock.mjs
 
 一次产出两份：`docs/prototype/bay-winmock.html`（链 `ui/src/style.css`，原型里看）+ `site/bay-winmock.html`（内联样式，站点用）。
 
-**改了版本号**：`site/index.html` 里有四处写死——导航「下载 vX.Y.Z」、首屏眉标 `vX.Y.Z`、安装节的 dmg 文件名、dmg 体积。「04 底座」那段还有四个数字跟着包体与代码变：整包体积、可执行文件体积、直接依赖个数、单元测试条数，一起核一遍。
+**改了版本号**：`site/index.html` 与 `site/en.html` 各有两处写死——导航那枚「下载 vX.Y.Z」按钮、首屏眉标 `vX.Y.Z`；首屏演示 mock 里的版本串（`vX.Y.Z` 与「演示中 · vX.Y.Z」）也要跟。
 
 提交后等部署并核对：
 
@@ -307,7 +318,7 @@ security find-identity -v -p codesigning
 - [ ] 敏感内容门禁退出码 0
 - [ ] 三处版本号一致，`site/index.html` 四处已跟（若本次发版）
 - [ ] 证书在钥匙串（"Bay Self-Signed"），`security find-identity -v -p codesigning` 有它
-- [ ] 临时分支提交、合并到 main
+- [ ] 本次改动都已合进 `release/next`（临时分支已合入并删掉），发版时 `release/next` 已合进 main
 - [ ] 通用包已打，`lipo` 双架构，sha256 已记
 - [ ] 包已签名：`codesign --verify --deep --strict` 通过，`codesign -d -r-` 是证书身份（不是 cdhash、不是 not signed）
 - [ ] 签名身份有变化时，Release notes 里写了「最后一次重新授权」的迁移说明

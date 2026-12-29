@@ -31,6 +31,7 @@ import type {
   PaneBar,
   PinPathStyle,
   PlaceInfo,
+  ScrollAnchor,
   Skin,
   SortKey,
   SpaceColor,
@@ -182,6 +183,8 @@ export type Store = {
   workspaces: Workspace[];
   wsIndex: number;
   showHidden: boolean;
+  /** 按名称排序时文件夹置顶（默认关）：开了只有按名称排时文件夹在前，其余键文件夹跟文件混排。 */
+  foldersOnTop: boolean;
   /** 「始终显示的隐藏项」名单：一行一条按条目名匹配，`*` / `?` 通配；空串＝没有例外。 */
   alwaysShowHidden: string;
   /** 搜索时是否应用过滤规则；结果底部的「显示这些目录」只管这一次。 */
@@ -344,6 +347,7 @@ export const VISITED_LIMIT = 500;
 /** 设置页能改、也能「恢复本页」的偏好；工作区与运行期字段不在里面。 */
 export const PREF_DEFAULTS = {
   showHidden: false,
+  foldersOnTop: false,
   alwaysShowHidden: '',
   skipSearchNoise: true,
   searchIgnore: DEFAULT_SEARCH_IGNORE,
@@ -776,6 +780,7 @@ function serializePage(page: Page) {
     const doc = page.kind === 'doc' ? { doc: page.doc ?? 'help' } : {};
     return { id: page.id, kind: page.kind, pinned: page.pinned, ...pin, ...pinName, ...closed, ...agent, ...doc };
   }
+  const scroll = page.mode === 'list' ? store.views.get(page.id)?.scrollAnchor : undefined;
   return {
     id: page.id,
     kind: page.kind,
@@ -789,6 +794,7 @@ function serializePage(page: Page) {
     idx: page.idx,
     mode: page.mode,
     sort: page.sort,
+    ...(scroll ? { scroll } : {}),
   };
 }
 
@@ -796,6 +802,7 @@ export function serializeState() {
   return {
     version: 1,
     showHidden: store.showHidden,
+    foldersOnTop: store.foldersOnTop,
     alwaysShowHidden: store.alwaysShowHidden,
     skipSearchNoise: store.skipSearchNoise,
     searchIgnore: store.searchIgnore,
@@ -951,6 +958,16 @@ function shellPage(
   pinned: boolean,
 ): Page {
   return { id, kind, path: '', pinned, pinPath: '', pinName: undefined, hist: [], idx: 0, mode: 'list', sort: { key: 'name', dir: 1 } };
+}
+
+/** 滚动锚点读回：名字与序号都得像样，缺了或坏了就当没存过（回顶部）。 */
+function parseScrollAnchor(raw: unknown): ScrollAnchor | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const value = raw as Record<string, unknown>;
+  if (typeof value.name !== 'string' || !value.name) return undefined;
+  if (typeof value.index !== 'number' || !Number.isFinite(value.index)) return undefined;
+  const offset = typeof value.offset === 'number' && Number.isFinite(value.offset) ? value.offset : 0;
+  return { name: value.name, index: Math.max(0, Math.trunc(value.index)), offset };
 }
 
 function parsePage(raw: unknown, home: string): Page | null {
@@ -1164,6 +1181,8 @@ export function restorePrefs(raw: unknown): boolean {
   const pick = <T extends string>(all: T[], raw: unknown, fallback: T): T =>
     all.includes(raw as T) ? (raw as T) : fallback;
   store.showHidden = data.showHidden === true;
+  // 默认关：字段缺失按关处理。
+  store.foldersOnTop = data.foldersOnTop === true;
   store.alwaysShowHidden =
     typeof data.alwaysShowHidden === 'string' ? data.alwaysShowHidden.replace(/\r\n?/g, '\n') : '';
   // 默认开：字段缺失按开处理。
@@ -1285,7 +1304,13 @@ export function restoreWorkspaces(raw: unknown): boolean {
     const rawPages = Array.isArray(raw.pages) ? raw.pages : [];
     for (const rawPage of rawPages) {
       const page = parsePage(rawPage, store.home);
-      if (page && !pages.some((p) => p.id === page.id)) pages.push(page);
+      if (!page || pages.some((p) => p.id === page.id)) continue;
+      pages.push(page);
+      // 滚动位置挂在页面视图上，不占 Page 的字段：列表到货后由渲染那层落成 scrollTop。
+      if (page.kind === 'dir') {
+        const scroll = parseScrollAnchor((rawPage as Record<string, unknown>).scroll);
+        if (scroll) viewOf(page.id).restoreScroll = scroll;
+      }
     }
     if (!pages.length) continue;
     const color: SpaceColor = COLORS.includes(raw.color as string) ? (raw.color as SpaceColor) : 'blue';
@@ -1436,6 +1461,8 @@ export function loadPage(pageId: string): void {
   view.staging = undefined;
   view.entries = [];
   view.filtered = [];
+  // 换目录 / 重列：旧锚点属于上一份内容，别让它在列表到货前被存到新目录名下。
+  view.scrollAnchor = undefined;
   view.total = 0;
   view.loading = true;
   view.loaded = false;
@@ -1761,6 +1788,16 @@ export function showHiddenFiles(value: boolean): void {
   if (store.showHidden === value) return;
   store.showHidden = value;
   reloadListings();
+  scheduleSave();
+}
+
+/** 文件夹置顶只改顺序、不用重列：清掉各视图的排序缓存，让还显示着的面板重画一遍。 */
+export function setFoldersOnTop(value: boolean): void {
+  if (store.foldersOnTop === value) return;
+  store.foldersOnTop = value;
+  for (const view of store.views.values()) view.sorted = undefined;
+  invalidateColumns();
+  for (const pageId of displayedIds(ws())) hooks.listingChanged(pageId);
   scheduleSave();
 }
 

@@ -3,7 +3,7 @@ import { fileIcon } from './fileicons';
 import { baseName, esc, isWithin, joinPath, samePath } from './format';
 import { t } from './i18n';
 import { dropAttrs, emptyHTML, isDirEntry, sortEntries, visibleEntries } from './list';
-import { columnListing, ensureColumnListing } from './state';
+import { columnListing, ensureColumnListing, store } from './state';
 import type { Entry, Page, PageView } from './types';
 
 /**
@@ -113,7 +113,7 @@ function ancestorRows(dir: string, page: Page, paint: ColumnPaint, next: string)
   if (!listing || (listing.loading && !listing.entries.length)) return empty(t('正在读取…'));
   if (listing.error) return empty(esc(listing.error.message));
   if (!listing.entries.length) return empty(t('空文件夹'));
-  return sortEntries(listing.entries.slice(), page.sort)
+  return sortEntries(listing.entries.slice(), page.sort, store.foldersOnTop)
     .map((entry, index) =>
       colRow(entry, dir, { zebra: index % 2 === 1, link: entry.name === next, cut: paint.cut.has(entry.path) }),
     )

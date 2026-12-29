@@ -368,6 +368,7 @@ import type {
   PageKind,
   PlaceInfo,
   ScratchType,
+  ScrollAnchor,
   SortKey,
   SpaceColor,
   ViewMode,
@@ -901,6 +902,9 @@ function onListingChanged(pageId: string): void {
     }
   }
   paintPane(pageId);
+  // 重启回位必须等列表真画出来之后再落 scrollTop：之前内容还是空的，浏览器会把位置夹回 0。
+  const restore = view.restoreScroll;
+  if (restore && !pending && restoreScrollTo(pageId, restore)) view.restoreScroll = undefined;
   if (pending) {
     paintSelection(pageId);
     if (pending.rename) startRename(pageId, pending.name);
@@ -978,6 +982,27 @@ function scrollToName(pageId: string, name: string): void {
     viewOf(pageId).scroll = listEl.scrollTop;
   }
   paintRows(pageId);
+}
+
+/**
+ * 落回上次的滚动位置：按名字找回那一条，名字没了就用存下的序号；
+ * 内容变短或偏移越过底部时由浏览器夹到 maxScrollTop，底下不会露白。
+ * 面板还没画出来时返回 false，等下一次列表到货再试。
+ */
+function restoreScrollTo(pageId: string, anchor: ScrollAnchor): boolean {
+  const page = pageOf(pageId);
+  const view = viewOf(pageId);
+  const listEl = document.querySelector<HTMLElement>(`.list[data-list="${pageId}"]`);
+  if (!page || !listEl || page.mode !== 'list' || view.search) return false;
+  const items = view.filtered;
+  if (!items.length) return false;
+  const found = items.findIndex((entry) => entry.name === anchor.name);
+  const index = Math.min(found >= 0 ? found : anchor.index, items.length - 1);
+  const top = HEAD_H + index * rowHeight() + (found >= 0 ? anchor.offset : 0);
+  const max = listEl.scrollHeight - listEl.clientHeight;
+  view.scroll = listEl.scrollTop = Math.max(0, Math.min(top, max));
+  paintRows(pageId);
+  return true;
 }
 
 /* ============================== 导航 ============================== */
@@ -2779,7 +2804,9 @@ let editingFocus = false;
 function trackEditingFocus(): void {
   const sync = (): void => {
     const el = document.activeElement as HTMLElement | null;
-    const editing = !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
+    // 输入框还挂在文档里才算数：查找栏收起、面板重画会把聚焦的输入框直接移出 DOM，
+    // 这时 WebKit 不补发 focusout，标记会一直停在 true 上，⌘C 从此只当复制文字。
+    const editing = !!el && el.isConnected && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
     if (editing === editingFocus) return;
     editingFocus = editing;
     void ipc.setEditingFocus(editing).catch(() => {});
@@ -2787,6 +2814,9 @@ function trackEditingFocus(): void {
   document.addEventListener('focusin', sync, true);
   // focusout 时 activeElement 还没指向新目标，等一拍再算。
   document.addEventListener('focusout', () => window.setTimeout(sync, 0), true);
+  // 但只有上面两条不够：任何一次点击 / 按键都照当前 DOM 重算一遍，别让标记卡死。
+  document.addEventListener('pointerdown', () => window.setTimeout(sync, 0), true);
+  document.addEventListener('keyup', sync, true);
 }
 
 /** 简介抽屉 / 状态栏 / 设置页的只读文字被框选时上报，⌘C 就知道该复制文字还是复制文件。 */
@@ -4233,7 +4263,6 @@ const SEARCH_BLOCKED_ACTIONS: ActionId[] = ['paste', 'newFolder', 'newFile'];
 
 /** 设置页没有目录、条目与视图：这些动作即使被键盘触发也不做任何事。 */
 const DIR_ONLY_ACTIONS: ActionId[] = [
-  'copyPath',
   'copyFiles',
   'cutFiles',
   'stageFiles',
@@ -5110,10 +5139,14 @@ function copyText(text: string): boolean {
   return copied;
 }
 
-/** 复制路径：有选中就复制选中项，没有就复制当前目录。 */
+/** 复制路径：有选中就复制选中项，没有就复制当前目录；编辑页这类页面复制自己的路径。 */
 function copyPaths(pageId: string): void {
   const page = pageOf(pageId);
   if (!page) return;
+  if (!page.path) {
+    toast(t('这个页面没有路径可复制'));
+    return;
+  }
   const picked = selectionPaths(pageId);
   const paths = picked.length ? picked : [page.path];
   if (!copyText(paths.join('\n'))) {
@@ -7992,6 +8025,8 @@ function wireUiEvents(): void {
       if (!pageId) return;
       viewOf(pageId).scroll = el.scrollTop;
       scheduleRowsRepaint(pageId);
+      // 锚点由 paintRows 顺手更新；停手 400ms 才落盘（写入按内容去重）。
+      scheduleSave();
     },
     true,
   );

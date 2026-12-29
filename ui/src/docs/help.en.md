@@ -27,7 +27,7 @@ There are three list views: list, icons, columns. Spacing and font size live in 
 
 For a quick bit of text, use the scratch sheet: **⌥⌘N** opens one sheet (one for the whole app), **⌘V** pastes straight in, and it autosaves as you type — closing the tab or relaunching keeps it. When it is worth keeping, hit “Save as File” on the sheet: the name comes from the first line and the folder from the one beside it, both editable; the sheet then clears for the next paste. The sheet's type can be switched (Markdown / JSON / YAML / TOML / Config / Plain Text) and Markdown gets preview, live and format, the same as the editor.
 
-Deletions always go to the Trash — **⌘⌫**. Reading items in the Trash needs “Full Disk Access” for Bay, otherwise the list stays empty; that is not the same as having deleted them.
+Deletions always go to the Trash — **⌘⌫**. Once something is in the Trash: **⌘⌫** restores it (back to the original folder the system remembers, the same record Finder's “Put Back” uses), **⌥⌘⌫** deletes it immediately, and emptying the whole page asks once more — the last two skip the Trash and cannot be undone. A name followed by `→ original folder` can be restored; one marked “original location unknown” can only be deleted. **Settings › Data & About › Trash** can auto-clean items after a retention period; it is off by default. Reading items in the Trash needs “Full Disk Access” for Bay, otherwise the list stays empty; that is not the same as having deleted them.
 
 ## The three Markdown modes
 
@@ -75,13 +75,14 @@ Markdown-only (does not collide with the keys above):
 | **⇧⌘I** | Italic |
 | **⌘K** | Insert a link |
 | **⌘⌥1–6** | Heading levels 1–6 |
-| **↵** | Continue a list item |
+| **⌘↵** | Add a row to a table: whether the caret is in table source or editing a cell, the row goes below it; on the header row it goes before the first body row |
+| **↵** | Continue a list item; after typing an opening fence (``` or ~~~) it adds a blank line and a closing fence |
 | **⌫** | Remove line-leading markup |
 | **Tab** / **⇧Tab** | Indent / outdent |
 
 **⌘I** belongs to the editor's “select parent syntax node” (outside the editor it still opens the Inspector), so italic moved to **⇧⌘I**; **⌘1–9** switches pane groups in the window, so headings moved to **⌘⌥1–6**. The **?** button in the editor's bottom-right corner opens this same table.
 
-A few mouse actions worth knowing: in Live and Preview, clicking a task checkbox flips `[ ]` ↔ `[x]` (write it as `- [ ]` / `- [x]` — the list marker is required; Preview stays read-only); the line above a code block reads as a quiet code header — language on the left, **Copy** on the right — and it copies the rendered code without the fences or their indentation; putting the caret inside a block brings both fences and the language back so you can see where the code starts and ends; editing an image reference keeps the image on screen while the source line appears above it; **⌘**-clicking an image in Live, Preview or Presentation zooms it — scroll or pinch to zoom, drag to pan, double-click to toggle actual size, and **Esc** or a click on the backdrop closes; in Presentation, pressing on an image does not start a scroll drag; links open with **⌘**-click in Live and a plain click in Preview, `#heading` jumps to that section, local file links open in a new pane group, folders open on their own, and other files go to the system app; right-clicking the text offers cut / copy / paste, bold / italic / link, insert image / table, and format. The outline marks the section you are currently in and follows the caret.
+A few mouse actions worth knowing: **Home** / **End** (with **⇧** to extend) always stay on the current line, never jumping to a neighbor because Live mode enlarges a heading; **double-clicking CJK text** selects by word (`这是一句中文。` — double-clicking “一句” selects just those two characters), triple-click selects the whole line without its newline; **right-clicking a table** adds or removes rows and columns by direction, and the insert items have a field on the right where typing a number and pressing return inserts that many. In Live and Preview, clicking a task checkbox flips `[ ]` ↔ `[x]` (write it as `- [ ]` / `- [x]` — the list marker is required; Preview stays read-only); the line above a code block reads as a quiet code header — language on the left, **Copy** on the right — and it copies the rendered code without the fences or their indentation; putting the caret inside a block brings both fences and the language back so you can see where the code starts and ends; editing an image reference keeps the image on screen while the source line appears above it; **⌘**-clicking an image in Live, Preview or Presentation zooms it — scroll or pinch to zoom, drag to pan, double-click to toggle actual size, and **Esc** or a click on the backdrop closes; in Presentation, pressing on an image does not start a scroll drag; links open with **⌘**-click in Live and a plain click in Preview, `#heading` jumps to that section, local file links open in a new pane group, folders open on their own, and other files go to the system app; right-clicking the text offers cut / copy / paste, bold / italic / link, insert image / table, and format. The outline marks the section you are currently in and follows the caret.
 
 ## Agent pane
 
@@ -119,10 +120,11 @@ With focus inside the editor, see the split above first; the table below is the 
 | **⌘F** | Find in the current pane |
 | **⌥⌘F** | Find and replace in this file |
 | **⌘N** / **⌘⇧N** | New file / new folder |
-| **⌘⇧C** | Copy path |
+| **⌘⇧C** | Copy path (in the editor: the current file; pages without a path show a hint) |
 | **⌘R** | Refresh the current list |
 | **F5** / **F6** | Copy / move to the other pane |
-| **⌘⌫** | Move to Trash |
+| **⌘⌫** | Move to Trash; in the Trash, restore |
+| **⌥⌘⌫** | Delete immediately (only in the Trash, cannot be undone) |
 | **⌘⇧.** | Show hidden files |
 | **Esc** | Clear selection, dismiss overlays |
 
