@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  commandNodes,
   paneMenu,
   rowMenu,
   sortItems,
@@ -107,6 +108,24 @@ describe('废纸篓', () => {
     expect(inTrash).toContain('清空废纸篓');
     const plain = paneMenu(ctx()).map((node) => ('sep' in node ? '—' : node.label));
     expect(plain).not.toContain('清空废纸篓');
+  });
+
+  it('废纸篓页的菜单与命令表都藏掉新建 / 重命名 / 粘贴', () => {
+    const c = ctx({ trash: true, sel: 1, clip: 2 });
+    const pane = labels(paneMenu(c));
+    expect(pane).not.toContain('粘贴');
+    expect(pane).not.toContain('粘贴 2 项');
+    expect(pane).not.toContain('新建文件');
+    expect(pane).not.toContain('新建文件夹');
+    expect(labels(rowMenu(ctx({ trash: true, sel: 1, clip: 2, lead: entry('a.txt') })))).not.toContain('重命名');
+    expect(commandNodes(c, ['newFile', 'newFolder', 'rename', 'paste'])).toEqual([]);
+    // 别的目录照旧有这些入口。
+    expect(commandNodes(ctx({ clip: 2 }), ['newFile', 'newFolder', 'rename', 'paste']).map((node) => node.id)).toEqual([
+      'newFile',
+      'newFolder',
+      'rename',
+      'paste',
+    ]);
   });
 });
 

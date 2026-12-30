@@ -1,11 +1,11 @@
 import './ctp.css';
 import './style.css';
 import 'katex/dist/katex.min.css';
-import { ACTIONS, type ActionId } from './actions';
+import { ACTIONS, saveKeyTarget, type ActionId } from './actions';
 import { activeApp, externalApps, loadExternalApps, openTarget } from './apps';
 import { setAppIconsListener } from './appicons';
 import { resetConfirmVisible, showResetConfirm, toast, wireToast } from './dialogs';
-import { dropCue, dropCursor, dropLabel, inStageGuide, outsideWindow, resolveDrop, resolveOsDrop, type DropHit, type DropPlan } from './drag';
+import { dropCue, dropCursor, dropLabel, hitAt, inStageGuide, outsideWindow, resolveDrop, resolveOsDrop, type DropHit, type DropPlan } from './drag';
 import { clipCount, effectiveClip, pastePlan } from './clip';
 import { baseName, esc, expand, isWithin, joinPath, parentOf, pathKey, pretty, samePath } from './format';
 import { enqueueConflict, forgetConflicts } from './conflicts';
@@ -222,7 +222,7 @@ import {
   isTrashPath,
   loadPage,
   NAME_COL_MIN,
-  noteVisit,
+  navigateDir,
   pageDefaults,
   pageAgent,
   pageForRequest,
@@ -238,12 +238,12 @@ import {
   rowHeight,
   scheduleReload,
   scheduleSave,
-  seedColumnListing,
   showHiddenFiles,
   stageAdd,
   stageRemove,
   startSearch,
   store,
+  type NavStep,
   type StagedRef,
   syncPlaceTabs,
   syncReduceTransparency,
@@ -560,7 +560,7 @@ function renderStatusBar(): void {
   const page = currentPage();
   // 撑满时别的面板看不见，搬运目标与「面板数」都按只看得到的那一块算。
   const targets = page && page.kind === 'dir' && !maximizedPane() ? transferTargets(page) : [];
-  const preferred = maximizedPane() ? null : transferTarget(w());
+  const preferred = maximizedPane() ? null : transferTarget(w(), isTrashPage);
   const target = targets.find((t) => t.pageId === preferred) ?? targets[0] ?? null;
   paintToolbar(targets, target?.pageId ?? null);
   syncNativeMenu();
@@ -1045,26 +1045,46 @@ function clearSearchInput(pageId: string): void {
   collapseFilter(pageId);
 }
 
-function jumpToHistory(page: Page, pageId: string): void {
+function runNav(pageId: string, step: NavStep): void {
+  const outcome = navigateDir(pageId, step);
+  if (outcome.kind === 'none') return;
+  if (outcome.kind === 'same') {
+    paintSelection(pageId);
+    renderStatusBar();
+    return;
+  }
+  if (outcome.kind === 'exited') {
+    renderPanes();
+    syncWatchers();
+    renderStatusBar();
+    return;
+  }
   closePreview();
-  page.path = page.hist[page.idx];
-  noteVisit(page.path);
-  const view = viewOf(pageId);
-  view.sel.clear();
-  view.anchor = undefined;
-  view.query = '';
-  view.scroll = 0;
-  // 就地展开只属于原来那个目录：换了目录就全收起来（连同接好的顺序与过滤缓冲）。
-  view.expanded = undefined;
-  view.nested = undefined;
-  view.nestTyping = false;
   clearSearchInput(pageId);
   loadPage(pageId);
+  // 退出搜索会换掉整块面板结构（搜索条 → 路径栏 + 目录列表）。
+  if (outcome.exitedSearch) renderPanes();
   paintPathbar(pageId);
   renderSidebar();
   renderStatusBar();
   syncWatchers();
   scheduleSave();
+}
+
+function navigate(pageId: string, path: string, options: { force?: boolean } = {}): void {
+  runNav(pageId, { kind: 'path', path, force: options.force });
+}
+
+function goBack(pageId: string): void {
+  runNav(pageId, { kind: 'back' });
+}
+
+function goForward(pageId: string): void {
+  runNav(pageId, { kind: 'forward' });
+}
+
+function goUp(pageId: string): void {
+  runNav(pageId, { kind: 'up' });
 }
 
 /**
@@ -1099,8 +1119,6 @@ async function revealFileInFocus(path: string): Promise<void> {
   await openDirInFocus(dir);
   const page = currentPage();
   if (!page || page.kind !== 'dir' || !samePath(page.path, dir)) return;
-  // 面板还停在搜索态时行身份是路径，按名字选不上：先退回目录列表再定位。
-  if (viewOf(page.id).search) leaveSearch(page.id);
   // 列表还在读：挂着，等 onListingChanged 到货后补选中。
   if (!viewOf(page.id).loaded) {
     pendingPick.set(page.id, [name]);
@@ -1136,45 +1154,6 @@ function revealFileAt(path: string, where: 'split' | 'group'): void {
   renderAll();
 }
 
-function navigate(pageId: string, path: string, options: { force?: boolean } = {}): void {
-  const page = pageOf(pageId);
-  if (!isDirPage(page)) return;
-  if (page.path === path && !options.force) {
-    viewOf(pageId).sel.clear();
-    paintSelection(pageId);
-    renderStatusBar();
-    return;
-  }
-  // 分栏视图里，刚离开的这一级马上会变成左边一栏：手上的列表直接塞进缓存，别让它先闪一下「正在读取」。
-  const leaving = viewOf(pageId);
-  if (page.mode === 'columns' && leaving.loaded && !leaving.loading) seedColumnListing(page.path, leaving.entries);
-  page.path = path;
-  noteVisit(path);
-  page.hist = page.hist.slice(0, page.idx + 1);
-  page.hist.push(path);
-  page.idx = page.hist.length - 1;
-  jumpToHistory(page, pageId);
-}
-
-function goBack(pageId: string): void {
-  const page = pageOf(pageId);
-  if (!page || page.idx <= 0) return;
-  page.idx -= 1;
-  jumpToHistory(page, pageId);
-}
-
-function goForward(pageId: string): void {
-  const page = pageOf(pageId);
-  if (!page || page.idx >= page.hist.length - 1) return;
-  page.idx += 1;
-  jumpToHistory(page, pageId);
-}
-
-function goUp(pageId: string): void {
-  const page = pageOf(pageId);
-  if (page) navigate(pageId, parentOf(page.path));
-}
-
 /* ============================== 选择与打开 ============================== */
 
 function findEntry(pageId: string, key: string): Entry | undefined {
@@ -1196,14 +1175,7 @@ function openEntry(pageId: string, name: string): void {
   if (!page || !entry) return;
   const intoDir = (entry.kind === 'dir' && !entry.isBundle) || (entry.kind === 'symlink' && entry.targetIsDir);
   if (intoDir) {
-    // 从搜索结果跳进某个目录 = 换回目录态；面板结构要跟着重建。
-    if (viewOf(pageId).search) {
-      exitSearch(pageId);
-      navigate(pageId, entry.path);
-      renderPanes();
-      renderStatusBar();
-      return;
-    }
+    // 从搜索结果跳进某个目录 = 换回目录态；navigate 自己会先退出搜索并重建面板结构。
     navigate(pageId, entry.path);
     return;
   }
@@ -2498,7 +2470,7 @@ function transferTo(moving: boolean, targetId?: string): void {
     toast(page.kind === 'settings' ? t('设置页没有文件可以搬运') : t('这块面板没有文件可以搬运'));
     return;
   }
-  const id = targetId ?? transferTarget(w());
+  const id = targetId ?? transferTarget(w(), isTrashPage);
   if (!id) {
     toast(t('没有另一个面板可以接收'));
     return;
@@ -2508,6 +2480,10 @@ function transferTo(moving: boolean, targetId?: string): void {
   if (!targetPage) return;
   if (!isDirPage(targetPage)) {
     toast(t('另一个面板没有目录'));
+    return;
+  }
+  if (isTrashPage(targetPage)) {
+    toast(t('废纸篓不能作为搬运目标'));
     return;
   }
   const sources = selectionPaths(page.id);
@@ -2613,6 +2589,7 @@ async function pasteInto(): Promise<void> {
     toast(t('这一页没有目录可以粘贴'));
     return;
   }
+  if (blockedByTrash(page, 'paste')) return;
   if (blockedBySearch(page.id, '粘贴')) return;
   // 系统剪贴板可能刚在别的应用里被改过：粘贴这一刻读一次，不吃轮询的旧快照。
   const fresh = await ipc.clipboardRead().catch(() => null);
@@ -3149,10 +3126,31 @@ function blockedBySearch(pageId: string, what: string): boolean {
   return true;
 }
 
+function isTrashPage(page: Page | undefined): boolean {
+  return page?.kind === 'dir' && isTrashPath(page.path);
+}
+
+/** 废纸篓页不能新建 / 重命名 / 粘贴：落盘绕开系统废纸篓接口，条目没有原位置。 */
+function blockedByTrash(page: Page | undefined, action: ActionId): boolean {
+  if (!isTrashPage(page)) return false;
+  const message =
+    action === 'newFolder' || action === 'newFile'
+      ? t('废纸篓里不能新建')
+      : action === 'rename'
+        ? t('废纸篓里不能重命名')
+        : action === 'paste'
+          ? t('废纸篓里不能粘贴')
+          : null;
+  if (!message) return false;
+  toast(message);
+  return true;
+}
+
 /** 新建空文件：和新建文件夹同一条路——落点、唯一名、就地重命名都复用。 */
 function newFile(pageId: string): void {
   const page = pageOf(pageId);
   if (!isDirPage(page)) return;
+  if (blockedByTrash(page, 'newFile')) return;
   if (blockedBySearch(pageId, '新建文件')) return;
   const taken = new Set(viewOf(pageId).entries.map((entry) => entry.name));
   const name = uniqueName(taken, `${t('未命名')}.txt`);
@@ -3163,6 +3161,7 @@ function newFile(pageId: string): void {
 function newFolder(pageId: string): void {
   const page = pageOf(pageId);
   if (!isDirPage(page)) return;
+  if (blockedByTrash(page, 'newFolder')) return;
   // 新建出来的文件夹不在搜索结果里，先出去再说。
   if (blockedBySearch(pageId, '新建文件夹')) return;
   const taken = new Set(viewOf(pageId).entries.map((entry) => entry.name));
@@ -3880,21 +3879,30 @@ async function exportCard(card: Card): Promise<void> {
 }
 
 /** 结果面板的「导出…」：导出**当前显示的那一份**，按设置决定译文还是对照。 */
+/** 同一块结果面板的导出还在路上时，连按 ⌘S 或连点导出键只算一次。 */
+const exportingResults = new Set<string>();
+
 async function exportResult(pageId: string): Promise<void> {
-  const sub = shownSubmission(pageId);
-  if (!sub) return;
-  if (!sub.done) {
-    toast(t('这一轮还没写完，等它结束再导出'));
-    return;
+  if (exportingResults.has(pageId)) return;
+  exportingResults.add(pageId);
+  try {
+    const sub = shownSubmission(pageId);
+    if (!sub) return;
+    if (!sub.done) {
+      toast(t('这一轮还没写完，等它结束再导出'));
+      return;
+    }
+    if (!sub.path) {
+      toast(t('这一份没有源文件：用复制，或让 agent 自己写盘'));
+      return;
+    }
+    const main = submissionText(sub);
+    const compare = store.exportView === 'cmp' && canCompare(sub);
+    const body = compare ? compareMarkdown(sub.blocks) : main;
+    await exportBody(sub.path, body, exportFileName(sub));
+  } finally {
+    exportingResults.delete(pageId);
   }
-  if (!sub.path) {
-    toast(t('这一份没有源文件：用复制，或让 agent 自己写盘'));
-    return;
-  }
-  const main = submissionText(sub);
-  const compare = store.exportView === 'cmp' && canCompare(sub);
-  const body = compare ? compareMarkdown(sub.blocks) : main;
-  await exportBody(sub.path, body, exportFileName(sub));
 }
 
 function copyResultAll(pageId: string): void {
@@ -4428,6 +4436,8 @@ function runAction(id: ActionId, pageId: string = w().focused, anchor?: HTMLElem
   if (!page) return;
   // 非目录页没有目录、条目与视图，目录类动作直接忽略（工具栏已置灰，这里是键盘入口的兜底）。
   if (!isDirPage(page) && DIR_ONLY_ACTIONS.includes(id)) return;
+  // 废纸篓页不能新建 / 重命名 / 粘贴：右键菜单、⇧⇧ 命令表与快捷键同口径，给一句提示而不是静默。
+  if (blockedByTrash(page, id)) return;
   // 搜索态：这些动作要按「面板目录 + 名字」拼路径，而行里存的是完整路径——键盘入口在这里兜底。
   if (SEARCH_BLOCKED_ACTIONS.includes(id) && blockedBySearch(pageId, '做这个操作')) return;
   switch (id) {
@@ -4553,7 +4563,7 @@ function menuContext(page: Page, over: Partial<MenuContext> = {}): MenuContext {
   const search = Boolean(view.search);
   return {
     page,
-    trash: page.kind === 'dir' && isTrashPath(page.path),
+    trash: isTrashPage(page),
     sel: search ? selectedEntries(page, view).length : view.sel.size,
     search,
     clip: clipCount(store.clipboard, store.systemClip),
@@ -4586,7 +4596,7 @@ function transferTargets(page: Page): MenuTarget[] {
   for (const id of displayedIds(w())) {
     if (id === page.id) continue;
     const other = pageOf(id);
-    if (!other || other.kind !== 'dir' || seen.has(other.path)) continue;
+    if (!other || other.kind !== 'dir' || isTrashPage(other) || seen.has(other.path)) continue;
     seen.add(other.path);
     targets.push({ pageId: other.id, label: `「${baseName(other.path)}」`, path: other.path });
   }
@@ -6567,42 +6577,13 @@ function dismissGhost(): void {
   window.setTimeout(() => ghost.remove(), 200);
 }
 
-/** 指针下有没有落点：侧栏先认（拖上去是固定），文件搬运认带 `data-drop` 的元素，编辑页正文另有 `.ed-host` 这一处。 */
-function hitAt(x: number, y: number): { hit: DropHit | null; el: HTMLElement | null } {
-  const under = document.elementFromPoint(x, y) as HTMLElement | null;
-  // 暂存区在侧栏里，但落点语义是「存起来」：比侧栏整块的「固定」先认。
-  // 高亮落在指针底下那一块（入口行或卡片），别只框住入口、卡片却不亮。
-  const stage = under?.closest<HTMLElement>('[data-drop-stage]') ?? null;
-  if (stage) return { hit: { stage: true }, el: under?.closest<HTMLElement>('.stage-entry, .stage-shelf') ?? stage };
-  // 侧栏整块是「固定」落点：拖进列表任何位置都按行间插入，不再分标签行 / 空白。
-  const pin = under?.closest<HTMLElement>('[data-drop-pin]') ?? null;
-  if (pin) return { hit: { pin: true }, el: pin };
-  const node = under?.closest<HTMLElement>('[data-drop]') ?? null;
-  if (!node) {
-    // 编辑页正文：拖进来是插引用（与文件搬运不同的落点，不进 `data-drop` 那套）。
-    const host = under?.closest<HTMLElement>('.ed-host[data-edhost]') ?? null;
-    if (!host?.dataset.edhost) return { hit: null, el: null };
-    return { hit: { editor: host.dataset.edhost }, el: host };
-  }
-  return {
-    hit: {
-      path: node.dataset.dropDir,
-      paneId: node.dataset.dropPane,
-      trash: node.dataset.dropTrash === '1',
-      agent: node.dataset.dropAgent === 'translate' ? 'translate' : undefined,
-      ref: node.dataset.dropRef === '1',
-      agentPane: node.closest<HTMLElement>('.pane')?.dataset.pane,
-    },
-    el: node,
-  };
-}
-
 /**
  * 拖到侧栏下方那一带就把卡片弹出来当落点——不必瞄准入口那一行。
- * 标签行有自己的落点（搬进它所在目录），仍让它们优先。
+ * 标签行与「＋ 新建面板区」有自己的落点，仍让它们优先。
  */
 function guideStage(x: number, y: number, hit: DropHit | null, el: HTMLElement | null): boolean {
   if (hit?.stage || el?.closest('.page-item[data-page]')) return false;
+  if (document.elementFromPoint(x, y)?.closest('.page-add')) return false;
   // 从暂存区里拖出来的条目不再落回暂存区：这一带对它不是落点，别把卡片弹出来。
   if (dragging?.fromStage) return false;
   const stage = document.getElementById('stage');
@@ -8323,6 +8304,7 @@ function wireRailPeek(): void {
 function renameFirst(pageId: string): void {
   const view = viewOf(pageId);
   if (view.sel.size !== 1) return;
+  if (blockedByTrash(pageOf(pageId), 'rename')) return;
   const key = firstName(pageId);
   const entry = key ? findEntry(pageId, key) : undefined;
   if (!entry || (view.search && isDirEntry(entry))) return;
@@ -8644,12 +8626,14 @@ function onKeyDown(event: KeyboardEvent): void {
       paintSettingsControls();
       renderStatusBar();
     }
-    // 焦点面板是编辑页时 ⌘S 是存盘；Hosts 页是应用；别的页面仍是收起 / 展开侧栏，⌘\ 到处都能收。
+    // 焦点面板是编辑页时 ⌘S 是存盘；结果页导出当前这一份；Hosts 页是应用；Shell 页保存分组；
+    // 别的页面仍是收起 / 展开侧栏，⌘\ 到处都能收。
     else if (key === 's') {
-      const page = pageOf(pageId);
-      if (page?.kind === 'editor') void saveEditor(pageId);
-      else if (page?.kind === 'hosts') void hostsSaveShortcut();
-      else if (page?.kind === 'shell') shellSaveShortcut();
+      const target = saveKeyTarget(pageOf(pageId)?.kind);
+      if (target === 'save') void saveEditor(pageId);
+      else if (target === 'export') void exportResult(pageId);
+      else if (target === 'hosts') void hostsSaveShortcut();
+      else if (target === 'shell') shellSaveShortcut();
       else toggleRail();
     }
     else if (event.code === 'Backslash') toggleRail();

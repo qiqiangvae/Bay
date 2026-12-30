@@ -603,9 +603,13 @@ export function switcherOrder(ws: Workspace, recent: readonly GroupLayout[]): nu
   return order;
 }
 
-/** F5/F6 的目标：当前面板区里焦点之外的某个面板，优先 prevFocus。 */
-export function transferTarget(ws: Workspace): string | null {
-  const others = displayedIds(ws).filter((id) => id !== ws.focused);
+/** F5/F6 的目标：当前面板区里焦点之外的某个面板，优先 prevFocus；废纸篓面板不当目标。 */
+export function transferTarget(ws: Workspace, isTrash: (page: Page) => boolean = () => false): string | null {
+  const others = displayedIds(ws).filter((id) => {
+    if (id === ws.focused) return false;
+    const page = pageById(ws, id);
+    return !page || !isTrash(page);
+  });
   if (!others.length) return null;
   return others.includes(ws.prevFocus) ? ws.prevFocus : others[0];
 }

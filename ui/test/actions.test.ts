@@ -5,6 +5,7 @@ import {
   darkIcon,
   darkLabel,
   menuLabel,
+  saveKeyTarget,
   toolbarHTML,
   type ActionCtx,
   type ToolbarCtx,
@@ -62,6 +63,23 @@ describe('动作可用性', () => {
     expect(enabled('rename', ctx({ sel: 2 }))).toBe(false);
     expect(enabled('trash', ctx())).toBe(false);
     expect(enabled('trash', ctx({ sel: 2 }))).toBe(true);
+  });
+
+  it('废纸篓页不能新建、重命名、粘贴，只留还原 / 删除 / 清空', () => {
+    const trash = ctx({ trash: true, sel: 1, clip: 2, hasTarget: true });
+    expect(enabled('newFolder', trash)).toBe(false);
+    expect(enabled('newFile', trash)).toBe(false);
+    expect(enabled('rename', trash)).toBe(false);
+    expect(enabled('paste', trash)).toBe(false);
+    expect(enabled('trash', trash)).toBe(false);
+    expect(enabled('restore', trash)).toBe(true);
+    expect(enabled('deleteNow', trash)).toBe(true);
+    expect(enabled('emptyTrash', trash)).toBe(true);
+    // 搬运仍按有没有可用目标判：目标列表里不会有废纸篓面板。
+    expect(enabled('copyTo', trash)).toBe(true);
+    expect(enabled('moveTo', trash)).toBe(true);
+    expect(enabled('copyTo', { ...trash, hasTarget: false })).toBe(false);
+    expect(enabled('moveTo', { ...trash, hasTarget: false })).toBe(false);
   });
 
   it('搜索态下按选中条目恢复文件动作，目录结果没有重命名', () => {
@@ -537,5 +555,17 @@ describe('翻译入口的可用性', () => {
     expect(enabled('translate', ctx({ sel: 1, translatable: 1, translateEnabled: false }))).toBe(false);
     // 设置页与搜索态：页面本身就不是目录。
     expect(enabled('translate', ctx({ page: page('list', 'settings'), sel: 1, translatable: 1 }))).toBe(false);
+  });
+});
+
+describe('⌘S 按焦点页分流', () => {
+  it('编辑页存盘、结果页导出、Hosts / Shell 保存，其余（含便签与目录页）收起侧栏', () => {
+    expect(saveKeyTarget('editor')).toBe('save');
+    expect(saveKeyTarget('translation')).toBe('export');
+    expect(saveKeyTarget('hosts')).toBe('hosts');
+    expect(saveKeyTarget('shell')).toBe('shell');
+    for (const kind of ['dir', 'settings', 'sessions', 'agent', 'doc', 'welcome', 'scratch', undefined] as const) {
+      expect(saveKeyTarget(kind)).toBe('rail');
+    }
   });
 });

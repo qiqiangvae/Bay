@@ -1,7 +1,85 @@
-import { describe, expect, it } from 'vitest';
-import { dropCue, dropCursor, dropLabel, inStageGuide, outsideWindow, resolveDrop, resolveOsDrop } from '../src/drag';
+import { describe, expect, it, vi } from 'vitest';
+import { dropCue, dropCursor, dropLabel, hitAt, inStageGuide, outsideWindow, resolveDrop, resolveOsDrop } from '../src/drag';
 
 const source = { paneId: 'p1', paths: ['/Users/ada/下载/a.txt'] };
+
+type FakeEl = {
+  dataset: Record<string, string | undefined>;
+  closest(selector: string): FakeEl | null;
+};
+
+/** 按指针底下「同时套着哪几层」拼一个最小元素：侧栏整块、标签行、暂存区、编辑正文。 */
+function underWith(layers: {
+  stage?: boolean;
+  drop?: Record<string, string>;
+  pin?: boolean;
+  editor?: string;
+}): FakeEl {
+  const leaf: FakeEl = { dataset: {}, closest: () => null };
+  const dropEl: FakeEl = { dataset: layers.drop ?? {}, closest: () => null };
+  const hostEl: FakeEl = { dataset: { edhost: layers.editor }, closest: () => null };
+  return {
+    dataset: {},
+    closest(selector) {
+      if (selector === '[data-drop-stage]') return layers.stage ? leaf : null;
+      if (selector === '.stage-entry, .stage-shelf') return layers.stage ? leaf : null;
+      if (selector === '[data-drop]') return layers.drop ? dropEl : null;
+      if (selector === '[data-drop-pin]') return layers.pin ? leaf : null;
+      if (selector === '.ed-host[data-edhost]') return layers.editor ? hostEl : null;
+      return null;
+    },
+  };
+}
+
+function hitFor(layers: Parameters<typeof underWith>[0]) {
+  vi.stubGlobal('document', { elementFromPoint: () => underWith(layers) });
+  return hitAt(120, 120);
+}
+
+describe('命中优先级（行优先）', () => {
+  it('侧栏里带 data-drop 的标签行压过整条侧栏的固定', () => {
+    const row = hitFor({ drop: { dropDir: '/Users/ada/文稿' }, pin: true });
+    expect(row.hit).toMatchObject({ path: '/Users/ada/文稿' });
+    expect(row.hit?.pin).toBeUndefined();
+
+    const trash = hitFor({ drop: { dropTrash: '1' }, pin: true });
+    expect(trash.hit).toMatchObject({ trash: true });
+    expect(trash.hit?.pin).toBeUndefined();
+  });
+
+  it('暂存区在最前，压过标签行与固定', () => {
+    const stage = hitFor({ stage: true, drop: { dropDir: '/Users/ada/文稿' }, pin: true });
+    expect(stage.hit).toEqual({ stage: true });
+  });
+
+  it('侧栏其余位置才是固定', () => {
+    const pin = hitFor({ pin: true });
+    expect(pin.hit).toEqual({ pin: true });
+  });
+
+  it('编辑页正文不进 data-drop，也不在侧栏里', () => {
+    expect(hitFor({ editor: 'p_ed' }).hit).toEqual({ editor: 'p_ed' });
+    expect(hitFor({}).hit).toBeNull();
+  });
+
+  it('命中矩阵落下去的动作：搬运 / ⌥ 复制 / 废纸篓 / 固定 / Finder 复制', () => {
+    const row = hitFor({ drop: { dropDir: '/Users/ada/文稿' }, pin: true }).hit;
+    expect(resolveDrop(row, source, false)).toEqual({ action: 'move', destDir: '/Users/ada/文稿' });
+    expect(resolveDrop(row, source, true)).toEqual({ action: 'copy', destDir: '/Users/ada/文稿' });
+    expect(resolveOsDrop(row)).toEqual({ action: 'copy', destDir: '/Users/ada/文稿' });
+
+    const trash = hitFor({ drop: { dropTrash: '1' }, pin: true }).hit;
+    expect(resolveDrop(trash, source, false)).toEqual({ action: 'trash', destDir: '' });
+    expect(resolveDrop(trash, source, true)).toEqual({ action: 'trash', destDir: '' });
+    expect(resolveOsDrop(trash)).toEqual({ action: 'trash', destDir: '' });
+
+    const pin = hitFor({ pin: true }).hit;
+    expect(resolveDrop(pin, source, false)).toEqual({ action: 'pin', destDir: '' });
+    expect(resolveDrop(pin, source, true)).toEqual({ action: 'pin', destDir: '' });
+    expect(resolveOsDrop(pin)).toEqual({ action: 'pin', destDir: '' });
+    expect(dropLabel(resolveDrop(pin, source, false), 3, false)).toBe('固定 3 项到侧边栏');
+  });
+});
 
 describe('页内拖动', () => {
   it('另一块面板的空白：搬进它的当前目录，默认移动', () => {
