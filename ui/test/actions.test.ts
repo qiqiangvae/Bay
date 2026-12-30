@@ -5,6 +5,7 @@ import {
   darkIcon,
   darkLabel,
   menuLabel,
+  renameBlockedInSearch,
   saveKeyTarget,
   toolbarHTML,
   type ActionCtx,
@@ -65,6 +66,23 @@ describe('动作可用性', () => {
     expect(enabled('trash', ctx({ sel: 2 }))).toBe(true);
     expect(enabled('compress', ctx({ sel: 1 }))).toBe(true);
     expect(enabled('extract', ctx({ sel: 1, leadIsArchive: true }))).toBe(true);
+  });
+
+  it('搜索态只挡目录结果的改名，文件结果照旧', () => {
+    expect(renameBlockedInSearch(false, false)).toBe(false);
+    expect(renameBlockedInSearch(false, true)).toBe(false);
+    expect(renameBlockedInSearch(true, false)).toBe(false);
+    expect(renameBlockedInSearch(true, true)).toBe(true);
+  });
+
+  it('键盘按当前条目、菜单按上下文 lead，两边各传自己的值', () => {
+    // 搜索里 lead 是文件、当前条目是文件夹：键盘按条目挡，不被 lead 带偏；
+    // 菜单仍按 lead 给出「重命名」，两者不是同一行时各管各的。
+    expect(renameBlockedInSearch(true, true)).toBe(true);
+    expect(enabled('rename', ctx({ sel: 1, search: true, leadIsDir: false }))).toBe(true);
+    // 反过来：lead 是文件夹、当前条目是文件，菜单收起这项，键盘照改不误。
+    expect(renameBlockedInSearch(true, false)).toBe(false);
+    expect(enabled('rename', ctx({ sel: 1, search: true, leadIsDir: true }))).toBe(false);
   });
 
   it('废纸篓页不能新建、重命名、粘贴，只留还原 / 删除 / 清空', () => {

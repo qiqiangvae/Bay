@@ -82,6 +82,7 @@ const en: Record<string, string | [string, string]> = {
   '不能把文件夹放进它自己内部': 'Cannot put a folder inside itself',
   '废纸篓里不能新建': 'Cannot create items in the Trash',
   '废纸篓里不能重命名': 'Cannot rename items in the Trash',
+  '搜索结果里不能重命名文件夹': 'Cannot rename folders from search results',
   '废纸篓里不能粘贴': 'Cannot paste into the Trash',
   '废纸篓里不能压缩': 'Cannot compress items in the Trash',
   '废纸篓里不能解压': 'Cannot extract archives in the Trash',
