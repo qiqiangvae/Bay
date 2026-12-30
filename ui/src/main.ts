@@ -49,6 +49,7 @@ import {
   isDirEntry,
   listedColumns,
   markFreshRows,
+  revealScrollTop,
   selectedEntries,
   visibleEntries,
 } from './list';
@@ -1290,6 +1291,16 @@ function revealIndex(pageId: string, at: number): void {
   const view = viewOf(pageId);
   const listEl = document.querySelector<HTMLElement>(`.list[data-list="${pageId}"]`);
   if (!listEl) return;
+  // 分栏的竖向滚动在每栏自己的 .colrows 上（.list 只管横向）：只滚当前栏，用行的实测位置。
+  // 调用方都是「先画后滚」，重画时贴回的旧 scrollTop 已经就位，这里写入的才是本次的新值。
+  // 搜索态的栏链换成普通行（行滚在 .list 上），没有 .col.cur，就落回下面的列表公式。
+  const body = pageOf(pageId)?.mode === 'columns' ? listEl.querySelector<HTMLElement>('.col.cur .colrows') : null;
+  const row = body?.querySelectorAll<HTMLElement>('.row')[at];
+  if (body && row) {
+    const top = body.scrollTop + row.getBoundingClientRect().top - body.getBoundingClientRect().top;
+    body.scrollTop = revealScrollTop(body.scrollTop, top, row.offsetHeight, body.clientHeight);
+    return;
+  }
   const top = at * rowHeight() + HEAD_H;
   if (top < listEl.scrollTop + HEAD_H) listEl.scrollTop = Math.max(0, top - HEAD_H);
   else if (top + rowHeight() > listEl.scrollTop + listEl.clientHeight)

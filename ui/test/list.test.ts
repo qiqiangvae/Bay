@@ -4,6 +4,7 @@ import {
   createTypeahead,
   emptyHTML,
   headHTML,
+  revealScrollTop,
   rowHTML,
   scrollAnchorFor,
   searchHeadHTML,
@@ -299,6 +300,26 @@ describe('列项', () => {
     const byExt = sortEntries([a, b].slice(), { key: 'ext', dir: 1 }, false);
     // 扩展名按字母：png 排在 txt 前面。
     expect(byExt.map((item) => item.name)).toEqual(['b.png', 'a.txt']);
+  });
+});
+
+describe('把一条滚进可视范围', () => {
+  const h = 20;
+  const viewport = 300;
+  it('本来就看得见就原样返回', () => {
+    expect(revealScrollTop(100, 200, h, viewport)).toBe(100);
+    expect(revealScrollTop(0, 0, h, viewport)).toBe(0);
+  });
+
+  it('在上边缘之外：滚到行顶上方留一条行高，不越过 0', () => {
+    expect(revealScrollTop(300, 310, h, viewport)).toBe(310 - h);
+    expect(revealScrollTop(0, 0, h, viewport)).toBe(0);
+  });
+
+  it('在下边缘之外：滚到行底下方留一条行高', () => {
+    expect(revealScrollTop(100, 400, h, viewport)).toBe(400 + 2 * h - viewport);
+    // 到底了就由浏览器夹住，这里只给目标值。
+    expect(revealScrollTop(0, 280, h, viewport)).toBe(280 + 2 * h - viewport);
   });
 });
 

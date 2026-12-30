@@ -43,6 +43,16 @@ export function scrollAnchorFor(view: PageView): ScrollAnchor | undefined {
   return { name: items[index].name, index, offset: view.scroll - HEAD_H - index * rowHeight() };
 }
 
+/**
+ * 把一条滚进可视范围的最小滚动量：上下各留一条行高的余量，越界只挪到贴边，本来就看得见就原样返回。
+ * 坐标都是内容坐标系（行顶相对滚动内容顶部），与 DOM 无关，分栏和列表共用这一份算法。
+ */
+export function revealScrollTop(scrollTop: number, top: number, height: number, viewport: number): number {
+  if (top - height < scrollTop) return Math.max(0, top - height);
+  if (top + height * 2 > scrollTop + viewport) return top + height * 2 - viewport;
+  return scrollTop;
+}
+
 const collator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' });
 
 /**
