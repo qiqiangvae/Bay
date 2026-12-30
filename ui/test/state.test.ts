@@ -1,7 +1,7 @@
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import { paneIds } from '../src/layout';
 import { ipc } from '../src/ipc';
-import { makeWorkspace } from '../src/workspace';
+import { duplicateWorkspace, makeWorkspace, openDoc, openSessions } from '../src/workspace';
 import type { Page } from '../src/types';
 
 // state.ts 经 ipc 触达 @tauri-apps/api、经主题触达 window/document；在导入前垫好最小 DOM。
@@ -705,6 +705,60 @@ describe('非目录页读回', () => {
     expect(agent.hist).toEqual([]);
     expect(result.kind).toBe('translation');
     expect(result.path).toBe('');
+  });
+});
+
+describe('复制工作区的页面读回', () => {
+  it('路径为空的旧坏目录页整页丢弃，会话页与文档页照常读回', () => {
+    const ok = restore({
+      version: 1,
+      activeWorkspaceId: 'ws_bad',
+      workspaces: [
+        {
+          id: 'ws_bad',
+          name: '副本',
+          color: 'blue',
+          focused: 'p1',
+          prevFocus: 'p1',
+          activeGroup: 0,
+          groups: [
+            { type: 'pane', page: 'p1' },
+            { type: 'split', dir: 'row', ratio: 0.5, a: { type: 'pane', page: 's1' }, b: { type: 'pane', page: 'd1' } },
+            { type: 'pane', page: 'b1' },
+          ],
+          pages: [
+            pages[0],
+            { id: 's1', kind: 'sessions', pinned: false },
+            { id: 'd1', kind: 'doc', doc: 'changelog', pinned: false },
+            { id: 'b1', kind: 'dir', path: '', pinned: false, hist: [''], idx: 0 },
+          ],
+        },
+      ],
+    });
+    expect(ok).toBe(true);
+    const w = state.ws();
+    expect(w.pages.map((p) => p.id)).not.toContain('b1');
+    expect(w.pages.some((p) => p.kind === 'dir' && p.path === '')).toBe(false);
+    expect(w.pages.find((p) => p.id === 's1')!.kind).toBe('sessions');
+    const doc = w.pages.find((p) => p.id === 'd1')!;
+    expect(doc.kind).toBe('doc');
+    expect(doc.doc).toBe('changelog');
+    expect(paneIds(w.groups[1].node)).toEqual(['s1', 'd1']);
+  });
+
+  it('复制工作区里的会话页与文档页落盘再读回都还在', () => {
+    const source = makeWorkspace('源', 'blue', ['/Users/test/home']);
+    openSessions(source);
+    openDoc(source, 'changelog');
+    const copy = duplicateWorkspace(source);
+    state.store.workspaces = [copy];
+    state.store.wsIndex = 0;
+    expect(restore(state.serializeWorkspaces() as unknown as Record<string, unknown>)).toBe(true);
+    const w = state.ws();
+    expect(w.pages.some((p) => p.kind === 'sessions')).toBe(true);
+    const doc = w.pages.find((p) => p.kind === 'doc')!;
+    expect(doc.doc).toBe('changelog');
+    expect(w.pages.some((p) => p.kind === 'dir' && p.path === '')).toBe(false);
   });
 });
 
