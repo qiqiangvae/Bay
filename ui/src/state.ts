@@ -1664,7 +1664,11 @@ export function startSearch(pageId: string, query: string, expanded: boolean): v
   if (!trimmed) return;
   const view = viewOf(pageId);
   const previous = view.search;
-  if (previous?.running) void ipc.cancelListing(previous.req).catch(() => {});
+  if (previous) {
+    if (previous.running) void ipc.cancelListing(previous.req).catch(() => {});
+    // 换新 req 之后，旧搜索的 chunk/end 会被 req 比对挡掉，它自己的 dropTask 也就跑不到：这里当场摘。
+    dropTask(`search:${previous.req}`);
+  }
   const requestId = requestIdFor(pageId);
   view.search = {
     query: trimmed,

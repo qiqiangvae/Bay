@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ipc } from '../src/ipc';
+import { resetTasks, taskList } from '../src/tasks';
 import { emptyHTML, visibleEntries } from '../src/list';
 
 // 切面板区（main.ts 的 ensureListings）与外部改动都走 scheduleReload → refreshPage：重列一块已经显示过的
@@ -49,6 +50,7 @@ beforeEach(() => {
   // 页面视图挂在模块级的 store 上，换一份 state 不会跟着清：每个用例自己从空开始。
   state.resetPageView('p1');
   state.resetPageView('p2');
+  resetTasks();
   // 第一次列目录已经跑完：面板里有三行内容。
   state.applyDirChunk('p1', [entry('a.txt'), entry('b.txt'), entry('c.txt')]);
   state.applyDirEnd('p1', 3);
@@ -189,5 +191,67 @@ describe('显示隐藏文件动了，搜索态跟着重跑', () => {
     state.applySearchEnd('p1', third, [], 0);
     expect(shown()).toEqual(['env.txt']);
     expect(state.viewOf('p1').search?.running).toBe(false);
+  });
+});
+
+describe('搜索重跑时摘掉旧的那条任务', () => {
+  const searches = () => taskList().filter((task) => task.source === 'search');
+
+  /** 起一条搜索，返回它的 requestId（ipc.search 的第 6 个参数）。 */
+  function start(query: string, expanded: boolean): string {
+    const search = vi.spyOn(ipc, 'search').mockResolvedValue(undefined);
+    state.startSearch('p1', query, expanded);
+    return search.mock.calls[search.mock.calls.length - 1][5];
+  }
+
+  beforeEach(() => stubListing());
+
+  it('改词重搜：旧条目当场摘掉，迟到的 chunk 与 end 不把它带回来', () => {
+    const search = vi.spyOn(ipc, 'search').mockResolvedValue(undefined);
+    state.startSearch('p1', 'env', false);
+    const first = search.mock.calls[0][5];
+    expect(searches()).toHaveLength(1);
+
+    state.startSearch('p1', 'git', false);
+    const second = search.mock.calls[1][5];
+    expect(searches().map((task) => task.id)).toEqual([`search:${second}`]);
+
+    state.applySearchChunk('p1', first, [entry('.env')]);
+    state.applySearchEnd('p1', first, [], 0);
+    expect(searches().map((task) => task.id)).toEqual([`search:${second}`]);
+  });
+
+  it('搜索态按 ⌘R 重跑同一条搜索：连按两次也只有一条', () => {
+    // main.ts 的 refresh 分支就是拿 view.search 原样再调一次 startSearch。
+    state.startSearch('p1', 'env', true);
+    state.startSearch('p1', 'env', true);
+    state.startSearch('p1', 'env', true);
+    expect(searches()).toHaveLength(1);
+  });
+
+  it('搜索态拨显示隐藏文件：重跑后只剩一条', () => {
+    state.startSearch('p1', 'env', true);
+    state.showHiddenFiles(true);
+    state.showHiddenFiles(false);
+    expect(searches()).toHaveLength(1);
+  });
+
+  it('旧任务已正常收尾再重跑：重复 drop 不抛错、不误删新任务', () => {
+    const first = start('env', false);
+    state.applySearchEnd('p1', first, [], 0);
+    expect(searches()).toEqual([]);
+
+    const second = start('env', false);
+    expect(searches().map((task) => task.id)).toEqual([`search:${second}`]);
+  });
+
+  it('正常跑完仍摘掉任务；退出搜索也一次清干净', () => {
+    const first = start('env', false);
+    state.applySearchEnd('p1', first, [], 0);
+    expect(searches()).toEqual([]);
+
+    start('env', false);
+    state.exitSearch('p1');
+    expect(searches()).toEqual([]);
   });
 });
