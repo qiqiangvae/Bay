@@ -79,6 +79,16 @@ PY
   zip -qr 演示压缩包.zip 打包前 && rm -rf 打包前
 )
 
+# 默认不显示的隐藏文件：验搜索态里拨「显示隐藏文件」能不能搜到。
+mkdir -p "$R/07-隐藏文件/.github/workflows"
+(
+  cd "$R/07-隐藏文件"
+  printf 'SECRET=demo\n' > .env
+  printf 'node_modules\n' > .gitignore
+  printf 'name: demo\n' > .github/workflows/ci.yml
+  printf '# 普通文件\n' > 可见-说明.md
+)
+
 cat > "$R/README-验收说明.md" <<'EOF'
 # Bay 验收沙箱
 
@@ -92,6 +102,7 @@ cat > "$R/README-验收说明.md" <<'EOF'
 | 04-只读-往里拖会失败 | `chmod 555`，往里拖**必然**报 operation not permitted，这是故意的 |
 | 05-各类文件 | PNG、2MB 大文件、zip，看图标与大小列 |
 | 06-长目录-200 | 200 个文件；分栏视图里用键盘走选中，看当前栏是否跟着滚 |
+| 07-隐藏文件 | `.env`、`.gitignore`、`.github/`；验搜索态里拨「显示隐藏文件」后结果跟着变 |
 
 验收顺序：
 
@@ -107,6 +118,9 @@ cat > "$R/README-验收说明.md" <<'EOF'
    - 停一下等祖先栏到货 / 重画：选中项位置不变
    - 祖先栏不动：左边栏的竖向位置、整块栏链的横向位置都不跳
    - Home / End / 键入定位同样把选中项滚进当前栏
+8. 打开 07-隐藏文件，进搜索态（过滤框 ⌘↵）搜 `env`：默认搜不到 `.env`；
+   按 ⌘⇧. 或菜单 / 设置页拨「显示隐藏文件」：结果当场出现，关掉当场消失；
+   连续快速拨两次开关，列表只剩最后一次的结果
 EOF
 
 echo "沙箱已重建：$R"

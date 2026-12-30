@@ -58,6 +58,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
+  state.store.showHidden = false;
   state.hooks.listingChanged = () => {};
 });
 
@@ -136,5 +137,57 @@ describe('重列已经显示过的目录', () => {
     state.refreshPage('p2');
     expect(state.viewOf('p2').loading).toBe(true);
     expect(paneShows('p2')).toContain('正在读取');
+  });
+});
+
+describe('显示隐藏文件动了，搜索态跟着重跑', () => {
+  it('搜索页按当前 showHidden 重跑同一条搜索', () => {
+    stubListing();
+    const search = vi.spyOn(ipc, 'search').mockResolvedValue(undefined);
+    state.startSearch('p1', 'env', true);
+    expect(search).toHaveBeenCalledTimes(1);
+
+    state.showHiddenFiles(true);
+    expect(search).toHaveBeenCalledTimes(2);
+    const rerun = search.mock.calls[1];
+    expect(rerun[1]).toBe('env');
+    expect(rerun[2]).toBe(true);
+    expect(rerun[4]).toBe(''); // expanded 还是 true，搜索规则不跟着过滤开关变
+    expect(state.viewOf('p1').search?.query).toBe('env');
+    expect(state.viewOf('p1').search?.expanded).toBe(true);
+  });
+
+  it('普通目录页照旧重列', () => {
+    stubListing();
+    state.showHiddenFiles(true);
+    expect(ipc.listDir).toHaveBeenCalledWith('/tmp/demo', true, state.store.alwaysShowHidden, expect.any(String));
+  });
+
+  it('连续两次重跑：旧搜索迟到的一批与收尾都丢掉，列表只剩最后一次的结果', () => {
+    stubListing();
+    const search = vi.spyOn(ipc, 'search').mockResolvedValue(undefined);
+    const cancel = vi.spyOn(ipc, 'cancelListing').mockResolvedValue(undefined);
+    const shown = (): string[] => {
+      const page = state.ws().pages.find((p) => p.id === 'p1')!;
+      return visibleEntries(page, state.viewOf('p1')).map((e) => e.name);
+    };
+    state.startSearch('p1', 'env', false);
+    state.showHiddenFiles(true);
+    state.showHiddenFiles(false);
+    expect(search.mock.calls.map((call) => call[2])).toEqual([false, true, false]);
+    const [first, second, third] = search.mock.calls.map((call) => call[5]);
+    expect(cancel).toHaveBeenCalledWith(first);
+    expect(cancel).toHaveBeenCalledWith(second);
+
+    state.applySearchChunk('p1', first, [entry('.env')]);
+    state.applySearchEnd('p1', first, [], 0);
+    state.applySearchChunk('p1', second, [entry('.gitignore')]);
+    expect(shown()).toEqual([]);
+    expect(state.viewOf('p1').search?.running).toBe(true);
+
+    state.applySearchChunk('p1', third, [entry('env.txt')]);
+    state.applySearchEnd('p1', third, [], 0);
+    expect(shown()).toEqual(['env.txt']);
+    expect(state.viewOf('p1').search?.running).toBe(false);
   });
 });

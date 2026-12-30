@@ -1836,7 +1836,12 @@ export function reloadListings(): void {
     alwaysShowTimer = undefined;
   }
   invalidateColumns();
-  for (const pageId of displayedIds(ws())) loadPage(pageId);
+  for (const pageId of displayedIds(ws())) {
+    // 搜索态里那块列表是搜索结果：按当前过滤偏好重跑同一条搜索，而不是退回目录列表。
+    const search = viewOf(pageId).search;
+    if (search) startSearch(pageId, search.query, search.expanded);
+    else loadPage(pageId);
+  }
 }
 
 export function showHiddenFiles(value: boolean): void {
