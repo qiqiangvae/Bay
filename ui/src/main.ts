@@ -1,7 +1,7 @@
 import './ctp.css';
 import './style.css';
 import 'katex/dist/katex.min.css';
-import { ACTIONS, type ActionId } from './actions';
+import { ACTIONS, saveKeyTarget, type ActionId } from './actions';
 import { activeApp, externalApps, loadExternalApps, openTarget } from './apps';
 import { setAppIconsListener } from './appicons';
 import { resetConfirmVisible, showResetConfirm, toast, wireToast } from './dialogs';
@@ -3879,21 +3879,30 @@ async function exportCard(card: Card): Promise<void> {
 }
 
 /** 结果面板的「导出…」：导出**当前显示的那一份**，按设置决定译文还是对照。 */
+/** 同一块结果面板的导出还在路上时，连按 ⌘S 或连点导出键只算一次。 */
+const exportingResults = new Set<string>();
+
 async function exportResult(pageId: string): Promise<void> {
-  const sub = shownSubmission(pageId);
-  if (!sub) return;
-  if (!sub.done) {
-    toast(t('这一轮还没写完，等它结束再导出'));
-    return;
+  if (exportingResults.has(pageId)) return;
+  exportingResults.add(pageId);
+  try {
+    const sub = shownSubmission(pageId);
+    if (!sub) return;
+    if (!sub.done) {
+      toast(t('这一轮还没写完，等它结束再导出'));
+      return;
+    }
+    if (!sub.path) {
+      toast(t('这一份没有源文件：用复制，或让 agent 自己写盘'));
+      return;
+    }
+    const main = submissionText(sub);
+    const compare = store.exportView === 'cmp' && canCompare(sub);
+    const body = compare ? compareMarkdown(sub.blocks) : main;
+    await exportBody(sub.path, body, exportFileName(sub));
+  } finally {
+    exportingResults.delete(pageId);
   }
-  if (!sub.path) {
-    toast(t('这一份没有源文件：用复制，或让 agent 自己写盘'));
-    return;
-  }
-  const main = submissionText(sub);
-  const compare = store.exportView === 'cmp' && canCompare(sub);
-  const body = compare ? compareMarkdown(sub.blocks) : main;
-  await exportBody(sub.path, body, exportFileName(sub));
 }
 
 function copyResultAll(pageId: string): void {
@@ -8617,12 +8626,14 @@ function onKeyDown(event: KeyboardEvent): void {
       paintSettingsControls();
       renderStatusBar();
     }
-    // 焦点面板是编辑页时 ⌘S 是存盘；Hosts 页是应用；别的页面仍是收起 / 展开侧栏，⌘\ 到处都能收。
+    // 焦点面板是编辑页时 ⌘S 是存盘；结果页导出当前这一份；Hosts 页是应用；Shell 页保存分组；
+    // 别的页面仍是收起 / 展开侧栏，⌘\ 到处都能收。
     else if (key === 's') {
-      const page = pageOf(pageId);
-      if (page?.kind === 'editor') void saveEditor(pageId);
-      else if (page?.kind === 'hosts') void hostsSaveShortcut();
-      else if (page?.kind === 'shell') shellSaveShortcut();
+      const target = saveKeyTarget(pageOf(pageId)?.kind);
+      if (target === 'save') void saveEditor(pageId);
+      else if (target === 'export') void exportResult(pageId);
+      else if (target === 'hosts') void hostsSaveShortcut();
+      else if (target === 'shell') shellSaveShortcut();
       else toggleRail();
     }
     else if (event.code === 'Backslash') toggleRail();

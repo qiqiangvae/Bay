@@ -108,7 +108,7 @@ With focus inside the editor, see the split above first; the table below is the 
 | **⌘⇧T** | Reopen the last closed tab |
 | **⌘,** | Settings |
 | **⌘⇧A** | All sessions |
-| **⌘S** | Save (editor) · hide the sidebar elsewhere (scratch sheet included) |
+| **⌘S** | Save (editor) · export (result) · save (Hosts / Shell) · hide the sidebar elsewhere (scratch sheet included) |
 | **⌥⌘N** | Open the scratch sheet (one for the whole app) |
 | **⌘[** / **⌘]** | Back / forward |
 | **⌘↑** / **⌘↓** | Parent folder / open |

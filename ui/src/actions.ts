@@ -510,6 +510,17 @@ export function pageIdentity(page: Page): { icon: string; label: string } | null
   return PAGE_IDENTITY[page.kind](page);
 }
 
+/** 窗口级 ⌘S 按焦点页分流：编辑页存盘、结果页导出、Hosts / Shell 保存，其余页面（含便签）收起侧栏。 */
+export type SaveKeyTarget = 'save' | 'export' | 'hosts' | 'shell' | 'rail';
+
+export function saveKeyTarget(kind: PageKind | undefined): SaveKeyTarget {
+  if (kind === 'editor') return 'save';
+  if (kind === 'translation') return 'export';
+  if (kind === 'hosts') return 'hosts';
+  if (kind === 'shell') return 'shell';
+  return 'rail';
+}
+
 /** 每组外面那层 .tg 就是胶囊：组内 2px 间距，组间 12px 留白；皮肤只用改 .tg 的样子。 */
 const toolbarGroup = (name: string, ...parts: string[]): string =>
   `<div class="tg" data-g="${name}">${parts.join('')}</div>`;
