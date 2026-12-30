@@ -112,6 +112,7 @@ With focus inside the editor, see the split above first; the table below is the 
 | **⌥⌘N** | Open the scratch sheet (one for the whole app) |
 | **⌘[** / **⌘]** | Back / forward |
 | **⌘↑** / **⌘↓** | Parent folder / open |
+| **←** / **→** | In the list, collapse / expand in place the selected folder; in columns, go back / into |
 | **↵** | Rename |
 | **Space** | Quick Look |
 | **⌘A** | Select all |
