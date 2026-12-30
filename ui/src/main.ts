@@ -560,7 +560,7 @@ function renderStatusBar(): void {
   const page = currentPage();
   // 撑满时别的面板看不见，搬运目标与「面板数」都按只看得到的那一块算。
   const targets = page && page.kind === 'dir' && !maximizedPane() ? transferTargets(page) : [];
-  const preferred = maximizedPane() ? null : transferTarget(w());
+  const preferred = maximizedPane() ? null : transferTarget(w(), isTrashPage);
   const target = targets.find((t) => t.pageId === preferred) ?? targets[0] ?? null;
   paintToolbar(targets, target?.pageId ?? null);
   syncNativeMenu();
@@ -2470,7 +2470,7 @@ function transferTo(moving: boolean, targetId?: string): void {
     toast(page.kind === 'settings' ? t('设置页没有文件可以搬运') : t('这块面板没有文件可以搬运'));
     return;
   }
-  const id = targetId ?? transferTarget(w());
+  const id = targetId ?? transferTarget(w(), isTrashPage);
   if (!id) {
     toast(t('没有另一个面板可以接收'));
     return;
@@ -2480,6 +2480,10 @@ function transferTo(moving: boolean, targetId?: string): void {
   if (!targetPage) return;
   if (!isDirPage(targetPage)) {
     toast(t('另一个面板没有目录'));
+    return;
+  }
+  if (isTrashPage(targetPage)) {
+    toast(t('废纸篓不能作为搬运目标'));
     return;
   }
   const sources = selectionPaths(page.id);
@@ -2585,6 +2589,7 @@ async function pasteInto(): Promise<void> {
     toast(t('这一页没有目录可以粘贴'));
     return;
   }
+  if (blockedByTrash(page, 'paste')) return;
   if (blockedBySearch(page.id, '粘贴')) return;
   // 系统剪贴板可能刚在别的应用里被改过：粘贴这一刻读一次，不吃轮询的旧快照。
   const fresh = await ipc.clipboardRead().catch(() => null);
@@ -3121,10 +3126,31 @@ function blockedBySearch(pageId: string, what: string): boolean {
   return true;
 }
 
+function isTrashPage(page: Page | undefined): boolean {
+  return page?.kind === 'dir' && isTrashPath(page.path);
+}
+
+/** 废纸篓页不能新建 / 重命名 / 粘贴：落盘绕开系统废纸篓接口，条目没有原位置。 */
+function blockedByTrash(page: Page | undefined, action: ActionId): boolean {
+  if (!isTrashPage(page)) return false;
+  const message =
+    action === 'newFolder' || action === 'newFile'
+      ? t('废纸篓里不能新建')
+      : action === 'rename'
+        ? t('废纸篓里不能重命名')
+        : action === 'paste'
+          ? t('废纸篓里不能粘贴')
+          : null;
+  if (!message) return false;
+  toast(message);
+  return true;
+}
+
 /** 新建空文件：和新建文件夹同一条路——落点、唯一名、就地重命名都复用。 */
 function newFile(pageId: string): void {
   const page = pageOf(pageId);
   if (!isDirPage(page)) return;
+  if (blockedByTrash(page, 'newFile')) return;
   if (blockedBySearch(pageId, '新建文件')) return;
   const taken = new Set(viewOf(pageId).entries.map((entry) => entry.name));
   const name = uniqueName(taken, `${t('未命名')}.txt`);
@@ -3135,6 +3161,7 @@ function newFile(pageId: string): void {
 function newFolder(pageId: string): void {
   const page = pageOf(pageId);
   if (!isDirPage(page)) return;
+  if (blockedByTrash(page, 'newFolder')) return;
   // 新建出来的文件夹不在搜索结果里，先出去再说。
   if (blockedBySearch(pageId, '新建文件夹')) return;
   const taken = new Set(viewOf(pageId).entries.map((entry) => entry.name));
@@ -4400,6 +4427,8 @@ function runAction(id: ActionId, pageId: string = w().focused, anchor?: HTMLElem
   if (!page) return;
   // 非目录页没有目录、条目与视图，目录类动作直接忽略（工具栏已置灰，这里是键盘入口的兜底）。
   if (!isDirPage(page) && DIR_ONLY_ACTIONS.includes(id)) return;
+  // 废纸篓页不能新建 / 重命名 / 粘贴：右键菜单、⇧⇧ 命令表与快捷键同口径，给一句提示而不是静默。
+  if (blockedByTrash(page, id)) return;
   // 搜索态：这些动作要按「面板目录 + 名字」拼路径，而行里存的是完整路径——键盘入口在这里兜底。
   if (SEARCH_BLOCKED_ACTIONS.includes(id) && blockedBySearch(pageId, '做这个操作')) return;
   switch (id) {
@@ -4525,7 +4554,7 @@ function menuContext(page: Page, over: Partial<MenuContext> = {}): MenuContext {
   const search = Boolean(view.search);
   return {
     page,
-    trash: page.kind === 'dir' && isTrashPath(page.path),
+    trash: isTrashPage(page),
     sel: search ? selectedEntries(page, view).length : view.sel.size,
     search,
     clip: clipCount(store.clipboard, store.systemClip),
@@ -4558,7 +4587,7 @@ function transferTargets(page: Page): MenuTarget[] {
   for (const id of displayedIds(w())) {
     if (id === page.id) continue;
     const other = pageOf(id);
-    if (!other || other.kind !== 'dir' || seen.has(other.path)) continue;
+    if (!other || other.kind !== 'dir' || isTrashPage(other) || seen.has(other.path)) continue;
     seen.add(other.path);
     targets.push({ pageId: other.id, label: `「${baseName(other.path)}」`, path: other.path });
   }
@@ -8266,6 +8295,7 @@ function wireRailPeek(): void {
 function renameFirst(pageId: string): void {
   const view = viewOf(pageId);
   if (view.sel.size !== 1) return;
+  if (blockedByTrash(pageOf(pageId), 'rename')) return;
   const key = firstName(pageId);
   const entry = key ? findEntry(pageId, key) : undefined;
   if (!entry || (view.search && isDirEntry(entry))) return;

@@ -166,13 +166,13 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     label: () => t('新建文件夹'),
     hint: '⌘⇧N',
     icon: () => I.folderPlus,
-    enabled: (c) => onDir(c) && !c.search,
+    enabled: (c) => onDir(c) && !c.search && !c.trash,
   },
   newFile: {
     label: () => t('新建文件'),
     hint: '⌘N',
     icon: () => I.filePlus,
-    enabled: (c) => onDir(c) && !c.search,
+    enabled: (c) => onDir(c) && !c.search && !c.trash,
   },
   rename: {
     label: () => t('重命名'),
@@ -180,7 +180,7 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     icon: () => I.pencil,
     // 行内重命名一次只认一个名字，多选时整项不出现；
     // 搜索态里改目录名会让它下面所有结果行的路径一起失效，目录结果不给这项。
-    enabled: (c) => onDir(c) && oneSelected(c) && !(c.search && c.leadIsDir),
+    enabled: (c) => onDir(c) && oneSelected(c) && !c.trash && !(c.search && c.leadIsDir),
   },
   // 废纸篓页不给这一项：已经在那里的东西再删进去只是套一层。
   trash: {
@@ -333,7 +333,7 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     label: () => t('粘贴'),
     menuLabel: (c) => plural(c.clip, t('粘贴'), t('粘贴 {n} 项', { n: c.clip })),
     hint: '⌘V',
-    enabled: (c) => onDir(c) && c.clip > 0 && !c.search,
+    enabled: (c) => onDir(c) && c.clip > 0 && !c.search && !c.trash,
   },
   copyName: {
     icon: () => I.copyName,
