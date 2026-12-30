@@ -1,7 +1,7 @@
 import './ctp.css';
 import './style.css';
 import 'katex/dist/katex.min.css';
-import { ACTIONS, saveKeyTarget, type ActionId } from './actions';
+import { ACTIONS, renameBlockedInSearch, saveKeyTarget, type ActionId } from './actions';
 import { activeApp, externalApps, loadExternalApps, openTarget } from './apps';
 import { setAppIconsListener } from './appicons';
 import { resetConfirmVisible, showResetConfirm, toast, wireToast } from './dialogs';
@@ -8316,7 +8316,11 @@ function renameFirst(pageId: string): void {
   if (blockedByTrash(pageOf(pageId), 'rename')) return;
   const key = firstName(pageId);
   const entry = key ? findEntry(pageId, key) : undefined;
-  if (!entry || (view.search && isDirEntry(entry))) return;
+  if (!entry) return;
+  if (renameBlockedInSearch(!!view.search, isDirEntry(entry))) {
+    toast(t('搜索结果里不能重命名文件夹'));
+    return;
+  }
   if (key) startRename(pageId, key);
 }
 
