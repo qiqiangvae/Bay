@@ -132,8 +132,8 @@ html[data-theme=dark]{
 <div class="keys">
   <div class="card">
     <b>图标视图（本次改动）</b><br>
-    <span class="k">↑</span><span class="k">↓</span> 上下挪<b>一整行</b>（±列数）；<span class="k">←</span><span class="k">→</span> 挪一格，和 Finder 一样<b>跨行绕行</b>。<br>
-    行尾按 <span class="k">→</span> 绕到下一行行首，行首按 <span class="k">←</span> 绕到上一行行尾；第一项 / 最后一项再按原地不动。<br>
+    <span class="k">↑</span><span class="k">↓</span> 上下挪<b>一整行</b>（±列数）；<span class="k">←</span><span class="k">→</span> 挪一格，<b>同一行内绕行</b>。<br>
+    行首按 <span class="k">←</span> 绕到<b>该行行尾</b>（末行不满就是末项）；行尾按 <span class="k">→</span> 到下一行行首，末项再按原地不动。<br>
     末行不满时，<span class="k">↓</span> 落到离原列最近的最后一项，不落空、不越界。<br>
     <span class="k">⇧</span> + 方向键：锚点与目标围成的<b>矩形块</b>整块选中；锚点不动，另一端走。
   </div>
@@ -189,9 +189,12 @@ items.forEach((it, i) => {
 });
 
 // —— 被单测的那个纯函数：网格步进 ——
-// ←→ 按序号挪一格，跨行自然绕行（Finder 语义）；↑↓ 换行时列不变，末行不满就落到该行最后一项。
+// ←→ 同一行内绕行（行首 ← 到该行行尾，末行不满就是末项）；↑↓ 换行时列不变，末行不满就落到该行最后一项。
 function gridStep(from, dRow, dCol, cols, count) {
-  if (dCol) return Math.max(0, Math.min(count - 1, from + dCol));
+  if (dCol) {
+    const next = dCol < 0 && from % cols === 0 ? from + cols - 1 : from + dCol;
+    return Math.max(0, Math.min(count - 1, next));
+  }
   const row = Math.floor(from / cols), col = from % cols;
   const lastRow = Math.floor((count - 1) / cols);
   const nr = Math.max(0, Math.min(lastRow, row + dRow));

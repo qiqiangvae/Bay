@@ -36,16 +36,21 @@ describe('gridStep 水平', () => {
     expect(gridStep(3, 0, 1, 4, 10)).toBe(4);
   });
 
-  it('行首 ← 落到上一行行尾', () => {
-    expect(gridStep(4, 0, -1, 4, 10)).toBe(3);
+  it('行首 ← 绕到该行行尾', () => {
+    expect(gridStep(4, 0, -1, 4, 10)).toBe(7);
+    expect(gridStep(0, 0, -1, 4, 10)).toBe(3);
   });
 
-  it('第一条 / 最后一条不再越界', () => {
-    expect(gridStep(0, 0, -1, 4, 10)).toBe(0);
+  it('末行不满时行首 ← 落到末项', () => {
+    expect(gridStep(8, 0, -1, 4, 10)).toBe(9);
+  });
+
+  it('最后一条再 → 停在原地', () => {
     expect(gridStep(9, 0, 1, 4, 10)).toBe(9);
   });
 
-  it('单列时 ←→ 也按顺序走一条', () => {
+  it('单列时 ←→ 只换到相邻一条', () => {
+    expect(gridStep(2, 0, -1, 1, 5)).toBe(2);
     expect(gridStep(2, 0, 1, 1, 5)).toBe(3);
   });
 });

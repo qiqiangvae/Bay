@@ -3,11 +3,17 @@
  * 列数是按实际排布现读的（见 main.ts 的 tileColumns），这里只做纯换算。
  */
 
-/** 方向键的落点下标：←→ 按顺序挪一格（行尾接到下一行行首），↑↓ 换行时列不变，末行不满就落到最近的一项。 */
+/**
+ * 方向键的落点下标：←→ 在同一行内绕行——行首 ← 到该行行尾（末行不满就是末项），
+ * 行尾 → 到下一行行首，末项 → 停在末项。↑↓ 换行时列不变，末行不满就落到最近的一项。
+ */
 export function gridStep(from: number, dRow: number, dCol: number, columns: number, count: number): number {
   if (count <= 0) return 0;
   const cols = Math.max(1, columns);
-  if (dCol) return Math.max(0, Math.min(count - 1, from + dCol));
+  if (dCol) {
+    const next = dCol < 0 && from % cols === 0 ? from + cols - 1 : from + dCol;
+    return Math.max(0, Math.min(count - 1, next));
+  }
   const row = Math.floor(from / cols);
   const col = from % cols;
   const lastRow = Math.floor((count - 1) / cols);
