@@ -5,6 +5,7 @@ import {
   darkIcon,
   darkLabel,
   menuLabel,
+  saveKeyTarget,
   toolbarHTML,
   type ActionCtx,
   type ToolbarCtx,
@@ -554,5 +555,17 @@ describe('翻译入口的可用性', () => {
     expect(enabled('translate', ctx({ sel: 1, translatable: 1, translateEnabled: false }))).toBe(false);
     // 设置页与搜索态：页面本身就不是目录。
     expect(enabled('translate', ctx({ page: page('list', 'settings'), sel: 1, translatable: 1 }))).toBe(false);
+  });
+});
+
+describe('⌘S 按焦点页分流', () => {
+  it('编辑页存盘、结果页导出、Hosts / Shell 保存，其余（含便签与目录页）收起侧栏', () => {
+    expect(saveKeyTarget('editor')).toBe('save');
+    expect(saveKeyTarget('translation')).toBe('export');
+    expect(saveKeyTarget('hosts')).toBe('hosts');
+    expect(saveKeyTarget('shell')).toBe('shell');
+    for (const kind of ['dir', 'settings', 'sessions', 'agent', 'doc', 'welcome', 'scratch', undefined] as const) {
+      expect(saveKeyTarget(kind)).toBe('rail');
+    }
   });
 });
