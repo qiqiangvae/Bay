@@ -222,7 +222,7 @@ import {
   isTrashPath,
   loadPage,
   NAME_COL_MIN,
-  noteVisit,
+  navigateDir,
   pageDefaults,
   pageAgent,
   pageForRequest,
@@ -238,12 +238,12 @@ import {
   rowHeight,
   scheduleReload,
   scheduleSave,
-  seedColumnListing,
   showHiddenFiles,
   stageAdd,
   stageRemove,
   startSearch,
   store,
+  type NavStep,
   type StagedRef,
   syncPlaceTabs,
   syncReduceTransparency,
@@ -1045,26 +1045,46 @@ function clearSearchInput(pageId: string): void {
   collapseFilter(pageId);
 }
 
-function jumpToHistory(page: Page, pageId: string): void {
+function runNav(pageId: string, step: NavStep): void {
+  const outcome = navigateDir(pageId, step);
+  if (outcome.kind === 'none') return;
+  if (outcome.kind === 'same') {
+    paintSelection(pageId);
+    renderStatusBar();
+    return;
+  }
+  if (outcome.kind === 'exited') {
+    renderPanes();
+    syncWatchers();
+    renderStatusBar();
+    return;
+  }
   closePreview();
-  page.path = page.hist[page.idx];
-  noteVisit(page.path);
-  const view = viewOf(pageId);
-  view.sel.clear();
-  view.anchor = undefined;
-  view.query = '';
-  view.scroll = 0;
-  // 就地展开只属于原来那个目录：换了目录就全收起来（连同接好的顺序与过滤缓冲）。
-  view.expanded = undefined;
-  view.nested = undefined;
-  view.nestTyping = false;
   clearSearchInput(pageId);
   loadPage(pageId);
+  // 退出搜索会换掉整块面板结构（搜索条 → 路径栏 + 目录列表）。
+  if (outcome.exitedSearch) renderPanes();
   paintPathbar(pageId);
   renderSidebar();
   renderStatusBar();
   syncWatchers();
   scheduleSave();
+}
+
+function navigate(pageId: string, path: string, options: { force?: boolean } = {}): void {
+  runNav(pageId, { kind: 'path', path, force: options.force });
+}
+
+function goBack(pageId: string): void {
+  runNav(pageId, { kind: 'back' });
+}
+
+function goForward(pageId: string): void {
+  runNav(pageId, { kind: 'forward' });
+}
+
+function goUp(pageId: string): void {
+  runNav(pageId, { kind: 'up' });
 }
 
 /**
@@ -1099,8 +1119,6 @@ async function revealFileInFocus(path: string): Promise<void> {
   await openDirInFocus(dir);
   const page = currentPage();
   if (!page || page.kind !== 'dir' || !samePath(page.path, dir)) return;
-  // 面板还停在搜索态时行身份是路径，按名字选不上：先退回目录列表再定位。
-  if (viewOf(page.id).search) leaveSearch(page.id);
   // 列表还在读：挂着，等 onListingChanged 到货后补选中。
   if (!viewOf(page.id).loaded) {
     pendingPick.set(page.id, [name]);
@@ -1136,45 +1154,6 @@ function revealFileAt(path: string, where: 'split' | 'group'): void {
   renderAll();
 }
 
-function navigate(pageId: string, path: string, options: { force?: boolean } = {}): void {
-  const page = pageOf(pageId);
-  if (!isDirPage(page)) return;
-  if (page.path === path && !options.force) {
-    viewOf(pageId).sel.clear();
-    paintSelection(pageId);
-    renderStatusBar();
-    return;
-  }
-  // 分栏视图里，刚离开的这一级马上会变成左边一栏：手上的列表直接塞进缓存，别让它先闪一下「正在读取」。
-  const leaving = viewOf(pageId);
-  if (page.mode === 'columns' && leaving.loaded && !leaving.loading) seedColumnListing(page.path, leaving.entries);
-  page.path = path;
-  noteVisit(path);
-  page.hist = page.hist.slice(0, page.idx + 1);
-  page.hist.push(path);
-  page.idx = page.hist.length - 1;
-  jumpToHistory(page, pageId);
-}
-
-function goBack(pageId: string): void {
-  const page = pageOf(pageId);
-  if (!page || page.idx <= 0) return;
-  page.idx -= 1;
-  jumpToHistory(page, pageId);
-}
-
-function goForward(pageId: string): void {
-  const page = pageOf(pageId);
-  if (!page || page.idx >= page.hist.length - 1) return;
-  page.idx += 1;
-  jumpToHistory(page, pageId);
-}
-
-function goUp(pageId: string): void {
-  const page = pageOf(pageId);
-  if (page) navigate(pageId, parentOf(page.path));
-}
-
 /* ============================== 选择与打开 ============================== */
 
 function findEntry(pageId: string, key: string): Entry | undefined {
@@ -1196,14 +1175,7 @@ function openEntry(pageId: string, name: string): void {
   if (!page || !entry) return;
   const intoDir = (entry.kind === 'dir' && !entry.isBundle) || (entry.kind === 'symlink' && entry.targetIsDir);
   if (intoDir) {
-    // 从搜索结果跳进某个目录 = 换回目录态；面板结构要跟着重建。
-    if (viewOf(pageId).search) {
-      exitSearch(pageId);
-      navigate(pageId, entry.path);
-      renderPanes();
-      renderStatusBar();
-      return;
-    }
+    // 从搜索结果跳进某个目录 = 换回目录态；navigate 自己会先退出搜索并重建面板结构。
     navigate(pageId, entry.path);
     return;
   }

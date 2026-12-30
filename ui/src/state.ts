@@ -41,7 +41,7 @@ import type {
   Workspace,
 } from './types';
 import type { SystemClip } from './clip';
-import { expand, pretty, samePath } from './format';
+import { expand, parentOf, pretty, samePath } from './format';
 import { isScratchType } from './scratch';
 import { TRANSLATE_LANGS, type TranslateLang } from './translate';
 import type { CompareLayout, ResultView } from './result';
@@ -1741,6 +1741,60 @@ export function exitSearch(pageId: string): void {
   view.anchor = undefined;
   view.scroll = 0;
   hooks.listingChanged(pageId);
+}
+
+export type NavStep =
+  | { kind: 'up' }
+  | { kind: 'back' }
+  | { kind: 'forward' }
+  | { kind: 'path'; path: string; force?: boolean };
+
+export type NavOutcome =
+  | { kind: 'none' }
+  | { kind: 'same' }
+  | { kind: 'exited' }
+  | { kind: 'moved'; exitedSearch: boolean };
+
+/**
+ * 目录导航的唯一状态落点：搜索态先退出搜索（退出本身不写 hist），再按这条导航原本的语义走。
+ * 窗口、面包屑、快捷搜索、搜索结果的目录都经过这里，page.path / hist / idx 不会在搜索态下被悄悄改掉。
+ */
+export function navigateDir(pageId: string, step: NavStep): NavOutcome {
+  const page = pageById(ws(), pageId);
+  if (!isDirPage(page)) return { kind: 'none' };
+  const view = viewOf(pageId);
+  const exitedSearch = Boolean(view.search);
+  if (exitedSearch) exitSearch(pageId);
+  if (step.kind === 'back' || step.kind === 'forward') {
+    const next = step.kind === 'back' ? page.idx - 1 : page.idx + 1;
+    if (next < 0 || next >= page.hist.length) return exitedSearch ? { kind: 'exited' } : { kind: 'none' };
+    page.idx = next;
+    page.path = page.hist[next];
+    noteVisit(page.path);
+  } else {
+    const path = step.kind === 'up' ? parentOf(page.path) : step.path;
+    if (page.path === path && !(step.kind === 'path' && step.force)) {
+      if (exitedSearch) return { kind: 'exited' };
+      view.sel.clear();
+      return { kind: 'same' };
+    }
+    // 分栏视图里，刚离开的这一级马上会变成左边一栏：手上的列表直接塞进缓存，别让它先闪一下「正在读取」。
+    if (page.mode === 'columns' && view.loaded && !view.loading) seedColumnListing(page.path, view.entries);
+    page.path = path;
+    noteVisit(path);
+    page.hist = page.hist.slice(0, page.idx + 1);
+    page.hist.push(path);
+    page.idx = page.hist.length - 1;
+  }
+  view.sel.clear();
+  view.anchor = undefined;
+  view.query = '';
+  view.scroll = 0;
+  // 就地展开只属于原来那个目录：换了目录就全收起来（连同接好的顺序与过滤缓冲）。
+  view.expanded = undefined;
+  view.nested = undefined;
+  view.nestTyping = false;
+  return { kind: 'moved', exitedSearch };
 }
 
 const reloadTimers = new Map<string, number>();
