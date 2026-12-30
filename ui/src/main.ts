@@ -5,7 +5,7 @@ import { ACTIONS, type ActionId } from './actions';
 import { activeApp, externalApps, loadExternalApps, openTarget } from './apps';
 import { setAppIconsListener } from './appicons';
 import { resetConfirmVisible, showResetConfirm, toast, wireToast } from './dialogs';
-import { dropCue, dropCursor, dropLabel, inStageGuide, outsideWindow, resolveDrop, resolveOsDrop, type DropHit, type DropPlan } from './drag';
+import { dropCue, dropCursor, dropLabel, hitAt, inStageGuide, outsideWindow, resolveDrop, resolveOsDrop, type DropHit, type DropPlan } from './drag';
 import { clipCount, effectiveClip, pastePlan } from './clip';
 import { baseName, esc, expand, isWithin, joinPath, parentOf, pathKey, pretty, samePath } from './format';
 import { enqueueConflict, forgetConflicts } from './conflicts';
@@ -6567,42 +6567,13 @@ function dismissGhost(): void {
   window.setTimeout(() => ghost.remove(), 200);
 }
 
-/** 指针下有没有落点：侧栏先认（拖上去是固定），文件搬运认带 `data-drop` 的元素，编辑页正文另有 `.ed-host` 这一处。 */
-function hitAt(x: number, y: number): { hit: DropHit | null; el: HTMLElement | null } {
-  const under = document.elementFromPoint(x, y) as HTMLElement | null;
-  // 暂存区在侧栏里，但落点语义是「存起来」：比侧栏整块的「固定」先认。
-  // 高亮落在指针底下那一块（入口行或卡片），别只框住入口、卡片却不亮。
-  const stage = under?.closest<HTMLElement>('[data-drop-stage]') ?? null;
-  if (stage) return { hit: { stage: true }, el: under?.closest<HTMLElement>('.stage-entry, .stage-shelf') ?? stage };
-  // 侧栏整块是「固定」落点：拖进列表任何位置都按行间插入，不再分标签行 / 空白。
-  const pin = under?.closest<HTMLElement>('[data-drop-pin]') ?? null;
-  if (pin) return { hit: { pin: true }, el: pin };
-  const node = under?.closest<HTMLElement>('[data-drop]') ?? null;
-  if (!node) {
-    // 编辑页正文：拖进来是插引用（与文件搬运不同的落点，不进 `data-drop` 那套）。
-    const host = under?.closest<HTMLElement>('.ed-host[data-edhost]') ?? null;
-    if (!host?.dataset.edhost) return { hit: null, el: null };
-    return { hit: { editor: host.dataset.edhost }, el: host };
-  }
-  return {
-    hit: {
-      path: node.dataset.dropDir,
-      paneId: node.dataset.dropPane,
-      trash: node.dataset.dropTrash === '1',
-      agent: node.dataset.dropAgent === 'translate' ? 'translate' : undefined,
-      ref: node.dataset.dropRef === '1',
-      agentPane: node.closest<HTMLElement>('.pane')?.dataset.pane,
-    },
-    el: node,
-  };
-}
-
 /**
  * 拖到侧栏下方那一带就把卡片弹出来当落点——不必瞄准入口那一行。
- * 标签行有自己的落点（搬进它所在目录），仍让它们优先。
+ * 标签行与「＋ 新建面板区」有自己的落点，仍让它们优先。
  */
 function guideStage(x: number, y: number, hit: DropHit | null, el: HTMLElement | null): boolean {
   if (hit?.stage || el?.closest('.page-item[data-page]')) return false;
+  if (document.elementFromPoint(x, y)?.closest('.page-add')) return false;
   // 从暂存区里拖出来的条目不再落回暂存区：这一带对它不是落点，别把卡片弹出来。
   if (dragging?.fromStage) return false;
   const stage = document.getElementById('stage');

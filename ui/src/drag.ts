@@ -40,6 +40,40 @@ export type DropPlan = {
   editorPane?: string;
 };
 
+/**
+ * 指针下有没有落点：行优先——暂存区最先，其次是带 `data-drop` 的节点（打开着的目录标签 / 废纸篓行），
+ * 再才是侧栏整块的固定，编辑页正文另有 `.ed-host` 这一处。
+ */
+export function hitAt(x: number, y: number): { hit: DropHit | null; el: HTMLElement | null } {
+  const under = document.elementFromPoint(x, y) as HTMLElement | null;
+  // 暂存区在侧栏里，但落点语义是「存起来」：比侧栏整块的「固定」先认。
+  // 高亮落在指针底下那一块（入口行或卡片），别只框住入口、卡片却不亮。
+  const stage = under?.closest<HTMLElement>('[data-drop-stage]') ?? null;
+  if (stage) return { hit: { stage: true }, el: under?.closest<HTMLElement>('.stage-entry, .stage-shelf') ?? stage };
+  // 带 data-drop 的标签行压过整条侧栏的固定，否则拖到目录标签上永远只会变成固定标签。
+  const node = under?.closest<HTMLElement>('[data-drop]') ?? null;
+  if (node) {
+    return {
+      hit: {
+        path: node.dataset.dropDir,
+        paneId: node.dataset.dropPane,
+        trash: node.dataset.dropTrash === '1',
+        agent: node.dataset.dropAgent === 'translate' ? 'translate' : undefined,
+        ref: node.dataset.dropRef === '1',
+        agentPane: node.closest<HTMLElement>('.pane')?.dataset.pane,
+      },
+      el: node,
+    };
+  }
+  // 侧栏整块是「固定」落点：标签行之外的侧栏区域（空白 / 工作区标题 / 窄轨 / 新建入口）。
+  const pin = under?.closest<HTMLElement>('[data-drop-pin]') ?? null;
+  if (pin) return { hit: { pin: true }, el: pin };
+  // 编辑页正文：拖进来是插引用（与文件搬运不同的落点，不进 `data-drop` 那套）。
+  const host = under?.closest<HTMLElement>('.ed-host[data-edhost]') ?? null;
+  if (!host?.dataset.edhost) return { hit: null, el: null };
+  return { hit: { editor: host.dataset.edhost }, el: host };
+}
+
 /** 页内拖动：默认移动、按住 ⌥ 复制。 */
 export function resolveDrop(hit: DropHit | null, source: DropSource, altKey: boolean): DropPlan | null {
   if (!hit) return null;
