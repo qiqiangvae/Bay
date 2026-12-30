@@ -229,7 +229,7 @@ import {
   pageForRequest,
   placeFlagFor,
   PLACE_FLAGS,
-  pruneViews,
+  pruneDeadListings,
   refreshPage,
   reloadMatching,
   resetPageView,
@@ -2025,7 +2025,7 @@ function openScratchTypeMenu(anchor: HTMLElement, page: Page): void {
 /** 结构性改动（关标签、关面板区、删工作区）之后清一次：页面没了，它的目录缓存、对话与结果一起走。 */
 function prunePages(): void {
   closeScratchSave();
-  pruneViews();
+  pruneDeadListings();
   const alive = alivePageIds();
   // 会话页那一行可能在别处被关掉了：等着确认删除的 id 不存在了就别再挂着。
   if (pendingSessionDelete() && !alive.has(pendingSessionDelete() ?? '')) setPendingSessionDelete(null);

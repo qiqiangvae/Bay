@@ -1,6 +1,6 @@
 import { ipc } from './ipc';
 import * as log from './log';
-import { dropTask, patchTask, upsertTask } from './tasks';
+import { dropTask, patchTask, taskList, upsertTask } from './tasks';
 import { LOCALE_PREFS, resolveLocale, setLocale, t, uiLang, type LocalePref } from './i18n';
 import * as L from './layout';
 import { accentVars, cleanAccent } from './accent';
@@ -580,6 +580,35 @@ export function pruneViews(): void {
   for (const id of [...store.views.keys()]) {
     if (!alive.has(id)) store.views.delete(id);
   }
+}
+
+/**
+ * 页面消失时给它收尾：取消在飞的目录列表与搜索，摘掉挂在它名下的任务。
+ * view 可能已被提前清掉，那时只能靠 task.pageId 找任务；三步都幂等。
+ */
+function teardownPageListing(pageId: string): void {
+  const view = store.views.get(pageId);
+  if (view?.search?.running) void ipc.cancelListing(view.search.req).catch(() => {});
+  if (view?.pendingReq) {
+    void ipc.cancelListing(String(view.pendingReq)).catch(() => {});
+    forgetRequest(String(view.pendingReq));
+  }
+  for (const task of taskList()) {
+    if (task.pageId === pageId) dropTask(task.id);
+  }
+}
+
+/**
+ * 结构性改动之后清一次视图缓存：先给刚消失的页面收尾，再删视图。
+ * 死页 id 从视图与任务两侧收集：视图可能已被提前删掉，此时只剩任务里的 pageId 可查。
+ */
+export function pruneDeadListings(): void {
+  const alive = alivePageIds();
+  const gone = new Set<string>();
+  for (const id of store.views.keys()) if (!alive.has(id)) gone.add(id);
+  for (const task of taskList()) if (task.pageId && !alive.has(task.pageId)) gone.add(task.pageId);
+  for (const id of gone) teardownPageListing(id);
+  pruneViews();
 }
 
 // 单测跑在 node 环境里，没有 window；拿不到就当天亮着，主题照常由 store 决定。
@@ -1709,7 +1738,8 @@ export function startSearch(pageId: string, query: string, expanded: boolean): v
 }
 
 export function applySearchChunk(pageId: string, requestId: string, entries: Entry[]): void {
-  const state = viewOf(pageId).search;
+  // 不创建视图：页面已经被关掉时，这里静默丢掉，别把死页的视图又塞回 store。
+  const state = store.views.get(pageId)?.search;
   if (!state || state.req !== requestId) return;
   state.results.push(...entries);
   patchTask(`search:${requestId}`, { done: state.results.length });
@@ -1723,7 +1753,7 @@ export function applySearchEnd(
   skippedCount: number,
   error?: FsError,
 ): void {
-  const state = viewOf(pageId).search;
+  const state = store.views.get(pageId)?.search;
   if (!state || state.req !== requestId) return;
   state.running = false;
   state.skipped = skipped;
@@ -1880,6 +1910,8 @@ export function setAlwaysShowHidden(rules: string): void {
 
 /** 固定标签关闭复位时清掉目录缓存：重新打开要按固定路径重新列，选择/过滤/滚动也不该跨复位保留。 */
 export function resetPageView(pageId: string): void {
+  // 固定标签关闭后页面还活着，不进 pruneDeadListings：在飞的搜索 / 列表请求也在这里收尾。
+  teardownPageListing(pageId);
   const view = viewOf(pageId);
   view.entries = [];
   view.filtered = [];

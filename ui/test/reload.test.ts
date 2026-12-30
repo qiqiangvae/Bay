@@ -194,6 +194,67 @@ describe('显示隐藏文件动了，搜索态跟着重跑', () => {
   });
 });
 
+describe('关闭正在搜索的页面', () => {
+  const searches = () => taskList().filter((task) => task.source === 'search');
+
+  /** 起一条搜索，返回它的 requestId（ipc.search 的第 6 个参数）。 */
+  function start(): string {
+    const search = vi.spyOn(ipc, 'search').mockResolvedValue(undefined);
+    state.startSearch('p1', 'env', false);
+    return search.mock.calls[search.mock.calls.length - 1][5];
+  }
+
+  /** 等同于 closeTab / 关面板区 / 删工作区把页面摘掉，然后走 prunePages 的收口。 */
+  function closePage(pageId: string): void {
+    const workspace = state.ws();
+    workspace.pages = workspace.pages.filter((page) => page.id !== pageId);
+  }
+
+  beforeEach(() => stubListing());
+
+  it('搜索中关掉页面：取消在飞的请求，任务当场摘掉', () => {
+    const cancel = vi.spyOn(ipc, 'cancelListing').mockResolvedValue(undefined);
+    const req = start();
+    expect(searches()).toHaveLength(1);
+
+    closePage('p1');
+    state.pruneDeadListings();
+    expect(cancel).toHaveBeenCalledWith(req);
+    expect(searches()).toEqual([]);
+  });
+
+  it('页面先没了、回包才到：不抛错，也不把视图重建回来', () => {
+    const req = start();
+    closePage('p1');
+    state.pruneDeadListings();
+
+    expect(() => {
+      state.applySearchChunk('p1', req, [entry('env.txt')]);
+      state.applySearchEnd('p1', req, [], 0);
+    }).not.toThrow();
+    expect(state.store.views.has('p1')).toBe(false);
+  });
+
+  it('视图已被提前清掉：只凭任务里的 pageId 也能摘掉', () => {
+    start();
+    closePage('p1');
+    state.pruneViews();
+    expect(state.store.views.has('p1')).toBe(false);
+
+    state.pruneDeadListings();
+    expect(searches()).toEqual([]);
+  });
+
+  it('固定标签关闭后页面还活着：复位视图同样把它收掉', () => {
+    const cancel = vi.spyOn(ipc, 'cancelListing').mockResolvedValue(undefined);
+    const req = start();
+
+    state.resetPageView('p1');
+    expect(cancel).toHaveBeenCalledWith(req);
+    expect(searches()).toEqual([]);
+  });
+});
+
 describe('搜索重跑时摘掉旧的那条任务', () => {
   const searches = () => taskList().filter((task) => task.source === 'search');
 
