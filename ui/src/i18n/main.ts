@@ -83,6 +83,8 @@ const en: Record<string, string | [string, string]> = {
   '废纸篓里不能新建': 'Cannot create items in the Trash',
   '废纸篓里不能重命名': 'Cannot rename items in the Trash',
   '废纸篓里不能粘贴': 'Cannot paste into the Trash',
+  '废纸篓里不能压缩': 'Cannot compress items in the Trash',
+  '废纸篓里不能解压': 'Cannot extract archives in the Trash',
   '废纸篓不能作为搬运目标': 'The Trash cannot be a transfer target',
   '移动': 'Move',
   '已剪切 {n} 项': ['Cut {n} item', 'Cut {n} items'],

@@ -234,12 +234,12 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
       c.sel === 1 && c.leadName
         ? t('压缩「{name}」', { name: c.leadName })
         : t('压缩 {n} 项', { n: c.sel }),
-    enabled: (c) => onDir(c) && c.sel > 0,
+    enabled: (c) => onDir(c) && c.sel > 0 && !c.trash,
   },
   extract: {
     icon: () => I.extract,
     label: () => t('解压到此处'),
-    enabled: (c) => onDir(c) && oneSelected(c) && c.leadIsArchive === true,
+    enabled: (c) => onDir(c) && oneSelected(c) && c.leadIsArchive === true && !c.trash,
   },
   splitRow: { label: () => t('右侧分栏'), hint: '⌘D', icon: () => I.splitR, enabled: onDir },
   splitCol: { label: () => t('下方分栏'), hint: '⌘⇧D', icon: () => I.splitD, enabled: onDir },

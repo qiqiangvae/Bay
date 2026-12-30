@@ -127,6 +127,17 @@ describe('废纸篓', () => {
       'paste',
     ]);
   });
+
+  it('废纸篓页的菜单与命令表都藏掉压缩 / 解压', () => {
+    const lead = entry('a.zip');
+    const inTrash = labels(rowMenu(ctx({ trash: true, sel: 1, lead })));
+    expect(inTrash).not.toContain('压缩「a.zip」');
+    expect(inTrash).not.toContain('解压到此处');
+    expect(commandNodes(ctx({ trash: true, sel: 1, lead }), ['compress', 'extract'])).toEqual([]);
+    const plain = labels(rowMenu(ctx({ sel: 1, lead })));
+    expect(plain).toContain('压缩「a.zip」');
+    expect(plain).toContain('解压到此处');
+  });
 });
 
 describe('行菜单', () => {
