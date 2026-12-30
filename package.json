@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "test": "vitest run",
+    "test:docs": "vitest run test/docs.test.ts",
     "fileicons": "node scripts/build-fileicons.mjs",
     "uiicons": "node scripts/build-uiicons.mjs",
     "appicons": "node scripts/build-appicons.mjs",
