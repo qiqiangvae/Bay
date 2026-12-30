@@ -1,4 +1,6 @@
 import { beforeEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import helpEn from '../src/docs/help.en.md?raw';
+import helpZh from '../src/docs/help.md?raw';
 import { ACCENT_PRESETS } from '../src/accent';
 import { DEMO_BG_LABEL, DEMO_BG_LABEL_DARK } from '../src/appearance';
 import { setLocale } from '../src/i18n';
@@ -660,5 +662,41 @@ describe('显示列', () => {
     settings.toggleListColumn('name');
     settings.toggleListColumn('nope');
     expect(state.store.listColumnHidden).toEqual([]);
+  });
+});
+
+describe('帮助里的设置路径', () => {
+  // 帮助文档里写的「设置 › 模块 › 分组[ › 行]」必须能在设置页里逐字找到，
+  // 否则用户按帮助去找会落到不存在的入口。
+  const checkDoc = (file: string, text: string, prefix: RegExp) => {
+    const hits = settings.settingsHits();
+    const known = [
+      ...new Set(hits.map((hit) => hit.moduleName)),
+      ...new Set(hits.map((hit) => `${hit.moduleName} › ${hit.group}`)),
+      ...new Set(hits.map((hit) => `${hit.moduleName} › ${hit.group} › ${hit.title}`)),
+    ].sort((a, b) => b.length - a.length); // 长的先试：「数据与关于」不能被当成「数据」
+    const bad: string[] = [];
+    for (const match of text.matchAll(prefix)) {
+      const lineEnd = text.indexOf('\n', match.index);
+      const rest = text.slice(match.index + match[0].length, lineEnd < 0 ? undefined : lineEnd).replaceAll('*', '');
+      const hit = known.find((path) => rest.startsWith(path));
+      const dangling = hit ? rest.startsWith(' › ', hit.length) : true;
+      if (!hit || dangling) bad.push(rest.split(/[。；;,，]/)[0]);
+    }
+    expect(bad, `${file} 里指向了设置中不存在的路径`).toEqual([]);
+  };
+
+  it('中文帮助的模块 › 分组 › 行都在设置里真实存在', () => {
+    setLocale('zh-Hans');
+    checkDoc('help.md', helpZh, /(?<!系统)设置 › /g); // 「系统设置 › …」是 macOS 的路径，不查
+  });
+
+  it('英文帮助的模块 › 分组 › 行都在设置里真实存在', () => {
+    setLocale('en');
+    try {
+      checkDoc('help.en.md', helpEn, /(?<!System )Settings › /g);
+    } finally {
+      setLocale('zh-Hans');
+    }
   });
 });

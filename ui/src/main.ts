@@ -41,7 +41,18 @@ import {
 import * as log from './log';
 import * as L from './layout';
 import type { PaneDrop } from './layout';
-import { HEAD_H, entrySelectKey, isDirEntry, listedColumns, markFreshRows, selectedEntries, visibleEntries } from './list';
+import {
+  HEAD_H,
+  collapseOnLeft,
+  createTypeahead,
+  entrySelectKey,
+  isDirEntry,
+  listedColumns,
+  markFreshRows,
+  revealScrollTop,
+  selectedEntries,
+  visibleEntries,
+} from './list';
 import { boxBetween, boxesHit, pickSelection, type Box } from './marquee';
 import { branchDir, columnDirs, columnEntry, ownRow } from './columns';
 import {
@@ -422,6 +433,7 @@ import {
   pinPath as pinPathAction,
   pinPathTo,
   replacePage,
+  reopenClosedTab as reopenClosedTabAction,
   setFocus,
   shellPageName,
   setGroupRatio,
@@ -1252,11 +1264,43 @@ function clearSelection(pageId: string): void {
   renderStatusBar();
 }
 
+/** ← 在列表视图里收起一层：收选中的展开目录，或收子行所属的父项并选回父行；没得收就不动。 */
+function collapseSelection(pageId: string): void {
+  const page = pageOf(pageId);
+  const view = viewOf(pageId);
+  if (!page || view.sel.size !== 1) return;
+  const key = [...view.sel][0];
+  const entry = findEntry(pageId, key);
+  // 「是不是子行」参考 recs 这份渲染快照；取不到就说明不在当前展开树里，不动。
+  const rec = entry ? view.nested?.recs.find((item) => item.entry === entry) : undefined;
+  const next = entry && rec
+    ? collapseOnLeft(view.expanded, key, parentOf(entry.path), rec.depth > 0, page.path)
+    : undefined;
+  if (!next) return;
+  view.expanded = next.expanded;
+  view.sel = new Set([next.sel]);
+  view.anchor = next.sel;
+  paintRows(pageId);
+  const at = visibleEntries(page, view).findIndex((item) => entrySelectKey(view, item) === next.sel);
+  if (at >= 0) revealIndex(pageId, at);
+  renderStatusBar();
+}
+
 /** 把第 at 条滚到可见范围里，并记住滚动位置。 */
 function revealIndex(pageId: string, at: number): void {
   const view = viewOf(pageId);
   const listEl = document.querySelector<HTMLElement>(`.list[data-list="${pageId}"]`);
   if (!listEl) return;
+  // 分栏的竖向滚动在每栏自己的 .colrows 上（.list 只管横向）：只滚当前栏，用行的实测位置。
+  // 调用方都是「先画后滚」，重画时贴回的旧 scrollTop 已经就位，这里写入的才是本次的新值。
+  // 搜索态的栏链换成普通行（行滚在 .list 上），没有 .col.cur，就落回下面的列表公式。
+  const body = pageOf(pageId)?.mode === 'columns' ? listEl.querySelector<HTMLElement>('.col.cur .colrows') : null;
+  const row = body?.querySelectorAll<HTMLElement>('.row')[at];
+  if (body && row) {
+    const top = body.scrollTop + row.getBoundingClientRect().top - body.getBoundingClientRect().top;
+    body.scrollTop = revealScrollTop(body.scrollTop, top, row.offsetHeight, body.clientHeight);
+    return;
+  }
   const top = at * rowHeight() + HEAD_H;
   if (top < listEl.scrollTop + HEAD_H) listEl.scrollTop = Math.max(0, top - HEAD_H);
   else if (top + rowHeight() > listEl.scrollTop + listEl.clientHeight)
@@ -1335,20 +1379,16 @@ function selectAll(pageId: string): void {
   renderStatusBar();
 }
 
-/** 键入定位：连打几个字符就在当前面板里跳到以它开头的第一条（600ms 之后重新计数）。 */
-let typeBuf = '';
-let typeAt = 0;
+/** 键入定位：连打几个字符就在当前面板里跳到以它开头的一条（600ms 之后重新计数）。 */
+const typeahead = createTypeahead(600);
 
 function typeSelect(pageId: string, key: string): void {
   const page = pageOf(pageId);
   if (!page) return;
-  const now = Date.now();
-  if (now - typeAt > 600) typeBuf = '';
-  typeAt = now;
-  typeBuf += key.toLowerCase();
   const view = viewOf(pageId);
   const rows = visibleEntries(page, view);
-  const at = rows.findIndex((entry) => entry.name.toLowerCase().startsWith(typeBuf));
+  const current = view.sel.size ? rows.findIndex((entry) => entrySelectKey(view, entry) === view.anchor) : -1;
+  const at = typeahead.key(key, rows.map((entry) => entry.name), current, Date.now());
   if (at < 0) return;
   selectEntry(pageId, entrySelectKey(view, rows[at]), {});
   revealIndex(pageId, at);
@@ -1611,6 +1651,14 @@ function openTab(pageId: string): void {
   }
   renderAll();
 
+}
+
+/** ⌘⇧T：按关闭的逆序恢复最近关掉的标签；空栈静默不动。 */
+function reopenClosedTab(): void {
+  const page = reopenClosedTabAction(w());
+  if (!page) return;
+  renderAll();
+  toast(t('已恢复「{name}」', { name: pageLocation(page) }));
 }
 
 /** ⋯（现在是齿轮）/⌘,：设置页已打开就切过去聚焦，否则新建一个只装它的面板区。 */
@@ -8579,7 +8627,12 @@ function onKeyDown(event: KeyboardEvent): void {
   const meta = event.metaKey || event.ctrlKey;
   if (meta) {
     const key = event.key.toLowerCase();
-    if (event.code === 'Comma') openSettings();
+    // ⌘⇧T 放最前：下面的 ⌘T 新建面板区只看字母，先接住它。
+    if (event.shiftKey && key === 't') {
+      event.preventDefault();
+      reopenClosedTab();
+    }
+    else if (event.code === 'Comma') openSettings();
     else if (event.altKey && !event.shiftKey && key === 'n') void openScratchPage();
     else if (event.shiftKey && key === 'a') openSessionsPage();
     else if (event.shiftKey && key === 'd') splitFocused('col');
@@ -8660,11 +8713,17 @@ function onKeyDown(event: KeyboardEvent): void {
       moveSelection(-1, event.shiftKey);
       break;
     // 分栏视图里左右是「换一栏」：← 收一栏（回上一级），→ 进选中的目录。
-    // 列表视图里 → 就地展开选中的那个目录（← 留给分区收栏，不抢）。
-    case 'ArrowLeft':
-      if (pageOf(pageId)?.mode !== 'columns') return;
+    // 列表视图里 → 就地展开选中的那个目录；← 收起一层（选中父行），没有展开项就不动作。
+    case 'ArrowLeft': {
+      const page = pageOf(pageId);
+      if (page?.mode === 'list' && !viewOf(pageId).search) {
+        collapseSelection(pageId);
+        return;
+      }
+      if (page?.mode !== 'columns') return;
       goUp(pageId);
       break;
+    }
     case 'ArrowRight': {
       const view = viewOf(pageId);
       if (pageOf(pageId)?.mode === 'list' && !view.search) {

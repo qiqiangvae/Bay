@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   colsTemplate,
+  createTypeahead,
   emptyHTML,
   headHTML,
+  revealScrollTop,
   rowHTML,
   scrollAnchorFor,
   searchHeadHTML,
@@ -301,6 +303,26 @@ describe('列项', () => {
   });
 });
 
+describe('把一条滚进可视范围', () => {
+  const h = 20;
+  const viewport = 300;
+  it('本来就看得见就原样返回', () => {
+    expect(revealScrollTop(100, 200, h, viewport)).toBe(100);
+    expect(revealScrollTop(0, 0, h, viewport)).toBe(0);
+  });
+
+  it('在上边缘之外：滚到行顶上方留一条行高，不越过 0', () => {
+    expect(revealScrollTop(300, 310, h, viewport)).toBe(310 - h);
+    expect(revealScrollTop(0, 0, h, viewport)).toBe(0);
+  });
+
+  it('在下边缘之外：滚到行底下方留一条行高', () => {
+    expect(revealScrollTop(100, 400, h, viewport)).toBe(400 + 2 * h - viewport);
+    // 到底了就由浏览器夹住，这里只给目标值。
+    expect(revealScrollTop(0, 280, h, viewport)).toBe(280 + 2 * h - viewport);
+  });
+});
+
 describe('滚动锚点', () => {
   it('首可见那条的名字 + 相对它顶边的偏移，位置在顶部时偏移是负的表头高', () => {
     const items = [entry, dir, { ...entry, name: 'z.txt' }];
@@ -352,5 +374,53 @@ describe('文件夹置顶', () => {
     store.foldersOnTop = true;
     expect(visibleEntries(page, v).map((item) => item.name)).toEqual(['b', 'd', 'a', 'c']);
     store.foldersOnTop = false;
+  });
+});
+
+describe('键入定位', () => {
+  const typeahead = (names: string[]) => {
+    const t = createTypeahead(600);
+    return (key: string, current: number, now: number) => t.key(key, names, current, now);
+  };
+
+  it('同字母重按照顺序往下跳，到最后一条绕回第一条', () => {
+    const key = typeahead(['s1', 's2', 's3']);
+    expect(key('s', -1, 1000)).toBe(0);
+    expect(key('s', 0, 1100)).toBe(1);
+    expect(key('s', 1, 1200)).toBe(2);
+    expect(key('s', 2, 1300)).toBe(0);
+  });
+
+  it('从当前选中项的下一行找起；选中项已不在列表里就从第一条起', () => {
+    const key = typeahead(['a', 'b1', 'b2']);
+    expect(key('b', 0, 1000)).toBe(1);
+    expect(key('a', 99, 2000)).toBe(0);
+  });
+
+  it('没命中的字母不动也不污染缓冲：按 q 再按 s 立刻命中', () => {
+    const key = typeahead(['s1', 's2']);
+    expect(key('q', -1, 1000)).toBe(-1);
+    expect(key('s', -1, 1100)).toBe(0);
+  });
+
+  it('打错一个字母后 600ms 内还能接着拼前缀', () => {
+    const key = typeahead(['star', 'steady']);
+    expect(key('s', -1, 1000)).toBe(0);
+    expect(key('x', 0, 1050)).toBe(-1);
+    expect(key('t', 0, 1100)).toBe(1); // 缓冲仍是 "s"，续成 "st"
+  });
+
+  it('正好 600ms 仍算续前缀；超过才从这一键重新起头', () => {
+    const keep = typeahead(['a1', 'ax2', 'x3']);
+    expect(keep('a', -1, 1000)).toBe(0);
+    expect(keep('x', 0, 1600)).toBe(1); // "ax" → ax2；若重开就成 "x" → x3
+
+    const reset = typeahead(['ax1', 'x2', 'ax2']);
+    expect(reset('a', -1, 1000)).toBe(0);
+    expect(reset('x', 0, 1700)).toBe(1); // "x" → x2；若续成 "ax" 就是 ax2
+  });
+
+  it('大小写不敏感', () => {
+    expect(typeahead(['S1'])( 's', -1, 1000)).toBe(0);
   });
 });

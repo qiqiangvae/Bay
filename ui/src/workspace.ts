@@ -3,6 +3,7 @@ import { t } from './i18n';
 import * as L from './layout';
 import type { PaneDrop } from './layout';
 import type {
+  ClosedTab,
   DocId,
   EditorMode,
   GroupLayout,
@@ -239,6 +240,7 @@ export function makeWorkspace(
     activeGroup: 0,
     focused: pages[0].id,
     prevFocus: pages[0].id,
+    closedTabs: [],
   };
 }
 
@@ -892,8 +894,8 @@ export function closePage(ws: Workspace, pageId: string, homePath: string): Clos
   const tail = ws.pages.slice(order + 1);
   const inActive = index === ws.activeGroup;
   const wasFocused = ws.focused === pageId;
-  // 关闭的固定标签留在原分组里：记下组归属与组内前后锚页，侧栏按这个位置插回去。
-  const siblings = page.pinned ? L.paneIds(group.node) : [];
+  // 关闭的标签记下组归属与组内前后锚页：固定标签留在侧栏，非固定标签靠快照让 ⌘⇧T 按原位置插回来。
+  const siblings = L.paneIds(group.node);
   const at = siblings.indexOf(pageId);
   const before = at >= 0 ? siblings[at + 1] : undefined;
   const after = at > 0 ? siblings[at - 1] : undefined;
@@ -903,7 +905,13 @@ export function closePage(ws: Workspace, pageId: string, homePath: string): Clos
     page.closedBefore = before;
     page.closedAfter = before ? undefined : after;
     resetPinnedPage(page);
-  } else ws.pages = ws.pages.filter((p) => p.id !== pageId);
+  } else {
+    const entry = closedTabOf(page, group.id, before);
+    if (entry) {
+      ws.closedTabs = [...(ws.closedTabs ?? []).filter((item) => !sameTab(item, entry)), entry].slice(-CLOSED_TABS_LIMIT);
+    }
+    ws.pages = ws.pages.filter((p) => p.id !== pageId);
+  }
   group.node = node ? L.balance(node) : null;
   // 组里还有关闭的固定标签就留着（位置固定）；彻底没有成员才整组移除。
   const groupGone = !group.node && !hasClosedPages(ws, group.id);
@@ -931,6 +939,83 @@ export function closePage(ws: Workspace, pageId: string, homePath: string): Clos
     activateGroup(ws, ws.activeGroup);
   }
   return { removedPage: page, deletedPage: !page.pinned, removedGroup: groupGone, reopened, homeOpened };
+}
+
+/** ⌘⇧T 的栈最多记这么多条关闭，满了丢最旧。 */
+const CLOSED_TABS_LIMIT = 20;
+
+/** 两页是不是同一页：同 kind 同 path（没有路径的页各自全应用至多一张，也按同页算）。 */
+function sameTab(a: { kind: PageKind; path: string }, b: { kind: PageKind; path: string }): boolean {
+  return a.kind === b.kind && a.path === b.path;
+}
+
+/** 关闭那一刻能留下重建所需身份的页：非固定页，且不是对话 / 结果（那两样已随页面清掉）。 */
+function closedTabOf(page: Page, groupId: string, before: string | undefined): ClosedTab | null {
+  if (page.pinned || page.kind === 'agent' || page.kind === 'translation') return null;
+  return {
+    kind: page.kind,
+    path: page.path,
+    hist: [...page.hist],
+    idx: page.idx,
+    mode: page.mode,
+    sort: { ...page.sort },
+    ...(page.editorMode ? { editorMode: page.editorMode } : {}),
+    ...(page.kind === 'scratch' ? { scratchType: page.scratchType ?? 'md' } : {}),
+    ...(page.kind === 'doc' ? { doc: page.doc ?? 'help' } : {}),
+    groupId,
+    ...(before ? { before } : {}),
+  };
+}
+
+function pageFromClosedTab(entry: ClosedTab): Page {
+  switch (entry.kind) {
+    case 'editor':
+      return makeEditorPage(entry.path, entry.editorMode ?? 'edit');
+    case 'scratch':
+      return makeScratchPage(entry.scratchType ?? 'md', entry.editorMode);
+    case 'doc':
+      return makeDocPage(entry.doc ?? 'help');
+    case 'settings':
+      return makeSettingsPage();
+    case 'sessions':
+      return makeSessionsPage();
+    case 'hosts':
+      return makeHostsPage();
+    case 'shell':
+      return makeShellToolPage();
+    case 'welcome':
+      return makeWelcomePage();
+    default: {
+      const page = makePage(entry.path, false, { mode: entry.mode, sort: entry.sort });
+      page.hist = [...entry.hist];
+      page.idx = entry.idx;
+      return page;
+    }
+  }
+}
+
+/**
+ * ⌘⇧T：按关闭的逆序把最近关掉的非固定标签恢复回来（快照见 ClosedTab，栈空返回 null）。
+ * 同身份的页已经开着就直接聚焦它，不造重复页；原组还在就按原位置插回，
+ * 组已经不在了（关掉最后一个标签时整组收过）就落到当前面板区末尾。
+ */
+export function reopenClosedTab(ws: Workspace): Page | null {
+  const stack = [...(ws.closedTabs ?? [])];
+  const entry = stack.pop();
+  if (!entry) return null;
+  ws.closedTabs = stack;
+  const existing = ws.pages.find((page) => sameTab(page, entry));
+  if (existing) {
+    openTab(ws, existing.id);
+    return existing;
+  }
+  const page = pageFromClosedTab(entry);
+  ws.pages.push(page);
+  const owner = ws.groups.findIndex((group) => group.id === entry.groupId);
+  const target = owner >= 0 ? owner : ws.activeGroup;
+  const before = owner >= 0 && entry.before && L.paneIds(ws.groups[owner].node).includes(entry.before) ? entry.before : null;
+  insertPageTo(ws, page.id, target, before);
+  return page;
 }
 
 /** 「单栏」：只收敛当前面板区，其它面板区不动；被收掉的固定标签同样复位。 */
@@ -1202,6 +1287,7 @@ export function duplicateWorkspace(ws: Workspace): Workspace {
     activeGroup,
     focused: map[ws.focused] ?? first,
     prevFocus: map[ws.prevFocus] ?? first,
+    closedTabs: [],
   };
 }
 

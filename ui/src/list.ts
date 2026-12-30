@@ -1,5 +1,5 @@
 import { appIconHTML } from './appicons';
-import { esc, fmtDate, fmtSize, joinPath, parentOf, pretty, samePath } from './format';
+import { baseName, esc, fmtDate, fmtSize, joinPath, parentOf, pretty, samePath } from './format';
 import { fileIcon } from './fileicons';
 import { t } from './i18n';
 import { I, kindHTML, kindLabel } from './icons';
@@ -41,6 +41,16 @@ export function scrollAnchorFor(view: PageView): ScrollAnchor | undefined {
   if (!items.length) return;
   const index = Math.max(0, Math.min(items.length - 1, Math.floor((view.scroll - HEAD_H) / rowHeight())));
   return { name: items[index].name, index, offset: view.scroll - HEAD_H - index * rowHeight() };
+}
+
+/**
+ * 把一条滚进可视范围的最小滚动量：上下各留一条行高的余量，越界只挪到贴边，本来就看得见就原样返回。
+ * 坐标都是内容坐标系（行顶相对滚动内容顶部），与 DOM 无关，分栏和列表共用这一份算法。
+ */
+export function revealScrollTop(scrollTop: number, top: number, height: number, viewport: number): number {
+  if (top - height < scrollTop) return Math.max(0, top - height);
+  if (top + height * 2 > scrollTop + viewport) return top + height * 2 - viewport;
+  return scrollTop;
 }
 
 const collator = new Intl.Collator('zh-CN', { numeric: true, sensitivity: 'base' });
@@ -233,6 +243,47 @@ export function entrySelectKey(view: PageView, entry: Entry): string {
   return rec ? nestKey(view, rec) : rowKey(view, entry);
 }
 
+/**
+ * 键入定位：连打几个字符就跳到以它开头的一条。纯逻辑、无 DOM，缓冲与计时都留在这里。
+ *
+ * - 距上一键超过 windowMs，或按的是和缓冲末尾相同的一个字母：这一键重新起头（不拼成 "ss"）；
+ * - 从当前那条的下一行往后找，绕一圈；没选中或选中项不在列表里就从第一行起；
+ * - 没命中就原地不动、缓冲也不改——打错一个字母不会把后面 600ms 的输入一起拖坏。
+ *
+ * 返回命中的下标，-1 表示不移动。
+ */
+export type Typeahead = {
+  key: (key: string, names: string[], current: number, now: number) => number;
+};
+
+export function createTypeahead(windowMs: number): Typeahead {
+  let buf = '';
+  let at = 0;
+  const scan = (names: string[], prefix: string, from: number): number => {
+    for (let i = 0; i < names.length; i++) {
+      const idx = (from + i) % names.length;
+      if (names[idx].toLowerCase().startsWith(prefix)) return idx;
+    }
+    return -1;
+  };
+  return {
+    key(key, names, current, now) {
+      const k = key.toLowerCase();
+      let prefix = now - at > windowMs || k === buf.slice(-1) ? k : buf + k;
+      at = now;
+      const from = current >= 0 && current < names.length ? current + 1 : 0;
+      let idx = scan(names, prefix, from);
+      if (idx < 0 && prefix !== k) {
+        prefix = k;
+        idx = scan(names, k, from);
+      }
+      if (idx < 0) return -1;
+      buf = prefix;
+      return idx;
+    },
+  };
+}
+
 function titleOf(entry: Entry): string {
   if (entry.kind === 'symlink' && entry.symlinkTarget) return `${entry.name} → ${entry.symlinkTarget}`;
   if (entry.readonly) return t('{name}（只读）', { name: entry.name });
@@ -314,6 +365,28 @@ export function rowKey(view: PageView, entry: Entry): string {
 /** 就地展开出来的那一行的身份：列表里记名字（子行记父路径 + 名字），搜索态记路径。 */
 export function nestKey(view: PageView, nested: NestRec): string {
   return view.search ? nested.entry.path : nested.key;
+}
+
+/**
+ * 列表视图 ← 收起一层。选中项是展开的父项就收它自己；是就地展开出来的子行就收它所属的父项。
+ * 没有可收的一层就返回 undefined（← 不动作）。先收 target 这一支，再选回父行：
+ * 顶层条目的身份是名字，更深处是完整路径。`isSubRow` 由调用方按 recs 判断。
+ */
+export function collapseOnLeft(
+  expanded: Set<string> | undefined,
+  selKey: string,
+  parentPath: string,
+  isSubRow: boolean,
+  root: string,
+): { expanded?: Set<string>; sel: string } | undefined {
+  if (!expanded?.size) return undefined;
+  const target = isSubRow ? parentPath : joinPath(parentPath, selKey);
+  if (!expanded.has(target)) return undefined;
+  const next = new Set(expanded);
+  for (const path of [...next]) if (path === target || path.startsWith(`${target}/`)) next.delete(path);
+  // 父行是顶层（它自己的上级就是这一页的根）时身份是名字，更深处是完整路径。
+  const sel = isSubRow ? (parentOf(parentPath) === root ? baseName(parentPath) : parentPath) : selKey;
+  return { expanded: next.size ? next : undefined, sel };
 }
 
 /** 搜索结果的表头：第二列是位置，其余跟着设置里的列项走（种类那一格让给位置）。 */

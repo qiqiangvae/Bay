@@ -1331,6 +1331,7 @@ export function restoreWorkspaces(raw: unknown): boolean {
       activeGroup,
       focused,
       prevFocus,
+      closedTabs: [],
     });
   }
 

@@ -238,6 +238,30 @@ export type GroupLayout = {
   node: LayoutNode | null;
 };
 
+/**
+ * ⌘⇧T 用的关闭快照：非固定标签关闭时从 `ws.pages` 里删掉，能重建它的只剩这些身份与落点，
+ * 只活在内存里。agent / translation 关掉就连对话和结果一起没了，不入栈。
+ */
+export type ClosedTab = {
+  kind: PageKind;
+  path: string;
+  /** 目录页的浏览状态：恢复后停在关闭前那一处，视图与排序也跟着回来。 */
+  hist: string[];
+  idx: number;
+  mode: ViewMode;
+  sort: { key: SortKey; dir: 1 | -1 };
+  /** 编辑页 / 便签：关掉时的形态。 */
+  editorMode?: EditorMode;
+  /** 便签：类型（路径为空，形态和类型一起认是不是同一页）。 */
+  scratchType?: ScratchType;
+  /** 文档页：停在哪一篇。 */
+  doc?: DocId;
+  /** 关闭时所在组的 id；组已经不在了就落当前面板区末尾。 */
+  groupId: string;
+  /** 原组内排在哪个页面之前；空＝当时是组里最后一块。 */
+  before?: string;
+};
+
 export type Workspace = {
   id: string;
   name: string;
@@ -251,6 +275,8 @@ export type Workspace = {
   focused: string;
   /** 上一次焦点的面板，F5/F6 的默认目标。 */
   prevFocus: string;
+  /** 最近关闭的非固定标签（新的在后），只存内存不落盘。 */
+  closedTabs: ClosedTab[];
 };
 
 /** 只活在前端的运行期视图状态，不持久化。 */
