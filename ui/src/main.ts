@@ -2918,6 +2918,7 @@ function transfer(moving: boolean): void {
 function compressSelection(pageId: string, lead: string): void {
   const page = pageOf(pageId);
   if (!page || !isDirPage(page)) return;
+  if (blockedByTrash(page, 'compress')) return;
   const sources = selectedPaths(pageId, lead);
   if (!sources.length) {
     toast(t('先选中要压缩的项目'));
@@ -2929,6 +2930,10 @@ function compressSelection(pageId: string, lead: string): void {
 
 /** 解压：落点是压缩包旁边新建的同名目录，由 Rust 侧起名与剥目录。 */
 function extractArchive(path: string): void {
+  if (isTrashPath(parentOf(path))) {
+    toast(t('废纸篓里不能解压'));
+    return;
+  }
   const op: OpRequest = { kind: 'extract', archive: path };
   void startOp(op, { label: t('解压'), sources: [path], op });
 }
@@ -3140,7 +3145,11 @@ function blockedByTrash(page: Page | undefined, action: ActionId): boolean {
         ? t('废纸篓里不能重命名')
         : action === 'paste'
           ? t('废纸篓里不能粘贴')
-          : null;
+          : action === 'compress'
+            ? t('废纸篓里不能压缩')
+            : action === 'extract'
+              ? t('废纸篓里不能解压')
+              : null;
   if (!message) return false;
   toast(message);
   return true;

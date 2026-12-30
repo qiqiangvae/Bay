@@ -63,6 +63,8 @@ describe('动作可用性', () => {
     expect(enabled('rename', ctx({ sel: 2 }))).toBe(false);
     expect(enabled('trash', ctx())).toBe(false);
     expect(enabled('trash', ctx({ sel: 2 }))).toBe(true);
+    expect(enabled('compress', ctx({ sel: 1 }))).toBe(true);
+    expect(enabled('extract', ctx({ sel: 1, leadIsArchive: true }))).toBe(true);
   });
 
   it('废纸篓页不能新建、重命名、粘贴，只留还原 / 删除 / 清空', () => {
@@ -71,6 +73,8 @@ describe('动作可用性', () => {
     expect(enabled('newFile', trash)).toBe(false);
     expect(enabled('rename', trash)).toBe(false);
     expect(enabled('paste', trash)).toBe(false);
+    expect(enabled('compress', trash)).toBe(false);
+    expect(enabled('extract', { ...trash, leadIsArchive: true })).toBe(false);
     expect(enabled('trash', trash)).toBe(false);
     expect(enabled('restore', trash)).toBe(true);
     expect(enabled('deleteNow', trash)).toBe(true);
