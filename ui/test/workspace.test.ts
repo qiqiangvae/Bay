@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { balance, paneIds, removePane, splitAt } from '../src/layout';
-import type { GroupLayout, Workspace } from '../src/types';
+import type { GroupLayout, Page, Workspace } from '../src/types';
 import {
   activateGroup,
   clonePage,
@@ -48,6 +48,7 @@ import {
   reopenClosedTab,
   splitFocused,
   splitToPath,
+  setFocus,
   switcherOrder,
   tabOrderIds,
   toSinglePanel,
@@ -376,6 +377,27 @@ describe('工作区与设置页', () => {
     expect(transferTarget(ws)).toBeNull();
     splitFocused(ws, 'row');
     expect(transferTarget(ws)).toBe(ws.prevFocus);
+  });
+
+  it('transfer target skips the Trash pane', () => {
+    const isTrash = (page: Page): boolean => page.path === '/Users/test/.Trash';
+    const onlyTrash = homeOnly();
+    const home = onlyTrash.pages[0];
+    const trash = splitFocused(onlyTrash, 'row')!;
+    trash.path = '/Users/test/.Trash';
+    setFocus(onlyTrash, home.id);
+    expect(transferTarget(onlyTrash)).toBe(trash.id);
+    expect(transferTarget(onlyTrash, isTrash)).toBeNull();
+
+    const ws = homeOnly();
+    const first = ws.pages[0];
+    const normal = splitFocused(ws, 'row')!;
+    normal.path = '/Users/test/Projects';
+    const extraTrash = splitFocused(ws, 'row')!;
+    extraTrash.path = '/Users/test/.Trash';
+    setFocus(ws, first.id);
+    expect(ws.prevFocus).toBe(extraTrash.id);
+    expect(transferTarget(ws, isTrash)).toBe(normal.id);
   });
 
   it('pinning and unpinning only moves the tag between sections', () => {

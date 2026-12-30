@@ -64,6 +64,23 @@ describe('动作可用性', () => {
     expect(enabled('trash', ctx({ sel: 2 }))).toBe(true);
   });
 
+  it('废纸篓页不能新建、重命名、粘贴，只留还原 / 删除 / 清空', () => {
+    const trash = ctx({ trash: true, sel: 1, clip: 2, hasTarget: true });
+    expect(enabled('newFolder', trash)).toBe(false);
+    expect(enabled('newFile', trash)).toBe(false);
+    expect(enabled('rename', trash)).toBe(false);
+    expect(enabled('paste', trash)).toBe(false);
+    expect(enabled('trash', trash)).toBe(false);
+    expect(enabled('restore', trash)).toBe(true);
+    expect(enabled('deleteNow', trash)).toBe(true);
+    expect(enabled('emptyTrash', trash)).toBe(true);
+    // 搬运仍按有没有可用目标判：目标列表里不会有废纸篓面板。
+    expect(enabled('copyTo', trash)).toBe(true);
+    expect(enabled('moveTo', trash)).toBe(true);
+    expect(enabled('copyTo', { ...trash, hasTarget: false })).toBe(false);
+    expect(enabled('moveTo', { ...trash, hasTarget: false })).toBe(false);
+  });
+
   it('搜索态下按选中条目恢复文件动作，目录结果没有重命名', () => {
     const file = ctx({ search: true, sel: 1, leadIsDir: false });
     expect(enabled('rename', file)).toBe(true);
