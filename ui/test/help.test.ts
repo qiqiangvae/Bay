@@ -99,6 +99,40 @@ describe('帮助里的快捷键', () => {
   });
 });
 
+describe('帮助里的暂存区与工具箱', () => {
+  const zhStage = section(helpZh, '暂存区是侧栏最底下');
+  const enStage = section(helpEn, 'The Staging Area is the bottom row');
+  const zhBox = section(helpZh, '工具箱在底栏');
+  const enBox = section(helpEn, 'The toolbox sits in the bottom bar');
+
+  test('暂存区只记路径、退出即清空，与 ⌘C / ⌘X 的剪贴板分开', () => {
+    for (const word of ['只记路径', '退出即清空', '⌘C', '⌘X']) expect(zhStage).toContain(word);
+    for (const word of ['remember', 'quit', '⌘C', '⌘X']) expect(enStage.toLowerCase()).toContain(word.toLowerCase());
+    // 内部字段不进帮助正文：只写用户看得见的入口与行为。
+    for (const text of [helpZh, helpEn]) {
+      for (const internal of ['store.staged', 'state.json', 'scratch.json', 'hosts.json']) expect(text).not.toContain(internal);
+    }
+  });
+
+  test('工具箱点名的工具 == main.ts setToolboxTools 的实际工具表', () => {
+    const at = mainSource.indexOf('setToolboxTools([');
+    expect(at).toBeGreaterThanOrEqual(0);
+    const block = mainSource.slice(at, mainSource.indexOf(']);', at));
+    const ids = [...block.matchAll(/id: '([a-z]+)'/g)].map((hit) => hit[1]);
+    const names = [...block.matchAll(/name: \(\) => (?:t\('([^']+)'\)|'([^']+)')/g)].map((hit) => hit[1] ?? hit[2]);
+    // 帮助里点名的就是这几枚：中文用页面名，英文用英文界面上显示的名字。
+    expect(ids).toEqual(['scratch', 'hosts', 'shell']);
+    const en: Record<string, string> = { 便签: 'Scratch' };
+    for (const name of names) {
+      expect(section(helpZh, '工具箱在底栏'), `中文帮助没写工具箱里的「${name}」`).toContain(name);
+      expect(section(helpEn, 'The toolbox sits in the bottom bar'), `英文帮助没写工具箱里的「${name}」`).toContain(en[name] ?? name);
+    }
+    // 工具箱是启动器、不占面板区；Hosts / Shell 在这里有可寻的入口，不只挂在 ⌘S 那一行。
+    for (const word of ['启动器', '不占面板区']) expect(zhBox).toContain(word);
+    for (const word of ['launcher', 'pane group']) expect(enBox).toContain(word);
+  });
+});
+
 describe('帮助里的撤销范围与栈深', () => {
   // 帮助文案 → buildUndo 的 case。buildUndo 增删分支而帮助没跟，下面的集合比较就会失败。
   const OPS = [
