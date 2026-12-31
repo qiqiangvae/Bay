@@ -252,7 +252,9 @@ export const ipc = {
   bundleIcons: (paths: string[], px: number) => invoke<BundleIcon[]>('bundle_icons', { paths, px }),
   /** 系统应用选择面板；取消时返回 null。 */
   chooseApp: () => invoke<ExternalApp | null>('choose_app'),
-  preview: (path: string) => invoke<void>('preview_file', { path }),
+  /** 返回 qlmanage 的 pid；面板已经关掉时是 null。 */
+  preview: (path: string) => invoke<number>('preview_file', { path }),
+  previewPid: () => invoke<number | null>('preview_pid'),
   previewClose: () => invoke<void>('preview_close'),
   /**
    * 窗口材质：玻璃主题换成液态玻璃，旁边那个侧栏材质做 macOS 26 及以下的自带回退；
@@ -434,6 +436,9 @@ export const events = {
     listen<SpotlightEnd>('spotlight:end', (e) => cb(e.payload)),
   fsChanged: (cb: (payload: FsChanged) => void): Promise<UnlistenFn> =>
     listen<FsChanged>('fs:changed', (e) => cb(e.payload)),
+  /** Quick Look 面板关掉了（Esc 或别的途径）：载荷是关掉的那扇窗的 pid。 */
+  previewClosed: (cb: (pid: number) => void): Promise<UnlistenFn> =>
+    listen<number>('preview:closed', (e) => cb(e.payload)),
   /** 应用内更新：下载进度与下载/安装的收尾。 */
   updateProgress: (cb: (payload: UpdateProgress) => void): Promise<UnlistenFn> =>
     listen<UpdateProgress>('update:progress', (e) => cb(e.payload)),

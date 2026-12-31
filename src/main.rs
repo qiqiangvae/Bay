@@ -18,7 +18,7 @@ use app::commands::{
     load_visited, load_workspaces, measure_sizes, op_cancel, op_resolve, open_apps,
     open_full_disk_access, open_path, open_url, open_with_app, path_exists, pick_directory,
     pick_image, places, preview_close,
-    preview_file, quit_app, read_text,
+    preview_file, preview_pid, quit_app, read_text,
     reduce_transparency, reset_state, reveal_in_finder, save_pasted_image, save_state, save_text,
     scratch_read, scratch_write,
     shell_apply, shell_diag, shell_history, shell_history_pin, shell_restore, shell_scan,
@@ -447,6 +447,7 @@ fn main() {
             pick_image,
             pick_directory,
             preview_file,
+            preview_pid,
             preview_close,
             reveal_in_finder,
             open_full_disk_access,
@@ -531,6 +532,8 @@ fn main() {
                 }
             }
             RunEvent::Exit => {
+                // Quick Look 面板是另一个进程，退出前得亲手收掉，不然它留在桌面上。
+                crate::platform::preview::close(&app.state::<AppState>());
                 crate::core::log::info("app.exit", "退出", &[]);
                 app::agent::shutdown(app);
             }
