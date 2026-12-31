@@ -20,7 +20,12 @@ import {
   isOpen,
   launchDirOf,
   makeAgentPage,
+  makeDocPage,
+  makeHostsPage,
   makePage,
+  makeScratchPage,
+  makeSessionsPage,
+  makeShellToolPage,
   makeResultPage,
   makeSettingsPage,
   makeWelcomePage,
@@ -36,6 +41,7 @@ import {
   openEditorPage,
   openResultPage,
   openDoc,
+  openSessions,
   openPathInNewGroup,
   openSettings,
   openTab,
@@ -862,6 +868,76 @@ describe('非目录页（Agent / 结果）', () => {
     const copy = duplicateWorkspace(ws);
     expect(copy.pages.some((page) => page.kind === 'agent')).toBe(true);
     expect(copy.pages.filter((page) => page.kind === 'agent')).toHaveLength(1);
+  });
+});
+
+describe('复制工作区按页面种类复制', () => {
+  it('复制后每个页面种类与关键字段都保持，且没有空路径目录页', () => {
+    const ws = homeOnly();
+    const dir = ws.pages[0];
+    dir.mode = 'icons';
+    dir.sort = { key: 'mtime', dir: -1 };
+    dir.hist = [HOME, '/Users/test/Projects'];
+    dir.idx = 1;
+    dir.pinName = '主目录';
+
+    const editor = makeEditorPage('/Users/test/home/a.md', 'live', true);
+    editor.pinName = '笔记';
+    const agent = makeAgentPage('npx -y codex');
+    const doc = makeDocPage('changelog');
+    const settings = makeSettingsPage();
+    const sessions = makeSessionsPage();
+    const result = makeResultPage();
+    const welcome = makeWelcomePage();
+    const hosts = makeHostsPage();
+    const shell = makeShellToolPage();
+    const scratch = makeScratchPage('md', 'edit');
+    ws.pages.push(editor, agent, doc, settings, sessions, result, welcome, hosts, shell, scratch);
+
+    const copy = duplicateWorkspace(ws);
+    // 便签全应用一张，不进副本。
+    expect(copy.pages).toHaveLength(ws.pages.length - 1);
+    expect(copy.pages.some((p) => p.kind === 'scratch')).toBe(false);
+    expect(copy.pages.some((p) => p.kind === 'dir' && p.path === '')).toBe(false);
+    for (const src of ws.pages) {
+      if (src.kind === 'scratch') continue;
+      const dst = copy.pages.find((p) => p.kind === src.kind);
+      expect(dst, src.kind).toBeDefined();
+      expect(dst!.id).not.toBe(src.id);
+      expect(dst!.pinned).toBe(src.pinned);
+      expect(dst!.pinPath).toBe(src.pinPath);
+      expect(dst!.pinName).toBe(src.pinName);
+      expect(dst!.hist).toEqual(src.hist);
+      expect(dst!.idx).toBe(src.idx);
+      expect(dst!.mode).toBe(src.mode);
+      expect(dst!.sort).toEqual(src.sort);
+    }
+    expect(copy.pages.find((p) => p.kind === 'dir')!.path).toBe(HOME);
+    const copiedEditor = copy.pages.find((p) => p.kind === 'editor')!;
+    expect(copiedEditor.path).toBe('/Users/test/home/a.md');
+    expect(copiedEditor.editorMode).toBe('live');
+    expect(copy.pages.find((p) => p.kind === 'agent')!.agent).toBe('npx -y codex');
+    expect(copy.pages.find((p) => p.kind === 'doc')!.doc).toBe('changelog');
+  });
+
+  it('开着会话页或帮助 / 更新日志复制：副本那块面板仍是同类页面', () => {
+    const openers: [string, (ws: Workspace) => Page][] = [
+      ['sessions', (ws) => openSessions(ws).page],
+      ['help', (ws) => openDoc(ws, 'help').page],
+      ['changelog', (ws) => openDoc(ws, 'changelog').page],
+    ];
+    for (const [name, open] of openers) {
+      const ws = homeOnly();
+      const original = open(ws);
+      const copy = duplicateWorkspace(ws);
+      expect(copy.pages.some((p) => p.kind === 'dir' && p.path === ''), name).toBe(false);
+      const copied = copy.pages.find((p) => p.id !== copy.pages[0].id && p.kind === original.kind);
+      expect(copied, name).toBeDefined();
+      expect(copied!.id).not.toBe(original.id);
+      if (original.kind === 'doc') expect(copied!.doc).toBe(original.doc);
+      const shown = copy.groups.flatMap((g) => paneIds(g.node));
+      expect(shown, name).toContain(copied!.id);
+    }
   });
 });
 

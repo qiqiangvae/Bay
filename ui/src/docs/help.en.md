@@ -20,6 +20,8 @@ There are three list views: list, icons, columns. Spacing and font size live in 
   - Dropping on a sidebar tab is the same thing; across volumes it copies first, then deletes.
   - Dropping on the Dock or another app hands it to the system, exactly like dragging in Finder.
 - **F5** copies to the other pane, **F6** moves, without going through the clipboard.
+- In a file list, **⌘C** copies and **⌘X** cuts the selected items; **⌘V** in the target folder pastes them — a cut moves, a copy leaves the original behind, and cut items are dimmed in the list. Copying and cutting also put the files on the system clipboard, so they paste in Finder or another app; files copied from Finder are taken by **⌘V** here too, always as a copy. This file clipboard lives only for the session and is gone on quit.
+- **⌘Z** undoes file operations: copy, move, rename, new file or folder, compress, extract and Move to Trash all go back; 20 steps deep. Undo does not add a step of its own, and there is no redo — **⌘Z** just keeps stepping back. Delete Immediately and emptying the Trash are not among them.
 - Type letters over the file list to jump to an item; a few letters in a row count as a prefix.
 - Right-click an archive for “Extract Here”; select a few items and right-click to “Compress into One Archive”.
 
@@ -112,9 +114,12 @@ With focus inside the editor, see the split above first; the table below is the 
 | **⌥⌘N** | Open the scratch sheet (one for the whole app) |
 | **⌘[** / **⌘]** | Back / forward |
 | **⌘↑** / **⌘↓** | Parent folder / open |
+| **←** / **→** | In the list, collapse / expand in place the selected folder; in columns, go back / into; in icons, move across the grid |
 | **↵** | Rename |
 | **Space** | Quick Look |
 | **⌘A** | Select all |
+| **⌘C** / **⌘X** / **⌘V** | Copy / cut / paste the selected items |
+| **⌘Z** | Undo the last file operation |
 | **⇧↑** **⇧↓** | Extend selection |
 | **/** | Filter the current folder |
 | **⌘F** | Find in the current pane |

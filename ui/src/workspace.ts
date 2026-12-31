@@ -1209,27 +1209,46 @@ export function pinPathTo(
   return page;
 }
 
+function assertNever(value: never): never {
+  throw new Error(`未处理的页面种类：${String(value)}`);
+}
+
+/** 按 kind 重建一枚页面：显式一臂一个种类，新增 PageKind 漏写会编译报错。 */
+function copyPage(page: Page): Page {
+  switch (page.kind) {
+    case 'dir':
+      return makePage(page.path, page.pinned);
+    case 'settings':
+      return makeSettingsPage();
+    case 'sessions':
+      return makeSessionsPage();
+    case 'agent':
+      return makeAgentPage(page.agent);
+    case 'translation':
+      return makeResultPage();
+    case 'editor':
+      return makeEditorPage(page.path, page.editorMode ?? 'edit');
+    case 'doc':
+      return makeDocPage(page.doc ?? 'help');
+    case 'welcome':
+      return makeWelcomePage();
+    case 'scratch':
+      return makeScratchPage(page.scratchType, page.editorMode);
+    case 'hosts':
+      return makeHostsPage();
+    case 'shell':
+      return makeShellToolPage();
+    default:
+      return assertNever(page.kind);
+  }
+}
+
 export function duplicateWorkspace(ws: Workspace): Workspace {
   // 便签是全应用一张，不进副本：先把它的面板从树里摘掉，再按保留下来的页做映射。
   const dropped = new Set(ws.pages.filter((page) => page.kind === 'scratch').map((page) => page.id));
   const kept = ws.pages.filter((page) => !dropped.has(page.id));
   const pages = kept.map((page) => {
-    const copy =
-      page.kind === 'settings'
-        ? makeSettingsPage()
-        : page.kind === 'agent'
-          ? makeAgentPage(page.agent)
-          : page.kind === 'translation'
-            ? makeResultPage()
-            : page.kind === 'welcome'
-              ? makeWelcomePage()
-              : page.kind === 'editor'
-                ? makeEditorPage(page.path, page.editorMode ?? 'edit')
-                : page.kind === 'hosts'
-                  ? makeHostsPage()
-                  : page.kind === 'shell'
-                    ? makeShellToolPage()
-                    : makePage(page.path, page.pinned);
+    const copy = copyPage(page);
     copy.pinned = page.pinned;
     copy.pinPath = page.pinPath;
     copy.pinName = page.pinName;

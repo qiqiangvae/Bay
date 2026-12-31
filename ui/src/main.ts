@@ -1,7 +1,7 @@
 import './ctp.css';
 import './style.css';
 import 'katex/dist/katex.min.css';
-import { ACTIONS, saveKeyTarget, type ActionId } from './actions';
+import { ACTIONS, renameBlockedInSearch, saveKeyTarget, type ActionId } from './actions';
 import { activeApp, externalApps, loadExternalApps, openTarget } from './apps';
 import { setAppIconsListener } from './appicons';
 import { resetConfirmVisible, showResetConfirm, toast, wireToast } from './dialogs';
@@ -39,6 +39,7 @@ import {
   toolboxOpen,
 } from './toolbox';
 import * as log from './log';
+import { gridRect, gridStep } from './gridnav';
 import * as L from './layout';
 import type { PaneDrop } from './layout';
 import {
@@ -228,7 +229,7 @@ import {
   pageForRequest,
   placeFlagFor,
   PLACE_FLAGS,
-  pruneViews,
+  pruneDeadListings,
   refreshPage,
   reloadMatching,
   resetPageView,
@@ -1263,6 +1264,20 @@ function revealIndex(pageId: string, at: number): void {
   const view = viewOf(pageId);
   const listEl = document.querySelector<HTMLElement>(`.list[data-list="${pageId}"]`);
   if (!listEl) return;
+  if (pageOf(pageId)?.mode === 'icons' && !view.search) {
+    // 图标块没有固定行高，直接量它自己在滚动容器里的位置。
+    const tile = document.querySelector<HTMLElement>(`.list[data-list="${pageId}"] .rows`)?.children[at] as
+      | HTMLElement
+      | undefined;
+    if (tile) {
+      const top = tile.offsetTop;
+      const bottom = top + tile.offsetHeight;
+      if (top < listEl.scrollTop) listEl.scrollTop = top;
+      else if (bottom > listEl.scrollTop + listEl.clientHeight) listEl.scrollTop = bottom - listEl.clientHeight;
+    }
+    view.scroll = listEl.scrollTop;
+    return;
+  }
   // 分栏的竖向滚动在每栏自己的 .colrows 上（.list 只管横向）：只滚当前栏，用行的实测位置。
   // 调用方都是「先画后滚」，重画时贴回的旧 scrollTop 已经就位，这里写入的才是本次的新值。
   // 搜索态的栏链换成普通行（行滚在 .list 上），没有 .col.cur，就落回下面的列表公式。
@@ -1306,6 +1321,65 @@ function moveSelection(delta: number, extend = false): void {
   } else {
     const base = picked.length ? (delta > 0 ? last : first) : delta > 0 ? -1 : 0;
     at = Math.max(0, Math.min(names.length - 1, base + delta));
+    view.sel = new Set([names[at]]);
+    view.anchor = names[at];
+  }
+  paintSelection(pageId);
+  revealIndex(pageId, at);
+  renderStatusBar();
+}
+
+/** 图标视图（非搜索）走网格；搜索结果是列表，仍用按下标的移动。 */
+function tilesMode(pageId: string): boolean {
+  return pageOf(pageId)?.mode === 'icons' && !viewOf(pageId).search;
+}
+
+/** 图标视图当前的列数：直接读 CSS 网格排出来的轨道数，不按 clientWidth 手算。 */
+function tileColumns(pageId: string): number {
+  const rowsEl = document.querySelector<HTMLElement>(`.list[data-list="${pageId}"] .rows.tiles`);
+  if (!rowsEl) return 1;
+  const tracks = getComputedStyle(rowsEl).gridTemplateColumns;
+  if (!tracks || tracks === 'none') return 1;
+  return Math.max(1, tracks.trim().split(/\s+/).length);
+}
+
+/**
+ * 图标视图按网格移动。↑↓ 换行列不变，←→ 按顺序挪一格；
+ * ⇧ 扩选取锚点与目标围成的矩形块（列表 / 分栏仍走顺序区间）。
+ */
+function moveGrid(dRow: number, dCol: number, extend = false): void {
+  const pageId = w().focused;
+  const page = pageOf(pageId);
+  if (!page) return;
+  const view = viewOf(pageId);
+  const items = visibleEntries(page, view);
+  if (!items.length) return;
+  const names = items.map((entry) => entrySelectKey(view, entry));
+  const cols = tileColumns(pageId);
+  const picked: number[] = [];
+  for (let i = 0; i < names.length; i += 1) if (view.sel.has(names[i])) picked.push(i);
+  const anchor = view.anchor ? names.indexOf(view.anchor) : -1;
+  let at: number;
+  if (extend && anchor >= 0 && picked.length) {
+    // 矩形块里锚点是一个角，游走端在斜对的那个角；从它继续走，扩选才成块。
+    const anchorRow = Math.floor(anchor / cols);
+    const anchorCol = anchor % cols;
+    const minRow = Math.floor(picked[0] / cols);
+    const maxRow = Math.floor(picked[picked.length - 1] / cols);
+    let minCol = cols;
+    let maxCol = 0;
+    for (const i of picked) {
+      minCol = Math.min(minCol, i % cols);
+      maxCol = Math.max(maxCol, i % cols);
+    }
+    const movingRow = anchorRow === minRow ? maxRow : minRow;
+    const movingCol = anchorCol === minCol ? maxCol : minCol;
+    const moving = Math.min(movingRow * cols + movingCol, names.length - 1);
+    at = gridStep(moving, dRow, dCol, cols, names.length);
+    view.sel = new Set(gridRect(anchor, at, cols, names.length).map((i) => names[i]));
+  } else {
+    const from = picked.length ? (dRow > 0 || dCol > 0 ? picked[picked.length - 1] : picked[0]) : 0;
+    at = gridStep(from, dRow, dCol, cols, names.length);
     view.sel = new Set([names[at]]);
     view.anchor = names[at];
   }
@@ -1951,7 +2025,7 @@ function openScratchTypeMenu(anchor: HTMLElement, page: Page): void {
 /** 结构性改动（关标签、关面板区、删工作区）之后清一次：页面没了，它的目录缓存、对话与结果一起走。 */
 function prunePages(): void {
   closeScratchSave();
-  pruneViews();
+  pruneDeadListings();
   const alive = alivePageIds();
   // 会话页那一行可能在别处被关掉了：等着确认删除的 id 不存在了就别再挂着。
   if (pendingSessionDelete() && !alive.has(pendingSessionDelete() ?? '')) setPendingSessionDelete(null);
@@ -2918,6 +2992,7 @@ function transfer(moving: boolean): void {
 function compressSelection(pageId: string, lead: string): void {
   const page = pageOf(pageId);
   if (!page || !isDirPage(page)) return;
+  if (blockedByTrash(page, 'compress')) return;
   const sources = selectedPaths(pageId, lead);
   if (!sources.length) {
     toast(t('先选中要压缩的项目'));
@@ -2929,6 +3004,10 @@ function compressSelection(pageId: string, lead: string): void {
 
 /** 解压：落点是压缩包旁边新建的同名目录，由 Rust 侧起名与剥目录。 */
 function extractArchive(path: string): void {
+  if (isTrashPath(parentOf(path))) {
+    toast(t('废纸篓里不能解压'));
+    return;
+  }
   const op: OpRequest = { kind: 'extract', archive: path };
   void startOp(op, { label: t('解压'), sources: [path], op });
 }
@@ -3140,7 +3219,11 @@ function blockedByTrash(page: Page | undefined, action: ActionId): boolean {
         ? t('废纸篓里不能重命名')
         : action === 'paste'
           ? t('废纸篓里不能粘贴')
-          : null;
+          : action === 'compress'
+            ? t('废纸篓里不能压缩')
+            : action === 'extract'
+              ? t('废纸篓里不能解压')
+              : null;
   if (!message) return false;
   toast(message);
   return true;
@@ -8307,7 +8390,11 @@ function renameFirst(pageId: string): void {
   if (blockedByTrash(pageOf(pageId), 'rename')) return;
   const key = firstName(pageId);
   const entry = key ? findEntry(pageId, key) : undefined;
-  if (!entry || (view.search && isDirEntry(entry))) return;
+  if (!entry) return;
+  if (renameBlockedInSearch(!!view.search, isDirEntry(entry))) {
+    toast(t('搜索结果里不能重命名文件夹'));
+    return;
+  }
   if (key) startRename(pageId, key);
 }
 
@@ -8690,15 +8777,22 @@ function onKeyDown(event: KeyboardEvent): void {
   }
 
   switch (event.key) {
+    // 图标视图按网格走：↑↓ 换行、←→ 挪一格。
     case 'ArrowDown':
-      moveSelection(1, event.shiftKey);
+      if (tilesMode(pageId)) moveGrid(1, 0, event.shiftKey);
+      else moveSelection(1, event.shiftKey);
       break;
     case 'ArrowUp':
-      moveSelection(-1, event.shiftKey);
+      if (tilesMode(pageId)) moveGrid(-1, 0, event.shiftKey);
+      else moveSelection(-1, event.shiftKey);
       break;
     // 分栏视图里左右是「换一栏」：← 收一栏（回上一级），→ 进选中的目录。
-    // 列表视图里 → 就地展开选中的那个目录；← 收起一层（选中父行），没有展开项就不动作。
+    // 图标视图按网格挪一格；列表视图里 → 就地展开选中的那个目录，← 收起一层（选中父行）。
     case 'ArrowLeft': {
+      if (tilesMode(pageId)) {
+        moveGrid(0, -1, event.shiftKey);
+        break;
+      }
       const page = pageOf(pageId);
       if (page?.mode === 'list' && !viewOf(pageId).search) {
         collapseSelection(pageId);
@@ -8710,6 +8804,10 @@ function onKeyDown(event: KeyboardEvent): void {
     }
     case 'ArrowRight': {
       const view = viewOf(pageId);
+      if (tilesMode(pageId)) {
+        moveGrid(0, 1, event.shiftKey);
+        break;
+      }
       if (pageOf(pageId)?.mode === 'list' && !view.search) {
         if (view.sel.size !== 1) return;
         const entry = findEntry(pageId, [...view.sel][0]);

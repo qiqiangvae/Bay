@@ -129,6 +129,12 @@ type ActionDef = {
 
 const always = () => true;
 const onDir = (c: ActionCtx) => c.page.kind === 'dir';
+
+/**
+ * 搜索态里不给目录结果改名：改目录名会让它下面所有结果行的路径一起失效。
+ * 菜单看的是上下文 lead、键盘看的是当前条目，两边各自传值，别互相借。
+ */
+export const renameBlockedInSearch = (search: boolean, entryIsDir: boolean): boolean => search && entryIsDir;
 const oneSelected = (c: ActionCtx) => c.sel === 1;
 const plural = (count: number, one: string, many: string): string => (count > 1 ? many : one);
 
@@ -178,9 +184,8 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
     label: () => t('重命名'),
     hint: '↵',
     icon: () => I.pencil,
-    // 行内重命名一次只认一个名字，多选时整项不出现；
-    // 搜索态里改目录名会让它下面所有结果行的路径一起失效，目录结果不给这项。
-    enabled: (c) => onDir(c) && oneSelected(c) && !c.trash && !(c.search && c.leadIsDir),
+    // 行内重命名一次只认一个名字，多选时整项不出现。
+    enabled: (c) => onDir(c) && oneSelected(c) && !c.trash && !renameBlockedInSearch(c.search, c.leadIsDir),
   },
   // 废纸篓页不给这一项：已经在那里的东西再删进去只是套一层。
   trash: {
@@ -234,12 +239,12 @@ export const ACTIONS: Record<ActionId, ActionDef> = {
       c.sel === 1 && c.leadName
         ? t('压缩「{name}」', { name: c.leadName })
         : t('压缩 {n} 项', { n: c.sel }),
-    enabled: (c) => onDir(c) && c.sel > 0,
+    enabled: (c) => onDir(c) && c.sel > 0 && !c.trash,
   },
   extract: {
     icon: () => I.extract,
     label: () => t('解压到此处'),
-    enabled: (c) => onDir(c) && oneSelected(c) && c.leadIsArchive === true,
+    enabled: (c) => onDir(c) && oneSelected(c) && c.leadIsArchive === true && !c.trash,
   },
   splitRow: { label: () => t('右侧分栏'), hint: '⌘D', icon: () => I.splitR, enabled: onDir },
   splitCol: { label: () => t('下方分栏'), hint: '⌘⇧D', icon: () => I.splitD, enabled: onDir },
