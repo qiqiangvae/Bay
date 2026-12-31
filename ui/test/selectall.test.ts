@@ -44,7 +44,8 @@ describe('两条入口只有一份判据', () => {
   it('菜单项与 keydown 都只调 selectAll，交回 WebView 的地方全仓只有一处', () => {
     expect(mainSource).toContain("id === 'edit:select-all') selectAll(w().focused)");
     expect(mainSource).toContain('selectAll(pageId)');
-    expect(mainSource.match(/execCommand\('selectAll'\)/g)).toHaveLength(1);
     expect(mainSource.match(/runSelectAll\(/g)).toHaveLength(1);
+    // 全选正文只有这一条路：圈焦点面板里那块正文，不圈整页（侧栏、面板头不该被 ⌘C 带走）。
+    expect(mainSource.match(/selectWholePage: \(\) => selectPaneText\(pageId\)/g)).toHaveLength(1);
   });
 });

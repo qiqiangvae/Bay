@@ -1428,8 +1428,23 @@ function selectAll(pageId: string): void {
       renderStatusBar();
     },
     // 结果页 / 文档页 / 会话页 / 设置页没有列表：整块正文交回 WebView 全选。
-    selectWholePage: () => void document.execCommand('selectAll'),
+    selectWholePage: () => selectPaneText(pageId),
   });
+}
+
+/** 正文落点的挑选顺序：越具体的越前（对照态没有 .result-text，只有两块 .result-scroll，选原文那侧）。 */
+const PANE_TEXT_SCOPES = ['.result-text', '.result-scroll', '.setbody', '.chat', '.sessbody'];
+
+/** 把焦点面板的整块正文选成一段 Selection：只圈正文，不带侧面栏与面板头。 */
+function selectPaneText(pageId: string): void {
+  const pane = document.querySelector<HTMLElement>(`.pane[data-pane="${CSS.escape(pageId)}"]`);
+  const scope = pane && PANE_TEXT_SCOPES.map((css) => pane.querySelector<HTMLElement>(css)).find(Boolean);
+  const selection = window.getSelection();
+  if (!scope || !selection) return;
+  const range = document.createRange();
+  range.selectNodeContents(scope);
+  selection.removeAllRanges();
+  selection.addRange(range);
 }
 
 /** 键入定位：连打几个字符就在当前面板里跳到以它开头的一条（600ms 之后重新计数）。 */
