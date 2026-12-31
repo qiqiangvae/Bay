@@ -244,6 +244,16 @@ export function entrySelectKey(view: PageView, entry: Entry): string {
 }
 
 /**
+ * ⌘A 要选中的行身份：null 表示这一键不归应用接管，交回 WebView 原生全选。
+ * 只有目录页（废纸篓同为目录页）有列表条目；结果页译文、文档页、会话正文都该整块选中。
+ * 列表为空 / 加载中 / 搜索中照样接管，返回空数组——那是同一套条目选择，不把文字选区留给主界面。
+ */
+export function selectAllTargets(page: Page, view: PageView): string[] | null {
+  if (page.kind !== 'dir') return null;
+  return visibleEntries(page, view).map((entry) => entrySelectKey(view, entry));
+}
+
+/**
  * 键入定位：连打几个字符就跳到以它开头的一条。纯逻辑、无 DOM，缓冲与计时都留在这里。
  *
  * - 距上一键超过 windowMs，或按的是和缓冲末尾相同的一个字母：这一键重新起头（不拼成 "ss"）；

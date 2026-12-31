@@ -10,6 +10,7 @@ import {
   scrollAnchorFor,
   searchHeadHTML,
   searchRowHTML,
+  selectAllTargets,
   selectedEntries,
   tileHTML,
   visibleEntries,
@@ -119,6 +120,26 @@ describe('选中项', () => {
     const other: Entry = { ...entry, name: 'a.txt', path: '/Users/ada/Desktop/sub/a.txt' };
     expect(selectedEntries(page, view({ entries: [desktop], sel: new Set(['a.txt']) }))).toEqual([desktop]);
     expect(selectedEntries(page, searchView([desktop, other], ['/Users/ada/Desktop/sub/a.txt']))).toEqual([other]);
+  });
+});
+
+describe('⌘A 全选', () => {
+  it('非目录页不接管（不清残留选区），⌘A 留给 WebView 选整块正文', () => {
+    const rows = view({ entries: [entry, dir] });
+    for (const kind of ['translation', 'doc', 'agent', 'settings', 'editor', 'sessions', 'welcome'] as const) {
+      expect(selectAllTargets({ ...page, kind }, rows)).toBeNull();
+    }
+  });
+
+  it('目录页接管：每一行按同一个身份口径给出 key', () => {
+    const b: Entry = { ...entry, name: 'b.txt', path: '/Users/ada/Desktop/b.txt' };
+    expect(selectAllTargets(page, view({ entries: [b, entry] }))).toEqual(['a.txt', 'b.txt']);
+  });
+
+  it('列表为空 / 加载中 / 搜索无结果也接管，用空数组表示没得选', () => {
+    expect(selectAllTargets(page, view())).toEqual([]);
+    expect(selectAllTargets(page, view({ loading: true }))).toEqual([]);
+    expect(selectAllTargets(page, searchView([], []))).toEqual([]);
   });
 });
 
