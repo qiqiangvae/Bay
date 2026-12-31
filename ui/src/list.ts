@@ -239,8 +239,13 @@ export function selectedEntries(page: Page, view: PageView): Entry[] {
  * 选中、⌘A、方向键、右键那一眼都得用同一个口径——拿名字去比子行，比较结果永远是空。
  */
 export function entrySelectKey(view: PageView, entry: Entry): string {
-  const rec = view.nested?.recs.find((item) => item.entry === entry);
+  const rec = nestRecOf(view, entry);
   return rec ? nestKey(view, rec) : rowKey(view, entry);
+}
+
+/** 这一条是就地展开出来的子行时，返回它的那条渲染记录（层级与所在栏都在里面）；不是子行返回 undefined。 */
+export function nestRecOf(view: PageView, entry: Entry): NestRec | undefined {
+  return view.nested?.recs.find((item) => item.entry === entry);
 }
 
 /**
