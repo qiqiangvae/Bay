@@ -137,7 +137,7 @@ With focus inside the editor, see the split above first; the table below is the 
 | **⌘⇧.** | Show hidden files |
 | **Esc** | Clear selection, dismiss overlays |
 
-Drag empty toolbar space to move the window, double-click it to zoom; the sidebar edge, the header seams and the split seams all drag, and the ratios are remembered. Every area has its own context menu, and menus work with the keyboard: **↑↓** to move, **↵** to run, **→** into a submenu.
+Drag empty toolbar space to move the window, double-click it to zoom. The sidebar edge and the split seams remember their width across restarts; the header seams only keep their column widths for this run — they survive switching panes, but reset on restart. Every area has its own context menu, and menus work with the keyboard: **↑↓** to move, **↵** to run, **→** into a submenu.
 
 ## Troubleshooting
 

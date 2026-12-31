@@ -133,6 +133,19 @@ describe('帮助里的暂存区与工具箱', () => {
   });
 });
 
+describe('帮助里的三种缝', () => {
+  const zh = section(helpZh, '顶栏空白处拖动窗口');
+  const en = section(helpEn, 'Drag empty toolbar space');
+
+  test('侧栏右缘与分栏缝记到重启，表头竖缝只记这一趟（中英逐句对齐）', () => {
+    // 笼统的「比例会记住」曾把只活一趟的表头列宽也算进去，两版都不许再出现。
+    expect(helpZh).not.toContain('比例会记住');
+    expect(helpEn).not.toContain('ratios are remembered');
+    for (const word of ['侧栏右缘', '分栏缝', '表头竖缝', '重启还在', '换面板回来还在', '重启回默认']) expect(zh).toContain(word);
+    for (const word of ['sidebar edge', 'split seams', 'header seams', 'across restarts', 'switching panes', 'reset on restart']) expect(en).toContain(word);
+  });
+});
+
 describe('帮助里的撤销范围与栈深', () => {
   // 帮助文案 → buildUndo 的 case。buildUndo 增删分支而帮助没跟，下面的集合比较就会失败。
   const OPS = [
