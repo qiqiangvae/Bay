@@ -52,6 +52,7 @@ import {
   listedColumns,
   markFreshRows,
   revealScrollTop,
+  selectAllTargets,
   selectedEntries,
   visibleEntries,
 } from './list';
@@ -1411,19 +1412,21 @@ function selectEdge(which: 'first' | 'last', extend = false): void {
   renderStatusBar();
 }
 
-/** ⌘A：选中当前面板里看得见（过滤后）的全部条目。 */
-function selectAll(pageId: string): void {
+/** ⌘A：选中当前面板里看得见（过滤后）的全部条目；返回这一键是否由应用接管。 */
+function selectAll(pageId: string): boolean {
   const page = pageOf(pageId);
-  if (!page) return;
-  // ⌘A 不经过鼠标，抽屉里残留的文字选区不会自己消失——留着它下次 ⌘C 就会复制那段文字。
+  const names = page && selectAllTargets(page, viewOf(pageId));
+  if (!names) return false;
+  // 确认接管之后才清残留选区：⌘A 不经过鼠标，抽屉里残留的文字选区不会自己消失，留着下次 ⌘C 会复制错；
+  // 没得选的时候不能先抹掉用户拖出来的选区。
   window.getSelection()?.removeAllRanges();
   const view = viewOf(pageId);
-  const names = visibleEntries(page, view).map((entry) => entrySelectKey(view, entry));
-  if (!names.length) return;
+  if (!names.length) return true;
   view.sel = new Set(names);
   view.anchor = names[0];
   paintSelection(pageId);
   renderStatusBar();
+  return true;
 }
 
 /** 键入定位：连打几个字符就在当前面板里跳到以它开头的一条（600ms 之后重新计数）。 */
@@ -8737,7 +8740,11 @@ function onKeyDown(event: KeyboardEvent): void {
     }
     else if (event.code === 'Backslash') toggleRail();
     else if (key === 't') void newGroup();
-    else if (key === 'a') selectAll(pageId);
+    else if (key === 'a') {
+      // 结果页 / 文档页 / 会话页没有列表：不拦这一键，⌘A 交回 WebView 选中整块正文。
+      if (selectAll(pageId)) event.preventDefault();
+      return;
+    }
     else if (key === 'f') {
       // 设置页的搜索框、agent 面板的「在对话里找」、目录页的过滤框各归各的。
       if (pageOf(pageId)?.kind === 'settings') {
