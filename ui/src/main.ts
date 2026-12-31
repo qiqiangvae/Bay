@@ -11,6 +11,7 @@ import { clipCount, effectiveClip, pastePlan } from './clip';
 import { baseName, esc, expand, isWithin, joinPath, parentOf, pathKey, pretty, samePath } from './format';
 import { enqueueConflict, forgetConflicts } from './conflicts';
 import { startAgentIdleTimer, touchAgent } from './agentqueue';
+import { runSelectAll } from './selectall';
 import { wireFontPicker } from './fontpick';
 import {
   events,
@@ -1414,21 +1415,36 @@ function selectEdge(which: 'first' | 'last', extend = false): void {
   renderStatusBar();
 }
 
-/** ⌘A：选中当前面板里看得见（过滤后）的全部条目；返回这一键是否由应用接管。 */
-function selectAll(pageId: string): boolean {
+/** ⌘A：「编辑 › 全选」与按键两条入口都只走这里，判据收在 runSelectAll 一处。 */
+function selectAll(pageId: string): void {
   const page = pageOf(pageId);
-  const names = page && selectAllTargets(page, viewOf(pageId));
-  if (!names) return false;
-  // 确认接管之后才清残留选区：⌘A 不经过鼠标，抽屉里残留的文字选区不会自己消失，留着下次 ⌘C 会复制错；
-  // 没得选的时候不能先抹掉用户拖出来的选区。
-  window.getSelection()?.removeAllRanges();
-  const view = viewOf(pageId);
-  if (!names.length) return true;
-  view.sel = new Set(names);
-  view.anchor = names[0];
-  paintSelection(pageId);
-  renderStatusBar();
-  return true;
+  runSelectAll(page ? selectAllTargets(page, viewOf(pageId)) : null, {
+    clearTextSelection: () => window.getSelection()?.removeAllRanges(),
+    selectEntries: (names) => {
+      const view = viewOf(pageId);
+      view.sel = new Set(names);
+      view.anchor = names[0];
+      paintSelection(pageId);
+      renderStatusBar();
+    },
+    // 结果页 / 文档页 / 会话页 / 设置页没有列表：整块正文交回 WebView 全选。
+    selectWholePage: () => selectPaneText(pageId),
+  });
+}
+
+/** 正文落点的挑选顺序：越具体的越前（对照态没有 .result-text，只有两块 .result-scroll，选原文那侧）。 */
+const PANE_TEXT_SCOPES = ['.result-text', '.result-scroll', '.setbody', '.chat', '.sessbody'];
+
+/** 把焦点面板的整块正文选成一段 Selection：只圈正文，不带侧面栏与面板头。 */
+function selectPaneText(pageId: string): void {
+  const pane = document.querySelector<HTMLElement>(`.pane[data-pane="${CSS.escape(pageId)}"]`);
+  const scope = pane && PANE_TEXT_SCOPES.map((css) => pane.querySelector<HTMLElement>(css)).find(Boolean);
+  const selection = window.getSelection();
+  if (!scope || !selection) return;
+  const range = document.createRange();
+  range.selectNodeContents(scope);
+  selection.removeAllRanges();
+  selection.addRange(range);
 }
 
 /** 键入定位：连打几个字符就在当前面板里跳到以它开头的一条（600ms 之后重新计数）。 */
@@ -2821,6 +2837,8 @@ function onEditMenu(id: string): void {
   else if (id === 'edit:cut') copySelection('cut');
   else if (id === 'edit:paste') void pasteInto();
   else if (id === 'edit:undo') undoLast();
+  // ⌘A 注册成了菜单项的 key equivalent，macOS 把它当作菜单动作，网页的 keydown 收不到：没有列表的
+  // 页面（结果页 / 文档页 / 会话页 / 设置页）靠这一支才全选得上，否则菜单里永远挂着一个不生效的项。
   else if (id === 'edit:select-all') selectAll(w().focused);
 }
 
@@ -8764,10 +8782,11 @@ function onKeyDown(event: KeyboardEvent): void {
     }
     else if (event.code === 'Backslash') toggleRail();
     else if (key === 't') void newGroup();
+    // ⌘A 正常由菜单 key equivalent 接走，这一支只在它没接住时兜底：两条入口都只调 selectAll，
+    // 判据只有一份，留两支也不会各自跑偏。
     else if (key === 'a') {
-      // 结果页 / 文档页 / 会话页没有列表：不拦这一键，⌘A 交回 WebView 选中整块正文。
-      if (selectAll(pageId)) event.preventDefault();
-      return;
+      event.preventDefault();
+      selectAll(pageId);
     }
     else if (key === 'f') {
       // 设置页的搜索框、agent 面板的「在对话里找」、目录页的过滤框各归各的。
