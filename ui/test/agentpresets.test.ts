@@ -1,10 +1,13 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setLocale } from '../src/i18n';
 import {
   AGENT_PRESETS,
   agentCommandLabel,
+  agentMenuHint,
   agentPaneLabel,
   agentRowHTML,
   agentRowState,
+  agentStateText,
   availabilityOf,
   presetByCommand,
   type AgentLink,
@@ -139,5 +142,38 @@ describe('本机探测结果', () => {
     // 探测结果来自模块缓存：没有结果时一律 disabled，不给人一个按了没反应的开关。
     expect(agentRowHTML(AGENT_PRESETS[3], false, idle)).toContain('disabled');
     expect(dsh).toBeTruthy();
+  });
+});
+
+describe('状态词跟着界面语言走', () => {
+  afterEach(() => setLocale('zh-Hans'));
+
+  // agentRowState 能吐的全部词（封闭枚举）：漏一个就是菜单里现一句中文。
+  const WORDS = ['探测中', '本机没找到', '首次使用会下载', '已装', '连接中…', '可用', '需登录', '连不上'];
+
+  it('英文界面下菜单 hint 一个中文字都没有：裸词与共享模板各一条', () => {
+    setLocale('en');
+    expect(agentMenuHint('已装', 0, 'Codex')).toBe('Installed');
+    // 模板壳也要比：只比 word 会漏掉「· also used by …」仍留中文的情况。
+    expect(agentMenuHint('连不上', 1, 'Claude Code')).toBe(
+      'Can’t Connect · also used by 1 other Pane using Claude Code — it will disconnect too',
+    );
+    const han = /\p{Script=Han}/u;
+    for (const word of WORDS) {
+      expect(agentStateText(word)).not.toMatch(han);
+      expect(agentMenuHint(word, 0, 'Codex')).not.toMatch(han);
+      expect(agentMenuHint(word, 2, 'Codex')).not.toMatch(han);
+    }
+  });
+
+  it('中文界面一字不变：裸词就是源文案，共享那句照旧', () => {
+    expect(agentMenuHint('已装', 0, 'Codex')).toBe('已装');
+    expect(agentMenuHint('连不上', 1, 'Claude Code')).toBe('连不上 · 另外 1 块面板也用 Claude Code，会一起断开');
+  });
+
+  it('源文案不翻：row.word 在英文界面下仍是中文，免得再翻一次', () => {
+    setLocale('en');
+    const idle: AgentLink = { connected: false, connecting: false, sessionError: '', error: '' };
+    expect(agentRowState('dsh acp', false, idle, []).word).toBe('探测中');
   });
 });

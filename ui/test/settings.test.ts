@@ -2,6 +2,7 @@ import { beforeEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import helpEn from '../src/docs/help.en.md?raw';
 import helpZh from '../src/docs/help.md?raw';
 import { ACCENT_PRESETS } from '../src/accent';
+import { agentStateText } from '../src/agentpresets';
 import { DEMO_BG_LABEL, DEMO_BG_LABEL_DARK } from '../src/appearance';
 import { setLocale } from '../src/i18n';
 import { TRANSLATE_RULES } from '../src/translate';
@@ -401,6 +402,23 @@ describe('各模块内容', () => {
     expect(html).toContain('只读');
     // 默认只用原生的四列 Agent 表，不复用面板空态的 4 列布局。
     expect(html).not.toContain('<div class="agentrow');
+  });
+
+  it('Agent 状态词跟菜单同源：英文界面下设置页与面板头菜单都不留中文', () => {
+    settings.setSettingsModule('agent');
+    setLocale('en');
+    try {
+      const html = settings.settingsPaneHTML('p_settings');
+      // 菜单那条 hint 走的就是 agentStateText；两边同一个词同一句英文。
+      const stwords = [...html.matchAll(/<span class="st"><span class="adot [^"]*"><\/span>([^<]*)<\/span>/g)].map(
+        (m) => m[1],
+      );
+      expect(stwords.length).toBeGreaterThan(0);
+      for (const word of stwords) expect(word).not.toMatch(/\p{Script=Han}/u);
+      expect(stwords).toContain(agentStateText('探测中'));
+    } finally {
+      setLocale('zh-Hans');
+    }
   });
 
   it('翻译与结果：总开关、语言菜单、规则、结果面板与缓存', () => {

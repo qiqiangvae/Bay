@@ -316,6 +316,7 @@ import {
 import {
   AGENT_PRESETS,
   agentCommandLabel,
+  agentMenuHint,
   agentProbes,
   agentRowState,
   presetByCommand,
@@ -4850,11 +4851,7 @@ function agentMenuAt(anchor: HTMLElement): void {
       const on = current?.id === preset.id;
       return {
         label: preset.name,
-        hint: on
-          ? t('这块面板在用')
-          : shared
-            ? t('{word} · 另外 {n} 块面板也用 {name}，会一起断开', { word, n: shared, name: preset.name })
-            : word,
+        hint: on ? t('这块面板在用') : agentMenuHint(word, shared, preset.name),
         check: on,
         act: () => bindAgent(page, preset.command),
       };
