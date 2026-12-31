@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   colsTemplate,
   createTypeahead,
+  dropSearchPaths,
   emptyHTML,
   headHTML,
   revealScrollTop,
@@ -118,6 +119,53 @@ describe('选中项', () => {
     const other: Entry = { ...entry, name: 'a.txt', path: '/Users/ada/Desktop/sub/a.txt' };
     expect(selectedEntries(page, view({ entries: [desktop], sel: new Set(['a.txt']) }))).toEqual([desktop]);
     expect(selectedEntries(page, searchView([desktop, other], ['/Users/ada/Desktop/sub/a.txt']))).toEqual([other]);
+  });
+});
+
+describe('删除或移动后摘搜索结果', () => {
+  const at = (path: string) => ({ ...entry, name: path.slice(path.lastIndexOf('/') + 1), path });
+
+  it('删一条：那一行消失，选中集按路径重映射', () => {
+    const view = searchView([at('/d/a'), at('/d/b'), at('/d/c')], ['/d/a', '/d/b']);
+    expect(dropSearchPaths(view, ['/d/b'])).toBe(true);
+    expect(view.search!.results.map((e) => e.path)).toEqual(['/d/a', '/d/c']);
+    expect(view.sel).toEqual(new Set(['/d/a']));
+  });
+
+  it('删最后一条：结果与选中一起清空', () => {
+    const view = searchView([at('/d/a')], ['/d/a']);
+    view.anchor = '/d/a';
+    expect(dropSearchPaths(view, ['/d/a'])).toBe(true);
+    expect(view.search!.results).toEqual([]);
+    expect(view.sel.size).toBe(0);
+    expect(view.anchor).toBeUndefined();
+  });
+
+  it('多选删：一次摘掉多条，没删的选中不动', () => {
+    const view = searchView([at('/d/a'), at('/d/b'), at('/d/c'), at('/d/d')], ['/d/a', '/d/b', '/d/c']);
+    expect(dropSearchPaths(view, ['/d/a', '/d/c'])).toBe(true);
+    expect(view.search!.results.map((e) => e.path)).toEqual(['/d/b', '/d/d']);
+    expect(view.sel).toEqual(new Set(['/d/b']));
+  });
+
+  it('移动：大小写不同的同一个路径也算旧路径', () => {
+    const view = searchView([at('/Users/Ada/Desktop/a.txt'), at('/Users/Ada/Desktop/b.txt')], []);
+    expect(dropSearchPaths(view, ['/users/ada/desktop/A.TXT'])).toBe(true);
+    expect(view.search!.results.map((e) => e.path)).toEqual(['/Users/Ada/Desktop/b.txt']);
+  });
+
+  it('移动目录：它下面的命中一并摘掉，软链的其他路径不受影响', () => {
+    const view = searchView([at('/d/sub/a.txt'), at('/d/real/a.txt'), at('/d/link/a.txt')], []);
+    expect(dropSearchPaths(view, ['/d/sub/'])).toBe(true);
+    expect(view.search!.results.map((e) => e.path)).toEqual(['/d/real/a.txt', '/d/link/a.txt']);
+  });
+
+  it('没有命中旧路径就什么都不动', () => {
+    const results = [at('/d/a')];
+    const view = searchView(results, ['/d/a']);
+    expect(dropSearchPaths(view, ['/d/x'])).toBe(false);
+    expect(view.search!.results).toBe(results);
+    expect(view.sel).toEqual(new Set(['/d/a']));
   });
 });
 

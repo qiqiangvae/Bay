@@ -46,6 +46,7 @@ import {
   HEAD_H,
   collapseOnLeft,
   createTypeahead,
+  dropSearchPaths,
   entrySelectKey,
   isDirEntry,
   listedColumns,
@@ -3428,6 +3429,8 @@ function finishOp(done: OpDone, meta: OpMeta): void {
   for (const dir of dirs) reloadByPath(dir);
   // 搜索态的行是结果条目：改名只改这一行的名字与路径，不重跑搜索（撤销的重命名同样走这里）。
   if (meta.op.kind === 'rename') renameInSearch(meta.op.path, meta.op.newName);
+  // 删除、移动之后旧路径上的行已经没了：按 op 知道的旧路径摘掉，不做存在性扫描。
+  else if (meta.op.kind === 'move' || meta.op.kind === 'trash') dropFromSearch(meta.sources);
   if (meta.clearsClipboard) clearSystemClipboard();
   if (meta.clearsStaged?.length) unstagePaths(meta.clearsStaged);
   // 只有这一步真的压进了反向指令才给 toast 上的「撤销」按钮，否则它会去撤更早的操作。
@@ -3436,6 +3439,15 @@ function finishOp(done: OpDone, meta: OpMeta): void {
   const pushed = undoStack !== before;
   toast(meta.noUndo ? meta.label : t('{label}完成', { label: meta.label }), pushed ? { label: t('撤销'), run: undoLast } : undefined);
   meta.onDone?.(done);
+}
+
+/** 从所有搜索态面板里摘掉搬走／删掉的旧路径：搜索结果的路径是绝对的，对侧面板命中同一批也跟着摘。 */
+function dropFromSearch(sources: string[]): void {
+  const hit: string[] = [];
+  for (const pageId of displayedIds(w())) if (dropSearchPaths(viewOf(pageId), sources)) hit.push(pageId);
+  if (!hit.length) return;
+  for (const pageId of hit) paintPane(pageId);
+  renderStatusBar();
 }
 
 /** 改写搜索结果里的那一条：名字、路径与扩展名跟着变，选中集（存的是路径）跟着换。 */
