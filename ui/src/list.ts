@@ -1,5 +1,5 @@
 import { appIconHTML } from './appicons';
-import { baseName, esc, fmtDate, fmtSize, joinPath, parentOf, pretty, samePath } from './format';
+import { baseName, esc, fmtDate, fmtSize, isWithin, joinPath, parentOf, pretty, samePath } from './format';
 import { fileIcon } from './fileicons';
 import { t } from './i18n';
 import { I, kindHTML, kindLabel } from './icons';
@@ -365,6 +365,23 @@ export function rowKey(view: PageView, entry: Entry): string {
 /** 就地展开出来的那一行的身份：列表里记名字（子行记父路径 + 名字），搜索态记路径。 */
 export function nestKey(view: PageView, nested: NestRec): string {
   return view.search ? nested.entry.path : nested.key;
+}
+
+/**
+ * 操作收尾时把搜索结果里已经搬走或删掉的旧路径摘掉（目录整个没了，它下面的命中一并算没）。
+ * 结果整份重建：`visibleEntries` 直接返回这份数组，原地 splice 会让行下标与缓存错位。
+ * 选中集与锚点同口径重映射；返回是否真的动过。
+ */
+export function dropSearchPaths(view: PageView, sources: string[]): boolean {
+  const state = view.search;
+  if (!state || !sources.length) return false;
+  const gone = (path: string) => sources.some((src) => samePath(path, src) || isWithin(path, src));
+  const kept = state.results.filter((entry) => !gone(entry.path));
+  if (kept.length === state.results.length) return false;
+  state.results = kept;
+  for (const key of [...view.sel]) if (gone(key)) view.sel.delete(key);
+  if (view.anchor !== undefined && gone(view.anchor)) view.anchor = undefined;
+  return true;
 }
 
 /**
