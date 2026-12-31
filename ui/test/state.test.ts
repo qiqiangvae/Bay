@@ -221,6 +221,21 @@ describe('state.json', () => {
     expect('colWidths' in saved).toBe(false);
   });
 
+  // 这条只防「帮助与序列化字段脱节」，不是运行行为护栏：真加列宽持久化时，
+  // 改帮助与 GLOSSARY 是先行条件，所以让它在这里拦住。
+  it('表头列宽不进布局：帮助说它只活这一趟运行', () => {
+    expect(
+      restore({
+        version: 1,
+        workspaces: [{ id: 'ws_cols', name: '列宽', color: 'blue', focused: 'p1', prevFocus: 'p1', groups: [{ type: 'pane', page: 'p1' }], pages: [pages[0]] }],
+      }),
+    ).toBe(true);
+    const saved = state.serializeWorkspaces() as { workspaces: { pages: Record<string, unknown>[] }[] };
+    const page = saved.workspaces[0].pages.find((one) => one.id === 'p1') ?? {};
+    expect(page.id, '序列化里没有那块目录页，这条断言会白过').toBe('p1');
+    expect(Object.keys(page).filter((key) => /width|col/i.test(key)), '列宽已持久化，请同步改帮助与 GLOSSARY').toEqual([]);
+  });
+
   it('双击直接编辑：非法类型族丢弃，通配统一成 \\n', () => {
     const base = {
       version: 1,
