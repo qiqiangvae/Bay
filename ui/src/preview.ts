@@ -1,9 +1,14 @@
 /**
- * 空格键的处置：Rust 侧报的 pid 还是当前这扇窗就关，否则重开。
- * 只看前端记的 pid 会把 Esc 关掉的面板当成还开着，所以每次按键都要问一次存活。
+ * 空格键的语义是「预览当前选中项」，不是「切换面板」：
+ * 选中项就是正在预览的那个文件、且面板确实还开着时才关，否则直接开（换文件由 Rust 侧换掉旧的）。
  */
-export function previewAction(pid: number | null, current: number | null): 'close' | 'open' {
-  return pid !== null && pid === current ? 'close' : 'open';
+export function previewAction(
+  path: string,
+  currentPath: string | null,
+  pid: number | null,
+  currentPid: number | null,
+): 'close' | 'open' {
+  return path === currentPath && pid !== null && pid === currentPid ? 'close' : 'open';
 }
 
 /** 面板关掉的晚到事件：pid 已经换了一扇窗时不能把新窗的状态清掉。 */

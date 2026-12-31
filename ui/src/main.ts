@@ -1443,24 +1443,29 @@ function typeSelect(pageId: string, key: string): void {
 }
 
 /**
- * 空格预览：同一个文件再按一次关掉，换文件先关旧的再开新的。
- * 开的是系统 Quick Look（另一个进程），前端只记它的 pid；面板有没有关掉以 Rust 侧为准。
+ * 空格预览：预览当前选中项；同一个文件再按一次关掉，换了文件就换成新的。
+ * 开的是系统 Quick Look（另一个进程），前端只作缓存；面板有没有关掉以 Rust 侧的 pid 为准。
  */
+let previewPath: string | null = null;
 let previewPid: number | null = null;
 
 function closePreview(): void {
+  previewPath = null;
   previewPid = null;
   void ipc.previewClose().catch(() => {});
 }
 
 function openPreview(path: string): Promise<void> {
+  previewPath = null;
   previewPid = null;
   return ipc
     .preview(path)
     .then((pid) => {
+      previewPath = path;
       previewPid = pid;
     })
     .catch((error: unknown) => {
+      previewPath = null;
       previewPid = null;
       toast(toFsError(error).message);
     });
@@ -1472,10 +1477,11 @@ async function togglePreview(pageId: string): Promise<void> {
   if (!entry) return;
   // 先问一次存活：Esc 关掉面板后前端没收到事件 / 事件还没到时，不能当成还开着。
   const pid = await ipc.previewPid().catch(() => null);
-  if (previewAction(pid, previewPid) === 'close') {
+  if (previewAction(entry.path, previewPath, pid, previewPid) === 'close') {
     closePreview();
     return;
   }
+  // 换了文件：Rust 的 show 会先关掉上一扇，这里只管开新的。
   await openPreview(entry.path);
 }
 
@@ -9172,7 +9178,9 @@ async function boot(): Promise<void> {
   await events.fsChanged(onFsChanged);
   // 面板自己关掉了（Esc）：只在关的还是当前这扇窗时才清前端记录，晚到的旧 pid 不动新窗。
   await events.previewClosed((pid) => {
-    if (clearsPreview(pid, previewPid)) previewPid = null;
+    if (!clearsPreview(pid, previewPid)) return;
+    previewPath = null;
+    previewPid = null;
   });
   await events.opProgress(onOpProgress);
   await events.opConflict(onOpConflict);
