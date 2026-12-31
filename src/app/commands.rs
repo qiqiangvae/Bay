@@ -829,19 +829,29 @@ pub fn pick_directory(app: AppHandle, start: Option<String>) -> Result<Option<St
     result
 }
 
-/// 空格预览：调系统 Quick Look 面板，同一时刻只留一个。
+/// 空格预览：调系统 Quick Look 面板，同一时刻只留一个，返回 qlmanage 的 pid。
 #[tauri::command]
-pub fn preview_file(app: State<'_, AppState>, path: String) -> Result<(), FsError> {
+pub fn preview_file(
+    app: State<'_, AppState>,
+    handle: AppHandle,
+    path: String,
+) -> Result<u32, FsError> {
     if let Err(err) = require_existing(&path) {
         log_err("preview.show", &err);
         return Err(err);
     }
-    let result = preview::show(&app, &path);
+    let result = preview::show(&app, &handle, &path);
     match &result {
-        Ok(()) => log::info("preview.show", "已打开", &[("path", &log::redact_path(&path))]),
+        Ok(_) => log::info("preview.show", "已打开", &[("path", &log::redact_path(&path))]),
         Err(err) => log_err("preview.show", err),
     }
     result
+}
+
+/// 当前预览面板的 qlmanage pid：面板已经关掉（Esc、退出）时返回 null。
+#[tauri::command]
+pub fn preview_pid(app: State<'_, AppState>) -> Option<u32> {
+    *app.preview.lock().unwrap()
 }
 
 #[tauri::command]
