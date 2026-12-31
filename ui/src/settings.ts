@@ -10,6 +10,7 @@ import {
   agentProbeError,
   agentProbes,
   agentRowState,
+  agentStateText,
   presetByCommand,
   type AgentPreset,
 } from './agentpresets';
@@ -1422,7 +1423,7 @@ function agentRowHTML(preset: AgentPreset, crumb: string): string {
     `<div class="setagent${current ? ' on' : ''}" data-title="${esc(preset.name)}">` +
     `<span class="lbl">${crumb ? `<span class="crumb">${esc(crumb)}</span>` : ''}` +
     `<span class="rowt"><b>${esc(preset.name)}</b></span><span class="desc">${esc(t(preset.note))}</span></span>` +
-    `<span class="ast"><span class="st"><span class="adot ${row.mark}"></span>${esc(t(row.word))}</span>${evidence}</span>` +
+    `<span class="ast"><span class="st"><span class="adot ${row.mark}"></span>${esc(agentStateText(row.word))}</span>${evidence}</span>` +
     `<button class="switch${current ? ' on' : ''}" role="switch" aria-checked="${current}"` +
     ` aria-label="${esc(t('用 {name}', { name: preset.name }))}" data-agentswitch="${preset.id}"${row.locked ? ' disabled' : ''}></button>` +
     '</div>'
