@@ -95,6 +95,8 @@ const en: Record<string, string | [string, string]> = {
   '把文件拖进 Agent 面板的输入框＝引用它，拖到面板空白＝交给它翻译。':
     'Drop files into an Agent pane’s input to reference them, or onto its empty area to translate them.',
   '没有选中项：显示当前文件夹': 'Nothing selected: showing the current folder',
+  '选中项不在当前列表里': 'The selected item is not in this list',
+  '它所在的目录已收起，或被过滤掉了': 'Its folder is collapsed, or the filter hides it',
   '合计包含文件夹内容；可以中途停止': 'The total includes folder contents; you can stop midway',
   '算一次会记住，文件夹变了才重算': 'Measured once and remembered until the folder changes',
 };

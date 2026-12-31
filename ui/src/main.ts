@@ -7997,6 +7997,8 @@ function wireUiEvents(): void {
         if (twirl && pageOf(pageId)?.mode === 'list') {
           toggleExpand(pageId, twirl.dataset.twirl ?? '');
           paintRows(pageId);
+          // 收起的那一支下面可能正选着子行：抽屉跟着刷新后的行走，别留着已经不画的那一条。
+          syncInspector();
           setPaneFocus(pageId);
           return;
         }

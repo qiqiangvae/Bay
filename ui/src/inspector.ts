@@ -4,11 +4,12 @@ import { fileIcon } from './fileicons';
 import { t } from './i18n';
 import { I, kindLabel } from './icons';
 import { ipc, type MeasureEnd, type MeasureProgress } from './ipc';
+import { nestRecOf, selectedEntries } from './list';
 import { capacityFor } from './sidebar';
 import { dropTask, patchTask, upsertTask } from './tasks';
 import { kindSummary, sizeKey, totalSize, zeroSize, type SizeInfo } from './size';
 import { hooks, store, viewOf, ws } from './state';
-import type { Entry, Page } from './types';
+import type { Entry, Page, PageView } from './types';
 
 /**
  * 简介抽屉：浮在面板区右侧的瞬态卡片，跟着焦点面板的选中走。
@@ -82,26 +83,31 @@ export function syncInspector(): void {
   paint();
 }
 
-type Selection = { page: Page; entries: Entry[] };
+type Selection = { page: Page; entries: Entry[]; missing: boolean };
 
 function focusedPage(): Page | null {
   const w = ws();
   return w.pages.find((page) => page.id === w.focused) ?? null;
 }
 
+/**
+ * 抽屉要显示的那几条：跟列表同一个口径取选中项（就地展开的子行按 `nestKey` 认，见 `selectedEntries`）。
+ * `missing` = 有选中、但一条都不在当前画出来的行里（父目录收起了、被过滤掉了）：
+ * 这时候不能退回「显示当前文件夹」，得给一个明确的降级态。
+ */
+export function selectionOf(page: Page, view: PageView): Selection {
+  const entries = selectedEntries(page, view);
+  return { page, entries, missing: !entries.length && view.sel.size > 0 };
+}
+
 function currentSelection(): Selection | null {
   const page = focusedPage();
   if (!page || page.kind !== 'dir') return null;
-  const view = viewOf(page.id);
-  // 搜索态的行身份是完整路径，目录页是文件名。
-  const inSearch = Boolean(view.search);
-  const pool = view.search ? view.search.results : view.entries;
-  const entries = pool.filter((entry) => view.sel.has(inSearch ? entry.path : entry.name));
-  return { page, entries };
+  return selectionOf(page, viewOf(page.id));
 }
 
-function signatureOf({ page, entries }: Selection): string {
-  return `${page.id}|${page.path}|${entries.map((e) => e.path).join('\t')}`;
+function signatureOf({ page, entries, missing }: Selection): string {
+  return `${page.id}|${page.path}|${missing}|${entries.map((e) => e.path).join('\t')}`;
 }
 
 /* ============================== 目录大小 ============================== */
@@ -204,6 +210,12 @@ function paint(): void {
   const sel = currentSelection();
   if (!sel) return;
   if (!sel.entries.length) {
+    // 有选中却一条都对不上：明说是哪条，别把外层目录当成它。
+    if (sel.missing) {
+      body.innerHTML = missingHTML();
+      acts.innerHTML = '';
+      return;
+    }
     body.innerHTML = emptyHTML(sel.page);
     acts.innerHTML = `<button data-wact="copyPath">⧉ ${t('复制路径')}</button><button data-wact="reveal">↗ ${t('在 Finder 中显示')}</button>`;
     return;
@@ -267,6 +279,12 @@ function fakeDir(path: string): Entry {
   };
 }
 
+/** 选中还在、行却不在画出来的那份顺序里：收起 / 过滤把它藏了，只报这一句，不给动作（没有可指的条目）。 */
+function missingHTML(): string {
+  return `<div class="hero"><div class="art">${I.doc}</div><div class="name">${t('选中项不在当前列表里')}</div></div>
+    <p class="note">${t('它所在的目录已收起，或被过滤掉了')}</p>`;
+}
+
 function multiHTML(page: Page, entries: Entry[]): string {
   const { size, pending } = totalSize(entries, sizes, job?.partial ?? zeroSize());
   const stopped = !pending ? false : Boolean(job?.stopped);
@@ -282,7 +300,7 @@ function multiHTML(page: Page, entries: Entry[]): string {
     <p class="note">${t('合计包含文件夹内容；可以中途停止')}</p>`;
 }
 
-function singleHTML(page: Page, entry: Entry): string {
+export function singleHTML(page: Page, entry: Entry): string {
   const isDir = entry.kind === 'dir';
   const key = sizeKey(entry);
   const cached = sizes.get(key);
@@ -310,7 +328,9 @@ function singleHTML(page: Page, entry: Entry): string {
     sub = t('还没算');
     meter = meterHTML('calc', t('计算'));
   }
-  const where = isSearching(page) ? parentOf(entry.path) : page.path;
+  // 就地展开的子行不在面板那个目录里：位置写它自己的父目录。
+  const nested = nestRecOf(viewOf(page.id), entry);
+  const where = isSearching(page) || nested ? parentOf(entry.path) : page.path;
   const link = entry.symlinkTarget
     ? rowHTML(t('链接指向'), `<span class="mono">${esc(entry.symlinkTarget)}</span>`)
     : '';
