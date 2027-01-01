@@ -5,11 +5,13 @@ import { ACTIONS, renameBlockedInSearch, saveKeyTarget, type ActionId } from './
 import { activeApp, externalApps, loadExternalApps, openTarget } from './apps';
 import { setAppIconsListener } from './appicons';
 import { resetConfirmVisible, showResetConfirm, toast, wireToast } from './dialogs';
+import { clearsPreview, previewAction } from './preview';
 import { dropCue, dropCursor, dropLabel, hitAt, inStageGuide, outsideWindow, resolveDrop, resolveOsDrop, type DropHit, type DropPlan } from './drag';
 import { clipCount, effectiveClip, pastePlan } from './clip';
 import { baseName, esc, expand, isWithin, joinPath, parentOf, pathKey, pretty, samePath } from './format';
 import { enqueueConflict, forgetConflicts } from './conflicts';
 import { startAgentIdleTimer, touchAgent } from './agentqueue';
+import { runSelectAll } from './selectall';
 import { wireFontPicker } from './fontpick';
 import {
   events,
@@ -52,6 +54,7 @@ import {
   listedColumns,
   markFreshRows,
   revealScrollTop,
+  selectAllTargets,
   selectedEntries,
   visibleEntries,
 } from './list';
@@ -316,6 +319,7 @@ import {
 import {
   AGENT_PRESETS,
   agentCommandLabel,
+  agentMenuHint,
   agentProbes,
   agentRowState,
   presetByCommand,
@@ -1411,19 +1415,36 @@ function selectEdge(which: 'first' | 'last', extend = false): void {
   renderStatusBar();
 }
 
-/** ⌘A：选中当前面板里看得见（过滤后）的全部条目。 */
+/** ⌘A：「编辑 › 全选」与按键两条入口都只走这里，判据收在 runSelectAll 一处。 */
 function selectAll(pageId: string): void {
   const page = pageOf(pageId);
-  if (!page) return;
-  // ⌘A 不经过鼠标，抽屉里残留的文字选区不会自己消失——留着它下次 ⌘C 就会复制那段文字。
-  window.getSelection()?.removeAllRanges();
-  const view = viewOf(pageId);
-  const names = visibleEntries(page, view).map((entry) => entrySelectKey(view, entry));
-  if (!names.length) return;
-  view.sel = new Set(names);
-  view.anchor = names[0];
-  paintSelection(pageId);
-  renderStatusBar();
+  runSelectAll(page ? selectAllTargets(page, viewOf(pageId)) : null, {
+    clearTextSelection: () => window.getSelection()?.removeAllRanges(),
+    selectEntries: (names) => {
+      const view = viewOf(pageId);
+      view.sel = new Set(names);
+      view.anchor = names[0];
+      paintSelection(pageId);
+      renderStatusBar();
+    },
+    // 结果页 / 文档页 / 会话页 / 设置页没有列表：整块正文交回 WebView 全选。
+    selectWholePage: () => selectPaneText(pageId),
+  });
+}
+
+/** 正文落点的挑选顺序：越具体的越前（对照态没有 .result-text，只有两块 .result-scroll，选原文那侧）。 */
+const PANE_TEXT_SCOPES = ['.result-text', '.result-scroll', '.setbody', '.chat', '.sessbody'];
+
+/** 把焦点面板的整块正文选成一段 Selection：只圈正文，不带侧面栏与面板头。 */
+function selectPaneText(pageId: string): void {
+  const pane = document.querySelector<HTMLElement>(`.pane[data-pane="${CSS.escape(pageId)}"]`);
+  const scope = pane && PANE_TEXT_SCOPES.map((css) => pane.querySelector<HTMLElement>(css)).find(Boolean);
+  const selection = window.getSelection();
+  if (!scope || !selection) return;
+  const range = document.createRange();
+  range.selectNodeContents(scope);
+  selection.removeAllRanges();
+  selection.addRange(range);
 }
 
 /** 键入定位：连打几个字符就在当前面板里跳到以它开头的一条（600ms 之后重新计数）。 */
@@ -1441,29 +1462,47 @@ function typeSelect(pageId: string, key: string): void {
   revealIndex(pageId, at);
 }
 
-/** 空格预览：同一个文件再按一次关掉，换文件先关旧的再开新的。 */
+/**
+ * 空格预览：预览当前选中项；同一个文件再按一次关掉，换了文件就换成新的。
+ * 开的是系统 Quick Look（另一个进程），前端只作缓存；面板有没有关掉以 Rust 侧的 pid 为准。
+ */
 let previewPath: string | null = null;
+let previewPid: number | null = null;
 
 function closePreview(): void {
-  if (!previewPath) return;
   previewPath = null;
+  previewPid = null;
   void ipc.previewClose().catch(() => {});
 }
 
-function togglePreview(pageId: string): void {
+function openPreview(path: string): Promise<void> {
+  previewPath = null;
+  previewPid = null;
+  return ipc
+    .preview(path)
+    .then((pid) => {
+      previewPath = path;
+      previewPid = pid;
+    })
+    .catch((error: unknown) => {
+      previewPath = null;
+      previewPid = null;
+      toast(toFsError(error).message);
+    });
+}
+
+async function togglePreview(pageId: string): Promise<void> {
   const name = firstName(pageId);
   const entry = name ? findEntry(pageId, name) : undefined;
   if (!entry) return;
-  const path = entry.path;
-  if (previewPath === path) {
+  // 先问一次存活：Esc 关掉面板后前端没收到事件 / 事件还没到时，不能当成还开着。
+  const pid = await ipc.previewPid().catch(() => null);
+  if (previewAction(entry.path, previewPath, pid, previewPid) === 'close') {
     closePreview();
     return;
   }
-  previewPath = path;
-  void ipc.preview(path).catch((error: unknown) => {
-    previewPath = null;
-    toast(toFsError(error).message);
-  });
+  // 换了文件：Rust 的 show 会先关掉上一扇，这里只管开新的。
+  await openPreview(entry.path);
 }
 
 /** 选中项的绝对路径：条目自带 path，搜索态也不会和面板目录拼错。 */
@@ -1687,8 +1726,10 @@ async function newGroup(): Promise<void> {
 function openTab(pageId: string): void {
   const page = pageOf(pageId);
   if (!page) return;
+  const wasFocused = w().focused === pageId;
   const action = openTabAction(w(), pageId);
   if (!action) return;
+  if (!wasFocused) closePreview();
   if (action === 'focus') {
     paintFocus();
     renderSidebar();
@@ -2076,6 +2117,7 @@ async function closeTab(pageId: string, force = false): Promise<void> {
   const closing = pageOf(pageId);
   const result = closePageAction(w(), pageId, store.home);
   if (!result) return;
+  closePreview();
   // 用户亲手关掉结果面板：本会话别再自动把它弹回来，否则关不掉。
   if (closing?.kind === 'translation') markResultClosed();
   // 固定标签在关闭时已复位到固定路径；目录缓存、选择与过滤也一起清，重新打开按固定路径重列。
@@ -2357,6 +2399,7 @@ function revealPath(path: string): void {
 
 function switchWorkspace(index: number): void {
   if (index === store.wsIndex || !store.workspaces[index]) return;
+  closePreview();
   store.wsIndex = index;
   // 上回留下的借位面板收掉：一个标签一块面板（换回这个工作区也一起清）。
   for (const workspace of store.workspaces) for (const page of detachPins(workspace)) resetPageView(page.id);
@@ -2368,6 +2411,7 @@ function switchGroup(ordinal: number): void {
   const workspace = w();
   const index = groupOrder(workspace)[ordinal];
   if (index === undefined || index === workspace.activeGroup) return;
+  closePreview();
   activateGroup(workspace, index);
   for (const page of detachPins(workspace)) resetPageView(page.id);
   renderAll();
@@ -2407,6 +2451,7 @@ function pageLocation(page: Page): string {
 function activateSwitchedGroup(index: number): void {
   const workspace = w();
   if (index === workspace.activeGroup || !workspace.groups[index]) return;
+  closePreview();
   activateGroup(workspace, index);
   for (const page of detachPins(workspace)) resetPageView(page.id);
   renderAll();
@@ -2792,6 +2837,8 @@ function onEditMenu(id: string): void {
   else if (id === 'edit:cut') copySelection('cut');
   else if (id === 'edit:paste') void pasteInto();
   else if (id === 'edit:undo') undoLast();
+  // ⌘A 注册成了菜单项的 key equivalent，macOS 把它当作菜单动作，网页的 keydown 收不到：没有列表的
+  // 页面（结果页 / 文档页 / 会话页 / 设置页）靠这一支才全选得上，否则菜单里永远挂着一个不生效的项。
   else if (id === 'edit:select-all') selectAll(w().focused);
 }
 
@@ -4850,11 +4897,7 @@ function agentMenuAt(anchor: HTMLElement): void {
       const on = current?.id === preset.id;
       return {
         label: preset.name,
-        hint: on
-          ? t('这块面板在用')
-          : shared
-            ? t('{word} · 另外 {n} 块面板也用 {name}，会一起断开', { word, n: shared, name: preset.name })
-            : word,
+        hint: on ? t('这块面板在用') : agentMenuHint(word, shared, preset.name),
         check: on,
         act: () => bindAgent(page, preset.command),
       };
@@ -5472,7 +5515,7 @@ function editorAction(pageId: string, action: string, anchor: HTMLElement): void
     return;
   }
   if (action === 'ed-preview') {
-    void ipc.preview(page.path).catch((error) => toast(toFsError(error).message));
+    void openPreview(page.path);
     return;
   }
   if (action === 'more') {
@@ -7997,6 +8040,8 @@ function wireUiEvents(): void {
         if (twirl && pageOf(pageId)?.mode === 'list') {
           toggleExpand(pageId, twirl.dataset.twirl ?? '');
           paintRows(pageId);
+          // 收起的那一支下面可能正选着子行：抽屉跟着刷新后的行走，别留着已经不画的那一条。
+          syncInspector();
           setPaneFocus(pageId);
           return;
         }
@@ -8737,7 +8782,12 @@ function onKeyDown(event: KeyboardEvent): void {
     }
     else if (event.code === 'Backslash') toggleRail();
     else if (key === 't') void newGroup();
-    else if (key === 'a') selectAll(pageId);
+    // ⌘A 正常由菜单 key equivalent 接走，这一支只在它没接住时兜底：两条入口都只调 selectAll，
+    // 判据只有一份，留两支也不会各自跑偏。
+    else if (key === 'a') {
+      event.preventDefault();
+      selectAll(pageId);
+    }
     else if (key === 'f') {
       // 设置页的搜索框、agent 面板的「在对话里找」、目录页的过滤框各归各的。
       if (pageOf(pageId)?.kind === 'settings') {
@@ -8849,7 +8899,7 @@ function onKeyDown(event: KeyboardEvent): void {
       renameFirst(pageId);
       break;
     case ' ':
-      togglePreview(pageId);
+      void togglePreview(pageId);
       break;
     case 'F5':
       transfer(false);
@@ -9151,6 +9201,12 @@ async function boot(): Promise<void> {
     forgetRequest(payload.requestId);
   });
   await events.fsChanged(onFsChanged);
+  // 面板自己关掉了（Esc）：只在关的还是当前这扇窗时才清前端记录，晚到的旧 pid 不动新窗。
+  await events.previewClosed((pid) => {
+    if (!clearsPreview(pid, previewPid)) return;
+    previewPath = null;
+    previewPid = null;
+  });
   await events.opProgress(onOpProgress);
   await events.opConflict(onOpConflict);
   await events.opDone(onOpDone);

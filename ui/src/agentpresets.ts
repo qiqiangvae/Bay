@@ -147,6 +147,22 @@ export type AgentRowState = {
 
 const firstLine = (text: string): string => text.trim().split('\n')[0] ?? '';
 
+/**
+ * 状态词是中文源文案（封闭枚举），翻成当前界面语言只在渲染时做。
+ * 设置页与面板头菜单都走这一处，别在调用点各包一层 `t()`。
+ */
+export function agentStateText(word: string): string {
+  return t(word);
+}
+
+/** 面板头菜单一行右侧的说法：共享这条命令的面板会被一起牵连，先说清。 */
+export function agentMenuHint(word: string, shared: number, name: string): string {
+  const text = agentStateText(word);
+  return shared
+    ? t('{word} · 另外 {n} 块面板也用 {name}，会一起断开', { word: text, n: shared, name })
+    : text;
+}
+
 /** 纯函数，方便测：这条命令在这一行该说什么。 */
 export function agentRowState(
   command: string,
@@ -215,7 +231,7 @@ export function agentRowHTML(preset: AgentPreset, current: boolean, link: AgentL
     `<div class="agentrow${current ? ' on' : ''}">` +
     `<span class="nm">${esc(preset.name)}</span>` +
     `<span class="ev${state.err ? ' err' : ''}"${detail}><span class="t">${esc(state.detail)}</span>${action}</span>` +
-    `<span class="stcol"><span class="st"><span class="adot ${state.mark}"></span>${esc(t(state.word))}</span></span>` +
+    `<span class="stcol"><span class="st"><span class="adot ${state.mark}"></span>${esc(agentStateText(state.word))}</span></span>` +
     `<button class="switch${current ? ' on' : ''}" role="switch" aria-checked="${current}"` +
     ` aria-label="${esc(t('用 {name}', { name: preset.name }))}" data-agentswitch="${preset.id}"${state.locked ? ' disabled' : ''}></button>` +
     `</div>`

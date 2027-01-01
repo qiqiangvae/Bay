@@ -239,8 +239,23 @@ export function selectedEntries(page: Page, view: PageView): Entry[] {
  * 选中、⌘A、方向键、右键那一眼都得用同一个口径——拿名字去比子行，比较结果永远是空。
  */
 export function entrySelectKey(view: PageView, entry: Entry): string {
-  const rec = view.nested?.recs.find((item) => item.entry === entry);
+  const rec = nestRecOf(view, entry);
   return rec ? nestKey(view, rec) : rowKey(view, entry);
+}
+
+/** 这一条是就地展开出来的子行时，返回它的那条渲染记录（层级与所在栏都在里面）；不是子行返回 undefined。 */
+export function nestRecOf(view: PageView, entry: Entry): NestRec | undefined {
+  return view.nested?.recs.find((item) => item.entry === entry);
+}
+
+/**
+ * ⌘A 要选中的行身份：null 表示这一键不归应用接管，交回 WebView 原生全选。
+ * 只有目录页（废纸篓同为目录页）有列表条目；结果页译文、文档页、会话正文都该整块选中。
+ * 列表为空 / 加载中 / 搜索中照样接管，返回空数组——那是同一套条目选择，不把文字选区留给主界面。
+ */
+export function selectAllTargets(page: Page, view: PageView): string[] | null {
+  if (page.kind !== 'dir') return null;
+  return visibleEntries(page, view).map((entry) => entrySelectKey(view, entry));
 }
 
 /**

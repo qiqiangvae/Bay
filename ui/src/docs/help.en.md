@@ -29,6 +29,10 @@ There are three list views: list, icons, columns. Spacing and font size live in 
 
 For a quick bit of text, use the scratch sheet: **⌥⌘N** opens one sheet (one for the whole app), **⌘V** pastes straight in, and it autosaves as you type — closing the tab or relaunching keeps it. When it is worth keeping, hit “Save as File” on the sheet: the name comes from the first line and the folder from the one beside it, both editable; the sheet then clears for the next paste. The sheet's type can be switched (Markdown / JSON / YAML / TOML / Config / Plain Text) and Markdown gets preview, live and format, the same as the editor.
 
+The Staging Area is the bottom row of the sidebar: drop items on that strip, or right-click one and choose “Store in Staging Area”, and they collect there. Collecting only remembers paths — nothing moves — so you can gather across folders; open the card and drag the items onto any pane (moving by default, **⌥** to copy), or use “Copy All to Current Pane” / “Move All to Current Pane” in the card header to move the files in one go. It is independent of the **⌘C** / **⌘X** clipboard, and it empties when you quit.
+
+The toolbox sits in the bottom bar between the light/dark switch and the hide-status-bar button; clicking it opens three tiles upward — Scratch, Hosts and Shell. It is only a launcher and occupies no pane group; the tool it opens still lands in the current pane group, and there is one each for the whole app.
+
 Deletions always go to the Trash — **⌘⌫**. Once something is in the Trash: **⌘⌫** restores it (back to the original folder the system remembers, the same record Finder's “Put Back” uses), **⌥⌘⌫** deletes it immediately, and emptying the whole page asks once more — the last two skip the Trash and cannot be undone. A name followed by `→ original folder` can be restored; one marked “original location unknown” can only be deleted. **Settings › Data & About › Trash** can auto-clean items after a retention period; it is off by default. Reading items in the Trash needs “Full Disk Access” for Bay, otherwise the list stays empty; that is not the same as having deleted them.
 
 ## The three Markdown modes
@@ -133,7 +137,7 @@ With focus inside the editor, see the split above first; the table below is the 
 | **⌘⇧.** | Show hidden files |
 | **Esc** | Clear selection, dismiss overlays |
 
-Drag empty toolbar space to move the window, double-click it to zoom; the sidebar edge, the header seams and the split seams all drag, and the ratios are remembered. Every area has its own context menu, and menus work with the keyboard: **↑↓** to move, **↵** to run, **→** into a submenu.
+Drag empty toolbar space to move the window, double-click it to zoom. The sidebar edge and the split seams remember their width across restarts; the header seams only keep their column widths for this run — they survive switching panes, but reset on restart. Every area has its own context menu, and menus work with the keyboard: **↑↓** to move, **↵** to run, **→** into a submenu.
 
 ## Troubleshooting
 
